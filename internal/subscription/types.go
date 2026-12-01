@@ -1,10 +1,10 @@
 package subscription
 
 import (
-	"github.com/wkwbk/MiSub-Go/internal/core"
+	"github.com/wkwbk/MiHub/internal/core"
 )
 
-// SmartPreset mirrors @misub/core SmartPreset ("minimal" | "balanced" | "full").
+// SmartPreset mirrors MiHub core SmartPreset ("minimal" | "balanced" | "full").
 type SmartPreset = string
 
 // MultiSocksListen mirrors "127.0.0.1" | "0.0.0.0".
@@ -37,7 +37,7 @@ type MultiSocksBinding struct {
 	Password    string       `json:"password,omitempty"`
 }
 
-// CustomVisualRule is a user-defined routing rule entry matching @misub/core CustomVisualRule.
+// CustomVisualRule is a user-defined routing rule entry matching MiHub core CustomVisualRule.
 type CustomVisualRule struct {
 	Name          string   `json:"name"`
 	Action        string   `json:"action"` // "proxy" | "direct" | "reject"

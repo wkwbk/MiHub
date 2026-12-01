@@ -110,7 +110,7 @@ func (n *Notifier) SendTest(ctx context.Context, cfg *Config) error {
 	if cfg == nil {
 		return fmt.Errorf("未配置任何通知渠道")
 	}
-	return n.deliver(ctx, cfg, "test", "MiSub Agent 测试通知", "如果你收到此消息，说明 Master Agent 告警通知通道配置正确。")
+	return n.deliver(ctx, cfg, "test", "MiHub Agent 测试通知", "如果你收到此消息，说明 Master Agent 告警通知通道配置正确。")
 }
 
 func (n *Notifier) deliver(ctx context.Context, cfg *Config, eventType, title, body string) error {
@@ -166,7 +166,7 @@ func (n *Notifier) sendTelegram(ctx context.Context, token, chatID, title, body 
 
 func (n *Notifier) sendWebhook(ctx context.Context, rawURL, secret, eventType, title, body string) error {
 	payload, _ := json.Marshal(map[string]any{
-		"source":    "misub-master-agent",
+		"source":    "mihub-master-agent",
 		"event":     eventType,
 		"title":     title,
 		"message":   body,
@@ -178,7 +178,7 @@ func (n *Notifier) sendWebhook(ctx context.Context, rawURL, secret, eventType, t
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if strings.TrimSpace(secret) != "" {
-		req.Header.Set("X-MiSub-Secret", strings.TrimSpace(secret))
+		req.Header.Set("X-MiHub-Secret", strings.TrimSpace(secret))
 	}
 	resp, err := n.client.Do(req)
 	if err != nil {

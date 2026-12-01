@@ -27,7 +27,7 @@ const props = withDefaults(
     showExplore: false,
     showSettings: false,
     showLoginButton: true,
-    roundedClass: 'misub-radius-md',
+    roundedClass: 'mihub-radius-md',
     withFocusRing: false,
     showDivider: false,
     hideExternalRepo: false,

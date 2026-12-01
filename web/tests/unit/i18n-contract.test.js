@@ -23,7 +23,7 @@ beforeEach(() => {
   setLocale(DEFAULT_LOCALE);
 });
 
-describe('MiSub i18n contract', () => {
+describe('MiHub i18n contract', () => {
   it('ships Simplified Chinese and English locale metadata', () => {
     expect(DEFAULT_LOCALE).toBe('zh-CN');
     expect(SUPPORTED_LOCALES.map((item) => item.code)).toEqual(['zh-CN', 'en-US']);
@@ -43,7 +43,7 @@ describe('MiSub i18n contract', () => {
   });
 
   it('detects locale from persisted preference before browser language', () => {
-    localStorage.setItem('misub:locale', 'en-US');
+    localStorage.setItem('mihub:locale', 'en-US');
     expect(detectInitialLocale(['zh-CN'])).toBe('en-US');
   });
 
@@ -69,7 +69,7 @@ describe('MiSub i18n contract', () => {
     await nextTick();
 
     expect(appI18n.locale.value).toBe('en-US');
-    expect(localStorage.getItem('misub:locale')).toBe('en-US');
+    expect(localStorage.getItem('mihub:locale')).toBe('en-US');
     // After toggling to en-US the button title switches to Chinese.
     expect(button.attributes('aria-label')).toContain('中文');
   });

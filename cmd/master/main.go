@@ -10,8 +10,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/app"
-	"github.com/wkwbk/MiSub-Go/internal/config"
+	"github.com/wkwbk/MiHub/internal/app"
+	"github.com/wkwbk/MiHub/internal/config"
 )
 
 var masterVersion = "0.3.0-beta.7"
@@ -20,8 +20,8 @@ func main() {
 	cfg := config.LoadFromEnv()
 
 	listen := flag.String("listen", cfg.ListenAddr, "HTTP listen address")
-	adminToken := flag.String("token", cfg.AdminToken, "Bearer token for MiSub Panel")
-	workerToken := flag.String("worker-token", os.Getenv("MISUB_WORKER_TOKEN"), "Bearer token for Worker Agents (defaults to --token)")
+	adminToken := flag.String("token", cfg.AdminToken, "Bearer token for MiHub Panel")
+	workerToken := flag.String("worker-token", config.EnvOrDefault("MIHUB_WORKER_TOKEN", ""), "Bearer token for Worker Agents (defaults to --token)")
 	probeCoreBin := flag.String("core-bin", cfg.ProbeCoreBin, "Optional path to sing-box or mihomo binary for real multi-protocol probing")
 	dataDir := flag.String("data-dir", cfg.DataDir, "Directory for persisted master state and SQLite DB")
 	certsDir := flag.String("certs-dir", cfg.CertsDir, "Directory for centrally managed ACME DNS-01 certificates")
@@ -66,7 +66,7 @@ func main() {
 	if err := instance.Start(ctx); err != nil {
 		log.Fatalf("[master] init failed: %v", err)
 	}
-	log.Printf("[master] MiSub Master %s listening on %s (dataDir=%s)", masterVersion, instance.BaseURL(), *dataDir)
+	log.Printf("[master] MiHub Master %s listening on %s (dataDir=%s)", masterVersion, instance.BaseURL(), *dataDir)
 
 	<-ctx.Done()
 	log.Printf("[master] shutdown signal received, draining...")

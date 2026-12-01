@@ -34,11 +34,11 @@ const currentVersion = packageJson.version;
           {{ t('footer.copyrightPrefix', { year: currentYear }) }}
           <a
             class="font-semibold text-fg-muted hover:text-fg hover:underline transition-colors"
-            href="https://github.com/wkwbk/MiSub"
+            href="https://github.com/wkwbk/MiHub"
             rel="noopener noreferrer"
             target="_blank"
           >
-            MiSUB </a
+            MiHub </a
           >. {{ t('footer.allRightsReserved') }}
         </template>
         <template v-else>{{ t('footer.copyrightNoBrand', { year: currentYear }) }}</template>

@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
 // Sampler collects host CPU, memory, uptime, and network throughput metrics.

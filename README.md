@@ -1,6 +1,6 @@
-# MiSub-Go
+# MiHub
 
-> 中文说明请见 [README-zh.md](README-zh.md)，从旧版 Cloudflare Workers/Pages + D1 迁移至纯 Go 单二进制部署请见 [docs/migration/cf-to-vps-guide.md](docs/migration/cf-to-vps-guide.md)。
+> 中文说明请见 [README-zh.md](README-zh.md)。
 
 <div align="center">
 
@@ -19,7 +19,7 @@
 
 ## Overview
 
-MiSub-Go (`github.com/wkwbk/MiSub-Go`) helps you manage upstream subscriptions and manual nodes, combine them into profiles, transform nodes through a visual operator chain, monitor Agent VPS workers, and serve client-ready subscription URLs — all from a **single zero-CGO Go binary (`misub-master`)** with embedded Vue 3 static assets (`web/embed.go`) and local SQLite persistence (`misub.db`).
+MiHub (`github.com/wkwbk/MiHub`) helps you manage upstream subscriptions and manual nodes, combine them into profiles, transform nodes through a visual operator chain, monitor Agent VPS workers, and serve client-ready subscription URLs — all from a **single zero-CGO Go binary (`mihub-master`)** with embedded Vue 3 static assets (`web/embed.go`) and local SQLite persistence (`mihub.db`).
 
 ## Screenshots
 
@@ -33,34 +33,34 @@ MiSub-Go (`github.com/wkwbk/MiSub-Go`) helps you manage upstream subscriptions a
 
 ## Features
 
-- **Single Binary Fullstack Delivery**: `misub-master` embeds the compiled Vue 3 WebUI directly from `web/dist` via `web.DistFS`, serves all `/api/*`, `/cron/*`, and dynamic subscription routes, and runs background cron schedules in-process.
+- **Single Binary Fullstack Delivery**: `mihub-master` embeds the compiled Vue 3 WebUI directly from `web/dist` via `web.DistFS`, serves all `/api/*`, `/cron/*`, and dynamic subscription routes, and runs background cron schedules in-process.
 - **SQLite WAL Persistence (`modernc.org/sqlite`)**: Dual writer/reader connection pools with `WAL`, `BEGIN IMMEDIATE` transactions, optimistic concurrency control (`config_version`), and online gzipped hot backups (`VACUUM INTO`).
 - **Subscription & Node Engine**: 1:1 Go conversion engine supporting Shadowsocks / SS2022, VMess, VLESS (incl. REALITY / XHTTP), Trojan, Hysteria1/2, TUIC, Snell, WireGuard, AnyTLS, Mieru, NaiveProxy, HTTPS, and SOCKS5.
 - **Multi-Client Outputs**: Generates Clash/Mihomo YAML, Sing-Box JSON, Surge, Loon, Quantumult X, Egern, Shadowrocket, V2rayN/V2rayNG, and Base64 outputs, plus an interactive operator chain (filter, regex rename, script/DSL, sort, smart dedup).
-- **Agent Hub & Workers**: Built-in control plane managing lightweight `misub-worker` agents across multiple VPS nodes with atomic single-transaction node synchronization.
+- **Agent Hub & Workers**: Built-in control plane managing lightweight `mihub-worker` agents across multiple VPS nodes with atomic single-transaction node synchronization.
 - **Security & Operations**: Argon2/PBKDF2-compatible password verification, HMAC-SHA256 HttpOnly sessions, TOTP 2FA, Turnstile support, SSRF-hardened upstream fetching, Telegram Bot webhook + notifications, WebDAV backup sync, and v1/v2 backup migration.
 
 ## Quick Start (VPS Single Binary)
 
-Download `misub-master` matching your server architecture from [GitHub Releases](../../releases), or build from source with `go run ./scripts/build.go -target master` (or `make build-master`):
+Download `mihub-master` matching your server architecture from [GitHub Releases](../../releases), or build from source with `go run ./scripts/build.go -target master` (or `make build-master`):
 
 ```bash
-chmod +x misub-master-linux-amd64
+chmod +x mihub-master-linux-amd64
 export ADMIN_PASSWORD="your-strong-admin-password"
-export MISUB_PUBLIC_URL="https://sub.example.com"
-./misub-master-linux-amd64 \
+export MIHUB_PUBLIC_URL="https://sub.example.com"
+./mihub-master-linux-amd64 \
   --listen 127.0.0.1:18080 \
-  --data-dir /var/lib/misub
+  --data-dir /var/lib/mihub
 ```
 
 Or use the interactive Linux `systemd` installer under [`deploy/scripts/install.sh`](deploy/scripts/install.sh):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/wkwbk/MiSub-Go/main/deploy/scripts/install.sh -o install.sh
+curl -fsSL https://raw.githubusercontent.com/wkwbk/MiHub/main/deploy/scripts/install.sh -o install.sh
 sudo bash install.sh
 ```
 
-Place Caddy or Nginx in front of `127.0.0.1:18080` for TLS termination. Ready-to-use templates live in [`deploy/`](deploy/), and full migration steps are documented in [docs/migration/cf-to-vps-guide.md](docs/migration/cf-to-vps-guide.md).
+Place Caddy or Nginx in front of `127.0.0.1:18080` for TLS termination. Ready-to-use reverse proxy and `systemd` templates live in [`deploy/`](deploy/).
 
 ## Deployment
 
@@ -68,21 +68,21 @@ Place Caddy or Nginx in front of `127.0.0.1:18080` for TLS termination. Ready-to
 
 - `ADMIN_PASSWORD` (**required** for cookie login): admin panel password. Login fails closed if unset.
 - `COOKIE_SECRET`: optional HMAC session signing secret (auto-generated and persisted to SQLite settings if omitted).
-- `MISUB_MASTER_LISTEN` / `--listen`: HTTP bind address (default `127.0.0.1:18080`).
-- `MISUB_MASTER_DATA` / `--data-dir`: directory storing `misub.db` and master data (default `./data/master`).
-- `MISUB_PUBLIC_URL`: external HTTPS origin used for generating links and Telegram webhooks.
-- `MISUB_MASTER_TOKEN` / `--token` & `MISUB_WORKER_TOKEN` / `--worker-token`: Agent Hub master/worker tokens.
+- `MIHUB_MASTER_LISTEN` / `--listen`: HTTP bind address (default `127.0.0.1:18080`).
+- `MIHUB_MASTER_DATA` / `--data-dir`: directory storing `mihub.db` and master data (default `./data/master`).
+- `MIHUB_PUBLIC_URL`: external HTTPS origin used for generating links and Telegram webhooks.
+- `MIHUB_MASTER_TOKEN` / `--token` & `MIHUB_WORKER_TOKEN` / `--worker-token`: Agent Hub master/worker tokens.
 - `CRON_SECRET`: optional Bearer/`?secret=` secret if invoking `/cron/*` externally (built-in in-process scheduler runs automatically).
 - `CORS_ORIGINS`: comma-separated allowed browser origins.
 - `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`: optional Cloudflare Turnstile verification on `/login`.
-- `--allow-private-fetch` (`MISUB_ALLOW_PRIVATE_FETCH=true`): local dev/E2E only; allows upstream fetch to loopback/private hosts. Keep `false` in production.
+- `--allow-private-fetch` (`MIHUB_ALLOW_PRIVATE_FETCH=true`): local dev/E2E only; allows upstream fetch to loopback/private hosts. Keep `false` in production.
 
 ## Project Structure
 
 ```text
 ├── cmd/
-│   ├── master/          # Single-binary fullstack server entrypoint (misub-master)
-│   └── worker/          # Ultra-lightweight headless VPS agent (misub-worker)
+│   ├── master/          # Single-binary fullstack server entrypoint (mihub-master)
+│   └── worker/          # Ultra-lightweight headless VPS agent (mihub-worker)
 ├── internal/
 │   ├── agent/           # Agent Hub control plane, Xray/sing-box config & worker helpers
 │   ├── api/             # HTTP middleware, /api/*, /api/ext/v1/*, /cron/*, subscription routes
@@ -107,7 +107,7 @@ Place Caddy or Nginx in front of `127.0.0.1:18080` for TLS termination. Ready-to
 │   └── build.go         # Pure-Go cross-platform build tool (outputs to bin/)
 ├── testdata/golden/     # Golden regression fixtures for Go core & subscription tests
 ├── Makefile             # Common dev, build, test, vet, e2e, and clean targets
-└── go.mod               # Go module: github.com/wkwbk/MiSub-Go
+└── go.mod               # Go module: github.com/wkwbk/MiHub
 ```
 
 ## Local Development
@@ -127,8 +127,8 @@ pnpm dev
 Useful commands (from repo root):
 
 ```bash
-go run ./scripts/build.go -target master   # Build embedded misub-master into ./bin/
-go run ./scripts/build.go -target all      # Build embedded misub-master + misub-worker into ./bin/
+go run ./scripts/build.go -target master   # Build embedded mihub-master into ./bin/
+go run ./scripts/build.go -target all      # Build embedded mihub-master + mihub-worker into ./bin/
 go vet ./...                               # Static check Go codebase
 go test -count=1 ./...                     # Run all Go unit and Golden Fixture tests
 make e2e                                   # Build Go master and run Playwright E2E suite
@@ -147,14 +147,9 @@ pnpm test:e2e                              # Run Playwright E2E tests
 
 ## Documentation
 
-- [Cloudflare to Pure-Go VPS Migration & Ops Guide](docs/migration/cf-to-vps-guide.md)
-- [Pure-Go Architecture Blueprint](docs/migration/pure-go-architecture.md)
+- [Pure-Go Architecture Blueprint](docs/architecture/pure-go-architecture.md)
 - [Deployment Templates & Scripts](deploy/README.md)
 - [Chinese README](README-zh.md)
-
-## Acknowledgements
-
-This project builds upon [imzyb/MiSub](https://github.com/imzyb/MiSub) and [CF-Workers-SUB](https://github.com/cmliu/CF-Workers-SUB).
 
 ## License
 

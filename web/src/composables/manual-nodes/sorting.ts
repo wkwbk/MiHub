@@ -1,11 +1,11 @@
-import type { StoreMisubItem } from '@/queries/useAppDataQueries.js';
+import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { getPrimaryTag } from '@/utils/tags.js';
 import { isRemoteSubscriptionItem } from '@/core/utils/url-validators.js';
 
 export function buildAutoSortedSubscriptions(
-  allSubscriptions: StoreMisubItem[],
-  manualNodes: StoreMisubItem[],
-): StoreMisubItem[] {
+  allSubscriptions: StoreResourceItem[],
+  manualNodes: StoreResourceItem[],
+): StoreResourceItem[] {
   const subs = allSubscriptions.filter((s) => isRemoteSubscriptionItem(s));
   const nodes = [...manualNodes];
 

@@ -15,12 +15,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/agent/certmgr"
-	"github.com/wkwbk/MiSub-Go/internal/agent/notify"
-	"github.com/wkwbk/MiSub-Go/internal/agent/protocol"
-	"github.com/wkwbk/MiSub-Go/internal/agent/singboxcfg"
-	"github.com/wkwbk/MiSub-Go/internal/agent/xraycfg"
-	"github.com/wkwbk/MiSub-Go/internal/db"
+	"github.com/wkwbk/MiHub/internal/agent/certmgr"
+	"github.com/wkwbk/MiHub/internal/agent/notify"
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/agent/singboxcfg"
+	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
+	"github.com/wkwbk/MiHub/internal/db"
 )
 
 type cloudflareState struct {
@@ -93,7 +93,7 @@ func NewMasterServer(adminToken, workerToken, probeCoreBin, dataDir string) (*Ma
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		return nil, err
 	}
-	database, err := db.Open(context.Background(), filepath.Join(dataDir, "misub.db"))
+	database, err := db.Open(context.Background(), db.ResolvePath(dataDir))
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +117,7 @@ func NewMasterServerWithDB(database *db.DB, adminToken, workerToken, probeCoreBi
 		adminToken:          adminToken,
 		workerToken:         workerToken,
 		probeCoreBin:        strings.TrimSpace(probeCoreBin),
-		repoSlug:            "wkwbk/MiSub-Go",
+		repoSlug:            "wkwbk/MiHub",
 		ghCacheDir:          filepath.Join(dataDir, "gh-cache"),
 		statePath:           filepath.Join(dataDir, "master-state.json"),
 		store:               database,

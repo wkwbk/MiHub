@@ -45,7 +45,7 @@ describe('useDataStore 错误提示契约（单次提示、不冒泡拒绝）', 
   });
 
   it('fetchData 成功时返回 true', async () => {
-    apiGet.mockResolvedValue({ misubs: [], profiles: [], ruleTemplates: [], config: {} });
+    apiGet.mockResolvedValue({ resources: [], profiles: [], ruleTemplates: [], config: {} });
     const { useDataStore } = await import('@/stores/useDataStore.js');
     const store = useDataStore();
 

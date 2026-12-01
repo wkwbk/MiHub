@@ -57,7 +57,7 @@ describe('subscription official website field', () => {
   it('uses the explicit website field for the card website link instead of parsing notes', () => {
     const wrapper = mount(Card, {
       props: {
-        misub: {
+        subscription: {
           id: 'sub_1',
           name: '测试机场',
           url: 'https://api.example.com/sub?target=clash',
@@ -80,7 +80,7 @@ describe('subscription official website field', () => {
   it('shows the website link before notes on the subscription card', () => {
     const wrapper = mount(Card, {
       props: {
-        misub: {
+        subscription: {
           id: 'sub_1',
           name: '测试机场',
           url: 'https://api.example.com/sub?target=clash',

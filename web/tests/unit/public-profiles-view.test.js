@@ -243,11 +243,11 @@ describe('PublicProfilesView hero loading state', () => {
     await flushPromises();
     await vi.dynamicImportSettled();
 
-    expect(localStorage.getItem('misub:locale')).toBe('en-US');
+    expect(localStorage.getItem('mihub:locale')).toBe('en-US');
   });
 
   it('does not override a visitor explicit locale with the server default', async () => {
-    localStorage.setItem('misub:locale', 'zh-CN');
+    localStorage.setItem('mihub:locale', 'zh-CN');
     api.get.mockImplementation((url) => {
       if (url === '/api/public/profiles') {
         return Promise.resolve({
@@ -276,7 +276,7 @@ describe('PublicProfilesView hero loading state', () => {
     await flushPromises();
     await vi.dynamicImportSettled();
 
-    expect(localStorage.getItem('misub:locale')).toBe('zh-CN');
+    expect(localStorage.getItem('mihub:locale')).toBe('zh-CN');
   });
 
   it.each([false, true])('shows a safe retryable API error for default/custom layout (custom=%s)', async (custom) => {

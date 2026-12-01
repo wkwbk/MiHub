@@ -19,7 +19,7 @@ vi.mock('vue', async (importOriginal) => {
 vi.mock('@/router/index.js', () => ({
   COMMON_DASHBOARD_ROUTE_LOADERS: [],
   configureAuthGuard: vi.fn(),
-  translateRouteTitle: () => 'MiSub',
+  translateRouteTitle: () => 'MiHub',
 }));
 
 vi.mock('@/composables/useSubscriptions.js', () => ({

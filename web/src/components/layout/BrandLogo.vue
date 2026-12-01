@@ -28,7 +28,7 @@ const logoFailed = ref(false);
         v-if="!logoFailed"
         :height="iconSize"
         :width="iconSize"
-        alt="MiSub"
+        alt="MiHub"
         src="/logo.png"
         decoding="async"
         @error="logoFailed = true"
@@ -49,6 +49,6 @@ const logoFailed = ref(false);
         <path d="M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18" />
       </svg>
     </div>
-    <span :class="textSizeClass" class="nav-brand-text">MiSub</span>
+    <span :class="textSizeClass" class="nav-brand-text">MiHub</span>
   </router-link>
 </template>

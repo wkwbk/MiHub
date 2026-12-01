@@ -52,8 +52,8 @@ const renderedHtml = computed(() => {
 
   const textVars: Record<string, string | number> = {
     version: props.portalData.version || '1.0.0',
-    title: props.portalData.title || props.portalData.subName || 'MiSub',
-    sub_name: props.portalData.subName || props.portalData.title || 'MiSub',
+    title: props.portalData.title || props.portalData.subName || 'MiHub',
+    sub_name: props.portalData.subName || props.portalData.title || 'MiHub',
     notice: props.portalData.notice || '',
     remaining_traffic: totalBytes > 0 ? formatBytes(remainingBytes) : '-',
     used_traffic: totalBytes > 0 ? formatBytes(usedBytes) : '-',

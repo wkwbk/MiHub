@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/auth"
-	"github.com/wkwbk/MiSub-Go/internal/webui"
+	"github.com/wkwbk/MiHub/internal/auth"
+	"github.com/wkwbk/MiHub/internal/webui"
 )
 
 const (
@@ -128,7 +128,7 @@ func RecoverMiddleware(logger *log.Logger, next http.Handler) http.Handler {
 	})
 }
 
-// SecurityHeadersMiddleware applies MiSub's standard security headers on every response.
+// SecurityHeadersMiddleware applies MiHub's standard security headers on every response.
 func SecurityHeadersMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -145,10 +145,10 @@ func SecurityHeadersMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-var corsAllowedHeaders = "Content-Type, Authorization, X-Requested-With, X-MiSub-Path, X-MiSub-Save-Scope"
+var corsAllowedHeaders = "Content-Type, Authorization, X-Requested-With, X-MiHub-Path, X-MiHub-Save-Scope"
 var corsAllowedMethods = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
 
-// CORSMiddleware enforces origin checks and handles OPTIONS preflight including PATCH and custom MiSub headers.
+// CORSMiddleware enforces origin checks and handles OPTIONS preflight including PATCH and custom MiHub headers.
 func CORSMiddleware(configuredOrigins []string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origins := allowedOriginsForRequest(r, configuredOrigins)

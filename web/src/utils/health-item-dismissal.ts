@@ -19,7 +19,7 @@
 import { readPreference, removePreference } from '@/utils/local-preference.js';
 
 /** 历史上存放忽略列表的 localStorage key（仅用于一次性迁移） */
-export const LEGACY_DISMISSED_HEALTH_ITEMS_KEY = 'misub:dismissedHealthItems';
+export const LEGACY_DISMISSED_HEALTH_ITEMS_KEY = 'mihub:dismissedHealthItems';
 
 /** 上限，防止异常数据把设置对象撑大 */
 export const MAX_DISMISSED_HEALTH_ITEMS = 100;

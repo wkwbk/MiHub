@@ -13,7 +13,7 @@
  * 用户既看不到内容也停不下来 —— 比不自动恢复严重得多。
  */
 
-const RELOAD_KEY = 'misub:chunk-reload';
+const RELOAD_KEY = 'mihub:chunk-reload';
 
 const CHUNK_ERROR_PATTERNS = [
   'Failed to fetch dynamically imported module',

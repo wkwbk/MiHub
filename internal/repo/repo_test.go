@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/db"
-	"github.com/wkwbk/MiSub-Go/internal/repo"
+	"github.com/wkwbk/MiHub/internal/db"
+	"github.com/wkwbk/MiHub/internal/repo"
 )
 
 func openTestDB(t *testing.T) *db.DB {
@@ -57,13 +57,13 @@ func TestOCCCompareAndSwapAndRuntimePreservation(t *testing.T) {
 		"configVersion": 1,
 		"sortIndex":     0,
 	}
-	if err := data.PutMisub(ctx, sub); err != nil {
-		t.Fatalf("PutMisub: %v", err)
+	if err := data.PutResource(ctx, sub); err != nil {
+		t.Fatalf("PutResource: %v", err)
 	}
 
 	// Valid CAS v1 -> v2
 	sub["name"] = "Airport A v2"
-	ok, cur, err := data.CompareAndSwapMisub(ctx, "sub-1", 1, sub)
+	ok, cur, err := data.CompareAndSwapResource(ctx, "sub-1", 1, sub)
 	if err != nil || !ok || cur == nil {
 		t.Fatalf("expected CAS v1->v2 success, got ok=%v err=%v cur=%+v", ok, err, cur)
 	}
@@ -73,7 +73,7 @@ func TestOCCCompareAndSwapAndRuntimePreservation(t *testing.T) {
 
 	// Stale CAS with v1 -> conflict, returns latest v2
 	sub["name"] = "Stale overwrite"
-	ok, latest, err := data.CompareAndSwapMisub(ctx, "sub-1", 1, sub)
+	ok, latest, err := data.CompareAndSwapResource(ctx, "sub-1", 1, sub)
 	if err != nil || ok || latest == nil {
 		t.Fatalf("expected stale CAS conflict, got ok=%v err=%v latest=%+v", ok, err, latest)
 	}
@@ -82,15 +82,15 @@ func TestOCCCompareAndSwapAndRuntimePreservation(t *testing.T) {
 	}
 
 	// Runtime-only update must NOT bump configVersion
-	if err := data.UpdateMisubRuntimeFields(ctx, "sub-1", map[string]any{
+	if err := data.UpdateResourceRuntimeFields(ctx, "sub-1", map[string]any{
 		"nodeCount":  42,
 		"lastUpdate": "2026-12-01T00:00:00Z",
 	}); err != nil {
-		t.Fatalf("UpdateMisubRuntimeFields: %v", err)
+		t.Fatalf("UpdateResourceRuntimeFields: %v", err)
 	}
-	afterRT, _, err := data.GetMisubByID(ctx, "sub-1")
+	afterRT, _, err := data.GetResourceByID(ctx, "sub-1")
 	if err != nil || afterRT == nil {
-		t.Fatalf("GetMisubByID after runtime update: %v", err)
+		t.Fatalf("GetResourceByID after runtime update: %v", err)
 	}
 	if ver, _ := repo.ToInt64(afterRT["configVersion"]); ver != 2 {
 		t.Fatalf("runtime update must NOT bump configVersion; got %d", ver)
@@ -107,8 +107,8 @@ func TestOCCCompareAndSwapAndRuntimePreservation(t *testing.T) {
 		"enabled":       true,
 		"configVersion": 3,
 	}
-	if err := data.PutMisub(ctx, node); err != nil {
-		t.Fatalf("PutMisub node: %v", err)
+	if err := data.PutResource(ctx, node); err != nil {
+		t.Fatalf("PutResource node: %v", err)
 	}
 	if err := data.BatchUpdateNodeLatency(ctx, []repo.NodeLatencyUpdate{{
 		ID:          "node-1",
@@ -118,7 +118,7 @@ func TestOCCCompareAndSwapAndRuntimePreservation(t *testing.T) {
 	}}); err != nil {
 		t.Fatalf("BatchUpdateNodeLatency: %v", err)
 	}
-	nodeAfter, _, _ := data.GetMisubByID(ctx, "node-1")
+	nodeAfter, _, _ := data.GetResourceByID(ctx, "node-1")
 	if ver, _ := repo.ToInt64(nodeAfter["configVersion"]); ver != 3 {
 		t.Fatalf("expected node configVersion unchanged at 3, got %d", ver)
 	}
@@ -182,11 +182,11 @@ func TestCacheLockAndPruningRepos(t *testing.T) {
 	}
 
 	// Lock acquisition contention
-	acq1, err := cache.AcquireLock(ctx, "misub_test_lock", time.Minute)
+	acq1, err := cache.AcquireLock(ctx, "mihub_test_lock", time.Minute)
 	if err != nil || !acq1 {
 		t.Fatalf("expected first lock acquire to succeed: %v %v", acq1, err)
 	}
-	acq2, err := cache.AcquireLock(ctx, "misub_test_lock", time.Minute)
+	acq2, err := cache.AcquireLock(ctx, "mihub_test_lock", time.Minute)
 	if err != nil || acq2 {
 		t.Fatalf("expected second lock acquire to be rejected: %v %v", acq2, err)
 	}

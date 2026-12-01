@@ -2,7 +2,7 @@ import { detectNodeProtocol, NODE_PROTOCOL_REGEX } from '@/core/protocols/consta
 import { isManualNodeItem } from '@/core/utils/url-validators.js';
 import { parseNodeInfo } from '@/core/node/geo-utils.js';
 import { getCountrySearchAliases } from '@/constants/manual-node-country-aliases.js';
-import type { StoreMisubItem } from '@/queries/useAppDataQueries.js';
+import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { getItemTags, matchesTagFilter } from '@/utils/tags.js';
 
 export interface NodeInspectInfo {
@@ -31,7 +31,7 @@ export interface NodeAttributeOptions {
   networks: Array<{ value: string; count: number }>;
 }
 
-export function isManualNodeEntry(item: Partial<StoreMisubItem> | null | undefined): boolean {
+export function isManualNodeEntry(item: Partial<StoreResourceItem> | null | undefined): boolean {
   if (!item?.url || typeof item.url !== 'string') return false;
   const trimmedUrl = item.url.trim();
   if (!trimmedUrl) return false;
@@ -78,7 +78,7 @@ export interface FilterableManualNode {
 }
 
 export function matchesNodeAttributeFilters(
-  node: FilterableManualNode | StoreMisubItem | null | undefined,
+  node: FilterableManualNode | StoreResourceItem | null | undefined,
   attrFilters: NodeAttributeFilters | null = null,
   inspectMap: NodeInspectMap | null = null,
 ): boolean {
@@ -184,7 +184,7 @@ export function extractManualNodeServerHostPort(url?: string): { server: string;
   return { server, port };
 }
 
-export function filterManualNodes<T extends FilterableManualNode = StoreMisubItem>(
+export function filterManualNodes<T extends FilterableManualNode = StoreResourceItem>(
   nodes: readonly T[],
   searchTerm: string,
   activeTagFilters: string[] = [],

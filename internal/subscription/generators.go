@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/wkwbk/MiSub-Go/internal/core"
+	"github.com/wkwbk/MiHub/internal/core"
 )
 
 var (
@@ -867,9 +867,9 @@ func GenerateBuiltinQuanxConfig(nodeList string, opts BuiltinGeneratorOptions) s
 	return strings.Join(sections, "\n\n") + "\n"
 }
 
-// GenerateBuiltinEgernConfig builds an Egern YAML configuration via clash_misub_minimal INI model.
+// GenerateBuiltinEgernConfig builds an Egern YAML configuration via clash_mihub_minimal INI model.
 func GenerateBuiltinEgernConfig(nodeList string, opts BuiltinGeneratorOptions) string {
-	tmpl, ok := GetBuiltinTemplate("clash_misub_minimal")
+	tmpl, ok := GetBuiltinTemplate("clash_mihub_minimal")
 	if !ok {
 		tmpl, ok = GetBuiltinTemplate("clash_acl4ssr_lite")
 	}
@@ -878,7 +878,7 @@ func GenerateBuiltinEgernConfig(nodeList string, opts BuiltinGeneratorOptions) s
 	}
 	renderOpts := opts
 	if renderOpts.FileName == "" {
-		renderOpts.FileName = "MiSub"
+		renderOpts.FileName = "MiHub"
 	}
 	if renderOpts.Interval <= 0 {
 		renderOpts.Interval = 86400

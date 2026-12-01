@@ -264,7 +264,7 @@ describe('Pagination auto-scroll integration', () => {
       global: {
         plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })],
         stubs: {
-          Card: { props: ['misub'], template: '<div class="sub-card-stub">{{ misub.name }}</div>' },
+          Card: { props: ['subscription'], template: '<div class="sub-card-stub">{{ subscription.name }}</div>' },
           MoreActionsMenu: { template: '<div><slot name="menu" :close="() => {}" /></div>' },
           draggable: {
             template: '<div><slot name="item" v-for="el in modelValue" :element="el" /></div>',

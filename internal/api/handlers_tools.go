@@ -18,10 +18,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/core"
-	"github.com/wkwbk/MiSub-Go/internal/netutil"
-	"github.com/wkwbk/MiSub-Go/internal/repo"
-	"github.com/wkwbk/MiSub-Go/internal/subscription"
+	"github.com/wkwbk/MiHub/internal/core"
+	"github.com/wkwbk/MiHub/internal/netutil"
+	"github.com/wkwbk/MiHub/internal/repo"
+	"github.com/wkwbk/MiHub/internal/subscription"
 )
 
 var (
@@ -143,7 +143,7 @@ func (rt *Router) handlePublicPreview(w http.ResponseWriter, r *http.Request) {
 	if ok, retry := rt.previewLimiter.Allow(clientIPSimple(r), time.Now()); !ok {
 		w.Header().Set("Cache-Control", "no-store, no-cache")
 		w.Header().Set("Retry-After", strconv.Itoa(retry))
-		w.Header().Set("X-MiSub-Rate-Limit", "public-preview")
+		w.Header().Set("X-MiHub-Rate-Limit", "public-preview")
 		writeJSON(w, http.StatusTooManyRequests, map[string]any{
 			"error":      "Too many preview requests. Please try again later.",
 			"retryAfter": retry,
@@ -166,7 +166,7 @@ func (rt *Router) handlePublicPreview(w http.ResponseWriter, r *http.Request) {
 	if rt.cache != nil {
 		var cached map[string]any
 		if foundCache, err := rt.cache.GetJSON(r.Context(), cacheKey, &cached); err == nil && foundCache && cached != nil {
-			w.Header().Set("X-MiSub-Edge-Cache", "HIT")
+			w.Header().Set("X-MiHub-Edge-Cache", "HIT")
 			writeJSON(w, http.StatusOK, cached)
 			return
 		}
@@ -184,7 +184,7 @@ func (rt *Router) handlePublicPreview(w http.ResponseWriter, r *http.Request) {
 		expMs := time.Now().Add(60 * time.Second).UnixMilli()
 		_ = rt.cache.PutJSON(r.Context(), cacheKey, respPayload, &expMs)
 	}
-	w.Header().Set("X-MiSub-Edge-Cache", "MISS")
+	w.Header().Set("X-MiHub-Edge-Cache", "MISS")
 	writeJSON(w, http.StatusOK, respPayload)
 }
 
@@ -303,7 +303,7 @@ func (rt *Router) handleGithubRelease(w http.ResponseWriter, r *http.Request) {
 
 	apiURL := fmt.Sprintf("https://api.github.com/repos/%s/releases/latest", repoSlug)
 	req, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, apiURL, nil)
-	req.Header.Set("User-Agent", "MiSub-Proxy/1.0")
+	req.Header.Set("User-Agent", "MiHub-Proxy/1.0")
 	req.Header.Set("Accept", "application/vnd.github.v3+json")
 	if tok := strings.TrimSpace(os.Getenv("GITHUB_TOKEN")); tok != "" {
 		req.Header.Set("Authorization", "Bearer "+tok)
@@ -397,7 +397,7 @@ func (rt *Router) handleAppStoreRelease(w http.ResponseWriter, r *http.Request) 
 	}
 
 	req, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, fmt.Sprintf("https://itunes.apple.com/lookup?id=%s&country=%s", id, country), nil)
-	req.Header.Set("User-Agent", "MiSub-Proxy/1.0")
+	req.Header.Set("User-Agent", "MiHub-Proxy/1.0")
 	resp, err := netutil.SafeFetch(r.Context(), req, netutil.FetchOptions{
 		Timeout:             10 * time.Second,
 		AllowPrivateForTest: rt.allowPrivateFetchForTest,
@@ -492,7 +492,7 @@ func (rt *Router) handleNodeCount(w http.ResponseWriter, r *http.Request) {
 		if res.RealNodeCount >= 10 {
 			patch["lastGoodNodeCount"] = res.RealNodeCount
 		}
-		_ = rt.data.UpdateMisubRuntimeFields(r.Context(), subID, patch)
+		_ = rt.data.UpdateResourceRuntimeFields(r.Context(), subID, patch)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
@@ -642,11 +642,11 @@ func (rt *Router) handleBatchUpdateNodes(w http.ResponseWriter, r *http.Request)
 	}
 	ua := trimmedStr(body, "userAgent")
 	if ua == "" {
-		ua = "MiSub-Batch-Update/1.0"
+		ua = "MiHub-Batch-Update/1.0"
 	}
 	settingsMain, _, _ := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
-	allMisubs, _ := rt.data.ListMisubs(r.Context())
-	subMap := indexByID(allMisubs)
+	allResources, _ := rt.data.ListResources(r.Context())
+	subMap := indexByID(allResources)
 	if provided, ok := body["subscriptions"].([]any); ok {
 		for _, raw := range provided {
 			if m, ok := raw.(map[string]any); ok {
@@ -763,7 +763,7 @@ func (rt *Router) handleSubscriptionNodes(w http.ResponseWriter, r *http.Request
 	settingsMain, _, _ := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
 	ua := trimmedStr(body, "userAgent")
 	if ua == "" {
-		ua = "MiSub-Node-Preview/1.0"
+		ua = "MiHub-Node-Preview/1.0"
 	}
 
 	if profileID != "" {
@@ -785,7 +785,7 @@ func (rt *Router) handleSubscriptionNodes(w http.ResponseWriter, r *http.Request
 
 	var sub map[string]any
 	if subID != "" {
-		item, _, _ := rt.data.GetMisubByID(r.Context(), subID)
+		item, _, _ := rt.data.GetResourceByID(r.Context(), subID)
 		if item == nil {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "订阅不存在"})
 			return
@@ -813,7 +813,15 @@ func (rt *Router) handleSubscriptionNodes(w http.ResponseWriter, r *http.Request
 		})
 		return
 	}
-	nodes := buildPreviewNodesList(res.Nodes)
+	previewURLs := append([]string(nil), res.Nodes...)
+	if excl := trimmedStr(sub, "exclude"); excl != "" {
+		previewURLs = core.ApplyFilterRules(previewURLs, excl)
+	}
+	if incl := trimmedStr(sub, "include"); incl != "" {
+		rs := core.BuildRuleSet(strings.Split(incl, "\n"), false)
+		previewURLs = core.FilterNodes(previewURLs, rs, true)
+	}
+	nodes := buildPreviewNodesList(previewURLs)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":    true,
 		"nodes":      nodes,
@@ -882,7 +890,7 @@ func (rt *Router) handleSubconverterTest(w http.ResponseWriter, r *http.Request)
 	}
 	q := endpoint.Query()
 	q.Set("target", strings.ToLower(target))
-	q.Set("url", "trojan://password@example.com:443?allowInsecure=1&sni=example.com#MiSub-Test-Node")
+	q.Set("url", "trojan://password@example.com:443?allowInsecure=1&sni=example.com#MiHub-Test-Node")
 	q.Set("insert", "false")
 	endpoint.RawQuery = q.Encode()
 
@@ -897,7 +905,7 @@ func (rt *Router) handleSubconverterTest(w http.ResponseWriter, r *http.Request)
 	}
 
 	req, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, endpoint.String(), nil)
-	req.Header.Set("User-Agent", "MiSub/Backend-Test")
+	req.Header.Set("User-Agent", "MiHub/Backend-Test")
 	started := time.Now()
 	resp, err := netutil.SafeFetch(r.Context(), req, netutil.FetchOptions{
 		Timeout:             time.Duration(timeoutMs) * time.Millisecond,
@@ -926,7 +934,7 @@ func (rt *Router) handleSubconverterTest(w http.ResponseWriter, r *http.Request)
 		sample = sample[:200]
 	}
 	usable := resp.StatusCode >= 200 && resp.StatusCode < 300 &&
-		(strings.Contains(text, "MiSub-Test-Node") || strings.Contains(text, "proxies:") || strings.Contains(text, "trojan"))
+		(strings.Contains(text, "MiHub-Test-Node") || strings.Contains(text, "proxies:") || strings.Contains(text, "trojan"))
 	statusOut := http.StatusOK
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		statusOut = http.StatusBadGateway
@@ -995,7 +1003,7 @@ func (rt *Router) handleShortlinkTest(w http.ResponseWriter, r *http.Request) {
 	req, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, apiURL+"/api/link/list?limit=1", nil)
 	req.Header.Set("Authorization", "Bearer "+apiToken)
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "MiSub/ShortLink")
+	req.Header.Set("User-Agent", "MiHub/ShortLink")
 	resp, err := netutil.SafeFetch(r.Context(), req, netutil.FetchOptions{
 		Timeout:             10 * time.Second,
 		AllowPrivateForTest: rt.allowPrivateFetchForTest,

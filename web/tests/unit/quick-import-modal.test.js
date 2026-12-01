@@ -39,8 +39,8 @@ describe('QuickImportModal', () => {
 
   it('uses mihomo deep link and an explicit Clash target for Clash-Party one-click import', async () => {
     const mockLocation = {
-      href: 'https://misub.example/public',
-      origin: 'https://misub.example',
+      href: 'https://mihub.example/public',
+      origin: 'https://mihub.example',
     };
     vi.stubGlobal('location', mockLocation);
 
@@ -56,7 +56,7 @@ describe('QuickImportModal', () => {
 
     await wrapper.find('button.group').trigger('click');
 
-    const expectedUrl = encodeURIComponent('https://misub.example/sub/!luckyss?target=clash');
+    const expectedUrl = encodeURIComponent('https://mihub.example/sub/!luckyss?target=clash');
     expect(mockLocation.href).toBe(`mihomo://install-config?url=${expectedUrl}&name=Lucky%20SS`);
   });
 });

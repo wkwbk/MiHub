@@ -16,18 +16,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/netutil"
-	"github.com/wkwbk/MiSub-Go/internal/repo"
+	"github.com/wkwbk/MiHub/internal/netutil"
+	"github.com/wkwbk/MiHub/internal/repo"
 )
 
-const webdavLastCheckedCacheKey = "misub_webdav_backup_last_checked"
+const webdavLastCheckedCacheKey = "mihub_webdav_backup_last_checked"
 
 var hrefElementRe = regexp.MustCompile(`(?is)<[^:>]*:?href[^>]*>([^<]+)</[^:>]*:?href>`)
 
 func parseWebdavConfig(raw map[string]any) WebdavConfig {
 	cfg := WebdavConfig{
-		RemotePath:       "/MiSub",
-		FilenameTemplate: "misub-backup-{datetime}.json",
+		RemotePath:       "/MiHub",
+		FilenameTemplate: "mihub-backup-{datetime}.json",
 		BackupScope:      "dataOnly",
 		Interval:         "daily",
 		RetentionCount:   7,
@@ -110,7 +110,7 @@ func joinWebdavURL(endpoint, relPath string) string {
 
 func formatBackupFilename(tpl string) string {
 	if strings.TrimSpace(tpl) == "" {
-		tpl = "misub-backup-{datetime}.json"
+		tpl = "mihub-backup-{datetime}.json"
 	}
 	// UTC+8 Shanghai wall clock
 	nowCST := time.Now().UTC().Add(8 * time.Hour)
@@ -134,7 +134,7 @@ func (s *Service) webdavDo(ctx context.Context, method, targetURL string, cfg We
 		return nil, err
 	}
 	req.Header.Set("Authorization", basicAuthHeader(cfg.Username, cfg.Password))
-	req.Header.Set("User-Agent", "MiSub-WebDAV/1.0")
+	req.Header.Set("User-Agent", "MiHub-WebDAV/1.0")
 	for k, v := range extraHeaders {
 		req.Header.Set(k, v)
 	}
@@ -264,7 +264,7 @@ func (s *Service) listWebdavWithConfig(ctx context.Context, cfg WebdavConfig) ([
 		if !strings.HasPrefix(rel, "/") {
 			rel = "/" + rel
 		}
-		if !strings.HasSuffix(strings.ToLower(rel), ".json") || !strings.Contains(rel, "misub-backup-") {
+		if !strings.HasSuffix(strings.ToLower(rel), ".json") || !strings.Contains(rel, "mihub-backup-") {
 			continue
 		}
 		if _, dup := seen[rel]; dup {

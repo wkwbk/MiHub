@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# MiSub Master / Worker Agent Standalone Linux Installer & Manager (systemd)
+# MiHub Master / Worker Agent Standalone Linux Installer & Manager (systemd)
 # Subcommands:
 #   menu        Interactive management menu (default when run with no args on a TTY)
-#   worker      Install / reconfigure MiSub Worker Agent (+ Xray, optional sing-box)
-#   master      Install / reconfigure MiSub Master Agent
+#   worker      Install / reconfigure MiHub Worker Agent (+ Xray, optional sing-box)
+#   master      Install / reconfigure MiHub Master Agent
 #   upgrade     Upgrade installed Agent binaries in-place (preserves configs)
 #   cores       Install or force-upgrade Xray-core / sing-box
 #   status      Show service status, config summary, and core versions
@@ -13,29 +13,29 @@ set -euo pipefail
 #   stop        Stop installed agent service(s)
 #   restart     Restart installed agent service(s)
 #   logs        Follow journald logs for Worker or Master
-#   self-update Update this management script (/usr/local/bin/misub-agent)
+#   self-update Update this management script (/usr/local/bin/mihub-agent)
 #   uninstall   Remove systemd services and installed binaries
 
-CLI_BIN="/usr/local/bin/misub-agent"
-CLI_DIR="/etc/misub-agent"
+CLI_BIN="/usr/local/bin/mihub-agent"
+CLI_DIR="/etc/mihub-agent"
 CLI_ENV="${CLI_DIR}/cli.env"
 SCRIPT_VERSION="0.3.1"
 
-_ENV_REPO="${MISUB_REPO:-}"
-_ENV_BRANCH="${MISUB_SCRIPT_BRANCH:-}"
-_ENV_VERSION="${MISUB_VERSION:-}"
-_ENV_PROXY="${MISUB_GITHUB_PROXY-__UNSET__}"
+_ENV_REPO="${MIHUB_REPO:-}"
+_ENV_BRANCH="${MIHUB_SCRIPT_BRANCH:-}"
+_ENV_VERSION="${MIHUB_VERSION:-}"
+_ENV_PROXY="${MIHUB_GITHUB_PROXY-__UNSET__}"
 
 _SAVED_REPO=""
 _SAVED_BRANCH=""
 _SAVED_PROXY=""
 if [[ -r "$CLI_ENV" ]]; then
-  _SAVED_REPO="$(sed -n 's/^MISUB_REPO=//p' "$CLI_ENV" | head -n 1 | tr -d ' \r\n' || true)"
-  _SAVED_BRANCH="$(sed -n 's/^MISUB_SCRIPT_BRANCH=//p' "$CLI_ENV" | head -n 1 | tr -d ' \r\n' || true)"
-  _SAVED_PROXY="$(sed -n 's/^MISUB_GITHUB_PROXY=//p' "$CLI_ENV" | head -n 1 | tr -d ' \r\n' || true)"
+  _SAVED_REPO="$(sed -n -E 's/^MIHUB_REPO=//p' "$CLI_ENV" | head -n 1 | tr -d ' \r\n' || true)"
+  _SAVED_BRANCH="$(sed -n -E 's/^MIHUB_SCRIPT_BRANCH=//p' "$CLI_ENV" | head -n 1 | tr -d ' \r\n' || true)"
+  _SAVED_PROXY="$(sed -n -E 's/^MIHUB_GITHUB_PROXY=//p' "$CLI_ENV" | head -n 1 | tr -d ' \r\n' || true)"
 fi
 
-REPO="${_ENV_REPO:-${_SAVED_REPO:-wkwbk/MiSub-Go}}"
+REPO="${_ENV_REPO:-${_SAVED_REPO:-wkwbk/MiHub}}"
 SCRIPT_BRANCH="${_ENV_BRANCH:-${_SAVED_BRANCH:-main}}"
 VERSION="${_ENV_VERSION:-latest}"
 if [[ "$_ENV_PROXY" != "__UNSET__" ]]; then
@@ -76,19 +76,19 @@ else
 fi
 
 log_info() {
-  printf '%s[misub-agent]%s %s\n' "$CYAN" "$NC" "$*"
+  printf '%s[mihub-agent]%s %s\n' "$CYAN" "$NC" "$*"
 }
 
 log_ok() {
-  printf '%s[misub-agent]%s %s\n' "$GREEN" "$NC" "$*"
+  printf '%s[mihub-agent]%s %s\n' "$GREEN" "$NC" "$*"
 }
 
 log_warn() {
-  printf '%s[misub-agent] WARN:%s %s\n' "$YELLOW" "$NC" "$*"
+  printf '%s[mihub-agent] WARN:%s %s\n' "$YELLOW" "$NC" "$*"
 }
 
 log_err() {
-  printf '%s[misub-agent] ERROR:%s %s\n' "$RED" "$NC" "$*" >&2
+  printf '%s[mihub-agent] ERROR:%s %s\n' "$RED" "$NC" "$*" >&2
 }
 
 save_cli_env() {
@@ -97,30 +97,30 @@ save_cli_env() {
   fi
   mkdir -p "$CLI_DIR"
   cat >"$CLI_ENV" <<EOF
-MISUB_REPO=${REPO}
-MISUB_SCRIPT_BRANCH=${SCRIPT_BRANCH}
-MISUB_GITHUB_PROXY=${GITHUB_PROXY}
+MIHUB_REPO=${REPO}
+MIHUB_SCRIPT_BRANCH=${SCRIPT_BRANCH}
+MIHUB_GITHUB_PROXY=${GITHUB_PROXY}
 EOF
   chmod 0644 "$CLI_ENV"
 }
 
 usage() {
   cat <<EOF
-MiSub Agent Management CLI (v${SCRIPT_VERSION})
+MiHub Agent Management CLI (v${SCRIPT_VERSION})
 
 Usage:
-  misub-agent                                Open interactive menu (on TTY)
-  misub-agent menu                           Open interactive menu
-  misub-agent worker [options]               Install / reconfigure Worker Agent
-  misub-agent master [options]               Install / reconfigure Master Agent
-  misub-agent upgrade [worker|master|all]    Upgrade installed Agent(s) in-place (keeps configs)
-  misub-agent cores [xray|singbox|all]       Install / force-upgrade Xray or sing-box
-  misub-agent status                         Show service status & configuration summary
-  misub-agent start|stop|restart [target]    Control systemd service(s) (worker|master|all)
-  misub-agent logs [worker|master] [-n N]    Follow live journalctl logs
-  misub-agent self-update                    Update this script at ${CLI_BIN}
-  misub-agent uninstall [target] [--purge]   Uninstall worker|master|all
-  misub-agent version                        Show script and installed agent versions
+  mihub-agent                                Open interactive menu (on TTY)
+  mihub-agent menu                           Open interactive menu
+  mihub-agent worker [options]               Install / reconfigure Worker Agent
+  mihub-agent master [options]               Install / reconfigure Master Agent
+  mihub-agent upgrade [worker|master|all]    Upgrade installed Agent(s) in-place (keeps configs)
+  mihub-agent cores [xray|singbox|all]       Install / force-upgrade Xray or sing-box
+  mihub-agent status                         Show service status & configuration summary
+  mihub-agent start|stop|restart [target]    Control systemd service(s) (worker|master|all)
+  mihub-agent logs [worker|master] [-n N]    Follow live journalctl logs
+  mihub-agent self-update                    Update this script at ${CLI_BIN}
+  mihub-agent uninstall [target] [--purge]   Uninstall worker|master|all
+  mihub-agent version                        Show script and installed agent versions
 
 Worker options:
   --master <url>           Master Agent URL (required, e.g. https://master.example.com)
@@ -140,7 +140,7 @@ Master options:
   --listen <addr:port>     HTTP listen address (default: 127.0.0.1:18080)
   --token <token>          Admin/Worker Bearer token (default: auto-generate 32-char hex)
   --worker-token <token>   Optional separate Worker token
-  --data-dir <dir>         State directory (default: /var/lib/misub-master)
+  --data-dir <dir>         State directory (default: /var/lib/mihub-master)
   --core-bin <path>        Optional probe core path (sing-box or mihomo)
   --repo <owner/repo>      GitHub repository (default: ${REPO})
   --version <latest|tag>   Agent release tag (default: latest agent-v*)
@@ -154,7 +154,7 @@ Upgrade / Cores / Self-update options:
 
 Uninstall options:
   worker | master | all    Component to uninstall (default: all)
-  --purge                  Also remove /etc/misub-* config directories and master state
+  --purge                  Also remove /etc/mihub-* config directories and master state
 EOF
 }
 
@@ -205,11 +205,11 @@ gh_url() {
 }
 
 is_master_installed() {
-  [[ -f /etc/systemd/system/misub-master.service || -x /usr/local/bin/misub-master ]]
+  [[ -f /etc/systemd/system/mihub-master.service || -x /usr/local/bin/mihub-master ]]
 }
 
 is_worker_installed() {
-  [[ -f /etc/systemd/system/misub-worker.service || -x /usr/local/bin/misub-worker ]]
+  [[ -f /etc/systemd/system/mihub-worker.service || -x /usr/local/bin/mihub-worker ]]
 }
 
 service_state_label() {
@@ -237,9 +237,9 @@ read_env_value() {
 }
 
 load_saved_worker_proxy_if_empty() {
-  if [[ -z "$GITHUB_PROXY" && -r /etc/misub-worker/worker.env ]]; then
+  if [[ -z "$GITHUB_PROXY" && -r /etc/mihub-worker/worker.env ]]; then
     local wp
-    wp="$(read_env_value /etc/misub-worker/worker.env MISUB_GITHUB_PROXY)"
+    wp="$(read_env_value /etc/mihub-worker/worker.env MIHUB_GITHUB_PROXY)"
     if [[ -n "$wp" ]]; then
       GITHUB_PROXY="$wp"
     fi
@@ -264,7 +264,7 @@ download_script_to() {
   for b in "${branches[@]}"; do
     raw_url="$(gh_url "https://raw.githubusercontent.com/${REPO}/${b}/deploy/scripts/install.sh")"
     if curl -fsSL --retry 2 --connect-timeout 10 -o "$tmp_file" "$raw_url" 2>/dev/null; then
-      if grep -q "MiSub Master / Worker Agent" "$tmp_file" 2>/dev/null && bash -n "$tmp_file" >/dev/null 2>&1; then
+      if grep -q "MiHub Master / Worker Agent" "$tmp_file" 2>/dev/null && bash -n "$tmp_file" >/dev/null 2>&1; then
         SCRIPT_BRANCH="$b"
         dl_ok="true"
         break
@@ -299,10 +299,10 @@ ensure_cli_installed() {
       return 0
     fi
     first_line="$(head -n 1 "$self_path" 2>/dev/null || true)"
-    if [[ "$first_line" == "#!"* ]] && grep -q "MiSub Master / Worker Agent" "$self_path" 2>/dev/null; then
+    if [[ "$first_line" == "#!"* ]] && grep -q "MiHub Master / Worker Agent" "$self_path" 2>/dev/null; then
       install -m 0755 "$self_path" "$CLI_BIN"
       save_cli_env
-      log_ok "已安装全局管理命令: ${BOLD}misub-agent${NC} (${CLI_BIN})"
+      log_ok "已安装全局管理命令: ${BOLD}mihub-agent${NC} (${CLI_BIN})"
       return 0
     fi
   fi
@@ -310,9 +310,9 @@ ensure_cli_installed() {
   if [[ ! -x "$CLI_BIN" ]]; then
     if download_script_to "$CLI_BIN"; then
       save_cli_env
-      log_ok "已安装全局管理命令: ${BOLD}misub-agent${NC} (${CLI_BIN})"
+      log_ok "已安装全局管理命令: ${BOLD}mihub-agent${NC} (${CLI_BIN})"
     else
-      log_warn "未能自动下载快捷脚本至 ${CLI_BIN}（可稍后运行 misub-agent self-update）。"
+      log_warn "未能自动下载快捷脚本至 ${CLI_BIN}（可稍后运行 mihub-agent self-update）。"
     fi
   fi
 }
@@ -325,7 +325,7 @@ resolve_agent_tag() {
   local api_url="https://api.github.com/repos/${REPO}/releases?per_page=30"
   local tag=""
   tag="$(
-    curl -fsSL -H "Accept: application/vnd.github+json" -H "User-Agent: misub-installer" "$api_url" 2>/dev/null \
+    curl -fsSL -H "Accept: application/vnd.github+json" -H "User-Agent: mihub-installer" "$api_url" 2>/dev/null \
       | grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"(v[0-9]|agent-v)[^"]+"' \
       | head -n 1 \
       | sed -E 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/' || true
@@ -460,7 +460,7 @@ install_singbox() {
   local api_url="https://api.github.com/repos/SagerNet/sing-box/releases/latest"
   local dl_url=""
   dl_url="$(
-    curl -fsSL -H "Accept: application/vnd.github+json" -H "User-Agent: misub-installer" "$api_url" 2>/dev/null \
+    curl -fsSL -H "Accept: application/vnd.github+json" -H "User-Agent: mihub-installer" "$api_url" 2>/dev/null \
       | grep -oE "https://github\\.com/SagerNet/sing-box/releases/download/[^\"]+linux-${arch}\\.tar\\.gz" \
       | grep -vE 'fips|musl|legacy|with-lwip' \
       | head -n 1 || true
@@ -541,17 +541,17 @@ build_default_worker_id() {
 }
 
 write_worker_service_unit() {
-  cat >/etc/systemd/system/misub-worker.service <<'EOF'
+  cat >/etc/systemd/system/mihub-worker.service <<'EOF'
 [Unit]
-Description=MiSub Headless Worker Agent
+Description=MiHub Headless Worker Agent
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=/etc/misub-worker
-EnvironmentFile=/etc/misub-worker/worker.env
-ExecStart=/usr/local/bin/misub-worker
+WorkingDirectory=/etc/mihub-worker
+EnvironmentFile=/etc/mihub-worker/worker.env
+ExecStart=/usr/local/bin/mihub-worker
 Restart=always
 RestartSec=3
 LimitNOFILE=65536
@@ -563,17 +563,17 @@ EOF
 
 write_master_service_unit() {
   local data_dir="$1"
-  cat >/etc/systemd/system/misub-master.service <<EOF
+  cat >/etc/systemd/system/mihub-master.service <<EOF
 [Unit]
-Description=MiSub Master Agent Control Plane
+Description=MiHub Master Agent Control Plane
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
 WorkingDirectory=${data_dir}
-EnvironmentFile=/etc/misub-master/master.env
-ExecStart=/usr/local/bin/misub-master
+EnvironmentFile=/etc/mihub-master/master.env
+ExecStart=/usr/local/bin/mihub-master
 Restart=always
 RestartSec=3
 LimitNOFILE=65536
@@ -648,8 +648,8 @@ cmd_worker() {
 
   if [[ -z "$worker_id" ]]; then
     local existing_id=""
-    if [[ -r /etc/misub-worker/worker.env ]]; then
-      existing_id="$(read_env_value /etc/misub-worker/worker.env MISUB_WORKER_ID | tr -d ' ')"
+    if [[ -r /etc/mihub-worker/worker.env ]]; then
+      existing_id="$(read_env_value /etc/mihub-worker/worker.env MIHUB_WORKER_ID | tr -d ' ')"
     fi
     if [[ -n "$existing_id" && "$existing_id" != "worker-${host_name}" ]]; then
       worker_id="$existing_id"
@@ -662,11 +662,11 @@ cmd_worker() {
   arch="$(detect_arch)"
   tag="$(resolve_agent_tag)"
 
-  if systemctl is-active --quiet misub-worker.service 2>/dev/null; then
-    systemctl stop misub-worker.service
+  if systemctl is-active --quiet mihub-worker.service 2>/dev/null; then
+    systemctl stop mihub-worker.service
   fi
 
-  download_and_verify "$tag" "misub-worker-linux-${arch}" "/usr/local/bin/misub-worker"
+  download_and_verify "$tag" "mihub-worker-linux-${arch}" "/usr/local/bin/mihub-worker"
 
   if [[ "$skip_xray" != "true" && "$dry_run" != "true" ]]; then
     install_xray "$arch"
@@ -675,36 +675,36 @@ cmd_worker() {
     install_singbox "$arch"
   fi
 
-  mkdir -p /etc/misub-worker /etc/misub-worker/certs
-  cat >/etc/misub-worker/worker.env <<EOF
-MISUB_MASTER_URL=${master_url}
-MISUB_WORKER_TOKEN=${token}
-MISUB_WORKER_ID=${worker_id}
-MISUB_WORKER_NAME=${worker_name}
-MISUB_WORKER_REGION=${region}
-MISUB_PUBLIC_HOST=${public_host}
-MISUB_XRAY_CONFIG=/etc/misub-worker/xray-config.json
-MISUB_XRAY_BIN=/usr/local/bin/xray
+  mkdir -p /etc/mihub-worker /etc/mihub-worker/certs
+  cat >/etc/mihub-worker/worker.env <<EOF
+MIHUB_MASTER_URL=${master_url}
+MIHUB_WORKER_TOKEN=${token}
+MIHUB_WORKER_ID=${worker_id}
+MIHUB_WORKER_NAME=${worker_name}
+MIHUB_WORKER_REGION=${region}
+MIHUB_PUBLIC_HOST=${public_host}
+MIHUB_XRAY_CONFIG=/etc/mihub-worker/xray-config.json
+MIHUB_XRAY_BIN=/usr/local/bin/xray
 XRAY_LOCATION_ASSET=/usr/local/share/xray
-MISUB_SINGBOX_CONFIG=/etc/misub-worker/singbox-config.json
-MISUB_SINGBOX_BIN=/usr/local/bin/sing-box
-MISUB_CERTS_DIR=/etc/misub-worker/certs
-MISUB_GITHUB_PROXY=${GITHUB_PROXY}
-MISUB_WORKER_DRY_RUN=${dry_run}
+MIHUB_SINGBOX_CONFIG=/etc/mihub-worker/singbox-config.json
+MIHUB_SINGBOX_BIN=/usr/local/bin/sing-box
+MIHUB_CERTS_DIR=/etc/mihub-worker/certs
+MIHUB_GITHUB_PROXY=${GITHUB_PROXY}
+MIHUB_WORKER_DRY_RUN=${dry_run}
 EOF
-  chmod 0600 /etc/misub-worker/worker.env
+  chmod 0600 /etc/mihub-worker/worker.env
 
   write_worker_service_unit
 
   systemctl daemon-reload
-  systemctl enable --now misub-worker.service
+  systemctl enable --now mihub-worker.service
   ensure_cli_installed
 
-  log_ok "MiSub Worker Agent 已安装并启动！"
+  log_ok "MiHub Worker Agent 已安装并启动！"
   log_info "  Worker ID  : ${worker_id}"
   log_info "  名称/地区  : ${worker_name} (${region})"
   log_info "  公网地址   : ${public_host}"
-  log_info "  常用命令   : misub-agent（菜单） | misub-agent logs worker | misub-agent upgrade"
+  log_info "  常用命令   : mihub-agent（菜单） | mihub-agent logs worker | mihub-agent upgrade"
 }
 
 cmd_master() {
@@ -714,7 +714,7 @@ cmd_master() {
   local listen_addr="127.0.0.1:18080"
   local admin_token=""
   local worker_token=""
-  local data_dir="/var/lib/misub-master"
+  local data_dir="/var/lib/mihub-master"
   local core_bin=""
   local generated_token="false"
 
@@ -752,29 +752,29 @@ cmd_master() {
   arch="$(detect_arch)"
   tag="$(resolve_agent_tag)"
 
-  if systemctl is-active --quiet misub-master.service 2>/dev/null; then
-    systemctl stop misub-master.service
+  if systemctl is-active --quiet mihub-master.service 2>/dev/null; then
+    systemctl stop mihub-master.service
   fi
 
-  download_and_verify "$tag" "misub-master-linux-${arch}" "/usr/local/bin/misub-master"
+  download_and_verify "$tag" "mihub-master-linux-${arch}" "/usr/local/bin/mihub-master"
 
-  mkdir -p /etc/misub-master "$data_dir"
-  cat >/etc/misub-master/master.env <<EOF
-MISUB_MASTER_LISTEN=${listen_addr}
-MISUB_MASTER_TOKEN=${admin_token}
-MISUB_WORKER_TOKEN=${worker_token}
-MISUB_MASTER_DATA=${data_dir}
-MISUB_PROBE_CORE_BIN=${core_bin}
+  mkdir -p /etc/mihub-master "$data_dir"
+  cat >/etc/mihub-master/master.env <<EOF
+MIHUB_MASTER_LISTEN=${listen_addr}
+MIHUB_MASTER_TOKEN=${admin_token}
+MIHUB_WORKER_TOKEN=${worker_token}
+MIHUB_MASTER_DATA=${data_dir}
+MIHUB_PROBE_CORE_BIN=${core_bin}
 EOF
-  chmod 0600 /etc/misub-master/master.env
+  chmod 0600 /etc/mihub-master/master.env
 
   write_master_service_unit "$data_dir"
 
   systemctl daemon-reload
-  systemctl enable --now misub-master.service
+  systemctl enable --now mihub-master.service
   ensure_cli_installed
 
-  log_ok "MiSub Master Agent 已安装并启动！"
+  log_ok "MiHub Master Agent 已安装并启动！"
   log_info "  监听地址   : http://${listen_addr}"
   log_info "  数据目录   : ${data_dir}"
   if [[ "$generated_token" == "true" ]]; then
@@ -782,7 +782,7 @@ EOF
   else
     log_info "  控制密钥   : (已使用 --token 配置)"
   fi
-  log_info "  常用命令   : misub-agent（菜单） | misub-agent logs master | misub-agent upgrade"
+  log_info "  常用命令   : mihub-agent（菜单） | mihub-agent logs master | mihub-agent upgrade"
 }
 
 cmd_upgrade() {
@@ -820,7 +820,7 @@ cmd_upgrade() {
 
   if [[ "$upgrade_master" != "true" && "$upgrade_worker" != "true" ]]; then
     log_warn "当前主机未检测到已安装的 Master 或 Worker（目标: ${target}）。"
-    log_info "如需全新安装，请使用 misub-agent master / misub-agent worker 或进入菜单安装。"
+    log_info "如需全新安装，请使用 mihub-agent master / mihub-agent worker 或进入菜单安装。"
     return 1
   fi
 
@@ -829,29 +829,29 @@ cmd_upgrade() {
   tag="$(resolve_agent_tag)"
 
   if [[ "$upgrade_master" == "true" ]]; then
-    log_info "正在原地升级 MiSub Master Agent 至 ${tag}..."
+    log_info "正在原地升级 MiHub Master Agent 至 ${tag}..."
     local master_was_active="false"
-    if systemctl is-active --quiet misub-master.service 2>/dev/null; then
+    if systemctl is-active --quiet mihub-master.service 2>/dev/null; then
       master_was_active="true"
-      systemctl stop misub-master.service
+      systemctl stop mihub-master.service
     fi
-    download_and_verify "$tag" "misub-master-linux-${arch}" "/usr/local/bin/misub-master"
-    if [[ "$master_was_active" == "true" || -f /etc/systemd/system/misub-master.service ]]; then
-      systemctl restart misub-master.service || systemctl start misub-master.service
+    download_and_verify "$tag" "mihub-master-linux-${arch}" "/usr/local/bin/mihub-master"
+    if [[ "$master_was_active" == "true" || -f /etc/systemd/system/mihub-master.service ]]; then
+      systemctl restart mihub-master.service || systemctl start mihub-master.service
       log_ok "Master Agent 已升级至 ${tag} 并恢复运行（现有配置已完整保留）。"
     fi
   fi
 
   if [[ "$upgrade_worker" == "true" ]]; then
-    log_info "正在原地升级 MiSub Worker Agent 至 ${tag}..."
+    log_info "正在原地升级 MiHub Worker Agent 至 ${tag}..."
     local worker_was_active="false"
-    if systemctl is-active --quiet misub-worker.service 2>/dev/null; then
+    if systemctl is-active --quiet mihub-worker.service 2>/dev/null; then
       worker_was_active="true"
-      systemctl stop misub-worker.service
+      systemctl stop mihub-worker.service
     fi
-    download_and_verify "$tag" "misub-worker-linux-${arch}" "/usr/local/bin/misub-worker"
-    if [[ "$worker_was_active" == "true" || -f /etc/systemd/system/misub-worker.service ]]; then
-      systemctl restart misub-worker.service || systemctl start misub-worker.service
+    download_and_verify "$tag" "mihub-worker-linux-${arch}" "/usr/local/bin/mihub-worker"
+    if [[ "$worker_was_active" == "true" || -f /etc/systemd/system/mihub-worker.service ]]; then
+      systemctl restart mihub-worker.service || systemctl start mihub-worker.service
       log_ok "Worker Agent 已升级至 ${tag} 并恢复运行（现有配置已完整保留）。"
     fi
   fi
@@ -881,10 +881,10 @@ cmd_upgrade_cores() {
   arch="$(detect_arch)"
 
   local worker_was_active="false"
-  if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet misub-worker.service 2>/dev/null; then
+  if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet mihub-worker.service 2>/dev/null; then
     worker_was_active="true"
-    log_info "暂停 misub-worker 服务以便安全替换内核二进制..."
-    systemctl stop misub-worker.service
+    log_info "暂停 mihub-worker 服务以便安全替换内核二进制..."
+    systemctl stop mihub-worker.service
   fi
 
   if [[ "$target" == "xray" || "$target" == "all" ]]; then
@@ -895,8 +895,8 @@ cmd_upgrade_cores() {
   fi
 
   if [[ "$worker_was_active" == "true" ]]; then
-    systemctl start misub-worker.service
-    log_ok "已重启 misub-worker 服务。"
+    systemctl start mihub-worker.service
+    log_ok "已重启 mihub-worker 服务。"
   fi
 }
 
@@ -918,13 +918,13 @@ cmd_service_action() {
 
   local acted="false"
   if [[ "$target" == "master" || "$target" == "all" ]] && is_master_installed; then
-    systemctl "$action" misub-master.service
-    log_ok "misub-master: ${action} 完成（当前状态: $(service_state_label misub-master /usr/local/bin/misub-master)）"
+    systemctl "$action" mihub-master.service
+    log_ok "mihub-master: ${action} 完成（当前状态: $(service_state_label mihub-master /usr/local/bin/mihub-master)）"
     acted="true"
   fi
   if [[ "$target" == "worker" || "$target" == "all" ]] && is_worker_installed; then
-    systemctl "$action" misub-worker.service
-    log_ok "misub-worker: ${action} 完成（当前状态: $(service_state_label misub-worker /usr/local/bin/misub-worker)）"
+    systemctl "$action" mihub-worker.service
+    log_ok "mihub-worker: ${action} 完成（当前状态: $(service_state_label mihub-worker /usr/local/bin/mihub-worker)）"
     acted="true"
   fi
 
@@ -970,38 +970,38 @@ cmd_logs() {
     fi
   fi
 
-  log_info "正在实时跟踪 misub-${target}.service 日志（按 Ctrl+C 退出查看）..."
-  journalctl -u "misub-${target}.service" -n "$lines" -f
+  log_info "正在实时跟踪 mihub-${target}.service 日志（按 Ctrl+C 退出查看）..."
+  journalctl -u "mihub-${target}.service" -n "$lines" -f
 }
 
 cmd_status() {
-  printf '%s=== MiSub Agent 运行状态与配置概览 ===%s\n' "$BOLD" "$NC"
+  printf '%s=== MiHub Agent 运行状态与配置概览 ===%s\n' "$BOLD" "$NC"
   printf '  脚本版本   : v%s (%s)\n' "$SCRIPT_VERSION" "$([[ -x "$CLI_BIN" ]] && printf '%s' "$CLI_BIN" || printf '未全局安装')"
   printf '  仓库/分支  : %s (%s)\n' "$REPO" "$SCRIPT_BRANCH"
   printf '  GitHub 代理: %s\n' "${GITHUB_PROXY:-无 (直连)}"
   printf '\n'
 
-  printf '%s[Master Agent]%s 状态: %s\n' "$BOLD" "$NC" "$(service_state_label misub-master /usr/local/bin/misub-master)"
-  if [[ -r /etc/misub-master/master.env ]]; then
+  printf '%s[Master Agent]%s 状态: %s\n' "$BOLD" "$NC" "$(service_state_label mihub-master /usr/local/bin/mihub-master)"
+  if [[ -r /etc/mihub-master/master.env ]]; then
     local m_listen m_data m_token
-    m_listen="$(read_env_value /etc/misub-master/master.env MISUB_MASTER_LISTEN)"
-    m_data="$(read_env_value /etc/misub-master/master.env MISUB_MASTER_DATA)"
-    m_token="$(read_env_value /etc/misub-master/master.env MISUB_MASTER_TOKEN)"
+    m_listen="$(read_env_value /etc/mihub-master/master.env MIHUB_MASTER_LISTEN)"
+    m_data="$(read_env_value /etc/mihub-master/master.env MIHUB_MASTER_DATA)"
+    m_token="$(read_env_value /etc/mihub-master/master.env MIHUB_MASTER_TOKEN)"
     printf '  监听地址   : http://%s\n' "${m_listen:--}"
     printf '  数据目录   : %s\n' "${m_data:--}"
     printf '  控制密钥   : %s\n' "$([[ -n "$m_token" ]] && printf '已配置 (%s 字符)' "${#m_token}" || printf '未设置')"
   fi
   printf '\n'
 
-  printf '%s[Worker Agent]%s 状态: %s\n' "$BOLD" "$NC" "$(service_state_label misub-worker /usr/local/bin/misub-worker)"
-  if [[ -r /etc/misub-worker/worker.env ]]; then
+  printf '%s[Worker Agent]%s 状态: %s\n' "$BOLD" "$NC" "$(service_state_label mihub-worker /usr/local/bin/mihub-worker)"
+  if [[ -r /etc/mihub-worker/worker.env ]]; then
     local w_master w_id w_name w_region w_host w_dry
-    w_master="$(read_env_value /etc/misub-worker/worker.env MISUB_MASTER_URL)"
-    w_id="$(read_env_value /etc/misub-worker/worker.env MISUB_WORKER_ID)"
-    w_name="$(read_env_value /etc/misub-worker/worker.env MISUB_WORKER_NAME)"
-    w_region="$(read_env_value /etc/misub-worker/worker.env MISUB_WORKER_REGION)"
-    w_host="$(read_env_value /etc/misub-worker/worker.env MISUB_PUBLIC_HOST)"
-    w_dry="$(read_env_value /etc/misub-worker/worker.env MISUB_WORKER_DRY_RUN)"
+    w_master="$(read_env_value /etc/mihub-worker/worker.env MIHUB_MASTER_URL)"
+    w_id="$(read_env_value /etc/mihub-worker/worker.env MIHUB_WORKER_ID)"
+    w_name="$(read_env_value /etc/mihub-worker/worker.env MIHUB_WORKER_NAME)"
+    w_region="$(read_env_value /etc/mihub-worker/worker.env MIHUB_WORKER_REGION)"
+    w_host="$(read_env_value /etc/mihub-worker/worker.env MIHUB_PUBLIC_HOST)"
+    w_dry="$(read_env_value /etc/mihub-worker/worker.env MIHUB_WORKER_DRY_RUN)"
     printf '  Worker ID  : %s\n' "${w_id:--}"
     printf '  名称/地区  : %s (%s)\n' "${w_name:--}" "${w_region:-AUTO}"
     printf '  公网地址   : %s\n' "${w_host:--}"
@@ -1055,7 +1055,7 @@ cmd_self_update() {
   save_cli_env
   local new_ver
   new_ver="$(sed -n 's/^SCRIPT_VERSION="\([^"]*\)"/\1/p' "$CLI_BIN" | head -n 1 || true)"
-  log_ok "脚本已更新至 v${new_ver:-latest} (${CLI_BIN})，以后可直接运行 misub-agent 管理。"
+  log_ok "脚本已更新至 v${new_ver:-latest} (${CLI_BIN})，以后可直接运行 mihub-agent 管理。"
 }
 
 remove_service_unit() {
@@ -1089,19 +1089,19 @@ cmd_uninstall() {
   done
 
   if [[ "$target" == "worker" || "$target" == "all" ]]; then
-    remove_service_unit "misub-worker" "/usr/local/bin/misub-worker"
+    remove_service_unit "mihub-worker" "/usr/local/bin/mihub-worker"
     if [[ "$purge" == "true" ]]; then
-      rm -rf /etc/misub-worker
+      rm -rf /etc/mihub-worker
     fi
-    log_ok "已卸载 misub-worker 服务与二进制文件。"
+    log_ok "已卸载 mihub-worker 服务与二进制文件。"
   fi
 
   if [[ "$target" == "master" || "$target" == "all" ]]; then
-    remove_service_unit "misub-master" "/usr/local/bin/misub-master"
+    remove_service_unit "mihub-master" "/usr/local/bin/mihub-master"
     if [[ "$purge" == "true" ]]; then
-      rm -rf /etc/misub-master /var/lib/misub-master
+      rm -rf /etc/mihub-master /var/lib/mihub-master
     fi
-    log_ok "已卸载 misub-master 服务与二进制文件。"
+    log_ok "已卸载 mihub-master 服务与二进制文件。"
   fi
 
   if [[ "$target" == "all" && "$purge" == "true" ]]; then
@@ -1149,11 +1149,11 @@ pause_menu() {
 
 wizard_install_master() {
   local def_listen def_token def_wtoken def_dir def_core
-  def_listen="$(read_env_value /etc/misub-master/master.env MISUB_MASTER_LISTEN)"
-  def_token="$(read_env_value /etc/misub-master/master.env MISUB_MASTER_TOKEN)"
-  def_wtoken="$(read_env_value /etc/misub-master/master.env MISUB_WORKER_TOKEN)"
-  def_dir="$(read_env_value /etc/misub-master/master.env MISUB_MASTER_DATA)"
-  def_core="$(read_env_value /etc/misub-master/master.env MISUB_PROBE_CORE_BIN)"
+  def_listen="$(read_env_value /etc/mihub-master/master.env MIHUB_MASTER_LISTEN)"
+  def_token="$(read_env_value /etc/mihub-master/master.env MIHUB_MASTER_TOKEN)"
+  def_wtoken="$(read_env_value /etc/mihub-master/master.env MIHUB_WORKER_TOKEN)"
+  def_dir="$(read_env_value /etc/mihub-master/master.env MIHUB_MASTER_DATA)"
+  def_core="$(read_env_value /etc/mihub-master/master.env MIHUB_PROBE_CORE_BIN)"
 
   printf '\n%s--- 安装 / 重配 Master Agent ---%s\n' "$BOLD" "$NC"
   local listen_val token_val wtoken_val dir_val core_val args=()
@@ -1164,7 +1164,7 @@ wizard_install_master() {
     read -r -p "Master 控制密钥（留空自动生成随机 32 位密钥）: " token_val || true
   fi
   wtoken_val="$(prompt_with_default "独立 Worker 接入密钥（留空与控制密钥一致）" "$def_wtoken")"
-  dir_val="$(prompt_with_default "状态数据目录" "${def_dir:-/var/lib/misub-master}")"
+  dir_val="$(prompt_with_default "状态数据目录" "${def_dir:-/var/lib/mihub-master}")"
   core_val="$(prompt_with_default "真连接探测内核路径（留空自动探测 sing-box/mihomo）" "$def_core")"
 
   args=(--listen "$listen_val" --data-dir "$dir_val")
@@ -1183,12 +1183,12 @@ wizard_install_master() {
 
 wizard_install_worker() {
   local def_master def_token def_id def_name def_region def_host
-  def_master="$(read_env_value /etc/misub-worker/worker.env MISUB_MASTER_URL)"
-  def_token="$(read_env_value /etc/misub-worker/worker.env MISUB_WORKER_TOKEN)"
-  def_id="$(read_env_value /etc/misub-worker/worker.env MISUB_WORKER_ID)"
-  def_name="$(read_env_value /etc/misub-worker/worker.env MISUB_WORKER_NAME)"
-  def_region="$(read_env_value /etc/misub-worker/worker.env MISUB_WORKER_REGION)"
-  def_host="$(read_env_value /etc/misub-worker/worker.env MISUB_PUBLIC_HOST)"
+  def_master="$(read_env_value /etc/mihub-worker/worker.env MIHUB_MASTER_URL)"
+  def_token="$(read_env_value /etc/mihub-worker/worker.env MIHUB_WORKER_TOKEN)"
+  def_id="$(read_env_value /etc/mihub-worker/worker.env MIHUB_WORKER_ID)"
+  def_name="$(read_env_value /etc/mihub-worker/worker.env MIHUB_WORKER_NAME)"
+  def_region="$(read_env_value /etc/mihub-worker/worker.env MIHUB_WORKER_REGION)"
+  def_host="$(read_env_value /etc/mihub-worker/worker.env MIHUB_PUBLIC_HOST)"
 
   printf '\n%s--- 安装 / 重配 Worker Agent ---%s\n' "$BOLD" "$NC"
   local master_val token_val name_val region_val id_val host_val args=()
@@ -1271,11 +1271,11 @@ cmd_menu() {
       clear 2>/dev/null || true
     fi
     printf '%s====================================================%s\n' "$CYAN" "$NC"
-    printf '  %sMiSub Agent 管理面板%s  %s(v%s)%s\n' "$BOLD" "$NC" "$DIM" "$SCRIPT_VERSION" "$NC"
+    printf '  %sMiHub Agent 管理面板%s  %s(v%s)%s\n' "$BOLD" "$NC" "$DIM" "$SCRIPT_VERSION" "$NC"
     printf '%s====================================================%s\n' "$CYAN" "$NC"
     printf '  Master : %-18b  Worker : %b\n' \
-      "$(service_state_label misub-master /usr/local/bin/misub-master)" \
-      "$(service_state_label misub-worker /usr/local/bin/misub-worker)"
+      "$(service_state_label mihub-master /usr/local/bin/mihub-master)" \
+      "$(service_state_label mihub-worker /usr/local/bin/mihub-worker)"
     printf '  代理源 : %s (%s)  |  加速: %s\n' "$REPO" "$SCRIPT_BRANCH" "${GITHUB_PROXY:-直连}"
     printf '%s----------------------------------------------------%s\n' "$DIM" "$NC"
     printf '  %s1.%s 安装 / 重配 Master Agent\n' "$GREEN" "$NC"
@@ -1382,7 +1382,7 @@ cmd_menu() {
           log_warn "未检测到已安装的服务。"
         else
           local uargs=("$un_t")
-          if prompt_confirm "是否彻底删除配置目录 (/etc/misub-*) 与 Master 状态数据？" "n"; then
+          if prompt_confirm "是否彻底删除配置目录 (/etc/mihub-*) 与 Master 状态数据？" "n"; then
             uargs+=(--purge)
           fi
           if prompt_confirm "确认执行卸载 (${uargs[*]})？" "n"; then
@@ -1402,7 +1402,7 @@ cmd_menu() {
 }
 
 cmd_version() {
-  printf 'misub-agent CLI v%s (repo=%s branch=%s)\n' "$SCRIPT_VERSION" "$REPO" "$SCRIPT_BRANCH"
+  printf 'mihub-agent CLI v%s (repo=%s branch=%s)\n' "$SCRIPT_VERSION" "$REPO" "$SCRIPT_BRANCH"
 }
 
 main() {

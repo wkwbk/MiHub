@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wkwbk/MiSub-Go/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
 func TestRenderSingboxConfigSkipsXrayAndRendersHY2AndTUIC(t *testing.T) {

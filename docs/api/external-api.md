@@ -1,19 +1,19 @@
 ---
 title: 对外开放 API (v1)
-description: MiSub /api/ext/v1/* 对外开放 REST API 参考：Bearer Token 鉴权、请求限制与限流说明、Subscriptions/Manual Nodes/Profiles/Preview 端点及请求响应示例。
+description: MiHub /api/ext/v1/* 对外开放 REST API 参考：Bearer Token 鉴权、请求限制与限流说明、Subscriptions/Manual Nodes/Profiles/Preview 端点及请求响应示例。
 ---
 
 # 对外开放 API（`/api/ext/v1/*`）
 
-MiSub 提供标准化的 REST API（路由前缀 `/api/ext/v1/*`），供外部脚本、CI/CD 流程或自动化工具以编程方式管理机场订阅、手动节点与订阅组，无需依赖后台登录 Cookie 会话。
+MiHub 提供标准化的 REST API（路由前缀 `/api/ext/v1/*`），供外部脚本、CI/CD 流程或自动化工具以编程方式管理机场订阅、手动节点与订阅组，无需依赖后台登录 Cookie 会话。
 
-入口路由与核心实现位于 `functions/modules/external-api/external-api-router.ts`，入参 Zod 契约定义于 `packages/core/src/schemas/api.ts`。
+入口路由与核心实现位于 `internal/api/handlers_external_api.go`，前端对应 Zod 契约定义于 `web/src/core/schemas/api.ts`。
 
 ---
 
 ## 1. 鉴权方式（Bearer Token）
 
-由 `functions/modules/external-api/external-api-auth.ts` 中的 `authenticateExternalApiRequest` 处理：
+由 `internal/api/handlers_external_api.go` 中的 `authenticateExternalRequest` 处理：
 
 1. **开启总开关**：需在系统设置中开启 `settings.externalApi.enabled = true`。若未启用，所有 `/api/ext/v1/*` 请求将直接返回 `403 Forbidden`（`code: "forbidden"`）。
 2. **携带请求头**：所有请求必须在 HTTP Header 中携带 Bearer Token：
@@ -68,8 +68,8 @@ Authorization: Bearer <YOUR_EXTERNAL_API_TOKEN>
 | :--- | :--- |
 | **JSON 请求体上限** | 经 `readExternalJson` 与 `zodJsonValidator` 强制限制为 `JSON_BODY_LIMITS.normal`（`1 MiB` / `1048576` 字节），超限返回 `413`（`code: "invalid_json"`）。 |
 | **分页参数范围** | `PaginationQuerySchema` 限制 `page >= 1`、`1 <= pageSize <= 200`；列表处理器内部默认 `page = 1`、`pageSize = 50`（参考 `parsePagination`）。 |
-| **请求限流机制** | `/api/ext/v1/*` 面向持 Bearer Token 的受控服务集成，Worker 代码中**未内置**单独的按 IP 限流器（区别于公开接口 `/api/public/preview` 的单 IP `20 次 / 60s` 限流与 `/api/login` 的 `5 次 / 15min` 登录锁定）。建议在生产环境配合 Cloudflare WAF / Rate Limiting 规则按需添加频控。 |
-| **远端抓取安全与超时** | `/subscriptions/validate`、`/subscriptions/:id/refresh`、`/subscriptions/batch-refresh` 与 `/profiles/:id/refresh` 均调用 `handleNodeCountRequest`，内置 `assertPublicNetworkUrl` SSRF 校验及单源 **`15000ms`** 超时限制（`NODE_COUNT_TIMEOUT_MS`）。 |
+| **请求限流机制** | `/api/ext/v1/*` 面向持 Bearer Token 的受控服务集成，服务端**未内置**单独的按 IP 限流器（区别于公开接口 `/api/public/preview` 的单 IP `20 次 / 60s` 限流与 `/api/login` 的 `5 次 / 15min` 登录锁定）。建议在生产环境配合前置反向代理（Nginx / Caddy）或防火墙按需添加频控。 |
+| **远端抓取安全与超时** | `/subscriptions/validate`、`/subscriptions/:id/refresh`、`/subscriptions/batch-refresh` 与 `/profiles/:id/refresh` 均内置 `netutil.ValidatePublicNetworkURL` SSRF 校验及单源 **`15000ms`** 超时限制。 |
 
 ---
 
@@ -128,7 +128,7 @@ Authorization: Bearer <YOUR_EXTERNAL_API_TOKEN>
 
 ```bash
 curl -X POST "https://your-domain.example/api/ext/v1/subscriptions" \
-  -H "Authorization: Bearer misub_ext_your_token" \
+  -H "Authorization: Bearer mihub_ext_your_token" \
   -H "Content-Type: application/json" \
   -d '{
     "name": "主力机场",
@@ -170,7 +170,7 @@ curl -X POST "https://your-domain.example/api/ext/v1/subscriptions" \
 
 ```bash
 curl -X POST "https://your-domain.example/api/ext/v1/profiles/prof_01j9/preview" \
-  -H "Authorization: Bearer misub_ext_your_token"
+  -H "Authorization: Bearer mihub_ext_your_token"
 ```
 
 返回（`200 OK`）：

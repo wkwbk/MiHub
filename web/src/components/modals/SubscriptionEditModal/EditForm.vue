@@ -13,10 +13,10 @@ import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import type { SubscriptionItem } from '@/core/types.js';
-import type { StoreMisubItem } from '@/queries/useAppDataQueries.js';
+import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import type { EditableSubscriptionForm } from '@/composables/useSubscriptionForms.js';
 
-type EditableSub = EditableSubscriptionForm | StoreMisubItem | SubscriptionItem;
+type EditableSub = EditableSubscriptionForm | StoreResourceItem | SubscriptionItem;
 
 const props = defineProps<{
   editingSubscription: EditableSub;

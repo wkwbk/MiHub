@@ -1,4 +1,4 @@
-# MiSub 纯 Go 单二进制终局架构蓝图（Phase 1~4 落地指南）
+# MiHub 纯 Go 单二进制终局架构蓝图（Phase 1~4 落地指南）
 
 > **目标架构**：将 `CF Workers (Hono) + D1 -> Go Master -> Go Worker` 三层架构合并为纯 VPS 两层架构：`单一 Go Master 二进制（内嵌 Vue SPA + HTTP API + 订阅转换引擎 + Agent 控制面 + 本地 SQLite） <-> Go Worker`。  
 > **前端原则**：保持现有 Vue 3 前端 **0 改动**，原生兼容已构建的 `dist/` 静态产物。
@@ -16,7 +16,7 @@ flowchart LR
         API["net/http ServeMux (API / 订阅 / Cron)"]
         ENG["Core 引擎 (NodeIR / 算子 / 7 客户端渲染)"]
         CTL["Agent 控制面 (原 master-agent 内聚)"]
-        DB["SQLite WAL (misub.db: 原 D1 + agent_* 表)"]
+        DB["SQLite WAL (mihub.db: 原 D1 + agent_* 表)"]
         WUI --> API
         API --> ENG
         API --> CTL
@@ -55,7 +55,7 @@ flowchart LR
 
 ### 2.2 SQLite WAL 与双连接池策略
 
-针对同一数据库文件 `<data-dir>/misub.db`，严格拆分为 **单写池 + 并发只读池**，彻底杜绝 `SQLITE_BUSY` 写锁竞争同时最大化订阅高并发读性能：
+针对同一数据库文件 `<data-dir>/mihub.db`，严格拆分为 **单写池 + 并发只读池**，彻底杜绝 `SQLITE_BUSY` 写锁竞争同时最大化订阅高并发读性能：
 
 - **统一连接 PRAGMA（通过 DSN `_pragma=` 在每个物理连接建立时注入）**：
   - `PRAGMA journal_mode = WAL;`
@@ -92,8 +92,8 @@ flowchart LR
 │   ├── db/              # modernc.org/sqlite 双池、go:embed SQL migrations、VACUUM INTO 快照
 │   ├── repo/            # subscriptions/nodes/profiles/settings/cache/logs/agent_* 仓储与内存缓存
 │   ├── auth/            # Argon2id/Env 密码校验、Cookie HMAC + Bearer 双模式、TOTP 2FA、限流
-│   ├── core/            # 移植自 @misub/core（NodeIR、18+ 协议解析/序列化、算子、DSL、Geo）
-│   ├── subscription/    # 移植自 functions/modules/subscription（7 客户端生成、模板引擎、Safe-DNS、缓存）
+│   ├── core/            # 移植自旧版 JS Core（NodeIR、18+ 协议解析/序列化、算子、DSL、Geo）
+│   ├── subscription/    # 订阅引擎（7 客户端生成、模板引擎、Safe-DNS、缓存）
 │   ├── api/             # HTTP 中间件、全部 /api/*、/api/ext/v1/*、/cron/* 与订阅入口路由
 │   ├── agent/           # 移植自 agents/cmd/master-agent 与 internal/{xraycfg,singboxcfg,certmgr,snimux,probe,cloudflare,notify}
 │   ├── backup/          # JSON v1/v2 导入导出、WebDAV 客户端、热备调度
@@ -118,7 +118,7 @@ const (
 )
 
 type Options struct {
-    DataDir        string        // 数据目录（存放 misub.db、gh-cache）
+    DataDir        string        // 数据目录（存放 mihub.db、gh-cache）
     CertsDir       string        // ACME 证书目录
     ListenAddr     string        // 支持 "127.0.0.1:0" 随机端口（桌面端）或 "0.0.0.0:18080"
     AuthMode       AuthMode      // 鉴权模式
@@ -141,8 +141,8 @@ type App interface {
 
 ### 3.3 `go:embed` 静态资源托管与路由优先级
 
-1. **打包链路**：`pnpm build` 产出 `./dist/` -> Go 构建前同步（或由 `internal/webui` 直接嵌入）`//go:embed all:dist`。
-2. **严格请求分发优先级**（100% 对齐 [functions/app.ts](file:///c:/myProjects/MiSub/functions/app.ts)）：
+1. **打包链路**：`pnpm build` 产出 `web/dist/` -> Go 构建通过 `web/embed.go` 直接嵌入 `//go:embed all:dist`。
+2. **严格请求分发优先级**：
    - **L0 全局安全与会话中间件**：安全响应头 + CORS（**补全 `PATCH`** 到 `Allow-Methods`）+ CSRF Origin 校验 + `auth_session` 7 天滑动续期。
    - **L1 静态热路径直通**：`GET`/`HEAD` 匹配 `/assets/*`、`/icons/*` 或静态后缀（非 `/api/*`）直接读取 `embed.FS` 并写入 `immutable` / `604800s` 缓存头，**零 SQLite 查询**。
    - **L2 Worker 控制面**：`/api/v1/worker/*`（Worker Bearer Token）。
@@ -162,9 +162,9 @@ type App interface {
 
 ## 四、统一 SQLite Schema 合并与在线热备方案
 
-### 4.1 单库双域表设计（`<data-dir>/misub.db`）
+### 4.1 单库双域表设计（`<data-dir>/mihub.db`）
 
-将原 D1 的 8 张业务表与原 Go Master `master-state.json` 的 17 个状态域合并入同一个 `misub.db`：
+将原 D1 的 8 张业务表与原 Go Master `master-state.json` 的 17 个状态域合并入同一个 `mihub.db`：
 
 1. **业务域 A（原 D1 表，100% 保持表名、列与 JSON 结构兼容）**：
    - `subscriptions`, `nodes`, `profiles`（保留 `custom_id`、`link_id`、`config_version` 与全部索引）
@@ -188,11 +188,11 @@ type App interface {
 
 - **内嵌 SQL 迁移**：使用 `//go:embed migrations/*.sql`，由 `schema_migrations(version INTEGER PRIMARY KEY, name TEXT, checksum TEXT, applied_at DATETIME)` 管理；启动时在 `WriterDB` 事务内顺序执行未应用的 SQL 文件。
 - **旧 `master-state.json` 自动迁移**：启动时若 `agent_workers`/`agent_inbounds` 为空且 `<data-dir>/master-state.json` 存在，自动导入全部 17 个状态域至 `agent_*` 表，并将原文件重命名为 `master-state.json.migrated`。
-- **旧 D1 一键迁移导入**：`POST /api/backup/restore`（以及新增迁移向导）同时兼容现有 `misub-backup` v1 JSON 与扩展 `v2`（`scope: 'fullMigration'`，含 `guestbook`、可选密钥与 `configVersion`），先返回 Dry-run 统计与冲突校验，确认后在单次 SQLite 事务中原子落地。
+- **旧 D1 一键迁移导入**：`POST /api/backup/restore`（以及新增迁移向导）同时兼容现有 v1/v2 备份 JSON（`scope: 'fullMigration'`，含 `guestbook`、可选密钥与 `configVersion`），先返回 Dry-run 统计与冲突校验，确认后在单次 SQLite 事务中原子落地。
 
 ### 4.3 在线热备（`VACUUM INTO` + WebDAV 定时推送）
 
-1. **一致性热快照**：利用 SQLite 原生 `VACUUM INTO '<temp-dir>/misub-<timestamp>.db'`，在不阻塞并发 WAL 读请求的前提下生成去碎片化、单文件自洽的 SQLite 二进制快照。
+1. **一致性热快照**：利用 SQLite 原生 `VACUUM INTO '<temp-dir>/mihub-hotbackup-<id>.db'`，在不阻塞并发 WAL 读请求的前提下生成去碎片化、单文件自洽的 SQLite 二进制快照。
 2. **双形态 WebDAV 推送**：
    - **逻辑 JSON 备份**（保持现有 WebDAV 备份格式与前端恢复列表 100% 兼容，定时任务 `0 2 * * *` 触发）。
    - **全库热备包**（可选推送 `.db.gz` 快照，包含认证、留言、日志与全部 `agent_*` 状态），复用现有 WebDAV `MKCOL` / `PUT` / `PROPFIND` / `DELETE`（按 `retentionCount` 轮转清理旧备份）。
@@ -207,9 +207,9 @@ type App interface {
 |---|---|---|
 | **API 基准路径与 Cookie** | 所有请求使用相对路径 `/api/...` 与 `credentials: 'include'` | 同源单一二进制直接提供全部 `/api/*` 与静态资源 |
 | **登录状态探测 `/api/data`** | 未登录期望返回 `200 { authenticated: false }` 而非 `401` | 严格保持未登录返回 `200 { authenticated: false }` |
-| **401 自动拦截** | 任意非登录请求返回 `401` 触发 `misub:unauthorized` 事件 | 未鉴权或 Cookie 失效统一返回 `401`，不透传上游状态码 |
+| **401 自动拦截** | 任意非登录请求返回 `401` 触发 `mihub:unauthorized` 事件 | 未鉴权或 Cookie 失效统一返回 `401`，不透传上游状态码 |
 | **409 OCC 冲突弹窗** | `PATCH /api/{subscriptions,nodes,profiles}/:id` 返回 `409 { success: false, code: 'VERSION_CONFLICT', current }` | 在 SQLite `compareAndSwap*` 严格返回完全一致的 JSON 结构 |
-| **自定义请求头** | 发送 `X-MiSub-Path`（`public_config`）与 `X-MiSub-Save-Scope: preferences`（`PATCH /api/settings`） | CORS 放行两请求头，后端按原语义处理偏好保存与登录路径判定 |
+| **自定义请求头** | 发送 `X-MiHub-Path`（`public_config`）与 `X-MiHub-Save-Scope: preferences`（`PATCH /api/settings`） | CORS 放行两请求头，后端按原语义处理偏好保存与登录路径判定 |
 | **CORS `PATCH` 支持** | 前端更新资源与设置频繁使用 `PATCH` | 修复原 `cors.ts` 漏掉 `PATCH` 的问题，允许 `GET, POST, PUT, PATCH, DELETE, OPTIONS` |
 | **AgentHub 零改动兼容** | `AgentHubView.vue` 挂载时先调 `GET /api/agent/config`，若无 `endpoint` 则强制弹窗要求配置；`OnboardHostModal.vue` 用 `endpoint` 拼接 Worker `--master` 启动命令 | Go Master 本地直接实现 `GET /api/agent/config`，始终返回 `{ success: true, config: { enabled: true, endpoint: settings.publicUrl || requestOrigin, hasToken: true } }`，确保页面零弹窗直接可用，且一键接入命令自动填入正确 Master 地址 |
 | **TCPing 测速** | `POST /api/nodes/tcping` 原依赖 `cloudflare:sockets`，不可用时返回 501 | Go 侧以标准库 `net.DialTimeout` 原生实现（保留 SSRF 私网拦截），反而解锁全功能可用性 |

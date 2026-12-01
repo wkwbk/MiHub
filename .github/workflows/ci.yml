@@ -44,14 +44,14 @@ jobs:
 
       - name: Verify worker dependency isolation and static cross-compilation
         run: |
-          if go list -deps ./cmd/worker | grep -E 'modernc\.org/sqlite|gopkg\.in/yaml|regexp2|internal/(core|subscription|backup|cron|repo|api|webui)|github\.com/wkwbk/MiSub-Go/web'; then
+          if go list -deps ./cmd/worker | grep -E 'modernc\.org/sqlite|gopkg\.in/yaml|regexp2|internal/(core|subscription|backup|cron|repo|api|webui)|github\.com/wkwbk/MiHub/web'; then
             echo "cmd/worker unexpectedly depends on master-only or heavy packages" >&2
             exit 1
           fi
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o /tmp/misub-master-amd64 ./cmd/master
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o /tmp/misub-worker-amd64 ./cmd/worker
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o /tmp/misub-master-arm64 ./cmd/master
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o /tmp/misub-worker-arm64 ./cmd/worker
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o /tmp/mihub-master-amd64 ./cmd/master
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o /tmp/mihub-worker-amd64 ./cmd/worker
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o /tmp/mihub-master-arm64 ./cmd/master
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o /tmp/mihub-worker-arm64 ./cmd/worker
 
   verify:
     runs-on: ubuntu-latest

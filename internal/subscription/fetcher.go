@@ -14,9 +14,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/core"
-	"github.com/wkwbk/MiSub-Go/internal/netutil"
-	"github.com/wkwbk/MiSub-Go/internal/repo"
+	"github.com/wkwbk/MiHub/internal/core"
+	"github.com/wkwbk/MiHub/internal/netutil"
+	"github.com/wkwbk/MiHub/internal/repo"
 )
 
 const (
@@ -82,7 +82,7 @@ type FetchSubscriptionResult struct {
 	UpdatedAt       string
 }
 
-// GetProcessedUserAgent mirrors @misub/core getProcessedUserAgent.
+// GetProcessedUserAgent mirrors MiHub core getProcessedUserAgent.
 func GetProcessedUserAgent(baseUA, targetURL string) string {
 	ua := strings.TrimSpace(baseUA)
 	if ua == "" {
@@ -501,7 +501,7 @@ func ResolveSubscriptionWithCache(
 			if res.DetectedName != "" {
 				patch["detectedName"] = res.DetectedName
 			}
-			_ = dataRepo.UpdateMisubRuntimeFields(ctx, id, patch)
+			_ = dataRepo.UpdateResourceRuntimeFields(ctx, id, patch)
 		}
 		return res
 	}
@@ -515,7 +515,7 @@ func ResolveSubscriptionWithCache(
 			errMsg = fmt.Sprintf("node count dropped suspiciously (%d), served protective cache", res.RealNodeCount)
 		}
 		if opts.PersistRuntime && dataRepo != nil && id != "" {
-			_ = dataRepo.UpdateMisubRuntimeFields(ctx, id, map[string]any{
+			_ = dataRepo.UpdateResourceRuntimeFields(ctx, id, map[string]any{
 				"lastError":  errMsg,
 				"lastUpdate": time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
 			})
@@ -545,7 +545,7 @@ func ResolveSubscriptionWithCache(
 			patch["nodeCount"] = 0
 			patch["userInfo"] = nil
 		}
-		_ = dataRepo.UpdateMisubRuntimeFields(ctx, id, patch)
+		_ = dataRepo.UpdateResourceRuntimeFields(ctx, id, patch)
 	}
 	return res
 }

@@ -21,7 +21,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
 // DNS01Provider provisions temporary TXT records for ACME DNS-01 challenges.

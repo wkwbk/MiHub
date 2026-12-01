@@ -17,7 +17,7 @@ import (
 
 const (
 	recoveryAlphabet     = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-	recoveryCodePrefix   = "misub-2fa-rc:"
+	recoveryCodePrefix   = "mihub-2fa-rc:"
 	DefaultTotpStepSec   = int64(30)
 	DefaultTotpDigits    = 6
 	DefaultTotpWindow    = 1
@@ -125,7 +125,7 @@ func VerifyTotpCodeAt(secret, code string, timestampMs int64, window int, stepSe
 // BuildOtpAuthURI builds an otpauth://totp/ URI matching TS buildOtpAuthUri.
 func BuildOtpAuthURI(secret, issuer, account string) string {
 	if issuer == "" {
-		issuer = "MiSub"
+		issuer = "MiHub"
 	}
 	if account == "" {
 		account = "admin"

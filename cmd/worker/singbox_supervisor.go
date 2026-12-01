@@ -18,8 +18,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/agent/singboxcfg"
-	"github.com/wkwbk/MiSub-Go/internal/agent/sysmon"
+	"github.com/wkwbk/MiHub/internal/agent/singboxcfg"
+	"github.com/wkwbk/MiHub/internal/agent/sysmon"
 )
 
 // SingboxSupervisor manages on-demand lifecycle of the sing-box process (started only when Hysteria2/TUIC inbounds exist).
@@ -405,7 +405,7 @@ func (s *SingboxSupervisor) UpgradeSingbox(ctx context.Context, proxyPrefix stri
 		return "", fmt.Errorf("download sing-box archive HTTP %d from %s", dlResp.StatusCode, dlReq.URL.String())
 	}
 
-	tmpArch, err := os.CreateTemp("", "misub-singbox-*")
+	tmpArch, err := os.CreateTemp("", "mihub-singbox-*")
 	if err != nil {
 		return "", err
 	}

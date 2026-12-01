@@ -17,17 +17,17 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/wkwbk/MiSub-Go/internal/agent"
-	"github.com/wkwbk/MiSub-Go/internal/backup"
-	"github.com/wkwbk/MiSub-Go/internal/db"
-	"github.com/wkwbk/MiSub-Go/internal/repo"
+	"github.com/wkwbk/MiHub/internal/agent"
+	"github.com/wkwbk/MiHub/internal/backup"
+	"github.com/wkwbk/MiHub/internal/db"
+	"github.com/wkwbk/MiHub/internal/repo"
 	_ "modernc.org/sqlite"
 )
 
 func setupBackupService(t *testing.T) (*backup.Service, *db.DB, *repo.SettingsRepo, *repo.CacheRepo, *repo.DataRepo, *repo.GuestbookRepo, *agent.MasterServer) {
 	t.Helper()
 	dir := t.TempDir()
-	database, err := db.Open(context.Background(), filepath.Join(dir, "misub.db"))
+	database, err := db.Open(context.Background(), filepath.Join(dir, "mihub.db"))
 	if err != nil {
 		t.Fatalf("db.Open: %v", err)
 	}
@@ -71,20 +71,20 @@ func TestV1D1MigrationAndSecretPreservationAndDryRun(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("PutJSON settings: %v", err)
 	}
-	if err := data.PutMisub(ctx, map[string]any{
+	if err := data.PutResource(ctx, map[string]any{
 		"id":      "sub-old",
 		"name":    "OldSub",
 		"url":     "https://old.example/sub",
 		"enabled": true,
 	}); err != nil {
-		t.Fatalf("PutMisub: %v", err)
+		t.Fatalf("PutResource: %v", err)
 	}
 
-	// Simulate a D1 v1 backup payload containing mixed remote subs + manual nodes + leaked sensitive keys.
+	// Simulate a v1 MiHub backup payload containing mixed remote subs + manual nodes + leaked sensitive keys.
 	d1Payload := map[string]any{
 		"version": 1,
-		"app":     "MiSub",
-		"type":    "misub-backup",
+		"app":     "MiHub",
+		"type":    "mihub-backup",
 		"scope":   "dataAndSettings",
 		"data": map[string]any{
 			"subscriptions": []any{
@@ -142,7 +142,7 @@ func TestV1D1MigrationAndSecretPreservationAndDryRun(t *testing.T) {
 	if subDiff.Add != 2 || subDiff.Delete != 1 || subDiff.Remote != 1 || subDiff.Manual != 1 {
 		t.Fatalf("unexpected subDiff counts: %+v", subDiff)
 	}
-	stillOld, err := data.ListMisubs(ctx)
+	stillOld, err := data.ListResources(ctx)
 	if err != nil || len(stillOld) != 1 || stillOld[0]["id"] != "sub-old" {
 		t.Fatalf("dryRun modified DB unexpectedly: %+v, err=%v", stillOld, err)
 	}
@@ -199,18 +199,18 @@ func TestV2ExportRestoreWithGuestbookAgentStateAndHotBackup(t *testing.T) {
 	ctx := context.Background()
 	svc, _, _, _, data, gb, master := setupBackupService(t)
 
-	if err := data.PutMisub(ctx, map[string]any{
+	if err := data.PutResource(ctx, map[string]any{
 		"id":      "sub-1",
 		"name":    "Sub1",
 		"url":     "https://sub.example/1",
 		"enabled": true,
 	}); err != nil {
-		t.Fatalf("PutMisub: %v", err)
+		t.Fatalf("PutResource: %v", err)
 	}
 	if err := gb.Upsert(ctx, map[string]any{
 		"id":        "gb-1",
 		"nickname":  "Alice",
-		"content":   "Hello MiSub",
+		"content":   "Hello MiHub",
 		"status":    "approved",
 		"createdAt": "2026-12-01T00:00:00Z",
 	}); err != nil {
@@ -306,19 +306,19 @@ func TestWebdavUploadListPruneAndDownload(t *testing.T) {
 	ctx := context.Background()
 	svc, _, settings, _, data, _, _ := setupBackupService(t)
 
-	if err := data.PutMisub(ctx, map[string]any{
+	if err := data.PutResource(ctx, map[string]any{
 		"id":      "sub-wd",
 		"name":    "WebDAVSub",
 		"url":     "https://example.com/sub",
 		"enabled": true,
 	}); err != nil {
-		t.Fatalf("PutMisub: %v", err)
+		t.Fatalf("PutResource: %v", err)
 	}
 
 	var mu sync.Mutex
 	files := map[string][]byte{
-		"/MiSub/misub-backup-2026-01-01_00-00-00.json": []byte(`{"version":1,"type":"misub-backup","data":{}}`),
-		"/MiSub/misub-backup-2026-01-02_00-00-00.json": []byte(`{"version":1,"type":"misub-backup","data":{}}`),
+		"/MiHub/mihub-backup-2026-01-01_00-00-00.json": []byte(`{"version":1,"type":"mihub-backup","data":{}}`),
+		"/MiHub/mihub-backup-2026-01-02_00-00-00.json": []byte(`{"version":2,"type":"mihub-backup","data":{}}`),
 	}
 	var deletedPaths []string
 	var mkcolCount int
@@ -352,7 +352,7 @@ func TestWebdavUploadListPruneAndDownload(t *testing.T) {
 			sort.Strings(names)
 			var sb strings.Builder
 			sb.WriteString(`<?xml version="1.0" encoding="utf-8"?><d:multistatus xmlns:d="DAV:">`)
-			sb.WriteString(`<d:response><d:href>/MiSub/</d:href></d:response>`)
+			sb.WriteString(`<d:response><d:href>/MiHub/</d:href></d:response>`)
 			for _, p := range names {
 				sb.WriteString(fmt.Sprintf(`<d:response><d:href>%s</d:href></d:response>`, p))
 			}
@@ -381,8 +381,8 @@ func TestWebdavUploadListPruneAndDownload(t *testing.T) {
 		"endpoint":         davSrv.URL,
 		"username":         "user",
 		"password":         "pass",
-		"remotePath":       "/MiSub/nested",
-		"filenameTemplate": "misub-backup-{datetime}.json",
+		"remotePath":       "/MiHub/nested",
+		"filenameTemplate": "mihub-backup-{datetime}.json",
 		"backupScope":      "dataOnly",
 		"retentionCount":   2,
 	}
@@ -400,10 +400,10 @@ func TestWebdavUploadListPruneAndDownload(t *testing.T) {
 		t.Fatalf("RunWebdavBackup failed: %v", err)
 	}
 	uploadedPath, _ := runRes["file"].(string)
-	if !strings.HasPrefix(uploadedPath, "/MiSub/nested/misub-backup-") {
+	if !strings.HasPrefix(uploadedPath, "/MiHub/nested/mihub-backup-") {
 		t.Fatalf("unexpected uploaded path: %q", uploadedPath)
 	}
-	if len(deletedPaths) != 1 || deletedPaths[0] != "/MiSub/misub-backup-2026-01-01_00-00-00.json" {
+	if len(deletedPaths) != 1 || deletedPaths[0] != "/MiHub/mihub-backup-2026-01-01_00-00-00.json" {
 		t.Fatalf("expected oldest backup pruned by retentionCount=2, deletedPaths=%v", deletedPaths)
 	}
 
@@ -416,7 +416,36 @@ func TestWebdavUploadListPruneAndDownload(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DownloadWebdavBackup failed: %v", err)
 	}
-	if dlMap, _ := dlRaw.(map[string]any); dlMap["type"] != "misub-backup" {
+	if dlMap, _ := dlRaw.(map[string]any); dlMap["type"] != "mihub-backup" {
 		t.Fatalf("unexpected downloaded backup payload: %#v", dlRaw)
+	}
+
+	// Verify non-mihub-backup-* filenames are ignored by ListWebdavBackups.
+	mu.Lock()
+	files["/MiHub/other-backup-2025-12-31_00-00-00.json"] = []byte(`{"version":1,"type":"mihub-backup","data":{}}`)
+	mu.Unlock()
+	entriesWithOther, err := svc.ListWebdavBackups(ctx)
+	if err != nil || len(entriesWithOther) != 2 {
+		t.Fatalf("expected 2 backups ignoring other-backup-*, got %+v err=%v", entriesWithOther, err)
+	}
+
+	norm, err := backup.NormalizePayload(map[string]any{
+		"version": 2,
+		"app":     "MiHub",
+		"type":    "mihub-backup",
+		"scope":   "dataOnly",
+		"data":    map[string]any{},
+	})
+	if err != nil || norm == nil {
+		t.Fatalf("NormalizePayload(%q) failed: %v", "mihub-backup", err)
+	}
+	if _, err := backup.NormalizePayload(map[string]any{
+		"version": 2,
+		"app":     "MiHub",
+		"type":    "legacy-backup",
+		"scope":   "dataOnly",
+		"data":    map[string]any{},
+	}); err == nil {
+		t.Fatalf("expected NormalizePayload to reject unrecognized backup type")
 	}
 }

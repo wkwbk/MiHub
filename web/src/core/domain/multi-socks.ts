@@ -474,7 +474,7 @@ export function resolveEffectivePortalConfig({
   const redirectUrl = rawRedirect && isValidHttpUrlString(rawRedirect) ? rawRedirect : '';
 
   const globalTitle = typeof settings?.subPortalTitle === 'string' ? settings.subPortalTitle.trim() : '';
-  const fallbackName = String(subName || '').trim() || String(settings?.fileName || '').trim() || 'MiSub';
+  const fallbackName = String(subName || '').trim() || String(settings?.fileName || '').trim() || 'MiHub';
   const title = globalTitle || fallbackName;
 
   const profileNotice = typeof profile?.portalNotice === 'string' ? profile.portalNotice.trim() : '';

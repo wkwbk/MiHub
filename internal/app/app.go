@@ -8,19 +8,18 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/agent"
-	"github.com/wkwbk/MiSub-Go/internal/api"
-	"github.com/wkwbk/MiSub-Go/internal/auth"
-	"github.com/wkwbk/MiSub-Go/internal/backup"
-	"github.com/wkwbk/MiSub-Go/internal/cron"
-	"github.com/wkwbk/MiSub-Go/internal/db"
-	"github.com/wkwbk/MiSub-Go/internal/repo"
-	"github.com/wkwbk/MiSub-Go/internal/webui"
+	"github.com/wkwbk/MiHub/internal/agent"
+	"github.com/wkwbk/MiHub/internal/api"
+	"github.com/wkwbk/MiHub/internal/auth"
+	"github.com/wkwbk/MiHub/internal/backup"
+	"github.com/wkwbk/MiHub/internal/cron"
+	"github.com/wkwbk/MiHub/internal/db"
+	"github.com/wkwbk/MiHub/internal/repo"
+	"github.com/wkwbk/MiHub/internal/webui"
 )
 
 // AuthMode selects admin authentication mechanisms.
@@ -32,7 +31,7 @@ const (
 	AuthModeDual   AuthMode = "dual"
 )
 
-// Options configures an embedded or standalone MiSub Master application instance.
+// Options configures an embedded or standalone MiHub Master application instance.
 type Options struct {
 	DataDir               string
 	CertsDir              string
@@ -123,7 +122,7 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		return fmt.Errorf("app already started")
 	}
 
-	dbPath := filepath.Join(a.opts.DataDir, "misub.db")
+	dbPath := db.ResolvePath(a.opts.DataDir)
 	database, err := db.Open(ctx, dbPath)
 	if err != nil {
 		a.mu.Unlock()

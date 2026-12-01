@@ -96,7 +96,7 @@ describe('TransformCard orthogonal 3-mode selector, unified flags, backend test 
     const initial = createSettings({
       transformMode: 'smart',
       smartPreset: 'minimal',
-      templateConfig: 'builtin:clash_misub_minimal',
+      templateConfig: 'builtin:clash_mihub_minimal',
       skipCertVerify: true,
       enableUdp: true,
       customVisualRules: {
@@ -116,14 +116,14 @@ describe('TransformCard orthogonal 3-mode selector, unified flags, backend test 
     await nextTick();
     expect(wrapper.find('[data-testid="template-mode-panel"]').exists()).toBe(true);
     expect(getSettings().transformMode).toBe('template');
-    expect(getSettings().templateConfig).toBe('builtin:clash_misub_minimal');
+    expect(getSettings().templateConfig).toBe('builtin:clash_mihub_minimal');
     expect(getSettings().customVisualRules.selectedRules).toEqual(['private', 'cn_services', 'non_cn']);
 
     await wrapper.get('[data-testid="mode-btn-external"]').trigger('mousedown', { button: 0, ctrlKey: false });
     await nextTick();
     expect(wrapper.find('[data-testid="external-backend-card"]').exists()).toBe(true);
     expect(getSettings().transformMode).toBe('external');
-    expect(getSettings().templateConfig).toBe('builtin:clash_misub_minimal');
+    expect(getSettings().templateConfig).toBe('builtin:clash_mihub_minimal');
     expect(getSettings().skipCertVerify).toBe(true);
     expect(getSettings().enableUdp).toBe(true);
     expect(getSettings().customVisualRules.selectedRules).toEqual(['private', 'cn_services', 'non_cn']);

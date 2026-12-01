@@ -4,7 +4,7 @@ export interface SubscriptionUaPreset {
 }
 
 export const SUBSCRIPTION_UA_PRESETS: readonly SubscriptionUaPreset[] = [
-  { value: 'MiSub', label: 'MiSub' },
+  { value: 'MiHub', label: 'MiHub' },
   { value: 'clash-verge/v2.4.3', label: 'Clash Verge' },
   { value: 'clash.meta', label: 'Clash Meta' },
   { value: 'v2rayN/7.23', label: 'v2rayN' },
@@ -144,7 +144,7 @@ export function buildSubscriptionRequestHeaders(
   customHeaders?: unknown,
 ): Record<string, string> {
   const sanitized = sanitizeCustomHeaders(customHeaders);
-  const safeUa = sanitizeCustomUserAgent(userAgent) || 'MiSub';
+  const safeUa = sanitizeCustomUserAgent(userAgent) || 'MiHub';
   return {
     ...sanitized,
     'User-Agent': safeUa,

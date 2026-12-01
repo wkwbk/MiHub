@@ -19,7 +19,7 @@ import {
   type AppSettingsConfig,
   type RawAppDataPayload,
   type RuleTemplateItem,
-  type StoreMisubItem,
+  type StoreResourceItem,
   type StoreProfileConfig,
 } from '@/queries/useAppDataQueries.js';
 import {
@@ -82,15 +82,15 @@ export interface ResourceRenameUpdate {
 export interface SubscriptionRuntimePatch {
   nodeCount?: number;
   lastGoodNodeCount?: number;
-  userInfo?: StoreMisubItem['userInfo'];
+  userInfo?: StoreResourceItem['userInfo'];
   detectedName?: string;
   lastError?: string | null;
   lastUpdate?: string | null;
   isUpdating?: boolean;
 }
 
-type MisubResourceKind = 'subscription' | 'node';
-type ResourceKind = MisubResourceKind | 'profile';
+type EditableResourceKind = 'subscription' | 'node';
+type ResourceKind = EditableResourceKind | 'profile';
 
 interface ResourceEndpointGroup {
   base: string;
@@ -133,7 +133,7 @@ const COMMON_NON_PATCH_KEYS = [
   'downloadCount',
 ] as const;
 
-const MISUB_EPHEMERAL_KEYS = [
+const RESOURCE_EPHEMERAL_KEYS = [
   'isUpdating',
   'nodeCacheUpdatedAt',
   'nodeCacheCount',
@@ -141,9 +141,9 @@ const MISUB_EPHEMERAL_KEYS = [
   'targetProfileIds',
 ] as const;
 
-const MISUB_NON_PATCH_KEYS = [
+const RESOURCE_NON_PATCH_KEYS = [
   ...COMMON_NON_PATCH_KEYS,
-  ...MISUB_EPHEMERAL_KEYS,
+  ...RESOURCE_EPHEMERAL_KEYS,
   'nodeCount',
   'lastGoodNodeCount',
   'userInfo',
@@ -167,7 +167,7 @@ function resolveNormalizedConfigVersion(entity: { configVersion?: unknown; versi
   return Number.isInteger(candidate) && candidate >= 1 ? candidate : 1;
 }
 
-function normalizeMisubItem(item: StoreMisubItem): StoreMisubItem {
+function normalizeResourceItem(item: StoreResourceItem): StoreResourceItem {
   return hydrateItemTags({
     ...item,
     configVersion: resolveNormalizedConfigVersion(item as { configVersion?: unknown; version?: unknown }),
@@ -191,9 +191,9 @@ function stripDisallowedKeys(obj: Record<string, unknown>, keys: readonly string
   return next;
 }
 
-function serializeMisubPayload(item: Partial<StoreMisubItem>, forPatch = false): Record<string, unknown> {
-  const serialized = hydrateItemTags(item as StoreMisubItem) as unknown as Record<string, unknown>;
-  return stripDisallowedKeys(serialized, forPatch ? MISUB_NON_PATCH_KEYS : MISUB_EPHEMERAL_KEYS);
+function serializeResourcePayload(item: Partial<StoreResourceItem>, forPatch = false): Record<string, unknown> {
+  const serialized = hydrateItemTags(item as StoreResourceItem) as unknown as Record<string, unknown>;
+  return stripDisallowedKeys(serialized, forPatch ? RESOURCE_NON_PATCH_KEYS : RESOURCE_EPHEMERAL_KEYS);
 }
 
 function serializeProfilePayload(profile: Partial<StoreProfileConfig>, forPatch = false): Record<string, unknown> {
@@ -280,7 +280,7 @@ export const useDataStore = defineStore('data', () => {
   const settingsStore = useSettingsStore();
   const editorStore = useEditorStore();
 
-  const subscriptions = ref<StoreMisubItem[]>([]);
+  const subscriptions = ref<StoreResourceItem[]>([]);
   const profiles = ref<StoreProfileConfig[]>([]);
   const ruleTemplates = ref<RuleTemplateItem[]>([]);
   const settings = computed(() => settingsStore.config);
@@ -323,7 +323,7 @@ export const useDataStore = defineStore('data', () => {
 
   function syncCache(): void {
     syncAppDataSnapshotToCache(resolvePiniaQueryClient(), {
-      misubs: subscriptions.value,
+      resources: subscriptions.value,
       profiles: profiles.value,
       config: settingsStore.config,
     });
@@ -331,7 +331,7 @@ export const useDataStore = defineStore('data', () => {
 
   function applyNormalizedSnapshot(snapshot: AppDataSnapshot | null | undefined): boolean {
     if (!snapshot) return false;
-    subscriptions.value = snapshot.misubs;
+    subscriptions.value = snapshot.resources;
     profiles.value = snapshot.profiles;
     if (snapshot.ruleTemplates.length > 0) {
       ruleTemplates.value = snapshot.ruleTemplates;
@@ -410,9 +410,9 @@ export const useDataStore = defineStore('data', () => {
     profiles.value = profiles.value.map((existing) => byId.get(existing.id) || existing);
   }
 
-  function syncSubscriptionFromServer(item: StoreMisubItem | null | undefined): void {
+  function syncSubscriptionFromServer(item: StoreResourceItem | null | undefined): void {
     if (!item?.id) return;
-    upsertItemInList(subscriptions.value, normalizeMisubItem(item));
+    upsertItemInList(subscriptions.value, normalizeResourceItem(item));
     syncCache();
   }
 
@@ -425,7 +425,7 @@ export const useDataStore = defineStore('data', () => {
   function applySubscriptionRuntimeUpdate(id: string, runtimePatch: SubscriptionRuntimePatch): void {
     const index = subscriptions.value.findIndex((s) => s.id === id);
     if (index === -1) return;
-    const next: StoreMisubItem = { ...subscriptions.value[index] };
+    const next: StoreResourceItem = { ...subscriptions.value[index] };
     const runtimeKeys: Array<keyof SubscriptionRuntimePatch> = [
       'nodeCount',
       'lastGoodNodeCount',
@@ -494,12 +494,12 @@ export const useDataStore = defineStore('data', () => {
 
   // --- Collection Adapters & Unified CRUD Helpers (Subscriptions / Nodes / Profiles) ---
 
-  const getMisubAdapter = (kind: MisubResourceKind): CollectionAdapter<StoreMisubItem> => ({
+  const getResourceAdapter = (kind: EditableResourceKind): CollectionAdapter<StoreResourceItem> => ({
     kind,
     listRef: subscriptions,
     endpoints: RESOURCE_ENDPOINTS[kind],
-    normalize: normalizeMisubItem,
-    serialize: serializeMisubPayload,
+    normalize: normalizeResourceItem,
+    serialize: serializeResourcePayload,
     findDeleteTarget: (id) => {
       const index = subscriptions.value.findIndex((s) => s.id === id);
       return { index, item: index !== -1 ? subscriptions.value[index] : null };
@@ -519,7 +519,7 @@ export const useDataStore = defineStore('data', () => {
       subscriptions.value = subscriptions.value.filter((item) => !idSet.has(item.id));
       (kind === 'subscription' ? removeSubscriptionFromProfiles : removeManualNodeFromProfiles)(ids);
     },
-    withTags: (item, tags) => normalizeMisubItem({ ...item, tags: tags ?? [] }),
+    withTags: (item, tags) => normalizeResourceItem({ ...item, tags: tags ?? [] }),
   });
 
   const profileAdapter: CollectionAdapter<StoreProfileConfig> = {
@@ -550,21 +550,21 @@ export const useDataStore = defineStore('data', () => {
     }, options);
   }
 
-  async function createMisubResourcesBatch(
-    kind: MisubResourceKind,
-    items: Array<Partial<StoreMisubItem>>,
+  async function createResourcesBatch(
+    kind: EditableResourceKind,
+    items: Array<Partial<StoreResourceItem>>,
     options: { silent?: boolean } = {},
-  ): Promise<MutationResult<StoreMisubItem[]>> {
+  ): Promise<MutationResult<StoreResourceItem[]>> {
     if (!Array.isArray(items) || items.length === 0) {
       return { ok: true, data: [] };
     }
     return await runMutation(async () => {
       const endpoint = RESOURCE_ENDPOINTS[kind].batch || RESOURCE_ENDPOINTS[kind].base;
       const response = await api.post(endpoint, {
-        items: items.map((entry) => serializeMisubPayload(entry)),
+        items: items.map((entry) => serializeResourcePayload(entry)),
       });
-      const createdList = unwrapApiData<StoreMisubItem[]>(response) || [];
-      const normalized = createdList.map(normalizeMisubItem);
+      const createdList = unwrapApiData<StoreResourceItem[]>(response) || [];
+      const normalized = createdList.map(normalizeResourceItem);
       const createdIds = new Set(normalized.map((item) => item.id));
       subscriptions.value = [...normalized, ...subscriptions.value.filter((item) => !createdIds.has(item.id))];
       return normalized;
@@ -731,7 +731,7 @@ export const useDataStore = defineStore('data', () => {
   async function batchRenameNodesRecord(
     updates: NodeRenameUpdate[],
     options: { silent?: boolean } = {},
-  ): Promise<MutationResult<StoreMisubItem[]>> {
+  ): Promise<MutationResult<StoreResourceItem[]>> {
     if (!Array.isArray(updates) || updates.length === 0) {
       return { ok: true, data: [] };
     }
@@ -740,13 +740,13 @@ export const useDataStore = defineStore('data', () => {
 
     subscriptions.value = subscriptions.value.map((item) => {
       const next = updateMap.get(item.id);
-      return next ? normalizeMisubItem({ ...item, name: next.name, url: next.url }) : item;
+      return next ? normalizeResourceItem({ ...item, name: next.name, url: next.url }) : item;
     });
 
     return await runMutation(
       async () => {
         const response = await api.post(API_ENDPOINTS.NODES_BATCH_RENAME, { updates });
-        const updatedList = (unwrapApiData<StoreMisubItem[]>(response) || []).map(normalizeMisubItem);
+        const updatedList = (unwrapApiData<StoreResourceItem[]>(response) || []).map(normalizeResourceItem);
         const updatedById = new Map(updatedList.map((item) => [item.id, item]));
         subscriptions.value = subscriptions.value.map((item) => updatedById.get(item.id) || item);
         return updatedList;
@@ -757,7 +757,7 @@ export const useDataStore = defineStore('data', () => {
           subscriptions.value = subscriptions.value.map((item) => {
             if (!updateMap.has(item.id)) return item;
             const prev = prevMap.get(item.id);
-            return prev ? normalizeMisubItem({ ...item, name: prev.name, url: prev.url }) : item;
+            return prev ? normalizeResourceItem({ ...item, name: prev.name, url: prev.url }) : item;
           });
         },
       },
@@ -767,7 +767,7 @@ export const useDataStore = defineStore('data', () => {
   async function batchRenameSubscriptionsRecord(
     updates: ResourceRenameUpdate[],
     options: { silent?: boolean } = {},
-  ): Promise<MutationResult<StoreMisubItem[]>> {
+  ): Promise<MutationResult<StoreResourceItem[]>> {
     if (!Array.isArray(updates) || updates.length === 0) {
       return { ok: true, data: [] };
     }
@@ -776,13 +776,13 @@ export const useDataStore = defineStore('data', () => {
 
     subscriptions.value = subscriptions.value.map((item) => {
       const nextName = updateMap.get(item.id);
-      return nextName !== undefined ? normalizeMisubItem({ ...item, name: nextName }) : item;
+      return nextName !== undefined ? normalizeResourceItem({ ...item, name: nextName }) : item;
     });
 
     return await runMutation(
       async () => {
         const response = await api.post(API_ENDPOINTS.SUBSCRIPTIONS_BATCH_RENAME, { updates });
-        const updatedList = (unwrapApiData<StoreMisubItem[]>(response) || []).map(normalizeMisubItem);
+        const updatedList = (unwrapApiData<StoreResourceItem[]>(response) || []).map(normalizeResourceItem);
         const updatedById = new Map(updatedList.map((item) => [item.id, item]));
         subscriptions.value = subscriptions.value.map((item) => updatedById.get(item.id) || item);
         return updatedList;
@@ -792,7 +792,7 @@ export const useDataStore = defineStore('data', () => {
         onRollback: () => {
           subscriptions.value = subscriptions.value.map((item) => {
             if (!updateMap.has(item.id)) return item;
-            return normalizeMisubItem({ ...item, name: prevMap.get(item.id) ?? item.name });
+            return normalizeResourceItem({ ...item, name: prevMap.get(item.id) ?? item.name });
           });
         },
       },
@@ -900,8 +900,8 @@ export const useDataStore = defineStore('data', () => {
   const activeSubscriptions = computed(() => subscriptions.value.filter((sub) => sub.enabled));
   const activeProfiles = computed(() => profiles.value.filter((profile) => profile.enabled));
 
-  const subActions = buildResourceActions(getMisubAdapter('subscription'));
-  const nodeActions = buildResourceActions(getMisubAdapter('node'));
+  const subActions = buildResourceActions(getResourceAdapter('subscription'));
+  const nodeActions = buildResourceActions(getResourceAdapter('node'));
   const profileActions = buildResourceActions(profileAdapter);
 
   // --- Settings & Rule Templates ---
@@ -985,13 +985,13 @@ export const useDataStore = defineStore('data', () => {
 
   // --- Local Helpers (kept for synchronous cache seeding and internal optimistic updates) ---
 
-  const addSubscription = (subscription: StoreMisubItem): void => void subscriptions.value.unshift(subscription);
-  const overwriteSubscriptions = (items: StoreMisubItem[]): void => void (subscriptions.value = items);
+  const addSubscription = (subscription: StoreResourceItem): void => void subscriptions.value.unshift(subscription);
+  const overwriteSubscriptions = (items: StoreResourceItem[]): void => void (subscriptions.value = items);
   const removeSubscription = (id: string): void => {
     const index = subscriptions.value.findIndex((s) => s.id === id);
     if (index !== -1) subscriptions.value.splice(index, 1);
   };
-  const updateSubscription = (id: string, updates: Partial<StoreMisubItem>): void => {
+  const updateSubscription = (id: string, updates: Partial<StoreResourceItem>): void => {
     const index = subscriptions.value.findIndex((s) => s.id === id);
     if (index !== -1) subscriptions.value[index] = { ...subscriptions.value[index], ...updates };
   };
@@ -1042,8 +1042,8 @@ export const useDataStore = defineStore('data', () => {
 
     // 细粒度资源持久化 Actions
     createSubscription: subActions.create,
-    createSubscriptionsBatch: (items: Array<Partial<StoreMisubItem>>, options?: { silent?: boolean }) =>
-      createMisubResourcesBatch('subscription', items, options),
+    createSubscriptionsBatch: (items: Array<Partial<StoreResourceItem>>, options?: { silent?: boolean }) =>
+      createResourcesBatch('subscription', items, options),
     updateSubscriptionRecord: subActions.updateRecord,
     patchSubscription: subActions.patch,
     deleteSubscriptionRecord: subActions.deleteRecord,
@@ -1055,8 +1055,8 @@ export const useDataStore = defineStore('data', () => {
     syncSubscriptionFromServer,
 
     createNode: nodeActions.create,
-    createNodesBatch: (items: Array<Partial<StoreMisubItem>>, options?: { silent?: boolean }) =>
-      createMisubResourcesBatch('node', items, options),
+    createNodesBatch: (items: Array<Partial<StoreResourceItem>>, options?: { silent?: boolean }) =>
+      createResourcesBatch('node', items, options),
     updateNodeRecord: nodeActions.updateRecord,
     patchNode: nodeActions.patch,
     deleteNodeRecord: nodeActions.deleteRecord,

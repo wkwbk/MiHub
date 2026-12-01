@@ -71,7 +71,7 @@ const statusLabel = computed(() => {
             <div v-if="!hideBranding" class="nav-brand-badge nav-brand-badge-sm shrink-0" aria-hidden="true">
               <img
                 v-if="!logoFailed"
-                alt="MiSub"
+                alt="MiHub"
                 decoding="async"
                 height="24"
                 src="/logo.png"
@@ -170,7 +170,7 @@ const statusLabel = computed(() => {
       class="border-t border-line py-4 px-4 sm:px-6 lg:px-8 text-center text-xs text-fg-subtle font-mono"
       data-testid="portal-footer"
     >
-      <span v-if="!hideBranding">Powered by MiSub · v{{ portalData.version }}</span>
+      <span v-if="!hideBranding">Powered by MiHub · v{{ portalData.version }}</span>
       <span v-else>{{ portalData.title }}</span>
     </footer>
   </div>

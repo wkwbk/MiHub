@@ -1,10 +1,10 @@
-import type { StoreMisubItem } from '@/queries/useAppDataQueries.js';
+import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { getItemTags, matchesTagFilter } from '@/utils/tags.js';
 
 /**
  * 统一的订阅列表过滤逻辑（标签 + 多字段关键词搜索）
  */
-export function filterSubscriptions<T extends Partial<StoreMisubItem>>(
+export function filterSubscriptions<T extends Partial<StoreResourceItem>>(
   subscriptions: readonly T[],
   searchQuery = '',
   activeTagFilters: string[] = [],

@@ -75,7 +75,7 @@ jobs:
 
       - name: Run Go tests and check Worker isolation
         run: |
-          if go list -deps ./cmd/worker | grep -E 'modernc\.org/sqlite|gopkg\.in/yaml|regexp2|internal/(core|subscription|backup|cron|repo|api|webui)|github\.com/wkwbk/MiSub-Go/web'; then
+          if go list -deps ./cmd/worker | grep -E 'modernc\.org/sqlite|gopkg\.in/yaml|regexp2|internal/(core|subscription|backup|cron|repo|api|webui)|github\.com/wkwbk/MiHub/web'; then
             echo "cmd/worker unexpectedly depends on master-only or heavy packages" >&2
             exit 1
           fi
@@ -88,14 +88,14 @@ jobs:
         run: |
           mkdir -p release-dist
 
-          CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.masterVersion=${BUILD_VER}" -o release-dist/misub-master-linux-amd64       ./cmd/master
-          CGO_ENABLED=0 GOOS=linux   GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.masterVersion=${BUILD_VER}" -o release-dist/misub-master-linux-arm64       ./cmd/master
-          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.masterVersion=${BUILD_VER}" -o release-dist/misub-master-windows-amd64.exe ./cmd/master
-          CGO_ENABLED=0 GOOS=darwin  GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.masterVersion=${BUILD_VER}" -o release-dist/misub-master-darwin-arm64      ./cmd/master
+          CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.masterVersion=${BUILD_VER}" -o release-dist/mihub-master-linux-amd64       ./cmd/master
+          CGO_ENABLED=0 GOOS=linux   GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.masterVersion=${BUILD_VER}" -o release-dist/mihub-master-linux-arm64       ./cmd/master
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.masterVersion=${BUILD_VER}" -o release-dist/mihub-master-windows-amd64.exe ./cmd/master
+          CGO_ENABLED=0 GOOS=darwin  GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.masterVersion=${BUILD_VER}" -o release-dist/mihub-master-darwin-arm64      ./cmd/master
 
-          CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.workerVersion=${BUILD_VER}" -o release-dist/misub-worker-linux-amd64       ./cmd/worker
-          CGO_ENABLED=0 GOOS=linux   GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.workerVersion=${BUILD_VER}" -o release-dist/misub-worker-linux-arm64       ./cmd/worker
-          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.workerVersion=${BUILD_VER}" -o release-dist/misub-worker-windows-amd64.exe ./cmd/worker
+          CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.workerVersion=${BUILD_VER}" -o release-dist/mihub-worker-linux-amd64       ./cmd/worker
+          CGO_ENABLED=0 GOOS=linux   GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.workerVersion=${BUILD_VER}" -o release-dist/mihub-worker-linux-arm64       ./cmd/worker
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.workerVersion=${BUILD_VER}" -o release-dist/mihub-worker-windows-amd64.exe ./cmd/worker
 
           cd release-dist
           sha256sum * > checksums.txt
@@ -104,7 +104,7 @@ jobs:
       - name: Upload release artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: misub-release-${{ steps.meta.outputs.tag }}
+          name: mihub-release-${{ steps.meta.outputs.tag }}
           path: release-dist/*
 
       - name: Extract release notes

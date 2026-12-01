@@ -164,33 +164,33 @@ describe('resource export', () => {
   it('exports profiles with share URLs and optional shortLink preference', () => {
     const urls = buildProfilesExportPayload(profiles, {
       format: 'urls',
-      origin: 'https://misub.test',
+      origin: 'https://mihub.test',
       profileToken: 'custom-sub',
     });
     expect(urls.exportedCount).toBe(2);
-    expect(urls.content).toBe('https://misub.test/custom-sub/my-group\nhttps://misub.test/custom-sub/p-2');
+    expect(urls.content).toBe('https://mihub.test/custom-sub/my-group\nhttps://mihub.test/custom-sub/p-2');
 
     const shortUrls = buildProfilesExportPayload(profiles, {
       format: 'urls',
-      origin: 'https://misub.test',
+      origin: 'https://mihub.test',
       profileToken: 'sub',
       preferShortLink: true,
     });
-    expect(shortUrls.content).toBe('https://s.example.com/abc\nhttps://misub.test/sub/p-2');
+    expect(shortUrls.content).toBe('https://s.example.com/abc\nhttps://mihub.test/sub/p-2');
 
     const json = buildProfilesExportPayload(profiles, {
       format: 'json',
-      origin: 'https://misub.test',
+      origin: 'https://mihub.test',
       profileToken: 'sub',
     });
     const parsed = JSON.parse(json.content);
-    expect(parsed[0].url).toBe('https://misub.test/sub/my-group');
+    expect(parsed[0].url).toBe('https://mihub.test/sub/my-group');
     expect(parsed[0].shortLink).toBe('https://s.example.com/abc');
   });
 
   it('builds descriptive export filenames', () => {
     const date = new Date(2026, 10, 29, 10, 30);
-    expect(buildResourceExportFilename('subscription', 'csv', date)).toBe('misub-subscriptions-csv-20261129-1030.csv');
-    expect(buildResourceExportFilename('profile', 'urls', date)).toBe('misub-profiles-urls-20261129-1030.txt');
+    expect(buildResourceExportFilename('subscription', 'csv', date)).toBe('mihub-subscriptions-csv-20261129-1030.csv');
+    expect(buildResourceExportFilename('profile', 'urls', date)).toBe('mihub-profiles-urls-20261129-1030.txt');
   });
 });

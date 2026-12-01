@@ -5,14 +5,14 @@ import { extractHostAndPort } from '@/lib/utils.js';
 import { getItemTags } from '@/utils/tags.js';
 import { getManualNodeProtocol, type NodeInspectInfo } from '@/composables/manual-nodes/filters.js';
 import type { PingResult } from '@/composables/useManualNodes.js';
-import type { StoreMisubItem } from '@/queries/useAppDataQueries.js';
+import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { useI18n } from '@/i18n/index.js';
 import NodeClientBadges from '@/components/nodes/NodeClientBadges.vue';
 import { useHorizontalScrollFade } from '@/composables/useHorizontalScrollFade.js';
 
 const props = withDefaults(
   defineProps<{
-    node: StoreMisubItem;
+    node: StoreResourceItem;
     isSelectionMode?: boolean;
     isSelected?: boolean;
     pingResult?: PingResult;

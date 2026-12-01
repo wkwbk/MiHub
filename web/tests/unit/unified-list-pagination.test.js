@@ -256,7 +256,7 @@ describe('Unified list pagination across nodes, subscriptions, and profiles', ()
       global: {
         plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })],
         stubs: {
-          Card: { props: ['misub'], template: '<div class="sub-card-stub">{{ misub.name }}</div>' },
+          Card: { props: ['subscription'], template: '<div class="sub-card-stub">{{ subscription.name }}</div>' },
           MoreActionsMenu: { template: '<div><slot name="menu" :close="() => {}" /></div>' },
           draggable: true,
         },

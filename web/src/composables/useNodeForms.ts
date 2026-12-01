@@ -2,7 +2,7 @@ import { getActivePinia } from 'pinia';
 import { ref, watch } from 'vue';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useDataStore, type MutationResult, type RecordConflictBannerModel, type RecordPatchOptions } from '@/stores/useDataStore.js';
-import type { StoreMisubItem } from '@/queries/useAppDataQueries.js';
+import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { cleanNodeUrl, extractNodeName } from '@/lib/utils.js';
 import { generateNodeId } from '@/core/utils/id.js';
 import { getItemTags, normalizeTagList } from '@/utils/tags.js';
@@ -10,12 +10,12 @@ import { appendResourcesToProfiles } from '@/utils/profile-assignment.js';
 import { t } from '@/i18n/index.js';
 
 export interface UseNodeFormsOptions {
-  addNode: (node: StoreMisubItem) => Promise<MutationResult<StoreMisubItem>>;
-  updateNode: (node: StoreMisubItem, options?: RecordPatchOptions) => Promise<MutationResult<StoreMisubItem>>;
+  addNode: (node: StoreResourceItem) => Promise<MutationResult<StoreResourceItem>>;
+  updateNode: (node: StoreResourceItem, options?: RecordPatchOptions) => Promise<MutationResult<StoreResourceItem>>;
 }
 
 export interface NodeConflictState extends RecordConflictBannerModel {
-  current?: StoreMisubItem;
+  current?: StoreResourceItem;
 }
 
 const isDev = import.meta.env.DEV;
@@ -26,7 +26,7 @@ export function useNodeForms({ addNode, updateNode }: UseNodeFormsOptions) {
   const showModal = ref(false);
   const isNew = ref(false);
   const isSaving = ref(false);
-  const editingNode = ref<StoreMisubItem | null>(null);
+  const editingNode = ref<StoreResourceItem | null>(null);
   const conflictState = ref<NodeConflictState | null>(null);
 
   watch(showModal, (visible) => {
@@ -50,7 +50,7 @@ export function useNodeForms({ addNode, updateNode }: UseNodeFormsOptions) {
     showModal.value = true;
   };
 
-  const openEdit = (node: StoreMisubItem | null | undefined): void => {
+  const openEdit = (node: StoreResourceItem | null | undefined): void => {
     if (!node) {
       console.error('UseNodeForms: openEdit called with null');
       return;
@@ -60,7 +60,7 @@ export function useNodeForms({ addNode, updateNode }: UseNodeFormsOptions) {
     }
     conflictState.value = null;
     isNew.value = false;
-    const cloned = JSON.parse(JSON.stringify(node)) as StoreMisubItem;
+    const cloned = JSON.parse(JSON.stringify(node)) as StoreResourceItem;
     cloned.tags = getItemTags(cloned);
     editingNode.value = cloned;
     showModal.value = true;
@@ -117,15 +117,15 @@ export function useNodeForms({ addNode, updateNode }: UseNodeFormsOptions) {
       ? targetProfileIds.filter((id): id is string => typeof id === 'string' && Boolean(id.trim()))
       : [];
 
-    const nodePayload: StoreMisubItem = {
+    const nodePayload: StoreResourceItem = {
       ...editableNodeFields,
       url: cleanedUrl,
       tags: normalizedTags,
-    } as StoreMisubItem;
+    } as StoreResourceItem;
 
     isSaving.value = true;
     try {
-      let result: MutationResult<StoreMisubItem>;
+      let result: MutationResult<StoreResourceItem>;
       if (isNew.value) {
         result = await addNode(nodePayload);
       } else {

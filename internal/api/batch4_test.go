@@ -15,14 +15,14 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/app"
-	"github.com/wkwbk/MiSub-Go/internal/backup"
+	"github.com/wkwbk/MiHub/internal/app"
+	"github.com/wkwbk/MiHub/internal/backup"
 )
 
 func startBatch4App(t *testing.T, cronSecret string) *app.MasterApp {
 	t.Helper()
 	staticFS := fstest.MapFS{
-		"index.html": {Data: []byte(`<!DOCTYPE html><html><head><title>MiSub</title></head><body><div id="app">SPA</div></body></html>`)},
+		"index.html": {Data: []byte(`<!DOCTYPE html><html><head><title>MiHub</title></head><body><div id="app">SPA</div></body></html>`)},
 	}
 	instance := app.New(app.Options{
 		DataDir:       t.TempDir(),
@@ -304,7 +304,7 @@ func TestBatch4CronEndpointsAuthAndExecution(t *testing.T) {
 			"endpoint":       davSrv.URL,
 			"username":       "u",
 			"password":       "p",
-			"remotePath":     "/MiSub",
+			"remotePath":     "/MiHub",
 			"retentionCount": 3,
 		},
 	})

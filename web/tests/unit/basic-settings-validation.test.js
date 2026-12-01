@@ -60,7 +60,7 @@ describe('BasicSettings validation feedback', () => {
     expect(wrapper.props().settings.customLoginPath).toBe('login');
 
     const subWrapper = mountBasicSettings({
-      fileName: 'MiSub',
+      fileName: 'MiHub',
       myToken: '',
       profileToken: 'sub',
       customLoginPath: '',
@@ -102,7 +102,7 @@ describe('BasicSettings validation feedback', () => {
 
   it('handles live editing and clearing of mytoken and profileToken without throwing', async () => {
     const settings = reactive({
-      fileName: 'MiSub',
+      fileName: 'MiHub',
       myToken: '',
       profileToken: 'profiles',
       customLoginPath: '',
@@ -124,7 +124,7 @@ describe('BasicSettings validation feedback', () => {
 
   it('generates a valid UUID token for mytoken only and keeps profileToken as a plain URL path input', async () => {
     const settings = reactive({
-      fileName: 'MiSub',
+      fileName: 'MiHub',
       myToken: '',
       profileToken: 'profiles',
       customLoginPath: '',

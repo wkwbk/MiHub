@@ -30,7 +30,7 @@ import type {
   GuestbookConfigSchema,
   HeroConfigSchema,
   ManualNodeSchema,
-  MisubItemSchema,
+  ResourceItemSchema,
   OperatorDedupParamsSchema,
   OperatorFilterParamsSchema,
   OperatorRenameParamsSchema,
@@ -109,7 +109,7 @@ export type ProfileExternalBackend = z.infer<typeof ProfileExternalBackendSchema
 export type SubscriptionUserInfo = z.infer<typeof SubscriptionUserInfoSchema>;
 export type SubscriptionItem = z.infer<typeof SubscriptionSchema>;
 export type ManualNodeItem = z.infer<typeof ManualNodeSchema>;
-export type MisubItem = z.infer<typeof MisubItemSchema>;
+export type ResourceItem = z.infer<typeof ResourceItemSchema>;
 export type ProfileSubscriptionRef = z.infer<typeof ProfileSubscriptionRefSchema>;
 export type ProfilePrefixSettings = z.infer<typeof ProfilePrefixSettingsSchema>;
 export type ProfileConfig = z.infer<typeof ProfileSchema>;

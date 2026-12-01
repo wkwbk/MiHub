@@ -17,7 +17,7 @@ import (
 const maxGHCacheBytes int64 = 512 * 1024 * 1024
 
 // IsAllowedGitHubProxyURL restricts Master's GitHub cache relay exclusively to official
-// release/metadata URLs of Xray, sing-box, v2ray-rules-dat, and the configured MiSub repo.
+// release/metadata URLs of Xray, sing-box, v2ray-rules-dat, and the configured MiHub repo.
 func IsAllowedGitHubProxyURL(rawURL, customRepo string) bool {
 	u, err := url.Parse(strings.TrimSpace(rawURL))
 	if err != nil || u.Scheme != "https" {
@@ -26,7 +26,7 @@ func IsAllowedGitHubProxyURL(rawURL, customRepo string) bool {
 	host := strings.ToLower(u.Hostname())
 	cleanRepo := strings.Trim(strings.TrimSpace(customRepo), "/")
 	if cleanRepo == "" {
-		cleanRepo = "wkwbk/MiSub-Go"
+		cleanRepo = "wkwbk/MiHub"
 	}
 	allowedRepos := []string{
 		"XTLS/Xray-core",
@@ -91,7 +91,7 @@ func (s *MasterServer) handleWorkerGitHubProxy(w http.ResponseWriter, r *http.Re
 			if fi, stErr := f.Stat(); stErr == nil && fi.Size() > 0 {
 				log.Printf("[master] gh-proxy cache hit: %s (%d bytes)", filepath.Base(u.Path), fi.Size())
 				w.Header().Set("Content-Type", "application/octet-stream")
-				w.Header().Set("X-MiSub-Cache", "HIT")
+				w.Header().Set("X-MiHub-Cache", "HIT")
 				http.ServeContent(w, r, filepath.Base(u.Path), fi.ModTime(), f)
 				return
 			}
@@ -104,7 +104,7 @@ func (s *MasterServer) handleWorkerGitHubProxy(w http.ResponseWriter, r *http.Re
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	upReq.Header.Set("User-Agent", "misub-master-agent")
+	upReq.Header.Set("User-Agent", "mihub-master-agent")
 	if accept := r.Header.Get("Accept"); accept != "" {
 		upReq.Header.Set("Accept", accept)
 	}
@@ -119,7 +119,7 @@ func (s *MasterServer) handleWorkerGitHubProxy(w http.ResponseWriter, r *http.Re
 		w.Header().Set("Content-Type", ct)
 	}
 	if upResp.StatusCode < 200 || upResp.StatusCode >= 300 || isMetadataAPI || r.Method != http.MethodGet || s.ghCacheDir == "" {
-		w.Header().Set("X-MiSub-Cache", "BYPASS")
+		w.Header().Set("X-MiHub-Cache", "BYPASS")
 		w.WriteHeader(upResp.StatusCode)
 		_, _ = io.Copy(w, upResp.Body)
 		return
@@ -140,7 +140,7 @@ func (s *MasterServer) handleWorkerGitHubProxy(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	w.Header().Set("X-MiSub-Cache", "MISS")
+	w.Header().Set("X-MiHub-Cache", "MISS")
 	w.WriteHeader(upResp.StatusCode)
 	written, copyErr := io.Copy(io.MultiWriter(w, fOut), upResp.Body)
 	closeErr := fOut.Close()

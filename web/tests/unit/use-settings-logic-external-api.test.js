@@ -58,7 +58,7 @@ describe('useSettingsLogic externalApi normalization', () => {
       success: true,
       data: {
         storageType: 'd1',
-        fileName: 'MiSub-Updated',
+        fileName: 'MiHub-Updated',
         customLoginPath: '/secret-portal',
       },
     });
@@ -74,14 +74,14 @@ describe('useSettingsLogic externalApi normalization', () => {
     try {
       const { settings, handleSave } = useSettingsLogic();
       settings.value.storageType = 'd1';
-      settings.value.fileName = 'MiSub-Updated';
+      settings.value.fileName = 'MiHub-Updated';
 
       expect(await handleSave()).toBe(true);
       expect(reload).not.toHaveBeenCalled();
       expect(showToast).toHaveBeenCalledWith(expect.any(String), 'success');
-      expect(useSettingsStore().config.fileName).toBe('MiSub-Updated');
+      expect(useSettingsStore().config.fileName).toBe('MiHub-Updated');
       expect(useSessionStore().subscriptionConfig.customLoginPath).toBe('/secret-portal');
-      expect(queryClient.getQueryData(QUERY_KEYS.settings)?.fileName).toBe('MiSub-Updated');
+      expect(queryClient.getQueryData(QUERY_KEYS.settings)?.fileName).toBe('MiHub-Updated');
     } finally {
       window.location.reload = originalReload;
     }

@@ -22,7 +22,7 @@ const qrRendered = ref(false);
 const urlCopied = ref(false);
 let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
 
-const safeName = computed(() => props.portalData.subName || props.portalData.title || 'MiSub');
+const safeName = computed(() => props.portalData.subName || props.portalData.title || 'MiHub');
 const clashVergeUrl = computed(
   () =>
     `clash://install-config?url=${encodeURIComponent(props.portalData.subscriptionUrl)}&name=${encodeURIComponent(safeName.value)}`,

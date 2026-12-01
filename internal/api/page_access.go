@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/wkwbk/MiSub-Go/internal/repo"
+	"github.com/wkwbk/MiHub/internal/repo"
 )
 
 func resolveHomeHref(disguise map[string]any) string {

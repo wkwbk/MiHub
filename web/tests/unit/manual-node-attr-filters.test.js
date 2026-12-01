@@ -77,7 +77,7 @@ describe('manual node dynamic attribute filtering', () => {
   it('hydrates inspect cache from localStorage on init and toggles attribute filters without mutating node.tags', () => {
     const expiresAt = Date.now() + 60 * 60 * 1000;
     localStorage.setItem(
-      'misub_node_inspect_cache_v1',
+      'mihub_node_inspect_cache_v1',
       JSON.stringify({
         [nodes[0].url]: { data: inspectMap.n1, expiresAt },
         [nodes[1].url]: { data: inspectMap.n2, expiresAt },

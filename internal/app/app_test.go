@@ -14,8 +14,8 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/app"
-	"github.com/wkwbk/MiSub-Go/internal/auth"
+	"github.com/wkwbk/MiHub/internal/app"
+	"github.com/wkwbk/MiHub/internal/auth"
 )
 
 func startTestApp(t *testing.T, opts app.Options) *app.MasterApp {
@@ -141,11 +141,11 @@ func TestAuthLoginRenewalBearer2FARateLimitCORSAndAgentInProcess(t *testing.T) {
 	var authData map[string]any
 	_ = json.NewDecoder(respBearer.Body).Decode(&authData)
 	respBearer.Body.Close()
-	if respBearer.StatusCode != http.StatusOK || authData["misubs"] == nil || authData["profiles"] == nil {
+	if respBearer.StatusCode != http.StatusOK || authData["resources"] == nil || authData["profiles"] == nil {
 		t.Fatalf("expected authenticated /api/data payload via Bearer, got %d %+v", respBearer.StatusCode, authData)
 	}
 
-	// 4. CORS OPTIONS preflight includes PATCH and custom MiSub headers.
+	// 4. CORS OPTIONS preflight includes PATCH and custom MiHub headers.
 	reqOpt, _ := http.NewRequest(http.MethodOptions, base+"/api/settings", nil)
 	reqOpt.Header.Set("Origin", base)
 	reqOpt.Header.Set("Access-Control-Request-Method", "PATCH")
@@ -160,8 +160,8 @@ func TestAuthLoginRenewalBearer2FARateLimitCORSAndAgentInProcess(t *testing.T) {
 	if !strings.Contains(respOpt.Header.Get("Access-Control-Allow-Methods"), "PATCH") {
 		t.Fatalf("expected PATCH in Allow-Methods, got %q", respOpt.Header.Get("Access-Control-Allow-Methods"))
 	}
-	if !strings.Contains(respOpt.Header.Get("Access-Control-Allow-Headers"), "X-MiSub-Save-Scope") {
-		t.Fatalf("expected X-MiSub-Save-Scope in Allow-Headers, got %q", respOpt.Header.Get("Access-Control-Allow-Headers"))
+	if !strings.Contains(respOpt.Header.Get("Access-Control-Allow-Headers"), "X-MiHub-Save-Scope") {
+		t.Fatalf("expected X-MiHub-Save-Scope in Allow-Headers, got %q", respOpt.Header.Get("Access-Control-Allow-Headers"))
 	}
 
 	// 5. CSRF blocks Cookie-authenticated write with foreign Origin.

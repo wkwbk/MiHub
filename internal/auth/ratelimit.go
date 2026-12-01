@@ -23,7 +23,7 @@ type loginRateRecord struct {
 	ExpiresAt   int64 `json:"expiresAt"`
 }
 
-// ClientIP extracts the client IP matching MiSub's header precedence.
+// ClientIP extracts the client IP matching MiHub's header precedence.
 func ClientIP(r *http.Request) string {
 	if r == nil {
 		return "unknown"

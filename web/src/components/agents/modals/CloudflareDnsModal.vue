@@ -948,7 +948,7 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
                 <code class="px-1 py-0.5 rounded bg-hover text-fg">DNS:Edit</code> 权限。
               </li>
               <li>
-                该 Token 仅保存在 Master Agent 本地状态文件中，绝不下发至边缘 Worker，也不存储在 MiSub D1 或浏览器端，且保存后永不回显明文。
+                该 Token 仅保存在 Master Agent 本地状态文件中，绝不下发至边缘 Worker，也不存储在 MiHub 数据库或浏览器端，且保存后永不回显明文。
               </li>
             </ul>
           </div>

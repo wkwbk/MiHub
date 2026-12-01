@@ -29,7 +29,7 @@ describe('Data store settings cache', () => {
 
   it('shares one in-flight fetch result across concurrent fetchData calls', async () => {
     let resolveRequest;
-    const responseData = { misubs: [], profiles: [], ruleTemplates: [], config: {} };
+    const responseData = { resources: [], profiles: [], ruleTemplates: [], config: {} };
     const fetchMock = vi.fn(
       () =>
         new Promise((resolve) => {
@@ -51,7 +51,7 @@ describe('Data store settings cache', () => {
 
   it('updates the session data cache config after saving settings', async () => {
     const initialData = {
-      misubs: [],
+      resources: [],
       profiles: [],
       ruleTemplates: [],
       config: {
@@ -81,7 +81,7 @@ describe('Data store settings cache', () => {
 
     await dataStore.saveSettings(nextSettings);
 
-    const cachedData = JSON.parse(sessionStorage.getItem('misub_data_cache'));
+    const cachedData = JSON.parse(sessionStorage.getItem('mihub_data_cache'));
     expect(cachedData.config).toMatchObject(nextSettings);
 
     const reloadedStore = createStore();

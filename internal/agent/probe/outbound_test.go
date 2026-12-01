@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
 func TestBuildOutboundProbeURI(t *testing.T) {

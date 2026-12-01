@@ -45,7 +45,7 @@ async function submitBulkImportAndWaitSave(page, content) {
   await expect(modal).toBeHidden();
 }
 
-test.describe('MiSub Core E2E Workflows', () => {
+test.describe('MiHub Core E2E Workflows', () => {
   test.beforeEach(async ({ page, request }) => {
     const res = await request.post('/__e2e__/reset');
     expect(res.ok()).toBe(true);

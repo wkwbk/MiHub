@@ -3,7 +3,7 @@ import type { ClientSpec, ProtocolCapability, ProtocolName, WorkerMetrics } from
 
 export const BYTES_PER_GB = 1024 * 1024 * 1024;
 export const MASKED_IP_TEXT = '•••.•••.•••.•••';
-export const HIDE_IP_STORAGE_KEY = 'misub_agent_hide_ip';
+export const HIDE_IP_STORAGE_KEY = 'mihub_agent_hide_ip';
 
 export const SS_METHODS = [
   '2022-blake3-aes-128-gcm',

@@ -5,7 +5,7 @@ description: 公开订阅分享页（PublicProfilesView）与资源导航卡片�
 
 # 公开分享页、短链与安全防护
 
-MiSub 提供面向访客的公开订阅分发门户（`/` 与 `/explore`），并在边缘路由层提供严格的访问控制与防探测机制。
+MiHub 提供面向访客的公开订阅分发门户（`/` 与 `/explore`），并在边缘路由层提供严格的访问控制与防探测机制。
 
 ---
 
@@ -52,7 +52,7 @@ MiSub 提供面向访客的公开订阅分发门户（`/` 与 `/explore`），�
 #### 安全净化边界
 
 > [!IMPORTANT]
-> 为防范 XSS 与跨站追踪，MiSub 对自定义公开页强制实施以下安全策略：
+> 为防范 XSS 与跨站追踪，MiHub 对自定义公开页强制实施以下安全策略：
 > - HTML 内容一律经 **DOMPurify** 严格净化，强制禁用 `script`、`object`、`embed`、`link`、`style` 标签以及 `onerror`、`onload`、`onclick`、`onmouseover`、`onfocus`、`style` 等内联属性；
 > - `iframe-srcdoc` 与 `iframe-url` 固定施加沙箱属性 `allow-forms allow-popups allow-popups-to-escape-sandbox`；
 > - 主页面同源上下文**绝不执行**用户提供的脚本，也不再动态加载用户填写的外部样式表。
@@ -69,7 +69,7 @@ MiSub 提供面向访客的公开订阅分发门户（`/` 与 `/explore`），�
 
 ### 2.2 短链服务集成（`shortlink-handler.ts` / `ShortLinkCard`）
 
-MiSub 支持对接 **Sink** 短链服务，将较长的订阅或分组链接缩短：
+MiHub 支持对接 **Sink** 短链服务，将较长的订阅或分组链接缩短：
 
 - **配置字段**：`shortLink.enabled`、`provider: 'sink'`、`apiUrl`（Sink 服务域名或 URL，自动补全 `https://`）、`apiToken`。
 - **接口能力**：
@@ -92,23 +92,23 @@ MiSub 支持对接 **Sink** 短链服务，将较长的订阅或分组链接缩�
 
 ### 3.2 禁止浏览器直接访问订阅（`allowBrowserSubAccess`）
 
-- 当开启「禁止浏览器打开订阅链接」（即 `allowBrowserSubAccess: false`）时，`handleMisubRequest` 会调用 `isBrowserAgent(userAgent)` 识别常见桌面/移动端浏览器（如 Chrome、Safari、Edge、Firefox 等，同时排除代理客户端与命令行工具）。
+- 当开启「禁止浏览器打开订阅链接」（即 `allowBrowserSubAccess: false`）时，`internal/api/handlers_subscription.go` 会调用 `subscription.IsBrowserAgent(userAgent)` 识别常见桌面/移动端浏览器（如 Chrome、Safari、Edge、Firefox 等，同时排除代理客户端与命令行工具）。
 - 检测到浏览器直接访问订阅 URL 且不带内部 `callback_token` 时，直接返回与系统一致的**伪装拦截响应**，有效防止订阅地址在浏览器中暴露真实节点内容。
 
-### 3.3 登录限流与会话机制（`auth-middleware.ts`）
+### 3.3 登录限流与会话机制（`internal/auth/`）
 
-- **登录防爆破**：`/api/login` 基于 D1 实施单 IP 失败计数限流——在 15 分钟窗口（`LOGIN_RATE_LIMIT_WINDOW_MS`）内连续输错密码达到 **`5` 次**（`LOGIN_RATE_LIMIT_MAX_ATTEMPTS = 5`），将触发 `LOGIN_RATE_LIMITED` 锁定 **`15 分钟`**；成功登录后立即清除计数。
+- **登录防爆破**：`/api/login` 基于 SQLite `cache` 表实施单 IP 失败计数限流——在 15 分钟窗口内连续输错密码达到 **`5` 次**，将触发 `LOGIN_RATE_LIMITED` 锁定 **`15 分钟`**；成功登录后立即清除计数。
 - **HMAC-SHA256 会话签名**：登录 Cookie（`auth_session`）有效期 **30 天**，距到期不足 **7 天** 时在非登录/非静态资源请求响应阶段自动无感续期。
 
 ### 3.4 Cloudflare Turnstile 验证与 `DISABLE_LOGIN_TURNSTILE` 紧急救援
 
-`functions/modules/turnstile.ts` 负责解析与向 `challenges.cloudflare.com/turnstile/v0/siteverify` 校验人机令牌：
+`internal/auth/` 与 `internal/api/handlers_auth.go` 负责解析与向 `challenges.cloudflare.com/turnstile/v0/siteverify` 校验人机令牌：
 
 - **密钥优先级**：**后台设置（`settings.turnstile`） > 环境变量**（`TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY`）。
 - **独立开关**：支持分别控制 `enableForGuestbook`（默认开启）与 `enableForLogin`（默认关闭）。
 - **紧急救援开关（`DISABLE_LOGIN_TURNSTILE`）**：
-  - 若在后台错误填写了 Turnstile `siteKey` 或 `secretKey` 导致无法通过登录页验证、管理员被锁在后台之外，只需在 Cloudflare Dashboard（Pages / Workers 环境变量）中添加：
+  - 若在后台错误填写了 Turnstile `siteKey` 或 `secretKey` 导致无法通过登录页验证、管理员被锁在后台之外，只需在进程环境变量（如 `/etc/mihub/master.env`）中添加：
     ```text
-    DISABLE_LOGIN_TURNSTILE = true
+    DISABLE_LOGIN_TURNSTILE=true
     ```
-  - 重新部署或等待变量生效后，服务端 `resolveTurnstileConfig` 会立即跳过登录页 Turnstile 校验（`loginDisabledByEnv: true`），登录后台修复密钥后再移除该环境变量即可恢复保护。
+  - 重启 `mihub-master` 后，服务端会立即跳过登录页 Turnstile 校验（`loginDisabledByEnv: true`），登录后台修复密钥后再移除该环境变量并重启即可恢复保护。

@@ -223,7 +223,7 @@ const copyCronHint = async (): Promise<void> => {
           <Label class="mb-1.5">{{ t('settings.webdavRemotePath') }}</Label>
           <Input
             :model-value="webdavConfig.remotePath"
-            placeholder="/MiSub"
+            placeholder="/MiHub"
             @update:model-value="updateWebdav({ remotePath: String($event ?? '') })"
           />
         </div>
@@ -248,7 +248,7 @@ const copyCronHint = async (): Promise<void> => {
           <Label class="mb-1.5">{{ t('settings.webdavFilenameTemplate') }}</Label>
           <Input
             :model-value="webdavConfig.filenameTemplate"
-            placeholder="misub-backup-{datetime}.json"
+            placeholder="mihub-backup-{datetime}.json"
             @update:model-value="updateWebdav({ filenameTemplate: String($event ?? '') })"
           />
         </div>

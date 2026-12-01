@@ -32,7 +32,7 @@ export interface SubscriptionPortalPayload {
   portalCustomPage?: Partial<PortalCustomPageConfig>;
 }
 
-const PORTAL_DATA_SCRIPT_ID = '__MISUB_PORTAL_DATA__';
+const PORTAL_DATA_SCRIPT_ID = '__MIHUB_PORTAL_DATA__';
 
 function normalizePath(value: string): string {
   return String(value || '')
@@ -63,9 +63,9 @@ export function readBootstrappedPortalData(): SubscriptionPortalPayload | null {
 
     return {
       version: String(parsed.version || '1.0.0'),
-      title: String(parsed.title || parsed.subName || 'MiSub'),
-      subName: String(parsed.subName || parsed.title || 'MiSub'),
-      siteTitle: String(parsed.siteTitle || 'MiSub'),
+      title: String(parsed.title || parsed.subName || 'MiHub'),
+      subName: String(parsed.subName || parsed.title || 'MiHub'),
+      siteTitle: String(parsed.siteTitle || 'MiHub'),
       notice: String(parsed.notice || ''),
       subscriptionUrl: parsed.subscriptionUrl,
       pathname: String(parsed.pathname || ''),

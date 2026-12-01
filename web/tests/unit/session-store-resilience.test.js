@@ -53,8 +53,8 @@ describe('session store resilience', () => {
     const store = useSessionStore();
 
     const data = {
-      config: { fileName: 'MiSub' },
-      misubs: [],
+      config: { fileName: 'MiHub' },
+      resources: [],
       profiles: [],
     };
 
@@ -75,7 +75,7 @@ describe('session store resilience', () => {
   it('preserves the last known public config after a later fetch failure', async () => {
     const { useSessionStore } = await import('@/stores/useSessionStore.js');
     const store = useSessionStore();
-    const data = { config: {}, misubs: [], profiles: [] };
+    const data = { config: {}, resources: [], profiles: [] };
     apiMocks.fetchInitialData.mockResolvedValue({ success: true, data });
     apiMocks.fetchPublicConfig.mockResolvedValueOnce({
       success: true,

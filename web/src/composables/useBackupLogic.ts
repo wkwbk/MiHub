@@ -33,7 +33,7 @@ export function useBackupLogic() {
         throw new Error(result?.message || t('backup.exportFailed'));
       }
       const timestamp = new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
-      downloadJsonFile(result.exportData, `misub-backup-${result.exportData.scope || scope}-${timestamp}.json`);
+      downloadJsonFile(result.exportData, `mihub-backup-${result.exportData.scope || scope}-${timestamp}.json`);
       showToast(t('backup.exportSuccess'), 'success');
     } catch (error: unknown) {
       console.error('Backup export failed:', error);

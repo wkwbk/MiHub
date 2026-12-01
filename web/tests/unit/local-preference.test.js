@@ -9,7 +9,7 @@ import {
   writeRawPreference,
 } from '@/utils/local-preference.js';
 
-const KEY = 'misub:testPreference';
+const KEY = 'mihub:testPreference';
 const normalizeStrings = (value) =>
   Array.isArray(value) ? value.filter((item) => typeof item === 'string') : undefined;
 

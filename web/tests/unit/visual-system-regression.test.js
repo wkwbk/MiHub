@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 
 const readSource = async (path) => await import('node:fs/promises').then(({ readFile }) => readFile(path, 'utf8'));
 
-describe('MiSub visual system regression', () => {
+describe('MiHub visual system regression', () => {
   it('keeps global UI tokens aligned with the pure neutral semantic design system', async () => {
     const css = await readSource('src/assets/main.css');
 

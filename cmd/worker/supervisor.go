@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/agent/sysmon"
+	"github.com/wkwbk/MiHub/internal/agent/sysmon"
 )
 
 const defaultStartupGrace = 1200 * time.Millisecond
@@ -419,7 +419,7 @@ func newDownloadRequest(ctx context.Context, rawURL, proxyPrefix, masterBase, wo
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "misub-worker-agent")
+	req.Header.Set("User-Agent", "mihub-worker-agent")
 	cleanMaster := strings.TrimRight(strings.TrimSpace(masterBase), "/")
 	if cleanMaster != "" && strings.HasPrefix(finalURL, cleanMaster+"/") && strings.TrimSpace(workerToken) != "" {
 		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(workerToken))
@@ -479,7 +479,7 @@ func (s *XraySupervisor) UpgradeXray(ctx context.Context, proxyPrefix string) (s
 		return "", fmt.Errorf("download xray archive HTTP %d from %s", dlResp.StatusCode, dlReq.URL.String())
 	}
 
-	tmpZip, err := os.CreateTemp("", "misub-xray-*.zip")
+	tmpZip, err := os.CreateTemp("", "mihub-xray-*.zip")
 	if err != nil {
 		return "", err
 	}

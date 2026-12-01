@@ -1,27 +1,34 @@
 ---
-title: D1 八表数据字典与存储设计
-description: Cloudflare D1（MISUB_DB）八张核心数据表结构、索引设计、settings/cache 键路由规则、TTL 过期策略以及本地与远程迁移操作指南。
+title: SQLite WAL 数据字典与存储设计
+description: MiHub 本地 SQLite WAL（mihub.db）双连接池架构、8 张业务核心表与 12 张 agent_* 控制面表字段字典、cache 键路由及在线热备机制。
 ---
 
-# D1 八表数据字典与存储设计
+# SQLite WAL 数据字典与存储设计
 
-MiSub 已全面采用纯 **Cloudflare D1（绑定名 `MISUB_DB`）** 八表行级存储架构，通过职责分离避免单一大 JSON 键读写冲突与 KV 每日写入配额限制。
+MiHub 采用纯 Go 驱动 **`modernc.org/sqlite`** 操作本地单库 **`<data-dir>/mihub.db`**（WAL 日志模式），将原面板业务数据与 Agent Hub 控制面状态合并于同一数据库，消除多文件状态漂移。
 
-SQL 定义位于根目录 `schema.sql`，运行时 Schema 管理与键路由逻辑位于 `functions/storage/d1-schema.ts` 与 `functions/storage-adapter.ts`。
+内嵌 SQL 迁移脚本位于 `internal/db/migrations/`，连接池与热备实现位于 `internal/db/db.go` 与 `internal/db/migrations.go`，仓储层位于 `internal/repo/`。
 
 ---
 
-## 1. 三大表族分类设计
+## 1. SQLite WAL 双连接池策略
+
+针对 `<data-dir>/mihub.db`，`db.Open` 严格拆分为 **单写连接池 + 并发只读连接池**：
+
+- **连接 PRAGMA**：`journal_mode=WAL`、`busy_timeout(5000)`、`synchronous=NORMAL`、`foreign_keys=ON`、`temp_store(MEMORY)`、`cache_size(-16000)`。
+- **`Writer`（写连接池）**：`MaxOpenConns(1)`、`MaxIdleConns(1)`，写事务显式使用 `BEGIN IMMEDIATE` 串行化执行。
+- **`Reader`（读连接池）**：`mode=ro&_pragma=query_only(ON)`，并发处理订阅拉取、节点列表与日志查询。
+- **优雅关闭与热备**：退出时执行 `PRAGMA wal_checkpoint(TRUNCATE);`；管理员可通过 `GET /api/backup/sqlite` 触发在线 **`VACUUM INTO`** 生成一致性 gzip 压缩库快照，不阻塞读请求。
+
+---
+
+## 2. 业务核心表（`0001_business_tables.sql`，共 8 张）
 
 | 分类 | 包含表 | 存储模型说明 |
 | :--- | :--- | :--- |
-| **实体行级表（`ID_DATA_TABLES`）** | `subscriptions`、`nodes`、`profiles`、`guestbook` | 每条业务实体占一行，以 `id` 为主键，完整对象以 JSON 序列化保存在 `data` 列。`isManualNodeRecord` 自动按 `url` 是否以 `http(s)://` 开头区分远程订阅（`subscriptions`）与手动节点（`nodes`）。 |
-| **键值配置与缓存表（`KEY_VALUE_TABLES`）** | `settings`、`cache` | `settings` 存储全局与公开资源配置；`cache` 存储带 TTL `expires_at` 的节点缓存、分布式锁与限流计数器。 |
+| **实体行级表** | `subscriptions`、`nodes`、`profiles`、`guestbook` | 每条业务实体占一行，以 `id` 为主键，完整对象以 JSON 保存在 `data` 列；前 3 张表带 `config_version` 支持乐观并发控制。 |
+| **键值配置与缓存表** | `settings`、`cache` | `settings` 存储全局与公开资源配置；`cache` 存储带毫秒级 `expires_at` 的节点缓存、任务锁与限流计数器。 |
 | **时序追加日志表** | `access_logs`、`error_reports` | 按 `id` 行级追加，搭配毫秒时间戳 `timestamp` 降序索引与自动滚动裁剪。 |
-
----
-
-## 2. 八张数据表字段与索引字典
 
 ### 2.1 `subscriptions`（机场远程订阅）
 
@@ -29,15 +36,17 @@ SQL 定义位于根目录 `schema.sql`，运行时 Schema 管理与键路由逻�
 | :--- | :--- | :--- |
 | `id` | `TEXT` | `PRIMARY KEY` |
 | `data` | `TEXT` | `NOT NULL`，JSON 字符串（对应 `SubscriptionSchema`） |
+| `config_version` | `INTEGER` | `NOT NULL DEFAULT 1`，乐观并发控制版本号 |
 | `created_at` | `DATETIME` | `DEFAULT CURRENT_TIMESTAMP` |
 | `updated_at` | `DATETIME` | `DEFAULT CURRENT_TIMESTAMP`，索引 `idx_subscriptions_updated_at` |
 
-### 2.2 `nodes`（手动代理节点）
+### 2.2 `nodes`（手动代理节点与 Agent 同步节点）
 
 | 列名 | 类型 | 约束 / 说明 |
 | :--- | :--- | :--- |
-| `id` | `TEXT` | `PRIMARY KEY` |
+| `id` | `TEXT` | `PRIMARY KEY`（Agent 同步节点使用 `agent:{inboundId}:{clientId}*` 前缀） |
 | `data` | `TEXT` | `NOT NULL`，JSON 字符串（对应 `ManualNodeSchema`） |
+| `config_version` | `INTEGER` | `NOT NULL DEFAULT 1`，乐观并发控制版本号 |
 | `created_at` | `DATETIME` | `DEFAULT CURRENT_TIMESTAMP` |
 | `updated_at` | `DATETIME` | `DEFAULT CURRENT_TIMESTAMP`，索引 `idx_nodes_updated_at` |
 
@@ -48,7 +57,8 @@ SQL 定义位于根目录 `schema.sql`，运行时 Schema 管理与键路由逻�
 | `id` | `TEXT` | `PRIMARY KEY` |
 | `custom_id` | `TEXT` | 冗余提取自 `data.customId`，索引 `idx_profiles_custom_id`，加速短路径查找 |
 | `link_id` | `TEXT` | 冗余提取自 `data.linkId`，索引 `idx_profiles_link_id`，加速随机短链查找 |
-| `data` | `TEXT` | `NOT NULL`，JSON 字符串（对应 `ProfileSchema`；下载计数通过 SQLite `json_set(data, '$.downloadCount', ...)` 原子自增） |
+| `data` | `TEXT` | `NOT NULL`，JSON 字符串（下载计数通过 SQLite `json_set(data, '$.downloadCount', ...)` 原子自增） |
+| `config_version` | `INTEGER` | `NOT NULL DEFAULT 1`，乐观并发控制版本号 |
 | `created_at` | `DATETIME` | `DEFAULT CURRENT_TIMESTAMP` |
 | `updated_at` | `DATETIME` | `DEFAULT CURRENT_TIMESTAMP`，索引 `idx_profiles_updated_at` |
 
@@ -65,17 +75,18 @@ SQL 定义位于根目录 `schema.sql`，运行时 Schema 管理与键路由逻�
 
 | 列名 | 类型 | 约束 / 说明 |
 | :--- | :--- | :--- |
-| `key` | `TEXT` | `PRIMARY KEY`，固定路由键如下表 |
+| `key` | `TEXT` | `PRIMARY KEY`，固定路由键如下 |
 | `value` | `TEXT` | `NOT NULL`，JSON 字符串 |
 | `created_at` | `DATETIME` | `DEFAULT CURRENT_TIMESTAMP` |
 | `updated_at` | `DATETIME` | `DEFAULT CURRENT_TIMESTAMP`，索引 `idx_settings_updated_at` |
 
-**`SETTINGS_KEYS` 固定键列表**：
-- `main`：主系统设置（对应 `SettingsSchema`）
+**固定键列表**：
+- `main`：主系统设置
 - `rule_templates`：用户自定义 INI 规则模板数组
 - `clients`：公开页推荐客户端列表
 - `public_cores`：公开页内核下载列表
 - `public_links`：公开页常用导航链接列表
+- `auth`：本地持久化管理员密码哈希（如有）
 
 ### 2.6 `cache`（节点缓存、防刷限流与分布式锁）
 
@@ -87,22 +98,17 @@ SQL 定义位于根目录 `schema.sql`，运行时 Schema 管理与键路由逻�
 | `created_at` | `DATETIME` | `DEFAULT CURRENT_TIMESTAMP` |
 | `updated_at` | `DATETIME` | `DEFAULT CURRENT_TIMESTAMP`，索引 `idx_cache_updated_at` |
 
-**键前缀路由（`isCacheKey`）与过期策略（`computeCacheExpiresAt`）**：
+**常用缓存与锁键**：
 
-| 键 / 前缀 | 用途 | `expires_at` 计算策略 |
+| 键 / 前缀 | 用途 | 过期策略 |
 | :--- | :--- | :--- |
-| `node_cache_subscription_*` | 单机场保护性节点回退缓存 | **`NULL`（不过期自动清除）**，仅随订阅删除或孤儿清理移除 |
-| `node_cache_*` | 聚合节点缓存（如 profile / token） | `timestamp + 24h`（`NODE_CACHE_CLEANUP_AGE_MS`） |
-| `node_inspect_*` | 节点 DoH/Geo 探测结果缓存 | 取 `expiresAt`，默认 `+6h` |
-| `transform_template_*` | 远端模板解析缓存 | `timestamp + 24h` |
-| `github_release_*` / `appstore_release_*` | GitHub / App Store 版本代理缓存 | `timestamp + 7d`（`GITHUB_RELEASE_MAX_AGE_MS`） |
-| `tg_push_rate:*` | Telegram Bot 分钟/日限流计数器 | 取 `expiresAt`，默认 `+1h` |
-| `auth_login_rate:*` | 登录失败频控计数器 | 取 `expiresAt`，默认 `+15m` |
-| `misub_webdav_backup_lock` | WebDAV 自动备份分布式锁 | 取 `expiresAt`，默认 `+1h`（任务侧 TTL 10m） |
-| `misub_webdav_backup_last_checked` | 自动备份检查节流记录 | 取 `expiresAt`，默认 `+7d` |
-| `misub_restore_snapshot_latest` | 备份恢复前自动快照 | `NULL` |
-| `cron_last_execution` / `sub_edge_cache_version` | Cron 执行记录与边缘缓存全局版本号 | `NULL` |
-| `misub_test_*` | 测试临时键 | `+5m` |
+| `node_cache_subscription_*` | 单机场保护性节点回退缓存 | `NULL`（不过期，随订阅删除或孤儿清理移除） |
+| `node_cache_*` / `public_preview_*` | 聚合节点缓存与公开页预览缓存 | `24h` / `60s` |
+| `github_release_*` / `appstore_release_*` | GitHub / App Store 版本代理缓存 | `24h`（7 天定期清理） |
+| `tg_push_rate:*` / `auth_login_rate:*` | Telegram Bot 与登录失败限流计数 | `1h` / `15m` |
+| `mihub_webdav_backup_lock` / `mihub_maintenance_lock` | 定时备份与维护防重入锁 | `10m` |
+| `mihub_webdav_backup_last_checked` | 自动备份检查节流记录 | `7d` |
+| `mihub_restore_snapshot_latest` | 备份恢复前自动回滚快照 | `NULL` |
 
 ### 2.7 `access_logs`（订阅访问日志）
 
@@ -110,7 +116,7 @@ SQL 定义位于根目录 `schema.sql`，运行时 Schema 管理与键路由逻�
 | :--- | :--- | :--- |
 | `id` | `TEXT` | `PRIMARY KEY` |
 | `timestamp` | `INTEGER` | `NOT NULL`（毫秒时间戳），降序索引 `idx_access_logs_timestamp` |
-| `data` | `TEXT` | `NOT NULL`，JSON 字符串（包含脱敏后的 `token`、`clientIp`、`geoInfo`、`format`、`details`） |
+| `data` | `TEXT` | `NOT NULL`，JSON 字符串（含脱敏后的 `token`、`clientIp`、`format`、`details`） |
 | `created_at` | `DATETIME` | `DEFAULT CURRENT_TIMESTAMP` |
 
 ### 2.8 `error_reports`（前端异常上报）
@@ -119,34 +125,29 @@ SQL 定义位于根目录 `schema.sql`，运行时 Schema 管理与键路由逻�
 | :--- | :--- | :--- |
 | `id` | `TEXT` | `PRIMARY KEY` |
 | `timestamp` | `INTEGER` | `NOT NULL`（毫秒时间戳），降序索引 `idx_error_reports_timestamp` |
-| `data` | `TEXT` | `NOT NULL`，JSON 字符串（`message`、`stack`、`context`、`url`、`userAgent`、`ip`） |
+| `data` | `TEXT` | `NOT NULL`，JSON 字符串（`message`、`stack`、`context`、`url`、`userAgent`） |
 | `created_at` | `DATETIME` | `DEFAULT CURRENT_TIMESTAMP` |
 
 ---
 
-## 3. 运行时自动迁移与变更命令
+## 3. Agent Hub 控制面表（`0002_agent_tables.sql`，共 12 张）
 
-### 3.1 运行时 `ensureD1Schema` 幂等自愈
+为支持 Master 与多台 VPS Worker 的状态同步与单事务原子入库，第二组迁移脚本在同库中建立 12 张 `agent_*` 表：
 
-当 D1 查询捕获到缺表或缺少索引列错误（`isNoSuchTableError` / `isSchemaMismatchError`）时，`functions/storage/d1-schema.ts` 会自动触发 `ensureD1Schema(d1Db)`：
-1. 执行全部 8 条 `CREATE TABLE IF NOT EXISTS`；
-2. 尝试通过 `D1_COLUMN_MIGRATIONS`（`ALTER TABLE ... ADD COLUMN`）为旧库补齐 `profiles.custom_id`、`profiles.link_id`、`cache.expires_at`；
-3. 使用 `json_extract(data, '$.customId')` / `json_extract(data, '$.linkId')` 回填存量索引列；
-4. 重建所有 11 个索引并在 `WeakSet` 中标记该 `D1Database` 实例已初始化。
+| 表名 | 用途 |
+| :--- | :--- |
+| `agent_workers` | 已注册 Worker 节点基本信息、在线状态与最后心跳时间 |
+| `agent_inbounds` | 节点入站配置（按 `worker_id` 索引） |
+| `agent_users` | 全局用户凭证、配额与到期信息 |
+| `agent_hosts` | 外部域名/中转 Host 覆写配置 |
+| `agent_global_outbounds` | 全局出站策略配置 |
+| `agent_routing_profiles` | Worker 路由分流规则方案 |
+| `agent_balancers` | 负载均衡组配置 |
+| `agent_worker_state` | 下发给各个 Worker 的最新编译配置快照与 `config_version` |
+| `agent_managed_certs` | ACME DNS-01 集中托管 TLS 证书元数据 |
+| `agent_kv_config` | Agent 子系统配置键值（`observatory`、`cloudflare`、`notify`） |
+| `agent_traffic_history` | 按小时聚合的 Worker 上下行流量历史 |
+| `agent_netdiag_history` | Worker 网络质量与回程探测历史记录 |
 
-### 3.2 修改表结构时的同步规范与迁移命令
-
-新增数据表、索引列或缓存键前缀时，必须同步更新以下三处：
-1. `schema.sql`（全量初始化脚本）；
-2. `functions/storage/d1-schema.ts`（表语句、列迁移数组与键路由规则）；
-3. `tests/helpers/memory-d1.js`（本地单元与 E2E 测试内存数据库桩）。
-
-执行本地与生产环境 Schema 同步：
-
-```bash
-# 本地 D1 初始化 / 迁移
-npx wrangler d1 execute misub --file=schema.sql --local
-
-# 远程生产 D1 初始化 / 迁移
-npx wrangler d1 execute misub --file=schema.sql --remote
-```
+> [!TIP]
+> 在同一数据库内，当管理员新增、修改或删除 `agent_inbounds` / `agent_users` / `agent_hosts` / `agent_workers` 时，Master 会在同一个 `BEGIN IMMEDIATE` 事务中原子更新 `agent_*` 表与 `nodes` 表中的 `agent:{inboundId}:{clientId}*` 节点，彻底避免双库不一致。

@@ -2,10 +2,10 @@ export function buildPortalCustomPageAiPrompt(locale = 'zh-CN'): string {
   const isZh = (locale || 'zh-CN').toLowerCase().startsWith('zh');
 
   if (isZh) {
-    return `请帮我为 MiSub「自定义订阅门户页」生成一份完整、可直接使用的 HTML + CSS 源码。
+    return `请帮我为 MiHub「自定义订阅门户页」生成一份完整、可直接使用的 HTML + CSS 源码。
 
 ### 1. 输出格式要求
-- 请输出 **单个完整的 HTML 文件**（包含 \`<!DOCTYPE html>\`、\`<style>...</style>\` 和 \`<body>...</body>\`），方便直接通过「导入 .html」上传或粘贴使用（MiSub 会自动拆分 \`<style>\` 与页面主体结构）。
+- 请输出 **单个完整的 HTML 文件**（包含 \`<!DOCTYPE html>\`、\`<style>...</style>\` 和 \`<body>...</body>\`），方便直接通过「导入 .html」上传或粘贴使用（MiHub 会自动拆分 \`<style>\` 与页面主体结构）。
 
 ### 2. 支持的订阅门户占位符
 **交互组件占位符**（会被挂载为真实的 Vue 门户组件）：
@@ -23,7 +23,7 @@ export function buildPortalCustomPageAiPrompt(locale = 'zh-CN'): string {
 - \`{{node_count}}\`：当前可用节点数
 - \`{{subscription_url}}\`：当前订阅链接
 - \`{{socks_port_count}}\` / \`{{socks_listen}}\`：SOCKS5 映射端口数量与监听地址
-- \`{{version}}\`：当前 MiSub 版本号
+- \`{{version}}\`：当前 MiHub 版本号
 
 ### 3. 内置 CSS 变量与安全规范（DOMPurify）
 - 浅色变量定义在 \`:root\`，深色模式通过 \`html.dark\` 生效，常用变量：\`--canvas\`、\`--surface\`、\`--inset\`、\`--fg\`、\`--fg-muted\`、\`--line\`、\`--accent\`、\`--accent-fg\`、\`--font-mono\`。
@@ -31,7 +31,7 @@ export function buildPortalCustomPageAiPrompt(locale = 'zh-CN'): string {
 - 请使用统一类名前缀（如 \`.mp-custom-\`）隔离样式，并兼容桌面与移动端（390px）。`;
   }
 
-  return `Please generate a complete, self-contained HTML + CSS template for my MiSub Custom Subscription Portal Page.
+  return `Please generate a complete, self-contained HTML + CSS template for my MiHub Custom Subscription Portal Page.
 
 ### 1. Output Format
 - Return **one complete HTML document** (\`<!DOCTYPE html>\`, \`<style>...</style>\`, \`<body>...</body>\`) so it can be imported via "Import .html".

@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/wkwbk/MiSub-Go/internal/core"
+	"github.com/wkwbk/MiHub/internal/core"
 )
 
 type uriFixture struct {

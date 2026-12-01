@@ -24,7 +24,7 @@ describe('useVersionStore', () => {
   it('shows update notice and sets hasUpdate when upstream version is newer', async () => {
     fetchGithubLatestRelease.mockResolvedValue({
       tag_name: 'v9.9.9',
-      html_url: 'https://github.com/wkwbk/MiSub/releases/tag/v9.9.9',
+      html_url: 'https://github.com/wkwbk/MiHub/releases/tag/v9.9.9',
       body: 'New features',
     });
 
@@ -39,7 +39,7 @@ describe('useVersionStore', () => {
   it('persists dismissed version and suppresses repeat notice for the same version', async () => {
     fetchGithubLatestRelease.mockResolvedValue({
       tag_name: 'v9.9.9',
-      html_url: 'https://github.com/wkwbk/MiSub/releases/tag/v9.9.9',
+      html_url: 'https://github.com/wkwbk/MiHub/releases/tag/v9.9.9',
       body: 'New features',
     });
 
@@ -65,7 +65,7 @@ describe('useVersionStore', () => {
   it('shows update notice again when an even newer version is released after cache expires', async () => {
     fetchGithubLatestRelease.mockResolvedValueOnce({
       tag_name: 'v9.9.9',
-      html_url: 'https://github.com/wkwbk/MiSub/releases/tag/v9.9.9',
+      html_url: 'https://github.com/wkwbk/MiHub/releases/tag/v9.9.9',
       body: 'v9.9.9',
     });
 
@@ -77,7 +77,7 @@ describe('useVersionStore', () => {
     vi.advanceTimersByTime(60 * 60 * 1000 + 1000);
     fetchGithubLatestRelease.mockResolvedValueOnce({
       tag_name: 'v10.0.0',
-      html_url: 'https://github.com/wkwbk/MiSub/releases/tag/v10.0.0',
+      html_url: 'https://github.com/wkwbk/MiHub/releases/tag/v10.0.0',
       body: 'v10.0.0',
     });
 
@@ -93,7 +93,7 @@ describe('useVersionStore', () => {
   it('bypasses client cache when force option is true', async () => {
     fetchGithubLatestRelease.mockResolvedValue({
       tag_name: 'v9.9.9',
-      html_url: 'https://github.com/wkwbk/MiSub/releases/tag/v9.9.9',
+      html_url: 'https://github.com/wkwbk/MiHub/releases/tag/v9.9.9',
       body: 'v9.9.9',
     });
 

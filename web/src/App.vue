@@ -133,7 +133,7 @@ onMounted(async () => {
   if (portalData.value) {
     return;
   }
-  window.addEventListener('misub:unauthorized', handleUnauthorized);
+  window.addEventListener('mihub:unauthorized', handleUnauthorized);
   await checkSession();
 });
 
@@ -152,15 +152,15 @@ watch(
       const hidePortalBranding = Boolean(
         portalData.value.portalCustomPage?.enabled && portalData.value.portalCustomPage?.hideBranding,
       );
-      document.title = hidePortalBranding ? portalData.value.title : `${portalData.value.title} - MiSub`;
+      document.title = hidePortalBranding ? portalData.value.title : `${portalData.value.title} - MiHub`;
       return;
     }
     const rawTitle = translateRouteTitle(route, t);
     document.title = shouldHidePublicBranding.value
       ? rawTitle || document.title || ''
       : rawTitle
-        ? `${rawTitle} - MISUB`
-        : 'MISUB';
+        ? `${rawTitle} - MiHub`
+        : 'MiHub';
   },
   { immediate: true },
 );
@@ -199,7 +199,7 @@ function clearVersionCheckTimer() {
 
 onUnmounted(() => {
   cancelRoutePrefetch();
-  window.removeEventListener('misub:unauthorized', handleUnauthorized);
+  window.removeEventListener('mihub:unauthorized', handleUnauthorized);
   stopAutoUpdate();
   clearVersionCheckTimer();
 });
@@ -319,7 +319,7 @@ const isCustomPageFullWidth = computed(() => {
           </div>
         </div>
         <div class="flex flex-col items-center gap-1.5">
-          <span class="font-display font-semibold tracking-tight text-sm text-fg"> MiSub </span>
+          <span class="font-display font-semibold tracking-tight text-sm text-fg"> MiHub </span>
           <span class="text-xs font-mono text-fg-subtle">
             {{ t('common.loading') }}
           </span>

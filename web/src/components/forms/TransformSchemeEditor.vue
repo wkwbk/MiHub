@@ -324,7 +324,7 @@ function buildDynamicSubconverterUrl(): string {
   return `${origin}${API_ENDPOINTS.SUBCONVERTER_CONFIG}?${params.toString()}`;
 }
 
-function fillMisubSubconverterUrl(): void {
+function fillMihubSubconverterUrl(): void {
   patchExternalBackend({ templateUrl: buildDynamicSubconverterUrl() });
 }
 
@@ -648,11 +648,11 @@ const globalSummaryLabel = computed(() => {
             </label>
             <button
               class="inline-flex h-7 items-center gap-1 rounded-md border border-line bg-inset px-2.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover hover:text-fg"
-              data-testid="fill-misub-subconverter-url"
+              data-testid="fill-mihub-subconverter-url"
               type="button"
-              @click="fillMisubSubconverterUrl"
+              @click="fillMihubSubconverterUrl"
             >
-              {{ t('settings.transformFillMisubConfigUrl') }}
+              {{ t('settings.transformFillMihubConfigUrl') }}
             </button>
           </div>
           <TransformSelector

@@ -319,7 +319,6 @@ export async function logoutSession(): Promise<void> {
   await api.get(API_ENDPOINTS.LOGOUT);
 }
 
-// [核心修改] saveMisubs 现在接收并发送 profiles
 export async function fetchNodeCount(
   subUrl: string,
   fetchProxy = '',
@@ -394,7 +393,7 @@ export async function fetchPublicConfig(): Promise<ApiResult<Record<string, unkn
     timeoutId = setTimeout(() => controller.abort(), 8000);
     const headers =
       typeof window !== 'undefined' && window.location?.pathname
-        ? { 'X-MiSub-Path': window.location.pathname }
+        ? { 'X-MiHub-Path': window.location.pathname }
         : undefined;
     const data = await api.get<Record<string, unknown>>(API_ENDPOINTS.PUBLIC_CONFIG, {
       signal: controller.signal,

@@ -6,11 +6,11 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/wkwbk/MiSub-Go/internal/auth"
-	"github.com/wkwbk/MiSub-Go/internal/repo"
+	"github.com/wkwbk/MiHub/internal/auth"
+	"github.com/wkwbk/MiHub/internal/repo"
 )
 
-const webdavLastCheckedCacheKey = "misub_webdav_backup_last_checked"
+const webdavLastCheckedCacheKey = "mihub_webdav_backup_last_checked"
 
 var legacyTransformSettingsKeys = []string{
 	"transformConfigMode",
@@ -23,10 +23,10 @@ var legacyTransformSettingsKeys = []string{
 	"clashRuleLevel",
 }
 
-// DefaultSettings returns a fresh copy of the full MiSub default settings matching TS DEFAULT_SETTINGS.
+// DefaultSettings returns a fresh copy of the full MiHub default settings.
 func DefaultSettings() map[string]any {
 	return map[string]any{
-		"fileName":     "MiSub",
+		"fileName":     "MiHub",
 		"myToken":      "",
 		"profileToken": "sub",
 		"publicUrl":    "",
@@ -126,8 +126,8 @@ func DefaultSettings() map[string]any {
 			"endpoint":          "",
 			"username":          "",
 			"password":          "",
-			"remotePath":        "/MiSub",
-			"filenameTemplate":  "misub-backup-{datetime}.json",
+			"remotePath":        "/MiHub",
+			"filenameTemplate":  "mihub-backup-{datetime}.json",
 			"backupScope":       "dataOnly",
 			"includeAgentState": false,
 			"autoBackup":        false,
@@ -556,7 +556,7 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	preferencesOnly := r.Header.Get("X-MiSub-Save-Scope") == "preferences"
+	preferencesOnly := r.Header.Get("X-MiHub-Save-Scope") == "preferences"
 	if !preferencesOnly {
 		invalidateNodeCaches(r.Context(), rt.cache, rt.data)
 		rt.notifySettingsUpdatedAsync(r, oldSettings, finalSettings)
@@ -653,7 +653,7 @@ func (rt *Router) RotateSubscriptionToken(ctx context.Context, baseOrigin string
 	}
 
 	var remoteSubs, remoteNodes, manualNodes int
-	if all, err := rt.data.ListMisubs(ctx); err == nil {
+	if all, err := rt.data.ListResources(ctx); err == nil {
 		for _, item := range all {
 			enabled := true
 			if b, ok := item["enabled"].(bool); ok {
@@ -678,7 +678,7 @@ func (rt *Router) RotateSubscriptionToken(ctx context.Context, baseOrigin string
 		botTok := trimmedStr(settingsMain, "botToken")
 		chatID := trimmedStr(settingsMain, "chatId")
 		if botTok != "" && chatID != "" {
-			msg := fmt.Sprintf("<b>🔑 MiSub 订阅 Token 已轮换</b>\n来源: <code>%s</code>\n新订阅地址: <code>%s</code>", source, subURL)
+			msg := fmt.Sprintf("<b>🔑 MiHub 订阅 Token 已轮换</b>\n来源: <code>%s</code>\n新订阅地址: <code>%s</code>", source, subURL)
 			notified = rt.notifySender(ctx, botTok, chatID, msg)
 		}
 	}
@@ -714,6 +714,6 @@ func (rt *Router) notifySettingsUpdatedAsync(_ *http.Request, _ map[string]any, 
 		return
 	}
 	go func() {
-		_ = rt.notifySender(context.Background(), botTok, chatID, "<b>⚙️ MiSub 设置更新</b>\n系统设置已保存并生效。")
+		_ = rt.notifySender(context.Background(), botTok, chatID, "<b>⚙️ MiHub 设置更新</b>\n系统设置已保存并生效。")
 	}()
 }

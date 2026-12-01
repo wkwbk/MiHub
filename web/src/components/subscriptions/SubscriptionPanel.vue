@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
-import type { StoreMisubItem } from '@/queries/useAppDataQueries.js';
+import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { Plus, Search, Upload, X } from '@lucide/vue';
 import draggable from 'vuedraggable';
 import Card from '@/components/subscriptions/Card.vue';
@@ -25,7 +25,7 @@ import {
   toggleTagFilterValue,
 } from '@/utils/tags.js';
 
-type PanelSubscription = StoreMisubItem;
+type PanelSubscription = StoreResourceItem;
 
 const { t } = useI18n();
 const dataStore = useDataStore();
@@ -528,7 +528,7 @@ watch(totalPages, (nextTotal) => {
         <template #item="{ element: subscription }">
           <div class="cursor-move rounded-md border-2 border-dashed border-sky-500/40">
             <Card
-              :misub="subscription"
+              :subscription="subscription"
               class="pointer-events-none select-none"
               @applyDetectedName="(name) => handleApplyDetectedName(subscription, name)"
               @change="(val) => handleToggleEnabled(subscription, val)"
@@ -559,7 +559,7 @@ watch(totalPages, (nextTotal) => {
           <Card
             :is-selected="selectedSubscriptionIds.has(subscription.id)"
             :is-selection-mode="isSelectionMode"
-            :misub="subscription"
+            :subscription="subscription"
             @applyDetectedName="(name) => handleApplyDetectedName(subscription, name)"
             @change="(val) => handleToggleEnabled(subscription, val)"
             @delete="handleDelete(subscription.id)"

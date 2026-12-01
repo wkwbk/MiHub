@@ -14,7 +14,7 @@ import { Switch } from '@/components/ui/switch/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { useI18n } from '@/i18n/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
-import type { StoreMisubItem, StoreProfileConfig } from '@/queries/useAppDataQueries.js';
+import type { StoreResourceItem, StoreProfileConfig } from '@/queries/useAppDataQueries.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { downloadTextFile } from '@/utils/import-file.js';
 import { resolveScopedResources, type ResourceScope } from '@/composables/common/resource-batch-rename.js';
@@ -30,8 +30,8 @@ const props = withDefaults(
   defineProps<{
     show?: boolean;
     kind: ResourceExportKind;
-    subscriptions?: StoreMisubItem[];
-    filteredSubscriptions?: StoreMisubItem[];
+    subscriptions?: StoreResourceItem[];
+    filteredSubscriptions?: StoreResourceItem[];
     profiles?: StoreProfileConfig[];
     filteredProfiles?: StoreProfileConfig[];
     selectedIds?: Set<string>;

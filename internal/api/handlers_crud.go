@@ -6,19 +6,19 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/wkwbk/MiSub-Go/internal/core"
-	"github.com/wkwbk/MiSub-Go/internal/repo"
+	"github.com/wkwbk/MiHub/internal/core"
+	"github.com/wkwbk/MiHub/internal/repo"
 )
 
-type misubResourceKind string
+type resourceKind string
 
 const (
-	kindSubscription misubResourceKind = "subscription"
-	kindNode         misubResourceKind = "node"
+	kindSubscription resourceKind = "subscription"
+	kindNode         resourceKind = "node"
 )
 
-type misubResourceConfig struct {
-	kind           misubResourceKind
+type resourceConfig struct {
+	kind           resourceKind
 	basePath       string
 	notFoundMsg    string
 	invalidURLMsg  string
@@ -28,7 +28,7 @@ type misubResourceConfig struct {
 }
 
 var (
-	subscriptionCfg = misubResourceConfig{
+	subscriptionCfg = resourceConfig{
 		kind:          kindSubscription,
 		basePath:      "/api/subscriptions",
 		notFoundMsg:   "订阅不存在",
@@ -43,7 +43,7 @@ var (
 		runtimeFields:  []string{"nodeCount", "lastGoodNodeCount", "userInfo", "detectedName", "lastError", "lastUpdate"},
 		urlChangeReset: []string{"nodeCount", "userInfo", "lastError", "lastUpdate"},
 	}
-	nodeCfg = misubResourceConfig{
+	nodeCfg = resourceConfig{
 		kind:          kindNode,
 		basePath:      "/api/nodes",
 		notFoundMsg:   "手动节点不存在",
@@ -73,15 +73,15 @@ var (
 )
 
 func (rt *Router) handleSubscriptionsRouter(w http.ResponseWriter, r *http.Request) {
-	rt.dispatchMisubCRUD(w, r, subscriptionCfg)
+	rt.dispatchResourceCRUD(w, r, subscriptionCfg)
 }
 
 func (rt *Router) handleNodesRouter(w http.ResponseWriter, r *http.Request) {
 	// NOTE: /api/nodes/tcping and /api/nodes/inspect are matched on separate exact patterns in mux.
-	rt.dispatchMisubCRUD(w, r, nodeCfg)
+	rt.dispatchResourceCRUD(w, r, nodeCfg)
 }
 
-func (rt *Router) dispatchMisubCRUD(w http.ResponseWriter, r *http.Request, cfg misubResourceConfig) {
+func (rt *Router) dispatchResourceCRUD(w http.ResponseWriter, r *http.Request, cfg resourceConfig) {
 	subPath := strings.TrimPrefix(r.URL.Path, cfg.basePath)
 	subPath = strings.TrimRight(subPath, "/")
 	if r.Method != http.MethodPost && r.Method != http.MethodPatch && r.Method != http.MethodDelete {
@@ -92,37 +92,37 @@ func (rt *Router) dispatchMisubCRUD(w http.ResponseWriter, r *http.Request, cfg 
 	switch subPath {
 	case "":
 		if r.Method == http.MethodPost {
-			rt.handleMisubCreate(w, r, cfg)
+			rt.handleResourceCreate(w, r, cfg)
 			return
 		}
 		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 	case "/batch":
 		if r.Method == http.MethodPost {
-			rt.handleMisubBatch(w, r, cfg)
+			rt.handleResourceBatch(w, r, cfg)
 			return
 		}
 		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 	case "/batch-delete":
 		if r.Method == http.MethodPost {
-			rt.handleMisubBatchDelete(w, r, cfg, nil)
+			rt.handleResourceBatchDelete(w, r, cfg, nil)
 			return
 		}
 		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 	case "/batch-tags":
 		if r.Method == http.MethodPost {
-			rt.handleMisubBatchTags(w, r, cfg, nil)
+			rt.handleResourceBatchTags(w, r, cfg, nil)
 			return
 		}
 		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 	case "/batch-rename":
 		if r.Method == http.MethodPost {
-			rt.handleMisubBatchRename(w, r, cfg, nil)
+			rt.handleResourceBatchRename(w, r, cfg, nil)
 			return
 		}
 		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 	case "/reorder":
 		if r.Method == http.MethodPost {
-			rt.handleMisubReorder(w, r, cfg, nil)
+			rt.handleResourceReorder(w, r, cfg, nil)
 			return
 		}
 		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
@@ -134,37 +134,37 @@ func (rt *Router) dispatchMisubCRUD(w http.ResponseWriter, r *http.Request, cfg 
 		}
 		switch r.Method {
 		case http.MethodPatch:
-			rt.handleMisubPatch(w, r, cfg, id)
+			rt.handleResourcePatch(w, r, cfg, id)
 		case http.MethodDelete:
-			rt.handleMisubDelete(w, r, cfg, id)
+			rt.handleResourceDelete(w, r, cfg, id)
 		default:
 			writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 		}
 	}
 }
 
-func matchesResourceKind(cfg misubResourceConfig, item map[string]any) bool {
+func matchesResourceKind(cfg resourceConfig, item map[string]any) bool {
 	if cfg.kind == kindNode {
 		return repo.IsManualNodeRecord(item)
 	}
 	return repo.IsRemoteSubscriptionRecord(item)
 }
 
-func validateKindURL(cfg misubResourceConfig, rawURL string) bool {
+func validateKindURL(cfg resourceConfig, rawURL string) bool {
 	if cfg.kind == kindNode {
 		return repo.IsValidManualNodeURL(rawURL)
 	}
 	return repo.IsValidRemoteSubscriptionURL(rawURL)
 }
 
-func (rt *Router) listPeersByKind(r *http.Request, cfg misubResourceConfig) ([]map[string]any, error) {
+func (rt *Router) listPeersByKind(r *http.Request, cfg resourceConfig) ([]map[string]any, error) {
 	if cfg.kind == kindNode {
 		return rt.data.ListRemoteManualNodes(r.Context())
 	}
 	return rt.data.ListRemoteSubscriptions(r.Context())
 }
 
-func buildNewMisubItem(cfg misubResourceConfig, raw map[string]any, sortIdx int, now string) (map[string]any, error) {
+func buildNewResourceItem(cfg resourceConfig, raw map[string]any, sortIdx int, now string) (map[string]any, error) {
 	rawURL := trimmedStr(raw, "url")
 	if !validateKindURL(cfg, rawURL) {
 		return nil, fmt.Errorf("%s", cfg.invalidURLMsg)
@@ -270,7 +270,7 @@ func parseExpectedConfigVersion(body map[string]any) (hasExpected bool, expected
 	return true, n, force, true
 }
 
-func (rt *Router) handleMisubCreate(w http.ResponseWriter, r *http.Request, cfg misubResourceConfig) {
+func (rt *Router) handleResourceCreate(w http.ResponseWriter, r *http.Request, cfg resourceConfig) {
 	body, err := readJSONWithLimit(w, r, maxNormalBodyBytes)
 	if err != nil {
 		writeBodyReadFail(w, err, "请求数据格式错误")
@@ -285,12 +285,12 @@ func (rt *Router) handleMisubCreate(w http.ResponseWriter, r *http.Request, cfg 
 	if len(peers) > 0 {
 		sortIdx = minPeerSortIndex(peers) - 1
 	}
-	item, err := buildNewMisubItem(cfg, body, sortIdx, nowISO())
+	item, err := buildNewResourceItem(cfg, body, sortIdx, nowISO())
 	if err != nil {
 		writeFailMessage(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := rt.data.PutMisub(r.Context(), item); err != nil {
+	if err := rt.data.PutResource(r.Context(), item); err != nil {
 		writeFailMessage(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -301,13 +301,13 @@ func (rt *Router) handleMisubCreate(w http.ResponseWriter, r *http.Request, cfg 
 	})
 }
 
-func (rt *Router) handleMisubPatch(w http.ResponseWriter, r *http.Request, cfg misubResourceConfig, id string) {
+func (rt *Router) handleResourcePatch(w http.ResponseWriter, r *http.Request, cfg resourceConfig, id string) {
 	body, err := readJSONWithLimit(w, r, maxNormalBodyBytes)
 	if err != nil {
 		writeBodyReadFail(w, err, "请求数据格式错误")
 		return
 	}
-	current, _, err := rt.data.GetMisubByID(r.Context(), id)
+	current, _, err := rt.data.GetResourceByID(r.Context(), id)
 	if err != nil {
 		writeFailMessage(w, http.StatusInternalServerError, err.Error())
 		return
@@ -372,7 +372,7 @@ func (rt *Router) handleMisubPatch(w http.ResponseWriter, r *http.Request, cfg m
 
 	var saved map[string]any
 	if hasExpected && !force {
-		updated, latest, err := rt.data.CompareAndSwapMisub(r.Context(), id, expectedVer, next)
+		updated, latest, err := rt.data.CompareAndSwapResource(r.Context(), id, expectedVer, next)
 		if err != nil {
 			writeFailMessage(w, http.StatusInternalServerError, err.Error())
 			return
@@ -393,7 +393,7 @@ func (rt *Router) handleMisubPatch(w http.ResponseWriter, r *http.Request, cfg m
 		saved = latest
 	} else {
 		next["configVersion"] = repo.NormalizeConfigVersion(current["configVersion"]) + 1
-		if err := rt.data.PutMisub(r.Context(), next); err != nil {
+		if err := rt.data.PutResource(r.Context(), next); err != nil {
 			writeFailMessage(w, http.StatusInternalServerError, err.Error())
 			return
 		}
@@ -415,8 +415,8 @@ func (rt *Router) handleMisubPatch(w http.ResponseWriter, r *http.Request, cfg m
 	})
 }
 
-func (rt *Router) handleMisubDelete(w http.ResponseWriter, r *http.Request, cfg misubResourceConfig, id string) {
-	current, _, err := rt.data.GetMisubByID(r.Context(), id)
+func (rt *Router) handleResourceDelete(w http.ResponseWriter, r *http.Request, cfg resourceConfig, id string) {
+	current, _, err := rt.data.GetResourceByID(r.Context(), id)
 	if err != nil {
 		writeFailMessage(w, http.StatusInternalServerError, err.Error())
 		return
@@ -425,7 +425,7 @@ func (rt *Router) handleMisubDelete(w http.ResponseWriter, r *http.Request, cfg 
 		writeFailMessage(w, http.StatusNotFound, cfg.notFoundMsg)
 		return
 	}
-	if err := rt.data.DeleteMisubsByIDs(r.Context(), []string{id}); err != nil {
+	if err := rt.data.DeleteResourcesByIDs(r.Context(), []string{id}); err != nil {
 		writeFailMessage(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -449,7 +449,7 @@ func (rt *Router) handleMisubDelete(w http.ResponseWriter, r *http.Request, cfg 
 	})
 }
 
-func (rt *Router) handleMisubBatch(w http.ResponseWriter, r *http.Request, cfg misubResourceConfig) {
+func (rt *Router) handleResourceBatch(w http.ResponseWriter, r *http.Request, cfg resourceConfig) {
 	body, err := readJSONWithLimit(w, r, maxLargeBodyBytes)
 	if err != nil {
 		writeBodyReadFail(w, err, "请求数据格式错误")
@@ -477,14 +477,14 @@ func (rt *Router) handleMisubBatch(w http.ResponseWriter, r *http.Request, cfg m
 				writeFailMessage(w, http.StatusBadRequest, cfg.invalidURLMsg)
 				return
 			}
-			item, err := buildNewMisubItem(cfg, rawMap, baseSort+i, now)
+			item, err := buildNewResourceItem(cfg, rawMap, baseSort+i, now)
 			if err != nil {
 				writeFailMessage(w, http.StatusBadRequest, err.Error())
 				return
 			}
 			created = append(created, item)
 		}
-		if err := rt.data.PutManyMisubs(r.Context(), created); err != nil {
+		if err := rt.data.PutManyResources(r.Context(), created); err != nil {
 			writeFailMessage(w, http.StatusInternalServerError, err.Error())
 			return
 		}
@@ -528,7 +528,7 @@ func (rt *Router) handleMisubBatch(w http.ResponseWriter, r *http.Request, cfg m
 			p["updatedAt"] = now
 			changed = append(changed, p)
 		}
-		if err := rt.data.PutManyMisubs(r.Context(), changed); err != nil {
+		if err := rt.data.PutManyResources(r.Context(), changed); err != nil {
 			writeFailMessage(w, http.StatusInternalServerError, err.Error())
 			return
 		}
@@ -541,19 +541,19 @@ func (rt *Router) handleMisubBatch(w http.ResponseWriter, r *http.Request, cfg m
 			"data":    changed,
 		})
 	case "delete":
-		rt.handleMisubBatchDelete(w, r, cfg, body)
+		rt.handleResourceBatchDelete(w, r, cfg, body)
 	case "tags":
-		rt.handleMisubBatchTags(w, r, cfg, body)
+		rt.handleResourceBatchTags(w, r, cfg, body)
 	case "rename":
-		rt.handleMisubBatchRename(w, r, cfg, body)
+		rt.handleResourceBatchRename(w, r, cfg, body)
 	case "reorder":
-		rt.handleMisubReorder(w, r, cfg, body)
+		rt.handleResourceReorder(w, r, cfg, body)
 	default:
 		writeFailMessage(w, http.StatusBadRequest, "不支持的批量操作")
 	}
 }
 
-func (rt *Router) handleMisubBatchDelete(w http.ResponseWriter, r *http.Request, cfg misubResourceConfig, preParsed map[string]any) {
+func (rt *Router) handleResourceBatchDelete(w http.ResponseWriter, r *http.Request, cfg resourceConfig, preParsed map[string]any) {
 	body := preParsed
 	if body == nil {
 		var err error
@@ -579,7 +579,7 @@ func (rt *Router) handleMisubBatchDelete(w http.ResponseWriter, r *http.Request,
 			deletedIDs = append(deletedIDs, pid)
 		}
 	}
-	if err := rt.data.DeleteMisubsByIDs(r.Context(), deletedIDs); err != nil {
+	if err := rt.data.DeleteResourcesByIDs(r.Context(), deletedIDs); err != nil {
 		writeFailMessage(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -603,7 +603,7 @@ func (rt *Router) handleMisubBatchDelete(w http.ResponseWriter, r *http.Request,
 	})
 }
 
-func (rt *Router) handleMisubBatchTags(w http.ResponseWriter, r *http.Request, cfg misubResourceConfig, preParsed map[string]any) {
+func (rt *Router) handleResourceBatchTags(w http.ResponseWriter, r *http.Request, cfg resourceConfig, preParsed map[string]any) {
 	body := preParsed
 	if body == nil {
 		var err error
@@ -637,7 +637,7 @@ func (rt *Router) handleMisubBatchTags(w http.ResponseWriter, r *http.Request, c
 		item["updatedAt"] = now
 		updated = append(updated, item)
 	}
-	if err := rt.data.PutManyMisubs(r.Context(), updated); err != nil {
+	if err := rt.data.PutManyResources(r.Context(), updated); err != nil {
 		writeFailMessage(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -651,7 +651,7 @@ func (rt *Router) handleMisubBatchTags(w http.ResponseWriter, r *http.Request, c
 	})
 }
 
-func (rt *Router) handleMisubBatchRename(w http.ResponseWriter, r *http.Request, cfg misubResourceConfig, preParsed map[string]any) {
+func (rt *Router) handleResourceBatchRename(w http.ResponseWriter, r *http.Request, cfg resourceConfig, preParsed map[string]any) {
 	body := preParsed
 	if body == nil {
 		var err error
@@ -703,7 +703,7 @@ func (rt *Router) handleMisubBatchRename(w http.ResponseWriter, r *http.Request,
 		item["updatedAt"] = now
 		updated = append(updated, item)
 	}
-	if err := rt.data.PutManyMisubs(r.Context(), updated); err != nil {
+	if err := rt.data.PutManyResources(r.Context(), updated); err != nil {
 		writeFailMessage(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -717,7 +717,7 @@ func (rt *Router) handleMisubBatchRename(w http.ResponseWriter, r *http.Request,
 	})
 }
 
-func (rt *Router) handleMisubReorder(w http.ResponseWriter, r *http.Request, cfg misubResourceConfig, preParsed map[string]any) {
+func (rt *Router) handleResourceReorder(w http.ResponseWriter, r *http.Request, cfg resourceConfig, preParsed map[string]any) {
 	body := preParsed
 	if body == nil {
 		var err error
@@ -734,7 +734,7 @@ func (rt *Router) handleMisubReorder(w http.ResponseWriter, r *http.Request, cfg
 		return
 	}
 	reordered, changed := applyReorder(peers, orderedIDs, nowISO())
-	if err := rt.data.PutManyMisubs(r.Context(), changed); err != nil {
+	if err := rt.data.PutManyResources(r.Context(), changed); err != nil {
 		writeFailMessage(w, http.StatusInternalServerError, err.Error())
 		return
 	}

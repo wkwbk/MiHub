@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/auth"
-	"github.com/wkwbk/MiSub-Go/internal/repo"
+	"github.com/wkwbk/MiHub/internal/auth"
+	"github.com/wkwbk/MiHub/internal/repo"
 )
 
 func (rt *Router) handleLogin(w http.ResponseWriter, r *http.Request) {
@@ -220,7 +220,7 @@ func (rt *Router) handleTwoFactorSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	const issuer = "MiSub"
+	const issuer = "MiHub"
 	const account = "admin"
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":    true,

@@ -1,6 +1,6 @@
 ---
 title: 算子与安全 DSL 实战配方库
-description: 基于 MiSub Operator Chain 与无 eval 安全表达式 DSL 的 10 个生产级配置配方，涵盖过滤、正则捕获组重命名、按地区协议编号、智能去重、置顶排序与 DSL 条件改写。
+description: 基于 MiHub Operator Chain 与无 eval 安全表达式 DSL 的 10 个生产级配置配方，涵盖过滤、正则捕获组重命名、按地区协议编号、智能去重、置顶排序与 DSL 条件改写。
 ---
 
 # 算子与安全 DSL 实战配方库

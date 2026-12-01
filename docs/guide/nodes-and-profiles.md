@@ -5,7 +5,7 @@ description: 机场订阅添加、批量导入与刷新，手动节点解析、�
 
 # 节点、订阅与订阅组管理
 
-MiSub 将资源划分为**机场订阅（Subscriptions）**、**手动节点（Manual Nodes）**与**订阅组（Profiles）**三层，对应前端 `SubscriptionPanel.vue`、`ManualNodePanel.vue` 与 `ProfilePanel.vue`。
+MiHub 将资源划分为**机场订阅（Subscriptions）**、**手动节点（Manual Nodes）**与**订阅组（Profiles）**三层，对应前端 `SubscriptionPanel.vue`、`ManualNodePanel.vue` 与 `ProfilePanel.vue`。
 
 ---
 
@@ -13,7 +13,7 @@ MiSub 将资源划分为**机场订阅（Subscriptions）**、**手动节点（M
 
 ### 1.1 添加与批量导入
 
-- **统一导入入口**：在订阅面板与节点面板均通过 `src/components/modals/ImportModal.vue`（`mode: 'subscriptions' | 'bulk'`）完成批量录入，自动识别 `http://` / `https://` 订阅地址。
+- **统一导入入口**：在订阅面板与节点面板均通过 `web/src/components/modals/ImportModal.vue`（`mode: 'subscriptions' | 'bulk'`）完成批量录入，自动识别 `http://` / `https://` 订阅地址。
 - **机场名称自动识别**：添加或编辑订阅 URL 时，可触发 `POST /api/detect_airport_name` 抓取机场根域名站点标题作为默认名称。
 - **核心配置字段**（定义于 `SubscriptionSchema`）：
 
@@ -39,7 +39,7 @@ MiSub 将资源划分为**机场订阅（Subscriptions）**、**手动节点（M
 
 - **单条刷新**：触发 `POST /api/node_count` 即时拉取订阅内容与 `Subscription-Userinfo` 响应头，更新节点数量（`nodeCount`）与已用/总流量、到期时间（`userInfo`）。单源超时为 **`15000ms`**。
 - **一键全量刷新**：点击「全部刷新」调用 `POST /api/batch_update_nodes`，后端使用 `BATCH_UPDATE_CONCURRENCY = 4` 控制并发并受保护性降级检测约束（避免上游异常返回少量节点时覆盖历史可用计数）。
-- **定时自动同步**：通过 Workers 原生 Cron（`0 */6 * * *`）或外部 `/cron/subscriptions` 仅同步开启了 `autoUpdate` 且 `enabled: true` 的远程订阅，并在触发阈值时推送 Telegram 预警。
+- **定时自动同步**：由进程内定时调度器（`0 */6 * * *`）或外部触发 `/cron/subscriptions` 仅同步开启了 `autoUpdate` 且 `enabled: true` 的远程订阅，并在触发阈值时推送 Telegram 预警。
 
 ---
 
@@ -47,7 +47,7 @@ MiSub 将资源划分为**机场订阅（Subscriptions）**、**手动节点（M
 
 ### 2.1 导入与协议解析
 
-通过 `ImportModal.vue`（`mode: 'nodes'`）支持粘贴多行节点链接或导入文本/订阅文件，底层调用 `@misub/core` 解析节点协议（SS / SS2022、VMess、VLESS、Trojan、Hysteria / Hysteria2、TUIC、Snell、WireGuard、AnyTLS、HTTPS、SOCKS5 等）并提取地区、倍率、标签与纯净名称元数据。
+通过 `ImportModal.vue`（`mode: 'nodes'`）支持粘贴多行节点链接或导入文本/订阅文件，底层调用 Go Core 与前端解析器（`internal/core/` 与 `web/src/core/`）解析节点协议（SS / SS2022、VMess、VLESS、Trojan、Hysteria / Hysteria2、TUIC、Snell、WireGuard、AnyTLS、HTTPS、SOCKS5 等）并提取地区、倍率、标签与纯净名称元数据。
 
 卡片视图（`ManualNodeCard.vue`）与列表视图（`NodeTable.vue`）均会在节点上展示协议与客户端兼容性徽章（`NodeClientBadges.vue`）。
 
@@ -70,9 +70,9 @@ MiSub 将资源划分为**机场订阅（Subscriptions）**、**手动节点（M
   - 单次请求最多处理 **`200`** 个节点（`MAX_INSPECT_NODES = 200`）；
   - 通过 DoH 域名解析与 IP 地理库识别节点落地 IP 归属地、ASN 以及 CDN / 中转 / 直连属性。
 - **服务端 TCPing 测速**（`POST /api/nodes/tcping`）：
-  - 基于 Cloudflare Workers 原生 `cloudflare:sockets` 发起 TCP 握手探测并返回耗时（`status: 'ok' | 'timeout' | 'error'`）；
-  - 单次最多探测 **`30`** 个目标（`MAX_TCPING_TARGETS = 30`），默认超时 **`3000ms`**（上限 **`8000ms`**）；
-  - 内置安全检查（`isUnsafeTcpingHost`）会自动拒绝 `localhost`、`.local`、`.internal` 及私有/保留 IP 段，防止 SSRF 探测内网端口。
+  - 基于 Go 标准库 `net.DialTimeout` 发起原生 TCP 握手探测并返回耗时（`status: 'ok' | 'timeout' | 'error'`）；
+  - 单次最多探测 **`30`** 个目标，默认超时 **`3000ms`**（上限 **`8000ms`**）；
+  - 内置安全检查会自动拒绝 `localhost`、`.local`、`.internal` 及私有/保留 IP 段，防止 SSRF 探测内网端口。
 
 ---
 
@@ -98,7 +98,7 @@ MiSub 将资源划分为**机场订阅（Subscriptions）**、**手动节点（M
 
 每个订阅组会自动生成唯一的 `linkId`，也可配置易记的自定义短路径 `customId`（通过 `/{subPath}/{customId}` 访问）。
 
-`packages/core/src/domain/profile-alias.ts` 中的 `validateSingleProfileAlias` 对 `customId` 强制执行以下约束：
+`web/src/core/domain/profile-alias.ts` 与后端 `internal/api/handlers_crud.go` 对 `customId` 强制执行以下约束：
 
 - **字符集与长度**：仅允许英文字母、数字、连字符和下划线（`^[A-Za-z0-9_-]+$`），最大长度 **`64`** 个字符；
 - **全仓唯一**：跨所有订阅组的 `customId`、`linkId` 与 `id` 执行**大小写不敏感**唯一性校验；
@@ -110,8 +110,8 @@ MiSub 将资源划分为**机场订阅（Subscriptions）**、**手动节点（M
 
 订阅组支持在 `subProfiles` 中引用其他已创建的订阅组，实现模块化分层复用：
 
-- 订阅请求处理时（`main-handler.ts`），系统过滤掉对自身的直接引用（`subProfileId !== profile.id && subProfileId !== profile.customId`）；
-- 通过 `Promise.all` 并发调用 `handleProfileMode` 解析嵌套订阅组，并传递 `visited` 集合防止多级循环嵌套导致死循环；
+- 订阅请求处理时（`internal/api/handlers_subscription.go`），系统过滤掉对自身的直接引用（`subProfileId !== profile.id && subProfileId !== profile.customId`）；
+- 通过 `collectAndBuildSubscription` 递归解析嵌套订阅组，并传递 `visited` 集合防止多级循环嵌套导致死循环；
 - 解析出的节点自动打上所属子订阅组名称标签并合并至当前订阅组节点池。
 
 ### 3.4 订阅组内单订阅独立过滤与算子覆盖
@@ -138,4 +138,4 @@ MiSub 将资源划分为**机场订阅（Subscriptions）**、**手动节点（M
 }
 ```
 
-在 `main-handler.ts` 聚合该订阅组时，系统执行 `{ ...baseSub, ...overrideItem }` 合并——**订阅组内的覆盖配置优先级高于基础订阅自身配置**。你可以用同一个机场订阅源，在「主力组」中保留全量节点，同时在「低倍率组」中独立过滤并重命名，互不干扰。
+在聚合该订阅组时，系统将订阅组内的覆盖配置合并到基础订阅之上——**订阅组内的覆盖配置优先级高于基础订阅自身配置**。你可以用同一个机场订阅源，在「主力组」中保留全量节点，同时在「低倍率组」中独立过滤并重命名，互不干扰。

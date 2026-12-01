@@ -68,7 +68,7 @@ export function getSubscriptionTrafficState(
 
 const SETTINGS_TAB_IDS = ['basic', 'home', 'custom-page', 'global', 'transform', 'service', 'system'] as const;
 
-export const SETTINGS_ACTIVE_TAB_STORAGE_KEY = 'misub:settings-active-tab';
+export const SETTINGS_ACTIVE_TAB_STORAGE_KEY = 'mihub:settings-active-tab';
 
 export function resolveSettingsTab(tab: unknown): string | null {
   if (typeof tab !== 'string') return null;

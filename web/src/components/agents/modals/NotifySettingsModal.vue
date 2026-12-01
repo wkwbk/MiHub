@@ -229,14 +229,14 @@ watch(
             <input
               v-model="form.webhookUrl"
               type="text"
-              placeholder="https://example.com/hooks/misub-alert"
+              placeholder="https://example.com/hooks/mihub-alert"
               class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
             />
           </label>
 
           <div class="space-y-1">
             <div class="flex items-center justify-between gap-2">
-              <span class="text-fg-muted">可选签名 Secret（写入 X-MiSub-Signature 请求头）</span>
+              <span class="text-fg-muted">可选签名 Secret（写入 X-MiHub-Secret 请求头）</span>
               <button
                 v-if="hasWebhookSecret"
                 type="button"

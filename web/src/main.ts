@@ -28,7 +28,7 @@ if (typeof window !== 'undefined') {
     }
     // 浏览器扩展注入脚本 / 跨域第三方脚本导致的拒绝与自己无关（如扩展的
     // reportAllChanges TypeError）。静默丢弃：preventDefault 同时抑制
-    // 浏览器默认的控制台报错输出，避免与 MiSub 无关的噪音。
+    // 浏览器默认的控制台报错输出，避免与 MiHub 无关的噪音。
     if (isForeignRejection(event.reason)) {
       event.preventDefault();
       return;
@@ -58,7 +58,7 @@ if (typeof window !== 'undefined') {
   });
 
   // 处理资源加载错误（忽略第三方资源）
-  const assetReloadKey = 'misub:asset-reload';
+  const assetReloadKey = 'mihub:asset-reload';
   const currentOrigin = window.location.origin;
   const localHost = isLocalHost(window.location.hostname);
   const isSameOriginResource = (resourceUrl: string): boolean =>
@@ -97,7 +97,7 @@ if (typeof window !== 'undefined') {
     }
 
     const reloadUrl = new URL(window.location.href);
-    reloadUrl.searchParams.set('__misub_reload', Date.now().toString());
+    reloadUrl.searchParams.set('__mihub_reload', Date.now().toString());
     window.location.replace(reloadUrl.toString());
     return true;
   };
@@ -170,7 +170,7 @@ const pinia = createPinia();
 const app = createApp(App);
 
 configureUnauthorizedHandler(({ url }) => {
-  window.dispatchEvent(new CustomEvent('misub:unauthorized', { detail: { url } }));
+  window.dispatchEvent(new CustomEvent('mihub:unauthorized', { detail: { url } }));
 });
 
 // 全局错误处理插件

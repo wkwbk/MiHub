@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/wkwbk/MiSub-Go/internal/db"
+	"github.com/wkwbk/MiHub/internal/db"
 )
 
 // GuestbookRepo manages guestbook messages stored in the `guestbook` table.

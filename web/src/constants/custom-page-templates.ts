@@ -172,7 +172,7 @@ const editorialZineTemplate = {
 
         <div class="cp-ed-compare-side">
           <div class="cp-ed-compare-big cp-ed-compare-new cp-ed-stipple">一键</div>
-          <span class="cp-ed-mono-label">MiSub 聚合 / OPTIMIZED</span>
+          <span class="cp-ed-mono-label">MiHub 聚合 / OPTIMIZED</span>
         </div>
       </div>
 
@@ -330,14 +330,14 @@ const editorialZineTemplate = {
 
   <footer class="cp-ed-footer">
     <div class="cp-ed-footer-bar">
-      <span>POWERED BY MISUB · v{{version}}</span>
+      <span>POWERED BY MIHUB · v{{version}}</span>
       <div class="cp-ed-footer-links">
         <a href="#cp-ed-profiles">订阅列表 ↑</a>
         <a href="#cp-ed-steps">接入指南 ↑</a>
         <a href="#cp-ed-top">回到顶部 ↑</a>
       </div>
     </div>
-    <div class="cp-ed-watermark cp-ed-stipple" aria-hidden="true">MISUB</div>
+    <div class="cp-ed-watermark cp-ed-stipple" aria-hidden="true">MIHUB</div>
   </footer>
 </div>`,
   css: `.cp-ed {

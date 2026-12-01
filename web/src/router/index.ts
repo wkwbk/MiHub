@@ -124,7 +124,7 @@ const routes: RouteRecordRaw[] = [
     path: '/:pathMatch(.*)*',
     name: 'Entrance',
     component: () => import('@/views/Entrance.vue'),
-    meta: { title: 'MiSub', isPublic: true },
+    meta: { title: 'MiHub', isPublic: true },
   },
 ];
 
@@ -155,7 +155,7 @@ router.onError((error: unknown) => {
 router.beforeEach((to) => {
   if (typeof document !== 'undefined') {
     const title = translateRouteTitle(to, t);
-    document.title = title ? `${title} - MISUB` : 'MISUB';
+    document.title = title ? `${title} - MIHUB` : 'MIHUB';
   }
 
   const context = authContextResolver() || {};

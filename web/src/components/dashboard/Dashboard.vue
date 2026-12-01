@@ -340,7 +340,7 @@ const initializeState = async () => {
   }
 };
 
-const CLASSIC_TAB_STORAGE_KEY = 'misub_classic_dashboard_tab';
+const CLASSIC_TAB_STORAGE_KEY = 'mihub_classic_dashboard_tab';
 const VALID_CLASSIC_TABS = ['nodes', 'subscriptions', 'profiles'];
 
 const readInitialClassicTab = () => {

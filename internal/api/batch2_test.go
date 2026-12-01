@@ -15,13 +15,13 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/app"
+	"github.com/wkwbk/MiHub/internal/app"
 )
 
 func startBatch2App(t *testing.T) *app.MasterApp {
 	t.Helper()
 	staticFS := fstest.MapFS{
-		"index.html": {Data: []byte(`<!DOCTYPE html><html><head><title>MiSub</title></head><body><div id="app">SPA</div></body></html>`)},
+		"index.html": {Data: []byte(`<!DOCTYPE html><html><head><title>MiHub</title></head><body><div id="app">SPA</div></body></html>`)},
 	}
 	instance := app.New(app.Options{
 		DataDir:       t.TempDir(),
@@ -112,7 +112,7 @@ func TestBatch2SubscriptionPipelinePortalToolsAndPreview(t *testing.T) {
 
 	// Confirm configVersion remained 1 after runtime node_count & batch_update_nodes
 	_, dataAfterBatch := doAdminJSON(t, base, http.MethodGet, "/api/data", nil)
-	for _, raw := range dataAfterBatch["misubs"].([]any) {
+	for _, raw := range dataAfterBatch["resources"].([]any) {
 		m := raw.(map[string]any)
 		if m["id"] == subID && m["configVersion"].(float64) != 1 {
 			t.Fatalf("runtime update bumped configVersion: %+v", m)
@@ -169,7 +169,7 @@ func TestBatch2SubscriptionPipelinePortalToolsAndPreview(t *testing.T) {
 		t.Fatalf("expected X-Cache-Status: HIT on protective cache fallback, got %q", respFallback.Header.Get("X-Cache-Status"))
 	}
 
-	// 5. Browser UA serves Portal HTML injecting __MISUB_PORTAL_DATA__ and no-referrer
+	// 5. Browser UA serves Portal HTML injecting __MIHUB_PORTAL_DATA__ and no-referrer
 	reqPortal, _ := http.NewRequest(http.MethodGet, base+"/mysub/vip", nil)
 	reqPortal.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36")
 	respPortal, err := http.DefaultClient.Do(reqPortal)
@@ -179,7 +179,7 @@ func TestBatch2SubscriptionPipelinePortalToolsAndPreview(t *testing.T) {
 	portalBody, _ := io.ReadAll(respPortal.Body)
 	respPortal.Body.Close()
 	if respPortal.StatusCode != http.StatusOK ||
-		!strings.Contains(string(portalBody), `<script id="__MISUB_PORTAL_DATA__"`) ||
+		!strings.Contains(string(portalBody), `<script id="__MIHUB_PORTAL_DATA__"`) ||
 		!strings.Contains(string(portalBody), `<meta name="referrer" content="no-referrer" />`) {
 		t.Fatalf("expected injected portal HTML, got %d: %s", respPortal.StatusCode, portalBody)
 	}
@@ -229,7 +229,7 @@ func TestBatch2SubscriptionPipelinePortalToolsAndPreview(t *testing.T) {
 		}
 		if i == 21 {
 			if r.StatusCode != http.StatusTooManyRequests ||
-				r.Header.Get("X-MiSub-Rate-Limit") != "public-preview" ||
+				r.Header.Get("X-MiHub-Rate-Limit") != "public-preview" ||
 				r.Header.Get("Retry-After") == "" {
 				t.Fatalf("expected 429 rate limit headers on preview #21, got %d %+v", r.StatusCode, r.Header)
 			}
@@ -317,7 +317,7 @@ func TestBatch2NativeTcpingInspectAndPageAccessControl(t *testing.T) {
 	}
 	// Confirm persisted latency did NOT bump configVersion
 	_, dataRes := doAdminJSON(t, base, http.MethodGet, "/api/data", nil)
-	for _, raw := range dataRes["misubs"].([]any) {
+	for _, raw := range dataRes["resources"].([]any) {
 		m := raw.(map[string]any)
 		if m["id"] == nodeID {
 			if m["configVersion"].(float64) != 1 || m["status"] != "ok" {

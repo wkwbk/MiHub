@@ -12,9 +12,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/wkwbk/MiSub-Go/internal/core"
-	"github.com/wkwbk/MiSub-Go/internal/repo"
-	"github.com/wkwbk/MiSub-Go/internal/subscription"
+	"github.com/wkwbk/MiHub/internal/core"
+	"github.com/wkwbk/MiHub/internal/repo"
+	"github.com/wkwbk/MiHub/internal/subscription"
 )
 
 func (rt *Router) handleExternalAPI(w http.ResponseWriter, r *http.Request) {
@@ -582,7 +582,7 @@ func (rt *Router) extCreateSubscription(w http.ResponseWriter, r *http.Request) 
 		"createdAt":       now,
 		"updatedAt":       now,
 	}
-	if err := rt.data.PutMisub(r.Context(), item); err != nil {
+	if err := rt.data.PutResource(r.Context(), item); err != nil {
 		writeExtError(w, http.StatusInternalServerError, "internal_error", err.Error(), nil)
 		return
 	}
@@ -591,7 +591,7 @@ func (rt *Router) extCreateSubscription(w http.ResponseWriter, r *http.Request) 
 }
 
 func (rt *Router) extGetSubscription(w http.ResponseWriter, r *http.Request, id string) {
-	item, _, err := rt.data.GetMisubByID(r.Context(), id)
+	item, _, err := rt.data.GetResourceByID(r.Context(), id)
 	if err != nil {
 		writeExtError(w, http.StatusInternalServerError, "internal_error", err.Error(), nil)
 		return
@@ -604,7 +604,7 @@ func (rt *Router) extGetSubscription(w http.ResponseWriter, r *http.Request, id 
 }
 
 func (rt *Router) extPatchSubscription(w http.ResponseWriter, r *http.Request, id string) {
-	item, _, err := rt.data.GetMisubByID(r.Context(), id)
+	item, _, err := rt.data.GetResourceByID(r.Context(), id)
 	if err != nil {
 		writeExtError(w, http.StatusInternalServerError, "internal_error", err.Error(), nil)
 		return
@@ -668,7 +668,7 @@ func (rt *Router) extPatchSubscription(w http.ResponseWriter, r *http.Request, i
 	next["configVersion"] = repo.NormalizeConfigVersion(item["configVersion"]) + 1
 	next["updatedAt"] = nowISO()
 
-	if err := rt.data.PutMisub(r.Context(), next); err != nil {
+	if err := rt.data.PutResource(r.Context(), next); err != nil {
 		writeExtError(w, http.StatusInternalServerError, "internal_error", err.Error(), nil)
 		return
 	}
@@ -677,7 +677,7 @@ func (rt *Router) extPatchSubscription(w http.ResponseWriter, r *http.Request, i
 }
 
 func (rt *Router) extDeleteSubscription(w http.ResponseWriter, r *http.Request, id string) {
-	item, _, err := rt.data.GetMisubByID(r.Context(), id)
+	item, _, err := rt.data.GetResourceByID(r.Context(), id)
 	if err != nil {
 		writeExtError(w, http.StatusInternalServerError, "internal_error", err.Error(), nil)
 		return
@@ -686,7 +686,7 @@ func (rt *Router) extDeleteSubscription(w http.ResponseWriter, r *http.Request, 
 		writeExtError(w, http.StatusNotFound, "subscription_not_found", "Subscription not found", nil)
 		return
 	}
-	if err := rt.data.DeleteMisubsByIDs(r.Context(), []string{id}); err != nil {
+	if err := rt.data.DeleteResourcesByIDs(r.Context(), []string{id}); err != nil {
 		writeExtError(w, http.StatusInternalServerError, "internal_error", err.Error(), nil)
 		return
 	}
@@ -723,7 +723,7 @@ func (rt *Router) extValidateSubscription(w http.ResponseWriter, r *http.Request
 	}
 	ua = repo.SanitizeCustomUserAgent(ua)
 	if ua == "" {
-		ua = subscription.GetProcessedUserAgent("MiSub-External-Validate/1.0", rawURL)
+		ua = subscription.GetProcessedUserAgent("MiHub-External-Validate/1.0", rawURL)
 	}
 	proxy := trimmedStr(body, "fetchProxy")
 	if proxy == "" {
@@ -854,7 +854,7 @@ func (rt *Router) extBatchRefreshSubscriptions(w http.ResponseWriter, r *http.Re
 }
 
 func (rt *Router) extRefreshOneSubscription(w http.ResponseWriter, r *http.Request, id string, settingsMain map[string]any) {
-	sub, _, err := rt.data.GetMisubByID(r.Context(), id)
+	sub, _, err := rt.data.GetResourceByID(r.Context(), id)
 	if err != nil {
 		writeExtError(w, http.StatusInternalServerError, "internal_error", err.Error(), nil)
 		return
@@ -956,7 +956,7 @@ func (rt *Router) extCreateManualNode(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
 		item["isManualNode"] = true
 	}
-	if err := rt.data.PutMisub(r.Context(), item); err != nil {
+	if err := rt.data.PutResource(r.Context(), item); err != nil {
 		writeExtError(w, http.StatusInternalServerError, "internal_error", err.Error(), nil)
 		return
 	}
@@ -965,7 +965,7 @@ func (rt *Router) extCreateManualNode(w http.ResponseWriter, r *http.Request) {
 }
 
 func (rt *Router) extGetManualNode(w http.ResponseWriter, r *http.Request, id string) {
-	item, _, err := rt.data.GetMisubByID(r.Context(), id)
+	item, _, err := rt.data.GetResourceByID(r.Context(), id)
 	if err != nil {
 		writeExtError(w, http.StatusInternalServerError, "internal_error", err.Error(), nil)
 		return
@@ -978,7 +978,7 @@ func (rt *Router) extGetManualNode(w http.ResponseWriter, r *http.Request, id st
 }
 
 func (rt *Router) extPatchManualNode(w http.ResponseWriter, r *http.Request, id string) {
-	item, _, err := rt.data.GetMisubByID(r.Context(), id)
+	item, _, err := rt.data.GetResourceByID(r.Context(), id)
 	if err != nil {
 		writeExtError(w, http.StatusInternalServerError, "internal_error", err.Error(), nil)
 		return
@@ -1029,7 +1029,7 @@ func (rt *Router) extPatchManualNode(w http.ResponseWriter, r *http.Request, id 
 	next["configVersion"] = repo.NormalizeConfigVersion(item["configVersion"]) + 1
 	next["updatedAt"] = nowISO()
 
-	if err := rt.data.PutMisub(r.Context(), next); err != nil {
+	if err := rt.data.PutResource(r.Context(), next); err != nil {
 		writeExtError(w, http.StatusInternalServerError, "internal_error", err.Error(), nil)
 		return
 	}
@@ -1038,7 +1038,7 @@ func (rt *Router) extPatchManualNode(w http.ResponseWriter, r *http.Request, id 
 }
 
 func (rt *Router) extDeleteManualNode(w http.ResponseWriter, r *http.Request, id string) {
-	item, _, err := rt.data.GetMisubByID(r.Context(), id)
+	item, _, err := rt.data.GetResourceByID(r.Context(), id)
 	if err != nil {
 		writeExtError(w, http.StatusInternalServerError, "internal_error", err.Error(), nil)
 		return
@@ -1047,7 +1047,7 @@ func (rt *Router) extDeleteManualNode(w http.ResponseWriter, r *http.Request, id
 		writeExtError(w, http.StatusNotFound, "manual_node_not_found", "Manual node not found", nil)
 		return
 	}
-	if err := rt.data.DeleteMisubsByIDs(r.Context(), []string{id}); err != nil {
+	if err := rt.data.DeleteResourcesByIDs(r.Context(), []string{id}); err != nil {
 		writeExtError(w, http.StatusInternalServerError, "internal_error", err.Error(), nil)
 		return
 	}
@@ -1103,8 +1103,8 @@ func (rt *Router) validateExtProfileRefs(w http.ResponseWriter, r *http.Request,
 	if len(subIDs) == 0 && len(nodeIDs) == 0 {
 		return true
 	}
-	allMisubs, _ := rt.data.ListMisubs(r.Context())
-	byID := indexByID(allMisubs)
+	allResources, _ := rt.data.ListResources(r.Context())
+	byID := indexByID(allResources)
 	for _, sid := range subIDs {
 		item := byID[sid]
 		if item == nil {
@@ -1377,8 +1377,8 @@ func (rt *Router) extPreviewProfile(w http.ResponseWriter, r *http.Request, id s
 		writeExtError(w, http.StatusNotFound, "profile_not_found", "Profile not found", nil)
 		return
 	}
-	allMisubs, _ := rt.data.ListMisubs(r.Context())
-	byID := indexByID(allMisubs)
+	allResources, _ := rt.data.ListResources(r.Context())
+	byID := indexByID(allResources)
 	dto := toExtProfileDTO(p)
 	subIDs := dto["subscriptionIds"].([]string)
 	mnIDs := dto["manualNodeIds"].([]string)
@@ -1436,8 +1436,8 @@ func (rt *Router) extRefreshProfile(w http.ResponseWriter, r *http.Request, id s
 		writeExtError(w, http.StatusNotFound, "profile_not_found", "Profile not found", nil)
 		return
 	}
-	allMisubs, _ := rt.data.ListMisubs(r.Context())
-	byID := indexByID(allMisubs)
+	allResources, _ := rt.data.ListResources(r.Context())
+	byID := indexByID(allResources)
 	dto := toExtProfileDTO(p)
 	subIDs := dto["subscriptionIds"].([]string)
 	mnIDs := dto["manualNodeIds"].([]string)

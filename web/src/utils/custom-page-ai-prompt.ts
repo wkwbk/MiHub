@@ -2,10 +2,10 @@ export function buildCustomPageAiPrompt(locale = 'zh-CN'): string {
   const isZh = (locale || 'zh-CN').toLowerCase().startsWith('zh');
 
   if (isZh) {
-    return `请帮我为 MiSub「自定义公开页」生成一份完整、可直接使用的 HTML + CSS 源码。
+    return `请帮我为 MiHub「自定义公开页」生成一份完整、可直接使用的 HTML + CSS 源码。
 
 ### 1. 输出格式要求
-- 请输出 **单个完整的 HTML 文件**（包含 \`<!DOCTYPE html>\`、\`<style>...</style>\` 和 \`<body>...</body>\`），方便我直接通过「导入 .html」上传或粘贴使用（MiSub 会自动拆分提取 \`<style>\` 与页面主体结构）。
+- 请输出 **单个完整的 HTML 文件**（包含 \`<!DOCTYPE html>\`、\`<style>...</style>\` 和 \`<body>...</body>\`），方便我直接通过「导入 .html」上传或粘贴使用（MiHub 会自动拆分提取 \`<style>\` 与页面主体结构）。
 
 ### 2. 支持的内置占位符（必须按需嵌入）
 **组件类占位符**（会被渲染为 \`<div data-slot="占位符名"></div>\` 并挂载真实交互组件）：
@@ -20,7 +20,7 @@ export function buildCustomPageAiPrompt(locale = 'zh-CN'): string {
 - \`{{description}}\`：站点简介描述
 - \`{{profile_count}}\`：公开订阅组数量
 - \`{{node_count}}\`：公开节点总数
-- \`{{version}}\`：当前 MiSub 应用版本号
+- \`{{version}}\`：当前 MiHub 应用版本号
 
 ### 3. 内置 CSS 变量与暗黑模式约定
 - 浅色主题在 \`:root\`、深色主题在 \`html.dark\` 下生效。
@@ -28,7 +28,7 @@ export function buildCustomPageAiPrompt(locale = 'zh-CN'): string {
   - 背景层级：\`--canvas\`（画布背景）、\`--surface\`（卡片表面）、\`--elevated\`、\`--elevated-card\`、\`--inset\`（输入框/内嵌区）、\`--active\`、\`--hover\`
   - 主色与强调：\`--accent\`、\`--accent-fg\`、\`--color-primary\`、\`--color-primary-500\`、\`--color-primary-600\`
   - 文字颜色：\`--fg\`（主文本）、\`--fg-muted\`（次要文本）、\`--fg-subtle\`（弱化文本）
-  - 边框与圆角：\`--line\`、\`--line-strong\`、\`--line-subtle\`、\`--misub-radius-md\`、\`--shadow-card\`
+  - 边框与圆角：\`--line\`、\`--line-strong\`、\`--line-subtle\`、\`--mihub-radius-md\`、\`--shadow-card\`
   - 字体变量：\`--font-display\`、\`--font-body\`、\`--font-mono\`
 - 如需定制 \`{{profiles}}\` 内卡片配色，请在 \`{{profiles}}\` 的父容器上覆写上述变量（例如 \`--surface\`、\`--fg\`、\`--line\`、\`--accent\`、\`--accent-fg\`），并可针对 \`[data-slot="profiles"] .rounded-md\` 等调整圆角或边框。
 
@@ -46,10 +46,10 @@ export function buildCustomPageAiPrompt(locale = 'zh-CN'): string {
 - 页面区块需求：（例如：顶部导航 + Hero 统计 + 公告 + 订阅组 + 接入步骤 + 留言板 + 页脚）`;
   }
 
-  return `Please generate a complete, ready-to-use HTML + CSS source file for my MiSub Custom Public Page.
+  return `Please generate a complete, ready-to-use HTML + CSS source file for my MiHub Custom Public Page.
 
 ### 1. Output Format
-- Return **a single self-contained HTML document** (with \`<!DOCTYPE html>\`, \`<style>...</style>\`, and \`<body>...</body>\`) so I can upload it directly via "Import .html" or paste it (MiSub automatically splits \`<style>\` and body structure).
+- Return **a single self-contained HTML document** (with \`<!DOCTYPE html>\`, \`<style>...</style>\`, and \`<body>...</body>\`) so I can upload it directly via "Import .html" or paste it (MiHub automatically splits \`<style>\` and body structure).
 
 ### 2. Supported Built-in Placeholders
 **Component placeholders** (rendered as \`<div data-slot="..."></div>\` with interactive UI mounted inside):
@@ -64,7 +64,7 @@ export function buildCustomPageAiPrompt(locale = 'zh-CN'): string {
 - \`{{description}}\`: Configured site description
 - \`{{profile_count}}\`: Total public profiles
 - \`{{node_count}}\`: Total public nodes
-- \`{{version}}\`: Current MiSub version
+- \`{{version}}\`: Current MiHub version
 
 ### 3. Built-in CSS Variables & Theme Convention
 - Light mode tokens live on \`:root\` and dark mode tokens live on \`html.dark\`.
@@ -72,7 +72,7 @@ export function buildCustomPageAiPrompt(locale = 'zh-CN'): string {
   - Surfaces: \`--canvas\`, \`--surface\`, \`--elevated\`, \`--elevated-card\`, \`--inset\`, \`--active\`, \`--hover\`
   - Accent & Brand: \`--accent\`, \`--accent-fg\`, \`--color-primary\`, \`--color-primary-500\`, \`--color-primary-600\`
   - Typography colors: \`--fg\`, \`--fg-muted\`, \`--fg-subtle\`
-  - Borders & Radius: \`--line\`, \`--line-strong\`, \`--line-subtle\`, \`--misub-radius-md\`, \`--shadow-card\`
+  - Borders & Radius: \`--line\`, \`--line-strong\`, \`--line-subtle\`, \`--mihub-radius-md\`, \`--shadow-card\`
   - Fonts: \`--font-display\`, \`--font-body\`, \`--font-mono\`
 - To theme cards inside \`{{profiles}}\`, override those CSS variables on a parent wrapper around \`{{profiles}}\` and optionally target \`[data-slot="profiles"] .rounded-md\`.
 

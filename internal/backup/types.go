@@ -34,7 +34,7 @@ type CollectionDiff struct {
 	Manual    int `json:"manual,omitempty"`
 }
 
-// BackupPayload mirrors v1/v2 MiSub backup JSON envelopes.
+// BackupPayload mirrors v1/v2 MiHub backup JSON envelopes.
 type BackupPayload struct {
 	Version           int             `json:"version"`
 	App               string          `json:"app"`

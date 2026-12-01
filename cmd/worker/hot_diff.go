@@ -199,7 +199,7 @@ func (s *XraySupervisor) applyHotDiffLocked(binPath string, ops []XrayClientDiff
 				cancel()
 				return err
 			}
-			tmp, err := os.CreateTemp("", "misub-adu-*.json")
+			tmp, err := os.CreateTemp("", "mihub-adu-*.json")
 			if err != nil {
 				cancel()
 				return err

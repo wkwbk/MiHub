@@ -3,7 +3,7 @@ import llmstxt from 'vitepress-plugin-llms';
 
 export default defineConfig({
   lang: 'zh-CN',
-  title: 'MiSub',
+  title: 'MiHub',
   description: '轻量级代理订阅聚合与多客户端转换平台（面向人类与 AI Agent 双重友好文档）',
   cleanUrls: true,
 
@@ -72,7 +72,7 @@ export default defineConfig({
         text: '架构与开发',
         items: [
           { text: '整体架构与核心机制', link: '/architecture/overview' },
-          { text: 'D1 八表数据字典与存储设计', link: '/architecture/database-schema' },
+          { text: 'SQLite WAL 数据字典与存储设计', link: '/architecture/database-schema' },
           { text: '工程与 AI 开发规范', link: '/architecture/coding-standards' },
           { text: '测试架构与 AI 协作指南', link: '/architecture/testing-and-contributing' },
         ],

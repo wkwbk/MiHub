@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/backup"
+	"github.com/wkwbk/MiHub/internal/backup"
 )
 
 func (rt *Router) handleBackupExport(w http.ResponseWriter, r *http.Request) {
@@ -170,7 +170,7 @@ func (rt *Router) handleBackupSQLite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ts := time.Now().UTC().Add(8 * time.Hour).Format("2006-01-02-15-04-05")
-	filename := fmt.Sprintf("misub-backup-%s.db.gz", ts)
+	filename := fmt.Sprintf("mihub-backup-%s.db.gz", ts)
 	w.Header().Set("Content-Type", "application/gzip")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
 	w.Header().Set("Cache-Control", "no-store")

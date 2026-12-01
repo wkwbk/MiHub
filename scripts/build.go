@@ -16,10 +16,10 @@ const defaultPlaceholderHTML = `<!doctype html>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>MiSub</title>
+    <title>MiHub</title>
   </head>
   <body>
-    <div id="app">MiSub WebUI Placeholder (run cd web &amp;&amp; pnpm build before building production binary)</div>
+    <div id="app">MiHub WebUI Placeholder (run cd web &amp;&amp; pnpm build before building production binary)</div>
   </body>
 </html>
 `
@@ -109,12 +109,12 @@ func run() error {
 	}
 
 	if needsMaster {
-		if err := buildBinary(rootDir, outDir, "./cmd/master", "misub-master", "main.masterVersion", opts); err != nil {
+		if err := buildBinary(rootDir, outDir, "./cmd/master", "mihub-master", "main.masterVersion", opts); err != nil {
 			return err
 		}
 	}
 	if needsWorker {
-		if err := buildBinary(rootDir, outDir, "./cmd/worker", "misub-worker", "main.workerVersion", opts); err != nil {
+		if err := buildBinary(rootDir, outDir, "./cmd/worker", "mihub-worker", "main.workerVersion", opts); err != nil {
 			return err
 		}
 	}
@@ -156,7 +156,7 @@ func readWebVersion(pkgPath string) string {
 
 func readPlaceholderOrDefault(indexPath string) []byte {
 	data, err := os.ReadFile(indexPath)
-	if err == nil && strings.Contains(string(data), "MiSub WebUI Placeholder") {
+	if err == nil && strings.Contains(string(data), "MiHub WebUI Placeholder") {
 		return data
 	}
 	return []byte(defaultPlaceholderHTML)

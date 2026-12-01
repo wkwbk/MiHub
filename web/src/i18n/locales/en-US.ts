@@ -188,11 +188,11 @@ export default {
     coreConfig: 'Core config',
     coreConfigDesc: 'Controls conversion and routing',
     externalEngineHint:
-      'External backend does not support MiSub built-in sources/templates or local custom: templates. Choose a remote preset or custom URL.',
+      'External backend does not support MiHub built-in sources/templates or local custom: templates. Choose a remote preset or custom URL.',
     currentGlobal: 'Global: {value}',
     backendOverride: 'Backend URL override',
     backendPlaceholder: 'Leave empty for global; e.g. api.v1.mk',
-    backendHint: 'Enter domain only. MiSub adds https:// and /sub at runtime.',
+    backendHint: 'Enter domain only. MiHub adds https:// and /sub at runtime.',
     templateLabel: 'Config template URL',
     presetPlaceholder: 'Select preset...',
     remoteTemplatePlaceholder: 'Enter remote .ini config URL',
@@ -667,7 +667,7 @@ export default {
     proxyTestError: 'Proxy test error: {message}',
     testing: 'Testing...',
     testProxy: 'Test proxy',
-    fetchProxyHint: 'MiSub appends source URLs after this prefix.',
+    fetchProxyHint: 'MiHub appends source URLs after this prefix.',
     includeExclude: 'Include / exclude nodes',
     advancedMode: 'Advanced',
     visualMode: 'Visual',
@@ -768,7 +768,7 @@ export default {
     title: 'Bulk import',
     description: 'Import subscription links or shared nodes and assign tags.',
     tagsLabel: 'Auto tags (optional)',
-    helper: 'One link per line. MiSub detects protocols and extracts node names when possible.',
+    helper: 'One link per line. MiHub detects protocols and extracts node names when possible.',
   },
   subscriptionBulkImport: {
     title: 'Bulk import subscriptions',
@@ -790,7 +790,7 @@ export default {
     scopeDataAndSettings: 'Data + settings',
     scopeDataOnly: 'Data only',
     restoreConfirm:
-      'Restore from backup?\n\nScope: {scope}\nThis will overwrite MiSub data collections, but will not clear the entire D1 database.',
+      'Restore from backup?\n\nScope: {scope}\nThis will overwrite MiHub data collections, but will not clear the entire D1 database.',
     restoreFailed: 'Restore failed',
     restoreSuccess: 'Backup restored. Refresh to see latest data.',
     importFailedWithMessage: 'Import failed: {message}',
@@ -873,7 +873,7 @@ export default {
     healthItems: {
       missingSubscriptions: {
         title: 'No sources yet',
-        description: 'Add a source first so MiSub can fetch nodes and generate usable links.',
+        description: 'Add a source first so MiHub can fetch nodes and generate usable links.',
         action: 'Add source',
       },
       noEnabledSubscriptions: {
@@ -1129,7 +1129,7 @@ export default {
       'All subscription links use /{path}/{id} and are independent from the admin password. Changing the default subscription token immediately invalidates old links.',
     publicUrlLabel: 'Public site URL',
     publicUrlHint:
-      'Public-facing domain used for Telegram alerts, scheduled jobs, and generated subscription links; falls back to MISUB_PUBLIC_URL, CF_PAGES_URL, or the request origin when empty.',
+      'Public-facing domain used for Telegram alerts, scheduled jobs, and generated subscription links; falls back to MIHUB_PUBLIC_URL or the request origin when empty.',
     tokenAutoRotateTitle: 'Default subscription token auto-rotation',
     tokenAutoRotateDesc:
       'When enabled, automatically rotates the default subscription token on schedule and sends Telegram alerts with node counts (off by default).',
@@ -1338,7 +1338,7 @@ export default {
     webdavBackupSuccess: 'WebDAV backup succeeded',
     webdavBackupFailedWithMessage: 'WebDAV backup failed: {message}',
     webdavRestoreLocalConfirm:
-      'Restore from this backup?\n\nScope: {scope}\nRestore overwrites MiSub data domains, does not clear the entire D1 database, and keeps current WebDAV configuration.',
+      'Restore from this backup?\n\nScope: {scope}\nRestore overwrites MiHub data domains, does not clear the entire D1 database, and keeps current WebDAV configuration.',
     webdavRestoreFailed: 'Restore failed',
     webdavRestoreSuccessReload: 'Backup restored. The page will reload soon.',
     webdavRestoreFailedWithMessage: 'Restore failed: {message}',
@@ -1346,7 +1346,7 @@ export default {
     webdavLoadRemoteSuccess: 'Loaded {count} remote backups',
     webdavLoadRemoteFailedWithMessage: 'Failed to load remote backups: {message}',
     webdavRestoreRemoteConfirm:
-      'Restore from this remote backup?\n\n{name}\n\nRestore overwrites MiSub data domains, does not clear the entire D1 database, and keeps current WebDAV configuration.',
+      'Restore from this remote backup?\n\n{name}\n\nRestore overwrites MiHub data domains, does not clear the entire D1 database, and keeps current WebDAV configuration.',
     webdavRestoreRemoteSuccessReload: 'Remote backup restored. The page will reload soon.',
     webdavRestoreRemoteFailedWithMessage: 'Remote restore failed: {message}',
     webdavCronCopied: 'Scheduled backup URL copied for external schedulers.',
@@ -1664,7 +1664,7 @@ export default {
     transformAdvancedExpand: 'Expand advanced',
     transformAdvancedCollapse: 'Collapse',
     transformExternalExtraFlags: 'Subconverter-specific flags',
-    transformFillMisubConfigUrl: 'Use MiSub dynamic rules URL',
+    transformFillMihubConfigUrl: 'Use MiHub dynamic rules URL',
     defaultMultiSocksLiteLabel: 'Lite mode',
     defaultMultiSocksLiteDesc: 'Omit latency-test groups and rule providers for lightweight multi-port SOCKS5 output',
     dnsModeLabel: 'DNS policy',
@@ -1724,7 +1724,7 @@ export default {
     transformExternalParamsDesc: 'Configure the remote Subconverter backend endpoint and conversion flags.',
     transformBackend: 'Conversion backend',
     transformBackendHint:
-      'Enter only the domain, such as subapi.cmliussss.net or api.v1.mk. MiSub completes it as https://domain/sub.',
+      'Enter only the domain, such as subapi.cmliussss.net or api.v1.mk. MiHub completes it as https://domain/sub.',
     transformTesting: 'Testing...',
     transformTestBackend: 'Test backend availability',
     transformTestBackendHint:
@@ -2043,7 +2043,7 @@ export default {
     missingTemplatePrefix: 'The referenced custom rule template does not exist or has been disabled: ',
     missingTemplateSuffix: '. Please select a saved and enabled custom: template.',
     templateVariablesTitle: 'Template variables',
-    templateVariablesDesc: 'Available in MiSub unified template rendering. Click a variable to copy.',
+    templateVariablesDesc: 'Available in MiHub unified template rendering. Click a variable to copy.',
     variableCopied: 'Copied',
     exampleLabel: 'Example',
     varGroupBasic: 'Basic variables',
@@ -2067,22 +2067,22 @@ export default {
   },
   transformAssets: {
     builtinMinimal: {
-      name: 'MiSub Builtin — Minimal Default Routing',
+      name: 'MiHub Builtin — Minimal Default Routing',
       description:
-        'MiSub built-in minimal default template, suited to everyday use, beginners and stability-first scenarios.',
+        'MiHub built-in minimal default template, suited to everyday use, beginners and stability-first scenarios.',
     },
     acl4ssrLite: {
-      name: 'MiSub Builtin — ACL4SSR Lite Routing',
+      name: 'MiHub Builtin — ACL4SSR Lite Routing',
       description:
         'Built-in lite ACL4SSR routing template for users familiar with ACL4SSR rules who prefer to stay lightweight.',
     },
     mediaAi: {
-      name: 'MiSub Builtin — Streaming & AI Routing',
+      name: 'MiHub Builtin — Streaming & AI Routing',
       description:
         'Built-in template for streaming and AI service scenarios, keeping the core routing and region candidate chains.',
     },
     acl4ssrFull: {
-      name: 'MiSub Builtin — ACL4SSR Full Routing',
+      name: 'MiHub Builtin — ACL4SSR Full Routing',
       description:
         'Built-in full ACL4SSR routing template that can generate Clash and Sing-Box configs through the unified template model.',
     },
@@ -2241,7 +2241,7 @@ export default {
     chunkLoadFailed: 'The app has been updated. Please refresh the page and try again.',
     network: 'Network connection failed. Please check your connection.',
     unauthorized: 'Authentication failed. Please sign in again.',
-    d1Missing: 'Server database is not initialised. Ask the administrator to configure the D1 binding.',
+    d1Missing: 'Server database is not initialised. Please check the SQLite database configuration.',
     saveFailed: 'Failed to save data. Please try again later.',
     subscriptionFailed: 'Failed to update subscriptions. Please try again later.',
     batchFailed: 'Batch operation failed and fell back to processing items one by one.',

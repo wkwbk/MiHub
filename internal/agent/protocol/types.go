@@ -109,7 +109,7 @@ type ClientSpec struct {
 	Online        bool             `json:"online,omitempty"`
 	Up            int64            `json:"up"`      // Accumulated uplink bytes
 	Down          int64            `json:"down"`    // Accumulated downlink bytes
-	SubSync       bool             `json:"subSync"` // Sync this client's shareLink to MiSub
+	SubSync       bool             `json:"subSync"` // Sync this client's shareLink to MiHub
 	ShareLink     string           `json:"shareLink,omitempty"`
 	HostLinks     []ClientHostLink `json:"hostLinks,omitempty"`
 }
@@ -168,7 +168,7 @@ type UserSpec struct {
 	UpdatedAt        string            `json:"updatedAt,omitempty"`
 }
 
-// UpsertUserRequest is sent by MiSub Panel to Master Agent to create or update a global user.
+// UpsertUserRequest is sent by MiHub Panel to Master Agent to create or update a global user.
 type UpsertUserRequest struct {
 	Email            string   `json:"email"`
 	Note             string   `json:"note,omitempty"`
@@ -681,7 +681,7 @@ type DeployInboundTemplateRequest struct {
 	ShareHost     string   `json:"shareHost,omitempty"`
 }
 
-// UpsertInboundRequest is sent by MiSub Panel to Master Agent for create/update.
+// UpsertInboundRequest is sent by MiHub Panel to Master Agent for create/update.
 type UpsertInboundRequest struct {
 	WorkerID            string                    `json:"workerId"`
 	Tag                 string                    `json:"tag,omitempty"`
@@ -872,7 +872,7 @@ type ProbeTarget struct {
 	URL  string `json:"url"`
 }
 
-// ProbeRequest is sent by MiSub Panel to Master Agent.
+// ProbeRequest is sent by MiHub Panel to Master Agent.
 type ProbeRequest struct {
 	Targets     []ProbeTarget `json:"targets"`
 	TimeoutMs   int           `json:"timeoutMs,omitempty"`

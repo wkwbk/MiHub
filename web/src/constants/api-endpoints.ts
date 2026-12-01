@@ -1,6 +1,6 @@
 /**
  * API端点定义常量
- * @author MiSub Team
+ * @author MiHub Team
  */
 
 export const API_ENDPOINTS = {

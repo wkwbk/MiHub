@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
-	"github.com/wkwbk/MiSub-Go/internal/db"
+	"github.com/wkwbk/MiHub/internal/db"
 )
 
 // DataRepo provides read/write helpers for subscriptions, nodes, and profiles.
@@ -17,8 +17,8 @@ func NewDataRepo(database *db.DB) *DataRepo {
 	return &DataRepo{db: database}
 }
 
-// ListMisubs returns merged subscriptions and manual nodes deduplicated by ID (nodes precedence) and sorted by sortIndex.
-func (r *DataRepo) ListMisubs(ctx context.Context) ([]map[string]any, error) {
+// ListResources returns merged subscriptions and manual nodes deduplicated by ID (nodes precedence) and sorted by sortIndex.
+func (r *DataRepo) ListResources(ctx context.Context) ([]map[string]any, error) {
 	subs, err := r.readEntityTable(ctx, "subscriptions")
 	if err != nil {
 		return nil, err

@@ -14,9 +14,9 @@ func TestWorkerBinaryAssetName(t *testing.T) {
 		want         string
 		wantErr      bool
 	}{
-		{"linux", "amd64", "misub-worker-linux-amd64", false},
-		{"linux", "arm64", "misub-worker-linux-arm64", false},
-		{"windows", "amd64", "misub-worker-windows-amd64.exe", false},
+		{"linux", "amd64", "mihub-worker-linux-amd64", false},
+		{"linux", "arm64", "mihub-worker-linux-arm64", false},
+		{"windows", "amd64", "mihub-worker-windows-amd64.exe", false},
 		{"darwin", "amd64", "", true},
 	}
 	for _, tc := range cases {
@@ -35,12 +35,12 @@ func TestWorkerBinaryAssetName(t *testing.T) {
 
 func TestParseChecksumAndVerifySHA256(t *testing.T) {
 	sample := "deadbeef  other-file\n"
-	content := []byte("misub-worker-binary-payload")
+	content := []byte("mihub-worker-binary-payload")
 	sum := sha256.Sum256(content)
 	hexSum := hex.EncodeToString(sum[:])
 
-	sample += hexSum + "  dist/misub-worker-linux-amd64\n"
-	got := parseChecksumForAsset(sample, "misub-worker-linux-amd64")
+	sample += hexSum + "  dist/mihub-worker-linux-amd64\n"
+	got := parseChecksumForAsset(sample, "mihub-worker-linux-amd64")
 	if got != hexSum {
 		t.Fatalf("parseChecksumForAsset = %q, want %q", got, hexSum)
 	}

@@ -150,7 +150,7 @@ async function toggleUserEnable(user: UserSpec) {
       { method: 'POST', body: JSON.stringify({ enabled: nextEnabled }) },
     );
     if (res.success) {
-      emit('flash', `用户 ${user.email} 已${nextEnabled ? '启用' : '停用'}，并同步更新关联主机与 MiSub 节点`);
+      emit('flash', `用户 ${user.email} 已${nextEnabled ? '启用' : '停用'}，并同步更新关联主机与 MiHub 节点`);
       emit('refresh');
     } else {
       emit('flash', res.error || '切换用户状态失败', true);
@@ -193,7 +193,7 @@ async function deleteUser(user: UserSpec) {
       emit('flash', res.error || '删除用户失败', true);
       return;
     }
-    emit('flash', `已删除用户 ${user.email}，关联入站与 MiSub 节点已同步清理`);
+    emit('flash', `已删除用户 ${user.email}，关联入站与 MiHub 节点已同步清理`);
     emit('refresh');
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);

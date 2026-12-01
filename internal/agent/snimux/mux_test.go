@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
 func testCertFor(t *testing.T, name string) tls.Certificate {

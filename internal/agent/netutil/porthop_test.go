@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wkwbk/MiSub-Go/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
 func TestRenderNftPortHopScript(t *testing.T) {
@@ -18,8 +18,8 @@ func TestRenderNftPortHopScript(t *testing.T) {
 	})
 
 	for _, want := range []string{
-		"table inet misub_porthop",
-		"delete table inet misub_porthop",
+		"table inet mihub_porthop",
+		"delete table inet mihub_porthop",
 		"type nat hook prerouting priority dstnat; policy accept;",
 		"udp dport { 20000-25000, 30000-35000 } redirect to :8443",
 		"udp dport { 40000-41000 } redirect to :9443",

@@ -55,7 +55,7 @@ describe('shouldReloadForChunkError', () => {
 
   it('首次返回 true 并写下标记', () => {
     expect(shouldReloadForChunkError()).toBe(true);
-    expect(stub.store.get('misub:chunk-reload')).toBe('1');
+    expect(stub.store.get('mihub:chunk-reload')).toBe('1');
   });
 
   it('同一会话内再次调用返回 false，避免无限重载循环', () => {
@@ -65,14 +65,14 @@ describe('shouldReloadForChunkError', () => {
   });
 
   it('已有标记时直接返回 false', () => {
-    stub = createSessionStorageStub({ 'misub:chunk-reload': '1' });
+    stub = createSessionStorageStub({ 'mihub:chunk-reload': '1' });
     vi.stubGlobal('sessionStorage', stub.api);
 
     expect(shouldReloadForChunkError()).toBe(false);
   });
 
   it('标记值不是 "1" 时仍允许重载', () => {
-    stub = createSessionStorageStub({ 'misub:chunk-reload': '0' });
+    stub = createSessionStorageStub({ 'mihub:chunk-reload': '0' });
     vi.stubGlobal('sessionStorage', stub.api);
 
     expect(shouldReloadForChunkError()).toBe(true);

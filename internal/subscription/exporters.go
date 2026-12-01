@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf16"
 
-	"github.com/wkwbk/MiSub-Go/internal/core"
+	"github.com/wkwbk/MiHub/internal/core"
 )
 
 func ppStringMap(pp map[string]any, key string) map[string]any {

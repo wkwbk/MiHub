@@ -268,7 +268,7 @@ defineExpose({
     <DialogContent :aria-describedby="undefined" size="md">
       <DialogHeader>
         <DialogTitle>Master Agent 连接设置</DialogTitle>
-        <p class="text-xs text-fg-muted mt-0.5">配置控制面 Endpoint 与 Bearer Token（保存在 MiSub 服务端设置中）</p>
+        <p class="text-xs text-fg-muted mt-0.5">配置控制面 Endpoint 与 Bearer Token（保存在 MiHub 服务端设置中）</p>
       </DialogHeader>
       <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
         <div class="space-y-3 text-xs">

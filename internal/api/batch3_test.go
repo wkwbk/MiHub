@@ -17,14 +17,14 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/app"
-	"github.com/wkwbk/MiSub-Go/internal/backup"
+	"github.com/wkwbk/MiHub/internal/app"
+	"github.com/wkwbk/MiHub/internal/backup"
 )
 
 func startBatch3App(t *testing.T) *app.MasterApp {
 	t.Helper()
 	staticFS := fstest.MapFS{
-		"index.html": {Data: []byte(`<!DOCTYPE html><html><head><title>MiSub</title></head><body><div id="app">SPA</div></body></html>`)},
+		"index.html": {Data: []byte(`<!DOCTYPE html><html><head><title>MiHub</title></head><body><div id="app">SPA</div></body></html>`)},
 	}
 	instance := app.New(app.Options{
 		DataDir:       t.TempDir(),
@@ -353,8 +353,8 @@ func TestBatch3BackupAndWebdavHTTPEndpoints(t *testing.T) {
 		"endpoint":         davSrv.URL,
 		"username":         "admin",
 		"password":         "pw123",
-		"remotePath":       "/MiSub",
-		"filenameTemplate": "misub-backup-{datetime}.json",
+		"remotePath":       "/MiHub",
+		"filenameTemplate": "mihub-backup-{datetime}.json",
 		"backupScope":      "dataAndSettings",
 		"retentionCount":   5,
 	}

@@ -12,7 +12,7 @@ import { DEFAULT_ADVANCED_BASE_CONFIG, DEFAULT_CUSTOM_VISUAL_RULES } from './vis
 export const DEFAULT_SUBCONVERTER_BACKEND = 'subapi.cmliussss.net';
 
 export const DEFAULT_SHARED_SETTINGS = {
-  fileName: 'MiSub',
+  fileName: 'MiHub',
   myToken: '',
   profileToken: 'sub',
   publicUrl: '',
@@ -107,8 +107,8 @@ export const DEFAULT_SHARED_SETTINGS = {
     endpoint: '',
     username: '',
     password: '',
-    remotePath: '/MiSub',
-    filenameTemplate: 'misub-backup-{datetime}.json',
+    remotePath: '/MiHub',
+    filenameTemplate: 'mihub-backup-{datetime}.json',
     backupScope: 'dataOnly' as 'dataOnly' | 'dataAndSettings',
     includeAgentState: false,
     autoBackup: false,

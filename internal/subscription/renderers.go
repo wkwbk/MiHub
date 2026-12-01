@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/wkwbk/MiSub-Go/internal/core"
+	"github.com/wkwbk/MiHub/internal/core"
 	"gopkg.in/yaml.v3"
 )
 
@@ -845,9 +845,9 @@ func RenderShadowrocketConfigFromClash(source ShadowrocketClashSource, opts Buil
 	}
 	for _, orig := range groupNames {
 		if srReservedGroupRe.MatchString(orig) {
-			alias := "MiSub " + orig
+			alias := "MiHub " + orig
 			if strings.EqualFold(orig, "proxy") {
-				alias = "MiSub 默认代理"
+				alias = "MiHub 默认代理"
 			}
 			for occupied[alias] {
 				alias += " 2"
@@ -926,7 +926,7 @@ func RenderShadowrocketConfigFromClash(source ShadowrocketClashSource, opts Buil
 		sections = append(sections, fmt.Sprintf("#!MANAGED-CONFIG %s interval=%d strict=false", opts.ManagedConfigUrl, interval))
 	}
 	sections = append(sections,
-		"# MiSub native Shadowrocket configuration",
+		"# MiHub native Shadowrocket configuration",
 		"[General]",
 		"ipv6 = false",
 		"prefer-ipv6 = false",
@@ -1689,7 +1689,7 @@ func RenderClashYamlProfileTemplate(templateText, nodeList string, opts BuiltinG
 	if err := yaml.Unmarshal([]byte(templateText), &parsed); err != nil || parsed == nil {
 		return ""
 	}
-	delete(parsed, "x-misub-chain-proxy")
+	delete(parsed, "x-mihub-chain-proxy")
 
 	lines := ParseNodeURLLines(nodeList, false)
 	irs := core.ParseURLsToNodeIRs(lines, core.BatchParseOptions{

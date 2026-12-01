@@ -127,7 +127,7 @@ function exportCsv(): void {
   const dlUrl = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = dlUrl;
-  a.download = 'misub-socks5-ports.csv';
+  a.download = 'mihub-socks5-ports.csv';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

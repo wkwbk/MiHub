@@ -10,16 +10,16 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/backup"
-	"github.com/wkwbk/MiSub-Go/internal/db"
-	"github.com/wkwbk/MiSub-Go/internal/repo"
-	"github.com/wkwbk/MiSub-Go/internal/subscription"
+	"github.com/wkwbk/MiHub/internal/backup"
+	"github.com/wkwbk/MiHub/internal/db"
+	"github.com/wkwbk/MiHub/internal/repo"
+	"github.com/wkwbk/MiHub/internal/subscription"
 )
 
 const (
-	webdavLockKey        = "misub_webdav_backup_lock"
-	maintenanceLockKey   = "misub_maintenance_lock"
-	lastMaintenanceKey   = "misub_last_maintenance_at"
+	webdavLockKey        = "mihub_webdav_backup_lock"
+	maintenanceLockKey   = "mihub_maintenance_lock"
+	lastMaintenanceKey   = "mihub_last_maintenance_at"
 	maintenanceThrottle  = 6 * time.Hour
 	cronLockTTL          = 10 * time.Minute
 	accessLogMaxRows     = 200
@@ -182,14 +182,14 @@ func (s *Scheduler) RunSubscriptions(ctx context.Context, _ bool) (map[string]an
 	if err != nil {
 		return nil, err
 	}
-	misubs, err := s.deps.Data.ListMisubs(ctx)
+	resources, err := s.deps.Data.ListResources(ctx)
 	if err != nil {
 		return nil, err
 	}
 
 	var targets []map[string]any
 	skipped := 0
-	for _, it := range misubs {
+	for _, it := range resources {
 		if !repo.IsRemoteSubscriptionRecord(it) {
 			continue
 		}

@@ -187,7 +187,7 @@ export default {
     coreConfig: '渲染核心配置',
     coreConfigDesc: '决定订阅如何转换与分流',
     externalEngineHint:
-      '第三方后端不支持 MiSub 内置规则源、内置模板和本地 custom: 模板，请选择预设远程模板或自定义 URL。',
+      '第三方后端不支持 MiHub 内置规则源、内置模板和本地 custom: 模板，请选择预设远程模板或自定义 URL。',
     currentGlobal: '当前全局：{value}',
     backendOverride: '第三方后端地址 (Backend URL Override)',
     backendPlaceholder: '留空跟随全局；可填 api.v1.mk',
@@ -784,7 +784,7 @@ export default {
     scopeDataAndSettings: '数据 + 设置',
     scopeDataOnly: '仅数据',
     restoreConfirm:
-      '确定要从备份中恢复吗？\n\n备份范围：{scope}\n恢复会覆盖 MiSub 对应的数据集合，但不会清空整个 D1 数据库。',
+      '确定要从备份中恢复吗？\n\n备份范围：{scope}\n恢复会覆盖 MiHub 对应的数据集合，但不会清空整个 D1 数据库。',
     restoreFailed: '恢复失败',
     restoreSuccess: '备份已恢复，请刷新页面查看最新数据',
     importFailedWithMessage: '导入失败: {message}',
@@ -866,7 +866,7 @@ export default {
     healthItems: {
       missingSubscriptions: {
         title: '还没有机场订阅',
-        description: '先添加一个机场订阅，MiSub 才能获取节点并生成可用链接。',
+        description: '先添加一个机场订阅，MiHub 才能获取节点并生成可用链接。',
         action: '添加机场订阅',
       },
       noEnabledSubscriptions: {
@@ -1121,7 +1121,7 @@ export default {
       '所有订阅链接均使用 /{URL路径}/{标识} 格式，且与管理密码相互独立；修改默认订阅 Token 并保存后，旧链接将立即失效。',
     publicUrlLabel: '公开站点地址',
     publicUrlHint:
-      '站点对外访问的公开域名，用于 Telegram 推送、定时任务、订阅链接生成等场景；留空时将自动回退至环境变量 MISUB_PUBLIC_URL / CF_PAGES_URL 或当前请求域名。',
+      '站点对外访问的公开域名，用于 Telegram 推送、定时任务、订阅链接生成等场景；留空时将自动回退至环境变量 MIHUB_PUBLIC_URL 或当前请求域名。',
     tokenAutoRotateTitle: '默认订阅 Token 自动轮换',
     tokenAutoRotateDesc:
       '开启后，按设定天数周期自动轮换默认订阅 Token 并通过 Telegram 推送新链接及节点统计（默认关闭）。',
@@ -1321,7 +1321,7 @@ export default {
     webdavBackupSuccess: 'WebDAV 备份成功',
     webdavBackupFailedWithMessage: 'WebDAV 备份失败: {message}',
     webdavRestoreLocalConfirm:
-      '确定从该备份恢复吗？\n\n备份范围：{scope}\n恢复会按 MiSub 数据域覆盖，不会清空整个 D1 数据库，WebDAV 配置会保留当前值。',
+      '确定从该备份恢复吗？\n\n备份范围：{scope}\n恢复会按 MiHub 数据域覆盖，不会清空整个 D1 数据库，WebDAV 配置会保留当前值。',
     webdavRestoreFailed: '恢复失败',
     webdavRestoreSuccessReload: '备份已恢复，页面即将刷新',
     webdavRestoreFailedWithMessage: '恢复失败: {message}',
@@ -1329,7 +1329,7 @@ export default {
     webdavLoadRemoteSuccess: '已获取 {count} 个远端备份',
     webdavLoadRemoteFailedWithMessage: '获取远端备份失败: {message}',
     webdavRestoreRemoteConfirm:
-      '确定从远端备份恢复吗？\n\n{name}\n\n恢复会按 MiSub 数据域覆盖，不会清空整个 D1 数据库，WebDAV 配置会保留当前值。',
+      '确定从远端备份恢复吗？\n\n{name}\n\n恢复会按 MiHub 数据域覆盖，不会清空整个 D1 数据库，WebDAV 配置会保留当前值。',
     webdavRestoreRemoteSuccessReload: '远端备份已恢复，页面即将刷新',
     webdavRestoreRemoteFailedWithMessage: '远端恢复失败: {message}',
     webdavCronCopied: '定时备份链接已复制，可用于外部定时服务按需触发',
@@ -1630,7 +1630,7 @@ export default {
     transformAdvancedExpand: '展开高级项',
     transformAdvancedCollapse: '收起',
     transformExternalExtraFlags: 'Subconverter 专属参数',
-    transformFillMisubConfigUrl: '填入 MiSub 动态规则链接',
+    transformFillMihubConfigUrl: '填入 MiHub 动态规则链接',
     defaultMultiSocksLiteLabel: '轻量模式',
     defaultMultiSocksLiteDesc: '隐藏冗余测速组与分流规则，仅输出极简多端口 SOCKS5 入口',
     dnsModeLabel: 'DNS 安全策略',
@@ -1685,7 +1685,7 @@ export default {
     transformExternalParams: '第三方后端参数',
     transformExternalParamsDesc: '配置远程 Subconverter 转换后端地址及附加参数。',
     transformBackend: '转换后端',
-    transformBackendHint: '只需填写域名，例如 subapi.cmliussss.net 或 api.v1.mk；MiSub 会自动补全为 https://域名/sub。',
+    transformBackendHint: '只需填写域名，例如 subapi.cmliussss.net 或 api.v1.mk；MiHub 会自动补全为 https://域名/sub。',
     transformTesting: '测试中...',
     transformTestBackend: '测试后端可用性',
     transformTestBackendHint: '使用内置示例节点向后端发起 Clash 转换测试，不会发送你的真实订阅链接。',
@@ -1996,7 +1996,7 @@ export default {
     missingTemplatePrefix: '当前引用的自定义规则模板不存在或已停用：',
     missingTemplateSuffix: '。请选择一个已保存且启用的 custom: 模板。',
     templateVariablesTitle: '模板变量说明',
-    templateVariablesDesc: '适用于 MiSub 统一模板渲染，点击变量名可复制。',
+    templateVariablesDesc: '适用于 MiHub 统一模板渲染，点击变量名可复制。',
     variableCopied: '已复制',
     exampleLabel: '示例',
     varGroupBasic: '基础变量',
@@ -2020,19 +2020,19 @@ export default {
   },
   transformAssets: {
     builtinMinimal: {
-      name: 'MiSub 内置 极简默认分流',
-      description: 'MiSub 自带的默认极简模板，适合日常通用、新手用户和优先稳定的场景。',
+      name: 'MiHub 内置 极简默认分流',
+      description: 'MiHub 自带的默认极简模板，适合日常通用、新手用户和优先稳定的场景。',
     },
     acl4ssrLite: {
-      name: 'MiSub 内置 ACL4SSR 精简分流',
+      name: 'MiHub 内置 ACL4SSR 精简分流',
       description: '内置精简 ACL4SSR 分流模板，适合习惯 ACL4SSR 规则且希望保持轻量的用户。',
     },
     mediaAi: {
-      name: 'MiSub 内置 流媒体与 AI 分流',
+      name: 'MiHub 内置 流媒体与 AI 分流',
       description: '面向流媒体和 AI 服务使用场景的内置模板，保留核心分流和地区候选链。',
     },
     acl4ssrFull: {
-      name: 'MiSub 内置 ACL4SSR 完整分流',
+      name: 'MiHub 内置 ACL4SSR 完整分流',
       description: '内置完整 ACL4SSR 分流模板，可通过统一模板模型生成 Clash 与 Sing-Box 配置。',
     },
     cmOnlineDefault: {
@@ -2187,7 +2187,7 @@ export default {
     chunkLoadFailed: '页面版本已更新，请刷新页面后重试',
     network: '网络连接失败，请检查网络',
     unauthorized: '认证失败，请重新登录',
-    d1Missing: '服务端数据库未初始化，请联系管理员配置 D1 绑定',
+    d1Missing: '服务端数据库未初始化，请检查 SQLite 数据库配置',
     saveFailed: '数据保存失败，请稍后重试',
     subscriptionFailed: '订阅更新失败，请稍后重试',
     batchFailed: '批量操作失败，已降级为逐个处理',

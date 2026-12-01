@@ -26,7 +26,7 @@ import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
 import { getItemTags, hydrateItemTags } from '@/utils/tags.js';
 
-export interface StoreMisubItem {
+export interface StoreResourceItem {
   id: string;
   name: string;
   url: string;
@@ -153,14 +153,14 @@ export type AppSettingsConfig = Omit<
   };
 
 export interface AppDataSnapshot {
-  misubs: StoreMisubItem[];
+  resources: StoreResourceItem[];
   profiles: StoreProfileConfig[];
   ruleTemplates: RuleTemplateItem[];
   config: AppSettingsConfig;
 }
 
 export interface RawAppDataPayload {
-  misubs?: StoreMisubItem[];
+  resources?: StoreResourceItem[];
   profiles?: StoreProfileConfig[];
   ruleTemplates?: RuleTemplateItem[];
   config?: Partial<AppSettingsConfig> | null;
@@ -200,7 +200,7 @@ export interface UseSaveSettingsMutationOptions extends Omit<
 }
 
 const MAX_SESSION_CACHE_BYTES = 1.5 * 1024 * 1024;
-const dataCache = createStorageCache('misub_data_cache', TIMING.CACHE_TTL_MS, { maxBytes: MAX_SESSION_CACHE_BYTES });
+const dataCache = createStorageCache('mihub_data_cache', TIMING.CACHE_TTL_MS, { maxBytes: MAX_SESSION_CACHE_BYTES });
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -260,9 +260,9 @@ function normalizeAppDataSnapshot(
 ): AppDataSnapshot | null {
   if (!isPlainRecord(rawData)) return null;
 
-  const rawMisubs = Array.isArray(rawData.misubs) ? rawData.misubs : [];
+  const rawResources = Array.isArray(rawData.resources) ? rawData.resources : [];
   const rawProfiles = Array.isArray(rawData.profiles) ? rawData.profiles : [];
-  const misubs = rawMisubs.map((sub) => hydrateItemTags({ ...sub, isUpdating: false }));
+  const resources = rawResources.map((sub) => hydrateItemTags({ ...sub, isUpdating: false }));
   const profiles = rawProfiles.map((profile) => ({
     ...profile,
     tags: getItemTags(profile),
@@ -277,7 +277,7 @@ function normalizeAppDataSnapshot(
   ) as AppSettingsConfig;
 
   return {
-    misubs,
+    resources,
     profiles,
     ruleTemplates,
     config,
@@ -287,7 +287,7 @@ function normalizeAppDataSnapshot(
 function persistAppDataToSessionCache(snapshot: AppDataSnapshot | null | undefined): void {
   if (!snapshot) return;
   dataCache.set({
-    misubs: (snapshot.misubs || []).map((s) => {
+    resources: (snapshot.resources || []).map((s) => {
       const { isUpdating: _isUpdating, ...rest } = s;
       return rest;
     }),
@@ -343,7 +343,7 @@ export function hydrateAppDataInQueryClient(
 export function syncAppDataSnapshotToCache(
   queryClient: QueryClient | null | undefined,
   patch: {
-    misubs?: StoreMisubItem[];
+    resources?: StoreResourceItem[];
     profiles?: StoreProfileConfig[];
     config?: Partial<AppSettingsConfig>;
   },
@@ -353,9 +353,9 @@ export function syncAppDataSnapshotToCache(
     normalizeAppDataSnapshot(readSessionCachedAppData());
 
   const nextSnapshot: AppDataSnapshot = {
-    misubs: patch.misubs
-      ? patch.misubs.map((sub) => hydrateItemTags({ ...sub, isUpdating: false }))
-      : (current?.misubs ?? []),
+    resources: patch.resources
+      ? patch.resources.map((sub) => hydrateItemTags({ ...sub, isUpdating: false }))
+      : (current?.resources ?? []),
     profiles: patch.profiles
       ? patch.profiles.map((profile) => ({ ...profile, tags: getItemTags(profile) }))
       : (current?.profiles ?? []),
@@ -422,7 +422,7 @@ export async function saveSettingsWithQueryClient(
     const rawResult: unknown = await api.patch(
       API_ENDPOINTS.SETTINGS,
       newSettings,
-      preferencesOnly ? { headers: { 'X-MiSub-Save-Scope': 'preferences' } } : {},
+      preferencesOnly ? { headers: { 'X-MiHub-Save-Scope': 'preferences' } } : {},
     );
     const result = (isPlainRecord(rawResult) ? rawResult : {}) as SaveSettingsResponse;
     if (!result.success) {

@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/wkwbk/MiSub-Go/internal/agent/sysmon"
+	"github.com/wkwbk/MiHub/internal/agent/sysmon"
 )
 
 func TestComputeXrayClientDiffAndZeroRestartApply(t *testing.T) {

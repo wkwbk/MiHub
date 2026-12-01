@@ -2,15 +2,15 @@ import { ref } from 'vue';
 import { isRemoteSubscriptionItem, isValidRemoteSubscriptionUrl } from '@/core/utils/url-validators.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useDataStore } from '@/stores/useDataStore.js';
-import type { StoreMisubItem } from '@/queries/useAppDataQueries.js';
+import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { extractNodeName } from '@/lib/utils.js';
 import { generateSubscriptionId } from '@/core/utils/id.js';
 import { applyItemTags, collectTags } from '@/utils/tags.js';
 import { t } from '@/i18n/index.js';
 
 export interface UseSubscriptionBulkImportOptions {
-  addSubscriptionsFromBulk?: (subs: StoreMisubItem[]) => unknown | Promise<unknown>;
-  updateSubscription?: (sub: StoreMisubItem) => void;
+  addSubscriptionsFromBulk?: (subs: StoreResourceItem[]) => unknown | Promise<unknown>;
+  updateSubscription?: (sub: StoreResourceItem) => void;
 }
 
 function isBatchOutcomeOk(result: unknown): boolean {
@@ -24,7 +24,7 @@ function isBatchOutcomeOk(result: unknown): boolean {
 /**
  * 从现有机场订阅中提取当前所有标签名称。
  */
-export function extractSubscriptionTagNames(subscriptions: Array<Partial<StoreMisubItem>> = []): string[] {
+export function extractSubscriptionTagNames(subscriptions: Array<Partial<StoreResourceItem>> = []): string[] {
   const httpSubs = (subscriptions || []).filter((sub) => isRemoteSubscriptionItem(sub));
   return collectTags(httpSubs);
 }
@@ -58,7 +58,7 @@ export function useSubscriptionBulkImport({ addSubscriptionsFromBulk }: UseSubsc
         .map((line) => line.trim())
         .filter(Boolean);
 
-      const validSubs: StoreMisubItem[] = [];
+      const validSubs: StoreResourceItem[] = [];
       let duplicateCount = 0;
       let invalidCount = 0;
 
@@ -74,7 +74,7 @@ export function useSubscriptionBulkImport({ addSubscriptionsFromBulk }: UseSubsc
         seenInBatch.add(line);
 
         validSubs.push(
-          applyItemTags<StoreMisubItem>(
+          applyItemTags<StoreResourceItem>(
             {
               id: generateSubscriptionId(),
               name: extractNodeName(line) || t('bulkImport.unnamed'),

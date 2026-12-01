@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import type { SubscriptionItem } from '@/core/types.js';
 import type { EditableSubscriptionForm } from '@/composables/useSubscriptionForms.js';
-import type { StoreMisubItem } from '@/queries/useAppDataQueries.js';
+import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { Link2, Loader2 } from '@lucide/vue';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
@@ -31,7 +31,7 @@ interface RuleItem extends RuleTagOption {
   type: string;
 }
 
-type EditableSubscriptionModel = EditableSubscriptionForm | StoreMisubItem | SubscriptionItem;
+type EditableSubscriptionModel = EditableSubscriptionForm | StoreResourceItem | SubscriptionItem;
 
 const props = withDefaults(
   defineProps<{

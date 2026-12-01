@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/agent/protocol"
-	"github.com/wkwbk/MiSub-Go/internal/agent/xraycfg"
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
 )
 
 func balancerMatchesWorker(b *protocol.BalancerSpec, workerID string) bool {

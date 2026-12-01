@@ -242,7 +242,7 @@ export const ManualNodeSchema = z
   })
   .passthrough();
 
-export const MisubItemSchema = z.union([ManualNodeSchema, SubscriptionSchema]);
+export const ResourceItemSchema = z.union([ManualNodeSchema, SubscriptionSchema]);
 
 export const ProfileSubscriptionRefSchema = z.union([
   z.string().min(1),
@@ -413,8 +413,8 @@ export const WebdavBackupConfigSchema = z
     endpoint: z.string().default(''),
     username: z.string().default(''),
     password: z.string().default(''),
-    remotePath: z.string().default('/MiSub'),
-    filenameTemplate: z.string().default('misub-backup-{datetime}.json'),
+    remotePath: z.string().default('/MiHub'),
+    filenameTemplate: z.string().default('mihub-backup-{datetime}.json'),
     backupScope: z.enum(['dataOnly', 'dataAndSettings']).default('dataOnly'),
     includeAgentState: z.boolean().default(false),
     autoBackup: z.boolean().default(false),

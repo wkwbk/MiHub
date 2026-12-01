@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
 func TestLoadStatePersistsAndRestoresInbounds(t *testing.T) {
@@ -1301,16 +1301,16 @@ func TestSniMuxAnyTLSPortHoppingGHProxyNotifyAndNetDiag(t *testing.T) {
 	}
 
 	// 3. GitHub proxy allowlist check
-	if !IsAllowedGitHubProxyURL("https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip", "wkwbk/MiSub") {
+	if !IsAllowedGitHubProxyURL("https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip", "wkwbk/MiHub") {
 		t.Fatal("expected Xray-core download URL allowed")
 	}
-	if !IsAllowedGitHubProxyURL("https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat", "wkwbk/MiSub") {
+	if !IsAllowedGitHubProxyURL("https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat", "wkwbk/MiHub") {
 		t.Fatal("expected v2ray-rules-dat URL allowed")
 	}
-	if IsAllowedGitHubProxyURL("https://github.com/evil/repo/releases/download/v1/malware.sh", "wkwbk/MiSub") {
+	if IsAllowedGitHubProxyURL("https://github.com/evil/repo/releases/download/v1/malware.sh", "wkwbk/MiHub") {
 		t.Fatal("expected arbitrary third-party repo rejected")
 	}
-	if IsAllowedGitHubProxyURL("http://169.254.169.254/latest/meta-data", "wkwbk/MiSub") {
+	if IsAllowedGitHubProxyURL("http://169.254.169.254/latest/meta-data", "wkwbk/MiHub") {
 		t.Fatal("expected SSRF metadata URL rejected")
 	}
 	forbidRec := httptest.NewRecorder()

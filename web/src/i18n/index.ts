@@ -27,14 +27,14 @@ export interface I18nInstance {
 }
 
 export const DEFAULT_LOCALE = 'zh-CN';
-const LOCALE_STORAGE_KEY = 'misub:locale';
+const LOCALE_STORAGE_KEY = 'mihub:locale';
 export const SUPPORTED_LOCALES: LocaleOption[] = [
   { code: 'zh-CN', label: '简体中文' },
   { code: 'en-US', label: 'English' },
 ];
 
 const supportedCodes = new Set(SUPPORTED_LOCALES.map((item) => item.code));
-const I18N_KEY: InjectionKey<I18nInstance> = Symbol('misub-i18n');
+const I18N_KEY: InjectionKey<I18nInstance> = Symbol('mihub-i18n');
 
 const loadedMessages = shallowRef<Record<string, LocaleMessages>>({
   'zh-CN': zhCN,

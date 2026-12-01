@@ -26,20 +26,19 @@ function hasRealFrontendDist() {
     return false;
   }
   const html = fs.readFileSync(indexPath, 'utf8');
-  return !html.includes('MiSub WebUI Placeholder');
+  return !html.includes('MiHub WebUI Placeholder');
 }
 
 function resolveMasterBinary() {
-  if (process.env.MISUB_E2E_BIN) {
-    const p = path.isAbsolute(process.env.MISUB_E2E_BIN)
-      ? process.env.MISUB_E2E_BIN
-      : path.resolve(REPO_ROOT, process.env.MISUB_E2E_BIN);
+  const envBin = process.env.MIHUB_E2E_BIN;
+  if (envBin) {
+    const p = path.isAbsolute(envBin) ? envBin : path.resolve(REPO_ROOT, envBin);
     if (fs.existsSync(p)) return p;
-    const cwdPath = path.resolve(process.cwd(), process.env.MISUB_E2E_BIN);
+    const cwdPath = path.resolve(process.cwd(), envBin);
     if (fs.existsSync(cwdPath)) return cwdPath;
   }
   const ext = process.platform === 'win32' ? '.exe' : '';
-  const defaultBin = path.join(REPO_ROOT, 'bin', `misub-master${ext}`);
+  const defaultBin = path.join(REPO_ROOT, 'bin', `mihub-master${ext}`);
   if (!fs.existsSync(defaultBin)) {
     const buildArgs = ['run', './scripts/build.go', '-target', 'master', '-out-dir', 'bin'];
     if (hasRealFrontendDist()) {
@@ -47,7 +46,7 @@ function resolveMasterBinary() {
     }
     const res = spawnSync('go', buildArgs, { cwd: REPO_ROOT, stdio: 'inherit' });
     if (res.status !== 0 || !fs.existsSync(defaultBin)) {
-      throw new Error(`Failed to locate or build misub-master binary at ${defaultBin}`);
+      throw new Error(`Failed to locate or build mihub-master binary at ${defaultBin}`);
     }
   }
   return defaultBin;
@@ -88,7 +87,7 @@ async function waitForHealth(baseUrl, child) {
   const deadline = Date.now() + 20_000;
   while (Date.now() < deadline) {
     if (child.exitCode !== null) {
-      throw new Error(`misub-master exited early with code ${child.exitCode}`);
+      throw new Error(`mihub-master exited early with code ${child.exitCode}`);
     }
     try {
       const resp = await fetch(`${baseUrl}/api/public_config`);
@@ -98,7 +97,7 @@ async function waitForHealth(baseUrl, child) {
     }
     await new Promise((r) => setTimeout(r, 100));
   }
-  throw new Error(`Timed out waiting for misub-master at ${baseUrl}`);
+  throw new Error(`Timed out waiting for mihub-master at ${baseUrl}`);
 }
 
 async function seedInitialSettings(baseUrl) {
@@ -132,7 +131,7 @@ async function seedInitialSettings(baseUrl) {
     body: JSON.stringify({
       myToken: 'e2e-default-token',
       profileToken: 'sub',
-      fileName: 'MiSub-E2E',
+      fileName: 'MiHub-E2E',
       enablePublicPage: true,
       allowBrowserSub: true,
       enableAccessLog: false,
@@ -182,7 +181,7 @@ async function stopMaster() {
 
 async function startFreshMaster() {
   await stopMaster();
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'misub-e2e-'));
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mihub-e2e-'));
   const port = await getFreePort();
   const listenAddr = `127.0.0.1:${port}`;
   const baseUrl = `http://${listenAddr}`;

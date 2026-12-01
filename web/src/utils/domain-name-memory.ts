@@ -11,7 +11,7 @@
 
 import { readPreference, removePreference, writePreference } from '@/utils/local-preference.js';
 
-const STORAGE_KEY = 'misub:domainNameMemory';
+const STORAGE_KEY = 'mihub:domainNameMemory';
 const MAX_ENTRIES = 500;
 
 /** 校验载荷：必须是「域名 -> 名称」的普通对象 */

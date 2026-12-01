@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/app"
+	"github.com/wkwbk/MiHub/internal/app"
 )
 
 func startTestMaster(t *testing.T) *app.MasterApp {
@@ -158,7 +158,7 @@ func TestBatch1CRUD_OCC_Settings_Collections_Guestbook_Logs(t *testing.T) {
 		t.Fatalf("expected deleted sub pruned from profile, got %+v", delSub)
 	}
 
-	// 4. Settings save, secret preservation, redaction, X-MiSub-Save-Scope: preferences, rotate_token, reset
+	// 4. Settings save, secret preservation, redaction, X-MiHub-Save-Scope: preferences, rotate_token, reset
 	code, saveSet := doAdminJSON(t, base, http.MethodPatch, "/api/settings", map[string]any{
 		"botToken":     "123456:SECRET_BOT",
 		"chatId":       "999999",
@@ -172,7 +172,7 @@ func TestBatch1CRUD_OCC_Settings_Collections_Guestbook_Logs(t *testing.T) {
 	code, savePref := doAdminJSON(t, base, http.MethodPatch, "/api/settings", map[string]any{
 		"botToken":              "",
 		"dismissedHealthItems":  []string{"item-1"},
-	}, [2]string{"X-MiSub-Save-Scope", "preferences"})
+	}, [2]string{"X-MiHub-Save-Scope", "preferences"})
 	if code != http.StatusOK || savePref["data"].(map[string]any)["hasBotToken"] != true {
 		t.Fatalf("expected blank botToken preserved in preferences save, got %d %+v", code, savePref)
 	}
@@ -298,14 +298,14 @@ func TestBatch1AgentSingleTransactionNodeSync(t *testing.T) {
 		t.Fatalf("expected syncedCount >= 1 on agent user create, got %+v", usrRes)
 	}
 
-	// Verify agent:{inboundId}:{clientId} exists atomically in /api/data misubs
+	// Verify agent:{inboundId}:{clientId} exists atomically in /api/data resources
 	code, dataRes := doAdminJSON(t, base, http.MethodGet, "/api/data", nil)
 	if code != http.StatusOK {
 		t.Fatalf("GET /api/data failed: %d", code)
 	}
-	misubs := dataRes["misubs"].([]any)
+	resources := dataRes["resources"].([]any)
 	foundAgentNode := false
-	for _, raw := range misubs {
+	for _, raw := range resources {
 		m := raw.(map[string]any)
 		if id, _ := m["id"].(string); strings.HasPrefix(id, "agent:"+ibID+":") {
 			foundAgentNode = true
@@ -315,7 +315,7 @@ func TestBatch1AgentSingleTransactionNodeSync(t *testing.T) {
 		}
 	}
 	if !foundAgentNode {
-		t.Fatalf("expected synced agent node in /api/data misubs, got %+v", misubs)
+		t.Fatalf("expected synced agent node in /api/data resources, got %+v", resources)
 	}
 
 	// 4. Delete inbound -> agent node must be atomically removed in the same transaction
@@ -331,7 +331,7 @@ func TestBatch1AgentSingleTransactionNodeSync(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("GET /api/data after delete failed: %d", code)
 	}
-	for _, raw := range dataAfter["misubs"].([]any) {
+	for _, raw := range dataAfter["resources"].([]any) {
 		m := raw.(map[string]any)
 		if id, _ := m["id"].(string); strings.HasPrefix(id, "agent:"+ibID+":") {
 			t.Fatalf("expected stale agent node removed after inbound delete, still found %+v", m)

@@ -2,7 +2,7 @@ import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
 
-const masterTarget = process.env.MISUB_DEV_MASTER_URL || 'http://127.0.0.1:18080';
+const masterTarget = process.env.MIHUB_DEV_MASTER_URL || 'http://127.0.0.1:18080';
 
 export default defineConfig({
   plugins: [vue(), tailwindcss()],

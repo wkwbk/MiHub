@@ -128,7 +128,7 @@ function parseDownloadSettings(settings: Record<string, unknown>): Record<string
       // 声明 REALITY 却没有公钥时，显式清空比继承上行安全：
       // 否则会拿上行公钥握手，表现为“能建立连接但认证必然失败”。
       ds['reality-opts'] = { 'public-key': '' };
-      console.warn('[MiSub] XHTTP downloadSettings security=reality 缺少 publicKey');
+      console.warn('[MiHub] XHTTP downloadSettings security=reality 缺少 publicKey');
     }
   }
 

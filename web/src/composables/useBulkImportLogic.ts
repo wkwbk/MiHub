@@ -7,7 +7,7 @@ import {
 } from '@/core/utils/url-validators.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useDataStore, type NodeRenameUpdate } from '@/stores/useDataStore.js';
-import type { StoreMisubItem } from '@/queries/useAppDataQueries.js';
+import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { cleanNodeUrl, extractNodeName } from '@/lib/utils.js';
 import { generateNodeId, generateSubscriptionId } from '@/core/utils/id.js';
 import { applyItemTags, normalizeTagList } from '@/utils/tags.js';
@@ -23,8 +23,8 @@ import { appendResourcesToProfiles } from '@/utils/profile-assignment.js';
 import { t } from '@/i18n/index.js';
 
 export interface UseBulkImportLogicOptions {
-  addSubscriptionsFromBulk: (subs: StoreMisubItem[]) => unknown | Promise<unknown>;
-  addNodesFromBulk: (nodes: StoreMisubItem[], tags?: string[]) => unknown | Promise<unknown>;
+  addSubscriptionsFromBulk: (subs: StoreResourceItem[]) => unknown | Promise<unknown>;
+  addNodesFromBulk: (nodes: StoreResourceItem[], tags?: string[]) => unknown | Promise<unknown>;
   batchRenameNodes?: (updates: NodeRenameUpdate[], options?: { silent?: boolean }) => unknown | Promise<unknown>;
 }
 
@@ -111,14 +111,14 @@ export function useBulkImportLogic({
         .split('\n')
         .map((line) => cleanNodeUrl(line.trim()))
         .filter(Boolean);
-      const validSubs: StoreMisubItem[] = [];
-      const candidateNodeEntries: Array<IncomingManualNodeEntry<StoreMisubItem>> = [];
+      const validSubs: StoreResourceItem[] = [];
+      const candidateNodeEntries: Array<IncomingManualNodeEntry<StoreResourceItem>> = [];
       let subDuplicateCount = 0;
 
       if (parsedClientNodes.length > 0) {
         parsedClientNodes.forEach((node) => {
           const cleanedUrl = cleanNodeUrl(node.url);
-          const item = applyItemTags<StoreMisubItem>(
+          const item = applyItemTags<StoreResourceItem>(
             {
               id: generateNodeId(),
               name: node.name || t('bulkImport.unnamed'),
@@ -206,7 +206,7 @@ export function useBulkImportLogic({
               typeof nodesOutcome === 'object' &&
               'data' in nodesOutcome &&
               Array.isArray((nodesOutcome as { data?: unknown }).data)
-                ? (nodesOutcome as { data: StoreMisubItem[] }).data
+                ? (nodesOutcome as { data: StoreResourceItem[] }).data
                 : validNodes;
             const createdNodeIds = createdNodes.map((n) => n?.id).filter((id): id is string => Boolean(id));
             const assignRes = await appendResourcesToProfiles(
@@ -246,7 +246,7 @@ export function useBulkImportLogic({
               typeof subsOutcome === 'object' &&
               'data' in subsOutcome &&
               Array.isArray((subsOutcome as { data?: unknown }).data)
-                ? (subsOutcome as { data: StoreMisubItem[] }).data
+                ? (subsOutcome as { data: StoreResourceItem[] }).data
                 : validSubs;
             const createdSubIds = createdSubs.map((s) => s?.id).filter((id): id is string => Boolean(id));
             const assignRes = await appendResourcesToProfiles(

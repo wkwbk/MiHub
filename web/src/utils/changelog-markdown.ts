@@ -17,7 +17,7 @@ function formatInlineMarkdown(rawText: string): string {
     codeTokens.push(
       `<code class="px-1.5 py-0.5 mx-0.5 rounded bg-zinc-200/80 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-mono text-xs">${code}</code>`,
     );
-    return `%%MISUB_CODE_${index}%%`;
+    return `%%MIHUB_CODE_${index}%%`;
   });
 
   const formatted = withPlaceholders
@@ -28,7 +28,7 @@ function formatInlineMarkdown(rawText: string): string {
     .replace(/\*\*([^*]+)\*\*/g, '<strong class="font-semibold text-zinc-900 dark:text-zinc-100">$1</strong>')
     .replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, '$1<em>$2</em>');
 
-  return formatted.replace(/%%MISUB_CODE_(\d+)%%/g, (_, idx: string) => codeTokens[Number(idx)] || '');
+  return formatted.replace(/%%MIHUB_CODE_(\d+)%%/g, (_, idx: string) => codeTokens[Number(idx)] || '');
 }
 
 export function renderChangelogMarkdown(markdown: string | null | undefined): string {

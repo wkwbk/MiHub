@@ -18,7 +18,7 @@ export interface ValidationResult {
 }
 
 /**
- * 复用 @misub/core 纯函数验证 HTTP/HTTPS URL 格式。
+ * 复用 MiHub core 纯函数验证 HTTP/HTTPS URL 格式。
  */
 export function isValidHttpUrl(url: unknown): boolean {
   return isValidHttpUrlString(url);
@@ -32,7 +32,7 @@ function isValidUrl(url: unknown): boolean {
 }
 
 /**
- * 复用 @misub/core 纯函数验证节点URL格式
+ * 复用 MiHub core 纯函数验证节点URL格式
  */
 function isValidNodeUrl(nodeUrl: unknown): boolean {
   return isValidManualNodeUrl(nodeUrl);

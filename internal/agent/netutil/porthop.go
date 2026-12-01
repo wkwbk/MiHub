@@ -8,11 +8,11 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/wkwbk/MiSub-Go/internal/agent/protocol"
-	"github.com/wkwbk/MiSub-Go/internal/agent/sysmon"
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/agent/sysmon"
 )
 
-const portHopTable = "misub_porthop"
+const portHopTable = "mihub_porthop"
 
 // RenderNftPortHopScript builds an atomic nftables DNAT script redirecting Hysteria2
 // UDP port-hopping ranges to each inbound's listening UDP port. Returns "" when empty.
@@ -112,7 +112,7 @@ func SyncPortHopping(rules []protocol.PortHopRule, logs *sysmon.RingLog) {
 	}
 }
 
-// CleanupPortHopping removes the misub_porthop nftables table on Linux.
+// CleanupPortHopping removes the mihub_porthop nftables table on Linux.
 func CleanupPortHopping() {
 	if runtime.GOOS != "linux" {
 		return

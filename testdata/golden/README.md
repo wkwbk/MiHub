@@ -1,6 +1,6 @@
-# MiSub 黄金测试夹具（Golden Fixtures）
+# MiHub 黄金测试夹具（Golden Fixtures）
 
-本目录存放由当前线上 TypeScript 引擎（`@misub/core` 与 `functions/modules/subscription`）直接导出的确定性黄金测试夹具，用于在 **Phase 2 纯 Go 重写期间通过标准 `testing` 包进行 1:1 行为零漂移回归验证**。
+本目录存放由核心订阅与转换引擎（`internal/core` 与 `internal/subscription`）导出的确定性黄金测试夹具，用于通过标准 Go `testing` 包进行 **1:1 行为零漂移回归验证**。
 
 ---
 

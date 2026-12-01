@@ -1,5 +1,5 @@
 import { getProfileShareIdentifier } from '@/core/domain/profile-link.js';
-import type { StoreMisubItem, StoreProfileConfig } from '@/queries/useAppDataQueries.js';
+import type { StoreResourceItem, StoreProfileConfig } from '@/queries/useAppDataQueries.js';
 import { getItemTags } from '@/utils/tags.js';
 
 export type ResourceExportKind = 'subscription' | 'profile';
@@ -45,7 +45,7 @@ export function buildProfileShareUrl(profile: StoreProfileConfig, options: { ori
 }
 
 export function buildSubscriptionsExportPayload(
-  subscriptions: StoreMisubItem[],
+  subscriptions: StoreResourceItem[],
   options: { format: ResourceExportFormat },
 ): ResourceExportResult {
   const { format } = options;
@@ -250,7 +250,7 @@ export function buildResourceExportFilename(
 ): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   const stamp = `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}`;
-  const prefix = kind === 'subscription' ? 'misub-subscriptions' : 'misub-profiles';
+  const prefix = kind === 'subscription' ? 'mihub-subscriptions' : 'mihub-profiles';
   const ext = format === 'csv' ? 'csv' : format === 'json' ? 'json' : 'txt';
   return `${prefix}-${format}-${stamp}.${ext}`;
 }

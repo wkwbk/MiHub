@@ -1,7 +1,7 @@
 import { base64ToUtf8 } from '@/core/utils/base64.js';
 import { applyManualNodeName } from '@/core/node/node-cleaner.js';
 import { decodeV2raynNodeUrl, getV2raynRemarks, isV2raynUrl } from '@/core/protocols/v2rayn-utils.js';
-import type { StoreMisubItem } from '@/queries/useAppDataQueries.js';
+import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import type { NodeRenameUpdate } from '@/stores/useDataStore.js';
 import { cleanNodeUrl, extractNodeName } from '@/lib/utils.js';
 
@@ -175,11 +175,11 @@ export interface ReconciledImportNodesResult<T> {
  * - 全新节点 -> 新增（newItems）
  */
 export function reconcileImportedManualNodes<T extends { url: string; name?: string }>(
-  existingNodes: StoreMisubItem[],
+  existingNodes: StoreResourceItem[],
   incomingEntries: Array<IncomingManualNodeEntry<T>>,
 ): ReconciledImportNodesResult<T> {
-  const existingByExactUrl = new Map<string, StoreMisubItem>();
-  const existingByIdentity = new Map<string, StoreMisubItem>();
+  const existingByExactUrl = new Map<string, StoreResourceItem>();
+  const existingByIdentity = new Map<string, StoreResourceItem>();
 
   for (const node of existingNodes || []) {
     const cleaned = cleanNodeUrl(node?.url || '');

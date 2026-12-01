@@ -16,7 +16,7 @@ export const LoginRequestSchema = z
 
 export const DataResponseSchema = z
   .object({
-    misubs: z.array(z.record(z.string(), z.unknown())),
+    resources: z.array(z.record(z.string(), z.unknown())),
     profiles: z.array(z.record(z.string(), z.unknown())),
     ruleTemplates: z.array(z.record(z.string(), z.unknown())).optional(),
     config: SettingsSchema,

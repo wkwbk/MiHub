@@ -41,7 +41,7 @@ var (
 		"assets": {}, "@vite": {}, "public": {}, "profile": {}, "offline": {},
 		"logout": {}, "auth_debug": {}, "auth_check": {}, "data": {}, "clients": {},
 		"system": {}, "github": {}, "telegram": {}, "test_notification": {},
-		"misubs": {}, "node_count": {}, "fetch_external_url": {},
+		"mihub": {}, "node_count": {}, "fetch_external_url": {},
 		"batch_update_nodes": {}, "subscription_nodes": {}, "debug_subscription": {}, "preview": {},
 	}
 	extraReservedProfileAliases = map[string]struct{}{
@@ -192,12 +192,12 @@ func IsExplicitManualHTTPProxyURL(rawURL string) bool {
 		hasOnlyHTTPProxyQueryParams(parsed.RawQuery)
 }
 
-// IsValidRemoteSubscriptionURL mirrors @misub/core isValidRemoteSubscriptionUrl.
+// IsValidRemoteSubscriptionURL mirrors MiHub core isValidRemoteSubscriptionUrl.
 func IsValidRemoteSubscriptionURL(rawURL string) bool {
 	return IsValidHTTPURL(rawURL) && !IsHTTPProxyNodeURL(rawURL)
 }
 
-// IsValidManualNodeURL mirrors @misub/core isValidManualNodeUrl.
+// IsValidManualNodeURL mirrors MiHub core isValidManualNodeUrl.
 func IsValidManualNodeURL(rawURL string) bool {
 	trimmed := strings.TrimSpace(rawURL)
 	if trimmed == "" {
@@ -609,9 +609,9 @@ func (r *DataRepo) ListManualNodes(ctx context.Context) ([]map[string]any, error
 	return items, nil
 }
 
-// ListRemoteSubscriptions returns merged misubs filtered by IsRemoteSubscriptionRecord, sorted by sortIndex.
+// ListRemoteSubscriptions returns merged resources filtered by IsRemoteSubscriptionRecord, sorted by sortIndex.
 func (r *DataRepo) ListRemoteSubscriptions(ctx context.Context) ([]map[string]any, error) {
-	all, err := r.ListMisubs(ctx)
+	all, err := r.ListResources(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -624,9 +624,9 @@ func (r *DataRepo) ListRemoteSubscriptions(ctx context.Context) ([]map[string]an
 	return out, nil
 }
 
-// ListRemoteManualNodes returns merged misubs filtered by IsManualNodeRecord, sorted by sortIndex.
+// ListRemoteManualNodes returns merged resources filtered by IsManualNodeRecord, sorted by sortIndex.
 func (r *DataRepo) ListRemoteManualNodes(ctx context.Context) ([]map[string]any, error) {
-	all, err := r.ListMisubs(ctx)
+	all, err := r.ListResources(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -639,8 +639,8 @@ func (r *DataRepo) ListRemoteManualNodes(ctx context.Context) ([]map[string]any,
 	return out, nil
 }
 
-// GetMisubByID finds an item by id across `nodes` and `subscriptions` (checking `nodes` first to match merge precedence).
-func (r *DataRepo) GetMisubByID(ctx context.Context, id string) (map[string]any, string, error) {
+// GetResourceByID finds an item by id across `nodes` and `subscriptions` (checking `nodes` first to match merge precedence).
+func (r *DataRepo) GetResourceByID(ctx context.Context, id string) (map[string]any, string, error) {
 	for _, tbl := range []string{"nodes", "subscriptions"} {
 		item, found, err := r.getByIDInTable(ctx, tbl, id)
 		if err != nil {
@@ -671,28 +671,28 @@ func (r *DataRepo) getByIDInTable(ctx context.Context, table, id string) (map[st
 	return item, true, nil
 }
 
-// PutMisub saves an item into either `nodes` or `subscriptions` based on IsManualNodeRecord and removes any duplicate from the opposite table.
-func (r *DataRepo) PutMisub(ctx context.Context, item map[string]any) error {
-	return r.PutManyMisubs(ctx, []map[string]any{item})
+// PutResource saves an item into either `nodes` or `subscriptions` based on IsManualNodeRecord and removes any duplicate from the opposite table.
+func (r *DataRepo) PutResource(ctx context.Context, item map[string]any) error {
+	return r.PutManyResources(ctx, []map[string]any{item})
 }
 
-// PutManyMisubs saves multiple subscription/node items atomically in one transaction.
-func (r *DataRepo) PutManyMisubs(ctx context.Context, items []map[string]any) error {
+// PutManyResources saves multiple subscription/node items atomically in one transaction.
+func (r *DataRepo) PutManyResources(ctx context.Context, items []map[string]any) error {
 	if len(items) == 0 {
 		return nil
 	}
 	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		return r.PutManyMisubsInTx(txCtx, tx, items)
+		return r.PutManyResourcesInTx(txCtx, tx, items)
 	})
 }
 
-// PutManyMisubsInTx saves items inside an already-open transaction.
-func (r *DataRepo) PutManyMisubsInTx(txCtx context.Context, tx *sql.Tx, items []map[string]any) error {
+// PutManyResourcesInTx saves items inside an already-open transaction.
+func (r *DataRepo) PutManyResourcesInTx(txCtx context.Context, tx *sql.Tx, items []map[string]any) error {
 	for _, item := range items {
 		id, _ := item["id"].(string)
 		id = strings.TrimSpace(id)
 		if id == "" {
-			return fmt.Errorf("misub item missing id")
+			return fmt.Errorf("subscription/node item missing id")
 		}
 		raw, cfgVer, err := PrepareEntityForWrite(item)
 		if err != nil {
@@ -724,9 +724,9 @@ func (r *DataRepo) PutManyMisubsInTx(txCtx context.Context, tx *sql.Tx, items []
 	return nil
 }
 
-// CompareAndSwapMisub atomically updates an item in its target table only if COALESCE(config_version,1) == expectedVersion.
+// CompareAndSwapResource atomically updates an item in its target table only if COALESCE(config_version,1) == expectedVersion.
 // Returns (true, updatedItem, nil) on success, (false, latestItemOrNil, nil) on conflict or concurrent deletion.
-func (r *DataRepo) CompareAndSwapMisub(ctx context.Context, id string, expectedVersion int64, item map[string]any) (bool, map[string]any, error) {
+func (r *DataRepo) CompareAndSwapResource(ctx context.Context, id string, expectedVersion int64, item map[string]any) (bool, map[string]any, error) {
 	id = strings.TrimSpace(id)
 	target := "subscriptions"
 	other := "nodes"
@@ -786,15 +786,15 @@ func (r *DataRepo) CompareAndSwapMisub(ctx context.Context, id string, expectedV
 	if err != nil {
 		return false, nil, err
 	}
-	latest, _, err := r.GetMisubByID(ctx, id)
+	latest, _, err := r.GetResourceByID(ctx, id)
 	if err != nil {
 		return updated, nil, err
 	}
 	return updated, latest, nil
 }
 
-// UpdateMisubRuntimeFields updates runtime-only fields in `data` WITHOUT incrementing `config_version`.
-func (r *DataRepo) UpdateMisubRuntimeFields(ctx context.Context, id string, patch map[string]any) error {
+// UpdateResourceRuntimeFields updates runtime-only fields in `data` WITHOUT incrementing `config_version`.
+func (r *DataRepo) UpdateResourceRuntimeFields(ctx context.Context, id string, patch map[string]any) error {
 	if len(patch) == 0 {
 		return nil
 	}
@@ -885,8 +885,8 @@ func (r *DataRepo) BatchUpdateNodeLatency(ctx context.Context, updates []NodeLat
 	})
 }
 
-// DeleteMisubsByIDs removes items from both `subscriptions` and `nodes` and deletes their node caches.
-func (r *DataRepo) DeleteMisubsByIDs(ctx context.Context, ids []string) error {
+// DeleteResourcesByIDs removes items from both `subscriptions` and `nodes` and deletes their node caches.
+func (r *DataRepo) DeleteResourcesByIDs(ctx context.Context, ids []string) error {
 	if len(ids) == 0 {
 		return nil
 	}

@@ -13,14 +13,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/cron"
-	"github.com/wkwbk/MiSub-Go/internal/db"
-	"github.com/wkwbk/MiSub-Go/internal/repo"
+	"github.com/wkwbk/MiHub/internal/cron"
+	"github.com/wkwbk/MiHub/internal/db"
+	"github.com/wkwbk/MiHub/internal/repo"
 )
 
 func setupCronTestEnv(t *testing.T) (*cron.Scheduler, *db.DB, *repo.SettingsRepo, *repo.CacheRepo, *repo.DataRepo, *repo.AccessLogRepo, *repo.ErrorReportRepo) {
 	t.Helper()
-	database, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "misub.db"))
+	database, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "mihub.db"))
 	if err != nil {
 		t.Fatalf("db.Open: %v", err)
 	}
@@ -180,22 +180,22 @@ func TestRunSubscriptionsAndStartStop(t *testing.T) {
 		t.Fatalf("PutJSON settings: %v", err)
 	}
 
-	if err := data.PutMisub(ctx, map[string]any{
+	if err := data.PutResource(ctx, map[string]any{
 		"id":      "sub-auto",
 		"name":    "AutoSub",
 		"url":     upSrv.URL + "/s1",
 		"enabled": true,
 	}); err != nil {
-		t.Fatalf("PutMisub auto: %v", err)
+		t.Fatalf("PutResource auto: %v", err)
 	}
-	if err := data.PutMisub(ctx, map[string]any{
+	if err := data.PutResource(ctx, map[string]any{
 		"id":         "sub-noauto",
 		"name":       "NoAutoSub",
 		"url":        upSrv.URL + "/s2",
 		"enabled":    true,
 		"autoUpdate": false,
 	}); err != nil {
-		t.Fatalf("PutMisub noauto: %v", err)
+		t.Fatalf("PutResource noauto: %v", err)
 	}
 
 	sched.Start(ctx)
@@ -211,9 +211,9 @@ func TestRunSubscriptionsAndStartStop(t *testing.T) {
 	}
 
 	// Verify configVersion remained untouched (1).
-	sub, table, err := data.GetMisubByID(ctx, "sub-auto")
+	sub, table, err := data.GetResourceByID(ctx, "sub-auto")
 	if err != nil || table == "" {
-		t.Fatalf("GetMisubByID: table=%q err=%v", table, err)
+		t.Fatalf("GetResourceByID: table=%q err=%v", table, err)
 	}
 	if ver, _ := repo.ToInt64(sub["configVersion"]); ver > 1 {
 		t.Fatalf("expected configVersion preserved (<=1), got %d", ver)

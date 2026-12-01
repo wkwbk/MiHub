@@ -14,6 +14,16 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+// DefaultFilename is the SQLite database filename inside a data directory.
+const (
+	DefaultFilename = "mihub.db"
+)
+
+// ResolvePath resolves the SQLite database file path under dataDir.
+func ResolvePath(dataDir string) string {
+	return filepath.Join(dataDir, DefaultFilename)
+}
+
 // DB manages a single SQLite database file using a serialized writer pool and a concurrent WAL reader pool.
 type DB struct {
 	Path   string

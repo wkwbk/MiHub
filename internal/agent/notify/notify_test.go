@@ -23,7 +23,7 @@ func TestNotifierTelegramWebhookAndCooldown(t *testing.T) {
 
 	whSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		whCount.Add(1)
-		gotSecret = r.Header.Get("X-MiSub-Secret")
+		gotSecret = r.Header.Get("X-MiHub-Secret")
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer whSrv.Close()

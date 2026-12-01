@@ -39,14 +39,14 @@ describe('buildCustomPagePreviewSrcdoc', () => {
     expect(srcdoc).toContain('data-slot="profiles"');
     expect(srcdoc).toContain('data-slot="guestbook"');
     expect(srcdoc).toContain('data-slot="theme_toggle"');
-    expect(srcdoc).toContain('misub-mock-profiles-grid');
+    expect(srcdoc).toContain('mihub-mock-profiles-grid');
     expect(srcdoc).not.toContain('alert(\'xss\')');
     expect(srcdoc).not.toContain('onclick="alert(1)"');
     expect(srcdoc).not.toContain('onerror="alert(2)"');
     expect(srcdoc).not.toContain('style="background:red"');
-    expect(srcdoc).not.toContain('<header class="misub-preview-header">');
-    expect(srcdoc).not.toContain('<footer class="misub-preview-footer">');
-    expect(srcdoc).toContain('misub-preview-custom-layout');
+    expect(srcdoc).not.toContain('<header class="mihub-preview-header">');
+    expect(srcdoc).not.toContain('<footer class="mihub-preview-footer">');
+    expect(srcdoc).toContain('mihub-preview-custom-layout');
   });
 
   it('escapes </style> sequences in user CSS and respects layout/header/footer toggles', () => {
@@ -63,10 +63,10 @@ describe('buildCustomPagePreviewSrcdoc', () => {
     });
 
     expect(srcdoc).toContain('<html lang="en-US" class="">');
-    expect(srcdoc).toContain('misub-preview-default-layout');
-    expect(srcdoc).toContain('<header class="misub-preview-header">');
-    expect(srcdoc).toContain('<footer class="misub-preview-footer">');
-    expect(srcdoc).toContain('Powered by MiSub');
+    expect(srcdoc).toContain('mihub-preview-default-layout');
+    expect(srcdoc).toContain('<header class="mihub-preview-header">');
+    expect(srcdoc).toContain('<footer class="mihub-preview-footer">');
+    expect(srcdoc).toContain('Powered by MiHub');
     expect(srcdoc).toContain('<\\/style>');
     expect(srcdoc).not.toContain('</style><script>');
   });

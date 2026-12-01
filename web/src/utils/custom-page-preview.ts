@@ -94,28 +94,28 @@ function buildMockProfilesHtml(isZh: boolean): string {
       const tagsHtml = profile.tags
         .map(
           (tag) =>
-            `<span class="misub-mock-tag rounded-md border border-line bg-elevated-card text-fg-muted">${escapeCustomPageText(tag)}</span>`,
+            `<span class="mihub-mock-tag rounded-md border border-line bg-elevated-card text-fg-muted">${escapeCustomPageText(tag)}</span>`,
         )
         .join('');
 
-      return `<div class="group misub-mock-card rounded-md border border-line bg-surface p-5">
-  <div class="misub-mock-card-head">
-    <div class="misub-mock-card-title-wrap">
-      <span class="misub-mock-status-dot"></span>
-      <h3 class="misub-mock-card-title text-fg">${escapeCustomPageText(profile.name)}</h3>
+      return `<div class="group mihub-mock-card rounded-md border border-line bg-surface p-5">
+  <div class="mihub-mock-card-head">
+    <div class="mihub-mock-card-title-wrap">
+      <span class="mihub-mock-status-dot"></span>
+      <h3 class="mihub-mock-card-title text-fg">${escapeCustomPageText(profile.name)}</h3>
     </div>
-    <button type="button" class="misub-mock-icon-btn rounded-md border border-line text-fg-subtle" title="${escapeCustomPageText(qrTitle)}" aria-label="${escapeCustomPageText(qrTitle)}">
+    <button type="button" class="mihub-mock-icon-btn rounded-md border border-line text-fg-subtle" title="${escapeCustomPageText(qrTitle)}" aria-label="${escapeCustomPageText(qrTitle)}">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></svg>
     </button>
   </div>
-  <div class="misub-mock-tags">${tagsHtml}</div>
-  <p class="misub-mock-card-desc text-fg-subtle">${escapeCustomPageText(profile.desc)}</p>
-  <div class="misub-mock-card-actions border-line">
-    <button type="button" class="misub-mock-primary-btn rounded-md bg-accent text-accent-fg">${escapeCustomPageText(quickImportLabel)}</button>
-    <button type="button" class="misub-mock-icon-btn rounded-md border border-line text-fg-subtle" title="${escapeCustomPageText(previewTitle)}">
+  <div class="mihub-mock-tags">${tagsHtml}</div>
+  <p class="mihub-mock-card-desc text-fg-subtle">${escapeCustomPageText(profile.desc)}</p>
+  <div class="mihub-mock-card-actions border-line">
+    <button type="button" class="mihub-mock-primary-btn rounded-md bg-accent text-accent-fg">${escapeCustomPageText(quickImportLabel)}</button>
+    <button type="button" class="mihub-mock-icon-btn rounded-md border border-line text-fg-subtle" title="${escapeCustomPageText(previewTitle)}">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>
     </button>
-    <button type="button" class="misub-mock-icon-btn rounded-md border border-line text-fg-subtle" title="${escapeCustomPageText(copyTitle)}">
+    <button type="button" class="mihub-mock-icon-btn rounded-md border border-line text-fg-subtle" title="${escapeCustomPageText(copyTitle)}">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
     </button>
   </div>
@@ -123,7 +123,7 @@ function buildMockProfilesHtml(isZh: boolean): string {
     })
     .join('');
 
-  return `<div class="misub-mock-profiles-grid">${cards}</div>`;
+  return `<div class="mihub-mock-profiles-grid">${cards}</div>`;
 }
 
 function buildMockAnnouncementHtml(options: CustomPagePreviewOptions, isZh: boolean): string {
@@ -155,13 +155,13 @@ function buildMockAnnouncementHtml(options: CustomPagePreviewOptions, isZh: bool
           ? '#ef4444'
           : '#71717a';
 
-  return `<div class="misub-mock-announcement-wrap">
-  <div class="misub-mock-announcement rounded-md border border-line bg-surface">
-    <div class="misub-mock-announcement-head">
-      <span class="misub-mock-announcement-dot" style="background:${typeDotColor}"></span>
-      <h3 class="misub-mock-announcement-title text-fg">${escapeCustomPageText(title)}</h3>
+  return `<div class="mihub-mock-announcement-wrap">
+  <div class="mihub-mock-announcement rounded-md border border-line bg-surface">
+    <div class="mihub-mock-announcement-head">
+      <span class="mihub-mock-announcement-dot" style="background:${typeDotColor}"></span>
+      <h3 class="mihub-mock-announcement-title text-fg">${escapeCustomPageText(title)}</h3>
     </div>
-    <div class="misub-mock-announcement-body text-fg-muted">${sanitizedBody}</div>
+    <div class="mihub-mock-announcement-body text-fg-muted">${sanitizedBody}</div>
   </div>
 </div>`;
 }
@@ -171,18 +171,18 @@ function buildMockHeroHtml(
   heroTitle2: string,
   siteDescription: string,
 ): string {
-  return `<div class="misub-mock-hero">
-  <h1 class="misub-mock-hero-title">
-    <span class="misub-mock-hero-t1 text-fg">${escapeCustomPageText(siteTitle)}</span>
-    <span class="misub-mock-hero-t2">${escapeCustomPageText(heroTitle2)}</span>
+  return `<div class="mihub-mock-hero">
+  <h1 class="mihub-mock-hero-title">
+    <span class="mihub-mock-hero-t1 text-fg">${escapeCustomPageText(siteTitle)}</span>
+    <span class="mihub-mock-hero-t2">${escapeCustomPageText(heroTitle2)}</span>
   </h1>
-  <p class="misub-mock-hero-desc text-fg-subtle">${escapeCustomPageText(siteDescription)}</p>
+  <p class="mihub-mock-hero-desc text-fg-subtle">${escapeCustomPageText(siteDescription)}</p>
 </div>`;
 }
 
 function buildMockGuestbookHtml(isZh: boolean): string {
   const label = isZh ? '留言反馈' : 'Guestbook';
-  return `<button type="button" class="misub-mock-guestbook-btn rounded-md bg-accent text-accent-fg border border-accent">${escapeCustomPageText(label)}</button>`;
+  return `<button type="button" class="mihub-mock-guestbook-btn rounded-md bg-accent text-accent-fg border border-accent">${escapeCustomPageText(label)}</button>`;
 }
 
 function buildMockThemeToggleHtml(theme: 'light' | 'dark', isZh: boolean): string {
@@ -196,7 +196,7 @@ function buildMockThemeToggleHtml(theme: 'light' | 'dark', isZh: boolean): strin
 
 export function buildCustomPagePreviewSrcdoc(options: CustomPagePreviewOptions): string {
   const isZh = (options.locale || 'zh-CN').toLowerCase().startsWith('zh');
-  const siteTitle = options.siteTitle?.trim() || 'MiSub';
+  const siteTitle = options.siteTitle?.trim() || 'MiHub';
   const heroTitle2 = options.heroTitle2?.trim() || 'Subscription Hub';
   const siteDescription =
     options.siteDescription?.trim() ||
@@ -243,49 +243,49 @@ function buildMockPortalOverviewHtml(portalTitle: string, portalNotice: string, 
   const statusLabel = isZh ? '正常' : 'Active';
 
   const noticeHtml = portalNotice
-    ? `<div class="misub-portal-notice">
+    ? `<div class="mihub-portal-notice">
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--color-primary-500);flex-shrink:0;margin-top:1px"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M22 8c0-2.3-.8-4.3-2-6"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/><path d="M4 2C2.8 3.7 2 5.7 2 8"/></svg>
   <div>${escapeCustomPageText(portalNotice)}</div>
 </div>`
     : '';
 
-  return `<section class="misub-portal-card">
-  <div class="misub-portal-card-head">
+  return `<section class="mihub-portal-card">
+  <div class="mihub-portal-card-head">
     <div style="min-width:0">
-      <h2 class="misub-portal-card-title">${escapeCustomPageText(overviewTitle)}</h2>
-      <p class="misub-portal-card-sub">${escapeCustomPageText(subLabel)}</p>
+      <h2 class="mihub-portal-card-title">${escapeCustomPageText(overviewTitle)}</h2>
+      <p class="mihub-portal-card-sub">${escapeCustomPageText(subLabel)}</p>
     </div>
-    <span class="misub-portal-status-badge">
-      <span class="misub-portal-status-dot"></span>
+    <span class="mihub-portal-status-badge">
+      <span class="mihub-portal-status-dot"></span>
       <span>${escapeCustomPageText(statusLabel)}</span>
     </span>
   </div>
   ${noticeHtml}
-  <div class="misub-portal-stats-grid">
-    <div class="misub-portal-stat-box">
-      <div class="misub-portal-stat-top">
+  <div class="mihub-portal-stats-grid">
+    <div class="mihub-portal-stat-box">
+      <div class="mihub-portal-stat-top">
         <span>${escapeCustomPageText(isZh ? '总剩余流量' : 'Remaining Traffic')}</span>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>
       </div>
-      <div class="misub-portal-stat-value">428.5 GB / 500 GB</div>
-      <div class="misub-portal-progress-track"><div class="misub-portal-progress-fill" style="width:86%"></div></div>
-      <div class="misub-portal-stat-hint">${escapeCustomPageText(isZh ? '已用 71.5 GB · 剩余 86%' : 'Used 71.5 GB · 86% left')}</div>
+      <div class="mihub-portal-stat-value">428.5 GB / 500 GB</div>
+      <div class="mihub-portal-progress-track"><div class="mihub-portal-progress-fill" style="width:86%"></div></div>
+      <div class="mihub-portal-stat-hint">${escapeCustomPageText(isZh ? '已用 71.5 GB · 剩余 86%' : 'Used 71.5 GB · 86% left')}</div>
     </div>
-    <div class="misub-portal-stat-box">
-      <div class="misub-portal-stat-top">
+    <div class="mihub-portal-stat-box">
+      <div class="mihub-portal-stat-top">
         <span>${escapeCustomPageText(isZh ? '最近过期时间' : 'Nearest Expiration')}</span>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></svg>
       </div>
-      <div class="misub-portal-stat-value">2027-01-01</div>
-      <div class="misub-portal-stat-hint">${escapeCustomPageText(isZh ? `当前状态：${statusLabel}` : `Status: ${statusLabel}`)}</div>
+      <div class="mihub-portal-stat-value">2027-01-01</div>
+      <div class="mihub-portal-stat-hint">${escapeCustomPageText(isZh ? `当前状态：${statusLabel}` : `Status: ${statusLabel}`)}</div>
     </div>
-    <div class="misub-portal-stat-box">
-      <div class="misub-portal-stat-top">
+    <div class="mihub-portal-stat-box">
+      <div class="mihub-portal-stat-top">
         <span>${escapeCustomPageText(isZh ? '当前可用节点数' : 'Available Nodes')}</span>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/></svg>
       </div>
-      <div class="misub-portal-stat-value">68</div>
-      <div class="misub-portal-stat-hint">${escapeCustomPageText(isZh ? '已排除信息展示虚拟节点' : 'Excludes virtual info nodes')}</div>
+      <div class="mihub-portal-stat-value">68</div>
+      <div class="mihub-portal-stat-hint">${escapeCustomPageText(isZh ? '已排除信息展示虚拟节点' : 'Excludes virtual info nodes')}</div>
     </div>
   </div>
 </section>`;
@@ -299,30 +299,30 @@ function buildMockPortalQuickImportHtml(isZh: boolean): string {
   const mockQrSvg =
     '<svg width="96" height="96" viewBox="0 0 29 29" shape-rendering="crispEdges"><rect width="29" height="29" fill="#ffffff"/><path fill="#111111" d="M1 1h7v7H1zM2 2v5h5V2zM3 3h3v3H3zM21 1h7v7h-7zM22 2v5h5V2zM23 3h3v3h-3zM1 21h7v7H1zM2 22v5h5v-5zM3 23h3v3H3zM10 2h2v2h-2zM14 2h3v2h-3zM10 6h2v2h-2zM14 6h4v2h-4zM2 10h2v3H2zM6 10h3v2H6zM11 10h3v3h-3zM16 10h2v2h-2zM20 10h3v2h-3zM25 10h3v3h-3zM2 15h4v2H2zM8 14h2v3H8zM12 15h2v2h-2zM16 14h4v3h-4zM22 15h2v2h-2zM26 15h2v3h-2zM10 19h3v2h-3zM15 19h2v3h-2zM19 19h3v2h-3zM24 20h4v2h-4zM10 23h2v4h-2zM14 23h4v2h-4zM20 23h2v5h-2zM24 24h3v4h-3z"/></svg>';
 
-  return `<section class="misub-portal-card">
-  <div class="misub-portal-quick-grid">
-    <div class="misub-portal-quick-left">
+  return `<section class="mihub-portal-card">
+  <div class="mihub-portal-quick-grid">
+    <div class="mihub-portal-quick-left">
       <div>
-        <h2 class="misub-portal-card-title">${escapeCustomPageText(isZh ? '快捷接入' : 'Quick Import')}</h2>
-        <p class="misub-portal-card-sub">${escapeCustomPageText(
+        <h2 class="mihub-portal-card-title">${escapeCustomPageText(isZh ? '快捷接入' : 'Quick Import')}</h2>
+        <p class="mihub-portal-card-sub">${escapeCustomPageText(
           isZh
             ? '复制订阅链接或点击下方客户端快捷导入，也可通过代理客户端直接拉取本链接。'
             : 'Copy the subscription URL, scan the QR code, or launch a client directly.',
         )}</p>
       </div>
-      <div class="misub-portal-url-row">
-        <input class="misub-portal-url-input" type="text" readonly value="https://example.com/sub/token/vip" />
-        <button type="button" class="misub-portal-primary-btn">${copyIcon}<span>${escapeCustomPageText(isZh ? '复制链接' : 'Copy URL')}</span></button>
+      <div class="mihub-portal-url-row">
+        <input class="mihub-portal-url-input" type="text" readonly value="https://example.com/sub/token/vip" />
+        <button type="button" class="mihub-portal-primary-btn">${copyIcon}<span>${escapeCustomPageText(isZh ? '复制链接' : 'Copy URL')}</span></button>
       </div>
-      <div class="misub-portal-import-links">
-        <span class="misub-portal-client-btn">${linkIcon}<span>${escapeCustomPageText(isZh ? '导入 Clash Verge' : 'Import Clash Verge')}</span></span>
-        <span class="misub-portal-client-btn">${linkIcon}<span>${escapeCustomPageText(isZh ? '导入 Mihomo' : 'Import Mihomo')}</span></span>
-        <span class="misub-portal-client-btn">${linkIcon}<span>${escapeCustomPageText(isZh ? '导入 Shadowrocket' : 'Import Shadowrocket')}</span></span>
+      <div class="mihub-portal-import-links">
+        <span class="mihub-portal-client-btn">${linkIcon}<span>${escapeCustomPageText(isZh ? '导入 Clash Verge' : 'Import Clash Verge')}</span></span>
+        <span class="mihub-portal-client-btn">${linkIcon}<span>${escapeCustomPageText(isZh ? '导入 Mihomo' : 'Import Mihomo')}</span></span>
+        <span class="mihub-portal-client-btn">${linkIcon}<span>${escapeCustomPageText(isZh ? '导入 Shadowrocket' : 'Import Shadowrocket')}</span></span>
       </div>
     </div>
-    <div class="misub-portal-qr-panel">
-      <div class="misub-portal-qr-inner">${mockQrSvg}</div>
-      <span class="misub-portal-qr-caption">${escapeCustomPageText(isZh ? '扫码导入客户端' : 'Scan QR to Import')}</span>
+    <div class="mihub-portal-qr-panel">
+      <div class="mihub-portal-qr-inner">${mockQrSvg}</div>
+      <span class="mihub-portal-qr-caption">${escapeCustomPageText(isZh ? '扫码导入客户端' : 'Scan QR to Import')}</span>
     </div>
   </div>
 </section>`;
@@ -345,61 +345,61 @@ function buildMockPortalMultiSocksHtml(startPort: number, listen: string, isZh: 
     .map(
       (r) =>
         `<tr>
-          <td class="misub-portal-mono-bold">${r.port}</td>
-          <td class="misub-portal-mono-muted">${escapeCustomPageText(r.listen)}</td>
-          <td><span class="misub-portal-table-tag">SOCKS5</span></td>
+          <td class="mihub-portal-mono-bold">${r.port}</td>
+          <td class="mihub-portal-mono-muted">${escapeCustomPageText(r.listen)}</td>
+          <td><span class="mihub-portal-table-tag">SOCKS5</span></td>
           <td style="color:var(--fg)">${escapeCustomPageText(r.name)}</td>
-          <td><span class="misub-portal-table-tag">${escapeCustomPageText(r.region)}</span></td>
-          <td style="text-align:right"><span class="misub-portal-row-copy-btn">${copyIcon}<span>${escapeCustomPageText(`${r.listen}:${r.port}`)}</span></span></td>
+          <td><span class="mihub-portal-table-tag">${escapeCustomPageText(r.region)}</span></td>
+          <td style="text-align:right"><span class="mihub-portal-row-copy-btn">${copyIcon}<span>${escapeCustomPageText(`${r.listen}:${r.port}`)}</span></span></td>
         </tr>`,
     )
     .join('');
 
-  return `<section class="misub-portal-card">
-  <div class="misub-portal-card-head">
+  return `<section class="mihub-portal-card">
+  <div class="mihub-portal-card-head">
     <div style="min-width:0">
-      <h2 class="misub-portal-card-title">${escapeCustomPageText(isZh ? '多端口 SOCKS5 映射表' : 'Multi-Port SOCKS5 Mapping')}</h2>
-      <p class="misub-portal-card-sub">${escapeCustomPageText(
+      <h2 class="mihub-portal-card-title">${escapeCustomPageText(isZh ? '多端口 SOCKS5 映射表' : 'Multi-Port SOCKS5 Mapping')}</h2>
+      <p class="mihub-portal-card-sub">${escapeCustomPageText(
         isZh ? '每个本地端口确定性绑定到一个出站节点，与 Mihomo listeners 配置一致。' : 'Deterministic local port bindings matching Mihomo listeners configuration.',
       )}</p>
     </div>
-    <div class="misub-portal-action-group">
-      <button type="button" class="misub-portal-secondary-btn">${copyIcon}<span>${escapeCustomPageText(isZh ? '复制全部（IP:Port）' : 'Copy All (IP:Port)')}</span></button>
-      <button type="button" class="misub-portal-primary-btn">${downloadIcon}<span>${escapeCustomPageText(isZh ? '导出指纹浏览器 CSV' : 'Export Browser CSV')}</span></button>
+    <div class="mihub-portal-action-group">
+      <button type="button" class="mihub-portal-secondary-btn">${copyIcon}<span>${escapeCustomPageText(isZh ? '复制全部（IP:Port）' : 'Copy All (IP:Port)')}</span></button>
+      <button type="button" class="mihub-portal-primary-btn">${downloadIcon}<span>${escapeCustomPageText(isZh ? '导出指纹浏览器 CSV' : 'Export Browser CSV')}</span></button>
     </div>
   </div>
 
-  <div class="misub-portal-meta-strip">
-    <div class="misub-portal-meta-cell">
-      <span class="misub-portal-meta-label">${escapeCustomPageText(isZh ? '已映射端口：' : 'Mapped ports:')}</span>
-      <span class="misub-portal-meta-val">3</span>
+  <div class="mihub-portal-meta-strip">
+    <div class="mihub-portal-meta-cell">
+      <span class="mihub-portal-meta-label">${escapeCustomPageText(isZh ? '已映射端口：' : 'Mapped ports:')}</span>
+      <span class="mihub-portal-meta-val">3</span>
     </div>
-    <div class="misub-portal-meta-cell">
-      <span class="misub-portal-meta-label">${escapeCustomPageText(isZh ? '端口区间：' : 'Port range:')}</span>
-      <span class="misub-portal-meta-val">${startPort} - ${startPort + 2}</span>
+    <div class="mihub-portal-meta-cell">
+      <span class="mihub-portal-meta-label">${escapeCustomPageText(isZh ? '端口区间：' : 'Port range:')}</span>
+      <span class="mihub-portal-meta-val">${startPort} - ${startPort + 2}</span>
     </div>
-    <div class="misub-portal-meta-cell">
-      <span class="misub-portal-meta-label">${escapeCustomPageText(isZh ? '监听地址：' : 'Listen:')}</span>
-      <span class="misub-portal-meta-val">${escapeCustomPageText(listen)}</span>
+    <div class="mihub-portal-meta-cell">
+      <span class="mihub-portal-meta-label">${escapeCustomPageText(isZh ? '监听地址：' : 'Listen:')}</span>
+      <span class="mihub-portal-meta-val">${escapeCustomPageText(listen)}</span>
     </div>
-    <div class="misub-portal-meta-cell">
-      <span class="misub-portal-meta-label">${escapeCustomPageText(isZh ? '鉴权：' : 'Auth:')}</span>
-      <span class="misub-portal-meta-val">${escapeCustomPageText(isZh ? '无密码' : 'None')}</span>
+    <div class="mihub-portal-meta-cell">
+      <span class="mihub-portal-meta-label">${escapeCustomPageText(isZh ? '鉴权：' : 'Auth:')}</span>
+      <span class="mihub-portal-meta-val">${escapeCustomPageText(isZh ? '无密码' : 'None')}</span>
     </div>
   </div>
 
-  <div class="misub-portal-search-row">
-    <div class="misub-portal-search-box">
-      <span class="misub-portal-search-icon">${searchIcon}</span>
-      <input class="misub-portal-search-input" type="search" readonly placeholder="${escapeCustomPageText(
+  <div class="mihub-portal-search-row">
+    <div class="mihub-portal-search-box">
+      <span class="mihub-portal-search-icon">${searchIcon}</span>
+      <input class="mihub-portal-search-input" type="search" readonly placeholder="${escapeCustomPageText(
         isZh ? '按节点名称、地区、国家代码或端口号实时搜索过滤...' : 'Filter by node name, region, country code, or port...',
       )}" />
     </div>
-    <span class="misub-portal-filter-count">3 / 3</span>
+    <span class="mihub-portal-filter-count">3 / 3</span>
   </div>
 
-  <div class="misub-portal-table-wrap">
-    <table class="misub-portal-table">
+  <div class="mihub-portal-table-wrap">
+    <table class="mihub-portal-table">
       <thead>
         <tr>
           <th>${escapeCustomPageText(isZh ? '本地端口' : 'Local Port')}</th>
@@ -514,14 +514,14 @@ function assemblePreviewHtml(params: {
   );
 
   const headerHtml = !hideHeader
-    ? `<header class="misub-preview-header">
-  <div class="misub-preview-header-inner">
+    ? `<header class="mihub-preview-header">
+  <div class="mihub-preview-header-inner">
     ${
       hideBranding
-        ? '<span class="misub-preview-header-spacer"></span>'
-        : `<span class="misub-preview-brand"><span class="misub-preview-brand-dot"></span>${escapeCustomPageText(headerTitle)}</span>`
+        ? '<span class="mihub-preview-header-spacer"></span>'
+        : `<span class="mihub-preview-brand"><span class="mihub-preview-brand-dot"></span>${escapeCustomPageText(headerTitle)}</span>`
     }
-    <nav class="misub-preview-nav">
+    <nav class="mihub-preview-nav">
       <span>${escapeCustomPageText(navLabels[0])}</span>
       <span>${escapeCustomPageText(navLabels[1])}</span>
     </nav>
@@ -530,11 +530,11 @@ function assemblePreviewHtml(params: {
     : '';
 
   const footerHtml = !hideFooter
-    ? `<footer class="misub-preview-footer">
+    ? `<footer class="mihub-preview-footer">
   <span>${
     hideBranding
       ? escapeCustomPageText(isZh ? '公开订阅服务' : 'Subscription Service')
-      : `Powered by MiSub · v${escapeCustomPageText(version || '1.0.0')}`
+      : `Powered by MiHub · v${escapeCustomPageText(version || '1.0.0')}`
   }</span>
 </footer>`
     : '';
@@ -548,7 +548,7 @@ function assemblePreviewHtml(params: {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<style data-misub-preview-base="true">
+<style data-mihub-preview-base="true">
 :root {
   --canvas: #f4f4f4;
   --surface: #ffffff;
@@ -574,7 +574,7 @@ function assemblePreviewHtml(params: {
   --font-display: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --misub-radius-md: 0.375rem;
+  --mihub-radius-md: 0.375rem;
   --shadow-card: 0 0 13px rgba(0, 0, 0, 0.11);
 }
 html.dark {
@@ -608,16 +608,16 @@ html, body {
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
 }
-.misub-preview-shell {
+.mihub-preview-shell {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
 }
-.misub-preview-header {
+.mihub-preview-header {
   border-bottom: 1px solid var(--line);
   background: var(--surface);
 }
-.misub-preview-header-inner {
+.mihub-preview-header-inner {
   max-width: 1280px;
   margin: 0 auto;
   padding: 12px 24px;
@@ -626,39 +626,39 @@ html, body {
   justify-content: space-between;
   font-size: 13px;
 }
-.misub-preview-brand {
+.mihub-preview-brand {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   font-weight: 600;
   color: var(--fg);
 }
-.misub-preview-brand-dot {
+.mihub-preview-brand-dot {
   width: 8px;
   height: 8px;
   border-radius: 9999px;
   background: var(--color-primary-500);
 }
-.misub-preview-nav {
+.mihub-preview-nav {
   display: flex;
   gap: 16px;
   color: var(--fg-muted);
   font-size: 12px;
 }
-.misub-preview-main {
+.mihub-preview-main {
   flex: 1;
   width: 100%;
 }
-.misub-preview-default-layout {
+.mihub-preview-default-layout {
   max-width: 1280px;
   margin: 0 auto;
   padding: 32px 24px;
 }
-.misub-preview-custom-layout {
+.mihub-preview-custom-layout {
   width: 100%;
   min-height: 100%;
 }
-.misub-preview-footer {
+.mihub-preview-footer {
   border-top: 1px solid var(--line);
   padding: 16px 24px;
   text-align: center;
@@ -671,7 +671,7 @@ html, body {
 [data-slot]:empty { min-height: 0; }
 
 /* Built-in mock slot component defaults matching Tailwind utility classes */
-.rounded-md { border-radius: var(--misub-radius-md); }
+.rounded-md { border-radius: var(--mihub-radius-md); }
 .border { border-width: 1px; border-style: solid; }
 .border-line { border-color: var(--line); }
 .bg-surface { background-color: var(--surface); }
@@ -683,44 +683,44 @@ html, body {
 .text-fg-subtle { color: var(--fg-subtle); }
 .p-5 { padding: 1.25rem; }
 
-.misub-mock-profiles-grid {
+.mihub-mock-profiles-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1rem;
   width: 100%;
 }
 @media (max-width: 960px) {
-  .misub-mock-profiles-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mihub-mock-profiles-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
-  .misub-mock-profiles-grid { grid-template-columns: 1fr; }
+  .mihub-mock-profiles-grid { grid-template-columns: 1fr; }
 }
-.misub-mock-card {
+.mihub-mock-card {
   display: flex;
   flex-direction: column;
   gap: 10px;
   box-shadow: var(--shadow-card);
 }
-.misub-mock-card-head {
+.mihub-mock-card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
-.misub-mock-card-title-wrap {
+.mihub-mock-card-title-wrap {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
 }
-.misub-mock-status-dot {
+.mihub-mock-status-dot {
   width: 6px;
   height: 6px;
   border-radius: 9999px;
   background: #10b981;
   flex-shrink: 0;
 }
-.misub-mock-card-title {
+.mihub-mock-card-title {
   margin: 0;
   font-size: 15px;
   font-weight: 600;
@@ -728,23 +728,23 @@ html, body {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.misub-mock-tags {
+.mihub-mock-tags {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
-.misub-mock-tag {
+.mihub-mock-tag {
   padding: 2px 6px;
   font-size: 11px;
   font-weight: 500;
 }
-.misub-mock-card-desc {
+.mihub-mock-card-desc {
   margin: 0;
   font-size: 12px;
   line-height: 1.6;
   flex: 1;
 }
-.misub-mock-card-actions {
+.mihub-mock-card-actions {
   margin-top: auto;
   padding-top: 12px;
   border-top-width: 1px;
@@ -753,7 +753,7 @@ html, body {
   align-items: center;
   gap: 8px;
 }
-.misub-mock-primary-btn {
+.mihub-mock-primary-btn {
   flex: 1;
   padding: 8px 12px;
   border: 1px solid var(--accent);
@@ -761,7 +761,7 @@ html, body {
   font-weight: 500;
   cursor: pointer;
 }
-.misub-mock-icon-btn {
+.mihub-mock-icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -769,44 +769,44 @@ html, body {
   background: transparent;
   cursor: pointer;
 }
-.misub-mock-announcement {
+.mihub-mock-announcement {
   padding: 16px 20px;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-.misub-mock-announcement-head {
+.mihub-mock-announcement-head {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.misub-mock-announcement-dot {
+.mihub-mock-announcement-dot {
   width: 6px;
   height: 6px;
   border-radius: 9999px;
   flex-shrink: 0;
 }
-.misub-mock-announcement-title {
+.mihub-mock-announcement-title {
   margin: 0;
   font-size: 14px;
   font-weight: 600;
 }
-.misub-mock-announcement-body {
+.mihub-mock-announcement-body {
   padding-left: 14px;
   font-size: 12px;
   line-height: 1.65;
 }
-.misub-mock-hero {
+.mihub-mock-hero {
   padding: 28px 16px;
 }
-.misub-mock-hero-title {
+.mihub-mock-hero-title {
   margin: 0 0 16px;
   font-size: clamp(28px, 5vw, 52px);
   font-weight: 900;
   line-height: 1.1;
 }
-.misub-mock-hero-t1 { display: block; }
-.misub-mock-hero-t2 {
+.mihub-mock-hero-t1 { display: block; }
+.mihub-mock-hero-t2 {
   display: block;
   margin-top: 6px;
   font-size: 0.72em;
@@ -815,13 +815,13 @@ html, body {
   background-clip: text;
   color: transparent;
 }
-.misub-mock-hero-desc {
+.mihub-mock-hero-desc {
   margin: 0;
   font-size: 14px;
   line-height: 1.65;
   max-width: 64ch;
 }
-.misub-mock-guestbook-btn {
+.mihub-mock-guestbook-btn {
   padding: 10px 20px;
   font-size: 13px;
   font-weight: 500;
@@ -836,7 +836,7 @@ html, body {
 }
 
 /* Mock Portal Slot Cards aligned 1:1 with SubscriptionPortalView components */
-.misub-portal-card {
+.mihub-portal-card {
   border-radius: 8px;
   border: 1px solid var(--line);
   background: var(--surface);
@@ -846,26 +846,26 @@ html, body {
   flex-direction: column;
   gap: 16px;
 }
-.misub-portal-card-head {
+.mihub-portal-card-head {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
 }
-.misub-portal-card-title {
+.mihub-portal-card-title {
   margin: 0;
   font-size: 14px;
   font-weight: 600;
   color: var(--fg);
   letter-spacing: -0.01em;
 }
-.misub-portal-card-sub {
+.mihub-portal-card-sub {
   margin: 4px 0 0;
   font-size: 12px;
   color: var(--fg-muted);
 }
-.misub-portal-status-badge {
+.mihub-portal-status-badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -878,13 +878,13 @@ html, body {
   font-weight: 500;
   flex-shrink: 0;
 }
-.misub-portal-status-dot {
+.mihub-portal-status-dot {
   width: 6px;
   height: 6px;
   border-radius: 9999px;
   background: #10b981;
 }
-.misub-portal-notice {
+.mihub-portal-notice {
   display: flex;
   align-items: flex-start;
   gap: 10px;
@@ -896,12 +896,12 @@ html, body {
   line-height: 1.6;
   color: var(--fg);
 }
-.misub-portal-stats-grid {
+.mihub-portal-stats-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
-.misub-portal-stat-box {
+.mihub-portal-stat-box {
   border-radius: 6px;
   border: 1px solid var(--line);
   background: var(--inset);
@@ -910,7 +910,7 @@ html, body {
   flex-direction: column;
   gap: 8px;
 }
-.misub-portal-stat-top {
+.mihub-portal-stat-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -918,46 +918,46 @@ html, body {
   font-size: 12px;
   color: var(--fg-muted);
 }
-.misub-portal-stat-value {
+.mihub-portal-stat-value {
   font-size: 16px;
   font-weight: 600;
   font-family: var(--font-mono);
   color: var(--fg);
 }
-.misub-portal-progress-track {
+.mihub-portal-progress-track {
   height: 6px;
   width: 100%;
   border-radius: 9999px;
   background: var(--active);
   overflow: hidden;
 }
-.misub-portal-progress-fill {
+.mihub-portal-progress-fill {
   height: 100%;
   border-radius: 9999px;
   background: #10b981;
 }
-.misub-portal-stat-hint {
+.mihub-portal-stat-hint {
   font-size: 11px;
   color: var(--fg-subtle);
 }
-.misub-portal-quick-grid {
+.mihub-portal-quick-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 156px;
   gap: 16px;
   align-items: stretch;
 }
-.misub-portal-quick-left {
+.mihub-portal-quick-left {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 12px;
   min-width: 0;
 }
-.misub-portal-url-row {
+.mihub-portal-url-row {
   display: flex;
   gap: 8px;
 }
-.misub-portal-url-input {
+.mihub-portal-url-input {
   flex: 1;
   min-width: 0;
   padding: 8px 12px;
@@ -968,13 +968,13 @@ html, body {
   font-family: var(--font-mono);
   font-size: 12px;
 }
-.misub-portal-import-links,
-.misub-portal-action-group {
+.mihub-portal-import-links,
+.mihub-portal-action-group {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
-.misub-portal-primary-btn {
+.mihub-portal-primary-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -989,8 +989,8 @@ html, body {
   white-space: nowrap;
   cursor: pointer;
 }
-.misub-portal-secondary-btn,
-.misub-portal-client-btn {
+.mihub-portal-secondary-btn,
+.mihub-portal-client-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1004,7 +1004,7 @@ html, body {
   font-weight: 500;
   white-space: nowrap;
 }
-.misub-portal-qr-panel {
+.mihub-portal-qr-panel {
   border-radius: 6px;
   border: 1px solid var(--line);
   background: var(--inset);
@@ -1015,7 +1015,7 @@ html, body {
   justify-content: center;
   gap: 6px;
 }
-.misub-portal-qr-inner {
+.mihub-portal-qr-inner {
   width: 112px;
   height: 112px;
   padding: 8px;
@@ -1025,19 +1025,19 @@ html, body {
   align-items: center;
   justify-content: center;
 }
-.misub-portal-qr-caption {
+.mihub-portal-qr-caption {
   font-size: 11px;
   font-weight: 500;
   color: var(--fg-muted);
 }
-.misub-portal-meta-strip {
+.mihub-portal-meta-strip {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   border-radius: 6px;
   border: 1px solid var(--line);
   background: var(--inset);
 }
-.misub-portal-meta-cell {
+.mihub-portal-meta-cell {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1045,20 +1045,20 @@ html, body {
   padding: 8px 12px;
   border-left: 1px solid var(--line);
 }
-.misub-portal-meta-cell:first-child { border-left: 0; }
-.misub-portal-meta-label { font-size: 11px; color: var(--fg-muted); }
-.misub-portal-meta-val { font-size: 12px; font-weight: 600; font-family: var(--font-mono); color: var(--fg); }
-.misub-portal-search-row {
+.mihub-portal-meta-cell:first-child { border-left: 0; }
+.mihub-portal-meta-label { font-size: 11px; color: var(--fg-muted); }
+.mihub-portal-meta-val { font-size: 12px; font-weight: 600; font-family: var(--font-mono); color: var(--fg); }
+.mihub-portal-search-row {
   display: flex;
   align-items: center;
   gap: 12px;
 }
-.misub-portal-search-box {
+.mihub-portal-search-box {
   position: relative;
   flex: 1;
   min-width: 0;
 }
-.misub-portal-search-icon {
+.mihub-portal-search-icon {
   position: absolute;
   left: 11px;
   top: 50%;
@@ -1066,7 +1066,7 @@ html, body {
   color: var(--fg-subtle);
   display: inline-flex;
 }
-.misub-portal-search-input {
+.mihub-portal-search-input {
   width: 100%;
   padding: 8px 12px 8px 32px;
   border-radius: 6px;
@@ -1075,39 +1075,39 @@ html, body {
   color: var(--fg);
   font-size: 12px;
 }
-.misub-portal-filter-count {
+.mihub-portal-filter-count {
   font-family: var(--font-mono);
   font-size: 12px;
   color: var(--fg-muted);
   white-space: nowrap;
 }
-.misub-portal-table-wrap {
+.mihub-portal-table-wrap {
   overflow-x: auto;
   border-radius: 6px;
   border: 1px solid var(--line);
 }
-.misub-portal-table {
+.mihub-portal-table {
   width: 100%;
   border-collapse: collapse;
   text-align: left;
   font-size: 12px;
 }
-.misub-portal-table thead tr {
+.mihub-portal-table thead tr {
   background: var(--inset);
   border-bottom: 1px solid var(--line);
   font-size: 11px;
   color: var(--fg-muted);
 }
-.misub-portal-table th,
-.misub-portal-table td {
+.mihub-portal-table th,
+.mihub-portal-table td {
   padding: 10px 12px;
   white-space: nowrap;
 }
-.misub-portal-table tbody tr { border-bottom: 1px solid var(--line); }
-.misub-portal-table tbody tr:last-child { border-bottom: 0; }
-.misub-portal-mono-bold { font-family: var(--font-mono); font-weight: 600; color: var(--fg); }
-.misub-portal-mono-muted { font-family: var(--font-mono); color: var(--fg-muted); }
-.misub-portal-table-tag {
+.mihub-portal-table tbody tr { border-bottom: 1px solid var(--line); }
+.mihub-portal-table tbody tr:last-child { border-bottom: 0; }
+.mihub-portal-mono-bold { font-family: var(--font-mono); font-weight: 600; color: var(--fg); }
+.mihub-portal-mono-muted { font-family: var(--font-mono); color: var(--fg-muted); }
+.mihub-portal-table-tag {
   display: inline-block;
   padding: 2px 8px;
   border-radius: 4px;
@@ -1116,7 +1116,7 @@ html, body {
   font-size: 11px;
   color: var(--fg-muted);
 }
-.misub-portal-row-copy-btn {
+.mihub-portal-row-copy-btn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -1129,15 +1129,15 @@ html, body {
   color: var(--fg);
 }
 @media (max-width: 720px) {
-  .misub-portal-stats-grid { grid-template-columns: 1fr; }
-  .misub-portal-quick-grid { grid-template-columns: 1fr; }
-  .misub-portal-qr-panel { max-width: 168px; margin: 0 auto; }
-  .misub-portal-meta-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .misub-portal-meta-cell:nth-child(odd) { border-left: 0; }
-  .misub-portal-meta-cell:nth-child(n+3) { border-top: 1px solid var(--line); }
+  .mihub-portal-stats-grid { grid-template-columns: 1fr; }
+  .mihub-portal-quick-grid { grid-template-columns: 1fr; }
+  .mihub-portal-qr-panel { max-width: 168px; margin: 0 auto; }
+  .mihub-portal-meta-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mihub-portal-meta-cell:nth-child(odd) { border-left: 0; }
+  .mihub-portal-meta-cell:nth-child(n+3) { border-top: 1px solid var(--line); }
 }
 @media (max-width: 520px) {
-  .misub-portal-url-row { flex-direction: column; }
+  .mihub-portal-url-row { flex-direction: column; }
 }
 </style>
 <style data-custom-page-preview="true">
@@ -1145,9 +1145,9 @@ ${safeCss}
 </style>
 </head>
 <body>
-<div class="misub-preview-shell">
+<div class="mihub-preview-shell">
 ${headerHtml}
-<main class="misub-preview-main ${useDefaultLayout ? 'misub-preview-default-layout' : 'misub-preview-custom-layout'}">
+<main class="mihub-preview-main ${useDefaultLayout ? 'mihub-preview-default-layout' : 'mihub-preview-custom-layout'}">
   <div class="custom-public-renderer">
     <div class="custom-html-container">${populatedHtml}</div>
   </div>

@@ -117,7 +117,7 @@ async function deleteHost(h: HostOverrideSpec) {
           {{ hosts.length === 0 ? '尚未配置外部端点覆写 (Hosts)' : '没有符合条件的端点覆写' }}
         </p>
         <p class="text-xs text-fg-muted leading-relaxed">
-          在不改动服务器实际监听端口的前提下，为一个或多个入站绑定 Cloudflare CDN 优选 IP 列表、中转入口域名、自定义端口与 SNI/Host/Path，自动生成多条节点并同步至 MiSub 订阅池。
+          在不改动服务器实际监听端口的前提下，为一个或多个入站绑定 Cloudflare CDN 优选 IP 列表、中转入口域名、自定义端口与 SNI/Host/Path，自动生成多条节点并同步至 MiHub 订阅池。
         </p>
       </div>
       <button

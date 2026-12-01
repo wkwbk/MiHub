@@ -4,7 +4,7 @@ import { isValidRemoteSubscriptionUrl } from '@/core/utils/url-validators.js';
 import { sanitizeCustomHeaders, sanitizeCustomUserAgent } from '@/core/utils/custom-headers.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useDataStore, type MutationResult, type RecordConflictBannerModel, type RecordPatchOptions } from '@/stores/useDataStore.js';
-import type { StoreMisubItem } from '@/queries/useAppDataQueries.js';
+import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { applyItemTags, getItemTags } from '@/utils/tags.js';
 import { generateSubscriptionId } from '@/core/utils/id.js';
 import { appendResourcesToProfiles } from '@/utils/profile-assignment.js';
@@ -12,20 +12,20 @@ import { t } from '@/i18n/index.js';
 
 export interface UseSubscriptionFormsOptions {
   addSubscription: (
-    sub: StoreMisubItem,
+    sub: StoreResourceItem,
     options?: { skipInitialFetch?: boolean },
-  ) => Promise<MutationResult<StoreMisubItem>>;
+  ) => Promise<MutationResult<StoreResourceItem>>;
   updateSubscription: (
-    sub: StoreMisubItem,
+    sub: StoreResourceItem,
     options?: RecordPatchOptions & { skipInitialFetch?: boolean },
-  ) => Promise<MutationResult<StoreMisubItem>>;
+  ) => Promise<MutationResult<StoreResourceItem>>;
 }
 
 export interface SubscriptionConflictState extends RecordConflictBannerModel {
-  current?: StoreMisubItem;
+  current?: StoreResourceItem;
 }
 
-export type EditableSubscriptionForm = Partial<StoreMisubItem> & {
+export type EditableSubscriptionForm = Partial<StoreResourceItem> & {
   name: string;
   url: string;
   enabled: boolean;
@@ -76,7 +76,7 @@ export function useSubscriptionForms({ addSubscription, updateSubscription }: Us
     showModal.value = true;
   };
 
-  const openEdit = (sub: StoreMisubItem | null | undefined): void => {
+  const openEdit = (sub: StoreResourceItem | null | undefined): void => {
     if (!sub) {
       console.error('UseSubscriptionForms: openEdit called with null/undefined');
       return;
@@ -155,13 +155,13 @@ export function useSubscriptionForms({ addSubscription, updateSubscription }: Us
 
     isSaving.value = true;
     try {
-      let result: MutationResult<StoreMisubItem>;
+      let result: MutationResult<StoreResourceItem>;
       const saveOptions = { skipInitialFetch: Boolean(skipInitialFetch) };
       if (isNew.value) {
-        result = await addSubscription({ ...payload, id: generateSubscriptionId() } as StoreMisubItem, saveOptions);
+        result = await addSubscription({ ...payload, id: generateSubscriptionId() } as StoreResourceItem, saveOptions);
       } else if (payload.id) {
         result = await updateSubscription(
-          payload as StoreMisubItem,
+          payload as StoreResourceItem,
           options.force
             ? { force: true, ...saveOptions }
             : {

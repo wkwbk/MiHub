@@ -5,7 +5,7 @@ description: 内置规则等级与 6 套模板预设、自定义规则模板管�
 
 # 规则模板、DNS 与链式代理
 
-MiSub 内置统一的模板模型与渲染管线（位于 `functions/modules/subscription/templates/`），覆盖 Clash/Mihomo、Sing-Box、Surge、Loon、Quantumult X、Egern 与 Shadowrocket 多端规则输出。
+MiHub 内置统一的模板模型与渲染管线（位于 `internal/subscription/`），覆盖 Clash/Mihomo、Sing-Box、Surge、Loon、Quantumult X、Egern 与 Shadowrocket 多端规则输出。
 
 ---
 
@@ -27,16 +27,16 @@ MiSub 内置统一的模板模型与渲染管线（位于 `functions/modules/sub
 
 ### 1.2 内置 INI 模板预设（`builtin:<id>`）
 
-`builtin-template-registry.ts` 提供了 6 套开箱即用的 INI 模板预设（按 ACL4SSR 风格编写）：
+`internal/subscription/templates.go` 提供了 6 套开箱即用的 INI 模板预设（按 ACL4SSR 风格编写）：
 
 | 模板 ID | 名称 | 定位说明 |
 | :--- | :--- | :--- |
-| `clash_misub_minimal` | MiSub 极简默认分流 | 保留主选择、自动选择、故障转移、流媒体与电报基础分流 |
+| `clash_mihub_minimal` | MiHub 极简默认分流 | 保留主选择、自动选择、故障转移、流媒体与电报基础分流 |
 | `clash_acl4ssr_lite` | ACL4SSR 精简分流 | 轻量 ACL4SSR 常用分组与规则（香港/日本/美国地区组） |
-| `clash_misub_media_ai` | MiSub 流媒体与 AI 分流 | 强化 OpenAI、Claude、Gemini、Grok、DeepSeek 等 AI 服务与流媒体分流 |
+| `clash_mihub_media_ai` | MiHub 流媒体与 AI 分流 | 强化 OpenAI、Claude、Gemini、Grok、DeepSeek 等 AI 服务与流媒体分流 |
 | `clash_acl4ssr_full` | ACL4SSR 完整分流 | 含游戏平台（Steam）、AI 服务、流媒体等高完整度预设 |
-| `clash_exclusive_ai` | MiSub 深度 AI 开发者模板 | 强化 OpenAI/Claude 路由与固定节点漂移保护策略 |
-| `clash_game_optimized` | MiSub 游戏加速竞技模板 | 针对 Steam / Epic / Sony 等游戏平台规则配置低容差 `url-test` |
+| `clash_exclusive_ai` | MiHub 深度 AI 开发者模板 | 强化 OpenAI/Claude 路由与固定节点漂移保护策略 |
+| `clash_game_optimized` | MiHub 游戏加速竞技模板 | 针对 Steam / Epic / Sony 等游戏平台规则配置低容差 `url-test` |
 
 > [!TIP]
 > **规则源自动加速**：生成远程规则 provider 或规则集 URL 时，后端会根据 `request.cf.country`（或 `CF-IPCountry` 请求头）判断请求来源。国内请求（`CN` 或本地开发未带国家头）自动前置 `https://gh-proxy.org/` 加速拉取 GitHub 规则文件，境外请求直连原地址。
@@ -105,7 +105,7 @@ MiSub 内置统一的模板模型与渲染管线（位于 `functions/modules/sub
 
 ## 4. Mihomo（Clash Meta）链式代理（`dialer-proxy`）
 
-由于 Mihomo 内核已移除旧版 `relay` 策略组类型，MiSub 在 `functions/modules/subscription/core/mihomo-chain-proxy.ts` 中基于节点级 **`dialer-proxy`** 实现了无环路的两跳链式代理展开机制：
+由于 Mihomo 内核已移除旧版 `relay` 策略组类型，MiHub 在 `internal/subscription/` 中基于节点级 **`dialer-proxy`** 实现了无环路的两跳链式代理展开机制：
 
 ```text
   [客户端流量] ──▶ [落地策略组 (select)]

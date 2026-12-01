@@ -78,9 +78,9 @@ func (s *Service) SessionSigningKey(ctx context.Context) (string, error) {
 		return "", ErrAdminPasswordMissing
 	}
 
-	derivationMsg := "misub-session-v2:derived-from-admin-password"
+	derivationMsg := "mihub-session-v2:derived-from-admin-password"
 	if cookieSecret != "" {
-		derivationMsg = "misub-session-v2:" + adminMaterial
+		derivationMsg = "mihub-session-v2:" + adminMaterial
 	}
 	mac := hmac.New(sha256.New, []byte(hmacKey))
 	mac.Write([]byte(derivationMsg))
@@ -146,7 +146,7 @@ func IsSecureRequest(r *http.Request) bool {
 	return strings.EqualFold(r.URL.Scheme, "https")
 }
 
-// BuildSessionCookie builds the HttpOnly auth_session cookie matching MiSub's 30-day contract.
+// BuildSessionCookie builds the HttpOnly auth_session cookie matching MiHub's 30-day contract.
 func BuildSessionCookie(token string, isSecure bool) *http.Cookie {
 	return &http.Cookie{
 		Name:     CookieName,

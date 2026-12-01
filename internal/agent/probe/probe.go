@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
 const (
@@ -138,7 +138,7 @@ func runCoreBatch(
 	timeout time.Duration,
 	results []protocol.ProbeResult,
 ) error {
-	tmpDir, err := os.MkdirTemp("", "misub-probe-*")
+	tmpDir, err := os.MkdirTemp("", "mihub-probe-*")
 	if err != nil {
 		return err
 	}

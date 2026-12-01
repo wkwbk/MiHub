@@ -1,4 +1,4 @@
-module github.com/wkwbk/MiSub-Go
+module github.com/wkwbk/MiHub
 
 go 1.26.0
 

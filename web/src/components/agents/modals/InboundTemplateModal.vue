@@ -229,7 +229,7 @@ async function deployTemplates() {
     emit('update:show', false);
     emit(
       'deployed',
-      `已批量部署 ${count} 条入站${skipNote}，并同步更新 MiSub 节点（${res.syncedCount ?? 0} 条）`,
+      `已批量部署 ${count} 条入站${skipNote}，并同步更新 MiHub 节点（${res.syncedCount ?? 0} 条）`,
     );
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);

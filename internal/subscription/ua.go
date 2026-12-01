@@ -33,7 +33,7 @@ func IsCrawlerOrImAgent(userAgent string) bool {
 	if userAgent == "" {
 		return false
 	}
-	if IsKnownProxyClientAgent(userAgent) || strings.Contains(strings.ToLower(userAgent), "misub-backend") {
+	if IsKnownProxyClientAgent(userAgent) || strings.Contains(strings.ToLower(userAgent), "mihub-backend") {
 		return false
 	}
 	return imOrCrawlerRe.MatchString(userAgent)

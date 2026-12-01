@@ -24,7 +24,7 @@ import { isAutoUpdatePaused } from '@/core/domain/auto-update.js';
 import { inferAirportRootDomain } from '@/core/domain/airport-domain.js';
 import { lookupDomainName } from '@/utils/domain-name-memory.js';
 import { detectAirportName } from '@/lib/api.js';
-import type { StoreMisubItem } from '@/queries/useAppDataQueries.js';
+import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { TIMING } from '@/constants/timing.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { Switch } from '@/components/ui/switch/index.js';
@@ -35,7 +35,7 @@ import { copyTextToClipboard } from '@/utils/clipboard.js';
 
 const props = withDefaults(
   defineProps<{
-    misub: StoreMisubItem | (SubscriptionItem & { detectedName?: string; website?: string; excludeTraffic?: boolean });
+    subscription: StoreResourceItem | (SubscriptionItem & { detectedName?: string; website?: string; excludeTraffic?: boolean });
     isSelectionMode?: boolean;
     isSelected?: boolean;
   }>(),
@@ -61,8 +61,8 @@ const { showToast } = useToastStore();
 
 const copiedUrl = ref(false);
 const copySubscriptionUrl = async () => {
-  if (!props.misub?.url) return;
-  const copied = await copyTextToClipboard(props.misub.url);
+  if (!props.subscription?.url) return;
+  const copied = await copyTextToClipboard(props.subscription.url);
   if (copied) {
     copiedUrl.value = true;
     showToast(t('notices.copied'), 'success');
@@ -74,7 +74,7 @@ const copySubscriptionUrl = async () => {
   }
 };
 
-const subTags = computed(() => getItemTags(props.misub));
+const subTags = computed(() => getItemTags(props.subscription));
 const visibleTags = computed(() => subTags.value.slice(0, 2));
 const overflowCount = computed(() => Math.max(0, subTags.value.length - 2));
 
@@ -91,16 +91,16 @@ const getProtocol = (url?: string) => {
   return 'unknown';
 };
 
-const protocol = computed(() => getProtocol(props.misub.url));
+const protocol = computed(() => getProtocol(props.subscription.url));
 
 // 机场自报名称（订阅响应头的 Profile-Title / Content-Disposition），仅用于展示提示
 const detectedName = computed(() => {
-  const value = props.misub?.detectedName;
+  const value = props.subscription?.detectedName;
   return typeof value === 'string' ? value.trim() : '';
 });
 
 // 机场主域名（可点击访问官网）
-const rootDomain = computed(() => inferAirportRootDomain(props.misub?.url));
+const rootDomain = computed(() => inferAirportRootDomain(props.subscription?.url));
 
 // 按需识别：仅在用户点击时抓取官网标题，避免常规刷新时的额外请求
 const detecting = ref(false);
@@ -116,11 +116,11 @@ const handleDetect = async () => {
   if (detecting.value || !rootDomain.value) return;
   detecting.value = true;
   try {
-    const result = await detectAirportName(props.misub.url);
+    const result = await detectAirportName(props.subscription.url);
     const name = String(result?.name || '').trim();
     if (name) {
       localDetectedName.value = name;
-      const currentName = String(props.misub?.name || '').trim();
+      const currentName = String(props.subscription?.name || '').trim();
       if (!currentName) {
         emit('applyDetectedName', name);
       } else {
@@ -167,7 +167,7 @@ const protocolStyle = computed(() => {
 });
 
 const trafficInfo = computed(() => {
-  const info = props.misub.userInfo;
+  const info = props.subscription.userInfo;
   const REASONABLE_TRAFFIC_LIMIT_BYTES = 10 * 1024 * 1024 * 1024 * 1024 * 1024;
   if (
     !info ||
@@ -189,7 +189,7 @@ const trafficInfo = computed(() => {
 });
 
 const expiryInfo = computed(() => {
-  const expireTimestamp = props.misub.userInfo?.expire;
+  const expireTimestamp = props.subscription.userInfo?.expire;
   if (!expireTimestamp) return null;
   const REASONABLE_EXPIRY_LIMIT_DAYS = 365 * 10;
   const expiryDate = new Date(expireTimestamp * TIMING.SECOND_IN_MS);
@@ -223,10 +223,10 @@ const expiryInfo = computed(() => {
 });
 
 const websiteUrl = computed(() => {
-  const explicitWebsite = normalizeWebsiteUrl(props.misub.website);
+  const explicitWebsite = normalizeWebsiteUrl(props.subscription.website);
   if (explicitWebsite) return explicitWebsite;
 
-  const notes = props.misub.notes;
+  const notes = props.subscription.notes;
   if (!notes) return null;
   const urlRegex = /(https?:\/\/[^\s]+)/g;
   const matches = notes.match(urlRegex);
@@ -234,7 +234,7 @@ const websiteUrl = computed(() => {
 });
 
 const noteWithoutUrl = computed(() => {
-  const notes = props.misub.notes;
+  const notes = props.subscription.notes;
   if (!notes) return '';
   const urlRegex = /(https?:\/\/[^\s]+)/g;
   return notes.replace(urlRegex, '').trim();
@@ -285,9 +285,9 @@ function formatCardTimestamp(rawValue: unknown): { label: string; fullDateTime: 
 }
 
 const nodeCacheInfo = computed(() => {
-  if (props.misub.enableNodeCache !== true) return null;
+  if (props.subscription.enableNodeCache !== true) return null;
 
-  const formatted = formatCardTimestamp(props.misub.nodeCacheUpdatedAt);
+  const formatted = formatCardTimestamp(props.subscription.nodeCacheUpdatedAt);
   if (!formatted) {
     return {
       hasCache: false as const,
@@ -300,7 +300,7 @@ const nodeCacheInfo = computed(() => {
 
   const isStale = formatted.ageMs >= ONE_DAY_MS;
   const statusLabel = isStale ? t('subscriptions.nodeCacheStaleStatus') : t('subscriptions.nodeCacheFreshStatus');
-  const count = props.misub.nodeCacheCount;
+  const count = props.subscription.nodeCacheCount;
   const countLabel =
     typeof count === 'number' && Number.isFinite(count) && count > 0
       ? t('subscriptions.nodeCacheTooltipCount', { count })
@@ -321,7 +321,7 @@ const nodeCacheInfo = computed(() => {
 });
 
 const lastUpdateInfo = computed(() => {
-  const formatted = formatCardTimestamp(props.misub.lastUpdate);
+  const formatted = formatCardTimestamp(props.subscription.lastUpdate);
   if (!formatted) return null;
   return {
     label: formatted.label,
@@ -335,7 +335,7 @@ const lastUpdateInfo = computed(() => {
     :class="[
       isSelectionMode && isSelected ? 'border-line-strong bg-active' : 'border-line bg-surface',
       {
-        'opacity-60': !misub.enabled && !isSelectionMode,
+        'opacity-60': !subscription.enabled && !isSelectionMode,
         'cursor-pointer': isSelectionMode,
       },
     ]"
@@ -355,14 +355,14 @@ const lastUpdateInfo = computed(() => {
           </div>
 
           <h3
-            :title="misub.name || t('subscriptions.unnamed')"
+            :title="subscription.name || t('subscriptions.unnamed')"
             class="max-w-full truncate text-base font-semibold leading-snug text-fg"
           >
-            {{ misub.name || t('subscriptions.unnamed') }}
+            {{ subscription.name || t('subscriptions.unnamed') }}
           </h3>
 
           <div
-            v-if="rootDomain || (effectiveDetectedName && effectiveDetectedName !== misub.name)"
+            v-if="rootDomain || (effectiveDetectedName && effectiveDetectedName !== subscription.name)"
             class="flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-fg-muted"
           >
             <!-- 机场主域名：可点击访问官网 -->
@@ -379,7 +379,7 @@ const lastUpdateInfo = computed(() => {
               <span class="truncate">{{ rootDomain }}</span>
             </a>
             <!-- 机场识别结果：优先响应头自报名称，其次官网标题。仅作提示，不覆盖用户命名。 -->
-            <template v-if="effectiveDetectedName && effectiveDetectedName !== misub.name">
+            <template v-if="effectiveDetectedName && effectiveDetectedName !== subscription.name">
               <span v-if="rootDomain" aria-hidden="true" class="text-fg-subtle">·</span>
               <div
                 :title="t('subscriptions.detectedNameHint')"
@@ -519,7 +519,7 @@ const lastUpdateInfo = computed(() => {
         </span>
 
         <span
-          v-if="isAutoUpdatePaused(misub)"
+          v-if="isAutoUpdatePaused(subscription)"
           :title="t('subscriptions.autoUpdatePausedHint')"
           class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 text-xs font-medium leading-none text-amber-400"
           data-testid="subscription-auto-update-paused-badge"
@@ -536,10 +536,10 @@ const lastUpdateInfo = computed(() => {
         <Link2 class="h-3.5 w-3.5 shrink-0 text-fg-subtle" />
         <span
           :aria-label="t('subscriptions.urlLabel')"
-          :title="misub.url"
+          :title="subscription.url"
           class="min-w-0 flex-1 truncate font-mono text-xs text-fg-muted select-all"
         >
-          {{ misub.url }}
+          {{ subscription.url }}
         </span>
         <button
           :aria-label="t('actions.copyLink')"
@@ -580,9 +580,9 @@ const lastUpdateInfo = computed(() => {
             <span class="text-fg-muted">{{ t('subscriptions.nodeCountLabel') }}</span>
             <span class="font-mono font-semibold text-fg">
               {{
-                misub.isUpdating
+                subscription.isUpdating
                   ? t('subscriptions.updating')
-                  : t('subscriptions.nodeCount', { count: misub.nodeCount || 0 })
+                  : t('subscriptions.nodeCount', { count: subscription.nodeCount || 0 })
               }}
             </span>
           </div>
@@ -591,9 +591,9 @@ const lastUpdateInfo = computed(() => {
           <span class="text-fg-subtle">{{ t('subscriptions.noTrafficData') }}</span>
           <span class="font-mono font-semibold text-fg">
             {{
-              misub.isUpdating
+              subscription.isUpdating
                 ? t('subscriptions.updating')
-                : t('subscriptions.nodeCount', { count: misub.nodeCount || 0 })
+                : t('subscriptions.nodeCount', { count: subscription.nodeCount || 0 })
             }}
           </span>
         </div>
@@ -637,25 +637,25 @@ const lastUpdateInfo = computed(() => {
       >
         <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
           <Switch
-            :model-value="Boolean(misub.enabled)"
+            :model-value="Boolean(subscription.enabled)"
             @update:model-value="(val: boolean) => emit('change', val)"
           />
           <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">
-            {{ misub.enabled ? t('common.enabled') : t('common.disabled') }}
+            {{ subscription.enabled ? t('common.enabled') : t('common.disabled') }}
           </span>
         </label>
 
         <div class="flex items-center gap-2">
           <button
-            :aria-label="misub.isUpdating ? t('subscriptions.updating') : t('subscriptions.updateNodeInfo')"
-            :disabled="Boolean(misub.isUpdating)"
-            :title="misub.isUpdating ? t('subscriptions.updating') : t('subscriptions.updateNodeInfo')"
+            :aria-label="subscription.isUpdating ? t('subscriptions.updating') : t('subscriptions.updateNodeInfo')"
+            :disabled="Boolean(subscription.isUpdating)"
+            :title="subscription.isUpdating ? t('subscriptions.updating') : t('subscriptions.updateNodeInfo')"
             class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent px-3 py-1.5 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg disabled:opacity-50"
             @click.stop="emit('update')"
           >
-            <RefreshCw :class="{ 'animate-spin text-fg': misub.isUpdating }" class="w-3.5 h-3.5 shrink-0" />
+            <RefreshCw :class="{ 'animate-spin text-fg': subscription.isUpdating }" class="w-3.5 h-3.5 shrink-0" />
             <span>
-              {{ misub.isUpdating ? t('subscriptions.updating') : t('subscriptions.updateNodeInfo') }}
+              {{ subscription.isUpdating ? t('subscriptions.updating') : t('subscriptions.updateNodeInfo') }}
             </span>
           </button>
         </div>

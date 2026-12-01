@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/dlclark/regexp2"
-	"github.com/wkwbk/MiSub-Go/internal/core"
+	"github.com/wkwbk/MiHub/internal/core"
 )
 
 var (
@@ -323,7 +323,7 @@ func ParseIniTemplate(templateText string, opts BuiltinGeneratorOptions, proxies
 	}
 	fileName := opts.FileName
 	if fileName == "" {
-		fileName = "MiSub"
+		fileName = "MiHub"
 	}
 	if targetFormat == "" {
 		targetFormat = "clash"

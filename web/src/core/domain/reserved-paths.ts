@@ -28,7 +28,7 @@ const RESERVED_PATH_ROOTS = Object.freeze([
   'github',
   'telegram',
   'test_notification',
-  'misubs',
+  'mihub',
   'node_count',
   'fetch_external_url',
   'batch_update_nodes',

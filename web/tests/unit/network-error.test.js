@@ -46,7 +46,7 @@ describe('isNetworkErrorMessage', () => {
   });
 
   it('业务错误不会被误判成网络错误', () => {
-    for (const message of ['Unauthorized', 'MISUB_KV missing', 'storage full', '加载节点失败', 'boom']) {
+    for (const message of ['Unauthorized', 'MIHUB_DB missing', 'storage full', '加载节点失败', 'boom']) {
       expect(isNetworkErrorMessage(message), `${message} 不应判为网络错误`).toBe(false);
     }
   });

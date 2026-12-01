@@ -1,8 +1,8 @@
-import type { StoreMisubItem } from '@/queries/useAppDataQueries.js';
+import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { getItemTags } from '@/utils/tags.js';
 import { normalizeNodeUrlIdentity } from './node-identity.js';
 
-export type DedupNodeItem = StoreMisubItem & { __index: number };
+export type DedupNodeItem = StoreResourceItem & { __index: number };
 
 export interface DedupPlan {
   totalNodes: number;
@@ -11,7 +11,7 @@ export interface DedupPlan {
   removeNodes: DedupNodeItem[];
 }
 
-const getNodePriorityScore = (node: StoreMisubItem): number => {
+const getNodePriorityScore = (node: StoreResourceItem): number => {
   let score = 0;
   if (node.enabled) score += 8;
   if (node.name && node.name.trim()) score += 4;
@@ -21,7 +21,7 @@ const getNodePriorityScore = (node: StoreMisubItem): number => {
   return score;
 };
 
-export function buildDedupPlan(nodes: StoreMisubItem[]): DedupPlan {
+export function buildDedupPlan(nodes: StoreResourceItem[]): DedupPlan {
   const enrichedNodes: DedupNodeItem[] = nodes.map((node, index) => ({ ...node, __index: index }));
   const bucket = new Map<string, DedupNodeItem[]>();
 

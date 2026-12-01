@@ -158,7 +158,7 @@ const subLink = computed(() => {
   }
 
   if (selectedFormat.value === 'Shadowrocket') {
-    const profileName = selectedProfile.value?.name || props.config?.fileName || 'MiSub';
+    const profileName = selectedProfile.value?.name || props.config?.fileName || 'MiHub';
     return shadowrocketConfigUrl(baseUrl, profileName);
   }
 

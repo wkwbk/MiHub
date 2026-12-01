@@ -119,7 +119,7 @@ describe('WebdavBackupSettings governance & TanStack Query integration', () => {
       success: true,
       timestamp: '2026-11-26T00:00:00.000Z',
       message: '已备份',
-      file: '/MiSub/backup.json',
+      file: '/MiHub/backup.json',
     });
     listWebdavBackups.mockResolvedValueOnce({ success: true, data: [] });
 
@@ -133,7 +133,7 @@ describe('WebdavBackupSettings governance & TanStack Query integration', () => {
     await flushPromises();
 
     expect(runWebdavBackup).toHaveBeenCalledWith('dataOnly');
-    expect(wrapper.props('settings').webdavBackup.lastBackupFile).toBe('/MiSub/backup.json');
+    expect(wrapper.props('settings').webdavBackup.lastBackupFile).toBe('/MiHub/backup.json');
     expect(wrapper.props('settings').webdavBackup.lastBackupStatus).toBe('success');
   });
 

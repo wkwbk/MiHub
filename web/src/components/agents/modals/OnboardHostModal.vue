@@ -50,13 +50,13 @@ const onboardArgsSnippet = computed(() => {
 
 const onboardEnvSnippet = computed(() => {
   const lines = [
-    `MISUB_MASTER_URL=${props.endpoint.trim() || 'https://master.example.com'}`,
-    `MISUB_WORKER_TOKEN=${(props.tempToken || '').trim() || '<YOUR_MASTER_OR_WORKER_TOKEN>'}`,
-    `MISUB_WORKER_NAME=${onboardForm.name.trim() || 'JP-Edge-01'}`,
-    `MISUB_WORKER_REGION=${onboardForm.region.trim() || 'JP'}`,
+    `MIHUB_MASTER_URL=${props.endpoint.trim() || 'https://master.example.com'}`,
+    `MIHUB_WORKER_TOKEN=${(props.tempToken || '').trim() || '<YOUR_MASTER_OR_WORKER_TOKEN>'}`,
+    `MIHUB_WORKER_NAME=${onboardForm.name.trim() || 'JP-Edge-01'}`,
+    `MIHUB_WORKER_REGION=${onboardForm.region.trim() || 'JP'}`,
   ];
-  if (onboardForm.id.trim()) lines.push(`MISUB_WORKER_ID=${onboardForm.id.trim()}`);
-  if (onboardForm.publicHost.trim()) lines.push(`MISUB_PUBLIC_HOST=${onboardForm.publicHost.trim()}`);
+  if (onboardForm.id.trim()) lines.push(`MIHUB_WORKER_ID=${onboardForm.id.trim()}`);
+  if (onboardForm.publicHost.trim()) lines.push(`MIHUB_PUBLIC_HOST=${onboardForm.publicHost.trim()}`);
   return lines.join('\n');
 });
 
@@ -73,7 +73,7 @@ async function copyOnboardSnippet(kind: 'args' | 'env') {
       <DialogHeader>
         <DialogTitle>接入新主机</DialogTitle>
         <p class="text-xs text-fg-muted mt-0.5">
-          生成连接参数后，按 <code class="px-1 py-0.5 rounded bg-hover font-mono text-fg">agents/README.md</code> 在目标服务器启动即可
+          生成连接参数后，按 <code class="px-1 py-0.5 rounded bg-hover font-mono text-fg">deploy/README.md</code> 在目标服务器启动即可
         </p>
       </DialogHeader>
 

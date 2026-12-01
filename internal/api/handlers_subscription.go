@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/core"
-	"github.com/wkwbk/MiSub-Go/internal/repo"
-	"github.com/wkwbk/MiSub-Go/internal/subscription"
-	"github.com/wkwbk/MiSub-Go/internal/webui"
+	"github.com/wkwbk/MiHub/internal/core"
+	"github.com/wkwbk/MiHub/internal/repo"
+	"github.com/wkwbk/MiHub/internal/subscription"
+	"github.com/wkwbk/MiHub/internal/webui"
 )
 
 const expiredProfileNodeURL = "trojan://00000000-0000-0000-0000-000000000000@127.0.0.1:443#%E6%82%A8%E7%9A%84%E8%AE%A2%E9%98%85%E5%B7%B2%E5%88%B0%E6%9C%9F"
@@ -162,7 +162,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 			}
 			if repo.IsValidHTTPURL(redir) {
 				w.Header().Set("Cache-Control", "no-store, no-cache")
-				w.Header().Set("X-MiSub-Mode", "subscription-portal-redirect")
+				w.Header().Set("X-MiHub-Mode", "subscription-portal-redirect")
 				http.Redirect(w, r, redir, http.StatusFound)
 				return
 			}
@@ -197,7 +197,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 		if _, active, err := rt.cache.GetEntry(r.Context(), guardKey); err == nil && active && limitMode == "strict" {
 			w.Header().Set("Cache-Control", "no-store, no-cache")
 			w.Header().Set("Retry-After", strconv.Itoa(minInterval))
-			w.Header().Set("X-MiSub-Rate-Limit", "strict")
+			w.Header().Set("X-MiHub-Rate-Limit", "strict")
 			writeJSON(w, http.StatusTooManyRequests, map[string]any{
 				"error":      "Too Many Requests",
 				"retryAfter": minInterval,
@@ -220,7 +220,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 
 	subName := trimmedStr(settingsMain, "fileName")
 	if subName == "" {
-		subName = "MiSub"
+		subName = "MiHub"
 	}
 	if profile != nil && trimmedStr(profile, "name") != "" {
 		subName = trimmedStr(profile, "name")
@@ -256,7 +256,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 	w.Header().Set("Content-Type", rendered.ContentType)
 	w.Header().Set("Profile-Update-Interval", strconv.Itoa(updateInterval))
 	w.Header().Set("Content-Disposition", buildContentDisposition(subName, targetFormat, match.filename))
-	w.Header().Set("X-MiSub-Mode", "builtin-"+targetFormat)
+	w.Header().Set("X-MiHub-Mode", "builtin-"+targetFormat)
 	w.Header().Set("Cache-Control", "no-store, no-cache")
 	if pipeline.ServedCache {
 		w.Header().Set("X-Cache-Status", "HIT")
@@ -338,9 +338,9 @@ func (rt *Router) collectAndBuildSubscription(
 		}
 	}
 
-	allMisubs, _ := rt.data.ListMisubs(ctx)
+	allResources, _ := rt.data.ListResources(ctx)
 	allProfiles, _ := rt.data.ListProfiles(ctx)
-	misubMap := indexByID(allMisubs)
+	resourceMap := indexByID(allResources)
 	profMap := indexByID(allProfiles)
 
 	var remoteSubs []map[string]any
@@ -348,7 +348,7 @@ func (rt *Router) collectAndBuildSubscription(
 
 	if profile == nil {
 		// Global myToken mode: all enabled items
-		for _, item := range allMisubs {
+		for _, item := range allResources {
 			enabled := true
 			if b, ok := item["enabled"].(bool); ok {
 				enabled = b
@@ -393,7 +393,7 @@ func (rt *Router) collectAndBuildSubscription(
 					if _, dup := seenSub[subID]; dup {
 						continue
 					}
-					sub := misubMap[subID]
+					sub := resourceMap[subID]
 					if sub == nil {
 						continue
 					}
@@ -417,7 +417,7 @@ func (rt *Router) collectAndBuildSubscription(
 					if _, dup := seenNode[nid]; dup {
 						continue
 					}
-					node := misubMap[nid]
+					node := resourceMap[nid]
 					if node == nil {
 						continue
 					}
@@ -736,7 +736,7 @@ func (rt *Router) resolveTemplateSource(ctx context.Context, profile, settingsMa
 func (rt *Router) writePortalHTML(w http.ResponseWriter, r *http.Request, profile, settingsMain map[string]any, pipeline builtSubscriptionPipeline) {
 	subName := trimmedStr(settingsMain, "fileName")
 	if subName == "" {
-		subName = "MiSub"
+		subName = "MiHub"
 	}
 	if profile != nil && trimmedStr(profile, "name") != "" {
 		subName = trimmedStr(profile, "name")
@@ -813,7 +813,7 @@ func (rt *Router) writePortalHTML(w http.ResponseWriter, r *http.Request, profil
 	escapedJSON = strings.ReplaceAll(escapedJSON, "-->", `--\u003e`)
 
 	injection := `<meta name="referrer" content="no-referrer" />` + "\n" +
-		`<script id="__MISUB_PORTAL_DATA__" type="application/json">` + escapedJSON + `</script>`
+		`<script id="__MIHUB_PORTAL_DATA__" type="application/json">` + escapedJSON + `</script>`
 
 	staticFS := rt.staticFS
 	if staticFS == nil {
@@ -832,7 +832,7 @@ func (rt *Router) writePortalHTML(w http.ResponseWriter, r *http.Request, profil
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store, no-cache")
-	w.Header().Set("X-MiSub-Mode", "subscription-portal")
+	w.Header().Set("X-MiHub-Mode", "subscription-portal")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(htmlStr))

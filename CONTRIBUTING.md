@@ -1,6 +1,6 @@
-# Contributing to MiSub
+# Contributing to MiHub
 
-感谢对 MiSub 的贡献。为保持主分支稳定并合理使用 GitHub Actions 资源，请遵循以下分支、合并与 CI 规范。
+感谢对 MiHub 的贡献。为保持主分支稳定并合理使用 GitHub Actions 资源，请遵循以下分支、合并与 CI 规范。
 
 ## 1. 分支定位
 

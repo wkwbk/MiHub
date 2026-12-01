@@ -3,18 +3,34 @@ package db_test
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
 
 	"database/sql"
 
-	"github.com/wkwbk/MiSub-Go/internal/db"
+	"github.com/wkwbk/MiHub/internal/db"
 )
+
+func TestResolvePath(t *testing.T) {
+	emptyDir := t.TempDir()
+	if got, want := db.ResolvePath(emptyDir), filepath.Join(emptyDir, db.DefaultFilename); got != want {
+		t.Fatalf("empty dir: got %q, want %q", got, want)
+	}
+
+	otherFileDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(otherFileDir, "legacy.db"), []byte{}, 0o600); err != nil {
+		t.Fatalf("write other db: %v", err)
+	}
+	if got, want := db.ResolvePath(otherFileDir), filepath.Join(otherFileDir, db.DefaultFilename); got != want {
+		t.Fatalf("dir with unrelated db: got %q, want %q", got, want)
+	}
+}
 
 func TestOpenMigrateIdempotentAndConcurrentReadWrite(t *testing.T) {
 	ctx := context.Background()
-	dbPath := filepath.Join(t.TempDir(), "misub.db")
+	dbPath := filepath.Join(t.TempDir(), "mihub.db")
 
 	database, err := db.Open(ctx, dbPath)
 	if err != nil {
@@ -99,7 +115,7 @@ func TestOpenMigrateIdempotentAndConcurrentReadWrite(t *testing.T) {
 func TestBackupToVacuumIntoAndCloseCheckpoint(t *testing.T) {
 	ctx := context.Background()
 	tmpDir := t.TempDir()
-	dbPath := filepath.Join(tmpDir, "misub.db")
+	dbPath := filepath.Join(tmpDir, "mihub.db")
 	backupPath := filepath.Join(tmpDir, "snapshots", "backup.db")
 
 	database, err := db.Open(ctx, dbPath)
@@ -108,7 +124,7 @@ func TestBackupToVacuumIntoAndCloseCheckpoint(t *testing.T) {
 	}
 
 	if err := database.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		_, err := tx.ExecContext(txCtx, `INSERT INTO settings (key, value) VALUES ('main', '{"fileName":"MiSub"}')`)
+		_, err := tx.ExecContext(txCtx, `INSERT INTO settings (key, value) VALUES ('main', '{"fileName":"MiHub"}')`)
 		return err
 	}); err != nil {
 		t.Fatalf("insert settings: %v", err)
@@ -131,7 +147,7 @@ func TestBackupToVacuumIntoAndCloseCheckpoint(t *testing.T) {
 	if err := restored.Reader.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = 'main'`).Scan(&val); err != nil {
 		t.Fatalf("query backup settings: %v", err)
 	}
-	if val != `{"fileName":"MiSub"}` {
+	if val != `{"fileName":"MiHub"}` {
 		t.Fatalf("unexpected backup value: %q", val)
 	}
 }

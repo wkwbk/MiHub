@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/core"
-	"github.com/wkwbk/MiSub-Go/internal/repo"
+	"github.com/wkwbk/MiHub/internal/core"
+	"github.com/wkwbk/MiHub/internal/repo"
 )
 
 const defaultTelegramAPIBaseURL = "https://api.telegram.org"
@@ -205,7 +205,7 @@ func (rt *Router) handleTestNotification(w http.ResponseWriter, r *http.Request)
 	}
 
 	nowUTC8 := time.Now().UTC().Add(8 * time.Hour).Format("2006-01-02 15:04:05")
-	msg := fmt.Sprintf("🔔 <b>通知测试</b> 🔔\n\n这是来自 MiSub 的测试消息，用于验证您的配置是否正确。\n🕒 时间: %s (UTC+8)", nowUTC8)
+	msg := fmt.Sprintf("🔔 <b>通知测试</b> 🔔\n\n这是来自 MiHub 的测试消息，用于验证您的配置是否正确。\n🕒 时间: %s (UTC+8)", nowUTC8)
 	res := rt.sendTelegramHTML(r.Context(), botToken, chatID, msg)
 	if res.Ok {
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -553,27 +553,27 @@ func (rt *Router) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 
 		switch cmd {
 		case "/start", "/help", "/menu":
-			reply("🤖 <b>MiSub Bot 已就绪</b>\n\n可用命令:\n• /status /stats - 查看统计状态\n• /subs - 订阅列表\n• /nodes - 手动节点列表\n• /profiles - 订阅组列表\n• /sub &lt;名称或token&gt; - 获取订阅链接\n• /refresh - 刷新订阅缓存\n• /backup - 触发数据备份\n• /rotate - 轮换订阅 Token\n• /id - 查看当前用户与聊天 ID\n\n也可直接发送代理节点 URI 或 http(s):// 订阅链接快速导入。")
+			reply("🤖 <b>MiHub Bot 已就绪</b>\n\n可用命令:\n• /status /stats - 查看统计状态\n• /subs - 订阅列表\n• /nodes - 手动节点列表\n• /profiles - 订阅组列表\n• /sub &lt;名称或token&gt; - 获取订阅链接\n• /refresh - 刷新订阅缓存\n• /backup - 触发数据备份\n• /rotate - 轮换订阅 Token\n• /id - 查看当前用户与聊天 ID\n\n也可直接发送代理节点 URI 或 http(s):// 订阅链接快速导入。")
 		case "/id":
 			reply(fmt.Sprintf("🆔 User ID: <code>%s</code>\nChat ID: <code>%s</code>", html.EscapeString(userID), html.EscapeString(chatID)))
 		case "/test":
 			reply("✅ Telegram Webhook 连接正常")
 		case "/status", "/stats", "/info":
-			misubs, _ := rt.data.ListMisubs(ctx)
+			resources, _ := rt.data.ListResources(ctx)
 			profiles, _ := rt.data.ListProfiles(ctx)
 			subCnt, nodeCnt := 0, 0
-			for _, it := range misubs {
+			for _, it := range resources {
 				if repo.IsRemoteSubscriptionRecord(it) {
 					subCnt++
 				} else {
 					nodeCnt++
 				}
 			}
-			reply(fmt.Sprintf("📊 <b>MiSub 系统状态</b>\n\n• 远程订阅: <b>%d</b>\n• 手动节点: <b>%d</b>\n• 订阅组: <b>%d</b>", subCnt, nodeCnt, len(profiles)))
+			reply(fmt.Sprintf("📊 <b>MiHub 系统状态</b>\n\n• 远程订阅: <b>%d</b>\n• 手动节点: <b>%d</b>\n• 订阅组: <b>%d</b>", subCnt, nodeCnt, len(profiles)))
 		case "/subs":
-			misubs, _ := rt.data.ListMisubs(ctx)
+			resources, _ := rt.data.ListResources(ctx)
 			var lines []string
-			for _, it := range misubs {
+			for _, it := range resources {
 				if repo.IsRemoteSubscriptionRecord(it) {
 					name := strVal(it, "name")
 					if name == "" {
@@ -592,10 +592,10 @@ func (rt *Router) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 			}
 			reply("📡 <b>远程订阅列表</b>\n\n" + strings.Join(lines, "\n"))
 		case "/nodes", "/list":
-			misubs, _ := rt.data.ListMisubs(ctx)
+			resources, _ := rt.data.ListResources(ctx)
 			wantSub := len(args) > 0 && strings.Contains(strings.ToLower(args[0]), "sub")
 			var lines []string
-			for _, it := range misubs {
+			for _, it := range resources {
 				isRemote := repo.IsRemoteSubscriptionRecord(it)
 				if wantSub && !isRemote {
 					continue
@@ -666,9 +666,9 @@ func (rt *Router) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 				return
 			}
 			kw := strings.ToLower(strings.Join(args, " "))
-			misubs, _ := rt.data.ListMisubs(ctx)
+			resources, _ := rt.data.ListResources(ctx)
 			var hits []string
-			for _, it := range misubs {
+			for _, it := range resources {
 				name := strVal(it, "name")
 				urlVal := strVal(it, "url")
 				if strings.Contains(strings.ToLower(name), kw) || strings.Contains(strings.ToLower(urlVal), kw) {
@@ -733,7 +733,7 @@ func (rt *Router) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 
 	extracted := core.ExtractValidNodes(text)
 	if len(extracted) > 0 {
-		existing, _ := rt.data.ListMisubs(ctx)
+		existing, _ := rt.data.ListResources(ctx)
 		maxSort := tgMaxSortIndex(existing)
 		added := 0
 		for _, nodeURI := range extracted {
@@ -748,7 +748,7 @@ func (rt *Router) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 				"enabled":   true,
 				"sortIndex": maxSort + float64(added+1),
 			}
-			if err := rt.data.PutMisub(ctx, item); err == nil {
+			if err := rt.data.PutResource(ctx, item); err == nil {
 				added++
 			}
 		}
@@ -762,7 +762,7 @@ func (rt *Router) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 	// Check raw http(s):// lines as remote subscription URLs
 	lines := strings.Split(text, "\n")
 	addedSubs := 0
-	existing, _ := rt.data.ListMisubs(ctx)
+	existing, _ := rt.data.ListResources(ctx)
 	maxSort := tgMaxSortIndex(existing)
 	for _, rawLine := range lines {
 		u := strings.TrimSpace(rawLine)
@@ -778,7 +778,7 @@ func (rt *Router) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 				"enabled":   true,
 				"sortIndex": maxSort + float64(addedSubs+1),
 			}
-			if err := rt.data.PutMisub(ctx, item); err == nil {
+			if err := rt.data.PutResource(ctx, item); err == nil {
 				addedSubs++
 			}
 		}

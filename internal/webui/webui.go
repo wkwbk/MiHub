@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/wkwbk/MiSub-Go/web"
+	"github.com/wkwbk/MiHub/web"
 )
 
 // DistFS returns the embedded Vue frontend dist filesystem rooted at dist/.

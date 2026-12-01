@@ -578,7 +578,7 @@ async function confirmDeleteWorker() {
       selectedWorkerId.value = '';
     }
     setFlash(
-      `已移除离线主机「${target.name}」（同步清理 ${res.deletedInboundsCount ?? 0} 条入站与 ${res.removedNodesCount ?? 0} 个 MiSub 节点）`,
+      `已移除离线主机「${target.name}」（同步清理 ${res.deletedInboundsCount ?? 0} 条入站与 ${res.removedNodesCount ?? 0} 个 MiHub 节点）`,
     );
     await refreshAll();
   } catch (err) {

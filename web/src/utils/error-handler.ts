@@ -1,6 +1,6 @@
 /**
  * 全局错误处理工具类
- * @author MiSub Team
+ * @author MiHub Team
  */
 
 import { t } from '@/i18n/index.js';
@@ -32,7 +32,7 @@ interface StoredErrorInfo extends Omit<ErrorInfo, 'timestamp'> {
 
 declare global {
   interface Window {
-    __MISUB_ERROR_REPORT_URL__?: string;
+    __MIHUB_ERROR_REPORT_URL__?: string;
     showToast?: ToastHandler;
     errorHandler?: ErrorHandler;
   }
@@ -43,8 +43,8 @@ let monitoringEndpoint: string | null = null;
 let monitoringHeaders: Record<string, string> | null = null;
 
 function resolveMonitoringEndpoint(): string | null {
-  if (typeof window !== 'undefined' && window.__MISUB_ERROR_REPORT_URL__) {
-    return window.__MISUB_ERROR_REPORT_URL__;
+  if (typeof window !== 'undefined' && window.__MIHUB_ERROR_REPORT_URL__) {
+    return window.__MIHUB_ERROR_REPORT_URL__;
   }
   if (typeof import.meta !== 'undefined' && import.meta.env) {
     return (import.meta.env.VITE_ERROR_REPORT_URL as string | undefined) || null;
@@ -294,7 +294,7 @@ class ErrorHandler {
     if (message.includes('Unauthorized') || message.includes('401')) {
       return t('errors.unauthorized');
     }
-    if (/MISUB_DB|D1\s*(?:未)?绑定|D1 database not available/i.test(message)) {
+    if (/MIHUB_DB|SQLite\s*(?:未)?初始化|database not available/i.test(message)) {
       return t('errors.d1Missing');
     }
     // 这两种语言的措辞都要认：message 既可能来自服务端（中文），

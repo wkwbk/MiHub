@@ -81,7 +81,7 @@ export function formatExportNodeUrl(
 export function buildExportFilename(scope: NodeExportScope, format: NodeExportFormat, now = new Date()): string {
   const timestamp = now.toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
   const ext = format === 'clash' ? 'yaml' : format === 'json' ? 'json' : 'txt';
-  return `misub-nodes-${scope}-${timestamp}.${ext}`;
+  return `mihub-nodes-${scope}-${timestamp}.${ext}`;
 }
 
 function truncateExportPreview(content: string): { previewContent: string; isTruncated: boolean } {
@@ -230,7 +230,7 @@ export async function buildNodesExportPayload(
     .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
 
   const payload = {
-    format: 'misub-nodes',
+    format: 'mihub-nodes',
     version: 1,
     exportedAt: (options.now || new Date()).toISOString(),
     count: exportedNodes.length,

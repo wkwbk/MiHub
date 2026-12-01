@@ -7,7 +7,7 @@ description: 订阅 URL 路由规范、多客户端自动识别与查询参数�
 
 ## 订阅聚合与 URL 路由规范
 
-根据 `functions/modules/subscription/core/request-context.ts` 的路由解析逻辑，MiSub 仅支持统一的两段式（或带 `.conf` 后缀的三段式）订阅 URL：
+根据 `internal/api/handlers_subscription.go` 的路由解析逻辑，MiHub 仅支持统一的两段式（或带 `.conf` 后缀的三段式）订阅 URL：
 
 ```text
 /{subPath}/{identifier}
@@ -64,8 +64,8 @@ description: 订阅 URL 路由规范、多客户端自动识别与查询参数�
 
 ### 内置引擎 vs 第三方转换后端与远端模板占位符
 
-- **统一流水线顺序**：`上游订阅 / 手动节点` → `MiSub 预处理（拉取、解析、过滤、算子链重命名/去重/排序）` → `内置适配器渲染` 或 `第三方转换后端`。
-- **第三方后端内联模式**：在 `external` 模式下，MiSub 会将预处理后的节点列表用 `|` 拼接并内联发送给外部后端（默认 `https://subapi.cmliussss.net/sub`），避免外部后端再次回调 MiSub 链接引发抓取失败。
+- **统一流水线顺序**：`上游订阅 / 手动节点` → `MiHub 预处理（拉取、解析、过滤、算子链重命名/去重/排序）` → `内置适配器渲染` 或 `第三方转换后端`。
+- **第三方后端内联模式**：在 `external` 模式下，MiHub 会将预处理后的节点列表用 `|` 拼接并内联发送给外部后端（默认 `https://subapi.cmliussss.net/sub`），避免外部后端再次回调 MiHub 链接引发抓取失败。
 - **远端模板占位符**：当使用远端或自定义规则模板时，模板中可使用以下占位符：
   - `<%proxies%>`（节点块）、`<%rules%>`（规则块）
   - `<%fileName%>`（输出文件名）、`<%interval%>`（刷新间隔秒数）、`<%managedConfigUrl%>`（托管配置 URL）、`<%targetFormat%>`（目标格式）、`<%nodeCount%>`（节点总数）
@@ -75,7 +75,7 @@ description: 订阅 URL 路由规范、多客户端自动识别与查询参数�
 
 ## 节点算子链（Operator Chain）
 
-`packages/core/src/operators/operator-runner.ts` 中的 `runOperatorChain(nodeUrls, operators, context)` 按数组顺序串行执行算子，所有算子契约均在 `packages/core/src/schemas/entities.ts` 中通过 Zod Schema 定义。支持以下 5 种 `type`：
+`internal/core/` 中的算子管道按数组顺序串行执行算子，前端对应 Zod Schema 定义于 `web/src/core/schemas/entities.ts`。支持以下 5 种 `type`：
 
 ### 1. `filter` — 节点过滤
 
@@ -113,7 +113,7 @@ description: 订阅 URL 路由规范、多客户端自动识别与查询参数�
 
 ### 5. `script` — 安全声明式 DSL
 
-出于安全考虑（Cloudflare Workers 环境禁用动态脚本求值），`operator-runner.ts` 已禁用旧版 `params.code` 与 `params.url`，统一使用 **`params.dsl`** 步骤数组，由 `packages/core/src/operators/expression-dsl.ts` 无 `eval` 安全求值：
+出于安全考虑，算子引擎已禁用动态代码求值（`params.code` / `params.url`），统一使用 **`params.dsl`** 步骤数组，由 `internal/core/` 无 `eval` 安全求值：
 
 - **步骤动作 `action`**：
   - `filter`：支持字符串条件表达式或结构化条件对象 `{ field, op, value, flags }`。

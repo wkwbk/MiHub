@@ -54,7 +54,7 @@ describe('getUserFriendlyMessage 判定顺序', () => {
 
   it('认证 / D1 / 保存失败各自命中', () => {
     expect(friendly('Unauthorized')).toBe(zh.unauthorized);
-    expect(friendly('MISUB_DB missing')).toBe(zh.d1Missing);
+    expect(friendly('MIHUB_DB missing')).toBe(zh.d1Missing);
     expect(friendly('storage full')).toBe(zh.saveFailed);
   });
 

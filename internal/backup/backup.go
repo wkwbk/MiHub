@@ -14,11 +14,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/db"
-	"github.com/wkwbk/MiSub-Go/internal/repo"
+	"github.com/wkwbk/MiHub/internal/db"
+	"github.com/wkwbk/MiHub/internal/repo"
 )
 
-const RestoreSnapshotCacheKey = "misub_restore_snapshot_latest"
+const RestoreSnapshotCacheKey = "mihub_restore_snapshot_latest"
 
 var secretStripKeys = []string{
 	"webdavBackup",
@@ -135,7 +135,7 @@ func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayloa
 		ver = 2
 	}
 
-	subs, err := s.data.ListMisubs(ctx)
+	subs, err := s.data.ListResources(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -198,8 +198,8 @@ func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayloa
 
 	return &BackupPayload{
 		Version:           ver,
-		App:               "MiSub",
-		Type:              "misub-backup",
+		App:               "MiHub",
+		Type:              "mihub-backup",
 		Scope:             scope,
 		ExportedAt:        nowISO(),
 		Source:            map[string]any{"storageType": "sqlite", "trigger": trigger},
@@ -219,7 +219,7 @@ func NormalizePayload(raw any) (*BackupPayload, error) {
 		return nil, fmt.Errorf("无效的备份文件格式")
 	}
 
-	if typ, _ := m["type"].(string); typ == "misub-backup" {
+	if typ, _ := m["type"].(string); typ == "mihub-backup" {
 		if dataMap, hasData := m["data"].(map[string]any); hasData && dataMap != nil {
 			var parsed BackupPayload
 			if err := json.Unmarshal(encoded, &parsed); err != nil {
@@ -273,8 +273,8 @@ func NormalizePayload(raw any) (*BackupPayload, error) {
 		}
 		return &BackupPayload{
 			Version:    1,
-			App:        "MiSub",
-			Type:       "misub-backup",
+			App:        "MiHub",
+			Type:       "mihub-backup",
 			Scope:      "dataOnly",
 			ExportedAt: nowISO(),
 			Source:     map[string]any{"storageType": "legacy-local", "trigger": "import"},
@@ -355,7 +355,7 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 		scope = "dataOnly"
 	}
 
-	existingSubs, err := s.data.ListMisubs(ctx)
+	existingSubs, err := s.data.ListResources(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -461,7 +461,7 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 			}
 		}
 		// 2. Upsert subscriptions/nodes with table routing
-		if err := s.data.PutManyMisubsInTx(txCtx, tx, incomingSubs); err != nil {
+		if err := s.data.PutManyResourcesInTx(txCtx, tx, incomingSubs); err != nil {
 			return err
 		}
 		// 3. Delete removed profiles & upsert incoming profiles
@@ -586,7 +586,7 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 func (s *Service) HotBackupGzip(ctx context.Context, w io.Writer) error {
 	var b [6]byte
 	_, _ = rand.Read(b[:])
-	tmpPath := filepath.Join(os.TempDir(), fmt.Sprintf("misub-hotbackup-%s.db", hex.EncodeToString(b[:])))
+	tmpPath := filepath.Join(os.TempDir(), fmt.Sprintf("mihub-hotbackup-%s.db", hex.EncodeToString(b[:])))
 	defer os.Remove(tmpPath)
 
 	if err := s.db.BackupTo(ctx, tmpPath); err != nil {

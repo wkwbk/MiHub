@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/db"
+	"github.com/wkwbk/MiHub/internal/db"
 )
 
 // CacheEntry holds a cache value together with storage metadata.

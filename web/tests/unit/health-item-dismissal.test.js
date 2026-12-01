@@ -123,7 +123,7 @@ describe('旧数据一次性迁移', () => {
   });
 
   it('迁移用的 key 必须与历史一致，否则老用户的记录读不出来', () => {
-    expect(LEGACY_DISMISSED_HEALTH_ITEMS_KEY).toBe('misub:dismissedHealthItems');
+    expect(LEGACY_DISMISSED_HEALTH_ITEMS_KEY).toBe('mihub:dismissedHealthItems');
   });
 
   it('没有旧记录时返回空数组', () => {

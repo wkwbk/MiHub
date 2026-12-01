@@ -20,8 +20,8 @@ function mountPanel(props = {}) {
       plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })],
       stubs: {
         Card: {
-          props: ['misub'],
-          template: '<article class="card-stub">{{ misub.name }}</article>',
+          props: ['subscription'],
+          template: '<article class="card-stub">{{ subscription.name }}</article>',
         },
         EmptyState: {
           props: ['title', 'description'],

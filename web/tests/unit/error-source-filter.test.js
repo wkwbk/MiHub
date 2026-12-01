@@ -5,12 +5,12 @@
  * （chrome-extension://…、content_main.js）、跨域第三方脚本、以及被浏览器
  * 抹平为 "Script error." 的跨域错误一并抛出。此前这些噪音都会被
  * handleError 当作应用故障处理，触发「操作失败，请稍后重试」提示——
- * 用户看到的是与 MiSub 无关的错误弹窗。
+ * 用户看到的是与 MiHub 无关的错误弹窗。
  */
 import { describe, expect, it } from 'vitest';
 import { isAppScriptError, isForeignRejection } from '@/utils/error-source.js';
 
-const ORIGIN = 'https://misub.example.com';
+const ORIGIN = 'https://mihub.example.com';
 
 describe('isAppScriptError', () => {
   it('同源脚本错误视为应用错误', () => {

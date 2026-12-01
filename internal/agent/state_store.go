@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/agent/certmgr"
-	"github.com/wkwbk/MiSub-Go/internal/agent/notify"
-	"github.com/wkwbk/MiSub-Go/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/agent/certmgr"
+	"github.com/wkwbk/MiHub/internal/agent/notify"
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
 func newCertManager(dir string) *certmgr.Manager {
@@ -719,7 +719,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) error {
 }
 
 // syncAgentNodesInTxLocked atomically projects active materialized Agent clients and host variants
-// into the MiSub `nodes` table (`agent:{inboundId}:{clientId}*`) within the same SQLite transaction.
+// into the MiHub `nodes` table (`agent:{inboundId}:{clientId}*`) within the same SQLite transaction.
 func (s *MasterServer) syncAgentNodesInTxLocked(txCtx context.Context, tx *sql.Tx) (int, int, error) {
 	var hasNodesTable int
 	if err := tx.QueryRowContext(

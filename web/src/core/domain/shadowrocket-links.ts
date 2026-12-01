@@ -6,7 +6,7 @@ function namedUrl(baseUrl: string, profileName: string | undefined, suffix: stri
     const cleanName = String(profileName)
       .replace(/[^\p{L}\p{N}._-]+/gu, '-')
       .replace(/^[.-]+|[.-]+$/g, '');
-    const file = (cleanName.replace(/\.conf$/i, '') || 'MiSub').slice(0, 64) + suffix;
+    const file = (cleanName.replace(/\.conf$/i, '') || 'MiHub').slice(0, 64) + suffix;
     url.pathname = url.pathname.replace(/\/$/, '') + '/' + encodeURIComponent(file);
   }
   return url;

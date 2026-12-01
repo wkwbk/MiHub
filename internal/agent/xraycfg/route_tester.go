@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/wkwbk/MiSub-Go/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
 // RouteRuleWithSource pairs a RoutingRuleSpec with its human-readable origin (e.g. local or profile name).

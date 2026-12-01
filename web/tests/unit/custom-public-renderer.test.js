@@ -151,7 +151,7 @@ describe('CustomPublicRenderer iframe mode', () => {
     const appendSpy = vi.spyOn(document.body, 'appendChild');
     mountRenderer({
       props: {
-        content: '<div>Hello</div><script>window.__misub_xss = true</script>',
+        content: '<div>Hello</div><script>window.__mihub_xss = true</script>',
         css: '',
         config: { customPage: { type: 'html', allowScripts: true } },
       },
@@ -159,6 +159,6 @@ describe('CustomPublicRenderer iframe mode', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(appendSpy).not.toHaveBeenCalledWith(expect.objectContaining({ tagName: 'SCRIPT' }));
-    expect(window.__misub_xss).toBeUndefined();
+    expect(window.__mihub_xss).toBeUndefined();
   });
 });

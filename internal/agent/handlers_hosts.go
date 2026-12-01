@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/agent/protocol"
-	"github.com/wkwbk/MiSub-Go/internal/agent/singboxcfg"
-	"github.com/wkwbk/MiSub-Go/internal/agent/xraycfg"
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/agent/singboxcfg"
+	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
 )
 
 func expandHostAddresses(raw string) []string {

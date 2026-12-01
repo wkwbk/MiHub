@@ -21,9 +21,9 @@ interface CachedReleaseEntry {
   release: GithubReleaseInfo;
 }
 
-const RELEASE_CACHE_KEY = 'misub_latest_release_cache';
+const RELEASE_CACHE_KEY = 'mihub_latest_release_cache';
 const RELEASE_CACHE_TTL_MS = 60 * 60 * 1000;
-const UPDATE_NOTICE_DISMISSED_KEY = 'misub_update_notice_dismissed_version';
+const UPDATE_NOTICE_DISMISSED_KEY = 'mihub_update_notice_dismissed_version';
 
 export const useVersionStore = defineStore('version', () => {
   const currentVersion = ref(packageJson.version);
@@ -31,7 +31,7 @@ export const useVersionStore = defineStore('version', () => {
   const showModal = ref(false);
   const showUpdateNotice = ref(false);
   const isChecking = ref(false);
-  const upstreamRepo = 'wkwbk/MiSub';
+  const upstreamRepo = 'wkwbk/MiHub';
 
   // 当前版本本地更新日志 (v2.9.3)
   const localChangelog = `✨ **订阅/订阅组批量管理、sing-box 规则集与兼容性修复、界面交互升级**
@@ -72,7 +72,7 @@ export const useVersionStore = defineStore('version', () => {
   });
 
   function getDismissKey(releaseTag: string): string {
-    return `misub_release_notes_hidden:${normalizeVersion(currentVersion.value)}:${normalizeVersion(releaseTag)}`;
+    return `mihub_release_notes_hidden:${normalizeVersion(currentVersion.value)}:${normalizeVersion(releaseTag)}`;
   }
 
   function readCachedRelease(now: number): GithubReleaseInfo | null {

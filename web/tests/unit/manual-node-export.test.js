@@ -188,7 +188,7 @@ describe('manual node export', () => {
     });
     expect(res.extension).toBe('json');
     const parsed = JSON.parse(res.content);
-    expect(parsed.format).toBe('misub-nodes');
+    expect(parsed.format).toBe('mihub-nodes');
     expect(parsed.count).toBe(2);
     expect(parsed.nodes[1].notes).toBe('backup node');
 
@@ -197,7 +197,7 @@ describe('manual node export', () => {
     expect(roundTripped).toHaveLength(2);
     expect(roundTripped[0]).toContain('#Edited%20JSON%20HK');
     expect(buildExportFilename('selected', 'clash', new Date('2026-11-28T12:00:00Z'))).toBe(
-      'misub-nodes-selected-2026-11-28_12-00-00.yaml',
+      'mihub-nodes-selected-2026-11-28_12-00-00.yaml',
     );
   });
 
@@ -234,6 +234,6 @@ describe('manual node export', () => {
 
     await wrapper.get('[data-testid="node-export-download-btn"]').trigger('click');
     expect(downloadTextMock).toHaveBeenCalledTimes(1);
-    expect(downloadTextMock.mock.calls[0][1]).toMatch(/^misub-nodes-selected-.*\.txt$/);
+    expect(downloadTextMock.mock.calls[0][1]).toMatch(/^mihub-nodes-selected-.*\.txt$/);
   });
 });

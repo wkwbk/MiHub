@@ -49,8 +49,8 @@ const mountPanel = (subscriptions, extraProps = {}) =>
       stubs: {
         draggable: true,
         Card: {
-          props: ['misub'],
-          template: '<div class="stub-card">{{ misub.name }}</div>',
+          props: ['subscription'],
+          template: '<div class="stub-card">{{ subscription.name }}</div>',
         },
         MoreActionsMenu: { template: '<div><slot name="menu" :close="() => {}" /></div>' },
         EmptyState: true,

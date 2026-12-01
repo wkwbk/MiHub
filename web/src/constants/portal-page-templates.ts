@@ -38,7 +38,7 @@ export const PORTAL_PAGE_TEMPLATES = [
   </main>
 
   <footer class="mp-footer">
-    <span>MISUB SUBSCRIPTION PORTAL · v{{version}}</span>
+    <span>MIHUB SUBSCRIPTION PORTAL · v{{version}}</span>
   </footer>
 </div>`,
     css: `.mp-console {

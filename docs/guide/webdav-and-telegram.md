@@ -7,7 +7,7 @@ description: WebDAV 自动备份与安全恢复机制（含定时任务与敏感
 
 ## WebDAV 备份与恢复
 
-MiSub 在 `functions/modules/handlers/webdav-backup-handler.ts` 中实现了本地 JSON 导出导入与远程 WebDAV 自动备份/轮转清理/恢复功能。
+MiHub 在 `internal/backup/` 与 `internal/api/handlers_backup.go` 中实现了本地 JSON 导出导入与远程 WebDAV 自动备份/轮转清理/恢复功能（导出使用 `type: "mihub-backup"`）。
 
 ### 1. 安全限制与配置项
 
@@ -16,19 +16,19 @@ MiSub 在 `functions/modules/handlers/webdav-backup-handler.ts` 中实现了本�
 - **强制 HTTPS**：`endpoint` 必须以 `https://` 开头（`assertSafeWebdavConfig`）。
 - **自动建目录**：上传前会按 `remotePath` 路径段逐级发送 `MKCOL` 创建远端目录。
 
-`webdavBackup` 配置项（定义于 `packages/core/src/schemas/entities.ts`）：
+`webdavBackup` 配置项（定义于 `web/src/core/schemas/entities.ts`）：
 
 | 字段 | 默认值 | 说明 |
 | :--- | :--- | :--- |
 | `enabled` | `false` | 是否启用 WebDAV 备份 |
 | `endpoint` | `""` | WebDAV 服务地址（必须为 `https://` 开头） |
 | `username` / `password` | `""` | WebDAV 认证凭据 |
-| `remotePath` | `"/MiSub"` | 远端存储目录 |
-| `filenameTemplate` | `"misub-backup-{datetime}.json"` | 文件名模板，支持 `{datetime}` 与 `{date}`（按 UTC+8 生成） |
+| `remotePath` | `"/MiHub"` | 远端存储目录 |
+| `filenameTemplate` | `"mihub-backup-{datetime}.json"` | 文件名模板，支持 `{datetime}` 与 `{date}`（按 UTC+8 生成） |
 | `backupScope` | `"dataOnly"` | 备份范围：`dataOnly`（订阅、节点、订阅组、规则模板）或 `dataAndSettings`（含非敏感全局设置与公开页配置） |
 | `autoBackup` | `false` | 是否开启自动定时备份 |
 | `interval` | `"daily"` | 自动备份周期：`hourly`、`daily`、`weekly`、`monthly` |
-| `retentionCount` | `7` | 远端历史备份保留数量（范围 `1–100`），超出后通过 `PROPFIND` + `DELETE` 清理最旧的 `misub-backup-*.json` |
+| `retentionCount` | `7` | 远端历史备份保留数量（范围 `1–100`），超出后通过 `PROPFIND` + `DELETE` 清理最旧的 `mihub-backup-*.json` 备份 |
 
 ### 2. 敏感字段自动脱敏
 
@@ -49,19 +49,19 @@ MiSub 在 `functions/modules/handlers/webdav-backup-handler.ts` 中实现了本�
   - `POST /api/backup/webdav/restore`：从指定远端路径或上传的 Payload 恢复；
   - `POST /api/backup/export` & `POST /api/backup/restore`：本地 JSON 导出与恢复。
 - **定时任务自动触发**：
-  - **Cloudflare Workers 原生 Cron**：`wrangler.jsonc` 默认在每日 UTC `02:00`（`"0 2 * * *"`，北京时间 `10:00`）调用 `handleCronBackupTrigger`。
+  - **进程内定时调度器（`internal/cron/scheduler.go`）**：每日按计划（`0 2 * * *`）自动执行 WebDAV 备份。
   - **外部 HTTP Cron**：请求 `GET/POST /cron/backup`（推荐携带请求头 `Authorization: Bearer <CRON_SECRET>`，兼容 `?secret=<CRON_SECRET>`）。
-- **分布式防重入锁**：自动备份执行前会在 D1 中写入 `misub_webdav_backup_lock`（TTL 10 分钟），防止并发定时任务重复上传。
+- **防重入锁**：自动备份执行前会在 SQLite `cache` 表中写入 `mihub_webdav_backup_lock`（TTL 10 分钟），防止并发重复上传。
 
 ### 4. 恢复前自动快照保护
 
-执行 `restoreBackupPayload` 时（默认 `createSnapshot !== false`），系统会先将当前线上数据备份到 D1 键 `misub_restore_snapshot_latest` 中作为回滚快照，再同步 `subscriptions`、`profiles` 与 `ruleTemplates`。
+执行恢复操作时（默认 `createSnapshot !== false`），系统会先将当前线上数据备份到 SQLite `cache` 键 `mihub_restore_snapshot_latest` 中作为回滚快照，再同步 `subscriptions`、`profiles` 与 `ruleTemplates`。
 
 ---
 
 ## Telegram 通知与 Bot 双向管理
 
-MiSub 的 Telegram 集成包含两部分：**单向告警/Cron 推送** 与 **Webhook 双向指令管理**。
+MiHub 的 Telegram 集成包含两部分：**单向告警/Cron 推送** 与 **Webhook 双向指令管理**。
 
 ### 1. 定时告警与通知配置
 
@@ -69,7 +69,7 @@ MiSub 的 Telegram 集成包含两部分：**单向告警/Cron 推送** 与 **We
 
 - **订阅临期提醒**：剩余天数 `<= notifyThresholdDays`（`default-settings.ts` 默认 `3` 天）时发送提醒，同一订阅 24 小时内不重复告警（`lastNotifiedExpire`）。
 - **流量预警提醒**：已用流量百分比 `>= notifyThresholdPercent`（默认 `90%`）时发送提醒，24 小时内不重复告警（`lastNotifiedTraffic`）。
-- **定时同步报告**：通过 Workers Cron（`"0 */6 * * *"`）或外部触发 `/cron/subscriptions` 刷新订阅后推送状态汇总。
+- **定时同步报告**：通过进程内调度器（`"0 */6 * * *"`）或外部触发 `/cron/subscriptions` 刷新订阅后推送状态汇总。
 
 ### 2. Telegram Bot Webhook 双向管理
 
@@ -91,7 +91,7 @@ MiSub 的 Telegram 集成包含两部分：**单向告警/Cron 推送** 与 **We
 
 1. **Webhook Secret 强制校验（Fail-Closed）**：`handleTelegramWebhook` 要求 `config.webhookSecret` 必须已配置（缺失返回 `503`），并校验请求头 `X-Telegram-Bot-Api-Secret-Token` 是否完全匹配（不匹配返回 `401`）。
 2. **用户白名单校验**：`checkUserPermission` 默认拒绝未在 `allowedUserIds` 中的用户（除非显式开启 `allowAllUsers`）。
-3. **D1 分钟/日级限流**：`checkRateLimit` 在 D1 中维护 `tg_push_rate:<userId>:min` 与 `tg_push_rate:<userId>:day` 计数器，防止刷屏与滥用。
+3. **SQLite 分钟/日级限流**：在 SQLite `cache` 表中维护 `tg_push_rate:<userId>:min` 与 `tg_push_rate:<userId>:day` 计数器，防止刷屏与滥用。
 
 ### 3. Bot 命令速查表
 

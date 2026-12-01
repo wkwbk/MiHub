@@ -9,7 +9,7 @@ withDefaults(
     className?: string | unknown[] | Record<string, unknown>;
   }>(),
   {
-    href: 'https://github.com/wkwbk/MiSub',
+    href: 'https://github.com/wkwbk/MiHub',
     className: '',
   },
 );

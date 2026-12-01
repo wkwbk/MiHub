@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/wkwbk/MiSub-Go/internal/repo"
+	"github.com/wkwbk/MiHub/internal/repo"
 )
 
 var availableCronTasks = []string{"subscriptions", "backup", "maintenance", "rotate-token"}

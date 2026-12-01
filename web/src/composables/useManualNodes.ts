@@ -8,7 +8,7 @@ import {
 } from '@/stores/useDataStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
-import type { StoreMisubItem } from '@/queries/useAppDataQueries.js';
+import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { cleanNodeUrl, extractHostAndPort, extractNodeName } from '@/lib/utils.js';
 import { isRemoteSubscriptionItem } from '@/core/utils/url-validators.js';
 import { isUdpOnlyProtocol, pingNode, tcpingNodes, type TcpingEntry } from '@/utils/ping.js';
@@ -97,7 +97,7 @@ export function useManualNodes() {
   const settingsStore = useSettingsStore();
   const { subscriptions: allSubscriptions } = storeToRefs(dataStore);
 
-  const manualNodes = computed<StoreMisubItem[]>(() => {
+  const manualNodes = computed<StoreResourceItem[]>(() => {
     return (allSubscriptions.value || []).filter(isManualNodeEntry);
   });
 
@@ -106,10 +106,10 @@ export function useManualNodes() {
   const attrFilters = ref<Required<NodeAttributeFilters>>({ protocol: '', country: '', network: '' });
 
   // --- 节点网络信息探测（IP解析 / 国家标签 / CDN与直连识别，本机 localStorage 24h 缓存） ---
-  const INSPECT_CACHE_KEY = 'misub_node_inspect_cache_v1';
+  const INSPECT_CACHE_KEY = 'mihub_node_inspect_cache_v1';
   const INSPECT_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
-  const PING_MODE_PREF_KEY = 'misub_manual_nodes_ping_mode';
-  const AGENT_PROBE_MODE_PREF_KEY = 'misub_manual_nodes_agent_probe_mode';
+  const PING_MODE_PREF_KEY = 'mihub_manual_nodes_ping_mode';
+  const AGENT_PROBE_MODE_PREF_KEY = 'mihub_manual_nodes_agent_probe_mode';
 
   const nodeInspectMap = ref<NodeInspectMap>({});
   const isInspectingNodes = ref(false);
@@ -156,7 +156,7 @@ export function useManualNodes() {
     attrFilters.value = { protocol: '', country: '', network: '' };
   }
 
-  const filteredManualNodes = computed<StoreMisubItem[]>(() => {
+  const filteredManualNodes = computed<StoreResourceItem[]>(() => {
     return filterManualNodes(
       manualNodes.value,
       searchTerm.value,
@@ -190,7 +190,7 @@ export function useManualNodes() {
   async function batchUpdateTags(
     nodeIds: string[],
     payload: TagBatchUpdatePayload,
-  ): Promise<MutationResult<StoreMisubItem[]>> {
+  ): Promise<MutationResult<StoreResourceItem[]>> {
     if (!nodeIds || nodeIds.length === 0) {
       return { ok: true, data: [] };
     }
@@ -238,7 +238,7 @@ export function useManualNodes() {
   async function batchRenameNodes(
     updates: NodeRenameUpdate[],
     options: { silent?: boolean } = {},
-  ): Promise<MutationResult<StoreMisubItem[]>> {
+  ): Promise<MutationResult<StoreResourceItem[]>> {
     if (!Array.isArray(updates) || updates.length === 0) {
       return { ok: true, data: [] };
     }
@@ -250,7 +250,7 @@ export function useManualNodes() {
     return res;
   }
 
-  async function addNode(node: StoreMisubItem): Promise<MutationResult<StoreMisubItem>> {
+  async function addNode(node: StoreResourceItem): Promise<MutationResult<StoreResourceItem>> {
     const cleanedUrl = cleanNodeUrl(node.url);
     const normalizedNode = applyItemTags(
       {
@@ -271,9 +271,9 @@ export function useManualNodes() {
   }
 
   async function updateNode(
-    updatedNode: StoreMisubItem,
+    updatedNode: StoreResourceItem,
     options: RecordPatchOptions = {},
-  ): Promise<MutationResult<StoreMisubItem>> {
+  ): Promise<MutationResult<StoreResourceItem>> {
     const cleanedUrl = cleanNodeUrl(updatedNode.url);
     const normalizedNode = applyItemTags(
       {
@@ -295,7 +295,7 @@ export function useManualNodes() {
       lastTestedAt: _lastTestedAt,
       status: _status,
       ...patchFields
-    } = normalizedNode as StoreMisubItem;
+    } = normalizedNode as StoreResourceItem;
     return await dataStore.updateNodeRecord(normalizedNode.id, patchFields, options);
   }
 
@@ -330,11 +330,11 @@ export function useManualNodes() {
 
   async function addNodesFromBulk(
     nodes: Array<
-      | StoreMisubItem
+      | StoreResourceItem
       | { id?: string; name: string; url: string; enabled: boolean; tags?: string[]; [key: string]: unknown }
     >,
     tagsInput: string | string[] = [],
-  ): Promise<MutationResult<StoreMisubItem[]>> {
+  ): Promise<MutationResult<StoreResourceItem[]>> {
     const extraTags = normalizeTagList(tagsInput);
     const prepared = nodes.map((raw) => {
       const node = { ...raw };
@@ -344,7 +344,7 @@ export function useManualNodes() {
       }
       const mergedTags =
         extraTags.length > 0 ? normalizeTagList([...extraTags, ...getItemTags(node)]) : getItemTags(node);
-      return applyItemTags(node, mergedTags) as StoreMisubItem;
+      return applyItemTags(node, mergedTags) as StoreResourceItem;
     });
     return await dataStore.createNodesBatch(prepared);
   }
@@ -366,7 +366,7 @@ export function useManualNodes() {
     return res;
   }
 
-  async function autoSortNodes(): Promise<MutationResult<StoreMisubItem[]>> {
+  async function autoSortNodes(): Promise<MutationResult<StoreResourceItem[]>> {
     const mergedList = buildAutoSortedSubscriptions(allSubscriptions.value || [], manualNodes.value);
     const orderedIds = mergedList.filter((item) => isManualNodeEntry(item)).map((item) => item.id);
     const res = await dataStore.reorderNodesRecord(orderedIds, mergedList);
@@ -384,7 +384,7 @@ export function useManualNodes() {
     if (!hasAnyLatency) return false;
 
     const nodes = [...manualNodes.value];
-    const latencyOf = (node: StoreMisubItem): number => {
+    const latencyOf = (node: StoreResourceItem): number => {
       const r = results[node.id];
       return r && r.status === 'ok' && Number.isFinite(r.latency) ? r.latency : Infinity;
     };
@@ -408,7 +408,7 @@ export function useManualNodes() {
     return res.ok;
   }
 
-  async function reorderManualNodes(newOrder: StoreMisubItem[]): Promise<MutationResult<StoreMisubItem[]>> {
+  async function reorderManualNodes(newOrder: StoreResourceItem[]): Promise<MutationResult<StoreResourceItem[]>> {
     const currentManualNodes = manualNodes.value;
     const reorderedVisibleNodes = [...(newOrder || [])];
     const newOrderIds = new Set(reorderedVisibleNodes.map((node) => node.id));
@@ -579,7 +579,7 @@ export function useManualNodes() {
     } catch {}
   }
 
-  function hydrateInspectCache(targetNodes: StoreMisubItem[] = manualNodes.value): void {
+  function hydrateInspectCache(targetNodes: StoreResourceItem[] = manualNodes.value): void {
     const list = (Array.isArray(targetNodes) ? targetNodes : []).filter((n) => n && n.id && n.url);
     if (list.length === 0) return;
     const localCache = readInspectLocalCache();
@@ -602,7 +602,7 @@ export function useManualNodes() {
   hydrateInspectCache(manualNodes.value);
 
   async function inspectNodes(
-    targetNodes: StoreMisubItem[] = manualNodes.value,
+    targetNodes: StoreResourceItem[] = manualNodes.value,
     { force = false, silent = false }: { force?: boolean; silent?: boolean } = {},
   ): Promise<void> {
     const list = (Array.isArray(targetNodes) ? targetNodes : []).filter((n) => n && n.id && n.url);

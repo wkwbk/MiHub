@@ -12,15 +12,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/auth"
-	"github.com/wkwbk/MiSub-Go/internal/db"
-	"github.com/wkwbk/MiSub-Go/internal/repo"
+	"github.com/wkwbk/MiHub/internal/auth"
+	"github.com/wkwbk/MiHub/internal/db"
+	"github.com/wkwbk/MiHub/internal/repo"
 )
 
 func newTestAuthService(t *testing.T, opts auth.ServiceOptions) (*auth.Service, *repo.SettingsRepo, *db.DB) {
 	t.Helper()
 	ctx := context.Background()
-	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "misub.db"))
+	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "mihub.db"))
 	if err != nil {
 		t.Fatalf("db.Open: %v", err)
 	}
@@ -130,8 +130,8 @@ func TestTotpAndRecoveryCodes(t *testing.T) {
 		t.Fatalf("expected +3 step verification to fail")
 	}
 
-	uri := auth.BuildOtpAuthURI(secret, "MiSub", "admin")
-	if !strings.HasPrefix(uri, "otpauth://totp/MiSub:admin?") || !strings.Contains(uri, "secret="+secret) {
+	uri := auth.BuildOtpAuthURI(secret, "MiHub", "admin")
+	if !strings.HasPrefix(uri, "otpauth://totp/MiHub:admin?") || !strings.Contains(uri, "secret="+secret) {
 		t.Fatalf("unexpected otpauth URI: %s", uri)
 	}
 

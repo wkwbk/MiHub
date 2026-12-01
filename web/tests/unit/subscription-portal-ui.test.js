@@ -14,7 +14,7 @@ function buildSamplePortalData(overrides = {}) {
     version: '2.9.0',
     title: 'VIP 专线门户',
     subName: '主力订阅组',
-    siteTitle: 'MiSub',
+    siteTitle: 'MiHub',
     notice: '请勿传播个人专属订阅地址',
     subscriptionUrl: 'https://portal.example.com/sub/main',
     pathname: '/sub/main',
@@ -77,15 +77,15 @@ afterEach(() => {
   while (mountedWrappers.length > 0) {
     mountedWrappers.pop()?.unmount();
   }
-  const injected = document.getElementById('__MISUB_PORTAL_DATA__');
+  const injected = document.getElementById('__MIHUB_PORTAL_DATA__');
   if (injected) injected.remove();
   vi.restoreAllMocks();
 });
 
 describe('SubscriptionPortalView & Custom Portal Page Designer', () => {
-  it('reads bootstrapped portal payload from #__MISUB_PORTAL_DATA__', () => {
+  it('reads bootstrapped portal payload from #__MIHUB_PORTAL_DATA__', () => {
     const script = document.createElement('script');
-    script.id = '__MISUB_PORTAL_DATA__';
+    script.id = '__MIHUB_PORTAL_DATA__';
     script.type = 'application/json';
     script.textContent = JSON.stringify(buildSamplePortalData({ pathname: window.location.pathname }));
     document.head.appendChild(script);

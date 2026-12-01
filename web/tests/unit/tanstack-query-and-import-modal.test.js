@@ -71,7 +71,7 @@ describe('Stage 5: TanStack Query Integration, Store Naming & Unified ImportModa
     setActivePinia(pinia);
 
     apiGetMock.mockResolvedValueOnce({
-      misubs: [{ id: 's1', name: 'Airport 1', url: 'https://a.example.com/sub', enabled: true }],
+      resources: [{ id: 's1', name: 'Airport 1', url: 'https://a.example.com/sub', enabled: true }],
       profiles: [{ id: 'p1', name: 'Default', subscriptions: ['s1'], manualNodes: [] }],
       ruleTemplates: [],
       config: { siteName: 'Before', profileToken: 'sub' },
@@ -84,7 +84,7 @@ describe('Stage 5: TanStack Query Integration, Store Naming & Unified ImportModa
       setup() {
         appDataQuery = useAppDataQuery();
         saveSettingsMutation = useSaveSettingsMutation();
-        return () => h('div', appDataQuery.data.value?.misubs?.[0]?.name || 'loading');
+        return () => h('div', appDataQuery.data.value?.resources?.[0]?.name || 'loading');
       },
     });
 
@@ -96,13 +96,13 @@ describe('Stage 5: TanStack Query Integration, Store Naming & Unified ImportModa
 
     await flushPromises();
     expect(apiGetMock).toHaveBeenCalledTimes(1);
-    expect(appDataQuery.data.value?.misubs?.[0]?.name).toBe('Airport 1');
+    expect(appDataQuery.data.value?.resources?.[0]?.name).toBe('Airport 1');
 
     // Second query observer reuses cached QueryClient data with 0 extra HTTP requests
     const SecondConsumer = defineComponent({
       setup() {
         const q = useAppDataQuery();
-        return () => h('div', q.data.value?.misubs?.[0]?.name || '');
+        return () => h('div', q.data.value?.resources?.[0]?.name || '');
       },
     });
     const secondWrapper = mount(SecondConsumer, {
@@ -114,10 +114,10 @@ describe('Stage 5: TanStack Query Integration, Store Naming & Unified ImportModa
 
     // Fine-grained resource updates synchronize into QueryClient and sessionStorage snapshot cache
     syncAppDataSnapshotToCache(queryClient, {
-      misubs: [{ id: 's1', name: 'Synced Airport 1', url: 'https://a.example.com/sub', enabled: true, tags: [] }],
+      resources: [{ id: 's1', name: 'Synced Airport 1', url: 'https://a.example.com/sub', enabled: true, tags: [] }],
     });
     const syncedSnapshot = queryClient.getQueryData(QUERY_KEYS.appData);
-    expect(syncedSnapshot.misubs[0].name).toBe('Synced Airport 1');
+    expect(syncedSnapshot.resources[0].name).toBe('Synced Airport 1');
 
     // Settings save passes preferences header and rolls back on failure via PATCH /api/settings
     apiPatchMock.mockResolvedValueOnce({ success: true });
@@ -129,7 +129,7 @@ describe('Stage 5: TanStack Query Integration, Store Naming & Unified ImportModa
     expect(apiPatchMock).toHaveBeenLastCalledWith(
       '/api/settings',
       { siteName: 'After' },
-      { headers: { 'X-MiSub-Save-Scope': 'preferences' } },
+      { headers: { 'X-MiHub-Save-Scope': 'preferences' } },
     );
 
     const updatedCache = queryClient.getQueryData(QUERY_KEYS.appData);

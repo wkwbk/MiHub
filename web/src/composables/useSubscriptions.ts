@@ -7,7 +7,7 @@ import {
   type ResourceRenameUpdate,
 } from '@/stores/useDataStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
-import type { StoreMisubItem } from '@/queries/useAppDataQueries.js';
+import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import type { TagBatchMode, TagBatchUpdatePayload } from '@/composables/useManualNodes.js';
 import { batchUpdateNodes, fetchNodeCount } from '@/lib/api.js';
 import { handleError } from '@/utils/error-handler.js';
@@ -32,12 +32,12 @@ import {
 
 interface NodeCountPayload {
   count?: number;
-  userInfo?: StoreMisubItem['userInfo'];
+  userInfo?: StoreResourceItem['userInfo'];
   lastUpdate?: string | null;
   lastUpdated?: string | null;
   data?: {
     count?: number;
-    userInfo?: StoreMisubItem['userInfo'];
+    userInfo?: StoreResourceItem['userInfo'];
     lastUpdate?: string | null;
     lastUpdated?: string | null;
   };
@@ -56,7 +56,7 @@ interface BatchUpdateResultItem {
   id?: string;
   success?: boolean;
   nodeCount?: number;
-  userInfo?: StoreMisubItem['userInfo'];
+  userInfo?: StoreResourceItem['userInfo'];
   lastUpdated?: string | null;
   error?: string;
 }
@@ -75,7 +75,7 @@ export function useSubscriptions() {
   const dataStore = useDataStore();
   const { subscriptions: allSubscriptions } = storeToRefs(dataStore);
 
-  const subscriptions = computed<StoreMisubItem[]>(() => {
+  const subscriptions = computed<StoreResourceItem[]>(() => {
     return (allSubscriptions.value || []).filter((sub) => isRemoteSubscriptionItem(sub));
   });
 
@@ -170,7 +170,7 @@ export function useSubscriptions() {
     setSubscriptionTagOrder(normalizeTagList(newOrder));
   }
 
-  const filteredSubscriptions = computed<StoreMisubItem[]>(() => {
+  const filteredSubscriptions = computed<StoreResourceItem[]>(() => {
     return filterSubscriptions(subscriptions.value, searchQuery.value, activeTagFilters.value);
   });
 
@@ -333,14 +333,14 @@ export function useSubscriptions() {
     }
   }
 
-  async function toggleSubscription(id: string, enabled: boolean): Promise<MutationResult<StoreMisubItem>> {
+  async function toggleSubscription(id: string, enabled: boolean): Promise<MutationResult<StoreResourceItem>> {
     return await dataStore.patchSubscription(id, { enabled });
   }
 
   async function addSubscription(
-    sub: StoreMisubItem,
+    sub: StoreResourceItem,
     options: { skipInitialFetch?: boolean } = {},
-  ): Promise<MutationResult<StoreMisubItem>> {
+  ): Promise<MutationResult<StoreResourceItem>> {
     const normalized = applyItemTags(sub, sub.tags);
     const res = await dataStore.createSubscription(normalized);
     if (res.ok && res.data?.id && !options.skipInitialFetch) {
@@ -350,9 +350,9 @@ export function useSubscriptions() {
   }
 
   async function updateSubscription(
-    updatedSub: StoreMisubItem,
+    updatedSub: StoreResourceItem,
     options: RecordPatchOptions & { skipInitialFetch?: boolean } = {},
-  ): Promise<MutationResult<StoreMisubItem>> {
+  ): Promise<MutationResult<StoreResourceItem>> {
     const { skipInitialFetch, ...recordOptions } = options;
     const originalSub = subscriptions.value.find((s) => s.id === updatedSub.id);
     const urlChanged = Boolean(originalSub && originalSub.url !== updatedSub.url);
@@ -401,7 +401,7 @@ export function useSubscriptions() {
   async function batchUpdateSubscriptionTags(
     subIds: string[],
     payload: TagBatchUpdatePayload,
-  ): Promise<MutationResult<StoreMisubItem[]>> {
+  ): Promise<MutationResult<StoreResourceItem[]>> {
     if (!subIds || subIds.length === 0) {
       return { ok: true, data: [] };
     }
@@ -437,7 +437,7 @@ export function useSubscriptions() {
   async function batchRenameSubscriptions(
     updates: ResourceRenameUpdate[],
     options: { silent?: boolean } = {},
-  ): Promise<MutationResult<StoreMisubItem[]>> {
+  ): Promise<MutationResult<StoreResourceItem[]>> {
     if (!Array.isArray(updates) || updates.length === 0) {
       return { ok: true, data: [] };
     }
@@ -475,7 +475,7 @@ export function useSubscriptions() {
     return res;
   }
 
-  async function addSubscriptionsFromBulk(subs: StoreMisubItem[]): Promise<MutationResult<StoreMisubItem[]>> {
+  async function addSubscriptionsFromBulk(subs: StoreResourceItem[]): Promise<MutationResult<StoreResourceItem[]>> {
     const prepared = subs.map((raw) => applyItemTags(raw, raw.tags));
     const createRes = await dataStore.createSubscriptionsBatch(prepared);
     if (!createRes.ok) {
@@ -522,7 +522,7 @@ export function useSubscriptions() {
     );
   }
 
-  async function runSequentialFallbackUpdate(subsToUpdate: StoreMisubItem[]): Promise<void> {
+  async function runSequentialFallbackUpdate(subsToUpdate: StoreResourceItem[]): Promise<void> {
     showToast(t('subscriptions.refreshFallback'), 'warning');
     let fallbackSuccessCount = 0;
     for (const sub of subsToUpdate) {
@@ -700,7 +700,7 @@ export function useSubscriptions() {
     startAutoUpdate(intervalMinutes ?? null);
   }
 
-  async function reorderSubscriptions(newOrder: StoreMisubItem[]): Promise<MutationResult<StoreMisubItem[]>> {
+  async function reorderSubscriptions(newOrder: StoreResourceItem[]): Promise<MutationResult<StoreResourceItem[]>> {
     const currentSubs = subscriptions.value;
     const reorderedVisible = [...(newOrder || [])];
     const newOrderIds = new Set(reorderedVisible.map((s) => s.id));

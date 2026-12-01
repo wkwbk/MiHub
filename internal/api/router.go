@@ -7,12 +7,12 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/wkwbk/MiSub-Go/internal/agent"
-	"github.com/wkwbk/MiSub-Go/internal/auth"
-	"github.com/wkwbk/MiSub-Go/internal/backup"
-	"github.com/wkwbk/MiSub-Go/internal/cron"
-	"github.com/wkwbk/MiSub-Go/internal/repo"
-	"github.com/wkwbk/MiSub-Go/internal/webui"
+	"github.com/wkwbk/MiHub/internal/agent"
+	"github.com/wkwbk/MiHub/internal/auth"
+	"github.com/wkwbk/MiHub/internal/backup"
+	"github.com/wkwbk/MiHub/internal/cron"
+	"github.com/wkwbk/MiHub/internal/repo"
+	"github.com/wkwbk/MiHub/internal/webui"
 )
 
 // RouterOptions configures the HTTP router.
@@ -35,7 +35,7 @@ type RouterOptions struct {
 	Logger       *log.Logger
 }
 
-// Router dispatches MiSub HTTP endpoints, Worker RPC, in-process Agent APIs, and embedded WebUI.
+// Router dispatches MiHub HTTP endpoints, Worker RPC, in-process Agent APIs, and embedded WebUI.
 type Router struct {
 	auth                      *auth.Service
 	settings                  *repo.SettingsRepo

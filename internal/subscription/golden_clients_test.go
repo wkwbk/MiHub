@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/core"
+	"github.com/wkwbk/MiHub/internal/core"
 )
 
 type clientOutputsFixture struct {
@@ -121,7 +121,7 @@ func TestGoldenClientOutputs(t *testing.T) {
 				managedURL := ""
 				if strings.HasPrefix(tc.ID, "shadowrocket-conf-") || tc.ID == "clash-ini-template-minimal" {
 					// Exporter script passes managedConfigUrl for these renderOutput cases
-					managedURL = "https://misub.example.com/sub/golden"
+					managedURL = "https://mihub.example.com/sub/golden"
 				}
 				res := RenderOutput(RenderOutputOptions{
 					TargetFormat:     tc.TargetFormat,
@@ -224,7 +224,7 @@ func TestUserAgentAndVersionDetection(t *testing.T) {
 	if !IsBrowserAgent("Mozilla/5.0 Chrome/120.0.0.0 Safari/537.36") || IsBrowserAgent("Mozilla/5.0 Clash/1.18 Chrome/120") {
 		t.Fatalf("IsBrowserAgent mismatch")
 	}
-	if !IsCrawlerOrImAgent("MicroMessenger/8.0") || IsCrawlerOrImAgent("MiSub-Backend/1.0 MicroMessenger") {
+	if !IsCrawlerOrImAgent("MicroMessenger/8.0") || IsCrawlerOrImAgent("MiHub-Backend/1.0 MicroMessenger") {
 		t.Fatalf("IsCrawlerOrImAgent mismatch")
 	}
 }

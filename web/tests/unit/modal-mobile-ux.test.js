@@ -200,7 +200,7 @@ describe('modal mobile UX regressions', () => {
     const qrWrapper = mount(QRCodeModal, {
       props: {
         show: true,
-        url: 'https://misub.example/sub/daily',
+        url: 'https://mihub.example/sub/daily',
         title: '日常使用',
       },
       global: {

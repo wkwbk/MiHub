@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/agent/probe"
-	"github.com/wkwbk/MiSub-Go/internal/agent/protocol"
-	"github.com/wkwbk/MiSub-Go/internal/agent/xraycfg"
+	"github.com/wkwbk/MiHub/internal/agent/probe"
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
 )
 
 func (s *MasterServer) targetWorkersForScopeLocked(applyAll bool, workerIDs []string) map[string]struct{} {

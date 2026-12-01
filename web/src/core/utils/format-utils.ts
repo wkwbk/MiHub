@@ -1,6 +1,6 @@
 /**
  * 前后端共享格式化与协议格式判断工具
- * @author MiSub Team
+ * @author MiHub Team
  */
 
 /**

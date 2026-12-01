@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/auth"
-	"github.com/wkwbk/MiSub-Go/internal/repo"
+	"github.com/wkwbk/MiHub/internal/auth"
+	"github.com/wkwbk/MiHub/internal/repo"
 )
 
 func (rt *Router) checkPublicAPIAccess(w http.ResponseWriter, r *http.Request) (map[string]any, bool) {

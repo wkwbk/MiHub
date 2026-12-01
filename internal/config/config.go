@@ -37,6 +37,16 @@ func EnvOrDefault(key, fallback string) string {
 	return fallback
 }
 
+// EnvFirst returns the first non-empty trimmed environment variable from keys, or fallback if none are set.
+func EnvFirst(fallback string, keys ...string) string {
+	for _, key := range keys {
+		if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+			return v
+		}
+	}
+	return fallback
+}
+
 // SplitCSV parses a comma-separated string into trimmed non-empty items.
 func SplitCSV(raw string) []string {
 	parts := strings.Split(raw, ",")
@@ -56,32 +66,32 @@ func IsTruthy(raw string) bool {
 
 // LoadFromEnv loads default configuration from environment variables.
 func LoadFromEnv() Config {
-	adminToken := EnvOrDefault("MISUB_MASTER_TOKEN", "dev-master-token")
-	workerToken := strings.TrimSpace(os.Getenv("MISUB_WORKER_TOKEN"))
+	adminToken := EnvOrDefault("MIHUB_MASTER_TOKEN", "dev-master-token")
+	workerToken := EnvOrDefault("MIHUB_WORKER_TOKEN", "")
 	if workerToken == "" {
 		workerToken = adminToken
 	}
 
 	return Config{
-		ListenAddr:            EnvOrDefault("MISUB_MASTER_LISTEN", "127.0.0.1:18080"),
+		ListenAddr:            EnvOrDefault("MIHUB_MASTER_LISTEN", "127.0.0.1:18080"),
 		AdminToken:            adminToken,
 		WorkerToken:           workerToken,
-		ProbeCoreBin:          EnvOrDefault("MISUB_PROBE_CORE_BIN", ""),
-		DataDir:               EnvOrDefault("MISUB_MASTER_DATA", "./data/master"),
-		CertsDir:              EnvOrDefault("MISUB_MASTER_CERTS_DIR", "./certs"),
-		RepoSlug:              EnvOrDefault("MISUB_REPO", "wkwbk/MiSub-Go"),
+		ProbeCoreBin:          EnvOrDefault("MIHUB_PROBE_CORE_BIN", ""),
+		DataDir:               EnvOrDefault("MIHUB_MASTER_DATA", "./data/master"),
+		CertsDir:              EnvOrDefault("MIHUB_MASTER_CERTS_DIR", "./certs"),
+		RepoSlug:              EnvOrDefault("MIHUB_REPO", "wkwbk/MiHub"),
 		AdminPassword:         strings.TrimSpace(os.Getenv("ADMIN_PASSWORD")),
 		CookieSecret:          strings.TrimSpace(os.Getenv("COOKIE_SECRET")),
 		CORSOrigins:           SplitCSV(os.Getenv("CORS_ORIGINS")),
-		PublicURL:             strings.TrimRight(strings.TrimSpace(os.Getenv("MISUB_PUBLIC_URL")), "/"),
-		DevProxyURL:           strings.TrimRight(strings.TrimSpace(os.Getenv("MISUB_DEV_PROXY_URL")), "/"),
-		AuthMode:              EnvOrDefault("MISUB_AUTH_MODE", "cookie"),
-		DesktopToken:          strings.TrimSpace(os.Getenv("MISUB_DESKTOP_TOKEN")),
+		PublicURL:             strings.TrimRight(EnvOrDefault("MIHUB_PUBLIC_URL", ""), "/"),
+		DevProxyURL:           strings.TrimRight(EnvOrDefault("MIHUB_DEV_PROXY_URL", ""), "/"),
+		AuthMode:              EnvOrDefault("MIHUB_AUTH_MODE", "cookie"),
+		DesktopToken:          EnvOrDefault("MIHUB_DESKTOP_TOKEN", ""),
 		TurnstileSiteKey:      strings.TrimSpace(os.Getenv("TURNSTILE_SITE_KEY")),
 		TurnstileSecretKey:    strings.TrimSpace(os.Getenv("TURNSTILE_SECRET_KEY")),
 		DisableLoginTurnstile: IsTruthy(os.Getenv("DISABLE_LOGIN_TURNSTILE")),
 		DisableLogin2FA:       IsTruthy(os.Getenv("DISABLE_LOGIN_2FA")),
-		AllowPrivateFetch:     IsTruthy(os.Getenv("MISUB_ALLOW_PRIVATE_FETCH")),
+		AllowPrivateFetch:     IsTruthy(EnvOrDefault("MIHUB_ALLOW_PRIVATE_FETCH", "")),
 		CronSecret:            strings.TrimSpace(os.Getenv("CRON_SECRET")),
 	}
 }

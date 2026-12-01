@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/wkwbk/MiSub-Go/internal/core"
+	"github.com/wkwbk/MiHub/internal/core"
 	"gopkg.in/yaml.v3"
 )
 
@@ -227,7 +227,7 @@ func RenderOutput(opts RenderOutputOptions) RenderOutputResult {
 				finalContent = renderedYaml
 				contentType = "application/x-yaml; charset=utf-8"
 			}
-			headers["X-MiSub-Template-Mode"] = "clash-yaml-profile"
+			headers["X-MiHub-Template-Mode"] = "clash-yaml-profile"
 		}
 	}
 
@@ -243,7 +243,7 @@ func RenderOutput(opts RenderOutputOptions) RenderOutputResult {
 	if norm == "shadowrocket" {
 		sub := opts.SubName
 		if sub == "" {
-			sub = "MiSub-Shadowrocket"
+			sub = "MiHub-Shadowrocket"
 		}
 		res.FileName = suffixConfRe.ReplaceAllString(sub, "") + ".conf"
 	}

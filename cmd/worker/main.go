@@ -14,13 +14,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/agent/certmgr"
-	"github.com/wkwbk/MiSub-Go/internal/agent/netdiag"
-	"github.com/wkwbk/MiSub-Go/internal/agent/netutil"
-	"github.com/wkwbk/MiSub-Go/internal/agent/protocol"
-	"github.com/wkwbk/MiSub-Go/internal/agent/snimux"
-	"github.com/wkwbk/MiSub-Go/internal/agent/stats"
-	"github.com/wkwbk/MiSub-Go/internal/agent/sysmon"
+	"github.com/wkwbk/MiHub/internal/agent/certmgr"
+	"github.com/wkwbk/MiHub/internal/agent/netdiag"
+	"github.com/wkwbk/MiHub/internal/agent/netutil"
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/agent/snimux"
+	"github.com/wkwbk/MiHub/internal/agent/stats"
+	"github.com/wkwbk/MiHub/internal/agent/sysmon"
 )
 
 var workerVersion = "0.3.0-beta.7"
@@ -34,23 +34,23 @@ func envOrDefault(key, fallback string) string {
 
 func main() {
 	hostname, _ := os.Hostname()
-	masterURL := flag.String("master", envOrDefault("MISUB_MASTER_URL", "http://127.0.0.1:18080"), "Master Agent base URL")
-	token := flag.String("token", envOrDefault("MISUB_WORKER_TOKEN", "dev-master-token"), "Worker authentication token")
-	workerID := flag.String("id", envOrDefault("MISUB_WORKER_ID", "worker-"+hostname), "Unique Worker ID")
-	workerName := flag.String("name", envOrDefault("MISUB_WORKER_NAME", hostname), "Display name for this Worker")
-	region := flag.String("region", envOrDefault("MISUB_WORKER_REGION", "LOCAL"), "Optional region tag (e.g. JP, SG, US)")
-	publicHost := flag.String("public-host", envOrDefault("MISUB_PUBLIC_HOST", "127.0.0.1"), "Public IP or domain used in generated share links")
-	configPath := flag.String("config-path", envOrDefault("MISUB_XRAY_CONFIG", "./data/worker/xray-config.json"), "Path to write rendered Xray config.json")
-	xrayBin := flag.String("xray-bin", envOrDefault("MISUB_XRAY_BIN", "xray"), "Path or name of xray-core binary")
-	singboxConfigPath := flag.String("singbox-config-path", envOrDefault("MISUB_SINGBOX_CONFIG", "./data/worker/singbox-config.json"), "Path to write rendered sing-box config.json")
-	singboxBin := flag.String("singbox-bin", envOrDefault("MISUB_SINGBOX_BIN", "sing-box"), "Path or name of sing-box binary (started on demand for HY2/TUIC)")
-	xrayAPI := flag.String("xray-api", envOrDefault("MISUB_XRAY_API", "127.0.0.1:10085"), "Local Xray API address for statsquery")
-	singboxAPI := flag.String("singbox-api", envOrDefault("MISUB_SINGBOX_API", "127.0.0.1:10086"), "Local sing-box Clash API address for connections/traffic stats")
-	repo := flag.String("repo", envOrDefault("MISUB_REPO", "wkwbk/MiSub-Go"), "GitHub owner/repo for agent self-upgrade")
-	dryRun := flag.Bool("dry-run", envOrDefault("MISUB_WORKER_DRY_RUN", "") == "true", "Write config.json without starting xray-core")
-	githubProxy := flag.String("github-proxy", envOrDefault("MISUB_GITHUB_PROXY", ""), "Optional GitHub proxy URL prefix for Xray auto-upgrade")
-	certsDir := flag.String("certs-dir", envOrDefault("MISUB_CERTS_DIR", "./certs"), "Directory to store ACME TLS certificates")
-	acmeHTTPAddr := flag.String("acme-http-addr", envOrDefault("MISUB_ACME_HTTP_ADDR", ":80"), "Listen address for standalone ACME HTTP-01 challenges")
+	masterURL := flag.String("master", envOrDefault("MIHUB_MASTER_URL", "http://127.0.0.1:18080"), "Master Agent base URL")
+	token := flag.String("token", envOrDefault("MIHUB_WORKER_TOKEN", "dev-master-token"), "Worker authentication token")
+	workerID := flag.String("id", envOrDefault("MIHUB_WORKER_ID", "worker-"+hostname), "Unique Worker ID")
+	workerName := flag.String("name", envOrDefault("MIHUB_WORKER_NAME", hostname), "Display name for this Worker")
+	region := flag.String("region", envOrDefault("MIHUB_WORKER_REGION", "LOCAL"), "Optional region tag (e.g. JP, SG, US)")
+	publicHost := flag.String("public-host", envOrDefault("MIHUB_PUBLIC_HOST", "127.0.0.1"), "Public IP or domain used in generated share links")
+	configPath := flag.String("config-path", envOrDefault("MIHUB_XRAY_CONFIG", "./data/worker/xray-config.json"), "Path to write rendered Xray config.json")
+	xrayBin := flag.String("xray-bin", envOrDefault("MIHUB_XRAY_BIN", "xray"), "Path or name of xray-core binary")
+	singboxConfigPath := flag.String("singbox-config-path", envOrDefault("MIHUB_SINGBOX_CONFIG", "./data/worker/singbox-config.json"), "Path to write rendered sing-box config.json")
+	singboxBin := flag.String("singbox-bin", envOrDefault("MIHUB_SINGBOX_BIN", "sing-box"), "Path or name of sing-box binary (started on demand for HY2/TUIC)")
+	xrayAPI := flag.String("xray-api", envOrDefault("MIHUB_XRAY_API", "127.0.0.1:10085"), "Local Xray API address for statsquery")
+	singboxAPI := flag.String("singbox-api", envOrDefault("MIHUB_SINGBOX_API", "127.0.0.1:10086"), "Local sing-box Clash API address for connections/traffic stats")
+	repo := flag.String("repo", envOrDefault("MIHUB_REPO", "wkwbk/MiHub"), "GitHub owner/repo for agent self-upgrade")
+	dryRun := flag.Bool("dry-run", envOrDefault("MIHUB_WORKER_DRY_RUN", "") == "true", "Write config.json without starting xray-core")
+	githubProxy := flag.String("github-proxy", envOrDefault("MIHUB_GITHUB_PROXY", ""), "Optional GitHub proxy URL prefix for Xray auto-upgrade")
+	certsDir := flag.String("certs-dir", envOrDefault("MIHUB_CERTS_DIR", "./certs"), "Directory to store ACME TLS certificates")
+	acmeHTTPAddr := flag.String("acme-http-addr", envOrDefault("MIHUB_ACME_HTTP_ADDR", ":80"), "Listen address for standalone ACME HTTP-01 challenges")
 	intervalSec := flag.Int("interval", 5, "Heartbeat interval in seconds")
 	statsIntervalSec := flag.Int("stats-interval", 10, "Traffic & online user stats collection interval in seconds")
 	flag.Parse()

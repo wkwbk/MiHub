@@ -6,9 +6,9 @@ import {
   type NodeAttributeFilters,
   type NodeInspectMap,
 } from '@/composables/manual-nodes/filters.js';
-import type { StoreMisubItem } from '@/queries/useAppDataQueries.js';
+import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 
-export interface UseManualNodeSearchPaginationOptions<T extends FilterableManualNode = StoreMisubItem> {
+export interface UseManualNodeSearchPaginationOptions<T extends FilterableManualNode = StoreResourceItem> {
   manualNodes: Ref<T[]>;
   paginatedManualNodes: Ref<T[]>;
   initialSearchTerm: Ref<string>;
@@ -20,7 +20,7 @@ export interface UseManualNodeSearchPaginationOptions<T extends FilterableManual
   onSearchTermChange?: (value: string) => void;
 }
 
-export function useManualNodeSearchPagination<T extends FilterableManualNode = StoreMisubItem>(
+export function useManualNodeSearchPagination<T extends FilterableManualNode = StoreResourceItem>(
   options: UseManualNodeSearchPaginationOptions<T>,
 ) {
   const {

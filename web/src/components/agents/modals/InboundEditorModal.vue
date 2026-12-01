@@ -1194,7 +1194,7 @@ async function submitInbound() {
       const relayMsg = res.relay
         ? `；已自动编排中转 → ${res.relay.targetWorkerName || form.relayTargetWorkerId}（${res.relay.outboundTag}）`
         : '';
-      const msg = `${editId ? '入站已更新' : '入站已创建'}并推送给目标主机（同步 MiSub 节点 ${res.syncedCount ?? 0} 条${relayMsg}）`;
+      const msg = `${editId ? '入站已更新' : '入站已创建'}并推送给目标主机（同步 MiHub 节点 ${res.syncedCount ?? 0} 条${relayMsg}）`;
       emit('update:show', false);
       emit('saved', res.inbound?.id, msg);
     } else {

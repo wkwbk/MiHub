@@ -13,10 +13,10 @@ import {
   validateCustomHeaderValue,
 } from '@/core/utils/custom-headers.js';
 import type { SubscriptionItem } from '@/core/types.js';
-import type { StoreMisubItem } from '@/queries/useAppDataQueries.js';
+import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import type { EditableSubscriptionForm } from '@/composables/useSubscriptionForms.js';
 
-type EditableSub = EditableSubscriptionForm | StoreMisubItem | SubscriptionItem;
+type EditableSub = EditableSubscriptionForm | StoreResourceItem | SubscriptionItem;
 
 interface CustomHeaderRow {
   name: string;

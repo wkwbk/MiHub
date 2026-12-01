@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wkwbk/MiSub-Go/internal/agent/sysmon"
+	"github.com/wkwbk/MiHub/internal/agent/sysmon"
 )
 
 func workerBinaryAssetName(goos, goarch string) (string, error) {
@@ -22,14 +22,14 @@ func workerBinaryAssetName(goos, goarch string) (string, error) {
 	case "linux":
 		switch goarch {
 		case "amd64":
-			return "misub-worker-linux-amd64", nil
+			return "mihub-worker-linux-amd64", nil
 		case "arm64":
-			return "misub-worker-linux-arm64", nil
+			return "mihub-worker-linux-arm64", nil
 		}
 	case "windows":
 		switch goarch {
 		case "amd64":
-			return "misub-worker-windows-amd64.exe", nil
+			return "mihub-worker-windows-amd64.exe", nil
 		}
 	}
 	return "", fmt.Errorf("unsupported platform %s/%s for worker self-upgrade", goos, goarch)
@@ -74,7 +74,7 @@ func verifyFileSHA256(path, expectedHex string) error {
 func UpgradeWorker(ctx context.Context, repo, proxyPrefix, masterBase, workerToken string, logs *sysmon.RingLog) (string, error) {
 	cleanRepo := strings.Trim(strings.TrimSpace(repo), "/")
 	if cleanRepo == "" {
-		cleanRepo = "wkwbk/MiSub-Go"
+		cleanRepo = "wkwbk/MiHub"
 	}
 	assetName, err := workerBinaryAssetName(runtime.GOOS, runtime.GOARCH)
 	if err != nil {

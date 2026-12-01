@@ -106,7 +106,7 @@ export function parseVlessUrlToNodeIR(url: string): NodeIR | null {
             xhttpOpts.headers = { ...mergedHeaders, ...existingHeaders };
           }
         } catch (e) {
-          console.warn('[MiSub] XHTTP extra 参数解析失败:', e);
+          console.warn('[MiHub] XHTTP extra 参数解析失败:', e);
         }
       }
 

@@ -1,4 +1,4 @@
-import type { MisubItem, ProfileConfig } from '@/core/types.js';
+import type { ProfileConfig, ResourceItem } from '@/core/types.js';
 import { getProfileSubscriptionId } from '@/core/domain/profile-subscription-ref.js';
 
 export interface PruneProfilesResult<T extends Partial<ProfileConfig> = ProfileConfig> {
@@ -86,7 +86,7 @@ export function removeSubscriptionRefsFromProfiles<T extends Partial<ProfileConf
  */
 export function pruneInvalidProfileReferences<T extends Partial<ProfileConfig> = ProfileConfig>(
   profiles: T[] = [],
-  subscriptions: Array<Partial<MisubItem>> = [],
+  subscriptions: Array<Partial<ResourceItem>> = [],
 ): PruneProfilesResult<T> {
   if (!Array.isArray(profiles) || profiles.length === 0) {
     return { profiles, modified: false };

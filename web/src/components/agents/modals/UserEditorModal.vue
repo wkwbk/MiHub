@@ -261,7 +261,7 @@ async function submitUser() {
     }>(url, { method, body: JSON.stringify(payload) });
 
     if (res.success) {
-      const msg = `${editId ? '用户已更新' : '用户已创建'}，并同步关联主机与 MiSub 节点（${res.syncedCount ?? 0} 条）`;
+      const msg = `${editId ? '用户已更新' : '用户已创建'}，并同步关联主机与 MiHub 节点（${res.syncedCount ?? 0} 条）`;
       emit('update:show', false);
       emit('saved', res.user?.id, msg);
     } else {
@@ -310,7 +310,7 @@ async function submitUser() {
               </label>
               <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
                 <Switch v-model="form.subSync" />
-                <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">同步到 MiSub 节点库</span>
+                <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">同步到 MiHub 节点库</span>
               </label>
             </div>
           </div>
@@ -477,7 +477,7 @@ async function submitUser() {
               已授权全网全部 {{ assignableInbounds.length }} 个入站
             </div>
             <p class="text-[11px] text-fg-muted leading-relaxed">
-              该用户将自动拥有所有现有主机与未来新部署入站（不含内部中转落地入站）的访问权限，并自动同步对应节点至 MiSub。
+              该用户将自动拥有所有现有主机与未来新部署入站（不含内部中转落地入站）的访问权限，并自动同步对应节点至 MiHub。
             </p>
           </div>
 

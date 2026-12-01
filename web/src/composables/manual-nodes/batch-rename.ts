@@ -2,7 +2,7 @@ import { applyManualNodeName } from '@/core/node/node-cleaner.js';
 import { extractNodeRegion, getRegionEmoji } from '@/core/node/geo-utils.js';
 import { extractNodeMetadata } from '@/core/node/metadata-extractor.js';
 import { isSafeUserRegexPattern } from '@/core/utils/regex-safety.js';
-import type { StoreMisubItem } from '@/queries/useAppDataQueries.js';
+import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import type { NodeRenameUpdate } from '@/stores/useDataStore.js';
 import { extractHostAndPort } from '@/lib/utils.js';
 import { getItemTags } from '@/utils/tags.js';
@@ -200,7 +200,7 @@ function renderBatchTemplate(template: string, vars: Record<string, string | num
     .trim();
 }
 
-function buildErrorPlan(nodes: StoreMisubItem[], error: string): BatchRenamePlan {
+function buildErrorPlan(nodes: StoreResourceItem[], error: string): BatchRenamePlan {
   const items = nodes.map((node) => {
     const oldName = String(node.name || '').trim();
     return {
@@ -222,7 +222,7 @@ function buildErrorPlan(nodes: StoreMisubItem[], error: string): BatchRenamePlan
 }
 
 export function buildBatchRenamePlan(
-  nodes: StoreMisubItem[],
+  nodes: StoreResourceItem[],
   config: {
     mode: BatchRenameMode;
     rules?: BatchRenameRulesConfig;

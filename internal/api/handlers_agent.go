@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/wkwbk/MiSub-Go/internal/repo"
+	"github.com/wkwbk/MiHub/internal/repo"
 )
 
 type captureResponseWriter struct {
@@ -156,7 +156,7 @@ func (rt *Router) handleAgentControlPlane(w http.ResponseWriter, r *http.Request
 			payload["syncedCount"] = synced
 			payload["removedCount"] = removed
 			if isInboundCreate {
-				payload["syncedToMiSub"] = synced > 0
+				payload["syncedToMiHub"] = synced > 0
 			}
 			if isWorkerDelete {
 				payload["removedNodesCount"] = removed

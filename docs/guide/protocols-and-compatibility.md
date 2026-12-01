@@ -1,23 +1,23 @@
 ---
 title: 多协议支持与客户端兼容矩阵
-description: MiSub 支持的 18 种入站代理协议在 7 大目标客户端（Clash/Mihomo、Sing-Box、Surge、Loon、Quantumult X、Egern、Shadowrocket）中的支持度、前置兼容分析、SS2022 校验及空策略组修剪机制。
+description: MiHub 支持的 18 种入站代理协议在 7 大目标客户端（Clash/Mihomo、Sing-Box、Surge、Loon、Quantumult X、Egern、Shadowrocket）中的支持度、前置兼容分析、SS2022 校验及空策略组修剪机制。
 ---
 
 # 多协议支持与客户端兼容矩阵
 
-MiSub 基于统一节点中间表示 `NodeIR` 与 `ClashProxy` 解析层，统一处理多协议入站解析、前端兼容性分析与客户端出站转换。
+MiHub 基于统一节点中间表示 `NodeIR` 与 `ClashProxy` 解析层，统一处理多协议入站解析、前端兼容性分析与客户端出站转换。
 
 ---
 
 ## 1. 18 种标准化协议与入站别名体系
 
-`packages/core/src/schemas/node-ir.ts` 中的 `NODE_IR_PROTOCOLS` 定义了 18 种标准协议枚举：
+`web/src/core/schemas/node-ir.ts` 与 `internal/core/` 定义了 18 种标准协议枚举：
 
 `ss`、`ssr`、`vmess`、`vless`、`trojan`、`hysteria`、`hysteria2`、`tuic`、`anytls`、`snell`、`socks5`、`http`、`https`、`wireguard`、`naive+https`、`naive+quic`、`naive+http`、`mierus`
 
 ### 入站方案名归一化与容器格式
 
-根据 `packages/core/src/protocols/constants.ts` 与 `url-to-clash.ts`：
+根据 `web/src/core/protocols/constants.ts` 与 `internal/core/`：
 
 - **协议别名归一化**（`detectNodeProtocol`）：
   - `hy2://` → `hysteria2`
@@ -28,13 +28,13 @@ MiSub 基于统一节点中间表示 `NodeIR` 与 `ClashProxy` 解析层，统�
 - **容器/批量格式解包**：
   - `ssd://`（ShadowsocksD 订阅格式，由 `parseSsdUrl` 展开）
   - `v2rayn://`（v2rayN 专有 JSON 分享链接，通过 `decodeV2raynNodeUrl` 解包为 `hysteria2`、`tuic`、`trojan`、`vless`、`anytls` 或 `ss`）
-- **纯 UDP 协议标识**（`UDP_ONLY_SCHEMES`）：`hysteria`、`hysteria2`、`hy`、`hy2`、`tuic`、`wireguard`、`wg`。这类协议在浏览器 Fetch 与 Cloudflare Workers 服务端 TCPing（`cloudflare:sockets`）中无法直接建立 TCP 握手探测。
+- **纯 UDP 协议标识**（`UDP_ONLY_SCHEMES`）：`hysteria`、`hysteria2`、`hy`、`hy2`、`tuic`、`wireguard`、`wg`。这类协议无法通过常规 TCP 握手进行服务端 TCPing 探测（需结合 Agent Worker 的多协议核心探测）。
 
 ---
 
 ## 2. 7 大目标客户端出站兼容矩阵
 
-以下矩阵严格依据 `functions/modules/subscription/adapters/generators/` 与 `templates/renderers/` 中的真实代码分支整理（`✅` 原生生成，`⚠️` 有前置/版本或传输限制，`⏭️` 自动跳过不输出）：
+以下矩阵严格依据 `internal/subscription/generators.go` 与 `internal/subscription/renderers.go` 中的真实代码分支整理（`✅` 原生生成，`⚠️` 有前置/版本或传输限制，`⏭️` 自动跳过不输出）：
 
 | 协议 / 格式 | Clash / Mihomo | Sing-Box | Surge | Loon | Quantumult X | Egern | Shadowrocket (`?target=shadowrocket`) |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -86,7 +86,7 @@ MiSub 基于统一节点中间表示 `NodeIR` 与 `ClashProxy` 解析层，统�
 
 ### 3.5 不兼容节点剔除与空策略组递归修剪
 
-当特定目标客户端跳过不兼容协议（例如 Surge 跳过 VLESS 节点）后，可能导致某些地区分组或业务分流组内没有任何可用代理。MiSub 模板引擎会在渲染前执行 `pruneEmptyGroups` / `pruneProxyGroups`：
+当特定目标客户端跳过不兼容协议（例如 Surge 跳过 VLESS 节点）后，可能导致某些地区分组或业务分流组内没有任何可用代理。MiHub 模板引擎会在渲染前执行 `pruneEmptyGroups` / `pruneProxyGroups`：
 
 1. 移除成员数组为空的策略组；
 2. 递归从其他上层策略组的 `members` 中删除对该空组的引用；

@@ -5,8 +5,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/wkwbk/MiSub-Go/internal/auth"
-	"github.com/wkwbk/MiSub-Go/internal/repo"
+	"github.com/wkwbk/MiHub/internal/auth"
+	"github.com/wkwbk/MiHub/internal/repo"
 )
 
 func normalizeLoginPath(raw any) string {
@@ -45,7 +45,7 @@ func (rt *Router) handlePublicConfig(w http.ResponseWriter, r *http.Request) {
 	configuredLoginPath := normalizeLoginPath(settingsMain["customLoginPath"])
 	isLoginPath := configuredLoginPath == "/login"
 
-	clientPath := strings.TrimSpace(r.Header.Get("X-MiSub-Path"))
+	clientPath := strings.TrimSpace(r.Header.Get("X-MiHub-Path"))
 	sourcePath := clientPath
 	if sourcePath == "" {
 		if ref := strings.TrimSpace(r.Header.Get("Referer")); ref != "" {
@@ -131,7 +131,7 @@ func (rt *Router) handleData(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	misubs, err := rt.data.ListMisubs(r.Context())
+	resources, err := rt.data.ListResources(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -157,13 +157,13 @@ func (rt *Router) handleData(w http.ResponseWriter, r *http.Request) {
 		_ = rt.data.PutManyProfiles(r.Context(), migratedProfiles)
 	}
 
-	enrichedMisubs := attachProtectiveCacheMeta(r.Context(), rt.cache, misubs)
+	enrichedResources := attachProtectiveCacheMeta(r.Context(), rt.cache, resources)
 	configOut := rt.redactSettings(r.Context(), settingsMain, "data")
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"misubs":   enrichedMisubs,
-		"profiles": profiles,
-		"config":   configOut,
+		"resources": enrichedResources,
+		"profiles":  profiles,
+		"config":    configOut,
 	})
 }
 

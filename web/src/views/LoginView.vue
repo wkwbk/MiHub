@@ -158,7 +158,7 @@ const submitLogin = async () => {
       <div class="flex flex-col items-center relative z-10">
         <div class="w-16 h-16 mb-6 relative group cursor-default">
           <div class="w-full h-full flex items-center justify-center relative z-10">
-            <img v-if="!logoFailed" alt="MiSub" height="64" src="/logo.png" width="64" @error="logoFailed = true" />
+            <img v-if="!logoFailed" alt="MiHub" height="64" src="/logo.png" width="64" @error="logoFailed = true" />
             <Globe v-else :size="64" aria-hidden="true" class="text-fg-muted" stroke-width="1.5" />
           </div>
         </div>
