@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/misub/misub/internal/agent/certmgr"
-	"github.com/misub/misub/internal/agent/notify"
-	"github.com/misub/misub/internal/agent/protocol"
+	"github.com/wkwbk/MiSub-Go/internal/agent/certmgr"
+	"github.com/wkwbk/MiSub-Go/internal/agent/notify"
+	"github.com/wkwbk/MiSub-Go/internal/agent/protocol"
 )
 
 func newCertManager(dir string) *certmgr.Manager {

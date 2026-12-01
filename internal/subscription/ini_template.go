@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/dlclark/regexp2"
-	"github.com/misub/misub/internal/core"
+	"github.com/wkwbk/MiSub-Go/internal/core"
 )
 
 var (

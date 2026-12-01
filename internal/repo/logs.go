@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/misub/misub/internal/db"
+	"github.com/wkwbk/MiSub-Go/internal/db"
 )
 
 const (

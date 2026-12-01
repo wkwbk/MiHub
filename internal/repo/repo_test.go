@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/misub/misub/internal/db"
-	"github.com/misub/misub/internal/repo"
+	"github.com/wkwbk/MiSub-Go/internal/db"
+	"github.com/wkwbk/MiSub-Go/internal/repo"
 )
 
 func openTestDB(t *testing.T) *db.DB {

@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/misub/misub/internal/agent/certmgr"
-	"github.com/misub/misub/internal/agent/cloudflare"
-	"github.com/misub/misub/internal/agent/protocol"
+	"github.com/wkwbk/MiSub-Go/internal/agent/certmgr"
+	"github.com/wkwbk/MiSub-Go/internal/agent/cloudflare"
+	"github.com/wkwbk/MiSub-Go/internal/agent/protocol"
 )
 
 func (s *MasterServer) getCloudflareTokenLocked() string {

@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/misub/misub/internal/core"
-	"github.com/misub/misub/internal/repo"
+	"github.com/wkwbk/MiSub-Go/internal/core"
+	"github.com/wkwbk/MiSub-Go/internal/repo"
 )
 
 const defaultTelegramAPIBaseURL = "https://api.telegram.org"

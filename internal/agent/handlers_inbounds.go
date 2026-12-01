@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/misub/misub/internal/agent/probe"
-	"github.com/misub/misub/internal/agent/protocol"
-	"github.com/misub/misub/internal/agent/xraycfg"
+	"github.com/wkwbk/MiSub-Go/internal/agent/probe"
+	"github.com/wkwbk/MiSub-Go/internal/agent/protocol"
+	"github.com/wkwbk/MiSub-Go/internal/agent/xraycfg"
 )
 
 func (s *MasterServer) validateRelayTargetLocked(entryWorkerID, rawTarget string) (string, int, string) {

@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/misub/misub/internal/agent/protocol"
+	"github.com/wkwbk/MiSub-Go/internal/agent/protocol"
 )
 
 const (

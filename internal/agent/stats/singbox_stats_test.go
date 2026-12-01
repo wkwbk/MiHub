@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/misub/misub/internal/agent/protocol"
+	"github.com/wkwbk/MiSub-Go/internal/agent/protocol"
 )
 
 func TestSingboxTrackerPollDeltasAndPruning(t *testing.T) {

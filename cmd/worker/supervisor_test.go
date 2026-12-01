@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/misub/misub/internal/agent/sysmon"
+	"github.com/wkwbk/MiSub-Go/internal/agent/sysmon"
 )
 
 // TestHelperCoreProcess acts as a deterministic mock xray/sing-box subprocess during unit tests.

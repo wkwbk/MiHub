@@ -1,7 +1,7 @@
 package subscription
 
 import (
-	"github.com/misub/misub/internal/core"
+	"github.com/wkwbk/MiSub-Go/internal/core"
 )
 
 // SmartPreset mirrors @misub/core SmartPreset ("minimal" | "balanced" | "full").

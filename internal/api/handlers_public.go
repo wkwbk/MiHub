@@ -5,8 +5,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/misub/misub/internal/auth"
-	"github.com/misub/misub/internal/repo"
+	"github.com/wkwbk/MiSub-Go/internal/auth"
+	"github.com/wkwbk/MiSub-Go/internal/repo"
 )
 
 func normalizeLoginPath(raw any) string {

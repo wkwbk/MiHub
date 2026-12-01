@@ -15,12 +15,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/misub/misub/internal/agent/certmgr"
-	"github.com/misub/misub/internal/agent/notify"
-	"github.com/misub/misub/internal/agent/protocol"
-	"github.com/misub/misub/internal/agent/singboxcfg"
-	"github.com/misub/misub/internal/agent/xraycfg"
-	"github.com/misub/misub/internal/db"
+	"github.com/wkwbk/MiSub-Go/internal/agent/certmgr"
+	"github.com/wkwbk/MiSub-Go/internal/agent/notify"
+	"github.com/wkwbk/MiSub-Go/internal/agent/protocol"
+	"github.com/wkwbk/MiSub-Go/internal/agent/singboxcfg"
+	"github.com/wkwbk/MiSub-Go/internal/agent/xraycfg"
+	"github.com/wkwbk/MiSub-Go/internal/db"
 )
 
 type cloudflareState struct {
@@ -117,7 +117,7 @@ func NewMasterServerWithDB(database *db.DB, adminToken, workerToken, probeCoreBi
 		adminToken:          adminToken,
 		workerToken:         workerToken,
 		probeCoreBin:        strings.TrimSpace(probeCoreBin),
-		repoSlug:            "wkwbk/MiSub",
+		repoSlug:            "wkwbk/MiSub-Go",
 		ghCacheDir:          filepath.Join(dataDir, "gh-cache"),
 		statePath:           filepath.Join(dataDir, "master-state.json"),
 		store:               database,

@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const ROOT_DIR = path.resolve(__dirname, '../..');
+const WEB_DIR = path.resolve(__dirname, '../..');
+const REPO_ROOT = path.resolve(WEB_DIR, '..');
 const PORT = Number(process.env.E2E_PORT || 4173);
 
 const E2E_UPSTREAM_NODES = [
@@ -18,19 +19,33 @@ const E2E_UPSTREAM_NODES = [
   'vless://22222222-2222-2222-2222-222222222222@sg.e2e.example:443?encryption=none&security=tls&sni=sg.e2e.example#SG-Speed-01',
 ].join('\n');
 
+function hasRealFrontendDist() {
+  const indexPath = path.join(WEB_DIR, 'dist', 'index.html');
+  const assetsDir = path.join(WEB_DIR, 'dist', 'assets');
+  if (!fs.existsSync(indexPath) || !fs.existsSync(assetsDir)) {
+    return false;
+  }
+  const html = fs.readFileSync(indexPath, 'utf8');
+  return !html.includes('MiSub WebUI Placeholder');
+}
+
 function resolveMasterBinary() {
   if (process.env.MISUB_E2E_BIN) {
-    const p = path.resolve(ROOT_DIR, process.env.MISUB_E2E_BIN);
+    const p = path.isAbsolute(process.env.MISUB_E2E_BIN)
+      ? process.env.MISUB_E2E_BIN
+      : path.resolve(REPO_ROOT, process.env.MISUB_E2E_BIN);
     if (fs.existsSync(p)) return p;
+    const cwdPath = path.resolve(process.cwd(), process.env.MISUB_E2E_BIN);
+    if (fs.existsSync(cwdPath)) return cwdPath;
   }
   const ext = process.platform === 'win32' ? '.exe' : '';
-  const defaultBin = path.join(ROOT_DIR, 'build', 'e2e', `misub-master${ext}`);
+  const defaultBin = path.join(REPO_ROOT, 'bin', `misub-master${ext}`);
   if (!fs.existsSync(defaultBin)) {
-    const buildArgs = ['scripts/build-fullstack.mjs', '--target=master', '--out-dir=build/e2e'];
-    if (fs.existsSync(path.join(ROOT_DIR, 'dist', 'index.html'))) {
-      buildArgs.push('--skip-frontend');
+    const buildArgs = ['run', './scripts/build.go', '-target', 'master', '-out-dir', 'bin'];
+    if (hasRealFrontendDist()) {
+      buildArgs.push('-skip-frontend');
     }
-    const res = spawnSync(process.execPath, buildArgs, { cwd: ROOT_DIR, stdio: 'inherit' });
+    const res = spawnSync('go', buildArgs, { cwd: REPO_ROOT, stdio: 'inherit' });
     if (res.status !== 0 || !fs.existsSync(defaultBin)) {
       throw new Error(`Failed to locate or build misub-master binary at ${defaultBin}`);
     }
@@ -181,7 +196,7 @@ async function startFreshMaster() {
       '--auth-mode=cookie',
     ],
     {
-      cwd: ROOT_DIR,
+      cwd: REPO_ROOT,
       stdio: ['ignore', 'pipe', 'pipe'],
       env: {
         ...process.env,

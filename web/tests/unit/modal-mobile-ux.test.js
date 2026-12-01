@@ -526,7 +526,7 @@ describe('modal mobile UX regressions', () => {
     });
 
     const changelogFooterBtns = changelogWrapper.findAll('.modal-chrome-footer button');
-    expect(changelogFooterBtns).toHaveLength(2);
+    expect(changelogFooterBtns).toHaveLength(3);
     for (const btn of changelogFooterBtns) {
       expect(btn.classes()).toEqual(expect.arrayContaining(['border', 'whitespace-nowrap']));
     }

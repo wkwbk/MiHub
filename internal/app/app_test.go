@@ -14,8 +14,8 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/misub/misub/internal/app"
-	"github.com/misub/misub/internal/auth"
+	"github.com/wkwbk/MiSub-Go/internal/app"
+	"github.com/wkwbk/MiSub-Go/internal/auth"
 )
 
 func startTestApp(t *testing.T, opts app.Options) *app.MasterApp {

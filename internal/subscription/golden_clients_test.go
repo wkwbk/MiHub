@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/misub/misub/internal/core"
+	"github.com/wkwbk/MiSub-Go/internal/core"
 )
 
 type clientOutputsFixture struct {

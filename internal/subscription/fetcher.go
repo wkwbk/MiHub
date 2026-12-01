@@ -14,9 +14,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/misub/misub/internal/core"
-	"github.com/misub/misub/internal/netutil"
-	"github.com/misub/misub/internal/repo"
+	"github.com/wkwbk/MiSub-Go/internal/core"
+	"github.com/wkwbk/MiSub-Go/internal/netutil"
+	"github.com/wkwbk/MiSub-Go/internal/repo"
 )
 
 const (

@@ -44,7 +44,7 @@ jobs:
 
       - name: Verify worker dependency isolation and static cross-compilation
         run: |
-          if go list -deps ./cmd/worker | grep -E 'modernc\.org/sqlite|gopkg\.in/yaml|regexp2|internal/(core|subscription|backup|cron|repo|api)'; then
+          if go list -deps ./cmd/worker | grep -E 'modernc\.org/sqlite|gopkg\.in/yaml|regexp2|internal/(core|subscription|backup|cron|repo|api|webui)|github\.com/wkwbk/MiSub-Go/web'; then
             echo "cmd/worker unexpectedly depends on master-only or heavy packages" >&2
             exit 1
           fi
@@ -67,6 +67,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
 
       - name: Setup Go
         uses: actions/setup-go@v5
@@ -74,23 +75,28 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Install workspace dependencies
+      - name: Install frontend dependencies
+        working-directory: web
         run: pnpm install --frozen-lockfile
 
       - name: Run static lint
+        working-directory: web
         run: pnpm exec oxlint --deny-warnings
 
       - name: Run TypeScript type check
+        working-directory: web
         run: pnpm typecheck
 
       - name: Run frontend unit tests
+        working-directory: web
         run: pnpm test
 
       - name: Build production frontend bundle
+        working-directory: web
         run: pnpm build
 
       - name: Build fullstack embedded Go master binary
-        run: node scripts/build-fullstack.mjs --target=master --out-dir=build/e2e --skip-frontend
+        run: go run ./scripts/build.go -target master -out-dir bin -skip-frontend
 
       - name: Cache Playwright browsers
         if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
@@ -98,10 +104,11 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ hashFiles('**/pnpm-lock.yaml') }}
+          key: ${{ runner.os }}-playwright-${{ hashFiles('web/pnpm-lock.yaml') }}
 
       - name: Install Playwright Chromium
         if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+        working-directory: web
         run: |
           if [ "${{ steps.playwright-cache.outputs.cache-hit }}" != "true" ]; then
             pnpm exec playwright install --with-deps chromium
@@ -111,4 +118,5 @@ jobs:
 
       - name: Run Playwright E2E tests against Go Master
         if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+        working-directory: web
         run: pnpm exec playwright test

@@ -8,8 +8,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/misub/misub/internal/agent/protocol"
-	"github.com/misub/misub/internal/agent/sysmon"
+	"github.com/wkwbk/MiSub-Go/internal/agent/protocol"
+	"github.com/wkwbk/MiSub-Go/internal/agent/sysmon"
 )
 
 const portHopTable = "misub_porthop"

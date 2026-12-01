@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/misub/misub/internal/agent/protocol"
+	"github.com/wkwbk/MiSub-Go/internal/agent/protocol"
 )
 
 const DefaultLetsEncryptDirectory = "https://acme-v02.api.letsencrypt.org/directory"

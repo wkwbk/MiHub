@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/misub/misub/internal/core"
+	"github.com/wkwbk/MiSub-Go/internal/core"
 )
 
 var (

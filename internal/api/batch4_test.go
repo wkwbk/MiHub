@@ -15,8 +15,8 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/misub/misub/internal/app"
-	"github.com/misub/misub/internal/backup"
+	"github.com/wkwbk/MiSub-Go/internal/app"
+	"github.com/wkwbk/MiSub-Go/internal/backup"
 )
 
 func startBatch4App(t *testing.T, cronSecret string) *app.MasterApp {

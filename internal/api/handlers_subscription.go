@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/misub/misub/internal/core"
-	"github.com/misub/misub/internal/repo"
-	"github.com/misub/misub/internal/subscription"
-	"github.com/misub/misub/internal/webui"
+	"github.com/wkwbk/MiSub-Go/internal/core"
+	"github.com/wkwbk/MiSub-Go/internal/repo"
+	"github.com/wkwbk/MiSub-Go/internal/subscription"
+	"github.com/wkwbk/MiSub-Go/internal/webui"
 )
 
 const expiredProfileNodeURL = "trojan://00000000-0000-0000-0000-000000000000@127.0.0.1:443#%E6%82%A8%E7%9A%84%E8%AE%A2%E9%98%85%E5%B7%B2%E5%88%B0%E6%9C%9F"

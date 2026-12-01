@@ -13,14 +13,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/misub/misub/internal/agent"
-	"github.com/misub/misub/internal/api"
-	"github.com/misub/misub/internal/auth"
-	"github.com/misub/misub/internal/backup"
-	"github.com/misub/misub/internal/cron"
-	"github.com/misub/misub/internal/db"
-	"github.com/misub/misub/internal/repo"
-	"github.com/misub/misub/internal/webui"
+	"github.com/wkwbk/MiSub-Go/internal/agent"
+	"github.com/wkwbk/MiSub-Go/internal/api"
+	"github.com/wkwbk/MiSub-Go/internal/auth"
+	"github.com/wkwbk/MiSub-Go/internal/backup"
+	"github.com/wkwbk/MiSub-Go/internal/cron"
+	"github.com/wkwbk/MiSub-Go/internal/db"
+	"github.com/wkwbk/MiSub-Go/internal/repo"
+	"github.com/wkwbk/MiSub-Go/internal/webui"
 )
 
 // AuthMode selects admin authentication mechanisms.

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/misub/misub/internal/agent/notify"
-	"github.com/misub/misub/internal/agent/protocol"
+	"github.com/wkwbk/MiSub-Go/internal/agent/notify"
+	"github.com/wkwbk/MiSub-Go/internal/agent/protocol"
 )
 
 func TestLegacyMasterStateJSONAutoMigration(t *testing.T) {

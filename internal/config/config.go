@@ -69,7 +69,7 @@ func LoadFromEnv() Config {
 		ProbeCoreBin:          EnvOrDefault("MISUB_PROBE_CORE_BIN", ""),
 		DataDir:               EnvOrDefault("MISUB_MASTER_DATA", "./data/master"),
 		CertsDir:              EnvOrDefault("MISUB_MASTER_CERTS_DIR", "./certs"),
-		RepoSlug:              EnvOrDefault("MISUB_REPO", "wkwbk/MiSub"),
+		RepoSlug:              EnvOrDefault("MISUB_REPO", "wkwbk/MiSub-Go"),
 		AdminPassword:         strings.TrimSpace(os.Getenv("ADMIN_PASSWORD")),
 		CookieSecret:          strings.TrimSpace(os.Getenv("COOKIE_SECRET")),
 		CORSOrigins:           SplitCSV(os.Getenv("CORS_ORIGINS")),

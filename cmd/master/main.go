@@ -10,8 +10,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/misub/misub/internal/app"
-	"github.com/misub/misub/internal/config"
+	"github.com/wkwbk/MiSub-Go/internal/app"
+	"github.com/wkwbk/MiSub-Go/internal/config"
 )
 
 var masterVersion = "0.3.0-beta.7"

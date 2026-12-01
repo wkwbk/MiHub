@@ -18,8 +18,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/misub/misub/internal/agent/singboxcfg"
-	"github.com/misub/misub/internal/agent/sysmon"
+	"github.com/wkwbk/MiSub-Go/internal/agent/singboxcfg"
+	"github.com/wkwbk/MiSub-Go/internal/agent/sysmon"
 )
 
 // SingboxSupervisor manages on-demand lifecycle of the sing-box process (started only when Hysteria2/TUIC inbounds exist).

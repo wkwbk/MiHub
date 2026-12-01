@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/misub/misub/internal/auth"
-	"github.com/misub/misub/internal/db"
-	"github.com/misub/misub/internal/repo"
+	"github.com/wkwbk/MiSub-Go/internal/auth"
+	"github.com/wkwbk/MiSub-Go/internal/db"
+	"github.com/wkwbk/MiSub-Go/internal/repo"
 )
 
 func newTestAuthService(t *testing.T, opts auth.ServiceOptions) (*auth.Service, *repo.SettingsRepo, *db.DB) {

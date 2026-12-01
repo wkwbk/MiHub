@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/misub/misub/internal/app"
+	"github.com/wkwbk/MiSub-Go/internal/app"
 )
 
 func startTestMaster(t *testing.T) *app.MasterApp {

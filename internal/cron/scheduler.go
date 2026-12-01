@@ -10,10 +10,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/misub/misub/internal/backup"
-	"github.com/misub/misub/internal/db"
-	"github.com/misub/misub/internal/repo"
-	"github.com/misub/misub/internal/subscription"
+	"github.com/wkwbk/MiSub-Go/internal/backup"
+	"github.com/wkwbk/MiSub-Go/internal/db"
+	"github.com/wkwbk/MiSub-Go/internal/repo"
+	"github.com/wkwbk/MiSub-Go/internal/subscription"
 )
 
 const (

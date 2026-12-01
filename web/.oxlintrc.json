@@ -18,5 +18,5 @@
     "unicorn/no-useless-spread": "warn",
     "oxc/only-used-in-recursion": "warn"
   },
-  "ignorePatterns": ["dist/**", "build/**", "node_modules/**", "**/node_modules/**", "public/**", "coverage/**", "playwright-report/**", "test-results/**", "docs/.vitepress/dist/**", "docs/.vitepress/cache/**"]
+  "ignorePatterns": ["dist/**", "build/**", "node_modules/**", "**/node_modules/**", "public/**", "coverage/**", "playwright-report/**", "test-results/**"]
 }

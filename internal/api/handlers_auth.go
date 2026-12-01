@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/misub/misub/internal/auth"
-	"github.com/misub/misub/internal/repo"
+	"github.com/wkwbk/MiSub-Go/internal/auth"
+	"github.com/wkwbk/MiSub-Go/internal/repo"
 )
 
 func (rt *Router) handleLogin(w http.ResponseWriter, r *http.Request) {

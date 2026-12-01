@@ -15,7 +15,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/misub/misub/internal/app"
+	"github.com/wkwbk/MiSub-Go/internal/app"
 )
 
 func startBatch2App(t *testing.T) *app.MasterApp {

@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/misub/misub/internal/core"
+	"github.com/wkwbk/MiSub-Go/internal/core"
 	"gopkg.in/yaml.v3"
 )
 

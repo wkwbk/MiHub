@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/misub/misub/internal/agent/protocol"
+	"github.com/wkwbk/MiSub-Go/internal/agent/protocol"
 )
 
 // DefaultSniffingDestOverride matches 3x-ui defaults.

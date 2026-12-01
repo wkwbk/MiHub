@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/misub/misub/internal/repo"
+	"github.com/wkwbk/MiSub-Go/internal/repo"
 )
 
 const (

@@ -1,0 +1,16 @@
+[Unit]
+Description=MiSub Headless Worker Agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/etc/misub-worker
+EnvironmentFile=/etc/misub-worker/worker.env
+ExecStart=/usr/local/bin/misub-worker
+Restart=always
+RestartSec=3
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

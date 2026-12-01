@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/misub/misub/internal/auth"
-	"github.com/misub/misub/internal/repo"
+	"github.com/wkwbk/MiSub-Go/internal/auth"
+	"github.com/wkwbk/MiSub-Go/internal/repo"
 )
 
 const webdavLastCheckedCacheKey = "misub_webdav_backup_last_checked"

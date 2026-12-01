@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
-	"github.com/misub/misub/internal/db"
+	"github.com/wkwbk/MiSub-Go/internal/db"
 )
 
 // DataRepo provides read/write helpers for subscriptions, nodes, and profiles.

@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/misub/misub/internal/agent/sysmon"
+	"github.com/wkwbk/MiSub-Go/internal/agent/sysmon"
 )
 
 const defaultStartupGrace = 1200 * time.Millisecond

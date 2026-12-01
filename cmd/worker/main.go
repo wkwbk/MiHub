@@ -14,13 +14,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/misub/misub/internal/agent/certmgr"
-	"github.com/misub/misub/internal/agent/netdiag"
-	"github.com/misub/misub/internal/agent/netutil"
-	"github.com/misub/misub/internal/agent/protocol"
-	"github.com/misub/misub/internal/agent/snimux"
-	"github.com/misub/misub/internal/agent/stats"
-	"github.com/misub/misub/internal/agent/sysmon"
+	"github.com/wkwbk/MiSub-Go/internal/agent/certmgr"
+	"github.com/wkwbk/MiSub-Go/internal/agent/netdiag"
+	"github.com/wkwbk/MiSub-Go/internal/agent/netutil"
+	"github.com/wkwbk/MiSub-Go/internal/agent/protocol"
+	"github.com/wkwbk/MiSub-Go/internal/agent/snimux"
+	"github.com/wkwbk/MiSub-Go/internal/agent/stats"
+	"github.com/wkwbk/MiSub-Go/internal/agent/sysmon"
 )
 
 var workerVersion = "0.3.0-beta.7"
@@ -46,7 +46,7 @@ func main() {
 	singboxBin := flag.String("singbox-bin", envOrDefault("MISUB_SINGBOX_BIN", "sing-box"), "Path or name of sing-box binary (started on demand for HY2/TUIC)")
 	xrayAPI := flag.String("xray-api", envOrDefault("MISUB_XRAY_API", "127.0.0.1:10085"), "Local Xray API address for statsquery")
 	singboxAPI := flag.String("singbox-api", envOrDefault("MISUB_SINGBOX_API", "127.0.0.1:10086"), "Local sing-box Clash API address for connections/traffic stats")
-	repo := flag.String("repo", envOrDefault("MISUB_REPO", "wkwbk/MiSub"), "GitHub owner/repo for agent self-upgrade")
+	repo := flag.String("repo", envOrDefault("MISUB_REPO", "wkwbk/MiSub-Go"), "GitHub owner/repo for agent self-upgrade")
 	dryRun := flag.Bool("dry-run", envOrDefault("MISUB_WORKER_DRY_RUN", "") == "true", "Write config.json without starting xray-core")
 	githubProxy := flag.String("github-proxy", envOrDefault("MISUB_GITHUB_PROXY", ""), "Optional GitHub proxy URL prefix for Xray auto-upgrade")
 	certsDir := flag.String("certs-dir", envOrDefault("MISUB_CERTS_DIR", "./certs"), "Directory to store ACME TLS certificates")

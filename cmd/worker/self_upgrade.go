@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/misub/misub/internal/agent/sysmon"
+	"github.com/wkwbk/MiSub-Go/internal/agent/sysmon"
 )
 
 func workerBinaryAssetName(goos, goarch string) (string, error) {
@@ -74,7 +74,7 @@ func verifyFileSHA256(path, expectedHex string) error {
 func UpgradeWorker(ctx context.Context, repo, proxyPrefix, masterBase, workerToken string, logs *sysmon.RingLog) (string, error) {
 	cleanRepo := strings.Trim(strings.TrimSpace(repo), "/")
 	if cleanRepo == "" {
-		cleanRepo = "wkwbk/MiSub"
+		cleanRepo = "wkwbk/MiSub-Go"
 	}
 	assetName, err := workerBinaryAssetName(runtime.GOOS, runtime.GOARCH)
 	if err != nil {
@@ -112,7 +112,7 @@ func UpgradeWorker(ctx context.Context, repo, proxyPrefix, masterBase, workerTok
 
 	var tagName, binURL, checksumsURL string
 	for _, rel := range releases {
-		if rel.Draft || !strings.HasPrefix(rel.TagName, "agent-v") {
+		if rel.Draft || !(strings.HasPrefix(rel.TagName, "v") || strings.HasPrefix(rel.TagName, "agent-v")) {
 			continue
 		}
 		var matchedBin, matchedSum string

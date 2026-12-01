@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/misub/misub/internal/agent/protocol"
+	"github.com/wkwbk/MiSub-Go/internal/agent/protocol"
 )
 
 func supportsSniMux(proto, security string) bool {

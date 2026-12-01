@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/misub/misub/internal/core"
-	"github.com/misub/misub/internal/repo"
+	"github.com/wkwbk/MiSub-Go/internal/core"
+	"github.com/wkwbk/MiSub-Go/internal/repo"
 )
 
 type misubResourceKind string

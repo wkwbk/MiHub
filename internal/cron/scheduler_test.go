@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/misub/misub/internal/cron"
-	"github.com/misub/misub/internal/db"
-	"github.com/misub/misub/internal/repo"
+	"github.com/wkwbk/MiSub-Go/internal/cron"
+	"github.com/wkwbk/MiSub-Go/internal/db"
+	"github.com/wkwbk/MiSub-Go/internal/repo"
 )
 
 func setupCronTestEnv(t *testing.T) (*cron.Scheduler, *db.DB, *repo.SettingsRepo, *repo.CacheRepo, *repo.DataRepo, *repo.AccessLogRepo, *repo.ErrorReportRepo) {

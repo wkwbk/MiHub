@@ -12,7 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/dlclark/regexp2"
-	"github.com/misub/misub/internal/core"
+	"github.com/wkwbk/MiSub-Go/internal/core"
 	"golang.org/x/text/collate"
 	"golang.org/x/text/language"
 	"gopkg.in/yaml.v3"

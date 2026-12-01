@@ -26,7 +26,7 @@ func IsAllowedGitHubProxyURL(rawURL, customRepo string) bool {
 	host := strings.ToLower(u.Hostname())
 	cleanRepo := strings.Trim(strings.TrimSpace(customRepo), "/")
 	if cleanRepo == "" {
-		cleanRepo = "wkwbk/MiSub"
+		cleanRepo = "wkwbk/MiSub-Go"
 	}
 	allowedRepos := []string{
 		"XTLS/Xray-core",

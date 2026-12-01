@@ -12,9 +12,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/misub/misub/internal/core"
-	"github.com/misub/misub/internal/repo"
-	"github.com/misub/misub/internal/subscription"
+	"github.com/wkwbk/MiSub-Go/internal/core"
+	"github.com/wkwbk/MiSub-Go/internal/repo"
+	"github.com/wkwbk/MiSub-Go/internal/subscription"
 )
 
 func (rt *Router) handleExternalAPI(w http.ResponseWriter, r *http.Request) {

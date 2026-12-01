@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/misub/misub/internal/agent/certmgr"
-	"github.com/misub/misub/internal/agent/probe"
-	"github.com/misub/misub/internal/agent/protocol"
-	"github.com/misub/misub/internal/agent/singboxcfg"
-	"github.com/misub/misub/internal/agent/xraycfg"
+	"github.com/wkwbk/MiSub-Go/internal/agent/certmgr"
+	"github.com/wkwbk/MiSub-Go/internal/agent/probe"
+	"github.com/wkwbk/MiSub-Go/internal/agent/protocol"
+	"github.com/wkwbk/MiSub-Go/internal/agent/singboxcfg"
+	"github.com/wkwbk/MiSub-Go/internal/agent/xraycfg"
 )
 
 func (s *MasterServer) handleHealth(w http.ResponseWriter, _ *http.Request) {

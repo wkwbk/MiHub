@@ -17,10 +17,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/misub/misub/internal/agent"
-	"github.com/misub/misub/internal/backup"
-	"github.com/misub/misub/internal/db"
-	"github.com/misub/misub/internal/repo"
+	"github.com/wkwbk/MiSub-Go/internal/agent"
+	"github.com/wkwbk/MiSub-Go/internal/backup"
+	"github.com/wkwbk/MiSub-Go/internal/db"
+	"github.com/wkwbk/MiSub-Go/internal/repo"
 	_ "modernc.org/sqlite"
 )
 

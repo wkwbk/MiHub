@@ -1,7 +1,6 @@
 package webui
 
 import (
-	"embed"
 	"io"
 	"io/fs"
 	"mime"
@@ -11,16 +10,15 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
-)
 
-//go:embed all:dist
-var embeddedDist embed.FS
+	"github.com/wkwbk/MiSub-Go/web"
+)
 
 // DistFS returns the embedded Vue frontend dist filesystem rooted at dist/.
 func DistFS() fs.FS {
-	sub, err := fs.Sub(embeddedDist, "dist")
+	sub, err := fs.Sub(web.DistFS, "dist")
 	if err != nil {
-		return embeddedDist
+		return web.DistFS
 	}
 	return sub
 }

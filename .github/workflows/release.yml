@@ -57,6 +57,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
 
       - name: Setup Go
         uses: actions/setup-go@v5
@@ -65,6 +66,7 @@ jobs:
           cache: true
 
       - name: Install frontend dependencies and build WebUI
+        working-directory: web
         run: |
           pnpm install --frozen-lockfile
           pnpm typecheck
@@ -73,7 +75,7 @@ jobs:
 
       - name: Run Go tests and check Worker isolation
         run: |
-          if go list -deps ./cmd/worker | grep -E 'modernc\.org/sqlite|gopkg\.in/yaml|regexp2|internal/(core|subscription|backup|cron|repo|api)'; then
+          if go list -deps ./cmd/worker | grep -E 'modernc\.org/sqlite|gopkg\.in/yaml|regexp2|internal/(core|subscription|backup|cron|repo|api|webui)|github\.com/wkwbk/MiSub-Go/web'; then
             echo "cmd/worker unexpectedly depends on master-only or heavy packages" >&2
             exit 1
           fi
@@ -85,8 +87,6 @@ jobs:
           BUILD_VER: ${{ steps.meta.outputs.version }}
         run: |
           mkdir -p release-dist
-          rm -rf internal/webui/dist/*
-          cp -r dist/* internal/webui/dist/
 
           CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.masterVersion=${BUILD_VER}" -o release-dist/misub-master-linux-amd64       ./cmd/master
           CGO_ENABLED=0 GOOS=linux   GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.masterVersion=${BUILD_VER}" -o release-dist/misub-master-linux-arm64       ./cmd/master
@@ -97,7 +97,6 @@ jobs:
           CGO_ENABLED=0 GOOS=linux   GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.workerVersion=${BUILD_VER}" -o release-dist/misub-worker-linux-arm64       ./cmd/worker
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.workerVersion=${BUILD_VER}" -o release-dist/misub-worker-windows-amd64.exe ./cmd/worker
 
-          git checkout -- internal/webui/dist/index.html
           cd release-dist
           sha256sum * > checksums.txt
           ls -lh
@@ -113,7 +112,7 @@ jobs:
         env:
           RELEASE_TAG: ${{ steps.meta.outputs.tag }}
         run: |
-          node scripts/extract-release-notes.mjs "$RELEASE_TAG" > release-notes.md
+          node web/scripts/extract-release-notes.mjs "$RELEASE_TAG" > release-notes.md
           if [[ -s release-notes.md ]]; then
             echo "has_notes=true" >> "$GITHUB_OUTPUT"
           else

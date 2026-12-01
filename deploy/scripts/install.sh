@@ -35,8 +35,8 @@ if [[ -r "$CLI_ENV" ]]; then
   _SAVED_PROXY="$(sed -n 's/^MISUB_GITHUB_PROXY=//p' "$CLI_ENV" | head -n 1 | tr -d ' \r\n' || true)"
 fi
 
-REPO="${_ENV_REPO:-${_SAVED_REPO:-wkwbk/MiSub}}"
-SCRIPT_BRANCH="${_ENV_BRANCH:-${_SAVED_BRANCH:-feat/agent}}"
+REPO="${_ENV_REPO:-${_SAVED_REPO:-wkwbk/MiSub-Go}}"
+SCRIPT_BRANCH="${_ENV_BRANCH:-${_SAVED_BRANCH:-main}}"
 VERSION="${_ENV_VERSION:-latest}"
 if [[ "$_ENV_PROXY" != "__UNSET__" ]]; then
   GITHUB_PROXY="$_ENV_PROXY"
@@ -254,17 +254,15 @@ download_script_to() {
   tmp_file="${tmp_dir}/install.sh"
 
   local branches=()
-  if [[ "$SCRIPT_BRANCH" == "feat/agent" ]]; then
-    branches=("feat/agent" "main")
-  elif [[ "$SCRIPT_BRANCH" == "main" ]]; then
-    branches=("main" "feat/agent")
+  if [[ "$SCRIPT_BRANCH" == "main" ]]; then
+    branches=("main")
   else
-    branches=("$SCRIPT_BRANCH" "feat/agent" "main")
+    branches=("$SCRIPT_BRANCH" "main")
   fi
 
   local b raw_url dl_ok="false"
   for b in "${branches[@]}"; do
-    raw_url="$(gh_url "https://raw.githubusercontent.com/${REPO}/${b}/agents/scripts/install.sh")"
+    raw_url="$(gh_url "https://raw.githubusercontent.com/${REPO}/${b}/deploy/scripts/install.sh")"
     if curl -fsSL --retry 2 --connect-timeout 10 -o "$tmp_file" "$raw_url" 2>/dev/null; then
       if grep -q "MiSub Master / Worker Agent" "$tmp_file" 2>/dev/null && bash -n "$tmp_file" >/dev/null 2>&1; then
         SCRIPT_BRANCH="$b"
@@ -328,13 +326,13 @@ resolve_agent_tag() {
   local tag=""
   tag="$(
     curl -fsSL -H "Accept: application/vnd.github+json" -H "User-Agent: misub-installer" "$api_url" 2>/dev/null \
-      | grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"agent-v[^"]+"' \
+      | grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"(v[0-9]|agent-v)[^"]+"' \
       | head -n 1 \
       | sed -E 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/' || true
   )"
   if [[ -z "$tag" ]]; then
-    log_err "无法从 ${REPO} 获取 agent-v* Release 标签。"
-    log_err "请检查网络连接 / GitHub 代理配置，或通过 --version <agent-vX.Y.Z> 显式指定版本。"
+    log_err "无法从 ${REPO} 获取 Release 标签。"
+    log_err "请检查网络连接 / GitHub 代理配置，或通过 --version <vX.Y.Z> 显式指定版本。"
     exit 1
   fi
   printf '%s' "$tag"

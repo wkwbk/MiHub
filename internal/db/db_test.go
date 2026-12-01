@@ -9,7 +9,7 @@ import (
 
 	"database/sql"
 
-	"github.com/misub/misub/internal/db"
+	"github.com/wkwbk/MiSub-Go/internal/db"
 )
 
 func TestOpenMigrateIdempotentAndConcurrentReadWrite(t *testing.T) {

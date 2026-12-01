@@ -11,11 +11,11 @@ PUBLIC_HOST="${PUBLIC_HOST:?PUBLIC_HOST is required}"
 WORKER_NAME="${WORKER_NAME:-$(hostname)}"
 WORKER_ID="${WORKER_ID:-worker-${WORKER_NAME}}"
 WORKER_REGION="${WORKER_REGION:-AUTO}"
-BIN_PATH="${BIN_PATH:-/usr/local/bin/misub-worker-agent}"
+BIN_PATH="${BIN_PATH:-/usr/local/bin/misub-worker}"
 
 if [[ ! -x "$BIN_PATH" ]]; then
   echo "Error: $BIN_PATH not found or not executable."
-  echo "Build it first with: GOOS=linux GOARCH=amd64 go build -o misub-worker-agent ./cmd/worker-agent"
+  echo "Build it first with: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o misub-worker ./cmd/worker"
   exit 1
 fi
 

@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/misub/misub/internal/db"
+	"github.com/wkwbk/MiSub-Go/internal/db"
 )
 
 const (

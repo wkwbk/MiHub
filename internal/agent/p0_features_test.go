@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/misub/misub/internal/agent/protocol"
+	"github.com/wkwbk/MiSub-Go/internal/agent/protocol"
 )
 
 func TestHostOverridesMultiAddressAndUserHydration(t *testing.T) {
