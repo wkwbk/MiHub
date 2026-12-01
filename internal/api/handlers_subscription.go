@@ -1,0 +1,883 @@
+package api
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/misub/misub/internal/core"
+	"github.com/misub/misub/internal/repo"
+	"github.com/misub/misub/internal/subscription"
+	"github.com/misub/misub/internal/webui"
+)
+
+const expiredProfileNodeURL = "trojan://00000000-0000-0000-0000-000000000000@127.0.0.1:443#%E6%82%A8%E7%9A%84%E8%AE%A2%E9%98%85%E5%B7%B2%E5%88%B0%E6%9C%9F"
+
+type subRouteMatch struct {
+	matched    bool
+	isProfile  bool
+	identifier string
+	filename   string
+}
+
+func normalizeSubPathSegment(raw any, fallback string) string {
+	s, _ := raw.(string)
+	trimmed := strings.Trim(strings.TrimSpace(s), "/")
+	if trimmed == "" {
+		return fallback
+	}
+	return trimmed
+}
+
+func matchSubscriptionRoute(reqPath string, settingsMain map[string]any) subRouteMatch {
+	rawTrim := strings.Trim(reqPath, "/")
+	if rawTrim == "" {
+		return subRouteMatch{}
+	}
+	segs := strings.Split(rawTrim, "/")
+	for i := range segs {
+		if dec, err := url.PathUnescape(segs[i]); err == nil {
+			segs[i] = dec
+		}
+	}
+	subPath := normalizeSubPathSegment(settingsMain["profileToken"], "sub")
+	myToken := trimmedStr(settingsMain, "myToken")
+
+	// Global subscription: /{myToken} or /{myToken}/{name}.conf
+	if myToken != "" && myToken != "auto" {
+		if len(segs) == 1 && segs[0] == myToken {
+			return subRouteMatch{matched: true, isProfile: false, identifier: myToken}
+		}
+		if len(segs) == 2 && segs[0] == myToken && strings.HasSuffix(strings.ToLower(segs[1]), ".conf") {
+			return subRouteMatch{matched: true, isProfile: false, identifier: myToken, filename: segs[1]}
+		}
+	}
+
+	// Profile subscription: /{subPath}/{identifier} or /{subPath}/{identifier}/{name}.conf
+	if segs[0] == subPath || segs[0] == "sub" {
+		if len(segs) == 2 && segs[1] != "" {
+			return subRouteMatch{matched: true, isProfile: true, identifier: segs[1]}
+		}
+		if len(segs) == 3 && segs[1] != "" && segs[1] != "profiles" && strings.HasSuffix(strings.ToLower(segs[2]), ".conf") {
+			return subRouteMatch{matched: true, isProfile: true, identifier: segs[1], filename: segs[2]}
+		}
+	}
+
+	return subRouteMatch{}
+}
+
+func (rt *Router) tryHandleSubscriptionRequest(w http.ResponseWriter, r *http.Request) bool {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodPost {
+		return false
+	}
+	settingsMain, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
+	if err != nil {
+		settingsMain = map[string]any{}
+	}
+	match := matchSubscriptionRoute(r.URL.Path, settingsMain)
+	if !match.matched {
+		return false
+	}
+	rt.serveSubscription(w, r, settingsMain, match)
+	return true
+}
+
+func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, settingsMain map[string]any, match subRouteMatch) {
+	ua := r.Header.Get("User-Agent")
+	blockCrawlers := boolDefaultTrue(settingsMain, "blockCrawlerSubAccess")
+	if blockCrawlers && subscription.IsCrawlerOrImAgent(ua) {
+		disguise, _ := settingsMain["disguise"].(map[string]any)
+		WriteDisguiseBlockedResponse(w, r, disguise)
+		return
+	}
+
+	var profile map[string]any
+	if match.isProfile {
+		p, found, err := rt.data.GetPublicProfileByIdentifier(r.Context(), match.identifier)
+		if err != nil || !found || p == nil {
+			disguise, _ := settingsMain["disguise"].(map[string]any)
+			WriteDisguiseBlockedResponse(w, r, disguise)
+			return
+		}
+		if b, ok := p["enabled"].(bool); ok && !b {
+			disguise, _ := settingsMain["disguise"].(map[string]any)
+			WriteDisguiseBlockedResponse(w, r, disguise)
+			return
+		}
+		profile = p
+	}
+
+	q := r.URL.Query()
+	searchParams := make(map[string]string, len(q))
+	for k, vals := range q {
+		if len(vals) > 0 {
+			searchParams[strings.ToLower(k)] = vals[0]
+		} else {
+			searchParams[strings.ToLower(k)] = ""
+		}
+	}
+
+	forceRaw := searchParams["raw"] == "1" || searchParams["raw"] == "true" ||
+		searchParams["target"] != "" || searchParams["flag"] != ""
+	if !forceRaw {
+		for _, k := range []string{"clash", "singbox", "surge", "loon", "base64", "v2ray", "trojan", "quanx", "egern", "shadowrocket", "nodes"} {
+			if _, ok := searchParams[k]; ok {
+				forceRaw = true
+				break
+			}
+		}
+	}
+
+	// Browser access policy & Portal resolution
+	if subscription.IsBrowserAgent(ua) && !forceRaw {
+		allowBrowser := boolDefaultTrue(settingsMain, "allowBrowserSubAccess")
+		if !allowBrowser {
+			disguise, _ := settingsMain["disguise"].(map[string]any)
+			WriteDisguiseBlockedResponse(w, r, disguise)
+			return
+		}
+
+		portalMode := strings.ToLower(trimmedStr(settingsMain, "subPortalMode"))
+		if profile != nil {
+			if pm := strings.ToLower(trimmedStr(profile, "portalMode")); pm != "" && pm != "inherit" {
+				portalMode = pm
+			}
+		}
+		if portalMode == "" {
+			portalMode = "portal"
+		}
+
+		if portalMode == "redirect" {
+			redir := trimmedStr(profile, "portalRedirectUrl")
+			if redir == "" {
+				redir = trimmedStr(settingsMain, "subPortalRedirectUrl")
+			}
+			if repo.IsValidHTTPURL(redir) {
+				w.Header().Set("Cache-Control", "no-store, no-cache")
+				w.Header().Set("X-MiSub-Mode", "subscription-portal-redirect")
+				http.Redirect(w, r, redir, http.StatusFound)
+				return
+			}
+		}
+
+		if portalMode == "portal" {
+			pipeline := rt.collectAndBuildSubscription(r.Context(), profile, settingsMain, searchParams, false)
+			rt.writePortalHTML(w, r, profile, settingsMain, pipeline)
+			return
+		}
+	}
+
+	// Fetch cooldown guard
+	forceRefresh := searchParams["refresh"] == "1" || searchParams["refresh"] == "true" || searchParams["nocache"] == "1"
+	minInterval := 0
+	if n, ok := repo.ToInt64(profile["fetchMinInterval"]); ok && n > 0 {
+		minInterval = int(n)
+	} else if n, ok := repo.ToInt64(settingsMain["subFetchMinInterval"]); ok && n > 0 {
+		minInterval = int(n)
+	}
+	limitMode := strings.ToLower(trimmedStr(profile, "fetchLimitMode"))
+	if limitMode == "" {
+		limitMode = strings.ToLower(trimmedStr(settingsMain, "subFetchLimitMode"))
+	}
+	if minInterval > 0 && !forceRefresh && rt.cache != nil {
+		scopeID := "global"
+		if profile != nil {
+			scopeID = trimmedStr(profile, "id")
+		}
+		ipHashBytes := sha256.Sum256([]byte(clientIPSimple(r)))
+		guardKey := fmt.Sprintf("sub_fetch_guard:%s:%s", scopeID, hex.EncodeToString(ipHashBytes[:8]))
+		if _, active, err := rt.cache.GetEntry(r.Context(), guardKey); err == nil && active && limitMode == "strict" {
+			w.Header().Set("Cache-Control", "no-store, no-cache")
+			w.Header().Set("Retry-After", strconv.Itoa(minInterval))
+			w.Header().Set("X-MiSub-Rate-Limit", "strict")
+			writeJSON(w, http.StatusTooManyRequests, map[string]any{
+				"error":      "Too Many Requests",
+				"retryAfter": minInterval,
+			})
+			return
+		}
+		expMs := time.Now().Add(time.Duration(minInterval) * time.Second).UnixMilli()
+		_ = rt.cache.PutJSON(r.Context(), guardKey, map[string]any{"ts": time.Now().UnixMilli()}, &expMs)
+	}
+
+	start := time.Now()
+	pipeline := rt.collectAndBuildSubscription(r.Context(), profile, settingsMain, searchParams, forceRefresh)
+
+	targetFormat := subscription.DetermineTargetFormat(ua, searchParams)
+	if profile != nil {
+		if t := trimmedStr(profile, "target"); t != "" && searchParams["target"] == "" && searchParams["flag"] == "" {
+			targetFormat = subscription.DetermineTargetFormat(ua, mergeParamTarget(searchParams, t))
+		}
+	}
+
+	subName := trimmedStr(settingsMain, "fileName")
+	if subName == "" {
+		subName = "MiSub"
+	}
+	if profile != nil && trimmedStr(profile, "name") != "" {
+		subName = trimmedStr(profile, "name")
+	}
+
+	userInfoHdr := ""
+	if len(pipeline.AggregatedUserInfo) > 0 {
+		userInfoHdr = subscription.FormatUserInfoHeader(pipeline.AggregatedUserInfo)
+	}
+
+	bOpts := rt.buildGeneratorOptions(profile, settingsMain, ua, searchParams, subName)
+	tplSrc, tplText := rt.resolveTemplateSource(r.Context(), profile, settingsMain)
+
+	rendered := subscription.RenderOutput(subscription.RenderOutputOptions{
+		TargetFormat:     targetFormat,
+		CombinedNodeList: strings.Join(pipeline.Nodes, "\n"),
+		SubName:          subName,
+		Config:           settingsMain,
+		BuiltinOptions:   bOpts,
+		TemplateSource:   tplSrc,
+		TemplateText:     tplText,
+		ManagedConfigUrl: buildFullRequestURL(r),
+		UserInfoHeader:   userInfoHdr,
+	})
+
+	for hk, hv := range rendered.Headers {
+		w.Header().Set(hk, hv)
+	}
+	updateInterval := 24
+	if n, ok := repo.ToInt64(settingsMain["profileUpdateInterval"]); ok && n > 0 {
+		updateInterval = int(n)
+	}
+	w.Header().Set("Content-Type", rendered.ContentType)
+	w.Header().Set("Profile-Update-Interval", strconv.Itoa(updateInterval))
+	w.Header().Set("Content-Disposition", buildContentDisposition(subName, targetFormat, match.filename))
+	w.Header().Set("X-MiSub-Mode", "builtin-"+targetFormat)
+	w.Header().Set("Cache-Control", "no-store, no-cache")
+	if pipeline.ServedCache {
+		w.Header().Set("X-Cache-Status", "HIT")
+	} else {
+		w.Header().Set("X-Cache-Status", "MISS")
+	}
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write([]byte(rendered.Content))
+	}
+
+	// Best-effort download counter & access log (never increments config_version).
+	if profile != nil {
+		if id := trimmedStr(profile, "id"); id != "" {
+			_, _ = rt.data.IncrementProfileDownloadCount(context.Background(), id)
+		}
+	}
+	if toBoolFlag(settingsMain["enableAccessLog"]) && rt.accessLogs != nil {
+		_ = rt.accessLogs.Append(context.Background(), map[string]any{
+			"id":          randomUUID(),
+			"timestamp":   time.Now().UnixMilli(),
+			"profileId":   trimmedStr(profile, "id"),
+			"profileName": subName,
+			"target":      targetFormat,
+			"nodeCount":   len(pipeline.Nodes),
+			"durationMs":  time.Since(start).Milliseconds(),
+			"userAgent":   clampStr(ua, 200),
+			"ip":          clientIPSimple(r),
+		})
+	}
+}
+
+type builtSubscriptionPipeline struct {
+	IsExpired          bool
+	Nodes              []string
+	RealNodeCount      int
+	AggregatedUserInfo map[string]int64
+	SourceResults      []subscription.FetchSubscriptionResult
+	ServedCache        bool
+}
+
+func isProfileExpired(profile map[string]any) bool {
+	if profile == nil {
+		return false
+	}
+	raw, exists := profile["expiresAt"]
+	if !exists || raw == nil {
+		return false
+	}
+	if n, ok := repo.ToInt64(raw); ok && n > 0 {
+		if n < 1e12 {
+			n *= 1000
+		}
+		return n <= time.Now().UnixMilli()
+	}
+	if s, ok := raw.(string); ok && strings.TrimSpace(s) != "" {
+		s = strings.TrimSpace(s)
+		for _, layout := range []string{time.RFC3339, time.RFC3339Nano, "2006-01-02"} {
+			if t, err := time.Parse(layout, s); err == nil {
+				return !t.After(time.Now())
+			}
+		}
+	}
+	return false
+}
+
+func (rt *Router) collectAndBuildSubscription(
+	ctx context.Context,
+	profile map[string]any,
+	settingsMain map[string]any,
+	searchParams map[string]string,
+	forceRefresh bool,
+) builtSubscriptionPipeline {
+	if isProfileExpired(profile) {
+		return builtSubscriptionPipeline{
+			IsExpired:     true,
+			Nodes:         []string{expiredProfileNodeURL},
+			RealNodeCount: 0,
+		}
+	}
+
+	allMisubs, _ := rt.data.ListMisubs(ctx)
+	allProfiles, _ := rt.data.ListProfiles(ctx)
+	misubMap := indexByID(allMisubs)
+	profMap := indexByID(allProfiles)
+
+	var remoteSubs []map[string]any
+	var manualNodes []map[string]any
+
+	if profile == nil {
+		// Global myToken mode: all enabled items
+		for _, item := range allMisubs {
+			enabled := true
+			if b, ok := item["enabled"].(bool); ok {
+				enabled = b
+			}
+			if !enabled {
+				continue
+			}
+			if repo.IsManualNodeRecord(item) {
+				manualNodes = append(manualNodes, item)
+			} else if repo.IsRemoteSubscriptionRecord(item) {
+				remoteSubs = append(remoteSubs, item)
+			}
+		}
+	} else {
+		visited := make(map[string]struct{})
+		seenSub := make(map[string]struct{})
+		seenNode := make(map[string]struct{})
+		var walkProfile func(p map[string]any)
+		walkProfile = func(p map[string]any) {
+			if p == nil {
+				return
+			}
+			pid := trimmedStr(p, "id")
+			if pid != "" {
+				if _, seen := visited[pid]; seen {
+					return
+				}
+				visited[pid] = struct{}{}
+			}
+			if refs, ok := p["subscriptions"].([]any); ok {
+				for _, ref := range refs {
+					subID := ""
+					switch v := ref.(type) {
+					case string:
+						subID = strings.TrimSpace(v)
+					case map[string]any:
+						subID = trimmedStr(v, "id")
+					}
+					if subID == "" {
+						continue
+					}
+					if _, dup := seenSub[subID]; dup {
+						continue
+					}
+					sub := misubMap[subID]
+					if sub == nil {
+						continue
+					}
+					enabled := true
+					if b, ok := sub["enabled"].(bool); ok {
+						enabled = b
+					}
+					if !enabled {
+						continue
+					}
+					seenSub[subID] = struct{}{}
+					remoteSubs = append(remoteSubs, sub)
+				}
+			}
+			if refs, ok := p["manualNodes"].([]any); ok {
+				for _, ref := range refs {
+					nid := strings.TrimSpace(fmt.Sprint(ref))
+					if nid == "" {
+						continue
+					}
+					if _, dup := seenNode[nid]; dup {
+						continue
+					}
+					node := misubMap[nid]
+					if node == nil {
+						continue
+					}
+					enabled := true
+					if b, ok := node["enabled"].(bool); ok {
+						enabled = b
+					}
+					if !enabled {
+						continue
+					}
+					seenNode[nid] = struct{}{}
+					manualNodes = append(manualNodes, node)
+				}
+			}
+			if subProfs, ok := p["subProfiles"].([]any); ok {
+				for _, spRef := range subProfs {
+					spID := strings.TrimSpace(fmt.Sprint(spRef))
+					if spID == "" {
+						continue
+					}
+					child := profMap[spID]
+					if child == nil {
+						for _, candidate := range allProfiles {
+							if strings.EqualFold(trimmedStr(candidate, "customId"), spID) ||
+								strings.EqualFold(trimmedStr(candidate, "linkId"), spID) {
+								child = candidate
+								break
+							}
+						}
+					}
+					if child != nil {
+						walkProfile(child)
+					}
+				}
+			}
+		}
+		walkProfile(profile)
+	}
+
+	prefixCfg, _ := settingsMain["defaultPrefixSettings"].(map[string]any)
+	if profile != nil {
+		if ps, ok := profile["prefixSettings"].(map[string]any); ok && ps != nil {
+			prefixCfg = ps
+		}
+	}
+	enableManualPrefix := prefixCfg == nil || boolDefaultTrue(prefixCfg, "enableManualNodes")
+	manualPrefix := trimmedStr(prefixCfg, "manualNodePrefix")
+	if manualPrefix == "" {
+		manualPrefix = "手动节点"
+	}
+	enableSubPrefix := prefixCfg == nil || boolDefaultTrue(prefixCfg, "enableSubscriptions")
+
+	fetchResults := subscription.FetchSubscriptionsConcurrent(ctx, rt.cache, rt.data, remoteSubs, subscription.FetchSubscriptionOptions{
+		InsecureSkipVerify:  toBoolFlag(settingsMain["skipCertVerify"]),
+		ForceRefresh:        forceRefresh,
+		PersistRuntime:      true,
+		AllowPrivateForTest: rt.allowPrivateFetchForTest,
+		Transport:           rt.testHTTPTransport,
+	})
+
+	combinedNodes := make([]string, 0)
+	servedCache := false
+	aggInfo := make(map[string]int64)
+	hasAggInfo := false
+	mergeStrategy := strings.ToLower(trimmedStr(settingsMain, "mergeExpireStrategy"))
+
+	// Manual nodes first
+	for _, mn := range manualNodes {
+		rawURL := trimmedStr(mn, "url")
+		if rawURL == "" {
+			continue
+		}
+		if name := trimmedStr(mn, "name"); name != "" {
+			rawURL = core.SetNodeName(rawURL, name)
+		}
+		if enableManualPrefix && manualPrefix != "" {
+			rawURL = core.PrependNodeName(rawURL, manualPrefix)
+		}
+		combinedNodes = append(combinedNodes, rawURL)
+	}
+
+	// Remote subscriptions next
+	for idx, sub := range remoteSubs {
+		res := fetchResults[idx]
+		if !res.Success {
+			continue
+		}
+		if res.FromCache {
+			servedCache = true
+		}
+		subNodes := append([]string(nil), res.Nodes...)
+
+		// Disabled nodes filter
+		if disabledSet := toStringSet(sub["disabledNodes"]); len(disabledSet) > 0 {
+			kept := make([]string, 0, len(subNodes))
+			for _, u := range subNodes {
+				if _, disabled := disabledSet[u]; !disabled {
+					if _, disabledName := disabledSet[core.ExtractName(u)]; !disabledName {
+						kept = append(kept, u)
+					}
+				}
+			}
+			subNodes = kept
+		}
+
+		if excl := trimmedStr(sub, "exclude"); excl != "" {
+			subNodes = core.ApplyFilterRules(subNodes, excl)
+		}
+		if incl := trimmedStr(sub, "include"); incl != "" {
+			rs := core.BuildRuleSet(strings.Split(incl, "\n"), false)
+			subNodes = core.FilterNodes(subNodes, rs, true)
+		}
+
+		subName := trimmedStr(sub, "name")
+		if subName == "" {
+			subName = res.DetectedName
+		}
+		subNodes = applyOperatorsAndTransform(subNodes, sub["operators"], sub["nodeTransform"], &core.OperatorContext{
+			SubName: subName,
+		})
+
+		if enableSubPrefix && subName != "" {
+			for i, u := range subNodes {
+				subNodes[i] = core.PrependNodeName(u, subName)
+			}
+		}
+		combinedNodes = append(combinedNodes, subNodes...)
+
+		if !toBoolFlag(sub["excludeTraffic"]) && len(res.UserInfo) > 0 {
+			hasAggInfo = true
+			aggInfo["upload"] += res.UserInfo["upload"]
+			aggInfo["download"] += res.UserInfo["download"]
+			aggInfo["total"] += res.UserInfo["total"]
+			if exp := res.UserInfo["expire"]; exp > 0 {
+				if aggInfo["expire"] == 0 {
+					aggInfo["expire"] = exp
+				} else if mergeStrategy == "min" {
+					if exp < aggInfo["expire"] {
+						aggInfo["expire"] = exp
+					}
+				} else if exp > aggInfo["expire"] {
+					aggInfo["expire"] = exp
+				}
+			}
+		}
+	}
+
+	// Profile-level operators / nodeTransform
+	var opsRaw, ntRaw any
+	if profile != nil {
+		opsRaw = profile["operators"]
+		ntRaw = profile["nodeTransform"]
+	}
+	if opsRaw == nil {
+		opsRaw = settingsMain["defaultOperators"]
+	}
+	combinedNodes = applyOperatorsAndTransform(combinedNodes, opsRaw, ntRaw, &core.OperatorContext{})
+
+	// Query param include / exclude overrides
+	if qExcl := strings.TrimSpace(searchParams["exclude"]); qExcl != "" {
+		combinedNodes = core.ApplyFilterRules(combinedNodes, qExcl)
+	}
+	if qIncl := strings.TrimSpace(searchParams["include"]); qIncl != "" {
+		rs := core.BuildRuleSet(strings.Split(qIncl, "\n"), false)
+		combinedNodes = core.FilterNodes(combinedNodes, rs, true)
+	}
+
+	realCount := 0
+	for _, n := range combinedNodes {
+		if subscription.IsRealProxyURL(n) {
+			realCount++
+		}
+	}
+
+	var finalInfo map[string]int64
+	if hasAggInfo {
+		finalInfo = aggInfo
+	}
+	return builtSubscriptionPipeline{
+		Nodes:              combinedNodes,
+		RealNodeCount:      realCount,
+		AggregatedUserInfo: finalInfo,
+		SourceResults:      fetchResults,
+		ServedCache:        servedCache,
+	}
+}
+
+func applyOperatorsAndTransform(nodes []string, opsRaw, ntRaw any, ctx *core.OperatorContext) []string {
+	if len(nodes) == 0 {
+		return nodes
+	}
+	if opsRaw != nil {
+		var ops []core.OperatorRule
+		if b, err := json.Marshal(opsRaw); err == nil && json.Unmarshal(b, &ops) == nil && len(ops) > 0 {
+			nodes = core.RunOperatorChain(nodes, ops, ctx)
+		}
+	}
+	if ntMap, ok := ntRaw.(map[string]any); ok && len(ntMap) > 0 {
+		if toBoolFlag(ntMap["enabled"]) || ntMap["rename"] != nil || ntMap["filter"] != nil || ntMap["sort"] != nil {
+			nodes = core.ApplyNodeTransformPipeline(nodes, ntMap, ctx)
+		}
+	}
+	return nodes
+}
+
+func (rt *Router) buildGeneratorOptions(
+	profile map[string]any,
+	settingsMain map[string]any,
+	ua string,
+	searchParams map[string]string,
+	subName string,
+) subscription.BuiltinGeneratorOptions {
+	enableUdp := boolDefaultTrue(settingsMain, "enableUdp")
+	skipCert := toBoolFlag(settingsMain["skipCertVerify"])
+	enableRelay := toBoolFlag(settingsMain["enableRelay"])
+	addEmoji := boolDefaultTrue(settingsMain, "enableFlagEmoji")
+	if profile != nil {
+		if b, ok := profile["enableUdp"].(bool); ok {
+			enableUdp = b
+		}
+		if b, ok := profile["skipCertVerify"].(bool); ok {
+			skipCert = b
+		}
+		if b, ok := profile["enableRelay"].(bool); ok {
+			enableRelay = b
+		}
+	}
+	smartPreset := trimmedStr(profile, "smartPreset")
+	if smartPreset == "" {
+		smartPreset = trimmedStr(settingsMain, "smartPreset")
+	}
+	if smartPreset == "" {
+		smartPreset = "balanced"
+	}
+	dnsMode := strings.TrimSpace(searchParams["dns-mode"])
+	if dnsMode == "" {
+		dnsMode = strings.TrimSpace(searchParams["dnsmode"])
+	}
+	if dnsMode == "" {
+		dnsMode = trimmedStr(settingsMain, "dnsMode")
+	}
+	if dnsMode == "" {
+		dnsMode = "clean"
+	}
+
+	var cvr subscription.CustomVisualRulesConfig
+	rawCVR := settingsMain["customVisualRules"]
+	if profile != nil && profile["customVisualRules"] != nil {
+		rawCVR = profile["customVisualRules"]
+	}
+	if b, err := json.Marshal(rawCVR); err == nil {
+		_ = json.Unmarshal(b, &cvr)
+	}
+
+	var adv subscription.AdvancedBaseConfig
+	if rawAdv := settingsMain["advancedBaseConfig"]; rawAdv != nil {
+		if b, err := json.Marshal(rawAdv); err == nil {
+			_ = json.Unmarshal(b, &adv)
+		}
+	}
+
+	isMeta := subscription.IsMetaCore(ua, searchParams)
+	return subscription.BuiltinGeneratorOptions{
+		SmartPreset:        smartPreset,
+		EnableRelay:        enableRelay,
+		CustomVisualRules:  &cvr,
+		AdvancedBaseConfig: &adv,
+		UserAgent:          ua,
+		SearchParams:       searchParams,
+		IsMeta:             &isMeta,
+		CustomDnsOverride:  strVal(settingsMain, "customDnsOverride"),
+		DnsMode:            dnsMode,
+		FileName:           subName,
+		AddFlagEmoji:       &addEmoji,
+		EnableUdp:          &enableUdp,
+		SkipCertVerify:     &skipCert,
+	}
+}
+
+func (rt *Router) resolveTemplateSource(ctx context.Context, profile, settingsMain map[string]any) (subscription.TemplateSourceDescriptor, string) {
+	mode := strings.ToLower(trimmedStr(profile, "transformMode"))
+	if mode == "" {
+		mode = strings.ToLower(trimmedStr(settingsMain, "transformMode"))
+	}
+	if mode != "template" {
+		return subscription.TemplateSourceDescriptor{Kind: "none"}, ""
+	}
+	tpl := trimmedStr(profile, "templateConfig")
+	if tpl == "" {
+		tpl = trimmedStr(settingsMain, "templateConfig")
+	}
+	if tpl == "" {
+		return subscription.TemplateSourceDescriptor{Kind: "none"}, ""
+	}
+	if strings.HasPrefix(tpl, "builtin:") {
+		key := strings.TrimPrefix(tpl, "builtin:")
+		return subscription.TemplateSourceDescriptor{Kind: "builtin", Value: key}, ""
+	}
+	if strings.HasPrefix(tpl, "custom:") && rt.settings != nil {
+		cid := strings.TrimPrefix(tpl, "custom:")
+		var list []map[string]any
+		if found, err := rt.settings.GetJSON(ctx, repo.SettingsKeyRuleTemplates, &list); err == nil && found {
+			for _, item := range list {
+				if trimmedStr(item, "id") == cid {
+					return subscription.TemplateSourceDescriptor{Kind: "custom", Value: cid}, strVal(item, "content")
+				}
+			}
+		}
+	}
+	if repo.IsValidHTTPURL(tpl) {
+		return subscription.TemplateSourceDescriptor{Kind: "remote", Value: tpl}, ""
+	}
+	return subscription.TemplateSourceDescriptor{Kind: "builtin", Value: tpl}, ""
+}
+
+func (rt *Router) writePortalHTML(w http.ResponseWriter, r *http.Request, profile, settingsMain map[string]any, pipeline builtSubscriptionPipeline) {
+	subName := trimmedStr(settingsMain, "fileName")
+	if subName == "" {
+		subName = "MiSub"
+	}
+	if profile != nil && trimmedStr(profile, "name") != "" {
+		subName = trimmedStr(profile, "name")
+	}
+	siteTitle := trimmedStr(settingsMain, "subPortalTitle")
+	if siteTitle == "" {
+		siteTitle = subName
+	}
+	notice := trimmedStr(profile, "portalNotice")
+	if notice == "" {
+		notice = trimmedStr(settingsMain, "subPortalNotice")
+	}
+	locale := trimmedStr(settingsMain, "defaultLocale")
+	if locale == "" {
+		locale = "zh-CN"
+	}
+
+	var up, down, total int64
+	if pipeline.AggregatedUserInfo != nil {
+		up = pipeline.AggregatedUserInfo["upload"]
+		down = pipeline.AggregatedUserInfo["download"]
+		total = pipeline.AggregatedUserInfo["total"]
+	}
+	rem := int64(0)
+	if total > up+down {
+		rem = total - (up + down)
+	}
+	expireText := ""
+	expireStatus := ""
+	if exp := pipeline.AggregatedUserInfo["expire"]; exp > 0 {
+		expireText = time.Unix(exp, 0).UTC().Add(8 * time.Hour).Format("2006-01-02")
+		if exp <= time.Now().Unix() {
+			expireStatus = "expired"
+		} else {
+			expireStatus = "active"
+		}
+	}
+
+	payload := map[string]any{
+		"version":         "2.9.3",
+		"title":           subName,
+		"subName":         subName,
+		"siteTitle":       siteTitle,
+		"notice":          notice,
+		"subscriptionUrl": buildFullRequestURL(r),
+		"pathname":        r.URL.Path,
+		"isExpired":       pipeline.IsExpired,
+		"traffic": map[string]int64{
+			"upload":    up,
+			"download":  down,
+			"total":     total,
+			"remaining": rem,
+		},
+		"expireText":    expireText,
+		"expireStatus":  expireStatus,
+		"nodeCount":     pipeline.RealNodeCount,
+		"defaultLocale": locale,
+		"multiSocks": map[string]any{
+			"enabled":        false,
+			"listen":         "127.0.0.1",
+			"startPort":      42001,
+			"maxPorts":       300,
+			"hasAuth":        false,
+			"totalRealNodes": pipeline.RealNodeCount,
+			"bindings":       []any{},
+		},
+	}
+	if rawPP, ok := settingsMain["portalCustomPage"].(map[string]any); ok && rawPP != nil {
+		payload["portalCustomPage"] = rawPP
+	}
+
+	rawJSON, _ := json.Marshal(payload)
+	escapedJSON := strings.ReplaceAll(string(rawJSON), "<", `\u003c`)
+	escapedJSON = strings.ReplaceAll(escapedJSON, "-->", `--\u003e`)
+
+	injection := `<meta name="referrer" content="no-referrer" />` + "\n" +
+		`<script id="__MISUB_PORTAL_DATA__" type="application/json">` + escapedJSON + `</script>`
+
+	staticFS := rt.staticFS
+	if staticFS == nil {
+		staticFS = webui.DistFS()
+	}
+	htmlStr := ""
+	if b, err := fs.ReadFile(staticFS, "index.html"); err == nil {
+		htmlStr = string(b)
+	}
+	if strings.Contains(strings.ToLower(htmlStr), "</head>") {
+		idx := strings.Index(strings.ToLower(htmlStr), "</head>")
+		htmlStr = htmlStr[:idx] + injection + "\n" + htmlStr[idx:]
+	} else {
+		htmlStr = `<!DOCTYPE html><html><head><meta charset="UTF-8">` + injection + `</head><body><div id="app"></div></body></html>`
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store, no-cache")
+	w.Header().Set("X-MiSub-Mode", "subscription-portal")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(htmlStr))
+}
+
+func mergeParamTarget(src map[string]string, target string) map[string]string {
+	out := make(map[string]string, len(src)+1)
+	for k, v := range src {
+		out[k] = v
+	}
+	out["target"] = target
+	return out
+}
+
+func buildFullRequestURL(r *http.Request) string {
+	orig := requestOrigin(r)
+	if orig == "" {
+		return r.URL.RequestURI()
+	}
+	return orig + r.URL.RequestURI()
+}
+
+func buildContentDisposition(subName, targetFormat, explicitFilename string) string {
+	name := strings.TrimSpace(explicitFilename)
+	if name == "" {
+		ext := "txt"
+		switch targetFormat {
+		case "clash", "clash-proxies", "egern":
+			ext = "yaml"
+		case "singbox":
+			ext = "json"
+		case "surge", "loon", "quanx", "shadowrocket":
+			ext = "conf"
+		}
+		name = subName + "." + ext
+	}
+	asciiFallback := strings.Map(func(r rune) rune {
+		if r >= 0x20 && r <= 0x7e && r != '"' && r != '\\' {
+			return r
+		}
+		return '_'
+	}, name)
+	if asciiFallback == "" {
+		asciiFallback = "subscription.txt"
+	}
+	encoded := url.PathEscape(name)
+	return fmt.Sprintf(`attachment; filename="%s"; filename*=utf-8''%s`, asciiFallback, encoded)
+}

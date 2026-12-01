@@ -1,0 +1,96 @@
+package api
+
+import (
+	"net/http"
+	"strings"
+
+	"github.com/misub/misub/internal/repo"
+)
+
+var availableCronTasks = []string{"subscriptions", "backup", "maintenance", "rotate-token"}
+
+func (rt *Router) handleCronEndpoint(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{
+			"success": false,
+			"error":   "Method Not Allowed",
+		})
+		return
+	}
+
+	settingsMain, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
+	if err != nil {
+		settingsMain = map[string]any{}
+	}
+	expectedSecret := strings.TrimSpace(strVal(settingsMain, "cronSecret"))
+	if expectedSecret == "" {
+		expectedSecret = strings.TrimSpace(rt.cronSecret)
+	}
+	if expectedSecret == "" {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{
+			"success": false,
+			"error":   "CRON_SECRET is not configured",
+		})
+		return
+	}
+
+	candidate := strings.TrimSpace(r.URL.Query().Get("secret"))
+	if authHdr := strings.TrimSpace(r.Header.Get("Authorization")); len(authHdr) > 7 && strings.EqualFold(authHdr[:7], "Bearer ") {
+		if tok := strings.TrimSpace(authHdr[7:]); tok != "" {
+			candidate = tok
+		}
+	}
+	if candidate == "" || !constantTimeEquals(candidate, expectedSecret) {
+		writeJSON(w, http.StatusUnauthorized, map[string]any{
+			"success": false,
+			"error":   "Unauthorized",
+		})
+		return
+	}
+
+	task := strings.TrimPrefix(r.URL.Path, "/cron/")
+	task = strings.Trim(strings.TrimSpace(task), "/")
+	forceVal := strings.TrimSpace(strings.ToLower(r.URL.Query().Get("force")))
+	force := forceVal == "1" || forceVal == "true"
+
+	if rt.cron == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{
+			"success": false,
+			"error":   "Cron scheduler not initialized",
+		})
+		return
+	}
+
+	switch task {
+	case "subscriptions":
+		res, err := rt.cron.RunSubscriptions(r.Context(), force)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+	case "backup":
+		res, err := rt.cron.RunBackup(r.Context(), force)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+	case "maintenance":
+		res, err := rt.cron.RunMaintenance(r.Context(), force)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+	case "rotate-token":
+		res, status := rt.cron.RunRotateToken(r.Context(), force)
+		writeJSON(w, status, res)
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]any{
+			"success":        false,
+			"error":          "Unknown cron task",
+			"availableTasks": availableCronTasks,
+		})
+	}
+}

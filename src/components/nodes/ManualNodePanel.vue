@@ -1,0 +1,369 @@
+<script setup lang="ts">
+import { computed, nextTick, ref } from 'vue';
+import type { ManualNodeItem } from '@/core/types.js';
+import BulkOperations from '@/components/nodes/ManualNodePanel/BulkOperations.vue';
+import NodeActions from '@/components/nodes/ManualNodePanel/NodeActions.vue';
+import NodeTable from '@/components/nodes/ManualNodePanel/NodeTable.vue';
+import NodeDetailModal from '@/components/modals/NodeDetailModal.vue';
+import ManualNodeExportModal from '@/components/modals/ManualNodeExportModal.vue';
+import ManualNodeBatchRenameModal from '@/components/modals/ManualNodeBatchRenameModal.vue';
+import ManualNodePingModal from '@/components/modals/ManualNodePingModal.vue';
+import { DEFAULT_LIST_PAGE_SIZE } from '@/constants/pagination.js';
+import { useManualNodeSearchPagination } from '@/composables/manual-nodes/useManualNodeSearchPagination.js';
+import { collectNodeAttributeOptions, type NodeInspectMap } from '@/composables/manual-nodes/filters.js';
+import type { NodeExportScope } from '@/composables/manual-nodes/export.js';
+import type { AgentProbeMode, PingResult } from '@/composables/useManualNodes.js';
+import type { NodeRenameUpdate } from '@/stores/useDataStore.js';
+
+interface NodeAttrFilters {
+  protocol: string;
+  country: string;
+  network: string;
+}
+
+const props = withDefaults(
+  defineProps<{
+    manualNodes?: ManualNodeItem[];
+    paginatedManualNodes?: ManualNodeItem[];
+    currentPage?: number;
+    totalPages?: number;
+    isSorting?: boolean;
+    searchTerm?: string;
+    tags?: string[];
+    activeTagFilters?: string[];
+    itemsPerPage?: number;
+    pingResults?: Record<string, PingResult>;
+    pingingNodes?: Set<string>;
+    isPingingAll?: boolean;
+    nodeInspectMap?: NodeInspectMap;
+    isInspectingNodes?: boolean;
+    pingMode?: string;
+    agentProbeMode?: AgentProbeMode;
+    attrFilters?: NodeAttrFilters;
+    compactGrid?: boolean;
+  }>(),
+  {
+    manualNodes: () => [],
+    paginatedManualNodes: undefined,
+    currentPage: undefined,
+    totalPages: undefined,
+    isSorting: false,
+    searchTerm: '',
+    tags: () => [],
+    activeTagFilters: () => [],
+    itemsPerPage: DEFAULT_LIST_PAGE_SIZE,
+    pingResults: () => ({}),
+    pingingNodes: () => new Set<string>(),
+    isPingingAll: false,
+    nodeInspectMap: () => ({}),
+    isInspectingNodes: false,
+    pingMode: 'local',
+    agentProbeMode: 'geo',
+    attrFilters: () => ({ protocol: '', country: '', network: '' }),
+    compactGrid: false,
+  },
+);
+
+const emit = defineEmits<{
+  add: [];
+  delete: [id: string];
+  edit: [id: string];
+  changePage: [page: number];
+  'update:searchTerm': [value: string];
+  toggleSort: [];
+  autoSort: [];
+  deduplicate: [];
+  import: [];
+  deleteAll: [];
+  reorder: [nodes: ManualNodeItem[]];
+  'update:itemsPerPage': [itemsPerPage: number];
+  'set-tag-filters': [filters: string[]];
+  'toggle-tag-filter': [tag: string];
+  'toggle-protocol-filter': [protocol: string];
+  'toggle-country-filter': [country: string];
+  'toggle-network-filter': [network: string];
+  'clear-attr-filters': [];
+  'open-batch-tag-modal': [ids: string[]];
+  'batch-delete-nodes': [ids: string[]];
+  'batch-rename-nodes': [updates: NodeRenameUpdate[]];
+  ping: [id: string];
+  'ping-all': [targetIds?: string[] | null];
+  'inspect-all': [];
+  'update:pingMode': [mode: string];
+  'update:agentProbeMode': [mode: AgentProbeMode];
+  'sort-by-latency': [];
+  'manage-tags': [];
+}>();
+
+const isSelectionMode = ref(false);
+const selectedNodeIds = ref(new Set<string>());
+
+const attributeOptions = computed(() => collectNodeAttributeOptions(props.manualNodes, props.nodeInspectMap));
+
+const {
+  localSearchTerm,
+  filteredNodes,
+  paginatedNodes,
+  currentSearchPage,
+  totalSearchPages,
+  useLocalPagination,
+  handlePageChange,
+} = useManualNodeSearchPagination({
+  manualNodes: computed(() => props.manualNodes),
+  paginatedManualNodes: computed(() => props.paginatedManualNodes || []),
+  initialSearchTerm: computed(() => props.searchTerm || ''),
+  activeTagFilters: computed(() => props.activeTagFilters),
+  attrFilters: computed(() => props.attrFilters),
+  nodeInspectMap: computed(() => props.nodeInspectMap),
+  itemsPerPage: computed(() => props.itemsPerPage),
+  onBasePageChange: (page: number) => emit('changePage', page),
+  onSearchTermChange: (value: string) => emit('update:searchTerm', value),
+});
+
+const toggleSelectionMode = () => {
+  isSelectionMode.value = !isSelectionMode.value;
+  selectedNodeIds.value.clear();
+};
+
+const toggleNodeSelection = (nodeId: string) => {
+  if (selectedNodeIds.value.has(nodeId)) {
+    selectedNodeIds.value.delete(nodeId);
+  } else {
+    selectedNodeIds.value.add(nodeId);
+  }
+};
+
+const isAllSelected = computed(() => {
+  if (paginatedNodes.value.length === 0) return false;
+  return paginatedNodes.value.every((node: ManualNodeItem) => selectedNodeIds.value.has(node.id));
+});
+
+const selectedCount = computed(() => selectedNodeIds.value.size);
+
+const toggleSelectAll = () => {
+  if (isAllSelected.value) {
+    paginatedNodes.value.forEach((node: ManualNodeItem) => selectedNodeIds.value.delete(node.id));
+  } else {
+    paginatedNodes.value.forEach((node: ManualNodeItem) => selectedNodeIds.value.add(node.id));
+  }
+};
+
+const handleBatchTag = () => {
+  if (selectedNodeIds.value.size === 0) return;
+  emit('open-batch-tag-modal', Array.from(selectedNodeIds.value));
+};
+
+const handleBatchDelete = () => {
+  if (selectedNodeIds.value.size === 0) return;
+  emit('batch-delete-nodes', Array.from(selectedNodeIds.value));
+  selectedNodeIds.value.clear();
+  isSelectionMode.value = false;
+};
+
+const draggableManualNodes = computed({
+  get: () => (props.isSorting ? [...filteredNodes.value] : [...props.manualNodes]),
+  set: (val: ManualNodeItem[]) => emit('reorder', val),
+});
+
+const handleDelete = (id: string) => emit('delete', id);
+const handleEdit = (id: string) => emit('edit', id);
+const detailNode = ref<ManualNodeItem | null>(null);
+const showDetailModal = ref(false);
+const handleDetail = (node: ManualNodeItem) => {
+  detailNode.value = node;
+  showDetailModal.value = true;
+};
+const handleAdd = () => emit('add');
+const handleChangePage = (page: number) => handlePageChange(page);
+const handleSearchTermUpdate = (value: string) => {
+  localSearchTerm.value = value || '';
+};
+const handleToggleSort = () => {
+  emit('toggleSort');
+  nextTick(() => {
+    if (!props.isSorting && !props.searchTerm) {
+      emit('changePage', 1);
+    }
+  });
+};
+const handleSortEnd = () => {
+  if (!props.searchTerm) {
+    emit('changePage', 1);
+  }
+};
+const handleAutoSort = () => emit('autoSort');
+const handleDeduplicate = () => emit('deduplicate');
+const handleImport = () => emit('import');
+const handleDeleteAll = () => emit('deleteAll');
+
+const showExportModal = ref(false);
+const exportInitialScope = ref<NodeExportScope>('all');
+const showBatchRenameModal = ref(false);
+const renameInitialScope = ref<NodeExportScope>('all');
+const showPingModal = ref(false);
+
+const hasActiveFilters = computed(() =>
+  Boolean(
+    localSearchTerm.value.trim() ||
+    (props.activeTagFilters && props.activeTagFilters.length > 0) ||
+    props.attrFilters?.protocol ||
+    props.attrFilters?.country ||
+    props.attrFilters?.network,
+  ),
+);
+
+const resolveDefaultModalScope = (): NodeExportScope => {
+  if (selectedNodeIds.value.size > 0) return 'selected';
+  if (hasActiveFilters.value) return 'filtered';
+  return 'all';
+};
+
+const openExportModal = (preferredScope?: NodeExportScope) => {
+  exportInitialScope.value = preferredScope || resolveDefaultModalScope();
+  showExportModal.value = true;
+};
+
+const openBatchRenameModal = (preferredScope?: NodeExportScope) => {
+  renameInitialScope.value = preferredScope || resolveDefaultModalScope();
+  showBatchRenameModal.value = true;
+};
+
+const handleBatchRenameConfirm = (updates: NodeRenameUpdate[]) => {
+  emit('batch-rename-nodes', updates);
+  showBatchRenameModal.value = false;
+};
+</script>
+
+<template>
+  <div>
+    <NodeActions
+      :active-tag-filters="activeTagFilters"
+      :attr-filters="attrFilters"
+      :attribute-options="attributeOptions"
+      :filtered-nodes-count="filteredNodes.length"
+      :is-inspecting-nodes="isInspectingNodes"
+      :is-pinging-all="isPingingAll"
+      :is-selection-mode="isSelectionMode"
+      :is-sorting="isSorting"
+      :manual-node-tags="tags"
+      :manual-nodes-count="manualNodes.length"
+      :ping-mode="pingMode"
+      :search-term="localSearchTerm"
+      @add="handleAdd"
+      @clear-attr-filters="emit('clear-attr-filters')"
+      @deduplicate="handleDeduplicate"
+      @import="handleImport"
+      @export="openExportModal()"
+      @batch-rename="openBatchRenameModal()"
+      @update:search-term="handleSearchTermUpdate"
+      @set-tag-filters="emit('set-tag-filters', $event)"
+      @toggle-country-filter="emit('toggle-country-filter', $event)"
+      @toggle-network-filter="emit('toggle-network-filter', $event)"
+      @toggle-protocol-filter="emit('toggle-protocol-filter', $event)"
+      @auto-sort="handleAutoSort"
+      @toggle-sort="handleToggleSort"
+      @delete-all="handleDeleteAll"
+      @toggle-selection-mode="toggleSelectionMode"
+      @ping-all="showPingModal = true"
+      @inspect-all="emit('inspect-all')"
+      @sort-by-latency="emit('sort-by-latency')"
+      @manage-tags="emit('manage-tags')"
+    />
+
+    <BulkOperations
+      :is-all-selected="isAllSelected"
+      :is-selection-mode="isSelectionMode"
+      :selected-count="selectedCount"
+      @exit="
+        () => {
+          selectedNodeIds.clear();
+          isSelectionMode = false;
+        }
+      "
+      @toggle-select-all="toggleSelectAll"
+      @batch-tag="handleBatchTag"
+      @batch-rename="openBatchRenameModal('selected')"
+      @batch-export="openExportModal('selected')"
+      @batch-delete="handleBatchDelete"
+    />
+
+    <NodeTable
+      v-model:draggable-manual-nodes="draggableManualNodes"
+      :attr-filters="attrFilters"
+      :base-page="props.currentPage"
+      :base-total-pages="props.totalPages"
+      :compact-grid="compactGrid"
+      :filtered-nodes="filteredNodes"
+      :is-selection-mode="isSelectionMode"
+      :is-sorting="isSorting"
+      :items-per-page="itemsPerPage"
+      :local-search-term="localSearchTerm"
+      :manual-nodes="manualNodes"
+      :node-inspect-map="nodeInspectMap"
+      :paginated-nodes="paginatedNodes"
+      :ping-results="pingResults"
+      :pinging-nodes="pingingNodes"
+      :search-page="currentSearchPage"
+      :search-total-pages="totalSearchPages"
+      :selected-node-ids="selectedNodeIds"
+      :use-local-pagination="useLocalPagination"
+      @clear-attr-filters="emit('clear-attr-filters')"
+      @delete="handleDelete"
+      @detail="handleDetail"
+      @edit="handleEdit"
+      @ping="emit('ping', $event)"
+      @update:items-per-page="emit('update:itemsPerPage', $event)"
+      @toggle-select="toggleNodeSelection"
+      @sort-end="handleSortEnd"
+      @change-page="handleChangePage"
+      @toggle-tag-filter="emit('toggle-tag-filter', $event)"
+      @toggle-protocol-filter="emit('toggle-protocol-filter', $event)"
+      @toggle-country-filter="emit('toggle-country-filter', $event)"
+      @toggle-network-filter="emit('toggle-network-filter', $event)"
+      @clear-search="handleSearchTermUpdate('')"
+      @toggle-sort="handleToggleSort"
+    />
+
+    <NodeDetailModal
+      v-model:show="showDetailModal"
+      :inspect-info="detailNode ? nodeInspectMap[detailNode.id] : undefined"
+      :node="detailNode!"
+    />
+
+    <ManualNodeExportModal
+      v-if="showExportModal"
+      v-model:show="showExportModal"
+      :filtered-nodes="filteredNodes"
+      :has-active-filters="hasActiveFilters"
+      :initial-scope="exportInitialScope"
+      :manual-nodes="manualNodes"
+      :selected-node-ids="selectedNodeIds"
+    />
+
+    <ManualNodeBatchRenameModal
+      v-if="showBatchRenameModal"
+      v-model:show="showBatchRenameModal"
+      :filtered-nodes="filteredNodes"
+      :has-active-filters="hasActiveFilters"
+      :initial-scope="renameInitialScope"
+      :manual-nodes="manualNodes"
+      :node-inspect-map="nodeInspectMap"
+      :selected-node-ids="selectedNodeIds"
+      @confirm="handleBatchRenameConfirm"
+    />
+
+    <ManualNodePingModal
+      v-model:show="showPingModal"
+      :agent-probe-mode="agentProbeMode"
+      :filtered-nodes="filteredNodes"
+      :has-active-filters="hasActiveFilters"
+      :is-pinging-all="isPingingAll"
+      :manual-nodes="manualNodes"
+      :ping-mode="pingMode"
+      :selected-node-ids="selectedNodeIds"
+      @update:ping-mode="emit('update:pingMode', $event)"
+      @update:agent-probe-mode="emit('update:agentProbeMode', $event)"
+      @confirm="(ids) => emit('ping-all', ids)"
+    />
+  </div>
+</template>

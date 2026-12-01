@@ -1,0 +1,87 @@
+package backup
+
+import "net/http"
+
+// AgentStateSyncer decouples MasterServer snapshot export/import from internal/backup.
+type AgentStateSyncer interface {
+	ExportStateSnapshot() (map[string]any, error)
+	ImportStateSnapshot(raw any) (map[string]int, error)
+}
+
+// ExportOptions configures backup JSON export.
+type ExportOptions struct {
+	Scope             string // "dataOnly" | "dataAndSettings"
+	Trigger           string // "local-export" | "manual" | "cron" | "pre-restore" | "import"
+	Format            string // "v1" (default) | "v2"
+	IncludeAgentState *bool
+}
+
+// RestoreOptions configures backup JSON restore / migration.
+type RestoreOptions struct {
+	Scope             string
+	DryRun            bool
+	CreateSnapshot    *bool
+	RestoreAgentState *bool
+}
+
+// CollectionDiff summarizes preflight changes for dry-run preview.
+type CollectionDiff struct {
+	Add       int `json:"add"`
+	Update    int `json:"update"`
+	Delete    int `json:"delete"`
+	Unchanged int `json:"unchanged"`
+	Remote    int `json:"remote,omitempty"`
+	Manual    int `json:"manual,omitempty"`
+}
+
+// BackupPayload mirrors v1/v2 MiSub backup JSON envelopes.
+type BackupPayload struct {
+	Version           int             `json:"version"`
+	App               string          `json:"app"`
+	Type              string          `json:"type"`
+	Scope             string          `json:"scope"`
+	ExportedAt        string          `json:"exportedAt"`
+	Source            map[string]any  `json:"source"`
+	AgentBackupStatus string          `json:"agentBackupStatus,omitempty"`
+	Data              BackupDataBlock `json:"data"`
+}
+
+// BackupDataBlock holds backup collections and optional settings/agent snapshot.
+type BackupDataBlock struct {
+	Subscriptions    []map[string]any `json:"subscriptions"`
+	Profiles         []map[string]any `json:"profiles"`
+	RuleTemplates    []map[string]any `json:"ruleTemplates"`
+	Settings         map[string]any   `json:"settings"`
+	Clients          any              `json:"clients,omitempty"`
+	PublicCores      any              `json:"publicCores,omitempty"`
+	PublicLinks      any              `json:"publicLinks,omitempty"`
+	Guestbook        []map[string]any `json:"guestbook,omitempty"`
+	AgentMasterState map[string]any   `json:"agentMasterState,omitempty"`
+}
+
+// WebdavConfig stores WebDAV client parameters.
+type WebdavConfig struct {
+	Enabled           bool
+	Endpoint          string
+	Username          string
+	Password          string
+	RemotePath        string
+	FilenameTemplate  string
+	BackupScope       string
+	IncludeAgentState bool
+	AutoBackup        bool
+	Interval          string
+	RetentionCount    int
+}
+
+// WebdavFileEntry describes one remote WebDAV backup file.
+type WebdavFileEntry struct {
+	Path string `json:"path"`
+	Name string `json:"name,omitempty"`
+}
+
+// WebdavTestOptions supplies optional test HTTP hooks for unit tests.
+type WebdavTestOptions struct {
+	AllowPrivateForTest bool
+	Transport           http.RoundTripper
+}

@@ -1,0 +1,816 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/json"
+	"fmt"
+	"html"
+	"io"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/misub/misub/internal/core"
+	"github.com/misub/misub/internal/repo"
+)
+
+const defaultTelegramAPIBaseURL = "https://api.telegram.org"
+
+var tgWebhookSecretRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,256}$`)
+
+type telegramBotCommand struct {
+	Command     string `json:"command"`
+	Description string `json:"description"`
+}
+
+var telegramBotCommands = []telegramBotCommand{
+	{Command: "menu", Description: "快捷菜单"},
+	{Command: "list", Description: "节点列表 / 机场列表"},
+	{Command: "stats", Description: "统计信息"},
+	{Command: "info", Description: "节点详情"},
+	{Command: "search", Description: "搜索节点"},
+	{Command: "tags", Description: "标签管理"},
+	{Command: "bind", Description: "绑定订阅组"},
+	{Command: "unbind", Description: "取消绑定"},
+	{Command: "sub", Description: "获取订阅链接"},
+	{Command: "dup", Description: "节点去重"},
+	{Command: "sort", Description: "节点排序"},
+	{Command: "export", Description: "导出节点"},
+	{Command: "agent", Description: "节点集群控制台"},
+	{Command: "vps", Description: "VPS 主机状态与控制"},
+	{Command: "inbounds", Description: "入站列表与管理"},
+	{Command: "users", Description: "Agent 全局用户管理"},
+	{Command: "agentbackup", Description: "导出 Master 状态备份"},
+	{Command: "help", Description: "帮助说明"},
+}
+
+// ConfigureTelegramTestBaseURL overrides the Telegram Bot API base URL for unit tests.
+func (rt *Router) ConfigureTelegramTestBaseURL(baseURL string) {
+	rt.testTelegramBaseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
+}
+
+func (rt *Router) telegramBaseURL() string {
+	if strings.TrimSpace(rt.testTelegramBaseURL) != "" {
+		return rt.testTelegramBaseURL
+	}
+	return defaultTelegramAPIBaseURL
+}
+
+func (rt *Router) telegramHTTPClient(timeout time.Duration) *http.Client {
+	c := &http.Client{Timeout: timeout}
+	if rt.testHTTPTransport != nil {
+		c.Transport = rt.testHTTPTransport
+	}
+	return c
+}
+
+type tgAPIResult struct {
+	Ok          bool   `json:"ok"`
+	Status      int    `json:"status,omitempty"`
+	Error       string `json:"error,omitempty"`
+	Skipped     bool   `json:"skipped,omitempty"`
+	Description string `json:"-"`
+	Raw         any    `json:"-"`
+}
+
+func callTelegramBotAPI(ctx context.Context, client *http.Client, baseURL, botToken, method string, payload any) tgAPIResult {
+	base := strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	if base == "" {
+		base = defaultTelegramAPIBaseURL
+	}
+	token := strings.TrimSpace(botToken)
+	if token == "" {
+		return tgAPIResult{Ok: false, Error: "Bot token is required"}
+	}
+	rawBody, err := json.Marshal(payload)
+	if err != nil {
+		return tgAPIResult{Ok: false, Error: err.Error()}
+	}
+	reqCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	endpoint := fmt.Sprintf("%s/bot%s/%s", base, token, method)
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodPost, endpoint, bytes.NewReader(rawBody))
+	if err != nil {
+		return tgAPIResult{Ok: false, Error: err.Error()}
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	if client == nil {
+		client = &http.Client{Timeout: 10 * time.Second}
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return tgAPIResult{Ok: false, Error: err.Error()}
+	}
+	defer func() {
+		_, _ = io.Copy(io.Discard, resp.Body)
+		_ = resp.Body.Close()
+	}()
+
+	bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	var parsed map[string]any
+	_ = json.Unmarshal(bodyBytes, &parsed)
+	okFlag, _ := parsed["ok"].(bool)
+	desc, _ := parsed["description"].(string)
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 || !okFlag {
+		errMsg := desc
+		if errMsg == "" {
+			errMsg = fmt.Sprintf("HTTP %d", resp.StatusCode)
+		}
+		return tgAPIResult{
+			Ok:          false,
+			Status:      resp.StatusCode,
+			Error:       errMsg,
+			Description: desc,
+			Raw:         parsed,
+		}
+	}
+	return tgAPIResult{
+		Ok:     true,
+		Status: resp.StatusCode,
+		Raw:    parsed,
+	}
+}
+
+// SendTelegramMessage sends an HTML Telegram message with web preview disabled and a 10s timeout.
+func SendTelegramMessage(ctx context.Context, apiBaseURL, botToken, chatID, htmlText string) bool {
+	if strings.TrimSpace(botToken) == "" || strings.TrimSpace(chatID) == "" || strings.TrimSpace(htmlText) == "" {
+		return false
+	}
+	res := callTelegramBotAPI(ctx, nil, apiBaseURL, botToken, "sendMessage", map[string]any{
+		"chat_id":                  chatID,
+		"text":                     htmlText,
+		"parse_mode":               "HTML",
+		"disable_web_page_preview": true,
+	})
+	return res.Ok
+}
+
+// SendNotificationHTML sends an HTML notification via the router's configured Telegram client / test hook.
+func (rt *Router) SendNotificationHTML(ctx context.Context, botToken, chatID, htmlText string) bool {
+	return rt.sendTelegramHTML(ctx, botToken, chatID, htmlText).Ok
+}
+
+func (rt *Router) sendTelegramHTML(ctx context.Context, botToken, chatID, htmlText string) tgAPIResult {
+	return callTelegramBotAPI(ctx, rt.telegramHTTPClient(10*time.Second), rt.telegramBaseURL(), botToken, "sendMessage", map[string]any{
+		"chat_id":                  chatID,
+		"text":                     htmlText,
+		"parse_mode":               "HTML",
+		"disable_web_page_preview": true,
+	})
+}
+
+func (rt *Router) handleTestNotification(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
+		return
+	}
+	body, err := readJSONWithLimit(w, r, maxSmallBodyBytes)
+	if err != nil {
+		if strings.Contains(err.Error(), "too large") {
+			writeBodyReadFail(w, err, "")
+			return
+		}
+		body = map[string]any{}
+	}
+
+	botToken := trimmedStr(body, "botToken")
+	chatID := trimmedStr(body, "chatId")
+	if botToken == "" || chatID == "" {
+		settingsMain, _, _ := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
+		if botToken == "" {
+			botToken = trimmedStr(settingsMain, "botToken")
+			if botToken == "" {
+				botToken = trimmedStr(settingsMain, "BotToken")
+			}
+		}
+		if chatID == "" {
+			chatID = trimmedStr(settingsMain, "chatId")
+			if chatID == "" {
+				chatID = trimmedStr(settingsMain, "ChatID")
+			}
+		}
+	}
+	if botToken == "" || chatID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{
+			"success": false,
+			"error":   "Bot Token 或 Chat ID 不能为空",
+		})
+		return
+	}
+
+	nowUTC8 := time.Now().UTC().Add(8 * time.Hour).Format("2006-01-02 15:04:05")
+	msg := fmt.Sprintf("🔔 <b>通知测试</b> 🔔\n\n这是来自 MiSub 的测试消息，用于验证您的配置是否正确。\n🕒 时间: %s (UTC+8)", nowUTC8)
+	res := rt.sendTelegramHTML(r.Context(), botToken, chatID, msg)
+	if res.Ok {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"success": true,
+			"message": "Telegram 测试通知发送成功",
+			"detail":  res.Raw,
+		})
+		return
+	}
+	writeJSON(w, http.StatusBadRequest, map[string]any{
+		"success": false,
+		"error":   res.Error,
+		"detail":  res.Raw,
+	})
+}
+
+func resolveEffectiveOrigin(r *http.Request, publicURL string) string {
+	if trimmed := strings.TrimRight(strings.TrimSpace(publicURL), "/"); trimmed != "" {
+		return trimmed
+	}
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	if xfProto := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0]); xfProto != "" {
+		scheme = strings.ToLower(xfProto)
+	}
+	host := strings.TrimSpace(r.Host)
+	if xfHost := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Host"), ",")[0]); xfHost != "" {
+		host = xfHost
+	}
+	if host == "" {
+		return ""
+	}
+	return scheme + "://" + host
+}
+
+func (rt *Router) handleTelegramSetup(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
+		return
+	}
+	body, err := readJSONWithLimit(w, r, maxSmallBodyBytes)
+	if err != nil {
+		if strings.Contains(err.Error(), "too large") {
+			writeBodyReadFail(w, err, "")
+			return
+		}
+		body = map[string]any{}
+	}
+
+	settingsMain, _, _ := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
+	tgCfg, _ := settingsMain["telegramPushConfig"].(map[string]any)
+	botToken := trimmedStr(body, "botToken")
+	if botToken == "" && tgCfg != nil {
+		botToken = trimmedStr(tgCfg, "botToken")
+	}
+	if botToken == "" {
+		botToken = trimmedStr(settingsMain, "botToken")
+	}
+	if botToken == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{
+			"success": false,
+			"error":   "Push Bot Token is required",
+		})
+		return
+	}
+
+	webhookSecret := trimmedStr(body, "webhookSecret")
+	if webhookSecret == "" && tgCfg != nil {
+		webhookSecret = trimmedStr(tgCfg, "webhookSecret")
+	}
+
+	client := rt.telegramHTTPClient(8 * time.Second)
+	baseURL := rt.telegramBaseURL()
+	cmdRes := callTelegramBotAPI(r.Context(), client, baseURL, botToken, "setMyCommands", map[string]any{
+		"commands": telegramBotCommands,
+	})
+
+	origin := resolveEffectiveOrigin(r, rt.publicURL)
+	isHTTPS := strings.HasPrefix(strings.ToLower(origin), "https://")
+	validSecret := tgWebhookSecretRe.MatchString(webhookSecret)
+
+	var whRes tgAPIResult
+	if isHTTPS && validSecret {
+		whRes = callTelegramBotAPI(r.Context(), client, baseURL, botToken, "setWebhook", map[string]any{
+			"url":          strings.TrimRight(origin, "/") + "/api/telegram/webhook",
+			"secret_token": webhookSecret,
+		})
+	} else {
+		reason := "Webhook requires HTTPS origin"
+		if isHTTPS && !validSecret {
+			reason = "Valid webhook secret is required"
+		}
+		whRes = tgAPIResult{
+			Ok:      false,
+			Skipped: true,
+			Error:   reason,
+		}
+	}
+
+	webhookOKOrSkipped := whRes.Ok || whRes.Skipped
+	success := cmdRes.Ok && webhookOKOrSkipped
+	var errs []string
+	if !cmdRes.Ok {
+		errs = append(errs, "setMyCommands: "+cmdRes.Error)
+	}
+	if !whRes.Skipped && !whRes.Ok {
+		errs = append(errs, "setWebhook: "+whRes.Error)
+	}
+
+	respBody := map[string]any{
+		"success":  success,
+		"commands": cmdRes,
+		"webhook":  whRes,
+	}
+	if len(errs) > 0 {
+		respBody["error"] = strings.Join(errs, "; ")
+	}
+	status := http.StatusOK
+	if !success {
+		status = http.StatusBadGateway
+	}
+	writeJSON(w, status, respBody)
+}
+
+func constantTimeEquals(a, b string) bool {
+	if len(a) == 0 && len(b) == 0 {
+		return true
+	}
+	ha := sha256.Sum256([]byte(a))
+	hb := sha256.Sum256([]byte(b))
+	return subtle.ConstantTimeCompare(ha[:], hb[:]) == 1
+}
+
+func anyIDToString(v any) string {
+	switch x := v.(type) {
+	case string:
+		return strings.TrimSpace(x)
+	case float64:
+		return fmt.Sprintf("%.0f", x)
+	case int64:
+		return fmt.Sprintf("%d", x)
+	case int:
+		return fmt.Sprintf("%d", x)
+	case json.Number:
+		return strings.TrimSpace(x.String())
+	default:
+		return ""
+	}
+}
+
+func checkTelegramUserAllowed(userID string, tgCfg map[string]any, settingsMain map[string]any) (bool, string) {
+	if !toBoolFlag(tgCfg["enabled"]) {
+		return false, "Bot 已被管理员禁用"
+	}
+	if toBoolFlag(tgCfg["allowAllUsers"]) {
+		return true, ""
+	}
+	allowedIDs := toStringSlice(tgCfg["allowedUserIds"])
+	if len(allowedIDs) > 0 {
+		for _, id := range allowedIDs {
+			if strings.TrimSpace(id) == userID {
+				return true, ""
+			}
+		}
+		return false, "无权限使用此 Bot，请联系管理员添加白名单"
+	}
+	if cfgChatID := anyIDToString(settingsMain["chatId"]); cfgChatID != "" && cfgChatID == userID {
+		return true, ""
+	}
+	return false, "未配置白名单，请先在设置中添加允许用户或开启公开访问"
+}
+
+func (rt *Router) checkTelegramRateLimit(ctx context.Context, userID string, tgCfg map[string]any) (bool, string) {
+	if rt.cache == nil {
+		return true, ""
+	}
+	maxPerMin := 10
+	maxPerDay := 100
+	if rl, ok := tgCfg["rateLimit"].(map[string]any); ok && rl != nil {
+		if v, ok := repo.ToInt64(rl["maxPerMinute"]); ok && v > 0 {
+			maxPerMin = int(v)
+		}
+		if v, ok := repo.ToInt64(rl["maxPerDay"]); ok && v > 0 {
+			maxPerDay = int(v)
+		}
+	}
+
+	nowMs := time.Now().UnixMilli()
+	readCounter := func(key string) (int, int64) {
+		entry, found, err := rt.cache.GetEntry(ctx, key)
+		if err != nil || !found || entry == nil {
+			return 0, 0
+		}
+		var m map[string]any
+		if jsonErr := json.Unmarshal([]byte(entry.RawValue), &m); jsonErr != nil {
+			return 0, 0
+		}
+		exp, _ := repo.ToInt64(m["expiresAt"])
+		if exp <= nowMs {
+			return 0, 0
+		}
+		cnt, _ := repo.ToInt64(m["count"])
+		return int(cnt), exp
+	}
+
+	minKey := "tg_push_rate:" + userID + ":min"
+	dayKey := "tg_push_rate:" + userID + ":day"
+	minCnt, minExp := readCounter(minKey)
+	dayCnt, dayExp := readCounter(dayKey)
+
+	if minCnt >= maxPerMin {
+		return false, fmt.Sprintf("操作过快，请1分钟后再试（%d/分钟）", maxPerMin)
+	}
+	if dayCnt >= maxPerDay {
+		return false, fmt.Sprintf("今日配额已用完（%d/天）", maxPerDay)
+	}
+
+	if minExp <= nowMs {
+		minExp = nowMs + 60_000
+	}
+	if dayExp <= nowMs {
+		dayExp = nowMs + 86_400_000
+	}
+	_ = rt.cache.PutJSON(ctx, minKey, map[string]any{"count": minCnt + 1, "expiresAt": minExp}, &minExp)
+	_ = rt.cache.PutJSON(ctx, dayKey, map[string]any{"count": dayCnt + 1, "expiresAt": dayExp}, &dayExp)
+	return true, ""
+}
+
+func (rt *Router) handleTelegramWebhook(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "Method Not Allowed"})
+		return
+	}
+
+	settingsMain, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		return
+	}
+	tgCfg, _ := settingsMain["telegramPushConfig"].(map[string]any)
+	if tgCfg == nil || !toBoolFlag(tgCfg["enabled"]) {
+		writeJSON(w, http.StatusForbidden, map[string]any{"ok": false, "error": "Telegram Push is disabled"})
+		return
+	}
+	expectedSecret := trimmedStr(tgCfg, "webhookSecret")
+	if expectedSecret == "" {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"ok": false, "error": "Webhook secret is not configured"})
+		return
+	}
+	gotSecret := r.Header.Get("X-Telegram-Bot-Api-Secret-Token")
+	if !constantTimeEquals(gotSecret, expectedSecret) {
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "error": "Invalid webhook secret"})
+		return
+	}
+
+	// Auth passed: from here on, parse payload and always return HTTP 200 {"ok": true}
+	body, err := readJSONWithLimit(w, r, maxSmallBodyBytes)
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+		return
+	}
+
+	botToken := trimmedStr(tgCfg, "botToken")
+	if botToken == "" {
+		botToken = trimmedStr(settingsMain, "botToken")
+	}
+
+	if cb, ok := body["callback_query"].(map[string]any); ok && cb != nil {
+		cbID := trimmedStr(cb, "id")
+		from, _ := cb["from"].(map[string]any)
+		msg, _ := cb["message"].(map[string]any)
+		chat, _ := msg["chat"].(map[string]any)
+		userID := anyIDToString(from["id"])
+		chatID := anyIDToString(chat["id"])
+		if allowed, reason := checkTelegramUserAllowed(userID, tgCfg, settingsMain); !allowed {
+			if cbID != "" && botToken != "" {
+				_ = callTelegramBotAPI(r.Context(), rt.telegramHTTPClient(8*time.Second), rt.telegramBaseURL(), botToken, "answerCallbackQuery", map[string]any{
+					"callback_query_id": cbID,
+					"text":              reason,
+					"show_alert":        true,
+				})
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+			return
+		}
+		if cbID != "" && botToken != "" {
+			_ = callTelegramBotAPI(r.Context(), rt.telegramHTTPClient(8*time.Second), rt.telegramBaseURL(), botToken, "answerCallbackQuery", map[string]any{
+				"callback_query_id": cbID,
+			})
+		}
+		dataCmd := trimmedStr(cb, "data")
+		if chatID != "" && dataCmd != "" {
+			rt.dispatchTelegramText(r, chatID, userID, "/"+strings.TrimPrefix(dataCmd, "/"), botToken, settingsMain, tgCfg)
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+		return
+	}
+
+	msg, _ := body["message"].(map[string]any)
+	if msg == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+		return
+	}
+	from, _ := msg["from"].(map[string]any)
+	chat, _ := msg["chat"].(map[string]any)
+	userID := anyIDToString(from["id"])
+	chatID := anyIDToString(chat["id"])
+	if userID == "" || chatID == "" {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+		return
+	}
+
+	if allowed, reason := checkTelegramUserAllowed(userID, tgCfg, settingsMain); !allowed {
+		if botToken != "" {
+			_ = rt.sendTelegramHTML(r.Context(), botToken, chatID, "⛔ "+html.EscapeString(reason))
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+		return
+	}
+
+	text := strings.TrimSpace(strVal(msg, "text"))
+	if text == "" {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+		return
+	}
+
+	rt.dispatchTelegramText(r, chatID, userID, text, botToken, settingsMain, tgCfg)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (rt *Router) dispatchTelegramText(r *http.Request, chatID, userID, text, botToken string, settingsMain, tgCfg map[string]any) {
+	ctx := r.Context()
+	reply := func(htmlMsg string) {
+		if botToken != "" {
+			_ = rt.sendTelegramHTML(ctx, botToken, chatID, htmlMsg)
+		}
+	}
+
+	if strings.HasPrefix(text, "/") {
+		fields := strings.Fields(text)
+		cmd := strings.ToLower(strings.Split(fields[0], "@")[0])
+		args := fields[1:]
+
+		switch cmd {
+		case "/start", "/help", "/menu":
+			reply("🤖 <b>MiSub Bot 已就绪</b>\n\n可用命令:\n• /status /stats - 查看统计状态\n• /subs - 订阅列表\n• /nodes - 手动节点列表\n• /profiles - 订阅组列表\n• /sub &lt;名称或token&gt; - 获取订阅链接\n• /refresh - 刷新订阅缓存\n• /backup - 触发数据备份\n• /rotate - 轮换订阅 Token\n• /id - 查看当前用户与聊天 ID\n\n也可直接发送代理节点 URI 或 http(s):// 订阅链接快速导入。")
+		case "/id":
+			reply(fmt.Sprintf("🆔 User ID: <code>%s</code>\nChat ID: <code>%s</code>", html.EscapeString(userID), html.EscapeString(chatID)))
+		case "/test":
+			reply("✅ Telegram Webhook 连接正常")
+		case "/status", "/stats", "/info":
+			misubs, _ := rt.data.ListMisubs(ctx)
+			profiles, _ := rt.data.ListProfiles(ctx)
+			subCnt, nodeCnt := 0, 0
+			for _, it := range misubs {
+				if repo.IsRemoteSubscriptionRecord(it) {
+					subCnt++
+				} else {
+					nodeCnt++
+				}
+			}
+			reply(fmt.Sprintf("📊 <b>MiSub 系统状态</b>\n\n• 远程订阅: <b>%d</b>\n• 手动节点: <b>%d</b>\n• 订阅组: <b>%d</b>", subCnt, nodeCnt, len(profiles)))
+		case "/subs":
+			misubs, _ := rt.data.ListMisubs(ctx)
+			var lines []string
+			for _, it := range misubs {
+				if repo.IsRemoteSubscriptionRecord(it) {
+					name := strVal(it, "name")
+					if name == "" {
+						name = strVal(it, "id")
+					}
+					cnt, _ := repo.ToInt64(it["nodeCount"])
+					lines = append(lines, fmt.Sprintf("• %s (%d 节点)", html.EscapeString(name), cnt))
+				}
+			}
+			if len(lines) == 0 {
+				reply("📡 暂无远程订阅")
+				return
+			}
+			if len(lines) > 20 {
+				lines = append(lines[:20], fmt.Sprintf("…共 %d 条", len(lines)))
+			}
+			reply("📡 <b>远程订阅列表</b>\n\n" + strings.Join(lines, "\n"))
+		case "/nodes", "/list":
+			misubs, _ := rt.data.ListMisubs(ctx)
+			wantSub := len(args) > 0 && strings.Contains(strings.ToLower(args[0]), "sub")
+			var lines []string
+			for _, it := range misubs {
+				isRemote := repo.IsRemoteSubscriptionRecord(it)
+				if wantSub && !isRemote {
+					continue
+				}
+				if !wantSub && isRemote {
+					continue
+				}
+				name := strVal(it, "name")
+				if name == "" {
+					name = strVal(it, "id")
+				}
+				lines = append(lines, "• "+html.EscapeString(name))
+			}
+			if len(lines) == 0 {
+				reply("📭 暂无匹配条目")
+				return
+			}
+			if len(lines) > 20 {
+				lines = append(lines[:20], fmt.Sprintf("…共 %d 条", len(lines)))
+			}
+			header := "🧩 <b>手动节点列表</b>"
+			if wantSub {
+				header = "📡 <b>远程订阅列表</b>"
+			}
+			reply(header + "\n\n" + strings.Join(lines, "\n"))
+		case "/profiles":
+			profs, _ := rt.data.ListProfiles(ctx)
+			if len(profs) == 0 {
+				reply("📁 暂无订阅组")
+				return
+			}
+			var lines []string
+			for _, p := range profs {
+				name := strVal(p, "name")
+				id := strVal(p, "customId")
+				if id == "" {
+					id = strVal(p, "id")
+				}
+				lines = append(lines, fmt.Sprintf("• %s (<code>%s</code>)", html.EscapeString(name), html.EscapeString(id)))
+			}
+			reply("📁 <b>订阅组列表</b>\n\n" + strings.Join(lines, "\n"))
+		case "/sub":
+			origin := resolveEffectiveOrigin(r, rt.publicURL)
+			tok := trimmedStr(settingsMain, "myToken")
+			if tok == "" {
+				tok = trimmedStr(settingsMain, "mytoken")
+			}
+			if len(args) == 0 && tok != "" {
+				reply(fmt.Sprintf("🔗 主订阅链接:\n<code>%s/%s</code>", html.EscapeString(origin), html.EscapeString(tok)))
+				return
+			}
+			subPath := trimmedStr(settingsMain, "profileToken")
+			if subPath == "" {
+				subPath = "sub"
+			}
+			target := ""
+			if len(args) > 0 {
+				target = args[0]
+			}
+			if target != "" {
+				reply(fmt.Sprintf("🔗 订阅组链接:\n<code>%s/%s/%s</code>", html.EscapeString(origin), html.EscapeString(subPath), html.EscapeString(target)))
+			} else {
+				reply("⚠️ 请在设置中配置订阅 Token，或传入订阅组 ID")
+			}
+		case "/search":
+			if len(args) == 0 {
+				reply("用法: /search &lt;关键词&gt;")
+				return
+			}
+			kw := strings.ToLower(strings.Join(args, " "))
+			misubs, _ := rt.data.ListMisubs(ctx)
+			var hits []string
+			for _, it := range misubs {
+				name := strVal(it, "name")
+				urlVal := strVal(it, "url")
+				if strings.Contains(strings.ToLower(name), kw) || strings.Contains(strings.ToLower(urlVal), kw) {
+					hits = append(hits, "• "+html.EscapeString(name))
+				}
+			}
+			if len(hits) == 0 {
+				reply("🔍 未找到匹配条目")
+				return
+			}
+			if len(hits) > 20 {
+				hits = hits[:20]
+			}
+			reply("🔍 <b>搜索结果</b>\n\n" + strings.Join(hits, "\n"))
+		case "/refresh":
+			if rt.cron != nil {
+				summary, err := rt.cron.RunSubscriptions(ctx, true)
+				if err != nil {
+					reply("❌ 刷新失败: " + html.EscapeString(err.Error()))
+					return
+				}
+				reply(fmt.Sprintf("🔄 <b>订阅刷新完成</b>\n成功 %v / 共 %v", summary["refreshed"], summary["total"]))
+				return
+			}
+			if rt.cache != nil {
+				_, _ = rt.cache.DeleteNodeCaches(ctx, nil)
+			}
+			reply("🔄 已清理节点缓存")
+		case "/backup":
+			if rt.backup == nil {
+				reply("❌ 备份服务未初始化")
+				return
+			}
+			res, err := rt.backup.RunWebdavBackup(ctx, "telegram", "")
+			if err != nil {
+				reply("❌ 备份失败: " + html.EscapeString(err.Error()))
+				return
+			}
+			reply(fmt.Sprintf("💾 <b>备份完成</b>\n文件: <code>%s</code>", html.EscapeString(fmt.Sprint(res["file"]))))
+		case "/rotate":
+			origin := resolveEffectiveOrigin(r, rt.publicURL)
+			res, status := rt.RotateSubscriptionToken(ctx, origin, true, "telegram")
+			if status >= 400 {
+				reply("❌ 轮换 Token 失败: " + html.EscapeString(fmt.Sprint(res["error"])))
+				return
+			}
+			reply("✅ <b>订阅 Token 已轮换</b>")
+		case "/cancel":
+			reply("已取消当前操作")
+		default:
+			reply("❓ 未知命令，发送 /help 查看帮助")
+		}
+		return
+	}
+
+	// Non-command message: ingest proxy URIs or http(s):// subscription URLs with rate-limiting.
+	allowed, rateReason := rt.checkTelegramRateLimit(ctx, userID, tgCfg)
+	if !allowed {
+		reply("⏳ " + html.EscapeString(rateReason))
+		return
+	}
+
+	extracted := core.ExtractValidNodes(text)
+	if len(extracted) > 0 {
+		existing, _ := rt.data.ListMisubs(ctx)
+		maxSort := tgMaxSortIndex(existing)
+		added := 0
+		for _, nodeURI := range extracted {
+			name := tgNodeDisplayName(nodeURI)
+			if name == "" {
+				name = fmt.Sprintf("TG-%d", added+1)
+			}
+			item := map[string]any{
+				"id":        randomUUID(),
+				"name":      name,
+				"url":       nodeURI,
+				"enabled":   true,
+				"sortIndex": maxSort + float64(added+1),
+			}
+			if err := rt.data.PutMisub(ctx, item); err == nil {
+				added++
+			}
+		}
+		if added > 0 && rt.cache != nil {
+			_, _ = rt.cache.DeleteNodeCaches(ctx, nil)
+		}
+		reply(fmt.Sprintf("✅ 已推送 <b>%d</b> 个手动节点到面板", added))
+		return
+	}
+
+	// Check raw http(s):// lines as remote subscription URLs
+	lines := strings.Split(text, "\n")
+	addedSubs := 0
+	existing, _ := rt.data.ListMisubs(ctx)
+	maxSort := tgMaxSortIndex(existing)
+	for _, rawLine := range lines {
+		u := strings.TrimSpace(rawLine)
+		if u == "" {
+			continue
+		}
+		if repo.IsValidHTTPURL(u) {
+			name := fmt.Sprintf("TG订阅-%s", time.Now().UTC().Add(8*time.Hour).Format("0102-1504"))
+			item := map[string]any{
+				"id":        randomUUID(),
+				"name":      name,
+				"url":       u,
+				"enabled":   true,
+				"sortIndex": maxSort + float64(addedSubs+1),
+			}
+			if err := rt.data.PutMisub(ctx, item); err == nil {
+				addedSubs++
+			}
+		}
+	}
+	if addedSubs > 0 {
+		if rt.cache != nil {
+			_, _ = rt.cache.DeleteNodeCaches(ctx, nil)
+		}
+		reply(fmt.Sprintf("✅ 已添加 <b>%d</b> 条远程订阅到面板", addedSubs))
+		return
+	}
+
+	reply("ℹ️ 未识别到有效代理节点链接或订阅地址，发送 /help 查看可用命令。")
+}
+
+func tgMaxSortIndex(items []map[string]any) float64 {
+	var maxVal float64
+	for _, it := range items {
+		if v, ok := repo.ToFloat64(it["sortIndex"]); ok && v > maxVal {
+			maxVal = v
+		}
+	}
+	return maxVal
+}
+
+func tgNodeDisplayName(nodeURI string) string {
+	info := core.ParseNodeInfo(nodeURI)
+	if strings.TrimSpace(info.Name) != "" {
+		return strings.TrimSpace(info.Name)
+	}
+	if idx := strings.LastIndex(nodeURI, "#"); idx >= 0 && idx+1 < len(nodeURI) {
+		return strings.TrimSpace(nodeURI[idx+1:])
+	}
+	return ""
+}

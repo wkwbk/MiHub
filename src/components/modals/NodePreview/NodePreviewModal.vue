@@ -1,0 +1,1109 @@
+<script setup lang="ts">
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
+import type { NodeIR, SubscriptionItem } from '@/core/types.js';
+import { Gauge, Loader2, X } from '@lucide/vue';
+import { checkAdminSession, fetchNodePreview, isUnauthorizedApiError } from '@/lib/api.js';
+import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
+import { extractErrorMessage } from '@/utils/error-handler.js';
+import { useToastStore } from '@/stores/useToastStore.js';
+import { useDataStore } from '@/stores/useDataStore.js';
+import { useManualNodes } from '@/composables/useManualNodes.js';
+import { useI18n } from '@/i18n/index.js';
+import { isNetworkErrorMessage } from '@/utils/network-error.js';
+import { scrollToPaginationStart } from '@/utils/scroll.js';
+import { isUdpOnlyProtocol, pingNode, tcpingNodes } from '@/utils/ping.js';
+import { getDisabledNodeSet, normalizeDisabledNodes } from '@/core/domain/disabled-nodes.js';
+import { parseNodeInfo as parseCoreNodeInfo } from '@/core/node/geo-utils.js';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
+import { Switch } from '@/components/ui/switch/index.js';
+import NodeFilters from '@/components/modals/NodePreview/components/NodeFilters.vue';
+import NodeList from '@/components/modals/NodePreview/components/NodeList.vue';
+import NodeCard from '@/components/modals/NodePreview/components/NodeCard.vue';
+import NodePagination from '@/components/modals/NodePreview/components/NodePagination.vue';
+import NodeDetailModal from '@/components/modals/NodeDetailModal.vue';
+
+interface PreviewNodeItem {
+  url: string;
+  name?: string;
+  protocol?: string;
+  region?: string;
+  server?: string;
+  port?: number | string;
+  enabled?: boolean;
+  ir?: NodeIR;
+  [key: string]: unknown;
+}
+
+interface NodePreviewRequestPayload {
+  userAgent: string;
+  profileId?: string;
+  applyTransform?: boolean;
+  subscriptionId?: string;
+  url?: string;
+}
+
+interface ParsedNodeInfo {
+  name?: string;
+  server?: string;
+  port?: number | string;
+  protocol?: string;
+  region?: string;
+}
+
+interface PingState {
+  status: string;
+  latency?: number;
+  mode?: string;
+  message?: string;
+}
+
+const isDev = import.meta.env.DEV;
+const { t } = useI18n();
+
+const props = withDefaults(
+  defineProps<{
+    show?: boolean;
+    subscriptionId?: string | null;
+    subscriptionName?: string | null;
+    subscriptionUrl?: string | null;
+    profileId?: string | null;
+    profileName?: string | null;
+    apiEndpoint?: string;
+  }>(),
+  {
+    show: false,
+    subscriptionId: null,
+    subscriptionName: '',
+    subscriptionUrl: '',
+    profileId: null,
+    profileName: '',
+    apiEndpoint: API_ENDPOINTS.SUB_NODES,
+  },
+);
+
+const emit = defineEmits<{
+  'update:show': [value: boolean];
+}>();
+const viewportWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1440);
+
+const handleResize = () => {
+  viewportWidth.value = window.innerWidth;
+};
+
+// 响应式数据
+const loading = ref(false);
+const error = ref('');
+const allNodes = shallowRef<PreviewNodeItem[]>([]); // 存储所有节点
+const currentPage = ref(1);
+const pageSize = ref(24);
+const viewMode = ref('list'); // 'list' 或 'card'
+const showProcessed = ref(true); // 是否显示处理后的节点名称（默认显示处理后结果）
+
+// 响应式视图模式 - 移动端强制卡片视图
+const effectiveViewMode = computed(() => {
+  const isSmallScreen = viewportWidth.value < 1024;
+  if (isSmallScreen) {
+    return 'card'; // 移动端和中小屏强制使用卡片视图
+  }
+  return viewMode.value;
+});
+
+// 筛选条件
+const protocolFilter = ref('all');
+const regionFilter = ref('all');
+const searchQuery = ref('');
+
+// 统计信息
+const protocolStats = ref<Record<string, number>>({});
+const regionStats = ref<Record<string, number>>({});
+const availableProtocols = ref<string[]>([]);
+const availableRegions = ref<string[]>([]);
+
+// 节点详情弹窗状态
+const detailNode = ref<PreviewNodeItem | null>(null);
+const showDetailModal = ref(false);
+const openNodeDetail = (node: PreviewNodeItem) => {
+  detailNode.value = node;
+  showDetailModal.value = true;
+};
+
+const pickingMode = ref(false);
+const selectedUrls = ref(new Set<string>());
+
+const toggleNodeSelection = (url: string) => {
+  if (selectedUrls.value.has(url)) {
+    selectedUrls.value.delete(url);
+  } else {
+    selectedUrls.value.add(url);
+  }
+};
+
+const selectAll = () => {
+  filteredNodes.value.forEach((node) => selectedUrls.value.add(node.url));
+};
+
+const clearSelection = () => {
+  selectedUrls.value.clear();
+};
+
+const { showToast } = useToastStore();
+const dataStore = useDataStore();
+const { addNodesFromBulk } = useManualNodes();
+
+// 单订阅节点开关 & 延迟测速状态
+const isPublicPreview = computed(() => props.apiEndpoint === API_ENDPOINTS.PUBLIC_PREVIEW);
+const canManageSubscriptionNodes = computed(
+  () => Boolean(props.subscriptionId) && !props.profileId && !isPublicPreview.value,
+);
+const allowPing = computed(() => !isPublicPreview.value);
+const nodeEnabledMap = ref<Record<string, boolean>>({});
+const nodePingMap = ref<Record<string, PingState>>({});
+const pingMode = ref('tcping');
+const isTestingLatency = ref(false);
+const autoDisableFailed = ref(false);
+let saveDisabledTimer: ReturnType<typeof setTimeout> | null = null;
+let hasPendingDisabledSave = false;
+
+const currentSubscriptionRecord = computed<SubscriptionItem | null>(() => {
+  if (!props.subscriptionId) return null;
+  return ((dataStore.subscriptions || []) as SubscriptionItem[]).find((s) => s?.id === props.subscriptionId) || null;
+});
+
+const disabledCount = computed(
+  () => allNodes.value.filter((node) => (nodeEnabledMap.value[node.url] ?? node.enabled !== false) === false).length,
+);
+
+const enabledCount = computed(() => Math.max(0, allNodes.value.length - disabledCount.value));
+
+const failedFilteredUrls = computed(() =>
+  filteredNodes.value
+    .filter((node) => {
+      if (isUdpOnlyProtocol(node.url)) return false;
+      const ping = nodePingMap.value[node.url];
+      return ping && (ping.status === 'timeout' || ping.status === 'error');
+    })
+    .map((node) => node.url),
+);
+
+const flushDisabledNodesSave = async () => {
+  if (saveDisabledTimer) {
+    clearTimeout(saveDisabledTimer);
+    saveDisabledTimer = null;
+  }
+  if (!hasPendingDisabledSave) return;
+  hasPendingDisabledSave = false;
+  const targetSub = currentSubscriptionRecord.value;
+  if (!targetSub?.id) return;
+  await dataStore.patchSubscription?.(
+    targetSub.id,
+    { disabledNodes: Array.isArray(targetSub.disabledNodes) ? targetSub.disabledNodes : [] },
+    { silent: true },
+  );
+};
+
+const syncDisabledNodesToStore = (immediate = false) => {
+  const targetSub = currentSubscriptionRecord.value;
+  if (!targetSub) return;
+
+  const knownNodeUrls = new Set(allNodes.value.map((n) => String(n?.url || '').trim()).filter(Boolean));
+  const preservedExternal = normalizeDisabledNodes(targetSub.disabledNodes).filter((u) => !knownNodeUrls.has(u));
+  const nextLocalDisabled = allNodes.value
+    .filter((n) => (nodeEnabledMap.value[n.url] ?? n.enabled !== false) === false)
+    .map((n) => String(n.url || '').trim())
+    .filter(Boolean);
+  const nextDisabledNodes = Array.from(new Set([...preservedExternal, ...nextLocalDisabled]));
+
+  dataStore.updateSubscription(targetSub.id, {
+    ...targetSub,
+    disabledNodes: nextDisabledNodes,
+  });
+  hasPendingDisabledSave = true;
+
+  if (saveDisabledTimer) {
+    clearTimeout(saveDisabledTimer);
+    saveDisabledTimer = null;
+  }
+  if (immediate) {
+    void flushDisabledNodesSave();
+  } else {
+    saveDisabledTimer = setTimeout(() => {
+      void flushDisabledNodesSave();
+    }, 600);
+  }
+};
+
+const handleToggleNodeEnabled = (node: PreviewNodeItem, enabled: boolean) => {
+  if (!canManageSubscriptionNodes.value || !node?.url) return;
+  nodeEnabledMap.value = {
+    ...nodeEnabledMap.value,
+    [node.url]: Boolean(enabled),
+  };
+  syncDisabledNodesToStore(false);
+};
+
+const setBatchNodesEnabled = (urls: string[], enabled: boolean) => {
+  if (!canManageSubscriptionNodes.value || !Array.isArray(urls) || urls.length === 0) return;
+  const nextMap = { ...nodeEnabledMap.value };
+  let changed = false;
+  for (const url of urls) {
+    if (!url) continue;
+    if ((nextMap[url] ?? true) !== Boolean(enabled)) {
+      nextMap[url] = Boolean(enabled);
+      changed = true;
+    }
+  }
+  if (!changed) return;
+  nodeEnabledMap.value = nextMap;
+  syncDisabledNodesToStore(false);
+};
+
+const disableFailedNodes = () => {
+  const targets = failedFilteredUrls.value;
+  if (targets.length === 0) return;
+  setBatchNodesEnabled(targets, false);
+  showToast(t('nodePreview.disabledFailedCount', { count: targets.length }), 'info');
+};
+
+const enableAllNodes = () => {
+  const targets = allNodes.value.map((n) => n.url).filter(Boolean);
+  if (targets.length === 0) return;
+  setBatchNodesEnabled(targets, true);
+  showToast(t('nodePreview.enabledAllNodes'), 'success');
+};
+
+const testSingleNode = async (node: PreviewNodeItem) => {
+  if (!node?.url || !allowPing.value) return;
+  if (isUdpOnlyProtocol(node.url)) {
+    nodePingMap.value = {
+      ...nodePingMap.value,
+      [node.url]: { status: 'unsupported', latency: -1, mode: pingMode.value },
+    };
+    return;
+  }
+  const info = parseNodeInfo(node);
+  const host = String(info.server || '').trim();
+  const port = Number(info.port) || 0;
+  if (!host || !port) {
+    nodePingMap.value = {
+      ...nodePingMap.value,
+      [node.url]: { status: 'error', latency: -1, mode: pingMode.value },
+    };
+    return;
+  }
+
+  nodePingMap.value = {
+    ...nodePingMap.value,
+    [node.url]: { status: 'loading', latency: 0, mode: pingMode.value },
+  };
+
+  let result: PingState;
+  if (pingMode.value === 'tcping') {
+    try {
+      const { results, unsupported } = await tcpingNodes([{ id: node.url, host, port }], 3000);
+      if (unsupported) {
+        pingMode.value = 'local';
+        showToast(t('manualNodes.tcpingUnsupportedFallback'), 'warning');
+        result = await pingNode(host, port, 3000, { url: node.url });
+      } else {
+        const entry = results[node.url];
+        result = entry
+          ? { ...entry, status: entry.status || 'error' }
+          : { status: 'error', latency: -1, mode: 'tcping' };
+      }
+    } catch {
+      result = { status: 'error', latency: -1, mode: 'tcping' };
+    }
+  } else {
+    result = await pingNode(host, port, 3000, { url: node.url });
+  }
+
+  nodePingMap.value = {
+    ...nodePingMap.value,
+    [node.url]: result,
+  };
+
+  if (
+    autoDisableFailed.value &&
+    canManageSubscriptionNodes.value &&
+    !isUdpOnlyProtocol(node.url) &&
+    (result.status === 'timeout' || result.status === 'error')
+  ) {
+    setBatchNodesEnabled([node.url], false);
+  }
+};
+
+const testFilteredNodes = async () => {
+  if (isTestingLatency.value || !allowPing.value || filteredNodes.value.length === 0) return;
+  isTestingLatency.value = true;
+
+  try {
+    const candidates = [...filteredNodes.value];
+    const udpNodes: PreviewNodeItem[] = [];
+    const testable: Array<{ node: PreviewNodeItem; host: string; port: number }> = [];
+
+    for (const node of candidates) {
+      if (isUdpOnlyProtocol(node.url)) {
+        udpNodes.push(node);
+      } else {
+        const info = parseNodeInfo(node);
+        const host = String(info.server || '').trim();
+        const port = Number(info.port) || 0;
+        if (host && port) {
+          testable.push({ node, host, port });
+        } else {
+          nodePingMap.value = {
+            ...nodePingMap.value,
+            [node.url]: { status: 'error', latency: -1, mode: pingMode.value },
+          };
+        }
+      }
+    }
+
+    if (udpNodes.length > 0) {
+      const udpUpdates: Record<string, PingState> = {};
+      udpNodes.forEach((n) => {
+        udpUpdates[n.url] = { status: 'unsupported', latency: -1, mode: pingMode.value };
+      });
+      nodePingMap.value = { ...nodePingMap.value, ...udpUpdates };
+    }
+
+    if (testable.length > 0) {
+      const loadingUpdates: Record<string, PingState> = {};
+      testable.forEach(({ node }) => {
+        loadingUpdates[node.url] = { status: 'loading', latency: 0, mode: pingMode.value };
+      });
+      nodePingMap.value = { ...nodePingMap.value, ...loadingUpdates };
+
+      if (pingMode.value === 'tcping') {
+        const CHUNK_SIZE = 15;
+        let fallbackToLocal = false;
+        for (let i = 0; i < testable.length; i += CHUNK_SIZE) {
+          const chunk = testable.slice(i, i + CHUNK_SIZE);
+          try {
+            const { results, unsupported } = await tcpingNodes(
+              chunk.map((item) => ({ id: item.node.url, host: item.host, port: item.port })),
+              3000,
+            );
+            if (unsupported) {
+              fallbackToLocal = true;
+              pingMode.value = 'local';
+              showToast(t('manualNodes.tcpingUnsupportedFallback'), 'warning');
+              break;
+            }
+            const nextResults: Record<string, PingState> = {};
+            chunk.forEach(({ node }) => {
+              const entry = results[node.url];
+              nextResults[node.url] = entry
+                ? { ...entry, status: entry.status || 'error' }
+                : { status: 'error', latency: -1, mode: 'tcping' };
+            });
+            nodePingMap.value = { ...nodePingMap.value, ...nextResults };
+          } catch {
+            const nextResults: Record<string, PingState> = {};
+            chunk.forEach(({ node }) => {
+              nextResults[node.url] = { status: 'error', latency: -1, mode: 'tcping' };
+            });
+            nodePingMap.value = { ...nodePingMap.value, ...nextResults };
+          }
+        }
+        if (fallbackToLocal) {
+          const CONCURRENCY = 6;
+          for (let i = 0; i < testable.length; i += CONCURRENCY) {
+            const chunk = testable.slice(i, i + CONCURRENCY);
+            await Promise.all(
+              chunk.map(async ({ node, host, port }) => {
+                const res = await pingNode(host, port, 3000, { url: node.url });
+                nodePingMap.value = { ...nodePingMap.value, [node.url]: res };
+              }),
+            );
+          }
+        }
+      } else {
+        const CONCURRENCY = 6;
+        for (let i = 0; i < testable.length; i += CONCURRENCY) {
+          const chunk = testable.slice(i, i + CONCURRENCY);
+          await Promise.all(
+            chunk.map(async ({ node, host, port }) => {
+              const res = await pingNode(host, port, 3000, { url: node.url });
+              nodePingMap.value = { ...nodePingMap.value, [node.url]: res };
+            }),
+          );
+        }
+      }
+    }
+
+    if (autoDisableFailed.value && canManageSubscriptionNodes.value) {
+      const toDisable = testable
+        .filter(({ node }) => {
+          const ping = nodePingMap.value[node.url];
+          return ping && (ping.status === 'timeout' || ping.status === 'error');
+        })
+        .map(({ node }) => node.url);
+      if (toDisable.length > 0) {
+        setBatchNodesEnabled(toDisable, false);
+        showToast(t('nodePreview.autoDisabledFailedCount', { count: toDisable.length }), 'info');
+      }
+    }
+  } finally {
+    isTestingLatency.value = false;
+  }
+};
+
+const handleSaveSelection = async () => {
+  if (selectedUrls.value.size === 0) {
+    showToast(t('nodePreview.selectAtLeastOne'), 'warning');
+    return;
+  }
+
+  try {
+    const urls = Array.from(selectedUrls.value);
+
+    const nodeByUrl = new Map(allNodes.value.map((n) => [n.url, n]));
+    const nodesToAdd = urls.map((url) => {
+      const originalNode = nodeByUrl.get(url);
+      return {
+        name: (originalNode?.name || 'Pick').split('#')[0].trim(),
+        url: url,
+        enabled: true,
+      };
+    });
+
+    addNodesFromBulk(nodesToAdd);
+
+    showToast(t('nodePreview.extractedToManual', { count: urls.length }), 'success');
+
+    pickingMode.value = false;
+    selectedUrls.value.clear();
+  } catch (err: unknown) {
+    showToast(t('nodePreview.saveSelectionFailed', { message: extractErrorMessage(err) }), 'error');
+  }
+};
+
+// 计算属性
+const title = computed(() => {
+  if (props.profileName) {
+    return props.profileName;
+  }
+  return props.subscriptionName || t('nodePreview.unknownSubscription');
+});
+
+const subtitle = computed(() => {
+  return props.profileId ? t('nodePreview.profileSubtitle') : t('nodePreview.subscriptionSubtitle');
+});
+
+// 过滤后的节点
+const filteredNodes = computed(() => {
+  let result = allNodes.value;
+
+  // 协议过滤
+  if (protocolFilter.value && protocolFilter.value !== 'all') {
+    result = result.filter((node) => node.protocol === protocolFilter.value);
+  }
+
+  // 地区过滤
+  if (regionFilter.value && regionFilter.value !== 'all') {
+    result = result.filter((node) => node.region === regionFilter.value);
+  }
+
+  // 搜索过滤
+  if (searchQuery.value && searchQuery.value.trim()) {
+    const query = searchQuery.value.toLowerCase().trim();
+    const normalizedHostQuery = query.replace(/^\[|\]$/g, '');
+    result = result.filter((node) => {
+      if (
+        (node.name || '').toLowerCase().includes(query) ||
+        (node.protocol || '').toLowerCase().includes(query) ||
+        (node.region || '').toLowerCase().includes(query)
+      ) {
+        return true;
+      }
+
+      const resolvedInfo = parseNodeInfo(node);
+      const serverHost = String(resolvedInfo.server || '')
+        .trim()
+        .replace(/^\[|\]$/g, '')
+        .toLowerCase();
+      if (!serverHost) return false;
+
+      if (serverHost.includes(query) || (normalizedHostQuery && serverHost.includes(normalizedHostQuery))) {
+        return true;
+      }
+
+      const serverPort = String(resolvedInfo.port || '').trim();
+      if (serverPort) {
+        const hostPort = serverHost.includes(':') ? `[${serverHost}]:${serverPort}` : `${serverHost}:${serverPort}`;
+        const bareHostPort = `${serverHost}:${serverPort}`;
+        if (hostPort.includes(query) || bareHostPort.includes(query)) {
+          return true;
+        }
+      }
+
+      return false;
+    });
+  }
+
+  return result;
+});
+
+// 当前页显示的节点
+const paginatedNodes = computed(() => {
+  const result = filteredNodes.value;
+  const startIndex = (currentPage.value - 1) * pageSize.value;
+  const endIndex = startIndex + pageSize.value;
+  return result.slice(startIndex, endIndex);
+});
+
+// 分页信息
+const totalPages = computed(() => {
+  return Math.ceil(filteredNodes.value.length / pageSize.value);
+});
+
+// 总节点数（过滤后）
+const filteredTotalCount = computed(() => {
+  return filteredNodes.value.length;
+});
+
+const resetState = () => {
+  currentPage.value = 1;
+  protocolFilter.value = 'all';
+  regionFilter.value = 'all';
+  searchQuery.value = '';
+  showProcessed.value = true;
+  error.value = '';
+  allNodes.value = [];
+  protocolStats.value = {};
+  regionStats.value = {};
+  availableProtocols.value = [];
+  availableRegions.value = [];
+  pickingMode.value = false;
+  selectedUrls.value.clear();
+  nodeEnabledMap.value = {};
+  nodePingMap.value = {};
+  isTestingLatency.value = false;
+};
+
+const closeModal = () => {
+  void flushDisabledNodesSave();
+  emit('update:show', false);
+};
+
+// 监听弹窗显示状态
+watch(
+  () => props.show,
+  (newVal) => {
+    if (newVal) {
+      loadNodes();
+    } else {
+      void flushDisabledNodesSave();
+      showDetailModal.value = false;
+      detailNode.value = null;
+      resetState();
+    }
+  },
+);
+
+onMounted(() => {
+  window.addEventListener('resize', handleResize);
+  if (props.show) {
+    loadNodes();
+  }
+});
+
+onUnmounted(() => {
+  window.removeEventListener('resize', handleResize);
+  void flushDisabledNodesSave();
+});
+
+// 监听筛选条件变化，重置页码
+watch([protocolFilter, regionFilter, searchQuery], () => {
+  currentPage.value = 1;
+});
+
+// 监听 showProcessed 变化，重新加载节点
+watch(showProcessed, () => {
+  loadNodes();
+});
+
+// 加载节点数据
+const loadNodes = async () => {
+  if (!props.show) return;
+
+  loading.value = true;
+  error.value = '';
+
+  try {
+    const requestData: NodePreviewRequestPayload = {
+      userAgent: 'v2rayN/7.23',
+    };
+
+    if (props.profileId) {
+      requestData.profileId = props.profileId;
+      // 仅在订阅组模式下传递 applyTransform 参数
+      requestData.applyTransform = showProcessed.value;
+    } else if (props.subscriptionId) {
+      requestData.subscriptionId = props.subscriptionId;
+    } else if (props.subscriptionUrl) {
+      requestData.url = props.subscriptionUrl;
+    } else {
+      throw new Error(t('nodePreview.missingParams'));
+    }
+
+    if (isDev) {
+      console.debug('[Preview] Sending request to:', props.apiEndpoint, requestData);
+    }
+
+    const data = await fetchNodePreview<{
+      success?: boolean;
+      error?: string;
+      nodes?: PreviewNodeItem[];
+      stats?: {
+        protocols?: Record<string, number>;
+        regions?: Record<string, number>;
+      };
+    }>(props.apiEndpoint, requestData);
+    if (isDev) {
+      console.debug('[Preview] Data received:', data);
+    }
+
+    if (!data.success) {
+      throw new Error(String(data.error || t('nodePreview.fetchFailed')));
+    }
+
+    allNodes.value = Array.isArray(data.nodes) ? data.nodes : [];
+    const disabledSet = getDisabledNodeSet(currentSubscriptionRecord.value);
+    const nextEnabledMap: Record<string, boolean> = {};
+    allNodes.value.forEach((node) => {
+      if (!node?.url) return;
+      nextEnabledMap[node.url] = node.enabled !== false && !disabledSet.has(String(node.url).trim());
+    });
+    nodeEnabledMap.value = nextEnabledMap;
+    nodePingMap.value = {};
+    protocolStats.value = data.stats?.protocols || {};
+    regionStats.value = data.stats?.regions || {};
+
+    // 更新可用筛选选项
+    // 协议类型按常见程度排序
+    const protocolOrder = ['vmess', 'vless', 'trojan', 'ss', 'ssr', 'hysteria2', 'tuic', 'socks5', 'anytls', 'unknown'];
+    availableProtocols.value = Object.keys(protocolStats.value).sort((a, b) => {
+      const aIndex = protocolOrder.indexOf(a.toLowerCase());
+      const bIndex = protocolOrder.indexOf(b.toLowerCase());
+      if (aIndex === -1 && bIndex === -1) return a.localeCompare(b);
+      if (aIndex === -1) return 1;
+      if (bIndex === -1) return -1;
+      return aIndex - bIndex;
+    });
+
+    // 地区按常见地区优先排序
+    const regionOrder = [
+      '香港',
+      '台湾',
+      '新加坡',
+      '日本',
+      '美国',
+      '韩国',
+      '英国',
+      '德国',
+      '法国',
+      '加拿大',
+      '澳大利亚',
+      '其他',
+    ];
+    availableRegions.value = Object.keys(regionStats.value).sort((a, b) => {
+      const aIndex = regionOrder.indexOf(a);
+      const bIndex = regionOrder.indexOf(b);
+      if (aIndex === -1 && bIndex === -1) return a.localeCompare(b);
+      if (aIndex === -1) return 1;
+      if (bIndex === -1) return -1;
+      return aIndex - bIndex;
+    });
+
+    // 重置页码
+    currentPage.value = 1;
+  } catch (err: unknown) {
+    // 提供更友好的错误信息（文案与 useNodePreview.js 保持同一套 key）
+    if (isUnauthorizedApiError(err)) {
+      try {
+        await checkAdminSession();
+        error.value = t('nodePreview.authAbnormal');
+      } catch {
+        error.value = t('nodePreview.authFailed');
+      }
+    } else if (isNetworkErrorMessage(extractErrorMessage(err))) {
+      error.value = t('nodePreview.networkFailed');
+    } else {
+      error.value = extractErrorMessage(err, t('nodePreview.loadFailed'));
+    }
+
+    allNodes.value = [];
+  } finally {
+    loading.value = false;
+  }
+};
+
+// 获取协议类型的显示样式
+const getProtocolStyle = () => {
+  return 'bg-transparent text-fg-muted border border-line font-mono';
+};
+
+const parsedNodeInfoCache = new WeakMap<PreviewNodeItem, ParsedNodeInfo>();
+
+// 解析节点信息
+const parseNodeInfo = (node: PreviewNodeItem): ParsedNodeInfo => {
+  if (node && typeof node === 'object' && parsedNodeInfoCache.has(node)) {
+    return parsedNodeInfoCache.get(node)!;
+  }
+  const result: ParsedNodeInfo = {
+    name: node.name,
+    server: node.server || '',
+    port: node.port || '',
+    protocol: node.protocol,
+    region: node.region,
+  };
+
+  // 如果后端已经返回了服务器和端口，直接使用，不再前端解析
+  if (result.server && result.port) {
+    if (node && typeof node === 'object') {
+      parsedNodeInfoCache.set(node, result);
+    }
+    return result;
+  }
+
+  const fallback = node.url ? parseCoreNodeInfo(node.url) : null;
+  if (fallback) {
+    result.server = fallback.server || result.server;
+    result.port = fallback.port || result.port;
+  }
+
+  if (node && typeof node === 'object') {
+    parsedNodeInfoCache.set(node, result);
+  }
+  return result;
+};
+
+const nodeListStartRef = ref<HTMLElement | null>(null);
+const nodeListScrollRef = ref<HTMLElement | null>(null);
+
+// 分页控件
+const goToPage = (page: number) => {
+  if (page >= 1 && page <= totalPages.value && page !== currentPage.value) {
+    currentPage.value = page;
+    nextTick(() => {
+      if (nodeListScrollRef.value && nodeListScrollRef.value.scrollTop > 0) {
+        scrollToPaginationStart(nodeListScrollRef.value);
+      }
+      scrollToPaginationStart(nodeListStartRef.value);
+    });
+  }
+};
+</script>
+
+<template>
+  <Dialog :open="show" @update:open="(value) => !value && !showDetailModal && closeModal()">
+    <DialogContent :aria-describedby="undefined" size="6xl">
+      <DialogHeader>
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0 flex-1 space-y-0.5">
+            <div class="flex items-center gap-2">
+              <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+              <DialogTitle class="truncate sm:text-lg tracking-tight">
+                {{ title }}
+              </DialogTitle>
+            </div>
+            <p class="text-xs text-fg-subtle pl-3.5">
+              {{ subtitle }}
+            </p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button
+              v-if="profileId && apiEndpoint !== API_ENDPOINTS.PUBLIC_PREVIEW"
+              :class="
+                pickingMode
+                  ? 'bg-active text-fg border-line-strong'
+                  : 'bg-transparent border-line text-fg-muted hover:bg-hover'
+              "
+              class="inline-flex h-8 items-center justify-center px-3 text-xs font-medium rounded-md border transition-colors shadow-none whitespace-nowrap"
+              type="button"
+              @click="pickingMode = !pickingMode"
+            >
+              {{ pickingMode ? t('nodePreview.exitPicking') : t('nodePreview.pickNodes') }}
+            </button>
+            <button
+              :aria-label="t('common.close')"
+              class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg-subtle hover:text-fg hover:bg-hover hover:border-line-strong transition-colors"
+              type="button"
+              @click="closeModal"
+            >
+              <X class="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </DialogHeader>
+
+      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <!-- 统计信息 (Exposed Hairline Grid Style) -->
+      <div
+        v-if="!loading && !error && Object.keys(protocolStats).length > 0"
+        class="grid grid-cols-2 lg:grid-cols-4 gap-px bg-line border border-line rounded-md overflow-hidden mb-4"
+      >
+        <div class="bg-inset px-3.5 py-3 sm:p-4">
+          <div class="text-xs font-medium text-fg-subtle uppercase tracking-wider">
+            {{ t('nodePreview.nodesTotal') }}
+          </div>
+          <div class="mt-1 text-xl font-semibold font-mono text-fg">
+            {{ allNodes.length }}
+          </div>
+        </div>
+        <div class="bg-inset px-3.5 py-3 sm:p-4">
+          <div class="text-xs font-medium text-fg-subtle uppercase tracking-wider">
+            {{ t('nodePreview.protocolTypes') }}
+          </div>
+          <div class="mt-1 text-xl font-semibold font-mono text-fg">
+            {{ Object.keys(protocolStats).length }}
+          </div>
+        </div>
+        <div class="bg-inset px-3.5 py-3 sm:p-4">
+          <div class="text-xs font-medium text-fg-subtle uppercase tracking-wider">
+            {{ t('nodePreview.regionsCount') }}
+          </div>
+          <div class="mt-1 text-xl font-semibold font-mono text-fg">
+            {{ Object.keys(regionStats).length }}
+          </div>
+        </div>
+        <div class="bg-inset px-3.5 py-3 sm:p-4">
+          <div class="text-xs font-medium text-fg-subtle uppercase tracking-wider">
+            {{ t('nodePreview.totalPages') }}
+          </div>
+          <div class="mt-1 text-xl font-semibold font-mono text-fg">
+            {{ totalPages }}
+          </div>
+        </div>
+      </div>
+
+      <!-- 筛选控件 - 统一响应式布局 -->
+      <NodeFilters
+        v-if="!loading && !error && Object.keys(protocolStats).length > 0"
+        :api-endpoint="apiEndpoint"
+        :available-protocols="availableProtocols"
+        :available-regions="availableRegions"
+        :profile-id="profileId"
+        :protocol-filter="protocolFilter"
+        :region-filter="regionFilter"
+        :search-query="searchQuery"
+        :show-processed="showProcessed"
+        :view-mode="viewMode"
+        class="mb-4"
+        @update:search-query="searchQuery = $event"
+        @update:protocol-filter="protocolFilter = $event"
+        @update:region-filter="regionFilter = $event"
+        @update:view-mode="viewMode = $event"
+        @update:show-processed="showProcessed = $event"
+      />
+
+      <!-- 测速与节点启用控制栏（仅后台预览显示） -->
+      <div
+        v-if="!loading && !error && allNodes.length > 0 && allowPing"
+        class="mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-md border border-line bg-inset/60 px-3.5 py-2.5 text-xs"
+      >
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            :disabled="isTestingLatency || filteredNodes.length === 0"
+            class="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-elevated-card px-2.5 font-medium text-fg hover:bg-hover disabled:opacity-50 transition-colors"
+            data-testid="preview-test-latency-btn"
+            type="button"
+            @click="testFilteredNodes"
+          >
+            <Loader2 v-if="isTestingLatency" class="h-3.5 w-3.5 animate-spin" />
+            <Gauge v-else class="h-3.5 w-3.5" />
+            <span>{{ isTestingLatency ? t('nodePreview.testingLatency') : t('nodePreview.testFilteredLatency') }}</span>
+          </button>
+
+          <div class="inline-flex h-8 shrink-0 items-center rounded-md border border-line overflow-hidden divide-x divide-line">
+            <button
+              :class="
+                pingMode === 'tcping' ? 'bg-active text-fg font-semibold' : 'bg-transparent text-fg-muted hover:text-fg'
+              "
+              class="inline-flex h-full items-center rounded-none px-2.5 whitespace-nowrap transition-colors"
+              type="button"
+              @click="pingMode = 'tcping'"
+            >
+              TCPing
+            </button>
+            <button
+              :class="
+                pingMode === 'local' ? 'bg-active text-fg font-semibold' : 'bg-transparent text-fg-muted hover:text-fg'
+              "
+              class="inline-flex h-full items-center rounded-none px-2.5 whitespace-nowrap transition-colors"
+              type="button"
+              @click="pingMode = 'local'"
+            >
+              Local
+            </button>
+          </div>
+
+          <button
+            v-if="canManageSubscriptionNodes && failedFilteredUrls.length > 0"
+            class="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-md border border-red-500/40 bg-red-500/10 px-2.5 text-red-400 hover:bg-red-500/20 transition-colors"
+            type="button"
+            @click="disableFailedNodes"
+          >
+            {{ t('nodePreview.disableFailedAction', { count: failedFilteredUrls.length }) }}
+          </button>
+
+          <button
+            v-if="canManageSubscriptionNodes && disabledCount > 0"
+            class="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent px-2.5 text-fg-muted hover:border-line-strong hover:text-fg transition-colors"
+            type="button"
+            @click="enableAllNodes"
+          >
+            {{ t('nodePreview.enableAllAction') }}
+          </button>
+        </div>
+
+        <div v-if="canManageSubscriptionNodes" class="flex flex-wrap items-center gap-3">
+          <span class="font-mono text-fg-muted">
+            {{ t('nodePreview.enabledSummary', { enabled: enabledCount, total: allNodes.length }) }}
+          </span>
+          <label class="inline-flex h-8 items-center gap-2 text-fg-muted cursor-pointer">
+            <span>{{ t('nodePreview.autoDisableFailedLabel') }}</span>
+            <Switch v-model="autoDisableFailed" />
+          </label>
+        </div>
+      </div>
+
+      <!-- 节点列表 -->
+      <div ref="nodeListStartRef" class="flex-1 overflow-hidden bg-transparent" style="min-height: 0">
+        <div ref="nodeListScrollRef" class="h-full overflow-y-auto">
+          <!-- 加载状态 -->
+          <div v-if="loading" class="flex h-64 items-center justify-center">
+            <div class="rounded-md border border-line bg-inset px-8 py-8 text-center shadow-none">
+              <div class="inline-block animate-spin rounded-full h-6 w-6 border-b-2 border-line-strong"></div>
+              <p class="mt-3 text-xs text-fg-subtle">
+                {{ t('nodePreview.loadingNodes') }}
+              </p>
+            </div>
+          </div>
+
+          <!-- 错误状态 -->
+          <div v-else-if="error" class="flex h-64 items-center justify-center">
+            <div class="rounded-md border border-line bg-inset px-8 py-8 text-center shadow-none">
+              <div class="flex items-center justify-center gap-2 text-sm text-red-500">
+                <span class="h-1.5 w-1.5 rounded-full bg-red-500"></span>
+                <span>{{ error }}</span>
+              </div>
+              <button
+                class="mt-4 rounded-md bg-accent px-4 py-1.5 text-xs font-medium text-accent-fg transition-colors hover:opacity-90"
+                @click="loadNodes"
+              >
+                {{ t('common.retry') }}
+              </button>
+            </div>
+          </div>
+
+          <!-- 无数据状态 -->
+          <div v-else-if="paginatedNodes.length === 0" class="flex h-64 items-center justify-center">
+            <div class="rounded-md border border-dashed border-line bg-transparent px-8 py-8 text-center">
+              <p class="text-xs text-fg-subtle">
+                {{ t('nodePreview.noMatchingNodes') }}
+              </p>
+            </div>
+          </div>
+
+          <!-- 节点列表/卡片视图 -->
+          <div v-else class="flex h-full flex-col">
+            <!-- 简洁列表视图 (仅大屏桌面端) -->
+            <NodeList
+              v-if="effectiveViewMode === 'list'"
+              :allow-ping="allowPing"
+              :get-protocol-style="getProtocolStyle"
+              :node-enabled-map="nodeEnabledMap"
+              :node-ping-map="nodePingMap"
+              :nodes="paginatedNodes"
+              :parse-node-info="parseNodeInfo"
+              :selected-urls="selectedUrls"
+              :selection-mode="pickingMode"
+              :show-node-switch="canManageSubscriptionNodes"
+              @detail="openNodeDetail"
+              @ping="testSingleNode"
+              @toggle-enabled="handleToggleNodeEnabled"
+              @toggle-select="toggleNodeSelection"
+            />
+
+            <!-- 卡片视图 container -->
+            <NodeCard
+              v-else
+              :allow-ping="allowPing"
+              :get-protocol-style="getProtocolStyle"
+              :node-enabled-map="nodeEnabledMap"
+              :node-ping-map="nodePingMap"
+              :nodes="paginatedNodes"
+              :parse-node-info="parseNodeInfo"
+              :selected-urls="selectedUrls"
+              :selection-mode="pickingMode"
+              :show-node-switch="canManageSubscriptionNodes"
+              @detail="openNodeDetail"
+              @ping="testSingleNode"
+              @toggle-enabled="handleToggleNodeEnabled"
+              @toggle-select="toggleNodeSelection"
+            />
+          </div>
+        </div>
+      </div>
+
+      <NodePagination
+        v-if="!loading && !error"
+        :current-page="currentPage"
+        :page-size="pageSize"
+        :total-items="filteredTotalCount"
+        :total-pages="totalPages"
+        @go-to-page="goToPage"
+      />
+      </div>
+
+      <DialogFooter v-if="pickingMode">
+        <div class="flex w-full flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-col">
+            <span class="text-xs text-fg-muted uppercase tracking-wider font-semibold">
+              {{ t('nodePreview.pickingMode') }}
+            </span>
+            <span class="text-xs font-medium text-fg-muted">
+              {{ t('nodePreview.selectedNodesPrefix') }}
+              <span class="text-sm font-mono font-bold text-fg">{{ selectedUrls.size }}</span>
+              {{ t('nodePreview.selectedNodesSuffix') }}
+            </span>
+          </div>
+          <div class="flex flex-wrap items-center justify-end gap-3">
+            <button
+              class="whitespace-nowrap px-4 py-2 bg-transparent hover:bg-hover border border-line text-fg-muted hover:text-fg font-medium text-sm rounded-md transition-colors"
+              type="button"
+              @click="selectAll"
+            >
+              {{ t('actions.selectAll') }}
+            </button>
+            <button
+              class="whitespace-nowrap px-4 py-2 bg-transparent hover:bg-hover border border-line text-fg-muted hover:text-fg font-medium text-sm rounded-md transition-colors"
+              type="button"
+              @click="clearSelection"
+            >
+              {{ t('common.clear') }}
+            </button>
+            <button
+              class="whitespace-nowrap px-4 py-2 font-semibold text-sm rounded-md transition-colors bg-accent text-accent-fg hover:opacity-90 border border-accent"
+              type="button"
+              @click="handleSaveSelection"
+            >
+              {{ t('nodePreview.saveSelection') }}
+            </button>
+          </div>
+        </div>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
+
+  <NodeDetailModal v-model:show="showDetailModal" :node="detailNode!" />
+</template>

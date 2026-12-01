@@ -1,0 +1,225 @@
+package subscription
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+var (
+	knownProxyClientRe = regexp.MustCompile(`(?i)clash|flclash|flyclash|butterfly|verge|v2ray|surge|loon|shadowrocket|quantumult|stash|shadowsocks|mihomo|mihomo\.party|meta|nekobox|nekoray|sfi|sfa|sfra|sing-box|singbox|surfboard|hiddify|karing|egern|sparkle|nyanpasu|yuetu|月兔|cfw|clashforwindows`)
+	imOrCrawlerRe      = regexp.MustCompile(`(?i)MicroMessenger|MQQBrowser|QQ/|WeCom|wxwork|DingTalk|Feishu|Lark|AliApp|AlipayClient|baiduboxapp|Baiduspider|Bytespider|BytedanceWebview|Weibo|TBS/|xiaohongshu|\bxhs\b|TelegramBot|WhatsApp|Discordbot|Slackbot|Twitterbot|facebookexternalhit|Facebot|LinkedInBot|SkypeUriPreview`)
+	browserMozillaRe   = regexp.MustCompile(`(?i)Mozilla`)
+	browserEngineRe    = regexp.MustCompile(`(?i)Chrome|Safari|Edge|Opera|Firefox|Via|UCBrowser|Quark|MQQBrowser|Konqueror`)
+	browserProxyBotRe  = regexp.MustCompile(`(?i)clash|flclash|flyclash|butterfly|v2ray|surge|loon|shadowrocket|quantumult|stash|shadowsocks|mihomo|mihomo\.party|meta|nekobox|nekoray|sfi|sfa|sfra|sing-box|surfboard|hiddify|karing|egern|sparkle|nyanpasu|yuetu|月兔|dio|dart|flutter|http-client|okhttp|axios|postman|curl|wget|go-http-client|python|java`)
+	surgeVerRe         = regexp.MustCompile(`(?i)surge(?:\s*-?\s*mac)?/(\d+)`)
+	digitsOnlyRe       = regexp.MustCompile(`^\d+$`)
+	isMetaKeywordRe    = regexp.MustCompile(`(?i)mihomo|mihomo\.party|meta|verge|flclash|flyclash|butterfly|stash|nekoray|nekobox|party|surfboard|sparkle|nyanpasu|karing`)
+	singboxQueryVerRe  = regexp.MustCompile(`(?i)^v?(\d+)\.(\d+)`)
+	singboxUAVerRe     = regexp.MustCompile(`(?i)(?:sing-box|sfra)[/\s]+v?(\d+)\.(\d+)`)
+	singboxClientVerRe = regexp.MustCompile(`(?i)(?:^|[\s(;])(?:sfa|sfi|sfm|sft)[/\s]+v?(\d+)\.(\d+)`)
+)
+
+// IsKnownProxyClientAgent checks whether User-Agent belongs to a known proxy client.
+func IsKnownProxyClientAgent(userAgent string) bool {
+	if userAgent == "" {
+		return false
+	}
+	return knownProxyClientRe.MatchString(userAgent)
+}
+
+// IsCrawlerOrImAgent returns true for IM in-app browsers or social preview bots (never matching known proxy clients).
+func IsCrawlerOrImAgent(userAgent string) bool {
+	if userAgent == "" {
+		return false
+	}
+	if IsKnownProxyClientAgent(userAgent) || strings.Contains(strings.ToLower(userAgent), "misub-backend") {
+		return false
+	}
+	return imOrCrawlerRe.MatchString(userAgent)
+}
+
+// IsBrowserAgent returns true when UA looks like a web browser rather than a proxy client or script.
+func IsBrowserAgent(userAgent string) bool {
+	if userAgent == "" {
+		return false
+	}
+	return browserMozillaRe.MatchString(userAgent) && browserEngineRe.MatchString(userAgent) && !browserProxyBotRe.MatchString(userAgent)
+}
+
+// IsHiddifyAgent returns true if User-Agent contains "hiddify" case-insensitively.
+func IsHiddifyAgent(userAgent string) bool {
+	return strings.Contains(strings.ToLower(userAgent), "hiddify")
+}
+
+// DetermineTargetFormat infers target subscription format from query params first, then User-Agent.
+func DetermineTargetFormat(userAgent string, searchParams map[string]string) string {
+	targetFormat := searchParams["target"]
+	if targetFormat == "" {
+		supported := []string{"clash", "singbox", "surge", "loon", "base64", "v2ray", "trojan", "quanx", "egern", "shadowrocket", "nodes"}
+		for _, f := range supported {
+			if _, ok := searchParams[f]; ok {
+				if f == "v2ray" || f == "trojan" {
+					targetFormat = "base64"
+				} else {
+					targetFormat = f
+				}
+				break
+			}
+		}
+	}
+
+	if targetFormat != "" {
+		lower := strings.ToLower(targetFormat)
+		if lower == "singbox" || lower == "sing-box" {
+			return "singbox"
+		}
+		if lower == "surge" {
+			safeVer := 4
+			if ver := searchParams["ver"]; digitsOnlyRe.MatchString(ver) {
+				if n, err := strconv.Atoi(ver); err == nil {
+					safeVer = n
+				}
+			}
+			return "surge&ver=" + strconv.Itoa(safeVer)
+		}
+		if strings.HasPrefix(lower, "surge&ver=") {
+			return lower
+		}
+		return targetFormat
+	}
+
+	ua := strings.ToLower(userAgent)
+	if strings.Contains(ua, "surge") {
+		if m := surgeVerRe.FindStringSubmatch(ua); m != nil {
+			version, _ := strconv.Atoi(m[1])
+			iosSurgeVer := version
+			if iosSurgeVer < 2 {
+				iosSurgeVer = 2
+			}
+			if strings.Contains(ua, "surge/") && !strings.Contains(ua, "mac") {
+				iosSurgeVer = 4
+			}
+			return "surge&ver=" + strconv.Itoa(iosSurgeVer)
+		}
+		return "surge&ver=4"
+	}
+
+	uaMapping := [][2]string{
+		{"hiddify", "singbox"},
+		{"flclash", "clash"},
+		{"flyclash", "clash"},
+		{"butterfly", "clash"},
+		{"mihomo", "clash"},
+		{"clash.meta", "clash"},
+		{"clash-verge", "clash"},
+		{"mihomo.party", "clash"},
+		{"mihomo-party", "clash"},
+		{"clash-party", "clash"},
+		{"clash party", "clash"},
+		{"sparkle", "clash"},
+		{"clash-nyanpasu", "clash"},
+		{"nyanpasu", "clash"},
+		{"karing", "clash"},
+		{"meta", "clash"},
+		{"stash", "clash"},
+		{"nekoray", "clash"},
+		{"nekobox", "clash"},
+		{"surfboard", "clash"},
+		{"cfw", "clash"},
+		{"clashforwindows", "clash"},
+		{"egern", "egern"},
+		{"yuetu", "clash"},
+		{"月兔", "clash"},
+		{"sing-box", "singbox"},
+		{"singbox", "singbox"},
+		{"sfa/", "singbox"},
+		{"sfi/", "singbox"},
+		{"sfm/", "singbox"},
+		{"sft/", "singbox"},
+		{"shadowrocket", "base64"},
+		{"v2rayn", "base64"},
+		{"v2rayng", "base64"},
+		{"loon", "loon"},
+		{"quantumult x", "quanx"},
+		{"quantumult%20x", "quanx"},
+		{"quantumult-x", "quanx"},
+		{"quantumult", "quanx"},
+		{"clash", "clash"},
+	}
+
+	for _, kv := range uaMapping {
+		if strings.Contains(ua, kv[0]) {
+			return kv[1]
+		}
+	}
+	return "base64"
+}
+
+// IsMetaCore reports whether the client supports Mihomo / Clash.Meta extensions such as dialer-proxy.
+func IsMetaCore(userAgent string, searchParams map[string]string) bool {
+	if v := searchParams["meta"]; v == "1" || v == "true" {
+		return true
+	}
+	if userAgent == "" {
+		return false
+	}
+	ua := strings.ToLower(userAgent)
+	if isMetaKeywordRe.MatchString(ua) {
+		return true
+	}
+	return strings.Contains(ua, "clash") && !strings.Contains(ua, "clash-for-windows") && !strings.Contains(ua, "clash.for.windows")
+}
+
+// SingboxClientVersion represents parsed sing-box major.minor version.
+type SingboxClientVersion struct {
+	Major int
+	Minor int
+}
+
+// ParseSingboxClientVersion extracts sing-box version from query params (?sbver= / ?singbox_version=) or UA.
+func ParseSingboxClientVersion(userAgent string, searchParams map[string]string) *SingboxClientVersion {
+	explicitVer := searchParams["sbver"]
+	if explicitVer == "" {
+		explicitVer = searchParams["singbox_version"]
+	}
+	if explicitVer != "" {
+		if m := singboxQueryVerRe.FindStringSubmatch(strings.TrimSpace(explicitVer)); m != nil {
+			maj, _ := strconv.Atoi(m[1])
+			min, _ := strconv.Atoi(m[2])
+			return &SingboxClientVersion{Major: maj, Minor: min}
+		}
+	}
+	if userAgent == "" {
+		return nil
+	}
+	if m := singboxUAVerRe.FindStringSubmatch(userAgent); m != nil {
+		maj, _ := strconv.Atoi(m[1])
+		min, _ := strconv.Atoi(m[2])
+		return &SingboxClientVersion{Major: maj, Minor: min}
+	}
+	if m := singboxClientVerRe.FindStringSubmatch(userAgent); m != nil {
+		maj, _ := strconv.Atoi(m[1])
+		min, _ := strconv.Atoi(m[2])
+		return &SingboxClientVersion{Major: maj, Minor: min}
+	}
+	return nil
+}
+
+// IsSingbox114OrLater returns true when parsed sing-box version >= 1.14.
+func IsSingbox114OrLater(userAgent string, searchParams map[string]string) bool {
+	ver := ParseSingboxClientVersion(userAgent, searchParams)
+	if ver == nil {
+		return false
+	}
+	return ver.Major > 1 || (ver.Major == 1 && ver.Minor >= 14)
+}
+
+// IsSingboxBefore114 returns true when parsed sing-box version < 1.14.
+func IsSingboxBefore114(userAgent string, searchParams map[string]string) bool {
+	ver := ParseSingboxClientVersion(userAgent, searchParams)
+	if ver == nil {
+		return false
+	}
+	return ver.Major < 1 || (ver.Major == 1 && ver.Minor < 14)
+}

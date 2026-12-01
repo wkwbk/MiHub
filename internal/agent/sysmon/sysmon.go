@@ -1,0 +1,307 @@
+package sysmon
+
+import (
+	"bufio"
+	"math"
+	"os"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/misub/misub/internal/agent/protocol"
+)
+
+// Sampler collects host CPU, memory, uptime, and network throughput metrics.
+type Sampler struct {
+	mu           sync.Mutex
+	startTime    time.Time
+	hasPrevCPU   bool
+	prevIdle     uint64
+	prevTotal    uint64
+	hasPrevNet   bool
+	prevSampleAt time.Time
+	prevRx       uint64
+	prevTx       uint64
+}
+
+// NewSampler creates a new stateful host metrics sampler.
+func NewSampler() *Sampler {
+	return &Sampler{
+		startTime: time.Now(),
+	}
+}
+
+// Sample reads current host metrics and computes delta CPU% and rx/tx rates.
+func (s *Sampler) Sample() *protocol.HostMetrics {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	now := time.Now()
+	if runtime.GOOS == "linux" {
+		return s.sampleLinux(now)
+	}
+	return s.sampleFallback(now)
+}
+
+func (s *Sampler) sampleLinux(now time.Time) *protocol.HostMetrics {
+	m := &protocol.HostMetrics{}
+
+	if raw, err := os.ReadFile("/proc/stat"); err == nil {
+		if idle, total, ok := ParseProcStatCPU(string(raw)); ok {
+			if s.hasPrevCPU && total > s.prevTotal {
+				totalDelta := float64(total - s.prevTotal)
+				var idleDelta float64
+				if idle >= s.prevIdle {
+					idleDelta = float64(idle - s.prevIdle)
+				}
+				pct := ((totalDelta - idleDelta) / totalDelta) * 100.0
+				if pct < 0 {
+					pct = 0
+				} else if pct > 100 {
+					pct = 100
+				}
+				m.CPUPercent = math.Round(pct*10) / 10
+			}
+			s.prevIdle = idle
+			s.prevTotal = total
+			s.hasPrevCPU = true
+		}
+	}
+
+	if raw, err := os.ReadFile("/proc/meminfo"); err == nil {
+		rawText := string(raw)
+		used, total := ParseProcMeminfo(rawText)
+		m.MemUsedBytes = used
+		m.MemTotalBytes = total
+		swapUsed, swapTotal := ParseProcSwapinfo(rawText)
+		m.SwapUsedBytes = swapUsed
+		m.SwapTotalBytes = swapTotal
+	}
+
+	m.DiskUsedBytes, m.DiskTotalBytes = readRootDiskUsage()
+	m.TCPConnections = countProcNetFile("/proc/net/tcp") + countProcNetFile("/proc/net/tcp6")
+	m.UDPConnections = countProcNetFile("/proc/net/udp") + countProcNetFile("/proc/net/udp6")
+
+	if raw, err := os.ReadFile("/proc/uptime"); err == nil {
+		m.UptimeSec = ParseProcUptime(string(raw))
+	} else {
+		m.UptimeSec = uint64(now.Sub(s.startTime).Seconds())
+	}
+
+	if raw, err := os.ReadFile("/proc/net/dev"); err == nil {
+		rx, tx := ParseProcNetDev(string(raw))
+		if s.hasPrevNet {
+			dt := now.Sub(s.prevSampleAt).Seconds()
+			if dt > 0.05 {
+				if rx >= s.prevRx {
+					m.RxBytesPerSec = uint64(float64(rx-s.prevRx) / dt)
+				}
+				if tx >= s.prevTx {
+					m.TxBytesPerSec = uint64(float64(tx-s.prevTx) / dt)
+				}
+			}
+		}
+		s.prevRx = rx
+		s.prevTx = tx
+		s.prevSampleAt = now
+		s.hasPrevNet = true
+	}
+
+	return m
+}
+
+func (s *Sampler) sampleFallback(now time.Time) *protocol.HostMetrics {
+	var ms runtime.MemStats
+	runtime.ReadMemStats(&ms)
+	uptime := uint64(0)
+	if d := now.Sub(s.startTime); d > 0 {
+		uptime = uint64(d.Seconds())
+	}
+	return &protocol.HostMetrics{
+		CPUPercent:    0,
+		MemUsedBytes:  ms.Alloc,
+		MemTotalBytes: ms.Sys,
+		UptimeSec:     uptime,
+		RxBytesPerSec: 0,
+		TxBytesPerSec: 0,
+	}
+}
+
+// ParseProcStatCPU parses the aggregate "cpu ..." line from /proc/stat.
+func ParseProcStatCPU(raw string) (idle, total uint64, ok bool) {
+	for _, line := range strings.Split(raw, "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "cpu ") {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) < 5 {
+			return 0, 0, false
+		}
+		var sum uint64
+		var idleVal uint64
+		for i := 1; i < len(fields); i++ {
+			v, err := strconv.ParseUint(fields[i], 10, 64)
+			if err != nil {
+				return 0, 0, false
+			}
+			sum += v
+			// fields[4] = idle, fields[5] = iowait
+			if i == 4 || i == 5 {
+				idleVal += v
+			}
+		}
+		return idleVal, sum, true
+	}
+	return 0, 0, false
+}
+
+// ParseProcMeminfo extracts used and total physical memory in bytes from /proc/meminfo.
+func ParseProcMeminfo(raw string) (used, total uint64) {
+	var memTotalKB, memAvailKB, memFreeKB, buffersKB, cachedKB uint64
+	var hasAvail bool
+
+	for _, line := range strings.Split(raw, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 {
+			continue
+		}
+		key := strings.TrimSuffix(fields[0], ":")
+		val, err := strconv.ParseUint(fields[1], 10, 64)
+		if err != nil {
+			continue
+		}
+		switch key {
+		case "MemTotal":
+			memTotalKB = val
+		case "MemAvailable":
+			memAvailKB = val
+			hasAvail = true
+		case "MemFree":
+			memFreeKB = val
+		case "Buffers":
+			buffersKB = val
+		case "Cached":
+			cachedKB = val
+		}
+	}
+
+	if memTotalKB == 0 {
+		return 0, 0
+	}
+	availKB := memAvailKB
+	if !hasAvail {
+		availKB = memFreeKB + buffersKB + cachedKB
+	}
+	if availKB > memTotalKB {
+		availKB = memTotalKB
+	}
+	usedKB := memTotalKB - availKB
+	return usedKB * 1024, memTotalKB * 1024
+}
+
+// ParseProcSwapinfo extracts used and total swap space in bytes from /proc/meminfo.
+func ParseProcSwapinfo(raw string) (used, total uint64) {
+	var swapTotalKB, swapFreeKB uint64
+	for _, line := range strings.Split(raw, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 {
+			continue
+		}
+		key := strings.TrimSuffix(fields[0], ":")
+		val, err := strconv.ParseUint(fields[1], 10, 64)
+		if err != nil {
+			continue
+		}
+		switch key {
+		case "SwapTotal":
+			swapTotalKB = val
+		case "SwapFree":
+			swapFreeKB = val
+		}
+	}
+	if swapTotalKB == 0 {
+		return 0, 0
+	}
+	if swapFreeKB > swapTotalKB {
+		swapFreeKB = swapTotalKB
+	}
+	return (swapTotalKB - swapFreeKB) * 1024, swapTotalKB * 1024
+}
+
+// CountProcNetEntries counts socket entries in a /proc/net/{tcp,udp}[6] snapshot,
+// excluding the column header line.
+func CountProcNetEntries(raw string) int {
+	n := 0
+	for _, line := range strings.Split(raw, "\n") {
+		if strings.TrimSpace(line) != "" {
+			n++
+		}
+	}
+	if n > 1 {
+		return n - 1
+	}
+	return 0
+}
+
+func countProcNetFile(path string) int {
+	f, err := os.Open(path)
+	if err != nil {
+		return 0
+	}
+	defer f.Close()
+
+	sc := bufio.NewScanner(f)
+	n := 0
+	for sc.Scan() {
+		if strings.TrimSpace(sc.Text()) != "" {
+			n++
+		}
+	}
+	if n > 1 {
+		return n - 1
+	}
+	return 0
+}
+
+// ParseProcNetDev sums receive and transmit bytes across all non-loopback interfaces.
+func ParseProcNetDev(raw string) (rxBytes, txBytes uint64) {
+	for _, line := range strings.Split(raw, "\n") {
+		colon := strings.IndexByte(line, ':')
+		if colon < 0 {
+			continue
+		}
+		iface := strings.TrimSpace(line[:colon])
+		if iface == "" || iface == "lo" {
+			continue
+		}
+		fields := strings.Fields(line[colon+1:])
+		if len(fields) < 10 {
+			continue
+		}
+		rx, err1 := strconv.ParseUint(fields[0], 10, 64)
+		tx, err2 := strconv.ParseUint(fields[8], 10, 64)
+		if err1 == nil {
+			rxBytes += rx
+		}
+		if err2 == nil {
+			txBytes += tx
+		}
+	}
+	return rxBytes, txBytes
+}
+
+// ParseProcUptime parses host uptime seconds from /proc/uptime.
+func ParseProcUptime(raw string) uint64 {
+	fields := strings.Fields(strings.TrimSpace(raw))
+	if len(fields) == 0 {
+		return 0
+	}
+	f, err := strconv.ParseFloat(fields[0], 64)
+	if err != nil || f < 0 {
+		return 0
+	}
+	return uint64(f)
+}

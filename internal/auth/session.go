@@ -1,0 +1,250 @@
+package auth
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	CookieName            = "auth_session"
+	SessionDuration       = 30 * 24 * time.Hour
+	SessionRenewThreshold = 7 * 24 * time.Hour
+	PreAuthTTL            = 5 * time.Minute
+	PreAuthPrefix         = "totp-pending:"
+)
+
+// AuthResult describes the outcome of authenticating an incoming request.
+type AuthResult struct {
+	Authenticated bool
+	Method        string // "cookie" | "bearer" | ""
+	ShouldRenew   bool
+	Reason        string
+}
+
+// EnsureCookieSecret returns env COOKIE_SECRET if configured, or loads/generates & persists one in settings['auth'].
+func (s *Service) EnsureCookieSecret(ctx context.Context) (string, error) {
+	if envSecret := NormalizeSecret(s.envCookieSecret); envSecret != "" {
+		return envSecret, nil
+	}
+	cfg, err := s.loadStoredAuth(ctx)
+	if err != nil {
+		return "", err
+	}
+	if existing := NormalizeSecret(cfg.CookieSecret); existing != "" {
+		return existing, nil
+	}
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return "", fmt.Errorf("generate cookie secret: %w", err)
+	}
+	generated := hex.EncodeToString(buf)
+	cfg.CookieSecret = generated
+	if err := s.saveStoredAuth(ctx, cfg); err != nil {
+		return "", err
+	}
+	return generated, nil
+}
+
+// SessionSigningKey derives the HMAC-SHA256 hex signing key used for auth_session and preAuth tokens.
+func (s *Service) SessionSigningKey(ctx context.Context) (string, error) {
+	cookieSecret, err := s.EnsureCookieSecret(ctx)
+	if err != nil {
+		return "", err
+	}
+	cfg, err := s.loadStoredAuth(ctx)
+	if err != nil {
+		return "", err
+	}
+	adminMaterial := NormalizeSecret(s.envAdminPassword)
+	if strings.TrimSpace(cfg.PasswordHash) != "" {
+		adminMaterial = cfg.PasswordHash
+	}
+
+	hmacKey := cookieSecret
+	if hmacKey == "" {
+		hmacKey = adminMaterial
+	}
+	if hmacKey == "" {
+		return "", ErrAdminPasswordMissing
+	}
+
+	derivationMsg := "misub-session-v2:derived-from-admin-password"
+	if cookieSecret != "" {
+		derivationMsg = "misub-session-v2:" + adminMaterial
+	}
+	mac := hmac.New(sha256.New, []byte(hmacKey))
+	mac.Write([]byte(derivationMsg))
+	return hex.EncodeToString(mac.Sum(nil)), nil
+}
+
+// CreateSignedToken formats `<data>.<hmacHex>`.
+func CreateSignedToken(key, data string) (string, error) {
+	if key == "" || data == "" {
+		return "", fmt.Errorf("key and data are required for signing")
+	}
+	mac := hmac.New(sha256.New, []byte(key))
+	mac.Write([]byte(data))
+	return data + "." + hex.EncodeToString(mac.Sum(nil)), nil
+}
+
+// VerifySignedToken validates `<data>.<hmacHex>` and returns the signed payload.
+func VerifySignedToken(key, token string) (string, bool) {
+	if key == "" || token == "" {
+		return "", false
+	}
+	parts := strings.Split(token, ".")
+	if len(parts) != 2 {
+		return "", false
+	}
+	data, sigHex := parts[0], parts[1]
+	sigBytes, err := hex.DecodeString(sigHex)
+	if err != nil || len(sigBytes) != sha256.Size {
+		return "", false
+	}
+	mac := hmac.New(sha256.New, []byte(key))
+	mac.Write([]byte(data))
+	expected := mac.Sum(nil)
+	if !hmac.Equal(sigBytes, expected) {
+		return "", false
+	}
+	return data, true
+}
+
+// ExtractBearer extracts the token from `Authorization: Bearer <token>`.
+func ExtractBearer(r *http.Request) string {
+	if r == nil {
+		return ""
+	}
+	h := strings.TrimSpace(r.Header.Get("Authorization"))
+	if strings.HasPrefix(strings.ToLower(h), "bearer ") {
+		return strings.TrimSpace(h[7:])
+	}
+	return ""
+}
+
+// IsSecureRequest determines whether Cookie Secure attribute should be emitted.
+func IsSecureRequest(r *http.Request) bool {
+	if r == nil {
+		return false
+	}
+	if r.TLS != nil {
+		return true
+	}
+	if strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https") {
+		return true
+	}
+	return strings.EqualFold(r.URL.Scheme, "https")
+}
+
+// BuildSessionCookie builds the HttpOnly auth_session cookie matching MiSub's 30-day contract.
+func BuildSessionCookie(token string, isSecure bool) *http.Cookie {
+	return &http.Cookie{
+		Name:     CookieName,
+		Value:    token,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   isSecure,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   int(SessionDuration.Seconds()),
+	}
+}
+
+// BuildClearSessionCookie builds an expired Set-Cookie header to clear auth_session.
+func BuildClearSessionCookie(isSecure bool) *http.Cookie {
+	return &http.Cookie{
+		Name:     CookieName,
+		Value:    "",
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   isSecure,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   -1,
+	}
+}
+
+// AuthenticateRequest evaluates Bearer (in bearer/dual mode) and Cookie (in cookie/dual mode).
+func (s *Service) AuthenticateRequest(ctx context.Context, r *http.Request) AuthResult {
+	return s.AuthenticateRequestAt(ctx, r, time.Now())
+}
+
+// AuthenticateRequestAt is the deterministic clock variant of AuthenticateRequest.
+func (s *Service) AuthenticateRequestAt(ctx context.Context, r *http.Request, now time.Time) AuthResult {
+	if r == nil {
+		return AuthResult{Reason: "nil_request"}
+	}
+
+	if s.authMode == "bearer" || s.authMode == "dual" {
+		if bearer := ExtractBearer(r); bearer != "" && s.desktopToken != "" {
+			if len(bearer) == len(s.desktopToken) && subtle.ConstantTimeCompare([]byte(bearer), []byte(s.desktopToken)) == 1 {
+				return AuthResult{
+					Authenticated: true,
+					Method:        "bearer",
+					Reason:        "desktop_bearer_ok",
+				}
+			}
+			if s.authMode == "bearer" {
+				return AuthResult{Reason: "invalid_bearer"}
+			}
+		}
+		if s.authMode == "bearer" {
+			return AuthResult{Reason: "no_bearer"}
+		}
+	}
+
+	// Cookie mode (and fallback in dual mode).
+	var rawToken string
+	for _, c := range r.Cookies() {
+		if c.Name == CookieName {
+			rawToken = c.Value
+		}
+	}
+	if rawToken == "" {
+		return AuthResult{Reason: "no_cookie"}
+	}
+
+	token := rawToken
+	if unescaped, err := url.QueryUnescape(rawToken); err == nil {
+		token = unescaped
+	}
+	token = strings.Trim(token, `"`)
+	if token == "" {
+		return AuthResult{Reason: "empty_token"}
+	}
+
+	key, err := s.SessionSigningKey(ctx)
+	if err != nil {
+		return AuthResult{Reason: "no_secret"}
+	}
+
+	data, ok := VerifySignedToken(key, token)
+	if !ok {
+		return AuthResult{Reason: "invalid_signature_or_secret"}
+	}
+
+	issuedMs, err := strconv.ParseInt(data, 10, 64)
+	if err != nil {
+		return AuthResult{Reason: "invalid_timestamp"}
+	}
+
+	age := now.Sub(time.UnixMilli(issuedMs))
+	if age >= SessionDuration || age < -5*time.Minute {
+		return AuthResult{Reason: "expired"}
+	}
+
+	return AuthResult{
+		Authenticated: true,
+		Method:        "cookie",
+		ShouldRenew:   age >= SessionRenewThreshold,
+		Reason:        "ok",
+	}
+}

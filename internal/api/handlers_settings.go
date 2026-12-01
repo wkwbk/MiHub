@@ -1,0 +1,719 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/misub/misub/internal/auth"
+	"github.com/misub/misub/internal/repo"
+)
+
+const webdavLastCheckedCacheKey = "misub_webdav_backup_last_checked"
+
+var legacyTransformSettingsKeys = []string{
+	"transformConfigMode",
+	"transformConfig",
+	"ruleLevel",
+	"builtinTransform",
+	"builtinEnableUdp",
+	"builtinSkipCertVerify",
+	"subconverter",
+	"clashRuleLevel",
+}
+
+// DefaultSettings returns a fresh copy of the full MiSub default settings matching TS DEFAULT_SETTINGS.
+func DefaultSettings() map[string]any {
+	return map[string]any{
+		"fileName":     "MiSub",
+		"myToken":      "",
+		"profileToken": "sub",
+		"publicUrl":    "",
+		"tokenAutoRotate": map[string]any{
+			"enabled":       false,
+			"intervalDays":  2,
+			"lastRotatedAt": nil,
+		},
+		"defaultLocale":  "zh-CN",
+		"cronSecret":     "",
+		"botToken":       "",
+		"chatId":         "",
+		"transformMode":  "smart",
+		"smartPreset":    "balanced",
+		"enableRelay":    false,
+		"templateConfig": "",
+		"customVisualRules": map[string]any{
+			"customRules":       []any{},
+			"groupByCountry":    true,
+			"includeAutoSelect": true,
+		},
+		"advancedBaseConfig": map[string]any{
+			"enabled": false,
+			"baseConfig": map[string]any{
+				"clash":   map[string]any{},
+				"singbox": map[string]any{},
+				"surge":   map[string]any{},
+			},
+		},
+		"enableUdp":       true,
+		"skipCertVerify":  false,
+		"enableFlagEmoji": true,
+		"externalBackend": map[string]any{
+			"url":         "subapi.cmliussss.net",
+			"templateUrl": "",
+			"sort":        false,
+			"tfo":         false,
+			"list":        false,
+		},
+		"enableAccessLog":          false,
+		"accessLogPersistenceMode": "light",
+		"notifyThresholdDays":      3,
+		"notifyThresholdPercent":   90,
+		"enableTrafficNode":        false,
+		"enablePublicPage":         true,
+		"allowBrowserSubAccess":    true,
+		"blockCrawlerSubAccess":    true,
+		"subPortalMode":            "portal",
+		"subPortalRedirectUrl":     "",
+		"subPortalTitle":           "",
+		"subPortalNotice":          "",
+		"defaultMultiSocksEnabled": false,
+		"defaultMultiSocksLite":    false,
+		"defaultMultiSocksStartPort": 42001,
+		"defaultMultiSocksListen":  "127.0.0.1",
+		"portalCustomPage": map[string]any{
+			"enabled":          false,
+			"type":             "html",
+			"content":          "",
+			"css":              "",
+			"useDefaultLayout": true,
+			"hideBranding":     false,
+			"hideHeader":       false,
+			"hideFooter":       false,
+		},
+		"mergeExpireStrategy": "max",
+		"disguise": map[string]any{
+			"pageType":    "default",
+			"redirectUrl": "",
+		},
+		"storageType":           "d1",
+		"autoUpdateInterval":    0,
+		"profileUpdateInterval": 24,
+		"subFetchMinInterval":   15,
+		"subFetchLimitMode":     "cache",
+		"defaultPrefixSettings": map[string]any{
+			"enableManualNodes":   true,
+			"enableSubscriptions": true,
+			"manualNodePrefix":    "手动节点",
+			"prependTagName":      false,
+		},
+		"defaultOperators":     []any{},
+		"manualNodeTagOrder":   []any{},
+		"subscriptionTagOrder": []any{},
+		"profileTagOrder":      []any{},
+		"dismissedHealthItems": []any{},
+		"customDnsOverride":    "",
+		"dnsMode":              "clean",
+		"regionOverrides":      []any{},
+		"nodeTransformPresets": []any{},
+		"guestbook": map[string]any{
+			"enabled":        false,
+			"allowAnonymous": true,
+		},
+		"webdavBackup": map[string]any{
+			"enabled":           false,
+			"endpoint":          "",
+			"username":          "",
+			"password":          "",
+			"remotePath":        "/MiSub",
+			"filenameTemplate":  "misub-backup-{datetime}.json",
+			"backupScope":       "dataOnly",
+			"includeAgentState": false,
+			"autoBackup":        false,
+			"interval":          "daily",
+			"retentionCount":    7,
+			"lastCheckedAt":     nil,
+			"lastBackupAt":      nil,
+			"lastBackupStatus":  nil,
+			"lastBackupMessage": "",
+			"lastBackupFile":    "",
+		},
+		"externalApi": map[string]any{
+			"enabled": false,
+			"tokens":  []any{},
+		},
+		"shortLink": map[string]any{
+			"enabled":  false,
+			"provider": "sink",
+			"apiUrl":   "",
+			"apiToken": "",
+		},
+		"turnstile": map[string]any{
+			"enabled":            false,
+			"siteKey":            "",
+			"secretKey":          "",
+			"enableForGuestbook": true,
+			"enableForLogin":     false,
+		},
+		"announcement": map[string]any{
+			"enabled":     false,
+			"title":       "",
+			"content":     "",
+			"type":        "info",
+			"dismissible": true,
+			"updatedAt":   nil,
+		},
+		"customPage": map[string]any{
+			"enabled":                  false,
+			"type":                     "html",
+			"content":                  "",
+			"css":                      "",
+			"useDefaultLayout":         true,
+			"allowExternalStylesheets": false,
+			"allowScripts":             false,
+			"hideBranding":             false,
+			"hideHeader":               false,
+			"hideFooter":               false,
+		},
+	}
+}
+
+func (rt *Router) redactSettings(ctx context.Context, settings map[string]any, scope string) map[string]any {
+	cleaned := DefaultSettings()
+	for k, v := range settings {
+		cleaned[k] = v
+	}
+	delete(cleaned, "publicLinks")
+	delete(cleaned, "publicCores")
+	for _, k := range legacyTransformSettingsKeys {
+		delete(cleaned, k)
+	}
+
+	defShortLink := DefaultSettings()["shortLink"].(map[string]any)
+	rawSL, _ := cleaned["shortLink"].(map[string]any)
+	slOut := cloneMap(defShortLink)
+	for k, v := range rawSL {
+		slOut[k] = v
+	}
+	hasSLToken := strings.TrimSpace(strVal(slOut, "apiToken")) != ""
+	slOut["apiToken"] = ""
+	slOut["hasToken"] = hasSLToken
+
+	if scope == "data" {
+		for _, omit := range dataScopeOmittedKeys {
+			delete(cleaned, omit)
+		}
+		cleaned["shortLink"] = slOut
+		return cleaned
+	}
+
+	cleaned["shortLink"] = slOut
+	hasBotToken := strings.TrimSpace(strVal(cleaned, "botToken")) != ""
+	cleaned["botToken"] = ""
+	cleaned["hasBotToken"] = hasBotToken
+	cleaned["hasEnvCronSecret"] = strings.TrimSpace(rt.cronSecret) != ""
+
+	var turnstileEnv auth.TurnstileEnv
+	if rt.auth != nil {
+		turnstileEnv = rt.auth.TurnstileEnv()
+	}
+	hasEnvTurnstileKeys := strings.TrimSpace(turnstileEnv.SiteKey) != "" && strings.TrimSpace(turnstileEnv.SecretKey) != ""
+	defTurnstile := DefaultSettings()["turnstile"].(map[string]any)
+	rawTS, _ := cleaned["turnstile"].(map[string]any)
+	tsOut := cloneMap(defTurnstile)
+	for k, v := range rawTS {
+		tsOut[k] = v
+	}
+	hasTSSecret := strings.TrimSpace(strVal(tsOut, "secretKey")) != ""
+	tsOut["secretKey"] = ""
+	tsOut["hasSecretKey"] = hasTSSecret
+	tsOut["hasEnvKeys"] = hasEnvTurnstileKeys
+	tsOut["loginDisabledByEnv"] = turnstileEnv.DisableLoginTurnstile
+	cleaned["turnstile"] = tsOut
+
+	if rawWD, ok := cleaned["webdavBackup"].(map[string]any); ok && rawWD != nil {
+		wdOut := cloneMap(DefaultSettings()["webdavBackup"].(map[string]any))
+		for k, v := range rawWD {
+			wdOut[k] = v
+		}
+		hasWDPass := strings.TrimSpace(strVal(wdOut, "password")) != ""
+		wdOut["password"] = ""
+		wdOut["hasPassword"] = hasWDPass
+		cleaned["webdavBackup"] = wdOut
+	}
+
+	if rawTG, ok := cleaned["telegramPushConfig"].(map[string]any); ok && rawTG != nil {
+		tgOut := cloneMap(rawTG)
+		hasTGBot := strings.TrimSpace(strVal(tgOut, "botToken")) != ""
+		hasTGSecret := strings.TrimSpace(strVal(tgOut, "webhookSecret")) != ""
+		tgOut["botToken"] = ""
+		tgOut["webhookSecret"] = ""
+		tgOut["hasBotToken"] = hasTGBot
+		tgOut["hasWebhookSecret"] = hasTGSecret
+		cleaned["telegramPushConfig"] = tgOut
+	}
+
+	if rt.auth != nil {
+		cfg := auth.ExtractTwoFactorConfig(settings)
+		cleaned["twoFactor"] = map[string]any{
+			"enabled":                cfg.Enabled,
+			"enabledAt":              cfg.EnabledAt,
+			"recoveryCodesRemaining": len(cfg.RecoveryCodeHashes),
+			"disabledByEnv":          rt.auth.IsTwoFactorDisabledByEnv(),
+		}
+	}
+	return cleaned
+}
+
+func (rt *Router) handleSettings(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		w.Header().Set("Cache-Control", "no-store")
+		settingsMain, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
+		if err != nil {
+			fallback := rt.redactSettings(r.Context(), map[string]any{}, "settings")
+			fallback["storageUnavailable"] = true
+			writeJSON(w, http.StatusOK, fallback)
+			return
+		}
+		if rt.cache != nil {
+			var lastChecked string
+			if found, err := rt.cache.GetJSON(r.Context(), webdavLastCheckedCacheKey, &lastChecked); err == nil && found && lastChecked != "" {
+				wd, _ := settingsMain["webdavBackup"].(map[string]any)
+				if wd == nil {
+					wd = cloneMap(DefaultSettings()["webdavBackup"].(map[string]any))
+				} else {
+					wd = cloneMap(wd)
+				}
+				if prev, _ := wd["lastCheckedAt"].(string); lastChecked > prev {
+					wd["lastCheckedAt"] = lastChecked
+				}
+				settingsMain["webdavBackup"] = wd
+			}
+		}
+		writeJSON(w, http.StatusOK, rt.redactSettings(r.Context(), settingsMain, "settings"))
+
+	case http.MethodPost, http.MethodPatch:
+		rt.handleSettingsSave(w, r)
+
+	default:
+		writeJSON(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+	}
+}
+
+func toBoolFlag(v any) bool {
+	if b, ok := v.(bool); ok {
+		return b
+	}
+	if s, ok := v.(string); ok {
+		return strings.EqualFold(strings.TrimSpace(s), "true")
+	}
+	return false
+}
+
+func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
+	body, err := readJSONWithLimit(w, r, maxLargeBodyBytes)
+	if err != nil {
+		writeBodyReadFail(w, err, "请求数据格式错误")
+		return
+	}
+
+	if clp, exists := body["customLoginPath"]; exists {
+		s, _ := clp.(string)
+		if repo.IsReservedPathRoot(s) {
+			root := repo.GetPathRootSegment(s)
+			writeFailMessage(w, http.StatusBadRequest, fmt.Sprintf("/%s 是系统保留路径，不可用作自定义登录路径", root))
+			return
+		}
+	}
+	if mt, exists := body["myToken"]; exists {
+		s, _ := mt.(string)
+		if strings.ContainsAny(s, " \t\r\n/?#") {
+			writeFailMessage(w, http.StatusBadRequest, "订阅 Token 不能包含斜杠、问号、井号或空白字符")
+			return
+		}
+	}
+	if pt, exists := body["profileToken"]; exists {
+		s, _ := pt.(string)
+		if strings.ContainsAny(s, " \t\r\n/?#") {
+			writeFailMessage(w, http.StatusBadRequest, "订阅 URL 路径不能包含斜杠、问号、井号或空白字符")
+			return
+		}
+		if repo.IsReservedSubPath(s) {
+			root := repo.GetPathRootSegment(s)
+			writeFailMessage(w, http.StatusBadRequest, fmt.Sprintf("/%s 是系统保留路径，不可用作订阅 URL 路径", root))
+			return
+		}
+	}
+
+	oldSettings, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
+	if err != nil {
+		writeFailMessage(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	incoming := cloneMap(body)
+	for _, roKey := range []string{"hasBotToken", "hasCronSecret", "hasEnvCronSecret", "twoFactor"} {
+		delete(incoming, roKey)
+	}
+
+	if v, exists := incoming["subPortalMode"]; exists {
+		s := strVal(incoming, "subPortalMode")
+		if s != "portal" && s != "redirect" && s != "raw" {
+			writeFailMessage(w, http.StatusBadRequest, "浏览器门户默认行为配置无效")
+			return
+		}
+		_ = v
+	}
+	if v, exists := incoming["subPortalRedirectUrl"]; exists {
+		s := strings.TrimSpace(fmt.Sprint(v))
+		if v == nil {
+			s = ""
+		}
+		if s != "" && !repo.IsValidHTTPURL(s) {
+			writeFailMessage(w, http.StatusBadRequest, "门户跳转链接必须是有效的 http:// 或 https:// 地址")
+			return
+		}
+		incoming["subPortalRedirectUrl"] = s
+	}
+	if _, exists := incoming["subPortalTitle"]; exists {
+		incoming["subPortalTitle"] = strings.TrimSpace(strVal(incoming, "subPortalTitle"))
+	}
+	if _, exists := incoming["subPortalNotice"]; exists {
+		incoming["subPortalNotice"] = strings.TrimSpace(strVal(incoming, "subPortalNotice"))
+	}
+	for _, bk := range []string{"defaultMultiSocksEnabled", "defaultMultiSocksLite", "enableUdp", "skipCertVerify", "enableRelay", "enableFlagEmoji"} {
+		if v, exists := incoming[bk]; exists {
+			incoming[bk] = toBoolFlag(v)
+		}
+	}
+	if v, exists := incoming["dnsMode"]; exists {
+		if v != "clean" && v != "polluted" {
+			writeFailMessage(w, http.StatusBadRequest, "DNS 模式仅支持 clean 或 polluted")
+			return
+		}
+	}
+	if v, exists := incoming["transformMode"]; exists {
+		s := strings.ToLower(strings.TrimSpace(fmt.Sprint(v)))
+		if s != "smart" && s != "template" && s != "external" {
+			writeFailMessage(w, http.StatusBadRequest, "转换模式仅支持 smart、template 或 external")
+			return
+		}
+		incoming["transformMode"] = s
+	}
+	if v, exists := incoming["smartPreset"]; exists {
+		s := strings.ToLower(strings.TrimSpace(fmt.Sprint(v)))
+		if s != "minimal" && s != "balanced" && s != "full" {
+			writeFailMessage(w, http.StatusBadRequest, "智能分流预设仅支持 minimal、balanced 或 full")
+			return
+		}
+		incoming["smartPreset"] = s
+	}
+	if _, exists := incoming["templateConfig"]; exists {
+		incoming["templateConfig"] = strings.TrimSpace(strVal(incoming, "templateConfig"))
+	}
+	if v, exists := incoming["defaultMultiSocksStartPort"]; exists {
+		n, ok := repo.ToInt64(v)
+		if !ok || n < 1024 || n > 60000 {
+			writeFailMessage(w, http.StatusBadRequest, "默认多端口起始端口必须为 1024 到 60000 之间的整数")
+			return
+		}
+		incoming["defaultMultiSocksStartPort"] = n
+	}
+	if v, exists := incoming["defaultMultiSocksListen"]; exists {
+		if v != "127.0.0.1" && v != "0.0.0.0" {
+			writeFailMessage(w, http.StatusBadRequest, "默认监听地址仅支持 127.0.0.1 或 0.0.0.0")
+			return
+		}
+	}
+	if v, exists := incoming["externalBackend"]; exists {
+		rawExt, _ := v.(map[string]any)
+		urlStr := strings.TrimSpace(strVal(rawExt, "url"))
+		if urlStr == "" {
+			urlStr = "subapi.cmliussss.net"
+		}
+		incoming["externalBackend"] = map[string]any{
+			"url":         urlStr,
+			"templateUrl": strings.TrimSpace(strVal(rawExt, "templateUrl")),
+			"sort":        toBoolFlag(rawExt["sort"]),
+			"tfo":         toBoolFlag(rawExt["tfo"]),
+			"list":        toBoolFlag(rawExt["list"]),
+		}
+	}
+	if v, exists := incoming["portalCustomPage"]; exists {
+		rawPP, _ := v.(map[string]any)
+		useDefault := true
+		if rawPP != nil && rawPP["useDefaultLayout"] != nil {
+			useDefault = toBoolFlag(rawPP["useDefaultLayout"])
+		}
+		incoming["portalCustomPage"] = map[string]any{
+			"enabled":          rawPP != nil && toBoolFlag(rawPP["enabled"]),
+			"type":             "html",
+			"content":          strVal(rawPP, "content"),
+			"css":              strVal(rawPP, "css"),
+			"useDefaultLayout": useDefault,
+			"hideBranding":     rawPP != nil && toBoolFlag(rawPP["hideBranding"]),
+			"hideHeader":       rawPP != nil && toBoolFlag(rawPP["hideHeader"]),
+			"hideFooter":       rawPP != nil && toBoolFlag(rawPP["hideFooter"]),
+		}
+	}
+	if _, exists := incoming["botToken"]; exists {
+		tok := strings.TrimSpace(strVal(incoming, "botToken"))
+		if tok == "" {
+			tok = strings.TrimSpace(strVal(oldSettings, "botToken"))
+		}
+		incoming["botToken"] = tok
+	}
+	oldTG, _ := oldSettings["telegramPushConfig"].(map[string]any)
+	if rawTG, ok := incoming["telegramPushConfig"].(map[string]any); ok && rawTG != nil {
+		tgClean := cloneMap(rawTG)
+		delete(tgClean, "hasBotToken")
+		delete(tgClean, "hasWebhookSecret")
+		if strings.TrimSpace(strVal(tgClean, "botToken")) == "" {
+			tgClean["botToken"] = strings.TrimSpace(strVal(oldTG, "botToken"))
+		}
+		if strings.TrimSpace(strVal(tgClean, "webhookSecret")) == "" {
+			tgClean["webhookSecret"] = strings.TrimSpace(strVal(oldTG, "webhookSecret"))
+		}
+		incoming["telegramPushConfig"] = tgClean
+	}
+	if rawWD, ok := incoming["webdavBackup"].(map[string]any); ok && rawWD != nil {
+		wdClean := cloneMap(rawWD)
+		delete(wdClean, "hasPassword")
+		if strings.TrimSpace(strVal(wdClean, "password")) == "" && oldSettings["webdavBackup"] != nil {
+			if oldWD, ok := oldSettings["webdavBackup"].(map[string]any); ok {
+				wdClean["password"] = strVal(oldWD, "password")
+			}
+		}
+		incoming["webdavBackup"] = wdClean
+	}
+	if rawSL, ok := incoming["shortLink"].(map[string]any); ok && rawSL != nil {
+		slClean := cloneMap(DefaultSettings()["shortLink"].(map[string]any))
+		for k, v := range rawSL {
+			if k != "hasToken" {
+				slClean[k] = v
+			}
+		}
+		oldSL, _ := oldSettings["shortLink"].(map[string]any)
+		tok := strings.TrimSpace(strVal(slClean, "apiToken"))
+		if tok == "" {
+			tok = strings.TrimSpace(strVal(oldSL, "apiToken"))
+		}
+		slClean["apiUrl"] = strings.TrimSpace(strVal(slClean, "apiUrl"))
+		slClean["apiToken"] = tok
+		incoming["shortLink"] = slClean
+	}
+	if rawTS, ok := incoming["turnstile"].(map[string]any); ok && rawTS != nil {
+		oldTS, _ := oldSettings["turnstile"].(map[string]any)
+		siteKey := strings.TrimSpace(strVal(rawTS, "siteKey"))
+		secretKey := strings.TrimSpace(strVal(rawTS, "secretKey"))
+		if secretKey == "" {
+			secretKey = strings.TrimSpace(strVal(oldTS, "secretKey"))
+		}
+		var envTurnstile auth.TurnstileEnv
+		if rt.auth != nil {
+			envTurnstile = rt.auth.TurnstileEnv()
+		}
+		effSite := siteKey
+		if effSite == "" {
+			effSite = strings.TrimSpace(envTurnstile.SiteKey)
+		}
+		effSecret := secretKey
+		if effSecret == "" {
+			effSecret = strings.TrimSpace(envTurnstile.SecretKey)
+		}
+		enabled := toBoolFlag(rawTS["enabled"])
+		if enabled && (effSite == "" || effSecret == "") {
+			writeFailMessage(w, http.StatusBadRequest, "启用 Cloudflare Turnstile 需要先填写 Site Key 和 Secret Key（或通过环境变量配置）")
+			return
+		}
+		enableGB := true
+		if rawTS["enableForGuestbook"] != nil {
+			enableGB = toBoolFlag(rawTS["enableForGuestbook"])
+		}
+		incoming["turnstile"] = map[string]any{
+			"enabled":            enabled,
+			"siteKey":            siteKey,
+			"secretKey":          secretKey,
+			"enableForGuestbook": enableGB,
+			"enableForLogin":     toBoolFlag(rawTS["enableForLogin"]),
+		}
+	}
+
+	finalSettings := cloneMap(oldSettings)
+	for k, v := range incoming {
+		finalSettings[k] = v
+	}
+	delete(finalSettings, "publicLinks")
+	delete(finalSettings, "publicCores")
+	for _, k := range legacyTransformSettingsKeys {
+		delete(finalSettings, k)
+	}
+
+	if err := rt.settings.PutJSON(r.Context(), repo.SettingsKeyMain, finalSettings); err != nil {
+		writeFailMessage(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	preferencesOnly := r.Header.Get("X-MiSub-Save-Scope") == "preferences"
+	if !preferencesOnly {
+		invalidateNodeCaches(r.Context(), rt.cache, rt.data)
+		rt.notifySettingsUpdatedAsync(r, oldSettings, finalSettings)
+	}
+
+	resp := map[string]any{
+		"success": true,
+		"message": "设置已保存",
+		"data":    rt.redactSettings(r.Context(), finalSettings, "settings"),
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (rt *Router) handleSettingsReset(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+		return
+	}
+	if err := rt.settings.ResetAll(r.Context()); err != nil {
+		writeFailMessage(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success": true,
+		"message": "设置已恢复出厂状态",
+		"data":    DefaultSettings(),
+	})
+}
+
+func (rt *Router) handleSettingsRotateToken(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+		return
+	}
+	res, status := rt.RotateSubscriptionToken(r.Context(), requestOrigin(r), true, "admin-ui")
+	writeJSON(w, status, res)
+}
+
+// RotateSubscriptionToken generates a fresh random myToken, updates settings, and collects stats.
+func (rt *Router) RotateSubscriptionToken(ctx context.Context, baseOrigin string, force bool, source string) (map[string]any, int) {
+	settingsMain, _, err := rt.settings.GetMap(ctx, repo.SettingsKeyMain)
+	if err != nil {
+		return map[string]any{
+			"success": false,
+			"data":    map[string]any{"rotated": false, "skipped": true, "reason": "storage_unavailable"},
+		}, http.StatusServiceUnavailable
+	}
+
+	oldToken := trimmedStr(settingsMain, "myToken")
+	if !force {
+		autoCfg, _ := settingsMain["tokenAutoRotate"].(map[string]any)
+		if autoCfg == nil || !toBoolFlag(autoCfg["enabled"]) {
+			return map[string]any{
+				"success": true,
+				"data":    map[string]any{"rotated": false, "skipped": true, "reason": "disabled"},
+			}, http.StatusOK
+		}
+	}
+
+	newToken := randomHex(16)
+	for strings.EqualFold(newToken, oldToken) {
+		newToken = randomHex(16)
+	}
+	rotatedAt := nowISO()
+	settingsMain["myToken"] = newToken
+
+	autoCfg, _ := settingsMain["tokenAutoRotate"].(map[string]any)
+	if autoCfg == nil {
+		autoCfg = map[string]any{"enabled": false, "intervalDays": 2}
+	} else {
+		autoCfg = cloneMap(autoCfg)
+	}
+	autoCfg["lastRotatedAt"] = rotatedAt
+	settingsMain["tokenAutoRotate"] = autoCfg
+
+	if err := rt.settings.PutJSON(ctx, repo.SettingsKeyMain, settingsMain); err != nil {
+		return map[string]any{
+			"success": false,
+			"data":    map[string]any{"rotated": false, "skipped": true, "reason": err.Error()},
+		}, http.StatusInternalServerError
+	}
+
+	base := strings.TrimRight(baseOrigin, "/")
+	if base == "" {
+		base = strings.TrimRight(trimmedStr(settingsMain, "publicUrl"), "/")
+	}
+	if base == "" {
+		base = strings.TrimRight(rt.publicURL, "/")
+	}
+	subURL := "/" + newToken
+	if base != "" {
+		subURL = base + "/" + newToken
+	}
+
+	var remoteSubs, remoteNodes, manualNodes int
+	if all, err := rt.data.ListMisubs(ctx); err == nil {
+		for _, item := range all {
+			enabled := true
+			if b, ok := item["enabled"].(bool); ok {
+				enabled = b
+			}
+			if !enabled {
+				continue
+			}
+			if repo.IsManualNodeRecord(item) {
+				manualNodes++
+			} else if repo.IsRemoteSubscriptionRecord(item) {
+				remoteSubs++
+				if nc, ok := repo.ToInt64(item["nodeCount"]); ok && nc > 0 {
+					remoteNodes += int(nc)
+				}
+			}
+		}
+	}
+
+	notified := false
+	if rt.notifySender != nil {
+		botTok := trimmedStr(settingsMain, "botToken")
+		chatID := trimmedStr(settingsMain, "chatId")
+		if botTok != "" && chatID != "" {
+			msg := fmt.Sprintf("<b>🔑 MiSub 订阅 Token 已轮换</b>\n来源: <code>%s</code>\n新订阅地址: <code>%s</code>", source, subURL)
+			notified = rt.notifySender(ctx, botTok, chatID, msg)
+		}
+	}
+
+	return map[string]any{
+		"success": true,
+		"data": map[string]any{
+			"rotated":   true,
+			"myToken":   newToken,
+			"subUrl":    subURL,
+			"baseUrl":   base,
+			"rotatedAt": rotatedAt,
+			"notified":  notified,
+			"source":    source,
+			"stats": map[string]any{
+				"remoteSubscriptions": remoteSubs,
+				"remoteNodes":         remoteNodes,
+				"manualNodes":         manualNodes,
+				"totalNodes":          remoteNodes + manualNodes,
+			},
+		},
+	}, http.StatusOK
+}
+
+// Placeholder hook filled in Batch 4 when Telegram notification sender is attached.
+func (rt *Router) notifySettingsUpdatedAsync(_ *http.Request, _ map[string]any, finalSettings map[string]any) {
+	if rt.notifySender == nil {
+		return
+	}
+	botTok := trimmedStr(finalSettings, "botToken")
+	chatID := trimmedStr(finalSettings, "chatId")
+	if botTok == "" || chatID == "" {
+		return
+	}
+	go func() {
+		_ = rt.notifySender(context.Background(), botTok, chatID, "<b>⚙️ MiSub 设置更新</b>\n系统设置已保存并生效。")
+	}()
+}

@@ -1,0 +1,233 @@
+package repo
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/misub/misub/internal/db"
+)
+
+// CacheEntry holds a cache value together with storage metadata.
+type CacheEntry struct {
+	Key       string
+	RawValue  string
+	ExpiresAt *int64
+	UpdatedAt string
+}
+
+// CacheRepo manages ephemeral and protective entries in the cache table.
+type CacheRepo struct {
+	db *db.DB
+}
+
+func NewCacheRepo(database *db.DB) *CacheRepo {
+	return &CacheRepo{db: database}
+}
+
+// GetEntry reads a raw cache entry including updated_at/expires_at metadata.
+// Returns (entry, false, nil) if missing or expired.
+func (r *CacheRepo) GetEntry(ctx context.Context, key string) (*CacheEntry, bool, error) {
+	var raw, updatedAt string
+	var expiresAt sql.NullInt64
+	err := r.db.Reader.QueryRowContext(
+		ctx,
+		`SELECT value, expires_at, COALESCE(updated_at, '') FROM cache WHERE key = ?`,
+		key,
+	).Scan(&raw, &expiresAt, &updatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("cache get %q: %w", key, err)
+	}
+	if expiresAt.Valid && expiresAt.Int64 > 0 && time.Now().UnixMilli() >= expiresAt.Int64 {
+		return nil, false, nil
+	}
+	var expPtr *int64
+	if expiresAt.Valid && expiresAt.Int64 > 0 {
+		v := expiresAt.Int64
+		expPtr = &v
+	}
+	return &CacheEntry{
+		Key:       key,
+		RawValue:  raw,
+		ExpiresAt: expPtr,
+		UpdatedAt: updatedAt,
+	}, true, nil
+}
+
+// GetJSON reads a cache entry and validates expiration (Unix ms). Expired entries return found=false.
+func (r *CacheRepo) GetJSON(ctx context.Context, key string, dst any) (bool, error) {
+	entry, found, err := r.GetEntry(ctx, key)
+	if err != nil || !found {
+		return found, err
+	}
+	if dst != nil {
+		if err := json.Unmarshal([]byte(entry.RawValue), dst); err != nil {
+			return false, fmt.Errorf("cache unmarshal %q: %w", key, err)
+		}
+	}
+	return true, nil
+}
+
+// PutJSON stores val in cache with an optional expiresAtMs (nil or <=0 for non-expiring).
+func (r *CacheRepo) PutJSON(ctx context.Context, key string, val any, expiresAtMs *int64) error {
+	encoded, err := json.Marshal(val)
+	if err != nil {
+		return fmt.Errorf("cache marshal %q: %w", key, err)
+	}
+	var exp sql.NullInt64
+	if expiresAtMs != nil && *expiresAtMs > 0 {
+		exp = sql.NullInt64{Int64: *expiresAtMs, Valid: true}
+	}
+	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		_, execErr := tx.ExecContext(
+			txCtx,
+			`INSERT INTO cache (key, value, expires_at, created_at, updated_at)
+			 VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+			 ON CONFLICT(key) DO UPDATE SET
+			   value = excluded.value,
+			   expires_at = excluded.expires_at,
+			   updated_at = CURRENT_TIMESTAMP`,
+			key,
+			string(encoded),
+			exp,
+		)
+		return execErr
+	})
+}
+
+// Delete removes a cache entry.
+func (r *CacheRepo) Delete(ctx context.Context, key string) error {
+	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(txCtx, `DELETE FROM cache WHERE key = ?`, key)
+		return err
+	})
+}
+
+// DeleteByPrefix deletes all cache entries whose key starts with prefix.
+func (r *CacheRepo) DeleteByPrefix(ctx context.Context, prefix string) (int64, error) {
+	if prefix == "" {
+		return 0, nil
+	}
+	var affected int64
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		escaped := escapeLikePrefix(prefix) + "%"
+		res, err := tx.ExecContext(txCtx, `DELETE FROM cache WHERE key LIKE ? ESCAPE '\'`, escaped)
+		if err != nil {
+			return err
+		}
+		n, _ := res.RowsAffected()
+		affected = n
+		return nil
+	})
+	return affected, err
+}
+
+// DeleteNodeCaches clears all node_cache_* entries except any keys explicitly listed in preserveKeys.
+func (r *CacheRepo) DeleteNodeCaches(ctx context.Context, preserveKeys map[string]struct{}) (int64, error) {
+	var affected int64
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		if len(preserveKeys) == 0 {
+			res, err := tx.ExecContext(txCtx, `DELETE FROM cache WHERE key LIKE 'node\_cache\_%' ESCAPE '\'`)
+			if err != nil {
+				return err
+			}
+			n, _ := res.RowsAffected()
+			affected = n
+			return nil
+		}
+		placeholders := make([]string, 0, len(preserveKeys))
+		args := make([]any, 0, len(preserveKeys))
+		for k := range preserveKeys {
+			placeholders = append(placeholders, "?")
+			args = append(args, k)
+		}
+		q := fmt.Sprintf(
+			`DELETE FROM cache WHERE key LIKE 'node\_cache\_%%' ESCAPE '\' AND key NOT IN (%s)`,
+			strings.Join(placeholders, ","),
+		)
+		res, err := tx.ExecContext(txCtx, q, args...)
+		if err != nil {
+			return err
+		}
+		n, _ := res.RowsAffected()
+		affected = n
+		return nil
+	})
+	return affected, err
+}
+
+// DeleteExpired removes expired rows from the cache table and returns the number of deleted rows.
+func (r *CacheRepo) DeleteExpired(ctx context.Context) (int64, error) {
+	nowMs := time.Now().UnixMilli()
+	var affected int64
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		res, err := tx.ExecContext(
+			txCtx,
+			`DELETE FROM cache WHERE expires_at IS NOT NULL AND expires_at > 0 AND expires_at <= ?`,
+			nowMs,
+		)
+		if err != nil {
+			return err
+		}
+		n, _ := res.RowsAffected()
+		affected = n
+		return nil
+	})
+	return affected, err
+}
+
+// AcquireLock attempts to acquire a named TTL lock atomically in SQLite.
+// Returns (true, nil) if acquired, or (false, nil) if another holder currently owns an unexpired lock.
+func (r *CacheRepo) AcquireLock(ctx context.Context, key string, ttl time.Duration) (bool, error) {
+	if ttl <= 0 {
+		ttl = 10 * time.Minute
+	}
+	nowMs := time.Now().UnixMilli()
+	expMs := nowMs + ttl.Milliseconds()
+	acquired := false
+
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		var existingExp sql.NullInt64
+		err := tx.QueryRowContext(txCtx, `SELECT expires_at FROM cache WHERE key = ?`, key).Scan(&existingExp)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if err == nil && (!existingExp.Valid || existingExp.Int64 <= 0 || existingExp.Int64 > nowMs) {
+			acquired = false
+			return nil
+		}
+		val, _ := json.Marshal(map[string]any{
+			"lockedAt":  time.UnixMilli(nowMs).UTC().Format(time.RFC3339),
+			"expiresAt": expMs,
+		})
+		if _, err := tx.ExecContext(
+			txCtx,
+			`INSERT INTO cache (key, value, expires_at, created_at, updated_at)
+			 VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+			 ON CONFLICT(key) DO UPDATE SET
+			   value = excluded.value,
+			   expires_at = excluded.expires_at,
+			   updated_at = CURRENT_TIMESTAMP`,
+			key,
+			string(val),
+			expMs,
+		); err != nil {
+			return err
+		}
+		acquired = true
+		return nil
+	})
+	return acquired, err
+}
+
+func escapeLikePrefix(prefix string) string {
+	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return r.Replace(prefix)
+}

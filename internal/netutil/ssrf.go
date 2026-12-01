@@ -1,0 +1,319 @@
+package netutil
+
+import (
+	"context"
+	"crypto/tls"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"strings"
+	"time"
+)
+
+var (
+	githubFetchExactHosts = map[string]struct{}{
+		"raw.githubusercontent.com":  {},
+		"github.com":                 {},
+		"gist.githubusercontent.com": {},
+		"api.github.com":             {},
+	}
+	githubFetchSuffixes = []string{
+		".githubusercontent.com",
+		".github.com",
+		".github.io",
+	}
+	cgnatPrefix     = netip.MustParsePrefix("100.64.0.0/10")
+	benchmarkPrefix = netip.MustParsePrefix("198.18.0.0/15")
+	testNet1Prefix  = netip.MustParsePrefix("192.0.2.0/24")
+	testNet2Prefix  = netip.MustParsePrefix("198.51.100.0/24")
+	testNet3Prefix  = netip.MustParsePrefix("203.0.113.0/24")
+	ietfProtoPrefix = netip.MustParsePrefix("192.0.0.0/24")
+	thisNetPrefix   = netip.MustParsePrefix("0.0.0.0/8")
+	docV6Prefix     = netip.MustParsePrefix("2001:db8::/32")
+)
+
+// URLValidator validates a destination URL before connecting.
+type URLValidator func(rawURL string) (*url.URL, error)
+
+// FetchOptions configures SafeFetch behavior.
+type FetchOptions struct {
+	Validator          URLValidator
+	Timeout            time.Duration
+	MaxRedirects       int
+	MaxBodyBytes       int64
+	InsecureSkipVerify bool
+	// AllowPrivateForTest disables SSRF private/loopback IP blocking strictly inside local unit tests.
+	AllowPrivateForTest bool
+	Transport           http.RoundTripper
+}
+
+// IsUnsafeHostname reports whether host is localhost, internal/local domain, or metadata host.
+func IsUnsafeHostname(host string) bool {
+	cleaned := strings.ToLower(strings.TrimSuffix(strings.Trim(strings.TrimSpace(host), "[]"), "."))
+	if cleaned == "" {
+		return true
+	}
+	if cleaned == "localhost" ||
+		cleaned == "metadata.google.internal" ||
+		cleaned == "metadata" ||
+		strings.HasSuffix(cleaned, ".localhost") ||
+		strings.HasSuffix(cleaned, ".local") ||
+		strings.HasSuffix(cleaned, ".internal") ||
+		strings.HasSuffix(cleaned, ".localdomain") {
+		return true
+	}
+	return false
+}
+
+// IsPrivateOrReservedIP reports whether ip falls into loopback, private, link-local, CGNAT, benchmark, multicast, or reserved ranges.
+func IsPrivateOrReservedIP(ip net.IP) bool {
+	if ip == nil {
+		return true
+	}
+	addr, ok := netip.AddrFromSlice(ip)
+	if !ok {
+		return true
+	}
+	addr = addr.Unmap()
+	if !addr.IsValid() ||
+		addr.IsUnspecified() ||
+		addr.IsLoopback() ||
+		addr.IsPrivate() ||
+		addr.IsLinkLocalUnicast() ||
+		addr.IsLinkLocalMulticast() ||
+		addr.IsMulticast() ||
+		addr.IsInterfaceLocalMulticast() {
+		return true
+	}
+	if addr.Is4() {
+		for _, pfx := range []netip.Prefix{
+			thisNetPrefix,
+			cgnatPrefix,
+			benchmarkPrefix,
+			ietfProtoPrefix,
+			testNet1Prefix,
+			testNet2Prefix,
+			testNet3Prefix,
+		} {
+			if pfx.Contains(addr) {
+				return true
+			}
+		}
+		// 240.0.0.0/4 & 255.255.255.255
+		b := addr.As4()
+		if b[0] >= 240 {
+			return true
+		}
+	} else if addr.Is6() {
+		if docV6Prefix.Contains(addr) {
+			return true
+		}
+	}
+	return false
+}
+
+// ValidatePublicNetworkURL ensures rawURL is http(s) and does not point to localhost or private/reserved IP literals.
+func ValidatePublicNetworkURL(rawURL string) (*url.URL, error) {
+	trimmed := strings.TrimSpace(rawURL)
+	if trimmed == "" {
+		return nil, fmt.Errorf("URL cannot be empty")
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil {
+		return nil, fmt.Errorf("invalid URL format: %w", err)
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return nil, fmt.Errorf("unsupported URL scheme %q (only http/https allowed)", u.Scheme)
+	}
+	host := strings.Trim(strings.TrimSpace(u.Hostname()), "[]")
+	if IsUnsafeHostname(host) {
+		return nil, fmt.Errorf("blocked internal or localhost destination: %s", host)
+	}
+	if ip := net.ParseIP(host); ip != nil && IsPrivateOrReservedIP(ip) {
+		return nil, fmt.Errorf("blocked private or reserved IP destination: %s", host)
+	}
+	return u, nil
+}
+
+// ValidatePublicFetchURL restricts external fetches to public IP literals or GitHub allowlisted hosts.
+func ValidatePublicFetchURL(rawURL string) (*url.URL, error) {
+	u, err := ValidatePublicNetworkURL(rawURL)
+	if err != nil {
+		return nil, err
+	}
+	host := strings.ToLower(strings.TrimSuffix(strings.Trim(strings.TrimSpace(u.Hostname()), "[]"), "."))
+	if ip := net.ParseIP(host); ip != nil {
+		return u, nil
+	}
+	if _, exact := githubFetchExactHosts[host]; exact {
+		return u, nil
+	}
+	for _, sfx := range githubFetchSuffixes {
+		if strings.HasSuffix(host, sfx) {
+			return u, nil
+		}
+	}
+	return nil, fmt.Errorf("host %q is not in the external fetch allowlist", host)
+}
+
+// SafeFetch executes an HTTP request while checking SSRF rules on initial URL, DNS-resolved IPs, and redirect hops (default max 3).
+func SafeFetch(ctx context.Context, req *http.Request, opts FetchOptions) (*http.Response, error) {
+	if req == nil || req.URL == nil {
+		return nil, fmt.Errorf("nil request or URL")
+	}
+	validator := opts.Validator
+	if validator == nil {
+		validator = ValidatePublicNetworkURL
+	}
+	if !opts.AllowPrivateForTest {
+		if _, err := validator(req.URL.String()); err != nil {
+			return nil, err
+		}
+	}
+	maxRedirects := opts.MaxRedirects
+	if maxRedirects <= 0 {
+		maxRedirects = 3
+	}
+	timeout := opts.Timeout
+	if timeout <= 0 {
+		timeout = 15 * time.Second
+	}
+
+	transport := opts.Transport
+	if transport == nil {
+		baseDialer := &net.Dialer{Timeout: timeout}
+		tr := &http.Transport{
+			Proxy: nil,
+			TLSClientConfig: &tls.Config{
+				InsecureSkipVerify: opts.InsecureSkipVerify,
+			},
+		}
+		if opts.AllowPrivateForTest {
+			tr.DialContext = baseDialer.DialContext
+		} else {
+			tr.DialContext = func(dialCtx context.Context, network, addr string) (net.Conn, error) {
+				host, port, err := net.SplitHostPort(addr)
+				if err != nil {
+					return nil, err
+				}
+				cleanHost := strings.Trim(strings.TrimSpace(host), "[]")
+				if IsUnsafeHostname(cleanHost) {
+					return nil, fmt.Errorf("blocked internal destination: %s", cleanHost)
+				}
+				if ip := net.ParseIP(cleanHost); ip != nil {
+					if IsPrivateOrReservedIP(ip) {
+						return nil, fmt.Errorf("blocked private or reserved IP: %s", cleanHost)
+					}
+					return baseDialer.DialContext(dialCtx, network, addr)
+				}
+				ips, err := net.DefaultResolver.LookupIP(dialCtx, "ip", cleanHost)
+				if err != nil || len(ips) == 0 {
+					if err != nil {
+						return nil, err
+					}
+					return nil, fmt.Errorf("DNS resolution returned no IPs for %s", cleanHost)
+				}
+				var chosen net.IP
+				for _, ip := range ips {
+					if IsPrivateOrReservedIP(ip) {
+						return nil, fmt.Errorf("DNS resolved %s to private/reserved IP %s", cleanHost, ip.String())
+					}
+					if chosen == nil {
+						chosen = ip
+					}
+				}
+				return baseDialer.DialContext(dialCtx, network, net.JoinHostPort(chosen.String(), port))
+			}
+		}
+		transport = tr
+	}
+
+	client := &http.Client{
+		Transport: transport,
+		Timeout:   timeout,
+		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+
+	currReq := req.Clone(ctx)
+	for hop := 0; ; hop++ {
+		resp, err := client.Do(currReq)
+		if err != nil {
+			return nil, err
+		}
+		if !isRedirectStatus(resp.StatusCode) {
+			return resp, nil
+		}
+		loc := strings.TrimSpace(resp.Header.Get("Location"))
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		_ = resp.Body.Close()
+
+		if loc == "" {
+			return nil, fmt.Errorf("redirect response (%d) missing Location header", resp.StatusCode)
+		}
+		if hop >= maxRedirects {
+			return nil, fmt.Errorf("too many redirects (max %d)", maxRedirects)
+		}
+		targetURL, err := currReq.URL.Parse(loc)
+		if err != nil {
+			return nil, fmt.Errorf("invalid redirect Location %q: %w", loc, err)
+		}
+		if !opts.AllowPrivateForTest {
+			if _, err := validator(targetURL.String()); err != nil {
+				return nil, fmt.Errorf("redirect target rejected: %w", err)
+			}
+		}
+
+		nextMethod := currReq.Method
+		if resp.StatusCode == http.StatusMovedPermanently ||
+			resp.StatusCode == http.StatusFound ||
+			resp.StatusCode == http.StatusSeeOther {
+			if nextMethod != http.MethodGet && nextMethod != http.MethodHead {
+				nextMethod = http.MethodGet
+			}
+		}
+		nextReq, err := http.NewRequestWithContext(ctx, nextMethod, targetURL.String(), nil)
+		if err != nil {
+			return nil, err
+		}
+		for k, vals := range req.Header {
+			if strings.EqualFold(k, "Host") {
+				continue
+			}
+			for _, v := range vals {
+				nextReq.Header.Add(k, v)
+			}
+		}
+		currReq = nextReq
+	}
+}
+
+func isRedirectStatus(code int) bool {
+	return code == http.StatusMovedPermanently ||
+		code == http.StatusFound ||
+		code == http.StatusSeeOther ||
+		code == http.StatusTemporaryRedirect ||
+		code == http.StatusPermanentRedirect
+}
+
+// RedactURL strips credentials and masks sensitive query values for safe logging.
+func RedactURL(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return "[invalid-url]"
+	}
+	u.User = nil
+	if u.RawQuery != "" {
+		q := u.Query()
+		for k := range q {
+			q.Set(k, "***")
+		}
+		u.RawQuery = q.Encode()
+	}
+	return u.String()
+}

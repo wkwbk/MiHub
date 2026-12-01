@@ -1,0 +1,192 @@
+package notify
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+)
+
+// EventFlags toggles each alert category.
+type EventFlags struct {
+	WorkerOffline bool `json:"workerOffline"`
+	CoreError     bool `json:"coreError"`
+	CertExpiring  bool `json:"certExpiring"`
+	QuotaWarning  bool `json:"quotaWarning"`
+	MaxIPAlert    bool `json:"maxIpAlert"`
+}
+
+// Config stores notification channel settings in Master Agent state.
+type Config struct {
+	Enabled          bool       `json:"enabled"`
+	TelegramBotToken string     `json:"telegramBotToken,omitempty"`
+	TelegramChatID   string     `json:"telegramChatId,omitempty"`
+	WebhookURL       string     `json:"webhookUrl,omitempty"`
+	WebhookSecret    string     `json:"webhookSecret,omitempty"`
+	Events           EventFlags `json:"events"`
+}
+
+// DefaultConfig returns sensible default event toggles (notification disabled until configured).
+func DefaultConfig() Config {
+	return Config{
+		Enabled: false,
+		Events: EventFlags{
+			WorkerOffline: true,
+			CoreError:     true,
+			CertExpiring:  true,
+			QuotaWarning:  true,
+			MaxIPAlert:    true,
+		},
+	}
+}
+
+// Notifier dispatches rate-limited operational alerts to Telegram and Webhook endpoints.
+type Notifier struct {
+	mu              sync.Mutex
+	cooldown        time.Duration
+	lastSent        map[string]time.Time
+	client          *http.Client
+	telegramBaseURL string
+}
+
+// NewNotifier creates a Notifier with 30-minute per-event cooldown deduplication.
+func NewNotifier() *Notifier {
+	return &Notifier{
+		cooldown:        30 * time.Minute,
+		lastSent:        make(map[string]time.Time),
+		client:          &http.Client{Timeout: 10 * time.Second},
+		telegramBaseURL: "https://api.telegram.org",
+	}
+}
+
+func (n *Notifier) shouldDeliverEvent(cfg *Config, eventType string) bool {
+	if cfg == nil || !cfg.Enabled {
+		return false
+	}
+	switch eventType {
+	case "worker_offline":
+		return cfg.Events.WorkerOffline
+	case "core_error":
+		return cfg.Events.CoreError
+	case "cert_expiring":
+		return cfg.Events.CertExpiring
+	case "quota_warning":
+		return cfg.Events.QuotaWarning
+	case "max_ip_alert":
+		return cfg.Events.MaxIPAlert
+	case "test":
+		return true
+	default:
+		return true
+	}
+}
+
+// Send dispatches an alert if enabled, subscribed, and outside the cooldown window for eventKey.
+func (n *Notifier) Send(ctx context.Context, cfg *Config, eventKey, eventType, title, body string) error {
+	if !n.shouldDeliverEvent(cfg, eventType) {
+		return nil
+	}
+	if eventKey != "" {
+		now := time.Now()
+		n.mu.Lock()
+		prev, ok := n.lastSent[eventKey]
+		if ok && now.Sub(prev) < n.cooldown {
+			n.mu.Unlock()
+			return nil
+		}
+		n.lastSent[eventKey] = now
+		n.mu.Unlock()
+	}
+	return n.deliver(ctx, cfg, eventType, title, body)
+}
+
+// SendTest immediately sends a test notification ignoring cooldown and master Enabled flag.
+func (n *Notifier) SendTest(ctx context.Context, cfg *Config) error {
+	if cfg == nil {
+		return fmt.Errorf("未配置任何通知渠道")
+	}
+	return n.deliver(ctx, cfg, "test", "MiSub Agent 测试通知", "如果你收到此消息，说明 Master Agent 告警通知通道配置正确。")
+}
+
+func (n *Notifier) deliver(ctx context.Context, cfg *Config, eventType, title, body string) error {
+	hasTG := strings.TrimSpace(cfg.TelegramBotToken) != "" && strings.TrimSpace(cfg.TelegramChatID) != ""
+	hasWebhook := strings.TrimSpace(cfg.WebhookURL) != ""
+	if !hasTG && !hasWebhook {
+		return fmt.Errorf("请至少填写 Telegram Bot Token/Chat ID 或 Webhook URL")
+	}
+
+	var errs []string
+	if hasTG {
+		if err := n.sendTelegram(ctx, cfg.TelegramBotToken, cfg.TelegramChatID, title, body); err != nil {
+			errs = append(errs, "Telegram: "+err.Error())
+		}
+	}
+	if hasWebhook {
+		if err := n.sendWebhook(ctx, cfg.WebhookURL, cfg.WebhookSecret, eventType, title, body); err != nil {
+			errs = append(errs, "Webhook: "+err.Error())
+		}
+	}
+	if len(errs) > 0 {
+		return fmt.Errorf("%s", strings.Join(errs, "; "))
+	}
+	return nil
+}
+
+func (n *Notifier) sendTelegram(ctx context.Context, token, chatID, title, body string) error {
+	base := strings.TrimRight(strings.TrimSpace(n.telegramBaseURL), "/")
+	if base == "" {
+		base = "https://api.telegram.org"
+	}
+	endpoint := fmt.Sprintf("%s/bot%s/sendMessage", base, url.PathEscape(strings.TrimSpace(token)))
+	payload, _ := json.Marshal(map[string]any{
+		"chat_id":                  strings.TrimSpace(chatID),
+		"text":                     fmt.Sprintf("【%s】\n%s", title, body),
+		"disable_web_page_preview": true,
+	})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := n.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	return nil
+}
+
+func (n *Notifier) sendWebhook(ctx context.Context, rawURL, secret, eventType, title, body string) error {
+	payload, _ := json.Marshal(map[string]any{
+		"source":    "misub-master-agent",
+		"event":     eventType,
+		"title":     title,
+		"message":   body,
+		"timestamp": time.Now().UTC().Format(time.RFC3339),
+	})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSpace(rawURL), bytes.NewReader(payload))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if strings.TrimSpace(secret) != "" {
+		req.Header.Set("X-MiSub-Secret", strings.TrimSpace(secret))
+	}
+	resp, err := n.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	return nil
+}

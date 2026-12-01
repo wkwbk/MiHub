@@ -1,0 +1,232 @@
+package cron_test
+
+import (
+	"context"
+	"database/sql"
+	"encoding/base64"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/misub/misub/internal/cron"
+	"github.com/misub/misub/internal/db"
+	"github.com/misub/misub/internal/repo"
+)
+
+func setupCronTestEnv(t *testing.T) (*cron.Scheduler, *db.DB, *repo.SettingsRepo, *repo.CacheRepo, *repo.DataRepo, *repo.AccessLogRepo, *repo.ErrorReportRepo) {
+	t.Helper()
+	database, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "misub.db"))
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+
+	settings := repo.NewSettingsRepo(database)
+	cache := repo.NewCacheRepo(database)
+	data := repo.NewDataRepo(database)
+	logs := repo.NewAccessLogRepo(database)
+	errs := repo.NewErrorReportRepo(database)
+
+	sched := cron.NewScheduler(cron.Deps{
+		DB:           database,
+		Settings:     settings,
+		Cache:        cache,
+		Data:         data,
+		AccessLogs:   logs,
+		ErrorReports: errs,
+	})
+	return sched, database, settings, cache, data, logs, errs
+}
+
+func TestShouldRunSlot(t *testing.T) {
+	cases := []struct {
+		t      time.Time
+		subs   bool
+		backup bool
+		maint  bool
+	}{
+		{time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), true, false, false},
+		{time.Date(2026, 12, 1, 6, 0, 0, 0, time.UTC), true, false, false},
+		{time.Date(2026, 12, 1, 2, 0, 0, 0, time.UTC), false, true, false},
+		{time.Date(2026, 12, 1, 3, 30, 0, 0, time.UTC), false, false, true},
+		{time.Date(2026, 12, 1, 1, 15, 0, 0, time.UTC), false, false, false},
+		{time.Date(2026, 12, 1, 3, 0, 0, 0, time.UTC), false, false, false},
+	}
+	for _, tc := range cases {
+		s, b, m := cron.ShouldRunSlot(tc.t)
+		if s != tc.subs || b != tc.backup || m != tc.maint {
+			t.Fatalf("ShouldRunSlot(%s) = (%v,%v,%v), want (%v,%v,%v)", tc.t.Format(time.RFC3339), s, b, m, tc.subs, tc.backup, tc.maint)
+		}
+	}
+}
+
+func TestRunMaintenancePruneOptimizeAndThrottle(t *testing.T) {
+	ctx := context.Background()
+	sched, database, _, cache, _, _, _ := setupCronTestEnv(t)
+
+	nowMs := time.Now().UnixMilli()
+	expiredAt := nowMs - 60_000
+	futureAt := nowMs + 3_600_000
+	if err := cache.PutJSON(ctx, "exp_1", map[string]any{"x": 1}, &expiredAt); err != nil {
+		t.Fatalf("PutJSON expired: %v", err)
+	}
+	if err := cache.PutJSON(ctx, "live_1", map[string]any{"x": 2}, &futureAt); err != nil {
+		t.Fatalf("PutJSON live: %v", err)
+	}
+
+	// Seed 205 recent access logs + 1 stale (>30d) access log, and 105 error reports directly via SQL.
+	staleTS := time.Now().Add(-35 * 24 * time.Hour).UnixMilli()
+	if err := database.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		if _, err := tx.ExecContext(txCtx, `INSERT INTO access_logs (id, timestamp, data) VALUES ('stale_log', ?, '{}')`, staleTS); err != nil {
+			return err
+		}
+		for i := 0; i < 205; i++ {
+			if _, err := tx.ExecContext(txCtx, `INSERT INTO access_logs (id, timestamp, data) VALUES (?, ?, '{}')`, fmt.Sprintf("log_%d", i), nowMs+int64(i)); err != nil {
+				return err
+			}
+		}
+		for i := 0; i < 105; i++ {
+			if _, err := tx.ExecContext(txCtx, `INSERT INTO error_reports (id, timestamp, data) VALUES (?, ?, '{}')`, fmt.Sprintf("err_%d", i), nowMs+int64(i)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("seed logs/errors: %v", err)
+	}
+
+	res, err := sched.RunMaintenance(ctx, false)
+	if err != nil {
+		t.Fatalf("RunMaintenance failed: %v", err)
+	}
+	if res["skipped"] != false || res["optimized"] != true {
+		t.Fatalf("unexpected maintenance result: %#v", res)
+	}
+	if _, found, _ := cache.GetEntry(ctx, "exp_1"); found {
+		t.Fatalf("expected exp_1 deleted")
+	}
+	if _, found, _ := cache.GetEntry(ctx, "live_1"); !found {
+		t.Fatalf("expected live_1 preserved")
+	}
+
+	var logCnt, errCnt int
+	_ = database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM access_logs`).Scan(&logCnt)
+	_ = database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM error_reports`).Scan(&errCnt)
+	if logCnt != 200 {
+		t.Fatalf("expected access_logs pruned to 200, got %d", logCnt)
+	}
+	if errCnt != 100 {
+		t.Fatalf("expected error_reports pruned to 100, got %d", errCnt)
+	}
+
+	// Second non-forced run within 6h must be throttled.
+	res2, err := sched.RunMaintenance(ctx, false)
+	if err != nil {
+		t.Fatalf("RunMaintenance 2nd call: %v", err)
+	}
+	if res2["skipped"] != true || res2["reason"] != "throttled" {
+		t.Fatalf("expected throttled second call, got %#v", res2)
+	}
+
+	// Forced run bypasses throttle.
+	res3, err := sched.RunMaintenance(ctx, true)
+	if err != nil {
+		t.Fatalf("RunMaintenance forced call: %v", err)
+	}
+	if res3["skipped"] != false || res3["forced"] != true {
+		t.Fatalf("expected forced bypass, got %#v", res3)
+	}
+}
+
+func TestRunSubscriptionsAndStartStop(t *testing.T) {
+	ctx := context.Background()
+	sched, _, settings, _, data, _, _ := setupCronTestEnv(t)
+	sched.ConfigureNetworkTestHooks(true, nil)
+
+	var rotateCalled atomic.Int32
+	var notifyCalled atomic.Int32
+	sched.ConfigureHooks(
+		func(ctx context.Context, force bool, source string) (map[string]any, int) {
+			rotateCalled.Add(1)
+			return map[string]any{"success": true, "data": map[string]any{"rotated": true}}, http.StatusOK
+		},
+		func(ctx context.Context, botToken, chatID, htmlText string) bool {
+			notifyCalled.Add(1)
+			return true
+		},
+	)
+
+	upSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, base64.StdEncoding.EncodeToString([]byte("trojan://p@1.1.1.1:443#CronNode")))
+	}))
+	defer upSrv.Close()
+
+	// Configure settings with due tokenAutoRotate + notification creds.
+	oldRotated := time.Now().Add(-72 * time.Hour).UTC().Format(time.RFC3339)
+	if err := settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
+		"botToken": "123:abc",
+		"chatId":   "999",
+		"tokenAutoRotate": map[string]any{
+			"enabled":       true,
+			"intervalDays":  2,
+			"lastRotatedAt": oldRotated,
+		},
+	}); err != nil {
+		t.Fatalf("PutJSON settings: %v", err)
+	}
+
+	if err := data.PutMisub(ctx, map[string]any{
+		"id":      "sub-auto",
+		"name":    "AutoSub",
+		"url":     upSrv.URL + "/s1",
+		"enabled": true,
+	}); err != nil {
+		t.Fatalf("PutMisub auto: %v", err)
+	}
+	if err := data.PutMisub(ctx, map[string]any{
+		"id":         "sub-noauto",
+		"name":       "NoAutoSub",
+		"url":        upSrv.URL + "/s2",
+		"enabled":    true,
+		"autoUpdate": false,
+	}); err != nil {
+		t.Fatalf("PutMisub noauto: %v", err)
+	}
+
+	sched.Start(ctx)
+	res, err := sched.RunSubscriptions(ctx, false)
+	if err != nil {
+		t.Fatalf("RunSubscriptions: %v", err)
+	}
+	if res["total"] != 1 || res["refreshed"] != 1 || res["skipped"] != 1 || res["tokenRotated"] != true {
+		t.Fatalf("unexpected RunSubscriptions summary: %#v", res)
+	}
+	if rotateCalled.Load() != 1 || notifyCalled.Load() != 1 {
+		t.Fatalf("expected rotate=1 & notify=1, got rotate=%d notify=%d", rotateCalled.Load(), notifyCalled.Load())
+	}
+
+	// Verify configVersion remained untouched (1).
+	sub, table, err := data.GetMisubByID(ctx, "sub-auto")
+	if err != nil || table == "" {
+		t.Fatalf("GetMisubByID: table=%q err=%v", table, err)
+	}
+	if ver, _ := repo.ToInt64(sub["configVersion"]); ver > 1 {
+		t.Fatalf("expected configVersion preserved (<=1), got %d", ver)
+	}
+
+	done := make(chan struct{})
+	go func() {
+		sched.Stop()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Scheduler.Stop timed out")
+	}
+}

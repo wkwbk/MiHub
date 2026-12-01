@@ -1,0 +1,2256 @@
+{
+  "schemaVersion": 1,
+  "generator": "scripts/export-golden-fixtures.ts",
+  "coreVersion": "2.9.3",
+  "category": "uri-parse-serialize",
+  "caseCount": 49,
+  "cases": [
+    {
+      "id": "vless-reality-vision",
+      "description": "VLESS TCP Reality + Vision + ML-KEM-768 + ML-DSA-65",
+      "protocol": "vless",
+      "input": "vless://22222222-2222-4222-8222-222222222222@vless.example.com:443?encryption=none&flow=xtls-rprx-vision&security=reality&sni=www.apple.com&fp=chrome&pbk=publicKeyVal&sid=abcd&spx=%2F&pqv=mldsa65Val&type=tcp#%F0%9F%87%AD%F0%9F%87%B0%20HK%20Reality",
+      "expected": {
+        "parsedIR": {
+          "name": "🇭🇰 HK Reality",
+          "protocol": "vless",
+          "server": "vless.example.com",
+          "port": 443,
+          "auth": {
+            "uuid": "22222222-2222-4222-8222-222222222222",
+            "flow": "xtls-rprx-vision"
+          },
+          "transport": {
+            "type": "tcp"
+          },
+          "tls": {
+            "enabled": true,
+            "security": "reality",
+            "sni": "www.apple.com",
+            "clientFingerprint": "chrome",
+            "reality": {
+              "publicKey": "publicKeyVal",
+              "shortId": "abcd",
+              "spiderX": "/"
+            }
+          },
+          "metadata": {
+            "region": "香港",
+            "flag": "🇭🇰",
+            "cleanName": "HK Reality",
+            "tags": [],
+            "originalName": "🇭🇰 HK Reality",
+            "multiplier": 1
+          },
+          "sourceUrl": "vless://22222222-2222-4222-8222-222222222222@vless.example.com:443?encryption=none&flow=xtls-rprx-vision&security=reality&sni=www.apple.com&fp=chrome&pbk=publicKeyVal&sid=abcd&spx=%2F&pqv=mldsa65Val&type=tcp#%F0%9F%87%AD%F0%9F%87%B0%20HK%20Reality"
+        },
+        "serializedUrl": "vless://22222222-2222-4222-8222-222222222222@vless.example.com:443?encryption=none&security=reality&pbk=publicKeyVal&sid=abcd&spx=%2F&flow=xtls-rprx-vision&sni=www.apple.com&fp=chrome#%F0%9F%87%AD%F0%9F%87%B0%20HK%20Reality",
+        "clashProxy": {
+          "name": "🇭🇰 HK Reality",
+          "type": "vless",
+          "server": "vless.example.com",
+          "port": 443,
+          "uuid": "22222222-2222-4222-8222-222222222222",
+          "flow": "xtls-rprx-vision",
+          "tls": true,
+          "servername": "www.apple.com",
+          "sni": "www.apple.com",
+          "client-fingerprint": "chrome",
+          "reality-opts": {
+            "public-key": "publicKeyVal",
+            "short-id": "abcd",
+            "spider-x": "/"
+          }
+        }
+      }
+    },
+    {
+      "id": "vless-ws-tls-ech",
+      "description": "VLESS WS + TLS + ECH config",
+      "protocol": "vless",
+      "input": "vless://22222222-2222-4222-8222-222222222223@ws.example.com:443?encryption=none&type=ws&path=%2Fvless&host=cdn.example.com&security=tls&sni=ws.example.com&alpn=h2%2Chttp%2F1.1&ech=cloudflare-ech.com%2Bhttps%3A%2F%2F1.1.1.1%2Fdns-query#VLESS-WS-ECH",
+      "expected": {
+        "parsedIR": {
+          "name": "VLESS-WS-ECH",
+          "protocol": "vless",
+          "server": "ws.example.com",
+          "port": 443,
+          "auth": {
+            "uuid": "22222222-2222-4222-8222-222222222223"
+          },
+          "transport": {
+            "type": "ws",
+            "path": "/vless",
+            "host": "cdn.example.com",
+            "headers": {
+              "Host": "cdn.example.com"
+            }
+          },
+          "tls": {
+            "enabled": true,
+            "security": "tls",
+            "sni": "ws.example.com",
+            "alpn": [
+              "h2",
+              "http/1.1"
+            ],
+            "ech": {
+              "enabled": true,
+              "queryServerName": "cloudflare-ech.com"
+            }
+          },
+          "metadata": {
+            "region": "其他",
+            "flag": "🌍",
+            "cleanName": "VLESS-WS-ECH",
+            "tags": [],
+            "originalName": "VLESS-WS-ECH",
+            "multiplier": 1
+          },
+          "sourceUrl": "vless://22222222-2222-4222-8222-222222222223@ws.example.com:443?encryption=none&type=ws&path=%2Fvless&host=cdn.example.com&security=tls&sni=ws.example.com&alpn=h2%2Chttp%2F1.1&ech=cloudflare-ech.com%2Bhttps%3A%2F%2F1.1.1.1%2Fdns-query#VLESS-WS-ECH"
+        },
+        "serializedUrl": "vless://22222222-2222-4222-8222-222222222223@ws.example.com:443?encryption=none&type=ws&path=%2Fvless&host=cdn.example.com&security=tls&sni=ws.example.com&alpn=h2%2Chttp%2F1.1&ech=cloudflare-ech.com#VLESS-WS-ECH",
+        "clashProxy": {
+          "name": "VLESS-WS-ECH",
+          "type": "vless",
+          "server": "ws.example.com",
+          "port": 443,
+          "uuid": "22222222-2222-4222-8222-222222222223",
+          "network": "ws",
+          "ws-opts": {
+            "path": "/vless",
+            "headers": {
+              "Host": "cdn.example.com"
+            }
+          },
+          "tls": true,
+          "servername": "ws.example.com",
+          "sni": "ws.example.com",
+          "alpn": [
+            "h2",
+            "http/1.1"
+          ],
+          "ech-opts": {
+            "enable": true,
+            "query-server-name": "cloudflare-ech.com"
+          }
+        }
+      }
+    },
+    {
+      "id": "vless-grpc-reality",
+      "description": "VLESS gRPC + Reality + gun mode",
+      "protocol": "vless",
+      "input": "vless://22222222-2222-4222-8222-222222222224@grpc.example.com:443?encryption=none&type=grpc&serviceName=update&mode=gun&security=reality&sni=www.example.com&fp=chrome&pbk=pubKeyGrpc&sid=1234#VLESS-gRPC",
+      "expected": {
+        "parsedIR": {
+          "name": "VLESS-gRPC",
+          "protocol": "vless",
+          "server": "grpc.example.com",
+          "port": 443,
+          "auth": {
+            "uuid": "22222222-2222-4222-8222-222222222224"
+          },
+          "transport": {
+            "type": "grpc",
+            "serviceName": "update",
+            "mode": "gun"
+          },
+          "tls": {
+            "enabled": true,
+            "security": "reality",
+            "sni": "www.example.com",
+            "clientFingerprint": "chrome",
+            "reality": {
+              "publicKey": "pubKeyGrpc",
+              "shortId": "1234"
+            }
+          },
+          "metadata": {
+            "region": "其他",
+            "flag": "🌍",
+            "cleanName": "VLESS-gRPC",
+            "tags": [],
+            "originalName": "VLESS-gRPC",
+            "multiplier": 1
+          },
+          "sourceUrl": "vless://22222222-2222-4222-8222-222222222224@grpc.example.com:443?encryption=none&type=grpc&serviceName=update&mode=gun&security=reality&sni=www.example.com&fp=chrome&pbk=pubKeyGrpc&sid=1234#VLESS-gRPC"
+        },
+        "serializedUrl": "vless://22222222-2222-4222-8222-222222222224@grpc.example.com:443?encryption=none&type=grpc&serviceName=update&mode=gun&security=reality&pbk=pubKeyGrpc&sid=1234&sni=www.example.com&fp=chrome#VLESS-gRPC",
+        "clashProxy": {
+          "name": "VLESS-gRPC",
+          "type": "vless",
+          "server": "grpc.example.com",
+          "port": 443,
+          "uuid": "22222222-2222-4222-8222-222222222224",
+          "network": "grpc",
+          "grpc-opts": {
+            "grpc-service-name": "update",
+            "grpc-mode": "gun"
+          },
+          "tls": true,
+          "servername": "www.example.com",
+          "sni": "www.example.com",
+          "client-fingerprint": "chrome",
+          "reality-opts": {
+            "public-key": "pubKeyGrpc",
+            "short-id": "1234"
+          }
+        }
+      }
+    },
+    {
+      "id": "vless-xhttp-full-extra",
+      "description": "VLESS XHTTP packet-up with full extra & downloadSettings Reality",
+      "protocol": "vless",
+      "input": "vless://22222222-2222-4222-8222-222222222225@xhttp.example.com:443?encryption=none&type=xhttp&mode=packet-up&path=%2Fxhttp&host=xhttp.example.com&security=reality&sni=up.example.com&fp=chrome&pbk=upstreamKey&extra=%7B%22xPaddingBytes%22%3A%22100-1000%22%2C%22noGRPCHeader%22%3Afalse%2C%22noSSEHeader%22%3Atrue%2C%22scMaxEachPostBytes%22%3A1000000%2C%22scMinPostsIntervalMs%22%3A%2210-50%22%2C%22scMaxBufferedPosts%22%3A30%2C%22scStreamUpServerSecs%22%3A%2220-80%22%2C%22xPaddingObfsMode%22%3Atrue%2C%22xPaddingKey%22%3A%22x-pad%22%2C%22xPaddingHeader%22%3A%22X-Custom-Pad%22%2C%22xPaddingPlacement%22%3A%22header%22%2C%22xPaddingMethod%22%3A%22repeat-x%22%2C%22uplinkHTTPMethod%22%3A%22POST%22%2C%22sessionIDPlacement%22%3A%22query%22%2C%22sessionIDKey%22%3A%22sid%22%2C%22seqPlacement%22%3A%22path%22%2C%22seqKey%22%3A%22seq%22%2C%22uplinkDataPlacement%22%3A%22body%22%2C%22uplinkDataKey%22%3A%22data%22%2C%22uplinkChunkSize%22%3A4096%2C%22headers%22%3A%7B%22Host%22%3A%22cdn.example.com%22%2C%22User-Agent%22%3A%22CustomUA%2F1.0%22%7D%2C%22xmux%22%3A%7B%22maxConcurrency%22%3A%2216-32%22%2C%22maxConnections%22%3A0%2C%22cMaxReuseTimes%22%3A%2264-128%22%2C%22hMaxRequestTimes%22%3A%22800-900%22%2C%22hMaxReusableSecs%22%3A%221800-3000%22%2C%22hKeepAlivePeriod%22%3A60%7D%2C%22downloadSettings%22%3A%7B%22address%22%3A%22dl.example.com%22%2C%22port%22%3A443%2C%22network%22%3A%22xhttp%22%2C%22security%22%3A%22reality%22%2C%22xhttpSettings%22%3A%7B%22path%22%3A%22%2Fdl-xhttp%22%2C%22host%22%3A%22dl-host.example.com%22%2C%22mode%22%3A%22stream-one%22%7D%2C%22realitySettings%22%3A%7B%22serverName%22%3A%22dl.sni.example.com%22%2C%22fingerprint%22%3A%22chrome%22%2C%22publicKey%22%3A%22dlPubKey123%22%2C%22shortId%22%3A%22abcd1234%22%2C%22spiderX%22%3A%22%2Fdl%22%7D%7D%7D#VLESS-XHTTP-Full",
+      "expected": {
+        "parsedIR": {
+          "name": "VLESS-XHTTP-Full",
+          "protocol": "vless",
+          "server": "xhttp.example.com",
+          "port": 443,
+          "auth": {
+            "uuid": "22222222-2222-4222-8222-222222222225"
+          },
+          "transport": {
+            "type": "xhttp",
+            "path": "/xhttp",
+            "host": "xhttp.example.com",
+            "headers": {
+              "User-Agent": "CustomUA/1.0",
+              "Host": "xhttp.example.com"
+            },
+            "mode": "packet-up",
+            "xhttpOpts": {
+              "path": "/xhttp",
+              "host": "xhttp.example.com",
+              "headers": {
+                "User-Agent": "CustomUA/1.0",
+                "Host": "xhttp.example.com"
+              },
+              "mode": "packet-up",
+              "x-padding-bytes": "100-1000",
+              "x-padding-obfs-mode": true,
+              "x-padding-key": "x-pad",
+              "x-padding-header": "X-Custom-Pad",
+              "x-padding-placement": "header",
+              "x-padding-method": "repeat-x",
+              "uplink-http-method": "POST",
+              "session-placement": "query",
+              "session-key": "sid",
+              "seq-placement": "path",
+              "seq-key": "seq",
+              "uplink-data-placement": "body",
+              "uplink-data-key": "data",
+              "uplink-chunk-size": "4096",
+              "sc-max-each-post-bytes": "1000000",
+              "sc-min-posts-interval-ms": "10-50",
+              "reuse-settings": {
+                "max-connections": "0",
+                "max-concurrency": "16-32",
+                "c-max-reuse-times": "64-128",
+                "h-max-request-times": "800-900",
+                "h-max-reusable-secs": "1800-3000",
+                "h-keep-alive-period": 60
+              },
+              "download-settings": {
+                "server": "dl.example.com",
+                "port": 443,
+                "tls": true,
+                "servername": "dl.sni.example.com",
+                "client-fingerprint": "chrome",
+                "reality-opts": {
+                  "public-key": "dlPubKey123",
+                  "short-id": "abcd1234"
+                },
+                "path": "/dl-xhttp",
+                "host": "dl-host.example.com",
+                "alpn": [],
+                "skip-cert-verify": false
+              }
+            }
+          },
+          "tls": {
+            "enabled": true,
+            "security": "reality",
+            "sni": "up.example.com",
+            "clientFingerprint": "chrome",
+            "reality": {
+              "publicKey": "upstreamKey"
+            }
+          },
+          "metadata": {
+            "region": "其他",
+            "flag": "🌍",
+            "cleanName": "VLESS-XHTTP-Full",
+            "tags": [],
+            "originalName": "VLESS-XHTTP-Full",
+            "multiplier": 1
+          },
+          "sourceUrl": "vless://22222222-2222-4222-8222-222222222225@xhttp.example.com:443?encryption=none&type=xhttp&mode=packet-up&path=%2Fxhttp&host=xhttp.example.com&security=reality&sni=up.example.com&fp=chrome&pbk=upstreamKey&extra=%7B%22xPaddingBytes%22%3A%22100-1000%22%2C%22noGRPCHeader%22%3Afalse%2C%22noSSEHeader%22%3Atrue%2C%22scMaxEachPostBytes%22%3A1000000%2C%22scMinPostsIntervalMs%22%3A%2210-50%22%2C%22scMaxBufferedPosts%22%3A30%2C%22scStreamUpServerSecs%22%3A%2220-80%22%2C%22xPaddingObfsMode%22%3Atrue%2C%22xPaddingKey%22%3A%22x-pad%22%2C%22xPaddingHeader%22%3A%22X-Custom-Pad%22%2C%22xPaddingPlacement%22%3A%22header%22%2C%22xPaddingMethod%22%3A%22repeat-x%22%2C%22uplinkHTTPMethod%22%3A%22POST%22%2C%22sessionIDPlacement%22%3A%22query%22%2C%22sessionIDKey%22%3A%22sid%22%2C%22seqPlacement%22%3A%22path%22%2C%22seqKey%22%3A%22seq%22%2C%22uplinkDataPlacement%22%3A%22body%22%2C%22uplinkDataKey%22%3A%22data%22%2C%22uplinkChunkSize%22%3A4096%2C%22headers%22%3A%7B%22Host%22%3A%22cdn.example.com%22%2C%22User-Agent%22%3A%22CustomUA%2F1.0%22%7D%2C%22xmux%22%3A%7B%22maxConcurrency%22%3A%2216-32%22%2C%22maxConnections%22%3A0%2C%22cMaxReuseTimes%22%3A%2264-128%22%2C%22hMaxRequestTimes%22%3A%22800-900%22%2C%22hMaxReusableSecs%22%3A%221800-3000%22%2C%22hKeepAlivePeriod%22%3A60%7D%2C%22downloadSettings%22%3A%7B%22address%22%3A%22dl.example.com%22%2C%22port%22%3A443%2C%22network%22%3A%22xhttp%22%2C%22security%22%3A%22reality%22%2C%22xhttpSettings%22%3A%7B%22path%22%3A%22%2Fdl-xhttp%22%2C%22host%22%3A%22dl-host.example.com%22%2C%22mode%22%3A%22stream-one%22%7D%2C%22realitySettings%22%3A%7B%22serverName%22%3A%22dl.sni.example.com%22%2C%22fingerprint%22%3A%22chrome%22%2C%22publicKey%22%3A%22dlPubKey123%22%2C%22shortId%22%3A%22abcd1234%22%2C%22spiderX%22%3A%22%2Fdl%22%7D%7D%7D#VLESS-XHTTP-Full"
+        },
+        "serializedUrl": "vless://22222222-2222-4222-8222-222222222225@xhttp.example.com:443?encryption=none&type=xhttp&path=%2Fxhttp&host=xhttp.example.com&mode=packet-up&extra=%7B%22xPaddingBytes%22%3A%22100-1000%22%2C%22xPaddingObfsMode%22%3Atrue%2C%22xPaddingKey%22%3A%22x-pad%22%2C%22xPaddingHeader%22%3A%22X-Custom-Pad%22%2C%22xPaddingPlacement%22%3A%22header%22%2C%22xPaddingMethod%22%3A%22repeat-x%22%2C%22uplinkHTTPMethod%22%3A%22POST%22%2C%22sessionIDPlacement%22%3A%22query%22%2C%22sessionIDKey%22%3A%22sid%22%2C%22seqPlacement%22%3A%22path%22%2C%22seqKey%22%3A%22seq%22%2C%22uplinkDataPlacement%22%3A%22body%22%2C%22uplinkDataKey%22%3A%22data%22%2C%22uplinkChunkSize%22%3A%224096%22%2C%22scMaxEachPostBytes%22%3A%221000000%22%2C%22scMinPostsIntervalMs%22%3A%2210-50%22%2C%22headers%22%3A%7B%22User-Agent%22%3A%22CustomUA%2F1.0%22%7D%2C%22xmux%22%3A%7B%22maxConnections%22%3A%220%22%2C%22maxConcurrency%22%3A%2216-32%22%2C%22cMaxReuseTimes%22%3A%2264-128%22%2C%22hMaxRequestTimes%22%3A%22800-900%22%2C%22hMaxReusableSecs%22%3A%221800-3000%22%2C%22hKeepAlivePeriod%22%3A60%7D%2C%22downloadSettings%22%3A%7B%22address%22%3A%22dl.example.com%22%2C%22port%22%3A443%2C%22security%22%3A%22reality%22%2C%22realitySettings%22%3A%7B%22publicKey%22%3A%22dlPubKey123%22%2C%22shortId%22%3A%22abcd1234%22%2C%22serverName%22%3A%22dl.sni.example.com%22%7D%2C%22xhttpSettings%22%3A%7B%22path%22%3A%22%2Fdl-xhttp%22%2C%22host%22%3A%22dl-host.example.com%22%7D%2C%22network%22%3A%22xhttp%22%7D%7D&security=reality&pbk=upstreamKey&sni=up.example.com&fp=chrome#VLESS-XHTTP-Full",
+        "clashProxy": {
+          "name": "VLESS-XHTTP-Full",
+          "type": "vless",
+          "server": "xhttp.example.com",
+          "port": 443,
+          "uuid": "22222222-2222-4222-8222-222222222225",
+          "network": "xhttp",
+          "xhttp-opts": {
+            "path": "/xhttp",
+            "host": "xhttp.example.com",
+            "headers": {
+              "User-Agent": "CustomUA/1.0",
+              "Host": "xhttp.example.com"
+            },
+            "mode": "packet-up",
+            "x-padding-bytes": "100-1000",
+            "x-padding-obfs-mode": true,
+            "x-padding-key": "x-pad",
+            "x-padding-header": "X-Custom-Pad",
+            "x-padding-placement": "header",
+            "x-padding-method": "repeat-x",
+            "uplink-http-method": "POST",
+            "session-placement": "query",
+            "session-key": "sid",
+            "seq-placement": "path",
+            "seq-key": "seq",
+            "uplink-data-placement": "body",
+            "uplink-data-key": "data",
+            "uplink-chunk-size": "4096",
+            "sc-max-each-post-bytes": "1000000",
+            "sc-min-posts-interval-ms": "10-50",
+            "reuse-settings": {
+              "max-connections": "0",
+              "max-concurrency": "16-32",
+              "c-max-reuse-times": "64-128",
+              "h-max-request-times": "800-900",
+              "h-max-reusable-secs": "1800-3000",
+              "h-keep-alive-period": 60
+            },
+            "download-settings": {
+              "server": "dl.example.com",
+              "port": 443,
+              "tls": true,
+              "servername": "dl.sni.example.com",
+              "client-fingerprint": "chrome",
+              "reality-opts": {
+                "public-key": "dlPubKey123",
+                "short-id": "abcd1234"
+              },
+              "path": "/dl-xhttp",
+              "host": "dl-host.example.com",
+              "alpn": [],
+              "skip-cert-verify": false
+            }
+          },
+          "tls": true,
+          "servername": "up.example.com",
+          "sni": "up.example.com",
+          "client-fingerprint": "chrome",
+          "reality-opts": {
+            "public-key": "upstreamKey"
+          }
+        }
+      }
+    },
+    {
+      "id": "vless-xhttp-download-inheritance-guard",
+      "description": "VLESS XHTTP downloadSettings missing publicKey triggers explicit empty guard",
+      "protocol": "vless",
+      "input": "vless://22222222-2222-4222-8222-222222222226@xhttp-guard.example.com:443?encryption=none&type=xhttp&security=reality&sni=up.example.com&pbk=upstreamKey&extra=%7B%22scMaxEachPostBytes%22%3A%22500000-1000000%22%2C%22headers%22%3A%7B%22Host%22%3A%22extra.example.com%22%2C%22InvalidNumberIgnored%22%3A123%7D%2C%22xmux%22%3A%7B%22maxConnections%22%3A4%2C%22hKeepAlivePeriod%22%3A15.9%7D%2C%22downloadSettings%22%3A%7B%22address%22%3A%22dl.example.com%22%2C%22port%22%3A443%2C%22security%22%3A%22reality%22%2C%22realitySettings%22%3A%7B%22serverName%22%3A%22dl.sni.example.com%22%7D%7D%7D#%F0%9F%87%AD%F0%9F%87%B0%20HK%20%231%20%26%20Fast%3F",
+      "expected": {
+        "parsedIR": {
+          "name": "🇭🇰 HK #1 & Fast?",
+          "protocol": "vless",
+          "server": "xhttp-guard.example.com",
+          "port": 443,
+          "auth": {
+            "uuid": "22222222-2222-4222-8222-222222222226"
+          },
+          "transport": {
+            "type": "xhttp",
+            "host": "up.example.com",
+            "headers": {
+              "Host": "up.example.com"
+            },
+            "xhttpOpts": {
+              "host": "up.example.com",
+              "headers": {
+                "Host": "up.example.com"
+              },
+              "sc-max-each-post-bytes": "500000-1000000",
+              "reuse-settings": {
+                "max-connections": "4",
+                "h-keep-alive-period": 15
+              },
+              "download-settings": {
+                "server": "dl.example.com",
+                "port": 443,
+                "tls": true,
+                "servername": "dl.sni.example.com",
+                "reality-opts": {
+                  "public-key": ""
+                },
+                "client-fingerprint": "chrome",
+                "alpn": [],
+                "skip-cert-verify": false
+              }
+            }
+          },
+          "tls": {
+            "enabled": true,
+            "security": "reality",
+            "sni": "up.example.com",
+            "reality": {
+              "publicKey": "upstreamKey"
+            }
+          },
+          "metadata": {
+            "region": "香港",
+            "flag": "🇭🇰",
+            "cleanName": "HK 1 & Fast?",
+            "tags": [],
+            "originalName": "🇭🇰 HK #1 & Fast?",
+            "multiplier": 1
+          },
+          "sourceUrl": "vless://22222222-2222-4222-8222-222222222226@xhttp-guard.example.com:443?encryption=none&type=xhttp&security=reality&sni=up.example.com&pbk=upstreamKey&extra=%7B%22scMaxEachPostBytes%22%3A%22500000-1000000%22%2C%22headers%22%3A%7B%22Host%22%3A%22extra.example.com%22%2C%22InvalidNumberIgnored%22%3A123%7D%2C%22xmux%22%3A%7B%22maxConnections%22%3A4%2C%22hKeepAlivePeriod%22%3A15.9%7D%2C%22downloadSettings%22%3A%7B%22address%22%3A%22dl.example.com%22%2C%22port%22%3A443%2C%22security%22%3A%22reality%22%2C%22realitySettings%22%3A%7B%22serverName%22%3A%22dl.sni.example.com%22%7D%7D%7D#%F0%9F%87%AD%F0%9F%87%B0%20HK%20%231%20%26%20Fast%3F"
+        },
+        "serializedUrl": "vless://22222222-2222-4222-8222-222222222226@xhttp-guard.example.com:443?encryption=none&type=xhttp&host=up.example.com&extra=%7B%22scMaxEachPostBytes%22%3A%22500000-1000000%22%2C%22xmux%22%3A%7B%22maxConnections%22%3A%224%22%2C%22hKeepAlivePeriod%22%3A15%7D%2C%22downloadSettings%22%3A%7B%22address%22%3A%22dl.example.com%22%2C%22port%22%3A443%2C%22security%22%3A%22tls%22%2C%22tlsSettings%22%3A%7B%22serverName%22%3A%22dl.sni.example.com%22%7D%2C%22network%22%3A%22xhttp%22%7D%7D&security=reality&pbk=upstreamKey&sni=up.example.com#%F0%9F%87%AD%F0%9F%87%B0%20HK%20%231%20%26%20Fast%3F",
+        "clashProxy": {
+          "name": "🇭🇰 HK #1 & Fast?",
+          "type": "vless",
+          "server": "xhttp-guard.example.com",
+          "port": 443,
+          "uuid": "22222222-2222-4222-8222-222222222226",
+          "network": "xhttp",
+          "xhttp-opts": {
+            "host": "up.example.com",
+            "headers": {
+              "Host": "up.example.com"
+            },
+            "sc-max-each-post-bytes": "500000-1000000",
+            "reuse-settings": {
+              "max-connections": "4",
+              "h-keep-alive-period": 15
+            },
+            "download-settings": {
+              "server": "dl.example.com",
+              "port": 443,
+              "tls": true,
+              "servername": "dl.sni.example.com",
+              "reality-opts": {
+                "public-key": ""
+              },
+              "client-fingerprint": "chrome",
+              "alpn": [],
+              "skip-cert-verify": false
+            }
+          },
+          "tls": true,
+          "servername": "up.example.com",
+          "sni": "up.example.com",
+          "reality-opts": {
+            "public-key": "upstreamKey"
+          }
+        }
+      }
+    },
+    {
+      "id": "vless-xhttp-malformed-extra",
+      "description": "VLESS XHTTP tolerates malformed extra JSON without dropping base node",
+      "protocol": "vless",
+      "input": "vless://22222222-2222-4222-8222-222222222227@xhttp-bad.example.com:443?encryption=none&type=xhttp&path=%2Fapi&security=tls&sni=xhttp-bad.example.com&extra=%7Bbad-json#VLESS-Malformed-Extra",
+      "expected": {
+        "parsedIR": {
+          "name": "VLESS-Malformed-Extra",
+          "protocol": "vless",
+          "server": "xhttp-bad.example.com",
+          "port": 443,
+          "auth": {
+            "uuid": "22222222-2222-4222-8222-222222222227"
+          },
+          "transport": {
+            "type": "xhttp",
+            "path": "/api",
+            "host": "xhttp-bad.example.com",
+            "headers": {
+              "Host": "xhttp-bad.example.com"
+            },
+            "xhttpOpts": {
+              "path": "/api",
+              "host": "xhttp-bad.example.com",
+              "headers": {
+                "Host": "xhttp-bad.example.com"
+              }
+            }
+          },
+          "tls": {
+            "enabled": true,
+            "security": "tls",
+            "sni": "xhttp-bad.example.com"
+          },
+          "metadata": {
+            "region": "其他",
+            "flag": "🌍",
+            "cleanName": "VLESS-Malformed-Extra",
+            "tags": [],
+            "originalName": "VLESS-Malformed-Extra",
+            "multiplier": 1
+          },
+          "sourceUrl": "vless://22222222-2222-4222-8222-222222222227@xhttp-bad.example.com:443?encryption=none&type=xhttp&path=%2Fapi&security=tls&sni=xhttp-bad.example.com&extra=%7Bbad-json#VLESS-Malformed-Extra"
+        },
+        "serializedUrl": "vless://22222222-2222-4222-8222-222222222227@xhttp-bad.example.com:443?encryption=none&type=xhttp&path=%2Fapi&host=xhttp-bad.example.com&security=tls&sni=xhttp-bad.example.com#VLESS-Malformed-Extra",
+        "clashProxy": {
+          "name": "VLESS-Malformed-Extra",
+          "type": "vless",
+          "server": "xhttp-bad.example.com",
+          "port": 443,
+          "uuid": "22222222-2222-4222-8222-222222222227",
+          "network": "xhttp",
+          "xhttp-opts": {
+            "path": "/api",
+            "host": "xhttp-bad.example.com",
+            "headers": {
+              "Host": "xhttp-bad.example.com"
+            }
+          },
+          "tls": true,
+          "servername": "xhttp-bad.example.com",
+          "sni": "xhttp-bad.example.com"
+        }
+      }
+    },
+    {
+      "id": "vless-ipv6-bracketed",
+      "description": "VLESS with bracketed IPv6 host",
+      "protocol": "vless",
+      "input": "vless://00000000-0000-0000-0000-000000000001@[2001:db8::1]:443?encryption=none#IPv6%20VLESS",
+      "expected": {
+        "parsedIR": {
+          "name": "IPv6 VLESS",
+          "protocol": "vless",
+          "server": "2001:db8::1",
+          "port": 443,
+          "auth": {
+            "uuid": "00000000-0000-0000-0000-000000000001"
+          },
+          "transport": {
+            "type": "tcp"
+          },
+          "tls": {
+            "enabled": false,
+            "security": "none"
+          },
+          "metadata": {
+            "region": "其他",
+            "flag": "🌍",
+            "cleanName": "IPv6 VLESS",
+            "tags": [
+              "VLESS"
+            ],
+            "originalName": "IPv6 VLESS",
+            "multiplier": 1
+          },
+          "sourceUrl": "vless://00000000-0000-0000-0000-000000000001@[2001:db8::1]:443?encryption=none#IPv6%20VLESS"
+        },
+        "serializedUrl": "vless://00000000-0000-0000-0000-000000000001@[2001:db8::1]:443?encryption=none#IPv6%20VLESS",
+        "clashProxy": {
+          "name": "IPv6 VLESS",
+          "type": "vless",
+          "server": "2001:db8::1",
+          "port": 443,
+          "uuid": "00000000-0000-0000-0000-000000000001"
+        }
+      }
+    },
+    {
+      "id": "vmess-ws-tls",
+      "description": "VMess standard Base64 JSON with WS + TLS + Chinese emoji name",
+      "protocol": "vmess",
+      "input": "vmess://eyJ2IjoiMiIsInBzIjoi8J+HrfCfh7Ag6aaZ5rivIFZNZXNzIFdTIiwiYWRkIjoidm1lc3MuZXhhbXBsZS5jb20iLCJwb3J0IjoiNDQzIiwiaWQiOiIxMTExMTExMS0xMTExLTQxMTEtODExMS0xMTExMTExMTExMTEiLCJhaWQiOiIwIiwic2N5IjoiYXV0byIsIm5ldCI6IndzIiwidHlwZSI6Im5vbmUiLCJob3N0Ijoid3MtaG9zdC5leGFtcGxlLmNvbSIsInBhdGgiOiIvdm1lc3Mtd3MiLCJ0bHMiOiJ0bHMiLCJzbmkiOiJ2bWVzcy1zbmkuZXhhbXBsZS5jb20iLCJmcCI6ImNocm9tZSIsImFscG4iOiJoMixodHRwLzEuMSJ9",
+      "expected": {
+        "parsedIR": {
+          "name": "🇭🇰 香港 VMess WS",
+          "protocol": "vmess",
+          "server": "vmess.example.com",
+          "port": 443,
+          "auth": {
+            "uuid": "11111111-1111-4111-8111-111111111111",
+            "cipher": "auto",
+            "alterId": 0
+          },
+          "transport": {
+            "type": "ws",
+            "path": "/vmess-ws",
+            "host": "ws-host.example.com",
+            "headers": {
+              "Host": "ws-host.example.com"
+            }
+          },
+          "tls": {
+            "enabled": true,
+            "security": "tls",
+            "sni": "vmess-sni.example.com",
+            "alpn": [
+              "h2",
+              "http/1.1"
+            ],
+            "clientFingerprint": "chrome"
+          },
+          "metadata": {
+            "region": "香港",
+            "flag": "🇭🇰",
+            "cleanName": "香港 VMess WS",
+            "tags": [
+              "VMess"
+            ],
+            "originalName": "🇭🇰 香港 VMess WS",
+            "multiplier": 1
+          },
+          "sourceUrl": "vmess://eyJ2IjoiMiIsInBzIjoi8J+HrfCfh7Ag6aaZ5rivIFZNZXNzIFdTIiwiYWRkIjoidm1lc3MuZXhhbXBsZS5jb20iLCJwb3J0IjoiNDQzIiwiaWQiOiIxMTExMTExMS0xMTExLTQxMTEtODExMS0xMTExMTExMTExMTEiLCJhaWQiOiIwIiwic2N5IjoiYXV0byIsIm5ldCI6IndzIiwidHlwZSI6Im5vbmUiLCJob3N0Ijoid3MtaG9zdC5leGFtcGxlLmNvbSIsInBhdGgiOiIvdm1lc3Mtd3MiLCJ0bHMiOiJ0bHMiLCJzbmkiOiJ2bWVzcy1zbmkuZXhhbXBsZS5jb20iLCJmcCI6ImNocm9tZSIsImFscG4iOiJoMixodHRwLzEuMSJ9"
+        },
+        "serializedUrl": "vmess://eyJ2IjoiMiIsInBzIjoi8J+HrfCfh7Ag6aaZ5rivIFZNZXNzIFdTIiwiYWRkIjoidm1lc3MuZXhhbXBsZS5jb20iLCJwb3J0IjoiNDQzIiwiaWQiOiIxMTExMTExMS0xMTExLTQxMTEtODExMS0xMTExMTExMTExMTEiLCJhaWQiOjAsIm5ldCI6IndzIiwidHlwZSI6Im5vbmUiLCJob3N0Ijoid3MtaG9zdC5leGFtcGxlLmNvbSIsInBhdGgiOiIvdm1lc3Mtd3MiLCJ0bHMiOiJ0bHMiLCJzbmkiOiJ2bWVzcy1zbmkuZXhhbXBsZS5jb20iLCJmcCI6ImNocm9tZSIsImFscG4iOiJoMixodHRwLzEuMSJ9",
+        "clashProxy": {
+          "name": "🇭🇰 香港 VMess WS",
+          "type": "vmess",
+          "server": "vmess.example.com",
+          "port": 443,
+          "uuid": "11111111-1111-4111-8111-111111111111",
+          "cipher": "auto",
+          "alterId": 0,
+          "network": "ws",
+          "ws-opts": {
+            "path": "/vmess-ws",
+            "headers": {
+              "Host": "ws-host.example.com"
+            }
+          },
+          "tls": true,
+          "servername": "vmess-sni.example.com",
+          "sni": "vmess-sni.example.com",
+          "alpn": [
+            "h2",
+            "http/1.1"
+          ],
+          "client-fingerprint": "chrome"
+        }
+      }
+    },
+    {
+      "id": "vmess-legacy-url-safe",
+      "description": "VMess unpadded URL-safe Base64 with alterId=64 and HTTP obfuscation",
+      "protocol": "vmess",
+      "input": "vmess://eyJ2IjoiMiIsInBzIjoi576O5Zu9LUxlZ2FjeS02NCIsImFkZCI6ImxlZ2FjeS12bWVzcy5leGFtcGxlLmNvbSIsInBvcnQiOjg0NDMsImlkIjoiMTExMTExMTEtMTExMS00MTExLTgxMTEtMTExMTExMTExMTEyIiwiYWlkIjo2NCwibmV0IjoidGNwIiwidHlwZSI6Imh0dHAiLCJob3N0IjoiY2RuLmxlZ2FjeS5leGFtcGxlLmNvbSIsInBhdGgiOiIvbGVnYWN5IiwidGxzIjoiIn0",
+      "expected": {
+        "parsedIR": {
+          "name": "美国-Legacy-64",
+          "protocol": "vmess",
+          "server": "legacy-vmess.example.com",
+          "port": 8443,
+          "auth": {
+            "uuid": "11111111-1111-4111-8111-111111111112",
+            "cipher": "auto",
+            "alterId": 64
+          },
+          "transport": {
+            "type": "tcp"
+          },
+          "tls": {
+            "enabled": false,
+            "security": "none"
+          },
+          "metadata": {
+            "region": "美国",
+            "flag": "🇺🇸",
+            "cleanName": "美国-Legacy-64",
+            "tags": [],
+            "originalName": "美国-Legacy-64",
+            "multiplier": 1
+          },
+          "sourceUrl": "vmess://eyJ2IjoiMiIsInBzIjoi576O5Zu9LUxlZ2FjeS02NCIsImFkZCI6ImxlZ2FjeS12bWVzcy5leGFtcGxlLmNvbSIsInBvcnQiOjg0NDMsImlkIjoiMTExMTExMTEtMTExMS00MTExLTgxMTEtMTExMTExMTExMTEyIiwiYWlkIjo2NCwibmV0IjoidGNwIiwidHlwZSI6Imh0dHAiLCJob3N0IjoiY2RuLmxlZ2FjeS5leGFtcGxlLmNvbSIsInBhdGgiOiIvbGVnYWN5IiwidGxzIjoiIn0"
+        },
+        "serializedUrl": "vmess://eyJ2IjoiMiIsInBzIjoi576O5Zu9LUxlZ2FjeS02NCIsImFkZCI6ImxlZ2FjeS12bWVzcy5leGFtcGxlLmNvbSIsInBvcnQiOiI4NDQzIiwiaWQiOiIxMTExMTExMS0xMTExLTQxMTEtODExMS0xMTExMTExMTExMTIiLCJhaWQiOjY0LCJuZXQiOiJ0Y3AiLCJ0eXBlIjoibm9uZSIsImhvc3QiOiIiLCJwYXRoIjoiIiwidGxzIjoiIiwic25pIjoiIiwiZnAiOiIifQ==",
+        "clashProxy": {
+          "name": "美国-Legacy-64",
+          "type": "vmess",
+          "server": "legacy-vmess.example.com",
+          "port": 8443,
+          "uuid": "11111111-1111-4111-8111-111111111112",
+          "cipher": "auto",
+          "alterId": 64
+        }
+      }
+    },
+    {
+      "id": "trojan-ws-special-pass",
+      "description": "Trojan WS + TLS + URL-encoded special chars in password and double-encoded Chinese name",
+      "protocol": "trojan",
+      "input": "trojan://tr%40jan%3Apass@trojan.example.com:443?type=ws&path=%2Ftrojan&host=trojan-front.example.com&sni=trojan-sni.example.com&allowInsecure=1#%25E9%25A6%2599%25E6%25B8%25AF%20Trojan",
+      "expected": {
+        "parsedIR": {
+          "name": "%E9%A6%99%E6%B8%AF Trojan",
+          "protocol": "trojan",
+          "server": "trojan.example.com",
+          "port": 443,
+          "auth": {
+            "password": "tr@jan:pass"
+          },
+          "transport": {
+            "type": "ws",
+            "path": "/trojan",
+            "host": "trojan-front.example.com",
+            "headers": {
+              "Host": "trojan-front.example.com"
+            }
+          },
+          "tls": {
+            "enabled": true,
+            "security": "tls",
+            "sni": "trojan-sni.example.com",
+            "skipCertVerify": true
+          },
+          "metadata": {
+            "region": "其他",
+            "flag": "🌍",
+            "cleanName": "%E9%A6%99%E6%B8%AF Trojan",
+            "tags": [
+              "Trojan"
+            ],
+            "originalName": "%E9%A6%99%E6%B8%AF Trojan",
+            "multiplier": 1
+          },
+          "sourceUrl": "trojan://tr%40jan%3Apass@trojan.example.com:443?type=ws&path=%2Ftrojan&host=trojan-front.example.com&sni=trojan-sni.example.com&allowInsecure=1#%25E9%25A6%2599%25E6%25B8%25AF%20Trojan"
+        },
+        "serializedUrl": "trojan://tr%40jan%3Apass@trojan.example.com:443?type=ws&path=%2Ftrojan&host=trojan-front.example.com&sni=trojan-sni.example.com&allowInsecure=1#%25E9%25A6%2599%25E6%25B8%25AF%20Trojan",
+        "clashProxy": {
+          "name": "%E9%A6%99%E6%B8%AF Trojan",
+          "type": "trojan",
+          "server": "trojan.example.com",
+          "port": 443,
+          "password": "tr@jan:pass",
+          "network": "ws",
+          "ws-opts": {
+            "path": "/trojan",
+            "headers": {
+              "Host": "trojan-front.example.com"
+            }
+          },
+          "servername": "trojan-sni.example.com",
+          "sni": "trojan-sni.example.com",
+          "skip-cert-verify": true
+        }
+      }
+    },
+    {
+      "id": "trojan-grpc-alpn",
+      "description": "Trojan gRPC + ALPN + fingerprint",
+      "protocol": "trojan",
+      "input": "trojan://secretpass@trojan-grpc.example.com:443?type=grpc&serviceName=trgrpc&sni=trojan-grpc.example.com&alpn=h2&fp=firefox#Trojan-gRPC",
+      "expected": {
+        "parsedIR": {
+          "name": "Trojan-gRPC",
+          "protocol": "trojan",
+          "server": "trojan-grpc.example.com",
+          "port": 443,
+          "auth": {
+            "password": "secretpass"
+          },
+          "transport": {
+            "type": "grpc",
+            "serviceName": "trgrpc"
+          },
+          "tls": {
+            "enabled": true,
+            "security": "tls",
+            "sni": "trojan-grpc.example.com",
+            "clientFingerprint": "firefox"
+          },
+          "metadata": {
+            "region": "其他",
+            "flag": "🌍",
+            "cleanName": "Trojan-gRPC",
+            "tags": [],
+            "originalName": "Trojan-gRPC",
+            "multiplier": 1
+          },
+          "sourceUrl": "trojan://secretpass@trojan-grpc.example.com:443?type=grpc&serviceName=trgrpc&sni=trojan-grpc.example.com&alpn=h2&fp=firefox#Trojan-gRPC"
+        },
+        "serializedUrl": "trojan://secretpass@trojan-grpc.example.com:443?type=grpc&serviceName=trgrpc&sni=trojan-grpc.example.com&fp=firefox#Trojan-gRPC",
+        "clashProxy": {
+          "name": "Trojan-gRPC",
+          "type": "trojan",
+          "server": "trojan-grpc.example.com",
+          "port": 443,
+          "password": "secretpass",
+          "network": "grpc",
+          "grpc-opts": {
+            "grpc-service-name": "trgrpc"
+          },
+          "servername": "trojan-grpc.example.com",
+          "sni": "trojan-grpc.example.com",
+          "client-fingerprint": "firefox"
+        }
+      }
+    },
+    {
+      "id": "ss-sip002-obfs",
+      "description": "Shadowsocks SIP002 with obfs-local plugin",
+      "protocol": "ss",
+      "input": "ss://Y2hhY2hhMjAtaWV0Zi1wb2x5MTMwNTpzcy1wYXNz@ss.example.com:8388?plugin=obfs-local%3Bobfs%3Dtls%3Bobfs-host%3Dcdn.example.com#SS-Obfs",
+      "expected": {
+        "parsedIR": {
+          "name": "SS-Obfs",
+          "protocol": "ss",
+          "server": "ss.example.com",
+          "port": 8388,
+          "auth": {
+            "password": "ss-pass",
+            "cipher": "chacha20-ietf-poly1305"
+          },
+          "transport": {
+            "type": "tcp"
+          },
+          "tls": {
+            "enabled": false,
+            "security": "none"
+          },
+          "protocolParams": {
+            "plugin": "obfs-local",
+            "pluginOpts": {
+              "obfs": "tls",
+              "obfs-host": "cdn.example.com"
+            }
+          },
+          "metadata": {
+            "region": "其他",
+            "flag": "🌍",
+            "cleanName": "SS-Obfs",
+            "tags": [],
+            "originalName": "SS-Obfs",
+            "multiplier": 1
+          },
+          "sourceUrl": "ss://Y2hhY2hhMjAtaWV0Zi1wb2x5MTMwNTpzcy1wYXNz@ss.example.com:8388?plugin=obfs-local%3Bobfs%3Dtls%3Bobfs-host%3Dcdn.example.com#SS-Obfs"
+        },
+        "serializedUrl": "ss://Y2hhY2hhMjAtaWV0Zi1wb2x5MTMwNTpzcy1wYXNz@ss.example.com:8388?plugin=obfs-local#SS-Obfs",
+        "clashProxy": {
+          "name": "SS-Obfs",
+          "type": "ss",
+          "server": "ss.example.com",
+          "port": 8388,
+          "password": "ss-pass",
+          "cipher": "chacha20-ietf-poly1305",
+          "plugin": "obfs-local",
+          "plugin-opts": {
+            "obfs": "tls",
+            "obfs-host": "cdn.example.com"
+          }
+        }
+      }
+    },
+    {
+      "id": "ss-sip002-v2ray-plugin-mux0",
+      "description": "Shadowsocks SIP002 with v2ray-plugin WS+TLS and mux=0",
+      "protocol": "ss",
+      "input": "ss://MjAyMi1ibGFrZTMtYWVzLTEyOC1nY206QVFFQkFRRUJBUUVCQVFFQkFRRUJBUT09@ss2022.example.com:8388?plugin=v2ray-plugin%3Bmode%3Dwebsocket%3Btls%3Bmux%3D0%3Bhost%3Dws.example.com%3Bpath%3D%2Fss#SS2022-Plugin",
+      "expected": {
+        "parsedIR": {
+          "name": "SS2022-Plugin",
+          "protocol": "ss",
+          "server": "ss2022.example.com",
+          "port": 8388,
+          "auth": {
+            "password": "AQEBAQEBAQEBAQEBAQEBAQ==",
+            "cipher": "2022-blake3-aes-128-gcm"
+          },
+          "transport": {
+            "type": "tcp"
+          },
+          "tls": {
+            "enabled": true,
+            "security": "tls",
+            "sni": "ws.example.com"
+          },
+          "protocolParams": {
+            "plugin": "v2ray-plugin",
+            "pluginOpts": {
+              "mode": "websocket",
+              "tls": true,
+              "mux": false,
+              "host": "ws.example.com",
+              "path": "/ss"
+            }
+          },
+          "metadata": {
+            "region": "其他",
+            "flag": "🌍",
+            "cleanName": "SS2022-Plugin",
+            "tags": [],
+            "originalName": "SS2022-Plugin",
+            "multiplier": 1
+          },
+          "sourceUrl": "ss://MjAyMi1ibGFrZTMtYWVzLTEyOC1nY206QVFFQkFRRUJBUUVCQVFFQkFRRUJBUT09@ss2022.example.com:8388?plugin=v2ray-plugin%3Bmode%3Dwebsocket%3Btls%3Bmux%3D0%3Bhost%3Dws.example.com%3Bpath%3D%2Fss#SS2022-Plugin"
+        },
+        "serializedUrl": "ss://MjAyMi1ibGFrZTMtYWVzLTEyOC1nY206QVFFQkFRRUJBUUVCQVFFQkFRRUJBUT09@ss2022.example.com:8388?plugin=v2ray-plugin&obfs=websocket&obfs-host=ws.example.com#SS2022-Plugin",
+        "clashProxy": {
+          "name": "SS2022-Plugin",
+          "type": "ss",
+          "server": "ss2022.example.com",
+          "port": 8388,
+          "password": "AQEBAQEBAQEBAQEBAQEBAQ==",
+          "cipher": "2022-blake3-aes-128-gcm",
+          "tls": true,
+          "servername": "ws.example.com",
+          "sni": "ws.example.com",
+          "plugin": "v2ray-plugin",
+          "plugin-opts": {
+            "mode": "websocket",
+            "tls": true,
+            "mux": false,
+            "host": "ws.example.com",
+            "path": "/ss"
+          }
+        }
+      }
+    },
+    {
+      "id": "ss-legacy-full-b64",
+      "description": "Shadowsocks legacy full Base64 payload",
+      "protocol": "ss",
+      "input": "ss://YWVzLTI1Ni1nY206bGVnYWN5UGFzc0BsZWdhY3ktc3MuZXhhbXBsZS5jb206ODM4OA==#SS-Legacy",
+      "expected": {
+        "parsedIR": {
+          "name": "SS-Legacy",
+          "protocol": "ss",
+          "server": "legacy-ss.example.com",
+          "port": 8388,
+          "auth": {
+            "password": "legacyPass",
+            "cipher": "aes-256-gcm"
+          },
+          "transport": {
+            "type": "tcp"
+          },
+          "tls": {
+            "enabled": false,
+            "security": "none"
+          },
+          "metadata": {
+            "region": "其他",
+            "flag": "🌍",
+            "cleanName": "SS-Legacy",
+            "tags": [],
+            "originalName": "SS-Legacy",
+            "multiplier": 1
+          },
+          "sourceUrl": "ss://YWVzLTI1Ni1nY206bGVnYWN5UGFzc0BsZWdhY3ktc3MuZXhhbXBsZS5jb206ODM4OA==#SS-Legacy"
+        },
+        "serializedUrl": "ss://YWVzLTI1Ni1nY206bGVnYWN5UGFzcw==@legacy-ss.example.com:8388#SS-Legacy",
+        "clashProxy": {
+          "name": "SS-Legacy",
+          "type": "ss",
+          "server": "legacy-ss.example.com",
+          "port": 8388,
+          "password": "legacyPass",
+          "cipher": "aes-256-gcm"
+        }
+      }
+    },
+    {
+      "id": "ss-ssd-alias",
+      "description": "ShadowsocksD ssd:// link alias",
+      "protocol": "ss",
+      "input": "ssd://eyJhaXJwb3J0IjoiR29sZGVuQWlycG9ydCIsInBvcnQiOjgzODgsImVuY3J5cHRpb24iOiJhZXMtMjU2LWdjbSIsInBhc3N3b3JkIjoic3NkLXBhc3N3b3JkIiwic2VydmVycyI6W3sic2VydmVyIjoic3NkMS5leGFtcGxlLmNvbSIsInBvcnQiOjgzODksInJlbWFya3MiOiJTU0Qg6aaZ5rivIDAxIn1dfQ==",
+      "expected": {
+        "parsedIR": {
+          "name": "SSD 香港 01",
+          "protocol": "ss",
+          "server": "ssd1.example.com",
+          "port": 8389,
+          "auth": {
+            "password": "ssd-password",
+            "cipher": "aes-256-gcm"
+          },
+          "transport": {
+            "type": "tcp"
+          },
+          "tls": {
+            "enabled": false,
+            "security": "none"
+          },
+          "metadata": {
+            "region": "香港",
+            "flag": "🇭🇰",
+            "cleanName": "SSD 香港 01",
+            "tags": [],
+            "originalName": "SSD 香港 01",
+            "multiplier": 1
+          },
+          "sourceUrl": "ssd://eyJhaXJwb3J0IjoiR29sZGVuQWlycG9ydCIsInBvcnQiOjgzODgsImVuY3J5cHRpb24iOiJhZXMtMjU2LWdjbSIsInBhc3N3b3JkIjoic3NkLXBhc3N3b3JkIiwic2VydmVycyI6W3sic2VydmVyIjoic3NkMS5leGFtcGxlLmNvbSIsInBvcnQiOjgzODksInJlbWFya3MiOiJTU0Qg6aaZ5rivIDAxIn1dfQ=="
+        },
+        "serializedUrl": "ss://YWVzLTI1Ni1nY206c3NkLXBhc3N3b3Jk@ssd1.example.com:8389#SSD%20%E9%A6%99%E6%B8%AF%2001",
+        "clashProxy": {
+          "name": "SSD 香港 01",
+          "type": "ss",
+          "server": "ssd1.example.com",
+          "port": 8389,
+          "password": "ssd-password",
+          "cipher": "aes-256-gcm"
+        }
+      }
+    },
+    {
+      "id": "ssr-full",
+      "description": "ShadowsocksR full Base64URL payload",
+      "protocol": "ssr",
+      "input": "ssr://c3NyLmV4YW1wbGUuY29tOjEyMzQ1OmF1dGhfYWVzMTI4X3NoYTE6Y2hhY2hhMjAtaWV0ZjpodHRwX3NpbXBsZTpjM055TFhCaGMzTS8_b2Jmc3BhcmFtPVpHOTNibXh2WVdRdVpYaGhiWEJzWlM1amIyMCZwcm90b3BhcmFtPU16STZkRzlyWlc0JnJlbWFya3M9NXBlbDVweXNJRk5UVWlEb2lvTG5ncmsmZ3JvdXA9UjI5c1pHVnVSM0p2ZFhB",
+      "expected": {
+        "parsedIR": {
+          "name": "日本 SSR 节点",
+          "protocol": "ssr",
+          "server": "ssr.example.com",
+          "port": 12345,
+          "udp": true,
+          "auth": {
+            "password": "ssr-pass",
+            "cipher": "chacha20-ietf"
+          },
+          "transport": {
+            "type": "tcp"
+          },
+          "tls": {
+            "enabled": false,
+            "security": "none"
+          },
+          "protocolParams": {
+            "ssrProtocol": "auth_aes128_sha1",
+            "obfs": "http_simple",
+            "obfsParam": "download.example.com",
+            "protocolParam": "32:token",
+            "group": "GoldenGroup"
+          },
+          "metadata": {
+            "region": "日本",
+            "flag": "🇯🇵",
+            "cleanName": "日本 SSR 节点",
+            "tags": [
+              "SSR"
+            ],
+            "originalName": "日本 SSR 节点",
+            "multiplier": 1
+          },
+          "sourceUrl": "ssr://c3NyLmV4YW1wbGUuY29tOjEyMzQ1OmF1dGhfYWVzMTI4X3NoYTE6Y2hhY2hhMjAtaWV0ZjpodHRwX3NpbXBsZTpjM055TFhCaGMzTS8_b2Jmc3BhcmFtPVpHOTNibXh2WVdRdVpYaGhiWEJzWlM1amIyMCZwcm90b3BhcmFtPU16STZkRzlyWlc0JnJlbWFya3M9NXBlbDVweXNJRk5UVWlEb2lvTG5ncmsmZ3JvdXA9UjI5c1pHVnVSM0p2ZFhB"
+        },
+        "serializedUrl": "ssr://c3NyLmV4YW1wbGUuY29tOjEyMzQ1OmF1dGhfYWVzMTI4X3NoYTE6Y2hhY2hhMjAtaWV0ZjpodHRwX3NpbXBsZTpjM055TFhCaGMzTS8_b2Jmcz1odHRwX3NpbXBsZSZvYmZzcGFyYW09Wkc5M2JteHZZV1F1WlhoaGJYQnNaUzVqYjIwJnByb3RvY29sPWF1dGhfYWVzMTI4X3NoYTEmcHJvdG9wYXJhbT1Nekk2ZEc5clpXNCZyZW1hcmtzPTVwZWw1cHlzSUZOVFVpRG9pb0xuZ3Jr",
+        "clashProxy": {
+          "name": "日本 SSR 节点",
+          "type": "ssr",
+          "server": "ssr.example.com",
+          "port": 12345,
+          "udp": true,
+          "password": "ssr-pass",
+          "cipher": "chacha20-ietf",
+          "protocol": "auth_aes128_sha1",
+          "obfs": "http_simple",
+          "obfs-param": "download.example.com",
+          "protocol-param": "32:token",
+          "group": "GoldenGroup"
+        }
+      }
+    },
+    {
+      "id": "hysteria2-salamander-porthop",
+      "description": "Hysteria2 full scheme with salamander obfs, mport, hop-interval, pinSHA256, bandwidth",
+      "protocol": "hysteria2",
+      "input": "hysteria2://hy2%21%40%23pass@hy2.example.com:443?sni=hy2-sni.example.com&obfs=salamander&obfs-password=obfs-pass&mport=20000-20100&hop-interval=30&up=100&down=500&pinSHA256=deadbeef&insecure=1#HY2-Full",
+      "expected": {
+        "parsedIR": {
+          "name": "HY2-Full",
+          "protocol": "hysteria2",
+          "server": "hy2.example.com",
+          "port": 443,
+          "auth": {
+            "password": "hy2!@#pass"
+          },
+          "transport": {
+            "type": "tcp"
+          },
+          "tls": {
+            "enabled": true,
+            "security": "tls",
+            "sni": "hy2-sni.example.com",
+            "skipCertVerify": true,
+            "fingerprint": "deadbeef"
+          },
+          "protocolParams": {
+            "obfs": "salamander",
+            "obfsPassword": "obfs-pass",
+            "ports": "20000-20100",
+            "hopInterval": "30",
+            "up": "100",
+            "down": "500"
+          },
+          "metadata": {
+            "region": "其他",
+            "flag": "🌍",
+            "cleanName": "HY2-Full",
+            "tags": [],
+            "originalName": "HY2-Full",
+            "multiplier": 1
+          },
+          "sourceUrl": "hysteria2://hy2%21%40%23pass@hy2.example.com:443?sni=hy2-sni.example.com&obfs=salamander&obfs-password=obfs-pass&mport=20000-20100&hop-interval=30&up=100&down=500&pinSHA256=deadbeef&insecure=1#HY2-Full"
+        },
+        "serializedUrl": "hysteria2://hy2!%40%23pass@hy2.example.com:443?obfs=salamander&obfs-password=obfs-pass&sni=hy2-sni.example.com&insecure=1&pinSHA256=deadbeef&ports=20000-20100&hop-interval=30&up=100&down=500#HY2-Full",
+        "clashProxy": {
+          "name": "HY2-Full",
+          "type": "hysteria2",
+          "server": "hy2.example.com",
+          "port": 443,
+          "password": "hy2!@#pass",
+          "auth": "hy2!@#pass",
+          "servername": "hy2-sni.example.com",
+          "sni": "hy2-sni.example.com",
+          "skip-cert-verify": true,
+          "fingerprint": "deadbeef",
+          "obfs": "salamander",
+          "obfs-password": "obfs-pass",
+          "ports": "20000-20100",
+          "hop-interval": "30",
+          "up": "100",
+          "down": "500"
+        }
+      }
+    },
+    {
+      "id": "hy2-alias-realm",
+      "description": "hy2:// alias with realm-opts parameters",
+      "protocol": "hysteria2",
+      "input": "hy2://hy2pass@hy2-realm.example.com:8443?sni=hy2-realm.example.com&realm_id=realm-id-value&realm_token=realm-token-value&realm_server=https%3A%2F%2Frealm.example.com&realm_stun=stun.example.com%3A3478%2Cstun2.example.com%3A3478#HY2-Realm",
+      "expected": {
+        "parsedIR": {
+          "name": "HY2-Realm",
+          "protocol": "hysteria2",
+          "server": "hy2-realm.example.com",
+          "port": 8443,
+          "auth": {
+            "password": "hy2pass"
+          },
+          "transport": {
+            "type": "tcp"
+          },
+          "tls": {
+            "enabled": true,
+            "security": "tls",
+            "sni": "hy2-realm.example.com"
+          },
+          "metadata": {
+            "region": "其他",
+            "flag": "🌍",
+            "cleanName": "HY2-Realm",
+            "tags": [],
+            "originalName": "HY2-Realm",
+            "multiplier": 1
+          },
+          "sourceUrl": "hy2://hy2pass@hy2-realm.example.com:8443?sni=hy2-realm.example.com&realm_id=realm-id-value&realm_token=realm-token-value&realm_server=https%3A%2F%2Frealm.example.com&realm_stun=stun.example.com%3A3478%2Cstun2.example.com%3A3478#HY2-Realm"
+        },
+        "serializedUrl": "hysteria2://hy2pass@hy2-realm.example.com:8443?sni=hy2-realm.example.com#HY2-Realm",
+        "clashProxy": {
+          "name": "HY2-Realm",
+          "type": "hysteria2",
+          "server": "hy2-realm.example.com",
+          "port": 8443,
+          "password": "hy2pass",
+          "auth": "hy2pass",
+          "servername": "hy2-realm.example.com",
+          "sni": "hy2-realm.example.com"
+        }
+      }
+    },
+    {
+      "id": "hysteria-v1",
+      "description": "Hysteria v1 (hy:// alias) with upmbps/downmbps/auth",
+      "protocol": "hysteria",
+      "input": "hy://hy1.example.com:443?protocol=udp&auth=hy1auth&peer=hy1.example.com&upmbps=50&downmbps=100&alpn=hysteria&insecure=1#HY1-Node",
+      "expected": {
+        "parsedIR": {
+          "name": "HY1-Node",
+          "protocol": "hysteria",
+          "server": "hy1.example.com",
+          "port": 443,
+          "udp": true,
+          "auth": {
+            "password": "hy1auth"
+          },
+          "transport": {
+            "type": "udp"
+          },
+          "tls": {
+            "enabled": true,
+            "security": "tls",
+            "sni": "hy1.example.com",
+            "alpn": [
+              "hysteria"
+            ],
+            "skipCertVerify": true
+          },
+          "protocolParams": {
+            "hyProtocol": "udp",
+            "up": "50 Mbps",
+            "down": "100 Mbps"
+          },
+          "metadata": {
+            "region": "其他",
+            "flag": "🌍",
+            "cleanName": "HY1-Node",
+            "tags": [],
+            "originalName": "HY1-Node",
+            "multiplier": 1
+          },
+          "sourceUrl": "hy://hy1.example.com:443?protocol=udp&auth=hy1auth&peer=hy1.example.com&upmbps=50&downmbps=100&alpn=hysteria&insecure=1#HY1-Node"
+        },
+        "serializedUrl": "hysteria://hy1auth@hy1.example.com:443?protocol=udp&sni=hy1.example.com&insecure=1&up=50 Mbps&down=100 Mbps#HY1-Node",
+        "clashProxy": {
+          "name": "HY1-Node",
+          "type": "hysteria",
+          "server": "hy1.example.com",
+          "port": 443,
+          "udp": true,
+          "password": "hy1auth",
+          "servername": "hy1.example.com",
+          "sni": "hy1.example.com",
+          "alpn": [
+            "hysteria"
+          ],
+          "skip-cert-verify": true,
+          "up": "50 Mbps",
+          "down": "100 Mbps",
+          "protocol": "udp"
+        }
+      }
+    },
+    {
+      "id": "tuic-v5",
+      "description": "TUIC v5 with URL-encoded password, bbr, native UDP relay, ALPN",
+      "protocol": "tuic",
+      "input": "tuic://33333333-3333-4333-8333-333333333333:p%40ss%3Aword@tuic.example.com:443?congestion_control=bbr&udp_relay_mode=native&sni=tuic.example.com&alpn=h3&allow_insecure=1&reduce_rtt=1#TUIC-v5",
+      "expected": {
+        "parsedIR": {
+          "name": "TUIC-v5",
+          "protocol": "tuic",
+          "server": "tuic.example.com",
+          "port": 443,
+          "udp": true,
+          "auth": {
+            "uuid": "33333333-3333-4333-8333-333333333333",
+            "password": "p@ss:word"
+          },
+          "transport": {
+            "type": "tcp"
+          },
+          "tls": {
+            "enabled": true,
+            "security": "tls",
+            "sni": "tuic.example.com",
+            "alpn": [
+              "h3"
+            ],
+            "skipCertVerify": true
+          },
+          "protocolParams": {
+            "congestionController": "bbr",
+            "udpRelayMode": "native",
+            "zeroRttHandshake": true
+          },
+          "metadata": {
+            "region": "其他",
+            "flag": "🌍",
+            "cleanName": "TUIC-v5",
+            "tags": [],
+            "originalName": "TUIC-v5",
+            "multiplier": 1
+          },
+          "sourceUrl": "tuic://33333333-3333-4333-8333-333333333333:p%40ss%3Aword@tuic.example.com:443?congestion_control=bbr&udp_relay_mode=native&sni=tuic.example.com&alpn=h3&allow_insecure=1&reduce_rtt=1#TUIC-v5"
+        },
+        "serializedUrl": "tuic://33333333-3333-4333-8333-333333333333:p%40ss%3Aword@tuic.example.com:443?sni=tuic.example.com&alpn=h3&allow_insecure=1&congestion_control=bbr&udp_relay_mode=native&zero_rtt_handshake=1#TUIC-v5",
+        "clashProxy": {
+          "name": "TUIC-v5",
+          "type": "tuic",
+          "server": "tuic.example.com",
+          "port": 443,
+          "udp": true,
+          "uuid": "33333333-3333-4333-8333-333333333333",
+          "password": "p@ss:word",
+          "servername": "tuic.example.com",
+          "sni": "tuic.example.com",
+          "alpn": [
+            "h3"
+          ],
+          "skip-cert-verify": true,
+          "congestion-controller": "bbr",
+          "udp-relay-mode": "native",
+          "zero-rtt-handshake": true,
+          "reduce-rtt": true
+        }
+      }
+    },
+    {
+      "id": "anytls-standard",
+      "description": "AnyTLS with SNI, ALPN, fingerprint, insecure",
+      "protocol": "anytls",
+      "input": "anytls://any-pass@anytls.example.com:443?sni=anytls.example.com&alpn=h2%2Chttp%2F1.1&fp=chrome&insecure=1#AnyTLS-Node",
+      "expected": {
+        "parsedIR": {
+          "name": "AnyTLS-Node",
+          "protocol": "anytls",
+          "server": "anytls.example.com",
+          "port": 443,
+          "udp": true,
+          "auth": {
+            "password": "any-pass"
+          },
+          "transport": {
+            "type": "tcp"
+          },
+          "tls": {
+            "enabled": true,
+            "security": "tls",
+            "sni": "anytls.example.com",
+            "alpn": [
+              "h2",
+              "http/1.1"
+            ],
+            "skipCertVerify": true,
+            "clientFingerprint": "chrome"
+          },
+          "metadata": {
+            "region": "其他",
+            "flag": "🌍",
+            "cleanName": "AnyTLS-Node",
+            "tags": [],
+            "originalName": "AnyTLS-Node",
+            "multiplier": 1
+          },
+          "sourceUrl": "anytls://any-pass@anytls.example.com:443?sni=anytls.example.com&alpn=h2%2Chttp%2F1.1&fp=chrome&insecure=1#AnyTLS-Node"
+        },
+        "serializedUrl": "anytls://any-pass@anytls.example.com:443?sni=anytls.example.com&alpn=h2%2Chttp%2F1.1&insecure=1#AnyTLS-Node",
+        "clashProxy": {
+          "name": "AnyTLS-Node",
+          "type": "anytls",
+          "server": "anytls.example.com",
+          "port": 443,
+          "udp": true,
+          "password": "any-pass",
+          "servername": "anytls.example.com",
+          "sni": "anytls.example.com",
+          "alpn": [
+            "h2",
+            "http/1.1"
+          ],
+          "skip-cert-verify": true,
+          "client-fingerprint": "chrome"
+        }
+      }
+    },
+    {
+      "id": "snell-v4",
+      "description": "Snell v4 with obfs=http and reuse",
+      "protocol": "snell",
+      "input": "snell://snell-psk-secret@snell.example.com:443?version=4&obfs=http&obfs-host=bing.com&reuse=1&tfo=1#Snell-v4",
+      "expected": {
+        "parsedIR": {
+          "name": "Snell-v4",
+          "protocol": "snell",
+          "server": "snell.example.com",
+          "port": 443,
+          "tfo": false,
+          "auth": {
+            "psk": "snell-psk-secret"
+          },
+          "transport": {
+            "type": "tcp"
+          },
+          "tls": {
+            "enabled": false,
+            "security": "none"
+          },
+          "protocolParams": {
+            "version": 4,
+            "reuse": false,
+            "obfsOpts": {
+              "mode": "http",
+              "host": "bing.com"
+            }
+          },
+          "metadata": {
+            "region": "其他",
+            "flag": "🌍",
+            "cleanName": "Snell-v4",
+            "tags": [],
+            "originalName": "Snell-v4",
+            "multiplier": 1
+          },
+          "sourceUrl": "snell://snell-psk-secret@snell.example.com:443?version=4&obfs=http&obfs-host=bing.com&reuse=1&tfo=1#Snell-v4"
+        },
+        "serializedUrl": "snell://snell-psk-secret@snell.example.com:443?version=4&reuse=false&tfo=false&obfs=http&obfs-host=bing.com#Snell-v4",
+        "clashProxy": {
+          "name": "Snell-v4",
+          "type": "snell",
+          "server": "snell.example.com",
+          "port": 443,
+          "tfo": false,
+          "psk": "snell-psk-secret",
+          "version": 4,
+          "reuse": false,
+          "obfs-opts": {
+            "mode": "http",
+            "host": "bing.com"
+          }
+        }
+      }
+    },
+    {
+      "id": "socks5-standard",
+      "description": "SOCKS5 proxy with credentials",
+      "protocol": "socks5",
+      "input": "socks5://alice:p%40ss%3Aword@socks.example.com:1080#SOCKS5-Node",
+      "expected": {
+        "parsedIR": {
+          "name": "SOCKS5-Node",
+          "protocol": "socks5",
+          "server": "socks.example.com",
+          "port": 1080,
+          "udp": false,
+          "auth": {
+            "password": "p@ss:word",
+            "username": "alice"
+          },
+          "transport": {
+            "type": "tcp"
+          },
+          "tls": {
+            "enabled": false,
+            "security": "none"
+          },
+          "metadata": {
+            "region": "其他",
+            "flag": "🌍",
+            "cleanName": "SOCKS5-Node",
+            "tags": [],
+            "originalName": "SOCKS5-Node",
+            "multiplier": 1
+          },
+          "sourceUrl": "socks5://alice:p%40ss%3Aword@socks.example.com:1080#SOCKS5-Node"
+        },
+        "serializedUrl": "socks5://alice:p%40ss%3Aword@socks.example.com:1080#SOCKS5-Node",
+        "clashProxy": {
+          "name": "SOCKS5-Node",
+          "type": "socks5",
+          "server": "socks.example.com",
+          "port": 1080,
+          "udp": false,
+          "password": "p@ss:word",
+          "username": "alice"
+        }
+      }
+    },
+    {
+      "id": "socks-alias-tls",
+      "description": "socks5-tls:// alias with TLS enabled",
+      "protocol": "socks5",
+      "input": "socks5-tls://bob:secret@socks-tls.example.com:1081?sni=socks-tls.example.com&insecure=1#SOCKS5-TLS",
+      "expected": {
+        "parsedIR": {
+          "name": "SOCKS5-TLS",
+          "protocol": "socks5",
+          "server": "socks-tls.example.com",
+          "port": 1081,
+          "udp": false,
+          "auth": {
+            "password": "secret",
+            "username": "bob"
+          },
+          "transport": {
+            "type": "tcp"
+          },
+          "tls": {
+            "enabled": true,
+            "security": "tls",
+            "sni": "socks-tls.example.com",
+            "skipCertVerify": true
+          },
+          "protocolParams": {
+            "socksTls": true
+          },
+          "metadata": {
+            "region": "其他",
+            "flag": "🌍",
+            "cleanName": "SOCKS5-TLS",
+            "tags": [],
+            "originalName": "SOCKS5-TLS",
+            "multiplier": 1
+          },
+          "sourceUrl": "socks5-tls://bob:secret@socks-tls.example.com:1081?sni=socks-tls.example.com&insecure=1#SOCKS5-TLS"
+        },
+        "serializedUrl": "socks5://bob:secret@socks-tls.example.com:1081?tls=1&sni=socks-tls.example.com&allowInsecure=1#SOCKS5-TLS",
+        "clashProxy": {
+          "name": "SOCKS5-TLS",
+          "type": "socks5-tls",
+          "server": "socks-tls.example.com",
+          "port": 1081,
+          "udp": false,
+          "password": "secret",
+          "username": "bob",
+          "tls": true,
+          "servername": "socks-tls.example.com",
+          "sni": "socks-tls.example.com",
+          "skip-cert-verify": true
+        }
+      }
+    },
+    {
+      "id": "http-plain-auth",
+      "description": "HTTP proxy with credentials",
+      "protocol": "http",
+      "input": "http://alice:p%40ss%3Aword@proxy.example.com:8080#HTTP-Plain",
+      "expected": {
+        "parsedIR": {
+          "name": "HTTP-Plain",
+          "protocol": "http",
+          "server": "proxy.example.com",
+          "port": 8080,
+          "udp": false,
+          "auth": {
+            "password": "p@ss:word",
+            "username": "alice"
+          },
+          "transport": {
+            "type": "tcp"
+          },
+          "tls": {
+            "enabled": false,
+            "security": "none"
+          },
+          "metadata": {
+            "region": "其他",
+            "flag": "🌍",
+            "cleanName": "HTTP-Plain",
+            "tags": [],
+            "originalName": "HTTP-Plain",
+            "multiplier": 1
+          },
+          "sourceUrl": "http://alice:p%40ss%3Aword@proxy.example.com:8080#HTTP-Plain"
+        },
+        "serializedUrl": "http://alice:p%40ss%3Aword@proxy.example.com:8080#HTTP-Plain",
+        "clashProxy": {
+          "name": "HTTP-Plain",
+          "type": "http",
+          "server": "proxy.example.com",
+          "port": 8080,
+          "udp": false,
+          "password": "p@ss:word",
+          "username": "alice"
+        }
+      }
+    },
+    {
+      "id": "https-tls-sni",
+      "description": "HTTPS proxy with SNI & skip-cert-verify",
+      "protocol": "https",
+      "input": "https://user:pass@https-proxy.example.com:443?sni=https-proxy.example.com&insecure=1#HTTPS-TLS",
+      "expected": {
+        "parsedIR": {
+          "name": "HTTPS-TLS",
+          "protocol": "https",
+          "server": "https-proxy.example.com",
+          "port": 443,
+          "udp": false,
+          "auth": {
+            "password": "pass",
+            "username": "user"
+          },
+          "transport": {
+            "type": "tcp"
+          },
+          "tls": {
+            "enabled": true,
+            "security": "tls",
+            "sni": "https-proxy.example.com",
+            "skipCertVerify": true
+          },
+          "metadata": {
+            "region": "其他",
+            "flag": "🌍",
+            "cleanName": "HTTPS-TLS",
+            "tags": [],
+            "originalName": "HTTPS-TLS",
+            "multiplier": 1
+          },
+          "sourceUrl": "https://user:pass@https-proxy.example.com:443?sni=https-proxy.example.com&insecure=1#HTTPS-TLS"
+        },
+        "serializedUrl": "https://user:pass@https-proxy.example.com:443?sni=https-proxy.example.com&allowInsecure=1#HTTPS-TLS",
+        "clashProxy": {
+          "name": "HTTPS-TLS",
+          "type": "http",
+          "server": "https-proxy.example.com",
+          "port": 443,
+          "udp": false,
+          "password": "pass",
+          "username": "user",
+          "tls": true,
+          "servername": "https-proxy.example.com",
+          "sni": "https-proxy.example.com",
+          "skip-cert-verify": true
+        }
+      }
+    },
+    {
+      "id": "wireguard-dual-stack",
+      "description": "WireGuard dual-stack IPv4+IPv6 CIDR + preshared-key + reserved + mtu",
+      "protocol": "wireguard",
+      "input": "wireguard://privKey123%3D@wg.example.com:51820?publickey=pubKey123%3D&preshared-key=pskKey123%3D&address=10.0.0.2%2F32%2Cfd00%3A%3A2%2F128&reserved=1%2C2%2C3&mtu=1420&dns=1.1.1.1#WG-DualStack",
+      "expected": {
+        "parsedIR": {
+          "name": "WG-DualStack",
+          "protocol": "wireguard",
+          "server": "wg.example.com",
+          "port": 51820,
+          "udp": true,
+          "auth": {
+            "privateKey": "privKey123=",
+            "publicKey": "pubKey123=",
+            "presharedKey": "pskKey123="
+          },
+          "transport": {
+            "type": "udp"
+          },
+          "tls": {
+            "enabled": false,
+            "security": "none"
+          },
+          "protocolParams": {
+            "remoteDnsResolve": true,
+            "addresses": [
+              "10.0.0.2/32",
+              "fd00::2/128"
+            ],
+            "ip": "10.0.0.2",
+            "ipv6": "fd00::2",
+            "reserved": [
+              1,
+              2,
+              3
+            ],
+            "mtu": 1420,
+            "dns": [
+              "1.1.1.1"
+            ]
+          },
+          "metadata": {
+            "region": "其他",
+            "flag": "🌍",
+            "cleanName": "WG-DualStack",
+            "tags": [],
+            "originalName": "WG-DualStack",
+            "multiplier": 1
+          },
+          "sourceUrl": "wireguard://privKey123%3D@wg.example.com:51820?publickey=pubKey123%3D&preshared-key=pskKey123%3D&address=10.0.0.2%2F32%2Cfd00%3A%3A2%2F128&reserved=1%2C2%2C3&mtu=1420&dns=1.1.1.1#WG-DualStack"
+        },
+        "serializedUrl": "wireguard://privKey123%3D@wg.example.com:51820?publickey=pubKey123%3D&address=10.0.0.2%2F32%2Cfd00%3A%3A2%2F128&reserved=1%2C2%2C3&mtu=1420&dns=1.1.1.1&presharedkey=pskKey123%3D#WG-DualStack",
+        "clashProxy": {
+          "name": "WG-DualStack",
+          "type": "wireguard",
+          "server": "wg.example.com",
+          "port": 51820,
+          "udp": true,
+          "private-key": "privKey123=",
+          "public-key": "pubKey123=",
+          "pre-shared-key": "pskKey123=",
+          "ip": "10.0.0.2",
+          "ipv6": "fd00::2",
+          "reserved": [
+            1,
+            2,
+            3
+          ],
+          "mtu": 1420,
+          "dns": [
+            "1.1.1.1"
+          ],
+          "remote-dns-resolve": true
+        }
+      }
+    },
+    {
+      "id": "wg-alias-ipv6-only",
+      "description": "wg:// alias with IPv6-only endpoint and address",
+      "protocol": "wireguard",
+      "input": "wg://privKey456%3D@[2001:db8::10]:51820?publickey=pubKey456%3D&address=fd00%3A%3A10%2F128&mtu=1280#WG-IPv6",
+      "expected": {
+        "parsedIR": {
+          "name": "WG-IPv6",
+          "protocol": "wireguard",
+          "server": "2001:db8::10",
+          "port": 51820,
+          "udp": true,
+          "auth": {
+            "privateKey": "privKey456=",
+            "publicKey": "pubKey456="
+          },
+          "transport": {
+            "type": "udp"
+          },
+          "tls": {
+            "enabled": false,
+            "security": "none"
+          },
+          "protocolParams": {
+            "remoteDnsResolve": true,
+            "addresses": [
+              "fd00::10/128"
+            ],
+            "ipv6": "fd00::10",
+            "mtu": 1280
+          },
+          "metadata": {
+            "region": "其他",
+            "flag": "🌍",
+            "cleanName": "WG-IPv6",
+            "tags": [],
+            "originalName": "WG-IPv6",
+            "multiplier": 1
+          },
+          "sourceUrl": "wg://privKey456%3D@[2001:db8::10]:51820?publickey=pubKey456%3D&address=fd00%3A%3A10%2F128&mtu=1280#WG-IPv6"
+        },
+        "serializedUrl": "wireguard://privKey456%3D@[2001:db8::10]:51820?publickey=pubKey456%3D&address=fd00%3A%3A10%2F128&mtu=1280#WG-IPv6",
+        "clashProxy": {
+          "name": "WG-IPv6",
+          "type": "wireguard",
+          "server": "2001:db8::10",
+          "port": 51820,
+          "udp": true,
+          "private-key": "privKey456=",
+          "public-key": "pubKey456=",
+          "ipv6": "fd00::10",
+          "mtu": 1280,
+          "remote-dns-resolve": true
+        }
+      }
+    },
+    {
+      "id": "naive-https",
+      "description": "NaiveProxy naive+https with padding",
+      "protocol": "naive+https",
+      "input": "naive+https://naiveuser:naivepass@naive.example.com:443?padding=1&sni=naive.example.com#Naive-HTTPS",
+      "expected": {
+        "parsedIR": {
+          "name": "Naive-HTTPS",
+          "protocol": "naive+https",
+          "server": "naive.example.com",
+          "port": 443,
+          "auth": {
+            "password": "naivepass",
+            "username": "naiveuser"
+          },
+          "transport": {
+            "type": "tcp"
+          },
+          "tls": {
+            "enabled": true,
+            "security": "tls",
+            "sni": "naive.example.com"
+          },
+          "protocolParams": {
+            "padding": "1"
+          },
+          "metadata": {
+            "region": "其他",
+            "flag": "🌍",
+            "cleanName": "Naive-HTTPS",
+            "tags": [],
+            "originalName": "Naive-HTTPS",
+            "multiplier": 1
+          },
+          "sourceUrl": "naive+https://naiveuser:naivepass@naive.example.com:443?padding=1&sni=naive.example.com#Naive-HTTPS"
+        },
+        "serializedUrl": "naive+https://naiveuser:naivepass@naive.example.com:443?padding=1#Naive-HTTPS",
+        "clashProxy": null
+      }
+    },
+    {
+      "id": "naive-quic",
+      "description": "NaiveProxy naive+quic",
+      "protocol": "naive+quic",
+      "input": "naive+quic://naiveuser:naivepass@naive-q.example.com:443#Naive-QUIC",
+      "expected": {
+        "parsedIR": {
+          "name": "Naive-QUIC",
+          "protocol": "naive+quic",
+          "server": "naive-q.example.com",
+          "port": 443,
+          "auth": {
+            "password": "naivepass",
+            "username": "naiveuser"
+          },
+          "transport": {
+            "type": "quic"
+          },
+          "tls": {
+            "enabled": true,
+            "security": "tls"
+          },
+          "protocolParams": {
+            "quic": true
+          },
+          "metadata": {
+            "region": "其他",
+            "flag": "🌍",
+            "cleanName": "Naive-QUIC",
+            "tags": [],
+            "originalName": "Naive-QUIC",
+            "multiplier": 1
+          },
+          "sourceUrl": "naive+quic://naiveuser:naivepass@naive-q.example.com:443#Naive-QUIC"
+        },
+        "serializedUrl": "naive+quic://naiveuser:naivepass@naive-q.example.com:443#Naive-QUIC",
+        "clashProxy": null
+      }
+    },
+    {
+      "id": "naive-http",
+      "description": "NaiveProxy naive+http",
+      "protocol": "naive+http",
+      "input": "naive+http://naiveuser:naivepass@naive-h.example.com:8080#Naive-HTTP",
+      "expected": {
+        "parsedIR": {
+          "name": "Naive-HTTP",
+          "protocol": "naive+http",
+          "server": "naive-h.example.com",
+          "port": 8080,
+          "auth": {
+            "password": "naivepass",
+            "username": "naiveuser"
+          },
+          "transport": {
+            "type": "tcp"
+          },
+          "tls": {
+            "enabled": false,
+            "security": "none"
+          },
+          "metadata": {
+            "region": "其他",
+            "flag": "🌍",
+            "cleanName": "Naive-HTTP",
+            "tags": [],
+            "originalName": "Naive-HTTP",
+            "multiplier": 1
+          },
+          "sourceUrl": "naive+http://naiveuser:naivepass@naive-h.example.com:8080#Naive-HTTP"
+        },
+        "serializedUrl": "naive+http://naiveuser:naivepass@naive-h.example.com:8080#Naive-HTTP",
+        "clashProxy": null
+      }
+    },
+    {
+      "id": "mierus-standard",
+      "description": "Mieru (mierus://) with TCP + multiplexing",
+      "protocol": "mierus",
+      "input": "mierus://muser:mpass@mieru.example.com:9443?transport=TCP&multiplexing=MULTIPLEXING_HIGH&mtu=1400#Mieru-TCP",
+      "expected": {
+        "parsedIR": {
+          "name": "Mieru-TCP",
+          "protocol": "mierus",
+          "server": "mieru.example.com",
+          "port": 9443,
+          "auth": {
+            "password": "mpass",
+            "username": "muser"
+          },
+          "transport": {
+            "type": "tcp"
+          },
+          "tls": {
+            "enabled": false,
+            "security": "none"
+          },
+          "protocolParams": {
+            "transport": "TCP",
+            "multiplexing": "MULTIPLEXING_HIGH",
+            "mtu": 1400
+          },
+          "metadata": {
+            "region": "其他",
+            "flag": "🌍",
+            "cleanName": "Mieru-TCP",
+            "tags": [],
+            "originalName": "Mieru-TCP",
+            "multiplier": 1
+          },
+          "sourceUrl": "mierus://muser:mpass@mieru.example.com:9443?transport=TCP&multiplexing=MULTIPLEXING_HIGH&mtu=1400#Mieru-TCP"
+        },
+        "serializedUrl": "mierus://mieru.example.com:9443?username=muser&password=mpass&transport=TCP&multiplexing=MULTIPLEXING_HIGH&mtu=1400#Mieru-TCP",
+        "clashProxy": {
+          "name": "Mieru-TCP",
+          "type": "mieru",
+          "server": "mieru.example.com",
+          "port": 9443,
+          "password": "mpass",
+          "username": "muser",
+          "transport": "TCP",
+          "multiplexing": "MULTIPLEXING_HIGH",
+          "mtu": 1400
+        }
+      }
+    },
+    {
+      "id": "mieru-alias",
+      "description": "Mieru mieru:// alias with UDP",
+      "protocol": "mierus",
+      "input": "mieru://muser:mpass@mieru-udp.example.com:9444?transport=UDP&handshakeMode=HANDSHAKE_NO_WAIT#Mieru-UDP",
+      "expected": {
+        "parsedIR": {
+          "name": "Mieru-UDP",
+          "protocol": "mierus",
+          "server": "mieru-udp.example.com",
+          "port": 9444,
+          "auth": {
+            "password": "mpass",
+            "username": "muser"
+          },
+          "transport": {
+            "type": "tcp"
+          },
+          "tls": {
+            "enabled": false,
+            "security": "none"
+          },
+          "protocolParams": {
+            "transport": "UDP"
+          },
+          "metadata": {
+            "region": "其他",
+            "flag": "🌍",
+            "cleanName": "Mieru-UDP",
+            "tags": [],
+            "originalName": "Mieru-UDP",
+            "multiplier": 1
+          },
+          "sourceUrl": "mieru://muser:mpass@mieru-udp.example.com:9444?transport=UDP&handshakeMode=HANDSHAKE_NO_WAIT#Mieru-UDP"
+        },
+        "serializedUrl": "mierus://mieru-udp.example.com:9444?username=muser&password=mpass&transport=UDP#Mieru-UDP",
+        "clashProxy": {
+          "name": "Mieru-UDP",
+          "type": "mieru",
+          "server": "mieru-udp.example.com",
+          "port": 9444,
+          "password": "mpass",
+          "username": "muser",
+          "transport": "UDP"
+        }
+      }
+    },
+    {
+      "id": "v2rayn-hy2-ipv6",
+      "description": "v2rayn:// JSON wrapper for IPv6 Hysteria2",
+      "protocol": "hysteria2",
+      "input": "v2rayn://hy2/eyJSZW1hcmtzIjoiVjJSYXlOIElQdjYgSFkyIiwiU2VydmVyIjoiMjAwMTpkYjg6OjIiLCJQb3J0Ijo4NDQzLCJQYXNzd29yZCI6InNlY3JldC1wYXNzd29yZCIsIlNuaSI6Imh5LmV4YW1wbGUuY29tIiwiVXBNYnBzIjo1MCwiRG93bk1icHMiOjEwMCwiT2JmcyI6InNhbGFtYW5kZXIiLCJPYmZzUGFzc3dvcmQiOiJvYmZzLXNlY3JldCJ9",
+      "expected": {
+        "parsedIR": {
+          "name": "V2RayN IPv6 HY2",
+          "protocol": "hysteria2",
+          "server": "2001:db8::2",
+          "port": 8443,
+          "auth": {
+            "password": "secret-password"
+          },
+          "transport": {
+            "type": "tcp"
+          },
+          "tls": {
+            "enabled": true,
+            "security": "tls",
+            "sni": "hy.example.com"
+          },
+          "protocolParams": {
+            "up": "50 Mbps",
+            "down": "100 Mbps"
+          },
+          "metadata": {
+            "region": "其他",
+            "flag": "🌍",
+            "cleanName": "V2RayN IPv6 HY2",
+            "tags": [
+              "IPv6"
+            ],
+            "originalName": "V2RayN IPv6 HY2",
+            "multiplier": 1
+          },
+          "sourceUrl": "v2rayn://hy2/eyJSZW1hcmtzIjoiVjJSYXlOIElQdjYgSFkyIiwiU2VydmVyIjoiMjAwMTpkYjg6OjIiLCJQb3J0Ijo4NDQzLCJQYXNzd29yZCI6InNlY3JldC1wYXNzd29yZCIsIlNuaSI6Imh5LmV4YW1wbGUuY29tIiwiVXBNYnBzIjo1MCwiRG93bk1icHMiOjEwMCwiT2JmcyI6InNhbGFtYW5kZXIiLCJPYmZzUGFzc3dvcmQiOiJvYmZzLXNlY3JldCJ9"
+        },
+        "serializedUrl": "hysteria2://secret-password@[2001:db8::2]:8443?sni=hy.example.com&up=50%20Mbps&down=100%20Mbps#V2RayN%20IPv6%20HY2",
+        "clashProxy": {
+          "name": "V2RayN IPv6 HY2",
+          "type": "hysteria2",
+          "server": "2001:db8::2",
+          "port": 8443,
+          "password": "secret-password",
+          "auth": "secret-password",
+          "servername": "hy.example.com",
+          "sni": "hy.example.com",
+          "up": "50 Mbps",
+          "down": "100 Mbps"
+        }
+      }
+    },
+    {
+      "id": "edge-malformed-percent-fragment",
+      "description": "Malformed percent-encoding in fragment falls back without throwing",
+      "protocol": "trojan",
+      "input": "trojan://pass@badpct.example.com:443#%E0%A4%A",
+      "expected": {
+        "parsedIR": {
+          "name": "%E0%A4%A",
+          "protocol": "trojan",
+          "server": "badpct.example.com",
+          "port": 443,
+          "auth": {
+            "password": "pass"
+          },
+          "transport": {
+            "type": "tcp"
+          },
+          "tls": {
+            "enabled": true,
+            "security": "tls"
+          },
+          "metadata": {
+            "region": "其他",
+            "flag": "🌍",
+            "cleanName": "%E0%A4%A",
+            "tags": [],
+            "originalName": "%E0%A4%A",
+            "multiplier": 1
+          },
+          "sourceUrl": "trojan://pass@badpct.example.com:443#%E0%A4%A"
+        },
+        "serializedUrl": "trojan://pass@badpct.example.com:443#%25E0%25A4%25A",
+        "clashProxy": {
+          "name": "%E0%A4%A",
+          "type": "trojan",
+          "server": "badpct.example.com",
+          "port": 443,
+          "password": "pass"
+        }
+      }
+    },
+    {
+      "id": "edge-virtual-info-node",
+      "description": "Virtual info node with 00000000 UUID on 127.0.0.1:443",
+      "protocol": "trojan",
+      "input": "trojan://00000000-0000-0000-0000-000000000000@127.0.0.1:443#%E6%B5%81%E9%87%8F%E5%89%A9%E4%BD%99%EF%BC%9A100GB",
+      "expected": {
+        "parsedIR": {
+          "name": "流量剩余：100GB",
+          "protocol": "trojan",
+          "server": "127.0.0.1",
+          "port": 443,
+          "auth": {
+            "password": "00000000-0000-0000-0000-000000000000"
+          },
+          "transport": {
+            "type": "tcp"
+          },
+          "tls": {
+            "enabled": true,
+            "security": "tls"
+          },
+          "metadata": {
+            "region": "英国",
+            "flag": "🇬🇧",
+            "cleanName": "流量剩余：100GB",
+            "tags": [],
+            "originalName": "流量剩余：100GB",
+            "multiplier": 1
+          },
+          "sourceUrl": "trojan://00000000-0000-0000-0000-000000000000@127.0.0.1:443#%E6%B5%81%E9%87%8F%E5%89%A9%E4%BD%99%EF%BC%9A100GB"
+        },
+        "serializedUrl": "trojan://00000000-0000-0000-0000-000000000000@127.0.0.1:443#%E6%B5%81%E9%87%8F%E5%89%A9%E4%BD%99%EF%BC%9A100GB",
+        "clashProxy": {
+          "name": "流量剩余：100GB",
+          "type": "trojan",
+          "server": "127.0.0.1",
+          "port": 443,
+          "password": "00000000-0000-0000-0000-000000000000"
+        }
+      }
+    },
+    {
+      "id": "invalid-empty",
+      "description": "Empty string returns null",
+      "protocol": "invalid",
+      "input": "",
+      "expected": {
+        "parsedIR": null,
+        "serializedUrl": null,
+        "clashProxy": null
+      }
+    },
+    {
+      "id": "invalid-garbage",
+      "description": "Non-URI text returns null",
+      "protocol": "invalid",
+      "input": "not-a-proxy-uri",
+      "expected": {
+        "parsedIR": null,
+        "serializedUrl": null,
+        "clashProxy": null
+      }
+    },
+    {
+      "id": "invalid-vmess-base64",
+      "description": "Corrupted VMess Base64 returns null",
+      "protocol": "invalid",
+      "input": "vmess://!!!bad-base64!!!",
+      "expected": {
+        "parsedIR": null,
+        "serializedUrl": null,
+        "clashProxy": null
+      }
+    },
+    {
+      "id": "invalid-port-out-of-range",
+      "description": "Port 99999 fails NodeIRSchema validation and returns null",
+      "protocol": "invalid",
+      "input": "vless://11111111-1111-4111-8111-111111111111@example.com:99999#BadPort",
+      "expected": {
+        "parsedIR": null,
+        "serializedUrl": null,
+        "clashProxy": null
+      }
+    },
+    {
+      "id": "invalid-unknown-scheme",
+      "description": "Unsupported scheme returns null",
+      "protocol": "invalid",
+      "input": "unknown://1.2.3.4:443#Unknown",
+      "expected": {
+        "parsedIR": null,
+        "serializedUrl": null,
+        "clashProxy": null
+      }
+    }
+  ],
+  "nonUriExtractions": [
+    {
+      "id": "extract-base64-subscription",
+      "description": "Base64-encoded multi-line node list",
+      "format": "base64",
+      "input": "dmxlc3M6Ly8xMTExMTExMS0xMTExLTQxMTEtODExMS0xMTExMTExMTExMTFAaGsxLmV4YW1wbGUuY29tOjQ0Mz9lbmNyeXB0aW9uPW5vbmUjSEstMDEKdHJvamFuOi8vcGFzc0BqcDEuZXhhbXBsZS5jb206NDQzI0pQLTAx",
+      "expectedUrls": [
+        "vless://11111111-1111-4111-8111-111111111111@hk1.example.com:443?encryption=none#HK-01",
+        "trojan://pass@jp1.example.com:443#JP-01"
+      ]
+    },
+    {
+      "id": "extract-clash-yaml",
+      "description": "Clash YAML proxies list conversion",
+      "format": "clash-yaml",
+      "input": "proxies:\n  - name: Clash-SS\n    type: ss\n    server: ss.example.com\n    port: 8388\n    cipher: aes-256-gcm\n    password: secret\n  - name: Clash-Trojan\n    type: trojan\n    server: tr.example.com\n    port: 443\n    password: trpass\n    sni: tr.example.com",
+      "expectedUrls": [
+        "ss://YWVzLTI1Ni1nY206c2VjcmV0@ss.example.com:8388#Clash-SS",
+        "trojan://trpass@tr.example.com:443?sni=tr.example.com#Clash-Trojan"
+      ]
+    },
+    {
+      "id": "extract-singbox-json",
+      "description": "Sing-box JSON outbounds extraction",
+      "format": "singbox-json",
+      "input": "{\"outbounds\":[{\"type\":\"direct\",\"tag\":\"DIRECT\"},{\"type\":\"vless\",\"tag\":\"SB-VLESS\",\"server\":\"2001:db8::1\",\"server_port\":443,\"uuid\":\"11111111-1111-4111-8111-111111111111\",\"tls\":{\"enabled\":true,\"server_name\":\"sb.example.com\"}},{\"type\":\"hysteria2\",\"tag\":\"SB-HY2\",\"server\":\"hy.example.com\",\"server_port\":8443,\"password\":\"hypwd\",\"tls\":{\"enabled\":true,\"server_name\":\"hy.example.com\",\"insecure\":true}}]}",
+      "expectedUrls": [
+        "vless://11111111-1111-4111-8111-111111111111@[2001:db8::1]:443?sni=sb.example.com&security=tls&encryption=none#SB-VLESS",
+        "hysteria2://hypwd@hy.example.com:8443?sni=hy.example.com&allowInsecure=1&security=tls#SB-HY2"
+      ]
+    },
+    {
+      "id": "extract-surge-ini",
+      "description": "Surge [Proxy] INI extraction",
+      "format": "surge-ini",
+      "input": "[Proxy]\nSG-Trojan = trojan, sg.example.com, 443, password=trpass, sni=sg.example.com\nDE-Snell = snell, de.example.com, 443, psk=snellpsk, version=4",
+      "expectedUrls": [
+        "trojan://trpass@sg.example.com:443?sni=sg.example.com#SG-Trojan",
+        "snell://snellpsk@de.example.com:443?version=4&reuse=true&tfo=false#DE-Snell"
+      ]
+    },
+    {
+      "id": "extract-quanx-ini",
+      "description": "Quantumult X [server_local] extraction",
+      "format": "quanx-ini",
+      "input": "[server_local]\nshadowsocks=ss.example.com:8388, method=aes-256-gcm, password=secret, tag=QX-SS\nanytls=any.example.com:443, password=anypass, sni=any.example.com, tag=QX-AnyTLS",
+      "expectedUrls": [
+        "ss://YWVzLTI1Ni1nY206c2VjcmV0@ss.example.com:8388#QX-SS",
+        "anytls://tag%3DQX-AnyTLS@password=anypass:sni=any.example.com#anytls"
+      ]
+    }
+  ],
+  "ss2022Validation": [
+    {
+      "id": "ss2022-valid-128",
+      "description": "Valid 16-byte key for 2022-blake3-aes-128-gcm",
+      "input": "ss://MjAyMi1ibGFrZTMtYWVzLTEyOC1nY206QVFFQkFRRUJBUUVCQVFFQkFRRUJBUT09@1.1.1.1:8388#SS2022-OK",
+      "expectedValidate": {
+        "valid": true
+      },
+      "expectedFix": {
+        "fixed": false,
+        "originalUrl": "ss://MjAyMi1ibGFrZTMtYWVzLTEyOC1nY206QVFFQkFRRUJBUUVCQVFFQkFRRUJBUT09@1.1.1.1:8388#SS2022-OK",
+        "reason": "节点配置正确,无需修复"
+      }
+    },
+    {
+      "id": "ss2022-mismatch-128-with-32b-key",
+      "description": "32-byte key on 128-bit cipher suggests 2022-blake3-aes-256-gcm and fixes",
+      "input": "ss://MjAyMi1ibGFrZTMtYWVzLTEyOC1nY206QWdJQ0FnSUNBZ0lDQWdJQ0FnSUNBZ0lDQWdJQ0FnSUNBZ0lDQWdJQ0FnST0=@1.1.1.1:8388#SS2022-Mismatch",
+      "expectedValidate": {
+        "valid": false,
+        "error": "SS 2022 密钥长度不匹配",
+        "details": {
+          "cipher": "2022-blake3-aes-128-gcm",
+          "expectedKeyLength": 16,
+          "actualKeyLength": 32,
+          "suggestedCipher": "2022-blake3-aes-256-gcm",
+          "suggestion": "建议使用 2022-blake3-aes-256-gcm 加密方式"
+        }
+      },
+      "expectedFix": {
+        "fixed": true,
+        "originalUrl": "ss://MjAyMi1ibGFrZTMtYWVzLTEyOC1nY206QWdJQ0FnSUNBZ0lDQWdJQ0FnSUNBZ0lDQWdJQ0FnSUNBZ0lDQWdJQ0FnST0=@1.1.1.1:8388#SS2022-Mismatch",
+        "fixedUrl": "ss://MjAyMi1ibGFrZTMtYWVzLTI1Ni1nY206QWdJQ0FnSUNBZ0lDQWdJQ0FnSUNBZ0lDQWdJQ0FnSUNBZ0lDQWdJQ0FnST0=@1.1.1.1:8388#SS2022-Mismatch",
+        "changes": {
+          "from": "2022-blake3-aes-128-gcm",
+          "to": "2022-blake3-aes-256-gcm",
+          "reason": "建议使用 2022-blake3-aes-256-gcm 加密方式"
+        }
+      }
+    },
+    {
+      "id": "ss2022-invalid-non-base64",
+      "description": "Non-Base64 password fails SS2022 validation",
+      "input": "ss://MjAyMi1ibGFrZTMtYWVzLTI1Ni1nY206bm90IGJhc2U2NCE=@1.1.1.1:8388#SS2022-Bad",
+      "expectedValidate": {
+        "valid": false,
+        "error": "SS 2022 密码不是有效的 Base64: Invalid character",
+        "details": {
+          "cipher": "2022-blake3-aes-256-gcm",
+          "password": "not base64!..."
+        }
+      },
+      "expectedFix": {
+        "fixed": false,
+        "originalUrl": "ss://MjAyMi1ibGFrZTMtYWVzLTI1Ni1nY206bm90IGJhc2U2NCE=@1.1.1.1:8388#SS2022-Bad",
+        "reason": "无法自动修复"
+      }
+    }
+  ]
+}

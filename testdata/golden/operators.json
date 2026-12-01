@@ -1,0 +1,689 @@
+{
+  "schemaVersion": 1,
+  "generator": "scripts/export-golden-fixtures.ts",
+  "coreVersion": "2.9.3",
+  "category": "operators",
+  "caseCount": 21,
+  "operatorChainCases": [
+    {
+      "id": "op-filter-include-exclude",
+      "description": "Filter include HK|JP and exclude Test|Expired",
+      "inputNodes": [
+        "vless://11111111-1111-4111-8111-111111111111@shared.example.com:443?encryption=none#HK-VIP-01",
+        "trojan://pass@shared.example.com:443#HK-VIP-01-Longer",
+        "vmess://eyJ2IjoiMiIsInBzIjoi8J+Hr/Cfh7UgSlAtMDIiLCJhZGQiOiJqcDIuZXhhbXBsZS5jb20iLCJwb3J0IjoiNDQzIiwiaWQiOiIxMTExMTExMS0xMTExLTQxMTEtODExMS0xMTExMTExMTExMTMiLCJhaWQiOiIwIiwibmV0Ijoid3MiLCJ0bHMiOiJ0bHMifQ==",
+        "hy2://pass@jp10.example.com:443#JP-10-Fast",
+        "ss://YWVzLTI1Ni1nY206cGFzcw@us.example.com:8388#US-Expired-Test",
+        "socks5://u:p@sg.example.com:1080#SG-Socks",
+        "trojan://pass@tw.example.com:443#TW-Pro-01"
+      ],
+      "operators": [
+        {
+          "type": "filter",
+          "enabled": true,
+          "params": {
+            "include": {
+              "enabled": true,
+              "rules": [
+                "HK|JP|US"
+              ]
+            },
+            "exclude": {
+              "enabled": true,
+              "rules": [
+                "Expired|Test"
+              ]
+            }
+          }
+        }
+      ],
+      "context": {
+        "subName": "AlphaSub"
+      },
+      "expectedNodes": [
+        "vless://11111111-1111-4111-8111-111111111111@shared.example.com:443?encryption=none#HK-VIP-01",
+        "trojan://pass@shared.example.com:443#HK-VIP-01-Longer",
+        "vmess://eyJ2IjoiMiIsInBzIjoi8J+Hr/Cfh7UgSlAtMDIiLCJhZGQiOiJqcDIuZXhhbXBsZS5jb20iLCJwb3J0IjoiNDQzIiwiaWQiOiIxMTExMTExMS0xMTExLTQxMTEtODExMS0xMTExMTExMTExMTMiLCJhaWQiOiIwIiwibmV0Ijoid3MiLCJ0bHMiOiJ0bHMifQ==",
+        "hy2://pass@jp10.example.com:443#JP-10-Fast"
+      ]
+    },
+    {
+      "id": "op-filter-protocols-regions",
+      "description": "Filter by protocols (hy2 & socks alias normalization) and regions (zh + en)",
+      "inputNodes": [
+        "vless://11111111-1111-4111-8111-111111111111@shared.example.com:443?encryption=none#HK-VIP-01",
+        "trojan://pass@shared.example.com:443#HK-VIP-01-Longer",
+        "vmess://eyJ2IjoiMiIsInBzIjoi8J+Hr/Cfh7UgSlAtMDIiLCJhZGQiOiJqcDIuZXhhbXBsZS5jb20iLCJwb3J0IjoiNDQzIiwiaWQiOiIxMTExMTExMS0xMTExLTQxMTEtODExMS0xMTExMTExMTExMTMiLCJhaWQiOiIwIiwibmV0Ijoid3MiLCJ0bHMiOiJ0bHMifQ==",
+        "hy2://pass@jp10.example.com:443#JP-10-Fast",
+        "ss://YWVzLTI1Ni1nY206cGFzcw@us.example.com:8388#US-Expired-Test",
+        "socks5://u:p@sg.example.com:1080#SG-Socks",
+        "trojan://pass@tw.example.com:443#TW-Pro-01"
+      ],
+      "operators": [
+        {
+          "type": "filter",
+          "enabled": true,
+          "params": {
+            "protocols": {
+              "enabled": true,
+              "values": [
+                "hy2",
+                "socks",
+                "trojan"
+              ]
+            },
+            "regions": {
+              "enabled": true,
+              "values": [
+                "日本",
+                "SG",
+                "台湾"
+              ]
+            }
+          }
+        }
+      ],
+      "context": {},
+      "expectedNodes": [
+        "hy2://pass@jp10.example.com:443#JP-10-Fast",
+        "socks5://u:p@sg.example.com:1080#SG-Socks",
+        "trojan://pass@tw.example.com:443#TW-Pro-01"
+      ]
+    },
+    {
+      "id": "op-rename-regex-capture-chain",
+      "description": "Sequential regex rename forwarding capture groups {g1}/{g_tier} to template rename",
+      "inputNodes": [
+        "vless://11111111-1111-4111-8111-111111111111@hk1.example.com:443?encryption=none#HK-VIP-01",
+        "trojan://pass@jp1.example.com:443#JP-STD-02"
+      ],
+      "operators": [
+        {
+          "type": "rename",
+          "enabled": true,
+          "params": {
+            "regex": {
+              "enabled": true,
+              "rules": [
+                {
+                  "pattern": "^([A-Z]{2})-(?<tier>[A-Z]+)-(\\d+)$",
+                  "replacement": "{regionZh}-{g_tier}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "rename",
+          "enabled": true,
+          "params": {
+            "template": {
+              "enabled": true,
+              "template": "[{subName}] {g1}-{g_tier:lower}-{index:02}",
+              "indexScope": "global",
+              "offset": 1
+            }
+          }
+        }
+      ],
+      "context": {
+        "subName": "CloudSub"
+      },
+      "expectedNodes": [
+        "vless://11111111-1111-4111-8111-111111111111@hk1.example.com:443?encryption=none#%5BCloudSub%5D%20HK-vip-01",
+        "trojan://pass@jp1.example.com:443#%5BCloudSub%5D%20JP-std-02"
+      ]
+    },
+    {
+      "id": "op-rename-template-scopes",
+      "description": "Template rename with regionProtocol scope and offset=10",
+      "inputNodes": [
+        "vless://11111111-1111-4111-8111-111111111111@hk1.example.com:443?encryption=none#HK-A",
+        "vless://11111111-1111-4111-8111-111111111112@hk2.example.com:443?encryption=none#HK-B",
+        "trojan://pass@hk3.example.com:443#HK-C",
+        "trojan://pass@jp1.example.com:443#JP-A"
+      ],
+      "operators": [
+        {
+          "type": "rename",
+          "enabled": true,
+          "params": {
+            "template": {
+              "enabled": true,
+              "template": "{emoji} {regionZh}-{protocol:UPPER}-{index:02}-{globalIndex}",
+              "indexScope": "regionProtocol",
+              "offset": 10
+            }
+          }
+        }
+      ],
+      "context": {},
+      "expectedNodes": [
+        "vless://11111111-1111-4111-8111-111111111111@hk1.example.com:443?encryption=none#%F0%9F%87%AD%F0%9F%87%B0%20%E9%A6%99%E6%B8%AF-VLESS-10-10",
+        "vless://11111111-1111-4111-8111-111111111112@hk2.example.com:443?encryption=none#%F0%9F%87%AD%F0%9F%87%B0%20%E9%A6%99%E6%B8%AF-VLESS-11-11",
+        "trojan://pass@hk3.example.com:443#%F0%9F%87%AD%F0%9F%87%B0%20%E9%A6%99%E6%B8%AF-TROJAN-10-12",
+        "trojan://pass@jp1.example.com:443#%F0%9F%87%AF%F0%9F%87%B5%20%E6%97%A5%E6%9C%AC-TROJAN-10-13"
+      ]
+    },
+    {
+      "id": "op-dedup-server-port-prefer",
+      "description": "Dedup serverPort (includeProtocol:false) preferring vless over trojan",
+      "inputNodes": [
+        "vless://11111111-1111-4111-8111-111111111111@shared.example.com:443?encryption=none#HK-VIP-01",
+        "trojan://pass@shared.example.com:443#HK-VIP-01-Longer",
+        "vmess://eyJ2IjoiMiIsInBzIjoi8J+Hr/Cfh7UgSlAtMDIiLCJhZGQiOiJqcDIuZXhhbXBsZS5jb20iLCJwb3J0IjoiNDQzIiwiaWQiOiIxMTExMTExMS0xMTExLTQxMTEtODExMS0xMTExMTExMTExMTMiLCJhaWQiOiIwIiwibmV0Ijoid3MiLCJ0bHMiOiJ0bHMifQ==",
+        "hy2://pass@jp10.example.com:443#JP-10-Fast",
+        "ss://YWVzLTI1Ni1nY206cGFzcw@us.example.com:8388#US-Expired-Test",
+        "socks5://u:p@sg.example.com:1080#SG-Socks",
+        "trojan://pass@tw.example.com:443#TW-Pro-01"
+      ],
+      "operators": [
+        {
+          "type": "dedup",
+          "enabled": true,
+          "params": {
+            "mode": "serverPort",
+            "includeProtocol": false,
+            "prefer": {
+              "protocolOrder": [
+                "vless",
+                "trojan",
+                "ss"
+              ]
+            }
+          }
+        }
+      ],
+      "context": {},
+      "expectedNodes": [
+        "vless://11111111-1111-4111-8111-111111111111@shared.example.com:443?encryption=none#HK-VIP-01",
+        "vmess://eyJ2IjoiMiIsInBzIjoi8J+Hr/Cfh7UgSlAtMDIiLCJhZGQiOiJqcDIuZXhhbXBsZS5jb20iLCJwb3J0IjoiNDQzIiwiaWQiOiIxMTExMTExMS0xMTExLTQxMTEtODExMS0xMTExMTExMTExMTMiLCJhaWQiOiIwIiwibmV0Ijoid3MiLCJ0bHMiOiJ0bHMifQ==",
+        "hy2://pass@jp10.example.com:443#JP-10-Fast",
+        "ss://YWVzLTI1Ni1nY206cGFzcw@us.example.com:8388#US-Expired-Test",
+        "socks5://u:p@sg.example.com:1080#SG-Socks",
+        "trojan://pass@tw.example.com:443#TW-Pro-01"
+      ]
+    },
+    {
+      "id": "op-dedup-url-and-longer-name",
+      "description": "Dedup mode=url vs serverPort (includeProtocol:true) keeping longer name",
+      "inputNodes": [
+        "trojan://pass@same.example.com:443#Short",
+        "trojan://pass@same.example.com:443#Short",
+        "trojan://pass@same.example.com:443#MuchLongerNodeName"
+      ],
+      "operators": [
+        {
+          "type": "dedup",
+          "enabled": true,
+          "params": {
+            "mode": "serverPort",
+            "includeProtocol": true
+          }
+        }
+      ],
+      "context": {},
+      "expectedNodes": [
+        "trojan://pass@same.example.com:443#MuchLongerNodeName"
+      ]
+    },
+    {
+      "id": "op-sort-multi-key-priority",
+      "description": "Multi-key sort: regex pinning (immune to desc), region customOrder, natural numeric name",
+      "inputNodes": [
+        "trojan://pass@us1.example.com:443#US-01",
+        "trojan://pass@jp10.example.com:443#🇯🇵 JP 10",
+        "trojan://pass@jp2.example.com:443#🇯🇵 JP 2",
+        "trojan://pass@hk1.example.com:443#HK-VIP-Direct",
+        "trojan://pass@hk2.example.com:443#HK-Normal"
+      ],
+      "operators": [
+        {
+          "type": "sort",
+          "enabled": true,
+          "params": {
+            "keys": [
+              {
+                "key": "regex",
+                "order": "desc",
+                "customOrder": [
+                  "VIP",
+                  "TW"
+                ]
+              },
+              {
+                "key": "region",
+                "order": "asc",
+                "customOrder": [
+                  "香港",
+                  "日本",
+                  "美国"
+                ]
+              },
+              {
+                "key": "name",
+                "order": "asc"
+              }
+            ]
+          }
+        }
+      ],
+      "context": {},
+      "expectedNodes": [
+        "trojan://pass@hk1.example.com:443#HK-VIP-Direct",
+        "trojan://pass@hk2.example.com:443#HK-Normal",
+        "trojan://pass@jp2.example.com:443#🇯🇵 JP 2",
+        "trojan://pass@jp10.example.com:443#🇯🇵 JP 10",
+        "trojan://pass@us1.example.com:443#US-01"
+      ]
+    },
+    {
+      "id": "op-sort-tag-port-server",
+      "description": "Sort by tag metadata, IPv4 numeric server, and port",
+      "inputNodes": [
+        "trojan://pass@10.0.0.10:8443#Node-B",
+        "trojan://pass@10.0.0.2:443#Node-A",
+        "trojan://pass@10.0.0.1:443#Node-C"
+      ],
+      "operators": [
+        {
+          "type": "sort",
+          "enabled": true,
+          "params": {
+            "keys": [
+              {
+                "key": "tag",
+                "order": "asc"
+              },
+              {
+                "key": "server",
+                "order": "asc"
+              }
+            ]
+          }
+        }
+      ],
+      "context": {
+        "nodeMetadataByUrl": {
+          "trojan://pass@10.0.0.10:8443#Node-B": {
+            "tags": [
+              "alpha"
+            ]
+          },
+          "trojan://pass@10.0.0.2:443#Node-A": {
+            "tags": [
+              "beta"
+            ]
+          },
+          "trojan://pass@10.0.0.1:443#Node-C": {
+            "tags": [
+              "alpha"
+            ]
+          }
+        }
+      },
+      "expectedNodes": [
+        "trojan://pass@10.0.0.1:443#Node-C",
+        "trojan://pass@10.0.0.10:8443#Node-B",
+        "trojan://pass@10.0.0.2:443#Node-A"
+      ]
+    },
+    {
+      "id": "op-script-dsl-and-disabled-op",
+      "description": "Safe DSL script filter+rename, prototype guard, disabled operator skip",
+      "inputNodes": [
+        "vless://11111111-1111-4111-8111-111111111111@shared.example.com:443?encryption=none#HK-VIP-01",
+        "trojan://pass@shared.example.com:443#HK-VIP-01-Longer",
+        "vmess://eyJ2IjoiMiIsInBzIjoi8J+Hr/Cfh7UgSlAtMDIiLCJhZGQiOiJqcDIuZXhhbXBsZS5jb20iLCJwb3J0IjoiNDQzIiwiaWQiOiIxMTExMTExMS0xMTExLTQxMTEtODExMS0xMTExMTExMTExMTMiLCJhaWQiOiIwIiwibmV0Ijoid3MiLCJ0bHMiOiJ0bHMifQ==",
+        "hy2://pass@jp10.example.com:443#JP-10-Fast",
+        "ss://YWVzLTI1Ni1nY206cGFzcw@us.example.com:8388#US-Expired-Test",
+        "socks5://u:p@sg.example.com:1080#SG-Socks",
+        "trojan://pass@tw.example.com:443#TW-Pro-01"
+      ],
+      "operators": [
+        {
+          "type": "filter",
+          "enabled": false,
+          "params": {
+            "exclude": {
+              "enabled": true,
+              "rules": [
+                "HK"
+              ]
+            }
+          }
+        },
+        {
+          "type": "script",
+          "enabled": true,
+          "params": {
+            "dsl": [
+              {
+                "action": "filter",
+                "expression": "protocol !== 'socks5' && !contains(name, 'Expired')"
+              },
+              {
+                "action": "rename",
+                "template": "{upper(region)}-{title(protocol)}-{pick(match(name, 'VIP'), 'PRO', 'STD')}-{constructor}"
+              }
+            ]
+          }
+        }
+      ],
+      "context": {},
+      "expectedNodes": [
+        "vless://11111111-1111-4111-8111-111111111111@shared.example.com:443?encryption=none#HK-Vless-PRO-",
+        "trojan://pass@shared.example.com:443#HK-Trojan-PRO-",
+        "vmess://eyJ2IjoiMiIsInBzIjoiSlAtVm1lc3MtU1RELSIsImFkZCI6ImpwMi5leGFtcGxlLmNvbSIsInBvcnQiOiI0NDMiLCJpZCI6IjExMTExMTExLTExMTEtNDExMS04MTExLTExMTExMTExMTExMyIsImFpZCI6IjAiLCJuZXQiOiJ3cyIsInRscyI6InRscyJ9",
+        "hy2://pass@jp10.example.com:443#JP-Hy2-STD-",
+        "ss://YWVzLTI1Ni1nY206cGFzcw@us.example.com:8388#US-Ss-STD-",
+        "socks5://u:p@sg.example.com:1080#SG-Socks5-STD-",
+        "trojan://pass@tw.example.com:443#TW-Trojan-STD-"
+      ]
+    },
+    {
+      "id": "op-combined-realistic-pipeline",
+      "description": "End-to-end combined pipeline: filter -> dedup -> regex rename -> template rename -> script -> sort",
+      "inputNodes": [
+        "vless://11111111-1111-4111-8111-111111111111@shared.example.com:443?encryption=none#HK-VIP-01",
+        "trojan://pass@shared.example.com:443#HK-VIP-01-Longer",
+        "vmess://eyJ2IjoiMiIsInBzIjoi8J+Hr/Cfh7UgSlAtMDIiLCJhZGQiOiJqcDIuZXhhbXBsZS5jb20iLCJwb3J0IjoiNDQzIiwiaWQiOiIxMTExMTExMS0xMTExLTQxMTEtODExMS0xMTExMTExMTExMTMiLCJhaWQiOiIwIiwibmV0Ijoid3MiLCJ0bHMiOiJ0bHMifQ==",
+        "hy2://pass@jp10.example.com:443#JP-10-Fast",
+        "ss://YWVzLTI1Ni1nY206cGFzcw@us.example.com:8388#US-Expired-Test",
+        "socks5://u:p@sg.example.com:1080#SG-Socks",
+        "trojan://pass@tw.example.com:443#TW-Pro-01"
+      ],
+      "operators": [
+        {
+          "type": "filter",
+          "enabled": true,
+          "params": {
+            "exclude": {
+              "enabled": true,
+              "rules": [
+                "Expired|Test"
+              ]
+            },
+            "protocols": {
+              "enabled": true,
+              "values": [
+                "vless",
+                "trojan",
+                "hysteria2",
+                "socks"
+              ]
+            }
+          }
+        },
+        {
+          "type": "dedup",
+          "enabled": true,
+          "params": {
+            "mode": "serverPort",
+            "includeProtocol": false,
+            "prefer": {
+              "protocolOrder": [
+                "vless",
+                "trojan",
+                "ss"
+              ]
+            }
+          }
+        },
+        {
+          "type": "rename",
+          "enabled": true,
+          "params": {
+            "regex": {
+              "enabled": true,
+              "rules": [
+                {
+                  "pattern": "-(Fast|01)$",
+                  "replacement": "-{regionZh}"
+                }
+              ]
+            },
+            "template": {
+              "enabled": true,
+              "template": "{name} #{index}",
+              "indexScope": "regionProtocol",
+              "offset": 10
+            }
+          }
+        },
+        {
+          "type": "script",
+          "enabled": true,
+          "params": {
+            "dsl": [
+              {
+                "action": "filter",
+                "field": "protocol",
+                "op": "ne",
+                "value": "socks5"
+              },
+              {
+                "action": "rename",
+                "template": "{name} [{upper(target)}]"
+              }
+            ]
+          }
+        },
+        {
+          "type": "sort",
+          "enabled": true,
+          "params": {
+            "keys": [
+              {
+                "key": "name",
+                "order": "desc"
+              }
+            ]
+          }
+        }
+      ],
+      "context": {
+        "target": "clash",
+        "userAgent": "Clash-Verge/1.7.0"
+      },
+      "expectedNodes": [
+        "trojan://pass@tw.example.com:443#TW-Pro-%E5%8F%B0%E6%B9%BE%20%2310%20%5BCLASH%5D",
+        "hy2://pass@jp10.example.com:443#JP-10-%E6%97%A5%E6%9C%AC%20%2310%20%5BCLASH%5D",
+        "vless://11111111-1111-4111-8111-111111111111@shared.example.com:443?encryption=none#HK-VIP-%E9%A6%99%E6%B8%AF%20%2310%20%5BCLASH%5D"
+      ]
+    }
+  ],
+  "legacyFilterCases": [
+    {
+      "id": "legacy-filter-divider-proto",
+      "description": "Divider --- separates exclude rules above and keep whitelist below",
+      "inputNodes": [
+        "vless://id@hk.example.com:443#HK-VIP",
+        "trojan://p@hk.example.com:443#HK-%E5%AE%98%E7%BD%91",
+        "hy2://p@jp.example.com:443#JP-%E4%B8%93%E7%BA%BF",
+        "ss://YWVz@us.example.com:8388#US-Free"
+      ],
+      "excludeText": "官网\n---\nproto:vless,hy2",
+      "expectedNodes": [
+        "vless://id@hk.example.com:443#HK-VIP",
+        "hy2://p@jp.example.com:443#JP-%E4%B8%93%E7%BA%BF"
+      ]
+    },
+    {
+      "id": "legacy-filter-keep-prefix",
+      "description": "keep: whitelist lines combined with exclude lines",
+      "inputNodes": [
+        "vless://id@hk.example.com:443#HK-VIP",
+        "trojan://p@hk.example.com:443#HK-%E5%AE%98%E7%BD%91",
+        "hy2://p@jp.example.com:443#JP-%E4%B8%93%E7%BA%BF",
+        "ss://YWVz@us.example.com:8388#US-Free"
+      ],
+      "excludeText": "keep:HK\n官网",
+      "expectedNodes": [
+        "vless://id@hk.example.com:443#HK-VIP"
+      ]
+    },
+    {
+      "id": "legacy-filter-redos-safe",
+      "description": "Unsafe nested quantifier (a+)+$ skipped without error",
+      "inputNodes": [
+        "vless://id@hk.example.com:443#HK-VIP",
+        "trojan://p@hk.example.com:443#HK-%E5%AE%98%E7%BD%91",
+        "hy2://p@jp.example.com:443#JP-%E4%B8%93%E7%BA%BF",
+        "ss://YWVz@us.example.com:8388#US-Free"
+      ],
+      "excludeText": "(a+)+$\nFree",
+      "expectedNodes": [
+        "vless://id@hk.example.com:443#HK-VIP",
+        "trojan://p@hk.example.com:443#HK-%E5%AE%98%E7%BD%91",
+        "hy2://p@jp.example.com:443#JP-%E4%B8%93%E7%BA%BF"
+      ]
+    }
+  ],
+  "legacyTransformCases": [
+    {
+      "id": "legacy-transform-useless-vs-virtual-info",
+      "description": "Legacy pipeline preserves virtual 00000000 info node while filtering useless 127.0.0.1 nodes",
+      "inputNodes": [
+        "trojan://00000000-0000-0000-0000-000000000000@127.0.0.1:443#%E6%B5%81%E9%87%8F%E5%89%A9%E4%BD%99%EF%BC%9A100GB",
+        "trojan://pass@127.0.0.1:443#%E5%85%AC%E5%91%8A%EF%BC%9A%E7%BB%B4%E6%8A%A4%E4%B8%AD",
+        "vless://11111111-1111-4111-8111-111111111111@hk1.example.com:443?encryption=none#HK-Node-1",
+        "vless://11111111-1111-4111-8111-111111111111@hk1.example.com:443?encryption=none#HK-Node-1-Dup",
+        "hy2://pass@jp1.example.com:443#JP-Node-1"
+      ],
+      "transformConfig": {
+        "enabled": true,
+        "filter": {
+          "useless": {
+            "enabled": true
+          }
+        },
+        "dedup": {
+          "enabled": true,
+          "mode": "serverPort"
+        },
+        "rename": {
+          "template": {
+            "enabled": true,
+            "template": "{emoji} {subName}-{regionZh}-{index:02}"
+          }
+        },
+        "sort": {
+          "enabled": true
+        }
+      },
+      "context": {
+        "subName": "LegacySub"
+      },
+      "expectedNodes": [
+        "vless://11111111-1111-4111-8111-111111111111@hk1.example.com:443?encryption=none#%F0%9F%87%AD%F0%9F%87%B0%20LegacySub--01",
+        "hy2://pass@jp1.example.com:443#%F0%9F%87%AF%F0%9F%87%B5%20LegacySub--01",
+        "trojan://00000000-0000-0000-0000-000000000000@127.0.0.1:443#%F0%9F%87%AC%F0%9F%87%A7%20LegacySub--01"
+      ]
+    },
+    {
+      "id": "legacy-transform-disabled",
+      "description": "Disabled legacy transform passes nodes through unchanged",
+      "inputNodes": [
+        "vless://11111111-1111-4111-8111-111111111111@hk1.example.com:443?encryption=none#HK-Node-1",
+        "vless://11111111-1111-4111-8111-111111111111@hk1.example.com:443?encryption=none#HK-Node-1-Dup",
+        "hy2://pass@jp1.example.com:443#JP-Node-1"
+      ],
+      "transformConfig": {
+        "enabled": false
+      },
+      "context": {},
+      "expectedNodes": [
+        "vless://11111111-1111-4111-8111-111111111111@hk1.example.com:443?encryption=none#HK-Node-1",
+        "vless://11111111-1111-4111-8111-111111111111@hk1.example.com:443?encryption=none#HK-Node-1-Dup",
+        "hy2://pass@jp1.example.com:443#JP-Node-1"
+      ]
+    }
+  ],
+  "dslExpressionCases": [
+    {
+      "id": "dsl-precedence-and-or",
+      "kind": "expression",
+      "input": "region === 'US' || port === 443 && region === 'HK'",
+      "context": {
+        "name": "  hk-vip-01  ",
+        "region": "HK",
+        "regionZh": "香港",
+        "protocol": "vless",
+        "port": 443,
+        "server": "hk1.example.com"
+      },
+      "expected": true
+    },
+    {
+      "id": "dsl-numeric-compare",
+      "kind": "expression",
+      "input": "port >= 80 && port < 443",
+      "context": {
+        "name": "  hk-vip-01  ",
+        "region": "HK",
+        "regionZh": "香港",
+        "protocol": "vless",
+        "port": 443,
+        "server": "hk1.example.com"
+      },
+      "expected": false
+    },
+    {
+      "id": "dsl-contains-and-match",
+      "kind": "expression",
+      "input": "contains(name, 'VIP') && match(server, '^hk\\\\d+\\\\.')",
+      "context": {
+        "name": "  hk-vip-01  ",
+        "region": "HK",
+        "regionZh": "香港",
+        "protocol": "vless",
+        "port": 443,
+        "server": "hk1.example.com"
+      },
+      "expected": true
+    },
+    {
+      "id": "dsl-unknown-function",
+      "kind": "expression",
+      "input": "nonExistentFn(name)",
+      "context": {
+        "name": "  hk-vip-01  ",
+        "region": "HK",
+        "regionZh": "香港",
+        "protocol": "vless",
+        "port": 443,
+        "server": "hk1.example.com"
+      },
+      "expected": false
+    },
+    {
+      "id": "dsl-template-nested-helpers",
+      "kind": "template",
+      "input": "{upper(trim(region))}-{title(protocol)}-{replace(trim(name), 'vip', 'PRO')}-{fallback(missingField, 'N/A')}-{pick(match(protocol, 'vless'), 'TLS', 'PLAIN')}",
+      "context": {
+        "name": "  hk-vip-01  ",
+        "region": "HK",
+        "regionZh": "香港",
+        "protocol": "vless",
+        "port": 443,
+        "server": "hk1.example.com"
+      },
+      "expected": "HK-Vless-hk-PRO-01-N/A-TLS"
+    },
+    {
+      "id": "dsl-template-prototype-block",
+      "kind": "template",
+      "input": "{constructor}|{__proto__}|{toString}",
+      "context": {
+        "name": "  hk-vip-01  ",
+        "region": "HK",
+        "regionZh": "香港",
+        "protocol": "vless",
+        "port": 443,
+        "server": "hk1.example.com"
+      },
+      "expected": "||"
+    }
+  ]
+}

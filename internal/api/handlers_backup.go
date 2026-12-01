@@ -1,0 +1,180 @@
+package api
+
+import (
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/misub/misub/internal/backup"
+)
+
+func (rt *Router) handleBackupExport(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
+		return
+	}
+	body, err := readJSONWithLimit(w, r, maxLargeBodyBytes)
+	if err != nil {
+		if strings.Contains(err.Error(), "too large") {
+			writeBodyReadFail(w, err, "")
+			return
+		}
+		body = map[string]any{}
+	}
+	incAgent := true
+	if b, ok := body["includeAgentState"].(bool); ok {
+		incAgent = b
+	}
+	payload, err := rt.backup.Export(r.Context(), backup.ExportOptions{
+		Scope:             trimmedStr(body, "scope"),
+		Format:            trimmedStr(body, "format"),
+		Trigger:           "local-export",
+		IncludeAgentState: &incAgent,
+	})
+	if err != nil {
+		writeFailMessage(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success":    true,
+		"exportData": payload,
+	})
+}
+
+func (rt *Router) handleBackupRestore(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
+		return
+	}
+	body, err := readJSONWithLimit(w, r, maxLargeBodyBytes)
+	if err != nil {
+		writeBodyReadFail(w, err, "无效的备份文件格式")
+		return
+	}
+	var payload any = body
+	if p, exists := body["payload"]; exists && p != nil {
+		payload = p
+	} else if b, exists := body["backup"]; exists && b != nil {
+		payload = b
+	}
+	res, err := rt.backup.Restore(r.Context(), payload, backup.RestoreOptions{
+		Scope:  trimmedStr(body, "scope"),
+		DryRun: toBoolFlag(body["dryRun"]),
+	})
+	if err != nil {
+		writeFailMessage(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (rt *Router) handleBackupWebdavTest(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
+		return
+	}
+	body, err := readJSONWithLimit(w, r, maxLargeBodyBytes)
+	if err != nil {
+		writeBodyReadFail(w, err, "请求格式错误")
+		return
+	}
+	if err := rt.backup.TestWebdav(r.Context(), body); err != nil {
+		writeFailMessage(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success": true,
+		"message": "WebDAV 连接测试成功",
+	})
+}
+
+func (rt *Router) handleBackupWebdavRun(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
+		return
+	}
+	body, err := readJSONWithLimit(w, r, maxLargeBodyBytes)
+	if err != nil {
+		if strings.Contains(err.Error(), "too large") {
+			writeBodyReadFail(w, err, "")
+			return
+		}
+		body = map[string]any{}
+	}
+	res, err := rt.backup.RunWebdavBackup(r.Context(), "manual", trimmedStr(body, "scope"))
+	if err != nil {
+		writeFailMessage(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (rt *Router) handleBackupWebdavList(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
+		return
+	}
+	files, err := rt.backup.ListWebdavBackups(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{
+			"success": false,
+			"message": err.Error(),
+			"data":    []any{},
+		})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success": true,
+		"data":    files,
+	})
+}
+
+func (rt *Router) handleBackupWebdavRestore(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
+		return
+	}
+	body, err := readJSONWithLimit(w, r, maxLargeBodyBytes)
+	if err != nil {
+		writeBodyReadFail(w, err, "请求格式错误")
+		return
+	}
+	var rawPayload any
+	if p, exists := body["payload"]; exists && p != nil {
+		rawPayload = p
+	} else if filePath := trimmedStr(body, "file"); filePath != "" {
+		rawPayload, err = rt.backup.DownloadWebdavBackup(r.Context(), filePath)
+		if err != nil {
+			writeFailMessage(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	} else {
+		writeFailMessage(w, http.StatusBadRequest, "缺少备份文件路径或备份载荷")
+		return
+	}
+	res, err := rt.backup.Restore(r.Context(), rawPayload, backup.RestoreOptions{
+		Scope:  trimmedStr(body, "scope"),
+		DryRun: toBoolFlag(body["dryRun"]),
+	})
+	if err != nil {
+		writeFailMessage(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (rt *Router) handleBackupSQLite(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
+		return
+	}
+	ts := time.Now().UTC().Add(8 * time.Hour).Format("2006-01-02-15-04-05")
+	filename := fmt.Sprintf("misub-backup-%s.db.gz", ts)
+	w.Header().Set("Content-Type", "application/gzip")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
+	w.Header().Set("Cache-Control", "no-store")
+	if err := rt.backup.HotBackupGzip(r.Context(), w); err != nil {
+		writeFailMessage(w, http.StatusInternalServerError, err.Error())
+	}
+}

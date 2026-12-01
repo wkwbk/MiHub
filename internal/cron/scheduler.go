@@ -1,0 +1,525 @@
+package cron
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/misub/misub/internal/backup"
+	"github.com/misub/misub/internal/db"
+	"github.com/misub/misub/internal/repo"
+	"github.com/misub/misub/internal/subscription"
+)
+
+const (
+	webdavLockKey        = "misub_webdav_backup_lock"
+	maintenanceLockKey   = "misub_maintenance_lock"
+	lastMaintenanceKey   = "misub_last_maintenance_at"
+	maintenanceThrottle  = 6 * time.Hour
+	cronLockTTL          = 10 * time.Minute
+	accessLogMaxRows     = 200
+	accessLogMaxAge      = 30 * 24 * time.Hour
+	errorReportMaxRows   = 100
+)
+
+// Deps supplies repositories, services, and injected runtime hooks for scheduled tasks.
+type Deps struct {
+	DB                       *db.DB
+	Settings                 *repo.SettingsRepo
+	Cache                    *repo.CacheRepo
+	Data                     *repo.DataRepo
+	AccessLogs               *repo.AccessLogRepo
+	ErrorReports             *repo.ErrorReportRepo
+	Backup                   *backup.Service
+	RotateToken              func(ctx context.Context, force bool, source string) (map[string]any, int)
+	Notify                   func(ctx context.Context, botToken, chatID, htmlText string) bool
+	Logger                   *log.Logger
+	AllowPrivateFetchForTest bool
+	TestHTTPTransport        http.RoundTripper
+}
+
+// Scheduler executes periodic subscription refreshes, WebDAV backups, and SQLite maintenance.
+type Scheduler struct {
+	mu     sync.Mutex
+	deps   Deps
+	cancel context.CancelFunc
+	wg     sync.WaitGroup
+}
+
+// NewScheduler constructs a Scheduler from explicit dependencies (without importing internal/api).
+func NewScheduler(deps Deps) *Scheduler {
+	if deps.Logger == nil {
+		deps.Logger = log.Default()
+	}
+	return &Scheduler{deps: deps}
+}
+
+// ConfigureHooks attaches post-construction router hooks (such as token rotation and Telegram alerts).
+func (s *Scheduler) ConfigureHooks(
+	rotateToken func(ctx context.Context, force bool, source string) (map[string]any, int),
+	notify func(ctx context.Context, botToken, chatID, htmlText string) bool,
+) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if rotateToken != nil {
+		s.deps.RotateToken = rotateToken
+	}
+	if notify != nil {
+		s.deps.Notify = notify
+	}
+}
+
+// ConfigureNetworkTestHooks overrides outbound HTTP settings for unit tests.
+func (s *Scheduler) ConfigureNetworkTestHooks(allowPrivate bool, tr http.RoundTripper) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.deps.AllowPrivateFetchForTest = allowPrivate
+	s.deps.TestHTTPTransport = tr
+}
+
+// ShouldRunSlot returns which cron schedules match the UTC timestamp t:
+//   - subscriptions: 0 */6 * * *
+//   - backup:        0 2 * * *
+//   - maintenance:   30 3 * * *
+func ShouldRunSlot(t time.Time) (subs, backupDue, maint bool) {
+	u := t.UTC()
+	m := u.Minute()
+	h := u.Hour()
+	subs = m == 0 && h%6 == 0
+	backupDue = m == 0 && h == 2
+	maint = m == 30 && h == 3
+	return subs, backupDue, maint
+}
+
+// Start launches the minute-aligned cron ticker loop until ctx is canceled or Stop is called.
+func (s *Scheduler) Start(ctx context.Context) {
+	s.mu.Lock()
+	if s.cancel != nil {
+		s.mu.Unlock()
+		return
+	}
+	runCtx, cancel := context.WithCancel(ctx)
+	s.cancel = cancel
+	s.wg.Add(1)
+	s.mu.Unlock()
+
+	go func() {
+		defer s.wg.Done()
+		var lastKey string
+		for {
+			now := time.Now().UTC()
+			nextTick := now.Truncate(time.Minute).Add(time.Minute)
+			wait := time.Until(nextTick)
+			if wait < 50*time.Millisecond {
+				wait = 50 * time.Millisecond
+			}
+			timer := time.NewTimer(wait)
+			select {
+			case <-runCtx.Done():
+				timer.Stop()
+				return
+			case tickTime := <-timer.C:
+				slotKey := tickTime.UTC().Format("2006-01-02T15:04")
+				if slotKey == lastKey {
+					continue
+				}
+				lastKey = slotKey
+				subs, bkp, maint := ShouldRunSlot(tickTime)
+				if subs {
+					if _, err := s.RunSubscriptions(runCtx, false); err != nil && runCtx.Err() == nil {
+						s.deps.Logger.Printf("[cron] subscriptions slot error: %v", err)
+					}
+				}
+				if bkp {
+					if _, err := s.RunBackup(runCtx, false); err != nil && runCtx.Err() == nil {
+						s.deps.Logger.Printf("[cron] backup slot error: %v", err)
+					}
+				}
+				if maint {
+					if _, err := s.RunMaintenance(runCtx, false); err != nil && runCtx.Err() == nil {
+						s.deps.Logger.Printf("[cron] maintenance slot error: %v", err)
+					}
+				}
+			}
+		}
+	}()
+}
+
+// Stop cancels the scheduler loop and waits cleanly for in-flight cron work to exit.
+func (s *Scheduler) Stop() {
+	s.mu.Lock()
+	cancel := s.cancel
+	s.cancel = nil
+	s.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	s.wg.Wait()
+}
+
+func (s *Scheduler) snapshotHooks() (
+	func(context.Context, bool, string) (map[string]any, int),
+	func(context.Context, string, string, string) bool,
+	bool,
+	http.RoundTripper,
+) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.deps.RotateToken, s.deps.Notify, s.deps.AllowPrivateFetchForTest, s.deps.TestHTTPTransport
+}
+
+// RunSubscriptions refreshes enabled remote subscriptions with autoUpdate != false and checks tokenAutoRotate.
+func (s *Scheduler) RunSubscriptions(ctx context.Context, _ bool) (map[string]any, error) {
+	if s.deps.Data == nil || s.deps.Settings == nil {
+		return nil, fmt.Errorf("cron dependencies not configured")
+	}
+	settingsMain, _, err := s.deps.Settings.GetMap(ctx, repo.SettingsKeyMain)
+	if err != nil {
+		return nil, err
+	}
+	misubs, err := s.deps.Data.ListMisubs(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	var targets []map[string]any
+	skipped := 0
+	for _, it := range misubs {
+		if !repo.IsRemoteSubscriptionRecord(it) {
+			continue
+		}
+		if b, ok := it["enabled"].(bool); ok && !b {
+			skipped++
+			continue
+		}
+		if b, ok := it["autoUpdate"].(bool); ok && !b {
+			skipped++
+			continue
+		}
+		targets = append(targets, it)
+	}
+
+	_, notifyFn, allowPrivate, tr := s.snapshotHooks()
+	skipCert, _ := settingsMain["skipCertVerify"].(bool)
+	results := subscription.FetchSubscriptionsConcurrent(ctx, s.deps.Cache, s.deps.Data, targets, subscription.FetchSubscriptionOptions{
+		InsecureSkipVerify:  skipCert,
+		ForceRefresh:        true,
+		PersistRuntime:      true,
+		AllowPrivateForTest: allowPrivate,
+		Transport:           tr,
+	})
+
+	refreshed, failed := 0, 0
+	var itemResults []map[string]any
+	for _, r := range results {
+		if r.Success {
+			refreshed++
+		} else {
+			failed++
+		}
+		itemResults = append(itemResults, map[string]any{
+			"id":        r.ID,
+			"name":      r.Name,
+			"success":   r.Success,
+			"nodeCount": r.RealNodeCount,
+			"error":     r.Error,
+		})
+	}
+
+	tokenRotated := false
+	if isTokenRotationDue(settingsMain) {
+		rotRes, status := s.RunRotateToken(ctx, false)
+		if status < 400 {
+			if dataMap, ok := rotRes["data"].(map[string]any); ok {
+				if rotated, _ := dataMap["rotated"].(bool); rotated {
+					tokenRotated = true
+				}
+			}
+		}
+	}
+
+	if notifyFn != nil && len(targets) > 0 {
+		botTok := strVal(settingsMain, "botToken")
+		chatID := strVal(settingsMain, "chatId")
+		if botTok != "" && chatID != "" {
+			msg := fmt.Sprintf("⏱️ <b>定时订阅同步完成</b>\n成功: <b>%d</b> / 失败: <b>%d</b> / 跳过: <b>%d</b>", refreshed, failed, skipped)
+			if failed > 0 {
+				msg += fmt.Sprintf("\n⚠️ 有 %d 个订阅刷新失败", failed)
+			}
+			_ = notifyFn(ctx, botTok, chatID, msg)
+		}
+	}
+
+	return map[string]any{
+		"success":      true,
+		"task":         "subscriptions",
+		"total":        len(targets),
+		"refreshed":    refreshed,
+		"failed":       failed,
+		"skipped":      skipped,
+		"tokenRotated": tokenRotated,
+		"results":      itemResults,
+		"timestamp":    time.Now().UTC().Format(time.RFC3339),
+	}, nil
+}
+
+// RunBackup executes WebDAV scheduled backup when enabled + due (or forced via force=true).
+func (s *Scheduler) RunBackup(ctx context.Context, force bool) (map[string]any, error) {
+	if s.deps.Settings == nil || s.deps.Backup == nil {
+		return nil, fmt.Errorf("backup service not configured")
+	}
+	settingsMain, _, err := s.deps.Settings.GetMap(ctx, repo.SettingsKeyMain)
+	if err != nil {
+		return nil, err
+	}
+	wd, _ := settingsMain["webdavBackup"].(map[string]any)
+	enabled, _ := wd["enabled"].(bool)
+	autoBackup, _ := wd["autoBackup"].(bool)
+	if !enabled {
+		return map[string]any{
+			"success": true,
+			"task":    "backup",
+			"skipped": true,
+			"reason":  "webdav_disabled",
+		}, nil
+	}
+	if !force && !autoBackup {
+		return map[string]any{
+			"success": true,
+			"task":    "backup",
+			"skipped": true,
+			"reason":  "auto_backup_disabled",
+		}, nil
+	}
+	if !force && !isWebdavBackupDue(wd, time.Now().UTC()) {
+		return map[string]any{
+			"success": true,
+			"task":    "backup",
+			"skipped": true,
+			"reason":  "interval_not_elapsed",
+		}, nil
+	}
+
+	if s.deps.Cache != nil {
+		acquired, err := s.deps.Cache.AcquireLock(ctx, webdavLockKey, cronLockTTL)
+		if err != nil {
+			return nil, err
+		}
+		if !acquired {
+			return map[string]any{
+				"success": true,
+				"task":    "backup",
+				"skipped": true,
+				"reason":  "lock_held",
+			}, nil
+		}
+		defer func() { _ = s.deps.Cache.Delete(context.Background(), webdavLockKey) }()
+	}
+
+	res, err := s.deps.Backup.RunWebdavBackup(ctx, "cron", "")
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{
+		"success":   true,
+		"task":      "backup",
+		"skipped":   false,
+		"forced":    force,
+		"timestamp": time.Now().UTC().Format(time.RFC3339),
+	}
+	for k, v := range res {
+		if _, exists := out[k]; !exists {
+			out[k] = v
+		}
+	}
+	return out, nil
+}
+
+// RunMaintenance cleans expired cache entries, prunes access logs & error reports, and optimizes SQLite.
+func (s *Scheduler) RunMaintenance(ctx context.Context, force bool) (map[string]any, error) {
+	if s.deps.Cache == nil || s.deps.DB == nil {
+		return nil, fmt.Errorf("maintenance dependencies not configured")
+	}
+
+	if !force {
+		if entry, found, err := s.deps.Cache.GetEntry(ctx, lastMaintenanceKey); err == nil && found && entry != nil {
+			var tsStr string
+			if err := jsonUnmarshalString(entry.RawValue, &tsStr); err != nil {
+				tsStr = strings.Trim(entry.RawValue, `"`)
+			}
+			if lastT, parseErr := time.Parse(time.RFC3339Nano, strings.TrimSpace(tsStr)); parseErr == nil {
+				if time.Since(lastT) < maintenanceThrottle {
+					return map[string]any{
+						"success":       true,
+						"task":          "maintenance",
+						"skipped":       true,
+						"reason":        "throttled",
+						"lastRunAt":     lastT.UTC().Format(time.RFC3339),
+					}, nil
+				}
+			}
+		}
+	}
+
+	acquired, err := s.deps.Cache.AcquireLock(ctx, maintenanceLockKey, cronLockTTL)
+	if err != nil {
+		return nil, err
+	}
+	if !acquired {
+		return map[string]any{
+			"success": true,
+			"task":    "maintenance",
+			"skipped": true,
+			"reason":  "lock_held",
+		}, nil
+	}
+	defer func() { _ = s.deps.Cache.Delete(context.Background(), maintenanceLockKey) }()
+
+	expiredDeleted, err := s.deps.Cache.DeleteExpired(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	var logsPruned int64
+	if s.deps.AccessLogs != nil {
+		logsPruned, err = s.deps.AccessLogs.Prune(ctx, accessLogMaxRows, accessLogMaxAge)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	var reportsPruned int64
+	if s.deps.ErrorReports != nil {
+		reportsPruned, err = s.deps.ErrorReports.Prune(ctx, errorReportMaxRows)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if _, err := s.deps.DB.Writer.ExecContext(ctx, `PRAGMA optimize`); err != nil {
+		return nil, fmt.Errorf("pragma optimize: %w", err)
+	}
+
+	nowStr := time.Now().UTC().Format(time.RFC3339Nano)
+	_ = s.deps.Cache.PutJSON(ctx, lastMaintenanceKey, nowStr, nil)
+
+	return map[string]any{
+		"success":           true,
+		"task":              "maintenance",
+		"skipped":           false,
+		"forced":            force,
+		"expiredCachePurge": expiredDeleted,
+		"accessLogsPruned":  logsPruned,
+		"errorReportsPrune": reportsPruned,
+		"optimized":         true,
+		"timestamp":         nowStr,
+	}, nil
+}
+
+// RunRotateToken invokes subscription token rotation when enabled/due or forced.
+func (s *Scheduler) RunRotateToken(ctx context.Context, force bool) (map[string]any, int) {
+	rotateFn, _, _, _ := s.snapshotHooks()
+	if rotateFn == nil {
+		return map[string]any{
+			"success": false,
+			"error":   "token rotation hook not configured",
+		}, http.StatusServiceUnavailable
+	}
+	if !force {
+		settingsMain, _, err := s.deps.Settings.GetMap(ctx, repo.SettingsKeyMain)
+		if err != nil {
+			return map[string]any{"success": false, "error": err.Error()}, http.StatusInternalServerError
+		}
+		if !isTokenRotationDue(settingsMain) {
+			return map[string]any{
+				"success": true,
+				"task":    "rotate-token",
+				"data":    map[string]any{"rotated": false, "skipped": true, "reason": "not_due"},
+			}, http.StatusOK
+		}
+	}
+	res, status := rotateFn(ctx, force, "cron")
+	if res != nil {
+		if _, hasTask := res["task"]; !hasTask {
+			res["task"] = "rotate-token"
+		}
+	}
+	return res, status
+}
+
+func isTokenRotationDue(settingsMain map[string]any) bool {
+	autoCfg, _ := settingsMain["tokenAutoRotate"].(map[string]any)
+	if autoCfg == nil {
+		return false
+	}
+	enabled, _ := autoCfg["enabled"].(bool)
+	if !enabled {
+		return false
+	}
+	intervalDays := int64(2)
+	if d, ok := repo.ToInt64(autoCfg["intervalDays"]); ok && d > 0 {
+		intervalDays = d
+	}
+	lastStr := strVal(autoCfg, "lastRotatedAt")
+	if lastStr == "" {
+		return true
+	}
+	lastT, err := parseFlexibleTime(lastStr)
+	if err != nil {
+		return true
+	}
+	return time.Since(lastT) >= time.Duration(intervalDays)*24*time.Hour
+}
+
+func isWebdavBackupDue(wd map[string]any, now time.Time) bool {
+	lastStr := strVal(wd, "lastBackupAt")
+	if lastStr == "" {
+		return true
+	}
+	lastT, err := parseFlexibleTime(lastStr)
+	if err != nil {
+		return true
+	}
+	interval := strings.ToLower(strVal(wd, "interval"))
+	var minGap time.Duration
+	switch interval {
+	case "hourly":
+		minGap = 55 * time.Minute
+	case "weekly":
+		minGap = 7*24*time.Hour - time.Hour
+	case "monthly":
+		minGap = 30*24*time.Hour - time.Hour
+	default: // "daily"
+		minGap = 23 * time.Hour
+	}
+	return now.Sub(lastT) >= minGap
+}
+
+func parseFlexibleTime(raw string) (time.Time, error) {
+	s := strings.TrimSpace(raw)
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02T15:04:05.000Z"} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t, nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("invalid timestamp %q", raw)
+}
+
+func strVal(m map[string]any, key string) string {
+	if m == nil {
+		return ""
+	}
+	if s, ok := m[key].(string); ok {
+		return strings.TrimSpace(s)
+	}
+	return ""
+}
+
+func jsonUnmarshalString(raw string, out *string) error {
+	return json.Unmarshal([]byte(raw), out)
+}

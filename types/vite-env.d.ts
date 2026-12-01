@@ -1,0 +1,19 @@
+/// <reference types="vite/client" />
+
+declare module '*.vue' {
+  import type { DefineComponent } from 'vue';
+  const component: DefineComponent<Record<string, unknown>, Record<string, unknown>, unknown>;
+  export default component;
+}
+
+declare module 'qrcode' {
+  export function toDataURL(text: string, options?: Record<string, unknown>): Promise<string>;
+  export function toCanvas(...args: unknown[]): Promise<void>;
+  export function toString(text: string, options?: Record<string, unknown>): Promise<string>;
+  const QRCode: {
+    toDataURL: typeof toDataURL;
+    toCanvas: typeof toCanvas;
+    toString: typeof toString;
+  };
+  export default QRCode;
+}

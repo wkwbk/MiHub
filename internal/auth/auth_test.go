@@ -1,0 +1,193 @@
+package auth_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/misub/misub/internal/auth"
+	"github.com/misub/misub/internal/db"
+	"github.com/misub/misub/internal/repo"
+)
+
+func newTestAuthService(t *testing.T, opts auth.ServiceOptions) (*auth.Service, *repo.SettingsRepo, *db.DB) {
+	t.Helper()
+	ctx := context.Background()
+	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "misub.db"))
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	settingsRepo := repo.NewSettingsRepo(database)
+	cacheRepo := repo.NewCacheRepo(database)
+	opts.SettingsRepo = settingsRepo
+	opts.CacheRepo = cacheRepo
+	return auth.NewService(opts), settingsRepo, database
+}
+
+func TestArgon2idAndEnvPasswordFallback(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _ := newTestAuthService(t, auth.ServiceOptions{
+		EnvAdminPassword: ` "env-secret-123" `,
+	})
+
+	// Env fallback works with BOM/whitespace/quotes normalization.
+	ok, err := svc.VerifyAdminPassword(ctx, "\uFEFFenv-secret-123 ")
+	if err != nil || !ok {
+		t.Fatalf("expected env fallback match, ok=%v err=%v", ok, err)
+	}
+	ok, err = svc.VerifyAdminPassword(ctx, "wrong")
+	if err != nil || ok {
+		t.Fatalf("expected mismatch, ok=%v err=%v", ok, err)
+	}
+
+	// Persisting Argon2id hash overrides env fallback.
+	if err := svc.SetAdminPasswordHash(ctx, "new-argon2-pass!"); err != nil {
+		t.Fatalf("SetAdminPasswordHash: %v", err)
+	}
+	ok, err = svc.VerifyAdminPassword(ctx, "new-argon2-pass!")
+	if err != nil || !ok {
+		t.Fatalf("expected argon2id match, ok=%v err=%v", ok, err)
+	}
+	ok, err = svc.VerifyAdminPassword(ctx, "env-secret-123")
+	if err != nil || ok {
+		t.Fatalf("expected old env password rejected once argon2id hash set")
+	}
+
+	// Missing both returns ErrAdminPasswordMissing.
+	emptySvc, _, _ := newTestAuthService(t, auth.ServiceOptions{})
+	if _, err := emptySvc.VerifyAdminPassword(ctx, "anything"); !errors.Is(err, auth.ErrAdminPasswordMissing) {
+		t.Fatalf("expected ErrAdminPasswordMissing, got %v", err)
+	}
+}
+
+func TestCookieSecretPersistenceSessionRenewalAndBearer(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _ := newTestAuthService(t, auth.ServiceOptions{
+		EnvAdminPassword: "pw",
+		AuthMode:         "dual",
+		DesktopToken:     "desk-secret",
+	})
+
+	sec1, err := svc.EnsureCookieSecret(ctx)
+	if err != nil || len(sec1) != 64 {
+		t.Fatalf("EnsureCookieSecret 1 failed: %q err=%v", sec1, err)
+	}
+	sec2, err := svc.EnsureCookieSecret(ctx)
+	if err != nil || sec2 != sec1 {
+		t.Fatalf("expected persisted cookie secret to remain stable: %q != %q", sec1, sec2)
+	}
+
+	key, err := svc.SessionSigningKey(ctx)
+	if err != nil {
+		t.Fatalf("SessionSigningKey: %v", err)
+	}
+
+	now := time.Unix(1760000000, 0)
+	oldToken, _ := auth.CreateSignedToken(key, strconv.FormatInt(now.Add(-8*24*time.Hour).UnixMilli(), 10))
+	reqCookie := httptest.NewRequest(http.MethodGet, "/api/data", nil)
+	reqCookie.AddCookie(&http.Cookie{Name: auth.CookieName, Value: oldToken})
+	res := svc.AuthenticateRequestAt(ctx, reqCookie, now)
+	if !res.Authenticated || res.Method != "cookie" || !res.ShouldRenew {
+		t.Fatalf("expected cookie authenticated with ShouldRenew=true, got %+v", res)
+	}
+
+	expiredToken, _ := auth.CreateSignedToken(key, strconv.FormatInt(now.Add(-31*24*time.Hour).UnixMilli(), 10))
+	reqExp := httptest.NewRequest(http.MethodGet, "/api/data", nil)
+	reqExp.AddCookie(&http.Cookie{Name: auth.CookieName, Value: expiredToken})
+	if resExp := svc.AuthenticateRequestAt(ctx, reqExp, now); resExp.Authenticated {
+		t.Fatalf("expected 31-day cookie to be expired")
+	}
+
+	reqBearer := httptest.NewRequest(http.MethodGet, "/api/data", nil)
+	reqBearer.Header.Set("Authorization", "Bearer desk-secret")
+	if resB := svc.AuthenticateRequestAt(ctx, reqBearer, now); !resB.Authenticated || resB.Method != "bearer" {
+		t.Fatalf("expected bearer auth in dual mode, got %+v", resB)
+	}
+}
+
+func TestTotpAndRecoveryCodes(t *testing.T) {
+	secret, err := auth.GenerateTotpSecret(20)
+	if err != nil || len(secret) != 32 {
+		t.Fatalf("GenerateTotpSecret: %q err=%v", secret, err)
+	}
+	tsMs := int64(1760000010000)
+	codeNow, err := auth.GenerateTotpCodeAt(secret, tsMs, 30, 6)
+	if err != nil || len(codeNow) != 6 {
+		t.Fatalf("GenerateTotpCodeAt: %q err=%v", codeNow, err)
+	}
+	if !auth.VerifyTotpCodeAt(secret, codeNow, tsMs+30*1000, 1, 30, 6) {
+		t.Fatalf("expected +1 step window verification to succeed")
+	}
+	if auth.VerifyTotpCodeAt(secret, codeNow, tsMs+90*1000, 1, 30, 6) {
+		t.Fatalf("expected +3 step verification to fail")
+	}
+
+	uri := auth.BuildOtpAuthURI(secret, "MiSub", "admin")
+	if !strings.HasPrefix(uri, "otpauth://totp/MiSub:admin?") || !strings.Contains(uri, "secret="+secret) {
+		t.Fatalf("unexpected otpauth URI: %s", uri)
+	}
+
+	codes, err := auth.GenerateRecoveryCodes(8)
+	if err != nil || len(codes) != 8 {
+		t.Fatalf("GenerateRecoveryCodes: %v", err)
+	}
+	hashes := make([]string, len(codes))
+	for i, c := range codes {
+		hashes[i] = auth.HashRecoveryCode(c)
+	}
+	matched, rem := auth.VerifyAndConsumeRecoveryCode(hashes, strings.ToLower(strings.ReplaceAll(codes[0], "-", "")))
+	if !matched || len(rem) != 7 {
+		t.Fatalf("expected recovery code consumed, matched=%v rem=%d", matched, len(rem))
+	}
+}
+
+func TestTurnstileAndRateLimit(t *testing.T) {
+	tsServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		tok := r.FormValue("response")
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"success": tok == "valid-token",
+		})
+	}))
+	defer tsServer.Close()
+
+	ctx := context.Background()
+	svc, _, _ := newTestAuthService(t, auth.ServiceOptions{
+		EnvAdminPassword:   "pw",
+		TurnstileVerifyURL: tsServer.URL,
+	})
+
+	okRes := svc.VerifyTurnstileToken(ctx, "valid-token", "1.2.3.4", "sec")
+	if !okRes.Success {
+		t.Fatalf("expected turnstile valid, got %+v", okRes)
+	}
+	badRes := svc.VerifyTurnstileToken(ctx, "bad-token", "1.2.3.4", "sec")
+	if badRes.Success || badRes.Code != "turnstile_invalid" {
+		t.Fatalf("expected turnstile_invalid, got %+v", badRes)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/login", nil)
+	req.RemoteAddr = "203.0.113.10:1234"
+	now := time.Now()
+	for i := 0; i < 5; i++ {
+		svc.RecordLoginFailure(ctx, req, now)
+	}
+	locked, retryAfter := svc.CheckLoginRateLimit(ctx, req, now.Add(1*time.Minute))
+	if !locked || retryAfter <= 0 {
+		t.Fatalf("expected locked after 5 failures, locked=%v retry=%d", locked, retryAfter)
+	}
+	svc.ClearLoginRateLimit(ctx, req)
+	locked, _ = svc.CheckLoginRateLimit(ctx, req, now.Add(1*time.Minute))
+	if locked {
+		t.Fatalf("expected rate limit cleared")
+	}
+}

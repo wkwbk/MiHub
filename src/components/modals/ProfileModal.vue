@@ -1,0 +1,755 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue';
+import type {
+  CustomVisualRulesConfig,
+  ManualNodeItem,
+  OperatorRule,
+  ProfileConfig,
+  ProfileExternalBackend,
+  ProfileSubscriptionRef,
+  SmartPreset,
+  SubscriptionItem,
+  TransformMode,
+} from '@/core/types.js';
+import { Folder, Loader2 } from '@lucide/vue';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
+import { Button } from '@/components/ui/button/index.js';
+import RecordConflictBanner from '@/components/ui/RecordConflictBanner.vue';
+import type { RecordConflictBannerModel } from '@/stores/useDataStore.js';
+import ProfileForm from '@/components/modals/ProfileModal/ProfileForm.vue';
+import SubscriptionSelector from '@/components/modals/ProfileModal/SubscriptionSelector.vue';
+import SubProfileSelector from '@/components/modals/ProfileModal/SubProfileSelector.vue';
+import NodeSelector from '@/components/modals/ProfileModal/NodeSelector.vue';
+import type { EditableProfile } from '@/composables/useProfiles.js';
+import { useDataStore } from '@/stores/useDataStore.js';
+import { useSettingsStore } from '@/stores/useSettingsStore.js';
+import { useI18n } from '@/i18n/index.js';
+import { collectTags, getItemTags, matchesTagFilter, normalizeTagList } from '@/utils/tags.js';
+import { filterManualNodes } from '@/composables/manual-nodes/filters.js';
+import { getCountrySearchAliases } from '@/constants/manual-node-country-aliases.js';
+import { ensureProfileLinkId, generateProfileLinkId } from '@/core/domain/profile-link.js';
+import { getProfileSubscriptionId } from '@/core/domain/profile-subscription-ref.js';
+import { normalizeProfilePortalSocksOverrides } from '@/core/domain/multi-socks.js';
+import { normalizeCustomVisualRules } from '@/core/domain/visual-rules-catalog.js';
+import { isRemoteSubscriptionItem } from '@/core/utils/url-validators.js';
+
+const { t } = useI18n();
+const dataStore = useDataStore();
+const settingsStore = useSettingsStore();
+
+const props = withDefaults(
+  defineProps<{
+    show?: boolean;
+    profile?: EditableProfile | ProfileConfig | null;
+    isNew?: boolean;
+    isSaving?: boolean;
+    allSubscriptions?: SubscriptionItem[];
+    allManualNodes?: ManualNodeItem[];
+    conflict?: RecordConflictBannerModel | null;
+  }>(),
+  {
+    show: false,
+    profile: null,
+    isNew: false,
+    isSaving: false,
+    allSubscriptions: () => [],
+    allManualNodes: () => [],
+    conflict: null,
+  },
+);
+
+const emit = defineEmits<{
+  'update:show': [value: boolean];
+  save: [profile: EditableProfile];
+  'reload-conflict': [];
+  'force-save-conflict': [profile: EditableProfile];
+}>();
+
+const localProfile = ref<EditableProfile>({});
+const subscriptionSearchTerm = ref('');
+const subProfileSearchTerm = ref('');
+const nodeSearchTerm = ref('');
+const activeResourceTab = ref<'manualNodes' | 'subscriptions' | 'subProfiles' | 'all'>('manualNodes');
+const activeSubscriptionTagFilters = ref<string[]>([]);
+const activeManualNodeTagFilters = ref<string[]>([]);
+const activeSubProfileTagFilters = ref<string[]>([]);
+const showAdvanced = ref(false);
+const showPortal = ref(false);
+const showMultiSocks = ref(false);
+const uiText = computed(() => ({
+  prefixTitle: t('profileModal.nodeNameVisibility'),
+  manualPrefixLabel: t('profileModal.manualPrefixText'),
+  manualPrefixToggle: t('profileModal.manualNodeDisplay'),
+  subscriptionPrefixToggle: t('profileModal.subscriptionPrefix'),
+  enable: t('profiles.optionEnabled'),
+  disable: t('profiles.optionDisabled'),
+}));
+const prefixToggleOptions = [
+  { label: t('profiles.globalDefault'), value: null },
+  { label: t('profiles.optionEnabled'), value: true },
+  { label: t('profiles.optionDisabled'), value: false },
+];
+
+const tagPrefixToggleOptions = [
+  { label: t('profiles.globalDefault'), value: null },
+  { label: t('profiles.optionEnabled'), value: true },
+  { label: t('profiles.optionDisabled'), value: false },
+];
+
+const storeProfiles = computed<ProfileConfig[]>(() => (dataStore.profiles || []) as ProfileConfig[]);
+
+const allProfileTags = computed(() => collectTags(storeProfiles.value, settingsStore.config.profileTagOrder || []));
+
+const manualNodeTags = computed(() =>
+  collectTags(props.allManualNodes || [], settingsStore.config.manualNodeTagOrder || []),
+);
+
+const selectableSubscriptions = computed(() => {
+  return (props.allSubscriptions || []).filter((sub) => sub.enabled && isRemoteSubscriptionItem(sub));
+});
+
+const subscriptionTags = computed(() => {
+  return collectTags(selectableSubscriptions.value, settingsStore.config.subscriptionTagOrder || []);
+});
+
+const filteredSubscriptions = computed(() => {
+  const validSubs = selectableSubscriptions.value.filter((sub) =>
+    matchesTagFilter(sub, activeSubscriptionTagFilters.value),
+  );
+
+  if (!subscriptionSearchTerm.value) {
+    return validSubs;
+  }
+  const lowerCaseSearchTerm = subscriptionSearchTerm.value.toLowerCase();
+  const alternativeTerms = getCountrySearchAliases(lowerCaseSearchTerm);
+
+  return validSubs.filter((sub) => {
+    const subNameLower = sub.name ? sub.name.toLowerCase() : '';
+    if (subNameLower.includes(lowerCaseSearchTerm)) return true;
+
+    const tags = getItemTags(sub);
+    if (tags.some((tag) => tag.toLowerCase().includes(lowerCaseSearchTerm))) return true;
+
+    for (const altTerm of alternativeTerms) {
+      if (subNameLower.includes(altTerm.toLowerCase())) {
+        return true;
+      }
+    }
+    return false;
+  });
+});
+
+const selectableSubProfiles = computed(() => {
+  const currentId = localProfile.value?.id || props.profile?.id;
+  return storeProfiles.value.filter((p) => {
+    if (!p) return false;
+    if (currentId && (p.id === currentId || p.customId === currentId)) {
+      return false;
+    }
+    return p.enabled !== false;
+  });
+});
+
+const subProfileTags = computed(() =>
+  collectTags(selectableSubProfiles.value, settingsStore.config.profileTagOrder || []),
+);
+
+const filteredSubProfiles = computed(() => {
+  const list = selectableSubProfiles.value.filter((p) => matchesTagFilter(p, activeSubProfileTagFilters.value));
+  if (!subProfileSearchTerm.value) {
+    return list;
+  }
+  const lowerCaseSearchTerm = subProfileSearchTerm.value.toLowerCase();
+  const alternativeTerms = getCountrySearchAliases(lowerCaseSearchTerm);
+
+  return list.filter((p) => {
+    const pNameLower = p.name ? p.name.toLowerCase() : '';
+    const pDescLower = p.description ? p.description.toLowerCase() : '';
+    const pIdLower = p.customId ? p.customId.toLowerCase() : '';
+
+    if (
+      pNameLower.includes(lowerCaseSearchTerm) ||
+      pDescLower.includes(lowerCaseSearchTerm) ||
+      pIdLower.includes(lowerCaseSearchTerm)
+    ) {
+      return true;
+    }
+
+    const tags = getItemTags(p);
+    if (tags.some((tag) => tag.toLowerCase().includes(lowerCaseSearchTerm))) return true;
+
+    for (const altTerm of alternativeTerms) {
+      if (pNameLower.includes(altTerm.toLowerCase())) {
+        return true;
+      }
+    }
+    return false;
+  });
+});
+
+const filteredManualNodes = computed(() => {
+  return filterManualNodes(props.allManualNodes || [], nodeSearchTerm.value, activeManualNodeTagFilters.value);
+});
+
+watch(
+  [() => props.show, () => props.profile],
+  ([isShown, newProfile], prev) => {
+    const justOpened = Boolean(isShown && (!prev || !prev[0]));
+    const profileRefChanged = !prev || newProfile !== prev[1];
+    if (!justOpened && !profileRefChanged) {
+      return;
+    }
+    if (newProfile) {
+      const profileCopy = JSON.parse(JSON.stringify(newProfile));
+      profileCopy.tags = getItemTags(profileCopy);
+      if (profileCopy.expiresAt) {
+        try {
+          profileCopy.expiresAt = new Date(profileCopy.expiresAt).toISOString().split('T')[0];
+        } catch (e) {
+          console.error('Error parsing expiresAt date:', e);
+          profileCopy.expiresAt = '';
+        }
+      }
+      if (!profileCopy.prefixSettings || typeof profileCopy.prefixSettings !== 'object') {
+        profileCopy.prefixSettings = {};
+      }
+      profileCopy.prefixSettings.enableManualNodes = profileCopy.prefixSettings.enableManualNodes ?? null;
+      profileCopy.prefixSettings.enableSubscriptions = profileCopy.prefixSettings.enableSubscriptions ?? null;
+      profileCopy.prefixSettings.manualNodePrefix = profileCopy.prefixSettings.manualNodePrefix ?? '';
+      profileCopy.prefixSettings.prependTagName = profileCopy.prefixSettings.prependTagName ?? null;
+
+      if (Object.prototype.hasOwnProperty.call(profileCopy.prefixSettings, 'enableNodeEmoji')) {
+        delete profileCopy.prefixSettings.enableNodeEmoji;
+      }
+
+      delete profileCopy.transformConfigMode;
+      delete profileCopy.transformConfig;
+      delete profileCopy.ruleLevel;
+      delete profileCopy.builtinTransform;
+      delete profileCopy.subconverter;
+
+      const rawMode = profileCopy.transformMode;
+      profileCopy.transformMode =
+        rawMode === 'smart' || rawMode === 'template' || rawMode === 'external' ? (rawMode as TransformMode) : null;
+
+      const rawPreset = profileCopy.smartPreset;
+      profileCopy.smartPreset =
+        rawPreset === 'minimal' || rawPreset === 'balanced' || rawPreset === 'full' ? (rawPreset as SmartPreset) : null;
+
+      profileCopy.templateConfig = typeof profileCopy.templateConfig === 'string' ? profileCopy.templateConfig : '';
+
+      if (profileCopy.customVisualRules && typeof profileCopy.customVisualRules === 'object') {
+        profileCopy.customVisualRules = normalizeCustomVisualRules(profileCopy.customVisualRules, {
+          smartPreset: profileCopy.smartPreset || settingsStore.config?.smartPreset || 'balanced',
+          allowEmptyName: true,
+        });
+      }
+
+      const rawExt =
+        profileCopy.externalBackend && typeof profileCopy.externalBackend === 'object'
+          ? (profileCopy.externalBackend as Record<string, unknown>)
+          : {};
+      profileCopy.externalBackend = {
+        url: typeof rawExt.url === 'string' ? rawExt.url : '',
+        templateUrl: typeof rawExt.templateUrl === 'string' ? rawExt.templateUrl : '',
+        sort: typeof rawExt.sort === 'boolean' ? rawExt.sort : null,
+        tfo: typeof rawExt.tfo === 'boolean' ? rawExt.tfo : null,
+        list: typeof rawExt.list === 'boolean' ? rawExt.list : null,
+      } as ProfileExternalBackend;
+
+      profileCopy.enableUdp = typeof profileCopy.enableUdp === 'boolean' ? profileCopy.enableUdp : null;
+      profileCopy.skipCertVerify = typeof profileCopy.skipCertVerify === 'boolean' ? profileCopy.skipCertVerify : null;
+      profileCopy.enableRelay = typeof profileCopy.enableRelay === 'boolean' ? profileCopy.enableRelay : null;
+
+      profileCopy.operators = Array.isArray(profileCopy.operators) ? profileCopy.operators : [];
+
+      profileCopy.subProfiles = Array.isArray(profileCopy.subProfiles) ? profileCopy.subProfiles : [];
+      profileCopy.shortLink = typeof profileCopy.shortLink === 'string' ? profileCopy.shortLink : '';
+      profileCopy.fetchMinInterval =
+        profileCopy.fetchMinInterval === undefined || profileCopy.fetchMinInterval === null
+          ? ''
+          : String(profileCopy.fetchMinInterval);
+      profileCopy.fetchLimitMode =
+        profileCopy.fetchLimitMode === 'strict' || profileCopy.fetchLimitMode === 'cache'
+          ? profileCopy.fetchLimitMode
+          : '';
+      Object.assign(profileCopy, normalizeProfilePortalSocksOverrides(profileCopy, { stringifyNumbers: true }));
+
+      localProfile.value = ensureProfileLinkId(profileCopy) as EditableProfile;
+    } else {
+      localProfile.value = {
+        name: '',
+        enabled: true,
+        subscriptions: [],
+        subProfiles: [],
+        manualNodes: [],
+        tags: [],
+        customId: '',
+        linkId: generateProfileLinkId(),
+        shortLink: '',
+        expiresAt: '',
+        fetchMinInterval: '',
+        fetchLimitMode: '',
+        portalMode: 'inherit',
+        portalRedirectUrl: '',
+        portalNotice: '',
+        multiSocksEnabled: null,
+        multiSocksLite: null,
+        multiSocksStartPort: '',
+        multiSocksListen: '',
+        multiSocksUsername: '',
+        multiSocksPassword: '',
+        multiSocksMaxPorts: '',
+        isPublic: true,
+        description: '',
+        transformMode: null,
+        smartPreset: null,
+        templateConfig: '',
+        customVisualRules: undefined,
+        externalBackend: {
+          url: '',
+          templateUrl: '',
+          sort: null,
+          tfo: null,
+          list: null,
+        },
+        enableUdp: null,
+        skipCertVerify: null,
+        enableRelay: null,
+        prefixSettings: {
+          enableManualNodes: null,
+          enableSubscriptions: null,
+          manualNodePrefix: '',
+          prependTagName: null,
+        },
+        operators: [],
+      };
+    }
+  },
+  { immediate: true },
+);
+
+function buildPreparedProfile(): EditableProfile {
+  const profileToSave = JSON.parse(JSON.stringify(localProfile.value));
+  profileToSave.tags = normalizeTagList(profileToSave.tags);
+  if (profileToSave.expiresAt) {
+    try {
+      const date = new Date(profileToSave.expiresAt);
+      date.setHours(23, 59, 59, 999);
+      profileToSave.expiresAt = date.toISOString();
+    } catch (e) {
+      console.error('Error processing expiresAt date:', e);
+      profileToSave.expiresAt = '';
+    }
+  }
+  const rawFetchInterval = profileToSave.fetchMinInterval;
+  if (rawFetchInterval === '' || rawFetchInterval === null || rawFetchInterval === undefined) {
+    delete profileToSave.fetchMinInterval;
+  } else {
+    const parsed = Number.parseInt(String(rawFetchInterval), 10);
+    if (Number.isNaN(parsed)) {
+      delete profileToSave.fetchMinInterval;
+    } else {
+      profileToSave.fetchMinInterval = Math.min(1440, Math.max(0, parsed));
+    }
+  }
+  if (profileToSave.fetchLimitMode !== 'strict' && profileToSave.fetchLimitMode !== 'cache') {
+    delete profileToSave.fetchLimitMode;
+  }
+  Object.assign(profileToSave, normalizeProfilePortalSocksOverrides(profileToSave));
+
+  delete profileToSave.transformConfigMode;
+  delete profileToSave.transformConfig;
+  delete profileToSave.ruleLevel;
+  delete profileToSave.builtinTransform;
+  delete profileToSave.subconverter;
+
+  const isValidMode =
+    profileToSave.transformMode === 'smart' ||
+    profileToSave.transformMode === 'template' ||
+    profileToSave.transformMode === 'external';
+  if (!isValidMode) {
+    if (props.isNew) {
+      delete profileToSave.transformMode;
+    } else {
+      profileToSave.transformMode = null;
+    }
+  }
+
+  const isValidPreset =
+    profileToSave.smartPreset === 'minimal' ||
+    profileToSave.smartPreset === 'balanced' ||
+    profileToSave.smartPreset === 'full';
+  if (!isValidPreset) {
+    if (props.isNew) {
+      delete profileToSave.smartPreset;
+    } else {
+      profileToSave.smartPreset = null;
+    }
+  }
+
+  if (typeof profileToSave.enableUdp !== 'boolean') {
+    if (props.isNew) {
+      delete profileToSave.enableUdp;
+    } else {
+      profileToSave.enableUdp = null;
+    }
+  }
+
+  if (typeof profileToSave.skipCertVerify !== 'boolean') {
+    if (props.isNew) {
+      delete profileToSave.skipCertVerify;
+    } else {
+      profileToSave.skipCertVerify = null;
+    }
+  }
+
+  if (typeof profileToSave.enableRelay !== 'boolean') {
+    if (props.isNew) {
+      delete profileToSave.enableRelay;
+    } else {
+      profileToSave.enableRelay = null;
+    }
+  }
+
+  profileToSave.templateConfig = String(profileToSave.templateConfig || '').trim();
+
+  if (profileToSave.customVisualRules && typeof profileToSave.customVisualRules === 'object') {
+    const normalizedCvr = normalizeCustomVisualRules(profileToSave.customVisualRules, {
+      smartPreset: (isValidPreset ? profileToSave.smartPreset : settingsStore.config?.smartPreset) || 'balanced',
+      allowEmptyName: false,
+    });
+    const rawCvr = profileToSave.customVisualRules as CustomVisualRulesConfig;
+    profileToSave.customVisualRules = {
+      ...(Array.isArray(rawCvr.selectedRules) ? { selectedRules: normalizedCvr.selectedRules } : {}),
+      customRules: normalizedCvr.customRules,
+      groupByCountry: normalizedCvr.groupByCountry,
+      includeAutoSelect: normalizedCvr.includeAutoSelect,
+    };
+  } else if (props.isNew) {
+    delete profileToSave.customVisualRules;
+  }
+
+  if (profileToSave.externalBackend && typeof profileToSave.externalBackend === 'object') {
+    const ext = profileToSave.externalBackend as ProfileExternalBackend;
+    const normalizedExt: ProfileExternalBackend = {
+      url: String(ext.url ?? '').trim(),
+      templateUrl: String(ext.templateUrl ?? '').trim(),
+      sort: typeof ext.sort === 'boolean' ? ext.sort : null,
+      tfo: typeof ext.tfo === 'boolean' ? ext.tfo : null,
+      list: typeof ext.list === 'boolean' ? ext.list : null,
+    };
+    const isExtEmpty =
+      !normalizedExt.url &&
+      !normalizedExt.templateUrl &&
+      normalizedExt.sort === null &&
+      normalizedExt.tfo === null &&
+      normalizedExt.list === null;
+    if (isExtEmpty) {
+      if (props.isNew) {
+        delete profileToSave.externalBackend;
+      } else {
+        profileToSave.externalBackend = null;
+      }
+    } else {
+      profileToSave.externalBackend = normalizedExt;
+    }
+  }
+
+  return profileToSave as EditableProfile;
+}
+
+const handleConfirm = () => {
+  emit('save', buildPreparedProfile());
+};
+
+const handleForceSaveConflict = () => {
+  emit('force-save-conflict', buildPreparedProfile());
+};
+
+type SelectionListName = 'subscriptions' | 'manualNodes' | 'subProfiles';
+
+const toggleSelection = (listName: SelectionListName, id: string) => {
+  if (listName === 'subscriptions') {
+    const list = (localProfile.value.subscriptions ??= []);
+    const index = list.findIndex((item) => getProfileSubscriptionId(item) === id);
+    if (index > -1) {
+      list.splice(index, 1);
+    } else {
+      list.push(id);
+    }
+    return;
+  }
+  const list = (localProfile.value[listName] ??= []);
+  const index = list.indexOf(id);
+  if (index > -1) {
+    list.splice(index, 1);
+  } else {
+    list.push(id);
+  }
+};
+
+const handleSelectAll = (listName: SelectionListName, sourceArray: Array<{ id: string }>) => {
+  if (listName === 'subscriptions') {
+    const currentList = Array.isArray(localProfile.value.subscriptions) ? localProfile.value.subscriptions : [];
+    const existingIds = new Set(currentList.map(getProfileSubscriptionId).filter(Boolean));
+    const nextList = [...currentList];
+    sourceArray.forEach((item) => {
+      if (item?.id && !existingIds.has(item.id)) {
+        existingIds.add(item.id);
+        nextList.push(item.id);
+      }
+    });
+    localProfile.value.subscriptions = nextList;
+    return;
+  }
+  const currentSelection = new Set(localProfile.value[listName] || []);
+  sourceArray.forEach((item) => currentSelection.add(item.id));
+  localProfile.value[listName] = Array.from(currentSelection);
+};
+
+const handleDeselectAll = (listName: SelectionListName, sourceArray: Array<{ id: string }>) => {
+  const sourceIdSet = new Set(sourceArray.map((item) => item.id));
+  if (listName === 'subscriptions') {
+    localProfile.value.subscriptions = (localProfile.value.subscriptions || []).filter(
+      (entry) => !sourceIdSet.has(getProfileSubscriptionId(entry)),
+    );
+    return;
+  }
+  localProfile.value[listName] = (localProfile.value[listName] || []).filter((id) => !sourceIdSet.has(id));
+};
+
+function updateSelectedIds(listName: 'subscriptions', newIds: ProfileSubscriptionRef[]): void;
+function updateSelectedIds(listName: 'manualNodes' | 'subProfiles', newIds: string[]): void;
+function updateSelectedIds(listName: SelectionListName, newIds: Array<string | ProfileSubscriptionRef>): void {
+  if (listName === 'subscriptions') {
+    localProfile.value.subscriptions = newIds as ProfileSubscriptionRef[];
+    return;
+  }
+  localProfile.value[listName] = newIds as string[];
+}
+</script>
+
+<template>
+  <Dialog :open="show" @update:open="emit('update:show', $event)">
+    <DialogContent :aria-describedby="undefined" size="7xl">
+      <DialogHeader>
+        <div class="flex items-center gap-3">
+          <Folder class="h-5 w-5 text-fg-muted shrink-0" />
+          <div>
+            <DialogTitle>
+              {{ isNew ? t('profiles.addTitle') : t('profiles.editTitle') }}
+            </DialogTitle>
+            <p class="mt-0.5 text-xs text-fg-muted">
+              {{ t('profiles.modalDescription') }}
+            </p>
+          </div>
+        </div>
+      </DialogHeader>
+      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <div v-if="localProfile" class="space-y-6">
+        <RecordConflictBanner
+          :conflict="conflict"
+          :is-saving="isSaving"
+          @force-save="handleForceSaveConflict"
+          @reload="emit('reload-conflict')"
+        />
+        <ProfileForm
+          v-model:local-profile="localProfile"
+          :global-settings="dataStore.settings"
+          :original-custom-id="props.profile?.customId || ''"
+          :prefix-toggle-options="prefixToggleOptions"
+          :profile-tags="allProfileTags"
+          :show-advanced="showAdvanced"
+          :show-multi-socks="showMultiSocks"
+          :show-portal="showPortal"
+          :tag-prefix-toggle-options="tagPrefixToggleOptions"
+          :ui-text="uiText"
+          @toggle-advanced="showAdvanced = !showAdvanced"
+          @toggle-multi-socks="showMultiSocks = !showMultiSocks"
+          @toggle-portal="showPortal = !showPortal"
+        />
+
+        <!-- 资源选择区（节点 / 订阅 / 订阅组） -->
+        <div class="space-y-4">
+          <div class="border-b border-line">
+            <nav
+              :aria-label="t('profileModal.tabsAriaLabel')"
+              class="-mb-px flex items-center gap-1 sm:gap-2 overflow-x-auto no-scrollbar"
+            >
+              <button
+                :class="[
+                  activeResourceTab === 'manualNodes'
+                    ? 'text-fg font-semibold'
+                    : 'text-fg-muted hover:text-fg font-medium',
+                  'relative shrink-0 whitespace-nowrap pb-2.5 pt-1.5 px-3 !rounded-t-md !rounded-b-none text-xs flex items-center gap-1.5 transition-colors cursor-pointer',
+                ]"
+                type="button"
+                @click="activeResourceTab = 'manualNodes'"
+              >
+                <span>{{ t('profileModal.tabManualNodes') }}</span>
+                <span
+                  v-if="localProfile.manualNodes?.length"
+                  :class="
+                    activeResourceTab === 'manualNodes' ? 'border-line-strong text-fg' : 'border-line text-fg-muted'
+                  "
+                  class="px-1.5 py-0.5 rounded-full font-mono text-xs leading-none border bg-transparent font-semibold"
+                >
+                  {{ localProfile.manualNodes.length }}
+                </span>
+                <span
+                  v-if="activeResourceTab === 'manualNodes'"
+                  class="absolute inset-x-0 bottom-0 h-0.5 bg-accent"
+                ></span>
+              </button>
+
+              <button
+                :class="[
+                  activeResourceTab === 'subscriptions'
+                    ? 'text-fg font-semibold'
+                    : 'text-fg-muted hover:text-fg font-medium',
+                  'relative shrink-0 whitespace-nowrap pb-2.5 pt-1.5 px-3 !rounded-t-md !rounded-b-none text-xs flex items-center gap-1.5 transition-colors cursor-pointer',
+                ]"
+                type="button"
+                @click="activeResourceTab = 'subscriptions'"
+              >
+                <span>{{ t('profileModal.tabSubscriptions') }}</span>
+                <span
+                  v-if="localProfile.subscriptions?.length"
+                  :class="
+                    activeResourceTab === 'subscriptions' ? 'border-line-strong text-fg' : 'border-line text-fg-muted'
+                  "
+                  class="px-1.5 py-0.5 rounded-full font-mono text-xs leading-none border bg-transparent font-semibold"
+                >
+                  {{ localProfile.subscriptions.length }}
+                </span>
+                <span
+                  v-if="activeResourceTab === 'subscriptions'"
+                  class="absolute inset-x-0 bottom-0 h-0.5 bg-accent"
+                ></span>
+              </button>
+
+              <button
+                :class="[
+                  activeResourceTab === 'subProfiles'
+                    ? 'text-fg font-semibold'
+                    : 'text-fg-muted hover:text-fg font-medium',
+                  'relative shrink-0 whitespace-nowrap pb-2.5 pt-1.5 px-3 !rounded-t-md !rounded-b-none text-xs flex items-center gap-1.5 transition-colors cursor-pointer',
+                ]"
+                type="button"
+                @click="activeResourceTab = 'subProfiles'"
+              >
+                <span>{{ t('profileModal.tabSubProfiles') }}</span>
+                <span
+                  v-if="localProfile.subProfiles?.length"
+                  :class="
+                    activeResourceTab === 'subProfiles' ? 'border-line-strong text-fg' : 'border-line text-fg-muted'
+                  "
+                  class="px-1.5 py-0.5 rounded-full font-mono text-xs leading-none border bg-transparent font-semibold"
+                >
+                  {{ localProfile.subProfiles.length }}
+                </span>
+                <span
+                  v-if="activeResourceTab === 'subProfiles'"
+                  class="absolute inset-x-0 bottom-0 h-0.5 bg-accent"
+                ></span>
+              </button>
+
+              <button
+                :class="[
+                  activeResourceTab === 'all' ? 'text-fg font-semibold' : 'text-fg-muted hover:text-fg font-medium',
+                  'relative shrink-0 whitespace-nowrap pb-2.5 pt-1.5 px-3 !rounded-t-md !rounded-b-none text-xs flex items-center gap-1.5 transition-colors cursor-pointer',
+                ]"
+                type="button"
+                @click="activeResourceTab = 'all'"
+              >
+                <span>{{ t('profileModal.tabAll') }}</span>
+                <span v-if="activeResourceTab === 'all'" class="absolute inset-x-0 bottom-0 h-0.5 bg-accent"></span>
+              </button>
+            </nav>
+          </div>
+
+          <div :class="activeResourceTab === 'all' ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6' : ''">
+            <div v-show="activeResourceTab === 'manualNodes' || activeResourceTab === 'all'">
+              <NodeSelector
+                :active-tag-filters="activeManualNodeTagFilters"
+                :filtered-nodes="filteredManualNodes"
+                :layout="activeResourceTab === 'all' ? 'stacked' : 'split'"
+                :nodes="allManualNodes"
+                :search-term="nodeSearchTerm"
+                :selected-ids="localProfile.manualNodes || []"
+                :tags="manualNodeTags"
+                @update:search-term="nodeSearchTerm = $event"
+                @update:tag-filters="activeManualNodeTagFilters = $event"
+                @update:selected-ids="updateSelectedIds('manualNodes', $event)"
+                @toggle-selection="toggleSelection('manualNodes', $event)"
+                @select-all="handleSelectAll('manualNodes', filteredManualNodes)"
+                @deselect-all="handleDeselectAll('manualNodes', filteredManualNodes)"
+              />
+            </div>
+
+            <div v-show="activeResourceTab === 'subscriptions' || activeResourceTab === 'all'">
+              <SubscriptionSelector
+                :active-tag-filters="activeSubscriptionTagFilters"
+                :filtered-subscriptions="filteredSubscriptions"
+                :layout="activeResourceTab === 'all' ? 'stacked' : 'split'"
+                :search-term="subscriptionSearchTerm"
+                :selected-ids="localProfile.subscriptions || []"
+                :subscriptions="selectableSubscriptions"
+                :tags="subscriptionTags"
+                @update:search-term="subscriptionSearchTerm = $event"
+                @update:tag-filters="activeSubscriptionTagFilters = $event"
+                @update:selected-ids="updateSelectedIds('subscriptions', $event)"
+                @toggle-selection="toggleSelection('subscriptions', $event)"
+                @select-all="handleSelectAll('subscriptions', filteredSubscriptions)"
+                @deselect-all="handleDeselectAll('subscriptions', filteredSubscriptions)"
+              />
+            </div>
+
+            <div v-show="activeResourceTab === 'subProfiles' || activeResourceTab === 'all'">
+              <SubProfileSelector
+                :active-tag-filters="activeSubProfileTagFilters"
+                :all-profiles="storeProfiles"
+                :filtered-profiles="filteredSubProfiles"
+                :layout="activeResourceTab === 'all' ? 'stacked' : 'split'"
+                :profiles="selectableSubProfiles"
+                :search-term="subProfileSearchTerm"
+                :selected-ids="localProfile.subProfiles || []"
+                :tags="subProfileTags"
+                :target-profile-id="localProfile.id || props.profile?.id || ''"
+                @update:search-term="subProfileSearchTerm = $event"
+                @update:tag-filters="activeSubProfileTagFilters = $event"
+                @update:selected-ids="updateSelectedIds('subProfiles', $event)"
+                @toggle-selection="toggleSelection('subProfiles', $event)"
+                @select-all="handleSelectAll('subProfiles', $event)"
+                @deselect-all="handleDeselectAll('subProfiles', filteredSubProfiles)"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+      </div>
+      <DialogFooter>
+        <Button type="button" variant="secondary" @click="emit('update:show', false)">
+          {{ t('actions.cancel') }}
+        </Button>
+        <Button
+          :disabled="Boolean(isSaving)"
+          data-testid="profile-modal-confirm"
+          type="button"
+          variant="primary"
+          @click="handleConfirm"
+        >
+          <Loader2 v-if="Boolean(isSaving)" class="h-3.5 w-3.5 animate-spin shrink-0" />
+          <span>{{ t('actions.confirm') }}</span>
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
+</template>

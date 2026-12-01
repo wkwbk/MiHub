@@ -1,0 +1,585 @@
+package subscription
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"math"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/misub/misub/internal/core"
+	"github.com/misub/misub/internal/netutil"
+	"github.com/misub/misub/internal/repo"
+)
+
+const (
+	DefaultFetchTimeout      = 15 * time.Second
+	DefaultMaxSubBodyBytes   = 10 * 1024 * 1024
+	DefaultFetchConcurrency  = 6
+	ShortCacheTTL            = 5 * time.Minute
+	ProtectiveCacheTTL       = 24 * time.Hour
+	SuspiciousDropRatio      = 0.25
+)
+
+var (
+	subBodyErrorPatterns = []*regexp.Regexp{
+		regexp.MustCompile(`(?i)failed to fetch remote profile`),
+		regexp.MustCompile(`(?i)\bbad request\b`),
+		regexp.MustCompile(`(?i)\bforbidden\b`),
+		regexp.MustCompile(`(?i)\bunauthori[sz]ed\b`),
+		regexp.MustCompile(`(?i)\bnot authorized\b`),
+		regexp.MustCompile(`(?i)\bsubscription protection\b`),
+		regexp.MustCompile(`(?i)\bstatus\s*[:=]?\s*(400|401|403|404|429|5\d\d)\b`),
+		regexp.MustCompile(`(?i)\bhttp\s*(400|401|403|404|429|5\d\d)\b`),
+	}
+	subBodyStatusRe       = regexp.MustCompile(`(?i)\b(?:status|http)\s*[:=]?\s*(\d{3})\b`)
+	subBodyCodeRe         = regexp.MustCompile(`\b(400|401|403|404|429|5\d\d)\b`)
+	remainTrafficPatterns = []*regexp.Regexp{
+		regexp.MustCompile(`(?i)剩余流量[：:]\s*([\d.]+)\s*(GB|MB|TB|KB)`),
+		regexp.MustCompile(`(?i)Remaining[：:]\s*([\d.]+)\s*(GB|MB|TB|KB)`),
+		regexp.MustCompile(`(?i)剩余[：:]\s*([\d.]+)\s*(GB|MB|TB|KB)`),
+		regexp.MustCompile(`(?i)Traffic[：:]\s*([\d.]+)\s*(GB|MB|TB|KB)`),
+	}
+	expirePattern         = regexp.MustCompile(`(?i)(?:套餐到期|到期时间|过期时间|Expire)[：:]\s*(.+)`)
+	contentDispUTF8Re     = regexp.MustCompile(`(?i)filename\*=(?:UTF-8''|utf-8'')([^;\r\n]+)`)
+	contentDispFilenameRe = regexp.MustCompile(`(?i)filename="?([^";\r\n]+)"?`)
+)
+
+// FetchSubscriptionOptions configures upstream subscription fetches.
+type FetchSubscriptionOptions struct {
+	UserAgent           string
+	Timeout             time.Duration
+	MaxBodyBytes        int64
+	Concurrency         int
+	InsecureSkipVerify  bool
+	ForceRefresh        bool
+	PersistRuntime      bool
+	AllowPrivateForTest bool
+	Transport           http.RoundTripper
+}
+
+// FetchSubscriptionResult captures upstream nodes, metadata, and error state.
+type FetchSubscriptionResult struct {
+	ID              string
+	Name            string
+	URL             string
+	Success         bool
+	Nodes           []string
+	RealNodeCount   int
+	UserInfo        map[string]int64
+	DetectedName    string
+	Error           string
+	HTTPStatus      int
+	FromCache       bool
+	ProtectiveCache bool
+	UpdatedAt       string
+}
+
+// GetProcessedUserAgent mirrors @misub/core getProcessedUserAgent.
+func GetProcessedUserAgent(baseUA, targetURL string) string {
+	ua := strings.TrimSpace(baseUA)
+	if ua == "" {
+		ua = "v2rayN/7.23"
+	}
+	lower := strings.ToLower(targetURL)
+	if strings.Contains(lower, "sub") && !strings.Contains(strings.ToLower(ua), "clash") && !strings.Contains(strings.ToLower(ua), "v2ray") {
+		return ua
+	}
+	return ua
+}
+
+// BuildFetchProxyURL applies a configured fetchProxy template/prefix to targetURL.
+func BuildFetchProxyURL(fetchProxy, targetURL, userAgent string) string {
+	fp := strings.TrimSpace(fetchProxy)
+	if fp == "" {
+		return targetURL
+	}
+	if strings.Contains(fp, "{url}") {
+		out := strings.ReplaceAll(fp, "{url}", url.QueryEscape(targetURL))
+		out = strings.ReplaceAll(out, "{ua}", url.QueryEscape(userAgent))
+		return out
+	}
+	return strings.TrimRight(fp, "/") + "/" + strings.TrimLeft(targetURL, "/")
+}
+
+// ParseSubscriptionUserInfoHeader parses `upload=...; download=...; total=...; expire=...`.
+func ParseSubscriptionUserInfoHeader(raw string) map[string]int64 {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	info := make(map[string]int64)
+	for _, part := range strings.Split(raw, ";") {
+		kv := strings.SplitN(strings.TrimSpace(part), "=", 2)
+		if len(kv) != 2 {
+			continue
+		}
+		key := strings.ToLower(strings.TrimSpace(kv[0]))
+		valStr := strings.TrimSpace(kv[1])
+		switch key {
+		case "upload", "download", "total", "expire":
+			if f, err := strconv.ParseFloat(valStr, 64); err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) {
+				info[key] = int64(math.Round(f))
+			}
+		}
+	}
+	if len(info) == 0 {
+		return nil
+	}
+	return info
+}
+
+// FormatUserInfoHeader formats aggregated Subscription-Userinfo header value.
+func FormatUserInfoHeader(info map[string]int64) string {
+	if len(info) == 0 {
+		return ""
+	}
+	return fmt.Sprintf(
+		"upload=%d; download=%d; total=%d; expire=%d",
+		info["upload"],
+		info["download"],
+		info["total"],
+		info["expire"],
+	)
+}
+
+// ExtractUserInfoFromNodes extracts remaining traffic or expire date embedded in info node names.
+func ExtractUserInfoFromNodes(nodeURLs []string) map[string]int64 {
+	if len(nodeURLs) == 0 {
+		return nil
+	}
+	var sb strings.Builder
+	for _, u := range nodeURLs {
+		name := core.ExtractName(u)
+		if name != "" {
+			sb.WriteString(name)
+			sb.WriteByte('\n')
+		}
+	}
+	fullText := sb.String()
+	if fullText == "" {
+		return nil
+	}
+	info := make(map[string]int64)
+	for _, pat := range remainTrafficPatterns {
+		if m := pat.FindStringSubmatch(fullText); len(m) == 3 {
+			val, err := strconv.ParseFloat(m[1], 64)
+			if err == nil && !math.IsNaN(val) {
+				mult := float64(1)
+				switch strings.ToUpper(m[2]) {
+				case "KB":
+					mult = 1024
+				case "MB":
+					mult = 1024 * 1024
+				case "GB":
+					mult = 1024 * 1024 * 1024
+				case "TB":
+					mult = 1024 * 1024 * 1024 * 1024
+				}
+				info["total"] = int64(math.Round(val * mult))
+				info["upload"] = 0
+				info["download"] = 0
+				break
+			}
+		}
+	}
+	if m := expirePattern.FindStringSubmatch(fullText); len(m) == 2 {
+		rawExp := strings.TrimSpace(m[1])
+		for _, layout := range []string{"2006-01-02 15:04:05", "2006-01-02", time.RFC3339} {
+			if t, err := time.Parse(layout, rawExp); err == nil {
+				info["expire"] = t.Unix()
+				break
+			}
+		}
+	}
+	if len(info) == 0 {
+		return nil
+	}
+	return info
+}
+
+// ParseContentDispositionFilename extracts subscription name from Content-Disposition header.
+func ParseContentDispositionFilename(raw string) string {
+	if strings.TrimSpace(raw) == "" {
+		return ""
+	}
+	if m := contentDispUTF8Re.FindStringSubmatch(raw); len(m) == 2 {
+		if dec, err := url.QueryUnescape(strings.TrimSpace(m[1])); err == nil && dec != "" {
+			return strings.TrimSpace(dec)
+		}
+	}
+	if m := contentDispFilenameRe.FindStringSubmatch(raw); len(m) == 2 {
+		name := strings.TrimSpace(m[1])
+		if dec, err := url.QueryUnescape(name); err == nil && dec != "" {
+			return strings.TrimSpace(dec)
+		}
+		return name
+	}
+	return ""
+}
+
+// IsRealProxyURL returns true if nodeURL represents a real proxy node (excludes virtual info / localhost trap nodes).
+func IsRealProxyURL(nodeURL string) bool {
+	ir := core.ParseURLToNodeIRRaw(nodeURL)
+	if ir == nil {
+		return false
+	}
+	if core.IsVirtualInfoNode(ir) || core.IsLocalProxyEndpoint(ir) {
+		return false
+	}
+	return true
+}
+
+func detectSubscriptionBodyError(text string) (int, error) {
+	trimmed := strings.TrimSpace(text)
+	if len(trimmed) == 0 || len(trimmed) > 2048 {
+		return 0, nil
+	}
+	if strings.Contains(trimmed, "://") || strings.Contains(trimmed, "proxies:") {
+		return 0, nil
+	}
+	for _, pat := range subBodyErrorPatterns {
+		if pat.MatchString(trimmed) {
+			status := 0
+			if m := subBodyStatusRe.FindStringSubmatch(trimmed); len(m) == 2 {
+				status, _ = strconv.Atoi(m[1])
+			} else if m := subBodyCodeRe.FindStringSubmatch(trimmed); len(m) == 2 {
+				status, _ = strconv.Atoi(m[1])
+			}
+			summary := trimmed
+			if len(summary) > 180 {
+				summary = summary[:180]
+			}
+			if status > 0 {
+				return status, fmt.Errorf("HTTP %d: %s", status, summary)
+			}
+			return 502, fmt.Errorf("%s", summary)
+		}
+	}
+	return 0, nil
+}
+
+// FetchSubscription downloads and extracts nodes and metadata for one remote subscription item.
+func FetchSubscription(ctx context.Context, sub map[string]any, opts FetchSubscriptionOptions) FetchSubscriptionResult {
+	id, _ := sub["id"].(string)
+	name, _ := sub["name"].(string)
+	rawURL, _ := sub["url"].(string)
+	rawURL = strings.TrimSpace(rawURL)
+
+	res := FetchSubscriptionResult{
+		ID:        id,
+		Name:      name,
+		URL:       rawURL,
+		UpdatedAt: time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
+	}
+	if !opts.AllowPrivateForTest {
+		if _, err := netutil.ValidatePublicNetworkURL(rawURL); err != nil {
+			res.Error = err.Error()
+			res.HTTPStatus = http.StatusBadRequest
+			return res
+		}
+	}
+
+	customUA := repo.SanitizeCustomUserAgent(sub["customUserAgent"])
+	effectiveUA := customUA
+	if effectiveUA == "" {
+		baseUA := opts.UserAgent
+		if baseUA == "" {
+			baseUA = "v2rayN/7.23"
+		}
+		effectiveUA = GetProcessedUserAgent(baseUA, rawURL)
+	}
+
+	reqURL := rawURL
+	if fp, _ := sub["fetchProxy"].(string); strings.TrimSpace(fp) != "" {
+		reqURL = BuildFetchProxyURL(fp, rawURL, effectiveUA)
+		if !opts.AllowPrivateForTest {
+			if _, err := netutil.ValidatePublicNetworkURL(reqURL); err != nil {
+				res.Error = "invalid fetchProxy URL: " + err.Error()
+				res.HTTPStatus = http.StatusBadRequest
+				return res
+			}
+		}
+	}
+
+	timeout := opts.Timeout
+	if timeout <= 0 {
+		timeout = DefaultFetchTimeout
+	}
+	maxBytes := opts.MaxBodyBytes
+	if maxBytes <= 0 {
+		maxBytes = DefaultMaxSubBodyBytes
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
+	if err != nil {
+		res.Error = err.Error()
+		res.HTTPStatus = http.StatusBadRequest
+		return res
+	}
+	req.Header.Set("User-Agent", effectiveUA)
+	req.Header.Set("Accept", "*/*")
+	req.Header.Set("Cache-Control", "no-cache")
+	for k, v := range repo.SanitizeCustomHeaders(sub["customHeaders"]) {
+		req.Header.Set(k, v)
+	}
+
+	resp, err := netutil.SafeFetch(ctx, req, netutil.FetchOptions{
+		Validator:           netutil.ValidatePublicNetworkURL,
+		MaxRedirects:        3,
+		Timeout:             timeout,
+		InsecureSkipVerify:  opts.InsecureSkipVerify,
+		AllowPrivateForTest: opts.AllowPrivateForTest,
+		Transport:           opts.Transport,
+	})
+	if err != nil {
+		res.Error = err.Error()
+		res.HTTPStatus = http.StatusBadGateway
+		return res
+	}
+	defer resp.Body.Close()
+	res.HTTPStatus = resp.StatusCode
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		res.Error = fmt.Sprintf("HTTP %d: %s", resp.StatusCode, resp.Status)
+		return res
+	}
+
+	bodyBytes, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
+	if err != nil {
+		res.Error = err.Error()
+		return res
+	}
+	if int64(len(bodyBytes)) > maxBytes {
+		res.Error = "subscription response exceeds maximum size limit (10MB)"
+		res.HTTPStatus = http.StatusRequestEntityTooLarge
+		return res
+	}
+	bodyText := string(bodyBytes)
+	if bodyStatus, bodyErr := detectSubscriptionBodyError(bodyText); bodyErr != nil {
+		res.Error = bodyErr.Error()
+		if bodyStatus > 0 {
+			res.HTTPStatus = bodyStatus
+		}
+		return res
+	}
+
+	plusAsSpace, _ := sub["plusAsSpace"].(bool)
+	nodes := core.ExtractValidNodes(bodyText)
+	if plusAsSpace {
+		for i, u := range nodes {
+			nodes[i] = strings.ReplaceAll(u, "+", "%20")
+		}
+	}
+	if len(nodes) == 0 {
+		res.Error = "No valid nodes returned from subscription"
+		return res
+	}
+
+	realCount := 0
+	for _, n := range nodes {
+		if IsRealProxyURL(n) {
+			realCount++
+		}
+	}
+
+	userInfo := ParseSubscriptionUserInfoHeader(resp.Header.Get("Subscription-Userinfo"))
+	if userInfo == nil {
+		userInfo = ExtractUserInfoFromNodes(nodes)
+	}
+	detectedName := ParseContentDispositionFilename(resp.Header.Get("Content-Disposition"))
+
+	res.Success = true
+	res.Nodes = nodes
+	res.RealNodeCount = realCount
+	res.UserInfo = userInfo
+	res.DetectedName = detectedName
+	return res
+}
+
+type cachedSubNodesPayload struct {
+	Nodes         []string         `json:"nodes"`
+	NodeCount     int              `json:"nodeCount"`
+	RealNodeCount int              `json:"realNodeCount"`
+	UserInfo      map[string]int64 `json:"userInfo,omitempty"`
+	DetectedName  string           `json:"detectedName,omitempty"`
+	UpdatedAt     string           `json:"updatedAt"`
+	CachedAtMs    int64            `json:"cachedAtMs"`
+}
+
+func isSuspiciousDrop(sub map[string]any, nextCount int) bool {
+	if nextCount <= 0 {
+		return true
+	}
+	prevGood, ok := repo.ToInt64(sub["lastGoodNodeCount"])
+	if !ok || prevGood < 10 {
+		prevCur, ok2 := repo.ToInt64(sub["nodeCount"])
+		if !ok2 || prevCur < 10 {
+			return false
+		}
+		prevGood = prevCur
+	}
+	return float64(nextCount) < float64(prevGood)*SuspiciousDropRatio
+}
+
+// ResolveSubscriptionWithCache implements SWR/protective node caching + non-version-bumping runtime updates.
+func ResolveSubscriptionWithCache(
+	ctx context.Context,
+	cacheRepo *repo.CacheRepo,
+	dataRepo *repo.DataRepo,
+	sub map[string]any,
+	opts FetchSubscriptionOptions,
+) FetchSubscriptionResult {
+	id, _ := sub["id"].(string)
+	enableNodeCache, _ := sub["enableNodeCache"].(bool)
+	cacheKey := repo.BuildSubscriptionNodeCacheKey(id)
+
+	var cached *cachedSubNodesPayload
+	if cacheRepo != nil && id != "" {
+		if entry, found, err := cacheRepo.GetEntry(ctx, cacheKey); err == nil && found && entry != nil {
+			var parsed cachedSubNodesPayload
+			if json.Unmarshal([]byte(entry.RawValue), &parsed) == nil && len(parsed.Nodes) > 0 {
+				cached = &parsed
+			}
+		}
+	}
+
+	// Fast SWR cache hit when not forced to refresh and within ShortCacheTTL.
+	if !opts.ForceRefresh && cached != nil && time.Now().UnixMilli()-cached.CachedAtMs < ShortCacheTTL.Milliseconds() {
+		name, _ := sub["name"].(string)
+		rawURL, _ := sub["url"].(string)
+		return FetchSubscriptionResult{
+			ID:           id,
+			Name:         name,
+			URL:          rawURL,
+			Success:      true,
+			Nodes:        cached.Nodes,
+			RealNodeCount: cached.RealNodeCount,
+			UserInfo:     cached.UserInfo,
+			DetectedName: cached.DetectedName,
+			FromCache:    true,
+			UpdatedAt:    cached.UpdatedAt,
+		}
+	}
+
+	res := FetchSubscription(ctx, sub, opts)
+	if res.Success && !(enableNodeCache && cached != nil && isSuspiciousDrop(sub, res.RealNodeCount)) {
+		if cacheRepo != nil && id != "" {
+			ttl := ShortCacheTTL
+			if enableNodeCache {
+				ttl = ProtectiveCacheTTL
+			}
+			expMs := time.Now().Add(ttl).UnixMilli()
+			payload := cachedSubNodesPayload{
+				Nodes:         res.Nodes,
+				NodeCount:     len(res.Nodes),
+				RealNodeCount: res.RealNodeCount,
+				UserInfo:      res.UserInfo,
+				DetectedName:  res.DetectedName,
+				UpdatedAt:     res.UpdatedAt,
+				CachedAtMs:    time.Now().UnixMilli(),
+			}
+			_ = cacheRepo.PutJSON(ctx, cacheKey, payload, &expMs)
+		}
+		if opts.PersistRuntime && dataRepo != nil && id != "" {
+			patch := map[string]any{
+				"nodeCount":  res.RealNodeCount,
+				"userInfo":   res.UserInfo,
+				"lastError":  nil,
+				"lastUpdate": res.UpdatedAt,
+			}
+			if res.RealNodeCount >= 10 {
+				patch["lastGoodNodeCount"] = res.RealNodeCount
+			}
+			if res.DetectedName != "" {
+				patch["detectedName"] = res.DetectedName
+			}
+			_ = dataRepo.UpdateMisubRuntimeFields(ctx, id, patch)
+		}
+		return res
+	}
+
+	// Protective cache fallback if enabled and cached nodes exist
+	if enableNodeCache && cached != nil && len(cached.Nodes) > 0 {
+		name, _ := sub["name"].(string)
+		rawURL, _ := sub["url"].(string)
+		errMsg := res.Error
+		if res.Success && errMsg == "" {
+			errMsg = fmt.Sprintf("node count dropped suspiciously (%d), served protective cache", res.RealNodeCount)
+		}
+		if opts.PersistRuntime && dataRepo != nil && id != "" {
+			_ = dataRepo.UpdateMisubRuntimeFields(ctx, id, map[string]any{
+				"lastError":  errMsg,
+				"lastUpdate": time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
+			})
+		}
+		return FetchSubscriptionResult{
+			ID:              id,
+			Name:            name,
+			URL:             rawURL,
+			Success:         true,
+			Nodes:           cached.Nodes,
+			RealNodeCount:   cached.RealNodeCount,
+			UserInfo:        cached.UserInfo,
+			DetectedName:    cached.DetectedName,
+			FromCache:       true,
+			ProtectiveCache: true,
+			Error:           errMsg,
+			UpdatedAt:       cached.UpdatedAt,
+		}
+	}
+
+	if opts.PersistRuntime && dataRepo != nil && id != "" {
+		patch := map[string]any{
+			"lastError":  res.Error,
+			"lastUpdate": res.UpdatedAt,
+		}
+		if !enableNodeCache {
+			patch["nodeCount"] = 0
+			patch["userInfo"] = nil
+		}
+		_ = dataRepo.UpdateMisubRuntimeFields(ctx, id, patch)
+	}
+	return res
+}
+
+// FetchSubscriptionsConcurrent fetches multiple subscriptions with bounded concurrency (default 6).
+func FetchSubscriptionsConcurrent(
+	ctx context.Context,
+	cacheRepo *repo.CacheRepo,
+	dataRepo *repo.DataRepo,
+	subs []map[string]any,
+	opts FetchSubscriptionOptions,
+) []FetchSubscriptionResult {
+	results := make([]FetchSubscriptionResult, len(subs))
+	if len(subs) == 0 {
+		return results
+	}
+	conc := opts.Concurrency
+	if conc <= 0 {
+		conc = DefaultFetchConcurrency
+	}
+	if conc > len(subs) {
+		conc = len(subs)
+	}
+	sem := make(chan struct{}, conc)
+	var wg sync.WaitGroup
+	for i, sub := range subs {
+		wg.Add(1)
+		go func(idx int, s map[string]any) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			results[idx] = ResolveSubscriptionWithCache(ctx, cacheRepo, dataRepo, s, opts)
+		}(i, sub)
+	}
+	wg.Wait()
+	return results
+}

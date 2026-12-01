@@ -1,0 +1,942 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { Activity, Bell, Download, Globe, Globe2, Layers, Loader2, MoreHorizontal, Network, RefreshCw, Route, Server, Settings, Upload, Users } from '@lucide/vue';
+import { request } from '@/lib/http.js';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
+import { Button } from '@/components/ui/button/index.js';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu/index.js';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip/index.js';
+import QRCodeModal from '@/components/modals/QRCodeModal.vue';
+import HostSidebar from '@/components/agents/HostSidebar.vue';
+import HostTelemetryBar from '@/components/agents/HostTelemetryBar.vue';
+import HostOverviewCard from '@/components/agents/HostOverviewCard.vue';
+import InboundListTab from '@/components/agents/InboundListTab.vue';
+import UserListTab from '@/components/agents/UserListTab.vue';
+import HostOverridesTab from '@/components/agents/HostOverridesTab.vue';
+import GlobalOutboundsTab from '@/components/agents/GlobalOutboundsTab.vue';
+import RoutingProfilesTab from '@/components/agents/RoutingProfilesTab.vue';
+import InboundEditorModal from '@/components/agents/modals/InboundEditorModal.vue';
+import InboundTemplateModal from '@/components/agents/modals/InboundTemplateModal.vue';
+import UserEditorModal from '@/components/agents/modals/UserEditorModal.vue';
+import HostOverrideModal from '@/components/agents/modals/HostOverrideModal.vue';
+import GlobalOutboundModal from '@/components/agents/modals/GlobalOutboundModal.vue';
+import RoutingProfileEditorModal from '@/components/agents/modals/RoutingProfileEditorModal.vue';
+import BalancerEditorModal from '@/components/agents/modals/BalancerEditorModal.vue';
+import DiagnosticsModal from '@/components/agents/modals/DiagnosticsModal.vue';
+import OnboardHostModal from '@/components/agents/modals/OnboardHostModal.vue';
+import WorkerLogsModal from '@/components/agents/modals/WorkerLogsModal.vue';
+import MasterOpsModals from '@/components/agents/modals/MasterOpsModals.vue';
+import CloudflareDnsModal from '@/components/agents/modals/CloudflareDnsModal.vue';
+import NetDiagModal from '@/components/agents/modals/NetDiagModal.vue';
+import NotifySettingsModal from '@/components/agents/modals/NotifySettingsModal.vue';
+import { HIDE_IP_STORAGE_KEY, formatPublicHost } from '@/components/agents/constants.js';
+import { readRawPreference, writeRawPreference } from '@/utils/local-preference.js';
+import { useToastStore } from '@/stores/useToastStore.js';
+import type {
+  AgentConfig,
+  BalancerSpec,
+  GlobalOutboundSpec,
+  HealthInfo,
+  HostOverrideSpec,
+  InboundSpec,
+  ObservatoryConfig,
+  OutboundSpec,
+  RoutingProfileSpec,
+  UserInboundLink,
+  UserSpec,
+  WorkerCommandAction,
+  WorkerInfo,
+} from '@/components/agents/types.js';
+
+const toastStore = useToastStore();
+const endpoint = ref('http://127.0.0.1:18080');
+const token = ref('');
+const hasToken = ref(false);
+const loadingData = ref(false);
+
+const health = ref<HealthInfo | null>(null);
+const workers = ref<WorkerInfo[]>([]);
+const selectedWorkerId = ref('');
+const activeMainTab = ref<'hosts' | 'inbounds' | 'users' | 'endpoints' | 'outbounds' | 'routing'>('hosts');
+const inbounds = ref<InboundSpec[]>([]);
+const users = ref<UserSpec[]>([]);
+const hostOverrides = ref<HostOverrideSpec[]>([]);
+const globalOutbounds = ref<GlobalOutboundSpec[]>([]);
+const routingProfiles = ref<RoutingProfileSpec[]>([]);
+const balancers = ref<BalancerSpec[]>([]);
+const observatory = ref<ObservatoryConfig>({
+  enabled: false,
+  probeUrl: 'https://www.gstatic.com/generate_204',
+  probeInterval: '1m',
+  enableConcurrency: false,
+});
+const outbounds = ref<OutboundSpec[]>([]);
+const inboundFilterWorkerId = ref('');
+const userFilterInboundId = ref('');
+
+const mainTabs = computed(() => [
+  { id: 'hosts' as const, label: '主机', icon: Server, count: workers.value.length },
+  { id: 'inbounds' as const, label: '入站', icon: Layers, count: inbounds.value.length },
+  { id: 'users' as const, label: '用户', icon: Users, count: users.value.length },
+  { id: 'endpoints' as const, label: '端点覆写', icon: Network, count: hostOverrides.value.length },
+  { id: 'outbounds' as const, label: '出站', icon: Globe2, count: globalOutbounds.value.length },
+  { id: 'routing' as const, label: '路由策略', icon: Route, count: routingProfiles.value.length },
+]);
+
+// Modals & control state
+const masterOpsRef = ref<InstanceType<typeof MasterOpsModals> | null>(null);
+const masterConfigModalOpen = ref(false);
+const diagnosticsModalOpen = ref(false);
+const onboardModalOpen = ref(false);
+const inboundModalOpen = ref(false);
+const editingInbound = ref<InboundSpec | null>(null);
+const cloningInbound = ref<InboundSpec | null>(null);
+const templateModalOpen = ref(false);
+const templateDefaultWorkerIds = ref<string[]>([]);
+const userModalOpen = ref(false);
+const editingUser = ref<UserSpec | null>(null);
+const userModalInitialTab = ref<'basic' | 'inbounds'>('basic');
+const hostOverrideModalOpen = ref(false);
+const editingHostOverride = ref<HostOverrideSpec | null>(null);
+const globalOutboundModalOpen = ref(false);
+const editingGlobalOutbound = ref<GlobalOutboundSpec | null>(null);
+const routingProfileModalOpen = ref(false);
+const editingRoutingProfile = ref<RoutingProfileSpec | null>(null);
+const cloningRoutingProfile = ref<RoutingProfileSpec | null>(null);
+const balancerModalOpen = ref(false);
+const editingBalancer = ref<BalancerSpec | null>(null);
+const configPreviewModalOpen = ref(false);
+const configPreviewWorker = ref<WorkerInfo | null>(null);
+const commandBusyWorker = ref('');
+const upgradeModalOpen = ref(false);
+const upgradeTargetWorker = ref<WorkerInfo | null>(null);
+const logsModalOpen = ref(false);
+const logsModalWorker = ref<WorkerInfo | null>(null);
+const qrModalOpen = ref(false);
+const qrModalUrl = ref('');
+const qrModalTitle = ref('');
+const deleteWorkerModalOpen = ref(false);
+const deleteTargetWorker = ref<WorkerInfo | null>(null);
+const deletingWorker = ref(false);
+const cloudflareModalOpen = ref(false);
+const cloudflareModalTab = ref<'dns' | 'certs' | 'credentials'>('dns');
+const netdiagModalOpen = ref(false);
+const netdiagTargetWorker = ref<WorkerInfo | null>(null);
+const notifyModalOpen = ref(false);
+
+function openCloudflareModal(tab: 'dns' | 'certs' | 'credentials' = 'dns') {
+  cloudflareModalTab.value = tab;
+  cloudflareModalOpen.value = true;
+}
+
+const hidePublicIp = ref(readRawPreference(HIDE_IP_STORAGE_KEY) === '1');
+
+function toggleHidePublicIp() {
+  hidePublicIp.value = !hidePublicIp.value;
+  writeRawPreference(HIDE_IP_STORAGE_KEY, hidePublicIp.value ? '1' : '0');
+}
+
+const autoRefreshEnabled = ref(true);
+const isPageVisible = ref(typeof document === 'undefined' ? true : document.visibilityState === 'visible');
+let pollTimer: ReturnType<typeof setInterval> | null = null;
+let silentRefreshInFlight = false;
+
+const anyModalOpen = computed(
+  () =>
+    masterConfigModalOpen.value ||
+    diagnosticsModalOpen.value ||
+    onboardModalOpen.value ||
+    inboundModalOpen.value ||
+    templateModalOpen.value ||
+    userModalOpen.value ||
+    hostOverrideModalOpen.value ||
+    globalOutboundModalOpen.value ||
+    routingProfileModalOpen.value ||
+    balancerModalOpen.value ||
+    configPreviewModalOpen.value ||
+    upgradeModalOpen.value ||
+    logsModalOpen.value ||
+    qrModalOpen.value ||
+    deleteWorkerModalOpen.value ||
+    cloudflareModalOpen.value ||
+    netdiagModalOpen.value ||
+    notifyModalOpen.value ||
+    Boolean(masterOpsRef.value?.importConfirmModalOpen),
+);
+
+const shouldPoll = computed(
+  () => autoRefreshEnabled.value && Boolean(endpoint.value) && isPageVisible.value && !anyModalOpen.value,
+);
+
+const onlineWorkers = computed(() => workers.value.filter((w) => w.online));
+const selectedWorker = computed(() => workers.value.find((w) => w.id === selectedWorkerId.value) || workers.value[0] || null);
+
+function setFlash(msg: string, isError = false) {
+  if (!msg) return;
+  toastStore.showToast(msg, isError ? 'error' : 'success');
+}
+
+async function loadConfig() {
+  try {
+    const res = await request<{ success: boolean; config: AgentConfig }>('/api/agent/config');
+    if (res.config) {
+      if (res.config.endpoint) endpoint.value = res.config.endpoint;
+      hasToken.value = res.config.hasToken;
+      if (!res.config.endpoint) masterConfigModalOpen.value = true;
+    } else {
+      masterConfigModalOpen.value = true;
+    }
+  } catch (err) {
+    masterConfigModalOpen.value = true;
+    setFlash(err instanceof Error ? err.message : String(err), true);
+  }
+}
+
+async function loadWorkerNetworkConfig(workerId: string) {
+  if (!workerId) {
+    outbounds.value = [];
+    return;
+  }
+  try {
+    const oRes = await request<{ success: boolean; outbounds?: OutboundSpec[] }>(
+      `/api/agent/workers/${encodeURIComponent(workerId)}/outbounds`,
+    );
+    outbounds.value = Array.isArray(oRes.outbounds) ? oRes.outbounds : [];
+  } catch (err) {
+    setFlash(err instanceof Error ? err.message : String(err), true);
+  }
+}
+
+async function refreshAll() {
+  loadingData.value = true;
+  try {
+    const [wRes, iRes, uRes, hostRes, gobRes, rpRes, balRes, obsRes, hRes] = await Promise.all([
+      request<{ success: boolean; workers?: WorkerInfo[] }>('/api/agent/workers'),
+      request<{ success: boolean; inbounds?: InboundSpec[] }>('/api/agent/inbounds'),
+      request<{ success: boolean; users?: UserSpec[] }>('/api/agent/users').catch(() => ({ success: false, users: undefined })),
+      request<{ success: boolean; hosts?: HostOverrideSpec[] }>('/api/agent/hosts').catch(() => ({ success: false, hosts: undefined })),
+      request<{ success: boolean; outbounds?: GlobalOutboundSpec[] }>('/api/agent/outbounds').catch(() => ({ success: false, outbounds: undefined })),
+      request<{ success: boolean; profiles?: RoutingProfileSpec[] }>('/api/agent/routing-profiles').catch(() => ({ success: false, profiles: undefined })),
+      request<{ success: boolean; balancers?: BalancerSpec[] }>('/api/agent/balancers').catch(() => ({ success: false, balancers: undefined })),
+      request<{ success: boolean; observatory?: ObservatoryConfig }>('/api/agent/observatory').catch(() => ({ success: false, observatory: undefined })),
+      request<HealthInfo>('/api/agent/health').catch(() => null),
+    ]);
+    if (hRes) health.value = hRes;
+    workers.value = Array.isArray(wRes.workers) ? wRes.workers : [];
+    inbounds.value = Array.isArray(iRes.inbounds) ? iRes.inbounds : [];
+    if (Array.isArray(uRes.users)) {
+      users.value = uRes.users;
+    }
+    if (Array.isArray(hostRes.hosts)) {
+      hostOverrides.value = hostRes.hosts;
+    }
+    if (Array.isArray(gobRes.outbounds)) {
+      globalOutbounds.value = gobRes.outbounds;
+    }
+    if (Array.isArray(rpRes.profiles)) {
+      routingProfiles.value = rpRes.profiles;
+    }
+    if (Array.isArray(balRes.balancers)) {
+      balancers.value = balRes.balancers;
+    }
+    if (obsRes.observatory) {
+      observatory.value = obsRes.observatory;
+    }
+    if (!selectedWorkerId.value && workers.value.length > 0) {
+      selectedWorkerId.value = workers.value[0].id;
+    } else if (selectedWorkerId.value && !workers.value.some((w) => w.id === selectedWorkerId.value)) {
+      selectedWorkerId.value = workers.value[0]?.id || '';
+    }
+    if (selectedWorker.value) {
+      await loadWorkerNetworkConfig(selectedWorker.value.id);
+    }
+  } catch (err) {
+    setFlash(err instanceof Error ? err.message : String(err), true);
+  } finally {
+    loadingData.value = false;
+  }
+}
+
+async function silentRefresh() {
+  if (!endpoint.value || silentRefreshInFlight || loadingData.value || anyModalOpen.value || !isPageVisible.value) {
+    return;
+  }
+  silentRefreshInFlight = true;
+  try {
+    const [wRes, iRes, uRes, hostRes, gobRes, rpRes, balRes] = await Promise.all([
+      request<{ success: boolean; workers?: WorkerInfo[] }>('/api/agent/workers'),
+      request<{ success: boolean; inbounds?: InboundSpec[] }>('/api/agent/inbounds'),
+      request<{ success: boolean; users?: UserSpec[] }>('/api/agent/users').catch(() => ({ success: false, users: undefined })),
+      request<{ success: boolean; hosts?: HostOverrideSpec[] }>('/api/agent/hosts').catch(() => ({ success: false, hosts: undefined })),
+      request<{ success: boolean; outbounds?: GlobalOutboundSpec[] }>('/api/agent/outbounds').catch(() => ({ success: false, outbounds: undefined })),
+      request<{ success: boolean; profiles?: RoutingProfileSpec[] }>('/api/agent/routing-profiles').catch(() => ({ success: false, profiles: undefined })),
+      request<{ success: boolean; balancers?: BalancerSpec[] }>('/api/agent/balancers').catch(() => ({ success: false, balancers: undefined })),
+    ]);
+    if (Array.isArray(wRes.workers)) {
+      workers.value = wRes.workers;
+      if (health.value?.success) {
+        health.value.workersOnline = workers.value.filter((w) => w.online).length;
+        health.value.workersTotal = workers.value.length;
+      }
+      if (!selectedWorkerId.value && workers.value.length > 0) {
+        selectedWorkerId.value = workers.value[0].id;
+      } else if (selectedWorkerId.value && !workers.value.some((w) => w.id === selectedWorkerId.value)) {
+        selectedWorkerId.value = workers.value[0]?.id || '';
+      }
+    }
+    if (Array.isArray(iRes.inbounds)) {
+      inbounds.value = iRes.inbounds;
+    }
+    if (Array.isArray(uRes.users)) {
+      users.value = uRes.users;
+    }
+    if (Array.isArray(hostRes.hosts)) {
+      hostOverrides.value = hostRes.hosts;
+    }
+    if (Array.isArray(gobRes.outbounds)) {
+      globalOutbounds.value = gobRes.outbounds;
+    }
+    if (Array.isArray(rpRes.profiles)) {
+      routingProfiles.value = rpRes.profiles;
+    }
+    if (Array.isArray(balRes.balancers)) {
+      balancers.value = balRes.balancers;
+    }
+  } catch {
+    // Silent background poll avoids overwriting active flash banners
+  } finally {
+    silentRefreshInFlight = false;
+  }
+}
+
+function stopPolling() {
+  if (pollTimer !== null) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+}
+
+function startPolling() {
+  stopPolling();
+  pollTimer = setInterval(() => {
+    void silentRefresh();
+  }, 5000);
+}
+
+watch(
+  shouldPoll,
+  (active) => {
+    if (active) {
+      startPolling();
+    } else {
+      stopPolling();
+    }
+  },
+  { immediate: true },
+);
+
+function handleVisibilityChange() {
+  const visible = document.visibilityState === 'visible';
+  const wasHidden = !isPageVisible.value;
+  isPageVisible.value = visible;
+  if (visible && wasHidden && autoRefreshEnabled.value && endpoint.value && !anyModalOpen.value) {
+    void silentRefresh();
+  }
+}
+
+async function selectWorker(workerId: string) {
+  selectedWorkerId.value = workerId;
+  await loadWorkerNetworkConfig(workerId);
+}
+
+function openCreateInbound() {
+  editingInbound.value = null;
+  cloningInbound.value = null;
+  inboundModalOpen.value = true;
+}
+
+function openEditInbound(ib: InboundSpec) {
+  editingInbound.value = ib;
+  cloningInbound.value = null;
+  inboundModalOpen.value = true;
+}
+
+function openCloneInbound(ib: InboundSpec) {
+  editingInbound.value = null;
+  cloningInbound.value = ib;
+  inboundModalOpen.value = true;
+}
+
+async function handleInboundSaved(_inboundId: string | undefined, message: string) {
+  setFlash(message);
+  await refreshAll();
+}
+
+function openCreateUser() {
+  editingUser.value = null;
+  userModalInitialTab.value = 'basic';
+  userModalOpen.value = true;
+}
+
+function openEditUser(user: UserSpec, initialTab: 'basic' | 'inbounds' = 'basic') {
+  editingUser.value = user;
+  userModalInitialTab.value = initialTab;
+  userModalOpen.value = true;
+}
+
+async function handleUserSaved(_userId: string | undefined, message: string) {
+  setFlash(message);
+  await refreshAll();
+}
+
+function jumpToUsersForInbound(inboundId: string) {
+  userFilterInboundId.value = inboundId;
+  activeMainTab.value = 'users';
+}
+
+function jumpToInboundsForWorker(workerId: string) {
+  inboundFilterWorkerId.value = workerId;
+  activeMainTab.value = 'inbounds';
+}
+
+function openDeployTemplate(workerId?: string) {
+  templateDefaultWorkerIds.value = workerId ? [workerId] : (selectedWorker.value ? [selectedWorker.value.id] : []);
+  templateModalOpen.value = true;
+}
+
+async function handleTemplateDeployed(message: string) {
+  setFlash(message);
+  await refreshAll();
+}
+
+function openCreateGlobalOutbound() {
+  editingGlobalOutbound.value = null;
+  globalOutboundModalOpen.value = true;
+}
+
+function openCreateHostOverride() {
+  editingHostOverride.value = null;
+  hostOverrideModalOpen.value = true;
+}
+
+function openEditHostOverride(h: HostOverrideSpec) {
+  editingHostOverride.value = h;
+  hostOverrideModalOpen.value = true;
+}
+
+async function handleHostOverrideSaved(message: string) {
+  setFlash(message);
+  await refreshAll();
+}
+
+function openCreateBalancer() {
+  editingBalancer.value = null;
+  balancerModalOpen.value = true;
+}
+
+function openEditBalancer(b: BalancerSpec) {
+  editingBalancer.value = b;
+  balancerModalOpen.value = true;
+}
+
+async function handleBalancerSaved(message: string) {
+  setFlash(message);
+  await refreshAll();
+}
+
+function openEditGlobalOutbound(ob: GlobalOutboundSpec) {
+  editingGlobalOutbound.value = ob;
+  globalOutboundModalOpen.value = true;
+}
+
+async function handleGlobalOutboundSaved(message: string) {
+  setFlash(message);
+  await refreshAll();
+}
+
+function openCreateRoutingProfile() {
+  editingRoutingProfile.value = null;
+  cloningRoutingProfile.value = null;
+  routingProfileModalOpen.value = true;
+}
+
+function openEditRoutingProfile(rp: RoutingProfileSpec) {
+  editingRoutingProfile.value = rp;
+  cloningRoutingProfile.value = null;
+  routingProfileModalOpen.value = true;
+}
+
+function openCloneRoutingProfile(rp: RoutingProfileSpec) {
+  editingRoutingProfile.value = null;
+  cloningRoutingProfile.value = rp;
+  routingProfileModalOpen.value = true;
+}
+
+async function handleRoutingProfileSaved(message: string) {
+  setFlash(message);
+  await refreshAll();
+}
+
+function openUserQr(user: UserSpec, link: UserInboundLink) {
+  if (!link.shareLink) {
+    setFlash('该用户在此入站下尚未生成分享链接（可能已停用或未启用）', true);
+    return;
+  }
+  qrModalTitle.value = `${link.remark || link.inboundId} - ${user.email}`;
+  qrModalUrl.value = link.shareLink;
+  qrModalOpen.value = true;
+}
+
+async function sendWorkerCommand(
+  wk: WorkerInfo,
+  action: WorkerCommandAction,
+  proxyPrefix = '',
+  useMasterProxy = false,
+) {
+  commandBusyWorker.value = wk.id;
+  try {
+    const res = await request<{ success: boolean; error?: string }>(
+      `/api/agent/workers/${encodeURIComponent(wk.id)}/command`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          action,
+          proxyPrefix: useMasterProxy ? undefined : proxyPrefix.trim() || undefined,
+          useMasterProxy: useMasterProxy || undefined,
+        }),
+      },
+    );
+    if (!res.success) {
+      setFlash(res.error || '指令下发失败', true);
+      return;
+    }
+    const labelMap: Record<WorkerCommandAction, string> = {
+      restart_xray: '重启 Xray',
+      upgrade_xray: '升级 Xray 内核',
+      restart_singbox: '重启 sing-box',
+      upgrade_singbox: '升级 sing-box 内核',
+      upgrade_worker: '升级 Worker Agent',
+      update_geodata: '更新 GeoIP / GeoSite',
+      run_netdiag: '三网延迟与回程检测',
+    };
+    const label = labelMap[action];
+    setFlash(`已向 ${wk.name} 下发「${label}」指令，将在下次心跳（约 5 秒内）执行`);
+    if (
+      action === 'upgrade_xray' ||
+      action === 'upgrade_singbox' ||
+      action === 'upgrade_worker' ||
+      action === 'update_geodata'
+    ) {
+      upgradeModalOpen.value = false;
+    }
+    setTimeout(() => {
+      void refreshAll();
+    }, 2500);
+  } catch (err) {
+    setFlash(err instanceof Error ? err.message : String(err), true);
+  } finally {
+    commandBusyWorker.value = '';
+  }
+}
+
+function openDeleteWorkerModal(wk: WorkerInfo) {
+  deleteTargetWorker.value = wk;
+  deleteWorkerModalOpen.value = true;
+}
+
+async function confirmDeleteWorker() {
+  const target = deleteTargetWorker.value;
+  if (!target) return;
+  deletingWorker.value = true;
+  try {
+    const res = await request<{
+      success: boolean;
+      deletedInboundsCount?: number;
+      removedNodesCount?: number;
+      error?: string;
+    }>(`/api/agent/workers/${encodeURIComponent(target.id)}`, { method: 'DELETE' });
+    if (!res.success) {
+      setFlash(res.error || '移除主机失败', true);
+      return;
+    }
+    deleteWorkerModalOpen.value = false;
+    deleteTargetWorker.value = null;
+    if (selectedWorkerId.value === target.id) {
+      selectedWorkerId.value = '';
+    }
+    setFlash(
+      `已移除离线主机「${target.name}」（同步清理 ${res.deletedInboundsCount ?? 0} 条入站与 ${res.removedNodesCount ?? 0} 个 MiSub 节点）`,
+    );
+    await refreshAll();
+  } catch (err) {
+    setFlash(err instanceof Error ? err.message : String(err), true);
+  } finally {
+    deletingWorker.value = false;
+  }
+}
+
+onMounted(async () => {
+  document.addEventListener('visibilitychange', handleVisibilityChange);
+  await loadConfig();
+  if (endpoint.value) await refreshAll();
+});
+
+onUnmounted(() => {
+  stopPolling();
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }
+});
+</script>
+
+<template>
+  <div class="w-full space-y-4">
+    <!-- Clean Top Action Header -->
+    <TooltipProvider :delay-duration="250">
+    <div class="rounded-md border border-line bg-surface p-4 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-2.5 min-w-0">
+        <h1 class="text-lg font-semibold text-fg shrink-0">Agent 主机管理</h1>
+        <span
+          class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px]"
+          :class="health?.success ? 'bg-status-success-bg text-status-success border-status-success-border' : 'bg-hover text-fg-muted border-line'"
+        >
+          <span class="h-1.5 w-1.5 rounded-full shrink-0" :class="health?.success ? 'bg-emerald-500' : 'bg-fg-subtle'" />
+          <template v-if="health?.success">
+            Master v{{ health.version }} · {{ health.workersOnline ?? onlineWorkers.length }}/{{ health.workersTotal ?? workers.length }} 在线
+          </template>
+          <template v-else>{{ endpoint ? 'Master 未连接' : 'Master 未配置' }}</template>
+        </span>
+        <Tooltip v-if="health?.success">
+          <TooltipTrigger as-child>
+            <span
+              class="hidden sm:inline-flex px-2 py-0.5 rounded-md border border-line bg-inset text-[11px] text-fg-muted font-mono cursor-help"
+            >
+              探测: {{ health.probeCore || 'TCP 降级' }}
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>
+            {{ health.probeCorePath || '未检测到 sing-box/mihomo，自动使用 TCP 降级探测' }}
+          </TooltipContent>
+        </Tooltip>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <button
+          type="button"
+          class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+          :disabled="!endpoint"
+          @click="openCloudflareModal('dns')"
+        >
+          <Globe class="h-3.5 w-3.5" /> 域名与证书
+        </button>
+        <button
+          type="button"
+          class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+          @click="diagnosticsModalOpen = true"
+        >
+          <Activity class="h-3.5 w-3.5" /> 高级诊断
+        </button>
+
+        <!-- Combined Live Polling + Refresh Pill -->
+        <div class="inline-flex h-8 items-center rounded-md border border-line bg-inset p-0.5 gap-0.5">
+          <Tooltip>
+            <TooltipTrigger as-child>
+              <button
+                type="button"
+                class="inline-flex h-full items-center gap-1.5 rounded-sm px-2.5 text-xs font-medium transition-colors hover:bg-hover"
+                :class="shouldPoll ? 'text-fg' : 'text-fg-muted'"
+                @click="autoRefreshEnabled = !autoRefreshEnabled"
+              >
+                <span
+                  class="h-1.5 w-1.5 rounded-full shrink-0"
+                  :class="shouldPoll ? 'bg-emerald-500 animate-pulse' : 'bg-fg-subtle'"
+                />
+                <span>{{ autoRefreshEnabled ? '5s 刷新' : '已暂停' }}</span>
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {{ autoRefreshEnabled ? (shouldPoll ? '每 5 秒自动拉取主机与入站状态（点击可暂停）' : '后台或弹窗开启中，自动暂停轮询') : '实时轮询已暂停（点击可恢复）' }}
+            </TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger as-child>
+              <button
+                type="button"
+                class="inline-flex h-full items-center justify-center rounded-sm px-2 text-fg-muted hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+                :disabled="loadingData"
+                aria-label="立即刷新"
+                @click="refreshAll"
+              >
+                <RefreshCw class="h-3.5 w-3.5" :class="loadingData ? 'animate-spin' : ''" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>立即刷新</TooltipContent>
+          </Tooltip>
+        </div>
+
+        <!-- Secondary Ops Dropdown (shadcn-vue DropdownMenu) -->
+        <DropdownMenu>
+          <DropdownMenuTrigger as-child>
+            <button
+              type="button"
+              aria-label="更多操作"
+              title="更多操作"
+              class="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-transparent text-fg-muted hover:text-fg hover:bg-hover hover:border-line-strong transition-colors"
+            >
+              <MoreHorizontal class="h-4 w-4" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent class="w-44">
+            <DropdownMenuItem @select="masterConfigModalOpen = true">
+              <Settings class="h-3.5 w-3.5 shrink-0" />
+              Master 连接设置
+            </DropdownMenuItem>
+            <DropdownMenuItem :disabled="!endpoint" @select="notifyModalOpen = true">
+              <Bell class="h-3.5 w-3.5 shrink-0" />
+              告警通知设置
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              :disabled="masterOpsRef?.exportingState || !endpoint"
+              @select="masterOpsRef?.exportMasterState()"
+            >
+              <Download class="h-3.5 w-3.5 shrink-0" />
+              {{ masterOpsRef?.exportingState ? '导出中...' : '导出状态备份' }}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              :disabled="masterOpsRef?.importingState || !endpoint"
+              @select="masterOpsRef?.triggerImport()"
+            >
+              <Upload class="h-3.5 w-3.5 shrink-0" />
+              导入备份恢复
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </div>
+    </TooltipProvider>
+
+    <div v-if="!endpoint" class="callout-warning flex flex-wrap items-center justify-between gap-2">
+      <span>尚未配置 Master Agent 连接地址与认证 Token，请先完成连接配置。</span>
+      <button
+        type="button"
+        class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
+        @click="masterConfigModalOpen = true"
+      >
+        立即配置连接
+      </button>
+    </div>
+
+    <!-- Top-Level 6-Domain Decoupled Workspace Switcher -->
+    <Tabs v-model="activeMainTab">
+      <TabsList variant="surface" class="grid w-full grid-cols-2 sm:grid-cols-6">
+        <TabsTrigger
+          v-for="tab in mainTabs"
+          :key="tab.id"
+          :value="tab.id"
+          variant="surface"
+          class="group"
+        >
+          <component :is="tab.icon" class="hidden sm:block h-4 w-4 shrink-0" stroke-width="1.75" />
+          <span class="truncate">{{ tab.label }}</span>
+          <span
+            class="shrink-0 rounded-md border border-line bg-transparent px-1.5 py-0.5 text-xs font-mono leading-none text-fg-subtle group-data-[state=active]:border-line-strong group-data-[state=active]:bg-surface group-data-[state=active]:text-fg"
+          >
+            {{ tab.count }}
+          </span>
+        </TabsTrigger>
+      </TabsList>
+    </Tabs>
+
+    <!-- 1. Hosts Workspace -->
+    <div v-if="activeMainTab === 'hosts'" class="flex flex-col lg:flex-row gap-4 items-start">
+      <HostSidebar :workers="workers" :selected-worker-id="selectedWorker?.id || ''" :hide-ip="hidePublicIp" @select="selectWorker" @onboard="onboardModalOpen = true" @toggle-hide-ip="toggleHidePublicIp" />
+
+      <main class="flex-1 min-w-0 w-full space-y-4">
+        <div v-if="!selectedWorker" class="rounded-md border border-line bg-surface p-8 text-center text-xs text-fg-muted">
+          请先连接 Master Agent 并在主机上启动 <code class="px-1 py-0.5 rounded bg-hover">worker-agent</code>。
+        </div>
+
+        <template v-else>
+          <HostTelemetryBar
+            :worker="selectedWorker"
+            :command-busy="commandBusyWorker === selectedWorker.id"
+            :hide-ip="hidePublicIp"
+            @restart="(action) => sendWorkerCommand(selectedWorker, action)"
+            @upgrade="upgradeTargetWorker = selectedWorker; upgradeModalOpen = true"
+            @logs="logsModalWorker = selectedWorker; logsModalOpen = true"
+            @preview="configPreviewWorker = selectedWorker; configPreviewModalOpen = true"
+            @netdiag="netdiagTargetWorker = selectedWorker; netdiagModalOpen = true"
+            @delete="openDeleteWorkerModal(selectedWorker)"
+          />
+
+          <HostOverviewCard
+            :worker="selectedWorker"
+            :inbounds="inbounds"
+            :outbounds="outbounds"
+            :routing-profiles="routingProfiles"
+            @update:outbounds="(list) => { outbounds = list; }"
+            @manage-inbounds="jumpToInboundsForWorker"
+            @deploy-template="openDeployTemplate"
+            @manage-outbounds="activeMainTab = 'outbounds'"
+            @manage-routing="activeMainTab = 'routing'"
+            @preview-config="configPreviewWorker = selectedWorker; configPreviewModalOpen = true"
+            @refresh="refreshAll"
+            @flash="setFlash"
+          />
+        </template>
+      </main>
+    </div>
+
+    <!-- 2. Global Inbounds Table -->
+    <section v-else-if="activeMainTab === 'inbounds'" class="rounded-md border border-line bg-surface p-4 space-y-4">
+      <InboundListTab
+        :inbounds="inbounds"
+        :workers="workers"
+        :filter-worker-id="inboundFilterWorkerId"
+        @update:filter-worker-id="(id) => { inboundFilterWorkerId = id; }"
+        @create="openCreateInbound"
+        @deploy-template="openDeployTemplate(inboundFilterWorkerId || undefined)"
+        @edit="openEditInbound"
+        @clone="openCloneInbound"
+        @view-users="jumpToUsersForInbound"
+        @refresh="refreshAll"
+        @flash="setFlash"
+      />
+    </section>
+
+    <!-- 3. Global Multi-Host Users Workspace -->
+    <section v-else-if="activeMainTab === 'users'" class="rounded-md border border-line bg-surface p-4 space-y-4">
+      <UserListTab
+        :users="users"
+        :inbounds="inbounds"
+        :workers="workers"
+        :filter-inbound-id="userFilterInboundId"
+        @create="openCreateUser"
+        @edit="(u) => openEditUser(u, 'basic')"
+        @edit-inbounds="(u) => openEditUser(u, 'inbounds')"
+        @user-qr="openUserQr"
+        @clear-inbound-filter="userFilterInboundId = ''"
+        @refresh="refreshAll"
+        @flash="setFlash"
+      />
+    </section>
+
+    <!-- 4. External Host Overrides (Endpoints) -->
+    <section v-else-if="activeMainTab === 'endpoints'" class="rounded-md border border-line bg-surface p-4 space-y-4">
+      <HostOverridesTab
+        :hosts="hostOverrides"
+        :inbounds="inbounds"
+        :workers="workers"
+        @create="openCreateHostOverride"
+        @edit="openEditHostOverride"
+        @refresh="refreshAll"
+        @flash="setFlash"
+      />
+    </section>
+
+    <!-- 5. Global Reusable Outbounds Library -->
+    <section v-else-if="activeMainTab === 'outbounds'" class="rounded-md border border-line bg-surface p-4 space-y-4">
+      <GlobalOutboundsTab
+        :outbounds="globalOutbounds"
+        :workers="workers"
+        @create="openCreateGlobalOutbound"
+        @edit="openEditGlobalOutbound"
+        @refresh="refreshAll"
+        @flash="setFlash"
+      />
+    </section>
+
+    <!-- 6. Global Routing Profiles, Balancers & Route Tester -->
+    <section v-else class="rounded-md border border-line bg-surface p-4 space-y-4">
+      <RoutingProfilesTab
+        :profiles="routingProfiles"
+        :workers="workers"
+        :inbounds="inbounds"
+        :balancers="balancers"
+        :observatory="observatory"
+        @create="openCreateRoutingProfile"
+        @edit="openEditRoutingProfile"
+        @clone="openCloneRoutingProfile"
+        @create-balancer="openCreateBalancer"
+        @edit-balancer="openEditBalancer"
+        @refresh="refreshAll"
+        @flash="setFlash"
+      />
+    </section>
+
+    <InboundEditorModal v-model:show="inboundModalOpen" :editing-inbound="editingInbound" :cloning-inbound="cloningInbound" :workers="workers" :default-worker-id="inboundFilterWorkerId || selectedWorker?.id || ''" :inbounds-count="inbounds.length" :hide-ip="hidePublicIp" @saved="handleInboundSaved" @refresh-workers="refreshAll" @open-cloudflare-certs="inboundModalOpen = false; openCloudflareModal('certs')" @flash="setFlash" />
+    <InboundTemplateModal v-model:show="templateModalOpen" :workers="workers" :default-worker-ids="templateDefaultWorkerIds" :hide-ip="hidePublicIp" @deployed="handleTemplateDeployed" @open-cloudflare-certs="templateModalOpen = false; openCloudflareModal('certs')" @flash="setFlash" />
+    <UserEditorModal v-model:show="userModalOpen" :editing-user="editingUser" :initial-tab="userModalInitialTab" :workers="workers" :inbounds="inbounds" :default-inbound-ids="userFilterInboundId ? [userFilterInboundId] : []" :hide-ip="hidePublicIp" @saved="handleUserSaved" @flash="setFlash" />
+    <HostOverrideModal v-model:show="hostOverrideModalOpen" :editing-host="editingHostOverride" :inbounds="inbounds" :workers="workers" @saved="handleHostOverrideSaved" @flash="setFlash" />
+    <GlobalOutboundModal v-model:show="globalOutboundModalOpen" :editing-outbound="editingGlobalOutbound" :workers="workers" :hide-ip="hidePublicIp" @saved="handleGlobalOutboundSaved" @flash="setFlash" />
+    <RoutingProfileEditorModal v-model:show="routingProfileModalOpen" :editing-profile="editingRoutingProfile" :cloning-profile="cloningRoutingProfile" :workers="workers" :global-outbounds="globalOutbounds" :balancers="balancers" :hide-ip="hidePublicIp" @saved="handleRoutingProfileSaved" @flash="setFlash" />
+    <BalancerEditorModal v-model:show="balancerModalOpen" :editing-balancer="editingBalancer" :workers="workers" :global-outbounds="globalOutbounds" :hide-ip="hidePublicIp" @saved="handleBalancerSaved" @flash="setFlash" />
+    <CloudflareDnsModal v-model:show="cloudflareModalOpen" :workers="workers" :hide-ip="hidePublicIp" :initial-tab="cloudflareModalTab" @refresh-workers="refreshAll" @flash="setFlash" />
+    <DiagnosticsModal v-model:show="diagnosticsModalOpen" :inbounds="inbounds" :default-probe-core="health?.probeCore" @flash="setFlash" />
+    <OnboardHostModal v-model:show="onboardModalOpen" :endpoint="endpoint" :has-token="hasToken" :temp-token="token" @flash="setFlash" />
+    <WorkerLogsModal v-model:logs-show="logsModalOpen" v-model:upgrade-show="upgradeModalOpen" :logs-worker="logsModalWorker" :upgrade-worker="upgradeTargetWorker" :command-busy="Boolean(commandBusyWorker)" @confirm-upgrade="(wk, action, proxy, useMaster) => sendWorkerCommand(wk, action, proxy, useMaster)" @flash="setFlash" />
+    <NetDiagModal v-model:show="netdiagModalOpen" :worker="netdiagTargetWorker" @flash="setFlash" />
+    <NotifySettingsModal v-model:show="notifyModalOpen" @flash="setFlash" />
+    <MasterOpsModals
+      ref="masterOpsRef"
+      v-model:config-show="masterConfigModalOpen"
+      v-model:endpoint="endpoint"
+      v-model:token="token"
+      v-model:has-token="hasToken"
+      v-model:health="health"
+      v-model:preview-show="configPreviewModalOpen"
+      :preview-worker="configPreviewWorker"
+      @refresh="refreshAll"
+      @flash="setFlash"
+    />
+    <QRCodeModal v-model:show="qrModalOpen" :url="qrModalUrl" :title="qrModalTitle" :subscription="false" />
+    <Dialog v-model:open="deleteWorkerModalOpen">
+      <DialogContent :aria-describedby="undefined" size="sm">
+        <DialogHeader>
+          <DialogTitle class="text-base font-semibold text-fg">移除离线主机</DialogTitle>
+        </DialogHeader>
+        <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+          <div class="space-y-2.5 text-xs">
+            <p class="text-fg">
+              确定要移除离线主机
+              <strong class="font-semibold">{{ deleteTargetWorker?.name }}</strong>
+              <span class="font-mono text-fg-muted">
+                ({{ formatPublicHost(deleteTargetWorker?.publicHost, hidePublicIp) }})
+              </span>
+              吗？
+            </p>
+            <div class="callout-danger">
+              此操作将同时清理 Master Agent 中该主机的 {{ deleteTargetWorker?.inboundsCount ?? 0 }} 条入站、出站/路由规则，以及 D1 中同步的 <code class="px-1 py-0.5 rounded bg-hover">agent:*</code> 节点，且不可撤销。
+            </div>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button type="button" variant="secondary" @click="deleteWorkerModalOpen = false">取消</Button>
+          <Button
+            :disabled="deletingWorker"
+            type="button"
+            variant="danger"
+            @click="async () => { await confirmDeleteWorker(); deleteWorkerModalOpen = false; }"
+          >
+            <Loader2 v-if="deletingWorker" class="h-3.5 w-3.5 animate-spin shrink-0" />
+            <span>确认移除</span>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  </div>
+</template>

@@ -1,0 +1,233 @@
+package api
+
+import (
+	"context"
+	"io/fs"
+	"log"
+	"net/http"
+	"strings"
+
+	"github.com/misub/misub/internal/agent"
+	"github.com/misub/misub/internal/auth"
+	"github.com/misub/misub/internal/backup"
+	"github.com/misub/misub/internal/cron"
+	"github.com/misub/misub/internal/repo"
+	"github.com/misub/misub/internal/webui"
+)
+
+// RouterOptions configures the HTTP router.
+type RouterOptions struct {
+	Auth         *auth.Service
+	Settings     *repo.SettingsRepo
+	Cache        *repo.CacheRepo
+	Data         *repo.DataRepo
+	Guestbook    *repo.GuestbookRepo
+	AccessLogs   *repo.AccessLogRepo
+	ErrorReports *repo.ErrorReportRepo
+	Backup       *backup.Service
+	Cron         *cron.Scheduler
+	Master       *agent.MasterServer
+	WebUI        http.Handler
+	StaticFS     fs.FS
+	CORSOrigins  []string
+	PublicURL    string
+	CronSecret   string
+	Logger       *log.Logger
+}
+
+// Router dispatches MiSub HTTP endpoints, Worker RPC, in-process Agent APIs, and embedded WebUI.
+type Router struct {
+	auth                      *auth.Service
+	settings                  *repo.SettingsRepo
+	cache                     *repo.CacheRepo
+	data                      *repo.DataRepo
+	guestbook                 *repo.GuestbookRepo
+	accessLogs                *repo.AccessLogRepo
+	errorReports              *repo.ErrorReportRepo
+	backup                    *backup.Service
+	cron                      *cron.Scheduler
+	master                    *agent.MasterServer
+	webui                     http.Handler
+	staticFS                  fs.FS
+	publicURL                 string
+	cronSecret                string
+	errLimiter                *errorReportLimiter
+	previewLimiter            *publicPreviewRateLimiter
+	notifySender              func(ctx context.Context, botToken, chatID, htmlText string) bool
+	allowPrivateFetchForTest  bool
+	allowPrivateTcpingForTest bool
+	testHTTPTransport         http.RoundTripper
+	testDoHEndpoint           string
+	testIPAPIEndpoint         string
+	testTelegramBaseURL       string
+	handler                   http.Handler
+}
+
+// ConfigureNetworkTestHooks enables local test servers / TCP listeners exclusively in unit tests.
+func (rt *Router) ConfigureNetworkTestHooks(allowPrivateFetch, allowPrivateTcping bool, tr http.RoundTripper, dohEp, ipApiEp string) {
+	rt.allowPrivateFetchForTest = allowPrivateFetch
+	rt.allowPrivateTcpingForTest = allowPrivateTcping
+	rt.testHTTPTransport = tr
+	rt.testDoHEndpoint = dohEp
+	rt.testIPAPIEndpoint = ipApiEp
+	if rt.cron != nil {
+		rt.cron.ConfigureNetworkTestHooks(allowPrivateFetch, tr)
+	}
+}
+
+// NewRouter constructs the root HTTP handler with full security and routing middleware stack.
+func NewRouter(opts RouterOptions) *Router {
+	rt := &Router{
+		auth:           opts.Auth,
+		settings:       opts.Settings,
+		cache:          opts.Cache,
+		data:           opts.Data,
+		guestbook:      opts.Guestbook,
+		accessLogs:     opts.AccessLogs,
+		errorReports:   opts.ErrorReports,
+		backup:         opts.Backup,
+		cron:           opts.Cron,
+		master:         opts.Master,
+		webui:          opts.WebUI,
+		staticFS:       opts.StaticFS,
+		publicURL:      opts.PublicURL,
+		cronSecret:     opts.CronSecret,
+		errLimiter:     newErrorReportLimiter(),
+		previewLimiter: newPublicPreviewRateLimiter(),
+	}
+	rt.notifySender = func(ctx context.Context, botToken, chatID, htmlText string) bool {
+		return rt.sendTelegramHTML(ctx, botToken, chatID, htmlText).Ok
+	}
+
+	mux := http.NewServeMux()
+
+	// 1. Worker-facing and legacy Bearer-authenticated /api/v1/* endpoints.
+	if opts.Master != nil {
+		opts.Master.RegisterWorkerRoutes(mux)
+		opts.Master.RegisterPanelRoutes(mux)
+	}
+
+	// 1b. External Open API /api/ext/v1/* (independent Bearer token auth, exempt from admin cookie).
+	mux.HandleFunc("/api/ext/v1", rt.handleExternalAPI)
+	mux.HandleFunc("/api/ext/v1/", rt.handleExternalAPI)
+
+	// 2. Public / mixed auth & config endpoints.
+	mux.HandleFunc("/api/login", rt.handleLogin)
+	mux.HandleFunc("/api/logout", rt.handleLogout)
+	mux.HandleFunc("/api/public_config", rt.handlePublicConfig)
+	mux.HandleFunc("/api/subconverter-config", rt.handleSubconverterConfig)
+	mux.HandleFunc("/api/data", rt.handleData)
+	mux.HandleFunc("/api/public/profiles", rt.handlePublicProfiles)
+	mux.HandleFunc("/api/public/preview", rt.handlePublicPreview)
+	mux.HandleFunc("/api/public/guestbook", rt.handlePublicGuestbook)
+	mux.HandleFunc("/api/system/error_report", rt.handleSystemErrorReport)
+	mux.HandleFunc("/api/github/release", rt.handleGithubRelease)
+	mux.HandleFunc("/api/appstore/release", rt.handleAppStoreRelease)
+	mux.HandleFunc("/api/auth_debug", rt.handleAuthDebug)
+	mux.HandleFunc("/api/auth_check", rt.handleAuthCheck)
+	mux.HandleFunc("/api/telegram/webhook", rt.handleTelegramWebhook)
+	mux.HandleFunc("/cron", rt.handleCronEndpoint)
+	mux.HandleFunc("/cron/", rt.handleCronEndpoint)
+
+	// 3. Public GET + Admin Write collections.
+	mux.HandleFunc("/api/clients", rt.handleClients)
+	mux.HandleFunc("/api/clients/", rt.handleClients)
+	mux.HandleFunc("/api/public_cores", rt.handlePublicCores)
+	mux.HandleFunc("/api/public_cores/", rt.handlePublicCores)
+	mux.HandleFunc("/api/public_links", rt.handlePublicLinks)
+	mux.HandleFunc("/api/public_links/", rt.handlePublicLinks)
+
+	// 4. Admin-protected 2FA endpoints.
+	mux.HandleFunc("/api/auth/2fa/status", RequireAdmin(opts.Auth, rt.handleTwoFactorStatus))
+	mux.HandleFunc("/api/auth/2fa/setup", RequireAdmin(opts.Auth, rt.handleTwoFactorSetup))
+	mux.HandleFunc("/api/auth/2fa/enable", RequireAdmin(opts.Auth, rt.handleTwoFactorEnable))
+	mux.HandleFunc("/api/auth/2fa/disable", RequireAdmin(opts.Auth, rt.handleTwoFactorDisable))
+
+	// 5. Admin-protected CRUD, Probes, Tools & Settings endpoints.
+	mux.HandleFunc("/api/subscriptions", RequireAdmin(opts.Auth, rt.handleSubscriptionsRouter))
+	mux.HandleFunc("/api/subscriptions/", RequireAdmin(opts.Auth, rt.handleSubscriptionsRouter))
+	mux.HandleFunc("/api/nodes/tcping", RequireAdmin(opts.Auth, rt.handleNodesTcping))
+	mux.HandleFunc("/api/nodes/inspect", RequireAdmin(opts.Auth, rt.handleNodesInspect))
+	mux.HandleFunc("/api/nodes", RequireAdmin(opts.Auth, rt.handleNodesRouter))
+	mux.HandleFunc("/api/nodes/", RequireAdmin(opts.Auth, rt.handleNodesRouter))
+	mux.HandleFunc("/api/profiles", RequireAdmin(opts.Auth, rt.handleProfilesRouter))
+	mux.HandleFunc("/api/profiles/", RequireAdmin(opts.Auth, rt.handleProfilesRouter))
+	mux.HandleFunc("/api/settings/reset", RequireAdmin(opts.Auth, rt.handleSettingsReset))
+	mux.HandleFunc("/api/settings/rotate_token", RequireAdmin(opts.Auth, rt.handleSettingsRotateToken))
+	mux.HandleFunc("/api/settings", RequireAdmin(opts.Auth, rt.handleSettings))
+	mux.HandleFunc("/api/backup/export", RequireAdmin(opts.Auth, rt.handleBackupExport))
+	mux.HandleFunc("/api/backup/restore", RequireAdmin(opts.Auth, rt.handleBackupRestore))
+	mux.HandleFunc("/api/backup/webdav/test", RequireAdmin(opts.Auth, rt.handleBackupWebdavTest))
+	mux.HandleFunc("/api/backup/webdav/run", RequireAdmin(opts.Auth, rt.handleBackupWebdavRun))
+	mux.HandleFunc("/api/backup/webdav/list", RequireAdmin(opts.Auth, rt.handleBackupWebdavList))
+	mux.HandleFunc("/api/backup/webdav/restore", RequireAdmin(opts.Auth, rt.handleBackupWebdavRestore))
+	mux.HandleFunc("/api/backup/sqlite", RequireAdmin(opts.Auth, rt.handleBackupSQLite))
+	mux.HandleFunc("/api/rule_templates", RequireAdmin(opts.Auth, rt.handleRuleTemplates))
+	mux.HandleFunc("/api/guestbook/manage", RequireAdmin(opts.Auth, rt.handleGuestbookManage))
+	mux.HandleFunc("/api/logs", RequireAdmin(opts.Auth, rt.handleLogs))
+	mux.HandleFunc("/api/node_count", RequireAdmin(opts.Auth, rt.handleNodeCount))
+	mux.HandleFunc("/api/detect_airport_name", RequireAdmin(opts.Auth, rt.handleDetectAirportName))
+	mux.HandleFunc("/api/fetch_external_url", RequireAdmin(opts.Auth, rt.handleFetchExternalURL))
+	mux.HandleFunc("/api/batch_update_nodes", RequireAdmin(opts.Auth, rt.handleBatchUpdateNodes))
+	mux.HandleFunc("/api/subscription_nodes", RequireAdmin(opts.Auth, rt.handleSubscriptionNodes))
+	mux.HandleFunc("/api/parse_subscription", RequireAdmin(opts.Auth, rt.handleParseSubscription))
+	mux.HandleFunc("/api/subconverter/test", RequireAdmin(opts.Auth, rt.handleSubconverterTest))
+	mux.HandleFunc("/api/shortlink/test", RequireAdmin(opts.Auth, rt.handleShortlinkTest))
+	mux.HandleFunc("/api/shortlink/create", RequireAdmin(opts.Auth, rt.handleShortlinkCreate))
+	mux.HandleFunc("/api/test_notification", RequireAdmin(opts.Auth, rt.handleTestNotification))
+	mux.HandleFunc("/api/telegram/setup", RequireAdmin(opts.Auth, rt.handleTelegramSetup))
+
+	// 6. Admin-protected Agent control-plane (in-process direct calls + atomic node sync).
+	mux.HandleFunc("/api/agent/config", RequireAdmin(opts.Auth, rt.handleAgentConfig))
+	mux.HandleFunc("/api/agent/", RequireAdmin(opts.Auth, rt.handleAgentControlPlane))
+
+	// 7. Fallback for unmatched /api/* routes.
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "API route not found"})
+	})
+
+	// 8. Root dispatcher: static assets -> dynamic subscriptions -> L7 page access + embedded Vue SPA fallback.
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			http.NotFound(w, r)
+			return
+		}
+		if rt.webui != nil && webui.IsPublicStaticAssetRequest(r.Method, r.URL.Path) {
+			rt.webui.ServeHTTP(w, r)
+			return
+		}
+		if rt.tryHandleSubscriptionRequest(w, r) {
+			return
+		}
+
+		settingsMain, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
+		if err != nil {
+			settingsMain = map[string]any{}
+		}
+		authenticated := rt.auth.AuthenticateRequest(r.Context(), r).Authenticated
+		if !EvaluatePageAccess(r, settingsMain, authenticated) {
+			disguise, _ := settingsMain["disguise"].(map[string]any)
+			WriteDisguiseBlockedResponse(w, r, disguise)
+			return
+		}
+		if rt.webui != nil {
+			rt.webui.ServeHTTP(w, r)
+			return
+		}
+		http.NotFound(w, r)
+	})
+
+	var h http.Handler = mux
+	h = SessionRenewalMiddleware(opts.Auth, h)
+	h = CSRFMiddleware(opts.CORSOrigins, h)
+	h = CORSMiddleware(opts.CORSOrigins, h)
+	h = SecurityHeadersMiddleware(h)
+	h = RecoverMiddleware(opts.Logger, h)
+	rt.handler = h
+	return rt
+}
+
+// ServeHTTP implements http.Handler.
+func (rt *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	rt.handler.ServeHTTP(w, r)
+}

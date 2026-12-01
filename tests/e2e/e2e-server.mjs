@@ -1,0 +1,322 @@
+import { spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT_DIR = path.resolve(__dirname, '../..');
+const PORT = Number(process.env.E2E_PORT || 4173);
+
+const E2E_UPSTREAM_NODES = [
+  'vless://11111111-1111-1111-1111-111111111111@hk.e2e.example:443?encryption=none&security=tls&sni=hk.e2e.example#HK-VIP-01',
+  'trojan://password123@us.e2e.example:443?sni=us.e2e.example#US-Pro-01',
+  `ss://${Buffer.from('aes-256-gcm:password').toString('base64')}@jp.e2e.example:8388#${encodeURIComponent('JP-Trial-官网')}`,
+  'vless://22222222-2222-2222-2222-222222222222@sg.e2e.example:443?encryption=none&security=tls&sni=sg.e2e.example#SG-Speed-01',
+].join('\n');
+
+function resolveMasterBinary() {
+  if (process.env.MISUB_E2E_BIN) {
+    const p = path.resolve(ROOT_DIR, process.env.MISUB_E2E_BIN);
+    if (fs.existsSync(p)) return p;
+  }
+  const ext = process.platform === 'win32' ? '.exe' : '';
+  const defaultBin = path.join(ROOT_DIR, 'build', 'e2e', `misub-master${ext}`);
+  if (!fs.existsSync(defaultBin)) {
+    const buildArgs = ['scripts/build-fullstack.mjs', '--target=master', '--out-dir=build/e2e'];
+    if (fs.existsSync(path.join(ROOT_DIR, 'dist', 'index.html'))) {
+      buildArgs.push('--skip-frontend');
+    }
+    const res = spawnSync(process.execPath, buildArgs, { cwd: ROOT_DIR, stdio: 'inherit' });
+    if (res.status !== 0 || !fs.existsSync(defaultBin)) {
+      throw new Error(`Failed to locate or build misub-master binary at ${defaultBin}`);
+    }
+  }
+  return defaultBin;
+}
+
+function getFreePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.on('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const addr = srv.address();
+      const port = typeof addr === 'object' && addr ? addr.port : 0;
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+function startUpstreamMockServer() {
+  const srv = http.createServer((req, res) => {
+    res.writeHead(200, {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Subscription-Userinfo': 'upload=1073741824; download=2147483648; total=107374182400; expire=4102444800',
+    });
+    res.end(Buffer.from(E2E_UPSTREAM_NODES, 'utf8').toString('base64'));
+  });
+  return new Promise((resolve, reject) => {
+    srv.on('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const addr = srv.address();
+      const port = typeof addr === 'object' && addr ? addr.port : 0;
+      resolve({ server: srv, url: `http://127.0.0.1:${port}/sub` });
+    });
+  });
+}
+
+async function waitForHealth(baseUrl, child) {
+  const deadline = Date.now() + 20_000;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null) {
+      throw new Error(`misub-master exited early with code ${child.exitCode}`);
+    }
+    try {
+      const resp = await fetch(`${baseUrl}/api/public_config`);
+      if (resp.ok) return;
+    } catch {
+      // retry until ready
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error(`Timed out waiting for misub-master at ${baseUrl}`);
+}
+
+async function seedInitialSettings(baseUrl) {
+  const loginRes = await fetch(`${baseUrl}/api/login`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: baseUrl,
+    },
+    body: JSON.stringify({ password: 'e2e-admin-password' }),
+  });
+  if (!loginRes.ok) {
+    throw new Error(`E2E seed login failed: ${loginRes.status} ${await loginRes.text()}`);
+  }
+  const setCookie =
+    typeof loginRes.headers.getSetCookie === 'function'
+      ? loginRes.headers.getSetCookie()[0] || ''
+      : loginRes.headers.get('set-cookie') || '';
+  const sessionCookie = setCookie.split(';')[0];
+  if (!sessionCookie) {
+    throw new Error('E2E seed login returned no session cookie');
+  }
+
+  const settingsRes = await fetch(`${baseUrl}/api/settings`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: baseUrl,
+      Cookie: sessionCookie,
+    },
+    body: JSON.stringify({
+      myToken: 'e2e-default-token',
+      profileToken: 'sub',
+      fileName: 'MiSub-E2E',
+      enablePublicPage: true,
+      allowBrowserSub: true,
+      enableAccessLog: false,
+      enableTrafficNode: false,
+    }),
+  });
+  if (!settingsRes.ok) {
+    throw new Error(`E2E seed settings failed: ${settingsRes.status} ${await settingsRes.text()}`);
+  }
+}
+
+const masterBin = resolveMasterBinary();
+let upstreamMock = null;
+let masterState = null;
+
+async function stopMaster() {
+  const cur = masterState;
+  masterState = null;
+  if (!cur) return;
+  const { child, dataDir } = cur;
+  if (child && child.exitCode === null) {
+    await new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        try {
+          child.kill('SIGKILL');
+        } catch {
+          // ignore
+        }
+        resolve();
+      }, 4000);
+      child.once('exit', () => {
+        clearTimeout(timer);
+        resolve();
+      });
+      try {
+        child.kill('SIGTERM');
+      } catch {
+        clearTimeout(timer);
+        resolve();
+      }
+    });
+  }
+  if (dataDir) {
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+}
+
+async function startFreshMaster() {
+  await stopMaster();
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'misub-e2e-'));
+  const port = await getFreePort();
+  const listenAddr = `127.0.0.1:${port}`;
+  const baseUrl = `http://${listenAddr}`;
+
+  const child = spawn(
+    masterBin,
+    [
+      `--listen=${listenAddr}`,
+      `--data-dir=${dataDir}`,
+      '--allow-private-fetch',
+      '--auth-mode=cookie',
+    ],
+    {
+      cwd: ROOT_DIR,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: {
+        ...process.env,
+        ADMIN_PASSWORD: 'e2e-admin-password',
+        COOKIE_SECRET: 'e2e-cookie-secret-key',
+        DISABLE_LOGIN_TURNSTILE: 'true',
+        DISABLE_LOGIN_2FA: 'true',
+        CORS_ORIGINS: `http://127.0.0.1:${PORT},http://localhost:${PORT},${baseUrl}`,
+      },
+    },
+  );
+  child.stderr.on('data', (chunk) => {
+    if (process.env.E2E_DEBUG === '1') process.stderr.write(chunk);
+  });
+  child.stdout.on('data', (chunk) => {
+    if (process.env.E2E_DEBUG === '1') process.stdout.write(chunk);
+  });
+
+  masterState = { child, dataDir, baseUrl };
+  await waitForHealth(baseUrl, child);
+  await seedInitialSettings(baseUrl);
+}
+
+function readNodeBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    req.on('data', (chunk) => chunks.push(chunk));
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
+upstreamMock = await startUpstreamMockServer();
+await startFreshMaster();
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const fullUrl = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
+    if (req.method === 'POST' && fullUrl.pathname === '/__e2e__/reset') {
+      await startFreshMaster();
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: true, upstreamUrl: upstreamMock.url }));
+      return;
+    }
+    if (req.method === 'GET' && fullUrl.pathname === '/__e2e__/upstream-url') {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ url: upstreamMock.url }));
+      return;
+    }
+
+    if (!masterState) {
+      res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Master server not running');
+      return;
+    }
+
+    const targetUrl = `${masterState.baseUrl}${fullUrl.pathname}${fullUrl.search}`;
+    const headers = new Headers();
+    for (const [k, v] of Object.entries(req.headers)) {
+      const lk = k.toLowerCase();
+      if (v === undefined || lk === 'host' || lk === 'connection') continue;
+      if (Array.isArray(v)) {
+        for (const item of v) headers.append(k, item);
+      } else {
+        headers.set(k, v);
+      }
+    }
+    headers.set('host', new URL(masterState.baseUrl).host);
+    headers.set('connection', 'close');
+
+    const method = (req.method || 'GET').toUpperCase();
+    const body = method === 'GET' || method === 'HEAD' ? undefined : await readNodeBody(req);
+    const upstreamRes = await fetch(targetUrl, {
+      method,
+      headers,
+      body: body && body.length > 0 ? body : undefined,
+      redirect: 'manual',
+    });
+
+    const outHeaders = {};
+    upstreamRes.headers.forEach((value, key) => {
+      if (key.toLowerCase() === 'set-cookie' || key.toLowerCase() === 'transfer-encoding') return;
+      outHeaders[key] = value;
+    });
+    const setCookies = typeof upstreamRes.headers.getSetCookie === 'function' ? upstreamRes.headers.getSetCookie() : [];
+    if (setCookies.length > 0) {
+      outHeaders['set-cookie'] = setCookies;
+    } else if (upstreamRes.headers.has('set-cookie')) {
+      outHeaders['set-cookie'] = upstreamRes.headers.get('set-cookie');
+    }
+
+    res.writeHead(upstreamRes.status, outHeaders);
+    const buf = Buffer.from(await upstreamRes.arrayBuffer());
+    res.end(buf);
+  } catch (error) {
+    console.error('[E2E Server] Error:', error);
+    if (!res.headersSent) {
+      res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+    }
+    res.end(error?.stack || String(error));
+  }
+});
+
+let shuttingDown = false;
+async function cleanupAndExit(code = 0) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  try {
+    server.close();
+    if (upstreamMock?.server) upstreamMock.server.close();
+    await stopMaster();
+  } finally {
+    process.exit(code);
+  }
+}
+
+process.on('SIGINT', () => cleanupAndExit(0));
+process.on('SIGTERM', () => cleanupAndExit(0));
+process.on('exit', () => {
+  if (masterState?.child && masterState.child.exitCode === null) {
+    try {
+      masterState.child.kill('SIGKILL');
+    } catch {
+      // ignore
+    }
+  }
+  if (masterState?.dataDir) {
+    try {
+      fs.rmSync(masterState.dataDir, { recursive: true, force: true });
+    } catch {
+      // ignore
+    }
+  }
+});
+
+server.listen(PORT, '127.0.0.1', () => {
+  console.log(`[E2E Server] Proxying http://127.0.0.1:${PORT} -> Go Master (${masterBin})`);
+});

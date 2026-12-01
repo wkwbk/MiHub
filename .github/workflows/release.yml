@@ -1,0 +1,147 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing Git tag to publish a GitHub Release for (e.g. v2.9.3)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Resolve tag
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          TAG="${INPUT_TAG:-$REF_NAME}"
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid release tag: $TAG" >&2
+            exit 1
+          fi
+          BUILD_VER="${TAG#v}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$BUILD_VER" >> "$GITHUB_OUTPUT"
+          if [[ "$TAG" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.tag }}
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Install frontend dependencies and build WebUI
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm typecheck
+          pnpm exec oxlint --deny-warnings
+          pnpm build
+
+      - name: Run Go tests and check Worker isolation
+        run: |
+          if go list -deps ./cmd/worker | grep -E 'modernc\.org/sqlite|gopkg\.in/yaml|regexp2|internal/(core|subscription|backup|cron|repo|api)'; then
+            echo "cmd/worker unexpectedly depends on master-only or heavy packages" >&2
+            exit 1
+          fi
+          CGO_ENABLED=0 go vet ./...
+          CGO_ENABLED=0 go test -count=1 ./...
+
+      - name: Build multi-platform Master (embedded WebUI) and Worker binaries
+        env:
+          BUILD_VER: ${{ steps.meta.outputs.version }}
+        run: |
+          mkdir -p release-dist
+          rm -rf internal/webui/dist/*
+          cp -r dist/* internal/webui/dist/
+
+          CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.masterVersion=${BUILD_VER}" -o release-dist/misub-master-linux-amd64       ./cmd/master
+          CGO_ENABLED=0 GOOS=linux   GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.masterVersion=${BUILD_VER}" -o release-dist/misub-master-linux-arm64       ./cmd/master
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.masterVersion=${BUILD_VER}" -o release-dist/misub-master-windows-amd64.exe ./cmd/master
+          CGO_ENABLED=0 GOOS=darwin  GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.masterVersion=${BUILD_VER}" -o release-dist/misub-master-darwin-arm64      ./cmd/master
+
+          CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.workerVersion=${BUILD_VER}" -o release-dist/misub-worker-linux-amd64       ./cmd/worker
+          CGO_ENABLED=0 GOOS=linux   GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.workerVersion=${BUILD_VER}" -o release-dist/misub-worker-linux-arm64       ./cmd/worker
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.workerVersion=${BUILD_VER}" -o release-dist/misub-worker-windows-amd64.exe ./cmd/worker
+
+          git checkout -- internal/webui/dist/index.html
+          cd release-dist
+          sha256sum * > checksums.txt
+          ls -lh
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: misub-release-${{ steps.meta.outputs.tag }}
+          path: release-dist/*
+
+      - name: Extract release notes
+        id: notes
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          node scripts/extract-release-notes.mjs "$RELEASE_TAG" > release-notes.md
+          if [[ -s release-notes.md ]]; then
+            echo "has_notes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_notes=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          IS_PRERELEASE: ${{ steps.meta.outputs.prerelease }}
+          HAS_NOTES: ${{ steps.notes.outputs.has_notes }}
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG already exists, uploading/updating assets..."
+            gh release upload "$RELEASE_TAG" release-dist/* --clobber
+            exit 0
+          fi
+
+          ARGS=("$RELEASE_TAG" release-dist/* --title "$RELEASE_TAG")
+          if [[ "$IS_PRERELEASE" == "true" ]]; then
+            ARGS+=(--prerelease)
+          fi
+
+          if [[ "$HAS_NOTES" == "true" ]]; then
+            ARGS+=(--notes-file release-notes.md)
+          else
+            ARGS+=(--generate-notes)
+          fi
+
+          gh release create "${ARGS[@]}"

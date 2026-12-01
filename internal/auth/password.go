@@ -1,0 +1,217 @@
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+
+	"golang.org/x/crypto/argon2"
+
+	"github.com/misub/misub/internal/repo"
+)
+
+const (
+	argon2Time    uint32 = 3
+	argon2Memory  uint32 = 64 * 1024
+	argon2Threads uint8  = 4
+	argon2KeyLen  uint32 = 32
+	argon2SaltLen int    = 16
+)
+
+// ErrAdminPasswordMissing indicates neither SQLite passwordHash nor ADMIN_PASSWORD is configured.
+var ErrAdminPasswordMissing = errors.New("未设置管理员密码：请通过 ADMIN_PASSWORD 环境变量或面板引导配置密码")
+
+// StoredAuthConfig represents the settings['auth'] JSON document in SQLite.
+type StoredAuthConfig struct {
+	PasswordHash string `json:"passwordHash,omitempty"`
+	CookieSecret string `json:"cookieSecret,omitempty"`
+}
+
+// NormalizeSecret matches the TS normalizeSecret helper (strips BOM, zero-width chars, whitespace, outer quotes).
+func NormalizeSecret(raw string) string {
+	s := strings.ReplaceAll(raw, "\uFEFF", "")
+	s = strings.ReplaceAll(s, "\u200B", "")
+	s = strings.ReplaceAll(s, "\u200C", "")
+	s = strings.ReplaceAll(s, "\u200D", "")
+	s = strings.TrimSpace(s)
+	if len(s) >= 2 {
+		if (s[0] == '\'' && s[len(s)-1] == '\'') || (s[0] == '"' && s[len(s)-1] == '"') {
+			s = s[1 : len(s)-1]
+		}
+	}
+	return s
+}
+
+// TimingSafeStringEqual hashes both strings with SHA-256 and compares in constant time.
+func TimingSafeStringEqual(a, b string) bool {
+	sumA := sha256.Sum256([]byte(a))
+	sumB := sha256.Sum256([]byte(b))
+	return subtle.ConstantTimeCompare(sumA[:], sumB[:]) == 1
+}
+
+// HashPasswordArgon2id hashes a password using Argon2id and returns a PHC-formatted string.
+func HashPasswordArgon2id(password string) (string, error) {
+	normalized := NormalizeSecret(password)
+	if normalized == "" {
+		return "", fmt.Errorf("password must not be empty")
+	}
+	salt := make([]byte, argon2SaltLen)
+	if _, err := rand.Read(salt); err != nil {
+		return "", fmt.Errorf("generate argon2 salt: %w", err)
+	}
+	hash := argon2.IDKey([]byte(normalized), salt, argon2Time, argon2Memory, argon2Threads, argon2KeyLen)
+	return fmt.Sprintf(
+		"$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
+		argon2.Version,
+		argon2Memory,
+		argon2Time,
+		argon2Threads,
+		base64.RawStdEncoding.EncodeToString(salt),
+		base64.RawStdEncoding.EncodeToString(hash),
+	), nil
+}
+
+// VerifyPasswordArgon2id verifies a plaintext password against a PHC Argon2id hash string.
+func VerifyPasswordArgon2id(password, encodedHash string) (bool, error) {
+	parts := strings.Split(strings.TrimSpace(encodedHash), "$")
+	if len(parts) != 6 || parts[1] != "argon2id" {
+		return false, fmt.Errorf("invalid argon2id hash format")
+	}
+	var version int
+	if _, err := fmt.Sscanf(parts[2], "v=%d", &version); err != nil || version != argon2.Version {
+		return false, fmt.Errorf("unsupported argon2id version")
+	}
+	var mem, t uint32
+	var p uint8
+	if _, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &mem, &t, &p); err != nil {
+		return false, fmt.Errorf("invalid argon2id params")
+	}
+	salt, err := base64.RawStdEncoding.DecodeString(parts[4])
+	if err != nil {
+		return false, fmt.Errorf("decode argon2id salt: %w", err)
+	}
+	expected, err := base64.RawStdEncoding.DecodeString(parts[5])
+	if err != nil {
+		return false, fmt.Errorf("decode argon2id hash: %w", err)
+	}
+	actual := argon2.IDKey([]byte(NormalizeSecret(password)), salt, t, mem, p, uint32(len(expected)))
+	return subtle.ConstantTimeCompare(actual, expected) == 1, nil
+}
+
+// Service provides authentication, session signing, TOTP 2FA, Turnstile, and rate-limiting.
+type Service struct {
+	settingsRepo       *repo.SettingsRepo
+	cacheRepo          *repo.CacheRepo
+	envAdminPassword   string
+	envCookieSecret    string
+	authMode           string
+	desktopToken       string
+	turnstileEnv       TurnstileEnv
+	disableLogin2FA    bool
+	httpClient         *http.Client
+	turnstileVerifyURL string
+}
+
+// ServiceOptions configures the auth Service.
+type ServiceOptions struct {
+	SettingsRepo       *repo.SettingsRepo
+	CacheRepo          *repo.CacheRepo
+	EnvAdminPassword   string
+	EnvCookieSecret    string
+	AuthMode           string
+	DesktopToken       string
+	TurnstileEnv       TurnstileEnv
+	DisableLogin2FA    bool
+	HTTPClient         *http.Client
+	TurnstileVerifyURL string
+}
+
+// NewService creates a new authentication Service.
+func NewService(opts ServiceOptions) *Service {
+	mode := strings.ToLower(strings.TrimSpace(opts.AuthMode))
+	if mode == "" {
+		mode = "cookie"
+	}
+	client := opts.HTTPClient
+	if client == nil {
+		client = http.DefaultClient
+	}
+	verifyURL := strings.TrimSpace(opts.TurnstileVerifyURL)
+	if verifyURL == "" {
+		verifyURL = defaultTurnstileSiteverifyURL
+	}
+	return &Service{
+		settingsRepo:       opts.SettingsRepo,
+		cacheRepo:          opts.CacheRepo,
+		envAdminPassword:   opts.EnvAdminPassword,
+		envCookieSecret:    opts.EnvCookieSecret,
+		authMode:           mode,
+		desktopToken:       strings.TrimSpace(opts.DesktopToken),
+		turnstileEnv:       opts.TurnstileEnv,
+		disableLogin2FA:    opts.DisableLogin2FA,
+		httpClient:         client,
+		turnstileVerifyURL: verifyURL,
+	}
+}
+
+func (s *Service) loadStoredAuth(ctx context.Context) (StoredAuthConfig, error) {
+	if s.settingsRepo == nil {
+		return StoredAuthConfig{}, nil
+	}
+	var cfg StoredAuthConfig
+	_, err := s.settingsRepo.GetJSON(ctx, repo.SettingsKeyAuth, &cfg)
+	return cfg, err
+}
+
+func (s *Service) saveStoredAuth(ctx context.Context, cfg StoredAuthConfig) error {
+	if s.settingsRepo == nil {
+		return nil
+	}
+	return s.settingsRepo.PutJSON(ctx, repo.SettingsKeyAuth, cfg)
+}
+
+// SetAdminPasswordHash persists an Argon2id password hash to settings['auth'].
+func (s *Service) SetAdminPasswordHash(ctx context.Context, plaintext string) error {
+	hash, err := HashPasswordArgon2id(plaintext)
+	if err != nil {
+		return err
+	}
+	cfg, err := s.loadStoredAuth(ctx)
+	if err != nil {
+		return err
+	}
+	cfg.PasswordHash = hash
+	return s.saveStoredAuth(ctx, cfg)
+}
+
+// VerifyAdminPassword checks SQLite Argon2id passwordHash first and falls back to ADMIN_PASSWORD env.
+func (s *Service) VerifyAdminPassword(ctx context.Context, input string) (bool, error) {
+	cfg, err := s.loadStoredAuth(ctx)
+	if err != nil {
+		return false, err
+	}
+	if strings.TrimSpace(cfg.PasswordHash) != "" {
+		return VerifyPasswordArgon2id(input, cfg.PasswordHash)
+	}
+	expected := NormalizeSecret(s.envAdminPassword)
+	if expected == "" {
+		return false, ErrAdminPasswordMissing
+	}
+	return TimingSafeStringEqual(NormalizeSecret(input), expected), nil
+}
+
+// IsTwoFactorDisabledByEnv reports whether DISABLE_LOGIN_2FA=true is active.
+func (s *Service) IsTwoFactorDisabledByEnv() bool {
+	return s.disableLogin2FA
+}
+
+// TurnstileEnv returns Turnstile environment defaults.
+func (s *Service) TurnstileEnv() TurnstileEnv {
+	return s.turnstileEnv
+}

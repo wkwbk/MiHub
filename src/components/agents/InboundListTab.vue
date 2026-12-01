@@ -1,0 +1,601 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue';
+import {
+  Check,
+  Copy,
+  Layers,
+  Minus,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Search,
+  Sparkles,
+  Trash2,
+} from '@lucide/vue';
+import { formatBytes } from '@/core/utils/format-utils.js';
+import { request } from '@/lib/http.js';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
+import { Switch } from '@/components/ui/switch/index.js';
+import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
+import { INBOUND_PROTOCOL_OPTIONS, isClientExpired } from './constants.js';
+import type { InboundSpec, WorkerInfo } from './types.js';
+
+const props = defineProps<{
+  inbounds: InboundSpec[];
+  workers: WorkerInfo[];
+  filterWorkerId?: string;
+}>();
+
+const emit = defineEmits<{
+  create: [];
+  'deploy-template': [];
+  edit: [ib: InboundSpec];
+  clone: [ib: InboundSpec];
+  'view-users': [inboundId: string];
+  'update:filter-worker-id': [workerId: string];
+  refresh: [];
+  flash: [message: string, isError?: boolean];
+}>();
+
+const searchQuery = ref('');
+const protocolFilter = ref('');
+const togglingInboundId = ref('');
+const selectedIds = ref<string[]>([]);
+const batchBusy = ref(false);
+
+const ALL_FILTER_VALUE = '__all__';
+
+const hostFilterOptions = computed(() => [
+  { value: '', label: '全部主机' },
+  ...props.workers.map((w) => ({ value: w.id, label: w.name })),
+]);
+
+const protocolFilterOptions = [
+  { value: '', label: '全部协议' },
+  ...INBOUND_PROTOCOL_OPTIONS.map((o) => ({ value: o.value, label: o.value.toUpperCase() })),
+];
+
+const filteredInbounds = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase();
+  const hostId = (props.filterWorkerId || '').trim();
+  const proto = protocolFilter.value.trim().toLowerCase();
+  return props.inbounds.filter((ib) => {
+    if (hostId && ib.workerId !== hostId) return false;
+    if (proto && ib.protocol.toLowerCase() !== proto) return false;
+    if (q) {
+      const hay = `${ib.remark} ${ib.tag} ${ib.port} ${workerNameById(ib.workerId)}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+});
+
+watch(
+  () => props.inbounds,
+  (list) => {
+    const valid = new Set(list.map((ib) => ib.id));
+    selectedIds.value = selectedIds.value.filter((id) => valid.has(id));
+  },
+);
+
+const allSelected = computed(
+  () => filteredInbounds.value.length > 0 && filteredInbounds.value.every((ib) => selectedIds.value.includes(ib.id)),
+);
+const someSelected = computed(
+  () => filteredInbounds.value.some((ib) => selectedIds.value.includes(ib.id)) && !allSelected.value,
+);
+
+function toggleSelectAll() {
+  if (allSelected.value) {
+    const visibleSet = new Set(filteredInbounds.value.map((ib) => ib.id));
+    selectedIds.value = selectedIds.value.filter((id) => !visibleSet.has(id));
+  } else {
+    const next = new Set(selectedIds.value);
+    for (const ib of filteredInbounds.value) next.add(ib.id);
+    selectedIds.value = Array.from(next);
+  }
+}
+
+function toggleSelectId(id: string) {
+  if (selectedIds.value.includes(id)) {
+    selectedIds.value = selectedIds.value.filter((x) => x !== id);
+  } else {
+    selectedIds.value = [...selectedIds.value, id];
+  }
+}
+
+async function runBatchAction(action: 'enable' | 'disable' | 'delete') {
+  if (selectedIds.value.length === 0 || batchBusy.value) return;
+  batchBusy.value = true;
+  try {
+    const res = await request<{
+      success: boolean;
+      updatedInbounds?: InboundSpec[];
+      deletedIds?: string[];
+      errors?: string[];
+      error?: string;
+    }>('/api/agent/inbounds/batch', {
+      method: 'POST',
+      body: JSON.stringify({ action, ids: selectedIds.value }),
+    });
+    if (!res.success) {
+      emit('flash', res.error || '批量操作失败', true);
+      return;
+    }
+    const okCount = action === 'delete' ? (res.deletedIds?.length ?? 0) : (res.updatedInbounds?.length ?? 0);
+    const label = action === 'enable' ? '启用' : action === 'disable' ? '停用' : '删除';
+    if (res.errors && res.errors.length > 0) {
+      emit('flash', `已${label} ${okCount} 条入站；部分跳过：${res.errors.join('；')}`, true);
+    } else {
+      emit('flash', `已批量${label} ${okCount} 条入站，并同步更新 MiSub 节点`);
+    }
+    selectedIds.value = [];
+    emit('refresh');
+  } catch (err) {
+    emit('flash', err instanceof Error ? err.message : String(err), true);
+  } finally {
+    batchBusy.value = false;
+  }
+}
+
+function workerNameById(workerId?: string): string {
+  if (!workerId) return '';
+  return props.workers.find((w) => w.id === workerId)?.name || workerId;
+}
+
+function formatTransportSummary(ib: InboundSpec): string {
+  if (ib.protocol === 'hysteria2' || ib.protocol === 'tuic') {
+    return `QUIC · TLS${ib.streamSettings?.tlsSettings?.allowInsecure ? ' (自签)' : ''}`;
+  }
+  if (ib.protocol === 'anytls') {
+    return 'TCP · TLS';
+  }
+  if (ib.protocol === 'shadowsocks') {
+    return ib.method || 'shadowsocks';
+  }
+  if (ib.protocol === 'wireguard') {
+    return `UDP · ${ib.wireguardSettings?.peers?.length ?? 0} Peer`;
+  }
+  if (ib.protocol === 'mixed' || ib.protocol === 'http') {
+    return ib.protocol.toUpperCase();
+  }
+  if (ib.protocol === 'dokodemo-door') {
+    const dest = ib.tunnelSettings?.address ? `${ib.tunnelSettings.address}:${ib.tunnelSettings.port || ''}` : 'TProxy/转发';
+    return dest;
+  }
+  const network = (ib.streamSettings?.network || 'tcp').toUpperCase();
+  const security = (ib.streamSettings?.security || 'none').toUpperCase();
+  return `${network} · ${security}`;
+}
+
+function activeClientCount(ib: InboundSpec): number {
+  return (ib.clients || []).filter((c) => c.enable && !isClientExpired(c)).length;
+}
+
+async function toggleInboundEnable(ib: InboundSpec) {
+  togglingInboundId.value = ib.id;
+  try {
+    const nextEnabled = !ib.enabled;
+    const res = await request<{ success: boolean; error?: string }>(
+      `/api/agent/inbounds/${encodeURIComponent(ib.id)}/toggle`,
+      { method: 'POST', body: JSON.stringify({ enabled: nextEnabled }) },
+    );
+    if (res.success) {
+      emit('flash', `已${nextEnabled ? '启用' : '停用'}入站「${ib.remark}」，并同步更新 MiSub 节点`);
+      emit('refresh');
+    } else {
+      emit('flash', res.error || '切换入站状态失败', true);
+    }
+  } catch (err) {
+    emit('flash', err instanceof Error ? err.message : String(err), true);
+  } finally {
+    togglingInboundId.value = '';
+  }
+}
+
+async function resetInboundTraffic(ib: InboundSpec) {
+  try {
+    await request(`/api/agent/inbounds/${encodeURIComponent(ib.id)}/reset-traffic`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+    emit('flash', `已重置入站「${ib.remark}」的流量计数`);
+    emit('refresh');
+  } catch (err) {
+    emit('flash', err instanceof Error ? err.message : String(err), true);
+  }
+}
+
+async function deleteInbound(id: string) {
+  try {
+    await request(`/api/agent/inbounds/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    emit('flash', `已删除入站 ${id}，主机配置与 MiSub 节点已同步清理`);
+    emit('refresh');
+  } catch (err) {
+    emit('flash', err instanceof Error ? err.message : String(err), true);
+  }
+}
+</script>
+
+<template>
+  <div class="space-y-3">
+    <!-- Top Global Filter + Action Bar -->
+    <div class="flex flex-wrap items-center justify-between gap-2.5">
+      <div class="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+        <div class="relative w-full sm:w-56">
+          <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            v-model="searchQuery"
+            type="text"
+            placeholder="搜索入站名 / 端口 / 主机..."
+            class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+          />
+        </div>
+        <div class="w-40 shrink-0">
+          <Select
+            :model-value="filterWorkerId || ALL_FILTER_VALUE"
+            @update:model-value="(val) => emit('update:filter-worker-id', val === ALL_FILTER_VALUE ? '' : String(val ?? ''))"
+          >
+            <SelectTrigger aria-label="按主机筛选入站" size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem
+                v-for="opt in hostFilterOptions"
+                :key="opt.value || ALL_FILTER_VALUE"
+                :value="opt.value || ALL_FILTER_VALUE"
+              >
+                {{ opt.label }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div class="w-36 shrink-0">
+          <Select
+            :model-value="protocolFilter || ALL_FILTER_VALUE"
+            @update:model-value="(val) => { protocolFilter = val === ALL_FILTER_VALUE ? '' : String(val ?? ''); }"
+          >
+            <SelectTrigger aria-label="按协议筛选入站" size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem
+                v-for="opt in protocolFilterOptions"
+                :key="opt.value || ALL_FILTER_VALUE"
+                :value="opt.value || ALL_FILTER_VALUE"
+              >
+                {{ opt.label }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <button
+          type="button"
+          class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+          :disabled="workers.length === 0"
+          @click="emit('deploy-template')"
+        >
+          <Sparkles class="h-3.5 w-3.5" />
+          套用模板组
+        </button>
+        <button
+          type="button"
+          class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-50"
+          :disabled="workers.length === 0"
+          @click="emit('create')"
+        >
+          <Plus class="h-3.5 w-3.5" />
+          新建入站
+        </button>
+      </div>
+    </div>
+
+    <div
+      v-if="filteredInbounds.length === 0"
+      class="py-12 px-4 flex flex-col items-center justify-center text-center gap-3 rounded-md border border-line bg-elevated-card"
+    >
+      <div class="h-10 w-10 rounded-full border border-line bg-inset flex items-center justify-center text-fg-muted">
+        <Layers class="h-5 w-5" />
+      </div>
+      <div class="space-y-1 max-w-md">
+        <p class="text-sm font-medium text-fg">
+          {{ inbounds.length === 0 ? '尚未配置任何入站' : '没有符合当前筛选条件的入站' }}
+        </p>
+        <p class="text-xs text-fg-muted leading-relaxed">
+          支持 VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC v5 / AnyTLS / WireGuard / Mixed / HTTP / Dokodemo-door，可单条新建或一键批量部署标准模板组。
+        </p>
+      </div>
+      <div v-if="inbounds.length === 0" class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          class="inline-flex h-8 px-3.5 items-center gap-1.5 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+          :disabled="workers.length === 0"
+          @click="emit('deploy-template')"
+        >
+          <Sparkles class="h-3.5 w-3.5" />
+          一键套用模板组
+        </button>
+        <button
+          type="button"
+          class="inline-flex h-8 px-3.5 items-center gap-1.5 rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-50"
+          :disabled="workers.length === 0"
+          @click="emit('create')"
+        >
+          <Plus class="h-3.5 w-3.5" />
+          创建第一个入站
+        </button>
+      </div>
+    </div>
+
+    <div v-else class="space-y-2.5">
+      <!-- Contextual Batch Selection Toolbar -->
+      <div
+        v-if="selectedIds.length > 0"
+        class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line-strong bg-inset/70 px-3 py-2 text-xs"
+      >
+        <span class="font-medium text-fg">
+          已选 {{ selectedIds.length }} 项入站
+        </span>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+            :disabled="batchBusy"
+            @click="runBatchAction('enable')"
+          >
+            批量启用
+          </button>
+          <button
+            type="button"
+            class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+            :disabled="batchBusy"
+            @click="runBatchAction('disable')"
+          >
+            批量停用
+          </button>
+          <button
+            type="button"
+            class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors disabled:opacity-50"
+            :disabled="batchBusy"
+            @click="runBatchAction('delete')"
+          >
+            批量删除
+          </button>
+          <button
+            type="button"
+            class="inline-flex h-7 px-2 items-center justify-center rounded-md text-xs text-fg-muted hover:text-fg transition-colors"
+            @click="selectedIds = []"
+          >
+            取消选择
+          </button>
+        </div>
+      </div>
+
+      <!-- Clean Inbounds Table -->
+      <div class="rounded-md border border-line bg-elevated-card overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
+                <th class="w-10 py-2.5 px-3 font-medium whitespace-nowrap">
+                  <button
+                    type="button"
+                    role="checkbox"
+                    :aria-checked="allSelected ? 'true' : someSelected ? 'mixed' : 'false'"
+                    aria-label="全选入站"
+                    class="inline-flex h-4 w-4 items-center justify-center rounded-[4px] border align-middle transition-colors"
+                    :class="
+                      allSelected || someSelected
+                        ? 'border-accent bg-accent text-accent-fg'
+                        : 'border-line-strong bg-inset hover:border-fg-muted'
+                    "
+                    @click="toggleSelectAll"
+                  >
+                    <Check v-if="allSelected" class="h-3 w-3 stroke-[2.5]" />
+                    <Minus v-else-if="someSelected" class="h-3 w-3 stroke-[2.5]" />
+                  </button>
+                </th>
+                <th class="py-2.5 px-3 font-medium">入站名称</th>
+                <th class="py-2.5 px-3 font-medium whitespace-nowrap">所属主机</th>
+                <th class="py-2.5 px-3 font-medium whitespace-nowrap">协议 / 传输</th>
+                <th class="py-2.5 px-3 font-medium whitespace-nowrap">端口</th>
+                <th class="py-2.5 px-3 font-medium whitespace-nowrap">授权用户</th>
+                <th class="py-2.5 px-3 font-medium whitespace-nowrap">流量</th>
+                <th class="w-16 py-2.5 px-3 font-medium whitespace-nowrap">启用</th>
+                <th class="py-2.5 px-3 font-medium text-right whitespace-nowrap">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="ib in filteredInbounds"
+                :key="ib.id"
+                class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
+                :class="ib.enabled ? '' : 'opacity-65'"
+              >
+                <td class="py-2.5 px-3 whitespace-nowrap">
+                  <button
+                    type="button"
+                    role="checkbox"
+                    :aria-checked="selectedIds.includes(ib.id) ? 'true' : 'false'"
+                    :aria-label="`选择入站 ${ib.remark}`"
+                    class="inline-flex h-4 w-4 items-center justify-center rounded-[4px] border align-middle transition-colors"
+                    :class="
+                      selectedIds.includes(ib.id)
+                        ? 'border-accent bg-accent text-accent-fg'
+                        : 'border-line-strong bg-inset hover:border-fg-muted'
+                    "
+                    @click="toggleSelectId(ib.id)"
+                  >
+                    <Check v-if="selectedIds.includes(ib.id)" class="h-3 w-3 stroke-[2.5]" />
+                  </button>
+                </td>
+
+                <td class="py-2.5 px-3 min-w-[160px]">
+                  <div class="flex flex-col gap-1">
+                    <button
+                      type="button"
+                      class="font-semibold text-fg hover:underline text-left w-fit"
+                      @click="emit('edit', ib)"
+                    >
+                      {{ ib.remark }}
+                    </button>
+                    <div
+                      v-if="
+                        ib.sniMux ||
+                        (ib.protocol === 'hysteria2' && ib.hysteria2Settings?.portHopping) ||
+                        ib.relayTargetWorkerId ||
+                        ib.shareHost ||
+                        (ib.sharePort && ib.sharePort > 0)
+                      "
+                      class="flex flex-wrap items-center gap-1"
+                    >
+                      <span
+                        v-if="ib.sniMux"
+                        class="px-1.5 py-0.5 rounded border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-mono text-[10px]"
+                        title="已启用 TCP SNI 多路复用，可共享 443 端口"
+                      >
+                        SNI 复用
+                      </span>
+                      <span
+                        v-if="ib.protocol === 'hysteria2' && ib.hysteria2Settings?.portHopping"
+                        class="px-1.5 py-0.5 rounded border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 font-mono text-[10px]"
+                        title="已配置 Hysteria2 UDP 端口跳跃"
+                      >
+                        跳跃 {{ ib.hysteria2Settings.portHopping }}
+                      </span>
+                      <span
+                        v-if="ib.relayTargetWorkerId"
+                        class="px-1.5 py-0.5 rounded border border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400 font-mono text-[10px]"
+                      >
+                        中转 → {{ workerNameById(ib.relayTargetWorkerId) }}
+                      </span>
+                      <span
+                        v-if="ib.shareHost || (ib.sharePort && ib.sharePort > 0)"
+                        class="px-1.5 py-0.5 rounded border border-line bg-hover text-fg-muted font-mono text-[10px]"
+                      >
+                        分享 → {{ ib.shareHost || '主机地址' }}:{{ ib.sharePort || ib.port }}
+                      </span>
+                    </div>
+                  </div>
+                </td>
+
+                <td class="py-2.5 px-3 whitespace-nowrap">
+                  <span class="px-2 py-0.5 rounded-md border border-line bg-inset/60 text-fg text-[11px] font-medium">
+                    {{ workerNameById(ib.workerId) || '-' }}
+                  </span>
+                </td>
+
+                <td class="py-2.5 px-3 whitespace-nowrap">
+                  <span class="px-1.5 py-0.5 rounded border border-line bg-hover text-fg uppercase font-mono text-[11px] font-medium">
+                    {{ ib.protocol }}
+                  </span>
+                  <span class="ml-1.5 font-mono text-[11px] text-fg-muted">
+                    {{ formatTransportSummary(ib) }}
+                  </span>
+                </td>
+
+                <td class="py-2.5 px-3 whitespace-nowrap font-mono text-fg tabular-nums">
+                  {{ ib.port }}
+                </td>
+
+                <td class="py-2.5 px-3 whitespace-nowrap">
+                  <button
+                    type="button"
+                    class="inline-flex items-center gap-1.5 font-mono text-fg hover:underline"
+                    title="跳转到用户管理查看此入站的授权用户"
+                    @click="emit('view-users', ib.id)"
+                  >
+                    <span>{{ activeClientCount(ib) }}/{{ (ib.clients || []).length }}</span>
+                    <span
+                      v-if="(ib.onlineCount || 0) > 0"
+                      class="inline-flex items-center gap-1 text-[11px] text-status-success"
+                      title="当前在线数"
+                    >
+                      <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                      {{ ib.onlineCount }}
+                    </span>
+                  </button>
+                </td>
+
+                <td class="py-2.5 px-3 whitespace-nowrap font-mono text-[11px] tabular-nums">
+                  <span class="text-fg-muted mr-1">↑</span><span class="text-fg">{{ formatBytes(ib.up || 0) }}</span>
+                  <span class="text-fg-subtle mx-1.5">/</span>
+                  <span class="text-fg-muted mr-1">↓</span><span class="text-fg">{{ formatBytes(ib.down || 0) }}</span>
+                </td>
+
+                <td class="py-2.5 px-3 whitespace-nowrap align-middle">
+                  <div class="flex items-center h-7">
+                    <Switch
+                      :model-value="ib.enabled"
+                      :disabled="togglingInboundId === ib.id"
+                      :aria-label="`切换入站 ${ib.remark} 启停状态`"
+                      @update:model-value="toggleInboundEnable(ib)"
+                    />
+                  </div>
+                </td>
+
+                  <td class="py-2.5 px-3 text-right whitespace-nowrap">
+                    <div class="inline-flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+                        @click="emit('edit', ib)"
+                      >
+                        <Pencil class="h-3 w-3" />
+                        编辑
+                      </button>
+                      <MoreActionsMenu
+                        trigger-class="h-7 w-7 border-line"
+                        menu-width-class="w-36"
+                        :aria-label="`入站 ${ib.remark} 更多操作`"
+                      >
+                        <template #menu="{ close }">
+                          <button
+                            type="button"
+                            class="w-full px-3 py-2 rounded text-left text-xs flex items-center gap-2 text-fg-muted hover:bg-hover hover:text-fg transition-colors"
+                            @click="
+                              close();
+                              emit('clone', ib);
+                            "
+                          >
+                            <Copy class="h-3.5 w-3.5 shrink-0" />
+                            克隆入站
+                          </button>
+                          <button
+                            type="button"
+                            class="w-full px-3 py-2 rounded text-left text-xs flex items-center gap-2 text-fg-muted hover:bg-hover hover:text-fg transition-colors"
+                            @click="
+                              close();
+                              resetInboundTraffic(ib);
+                            "
+                          >
+                            <RotateCcw class="h-3.5 w-3.5 shrink-0" />
+                            重置流量
+                          </button>
+                          <div class="my-1 border-t border-line" />
+                          <button
+                            type="button"
+                            class="w-full px-3 py-2 rounded text-left text-xs flex items-center gap-2 text-status-danger hover:bg-status-danger-bg transition-colors"
+                            @click="
+                              close();
+                              deleteInbound(ib.id);
+                            "
+                          >
+                            <Trash2 class="h-3.5 w-3.5 shrink-0" />
+                            删除入站
+                          </button>
+                        </template>
+                      </MoreActionsMenu>
+                    </div>
+                  </td>
+                </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
