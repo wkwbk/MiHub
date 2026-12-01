@@ -172,6 +172,20 @@ func BuildClearSessionCookie(isSecure bool) *http.Cookie {
 	}
 }
 
+// HasDesktopToken reports whether a non-empty desktop bootstrap/bearer token is configured.
+func (s *Service) HasDesktopToken() bool {
+	return s != nil && s.desktopToken != ""
+}
+
+// VerifyDesktopToken compares candidate against the configured desktop token in constant time.
+func (s *Service) VerifyDesktopToken(candidate string) bool {
+	if s == nil || s.desktopToken == "" || candidate == "" {
+		return false
+	}
+	return len(candidate) == len(s.desktopToken) &&
+		subtle.ConstantTimeCompare([]byte(candidate), []byte(s.desktopToken)) == 1
+}
+
 // AuthenticateRequest evaluates Bearer (in bearer/dual mode) and Cookie (in cookie/dual mode).
 func (s *Service) AuthenticateRequest(ctx context.Context, r *http.Request) AuthResult {
 	return s.AuthenticateRequestAt(ctx, r, time.Now())
@@ -184,8 +198,8 @@ func (s *Service) AuthenticateRequestAt(ctx context.Context, r *http.Request, no
 	}
 
 	if s.authMode == "bearer" || s.authMode == "dual" {
-		if bearer := ExtractBearer(r); bearer != "" && s.desktopToken != "" {
-			if len(bearer) == len(s.desktopToken) && subtle.ConstantTimeCompare([]byte(bearer), []byte(s.desktopToken)) == 1 {
+		if bearer := ExtractBearer(r); bearer != "" && s.HasDesktopToken() {
+			if s.VerifyDesktopToken(bearer) {
 				return AuthResult{
 					Authenticated: true,
 					Method:        "bearer",

@@ -48,18 +48,18 @@ func run() error {
 	}
 
 	opts := buildOptions{}
-	flag.StringVar(&opts.target, "target", "all", "build target: master, worker, or all")
+	flag.StringVar(&opts.target, "target", "all", "build target: master, worker, desktop, or all (master + worker)")
 	flag.StringVar(&opts.goos, "os", "", "target GOOS (defaults to host OS)")
 	flag.StringVar(&opts.goarch, "arch", "", "target GOARCH (defaults to host arch)")
 	flag.StringVar(&opts.outDir, "out-dir", "bin", "output directory relative to repo root or absolute")
 	flag.StringVar(&opts.version, "version", "", "version string embedded via ldflags (defaults to web/package.json version)")
-	flag.BoolVar(&opts.skipFrontend, "skip-frontend", false, "skip running pnpm build in web/ when building master")
-	flag.BoolVar(&opts.restorePlaceholder, "restore-placeholder", true, "restore placeholder web/dist/index.html after building master")
+	flag.BoolVar(&opts.skipFrontend, "skip-frontend", false, "skip running pnpm build in web/ when building master or desktop")
+	flag.BoolVar(&opts.restorePlaceholder, "restore-placeholder", true, "restore placeholder web/dist/index.html after building master or desktop")
 	flag.Parse()
 
 	opts.target = strings.ToLower(strings.TrimSpace(opts.target))
-	if opts.target != "master" && opts.target != "worker" && opts.target != "all" {
-		return fmt.Errorf("invalid -target=%q (expected master, worker, or all)", opts.target)
+	if opts.target != "master" && opts.target != "worker" && opts.target != "desktop" && opts.target != "all" {
+		return fmt.Errorf("invalid -target=%q (expected master, worker, desktop, or all)", opts.target)
 	}
 	opts.goos = strings.TrimSpace(opts.goos)
 	opts.goarch = strings.TrimSpace(opts.goarch)
@@ -81,12 +81,14 @@ func run() error {
 
 	needsMaster := opts.target == "master" || opts.target == "all"
 	needsWorker := opts.target == "worker" || opts.target == "all"
+	needsDesktop := opts.target == "desktop"
+	needsFrontend := needsMaster || needsDesktop
 
 	webDir := filepath.Join(rootDir, "web")
 	distDir := filepath.Join(webDir, "dist")
 	indexPath := filepath.Join(distDir, "index.html")
 
-	if needsMaster {
+	if needsFrontend {
 		placeholderBytes := readPlaceholderOrDefault(indexPath)
 		if !opts.skipFrontend {
 			fmt.Println("[build] Building Vue frontend in web/ ...")
@@ -115,6 +117,11 @@ func run() error {
 	}
 	if needsWorker {
 		if err := buildBinary(rootDir, outDir, "./cmd/worker", "mihub-worker", "main.workerVersion", opts); err != nil {
+			return err
+		}
+	}
+	if needsDesktop {
+		if err := buildBinary(rootDir, outDir, "./cmd/desktop", "mihub-desktop", "main.desktopVersion", opts); err != nil {
 			return err
 		}
 	}
@@ -196,6 +203,13 @@ func buildBinary(rootDir, outDir, pkgPath, baseName, versionSym string, opts bui
 	binName := resolveBinaryName(baseName, opts.goos, opts.goarch)
 	outPath := filepath.Join(outDir, binName)
 	ldflags := fmt.Sprintf("-s -w -X %s=%s", versionSym, opts.version)
+	effectiveOS := opts.goos
+	if effectiveOS == "" {
+		effectiveOS = runtime.GOOS
+	}
+	if pkgPath == "./cmd/desktop" && effectiveOS == "windows" {
+		ldflags += " -H=windowsgui"
+	}
 
 	env := []string{"CGO_ENABLED=0"}
 	if opts.goos != "" {

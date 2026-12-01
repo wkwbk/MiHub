@@ -2,6 +2,10 @@
 bin/
 build/
 release-dist/
+.mygo/
+cmd/desktop/.mygo/
+cmd/desktop/dist/
+cmd/desktop/mygo_windows_*.syso
 *.exe
 *.test
 *.out

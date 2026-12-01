@@ -1,0 +1,163 @@
+package main
+
+import (
+	"context"
+	_ "embed"
+	"flag"
+	"log"
+	"os"
+	"os/signal"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/egoist/mygo"
+	"github.com/wkwbk/MiHub/internal/app"
+	"github.com/wkwbk/MiHub/internal/config"
+)
+
+var desktopVersion = "2.9.3"
+
+//go:embed resources/tray.png
+var trayIconPNG []byte
+
+func main() {
+	dataDirFlag := flag.String("data-dir", "", "Directory for persisted desktop state and SQLite DB")
+	devProxyFlag := flag.String("dev-proxy", config.EnvOrDefault("MIHUB_DEV_PROXY_URL", ""), "Optional Vite dev server URL for WebUI reverse proxy")
+	flag.Parse()
+
+	mygo.App.SetName("MiHub")
+	mygo.App.SetVersion(desktopVersion)
+
+	if !mygo.App.RequestSingleInstanceLock() {
+		return
+	}
+
+	dataDir := resolveDataDir(*dataDirFlag, os.Getenv("MIHUB_DATA_DIR"), os.UserConfigDir)
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		log.Fatalf("[desktop] create data dir failed: %v", err)
+	}
+
+	desktopToken, err := generateDesktopToken()
+	if err != nil {
+		log.Fatalf("[desktop] %v", err)
+	}
+
+	application := app.New(newDesktopAppOptions(dataDir, *devProxyFlag, desktopToken, desktopVersion))
+	if err := application.Start(context.Background()); err != nil {
+		log.Fatalf("[desktop] app start failed: %v", err)
+	}
+
+	var shutdownOnce sync.Once
+	shutdownApp := func() {
+		shutdownOnce.Do(func() {
+			shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := application.Shutdown(shutdownCtx); err != nil {
+				log.Printf("[desktop] shutdown completed with warning: %v", err)
+			}
+		})
+	}
+	defer shutdownApp()
+
+	bootstrapURL := buildBootstrapURL(application.BaseURL(), desktopToken)
+	log.Printf("[desktop] MiHub Desktop %s serving loopback on %s (dataDir=%s)", desktopVersion, application.BaseURL(), dataDir)
+
+	sigCh := make(chan os.Signal, 2)
+	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(sigCh)
+	go func() {
+		<-sigCh
+		mygo.App.Quit()
+		<-sigCh
+		shutdownApp()
+		os.Exit(1)
+	}()
+
+	var (
+		mainWin *mygo.Window
+		tray    *mygo.Tray
+	)
+
+	openOrFocusMainWindow := func() {
+		if mainWin == nil || mainWin.IsDestroyed() {
+			mainWin = mygo.NewWindow(mygo.WindowOptions{
+				Title:           "MiHub",
+				URL:             bootstrapURL,
+				Width:           1280,
+				Height:          820,
+				MinWidth:        960,
+				MinHeight:       640,
+				StateKey:        "main",
+				AutoHideMenuBar: true,
+				BackgroundColor: "light-dark(#fafafa, #131515)",
+			})
+			return
+		}
+		if mainWin.IsMinimized() {
+			mainWin.Restore()
+		}
+		mainWin.Show()
+		mainWin.Focus()
+	}
+
+	mygo.App.OnSecondInstance(func(_ []string, _ string) {
+		openOrFocusMainWindow()
+	})
+	mygo.App.OnActivate(func(hasVisibleWindows bool) {
+		if !hasVisibleWindows {
+			openOrFocusMainWindow()
+		}
+	})
+	mygo.App.OnQuit(func() {
+		if tray != nil {
+			tray.Destroy()
+			tray = nil
+		}
+		shutdownApp()
+	})
+
+	mygo.App.WhenReady(func() {
+		openOrFocusMainWindow()
+
+		trayMenu := mygo.NewMenu([]*mygo.MenuItem{
+			{
+				Label: "显示主窗口",
+				Click: func(*mygo.MenuItem, *mygo.Window) {
+					openOrFocusMainWindow()
+				},
+			},
+			{
+				Label: "在浏览器中打开",
+				Click: func(*mygo.MenuItem, *mygo.Window) {
+					if err := mygo.Shell.OpenExternal(bootstrapURL); err != nil {
+						log.Printf("[desktop] open external browser failed: %v", err)
+					}
+				},
+			},
+			mygo.Separator(),
+			{
+				Label: "退出 MiHub",
+				Click: func(*mygo.MenuItem, *mygo.Window) {
+					mygo.App.Quit()
+				},
+			},
+		})
+
+		createdTray, err := mygo.NewTray(mygo.TrayOptions{
+			ID:      "mihub-tray",
+			Icon:    trayIconPNG,
+			ToolTip: "MiHub",
+			Menu:    trayMenu,
+		})
+		if err != nil {
+			log.Printf("[desktop] tray unavailable: %v", err)
+			return
+		}
+		tray = createdTray
+	})
+
+	if err := mygo.App.Run(); err != nil {
+		log.Printf("[desktop] app exited with error: %v", err)
+	}
+}

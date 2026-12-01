@@ -7,7 +7,7 @@
 **A self-hosted, single-binary subscription management panel and Agent Hub orchestrator built with Go (`CGO_ENABLED=0`) + embedded Vue 3 + SQLite WAL.**
 
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Go](https://img.shields.io/badge/Go-1.26%2B-00ADD8.svg)](https://go.dev/)
+[![Go](https://img.shields.io/badge/Go-1.27%2B-00ADD8.svg)](https://go.dev/)
 [![Vue 3](https://img.shields.io/badge/Vue-3.x-green.svg)](https://vuejs.org/)
 [![SQLite WAL](https://img.shields.io/badge/Storage-SQLite%20WAL-003B57.svg)](https://sqlite.org/)
 
@@ -81,6 +81,7 @@ Place Caddy or Nginx in front of `127.0.0.1:18080` for TLS termination. Ready-to
 
 ```text
 ├── cmd/
+│   ├── desktop/         # Cross-platform MyGo WebView desktop client (mihub-desktop)
 │   ├── master/          # Single-binary fullstack server entrypoint (mihub-master)
 │   └── worker/          # Ultra-lightweight headless VPS agent (mihub-worker)
 ├── internal/
@@ -129,9 +130,27 @@ Useful commands (from repo root):
 ```bash
 go run ./scripts/build.go -target master   # Build embedded mihub-master into ./bin/
 go run ./scripts/build.go -target all      # Build embedded mihub-master + mihub-worker into ./bin/
+go run ./scripts/build.go -target desktop  # Build embedded mihub-desktop into ./bin/
 go vet ./...                               # Static check Go codebase
 go test -count=1 ./...                     # Run all Go unit and Golden Fixture tests
 make e2e                                   # Build Go master and run Playwright E2E suite
+```
+
+### Desktop Client (MyGo)
+
+`cmd/desktop` wraps `internal/app` and the embedded Vue 3 WebUI (`web/embed.go`) with native system WebView (`WebView2` / `WKWebView` / `WebKitGTK`) and system tray integration without requiring Bun.
+
+```bash
+# Run locally (uses embedded web/dist; set MIHUB_DEV_PROXY_URL=http://127.0.0.1:5173 for Vite HMR)
+make dev-desktop
+
+# Build standalone desktop binary into ./bin/mihub-desktop(.exe)
+make build-desktop
+
+# Cross-platform MyGo desktop packaging (build web/dist first!)
+pnpm --dir web build
+go tool mygo build -platform windows/amd64 ./cmd/desktop
+# Other targets: darwin/universal, linux/amd64, linux/arm64
 ```
 
 Frontend commands (from `web/`):

@@ -112,6 +112,9 @@ func NewRouter(opts RouterOptions) *Router {
 	mux.HandleFunc("/api/ext/v1/", rt.handleExternalAPI)
 
 	// 2. Public / mixed auth & config endpoints.
+	if opts.Auth != nil && opts.Auth.HasDesktopToken() {
+		mux.HandleFunc("/_desktop/bootstrap", rt.handleDesktopBootstrap)
+	}
 	mux.HandleFunc("/api/login", rt.handleLogin)
 	mux.HandleFunc("/api/logout", rt.handleLogout)
 	mux.HandleFunc("/api/public_config", rt.handlePublicConfig)

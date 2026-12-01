@@ -7,7 +7,7 @@
 **基于纯 Go（`CGO_ENABLED=0`）+ 内嵌 Vue 3 + SQLite WAL 的自托管单二进制订阅管理面板与 Agent Hub 编排控制面。**
 
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Go](https://img.shields.io/badge/Go-1.26%2B-00ADD8.svg)](https://go.dev/)
+[![Go](https://img.shields.io/badge/Go-1.27%2B-00ADD8.svg)](https://go.dev/)
 [![Vue 3](https://img.shields.io/badge/Vue-3.x-green.svg)](https://vuejs.org/)
 [![SQLite WAL](https://img.shields.io/badge/Storage-SQLite%20WAL-003B57.svg)](https://sqlite.org/)
 
@@ -81,6 +81,7 @@ sudo bash install.sh
 
 ```text
 ├── cmd/
+│   ├── desktop/         # 基于 MyGo 的跨平台桌面客户端入口 (mihub-desktop)
 │   ├── master/          # 单二进制全栈服务入口 (mihub-master)
 │   └── worker/          # 极致轻量的无状态 VPS 节点代理 (mihub-worker)
 ├── internal/
@@ -129,9 +130,27 @@ pnpm dev
 ```bash
 go run ./scripts/build.go -target master   # 构建内嵌前端的 mihub-master 到 ./bin/
 go run ./scripts/build.go -target all      # 构建 mihub-master + mihub-worker 到 ./bin/
+go run ./scripts/build.go -target desktop  # 构建内嵌前端的 mihub-desktop 到 ./bin/
 go vet ./...                               # Go 代码库静态检查
 go test -count=1 ./...                     # 运行全部 Go 单元测试与黄金夹具回归测试
 make e2e                                   # 构建 Go Master 并执行 Playwright E2E 套件
+```
+
+### 桌面客户端（MyGo）
+
+`cmd/desktop` 基于纯 Go 模式的 MyGo 封装 `internal/app` 与内嵌 Vue 3 前端（`web/embed.go`），通过系统原生 WebView（Windows WebView2 / macOS WKWebView / Linux WebKitGTK）与系统托盘运行，无需引入 Bun。
+
+```bash
+# 本地启动（使用内嵌 web/dist；配合 Vite 热更新可设置 MIHUB_DEV_PROXY_URL=http://127.0.0.1:5173）
+make dev-desktop
+
+# 构建独立桌面端二进制到 ./bin/mihub-desktop(.exe)
+make build-desktop
+
+# 使用 MyGo CLI 进行跨平台桌面打包（需先构建 web/dist！）
+pnpm --dir web build
+go tool mygo build -platform windows/amd64 ./cmd/desktop
+# 支持的目标平台示例：darwin/universal, linux/amd64, linux/arm64
 ```
 
 前端目录（`web/`）常用命令：

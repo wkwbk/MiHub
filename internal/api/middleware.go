@@ -238,6 +238,7 @@ func CSRFMiddleware(configuredOrigins []string, next http.Handler) http.Handler 
 func SessionRenewalMiddleware(authSvc *auth.Service, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodOptions ||
+			r.URL.Path == "/_desktop/bootstrap" ||
 			r.URL.Path == "/api/login" ||
 			r.URL.Path == "/api/logout" ||
 			strings.HasPrefix(r.URL.Path, "/api/v1/") ||

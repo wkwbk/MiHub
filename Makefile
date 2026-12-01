@@ -1,4 +1,4 @@
-.PHONY: dev dev-master dev-web build build-master build-worker test vet e2e clean
+.PHONY: dev dev-master dev-desktop dev-web build build-master build-worker build-desktop test vet e2e clean
 
 dev:
 	@echo "Start backend and frontend in separate terminals:"
@@ -7,6 +7,9 @@ dev:
 
 dev-master:
 	go run ./cmd/master
+
+dev-desktop:
+	go run ./cmd/desktop
 
 dev-web:
 	pnpm --dir web dev
@@ -19,6 +22,9 @@ build-master:
 
 build-worker:
 	go run ./scripts/build.go -target worker
+
+build-desktop:
+	go run ./scripts/build.go -target desktop
 
 test:
 	CGO_ENABLED=0 go test -count=1 ./...

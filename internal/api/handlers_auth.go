@@ -2,7 +2,9 @@ package api
 
 import (
 	"errors"
+	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -175,6 +177,57 @@ func (rt *Router) handleLogin(w http.ResponseWriter, r *http.Request) {
 func (rt *Router) handleLogout(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, auth.BuildClearSessionCookie(auth.IsSecureRequest(r)))
 	writeJSON(w, http.StatusOK, map[string]any{"success": true})
+}
+
+func isLoopbackRemoteAddr(remoteAddr string) bool {
+	host := strings.TrimSpace(remoteAddr)
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.TrimPrefix(strings.TrimSuffix(host, "]"), "[")
+	if zoneIdx := strings.IndexByte(host, '%'); zoneIdx >= 0 {
+		host = host[:zoneIdx]
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return false
+	}
+	return addr.Unmap().IsLoopback()
+}
+
+func (rt *Router) handleDesktopBootstrap(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Pragma", "no-cache")
+
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", http.MethodGet)
+		writeError(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+		return
+	}
+	if !isLoopbackRemoteAddr(r.RemoteAddr) {
+		writeError(w, http.StatusForbidden, "Forbidden")
+		return
+	}
+
+	token := r.URL.Query().Get("token")
+	if !rt.auth.VerifyDesktopToken(token) {
+		writeError(w, http.StatusUnauthorized, "Unauthorized")
+		return
+	}
+
+	signingKey, err := rt.auth.SessionSigningKey(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "登录处理失败"})
+		return
+	}
+	sessionToken, err := auth.CreateSignedToken(signingKey, strconv.FormatInt(time.Now().UnixMilli(), 10))
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "登录处理失败"})
+		return
+	}
+
+	http.SetCookie(w, auth.BuildSessionCookie(sessionToken, auth.IsSecureRequest(r)))
+	http.Redirect(w, r, "/", http.StatusFound)
 }
 
 func (rt *Router) handleTwoFactorStatus(w http.ResponseWriter, r *http.Request) {
