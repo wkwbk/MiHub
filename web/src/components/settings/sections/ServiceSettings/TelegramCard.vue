@@ -5,6 +5,7 @@ import { Loader2, Send } from '@lucide/vue';
 import CopyableInput from '@/components/settings/CopyableInput.vue';
 import SecretInput from '@/components/settings/SecretInput.vue';
 import SettingCard from '@/components/settings/SettingCard.vue';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
@@ -201,9 +202,12 @@ async function syncPushBot() {
             @update:model-value="patchSettings({ botToken: String($event ?? '') })"
           />
           <div>
-            <label class="block text-xs font-medium text-fg-muted mb-1.5">{{
-              t('settings.telegramChatIdLabel')
-            }}</label>
+            <div class="flex items-center gap-1 mb-1.5">
+              <label class="block text-xs font-medium text-fg-muted">{{
+                t('settings.telegramChatIdLabel')
+              }}</label>
+              <SettingHelpTip :content="t('settings.telegramChatIdHint')" />
+            </div>
             <input
               :value="settings.chatId"
               class="block w-full px-3 py-2 bg-inset border border-line rounded-md shadow-none focus-visible:ring-1 focus-visible:ring-line-strong focus:border-line-strong text-sm font-mono text-fg transition-colors"
@@ -211,9 +215,6 @@ async function syncPushBot() {
               type="text"
               @input="patchSettings({ chatId: ($event.target as HTMLInputElement).value })"
             />
-            <p class="mt-1.5 text-xs text-fg-muted leading-relaxed">
-              {{ t('settings.telegramChatIdHint') }}
-            </p>
           </div>
         </div>
 
@@ -300,34 +301,39 @@ async function syncPushBot() {
         </div>
 
         <div>
-          <label class="block text-xs font-medium text-fg-muted">{{ t('settings.telegramAllowedUsers') }}</label>
+          <div class="flex items-center gap-1 mb-1.5">
+            <label class="block text-xs font-medium text-fg-muted">{{ t('settings.telegramAllowedUsers') }}</label>
+            <SettingHelpTip>
+              <span>{{ t('settings.telegramAllowedUsersHint') }} </span>
+              <a
+                class="font-mono text-fg underline hover:opacity-80"
+                href="https://t.me/userinfobot"
+                rel="noopener noreferrer"
+                target="_blank"
+                >{{ t('settings.telegramGetUserId') }}</a
+              >
+            </SettingHelpTip>
+          </div>
           <Textarea
             v-model="allowedUsersStr"
-            class="mt-1.5 px-3 py-2 text-sm font-mono"
+            class="px-3 py-2 text-sm font-mono"
             placeholder="123456789, 987654321"
             rows="2"
           />
-          <p class="mt-1.5 text-xs text-fg-muted leading-relaxed">
-            {{ t('settings.telegramAllowedUsersHint') }}
-            <a class="font-mono text-fg underline hover:opacity-80" href="https://t.me/userinfobot" target="_blank">{{
-              t('settings.telegramGetUserId')
-            }}</a>
-          </p>
         </div>
 
         <div
           class="flex items-center justify-between gap-6 rounded-md border border-status-warning-border bg-status-warning-bg px-4 py-3"
         >
-          <div class="space-y-1">
+          <div class="flex items-center gap-1.5 min-w-0">
             <label class="block text-sm font-medium text-status-warning">{{
               t('settings.telegramPublicAccess')
             }}</label>
-            <p class="text-xs text-fg-muted leading-relaxed">
-              {{ t('settings.telegramPublicAccessHint') }}
-            </p>
+            <SettingHelpTip :content="t('settings.telegramPublicAccessHint')" tone="warning" />
           </div>
           <Switch
             :model-value="telegramPushConfig.allowAllUsers"
+            class="shrink-0"
             @update:model-value="(val) => updatePushConfigField('allowAllUsers', Boolean(val))"
           />
         </div>

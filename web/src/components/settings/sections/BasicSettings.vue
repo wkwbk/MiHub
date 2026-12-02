@@ -2,6 +2,7 @@
 import type { TokenAutoRotateConfig } from '@/core/types.js';
 import { Globe, Info, RefreshCw, RotateCw, Settings, SlidersHorizontal } from '@lucide/vue';
 import SettingCard from '@/components/settings/SettingCard.vue';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -361,11 +362,14 @@ const subPortalRedirectUrlError = computed(() => {
       <template #icon>
         <Settings class="h-4 w-4" />
       </template>
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
-          <label class="block text-xs font-medium text-fg-muted mb-1.5" for="setting-defaultLocale">
-            {{ t('settings.defaultLanguageTitle') }}
-          </label>
+          <div class="flex items-center gap-1 mb-1.5">
+            <label class="block text-xs font-medium text-fg-muted" for="setting-defaultLocale">
+              {{ t('settings.defaultLanguageTitle') }}
+            </label>
+            <SettingHelpTip :content="t('settings.defaultLanguageDesc')" />
+          </div>
           <Select
             :model-value="settings.defaultLocale"
             @update:model-value="patchSettings({ defaultLocale: String($event) })"
@@ -378,13 +382,13 @@ const subPortalRedirectUrlError = computed(() => {
               <SelectItem value="en-US">{{ t('settings.defaultLanguageEn') }}</SelectItem>
             </SelectContent>
           </Select>
-          <p class="mt-1.5 text-xs text-fg-subtle leading-relaxed">
-            {{ t('settings.defaultLanguageDesc') }}
-          </p>
         </div>
 
         <div>
-          <Label class="mb-1.5" for="setting-publicUrl">{{ t('settings.publicUrlLabel') }}</Label>
+          <div class="flex items-center gap-1 mb-1.5">
+            <Label for="setting-publicUrl">{{ t('settings.publicUrlLabel') }}</Label>
+            <SettingHelpTip :content="t('settings.publicUrlHint')" />
+          </div>
           <Input
             id="setting-publicUrl"
             :model-value="settings.publicUrl"
@@ -393,9 +397,6 @@ const subPortalRedirectUrlError = computed(() => {
             type="url"
             @update:model-value="patchSettings({ publicUrl: String($event ?? '') })"
           />
-          <p class="mt-1.5 text-xs text-fg-subtle leading-relaxed">
-            {{ t('settings.publicUrlHint') }}
-          </p>
         </div>
       </div>
     </SettingCard>
@@ -409,7 +410,7 @@ const subPortalRedirectUrlError = computed(() => {
       <template #icon>
         <Info class="h-4 w-4" />
       </template>
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         <div>
           <Label class="mb-1.5" for="setting-profileToken">{{ t('settings.profileToken') }}</Label>
           <Input
@@ -437,12 +438,18 @@ const subPortalRedirectUrlError = computed(() => {
           />
         </div>
         <div>
-          <div class="flex items-center justify-between mb-1.5">
-            <Label for="setting-mytoken">
-              {{ t('settings.customToken') }}
-            </Label>
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <div class="flex items-center gap-1 min-w-0">
+              <Label for="setting-mytoken">
+                {{ t('settings.customToken') }}
+              </Label>
+              <SettingHelpTip
+                :content="t('settings.subscriptionTokenRotationHint')"
+                test-id="subscription-token-hint-trigger"
+              />
+            </div>
             <button
-              class="inline-flex items-center gap-1 text-xs font-medium text-fg-muted hover:text-fg transition-colors"
+              class="inline-flex items-center gap-1 shrink-0 text-xs font-medium text-fg-muted hover:text-fg transition-colors"
               data-testid="generate-mytoken-btn"
               type="button"
               @click="handleGenerateToken('myToken')"
@@ -468,31 +475,24 @@ const subPortalRedirectUrlError = computed(() => {
           </p>
         </div>
       </div>
-      <p class="mt-4 text-xs text-fg-muted leading-relaxed">
-        {{ t('settings.subscriptionTokenRotationHint') }}
-      </p>
 
       <!-- 默认订阅 Token 自动轮换 -->
-      <div class="mt-5 pt-5 border-t border-line-subtle space-y-3.5">
-        <div class="flex items-start justify-between gap-4">
-          <div class="space-y-1 flex-1 min-w-0">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="text-sm font-medium text-fg">{{ t('settings.tokenAutoRotateTitle') }}</span>
-              <span
-                v-if="formattedLastRotated"
-                class="inline-flex items-center rounded border border-line px-1.5 py-0.5 text-xs font-mono text-fg-subtle"
-              >
-                {{ t('settings.tokenLastRotated', { time: formattedLastRotated }) }}
-              </span>
-            </div>
-            <p class="text-xs text-fg-muted leading-relaxed">
-              {{ t('settings.tokenAutoRotateDesc') }}
-            </p>
+      <div class="mt-4 pt-4 border-t border-line-subtle space-y-3">
+        <div class="flex items-center justify-between gap-4">
+          <div class="flex flex-wrap items-center gap-1.5 flex-1 min-w-0">
+            <span class="text-sm font-medium text-fg">{{ t('settings.tokenAutoRotateTitle') }}</span>
+            <SettingHelpTip :content="t('settings.tokenAutoRotateDesc')" />
+            <span
+              v-if="formattedLastRotated"
+              class="inline-flex items-center rounded border border-line px-1.5 py-0.5 text-xs font-mono text-fg-subtle"
+            >
+              {{ t('settings.tokenLastRotated', { time: formattedLastRotated }) }}
+            </span>
           </div>
 
           <Switch
             :model-value="Boolean(tokenAutoRotate.enabled)"
-            class="shrink-0 mt-0.5"
+            class="shrink-0"
             data-testid="token-auto-rotate-switch"
             @update:model-value="patchTokenAutoRotate({ enabled: Boolean($event) })"
           />
@@ -562,16 +562,14 @@ const subPortalRedirectUrlError = computed(() => {
           v-for="row in intervalControls"
           :key="row.key"
           :class="{ 'space-y-3': row.key === 'subFetch' }"
-          class="py-5 first:pt-0 last:pb-0"
+          class="py-3.5 first:pt-0 last:pb-0"
         >
           <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3 sm:gap-4">
-            <div class="space-y-1 flex-1 min-w-0 pr-0 xl:pr-4">
+            <div class="flex items-center gap-1.5 flex-1 min-w-0 pr-0 xl:pr-4">
               <p class="text-sm font-medium text-fg">
                 {{ t(row.titleKey) }}
               </p>
-              <p class="text-xs text-fg-muted leading-relaxed">
-                {{ t(row.descKey) }}
-              </p>
+              <SettingHelpTip :content="t(row.descKey)" />
             </div>
             <div class="flex min-w-0 flex-wrap items-center gap-2.5 sm:gap-3 shrink-0">
               <div
@@ -627,13 +625,11 @@ const subPortalRedirectUrlError = computed(() => {
             v-if="row.key === 'subFetch' && (settings.subFetchMinInterval ?? 15) > 0"
             class="pl-4 border-l-2 border-line flex flex-col xl:flex-row xl:items-center justify-between gap-4"
           >
-            <div class="space-y-1 flex-1 min-w-0 pr-0 xl:pr-4">
+            <div class="flex items-center gap-1.5 flex-1 min-w-0 pr-0 xl:pr-4">
               <p class="text-xs font-medium text-fg">
                 {{ t('settings.subFetchLimitMode') }}
               </p>
-              <p class="text-xs text-fg-muted leading-relaxed">
-                {{ t('settings.subFetchLimitModeDesc') }}
-              </p>
+              <SettingHelpTip :content="t('settings.subFetchLimitModeDesc')" />
             </div>
             <div class="w-full xl:w-56 shrink-0">
               <Select
@@ -653,39 +649,33 @@ const subPortalRedirectUrlError = computed(() => {
         </div>
 
         <!-- 访问日志 -->
-        <div class="py-5 first:pt-0 last:pb-0 space-y-3">
-          <div class="flex items-start justify-between gap-4">
-            <div class="min-w-0 space-y-1">
+        <div class="py-3.5 first:pt-0 last:pb-0 space-y-3">
+          <div class="flex items-center justify-between gap-4">
+            <div class="flex items-center gap-1.5 min-w-0">
               <p class="text-sm font-medium text-fg">
                 {{ t('settings.accessLogTitle') }}
               </p>
-              <p class="text-xs text-fg-muted leading-relaxed">
-                {{ t('settings.accessLogDesc') }}
-              </p>
+              <SettingHelpTip :content="t('settings.accessLogDesc')" />
+              <SettingHelpTip :content="t('settings.accessLogQuotaHint')" tone="warning" />
             </div>
             <Switch
               :model-value="Boolean(settings.enableAccessLog)"
-              class="shrink-0 mt-0.5"
+              class="shrink-0"
               @update:model-value="patchSettings({ enableAccessLog: Boolean($event) })"
             />
           </div>
-          <p class="callout-warning">
-            {{ t('settings.accessLogQuotaHint') }}
-          </p>
 
           <div
             v-if="settings.enableAccessLog"
             class="pl-4 border-l-2 border-line flex flex-col xl:flex-row xl:items-center justify-between gap-4"
           >
-            <div class="space-y-1 flex-1 min-w-0 pr-0 xl:pr-4">
+            <div class="flex items-center gap-1.5 flex-1 min-w-0 pr-0 xl:pr-4">
               <p class="text-xs font-medium text-fg">
                 {{ t('settings.accessLogMode') }}
               </p>
-              <p class="text-xs text-fg-muted leading-relaxed">
-                {{ t('settings.accessLogModeDesc') }}
-              </p>
+              <SettingHelpTip :content="t('settings.accessLogModeDesc')" />
             </div>
-            <div class="sm:w-56 shrink-0">
+            <div class="w-full xl:w-56 shrink-0">
               <Select
                 :model-value="settings.accessLogPersistenceMode"
                 @update:model-value="patchSettings({ accessLogPersistenceMode: String($event) })"
@@ -703,32 +693,29 @@ const subPortalRedirectUrlError = computed(() => {
         </div>
 
         <!-- 流量与到期时间节点 -->
-        <div class="py-5 first:pt-0 last:pb-0 flex items-center justify-between gap-6">
-          <div class="space-y-1">
+        <div class="py-3.5 first:pt-0 last:pb-0 flex items-center justify-between gap-6">
+          <div class="flex items-center gap-1.5 min-w-0">
             <p class="text-sm font-medium text-fg">
               {{ t('settings.trafficNodeTitle') }}
             </p>
-            <p class="text-xs text-fg-muted leading-relaxed">
-              {{ t('settings.trafficNodeDesc') }}
-            </p>
+            <SettingHelpTip :content="t('settings.trafficNodeDesc')" />
           </div>
           <Switch
             :model-value="Boolean(settings.enableTrafficNode)"
+            class="shrink-0"
             @update:model-value="patchSettings({ enableTrafficNode: Boolean($event) })"
           />
         </div>
 
         <!-- 合并到期时间策略 -->
-        <div class="py-5 first:pt-0 last:pb-0 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-          <div class="space-y-1 flex-1 min-w-0 pr-0 xl:pr-4">
+        <div class="py-3.5 first:pt-0 last:pb-0 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+          <div class="flex items-center gap-1.5 flex-1 min-w-0 pr-0 xl:pr-4">
             <p class="text-sm font-medium text-fg">
               {{ t('settings.mergeExpireStrategyTitle') }}
             </p>
-            <p class="text-xs text-fg-muted leading-relaxed">
-              {{ t('settings.mergeExpireStrategyDesc') }}
-            </p>
+            <SettingHelpTip :content="t('settings.mergeExpireStrategyDesc')" />
           </div>
-          <div class="sm:w-56 shrink-0">
+          <div class="w-full xl:w-56 shrink-0">
             <Select
               :model-value="settings.mergeExpireStrategy"
               @update:model-value="patchSettings({ mergeExpireStrategy: String($event) as 'max' | 'min' })"
@@ -757,16 +744,14 @@ const subPortalRedirectUrlError = computed(() => {
           v-for="row in webAccessSwitchRows"
           :key="row.key"
           :class="{ 'space-y-4': row.key === 'allowBrowserSubAccess' }"
-          class="py-5 first:pt-0 last:pb-0"
+          class="py-3.5 first:pt-0 last:pb-0"
         >
           <div class="flex items-center justify-between gap-6">
-            <div class="space-y-1">
+            <div class="flex items-center gap-1.5 min-w-0">
               <p class="text-sm font-medium text-fg">
                 {{ t(row.titleKey) }}
               </p>
-              <p class="text-xs text-fg-muted leading-relaxed">
-                {{ t(row.descKey) }}
-              </p>
+              <SettingHelpTip :content="t(row.descKey)" />
             </div>
             <Switch
               :model-value="Boolean(settings[row.key])"
@@ -780,9 +765,9 @@ const subPortalRedirectUrlError = computed(() => {
             v-if="row.key === 'allowBrowserSubAccess' && Boolean(settings.allowBrowserSubAccess)"
             class="pl-4 border-l-2 border-line space-y-4 animate-fade-in-down"
           >
-            <div class="space-y-1">
+            <div class="flex items-center gap-1.5">
               <p class="text-xs font-medium text-fg">{{ t('settings.browserPortalDefaultTitle') }}</p>
-              <p class="text-xs text-fg-muted leading-relaxed">{{ t('settings.browserPortalDefaultDesc') }}</p>
+              <SettingHelpTip :content="t('settings.browserPortalDefaultDesc')" />
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -851,32 +836,30 @@ const subPortalRedirectUrlError = computed(() => {
         </div>
 
         <!-- 统一拦截响应方式 -->
-        <div class="py-5 first:pt-0 last:pb-0 space-y-4">
-          <div class="space-y-1">
+        <div class="py-3.5 first:pt-0 last:pb-0 space-y-3">
+          <div class="flex items-center gap-1.5">
             <p class="text-sm font-medium text-fg">
               {{ t('settings.disguiseStrategy') }}
             </p>
-            <p class="text-xs text-fg-muted leading-relaxed">
-              {{ t('settings.disguiseBrowserOnlyHint') }}
-            </p>
+            <SettingHelpTip :content="t('settings.disguiseBrowserOnlyHint')" />
           </div>
 
           <RadioGroup
             :model-value="disguiseConfig.pageType"
-            class="flex flex-col sm:flex-row gap-6"
+            class="flex flex-col sm:flex-row gap-4 sm:gap-6"
             @update:model-value="(val) => patchDisguiseConfig({ pageType: String(val) as DisguiseConfig['pageType'] })"
           >
-            <label
+            <div
               v-for="opt in disguisePageTypeOptions"
               :key="opt.value"
-              class="flex items-center cursor-pointer group"
+              class="flex items-center gap-1.5"
             >
-              <RadioGroupItem :value="opt.value" />
-              <div class="ml-3 space-y-0.5">
-                <span class="block text-sm font-medium text-fg group-hover:text-fg">{{ t(opt.titleKey) }}</span>
-                <span class="block text-xs text-fg-muted">{{ t(opt.descKey) }}</span>
-              </div>
-            </label>
+              <label :for="`disguise-${opt.value}`" class="flex items-center cursor-pointer group">
+                <RadioGroupItem :id="`disguise-${opt.value}`" :value="opt.value" />
+                <span class="ml-2.5 text-sm font-medium text-fg group-hover:text-fg">{{ t(opt.titleKey) }}</span>
+              </label>
+              <SettingHelpTip :content="t(opt.descKey)" />
+            </div>
           </RadioGroup>
 
           <div v-if="disguiseConfig.pageType === 'redirect'" class="animate-fade-in-down">
@@ -891,7 +874,7 @@ const subPortalRedirectUrlError = computed(() => {
         </div>
 
         <!-- 自定义登录路径设置 -->
-        <div class="py-5 first:pt-0 last:pb-0">
+        <div class="py-3.5 first:pt-0 last:pb-0">
           <div>
             <!-- 隐藏的诱饵输入框，吸收浏览器自动填充 -->
             <input
@@ -910,36 +893,27 @@ const subPortalRedirectUrlError = computed(() => {
               tabindex="-1"
               type="password"
             />
-            <Label class="mb-1.5" for="setting-customLoginPath">{{ t('settings.customAdminPath') }}</Label>
-            <div class="relative group">
-              <div
-                class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-fg-subtle transition-colors duration-200"
-              >
-                <span class="text-sm font-mono">/</span>
-              </div>
-              <Input
-                id="setting-customLoginPath"
-                :aria-invalid="Boolean(customLoginPathError) || undefined"
-                :class="customLoginPathError && 'border-red-500 focus:border-red-500'"
-                :model-value="settings.customLoginPath"
-                :placeholder="t('settings.customAdminPathPlaceholder')"
-                autocomplete="off"
-                class="pl-9"
-                name="custom_admin_path_setting_no_autofill"
-                type="search"
-                @update:model-value="patchSettings({ customLoginPath: String($event ?? '') })"
-              />
+            <div class="flex items-center gap-1 mb-1.5">
+              <Label for="setting-customLoginPath">{{ t('settings.customAdminPath') }}</Label>
+              <SettingHelpTip :content="t('settings.customAdminPathHint')" />
+              <SettingHelpTip :content="t('settings.reservedPathListHint')" tone="warning" />
             </div>
+            <Input
+              id="setting-customLoginPath"
+              :aria-invalid="Boolean(customLoginPathError) || undefined"
+              :class="customLoginPathError && 'border-red-500 focus:border-red-500'"
+              :model-value="settings.customLoginPath"
+              :placeholder="t('settings.customAdminPathPlaceholder')"
+              autocomplete="off"
+              class="font-mono"
+              name="custom_admin_path_setting_no_autofill"
+              type="search"
+              @update:model-value="patchSettings({ customLoginPath: String($event ?? '') })"
+            />
             <p v-if="customLoginPathError" class="mt-1 text-xs text-red-400">
               {{ customLoginPathError }}
             </p>
           </div>
-          <p class="text-xs text-fg-muted mt-2 leading-relaxed">
-            {{ t('settings.customAdminPathHint') }}
-          </p>
-          <p class="callout-warning mt-2">
-            {{ t('settings.reservedPathListHint') }}
-          </p>
         </div>
       </div>
     </SettingCard>

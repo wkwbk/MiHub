@@ -376,7 +376,7 @@ watch(
         </div>
 
         <div
-          v-if="filteredLogs.length > 0"
+          v-if="!isLoading && filteredLogs.length > 0"
           class="pt-4 mt-2 border-t border-line flex flex-wrap justify-between items-center gap-2 shrink-0"
         >
           <span class="font-mono text-xs text-fg-muted">

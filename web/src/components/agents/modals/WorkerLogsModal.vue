@@ -42,14 +42,17 @@ const emit = defineEmits<{
 const { t } = useI18n();
 
 const logsLoading = ref(false);
+const logsLoaded = ref(false);
 const logsLines = ref<string[]>([]);
 const logsMeta = ref<WorkerLogsMeta>({});
+let logsSeq = 0;
 const upgradeProxyPrefix = ref('');
 const useMasterProxy = ref(false);
 const upgradeTarget = ref<WorkerCommandAction>('upgrade_xray');
 
-async function refreshWorkerLogs() {
+async function refreshWorkerLogs(seq?: number) {
   if (!props.logsWorker) return;
+  const activeSeq = typeof seq === 'number' ? seq : ++logsSeq;
   logsLoading.value = true;
   try {
     const res = await request<{
@@ -63,6 +66,7 @@ async function refreshWorkerLogs() {
       lastCommandResult?: WorkerCommandResult;
       error?: string;
     }>(`/api/agent/workers/${encodeURIComponent(props.logsWorker.id)}/logs`);
+    if (activeSeq !== logsSeq) return;
     if (res.success) {
       logsLines.value = Array.isArray(res.lines) ? res.lines : [];
       logsMeta.value = {
@@ -77,9 +81,14 @@ async function refreshWorkerLogs() {
       emit('flash', res.error || '拉取运行日志失败', true);
     }
   } catch (err) {
-    emit('flash', err instanceof Error ? err.message : String(err), true);
+    if (activeSeq === logsSeq) {
+      emit('flash', err instanceof Error ? err.message : String(err), true);
+    }
   } finally {
-    logsLoading.value = false;
+    if (activeSeq === logsSeq) {
+      logsLoaded.value = true;
+      logsLoading.value = false;
+    }
   }
 }
 
@@ -88,9 +97,19 @@ watch(
   ([open, workerId]) => {
     if (open && workerId) {
       logsLines.value = [];
-      void refreshWorkerLogs();
+      logsMeta.value = {};
+      logsLoaded.value = false;
+      logsLoading.value = true;
+      void refreshWorkerLogs(++logsSeq);
+    } else {
+      logsSeq += 1;
+      logsLoading.value = false;
+      logsLoaded.value = Boolean(open && !workerId);
+      logsLines.value = [];
+      logsMeta.value = {};
     }
   },
+  { immediate: true },
 );
 
 async function copyWorkerLogs() {
@@ -110,24 +129,27 @@ function submitUpgrade() {
   <Dialog :open="logsShow" @update:open="(val) => emit('update:logsShow', val)">
     <DialogContent :aria-describedby="undefined" size="4xl">
       <DialogHeader>
-        <div class="flex items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2.5">
           <div class="min-w-0">
             <DialogTitle class="truncate">
               内核运行日志 · {{ logsWorker?.name || logsWorker?.id }}
             </DialogTitle>
             <p class="text-xs text-fg-muted mt-0.5 font-mono">
-              <span :title="logsMeta.xrayVersion || ''">
-                Xray: {{ logsMeta.xrayRunning ? '运行中' : '未运行'
-                }}<span v-if="formatCoreVersion(logsMeta.xrayVersion)">
-                  ({{ formatCoreVersion(logsMeta.xrayVersion) }})
+              <span v-if="logsLoading && !logsLoaded">正在检测内核运行状态...</span>
+              <template v-else>
+                <span :title="logsMeta.xrayVersion || ''">
+                  Xray: {{ logsMeta.xrayRunning ? '运行中' : '未运行'
+                  }}<span v-if="formatCoreVersion(logsMeta.xrayVersion)">
+                    ({{ formatCoreVersion(logsMeta.xrayVersion) }})
+                  </span>
                 </span>
-              </span>
-              <span :title="logsMeta.singboxVersion || ''">
-                · sing-box: {{ logsMeta.singboxRunning ? '运行中' : '待命'
-                }}<span v-if="formatCoreVersion(logsMeta.singboxVersion)">
-                  ({{ formatCoreVersion(logsMeta.singboxVersion) }})
+                <span :title="logsMeta.singboxVersion || ''">
+                  · sing-box: {{ logsMeta.singboxRunning ? '运行中' : '待命'
+                  }}<span v-if="formatCoreVersion(logsMeta.singboxVersion)">
+                    ({{ formatCoreVersion(logsMeta.singboxVersion) }})
+                  </span>
                 </span>
-              </span>
+              </template>
             </p>
           </div>
           <div class="flex items-center gap-2 shrink-0">
@@ -142,7 +164,7 @@ function submitUpgrade() {
               type="button"
               class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
               :disabled="logsLoading"
-              @click="refreshWorkerLogs"
+              @click="refreshWorkerLogs()"
             >
               <RefreshCw class="h-3 w-3" :class="logsLoading ? 'animate-spin' : ''" />
               刷新
@@ -163,7 +185,7 @@ function submitUpgrade() {
           </div>
           <pre
             class="max-h-[60vh] overflow-auto rounded-md modal-inset-surface text-fg p-3.5 font-mono text-xs leading-relaxed whitespace-pre"
-          >{{ logsLoading && logsLines.length === 0 ? '正在拉取最新日志...' : logsLines.length > 0 ? logsLines.join('\n') : '暂无内核输出日志（若开启了 --dry-run 则不会启动子进程）' }}</pre>
+          >{{ (logsLoading || !logsLoaded) && logsLines.length === 0 ? '正在拉取最新日志...' : logsLines.length > 0 ? logsLines.join('\n') : '暂无内核输出日志（若开启了 --dry-run 则不会启动子进程）' }}</pre>
         </div>
       </div>
       <DialogFooter>

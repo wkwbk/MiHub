@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { ChevronDown, ChevronRight, RefreshCw } from '@lucide/vue';
+import { ChevronDown, ChevronRight, Loader2, RefreshCw } from '@lucide/vue';
 import { request } from '@/lib/http.js';
 import { formatBytes } from '@/core/utils/format-utils.js';
 import {
@@ -29,14 +29,17 @@ const emit = defineEmits<{
 }>();
 
 const loading = ref(false);
+const hasLoaded = ref(false);
 const runningTest = ref(false);
 const latest = ref<NetDiagReport | null>(null);
 const history = ref<NetDiagHistoryPoint[]>([]);
 const trafficHistory = ref<TrafficBucket[]>([]);
 const expandedCarrier = ref<Record<string, boolean>>({});
+let fetchSeq = 0;
 
-async function fetchNetDiag() {
+async function fetchNetDiag(seq?: number) {
   if (!props.worker) return;
+  const activeSeq = typeof seq === 'number' ? seq : ++fetchSeq;
   loading.value = true;
   try {
     const res = await request<{
@@ -46,6 +49,7 @@ async function fetchNetDiag() {
       trafficHistory?: TrafficBucket[];
       error?: string;
     }>(`/api/agent/workers/${encodeURIComponent(props.worker.id)}/netdiag`);
+    if (activeSeq !== fetchSeq) return;
     if (res.success) {
       latest.value = res.latest || null;
       history.value = Array.isArray(res.history) ? res.history : [];
@@ -54,9 +58,14 @@ async function fetchNetDiag() {
       emit('flash', res.error || '加载线路诊断与流量统计失败', true);
     }
   } catch (err) {
-    emit('flash', err instanceof Error ? err.message : String(err), true);
+    if (activeSeq === fetchSeq) {
+      emit('flash', err instanceof Error ? err.message : String(err), true);
+    }
   } finally {
-    loading.value = false;
+    if (activeSeq === fetchSeq) {
+      hasLoaded.value = true;
+      loading.value = false;
+    }
   }
 }
 
@@ -85,12 +94,26 @@ async function triggerNetDiag() {
 
 watch(
   () => [props.show, props.worker?.id] as const,
-  ([open]) => {
-    if (open) {
+  ([open, workerId]) => {
+    if (open && workerId) {
       expandedCarrier.value = {};
-      void fetchNetDiag();
+      latest.value = null;
+      history.value = [];
+      trafficHistory.value = [];
+      hasLoaded.value = false;
+      loading.value = true;
+      void fetchNetDiag(++fetchSeq);
+    } else {
+      fetchSeq += 1;
+      loading.value = false;
+      hasLoaded.value = Boolean(open && !workerId);
+      latest.value = null;
+      history.value = [];
+      trafficHistory.value = [];
+      expandedCarrier.value = {};
     }
   },
+  { immediate: true },
 );
 
 const carrierSeries = computed(() => {
@@ -180,12 +203,12 @@ function toggleHops(key: string) {
               三网 TCP 延迟 / 回程识别与节点近 24 小时分时流量统计
             </p>
           </div>
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <button
               type="button"
               class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
               :disabled="loading"
-              @click="fetchNetDiag"
+              @click="fetchNetDiag()"
             >
               <RefreshCw class="h-3.5 w-3.5" :class="loading ? 'animate-spin' : ''" />
               刷新数据
@@ -213,7 +236,16 @@ function toggleHops(key: string) {
             </span>
           </div>
 
-          <div v-if="!latest || !latest.results || latest.results.length === 0" class="rounded-md modal-inset-surface p-4 text-center text-fg-muted">
+          <div
+            v-if="(loading || !hasLoaded) && (!latest || !latest.results || latest.results.length === 0)"
+            data-testid="netdiag-routes-loading"
+            class="rounded-md modal-inset-surface p-4 flex items-center justify-center gap-2 text-fg-muted"
+          >
+            <Loader2 class="h-3.5 w-3.5 animate-spin shrink-0" />
+            <span>正在加载三网延迟与回程数据...</span>
+          </div>
+
+          <div v-else-if="!latest || !latest.results || latest.results.length === 0" class="rounded-md modal-inset-surface p-4 text-center text-fg-muted">
             暂无三网检测记录。请确保主机在线后点击右上角「立即检测三网回程」（Worker 每 30 分钟也会自动探测一次）。
           </div>
 
@@ -302,14 +334,23 @@ function toggleHops(key: string) {
         <div class="modal-section-card rounded-md p-3.5 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="font-semibold text-fg">近 24 小时节点流量分布</span>
-            <div class="flex items-center gap-3 font-mono text-[11px] text-fg-muted">
+            <div v-if="hasLoaded" class="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-fg-muted">
               <span>↑ {{ formatBytes(trafficStats.totalUp) }}</span>
               <span>↓ {{ formatBytes(trafficStats.totalDown) }}</span>
               <span class="text-fg font-semibold">合计 {{ formatBytes(trafficStats.totalUp + trafficStats.totalDown) }}</span>
             </div>
           </div>
 
-          <div v-if="trafficStats.buckets.length === 0" class="rounded-md modal-inset-surface p-4 text-center text-fg-muted">
+          <div
+            v-if="(loading || !hasLoaded) && trafficStats.buckets.length === 0"
+            data-testid="netdiag-traffic-loading"
+            class="rounded-md modal-inset-surface p-4 flex items-center justify-center gap-2 text-fg-muted"
+          >
+            <Loader2 class="h-3.5 w-3.5 animate-spin shrink-0" />
+            <span>正在加载近 24 小时流量统计...</span>
+          </div>
+
+          <div v-else-if="trafficStats.buckets.length === 0" class="rounded-md modal-inset-surface p-4 text-center text-fg-muted">
             暂无分时流量样本（Worker 上报入站流量变化后自动按小时聚合记录）。
           </div>
 

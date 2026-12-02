@@ -195,7 +195,7 @@ const {
           </DropdownMenuTrigger>
           <DropdownMenuContent class="w-48">
             <DropdownMenuItem
-              :class="isSelectionMode ? 'text-fg font-semibold' : 'font-medium'"
+              :class="isSelectionMode ? 'text-fg font-semibold' : ''"
               @select="emit('toggle-selection-mode')"
             >
               {{ isSelectionMode ? t('actions.exitBatch') : t('actions.bulkActions') }}

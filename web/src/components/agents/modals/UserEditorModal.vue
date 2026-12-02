@@ -338,13 +338,13 @@ async function submitUser() {
           <div class="border-t border-line pt-3 space-y-3">
             <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
               <span class="text-fg-muted sm:text-right">共享流量上限</span>
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2">
                 <input
                   v-model.number="form.totalGBInput"
                   type="number"
                   min="0"
                   step="1"
-                  class="w-32 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                  class="w-32 shrink-0 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
                 />
                 <span class="text-[11px] text-fg-muted">GB（0 不限，跨授权入站共享累计）</span>
               </div>
@@ -352,7 +352,7 @@ async function submitUser() {
 
             <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
               <span class="text-fg-muted sm:text-right">每月重置日</span>
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2">
                 <input
                   v-model.number="form.resetDay"
                   type="number"
@@ -360,7 +360,7 @@ async function submitUser() {
                   max="28"
                   step="1"
                   placeholder="0"
-                  class="w-32 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                  class="w-32 shrink-0 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
                 />
                 <span class="text-[11px] text-fg-muted">日（0 关闭，1–28 自动清零）</span>
               </div>
@@ -368,14 +368,14 @@ async function submitUser() {
 
             <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
               <span class="text-fg-muted sm:text-right">并发 IP 上限</span>
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2">
                 <input
                   v-model.number="form.maxOnlineIps"
                   type="number"
                   min="0"
                   step="1"
                   placeholder="0"
-                  class="w-32 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                  class="w-32 shrink-0 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
                 />
                 <span class="text-[11px] text-fg-muted">个（0 不限，跨在线主机去重统计）</span>
               </div>
@@ -399,7 +399,7 @@ async function submitUser() {
                   v-model="form.uuid"
                   type="text"
                   placeholder="留空自动生成（用于 VLESS / VMess / TUIC）"
-                  class="flex-1 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                  class="flex-1 min-w-0 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
                 />
                 <button
                   type="button"
@@ -418,7 +418,7 @@ async function submitUser() {
                   v-model="form.password"
                   type="text"
                   placeholder="留空自动生成（用于 Trojan / HY2 / AnyTLS / TUIC / SS）"
-                  class="flex-1 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                  class="flex-1 min-w-0 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
                 />
                 <button
                   type="button"
@@ -482,7 +482,7 @@ async function submitUser() {
           </div>
 
           <div v-else-if="form.inboundScope === 'workers'" class="space-y-2">
-            <div class="flex items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-fg-muted">
                 已选 {{ form.allowedWorkerIds.length }} 台主机（当前命中 {{ effectiveAuthorizedCount }} 个入站）
               </span>
@@ -529,7 +529,7 @@ async function submitUser() {
           </div>
 
           <div v-else-if="form.inboundScope === 'protocols'" class="space-y-2">
-            <div class="flex items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-fg-muted">
                 已选 {{ form.allowedProtocols.length }} 种协议（当前命中 {{ effectiveAuthorizedCount }} 个入站）
               </span>

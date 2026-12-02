@@ -196,8 +196,12 @@ const copyShortLink = async (profile: PublicProfileItem) => {
 const publicClients = ref<PublicClientsConfig | PublicClientItem[] | Record<string, unknown>>({});
 const publicCores = ref<PublicCoresConfig | Record<string, unknown>>({});
 const publicLinks = ref<PublicLinksConfig | Record<string, unknown>>({});
+const publicClientsLoaded = ref(false);
+const publicCoresLoaded = ref(false);
+const publicLinksLoaded = ref(false);
 
 const enabledClientsForImport = computed(() => {
+  if (!publicClientsLoaded.value) return [];
   const normalized = normalizePublicClientsConfig(publicClients.value);
   return normalized.enabled ? (normalized.items || []).filter((item) => item.enabled !== false) : [];
 });
@@ -212,6 +216,8 @@ const fetchClients = async () => {
     // 客户端列表属辅助信息（推荐下载），失败时保持该区块为空即可，不必打扰访客；
     // 核心订阅数据由 loadProfiles 单独处理并向访客提示。
     console.error('Failed to fetch clients', e);
+  } finally {
+    publicClientsLoaded.value = true;
   }
 };
 
@@ -223,6 +229,8 @@ const fetchPublicCores = async () => {
     }
   } catch (e) {
     console.error('Failed to fetch public cores', e);
+  } finally {
+    publicCoresLoaded.value = true;
   }
 };
 
@@ -234,6 +242,8 @@ const fetchPublicLinks = async () => {
     }
   } catch (e) {
     console.error('Failed to fetch public links', e);
+  } finally {
+    publicLinksLoaded.value = true;
   }
 };
 
@@ -557,20 +567,20 @@ onUnmounted(() => {
         </div>
 
         <PublicClientsSection
-          v-if="!error"
+          v-if="!error && publicClientsLoaded"
           :format-release-updated-label="formatReleaseUpdatedLabel"
           :format-release-updated-title="formatReleaseUpdatedTitle"
           :public-clients="publicClients"
         />
 
         <PublicCoresSection
-          v-if="!error"
+          v-if="!error && publicCoresLoaded"
           :format-release-updated-label="formatReleaseUpdatedLabel"
           :format-release-updated-title="formatReleaseUpdatedTitle"
           :public-cores="publicCores"
         />
 
-        <PublicLinksSection v-if="!error" :public-links="publicLinks" />
+        <PublicLinksSection v-if="!error && publicLinksLoaded" :public-links="publicLinks" />
       </div>
     </template>
 

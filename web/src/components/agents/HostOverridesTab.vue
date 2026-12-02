@@ -85,7 +85,7 @@ async function deleteHost(h: HostOverrideSpec) {
 
 <template>
   <div class="space-y-3 text-xs">
-    <div class="flex flex-wrap items-center justify-between gap-2.5">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
       <div class="relative w-full sm:w-64">
         <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         <input
@@ -97,7 +97,7 @@ async function deleteHost(h: HostOverrideSpec) {
       </div>
       <button
         type="button"
-        class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
+        class="inline-flex h-8 px-3 w-full sm:w-auto sm:shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
         @click="emit('create')"
       >
         <Plus class="h-3.5 w-3.5" />

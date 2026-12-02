@@ -199,7 +199,7 @@ function handleConfirm() {
         <!-- Agent Sub-options -->
         <div v-if="pingMode === 'agent'" class="modal-section-card rounded-md p-3.5 space-y-2">
           <div class="font-medium text-fg-muted">真连接探测内容</div>
-          <div class="modal-inset-surface grid grid-cols-3 gap-1 rounded-md p-1">
+          <div class="modal-inset-surface grid grid-cols-1 sm:grid-cols-3 gap-1 rounded-md p-1">
             <button
               v-for="opt in [
                 { value: 'latency', label: '仅真实延迟' },

@@ -429,12 +429,12 @@ const lastUpdateInfo = computed(() => {
           <MoreActionsMenu
             :aria-label="t('actions.moreActions')"
             :teleport-to-body="true"
-            menu-width-class="w-36"
+            menu-width-class="w-40"
             trigger-class="h-7 w-7 border-transparent"
           >
             <template #menu="{ close }">
               <button
-                class="flex w-full items-center gap-2 rounded px-2.5 py-2 text-left text-xs text-fg-muted transition-colors hover:bg-hover hover:text-fg"
+                class="more-menu-item"
                 data-testid="subscription-menu-preview"
                 type="button"
                 @click="
@@ -442,11 +442,11 @@ const lastUpdateInfo = computed(() => {
                   close();
                 "
               >
-                <Eye class="h-3.5 w-3.5 shrink-0" />
+                <Eye />
                 <span>{{ t('actions.previewNodes') }}</span>
               </button>
               <button
-                class="flex w-full items-center gap-2 rounded px-2.5 py-2 text-left text-xs text-fg-muted transition-colors hover:bg-hover hover:text-fg"
+                class="more-menu-item"
                 data-testid="subscription-menu-qrcode"
                 type="button"
                 @click="
@@ -454,12 +454,12 @@ const lastUpdateInfo = computed(() => {
                   close();
                 "
               >
-                <QrCode class="h-3.5 w-3.5 shrink-0" stroke-width="1.5" />
+                <QrCode stroke-width="1.5" />
                 <span>{{ t('actions.showQrCode') }}</span>
               </button>
-              <div class="my-1 border-t border-line"></div>
+              <div class="more-menu-separator"></div>
               <button
-                class="flex w-full items-center gap-2 rounded px-2.5 py-2 text-left text-xs text-red-400 transition-colors hover:bg-red-500/15 hover:text-red-400"
+                class="more-menu-item more-menu-item-destructive"
                 data-testid="subscription-menu-delete"
                 type="button"
                 @click="
@@ -467,7 +467,7 @@ const lastUpdateInfo = computed(() => {
                   close();
                 "
               >
-                <Trash2 class="h-3.5 w-3.5 shrink-0" />
+                <Trash2 />
                 <span>{{ t('actions.delete') }}</span>
               </button>
             </template>

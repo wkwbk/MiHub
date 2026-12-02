@@ -160,11 +160,11 @@ async function copyOnboardSnippet(kind: 'install' | 'args' | 'env') {
 
         <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
           <Switch v-model="onboardForm.withSingbox" />
-          <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">启用双内核支持（Hysteria2 / TUIC v5）</span>
+          <span class="text-xs sm:text-sm font-medium text-fg-muted">启用双内核支持（Hysteria2 / TUIC v5）</span>
         </label>
 
         <div class="space-y-2">
-          <div class="flex items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <Tabs :model-value="activeOutputTab" @update:model-value="(val) => { activeOutputTab = val as 'install' | 'args' | 'env'; }">
               <TabsList variant="modal">
                 <TabsTrigger class="px-2.5" value="install" variant="modal">一键安装</TabsTrigger>

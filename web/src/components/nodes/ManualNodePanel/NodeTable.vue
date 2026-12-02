@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue';
+import { Loader2 } from '@lucide/vue';
 import type { ManualNodeItem } from '@/core/types.js';
 import draggable from 'vuedraggable';
 import ManualNodeCard from '@/components/nodes/ManualNodeCard.vue';
@@ -233,6 +234,14 @@ const handleDragEnd = (evt: DragEndEvent) => {
       @change-page="handleChangePage"
       @update:items-per-page="emit('update:itemsPerPage', $event)"
     />
+  </div>
+  <div
+    v-else-if="dataStore.isLoading"
+    data-testid="node-table-initial-loading"
+    class="rounded-md border border-line bg-surface px-6 py-12 text-center text-xs text-fg-muted"
+  >
+    <Loader2 class="mx-auto mb-2 h-5 w-5 animate-spin text-fg-muted" />
+    <span>{{ t('common.loading') }}</span>
   </div>
   <div v-else class="rounded-md border border-line bg-surface py-2">
     <EmptyState

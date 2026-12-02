@@ -320,16 +320,16 @@ async function submitOutbound() {
             <template v-else-if="form.protocol === 'socks'">
               <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
                 <span class="text-fg-muted sm:text-right">SOCKS 地址</span>
-                <div class="flex gap-2">
-                  <input v-model="form.socksHost" type="text" placeholder="服务器 IP / 域名" class="flex-1 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none" />
-                  <input v-model.number="form.socksPort" type="number" placeholder="端口" class="w-28 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none" />
+                <div class="flex flex-col sm:flex-row gap-2">
+                  <input v-model="form.socksHost" type="text" placeholder="服务器 IP / 域名" class="flex-1 min-w-0 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none" />
+                  <input v-model.number="form.socksPort" type="number" placeholder="端口" class="w-full sm:w-28 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none" />
                 </div>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
                 <span class="text-fg-muted sm:text-right">认证信息</span>
-                <div class="flex gap-2">
-                  <input v-model="form.socksUser" type="text" placeholder="用户名（可选）" class="flex-1 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none" />
-                  <input v-model="form.socksPass" type="password" placeholder="密码（可选）" class="flex-1 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none" />
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input v-model="form.socksUser" type="text" placeholder="用户名（可选）" class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none" />
+                  <input v-model="form.socksPass" type="password" placeholder="密码（可选）" class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none" />
                 </div>
               </div>
             </template>
@@ -370,7 +370,7 @@ async function submitOutbound() {
           </div>
 
           <div v-if="!form.applyAllWorkers" class="space-y-2">
-            <div class="flex items-center justify-between">
+            <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-fg-muted">选择要挂载此出站的主机 ({{ form.workerIds.length }}/{{ workers.length }})</span>
               <div class="flex items-center gap-2">
                 <button type="button" class="text-[11px] text-fg-muted hover:text-fg hover:underline" @click="form.workerIds = workers.map((w) => w.id)">全选</button>

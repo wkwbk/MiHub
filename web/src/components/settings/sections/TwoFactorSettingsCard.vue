@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import QRCode from 'qrcode';
-import { Check, Copy, KeyRound, ShieldCheck, ShieldOff } from '@lucide/vue';
+import { Check, Copy, KeyRound, Loader2, ShieldCheck, ShieldOff } from '@lucide/vue';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { request } from '@/lib/http.js';
 import { useToastStore } from '@/stores/useToastStore.js';
@@ -22,7 +22,7 @@ interface TwoFactorStatusResponse {
 const { showToast } = useToastStore();
 const { t } = useI18n();
 
-const loadingStatus = ref(false);
+const loadingStatus = ref(true);
 const enabled = ref(false);
 const enabledAt = ref<string | null>(null);
 const recoveryCodesRemaining = ref(0);
@@ -191,41 +191,51 @@ onMounted(loadStatus);
     :title="t('systemSettings.twoFactorTitle')"
   >
     <template #icon>
-      <ShieldCheck v-if="enabled" class="h-4 w-4 text-emerald-500" />
+      <ShieldCheck v-if="!loadingStatus && enabled" class="h-4 w-4 text-emerald-500" />
       <KeyRound v-else class="h-4 w-4" />
     </template>
     <template #actions>
       <span
-        class="inline-flex items-center px-2.5 py-0.5 rounded-md border text-[11px] font-medium"
-        :class="
-          enabled
-            ? 'bg-status-success-bg text-status-success border-status-success-border'
-            : 'bg-hover text-fg-muted border-line'
-        "
+        v-if="loadingStatus"
+        data-testid="two-factor-loading"
+        class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md border border-line bg-hover text-fg-muted text-[11px] font-medium"
       >
-        {{ enabled ? t('systemSettings.twoFactorStatusEnabled') : t('systemSettings.twoFactorStatusDisabled') }}
+        <Loader2 class="h-3 w-3 animate-spin" />
+        {{ t('common.loading') }}
       </span>
-      <button
-        v-if="!enabled && !setupOpen"
-        type="button"
-        :disabled="setupLoading || loadingStatus"
-        class="px-3.5 py-1.5 text-xs font-semibold text-accent-fg rounded-md bg-accent border border-accent hover:opacity-90 disabled:opacity-50 transition-colors"
-        @click="startSetup"
-      >
-        {{ setupLoading ? t('systemSettings.twoFactorGenerating') : t('systemSettings.twoFactorEnableBtn') }}
-      </button>
-      <button
-        v-if="enabled"
-        type="button"
-        class="px-3.5 py-1.5 text-xs font-medium rounded-md border border-line bg-transparent text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors inline-flex items-center gap-1"
-        @click="disableOpen = !disableOpen"
-      >
-        <ShieldOff class="h-3.5 w-3.5" />
-        {{ t('systemSettings.twoFactorDisableBtn') }}
-      </button>
+      <template v-else>
+        <span
+          class="inline-flex items-center px-2.5 py-0.5 rounded-md border text-[11px] font-medium"
+          :class="
+            enabled
+              ? 'bg-status-success-bg text-status-success border-status-success-border'
+              : 'bg-hover text-fg-muted border-line'
+          "
+        >
+          {{ enabled ? t('systemSettings.twoFactorStatusEnabled') : t('systemSettings.twoFactorStatusDisabled') }}
+        </span>
+        <button
+          v-if="!enabled && !setupOpen"
+          type="button"
+          :disabled="setupLoading"
+          class="px-3.5 py-1.5 text-xs font-semibold text-accent-fg rounded-md bg-accent border border-accent hover:opacity-90 disabled:opacity-50 transition-colors"
+          @click="startSetup"
+        >
+          {{ setupLoading ? t('systemSettings.twoFactorGenerating') : t('systemSettings.twoFactorEnableBtn') }}
+        </button>
+        <button
+          v-if="enabled"
+          type="button"
+          class="px-3.5 py-1.5 text-xs font-medium rounded-md border border-line bg-transparent text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors inline-flex items-center gap-1"
+          @click="disableOpen = !disableOpen"
+        >
+          <ShieldOff class="h-3.5 w-3.5" />
+          {{ t('systemSettings.twoFactorDisableBtn') }}
+        </button>
+      </template>
     </template>
 
-    <div class="space-y-4 text-xs">
+    <div v-if="!loadingStatus" class="space-y-4 text-xs">
       <div v-if="disabledByEnv" class="callout-warning">
         {{ t('systemSettings.twoFactorDisabledByEnvHint') }}
       </div>

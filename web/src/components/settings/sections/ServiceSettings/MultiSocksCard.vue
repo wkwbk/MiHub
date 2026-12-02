@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from '@/i18n/index.js';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -35,11 +36,9 @@ const defaultMultiSocksStartPortError = computed(() => {
 <template>
   <div class="space-y-4">
     <div class="flex items-center justify-between gap-6">
-      <div class="space-y-1">
+      <div class="flex items-center gap-1.5 min-w-0">
         <p class="text-sm font-medium text-fg">{{ t('settings.defaultMultiSocksEnabledTitle') }}</p>
-        <p class="text-xs text-fg-muted leading-relaxed">
-          {{ t('settings.defaultMultiSocksEnabledDesc') }}
-        </p>
+        <SettingHelpTip :content="t('settings.defaultMultiSocksEnabledDesc')" />
       </div>
       <Switch
         :model-value="Boolean(settings.defaultMultiSocksEnabled)"
@@ -92,9 +91,9 @@ const defaultMultiSocksStartPortError = computed(() => {
       </div>
 
       <div class="flex items-center justify-between gap-6">
-        <div class="space-y-0.5">
+        <div class="flex items-center gap-1.5 min-w-0">
           <p class="text-xs font-medium text-fg">{{ t('settings.defaultMultiSocksLiteLabel') }}</p>
-          <p class="text-xs text-fg-muted leading-relaxed">{{ t('settings.defaultMultiSocksLiteDesc') }}</p>
+          <SettingHelpTip :content="t('settings.defaultMultiSocksLiteDesc')" />
         </div>
         <Switch
           :model-value="Boolean(settings.defaultMultiSocksLite)"

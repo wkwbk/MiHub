@@ -137,31 +137,34 @@ async function deleteProfile(rp: RoutingProfileSpec) {
 <template>
   <div class="space-y-3 text-xs">
     <!-- Sub-tab Switcher: Profiles | Balancers & Observatory | Route Tester -->
-    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
-      <div class="inline-flex items-center gap-1 rounded-md border border-line bg-inset p-0.5">
+    <div class="border-b border-line pb-2.5">
+      <div
+        class="flex w-full sm:inline-flex sm:w-auto max-w-full items-center gap-1 overflow-x-auto no-scrollbar rounded-md border border-line bg-inset p-0.5"
+        data-testid="routing-subtabs"
+      >
         <button
           type="button"
-          class="inline-flex h-7 px-3 items-center gap-1.5 rounded-sm text-xs font-medium transition-colors"
+          class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors"
           :class="subTab === 'profiles' ? 'bg-surface text-fg font-semibold shadow-xs' : 'text-fg-muted hover:text-fg'"
           @click="subTab = 'profiles'"
         >
-          <Route class="h-3.5 w-3.5" /> 路由策略集 ({{ profiles.length }})
+          <Route class="h-3.5 w-3.5 shrink-0" /> 路由策略集 ({{ profiles.length }})
         </button>
         <button
           type="button"
-          class="inline-flex h-7 px-3 items-center gap-1.5 rounded-sm text-xs font-medium transition-colors"
+          class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors"
           :class="subTab === 'balancers' ? 'bg-surface text-fg font-semibold shadow-xs' : 'text-fg-muted hover:text-fg'"
           @click="subTab = 'balancers'"
         >
-          <GitFork class="h-3.5 w-3.5" /> 负载均衡 & 观测器 ({{ (balancers || []).length }})
+          <GitFork class="h-3.5 w-3.5 shrink-0" /> 负载均衡 & 观测器 ({{ (balancers || []).length }})
         </button>
         <button
           type="button"
-          class="inline-flex h-7 px-3 items-center gap-1.5 rounded-sm text-xs font-medium transition-colors"
+          class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors"
           :class="subTab === 'tester' ? 'bg-surface text-fg font-semibold shadow-xs' : 'text-fg-muted hover:text-fg'"
           @click="subTab = 'tester'"
         >
-          <Compass class="h-3.5 w-3.5" /> 路由测试器
+          <Compass class="h-3.5 w-3.5 shrink-0" /> 路由测试器
         </button>
       </div>
     </div>
@@ -193,8 +196,8 @@ async function deleteProfile(rp: RoutingProfileSpec) {
 
     <template v-else>
       <!-- Top Filter + Preset Bar -->
-    <div class="flex flex-wrap items-center justify-between gap-2.5">
-      <div class="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5" data-testid="routing-toolbar">
+      <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 lg:flex-1 lg:min-w-0">
         <div class="relative w-full sm:w-60">
           <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
@@ -204,36 +207,38 @@ async function deleteProfile(rp: RoutingProfileSpec) {
             class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
           />
         </div>
-        <button
-          type="button"
-          class="inline-flex h-8 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
-          :disabled="presetBusy"
-          @click="createFromPreset('basic-guard')"
-        >
-          <Sparkles class="h-3.5 w-3.5" />
-          + 防滥用安全集
-        </button>
-        <button
-          type="button"
-          class="inline-flex h-8 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
-          :disabled="presetBusy"
-          @click="createFromPreset('ai-streaming')"
-        >
-          + AI / 流媒体分流
-        </button>
-        <button
-          type="button"
-          class="inline-flex h-8 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
-          :disabled="presetBusy"
-          @click="createFromPreset('block-cn')"
-        >
-          + 屏蔽回国流量
-        </button>
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            class="inline-flex h-8 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+            :disabled="presetBusy"
+            @click="createFromPreset('basic-guard')"
+          >
+            <Sparkles class="h-3.5 w-3.5" />
+            + 防滥用安全集
+          </button>
+          <button
+            type="button"
+            class="inline-flex h-8 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+            :disabled="presetBusy"
+            @click="createFromPreset('ai-streaming')"
+          >
+            + AI / 流媒体分流
+          </button>
+          <button
+            type="button"
+            class="inline-flex h-8 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+            :disabled="presetBusy"
+            @click="createFromPreset('block-cn')"
+          >
+            + 屏蔽回国流量
+          </button>
+        </div>
       </div>
 
       <button
         type="button"
-        class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
+        class="inline-flex h-8 px-3 w-full sm:w-auto lg:shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
         @click="emit('create')"
       >
         <Plus class="h-3.5 w-3.5" />
@@ -357,31 +362,31 @@ async function deleteProfile(rp: RoutingProfileSpec) {
                   </button>
                   <MoreActionsMenu
                     trigger-class="h-7 w-7 border-line"
-                    menu-width-class="w-36"
+                    menu-width-class="w-40"
                     :aria-label="`策略集 ${rp.name} 更多操作`"
                   >
                     <template #menu="{ close }">
                       <button
                         type="button"
-                        class="w-full px-3 py-2 rounded text-left text-xs flex items-center gap-2 text-fg-muted hover:bg-hover hover:text-fg transition-colors"
+                        class="more-menu-item"
                         @click="
                           close();
                           emit('clone', rp);
                         "
                       >
-                        <Copy class="h-3.5 w-3.5 shrink-0" />
+                        <Copy />
                         克隆策略集
                       </button>
-                      <div class="my-1 border-t border-line" />
+                      <div class="more-menu-separator" />
                       <button
                         type="button"
-                        class="w-full px-3 py-2 rounded text-left text-xs flex items-center gap-2 text-status-danger hover:bg-status-danger-bg transition-colors"
+                        class="more-menu-item more-menu-item-destructive"
                         @click="
                           close();
                           deleteProfile(rp);
                         "
                       >
-                        <Trash2 class="h-3.5 w-3.5 shrink-0" />
+                        <Trash2 />
                         删除策略集
                       </button>
                     </template>

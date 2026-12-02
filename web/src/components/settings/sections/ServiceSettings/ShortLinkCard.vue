@@ -4,6 +4,7 @@ import type { ShortLinkConfig } from '@/core/types.js';
 import { Link2, Loader2 } from '@lucide/vue';
 import SecretInput from '@/components/settings/SecretInput.vue';
 import SettingCard from '@/components/settings/SettingCard.vue';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { Switch } from '@/components/ui/switch/index.js';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
 import { testShortLinkConnection } from '@/lib/api.js';
@@ -94,9 +95,12 @@ async function handleTestConnection() {
     <div class="space-y-4">
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div>
-          <label class="block text-xs font-medium text-fg-muted mb-1.5">
-            {{ t('settings.shortLinkApiUrl') }}
-          </label>
+          <div class="flex items-center gap-1 mb-1.5">
+            <label class="block text-xs font-medium text-fg-muted">
+              {{ t('settings.shortLinkApiUrl') }}
+            </label>
+            <SettingHelpTip :content="t('settings.shortLinkApiUrlHint')" />
+          </div>
           <input
             :placeholder="t('settings.shortLinkApiUrlPlaceholder')"
             :value="shortLinkConfig.apiUrl"
@@ -104,9 +108,6 @@ async function handleTestConnection() {
             type="text"
             @input="updateField('apiUrl', ($event.target as HTMLInputElement).value)"
           />
-          <p class="mt-1.5 text-xs text-fg-muted leading-relaxed">
-            {{ t('settings.shortLinkApiUrlHint') }}
-          </p>
         </div>
 
         <SecretInput

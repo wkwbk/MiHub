@@ -25,11 +25,13 @@ const emit = defineEmits<{
   flash: [message: string, isError?: boolean];
 }>();
 
-const loading = ref(false);
+const loading = ref(Boolean(props.show));
 const query = ref('');
 const results = ref<RealityScanResult[]>([]);
+let scanSeq = 0;
 
 async function runDiscover(customInput?: string) {
+  const seq = ++scanSeq;
   loading.value = true;
   results.value = [];
   try {
@@ -48,15 +50,20 @@ async function runDiscover(customInput?: string) {
         targets: tokens.length > 0 ? tokens : undefined,
       }),
     });
+    if (seq !== scanSeq) return;
     if (res.success) {
       results.value = res.results || [];
     } else {
       emit('flash', res.error || '扫描 REALITY 目标失败', true);
     }
   } catch (err) {
-    emit('flash', err instanceof Error ? err.message : String(err), true);
+    if (seq === scanSeq) {
+      emit('flash', err instanceof Error ? err.message : String(err), true);
+    }
   } finally {
-    loading.value = false;
+    if (seq === scanSeq) {
+      loading.value = false;
+    }
   }
 }
 
@@ -65,8 +72,13 @@ watch(
   (open) => {
     if (open) {
       void runDiscover();
+    } else {
+      scanSeq += 1;
+      loading.value = false;
+      results.value = [];
     }
   },
+  { immediate: true },
 );
 </script>
 
@@ -82,8 +94,8 @@ watch(
 
       <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
         <div class="space-y-3 text-xs">
-        <div class="flex flex-wrap items-center gap-2">
-          <div class="relative flex-1 min-w-[220px]">
+        <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+          <div class="relative w-full sm:flex-1 sm:min-w-[220px]">
             <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               v-model="query"
@@ -95,7 +107,7 @@ watch(
           </div>
           <button
             type="button"
-            class="inline-flex h-8 px-3 items-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-50"
+            class="inline-flex h-8 px-3 w-full sm:w-auto justify-center items-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-50"
             :disabled="loading"
             @click="runDiscover()"
           >

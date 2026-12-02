@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { Clock } from '@lucide/vue';
 import CopyableInput from '@/components/settings/CopyableInput.vue';
 import SettingCard from '@/components/settings/SettingCard.vue';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { useI18n } from '@/i18n/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
@@ -100,27 +101,27 @@ async function copyText(value: string): Promise<void> {
       </button>
     </template>
 
-    <div class="space-y-5">
+    <div class="space-y-4">
       <!-- Cron Secret 输入框 -->
       <div>
-        <label class="block text-xs font-medium text-fg-muted mb-1.5">Cron Secret</label>
+        <div class="flex items-center gap-1 mb-1.5">
+          <label class="block text-xs font-medium text-fg-muted">Cron Secret</label>
+          <SettingHelpTip :content="t('settings.cronSecretHint')" />
+        </div>
         <input
           v-model="cronSecretModel"
           :placeholder="t('settings.cronSecretPlaceholder')"
           class="block w-full px-3 py-2 bg-inset border border-line rounded-md shadow-none focus-visible:ring-1 focus-visible:ring-line-strong focus:border-line-strong text-sm font-mono text-fg transition-colors"
           type="text"
         />
-        <p class="mt-1.5 text-xs text-fg-muted leading-relaxed">
-          {{ t('settings.cronSecretHint') }}
-        </p>
       </div>
 
       <!-- 按业务拆分的 Cron 任务链接（自动生成） -->
-      <div v-if="cronTasks.length > 0" class="space-y-4">
-        <div v-for="task in cronTasks" :key="task.key" class="rounded-md border border-line bg-inset/40 p-4 space-y-3">
-          <div class="space-y-0.5">
+      <div v-if="cronTasks.length > 0" class="space-y-3">
+        <div v-for="task in cronTasks" :key="task.key" class="rounded-md border border-line bg-inset/40 p-3.5 space-y-2.5">
+          <div class="flex items-center gap-1.5">
             <h4 class="text-xs font-semibold text-fg">{{ task.title }}</h4>
-            <p class="text-xs text-fg-muted leading-relaxed">{{ task.desc }}</p>
+            <SettingHelpTip :content="task.desc" />
           </div>
 
           <CopyableInput :aria-label="`${task.title} URL`" :value="task.url" @copy="copyText(task.url)" />
@@ -131,15 +132,6 @@ async function copyText(value: string): Promise<void> {
             muted
             @copy="copyText(task.command)"
           />
-        </div>
-
-        <div class="callout-success space-y-0.5">
-          <p class="font-medium text-status-success">
-            {{ t('settings.cronRecommendedSecurity') }}
-          </p>
-          <p class="text-fg-muted">
-            {{ t('settings.cronBearerHint') }}
-          </p>
         </div>
       </div>
       <p v-else class="callout-warning">

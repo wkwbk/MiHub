@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useI18n } from '@/i18n/index.js';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
@@ -102,9 +103,12 @@ const hasValue = computed(() => inputValue.value.trim().length > 0);
 
     <div>
       <div class="mb-2 flex items-center justify-between gap-2">
-        <label class="block text-xs font-medium uppercase tracking-wider text-fg-muted">
-          {{ t('settings.dnsOverrideLabel') }}
-        </label>
+        <div class="flex items-center gap-1.5">
+          <label class="block text-xs font-medium uppercase tracking-wider text-fg-muted">
+            {{ t('settings.dnsOverrideLabel') }}
+          </label>
+          <SettingHelpTip :content="t('settings.dnsOverrideHint')" />
+        </div>
         <span v-if="hasValue" class="badge-success">
           {{ t('settings.dnsOverrideActive') }}
         </span>
@@ -121,9 +125,6 @@ const hasValue = computed(() => inputValue.value.trim().length > 0);
       />
       <p v-if="jsonError" class="mt-2 text-xs text-status-danger">
         {{ jsonError }}
-      </p>
-      <p v-else class="mt-2 text-xs leading-relaxed text-fg-muted">
-        {{ t('settings.dnsOverrideHint') }}
       </p>
     </div>
   </div>

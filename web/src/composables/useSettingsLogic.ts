@@ -136,7 +136,7 @@ function normalizeSettingsObject(source: Partial<AppSettingsConfig> = {}): AppSe
  * 设置页面的核心逻辑 composable
  * 用于 SettingsView.vue 和 SettingsPanel.vue 的代码复用
  */
-export function useSettingsLogic() {
+export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
   const { showToast } = useToastStore();
   const capturedQueryClient = getActivePinia() ? resolveComponentQueryClient() : null;
   const getActiveQueryClient = () => {
@@ -149,7 +149,7 @@ export function useSettingsLogic() {
 
   // ========== 状态定义 ==========
   const settings = ref<AppSettingsConfig>(normalizeSettingsObject(DEFAULT_SETTINGS as Partial<AppSettingsConfig>));
-  const isLoading = ref(false);
+  const isLoading = ref(Boolean(options.initialLoading));
   const isSaving = ref(false);
 
   // 嵌套配置对象（拦截响应策略）

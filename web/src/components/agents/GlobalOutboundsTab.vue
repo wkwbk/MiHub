@@ -116,7 +116,7 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
 <template>
   <div class="space-y-3 text-xs">
     <!-- Top Bar -->
-    <div class="flex flex-wrap items-center justify-between gap-2.5">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
       <div class="relative w-full sm:w-64">
         <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         <input
@@ -126,12 +126,12 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
           class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
         />
       </div>
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:shrink-0">
         <button
           v-if="outbounds.length > 0"
           type="button"
           :disabled="testingAll"
-          class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+          class="flex-1 sm:flex-none inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
           @click="testGlobalOutbounds()"
         >
           <Activity class="h-3.5 w-3.5" :class="testingAll ? 'animate-pulse text-emerald-500' : ''" />
@@ -139,7 +139,7 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
         </button>
         <button
           type="button"
-          class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
+          class="flex-1 sm:flex-none inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
           @click="emit('create')"
         >
           <Plus class="h-3.5 w-3.5" />

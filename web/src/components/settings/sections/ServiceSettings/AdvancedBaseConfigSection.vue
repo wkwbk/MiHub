@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import type { AdvancedBaseConfig } from '@/core/types.js';
 import { Trash2 } from '@lucide/vue';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { useI18n } from '@/i18n/index.js';
@@ -106,11 +107,9 @@ function clearActiveBaseConfig(): void {
   <div class="space-y-6">
     <div class="space-y-4">
       <div class="flex items-center justify-between gap-6">
-        <div class="space-y-1">
+        <div class="flex items-center gap-1.5 min-w-0">
           <p class="text-sm font-medium text-fg">{{ t('settings.visualEnableClashApi') }}</p>
-          <p class="text-xs leading-relaxed text-fg-muted">
-            {{ t('settings.visualEnableClashApiDesc') }}
-          </p>
+          <SettingHelpTip :content="t('settings.visualEnableClashApiDesc')" />
         </div>
         <Switch
           :model-value="Boolean(advanced.enableClashApi)"
@@ -153,9 +152,9 @@ function clearActiveBaseConfig(): void {
 
     <div class="space-y-2.5 border-t border-line pt-5" data-testid="visual-advanced-editor">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="space-y-0.5">
+        <div class="flex items-center gap-1.5">
           <h4 class="text-sm font-medium text-fg">{{ t('settings.visualBaseConfigTitle') }}</h4>
-          <p class="text-xs leading-relaxed text-fg-muted">{{ t('settings.visualBaseConfigDesc') }}</p>
+          <SettingHelpTip :content="`${t('settings.visualBaseConfigDesc')} ${t('settings.visualBaseConfigHint')}`" />
         </div>
         <div class="w-full sm:w-44">
           <Select v-model="activeBaseConfigTarget">
@@ -176,16 +175,13 @@ function clearActiveBaseConfig(): void {
         :placeholder="t('settings.visualBaseConfigPlaceholder')"
         class="block min-h-[130px] w-full rounded-md border border-line bg-inset p-3 font-mono text-xs text-fg focus:border-line-strong"
       />
-      <div class="flex items-center justify-between gap-2">
+      <div v-if="baseConfigValidationError || activeBaseConfigText" class="flex items-center justify-between gap-2">
         <p v-if="baseConfigValidationError" class="text-xs text-status-danger">
           {{ baseConfigValidationError }}
         </p>
-        <p v-else class="text-xs text-fg-muted">
-          {{ t('settings.visualBaseConfigHint') }}
-        </p>
         <button
           v-if="activeBaseConfigText"
-          class="inline-flex shrink-0 items-center gap-1 rounded-md border border-line bg-transparent px-2.5 py-1 text-xs font-medium text-status-danger transition-colors hover:bg-status-danger-bg hover:border-status-danger-border"
+          class="ml-auto inline-flex shrink-0 items-center gap-1 rounded-md border border-line bg-transparent px-2.5 py-1 text-xs font-medium text-status-danger transition-colors hover:bg-status-danger-bg hover:border-status-danger-border"
           type="button"
           @click="clearActiveBaseConfig"
         >

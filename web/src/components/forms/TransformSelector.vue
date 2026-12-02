@@ -69,10 +69,23 @@ const emit = defineEmits<{
 }>();
 const dataStore = useDataStore();
 const { ruleTemplates } = storeToRefs(dataStore) as { ruleTemplates: Ref<RuleTemplateRecord[]> };
+const loadingRuleTemplates = ref(
+  Boolean(
+    props.type === 'config' &&
+      !props.excludeBuiltinAssets &&
+      dataStore.hasDataLoaded &&
+      !dataStore.hasLoadedRuleTemplates &&
+      dataStore.ruleTemplates.length === 0,
+  ),
+);
 
-onMounted(() => {
+onMounted(async () => {
   if (props.type === 'config' && !props.excludeBuiltinAssets) {
-    void dataStore.ensureRuleTemplatesLoaded?.();
+    try {
+      await dataStore.ensureRuleTemplatesLoaded?.();
+    } finally {
+      loadingRuleTemplates.value = false;
+    }
   }
 });
 
@@ -105,6 +118,7 @@ const assets = computed<TransformAsset[]>(() => {
 });
 
 const missingCustomTemplateValue = computed(() => {
+  if (loadingRuleTemplates.value || dataStore.isLoadingRuleTemplates) return '';
   const value = String(props.modelValue || '').trim();
   if (props.excludeBuiltinAssets || !value.startsWith('custom:')) return '';
   return customTemplateAssets.value.some((item) => item.url === value) ? '' : value;

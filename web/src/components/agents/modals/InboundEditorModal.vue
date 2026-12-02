@@ -1227,7 +1227,7 @@ async function submitInbound() {
               支持 11 种 Xray / sing-box 协议与完整流控安全参数，保存后自动下发
             </p>
           </div>
-          <div class="w-48 shrink-0">
+          <div class="w-full sm:w-48 sm:shrink-0">
             <Select
               :model-value="selectedPreset || NONE_SENTINEL"
               :disabled="generatingKeys"
@@ -1358,7 +1358,7 @@ async function submitInbound() {
                 class="w-28 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg font-mono focus:border-line-strong focus:outline-none"
               />
               <span class="text-[11px] text-fg-muted">GB（0=不限）</span>
-              <div class="w-40">
+              <div class="w-full sm:w-40">
                 <Select v-model="form.trafficReset">
                   <SelectTrigger size="sm">
                     <SelectValue />
@@ -1505,9 +1505,9 @@ async function submitInbound() {
             </label>
 
             <div class="rounded-md border border-line bg-inset/50 p-3 space-y-2">
-              <div class="flex items-center justify-between">
+              <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="font-medium text-fg">对端 Peers（留空保存时自动生成 1 个可用 Peer）</span>
-                <button type="button" class="inline-flex h-7 px-2.5 items-center gap-1 rounded-md border border-line text-xs text-fg hover:bg-hover" @click="addWireguardPeer">
+                <button type="button" class="inline-flex h-7 px-2.5 items-center gap-1 whitespace-nowrap shrink-0 rounded-md border border-line text-xs text-fg hover:bg-hover" @click="addWireguardPeer">
                   <Plus class="h-3.5 w-3.5" /> 添加 Peer
                 </button>
               </div>
@@ -1550,21 +1550,21 @@ async function submitInbound() {
             <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
               <span class="text-fg-muted sm:text-right">UDP 转发</span>
               <div class="flex items-center gap-3">
-                <Switch v-model="form.mixedUdp" />
-                <input v-if="form.mixedUdp" v-model="form.mixedIp" type="text" placeholder="UDP 监听 IP (如 127.0.0.1)" class="flex-1 h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg" />
+                <Switch v-model="form.mixedUdp" class="shrink-0" />
+                <input v-if="form.mixedUdp" v-model="form.mixedIp" type="text" placeholder="UDP 监听 IP (如 127.0.0.1)" class="flex-1 min-w-0 h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg" />
               </div>
             </div>
             <div v-if="form.mixedAuth === 'password'" class="rounded-md border border-line bg-inset/50 p-3 space-y-2">
-              <div class="flex items-center justify-between">
+              <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="font-medium text-fg">认证账号列表</span>
-                <button type="button" class="inline-flex h-7 px-2.5 items-center gap-1 rounded-md border border-line text-xs text-fg hover:bg-hover" @click="form.mixedAccounts.push({ user: '', pass: '' })">
+                <button type="button" class="inline-flex h-7 px-2.5 items-center gap-1 whitespace-nowrap shrink-0 rounded-md border border-line text-xs text-fg hover:bg-hover" @click="form.mixedAccounts.push({ user: '', pass: '' })">
                   <Plus class="h-3.5 w-3.5" /> 添加账号
                 </button>
               </div>
               <div v-for="(acc, idx) in form.mixedAccounts" :key="idx" class="flex items-center gap-2">
-                <input v-model="acc.user" type="text" placeholder="用户名" class="flex-1 h-7 px-2 rounded border border-line bg-inset text-xs font-mono text-fg" />
-                <input v-model="acc.pass" type="text" placeholder="密码" class="flex-1 h-7 px-2 rounded border border-line bg-inset text-xs font-mono text-fg" />
-                <button type="button" class="p-1 text-status-danger hover:bg-status-danger-bg rounded" @click="form.mixedAccounts.splice(idx, 1)">
+                <input v-model="acc.user" type="text" placeholder="用户名" class="flex-1 min-w-0 h-7 px-2 rounded border border-line bg-inset text-xs font-mono text-fg" />
+                <input v-model="acc.pass" type="text" placeholder="密码" class="flex-1 min-w-0 h-7 px-2 rounded border border-line bg-inset text-xs font-mono text-fg" />
+                <button type="button" class="p-1 shrink-0 text-status-danger hover:bg-status-danger-bg rounded" @click="form.mixedAccounts.splice(idx, 1)">
                   <Trash2 class="h-3.5 w-3.5" />
                 </button>
               </div>
@@ -1577,16 +1577,16 @@ async function submitInbound() {
               <Switch v-model="form.httpAllowTransparent" aria-label="允许透明代理" />
             </div>
             <div class="rounded-md border border-line bg-inset/50 p-3 space-y-2">
-              <div class="flex items-center justify-between">
+              <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="font-medium text-fg">Basic 认证账号（可选，留空为无认证）</span>
-                <button type="button" class="inline-flex h-7 px-2.5 items-center gap-1 rounded-md border border-line text-xs text-fg hover:bg-hover" @click="form.httpAccounts.push({ user: '', pass: '' })">
+                <button type="button" class="inline-flex h-7 px-2.5 items-center gap-1 whitespace-nowrap shrink-0 rounded-md border border-line text-xs text-fg hover:bg-hover" @click="form.httpAccounts.push({ user: '', pass: '' })">
                   <Plus class="h-3.5 w-3.5" /> 添加账号
                 </button>
               </div>
               <div v-for="(acc, idx) in form.httpAccounts" :key="idx" class="flex items-center gap-2">
-                <input v-model="acc.user" type="text" placeholder="用户名" class="flex-1 h-7 px-2 rounded border border-line bg-inset text-xs font-mono text-fg" />
-                <input v-model="acc.pass" type="text" placeholder="密码" class="flex-1 h-7 px-2 rounded border border-line bg-inset text-xs font-mono text-fg" />
-                <button type="button" class="p-1 text-status-danger hover:bg-status-danger-bg rounded" @click="form.httpAccounts.splice(idx, 1)">
+                <input v-model="acc.user" type="text" placeholder="用户名" class="flex-1 min-w-0 h-7 px-2 rounded border border-line bg-inset text-xs font-mono text-fg" />
+                <input v-model="acc.pass" type="text" placeholder="密码" class="flex-1 min-w-0 h-7 px-2 rounded border border-line bg-inset text-xs font-mono text-fg" />
+                <button type="button" class="p-1 shrink-0 text-status-danger hover:bg-status-danger-bg rounded" @click="form.httpAccounts.splice(idx, 1)">
                   <Trash2 class="h-3.5 w-3.5" />
                 </button>
               </div>
@@ -2067,7 +2067,7 @@ async function submitInbound() {
               </label>
 
               <div class="modal-section-card rounded-md p-3.5 space-y-2.5">
-                <div class="flex items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
                   <span class="font-medium text-fg">一键申请 Let's Encrypt 证书（HTTP-01 · 80 端口）</span>
                   <span class="text-[11px] text-fg-muted font-mono">./certs/{domain}/</span>
                 </div>
@@ -2099,7 +2099,7 @@ async function submitInbound() {
               <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
                 <span class="text-fg-muted sm:text-right">回落目标 (Dest)</span>
                 <div class="flex flex-wrap gap-1.5">
-                  <input v-model="form.realityDest" type="text" placeholder="www.microsoft.com:443" class="flex-1 min-w-[180px] h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg" />
+                  <input v-model="form.realityDest" type="text" placeholder="www.microsoft.com:443" class="w-full sm:w-auto sm:flex-1 sm:min-w-[180px] h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg" />
                   <button
                     type="button"
                     class="inline-flex h-8 px-2.5 items-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg disabled:opacity-50"
@@ -2192,7 +2192,7 @@ async function submitInbound() {
 
               <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
                 <span class="text-fg-muted sm:text-right">客户端约束</span>
-                <div class="grid grid-cols-3 gap-2">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <input v-model.number="form.realityMaxTimeDiff" type="number" min="0" placeholder="maxTimediff(ms)" class="h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg" />
                   <input v-model="form.realityMinClientVer" type="text" placeholder="minClientVer" class="h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg" />
                   <input v-model="form.realityMaxClientVer" type="text" placeholder="maxClientVer" class="h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg" />

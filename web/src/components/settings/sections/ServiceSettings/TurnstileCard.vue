@@ -4,6 +4,7 @@ import type { TurnstileConfig } from '@/core/types.js';
 import { ShieldCheck } from '@lucide/vue';
 import SecretInput from '@/components/settings/SecretInput.vue';
 import SettingCard from '@/components/settings/SettingCard.vue';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { Switch } from '@/components/ui/switch/index.js';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
 import { useI18n } from '@/i18n/index.js';
@@ -60,11 +61,14 @@ function updateField<K extends keyof TurnstileConfig>(key: K, value: TurnstileCo
         {{ t('settings.turnstileEnvKeysDetected') }}
       </p>
 
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
-          <label class="block text-xs font-medium text-fg-muted mb-1.5">
-            {{ t('settings.turnstileSiteKey') }}
-          </label>
+          <div class="flex items-center gap-1 mb-1.5">
+            <label class="block text-xs font-medium text-fg-muted">
+              {{ t('settings.turnstileSiteKey') }}
+            </label>
+            <SettingHelpTip :content="t('settings.turnstileSiteKeyHint')" />
+          </div>
           <input
             :placeholder="
               turnstileConfig.hasEnvKeys
@@ -77,9 +81,6 @@ function updateField<K extends keyof TurnstileConfig>(key: K, value: TurnstileCo
             type="text"
             @input="updateField('siteKey', ($event.target as HTMLInputElement).value)"
           />
-          <p class="mt-1.5 text-xs text-fg-muted leading-relaxed">
-            {{ t('settings.turnstileSiteKeyHint') }}
-          </p>
         </div>
 
         <SecretInput
@@ -99,9 +100,9 @@ function updateField<K extends keyof TurnstileConfig>(key: K, value: TurnstileCo
 
       <div class="divide-y divide-line-subtle border-t border-line-subtle pt-2">
         <div class="py-3 flex items-center justify-between gap-4">
-          <div class="space-y-0.5">
+          <div class="flex items-center gap-1.5 min-w-0">
             <p class="text-sm font-medium text-fg">{{ t('settings.turnstileGuestbookTitle') }}</p>
-            <p class="text-xs text-fg-muted leading-relaxed">{{ t('settings.turnstileGuestbookDesc') }}</p>
+            <SettingHelpTip :content="t('settings.turnstileGuestbookDesc')" />
           </div>
           <Switch
             :aria-label="t('settings.turnstileGuestbookTitle')"
@@ -113,9 +114,9 @@ function updateField<K extends keyof TurnstileConfig>(key: K, value: TurnstileCo
 
         <div class="py-3 space-y-2.5">
           <div class="flex items-center justify-between gap-4">
-            <div class="space-y-0.5">
+            <div class="flex items-center gap-1.5 min-w-0">
               <p class="text-sm font-medium text-fg">{{ t('settings.turnstileLoginTitle') }}</p>
-              <p class="text-xs text-fg-muted leading-relaxed">{{ t('settings.turnstileLoginDesc') }}</p>
+              <SettingHelpTip :content="t('settings.turnstileLoginDesc')" />
             </div>
             <Switch
               :aria-label="t('settings.turnstileLoginTitle')"

@@ -1,0 +1,509 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
+import { createI18n } from '@/i18n/index.js';
+import { appQueryClient } from '@/lib/query-client.js';
+import { useDataStore } from '@/stores/useDataStore.js';
+import CloudflareDnsModal from '@/components/agents/modals/CloudflareDnsModal.vue';
+import NetDiagModal from '@/components/agents/modals/NetDiagModal.vue';
+import WorkerLogsModal from '@/components/agents/modals/WorkerLogsModal.vue';
+import MasterOpsModals from '@/components/agents/modals/MasterOpsModals.vue';
+import AgentCloudflareCard from '@/components/settings/sections/ServiceSettings/AgentCloudflareCard.vue';
+import AgentNotifyCard from '@/components/settings/sections/ServiceSettings/AgentNotifyCard.vue';
+import TwoFactorSettingsCard from '@/components/settings/sections/TwoFactorSettingsCard.vue';
+import RuleTemplateManager from '@/components/settings/sections/ServiceSettings/RuleTemplateManager.vue';
+import TransformSelector from '@/components/forms/TransformSelector.vue';
+import AgentHubView from '@/views/AgentHubView.vue';
+import PublicProfilesView from '@/views/PublicProfilesView.vue';
+import ProfilePanel from '@/components/profiles/ProfilePanel.vue';
+import SubscriptionPanel from '@/components/subscriptions/SubscriptionPanel.vue';
+import NodeTable from '@/components/nodes/ManualNodePanel/NodeTable.vue';
+import EmptyState from '@/components/ui/EmptyState.vue';
+
+const { mockRequest, mockApiGet, mockPush, mockShowToast } = vi.hoisted(() => ({
+  mockRequest: vi.fn(),
+  mockApiGet: vi.fn(),
+  mockPush: vi.fn(),
+  mockShowToast: vi.fn(),
+}));
+
+vi.mock('vue-router', async () => {
+  const actual = await vi.importActual('vue-router');
+  return {
+    ...actual,
+    useRouter: () => ({ push: mockPush, replace: vi.fn() }),
+  };
+});
+
+vi.mock('@/lib/http.js', () => {
+  class APIError extends Error {
+    constructor(message, status = 500, data = null) {
+      super(message);
+      this.name = 'APIError';
+      this.status = status;
+      this.data = data;
+    }
+  }
+  return {
+    APIError,
+    request: (...args) => mockRequest(...args),
+    api: {
+      get: (...args) => mockApiGet(...args),
+      post: vi.fn(async () => ({ success: true, data: [] })),
+      put: vi.fn(async () => ({ success: true, data: [] })),
+      patch: vi.fn(async () => ({ success: true, data: [] })),
+      del: vi.fn(async () => ({ success: true, data: [] })),
+    },
+  };
+});
+
+vi.mock('@/stores/useToastStore.js', () => ({
+  useToastStore: () => ({
+    showToast: mockShowToast,
+  }),
+}));
+
+function createDeferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+const mountedWrappers = [];
+
+function mountWithPlugins(Component, options = {}) {
+  const pinia = options.pinia || createPinia();
+  setActivePinia(pinia);
+  const wrapper = mount(Component, {
+    props: options.props || {},
+    global: {
+      plugins: [pinia, createI18n({ initialLocale: options.locale || 'zh-CN' })],
+      stubs: {
+        Teleport: true,
+        ...options.stubs,
+      },
+    },
+  });
+  mountedWrappers.push(wrapper);
+  return { wrapper, pinia };
+}
+
+function mountDialogWithPlugins(Component, options = {}) {
+  const pinia = options.pinia || createPinia();
+  setActivePinia(pinia);
+  const wrapper = mount(Component, {
+    attachTo: document.body,
+    props: options.props || {},
+    global: {
+      plugins: [pinia, createI18n({ initialLocale: options.locale || 'zh-CN' })],
+      stubs: options.stubs,
+    },
+  });
+  mountedWrappers.push(wrapper);
+  return { wrapper, body: new DOMWrapper(document.body), pinia };
+}
+
+describe('Async initial load no-flash guards', () => {
+  beforeEach(() => {
+    appQueryClient.clear();
+    mockRequest.mockReset();
+    mockApiGet.mockReset();
+    mockPush.mockReset();
+    mockShowToast.mockReset();
+  });
+
+  afterEach(async () => {
+    await vi.dynamicImportSettled();
+    while (mountedWrappers.length > 0) {
+      mountedWrappers.pop()?.unmount();
+    }
+    appQueryClient.clear();
+    document.body.innerHTML = '';
+    vi.clearAllMocks();
+  });
+
+  it('CloudflareDnsModal shows loading state until token check settles and avoids flashing DNS UI or empty state', async () => {
+    const configDeferred = createDeferred();
+    const certsDeferred = createDeferred();
+    const zonesDeferred = createDeferred();
+    const dnsDeferred = createDeferred();
+
+    mockRequest.mockImplementation((url) => {
+      if (url === '/api/agent/cloudflare/config') return configDeferred.promise;
+      if (url === '/api/agent/certs') return certsDeferred.promise;
+      if (url === '/api/agent/cloudflare/zones') return zonesDeferred.promise;
+      if (url.startsWith('/api/agent/cloudflare/zones/')) return dnsDeferred.promise;
+      return Promise.resolve({ success: true });
+    });
+
+    const { wrapper, body } = mountDialogWithPlugins(CloudflareDnsModal, {
+      props: {
+        show: true,
+        workers: [{ id: 'w1', name: 'HK-1', publicHost: '1.2.3.4', online: true }],
+      },
+    });
+    await flushPromises();
+
+    // Pending initial load: must NOT flash configured form, unconfigured prompt, or "CF 凭据未配置"
+    expect(body.find('[data-testid="cf-modal-loading"]').exists()).toBe(true);
+    expect(body.text()).toContain('检测凭据中');
+    expect(body.text()).not.toContain('CF 凭据未配置');
+    expect(body.text()).not.toContain('一键绑定主机 DNS 解析');
+    expect(body.text()).not.toContain('尚未配置 Cloudflare API Token');
+    expect(body.text()).not.toContain('DNS-01 证书 (0)');
+
+    // Resolve unconfigured token + empty certs
+    configDeferred.resolve({ success: true, hasToken: false });
+    certsDeferred.resolve({ success: true, certs: [] });
+    await flushPromises();
+
+    expect(body.find('[data-testid="cf-modal-loading"]').exists()).toBe(false);
+    expect(body.text()).toContain('CF 凭据未配置');
+    expect(body.text()).toContain('尚未配置 Cloudflare API Token');
+    expect(body.text()).not.toContain('一键绑定主机 DNS 解析');
+    expect(body.text()).toContain('DNS-01 证书 (0)');
+
+    // Reopen with configured token while zones fetch is still pending
+    const config2 = createDeferred();
+    const certs2 = createDeferred();
+    mockRequest.mockImplementation((url) => {
+      if (url === '/api/agent/cloudflare/config') return config2.promise;
+      if (url === '/api/agent/certs') return certs2.promise;
+      if (url === '/api/agent/cloudflare/zones') return zonesDeferred.promise;
+      if (url.startsWith('/api/agent/cloudflare/zones/')) return dnsDeferred.promise;
+      return Promise.resolve({ success: true });
+    });
+
+    await wrapper.setProps({ show: false });
+    await wrapper.setProps({ show: true });
+    await wrapper.vm.$nextTick();
+    expect(body.find('[data-testid="cf-modal-loading"]').exists()).toBe(true);
+
+    config2.resolve({ success: true, hasToken: true });
+    certs2.resolve({ success: true, certs: [] });
+    await flushPromises();
+
+    // Zones still pending: table must show loading instead of "当前域名下暂无"
+    expect(body.text()).toContain('CF 凭据已就绪');
+    expect(body.text()).toContain('正在拉取 Cloudflare DNS 记录');
+    expect(body.text()).not.toContain('当前域名下暂无 A / AAAA / CNAME / TXT 记录');
+
+    zonesDeferred.resolve({ success: true, zones: [{ id: 'z1', name: 'example.com', status: 'active' }] });
+    await flushPromises();
+    expect(body.text()).toContain('正在拉取 Cloudflare DNS 记录');
+    expect(body.text()).not.toContain('当前域名下暂无');
+
+    dnsDeferred.resolve({ success: true, records: [] });
+    await flushPromises();
+    expect(body.text()).toContain('当前域名下暂无 A / AAAA / CNAME / TXT 记录');
+  });
+
+  it('AgentCloudflareCard, AgentNotifyCard, and TwoFactorSettingsCard show loading placeholders while initial status is pending', async () => {
+    const cfDeferred = createDeferred();
+    const notifyDeferred = createDeferred();
+    const twoFactorDeferred = createDeferred();
+
+    mockRequest.mockImplementation((url) => {
+      if (url === '/api/agent/cloudflare/config') return cfDeferred.promise;
+      if (url === '/api/agent/notify/config') return notifyDeferred.promise;
+      if (url === '/api/auth/2fa/status') return twoFactorDeferred.promise;
+      return Promise.resolve({ success: true });
+    });
+
+    const { wrapper: cfWrapper } = mountWithPlugins(AgentCloudflareCard);
+    expect(cfWrapper.find('[data-testid="agent-cloudflare-loading"]').exists()).toBe(true);
+    expect(cfWrapper.text()).not.toContain('未配置');
+    expect(cfWrapper.text()).not.toContain('测试并保存');
+
+    cfDeferred.resolve({ success: true, hasToken: true });
+    await flushPromises();
+    expect(cfWrapper.find('[data-testid="agent-cloudflare-loading"]').exists()).toBe(false);
+    expect(cfWrapper.text()).toContain('凭据已就绪');
+
+    const { wrapper: notifyWrapper } = mountWithPlugins(AgentNotifyCard);
+    expect(notifyWrapper.find('[data-testid="agent-notify-loading"]').exists()).toBe(true);
+    expect(notifyWrapper.find('[data-testid="agent-notify-enable-switch"]').exists()).toBe(false);
+
+    notifyDeferred.resolve({ success: true, config: { enabled: true } });
+    await flushPromises();
+    expect(notifyWrapper.find('[data-testid="agent-notify-loading"]').exists()).toBe(false);
+    expect(notifyWrapper.find('[data-testid="agent-notify-enable-switch"]').exists()).toBe(true);
+
+    const { wrapper: tfaWrapper } = mountWithPlugins(TwoFactorSettingsCard);
+    expect(tfaWrapper.find('[data-testid="two-factor-loading"]').exists()).toBe(true);
+    expect(tfaWrapper.text()).not.toContain('未开启');
+    expect(tfaWrapper.text()).not.toContain('开启两步验证');
+
+    twoFactorDeferred.resolve({ success: true, enabled: true, recoveryCodesRemaining: 5 });
+    await flushPromises();
+    expect(tfaWrapper.find('[data-testid="two-factor-loading"]').exists()).toBe(false);
+    expect(tfaWrapper.text()).toContain('已开启');
+    expect(tfaWrapper.text()).toContain('关闭两步验证');
+  });
+
+  it('AgentHubView and HostSidebar show connecting/loading state instead of Master unready or empty node notice', async () => {
+    const configDeferred = createDeferred();
+    const workersDeferred = createDeferred();
+
+    mockRequest.mockImplementation((url) => {
+      if (url === '/api/agent/config') return configDeferred.promise;
+      if (url === '/api/agent/workers') return workersDeferred.promise;
+      if (url === '/api/agent/health') {
+        return Promise.resolve({ success: true, version: '1.0.0', workersOnline: 0, workersTotal: 0 });
+      }
+      return Promise.resolve({ success: true });
+    });
+
+    const { wrapper } = mountWithPlugins(AgentHubView, {
+      stubs: {
+        QRCodeModal: true,
+        InboundListTab: true,
+        UserListTab: true,
+        HostOverridesTab: true,
+        GlobalOutboundsTab: true,
+        RoutingProfilesTab: true,
+        InboundEditorModal: true,
+        InboundTemplateModal: true,
+        UserEditorModal: true,
+        HostOverrideModal: true,
+        GlobalOutboundModal: true,
+        RoutingProfileEditorModal: true,
+        BalancerEditorModal: true,
+        DiagnosticsModal: true,
+        OnboardHostModal: true,
+        WorkerLogsModal: true,
+        MasterOpsModals: true,
+        CloudflareDnsModal: true,
+        NetDiagModal: true,
+      },
+    });
+
+    expect(wrapper.find('[data-testid="agent-hub-header-loading"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="agent-hub-loading"]').exists()).toBe(true);
+    expect(wrapper.text()).toContain('连接 Master 中');
+    expect(wrapper.text()).toContain('正在加载主机列表');
+    expect(wrapper.text()).not.toContain('Master 未就绪');
+    expect(wrapper.text()).not.toContain('尚未发现已接入节点');
+    expect(wrapper.text()).not.toContain('暂无注册的主机');
+
+    configDeferred.resolve({ success: true, config: { endpoint: 'http://127.0.0.1:18080', hasToken: true } });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="agent-hub-header-loading"]').exists()).toBe(true);
+    expect(wrapper.text()).not.toContain('尚未发现已接入节点');
+
+    workersDeferred.resolve({ success: true, workers: [] });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="agent-hub-loading"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain('Master v1.0.0');
+    expect(wrapper.text()).toContain('尚未发现已接入节点');
+  });
+
+  it('NetDiagModal clears stale worker data and shows loading on worker switch', async () => {
+    const workerA = { id: 'wa', name: 'Worker-A', online: true, configVersion: 1 };
+    const workerB = { id: 'wb', name: 'Worker-B', online: true, configVersion: 2 };
+    const netdiagDeferredB = createDeferred();
+
+    mockRequest.mockImplementation((url) => {
+      if (url === '/api/agent/workers/wa/netdiag') {
+        return Promise.resolve({
+          success: true,
+          latest: {
+            testedAt: '2026-01-01T00:00:00Z',
+            results: [{ carrier: 'CT', name: 'A-Node', target: '1.1.1.1', avgMs: 22, lossPct: 0 }],
+          },
+          history: [],
+          trafficHistory: [{ hour: '2026-01-01T00:00:00Z', up: 1024, down: 2048 }],
+        });
+      }
+      if (url === '/api/agent/workers/wb/netdiag') return netdiagDeferredB.promise;
+      return Promise.resolve({ success: true });
+    });
+
+    const { wrapper, body } = mountDialogWithPlugins(NetDiagModal, {
+      props: { show: true, worker: workerA },
+    });
+    await flushPromises();
+    expect(body.text()).toContain('A-Node');
+
+    await wrapper.setProps({ worker: workerB });
+    await wrapper.vm.$nextTick();
+    expect(body.find('[data-testid="netdiag-routes-loading"]').exists()).toBe(true);
+    expect(body.find('[data-testid="netdiag-traffic-loading"]').exists()).toBe(true);
+    expect(body.text()).not.toContain('A-Node');
+    expect(body.text()).not.toContain('暂无三网检测记录');
+  });
+
+  it('WorkerLogsModal clears stale worker logs and shows loading on worker switch', async () => {
+    const workerA = { id: 'wa', name: 'Worker-A', online: true, configVersion: 1 };
+    const workerB = { id: 'wb', name: 'Worker-B', online: true, configVersion: 2 };
+    const logsDeferredB = createDeferred();
+
+    mockRequest.mockImplementation((url) => {
+      if (url === '/api/agent/workers/wa/logs') {
+        return Promise.resolve({ success: true, xrayRunning: true, lines: ['log line A'] });
+      }
+      if (url === '/api/agent/workers/wb/logs') return logsDeferredB.promise;
+      return Promise.resolve({ success: true });
+    });
+
+    const { wrapper, body } = mountDialogWithPlugins(WorkerLogsModal, {
+      props: {
+        logsShow: true,
+        logsWorker: workerA,
+        upgradeShow: false,
+        upgradeWorker: null,
+        commandBusy: false,
+      },
+    });
+    await flushPromises();
+    expect(body.text()).toContain('log line A');
+
+    await wrapper.setProps({ logsWorker: workerB });
+    await wrapper.vm.$nextTick();
+    expect(body.text()).toContain('正在检测内核运行状态');
+    expect(body.text()).toContain('正在拉取最新日志');
+    expect(body.text()).not.toContain('log line A');
+  });
+
+  it('MasterOpsModals clears stale worker preview config and shows loading on worker switch', async () => {
+    const workerA = { id: 'wa', name: 'Worker-A', online: true, configVersion: 1 };
+    const workerB = { id: 'wb', name: 'Worker-B', online: true, configVersion: 2 };
+    const previewDeferredB = createDeferred();
+
+    mockRequest.mockImplementation((url) => {
+      if (url === '/api/agent/workers/wa/config-preview') {
+        return Promise.resolve({ success: true, workerName: 'Worker-A', configVersion: 1, xrayConfig: '{"a":1}' });
+      }
+      if (url === '/api/agent/workers/wb/config-preview') return previewDeferredB.promise;
+      return Promise.resolve({ success: true });
+    });
+
+    const { wrapper, body } = mountDialogWithPlugins(MasterOpsModals, {
+      props: { previewShow: true, previewWorker: workerA },
+    });
+    await flushPromises();
+    expect(body.text()).toContain('{"a":1}');
+
+    await wrapper.setProps({ previewWorker: workerB });
+    await wrapper.vm.$nextTick();
+    expect(body.text()).toContain('正在渲染最新配置 JSON');
+    expect(body.text()).not.toContain('{"a":1}');
+  });
+
+  it('PublicProfilesView gates auxiliary resource sections until loaded so disabled sections never flash defaults', async () => {
+    const clientsDeferred = createDeferred();
+    const coresDeferred = createDeferred();
+    const linksDeferred = createDeferred();
+
+    mockApiGet.mockImplementation((url) => {
+      if (url === '/api/public/profiles') {
+        return Promise.resolve({
+          success: true,
+          data: [{ id: 'p1', name: 'Public-1', enabled: true }],
+          config: { defaultLocale: 'zh-CN' },
+        });
+      }
+      if (url === '/api/clients') return clientsDeferred.promise;
+      if (url === '/api/public_cores') return coresDeferred.promise;
+      if (url === '/api/public_links') return linksDeferred.promise;
+      return Promise.resolve({ success: true, data: [] });
+    });
+
+    const { wrapper } = mountWithPlugins(PublicProfilesView, {
+      stubs: {
+        ProfileGrid: true,
+        AnnouncementCard: true,
+        GuestbookModal: true,
+        QuickImportModal: true,
+        NodePreviewModal: true,
+      },
+    });
+    await flushPromises();
+
+    expect(wrapper.text()).not.toContain('Clash Verge Rev');
+    expect(wrapper.text()).not.toContain('Xray-core');
+    expect(wrapper.text()).not.toContain('常用网站与网络工具');
+
+    clientsDeferred.resolve({ success: true, data: { enabled: false, items: [] } });
+    coresDeferred.resolve({ success: true, data: { enabled: false, items: [] } });
+    linksDeferred.resolve({ success: true, data: { enabled: false, items: [] } });
+    await flushPromises();
+    await vi.dynamicImportSettled();
+
+    expect(wrapper.text()).not.toContain('Clash Verge Rev');
+    expect(wrapper.text()).not.toContain('Xray-core');
+    expect(wrapper.text()).not.toContain('常用网站与网络工具');
+  });
+
+  it('TransformSelector and RuleTemplateManager wait for lazy-loaded rule templates before warning or showing empty box', async () => {
+    const templatesDeferred = createDeferred();
+    mockApiGet.mockImplementation((url) => {
+      if (url === '/api/rule_templates') return templatesDeferred.promise;
+      return Promise.resolve({ success: true, data: [] });
+    });
+
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const dataStore = useDataStore();
+    dataStore.lastUpdated = new Date();
+    dataStore.hasLoadedRuleTemplates = false;
+    dataStore.ruleTemplates = [];
+
+    const { wrapper: selectorWrapper } = mountWithPlugins(TransformSelector, {
+      pinia,
+      props: { modelValue: 'custom:my-tpl', type: 'config' },
+    });
+    const { wrapper: managerWrapper } = mountWithPlugins(RuleTemplateManager, {
+      pinia,
+    });
+
+    expect(selectorWrapper.text()).not.toContain('当前引用的自定义规则模板不存在或已停用');
+    expect(managerWrapper.find('[data-testid="rule-templates-loading"]').exists()).toBe(true);
+    expect(managerWrapper.text()).not.toContain('暂无自定义规则模板');
+
+    templatesDeferred.resolve({
+      success: true,
+      data: [{ id: 'my-tpl', name: 'My Template', description: '', type: 'ini', content: '[custom]', enabled: true }],
+    });
+    await flushPromises();
+
+    expect(selectorWrapper.text()).not.toContain('当前引用的自定义规则模板不存在或已停用');
+    expect(managerWrapper.find('[data-testid="rule-templates-loading"]').exists()).toBe(false);
+    expect(managerWrapper.text()).toContain('My Template');
+  });
+
+  it('ProfilePanel, SubscriptionPanel, and NodeTable show loading state instead of EmptyState while dataStore.isLoading is true', () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const dataStore = useDataStore();
+    dataStore.isLoading = true;
+
+    const { wrapper: profileWrapper } = mountWithPlugins(ProfilePanel, {
+      pinia,
+      props: { profiles: [] },
+      stubs: { draggable: true },
+    });
+    expect(profileWrapper.find('[data-testid="profile-panel-initial-loading"]').exists()).toBe(true);
+    expect(profileWrapper.findComponent(EmptyState).exists()).toBe(false);
+
+    const { wrapper: subWrapper } = mountWithPlugins(SubscriptionPanel, {
+      pinia,
+      props: { subscriptions: [] },
+      stubs: { draggable: true },
+    });
+    expect(subWrapper.find('[data-testid="subscription-panel-initial-loading"]').exists()).toBe(true);
+    expect(subWrapper.findComponent(EmptyState).exists()).toBe(false);
+
+    const { wrapper: nodeWrapper } = mountWithPlugins(NodeTable, {
+      pinia,
+      props: { manualNodes: [], selectedNodeIds: new Set() },
+      stubs: { draggable: true },
+    });
+    expect(nodeWrapper.find('[data-testid="node-table-initial-loading"]').exists()).toBe(true);
+    expect(nodeWrapper.findComponent(EmptyState).exists()).toBe(false);
+  });
+});

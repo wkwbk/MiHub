@@ -220,8 +220,8 @@ async function deleteInbound(id: string) {
 <template>
   <div class="space-y-3">
     <!-- Top Global Filter + Action Bar -->
-    <div class="flex flex-wrap items-center justify-between gap-2.5">
-      <div class="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5" data-testid="inbound-toolbar">
+      <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 lg:flex-1 lg:min-w-0">
         <div class="relative w-full sm:w-56">
           <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
@@ -231,47 +231,49 @@ async function deleteInbound(id: string) {
             class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
           />
         </div>
-        <div class="w-40 shrink-0">
-          <Select
-            :model-value="filterWorkerId || ALL_FILTER_VALUE"
-            @update:model-value="(val) => emit('update:filter-worker-id', val === ALL_FILTER_VALUE ? '' : String(val ?? ''))"
-          >
-            <SelectTrigger aria-label="按主机筛选入站" size="sm">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem
-                v-for="opt in hostFilterOptions"
-                :key="opt.value || ALL_FILTER_VALUE"
-                :value="opt.value || ALL_FILTER_VALUE"
-              >
-                {{ opt.label }}
-              </SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <div class="w-36 shrink-0">
-          <Select
-            :model-value="protocolFilter || ALL_FILTER_VALUE"
-            @update:model-value="(val) => { protocolFilter = val === ALL_FILTER_VALUE ? '' : String(val ?? ''); }"
-          >
-            <SelectTrigger aria-label="按协议筛选入站" size="sm">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem
-                v-for="opt in protocolFilterOptions"
-                :key="opt.value || ALL_FILTER_VALUE"
-                :value="opt.value || ALL_FILTER_VALUE"
-              >
-                {{ opt.label }}
-              </SelectItem>
-            </SelectContent>
-          </Select>
+        <div class="grid grid-cols-2 sm:flex sm:items-center gap-2">
+          <div class="min-w-0 sm:w-40 sm:shrink-0">
+            <Select
+              :model-value="filterWorkerId || ALL_FILTER_VALUE"
+              @update:model-value="(val) => emit('update:filter-worker-id', val === ALL_FILTER_VALUE ? '' : String(val ?? ''))"
+            >
+              <SelectTrigger aria-label="按主机筛选入站" size="sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem
+                  v-for="opt in hostFilterOptions"
+                  :key="opt.value || ALL_FILTER_VALUE"
+                  :value="opt.value || ALL_FILTER_VALUE"
+                >
+                  {{ opt.label }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div class="min-w-0 sm:w-36 sm:shrink-0">
+            <Select
+              :model-value="protocolFilter || ALL_FILTER_VALUE"
+              @update:model-value="(val) => { protocolFilter = val === ALL_FILTER_VALUE ? '' : String(val ?? ''); }"
+            >
+              <SelectTrigger aria-label="按协议筛选入站" size="sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem
+                  v-for="opt in protocolFilterOptions"
+                  :key="opt.value || ALL_FILTER_VALUE"
+                  :value="opt.value || ALL_FILTER_VALUE"
+                >
+                  {{ opt.label }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2 shrink-0">
+      <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 lg:shrink-0">
         <button
           type="button"
           class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
@@ -549,42 +551,42 @@ async function deleteInbound(id: string) {
                       </button>
                       <MoreActionsMenu
                         trigger-class="h-7 w-7 border-line"
-                        menu-width-class="w-36"
+                        menu-width-class="w-40"
                         :aria-label="`入站 ${ib.remark} 更多操作`"
                       >
                         <template #menu="{ close }">
                           <button
                             type="button"
-                            class="w-full px-3 py-2 rounded text-left text-xs flex items-center gap-2 text-fg-muted hover:bg-hover hover:text-fg transition-colors"
+                            class="more-menu-item"
                             @click="
                               close();
                               emit('clone', ib);
                             "
                           >
-                            <Copy class="h-3.5 w-3.5 shrink-0" />
+                            <Copy />
                             克隆入站
                           </button>
                           <button
                             type="button"
-                            class="w-full px-3 py-2 rounded text-left text-xs flex items-center gap-2 text-fg-muted hover:bg-hover hover:text-fg transition-colors"
+                            class="more-menu-item"
                             @click="
                               close();
                               resetInboundTraffic(ib);
                             "
                           >
-                            <RotateCcw class="h-3.5 w-3.5 shrink-0" />
+                            <RotateCcw />
                             重置流量
                           </button>
-                          <div class="my-1 border-t border-line" />
+                          <div class="more-menu-separator" />
                           <button
                             type="button"
-                            class="w-full px-3 py-2 rounded text-left text-xs flex items-center gap-2 text-status-danger hover:bg-status-danger-bg transition-colors"
+                            class="more-menu-item more-menu-item-destructive"
                             @click="
                               close();
                               deleteInbound(ib.id);
                             "
                           >
-                            <Trash2 class="h-3.5 w-3.5 shrink-0" />
+                            <Trash2 />
                             删除入站
                           </button>
                         </template>

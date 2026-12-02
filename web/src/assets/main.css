@@ -791,10 +791,73 @@ html.theme-view-transition-sweep::view-transition-new(root) {
         align-items: center;
         justify-content: space-between;
         gap: 0.75rem;
-        height: 2.25rem;
+        min-height: 2.5rem;
         border-radius: var(--mihub-radius-md);
         border: 1px solid var(--line);
         background-color: var(--inset);
-        padding: 0 0.875rem;
+        padding: 0.5rem 0.875rem;
+    }
+
+    .more-menu-item {
+        position: relative;
+        display: flex;
+        width: 100%;
+        cursor: default;
+        align-items: center;
+        gap: 0.5rem;
+        border-radius: calc(var(--radius) - 2px);
+        padding: 0.375rem 0.5rem;
+        text-align: left;
+        font-size: 0.875rem;
+        line-height: 1.25rem;
+        font-weight: 400;
+        color: var(--fg);
+        outline: none;
+        user-select: none;
+        transition: background-color 150ms, color 150ms;
+    }
+
+    .more-menu-item:hover,
+    .more-menu-item:focus-visible {
+        background-color: var(--hover);
+        color: var(--fg);
+    }
+
+    .more-menu-item:disabled {
+        pointer-events: none;
+        opacity: 0.5;
+    }
+
+    .more-menu-item svg {
+        flex-shrink: 0;
+        width: 1rem;
+        height: 1rem;
+        color: var(--muted-foreground);
+    }
+
+    .more-menu-item-destructive {
+        color: var(--destructive);
+    }
+
+    .more-menu-item-destructive:hover,
+    .more-menu-item-destructive:focus-visible {
+        background-color: color-mix(in srgb, var(--destructive) 10%, transparent);
+        color: var(--destructive);
+    }
+
+    .dark .more-menu-item-destructive:hover,
+    .dark .more-menu-item-destructive:focus-visible {
+        background-color: color-mix(in srgb, var(--destructive) 20%, transparent);
+        color: var(--destructive);
+    }
+
+    .more-menu-item-destructive svg {
+        color: var(--destructive);
+    }
+
+    .more-menu-separator {
+        margin: 0.25rem -0.25rem;
+        height: 1px;
+        background-color: var(--border);
     }
 }

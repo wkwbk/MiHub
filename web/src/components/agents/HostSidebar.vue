@@ -1,14 +1,20 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Eye, EyeOff, Plus, Search } from '@lucide/vue';
+import { Eye, EyeOff, Loader2, Plus, Search } from '@lucide/vue';
 import { formatPublicHost, getMemPercent } from './constants.js';
 import type { WorkerInfo } from './types.js';
 
-const props = defineProps<{
-  workers: WorkerInfo[];
-  selectedWorkerId: string;
-  hideIp: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    workers: WorkerInfo[];
+    selectedWorkerId: string;
+    hideIp: boolean;
+    loading?: boolean;
+  }>(),
+  {
+    loading: false,
+  },
+);
 
 const emit = defineEmits<{
   select: [workerId: string];
@@ -120,7 +126,11 @@ const filteredWorkers = computed(() => {
       </div>
     </div>
 
-    <div v-if="workers.length === 0" class="p-4 text-xs text-fg-muted">
+    <div v-if="loading && workers.length === 0" class="p-4 flex items-center gap-2 text-xs text-fg-muted">
+      <Loader2 class="h-3.5 w-3.5 animate-spin shrink-0" />
+      <span>正在加载主机列表...</span>
+    </div>
+    <div v-else-if="workers.length === 0" class="p-4 text-xs text-fg-muted">
       暂无注册的主机。在目标机器运行 <code class="px-1 py-0.5 rounded bg-hover">worker-agent</code> 即可自动接入。
     </div>
     <div v-else-if="filteredWorkers.length === 0" class="p-4 text-xs text-fg-muted">

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import { Braces, Plus } from '@lucide/vue';
+import { Braces, Loader2, Plus } from '@lucide/vue';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { useI18n } from '@/i18n/index.js';
 import TemplateVariablesModal from '@/components/forms/TemplateVariablesModal.vue';
@@ -62,6 +62,9 @@ const selectedId = ref('');
 const selectedIndex = ref(-1);
 const isSaving = ref(false);
 const isLoading = ref(false);
+const initialLoadingTemplates = ref(
+  Boolean(dataStore.hasDataLoaded && !dataStore.hasLoadedRuleTemplates && dataStore.ruleTemplates.length === 0),
+);
 
 const selectedTemplate = computed(() => {
   if (selectedIndex.value >= 0 && selectedIndex.value < localTemplates.value.length) {
@@ -135,8 +138,12 @@ function removeTemplate(template: RuleTemplateItem) {
   selectTemplateAt(localTemplates.value.length ? 0 : -1);
 }
 
-onMounted(() => {
-  void dataStore.ensureRuleTemplatesLoaded?.();
+onMounted(async () => {
+  try {
+    await dataStore.ensureRuleTemplatesLoaded?.();
+  } finally {
+    initialLoadingTemplates.value = false;
+  }
 });
 
 async function refreshTemplates() {
@@ -180,7 +187,16 @@ defineExpose({
 
 <template>
   <div class="w-full">
-    <div v-if="!hasTemplates" class="rounded-md border border-dashed border-line bg-inset/70 px-6 py-12 text-center">
+    <div
+      v-if="(initialLoadingTemplates || isLoading || dataStore.isLoadingRuleTemplates) && !hasTemplates"
+      data-testid="rule-templates-loading"
+      class="flex items-center justify-center gap-2 rounded-md border border-line bg-inset/70 px-6 py-12 text-xs text-fg-muted"
+    >
+      <Loader2 class="h-4 w-4 animate-spin" />
+      <span>{{ t('common.loading') }}</span>
+    </div>
+
+    <div v-else-if="!hasTemplates" class="rounded-md border border-dashed border-line bg-inset/70 px-6 py-12 text-center">
       <p class="text-xs font-medium text-fg-muted">
         {{ t('settings.ruleTemplatesEmpty') }}
       </p>

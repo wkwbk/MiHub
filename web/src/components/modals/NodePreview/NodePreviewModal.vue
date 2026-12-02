@@ -97,9 +97,10 @@ const handleResize = () => {
 };
 
 // 响应式数据
-const loading = ref(false);
+const loading = ref(Boolean(props.show));
 const error = ref('');
 const allNodes = shallowRef<PreviewNodeItem[]>([]); // 存储所有节点
+let loadSeq = 0;
 const currentPage = ref(1);
 const pageSize = ref(24);
 const viewMode = ref('list'); // 'list' 或 'card'
@@ -545,6 +546,8 @@ const filteredTotalCount = computed(() => {
 });
 
 const resetState = () => {
+  loadSeq += 1;
+  loading.value = false;
   currentPage.value = 1;
   protocolFilter.value = 'all';
   regionFilter.value = 'all';
@@ -609,6 +612,7 @@ watch(showProcessed, () => {
 const loadNodes = async () => {
   if (!props.show) return;
 
+  const seq = ++loadSeq;
   loading.value = true;
   error.value = '';
 
@@ -642,6 +646,7 @@ const loadNodes = async () => {
         regions?: Record<string, number>;
       };
     }>(props.apiEndpoint, requestData);
+    if (seq !== loadSeq) return;
     if (isDev) {
       console.debug('[Preview] Data received:', data);
     }
@@ -701,12 +706,15 @@ const loadNodes = async () => {
     // 重置页码
     currentPage.value = 1;
   } catch (err: unknown) {
+    if (seq !== loadSeq) return;
     // 提供更友好的错误信息（文案与 useNodePreview.js 保持同一套 key）
     if (isUnauthorizedApiError(err)) {
       try {
         await checkAdminSession();
+        if (seq !== loadSeq) return;
         error.value = t('nodePreview.authAbnormal');
       } catch {
+        if (seq !== loadSeq) return;
         error.value = t('nodePreview.authFailed');
       }
     } else if (isNetworkErrorMessage(extractErrorMessage(err))) {
@@ -717,7 +725,9 @@ const loadNodes = async () => {
 
     allNodes.value = [];
   } finally {
-    loading.value = false;
+    if (seq === loadSeq) {
+      loading.value = false;
+    }
   }
 };
 

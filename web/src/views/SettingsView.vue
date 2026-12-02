@@ -23,7 +23,7 @@ const {
   handleReset,
   exportBackup,
   importBackup,
-} = useSettingsLogic();
+} = useSettingsLogic({ initialLoading: true });
 
 const route = useRoute();
 const router = useRouter();

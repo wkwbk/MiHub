@@ -21,6 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch/index.js';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group/index.js';
 import SettingCard from '@/components/settings/SettingCard.vue';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import { pickAndReadJsonFile } from '@/utils/import-file.js';
@@ -209,8 +210,8 @@ const copyCronHint = async (): Promise<void> => {
       />
     </template>
 
-    <div class="space-y-6">
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+    <div class="space-y-5">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
           <Label class="mb-1.5">{{ t('settings.webdavEndpoint') }}</Label>
           <Input
@@ -264,80 +265,79 @@ const copyCronHint = async (): Promise<void> => {
         </div>
       </div>
 
-      <div class="space-y-6 pt-6 border-t border-line">
+      <div class="space-y-5 pt-5 border-t border-line">
         <div class="space-y-3">
-          <h4 class="text-xs font-semibold text-fg">
-            {{ t('settings.webdavBackupScope') }}
-          </h4>
+          <div class="flex items-center gap-1.5">
+            <h4 class="text-xs font-semibold text-fg">
+              {{ t('settings.webdavBackupScope') }}
+            </h4>
+            <SettingHelpTip :content="t('settings.webdavSecurityHint')" tone="warning" />
+          </div>
           <RadioGroup
             :model-value="webdavConfig.backupScope"
-            class="grid grid-cols-1 md:grid-cols-2 gap-6"
+            class="grid grid-cols-1 md:grid-cols-2 gap-3"
             @update:model-value="(val) => updateWebdav({ backupScope: val as 'dataOnly' | 'dataAndSettings' })"
           >
-            <label
+            <div
               :class="
                 webdavConfig.backupScope === 'dataOnly'
                   ? 'border-line-strong bg-inset'
                   : 'border-line bg-inset/40 hover:border-line-strong'
               "
-              class="flex items-start gap-2.5 rounded-md border p-3.5 text-sm text-fg cursor-pointer transition-colors"
+              class="flex items-center justify-between gap-2 rounded-md border px-3.5 py-2.5 text-sm text-fg transition-colors"
             >
-              <RadioGroupItem class="mt-1" value="dataOnly" />
-              <span class="space-y-0.5"
-                ><span class="block text-sm font-medium text-fg">{{ t('settings.webdavScopeDataOnly') }}</span
-                ><span class="block text-xs text-fg-muted leading-relaxed">{{
-                  t('settings.webdavScopeDataOnlyDesc')
-                }}</span></span
-              >
-            </label>
-            <label
+              <label class="flex flex-1 min-w-0 items-center gap-2.5 cursor-pointer" for="webdav-scope-dataOnly">
+                <RadioGroupItem id="webdav-scope-dataOnly" value="dataOnly" />
+                <span class="text-sm font-medium text-fg">{{ t('settings.webdavScopeDataOnly') }}</span>
+              </label>
+              <SettingHelpTip :content="t('settings.webdavScopeDataOnlyDesc')" align="end" />
+            </div>
+            <div
               :class="
                 webdavConfig.backupScope === 'dataAndSettings'
                   ? 'border-line-strong bg-inset'
                   : 'border-line bg-inset/40 hover:border-line-strong'
               "
-              class="flex items-start gap-2.5 rounded-md border p-3.5 text-sm text-fg cursor-pointer transition-colors"
+              class="flex items-center justify-between gap-2 rounded-md border px-3.5 py-2.5 text-sm text-fg transition-colors"
             >
-              <RadioGroupItem class="mt-1" value="dataAndSettings" />
-              <span class="space-y-0.5"
-                ><span class="block text-sm font-medium text-fg">{{ t('settings.webdavScopeDataAndSettings') }}</span
-                ><span class="block text-xs text-fg-muted leading-relaxed">{{
-                  t('settings.webdavScopeDataAndSettingsDesc')
-                }}</span></span
-              >
-            </label>
+              <label class="flex flex-1 min-w-0 items-center gap-2.5 cursor-pointer" for="webdav-scope-dataAndSettings">
+                <RadioGroupItem id="webdav-scope-dataAndSettings" value="dataAndSettings" />
+                <span class="text-sm font-medium text-fg">{{ t('settings.webdavScopeDataAndSettings') }}</span>
+              </label>
+              <SettingHelpTip :content="t('settings.webdavScopeDataAndSettingsDesc')" align="end" />
+            </div>
           </RadioGroup>
-          <p class="callout-warning">
-            {{ t('settings.webdavSecurityHint') }}
-          </p>
           <div class="setting-switch-card">
-            <div class="space-y-0.5 pr-4">
-              <span class="block text-xs font-medium text-fg">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="text-xs font-medium text-fg">
                 {{ t('settings.webdavIncludeAgentState') }}
               </span>
-              <span class="block text-xs text-fg-muted leading-relaxed">
-                {{ t('settings.webdavIncludeAgentStateDesc') }}
-              </span>
+              <SettingHelpTip :content="t('settings.webdavIncludeAgentStateDesc')" />
             </div>
             <Switch
               :aria-label="t('settings.webdavIncludeAgentState')"
               :model-value="Boolean(webdavConfig.includeAgentState)"
+              class="shrink-0"
               @update:model-value="updateWebdav({ includeAgentState: Boolean($event) })"
             />
           </div>
         </div>
 
-        <div class="space-y-3 pt-6 border-t border-line">
-          <h4 class="text-xs font-semibold text-fg">
-            {{ t('settings.webdavRequestAutoBackup') }}
-          </h4>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
+        <div class="space-y-3 pt-5 border-t border-line">
+          <div class="flex items-center gap-1.5">
+            <h4 class="text-xs font-semibold text-fg">
+              {{ t('settings.webdavRequestAutoBackup') }}
+            </h4>
+            <SettingHelpTip :content="t('settings.webdavAutoBackupHint')" />
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 items-center">
             <div class="setting-switch-card">
               <span class="text-xs font-medium text-fg-muted">
                 {{ t('settings.webdavEnableAutoBackup') }}
               </span>
               <Switch
                 :model-value="Boolean(webdavConfig.autoBackup)"
+                class="shrink-0"
                 @update:model-value="updateWebdav({ autoBackup: Boolean($event) })"
               />
             </div>
@@ -361,13 +361,10 @@ const copyCronHint = async (): Promise<void> => {
               </Select>
             </div>
           </div>
-          <p class="text-xs text-fg-muted leading-relaxed">
-            {{ t('settings.webdavAutoBackupHint') }}
-          </p>
         </div>
       </div>
 
-      <div class="pt-6 border-t border-line space-y-4 text-xs">
+      <div class="pt-5 border-t border-line space-y-4 text-xs">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <h4 class="text-xs font-semibold text-fg">
             {{ t('settings.webdavRecentStatus') }}

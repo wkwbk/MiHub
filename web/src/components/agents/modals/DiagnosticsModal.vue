@@ -82,7 +82,7 @@ async function runProbe() {
     <DialogContent :aria-describedby="undefined" size="4xl">
       <DialogHeader>
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2 min-w-0">
             <DialogTitle>高级诊断（全协议真连接测速 / 落地检测）</DialogTitle>
             <span
               v-if="probeCoreEngine || defaultProbeCore"
@@ -91,8 +91,8 @@ async function runProbe() {
               {{ probeCoreEngine || defaultProbeCore }}
             </span>
           </div>
-          <div class="flex items-center gap-2">
-            <div class="w-48">
+          <div class="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
+            <div class="w-full sm:w-48">
               <Select
                 :model-value="probeMode"
                 @update:model-value="(val) => { probeMode = String(val) as typeof probeMode; }"
@@ -109,7 +109,7 @@ async function runProbe() {
             </div>
             <button
               type="button"
-              class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+              class="inline-flex h-8 px-3 w-full sm:w-auto items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
               @click="loadAgentInboundsToProbe"
             >
               载入已建用户节点
@@ -142,7 +142,7 @@ async function runProbe() {
               :key="idx"
               class="modal-section-card rounded-md px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3"
             >
-              <div class="min-w-0 truncate">
+              <div class="min-w-0 flex-1 break-words">
                 <span class="font-medium text-fg">{{ item.name || item.host || item.url }}</span>
                 <span v-if="item.host && item.port" class="text-fg-muted ml-2">({{ item.host }}:{{ item.port }})</span>
                 <span v-if="item.exitIp" class="ml-2 px-1.5 py-0.5 rounded-md border border-line bg-hover text-fg font-mono text-[11px]">

@@ -103,70 +103,70 @@ function singboxStatusText(worker: WorkerInfo): string {
           </button>
           <MoreActionsMenu
             trigger-class="h-8 w-8 border-line"
-            menu-width-class="w-40"
+            menu-width-class="w-44"
             aria-label="主机更多操作"
           >
             <template #menu="{ close }">
               <button
                 type="button"
-                class="w-full px-3 py-2 rounded text-left text-xs flex items-center gap-2 text-fg-muted hover:bg-hover hover:text-fg transition-colors disabled:opacity-40"
+                class="more-menu-item"
                 :disabled="!worker.online || commandBusy"
                 @click="
                   close();
                   emit('restart', 'restart_xray');
                 "
               >
-                <RotateCcw class="h-3.5 w-3.5 shrink-0" />
+                <RotateCcw />
                 重启 Xray
               </button>
               <button
                 v-if="worker.singboxRunning || worker.singboxInstalled"
                 type="button"
-                class="w-full px-3 py-2 rounded text-left text-xs flex items-center gap-2 text-fg-muted hover:bg-hover hover:text-fg transition-colors disabled:opacity-40"
+                class="more-menu-item"
                 :disabled="!worker.online || commandBusy"
                 @click="
                   close();
                   emit('restart', 'restart_singbox');
                 "
               >
-                <RotateCcw class="h-3.5 w-3.5 shrink-0" />
+                <RotateCcw />
                 重启 sing-box
               </button>
               <button
                 type="button"
-                class="w-full px-3 py-2 rounded text-left text-xs flex items-center gap-2 text-fg-muted hover:bg-hover hover:text-fg transition-colors disabled:opacity-40"
+                class="more-menu-item"
                 :disabled="!worker.online || commandBusy"
                 @click="
                   close();
                   emit('upgrade');
                 "
               >
-                <Download class="h-3.5 w-3.5 shrink-0" />
+                <Download />
                 升级维护
               </button>
               <button
                 type="button"
-                class="w-full px-3 py-2 rounded text-left text-xs flex items-center gap-2 text-fg-muted hover:bg-hover hover:text-fg transition-colors"
+                class="more-menu-item"
                 @click="
                   close();
                   emit('preview');
                 "
               >
-                <Code2 class="h-3.5 w-3.5 shrink-0" />
+                <Code2 />
                 预览配置
               </button>
               <template v-if="!worker.online">
-                <div class="my-1 border-t border-line" />
+                <div class="more-menu-separator" />
                 <button
                   type="button"
-                  class="w-full px-3 py-2 rounded text-left text-xs flex items-center gap-2 text-status-danger hover:bg-status-danger-bg transition-colors disabled:opacity-40"
+                  class="more-menu-item more-menu-item-destructive"
                   :disabled="commandBusy"
                   @click="
                     close();
                     emit('delete');
                   "
                 >
-                  <Trash2 class="h-3.5 w-3.5 shrink-0" />
+                  <Trash2 />
                   移除主机
                 </button>
               </template>

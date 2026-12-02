@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue';
 import type { ProfileConfig } from '@/core/types.js';
-import { Plus, Search, X } from '@lucide/vue';
+import { Loader2, Plus, Search, X } from '@lucide/vue';
 import draggable from 'vuedraggable';
 import ProfileCard from '@/components/profiles/ProfileCard.vue';
 import BulkOperations from '@/components/nodes/ManualNodePanel/BulkOperations.vue';
@@ -246,11 +246,11 @@ const draggableProfiles = computed({
               <Plus class="h-3.5 w-3.5 shrink-0" stroke-width="2" />
               {{ t('actions.add') }}
             </button>
-            <MoreActionsMenu :teleport-to-body="true" menu-width-class="w-36">
+            <MoreActionsMenu :teleport-to-body="true" menu-width-class="w-44">
               <template #menu="{ close }">
                 <button
-                  :class="isSelectionMode ? 'text-fg font-semibold' : ''"
-                  class="w-full text-left px-3 py-2 rounded text-xs text-fg-muted hover:bg-hover hover:text-fg font-medium transition-colors"
+                  :class="isSelectionMode ? 'font-semibold' : ''"
+                  class="more-menu-item"
                   data-testid="profile-bulk-actions-toggle"
                   type="button"
                   @click="
@@ -262,7 +262,7 @@ const draggableProfiles = computed({
                 </button>
                 <button
                   :disabled="profiles.length === 0"
-                  class="w-full text-left px-3 py-2 rounded text-xs text-fg-muted hover:bg-hover hover:text-fg disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  class="more-menu-item"
                   data-testid="export-profiles-btn"
                   type="button"
                   @click="
@@ -274,7 +274,7 @@ const draggableProfiles = computed({
                 </button>
                 <button
                   :disabled="profiles.length === 0"
-                  class="w-full text-left px-3 py-2 rounded text-xs text-fg-muted hover:bg-hover hover:text-fg disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  class="more-menu-item"
                   data-testid="batch-rename-profiles-btn"
                   type="button"
                   @click="
@@ -284,9 +284,9 @@ const draggableProfiles = computed({
                 >
                   {{ t('actions.batchRename') }}
                 </button>
-                <div class="my-1 border-t border-line"></div>
+                <div class="more-menu-separator"></div>
                 <button
-                  class="w-full text-left px-3 py-2 rounded text-xs text-fg-muted hover:bg-hover hover:text-fg transition-colors"
+                  class="more-menu-item"
                   @click="
                     handleToggleSort();
                     close();
@@ -296,7 +296,7 @@ const draggableProfiles = computed({
                 </button>
                 <button
                   v-if="availableTags.length > 0"
-                  class="w-full text-left px-3 py-2 rounded text-xs text-fg-muted hover:bg-hover hover:text-fg transition-colors"
+                  class="more-menu-item"
                   data-testid="manage-profile-tags"
                   type="button"
                   @click="
@@ -306,9 +306,9 @@ const draggableProfiles = computed({
                 >
                   {{ t('actions.manageTags') }}
                 </button>
-                <div class="my-1 border-t border-line"></div>
+                <div class="more-menu-separator"></div>
                 <button
-                  class="w-full text-left px-3 py-2 rounded text-xs text-red-400 hover:bg-red-500/15 hover:text-red-400 transition-colors"
+                  class="more-menu-item more-menu-item-destructive"
                   @click="
                     handleDeleteAll();
                     close();
@@ -461,6 +461,14 @@ const draggableProfiles = computed({
         @change-page="handleChangePage"
         @update:items-per-page="emit('update:itemsPerPage', $event)"
       />
+    </div>
+    <div
+      v-else-if="dataStore.isLoading"
+      data-testid="profile-panel-initial-loading"
+      class="rounded-md border border-line bg-surface px-6 py-12 text-center text-xs text-fg-muted"
+    >
+      <Loader2 class="mx-auto mb-2 h-5 w-5 animate-spin text-fg-muted" />
+      <span>{{ t('common.loading') }}</span>
     </div>
     <div v-else class="rounded-md border border-line bg-surface py-2">
       <EmptyState

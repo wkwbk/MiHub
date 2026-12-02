@@ -256,8 +256,8 @@ async function copyAllLinks(user: UserSpec) {
 <template>
   <div class="space-y-3">
     <!-- Top Filter + Action Bar -->
-    <div class="flex flex-wrap items-center justify-between gap-2.5">
-      <div class="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+    <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5" data-testid="user-toolbar">
+      <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 sm:flex-1 sm:min-w-0">
         <div class="relative w-full sm:w-60">
           <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
@@ -267,47 +267,49 @@ async function copyAllLinks(user: UserSpec) {
             class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
           />
         </div>
-        <div class="w-32 shrink-0">
-          <Select
-            :model-value="statusFilter"
-            @update:model-value="(val) => { statusFilter = String(val) as typeof statusFilter; }"
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="min-w-0 flex-1 sm:flex-none sm:w-32 sm:shrink-0">
+            <Select
+              :model-value="statusFilter"
+              @update:model-value="(val) => { statusFilter = String(val) as typeof statusFilter; }"
+            >
+              <SelectTrigger aria-label="按用户状态筛选" size="sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem v-for="opt in STATUS_FILTER_OPTIONS" :key="opt.value" :value="opt.value">
+                  {{ opt.label }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div
+            v-if="filterInboundId"
+            class="inline-flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-md border border-line-strong bg-inset px-2.5 text-xs text-fg"
           >
-            <SelectTrigger aria-label="按用户状态筛选" size="sm">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem v-for="opt in STATUS_FILTER_OPTIONS" :key="opt.value" :value="opt.value">
-                {{ opt.label }}
-              </SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <div
-          v-if="filterInboundId"
-          class="inline-flex h-8 items-center gap-1.5 rounded-md border border-line-strong bg-inset px-2.5 text-xs text-fg"
-        >
-          <span class="text-fg-muted">入站筛选:</span>
-          <span class="font-medium">
-            {{
-              activeFilterInbound
-                ? `${workerNameById(activeFilterInbound.workerId)} / ${activeFilterInbound.remark}`
-                : filterInboundId
-            }}
-          </span>
-          <button
-            type="button"
-            class="text-fg-muted hover:text-fg transition-colors"
-            aria-label="清除入站筛选"
-            @click="emit('clear-inbound-filter')"
-          >
-            <X class="h-3.5 w-3.5" />
-          </button>
+            <span class="text-fg-muted shrink-0">入站筛选:</span>
+            <span class="font-medium truncate">
+              {{
+                activeFilterInbound
+                  ? `${workerNameById(activeFilterInbound.workerId)} / ${activeFilterInbound.remark}`
+                  : filterInboundId
+              }}
+            </span>
+            <button
+              type="button"
+              class="text-fg-muted hover:text-fg transition-colors shrink-0"
+              aria-label="清除入站筛选"
+              @click="emit('clear-inbound-filter')"
+            >
+              <X class="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
       </div>
 
       <button
         type="button"
-        class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
+        class="inline-flex h-8 px-3 w-full sm:w-auto sm:shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
         @click="emit('create')"
       >
         <Plus class="h-3.5 w-3.5" />
@@ -596,42 +598,42 @@ async function copyAllLinks(user: UserSpec) {
                     </button>
                     <MoreActionsMenu
                       trigger-class="h-7 w-7 border-line"
-                      menu-width-class="w-36"
+                      menu-width-class="w-44"
                       :aria-label="`用户 ${u.email} 更多操作`"
                     >
                       <template #menu="{ close }">
                         <button
                           type="button"
-                          class="w-full px-3 py-2 rounded text-left text-xs flex items-center gap-2 text-fg-muted hover:bg-hover hover:text-fg transition-colors"
+                          class="more-menu-item"
                           @click="
                             close();
                             copyAllLinks(u);
                           "
                         >
-                          <Copy class="h-3.5 w-3.5 shrink-0" />
+                          <Copy />
                           复制全部链接
                         </button>
                         <button
                           type="button"
-                          class="w-full px-3 py-2 rounded text-left text-xs flex items-center gap-2 text-fg-muted hover:bg-hover hover:text-fg transition-colors"
+                          class="more-menu-item"
                           @click="
                             close();
                             resetUserTraffic(u);
                           "
                         >
-                          <RotateCcw class="h-3.5 w-3.5 shrink-0" />
+                          <RotateCcw />
                           重置用户流量
                         </button>
-                        <div class="my-1 border-t border-line" />
+                        <div class="more-menu-separator" />
                         <button
                           type="button"
-                          class="w-full px-3 py-2 rounded text-left text-xs flex items-center gap-2 text-status-danger hover:bg-status-danger-bg transition-colors"
+                          class="more-menu-item more-menu-item-destructive"
                           @click="
                             close();
                             deleteUser(u);
                           "
                         >
-                          <Trash2 class="h-3.5 w-3.5 shrink-0" />
+                          <Trash2 />
                           删除用户
                         </button>
                       </template>

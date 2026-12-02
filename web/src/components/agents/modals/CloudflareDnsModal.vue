@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
-import { Cloud, Globe, KeyRound, Plus, RefreshCw, Send, ShieldCheck, Trash2 } from '@lucide/vue';
+import { useRouter } from 'vue-router';
+import { Cloud, Globe, Loader2, Plus, RefreshCw, Send, ShieldCheck } from '@lucide/vue';
 import { request } from '@/lib/http.js';
 import {
   Dialog,
@@ -22,7 +23,7 @@ const props = withDefaults(
     show: boolean;
     workers: WorkerInfo[];
     hideIp?: boolean;
-    initialTab?: 'dns' | 'certs' | 'credentials';
+    initialTab?: 'dns' | 'certs';
   }>(),
   {
     hideIp: false,
@@ -36,13 +37,15 @@ const emit = defineEmits<{
   flash: [message: string, isError?: boolean];
 }>();
 
-type ModalTab = 'dns' | 'certs' | 'credentials';
+const router = useRouter();
+type ModalTab = 'dns' | 'certs';
 
 const activeTab = ref<ModalTab>('dns');
 const hasCfToken = ref(false);
-const cfTokenInput = ref('');
-const savingToken = ref(false);
 const loadingInitial = ref(false);
+const statusLoaded = ref(false);
+const certsLoaded = ref(false);
+let loadSeq = 0;
 
 const zones = ref<CloudflareZone[]>([]);
 const selectedZoneId = ref('');
@@ -129,21 +132,26 @@ function getDaysBadgeClass(daysLeft: number): string {
   return 'bg-status-success-bg text-status-success border border-status-success-border';
 }
 
-async function loadCloudflareStatus(): Promise<boolean> {
+async function loadCloudflareStatus(seq: number = loadSeq): Promise<boolean> {
   try {
     const res = await request<{ success: boolean; hasToken: boolean }>('/api/agent/cloudflare/config');
+    if (seq !== loadSeq) return false;
     hasCfToken.value = Boolean(res.hasToken);
     return hasCfToken.value;
   } catch {
+    if (seq !== loadSeq) return false;
     hasCfToken.value = false;
     return false;
   }
 }
 
-async function loadZones() {
+async function loadZones(seq?: number) {
+  const targetSeq = typeof seq === 'number' ? seq : loadSeq;
   if (!hasCfToken.value) {
-    zones.value = [];
-    records.value = [];
+    if (targetSeq === loadSeq) {
+      zones.value = [];
+      records.value = [];
+    }
     return;
   }
   loadingZones.value = true;
@@ -151,25 +159,33 @@ async function loadZones() {
     const res = await request<{ success: boolean; zones?: CloudflareZone[]; error?: string }>(
       '/api/agent/cloudflare/zones',
     );
+    if (targetSeq !== loadSeq) return;
     zones.value = Array.isArray(res.zones) ? res.zones : [];
     if (zones.value.length > 0 && !zones.value.some((z) => z.id === selectedZoneId.value)) {
       selectedZoneId.value = zones.value[0].id;
     }
     if (selectedZoneId.value) {
-      await loadRecords(selectedZoneId.value);
+      await loadRecords(selectedZoneId.value, targetSeq);
     } else {
       records.value = [];
     }
   } catch (err) {
-    emit('flash', err instanceof Error ? err.message : String(err), true);
+    if (targetSeq === loadSeq) {
+      emit('flash', err instanceof Error ? err.message : String(err), true);
+    }
   } finally {
-    loadingZones.value = false;
+    if (targetSeq === loadSeq) {
+      loadingZones.value = false;
+    }
   }
 }
 
-async function loadRecords(zoneId: string) {
+async function loadRecords(zoneId: string, seq?: number) {
+  const targetSeq = typeof seq === 'number' ? seq : loadSeq;
   if (!zoneId || !hasCfToken.value) {
-    records.value = [];
+    if (targetSeq === loadSeq) {
+      records.value = [];
+    }
     return;
   }
   loadingRecords.value = true;
@@ -177,40 +193,65 @@ async function loadRecords(zoneId: string) {
     const res = await request<{ success: boolean; records?: CloudflareDnsRecord[]; error?: string }>(
       `/api/agent/cloudflare/zones/${encodeURIComponent(zoneId)}/dns`,
     );
+    if (targetSeq !== loadSeq) return;
     records.value = Array.isArray(res.records) ? res.records : [];
   } catch (err) {
-    emit('flash', err instanceof Error ? err.message : String(err), true);
+    if (targetSeq === loadSeq) {
+      emit('flash', err instanceof Error ? err.message : String(err), true);
+    }
   } finally {
-    loadingRecords.value = false;
+    if (targetSeq === loadSeq) {
+      loadingRecords.value = false;
+    }
   }
 }
 
-async function loadMasterCerts() {
+async function loadMasterCerts(seq?: number) {
+  const targetSeq = typeof seq === 'number' ? seq : loadSeq;
   loadingCerts.value = true;
   try {
     const res = await request<{ success: boolean; certs?: ManagedCertInfo[] }>('/api/agent/certs');
+    if (targetSeq !== loadSeq) return;
     certs.value = Array.isArray(res.certs) ? res.certs : [];
   } catch (err) {
-    emit('flash', err instanceof Error ? err.message : String(err), true);
+    if (targetSeq === loadSeq) {
+      emit('flash', err instanceof Error ? err.message : String(err), true);
+    }
   } finally {
-    loadingCerts.value = false;
+    if (targetSeq === loadSeq) {
+      certsLoaded.value = true;
+      loadingCerts.value = false;
+    }
   }
 }
 
 async function initModal() {
+  const seq = ++loadSeq;
   activeTab.value = props.initialTab || 'dns';
   if (!bindWorkerId.value && props.workers.length > 0) {
     bindWorkerId.value = props.workers[0].id;
   }
   loadingInitial.value = true;
+  statusLoaded.value = false;
+  certsLoaded.value = false;
+  hasCfToken.value = false;
+  loadingZones.value = false;
+  loadingRecords.value = false;
+  zones.value = [];
+  records.value = [];
+  selectedZoneId.value = '';
+  certs.value = [];
   try {
-    const configured = await loadCloudflareStatus();
-    if (!configured && props.initialTab === 'dns') {
-      activeTab.value = 'credentials';
+    const [configured] = await Promise.all([loadCloudflareStatus(seq), loadMasterCerts(seq)]);
+    if (seq !== loadSeq) return;
+    statusLoaded.value = true;
+    if (configured) {
+      void loadZones(seq);
     }
-    await Promise.all([configured ? loadZones() : Promise.resolve(), loadMasterCerts()]);
   } finally {
-    loadingInitial.value = false;
+    if (seq === loadSeq) {
+      loadingInitial.value = false;
+    }
   }
 }
 
@@ -220,63 +261,36 @@ watch(
     if (open) {
       void initModal();
     } else {
+      loadSeq += 1;
+      loadingInitial.value = false;
+      statusLoaded.value = false;
+      certsLoaded.value = false;
+      hasCfToken.value = false;
+      loadingZones.value = false;
+      loadingRecords.value = false;
+      loadingCerts.value = false;
       showRecordForm.value = false;
       editingRecordId.value = '';
       pushTargetDomain.value = '';
+      zones.value = [];
+      records.value = [];
+      selectedZoneId.value = '';
+      certs.value = [];
     }
   },
+  { immediate: true },
 );
 
-watch(selectedZoneId, (newId, oldId) => {
-  if (props.show && newId && newId !== oldId) {
-    void loadRecords(newId);
-  }
-});
-
-async function saveCloudflareToken() {
-  const token = cfTokenInput.value.trim();
-  if (!token) {
-    emit('flash', '请输入 Cloudflare API Token', true);
-    return;
-  }
-  savingToken.value = true;
-  try {
-    const res = await request<{ success: boolean; hasToken: boolean; error?: string }>(
-      '/api/agent/cloudflare/config',
-      { method: 'POST', body: JSON.stringify({ token }) },
-    );
-    if (!res.success) {
-      emit('flash', res.error || 'Token 校验失败', true);
-      return;
-    }
-    hasCfToken.value = Boolean(res.hasToken);
-    cfTokenInput.value = '';
-    emit('flash', 'Cloudflare API Token 校验成功并已安全保存至 Master Agent');
-    await loadZones();
-  } catch (err) {
-    emit('flash', err instanceof Error ? err.message : String(err), true);
-  } finally {
-    savingToken.value = false;
-  }
+function handleZoneSelect(zoneId: string) {
+  if (!zoneId || zoneId === selectedZoneId.value) return;
+  selectedZoneId.value = zoneId;
+  records.value = [];
+  void loadRecords(zoneId);
 }
 
-async function clearCloudflareToken() {
-  savingToken.value = true;
-  try {
-    await request('/api/agent/cloudflare/config', {
-      method: 'POST',
-      body: JSON.stringify({ clear: true }),
-    });
-    hasCfToken.value = false;
-    zones.value = [];
-    records.value = [];
-    selectedZoneId.value = '';
-    emit('flash', '已清除 Master Agent 本地保存的 Cloudflare Token');
-  } catch (err) {
-    emit('flash', err instanceof Error ? err.message : String(err), true);
-  } finally {
-    savingToken.value = false;
-  }
+function goToCloudflareSettings() {
+  emit('update:show', false);
+  void router.push({ path: '/dashboard/settings', query: { tab: 'service', focus: 'cloudflare' } });
 }
 
 async function quickBindWorkerDns() {
@@ -532,6 +546,14 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
             </div>
           </div>
           <span
+            v-if="loadingInitial || !statusLoaded"
+            class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] border bg-hover text-fg-muted border-line"
+          >
+            <Loader2 class="h-3 w-3 animate-spin" />
+            检测凭据中...
+          </span>
+          <span
+            v-else
             class="px-2 py-0.5 rounded-md text-[11px] border"
             :class="
               hasCfToken
@@ -555,40 +577,45 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
             </TabsTrigger>
             <TabsTrigger value="certs" variant="modal">
               <ShieldCheck class="h-3.5 w-3.5" />
-              DNS-01 证书 ({{ certs.length }})
-            </TabsTrigger>
-            <TabsTrigger value="credentials" variant="modal">
-              <KeyRound class="h-3.5 w-3.5" />
-              CF 凭据设置
+              DNS-01 证书{{ certsLoaded ? ` (${certs.length})` : '' }}
             </TabsTrigger>
           </TabsList>
         </Tabs>
 
+        <div
+          v-if="loadingInitial || !statusLoaded"
+          data-testid="cf-modal-loading"
+          class="modal-section-card rounded-md p-8 flex flex-col items-center justify-center gap-2 text-fg-muted"
+        >
+          <Loader2 class="h-5 w-5 animate-spin" />
+          <span>正在检测 Cloudflare 凭据与证书状态...</span>
+        </div>
+
         <!-- TAB 1: DNS Management -->
-        <div v-if="activeTab === 'dns'" class="space-y-4">
+        <div v-else-if="activeTab === 'dns'" class="space-y-4">
           <div
-            v-if="!hasCfToken && !loadingInitial"
+            v-if="!hasCfToken"
             class="modal-section-card rounded-md p-3.5 flex flex-wrap items-center justify-between gap-3"
           >
-            <span class="text-fg-muted">尚未配置 Cloudflare API Token，请先完成凭据校验与保存。</span>
+            <span class="text-fg-muted">尚未配置 Cloudflare API Token，请先前往「设置 → 服务集成」完成凭据配置。</span>
             <button
               type="button"
               class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
-              @click="activeTab = 'credentials'"
+              @click="goToCloudflareSettings"
             >
-              前往配置 CF 凭据
+              前往设置配置 CF 凭据
             </button>
           </div>
 
           <template v-else>
             <!-- Zone Selector Toolbar -->
             <div class="flex flex-wrap items-center justify-between gap-2.5">
-              <div class="flex items-center gap-2 flex-1 min-w-[220px] max-w-md">
+              <div class="flex items-center gap-2 w-full sm:flex-1 sm:min-w-[220px] sm:max-w-md">
                 <span class="text-fg-muted shrink-0">域名 Zone</span>
                 <Select
                   :model-value="selectedZoneId || undefined"
                   :disabled="loadingZones || zones.length === 0"
-                  @update:model-value="(val) => { selectedZoneId = String(val ?? ''); }"
+                  @update:model-value="(val) => handleZoneSelect(String(val ?? ''))"
                 >
                   <SelectTrigger size="sm">
                     <SelectValue />
@@ -605,7 +632,7 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
                   type="button"
                   class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
                   :disabled="loadingZones || loadingRecords"
-                  @click="loadZones"
+                  @click="loadZones()"
                 >
                   <RefreshCw class="h-3.5 w-3.5" :class="loadingZones || loadingRecords ? 'animate-spin' : ''" />
                   刷新记录
@@ -651,7 +678,7 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
                     placeholder="前缀如 us1（留空为根域名 @）"
                     class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
                   />
-                  <span v-if="selectedZone" class="text-[11px] font-mono text-fg-muted shrink-0">
+                  <span v-if="selectedZone" class="text-[11px] font-mono text-fg-muted max-w-[45%] truncate shrink-0">
                     .{{ selectedZone.name }}
                   </span>
                 </div>
@@ -674,7 +701,7 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
 
             <!-- Add / Edit Record Form -->
             <div v-if="showRecordForm" class="modal-section-card rounded-md p-3.5 space-y-3">
-              <div class="flex items-center justify-between">
+              <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="font-semibold text-fg">{{ editingRecordId ? '编辑 DNS 记录' : '新增 DNS 记录' }}</span>
                 <button
                   type="button"
@@ -740,7 +767,7 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
             <!-- DNS Records Table -->
             <div class="modal-section-card rounded-md overflow-hidden">
               <div class="overflow-x-auto">
-                <div v-if="loadingRecords && records.length === 0" class="p-4 text-fg-muted">
+                <div v-if="(loadingZones || loadingRecords) && records.length === 0" class="p-4 text-fg-muted">
                   正在拉取 Cloudflare DNS 记录...
                 </div>
                 <div v-else-if="records.length === 0" class="p-4 text-fg-muted">
@@ -806,7 +833,7 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
         </div>
 
         <!-- TAB 2: DNS-01 Certificates -->
-        <div v-else-if="activeTab === 'certs'" class="space-y-4">
+        <div v-else class="space-y-4">
           <div class="modal-section-card rounded-md p-3.5 space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="font-semibold text-fg">一键签发 ACME DNS-01 证书（支持泛域名）</span>
@@ -834,26 +861,37 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
                 {{ issuingCert ? '签发中（约 20s）...' : '一键签发 DNS-01 证书' }}
               </button>
             </div>
-            <div v-if="!hasCfToken" class="callout-warning">
-              请先在「CF 凭据设置」中保存有效的 Cloudflare API Token，再签发 DNS-01 证书。
+            <div v-if="!hasCfToken" class="callout-warning flex flex-wrap items-center justify-between gap-2">
+              <span>尚未配置 Cloudflare API Token，请先在「设置 → 服务集成」中保存有效凭据，再签发 DNS-01 证书。</span>
+              <button
+                type="button"
+                class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line-strong bg-surface text-xs font-semibold text-fg hover:bg-hover transition-colors"
+                @click="goToCloudflareSettings"
+              >
+                前往设置配置 CF 凭据
+              </button>
             </div>
           </div>
 
           <div class="space-y-2">
-            <div class="flex items-center justify-between">
+            <div class="flex flex-wrap items-center justify-between gap-2">
               <h4 class="font-semibold text-fg">Master 托管证书列表（自动每 12h 巡检续期并重新分发）</h4>
               <button
                 type="button"
                 class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
                 :disabled="loadingCerts"
-                @click="loadMasterCerts"
+                @click="loadMasterCerts()"
               >
                 <RefreshCw class="h-3 w-3" :class="loadingCerts ? 'animate-spin' : ''" />
                 刷新
               </button>
             </div>
 
-            <div v-if="certs.length === 0" class="modal-section-card rounded-md p-4 text-fg-muted">
+            <div v-if="(loadingCerts || !certsLoaded) && certs.length === 0" class="modal-section-card rounded-md p-4 text-fg-muted">
+              正在加载 Master 托管证书列表...
+            </div>
+
+            <div v-else-if="certs.length === 0" class="modal-section-card rounded-md p-4 text-fg-muted">
               暂无 Master 集中签发的 DNS-01 证书。签发后可一键推送到任意节点（写入 <code class="px-1 py-0.5 rounded bg-hover">./certs/</code> 并热重载）。
             </div>
 
@@ -933,57 +971,6 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
                   </div>
                 </div>
               </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- TAB 3: Cloudflare Credentials -->
-        <div v-else class="space-y-4">
-          <div class="modal-section-card rounded-md p-3.5 space-y-2">
-            <h4 class="font-semibold text-fg">安全与最小权限说明</h4>
-            <ul class="list-disc pl-4 space-y-1 text-fg-muted">
-              <li>
-                请在 Cloudflare 控制台创建自定义 API Token，仅授予
-                <code class="px-1 py-0.5 rounded bg-hover text-fg">Zone:Read</code> +
-                <code class="px-1 py-0.5 rounded bg-hover text-fg">DNS:Edit</code> 权限。
-              </li>
-              <li>
-                该 Token 仅保存在 Master Agent 本地状态文件中，绝不下发至边缘 Worker，也不存储在 MiHub 数据库或浏览器端，且保存后永不回显明文。
-              </li>
-            </ul>
-          </div>
-
-          <div class="space-y-3">
-            <label class="block space-y-1">
-              <span class="text-fg-muted">Cloudflare API Token</span>
-              <input
-                v-model="cfTokenInput"
-                type="password"
-                autocomplete="off"
-                :placeholder="hasCfToken ? '已保存有效 Token（如需更换请重新输入，留空不回显）' : '粘贴具有 Zone:Read + DNS:Edit 权限的 API Token'"
-                class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
-              />
-            </label>
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <button
-                v-if="hasCfToken"
-                type="button"
-                class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-status-danger-border bg-transparent text-xs font-medium text-status-danger hover:bg-status-danger-bg transition-colors disabled:opacity-50"
-                :disabled="savingToken"
-                @click="clearCloudflareToken"
-              >
-                <Trash2 class="h-3.5 w-3.5" />
-                清除已保存凭据
-              </button>
-              <span v-else />
-              <button
-                type="button"
-                class="inline-flex h-8 px-4 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-50"
-                :disabled="savingToken"
-                @click="saveCloudflareToken"
-              >
-                {{ savingToken ? '校验并保存中...' : '测试并保存' }}
-              </button>
             </div>
           </div>
         </div>

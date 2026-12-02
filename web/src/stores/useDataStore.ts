@@ -289,6 +289,7 @@ export const useDataStore = defineStore('data', () => {
   const lastUpdated = ref<Date | null>(null);
   const hasDataLoaded = computed(() => !!lastUpdated.value);
   const hasLoadedRuleTemplates = ref(false);
+  const isLoadingRuleTemplates = ref(false);
   let ruleTemplatesInFlight: Promise<RuleTemplateItem[]> | null = null;
   const isMutating = computed(() => editorStore.isMutating);
 
@@ -932,10 +933,15 @@ export const useDataStore = defineStore('data', () => {
   }
 
   async function fetchRuleTemplates(options: { force?: boolean } = {}): Promise<RuleTemplateItem[]> {
-    const list = await fetchRuleTemplatesWithQueryClient(resolvePiniaQueryClient(), options);
-    ruleTemplates.value = list;
-    hasLoadedRuleTemplates.value = true;
-    return list;
+    isLoadingRuleTemplates.value = true;
+    try {
+      const list = await fetchRuleTemplatesWithQueryClient(resolvePiniaQueryClient(), options);
+      ruleTemplates.value = list;
+      hasLoadedRuleTemplates.value = true;
+      return list;
+    } finally {
+      isLoadingRuleTemplates.value = false;
+    }
   }
 
   async function ensureRuleTemplatesLoaded(options: { force?: boolean } = {}): Promise<RuleTemplateItem[]> {
@@ -979,6 +985,7 @@ export const useDataStore = defineStore('data', () => {
   function clearCachedData(): void {
     ruleTemplates.value = [];
     hasLoadedRuleTemplates.value = false;
+    isLoadingRuleTemplates.value = false;
     ruleTemplatesInFlight = null;
     clearAppDataQueryCache(resolvePiniaQueryClient());
   }
@@ -1028,6 +1035,7 @@ export const useDataStore = defineStore('data', () => {
     lastUpdated,
     hasDataLoaded,
     hasLoadedRuleTemplates,
+    isLoadingRuleTemplates,
 
     activeSubscriptions,
     activeProfiles,

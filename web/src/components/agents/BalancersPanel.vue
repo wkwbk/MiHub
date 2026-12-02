@@ -116,8 +116,8 @@ async function deleteBalancer(b: BalancerSpec) {
     <!-- Observatory Settings Card -->
     <div class="rounded-md border border-line bg-elevated-card p-3.5 space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-2">
-          <Activity class="h-4 w-4 text-fg-muted" />
+        <div class="flex items-start sm:items-center gap-2 min-w-0">
+          <Activity class="h-4 w-4 text-fg-muted shrink-0 mt-0.5 sm:mt-0" />
           <div>
             <div class="font-semibold text-fg">Xray Observatory 健康观测器</div>
             <div class="text-[11px] text-fg-muted">
@@ -125,7 +125,7 @@ async function deleteBalancer(b: BalancerSpec) {
             </div>
           </div>
         </div>
-        <div class="flex items-center gap-3">
+        <div class="flex flex-wrap items-center justify-between sm:justify-end gap-3 w-full sm:w-auto">
           <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
             <Switch v-model="obsForm.enabled" />
             <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">全局启用 Observatory</span>
@@ -164,13 +164,13 @@ async function deleteBalancer(b: BalancerSpec) {
     </div>
 
     <!-- Balancers Header -->
-    <div class="flex items-center justify-between gap-2">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
       <div class="text-fg-muted">
         在路由规则的目标出站中选择 <code class="px-1 rounded bg-hover">balancer:&lt;tag&gt;</code> 即可将流量按策略分发到多个出站。
       </div>
       <button
         type="button"
-        class="inline-flex h-8 px-3 items-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
+        class="inline-flex h-8 px-3 w-full sm:w-auto justify-center shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
         @click="emit('create')"
       >
         <Plus class="h-3.5 w-3.5" />

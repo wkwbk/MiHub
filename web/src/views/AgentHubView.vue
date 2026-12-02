@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { Activity, Bell, Download, Globe, Globe2, Layers, Loader2, MoreHorizontal, Network, RefreshCw, Route, Server, Upload, Users } from '@lucide/vue';
+import { Activity, Globe, Globe2, Layers, Loader2, MoreHorizontal, Network, RefreshCw, Route, Server, Users } from '@lucide/vue';
 import { request } from '@/lib/http.js';
 import {
   Dialog,
@@ -14,7 +14,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
@@ -41,7 +40,6 @@ import WorkerLogsModal from '@/components/agents/modals/WorkerLogsModal.vue';
 import MasterOpsModals from '@/components/agents/modals/MasterOpsModals.vue';
 import CloudflareDnsModal from '@/components/agents/modals/CloudflareDnsModal.vue';
 import NetDiagModal from '@/components/agents/modals/NetDiagModal.vue';
-import NotifySettingsModal from '@/components/agents/modals/NotifySettingsModal.vue';
 import { HIDE_IP_STORAGE_KEY, formatPublicHost } from '@/components/agents/constants.js';
 import { readRawPreference, writeRawPreference } from '@/utils/local-preference.js';
 import { useToastStore } from '@/stores/useToastStore.js';
@@ -65,7 +63,8 @@ const toastStore = useToastStore();
 const endpoint = ref('http://127.0.0.1:18080');
 const workerToken = ref('');
 const hasToken = ref(false);
-const loadingData = ref(false);
+const loadingData = ref(true);
+const initialLoaded = ref(false);
 
 const health = ref<HealthInfo | null>(null);
 const workers = ref<WorkerInfo[]>([]);
@@ -97,7 +96,6 @@ const mainTabs = computed(() => [
 ]);
 
 // Modals & control state
-const masterOpsRef = ref<InstanceType<typeof MasterOpsModals> | null>(null);
 const diagnosticsModalOpen = ref(false);
 const onboardModalOpen = ref(false);
 const inboundModalOpen = ref(false);
@@ -131,12 +129,11 @@ const deleteWorkerModalOpen = ref(false);
 const deleteTargetWorker = ref<WorkerInfo | null>(null);
 const deletingWorker = ref(false);
 const cloudflareModalOpen = ref(false);
-const cloudflareModalTab = ref<'dns' | 'certs' | 'credentials'>('dns');
+const cloudflareModalTab = ref<'dns' | 'certs'>('dns');
 const netdiagModalOpen = ref(false);
 const netdiagTargetWorker = ref<WorkerInfo | null>(null);
-const notifyModalOpen = ref(false);
 
-function openCloudflareModal(tab: 'dns' | 'certs' | 'credentials' = 'dns') {
+function openCloudflareModal(tab: 'dns' | 'certs' = 'dns') {
   cloudflareModalTab.value = tab;
   cloudflareModalOpen.value = true;
 }
@@ -170,9 +167,7 @@ const anyModalOpen = computed(
     qrModalOpen.value ||
     deleteWorkerModalOpen.value ||
     cloudflareModalOpen.value ||
-    netdiagModalOpen.value ||
-    notifyModalOpen.value ||
-    Boolean(masterOpsRef.value?.importConfirmModalOpen),
+    netdiagModalOpen.value,
 );
 
 const shouldPoll = computed(
@@ -585,8 +580,13 @@ async function confirmDeleteWorker() {
 
 onMounted(async () => {
   document.addEventListener('visibilitychange', handleVisibilityChange);
-  await loadConfig();
-  if (endpoint.value) await refreshAll();
+  try {
+    await loadConfig();
+    if (endpoint.value) await refreshAll();
+  } finally {
+    initialLoaded.value = true;
+    loadingData.value = false;
+  }
 });
 
 onUnmounted(() => {
@@ -605,6 +605,15 @@ onUnmounted(() => {
       <div class="flex flex-wrap items-center gap-2.5 min-w-0">
         <h1 class="text-lg font-semibold text-fg shrink-0">Agent 主机管理</h1>
         <span
+          v-if="!initialLoaded"
+          data-testid="agent-hub-header-loading"
+          class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] bg-hover text-fg-muted border-line"
+        >
+          <Loader2 class="h-3 w-3 animate-spin shrink-0" />
+          连接 Master 中...
+        </span>
+        <span
+          v-else
           class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px]"
           :class="health?.success ? 'bg-status-success-bg text-status-success border-status-success-border' : 'bg-hover text-fg-muted border-line'"
         >
@@ -629,21 +638,6 @@ onUnmounted(() => {
       </div>
 
       <div class="flex flex-wrap items-center gap-2 shrink-0">
-        <button
-          type="button"
-          class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
-          @click="openCloudflareModal('dns')"
-        >
-          <Globe class="h-3.5 w-3.5" /> 域名与证书
-        </button>
-        <button
-          type="button"
-          class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
-          @click="diagnosticsModalOpen = true"
-        >
-          <Activity class="h-3.5 w-3.5" /> 高级诊断
-        </button>
-
         <!-- Combined Live Polling + Refresh Pill -->
         <div class="inline-flex h-8 items-center rounded-md border border-line bg-inset p-0.5 gap-0.5">
           <Tooltip>
@@ -693,25 +687,14 @@ onUnmounted(() => {
               <MoreHorizontal class="h-4 w-4" />
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent class="w-44">
-            <DropdownMenuItem @select="notifyModalOpen = true">
-              <Bell class="h-3.5 w-3.5 shrink-0" />
-              告警通知设置
+          <DropdownMenuContent class="w-40">
+            <DropdownMenuItem @select="openCloudflareModal('dns')">
+              <Globe />
+              域名与证书
             </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              :disabled="masterOpsRef?.exportingState"
-              @select="masterOpsRef?.exportMasterState()"
-            >
-              <Download class="h-3.5 w-3.5 shrink-0" />
-              {{ masterOpsRef?.exportingState ? '导出中...' : '导出状态备份' }}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              :disabled="masterOpsRef?.importingState"
-              @select="masterOpsRef?.triggerImport()"
-            >
-              <Upload class="h-3.5 w-3.5 shrink-0" />
-              导入备份恢复
+            <DropdownMenuItem @select="diagnosticsModalOpen = true">
+              <Activity />
+              高级诊断
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -721,13 +704,13 @@ onUnmounted(() => {
 
     <!-- Top-Level 6-Domain Decoupled Workspace Switcher -->
     <Tabs v-model="activeMainTab">
-      <TabsList variant="surface" class="grid w-full grid-cols-2 sm:grid-cols-6">
+      <TabsList variant="surface" class="grid w-full grid-cols-3 sm:grid-cols-6">
         <TabsTrigger
           v-for="tab in mainTabs"
           :key="tab.id"
           :value="tab.id"
           variant="surface"
-          class="group"
+          class="group px-1.5 sm:px-3 gap-1 sm:gap-2"
         >
           <component :is="tab.icon" class="hidden sm:block h-4 w-4 shrink-0" stroke-width="1.75" />
           <span class="truncate">{{ tab.label }}</span>
@@ -742,10 +725,19 @@ onUnmounted(() => {
 
     <!-- 1. Hosts Workspace -->
     <div v-if="activeMainTab === 'hosts'" class="flex flex-col lg:flex-row gap-4 items-start">
-      <HostSidebar :workers="workers" :selected-worker-id="selectedWorker?.id || ''" :hide-ip="hidePublicIp" @select="selectWorker" @onboard="onboardModalOpen = true" @toggle-hide-ip="toggleHidePublicIp" />
+      <HostSidebar :workers="workers" :selected-worker-id="selectedWorker?.id || ''" :hide-ip="hidePublicIp" :loading="!initialLoaded" @select="selectWorker" @onboard="onboardModalOpen = true" @toggle-hide-ip="toggleHidePublicIp" />
 
       <main class="flex-1 min-w-0 w-full space-y-4">
-        <div v-if="!selectedWorker" class="rounded-md border border-line bg-surface p-8 text-center text-xs text-fg-muted">
+        <div
+          v-if="!initialLoaded && !selectedWorker"
+          data-testid="agent-hub-loading"
+          class="rounded-md border border-line bg-surface p-8 flex flex-col items-center justify-center gap-2 text-xs text-fg-muted"
+        >
+          <Loader2 class="h-5 w-5 animate-spin" />
+          <span>正在加载主机与集群状态...</span>
+        </div>
+
+        <div v-else-if="!selectedWorker" class="rounded-md border border-line bg-surface p-8 text-center text-xs text-fg-muted">
           尚未发现已接入节点，请点击左侧「接入主机」并在目标主机上启动 <code class="px-1 py-0.5 rounded bg-hover">mihub-worker</code>。
         </div>
 
@@ -781,7 +773,7 @@ onUnmounted(() => {
     </div>
 
     <!-- 2. Global Inbounds Table -->
-    <section v-else-if="activeMainTab === 'inbounds'" class="rounded-md border border-line bg-surface p-4 space-y-4">
+    <section v-else-if="activeMainTab === 'inbounds'" class="rounded-md border border-line bg-surface p-3.5 sm:p-4 space-y-4">
       <InboundListTab
         :inbounds="inbounds"
         :workers="workers"
@@ -798,7 +790,7 @@ onUnmounted(() => {
     </section>
 
     <!-- 3. Global Multi-Host Users Workspace -->
-    <section v-else-if="activeMainTab === 'users'" class="rounded-md border border-line bg-surface p-4 space-y-4">
+    <section v-else-if="activeMainTab === 'users'" class="rounded-md border border-line bg-surface p-3.5 sm:p-4 space-y-4">
       <UserListTab
         :users="users"
         :inbounds="inbounds"
@@ -815,7 +807,7 @@ onUnmounted(() => {
     </section>
 
     <!-- 4. External Host Overrides (Endpoints) -->
-    <section v-else-if="activeMainTab === 'endpoints'" class="rounded-md border border-line bg-surface p-4 space-y-4">
+    <section v-else-if="activeMainTab === 'endpoints'" class="rounded-md border border-line bg-surface p-3.5 sm:p-4 space-y-4">
       <HostOverridesTab
         :hosts="hostOverrides"
         :inbounds="inbounds"
@@ -828,7 +820,7 @@ onUnmounted(() => {
     </section>
 
     <!-- 5. Global Reusable Outbounds Library -->
-    <section v-else-if="activeMainTab === 'outbounds'" class="rounded-md border border-line bg-surface p-4 space-y-4">
+    <section v-else-if="activeMainTab === 'outbounds'" class="rounded-md border border-line bg-surface p-3.5 sm:p-4 space-y-4">
       <GlobalOutboundsTab
         :outbounds="globalOutbounds"
         :workers="workers"
@@ -840,7 +832,7 @@ onUnmounted(() => {
     </section>
 
     <!-- 6. Global Routing Profiles, Balancers & Route Tester -->
-    <section v-else class="rounded-md border border-line bg-surface p-4 space-y-4">
+    <section v-else class="rounded-md border border-line bg-surface p-3.5 sm:p-4 space-y-4">
       <RoutingProfilesTab
         :profiles="routingProfiles"
         :workers="workers"
@@ -869,12 +861,9 @@ onUnmounted(() => {
     <OnboardHostModal v-model:show="onboardModalOpen" :endpoint="endpoint" :has-token="hasToken" :temp-token="workerToken" @flash="setFlash" />
     <WorkerLogsModal v-model:logs-show="logsModalOpen" v-model:upgrade-show="upgradeModalOpen" :logs-worker="logsModalWorker" :upgrade-worker="upgradeTargetWorker" :command-busy="Boolean(commandBusyWorker)" @confirm-upgrade="(wk, action, proxy, useMaster) => sendWorkerCommand(wk, action, proxy, useMaster)" @flash="setFlash" />
     <NetDiagModal v-model:show="netdiagModalOpen" :worker="netdiagTargetWorker" @flash="setFlash" />
-    <NotifySettingsModal v-model:show="notifyModalOpen" @flash="setFlash" />
     <MasterOpsModals
-      ref="masterOpsRef"
       v-model:preview-show="configPreviewModalOpen"
       :preview-worker="configPreviewWorker"
-      @refresh="refreshAll"
       @flash="setFlash"
     />
     <QRCodeModal v-model:show="qrModalOpen" :url="qrModalUrl" :title="qrModalTitle" :subscription="false" />

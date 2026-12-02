@@ -88,14 +88,16 @@ describe('dashboard deep-link helpers', () => {
   });
 
   describe('settings focus', () => {
-    it('maps token focus values onto the basic tab', () => {
+    it('maps token and cloudflare focus values onto their target tabs', () => {
       expect(resolveSettingsFocusTab('mytoken')).toBe('basic');
       expect(resolveSettingsFocusTab('profileToken')).toBe('basic');
+      expect(resolveSettingsFocusTab('cloudflare')).toBe('service');
     });
 
     it('resolves anchor ids for the target inputs', () => {
       expect(resolveSettingsFocusAnchor('mytoken')).toBe('setting-mytoken');
       expect(resolveSettingsFocusAnchor('profileToken')).toBe('setting-profileToken');
+      expect(resolveSettingsFocusAnchor('cloudflare')).toBe('setting-agent-cloudflare');
     });
 
     it('returns null for unknown focus values so callers keep defaults', () => {

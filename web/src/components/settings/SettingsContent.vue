@@ -227,6 +227,7 @@ onUnmounted(() => {
         v-if="visitedTabs.has('service')"
         v-show="activeTab === 'service'"
         v-model:settings="settingsModel"
+        :highlighted-focus-id="highlightedFocusId"
       />
       <div v-if="visitedTabs.has('custom-page')" v-show="activeTab === 'custom-page'" class="space-y-4">
         <div class="inline-flex items-center gap-0.5 rounded-md border border-line bg-inset p-0.5">

@@ -23,7 +23,7 @@ const { showToast } = useToastStore();
 const { t } = useI18n();
 
 const messages = ref<GuestbookManageItem[]>([]);
-const loading = ref(false);
+const loading = ref(true);
 const filterStatus = ref('all');
 const replyingId = ref<string | null>(null);
 const replyContent = ref('');
@@ -230,8 +230,8 @@ onMounted(() => {
         </div>
 
         <div v-for="msg in filteredMessages" :key="msg.id" class="py-5 first:pt-4 last:pb-0 transition-colors">
-          <div class="flex items-start justify-between mb-2">
-            <div class="flex items-center gap-2.5">
+          <div class="flex flex-wrap items-start justify-between gap-2 mb-2">
+            <div class="flex flex-wrap items-center gap-2">
               <span class="text-sm font-medium text-fg">{{ msg.nickname || t('settings.guestbookAnonymous') }}</span>
               <span class="text-xs font-mono px-2 py-0.5 rounded-md border border-line bg-transparent text-fg-muted">
                 {{ getTypeLabel(msg.type) }}
@@ -248,7 +248,7 @@ onMounted(() => {
           </div>
 
           <div v-if="msg.reply && replyingId !== msg.id" class="mb-3 pl-4 border-l-2 border-line py-1">
-            <div class="text-xs text-fg-muted font-medium mb-0.5 flex justify-between">
+            <div class="text-xs text-fg-muted font-medium mb-0.5 flex flex-wrap justify-between gap-1">
               <span>{{ t('settings.guestbookAdminReply') }}</span>
               <span class="text-fg-subtle font-mono font-normal">{{ formatDate(msg.replyAt) }}</span>
             </div>
@@ -278,7 +278,7 @@ onMounted(() => {
             </div>
           </div>
 
-          <div class="flex items-center gap-4 text-xs">
+          <div class="flex flex-wrap items-center gap-4 text-xs">
             <button
               v-if="!msg.isVisible"
               class="text-emerald-400 hover:text-emerald-300 font-medium flex items-center gap-1"

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
-import { Plus, Search, Upload, X } from '@lucide/vue';
+import { Loader2, Plus, Search, Upload, X } from '@lucide/vue';
 import draggable from 'vuedraggable';
 import Card from '@/components/subscriptions/Card.vue';
 import BulkOperations from '@/components/nodes/ManualNodePanel/BulkOperations.vue';
@@ -352,11 +352,11 @@ watch(totalPages, (nextTotal) => {
             <Plus class="h-3.5 w-3.5 shrink-0" stroke-width="2" />
             {{ t('actions.add') }}
           </button>
-          <MoreActionsMenu menu-width-class="w-36">
+          <MoreActionsMenu menu-width-class="w-44">
             <template #menu="{ close }">
               <button
-                :class="isSelectionMode ? 'text-fg font-semibold' : ''"
-                class="w-full text-left px-3 py-2 rounded text-xs text-fg-muted hover:bg-hover hover:text-fg font-medium transition-colors"
+                :class="isSelectionMode ? 'font-semibold' : ''"
+                class="more-menu-item"
                 data-testid="subscription-bulk-actions-toggle"
                 type="button"
                 @click="
@@ -368,7 +368,7 @@ watch(totalPages, (nextTotal) => {
               </button>
               <button
                 :disabled="subscriptions.length === 0"
-                class="w-full text-left px-3 py-2 rounded text-xs text-fg-muted hover:bg-hover hover:text-fg disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                class="more-menu-item"
                 data-testid="export-subscriptions-btn"
                 type="button"
                 @click="
@@ -380,7 +380,7 @@ watch(totalPages, (nextTotal) => {
               </button>
               <button
                 :disabled="subscriptions.length === 0"
-                class="w-full text-left px-3 py-2 rounded text-xs text-fg-muted hover:bg-hover hover:text-fg disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                class="more-menu-item"
                 data-testid="batch-rename-subscriptions-btn"
                 type="button"
                 @click="
@@ -390,10 +390,10 @@ watch(totalPages, (nextTotal) => {
               >
                 {{ t('actions.batchRename') }}
               </button>
-              <div class="my-1 border-t border-line"></div>
+              <div class="more-menu-separator"></div>
               <button
                 :disabled="isRefreshing"
-                class="w-full text-left px-3 py-2 rounded text-xs text-fg-muted hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                class="more-menu-item"
                 @click="
                   handleRefreshAll();
                   close?.();
@@ -402,7 +402,7 @@ watch(totalPages, (nextTotal) => {
                 {{ t('actions.refreshAll') }}
               </button>
               <button
-                class="w-full text-left px-3 py-2 rounded text-xs text-fg-muted hover:bg-hover hover:text-fg transition-colors"
+                class="more-menu-item"
                 @click="
                   handleToggleSort();
                   close?.();
@@ -412,7 +412,7 @@ watch(totalPages, (nextTotal) => {
               </button>
               <button
                 v-if="availableTags.length > 0"
-                class="w-full text-left px-3 py-2 rounded text-xs text-fg-muted hover:bg-hover hover:text-fg transition-colors"
+                class="more-menu-item"
                 data-testid="manage-subscription-tags"
                 type="button"
                 @click="
@@ -422,9 +422,9 @@ watch(totalPages, (nextTotal) => {
               >
                 {{ t('actions.manageTags') }}
               </button>
-              <div class="my-1 border-t border-line"></div>
+              <div class="more-menu-separator"></div>
               <button
-                class="w-full text-left px-3 py-2 rounded text-xs text-rose-400 hover:bg-rose-500/10 transition-colors"
+                class="more-menu-item more-menu-item-destructive"
                 @click="
                   handleDeleteAll();
                   close?.();
@@ -612,6 +612,14 @@ watch(totalPages, (nextTotal) => {
           {{ t('tags.clearFilter') }}
         </button>
       </div>
+    </div>
+    <div
+      v-else-if="subscriptions.length === 0 && dataStore.isLoading"
+      data-testid="subscription-panel-initial-loading"
+      class="rounded-md border border-line bg-surface px-6 py-12 text-center text-xs text-fg-muted"
+    >
+      <Loader2 class="mx-auto mb-2 h-5 w-5 animate-spin text-fg-muted" />
+      <span>{{ t('common.loading') }}</span>
     </div>
     <div v-else-if="subscriptions.length === 0" class="rounded-md border border-line bg-surface py-2">
       <EmptyState

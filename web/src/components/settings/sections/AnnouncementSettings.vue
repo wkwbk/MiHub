@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
 import SettingCard from '@/components/settings/SettingCard.vue';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { useI18n } from '@/i18n/index.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
 
@@ -115,7 +116,10 @@ const sanitizedContent = computed(() => {
 
       <!-- 内容 -->
       <div>
-        <label class="block text-xs font-medium text-fg-muted mb-1.5">{{ t('settings.announcementContent') }}</label>
+        <div class="flex items-center gap-1 mb-1.5">
+          <label class="block text-xs font-medium text-fg-muted">{{ t('settings.announcementContent') }}</label>
+          <SettingHelpTip :content="t('settings.announcementHtmlHint')" />
+        </div>
         <div class="relative">
           <Textarea
             :model-value="announcement.content"
@@ -128,9 +132,6 @@ const sanitizedContent = computed(() => {
             {{ t('settings.announcementHtmlSupported') }}
           </div>
         </div>
-        <p class="mt-2 text-xs text-fg-muted leading-relaxed">
-          {{ t('settings.announcementHtmlHint') }}
-        </p>
       </div>
 
       <!-- 选项 -->

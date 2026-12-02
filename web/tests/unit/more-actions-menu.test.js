@@ -91,4 +91,32 @@ describe('MoreActionsMenu component', () => {
 
     expect(document.body.querySelector('[role="menu"]')).toBeNull();
   });
+
+  it('unifies more-actions dropdown menu item typography across subscriptions, profiles, nodes, and agents', async () => {
+    const { readFile } = await import('node:fs/promises');
+    const css = await readFile('src/assets/main.css', 'utf8');
+    expect(css).toMatch(/\.more-menu-item\s*\{[^}]*font-size:\s*0\.875rem;/s);
+    expect(css).toContain('.more-menu-item-destructive');
+
+    const dropdownItemSource = await readFile('src/components/ui/dropdown-menu/DropdownMenuItem.vue', 'utf8');
+    expect(dropdownItemSource).toContain('text-sm');
+
+    const menuSources = await Promise.all([
+      readFile('src/components/subscriptions/SubscriptionPanel.vue', 'utf8'),
+      readFile('src/components/profiles/ProfilePanel.vue', 'utf8'),
+      readFile('src/components/subscriptions/Card.vue', 'utf8'),
+      readFile('src/components/profiles/ProfileCard.vue', 'utf8'),
+      readFile('src/components/agents/HostTelemetryBar.vue', 'utf8'),
+      readFile('src/components/agents/InboundListTab.vue', 'utf8'),
+      readFile('src/components/agents/UserListTab.vue', 'utf8'),
+      readFile('src/components/agents/RoutingProfilesTab.vue', 'utf8'),
+    ]);
+
+    for (const source of menuSources) {
+      const menuBlock = source.match(/<MoreActionsMenu[\s\S]*?<\/MoreActionsMenu>/)?.[0] || '';
+      expect(menuBlock).toContain('more-menu-item');
+      expect(menuBlock).toContain('more-menu-item-destructive');
+      expect(menuBlock).not.toContain('text-xs');
+    }
+  });
 });

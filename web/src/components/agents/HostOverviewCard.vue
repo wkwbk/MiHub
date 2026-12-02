@@ -155,7 +155,7 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
           控制 {{ worker.name }} 的默认出口、IP 优先级与已生效的全局出站/路由策略集
         </p>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
         <button
           type="button"
           class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
@@ -226,11 +226,11 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
       <!-- Compiled Outbounds Summary -->
       <div class="rounded-md border border-line bg-elevated-card p-3.5 space-y-2.5">
-        <div class="flex items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <span class="font-semibold text-fg">当前生效出站 ({{ outbounds.length }})</span>
           <button
             type="button"
-            class="text-[11px] text-fg-muted hover:text-fg hover:underline"
+            class="text-[11px] text-fg-muted hover:text-fg hover:underline whitespace-nowrap shrink-0"
             @click="emit('manage-outbounds')"
           >
             管理全局出站库 →
@@ -255,14 +255,14 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
 
       <!-- Routing Profiles Mount Summary -->
       <div class="rounded-md border border-line bg-elevated-card p-3.5 space-y-2.5">
-        <div class="flex items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <span class="font-semibold text-fg inline-flex items-center gap-1.5">
             <Route class="h-3.5 w-3.5 text-fg-muted" />
             路由策略集 ({{ mountedProfiles.length }}/{{ routingProfiles.length }} 生效)
           </span>
           <button
             type="button"
-            class="text-[11px] text-fg-muted hover:text-fg hover:underline"
+            class="text-[11px] text-fg-muted hover:text-fg hover:underline whitespace-nowrap shrink-0"
             @click="emit('manage-routing')"
           >
             管理全局策略集 →
@@ -276,7 +276,7 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
           <div
             v-for="rp in routingProfiles"
             :key="rp.id"
-            class="flex items-center justify-between gap-2 rounded border border-line/60 bg-inset/40 px-2.5 py-1.5"
+            class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 rounded border border-line/60 bg-inset/40 px-2.5 py-1.5"
           >
             <div class="flex items-center gap-2 min-w-0">
               <span class="font-medium text-fg truncate">{{ rp.name }}</span>

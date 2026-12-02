@@ -7,6 +7,8 @@ import ClientSettings from '@/components/settings/sections/ClientSettings.vue';
 import TransformCard from '@/components/settings/sections/ServiceSettings/TransformCard.vue';
 import RuleTemplateModal from '@/components/modals/RuleTemplateModal.vue';
 import TelegramCard from '@/components/settings/sections/ServiceSettings/TelegramCard.vue';
+import AgentNotifyCard from '@/components/settings/sections/ServiceSettings/AgentNotifyCard.vue';
+import AgentCloudflareCard from '@/components/settings/sections/ServiceSettings/AgentCloudflareCard.vue';
 import SystemSettings from '@/components/settings/sections/SystemSettings.vue';
 import { createI18n } from '@/i18n/index.js';
 
@@ -196,6 +198,18 @@ describe('settings page English translations', () => {
     expect(telegram.text()).toContain('setWebhook link');
     expectNoChineseOrKeys(telegram.text());
 
+    const agentNotify = mount(AgentNotifyCard, englishMountOptions());
+    await flushPromises();
+    expect(agentNotify.text()).toContain('Agent alert notifications');
+    expect(agentNotify.text()).toContain('Save alert settings');
+    expectNoChineseOrKeys(agentNotify.text());
+
+    const agentCloudflare = mount(AgentCloudflareCard, englishMountOptions());
+    await flushPromises();
+    expect(agentCloudflare.text()).toContain('Cloudflare API credentials');
+    expect(agentCloudflare.text()).toContain('Verify & save');
+    expectNoChineseOrKeys(agentCloudflare.text());
+
     const rules = mount(RuleTemplateModal, {
       props: { show: true },
       global: {
@@ -234,6 +248,7 @@ describe('settings page English translations', () => {
     expect(wrapper.text()).toContain('Generate random token');
     expect(wrapper.text()).toContain('Backup and restore');
     expect(wrapper.text()).toContain('Export backup');
+    expect(wrapper.text()).toContain('Export state');
     expectNoChineseOrKeys(wrapper.text());
   });
 });

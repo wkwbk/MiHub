@@ -360,7 +360,7 @@ async function deployTemplates() {
           v-if="hasCertRequiredPreset && form.workerIds.length > 0 && certIssues.length > 0"
           class="rounded-md border border-status-danger-border bg-status-danger-bg px-3 py-2.5 space-y-2"
         >
-          <div class="flex items-start justify-between gap-2">
+          <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5">
             <div class="flex items-start gap-2">
               <AlertTriangle class="h-4 w-4 text-status-danger shrink-0 mt-0.5" />
               <div class="space-y-1">

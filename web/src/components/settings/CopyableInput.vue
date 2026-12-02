@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Copy } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
+import SettingHelpTip from './SettingHelpTip.vue';
 
 withDefaults(
   defineProps<{
@@ -30,7 +31,10 @@ const { t } = useI18n();
 
 <template>
   <div>
-    <label v-if="label" class="block text-xs font-medium text-fg-muted mb-1.5">{{ label }}</label>
+    <div v-if="label || hint" class="flex items-center gap-1 mb-1.5">
+      <label v-if="label" class="block text-xs font-medium text-fg-muted">{{ label }}</label>
+      <SettingHelpTip v-if="hint" :content="hint" />
+    </div>
     <div class="flex rounded-md shadow-none">
       <input
         :aria-label="ariaLabel || label || undefined"
@@ -51,8 +55,5 @@ const { t } = useI18n();
         <Copy v-else class="h-4 w-4" />
       </button>
     </div>
-    <p v-if="hint" class="mt-1.5 text-xs text-fg-muted leading-relaxed">
-      {{ hint }}
-    </p>
   </div>
 </template>

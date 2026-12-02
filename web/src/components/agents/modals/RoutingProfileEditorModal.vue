@@ -333,7 +333,7 @@ async function submitProfile() {
             </div>
 
             <div v-if="!form.applyAllWorkers" class="space-y-2">
-              <div class="flex items-center justify-between">
+              <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="text-fg-muted">选择要挂载此策略集的主机 ({{ form.workerIds.length }}/{{ workers.length }})</span>
                 <div class="flex items-center gap-2">
                   <button type="button" class="text-[11px] text-fg-muted hover:text-fg hover:underline" @click="form.workerIds = workers.map((w) => w.id)">全选</button>
@@ -443,7 +443,8 @@ async function submitProfile() {
           <div v-if="form.rules.length === 0" class="modal-section-card rounded-md p-6 text-center text-fg-muted">
             暂无规则，请通过上方表单添加。
           </div>
-          <div v-else class="modal-section-card rounded-md overflow-hidden max-h-64 overflow-y-auto">
+          <div v-else class="modal-section-card rounded-md overflow-hidden">
+            <div class="max-h-64 overflow-auto">
             <table class="w-full text-left text-xs border-collapse">
               <thead>
                 <tr class="border-b border-line bg-inset/50 text-[11px] text-fg-muted">
@@ -506,6 +507,7 @@ async function submitProfile() {
                 </tr>
               </tbody>
             </table>
+            </div>
           </div>
         </div>
         </div>

@@ -183,8 +183,8 @@ async function submitHost() {
         <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
           <span class="text-fg-muted sm:text-right">启用状态</span>
           <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
-            <Switch v-model="form.enabled" />
-            <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">启用此端点覆写并自动同步到订阅池</span>
+            <Switch v-model="form.enabled" class="shrink-0" />
+            <span class="text-xs sm:text-sm font-medium text-fg-muted">启用此端点覆写并自动同步到订阅池</span>
           </label>
         </div>
 
@@ -336,7 +336,7 @@ async function submitHost() {
         </div>
 
         <div class="border-t border-line pt-3 space-y-2">
-          <div class="flex items-center justify-between">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="text-fg-muted font-medium">
               绑定生效入站 ({{ form.inboundIds.length }}/{{ assignableInbounds.length }})
             </span>

@@ -81,11 +81,13 @@ export function resolveSettingsTab(tab: unknown): string | null {
 const SETTINGS_FOCUS_TABS: Record<string, string> = {
   mytoken: 'basic',
   profiletoken: 'basic',
+  cloudflare: 'service',
 };
 
 const SETTINGS_FOCUS_ANCHORS: Record<string, string> = {
   mytoken: 'setting-mytoken',
   profiletoken: 'setting-profileToken',
+  cloudflare: 'setting-agent-cloudflare',
 };
 
 function normalizeFocusKey(focus: unknown): string {

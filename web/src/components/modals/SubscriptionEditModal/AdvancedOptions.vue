@@ -237,32 +237,34 @@ const getRowError = (row: CustomHeaderRow): string => {
 
     <div v-if="headerRows.length > 0" class="mt-2 space-y-2">
       <div v-for="(row, index) in headerRows" :key="index" class="space-y-1">
-        <div class="flex items-center gap-2">
+        <div class="flex flex-col sm:flex-row sm:items-center gap-2">
           <input
             :data-testid="`custom-header-name-${index}`"
             :placeholder="t('subscriptions.customHeadersNamePlaceholder')"
             :value="row.name"
-            class="w-40 sm:w-44 shrink-0 px-2.5 py-1.5 bg-inset border border-line rounded-md text-fg font-mono text-xs focus:outline-hidden focus:border-line-strong"
+            class="w-full sm:w-44 sm:shrink-0 px-2.5 py-1.5 bg-inset border border-line rounded-md text-fg font-mono text-xs focus:outline-hidden focus:border-line-strong"
             type="text"
             @input="updateHeaderRow(index, { name: ($event.target as HTMLInputElement).value })"
           />
-          <input
-            :data-testid="`custom-header-value-${index}`"
-            :placeholder="t('subscriptions.customHeadersValuePlaceholder')"
-            :value="row.value"
-            class="flex-1 min-w-0 px-2.5 py-1.5 bg-inset border border-line rounded-md text-fg font-mono text-xs focus:outline-hidden focus:border-line-strong"
-            type="text"
-            @input="updateHeaderRow(index, { value: ($event.target as HTMLInputElement).value })"
-          />
-          <button
-            :aria-label="t('subscriptions.customHeadersRemove')"
-            :data-testid="`remove-custom-header-${index}`"
-            class="p-1.5 rounded-md border border-line bg-transparent text-fg-muted hover:text-red-500 hover:border-red-500/40 transition-colors cursor-pointer shrink-0"
-            type="button"
-            @click="removeHeaderRow(index)"
-          >
-            <Trash2 class="h-3.5 w-3.5" />
-          </button>
+          <div class="flex items-center gap-2 flex-1 min-w-0">
+            <input
+              :data-testid="`custom-header-value-${index}`"
+              :placeholder="t('subscriptions.customHeadersValuePlaceholder')"
+              :value="row.value"
+              class="flex-1 min-w-0 px-2.5 py-1.5 bg-inset border border-line rounded-md text-fg font-mono text-xs focus:outline-hidden focus:border-line-strong"
+              type="text"
+              @input="updateHeaderRow(index, { value: ($event.target as HTMLInputElement).value })"
+            />
+            <button
+              :aria-label="t('subscriptions.customHeadersRemove')"
+              :data-testid="`remove-custom-header-${index}`"
+              class="p-1.5 rounded-md border border-line bg-transparent text-fg-muted hover:text-red-500 hover:border-red-500/40 transition-colors cursor-pointer shrink-0"
+              type="button"
+              @click="removeHeaderRow(index)"
+            >
+              <Trash2 class="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
         <p
           v-if="getRowError(row)"

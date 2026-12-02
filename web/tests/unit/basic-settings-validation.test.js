@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { reactive } from 'vue';
-import { mount } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { nextTick, reactive } from 'vue';
+import { flushPromises, mount } from '@vue/test-utils';
 import BasicSettings from '@/components/settings/sections/BasicSettings.vue';
 import { createI18n } from '@/i18n/index.js';
 
@@ -10,8 +10,11 @@ vi.mock('@/stores/useToastStore.js', () => ({
   useToastStore: () => ({ showToast }),
 }));
 
-const mountBasicSettings = (settings) => {
+const mountedWrappers = [];
+
+const mountBasicSettings = (settings, mountOptions = {}) => {
   const wrapper = mount(BasicSettings, {
+    ...mountOptions,
     props: {
       settings,
       disguiseConfig: {
@@ -33,6 +36,7 @@ const mountBasicSettings = (settings) => {
       },
     },
   });
+  mountedWrappers.push(wrapper);
   return wrapper;
 };
 
@@ -41,23 +45,37 @@ describe('BasicSettings validation feedback', () => {
     showToast.mockReset();
   });
 
+  afterEach(() => {
+    while (mountedWrappers.length > 0) {
+      mountedWrappers.pop()?.unmount();
+    }
+    document.body.innerHTML = '';
+  });
+
   it('keeps reserved paths in the field and shows inline error state while allowing /sub', async () => {
-    const wrapper = mountBasicSettings({
-      fileName: '',
-      myToken: 'settings',
-      profileToken: 'dashboard',
-      customLoginPath: 'login',
-      enablePublicPage: true,
-    });
+    const wrapper = mountBasicSettings(
+      {
+        fileName: '',
+        myToken: 'settings',
+        profileToken: 'dashboard',
+        customLoginPath: 'login',
+        enablePublicPage: true,
+      },
+      { attachTo: document.body },
+    );
 
     await wrapper.vm.$nextTick();
 
     expect(wrapper.props().settings.myToken).toBe('settings');
     expect(wrapper.text()).toContain('系统保留路径不可用作订阅 URL 路径');
     expect(wrapper.text()).toContain('"/login" 是系统保留路径，不可用作自定义管理后台路径');
-    expect(wrapper.text()).toContain('/{URL路径}/{标识}');
-    expect(wrapper.text()).toContain('旧链接将立即失效');
     expect(wrapper.props().settings.customLoginPath).toBe('login');
+
+    await wrapper.get('[data-testid="subscription-token-hint-trigger"]').trigger('click');
+    await flushPromises();
+    await nextTick();
+    expect(document.body.textContent).toContain('/{URL路径}/{标识}');
+    expect(document.body.textContent).toContain('旧链接将立即失效');
 
     const subWrapper = mountBasicSettings({
       fileName: 'MiHub',
@@ -136,5 +154,21 @@ describe('BasicSettings validation feedback', () => {
     await wrapper.find('[data-testid="generate-mytoken-btn"]').trigger('click');
     expect(settings.myToken).toMatch(uuidPattern);
     expect(wrapper.find('[data-testid="generate-profileToken-btn"]').exists()).toBe(false);
+  });
+
+  it('renders customLoginPath input directly without a fixed leading slash overlay', async () => {
+    const wrapper = mountBasicSettings({
+      fileName: 'MiHub',
+      myToken: '',
+      profileToken: 'sub',
+      customLoginPath: '/LISIR',
+      enablePublicPage: true,
+    });
+    await wrapper.vm.$nextTick();
+
+    const input = wrapper.get('input#setting-customLoginPath');
+    expect(input.classes()).not.toContain('pl-9');
+    expect(input.attributes('placeholder')).toBe('默认: /login');
+    expect(input.element.parentElement?.querySelector('span')?.textContent?.trim()).not.toBe('/');
   });
 });

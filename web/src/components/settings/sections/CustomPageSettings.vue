@@ -455,7 +455,7 @@ onUnmounted(() => {
                       ? 'opacity-100 visible pointer-events-auto'
                       : 'opacity-0 invisible pointer-events-none group-hover:opacity-100 group-hover:visible group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:visible group-focus-within:pointer-events-auto'
                   "
-                  class="popover-surface absolute left-0 top-full mt-2 w-80 sm:w-96 rounded-lg p-3.5 text-xs z-30 transition-opacity duration-150 space-y-2.5"
+                  class="popover-surface absolute left-0 top-full mt-2 w-80 sm:w-96 max-w-[calc(100vw-2rem)] rounded-lg p-3.5 text-xs z-30 transition-opacity duration-150 space-y-2.5"
                   data-testid="custom-page-security-tooltip"
                   role="tooltip"
                 >
@@ -723,7 +723,7 @@ onUnmounted(() => {
                     ? 'opacity-100 visible pointer-events-auto'
                     : 'opacity-0 invisible pointer-events-none group-hover:opacity-100 group-hover:visible group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:visible group-focus-within:pointer-events-auto'
                 "
-                class="popover-surface absolute right-0 top-full mt-2 w-80 sm:w-96 rounded-lg p-3.5 text-xs z-30 transition-opacity duration-150 space-y-2.5"
+                class="popover-surface absolute right-0 top-full mt-2 w-80 sm:w-96 max-w-[calc(100vw-2rem)] rounded-lg p-3.5 text-xs z-30 transition-opacity duration-150 space-y-2.5"
                 role="tooltip"
               >
                 <p class="font-semibold text-fg">{{ t('settings.customPageSecurityRulesTitle') }}</p>
