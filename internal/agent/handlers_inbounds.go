@@ -217,7 +217,7 @@ func (s *MasterServer) handleInbounds(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			delete(s.state.Inbounds, ib.ID)
 			s.mu.Unlock()
-			writeError(w, http.StatusInternalServerError, err.Error())
+			writeInternalError(w, http.StatusInternalServerError, "inbounds.create.reconcile_relay", err, "failed to configure inbound relay")
 			return
 		}
 		now := time.Now()
@@ -343,7 +343,7 @@ func (s *MasterServer) handleInboundSubroutes(w http.ResponseWriter, r *http.Req
 		relayInfo, err := s.reconcileInboundRelayLocked(updated, oldWorkerID, targetRelayID)
 		if err != nil {
 			s.mu.Unlock()
-			writeError(w, http.StatusInternalServerError, err.Error())
+			writeInternalError(w, http.StatusInternalServerError, "inbounds.update.reconcile_relay", err, "failed to update inbound relay")
 			return
 		}
 		s.state.Inbounds[inboundID] = updated
@@ -681,7 +681,7 @@ func (s *MasterServer) handleRealityKeyPair(w http.ResponseWriter, r *http.Reque
 	}
 	priv, pub, err := xraycfg.GenerateRealityKeyPair()
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeInternalError(w, http.StatusInternalServerError, "xray.reality_keypair", err, "failed to generate reality keypair")
 		return
 	}
 	sid, _ := xraycfg.GenerateShortID()
@@ -700,7 +700,7 @@ func (s *MasterServer) handleWireguardKeyPair(w http.ResponseWriter, r *http.Req
 	}
 	priv, pub, err := xraycfg.GenerateWireguardKeyPair()
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeInternalError(w, http.StatusInternalServerError, "xray.wireguard_keypair", err, "failed to generate wireguard keypair")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -763,7 +763,7 @@ func (s *MasterServer) handleUUID(w http.ResponseWriter, r *http.Request) {
 	}
 	uuid, err := xraycfg.GenerateUUIDv4()
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeInternalError(w, http.StatusInternalServerError, "xray.uuid", err, "failed to generate uuid")
 		return
 	}
 	sid, _ := xraycfg.GenerateShortID()

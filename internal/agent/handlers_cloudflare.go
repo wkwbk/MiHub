@@ -128,7 +128,7 @@ func (s *MasterServer) handleCloudflareZones(w http.ResponseWriter, r *http.Requ
 
 	zones, err := client.ListZones(ctx)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeInternalError(w, http.StatusBadGateway, "cloudflare.list_zones", err, "Cloudflare API 请求失败")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -164,7 +164,7 @@ func (s *MasterServer) handleCloudflareZoneSubroutes(w http.ResponseWriter, r *h
 		}
 		records, err := client.ListDNSRecords(ctx, zoneID)
 		if err != nil {
-			writeError(w, http.StatusBadGateway, err.Error())
+			writeInternalError(w, http.StatusBadGateway, "cloudflare.list_dns_records", err, "Cloudflare API 请求失败")
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -183,7 +183,7 @@ func (s *MasterServer) handleCloudflareZoneSubroutes(w http.ResponseWriter, r *h
 		}
 		created, err := client.CreateDNSRecord(ctx, zoneID, req)
 		if err != nil {
-			writeError(w, http.StatusBadGateway, err.Error())
+			writeInternalError(w, http.StatusBadGateway, "cloudflare.create_dns_record", err, "Cloudflare API 请求失败")
 			return
 		}
 		writeJSON(w, http.StatusCreated, map[string]any{
@@ -202,7 +202,7 @@ func (s *MasterServer) handleCloudflareZoneSubroutes(w http.ResponseWriter, r *h
 		}
 		updated, err := client.UpdateDNSRecord(ctx, zoneID, recordID, req)
 		if err != nil {
-			writeError(w, http.StatusBadGateway, err.Error())
+			writeInternalError(w, http.StatusBadGateway, "cloudflare.update_dns_record", err, "Cloudflare API 请求失败")
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -216,7 +216,7 @@ func (s *MasterServer) handleCloudflareZoneSubroutes(w http.ResponseWriter, r *h
 			return
 		}
 		if err := client.DeleteDNSRecord(ctx, zoneID, recordID); err != nil {
-			writeError(w, http.StatusBadGateway, err.Error())
+			writeInternalError(w, http.StatusBadGateway, "cloudflare.delete_dns_record", err, "Cloudflare API 请求失败")
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -324,7 +324,7 @@ func (s *MasterServer) handleMasterCerts(w http.ResponseWriter, r *http.Request)
 			log.Printf("[master] %s", line)
 		})
 		if err != nil {
-			writeError(w, http.StatusBadGateway, fmt.Sprintf("DNS-01 证书签发失败: %v", err))
+			writeInternalError(w, http.StatusBadGateway, "cloudflare.issue_cert", err, "DNS-01 证书签发失败")
 			return
 		}
 

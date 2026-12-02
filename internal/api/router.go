@@ -56,23 +56,21 @@ type Router struct {
 	errLimiter                *errorReportLimiter
 	previewLimiter            *publicPreviewRateLimiter
 	releaseLimiter            *publicPreviewRateLimiter
-	notifySender              func(ctx context.Context, botToken, chatID, htmlText string) bool
-	allowPrivateFetchForTest  bool
-	allowPrivateTcpingForTest bool
-	testHTTPTransport         http.RoundTripper
-	testDoHEndpoint           string
-	testIPAPIEndpoint         string
-	testTelegramBaseURL       string
-	handler                   http.Handler
+	notifySender             func(ctx context.Context, botToken, chatID, htmlText string) bool
+	probe                    *probeService
+	allowPrivateFetchForTest bool
+	testHTTPTransport        http.RoundTripper
+	testTelegramBaseURL      string
+	handler                  http.Handler
 }
 
 // ConfigureNetworkTestHooks enables local test servers / TCP listeners exclusively in unit tests.
 func (rt *Router) ConfigureNetworkTestHooks(allowPrivateFetch, allowPrivateTcping bool, tr http.RoundTripper, dohEp, ipApiEp string) {
 	rt.allowPrivateFetchForTest = allowPrivateFetch
-	rt.allowPrivateTcpingForTest = allowPrivateTcping
 	rt.testHTTPTransport = tr
-	rt.testDoHEndpoint = dohEp
-	rt.testIPAPIEndpoint = ipApiEp
+	if rt.probe != nil {
+		rt.probe.ConfigureTestHooks(allowPrivateFetch, allowPrivateTcping, tr, dohEp, ipApiEp)
+	}
 	if rt.cron != nil {
 		rt.cron.ConfigureNetworkTestHooks(allowPrivateFetch, tr)
 	}
@@ -99,6 +97,7 @@ func NewRouter(opts RouterOptions) *Router {
 		errLimiter:     newErrorReportLimiter(),
 		previewLimiter: newPublicPreviewRateLimiter(),
 		releaseLimiter: newPublicPreviewRateLimiterWithLimit(60),
+		probe:          newProbeService(opts.Cache),
 	}
 	rt.notifySender = func(ctx context.Context, botToken, chatID, htmlText string) bool {
 		return rt.sendTelegramHTML(ctx, botToken, chatID, htmlText).Ok

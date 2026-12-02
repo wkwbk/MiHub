@@ -2,8 +2,10 @@ package repo_test
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -225,5 +227,228 @@ func TestCacheLockAndPruningRepos(t *testing.T) {
 	msgs, err := gb.List(ctx)
 	if err != nil || len(msgs) != 1 {
 		t.Fatalf("guestbook List: %d err=%v", len(msgs), err)
+	}
+}
+
+func TestGetPublicProfileByIdentifierDirectQuery(t *testing.T) {
+	ctx := context.Background()
+	database := openTestDB(t)
+	data := repo.NewDataRepo(database)
+
+	if err := data.PutManyProfiles(ctx, []map[string]any{
+		{
+			"id":            "alpha",
+			"name":          "Profile Alpha (overridden by customId)",
+			"customId":      "BetaSlug",
+			"linkId":        "p_alpha0000001",
+			"configVersion": 1,
+		},
+		{
+			"id":            "prof-beta",
+			"name":          "Profile Custom Alpha",
+			"customId":      "Alpha",
+			"linkId":        "p_beta00000002",
+			"configVersion": 1,
+		},
+		{
+			"id":            "prof-link-only",
+			"name":          "Profile Link Only",
+			"customId":      "",
+			"linkId":        "p_LinkOnly999",
+			"configVersion": 2,
+		},
+		{
+			"id":            "prof-id-only",
+			"name":          "Profile ID Only",
+			"customId":      "",
+			"linkId":        "",
+			"configVersion": 1,
+		},
+	}); err != nil {
+		t.Fatalf("PutManyProfiles: %v", err)
+	}
+
+	// Empty/whitespace returns not found.
+	if _, ok, err := data.GetPublicProfileByIdentifier(ctx, "   "); err != nil || ok {
+		t.Fatalf("expected empty identifier to miss, got ok=%v err=%v", ok, err)
+	}
+
+	// Case-insensitive customId match + collision resolution: "alpha" must match prof-beta (customId="Alpha"), NOT id="alpha".
+	got, ok, err := data.GetPublicProfileByIdentifier(ctx, "alpha")
+	if err != nil || !ok || got["id"] != "prof-beta" {
+		t.Fatalf("expected prof-beta for identifier 'alpha', got ok=%v err=%v item=%+v", ok, err, got)
+	}
+	gotUpper, ok, err := data.GetPublicProfileByIdentifier(ctx, "  BETASLUG ")
+	if err != nil || !ok || gotUpper["id"] != "alpha" {
+		t.Fatalf("expected 'alpha' for case-insensitive customId 'BETASLUG', got ok=%v err=%v item=%+v", ok, err, gotUpper)
+	}
+
+	// Strict isolation: linkId must not resolve when customId is set.
+	if _, ok, err := data.GetPublicProfileByIdentifier(ctx, "p_alpha0000001"); err != nil || ok {
+		t.Fatalf("expected linkId to be blocked when customId is set, got ok=%v err=%v", ok, err)
+	}
+
+	// linkId resolves (case-insensitively) when customId is empty, while id is blocked.
+	gotLink, ok, err := data.GetPublicProfileByIdentifier(ctx, "p_linkonly999")
+	if err != nil || !ok || gotLink["id"] != "prof-link-only" {
+		t.Fatalf("expected prof-link-only via case-insensitive linkId, got ok=%v err=%v item=%+v", ok, err, gotLink)
+	}
+	if _, ok, err := data.GetPublicProfileByIdentifier(ctx, "prof-link-only"); err != nil || ok {
+		t.Fatalf("expected id to be blocked when linkId is set, got ok=%v err=%v", ok, err)
+	}
+
+	// id resolves only when both customId and linkId are empty.
+	gotID, ok, err := data.GetPublicProfileByIdentifier(ctx, "prof-id-only")
+	if err != nil || !ok || gotID["id"] != "prof-id-only" {
+		t.Fatalf("expected prof-id-only when customId/linkId empty, got ok=%v err=%v item=%+v", ok, err, gotID)
+	}
+}
+
+func explainQueryPlan(t *testing.T, ctx context.Context, database *db.DB, query string, args ...any) string {
+	t.Helper()
+	rows, err := database.Reader.QueryContext(ctx, "EXPLAIN QUERY PLAN "+query, args...)
+	if err != nil {
+		t.Fatalf("EXPLAIN QUERY PLAN (%s): %v", query, err)
+	}
+	defer rows.Close()
+
+	var details []string
+	for rows.Next() {
+		var id, parent, notused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &notused, &detail); err != nil {
+			t.Fatalf("scan query plan (%s): %v", query, err)
+		}
+		details = append(details, detail)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate query plan (%s): %v", query, err)
+	}
+	return strings.Join(details, "\n")
+}
+
+func TestExplainQueryPlanUsesIndexes(t *testing.T) {
+	ctx := context.Background()
+	database := openTestDB(t)
+
+	cases := []struct {
+		name        string
+		query       string
+		args        []any
+		mustContain []string
+		mustNotHave []string
+	}{
+		{
+			name:        "GetPublicProfileByIdentifier",
+			query:       `SELECT id, data, config_version FROM profiles WHERE custom_id = ? COLLATE NOCASE UNION ALL SELECT id, data, config_version FROM profiles WHERE link_id = ? COLLATE NOCASE UNION ALL SELECT id, data, config_version FROM profiles WHERE id = ?`,
+			args:        []any{"main", "main", "main"},
+			mustContain: []string{"SEARCH profiles USING INDEX idx_profiles_custom_id_nocase", "SEARCH profiles USING INDEX idx_profiles_link_id_nocase", "SEARCH profiles USING INDEX sqlite_autoindex_profiles_1"},
+			mustNotHave: []string{"SCAN profiles"},
+		},
+		{
+			name:        "DeleteNodeCachesAll",
+			query:       `DELETE FROM cache WHERE key GLOB 'node_cache_*'`,
+			mustContain: []string{"SEARCH cache USING INDEX sqlite_autoindex_cache_1"},
+			mustNotHave: []string{"SCAN cache"},
+		},
+		{
+			name:        "DeleteNodeCachesFiltered",
+			query:       `DELETE FROM cache WHERE key GLOB 'node_cache_*' AND key NOT IN (?)`,
+			args:        []any{"node_cache_subscription_keep"},
+			mustContain: []string{"SEARCH cache USING INDEX sqlite_autoindex_cache_1"},
+			mustNotHave: []string{"SCAN cache"},
+		},
+		{
+			name:        "ListNodesByPrefixInTx",
+			query:       `SELECT id, data, config_version FROM nodes WHERE id >= ? AND id < ?`,
+			args:        []any{"agent:", "agent;"},
+			mustContain: []string{"SEARCH nodes USING INDEX sqlite_autoindex_nodes_1"},
+			mustNotHave: []string{"SCAN nodes"},
+		},
+		{
+			name:        "GuestbookListOrderByCreatedAt",
+			query:       `SELECT id, data FROM guestbook ORDER BY created_at DESC`,
+			mustContain: []string{"idx_guestbook_created_at"},
+			mustNotHave: []string{"USE TEMP B-TREE FOR ORDER BY"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			plan := explainQueryPlan(t, ctx, database, tc.query, tc.args...)
+			for _, sub := range tc.mustContain {
+				if !strings.Contains(plan, sub) {
+					t.Fatalf("expected query plan to contain %q, got:\n%s", sub, plan)
+				}
+			}
+			for _, bad := range tc.mustNotHave {
+				if strings.Contains(plan, bad) {
+					t.Fatalf("expected query plan NOT to contain %q, got:\n%s", bad, plan)
+				}
+			}
+		})
+	}
+}
+
+func TestDeleteNodeCachesAndNodePrefixTxHelpers(t *testing.T) {
+	ctx := context.Background()
+	database := openTestDB(t)
+	cache := repo.NewCacheRepo(database)
+	data := repo.NewDataRepo(database)
+
+	// Verify GLOB 'node_cache_*' matches only exact prefix, leaving non-matching keys intact.
+	_ = cache.PutJSON(ctx, "node_cache_sub_1", map[string]any{"n": 1}, nil)
+	_ = cache.PutJSON(ctx, "node_cache_keep", map[string]any{"n": 2}, nil)
+	_ = cache.PutJSON(ctx, "node_cacheX_other", map[string]any{"n": 3}, nil)
+	_ = cache.PutJSON(ctx, "other_node_cache_1", map[string]any{"n": 4}, nil)
+
+	deleted, err := cache.DeleteNodeCaches(ctx, map[string]struct{}{"node_cache_keep": {}})
+	if err != nil || deleted != 1 {
+		t.Fatalf("expected deleted=1, got %d err=%v", deleted, err)
+	}
+	if ok, _ := cache.GetJSON(ctx, "node_cache_sub_1", nil); ok {
+		t.Fatal("expected node_cache_sub_1 deleted")
+	}
+	for _, keep := range []string{"node_cache_keep", "node_cacheX_other", "other_node_cache_1"} {
+		if ok, _ := cache.GetJSON(ctx, keep, nil); !ok {
+			t.Fatalf("expected %q preserved", keep)
+		}
+	}
+
+	// Verify ListNodesByPrefixInTx / UpsertNodeInTx / DeleteNodesByIDsInTx boundaries.
+	err = database.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		has, err := data.HasNodesTableInTx(txCtx, tx)
+		if err != nil || !has {
+			return fmt.Errorf("HasNodesTableInTx=%v err=%v", has, err)
+		}
+		if err := data.UpsertNodeInTx(txCtx, tx, "agent:ib1:c1", map[string]any{"id": "agent:ib1:c1", "name": "A1"}, 4); err != nil {
+			return err
+		}
+		if err := data.UpsertNodeInTx(txCtx, tx, "agent_other", map[string]any{"id": "agent_other", "name": "Other"}, 1); err != nil {
+			return err
+		}
+		if err := data.UpsertNodeInTx(txCtx, tx, "manual-1", map[string]any{"id": "manual-1", "name": "Manual"}, 1); err != nil {
+			return err
+		}
+		found, err := data.ListNodesByPrefixInTx(txCtx, tx, "agent:")
+		if err != nil {
+			return err
+		}
+		if len(found) != 1 || found["agent:ib1:c1"] == nil {
+			return fmt.Errorf("expected only agent:ib1:c1, got %+v", found)
+		}
+		if ver, _ := repo.ToInt64(found["agent:ib1:c1"]["configVersion"]); ver != 4 {
+			return fmt.Errorf("expected configVersion=4, got %v", found["agent:ib1:c1"]["configVersion"])
+		}
+		return data.DeleteNodesByIDsInTx(txCtx, tx, []string{"agent:ib1:c1"})
+	})
+	if err != nil {
+		t.Fatalf("node prefix tx helpers failed: %v", err)
+	}
+	if _, tbl, _ := data.GetResourceByID(ctx, "agent:ib1:c1"); tbl != "" {
+		t.Fatalf("expected agent:ib1:c1 deleted, still in %s", tbl)
+	}
+	if _, tbl, _ := data.GetResourceByID(ctx, "agent_other"); tbl != "nodes" {
+		t.Fatalf("expected agent_other untouched in nodes, got %q", tbl)
 	}
 }

@@ -22,6 +22,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/singboxcfg"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
 	"github.com/wkwbk/MiHub/internal/db"
+	"github.com/wkwbk/MiHub/internal/repo"
 )
 
 type cloudflareState struct {
@@ -67,6 +68,7 @@ type MasterServer struct {
 	repoSlug            string
 	ghCacheDir          string
 	store               *db.DB
+	dataRepo            *repo.DataRepo
 	ownsDB              bool
 	dirtyWorkers        map[string]bool
 	dirtyInbounds       map[string]bool
@@ -130,6 +132,7 @@ func NewMasterServerWithDB(database *db.DB, workerToken, probeCoreBin, dataDir s
 		repoSlug:            "wkwbk/MiHub",
 		ghCacheDir:          filepath.Join(dataDir, "gh-cache"),
 		store:               database,
+		dataRepo:            repo.NewDataRepo(database),
 		dirtyWorkers:        make(map[string]bool),
 		dirtyInbounds:       make(map[string]bool),
 		dirtyUsers:          make(map[string]bool),
@@ -2006,7 +2009,7 @@ func (s *MasterServer) handleStateExport(w http.ResponseWriter, r *http.Request)
 	}
 	snap, err := s.ExportStateSnapshot()
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeInternalError(w, http.StatusInternalServerError, "state.export", err, "failed to export state")
 		return
 	}
 	writeJSON(w, http.StatusOK, snap)

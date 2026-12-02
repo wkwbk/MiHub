@@ -33,7 +33,7 @@ func (rt *Router) handleBackupExport(w http.ResponseWriter, r *http.Request) {
 		IncludeAgentState: &incAgent,
 	})
 	if err != nil {
-		writeFailMessage(w, http.StatusInternalServerError, err.Error())
+		rt.writeInternalFailMessage(w, "backup.export", err, "导出备份失败")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -104,7 +104,7 @@ func (rt *Router) handleBackupWebdavRun(w http.ResponseWriter, r *http.Request) 
 	}
 	res, err := rt.backup.RunWebdavBackup(r.Context(), "manual", trimmedStr(body, "scope"))
 	if err != nil {
-		writeFailMessage(w, http.StatusInternalServerError, err.Error())
+		rt.writeInternalFailMessage(w, "backup.webdav_run", err, "WebDAV 备份执行失败")
 		return
 	}
 	writeJSON(w, http.StatusOK, res)

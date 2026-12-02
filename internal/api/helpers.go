@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -95,6 +96,52 @@ func writeStandardError(w http.ResponseWriter, status int, msg string, code stri
 		"code":    code,
 		"details": nil,
 	})
+}
+
+func (rt *Router) logInternalError(op string, err error) {
+	if err == nil {
+		return
+	}
+	if rt != nil && rt.logger != nil {
+		rt.logger.Printf("[api] %s failed: %v", op, err)
+		return
+	}
+	log.Printf("[api] %s failed: %v", op, err)
+}
+
+func (rt *Router) writeInternalError(w http.ResponseWriter, op string, err error, clientMsg string) {
+	rt.logInternalError(op, err)
+	if strings.TrimSpace(clientMsg) == "" {
+		clientMsg = "服务器内部错误，请稍后重试"
+	}
+	writeError(w, http.StatusInternalServerError, clientMsg)
+}
+
+func (rt *Router) writeInternalFailMessage(w http.ResponseWriter, op string, err error, clientMsg string) {
+	rt.logInternalError(op, err)
+	if strings.TrimSpace(clientMsg) == "" {
+		clientMsg = "服务器内部错误，请稍后重试"
+	}
+	writeFailMessage(w, http.StatusInternalServerError, clientMsg)
+}
+
+func (rt *Router) writeInternalStandardError(w http.ResponseWriter, status int, op string, err error, clientMsg string, code string) {
+	rt.logInternalError(op, err)
+	if strings.TrimSpace(clientMsg) == "" {
+		clientMsg = "Internal server error"
+	}
+	if strings.TrimSpace(code) == "" {
+		code = "INTERNAL_ERROR"
+	}
+	writeStandardError(w, status, clientMsg, code)
+}
+
+func (rt *Router) writeInternalExtError(w http.ResponseWriter, op string, err error, clientMsg string) {
+	rt.logInternalError(op, err)
+	if strings.TrimSpace(clientMsg) == "" {
+		clientMsg = "Internal server error"
+	}
+	writeExtError(w, http.StatusInternalServerError, "internal_error", clientMsg, nil)
 }
 
 func strVal(m map[string]any, key string) string {

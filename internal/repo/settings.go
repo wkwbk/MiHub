@@ -71,21 +71,26 @@ func (r *SettingsRepo) GetMap(ctx context.Context, key string) (map[string]any, 
 
 // PutJSON serializes val as JSON and upserts it into settings.
 func (r *SettingsRepo) PutJSON(ctx context.Context, key string, val any) error {
+	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		return r.PutJSONInTx(txCtx, tx, key, val)
+	})
+}
+
+// PutJSONInTx serializes val as JSON and upserts it into settings within an existing transaction.
+func (r *SettingsRepo) PutJSONInTx(txCtx context.Context, tx *sql.Tx, key string, val any) error {
 	encoded, err := json.Marshal(val)
 	if err != nil {
 		return fmt.Errorf("settings marshal %q: %w", key, err)
 	}
-	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		_, execErr := tx.ExecContext(
-			txCtx,
-			`INSERT INTO settings (key, value, created_at, updated_at)
-			 VALUES (?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-			 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`,
-			key,
-			string(encoded),
-		)
-		return execErr
-	})
+	_, execErr := tx.ExecContext(
+		txCtx,
+		`INSERT INTO settings (key, value, created_at, updated_at)
+		 VALUES (?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+		 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`,
+		key,
+		string(encoded),
+	)
+	return execErr
 }
 
 // ResetAll deletes all non-auth rows in the settings table while preserving persisted credentials.

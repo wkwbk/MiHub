@@ -14,6 +14,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/certmgr"
 	"github.com/wkwbk/MiHub/internal/agent/notify"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/repo"
 )
 
 func boolToInt(v bool) int {
@@ -647,14 +648,18 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 // syncAgentNodesInTxLocked atomically projects active materialized Agent clients and host variants
 // into the MiHub `nodes` table (`agent:{inboundId}:{clientId}*`) within the same SQLite transaction.
 func (s *MasterServer) syncAgentNodesInTxLocked(txCtx context.Context, tx *sql.Tx) (int, int, error) {
-	var hasNodesTable int
-	if err := tx.QueryRowContext(
-		txCtx,
-		`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'nodes'`,
-	).Scan(&hasNodesTable); err != nil {
+	dataRepo := s.dataRepo
+	if dataRepo == nil {
+		if s.store == nil {
+			return 0, 0, nil
+		}
+		dataRepo = repo.NewDataRepo(s.store)
+	}
+	hasNodesTable, err := dataRepo.HasNodesTableInTx(txCtx, tx)
+	if err != nil {
 		return 0, 0, err
 	}
-	if hasNodesTable == 0 {
+	if !hasNodesTable {
 		return 0, 0, nil
 	}
 
@@ -772,33 +777,10 @@ func (s *MasterServer) syncAgentNodesInTxLocked(txCtx context.Context, tx *sql.T
 		}
 	}
 
-	existing := make(map[string]map[string]any)
-	rows, err := tx.QueryContext(txCtx, `SELECT id, data, config_version FROM nodes WHERE id LIKE 'agent:%'`)
+	existing, err := dataRepo.ListNodesByPrefixInTx(txCtx, tx, "agent:")
 	if err != nil {
 		return 0, 0, err
 	}
-	for rows.Next() {
-		var id, raw string
-		var cfgVer sql.NullInt64
-		if scanErr := rows.Scan(&id, &raw, &cfgVer); scanErr != nil {
-			_ = rows.Close()
-			return 0, 0, scanErr
-		}
-		m := make(map[string]any)
-		if err := json.Unmarshal([]byte(raw), &m); err == nil {
-			if cfgVer.Valid && cfgVer.Int64 >= 1 {
-				m["_cfgVer"] = cfgVer.Int64
-			} else {
-				m["_cfgVer"] = int64(1)
-			}
-			existing[id] = m
-		}
-	}
-	if err := rows.Err(); err != nil {
-		_ = rows.Close()
-		return 0, 0, err
-	}
-	_ = rows.Close()
 
 	synced := 0
 	desiredIDs := make([]string, 0, len(desired))
@@ -823,7 +805,7 @@ func (s *MasterServer) syncAgentNodesInTxLocked(txCtx context.Context, tx *sql.T
 		}
 		var cfgVer int64 = 1
 		if prev != nil {
-			if cv, ok := prev["_cfgVer"].(int64); ok && cv >= 1 {
+			if cv, ok := repo.ToInt64(prev["configVersion"]); ok && cv >= 1 {
 				cfgVer = cv
 			}
 			for _, keepKey := range []string{"sortIndex", "createdAt", "colorTag", "latency", "status", "latencyMode", "lastTestedAt"} {
@@ -859,40 +841,25 @@ func (s *MasterServer) syncAgentNodesInTxLocked(txCtx context.Context, tx *sql.T
 			nodeMap["createdAt"] = nowISO
 			nodeMap["updatedAt"] = nowISO
 		}
-		delete(nodeMap, "configVersion")
-		delete(nodeMap, "version")
-		rawJSON, err := json.Marshal(nodeMap)
-		if err != nil {
-			return 0, 0, err
-		}
-		if _, err := tx.ExecContext(
-			txCtx,
-			`INSERT INTO nodes (id, data, config_version, created_at, updated_at)
-			 VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-			 ON CONFLICT(id) DO UPDATE SET
-			   data = excluded.data,
-			   config_version = excluded.config_version,
-			   updated_at = CURRENT_TIMESTAMP`,
-			d.ID,
-			string(rawJSON),
-			cfgVer,
-		); err != nil {
+		if err := dataRepo.UpsertNodeInTx(txCtx, tx, d.ID, nodeMap, cfgVer); err != nil {
 			return 0, 0, err
 		}
 		synced++
 	}
 
-	removed := 0
+	var removeIDs []string
 	for existingID := range existing {
 		if _, stillDesired := desired[existingID]; !stillDesired {
-			if _, err := tx.ExecContext(txCtx, `DELETE FROM nodes WHERE id = ?`, existingID); err != nil {
-				return 0, 0, err
-			}
-			removed++
+			removeIDs = append(removeIDs, existingID)
+		}
+	}
+	if len(removeIDs) > 0 {
+		if err := dataRepo.DeleteNodesByIDsInTx(txCtx, tx, removeIDs); err != nil {
+			return 0, 0, err
 		}
 	}
 
-	return synced, removed, nil
+	return synced, len(removeIDs), nil
 }
 
 type workerFlushItem struct {

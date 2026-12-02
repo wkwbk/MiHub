@@ -7,9 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 	"sync/atomic"
+
+	"github.com/wkwbk/MiHub/internal/auth"
 )
 
 const (
@@ -64,7 +67,7 @@ func (s *MasterServer) verifyWorkerToken(workerID, candidate string) bool {
 }
 
 func (s *MasterServer) verifyAnyWorkerToken(r *http.Request) bool {
-	got := extractBearer(r)
+	got := auth.ExtractBearer(r)
 	if wid := strings.TrimSpace(r.Header.Get("X-MiHub-Worker-ID")); wid != "" {
 		return s.verifyWorkerToken(wid, got)
 	}
@@ -99,7 +102,7 @@ func (s *MasterServer) workerBodyAuthPrecheck(next http.HandlerFunc) http.Handle
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
-		got := extractBearer(r)
+		got := auth.ExtractBearer(r)
 		if strings.TrimSpace(s.workerToken) != "" && got == "" {
 			writeError(w, http.StatusUnauthorized, "unauthorized")
 			return
@@ -160,7 +163,7 @@ func (s *MasterServer) authMiddleware(expected string, next http.HandlerFunc) ht
 			return
 		}
 		if expected != "" {
-			got := extractBearer(r)
+			got := auth.ExtractBearer(r)
 			if !constantTimeTokenEqual(got, expected) {
 				writeError(w, http.StatusUnauthorized, "unauthorized")
 				return
@@ -176,14 +179,6 @@ func setCORS(w http.ResponseWriter) {
 	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 }
 
-func extractBearer(r *http.Request) string {
-	h := strings.TrimSpace(r.Header.Get("Authorization"))
-	if strings.HasPrefix(strings.ToLower(h), "bearer ") {
-		return strings.TrimSpace(h[7:])
-	}
-	return ""
-}
-
 func writeJSON(w http.ResponseWriter, status int, payload any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
@@ -192,6 +187,14 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 
 func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]any{"success": false, "error": msg})
+}
+
+func writeInternalError(w http.ResponseWriter, status int, op string, err error, clientMsg string) {
+	log.Printf("[agent] %s failed: %v", op, err)
+	if strings.TrimSpace(clientMsg) == "" {
+		clientMsg = "internal server error"
+	}
+	writeError(w, status, clientMsg)
 }
 
 func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {

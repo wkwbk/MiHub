@@ -130,7 +130,7 @@ func ExtractBearer(r *http.Request) string {
 		return ""
 	}
 	h := strings.TrimSpace(r.Header.Get("Authorization"))
-	if strings.HasPrefix(strings.ToLower(h), "bearer ") {
+	if len(h) > 7 && strings.EqualFold(h[:7], "Bearer ") {
 		return strings.TrimSpace(h[7:])
 	}
 	return ""

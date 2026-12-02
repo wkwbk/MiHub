@@ -347,12 +347,12 @@ func (s *MasterServer) handleWorkerConfigPreview(w http.ResponseWriter, r *http.
 	effectiveInbounds, _ := planWorkerSniMux(inbounds)
 	xrayCfg, err := xraycfg.RenderXrayConfigFull(effectiveInbounds, outbounds, rules, balancers, obsCopy, now.UnixMilli())
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeInternalError(w, http.StatusInternalServerError, "workers.render_xray", err, "failed to render xray config")
 		return
 	}
 	sbCfg, err := singboxcfg.RenderSingboxConfigFull(effectiveInbounds, outbounds, rules, balancers, obsCopy)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeInternalError(w, http.StatusInternalServerError, "workers.render_singbox", err, "failed to render singbox config")
 		return
 	}
 
@@ -1339,14 +1339,16 @@ func (s *MasterServer) handleWorkerHeartbeat(w http.ResponseWriter, r *http.Requ
 
 		cfg, err := xraycfg.RenderXrayConfigFull(effectiveInbounds, outboundsSnap, rulesSnap, balancersSnap, obsCopy, nowMs)
 		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+			log.Printf("[agent] workers.heartbeat.render_xray failed: %v", err)
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "failed to render worker configuration"})
 			return
 		}
 		renderedConfig = cfg
 
 		sbCfg, err := singboxcfg.RenderSingboxConfigFull(effectiveInbounds, outboundsSnap, rulesSnap, balancersSnap, obsCopy)
 		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+			log.Printf("[agent] workers.heartbeat.render_singbox failed: %v", err)
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "failed to render worker configuration"})
 			return
 		}
 		renderedSingboxConfig = sbCfg

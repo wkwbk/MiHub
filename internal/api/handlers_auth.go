@@ -399,7 +399,7 @@ func (rt *Router) handleTwoFactorStatus(w http.ResponseWriter, r *http.Request) 
 	}
 	settingsMain, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		rt.writeInternalError(w, "auth.2fa_status.settings", err, "读取系统设置失败")
 		return
 	}
 	cfg := auth.ExtractTwoFactorConfig(settingsMain)
@@ -419,19 +419,19 @@ func (rt *Router) handleTwoFactorSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	settingsMain, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		rt.writeInternalError(w, "auth.2fa_setup.settings", err, "读取系统设置失败")
 		return
 	}
 	current := auth.ExtractTwoFactorConfig(settingsMain)
 	pendingSecret, err := auth.GenerateTotpSecret(20)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		rt.writeInternalError(w, "auth.2fa_setup.secret", err, "生成两步验证密钥失败")
 		return
 	}
 	current.PendingSecret = pendingSecret
 	settingsMain["twoFactor"] = current
 	if err := rt.settings.PutJSON(r.Context(), repo.SettingsKeyMain, settingsMain); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		rt.writeInternalError(w, "auth.2fa_setup.save", err, "保存两步验证配置失败")
 		return
 	}
 
@@ -465,7 +465,7 @@ func (rt *Router) handleTwoFactorEnable(w http.ResponseWriter, r *http.Request) 
 
 	settingsMain, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		rt.writeInternalError(w, "auth.2fa_enable.settings", err, "读取系统设置失败")
 		return
 	}
 	current := auth.ExtractTwoFactorConfig(settingsMain)
@@ -480,7 +480,7 @@ func (rt *Router) handleTwoFactorEnable(w http.ResponseWriter, r *http.Request) 
 
 	recoveryCodes, err := auth.GenerateRecoveryCodes(8)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		rt.writeInternalError(w, "auth.2fa_enable.recovery_codes", err, "生成恢复码失败")
 		return
 	}
 	hashes := make([]string, 0, len(recoveryCodes))
@@ -497,7 +497,7 @@ func (rt *Router) handleTwoFactorEnable(w http.ResponseWriter, r *http.Request) 
 		EnabledAt:          &enabledAt,
 	}
 	if err := rt.settings.PutJSON(r.Context(), repo.SettingsKeyMain, settingsMain); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		rt.writeInternalError(w, "auth.2fa_enable.save", err, "保存两步验证配置失败")
 		return
 	}
 
@@ -536,10 +536,10 @@ func (rt *Router) handleTwoFactorDisable(w http.ResponseWriter, r *http.Request)
 	matched, err := rt.auth.VerifyAdminPassword(r.Context(), password)
 	if err != nil {
 		if errors.Is(err, auth.ErrAdminPasswordMissing) {
-			writeError(w, http.StatusServiceUnavailable, err.Error())
+			writeError(w, http.StatusServiceUnavailable, "管理员密码尚未初始化")
 			return
 		}
-		writeError(w, http.StatusInternalServerError, err.Error())
+		rt.writeInternalError(w, "auth.2fa_disable.verify_password", err, "密码校验失败")
 		return
 	}
 	if !matched {
@@ -549,7 +549,7 @@ func (rt *Router) handleTwoFactorDisable(w http.ResponseWriter, r *http.Request)
 
 	settingsMain, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		rt.writeInternalError(w, "auth.2fa_disable.settings", err, "读取系统设置失败")
 		return
 	}
 	current := auth.ExtractTwoFactorConfig(settingsMain)
@@ -581,7 +581,7 @@ func (rt *Router) handleTwoFactorDisable(w http.ResponseWriter, r *http.Request)
 		EnabledAt:          nil,
 	}
 	if err := rt.settings.PutJSON(r.Context(), repo.SettingsKeyMain, settingsMain); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		rt.writeInternalError(w, "auth.2fa_disable.save", err, "保存两步验证配置失败")
 		return
 	}
 

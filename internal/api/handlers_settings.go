@@ -386,7 +386,7 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 
 	oldSettings, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
 	if err != nil {
-		writeFailMessage(w, http.StatusInternalServerError, err.Error())
+		rt.writeInternalFailMessage(w, "settings.save.read", err, "读取系统设置失败")
 		return
 	}
 
@@ -639,7 +639,7 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := rt.settings.PutJSON(r.Context(), repo.SettingsKeyMain, finalSettings); err != nil {
-		writeFailMessage(w, http.StatusInternalServerError, err.Error())
+		rt.writeInternalFailMessage(w, "settings.save.write", err, "保存系统设置失败")
 		return
 	}
 
@@ -664,13 +664,13 @@ func (rt *Router) handleSettingsReset(w http.ResponseWriter, r *http.Request) {
 	}
 	oldSettings, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
 	if err != nil {
-		writeFailMessage(w, http.StatusInternalServerError, err.Error())
+		rt.writeInternalFailMessage(w, "settings.reset.read", err, "读取系统设置失败")
 		return
 	}
 	twoFactor := auth.ExtractTwoFactorConfig(oldSettings)
 
 	if err := rt.settings.ResetAll(r.Context()); err != nil {
-		writeFailMessage(w, http.StatusInternalServerError, err.Error())
+		rt.writeInternalFailMessage(w, "settings.reset.clear", err, "重置系统设置失败")
 		return
 	}
 
@@ -682,7 +682,7 @@ func (rt *Router) handleSettingsReset(w http.ResponseWriter, r *http.Request) {
 			resetMain["twoFactor"] = twoFactor
 		}
 		if err := rt.settings.PutJSON(r.Context(), repo.SettingsKeyMain, resetMain); err != nil {
-			writeFailMessage(w, http.StatusInternalServerError, err.Error())
+			rt.writeInternalFailMessage(w, "settings.reset.preserve_2fa", err, "保存两步验证配置失败")
 			return
 		}
 	}
@@ -742,9 +742,10 @@ func (rt *Router) RotateSubscriptionToken(ctx context.Context, baseOrigin string
 	settingsMain["tokenAutoRotate"] = autoCfg
 
 	if err := rt.settings.PutJSON(ctx, repo.SettingsKeyMain, settingsMain); err != nil {
+		rt.logInternalError("settings.rotate_token", err)
 		return map[string]any{
 			"success": false,
-			"data":    map[string]any{"rotated": false, "skipped": true, "reason": err.Error()},
+			"data":    map[string]any{"rotated": false, "skipped": true, "reason": "save_failed"},
 		}, http.StatusInternalServerError
 	}
 

@@ -115,7 +115,7 @@ func (r *CacheRepo) DeleteNodeCaches(ctx context.Context, preserveKeys map[strin
 	var affected int64
 	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
 		if len(preserveKeys) == 0 {
-			res, err := tx.ExecContext(txCtx, `DELETE FROM cache WHERE key LIKE 'node\_cache\_%' ESCAPE '\'`)
+			res, err := tx.ExecContext(txCtx, `DELETE FROM cache WHERE key GLOB 'node_cache_*'`)
 			if err != nil {
 				return err
 			}
@@ -130,7 +130,7 @@ func (r *CacheRepo) DeleteNodeCaches(ctx context.Context, preserveKeys map[strin
 			args = append(args, k)
 		}
 		q := fmt.Sprintf(
-			`DELETE FROM cache WHERE key LIKE 'node\_cache\_%%' ESCAPE '\' AND key NOT IN (%s)`,
+			`DELETE FROM cache WHERE key GLOB 'node_cache_*' AND key NOT IN (%s)`,
 			strings.Join(placeholders, ","),
 		)
 		res, err := tx.ExecContext(txCtx, q, args...)

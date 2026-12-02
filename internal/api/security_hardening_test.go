@@ -1,11 +1,14 @@
 package api_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"log"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +16,8 @@ import (
 	"github.com/wkwbk/MiHub/internal/api"
 	"github.com/wkwbk/MiHub/internal/app"
 	"github.com/wkwbk/MiHub/internal/auth"
+	"github.com/wkwbk/MiHub/internal/db"
+	"github.com/wkwbk/MiHub/internal/repo"
 )
 
 func TestCORSTighteningProdAndWildcardCredentials(t *testing.T) {
@@ -344,5 +349,111 @@ func TestSettingsResetPreservesTwoFactorAndLogoutRequiresPost(t *testing.T) {
 	respLogin, loginBody := postJSONWithClient(t, client, base, "/api/login", map[string]any{"password": "pw-secret"})
 	if respLogin.StatusCode != http.StatusUnauthorized || loginBody["code"] != "TOTP_REQUIRED" {
 		t.Fatalf("expected TOTP_REQUIRED after settings reset, got %d %+v", respLogin.StatusCode, loginBody)
+	}
+}
+
+func TestInternal5xxResponsesSanitizedAndLogged(t *testing.T) {
+	ctx := context.Background()
+	dbPath := filepath.Join(t.TempDir(), "secret-internal-path.db")
+	database, err := db.Open(ctx, dbPath)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+
+	settingsRepo := repo.NewSettingsRepo(database)
+	cacheRepo := repo.NewCacheRepo(database)
+	dataRepo := repo.NewDataRepo(database)
+	guestbookRepo := repo.NewGuestbookRepo(database)
+	accessLogRepo := repo.NewAccessLogRepo(database)
+	errorReportRepo := repo.NewErrorReportRepo(database)
+
+	authSvc := auth.NewService(auth.ServiceOptions{
+		SettingsRepo: settingsRepo,
+		CacheRepo:    cacheRepo,
+		AuthMode:     "dual",
+		DesktopToken: "desk-5xx-test",
+	})
+	var logBuf bytes.Buffer
+	logger := log.New(&logBuf, "", 0)
+
+	rt := api.NewRouter(api.RouterOptions{
+		Auth:         authSvc,
+		Settings:     settingsRepo,
+		Cache:        cacheRepo,
+		Data:         dataRepo,
+		Guestbook:    guestbookRepo,
+		AccessLogs:   accessLogRepo,
+		ErrorReports: errorReportRepo,
+		Logger:       logger,
+	})
+
+	// Close the DB so all SQL operations fail with internal database/sql errors.
+	_ = database.Close()
+
+	endpoints := []struct {
+		method string
+		path   string
+		body   string
+	}{
+		{http.MethodGet, "/api/data", ""},
+		{http.MethodPost, "/api/subscriptions", `{"name":"s1","url":"https://example.com/sub"}`},
+		{http.MethodGet, "/api/logs", ""},
+		{http.MethodGet, "/api/rule_templates", ""},
+		{http.MethodPost, "/api/settings", `{"fileName":"x"}`},
+		{http.MethodGet, "/api/auth/2fa/status", ""},
+	}
+
+	for _, ep := range endpoints {
+		req := httptest.NewRequest(ep.method, "http://127.0.0.1:18080"+ep.path, strings.NewReader(ep.body))
+		req.RemoteAddr = "127.0.0.1:12345"
+		req.Header.Set("Authorization", "Bearer desk-5xx-test")
+		if ep.body != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		rec := httptest.NewRecorder()
+		rt.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusInternalServerError {
+			t.Fatalf("%s %s: expected 500, got %d body=%s", ep.method, ep.path, rec.Code, rec.Body.String())
+		}
+		respBody := rec.Body.String()
+		lower := strings.ToLower(respBody)
+		for _, forbidden := range []string{"database is closed", "sql:", "sqlite", "secret-internal-path"} {
+			if strings.Contains(lower, forbidden) {
+				t.Fatalf("%s %s: raw internal error %q leaked to client: %s", ep.method, ep.path, forbidden, respBody)
+			}
+		}
+	}
+
+	logged := logBuf.String()
+	if !strings.Contains(logged, "database is closed") {
+		t.Fatalf("expected server log to capture full underlying error, got:\n%s", logged)
+	}
+}
+
+func TestExtractBearerCases(t *testing.T) {
+	if got := auth.ExtractBearer(nil); got != "" {
+		t.Fatalf("expected empty for nil request, got %q", got)
+	}
+	cases := []struct {
+		header string
+		want   string
+	}{
+		{"", ""},
+		{"Basic dXNlcjpwYXNz", ""},
+		{"Bearer ", ""},
+		{"Bearer   ", ""},
+		{"Bearer tok-123", "tok-123"},
+		{"bearer   tok-lower  ", "tok-lower"},
+		{"BeArEr tok-mixed", "tok-mixed"},
+	}
+	for _, tc := range cases {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		if tc.header != "" {
+			req.Header.Set("Authorization", tc.header)
+		}
+		if got := auth.ExtractBearer(req); got != tc.want {
+			t.Fatalf("Authorization=%q: got %q, want %q", tc.header, got, tc.want)
+		}
 	}
 }

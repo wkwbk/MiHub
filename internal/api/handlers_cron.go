@@ -36,10 +36,8 @@ func (rt *Router) handleCronEndpoint(w http.ResponseWriter, r *http.Request) {
 	}
 
 	candidate := strings.TrimSpace(r.URL.Query().Get("secret"))
-	if authHdr := strings.TrimSpace(r.Header.Get("Authorization")); len(authHdr) > 7 && strings.EqualFold(authHdr[:7], "Bearer ") {
-		if tok := strings.TrimSpace(authHdr[7:]); tok != "" {
-			candidate = tok
-		}
+	if tok := auth.ExtractBearer(r); tok != "" {
+		candidate = tok
 	}
 	if candidate == "" || !auth.TimingSafeStringEqual(candidate, expectedSecret) {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{
@@ -66,21 +64,24 @@ func (rt *Router) handleCronEndpoint(w http.ResponseWriter, r *http.Request) {
 	case "subscriptions":
 		res, err := rt.cron.RunSubscriptions(r.Context(), force)
 		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": err.Error()})
+			rt.logInternalError("cron.subscriptions", err)
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": "Cron task execution failed"})
 			return
 		}
 		writeJSON(w, http.StatusOK, res)
 	case "backup":
 		res, err := rt.cron.RunBackup(r.Context(), force)
 		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": err.Error()})
+			rt.logInternalError("cron.backup", err)
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": "Cron task execution failed"})
 			return
 		}
 		writeJSON(w, http.StatusOK, res)
 	case "maintenance":
 		res, err := rt.cron.RunMaintenance(r.Context(), force)
 		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": err.Error()})
+			rt.logInternalError("cron.maintenance", err)
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": "Cron task execution failed"})
 			return
 		}
 		writeJSON(w, http.StatusOK, res)

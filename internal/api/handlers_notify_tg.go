@@ -432,7 +432,7 @@ func (rt *Router) handleTelegramWebhook(w http.ResponseWriter, r *http.Request) 
 
 	settingsMain, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		rt.writeInternalError(w, "telegram.webhook.settings", err, "读取系统设置失败")
 		return
 	}
 	tgCfg, _ := settingsMain["telegramPushConfig"].(map[string]any)

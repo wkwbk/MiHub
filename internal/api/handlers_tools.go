@@ -7,9 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"os"
 	"regexp"
@@ -25,53 +23,11 @@ import (
 )
 
 var (
-	ghRepoPattern   = regexp.MustCompile(`^[\w\-.]+\/[\w\-.]+$`)
-	htmlTitleRe     = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
-	appIDPattern    = regexp.MustCompile(`^\d+$`)
-	countryPattern  = regexp.MustCompile(`^[A-Za-z]{2}$`)
-	shortSlugRe     = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
-	cdnASNs         = map[string]string{
-		"AS13335": "Cloudflare", "AS209242": "Cloudflare", "AS132892": "Cloudflare",
-		"AS54113": "Fastly", "AS20940": "Akamai", "AS16625": "Akamai",
-		"AS32787": "Akamai", "AS19551": "Imperva", "AS199524": "Gcore",
-		"AS60068": "CDN77", "AS200019": "CDN77", "AS15133": "Edgio",
-		"AS393560": "BunnyCDN", "AS20446": "Highwinds", "AS33438": "StackPath",
-	}
-	cdnOrgRegexes = []struct {
-		re       *regexp.Regexp
-		provider string
-	}{
-		{regexp.MustCompile(`(?i)cloudflare`), "Cloudflare"},
-		{regexp.MustCompile(`(?i)fastly`), "Fastly"},
-		{regexp.MustCompile(`(?i)cloudfront`), "CloudFront"},
-		{regexp.MustCompile(`(?i)akamai`), "Akamai"},
-		{regexp.MustCompile(`(?i)imperva|incapsula`), "Imperva"},
-		{regexp.MustCompile(`(?i)g-?core`), "Gcore"},
-		{regexp.MustCompile(`(?i)bunny\s?cdn|bunnyway`), "BunnyCDN"},
-		{regexp.MustCompile(`(?i)cdn77|datacamp.*cdn`), "CDN77"},
-	}
-	cdnCIDRs = []struct {
-		pfx      netip.Prefix
-		provider string
-	}{
-		{netip.MustParsePrefix("173.245.48.0/20"), "Cloudflare"},
-		{netip.MustParsePrefix("103.21.244.0/22"), "Cloudflare"},
-		{netip.MustParsePrefix("103.22.200.0/22"), "Cloudflare"},
-		{netip.MustParsePrefix("103.31.4.0/22"), "Cloudflare"},
-		{netip.MustParsePrefix("141.101.64.0/18"), "Cloudflare"},
-		{netip.MustParsePrefix("108.162.192.0/18"), "Cloudflare"},
-		{netip.MustParsePrefix("190.93.240.0/20"), "Cloudflare"},
-		{netip.MustParsePrefix("188.114.96.0/20"), "Cloudflare"},
-		{netip.MustParsePrefix("197.234.240.0/22"), "Cloudflare"},
-		{netip.MustParsePrefix("198.41.128.0/17"), "Cloudflare"},
-		{netip.MustParsePrefix("162.158.0.0/15"), "Cloudflare"},
-		{netip.MustParsePrefix("104.16.0.0/13"), "Cloudflare"},
-		{netip.MustParsePrefix("104.24.0.0/14"), "Cloudflare"},
-		{netip.MustParsePrefix("172.64.0.0/13"), "Cloudflare"},
-		{netip.MustParsePrefix("131.0.72.0/22"), "Cloudflare"},
-		{netip.MustParsePrefix("151.101.0.0/16"), "Fastly"},
-		{netip.MustParsePrefix("199.232.0.0/16"), "Fastly"},
-	}
+	ghRepoPattern  = regexp.MustCompile(`^[\w\-.]+\/[\w\-.]+$`)
+	htmlTitleRe    = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
+	appIDPattern   = regexp.MustCompile(`^\d+$`)
+	countryPattern = regexp.MustCompile(`^[A-Za-z]{2}$`)
+	shortSlugRe    = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
 )
 
 // =========================================================================
@@ -872,7 +828,7 @@ func (rt *Router) handleFetchExternalURL(w http.ResponseWriter, r *http.Request)
 		Transport:           rt.testHTTPTransport,
 	})
 	if err != nil {
-		writeStandardError(w, http.StatusBadGateway, err.Error(), "INTERNAL_ERROR")
+		rt.writeInternalStandardError(w, http.StatusBadGateway, "tools.fetch_external_url", err, "Failed to fetch external URL", "INTERNAL_ERROR")
 		return
 	}
 	defer resp.Body.Close()
@@ -888,7 +844,7 @@ func (rt *Router) handleFetchExternalURL(w http.ResponseWriter, r *http.Request)
 	const maxExtBytes = 10 * 1024 * 1024
 	buf, err := io.ReadAll(io.LimitReader(resp.Body, maxExtBytes+1))
 	if err != nil {
-		writeStandardError(w, http.StatusInternalServerError, err.Error(), "INTERNAL_ERROR")
+		rt.writeInternalStandardError(w, http.StatusInternalServerError, "tools.fetch_external_url.read", err, "Failed to read external response", "INTERNAL_ERROR")
 		return
 	}
 	if len(buf) > maxExtBytes {
@@ -1456,14 +1412,8 @@ func (rt *Router) handleNodesTcping(w http.ResponseWriter, r *http.Request) {
 	} else if timeoutMs > 8000 {
 		timeoutMs = 8000
 	}
-	timeout := time.Duration(timeoutMs) * time.Millisecond
 
-	type probeTask struct {
-		id   string
-		host string
-		port int
-	}
-	tasks := make([]probeTask, 0, len(rawTargets))
+	tasks := make([]tcpingTarget, 0, len(rawTargets))
 	for _, el := range rawTargets {
 		m, ok := el.(map[string]any)
 		if !ok {
@@ -1488,74 +1438,10 @@ func (rt *Router) handleNodesTcping(w http.ResponseWriter, r *http.Request) {
 		if id == "" {
 			continue
 		}
-		tasks = append(tasks, probeTask{id: id, host: strings.Trim(host, "[]"), port: port})
+		tasks = append(tasks, tcpingTarget{ID: id, Host: strings.Trim(host, "[]"), Port: port})
 	}
 
-	results := make(map[string]map[string]any, len(tasks))
-	var resMu sync.Mutex
-	sem := make(chan struct{}, 10)
-	var wg sync.WaitGroup
-
-	for _, t := range tasks {
-		wg.Add(1)
-		go func(task probeTask) {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-
-			var entry map[string]any
-			if task.host == "" || task.port < 1 || task.port > 65535 {
-				entry = map[string]any{"status": "error", "latency": -1, "mode": "tcping", "message": "Invalid host or port"}
-			} else if !rt.allowPrivateTcpingForTest && isUnsafeProbeHost(task.host) {
-				entry = map[string]any{"status": "error", "latency": -1, "mode": "tcping", "message": "Private or restricted address"}
-			} else {
-				targetAddr := net.JoinHostPort(task.host, strconv.Itoa(task.port))
-				if !rt.allowPrivateTcpingForTest && net.ParseIP(task.host) == nil {
-					if ips, dnsErr := net.DefaultResolver.LookupIP(r.Context(), "ip", task.host); dnsErr != nil || len(ips) == 0 {
-						entry = map[string]any{"status": "error", "latency": -1, "mode": "tcping", "message": "DNS resolution failed"}
-					} else {
-						var safeIP net.IP
-						for _, ip := range ips {
-							if netutil.IsPrivateOrReservedIP(ip) {
-								safeIP = nil
-								entry = map[string]any{"status": "error", "latency": -1, "mode": "tcping", "message": "Private or restricted address"}
-								break
-							}
-							if safeIP == nil {
-								safeIP = ip
-							}
-						}
-						if safeIP != nil {
-							targetAddr = net.JoinHostPort(safeIP.String(), strconv.Itoa(task.port))
-						}
-					}
-				}
-				if entry == nil {
-					started := time.Now()
-					conn, dialErr := net.DialTimeout("tcp", targetAddr, timeout)
-					if dialErr != nil {
-						if ne, ok := dialErr.(net.Error); ok && ne.Timeout() {
-							entry = map[string]any{"status": "timeout", "latency": timeoutMs, "mode": "tcping"}
-						} else {
-							entry = map[string]any{"status": "error", "latency": -1, "mode": "tcping", "message": dialErr.Error()}
-						}
-					} else {
-						_ = conn.Close()
-						lat := int(time.Since(started).Milliseconds())
-						if lat < 1 {
-							lat = 1
-						}
-						entry = map[string]any{"status": "ok", "latency": lat, "mode": "tcping"}
-					}
-				}
-			}
-
-			resMu.Lock()
-			results[task.id] = entry
-			resMu.Unlock()
-		}(t)
-	}
-	wg.Wait()
+	results := rt.probe.Tcping(r.Context(), tasks, timeoutMs)
 
 	persistedCount := 0
 	if toBoolFlag(body["persist"]) && rt.data != nil {
@@ -1583,16 +1469,6 @@ func (rt *Router) handleNodesTcping(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func isUnsafeProbeHost(host string) bool {
-	if netutil.IsUnsafeHostname(host) {
-		return true
-	}
-	if ip := net.ParseIP(host); ip != nil && netutil.IsPrivateOrReservedIP(ip) {
-		return true
-	}
-	return false
-}
-
 // Handle POST /api/nodes/inspect: max 200 nodes, DoH DNS (6h cache) + ip-api batch (24h cache) + CDN/Relay/Direct classification.
 func (rt *Router) handleNodesInspect(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -1614,22 +1490,7 @@ func (rt *Router) handleNodesInspect(w http.ResponseWriter, r *http.Request) {
 	}
 	forceRefresh := toBoolFlag(body["forceRefresh"])
 
-	type parsedNode struct {
-		id     string
-		server string
-		port   string
-		proto  string
-		net    string
-		sni    string
-		wsHost string
-		tls    bool
-		isIP   bool
-		isUDP  bool
-	}
-	items := make([]parsedNode, 0, len(rawNodes))
-	domains := make(map[string]struct{})
-	ipsSet := make(map[string]struct{})
-
+	inputs := make([]inspectNodeInput, 0, len(rawNodes))
 	for _, el := range rawNodes {
 		m, ok := el.(map[string]any)
 		if !ok {
@@ -1640,265 +1501,14 @@ func (rt *Router) handleNodesInspect(w http.ResponseWriter, r *http.Request) {
 		if id == "" || rawURL == "" {
 			continue
 		}
-		ir := core.ParseURLToNodeIRRaw(rawURL)
-		if ir == nil || ir.Server == "" {
-			continue
-		}
-		srv := strings.Trim(strings.TrimSpace(ir.Server), "[]")
-		isIP := net.ParseIP(srv) != nil
-		if isIP {
-			ipsSet[srv] = struct{}{}
-		} else {
-			domains[strings.ToLower(srv)] = struct{}{}
-		}
-		netType := "tcp"
-		wsHost := ""
-		if ir.Transport != nil {
-			if ir.Transport.Type != "" {
-				netType = strings.ToLower(ir.Transport.Type)
-			}
-			if hStr, ok := ir.Transport.Host.(string); ok {
-				wsHost = hStr
-			}
-		}
-		sni := ""
-		tlsEnabled := false
-		if ir.TLS != nil {
-			tlsEnabled = ir.TLS.Enabled
-			if ir.TLS.SNI != nil {
-				sni = *ir.TLS.SNI
-			}
-		}
-		proto := strings.ToLower(ir.Protocol)
-		isUDP := proto == "hysteria" || proto == "hysteria2" || proto == "hy2" || proto == "tuic" || proto == "wireguard" || proto == "wg"
-		items = append(items, parsedNode{
-			id:     id,
-			server: srv,
-			port:   strconv.Itoa(ir.Port),
-			proto:  proto,
-			net:    netType,
-			sni:    sni,
-			wsHost: wsHost,
-			tls:    tlsEnabled,
-			isIP:   isIP,
-			isUDP:  isUDP,
-		})
+		inputs = append(inputs, inspectNodeInput{ID: id, URL: rawURL})
 	}
 
-	// Resolve domains via DoH (6h cache node_inspect_dns:{domain})
-	domainToIP := make(map[string]string, len(domains))
-	for dom := range domains {
-		cacheKey := "node_inspect_dns:" + dom
-		resolvedIP := ""
-		if !forceRefresh && rt.cache != nil {
-			var cached struct {
-				IP string `json:"ip"`
-			}
-			if found, _ := rt.cache.GetJSON(r.Context(), cacheKey, &cached); found && cached.IP != "" {
-				resolvedIP = cached.IP
-			}
-		}
-		if resolvedIP == "" {
-			resolvedIP = rt.queryCloudflareDoH(r.Context(), dom)
-			if resolvedIP != "" && rt.cache != nil {
-				expMs := time.Now().Add(6 * time.Hour).UnixMilli()
-				_ = rt.cache.PutJSON(r.Context(), cacheKey, map[string]any{"ip": resolvedIP}, &expMs)
-			}
-		}
-		if resolvedIP != "" {
-			domainToIP[dom] = resolvedIP
-			ipsSet[resolvedIP] = struct{}{}
-		}
-	}
-
-	// Query IP geo via ip-api.com/batch chunks of 100 (24h cache node_inspect_ip:{ip})
-	type ipGeo struct {
-		CountryCode string `json:"countryCode"`
-		Country     string `json:"country"`
-		ASN         string `json:"asn"`
-		Org         string `json:"org"`
-		ISP         string `json:"isp"`
-	}
-	geoByIP := make(map[string]ipGeo, len(ipsSet))
-	missingIPs := make([]string, 0)
-	for ip := range ipsSet {
-		if parsed := net.ParseIP(ip); parsed != nil && netutil.IsPrivateOrReservedIP(parsed) {
-			continue
-		}
-		cacheKey := "node_inspect_ip:" + ip
-		if !forceRefresh && rt.cache != nil {
-			var cached ipGeo
-			if found, _ := rt.cache.GetJSON(r.Context(), cacheKey, &cached); found && (cached.CountryCode != "" || cached.ASN != "") {
-				geoByIP[ip] = cached
-				continue
-			}
-		}
-		missingIPs = append(missingIPs, ip)
-	}
-	for i := 0; i < len(missingIPs); i += 100 {
-		end := i + 100
-		if end > len(missingIPs) {
-			end = len(missingIPs)
-		}
-		chunk := missingIPs[i:end]
-		batchReqBytes, _ := json.Marshal(chunk)
-		ipAPIEndpoint := "http://ip-api.com/batch?fields=status,message,query,countryCode,country,as,org,isp"
-		if rt.testIPAPIEndpoint != "" {
-			ipAPIEndpoint = rt.testIPAPIEndpoint
-		}
-		req, reqErr := http.NewRequestWithContext(r.Context(), http.MethodPost, ipAPIEndpoint, bytes.NewReader(batchReqBytes))
-		if reqErr != nil {
-			continue
-		}
-		req.Header.Set("Content-Type", "application/json")
-		resp, err := netutil.SafeFetch(r.Context(), req, netutil.FetchOptions{
-			Timeout:             8 * time.Second,
-			AllowPrivateForTest: rt.allowPrivateFetchForTest,
-			Transport:           rt.testHTTPTransport,
-		})
-		if err == nil {
-			var rows []struct {
-				Status      string `json:"status"`
-				Query       string `json:"query"`
-				CountryCode string `json:"countryCode"`
-				Country     string `json:"country"`
-				As          string `json:"as"`
-				Org         string `json:"org"`
-				ISP         string `json:"isp"`
-			}
-			if json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&rows) == nil {
-				expMs := time.Now().Add(24 * time.Hour).UnixMilli()
-				for _, row := range rows {
-					if row.Status != "success" || row.Query == "" {
-						continue
-					}
-					asn := row.As
-					if fields := strings.Fields(row.As); len(fields) > 0 {
-						asn = fields[0]
-					}
-					org := row.Org
-					if org == "" {
-						org = row.ISP
-					}
-					g := ipGeo{
-						CountryCode: row.CountryCode,
-						Country:     row.Country,
-						ASN:         strings.ToUpper(asn),
-						Org:         org,
-						ISP:         row.ISP,
-					}
-					geoByIP[row.Query] = g
-					if rt.cache != nil {
-						_ = rt.cache.PutJSON(r.Context(), "node_inspect_ip:"+row.Query, g, &expMs)
-					}
-				}
-			}
-			resp.Body.Close()
-		}
-	}
-
-	results := make(map[string]map[string]any, len(items))
-	for _, it := range items {
-		ip := it.server
-		if !it.isIP {
-			ip = domainToIP[strings.ToLower(it.server)]
-		}
-		geo := geoByIP[ip]
-		cdnProvider := detectCDNProvider(ip, geo.ASN, geo.Org, geo.ISP)
-		netType := "unknown"
-		isRelay := false
-		if cdnProvider != "" {
-			netType = "cdn"
-		} else if ip != "" {
-			netType = "direct"
-			if isDomesticCountry(geo.CountryCode) {
-				netType = "relay"
-				isRelay = true
-			}
-		}
-		results[it.id] = map[string]any{
-			"id":          it.id,
-			"server":      it.server,
-			"port":        it.port,
-			"ip":          ip,
-			"isDomain":    !it.isIP,
-			"protocol":    it.proto,
-			"network":     it.net,
-			"isUdpOnly":   it.isUDP,
-			"countryCode": geo.CountryCode,
-			"country":     geo.Country,
-			"asn":         geo.ASN,
-			"org":         geo.Org,
-			"networkType": netType,
-			"cdnProvider": cdnProvider,
-			"isRelay":     isRelay,
-		}
-	}
+	results := rt.probe.InspectNodes(r.Context(), inputs, forceRefresh)
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
 		"results": results,
 		"count":   len(results),
 	})
-}
-
-func (rt *Router) queryCloudflareDoH(ctx context.Context, domain string) string {
-	base := "https://cloudflare-dns.com/dns-query"
-	if rt.testDoHEndpoint != "" {
-		base = rt.testDoHEndpoint
-	}
-	u := base + "?name=" + url.QueryEscape(domain) + "&type=A"
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
-	if err != nil {
-		return ""
-	}
-	req.Header.Set("Accept", "application/dns-json")
-	resp, err := netutil.SafeFetch(ctx, req, netutil.FetchOptions{
-		Timeout:             5 * time.Second,
-		AllowPrivateForTest: rt.allowPrivateFetchForTest,
-		Transport:           rt.testHTTPTransport,
-	})
-	if err != nil {
-		return ""
-	}
-	defer resp.Body.Close()
-	var parsed struct {
-		Answer []struct {
-			Type int    `json:"type"`
-			Data string `json:"data"`
-		} `json:"Answer"`
-	}
-	if json.NewDecoder(io.LimitReader(resp.Body, 256<<10)).Decode(&parsed) != nil {
-		return ""
-	}
-	for _, ans := range parsed.Answer {
-		if ans.Type == 1 && net.ParseIP(ans.Data) != nil {
-			return ans.Data
-		}
-	}
-	return ""
-}
-
-func detectCDNProvider(ip, asn, org, isp string) string {
-	if addr, err := netip.ParseAddr(ip); err == nil {
-		for _, c := range cdnCIDRs {
-			if c.pfx.Contains(addr) {
-				return c.provider
-			}
-		}
-	}
-	if prov, ok := cdnASNs[strings.ToUpper(strings.TrimSpace(asn))]; ok {
-		return prov
-	}
-	combined := org + " " + isp
-	for _, pat := range cdnOrgRegexes {
-		if pat.re.MatchString(combined) {
-			return pat.provider
-		}
-	}
-	return ""
-}
-
-func isDomesticCountry(cc string) bool {
-	return strings.EqualFold(strings.TrimSpace(cc), "CN")
 }

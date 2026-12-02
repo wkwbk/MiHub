@@ -864,29 +864,148 @@ func (r *DataRepo) BatchUpdateNodeLatency(ctx context.Context, updates []NodeLat
 	})
 }
 
+// HasNodesTableInTx reports whether the `nodes` table exists in the SQLite schema.
+func (r *DataRepo) HasNodesTableInTx(txCtx context.Context, tx *sql.Tx) (bool, error) {
+	var count int
+	if err := tx.QueryRowContext(
+		txCtx,
+		`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'nodes'`,
+	).Scan(&count); err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
+
+func prefixUpperBound(prefix string) (string, bool) {
+	if prefix == "" {
+		return "", false
+	}
+	b := []byte(prefix)
+	for i := len(b) - 1; i >= 0; i-- {
+		if b[i] < 0xff {
+			b[i]++
+			return string(b[:i+1]), true
+		}
+	}
+	return "", false
+}
+
+// ListNodesByPrefixInTx loads hydrated node records whose id starts with prefix using a primary-key range scan.
+func (r *DataRepo) ListNodesByPrefixInTx(txCtx context.Context, tx *sql.Tx, prefix string) (map[string]map[string]any, error) {
+	var rows *sql.Rows
+	var err error
+	if upper, ok := prefixUpperBound(prefix); ok {
+		rows, err = tx.QueryContext(
+			txCtx,
+			`SELECT id, data, config_version FROM nodes WHERE id >= ? AND id < ?`,
+			prefix,
+			upper,
+		)
+	} else if prefix != "" {
+		rows, err = tx.QueryContext(
+			txCtx,
+			`SELECT id, data, config_version FROM nodes WHERE id >= ?`,
+			prefix,
+		)
+	} else {
+		rows, err = tx.QueryContext(txCtx, `SELECT id, data, config_version FROM nodes`)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("list nodes by prefix %q: %w", prefix, err)
+	}
+	defer rows.Close()
+
+	result := make(map[string]map[string]any)
+	for rows.Next() {
+		var id, raw string
+		var cfgVer sql.NullInt64
+		if scanErr := rows.Scan(&id, &raw, &cfgVer); scanErr != nil {
+			return nil, fmt.Errorf("scan node %q: %w", prefix, scanErr)
+		}
+		item, hydErr := HydrateEntity(id, raw, cfgVer)
+		if hydErr != nil {
+			continue
+		}
+		result[id] = item
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate nodes by prefix %q: %w", prefix, err)
+	}
+	return result, nil
+}
+
+// UpsertNodeInTx inserts or updates a single node row inside an already-open transaction.
+func (r *DataRepo) UpsertNodeInTx(txCtx context.Context, tx *sql.Tx, id string, item map[string]any, cfgVer int64) error {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return fmt.Errorf("node missing id")
+	}
+	raw, normalizedVer, err := PrepareEntityForWrite(item)
+	if err != nil {
+		return err
+	}
+	if cfgVer < 1 {
+		cfgVer = normalizedVer
+	}
+	_, err = tx.ExecContext(
+		txCtx,
+		`INSERT INTO nodes (id, data, config_version, created_at, updated_at)
+		 VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+		 ON CONFLICT(id) DO UPDATE SET
+		   data = excluded.data,
+		   config_version = excluded.config_version,
+		   updated_at = CURRENT_TIMESTAMP`,
+		id,
+		raw,
+		cfgVer,
+	)
+	return err
+}
+
+// DeleteNodesByIDsInTx removes nodes by ID within an already-open transaction.
+func (r *DataRepo) DeleteNodesByIDsInTx(txCtx context.Context, tx *sql.Tx, ids []string) error {
+	for _, rawID := range ids {
+		id := strings.TrimSpace(rawID)
+		if id == "" {
+			continue
+		}
+		if _, err := tx.ExecContext(txCtx, `DELETE FROM nodes WHERE id = ?`, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // DeleteResourcesByIDs removes items from both `subscriptions` and `nodes` and deletes their node caches.
 func (r *DataRepo) DeleteResourcesByIDs(ctx context.Context, ids []string) error {
 	if len(ids) == 0 {
 		return nil
 	}
 	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		for _, rawID := range ids {
-			id := strings.TrimSpace(rawID)
-			if id == "" {
-				continue
-			}
-			if _, err := tx.ExecContext(txCtx, `DELETE FROM subscriptions WHERE id = ?`, id); err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(txCtx, `DELETE FROM nodes WHERE id = ?`, id); err != nil {
-				return err
-			}
+		return r.DeleteResourcesByIDsInTx(txCtx, tx, ids, true)
+	})
+}
+
+// DeleteResourcesByIDsInTx removes items from `subscriptions` and `nodes` (and optionally their node caches) in an existing transaction.
+func (r *DataRepo) DeleteResourcesByIDsInTx(txCtx context.Context, tx *sql.Tx, ids []string, clearNodeCache bool) error {
+	for _, rawID := range ids {
+		id := strings.TrimSpace(rawID)
+		if id == "" {
+			continue
+		}
+		if _, err := tx.ExecContext(txCtx, `DELETE FROM subscriptions WHERE id = ?`, id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(txCtx, `DELETE FROM nodes WHERE id = ?`, id); err != nil {
+			return err
+		}
+		if clearNodeCache {
 			if _, err := tx.ExecContext(txCtx, `DELETE FROM cache WHERE key = ?`, BuildSubscriptionNodeCacheKey(id)); err != nil {
 				return err
 			}
 		}
-		return nil
-	})
+	}
+	return nil
 }
 
 // GetProfileByID looks up a profile by id, custom_id, or link_id.
@@ -917,14 +1036,40 @@ func (r *DataRepo) GetProfileByID(ctx context.Context, id string) (map[string]an
 
 // GetPublicProfileByIdentifier resolves a public profile enforcing customId > linkId > id isolation.
 func (r *DataRepo) GetPublicProfileByIdentifier(ctx context.Context, identifier string) (map[string]any, bool, error) {
-	all, err := r.ListProfiles(ctx)
-	if err != nil {
-		return nil, false, err
+	target := strings.TrimSpace(identifier)
+	if target == "" {
+		return nil, false, nil
 	}
-	for _, p := range all {
-		if MatchesPublicProfileIdentifier(p, identifier) {
-			return p, true, nil
+	rows, err := r.db.Reader.QueryContext(
+		ctx,
+		`SELECT id, data, config_version FROM profiles WHERE custom_id = ? COLLATE NOCASE
+		 UNION ALL
+		 SELECT id, data, config_version FROM profiles WHERE link_id = ? COLLATE NOCASE
+		 UNION ALL
+		 SELECT id, data, config_version FROM profiles WHERE id = ?`,
+		target, target, target,
+	)
+	if err != nil {
+		return nil, false, fmt.Errorf("get public profile %q: %w", target, err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var pk, raw string
+		var cfgVer sql.NullInt64
+		if scanErr := rows.Scan(&pk, &raw, &cfgVer); scanErr != nil {
+			return nil, false, fmt.Errorf("scan public profile %q: %w", target, scanErr)
 		}
+		item, hydErr := HydrateEntity(pk, raw, cfgVer)
+		if hydErr != nil {
+			continue
+		}
+		if MatchesPublicProfileIdentifier(item, target) {
+			return item, true, nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, false, fmt.Errorf("iterate public profile %q: %w", target, err)
 	}
 	return nil, false, nil
 }
@@ -1030,23 +1175,30 @@ func (r *DataRepo) DeleteProfilesByIDs(ctx context.Context, profiles []map[strin
 		return nil
 	}
 	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		for _, p := range profiles {
-			id, _ := p["id"].(string)
-			id = strings.TrimSpace(id)
-			if id == "" {
-				continue
-			}
-			if _, err := tx.ExecContext(txCtx, `DELETE FROM profiles WHERE id = ?`, id); err != nil {
-				return err
-			}
+		return r.DeleteProfilesByIDsInTx(txCtx, tx, profiles, true)
+	})
+}
+
+// DeleteProfilesByIDsInTx removes profiles (and optionally their profile node caches) within an existing transaction.
+func (r *DataRepo) DeleteProfilesByIDsInTx(txCtx context.Context, tx *sql.Tx, profiles []map[string]any, clearNodeCache bool) error {
+	for _, p := range profiles {
+		id, _ := p["id"].(string)
+		id = strings.TrimSpace(id)
+		if id == "" {
+			continue
+		}
+		if _, err := tx.ExecContext(txCtx, `DELETE FROM profiles WHERE id = ?`, id); err != nil {
+			return err
+		}
+		if clearNodeCache {
 			for _, keyName := range []string{"id", "customId", "linkId"} {
 				if val, _ := p[keyName].(string); strings.TrimSpace(val) != "" {
 					_, _ = tx.ExecContext(txCtx, `DELETE FROM cache WHERE key = ?`, "node_cache_profile_"+strings.TrimSpace(val))
 				}
 			}
 		}
-		return nil
-	})
+	}
+	return nil
 }
 
 // IncrementProfileDownloadCount increments downloadCount without modifying config_version.

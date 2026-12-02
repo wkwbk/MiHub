@@ -415,39 +415,22 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 
 	err = s.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
 		// 1. Delete removed subs/nodes
-		for _, delID := range deleteSubIDs {
-			if _, err := tx.ExecContext(txCtx, `DELETE FROM subscriptions WHERE id = ?`, delID); err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(txCtx, `DELETE FROM nodes WHERE id = ?`, delID); err != nil {
-				return err
-			}
+		if err := s.data.DeleteResourcesByIDsInTx(txCtx, tx, deleteSubIDs, false); err != nil {
+			return err
 		}
 		// 2. Upsert subscriptions/nodes with table routing
 		if err := s.data.PutManyResourcesInTx(txCtx, tx, incomingSubs); err != nil {
 			return err
 		}
 		// 3. Delete removed profiles & upsert incoming profiles
-		for _, dp := range deleteProfs {
-			if _, err := tx.ExecContext(txCtx, `DELETE FROM profiles WHERE id = ?`, dp["id"]); err != nil {
-				return err
-			}
+		if err := s.data.DeleteProfilesByIDsInTx(txCtx, tx, deleteProfs, false); err != nil {
+			return err
 		}
 		if err := s.data.PutManyProfilesInTx(txCtx, tx, incomingProfs); err != nil {
 			return err
 		}
 		// 4. Overwrite rule_templates
-		tplJSON, err := json.Marshal(payload.Data.RuleTemplates)
-		if err != nil {
-			return fmt.Errorf("marshal ruleTemplates: %w", err)
-		}
-		if _, err := tx.ExecContext(
-			txCtx,
-			`INSERT INTO settings (key, value, created_at, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-			 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`,
-			repo.SettingsKeyRuleTemplates,
-			string(tplJSON),
-		); err != nil {
+		if err := s.settings.PutJSONInTx(txCtx, tx, repo.SettingsKeyRuleTemplates, payload.Data.RuleTemplates); err != nil {
 			return err
 		}
 		// 5. Optional v2 guestbook
@@ -478,17 +461,7 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 					sanitized[keepKey] = currentSettings[keepKey]
 				}
 			}
-			setRaw, err := json.Marshal(sanitized)
-			if err != nil {
-				return fmt.Errorf("marshal settings: %w", err)
-			}
-			if _, err := tx.ExecContext(
-				txCtx,
-				`INSERT INTO settings (key, value, created_at, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-				 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`,
-				repo.SettingsKeyMain,
-				string(setRaw),
-			); err != nil {
+			if err := s.settings.PutJSONInTx(txCtx, tx, repo.SettingsKeyMain, sanitized); err != nil {
 				return err
 			}
 			for key, val := range map[string]any{
@@ -497,17 +470,7 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 				repo.SettingsKeyPublicLinks: payload.Data.PublicLinks,
 			} {
 				if val != nil {
-					b, err := json.Marshal(val)
-					if err != nil {
-						return fmt.Errorf("marshal %s: %w", key, err)
-					}
-					if _, err := tx.ExecContext(
-						txCtx,
-						`INSERT INTO settings (key, value, created_at, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-						 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`,
-						key,
-						string(b),
-					); err != nil {
+					if err := s.settings.PutJSONInTx(txCtx, tx, key, val); err != nil {
 						return err
 					}
 				}
