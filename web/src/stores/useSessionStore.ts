@@ -186,6 +186,7 @@ export const useSessionStore = defineStore('session', () => {
     syncVerifiedCustomLoginPath();
     sessionState.value = 'loggedOut';
     initialData.value = null;
+    subscriptionConfig.value = {};
     useDataStore().clearCachedData();
     return true;
   }
@@ -224,6 +225,7 @@ export const useSessionStore = defineStore('session', () => {
       try {
         sessionState.value = 'loggedOut';
         initialData.value = null;
+        subscriptionConfig.value = {};
 
         const dataStore = useDataStore();
         dataStore.clearCachedData();

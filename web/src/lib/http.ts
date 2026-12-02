@@ -41,13 +41,13 @@ const buildHeaders = (headers?: HeadersInit, body?: BodyInit | null): Headers =>
   return resolved;
 };
 
-const parseJson = async (response: Response): Promise<unknown> => {
+const parseJson = async (response: Response): Promise<{ data: unknown; invalidJson: boolean }> => {
   const text = await response.text();
-  if (!text) return null;
+  if (!text.trim()) return { data: null, invalidJson: false };
   try {
-    return JSON.parse(text) as unknown;
+    return { data: JSON.parse(text) as unknown, invalidJson: false };
   } catch {
-    return text;
+    return { data: text, invalidJson: true };
   }
 };
 
@@ -69,7 +69,7 @@ export async function request<T = Record<string, unknown>>(
     headers: buildHeaders(headers, body),
   });
 
-  const data = await parseJson(response);
+  const { data, invalidJson } = await parseJson(response);
   if (!response.ok) {
     if (response.status === 401) {
       try {
@@ -84,6 +84,20 @@ export async function request<T = Record<string, unknown>>(
       (typeof errorData?.error === 'string' && errorData.error) ||
       `HTTP ${response.status}`;
     throw new APIError(message, response.status, errorData);
+  }
+
+  if (invalidJson) {
+    const contentType = response.headers?.get?.('content-type') || '';
+    const preview = typeof data === 'string' ? data.trim().slice(0, 120) : '';
+    throw new APIError(
+      `Expected JSON response from ${url}, received ${contentType || 'non-JSON payload'}`,
+      response.status,
+      {
+        code: 'INVALID_JSON_RESPONSE',
+        contentType,
+        preview,
+      },
+    );
   }
 
   return data as T;

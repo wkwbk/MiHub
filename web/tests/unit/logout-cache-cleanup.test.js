@@ -1,0 +1,121 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createPinia, setActivePinia } from 'pinia';
+import { QUERY_KEYS, resolvePiniaQueryClient } from '@/lib/query-client.js';
+
+const apiMocks = vi.hoisted(() => ({
+  fetchInitialData: vi.fn(),
+  fetchPublicConfig: vi.fn(),
+  login: vi.fn(),
+  logoutSession: vi.fn(),
+}));
+
+vi.mock('@/lib/api', () => apiMocks);
+vi.mock('@/router', () => ({
+  default: { push: vi.fn() },
+}));
+vi.mock('@/utils/error-handler.js', () => ({
+  handleError: vi.fn(),
+}));
+
+describe('logout and 401 full memory and query cache cleanup', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    sessionStorage.clear();
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    sessionStorage.clear();
+  });
+
+  async function seedAuthenticatedState() {
+    const { useSessionStore } = await import('@/stores/useSessionStore.js');
+    const { useDataStore } = await import('@/stores/useDataStore.js');
+    const { useSettingsStore } = await import('@/stores/useSettingsStore.js');
+
+    const sessionStore = useSessionStore();
+    const dataStore = useDataStore();
+    const settingsStore = useSettingsStore();
+    const queryClient = resolvePiniaQueryClient();
+
+    apiMocks.fetchPublicConfig.mockResolvedValue({
+      success: true,
+      data: {
+        enablePublicPage: true,
+        hasCustomLoginPath: false,
+        isLoginPath: false,
+        turnstile: { siteKey: '', enableForGuestbook: false, enableForLogin: false },
+        customPage: {},
+      },
+    });
+    apiMocks.fetchInitialData.mockResolvedValue({
+      success: true,
+      data: {
+        resources: [
+          { id: 'sub-1', name: 'Airport', url: 'https://sub.example/feed', enabled: true, tags: [] },
+        ],
+        profiles: [{ id: 'prof-1', name: 'Daily', enabled: true, tags: [] }],
+        ruleTemplates: [{ id: 'tpl-1', name: 'Rule' }],
+        config: { siteName: 'SecretPanel', customLoginPath: '/admin-secret' },
+      },
+    });
+
+    await sessionStore.checkSession();
+
+    // Populate secondary queries outside appData/settings/ruleTemplates
+    queryClient.setQueryData(QUERY_KEYS.accessLogs({ profileId: 'prof-1' }), [{ id: 'log-1' }]);
+    queryClient.setQueryData(QUERY_KEYS.webdavRemoteFiles, [{ name: 'backup.json', path: '/MiHub/backup.json' }]);
+
+    expect(dataStore.subscriptions).toHaveLength(1);
+    expect(dataStore.profiles).toHaveLength(1);
+    expect(dataStore.ruleTemplates).toHaveLength(1);
+    expect(dataStore.hasDataLoaded).toBe(true);
+    expect(settingsStore.config.siteName).toBe('SecretPanel');
+    expect(sessionStore.subscriptionConfig.customLoginPath).toBe('/admin-secret');
+    expect(sessionStorage.getItem('mihub_data_cache')).not.toBeNull();
+    expect(queryClient.getQueryData(QUERY_KEYS.accessLogs({ profileId: 'prof-1' }))).toBeDefined();
+    expect(queryClient.getQueryData(QUERY_KEYS.webdavRemoteFiles)).toBeDefined();
+
+    return { sessionStore, dataStore, settingsStore, queryClient };
+  }
+
+  it('wipes all stores, flags, sessionStorage, and unrelated TanStack Query caches on logout()', async () => {
+    const { sessionStore, dataStore, settingsStore, queryClient } = await seedAuthenticatedState();
+    apiMocks.logoutSession.mockResolvedValue({ success: true });
+
+    await sessionStore.logout();
+
+    expect(sessionStore.sessionState).toBe('loggedOut');
+    expect(sessionStore.initialData).toBeNull();
+    expect(sessionStore.subscriptionConfig).toEqual({});
+    expect(dataStore.subscriptions).toEqual([]);
+    expect(dataStore.profiles).toEqual([]);
+    expect(dataStore.ruleTemplates).toEqual([]);
+    expect(dataStore.lastUpdated).toBeNull();
+    expect(dataStore.hasDataLoaded).toBe(false);
+    expect(settingsStore.config).toEqual({});
+    expect(sessionStorage.getItem('mihub_data_cache')).toBeNull();
+    expect(queryClient.getQueryData(QUERY_KEYS.appData)).toBeUndefined();
+    expect(queryClient.getQueryData(QUERY_KEYS.accessLogs({ profileId: 'prof-1' }))).toBeUndefined();
+    expect(queryClient.getQueryData(QUERY_KEYS.webdavRemoteFiles)).toBeUndefined();
+  });
+
+  it('wipes all stores and TanStack Query caches on handleUnauthorized()', async () => {
+    const { sessionStore, dataStore, settingsStore, queryClient } = await seedAuthenticatedState();
+
+    const handled = await sessionStore.handleUnauthorized();
+
+    expect(handled).toBe(true);
+    expect(sessionStore.sessionState).toBe('loggedOut');
+    expect(sessionStore.initialData).toBeNull();
+    expect(sessionStore.subscriptionConfig).toEqual({});
+    expect(dataStore.subscriptions).toEqual([]);
+    expect(dataStore.profiles).toEqual([]);
+    expect(dataStore.lastUpdated).toBeNull();
+    expect(dataStore.hasDataLoaded).toBe(false);
+    expect(settingsStore.config).toEqual({});
+    expect(sessionStorage.getItem('mihub_data_cache')).toBeNull();
+    expect(queryClient.getQueryData(QUERY_KEYS.accessLogs({ profileId: 'prof-1' }))).toBeUndefined();
+    expect(queryClient.getQueryData(QUERY_KEYS.webdavRemoteFiles)).toBeUndefined();
+  });
+});

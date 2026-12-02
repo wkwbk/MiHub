@@ -30,6 +30,7 @@ type RouterOptions struct {
 	WebUI        http.Handler
 	StaticFS     fs.FS
 	CORSOrigins  []string
+	DevProxyURL  string
 	PublicURL    string
 	CronSecret   string
 	Logger       *log.Logger
@@ -51,8 +52,10 @@ type Router struct {
 	staticFS                  fs.FS
 	publicURL                 string
 	cronSecret                string
+	logger                    *log.Logger
 	errLimiter                *errorReportLimiter
 	previewLimiter            *publicPreviewRateLimiter
+	releaseLimiter            *publicPreviewRateLimiter
 	notifySender              func(ctx context.Context, botToken, chatID, htmlText string) bool
 	allowPrivateFetchForTest  bool
 	allowPrivateTcpingForTest bool
@@ -92,8 +95,10 @@ func NewRouter(opts RouterOptions) *Router {
 		staticFS:       opts.StaticFS,
 		publicURL:      opts.PublicURL,
 		cronSecret:     opts.CronSecret,
+		logger:         opts.Logger,
 		errLimiter:     newErrorReportLimiter(),
 		previewLimiter: newPublicPreviewRateLimiter(),
+		releaseLimiter: newPublicPreviewRateLimiterWithLimit(60),
 	}
 	rt.notifySender = func(ctx context.Context, botToken, chatID, htmlText string) bool {
 		return rt.sendTelegramHTML(ctx, botToken, chatID, htmlText).Ok
@@ -219,11 +224,13 @@ func NewRouter(opts RouterOptions) *Router {
 		http.NotFound(w, r)
 	})
 
+	allowDevOrigins := strings.TrimSpace(opts.DevProxyURL) != ""
 	var h http.Handler = mux
 	h = SessionRenewalMiddleware(opts.Auth, h)
-	h = CSRFMiddleware(opts.CORSOrigins, h)
-	h = CORSMiddleware(opts.CORSOrigins, h)
+	h = CSRFMiddlewareWithDev(opts.CORSOrigins, allowDevOrigins, h)
+	h = CORSMiddlewareWithDev(opts.CORSOrigins, allowDevOrigins, h)
 	h = SecurityHeadersMiddleware(h)
+	h = RequestLogMiddleware(opts.Logger, h)
 	h = RecoverMiddleware(opts.Logger, h)
 	rt.handler = h
 	return rt

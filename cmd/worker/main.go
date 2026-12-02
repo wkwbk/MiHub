@@ -273,11 +273,14 @@ func main() {
 						res.Message = msg
 					}
 				case "upgrade_worker":
-					newVer, err := UpgradeWorker(ctx, *repo, resolveProxy(c), base, *token, ringLog)
+					newVer, upgraded, err := UpgradeWorker(ctx, *repo, resolveProxy(c), base, *token, ringLog)
 					if err != nil {
 						res.OK = false
 						res.Message = err.Error()
 						ringLog.AppendLine("[worker] upgrade_worker failed: " + err.Error())
+					} else if !upgraded {
+						res.OK = true
+						res.Message = fmt.Sprintf("worker already at latest version %s", newVer)
 					} else {
 						res.OK = true
 						res.Message = fmt.Sprintf("upgraded worker to %s; restarting...", newVer)

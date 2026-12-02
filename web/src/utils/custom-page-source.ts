@@ -51,6 +51,21 @@ export const PORTAL_PAGE_SLOT_ALIASES: Record<string, string> = {
   multiSocksTable: 'multi_socks',
 };
 
+export function sanitizeCustomPageCss(cssText: string | null | undefined): string {
+  const raw = typeof cssText === 'string' ? cssText : '';
+  if (!raw.trim()) return '';
+
+  return raw
+    .replaceAll('\0', '')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/@import\b[^;\r\n]*(?:;|\r?\n|$)/gi, '')
+    .replace(/url\(\s*(['"]?)\s*(?:javascript|vbscript|data\s*:\s*text\/html)[^)]*(?:\([^)]*\)[^)]*)?\)/gi, 'none')
+    .replace(/(?:javascript|vbscript)\s*:/gi, '')
+    .replace(/expression\s*\([^)]*(?:\([^)]*\)[^)]*)?\)/gi, '')
+    .replace(/(^|[;\s{])(?:behavior|-moz-binding)\s*:[^;]*(?:;|$)/gi, '$1')
+    .trim();
+}
+
 export function sanitizeCustomPageHtml(html: string): string {
   return DOMPurify.sanitize(html || '', CUSTOM_PAGE_DOMPURIFY_CONFIG);
 }
@@ -96,7 +111,7 @@ export function parseCustomPageSource(content: string | null | undefined, css = 
   if (!rawContent.trim()) {
     return {
       html: '',
-      css: rawCss,
+      css: sanitizeCustomPageCss(rawCss),
       title: '',
       description: '',
       stylesheets: [],
@@ -110,7 +125,7 @@ export function parseCustomPageSource(content: string | null | undefined, css = 
   if (typeof DOMParser === 'undefined') {
     return {
       html: rawContent,
-      css: rawCss,
+      css: sanitizeCustomPageCss(rawCss),
       title: '',
       description: '',
       stylesheets: [],
@@ -187,9 +202,10 @@ function wrapBodyContent(body: HTMLElement): string {
 }
 
 function normalizeDocumentCss(cssText: string): string {
-  if (!cssText.trim()) return '';
+  const sanitized = sanitizeCustomPageCss(cssText);
+  if (!sanitized) return '';
 
-  return cssText
+  return sanitized
     .replace(/:root\b/g, '.custom-page-body')
     .replace(/(^|[\s,{>+~])html(?=($|[\s.#:[,{>+~]))/gm, '$1.custom-page-html')
     .replace(/(^|[\s,{>+~])body(?=($|[\s.#:[,{>+~]))/gm, '$1.custom-page-body');

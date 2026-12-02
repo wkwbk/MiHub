@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net/http"
 	"sort"
 	"strings"
 	"time"
@@ -287,17 +288,48 @@ func (s *MasterServer) loadState() {
 		}
 	}
 	if migrated {
-		s.saveStateLocked()
+		if err := s.saveStateLocked(); err != nil {
+			log.Printf("[master] warn: persist migrated state failed: %v", err)
+		}
 	}
 }
 
-func (s *MasterServer) saveStateLocked() {
+func (s *MasterServer) clearDirtyMapsLocked() {
 	if s.dirtyWorkers != nil {
 		clear(s.dirtyWorkers)
 	}
-	if err := s.persistAllStateToDBLocked(context.Background()); err != nil {
-		log.Printf("[master] warn: save state to SQLite failed: %v", err)
+	if s.dirtyInbounds != nil {
+		clear(s.dirtyInbounds)
 	}
+	if s.dirtyUsers != nil {
+		clear(s.dirtyUsers)
+	}
+	if s.dirtyTrafficWorkers != nil {
+		clear(s.dirtyTrafficWorkers)
+	}
+	if s.dirtyNetDiagWorkers != nil {
+		clear(s.dirtyNetDiagWorkers)
+	}
+}
+
+func (s *MasterServer) saveStateLocked() error {
+	s.persistMu.Lock()
+	defer s.persistMu.Unlock()
+	if err := s.persistAllStateToDBLocked(context.Background()); err != nil {
+		log.Printf("[master] error: save state to SQLite failed: %v", err)
+		return err
+	}
+	s.clearDirtyMapsLocked()
+	return nil
+}
+
+func (s *MasterServer) persistOrAbortLocked(w http.ResponseWriter) bool {
+	if err := s.saveStateLocked(); err != nil {
+		s.mu.Unlock()
+		writeError(w, http.StatusInternalServerError, "failed to persist state")
+		return false
+	}
+	return true
 }
 
 func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) error {
@@ -855,23 +887,55 @@ type workerFlushItem struct {
 	data     string
 }
 
-// flushDirtyWorkers persists throttled in-memory worker telemetry updates to SQLite.
+type inboundFlushItem struct {
+	id       string
+	workerID string
+	protocol string
+	port     int
+	enabled  int
+	data     string
+}
+
+type userFlushItem struct {
+	id      string
+	enabled int
+	data    string
+}
+
+type trafficHistoryFlushItem struct {
+	workerID string
+	buckets  []protocol.TrafficBucket
+}
+
+type netDiagHistoryFlushItem struct {
+	workerID string
+	points   []netDiagFlushPoint
+}
+
+type netDiagFlushPoint struct {
+	testedAt string
+	data     string
+}
+
+// flushDirtyWorkers persists throttled in-memory worker telemetry & traffic updates to SQLite incrementally.
 func (s *MasterServer) flushDirtyWorkers() error {
 	if s.store == nil {
 		return nil
 	}
 	s.mu.Lock()
-	if len(s.dirtyWorkers) == 0 {
+	if len(s.dirtyWorkers) == 0 && len(s.dirtyInbounds) == 0 && len(s.dirtyUsers) == 0 &&
+		len(s.dirtyTrafficWorkers) == 0 && len(s.dirtyNetDiagWorkers) == 0 {
 		s.mu.Unlock()
 		return nil
 	}
-	ids := make([]string, 0, len(s.dirtyWorkers))
+
+	workerIDs := make([]string, 0, len(s.dirtyWorkers))
 	for id := range s.dirtyWorkers {
-		ids = append(ids, id)
+		workerIDs = append(workerIDs, id)
 	}
-	sort.Strings(ids)
-	items := make([]workerFlushItem, 0, len(ids))
-	for _, id := range ids {
+	sort.Strings(workerIDs)
+	workers := make([]workerFlushItem, 0, len(workerIDs))
+	for _, id := range workerIDs {
 		wk := s.state.Workers[id]
 		if wk == nil {
 			continue
@@ -884,7 +948,7 @@ func (s *MasterServer) flushDirtyWorkers() error {
 		if !wk.LastSeen.IsZero() {
 			lastSeen = wk.LastSeen.UTC().Format(time.RFC3339Nano)
 		}
-		items = append(items, workerFlushItem{
+		workers = append(workers, workerFlushItem{
 			id:       id,
 			name:     wk.Name,
 			region:   wk.Region,
@@ -894,15 +958,112 @@ func (s *MasterServer) flushDirtyWorkers() error {
 			data:     string(raw),
 		})
 	}
-	clear(s.dirtyWorkers)
-	s.mu.Unlock()
 
-	if len(items) == 0 {
+	inboundIDs := make([]string, 0, len(s.dirtyInbounds))
+	for id := range s.dirtyInbounds {
+		inboundIDs = append(inboundIDs, id)
+	}
+	sort.Strings(inboundIDs)
+	inbounds := make([]inboundFlushItem, 0, len(inboundIDs))
+	for _, id := range inboundIDs {
+		ib := s.state.Inbounds[id]
+		if ib == nil {
+			continue
+		}
+		raw, err := json.Marshal(ib)
+		if err != nil {
+			continue
+		}
+		inbounds = append(inbounds, inboundFlushItem{
+			id:       id,
+			workerID: ib.WorkerID,
+			protocol: ib.Protocol,
+			port:     ib.Port,
+			enabled:  boolToInt(ib.Enabled),
+			data:     string(raw),
+		})
+	}
+
+	userIDs := make([]string, 0, len(s.dirtyUsers))
+	for id := range s.dirtyUsers {
+		userIDs = append(userIDs, id)
+	}
+	sort.Strings(userIDs)
+	users := make([]userFlushItem, 0, len(userIDs))
+	for _, id := range userIDs {
+		u := s.state.Users[id]
+		if u == nil {
+			continue
+		}
+		raw, err := json.Marshal(u)
+		if err != nil {
+			continue
+		}
+		users = append(users, userFlushItem{
+			id:      id,
+			enabled: boolToInt(u.Enable),
+			data:    string(raw),
+		})
+	}
+
+	trafficWorkerIDs := make([]string, 0, len(s.dirtyTrafficWorkers))
+	for id := range s.dirtyTrafficWorkers {
+		trafficWorkerIDs = append(trafficWorkerIDs, id)
+	}
+	sort.Strings(trafficWorkerIDs)
+	trafficItems := make([]trafficHistoryFlushItem, 0, len(trafficWorkerIDs))
+	for _, wid := range trafficWorkerIDs {
+		if _, exists := s.state.Workers[wid]; !exists {
+			continue
+		}
+		buckets := append([]protocol.TrafficBucket(nil), s.state.TrafficHistory[wid]...)
+		trafficItems = append(trafficItems, trafficHistoryFlushItem{
+			workerID: wid,
+			buckets:  buckets,
+		})
+	}
+
+	diagWorkerIDs := make([]string, 0, len(s.dirtyNetDiagWorkers))
+	for id := range s.dirtyNetDiagWorkers {
+		diagWorkerIDs = append(diagWorkerIDs, id)
+	}
+	sort.Strings(diagWorkerIDs)
+	diagItems := make([]netDiagHistoryFlushItem, 0, len(diagWorkerIDs))
+	for _, wid := range diagWorkerIDs {
+		if _, exists := s.state.Workers[wid]; !exists {
+			continue
+		}
+		pts := s.state.NetDiagHistory[wid]
+		encoded := make([]netDiagFlushPoint, 0, len(pts))
+		for _, pt := range pts {
+			raw, err := json.Marshal(pt)
+			if err != nil {
+				continue
+			}
+			encoded = append(encoded, netDiagFlushPoint{
+				testedAt: pt.TestedAt,
+				data:     string(raw),
+			})
+		}
+		diagItems = append(diagItems, netDiagHistoryFlushItem{
+			workerID: wid,
+			points:   encoded,
+		})
+	}
+
+	s.clearDirtyMapsLocked()
+	// Acquire persistMu before releasing s.mu to maintain strict lock order (mu -> persistMu)
+	// and prevent incremental flushes from interleaving behind a newer full saveStateLocked.
+	s.persistMu.Lock()
+	s.mu.Unlock()
+	defer s.persistMu.Unlock()
+
+	if len(workers) == 0 && len(inbounds) == 0 && len(users) == 0 && len(trafficItems) == 0 && len(diagItems) == 0 {
 		return nil
 	}
 
 	return s.store.WithTx(context.Background(), func(txCtx context.Context, tx *sql.Tx) error {
-		for _, item := range items {
+		for _, item := range workers {
 			if _, err := tx.ExecContext(
 				txCtx,
 				`INSERT INTO agent_workers (id, name, region, public_host, online, last_seen, data, updated_at)
@@ -918,6 +1079,68 @@ func (s *MasterServer) flushDirtyWorkers() error {
 				item.id, item.name, item.region, item.host, item.online, item.lastSeen, item.data,
 			); err != nil {
 				return err
+			}
+		}
+		for _, item := range inbounds {
+			if _, err := tx.ExecContext(
+				txCtx,
+				`INSERT INTO agent_inbounds (id, worker_id, protocol, port, enabled, data, updated_at)
+				 VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+				 ON CONFLICT(id) DO UPDATE SET
+				   worker_id = excluded.worker_id,
+				   protocol = excluded.protocol,
+				   port = excluded.port,
+				   enabled = excluded.enabled,
+				   data = excluded.data,
+				   updated_at = CURRENT_TIMESTAMP`,
+				item.id, item.workerID, item.protocol, item.port, item.enabled, item.data,
+			); err != nil {
+				return err
+			}
+		}
+		for _, item := range users {
+			if _, err := tx.ExecContext(
+				txCtx,
+				`INSERT INTO agent_users (id, enabled, data, updated_at)
+				 VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+				 ON CONFLICT(id) DO UPDATE SET
+				   enabled = excluded.enabled,
+				   data = excluded.data,
+				   updated_at = CURRENT_TIMESTAMP`,
+				item.id, item.enabled, item.data,
+			); err != nil {
+				return err
+			}
+		}
+		for _, item := range trafficItems {
+			if _, err := tx.ExecContext(txCtx, `DELETE FROM agent_traffic_history WHERE worker_id = ?`, item.workerID); err != nil {
+				return err
+			}
+			for _, b := range item.buckets {
+				if _, err := tx.ExecContext(
+					txCtx,
+					`INSERT INTO agent_traffic_history (worker_id, hour, up, down, updated_at)
+					 VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)`,
+					item.workerID, b.Hour, b.Up, b.Down,
+				); err != nil {
+					return err
+				}
+			}
+		}
+		for _, item := range diagItems {
+			if _, err := tx.ExecContext(txCtx, `DELETE FROM agent_netdiag_history WHERE worker_id = ?`, item.workerID); err != nil {
+				return err
+			}
+			for _, pt := range item.points {
+				if _, err := tx.ExecContext(
+					txCtx,
+					`INSERT INTO agent_netdiag_history (worker_id, tested_at, data_json, updated_at)
+					 VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+					 ON CONFLICT(worker_id, tested_at) DO UPDATE SET data_json = excluded.data_json, updated_at = CURRENT_TIMESTAMP`,
+					item.workerID, pt.testedAt, pt.data,
+				); err != nil {
+					return err
+				}
 			}
 		}
 		return nil

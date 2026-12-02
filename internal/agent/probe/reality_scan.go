@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/netutil"
 )
 
 const (
@@ -44,19 +45,7 @@ var DefaultRealityScanCandidates = []string{
 var errPrivateTargetBlocked = errors.New("target resolves to a private or loopback IP address (set allowPrivate to override)")
 
 func isPrivateOrReservedIP(ip net.IP) bool {
-	if ip == nil {
-		return true
-	}
-	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() {
-		return true
-	}
-	if ip4 := ip.To4(); ip4 != nil {
-		// Carrier-grade NAT 100.64.0.0/10
-		if ip4[0] == 100 && ip4[1] >= 64 && ip4[1] <= 127 {
-			return true
-		}
-	}
-	return false
+	return netutil.IsPrivateOrReservedIP(ip)
 }
 
 func splitRealityTarget(raw string) (string, int, error) {

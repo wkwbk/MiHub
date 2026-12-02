@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"path"
@@ -320,6 +321,7 @@ func (s *Service) RunWebdavBackup(ctx context.Context, trigger, scopeOverride st
 	}
 
 	if err := s.ensureRemoteDirectory(ctx, cfg); err != nil {
+		log.Printf("[backup] webdav ensure directory failed: %v", err)
 		updateStatus("failed", err.Error(), "")
 		return nil, err
 	}
@@ -330,6 +332,7 @@ func (s *Service) RunWebdavBackup(ctx context.Context, trigger, scopeOverride st
 		IncludeAgentState: &incAgent,
 	})
 	if err != nil {
+		log.Printf("[backup] webdav export failed: %v", err)
 		updateStatus("failed", err.Error(), "")
 		return nil, err
 	}
@@ -349,13 +352,15 @@ func (s *Service) RunWebdavBackup(ctx context.Context, trigger, scopeOverride st
 		"Content-Type": "application/json; charset=utf-8",
 	})
 	if err != nil {
+		log.Printf("[backup] webdav upload failed (%s): %v", remoteFile, err)
 		updateStatus("failed", err.Error(), remoteFile)
 		return nil, err
 	}
-	_, _ = io.Copy(io.Discard, resp.Body)
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 	_ = resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		err := fmt.Errorf("上传 WebDAV 备份失败: HTTP %d", resp.StatusCode)
+		log.Printf("[backup] webdav upload HTTP %d (%s)", resp.StatusCode, remoteFile)
 		updateStatus("failed", err.Error(), remoteFile)
 		return nil, err
 	}
@@ -364,7 +369,7 @@ func (s *Service) RunWebdavBackup(ctx context.Context, trigger, scopeOverride st
 		if existing, listErr := s.listWebdavWithConfig(ctx, cfg); listErr == nil && len(existing) > cfg.RetentionCount {
 			for _, stale := range existing[cfg.RetentionCount:] {
 				if delResp, delErr := s.webdavDo(ctx, http.MethodDelete, joinWebdavURL(cfg.Endpoint, stale.Path), cfg, nil, nil); delErr == nil {
-					_, _ = io.Copy(io.Discard, delResp.Body)
+					_, _ = io.Copy(io.Discard, io.LimitReader(delResp.Body, 4096))
 					_ = delResp.Body.Close()
 				}
 			}

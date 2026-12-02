@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/netutil"
 )
 
 // BuildOutboundProbeURI converts a structured OutboundSpec into a proxy URI consumable by the probe engine.
@@ -213,7 +214,7 @@ func TestOutbounds(ctx context.Context, coreBin string, outbounds []protocol.Out
 			results[i].OK = true
 			results[i].ProbeMode = "skipped"
 		case "freedom":
-			results[i] = probeDirectOutbound(ctx, ob, testURL, opts.Timeout, nowStr)
+			results[i] = probeDirectOutbound(ctx, ob, testURL, opts.Timeout, nowStr, opts.AllowPrivateForTest)
 		case "wireguard":
 			results[i] = probeWireGuardOutbound(ctx, core, ob, testURL, opts.Timeout, nowStr)
 		default:
@@ -234,10 +235,11 @@ func TestOutbounds(ctx context.Context, coreBin string, outbounds []protocol.Out
 
 	if len(uriTargets) > 0 {
 		probeResults := RunWithOptions(ctx, uriTargets, Options{
-			CoreBin: coreBin,
-			Mode:    "geo",
-			TestURL: testURL,
-			Timeout: opts.Timeout,
+			CoreBin:             coreBin,
+			Mode:                "geo",
+			TestURL:             testURL,
+			Timeout:             opts.Timeout,
+			AllowPrivateForTest: opts.AllowPrivateForTest,
 		})
 		for j, idx := range uriIndices {
 			pr := probeResults[j]
@@ -256,7 +258,7 @@ func TestOutbounds(ctx context.Context, coreBin string, outbounds []protocol.Out
 	return results
 }
 
-func probeDirectOutbound(ctx context.Context, ob protocol.OutboundSpec, testURL string, timeout time.Duration, nowStr string) protocol.OutboundTestResult {
+func probeDirectOutbound(ctx context.Context, ob protocol.OutboundSpec, testURL string, timeout time.Duration, nowStr string, allowPrivate bool) protocol.OutboundTestResult {
 	res := protocol.OutboundTestResult{
 		ID:        ob.ID,
 		Tag:       ob.Tag,
@@ -264,37 +266,85 @@ func probeDirectOutbound(ctx context.Context, ob protocol.OutboundSpec, testURL 
 		ProbeMode: "direct",
 		TestedAt:  nowStr,
 	}
+	if !allowPrivate {
+		if _, err := netutil.ValidatePublicNetworkURL(testURL); err != nil {
+			res.Error = err.Error()
+			return res
+		}
+	}
+
 	dialNet := "tcp"
+	ipNet := "ip"
 	switch strings.ToLower(strings.TrimSpace(ob.DomainStrategy)) {
 	case "ipv4_only":
 		dialNet = "tcp4"
+		ipNet = "ip4"
 	case "ipv6_only":
 		dialNet = "tcp6"
+		ipNet = "ip6"
 	}
-	dialer := &net.Dialer{Timeout: timeout}
-	transport := &http.Transport{
-		DialContext: func(dCtx context.Context, _, addr string) (net.Conn, error) {
-			return dialer.DialContext(dCtx, dialNet, addr)
-		},
-		DisableKeepAlives:   true,
-		TLSHandshakeTimeout: timeout,
-	}
-	defer transport.CloseIdleConnections()
 
-	client := &http.Client{Transport: transport, Timeout: timeout}
+	var customTr http.RoundTripper
+	if dialNet != "tcp" {
+		dialer := &net.Dialer{Timeout: timeout}
+		tr := &http.Transport{
+			Proxy:               nil,
+			DisableKeepAlives:   true,
+			TLSHandshakeTimeout: timeout,
+			DialContext: func(dCtx context.Context, _, addr string) (net.Conn, error) {
+				if allowPrivate {
+					return dialer.DialContext(dCtx, dialNet, addr)
+				}
+				host, port, err := net.SplitHostPort(addr)
+				if err != nil {
+					return nil, err
+				}
+				cleanHost := strings.Trim(strings.TrimSpace(host), "[]")
+				if netutil.IsUnsafeHostname(cleanHost) {
+					return nil, fmt.Errorf("blocked internal destination: %s", cleanHost)
+				}
+				if ip := net.ParseIP(cleanHost); ip != nil {
+					if netutil.IsPrivateOrReservedIP(ip) {
+						return nil, fmt.Errorf("blocked private or reserved IP: %s", cleanHost)
+					}
+					return dialer.DialContext(dCtx, dialNet, addr)
+				}
+				ips, err := net.DefaultResolver.LookupIP(dCtx, ipNet, cleanHost)
+				if err != nil || len(ips) == 0 {
+					if err != nil {
+						return nil, err
+					}
+					return nil, fmt.Errorf("DNS resolution returned no IPs for %s", cleanHost)
+				}
+				for _, ip := range ips {
+					if netutil.IsPrivateOrReservedIP(ip) {
+						return nil, fmt.Errorf("DNS resolved %s to private/reserved IP %s", cleanHost, ip.String())
+					}
+				}
+				return dialer.DialContext(dCtx, dialNet, net.JoinHostPort(ips[0].String(), port))
+			},
+		}
+		defer tr.CloseIdleConnections()
+		customTr = tr
+	}
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, testURL, nil)
 	if err != nil {
 		res.Error = err.Error()
 		return res
 	}
 	start := time.Now()
-	resp, err := client.Do(req)
+	resp, err := netutil.SafeFetch(ctx, req, netutil.FetchOptions{
+		Timeout:             timeout,
+		AllowPrivateForTest: allowPrivate,
+		Transport:           customTr,
+	})
 	res.LatencyMs = time.Since(start).Milliseconds()
 	if err != nil {
 		res.Error = err.Error()
 		return res
 	}
-	_, _ = io.Copy(io.Discard, resp.Body)
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 	_ = resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 400 {
 		res.Error = fmt.Sprintf("HTTP %d", resp.StatusCode)
@@ -303,7 +353,11 @@ func probeDirectOutbound(ctx context.Context, ob protocol.OutboundSpec, testURL 
 	res.OK = true
 
 	var geoRes protocol.ProbeResult
-	fetchExitGeo(ctx, client, &geoRes)
+	geoClient := &http.Client{Timeout: timeout}
+	if customTr != nil {
+		geoClient.Transport = customTr
+	}
+	fetchExitGeo(ctx, geoClient, &geoRes)
 	res.ExitIP = geoRes.ExitIP
 	res.Country = geoRes.Country
 	res.ASN = geoRes.ASN
@@ -464,7 +518,7 @@ func runSingboxWireGuardProbe(
 	defer func() {
 		if cmd.Process != nil {
 			_ = cmd.Process.Kill()
-			_, _ = cmd.Process.Wait()
+			_ = cmd.Wait()
 		}
 	}()
 	if !waitForPort(fmt.Sprintf("127.0.0.1:%d", localPort), 2500*time.Millisecond) {
@@ -491,7 +545,7 @@ func runSingboxWireGuardProbe(
 		res.Error = err.Error()
 		return res, true
 	}
-	_, _ = io.Copy(io.Discard, resp.Body)
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 	_ = resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 400 {
 		res.Error = fmt.Sprintf("HTTP %d", resp.StatusCode)

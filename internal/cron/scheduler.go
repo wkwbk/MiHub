@@ -17,8 +17,9 @@ import (
 )
 
 const (
-	webdavLockKey       = "mihub_webdav_backup_lock"
-	maintenanceLockKey  = "mihub_maintenance_lock"
+	subscriptionsLockKey = "cron_lock_subscriptions"
+	webdavLockKey        = "mihub_webdav_backup_lock"
+	maintenanceLockKey   = "mihub_maintenance_lock"
 	lastMaintenanceKey  = "mihub_last_maintenance_at"
 	maintenanceThrottle = 6 * time.Hour
 	cronLockTTL         = 10 * time.Minute
@@ -108,6 +109,29 @@ func (s *Scheduler) Start(ctx context.Context) {
 	go func() {
 		defer s.wg.Done()
 		var lastKey string
+		runSlot := func(tickTime time.Time) {
+			defer func() {
+				if rec := recover(); rec != nil && s.deps.Logger != nil {
+					s.deps.Logger.Printf("[cron] panic recovered in scheduler tick: %v", rec)
+				}
+			}()
+			subs, bkp, maint := ShouldRunSlot(tickTime)
+			if subs {
+				if _, err := s.RunSubscriptions(runCtx, false); err != nil && runCtx.Err() == nil && s.deps.Logger != nil {
+					s.deps.Logger.Printf("[cron] subscriptions slot error: %v", err)
+				}
+			}
+			if bkp || (tickTime.UTC().Minute() == 0 && s.isHourlyWebdavEnabled(runCtx)) {
+				if _, err := s.RunBackup(runCtx, false); err != nil && runCtx.Err() == nil && s.deps.Logger != nil {
+					s.deps.Logger.Printf("[cron] backup slot error: %v", err)
+				}
+			}
+			if maint {
+				if _, err := s.RunMaintenance(runCtx, false); err != nil && runCtx.Err() == nil && s.deps.Logger != nil {
+					s.deps.Logger.Printf("[cron] maintenance slot error: %v", err)
+				}
+			}
+		}
 		for {
 			now := time.Now().UTC()
 			nextTick := now.Truncate(time.Minute).Add(time.Minute)
@@ -126,25 +150,24 @@ func (s *Scheduler) Start(ctx context.Context) {
 					continue
 				}
 				lastKey = slotKey
-				subs, bkp, maint := ShouldRunSlot(tickTime)
-				if subs {
-					if _, err := s.RunSubscriptions(runCtx, false); err != nil && runCtx.Err() == nil {
-						s.deps.Logger.Printf("[cron] subscriptions slot error: %v", err)
-					}
-				}
-				if bkp {
-					if _, err := s.RunBackup(runCtx, false); err != nil && runCtx.Err() == nil {
-						s.deps.Logger.Printf("[cron] backup slot error: %v", err)
-					}
-				}
-				if maint {
-					if _, err := s.RunMaintenance(runCtx, false); err != nil && runCtx.Err() == nil {
-						s.deps.Logger.Printf("[cron] maintenance slot error: %v", err)
-					}
-				}
+				runSlot(tickTime)
 			}
 		}
 	}()
+}
+
+func (s *Scheduler) isHourlyWebdavEnabled(ctx context.Context) bool {
+	if s.deps.Settings == nil {
+		return false
+	}
+	settingsMain, _, err := s.deps.Settings.GetMap(ctx, repo.SettingsKeyMain)
+	if err != nil {
+		return false
+	}
+	wd, _ := settingsMain["webdavBackup"].(map[string]any)
+	enabled, _ := wd["enabled"].(bool)
+	autoBackup, _ := wd["autoBackup"].(bool)
+	return enabled && autoBackup && strings.EqualFold(strVal(wd, "interval"), "hourly")
 }
 
 // Stop cancels the scheduler loop and waits cleanly for in-flight cron work to exit.
@@ -174,6 +197,21 @@ func (s *Scheduler) snapshotHooks() (
 func (s *Scheduler) RunSubscriptions(ctx context.Context, _ bool) (map[string]any, error) {
 	if s.deps.Data == nil || s.deps.Settings == nil {
 		return nil, fmt.Errorf("cron dependencies not configured")
+	}
+	if s.deps.Cache != nil {
+		acquired, err := s.deps.Cache.AcquireLock(ctx, subscriptionsLockKey, cronLockTTL)
+		if err != nil {
+			return nil, err
+		}
+		if !acquired {
+			return map[string]any{
+				"success": true,
+				"task":    "subscriptions",
+				"skipped": true,
+				"reason":  "lock_held",
+			}, nil
+		}
+		defer func() { _ = s.deps.Cache.Delete(context.Background(), subscriptionsLockKey) }()
 	}
 	settingsMain, _, err := s.deps.Settings.GetMap(ctx, repo.SettingsKeyMain)
 	if err != nil {
@@ -238,6 +276,10 @@ func (s *Scheduler) RunSubscriptions(ctx context.Context, _ bool) (map[string]an
 				}
 			}
 		}
+	}
+
+	if failed > 0 && s.deps.Logger != nil {
+		s.deps.Logger.Printf("[cron] subscriptions refresh finished with failures: total=%d refreshed=%d failed=%d skipped=%d", len(targets), refreshed, failed, skipped)
 	}
 
 	if notifyFn != nil && len(targets) > 0 {
@@ -320,6 +362,9 @@ func (s *Scheduler) RunBackup(ctx context.Context, force bool) (map[string]any, 
 
 	res, err := s.deps.Backup.RunWebdavBackup(ctx, "cron", "")
 	if err != nil {
+		if s.deps.Logger != nil {
+			s.deps.Logger.Printf("[cron] webdav backup failed: %v", err)
+		}
 		return nil, err
 	}
 	out := map[string]any{

@@ -95,31 +95,38 @@ func VerifyTotpCode(secret, code string) bool {
 
 // VerifyTotpCodeAt verifies code against timestampMs within ±window steps.
 func VerifyTotpCodeAt(secret, code string, timestampMs int64, window int, stepSec int64, digits int) bool {
+	ok, _ := VerifyTotpCodeWithStepAt(secret, code, timestampMs, window, stepSec, digits)
+	return ok
+}
+
+// VerifyTotpCodeWithStepAt verifies code against timestampMs within ±window steps and returns the matched time step.
+func VerifyTotpCodeWithStepAt(secret, code string, timestampMs int64, window int, stepSec int64, digits int) (bool, int64) {
 	normalized := strings.Join(strings.Fields(code), "")
 	if digits <= 0 {
 		digits = DefaultTotpDigits
 	}
 	if len(normalized) != digits {
-		return false
+		return false, 0
 	}
 	for _, ch := range normalized {
 		if ch < '0' || ch > '9' {
-			return false
+			return false, 0
 		}
 	}
 	if stepSec <= 0 {
 		stepSec = DefaultTotpStepSec
 	}
+	baseStep := timestampMs / 1000 / stepSec
 	for delta := -window; delta <= window; delta++ {
 		candidate, err := GenerateTotpCodeAt(secret, timestampMs+int64(delta)*stepSec*1000, stepSec, digits)
 		if err != nil {
-			return false
+			return false, 0
 		}
 		if subtle.ConstantTimeCompare([]byte(candidate), []byte(normalized)) == 1 {
-			return true
+			return true, baseStep + int64(delta)
 		}
 	}
-	return false
+	return false, 0
 }
 
 // BuildOtpAuthURI builds a standard otpauth://totp/ provisioning URI.

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -37,7 +38,7 @@ func (s *MasterServer) handleHealth(w http.ResponseWriter, _ *http.Request) {
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":              true,
-		"version":              masterVersion,
+		"version":              GetMasterVersion(),
 		"uptimeSeconds":        int64(time.Since(s.startedAt).Seconds()),
 		"workersTotal":         totalWorkers,
 		"workersOnline":        onlineWorkers,
@@ -129,8 +130,10 @@ func (s *MasterServer) handleWorkerDelete(w http.ResponseWriter, _ *http.Request
 	delete(s.state.TrafficHistory, workerID)
 	delete(s.state.NetDiagHistory, workerID)
 
-	s.saveStateLocked()
 	workerName := wk.Name
+	if !s.persistOrAbortLocked(w) {
+		return
+	}
 	s.mu.Unlock()
 
 	log.Printf("[master] deleted worker %s (%s) and %d inbound(s)", workerID, workerName, len(deletedInboundIDs))
@@ -358,16 +361,15 @@ func (s *MasterServer) handleWorkerConfigPreview(w http.ResponseWriter, r *http.
 }
 
 func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Request, workerID, outboundID string) {
-	s.mu.Lock()
-	if _, exists := s.state.Workers[workerID]; !exists {
-		s.mu.Unlock()
-		writeError(w, http.StatusNotFound, "worker not found")
-		return
-	}
-	list := s.ensureDefaultOutboundsLocked(workerID)
-
 	switch r.Method {
 	case http.MethodGet:
+		s.mu.Lock()
+		if _, exists := s.state.Workers[workerID]; !exists {
+			s.mu.Unlock()
+			writeError(w, http.StatusNotFound, "worker not found")
+			return
+		}
+		_ = s.ensureDefaultOutboundsLocked(workerID)
 		compiled := s.compileWorkerOutboundsLocked(workerID)
 		for i := range compiled {
 			if cached, ok := s.outboundTests["worker:"+workerID+":"+compiled[i].Tag]; ok {
@@ -397,6 +399,14 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 					filterSet[clean] = true
 				}
 			}
+
+			s.mu.Lock()
+			if _, exists := s.state.Workers[workerID]; !exists {
+				s.mu.Unlock()
+				writeError(w, http.StatusNotFound, "worker not found")
+				return
+			}
+			_ = s.ensureDefaultOutboundsLocked(workerID)
 			compiled := s.compileWorkerOutboundsLocked(workerID)
 			s.mu.Unlock()
 
@@ -446,13 +456,12 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 			Reserved       []int                    `json:"reserved"`
 			MTU            int                      `json:"mtu"`
 		}
-		if !decodeJSONLocked(w, r, &req, &s.mu) {
+		if !decodeJSON(w, r, &req) {
 			return
 		}
 
 		domainStrategy, err := xraycfg.NormalizeOutboundIPStrategy(req.DomainStrategy)
 		if err != nil {
-			s.mu.Unlock()
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
@@ -461,7 +470,6 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 		if strings.TrimSpace(req.SourceURI) != "" {
 			imported, err := xraycfg.ImportOutboundFromURI(req.SourceURI, req.Tag, req.Remark)
 			if err != nil {
-				s.mu.Unlock()
 				writeError(w, http.StatusBadRequest, err.Error())
 				return
 			}
@@ -471,7 +479,6 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 		} else {
 			proto := strings.ToLower(strings.TrimSpace(req.Protocol))
 			if proto == "" {
-				s.mu.Unlock()
 				writeError(w, http.StatusBadRequest, "protocol or sourceUri is required")
 				return
 			}
@@ -499,6 +506,13 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 			}
 		}
 
+		s.mu.Lock()
+		if _, exists := s.state.Workers[workerID]; !exists {
+			s.mu.Unlock()
+			writeError(w, http.StatusNotFound, "worker not found")
+			return
+		}
+		list := s.ensureDefaultOutboundsLocked(workerID)
 		for _, existing := range list {
 			if existing.Tag == ob.Tag {
 				s.mu.Unlock()
@@ -516,15 +530,17 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 		s.state.Outbounds[workerID] = list
 		s.state.Versions[workerID]++
 		ver := s.state.Versions[workerID]
-		s.saveStateLocked()
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
+		outboundsSnap := slices.Clone(list)
 		s.mu.Unlock()
 
 		log.Printf("[master] added outbound %s (%s) to worker %s (v%d)", ob.Tag, ob.Protocol, workerID, ver)
-		writeJSON(w, http.StatusCreated, map[string]any{"success": true, "outbound": ob, "outbounds": list, "configVersion": ver})
+		writeJSON(w, http.StatusCreated, map[string]any{"success": true, "outbound": ob, "outbounds": outboundsSnap, "configVersion": ver})
 
 	case http.MethodPut:
 		if outboundID == "" {
-			s.mu.Unlock()
 			writeError(w, http.StatusBadRequest, "missing outbound id")
 			return
 		}
@@ -537,9 +553,17 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 			Settings       map[string]any           `json:"settings"`
 			StreamSettings *protocol.StreamSettings `json:"streamSettings"`
 		}
-		if !decodeJSONLocked(w, r, &req, &s.mu) {
+		if !decodeJSON(w, r, &req) {
 			return
 		}
+
+		s.mu.Lock()
+		if _, exists := s.state.Workers[workerID]; !exists {
+			s.mu.Unlock()
+			writeError(w, http.StatusNotFound, "worker not found")
+			return
+		}
+		list := s.ensureDefaultOutboundsLocked(workerID)
 		idx := -1
 		for i := range list {
 			if list[i].ID == outboundID || list[i].Tag == outboundID {
@@ -567,7 +591,9 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 				s.state.Outbounds[workerID] = list
 				s.state.Versions[workerID]++
 				ver := s.state.Versions[workerID]
-				s.saveStateLocked()
+				if !s.persistOrAbortLocked(w) {
+					return
+				}
 				compiled := s.compileWorkerOutboundsLocked(workerID)
 				var updated protocol.OutboundSpec
 				for _, ob := range compiled {
@@ -625,7 +651,9 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 		s.state.Outbounds[workerID] = list
 		s.state.Versions[workerID]++
 		ver := s.state.Versions[workerID]
-		s.saveStateLocked()
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
 		updated := list[idx]
 		compiled := s.compileWorkerOutboundsLocked(workerID)
 		s.mu.Unlock()
@@ -634,10 +662,16 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 
 	case http.MethodDelete:
 		if outboundID == "" {
-			s.mu.Unlock()
 			writeError(w, http.StatusBadRequest, "missing outbound id")
 			return
 		}
+		s.mu.Lock()
+		if _, exists := s.state.Workers[workerID]; !exists {
+			s.mu.Unlock()
+			writeError(w, http.StatusNotFound, "worker not found")
+			return
+		}
+		list := s.ensureDefaultOutboundsLocked(workerID)
 		idx := -1
 		for i := range list {
 			if list[i].ID == outboundID || list[i].Tag == outboundID {
@@ -668,28 +702,28 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 		s.state.Outbounds[workerID] = list
 		s.state.Versions[workerID]++
 		ver := s.state.Versions[workerID]
-		s.saveStateLocked()
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
+		outboundsSnap := slices.Clone(list)
 		s.mu.Unlock()
 
-		writeJSON(w, http.StatusOK, map[string]any{"success": true, "outbounds": list, "configVersion": ver})
+		writeJSON(w, http.StatusOK, map[string]any{"success": true, "outbounds": outboundsSnap, "configVersion": ver})
 
 	default:
-		s.mu.Unlock()
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 	}
 }
 
 func (s *MasterServer) handleWorkerRouting(w http.ResponseWriter, r *http.Request, workerID, ruleID string) {
-	s.mu.Lock()
-	if _, exists := s.state.Workers[workerID]; !exists {
-		s.mu.Unlock()
-		writeError(w, http.StatusNotFound, "worker not found")
-		return
-	}
-	rules := s.state.Rules[workerID]
-
 	switch r.Method {
 	case http.MethodGet:
+		s.mu.Lock()
+		if _, exists := s.state.Workers[workerID]; !exists {
+			s.mu.Unlock()
+			writeError(w, http.StatusNotFound, "worker not found")
+			return
+		}
 		compiledOutbounds := s.compileWorkerOutboundsLocked(workerID)
 		compiledBalancers := s.compileWorkerBalancersLocked(workerID, compiledOutbounds)
 		compiled := s.compileWorkerRoutingRulesLocked(workerID, compiledOutbounds, compiledBalancers)
@@ -710,7 +744,7 @@ func (s *MasterServer) handleWorkerRouting(w http.ResponseWriter, r *http.Reques
 			OutboundTag string   `json:"outboundTag"`
 			BalancerTag string   `json:"balancerTag"`
 		}
-		if !decodeJSONLocked(w, r, &req, &s.mu) {
+		if !decodeJSON(w, r, &req) {
 			return
 		}
 
@@ -737,7 +771,6 @@ func (s *MasterServer) handleWorkerRouting(w http.ResponseWriter, r *http.Reques
 			)
 		case "inbound-chain":
 			if len(req.InboundTag) == 0 || strings.TrimSpace(req.OutboundTag) == "" {
-				s.mu.Unlock()
 				writeError(w, http.StatusBadRequest, "inboundTag and outboundTag are required for inbound-chain preset")
 				return
 			}
@@ -760,7 +793,6 @@ func (s *MasterServer) handleWorkerRouting(w http.ResponseWriter, r *http.Reques
 			outTag := strings.TrimSpace(req.OutboundTag)
 			bTag := strings.TrimSpace(req.BalancerTag)
 			if outTag == "" && bTag == "" {
-				s.mu.Unlock()
 				writeError(w, http.StatusBadRequest, "outboundTag or balancerTag is required")
 				return
 			}
@@ -786,31 +818,48 @@ func (s *MasterServer) handleWorkerRouting(w http.ResponseWriter, r *http.Reques
 				BalancerTag: bTag,
 			})
 		default:
-			s.mu.Unlock()
 			writeError(w, http.StatusBadRequest, "unknown routing preset")
 			return
 		}
 
+		s.mu.Lock()
+		if _, exists := s.state.Workers[workerID]; !exists {
+			s.mu.Unlock()
+			writeError(w, http.StatusNotFound, "worker not found")
+			return
+		}
+		rules := append([]protocol.RoutingRuleSpec(nil), s.state.Rules[workerID]...)
 		rules = append(rules, toAdd...)
 		s.state.Rules[workerID] = rules
 		s.state.Versions[workerID]++
 		ver := s.state.Versions[workerID]
-		s.saveStateLocked()
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
+		rulesSnap := slices.Clone(rules)
 		s.mu.Unlock()
 
 		log.Printf("[master] added %d routing rule(s) on worker %s (v%d)", len(toAdd), workerID, ver)
-		writeJSON(w, http.StatusCreated, map[string]any{"success": true, "rules": rules, "configVersion": ver})
+		writeJSON(w, http.StatusCreated, map[string]any{"success": true, "rules": rulesSnap, "configVersion": ver})
 
 	case http.MethodPut:
 		var req struct {
 			Rules []protocol.RoutingRuleSpec `json:"rules"`
 			Rule  *protocol.RoutingRuleSpec  `json:"rule"`
 		}
-		if !decodeJSONLocked(w, r, &req, &s.mu) {
+		if !decodeJSON(w, r, &req) {
 			return
 		}
+
+		s.mu.Lock()
+		if _, exists := s.state.Workers[workerID]; !exists {
+			s.mu.Unlock()
+			writeError(w, http.StatusNotFound, "worker not found")
+			return
+		}
+		rules := append([]protocol.RoutingRuleSpec(nil), s.state.Rules[workerID]...)
 		if req.Rules != nil {
-			rules = req.Rules
+			rules = slices.Clone(req.Rules)
 		} else if req.Rule != nil {
 			targetID := ruleID
 			if targetID == "" {
@@ -827,17 +876,26 @@ func (s *MasterServer) handleWorkerRouting(w http.ResponseWriter, r *http.Reques
 		s.state.Rules[workerID] = rules
 		s.state.Versions[workerID]++
 		ver := s.state.Versions[workerID]
-		s.saveStateLocked()
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
+		rulesSnap := slices.Clone(rules)
 		s.mu.Unlock()
 
-		writeJSON(w, http.StatusOK, map[string]any{"success": true, "rules": rules, "configVersion": ver})
+		writeJSON(w, http.StatusOK, map[string]any{"success": true, "rules": rulesSnap, "configVersion": ver})
 
 	case http.MethodDelete:
 		if ruleID == "" {
-			s.mu.Unlock()
 			writeError(w, http.StatusBadRequest, "missing rule id")
 			return
 		}
+		s.mu.Lock()
+		if _, exists := s.state.Workers[workerID]; !exists {
+			s.mu.Unlock()
+			writeError(w, http.StatusNotFound, "worker not found")
+			return
+		}
+		rules := append([]protocol.RoutingRuleSpec(nil), s.state.Rules[workerID]...)
 		idx := -1
 		for i := range rules {
 			if rules[i].ID == ruleID {
@@ -854,13 +912,15 @@ func (s *MasterServer) handleWorkerRouting(w http.ResponseWriter, r *http.Reques
 		s.state.Rules[workerID] = rules
 		s.state.Versions[workerID]++
 		ver := s.state.Versions[workerID]
-		s.saveStateLocked()
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
+		rulesSnap := slices.Clone(rules)
 		s.mu.Unlock()
 
-		writeJSON(w, http.StatusOK, map[string]any{"success": true, "rules": rules, "configVersion": ver})
+		writeJSON(w, http.StatusOK, map[string]any{"success": true, "rules": rulesSnap, "configVersion": ver})
 
 	default:
-		s.mu.Unlock()
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 	}
 }
@@ -906,10 +966,13 @@ func (s *MasterServer) handleWorkerRegister(w http.ResponseWriter, r *http.Reque
 	}
 	ver := s.state.Versions[req.ID]
 	s.activeSnapshot[req.ID] = s.workerActiveSignatureLocked(req.ID, time.Now().UnixMilli())
-	s.saveStateLocked()
+	if !s.persistOrAbortLocked(w) {
+		return
+	}
+	wkID, wkName, wkPublicHost, wkXrayInstalled, wkDryRun := wk.ID, wk.Name, wk.PublicHost, wk.XrayInstalled, wk.DryRun
 	s.mu.Unlock()
 
-	log.Printf("[master] worker registered: id=%s name=%s host=%s xray=%v dryRun=%v", wk.ID, wk.Name, wk.PublicHost, wk.XrayInstalled, wk.DryRun)
+	log.Printf("[master] worker registered: id=%s name=%s host=%s xray=%v dryRun=%v", wkID, wkName, wkPublicHost, wkXrayInstalled, wkDryRun)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "configVersion": ver})
 }
 
@@ -1015,7 +1078,9 @@ func (s *MasterServer) handleWorkerHeartbeat(w http.ResponseWriter, r *http.Requ
 
 	now := time.Now()
 	nowMs := now.UnixMilli()
-	stateDirty := false
+	if s.dirtyWorkers != nil {
+		s.dirtyWorkers[req.ID] = true
+	}
 	bumpedWorkers := make(map[string]struct{})
 	if req.NetDiag != nil {
 		diagCopy := *req.NetDiag
@@ -1039,7 +1104,9 @@ func (s *MasterServer) handleWorkerHeartbeat(w http.ResponseWriter, r *http.Requ
 			hist = hist[len(hist)-24:]
 		}
 		s.state.NetDiagHistory[req.ID] = hist
-		stateDirty = true
+		if s.dirtyNetDiagWorkers != nil {
+			s.dirtyNetDiagWorkers[req.ID] = true
+		}
 	}
 
 	if req.Traffic != nil {
@@ -1057,7 +1124,9 @@ func (s *MasterServer) handleWorkerHeartbeat(w http.ResponseWriter, r *http.Requ
 					ib.Down += ibDelta.Down
 					workerDeltaUp += ibDelta.Up
 					workerDeltaDown += ibDelta.Down
-					stateDirty = true
+					if s.dirtyInbounds != nil {
+						s.dirtyInbounds[ib.ID] = true
+					}
 				}
 			} else {
 				for _, u := range s.state.Users {
@@ -1067,7 +1136,9 @@ func (s *MasterServer) handleWorkerHeartbeat(w http.ResponseWriter, r *http.Requ
 					if uDelta, ok := req.Traffic.Users[u.Email]; ok && (uDelta.Up > 0 || uDelta.Down > 0) {
 						ib.Up += uDelta.Up
 						ib.Down += uDelta.Down
-						stateDirty = true
+						if s.dirtyInbounds != nil {
+							s.dirtyInbounds[ib.ID] = true
+						}
 					}
 				}
 			}
@@ -1095,7 +1166,9 @@ func (s *MasterServer) handleWorkerHeartbeat(w http.ResponseWriter, r *http.Requ
 					workerDeltaUp += uDelta.Up
 					workerDeltaDown += uDelta.Down
 				}
-				stateDirty = true
+				if s.dirtyUsers != nil {
+					s.dirtyUsers[u.ID] = true
+				}
 			}
 			if u.TotalGB > 0 && u.Enable {
 				used := u.Up + u.Down
@@ -1127,7 +1200,9 @@ func (s *MasterServer) handleWorkerHeartbeat(w http.ResponseWriter, r *http.Requ
 					}
 				}
 				bumpedWorkers[req.ID] = struct{}{}
-				stateDirty = true
+				if s.dirtyUsers != nil {
+					s.dirtyUsers[u.ID] = true
+				}
 				log.Printf("[master] auto-disabled user %s on worker %s (quotaExceeded=%v expired=%v, used=%d/%d)",
 					u.Email, req.ID, quotaExceeded, expired, u.Up+u.Down, u.TotalGB)
 			}
@@ -1153,7 +1228,9 @@ func (s *MasterServer) handleWorkerHeartbeat(w http.ResponseWriter, r *http.Requ
 				}
 			}
 			s.state.TrafficHistory[req.ID] = buckets
-			stateDirty = true
+			if s.dirtyTrafficWorkers != nil {
+				s.dirtyTrafficWorkers[req.ID] = true
+			}
 		}
 	}
 
@@ -1208,14 +1285,11 @@ func (s *MasterServer) handleWorkerHeartbeat(w http.ResponseWriter, r *http.Requ
 
 	if len(bumpedWorkers) > 0 {
 		s.bumpWorkersLocked(bumpedWorkers, nowMs)
-	}
-	if stateDirty {
-		if _, alreadyBumped := bumpedWorkers[req.ID]; !alreadyBumped {
-			s.activeSnapshot[req.ID] = s.workerActiveSignatureLocked(req.ID, nowMs)
+		if err := s.saveStateLocked(); err != nil {
+			s.mu.Unlock()
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "failed to persist state"})
+			return
 		}
-		s.saveStateLocked()
-	} else if s.dirtyWorkers != nil {
-		s.dirtyWorkers[req.ID] = true
 	}
 
 	desiredVer := s.state.Versions[req.ID]

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/netutil"
 )
 
 const (
@@ -28,11 +29,12 @@ const (
 
 // Options controls probe execution behavior.
 type Options struct {
-	CoreBin     string
-	Mode        string // latency | geo | speed
-	TestURL     string
-	DownloadURL string
-	Timeout     time.Duration
+	CoreBin             string
+	Mode                string // latency | geo | speed
+	TestURL             string
+	DownloadURL         string
+	Timeout             time.Duration
+	AllowPrivateForTest bool
 }
 
 type coreProbeItem struct {
@@ -109,7 +111,7 @@ func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Op
 				defer wg.Done()
 				sem <- struct{}{}
 				defer func() { <-sem }()
-				results[i] = probeFallbackOne(ctx, targets[i], opts.Timeout)
+				results[i] = probeFallbackOne(ctx, targets[i], opts.Timeout, opts.AllowPrivateForTest)
 			}(idx)
 		}
 		wg.Wait()
@@ -174,7 +176,7 @@ func runCoreBatch(
 	defer func() {
 		if cmd.Process != nil {
 			_ = cmd.Process.Kill()
-			_, _ = cmd.Process.Wait()
+			_ = cmd.Wait()
 		}
 	}()
 
@@ -257,7 +259,7 @@ func probeViaLocalProxy(
 		res.Error = err.Error()
 		return res
 	}
-	_, _ = io.Copy(io.Discard, resp.Body)
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 	_ = resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 400 {
@@ -342,7 +344,7 @@ func fetchExitGeo(ctx context.Context, client *http.Client, res *protocol.ProbeR
 	}
 }
 
-func probeFallbackOne(ctx context.Context, t protocol.ProbeTarget, timeout time.Duration) protocol.ProbeResult {
+func probeFallbackOne(ctx context.Context, t protocol.ProbeTarget, timeout time.Duration, allowPrivate bool) protocol.ProbeResult {
 	res := protocol.ProbeResult{
 		ID:        t.ID,
 		Name:      t.Name,
@@ -373,19 +375,28 @@ func probeFallbackOne(ctx context.Context, t protocol.ProbeTarget, timeout time.
 			res.Port = 80
 		}
 
-		client := &http.Client{Timeout: timeout}
+		if !allowPrivate {
+			if _, err := netutil.ValidatePublicNetworkURL(raw); err != nil {
+				res.Error = err.Error()
+				return res
+			}
+		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
 		if err != nil {
 			res.Error = err.Error()
 			return res
 		}
 		start := time.Now()
-		resp, err := client.Do(req)
+		resp, err := netutil.SafeFetch(ctx, req, netutil.FetchOptions{
+			Timeout:             timeout,
+			AllowPrivateForTest: allowPrivate,
+		})
 		res.LatencyMs = time.Since(start).Milliseconds()
 		if err != nil {
 			res.Error = err.Error()
 			return res
 		}
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 		_ = resp.Body.Close()
 		res.OK = resp.StatusCode >= 200 && resp.StatusCode < 500
 		if !res.OK {
@@ -406,8 +417,41 @@ func probeFallbackOne(ctx context.Context, t protocol.ProbeTarget, timeout time.
 		res.Name = remark
 	}
 
+	dialHost := host
+	if !allowPrivate {
+		cleanHost := strings.Trim(strings.TrimSpace(host), "[]")
+		if netutil.IsUnsafeHostname(cleanHost) {
+			res.Error = "blocked internal destination"
+			return res
+		}
+		if ip := net.ParseIP(cleanHost); ip != nil {
+			if netutil.IsPrivateOrReservedIP(ip) {
+				res.Error = "blocked private or reserved IP"
+				return res
+			}
+			dialHost = ip.String()
+		} else {
+			ips, lookupErr := net.DefaultResolver.LookupIP(ctx, "ip", cleanHost)
+			if lookupErr != nil || len(ips) == 0 {
+				if lookupErr != nil {
+					res.Error = lookupErr.Error()
+				} else {
+					res.Error = "DNS resolution returned no IPs"
+				}
+				return res
+			}
+			for _, ip := range ips {
+				if netutil.IsPrivateOrReservedIP(ip) {
+					res.Error = "blocked private or reserved IP"
+					return res
+				}
+			}
+			dialHost = ips[0].String()
+		}
+	}
+
 	dialer := &net.Dialer{Timeout: timeout}
-	addr := net.JoinHostPort(host, strconv.Itoa(port))
+	addr := net.JoinHostPort(dialHost, strconv.Itoa(port))
 	start := time.Now()
 	conn, err := dialer.DialContext(ctx, "tcp", addr)
 	res.LatencyMs = time.Since(start).Milliseconds()

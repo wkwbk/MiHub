@@ -71,8 +71,9 @@ func TestTestOutboundsBlackholeAndFreedom(t *testing.T) {
 		{ID: "ob-dir", Tag: "direct", Protocol: "freedom"},
 		{ID: "ob-wg-bad", Tag: "wg", Protocol: "wireguard", Settings: map[string]any{}},
 	}, Options{
-		TestURL: srv.URL,
-		Timeout: 2 * time.Second,
+		TestURL:             srv.URL,
+		Timeout:             2 * time.Second,
+		AllowPrivateForTest: true,
 	})
 
 	if len(results) != 3 {

@@ -224,8 +224,10 @@ func (s *MasterServer) handleInbounds(w http.ResponseWriter, r *http.Request) {
 		s.state.Versions[wk.ID]++
 		ver := s.state.Versions[wk.ID]
 		s.activeSnapshot[wk.ID] = s.workerActiveSignatureLocked(wk.ID, now.UnixMilli())
-		s.saveStateLocked()
 		mat := s.materializeInboundLocked(ib, now)
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
 		s.mu.Unlock()
 
 		log.Printf("[master] created inbound %s (%s/%s/%s :%d, clients=%d, relay=%q) on worker %s (v%d)",
@@ -354,8 +356,10 @@ func (s *MasterServer) handleInboundSubroutes(w http.ResponseWriter, r *http.Req
 			s.state.Versions[oldWorkerID]++
 			s.activeSnapshot[oldWorkerID] = s.workerActiveSignatureLocked(oldWorkerID, nowMs)
 		}
-		s.saveStateLocked()
 		mat := s.materializeInboundLocked(updated, now)
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
 		s.mu.Unlock()
 
 		log.Printf("[master] updated inbound %s on worker %s (v%d, relay=%q)", inboundID, wk.ID, ver, mat.RelayTargetWorkerID)
@@ -386,14 +390,17 @@ func (s *MasterServer) handleInboundSubroutes(w http.ResponseWriter, r *http.Req
 		delete(s.state.Inbounds, inboundID)
 		s.pruneInboundsFromUsersLocked([]string{inboundID})
 		s.pruneInboundsFromHostsLocked([]string{inboundID})
-		s.removeRelayRuleLocked(ib.WorkerID, inboundID)
-		s.state.Versions[ib.WorkerID]++
-		ver := s.state.Versions[ib.WorkerID]
-		s.activeSnapshot[ib.WorkerID] = s.workerActiveSignatureLocked(ib.WorkerID, time.Now().UnixMilli())
-		s.saveStateLocked()
+		workerID := ib.WorkerID
+		s.removeRelayRuleLocked(workerID, inboundID)
+		s.state.Versions[workerID]++
+		ver := s.state.Versions[workerID]
+		s.activeSnapshot[workerID] = s.workerActiveSignatureLocked(workerID, time.Now().UnixMilli())
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
 		s.mu.Unlock()
 
-		log.Printf("[master] deleted inbound %s from worker %s (v%d)", inboundID, ib.WorkerID, ver)
+		log.Printf("[master] deleted inbound %s from worker %s (v%d)", inboundID, workerID, ver)
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success":        true,
 			"deletedId":      inboundID,
@@ -407,18 +414,17 @@ func (s *MasterServer) handleInboundSubroutes(w http.ResponseWriter, r *http.Req
 }
 
 func (s *MasterServer) handleInboundClientOp(w http.ResponseWriter, r *http.Request, inboundID, clientID string) {
-	s.mu.Lock()
-	ib, exists := s.state.Inbounds[inboundID]
-	if !exists {
-		s.mu.Unlock()
-		writeError(w, http.StatusNotFound, "inbound not found")
-		return
-	}
-
 	switch r.Method {
 	case http.MethodPost:
 		var req protocol.ClientSpec
-		if !decodeJSONLocked(w, r, &req, &s.mu) {
+		if !decodeJSON(w, r, &req) {
+			return
+		}
+		s.mu.Lock()
+		ib, exists := s.state.Inbounds[inboundID]
+		if !exists {
+			s.mu.Unlock()
+			writeError(w, http.StatusNotFound, "inbound not found")
 			return
 		}
 		nc, err := normalizeClientSpec(req, ib.Protocol, ib.Method, ib.StreamSettings, fmt.Sprintf("%s-%d", ib.Remark, len(ib.Clients)+1))
@@ -427,30 +433,41 @@ func (s *MasterServer) handleInboundClientOp(w http.ResponseWriter, r *http.Requ
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
+		now := time.Now()
 		ib.Clients = append(ib.Clients, nc)
-		ib.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+		ib.UpdatedAt = now.UTC().Format(time.RFC3339)
 		s.hydrateShareLinksLocked(ib)
 		s.state.Versions[ib.WorkerID]++
 		ver := s.state.Versions[ib.WorkerID]
-		s.activeSnapshot[ib.WorkerID] = s.workerActiveSignatureLocked(ib.WorkerID, time.Now().UnixMilli())
-		s.saveStateLocked()
+		s.activeSnapshot[ib.WorkerID] = s.workerActiveSignatureLocked(ib.WorkerID, now.UnixMilli())
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
+		mat := s.materializeInboundLocked(ib, now)
+		clientSnap := ib.Clients[len(ib.Clients)-1]
 		s.mu.Unlock()
 
 		writeJSON(w, http.StatusCreated, map[string]any{
 			"success":       true,
-			"inbound":       ib,
-			"client":        ib.Clients[len(ib.Clients)-1],
+			"inbound":       mat,
+			"client":        clientSnap,
 			"configVersion": ver,
 		})
 
 	case http.MethodPut:
 		if clientID == "" {
-			s.mu.Unlock()
 			writeError(w, http.StatusBadRequest, "missing client id")
 			return
 		}
 		var req protocol.ClientSpec
-		if !decodeJSONLocked(w, r, &req, &s.mu) {
+		if !decodeJSON(w, r, &req) {
+			return
+		}
+		s.mu.Lock()
+		ib, exists := s.state.Inbounds[inboundID]
+		if !exists {
+			s.mu.Unlock()
+			writeError(w, http.StatusNotFound, "inbound not found")
 			return
 		}
 		foundIdx := -1
@@ -472,13 +489,14 @@ func (s *MasterServer) handleInboundClientOp(w http.ResponseWriter, r *http.Requ
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
+		now := time.Now()
 		nc.Up = ib.Clients[foundIdx].Up
 		nc.Down = ib.Clients[foundIdx].Down
 		if ib.Clients[foundIdx].LastResetAt > 0 {
 			nc.LastResetAt = ib.Clients[foundIdx].LastResetAt
 		}
 		if nc.ResetDay > 0 && nc.LastResetAt == 0 {
-			nc.LastResetAt = time.Now().UnixMilli()
+			nc.LastResetAt = now.UnixMilli()
 		}
 		if nc.Enable {
 			nc.QuotaDisabled = false
@@ -486,25 +504,35 @@ func (s *MasterServer) handleInboundClientOp(w http.ResponseWriter, r *http.Requ
 			nc.QuotaDisabled = ib.Clients[foundIdx].QuotaDisabled
 		}
 		ib.Clients[foundIdx] = nc
-		ib.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+		ib.UpdatedAt = now.UTC().Format(time.RFC3339)
 		s.hydrateShareLinksLocked(ib)
 		s.state.Versions[ib.WorkerID]++
 		ver := s.state.Versions[ib.WorkerID]
-		s.activeSnapshot[ib.WorkerID] = s.workerActiveSignatureLocked(ib.WorkerID, time.Now().UnixMilli())
-		s.saveStateLocked()
+		s.activeSnapshot[ib.WorkerID] = s.workerActiveSignatureLocked(ib.WorkerID, now.UnixMilli())
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
+		mat := s.materializeInboundLocked(ib, now)
+		clientSnap := ib.Clients[foundIdx]
 		s.mu.Unlock()
 
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success":       true,
-			"inbound":       ib,
-			"client":        ib.Clients[foundIdx],
+			"inbound":       mat,
+			"client":        clientSnap,
 			"configVersion": ver,
 		})
 
 	case http.MethodDelete:
 		if clientID == "" {
-			s.mu.Unlock()
 			writeError(w, http.StatusBadRequest, "missing client id")
+			return
+		}
+		s.mu.Lock()
+		ib, exists := s.state.Inbounds[inboundID]
+		if !exists {
+			s.mu.Unlock()
+			writeError(w, http.StatusNotFound, "inbound not found")
 			return
 		}
 		foundIdx := -1
@@ -519,24 +547,27 @@ func (s *MasterServer) handleInboundClientOp(w http.ResponseWriter, r *http.Requ
 			writeError(w, http.StatusNotFound, "client not found")
 			return
 		}
+		now := time.Now()
 		ib.Clients = append(ib.Clients[:foundIdx], ib.Clients[foundIdx+1:]...)
-		ib.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+		ib.UpdatedAt = now.UTC().Format(time.RFC3339)
 		s.hydrateShareLinksLocked(ib)
 		s.state.Versions[ib.WorkerID]++
 		ver := s.state.Versions[ib.WorkerID]
-		s.activeSnapshot[ib.WorkerID] = s.workerActiveSignatureLocked(ib.WorkerID, time.Now().UnixMilli())
-		s.saveStateLocked()
+		s.activeSnapshot[ib.WorkerID] = s.workerActiveSignatureLocked(ib.WorkerID, now.UnixMilli())
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
+		mat := s.materializeInboundLocked(ib, now)
 		s.mu.Unlock()
 
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success":         true,
-			"inbound":         ib,
+			"inbound":         mat,
 			"deletedClientId": clientID,
 			"configVersion":   ver,
 		})
 
 	default:
-		s.mu.Unlock()
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 	}
 }
@@ -568,7 +599,9 @@ func (s *MasterServer) handleResetInboundTraffic(w http.ResponseWriter, r *http.
 		}
 	}
 	ib.UpdatedAt = now.UTC().Format(time.RFC3339)
-	s.saveStateLocked()
+	if !s.persistOrAbortLocked(w) {
+		return
+	}
 	mat := s.materializeInboundLocked(ib, now)
 	s.mu.Unlock()
 
@@ -610,7 +643,8 @@ func (s *MasterServer) handleResetClientTraffic(w http.ResponseWriter, r *http.R
 	c.Up = 0
 	c.Down = 0
 	c.QuotaDisabled = false
-	nowMs := time.Now().UnixMilli()
+	now := time.Now()
+	nowMs := now.UnixMilli()
 	if c.ResetDay > 0 {
 		c.LastResetAt = nowMs
 	}
@@ -621,17 +655,21 @@ func (s *MasterServer) handleResetClientTraffic(w http.ResponseWriter, r *http.R
 		s.activeSnapshot[ib.WorkerID] = s.workerActiveSignatureLocked(ib.WorkerID, nowMs)
 		bumped = true
 	}
-	ib.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+	ib.UpdatedAt = now.UTC().Format(time.RFC3339)
 	s.hydrateShareLinksLocked(ib)
-	s.saveStateLocked()
+	if !s.persistOrAbortLocked(w) {
+		return
+	}
 	ver := s.state.Versions[ib.WorkerID]
+	mat := s.materializeInboundLocked(ib, now)
+	clientSnap := ib.Clients[foundIdx]
 	s.mu.Unlock()
 
-	log.Printf("[master] reset traffic for client %s in inbound %s (reEnabled=%v)", c.Email, inboundID, bumped)
+	log.Printf("[master] reset traffic for client %s in inbound %s (reEnabled=%v)", clientSnap.Email, inboundID, bumped)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":       true,
-		"inbound":       ib,
-		"client":        ib.Clients[foundIdx],
+		"inbound":       mat,
+		"client":        clientSnap,
 		"configVersion": ver,
 	})
 }
@@ -803,8 +841,9 @@ func (s *MasterServer) handleToggleInbound(w http.ResponseWriter, r *http.Reques
 	s.state.Versions[ib.WorkerID]++
 	ver := s.state.Versions[ib.WorkerID]
 	s.activeSnapshot[ib.WorkerID] = s.workerActiveSignatureLocked(ib.WorkerID, now.UnixMilli())
-	s.saveStateLocked()
-
+	if !s.persistOrAbortLocked(w) {
+		return
+	}
 	cp := s.materializeInboundLocked(ib, now)
 	s.mu.Unlock()
 
@@ -909,7 +948,9 @@ func (s *MasterServer) handleInboundsBatch(w http.ResponseWriter, r *http.Reques
 		s.activeSnapshot[workerID] = s.workerActiveSignatureLocked(workerID, nowMs)
 	}
 	if len(affectedWorkers) > 0 {
-		s.saveStateLocked()
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
 	}
 	s.mu.Unlock()
 

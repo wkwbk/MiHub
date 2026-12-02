@@ -31,6 +31,7 @@ func TestNotifierTelegramWebhookAndCooldown(t *testing.T) {
 	n := NewNotifier()
 	n.telegramBaseURL = tgSrv.URL
 	n.cooldown = time.Minute
+	n.allowPrivateForTest = true
 
 	cfg := DefaultConfig()
 	cfg.Enabled = true
@@ -57,5 +58,14 @@ func TestNotifierTelegramWebhookAndCooldown(t *testing.T) {
 	}
 	if tgCount.Load() != 2 || whCount.Load() != 2 {
 		t.Fatalf("expected SendTest to deliver immediately: tg=%d wh=%d", tgCount.Load(), whCount.Load())
+	}
+
+	// Default Notifier (allowPrivateForTest=false) must reject private/loopback webhook targets.
+	strictNotifier := NewNotifier()
+	strictCfg := DefaultConfig()
+	strictCfg.Enabled = true
+	strictCfg.WebhookURL = whSrv.URL
+	if err := strictNotifier.SendTest(ctx, &strictCfg); err == nil {
+		t.Fatalf("expected private webhook URL to be blocked by SSRF guard")
 	}
 }

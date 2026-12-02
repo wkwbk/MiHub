@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"math"
 	"net/http"
 	"net/url"
@@ -429,6 +430,14 @@ func isSuspiciousDrop(sub map[string]any, nextCount int) bool {
 	return float64(nextCount) < float64(prevGood)*SuspiciousDropRatio
 }
 
+func scrubURLForLog(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Host == "" {
+		return "<invalid-url>"
+	}
+	return u.Scheme + "://" + u.Host + u.Path
+}
+
 // ResolveSubscriptionWithCache implements SWR/protective node caching + non-version-bumping runtime updates.
 func ResolveSubscriptionWithCache(
 	ctx context.Context,
@@ -514,6 +523,7 @@ func ResolveSubscriptionWithCache(
 		if res.Success && errMsg == "" {
 			errMsg = fmt.Sprintf("node count dropped suspiciously (%d), served protective cache", res.RealNodeCount)
 		}
+		log.Printf("[subscription] warn: using protective cache for id=%s (%s): %s", id, scrubURLForLog(rawURL), errMsg)
 		if opts.PersistRuntime && dataRepo != nil && id != "" {
 			_ = dataRepo.UpdateResourceRuntimeFields(ctx, id, map[string]any{
 				"lastError":  errMsg,
@@ -534,6 +544,11 @@ func ResolveSubscriptionWithCache(
 			Error:           errMsg,
 			UpdatedAt:       cached.UpdatedAt,
 		}
+	}
+
+	if !res.Success {
+		rawURL, _ := sub["url"].(string)
+		log.Printf("[subscription] warn: fetch failed for id=%s (%s) status=%d: %s", id, scrubURLForLog(rawURL), res.HTTPStatus, res.Error)
 	}
 
 	if opts.PersistRuntime && dataRepo != nil && id != "" {

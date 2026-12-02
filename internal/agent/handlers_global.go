@@ -286,9 +286,11 @@ func (s *MasterServer) handleGlobalOutbounds(w http.ResponseWriter, r *http.Requ
 		if gob.Enabled {
 			s.bumpWorkersLocked(affected, time.Now().UnixMilli())
 		}
-		s.saveStateLocked()
 		cp := *gob
 		cp.WorkerIDs = append([]string(nil), gob.WorkerIDs...)
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
 		s.mu.Unlock()
 
 		log.Printf("[master] created global outbound %s (%s, all=%v, workers=%d)", cp.Tag, cp.Protocol, cp.ApplyAllWorkers, len(cp.WorkerIDs))
@@ -407,9 +409,11 @@ func (s *MasterServer) handleGlobalOutboundSubroutes(w http.ResponseWriter, r *h
 		}
 		affected := s.targetWorkersForScopeLocked(gob.ApplyAllWorkers, gob.WorkerIDs)
 		s.bumpWorkersLocked(affected, time.Now().UnixMilli())
-		s.saveStateLocked()
 		cp := *gob
 		cp.WorkerIDs = append([]string(nil), gob.WorkerIDs...)
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
 		s.mu.Unlock()
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "outbound": cp})
 		return
@@ -465,9 +469,11 @@ func (s *MasterServer) handleGlobalOutboundSubroutes(w http.ResponseWriter, r *h
 		}
 		newAffected := s.targetWorkersForScopeLocked(updated.ApplyAllWorkers, updated.WorkerIDs)
 		s.bumpWorkersLocked(mergeWorkerSets(oldAffected, newAffected), time.Now().UnixMilli())
-		s.saveStateLocked()
 		cp := *updated
 		cp.WorkerIDs = append([]string(nil), updated.WorkerIDs...)
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
 		s.mu.Unlock()
 
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "outbound": cp})
@@ -486,12 +492,15 @@ func (s *MasterServer) handleGlobalOutboundSubroutes(w http.ResponseWriter, r *h
 				s.state.WorkerDefaultOutbound[wkID] = "direct"
 			}
 		}
+		gobTag := gob.Tag
 		delete(s.state.GlobalOutbounds, outboundID)
 		s.bumpWorkersLocked(affected, time.Now().UnixMilli())
-		s.saveStateLocked()
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
 		s.mu.Unlock()
 
-		log.Printf("[master] deleted global outbound %s (%s)", outboundID, gob.Tag)
+		log.Printf("[master] deleted global outbound %s (%s)", outboundID, gobTag)
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "deletedId": outboundID})
 
 	default:
@@ -688,10 +697,12 @@ func (s *MasterServer) handleRoutingProfiles(w http.ResponseWriter, r *http.Requ
 		if rp.Enabled {
 			s.bumpWorkersLocked(affected, time.Now().UnixMilli())
 		}
-		s.saveStateLocked()
 		cp := *rp
 		cp.WorkerIDs = append([]string(nil), rp.WorkerIDs...)
 		cp.Rules = append([]protocol.RoutingRuleSpec(nil), rp.Rules...)
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
 		s.mu.Unlock()
 
 		log.Printf("[master] created routing profile %s (%s, rules=%d, all=%v)", cp.ID, cp.Name, len(cp.Rules), cp.ApplyAllWorkers)
@@ -736,10 +747,12 @@ func (s *MasterServer) handleRoutingProfileSubroutes(w http.ResponseWriter, r *h
 		rp.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 		affected := s.targetWorkersForScopeLocked(rp.ApplyAllWorkers, rp.WorkerIDs)
 		s.bumpWorkersLocked(affected, time.Now().UnixMilli())
-		s.saveStateLocked()
 		cp := *rp
 		cp.WorkerIDs = append([]string(nil), rp.WorkerIDs...)
 		cp.Rules = append([]protocol.RoutingRuleSpec(nil), rp.Rules...)
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
 		s.mu.Unlock()
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "profile": cp})
 		return
@@ -782,10 +795,12 @@ func (s *MasterServer) handleRoutingProfileSubroutes(w http.ResponseWriter, r *h
 		s.state.RoutingProfiles[profileID] = updated
 		newAffected := s.targetWorkersForScopeLocked(updated.ApplyAllWorkers, updated.WorkerIDs)
 		s.bumpWorkersLocked(mergeWorkerSets(oldAffected, newAffected), time.Now().UnixMilli())
-		s.saveStateLocked()
 		cp := *updated
 		cp.WorkerIDs = append([]string(nil), updated.WorkerIDs...)
 		cp.Rules = append([]protocol.RoutingRuleSpec(nil), updated.Rules...)
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
 		s.mu.Unlock()
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "profile": cp})
 
@@ -797,13 +812,16 @@ func (s *MasterServer) handleRoutingProfileSubroutes(w http.ResponseWriter, r *h
 			writeError(w, http.StatusNotFound, "routing profile not found")
 			return
 		}
+		rpName := rp.Name
 		affected := s.targetWorkersForScopeLocked(rp.ApplyAllWorkers, rp.WorkerIDs)
 		delete(s.state.RoutingProfiles, profileID)
 		s.bumpWorkersLocked(affected, time.Now().UnixMilli())
-		s.saveStateLocked()
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
 		s.mu.Unlock()
 
-		log.Printf("[master] deleted routing profile %s (%s)", profileID, rp.Name)
+		log.Printf("[master] deleted routing profile %s (%s)", profileID, rpName)
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "deletedId": profileID})
 
 	default:
@@ -1147,7 +1165,9 @@ func (s *MasterServer) handleDeployInboundTemplate(w http.ResponseWriter, r *htt
 	}
 	if len(affectedWorkers) > 0 {
 		s.bumpWorkersLocked(affectedWorkers, nowMs)
-		s.saveStateLocked()
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
 	}
 	s.mu.Unlock()
 

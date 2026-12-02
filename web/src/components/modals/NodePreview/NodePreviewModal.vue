@@ -170,6 +170,8 @@ const isTestingLatency = ref(false);
 const autoDisableFailed = ref(false);
 let saveDisabledTimer: ReturnType<typeof setTimeout> | null = null;
 let hasPendingDisabledSave = false;
+let pendingDisabledSubId: string | null = null;
+let pendingDisabledNodes: string[] | null = null;
 
 const currentSubscriptionRecord = computed<SubscriptionItem | null>(() => {
   if (!props.subscriptionId) return null;
@@ -199,13 +201,25 @@ const flushDisabledNodesSave = async () => {
   }
   if (!hasPendingDisabledSave) return;
   hasPendingDisabledSave = false;
-  const targetSub = currentSubscriptionRecord.value;
-  if (!targetSub?.id) return;
-  await dataStore.patchSubscription?.(
-    targetSub.id,
-    { disabledNodes: Array.isArray(targetSub.disabledNodes) ? targetSub.disabledNodes : [] },
+  const subId = pendingDisabledSubId ?? currentSubscriptionRecord.value?.id ?? null;
+  const nextDisabledNodes = pendingDisabledNodes;
+  pendingDisabledSubId = null;
+  pendingDisabledNodes = null;
+  if (!subId || !nextDisabledNodes) return;
+  const res = await dataStore.patchSubscription?.(
+    subId,
+    { disabledNodes: nextDisabledNodes },
     { silent: true },
   );
+  if (res && !res.ok && props.show && props.subscriptionId === subId) {
+    const disabledSet = getDisabledNodeSet(currentSubscriptionRecord.value);
+    const restoredEnabledMap: Record<string, boolean> = {};
+    allNodes.value.forEach((node) => {
+      if (!node?.url) return;
+      restoredEnabledMap[node.url] = node.enabled !== false && !disabledSet.has(String(node.url).trim());
+    });
+    nodeEnabledMap.value = restoredEnabledMap;
+  }
 };
 
 const syncDisabledNodesToStore = (immediate = false) => {
@@ -220,10 +234,8 @@ const syncDisabledNodesToStore = (immediate = false) => {
     .filter(Boolean);
   const nextDisabledNodes = Array.from(new Set([...preservedExternal, ...nextLocalDisabled]));
 
-  dataStore.updateSubscription(targetSub.id, {
-    ...targetSub,
-    disabledNodes: nextDisabledNodes,
-  });
+  pendingDisabledSubId = targetSub.id;
+  pendingDisabledNodes = nextDisabledNodes;
   hasPendingDisabledSave = true;
 
   if (saveDisabledTimer) {
@@ -450,7 +462,10 @@ const handleSaveSelection = async () => {
       };
     });
 
-    addNodesFromBulk(nodesToAdd);
+    const res = await addNodesFromBulk(nodesToAdd);
+    if (!res?.ok) {
+      return;
+    }
 
     showToast(t('nodePreview.extractedToManual', { count: urls.length }), 'success');
 

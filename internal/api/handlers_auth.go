@@ -1,6 +1,10 @@
 package api
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
@@ -12,6 +16,26 @@ import (
 	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
+
+const maxPreAuthAttempts = 5
+
+func preAuthTokenHash(tok string) string {
+	sum := sha256.Sum256([]byte("preauth:" + tok))
+	return hex.EncodeToString(sum[:])[:32]
+}
+
+func totpLastStepCacheKey(secret string) string {
+	sum := sha256.Sum256([]byte("totp-step:" + secret))
+	return "auth_totp_last_step:" + hex.EncodeToString(sum[:])[:16]
+}
+
+func generatePreAuthNonce() string {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return strconv.FormatInt(time.Now().UnixNano(), 16)
+	}
+	return hex.EncodeToString(b[:])
+}
 
 func (rt *Router) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -67,19 +91,35 @@ func (rt *Router) handleLogin(w http.ResponseWriter, r *http.Request) {
 	preAuthToken = strings.TrimSpace(preAuthToken)
 
 	primaryVerified := false
+	var preAuthKeySuffix string
 	if preAuthToken != "" {
 		if payload, ok := auth.VerifySignedToken(signingKey, preAuthToken); ok && strings.HasPrefix(payload, auth.PreAuthPrefix) {
-			if issuedMs, parseErr := strconv.ParseInt(strings.TrimPrefix(payload, auth.PreAuthPrefix), 10, 64); parseErr == nil {
+			rawPayload := strings.TrimPrefix(payload, auth.PreAuthPrefix)
+			issuedStr := strings.SplitN(rawPayload, ":", 2)[0]
+			if issuedMs, parseErr := strconv.ParseInt(issuedStr, 10, 64); parseErr == nil {
 				age := now.Sub(time.UnixMilli(issuedMs))
 				if age >= 0 && age <= auth.PreAuthTTL {
+					preAuthKeySuffix = preAuthTokenHash(preAuthToken)
 					primaryVerified = true
+				}
+			}
+		}
+		if primaryVerified && rt.cache != nil {
+			if used, err := rt.cache.GetJSON(r.Context(), "auth_preauth_used:"+preAuthKeySuffix, nil); err == nil && used {
+				primaryVerified = false
+			} else {
+				var failRec struct {
+					Count int `json:"count"`
+				}
+				if found, err := rt.cache.GetJSON(r.Context(), "auth_preauth_fail:"+preAuthKeySuffix, &failRec); err == nil && found && failRec.Count >= maxPreAuthAttempts {
+					primaryVerified = false
 				}
 			}
 		}
 		if !primaryVerified {
 			writeJSON(w, http.StatusUnauthorized, map[string]any{
 				"success": false,
-				"error":   "两步验证会话已过期，请重新输入密码登录",
+				"error":   "两步验证会话已过期或已失效，请重新输入密码登录",
 				"code":    "TOTP_SESSION_EXPIRED",
 			})
 			return
@@ -125,7 +165,7 @@ func (rt *Router) handleLogin(w http.ResponseWriter, r *http.Request) {
 	twoFactor := auth.ExtractTwoFactorConfig(settingsMain)
 	if twoFactor.Enabled && twoFactor.Secret != "" && !rt.auth.IsTwoFactorDisabledByEnv() {
 		if totpCode == "" {
-			nextPreAuth, signErr := auth.CreateSignedToken(signingKey, auth.PreAuthPrefix+strconv.FormatInt(now.UnixMilli(), 10))
+			nextPreAuth, signErr := auth.CreateSignedToken(signingKey, auth.PreAuthPrefix+strconv.FormatInt(now.UnixMilli(), 10)+":"+generatePreAuthNonce())
 			if signErr != nil {
 				writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "登录处理失败"})
 				return
@@ -140,14 +180,62 @@ func (rt *Router) handleLogin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		totpOK := auth.VerifyTotpCodeAt(twoFactor.Secret, totpCode, now.UnixMilli(), auth.DefaultTotpWindow, auth.DefaultTotpStepSec, auth.DefaultTotpDigits)
+		totpOK, matchedStep := auth.VerifyTotpCodeWithStepAt(twoFactor.Secret, totpCode, now.UnixMilli(), auth.DefaultTotpWindow, auth.DefaultTotpStepSec, auth.DefaultTotpDigits)
+		replayedTotp := false
+		if totpOK && rt.cache != nil {
+			stepKey := totpLastStepCacheKey(twoFactor.Secret)
+			err := rt.cache.UpdateJSONAtomic(r.Context(), stepKey, func(raw []byte, found bool) (any, *int64, bool, error) {
+				if found && len(raw) > 0 {
+					var rec struct {
+						Step int64 `json:"step"`
+					}
+					if json.Unmarshal(raw, &rec) == nil && matchedStep <= rec.Step {
+						replayedTotp = true
+						return nil, nil, false, nil
+					}
+				}
+				exp := now.Add(3 * time.Minute).UnixMilli()
+				return map[string]any{"step": matchedStep}, &exp, true, nil
+			})
+			if err == nil && replayedTotp {
+				totpOK = false
+			}
+		}
+
 		recoveryMatched := false
 		remainingHashes := twoFactor.RecoveryCodeHashes
-		if !totpOK {
+		if !totpOK && !replayedTotp {
 			recoveryMatched, remainingHashes = auth.VerifyAndConsumeRecoveryCode(twoFactor.RecoveryCodeHashes, totpCode)
 		}
 		if !totpOK && !recoveryMatched {
 			rt.auth.RecordLoginFailure(r.Context(), r, now)
+			preAuthRevoked := false
+			if preAuthKeySuffix != "" && rt.cache != nil {
+				exp := now.Add(auth.PreAuthTTL).UnixMilli()
+				_ = rt.cache.UpdateJSONAtomic(r.Context(), "auth_preauth_fail:"+preAuthKeySuffix, func(raw []byte, found bool) (any, *int64, bool, error) {
+					count := 1
+					if found && len(raw) > 0 {
+						var rec struct {
+							Count int `json:"count"`
+						}
+						if json.Unmarshal(raw, &rec) == nil && rec.Count > 0 {
+							count = rec.Count + 1
+						}
+					}
+					if count >= maxPreAuthAttempts {
+						preAuthRevoked = true
+					}
+					return map[string]any{"count": count}, &exp, true, nil
+				})
+			}
+			if preAuthRevoked {
+				writeJSON(w, http.StatusUnauthorized, map[string]any{
+					"success": false,
+					"error":   "两步验证错误次数过多，请重新输入密码登录",
+					"code":    "TOTP_SESSION_EXPIRED",
+				})
+				return
+			}
 			writeJSON(w, http.StatusUnauthorized, map[string]any{
 				"success":     false,
 				"requires2FA": true,
@@ -155,6 +243,11 @@ func (rt *Router) handleLogin(w http.ResponseWriter, r *http.Request) {
 				"error":       "两步验证码或恢复码无效，请重试",
 			})
 			return
+		}
+
+		if preAuthKeySuffix != "" && rt.cache != nil {
+			exp := now.Add(auth.PreAuthTTL).UnixMilli()
+			_ = rt.cache.PutJSON(r.Context(), "auth_preauth_used:"+preAuthKeySuffix, map[string]any{"used": true}, &exp)
 		}
 
 		if recoveryMatched {

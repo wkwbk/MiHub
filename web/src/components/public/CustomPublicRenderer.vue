@@ -4,7 +4,12 @@ import type { CustomPageConfig, HeroConfig, ProfileConfig } from '@/core/types.j
 import { useRoute } from 'vue-router';
 import { Moon, Sun } from '@lucide/vue';
 import { useThemeStore } from '@/stores/useThemeStore.js';
-import { parseCustomPageSource, renderCustomPageHtml, sanitizeCustomPageHtml } from '@/utils/custom-page-source.js';
+import {
+  parseCustomPageSource,
+  renderCustomPageHtml,
+  sanitizeCustomPageCss,
+  sanitizeCustomPageHtml,
+} from '@/utils/custom-page-source.js';
 import { useI18n } from '@/i18n/index.js';
 import packageJson from '../../../package.json';
 
@@ -128,36 +133,19 @@ const injectStyles = () => {
     styleEl.id = styleId;
     document.head.appendChild(styleEl);
   }
-  styleEl.textContent = parsedSource.value.css;
+  styleEl.textContent = sanitizeCustomPageCss(parsedSource.value.css);
 };
 
-const injectExternalStylesheets = () => {
+const cleanupLegacyExternalNodes = () => {
   removeExternalStylesheets();
-
-  // 第二批安全加固后，公开页不再动态加载用户提供的外部资源，避免
-  // 测试/生产环境发起非预期请求，也降低公开页被用作追踪或内容注入的风险。
-};
-
-const executeScripts = async () => {
   removeScripts();
-  // 安全加固：自定义公开页脚本不再在主页面同源上下文执行。
-  // 需要完整第三方页面能力时，应使用已 sandbox 的 iframe 模式。
 };
 
-onMounted(injectStyles);
-watch(parsedSource, injectStyles, { deep: true });
-onMounted(injectExternalStylesheets);
-watch(parsedSource, injectExternalStylesheets, { deep: true });
 onMounted(() => {
-  executeScripts();
+  injectStyles();
+  cleanupLegacyExternalNodes();
 });
-watch(
-  parsedSource,
-  () => {
-    executeScripts();
-  },
-  { deep: true },
-);
+watch(() => parsedSource.value.css, injectStyles);
 onUnmounted(() => {
   removeStyles();
   removeExternalStylesheets();

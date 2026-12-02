@@ -3,12 +3,16 @@ package sysmon
 import (
 	"bytes"
 	"fmt"
+	"log"
 	"strings"
 	"sync"
 	"time"
 )
 
-const DefaultRingCapacity = 50
+const (
+	DefaultRingCapacity = 50
+	maxPartialLineBytes = 8192
+)
 
 // RingLog is a concurrency-safe fixed-capacity line ring buffer implementing io.Writer.
 type RingLog struct {
@@ -48,16 +52,22 @@ func (r *RingLog) Write(p []byte) (int, error) {
 			continue
 		}
 		r.partial.WriteByte(b)
+		if r.partial.Len() >= maxPartialLineBytes {
+			line := r.partial.String()
+			r.partial.Reset()
+			r.pushLocked(line)
+		}
 	}
 	return len(p), nil
 }
 
-// AppendLine adds a single timestamped line to the ring buffer.
+// AppendLine adds a single timestamped line to the ring buffer and mirrors it to standard logs.
 func (r *RingLog) AppendLine(msg string) {
 	line := strings.TrimSpace(msg)
 	if line == "" {
 		return
 	}
+	log.Printf("%s", line)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.pushLocked(fmt.Sprintf("%s %s", time.Now().Format("2006/01/02 15:04:05"), line))

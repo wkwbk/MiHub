@@ -278,12 +278,14 @@ func (s *MasterServer) handleUsers(w http.ResponseWriter, r *http.Request) {
 		effectiveIDs := s.userAuthorizedInboundIDsLocked(u)
 		affectedWorkers := s.affectedWorkersForInboundsLocked(effectiveIDs)
 		s.bumpWorkersLocked(affectedWorkers, now.UnixMilli())
-		s.saveStateLocked()
 		hydrated := s.hydrateUserLocked(u, now)
 		affectedInbounds := s.materializedInboundsListLocked(now, effectiveIDs)
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
 		s.mu.Unlock()
 
-		log.Printf("[master] created user %s (%s, scope=%s, effectiveInbounds=%d)", u.ID, u.Email, u.InboundScope, len(effectiveIDs))
+		log.Printf("[master] created user %s (%s, scope=%s, effectiveInbounds=%d)", hydrated.ID, hydrated.Email, hydrated.InboundScope, len(effectiveIDs))
 		writeJSON(w, http.StatusCreated, map[string]any{
 			"success":          true,
 			"user":             hydrated,
@@ -355,12 +357,14 @@ func (s *MasterServer) handleUserSubroutes(w http.ResponseWriter, r *http.Reques
 		newInbounds := s.userAuthorizedInboundIDsLocked(updated)
 		affectedWorkers := s.affectedWorkersForInboundsLocked(oldInbounds, newInbounds)
 		s.bumpWorkersLocked(affectedWorkers, now.UnixMilli())
-		s.saveStateLocked()
 		hydrated := s.hydrateUserLocked(updated, now)
 		affectedInbounds := s.materializedInboundsListLocked(now, oldInbounds, newInbounds)
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
 		s.mu.Unlock()
 
-		log.Printf("[master] updated user %s (%s, scope=%s, effectiveInbounds=%d)", updated.ID, updated.Email, updated.InboundScope, len(newInbounds))
+		log.Printf("[master] updated user %s (%s, scope=%s, effectiveInbounds=%d)", hydrated.ID, hydrated.Email, hydrated.InboundScope, len(newInbounds))
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success":          true,
 			"user":             hydrated,
@@ -382,8 +386,10 @@ func (s *MasterServer) handleUserSubroutes(w http.ResponseWriter, r *http.Reques
 		now := time.Now()
 		affectedWorkers := s.affectedWorkersForInboundsLocked(oldInbounds)
 		s.bumpWorkersLocked(affectedWorkers, now.UnixMilli())
-		s.saveStateLocked()
 		affectedInbounds := s.materializedInboundsListLocked(now, oldInbounds)
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
 		s.mu.Unlock()
 
 		log.Printf("[master] deleted user %s (%s)", userID, email)
@@ -428,12 +434,14 @@ func (s *MasterServer) handleToggleUser(w http.ResponseWriter, r *http.Request, 
 	effectiveIDs := s.userAuthorizedInboundIDsLocked(u)
 	affectedWorkers := s.affectedWorkersForInboundsLocked(effectiveIDs)
 	s.bumpWorkersLocked(affectedWorkers, now.UnixMilli())
-	s.saveStateLocked()
 	hydrated := s.hydrateUserLocked(u, now)
 	affectedInbounds := s.materializedInboundsListLocked(now, effectiveIDs)
+	if !s.persistOrAbortLocked(w) {
+		return
+	}
 	s.mu.Unlock()
 
-	log.Printf("[master] toggled user %s (%s) enabled=%v", u.ID, u.Email, u.Enable)
+	log.Printf("[master] toggled user %s (%s) enabled=%v", hydrated.ID, hydrated.Email, hydrated.Enable)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":          true,
 		"user":             hydrated,
@@ -475,15 +483,17 @@ func (s *MasterServer) handleResetUserTraffic(w http.ResponseWriter, r *http.Req
 		s.bumpWorkersLocked(affectedWorkers, nowMs)
 	}
 	u.UpdatedAt = now.UTC().Format(time.RFC3339)
-	s.saveStateLocked()
 	hydrated := s.hydrateUserLocked(u, now)
 	var affectedInbounds []protocol.InboundSpec
 	if reEnabled {
 		affectedInbounds = s.materializedInboundsListLocked(now, effectiveIDs)
 	}
+	if !s.persistOrAbortLocked(w) {
+		return
+	}
 	s.mu.Unlock()
 
-	log.Printf("[master] reset traffic for user %s (%s, reEnabled=%v)", u.ID, u.Email, reEnabled)
+	log.Printf("[master] reset traffic for user %s (%s, reEnabled=%v)", hydrated.ID, hydrated.Email, reEnabled)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":          true,
 		"user":             hydrated,
@@ -597,7 +607,9 @@ func (s *MasterServer) handleUsersBatch(w http.ResponseWriter, r *http.Request) 
 		s.bumpWorkersLocked(affectedWorkers, nowMs)
 	}
 	if dirty {
-		s.saveStateLocked()
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
 	}
 
 	affectedInboundIDs := make([]string, 0, len(affectedInboundSet))

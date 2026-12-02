@@ -10,8 +10,92 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 )
+
+var (
+	sharedTransportsOnce     sync.Once
+	safeTransportVerify      *http.Transport
+	safeTransportInsecure    *http.Transport
+	privateTransportVerify   *http.Transport
+	privateTransportInsecure *http.Transport
+)
+
+func initSharedTransports() {
+	baseDialer := &net.Dialer{
+		Timeout:   15 * time.Second,
+		KeepAlive: 30 * time.Second,
+	}
+	safeDial := func(dialCtx context.Context, network, addr string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			return nil, err
+		}
+		cleanHost := strings.Trim(strings.TrimSpace(host), "[]")
+		if IsUnsafeHostname(cleanHost) {
+			return nil, fmt.Errorf("blocked internal destination: %s", cleanHost)
+		}
+		if ip := net.ParseIP(cleanHost); ip != nil {
+			if IsPrivateOrReservedIP(ip) {
+				return nil, fmt.Errorf("blocked private or reserved IP: %s", cleanHost)
+			}
+			return baseDialer.DialContext(dialCtx, network, addr)
+		}
+		ips, err := net.DefaultResolver.LookupIP(dialCtx, "ip", cleanHost)
+		if err != nil || len(ips) == 0 {
+			if err != nil {
+				return nil, err
+			}
+			return nil, fmt.Errorf("DNS resolution returned no IPs for %s", cleanHost)
+		}
+		var chosen net.IP
+		for _, ip := range ips {
+			if IsPrivateOrReservedIP(ip) {
+				return nil, fmt.Errorf("DNS resolved %s to private/reserved IP %s", cleanHost, ip.String())
+			}
+			if chosen == nil {
+				chosen = ip
+			}
+		}
+		return baseDialer.DialContext(dialCtx, network, net.JoinHostPort(chosen.String(), port))
+	}
+	newTransport := func(insecure, allowPrivate bool) *http.Transport {
+		dialFn := safeDial
+		if allowPrivate {
+			dialFn = baseDialer.DialContext
+		}
+		return &http.Transport{
+			Proxy:               nil,
+			DialContext:         dialFn,
+			MaxIdleConns:        100,
+			MaxIdleConnsPerHost: 10,
+			IdleConnTimeout:     90 * time.Second,
+			TLSHandshakeTimeout: 10 * time.Second,
+			TLSClientConfig: &tls.Config{
+				InsecureSkipVerify: insecure,
+			},
+		}
+	}
+	safeTransportVerify = newTransport(false, false)
+	safeTransportInsecure = newTransport(true, false)
+	privateTransportVerify = newTransport(false, true)
+	privateTransportInsecure = newTransport(true, true)
+}
+
+func sharedTransport(insecure, allowPrivate bool) *http.Transport {
+	sharedTransportsOnce.Do(initSharedTransports)
+	if allowPrivate {
+		if insecure {
+			return privateTransportInsecure
+		}
+		return privateTransportVerify
+	}
+	if insecure {
+		return safeTransportInsecure
+	}
+	return safeTransportVerify
+}
 
 var (
 	githubFetchExactHosts = map[string]struct{}{
@@ -184,51 +268,7 @@ func SafeFetch(ctx context.Context, req *http.Request, opts FetchOptions) (*http
 
 	transport := opts.Transport
 	if transport == nil {
-		baseDialer := &net.Dialer{Timeout: timeout}
-		tr := &http.Transport{
-			Proxy: nil,
-			TLSClientConfig: &tls.Config{
-				InsecureSkipVerify: opts.InsecureSkipVerify,
-			},
-		}
-		if opts.AllowPrivateForTest {
-			tr.DialContext = baseDialer.DialContext
-		} else {
-			tr.DialContext = func(dialCtx context.Context, network, addr string) (net.Conn, error) {
-				host, port, err := net.SplitHostPort(addr)
-				if err != nil {
-					return nil, err
-				}
-				cleanHost := strings.Trim(strings.TrimSpace(host), "[]")
-				if IsUnsafeHostname(cleanHost) {
-					return nil, fmt.Errorf("blocked internal destination: %s", cleanHost)
-				}
-				if ip := net.ParseIP(cleanHost); ip != nil {
-					if IsPrivateOrReservedIP(ip) {
-						return nil, fmt.Errorf("blocked private or reserved IP: %s", cleanHost)
-					}
-					return baseDialer.DialContext(dialCtx, network, addr)
-				}
-				ips, err := net.DefaultResolver.LookupIP(dialCtx, "ip", cleanHost)
-				if err != nil || len(ips) == 0 {
-					if err != nil {
-						return nil, err
-					}
-					return nil, fmt.Errorf("DNS resolution returned no IPs for %s", cleanHost)
-				}
-				var chosen net.IP
-				for _, ip := range ips {
-					if IsPrivateOrReservedIP(ip) {
-						return nil, fmt.Errorf("DNS resolved %s to private/reserved IP %s", cleanHost, ip.String())
-					}
-					if chosen == nil {
-						chosen = ip
-					}
-				}
-				return baseDialer.DialContext(dialCtx, network, net.JoinHostPort(chosen.String(), port))
-			}
-		}
-		transport = tr
+		transport = sharedTransport(opts.InsecureSkipVerify, opts.AllowPrivateForTest)
 	}
 
 	client := &http.Client{
@@ -280,8 +320,13 @@ func SafeFetch(ctx context.Context, req *http.Request, opts FetchOptions) (*http
 		if err != nil {
 			return nil, err
 		}
+		crossHost := !strings.EqualFold(targetURL.Host, currReq.URL.Host)
+		schemeDowngrade := strings.EqualFold(currReq.URL.Scheme, "https") && !strings.EqualFold(targetURL.Scheme, "https")
 		for k, vals := range req.Header {
 			if strings.EqualFold(k, "Host") {
+				continue
+			}
+			if (crossHost || schemeDowngrade) && isSensitiveRedirectHeader(k) {
 				continue
 			}
 			for _, v := range vals {
@@ -290,6 +335,12 @@ func SafeFetch(ctx context.Context, req *http.Request, opts FetchOptions) (*http
 		}
 		currReq = nextReq
 	}
+}
+
+func isSensitiveRedirectHeader(key string) bool {
+	return strings.EqualFold(key, "Authorization") ||
+		strings.EqualFold(key, "Proxy-Authorization") ||
+		strings.EqualFold(key, "Cookie")
 }
 
 func isRedirectStatus(code int) bool {

@@ -19,6 +19,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
@@ -376,6 +377,7 @@ func (m *Manager) issueBuiltinACME(ctx context.Context, domain, email string, lo
 	}
 
 	// Start temporary HTTP-01 challenge listener only for the authorization phase
+	var challengesMu sync.RWMutex
 	challenges := make(map[string]string)
 	ln, err := net.Listen("tcp", m.HTTPAddr)
 	if err != nil {
@@ -384,7 +386,10 @@ func (m *Manager) issueBuiltinACME(ctx context.Context, domain, email string, lo
 	mux := http.NewServeMux()
 	mux.HandleFunc("/.well-known/acme-challenge/", func(w http.ResponseWriter, r *http.Request) {
 		tok := strings.TrimPrefix(r.URL.Path, "/.well-known/acme-challenge/")
-		if val, ok := challenges[tok]; ok {
+		challengesMu.RLock()
+		val, ok := challenges[tok]
+		challengesMu.RUnlock()
+		if ok {
 			w.Header().Set("Content-Type", "text/plain")
 			_, _ = io.WriteString(w, val)
 			return
@@ -418,7 +423,9 @@ func (m *Manager) issueBuiltinACME(ctx context.Context, domain, email string, lo
 		if httpChal == nil {
 			return fmt.Errorf("no http-01 challenge offered in %s", authzURL)
 		}
+		challengesMu.Lock()
 		challenges[httpChal.Token] = httpChal.Token + "." + thumbprint
+		challengesMu.Unlock()
 
 		if _, _, err := ac.postJWS(ctx, httpChal.URL, map[string]any{}, false, nil); err != nil {
 			return fmt.Errorf("trigger http-01 challenge: %w", err)

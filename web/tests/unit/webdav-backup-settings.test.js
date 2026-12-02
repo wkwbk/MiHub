@@ -4,6 +4,7 @@ import { VueQueryPlugin, QueryClient } from '@tanstack/vue-query';
 import { createI18n, i18n, setLocale } from '@/i18n/index.js';
 import WebdavBackupSettings from '@/components/settings/sections/WebdavBackupSettings.vue';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
+import { QUERY_KEYS } from '@/lib/query-client.js';
 import { downloadDataUrlFile, downloadJsonFile } from '@/utils/import-file.js';
 
 const showToast = vi.fn();
@@ -137,14 +138,18 @@ describe('WebdavBackupSettings governance & TanStack Query integration', () => {
     expect(wrapper.props('settings').webdavBackup.lastBackupStatus).toBe('success');
   });
 
-  it('uses pickAndReadJsonFile and restoreLocalMutation for local backup restore', async () => {
+  it('uses pickAndReadJsonFile, clears cached app data & queries, and restores local backup', async () => {
+    sessionStorage.setItem('mihub_data_cache', JSON.stringify({ data: { resources: [{ id: 'old' }] } }));
     pickAndReadJsonFile.mockResolvedValueOnce({
       file: new File(['{}'], 'backup.json', { type: 'application/json' }),
       data: { scope: 'dataAndSettings', data: { subscriptions: [] } },
     });
     restoreLocalBackup.mockResolvedValueOnce({ success: true });
 
-    const { wrapper } = mountWebdav();
+    const { wrapper, queryClient } = mountWebdav();
+    queryClient.setQueryData(QUERY_KEYS.appData, { resources: [{ id: 'old' }] });
+    queryClient.setQueryData(QUERY_KEYS.webdavRemoteFiles, [{ name: 'old.json', path: '/old.json' }]);
+
     await findButtonByText(wrapper, i18n.t('settings.webdavRestoreFromFile')).trigger('click');
     await flushPromises();
 
@@ -153,6 +158,9 @@ describe('WebdavBackupSettings governance & TanStack Query integration', () => {
       { scope: 'dataAndSettings', data: { subscriptions: [] } },
       'dataAndSettings',
     );
+    expect(sessionStorage.getItem('mihub_data_cache')).toBeNull();
+    expect(queryClient.getQueryData(QUERY_KEYS.appData)).toBeUndefined();
+    expect(queryClient.getQueryData(QUERY_KEYS.webdavRemoteFiles)).toBeUndefined();
   });
 
   it('centralizes JSON and DataURL download triggers cleanly', () => {

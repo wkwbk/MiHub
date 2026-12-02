@@ -42,4 +42,28 @@ describe('HTTP unauthorized handler', () => {
     await expect(request('/api/data')).resolves.toEqual({ success: true });
     expect(handler).not.toHaveBeenCalled();
   });
+
+  it('throws APIError when a 200 response returns HTML or invalid non-JSON text', async () => {
+    fetch.mockResolvedValueOnce(
+      new Response('<!doctype html><html><body>Bad Gateway</body></html>', {
+        status: 200,
+        headers: { 'Content-Type': 'text/html; charset=utf-8' },
+      }),
+    );
+
+    await expect(request('/api/data')).rejects.toMatchObject({
+      name: 'APIError',
+      status: 200,
+      data: {
+        code: 'INVALID_JSON_RESPONSE',
+        contentType: 'text/html; charset=utf-8',
+      },
+    });
+  });
+
+  it('allows empty 204 responses and resolves to null', async () => {
+    fetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+    await expect(request('/api/logout')).resolves.toBeNull();
+  });
 });

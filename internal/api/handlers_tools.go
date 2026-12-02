@@ -80,6 +80,7 @@ var (
 
 type publicPreviewRateLimiter struct {
 	mu      sync.Mutex
+	limit   int
 	buckets map[string]*previewBucket
 }
 
@@ -89,7 +90,15 @@ type previewBucket struct {
 }
 
 func newPublicPreviewRateLimiter() *publicPreviewRateLimiter {
+	return newPublicPreviewRateLimiterWithLimit(20)
+}
+
+func newPublicPreviewRateLimiterWithLimit(limit int) *publicPreviewRateLimiter {
+	if limit <= 0 {
+		limit = 20
+	}
 	return &publicPreviewRateLimiter{
+		limit:   limit,
 		buckets: make(map[string]*previewBucket),
 	}
 }
@@ -98,7 +107,7 @@ func (l *publicPreviewRateLimiter) Allow(ip string, now time.Time) (bool, int) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if b, ok := l.buckets[ip]; ok && now.Before(b.resetAt) {
-		if b.count >= 20 {
+		if b.count >= l.limit {
 			retry := int(b.resetAt.Sub(now).Seconds()) + 1
 			if retry < 1 {
 				retry = 1
@@ -114,6 +123,9 @@ func (l *publicPreviewRateLimiter) Allow(ip string, now time.Time) (bool, int) {
 				delete(l.buckets, k)
 			}
 		}
+	}
+	if len(l.buckets) >= 4096 {
+		return false, 60
 	}
 	l.buckets[ip] = &previewBucket{count: 1, resetAt: now.Add(60 * time.Second)}
 	return true, 0
@@ -286,6 +298,78 @@ type releaseCacheWrap struct {
 	Timestamp int64          `json:"timestamp"`
 }
 
+func isValidGithubRepoSlug(slug string) bool {
+	return ghRepoPattern.MatchString(slug) && !strings.Contains(slug, "..")
+}
+
+func extractGithubRepoFromString(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	if isValidGithubRepoSlug(s) {
+		return strings.ToLower(s)
+	}
+	u, err := url.Parse(s)
+	if err != nil || !strings.EqualFold(u.Hostname(), "github.com") {
+		return ""
+	}
+	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+	if len(parts) < 2 {
+		return ""
+	}
+	candidate := strings.TrimSuffix(parts[0]+"/"+parts[1], ".git")
+	if !isValidGithubRepoSlug(candidate) {
+		return ""
+	}
+	return strings.ToLower(candidate)
+}
+
+func (rt *Router) allowedPublicGithubRepos(r *http.Request) map[string]struct{} {
+	allowed := map[string]struct{}{
+		"wkwbk/mihub": {},
+	}
+	if envRepo := extractGithubRepoFromString(os.Getenv("MIHUB_REPO")); envRepo != "" {
+		allowed[envRepo] = struct{}{}
+	}
+	collect := func(spec publicCollectionSpec) {
+		data := spec.defaults()
+		if stored, found, err := rt.readCollectionStored(r, spec); err == nil && found {
+			data = normalizeCollectionValue(spec, stored)
+		}
+		switch items := data["items"].(type) {
+		case []any:
+			for _, raw := range items {
+				m, ok := raw.(map[string]any)
+				if !ok || m == nil {
+					continue
+				}
+				if repo := extractGithubRepoFromString(strVal(m, "repo")); repo != "" {
+					allowed[repo] = struct{}{}
+				}
+				if repo := extractGithubRepoFromString(strVal(m, "url")); repo != "" {
+					allowed[repo] = struct{}{}
+				}
+			}
+		case []map[string]any:
+			for _, m := range items {
+				if m == nil {
+					continue
+				}
+				if repo := extractGithubRepoFromString(strVal(m, "repo")); repo != "" {
+					allowed[repo] = struct{}{}
+				}
+				if repo := extractGithubRepoFromString(strVal(m, "url")); repo != "" {
+					allowed[repo] = struct{}{}
+				}
+			}
+		}
+	}
+	collect(clientsCollectionSpec)
+	collect(publicCoresCollectionSpec)
+	return allowed
+}
+
 func (rt *Router) fetchGithubReleaseMeta(ctx context.Context, repoSlug string) (data map[string]any, cacheStatus string, cacheControl string, statusCode int, errMsg string) {
 	cacheKey := "github_release_" + repoSlug
 	var cached releaseCacheWrap
@@ -298,7 +382,10 @@ func (rt *Router) fetchGithubReleaseMeta(ctx context.Context, repoSlug string) (
 	}
 
 	apiURL := fmt.Sprintf("https://api.github.com/repos/%s/releases/latest", repoSlug)
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
+	if err != nil {
+		return nil, "", "", http.StatusBadRequest, "Invalid GitHub release URL"
+	}
 	req.Header.Set("User-Agent", "MiHub-Proxy/1.0")
 	req.Header.Set("Accept", "application/vnd.github.v3+json")
 	if tok := strings.TrimSpace(os.Getenv("GITHUB_TOKEN")); tok != "" {
@@ -313,7 +400,7 @@ func (rt *Router) fetchGithubReleaseMeta(ctx context.Context, repoSlug string) (
 		if cached.Data != nil {
 			return cached.Data, "STALE", "", http.StatusOK, ""
 		}
-		return nil, "", "", http.StatusBadGateway, err.Error()
+		return nil, "", "", http.StatusBadGateway, "Upstream GitHub request failed"
 	}
 	defer resp.Body.Close()
 
@@ -330,7 +417,9 @@ func (rt *Router) fetchGithubReleaseMeta(ctx context.Context, repoSlug string) (
 		return nil, "", "", resp.StatusCode, "GitHub API Error: " + resp.Status
 	}
 	var raw map[string]any
-	_ = json.NewDecoder(resp.Body).Decode(&raw)
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&raw); err != nil {
+		return nil, "", "", http.StatusBadGateway, "Invalid GitHub API response"
+	}
 	simplified := map[string]any{
 		"tag_name":     raw["tag_name"],
 		"html_url":     strVal(raw, "html_url"),
@@ -339,7 +428,9 @@ func (rt *Router) fetchGithubReleaseMeta(ctx context.Context, repoSlug string) (
 		"body":         strVal(raw, "body"),
 	}
 	if rt.cache != nil {
-		_ = rt.cache.PutJSON(ctx, cacheKey, releaseCacheWrap{Data: simplified, Timestamp: time.Now().UnixMilli()}, nil)
+		nowMs := time.Now().UnixMilli()
+		expMs := nowMs + releaseCacheTTL.Milliseconds()
+		_ = rt.cache.PutJSON(ctx, cacheKey, releaseCacheWrap{Data: simplified, Timestamp: nowMs}, &expMs)
 	}
 	return simplified, "MISS", "public, max-age=86400", http.StatusOK, ""
 }
@@ -355,7 +446,10 @@ func (rt *Router) fetchAppStoreReleaseMeta(ctx context.Context, id, country stri
 		}
 	}
 
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("https://itunes.apple.com/lookup?id=%s&country=%s", id, country), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("https://itunes.apple.com/lookup?id=%s&country=%s", id, country), nil)
+	if err != nil {
+		return nil, "", "", http.StatusBadRequest, "Invalid App Store lookup URL"
+	}
 	req.Header.Set("User-Agent", "MiHub-Proxy/1.0")
 	resp, err := netutil.SafeFetch(ctx, req, netutil.FetchOptions{
 		Timeout:             10 * time.Second,
@@ -366,7 +460,7 @@ func (rt *Router) fetchAppStoreReleaseMeta(ctx context.Context, id, country stri
 		if cached.Data != nil {
 			return cached.Data, "STALE", "", http.StatusOK, ""
 		}
-		return nil, "", "", http.StatusBadGateway, err.Error()
+		return nil, "", "", http.StatusBadGateway, "Upstream App Store request failed"
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
@@ -375,7 +469,9 @@ func (rt *Router) fetchAppStoreReleaseMeta(ctx context.Context, id, country stri
 	var parsed struct {
 		Results []map[string]any `json:"results"`
 	}
-	_ = json.NewDecoder(resp.Body).Decode(&parsed)
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&parsed); err != nil {
+		return nil, "", "", http.StatusBadGateway, "Invalid App Store API response"
+	}
 	if len(parsed.Results) == 0 {
 		return map[string]any{"tag_name": nil, "not_found": true}, "NOT_FOUND", "", http.StatusOK, ""
 	}
@@ -387,7 +483,9 @@ func (rt *Router) fetchAppStoreReleaseMeta(ctx context.Context, id, country stri
 		"name":         strVal(appItem, "trackName"),
 	}
 	if rt.cache != nil {
-		_ = rt.cache.PutJSON(ctx, cacheKey, releaseCacheWrap{Data: simplified, Timestamp: time.Now().UnixMilli()}, nil)
+		nowMs := time.Now().UnixMilli()
+		expMs := nowMs + releaseCacheTTL.Milliseconds()
+		_ = rt.cache.PutJSON(ctx, cacheKey, releaseCacheWrap{Data: simplified, Timestamp: nowMs}, &expMs)
 	}
 	return simplified, "MISS", "public, max-age=86400", http.StatusOK, ""
 }
@@ -414,11 +512,32 @@ func slimReleaseMeta(raw map[string]any) map[string]any {
 	return out
 }
 
+func (rt *Router) checkReleaseRateLimit(w http.ResponseWriter, r *http.Request) bool {
+	if rt.releaseLimiter == nil {
+		return true
+	}
+	if ok, retry := rt.releaseLimiter.Allow(clientIPSimple(r), time.Now()); !ok {
+		w.Header().Set("Cache-Control", "no-store, no-cache")
+		w.Header().Set("Retry-After", strconv.Itoa(retry))
+		writeStandardError(w, http.StatusTooManyRequests, "Too many release check requests. Please try again later.", "RATE_LIMITED")
+		return false
+	}
+	return true
+}
+
 // 2. ALL /api/github/release (public)
 func (rt *Router) handleGithubRelease(w http.ResponseWriter, r *http.Request) {
+	if !rt.checkReleaseRateLimit(w, r) {
+		return
+	}
 	repoSlug := strings.TrimSpace(r.URL.Query().Get("repo"))
-	if !ghRepoPattern.MatchString(repoSlug) {
+	if !isValidGithubRepoSlug(repoSlug) {
 		writeStandardError(w, http.StatusBadRequest, "Invalid repo parameter. Format: owner/repo", "INTERNAL_ERROR")
+		return
+	}
+	allowed := rt.allowedPublicGithubRepos(r)
+	if _, ok := allowed[strings.ToLower(repoSlug)]; !ok {
+		writeStandardError(w, http.StatusForbidden, "Repository is not in allowed public release list", "FORBIDDEN")
 		return
 	}
 	data, cacheStatus, cacheControl, statusCode, errMsg := rt.fetchGithubReleaseMeta(r.Context(), repoSlug)
@@ -437,6 +556,9 @@ func (rt *Router) handleGithubRelease(w http.ResponseWriter, r *http.Request) {
 
 // 3. ALL /api/appstore/release (public)
 func (rt *Router) handleAppStoreRelease(w http.ResponseWriter, r *http.Request) {
+	if !rt.checkReleaseRateLimit(w, r) {
+		return
+	}
 	id := strings.TrimSpace(r.URL.Query().Get("id"))
 	rawCountry := strings.TrimSpace(r.URL.Query().Get("country"))
 	if rawCountry == "" {
@@ -471,12 +593,16 @@ func (rt *Router) handleReleasesBatch(w http.ResponseWriter, r *http.Request) {
 		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
 		return
 	}
+	if !rt.checkReleaseRateLimit(w, r) {
+		return
+	}
 	body, err := readJSONWithLimit(w, r, maxNormalBodyBytes)
 	if err != nil {
 		writeBodyReadFail(w, err, "Invalid JSON payload")
 		return
 	}
 
+	allowedRepos := rt.allowedPublicGithubRepos(r)
 	var repos []string
 	seenRepos := make(map[string]struct{})
 	if rawRepos, ok := body["repos"].([]any); ok {
@@ -489,7 +615,10 @@ func (rt *Router) handleReleasesBatch(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			slug := strings.TrimSpace(s)
-			if !ghRepoPattern.MatchString(slug) {
+			if !isValidGithubRepoSlug(slug) {
+				continue
+			}
+			if _, ok := allowedRepos[strings.ToLower(slug)]; !ok {
 				continue
 			}
 			if _, dup := seenRepos[slug]; dup {
@@ -672,18 +801,19 @@ func (rt *Router) handleDetectAirportName(w http.ResponseWriter, r *http.Request
 	}
 	host := u.Hostname()
 	rootURL := u.Scheme + "://" + host
-	req, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, rootURL, nil)
-	req.Header.Set("User-Agent", "Mozilla/5.0")
 	name := ""
-	if resp, fetchErr := netutil.SafeFetch(r.Context(), req, netutil.FetchOptions{
-		Timeout:             5 * time.Second,
-		AllowPrivateForTest: rt.allowPrivateFetchForTest,
-		Transport:           rt.testHTTPTransport,
-	}); fetchErr == nil {
-		defer resp.Body.Close()
-		b, _ := io.ReadAll(io.LimitReader(resp.Body, 256*1024))
-		if m := htmlTitleRe.FindStringSubmatch(string(b)); len(m) == 2 {
-			name = strings.TrimSpace(m[1])
+	if req, reqErr := http.NewRequestWithContext(r.Context(), http.MethodGet, rootURL, nil); reqErr == nil {
+		req.Header.Set("User-Agent", "Mozilla/5.0")
+		if resp, fetchErr := netutil.SafeFetch(r.Context(), req, netutil.FetchOptions{
+			Timeout:             5 * time.Second,
+			AllowPrivateForTest: rt.allowPrivateFetchForTest,
+			Transport:           rt.testHTTPTransport,
+		}); fetchErr == nil {
+			defer resp.Body.Close()
+			b, _ := io.ReadAll(io.LimitReader(resp.Body, 256*1024))
+			if m := htmlTitleRe.FindStringSubmatch(string(b)); len(m) == 2 {
+				name = strings.TrimSpace(m[1])
+			}
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"success": true, "name": name, "rootDomain": host})
@@ -726,7 +856,11 @@ func (rt *Router) handleFetchExternalURL(w http.ResponseWriter, r *http.Request)
 		timeoutMs = 30000
 	}
 
-	req, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, externalURL, nil)
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, externalURL, nil)
+	if err != nil {
+		writeStandardError(w, http.StatusBadRequest, "Invalid URL", "INTERNAL_ERROR")
+		return
+	}
 	req.Header.Set("User-Agent", "v2rayN/7.23")
 	req.Header.Set("Accept", "*/*")
 	req.Header.Set("Cache-Control", "no-cache")
@@ -1052,7 +1186,11 @@ func (rt *Router) handleSubconverterTest(w http.ResponseWriter, r *http.Request)
 		timeoutMs = 30000
 	}
 
-	req, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, endpoint.String(), nil)
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, endpoint.String(), nil)
+	if err != nil {
+		writeStandardError(w, http.StatusBadRequest, "Invalid subconverter URL", "INTERNAL_ERROR")
+		return
+	}
 	req.Header.Set("User-Agent", "MiHub/Backend-Test")
 	started := time.Now()
 	resp, err := netutil.SafeFetch(r.Context(), req, netutil.FetchOptions{
@@ -1148,7 +1286,11 @@ func (rt *Router) handleShortlinkTest(w http.ResponseWriter, r *http.Request) {
 		writeFailMessage(w, http.StatusBadRequest, "请填写 Sink API Token")
 		return
 	}
-	req, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, apiURL+"/api/link/list?limit=1", nil)
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, apiURL+"/api/link/list?limit=1", nil)
+	if err != nil {
+		writeFailMessage(w, http.StatusBadRequest, "Sink 服务地址无效")
+		return
+	}
 	req.Header.Set("Authorization", "Bearer "+apiToken)
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "MiHub/ShortLink")
@@ -1217,7 +1359,11 @@ func (rt *Router) handleShortlinkCreate(w http.ResponseWriter, r *http.Request) 
 		payloadMap["slug"] = slug
 	}
 	payloadBytes, _ := json.Marshal(payloadMap)
-	req, _ := http.NewRequestWithContext(r.Context(), http.MethodPost, apiURL+"/api/link/create", bytes.NewReader(payloadBytes))
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, apiURL+"/api/link/create", bytes.NewReader(payloadBytes))
+	if err != nil {
+		writeFailMessage(w, http.StatusBadRequest, "Sink 服务地址无效")
+		return
+	}
 	req.Header.Set("Authorization", "Bearer "+apiToken)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
@@ -1233,7 +1379,7 @@ func (rt *Router) handleShortlinkCreate(w http.ResponseWriter, r *http.Request) 
 	defer resp.Body.Close()
 
 	var respData map[string]any
-	_ = json.NewDecoder(resp.Body).Decode(&respData)
+	_ = json.NewDecoder(io.LimitReader(resp.Body, 256<<10)).Decode(&respData)
 	if resp.StatusCode == 401 || resp.StatusCode == 403 {
 		writeFailMessage(w, http.StatusBadRequest, "Sink Token 无效或已过期")
 		return
@@ -1600,7 +1746,10 @@ func (rt *Router) handleNodesInspect(w http.ResponseWriter, r *http.Request) {
 		if rt.testIPAPIEndpoint != "" {
 			ipAPIEndpoint = rt.testIPAPIEndpoint
 		}
-		req, _ := http.NewRequestWithContext(r.Context(), http.MethodPost, ipAPIEndpoint, bytes.NewReader(batchReqBytes))
+		req, reqErr := http.NewRequestWithContext(r.Context(), http.MethodPost, ipAPIEndpoint, bytes.NewReader(batchReqBytes))
+		if reqErr != nil {
+			continue
+		}
 		req.Header.Set("Content-Type", "application/json")
 		resp, err := netutil.SafeFetch(r.Context(), req, netutil.FetchOptions{
 			Timeout:             8 * time.Second,
@@ -1617,7 +1766,7 @@ func (rt *Router) handleNodesInspect(w http.ResponseWriter, r *http.Request) {
 				Org         string `json:"org"`
 				ISP         string `json:"isp"`
 			}
-			if json.NewDecoder(resp.Body).Decode(&rows) == nil {
+			if json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&rows) == nil {
 				expMs := time.Now().Add(24 * time.Hour).UnixMilli()
 				for _, row := range rows {
 					if row.Status != "success" || row.Query == "" {
@@ -1699,7 +1848,10 @@ func (rt *Router) queryCloudflareDoH(ctx context.Context, domain string) string 
 		base = rt.testDoHEndpoint
 	}
 	u := base + "?name=" + url.QueryEscape(domain) + "&type=A"
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return ""
+	}
 	req.Header.Set("Accept", "application/dns-json")
 	resp, err := netutil.SafeFetch(ctx, req, netutil.FetchOptions{
 		Timeout:             5 * time.Second,
@@ -1716,7 +1868,7 @@ func (rt *Router) queryCloudflareDoH(ctx context.Context, domain string) string 
 			Data string `json:"data"`
 		} `json:"Answer"`
 	}
-	if json.NewDecoder(resp.Body).Decode(&parsed) != nil {
+	if json.NewDecoder(io.LimitReader(resp.Body, 256<<10)).Decode(&parsed) != nil {
 		return ""
 	}
 	for _, ans := range parsed.Answer {

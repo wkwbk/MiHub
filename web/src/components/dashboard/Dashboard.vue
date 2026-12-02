@@ -806,6 +806,7 @@ const formattedTotalRemainingTraffic = computed(() => formatBytes(totalRemaining
   </div>
 
   <ImportModal
+    v-if="showBulkImportModal"
     v-model:show="showBulkImportModal"
     :batch-rename-nodes="batchRenameNodes"
     mode="bulk"
@@ -813,11 +814,12 @@ const formattedTotalRemainingTraffic = computed(() => formatBytes(totalRemaining
     @files-imported="(nodes, tags) => addNodesFromBulk(nodes, tags)"
   />
   <ImportModal
+    v-if="showSubBulkImportModal"
     v-model:show="showSubBulkImportModal"
     mode="subscriptions"
     @import="(txt, tags) => handleSubscriptionBulkImport(txt, tags)"
   />
-  <LogModal v-model:show="showLogModal" :filter-profile-id="logProfileId" :filter-profile-name="logProfileName" />
+  <LogModal v-if="showLogModal" v-model:show="showLogModal" :filter-profile-id="logProfileId" :filter-profile-name="logProfileName" />
   <Dialog v-model:open="showDeleteSubsModal">
     <DialogContent :aria-describedby="undefined" size="sm">
       <DialogHeader>
@@ -938,6 +940,7 @@ const formattedTotalRemainingTraffic = computed(() => formatBytes(totalRemaining
   />
 
   <ManualNodeEditModal
+    v-if="showNodeModal"
     v-model:editing-node="editingNode"
     v-model:show="showNodeModal"
     :conflict="nodeConflict"
@@ -950,6 +953,7 @@ const formattedTotalRemainingTraffic = computed(() => formatBytes(totalRemaining
     @reload-conflict="reloadNodeConflict"
   />
   <ManualNodeDedupModal
+    v-if="showDedupModal && dedupPlan"
     v-model:show="showDedupModal"
     :plan="dedupPlan!"
     @confirm="
@@ -959,9 +963,10 @@ const formattedTotalRemainingTraffic = computed(() => formatBytes(totalRemaining
     "
   />
 
-  <BatchTagModal v-model:show="showBatchTagModal" :tags="batchTagCandidateTags" @confirm="handleBatchTagConfirm" />
+  <BatchTagModal v-if="showBatchTagModal" v-model:show="showBatchTagModal" :tags="batchTagCandidateTags" @confirm="handleBatchTagConfirm" />
 
   <TagManagementModal
+    v-if="showNodeTagManagementModal"
     v-model:show="showNodeTagManagementModal"
     :tags="manualNodeTags"
     @delete="handleNodeTagDelete"
@@ -970,6 +975,7 @@ const formattedTotalRemainingTraffic = computed(() => formatBytes(totalRemaining
   />
 
   <TagManagementModal
+    v-if="showSubTagManagementModal"
     v-model:show="showSubTagManagementModal"
     :tags="subscriptionTags"
     @delete="handleSubTagDelete"
@@ -978,6 +984,7 @@ const formattedTotalRemainingTraffic = computed(() => formatBytes(totalRemaining
   />
 
   <TagManagementModal
+    v-if="showProfileTagManagementModal"
     v-model:show="showProfileTagManagementModal"
     :tags="profileTags"
     @delete="handleProfileTagDelete"
@@ -986,6 +993,7 @@ const formattedTotalRemainingTraffic = computed(() => formatBytes(totalRemaining
   />
 
   <SubscriptionEditModal
+    v-if="showSubModal"
     v-model:editing-subscription="editingSubscription"
     v-model:show="showSubModal"
     :conflict="subscriptionConflict"
@@ -997,11 +1005,13 @@ const formattedTotalRemainingTraffic = computed(() => formatBytes(totalRemaining
   />
 
   <SettingsModal
+    v-if="uiStore.isSettingsModalVisible"
     v-model:show="uiStore.isSettingsModalVisible"
     :export-backup="exportBackup"
     :import-backup="importBackup"
   />
   <ImportModal
+    v-if="showSubscriptionImportModal"
     :add-nodes-from-bulk="addNodesFromBulk"
     :batch-rename-nodes="batchRenameNodes"
     :show="showSubscriptionImportModal"
@@ -1011,6 +1021,7 @@ const formattedTotalRemainingTraffic = computed(() => formatBytes(totalRemaining
   />
 
   <NodePreviewModal
+    v-if="showNodePreviewModal"
     :profile-id="previewProfileId"
     :profile-name="previewProfileName"
     :show="showNodePreviewModal"
@@ -1021,6 +1032,7 @@ const formattedTotalRemainingTraffic = computed(() => formatBytes(totalRemaining
   />
 
   <QRCodeModal
+    v-if="showQRCodeModal"
     v-model:show="showQRCodeModal"
     :subscription="qrCodeIsSubscription"
     :title="qrCodeTitle"

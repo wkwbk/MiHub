@@ -65,6 +65,16 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - name: Verify web/package.json version matches release tag
+        env:
+          BUILD_VER: ${{ steps.meta.outputs.version }}
+        run: |
+          PKG_VER="$(node -p "require('./web/package.json').version")"
+          if [[ "$PKG_VER" != "$BUILD_VER" ]]; then
+            echo "web/package.json version ($PKG_VER) does not match release tag version ($BUILD_VER)" >&2
+            exit 1
+          fi
+
       - name: Install frontend dependencies and build WebUI
         working-directory: web
         run: |
@@ -74,8 +84,10 @@ jobs:
           pnpm test
           pnpm build
 
-      - name: Run Go tests and check Worker & Master dependency isolation
+      - name: Run Go tests, shell syntax checks, and Worker & Master dependency isolation
         run: |
+          bash -n deploy/scripts/install.sh
+          bash -n deploy/scripts/install-worker.sh
           if go list -deps ./cmd/worker | grep -E 'modernc\.org/sqlite|gopkg\.in/yaml|regexp2|internal/(core|subscription|backup|cron|repo|api|webui)|github\.com/wkwbk/MiHub/web|github\.com/egoist/mygo|golang\.org/x/term'; then
             echo "cmd/worker unexpectedly depends on master-only, desktop, or heavy packages" >&2
             exit 1
@@ -86,6 +98,7 @@ jobs:
           fi
           CGO_ENABLED=0 go vet ./...
           CGO_ENABLED=0 go test -count=1 ./...
+          CGO_ENABLED=1 go test -race -count=1 ./...
 
       - name: Build multi-platform Master (embedded WebUI) and Worker binaries
         env:
@@ -103,7 +116,7 @@ jobs:
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.workerVersion=${BUILD_VER}" -o release-dist/mihub-worker-windows-amd64.exe ./cmd/worker
 
           cd release-dist
-          sha256sum * > checksums.txt
+          sha256sum mihub-* > checksums.txt
           ls -lh
 
       - name: Upload release artifacts

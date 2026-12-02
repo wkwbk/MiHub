@@ -59,3 +59,55 @@ func TestParseChecksumAndVerifySHA256(t *testing.T) {
 		t.Fatal("expected error on SHA256 mismatch")
 	}
 }
+
+func TestSelectWorkerReleaseSkipsDraftAndPrerelease(t *testing.T) {
+	releases := []ghReleaseEntry{
+		{
+			TagName:    "v2.0.0-rc.1",
+			Prerelease: true,
+			Assets: []ghReleaseAsset{
+				{Name: "mihub-worker-linux-amd64", BrowserDownloadURL: "https://example.com/rc"},
+				{Name: "checksums.txt", BrowserDownloadURL: "https://example.com/rc-sum"},
+			},
+		},
+		{
+			TagName: "v1.9.0",
+			Draft:   true,
+			Assets: []ghReleaseAsset{
+				{Name: "mihub-worker-linux-amd64", BrowserDownloadURL: "https://example.com/draft"},
+				{Name: "checksums.txt", BrowserDownloadURL: "https://example.com/draft-sum"},
+			},
+		},
+		{
+			TagName: "v1.2.0",
+			Assets: []ghReleaseAsset{
+				{Name: "mihub-worker-linux-amd64", BrowserDownloadURL: "https://example.com/stable"},
+				{Name: "checksums.txt", BrowserDownloadURL: "https://example.com/stable-sum"},
+			},
+		},
+	}
+
+	tag, binURL, sumURL, ok := selectWorkerRelease(releases, "mihub-worker-linux-amd64")
+	if !ok || tag != "v1.2.0" || binURL != "https://example.com/stable" || sumURL != "https://example.com/stable-sum" {
+		t.Fatalf("selectWorkerRelease selected unexpected release: ok=%v tag=%q bin=%q sum=%q", ok, tag, binURL, sumURL)
+	}
+}
+
+func TestReplaceExecutableFileWindowsRollbackOnMissingTmp(t *testing.T) {
+	dir := t.TempDir()
+	exePath := filepath.Join(dir, "mihub-worker.exe")
+	if err := os.WriteFile(exePath, []byte("original-binary"), 0o755); err != nil {
+		t.Fatalf("write exe: %v", err)
+	}
+	missingTmp := filepath.Join(dir, "does-not-exist.new")
+	if err := replaceExecutableFile(missingTmp, exePath, "windows"); err == nil {
+		t.Fatal("expected error when staged tmp file is missing")
+	}
+	got, err := os.ReadFile(exePath)
+	if err != nil {
+		t.Fatalf("expected original executable to be rolled back, read error: %v", err)
+	}
+	if string(got) != "original-binary" {
+		t.Fatalf("unexpected executable content after rollback: %q", string(got))
+	}
+}

@@ -391,10 +391,6 @@ if [[ -z "$WORKER_ID" ]]; then
   WORKER_ID="$(build_default_worker_id "$WORKER_NAME" "$(hostname)" "$PUBLIC_HOST")"
 fi
 
-if systemctl is-active --quiet mihub-worker.service 2>/dev/null; then
-  systemctl stop mihub-worker.service
-fi
-
 if [[ "$LOCAL_BIN" == "true" ]]; then
   if [[ ! -x "$BIN_PATH" ]]; then
     log_err "--local-bin 已指定，但未找到可执行文件: ${BIN_PATH}"
@@ -412,9 +408,11 @@ if [[ "$WITH_SINGBOX" == "true" && "$DRY_RUN" != "true" ]]; then
   install_singbox "$ARCH"
 fi
 
-mkdir -p /etc/mihub-worker /etc/mihub-worker/certs
+install -d -m 0700 /etc/mihub-worker /etc/mihub-worker/certs
 
-cat >/etc/mihub-worker/worker.env <<EOF
+(
+  umask 077
+  cat >/etc/mihub-worker/worker.env.tmp.$$ <<EOF
 MIHUB_MASTER_URL=${MASTER_URL}
 MIHUB_WORKER_TOKEN=${WORKER_TOKEN}
 MIHUB_WORKER_ID=${WORKER_ID}
@@ -430,7 +428,8 @@ MIHUB_CERTS_DIR=/etc/mihub-worker/certs
 MIHUB_GITHUB_PROXY=${GITHUB_PROXY}
 MIHUB_WORKER_DRY_RUN=${DRY_RUN}
 EOF
-chmod 600 /etc/mihub-worker/worker.env
+  mv -f /etc/mihub-worker/worker.env.tmp.$$ /etc/mihub-worker/worker.env
+)
 
 cat >/etc/systemd/system/mihub-worker.service <<EOF
 [Unit]

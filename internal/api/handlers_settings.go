@@ -209,10 +209,37 @@ func (rt *Router) redactSettings(ctx context.Context, settings map[string]any, s
 	}
 
 	cleaned["shortLink"] = slOut
-	hasBotToken := strings.TrimSpace(strVal(cleaned, "botToken")) != ""
+	hasBotToken := strings.TrimSpace(strVal(cleaned, "botToken")) != "" || strings.TrimSpace(strVal(cleaned, "BotToken")) != ""
 	cleaned["botToken"] = ""
+	delete(cleaned, "BotToken")
 	cleaned["hasBotToken"] = hasBotToken
+	hasCronSecret := strings.TrimSpace(strVal(cleaned, "cronSecret")) != ""
+	cleaned["cronSecret"] = ""
+	cleaned["hasCronSecret"] = hasCronSecret
 	cleaned["hasEnvCronSecret"] = strings.TrimSpace(rt.cronSecret) != ""
+
+	if rawExtAPI, ok := cleaned["externalApi"].(map[string]any); ok && rawExtAPI != nil {
+		extOut := cloneMap(rawExtAPI)
+		if rawTokens, ok := extOut["tokens"].([]any); ok {
+			redactedTokens := make([]any, 0, len(rawTokens))
+			for _, item := range rawTokens {
+				tm, ok := item.(map[string]any)
+				if !ok || tm == nil {
+					continue
+				}
+				tCopy := cloneMap(tm)
+				rawTok := strings.TrimSpace(strVal(tCopy, "token"))
+				if rawTok != "" {
+					tCopy["hasToken"] = true
+					tCopy["tokenPreview"] = maskSecretPreview(rawTok)
+				}
+				tCopy["token"] = ""
+				redactedTokens = append(redactedTokens, tCopy)
+			}
+			extOut["tokens"] = redactedTokens
+		}
+		cleaned["externalApi"] = extOut
+	}
 
 	var turnstileEnv auth.TurnstileEnv
 	if rt.auth != nil {
@@ -264,6 +291,16 @@ func (rt *Router) redactSettings(ctx context.Context, settings map[string]any, s
 		}
 	}
 	return cleaned
+}
+
+func maskSecretPreview(secret string) string {
+	if len(secret) >= 10 {
+		return secret[:4] + "****" + secret[len(secret)-4:]
+	}
+	if len(secret) > 0 {
+		return "****"
+	}
+	return ""
 }
 
 func (rt *Router) handleSettings(w http.ResponseWriter, r *http.Request) {
@@ -464,6 +501,56 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 			tok = strings.TrimSpace(strVal(oldSettings, "botToken"))
 		}
 		incoming["botToken"] = tok
+	}
+	if _, exists := incoming["cronSecret"]; exists {
+		cs := strings.TrimSpace(strVal(incoming, "cronSecret"))
+		if cs == "" && !toBoolFlag(incoming["clearCronSecret"]) {
+			cs = strings.TrimSpace(strVal(oldSettings, "cronSecret"))
+		}
+		incoming["cronSecret"] = cs
+	}
+	delete(incoming, "clearCronSecret")
+	if rawExtAPI, ok := incoming["externalApi"].(map[string]any); ok && rawExtAPI != nil {
+		extClean := cloneMap(rawExtAPI)
+		oldExtAPI, _ := oldSettings["externalApi"].(map[string]any)
+		oldByID := make(map[string]string)
+		oldByName := make(map[string]string)
+		if oldTokens, ok := oldExtAPI["tokens"].([]any); ok {
+			for _, item := range oldTokens {
+				if om, ok := item.(map[string]any); ok && om != nil {
+					if tok := strings.TrimSpace(strVal(om, "token")); tok != "" {
+						if id := strings.TrimSpace(strVal(om, "id")); id != "" {
+							oldByID[id] = tok
+						}
+						if name := strings.TrimSpace(strVal(om, "name")); name != "" {
+							oldByName[name] = tok
+						}
+					}
+				}
+			}
+		}
+		if rawTokens, ok := extClean["tokens"].([]any); ok {
+			merged := make([]any, 0, len(rawTokens))
+			for _, item := range rawTokens {
+				tm, ok := item.(map[string]any)
+				if !ok || tm == nil {
+					continue
+				}
+				tClean := cloneMap(tm)
+				delete(tClean, "hasToken")
+				delete(tClean, "tokenPreview")
+				if strings.TrimSpace(strVal(tClean, "token")) == "" {
+					if id := strings.TrimSpace(strVal(tClean, "id")); id != "" && oldByID[id] != "" {
+						tClean["token"] = oldByID[id]
+					} else if name := strings.TrimSpace(strVal(tClean, "name")); name != "" && oldByName[name] != "" {
+						tClean["token"] = oldByName[name]
+					}
+				}
+				merged = append(merged, tClean)
+			}
+			extClean["tokens"] = merged
+		}
+		incoming["externalApi"] = extClean
 	}
 	oldTG, _ := oldSettings["telegramPushConfig"].(map[string]any)
 	if rawTG, ok := incoming["telegramPushConfig"].(map[string]any); ok && rawTG != nil {

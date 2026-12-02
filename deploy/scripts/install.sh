@@ -1505,12 +1505,6 @@ cmd_master() {
   chown -R mihub:mihub "$data_dir"
   chmod 0700 "$data_dir"
 
-  local master_was_active="false"
-  if systemctl is-active --quiet mihub-master.service 2>/dev/null; then
-    master_was_active="true"
-    systemctl stop mihub-master.service
-  fi
-
   download_and_verify "$tag" "mihub-master-linux-${arch}" "$MASTER_BIN"
 
   local already_initialized="false"
@@ -1659,10 +1653,6 @@ cmd_worker() {
   arch="$(detect_arch)"
   tag="$(resolve_release_tag)"
 
-  if systemctl is-active --quiet mihub-worker.service 2>/dev/null; then
-    systemctl stop mihub-worker.service
-  fi
-
   download_and_verify "$tag" "mihub-worker-linux-${arch}" "$WORKER_BIN"
 
   if [[ "$skip_xray" != "true" && "$dry_run" != "true" ]]; then
@@ -1672,8 +1662,10 @@ cmd_worker() {
     install_singbox "$arch"
   fi
 
-  mkdir -p /etc/mihub-worker /etc/mihub-worker/certs
-  cat >/etc/mihub-worker/worker.env <<EOF
+  install -d -m 0700 /etc/mihub-worker /etc/mihub-worker/certs
+  (
+    umask 077
+    cat >/etc/mihub-worker/worker.env.tmp.$$ <<EOF
 MIHUB_MASTER_URL=${master_url}
 MIHUB_WORKER_TOKEN=${token}
 MIHUB_WORKER_ID=${worker_id}
@@ -1689,7 +1681,8 @@ MIHUB_CERTS_DIR=/etc/mihub-worker/certs
 MIHUB_GITHUB_PROXY=${GITHUB_PROXY}
 MIHUB_WORKER_DRY_RUN=${dry_run}
 EOF
-  chmod 0600 /etc/mihub-worker/worker.env
+    mv -f /etc/mihub-worker/worker.env.tmp.$$ /etc/mihub-worker/worker.env
+  )
 
   write_worker_service_unit
 
@@ -1750,9 +1743,6 @@ cmd_upgrade() {
 
   if [[ "$upgrade_master" == "true" ]]; then
     log_info "正在原地升级 MiHub Master 至 ${tag}（保留原有数据库）..."
-    if systemctl is-active --quiet mihub-master.service 2>/dev/null; then
-      systemctl stop mihub-master.service
-    fi
     download_and_verify "$tag" "mihub-master-linux-${arch}" "$MASTER_BIN"
     if [[ -f /etc/systemd/system/mihub-master.service ]]; then
       systemctl restart mihub-master.service || systemctl start mihub-master.service
@@ -1762,9 +1752,6 @@ cmd_upgrade() {
 
   if [[ "$upgrade_worker" == "true" ]]; then
     log_info "正在原地升级 MiHub Worker 至 ${tag}（保留原有配置）..."
-    if systemctl is-active --quiet mihub-worker.service 2>/dev/null; then
-      systemctl stop mihub-worker.service
-    fi
     download_and_verify "$tag" "mihub-worker-linux-${arch}" "$WORKER_BIN"
     if [[ -f /etc/systemd/system/mihub-worker.service ]]; then
       systemctl restart mihub-worker.service || systemctl start mihub-worker.service
@@ -1997,7 +1984,15 @@ cmd_uninstall() {
   if [[ "$target" == "master" || "$target" == "all" ]]; then
     remove_service_unit "mihub-master" "$MASTER_BIN"
     if [[ "$purge" == "true" ]]; then
-      rm -rf "$data_dir"
+      local canonical_data_dir
+      canonical_data_dir="$(realpath -m "$data_dir" 2>/dev/null || readlink -m "$data_dir" 2>/dev/null || printf '%s' "$data_dir")"
+      case "$canonical_data_dir" in
+        ""|"/"|"/bin"|"/boot"|"/dev"|"/etc"|"/home"|"/lib"|"/lib64"|"/opt"|"/proc"|"/root"|"/run"|"/sbin"|"/sys"|"/tmp"|"/usr"|"/var"|"/var/lib")
+          log_err "拒绝删除不安全的数据目录路径: ${canonical_data_dir:-<empty>}"
+          exit 1
+          ;;
+      esac
+      rm -rf "$canonical_data_dir"
       rm -f /etc/mihub/master.env
     fi
     log_ok "已卸载 mihub-master 服务与二进制文件。"

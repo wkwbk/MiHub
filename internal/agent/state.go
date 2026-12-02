@@ -59,6 +59,7 @@ type persistedState struct {
 // MasterServer holds the single source of truth for Workers, Inbounds, Users, Outbounds, Routing, and telemetry.
 type MasterServer struct {
 	mu                  sync.RWMutex
+	persistMu           sync.Mutex
 	startedAt           time.Time
 	workerToken         string
 	probeCoreBin        string
@@ -68,8 +69,13 @@ type MasterServer struct {
 	store               *db.DB
 	ownsDB              bool
 	dirtyWorkers        map[string]bool
+	dirtyInbounds       map[string]bool
+	dirtyUsers          map[string]bool
+	dirtyTrafficWorkers map[string]bool
+	dirtyNetDiagWorkers map[string]bool
 	watcherCancel       context.CancelFunc
 	watcherWG           sync.WaitGroup
+	closed              bool
 	closeOnce           sync.Once
 	inProcessOnce       sync.Once
 	inProcessMux        *http.ServeMux
@@ -119,6 +125,10 @@ func NewMasterServerWithDB(database *db.DB, workerToken, probeCoreBin, dataDir s
 		ghCacheDir:          filepath.Join(dataDir, "gh-cache"),
 		store:               database,
 		dirtyWorkers:        make(map[string]bool),
+		dirtyInbounds:       make(map[string]bool),
+		dirtyUsers:          make(map[string]bool),
+		dirtyTrafficWorkers: make(map[string]bool),
+		dirtyNetDiagWorkers: make(map[string]bool),
 		certMgr:             certmgr.NewManager(filepath.Join(dataDir, "certs"), ""),
 		notifier:            notify.NewNotifier(),
 		activeSnapshot:      make(map[string]string),
@@ -981,7 +991,9 @@ func (s *MasterServer) runLifecycleTickLocked(now time.Time) bool {
 		s.activeSnapshot[workerID] = sig
 	}
 	if changed {
-		s.saveStateLocked()
+		if err := s.saveStateLocked(); err != nil {
+			log.Printf("[master] warn: lifecycle save state failed: %v", err)
+		}
 	}
 	if len(alerts) > 0 && s.state.Notify != nil && s.state.Notify.Enabled {
 		cfgCopy := *s.state.Notify
@@ -1001,13 +1013,17 @@ func (s *MasterServer) runLifecycleTickLocked(now time.Time) bool {
 func (s *MasterServer) StartWatchers(ctx context.Context) {
 	watchCtx, cancel := context.WithCancel(ctx)
 	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		cancel()
+		return
+	}
 	if s.watcherCancel != nil {
 		s.watcherCancel()
 	}
 	s.watcherCancel = cancel
-	s.mu.Unlock()
-
 	s.watcherWG.Add(3)
+	s.mu.Unlock()
 	go func() {
 		defer s.watcherWG.Done()
 		ticker := time.NewTicker(1 * time.Minute)
@@ -1060,6 +1076,7 @@ func (s *MasterServer) Close() error {
 	var closeErr error
 	s.closeOnce.Do(func() {
 		s.mu.Lock()
+		s.closed = true
 		cancel := s.watcherCancel
 		s.watcherCancel = nil
 		s.mu.Unlock()
@@ -1800,7 +1817,7 @@ func (s *MasterServer) ExportStateSnapshot() (map[string]any, error) {
 
 	out := map[string]any{
 		"success":    true,
-		"version":    masterVersion,
+		"version":    GetMasterVersion(),
 		"exportedAt": time.Now().UTC().Format(time.RFC3339),
 		"state":      snapshot,
 	}
@@ -1949,7 +1966,10 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 		s.state.Versions[id]++
 	}
 	s.refreshAllSnapshotsLocked(time.Now().UnixMilli())
-	s.saveStateLocked()
+	if err := s.saveStateLocked(); err != nil {
+		s.mu.Unlock()
+		return nil, err
+	}
 	workersCount := len(s.state.Workers)
 	inboundsCount := len(s.state.Inbounds)
 	usersCount := len(s.state.Users)
@@ -1982,7 +2002,7 @@ func (s *MasterServer) handleStateImport(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	var rawBody json.RawMessage
-	if !decodeJSON(w, r, &rawBody) {
+	if !decodeJSONWithLimit(w, r, &rawBody, maxAgentImportBodyBytes) {
 		return
 	}
 	counts, err := s.importStateSnapshotBytes(rawBody)

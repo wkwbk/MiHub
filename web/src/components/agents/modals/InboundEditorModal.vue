@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { Loader2, Plus, Radar, Search, Trash2 } from '@lucide/vue';
 import { request } from '@/lib/http.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -314,9 +314,27 @@ const modalTabs = computed<Array<{ id: InboundModalTab; label: string }>>(() => 
   return tabs;
 });
 
+let isHydrating = false;
+let hydrateToken = 0;
+
+function runWhileHydrating(fn: () => void) {
+  isHydrating = true;
+  const token = ++hydrateToken;
+  try {
+    fn();
+  } finally {
+    void nextTick(() => {
+      if (hydrateToken === token) {
+        isHydrating = false;
+      }
+    });
+  }
+}
+
 watch(
   () => form.protocol,
   (proto) => {
+    if (isHydrating) return;
     const cap = PROTOCOL_CAPABILITIES[proto] || PROTOCOL_CAPABILITIES.vless;
     if (!modalTabs.value.some((t) => t.id === activeModalTab.value)) {
       activeModalTab.value = 'basic';
@@ -387,10 +405,11 @@ function toggleSniffDest(dest: string) {
 }
 
 function populateFormFromInbound(ib: InboundSpec, isClone: boolean) {
-  form.workerId = isClone ? (props.defaultWorkerId || ib.workerId || props.workers[0]?.id || '') : ib.workerId;
-  form.tag = isClone ? '' : (ib.tag || '');
-  form.remark = isClone ? (ib.remark ? `${ib.remark}-copy` : '') : ib.remark;
-  form.protocol = ib.protocol;
+  runWhileHydrating(() => {
+    form.workerId = isClone ? (props.defaultWorkerId || ib.workerId || props.workers[0]?.id || '') : ib.workerId;
+    form.tag = isClone ? '' : (ib.tag || '');
+    form.remark = isClone ? (ib.remark ? `${ib.remark}-copy` : '') : ib.remark;
+    form.protocol = ib.protocol;
   form.port = isClone
     ? (ib.port < 65535 ? ib.port + 1 : 24443 + props.inboundsCount)
     : ib.port;
@@ -538,6 +557,7 @@ function populateFormFromInbound(ib: InboundSpec, isClone: boolean) {
   form.tuicZeroRttHandshake = Boolean(ib.tuicSettings?.zeroRttHandshake);
   form.relayTargetWorkerId = isClone ? '' : (ib.relayTargetWorkerId || '');
   realityScanResult.value = null;
+  });
 }
 
 function initForm() {
@@ -685,6 +705,7 @@ watch(
   (open) => {
     if (open) initForm();
   },
+  { immediate: true },
 );
 
 function handleTlsCertSelect(domain: string) {

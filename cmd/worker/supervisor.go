@@ -123,15 +123,25 @@ func (s *XraySupervisor) validateConfigLocked(binPath, cfgPath string) error {
 	return nil
 }
 
+func (s *XraySupervisor) currentXrayBin() string {
+	s.mu.Lock()
+	bin := s.xrayBin
+	s.mu.Unlock()
+	return bin
+}
+
 func (s *XraySupervisor) Installed() (bool, string) {
-	if s.xrayBin == "" {
+	xrayBin := s.currentXrayBin()
+	if xrayBin == "" {
 		return false, ""
 	}
-	path, err := exec.LookPath(s.xrayBin)
+	path, err := exec.LookPath(xrayBin)
 	if err != nil {
 		return false, ""
 	}
-	out, err := s.newCommand(context.Background(), path, "version").Output()
+	verCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	out, err := s.newCommand(verCtx, path, "version").Output()
 	if err != nil {
 		return true, "unknown"
 	}
@@ -441,7 +451,6 @@ func (s *XraySupervisor) UpgradeXray(ctx context.Context, proxyPrefix string) (s
 	if req, err := newDownloadRequest(ctx, releaseURL, proxyPrefix, s.masterBase, s.workerToken); err == nil {
 		req.Header.Set("Accept", "application/vnd.github+json")
 		if resp, err := downloadClient.Do(req); err == nil {
-			defer resp.Body.Close()
 			if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 				var rel struct {
 					TagName string `json:"tag_name"`
@@ -450,7 +459,7 @@ func (s *XraySupervisor) UpgradeXray(ctx context.Context, proxyPrefix string) (s
 						BrowserDownloadURL string `json:"browser_download_url"`
 					} `json:"assets"`
 				}
-				if json.NewDecoder(resp.Body).Decode(&rel) == nil {
+				if json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&rel) == nil {
 					if rel.TagName != "" {
 						tagName = rel.TagName
 					}
@@ -462,6 +471,7 @@ func (s *XraySupervisor) UpgradeXray(ctx context.Context, proxyPrefix string) (s
 					}
 				}
 			}
+			_ = resp.Body.Close()
 		}
 	}
 
@@ -486,7 +496,7 @@ func (s *XraySupervisor) UpgradeXray(ctx context.Context, proxyPrefix string) (s
 	tmpZipPath := tmpZip.Name()
 	defer os.Remove(tmpZipPath)
 
-	size, err := io.Copy(tmpZip, dlResp.Body)
+	size, err := io.Copy(tmpZip, io.LimitReader(dlResp.Body, 256<<20))
 	if closeErr := tmpZip.Close(); err == nil {
 		err = closeErr
 	}
@@ -518,8 +528,8 @@ func (s *XraySupervisor) UpgradeXray(ctx context.Context, proxyPrefix string) (s
 		return "", fmt.Errorf("%s not found in %s", wantBin, assetName)
 	}
 
-	targetPath := s.xrayBin
-	if resolved, err := exec.LookPath(s.xrayBin); err == nil {
+	targetPath := s.currentXrayBin()
+	if resolved, err := exec.LookPath(targetPath); err == nil {
 		targetPath = resolved
 	} else if !filepath.IsAbs(targetPath) && !strings.ContainsRune(targetPath, filepath.Separator) {
 		targetPath = filepath.Join(".", "data", "worker", "bin", wantBin)
@@ -539,7 +549,7 @@ func (s *XraySupervisor) UpgradeXray(ctx context.Context, proxyPrefix string) (s
 			tmpDat := dst + ".new"
 			if rc, err := entry.Open(); err == nil {
 				if fOut, err := os.OpenFile(tmpDat, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644); err == nil {
-					_, copyDatErr := io.Copy(fOut, rc)
+					_, copyDatErr := io.Copy(fOut, io.LimitReader(rc, 256<<20))
 					_ = fOut.Close()
 					if copyDatErr == nil {
 						_ = os.Rename(tmpDat, dst)
@@ -562,7 +572,7 @@ func (s *XraySupervisor) UpgradeXray(ctx context.Context, proxyPrefix string) (s
 		_ = rc.Close()
 		return "", err
 	}
-	_, copyErr := io.Copy(outFile, rc)
+	_, copyErr := io.Copy(outFile, io.LimitReader(rc, 256<<20))
 	_ = rc.Close()
 	_ = outFile.Close()
 	if copyErr != nil {
@@ -599,10 +609,11 @@ func (s *XraySupervisor) UpgradeXray(ctx context.Context, proxyPrefix string) (s
 func (s *XraySupervisor) UpdateGeodata(ctx context.Context, proxyPrefix string) (string, error) {
 	assetDir := strings.TrimSpace(os.Getenv("XRAY_LOCATION_ASSET"))
 	if assetDir == "" {
-		if resolved, err := exec.LookPath(s.xrayBin); err == nil {
+		xrayBin := s.currentXrayBin()
+		if resolved, err := exec.LookPath(xrayBin); err == nil {
 			assetDir = filepath.Dir(resolved)
-		} else if filepath.IsAbs(s.xrayBin) {
-			assetDir = filepath.Dir(s.xrayBin)
+		} else if filepath.IsAbs(xrayBin) {
+			assetDir = filepath.Dir(xrayBin)
 		} else if runtime.GOOS == "linux" {
 			assetDir = "/usr/local/share/xray"
 		} else {
@@ -651,7 +662,7 @@ func (s *XraySupervisor) UpdateGeodata(ctx context.Context, proxyPrefix string) 
 			cleanupStaged()
 			return "", err
 		}
-		written, copyErr := io.Copy(fOut, resp.Body)
+		written, copyErr := io.Copy(fOut, io.LimitReader(resp.Body, 256<<20))
 		_ = resp.Body.Close()
 		closeErr := fOut.Close()
 		if copyErr != nil || closeErr != nil || written == 0 {

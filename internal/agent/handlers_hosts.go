@@ -385,9 +385,11 @@ func (s *MasterServer) handleHosts(w http.ResponseWriter, r *http.Request) {
 		}
 		now := time.Now()
 		s.state.Hosts[h.ID] = h
-		s.saveStateLocked()
 		affectedInbounds := s.materializedInboundsListLocked(now, h.InboundIDs)
 		cp := cloneHostOverrideSpec(h)
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
 		s.mu.Unlock()
 
 		log.Printf("[master] created host override %s (%s, inbounds=%d)", cp.ID, cp.Remark, len(cp.InboundIDs))
@@ -435,9 +437,11 @@ func (s *MasterServer) handleHostSubroutes(w http.ResponseWriter, r *http.Reques
 		now := time.Now()
 		h.Enabled = nextEnabled
 		h.UpdatedAt = now.UTC().Format(time.RFC3339)
-		s.saveStateLocked()
 		affectedInbounds := s.materializedInboundsListLocked(now, h.InboundIDs)
 		cp := cloneHostOverrideSpec(h)
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
 		s.mu.Unlock()
 
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -482,9 +486,11 @@ func (s *MasterServer) handleHostSubroutes(w http.ResponseWriter, r *http.Reques
 		}
 		now := time.Now()
 		s.state.Hosts[hostID] = updated
-		s.saveStateLocked()
 		affectedInbounds := s.materializedInboundsListLocked(now, oldInbounds, updated.InboundIDs)
 		cp := cloneHostOverrideSpec(updated)
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
 		s.mu.Unlock()
 
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -501,14 +507,17 @@ func (s *MasterServer) handleHostSubroutes(w http.ResponseWriter, r *http.Reques
 			writeError(w, http.StatusNotFound, "host override not found")
 			return
 		}
+		hRemark := h.Remark
 		oldInbounds := append([]string(nil), h.InboundIDs...)
 		delete(s.state.Hosts, hostID)
 		now := time.Now()
-		s.saveStateLocked()
 		affectedInbounds := s.materializedInboundsListLocked(now, oldInbounds)
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
 		s.mu.Unlock()
 
-		log.Printf("[master] deleted host override %s (%s)", hostID, h.Remark)
+		log.Printf("[master] deleted host override %s (%s)", hostID, hRemark)
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success":          true,
 			"deletedId":        hostID,

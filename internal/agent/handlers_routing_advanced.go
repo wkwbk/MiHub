@@ -183,8 +183,10 @@ func (s *MasterServer) handleBalancers(w http.ResponseWriter, r *http.Request) {
 		if b.Enabled {
 			s.bumpWorkersLocked(affected, time.Now().UnixMilli())
 		}
-		s.saveStateLocked()
 		cp := cloneBalancerSpec(b)
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
 		s.mu.Unlock()
 
 		log.Printf("[master] created balancer %s (%s, strategy=%s)", cp.Tag, cp.ID, cp.Strategy)
@@ -229,8 +231,10 @@ func (s *MasterServer) handleBalancerSubroutes(w http.ResponseWriter, r *http.Re
 		b.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 		affected := s.targetWorkersForScopeLocked(b.ApplyAllWorkers, b.WorkerIDs)
 		s.bumpWorkersLocked(affected, time.Now().UnixMilli())
-		s.saveStateLocked()
 		cp := cloneBalancerSpec(b)
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
 		s.mu.Unlock()
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "balancer": cp})
 		return
@@ -271,8 +275,10 @@ func (s *MasterServer) handleBalancerSubroutes(w http.ResponseWriter, r *http.Re
 		s.state.Balancers[balancerID] = updated
 		newAffected := s.targetWorkersForScopeLocked(updated.ApplyAllWorkers, updated.WorkerIDs)
 		s.bumpWorkersLocked(mergeWorkerSets(oldAffected, newAffected), time.Now().UnixMilli())
-		s.saveStateLocked()
 		cp := cloneBalancerSpec(updated)
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
 		s.mu.Unlock()
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "balancer": cp})
 
@@ -284,12 +290,15 @@ func (s *MasterServer) handleBalancerSubroutes(w http.ResponseWriter, r *http.Re
 			writeError(w, http.StatusNotFound, "balancer not found")
 			return
 		}
+		bTag := b.Tag
 		affected := s.targetWorkersForScopeLocked(b.ApplyAllWorkers, b.WorkerIDs)
 		delete(s.state.Balancers, balancerID)
 		s.bumpWorkersLocked(affected, time.Now().UnixMilli())
-		s.saveStateLocked()
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
 		s.mu.Unlock()
-		log.Printf("[master] deleted balancer %s (%s)", balancerID, b.Tag)
+		log.Printf("[master] deleted balancer %s (%s)", balancerID, bTag)
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "deletedId": balancerID})
 
 	default:
@@ -348,7 +357,9 @@ func (s *MasterServer) handleObservatory(w http.ResponseWriter, r *http.Request)
 			allWorkers[id] = struct{}{}
 		}
 		s.bumpWorkersLocked(allWorkers, time.Now().UnixMilli())
-		s.saveStateLocked()
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
 		s.mu.Unlock()
 
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "observatory": req})

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseCustomPageSource } from '@/utils/custom-page-source.js';
+import { parseCustomPageSource, sanitizeCustomPageCss } from '@/utils/custom-page-source.js';
 
 describe('parseCustomPageSource', () => {
   it('extracts body and style from full html document', () => {
@@ -28,5 +28,22 @@ describe('parseCustomPageSource', () => {
 
     expect(parsed.html).toContain('<section class="a">x</section>');
     expect(parsed.css).toContain('.a{color:red}');
+  });
+
+  it('strips @import and dangerous script vectors from custom CSS', () => {
+    const dirty = [
+      '@import url("https://evil.example/a.css");',
+      '@IMPORT "https://evil.example/b.css";',
+      '.x { background: url(java/*comment*/script:alert(1)); width: ex/*1*/pression(alert(2)); color: #111; }',
+      '.y { behavior: url(xss.htc); -moz-binding: url(xss.xml#x); }',
+    ].join('\n');
+
+    const cleaned = sanitizeCustomPageCss(dirty);
+    expect(cleaned).not.toMatch(/@import/i);
+    expect(cleaned).not.toMatch(/javascript:/i);
+    expect(cleaned).not.toMatch(/expression\s*\(/i);
+    expect(cleaned).not.toMatch(/behavior\s*:/i);
+    expect(cleaned).not.toMatch(/-moz-binding\s*:/i);
+    expect(cleaned).toContain('color: #111;');
   });
 });

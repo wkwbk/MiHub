@@ -440,4 +440,34 @@ func TestWebdavUploadListPruneAndDownload(t *testing.T) {
 	}); err == nil {
 		t.Fatalf("expected NormalizePayload to reject unrecognized backup type")
 	}
+
+	for _, badVer := range []int{0, -1, 3, 99} {
+		if _, err := backup.NormalizePayload(map[string]any{
+			"version": badVer,
+			"app":     "MiHub",
+			"type":    "mihub-backup",
+			"scope":   "dataOnly",
+			"data":    map[string]any{},
+		}); err == nil {
+			t.Fatalf("expected NormalizePayload to reject unsupported version %d", badVer)
+		}
+	}
+
+	sanitized := backup.SanitizeSettings(map[string]any{
+		"FileName":           "KeepMe",
+		"botToken":           "123:secret-bot",
+		"cronSecret":         "cron-sec",
+		"telegramPushConfig": map[string]any{"botToken": "tg-sec"},
+		"turnstile":          map[string]any{"secretKey": "ts-sec"},
+		"shortLink":          map[string]any{"apiToken": "sl-sec"},
+		"externalApi":        map[string]any{"tokens": []any{map[string]any{"token": "ext-sec"}}},
+	})
+	for _, secretKey := range []string{"botToken", "cronSecret", "telegramPushConfig", "turnstile", "shortLink", "externalApi"} {
+		if _, exists := sanitized[secretKey]; exists {
+			t.Fatalf("expected SanitizeSettings to strip %q", secretKey)
+		}
+	}
+	if sanitized["FileName"] != "KeepMe" {
+		t.Fatalf("expected non-secret FileName preserved, got %v", sanitized["FileName"])
+	}
 }

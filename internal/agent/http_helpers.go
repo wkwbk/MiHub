@@ -3,17 +3,36 @@ package agent
 import (
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"strings"
-	"sync"
+	"sync/atomic"
 )
 
-var masterVersion = "1.0.0-dev"
+const (
+	maxAgentJSONBodyBytes   int64 = 2 << 20
+	maxAgentImportBodyBytes int64 = 16 << 20
+)
+
+var masterVersionVal atomic.Value
+
+func init() {
+	masterVersionVal.Store("1.0.0-dev")
+}
+
+// GetMasterVersion returns the current Master version string safely.
+func GetMasterVersion() string {
+	if v, ok := masterVersionVal.Load().(string); ok && v != "" {
+		return v
+	}
+	return "1.0.0-dev"
+}
 
 // SetMasterVersion updates the reported Master version string.
 func SetMasterVersion(v string) {
 	if trimmed := strings.TrimSpace(v); trimmed != "" {
-		masterVersion = trimmed
+		masterVersionVal.Store(trimmed)
 	}
 }
 
@@ -60,16 +79,21 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 }
 
 func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
-	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON body")
-		return false
-	}
-	return true
+	return decodeJSONWithLimit(w, r, dst, maxAgentJSONBodyBytes)
 }
 
-func decodeJSONLocked(w http.ResponseWriter, r *http.Request, dst any, mu *sync.RWMutex) bool {
-	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
-		mu.Unlock()
+func decodeJSONWithLimit(w http.ResponseWriter, r *http.Request, dst any, maxBytes int64) bool {
+	if maxBytes <= 0 {
+		maxBytes = maxAgentJSONBodyBytes
+	}
+	reader := http.MaxBytesReader(w, r.Body, maxBytes)
+	defer reader.Close()
+	if err := json.NewDecoder(reader).Decode(dst); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			writeError(w, http.StatusRequestEntityTooLarge, "request body too large")
+			return false
+		}
 		writeError(w, http.StatusBadRequest, "invalid JSON body")
 		return false
 	}
@@ -77,7 +101,7 @@ func decodeJSONLocked(w http.ResponseWriter, r *http.Request, dst any, mu *sync.
 }
 
 func decodeOptionalJSON(r *http.Request, dst any) error {
-	return json.NewDecoder(r.Body).Decode(dst)
+	return json.NewDecoder(io.LimitReader(r.Body, maxAgentJSONBodyBytes)).Decode(dst)
 }
 
 func (s *MasterServer) registerPanelHandlers(mux *http.ServeMux, wrap func(http.HandlerFunc) http.HandlerFunc) {

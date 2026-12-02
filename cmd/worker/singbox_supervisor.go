@@ -80,15 +80,25 @@ func (s *SingboxSupervisor) validateConfigLocked(binPath, cfgPath string) error 
 	return nil
 }
 
+func (s *SingboxSupervisor) currentBin() string {
+	s.mu.Lock()
+	bin := s.bin
+	s.mu.Unlock()
+	return bin
+}
+
 func (s *SingboxSupervisor) Installed() (bool, string) {
-	if strings.TrimSpace(s.bin) == "" {
+	bin := s.currentBin()
+	if strings.TrimSpace(bin) == "" {
 		return false, ""
 	}
-	path, err := exec.LookPath(s.bin)
+	path, err := exec.LookPath(bin)
 	if err != nil {
 		return false, ""
 	}
-	out, err := s.newCommand(context.Background(), path, "version").Output()
+	verCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	out, err := s.newCommand(verCtx, path, "version").Output()
 	if err != nil {
 		return true, "unknown"
 	}
@@ -355,7 +365,7 @@ func (s *SingboxSupervisor) UpgradeSingbox(ctx context.Context, proxyPrefix stri
 			BrowserDownloadURL string `json:"browser_download_url"`
 		} `json:"assets"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&rel); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&rel); err != nil {
 		return "", fmt.Errorf("decode sing-box release JSON failed: %w", err)
 	}
 
@@ -412,7 +422,7 @@ func (s *SingboxSupervisor) UpgradeSingbox(ctx context.Context, proxyPrefix stri
 	tmpArchPath := tmpArch.Name()
 	defer os.Remove(tmpArchPath)
 
-	size, err := io.Copy(tmpArch, dlResp.Body)
+	size, err := io.Copy(tmpArch, io.LimitReader(dlResp.Body, 256<<20))
 	if closeErr := tmpArch.Close(); err == nil {
 		err = closeErr
 	}
@@ -425,8 +435,8 @@ func (s *SingboxSupervisor) UpgradeSingbox(ctx context.Context, proxyPrefix stri
 		wantBin = "sing-box.exe"
 	}
 
-	targetPath := s.bin
-	if resolved, err := exec.LookPath(s.bin); err == nil {
+	targetPath := s.currentBin()
+	if resolved, err := exec.LookPath(targetPath); err == nil {
 		targetPath = resolved
 	} else if !filepath.IsAbs(targetPath) && !strings.ContainsRune(targetPath, filepath.Separator) {
 		if runtime.GOOS == "linux" {
@@ -496,7 +506,7 @@ func extractBinFromZip(archivePath, wantBin, dstPath string, size int64) error {
 			_ = rc.Close()
 			return err
 		}
-		_, copyErr := io.Copy(outFile, rc)
+		_, copyErr := io.Copy(outFile, io.LimitReader(rc, 256<<20))
 		_ = rc.Close()
 		_ = outFile.Close()
 		return copyErr
@@ -536,7 +546,7 @@ func extractBinFromTarGz(archivePath, wantBin, dstPath string) error {
 		if err != nil {
 			return err
 		}
-		_, copyErr := io.Copy(outFile, tr)
+		_, copyErr := io.Copy(outFile, io.LimitReader(tr, 256<<20))
 		_ = outFile.Close()
 		return copyErr
 	}

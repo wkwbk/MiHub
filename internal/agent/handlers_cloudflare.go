@@ -64,7 +64,9 @@ func (s *MasterServer) handleCloudflareConfig(w http.ResponseWriter, r *http.Req
 		if req.Clear {
 			s.mu.Lock()
 			s.state.Cloudflare = nil
-			s.saveStateLocked()
+			if !s.persistOrAbortLocked(w) {
+				return
+			}
 			s.mu.Unlock()
 			writeJSON(w, http.StatusOK, map[string]any{
 				"success":  true,
@@ -95,7 +97,9 @@ func (s *MasterServer) handleCloudflareConfig(w http.ResponseWriter, r *http.Req
 
 		s.mu.Lock()
 		s.state.Cloudflare = &cloudflareState{APIToken: token}
-		s.saveStateLocked()
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
 		s.mu.Unlock()
 
 		log.Printf("[master] Cloudflare API Token verified and saved locally (status=%s)", verifyRes.Status)
@@ -280,9 +284,14 @@ func (s *MasterServer) handleMasterCerts(w http.ResponseWriter, r *http.Request)
 
 		s.mu.RLock()
 		token := s.getCloudflareTokenLocked()
+		certMgr := s.certMgr
 		s.mu.RUnlock()
 		if token == "" {
 			writeError(w, http.StatusBadRequest, "请先在「CF 凭据设置」中配置并保存 Cloudflare API Token")
+			return
+		}
+		if certMgr == nil {
+			writeError(w, http.StatusInternalServerError, "certificate manager unavailable")
 			return
 		}
 
@@ -290,7 +299,7 @@ func (s *MasterServer) handleMasterCerts(w http.ResponseWriter, r *http.Request)
 		ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
 		defer cancel()
 
-		info, err := s.certMgr.IssueCertDNS01(ctx, domain, strings.TrimSpace(req.Email), cfClient, func(line string) {
+		info, err := certMgr.IssueCertDNS01(ctx, domain, strings.TrimSpace(req.Email), cfClient, func(line string) {
 			log.Printf("[master] %s", line)
 		})
 		if err != nil {
@@ -315,7 +324,9 @@ func (s *MasterServer) handleMasterCerts(w http.ResponseWriter, r *http.Request)
 			UpdatedAt:       nowStr,
 			TargetWorkerIDs: targets,
 		}
-		s.saveStateLocked()
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
 		s.mu.Unlock()
 
 		writeJSON(w, http.StatusCreated, map[string]any{
@@ -368,7 +379,14 @@ func (s *MasterServer) handleMasterCertSubroutes(w http.ResponseWriter, r *http.
 		return
 	}
 
-	certPEM, keyPEM, err := s.certMgr.ReadCertPEM(domain)
+	s.mu.RLock()
+	certMgr := s.certMgr
+	s.mu.RUnlock()
+	if certMgr == nil {
+		writeError(w, http.StatusInternalServerError, "certificate manager unavailable")
+		return
+	}
+	certPEM, keyPEM, err := certMgr.ReadCertPEM(domain)
 	if err != nil {
 		writeError(w, http.StatusNotFound, fmt.Sprintf("master certificate not found for %s", domain))
 		return
@@ -462,7 +480,8 @@ func (s *MasterServer) handleMasterCertSubroutes(w http.ResponseWriter, r *http.
 func (s *MasterServer) renewDueMasterCerts(ctx context.Context) {
 	s.mu.RLock()
 	token := s.getCloudflareTokenLocked()
-	if token == "" {
+	certMgr := s.certMgr
+	if token == "" || certMgr == nil {
 		s.mu.RUnlock()
 		return
 	}
@@ -475,7 +494,7 @@ func (s *MasterServer) renewDueMasterCerts(ctx context.Context) {
 			continue
 		}
 		renewCtx, cancel := context.WithTimeout(ctx, 120*time.Second)
-		_, err := s.certMgr.IssueCertDNS01(renewCtx, c.Domain, c.Email, cfClient, func(line string) {
+		_, err := certMgr.IssueCertDNS01(renewCtx, c.Domain, c.Email, cfClient, func(line string) {
 			log.Printf("[master-renew] %s", line)
 		})
 		cancel()
@@ -484,7 +503,7 @@ func (s *MasterServer) renewDueMasterCerts(ctx context.Context) {
 			continue
 		}
 
-		certPEM, keyPEM, err := s.certMgr.ReadCertPEM(c.Domain)
+		certPEM, keyPEM, err := certMgr.ReadCertPEM(c.Domain)
 		if err != nil {
 			continue
 		}
@@ -504,7 +523,9 @@ func (s *MasterServer) renewDueMasterCerts(ctx context.Context) {
 					CreatedAt: time.Now().UTC(),
 				})
 			}
-			s.saveStateLocked()
+			if err := s.saveStateLocked(); err != nil {
+				log.Printf("[master-renew] warn: failed to persist renewed cert %s: %v", c.Domain, err)
+			}
 		}
 		s.mu.Unlock()
 	}

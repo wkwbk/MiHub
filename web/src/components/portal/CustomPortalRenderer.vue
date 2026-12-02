@@ -10,6 +10,7 @@ import {
   PORTAL_PAGE_SLOT_ALIASES,
   parseCustomPageSource,
   renderCustomPageHtml,
+  sanitizeCustomPageCss,
 } from '@/utils/custom-page-source.js';
 import type { SubscriptionPortalPayload } from '@/utils/portal-bootstrap.js';
 
@@ -93,11 +94,11 @@ const injectStyles = (): void => {
     styleEl.id = styleId;
     document.head.appendChild(styleEl);
   }
-  styleEl.textContent = parsedSource.value.css;
+  styleEl.textContent = sanitizeCustomPageCss(parsedSource.value.css);
 };
 
 onMounted(injectStyles);
-watch(parsedSource, injectStyles, { deep: true });
+watch(() => parsedSource.value.css, injectStyles);
 onUnmounted(() => {
   disableTeleport.value = true;
   isReady.value = false;

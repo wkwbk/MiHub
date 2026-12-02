@@ -7,7 +7,8 @@ import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
-import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
+import { resolveComponentQueryClient } from '@/lib/query-client.js';
+import { clearAppDataQueryCache, type AppSettingsConfig } from '@/queries/useAppDataQueries.js';
 import {
   useLocalBackupRestoreMutation,
   useWebdavRemoteFilesQuery,
@@ -62,6 +63,7 @@ const runBackupMutation = useWebdavRunBackupMutation();
 const restoreRemoteMutation = useWebdavRestoreRemoteMutation();
 const restoreLocalMutation = useLocalBackupRestoreMutation();
 const remoteFilesQuery = useWebdavRemoteFilesQuery();
+const queryClient = resolveComponentQueryClient();
 
 const isTesting = computed(() => testMutation.isPending.value);
 const isBackingUp = computed(() => runBackupMutation.isPending.value);
@@ -134,6 +136,7 @@ const restoreFromLocalFile = async (): Promise<void> => {
     if (!confirmed) return;
 
     await restoreLocalMutation.mutateAsync({ payload, scope });
+    clearAppDataQueryCache(queryClient);
     showToast(t('settings.webdavRestoreSuccessReload'), 'success');
     setTimeout(() => window.location.reload(), 800);
   } catch (error: unknown) {
@@ -175,6 +178,7 @@ const restoreRemoteFile = async (file: WebdavRemoteFile): Promise<void> => {
 
   try {
     await restoreRemoteMutation.mutateAsync(file.path);
+    clearAppDataQueryCache(queryClient);
     showToast(t('settings.webdavRestoreRemoteSuccessReload'), 'success');
     setTimeout(() => window.location.reload(), 800);
   } catch (error: unknown) {

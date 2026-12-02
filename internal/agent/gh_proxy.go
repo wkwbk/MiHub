@@ -3,6 +3,7 @@ package agent
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -12,15 +13,36 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/wkwbk/MiHub/internal/netutil"
 )
 
-const maxGHCacheBytes int64 = 512 * 1024 * 1024
+const (
+	maxGHCacheBytes int64 = 512 * 1024 * 1024
+	maxGHAssetBytes int64 = 256 * 1024 * 1024
+)
+
+func hasPathTraversal(u *url.URL) bool {
+	if u == nil {
+		return true
+	}
+	lowerRaw := strings.ToLower(u.RawPath)
+	if strings.Contains(lowerRaw, "%2e%2e") || strings.Contains(lowerRaw, "..") || strings.Contains(u.Path, "\\") {
+		return true
+	}
+	for _, seg := range strings.Split(u.Path, "/") {
+		if seg == ".." || seg == "." {
+			return true
+		}
+	}
+	return false
+}
 
 // IsAllowedGitHubProxyURL restricts Master's GitHub cache relay exclusively to official
 // release/metadata URLs of Xray, sing-box, v2ray-rules-dat, and the configured MiHub repo.
 func IsAllowedGitHubProxyURL(rawURL, customRepo string) bool {
 	u, err := url.Parse(strings.TrimSpace(rawURL))
-	if err != nil || u.Scheme != "https" {
+	if err != nil || u.Scheme != "https" || hasPathTraversal(u) {
 		return false
 	}
 	host := strings.ToLower(u.Hostname())
@@ -77,7 +99,11 @@ func (s *MasterServer) handleWorkerGitHubProxy(w http.ResponseWriter, r *http.Re
 	target = strings.Replace(target, "https:/api.github.com/", "https://api.github.com/", 1)
 	target = strings.TrimSpace(target)
 
-	if !IsAllowedGitHubProxyURL(target, s.repoSlug) {
+	s.mu.RLock()
+	repoSlug := s.repoSlug
+	s.mu.RUnlock()
+
+	if !IsAllowedGitHubProxyURL(target, repoSlug) {
 		writeError(w, http.StatusForbidden, "target URL is not in Master GitHub proxy allowlist")
 		return
 	}
@@ -98,55 +124,67 @@ func (s *MasterServer) handleWorkerGitHubProxy(w http.ResponseWriter, r *http.Re
 		}
 	}
 
-	client := &http.Client{Timeout: 90 * time.Second}
 	upReq, err := http.NewRequestWithContext(r.Context(), r.Method, target, nil)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeError(w, http.StatusBadRequest, "invalid proxy target URL")
 		return
 	}
 	upReq.Header.Set("User-Agent", "mihub-master-agent")
 	if accept := r.Header.Get("Accept"); accept != "" {
 		upReq.Header.Set("Accept", accept)
 	}
-	upResp, err := client.Do(upReq)
+	upResp, err := netutil.SafeFetch(r.Context(), upReq, netutil.FetchOptions{
+		Timeout: 90 * time.Second,
+		Validator: func(raw string) (*url.URL, error) {
+			if !IsAllowedGitHubProxyURL(raw, repoSlug) {
+				return nil, fmt.Errorf("redirect URL is not in Master GitHub proxy allowlist")
+			}
+			return netutil.ValidatePublicNetworkURL(raw)
+		},
+	})
 	if err != nil {
-		writeError(w, http.StatusBadGateway, "upstream github fetch failed: "+err.Error())
+		writeError(w, http.StatusBadGateway, "upstream github fetch failed")
 		return
 	}
 	defer upResp.Body.Close()
 
+	limitedBody := io.LimitReader(upResp.Body, maxGHAssetBytes)
 	if ct := upResp.Header.Get("Content-Type"); ct != "" {
 		w.Header().Set("Content-Type", ct)
 	}
 	if upResp.StatusCode < 200 || upResp.StatusCode >= 300 || isMetadataAPI || r.Method != http.MethodGet || s.ghCacheDir == "" {
 		w.Header().Set("X-MiHub-Cache", "BYPASS")
 		w.WriteHeader(upResp.StatusCode)
-		_, _ = io.Copy(w, upResp.Body)
+		_, _ = io.Copy(w, limitedBody)
 		return
 	}
 
 	if err := os.MkdirAll(s.ghCacheDir, 0o755); err != nil {
 		w.WriteHeader(upResp.StatusCode)
-		_, _ = io.Copy(w, upResp.Body)
+		_, _ = io.Copy(w, limitedBody)
 		return
 	}
 
 	cacheFile := filepath.Join(s.ghCacheDir, sha256Hex(target))
-	tmpFile := cacheFile + ".tmp"
-	fOut, err := os.OpenFile(tmpFile, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	fOut, err := os.CreateTemp(s.ghCacheDir, sha256Hex(target)+"-*.tmp")
 	if err != nil {
 		w.WriteHeader(upResp.StatusCode)
-		_, _ = io.Copy(w, upResp.Body)
+		_, _ = io.Copy(w, limitedBody)
 		return
 	}
+	tmpFile := fOut.Name()
 
 	w.Header().Set("X-MiHub-Cache", "MISS")
 	w.WriteHeader(upResp.StatusCode)
-	written, copyErr := io.Copy(io.MultiWriter(w, fOut), upResp.Body)
+	written, copyErr := io.Copy(io.MultiWriter(w, fOut), limitedBody)
 	closeErr := fOut.Close()
 	if copyErr == nil && closeErr == nil && written > 0 {
-		_ = os.Rename(tmpFile, cacheFile)
-		pruneDirBudget(s.ghCacheDir, maxGHCacheBytes)
+		_ = os.Chmod(tmpFile, 0o644)
+		if renameErr := os.Rename(tmpFile, cacheFile); renameErr != nil {
+			_ = os.Remove(tmpFile)
+		} else {
+			pruneDirBudget(s.ghCacheDir, maxGHCacheBytes)
+		}
 	} else {
 		_ = os.Remove(tmpFile)
 	}

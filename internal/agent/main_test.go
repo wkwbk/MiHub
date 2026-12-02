@@ -1320,6 +1320,7 @@ func TestSniMuxAnyTLSPortHoppingGHProxyNotifyAndNetDiag(t *testing.T) {
 	}
 
 	// 4. Notify config secret masking & export redaction
+	srv.notifier.SetAllowPrivateForTest(true)
 	whSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))

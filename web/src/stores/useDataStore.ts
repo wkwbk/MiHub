@@ -983,10 +983,19 @@ export const useDataStore = defineStore('data', () => {
   }
 
   function clearCachedData(): void {
+    subscriptions.value = [];
+    profiles.value = [];
     ruleTemplates.value = [];
     hasLoadedRuleTemplates.value = false;
     isLoadingRuleTemplates.value = false;
     ruleTemplatesInFlight = null;
+    lastUpdated.value = null;
+    settingsStore.config = {} as AppSettingsConfig;
+    mutationChains.clear();
+    mutationSeq.clear();
+    baselineFieldsByKey.clear();
+    baselineOrderByKey.clear();
+    inFlightDeletes.clear();
     clearAppDataQueryCache(resolvePiniaQueryClient());
   }
 

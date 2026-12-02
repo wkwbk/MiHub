@@ -84,10 +84,10 @@ func isLoopbackHostname(hostport string) bool {
 	return strings.EqualFold(host, "localhost") || host == "127.0.0.1"
 }
 
-func allowedOriginsForRequest(r *http.Request, configured []string) []string {
+func allowedOriginsForRequest(r *http.Request, configured []string, allowDevOrigins bool) []string {
 	if len(configured) > 0 {
 		out := append([]string(nil), configured...)
-		if isLoopbackHostname(r.Host) {
+		if allowDevOrigins && isLoopbackHostname(r.Host) {
 			out = append(out, "http://localhost:5173", "http://127.0.0.1:5173")
 		}
 		return out
@@ -97,10 +97,52 @@ func allowedOriginsForRequest(r *http.Request, configured []string) []string {
 	if orig != "" {
 		out = append(out, orig)
 	}
-	if isLoopbackHostname(r.Host) {
+	if allowDevOrigins && isLoopbackHostname(r.Host) {
 		out = append(out, "http://localhost:5173", "http://127.0.0.1:5173")
 	}
 	return out
+}
+
+type statusResponseWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusResponseWriter) WriteHeader(code int) {
+	w.status = code
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *statusResponseWriter) Write(p []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	return w.ResponseWriter.Write(p)
+}
+
+func (w *statusResponseWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
+}
+
+// RequestLogMiddleware logs failed (>=400) or slow (>=2s) HTTP requests without leaking query params or tokens.
+func RequestLogMiddleware(logger *log.Logger, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if logger == nil {
+			next.ServeHTTP(w, r)
+			return
+		}
+		start := time.Now()
+		srw := &statusResponseWriter{ResponseWriter: w}
+		next.ServeHTTP(srw, r)
+		status := srw.status
+		if status == 0 {
+			status = http.StatusOK
+		}
+		dur := time.Since(start)
+		if status >= 400 || dur >= 2*time.Second {
+			logger.Printf("[http] method=%s path=%s status=%d duration_ms=%d", r.Method, r.URL.Path, status, dur.Milliseconds())
+		}
+	})
 }
 
 // RecoverMiddleware catches panics and returns a 500 JSON error.
@@ -143,13 +185,21 @@ var corsAllowedMethods = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
 
 // CORSMiddleware enforces origin checks and handles OPTIONS preflight including PATCH and custom MiHub headers.
 func CORSMiddleware(configuredOrigins []string, next http.Handler) http.Handler {
+	return CORSMiddlewareWithDev(configuredOrigins, false, next)
+}
+
+// CORSMiddlewareWithDev enforces origin checks, permitting :5173 loopback origins only when allowDevOrigins is true.
+func CORSMiddlewareWithDev(configuredOrigins []string, allowDevOrigins bool, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		origins := allowedOriginsForRequest(r, configuredOrigins)
+		origins := allowedOriginsForRequest(r, configuredOrigins, allowDevOrigins)
 		origin := r.Header.Get("Origin")
 		allowAll := slices.Contains(origins, "*")
-		isAllowed := allowAll || (origin != "" && slices.Contains(origins, origin))
+		exactAllowed := origin != "" && slices.Contains(origins, origin)
+		isAllowed := allowAll || exactAllowed
 
-		if isAllowed && origin != "" {
+		if allowAll {
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+		} else if exactAllowed {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Add("Vary", "Origin")
 			w.Header().Set("Access-Control-Allow-Credentials", "true")
@@ -174,6 +224,11 @@ func CORSMiddleware(configuredOrigins []string, next http.Handler) http.Handler 
 
 // CSRFMiddleware enforces same-origin checks on state-mutating requests using Cookie auth.
 func CSRFMiddleware(configuredOrigins []string, next http.Handler) http.Handler {
+	return CSRFMiddlewareWithDev(configuredOrigins, false, next)
+}
+
+// CSRFMiddlewareWithDev enforces same-origin checks on state-mutating requests using Cookie auth.
+func CSRFMiddlewareWithDev(configuredOrigins []string, allowDevOrigins bool, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
@@ -207,7 +262,7 @@ func CSRFMiddleware(configuredOrigins []string, next http.Handler) http.Handler 
 		}
 
 		reqOrigin := requestOrigin(r)
-		allowed := allowedOriginsForRequest(r, configuredOrigins)
+		allowed := allowedOriginsForRequest(r, configuredOrigins, allowDevOrigins)
 
 		sourceOrigin := origin
 		if sourceOrigin == "" && referer != "" {

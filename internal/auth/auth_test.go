@@ -190,4 +190,22 @@ func TestTurnstileAndRateLimit(t *testing.T) {
 	if locked {
 		t.Fatalf("expected rate limit cleared")
 	}
+
+	// Spoofed CF-Connecting-IP / X-Forwarded-For from untrusted public peer must be ignored.
+	spoofReq := httptest.NewRequest(http.MethodPost, "/api/login", nil)
+	spoofReq.RemoteAddr = "198.51.100.42:54321"
+	spoofReq.Header.Set("CF-Connecting-IP", "1.1.1.1")
+	spoofReq.Header.Set("X-Real-IP", "2.2.2.2")
+	spoofReq.Header.Set("X-Forwarded-For", "3.3.3.3")
+	if got := auth.ClientIP(spoofReq); got != "198.51.100.42" {
+		t.Fatalf("expected untrusted peer IP 198.51.100.42, got %q", got)
+	}
+
+	// Loopback reverse-proxy peer is trusted by default.
+	proxyReq := httptest.NewRequest(http.MethodPost, "/api/login", nil)
+	proxyReq.RemoteAddr = "127.0.0.1:43210"
+	proxyReq.Header.Set("X-Real-IP", "203.0.113.99")
+	if got := auth.ClientIP(proxyReq); got != "203.0.113.99" {
+		t.Fatalf("expected trusted loopback proxy header IP 203.0.113.99, got %q", got)
+	}
 }

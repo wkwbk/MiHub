@@ -209,6 +209,7 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		WebUI:        webHandler,
 		StaticFS:     a.opts.StaticFS,
 		CORSOrigins:  a.opts.CORSOrigins,
+		DevProxyURL:  a.opts.DevProxyURL,
 		PublicURL:    a.opts.PublicURL,
 		CronSecret:   a.opts.CronSecret,
 		Logger:       a.opts.Logger,
@@ -235,6 +236,8 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	srv := &http.Server{
 		Handler:           router,
 		ReadHeaderTimeout: 15 * time.Second,
+		ReadTimeout:       60 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 
 	a.database = database
@@ -247,10 +250,9 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	a.server = srv
 	a.cancel = cancel
 	a.started = true
-	a.mu.Unlock()
-
 	master.StartWatchers(runCtx)
 	cronScheduler.Start(runCtx)
+	a.mu.Unlock()
 
 	go func() {
 		err := srv.Serve(ln)

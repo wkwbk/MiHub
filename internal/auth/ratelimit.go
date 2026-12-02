@@ -4,8 +4,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"net"
 	"net/http"
+	"net/netip"
+	"os"
 	"strings"
 	"time"
 )
@@ -23,22 +26,83 @@ type loginRateRecord struct {
 	ExpiresAt   int64 `json:"expiresAt"`
 }
 
-// ClientIP extracts the client IP matching MiHub's header precedence.
+var defaultTrustedProxyPrefixes = []netip.Prefix{
+	netip.MustParsePrefix("127.0.0.1/32"),
+	netip.MustParsePrefix("::1/128"),
+}
+
+func parseRemoteAddr(remoteAddr string) (netip.Addr, bool) {
+	raw := strings.TrimSpace(remoteAddr)
+	if raw == "" {
+		return netip.Addr{}, false
+	}
+	if host, _, err := net.SplitHostPort(raw); err == nil {
+		raw = host
+	}
+	raw = strings.Trim(raw, "[]")
+	addr, err := netip.ParseAddr(raw)
+	if err != nil {
+		return netip.Addr{}, false
+	}
+	return addr.Unmap(), true
+}
+
+func isTrustedProxyPeer(remoteAddr string) bool {
+	envVal := strings.TrimSpace(os.Getenv("MIHUB_TRUSTED_PROXIES"))
+	if envVal == "*" {
+		return true
+	}
+	addr, ok := parseRemoteAddr(remoteAddr)
+	if !ok {
+		return false
+	}
+	if envVal == "" {
+		for _, pfx := range defaultTrustedProxyPrefixes {
+			if pfx.Contains(addr) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, token := range strings.Split(envVal, ",") {
+		item := strings.TrimSpace(token)
+		if item == "" {
+			continue
+		}
+		if pfx, err := netip.ParsePrefix(item); err == nil {
+			if pfx.Masked().Contains(addr) {
+				return true
+			}
+			continue
+		}
+		if ip, err := netip.ParseAddr(item); err == nil && ip.Unmap() == addr {
+			return true
+		}
+	}
+	return false
+}
+
+// ClientIP extracts the client IP, trusting forwarding headers only when the peer is a trusted proxy.
 func ClientIP(r *http.Request) string {
 	if r == nil {
 		return "unknown"
 	}
-	if cf := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); cf != "" {
-		return cf
-	}
-	if realIP := strings.TrimSpace(r.Header.Get("X-Real-IP")); realIP != "" {
-		return realIP
-	}
-	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
-		first := strings.TrimSpace(strings.Split(xff, ",")[0])
-		if first != "" {
-			return first
+	if isTrustedProxyPeer(r.RemoteAddr) {
+		if cf := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); cf != "" {
+			return cf
 		}
+		if realIP := strings.TrimSpace(r.Header.Get("X-Real-IP")); realIP != "" {
+			return realIP
+		}
+		if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
+			first := strings.TrimSpace(strings.Split(xff, ",")[0])
+			if first != "" {
+				return first
+			}
+		}
+	}
+	if addr, ok := parseRemoteAddr(r.RemoteAddr); ok {
+		return addr.String()
 	}
 	if host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr)); err == nil && host != "" {
 		return host
@@ -77,41 +141,50 @@ func (s *Service) CheckLoginRateLimit(ctx context.Context, r *http.Request, now 
 	return false, 0
 }
 
-// RecordLoginFailure increments failed login attempts in SQLite cache and locks out after 5 failures.
+// RecordLoginFailure increments failed login attempts atomically in SQLite cache and locks out after 5 failures.
 func (s *Service) RecordLoginFailure(ctx context.Context, r *http.Request, now time.Time) {
 	if s.cacheRepo == nil {
 		return
 	}
 	key := buildLoginRateKey(r)
 	nowMs := now.UnixMilli()
-
-	var existing loginRateRecord
-	ok, _ := s.cacheRepo.GetJSON(ctx, key, &existing)
-
 	windowMs := LoginRateLimitWindow.Milliseconds()
-	withinWindow := ok && existing.WindowStart > 0 && (nowMs-existing.WindowStart) < windowMs
-	windowStart := nowMs
-	nextCount := 1
-	if withinWindow {
-		windowStart = existing.WindowStart
-		nextCount = existing.Count + 1
-	}
 
-	var lockedUntil int64
-	if nextCount >= LoginRateLimitMaxAttempts {
-		lockedUntil = nowMs + LoginRateLimitLockout.Milliseconds()
-	}
-	expiresAt := windowStart + windowMs
-	if lockedUntil > expiresAt {
-		expiresAt = lockedUntil
-	}
+	_ = s.cacheRepo.UpdateJSONAtomic(ctx, key, func(raw []byte, found bool) (any, *int64, bool, error) {
+		var existing loginRateRecord
+		ok := false
+		if found && len(raw) > 0 {
+			if err := json.Unmarshal(raw, &existing); err == nil {
+				ok = true
+			}
+		}
 
-	_ = s.cacheRepo.PutJSON(ctx, key, loginRateRecord{
-		Count:       nextCount,
-		WindowStart: windowStart,
-		LockedUntil: lockedUntil,
-		ExpiresAt:   expiresAt,
-	}, &expiresAt)
+		withinWindow := ok && existing.WindowStart > 0 && (nowMs-existing.WindowStart) < windowMs
+		windowStart := nowMs
+		nextCount := 1
+		if withinWindow {
+			windowStart = existing.WindowStart
+			nextCount = existing.Count + 1
+		}
+
+		var lockedUntil int64
+		if nextCount >= LoginRateLimitMaxAttempts {
+			lockedUntil = nowMs + LoginRateLimitLockout.Milliseconds()
+		} else if withinWindow && existing.LockedUntil > nowMs {
+			lockedUntil = existing.LockedUntil
+		}
+		expiresAt := windowStart + windowMs
+		if lockedUntil > expiresAt {
+			expiresAt = lockedUntil
+		}
+
+		return loginRateRecord{
+			Count:       nextCount,
+			WindowStart: windowStart,
+			LockedUntil: lockedUntil,
+			ExpiresAt:   expiresAt,
+		}, &expiresAt, true, nil
+	})
 }
 
 // ClearLoginRateLimit removes the rate-limit record on successful login.

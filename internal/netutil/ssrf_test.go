@@ -2,6 +2,7 @@ package netutil
 
 import (
 	"context"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -85,5 +86,140 @@ func TestSafeFetchRedirectsAndPrivateRedirectRejection(t *testing.T) {
 	// Private IP check helper directly verifies IPv4-mapped IPv6
 	if !IsPrivateOrReservedIP(net.ParseIP("::ffff:127.0.0.1")) {
 		t.Fatal("expected ::ffff:127.0.0.1 to be detected as private/loopback")
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) {
+	return f(r)
+}
+
+func TestSafeFetchStrictRedirectBlockingAndCredentialStripping(t *testing.T) {
+	// 1. Strict SSRF (AllowPrivateForTest: false) rejects redirects to private IPs / non-HTTP schemes.
+	for _, badTarget := range []string{
+		"http://127.0.0.1/secret",
+		"http://169.254.169.254/latest/meta-data",
+		"file:///etc/passwd",
+	} {
+		tr := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: http.StatusFound,
+				Header:     http.Header{"Location": []string{badTarget}},
+				Body:       io.NopCloser(strings.NewReader("")),
+				Request:    r,
+			}, nil
+		})
+		req, _ := http.NewRequest(http.MethodGet, "https://example.com/start", nil)
+		resp, err := SafeFetch(context.Background(), req, FetchOptions{
+			AllowPrivateForTest: false,
+			Transport:           tr,
+		})
+		if err == nil {
+			resp.Body.Close()
+			t.Fatalf("expected strict redirect to %q to be rejected", badTarget)
+		}
+	}
+
+	// 2. Cross-host redirect strips Authorization, Proxy-Authorization, and Cookie.
+	var seenHeaders http.Header
+	crossHostTr := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host == "a.example" {
+			return &http.Response{
+				StatusCode: http.StatusFound,
+				Header:     http.Header{"Location": []string{"https://b.example/target"}},
+				Body:       io.NopCloser(strings.NewReader("")),
+				Request:    r,
+			}, nil
+		}
+		seenHeaders = r.Header.Clone()
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader("ok")),
+			Request:    r,
+		}, nil
+	})
+	req, _ := http.NewRequest(http.MethodGet, "https://a.example/start", nil)
+	req.Header.Set("Authorization", "Bearer top-secret")
+	req.Header.Set("Proxy-Authorization", "Basic abc")
+	req.Header.Set("Cookie", "sid=xyz")
+	req.Header.Set("X-Custom", "keep-me")
+	resp, err := SafeFetch(context.Background(), req, FetchOptions{
+		AllowPrivateForTest: false,
+		Transport:           crossHostTr,
+	})
+	if err != nil {
+		t.Fatalf("cross-host redirect failed: %v", err)
+	}
+	resp.Body.Close()
+	if seenHeaders.Get("Authorization") != "" || seenHeaders.Get("Proxy-Authorization") != "" || seenHeaders.Get("Cookie") != "" {
+		t.Fatalf("expected credentials stripped on cross-host redirect, got %+v", seenHeaders)
+	}
+	if seenHeaders.Get("X-Custom") != "keep-me" {
+		t.Fatalf("expected non-sensitive header preserved, got %q", seenHeaders.Get("X-Custom"))
+	}
+
+	// 3. HTTPS -> HTTP downgrade on same host strips sensitive headers; same-origin HTTPS->HTTPS preserves them.
+	var downgradeHeaders http.Header
+	downgradeTr := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Scheme == "https" && r.URL.Path == "/start" {
+			return &http.Response{
+				StatusCode: http.StatusFound,
+				Header:     http.Header{"Location": []string{"http://a.example/downgraded"}},
+				Body:       io.NopCloser(strings.NewReader("")),
+				Request:    r,
+			}, nil
+		}
+		downgradeHeaders = r.Header.Clone()
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader("ok")),
+			Request:    r,
+		}, nil
+	})
+	req2, _ := http.NewRequest(http.MethodGet, "https://a.example/start", nil)
+	req2.Header.Set("Authorization", "Bearer top-secret")
+	req2.Header.Set("Cookie", "sid=xyz")
+	resp2, err := SafeFetch(context.Background(), req2, FetchOptions{
+		AllowPrivateForTest: false,
+		Transport:           downgradeTr,
+	})
+	if err != nil {
+		t.Fatalf("downgrade redirect failed: %v", err)
+	}
+	resp2.Body.Close()
+	if downgradeHeaders.Get("Authorization") != "" || downgradeHeaders.Get("Cookie") != "" {
+		t.Fatalf("expected credentials stripped on HTTPS->HTTP downgrade, got %+v", downgradeHeaders)
+	}
+
+	var sameOriginHeaders http.Header
+	sameOriginTr := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/start" {
+			return &http.Response{
+				StatusCode: http.StatusFound,
+				Header:     http.Header{"Location": []string{"https://a.example/next"}},
+				Body:       io.NopCloser(strings.NewReader("")),
+				Request:    r,
+			}, nil
+		}
+		sameOriginHeaders = r.Header.Clone()
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader("ok")),
+			Request:    r,
+		}, nil
+	})
+	req3, _ := http.NewRequest(http.MethodGet, "https://a.example/start", nil)
+	req3.Header.Set("Authorization", "Bearer top-secret")
+	resp3, err := SafeFetch(context.Background(), req3, FetchOptions{
+		AllowPrivateForTest: false,
+		Transport:           sameOriginTr,
+	})
+	if err != nil {
+		t.Fatalf("same-origin redirect failed: %v", err)
+	}
+	resp3.Body.Close()
+	if sameOriginHeaders.Get("Authorization") != "Bearer top-secret" {
+		t.Fatalf("expected Authorization preserved on same-origin HTTPS redirect, got %q", sameOriginHeaders.Get("Authorization"))
 	}
 }

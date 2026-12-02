@@ -207,3 +207,60 @@ func (r *CacheRepo) AcquireLock(ctx context.Context, key string, ttl time.Durati
 	})
 	return acquired, err
 }
+
+// UpdateJSONAtomic executes fn inside an exclusive SQLite write transaction against the current
+// unexpired cache entry for key. If write is true, it upserts nextVal with optional expiresAtMs.
+func (r *CacheRepo) UpdateJSONAtomic(
+	ctx context.Context,
+	key string,
+	fn func(raw []byte, found bool) (nextVal any, expiresAtMs *int64, write bool, err error),
+) error {
+	nowMs := time.Now().UnixMilli()
+	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		var raw string
+		var expiresAt sql.NullInt64
+		err := tx.QueryRowContext(txCtx, `SELECT value, expires_at FROM cache WHERE key = ?`, key).Scan(&raw, &expiresAt)
+		found := false
+		var rawBytes []byte
+		if err == nil {
+			if !expiresAt.Valid || expiresAt.Int64 <= 0 || expiresAt.Int64 > nowMs {
+				found = true
+				rawBytes = []byte(raw)
+			}
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("cache atomic read %q: %w", key, err)
+		}
+
+		nextVal, nextExp, write, cbErr := fn(rawBytes, found)
+		if cbErr != nil {
+			return cbErr
+		}
+		if !write {
+			return nil
+		}
+
+		encoded, err := json.Marshal(nextVal)
+		if err != nil {
+			return fmt.Errorf("cache atomic marshal %q: %w", key, err)
+		}
+		var exp sql.NullInt64
+		if nextExp != nil && *nextExp > 0 {
+			exp = sql.NullInt64{Int64: *nextExp, Valid: true}
+		}
+		if _, err := tx.ExecContext(
+			txCtx,
+			`INSERT INTO cache (key, value, expires_at, created_at, updated_at)
+			 VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+			 ON CONFLICT(key) DO UPDATE SET
+			   value = excluded.value,
+			   expires_at = excluded.expires_at,
+			   updated_at = CURRENT_TIMESTAMP`,
+			key,
+			string(encoded),
+			exp,
+		); err != nil {
+			return fmt.Errorf("cache atomic write %q: %w", key, err)
+		}
+		return nil
+	})
+}

@@ -135,4 +135,37 @@ describe('useSubscriptions manual node refresh failures', () => {
       errorSpy.mockRestore();
     }
   });
+
+  it('clears isUpdating even when runtime update replaces the subscription object reference', async () => {
+    mocks.subscriptionsRef.value = [
+      {
+        id: 'sub-ref',
+        name: 'Ref Airport',
+        url: 'https://airport.example/ref',
+        enabled: true,
+        nodeCount: 1,
+      },
+    ];
+    let resolveFetch;
+    mocks.fetchNodeCount.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+
+    const { useSubscriptions } = await import('@/composables/useSubscriptions.js');
+    const { subscriptions, handleUpdateNodeCount } = useSubscriptions();
+
+    const updatePromise = handleUpdateNodeCount('sub-ref');
+    expect(subscriptions.value[0].isUpdating).toBe(true);
+
+    // Simulate store replacing the object reference mid-flight
+    mocks.subscriptionsRef.value = [{ ...mocks.subscriptionsRef.value[0], name: 'Replaced Ref' }];
+
+    resolveFetch({ success: true, data: { count: 12 } });
+    await expect(updatePromise).resolves.toBe(true);
+    expect(subscriptions.value[0].isUpdating).toBe(false);
+    expect(subscriptions.value[0].nodeCount).toBe(12);
+  });
 });

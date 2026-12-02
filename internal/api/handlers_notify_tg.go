@@ -8,6 +8,7 @@ import (
 	"html"
 	"io"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -20,6 +21,17 @@ import (
 const defaultTelegramAPIBaseURL = "https://api.telegram.org"
 
 var tgWebhookSecretRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,256}$`)
+var tgBotTokenURLRe = regexp.MustCompile(`(?i)bot[0-9]+:[A-Za-z0-9_-]+|bot[^/\s]+`)
+
+func sanitizeTelegramError(err error) string {
+	if err == nil {
+		return ""
+	}
+	if ue, ok := err.(*url.Error); ok && ue.Err != nil {
+		return tgBotTokenURLRe.ReplaceAllString(ue.Err.Error(), "bot[REDACTED]")
+	}
+	return tgBotTokenURLRe.ReplaceAllString(err.Error(), "bot[REDACTED]")
+}
 
 type telegramBotCommand struct {
 	Command     string `json:"command"`
@@ -92,10 +104,10 @@ func callTelegramBotAPI(ctx context.Context, client *http.Client, baseURL, botTo
 	reqCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
-	endpoint := fmt.Sprintf("%s/bot%s/%s", base, token, method)
+	endpoint := fmt.Sprintf("%s/bot%s/%s", base, url.PathEscape(token), method)
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodPost, endpoint, bytes.NewReader(rawBody))
 	if err != nil {
-		return tgAPIResult{Ok: false, Error: err.Error()}
+		return tgAPIResult{Ok: false, Error: sanitizeTelegramError(err)}
 	}
 	req.Header.Set("Content-Type", "application/json")
 
@@ -104,10 +116,10 @@ func callTelegramBotAPI(ctx context.Context, client *http.Client, baseURL, botTo
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return tgAPIResult{Ok: false, Error: err.Error()}
+		return tgAPIResult{Ok: false, Error: sanitizeTelegramError(err)}
 	}
 	defer func() {
-		_, _ = io.Copy(io.Discard, resp.Body)
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 		_ = resp.Body.Close()
 	}()
 

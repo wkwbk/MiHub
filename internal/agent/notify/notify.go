@@ -5,12 +5,28 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/wkwbk/MiHub/internal/netutil"
 )
+
+var tgBotTokenURLRe = regexp.MustCompile(`(?i)bot[0-9]+:[A-Za-z0-9_-]+|bot[^/\s]+`)
+
+func sanitizeTelegramError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if ue, ok := err.(*url.Error); ok && ue.Err != nil {
+		return fmt.Errorf("%s", tgBotTokenURLRe.ReplaceAllString(ue.Err.Error(), "bot[REDACTED]"))
+	}
+	return fmt.Errorf("%s", tgBotTokenURLRe.ReplaceAllString(err.Error(), "bot[REDACTED]"))
+}
 
 // EventFlags toggles each alert category.
 type EventFlags struct {
@@ -47,11 +63,12 @@ func DefaultConfig() Config {
 
 // Notifier dispatches rate-limited operational alerts to Telegram and Webhook endpoints.
 type Notifier struct {
-	mu              sync.Mutex
-	cooldown        time.Duration
-	lastSent        map[string]time.Time
-	client          *http.Client
-	telegramBaseURL string
+	mu                  sync.Mutex
+	cooldown            time.Duration
+	lastSent            map[string]time.Time
+	client              *http.Client
+	telegramBaseURL     string
+	allowPrivateForTest bool
 }
 
 // NewNotifier creates a Notifier with 30-minute per-event cooldown deduplication.
@@ -62,6 +79,14 @@ func NewNotifier() *Notifier {
 		client:          &http.Client{Timeout: 10 * time.Second},
 		telegramBaseURL: "https://api.telegram.org",
 	}
+}
+
+// SetAllowPrivateForTest toggles SSRF private/loopback relaxation strictly for unit tests.
+func (n *Notifier) SetAllowPrivateForTest(allow bool) {
+	if n == nil {
+		return
+	}
+	n.allowPrivateForTest = allow
 }
 
 func (n *Notifier) shouldDeliverEvent(cfg *Config, eventType string) bool {
@@ -150,14 +175,17 @@ func (n *Notifier) sendTelegram(ctx context.Context, token, chatID, title, body 
 	})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
 	if err != nil {
-		return err
+		return sanitizeTelegramError(err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := n.client.Do(req)
 	if err != nil {
-		return err
+		return sanitizeTelegramError(err)
 	}
-	defer resp.Body.Close()
+	defer func() {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		_ = resp.Body.Close()
+	}()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
@@ -172,7 +200,13 @@ func (n *Notifier) sendWebhook(ctx context.Context, rawURL, secret, eventType, t
 		"message":   body,
 		"timestamp": time.Now().UTC().Format(time.RFC3339),
 	})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSpace(rawURL), bytes.NewReader(payload))
+	trimmedURL := strings.TrimSpace(rawURL)
+	if !n.allowPrivateForTest {
+		if _, err := netutil.ValidatePublicNetworkURL(trimmedURL); err != nil {
+			return fmt.Errorf("webhook URL rejected: %w", err)
+		}
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, trimmedURL, bytes.NewReader(payload))
 	if err != nil {
 		return err
 	}
@@ -180,11 +214,17 @@ func (n *Notifier) sendWebhook(ctx context.Context, rawURL, secret, eventType, t
 	if strings.TrimSpace(secret) != "" {
 		req.Header.Set("X-MiHub-Secret", strings.TrimSpace(secret))
 	}
-	resp, err := n.client.Do(req)
+	resp, err := netutil.SafeFetch(ctx, req, netutil.FetchOptions{
+		Timeout:             10 * time.Second,
+		AllowPrivateForTest: n.allowPrivateForTest,
+	})
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer func() {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		_ = resp.Body.Close()
+	}()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("HTTP %d", resp.StatusCode)
 	}

@@ -74,9 +74,10 @@ func TestRunWithOptionsFallbackProbeMode(t *testing.T) {
 	results := RunWithOptions(context.Background(), []protocol.ProbeTarget{
 		{ID: "t1", Name: "local-tcp", URL: ln.Addr().String()},
 	}, Options{
-		CoreBin: "non-existent-core-binary-xyz",
-		Mode:    "latency",
-		Timeout: 2 * time.Second,
+		CoreBin:             "non-existent-core-binary-xyz",
+		Mode:                "latency",
+		Timeout:             2 * time.Second,
+		AllowPrivateForTest: true,
 	})
 
 	if len(results) != 1 || !results[0].OK {

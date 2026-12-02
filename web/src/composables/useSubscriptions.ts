@@ -75,8 +75,38 @@ export function useSubscriptions() {
   const dataStore = useDataStore();
   const { subscriptions: allSubscriptions } = storeToRefs(dataStore);
 
+  const updatingSubscriptionIds = ref<Set<string>>(new Set());
+
+  const isSubUpdating = (id: string): boolean => updatingSubscriptionIds.value.has(id);
+
+  const setSubUpdating = (ids: string | string[], updating: boolean): void => {
+    const idList = Array.isArray(ids) ? ids : [ids];
+    const next = new Set(updatingSubscriptionIds.value);
+    let changed = false;
+    for (const id of idList) {
+      if (!id) continue;
+      if (updating) {
+        if (!next.has(id)) {
+          next.add(id);
+          changed = true;
+        }
+      } else if (next.delete(id)) {
+        changed = true;
+      }
+    }
+    if (changed) {
+      updatingSubscriptionIds.value = next;
+    }
+  };
+
   const subscriptions = computed<StoreResourceItem[]>(() => {
-    return (allSubscriptions.value || []).filter((sub) => isRemoteSubscriptionItem(sub));
+    const active = updatingSubscriptionIds.value;
+    return (allSubscriptions.value || [])
+      .filter((sub) => isRemoteSubscriptionItem(sub))
+      .map((sub) => {
+        const updating = active.has(sub.id);
+        return sub.isUpdating === updating ? sub : { ...sub, isUpdating: updating };
+      });
   });
 
   const searchQuery = ref('');
@@ -210,20 +240,21 @@ export function useSubscriptions() {
     const subToUpdate = subscriptions.value.find((s) => s.id === subId);
     if (!subToUpdate) return false;
     if (!isRemoteSubscriptionItem(subToUpdate)) return false;
-    if (!isInitialLoad && subToUpdate.isUpdating) return false;
+    if (!isInitialLoad && isSubUpdating(subId)) return false;
 
     if (!isInitialLoad) {
-      subToUpdate.isUpdating = true;
+      setSubUpdating(subId, true);
     }
 
     const timeoutId = setTimeout(() => {
-      if (subToUpdate.isUpdating) {
-        console.warn(`[handleUpdateNodeCount] Timeout protection triggered for ${subToUpdate.name}`);
-        subToUpdate.isUpdating = false;
+      if (isSubUpdating(subId)) {
+        const currentSub = subscriptions.value.find((s) => s.id === subId) || subToUpdate;
+        console.warn(`[handleUpdateNodeCount] Timeout protection triggered for ${currentSub.name}`);
+        setSubUpdating(subId, false);
         if (!isInitialLoad) {
           showToast(
             t('subscriptions.updateTimeoutReset', {
-              name: subToUpdate.name || t('subscriptions.fallbackName'),
+              name: currentSub.name || t('subscriptions.fallbackName'),
             }),
             'warning',
           );
@@ -329,7 +360,9 @@ export function useSubscriptions() {
       }
       return false;
     } finally {
-      dataStore.applySubscriptionRuntimeUpdate(subId, { isUpdating: false });
+      if (!isInitialLoad) {
+        setSubUpdating(subId, false);
+      }
     }
   }
 
@@ -543,7 +576,7 @@ export function useSubscriptions() {
         sub.enabled &&
         isRemoteSubscriptionItem(sub) &&
         isAutoUpdateEnabled({ autoUpdate: sub.autoUpdate }) &&
-        !sub.isUpdating,
+        !isSubUpdating(sub.id),
     );
 
     if (subsToUpdate.length === 0) {
@@ -551,11 +584,10 @@ export function useSubscriptions() {
       return;
     }
 
+    const updatingIds = subsToUpdate.map((sub) => sub.id);
     isRefreshing.value = true;
     refreshError.value = false;
-    subsToUpdate.forEach((sub) => {
-      sub.isUpdating = true;
-    });
+    setSubUpdating(updatingIds, true);
     showToast(t('subscriptions.refreshing', { count: subsToUpdate.length }), 'info');
 
     try {
@@ -623,9 +655,7 @@ export function useSubscriptions() {
     } finally {
       lastRefreshAt.value = new Date().toISOString();
       isRefreshing.value = false;
-      subsToUpdate.forEach((sub) => {
-        sub.isUpdating = false;
-      });
+      setSubUpdating(updatingIds, false);
     }
   }
 
@@ -641,7 +671,7 @@ export function useSubscriptions() {
           sub.enabled &&
           isRemoteSubscriptionItem(sub) &&
           isAutoUpdateEnabled({ autoUpdate: sub.autoUpdate }) &&
-          !sub.isUpdating,
+          !isSubUpdating(sub.id),
       );
       for (const sub of subsToUpdate) {
         await handleUpdateNodeCount(sub.id, true);

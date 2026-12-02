@@ -46,6 +46,7 @@ const loadingInitial = ref(false);
 const statusLoaded = ref(false);
 const certsLoaded = ref(false);
 let loadSeq = 0;
+let recordsLoadSeq = 0;
 
 const zones = ref<CloudflareZone[]>([]);
 const selectedZoneId = ref('');
@@ -182,9 +183,13 @@ async function loadZones(seq?: number) {
 
 async function loadRecords(zoneId: string, seq?: number) {
   const targetSeq = typeof seq === 'number' ? seq : loadSeq;
+  const reqSeq = ++recordsLoadSeq;
   if (!zoneId || !hasCfToken.value) {
-    if (targetSeq === loadSeq) {
+    if (targetSeq === loadSeq && reqSeq === recordsLoadSeq && selectedZoneId.value === zoneId) {
       records.value = [];
+    }
+    if (targetSeq === loadSeq && reqSeq === recordsLoadSeq) {
+      loadingRecords.value = false;
     }
     return;
   }
@@ -193,14 +198,14 @@ async function loadRecords(zoneId: string, seq?: number) {
     const res = await request<{ success: boolean; records?: CloudflareDnsRecord[]; error?: string }>(
       `/api/agent/cloudflare/zones/${encodeURIComponent(zoneId)}/dns`,
     );
-    if (targetSeq !== loadSeq) return;
+    if (targetSeq !== loadSeq || reqSeq !== recordsLoadSeq || selectedZoneId.value !== zoneId) return;
     records.value = Array.isArray(res.records) ? res.records : [];
   } catch (err) {
-    if (targetSeq === loadSeq) {
+    if (targetSeq === loadSeq && reqSeq === recordsLoadSeq && selectedZoneId.value === zoneId) {
       emit('flash', err instanceof Error ? err.message : String(err), true);
     }
   } finally {
-    if (targetSeq === loadSeq) {
+    if (targetSeq === loadSeq && reqSeq === recordsLoadSeq) {
       loadingRecords.value = false;
     }
   }
@@ -227,6 +232,7 @@ async function loadMasterCerts(seq?: number) {
 
 async function initModal() {
   const seq = ++loadSeq;
+  recordsLoadSeq += 1;
   activeTab.value = props.initialTab || 'dns';
   if (!bindWorkerId.value && props.workers.length > 0) {
     bindWorkerId.value = props.workers[0].id;
@@ -262,6 +268,7 @@ watch(
       void initModal();
     } else {
       loadSeq += 1;
+      recordsLoadSeq += 1;
       loadingInitial.value = false;
       statusLoaded.value = false;
       certsLoaded.value = false;
@@ -283,6 +290,7 @@ watch(
 
 function handleZoneSelect(zoneId: string) {
   if (!zoneId || zoneId === selectedZoneId.value) return;
+  recordsLoadSeq += 1;
   selectedZoneId.value = zoneId;
   records.value = [];
   void loadRecords(zoneId);

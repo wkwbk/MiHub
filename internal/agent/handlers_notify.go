@@ -81,8 +81,10 @@ func (s *MasterServer) handleNotifyConfig(w http.ResponseWriter, r *http.Request
 		if req.Events != nil {
 			cfg.Events = *req.Events
 		}
-		s.saveStateLocked()
 		view := redactedNotifyView(cfg)
+		if !s.persistOrAbortLocked(w) {
+			return
+		}
 		s.mu.Unlock()
 
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "config": view})
@@ -151,12 +153,13 @@ func (s *MasterServer) handleWorkerNetDiag(w http.ResponseWriter, r *http.Reques
 	}
 	diagHist := append([]protocol.NetDiagHistoryPoint(nil), s.state.NetDiagHistory[workerID]...)
 	trafficHist := append([]protocol.TrafficBucket(nil), s.state.TrafficHistory[workerID]...)
+	workerName := wk.Name
 	s.mu.RUnlock()
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":        true,
 		"workerId":       workerID,
-		"workerName":     wk.Name,
+		"workerName":     workerName,
 		"latest":         latest,
 		"history":        diagHist,
 		"trafficHistory": trafficHist,

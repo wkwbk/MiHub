@@ -149,6 +149,14 @@ const autoRefreshEnabled = ref(true);
 const isPageVisible = ref(typeof document === 'undefined' ? true : document.visibilityState === 'visible');
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 let silentRefreshInFlight = false;
+let pollAbortController: AbortController | null = null;
+
+function abortInFlightPoll() {
+  if (pollAbortController) {
+    pollAbortController.abort();
+    pollAbortController = null;
+  }
+}
 
 const anyModalOpen = computed(
   () =>
@@ -264,17 +272,74 @@ async function silentRefresh() {
   if (!endpoint.value || silentRefreshInFlight || loadingData.value || anyModalOpen.value || !isPageVisible.value) {
     return;
   }
+  abortInFlightPoll();
+  const controller = new AbortController();
+  const { signal } = controller;
+  pollAbortController = controller;
   silentRefreshInFlight = true;
+  const tab = activeMainTab.value;
   try {
+    const emptyResult = <T extends Record<string, unknown>>(fallback: T): Promise<T> => Promise.resolve(fallback);
+    const workersReq = request<{ success: boolean; workers?: WorkerInfo[] }>('/api/agent/workers', { signal });
+    const needInbounds = tab === 'hosts' || tab === 'inbounds' || tab === 'users' || tab === 'endpoints';
+    const inboundsReq = needInbounds
+      ? request<{ success: boolean; inbounds?: InboundSpec[] }>('/api/agent/inbounds', { signal })
+      : emptyResult<{ success: boolean; inbounds?: InboundSpec[] }>({ success: false });
+    const usersReq =
+      tab === 'users'
+        ? request<{ success: boolean; users?: UserSpec[] }>('/api/agent/users', { signal }).catch(() => ({
+            success: false,
+            users: undefined,
+          }))
+        : emptyResult<{ success: boolean; users?: UserSpec[] }>({ success: false, users: undefined });
+    const hostsReq =
+      tab === 'endpoints'
+        ? request<{ success: boolean; hosts?: HostOverrideSpec[] }>('/api/agent/hosts', { signal }).catch(() => ({
+            success: false,
+            hosts: undefined,
+          }))
+        : emptyResult<{ success: boolean; hosts?: HostOverrideSpec[] }>({ success: false, hosts: undefined });
+    const outboundsReq =
+      tab === 'outbounds'
+        ? request<{ success: boolean; outbounds?: GlobalOutboundSpec[] }>('/api/agent/outbounds', { signal }).catch(
+            () => ({ success: false, outbounds: undefined }),
+          )
+        : emptyResult<{ success: boolean; outbounds?: GlobalOutboundSpec[] }>({
+            success: false,
+            outbounds: undefined,
+          });
+    const routingReq =
+      tab === 'routing'
+        ? request<{ success: boolean; profiles?: RoutingProfileSpec[] }>('/api/agent/routing-profiles', {
+            signal,
+          }).catch(() => ({ success: false, profiles: undefined }))
+        : emptyResult<{ success: boolean; profiles?: RoutingProfileSpec[] }>({
+            success: false,
+            profiles: undefined,
+          });
+    const balancersReq =
+      tab === 'routing'
+        ? request<{ success: boolean; balancers?: BalancerSpec[] }>('/api/agent/balancers', { signal }).catch(() => ({
+            success: false,
+            balancers: undefined,
+          }))
+        : emptyResult<{ success: boolean; balancers?: BalancerSpec[] }>({
+            success: false,
+            balancers: undefined,
+          });
+
     const [wRes, iRes, uRes, hostRes, gobRes, rpRes, balRes] = await Promise.all([
-      request<{ success: boolean; workers?: WorkerInfo[] }>('/api/agent/workers'),
-      request<{ success: boolean; inbounds?: InboundSpec[] }>('/api/agent/inbounds'),
-      request<{ success: boolean; users?: UserSpec[] }>('/api/agent/users').catch(() => ({ success: false, users: undefined })),
-      request<{ success: boolean; hosts?: HostOverrideSpec[] }>('/api/agent/hosts').catch(() => ({ success: false, hosts: undefined })),
-      request<{ success: boolean; outbounds?: GlobalOutboundSpec[] }>('/api/agent/outbounds').catch(() => ({ success: false, outbounds: undefined })),
-      request<{ success: boolean; profiles?: RoutingProfileSpec[] }>('/api/agent/routing-profiles').catch(() => ({ success: false, profiles: undefined })),
-      request<{ success: boolean; balancers?: BalancerSpec[] }>('/api/agent/balancers').catch(() => ({ success: false, balancers: undefined })),
+      workersReq,
+      inboundsReq,
+      usersReq,
+      hostsReq,
+      outboundsReq,
+      routingReq,
+      balancersReq,
     ]);
+    if (signal.aborted || pollAbortController !== controller) {
+      return;
+    }
     if (Array.isArray(wRes.workers)) {
       workers.value = wRes.workers;
       if (health.value?.success) {
@@ -308,16 +373,27 @@ async function silentRefresh() {
   } catch {
     // Silent background poll avoids overwriting active flash banners
   } finally {
+    if (pollAbortController === controller) {
+      pollAbortController = null;
+    }
     silentRefreshInFlight = false;
   }
 }
 
 function stopPolling() {
+  abortInFlightPoll();
   if (pollTimer !== null) {
     clearInterval(pollTimer);
     pollTimer = null;
   }
 }
+
+watch(activeMainTab, () => {
+  abortInFlightPoll();
+  if (shouldPoll.value) {
+    void silentRefresh();
+  }
+});
 
 function startPolling() {
   stopPolling();

@@ -169,12 +169,24 @@ func (rt *Router) handleBackupSQLite(w http.ResponseWriter, r *http.Request) {
 		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
 		return
 	}
+	f, cleanup, err := rt.backup.CreateHotBackupFile(r.Context())
+	if err != nil {
+		if rt.logger != nil {
+			rt.logger.Printf("[backup] sqlite hot backup failed: %v", err)
+		}
+		writeFailMessage(w, http.StatusInternalServerError, "SQLite 热备份生成失败")
+		return
+	}
+	defer cleanup()
+
 	ts := time.Now().UTC().Add(8 * time.Hour).Format("2006-01-02-15-04-05")
 	filename := fmt.Sprintf("mihub-backup-%s.db.gz", ts)
 	w.Header().Set("Content-Type", "application/gzip")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
 	w.Header().Set("Cache-Control", "no-store")
-	if err := rt.backup.HotBackupGzip(r.Context(), w); err != nil {
-		writeFailMessage(w, http.StatusInternalServerError, err.Error())
+	if err := backup.WriteGzipStream(f, w); err != nil {
+		if rt.logger != nil {
+			rt.logger.Printf("[backup] sqlite hot backup stream failed: %v", err)
+		}
 	}
 }

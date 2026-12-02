@@ -3,12 +3,11 @@ package backup
 import (
 	"compress/gzip"
 	"context"
-	"crypto/rand"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,6 +36,13 @@ var secretStripKeys = []string{
 	"publicLinks",
 	"publicCores",
 	"twoFactor",
+	"botToken",
+	"BotToken",
+	"telegramPushConfig",
+	"turnstile",
+	"shortLink",
+	"externalApi",
+	"cronSecret",
 }
 
 // Service implements v1/v2 backup export, atomic SQLite restore, dry-run diff, WebDAV sync, and SQLite hot backup.
@@ -209,6 +215,12 @@ func NormalizePayload(raw any) (*BackupPayload, error) {
 			var parsed BackupPayload
 			if err := json.Unmarshal(encoded, &parsed); err != nil {
 				return nil, fmt.Errorf("无效的备份文件格式")
+			}
+			if _, hasVer := m["version"]; !hasVer {
+				parsed.Version = 1
+			}
+			if parsed.Version != 1 && parsed.Version != 2 {
+				return nil, fmt.Errorf("不支持的备份版本: %d", parsed.Version)
 			}
 			if parsed.Data.Subscriptions == nil {
 				parsed.Data.Subscriptions = []map[string]any{}
@@ -425,7 +437,10 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 			return err
 		}
 		// 4. Overwrite rule_templates
-		tplJSON, _ := json.Marshal(payload.Data.RuleTemplates)
+		tplJSON, err := json.Marshal(payload.Data.RuleTemplates)
+		if err != nil {
+			return fmt.Errorf("marshal ruleTemplates: %w", err)
+		}
 		if _, err := tx.ExecContext(
 			txCtx,
 			`INSERT INTO settings (key, value, created_at, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
@@ -444,14 +459,29 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 		// 6. Optional dataAndSettings settings restoration (preserving target secrets!)
 		if willRestoreSettings {
 			sanitized := SanitizeSettings(payload.Data.Settings)
-			// Preserve target webdavBackup and twoFactor whenever omitted/blank
-			if currentSettings["webdavBackup"] != nil {
-				sanitized["webdavBackup"] = currentSettings["webdavBackup"]
+			if sanitized == nil {
+				sanitized = map[string]any{}
 			}
-			if sanitized["twoFactor"] == nil && currentSettings["twoFactor"] != nil {
-				sanitized["twoFactor"] = currentSettings["twoFactor"]
+			// Preserve target runtime secrets & integrations
+			for _, keepKey := range []string{
+				"webdavBackup",
+				"twoFactor",
+				"botToken",
+				"BotToken",
+				"telegramPushConfig",
+				"turnstile",
+				"shortLink",
+				"externalApi",
+				"cronSecret",
+			} {
+				if currentSettings[keepKey] != nil {
+					sanitized[keepKey] = currentSettings[keepKey]
+				}
 			}
-			setRaw, _ := json.Marshal(sanitized)
+			setRaw, err := json.Marshal(sanitized)
+			if err != nil {
+				return fmt.Errorf("marshal settings: %w", err)
+			}
 			if _, err := tx.ExecContext(
 				txCtx,
 				`INSERT INTO settings (key, value, created_at, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
@@ -467,7 +497,10 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 				repo.SettingsKeyPublicLinks: payload.Data.PublicLinks,
 			} {
 				if val != nil {
-					b, _ := json.Marshal(val)
+					b, err := json.Marshal(val)
+					if err != nil {
+						return fmt.Errorf("marshal %s: %w", key, err)
+					}
 					if _, err := tx.ExecContext(
 						txCtx,
 						`INSERT INTO settings (key, value, created_at, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
@@ -483,6 +516,7 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 		return nil
 	})
 	if err != nil {
+		log.Printf("[backup] restore transaction failed: %v", err)
 		return nil, err
 	}
 
@@ -521,24 +555,46 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 	}, nil
 }
 
-// HotBackupGzip performs an online SQLite VACUUM INTO snapshot and streams gzip-compressed bytes into w.
-func (s *Service) HotBackupGzip(ctx context.Context, w io.Writer) error {
-	var b [6]byte
-	_, _ = rand.Read(b[:])
-	tmpPath := filepath.Join(os.TempDir(), fmt.Sprintf("mihub-hotbackup-%s.db", hex.EncodeToString(b[:])))
-	defer os.Remove(tmpPath)
-
+// CreateHotBackupFile performs an online SQLite VACUUM INTO snapshot inside a private 0700 temp directory.
+func (s *Service) CreateHotBackupFile(ctx context.Context) (*os.File, func(), error) {
+	tmpDir, err := os.MkdirTemp("", "mihub-hotbackup-*")
+	if err != nil {
+		return nil, func() {}, err
+	}
+	cleanup := func() {
+		_ = os.RemoveAll(tmpDir)
+	}
+	tmpPath := filepath.Join(tmpDir, "snapshot.db")
 	if err := s.db.BackupTo(ctx, tmpPath); err != nil {
-		return err
+		cleanup()
+		return nil, func() {}, err
 	}
 	f, err := os.Open(tmpPath)
 	if err != nil {
+		cleanup()
+		return nil, func() {}, err
+	}
+	return f, func() {
+		_ = f.Close()
+		cleanup()
+	}, nil
+}
+
+// HotBackupGzip performs an online SQLite VACUUM INTO snapshot and streams gzip-compressed bytes into w.
+func (s *Service) HotBackupGzip(ctx context.Context, w io.Writer) error {
+	f, cleanup, err := s.CreateHotBackupFile(ctx)
+	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer cleanup()
 
+	return WriteGzipStream(f, w)
+}
+
+// WriteGzipStream compresses src into w using gzip.
+func WriteGzipStream(src io.Reader, w io.Writer) error {
 	gz := gzip.NewWriter(w)
-	if _, err := io.Copy(gz, f); err != nil {
+	if _, err := io.Copy(gz, src); err != nil {
 		_ = gz.Close()
 		return err
 	}

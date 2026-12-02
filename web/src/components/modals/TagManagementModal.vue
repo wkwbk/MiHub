@@ -56,7 +56,7 @@ watch(
       syncTags();
     }
   },
-  { deep: true },
+  { deep: true, immediate: true },
 );
 
 const handleClose = () => {
