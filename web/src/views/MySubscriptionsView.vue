@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
-import type { Ref } from 'vue';
-import type { ManualNodeItem, ProfileConfig, SubscriptionItem } from '@/core/types.js';
+import type { ProfileConfig } from '@/core/types.js';
 import { useRoute } from 'vue-router';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { useProfiles } from '@/composables/useProfiles.js';
@@ -74,7 +73,7 @@ onUnmounted(() => {
 watch(() => route.query.focus, applyFocusFromQuery);
 
 const {
-  profiles: rawProfiles,
+  profiles,
   profileTags,
   activeTagFilters,
   setTagFilters,
@@ -107,12 +106,9 @@ const {
   paginatedProfiles,
   changeProfilesPage,
 } = useProfiles();
-const profiles = rawProfiles as unknown as Ref<ProfileConfig[]>;
 
-const { subscriptions: rawSubscriptions } = storeToRefs(dataStore);
-const subscriptions = rawSubscriptions as unknown as Ref<SubscriptionItem[]>;
-const { manualNodes: rawManualNodes } = useManualNodes();
-const manualNodes = rawManualNodes as unknown as Ref<ManualNodeItem[]>;
+const { subscriptions } = storeToRefs(dataStore);
+const { manualNodes } = useManualNodes();
 
 const toggleProfileSorting = () => {
   isProfileSorting.value = !isProfileSorting.value;

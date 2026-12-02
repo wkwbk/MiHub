@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
-import type { CustomPageConfig, HeroConfig, ProfileConfig } from '@/core/types.js';
+import type { CustomPageConfig, HeroConfig, PublicProfileItem } from '@/core/types.js';
 import { useRoute } from 'vue-router';
 import { Moon, Sun } from '@lucide/vue';
 import { useThemeStore } from '@/stores/useThemeStore.js';
@@ -12,8 +12,6 @@ import {
 } from '@/utils/custom-page-source.js';
 import { useI18n } from '@/i18n/index.js';
 import packageJson from '../../../package.json';
-
-type PublicProfile = ProfileConfig & { subscriptionCount?: number; manualNodeCount?: number };
 
 const route = useRoute();
 const themeStore = useThemeStore();
@@ -28,7 +26,7 @@ const props = withDefaults(
       hero?: Partial<HeroConfig>;
       [key: string]: unknown;
     };
-    profiles?: PublicProfile[];
+    profiles?: PublicProfileItem[];
   }>(),
   {
     content: '',

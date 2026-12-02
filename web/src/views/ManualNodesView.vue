@@ -1,7 +1,5 @@
 <script setup lang="ts">
 import { defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue';
-import type { Ref } from 'vue';
-import type { ManualNodeItem } from '@/core/types.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { useManualNodes, type TagBatchMode } from '@/composables/useManualNodes.js';
 import type { DedupPlan } from '@/composables/manual-nodes/dedup.js';
@@ -51,7 +49,7 @@ const batchTagIds = ref<string[]>([]);
 const showTagManagementModal = ref(false);
 
 const {
-  manualNodes: rawManualNodes,
+  manualNodes,
   manualNodesCurrentPage,
   manualNodesTotalPages,
   paginatedManualNodes,
@@ -96,7 +94,6 @@ const {
   pingAllNodes,
   sortNodesByLatency,
 } = useManualNodes();
-const manualNodes = rawManualNodes as unknown as Ref<ManualNodeItem[]>;
 
 watch(
   () => manualNodes.value.map((n) => `${n.id}:${n.url}`).join('|'),

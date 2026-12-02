@@ -5,7 +5,7 @@ import type {
   CustomPageConfig,
   GuestbookConfig,
   HeroConfig,
-  ProfileConfig,
+  PublicProfileItem,
 } from '@/core/types.js';
 import type { PublicClientsConfig, PublicClientItem } from '@/core/domain/default-public-clients.js';
 import type { PublicCoresConfig } from '@/core/domain/default-public-cores.js';
@@ -41,12 +41,6 @@ const GuestbookModal = defineAsyncComponent(() => import('@/components/modals/Gu
 const QuickImportModal = defineAsyncComponent(() => import('@/components/modals/QuickImportModal.vue'));
 const CustomPublicRenderer = defineAsyncComponent(() => import('@/components/public/CustomPublicRenderer.vue'));
 
-interface PublicProfileItem extends ProfileConfig {
-  shareId?: string;
-  shortLink?: string;
-  [key: string]: unknown;
-}
-
 interface PublicPageConfig {
   profileToken?: string;
   announcement?: Partial<AnnouncementConfig>;
@@ -71,9 +65,7 @@ const {
 });
 
 const publicProfiles = computed<PublicProfileItem[]>(() =>
-  publicProfilesQueryData.value?.success
-    ? ((publicProfilesQueryData.value.data || []) as unknown as PublicProfileItem[])
-    : [],
+  publicProfilesQueryData.value?.success ? publicProfilesQueryData.value.data || [] : [],
 );
 const config = computed<PublicPageConfig>(() =>
   publicProfilesQueryData.value?.success

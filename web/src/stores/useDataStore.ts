@@ -192,7 +192,7 @@ function stripDisallowedKeys(obj: Record<string, unknown>, keys: readonly string
 }
 
 function serializeResourcePayload(item: Partial<StoreResourceItem>, forPatch = false): Record<string, unknown> {
-  const serialized = hydrateItemTags(item as StoreResourceItem) as unknown as Record<string, unknown>;
+  const serialized: Record<string, unknown> = hydrateItemTags(item);
   return stripDisallowedKeys(serialized, forPatch ? RESOURCE_NON_PATCH_KEYS : RESOURCE_EPHEMERAL_KEYS);
 }
 
@@ -298,7 +298,8 @@ export const useDataStore = defineStore('data', () => {
   const mutationSeq = new Map<string, number>();
   const baselineFieldsByKey = new Map<string, Record<string, unknown>>();
   const baselineOrderByKey = new Map<string, string[]>();
-  const inFlightDeletes = new Map<string, Promise<MutationResult<DeleteRecordPayload>>>();
+  const inFlightDeletes = new Set<string>();
+  const inFlightDeletePromises = new Map<string, Promise<MutationResult<DeleteRecordPayload>>>();
 
   function enqueueKeyedMutation<T>(key: string, runner: (isLatest: () => boolean) => Promise<T>): Promise<T> {
     const seq = (mutationSeq.get(key) || 0) + 1;
@@ -386,7 +387,10 @@ export const useDataStore = defineStore('data', () => {
       syncCache();
       return { ok: true, data };
     } catch (error: unknown) {
-      options.onRollback?.();
+      if (options.onRollback) {
+        options.onRollback();
+        syncCache();
+      }
       const conflict = extractVersionConflict<T>(error);
       if (conflict) {
         if (!options.silent && !options.suppressConflictToast) {
@@ -460,6 +464,20 @@ export const useDataStore = defineStore('data', () => {
       }
     }
     baselineFieldsByKey.set(key, existing);
+  }
+
+  function advanceFieldBaseline<T extends Record<string, unknown>>(
+    key: string,
+    committedPatch: Record<string, unknown>,
+    committedRecord: T,
+  ): void {
+    const existing = baselineFieldsByKey.get(key);
+    if (!existing) return;
+    for (const patchKey of Object.keys(committedPatch)) {
+      existing[patchKey] = Object.prototype.hasOwnProperty.call(committedRecord, patchKey)
+        ? committedRecord[patchKey]
+        : committedPatch[patchKey];
+    }
   }
 
   function rollbackFieldBaseline<T extends { id: string }>(listRef: Ref<T[]>, id: string, key: string): void {
@@ -598,7 +616,16 @@ export const useDataStore = defineStore('data', () => {
           const response = await api.patch(endpoint, body);
           const updated = unwrapApiData<T>(response);
           const normalized = adapter.normalize(updated);
-          if (!isLatest()) return normalized;
+          const isDeleted =
+            inFlightDeletes.has(key) || !adapter.listRef.value.some((entry) => entry.id === id);
+          if (isDeleted) {
+            baselineFieldsByKey.delete(key);
+            return normalized;
+          }
+          if (!isLatest()) {
+            advanceFieldBaseline(key, cleanPatch, normalized as Record<string, unknown>);
+            return normalized;
+          }
           if (options.optimistic) {
             baselineFieldsByKey.delete(key);
           }
@@ -622,39 +649,45 @@ export const useDataStore = defineStore('data', () => {
     id: string,
     options: { silent?: boolean } = {},
   ): Promise<MutationResult<DeleteRecordPayload>> {
-    const deleteKey = `delete:${adapter.kind}:${id}`;
-    const existingFlight = inFlightDeletes.get(deleteKey);
+    const { index: removedIndex, item: removedItem } = adapter.findDeleteTarget(id);
+    const targetId = removedItem?.id ?? id;
+    const key = `item:${adapter.kind}:${targetId}`;
+    const existingFlight = inFlightDeletePromises.get(key);
     if (existingFlight) return await existingFlight;
 
-    const { index: removedIndex, item: removedItem } = adapter.findDeleteTarget(id);
+    inFlightDeletes.add(key);
+    baselineFieldsByKey.delete(key);
     const profileRefsSnapshot = captureAffectedProfileRefs();
-    adapter.optimisticRemove([id]);
+    adapter.optimisticRemove([targetId]);
 
-    const promise = runMutation(
-      async () => {
-        const endpoint = `${adapter.endpoints.base}/${encodeURIComponent(id)}`;
-        const response = await api.del(endpoint);
-        const result = unwrapApiData<DeleteRecordPayload>(response) || { id };
-        mergeUpdatedProfiles(result.updatedProfiles);
-        return result;
-      },
-      {
-        silent: options.silent,
-        onRollback: () => {
-          if (removedItem && !adapter.listRef.value.some((entry) => entry.id === removedItem.id)) {
-            const insertAt = Math.max(0, Math.min(removedIndex, adapter.listRef.value.length));
-            adapter.listRef.value.splice(insertAt, 0, removedItem);
-          }
-          restoreAffectedProfileRefs(profileRefsSnapshot);
+    const promise = enqueueKeyedMutation(key, async () => {
+      return await runMutation(
+        async () => {
+          const endpoint = `${adapter.endpoints.base}/${encodeURIComponent(id)}`;
+          const response = await api.del(endpoint);
+          const result = unwrapApiData<DeleteRecordPayload>(response) || { id: targetId };
+          mergeUpdatedProfiles(result.updatedProfiles);
+          return result;
         },
-      },
-    ).finally(() => {
-      if (inFlightDeletes.get(deleteKey) === promise) {
-        inFlightDeletes.delete(deleteKey);
+        {
+          silent: options.silent,
+          onRollback: () => {
+            if (removedItem && !adapter.listRef.value.some((entry) => entry.id === removedItem.id)) {
+              const insertAt = Math.max(0, Math.min(removedIndex, adapter.listRef.value.length));
+              adapter.listRef.value.splice(insertAt, 0, removedItem);
+            }
+            restoreAffectedProfileRefs(profileRefsSnapshot);
+          },
+        },
+      );
+    }).finally(() => {
+      if (inFlightDeletePromises.get(key) === promise) {
+        inFlightDeletePromises.delete(key);
       }
+      inFlightDeletes.delete(key);
     });
 
-    inFlightDeletes.set(deleteKey, promise);
+    inFlightDeletePromises.set(key, promise);
     return await promise;
   }
 
@@ -671,27 +704,39 @@ export const useDataStore = defineStore('data', () => {
       return { ok: true, data: { deletedIds: [], updatedProfiles: [] } };
     }
 
+    const deleteKeys = targetIds.map((targetId) => `item:${adapter.kind}:${targetId}`);
+    for (const deleteKey of deleteKeys) {
+      inFlightDeletes.add(deleteKey);
+      baselineFieldsByKey.delete(deleteKey);
+    }
+
     adapter.optimisticRemove(targetIds);
 
-    return await runMutation(
-      async () => {
-        const response = await api.post(adapter.endpoints.batchDelete, payload);
-        const result = unwrapApiData<BatchDeleteResultPayload>(response) || { deletedIds: targetIds };
-        const confirmedDeleted = new Set(result.deletedIds || targetIds);
-        adapter.listRef.value = adapter.listRef.value.filter((item) => !confirmedDeleted.has(item.id));
-        mergeUpdatedProfiles(result.updatedProfiles);
-        return result;
-      },
-      {
-        silent: options.silent,
-        onRollback: () => {
-          adapter.listRef.value = prevList;
-          if (profileRefsSnapshot) {
-            restoreAffectedProfileRefs(profileRefsSnapshot);
-          }
+    try {
+      return await runMutation(
+        async () => {
+          const response = await api.post(adapter.endpoints.batchDelete, payload);
+          const result = unwrapApiData<BatchDeleteResultPayload>(response) || { deletedIds: targetIds };
+          const confirmedDeleted = new Set(result.deletedIds || targetIds);
+          adapter.listRef.value = adapter.listRef.value.filter((item) => !confirmedDeleted.has(item.id));
+          mergeUpdatedProfiles(result.updatedProfiles);
+          return result;
         },
-      },
-    );
+        {
+          silent: options.silent,
+          onRollback: () => {
+            adapter.listRef.value = prevList;
+            if (profileRefsSnapshot) {
+              restoreAffectedProfileRefs(profileRefsSnapshot);
+            }
+          },
+        },
+      );
+    } finally {
+      for (const deleteKey of deleteKeys) {
+        inFlightDeletes.delete(deleteKey);
+      }
+    }
   }
 
   async function batchUpdateRecordTags<T extends { id: string; tags?: string[] }>(
@@ -864,6 +909,11 @@ export const useDataStore = defineStore('data', () => {
               const others = adapter.listRef.value.filter((item) => !reorderedIds.has(item.id));
               adapter.listRef.value = [...reordered, ...others];
             }
+          } else if (reordered.length > 0) {
+            baselineOrderByKey.set(
+              key,
+              reordered.map((item) => item.id),
+            );
           }
           return reordered;
         },
@@ -996,6 +1046,7 @@ export const useDataStore = defineStore('data', () => {
     baselineFieldsByKey.clear();
     baselineOrderByKey.clear();
     inFlightDeletes.clear();
+    inFlightDeletePromises.clear();
     clearAppDataQueryCache(resolvePiniaQueryClient());
   }
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import type { ProfileConfig } from '@/core/types.js';
+import type { PublicProfileItem } from '@/core/types.js';
 import { utf8ToBase64 } from '@/core/utils/base64.js';
 import { getProfileShareIdentifier } from '@/core/domain/profile-link.js';
 import {
@@ -34,7 +34,7 @@ type PlatformKey = 'ios' | 'android' | 'windows' | 'macos' | 'linux' | 'HarmonyO
 const props = withDefaults(
   defineProps<{
     show?: boolean;
-    profile?: ProfileConfig | null;
+    profile?: PublicProfileItem | null;
     clients?: ImportClientItem[];
     profileToken?: string;
   }>(),

@@ -248,54 +248,57 @@ export type SubscriptionUserInfo = {
   [key: string]: unknown;
 } | null;
 
-export interface SubscriptionItem {
+export interface ResourceItem {
   id: string;
   name: string;
   url: string;
   enabled: boolean;
-  autoUpdate: boolean;
+  tags: string[];
+  isManualNode?: boolean;
+  autoUpdate?: boolean;
   nodeCount?: number;
+  lastGoodNodeCount?: number;
   exclude?: string;
   include?: string;
   customUserAgent?: string;
   customHeaders?: Record<string, string>;
   fetchProxy?: string;
   plusAsSpace?: boolean;
-  tags: string[];
   notes?: string;
   operators?: OperatorRule[];
   nodeTransform?: Record<string, unknown> | null;
   disabledNodes?: string[];
   userInfo?: SubscriptionUserInfo;
+  detectedName?: string;
   lastError?: string | null;
   lastUpdate?: string | null;
   sortIndex?: number;
   configVersion?: number;
   createdAt?: string | null;
   updatedAt?: string | null;
-  [key: string]: unknown;
-}
-
-export interface ManualNodeItem {
-  id: string;
-  name: string;
-  url: string;
-  enabled: boolean;
-  isManualNode?: boolean;
   status?: string;
   colorTag?: string | null;
-  tags: string[];
-  notes?: string;
   remarks?: string;
   latency?: number | null;
-  sortIndex?: number;
-  configVersion?: number;
-  createdAt?: string | null;
-  updatedAt?: string | null;
+  latencyMode?: string;
+  lastTestedAt?: string | null;
+  isUpdating?: boolean;
+  enableNodeCache?: boolean;
+  nodeCacheUpdatedAt?: string | null;
+  nodeCacheCount?: number | null;
+  excludeTraffic?: boolean;
+  targetProfileIds?: string[];
+  website?: string;
+  description?: string;
+  remark?: string;
+  note?: string;
+  customId?: string;
   [key: string]: unknown;
 }
 
-export type ResourceItem = ManualNodeItem | SubscriptionItem;
+export type StoreResourceItem = ResourceItem;
+export type SubscriptionItem = ResourceItem;
+export type ManualNodeItem = ResourceItem;
 
 export type ProfileSubscriptionRef =
   | string
@@ -320,6 +323,8 @@ export interface ProfileConfig {
   id: string;
   name: string;
   description?: string;
+  desc?: string;
+  remark?: string;
   customId?: string;
   linkId?: string;
   shortLink?: string;
@@ -358,6 +363,23 @@ export interface ProfileConfig {
   configVersion?: number;
   createdAt?: string | null;
   updatedAt?: string | null;
+  [key: string]: unknown;
+}
+
+export type StoreProfileConfig = ProfileConfig;
+
+export interface PublicProfileItem {
+  id: string;
+  name: string;
+  description?: string;
+  tags?: string[];
+  customId?: string;
+  linkId?: string;
+  shareId?: string;
+  shortLink?: string;
+  updatedAt?: string | null;
+  subscriptionCount?: number;
+  manualNodeCount?: number;
   [key: string]: unknown;
 }
 

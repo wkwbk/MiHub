@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { useVirtualList } from '@/composables/useVirtualList.js';
 import {
   Check,
   Copy,
@@ -70,6 +71,30 @@ const filteredInbounds = computed(() => {
   });
 });
 
+const selectedIdSet = computed(() => new Set(selectedIds.value));
+const workerById = computed(() => new Map(props.workers.map((w) => [w.id, w])));
+
+const {
+  containerRef,
+  isVirtualized,
+  visibleItems: visibleInbounds,
+  topSpacerHeight,
+  bottomSpacerHeight,
+  handleScroll,
+} = useVirtualList({
+  items: filteredInbounds,
+  itemHeight: 60,
+  overscan: 8,
+  threshold: 50,
+});
+
+watch([searchQuery, protocolFilter, () => props.filterWorkerId], () => {
+  if (containerRef.value) {
+    containerRef.value.scrollTop = 0;
+  }
+  handleScroll();
+});
+
 watch(
   () => props.inbounds,
   (list) => {
@@ -79,10 +104,10 @@ watch(
 );
 
 const allSelected = computed(
-  () => filteredInbounds.value.length > 0 && filteredInbounds.value.every((ib) => selectedIds.value.includes(ib.id)),
+  () => filteredInbounds.value.length > 0 && filteredInbounds.value.every((ib) => selectedIdSet.value.has(ib.id)),
 );
 const someSelected = computed(
-  () => filteredInbounds.value.some((ib) => selectedIds.value.includes(ib.id)) && !allSelected.value,
+  () => filteredInbounds.value.some((ib) => selectedIdSet.value.has(ib.id)) && !allSelected.value,
 );
 
 function toggleSelectAll() {
@@ -97,7 +122,7 @@ function toggleSelectAll() {
 }
 
 function toggleSelectId(id: string) {
-  if (selectedIds.value.includes(id)) {
+  if (selectedIdSet.value.has(id)) {
     selectedIds.value = selectedIds.value.filter((x) => x !== id);
   } else {
     selectedIds.value = [...selectedIds.value, id];
@@ -140,7 +165,7 @@ async function runBatchAction(action: 'enable' | 'disable' | 'delete') {
 
 function workerNameById(workerId?: string): string {
   if (!workerId) return '';
-  return props.workers.find((w) => w.id === workerId)?.name || workerId;
+  return workerById.value.get(workerId)?.name || workerId;
 }
 
 function formatTransportSummary(ib: InboundSpec): string {
@@ -378,9 +403,14 @@ async function deleteInbound(id: string) {
 
       <!-- Clean Inbounds Table -->
       <div class="rounded-md border border-line bg-elevated-card overflow-hidden">
-        <div class="overflow-x-auto">
+        <div
+          ref="containerRef"
+          :class="isVirtualized ? 'max-h-[640px] overflow-auto [contain:layout_paint]' : 'overflow-x-auto'"
+          data-testid="inbound-table-scroll-container"
+          @scroll="handleScroll"
+        >
           <table class="w-full text-left text-xs border-collapse">
-            <thead>
+            <thead :class="isVirtualized ? 'sticky top-0 z-10 bg-inset shadow-[inset_0_-1px_0_var(--line)]' : ''">
               <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
                 <th class="w-10 py-2.5 px-3 font-medium whitespace-nowrap">
                   <button
@@ -411,8 +441,11 @@ async function deleteInbound(id: string) {
               </tr>
             </thead>
             <tbody>
+              <tr v-if="topSpacerHeight > 0" aria-hidden="true" class="border-0">
+                <td :style="{ height: `${topSpacerHeight}px` }" class="p-0 border-0" colspan="9"></td>
+              </tr>
               <tr
-                v-for="ib in filteredInbounds"
+                v-for="ib in visibleInbounds"
                 :key="ib.id"
                 class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
                 :class="ib.enabled ? '' : 'opacity-65'"
@@ -421,17 +454,17 @@ async function deleteInbound(id: string) {
                   <button
                     type="button"
                     role="checkbox"
-                    :aria-checked="selectedIds.includes(ib.id) ? 'true' : 'false'"
+                    :aria-checked="selectedIdSet.has(ib.id) ? 'true' : 'false'"
                     :aria-label="`选择入站 ${ib.remark}`"
                     class="inline-flex h-4 w-4 items-center justify-center rounded-[4px] border align-middle transition-colors"
                     :class="
-                      selectedIds.includes(ib.id)
+                      selectedIdSet.has(ib.id)
                         ? 'border-accent bg-accent text-accent-fg'
                         : 'border-line-strong bg-inset hover:border-fg-muted'
                     "
                     @click="toggleSelectId(ib.id)"
                   >
-                    <Check v-if="selectedIds.includes(ib.id)" class="h-3 w-3 stroke-[2.5]" />
+                    <Check v-if="selectedIdSet.has(ib.id)" class="h-3 w-3 stroke-[2.5]" />
                   </button>
                 </td>
 
@@ -594,6 +627,9 @@ async function deleteInbound(id: string) {
                     </div>
                   </td>
                 </tr>
+              <tr v-if="bottomSpacerHeight > 0" aria-hidden="true" class="border-0">
+                <td :style="{ height: `${bottomSpacerHeight}px` }" class="p-0 border-0" colspan="9"></td>
+              </tr>
             </tbody>
           </table>
         </div>

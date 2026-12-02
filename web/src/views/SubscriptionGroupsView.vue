@@ -1,7 +1,5 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue';
-import type { Ref } from 'vue';
-import type { SubscriptionItem } from '@/core/types.js';
 import { inferAirportRootDomain } from '@/core/domain/airport-domain.js';
 import { useRoute, useRouter } from 'vue-router';
 import { rememberDomainName } from '@/utils/domain-name-memory.js';
@@ -49,7 +47,7 @@ const batchTagIds = ref<string[]>([]);
 const showTagManagementModal = ref(false);
 
 const {
-  subscriptions: rawSubscriptions,
+  subscriptions,
   subscriptionTags,
   activeTagFilters,
   setTagFilters,
@@ -77,7 +75,6 @@ const {
   refreshError,
   lastRefreshAt,
 } = useSubscriptions();
-const subscriptions = rawSubscriptions as unknown as Ref<SubscriptionItem[]>;
 
 const {
   showModal: showSubModal,

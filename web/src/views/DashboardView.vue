@@ -1,7 +1,5 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onMounted, ref } from 'vue';
-import type { Ref } from 'vue';
-import type { ManualNodeItem, SubscriptionItem } from '@/core/types.js';
 import { FileText, Plus, Upload, Wrench, X } from '@lucide/vue';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { useBulkImportLogic } from '@/composables/useBulkImportLogic.js';
@@ -41,13 +39,11 @@ const { settings, profiles, activeProfiles, isLoading, lastUpdated } = storeToRe
 const {
   totalRemainingTraffic: trafficVal,
   enabledSubscriptionsCount,
-  subscriptions: rawSubscriptions,
+  subscriptions,
   addSubscriptionsFromBulk,
 } = useSubscriptions();
-const subscriptions = rawSubscriptions as unknown as Ref<SubscriptionItem[]>;
 
-const { manualNodes: rawManualNodes, addNodesFromBulk, batchRenameNodes } = useManualNodes();
-const manualNodes = rawManualNodes as unknown as Ref<ManualNodeItem[]>;
+const { manualNodes, addNodesFromBulk, batchRenameNodes } = useManualNodes();
 
 const router = useRouter();
 

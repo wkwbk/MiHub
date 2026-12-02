@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, type ComponentPublicInstance } from 'vue';
-import type { ProfileConfig } from '@/core/types.js';
+import type { PublicProfileItem } from '@/core/types.js';
 import { Download, Eye, Link2, QrCode } from '@lucide/vue';
 import QRCodeOverlay from '@/components/public/QRCodeOverlay.vue';
 import { getItemTags } from '@/utils/tags.js';
@@ -10,7 +10,7 @@ const { t } = useI18n();
 
 const props = withDefaults(
   defineProps<{
-    profile: ProfileConfig;
+    profile: PublicProfileItem;
     isQrExpanded?: boolean;
   }>(),
   {
@@ -21,12 +21,12 @@ const props = withDefaults(
 const profileTags = computed(() => getItemTags(props.profile));
 
 const emit = defineEmits<{
-  'quick-import': [profile: ProfileConfig];
-  preview: [profile: ProfileConfig];
-  'copy-link': [profile: ProfileConfig];
-  'copy-short-link': [profile: ProfileConfig];
-  'toggle-qr': [profile: ProfileConfig];
-  'download-qr': [profile: ProfileConfig];
+  'quick-import': [profile: PublicProfileItem];
+  preview: [profile: PublicProfileItem];
+  'copy-link': [profile: PublicProfileItem];
+  'copy-short-link': [profile: PublicProfileItem];
+  'toggle-qr': [profile: PublicProfileItem];
+  'download-qr': [profile: PublicProfileItem];
   'register-canvas': [id: string, el: Element | ComponentPublicInstance | null];
 }>();
 </script>

@@ -9,16 +9,15 @@ import type {
   AdvancedBaseConfig,
   CustomVisualRulesConfig,
   ExternalBackendConfig,
-  ProfileConfig,
   SettingsConfig,
   SmartPreset,
-  SubscriptionItem,
-  SubscriptionUserInfo,
+  StoreProfileConfig,
+  StoreResourceItem,
   TelegramPushConfig,
   TransformMode,
 } from '@/core/types.js';
 import { api } from '@/lib/http.js';
-import { fetchSettings, type ApiFailureResult, type ApiResult } from '@/lib/api.js';
+import { fetchSettings, type ApiResult } from '@/lib/api.js';
 import { QUERY_KEYS, resolveComponentQueryClient } from '@/lib/query-client.js';
 import { createStorageCache } from '@/utils/cache-helper.js';
 import { TIMING } from '@/constants/timing.js';
@@ -26,56 +25,7 @@ import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
 import { getItemTags, hydrateItemTags } from '@/utils/tags.js';
 
-export interface StoreResourceItem {
-  id: string;
-  name: string;
-  url: string;
-  enabled: boolean;
-  isManualNode?: boolean;
-  autoUpdate?: boolean;
-  nodeCount?: number;
-  exclude?: string;
-  include?: string;
-  customUserAgent?: string;
-  customHeaders?: Record<string, string>;
-  fetchProxy?: string;
-  plusAsSpace?: boolean;
-  tags: string[];
-  notes?: string;
-  operators?: SubscriptionItem['operators'];
-  nodeTransform?: SubscriptionItem['nodeTransform'];
-  disabledNodes?: string[];
-  userInfo?: SubscriptionUserInfo | null;
-  lastError?: string | null;
-  lastUpdate?: string | null;
-  sortIndex?: number;
-  configVersion?: number;
-  createdAt?: string | null;
-  updatedAt?: string | null;
-  status?: string;
-  colorTag?: string | null;
-  remarks?: string;
-  latency?: number | null;
-  latencyMode?: string;
-  lastTestedAt?: string | null;
-  isUpdating?: boolean;
-  enableNodeCache?: boolean;
-  nodeCacheUpdatedAt?: string | null;
-  nodeCacheCount?: number | null;
-  excludeTraffic?: boolean;
-  targetProfileIds?: string[];
-  website?: string;
-  description?: string;
-  remark?: string;
-  note?: string;
-  customId?: string;
-  [key: string]: unknown;
-}
-
-export type StoreProfileConfig = ProfileConfig & {
-  desc?: string;
-  remark?: string;
-};
+export type { StoreProfileConfig, StoreResourceItem };
 
 export interface RuleTemplateItem {
   id?: string;
@@ -296,6 +246,15 @@ function persistAppDataToSessionCache(snapshot: AppDataSnapshot | null | undefin
   });
 }
 
+async function fetchNormalizedAppData(): Promise<AppDataSnapshot | null> {
+  const rawData = await fetchAppDataPayload();
+  const normalized = normalizeAppDataSnapshot(rawData);
+  if (normalized) {
+    persistAppDataToSessionCache(normalized);
+  }
+  return normalized;
+}
+
 function readSessionCachedAppData(): RawAppDataPayload | null {
   const cached: unknown = dataCache.get();
   return isPlainRecord(cached) ? (cached as RawAppDataPayload) : null;
@@ -385,17 +344,14 @@ export async function fetchAppDataWithQueryClient(
       const normalized = hydrateAppDataInQueryClient(queryClient, sessionCached);
       return { data: normalized, fromCache: true };
     }
-  } else if (queryClient) {
-    await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.appData });
   }
 
-  const rawData = await queryClient.fetchQuery({
+  const normalized = await queryClient.fetchQuery({
     queryKey: QUERY_KEYS.appData,
     staleTime: forceRefresh ? 0 : TIMING.CACHE_TTL_MS,
-    queryFn: fetchAppDataPayload,
+    queryFn: fetchNormalizedAppData,
   });
 
-  const normalized = hydrateAppDataInQueryClient(queryClient, rawData);
   return { data: normalized, fromCache: false };
 }
 
@@ -465,7 +421,15 @@ export async function fetchSettingsWithQueryClient(
     return { success: true, data };
   } catch (error: unknown) {
     if (isPlainRecord(error) && error.success === false && typeof error.error === 'string') {
-      return error as unknown as ApiFailureResult;
+      return {
+        success: false,
+        error: error.error,
+        errorType: typeof error.errorType === 'string' ? error.errorType : 'unknown',
+        ...(typeof error.message === 'string' ? { message: error.message } : {}),
+        ...(typeof error.status === 'number' || error.status === null ? { status: error.status } : {}),
+        ...(typeof error.code === 'string' ? { code: error.code } : {}),
+        ...('data' in error ? { data: error.data } : {}),
+      };
     }
     return {
       success: false,
@@ -560,7 +524,7 @@ export function useAppDataQuery(options: UseAppDataQueryOptions = {}) {
   return useQuery(
     {
       queryKey: QUERY_KEYS.appData,
-      queryFn: async () => normalizeAppDataSnapshot(await fetchAppDataPayload()),
+      queryFn: fetchNormalizedAppData,
       ...options,
     },
     queryClient,

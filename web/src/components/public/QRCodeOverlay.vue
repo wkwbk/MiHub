@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ComponentPublicInstance } from 'vue';
-import type { ProfileConfig } from '@/core/types.js';
+import type { PublicProfileItem } from '@/core/types.js';
 import { Download, X } from '@lucide/vue';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog/index.js';
 import { useI18n } from '@/i18n/index.js';
@@ -9,7 +9,7 @@ const { t } = useI18n();
 
 withDefaults(
   defineProps<{
-    profile: ProfileConfig;
+    profile: PublicProfileItem;
     isExpanded?: boolean;
   }>(),
   {

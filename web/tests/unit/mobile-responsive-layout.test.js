@@ -155,6 +155,7 @@ describe('mobile responsive layout regressions', () => {
       routingModal,
       customPage,
       portalCustomPage,
+      customPageEditorSection,
       basicSettings,
       advancedOptions,
     ] = await Promise.all([
@@ -165,6 +166,7 @@ describe('mobile responsive layout regressions', () => {
       readFile('src/components/agents/modals/RoutingProfileEditorModal.vue', 'utf8'),
       readFile('src/components/settings/sections/CustomPageSettings.vue', 'utf8'),
       readFile('src/components/settings/sections/PortalCustomPageSettings.vue', 'utf8'),
+      readFile('src/components/settings/sections/custom-page/CustomPageEditorSection.vue', 'utf8'),
       readFile('src/components/settings/sections/BasicSettings.vue', 'utf8'),
       readFile('src/components/modals/SubscriptionEditModal/AdvancedOptions.vue', 'utf8'),
     ]);
@@ -174,8 +176,9 @@ describe('mobile responsive layout regressions', () => {
     expect(tabsList).toContain('max-w-full overflow-x-auto no-scrollbar');
     expect(diagnosticsModal).toContain('w-full sm:w-48');
     expect(routingModal).toContain('max-h-64 overflow-auto');
-    expect(customPage).toContain('max-w-[calc(100vw-2rem)]');
-    expect(portalCustomPage).toContain('max-w-[calc(100vw-2rem)]');
+    expect(customPage).toContain('CustomPageEditorSection');
+    expect(portalCustomPage).toContain('CustomPageEditorSection');
+    expect(customPageEditorSection).toContain('max-w-[calc(100vw-2rem)]');
     expect(basicSettings).not.toContain('class="sm:w-56 shrink-0"');
     expect(basicSettings).toContain('w-full xl:w-56 shrink-0');
     expect(advancedOptions).toContain('flex-col sm:flex-row sm:items-center gap-2');

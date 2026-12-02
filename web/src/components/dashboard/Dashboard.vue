@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue';
-import type { Ref } from 'vue';
-import type { ManualNodeItem, ProfileConfig, SubscriptionItem } from '@/core/types.js';
+import type { ProfileConfig } from '@/core/types.js';
 import { FolderKanban, Layers, Server } from '@lucide/vue';
 import { formatBytes } from '@/core/utils/format-utils.js';
 import { getProfileShareIdentifier } from '@/core/domain/profile-link.js';
@@ -118,7 +117,7 @@ const handleOpenCopy = (profileId: string) => {
 };
 
 const {
-  subscriptions: rawSubscriptions,
+  subscriptions,
   subscriptionTags,
   activeTagFilters: subscriptionTagFilters,
   setTagFilters: setSubscriptionTagFilters,
@@ -150,10 +149,9 @@ const {
   restartAutoUpdate,
   reorderSubscriptions,
 } = useSubscriptions();
-const subscriptions = rawSubscriptions as unknown as Ref<SubscriptionItem[]>;
 
 const {
-  manualNodes: rawManualNodes,
+  manualNodes,
   manualNodesCurrentPage,
   manualNodesPerPage,
   manualNodesTotalPages,
@@ -198,7 +196,6 @@ const {
   pingAllNodes,
   sortNodesByLatency,
 } = useManualNodes();
-const manualNodes = rawManualNodes as unknown as Ref<ManualNodeItem[]>;
 
 watch(
   () => manualNodes.value.map((n) => `${n.id}:${n.url}`).join('|'),
@@ -220,7 +217,7 @@ const handleSearchTermUpdate = (val: string) => {
 };
 
 const {
-  profiles: rawProfiles,
+  profiles,
   profileTags,
   activeTagFilters: profileTagFilters,
   setTagFilters: setProfileTagFilters,
@@ -253,7 +250,6 @@ const {
   paginatedProfiles,
   changeProfilesPage,
 } = useProfiles();
-const profiles = rawProfiles as unknown as Ref<ProfileConfig[]>;
 
 const {
   showModal: showSubModal,

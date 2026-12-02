@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, type ComponentPublicInstance } from 'vue';
-import type { ProfileConfig } from '@/core/types.js';
+import type { PublicProfileItem } from '@/core/types.js';
 import ProfileCard from '@/components/public/ProfileCard.vue';
 import HeroProfileCard from '@/components/public/HeroProfileCard.vue';
 
 const props = withDefaults(
   defineProps<{
-    profiles?: ProfileConfig[];
+    profiles?: PublicProfileItem[];
     isQrExpanded: (id: string) => boolean;
     profileToken?: string;
   }>(),
@@ -17,12 +17,12 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
-  'quick-import': [profile: ProfileConfig];
-  'toggle-qr': [profile: ProfileConfig];
-  preview: [profile: ProfileConfig];
-  'copy-link': [profile: ProfileConfig];
-  'copy-short-link': [profile: ProfileConfig];
-  'download-qr': [profile: ProfileConfig];
+  'quick-import': [profile: PublicProfileItem];
+  'toggle-qr': [profile: PublicProfileItem];
+  preview: [profile: PublicProfileItem];
+  'copy-link': [profile: PublicProfileItem];
+  'copy-short-link': [profile: PublicProfileItem];
+  'download-qr': [profile: PublicProfileItem];
   'register-canvas': [id: string, el: Element | ComponentPublicInstance | null];
 }>();
 

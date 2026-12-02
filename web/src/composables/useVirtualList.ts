@@ -42,7 +42,10 @@ export function useVirtualList<T>({ items, itemHeight = 49, overscan = 8, thresh
 
   const handleScroll = (event?: Event): void => {
     const target = (event?.target as HTMLElement | null) || containerRef.value;
-    if (!target) return;
+    if (!target) {
+      scrollTop.value = 0;
+      return;
+    }
     scrollTop.value = target.scrollTop || 0;
   };
 

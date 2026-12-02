@@ -1,22 +1,18 @@
 import type { MaybeRefOrGetter } from 'vue';
 import { useQuery, type QueryClient } from '@tanstack/vue-query';
+import type { PublicProfileItem } from '@/core/types.js';
 import { api } from '@/lib/http.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { QUERY_KEYS, resolveComponentQueryClient } from '@/lib/query-client.js';
 
-interface PublicProfileSummary {
-  id: string;
-  name: string;
+interface PublicProfileSummary extends PublicProfileItem {
   description: string;
   tags: string[];
-  customId?: string;
   linkId: string;
   shareId: string;
   shortLink: string;
-  updatedAt?: string | null;
   subscriptionCount: number;
   manualNodeCount: number;
-  [key: string]: unknown;
 }
 
 interface PublicProfilesResponse {
