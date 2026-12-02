@@ -462,6 +462,10 @@ const executeReset = async () => {
                   v-if="isImageIcon(item)"
                   :alt="item.name"
                   :src="resolveIcon(item)"
+                  width="44"
+                  height="44"
+                  loading="lazy"
+                  decoding="async"
                   class="w-full h-full object-contain rounded-md p-1"
                 />
                 <span v-else>{{ item.icon || item.name?.slice(0, 1) || fallbackEmoji }}</span>

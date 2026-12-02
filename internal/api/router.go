@@ -125,6 +125,7 @@ func NewRouter(opts RouterOptions) *Router {
 	mux.HandleFunc("/api/system/error_report", rt.handleSystemErrorReport)
 	mux.HandleFunc("/api/github/release", rt.handleGithubRelease)
 	mux.HandleFunc("/api/appstore/release", rt.handleAppStoreRelease)
+	mux.HandleFunc("/api/releases/batch", rt.handleReleasesBatch)
 	mux.HandleFunc("/api/telegram/webhook", rt.handleTelegramWebhook)
 	mux.HandleFunc("/cron", rt.handleCronEndpoint)
 	mux.HandleFunc("/cron/", rt.handleCronEndpoint)

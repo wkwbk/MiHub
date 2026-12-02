@@ -22,6 +22,7 @@ vi.mock('@/lib/api.js', () => ({
   savePublicResource: vi.fn(async () => ({ success: true })),
   fetchAppStoreRelease: vi.fn(async () => ({})),
   fetchGithubLatestRelease: vi.fn(async () => ({})),
+  fetchReleasesBatch: vi.fn(async () => ({ github: {}, appstore: {} })),
 }));
 
 import { fetchPublicResource } from '@/lib/api.js';
@@ -40,7 +41,7 @@ describe('public and settings card layout & action consolidation', () => {
         publicClients: {
           enabled: true,
           items: [
-            { id: 'c1', name: 'Client A', description: 'Desc A', url: 'https://a.example', platforms: ['ios'], enabled: true },
+            { id: 'c1', name: 'Client A', icon: '/icons/clients/surge.webp', description: 'Desc A', url: 'https://a.example', platforms: ['ios'], enabled: true },
             { id: 'c2', name: 'Client B', description: 'Desc B', url: 'https://b.example', platforms: ['ios', 'android', 'windows', 'macos'], enabled: true },
           ],
         },
@@ -50,13 +51,19 @@ describe('public and settings card layout & action consolidation', () => {
     expect(clientsWrapper.find('.auto-rows-fr').exists()).toBe(true);
     expect(clientsWrapper.find('.flex.h-full.flex-col').exists()).toBe(true);
     expect(clientsWrapper.find('.mt-auto.border-t').exists()).toBe(true);
+    const clientImg = clientsWrapper.find('img');
+    expect(clientImg.exists()).toBe(true);
+    expect(clientImg.attributes('loading')).toBe('lazy');
+    expect(clientImg.attributes('decoding')).toBe('async');
+    expect(clientImg.attributes('width')).toBe('40');
+    expect(clientImg.attributes('height')).toBe('40');
 
     const coresWrapper = mount(PublicCoresSection, {
       props: {
         publicCores: {
           enabled: true,
           items: [
-            { id: 'core1', name: 'Core A', description: 'Desc A', url: 'https://github.com/a/a', category: 'mihomo', tags: ['a'], enabled: true },
+            { id: 'core1', name: 'Core A', icon: '/icons/cores/xray-core.webp', description: 'Desc A', url: 'https://github.com/a/a', category: 'mihomo', tags: ['a'], enabled: true },
           ],
         },
       },
@@ -65,13 +72,19 @@ describe('public and settings card layout & action consolidation', () => {
     expect(coresWrapper.find('.auto-rows-fr').exists()).toBe(true);
     expect(coresWrapper.find('.flex.h-full.flex-col').exists()).toBe(true);
     expect(coresWrapper.find('.mt-auto.border-t').exists()).toBe(true);
+    const coreImg = coresWrapper.find('img');
+    expect(coreImg.exists()).toBe(true);
+    expect(coreImg.attributes('loading')).toBe('lazy');
+    expect(coreImg.attributes('decoding')).toBe('async');
+    expect(coreImg.attributes('width')).toBe('40');
+    expect(coreImg.attributes('height')).toBe('40');
 
     const linksWrapper = mount(PublicLinksSection, {
       props: {
         publicLinks: {
           enabled: true,
           items: [
-            { id: 'l1', name: 'Link A', description: 'Desc A', url: 'https://l.example', category: 'tool', enabled: true },
+            { id: 'l1', name: 'Link A', icon: '/icons/links/fast-com.webp', description: 'Desc A', url: 'https://l.example', category: 'tool', enabled: true },
           ],
         },
       },
@@ -80,6 +93,12 @@ describe('public and settings card layout & action consolidation', () => {
     expect(linksWrapper.find('.auto-rows-fr').exists()).toBe(true);
     expect(linksWrapper.find('.flex.h-full.flex-col').exists()).toBe(true);
     expect(linksWrapper.find('.mt-auto.border-t').exists()).toBe(true);
+    const linkImg = linksWrapper.find('img');
+    expect(linkImg.exists()).toBe(true);
+    expect(linkImg.attributes('loading')).toBe('lazy');
+    expect(linkImg.attributes('decoding')).toBe('async');
+    expect(linkImg.attributes('width')).toBe('40');
+    expect(linkImg.attributes('height')).toBe('40');
 
     const resourceWrapper = mount(ResourceCollectionCard, {
       props: {

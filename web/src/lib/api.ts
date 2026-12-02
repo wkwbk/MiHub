@@ -149,7 +149,26 @@ export interface FetchExternalApiResponse {
 export interface ReleaseMetaResponse {
   tag_name?: string;
   published_at?: string;
+  html_url?: string;
+  name?: string;
+  rate_limited?: boolean;
+  not_found?: boolean;
   [key: string]: unknown;
+}
+
+export interface AppStoreBatchQuery {
+  id: string;
+  country?: string;
+}
+
+export interface ReleasesBatchPayload {
+  repos?: string[];
+  appStoreIds?: AppStoreBatchQuery[];
+}
+
+export interface ReleasesBatchResponse {
+  github?: Record<string, ReleaseMetaResponse>;
+  appstore?: Record<string, ReleaseMetaResponse>;
 }
 
 function isApiErrorInstance(error: unknown): error is APIError {
@@ -494,6 +513,16 @@ export async function fetchAppStoreRelease(
     );
   } catch (error) {
     return handleApiError(error, 'fetchAppStoreRelease');
+  }
+}
+
+export async function fetchReleasesBatch(
+  payload: ReleasesBatchPayload,
+): Promise<ReleasesBatchResponse | ApiFailureResult> {
+  try {
+    return await api.post<ReleasesBatchResponse>(API_ENDPOINTS.RELEASES_BATCH, payload);
+  } catch (error) {
+    return handleApiError(error, 'fetchReleasesBatch');
   }
 }
 

@@ -13,7 +13,7 @@ import type { PublicLinksConfig } from '@/core/domain/default-public-links.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { hasStoredLocale, useI18n } from '@/i18n/index.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
-import { fetchPublicResource } from '@/lib/api.js';
+import { fetchPublicResource, fetchReleasesBatch } from '@/lib/api.js';
 import { downloadDataUrlFile } from '@/utils/import-file.js';
 import { usePublicProfilesQuery } from '@/queries/usePublicProfilesQuery.js';
 import ProfileGrid from '@/components/public/ProfileGrid.vue';
@@ -22,6 +22,12 @@ import PublicCoresSection from '@/components/public/PublicCoresSection.vue';
 import PublicLinksSection from '@/components/public/PublicLinksSection.vue';
 import { AlertTriangle } from '@lucide/vue';
 import { normalizePublicClientsConfig } from '@/core/domain/default-public-clients.js';
+import { normalizePublicCoresConfig } from '@/core/domain/default-public-cores.js';
+import {
+  collectPublicReleaseQueries,
+  mergeBatchReleaseResponse,
+  type PublicReleasesMap,
+} from '@/core/domain/public-release.js';
 import { getProfileShareIdentifier } from '@/core/domain/profile-link.js';
 import { parseCustomPageSource } from '@/utils/custom-page-source.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
@@ -199,6 +205,84 @@ const publicLinks = ref<PublicLinksConfig | Record<string, unknown>>({});
 const publicClientsLoaded = ref(false);
 const publicCoresLoaded = ref(false);
 const publicLinksLoaded = ref(false);
+const publicReleases = ref<PublicReleasesMap>({});
+const fetchedReleaseKeys = new Set<string>();
+let releaseIdleId: number | null = null;
+let releaseTimerId: ReturnType<typeof setTimeout> | null = null;
+
+const cancelPendingReleasesBatch = () => {
+  if (releaseIdleId !== null && typeof window !== 'undefined' && 'cancelIdleCallback' in window) {
+    window.cancelIdleCallback(releaseIdleId);
+    releaseIdleId = null;
+  }
+  if (releaseTimerId !== null) {
+    clearTimeout(releaseTimerId);
+    releaseTimerId = null;
+  }
+};
+
+const fetchCombinedPublicReleases = async () => {
+  const clientsCfg = normalizePublicClientsConfig(publicClients.value);
+  const coresCfg = normalizePublicCoresConfig(publicCores.value);
+  const enabledClients = clientsCfg.enabled
+    ? (clientsCfg.items || []).filter((item) => item.enabled !== false)
+    : [];
+  const enabledCores = coresCfg.enabled
+    ? (coresCfg.items || []).filter((item) => item.enabled !== false)
+    : [];
+
+  const { repos, appStoreIds, keys } = collectPublicReleaseQueries(enabledClients, enabledCores, fetchedReleaseKeys);
+  if (repos.length === 0 && appStoreIds.length === 0) return;
+  keys.forEach((key) => fetchedReleaseKeys.add(key));
+
+  try {
+    const data = await fetchReleasesBatch({ repos, appStoreIds });
+    if (data && !('errorType' in data)) {
+      publicReleases.value = mergeBatchReleaseResponse(publicReleases.value, data);
+    }
+  } catch (e: unknown) {
+    console.warn('Failed to fetch combined public releases batch', e);
+  }
+};
+
+watch(
+  [
+    publicClientsLoaded,
+    publicCoresLoaded,
+    () => customPageConfig.value.enabled,
+    () => error.value,
+    () => isInitialLoading.value,
+    publicClients,
+    publicCores,
+  ],
+  () => {
+    if (
+      !publicClientsLoaded.value ||
+      !publicCoresLoaded.value ||
+      isInitialLoading.value ||
+      error.value ||
+      customPageConfig.value.enabled === true
+    ) {
+      return;
+    }
+    cancelPendingReleasesBatch();
+    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+      releaseIdleId = window.requestIdleCallback(
+        () => {
+          releaseIdleId = null;
+          void fetchCombinedPublicReleases();
+        },
+        { timeout: 1500 },
+      );
+    } else {
+      releaseTimerId = setTimeout(() => {
+        releaseTimerId = null;
+        void fetchCombinedPublicReleases();
+      }, 200);
+    }
+  },
+  { immediate: true },
+);
 
 const enabledClientsForImport = computed(() => {
   if (!publicClientsLoaded.value) return [];
@@ -362,6 +446,7 @@ watch(
 );
 
 onUnmounted(() => {
+  cancelPendingReleasesBatch();
   if (typeof window !== 'undefined') {
     window.removeEventListener('open-guestbook', handleGuestbookEvent);
   }
@@ -571,6 +656,7 @@ onUnmounted(() => {
           :format-release-updated-label="formatReleaseUpdatedLabel"
           :format-release-updated-title="formatReleaseUpdatedTitle"
           :public-clients="publicClients"
+          :releases="publicReleases"
         />
 
         <PublicCoresSection
@@ -578,6 +664,7 @@ onUnmounted(() => {
           :format-release-updated-label="formatReleaseUpdatedLabel"
           :format-release-updated-title="formatReleaseUpdatedTitle"
           :public-cores="publicCores"
+          :releases="publicReleases"
         />
 
         <PublicLinksSection v-if="!error && publicLinksLoaded" :public-links="publicLinks" />

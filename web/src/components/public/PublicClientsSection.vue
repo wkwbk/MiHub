@@ -1,8 +1,14 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
 import { ArrowRight } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
-import { fetchAppStoreRelease, fetchGithubLatestRelease } from '@/lib/api.js';
+import { fetchReleasesBatch } from '@/lib/api.js';
+import {
+  collectPublicReleaseQueries,
+  getClientReleaseKey,
+  mergeBatchReleaseResponse,
+  type PublicReleasesMap,
+} from '@/core/domain/public-release.js';
 import {
   CLIENT_PLATFORM_ORDER,
   CLIENT_PLATFORMS,
@@ -16,19 +22,16 @@ interface PublicClientEntry extends PublicClientItem {
   publishedAt?: string;
 }
 
-interface ClientReleaseMeta {
-  version: string;
-  publishedAt: string;
-}
-
 const props = withDefaults(
   defineProps<{
     publicClients?: PublicClientsConfig | PublicClientItem[] | Record<string, unknown>;
+    releases?: PublicReleasesMap;
     formatReleaseUpdatedLabel?: (publishedAt?: string | number | Date | null) => string;
     formatReleaseUpdatedTitle?: (publishedAt?: string | number | Date | null) => string;
   }>(),
   {
     publicClients: () => ({}),
+    releases: undefined,
     formatReleaseUpdatedLabel: () => '',
     formatReleaseUpdatedTitle: () => '',
   },
@@ -73,69 +76,28 @@ const displayedClients = computed(() => {
   );
 });
 
-const extractAppStoreInfo = (rawUrl?: string | null): { id: string; country: string } | null => {
-  if (!rawUrl) return null;
+const localReleases = ref<PublicReleasesMap>({});
+const fetchedClientKeys = new Set<string>();
+const effectiveReleases = computed<PublicReleasesMap>(() => props.releases ?? localReleases.value);
+
+const fetchClientReleases = async (clients: PublicClientEntry[] = []): Promise<void> => {
+  const { repos, appStoreIds, keys } = collectPublicReleaseQueries(clients, [], fetchedClientKeys);
+  if (keys.length === 0) return;
+  keys.forEach((key) => fetchedClientKeys.add(key));
+
   try {
-    const parsed = new URL(rawUrl);
-    if (parsed.hostname !== 'apps.apple.com' && parsed.hostname !== 'itunes.apple.com') {
-      return null;
+    const data = await fetchReleasesBatch({ repos, appStoreIds });
+    if (data && !('errorType' in data)) {
+      localReleases.value = mergeBatchReleaseResponse(localReleases.value, data);
     }
-    const idMatch = parsed.pathname.match(/\/id(\d+)/i);
-    if (!idMatch) return null;
-    const countryMatch = parsed.pathname.match(/^\/([a-z]{2})\//i);
-    return {
-      id: idMatch[1],
-      country: countryMatch ? countryMatch[1].toLowerCase() : 'us',
-    };
-  } catch {
-    return null;
+  } catch (e: unknown) {
+    console.warn('Failed to fetch client releases batch', e);
   }
 };
 
-const clientReleases = ref<Record<string, ClientReleaseMeta>>({});
-const fetchedClientKeys = new Set<string>();
-
-const getReleaseKey = (client: Partial<PublicClientEntry> | null | undefined): string => {
-  if (client?.repo) return `gh:${client.repo}`;
-  const appStore = extractAppStoreInfo(client?.url);
-  if (appStore) return `as:${appStore.country}:${appStore.id}`;
-  return '';
-};
-
-const fetchClientReleases = async (clients: PublicClientEntry[] = []): Promise<void> => {
-  clients.forEach(async (client) => {
-    const key = getReleaseKey(client);
-    if (!key || fetchedClientKeys.has(key)) return;
-    fetchedClientKeys.add(key);
-
-    try {
-      let data: Awaited<ReturnType<typeof fetchGithubLatestRelease>>;
-      if (client.repo) {
-        data = await fetchGithubLatestRelease(client.repo);
-      } else {
-        const appStore = extractAppStoreInfo(client.url);
-        if (!appStore) return;
-        data = await fetchAppStoreRelease(appStore.id, appStore.country);
-      }
-
-      if (data && !('errorType' in data) && (data.tag_name || data.published_at)) {
-        clientReleases.value = {
-          ...clientReleases.value,
-          [key]: {
-            version: data.tag_name || '',
-            publishedAt: data.published_at || '',
-          },
-        };
-      }
-    } catch (e: unknown) {
-      console.warn(`Failed to fetch version for ${client.name}`, e);
-    }
-  });
-};
-
 const getClientVersionLabel = (client: PublicClientEntry): string => {
-  const key = getReleaseKey(client);
-  const fetchedVersion = key ? clientReleases.value[key]?.version : '';
+  const key = getClientReleaseKey(client);
+  const fetchedVersion = key ? effectiveReleases.value[key]?.version : '';
   if (fetchedVersion) return fetchedVersion;
   if (client.version) return client.version;
   if (!client.repo && client.platforms?.includes('ios')) return t('publicProfiles.appStoreVersion');
@@ -143,30 +105,54 @@ const getClientVersionLabel = (client: PublicClientEntry): string => {
 };
 
 const getClientUpdatedLabel = (client: PublicClientEntry): string => {
-  const key = getReleaseKey(client);
-  const publishedAt = (key && clientReleases.value[key]?.publishedAt) || client?.publishedAt;
+  const key = getClientReleaseKey(client);
+  const publishedAt = (key && effectiveReleases.value[key]?.publishedAt) || client?.publishedAt;
   return props.formatReleaseUpdatedLabel(publishedAt);
 };
 
 const getClientUpdatedTitle = (client: PublicClientEntry): string => {
-  const key = getReleaseKey(client);
-  const publishedAt = (key && clientReleases.value[key]?.publishedAt) || client?.publishedAt;
+  const key = getClientReleaseKey(client);
+  const publishedAt = (key && effectiveReleases.value[key]?.publishedAt) || client?.publishedAt;
   return props.formatReleaseUpdatedTitle(publishedAt);
+};
+
+let pendingIdleId: number | null = null;
+let pendingTimerId: ReturnType<typeof setTimeout> | null = null;
+
+const cancelPendingReleaseFetch = (): void => {
+  if (pendingIdleId !== null && typeof window !== 'undefined' && 'cancelIdleCallback' in window) {
+    window.cancelIdleCallback(pendingIdleId);
+    pendingIdleId = null;
+  }
+  if (pendingTimerId !== null) {
+    clearTimeout(pendingTimerId);
+    pendingTimerId = null;
+  }
 };
 
 watch(
   enabledPublicClients,
   (clients) => {
-    if (clients.length > 0) {
-      if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
-        window.requestIdleCallback(() => fetchClientReleases(clients), { timeout: 1500 });
-      } else {
-        setTimeout(() => fetchClientReleases(clients), 200);
-      }
+    if (props.releases !== undefined || clients.length === 0) return;
+    cancelPendingReleaseFetch();
+    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+      pendingIdleId = window.requestIdleCallback(() => {
+        pendingIdleId = null;
+        void fetchClientReleases(clients);
+      }, { timeout: 1500 });
+    } else {
+      pendingTimerId = setTimeout(() => {
+        pendingTimerId = null;
+        void fetchClientReleases(clients);
+      }, 200);
     }
   },
   { immediate: true },
 );
+
+onUnmounted(() => {
+  cancelPendingReleaseFetch();
+});
 </script>
 
 <template>
@@ -222,6 +208,8 @@ watch(
                 "
                 :alt="client.name"
                 :src="resolvePublicClientIcon(client)"
+                width="40"
+                height="40"
                 loading="lazy"
                 decoding="async"
                 class="w-full h-full object-contain rounded-md p-1"

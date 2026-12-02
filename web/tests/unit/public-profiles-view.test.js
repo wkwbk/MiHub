@@ -42,6 +42,8 @@ describe('PublicProfilesView hero loading state', () => {
     setActivePinia(pinia);
     appQueryClient.clear();
     api.get.mockReset();
+    api.post.mockReset();
+    api.post.mockResolvedValue({ github: {}, appstore: {} });
     api.get.mockImplementation((url) => {
       if (url === '/api/clients') {
         return Promise.resolve({ success: true, data: [] });
@@ -571,5 +573,134 @@ describe('PublicProfilesView hero loading state', () => {
 
     expect(wrapper.text()).toContain('Shadowrocket');
     expect(wrapper.text()).not.toContain('v2rayN');
+  });
+
+  it('batches and deduplicates client and core release checks into a single POST /api/releases/batch request', async () => {
+    vi.useFakeTimers();
+    localStorage.clear();
+
+    try {
+      api.get.mockImplementation((url) => {
+        if (url === '/api/public/profiles') {
+          return Promise.resolve({
+            success: true,
+            data: [{ id: '1', name: 'Demo', enabled: true }],
+            config: { defaultLocale: 'zh-CN' },
+          });
+        }
+        if (url === '/api/clients') {
+          return Promise.resolve({
+            success: true,
+            data: {
+              enabled: true,
+              items: [
+                {
+                  id: 'sing-box',
+                  name: 'sing-box',
+                  icon: '/icons/clients/singbox.webp',
+                  description: 'Official sing-box client',
+                  platforms: ['windows'],
+                  url: 'https://github.com/SagerNet/sing-box/releases',
+                  repo: 'SagerNet/sing-box',
+                  enabled: true,
+                },
+                {
+                  id: 'shadowrocket',
+                  name: 'Shadowrocket',
+                  icon: '/icons/clients/shadowrocket.webp',
+                  description: 'iOS client',
+                  platforms: ['ios'],
+                  url: 'https://apps.apple.com/us/app/shadowrocket/id932747118',
+                  repo: null,
+                  enabled: true,
+                },
+              ],
+            },
+          });
+        }
+        if (url === '/api/public_cores') {
+          return Promise.resolve({
+            success: true,
+            data: {
+              enabled: true,
+              items: [
+                {
+                  id: 'sing-box-core',
+                  name: 'sing-box Core',
+                  category: 'multipurpose',
+                  tags: ['TUN'],
+                  description: 'Universal proxy platform',
+                  url: 'https://github.com/SagerNet/sing-box/releases',
+                  icon: '/icons/cores/sing-box.svg',
+                  enabled: true,
+                },
+                {
+                  id: 'xray-core',
+                  name: 'Xray-core',
+                  category: 'multipurpose',
+                  tags: ['VLESS'],
+                  description: 'Xray proxy core',
+                  url: 'https://github.com/XTLS/Xray-core/releases',
+                  icon: '/icons/cores/xray-core.webp',
+                  enabled: true,
+                },
+              ],
+            },
+          });
+        }
+        return Promise.resolve({ success: true, data: [] });
+      });
+
+      api.post.mockImplementation((url) => {
+        if (url === '/api/releases/batch') {
+          return Promise.resolve({
+            github: {
+              'SagerNet/sing-box': { tag_name: 'v1.11.0', published_at: '2026-01-01T00:00:00Z' },
+              'XTLS/Xray-core': { tag_name: 'v25.1.1', published_at: '2026-01-02T00:00:00Z' },
+            },
+            appstore: {
+              'us:932747118': { tag_name: '2.2.58', published_at: '2026-01-03T00:00:00Z' },
+            },
+          });
+        }
+        return Promise.resolve({});
+      });
+
+      wrapper = mount(PublicProfilesView, {
+        global: {
+          plugins: [pinia],
+          stubs: {
+            ProfileGrid: true,
+            BaseIcon: true,
+            AnnouncementCard: true,
+            GuestbookModal: true,
+            QuickImportModal: true,
+            NodePreviewModal: true,
+          },
+        },
+      });
+
+      await flushPromises();
+      await vi.dynamicImportSettled();
+      await vi.advanceTimersByTimeAsync(1600);
+      await flushPromises();
+
+      const batchCalls = api.post.mock.calls.filter(([url]) => url === '/api/releases/batch');
+      expect(batchCalls).toHaveLength(1);
+      expect(batchCalls[0][1]).toEqual({
+        repos: ['SagerNet/sing-box', 'XTLS/Xray-core'],
+        appStoreIds: [{ id: '932747118', country: 'us' }],
+      });
+      const individualReleaseGets = api.get.mock.calls.filter(
+        ([url]) => url.includes('/api/github/release') || url.includes('/api/appstore/release'),
+      );
+      expect(individualReleaseGets).toHaveLength(0);
+
+      expect(wrapper.text()).toContain('v1.11.0');
+      expect(wrapper.text()).toContain('v25.1.1');
+      expect(wrapper.text()).toContain('2.2.58');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

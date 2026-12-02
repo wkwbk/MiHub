@@ -217,4 +217,56 @@ test.describe('MiHub Core E2E Workflows', () => {
     expect(outboundTagsText).toContain('Manual-HK-Edge');
     expect(outboundTagsText).not.toContain('JP-Trial-官网');
   });
+
+  test('5. /explore batches release checks into 1 POST and serves WebP icons with legacy fallback & cache headers', async ({
+    page,
+    request,
+  }) => {
+    const batchRequests = [];
+    const legacyReleaseRequests = [];
+    await page.route('**/api/releases/batch', async (route) => {
+      const payload = route.request().postDataJSON();
+      batchRequests.push(payload);
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          github: {
+            'SagerNet/sing-box': { tag_name: 'v1.11.4', published_at: '2026-01-01T00:00:00Z' },
+          },
+          appstore: {
+            'us:932747118': { tag_name: '2.2.59', published_at: '2026-01-02T00:00:00Z' },
+          },
+        }),
+      });
+    });
+    await page.route('**/api/github/release*', async (route) => {
+      legacyReleaseRequests.push(route.request().url());
+      await route.continue();
+    });
+    await page.route('**/api/appstore/release*', async (route) => {
+      legacyReleaseRequests.push(route.request().url());
+      await route.continue();
+    });
+
+    await page.goto('/explore');
+    await expect(page.getByText('v1.11.4').first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText('2.2.59').first()).toBeVisible();
+
+    expect(batchRequests).toHaveLength(1);
+    expect(legacyReleaseRequests).toHaveLength(0);
+    const repos = batchRequests[0]?.repos || [];
+    expect(repos.filter((r) => r === 'SagerNet/sing-box')).toHaveLength(1);
+
+    // Verify WebP icon + legacy .png fallback + Cache-Control header directly against Go backend
+    const webpRes = await request.get('/icons/clients/surge.webp');
+    expect(webpRes.status()).toBe(200);
+    expect(webpRes.headers()['content-type']).toBe('image/webp');
+    expect(webpRes.headers()['cache-control']).toContain('public, max-age=604800');
+
+    const legacyRes = await request.get('/icons/clients/surge.png');
+    expect(legacyRes.status()).toBe(200);
+    expect(legacyRes.headers()['content-type']).toBe('image/webp');
+    expect(legacyRes.headers()['cache-control']).toContain('public, max-age=604800');
+  });
 });

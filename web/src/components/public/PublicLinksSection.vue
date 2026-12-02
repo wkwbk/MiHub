@@ -107,6 +107,8 @@ const getLinkHostname = (rawUrl: string): string => {
                 "
                 :alt="link.name"
                 :src="resolvePublicLinkIcon(link)"
+                width="40"
+                height="40"
                 loading="lazy"
                 decoding="async"
                 class="w-full h-full object-contain rounded-md p-1"

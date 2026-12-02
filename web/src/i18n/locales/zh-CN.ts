@@ -1021,7 +1021,7 @@ export default {
     urlPlaceholder: 'https://github.com/...',
     descriptionLabel: '简介描述',
     descriptionPlaceholder: '简短介绍该内核支持的协议或核心特性...',
-    iconPlaceholder: '/icons/cores/xray-core.png 或 https://...',
+    iconPlaceholder: '/icons/cores/xray-core.webp 或 https://...',
     nameRequired: '请输入内核名称',
     urlRequired: '请输入内核链接',
     invalidUrl: '请输入有效的 http:// 或 https:// 链接',

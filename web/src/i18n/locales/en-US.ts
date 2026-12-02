@@ -1028,7 +1028,7 @@ export default {
     urlPlaceholder: 'https://github.com/...',
     descriptionLabel: 'Description',
     descriptionPlaceholder: 'Briefly describe this proxy core...',
-    iconPlaceholder: '/icons/cores/xray-core.png or https://...',
+    iconPlaceholder: '/icons/cores/xray-core.webp or https://...',
     nameRequired: 'Please enter a core name',
     urlRequired: 'Please enter a URL',
     invalidUrl: 'Please enter a valid http:// or https:// URL',

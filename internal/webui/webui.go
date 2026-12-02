@@ -84,6 +84,19 @@ func NewHandler(staticFS fs.FS, devProxyURL string) http.Handler {
 			return
 		}
 
+		// Legacy DB entries may still reference .png/.jpg/.jpeg under /icons/ after WebP migration.
+		if strings.HasPrefix(cleanPath, "/icons/") {
+			rawExt := path.Ext(relPath)
+			switch strings.ToLower(rawExt) {
+			case ".png", ".jpg", ".jpeg":
+				webpRel := strings.TrimSuffix(relPath, rawExt) + ".webp"
+				webpClean := strings.TrimSuffix(cleanPath, rawExt) + ".webp"
+				if serveFileIfExists(w, r, staticFS, webpRel, webpClean, &gzipCache) {
+					return
+				}
+			}
+		}
+
 		// Do not SPA-fallback missing files with extensions (e.g. /assets/missing.js or /favicon.ico).
 		if path.Ext(cleanPath) != "" {
 			http.NotFound(w, r)
@@ -231,10 +244,13 @@ func getOrCompressGzip(staticFS fs.FS, relPath string, info fs.FileInfo, gzipCac
 }
 
 func contentTypeForExt(ext string) string {
-	if ct := mime.TypeByExtension(ext); ct != "" {
-		return ct
-	}
 	switch ext {
+	case ".webp":
+		return "image/webp"
+	case ".png":
+		return "image/png"
+	case ".jpg", ".jpeg":
+		return "image/jpeg"
 	case ".js", ".mjs":
 		return "application/javascript; charset=utf-8"
 	case ".css":
@@ -243,9 +259,11 @@ func contentTypeForExt(ext string) string {
 		return "image/svg+xml"
 	case ".json":
 		return "application/json; charset=utf-8"
-	default:
-		return ""
 	}
+	if ct := mime.TypeByExtension(ext); ct != "" {
+		return ct
+	}
+	return ""
 }
 
 func isCompressibleExt(ext string) bool {

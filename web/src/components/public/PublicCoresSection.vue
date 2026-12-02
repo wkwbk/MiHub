@@ -1,8 +1,14 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
 import { ArrowRight } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
-import { fetchGithubLatestRelease } from '@/lib/api.js';
+import { fetchReleasesBatch } from '@/lib/api.js';
+import {
+  collectPublicReleaseQueries,
+  getCoreReleaseKey,
+  mergeBatchReleaseResponse,
+  type PublicReleasesMap,
+} from '@/core/domain/public-release.js';
 import {
   normalizePublicCoresConfig,
   PUBLIC_CORE_CATEGORIES,
@@ -15,19 +21,16 @@ interface PublicCoreEntry extends PublicCoreItem {
   repo?: string;
 }
 
-interface CoreReleaseMeta {
-  version: string;
-  publishedAt: string;
-}
-
 const props = withDefaults(
   defineProps<{
     publicCores?: PublicCoresConfig | Record<string, unknown>;
+    releases?: PublicReleasesMap;
     formatReleaseUpdatedLabel?: (publishedAt?: string | number | Date | null) => string;
     formatReleaseUpdatedTitle?: (publishedAt?: string | number | Date | null) => string;
   }>(),
   {
     publicCores: () => ({}),
+    releases: undefined,
     formatReleaseUpdatedLabel: () => '',
     formatReleaseUpdatedTitle: () => '',
   },
@@ -68,81 +71,78 @@ const getLinkHostname = (rawUrl: string): string => {
   }
 };
 
-const extractGithubRepo = (item: Partial<PublicCoreEntry> | null | undefined): string | null => {
-  if (item?.repo && /^[\w\-.]+\/[\w\-.]+$/.test(item.repo)) {
-    return item.repo;
-  }
-  if (!item?.url) return null;
-  try {
-    const parsed = new URL(item.url);
-    if (parsed.hostname !== 'github.com' && parsed.hostname !== 'www.github.com') {
-      return null;
-    }
-    const parts = parsed.pathname.split('/').filter(Boolean);
-    if (parts.length < 2) return null;
-    const owner = parts[0];
-    const repo = parts[1].replace(/\.git$/i, '');
-    const slug = `${owner}/${repo}`;
-    return /^[\w\-.]+\/[\w\-.]+$/.test(slug) ? slug : null;
-  } catch {
-    return null;
-  }
-};
-
-const coreReleases = ref<Record<string, CoreReleaseMeta>>({});
-const fetchedCoreRepos = new Set<string>();
+const localReleases = ref<PublicReleasesMap>({});
+const fetchedCoreKeys = new Set<string>();
+const effectiveReleases = computed<PublicReleasesMap>(() => props.releases ?? localReleases.value);
 
 const fetchCoreReleases = async (cores: PublicCoreEntry[] = []): Promise<void> => {
-  cores.forEach(async (core) => {
-    const repo = extractGithubRepo(core);
-    if (!repo || fetchedCoreRepos.has(repo)) return;
-    fetchedCoreRepos.add(repo);
-    try {
-      const data = await fetchGithubLatestRelease(repo);
-      if (data && !('errorType' in data) && (data.tag_name || data.published_at)) {
-        coreReleases.value = {
-          ...coreReleases.value,
-          [repo]: {
-            version: data.tag_name || '',
-            publishedAt: data.published_at || '',
-          },
-        };
-      }
-    } catch (e: unknown) {
-      console.warn(`Failed to fetch release info for ${core.name}`, e);
+  const { repos, keys } = collectPublicReleaseQueries([], cores, fetchedCoreKeys);
+  if (repos.length === 0) return;
+  keys.forEach((key) => fetchedCoreKeys.add(key));
+
+  try {
+    const data = await fetchReleasesBatch({ repos });
+    if (data && !('errorType' in data)) {
+      localReleases.value = mergeBatchReleaseResponse(localReleases.value, data);
     }
-  });
+  } catch (e: unknown) {
+    console.warn('Failed to fetch core releases batch', e);
+  }
 };
 
 const getCoreVersionLabel = (core: PublicCoreEntry): string => {
-  const repo = extractGithubRepo(core);
-  const version = repo ? coreReleases.value[repo]?.version : '';
+  const key = getCoreReleaseKey(core);
+  const version = key ? effectiveReleases.value[key]?.version : '';
   return version || getLinkHostname(core.url);
 };
 
 const getCoreUpdatedLabel = (core: PublicCoreEntry): string => {
-  const repo = extractGithubRepo(core);
-  return repo ? props.formatReleaseUpdatedLabel(coreReleases.value[repo]?.publishedAt) : '';
+  const key = getCoreReleaseKey(core);
+  return key ? props.formatReleaseUpdatedLabel(effectiveReleases.value[key]?.publishedAt) : '';
 };
 
 const getCoreUpdatedTitle = (core: PublicCoreEntry): string => {
-  const repo = extractGithubRepo(core);
-  return repo ? props.formatReleaseUpdatedTitle(coreReleases.value[repo]?.publishedAt) : '';
+  const key = getCoreReleaseKey(core);
+  return key ? props.formatReleaseUpdatedTitle(effectiveReleases.value[key]?.publishedAt) : '';
+};
+
+let pendingIdleId: number | null = null;
+let pendingTimerId: ReturnType<typeof setTimeout> | null = null;
+
+const cancelPendingReleaseFetch = (): void => {
+  if (pendingIdleId !== null && typeof window !== 'undefined' && 'cancelIdleCallback' in window) {
+    window.cancelIdleCallback(pendingIdleId);
+    pendingIdleId = null;
+  }
+  if (pendingTimerId !== null) {
+    clearTimeout(pendingTimerId);
+    pendingTimerId = null;
+  }
 };
 
 watch(
   enabledPublicCores,
   (cores) => {
-    if (cores.length > 0) {
-      if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
-        window.requestIdleCallback(() => fetchCoreReleases(cores), { timeout: 2000 });
-      } else {
-        setTimeout(() => fetchCoreReleases(cores), 300);
-      }
+    if (props.releases !== undefined || cores.length === 0) return;
+    cancelPendingReleaseFetch();
+    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+      pendingIdleId = window.requestIdleCallback(() => {
+        pendingIdleId = null;
+        void fetchCoreReleases(cores);
+      }, { timeout: 2000 });
+    } else {
+      pendingTimerId = setTimeout(() => {
+        pendingTimerId = null;
+        void fetchCoreReleases(cores);
+      }, 300);
     }
   },
   { immediate: true },
 );
+
+onUnmounted(() => {
+  cancelPendingReleaseFetch();
+});
 </script>
 
 <template>
@@ -198,6 +198,8 @@ watch(
                 "
                 :alt="core.name"
                 :src="resolvePublicCoreIcon(core)"
+                width="40"
+                height="40"
                 loading="lazy"
                 decoding="async"
                 class="w-full h-full object-contain rounded-md p-1"

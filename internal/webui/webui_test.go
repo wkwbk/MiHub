@@ -218,3 +218,57 @@ func TestWebUIPrecompressedGzAndCacheHeaders(t *testing.T) {
 		}
 	})
 }
+
+func TestWebUIIconsWebpCacheAndLegacyFallback(t *testing.T) {
+	now := time.Unix(1700000000, 0)
+	webpBody := []byte("RIFF\x00\x00\x00\x00WEBP")
+
+	staticFS := fstest.MapFS{
+		"index.html":              {Data: []byte("<!doctype html><html></html>"), ModTime: now},
+		"icons/clients/surge.webp": {Data: webpBody, ModTime: now},
+		"icons/clients/stash.webp": {Data: webpBody, ModTime: now},
+	}
+
+	handler := NewHandler(staticFS, "")
+
+	for _, tc := range []struct {
+		name string
+		path string
+	}{
+		{name: "direct_webp", path: "/icons/clients/surge.webp"},
+		{name: "legacy_png_fallback", path: "/icons/clients/surge.png"},
+		{name: "legacy_jpg_fallback", path: "/icons/clients/stash.jpg"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+			req.Header.Set("Accept-Encoding", "gzip")
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("GET %s status = %d, want 200", tc.path, rec.Code)
+			}
+			if ct := rec.Header().Get("Content-Type"); ct != "image/webp" {
+				t.Fatalf("GET %s Content-Type = %q, want image/webp", tc.path, ct)
+			}
+			if cc := rec.Header().Get("Cache-Control"); !strings.Contains(cc, "public, max-age=604800") {
+				t.Fatalf("GET %s Cache-Control = %q, want contains public, max-age=604800", tc.path, cc)
+			}
+			if ce := rec.Header().Get("Content-Encoding"); ce != "" {
+				t.Fatalf("GET %s unexpected Content-Encoding = %q", tc.path, ce)
+			}
+			if !bytes.Equal(rec.Body.Bytes(), webpBody) {
+				t.Fatalf("GET %s body mismatch", tc.path)
+			}
+		})
+	}
+
+	t.Run("non_icons_missing_png_returns_404", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/missing.png", nil)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("GET /missing.png status = %d, want 404", rec.Code)
+		}
+	})
+}

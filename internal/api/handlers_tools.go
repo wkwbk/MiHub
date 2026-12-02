@@ -274,74 +274,60 @@ func (rt *Router) handleSubconverterConfig(w http.ResponseWriter, r *http.Reques
 	_, _ = w.Write([]byte(ini))
 }
 
-// 2. ALL /api/github/release (public)
-func (rt *Router) handleGithubRelease(w http.ResponseWriter, r *http.Request) {
-	repoSlug := strings.TrimSpace(r.URL.Query().Get("repo"))
-	if !ghRepoPattern.MatchString(repoSlug) {
-		writeStandardError(w, http.StatusBadRequest, "Invalid repo parameter. Format: owner/repo", "INTERNAL_ERROR")
-		return
-	}
+const (
+	maxBatchReleaseRepos    = 40
+	maxBatchReleaseApps     = 30
+	batchReleaseConcurrency = 8
+	releaseCacheTTL         = 24 * time.Hour
+)
+
+type releaseCacheWrap struct {
+	Data      map[string]any `json:"data"`
+	Timestamp int64          `json:"timestamp"`
+}
+
+func (rt *Router) fetchGithubReleaseMeta(ctx context.Context, repoSlug string) (data map[string]any, cacheStatus string, cacheControl string, statusCode int, errMsg string) {
 	cacheKey := "github_release_" + repoSlug
-	type cacheWrap struct {
-		Data      map[string]any `json:"data"`
-		Timestamp int64          `json:"timestamp"`
-	}
-	var cached cacheWrap
+	var cached releaseCacheWrap
 	if rt.cache != nil {
-		if found, err := rt.cache.GetJSON(r.Context(), cacheKey, &cached); err == nil && found && cached.Timestamp > 0 {
-			if time.Since(time.UnixMilli(cached.Timestamp)) < 24*time.Hour && cached.Data != nil {
-				w.Header().Set("X-Cache-Status", "HIT")
-				w.Header().Set("Cache-Control", "public, max-age=86400")
-				writeJSON(w, http.StatusOK, cached.Data)
-				return
+		if found, err := rt.cache.GetJSON(ctx, cacheKey, &cached); err == nil && found && cached.Timestamp > 0 {
+			if time.Since(time.UnixMilli(cached.Timestamp)) < releaseCacheTTL && cached.Data != nil {
+				return cached.Data, "HIT", "public, max-age=86400", http.StatusOK, ""
 			}
 		}
 	}
 
 	apiURL := fmt.Sprintf("https://api.github.com/repos/%s/releases/latest", repoSlug)
-	req, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, apiURL, nil)
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
 	req.Header.Set("User-Agent", "MiHub-Proxy/1.0")
 	req.Header.Set("Accept", "application/vnd.github.v3+json")
 	if tok := strings.TrimSpace(os.Getenv("GITHUB_TOKEN")); tok != "" {
 		req.Header.Set("Authorization", "Bearer "+tok)
 	}
-	resp, err := netutil.SafeFetch(r.Context(), req, netutil.FetchOptions{
+	resp, err := netutil.SafeFetch(ctx, req, netutil.FetchOptions{
 		Timeout:             10 * time.Second,
 		AllowPrivateForTest: rt.allowPrivateFetchForTest,
 		Transport:           rt.testHTTPTransport,
 	})
 	if err != nil {
 		if cached.Data != nil {
-			w.Header().Set("X-Cache-Status", "STALE")
-			writeJSON(w, http.StatusOK, cached.Data)
-			return
+			return cached.Data, "STALE", "", http.StatusOK, ""
 		}
-		writeStandardError(w, http.StatusBadGateway, err.Error(), "INTERNAL_ERROR")
-		return
+		return nil, "", "", http.StatusBadGateway, err.Error()
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode == 403 || resp.StatusCode == 429 {
 		if cached.Data != nil {
-			w.Header().Set("X-Cache-Status", "STALE")
-			w.Header().Set("Cache-Control", "public, max-age=60")
-			writeJSON(w, http.StatusOK, cached.Data)
-			return
+			return cached.Data, "STALE", "public, max-age=60", http.StatusOK, ""
 		}
-		w.Header().Set("X-Cache-Status", "RATE_LIMITED")
-		w.Header().Set("Cache-Control", "public, max-age=300")
-		writeJSON(w, http.StatusOK, map[string]any{"tag_name": nil, "rate_limited": true})
-		return
+		return map[string]any{"tag_name": nil, "rate_limited": true}, "RATE_LIMITED", "public, max-age=300", http.StatusOK, ""
 	}
 	if resp.StatusCode == 404 {
-		w.Header().Set("X-Cache-Status", "NOT_FOUND")
-		w.Header().Set("Cache-Control", "public, max-age=3600")
-		writeJSON(w, http.StatusOK, map[string]any{"tag_name": nil, "not_found": true})
-		return
+		return map[string]any{"tag_name": nil, "not_found": true}, "NOT_FOUND", "public, max-age=3600", http.StatusOK, ""
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		writeStandardError(w, resp.StatusCode, "GitHub API Error: "+resp.Status, "INTERNAL_ERROR")
-		return
+		return nil, "", "", resp.StatusCode, "GitHub API Error: " + resp.Status
 	}
 	var raw map[string]any
 	_ = json.NewDecoder(resp.Body).Decode(&raw)
@@ -353,11 +339,100 @@ func (rt *Router) handleGithubRelease(w http.ResponseWriter, r *http.Request) {
 		"body":         strVal(raw, "body"),
 	}
 	if rt.cache != nil {
-		_ = rt.cache.PutJSON(r.Context(), cacheKey, cacheWrap{Data: simplified, Timestamp: time.Now().UnixMilli()}, nil)
+		_ = rt.cache.PutJSON(ctx, cacheKey, releaseCacheWrap{Data: simplified, Timestamp: time.Now().UnixMilli()}, nil)
 	}
-	w.Header().Set("X-Cache-Status", "MISS")
-	w.Header().Set("Cache-Control", "public, max-age=86400")
-	writeJSON(w, http.StatusOK, simplified)
+	return simplified, "MISS", "public, max-age=86400", http.StatusOK, ""
+}
+
+func (rt *Router) fetchAppStoreReleaseMeta(ctx context.Context, id, country string) (data map[string]any, cacheStatus string, cacheControl string, statusCode int, errMsg string) {
+	cacheKey := fmt.Sprintf("appstore_release_%s_%s", country, id)
+	var cached releaseCacheWrap
+	if rt.cache != nil {
+		if found, err := rt.cache.GetJSON(ctx, cacheKey, &cached); err == nil && found && cached.Timestamp > 0 {
+			if time.Since(time.UnixMilli(cached.Timestamp)) < releaseCacheTTL && cached.Data != nil {
+				return cached.Data, "HIT", "public, max-age=86400", http.StatusOK, ""
+			}
+		}
+	}
+
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("https://itunes.apple.com/lookup?id=%s&country=%s", id, country), nil)
+	req.Header.Set("User-Agent", "MiHub-Proxy/1.0")
+	resp, err := netutil.SafeFetch(ctx, req, netutil.FetchOptions{
+		Timeout:             10 * time.Second,
+		AllowPrivateForTest: rt.allowPrivateFetchForTest,
+		Transport:           rt.testHTTPTransport,
+	})
+	if err != nil {
+		if cached.Data != nil {
+			return cached.Data, "STALE", "", http.StatusOK, ""
+		}
+		return nil, "", "", http.StatusBadGateway, err.Error()
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, "", "", resp.StatusCode, "App Store API Error"
+	}
+	var parsed struct {
+		Results []map[string]any `json:"results"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&parsed)
+	if len(parsed.Results) == 0 {
+		return map[string]any{"tag_name": nil, "not_found": true}, "NOT_FOUND", "", http.StatusOK, ""
+	}
+	appItem := parsed.Results[0]
+	simplified := map[string]any{
+		"tag_name":     appItem["version"],
+		"html_url":     strVal(appItem, "trackViewUrl"),
+		"published_at": appItem["currentVersionReleaseDate"],
+		"name":         strVal(appItem, "trackName"),
+	}
+	if rt.cache != nil {
+		_ = rt.cache.PutJSON(ctx, cacheKey, releaseCacheWrap{Data: simplified, Timestamp: time.Now().UnixMilli()}, nil)
+	}
+	return simplified, "MISS", "public, max-age=86400", http.StatusOK, ""
+}
+
+func slimReleaseMeta(raw map[string]any) map[string]any {
+	out := map[string]any{
+		"tag_name": raw["tag_name"],
+	}
+	if publishedAt, exists := raw["published_at"]; exists && publishedAt != nil && publishedAt != "" {
+		out["published_at"] = publishedAt
+	}
+	if htmlURL := strVal(raw, "html_url"); htmlURL != "" {
+		out["html_url"] = htmlURL
+	}
+	if name := strVal(raw, "name"); name != "" {
+		out["name"] = name
+	}
+	if rl, ok := raw["rate_limited"].(bool); ok && rl {
+		out["rate_limited"] = true
+	}
+	if nf, ok := raw["not_found"].(bool); ok && nf {
+		out["not_found"] = true
+	}
+	return out
+}
+
+// 2. ALL /api/github/release (public)
+func (rt *Router) handleGithubRelease(w http.ResponseWriter, r *http.Request) {
+	repoSlug := strings.TrimSpace(r.URL.Query().Get("repo"))
+	if !ghRepoPattern.MatchString(repoSlug) {
+		writeStandardError(w, http.StatusBadRequest, "Invalid repo parameter. Format: owner/repo", "INTERNAL_ERROR")
+		return
+	}
+	data, cacheStatus, cacheControl, statusCode, errMsg := rt.fetchGithubReleaseMeta(r.Context(), repoSlug)
+	if errMsg != "" {
+		writeStandardError(w, statusCode, errMsg, "INTERNAL_ERROR")
+		return
+	}
+	if cacheStatus != "" {
+		w.Header().Set("X-Cache-Status", cacheStatus)
+	}
+	if cacheControl != "" {
+		w.Header().Set("Cache-Control", cacheControl)
+	}
+	writeJSON(w, statusCode, data)
 }
 
 // 3. ALL /api/appstore/release (public)
@@ -376,66 +451,142 @@ func (rt *Router) handleAppStoreRelease(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	country := strings.ToLower(rawCountry)
-	cacheKey := fmt.Sprintf("appstore_release_%s_%s", country, id)
-	type cacheWrap struct {
-		Data      map[string]any `json:"data"`
-		Timestamp int64          `json:"timestamp"`
+	data, cacheStatus, cacheControl, statusCode, errMsg := rt.fetchAppStoreReleaseMeta(r.Context(), id, country)
+	if errMsg != "" {
+		writeStandardError(w, statusCode, errMsg, "INTERNAL_ERROR")
+		return
 	}
-	var cached cacheWrap
-	if rt.cache != nil {
-		if found, err := rt.cache.GetJSON(r.Context(), cacheKey, &cached); err == nil && found && cached.Timestamp > 0 {
-			if time.Since(time.UnixMilli(cached.Timestamp)) < 24*time.Hour && cached.Data != nil {
-				w.Header().Set("X-Cache-Status", "HIT")
-				w.Header().Set("Cache-Control", "public, max-age=86400")
-				writeJSON(w, http.StatusOK, cached.Data)
-				return
+	if cacheStatus != "" {
+		w.Header().Set("X-Cache-Status", cacheStatus)
+	}
+	if cacheControl != "" {
+		w.Header().Set("Cache-Control", cacheControl)
+	}
+	writeJSON(w, statusCode, data)
+}
+
+// 3b. POST /api/releases/batch (public)
+func (rt *Router) handleReleasesBatch(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
+		return
+	}
+	body, err := readJSONWithLimit(w, r, maxNormalBodyBytes)
+	if err != nil {
+		writeBodyReadFail(w, err, "Invalid JSON payload")
+		return
+	}
+
+	var repos []string
+	seenRepos := make(map[string]struct{})
+	if rawRepos, ok := body["repos"].([]any); ok {
+		for _, item := range rawRepos {
+			if len(repos) >= maxBatchReleaseRepos {
+				break
 			}
+			s, ok := item.(string)
+			if !ok {
+				continue
+			}
+			slug := strings.TrimSpace(s)
+			if !ghRepoPattern.MatchString(slug) {
+				continue
+			}
+			if _, dup := seenRepos[slug]; dup {
+				continue
+			}
+			seenRepos[slug] = struct{}{}
+			repos = append(repos, slug)
 		}
 	}
 
-	req, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, fmt.Sprintf("https://itunes.apple.com/lookup?id=%s&country=%s", id, country), nil)
-	req.Header.Set("User-Agent", "MiHub-Proxy/1.0")
-	resp, err := netutil.SafeFetch(r.Context(), req, netutil.FetchOptions{
-		Timeout:             10 * time.Second,
-		AllowPrivateForTest: rt.allowPrivateFetchForTest,
-		Transport:           rt.testHTTPTransport,
-	})
-	if err != nil {
-		if cached.Data != nil {
-			w.Header().Set("X-Cache-Status", "STALE")
-			writeJSON(w, http.StatusOK, cached.Data)
-			return
+	type appStoreQuery struct {
+		id      string
+		country string
+		key     string
+	}
+	var appQueries []appStoreQuery
+	seenApps := make(map[string]struct{})
+	if rawApps, ok := body["appStoreIds"].([]any); ok {
+		for _, item := range rawApps {
+			if len(appQueries) >= maxBatchReleaseApps {
+				break
+			}
+			var id, rawCountry string
+			switch v := item.(type) {
+			case string:
+				id = strings.TrimSpace(v)
+				rawCountry = "us"
+			case map[string]any:
+				id = trimmedStr(v, "id")
+				rawCountry = trimmedStr(v, "country")
+				if rawCountry == "" {
+					rawCountry = "us"
+				}
+			default:
+				continue
+			}
+			if !appIDPattern.MatchString(id) || !countryPattern.MatchString(rawCountry) {
+				continue
+			}
+			country := strings.ToLower(rawCountry)
+			key := country + ":" + id
+			if _, dup := seenApps[key]; dup {
+				continue
+			}
+			seenApps[key] = struct{}{}
+			appQueries = append(appQueries, appStoreQuery{id: id, country: country, key: key})
 		}
-		writeStandardError(w, http.StatusBadGateway, err.Error(), "INTERNAL_ERROR")
-		return
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		writeStandardError(w, resp.StatusCode, "App Store API Error", "INTERNAL_ERROR")
-		return
+
+	githubRes := make(map[string]any, len(repos))
+	appstoreRes := make(map[string]any, len(appQueries))
+
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, batchReleaseConcurrency)
+
+	for _, repoSlug := range repos {
+		repoSlug := repoSlug
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+
+			data, _, _, _, errMsg := rt.fetchGithubReleaseMeta(r.Context(), repoSlug)
+			if errMsg == "" && data != nil {
+				mu.Lock()
+				githubRes[repoSlug] = slimReleaseMeta(data)
+				mu.Unlock()
+			}
+		}()
 	}
-	var parsed struct {
-		Results []map[string]any `json:"results"`
+
+	for _, aq := range appQueries {
+		aq := aq
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+
+			data, _, _, _, errMsg := rt.fetchAppStoreReleaseMeta(r.Context(), aq.id, aq.country)
+			if errMsg == "" && data != nil {
+				mu.Lock()
+				appstoreRes[aq.key] = slimReleaseMeta(data)
+				mu.Unlock()
+			}
+		}()
 	}
-	_ = json.NewDecoder(resp.Body).Decode(&parsed)
-	if len(parsed.Results) == 0 {
-		w.Header().Set("X-Cache-Status", "NOT_FOUND")
-		writeJSON(w, http.StatusOK, map[string]any{"tag_name": nil, "not_found": true})
-		return
-	}
-	appItem := parsed.Results[0]
-	simplified := map[string]any{
-		"tag_name":     appItem["version"],
-		"html_url":     strVal(appItem, "trackViewUrl"),
-		"published_at": appItem["currentVersionReleaseDate"],
-		"name":         strVal(appItem, "trackName"),
-	}
-	if rt.cache != nil {
-		_ = rt.cache.PutJSON(r.Context(), cacheKey, cacheWrap{Data: simplified, Timestamp: time.Now().UnixMilli()}, nil)
-	}
-	w.Header().Set("X-Cache-Status", "MISS")
-	w.Header().Set("Cache-Control", "public, max-age=86400")
-	writeJSON(w, http.StatusOK, simplified)
+
+	wg.Wait()
+
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	writeJSON(w, http.StatusOK, map[string]any{
+		"github":   githubRes,
+		"appstore": appstoreRes,
+	})
 }
 
 // 4. POST /api/node_count (admin)
