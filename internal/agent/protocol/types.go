@@ -29,6 +29,8 @@ type WorkerInfo struct {
 	LastCommandResult *CommandResult `json:"lastCommandResult,omitempty"`
 	Certs             []CertInfo     `json:"certs,omitempty"`
 	NetDiag           *NetDiagReport `json:"netDiag,omitempty"`
+	Token             string         `json:"token,omitempty"`
+	HasToken          bool           `json:"hasToken,omitempty"`
 }
 
 // CertInfo describes a TLS certificate managed locally on a Worker node.

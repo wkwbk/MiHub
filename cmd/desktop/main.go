@@ -63,7 +63,13 @@ func main() {
 	}
 	defer shutdownApp()
 
-	bootstrapURL := buildBootstrapURL(application.BaseURL(), desktopToken)
+	issueBootstrapURL := func() (string, error) {
+		nonce, err := application.AuthService().IssueDesktopBootstrapNonce()
+		if err != nil {
+			return "", err
+		}
+		return buildBootstrapURL(application.BaseURL(), nonce), nil
+	}
 	log.Printf("[desktop] MiHub Desktop %s serving loopback on %s (dataDir=%s)", desktopVersion, application.BaseURL(), dataDir)
 
 	sigCh := make(chan os.Signal, 2)
@@ -84,9 +90,14 @@ func main() {
 
 	openOrFocusMainWindow := func() {
 		if mainWin == nil || mainWin.IsDestroyed() {
+			bootURL, err := issueBootstrapURL()
+			if err != nil {
+				log.Printf("[desktop] issue bootstrap nonce failed: %v", err)
+				return
+			}
 			mainWin = mygo.NewWindow(mygo.WindowOptions{
 				Title:           "MiHub",
-				URL:             bootstrapURL,
+				URL:             bootURL,
 				Width:           1280,
 				Height:          820,
 				MinWidth:        960,
@@ -139,7 +150,12 @@ func main() {
 			{
 				Label: "在浏览器中打开",
 				Click: func(*mygo.MenuItem, *mygo.Window) {
-					if err := mygo.Shell.OpenExternal(bootstrapURL); err != nil {
+					bootURL, err := issueBootstrapURL()
+					if err != nil {
+						log.Printf("[desktop] issue bootstrap nonce failed: %v", err)
+						return
+					}
+					if err := mygo.Shell.OpenExternal(bootURL); err != nil {
 						log.Printf("[desktop] open external browser failed: %v", err)
 					}
 				},

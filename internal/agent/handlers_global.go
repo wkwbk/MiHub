@@ -288,7 +288,7 @@ func (s *MasterServer) handleGlobalOutbounds(w http.ResponseWriter, r *http.Requ
 		}
 		cp := *gob
 		cp.WorkerIDs = append([]string(nil), gob.WorkerIDs...)
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		s.mu.Unlock()
@@ -411,7 +411,7 @@ func (s *MasterServer) handleGlobalOutboundSubroutes(w http.ResponseWriter, r *h
 		s.bumpWorkersLocked(affected, time.Now().UnixMilli())
 		cp := *gob
 		cp.WorkerIDs = append([]string(nil), gob.WorkerIDs...)
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		s.mu.Unlock()
@@ -471,7 +471,7 @@ func (s *MasterServer) handleGlobalOutboundSubroutes(w http.ResponseWriter, r *h
 		s.bumpWorkersLocked(mergeWorkerSets(oldAffected, newAffected), time.Now().UnixMilli())
 		cp := *updated
 		cp.WorkerIDs = append([]string(nil), updated.WorkerIDs...)
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		s.mu.Unlock()
@@ -495,7 +495,7 @@ func (s *MasterServer) handleGlobalOutboundSubroutes(w http.ResponseWriter, r *h
 		gobTag := gob.Tag
 		delete(s.state.GlobalOutbounds, outboundID)
 		s.bumpWorkersLocked(affected, time.Now().UnixMilli())
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		s.mu.Unlock()
@@ -700,7 +700,7 @@ func (s *MasterServer) handleRoutingProfiles(w http.ResponseWriter, r *http.Requ
 		cp := *rp
 		cp.WorkerIDs = append([]string(nil), rp.WorkerIDs...)
 		cp.Rules = append([]protocol.RoutingRuleSpec(nil), rp.Rules...)
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		s.mu.Unlock()
@@ -750,7 +750,7 @@ func (s *MasterServer) handleRoutingProfileSubroutes(w http.ResponseWriter, r *h
 		cp := *rp
 		cp.WorkerIDs = append([]string(nil), rp.WorkerIDs...)
 		cp.Rules = append([]protocol.RoutingRuleSpec(nil), rp.Rules...)
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		s.mu.Unlock()
@@ -798,7 +798,7 @@ func (s *MasterServer) handleRoutingProfileSubroutes(w http.ResponseWriter, r *h
 		cp := *updated
 		cp.WorkerIDs = append([]string(nil), updated.WorkerIDs...)
 		cp.Rules = append([]protocol.RoutingRuleSpec(nil), updated.Rules...)
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		s.mu.Unlock()
@@ -816,7 +816,7 @@ func (s *MasterServer) handleRoutingProfileSubroutes(w http.ResponseWriter, r *h
 		affected := s.targetWorkersForScopeLocked(rp.ApplyAllWorkers, rp.WorkerIDs)
 		delete(s.state.RoutingProfiles, profileID)
 		s.bumpWorkersLocked(affected, time.Now().UnixMilli())
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		s.mu.Unlock()
@@ -1165,7 +1165,7 @@ func (s *MasterServer) handleDeployInboundTemplate(w http.ResponseWriter, r *htt
 	}
 	if len(affectedWorkers) > 0 {
 		s.bumpWorkersLocked(affectedWorkers, nowMs)
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 	}

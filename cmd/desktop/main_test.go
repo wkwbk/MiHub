@@ -50,7 +50,7 @@ func TestGenerateDesktopTokenAndBootstrapURL(t *testing.T) {
 	}
 
 	u := buildBootstrapURL("http://127.0.0.1:45678/", tok1)
-	want := "http://127.0.0.1:45678/_desktop/bootstrap?token=" + tok1
+	want := "http://127.0.0.1:45678/_desktop/bootstrap?nonce=" + tok1
 	if u != want {
 		t.Fatalf("expected %q, got %q", want, u)
 	}
@@ -88,7 +88,11 @@ func TestDesktopAppLifecycleAndBootstrapIntegration(t *testing.T) {
 		},
 	}
 
-	bootURL := buildBootstrapURL(baseURL, tok)
+	nonce, err := instance.AuthService().IssueDesktopBootstrapNonce()
+	if err != nil {
+		t.Fatalf("IssueDesktopBootstrapNonce: %v", err)
+	}
+	bootURL := buildBootstrapURL(baseURL, nonce)
 	bootResp, err := client.Get(bootURL)
 	if err != nil {
 		t.Fatalf("GET bootstrapURL: %v", err)
@@ -96,6 +100,16 @@ func TestDesktopAppLifecycleAndBootstrapIntegration(t *testing.T) {
 	bootResp.Body.Close()
 	if bootResp.StatusCode != http.StatusFound || bootResp.Header.Get("Location") != "/" {
 		t.Fatalf("expected 302 -> /, got %d %q", bootResp.StatusCode, bootResp.Header.Get("Location"))
+	}
+
+	// Second use of the same bootstrap nonce must be rejected (401).
+	replayResp, err := client.Get(bootURL)
+	if err != nil {
+		t.Fatalf("replay GET bootstrapURL: %v", err)
+	}
+	replayResp.Body.Close()
+	if replayResp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 on bootstrap nonce replay, got %d", replayResp.StatusCode)
 	}
 
 	dataResp, err := client.Get(baseURL + "/api/data")

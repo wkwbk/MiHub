@@ -320,3 +320,30 @@ func TestAuthLoginRenewalBearer2FARateLimitCORSAndAgentInProcess(t *testing.T) {
 		t.Fatalf("2FA disable failed: %d", disableResp.StatusCode)
 	}
 }
+
+func TestMasterAppServeErrOnShutdown(t *testing.T) {
+	instance := app.New(app.Options{
+		DataDir:       t.TempDir(),
+		ListenAddr:    "127.0.0.1:0",
+		AdminPassword: "pw",
+		WorkerToken:   "wt",
+	})
+	if err := instance.Start(context.Background()); err != nil {
+		t.Fatalf("app.Start: %v", err)
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := instance.Shutdown(shutdownCtx); err != nil {
+		t.Fatalf("app.Shutdown: %v", err)
+	}
+
+	select {
+	case err := <-instance.ServeErr():
+		if err != nil {
+			t.Fatalf("expected nil ServeErr on graceful shutdown, got %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatalf("timed out waiting for ServeErr after Shutdown")
+	}
+}

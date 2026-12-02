@@ -88,12 +88,18 @@ func main() {
 	onlineTracker := stats.NewOnlineTracker(60 * time.Second)
 	muxMgr := snimux.NewManager(ringLog)
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	defer supervisor.Stop()
-	defer sbSupervisor.Stop()
-	defer muxMgr.Stop()
-	defer netutil.CleanupPortHopping()
+	sigCtx, stopSig := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, cancelRoot := context.WithCancel(sigCtx)
+	var bgWG sync.WaitGroup
+	defer func() {
+		cancelRoot()
+		stopSig()
+		bgWG.Wait()
+		muxMgr.Stop()
+		netutil.CleanupPortHopping()
+		supervisor.Stop()
+		sbSupervisor.Stop()
+	}()
 
 	client := &http.Client{Timeout: 10 * time.Second}
 	installed, xrayVer := supervisor.Installed()
@@ -140,7 +146,9 @@ func main() {
 	if *statsIntervalSec < 3 {
 		*statsIntervalSec = 10
 	}
+	bgWG.Add(1)
 	go func() {
+		defer bgWG.Done()
 		stTicker := time.NewTicker(time.Duration(*statsIntervalSec) * time.Second)
 		defer stTicker.Stop()
 		for {
@@ -210,7 +218,9 @@ func main() {
 	}
 
 	// Sequential command worker so downloads/cert issuance/restarts never overlap or block heartbeats
+	bgWG.Add(1)
 	go func() {
+		defer bgWG.Done()
 		for {
 			select {
 			case <-ctx.Done():
@@ -287,12 +297,12 @@ func main() {
 						res.FinishedAt = time.Now().UTC()
 						recordResult(res)
 						if !*dryRun {
-							time.Sleep(1500 * time.Millisecond)
-							muxMgr.Stop()
-							netutil.CleanupPortHopping()
-							supervisor.Stop()
-							sbSupervisor.Stop()
-							os.Exit(0)
+							select {
+							case <-time.After(1500 * time.Millisecond):
+							case <-ctx.Done():
+							}
+							cancelRoot()
+							return
 						}
 						continue
 					}
@@ -360,7 +370,9 @@ func main() {
 	}()
 
 	// Background certificate renewal check (every 12 hours, renews certs with <= 30 days left)
+	bgWG.Add(1)
 	go func() {
+		defer bgWG.Done()
 		renewTicker := time.NewTicker(12 * time.Hour)
 		defer renewTicker.Stop()
 		for {

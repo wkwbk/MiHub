@@ -335,7 +335,7 @@ export async function login(
 }
 
 export async function logoutSession(): Promise<void> {
-  await api.get(API_ENDPOINTS.LOGOUT);
+  await api.post(API_ENDPOINTS.LOGOUT);
 }
 
 export async function fetchNodeCount(

@@ -2,17 +2,22 @@ package netutil
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os/exec"
 	"runtime"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/sysmon"
 )
 
-const portHopTable = "mihub_porthop"
+const (
+	portHopTable  = "mihub_porthop"
+	nftCmdTimeout = 3 * time.Second
+)
 
 // RenderNftPortHopScript builds an atomic nftables DNAT script redirecting Hysteria2
 // UDP port-hopping ranges to each inbound's listening UDP port. Returns "" when empty.
@@ -98,7 +103,9 @@ func SyncPortHopping(rules []protocol.PortHopRule, logs *sysmon.RingLog) {
 		return
 	}
 
-	cmd := exec.Command(nftBin, "-f", "-")
+	ctx, cancel := context.WithTimeout(context.Background(), nftCmdTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, nftBin, "-f", "-")
 	cmd.Stdin = bytes.NewBufferString(script)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -121,5 +128,7 @@ func CleanupPortHopping() {
 	if err != nil {
 		return
 	}
-	_ = exec.Command(nftBin, "delete", "table", "inet", portHopTable).Run()
+	ctx, cancel := context.WithTimeout(context.Background(), nftCmdTimeout)
+	defer cancel()
+	_ = exec.CommandContext(ctx, nftBin, "delete", "table", "inet", portHopTable).Run()
 }

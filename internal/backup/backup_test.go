@@ -441,6 +441,32 @@ func TestWebdavUploadListPruneAndDownload(t *testing.T) {
 		t.Fatalf("expected NormalizePayload to reject unrecognized backup type")
 	}
 
+	// Path traversal rejection in remotePath and DownloadWebdavBackup.
+	for _, bad := range []string{
+		"../secret",
+		"/MiHub/../../etc/passwd",
+		"/MiHub/%2e%2e/secret.json",
+		`/MiHub\..\secret.json`,
+	} {
+		if _, err := backup.NormalizeWebdavPath(bad); err == nil {
+			t.Fatalf("expected NormalizeWebdavPath(%q) to fail", bad)
+		}
+		if _, err := svc.DownloadWebdavBackup(ctx, bad); err == nil {
+			t.Fatalf("expected DownloadWebdavBackup(%q) to fail", bad)
+		}
+		if err := svc.TestWebdav(ctx, map[string]any{
+			"endpoint":   davSrv.URL,
+			"username":   "user",
+			"password":   "pass",
+			"remotePath": bad,
+		}); err == nil {
+			t.Fatalf("expected TestWebdav(remotePath=%q) to fail", bad)
+		}
+	}
+	if clean, err := backup.NormalizeWebdavPath("MiHub/nested/"); err != nil || clean != "/MiHub/nested" {
+		t.Fatalf("expected clean path /MiHub/nested, got %q err=%v", clean, err)
+	}
+
 	for _, badVer := range []int{0, -1, 3, 99} {
 		if _, err := backup.NormalizePayload(map[string]any{
 			"version": badVer,

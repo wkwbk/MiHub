@@ -39,9 +39,9 @@ func generateDesktopToken() (string, error) {
 	return hex.EncodeToString(buf), nil
 }
 
-// buildBootstrapURL builds the loopback-only auto-login bootstrap URL.
-func buildBootstrapURL(baseURL, token string) string {
-	return strings.TrimRight(strings.TrimSpace(baseURL), "/") + "/_desktop/bootstrap?token=" + url.QueryEscape(token)
+// buildBootstrapURL builds the loopback-only auto-login bootstrap URL using a one-time nonce.
+func buildBootstrapURL(baseURL, nonce string) string {
+	return strings.TrimRight(strings.TrimSpace(baseURL), "/") + "/_desktop/bootstrap?nonce=" + url.QueryEscape(nonce)
 }
 
 // newDesktopAppOptions builds app.Options for the local desktop MasterApp instance.

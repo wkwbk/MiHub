@@ -120,7 +120,7 @@ func NewRouter(opts RouterOptions) *Router {
 		mux.HandleFunc("/_desktop/bootstrap", rt.handleDesktopBootstrap)
 	}
 	mux.HandleFunc("/api/login", rt.handleLogin)
-	mux.HandleFunc("/api/logout", rt.handleLogout)
+	mux.HandleFunc("/api/logout", rt.handleLogout) // POST-only enforced in handleLogout
 	mux.HandleFunc("/api/public_config", rt.handlePublicConfig)
 	mux.HandleFunc("/api/subconverter-config", rt.handleSubconverterConfig)
 	mux.HandleFunc("/api/data", rt.handleData)

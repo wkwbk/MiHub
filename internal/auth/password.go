@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
+	"time"
 
 	"golang.org/x/crypto/argon2"
 
@@ -113,6 +115,8 @@ type Service struct {
 	envCookieSecret    string
 	authMode           string
 	desktopToken       string
+	bootstrapMu        sync.Mutex
+	bootstrapNonces    map[string]time.Time
 	turnstileEnv       TurnstileEnv
 	disableLogin2FA    bool
 	httpClient         *http.Client
@@ -154,6 +158,7 @@ func NewService(opts ServiceOptions) *Service {
 		envCookieSecret:    opts.EnvCookieSecret,
 		authMode:           mode,
 		desktopToken:       strings.TrimSpace(opts.DesktopToken),
+		bootstrapNonces:    make(map[string]time.Time),
 		turnstileEnv:       opts.TurnstileEnv,
 		disableLogin2FA:    opts.DisableLogin2FA,
 		httpClient:         client,

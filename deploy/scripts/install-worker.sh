@@ -445,6 +445,9 @@ ExecStart=${BIN_PATH}
 Restart=always
 RestartSec=3
 LimitNOFILE=65536
+PrivateTmp=true
+ProtectHome=true
+RestrictSUIDSGID=true
 
 [Install]
 WantedBy=multi-user.target

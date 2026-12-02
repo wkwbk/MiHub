@@ -8,7 +8,9 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"fmt"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -16,11 +18,13 @@ import (
 )
 
 const (
-	CookieName            = "auth_session"
-	SessionDuration       = 30 * 24 * time.Hour
-	SessionRenewThreshold = 7 * 24 * time.Hour
-	PreAuthTTL            = 5 * time.Minute
-	PreAuthPrefix         = "totp-pending:"
+	CookieName               = "auth_session"
+	SessionDuration          = 30 * 24 * time.Hour
+	SessionRenewThreshold    = 7 * 24 * time.Hour
+	PreAuthTTL               = 5 * time.Minute
+	PreAuthPrefix            = "totp-pending:"
+	DesktopBootstrapNonceTTL = 30 * time.Second
+	maxDesktopBootstrapNonces = 64
 )
 
 // AuthResult describes the outcome of authenticating an incoming request.
@@ -172,6 +176,23 @@ func BuildClearSessionCookie(isSecure bool) *http.Cookie {
 	}
 }
 
+// IsLoopbackRemoteAddr reports whether remoteAddr belongs to a loopback interface (127.0.0.0/8 or ::1).
+func IsLoopbackRemoteAddr(remoteAddr string) bool {
+	host := strings.TrimSpace(remoteAddr)
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.TrimPrefix(strings.TrimSuffix(host, "]"), "[")
+	if zoneIdx := strings.IndexByte(host, '%'); zoneIdx >= 0 {
+		host = host[:zoneIdx]
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return false
+	}
+	return addr.Unmap().IsLoopback()
+}
+
 // HasDesktopToken reports whether a non-empty desktop bootstrap/bearer token is configured.
 func (s *Service) HasDesktopToken() bool {
 	return s != nil && s.desktopToken != ""
@@ -184,6 +205,82 @@ func (s *Service) VerifyDesktopToken(candidate string) bool {
 	}
 	return len(candidate) == len(s.desktopToken) &&
 		subtle.ConstantTimeCompare([]byte(candidate), []byte(s.desktopToken)) == 1
+}
+
+// IssueDesktopBootstrapNonce issues a short-lived (30s) single-use nonce for /_desktop/bootstrap.
+func (s *Service) IssueDesktopBootstrapNonce() (string, error) {
+	return s.IssueDesktopBootstrapNonceAt(time.Now())
+}
+
+// IssueDesktopBootstrapNonceAt issues a single-use bootstrap nonce relative to now.
+func (s *Service) IssueDesktopBootstrapNonceAt(now time.Time) (string, error) {
+	if !s.HasDesktopToken() {
+		return "", fmt.Errorf("desktop token not configured")
+	}
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return "", fmt.Errorf("generate desktop bootstrap nonce: %w", err)
+	}
+	nonce := hex.EncodeToString(buf)
+
+	s.bootstrapMu.Lock()
+	defer s.bootstrapMu.Unlock()
+	if s.bootstrapNonces == nil {
+		s.bootstrapNonces = make(map[string]time.Time)
+	}
+	for k, exp := range s.bootstrapNonces {
+		if now.After(exp) {
+			delete(s.bootstrapNonces, k)
+		}
+	}
+	for len(s.bootstrapNonces) >= maxDesktopBootstrapNonces {
+		var oldestKey string
+		var oldestExp time.Time
+		for k, exp := range s.bootstrapNonces {
+			if oldestKey == "" || exp.Before(oldestExp) {
+				oldestKey = k
+				oldestExp = exp
+			}
+		}
+		if oldestKey == "" {
+			break
+		}
+		delete(s.bootstrapNonces, oldestKey)
+	}
+	s.bootstrapNonces[nonce] = now.Add(DesktopBootstrapNonceTTL)
+	return nonce, nil
+}
+
+// ConsumeDesktopBootstrapNonce verifies and consumes a one-time desktop bootstrap nonce.
+func (s *Service) ConsumeDesktopBootstrapNonce(candidate string) bool {
+	return s.ConsumeDesktopBootstrapNonceAt(candidate, time.Now())
+}
+
+// ConsumeDesktopBootstrapNonceAt verifies and consumes a one-time bootstrap nonce at now.
+func (s *Service) ConsumeDesktopBootstrapNonceAt(candidate string, now time.Time) bool {
+	if !s.HasDesktopToken() || candidate == "" {
+		return false
+	}
+	s.bootstrapMu.Lock()
+	defer s.bootstrapMu.Unlock()
+	if len(s.bootstrapNonces) == 0 {
+		return false
+	}
+	var matchedKey string
+	for k, exp := range s.bootstrapNonces {
+		if now.After(exp) {
+			delete(s.bootstrapNonces, k)
+			continue
+		}
+		if len(candidate) == len(k) && subtle.ConstantTimeCompare([]byte(candidate), []byte(k)) == 1 {
+			matchedKey = k
+		}
+	}
+	if matchedKey == "" {
+		return false
+	}
+	delete(s.bootstrapNonces, matchedKey)
+	return true
 }
 
 // AuthenticateRequest evaluates Bearer (in bearer/dual mode) and Cookie (in cookie/dual mode).
@@ -199,14 +296,17 @@ func (s *Service) AuthenticateRequestAt(ctx context.Context, r *http.Request, no
 
 	if s.authMode == "bearer" || s.authMode == "dual" {
 		if bearer := ExtractBearer(r); bearer != "" && s.HasDesktopToken() {
-			if s.VerifyDesktopToken(bearer) {
+			if !IsLoopbackRemoteAddr(r.RemoteAddr) {
+				if s.authMode == "bearer" {
+					return AuthResult{Reason: "non_loopback_bearer"}
+				}
+			} else if s.VerifyDesktopToken(bearer) {
 				return AuthResult{
 					Authenticated: true,
 					Method:        "bearer",
 					Reason:        "desktop_bearer_ok",
 				}
-			}
-			if s.authMode == "bearer" {
+			} else if s.authMode == "bearer" {
 				return AuthResult{Reason: "invalid_bearer"}
 			}
 		}

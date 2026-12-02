@@ -312,19 +312,35 @@ func (s *MasterServer) clearDirtyMapsLocked() {
 	}
 }
 
-func (s *MasterServer) saveStateLocked() error {
+func (s *MasterServer) saveStateWithContextLocked(ctx context.Context) (int, int, error) {
 	s.persistMu.Lock()
 	defer s.persistMu.Unlock()
-	if err := s.persistAllStateToDBLocked(context.Background()); err != nil {
+	synced, removed, err := s.persistAllStateToDBLocked(context.Background())
+	if err != nil {
 		log.Printf("[master] error: save state to SQLite failed: %v", err)
-		return err
+		return 0, 0, err
 	}
 	s.clearDirtyMapsLocked()
-	return nil
+	if ctx != nil {
+		if res, ok := ctx.Value(nodeSyncResultCtxKey{}).(*NodeSyncResult); ok && res != nil {
+			res.Synced += synced
+			res.Removed += removed
+		}
+	}
+	return synced, removed, nil
 }
 
-func (s *MasterServer) persistOrAbortLocked(w http.ResponseWriter) bool {
-	if err := s.saveStateLocked(); err != nil {
+func (s *MasterServer) saveStateLocked() error {
+	_, _, err := s.saveStateWithContextLocked(context.Background())
+	return err
+}
+
+func (s *MasterServer) persistOrAbortLocked(w http.ResponseWriter, r *http.Request) bool {
+	ctx := context.Background()
+	if r != nil {
+		ctx = r.Context()
+	}
+	if _, _, err := s.saveStateWithContextLocked(ctx); err != nil {
 		s.mu.Unlock()
 		writeError(w, http.StatusInternalServerError, "failed to persist state")
 		return false
@@ -332,11 +348,12 @@ func (s *MasterServer) persistOrAbortLocked(w http.ResponseWriter) bool {
 	return true
 }
 
-func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) error {
+func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int, error) {
 	if s.store == nil {
-		return nil
+		return 0, 0, nil
 	}
-	return s.store.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+	var syncedCount, removedCount int
+	err := s.store.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
 		tables := []string{
 			"agent_workers",
 			"agent_inbounds",
@@ -619,11 +636,12 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		s.lastNodeSyncSynced = synced
-		s.lastNodeSyncRemoved = removed
+		syncedCount = synced
+		removedCount = removed
 
 		return nil
 	})
+	return syncedCount, removedCount, err
 }
 
 // syncAgentNodesInTxLocked atomically projects active materialized Agent clients and host variants

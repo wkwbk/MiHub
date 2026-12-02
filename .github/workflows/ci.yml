@@ -43,10 +43,11 @@ jobs:
           CGO_ENABLED=0 go test -count=1 ./...
           CGO_ENABLED=1 go test -race -count=1 ./...
 
-      - name: Verify shell script syntax
+      - name: Verify shell script syntax and ShellCheck
         run: |
           bash -n deploy/scripts/install.sh
           bash -n deploy/scripts/install-worker.sh
+          shellcheck -S warning deploy/scripts/*.sh
 
       - name: Verify worker dependency isolation and static cross-compilation
         run: |
@@ -112,7 +113,7 @@ jobs:
         run: go run ./scripts/build.go -target master -out-dir bin -skip-frontend
 
       - name: Cache Playwright browsers
-        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         id: playwright-cache
         uses: actions/cache@v4
         with:
@@ -120,7 +121,7 @@ jobs:
           key: ${{ runner.os }}-playwright-${{ hashFiles('web/pnpm-lock.yaml') }}
 
       - name: Install Playwright Chromium
-        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         working-directory: web
         run: |
           if [ "${{ steps.playwright-cache.outputs.cache-hit }}" != "true" ]; then
@@ -130,6 +131,6 @@ jobs:
           fi
 
       - name: Run Playwright E2E tests against Go Master
-        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         working-directory: web
         run: pnpm exec playwright test

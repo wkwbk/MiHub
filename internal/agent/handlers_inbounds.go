@@ -225,7 +225,7 @@ func (s *MasterServer) handleInbounds(w http.ResponseWriter, r *http.Request) {
 		ver := s.state.Versions[wk.ID]
 		s.activeSnapshot[wk.ID] = s.workerActiveSignatureLocked(wk.ID, now.UnixMilli())
 		mat := s.materializeInboundLocked(ib, now)
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		s.mu.Unlock()
@@ -357,7 +357,7 @@ func (s *MasterServer) handleInboundSubroutes(w http.ResponseWriter, r *http.Req
 			s.activeSnapshot[oldWorkerID] = s.workerActiveSignatureLocked(oldWorkerID, nowMs)
 		}
 		mat := s.materializeInboundLocked(updated, now)
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		s.mu.Unlock()
@@ -395,7 +395,7 @@ func (s *MasterServer) handleInboundSubroutes(w http.ResponseWriter, r *http.Req
 		s.state.Versions[workerID]++
 		ver := s.state.Versions[workerID]
 		s.activeSnapshot[workerID] = s.workerActiveSignatureLocked(workerID, time.Now().UnixMilli())
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		s.mu.Unlock()
@@ -440,7 +440,7 @@ func (s *MasterServer) handleInboundClientOp(w http.ResponseWriter, r *http.Requ
 		s.state.Versions[ib.WorkerID]++
 		ver := s.state.Versions[ib.WorkerID]
 		s.activeSnapshot[ib.WorkerID] = s.workerActiveSignatureLocked(ib.WorkerID, now.UnixMilli())
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		mat := s.materializeInboundLocked(ib, now)
@@ -509,7 +509,7 @@ func (s *MasterServer) handleInboundClientOp(w http.ResponseWriter, r *http.Requ
 		s.state.Versions[ib.WorkerID]++
 		ver := s.state.Versions[ib.WorkerID]
 		s.activeSnapshot[ib.WorkerID] = s.workerActiveSignatureLocked(ib.WorkerID, now.UnixMilli())
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		mat := s.materializeInboundLocked(ib, now)
@@ -554,7 +554,7 @@ func (s *MasterServer) handleInboundClientOp(w http.ResponseWriter, r *http.Requ
 		s.state.Versions[ib.WorkerID]++
 		ver := s.state.Versions[ib.WorkerID]
 		s.activeSnapshot[ib.WorkerID] = s.workerActiveSignatureLocked(ib.WorkerID, now.UnixMilli())
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		mat := s.materializeInboundLocked(ib, now)
@@ -599,7 +599,7 @@ func (s *MasterServer) handleResetInboundTraffic(w http.ResponseWriter, r *http.
 		}
 	}
 	ib.UpdatedAt = now.UTC().Format(time.RFC3339)
-	if !s.persistOrAbortLocked(w) {
+	if !s.persistOrAbortLocked(w, r) {
 		return
 	}
 	mat := s.materializeInboundLocked(ib, now)
@@ -657,7 +657,7 @@ func (s *MasterServer) handleResetClientTraffic(w http.ResponseWriter, r *http.R
 	}
 	ib.UpdatedAt = now.UTC().Format(time.RFC3339)
 	s.hydrateShareLinksLocked(ib)
-	if !s.persistOrAbortLocked(w) {
+	if !s.persistOrAbortLocked(w, r) {
 		return
 	}
 	ver := s.state.Versions[ib.WorkerID]
@@ -841,7 +841,7 @@ func (s *MasterServer) handleToggleInbound(w http.ResponseWriter, r *http.Reques
 	s.state.Versions[ib.WorkerID]++
 	ver := s.state.Versions[ib.WorkerID]
 	s.activeSnapshot[ib.WorkerID] = s.workerActiveSignatureLocked(ib.WorkerID, now.UnixMilli())
-	if !s.persistOrAbortLocked(w) {
+	if !s.persistOrAbortLocked(w, r) {
 		return
 	}
 	cp := s.materializeInboundLocked(ib, now)
@@ -948,7 +948,7 @@ func (s *MasterServer) handleInboundsBatch(w http.ResponseWriter, r *http.Reques
 		s.activeSnapshot[workerID] = s.workerActiveSignatureLocked(workerID, nowMs)
 	}
 	if len(affectedWorkers) > 0 {
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 	}

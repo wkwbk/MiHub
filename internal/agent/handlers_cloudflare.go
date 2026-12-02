@@ -64,7 +64,7 @@ func (s *MasterServer) handleCloudflareConfig(w http.ResponseWriter, r *http.Req
 		if req.Clear {
 			s.mu.Lock()
 			s.state.Cloudflare = nil
-			if !s.persistOrAbortLocked(w) {
+			if !s.persistOrAbortLocked(w, r) {
 				return
 			}
 			s.mu.Unlock()
@@ -97,7 +97,7 @@ func (s *MasterServer) handleCloudflareConfig(w http.ResponseWriter, r *http.Req
 
 		s.mu.Lock()
 		s.state.Cloudflare = &cloudflareState{APIToken: token}
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		s.mu.Unlock()
@@ -229,8 +229,24 @@ func (s *MasterServer) handleCloudflareZoneSubroutes(w http.ResponseWriter, r *h
 	}
 }
 
-func (s *MasterServer) listManagedCertsLocked() []protocol.ManagedCertInfo {
-	diskCerts := s.certMgr.ListCerts()
+func (s *MasterServer) snapshotManagedCertMetaLocked() (*certmgr.Manager, map[string]managedCertRecord) {
+	metaSnap := make(map[string]managedCertRecord, len(s.state.ManagedCerts))
+	for domain, meta := range s.state.ManagedCerts {
+		if meta == nil {
+			continue
+		}
+		cp := *meta
+		cp.TargetWorkerIDs = append([]string(nil), meta.TargetWorkerIDs...)
+		metaSnap[domain] = cp
+	}
+	return s.certMgr, metaSnap
+}
+
+func buildManagedCertInfos(certMgr *certmgr.Manager, metaSnap map[string]managedCertRecord) []protocol.ManagedCertInfo {
+	if certMgr == nil {
+		return []protocol.ManagedCertInfo{}
+	}
+	diskCerts := certMgr.ListCerts()
 	out := make([]protocol.ManagedCertInfo, 0, len(diskCerts))
 	for _, c := range diskCerts {
 		item := protocol.ManagedCertInfo{
@@ -241,7 +257,7 @@ func (s *MasterServer) listManagedCertsLocked() []protocol.ManagedCertInfo {
 			UpdatedAt: c.UpdatedAt,
 			Method:    "dns-01",
 		}
-		if meta, ok := s.state.ManagedCerts[c.Domain]; ok && meta != nil {
+		if meta, ok := metaSnap[c.Domain]; ok {
 			item.Email = meta.Email
 			if meta.Method != "" {
 				item.Method = meta.Method
@@ -257,12 +273,17 @@ func (s *MasterServer) listManagedCertsLocked() []protocol.ManagedCertInfo {
 	return out
 }
 
+func (s *MasterServer) listManagedCerts() []protocol.ManagedCertInfo {
+	s.mu.RLock()
+	certMgr, metaSnap := s.snapshotManagedCertMetaLocked()
+	s.mu.RUnlock()
+	return buildManagedCertInfos(certMgr, metaSnap)
+}
+
 func (s *MasterServer) handleMasterCerts(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		s.mu.RLock()
-		certs := s.listManagedCertsLocked()
-		s.mu.RUnlock()
+		certs := s.listManagedCerts()
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success": true,
 			"certs":   certs,
@@ -324,7 +345,7 @@ func (s *MasterServer) handleMasterCerts(w http.ResponseWriter, r *http.Request)
 			UpdatedAt:       nowStr,
 			TargetWorkerIDs: targets,
 		}
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		s.mu.Unlock()
@@ -480,13 +501,12 @@ func (s *MasterServer) handleMasterCertSubroutes(w http.ResponseWriter, r *http.
 func (s *MasterServer) renewDueMasterCerts(ctx context.Context) {
 	s.mu.RLock()
 	token := s.getCloudflareTokenLocked()
-	certMgr := s.certMgr
+	certMgr, metaSnap := s.snapshotManagedCertMetaLocked()
+	s.mu.RUnlock()
 	if token == "" || certMgr == nil {
-		s.mu.RUnlock()
 		return
 	}
-	certs := s.listManagedCertsLocked()
-	s.mu.RUnlock()
+	certs := buildManagedCertInfos(certMgr, metaSnap)
 
 	cfClient := s.newCloudflareClient(token)
 	for _, c := range certs {

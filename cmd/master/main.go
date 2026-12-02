@@ -74,8 +74,14 @@ func main() {
 	}
 	log.Printf("[master] MiHub Master %s listening on %s (dataDir=%s)", masterVersion, instance.BaseURL(), *dataDir)
 
-	<-ctx.Done()
-	log.Printf("[master] shutdown signal received, draining...")
+	select {
+	case <-ctx.Done():
+		log.Printf("[master] shutdown signal received, draining...")
+	case err := <-instance.ServeErr():
+		if err != nil {
+			log.Printf("[master] server exited unexpectedly: %v", err)
+		}
+	}
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

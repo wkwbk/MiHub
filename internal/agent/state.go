@@ -90,9 +90,15 @@ type MasterServer struct {
 	workerWasOnline     map[string]bool
 	ipLimitStrikes      map[string]int
 	outboundTests       map[string]protocol.OutboundTestResult // "global:<id>" or "worker:<wid>:<tag>"
-	lastNodeSyncSynced  int
-	lastNodeSyncRemoved int
 }
+
+// NodeSyncResult records the number of synced and removed panel nodes produced during a request.
+type NodeSyncResult struct {
+	Synced  int
+	Removed int
+}
+
+type nodeSyncResultCtxKey struct{}
 
 func NewMasterServer(workerToken, probeCoreBin, dataDir string) (*MasterServer, error) {
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
@@ -1750,13 +1756,6 @@ func normalizeClientSpec(
 	return c, nil
 }
 
-// LastNodeSyncResult returns the synced and removed node counts from the most recent Master state persistence.
-func (s *MasterServer) LastNodeSyncResult() (int, int) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.lastNodeSyncSynced, s.lastNodeSyncRemoved
-}
-
 // ExportStateSnapshot returns the full redacted Master Agent state snapshot for backup export.
 func (s *MasterServer) ExportStateSnapshot() (map[string]any, error) {
 	s.mu.RLock()
@@ -1806,7 +1805,13 @@ func (s *MasterServer) ExportStateSnapshot() (map[string]any, error) {
 	if snapshot.ManagedCerts == nil {
 		snapshot.ManagedCerts = make(map[string]*managedCertRecord)
 	}
-	// Never export plaintext Cloudflare API or notification secrets outside Master local state.
+	// Never export plaintext Cloudflare API, notification, or per-worker secrets outside Master local state.
+	for _, wk := range snapshot.Workers {
+		if wk != nil {
+			wk.Token = ""
+			wk.HasToken = false
+		}
+	}
 	snapshot.Cloudflare = nil
 	if snapshot.Notify != nil {
 		redacted := *snapshot.Notify
@@ -1925,6 +1930,17 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 	}
 
 	s.mu.Lock()
+	for id, wk := range imported.Workers {
+		if wk == nil {
+			continue
+		}
+		wk.HasToken = false
+		if strings.TrimSpace(wk.Token) == "" {
+			if prev := s.state.Workers[id]; prev != nil && strings.TrimSpace(prev.Token) != "" {
+				wk.Token = prev.Token
+			}
+		}
+	}
 	if imported.Cloudflare == nil {
 		imported.Cloudflare = s.state.Cloudflare
 	}

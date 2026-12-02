@@ -107,9 +107,49 @@ func TestCookieSecretPersistenceSessionRenewalAndBearer(t *testing.T) {
 	}
 
 	reqBearer := httptest.NewRequest(http.MethodGet, "/api/data", nil)
+	reqBearer.RemoteAddr = "127.0.0.1:12345"
 	reqBearer.Header.Set("Authorization", "Bearer desk-secret")
 	if resB := svc.AuthenticateRequestAt(ctx, reqBearer, now); !resB.Authenticated || resB.Method != "bearer" {
-		t.Fatalf("expected bearer auth in dual mode, got %+v", resB)
+		t.Fatalf("expected bearer auth from loopback in dual mode, got %+v", resB)
+	}
+
+	// Non-loopback RemoteAddr must reject DesktopToken bearer even when token matches.
+	reqRemoteBearer := httptest.NewRequest(http.MethodGet, "/api/data", nil)
+	reqRemoteBearer.RemoteAddr = "198.51.100.10:12345"
+	reqRemoteBearer.Header.Set("Authorization", "Bearer desk-secret")
+	if resRB := svc.AuthenticateRequestAt(ctx, reqRemoteBearer, now); resRB.Authenticated {
+		t.Fatalf("expected non-loopback bearer auth rejected, got %+v", resRB)
+	}
+
+	// Empty RemoteAddr must also reject DesktopToken bearer.
+	reqEmptyBearer := httptest.NewRequest(http.MethodGet, "/api/data", nil)
+	reqEmptyBearer.RemoteAddr = ""
+	reqEmptyBearer.Header.Set("Authorization", "Bearer desk-secret")
+	if resEB := svc.AuthenticateRequestAt(ctx, reqEmptyBearer, now); resEB.Authenticated {
+		t.Fatalf("expected empty RemoteAddr bearer auth rejected, got %+v", resEB)
+	}
+
+	// Bootstrap nonce: one-time use, 30s TTL, and never accepts long-lived DesktopToken.
+	nonce, err := svc.IssueDesktopBootstrapNonceAt(now)
+	if err != nil || len(nonce) != 64 {
+		t.Fatalf("IssueDesktopBootstrapNonceAt: %q err=%v", nonce, err)
+	}
+	if svc.ConsumeDesktopBootstrapNonceAt("desk-secret", now) {
+		t.Fatalf("expected long-lived desktopToken rejected as bootstrap nonce")
+	}
+	if !svc.ConsumeDesktopBootstrapNonceAt(nonce, now.Add(29*time.Second)) {
+		t.Fatalf("expected fresh bootstrap nonce accepted before 30s expiry")
+	}
+	if svc.ConsumeDesktopBootstrapNonceAt(nonce, now.Add(29*time.Second)) {
+		t.Fatalf("expected bootstrap nonce replay rejected after single consumption")
+	}
+
+	expiredNonce, err := svc.IssueDesktopBootstrapNonceAt(now)
+	if err != nil {
+		t.Fatalf("IssueDesktopBootstrapNonceAt 2: %v", err)
+	}
+	if svc.ConsumeDesktopBootstrapNonceAt(expiredNonce, now.Add(31*time.Second)) {
+		t.Fatalf("expected bootstrap nonce expired after 30s")
 	}
 }
 

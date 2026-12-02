@@ -82,7 +82,7 @@ func (s *MasterServer) handleNotifyConfig(w http.ResponseWriter, r *http.Request
 			cfg.Events = *req.Events
 		}
 		view := redactedNotifyView(cfg)
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		s.mu.Unlock()

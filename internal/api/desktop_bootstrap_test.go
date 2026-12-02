@@ -48,8 +48,12 @@ func TestDesktopBootstrapValidAndInvalidRequests(t *testing.T) {
 		},
 	}
 
-	// 1. Valid loopback request issues auth_session cookie and redirects 302 to /.
-	resp, err := noRedirectClient.Get(base + "/_desktop/bootstrap?token=" + desktopToken)
+	// 1. Valid loopback request with one-time nonce issues auth_session cookie and redirects 302 to /.
+	nonce1, err := inst.AuthService().IssueDesktopBootstrapNonce()
+	if err != nil {
+		t.Fatalf("IssueDesktopBootstrapNonce 1: %v", err)
+	}
+	resp, err := noRedirectClient.Get(base + "/_desktop/bootstrap?nonce=" + nonce1)
 	if err != nil {
 		t.Fatalf("GET /_desktop/bootstrap: %v", err)
 	}
@@ -79,6 +83,16 @@ func TestDesktopBootstrapValidAndInvalidRequests(t *testing.T) {
 		t.Fatalf("unexpected cookie attributes: %+v", sessionCookie)
 	}
 
+	// Replaying the same one-time nonce must fail with 401 and set no cookie.
+	replayResp, err := noRedirectClient.Get(base + "/_desktop/bootstrap?nonce=" + nonce1)
+	if err != nil {
+		t.Fatalf("replay GET /_desktop/bootstrap: %v", err)
+	}
+	replayResp.Body.Close()
+	if replayResp.StatusCode != http.StatusUnauthorized || len(replayResp.Cookies()) != 0 {
+		t.Fatalf("expected 401 and no cookies on nonce replay, got %d cookies=%+v", replayResp.StatusCode, replayResp.Cookies())
+	}
+
 	// 2. Issued cookie authenticates /api/data and admin-protected /api/settings.
 	jar, err := cookiejar.New(nil)
 	if err != nil {
@@ -90,7 +104,11 @@ func TestDesktopBootstrapValidAndInvalidRequests(t *testing.T) {
 			return http.ErrUseLastResponse
 		},
 	}
-	bootResp, err := authedClient.Get(base + "/_desktop/bootstrap?token=" + desktopToken)
+	nonce2, err := inst.AuthService().IssueDesktopBootstrapNonce()
+	if err != nil {
+		t.Fatalf("IssueDesktopBootstrapNonce 2: %v", err)
+	}
+	bootResp, err := authedClient.Get(base + "/_desktop/bootstrap?nonce=" + nonce2)
 	if err != nil {
 		t.Fatalf("authed GET /_desktop/bootstrap: %v", err)
 	}
@@ -122,9 +140,11 @@ func TestDesktopBootstrapValidAndInvalidRequests(t *testing.T) {
 		t.Fatalf("expected 200 /api/settings with bootstrap cookie, got %d", settingsResp.StatusCode)
 	}
 
-	// 3. Wrong or missing token returns 401 and sets no session cookie.
+	// 3. Long-lived desktopToken, wrong nonce, or missing nonce returns 401 and sets no session cookie.
 	for _, path := range []string{
-		"/_desktop/bootstrap?token=wrong-token",
+		"/_desktop/bootstrap?nonce=" + desktopToken,
+		"/_desktop/bootstrap?token=" + desktopToken,
+		"/_desktop/bootstrap?nonce=wrong-nonce",
 		"/_desktop/bootstrap",
 	} {
 		badResp, err := noRedirectClient.Get(base + path)
@@ -143,8 +163,12 @@ func TestDesktopBootstrapValidAndInvalidRequests(t *testing.T) {
 		}
 	}
 
-	// 4. Non-GET method returns 405.
-	postResp, err := noRedirectClient.Post(base+"/_desktop/bootstrap?token="+desktopToken, "application/json", nil)
+	// 4. Non-GET method returns 405 without consuming a valid nonce.
+	nonce3, err := inst.AuthService().IssueDesktopBootstrapNonce()
+	if err != nil {
+		t.Fatalf("IssueDesktopBootstrapNonce 3: %v", err)
+	}
+	postResp, err := noRedirectClient.Post(base+"/_desktop/bootstrap?nonce="+nonce3, "application/json", nil)
 	if err != nil {
 		t.Fatalf("POST /_desktop/bootstrap: %v", err)
 	}
@@ -153,16 +177,9 @@ func TestDesktopBootstrapValidAndInvalidRequests(t *testing.T) {
 		t.Fatalf("expected 405 Method Not Allowed, got %d", postResp.StatusCode)
 	}
 
-	// 5. IPv6 loopback (::1) succeeds, while non-loopback RemoteAddr (even with spoofed X-Forwarded-For) returns 403.
-	reqV6 := httptest.NewRequest(http.MethodGet, "/_desktop/bootstrap?token="+desktopToken, nil)
-	reqV6.RemoteAddr = "[::1]:54321"
-	recV6 := httptest.NewRecorder()
-	inst.Router().ServeHTTP(recV6, reqV6)
-	if recV6.Code != http.StatusFound {
-		t.Fatalf("expected 302 for [::1] loopback, got %d", recV6.Code)
-	}
-
-	reqRemote := httptest.NewRequest(http.MethodGet, "/_desktop/bootstrap?token="+desktopToken, nil)
+	// 5. Non-loopback RemoteAddr (even with spoofed X-Forwarded-For) returns 403 without consuming nonce3,
+	//    while IPv6 loopback (::1) succeeds using that same nonce3.
+	reqRemote := httptest.NewRequest(http.MethodGet, "/_desktop/bootstrap?nonce="+nonce3, nil)
 	reqRemote.RemoteAddr = "198.51.100.10:54321"
 	reqRemote.Header.Set("X-Forwarded-For", "127.0.0.1")
 	reqRemote.Header.Set("X-Real-IP", "127.0.0.1")
@@ -173,6 +190,14 @@ func TestDesktopBootstrapValidAndInvalidRequests(t *testing.T) {
 	}
 	if len(recRemote.Result().Cookies()) != 0 {
 		t.Fatalf("expected no cookies on 403, got %+v", recRemote.Result().Cookies())
+	}
+
+	reqV6 := httptest.NewRequest(http.MethodGet, "/_desktop/bootstrap?nonce="+nonce3, nil)
+	reqV6.RemoteAddr = "[::1]:54321"
+	recV6 := httptest.NewRecorder()
+	inst.Router().ServeHTTP(recV6, reqV6)
+	if recV6.Code != http.StatusFound {
+		t.Fatalf("expected 302 for [::1] loopback, got %d", recV6.Code)
 	}
 }
 

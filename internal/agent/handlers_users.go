@@ -280,7 +280,7 @@ func (s *MasterServer) handleUsers(w http.ResponseWriter, r *http.Request) {
 		s.bumpWorkersLocked(affectedWorkers, now.UnixMilli())
 		hydrated := s.hydrateUserLocked(u, now)
 		affectedInbounds := s.materializedInboundsListLocked(now, effectiveIDs)
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		s.mu.Unlock()
@@ -359,7 +359,7 @@ func (s *MasterServer) handleUserSubroutes(w http.ResponseWriter, r *http.Reques
 		s.bumpWorkersLocked(affectedWorkers, now.UnixMilli())
 		hydrated := s.hydrateUserLocked(updated, now)
 		affectedInbounds := s.materializedInboundsListLocked(now, oldInbounds, newInbounds)
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		s.mu.Unlock()
@@ -387,7 +387,7 @@ func (s *MasterServer) handleUserSubroutes(w http.ResponseWriter, r *http.Reques
 		affectedWorkers := s.affectedWorkersForInboundsLocked(oldInbounds)
 		s.bumpWorkersLocked(affectedWorkers, now.UnixMilli())
 		affectedInbounds := s.materializedInboundsListLocked(now, oldInbounds)
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		s.mu.Unlock()
@@ -436,7 +436,7 @@ func (s *MasterServer) handleToggleUser(w http.ResponseWriter, r *http.Request, 
 	s.bumpWorkersLocked(affectedWorkers, now.UnixMilli())
 	hydrated := s.hydrateUserLocked(u, now)
 	affectedInbounds := s.materializedInboundsListLocked(now, effectiveIDs)
-	if !s.persistOrAbortLocked(w) {
+	if !s.persistOrAbortLocked(w, r) {
 		return
 	}
 	s.mu.Unlock()
@@ -488,7 +488,7 @@ func (s *MasterServer) handleResetUserTraffic(w http.ResponseWriter, r *http.Req
 	if reEnabled {
 		affectedInbounds = s.materializedInboundsListLocked(now, effectiveIDs)
 	}
-	if !s.persistOrAbortLocked(w) {
+	if !s.persistOrAbortLocked(w, r) {
 		return
 	}
 	s.mu.Unlock()
@@ -607,7 +607,7 @@ func (s *MasterServer) handleUsersBatch(w http.ResponseWriter, r *http.Request) 
 		s.bumpWorkersLocked(affectedWorkers, nowMs)
 	}
 	if dirty {
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 	}

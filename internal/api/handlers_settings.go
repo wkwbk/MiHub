@@ -662,15 +662,36 @@ func (rt *Router) handleSettingsReset(w http.ResponseWriter, r *http.Request) {
 		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 		return
 	}
+	oldSettings, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
+	if err != nil {
+		writeFailMessage(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	twoFactor := auth.ExtractTwoFactorConfig(oldSettings)
+
 	if err := rt.settings.ResetAll(r.Context()); err != nil {
 		writeFailMessage(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+
+	resetMain := DefaultSettings()
+	if twoFactor.Enabled || twoFactor.Secret != "" || twoFactor.PendingSecret != "" || len(twoFactor.RecoveryCodeHashes) > 0 {
+		if rawTF, ok := oldSettings["twoFactor"].(map[string]any); ok && rawTF != nil {
+			resetMain["twoFactor"] = cloneMap(rawTF)
+		} else {
+			resetMain["twoFactor"] = twoFactor
+		}
+		if err := rt.settings.PutJSON(r.Context(), repo.SettingsKeyMain, resetMain); err != nil {
+			writeFailMessage(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+	}
+
 	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
 		"message": "设置已恢复出厂状态",
-		"data":    DefaultSettings(),
+		"data":    rt.redactSettings(r.Context(), resetMain, "settings"),
 	})
 }
 

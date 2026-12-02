@@ -78,7 +78,7 @@ test.describe('MiHub Core E2E Workflows', () => {
 
     // Logout clears session and blocks /dashboard again
     const [logoutRes] = await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/api/logout') && r.request().method() === 'GET'),
+      page.waitForResponse((r) => r.url().includes('/api/logout') && r.request().method() === 'POST'),
       page.getByRole('button', { name: '退出登录' }).click(),
     ]);
     expect(logoutRes.status()).toBe(200);

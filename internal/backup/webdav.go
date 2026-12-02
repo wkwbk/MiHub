@@ -72,7 +72,49 @@ func parseWebdavConfig(raw map[string]any) WebdavConfig {
 	return cfg
 }
 
-func assertSafeWebdavConfig(cfg WebdavConfig, allowPrivate bool) error {
+func hasTraversalSegments(raw string) bool {
+	if strings.ContainsRune(raw, '\x00') || strings.Contains(raw, "\\") {
+		return true
+	}
+	lower := strings.ToLower(raw)
+	if strings.Contains(lower, "%2e%2e") || strings.Contains(lower, "%5c") {
+		return true
+	}
+	for _, seg := range strings.Split(raw, "/") {
+		if strings.TrimSpace(seg) == ".." {
+			return true
+		}
+	}
+	return false
+}
+
+func normalizeSafeWebdavPath(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if hasTraversalSegments(trimmed) {
+		return "", fmt.Errorf("WebDAV 路径不允许包含 .. 或反斜杠")
+	}
+	if decoded, err := url.PathUnescape(trimmed); err == nil && hasTraversalSegments(decoded) {
+		return "", fmt.Errorf("WebDAV 路径不允许包含 .. 或反斜杠")
+	}
+	if trimmed == "" {
+		return "/", nil
+	}
+	cleaned := path.Clean("/" + trimmed)
+	if hasTraversalSegments(cleaned) {
+		return "", fmt.Errorf("WebDAV 路径不允许包含 .. 或反斜杠")
+	}
+	return cleaned, nil
+}
+
+// NormalizeWebdavPath validates and cleans a WebDAV remote path, rejecting path traversal segments.
+func NormalizeWebdavPath(raw string) (string, error) {
+	return normalizeSafeWebdavPath(raw)
+}
+
+func assertSafeWebdavConfig(cfg *WebdavConfig, allowPrivate bool) error {
+	if cfg == nil {
+		return fmt.Errorf("WebDAV 配置无效")
+	}
 	if !strings.HasPrefix(strings.ToLower(cfg.Endpoint), "https://") {
 		if !allowPrivate || !strings.HasPrefix(strings.ToLower(cfg.Endpoint), "http://") {
 			return fmt.Errorf("WebDAV 地址必须使用 https:// 协议")
@@ -82,6 +124,14 @@ func assertSafeWebdavConfig(cfg WebdavConfig, allowPrivate bool) error {
 		if _, err := netutil.ValidatePublicNetworkURL(cfg.Endpoint); err != nil {
 			return fmt.Errorf("WebDAV 地址不合法: %w", err)
 		}
+	}
+	cleanRemote, err := normalizeSafeWebdavPath(cfg.RemotePath)
+	if err != nil {
+		return err
+	}
+	cfg.RemotePath = cleanRemote
+	if strings.ContainsAny(cfg.FilenameTemplate, "/\\\x00") || strings.Contains(cfg.FilenameTemplate, "..") {
+		return fmt.Errorf("WebDAV 备份文件名模板包含非法路径字符")
 	}
 	if strings.TrimSpace(cfg.Username) == "" || strings.TrimSpace(cfg.Password) == "" {
 		return fmt.Errorf("请填写 WebDAV 用户名和密码")
@@ -195,7 +245,7 @@ func (s *Service) TestWebdav(ctx context.Context, override map[string]any) error
 	}
 
 	cfg := parseWebdavConfig(merged)
-	if err := assertSafeWebdavConfig(cfg, s.webdavOpt.AllowPrivateForTest); err != nil {
+	if err := assertSafeWebdavConfig(&cfg, s.webdavOpt.AllowPrivateForTest); err != nil {
 		return err
 	}
 	return s.ensureRemoteDirectory(ctx, cfg)
@@ -206,7 +256,7 @@ func (s *Service) ListWebdavBackups(ctx context.Context) ([]WebdavFileEntry, err
 	settingsMain, _, _ := s.settings.GetMap(ctx, repo.SettingsKeyMain)
 	savedWD, _ := settingsMain["webdavBackup"].(map[string]any)
 	cfg := parseWebdavConfig(savedWD)
-	if err := assertSafeWebdavConfig(cfg, s.webdavOpt.AllowPrivateForTest); err != nil {
+	if err := assertSafeWebdavConfig(&cfg, s.webdavOpt.AllowPrivateForTest); err != nil {
 		return nil, err
 	}
 	return s.listWebdavWithConfig(ctx, cfg)
@@ -265,6 +315,11 @@ func (s *Service) listWebdavWithConfig(ctx context.Context, cfg WebdavConfig) ([
 		if !strings.HasPrefix(rel, "/") {
 			rel = "/" + rel
 		}
+		safeRel, safeErr := normalizeSafeWebdavPath(rel)
+		if safeErr != nil {
+			continue
+		}
+		rel = safeRel
 		if !strings.HasSuffix(strings.ToLower(rel), ".json") || !strings.Contains(rel, "mihub-backup-") {
 			continue
 		}
@@ -294,7 +349,7 @@ func (s *Service) RunWebdavBackup(ctx context.Context, trigger, scopeOverride st
 	if scopeOverride == "dataOnly" || scopeOverride == "dataAndSettings" {
 		cfg.BackupScope = scopeOverride
 	}
-	if err := assertSafeWebdavConfig(cfg, s.webdavOpt.AllowPrivateForTest); err != nil {
+	if err := assertSafeWebdavConfig(&cfg, s.webdavOpt.AllowPrivateForTest); err != nil {
 		return nil, err
 	}
 	if trigger == "" {
@@ -398,10 +453,17 @@ func (s *Service) DownloadWebdavBackup(ctx context.Context, filePath string) (an
 	settingsMain, _, _ := s.settings.GetMap(ctx, repo.SettingsKeyMain)
 	savedWD, _ := settingsMain["webdavBackup"].(map[string]any)
 	cfg := parseWebdavConfig(savedWD)
-	if err := assertSafeWebdavConfig(cfg, s.webdavOpt.AllowPrivateForTest); err != nil {
+	if err := assertSafeWebdavConfig(&cfg, s.webdavOpt.AllowPrivateForTest); err != nil {
 		return nil, err
 	}
-	resp, err := s.webdavDo(ctx, http.MethodGet, joinWebdavURL(cfg.Endpoint, filePath), cfg, nil, nil)
+	safeFilePath, err := normalizeSafeWebdavPath(filePath)
+	if err != nil {
+		return nil, err
+	}
+	if safeFilePath == "/" {
+		return nil, fmt.Errorf("WebDAV 备份文件路径无效")
+	}
+	resp, err := s.webdavDo(ctx, http.MethodGet, joinWebdavURL(cfg.Endpoint, safeFilePath), cfg, nil, nil)
 	if err != nil {
 		return nil, err
 	}

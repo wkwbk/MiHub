@@ -1,6 +1,8 @@
 package agent
 
 import (
+	"bytes"
+	"context"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
@@ -36,6 +38,120 @@ func SetMasterVersion(v string) {
 	}
 }
 
+func constantTimeTokenEqual(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	return len(a) == len(b) && subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
+}
+
+func (s *MasterServer) verifyWorkerToken(workerID, candidate string) bool {
+	s.mu.RLock()
+	globalToken := strings.TrimSpace(s.workerToken)
+	perWorkerToken := ""
+	if wk := s.state.Workers[workerID]; wk != nil {
+		perWorkerToken = strings.TrimSpace(wk.Token)
+	}
+	s.mu.RUnlock()
+
+	if perWorkerToken != "" {
+		return constantTimeTokenEqual(candidate, perWorkerToken)
+	}
+	if globalToken == "" {
+		return true
+	}
+	return constantTimeTokenEqual(candidate, globalToken)
+}
+
+func (s *MasterServer) verifyAnyWorkerToken(r *http.Request) bool {
+	got := extractBearer(r)
+	if wid := strings.TrimSpace(r.Header.Get("X-MiHub-Worker-ID")); wid != "" {
+		return s.verifyWorkerToken(wid, got)
+	}
+
+	s.mu.RLock()
+	globalToken := strings.TrimSpace(s.workerToken)
+	tokens := make([]string, 0, len(s.state.Workers))
+	for _, wk := range s.state.Workers {
+		if wk != nil {
+			if tok := strings.TrimSpace(wk.Token); tok != "" {
+				tokens = append(tokens, tok)
+			}
+		}
+	}
+	s.mu.RUnlock()
+
+	if globalToken != "" && constantTimeTokenEqual(got, globalToken) {
+		return true
+	}
+	for _, tok := range tokens {
+		if constantTimeTokenEqual(got, tok) {
+			return true
+		}
+	}
+	return globalToken == "" && len(tokens) == 0
+}
+
+func (s *MasterServer) workerBodyAuthPrecheck(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		setCORS(w)
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		got := extractBearer(r)
+		if strings.TrimSpace(s.workerToken) != "" && got == "" {
+			writeError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		if r.Body == nil {
+			if !s.verifyWorkerToken("", got) {
+				writeError(w, http.StatusUnauthorized, "unauthorized")
+				return
+			}
+			next(w, r)
+			return
+		}
+		reader := http.MaxBytesReader(w, r.Body, maxAgentJSONBodyBytes)
+		rawBody, err := io.ReadAll(reader)
+		_ = reader.Close()
+		if err != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(err, &maxErr) {
+				writeError(w, http.StatusRequestEntityTooLarge, "request body too large")
+				return
+			}
+			writeError(w, http.StatusBadRequest, "invalid JSON body")
+			return
+		}
+		var idHolder struct {
+			ID string `json:"id"`
+		}
+		_ = json.Unmarshal(rawBody, &idHolder)
+		if !s.verifyWorkerToken(strings.TrimSpace(idHolder.ID), got) {
+			writeError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(rawBody))
+		next(w, r)
+	}
+}
+
+func (s *MasterServer) ghProxyAuthMiddleware(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		setCORS(w)
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if !s.verifyAnyWorkerToken(r) {
+			writeError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		next(w, r)
+	}
+}
+
 func (s *MasterServer) authMiddleware(expected string, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		setCORS(w)
@@ -45,7 +161,7 @@ func (s *MasterServer) authMiddleware(expected string, next http.HandlerFunc) ht
 		}
 		if expected != "" {
 			got := extractBearer(r)
-			if len(got) != len(expected) || subtle.ConstantTimeCompare([]byte(got), []byte(expected)) != 1 {
+			if !constantTimeTokenEqual(got, expected) {
 				writeError(w, http.StatusUnauthorized, "unauthorized")
 				return
 			}
@@ -141,11 +257,11 @@ func (s *MasterServer) registerPanelHandlers(mux *http.ServeMux, wrap func(http.
 	mux.HandleFunc("/api/v1/notify/test", wrap(s.handleNotifyTest))
 }
 
-// RegisterWorkerRoutes mounts /api/v1/worker/* routes protected by workerToken Bearer auth.
+// RegisterWorkerRoutes mounts /api/v1/worker/* routes protected by per-worker or global workerToken Bearer auth.
 func (s *MasterServer) RegisterWorkerRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("/api/v1/worker/register", s.authMiddleware(s.workerToken, s.handleWorkerRegister))
-	mux.HandleFunc("/api/v1/worker/heartbeat", s.authMiddleware(s.workerToken, s.handleWorkerHeartbeat))
-	mux.HandleFunc("/api/v1/worker/gh-proxy/", s.authMiddleware(s.workerToken, s.handleWorkerGitHubProxy))
+	mux.HandleFunc("/api/v1/worker/register", s.workerBodyAuthPrecheck(s.handleWorkerRegister))
+	mux.HandleFunc("/api/v1/worker/heartbeat", s.workerBodyAuthPrecheck(s.handleWorkerHeartbeat))
+	mux.HandleFunc("/api/v1/worker/gh-proxy/", s.ghProxyAuthMiddleware(s.handleWorkerGitHubProxy))
 }
 
 // ServeInProcessPanel serves an already-authenticated panel request whose URL path is rewritten to /api/v1/*.
@@ -156,4 +272,12 @@ func (s *MasterServer) ServeInProcessPanel(w http.ResponseWriter, r *http.Reques
 		s.inProcessMux = mux
 	})
 	s.inProcessMux.ServeHTTP(w, r)
+}
+
+// ServeInProcessPanelWithSync serves an in-process panel request and returns the request-scoped node sync counts.
+func (s *MasterServer) ServeInProcessPanelWithSync(w http.ResponseWriter, r *http.Request) NodeSyncResult {
+	res := &NodeSyncResult{}
+	reqWithSync := r.WithContext(context.WithValue(r.Context(), nodeSyncResultCtxKey{}, res))
+	s.ServeInProcessPanel(w, reqWithSync)
+	return *res
 }

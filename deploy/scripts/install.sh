@@ -531,15 +531,50 @@ install_xray() {
   tmp_dir="$(mktemp -d)"
   TMP_DIRS+=("$tmp_dir")
 
-  local url
+  require_sha256sum
+
+  local url dgst_url
   url="$(gh_url "https://github.com/XTLS/Xray-core/releases/latest/download/${asset}")"
+  dgst_url="$(gh_url "https://github.com/XTLS/Xray-core/releases/latest/download/${asset}.dgst")"
   log_info "正在下载并安装 xray-core 与 geodata (${asset})..."
-  curl -fSL --retry 3 --connect-timeout 15 -o "${tmp_dir}/xray.zip" "$url"
+  curl -fSL --retry 3 --connect-timeout 15 -o "${tmp_dir}/${asset}" "$url"
+
+  log_info "正在下载 ${asset}.dgst 并校验 SHA2-256..."
+  if ! curl -fsSL --retry 3 --connect-timeout 15 -o "${tmp_dir}/${asset}.dgst" "$dgst_url"; then
+    log_err "下载 ${asset}.dgst 失败，已终止安装: ${dgst_url}"
+    exit 1
+  fi
+
+  local expected_sha=""
+  expected_sha="$(
+    awk '
+      BEGIN { IGNORECASE = 1 }
+      /sha2?-?256/ {
+        for (i = 1; i <= NF; i++) {
+          gsub(/^.*=/, "", $i)
+          if ($i ~ /^[0-9a-f]{64}$/) {
+            print tolower($i)
+            exit
+          }
+        }
+      }
+    ' "${tmp_dir}/${asset}.dgst" || true
+  )"
+  if [[ -z "$expected_sha" ]]; then
+    log_err "${asset}.dgst 中未找到有效的 SHA2-256 摘要，已终止安装。"
+    exit 1
+  fi
+  printf '%s  %s\n' "$expected_sha" "$asset" >"${tmp_dir}/expected.sha256"
+  if ! (cd "$tmp_dir" && sha256sum -c expected.sha256 >/dev/null 2>&1); then
+    log_err "SHA2-256 校验失败 (${asset})，拒绝安装未验证的 Xray 压缩包！"
+    exit 1
+  fi
+  log_ok "SHA2-256 校验通过: ${asset}"
 
   if command -v unzip >/dev/null 2>&1; then
-    unzip -oq "${tmp_dir}/xray.zip" -d "${tmp_dir}/out"
+    unzip -oq "${tmp_dir}/${asset}" -d "${tmp_dir}/out"
   elif command -v python3 >/dev/null 2>&1; then
-    python3 -m zipfile -e "${tmp_dir}/xray.zip" "${tmp_dir}/out"
+    python3 -m zipfile -e "${tmp_dir}/${asset}" "${tmp_dir}/out"
   else
     log_err "未安装 unzip 或 python3，无法解压 ${asset}。"
     exit 1
@@ -575,12 +610,29 @@ install_singbox() {
 
   local api_url="https://api.github.com/repos/SagerNet/sing-box/releases/latest"
   local dl_url=""
-  dl_url="$(
-    curl -fsSL -H "Accept: application/vnd.github+json" -H "User-Agent: mihub-installer" "$api_url" 2>/dev/null \
-      | grep -oE "https://github\\.com/SagerNet/sing-box/releases/download/[^\"]+linux-${arch}\\.tar\\.gz" \
-      | grep -vE 'fips|musl|legacy|with-lwip' \
-      | head -n 1 || true
-  )"
+  local api_candidate
+  for api_candidate in "$api_url" "$(gh_url "$api_url")"; do
+    [[ -z "$api_candidate" ]] && continue
+    dl_url="$(
+      curl -fsSL -H "Accept: application/vnd.github+json" -H "User-Agent: mihub-installer" "$api_candidate" 2>/dev/null \
+        | grep -oE "https://github\\.com/SagerNet/sing-box/releases/download/[^\"]+linux-${arch}\\.tar\\.gz" \
+        | grep -vE 'fips|musl|legacy|with-lwip' \
+        | head -n 1 || true
+    )"
+    if [[ -n "$dl_url" ]]; then
+      break
+    fi
+    [[ "$api_candidate" == "$(gh_url "$api_url")" ]] && break
+  done
+  if [[ -z "$dl_url" ]]; then
+    local effective_url="" sb_tag="" sb_ver=""
+    effective_url="$(curl -fsSLI -o /dev/null -w '%{url_effective}' --max-time 10 "$(gh_url "https://github.com/SagerNet/sing-box/releases/latest")" 2>/dev/null || true)"
+    if [[ "$effective_url" =~ /releases/tag/([^/?#]+) ]]; then
+      sb_tag="${BASH_REMATCH[1]}"
+      sb_ver="${sb_tag#v}"
+      dl_url="https://github.com/SagerNet/sing-box/releases/download/${sb_tag}/sing-box-${sb_ver}-linux-${arch}.tar.gz"
+    fi
+  fi
   if [[ -z "$dl_url" ]]; then
     log_err "未能解析 sing-box linux-${arch}.tar.gz 下载地址。"
     exit 1
@@ -671,6 +723,9 @@ ExecStart=/usr/local/bin/mihub-worker
 Restart=always
 RestartSec=3
 LimitNOFILE=65536
+PrivateTmp=true
+ProtectHome=true
+RestrictSUIDSGID=true
 
 [Install]
 WantedBy=multi-user.target
@@ -1053,6 +1108,17 @@ read_managed_caddy_origin() {
   fi
 }
 
+restore_caddyfile_backup() {
+  local had_existing="$1"
+  local backup_file="$2"
+  local caddyfile="$3"
+  if [[ "$had_existing" == "true" && -f "$backup_file" ]]; then
+    cp -a "$backup_file" "$caddyfile"
+  else
+    rm -f "$caddyfile"
+  fi
+}
+
 apply_caddy_managed_block() {
   local block_body="$1"
   local mode="${2:-domain}"
@@ -1102,22 +1168,14 @@ EOF
   chmod 0644 "$caddyfile"
 
   if ! command -v caddy >/dev/null 2>&1; then
-    if [[ "$had_existing" == "true" ]]; then
-      cp -a "$backup_file" "$caddyfile"
-    else
-      rm -f "$caddyfile"
-    fi
+    restore_caddyfile_backup "$had_existing" "$backup_file" "$caddyfile"
     log_err "未找到 caddy 可执行文件，已回滚 ${caddyfile}。"
     return 1
   fi
 
   local validate_out=""
   if ! validate_out="$(caddy validate --config "$caddyfile" 2>&1)"; then
-    if [[ "$had_existing" == "true" ]]; then
-      cp -a "$backup_file" "$caddyfile"
-    else
-      rm -f "$caddyfile"
-    fi
+    restore_caddyfile_backup "$had_existing" "$backup_file" "$caddyfile"
     log_err "Caddy 配置校验失败，已安全回滚 ${caddyfile}（原有配置未受损坏）。"
     if [[ "$mode" == "ip-shortlived" ]] && printf '%s' "$validate_out" | grep -qiE 'profile|shortlived|disable_tlsalpn_challenge|unrecognized'; then
       log_err "当前 Caddy 版本 ($(get_caddy_version)) 过低，不支持 Let's Encrypt \"profile shortlived\"（需 Caddy v2.10+）。"
@@ -1128,11 +1186,16 @@ EOF
   fi
 
   if ! systemctl enable --now caddy.service; then
-    log_err "启用 caddy.service 失败，请执行 systemctl status caddy.service 排查。"
+    restore_caddyfile_backup "$had_existing" "$backup_file" "$caddyfile"
+    log_err "启用 caddy.service 失败，已回滚 ${caddyfile}，请执行 systemctl status caddy.service 排查。"
     return 1
   fi
   if ! (systemctl reload caddy.service || systemctl restart caddy.service); then
-    log_err "Caddy 服务重载/启动失败，请执行 journalctl -u caddy.service -n 30 --no-pager 排查。"
+    restore_caddyfile_backup "$had_existing" "$backup_file" "$caddyfile"
+    if [[ "$had_existing" == "true" ]]; then
+      systemctl reload caddy.service >/dev/null 2>&1 || true
+    fi
+    log_err "Caddy 服务重载/启动失败，已回滚 ${caddyfile}，请执行 journalctl -u caddy.service -n 30 --no-pager 排查。"
     return 1
   fi
 }
@@ -1452,7 +1515,7 @@ cmd_master() {
   require_root
   require_systemd
 
-  local listen_addr="127.0.0.1:18080"
+  local listen_addr=""
   local data_dir="$MASTER_DATA_DIR"
   local domain=""
   local ip_https="false"
@@ -1494,7 +1557,16 @@ cmd_master() {
     exit 1
   fi
 
+  if [[ -z "$listen_addr" ]]; then
+    listen_addr="$(resolve_master_listen_addr)"
+  fi
+
   MASTER_DATA_DIR="$data_dir"
+
+  local master_was_active="false"
+  if systemctl is-active --quiet mihub-master.service 2>/dev/null; then
+    master_was_active="true"
+  fi
 
   local arch tag
   arch="$(detect_arch)"
@@ -1802,8 +1874,12 @@ cmd_status() {
   local https_origin=""
   https_origin="$(read_managed_caddy_origin)"
 
+  local cli_label="未全局安装"
+  if [[ -x "$CLI_BIN" ]]; then
+    cli_label="$CLI_BIN"
+  fi
   printf '%s=== MiHub 服务状态与登录路径 ===%s\n' "$BOLD" "$NC"
-  printf '  CLI 命令   : v%s (%s)\n' "$SCRIPT_VERSION" "$([[ -x "$CLI_BIN" ]] && printf '%s' "$CLI_BIN" || printf '未全局安装')"
+  printf '  CLI 命令   : v%s (%s)\n' "$SCRIPT_VERSION" "$cli_label"
   printf '  Master     : %b\n' "$(service_state_label mihub-master "$MASTER_BIN")"
   printf '  Worker     : %b\n' "$(service_state_label mihub-worker "$WORKER_BIN")"
   if [[ -n "$https_origin" ]]; then
@@ -2174,7 +2250,11 @@ cmd_menu() {
           printf '\n  1. Master 日志\n  2. Worker 日志\n'
           local lch=""
           read -r -p "请选择 [1-2, 默认 1]: " lch || true
-          lg_t="$([[ "$lch" == "2" ]] && printf 'worker' || printf 'master')"
+          if [[ "$lch" == "2" ]]; then
+            lg_t="worker"
+          else
+            lg_t="master"
+          fi
         elif is_master_installed; then
           lg_t="master"
         elif is_worker_installed; then

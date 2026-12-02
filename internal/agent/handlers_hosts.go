@@ -387,7 +387,7 @@ func (s *MasterServer) handleHosts(w http.ResponseWriter, r *http.Request) {
 		s.state.Hosts[h.ID] = h
 		affectedInbounds := s.materializedInboundsListLocked(now, h.InboundIDs)
 		cp := cloneHostOverrideSpec(h)
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		s.mu.Unlock()
@@ -439,7 +439,7 @@ func (s *MasterServer) handleHostSubroutes(w http.ResponseWriter, r *http.Reques
 		h.UpdatedAt = now.UTC().Format(time.RFC3339)
 		affectedInbounds := s.materializedInboundsListLocked(now, h.InboundIDs)
 		cp := cloneHostOverrideSpec(h)
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		s.mu.Unlock()
@@ -488,7 +488,7 @@ func (s *MasterServer) handleHostSubroutes(w http.ResponseWriter, r *http.Reques
 		s.state.Hosts[hostID] = updated
 		affectedInbounds := s.materializedInboundsListLocked(now, oldInbounds, updated.InboundIDs)
 		cp := cloneHostOverrideSpec(updated)
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		s.mu.Unlock()
@@ -512,7 +512,7 @@ func (s *MasterServer) handleHostSubroutes(w http.ResponseWriter, r *http.Reques
 		delete(s.state.Hosts, hostID)
 		now := time.Now()
 		affectedInbounds := s.materializedInboundsListLocked(now, oldInbounds)
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		s.mu.Unlock()

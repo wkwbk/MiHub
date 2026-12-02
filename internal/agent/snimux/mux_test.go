@@ -144,3 +144,80 @@ func TestManagerRoutesMultipleSNIsAndUpdatesInPlace(t *testing.T) {
 		t.Fatalf("updated beta route got %q, want BACKEND-ALPHA", got)
 	}
 }
+
+func TestManagerHalfClosePreservesDownlink(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("net.Listen: %v", err)
+	}
+	defer ln.Close()
+
+	const reqPayload = "HELLO-HALF-CLOSE"
+	const respPayload = "DOWNLINK-AFTER-CLIENT-FIN"
+	backendErr := make(chan error, 1)
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			backendErr <- err
+			return
+		}
+		defer conn.Close()
+		gotReq, err := io.ReadAll(conn)
+		if err != nil {
+			backendErr <- err
+			return
+		}
+		if string(gotReq) != reqPayload {
+			backendErr <- io.ErrUnexpectedEOF
+			return
+		}
+		// Delay response after receiving client FIN to ensure mux keeps downlink open.
+		time.Sleep(50 * time.Millisecond)
+		if _, err := io.WriteString(conn, respPayload); err != nil {
+			backendErr <- err
+			return
+		}
+		backendErr <- nil
+	}()
+
+	port := pickFreePort(t)
+	mgr := NewManager(nil)
+	defer mgr.Stop()
+	if err := mgr.Apply([]protocol.SniMuxConfig{{
+		ListenAddr:   "127.0.0.1",
+		ListenPort:   port,
+		FallbackAddr: ln.Addr().String(),
+	}}); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+
+	muxAddr := mgr.AddrForPort("127.0.0.1", port)
+	rawConn, err := net.DialTimeout("tcp", muxAddr, 2*time.Second)
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+	defer rawConn.Close()
+	_ = rawConn.SetDeadline(time.Now().Add(3 * time.Second))
+
+	if _, err := io.WriteString(rawConn, reqPayload); err != nil {
+		t.Fatalf("write request: %v", err)
+	}
+	if tcpConn, ok := rawConn.(*net.TCPConn); ok {
+		if err := tcpConn.CloseWrite(); err != nil {
+			t.Fatalf("CloseWrite: %v", err)
+		}
+	} else {
+		t.Fatalf("expected *net.TCPConn, got %T", rawConn)
+	}
+
+	gotResp, err := io.ReadAll(rawConn)
+	if err != nil {
+		t.Fatalf("ReadAll downlink: %v", err)
+	}
+	if string(gotResp) != respPayload {
+		t.Fatalf("downlink truncated: got %q, want %q", string(gotResp), respPayload)
+	}
+	if err := <-backendErr; err != nil {
+		t.Fatalf("backend error: %v", err)
+	}
+}

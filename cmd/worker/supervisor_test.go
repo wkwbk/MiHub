@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -239,5 +240,59 @@ func TestSingboxAssetSuffix(t *testing.T) {
 		if gotSuffix != tc.wantSuffix || gotZip != tc.wantZip {
 			t.Fatalf("%s/%s got (%q, %v), want (%q, %v)", tc.goos, tc.goarch, gotSuffix, gotZip, tc.wantSuffix, tc.wantZip)
 		}
+	}
+}
+
+func TestSupervisorInstalledVersionCaching(t *testing.T) {
+	binName := "fake-core"
+	if runtime.GOOS == "windows" {
+		binName += ".exe"
+	}
+	tmpBin := filepath.Join(t.TempDir(), binName)
+	if err := os.WriteFile(tmpBin, []byte("stub"), 0o755); err != nil {
+		t.Fatalf("write stub binary: %v", err)
+	}
+	t0 := time.Now().Add(-10 * time.Second).Truncate(time.Second)
+	if err := os.Chtimes(tmpBin, t0, t0); err != nil {
+		t.Fatalf("Chtimes t0: %v", err)
+	}
+
+	calls := 0
+	cmdFn := func(ctx context.Context, _ string, args ...string) *exec.Cmd {
+		calls++
+		return makeHelperCommandFn(t)(ctx, "", args...)
+	}
+
+	xSup := &XraySupervisor{xrayBin: tmpBin, commandFn: cmdFn}
+	ok1, v1 := xSup.Installed()
+	ok2, v2 := xSup.Installed()
+	if !ok1 || !ok2 || v1 != "v26.11.9" || v2 != "v26.11.9" {
+		t.Fatalf("unexpected XraySupervisor Installed results: (%v,%q) (%v,%q)", ok1, v1, ok2, v2)
+	}
+	if calls != 1 {
+		t.Fatalf("expected XraySupervisor version cached after 1 fork, got %d forks", calls)
+	}
+
+	t1 := t0.Add(5 * time.Second)
+	if err := os.Chtimes(tmpBin, t1, t1); err != nil {
+		t.Fatalf("Chtimes t1: %v", err)
+	}
+	_, v3 := xSup.Installed()
+	if v3 != "v26.11.9" || calls != 2 {
+		t.Fatalf("expected XraySupervisor cache invalidated on ModTime change (calls=%d, ver=%q)", calls, v3)
+	}
+
+	sbCalls := 0
+	sbSup := &SingboxSupervisor{
+		bin: tmpBin,
+		commandFn: func(ctx context.Context, _ string, args ...string) *exec.Cmd {
+			sbCalls++
+			return makeHelperCommandFn(t)(ctx, "", args...)
+		},
+	}
+	_, sbV1 := sbSup.Installed()
+	_, sbV2 := sbSup.Installed()
+	if sbV1 != "v26.11.9" || sbV2 != "v26.11.9" || sbCalls != 1 {
+		t.Fatalf("expected SingboxSupervisor version cached after 1 fork, got calls=%d v1=%q v2=%q", sbCalls, sbV1, sbV2)
 	}
 }

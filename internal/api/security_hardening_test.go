@@ -223,3 +223,126 @@ func TestGithubReleaseAllowlistEnforcement(t *testing.T) {
 		t.Fatalf("expected 200 for allowlisted repo, got %d", respOK.StatusCode)
 	}
 }
+
+func TestSettingsResetPreservesTwoFactorAndLogoutRequiresPost(t *testing.T) {
+	inst := app.New(app.Options{
+		DataDir:       t.TempDir(),
+		ListenAddr:    "127.0.0.1:0",
+		AuthMode:      app.AuthModeDual,
+		DesktopToken:  "desk-tok",
+		AdminPassword: "pw-secret",
+	})
+	if err := inst.Start(context.Background()); err != nil {
+		t.Fatalf("app.Start: %v", err)
+	}
+	defer func() {
+		http.DefaultClient.CloseIdleConnections()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = inst.Shutdown(ctx)
+	}()
+
+	jar, _ := cookiejar.New(nil)
+	client := &http.Client{Jar: jar}
+	base := inst.BaseURL()
+
+	// 1. Logout rejects GET with 405 + Allow: POST and does not clear cookies.
+	reqGetLogout, _ := http.NewRequest(http.MethodGet, base+"/api/logout", nil)
+	respGetLogout, err := client.Do(reqGetLogout)
+	if err != nil {
+		t.Fatalf("GET /api/logout: %v", err)
+	}
+	respGetLogout.Body.Close()
+	if respGetLogout.StatusCode != http.StatusMethodNotAllowed || respGetLogout.Header.Get("Allow") != http.MethodPost {
+		t.Fatalf("expected 405 Allow: POST for GET /api/logout, got %d Allow=%q", respGetLogout.StatusCode, respGetLogout.Header.Get("Allow"))
+	}
+	if len(respGetLogout.Cookies()) != 0 {
+		t.Fatalf("expected no Set-Cookie on rejected GET /api/logout, got %+v", respGetLogout.Cookies())
+	}
+
+	// POST /api/logout succeeds and clears session cookie.
+	reqPostLogout, _ := http.NewRequest(http.MethodPost, base+"/api/logout", nil)
+	reqPostLogout.Header.Set("Origin", base)
+	respPostLogout, err := client.Do(reqPostLogout)
+	if err != nil {
+		t.Fatalf("POST /api/logout: %v", err)
+	}
+	respPostLogout.Body.Close()
+	if respPostLogout.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on POST /api/logout, got %d", respPostLogout.StatusCode)
+	}
+
+	// 2. Setup and enable 2FA, then call /api/settings/reset -> 2FA must remain enabled.
+	reqSetup, _ := http.NewRequest(http.MethodPost, base+"/api/auth/2fa/setup", nil)
+	reqSetup.Header.Set("Authorization", "Bearer desk-tok")
+	respSetup, err := client.Do(reqSetup)
+	if err != nil {
+		t.Fatalf("2fa setup: %v", err)
+	}
+	var setupPayload map[string]any
+	_ = json.NewDecoder(respSetup.Body).Decode(&setupPayload)
+	respSetup.Body.Close()
+	secret, _ := setupPayload["secret"].(string)
+	if secret == "" {
+		t.Fatalf("missing secret in 2fa setup: %+v", setupPayload)
+	}
+
+	codeNow, err := auth.GenerateTotpCodeAt(secret, time.Now().UnixMilli(), auth.DefaultTotpStepSec, auth.DefaultTotpDigits)
+	if err != nil {
+		t.Fatalf("GenerateTotpCodeAt: %v", err)
+	}
+	reqEnable, _ := http.NewRequest(http.MethodPost, base+"/api/auth/2fa/enable", strings.NewReader(`{"code":"`+codeNow+`"}`))
+	reqEnable.Header.Set("Authorization", "Bearer desk-tok")
+	reqEnable.Header.Set("Content-Type", "application/json")
+	respEnable, err := client.Do(reqEnable)
+	if err != nil {
+		t.Fatalf("2fa enable: %v", err)
+	}
+	respEnable.Body.Close()
+	if respEnable.StatusCode != http.StatusOK {
+		t.Fatalf("2fa enable status = %d", respEnable.StatusCode)
+	}
+
+	// Mutate a non-2FA setting so we also verify reset still resets normal settings.
+	reqSave, _ := http.NewRequest(http.MethodPost, base+"/api/settings", strings.NewReader(`{"fileName":"CustomTitle"}`))
+	reqSave.Header.Set("Authorization", "Bearer desk-tok")
+	reqSave.Header.Set("Content-Type", "application/json")
+	respSave, err := client.Do(reqSave)
+	if err != nil {
+		t.Fatalf("save settings: %v", err)
+	}
+	respSave.Body.Close()
+	if respSave.StatusCode != http.StatusOK {
+		t.Fatalf("save settings status = %d", respSave.StatusCode)
+	}
+
+	reqReset, _ := http.NewRequest(http.MethodPost, base+"/api/settings/reset", nil)
+	reqReset.Header.Set("Authorization", "Bearer desk-tok")
+	respReset, err := client.Do(reqReset)
+	if err != nil {
+		t.Fatalf("reset settings: %v", err)
+	}
+	var resetBody map[string]any
+	_ = json.NewDecoder(respReset.Body).Decode(&resetBody)
+	respReset.Body.Close()
+	if respReset.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 from /api/settings/reset, got %d", respReset.StatusCode)
+	}
+	resetData, _ := resetBody["data"].(map[string]any)
+	if resetData["fileName"] != "MiHub" {
+		t.Fatalf("expected fileName reset to MiHub, got %v", resetData["fileName"])
+	}
+	tfMap, _ := resetData["twoFactor"].(map[string]any)
+	if enabled, _ := tfMap["enabled"].(bool); !enabled {
+		t.Fatalf("expected twoFactor preserved as enabled after reset, got %+v", tfMap)
+	}
+	if _, leaked := tfMap["secret"]; leaked {
+		t.Fatalf("expected twoFactor secret redacted from reset response, got %+v", tfMap)
+	}
+
+	// Login with password alone must still demand 2FA!
+	respLogin, loginBody := postJSONWithClient(t, client, base, "/api/login", map[string]any{"password": "pw-secret"})
+	if respLogin.StatusCode != http.StatusUnauthorized || loginBody["code"] != "TOTP_REQUIRED" {
+		t.Fatalf("expected TOTP_REQUIRED after settings reset, got %d %+v", respLogin.StatusCode, loginBody)
+	}
+}

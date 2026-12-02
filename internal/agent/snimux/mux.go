@@ -210,6 +210,16 @@ func (m *Manager) serve(ml *muxListener) {
 	}
 }
 
+type closeWriter interface {
+	CloseWrite() error
+}
+
+func closeWrite(c net.Conn) {
+	if cw, ok := c.(closeWriter); ok {
+		_ = cw.CloseWrite()
+	}
+}
+
 func (m *Manager) handleConn(client net.Conn, table *routeTable) {
 	defer client.Close()
 
@@ -239,11 +249,14 @@ func (m *Manager) handleConn(client net.Conn, table *routeTable) {
 	done := make(chan struct{}, 2)
 	go func() {
 		_, _ = io.Copy(upstream, reader)
+		closeWrite(upstream)
 		done <- struct{}{}
 	}()
 	go func() {
 		_, _ = io.Copy(client, upstream)
+		closeWrite(client)
 		done <- struct{}{}
 	}()
+	<-done
 	<-done
 }

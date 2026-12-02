@@ -6,9 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"net"
 	"net/http"
-	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -268,24 +266,17 @@ func (rt *Router) handleLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (rt *Router) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		writeError(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+		return
+	}
 	http.SetCookie(w, auth.BuildClearSessionCookie(auth.IsSecureRequest(r)))
 	writeJSON(w, http.StatusOK, map[string]any{"success": true})
 }
 
 func isLoopbackRemoteAddr(remoteAddr string) bool {
-	host := strings.TrimSpace(remoteAddr)
-	if h, _, err := net.SplitHostPort(host); err == nil {
-		host = h
-	}
-	host = strings.TrimPrefix(strings.TrimSuffix(host, "]"), "[")
-	if zoneIdx := strings.IndexByte(host, '%'); zoneIdx >= 0 {
-		host = host[:zoneIdx]
-	}
-	addr, err := netip.ParseAddr(host)
-	if err != nil {
-		return false
-	}
-	return addr.Unmap().IsLoopback()
+	return auth.IsLoopbackRemoteAddr(remoteAddr)
 }
 
 func (rt *Router) handleDesktopBootstrap(w http.ResponseWriter, r *http.Request) {
@@ -302,8 +293,8 @@ func (rt *Router) handleDesktopBootstrap(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	token := r.URL.Query().Get("token")
-	if !rt.auth.VerifyDesktopToken(token) {
+	nonce := strings.TrimSpace(r.URL.Query().Get("nonce"))
+	if !rt.auth.ConsumeDesktopBootstrapNonce(nonce) {
 		writeError(w, http.StatusUnauthorized, "Unauthorized")
 		return
 	}

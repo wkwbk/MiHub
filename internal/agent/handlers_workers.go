@@ -1,6 +1,8 @@
 package agent
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"log"
 	"net/http"
@@ -69,6 +71,8 @@ func (s *MasterServer) handleWorkers(w http.ResponseWriter, r *http.Request) {
 	list := make([]protocol.WorkerInfo, 0, len(s.state.Workers))
 	for _, wk := range s.state.Workers {
 		cp := *wk
+		cp.HasToken = strings.TrimSpace(wk.Token) != ""
+		cp.Token = ""
 		cp.Online = now.Sub(wk.LastSeen) <= 30*time.Second
 		cp.ConfigVersion = s.state.Versions[wk.ID]
 		cp.InboundsCount = counts[wk.ID]
@@ -89,7 +93,7 @@ func (s *MasterServer) handleWorkers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"success": true, "workers": list})
 }
 
-func (s *MasterServer) handleWorkerDelete(w http.ResponseWriter, _ *http.Request, workerID string) {
+func (s *MasterServer) handleWorkerDelete(w http.ResponseWriter, r *http.Request, workerID string) {
 	s.mu.Lock()
 	wk, exists := s.state.Workers[workerID]
 	if !exists {
@@ -131,7 +135,7 @@ func (s *MasterServer) handleWorkerDelete(w http.ResponseWriter, _ *http.Request
 	delete(s.state.NetDiagHistory, workerID)
 
 	workerName := wk.Name
-	if !s.persistOrAbortLocked(w) {
+	if !s.persistOrAbortLocked(w, r) {
 		return
 	}
 	s.mu.Unlock()
@@ -181,6 +185,8 @@ func (s *MasterServer) handleWorkerSubroutes(w http.ResponseWriter, r *http.Requ
 		s.handleWorkerConfigPreview(w, r, workerID)
 	case "netdiag":
 		s.handleWorkerNetDiag(w, r, workerID)
+	case "token":
+		s.handleWorkerToken(w, r, workerID)
 	case "certs":
 		if itemID == "issue" {
 			s.handleWorkerCertIssue(w, r, workerID)
@@ -530,7 +536,7 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 		s.state.Outbounds[workerID] = list
 		s.state.Versions[workerID]++
 		ver := s.state.Versions[workerID]
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		outboundsSnap := slices.Clone(list)
@@ -591,7 +597,7 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 				s.state.Outbounds[workerID] = list
 				s.state.Versions[workerID]++
 				ver := s.state.Versions[workerID]
-				if !s.persistOrAbortLocked(w) {
+				if !s.persistOrAbortLocked(w, r) {
 					return
 				}
 				compiled := s.compileWorkerOutboundsLocked(workerID)
@@ -651,7 +657,7 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 		s.state.Outbounds[workerID] = list
 		s.state.Versions[workerID]++
 		ver := s.state.Versions[workerID]
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		updated := list[idx]
@@ -702,7 +708,7 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 		s.state.Outbounds[workerID] = list
 		s.state.Versions[workerID]++
 		ver := s.state.Versions[workerID]
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		outboundsSnap := slices.Clone(list)
@@ -833,7 +839,7 @@ func (s *MasterServer) handleWorkerRouting(w http.ResponseWriter, r *http.Reques
 		s.state.Rules[workerID] = rules
 		s.state.Versions[workerID]++
 		ver := s.state.Versions[workerID]
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		rulesSnap := slices.Clone(rules)
@@ -876,7 +882,7 @@ func (s *MasterServer) handleWorkerRouting(w http.ResponseWriter, r *http.Reques
 		s.state.Rules[workerID] = rules
 		s.state.Versions[workerID]++
 		ver := s.state.Versions[workerID]
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		rulesSnap := slices.Clone(rules)
@@ -912,7 +918,7 @@ func (s *MasterServer) handleWorkerRouting(w http.ResponseWriter, r *http.Reques
 		s.state.Rules[workerID] = rules
 		s.state.Versions[workerID]++
 		ver := s.state.Versions[workerID]
-		if !s.persistOrAbortLocked(w) {
+		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		rulesSnap := slices.Clone(rules)
@@ -966,7 +972,7 @@ func (s *MasterServer) handleWorkerRegister(w http.ResponseWriter, r *http.Reque
 	}
 	ver := s.state.Versions[req.ID]
 	s.activeSnapshot[req.ID] = s.workerActiveSignatureLocked(req.ID, time.Now().UnixMilli())
-	if !s.persistOrAbortLocked(w) {
+	if !s.persistOrAbortLocked(w, r) {
 		return
 	}
 	wkID, wkName, wkPublicHost, wkXrayInstalled, wkDryRun := wk.ID, wk.Name, wk.PublicHost, wk.XrayInstalled, wk.DryRun
@@ -1294,44 +1300,58 @@ func (s *MasterServer) handleWorkerHeartbeat(w http.ResponseWriter, r *http.Requ
 
 	desiredVer := s.state.Versions[req.ID]
 	needsUpdate := req.AppliedVersion < desiredVer
+	var inboundsSnap []protocol.InboundSpec
+	var outboundsSnap []protocol.OutboundSpec
+	var balancersSnap []protocol.BalancerSpec
+	var rulesSnap []protocol.RoutingRuleSpec
+	var obsCopy *protocol.ObservatoryConfig
+	var cmds []protocol.WorkerCommand
+	if needsUpdate {
+		inboundsSnap = make([]protocol.InboundSpec, 0)
+		for _, ib := range s.state.Inbounds {
+			if ib.WorkerID == req.ID {
+				inboundsSnap = append(inboundsSnap, s.materializeInboundLocked(ib, now))
+			}
+		}
+		outboundsSnap = s.compileWorkerOutboundsLocked(req.ID)
+		balancersSnap = s.compileWorkerBalancersLocked(req.ID, outboundsSnap)
+		rulesSnap = s.compileWorkerRoutingRulesLocked(req.ID, outboundsSnap, balancersSnap)
+		if s.state.Observatory != nil {
+			c := *s.state.Observatory
+			c.SubjectSelector = append([]string(nil), s.state.Observatory.SubjectSelector...)
+			obsCopy = &c
+		}
+	} else {
+		cmds = s.pendingCommands[req.ID]
+		if len(cmds) > 0 {
+			delete(s.pendingCommands, req.ID)
+		}
+	}
+	s.mu.Unlock()
+
 	var renderedConfig string
 	var renderedSingboxConfig string
 	var portHoppingRules []protocol.PortHopRule
 	var sniMuxConfigs []protocol.SniMuxConfig
 	if needsUpdate {
-		inbounds := make([]protocol.InboundSpec, 0)
-		for _, ib := range s.state.Inbounds {
-			if ib.WorkerID == req.ID {
-				inbounds = append(inbounds, s.materializeInboundLocked(ib, now))
-			}
-		}
-		effectiveInbounds, muxConfigs := planWorkerSniMux(inbounds)
+		effectiveInbounds, muxConfigs := planWorkerSniMux(inboundsSnap)
 		sniMuxConfigs = muxConfigs
-		outbounds := s.compileWorkerOutboundsLocked(req.ID)
-		balancers := s.compileWorkerBalancersLocked(req.ID, outbounds)
-		rules := s.compileWorkerRoutingRulesLocked(req.ID, outbounds, balancers)
-		var obsCopy *protocol.ObservatoryConfig
-		if s.state.Observatory != nil {
-			c := *s.state.Observatory
-			obsCopy = &c
-		}
-		cfg, err := xraycfg.RenderXrayConfigFull(effectiveInbounds, outbounds, rules, balancers, obsCopy, nowMs)
+
+		cfg, err := xraycfg.RenderXrayConfigFull(effectiveInbounds, outboundsSnap, rulesSnap, balancersSnap, obsCopy, nowMs)
 		if err != nil {
-			s.mu.Unlock()
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
 			return
 		}
 		renderedConfig = cfg
 
-		sbCfg, err := singboxcfg.RenderSingboxConfigFull(effectiveInbounds, outbounds, rules, balancers, obsCopy)
+		sbCfg, err := singboxcfg.RenderSingboxConfigFull(effectiveInbounds, outboundsSnap, rulesSnap, balancersSnap, obsCopy)
 		if err != nil {
-			s.mu.Unlock()
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
 			return
 		}
 		renderedSingboxConfig = sbCfg
 
-		for _, ib := range inbounds {
+		for _, ib := range inboundsSnap {
 			if ib.Enabled && strings.EqualFold(ib.Protocol, "hysteria2") && ib.Hysteria2Settings != nil && strings.TrimSpace(ib.Hysteria2Settings.PortHopping) != "" {
 				portHoppingRules = append(portHoppingRules, protocol.PortHopRule{
 					Port:   ib.Port,
@@ -1339,12 +1359,14 @@ func (s *MasterServer) handleWorkerHeartbeat(w http.ResponseWriter, r *http.Requ
 				})
 			}
 		}
+
+		s.mu.Lock()
+		cmds = s.pendingCommands[req.ID]
+		if len(cmds) > 0 {
+			delete(s.pendingCommands, req.ID)
+		}
+		s.mu.Unlock()
 	}
-	cmds := s.pendingCommands[req.ID]
-	if len(cmds) > 0 {
-		delete(s.pendingCommands, req.ID)
-	}
-	s.mu.Unlock()
 
 	for _, al := range pendingAlerts {
 		s.dispatchAlertAsync(al.key, al.eventType, al.title, al.body)
@@ -1360,4 +1382,113 @@ func (s *MasterServer) handleWorkerHeartbeat(w http.ResponseWriter, r *http.Requ
 		SniMux:        sniMuxConfigs,
 		Commands:      cmds,
 	})
+}
+
+func generatePerWorkerToken() (string, error) {
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(buf), nil
+}
+
+// GenerateWorkerToken generates, persists, and returns a dedicated per-worker authentication token.
+func (s *MasterServer) GenerateWorkerToken(workerID string) (string, error) {
+	tok, err := generatePerWorkerToken()
+	if err != nil {
+		return "", err
+	}
+	if err := s.SetWorkerToken(workerID, tok); err != nil {
+		return "", err
+	}
+	return tok, nil
+}
+
+// SetWorkerToken sets or clears (when empty) a dedicated per-worker authentication token.
+func (s *MasterServer) SetWorkerToken(workerID, token string) error {
+	cleanID := strings.TrimSpace(workerID)
+	cleanTok := strings.TrimSpace(token)
+	if cleanID == "" {
+		return fmt.Errorf("worker id is required")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	wk, exists := s.state.Workers[cleanID]
+	if !exists {
+		return fmt.Errorf("worker not found")
+	}
+	prev := wk.Token
+	wk.Token = cleanTok
+	if err := s.saveStateLocked(); err != nil {
+		wk.Token = prev
+		return err
+	}
+	return nil
+}
+
+func (s *MasterServer) handleWorkerToken(w http.ResponseWriter, r *http.Request, workerID string) {
+	switch r.Method {
+	case http.MethodPost:
+		var req struct {
+			Token string `json:"token"`
+		}
+		_ = decodeOptionalJSON(r, &req)
+		tok := strings.TrimSpace(req.Token)
+		if tok == "" {
+			generated, err := generatePerWorkerToken()
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, "failed to generate worker token")
+				return
+			}
+			tok = generated
+		}
+		s.mu.Lock()
+		wk, exists := s.state.Workers[workerID]
+		if !exists {
+			s.mu.Unlock()
+			writeError(w, http.StatusNotFound, "worker not found")
+			return
+		}
+		prev := wk.Token
+		wk.Token = tok
+		if _, _, err := s.saveStateWithContextLocked(r.Context()); err != nil {
+			wk.Token = prev
+			s.mu.Unlock()
+			writeError(w, http.StatusInternalServerError, "failed to persist state")
+			return
+		}
+		s.mu.Unlock()
+		writeJSON(w, http.StatusOK, map[string]any{
+			"success":  true,
+			"workerId": workerID,
+			"token":    tok,
+			"hasToken": true,
+		})
+
+	case http.MethodDelete:
+		s.mu.Lock()
+		wk, exists := s.state.Workers[workerID]
+		if !exists {
+			s.mu.Unlock()
+			writeError(w, http.StatusNotFound, "worker not found")
+			return
+		}
+		prev := wk.Token
+		wk.Token = ""
+		if _, _, err := s.saveStateWithContextLocked(r.Context()); err != nil {
+			wk.Token = prev
+			s.mu.Unlock()
+			writeError(w, http.StatusInternalServerError, "failed to persist state")
+			return
+		}
+		s.mu.Unlock()
+		writeJSON(w, http.StatusOK, map[string]any{
+			"success":  true,
+			"workerId": workerID,
+			"hasToken": false,
+		})
+
+	default:
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	}
 }

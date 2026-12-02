@@ -61,6 +61,7 @@ type App interface {
 	Start(ctx context.Context) error
 	Addr() net.Addr
 	BaseURL() string
+	ServeErr() <-chan error
 	Shutdown(ctx context.Context) error
 }
 
@@ -306,6 +307,11 @@ func (a *MasterApp) BackupService() *backup.Service {
 	return a.backup
 }
 
+// ServeErr exposes a buffered channel receiving the HTTP server exit error (or nil on clean shutdown).
+func (a *MasterApp) ServeErr() <-chan error {
+	return a.serveErr
+}
+
 // Shutdown gracefully stops HTTP serving, background watchers, flushes telemetry, and checkpoints SQLite.
 func (a *MasterApp) Shutdown(ctx context.Context) error {
 	a.mu.Lock()
@@ -326,7 +332,16 @@ func (a *MasterApp) Shutdown(ctx context.Context) error {
 		cancel()
 	}
 	if cronSched != nil {
-		cronSched.Stop()
+		cronDone := make(chan struct{})
+		go func() {
+			cronSched.Stop()
+			close(cronDone)
+		}()
+		select {
+		case <-cronDone:
+		case <-ctx.Done():
+			errs = append(errs, fmt.Sprintf("cron stop: %v", ctx.Err()))
+		}
 	}
 	if srv != nil {
 		if err := srv.Shutdown(ctx); err != nil {
@@ -334,8 +349,17 @@ func (a *MasterApp) Shutdown(ctx context.Context) error {
 		}
 	}
 	if master != nil {
-		if err := master.Close(); err != nil {
-			errs = append(errs, fmt.Sprintf("master close: %v", err))
+		masterDone := make(chan error, 1)
+		go func() {
+			masterDone <- master.Close()
+		}()
+		select {
+		case err := <-masterDone:
+			if err != nil {
+				errs = append(errs, fmt.Sprintf("master close: %v", err))
+			}
+		case <-ctx.Done():
+			errs = append(errs, fmt.Sprintf("master close: %v", ctx.Err()))
 		}
 	}
 	if database != nil {

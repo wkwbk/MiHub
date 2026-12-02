@@ -35,10 +35,13 @@ type XraySupervisor struct {
 	waitDone     chan struct{}
 	running      bool
 	lastError    string
-	startupGrace time.Duration
-	validateFn   func(binPath, cfgPath string) error
-	commandFn    func(ctx context.Context, binPath string, args ...string) *exec.Cmd
-	hotDiffFn    func(binPath, apiAddr string, ops []XrayClientDiffOp) error
+	startupGrace     time.Duration
+	cachedVerPath    string
+	cachedVerModTime time.Time
+	cachedVersion    string
+	validateFn       func(binPath, cfgPath string) error
+	commandFn        func(ctx context.Context, binPath string, args ...string) *exec.Cmd
+	hotDiffFn        func(binPath, apiAddr string, ops []XrayClientDiffOp) error
 }
 
 func copyFileAtomic(src, dst string, perm os.FileMode) error {
@@ -139,6 +142,17 @@ func (s *XraySupervisor) Installed() (bool, string) {
 	if err != nil {
 		return false, ""
 	}
+	fi, statErr := os.Stat(path)
+	if statErr == nil {
+		s.mu.Lock()
+		if s.cachedVerPath == path && s.cachedVerModTime.Equal(fi.ModTime()) && s.cachedVersion != "" {
+			cached := s.cachedVersion
+			s.mu.Unlock()
+			return true, cached
+		}
+		s.mu.Unlock()
+	}
+
 	verCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	out, err := s.newCommand(verCtx, path, "version").Output()
@@ -147,7 +161,14 @@ func (s *XraySupervisor) Installed() (bool, string) {
 	}
 	ver := parseCoreVersion(string(out))
 	if ver == "" {
-		ver = "unknown"
+		return true, "unknown"
+	}
+	if statErr == nil {
+		s.mu.Lock()
+		s.cachedVerPath = path
+		s.cachedVerModTime = fi.ModTime()
+		s.cachedVersion = ver
+		s.mu.Unlock()
 	}
 	return true, ver
 }
@@ -588,6 +609,9 @@ func (s *XraySupervisor) UpgradeXray(ctx context.Context, proxyPrefix string) (s
 		return "", fmt.Errorf("replace xray binary failed: %w", err)
 	}
 	s.xrayBin = targetPath
+	s.cachedVerPath = ""
+	s.cachedVerModTime = time.Time{}
+	s.cachedVersion = ""
 	if _, err := os.Stat(s.configPath); err == nil && !s.dryRun {
 		if err := s.startLocked(true); err != nil {
 			s.mu.Unlock()
