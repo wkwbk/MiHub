@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue';
+import { computed, defineAsyncComponent, onMounted, ref } from 'vue';
 import type { Ref } from 'vue';
 import type { ManualNodeItem, SubscriptionItem } from '@/core/types.js';
 import { FileText, Plus, Upload, Wrench, X } from '@lucide/vue';
@@ -25,7 +25,7 @@ import {
 import { getDashboardHealthItems, resolveHealthItemCopy, shouldShowFullGuide } from '@/utils/dashboard-health.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
-import { prefetchLoader, scheduleIdlePrefetch } from '@/utils/prefetch.js';
+import { prefetchLoader } from '@/utils/prefetch.js';
 
 const loadImportModal = () => import('@/components/modals/ImportModal.vue');
 const loadProfileModal = () => import('@/components/modals/ProfileModal.vue');
@@ -249,8 +249,6 @@ const restoreDismissedHealthItems = async () => {
   }
 };
 
-let cancelModalPrefetch = () => {};
-
 // 一次性迁移：旧版的忽略记录只存在本机 localStorage，不并进设置的话，
 // 升级后用户之前忽略过的项会全部复活。
 // 规则：只在服务端还没有这份列表时采用本机记录（bootstrap）；
@@ -258,8 +256,6 @@ let cancelModalPrefetch = () => {};
 // 否则会把用户在别的设备上「全部恢复」掉的项又塞回来。
 // 无论走哪条分支都要清掉旧键，否则每次启动都会重复迁移。
 onMounted(async () => {
-  cancelModalPrefetch = scheduleIdlePrefetch([loadProfileModal, loadImportModal, loadLogModal, loadQRCodeModal]);
-
   const legacy = readLegacyDismissedHealthItemIds();
   if (legacy.length === 0) return;
 
@@ -269,10 +265,6 @@ onMounted(async () => {
     if (!persisted) return;
   }
   clearLegacyDismissedHealthItemIds();
-});
-
-onUnmounted(() => {
-  cancelModalPrefetch();
 });
 
 const QRCodeModal = defineAsyncComponent(loadQRCodeModal);
@@ -566,9 +558,9 @@ const handleQRCode = (url: string, title: string) => {
         @save="handleSaveProfile"
       />
 
-      <LogModal :show="showLogModal" @update:show="showLogModal = $event" />
+      <LogModal v-if="showLogModal" :show="showLogModal" @update:show="showLogModal = $event" />
 
-      <QRCodeModal v-model:show="showQRCodeModal" :title="qrCodeTitle" :url="qrCodeUrl" />
+      <QRCodeModal v-if="showQRCodeModal" v-model:show="showQRCodeModal" :title="qrCodeTitle" :url="qrCodeUrl" />
     </template>
   </div>
 </template>

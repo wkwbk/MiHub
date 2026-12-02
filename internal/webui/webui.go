@@ -1,6 +1,8 @@
 package webui
 
 import (
+	"bytes"
+	"compress/gzip"
 	"io"
 	"io/fs"
 	"mime"
@@ -9,10 +11,19 @@ import (
 	"net/url"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/wkwbk/MiHub/web"
 )
+
+type cachedGzipEntry struct {
+	size    int64
+	modTime time.Time
+	data    []byte
+}
 
 // DistFS returns the embedded Vue frontend dist filesystem rooted at dist/.
 func DistFS() fs.FS {
@@ -55,6 +66,8 @@ func NewHandler(staticFS fs.FS, devProxyURL string) http.Handler {
 		staticFS = DistFS()
 	}
 
+	var gzipCache sync.Map
+
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			http.NotFound(w, r)
@@ -67,7 +80,7 @@ func NewHandler(staticFS fs.FS, devProxyURL string) http.Handler {
 			relPath = "index.html"
 		}
 
-		if serveFileIfExists(w, r, staticFS, relPath, cleanPath) {
+		if serveFileIfExists(w, r, staticFS, relPath, cleanPath, &gzipCache) {
 			return
 		}
 
@@ -77,14 +90,14 @@ func NewHandler(staticFS fs.FS, devProxyURL string) http.Handler {
 			return
 		}
 
-		if serveFileIfExists(w, r, staticFS, "index.html", "/") {
+		if serveFileIfExists(w, r, staticFS, "index.html", "/", &gzipCache) {
 			return
 		}
 		http.NotFound(w, r)
 	})
 }
 
-func serveFileIfExists(w http.ResponseWriter, r *http.Request, staticFS fs.FS, relPath, reqPath string) bool {
+func serveFileIfExists(w http.ResponseWriter, r *http.Request, staticFS fs.FS, relPath, reqPath string, gzipCache *sync.Map) bool {
 	info, err := fs.Stat(staticFS, relPath)
 	if err != nil {
 		return false
@@ -97,22 +110,39 @@ func serveFileIfExists(w http.ResponseWriter, r *http.Request, staticFS fs.FS, r
 		}
 	}
 
-	f, err := staticFS.Open(relPath)
-	if err != nil {
-		return false
-	}
-	defer f.Close()
-
 	ext := strings.ToLower(filepath.Ext(relPath))
 	if ext == ".html" || ext == ".htm" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		applyNoStoreHeaders(w.Header())
 	} else {
-		if ct := mime.TypeByExtension(ext); ct != "" {
+		if ct := contentTypeForExt(ext); ct != "" {
 			w.Header().Set("Content-Type", ct)
 		}
 		applyAssetCacheHeaders(w.Header(), reqPath)
 	}
+
+	compressible := isCompressibleExt(ext)
+	if compressible {
+		ensureVaryAcceptEncoding(w.Header())
+	}
+
+	if compressible && acceptsGzip(r) && r.Header.Get("Range") == "" {
+		if servePrecompressedGzip(w, r, staticFS, relPath) {
+			return true
+		}
+		if gzBytes, ok := getOrCompressGzip(staticFS, relPath, info, gzipCache); ok {
+			w.Header().Set("Content-Encoding", "gzip")
+			w.Header().Del("Content-Length")
+			http.ServeContent(w, r, path.Base(relPath), info.ModTime(), bytes.NewReader(gzBytes))
+			return true
+		}
+	}
+
+	f, err := staticFS.Open(relPath)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
 
 	if rs, ok := f.(io.ReadSeeker); ok {
 		http.ServeContent(w, r, path.Base(relPath), info.ModTime(), rs)
@@ -128,6 +158,143 @@ func serveFileIfExists(w http.ResponseWriter, r *http.Request, staticFS fs.FS, r
 		_, _ = w.Write(data)
 	}
 	return true
+}
+
+func servePrecompressedGzip(w http.ResponseWriter, r *http.Request, staticFS fs.FS, relPath string) bool {
+	gzPath := relPath + ".gz"
+	gzInfo, err := fs.Stat(staticFS, gzPath)
+	if err != nil || gzInfo.IsDir() {
+		return false
+	}
+	gzFile, err := staticFS.Open(gzPath)
+	if err != nil {
+		return false
+	}
+	defer gzFile.Close()
+
+	w.Header().Set("Content-Encoding", "gzip")
+	w.Header().Del("Content-Length")
+	if rs, ok := gzFile.(io.ReadSeeker); ok {
+		http.ServeContent(w, r, path.Base(relPath), gzInfo.ModTime(), rs)
+		return true
+	}
+	data, readErr := io.ReadAll(gzFile)
+	if readErr != nil {
+		return false
+	}
+	http.ServeContent(w, r, path.Base(relPath), gzInfo.ModTime(), bytes.NewReader(data))
+	return true
+}
+
+func getOrCompressGzip(staticFS fs.FS, relPath string, info fs.FileInfo, gzipCache *sync.Map) ([]byte, bool) {
+	if gzipCache != nil {
+		if cached, ok := gzipCache.Load(relPath); ok {
+			if entry, ok := cached.(cachedGzipEntry); ok && entry.size == info.Size() && entry.modTime.Equal(info.ModTime()) {
+				return entry.data, true
+			}
+		}
+	}
+
+	f, err := staticFS.Open(relPath)
+	if err != nil {
+		return nil, false
+	}
+	defer f.Close()
+
+	raw, err := io.ReadAll(f)
+	if err != nil {
+		return nil, false
+	}
+
+	var buf bytes.Buffer
+	gw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+	if err != nil {
+		return nil, false
+	}
+	if _, err := gw.Write(raw); err != nil {
+		_ = gw.Close()
+		return nil, false
+	}
+	if err := gw.Close(); err != nil {
+		return nil, false
+	}
+
+	gzBytes := buf.Bytes()
+	if gzipCache != nil {
+		gzipCache.Store(relPath, cachedGzipEntry{
+			size:    info.Size(),
+			modTime: info.ModTime(),
+			data:    gzBytes,
+		})
+	}
+	return gzBytes, true
+}
+
+func contentTypeForExt(ext string) string {
+	if ct := mime.TypeByExtension(ext); ct != "" {
+		return ct
+	}
+	switch ext {
+	case ".js", ".mjs":
+		return "application/javascript; charset=utf-8"
+	case ".css":
+		return "text/css; charset=utf-8"
+	case ".svg":
+		return "image/svg+xml"
+	case ".json":
+		return "application/json; charset=utf-8"
+	default:
+		return ""
+	}
+}
+
+func isCompressibleExt(ext string) bool {
+	switch ext {
+	case ".js", ".css", ".html", ".htm", ".svg", ".json":
+		return true
+	default:
+		return false
+	}
+}
+
+func ensureVaryAcceptEncoding(h http.Header) {
+	for _, v := range h.Values("Vary") {
+		for _, part := range strings.Split(v, ",") {
+			if strings.EqualFold(strings.TrimSpace(part), "Accept-Encoding") {
+				return
+			}
+		}
+	}
+	h.Add("Vary", "Accept-Encoding")
+}
+
+func acceptsGzip(r *http.Request) bool {
+	if r == nil {
+		return false
+	}
+	for _, headerVal := range r.Header.Values("Accept-Encoding") {
+		for _, token := range strings.Split(headerVal, ",") {
+			parts := strings.Split(strings.TrimSpace(token), ";")
+			encoding := strings.ToLower(strings.TrimSpace(parts[0]))
+			if encoding != "gzip" {
+				continue
+			}
+			allowed := true
+			for _, param := range parts[1:] {
+				kv := strings.SplitN(strings.TrimSpace(param), "=", 2)
+				if len(kv) != 2 || strings.ToLower(strings.TrimSpace(kv[0])) != "q" {
+					continue
+				}
+				if q, err := strconv.ParseFloat(strings.TrimSpace(kv[1]), 64); err == nil && q <= 0 {
+					allowed = false
+				}
+			}
+			if allowed {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func applyNoStoreHeaders(h http.Header) {

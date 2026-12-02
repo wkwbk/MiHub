@@ -1,0 +1,220 @@
+package webui
+
+import (
+	"bytes"
+	"compress/gzip"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+)
+
+func TestWebUIGzipCompressionAndFallback(t *testing.T) {
+	now := time.Unix(1700000000, 0)
+	jsBody := "export const hello = () => 'mihub-webui-gzip-test';\n"
+	cssBody := "body { background: #08090a; color: #f7f8f8; }\n"
+	htmlBody := "<!doctype html><html><body><div id=\"app\"></div></body></html>"
+	svgBody := "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\"></svg>"
+	jsonBody := "{\"ok\":true,\"items\":[1,2,3]}"
+	pngBody := []byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A}
+
+	staticFS := fstest.MapFS{
+		"index.html":              {Data: []byte(htmlBody), ModTime: now},
+		"assets/js/app-123.js":    {Data: []byte(jsBody), ModTime: now},
+		"assets/css/style-123.css": {Data: []byte(cssBody), ModTime: now},
+		"assets/img/icon-123.svg": {Data: []byte(svgBody), ModTime: now},
+		"manifest.json":           {Data: []byte(jsonBody), ModTime: now},
+		"logo.png":                {Data: pngBody, ModTime: now},
+	}
+
+	handler := NewHandler(staticFS, "")
+
+	compressibleCases := []struct {
+		path        string
+		wantBody    string
+		wantCTParts []string
+	}{
+		{path: "/", wantBody: htmlBody, wantCTParts: []string{"text/html"}},
+		{path: "/dashboard", wantBody: htmlBody, wantCTParts: []string{"text/html"}},
+		{path: "/assets/js/app-123.js", wantBody: jsBody, wantCTParts: []string{"javascript"}},
+		{path: "/assets/css/style-123.css", wantBody: cssBody, wantCTParts: []string{"text/css"}},
+		{path: "/assets/img/icon-123.svg", wantBody: svgBody, wantCTParts: []string{"image/svg+xml"}},
+		{path: "/manifest.json", wantBody: jsonBody, wantCTParts: []string{"application/json"}},
+	}
+
+	for _, tc := range compressibleCases {
+		t.Run("gzip_"+tc.path, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+			req.Header.Set("Accept-Encoding", "deflate, gzip, br")
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("GET %s status = %d, want 200", tc.path, rec.Code)
+			}
+			if ce := rec.Header().Get("Content-Encoding"); ce != "gzip" {
+				t.Fatalf("GET %s Content-Encoding = %q, want gzip", tc.path, ce)
+			}
+			if vary := rec.Header().Get("Vary"); !strings.Contains(strings.ToLower(vary), "accept-encoding") {
+				t.Fatalf("GET %s Vary = %q, want Accept-Encoding", tc.path, vary)
+			}
+			ct := strings.ToLower(rec.Header().Get("Content-Type"))
+			for _, part := range tc.wantCTParts {
+				if !strings.Contains(ct, part) {
+					t.Fatalf("GET %s Content-Type = %q, want contains %q", tc.path, ct, part)
+				}
+			}
+
+			gr, err := gzip.NewReader(bytes.NewReader(rec.Body.Bytes()))
+			if err != nil {
+				t.Fatalf("GET %s invalid gzip payload: %v", tc.path, err)
+			}
+			plain, err := io.ReadAll(gr)
+			_ = gr.Close()
+			if err != nil {
+				t.Fatalf("GET %s gzip read failed: %v", tc.path, err)
+			}
+			if string(plain) != tc.wantBody {
+				t.Fatalf("GET %s decompressed body = %q, want %q", tc.path, string(plain), tc.wantBody)
+			}
+		})
+
+		t.Run("plain_without_accept_encoding_"+tc.path, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("GET %s status = %d, want 200", tc.path, rec.Code)
+			}
+			if ce := rec.Header().Get("Content-Encoding"); ce != "" {
+				t.Fatalf("GET %s unexpected Content-Encoding = %q", tc.path, ce)
+			}
+			if vary := rec.Header().Get("Vary"); !strings.Contains(strings.ToLower(vary), "accept-encoding") {
+				t.Fatalf("GET %s Vary = %q, want Accept-Encoding", tc.path, vary)
+			}
+			if rec.Body.String() != tc.wantBody {
+				t.Fatalf("GET %s body = %q, want %q", tc.path, rec.Body.String(), tc.wantBody)
+			}
+		})
+	}
+
+	t.Run("plain_when_gzip_q_zero", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/assets/js/app-123.js", nil)
+		req.Header.Set("Accept-Encoding", "gzip;q=0, identity")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
+		}
+		if ce := rec.Header().Get("Content-Encoding"); ce != "" {
+			t.Fatalf("unexpected Content-Encoding = %q when q=0", ce)
+		}
+		if vary := rec.Header().Get("Vary"); !strings.Contains(strings.ToLower(vary), "accept-encoding") {
+			t.Fatalf("Vary = %q, want Accept-Encoding", vary)
+		}
+		if rec.Body.String() != jsBody {
+			t.Fatalf("body = %q, want %q", rec.Body.String(), jsBody)
+		}
+	})
+
+	t.Run("binary_png_not_gzipped", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/logo.png", nil)
+		req.Header.Set("Accept-Encoding", "gzip")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
+		}
+		if ce := rec.Header().Get("Content-Encoding"); ce != "" {
+			t.Fatalf("unexpected Content-Encoding = %q on PNG", ce)
+		}
+		if !bytes.Equal(rec.Body.Bytes(), pngBody) {
+			t.Fatalf("PNG body mismatch")
+		}
+	})
+}
+
+func TestWebUIPrecompressedGzAndCacheHeaders(t *testing.T) {
+	now := time.Unix(1700000000, 0)
+	rawJS := "console.log('raw');"
+	precompressedMarker := "console.log('precompressed-gz');"
+
+	var gzBuf bytes.Buffer
+	gw := gzip.NewWriter(&gzBuf)
+	if _, err := gw.Write([]byte(precompressedMarker)); err != nil {
+		t.Fatalf("write gzip: %v", err)
+	}
+	if err := gw.Close(); err != nil {
+		t.Fatalf("close gzip: %v", err)
+	}
+
+	placeholderHTML := "<!doctype html><html><body><div id=\"app\">MiHub WebUI Placeholder</div></body></html>"
+	staticFS := fstest.MapFS{
+		"index.html":               {Data: []byte(placeholderHTML), ModTime: now},
+		"assets/js/main-abc.js":    {Data: []byte(rawJS), ModTime: now},
+		"assets/js/main-abc.js.gz": {Data: gzBuf.Bytes(), ModTime: now},
+	}
+
+	handler := NewHandler(staticFS, "")
+
+	t.Run("serves_precompressed_gz_with_immutable_cache", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/assets/js/main-abc.js", nil)
+		req.Header.Set("Accept-Encoding", "gzip")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
+		}
+		if ce := rec.Header().Get("Content-Encoding"); ce != "gzip" {
+			t.Fatalf("Content-Encoding = %q, want gzip", ce)
+		}
+		if vary := rec.Header().Get("Vary"); !strings.Contains(strings.ToLower(vary), "accept-encoding") {
+			t.Fatalf("Vary = %q, want Accept-Encoding", vary)
+		}
+		if cc := rec.Header().Get("Cache-Control"); cc != "public, max-age=31536000, immutable" {
+			t.Fatalf("Cache-Control = %q, want public, max-age=31536000, immutable", cc)
+		}
+		if ct := strings.ToLower(rec.Header().Get("Content-Type")); !strings.Contains(ct, "javascript") {
+			t.Fatalf("Content-Type = %q, want javascript", ct)
+		}
+
+		gr, err := gzip.NewReader(bytes.NewReader(rec.Body.Bytes()))
+		if err != nil {
+			t.Fatalf("gzip reader: %v", err)
+		}
+		got, err := io.ReadAll(gr)
+		_ = gr.Close()
+		if err != nil {
+			t.Fatalf("gzip read: %v", err)
+		}
+		if string(got) != precompressedMarker {
+			t.Fatalf("got %q, want %q", string(got), precompressedMarker)
+		}
+	})
+
+	t.Run("index_and_spa_placeholder_have_no_cache", func(t *testing.T) {
+		for _, p := range []string{"/", "/dashboard"} {
+			req := httptest.NewRequest(http.MethodGet, p, nil)
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("GET %s status = %d, want 200", p, rec.Code)
+			}
+			cc := rec.Header().Get("Cache-Control")
+			if !strings.Contains(cc, "no-cache") || !strings.Contains(cc, "no-store") {
+				t.Fatalf("GET %s Cache-Control = %q, want contains no-cache and no-store", p, cc)
+			}
+			if !strings.Contains(rec.Body.String(), "MiHub WebUI Placeholder") {
+				t.Fatalf("GET %s missing placeholder content", p)
+			}
+		}
+	})
+}

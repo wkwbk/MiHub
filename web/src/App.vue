@@ -17,8 +17,7 @@ import { storeToRefs } from 'pinia';
 import NavBar from '@/components/layout/NavBar.vue';
 import { useI18n } from '@/i18n/index.js';
 import { useSubscriptions } from '@/composables/useSubscriptions.js';
-import { COMMON_DASHBOARD_ROUTE_LOADERS, configureAuthGuard, translateRouteTitle } from '@/router/index.js';
-import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
+import { configureAuthGuard, translateRouteTitle } from '@/router/index.js';
 import { readBootstrappedPortalData } from '@/utils/portal-bootstrap.js';
 
 const Login = defineAsyncComponent(() => import('@/views/LoginView.vue'));
@@ -34,7 +33,6 @@ const VersionChangelogModal = defineAsyncComponent(() => import('@/components/mo
 const route = useRoute();
 const router = useRouter();
 const { isNavigating, progress, isFadingOut, showSlowIndicator, pendingPath } = useRouteLoading(router);
-let cancelRoutePrefetch = () => {};
 const { t, locale } = useI18n();
 const portalData = ref(readBootstrappedPortalData());
 const themeStore = useThemeStore();
@@ -198,7 +196,6 @@ function clearVersionCheckTimer() {
 }
 
 onUnmounted(() => {
-  cancelRoutePrefetch();
   window.removeEventListener('mihub:unauthorized', handleUnauthorized);
   stopAutoUpdate();
   clearVersionCheckTimer();
@@ -210,8 +207,6 @@ watch(
     clearVersionCheckTimer();
     if (newVal === 'loggedIn') {
       await dataStore.fetchData();
-      cancelRoutePrefetch();
-      cancelRoutePrefetch = scheduleIdlePrefetch(COMMON_DASHBOARD_ROUTE_LOADERS);
 
       // 延迟检查版本，避免阻塞首屏渲染与核心数据加载
       versionCheckTimer = setTimeout(() => {
@@ -406,6 +401,7 @@ const isCustomPageFullWidth = computed(() => {
     <Toast />
     <ConfirmDialog />
     <VersionChangelogModal
+      v-if="showVersionChangelogModal"
       :current-version="currentVersion"
       :release="versionReleaseInfo || undefined"
       :show="showVersionChangelogModal"

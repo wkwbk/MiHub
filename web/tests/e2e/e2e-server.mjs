@@ -252,44 +252,51 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    const targetUrl = `${masterState.baseUrl}${fullUrl.pathname}${fullUrl.search}`;
-    const headers = new Headers();
+    const targetUrl = new URL(`${masterState.baseUrl}${fullUrl.pathname}${fullUrl.search}`);
+    const reqHeaders = {};
     for (const [k, v] of Object.entries(req.headers)) {
       const lk = k.toLowerCase();
       if (v === undefined || lk === 'host' || lk === 'connection') continue;
-      if (Array.isArray(v)) {
-        for (const item of v) headers.append(k, item);
-      } else {
-        headers.set(k, v);
-      }
+      reqHeaders[k] = v;
     }
-    headers.set('host', new URL(masterState.baseUrl).host);
-    headers.set('connection', 'close');
+    reqHeaders.host = targetUrl.host;
+    reqHeaders.connection = 'close';
 
     const method = (req.method || 'GET').toUpperCase();
     const body = method === 'GET' || method === 'HEAD' ? undefined : await readNodeBody(req);
-    const upstreamRes = await fetch(targetUrl, {
-      method,
-      headers,
-      body: body && body.length > 0 ? body : undefined,
-      redirect: 'manual',
-    });
-
-    const outHeaders = {};
-    upstreamRes.headers.forEach((value, key) => {
-      if (key.toLowerCase() === 'set-cookie' || key.toLowerCase() === 'transfer-encoding') return;
-      outHeaders[key] = value;
-    });
-    const setCookies = typeof upstreamRes.headers.getSetCookie === 'function' ? upstreamRes.headers.getSetCookie() : [];
-    if (setCookies.length > 0) {
-      outHeaders['set-cookie'] = setCookies;
-    } else if (upstreamRes.headers.has('set-cookie')) {
-      outHeaders['set-cookie'] = upstreamRes.headers.get('set-cookie');
+    if (body !== undefined) {
+      reqHeaders['content-length'] = String(body.length);
     }
 
-    res.writeHead(upstreamRes.status, outHeaders);
-    const buf = Buffer.from(await upstreamRes.arrayBuffer());
-    res.end(buf);
+    await new Promise((resolve, reject) => {
+      const proxyReq = http.request(
+        {
+          protocol: targetUrl.protocol,
+          hostname: targetUrl.hostname,
+          port: targetUrl.port,
+          path: `${targetUrl.pathname}${targetUrl.search}`,
+          method,
+          headers: reqHeaders,
+        },
+        (upstreamRes) => {
+          const outHeaders = {};
+          for (const [key, value] of Object.entries(upstreamRes.headers)) {
+            const lk = key.toLowerCase();
+            if (value === undefined || lk === 'connection' || lk === 'transfer-encoding') continue;
+            outHeaders[key] = value;
+          }
+          res.writeHead(upstreamRes.statusCode || 502, outHeaders);
+          upstreamRes.pipe(res);
+          upstreamRes.on('end', resolve);
+          upstreamRes.on('error', reject);
+        },
+      );
+      proxyReq.on('error', reject);
+      if (body && body.length > 0) {
+        proxyReq.write(body);
+      }
+      proxyReq.end();
+    });
   } catch (error) {
     console.error('[E2E Server] Error:', error);
     if (!res.headersSent) {
