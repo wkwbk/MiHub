@@ -8,14 +8,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/singboxcfg"
@@ -24,7 +22,7 @@ import (
 
 // SingboxSupervisor manages on-demand lifecycle of the sing-box process (started only when Hysteria2/TUIC inbounds exist).
 type SingboxSupervisor struct {
-	mu           sync.Mutex
+	processRuntime
 	bin          string
 	configPath   string
 	certsDir     string
@@ -32,102 +30,43 @@ type SingboxSupervisor struct {
 	workerToken  string
 	dryRun       bool
 	logs         *sysmon.RingLog
-	cmd          *exec.Cmd
-	waitDone     chan struct{}
 	running      bool
-	lastError    string
-	startupGrace     time.Duration
-	cachedVerPath    string
-	cachedVerModTime time.Time
-	cachedVersion    string
-	validateFn       func(binPath, cfgPath string) error
-	commandFn        func(ctx context.Context, binPath string, args ...string) *exec.Cmd
+	startupGrace time.Duration
+	validateFn   func(binPath, cfgPath string) error
+	commandFn    func(ctx context.Context, binPath string, args ...string) *exec.Cmd
 }
 
-func (s *SingboxSupervisor) gracePeriod() time.Duration {
-	if s.startupGrace > 0 {
-		return s.startupGrace
+func (s *SingboxSupervisor) procBinding() processBinding {
+	return processBinding{
+		bin:          &s.bin,
+		configPath:   s.configPath,
+		dryRun:       s.dryRun,
+		logs:         s.logs,
+		running:      &s.running,
+		startupGrace: s.startupGrace,
+		validateFn:   s.validateFn,
+		commandFn:    s.commandFn,
+		coreName:     "sing-box",
+		processLabel: "sing-box",
+		writeLabel:   "sing-box",
+		validateArgs: func(cfgPath string) []string {
+			return []string{"check", "-c", cfgPath}
+		},
+		emptyBinMsg: "sing-box binary path is empty; config saved only",
+		stopLogMsg:  "[worker] stopped sing-box",
 	}
-	return defaultStartupGrace
 }
 
 func (s *SingboxSupervisor) lastGoodPath() string {
-	return s.configPath + ".last-good"
-}
-
-func (s *SingboxSupervisor) newCommand(ctx context.Context, binPath string, args ...string) *exec.Cmd {
-	if s.commandFn != nil {
-		return s.commandFn(ctx, binPath, args...)
-	}
-	if ctx != nil {
-		return exec.CommandContext(ctx, binPath, args...)
-	}
-	return exec.Command(binPath, args...)
-}
-
-func (s *SingboxSupervisor) validateConfigLocked(binPath, cfgPath string) error {
-	if s.validateFn != nil {
-		return s.validateFn(binPath, cfgPath)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	cmd := s.newCommand(ctx, binPath, "check", "-c", cfgPath)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		detail := trimCmdOutput(out)
-		if detail != "" {
-			return fmt.Errorf("%w (%s)", err, detail)
-		}
-		return err
-	}
-	return nil
+	return s.processRuntime.lastGoodPath(s.procBinding())
 }
 
 func (s *SingboxSupervisor) currentBin() string {
-	s.mu.Lock()
-	bin := s.bin
-	s.mu.Unlock()
-	return bin
+	return s.processRuntime.currentBin(s.procBinding())
 }
 
 func (s *SingboxSupervisor) Installed() (bool, string) {
-	bin := s.currentBin()
-	if strings.TrimSpace(bin) == "" {
-		return false, ""
-	}
-	path, err := exec.LookPath(bin)
-	if err != nil {
-		return false, ""
-	}
-	fi, statErr := os.Stat(path)
-	if statErr == nil {
-		s.mu.Lock()
-		if s.cachedVerPath == path && s.cachedVerModTime.Equal(fi.ModTime()) && s.cachedVersion != "" {
-			cached := s.cachedVersion
-			s.mu.Unlock()
-			return true, cached
-		}
-		s.mu.Unlock()
-	}
-
-	verCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	out, err := s.newCommand(verCtx, path, "version").Output()
-	if err != nil {
-		return true, "unknown"
-	}
-	ver := parseCoreVersion(string(out))
-	if ver == "" {
-		return true, "unknown"
-	}
-	if statErr == nil {
-		s.mu.Lock()
-		s.cachedVerPath = path
-		s.cachedVerModTime = fi.ModTime()
-		s.cachedVersion = ver
-		s.mu.Unlock()
-	}
-	return true, ver
+	return s.processRuntime.installed(s.procBinding())
 }
 
 // ApplyConfig writes sing-box config (resolving local self-signed certs if needed), validates it,
@@ -136,9 +75,10 @@ func (s *SingboxSupervisor) ApplyConfig(configJSON string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	b := s.procBinding()
 	trimmed := strings.TrimSpace(configJSON)
 	if trimmed == "" {
-		s.stopLocked()
+		s.stopLocked(b)
 		s.lastError = ""
 		_ = os.Remove(s.configPath)
 		_ = os.Remove(s.lastGoodPath())
@@ -148,164 +88,11 @@ func (s *SingboxSupervisor) ApplyConfig(configJSON string) error {
 	resolved, err := singboxcfg.ResolveSelfSignedInConfig(configJSON, s.certsDir)
 	if err != nil {
 		s.lastError = err.Error()
-		s.logs.AppendLine("[worker] sing-box self-signed cert setup failed: " + err.Error())
+		appendLogLine(s.logs, "[worker] sing-box self-signed cert setup failed: "+err.Error())
 		return err
 	}
 
-	if err := os.MkdirAll(filepath.Dir(s.configPath), 0o755); err != nil {
-		s.lastError = err.Error()
-		return err
-	}
-	tmp := candidateTempPath(s.configPath)
-	if err := os.WriteFile(tmp, []byte(resolved), 0o600); err != nil {
-		s.lastError = err.Error()
-		return err
-	}
-
-	if !s.dryRun && strings.TrimSpace(s.bin) != "" {
-		if binPath, err := exec.LookPath(s.bin); err == nil {
-			if valErr := s.validateConfigLocked(binPath, tmp); valErr != nil {
-				_ = os.Remove(tmp)
-				s.lastError = fmt.Sprintf("sing-box config validation failed (kept previous config): %v", valErr)
-				log.Printf("[worker] %s", s.lastError)
-				s.logs.AppendLine("[worker] " + s.lastError)
-				return valErr
-			}
-		}
-	}
-
-	hadPrev := false
-	if _, err := os.Stat(s.configPath); err == nil {
-		if copyErr := copyFileAtomic(s.configPath, s.lastGoodPath(), 0o600); copyErr == nil {
-			hadPrev = true
-		}
-	}
-
-	if err := os.Rename(tmp, s.configPath); err != nil {
-		_ = os.Remove(tmp)
-		s.lastError = err.Error()
-		return err
-	}
-	msg := fmt.Sprintf("wrote sing-box config to %s (%d bytes)", s.configPath, len(resolved))
-	log.Printf("[worker] %s", msg)
-	s.logs.AppendLine("[worker] " + msg)
-
-	startErr := s.startLocked(true)
-	if startErr != nil {
-		if hadPrev {
-			s.logs.AppendLine("[worker] sing-box startup failed; rolling back to last-known-good config")
-			if restoreErr := copyFileAtomic(s.lastGoodPath(), s.configPath, 0o600); restoreErr != nil {
-				s.lastError = fmt.Sprintf("sing-box config failed startup (%v); rollback restore failed (%v)", startErr, restoreErr)
-				s.logs.AppendLine("[worker] " + s.lastError)
-				return startErr
-			}
-			if rbErr := s.startLocked(true); rbErr == nil {
-				s.lastError = fmt.Sprintf("sing-box config failed startup and rolled back to last-known-good: %v", startErr)
-			} else {
-				s.lastError = fmt.Sprintf("sing-box config failed startup (%v); rollback also failed (%v)", startErr, rbErr)
-			}
-			log.Printf("[worker] %s", s.lastError)
-			s.logs.AppendLine("[worker] " + s.lastError)
-		}
-		return startErr
-	}
-
-	_ = copyFileAtomic(s.configPath, s.lastGoodPath(), 0o600)
-	return nil
-}
-
-func (s *SingboxSupervisor) startLocked(waitStartup bool) error {
-	if s.dryRun {
-		s.lastError = ""
-		s.running = false
-		s.logs.AppendLine("[worker] dry-run mode enabled; skipping sing-box process launch")
-		return nil
-	}
-
-	if strings.TrimSpace(s.bin) == "" {
-		s.lastError = "sing-box binary path is empty; config saved only"
-		s.running = false
-		s.logs.AppendLine("[worker] " + s.lastError)
-		return nil
-	}
-
-	binPath, err := exec.LookPath(s.bin)
-	if err != nil {
-		s.lastError = fmt.Sprintf("sing-box binary %q not found; config saved only", s.bin)
-		s.running = false
-		s.logs.AppendLine("[worker] " + s.lastError)
-		return nil
-	}
-
-	s.stopLocked()
-
-	cmd := s.newCommand(nil, binPath, "run", "-c", s.configPath)
-	cmd.Stdout = io.MultiWriter(os.Stdout, s.logs)
-	cmd.Stderr = io.MultiWriter(os.Stderr, s.logs)
-	if err := cmd.Start(); err != nil {
-		s.lastError = err.Error()
-		s.logs.AppendLine("[worker] failed to start sing-box: " + err.Error())
-		return err
-	}
-	exited := make(chan error, 1)
-	waitDone := make(chan struct{})
-	s.cmd = cmd
-	s.waitDone = waitDone
-	s.running = true
-	s.lastError = ""
-	startMsg := fmt.Sprintf("started sing-box (pid=%d)", cmd.Process.Pid)
-	log.Printf("[worker] %s", startMsg)
-	s.logs.AppendLine("[worker] " + startMsg)
-
-	go func(c *exec.Cmd, done chan struct{}) {
-		err := c.Wait()
-		exited <- err // notify before acquiring s.mu so waitStartup never deadlocks
-		close(done)
-		s.mu.Lock()
-		if s.cmd == c {
-			s.running = false
-			if err != nil {
-				s.lastError = fmt.Sprintf("sing-box exited: %v", err)
-				s.logs.AppendLine("[worker] " + s.lastError)
-			}
-		}
-		s.mu.Unlock()
-	}(cmd, waitDone)
-
-	if waitStartup {
-		select {
-		case exitErr := <-exited:
-			s.cmd = nil
-			s.waitDone = nil
-			s.running = false
-			if exitErr != nil {
-				s.lastError = fmt.Sprintf("sing-box exited during startup: %v", exitErr)
-			} else {
-				s.lastError = "sing-box exited unexpectedly during startup"
-			}
-			s.logs.AppendLine("[worker] " + s.lastError)
-			return fmt.Errorf("%s", s.lastError)
-		case <-time.After(s.gracePeriod()):
-			return nil
-		}
-	}
-
-	return nil
-}
-
-func (s *SingboxSupervisor) stopLocked() {
-	if s.cmd != nil && s.cmd.Process != nil {
-		_ = s.cmd.Process.Kill()
-		if s.waitDone != nil {
-			<-s.waitDone
-		} else {
-			_, _ = s.cmd.Process.Wait()
-		}
-		s.cmd = nil
-		s.waitDone = nil
-		s.running = false
-		s.logs.AppendLine("[worker] stopped sing-box")
-	}
+	return s.applyValidatedConfigLocked(b, resolved)
 }
 
 func (s *SingboxSupervisor) Restart() error {
@@ -315,19 +102,15 @@ func (s *SingboxSupervisor) Restart() error {
 	if _, err := os.Stat(s.configPath); err != nil {
 		return nil // No active sing-box config; nothing to reload
 	}
-	return s.startLocked(true)
+	return s.startLocked(s.procBinding(), true)
 }
 
 func (s *SingboxSupervisor) Stop() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.stopLocked()
+	s.processRuntime.stop(s.procBinding())
 }
 
 func (s *SingboxSupervisor) Status() (running bool, lastError string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.running, s.lastError
+	return s.processRuntime.status(s.procBinding())
 }
 
 func singboxAssetSuffix(goos, goarch string) (suffix string, isZip bool, err error) {
@@ -422,7 +205,7 @@ func (s *SingboxSupervisor) UpgradeSingbox(ctx context.Context, proxyPrefix stri
 		return "", fmt.Errorf("no matching sing-box release asset for %s (tag=%s)", suffix, tagName)
 	}
 
-	s.logs.AppendLine(fmt.Sprintf("[worker] downloading %s (%s)...", assetName, tagName))
+	appendLogLine(s.logs, fmt.Sprintf("[worker] downloading %s (%s)...", assetName, tagName))
 	dlReq, err := newDownloadRequest(ctx, downloadURL, proxyPrefix, s.masterBase, s.workerToken)
 	if err != nil {
 		return "", err
@@ -483,30 +266,15 @@ func (s *SingboxSupervisor) UpgradeSingbox(ctx context.Context, proxyPrefix stri
 		}
 	}
 
-	s.mu.Lock()
-	s.stopLocked()
-	if err := os.Rename(tmpBin, targetPath); err != nil {
-		_ = os.Remove(tmpBin)
-		s.mu.Unlock()
-		return "", fmt.Errorf("replace sing-box binary failed: %w", err)
+	if err := s.swapBinaryAndRestart(s.procBinding(), tmpBin, targetPath, "replace sing-box binary failed", "upgraded sing-box but failed restart"); err != nil {
+		return "", err
 	}
-	s.bin = targetPath
-	s.cachedVerPath = ""
-	s.cachedVerModTime = time.Time{}
-	s.cachedVersion = ""
-	if _, err := os.Stat(s.configPath); err == nil && !s.dryRun {
-		if err := s.startLocked(true); err != nil {
-			s.mu.Unlock()
-			return "", fmt.Errorf("upgraded sing-box but failed restart: %w", err)
-		}
-	}
-	s.mu.Unlock()
 
 	_, ver := s.Installed()
 	if ver == "" {
 		ver = tagName
 	}
-	s.logs.AppendLine(fmt.Sprintf("[worker] upgraded sing-box to %s (%s)", ver, targetPath))
+	appendLogLine(s.logs, fmt.Sprintf("[worker] upgraded sing-box to %s (%s)", ver, targetPath))
 	return ver, nil
 }
 

@@ -13,17 +13,14 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/sysmon"
 )
 
-const defaultStartupGrace = 1200 * time.Millisecond
-
 // XraySupervisor manages the lifecycle, configuration reload, and binary upgrade of xray-core.
 type XraySupervisor struct {
-	mu           sync.Mutex
+	processRuntime
 	xrayBin      string
 	configPath   string
 	xrayAPI      string
@@ -31,146 +28,46 @@ type XraySupervisor struct {
 	workerToken  string
 	dryRun       bool
 	logs         *sysmon.RingLog
-	cmd          *exec.Cmd
-	waitDone     chan struct{}
 	running      bool
-	lastError    string
-	startupGrace     time.Duration
-	cachedVerPath    string
-	cachedVerModTime time.Time
-	cachedVersion    string
-	validateFn       func(binPath, cfgPath string) error
-	commandFn        func(ctx context.Context, binPath string, args ...string) *exec.Cmd
-	hotDiffFn        func(binPath, apiAddr string, ops []XrayClientDiffOp) error
+	startupGrace time.Duration
+	validateFn   func(binPath, cfgPath string) error
+	commandFn    func(ctx context.Context, binPath string, args ...string) *exec.Cmd
+	hotDiffFn    func(binPath, apiAddr string, ops []XrayClientDiffOp) error
 }
 
-func copyFileAtomic(src, dst string, perm os.FileMode) error {
-	data, err := os.ReadFile(src)
-	if err != nil {
-		return err
+func (s *XraySupervisor) procBinding() processBinding {
+	return processBinding{
+		bin:          &s.xrayBin,
+		configPath:   s.configPath,
+		dryRun:       s.dryRun,
+		logs:         s.logs,
+		running:      &s.running,
+		startupGrace: s.startupGrace,
+		validateFn:   s.validateFn,
+		commandFn:    s.commandFn,
+		coreName:     "xray",
+		processLabel: "xray-core",
+		writeLabel:   "Xray",
+		validateArgs: func(cfgPath string) []string {
+			return []string{"run", "-test", "-c", cfgPath}
+		},
 	}
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return err
-	}
-	tmp := dst + ".tmp"
-	if err := os.WriteFile(tmp, data, perm); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, dst); err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	return nil
-}
-
-func trimCmdOutput(out []byte) string {
-	trimmed := strings.TrimSpace(string(out))
-	if trimmed == "" {
-		return ""
-	}
-	lines := strings.Split(trimmed, "\n")
-	if len(lines) > 4 {
-		lines = lines[len(lines)-4:]
-	}
-	joined := strings.TrimSpace(strings.Join(lines, " | "))
-	if len(joined) > 300 {
-		joined = "..." + joined[len(joined)-297:]
-	}
-	return joined
-}
-
-func (s *XraySupervisor) gracePeriod() time.Duration {
-	if s.startupGrace > 0 {
-		return s.startupGrace
-	}
-	return defaultStartupGrace
-}
-
-func (s *XraySupervisor) lastGoodPath() string {
-	return s.configPath + ".last-good"
-}
-
-func candidateTempPath(configPath string) string {
-	ext := filepath.Ext(configPath)
-	if ext != "" {
-		return strings.TrimSuffix(configPath, ext) + ".tmp" + ext
-	}
-	return configPath + ".tmp.json"
 }
 
 func (s *XraySupervisor) newCommand(ctx context.Context, binPath string, args ...string) *exec.Cmd {
-	if s.commandFn != nil {
-		return s.commandFn(ctx, binPath, args...)
-	}
-	if ctx != nil {
-		return exec.CommandContext(ctx, binPath, args...)
-	}
-	return exec.Command(binPath, args...)
+	return s.processRuntime.newCommand(s.procBinding(), ctx, binPath, args...)
 }
 
-func (s *XraySupervisor) validateConfigLocked(binPath, cfgPath string) error {
-	if s.validateFn != nil {
-		return s.validateFn(binPath, cfgPath)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	cmd := s.newCommand(ctx, binPath, "run", "-test", "-c", cfgPath)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		detail := trimCmdOutput(out)
-		if detail != "" {
-			return fmt.Errorf("%w (%s)", err, detail)
-		}
-		return err
-	}
-	return nil
+func (s *XraySupervisor) lastGoodPath() string {
+	return s.processRuntime.lastGoodPath(s.procBinding())
 }
 
 func (s *XraySupervisor) currentXrayBin() string {
-	s.mu.Lock()
-	bin := s.xrayBin
-	s.mu.Unlock()
-	return bin
+	return s.processRuntime.currentBin(s.procBinding())
 }
 
 func (s *XraySupervisor) Installed() (bool, string) {
-	xrayBin := s.currentXrayBin()
-	if xrayBin == "" {
-		return false, ""
-	}
-	path, err := exec.LookPath(xrayBin)
-	if err != nil {
-		return false, ""
-	}
-	fi, statErr := os.Stat(path)
-	if statErr == nil {
-		s.mu.Lock()
-		if s.cachedVerPath == path && s.cachedVerModTime.Equal(fi.ModTime()) && s.cachedVersion != "" {
-			cached := s.cachedVersion
-			s.mu.Unlock()
-			return true, cached
-		}
-		s.mu.Unlock()
-	}
-
-	verCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	out, err := s.newCommand(verCtx, path, "version").Output()
-	if err != nil {
-		return true, "unknown"
-	}
-	ver := parseCoreVersion(string(out))
-	if ver == "" {
-		return true, "unknown"
-	}
-	if statErr == nil {
-		s.mu.Lock()
-		s.cachedVerPath = path
-		s.cachedVerModTime = fi.ModTime()
-		s.cachedVersion = ver
-		s.mu.Unlock()
-	}
-	return true, ver
+	return s.processRuntime.installed(s.procBinding())
 }
 
 func (s *XraySupervisor) ApplyConfig(configJSON string) error {
@@ -182,12 +79,13 @@ func (s *XraySupervisor) ApplyConfig(configJSON string) error {
 		return err
 	}
 
+	b := s.procBinding()
 	// Zero-downtime hot diff path: when Xray is already running and only inbound clients changed,
 	// apply incremental mutations via Xray HandlerService without restarting the core process.
 	if s.running && !s.dryRun {
 		if oldBytes, readErr := os.ReadFile(s.configPath); readErr == nil {
 			if ops, canHot := ComputeXrayClientDiff(string(oldBytes), configJSON); canHot {
-				if binPath, binErr := s.resolveBinaryLocked(); binErr == nil {
+				if binPath, binErr := s.resolveBinaryLocked(b); binErr == nil {
 					if len(ops) == 0 {
 						tmpSame := candidateTempPath(s.configPath)
 						if wErr := os.WriteFile(tmpSame, []byte(configJSON), 0o600); wErr == nil {
@@ -212,165 +110,17 @@ func (s *XraySupervisor) ApplyConfig(configJSON string) error {
 						s.lastError = ""
 						msg := fmt.Sprintf("hot-updated %d client change(s) without restarting xray-core", len(ops))
 						log.Printf("[worker] %s", msg)
-						s.logs.AppendLine("[worker] " + msg)
+						appendLogLine(s.logs, "[worker] "+msg)
 						return nil
 					} else {
-						s.logs.AppendLine(fmt.Sprintf("[worker] xray hot-diff fallback to full reload: %v", diffErr))
+						appendLogLine(s.logs, fmt.Sprintf("[worker] xray hot-diff fallback to full reload: %v", diffErr))
 					}
 				}
 			}
 		}
 	}
 
-	tmp := candidateTempPath(s.configPath)
-	if err := os.WriteFile(tmp, []byte(configJSON), 0o600); err != nil {
-		s.lastError = err.Error()
-		return err
-	}
-
-	if !s.dryRun {
-		if binPath, err := s.resolveBinaryLocked(); err == nil {
-			if valErr := s.validateConfigLocked(binPath, tmp); valErr != nil {
-				_ = os.Remove(tmp)
-				s.lastError = fmt.Sprintf("xray config validation failed (kept previous config): %v", valErr)
-				log.Printf("[worker] %s", s.lastError)
-				s.logs.AppendLine("[worker] " + s.lastError)
-				return valErr
-			}
-		}
-	}
-
-	hadPrev := false
-	if _, err := os.Stat(s.configPath); err == nil {
-		if copyErr := copyFileAtomic(s.configPath, s.lastGoodPath(), 0o600); copyErr == nil {
-			hadPrev = true
-		}
-	}
-
-	if err := os.Rename(tmp, s.configPath); err != nil {
-		_ = os.Remove(tmp)
-		s.lastError = err.Error()
-		return err
-	}
-	msg := fmt.Sprintf("wrote Xray config to %s (%d bytes)", s.configPath, len(configJSON))
-	log.Printf("[worker] %s", msg)
-	s.logs.AppendLine("[worker] " + msg)
-
-	startErr := s.startLocked(true)
-	if startErr != nil {
-		if hadPrev {
-			s.logs.AppendLine("[worker] xray startup failed; rolling back to last-known-good config")
-			if restoreErr := copyFileAtomic(s.lastGoodPath(), s.configPath, 0o600); restoreErr != nil {
-				s.lastError = fmt.Sprintf("xray config failed startup (%v); rollback restore failed (%v)", startErr, restoreErr)
-				s.logs.AppendLine("[worker] " + s.lastError)
-				return startErr
-			}
-			if rbErr := s.startLocked(true); rbErr == nil {
-				s.lastError = fmt.Sprintf("xray config failed startup and rolled back to last-known-good: %v", startErr)
-			} else {
-				s.lastError = fmt.Sprintf("xray config failed startup (%v); rollback also failed (%v)", startErr, rbErr)
-			}
-			log.Printf("[worker] %s", s.lastError)
-			s.logs.AppendLine("[worker] " + s.lastError)
-		}
-		return startErr
-	}
-
-	_ = copyFileAtomic(s.configPath, s.lastGoodPath(), 0o600)
-	return nil
-}
-
-func (s *XraySupervisor) stopLocked() {
-	if s.cmd != nil && s.cmd.Process != nil {
-		_ = s.cmd.Process.Kill()
-		if s.waitDone != nil {
-			<-s.waitDone
-		} else {
-			_, _ = s.cmd.Process.Wait()
-		}
-		s.cmd = nil
-		s.waitDone = nil
-		s.running = false
-	}
-}
-
-func (s *XraySupervisor) startLocked(waitStartup bool) error {
-	if s.dryRun {
-		s.lastError = ""
-		s.running = false
-		s.logs.AppendLine("[worker] dry-run mode enabled; skipping xray-core process launch")
-		return nil
-	}
-
-	binPath, err := s.resolveBinaryLocked()
-	if err != nil {
-		s.lastError = fmt.Sprintf("xray binary %q not found; config saved only", s.xrayBin)
-		s.running = false
-		s.logs.AppendLine("[worker] " + s.lastError)
-		return nil
-	}
-
-	s.stopLocked()
-
-	cmd := s.newCommand(nil, binPath, "run", "-c", s.configPath)
-	cmd.Stdout = io.MultiWriter(os.Stdout, s.logs)
-	cmd.Stderr = io.MultiWriter(os.Stderr, s.logs)
-	if err := cmd.Start(); err != nil {
-		s.lastError = err.Error()
-		s.logs.AppendLine("[worker] failed to start xray-core: " + err.Error())
-		return err
-	}
-	exited := make(chan error, 1)
-	waitDone := make(chan struct{})
-	s.cmd = cmd
-	s.waitDone = waitDone
-	s.running = true
-	s.lastError = ""
-	startMsg := fmt.Sprintf("started xray-core (pid=%d)", cmd.Process.Pid)
-	log.Printf("[worker] %s", startMsg)
-	s.logs.AppendLine("[worker] " + startMsg)
-
-	go func(c *exec.Cmd, done chan struct{}) {
-		err := c.Wait()
-		exited <- err // notify before acquiring s.mu so waitStartup never deadlocks
-		close(done)
-		s.mu.Lock()
-		if s.cmd == c {
-			s.running = false
-			if err != nil {
-				s.lastError = fmt.Sprintf("xray exited: %v", err)
-				s.logs.AppendLine("[worker] " + s.lastError)
-			}
-		}
-		s.mu.Unlock()
-	}(cmd, waitDone)
-
-	if waitStartup {
-		select {
-		case exitErr := <-exited:
-			s.cmd = nil
-			s.waitDone = nil
-			s.running = false
-			if exitErr != nil {
-				s.lastError = fmt.Sprintf("xray exited during startup: %v", exitErr)
-			} else {
-				s.lastError = "xray exited unexpectedly during startup"
-			}
-			s.logs.AppendLine("[worker] " + s.lastError)
-			return fmt.Errorf("%s", s.lastError)
-		case <-time.After(s.gracePeriod()):
-			return nil
-		}
-	}
-
-	return nil
-}
-
-func (s *XraySupervisor) resolveBinaryLocked() (string, error) {
-	if s.xrayBin == "" {
-		return "", fmt.Errorf("xray binary path is empty")
-	}
-	return exec.LookPath(s.xrayBin)
+	return s.applyValidatedConfigLocked(b, configJSON)
 }
 
 func (s *XraySupervisor) Restart() error {
@@ -378,28 +128,25 @@ func (s *XraySupervisor) Restart() error {
 	defer s.mu.Unlock()
 
 	if s.dryRun {
-		s.logs.AppendLine("[worker] dry-run: simulated restart_xray")
+		appendLogLine(s.logs, "[worker] dry-run: simulated restart_xray")
 		return nil
 	}
 	if _, err := os.Stat(s.configPath); err != nil {
 		return fmt.Errorf("config file missing at %s: %w", s.configPath, err)
 	}
-	if _, err := s.resolveBinaryLocked(); err != nil {
+	b := s.procBinding()
+	if _, err := s.resolveBinaryLocked(b); err != nil {
 		return err
 	}
-	return s.startLocked(true)
+	return s.startLocked(b, true)
 }
 
 func (s *XraySupervisor) Stop() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.stopLocked()
+	s.processRuntime.stop(s.procBinding())
 }
 
 func (s *XraySupervisor) Status() (running bool, lastError string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.running, s.lastError
+	return s.processRuntime.status(s.procBinding())
 }
 
 func xrayZipAssetName(goos, goarch string) (string, error) {
@@ -431,31 +178,6 @@ func xrayZipAssetName(goos, goarch string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("unsupported platform %s/%s for Xray auto-upgrade", goos, goarch)
-}
-
-func applyGitHubProxyPrefix(rawURL, proxyPrefix string) string {
-	prefix := strings.TrimSpace(proxyPrefix)
-	if prefix == "" {
-		return rawURL
-	}
-	if !strings.HasSuffix(prefix, "/") {
-		prefix += "/"
-	}
-	return prefix + rawURL
-}
-
-func newDownloadRequest(ctx context.Context, rawURL, proxyPrefix, masterBase, workerToken string) (*http.Request, error) {
-	finalURL := applyGitHubProxyPrefix(rawURL, proxyPrefix)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, finalURL, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("User-Agent", "mihub-worker-agent")
-	cleanMaster := strings.TrimRight(strings.TrimSpace(masterBase), "/")
-	if cleanMaster != "" && strings.HasPrefix(finalURL, cleanMaster+"/") && strings.TrimSpace(workerToken) != "" {
-		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(workerToken))
-	}
-	return req, nil
 }
 
 func (s *XraySupervisor) UpgradeXray(ctx context.Context, proxyPrefix string) (string, error) {
@@ -496,7 +218,7 @@ func (s *XraySupervisor) UpgradeXray(ctx context.Context, proxyPrefix string) (s
 		}
 	}
 
-	s.logs.AppendLine(fmt.Sprintf("[worker] downloading %s (%s)...", assetName, tagName))
+	appendLogLine(s.logs, fmt.Sprintf("[worker] downloading %s (%s)...", assetName, tagName))
 	dlReq, err := newDownloadRequest(ctx, downloadURL, proxyPrefix, s.masterBase, s.workerToken)
 	if err != nil {
 		return "", err
@@ -601,30 +323,15 @@ func (s *XraySupervisor) UpgradeXray(ctx context.Context, proxyPrefix string) (s
 		return "", copyErr
 	}
 
-	s.mu.Lock()
-	s.stopLocked()
-	if err := os.Rename(tmpBin, targetPath); err != nil {
-		_ = os.Remove(tmpBin)
-		s.mu.Unlock()
-		return "", fmt.Errorf("replace xray binary failed: %w", err)
+	if err := s.swapBinaryAndRestart(s.procBinding(), tmpBin, targetPath, "replace xray binary failed", "upgraded binary but failed restart"); err != nil {
+		return "", err
 	}
-	s.xrayBin = targetPath
-	s.cachedVerPath = ""
-	s.cachedVerModTime = time.Time{}
-	s.cachedVersion = ""
-	if _, err := os.Stat(s.configPath); err == nil && !s.dryRun {
-		if err := s.startLocked(true); err != nil {
-			s.mu.Unlock()
-			return "", fmt.Errorf("upgraded binary but failed restart: %w", err)
-		}
-	}
-	s.mu.Unlock()
 
 	_, ver := s.Installed()
 	if ver == "" {
 		ver = tagName
 	}
-	s.logs.AppendLine(fmt.Sprintf("[worker] upgraded xray-core to %s (%s)", ver, targetPath))
+	appendLogLine(s.logs, fmt.Sprintf("[worker] upgraded xray-core to %s (%s)", ver, targetPath))
 	return ver, nil
 }
 
@@ -661,7 +368,7 @@ func (s *XraySupervisor) UpdateGeodata(ctx context.Context, proxyPrefix string) 
 
 	for _, name := range files {
 		rawURL := "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/" + name
-		s.logs.AppendLine(fmt.Sprintf("[worker] downloading %s...", name))
+		appendLogLine(s.logs, fmt.Sprintf("[worker] downloading %s...", name))
 		req, err := newDownloadRequest(ctx, rawURL, proxyPrefix, s.masterBase, s.workerToken)
 		if err != nil {
 			cleanupStaged()
@@ -718,16 +425,17 @@ func (s *XraySupervisor) UpdateGeodata(ctx context.Context, proxyPrefix string) 
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	b := s.procBinding()
 	if _, err := os.Stat(s.configPath); err == nil && !s.dryRun {
-		if _, err := s.resolveBinaryLocked(); err == nil {
-			if err := s.startLocked(true); err != nil {
-				s.logs.AppendLine("[worker] xray restart failed after geodata update; rolling back geodata")
+		if _, err := s.resolveBinaryLocked(b); err == nil {
+			if err := s.startLocked(b, true); err != nil {
+				appendLogLine(s.logs, "[worker] xray restart failed after geodata update; rolling back geodata")
 				for name, hadBak := range backups {
 					if hadBak {
 						_ = copyFileAtomic(filepath.Join(assetDir, name+".bak"), filepath.Join(assetDir, name), 0o644)
 					}
 				}
-				_ = s.startLocked(true)
+				_ = s.startLocked(b, true)
 				return "", fmt.Errorf("geodata update broke xray startup (rolled back): %w", err)
 			}
 		}
@@ -739,6 +447,6 @@ func (s *XraySupervisor) UpdateGeodata(ctx context.Context, proxyPrefix string) 
 		}
 	}
 	msg := fmt.Sprintf("updated geoip.dat & geosite.dat in %s", assetDir)
-	s.logs.AppendLine("[worker] " + msg)
+	appendLogLine(s.logs, "[worker] "+msg)
 	return msg, nil
 }

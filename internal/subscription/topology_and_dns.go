@@ -13,6 +13,7 @@ import (
 
 	"github.com/dlclark/regexp2"
 	"github.com/wkwbk/MiHub/internal/core"
+	"github.com/wkwbk/MiHub/internal/repo"
 	"golang.org/x/text/collate"
 	"golang.org/x/text/language"
 	"gopkg.in/yaml.v3"
@@ -1798,38 +1799,6 @@ type ManualProxySourceItem struct {
 
 var httpSchemePrefixRe = regexp.MustCompile(`(?i)^https?://`)
 
-func isHTTPProxyNodeURL(raw string) bool {
-	trimmed := strings.TrimSpace(raw)
-	if !httpSchemePrefixRe.MatchString(trimmed) {
-		return false
-	}
-	u, err := url.Parse(trimmed)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
-		return false
-	}
-	if u.User != nil && (u.User.Username() != "" || func() bool { _, has := u.User.Password(); return has }()) {
-		return true
-	}
-	portStr := u.Port()
-	p, err := strconv.Atoi(portStr)
-	if err != nil || p < 1 || p > 65535 {
-		return false
-	}
-	if u.Path != "" && u.Path != "/" {
-		return false
-	}
-	if !strings.Contains(trimmed, "#") || u.Fragment == "" {
-		return false
-	}
-	allowed := map[string]bool{"sni": true, "peer": true, "allowinsecure": true, "insecure": true, "fp": true, "alpn": true, "tls": true, "skip-cert-verify": true, "tfo": true}
-	for k := range u.Query() {
-		if !allowed[strings.ToLower(k)] {
-			return false
-		}
-	}
-	return true
-}
-
 func isManualNodeSourceItem(src ManualProxySourceItem) bool {
 	u := strings.TrimSpace(src.URL)
 	if u == "" {
@@ -1841,7 +1810,7 @@ func isManualNodeSourceItem(src ManualProxySourceItem) bool {
 	if !httpSchemePrefixRe.MatchString(u) {
 		return true
 	}
-	return isHTTPProxyNodeURL(u)
+	return repo.IsHTTPProxyNodeURL(u)
 }
 
 // ManualProxyKeys extracts deterministic identity keys for enabled manual nodes (Los Angeles first).

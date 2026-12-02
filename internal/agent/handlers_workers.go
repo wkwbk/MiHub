@@ -982,25 +982,28 @@ func (s *MasterServer) handleWorkerRegister(w http.ResponseWriter, r *http.Reque
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "configVersion": ver})
 }
 
-func (s *MasterServer) handleWorkerHeartbeat(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-		return
-	}
-	var req protocol.WorkerHeartbeatRequest
-	if !decodeJSON(w, r, &req) {
-		return
-	}
+type heartbeatPendingAlert struct {
+	key, eventType, title, body string
+}
 
-	s.mu.Lock()
-	wk, exists := s.state.Workers[req.ID]
-	if !exists {
-		s.mu.Unlock()
-		writeJSON(w, http.StatusNotFound, map[string]any{"ok": false, "error": "worker not registered"})
-		return
-	}
+type workerHeartbeatConfigSnapshot struct {
+	desiredVer  int64
+	needsUpdate bool
+	inbounds    []protocol.InboundSpec
+	outbounds   []protocol.OutboundSpec
+	balancers   []protocol.BalancerSpec
+	rules       []protocol.RoutingRuleSpec
+	observatory *protocol.ObservatoryConfig
+}
+
+func (s *MasterServer) mergeWorkerHeartbeatStatusLocked(
+	wk *protocol.WorkerInfo,
+	req *protocol.WorkerHeartbeatRequest,
+	now time.Time,
+	pendingAlerts *[]heartbeatPendingAlert,
+) {
 	prevLastError := wk.LastError
-	wk.LastSeen = time.Now()
+	wk.LastSeen = now
 	wk.Online = true
 	s.workerWasOnline[req.ID] = true
 	wk.AppliedVersion = req.AppliedVersion
@@ -1013,12 +1016,8 @@ func (s *MasterServer) handleWorkerHeartbeat(w http.ResponseWriter, r *http.Requ
 	wk.DryRun = req.DryRun
 	wk.LastError = req.LastError
 
-	type pendingAlert struct {
-		key, eventType, title, body string
-	}
-	var pendingAlerts []pendingAlert
 	if strings.TrimSpace(req.LastError) != "" && req.LastError != prevLastError {
-		pendingAlerts = append(pendingAlerts, pendingAlert{
+		*pendingAlerts = append(*pendingAlerts, heartbeatPendingAlert{
 			key:       "coreerr:" + req.ID,
 			eventType: "core_error",
 			title:     fmt.Sprintf("内核运行异常 · %s", wk.Name),
@@ -1082,212 +1081,336 @@ func (s *MasterServer) handleWorkerHeartbeat(w http.ResponseWriter, r *http.Requ
 		delete(s.workerOnlineUserIPs, req.ID)
 	}
 
-	now := time.Now()
-	nowMs := now.UnixMilli()
 	if s.dirtyWorkers != nil {
 		s.dirtyWorkers[req.ID] = true
 	}
-	bumpedWorkers := make(map[string]struct{})
-	if req.NetDiag != nil {
-		diagCopy := *req.NetDiag
-		diagCopy.Results = append([]protocol.NetDiagItem(nil), req.NetDiag.Results...)
-		wk.NetDiag = &diagCopy
+}
 
-		latMap := make(map[string]int64, len(diagCopy.Results))
-		for _, item := range diagCopy.Results {
-			if item.Error == "" && item.AvgMs > 0 {
-				latMap[item.Carrier] = item.AvgMs
-			}
-		}
-		if s.state.NetDiagHistory == nil {
-			s.state.NetDiagHistory = make(map[string][]protocol.NetDiagHistoryPoint)
-		}
-		hist := append(s.state.NetDiagHistory[req.ID], protocol.NetDiagHistoryPoint{
-			TestedAt:  diagCopy.TestedAt,
-			Latencies: latMap,
-		})
-		if len(hist) > 24 {
-			hist = hist[len(hist)-24:]
-		}
-		s.state.NetDiagHistory[req.ID] = hist
-		if s.dirtyNetDiagWorkers != nil {
-			s.dirtyNetDiagWorkers[req.ID] = true
+func (s *MasterServer) recordWorkerNetDiagLocked(wk *protocol.WorkerInfo, req *protocol.WorkerHeartbeatRequest) {
+	if req.NetDiag == nil {
+		return
+	}
+	diagCopy := *req.NetDiag
+	diagCopy.Results = append([]protocol.NetDiagItem(nil), req.NetDiag.Results...)
+	wk.NetDiag = &diagCopy
+
+	latMap := make(map[string]int64, len(diagCopy.Results))
+	for _, item := range diagCopy.Results {
+		if item.Error == "" && item.AvgMs > 0 {
+			latMap[item.Carrier] = item.AvgMs
 		}
 	}
+	if s.state.NetDiagHistory == nil {
+		s.state.NetDiagHistory = make(map[string][]protocol.NetDiagHistoryPoint)
+	}
+	hist := append(s.state.NetDiagHistory[req.ID], protocol.NetDiagHistoryPoint{
+		TestedAt:  diagCopy.TestedAt,
+		Latencies: latMap,
+	})
+	if len(hist) > 24 {
+		hist = hist[len(hist)-24:]
+	}
+	s.state.NetDiagHistory[req.ID] = hist
+	if s.dirtyNetDiagWorkers != nil {
+		s.dirtyNetDiagWorkers[req.ID] = true
+	}
+}
 
-	if req.Traffic != nil {
-		hasInboundMap := len(req.Traffic.Inbounds) > 0
-		var workerDeltaUp, workerDeltaDown int64
-		workerInboundIDs := make(map[string]bool)
-		for _, ib := range s.state.Inbounds {
-			if ib.WorkerID != req.ID {
-				continue
+func (s *MasterServer) recordWorkerTrafficLocked(
+	wk *protocol.WorkerInfo,
+	req *protocol.WorkerHeartbeatRequest,
+	now time.Time,
+	nowMs int64,
+	bumpedWorkers map[string]struct{},
+	pendingAlerts *[]heartbeatPendingAlert,
+) {
+	if req.Traffic == nil {
+		return
+	}
+	hasInboundMap := len(req.Traffic.Inbounds) > 0
+	var workerDeltaUp, workerDeltaDown int64
+	workerInboundIDs := make(map[string]bool)
+	for _, ib := range s.state.Inbounds {
+		if ib.WorkerID != req.ID {
+			continue
+		}
+		workerInboundIDs[ib.ID] = true
+		if hasInboundMap {
+			if ibDelta, ok := req.Traffic.Inbounds[ib.Tag]; ok && (ibDelta.Up > 0 || ibDelta.Down > 0) {
+				ib.Up += ibDelta.Up
+				ib.Down += ibDelta.Down
+				workerDeltaUp += ibDelta.Up
+				workerDeltaDown += ibDelta.Down
+				if s.dirtyInbounds != nil {
+					s.dirtyInbounds[ib.ID] = true
+				}
 			}
-			workerInboundIDs[ib.ID] = true
-			if hasInboundMap {
-				if ibDelta, ok := req.Traffic.Inbounds[ib.Tag]; ok && (ibDelta.Up > 0 || ibDelta.Down > 0) {
-					ib.Up += ibDelta.Up
-					ib.Down += ibDelta.Down
-					workerDeltaUp += ibDelta.Up
-					workerDeltaDown += ibDelta.Down
+		} else {
+			for _, u := range s.state.Users {
+				if !userMatchesInbound(u, ib) {
+					continue
+				}
+				if uDelta, ok := req.Traffic.Users[u.Email]; ok && (uDelta.Up > 0 || uDelta.Down > 0) {
+					ib.Up += uDelta.Up
+					ib.Down += uDelta.Down
 					if s.dirtyInbounds != nil {
 						s.dirtyInbounds[ib.ID] = true
 					}
 				}
-			} else {
-				for _, u := range s.state.Users {
-					if !userMatchesInbound(u, ib) {
-						continue
-					}
-					if uDelta, ok := req.Traffic.Users[u.Email]; ok && (uDelta.Up > 0 || uDelta.Down > 0) {
-						ib.Up += uDelta.Up
-						ib.Down += uDelta.Down
-						if s.dirtyInbounds != nil {
-							s.dirtyInbounds[ib.ID] = true
-						}
-					}
-				}
 			}
 		}
+	}
 
-		for _, u := range s.state.Users {
-			if u == nil {
-				continue
-			}
-			effectiveIDs := s.userAuthorizedInboundIDsLocked(u)
-			hasOnWorker := false
-			for _, ibID := range effectiveIDs {
-				if workerInboundIDs[ibID] {
-					hasOnWorker = true
-					break
-				}
-			}
-			if !hasOnWorker {
-				continue
-			}
-			if uDelta, ok := req.Traffic.Users[u.Email]; ok && (uDelta.Up > 0 || uDelta.Down > 0) {
-				u.Up += uDelta.Up
-				u.Down += uDelta.Down
-				if !hasInboundMap {
-					workerDeltaUp += uDelta.Up
-					workerDeltaDown += uDelta.Down
-				}
-				if s.dirtyUsers != nil {
-					s.dirtyUsers[u.ID] = true
-				}
-			}
-			if u.TotalGB > 0 && u.Enable {
-				used := u.Up + u.Down
-				if used*10 >= u.TotalGB*9 && used < u.TotalGB {
-					pendingAlerts = append(pendingAlerts, pendingAlert{
-						key:       fmt.Sprintf("quota90:%s", u.ID),
-						eventType: "quota_warning",
-						title:     fmt.Sprintf("用户流量达 90%% · %s", u.Email),
-						body:      fmt.Sprintf("用户 %s（经主机 %s 上报）已用 %.2f GB / %.2f GB。", u.Email, wk.Name, float64(used)/(1024*1024*1024), float64(u.TotalGB)/(1024*1024*1024)),
-					})
-				}
-			}
-			quotaExceeded := u.TotalGB > 0 && (u.Up+u.Down) >= u.TotalGB
-			expired := u.ExpiryTime > 0 && u.ExpiryTime <= nowMs
-			if u.Enable && (quotaExceeded || expired) {
-				u.Enable = false
-				if quotaExceeded && !expired {
-					u.QuotaDisabled = true
-					pendingAlerts = append(pendingAlerts, pendingAlert{
-						key:       fmt.Sprintf("quota100:%s", u.ID),
-						eventType: "quota_warning",
-						title:     fmt.Sprintf("用户流量耗尽已停用 · %s", u.Email),
-						body:      fmt.Sprintf("用户 %s 已触发全局配额上限并自动停用，所有授权入站同步下线。", u.Email),
-					})
-				}
-				for _, ibID := range effectiveIDs {
-					if ib := s.state.Inbounds[ibID]; ib != nil && ib.WorkerID != "" {
-						bumpedWorkers[ib.WorkerID] = struct{}{}
-					}
-				}
-				bumpedWorkers[req.ID] = struct{}{}
-				if s.dirtyUsers != nil {
-					s.dirtyUsers[u.ID] = true
-				}
-				log.Printf("[master] auto-disabled user %s on worker %s (quotaExceeded=%v expired=%v, used=%d/%d)",
-					u.Email, req.ID, quotaExceeded, expired, u.Up+u.Down, u.TotalGB)
+	for _, u := range s.state.Users {
+		if u == nil {
+			continue
+		}
+		effectiveIDs := s.userAuthorizedInboundIDsLocked(u)
+		hasOnWorker := false
+		for _, ibID := range effectiveIDs {
+			if workerInboundIDs[ibID] {
+				hasOnWorker = true
+				break
 			}
 		}
-
-		if workerDeltaUp > 0 || workerDeltaDown > 0 {
-			hourKey := now.Format("2006-01-02 15:00")
-			if s.state.TrafficHistory == nil {
-				s.state.TrafficHistory = make(map[string][]protocol.TrafficBucket)
+		if !hasOnWorker {
+			continue
+		}
+		if uDelta, ok := req.Traffic.Users[u.Email]; ok && (uDelta.Up > 0 || uDelta.Down > 0) {
+			u.Up += uDelta.Up
+			u.Down += uDelta.Down
+			if !hasInboundMap {
+				workerDeltaUp += uDelta.Up
+				workerDeltaDown += uDelta.Down
 			}
-			buckets := s.state.TrafficHistory[req.ID]
-			if len(buckets) > 0 && buckets[len(buckets)-1].Hour == hourKey {
-				buckets[len(buckets)-1].Up += workerDeltaUp
-				buckets[len(buckets)-1].Down += workerDeltaDown
-			} else {
-				buckets = append(buckets, protocol.TrafficBucket{
-					Hour: hourKey,
-					Up:   workerDeltaUp,
-					Down: workerDeltaDown,
+			if s.dirtyUsers != nil {
+				s.dirtyUsers[u.ID] = true
+			}
+		}
+		if u.TotalGB > 0 && u.Enable {
+			used := u.Up + u.Down
+			if used*10 >= u.TotalGB*9 && used < u.TotalGB {
+				*pendingAlerts = append(*pendingAlerts, heartbeatPendingAlert{
+					key:       fmt.Sprintf("quota90:%s", u.ID),
+					eventType: "quota_warning",
+					title:     fmt.Sprintf("用户流量达 90%% · %s", u.Email),
+					body:      fmt.Sprintf("用户 %s（经主机 %s 上报）已用 %.2f GB / %.2f GB。", u.Email, wk.Name, float64(used)/(1024*1024*1024), float64(u.TotalGB)/(1024*1024*1024)),
 				})
-				if len(buckets) > 24 {
-					buckets = buckets[len(buckets)-24:]
+			}
+		}
+		quotaExceeded := u.TotalGB > 0 && (u.Up+u.Down) >= u.TotalGB
+		expired := u.ExpiryTime > 0 && u.ExpiryTime <= nowMs
+		if u.Enable && (quotaExceeded || expired) {
+			u.Enable = false
+			if quotaExceeded && !expired {
+				u.QuotaDisabled = true
+				*pendingAlerts = append(*pendingAlerts, heartbeatPendingAlert{
+					key:       fmt.Sprintf("quota100:%s", u.ID),
+					eventType: "quota_warning",
+					title:     fmt.Sprintf("用户流量耗尽已停用 · %s", u.Email),
+					body:      fmt.Sprintf("用户 %s 已触发全局配额上限并自动停用，所有授权入站同步下线。", u.Email),
+				})
+			}
+			for _, ibID := range effectiveIDs {
+				if ib := s.state.Inbounds[ibID]; ib != nil && ib.WorkerID != "" {
+					bumpedWorkers[ib.WorkerID] = struct{}{}
 				}
 			}
-			s.state.TrafficHistory[req.ID] = buckets
-			if s.dirtyTrafficWorkers != nil {
-				s.dirtyTrafficWorkers[req.ID] = true
+			bumpedWorkers[req.ID] = struct{}{}
+			if s.dirtyUsers != nil {
+				s.dirtyUsers[u.ID] = true
 			}
+			log.Printf("[master] auto-disabled user %s on worker %s (quotaExceeded=%v expired=%v, used=%d/%d)",
+				u.Email, req.ID, quotaExceeded, expired, u.Up+u.Down, u.TotalGB)
 		}
 	}
 
-	// Evaluate per-user concurrent online IP limit across all online workers (2 consecutive over-limit strikes -> alert)
-	if len(req.OnlineUserIPs) > 0 {
-		for _, u := range s.state.Users {
-			if u == nil || !u.Enable || u.MaxOnlineIPs <= 0 {
-				continue
-			}
-			hasActiveInboundOnWorker := false
-			for _, ibID := range s.userAuthorizedInboundIDsLocked(u) {
-				if ib := s.state.Inbounds[ibID]; ib != nil && ib.WorkerID == req.ID && ib.Enabled {
-					hasActiveInboundOnWorker = true
-					break
-				}
-			}
-			if !hasActiveInboundOnWorker {
-				continue
-			}
-			ipSet := make(map[string]struct{})
-			for wkID, targetWk := range s.state.Workers {
-				if targetWk == nil || now.Sub(targetWk.LastSeen) > 30*time.Second {
-					continue
-				}
-				for _, ip := range s.workerOnlineUserIPs[wkID][u.Email] {
-					cleanIP := strings.TrimSpace(ip)
-					if cleanIP != "" {
-						ipSet[cleanIP] = struct{}{}
-					}
-				}
-			}
-			if len(ipSet) > u.MaxOnlineIPs {
-				uniqueIPs := make([]string, 0, len(ipSet))
-				for ip := range ipSet {
-					uniqueIPs = append(uniqueIPs, ip)
-				}
-				sort.Strings(uniqueIPs)
-				s.ipLimitStrikes[u.ID]++
-				if s.ipLimitStrikes[u.ID] >= 2 {
-					pendingAlerts = append(pendingAlerts, pendingAlert{
-						key:       "maxip:" + u.ID,
-						eventType: "max_ip_alert",
-						title:     fmt.Sprintf("并发 IP 超限告警 · %s", u.Email),
-						body:      fmt.Sprintf("用户 %s 当前全网活跃 IP 数 %d（上限 %d）：%s", u.Email, len(uniqueIPs), u.MaxOnlineIPs, strings.Join(uniqueIPs, ", ")),
-					})
-				}
-			} else {
-				delete(s.ipLimitStrikes, u.ID)
+	if workerDeltaUp > 0 || workerDeltaDown > 0 {
+		hourKey := now.Format("2006-01-02 15:00")
+		if s.state.TrafficHistory == nil {
+			s.state.TrafficHistory = make(map[string][]protocol.TrafficBucket)
+		}
+		buckets := s.state.TrafficHistory[req.ID]
+		if len(buckets) > 0 && buckets[len(buckets)-1].Hour == hourKey {
+			buckets[len(buckets)-1].Up += workerDeltaUp
+			buckets[len(buckets)-1].Down += workerDeltaDown
+		} else {
+			buckets = append(buckets, protocol.TrafficBucket{
+				Hour: hourKey,
+				Up:   workerDeltaUp,
+				Down: workerDeltaDown,
+			})
+			if len(buckets) > 24 {
+				buckets = buckets[len(buckets)-24:]
 			}
 		}
+		s.state.TrafficHistory[req.ID] = buckets
+		if s.dirtyTrafficWorkers != nil {
+			s.dirtyTrafficWorkers[req.ID] = true
+		}
 	}
+}
+
+func (s *MasterServer) evaluateWorkerOnlineIPLimitsLocked(
+	req *protocol.WorkerHeartbeatRequest,
+	now time.Time,
+	pendingAlerts *[]heartbeatPendingAlert,
+) {
+	if len(req.OnlineUserIPs) == 0 {
+		return
+	}
+	for _, u := range s.state.Users {
+		if u == nil || !u.Enable || u.MaxOnlineIPs <= 0 {
+			continue
+		}
+		hasActiveInboundOnWorker := false
+		for _, ibID := range s.userAuthorizedInboundIDsLocked(u) {
+			if ib := s.state.Inbounds[ibID]; ib != nil && ib.WorkerID == req.ID && ib.Enabled {
+				hasActiveInboundOnWorker = true
+				break
+			}
+		}
+		if !hasActiveInboundOnWorker {
+			continue
+		}
+		ipSet := make(map[string]struct{})
+		for wkID, targetWk := range s.state.Workers {
+			if targetWk == nil || now.Sub(targetWk.LastSeen) > 30*time.Second {
+				continue
+			}
+			for _, ip := range s.workerOnlineUserIPs[wkID][u.Email] {
+				cleanIP := strings.TrimSpace(ip)
+				if cleanIP != "" {
+					ipSet[cleanIP] = struct{}{}
+				}
+			}
+		}
+		if len(ipSet) > u.MaxOnlineIPs {
+			uniqueIPs := make([]string, 0, len(ipSet))
+			for ip := range ipSet {
+				uniqueIPs = append(uniqueIPs, ip)
+			}
+			sort.Strings(uniqueIPs)
+			s.ipLimitStrikes[u.ID]++
+			if s.ipLimitStrikes[u.ID] >= 2 {
+				*pendingAlerts = append(*pendingAlerts, heartbeatPendingAlert{
+					key:       "maxip:" + u.ID,
+					eventType: "max_ip_alert",
+					title:     fmt.Sprintf("并发 IP 超限告警 · %s", u.Email),
+					body:      fmt.Sprintf("用户 %s 当前全网活跃 IP 数 %d（上限 %d）：%s", u.Email, len(uniqueIPs), u.MaxOnlineIPs, strings.Join(uniqueIPs, ", ")),
+				})
+			}
+		} else {
+			delete(s.ipLimitStrikes, u.ID)
+		}
+	}
+}
+
+func (s *MasterServer) buildWorkerHeartbeatSnapshotLocked(
+	workerID string,
+	appliedVersion int64,
+	now time.Time,
+) (workerHeartbeatConfigSnapshot, []protocol.WorkerCommand) {
+	desiredVer := s.state.Versions[workerID]
+	needsUpdate := appliedVersion < desiredVer
+	snap := workerHeartbeatConfigSnapshot{
+		desiredVer:  desiredVer,
+		needsUpdate: needsUpdate,
+	}
+	if !needsUpdate {
+		cmds := s.pendingCommands[workerID]
+		if len(cmds) > 0 {
+			delete(s.pendingCommands, workerID)
+		}
+		return snap, cmds
+	}
+	snap.inbounds = make([]protocol.InboundSpec, 0)
+	for _, ib := range s.state.Inbounds {
+		if ib.WorkerID == workerID {
+			snap.inbounds = append(snap.inbounds, s.materializeInboundLocked(ib, now))
+		}
+	}
+	snap.outbounds = s.compileWorkerOutboundsLocked(workerID)
+	snap.balancers = s.compileWorkerBalancersLocked(workerID, snap.outbounds)
+	snap.rules = s.compileWorkerRoutingRulesLocked(workerID, snap.outbounds, snap.balancers)
+	if s.state.Observatory != nil {
+		c := *s.state.Observatory
+		c.SubjectSelector = append([]string(nil), s.state.Observatory.SubjectSelector...)
+		snap.observatory = &c
+	}
+	return snap, nil
+}
+
+func renderWorkerHeartbeatConfigs(
+	snap *workerHeartbeatConfigSnapshot,
+	nowMs int64,
+) (renderedConfig, renderedSingboxConfig string, portHoppingRules []protocol.PortHopRule, sniMuxConfigs []protocol.SniMuxConfig, err error) {
+	effectiveInbounds, muxConfigs := planWorkerSniMux(snap.inbounds)
+	sniMuxConfigs = muxConfigs
+
+	cfg, err := xraycfg.RenderXrayConfigFull(effectiveInbounds, snap.outbounds, snap.rules, snap.balancers, snap.observatory, nowMs)
+	if err != nil {
+		log.Printf("[agent] workers.heartbeat.render_xray failed: %v", err)
+		return "", "", nil, nil, err
+	}
+	renderedConfig = cfg
+
+	sbCfg, err := singboxcfg.RenderSingboxConfigFull(effectiveInbounds, snap.outbounds, snap.rules, snap.balancers, snap.observatory)
+	if err != nil {
+		log.Printf("[agent] workers.heartbeat.render_singbox failed: %v", err)
+		return "", "", nil, nil, err
+	}
+	renderedSingboxConfig = sbCfg
+
+	for _, ib := range snap.inbounds {
+		if ib.Enabled && strings.EqualFold(ib.Protocol, "hysteria2") && ib.Hysteria2Settings != nil && strings.TrimSpace(ib.Hysteria2Settings.PortHopping) != "" {
+			portHoppingRules = append(portHoppingRules, protocol.PortHopRule{
+				Port:   ib.Port,
+				Ranges: strings.TrimSpace(ib.Hysteria2Settings.PortHopping),
+			})
+		}
+	}
+	return renderedConfig, renderedSingboxConfig, portHoppingRules, sniMuxConfigs, nil
+}
+
+func (s *MasterServer) popWorkerPendingCommands(workerID string) []protocol.WorkerCommand {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cmds := s.pendingCommands[workerID]
+	if len(cmds) > 0 {
+		delete(s.pendingCommands, workerID)
+	}
+	return cmds
+}
+
+func (s *MasterServer) handleWorkerHeartbeat(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	var req protocol.WorkerHeartbeatRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+
+	s.mu.Lock()
+	wk, exists := s.state.Workers[req.ID]
+	if !exists {
+		s.mu.Unlock()
+		writeJSON(w, http.StatusNotFound, map[string]any{"ok": false, "error": "worker not registered"})
+		return
+	}
+
+	now := time.Now()
+	nowMs := now.UnixMilli()
+	var pendingAlerts []heartbeatPendingAlert
+	s.mergeWorkerHeartbeatStatusLocked(wk, &req, now, &pendingAlerts)
+	s.recordWorkerNetDiagLocked(wk, &req)
+
+	bumpedWorkers := make(map[string]struct{})
+	s.recordWorkerTrafficLocked(wk, &req, now, nowMs, bumpedWorkers, &pendingAlerts)
+	// Evaluate per-user concurrent online IP limit across all online workers (2 consecutive over-limit strikes -> alert)
+	s.evaluateWorkerOnlineIPLimitsLocked(&req, now, &pendingAlerts)
 
 	if len(bumpedWorkers) > 0 {
 		s.bumpWorkersLocked(bumpedWorkers, nowMs)
@@ -1298,76 +1421,21 @@ func (s *MasterServer) handleWorkerHeartbeat(w http.ResponseWriter, r *http.Requ
 		}
 	}
 
-	desiredVer := s.state.Versions[req.ID]
-	needsUpdate := req.AppliedVersion < desiredVer
-	var inboundsSnap []protocol.InboundSpec
-	var outboundsSnap []protocol.OutboundSpec
-	var balancersSnap []protocol.BalancerSpec
-	var rulesSnap []protocol.RoutingRuleSpec
-	var obsCopy *protocol.ObservatoryConfig
-	var cmds []protocol.WorkerCommand
-	if needsUpdate {
-		inboundsSnap = make([]protocol.InboundSpec, 0)
-		for _, ib := range s.state.Inbounds {
-			if ib.WorkerID == req.ID {
-				inboundsSnap = append(inboundsSnap, s.materializeInboundLocked(ib, now))
-			}
-		}
-		outboundsSnap = s.compileWorkerOutboundsLocked(req.ID)
-		balancersSnap = s.compileWorkerBalancersLocked(req.ID, outboundsSnap)
-		rulesSnap = s.compileWorkerRoutingRulesLocked(req.ID, outboundsSnap, balancersSnap)
-		if s.state.Observatory != nil {
-			c := *s.state.Observatory
-			c.SubjectSelector = append([]string(nil), s.state.Observatory.SubjectSelector...)
-			obsCopy = &c
-		}
-	} else {
-		cmds = s.pendingCommands[req.ID]
-		if len(cmds) > 0 {
-			delete(s.pendingCommands, req.ID)
-		}
-	}
+	snap, cmds := s.buildWorkerHeartbeatSnapshotLocked(req.ID, req.AppliedVersion, now)
 	s.mu.Unlock()
 
 	var renderedConfig string
 	var renderedSingboxConfig string
 	var portHoppingRules []protocol.PortHopRule
 	var sniMuxConfigs []protocol.SniMuxConfig
-	if needsUpdate {
-		effectiveInbounds, muxConfigs := planWorkerSniMux(inboundsSnap)
-		sniMuxConfigs = muxConfigs
-
-		cfg, err := xraycfg.RenderXrayConfigFull(effectiveInbounds, outboundsSnap, rulesSnap, balancersSnap, obsCopy, nowMs)
+	if snap.needsUpdate {
+		var err error
+		renderedConfig, renderedSingboxConfig, portHoppingRules, sniMuxConfigs, err = renderWorkerHeartbeatConfigs(&snap, nowMs)
 		if err != nil {
-			log.Printf("[agent] workers.heartbeat.render_xray failed: %v", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "failed to render worker configuration"})
 			return
 		}
-		renderedConfig = cfg
-
-		sbCfg, err := singboxcfg.RenderSingboxConfigFull(effectiveInbounds, outboundsSnap, rulesSnap, balancersSnap, obsCopy)
-		if err != nil {
-			log.Printf("[agent] workers.heartbeat.render_singbox failed: %v", err)
-			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "failed to render worker configuration"})
-			return
-		}
-		renderedSingboxConfig = sbCfg
-
-		for _, ib := range inboundsSnap {
-			if ib.Enabled && strings.EqualFold(ib.Protocol, "hysteria2") && ib.Hysteria2Settings != nil && strings.TrimSpace(ib.Hysteria2Settings.PortHopping) != "" {
-				portHoppingRules = append(portHoppingRules, protocol.PortHopRule{
-					Port:   ib.Port,
-					Ranges: strings.TrimSpace(ib.Hysteria2Settings.PortHopping),
-				})
-			}
-		}
-
-		s.mu.Lock()
-		cmds = s.pendingCommands[req.ID]
-		if len(cmds) > 0 {
-			delete(s.pendingCommands, req.ID)
-		}
-		s.mu.Unlock()
+		cmds = s.popWorkerPendingCommands(req.ID)
 	}
 
 	for _, al := range pendingAlerts {
@@ -1376,8 +1444,8 @@ func (s *MasterServer) handleWorkerHeartbeat(w http.ResponseWriter, r *http.Requ
 
 	writeJSON(w, http.StatusOK, protocol.WorkerHeartbeatResponse{
 		OK:            true,
-		ConfigVersion: desiredVer,
-		NeedsUpdate:   needsUpdate,
+		ConfigVersion: snap.desiredVer,
+		NeedsUpdate:   snap.needsUpdate,
 		XrayConfig:    renderedConfig,
 		SingboxConfig: renderedSingboxConfig,
 		PortHopping:   portHoppingRules,
