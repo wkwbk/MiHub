@@ -6,7 +6,7 @@ import { useI18n } from '@/i18n/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
 import ResourceCollectionCard from '@/components/settings/ResourceCollectionCard.vue';
 import { normalizeWebsiteUrl } from '@/utils/url-origin.js';
-import { isValidHttpUrl } from '@/utils/validation-utils.js';
+import { isValidHttpUrlString as isValidHttpUrl } from '@/core/utils/url-validators.js';
 import {
   DEFAULT_PUBLIC_CORES_CONFIG,
   normalizeCoreTags,

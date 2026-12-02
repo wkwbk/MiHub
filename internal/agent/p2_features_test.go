@@ -12,7 +12,7 @@ import (
 )
 
 func TestP2MasterInboundProtocolsScanAndAutoReset(t *testing.T) {
-	srv, err := NewMasterServer("admin-tk", "wk-tk", "", t.TempDir())
+	srv, err := NewMasterServer("wk-tk", "", t.TempDir())
 	if err != nil {
 		t.Fatalf("NewMasterServer: %v", err)
 	}

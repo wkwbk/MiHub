@@ -3,8 +3,11 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { UNTAGGED_KEY } from '@/utils/tags.js';
 import { filterManualNodes, isManualNodeEntry } from '@/composables/manual-nodes/filters.js';
-import { messages } from '@/i18n/messages.js';
+import zhCN from '@/i18n/locales/zh-CN.js';
+import enUS from '@/i18n/locales/en-US.js';
 import { setLocale } from '@/i18n/index.js';
+
+const messages = { 'zh-CN': zhCN, 'en-US': enUS };
 
 const NODES = [
   { id: 'a', name: 'untagged-1', url: 'ss://x' },

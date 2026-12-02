@@ -39,7 +39,7 @@ var secretStripKeys = []string{
 	"twoFactor",
 }
 
-// Service implements v1/v2 backup export, atomic D1 migration restore, dry-run diff, WebDAV sync, and SQLite hot backup.
+// Service implements v1/v2 backup export, atomic SQLite restore, dry-run diff, WebDAV sync, and SQLite hot backup.
 type Service struct {
 	db        *db.DB
 	settings  *repo.SettingsRepo
@@ -94,28 +94,13 @@ func SanitizeSettings(settings map[string]any) map[string]any {
 	for _, k := range secretStripKeys {
 		delete(cloned, k)
 	}
-	if ah, ok := cloned["agentHub"].(map[string]any); ok && ah != nil {
-		ahCopy := make(map[string]any, len(ah))
-		for k, v := range ah {
-			ahCopy[k] = v
-		}
-		ahCopy["token"] = ""
-		cloned["agentHub"] = ahCopy
-	}
 	return cloned
 }
 
 func stripEntityVersions(items []map[string]any) []map[string]any {
 	out := make([]map[string]any, 0, len(items))
 	for _, it := range items {
-		cp := make(map[string]any, len(it))
-		for k, v := range it {
-			if k == "configVersion" || k == "version" {
-				continue
-			}
-			cp[k] = v
-		}
-		out = append(out, cp)
+		out = append(out, stripOneVersion(it))
 	}
 	return out
 }
@@ -208,7 +193,7 @@ func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayloa
 	}, nil
 }
 
-// NormalizePayload validates and converts v1, v2, or legacy local backups into a unified BackupPayload.
+// NormalizePayload validates and converts a v1 or v2 mihub-backup payload into a unified BackupPayload.
 func NormalizePayload(raw any) (*BackupPayload, error) {
 	m, ok := raw.(map[string]any)
 	if !ok || m == nil {
@@ -250,40 +235,6 @@ func NormalizePayload(raw any) (*BackupPayload, error) {
 			}
 			return &parsed, nil
 		}
-	}
-
-	// Legacy format: top-level subscriptions[] + optional manualNodes[]
-	if _, hasSubs := m["subscriptions"].([]any); hasSubs {
-		var legacy struct {
-			Subscriptions []map[string]any `json:"subscriptions"`
-			ManualNodes   []map[string]any `json:"manualNodes"`
-			Profiles      []map[string]any `json:"profiles"`
-			RuleTemplates []map[string]any `json:"ruleTemplates"`
-		}
-		if err := json.Unmarshal(encoded, &legacy); err != nil {
-			return nil, fmt.Errorf("无效的备份文件格式")
-		}
-		merged := append([]map[string]any{}, legacy.Subscriptions...)
-		merged = append(merged, legacy.ManualNodes...)
-		if legacy.Profiles == nil {
-			legacy.Profiles = []map[string]any{}
-		}
-		if legacy.RuleTemplates == nil {
-			legacy.RuleTemplates = []map[string]any{}
-		}
-		return &BackupPayload{
-			Version:    1,
-			App:        "MiHub",
-			Type:       "mihub-backup",
-			Scope:      "dataOnly",
-			ExportedAt: nowISO(),
-			Source:     map[string]any{"storageType": "legacy-local", "trigger": "import"},
-			Data: BackupDataBlock{
-				Subscriptions: merged,
-				Profiles:      legacy.Profiles,
-				RuleTemplates: legacy.RuleTemplates,
-			},
-		}, nil
 	}
 
 	return nil, fmt.Errorf("无效的备份文件格式")
@@ -341,7 +292,7 @@ func stripOneVersion(it map[string]any) map[string]any {
 	return cp
 }
 
-// Restore restores a v1/v2/legacy backup atomically (or returns dry-run diff preview without writing).
+// Restore restores a v1/v2 backup atomically (or returns dry-run diff preview without writing).
 func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (map[string]any, error) {
 	payload, err := NormalizePayload(raw)
 	if err != nil {
@@ -493,24 +444,12 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 		// 6. Optional dataAndSettings settings restoration (preserving target secrets!)
 		if willRestoreSettings {
 			sanitized := SanitizeSettings(payload.Data.Settings)
-			// Preserve target webdavBackup, twoFactor, and agentHub.token whenever omitted/blank
+			// Preserve target webdavBackup and twoFactor whenever omitted/blank
 			if currentSettings["webdavBackup"] != nil {
 				sanitized["webdavBackup"] = currentSettings["webdavBackup"]
 			}
 			if sanitized["twoFactor"] == nil && currentSettings["twoFactor"] != nil {
 				sanitized["twoFactor"] = currentSettings["twoFactor"]
-			}
-			if curHub, ok := currentSettings["agentHub"].(map[string]any); ok && curHub != nil {
-				if curTok, _ := curHub["token"].(string); strings.TrimSpace(curTok) != "" {
-					nextHub, _ := sanitized["agentHub"].(map[string]any)
-					if nextHub == nil {
-						nextHub = map[string]any{}
-					}
-					if nextTok, _ := nextHub["token"].(string); strings.TrimSpace(nextTok) == "" {
-						nextHub["token"] = curTok
-					}
-					sanitized["agentHub"] = nextHub
-				}
 			}
 			setRaw, _ := json.Marshal(sanitized)
 			if _, err := tx.ExecContext(

@@ -13,7 +13,7 @@ function normalizeVersion(raw) {
 }
 
 /**
- * 从 src/stores/useVersionStore.js 源码中提取 localChangelog 模板字符串文本。
+ * 从 src/stores/useVersionStore.ts 源码中提取 localChangelog 模板字符串文本。
  * @param {string} source
  * @returns {string}
  */

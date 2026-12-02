@@ -82,7 +82,7 @@ type FetchSubscriptionResult struct {
 	UpdatedAt       string
 }
 
-// GetProcessedUserAgent mirrors MiHub core getProcessedUserAgent.
+// GetProcessedUserAgent resolves the User-Agent string for fetching an upstream subscription.
 func GetProcessedUserAgent(baseUA, targetURL string) string {
 	ua := strings.TrimSpace(baseUA)
 	if ua == "" {

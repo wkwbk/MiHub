@@ -12,13 +12,6 @@ beforeEach(() => {
   setLocale('zh-CN');
 });
 
-vi.mock('../../src/services/api.js', () => ({
-  default: {
-    get: vi.fn(),
-    post: vi.fn(),
-  },
-}));
-
 vi.mock('@/stores/useSettingsStore.js', () => ({
   useSettingsStore: () => ({
     config: {},
@@ -29,12 +22,6 @@ vi.mock('@/stores/useSettingsStore.js', () => ({
 vi.mock('@/stores/useEditorStore.js', () => ({
   useEditorStore: () => ({
     setLoading: vi.fn(),
-  }),
-}));
-
-vi.mock('../../src/composables/useToast.js', () => ({
-  useToast: () => ({
-    showToast: vi.fn(),
   }),
 }));
 

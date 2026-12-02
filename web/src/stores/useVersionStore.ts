@@ -33,12 +33,12 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v2.9.3)
-  const localChangelog = `✨ **订阅/订阅组批量管理、sing-box 规则集与兼容性修复、界面交互升级**
-- **订阅与订阅组批量重命名与导出**：新增机场订阅和订阅组的批量重命名（支持查找替换、变量模板、逐行编辑）与批量导出功能，统一卡片头部、操作菜单、元数据布局及节点测速模式选择器。
-- **\`sing-box\` 兼容性与规则集死锁修复**：修复远程 \`rule-set\` 下载引发的 \`sing-box\` 启动死锁问题，完善导出兼容与内置模板规则处理，并统一遗留协议解析与外部 API 代码路径。
-- **搜索、设置与细节体验优化**：完善搜索能力与高频问题修复，将公网地址提升至常规设置并优化令牌轮换布局，改进机场名自动识别反馈、经典模式右侧面板操作及移动端中继提示防溢出。
-- **CI 与协作规范优化**：修复 GitHub Actions 并发取消逻辑、增加超时与 \`paths-ignore\` 策略，并补充仓库贡献与分支合并规范。`;
+  // 当前版本本地更新日志 (v1.0.0)
+  const localChangelog = `✨ **纯 Go 单二进制架构正式发布、零配置安全初始化与公网 IP 自动 HTTPS**
+- **纯 Go 单二进制全栈交付**：由 \`mihub-master\` 单二进制内嵌 WebUI 与 SQLite WAL 持久化运行，配合轻量 \`mihub-worker\` 守护进程与 \`mihub-desktop\` 桌面端构成完整自托管体系，支持 \`--version\` 版本注入验证。
+- **零配置初始化与运维 CLI**：新增 \`mihub-master init\` 一次性生成随机高强度密码、隐身登录路径与通信令牌，并提供 \`reset-password\`、\`reset-path\`、\`disable-2fa\`、\`info\` 离线运维命令及面板内在线改密。
+- **HTTPS 反代与脚本加固**：将运维命令统一简化为 \`mihub\`，安装与管理流程支持域名自动 HTTPS 与无域名公网 IP \`shortlived\` 证书配置与切换。
+- **全仓精简重构**：彻底移除历史 Cloudflare D1/Workers 兼容垫片与三层控制台残留，前端移除 \`zod\` 依赖与冗余代码。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')

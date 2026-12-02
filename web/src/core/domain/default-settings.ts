@@ -78,7 +78,7 @@ export const DEFAULT_SHARED_SETTINGS = {
     pageType: 'default' as 'default' | 'redirect',
     redirectUrl: '',
   },
-  storageType: 'd1',
+  storageType: 'sqlite',
   autoUpdateInterval: 0,
   profileUpdateInterval: 24,
   subFetchMinInterval: 15,

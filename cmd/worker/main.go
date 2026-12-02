@@ -23,7 +23,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/sysmon"
 )
 
-var workerVersion = "0.3.0-beta.7"
+var workerVersion = "1.0.0-dev"
 
 func envOrDefault(key, fallback string) string {
 	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
@@ -35,7 +35,7 @@ func envOrDefault(key, fallback string) string {
 func main() {
 	hostname, _ := os.Hostname()
 	masterURL := flag.String("master", envOrDefault("MIHUB_MASTER_URL", "http://127.0.0.1:18080"), "Master Agent base URL")
-	token := flag.String("token", envOrDefault("MIHUB_WORKER_TOKEN", "dev-master-token"), "Worker authentication token")
+	token := flag.String("token", envOrDefault("MIHUB_WORKER_TOKEN", ""), "Worker authentication token")
 	workerID := flag.String("id", envOrDefault("MIHUB_WORKER_ID", "worker-"+hostname), "Unique Worker ID")
 	workerName := flag.String("name", envOrDefault("MIHUB_WORKER_NAME", hostname), "Display name for this Worker")
 	region := flag.String("region", envOrDefault("MIHUB_WORKER_REGION", "LOCAL"), "Optional region tag (e.g. JP, SG, US)")
@@ -53,7 +53,13 @@ func main() {
 	acmeHTTPAddr := flag.String("acme-http-addr", envOrDefault("MIHUB_ACME_HTTP_ADDR", ":80"), "Listen address for standalone ACME HTTP-01 challenges")
 	intervalSec := flag.Int("interval", 5, "Heartbeat interval in seconds")
 	statsIntervalSec := flag.Int("stats-interval", 10, "Traffic & online user stats collection interval in seconds")
+	showVersion := flag.Bool("version", false, "Print version and exit")
 	flag.Parse()
+
+	if *showVersion {
+		fmt.Println(workerVersion)
+		return
+	}
 
 	base := strings.TrimRight(strings.TrimSpace(*masterURL), "/")
 	ringLog := sysmon.NewRingLog(sysmon.DefaultRingCapacity)

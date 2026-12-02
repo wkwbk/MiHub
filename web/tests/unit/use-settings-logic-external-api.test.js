@@ -41,7 +41,7 @@ describe('useSettingsLogic externalApi normalization', () => {
     fetchSettings.mockResolvedValue({
       success: true,
       data: {
-        storageType: 'kv',
+        storageType: 'sqlite',
         externalApi: { enabled: true },
       },
     });
@@ -57,7 +57,7 @@ describe('useSettingsLogic externalApi normalization', () => {
     saveSettings.mockResolvedValue({
       success: true,
       data: {
-        storageType: 'd1',
+        storageType: 'sqlite',
         fileName: 'MiHub-Updated',
         customLoginPath: '/secret-portal',
       },
@@ -73,7 +73,7 @@ describe('useSettingsLogic externalApi normalization', () => {
 
     try {
       const { settings, handleSave } = useSettingsLogic();
-      settings.value.storageType = 'd1';
+      settings.value.storageType = 'sqlite';
       settings.value.fileName = 'MiHub-Updated';
 
       expect(await handleSave()).toBe(true);
@@ -96,7 +96,7 @@ describe('useSettingsLogic externalApi normalization', () => {
     fetchSettings.mockResolvedValue({
       success: true,
       data: {
-        storageType: 'd1',
+        storageType: 'sqlite',
         fileName: 'CachedSite',
       },
     });
@@ -122,7 +122,7 @@ describe('useSettingsLogic externalApi normalization', () => {
 
     try {
       const { settings, handleSave } = useSettingsLogic();
-      settings.value.storageType = 'kv';
+      settings.value.storageType = 'sqlite';
       settings.value.externalApi = {
         enabled: true,
         tokens: [{ name: '   ', token: 'abc123' }],

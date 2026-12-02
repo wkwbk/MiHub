@@ -1,14 +1,21 @@
 # 自动标准化换行符
 * text=auto
 
-# 确保这些文件始终使用LF换行符
+# 确保这些文件始终使用 LF 换行符
+*.go text eol=lf
+*.ts text eol=lf
 *.js text eol=lf
+*.mjs text eol=lf
 *.vue text eol=lf
 *.css text eol=lf
+*.sh text eol=lf
+*.sql text eol=lf
+*.service text eol=lf
 *.md text eol=lf
 *.json text eol=lf
 *.yml text eol=lf
 *.yaml text eol=lf
+Makefile text eol=lf
 
 # 确保这些文件保持原样
 *.png binary

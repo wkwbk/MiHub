@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { computed } from 'vue';
 import DashboardView from '@/views/DashboardView.vue';
 import { createI18n } from '@/i18n/index.js';
-import { messages } from '@/i18n/messages.js';
+import zhCN from '@/i18n/locales/zh-CN.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
@@ -441,7 +441,7 @@ describe('DashboardView 待处理事项', () => {
     // silent 模式下 saveSettings 自己不弹提示，由视图给出更贴切的文案
     expect(toasts).toHaveLength(1);
     expect(toasts[0].type).toBe('error');
-    expect(toasts[0].message).toBe(messages['zh-CN'].dashboard.health.dismissFailed);
+    expect(toasts[0].message).toBe(zhCN.dashboard.health.dismissFailed);
     // 同步失败时条目必须留在列表里，不能假装成功。
     expect(wrapper.vm.dashboardHealthItems.map((i) => i.id)).toContain('subscription-errors');
     expect(wrapper.vm.dismissedHealthItemsCount).toBe(0);

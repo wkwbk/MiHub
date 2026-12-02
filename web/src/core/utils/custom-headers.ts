@@ -1,4 +1,4 @@
-export interface SubscriptionUaPreset {
+interface SubscriptionUaPreset {
   value: string;
   label: string;
 }
@@ -16,7 +16,7 @@ export const SUBSCRIPTION_UA_PRESETS: readonly SubscriptionUaPreset[] = [
 
 export const COMMON_CUSTOM_HEADER_NAMES = ['x-hwid', 'x-device-model', 'x-ver-os', 'x-device-os'] as const;
 
-export const FORBIDDEN_CUSTOM_HEADERS = new Set([
+const FORBIDDEN_CUSTOM_HEADERS = new Set([
   'host',
   'connection',
   'keep-alive',
@@ -43,12 +43,12 @@ export const FORBIDDEN_CUSTOM_HEADERS = new Set([
   'accept-encoding',
 ]);
 
-export const FORBIDDEN_CUSTOM_HEADER_PREFIXES = ['proxy-', 'sec-', 'cf-'] as const;
+const FORBIDDEN_CUSTOM_HEADER_PREFIXES = ['proxy-', 'sec-', 'cf-'] as const;
 
-export const MAX_CUSTOM_HEADERS = 20;
-export const MAX_CUSTOM_HEADER_NAME_LENGTH = 64;
-export const MAX_CUSTOM_HEADER_VALUE_LENGTH = 512;
-export const MAX_CUSTOM_UA_LENGTH = 256;
+const MAX_CUSTOM_HEADERS = 20;
+const MAX_CUSTOM_HEADER_NAME_LENGTH = 64;
+const MAX_CUSTOM_HEADER_VALUE_LENGTH = 512;
+const MAX_CUSTOM_UA_LENGTH = 256;
 
 const HEADER_NAME_PATTERN = /^[A-Za-z0-9-]+$/;
 
@@ -137,16 +137,4 @@ export function sanitizeCustomHeaders(raw: unknown): Record<string, string> {
     sanitized[name] = value;
   }
   return sanitized;
-}
-
-export function buildSubscriptionRequestHeaders(
-  userAgent: string,
-  customHeaders?: unknown,
-): Record<string, string> {
-  const sanitized = sanitizeCustomHeaders(customHeaders);
-  const safeUa = sanitizeCustomUserAgent(userAgent) || 'MiHub';
-  return {
-    ...sanitized,
-    'User-Agent': safeUa,
-  };
 }

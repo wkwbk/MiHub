@@ -2,7 +2,7 @@
   "name": "MiHub",
   "slug": "mihub-desktop",
   "identifier": "io.github.wkwbk.mihub",
-  "version": "2.9.3",
+  "version": "1.0.0",
   "icon": "resources/icon.png",
   "main": ".",
   "out": "../../build/desktop",

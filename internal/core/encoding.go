@@ -1,7 +1,6 @@
 package core
 
 import (
-	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -14,34 +13,6 @@ import (
 const virtualInfoNodePassword = "00000000-0000-0000-0000-000000000000"
 
 var (
-	// CommonNodeProtocols lists all recognized node URI schemes (in TS priority order).
-	CommonNodeProtocols = []string{
-		"ss",
-		"ssr",
-		"vmess",
-		"vless",
-		"trojan",
-		"hysteria",
-		"hysteria2",
-		"hy",
-		"hy2",
-		"tuic",
-		"anytls",
-		"socks5",
-		"socks",
-		"snell",
-		"naive+https",
-		"naive+quic",
-		"naive+http",
-		"http",
-		"https",
-		"wireguard",
-		"wg",
-		"mierus",
-		"mieru",
-		"v2rayn",
-	}
-
 	NodeProtocolRegex = regexp.MustCompile(`(?i)^(?:ss|ssr|vmess|vless|trojan|hysteria|hysteria2|hy|hy2|tuic|anytls|socks5|socks|snell|naive\+https|naive\+quic|naive\+http|http|https|wireguard|wg|mierus|mieru|v2rayn)://`)
 
 	validMihomoClientFingerprints = map[string]bool{
@@ -66,22 +37,10 @@ var (
 	virtualInfoRe = regexp.MustCompile(`(?:流量剩余|到期时间|您的订阅已到期)`)
 	hasEmojiRe    = regexp.MustCompile(`([\x{1F1E6}-\x{1F1FF}]{2}|[\x{1F30D}-\x{1F30F}])`)
 	hasAnyFlagRe  = regexp.MustCompile(`[\x{1F1E6}-\x{1F1FF}]{2}|\x{1F3F4}[\x{E0061}-\x{E007A}]{2,}\x{E007F}|[\x{1F30D}-\x{1F30F}]`)
-	flagStripRe1  = regexp.MustCompile(`[\x{1F1E6}-\x{1F1FF}]{2}`)
-	flagStripRe2  = regexp.MustCompile(`\x{1F3F4}[\x{E0061}-\x{E007A}]{2,}\x{E007F}`)
-	flagStripRe3  = regexp.MustCompile(`\x{1F3F3}\x{FE0F}?\x{200D}\x{1F308}`)
-	flagStripRe4  = regexp.MustCompile(`[\x{1F30D}-\x{1F30F}]`)
 	multiSpaceRe  = regexp.MustCompile(`\s{2,}`)
-	cleanSepRe    = regexp.MustCompile(`\s*-\s*-\s*`)
-	leadDashRe    = regexp.MustCompile(`^[\s-]+`)
-	trailDashRe   = regexp.MustCompile(`[\s-]+$`)
 	vlessIpv6Re   = regexp.MustCompile(`(?i)^[0-9a-f:]+$`)
 	schemeMatchRe = regexp.MustCompile(`(?i)^([a-z0-9+.-]+)://`)
 	colonEncRe    = regexp.MustCompile(`(?i)%3a`)
-	hy2AuthRe     = regexp.MustCompile(`(?i)^(hysteria2|hy2)://([^@]+)@`)
-	hy2ParamRe    = regexp.MustCompile(`(?i)([?&](?:obfs-password|auth|password)=)([^&]+)`)
-	authPrefixRe  = regexp.MustCompile(`(?i)^(tuic|socks5?|anytls|naive\+https?|naive\+quic)://`)
-	vlessSchemeRe = regexp.MustCompile(`(?i)^vless://`)
-	trojanSchRe   = regexp.MustCompile(`(?i)^trojan://`)
 	trailingSlash = regexp.MustCompile(`/\d+$`)
 )
 
@@ -146,14 +105,14 @@ func DecodeBase64StrictAtob(s string) ([]byte, error) {
 	return b, nil
 }
 
-// DecodeAtobNormalized emulates TS `atob(str.replace(/-/g,'+').replace(/_/g,'/') + padding)` turning bytes into Latin-1 string.
+// DecodeAtobNormalized decodes standard/URL-safe base64 into a Latin-1 byte string.
 func DecodeAtobNormalized(s string) (string, error) {
 	normalized := NormalizeBase64String(strings.TrimSpace(s))
 	b, err := base64.StdEncoding.DecodeString(normalized)
 	if err != nil {
 		return "", err
 	}
-	// Convert each byte directly to rune (Latin-1 codepoint, matching JS atob string behavior).
+	// Preserve each raw byte 1:1 as a rune (Latin-1 codepoint mapping).
 	runes := make([]rune, len(b))
 	for i, byt := range b {
 		runes[i] = rune(byt)
@@ -161,7 +120,7 @@ func DecodeAtobNormalized(s string) (string, error) {
 	return string(runes), nil
 }
 
-// Base64DecodeString emulates TS url-parsers `base64Decode`.
+// Base64DecodeString decodes UTF-8 base64 payloads, falling back to Latin-1 byte decoding or the input.
 func Base64DecodeString(s string) string {
 	if out, err := Base64ToUTF8(s); err == nil {
 		return out
@@ -302,20 +261,7 @@ func JSDecodeURIComponent(s string) string {
 	return dec
 }
 
-// DecodeRepeatedly decodes URL percent-encoding up to maxRounds times.
-func DecodeRepeatedly(val string, maxRounds int) string {
-	cur := val
-	for i := 0; i < maxRounds; i++ {
-		next := JSDecodeURIComponent(cur)
-		if next == cur {
-			break
-		}
-		cur = next
-	}
-	return cur
-}
-
-// QueryParams models JavaScript URLSearchParams preserving key insertion order.
+// QueryParams models ordered query parameters preserving insertion order.
 type QueryParams struct {
 	entries []queryEntry
 }
@@ -488,8 +434,7 @@ func ExtractName(rawURL string) string {
 	return JSDecodeURIComponent(rawURL[idx+1:])
 }
 
-// ParseHostPort parses host:port supporting [IPv6]:port and bare IPv6:port.
-// Returns port=443 fallback when missing/invalid just like TS parseHostPort.
+// ParseHostPort parses host:port supporting [IPv6]:port and bare IPv6:port (defaults to port 443 when omitted).
 func ParseHostPort(hostPort string) (string, int) {
 	if strings.HasPrefix(hostPort, "[") {
 		closeBracket := strings.IndexByte(hostPort, ']')
@@ -599,25 +544,7 @@ func IsVirtualInfoNode(ir *NodeIR) bool {
 	return virtualInfoRe.MatchString(strings.TrimSpace(ir.Name))
 }
 
-// IsVirtualInfoMap checks a raw proxy map (e.g. ClashProxy or Record) for virtual info node.
-func IsVirtualInfoMap(m map[string]any) bool {
-	if m == nil {
-		return false
-	}
-	proto := strings.ToLower(anyToString(firstNonNil(m["protocol"], m["type"])))
-	server := strings.ToLower(strings.TrimSpace(anyToString(m["server"])))
-	port := anyToInt(m["port"])
-	var pwd string
-	if auth, ok := m["auth"].(map[string]any); ok && auth["password"] != nil {
-		pwd = strings.TrimSpace(anyToString(auth["password"]))
-	} else {
-		pwd = strings.TrimSpace(anyToString(m["password"]))
-	}
-	name := strings.TrimSpace(anyToString(m["name"]))
-	return proto == "trojan" && server == "127.0.0.1" && port == 443 && pwd == virtualInfoNodePassword && virtualInfoRe.MatchString(name)
-}
-
-// IsLocalProxyEndpoint checks whether a NodeIR or URI targets localhost/0.0.0.0/loopback.
+// IsLocalProxyEndpoint checks whether a NodeIR targets localhost/0.0.0.0/loopback.
 func IsLocalProxyEndpoint(ir *NodeIR) bool {
 	if ir == nil {
 		return false
@@ -714,157 +641,6 @@ func CleanNodeURLsText(text string) string {
 		}
 	}
 	return strings.Join(lines, "\n")
-}
-
-func normalizeFragment(rawURL string, plusAsSpace bool) string {
-	hashIdx := strings.LastIndexByte(rawURL, '#')
-	if hashIdx == -1 {
-		return rawURL
-	}
-	base := rawURL[:hashIdx+1]
-	rawFrag := rawURL[hashIdx+1:]
-	if rawFrag == "" {
-		return rawURL
-	}
-	fragToDecode := rawFrag
-	if plusAsSpace {
-		fragToDecode = strings.ReplaceAll(fragToDecode, "+", " ")
-	}
-	decoded := DecodeRepeatedly(fragToDecode, 2)
-	return base + JSEncodeURIComponent(decoded)
-}
-
-// FixSSEncoding fixes userInfo and fragment encoding for ss:// links.
-func FixSSEncoding(nodeURL string, plusAsSpace bool) string {
-	if !strings.HasPrefix(nodeURL, "ss://") {
-		return nodeURL
-	}
-	payload := nodeURL[len("ss://"):]
-	hashIdx := strings.IndexByte(payload, '#')
-	beforeHash := payload
-	rawHash := ""
-	if hashIdx != -1 {
-		beforeHash = payload[:hashIdx]
-		rawHash = payload[hashIdx+1:]
-	}
-	atIdx := strings.IndexByte(beforeHash, '@')
-	var normalizedBefore string
-	if atIdx != -1 {
-		normalizedBefore = DecodeRepeatedly(beforeHash[:atIdx], 2) + beforeHash[atIdx:]
-	} else if qIdx := strings.IndexByte(beforeHash, '?'); qIdx != -1 {
-		normalizedBefore = DecodeRepeatedly(beforeHash[:qIdx], 2) + beforeHash[qIdx:]
-	} else {
-		normalizedBefore = DecodeRepeatedly(beforeHash, 2)
-	}
-	if rawHash == "" {
-		return "ss://" + normalizedBefore
-	}
-	frag := rawHash
-	if plusAsSpace {
-		frag = strings.ReplaceAll(frag, "+", " ")
-	}
-	return "ss://" + normalizedBefore + "#" + JSEncodeURIComponent(DecodeRepeatedly(frag, 2))
-}
-
-// FixNodeURLEncoding fixes encoding quirks across protocols.
-func FixNodeURLEncoding(nodeURL string, plusAsSpace bool) string {
-	if nodeURL == "" {
-		return nodeURL
-	}
-	if strings.HasPrefix(nodeURL, "vmess://") {
-		return nodeURL
-	}
-	if strings.HasPrefix(nodeURL, "ss://") {
-		return FixSSEncoding(nodeURL, plusAsSpace)
-	}
-	if strings.HasPrefix(nodeURL, "hysteria2://") || strings.HasPrefix(nodeURL, "hy2://") {
-		fixed := hy2AuthRe.ReplaceAllStringFunc(nodeURL, func(match string) string {
-			sub := hy2AuthRe.FindStringSubmatch(match)
-			if len(sub) < 3 {
-				return match
-			}
-			decoded := JSDecodeURIComponent(sub[2])
-			if decoded == sub[2] || strings.ContainsAny(decoded, "@/?#") {
-				return match
-			}
-			return sub[1] + "://" + decoded + "@"
-		})
-		fixed = hy2ParamRe.ReplaceAllStringFunc(fixed, func(match string) string {
-			sub := hy2ParamRe.FindStringSubmatch(match)
-			if len(sub) < 3 {
-				return match
-			}
-			decoded := JSDecodeURIComponent(sub[2])
-			if strings.ContainsAny(decoded, "&=") {
-				return match
-			}
-			return sub[1] + decoded
-		})
-		return normalizeFragment(fixed, plusAsSpace)
-	}
-	if strings.HasPrefix(nodeURL, "snell://") {
-		if qIdx := strings.IndexByte(nodeURL, '?'); qIdx != -1 {
-			hIdx := strings.IndexByte(nodeURL, '#')
-			end := len(nodeURL)
-			suffix := ""
-			if hIdx > qIdx {
-				end = hIdx
-				suffix = nodeURL[hIdx:]
-			}
-			qp := ParseQueryString(nodeURL[qIdx+1 : end])
-			if qp.Has("ecn") {
-				qp.Delete("ecn")
-				qs := qp.String()
-				qPart := ""
-				if qs != "" {
-					qPart = "?" + qs
-				}
-				return normalizeFragment(nodeURL[:qIdx]+qPart+suffix, plusAsSpace)
-			}
-		}
-		return normalizeFragment(nodeURL, plusAsSpace)
-	}
-	if authPrefixRe.MatchString(nodeURL) {
-		protoEnd := strings.Index(nodeURL, "://")
-		rest := nodeURL[protoEnd+3:]
-		authEnd := strings.IndexAny(rest, "/?#")
-		auth := rest
-		if authEnd != -1 {
-			auth = rest[:authEnd]
-		}
-		atIdx := strings.LastIndexByte(auth, '@')
-		fixed := nodeURL
-		if atIdx != -1 {
-			ui := auth[:atIdx]
-			cleaned := colonEncRe.ReplaceAllString(ui, ":")
-			if cleaned != ui {
-				fixed = nodeURL[:protoEnd+3] + cleaned + rest[atIdx:]
-			}
-		}
-		return normalizeFragment(fixed, plusAsSpace)
-	}
-	if strings.HasPrefix(nodeURL, "vless://") || strings.HasPrefix(nodeURL, "trojan://") {
-		hIdx := strings.IndexByte(nodeURL, '#')
-		baseLink := nodeURL
-		frag := ""
-		if hIdx != -1 {
-			baseLink = nodeURL[:hIdx]
-			frag = nodeURL[hIdx:]
-		}
-		protoEnd := strings.Index(baseLink, "://")
-		atIdx := strings.IndexByte(baseLink, '@')
-		if protoEnd != -1 && atIdx != -1 {
-			ui := baseLink[protoEnd+3 : atIdx]
-			if strings.ContainsRune(ui, '%') {
-				dec := JSDecodeURIComponent(ui)
-				if !strings.ContainsAny(dec, "@/?#") {
-					baseLink = baseLink[:protoEnd] + "://" + dec + baseLink[atIdx:]
-				}
-			}
-		}
-		return normalizeFragment(baseLink+frag, plusAsSpace)
-	}
-	return nodeURL
 }
 
 func updateSSRRemarks(link string, updater func(string) string) string {
@@ -1047,74 +823,6 @@ func AddFlagEmoji(link string) string {
 		return link
 	}
 	return base + "#" + JSEncodeURIComponent(newName)
-}
-
-// RemoveFlagEmoji strips leading/embedded flag emojis from a link's node name.
-func RemoveFlagEmoji(link string) string {
-	if link == "" {
-		return link
-	}
-	stripFlag := func(name string) string {
-		if name == "" {
-			return name
-		}
-		c := flagStripRe1.ReplaceAllString(name, "")
-		c = flagStripRe2.ReplaceAllString(c, "")
-		c = flagStripRe3.ReplaceAllString(c, "")
-		c = flagStripRe4.ReplaceAllString(c, "")
-		c = multiSpaceRe.ReplaceAllString(c, " ")
-		c = strings.TrimSpace(c)
-		c = cleanSepRe.ReplaceAllString(c, " - ")
-		c = leadDashRe.ReplaceAllString(c, "")
-		c = trailDashRe.ReplaceAllString(c, "")
-		c = strings.TrimSpace(c)
-		if c == "" {
-			return name
-		}
-		return c
-	}
-	lower := strings.ToLower(link)
-	if strings.HasPrefix(lower, "ssr://") {
-		return updateSSRRemarks(link, stripFlag)
-	}
-	if IsV2raynURL(link) {
-		orig := GetV2raynRemarks(link)
-		if orig == "" {
-			return link
-		}
-		upd := stripFlag(orig)
-		if upd == orig {
-			return link
-		}
-		return RenameV2raynNodeURL(link, upd)
-	}
-	if strings.HasPrefix(link, "vmess://") {
-		next, ok := rewriteVMessPS(link, func(ps string) (string, bool) {
-			if ps == "" {
-				return ps, false
-			}
-			upd := stripFlag(ps)
-			return upd, upd != ps
-		})
-		if ok {
-			return next
-		}
-		return link
-	}
-	hIdx := strings.LastIndexByte(link, '#')
-	if hIdx == -1 {
-		return link
-	}
-	base := link[:hIdx]
-	orig := JSDecodeURIComponent(link[hIdx+1:])
-	if orig == "" {
-		return link
-	}
-	cleaned := stripFlag(orig)
-	if cleaned == orig {
-		return link
-	}
-	return base + "#" + JSEncodeURIComponent(cleaned)
 }
 
 // rewriteVMessPS updates the "ps" property while preserving exact JSON key insertion order.
@@ -1417,9 +1125,4 @@ func firstNonNil(vals ...any) any {
 		}
 	}
 	return nil
-}
-
-// BytesToHexSHA256 converts bytes to lowercase SHA-256 hex digest.
-func bytesToBuffer(b []byte) *bytes.Buffer {
-	return bytes.NewBuffer(b)
 }

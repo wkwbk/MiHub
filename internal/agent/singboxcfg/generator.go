@@ -220,11 +220,6 @@ func RenderSingboxConfig(inbounds []protocol.InboundSpec) (string, error) {
 	return RenderSingboxConfigWithRoutingAt(inbounds, nil, nil, time.Now().UnixMilli())
 }
 
-// RenderSingboxConfigAt builds sing-box server JSON at a specific timestamp for deterministic tests.
-func RenderSingboxConfigAt(inbounds []protocol.InboundSpec, nowMs int64) (string, error) {
-	return RenderSingboxConfigWithRoutingAt(inbounds, nil, nil, nowMs)
-}
-
 // RenderSingboxConfigWithRouting builds sing-box server JSON with full outbounds, routing rules, and Clash API stats.
 func RenderSingboxConfigWithRouting(
 	inbounds []protocol.InboundSpec,

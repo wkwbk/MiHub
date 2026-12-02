@@ -5,7 +5,7 @@ export const BYTES_PER_GB = 1024 * 1024 * 1024;
 export const MASKED_IP_TEXT = '•••.•••.•••.•••';
 export const HIDE_IP_STORAGE_KEY = 'mihub_agent_hide_ip';
 
-export const SS_METHODS = [
+const SS_METHODS = [
   '2022-blake3-aes-128-gcm',
   '2022-blake3-aes-256-gcm',
   'aes-256-gcm',
@@ -13,8 +13,8 @@ export const SS_METHODS = [
   'chacha20-ietf-poly1305',
 ];
 
-export const FINGERPRINTS = ['chrome', 'firefox', 'safari', 'ios', 'android', 'edge', 'random'];
-export const XHTTP_MODES = ['auto', 'packet-up', 'stream-up', 'stream-one'] as const;
+const FINGERPRINTS = ['chrome', 'firefox', 'safari', 'ios', 'android', 'edge', 'random'];
+const XHTTP_MODES = ['auto', 'packet-up', 'stream-up', 'stream-one'] as const;
 
 export const PROBE_MODE_OPTIONS = [
   { value: 'latency', label: '仅真实延迟 (URLTest)' },

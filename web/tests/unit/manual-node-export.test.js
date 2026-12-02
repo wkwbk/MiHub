@@ -3,7 +3,6 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createI18n } from '@/i18n/index.js';
 import { utf8ToBase64, base64ToUtf8 } from '@/core/utils/base64.js';
-import { extractValidNodes } from '@/core/node/node-parser.js';
 import { buildExportFilename, buildNodesExportPayload, resolveExportNodes } from '@/composables/manual-nodes/export.js';
 import ManualNodeExportModal from '@/components/modals/ManualNodeExportModal.vue';
 
@@ -180,7 +179,7 @@ describe('manual node export', () => {
     expect(res.content).toContain('name: Duplicate Name Node 2\n');
   });
 
-  it('exports structured JSON and round-trips modified names through extractValidNodes', async () => {
+  it('exports structured JSON with node metadata and notes', async () => {
     const res = await buildNodesExportPayload([sampleNodes[0], sampleNodes[1]], {
       format: 'json',
       syncNodeName: true,
@@ -191,11 +190,8 @@ describe('manual node export', () => {
     expect(parsed.format).toBe('mihub-nodes');
     expect(parsed.count).toBe(2);
     expect(parsed.nodes[1].notes).toBe('backup node');
-
-    parsed.nodes[0].name = 'Edited JSON HK';
-    const roundTripped = extractValidNodes(JSON.stringify(parsed));
-    expect(roundTripped).toHaveLength(2);
-    expect(roundTripped[0]).toContain('#Edited%20JSON%20HK');
+    expect(parsed.nodes[0].name).toBe('香港 专线 01');
+    expect(parsed.nodes[0].url).toContain('#%E9%A6%99%E6%B8%AF%20%E4%B8%93%E7%BA%BF%2001');
     expect(buildExportFilename('selected', 'clash', new Date('2026-11-28T12:00:00Z'))).toBe(
       'mihub-nodes-selected-2026-11-28_12-00-00.yaml',
     );

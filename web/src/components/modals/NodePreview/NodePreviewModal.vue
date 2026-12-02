@@ -305,17 +305,11 @@ const testSingleNode = async (node: PreviewNodeItem) => {
   let result: PingState;
   if (pingMode.value === 'tcping') {
     try {
-      const { results, unsupported } = await tcpingNodes([{ id: node.url, host, port }], 3000);
-      if (unsupported) {
-        pingMode.value = 'local';
-        showToast(t('manualNodes.tcpingUnsupportedFallback'), 'warning');
-        result = await pingNode(host, port, 3000, { url: node.url });
-      } else {
-        const entry = results[node.url];
-        result = entry
-          ? { ...entry, status: entry.status || 'error' }
-          : { status: 'error', latency: -1, mode: 'tcping' };
-      }
+      const { results } = await tcpingNodes([{ id: node.url, host, port }], 3000);
+      const entry = results[node.url];
+      result = entry
+        ? { ...entry, status: entry.status || 'error' }
+        : { status: 'error', latency: -1, mode: 'tcping' };
     } catch {
       result = { status: 'error', latency: -1, mode: 'tcping' };
     }
@@ -382,20 +376,13 @@ const testFilteredNodes = async () => {
 
       if (pingMode.value === 'tcping') {
         const CHUNK_SIZE = 15;
-        let fallbackToLocal = false;
         for (let i = 0; i < testable.length; i += CHUNK_SIZE) {
           const chunk = testable.slice(i, i + CHUNK_SIZE);
           try {
-            const { results, unsupported } = await tcpingNodes(
+            const { results } = await tcpingNodes(
               chunk.map((item) => ({ id: item.node.url, host: item.host, port: item.port })),
               3000,
             );
-            if (unsupported) {
-              fallbackToLocal = true;
-              pingMode.value = 'local';
-              showToast(t('manualNodes.tcpingUnsupportedFallback'), 'warning');
-              break;
-            }
             const nextResults: Record<string, PingState> = {};
             chunk.forEach(({ node }) => {
               const entry = results[node.url];
@@ -410,18 +397,6 @@ const testFilteredNodes = async () => {
               nextResults[node.url] = { status: 'error', latency: -1, mode: 'tcping' };
             });
             nodePingMap.value = { ...nodePingMap.value, ...nextResults };
-          }
-        }
-        if (fallbackToLocal) {
-          const CONCURRENCY = 6;
-          for (let i = 0; i < testable.length; i += CONCURRENCY) {
-            const chunk = testable.slice(i, i + CONCURRENCY);
-            await Promise.all(
-              chunk.map(async ({ node, host, port }) => {
-                const res = await pingNode(host, port, 3000, { url: node.url });
-                nodePingMap.value = { ...nodePingMap.value, [node.url]: res };
-              }),
-            );
           }
         }
       } else {

@@ -86,7 +86,7 @@ MiHub 采用纯 Go 驱动 **`modernc.org/sqlite`** 操作本地单库 **`<data-d
 - `clients`：公开页推荐客户端列表
 - `public_cores`：公开页内核下载列表
 - `public_links`：公开页常用导航链接列表
-- `auth`：本地持久化管理员密码哈希（如有）
+- `auth`：本地持久化鉴权与密钥配置（`passwordHash`、`cookieSecret`、`workerToken`）
 
 ### 2.6 `cache`（节点缓存、防刷限流与分布式锁）
 

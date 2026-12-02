@@ -331,7 +331,7 @@ type DslCondition struct {
 	Flags      string `json:"flags,omitempty"`
 }
 
-// MatchesDslCondition evaluates either a direct DSL expression (fixing the TS opScript bypass bug)
+// MatchesDslCondition evaluates either a direct DSL expression
 // or a structured field/op/value condition.
 func MatchesDslCondition(record map[string]any, cond DslCondition) bool {
 	if record == nil {

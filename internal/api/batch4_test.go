@@ -29,7 +29,6 @@ func startBatch4App(t *testing.T, cronSecret string) *app.MasterApp {
 		ListenAddr:    "127.0.0.1:0",
 		AuthMode:      app.AuthModeDual,
 		DesktopToken:  "test-desktop-token",
-		AdminToken:    "test-master-token",
 		WorkerToken:   "test-worker-token",
 		AdminPassword: "test-admin-password",
 		CronSecret:    cronSecret,

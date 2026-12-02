@@ -294,8 +294,8 @@ class ErrorHandler {
     if (message.includes('Unauthorized') || message.includes('401')) {
       return t('errors.unauthorized');
     }
-    if (/MIHUB_DB|SQLite\s*(?:未)?初始化|database not available/i.test(message)) {
-      return t('errors.d1Missing');
+    if (/SQLite\s*(?:未)?初始化|database not available/i.test(message)) {
+      return t('errors.dbUnavailable');
     }
     // 这两种语言的措辞都要认：message 既可能来自服务端（中文），
     // 也可能是客户端 `throw new Error(t('store.saveFailed'))` 抛出的本地化文案。

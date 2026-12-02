@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"net"
 	"net/http"
 	"strings"
 	"sync"
@@ -342,22 +341,7 @@ func clampStr(s string, maxRunes int) string {
 }
 
 func clientIPSimple(r *http.Request) string {
-	for _, h := range []string{"CF-Connecting-IP", "X-Real-IP"} {
-		if v := strings.TrimSpace(r.Header.Get(h)); v != "" {
-			return clampStr(v, 100)
-		}
-	}
-	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
-		first := strings.TrimSpace(strings.SplitN(xff, ",", 2)[0])
-		if first != "" {
-			return clampStr(first, 100)
-		}
-	}
-	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
-	if err == nil && host != "" {
-		return clampStr(host, 100)
-	}
-	return clampStr(r.RemoteAddr, 100)
+	return clampStr(auth.ClientIP(r), 100)
 }
 
 func (rt *Router) handleSystemErrorReport(w http.ResponseWriter, r *http.Request) {

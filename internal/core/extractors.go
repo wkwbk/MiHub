@@ -17,7 +17,6 @@ var (
 	surgeKVRe         = regexp.MustCompile(`^([\w-]+)\s*=\s*(.+)$`)
 	surgeLineRe       = regexp.MustCompile(`^([^=]+?)\s*=\s*(.+)$`)
 	qxIdentAssignRe   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]*=`)
-	qxStripTagRe      = regexp.MustCompile(`["']`)
 	wsHostHeaderRe    = regexp.MustCompile(`(?i)Host:([^|]+)`)
 
 	ss2022KeyLengths = map[string]int{
@@ -393,9 +392,8 @@ func cleanIniName(raw string) string {
 	return multiSpaceRe.ReplaceAllString(raw, " ")
 }
 
-// ParseSurgeLine parses a Surge INI proxy line into a canonical share URI.
-// Unlike the legacy TS parseSurgeLine regex, it validates the right-hand protocol token so
-// Quantumult X lines like `anytls=host:port, ...` are NOT misparsed as Surge.
+// ParseSurgeLine parses a Surge INI proxy line into a canonical share URI,
+// validating the right-hand protocol token so Quantumult X lines are not misparsed as Surge.
 func ParseSurgeLine(line string) string {
 	t := strings.TrimSpace(line)
 	if t == "" || strings.HasPrefix(t, "#") || strings.HasPrefix(t, ";") || strings.HasPrefix(t, "[") {
@@ -1385,7 +1383,7 @@ func firstNonEmptyString(vals ...string) string {
 
 // --- SS2022 Validator & Fixer ---
 
-// ValidateSS2022Node validates Shadowsocks 2022 cipher key lengths matching ss2022-validator.ts.
+// ValidateSS2022Node validates Shadowsocks 2022 cipher key lengths.
 func ValidateSS2022Node(nodeURL string) SS2022ValidationResult {
 	if nodeURL == "" || !strings.HasPrefix(nodeURL, "ss://") {
 		return SS2022ValidationResult{Valid: true}
@@ -1464,7 +1462,7 @@ func ValidateSS2022Node(nodeURL string) SS2022ValidationResult {
 	return SS2022ValidationResult{Valid: true}
 }
 
-// FixSS2022Node attempts to fix mismatched SS2022 cipher names matching ss2022-validator.ts.
+// FixSS2022Node attempts to fix mismatched SS2022 cipher names based on decoded key length.
 func FixSS2022Node(nodeURL string) SS2022FixResult {
 	val := ValidateSS2022Node(nodeURL)
 	if val.Valid || val.Details == nil || val.Details.SuggestedCipher == nil {

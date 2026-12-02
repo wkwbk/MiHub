@@ -303,11 +303,3 @@ func IntPtr(v int) *int { return &v }
 
 // StrPtr returns a pointer to s.
 func StrPtr(s string) *string { return &s }
-
-// AsBoolValue extracts a boolean from interface value matching TS Boolean / boolean checks.
-func AsBoolValue(v any) (bool, bool) {
-	if b, ok := v.(bool); ok {
-		return b, true
-	}
-	return false, false
-}

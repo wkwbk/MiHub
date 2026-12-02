@@ -37,9 +37,9 @@ describe('MiHub i18n contract', () => {
 
   it('translates dashboard header strings used by the traditional dashboard', () => {
     expect(t('dashboard.totalRemainingTraffic', { traffic: '12 GB' }, 'zh-CN')).toBe('剩余总流量: 12 GB');
-    expect(t('dashboard.dashboardHint', {}, 'zh-CN')).not.toBe('dashboard.dashboardHint');
+    expect(t('dashboard.health.title', {}, 'zh-CN')).not.toBe('dashboard.health.title');
     expect(t('dashboard.totalRemainingTraffic', { traffic: '12 GB' }, 'en-US')).toBe('Remaining traffic: 12 GB');
-    expect(t('dashboard.dashboardHint', {}, 'en-US')).not.toBe('dashboard.dashboardHint');
+    expect(t('dashboard.health.title', {}, 'en-US')).not.toBe('dashboard.health.title');
   });
 
   it('detects locale from persisted preference before browser language', () => {

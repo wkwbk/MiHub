@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/url"
 	"runtime/debug"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -101,15 +103,6 @@ func allowedOriginsForRequest(r *http.Request, configured []string) []string {
 	return out
 }
 
-func containsString(list []string, target string) bool {
-	for _, item := range list {
-		if item == target {
-			return true
-		}
-	}
-	return false
-}
-
 // RecoverMiddleware catches panics and returns a 500 JSON error.
 func RecoverMiddleware(logger *log.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -139,7 +132,7 @@ func SecurityHeadersMiddleware(next http.Handler) http.Handler {
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 		h.Set(
 			"Content-Security-Policy",
-			"default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https: http:; img-src 'self' data: blob: https: http:; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https: http:; worker-src 'self' blob:;",
+			"default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https: http:; img-src 'self' data: blob: https: http:; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https: http:; worker-src 'self' blob:;",
 		)
 		next.ServeHTTP(w, r)
 	})
@@ -153,8 +146,8 @@ func CORSMiddleware(configuredOrigins []string, next http.Handler) http.Handler 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origins := allowedOriginsForRequest(r, configuredOrigins)
 		origin := r.Header.Get("Origin")
-		allowAll := containsString(origins, "*")
-		isAllowed := allowAll || (origin != "" && containsString(origins, origin))
+		allowAll := slices.Contains(origins, "*")
+		isAllowed := allowAll || (origin != "" && slices.Contains(origins, origin))
 
 		if isAllowed && origin != "" {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
@@ -226,7 +219,7 @@ func CSRFMiddleware(configuredOrigins []string, next http.Handler) http.Handler 
 			sourceOrigin = parsed.Scheme + "://" + parsed.Host
 		}
 
-		if (reqOrigin != "" && sourceOrigin == reqOrigin) || containsString(allowed, sourceOrigin) {
+		if (reqOrigin != "" && sourceOrigin == reqOrigin) || slices.Contains(allowed, sourceOrigin) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -241,6 +234,7 @@ func SessionRenewalMiddleware(authSvc *auth.Service, next http.Handler) http.Han
 			r.URL.Path == "/_desktop/bootstrap" ||
 			r.URL.Path == "/api/login" ||
 			r.URL.Path == "/api/logout" ||
+			r.URL.Path == "/api/auth/password" ||
 			strings.HasPrefix(r.URL.Path, "/api/v1/") ||
 			webui.IsPublicStaticAssetRequest(r.Method, r.URL.Path) {
 			next.ServeHTTP(w, r)
@@ -250,39 +244,13 @@ func SessionRenewalMiddleware(authSvc *auth.Service, next http.Handler) http.Han
 		res := authSvc.AuthenticateRequest(r.Context(), r)
 		if res.Authenticated && res.Method == "cookie" && res.ShouldRenew {
 			if key, err := authSvc.SessionSigningKey(r.Context()); err == nil {
-				if tok, signErr := auth.CreateSignedToken(key, strconvFormatIntMs(time.Now())); signErr == nil {
+				if tok, signErr := auth.CreateSignedToken(key, strconv.FormatInt(time.Now().UnixMilli(), 10)); signErr == nil {
 					http.SetCookie(w, auth.BuildSessionCookie(tok, auth.IsSecureRequest(r)))
 				}
 			}
 		}
 		next.ServeHTTP(w, r)
 	})
-}
-
-func strconvFormatIntMs(t time.Time) string {
-	return jsonIntString(t.UnixMilli())
-}
-
-func jsonIntString(v int64) string {
-	if v == 0 {
-		return "0"
-	}
-	neg := v < 0
-	if neg {
-		v = -v
-	}
-	var buf [20]byte
-	i := len(buf)
-	for v > 0 {
-		i--
-		buf[i] = byte('0' + v%10)
-		v /= 10
-	}
-	if neg {
-		i--
-		buf[i] = '-'
-	}
-	return string(buf[i:])
 }
 
 type authContextKey struct{}

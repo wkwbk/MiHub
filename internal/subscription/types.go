@@ -4,10 +4,10 @@ import (
 	"github.com/wkwbk/MiHub/internal/core"
 )
 
-// SmartPreset mirrors MiHub core SmartPreset ("minimal" | "balanced" | "full").
+// SmartPreset names a built-in rule transformation preset ("minimal" | "balanced" | "full").
 type SmartPreset = string
 
-// MultiSocksListen mirrors "127.0.0.1" | "0.0.0.0".
+// MultiSocksListen names a Multi-Socks bind address ("127.0.0.1" | "0.0.0.0").
 type MultiSocksListen = string
 
 // MultiSocksConfig holds Multi-Socks outbound listener settings.
@@ -37,7 +37,7 @@ type MultiSocksBinding struct {
 	Password    string       `json:"password,omitempty"`
 }
 
-// CustomVisualRule is a user-defined routing rule entry matching MiHub core CustomVisualRule.
+// CustomVisualRule defines a user-defined routing rule entry.
 type CustomVisualRule struct {
 	Name          string   `json:"name"`
 	Action        string   `json:"action"` // "proxy" | "direct" | "reject"
@@ -80,42 +80,11 @@ type VisualRuleCategory struct {
 	SurgeList     string
 }
 
-// ClashBaseConfigOverride holds base config overrides for Clash/Mihomo.
-type ClashBaseConfigOverride struct {
-	AllowLan           *bool          `json:"allowLan,omitempty"`
-	Ipv6               *bool          `json:"ipv6,omitempty"`
-	Mode               string         `json:"mode,omitempty"`
-	LogLevel           string         `json:"logLevel,omitempty"`
-	MixedPort          int            `json:"mixedPort,omitempty"`
-	FindProcessMode    string         `json:"findProcessMode,omitempty"`
-	ExternalController string         `json:"externalController,omitempty"`
-	EnableSniffer      *bool          `json:"enableSniffer,omitempty"`
-	Extra              map[string]any `json:"-"`
-}
-
-// SingboxBaseConfigOverride holds base config overrides for Sing-Box.
-type SingboxBaseConfigOverride struct {
-	LogLevel    string `json:"logLevel,omitempty"`
-	Ipv6        *bool  `json:"ipv6,omitempty"`
-	DefaultMode string `json:"defaultMode,omitempty"`
-	StrictRoute *bool  `json:"strictRoute,omitempty"`
-}
-
-// SurgeBaseConfigOverride holds base config overrides for Surge.
-type SurgeBaseConfigOverride struct {
-	Ipv6            *bool  `json:"ipv6,omitempty"`
-	LogLevel        string `json:"logLevel,omitempty"`
-	SkipProxy       string `json:"skipProxy,omitempty"`
-	DnsServer       string `json:"dnsServer,omitempty"`
-	InternetTestUrl string `json:"internetTestUrl,omitempty"`
-	ProxyTestUrl    string `json:"proxyTestUrl,omitempty"`
-}
-
 // BaseConfigOverrides groups per-client base config overrides.
 type BaseConfigOverrides struct {
-	Clash   any `json:"clash,omitempty"`   // string YAML or *ClashBaseConfigOverride / map[string]any
-	Singbox any `json:"singbox,omitempty"` // string JSON or *SingboxBaseConfigOverride / map[string]any
-	Surge   any `json:"surge,omitempty"`   // string INI or *SurgeBaseConfigOverride
+	Clash   any `json:"clash,omitempty"`   // string YAML or map[string]any
+	Singbox any `json:"singbox,omitempty"` // string JSON or map[string]any
+	Surge   any `json:"surge,omitempty"`   // string INI or map[string]any
 }
 
 // AdvancedBaseConfig represents advanced client generation overrides.
@@ -241,7 +210,7 @@ type TemplateSourceDescriptor struct {
 	Value string `json:"value"`
 }
 
-// RenderOutputOptions holds inputs to ProcessorService-compatible RenderOutput.
+// RenderOutputOptions configures subscription output rendering for a target client format.
 type RenderOutputOptions struct {
 	TargetFormat     string
 	CombinedNodeList string
@@ -268,12 +237,6 @@ type ShadowrocketRuleBundleEntry struct {
 	Text  string `json:"text"`
 	Key   string `json:"key,omitempty"`
 	Proxy bool   `json:"proxy,omitempty"`
-}
-
-// ShadowrocketSourceItem describes a subscription/source item for Shadowrocket manual proxy sorting.
-type ShadowrocketSourceItem struct {
-	ID       string `json:"id"`
-	IsManual bool   `json:"isManual,omitempty"`
 }
 
 // RegionPolicyGroup is an abstract policy group before client-specific serialization.

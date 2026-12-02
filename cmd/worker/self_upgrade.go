@@ -69,7 +69,7 @@ func verifyFileSHA256(path, expectedHex string) error {
 	return nil
 }
 
-// UpgradeWorker downloads the latest agent-v* release binary matching the host OS/arch,
+// UpgradeWorker downloads the latest v* release binary matching the host OS/arch,
 // strictly verifies its SHA256 against checksums.txt, and atomically replaces the running binary.
 func UpgradeWorker(ctx context.Context, repo, proxyPrefix, masterBase, workerToken string, logs *sysmon.RingLog) (string, error) {
 	cleanRepo := strings.Trim(strings.TrimSpace(repo), "/")
@@ -112,7 +112,7 @@ func UpgradeWorker(ctx context.Context, repo, proxyPrefix, masterBase, workerTok
 
 	var tagName, binURL, checksumsURL string
 	for _, rel := range releases {
-		if rel.Draft || !(strings.HasPrefix(rel.TagName, "v") || strings.HasPrefix(rel.TagName, "agent-v")) {
+		if rel.Draft || !strings.HasPrefix(rel.TagName, "v") {
 			continue
 		}
 		var matchedBin, matchedSum string
@@ -131,7 +131,7 @@ func UpgradeWorker(ctx context.Context, repo, proxyPrefix, masterBase, workerTok
 		}
 	}
 	if tagName == "" || binURL == "" || checksumsURL == "" {
-		return "", fmt.Errorf("no agent-v* release containing %s and checksums.txt in %s", assetName, cleanRepo)
+		return "", fmt.Errorf("no v* release containing %s and checksums.txt in %s", assetName, cleanRepo)
 	}
 
 	if logs != nil {

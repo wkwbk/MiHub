@@ -97,7 +97,7 @@ func DefaultSettings() map[string]any {
 			"pageType":    "default",
 			"redirectUrl": "",
 		},
-		"storageType":           "d1",
+		"storageType":           "sqlite",
 		"autoUpdateInterval":    0,
 		"profileUpdateInterval": 24,
 		"subFetchMinInterval":   15,
@@ -703,7 +703,6 @@ func (rt *Router) RotateSubscriptionToken(ctx context.Context, baseOrigin string
 	}, http.StatusOK
 }
 
-// Placeholder hook filled in Batch 4 when Telegram notification sender is attached.
 func (rt *Router) notifySettingsUpdatedAsync(_ *http.Request, _ map[string]any, finalSettings map[string]any) {
 	if rt.notifySender == nil {
 		return

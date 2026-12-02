@@ -101,10 +101,9 @@ func NewRouter(opts RouterOptions) *Router {
 
 	mux := http.NewServeMux()
 
-	// 1. Worker-facing and legacy Bearer-authenticated /api/v1/* endpoints.
+	// 1. Worker-facing /api/v1/worker/* endpoints.
 	if opts.Master != nil {
 		opts.Master.RegisterWorkerRoutes(mux)
-		opts.Master.RegisterPanelRoutes(mux)
 	}
 
 	// 1b. External Open API /api/ext/v1/* (independent Bearer token auth, exempt from admin cookie).
@@ -126,8 +125,6 @@ func NewRouter(opts RouterOptions) *Router {
 	mux.HandleFunc("/api/system/error_report", rt.handleSystemErrorReport)
 	mux.HandleFunc("/api/github/release", rt.handleGithubRelease)
 	mux.HandleFunc("/api/appstore/release", rt.handleAppStoreRelease)
-	mux.HandleFunc("/api/auth_debug", rt.handleAuthDebug)
-	mux.HandleFunc("/api/auth_check", rt.handleAuthCheck)
 	mux.HandleFunc("/api/telegram/webhook", rt.handleTelegramWebhook)
 	mux.HandleFunc("/cron", rt.handleCronEndpoint)
 	mux.HandleFunc("/cron/", rt.handleCronEndpoint)
@@ -140,7 +137,8 @@ func NewRouter(opts RouterOptions) *Router {
 	mux.HandleFunc("/api/public_links", rt.handlePublicLinks)
 	mux.HandleFunc("/api/public_links/", rt.handlePublicLinks)
 
-	// 4. Admin-protected 2FA endpoints.
+	// 4. Admin-protected auth & 2FA endpoints.
+	mux.HandleFunc("/api/auth/password", RequireAdmin(opts.Auth, rt.handleChangePassword))
 	mux.HandleFunc("/api/auth/2fa/status", RequireAdmin(opts.Auth, rt.handleTwoFactorStatus))
 	mux.HandleFunc("/api/auth/2fa/setup", RequireAdmin(opts.Auth, rt.handleTwoFactorSetup))
 	mux.HandleFunc("/api/auth/2fa/enable", RequireAdmin(opts.Auth, rt.handleTwoFactorEnable))

@@ -8,11 +8,17 @@ trim_trailing_whitespace = true
 
 [*.{js,mjs,cjs,ts,vue}]
 indent_style = space
-indent_size = 4
+indent_size = 2
 
 [*.{json,yml,yaml}]
 indent_style = space
 indent_size = 2
+
+[*.go]
+indent_style = tab
+
+[Makefile]
+indent_style = tab
 
 [*.md]
 trim_trailing_whitespace = false

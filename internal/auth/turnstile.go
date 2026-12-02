@@ -45,7 +45,7 @@ type TurnstileVerifyResult struct {
 	ErrorCodes []string
 }
 
-// ResolveTurnstileConfig matches functions/modules/turnstile.ts::resolveTurnstileConfig.
+// ResolveTurnstileConfig resolves effective Turnstile site/secret keys with environment overrides.
 func ResolveTurnstileConfig(settingsMain map[string]any, env TurnstileEnv) TurnstileConfig {
 	raw, _ := settingsMain["turnstile"].(map[string]any)
 	var settingsSiteKey, settingsSecretKey string

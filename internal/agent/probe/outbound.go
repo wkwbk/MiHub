@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
@@ -507,9 +506,6 @@ func runSingboxWireGuardProbe(
 	res.Org = geoRes.Org
 	return res, true
 }
-
-// Keep sync imported without unused warning if needed later; reuse helpers cleanly.
-var _ = sync.WaitGroup{}
 
 func mapSliceFirst(m map[string]any, key string) map[string]any {
 	if m == nil {

@@ -1,5 +1,5 @@
 import { t } from '@/i18n/index.js';
-import { api, APIError } from '@/lib/http.js';
+import { api } from '@/lib/http.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { isUdpOnlyProtocol } from '@/core/protocols/constants.js';
 
@@ -31,13 +31,12 @@ export interface TcpingEntry {
 
 export interface TcpingResult {
   results: Record<string, TcpingEntry>;
-  unsupported?: boolean;
 }
 
 /**
  * 代理节点连通性测试工具
  * 1. 本地浏览器模式（pingNode）：利用浏览器的 Fetch API 发送 no-cors 请求触发目标端口 TCP/TLS 握手耗时
- * 2. 服务端 TCPing 模式（tcpingNodes）：利用 Cloudflare Workers `cloudflare:sockets` 探测 TCP 端口连通性
+ * 2. 服务端 TCPing 模式（tcpingNodes）：由服务端直接发起 TCP 连接探测端口连通性
  */
 
 function formatHostForUrl(host: string): string {
@@ -115,7 +114,7 @@ export async function pingNode(
 }
 
 /**
- * 通过 CF Workers `cloudflare:sockets` 批量执行服务端 TCPing
+ * 由服务端直接发起批量 TCPing 探测
  */
 export async function tcpingNodes(
   targets: TcpingTarget[],
@@ -125,34 +124,11 @@ export async function tcpingNodes(
     return { results: {} };
   }
 
-  try {
-    const data = await api.post<{ results?: Record<string, TcpingEntry>; unsupported?: boolean }>(
-      API_ENDPOINTS.NODES_TCPING,
-      {
-        targets,
-        timeoutMs,
-      },
-    );
-    return {
-      results: data?.results || {},
-      unsupported: Boolean(data?.unsupported),
-    };
-  } catch (error: unknown) {
-    const status =
-      error instanceof APIError
-        ? error.status
-        : typeof error === 'object' && error !== null
-          ? (error as { status?: unknown }).status
-          : undefined;
-    const unsupported =
-      error instanceof APIError
-        ? error.data?.unsupported
-        : typeof error === 'object' && error !== null
-          ? (error as { data?: { unsupported?: unknown } }).data?.unsupported
-          : undefined;
-    if (status === 501 || unsupported) {
-      return { results: {}, unsupported: true };
-    }
-    throw error;
-  }
+  const data = await api.post<{ results?: Record<string, TcpingEntry> }>(API_ENDPOINTS.NODES_TCPING, {
+    targets,
+    timeoutMs,
+  });
+  return {
+    results: data?.results || {},
+  };
 }

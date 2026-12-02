@@ -7,15 +7,16 @@ description: MiHub 纯 Go 单二进制分层架构（cmd/master、cmd/worker、i
 
 ## 纯 Go 单二进制与两层拓扑架构
 
-MiHub 采用 **纯 Go（`CGO_ENABLED=0`）单二进制主控 + 轻量无状态节点 Worker + 内嵌 Vue 3 SPA** 的两层自托管架构：
+MiHub 采用 **纯 Go（`CGO_ENABLED=0`）单二进制主控 + 轻量无状态节点 Worker + MyGo 跨平台桌面端 + 内嵌 Vue 3 SPA** 的一体自托管架构：
 
 ```text
 MiHub/
 ├── cmd/
-│   ├── master/                 # 主控单二进制入口（mihub-master，内嵌 WebUI + SQLite + Agent 控制面）
-│   └── worker/                 # 受控节点守护进程入口（mihub-worker，Xray-core + sing-box 双引擎）
+│   ├── master/                 # 主控单二进制入口（mihub-master，内嵌 WebUI + SQLite + Agent 控制面，含 init/reset-password/reset-path/disable-2fa/info 运维子命令）
+│   ├── worker/                 # 受控节点守护进程入口（mihub-worker，Xray-core + sing-box 双引擎）
+│   └── desktop/                # 基于 MyGo 的跨平台桌面客户端（内嵌 Master 运行时 + WebView + /_desktop/bootstrap 免密直达）
 ├── internal/
-│   ├── app/                    # 应用生命周期组装（Start / Addr / BaseURL / Shutdown）
+│   ├── app/                    # 应用生命周期组装（Start / Addr / BaseURL / Shutdown），同时服务 Server 与 Desktop 模式（AuthModeDual）
 │   ├── config/                 # 环境变量（MIHUB_* / ADMIN_PASSWORD 等）与 CLI Flag 解析
 │   ├── db/                     # modernc.org/sqlite WAL 双连接池、内嵌 SQL 迁移与 VACUUM INTO 热备
 │   ├── repo/                   # subscriptions / nodes / profiles / settings / cache / logs 仓储与内存缓存
@@ -31,7 +32,7 @@ MiHub/
 ├── web/                        # 独立的 Vue 3 + Vite 8 + Tailwind CSS 4 + TypeScript 前端工作区
 │   ├── embed.go                # //go:embed all:dist 导出 web.DistFS
 │   ├── src/
-│   │   ├── core/               # 前端侧 NodeIR/协议工具、Zod v4 Schema 与兼容性分析
+│   │   ├── core/               # 前端侧 NodeIR/协议工具、纯 TS 类型契约与兼容性分析
 │   │   ├── lib/                # http.ts、api.ts、query-client.ts（QUERY_KEYS 集中管理）
 │   │   ├── queries/            # @tanstack/vue-query 服务端状态查询与变更钩子
 │   │   ├── stores/             # Pinia Store（useDataStore.ts, useSettingsStore.ts 等）
@@ -46,8 +47,18 @@ MiHub/
 
 ### 依赖隔离约束
 
-- **`cmd/worker` 严格轻量隔离**：`cmd/worker` 仅依赖 `internal/agent/{certmgr,netdiag,netutil,protocol,snimux,stats,sysmon}` 等轻量运行时包，严禁引入 `modernc.org/sqlite`、`internal/db`、`internal/api`、`internal/subscription`、`internal/webui` 或 `web` 等 Master 端重型依赖（由 `go list -deps ./cmd/worker` 验证）。
+- **`cmd/master` 依赖隔离**：`cmd/master` 与服务端核心包严禁引入 `github.com/egoist/mygo`（桌面 WebView 运行时仅限 `cmd/desktop` 引入），保障服务端保持纯无头静态二进制。
+- **`cmd/worker` 严格轻量隔离**：`cmd/worker` 仅依赖 `internal/agent/{certmgr,netdiag,netutil,protocol,snimux,stats,sysmon}` 等轻量运行时包，严禁引入 `modernc.org/sqlite`、`golang.org/x/term`、`internal/(core|subscription|backup|cron|repo|api|webui)`、`github.com/wkwbk/MiHub/web` 或 `github.com/egoist/mygo` 等 Master/Desktop 端依赖（由 `go list -deps ./cmd/worker` 验证）。
 - **`internal/core` 纯净内核**：`internal/core` 仅处理 `NodeIR` 解析/序列化、算子执行与 DSL 求值，不耦合数据库与 HTTP 上下文。
+
+### 初始化与运维 CLI（`cmd/master`）
+
+`mihub-master` 内置离线运维子命令（均支持 `--data-dir` / `MIHUB_DATA_DIR`，执行完成后即退出，不启动 HTTP 服务）：
+- `init [--force]`：首次初始化随机 16 位管理员密码（仅存 Argon2id 哈希）、`cookieSecret`、隐身 `customLoginPath`、默认 `myToken` 与 32 字节随机 `workerToken`，明文凭据仅打印一次到标准输出；
+- `reset-password [--password <newpass>]`：重置管理员密码并轮换 `cookieSecret`，强制吊销所有旧会话；
+- `reset-path [--path </custom-path>]`：重设或随机重新生成隐身登录路径；
+- `disable-2fa`：应急清空已启用的 TOTP 2FA 密钥；
+- `info`：查看当前数据目录初始化状态、登录路径与令牌状态（脱敏展示）。
 
 ---
 
@@ -95,7 +106,7 @@ Request
 
 ## 统一节点中间表示（`NodeIR`）
 
-为避免每种入站格式与每种出站客户端之间产生 $N \times M$ 的耦合转换代码，MiHub 在 `internal/core` 与 `web/src/core/schemas/node-ir.ts` 中定义了规范化的 **`NodeIR`**：
+为避免每种入站格式与每种出站客户端之间产生 $N \times M$ 的耦合转换代码，MiHub 在 `internal/core` 与 `web/src/core/types.ts` 中定义了规范化的 **`NodeIR`**：
 
 ```text
   入站格式 (URI / Clash YAML / Surge / Quantumult X / V2RayN / Sing-Box)
@@ -134,5 +145,5 @@ MiHub 在「内存与 SQLite 仓储层」以及「订阅响应层」分别构建
   - `strict` 模式：按订阅作用域 + 客户端 IP 冷却计数，间隔内直接返回 `429 Too Many Requests`（附 `Retry-After` 与 `X-MiHub-Rate-Limit: strict`）。
 - **冷启动与刷新保护**：单源抓取默认 `15000ms` 超时；当开启 `enableNodeCache` 且上游异常返回节点数骤降时，拒绝覆盖保护性节点缓存并自动回退历史可用节点。
 - **公开预览 `/api/public/preview`**：
-  - **`60s` 响应缓存**：按订阅组 ID 与 `updatedAt` 缓存预览结果（返回 `X-MiHub-Edge-Cache: HIT / MISS`）。
+  - **`60s` 响应缓存**：按订阅组 ID 与 `updatedAt` 缓存预览结果，减少高频预览时的重复计算。
   - **单 IP 限流保护**：限制单 IP 每 `60s` 最多请求 **`20` 次**，超限返回 `429` 并附带 `Retry-After` 与 `X-MiHub-Rate-Limit: public-preview` 响应头。

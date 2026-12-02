@@ -88,18 +88,10 @@ func (r *SettingsRepo) PutJSON(ctx context.Context, key string, val any) error {
 	})
 }
 
-// Delete removes a settings entry by key.
-func (r *SettingsRepo) Delete(ctx context.Context, key string) error {
-	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		_, err := tx.ExecContext(txCtx, `DELETE FROM settings WHERE key = ?`, key)
-		return err
-	})
-}
-
-// ResetAll deletes all rows in the settings table (matching D1 repos.settings.resetAll).
+// ResetAll deletes all non-auth rows in the settings table while preserving persisted credentials.
 func (r *SettingsRepo) ResetAll(ctx context.Context) error {
 	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		_, err := tx.ExecContext(txCtx, `DELETE FROM settings`)
+		_, err := tx.ExecContext(txCtx, `DELETE FROM settings WHERE key != ?`, SettingsKeyAuth)
 		return err
 	})
 }

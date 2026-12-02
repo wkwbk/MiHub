@@ -25,9 +25,9 @@ MiHub 内置了版本代理接口、订阅拉取访问日志系统以及可选�
 
 - **严格参数校验**：`id` 必须为纯数字，`country` 必须为两位字母国家码（默认 `us`），仅查询 `https://itunes.apple.com/lookup?id=${id}&country=${country}` 并缓存 **24 小时**（键为 `appstore_release_${country}_${id}`）。
 
-### 1.3 国内规则源自动镜像加速
+### 1.3 内置规则源与预设镜像
 
-在订阅规则渲染时（`internal/subscription/templates.go`），系统根据客户端请求 IP/国家信息判断请求是否来自中国大陆：国内请求会自动为 ACL4SSR、SagerNet sing-geosite/sing-geoip 等 GitHub 规则源加上 `https://gh-proxy.org/` 前缀，海外请求则直连原地址。
+订阅规则渲染器（`internal/subscription/templates.go` 与 `rules_catalog.go`）内置了 ACL4SSR、SagerNet sing-geosite/sing-geoip 等主流规则源；当调用生成器显式开启中国大陆镜像加速选项时，规则 URL 会自动前置镜像前缀，默认按上游规则地址生成。
 
 ---
 

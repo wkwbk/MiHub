@@ -167,7 +167,7 @@ export function useSettingsLogic() {
       redirectUrl: typeof incomingDisguise?.redirectUrl === 'string' ? incomingDisguise.redirectUrl : '',
     };
 
-    settings.value.storageType = 'd1';
+    settings.value.storageType = 'sqlite';
 
     // 应用默认显示语言设置
     if (settings.value.defaultLocale) {
@@ -238,7 +238,7 @@ export function useSettingsLogic() {
 
     isSaving.value = true;
     try {
-      settings.value.storageType = 'd1';
+      settings.value.storageType = 'sqlite';
       settings.value.externalApi = normalizeExternalApiConfig(settings.value.externalApi);
 
       const {

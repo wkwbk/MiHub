@@ -20,8 +20,6 @@ const RESERVED_PATH_ROOTS = Object.freeze([
   'profile',
   'offline',
   'logout',
-  'auth_debug',
-  'auth_check',
   'data',
   'clients',
   'system',

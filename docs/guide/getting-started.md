@@ -23,29 +23,38 @@ MiHub 是一个面向个人与小团队的轻量级自托管代理订阅管理�
 
 ## 一键部署到 VPS（推荐）
 
-### 方式 A：Linux `systemd` 一键安装脚本
+### 方式 A：Linux `systemd` 极简安全加固安装脚本
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/wkwbk/MiHub/main/deploy/scripts/install.sh -o install.sh
 sudo bash install.sh
 ```
 
-脚本支持交互式安装或升级 `mihub-master` 与 `mihub-worker`，自动创建系统服务并生成 `/etc/mihub/` 环境配置文件。
+脚本会强制校验 Release 二进制 SHA-256 摘要、创建低权限系统用户 `mihub` 与 `/var/lib/mihub`（`0700`）、自动执行 `mihub-master init` 一次性打印随机密码/隐身登录路径/Token，并安装全局管理命令 `mihub`（支持升级、配置/切换 Caddy HTTPS 反代、查看状态与登录路径、重置密码、重置路径、关闭 2FA、卸载）。
+
+安装末尾（或事后随时执行 `mihub` 选择“配置 / 更新 HTTPS 反代” / 运行 `mihub https`）支持 3 种外部接入方式（`mihub-master` 自身始终零 TLS、仅监听 `127.0.0.1:18080`）：
+
+1. **绑定域名自动 HTTPS**：使用 Caddy 在 `443` 端口自动签发并反代至 `127.0.0.1:18080`。
+2. **无域名自动申请公网 IP 证书（Let's Encrypt `shortlived`）**：
+   - 仅真实公网 IPv4 / IPv6 可申请（NAT / 内网 IP 不适用），需 **Caddy v2.10+**。
+   - 端口默认随机生成 `20000-50000` 高位端口以避开同机 Xray/Reality 的 `443` 冲突，也允许手动指定 `443`。
+   - 非 `443` 端口自动启用 `disable_tlsalpn_challenge`，依赖 **`80/tcp`** 完成 `http-01` 验证与续期（脚本会自动检测 80 端口占用并校对 Caddy 配置，失败自动回滚）。
+   - 防火墙/安全组需放行 **`80/tcp`** 与所选 HTTPS 端口；IP 证书有效期约 **6.6 天**并由 Caddy 自动续期，**请勿删除 `/var/lib/caddy`** 以免触发 Let's Encrypt 7 天 5 张签发限频。
+3. **跳过**：保持纯本地 `127.0.0.1:18080`，通过自管 Caddy/Nginx、Cloudflare Tunnel 或 SSH 隧道（`ssh -L 18080:127.0.0.1:18080 root@<VPS_IP>`）访问。
 
 ### 方式 B：手动运行二进制
 
-从 [GitHub Releases](../../releases) 下载对应平台架构的 `mihub-master`（或从源码通过 `go run ./scripts/build.go -target master` 构建）：
+从 [GitHub Releases](https://github.com/wkwbk/MiHub/releases) 下载对应平台架构的 `mihub-master`（或从源码通过 `go run ./scripts/build.go -target master` 构建）：
 
 ```bash
 chmod +x mihub-master-linux-amd64
-export ADMIN_PASSWORD="your-strong-admin-password"
-export MIHUB_PUBLIC_URL="https://sub.example.com"
+./mihub-master-linux-amd64 init --data-dir /var/lib/mihub
 ./mihub-master-linux-amd64 \
   --listen 127.0.0.1:18080 \
   --data-dir /var/lib/mihub
 ```
 
-生产环境建议在 `127.0.0.1:18080` 前置 **Caddy** 或 **Nginx** 作为 HTTPS TLS 反向代理，可直接使用的配置模板与 `systemd` 单元见 [`deploy/`](../../deploy/README.md)。
+生产环境建议在 `127.0.0.1:18080` 前置 **Caddy**、**Nginx** 或 Cloudflare Tunnel 作为 HTTPS TLS 入口，可直接使用的配置模板与 `systemd` 单元见 [`deploy/`](https://github.com/wkwbk/MiHub/blob/main/deploy/README.md)。
 
 ---
 
@@ -53,18 +62,18 @@ export MIHUB_PUBLIC_URL="https://sub.example.com"
 
 | 变量名 / Flag | 默认值 | 是否必填 | 说明 |
 | :--- | :--- | :--- | :--- |
-| `ADMIN_PASSWORD` | 无 | **Cookie 登录必填** | 后台管理员登录密码。系统采用 fail-closed 策略，未配置时拒绝登录；也可在面板中升级为本地 Argon2id 哈希持久化。 |
-| `COOKIE_SECRET` | 自动生成 | 推荐 | 会话 Cookie HMAC-SHA256 签名密钥（省略时自动生成并持久化至 SQLite `settings` 表）。 |
-| `MIHUB_MASTER_LISTEN` / `--listen` | `127.0.0.1:18080` | 可选 | HTTP 服务监听地址。 |
-| `MIHUB_MASTER_DATA` / `--data-dir` | `./data/master` | 可选 | SQLite 数据库（`mihub.db`）与运行数据存储目录。 |
-| `MIHUB_MASTER_CERTS_DIR` / `--certs-dir` | `./certs` | 可选 | 集中式 ACME DNS-01 TLS 证书存储目录。 |
-| `MIHUB_PUBLIC_URL` | 空 | 推荐 | 对外公开 HTTPS 域名，用于生成订阅链接与 Telegram Bot Webhook 回调地址。 |
-| `MIHUB_MASTER_TOKEN` / `--token` | `dev-master-token` | 生产推荐修改 | Agent Hub 管理认证 Bearer Token。 |
-| `MIHUB_WORKER_TOKEN` / `--worker-token` | 同 `--token` | 生产推荐修改 | `mihub-worker` 注册与心跳认证 Token。 |
+| `ADMIN_PASSWORD` | 无 | 可选（替代 `init`） | 后台管理员登录密码。生产推荐通过 `mihub-master init` 持久化 Argon2id 哈希（并支持面板内改密与 `mihub reset-password` 应急重置）；Docker / CI / E2E 可直接设置此环境变量跳过 `init`。 |
+| `COOKIE_SECRET` | 自动生成 | 可选 | 会话 Cookie HMAC-SHA256 签名密钥（省略时由 `mihub-master init` / 运行期自动生成并持久化至 SQLite `settings` 表）。 |
+| `MIHUB_LISTEN` / `--listen` | `127.0.0.1:18080` | 可选 | HTTP 服务监听地址。 |
+| `MIHUB_DATA_DIR` / `--data-dir` | `./data/master` | 可选 | SQLite 数据库（`mihub.db`）与运行数据存储目录。 |
+| `MIHUB_CERTS_DIR` / `--certs-dir` | `<dataDir>/certs` | 可选 | 集中式 ACME DNS-01 TLS 证书存储目录。 |
+| `MIHUB_PUBLIC_URL` | 空 | 可选 | 对外公开 HTTPS 访问入口（域名或 `https://<公网IP>:<端口>`，省略时自动根据请求头推导），用于生成主机接入命令与 Telegram Bot Webhook 回调地址。 |
+| `MIHUB_WORKER_TOKEN` / `--worker-token` | 自动持久化 | 可选 | `mihub-worker` 注册与心跳认证 Token（未传时 Master 自动生成 32 字节随机串并持久化至 SQLite）。 |
 | `CRON_SECRET` | 空 | 可选 | 外部 HTTP 调用 `/cron/*` 接口时的鉴权密钥（默认已由进程内调度器自动运行定时任务）。 |
 | `GITHUB_TOKEN` | 空 | 可选 | 只读 GitHub Token，提升版本检查与客户端版本号代理的 API 速率上限。 |
 | `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | 空 | 可选 | Cloudflare Turnstile 人机校验密钥（也可在管理后台设置，后台设置优先）。 |
 | `DISABLE_LOGIN_TURNSTILE` | `false` | 可选 | 设为 `true` 时紧急跳过登录页 Turnstile 校验，防止误配置锁死后台。 |
+| `DISABLE_LOGIN_2FA` | `false` | 可选 | 设为 `true` 时紧急跳过登录 TOTP 2FA 校验（或运行 `mihub disable-2fa` 持久化清除）。 |
 | `CORS_ORIGINS` | 空 | 可选 | 逗号分隔的跨域白名单（同域反代部署无需填写）。 |
 | `MIHUB_ALLOW_PRIVATE_FETCH` / `--allow-private-fetch` | `false` | 仅本地/E2E | 允许抓取回环或私网地址上游（生产环境务必保持 `false`）。 |
 
@@ -74,9 +83,9 @@ export MIHUB_PUBLIC_URL="https://sub.example.com"
 
 ### 首次登录后台
 
-1. 访问 `https://<你的域名>/login` 进入管理后台登录页（若修改了自定义登录路径 `customLoginPath`，请访问对应路径）。
-2. 输入配置的 `ADMIN_PASSWORD` 登录。
-3. 在 **基础设置** 中配置 `myToken`（全量订阅 Token）与 `profileToken`（订阅路径前缀，默认 `sub`），即可开始添加机场订阅、手动节点和订阅组。
+1. 访问安装输出卡片展示的隐身登录路径 `https://<你的域名><Login Path>` 或 `https://<公网IP>:<端口><Login Path>`（例如 `/m-xxxxxxxx`；若使用 `ADMIN_PASSWORD` 环境变量直接启动且未修改 `customLoginPath`，则为 `/login`）。
+2. 输入初始化生成的管理员密码（或设置的 `ADMIN_PASSWORD`）登录。
+3. 建议登录后在 **系统设置** 修改管理员密码并开启 2FA，在 **基础设置** 按需调整 `myToken`（已由 `init` 自动生成）与 `profileToken`（默认 `sub`）。如需忘记密码或修改路径应急处理，可在服务器执行 `mihub` 选择对应菜单项或运行 `mihub status`。
 
 ### 本地联调开发
 

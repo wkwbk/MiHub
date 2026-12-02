@@ -35,10 +35,6 @@ var DefaultBootstrapDNS = []string{"223.5.5.5", "119.29.29.29"}
 // BuiltinPolicyTokens contains built-in terminal policy tokens.
 var BuiltinPolicyTokens = []string{"DIRECT", "REJECT", "REJECT-DROP", "PASS", "ANY"}
 
-var builtinPolicyTokenSet = map[string]bool{
-	"DIRECT": true, "REJECT": true, "REJECT-DROP": true, "PASS": true, "ANY": true,
-}
-
 var autoGroupTypes = map[string]bool{
 	"url-test": true, "fallback": true, "load-balance": true, "urltest": true,
 }
@@ -331,7 +327,7 @@ func GroupNodeLinesByRegion(nodes []RegionGroupNode, overrides []RegionOverrideR
 			} else {
 				for _, pat := range regionGroupPatterns {
 					if pat.pattern.MatchString(tagName) {
-						// Match region-groups.ts L125: han runes of preset name minus "节点"
+						// Extract Han characters from preset name without the trailing "节点".
 						m := hanRunesRe.FindString(pat.name)
 						if m != "" {
 							region = strings.ReplaceAll(m, "节点", "")
@@ -968,7 +964,7 @@ func FormatIniProxyGroupLine(g RegionPolicyGroup, iconMap map[string]string, fal
 var defaultDomesticDNS = []string{"https://223.5.5.5/dns-query", "https://120.53.53.53/dns-query"}
 var defaultForeignDNS = []string{"https://8.8.8.8/dns-query", "https://1.1.1.1/dns-query"}
 
-// DefaultSnifferConfig returns the ordered Clash/Mihomo sniffer mapping matching sniffing-config.ts.
+// DefaultSnifferConfig returns the ordered Clash/Mihomo sniffer configuration mapping.
 func DefaultSnifferConfig() *OrderedMap {
 	return NewOrderedMap(
 		OrderedKV{"enable", true},
@@ -1116,7 +1112,7 @@ func ResolveDnsPolicy(raw string, modeOverride string) (mode string, domestic, f
 	return
 }
 
-// ResolveSafeDnsConfig constructs the ordered Clash DNS OrderedMap matching safe-dns.ts.
+// ResolveSafeDnsConfig constructs the ordered Clash DNS OrderedMap.
 func ResolveSafeDnsConfig(rawOverride, mode, proxyGroup string, subPolicies []SubscriptionDnsPolicyEntry) *OrderedMap {
 	if proxyGroup == "" {
 		proxyGroup = DNSProxyGroup
@@ -1246,7 +1242,7 @@ func isIPDNSServer(server string) bool {
 	return ipv4LiteralRe.MatchString(c) || strings.Contains(c, ":")
 }
 
-// BuildSingboxDnsConfig constructs the ordered Sing-Box DNS configuration object matching safe-dns.ts.
+// BuildSingboxDnsConfig constructs the ordered Sing-Box DNS configuration object.
 func BuildSingboxDnsConfig(rawOverride, mode, proxyGroup string) *OrderedMap {
 	if proxyGroup == "" {
 		proxyGroup = DNSProxyGroup
@@ -1324,7 +1320,7 @@ func BuildSingboxDnsConfig(rawOverride, mode, proxyGroup string) *OrderedMap {
 
 // --- Clash Config Envelope & Multi-Socks ---
 
-// CreateBaseClashConfig assembles the ordered Clash/Mihomo root OrderedMap matching client-shared.ts.
+// CreateBaseClashConfig assembles the ordered Clash/Mihomo root OrderedMap.
 func CreateBaseClashConfig(dns *OrderedMap, proxies []*OrderedMap, proxyGroups []*OrderedMap, ruleProviders *OrderedMap, rules []string, managedConfigUrl string, extraTopLevel ...OrderedKV) *OrderedMap {
 	om := NewOrderedMap(
 		OrderedKV{"mixed-port", 7890},

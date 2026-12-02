@@ -117,8 +117,8 @@ func (s *SingboxTracker) PollWithIPs(ctx context.Context) (*protocol.TrafficRepo
 			continue
 		}
 		cur := protocol.TrafficCounter{
-			Up:   maxInt64(0, conn.Upload),
-			Down: maxInt64(0, conn.Download),
+			Up:   max(0, conn.Upload),
+			Down: max(0, conn.Download),
 		}
 		nextPrev[conn.ID] = cur
 
@@ -176,11 +176,4 @@ func (s *SingboxTracker) PollWithIPs(ctx context.Context) (*protocol.TrafficRepo
 	}
 
 	return report, activeUsers, userIPs, nil
-}
-
-func maxInt64(a, b int64) int64 {
-	if a > b {
-		return a
-	}
-	return b
 }

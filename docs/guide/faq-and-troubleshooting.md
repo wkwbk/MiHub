@@ -15,9 +15,9 @@ description: 基于 MiHub 纯 Go + SQLite WAL 运行时源码整理的常见故�
 - 启动 `mihub-master` 报错无法打开数据库，或提示 `database not available` / 只读错误。
 
 ### 排查与解决
-1. **检查 `--data-dir` / `MIHUB_MASTER_DATA`**：确认进程运行用户（如 `systemd` 中的 `mihub` 用户）对数据目录拥有读写权限，且存在空间创建 `mihub.db`、`mihub.db-wal`、`mihub.db-shm` 文件。
+1. **检查 `--data-dir` / `MIHUB_DATA_DIR`**：确认进程运行用户（如 `systemd` 中的 `mihub` 用户）对数据目录拥有读写权限，且存在空间创建 `mihub.db`、`mihub.db-wal`、`mihub.db-shm` 文件。
 2. **检查 `systemd` 沙箱目录白名单**：若使用 `ProtectSystem=strict`，确保 `ReadWritePaths` 已包含你的 `--data-dir` 路径（如 `/var/lib/mihub`）。
-3. **验证 SQLite 自动迁移**：服务启动时会自动执行内嵌 SQL 迁移建表，无需手动执行任何初始化脚本。
+3. **验证 SQLite 初始化与自动迁移**：服务启动时会自动执行内嵌 SQL 迁移建表；首次生产部署执行一次 `mihub-master init` 即可生成随机凭据与隐身登录路径。
 
 ---
 
@@ -69,15 +69,21 @@ https://your-domain.example/sub/your-token?refresh=1
 
 ---
 
-## 4. 登录失败、会话失效与 Turnstile 锁死排查
+## 4. 登录失败、会话失效、2FA/Turnstile 锁死与公网 IP 证书排查
 
-1. **提示未配置管理员密码或无法登录**：
-   - 检查运行环境中是否已设置 `ADMIN_PASSWORD`（或在面板「基础设置」中持久化设置密码）。未配置时登录接口默认 fail-closed 拒绝登录。
+1. **提示未配置管理员密码、忘记密码或忘记隐身登录路径**：
+   - 生产部署请先运行 `sudo -u mihub mihub-master init --data-dir /var/lib/mihub` 初始化随机管理员密码与隐身登录路径（或通过 `mihub status` / `mihub-master info` 查看当前登录路径）；本地/Docker/CI 可直接设置 `ADMIN_PASSWORD`。
+   - 若忘记密码或登录路径，可在服务器执行 `mihub reset-password` 重置密码（会轮换 `COOKIE_SECRET` 并吊销所有旧会话）或 `mihub reset-path` 重设路径。
 2. **连续输错密码被锁定**：
    - `/api/login` 同一 IP 在 15 分钟内连续失败 **5 次** 会返回 `LOGIN_RATE_LIMITED` 并锁定 **15 分钟**，请等待冷却时间结束。
 3. **修改密码或密钥后所有设备掉登录**：
-   - 会话签名密钥由 `COOKIE_SECRET` 与当前管理员密码材料通过 HMAC 派生，修改其中任意一个都会立即吊销所有历史登录会话，属于预期安全行为。
-4. **后台 Turnstile 密钥填错导致无法登录**：
-   - 在服务环境变量（如 `/etc/mihub/master.env`）中添加 `DISABLE_LOGIN_TURNSTILE=true` 并重启 `mihub-master` 即可暂时跳过登录页 Turnstile 校验进入后台修改密钥（修复后记得移除该变量并重启）。
-5. **浏览器直接访问订阅链接显示 404 或跳转其它网站**：
+   - 会话签名密钥由 `COOKIE_SECRET` 与当前管理员密码材料通过 HMAC 派生，修改其中任意一个（包括执行 `mihub reset-password`）都会立即吊销所有历史登录会话，属于预期安全行为。
+4. **后台 Turnstile 或 TOTP 2FA 导致无法登录**：
+   - **Turnstile 密钥误配**：在 `/etc/mihub/master.env` 中添加 `DISABLE_LOGIN_TURNSTILE=true` 并重启 `mihub-master`，进入后台修复后移除该变量并重启。
+   - **丢失 2FA 令牌**：在服务器运行 `mihub disable-2fa`（持久化关闭 2FA）或在 `/etc/mihub/master.env` 中临时添加 `DISABLE_LOGIN_2FA=true` 后重启。
+5. **无域名公网 IP HTTPS 证书（Let's Encrypt `shortlived`）签发/续签失败**：
+   - 仅**可直接访问的公网 IPv4 / IPv6** 可申请 `shortlived` 证书（NAT / 内网 IP 不适用），且需要 **Caddy `v2.10+`**。
+   - 选用非 `443` 端口时，防火墙与云厂商安全组必须同时放行 **`80/tcp`**（供 `http-01` 校验与续期）与所选 HTTPS 端口，且 `80` 端口不能被其他非 Caddy 进程占用。
+   - **切勿删除 `/var/lib/caddy`** 目录，以免频繁重签触发 Let's Encrypt 7 天 5 张限频；可通过 `mihub https` 重新配置或切换反代模式（不改动 `mihub.db`）。
+6. **浏览器直接访问订阅链接显示 404 或跳转其它网站**：
    - 检查后台是否关闭了「允许浏览器打开订阅链接（`allowBrowserSubAccess: false`）」。关闭后系统仅允许代理客户端 UA 拉取订阅，浏览器直连会返回伪装页响应，属于正常防探测行为。

@@ -1,5 +1,5 @@
 [Unit]
-Description=MiHub Pure-Go Master Server
+Description=MiHub Master Server
 After=network-online.target
 Wants=network-online.target
 
@@ -8,12 +8,10 @@ Type=simple
 User=mihub
 Group=mihub
 WorkingDirectory=/var/lib/mihub
-EnvironmentFile=/etc/mihub/master.env
-ExecStart=/usr/local/bin/mihub-master \
-  --listen=${MIHUB_MASTER_LISTEN} \
-  --data-dir=${MIHUB_MASTER_DATA} \
-  --certs-dir=${MIHUB_MASTER_CERTS_DIR} \
-  --auth-mode=cookie
+Environment=MIHUB_LISTEN=127.0.0.1:18080
+Environment=MIHUB_DATA_DIR=/var/lib/mihub
+EnvironmentFile=-/etc/mihub/master.env
+ExecStart=/usr/local/bin/mihub-master
 Restart=on-failure
 RestartSec=3s
 TimeoutStopSec=15s
@@ -23,7 +21,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/var/lib/mihub /etc/mihub/certs
+ReadWritePaths=/var/lib/mihub
 
 [Install]
 WantedBy=multi-user.target

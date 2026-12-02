@@ -151,7 +151,7 @@ function handleConfirm() {
               <Globe class="h-4 w-4 text-sky-500 shrink-0 mt-0.5" />
               <div class="min-w-0 flex-1 space-y-0.5">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="font-semibold text-fg">CF TCPing</span>
+                  <span class="font-semibold text-fg">服务端 TCPing</span>
                   <span
                     v-if="pingMode === 'tcping'"
                     class="px-2 py-0.5 rounded-md bg-accent text-accent-fg text-[11px] font-semibold"
@@ -160,7 +160,7 @@ function handleConfirm() {
                   </span>
                 </div>
                 <p class="text-[11px] text-fg-muted leading-relaxed">
-                  由 Cloudflare 边缘发起 TCP 握手探测
+                  由服务端发起 TCP 握手探测
                 </p>
               </div>
             </button>

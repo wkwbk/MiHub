@@ -8,7 +8,6 @@ import (
 // Config holds runtime configuration parsed from flags and environment variables.
 type Config struct {
 	ListenAddr            string
-	AdminToken            string
 	WorkerToken           string
 	ProbeCoreBin          string
 	DataDir               string
@@ -37,16 +36,6 @@ func EnvOrDefault(key, fallback string) string {
 	return fallback
 }
 
-// EnvFirst returns the first non-empty trimmed environment variable from keys, or fallback if none are set.
-func EnvFirst(fallback string, keys ...string) string {
-	for _, key := range keys {
-		if v := strings.TrimSpace(os.Getenv(key)); v != "" {
-			return v
-		}
-	}
-	return fallback
-}
-
 // SplitCSV parses a comma-separated string into trimmed non-empty items.
 func SplitCSV(raw string) []string {
 	parts := strings.Split(raw, ",")
@@ -66,19 +55,12 @@ func IsTruthy(raw string) bool {
 
 // LoadFromEnv loads default configuration from environment variables.
 func LoadFromEnv() Config {
-	adminToken := EnvOrDefault("MIHUB_MASTER_TOKEN", "dev-master-token")
-	workerToken := EnvOrDefault("MIHUB_WORKER_TOKEN", "")
-	if workerToken == "" {
-		workerToken = adminToken
-	}
-
 	return Config{
-		ListenAddr:            EnvOrDefault("MIHUB_MASTER_LISTEN", "127.0.0.1:18080"),
-		AdminToken:            adminToken,
-		WorkerToken:           workerToken,
+		ListenAddr:            EnvOrDefault("MIHUB_LISTEN", "127.0.0.1:18080"),
+		WorkerToken:           EnvOrDefault("MIHUB_WORKER_TOKEN", ""),
 		ProbeCoreBin:          EnvOrDefault("MIHUB_PROBE_CORE_BIN", ""),
-		DataDir:               EnvOrDefault("MIHUB_MASTER_DATA", "./data/master"),
-		CertsDir:              EnvOrDefault("MIHUB_MASTER_CERTS_DIR", "./certs"),
+		DataDir:               EnvOrDefault("MIHUB_DATA_DIR", "./data/master"),
+		CertsDir:              EnvOrDefault("MIHUB_CERTS_DIR", ""),
 		RepoSlug:              EnvOrDefault("MIHUB_REPO", "wkwbk/MiHub"),
 		AdminPassword:         strings.TrimSpace(os.Getenv("ADMIN_PASSWORD")),
 		CookieSecret:          strings.TrimSpace(os.Getenv("COOKIE_SECRET")),

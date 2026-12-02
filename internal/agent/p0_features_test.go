@@ -12,7 +12,7 @@ import (
 )
 
 func TestHostOverridesMultiAddressAndUserHydration(t *testing.T) {
-	srv, err := NewMasterServer("tok", "tok", "", t.TempDir())
+	srv, err := NewMasterServer("tok", "", t.TempDir())
 	if err != nil {
 		t.Fatalf("NewMasterServer failed: %v", err)
 	}
@@ -148,7 +148,7 @@ func TestHostOverridesMultiAddressAndUserHydration(t *testing.T) {
 
 func TestBalancersObservatoryRouteTesterAndStateExportImport(t *testing.T) {
 	dir := t.TempDir()
-	srv, err := NewMasterServer("tok", "tok", "", dir)
+	srv, err := NewMasterServer("tok", "", dir)
 	if err != nil {
 		t.Fatalf("NewMasterServer failed: %v", err)
 	}
@@ -276,7 +276,7 @@ func TestBalancersObservatoryRouteTesterAndStateExportImport(t *testing.T) {
 		t.Fatalf("state export failed: %s", expRec.Body.String())
 	}
 
-	srv2, err := NewMasterServer("tok", "tok", "", t.TempDir())
+	srv2, err := NewMasterServer("tok", "", t.TempDir())
 	if err != nil {
 		t.Fatalf("NewMasterServer 2 failed: %v", err)
 	}

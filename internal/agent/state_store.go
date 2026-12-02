@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
-	"os"
 	"sort"
 	"strings"
 	"time"
@@ -16,44 +15,11 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
-func newCertManager(dir string) *certmgr.Manager {
-	return certmgr.NewManager(dir, "")
-}
-
 func boolToInt(v bool) int {
 	if v {
 		return 1
 	}
 	return 0
-}
-
-func (s *MasterServer) hasAgentDBData(ctx context.Context) (bool, error) {
-	if s.store == nil || s.store.Reader == nil {
-		return false, nil
-	}
-	tables := []string{
-		"agent_workers",
-		"agent_inbounds",
-		"agent_users",
-		"agent_hosts",
-		"agent_global_outbounds",
-		"agent_routing_profiles",
-		"agent_balancers",
-		"agent_worker_state",
-		"agent_managed_certs",
-		"agent_kv_config",
-	}
-	for _, tbl := range tables {
-		var exists int
-		err := s.store.Reader.QueryRowContext(ctx, "SELECT 1 FROM "+tbl+" LIMIT 1").Scan(&exists)
-		if err == nil {
-			return true, nil
-		}
-		if err != sql.ErrNoRows {
-			return false, err
-		}
-	}
-	return false, nil
 }
 
 func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
@@ -303,42 +269,6 @@ func loadJSONEntityTable(ctx context.Context, r *sql.DB, query string, onRow fun
 
 func (s *MasterServer) loadState() {
 	ctx := context.Background()
-	hasDB, err := s.hasAgentDBData(ctx)
-	if err != nil {
-		log.Printf("[master] warn: check agent db state failed: %v", err)
-	}
-
-	if !hasDB {
-		if raw, readErr := os.ReadFile(s.statePath); readErr == nil {
-			var loaded persistedState
-			if jsonErr := json.Unmarshal(raw, &loaded); jsonErr != nil {
-				log.Printf("[master] warn: failed to parse legacy state file %s: %v", s.statePath, jsonErr)
-				return
-			}
-			s.applyLoadedPersistedStateLocked(loaded)
-			s.migrateLegacyClientsToUsersLocked()
-			s.migrateLegacyOutboundsToGlobalLocked()
-			s.migrateLegacyRulesToProfilesLocked()
-			for _, ib := range s.state.Inbounds {
-				if ib != nil && isInternalRelayInbound(ib) {
-					s.hydrateShareLinksLocked(ib)
-				}
-			}
-			if err := s.persistAllStateToDBLocked(ctx); err != nil {
-				log.Printf("[master] warn: migrate legacy master-state.json to SQLite failed: %v", err)
-				return
-			}
-			migratedPath := s.statePath + ".migrated"
-			if renErr := os.Rename(s.statePath, migratedPath); renErr != nil {
-				log.Printf("[master] warn: rename migrated state file failed: %v", renErr)
-			} else {
-				log.Printf("[master] migrated legacy %s to SQLite (archived at %s)", s.statePath, migratedPath)
-			}
-			return
-		}
-		return
-	}
-
 	if err := s.loadStateFromDB(ctx); err != nil {
 		log.Printf("[master] warn: load state from SQLite failed: %v", err)
 		return
@@ -358,60 +288,6 @@ func (s *MasterServer) loadState() {
 	}
 	if migrated {
 		s.saveStateLocked()
-	}
-}
-
-func (s *MasterServer) applyLoadedPersistedStateLocked(loaded persistedState) {
-	if loaded.Workers != nil {
-		s.state.Workers = loaded.Workers
-	}
-	if loaded.Inbounds != nil {
-		s.state.Inbounds = loaded.Inbounds
-	}
-	if loaded.Users != nil {
-		s.state.Users = loaded.Users
-	}
-	if loaded.Hosts != nil {
-		s.state.Hosts = loaded.Hosts
-	}
-	if loaded.GlobalOutbounds != nil {
-		s.state.GlobalOutbounds = loaded.GlobalOutbounds
-	}
-	if loaded.RoutingProfiles != nil {
-		s.state.RoutingProfiles = loaded.RoutingProfiles
-	}
-	if loaded.Balancers != nil {
-		s.state.Balancers = loaded.Balancers
-	}
-	if loaded.Observatory != nil {
-		s.state.Observatory = loaded.Observatory
-	}
-	if loaded.WorkerDefaultOutbound != nil {
-		s.state.WorkerDefaultOutbound = loaded.WorkerDefaultOutbound
-	}
-	if loaded.Versions != nil {
-		s.state.Versions = loaded.Versions
-	}
-	if loaded.Outbounds != nil {
-		s.state.Outbounds = loaded.Outbounds
-	}
-	if loaded.Rules != nil {
-		s.state.Rules = loaded.Rules
-	}
-	if loaded.Cloudflare != nil {
-		s.state.Cloudflare = loaded.Cloudflare
-	}
-	if loaded.ManagedCerts != nil {
-		s.state.ManagedCerts = loaded.ManagedCerts
-	}
-	if loaded.Notify != nil {
-		s.state.Notify = loaded.Notify
-	}
-	if loaded.TrafficHistory != nil {
-		s.state.TrafficHistory = loaded.TrafficHistory
-	}
-	if loaded.NetDiagHistory != nil {
-		s.state.NetDiagHistory = loaded.NetDiagHistory
 	}
 }
 
@@ -1055,7 +931,7 @@ func (s *MasterServer) SetCertsDir(dir string) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.certMgr = newCertManager(dir)
+	s.certMgr = certmgr.NewManager(dir, "")
 }
 
 // SetRepoSlug updates the allowed GitHub repository slug for worker proxy relay.

@@ -7,6 +7,7 @@ export const API_ENDPOINTS = {
   // 认证相关
   LOGIN: '/api/login',
   LOGOUT: '/api/logout',
+  AUTH_PASSWORD: '/api/auth/password',
   AUTH_2FA_STATUS: '/api/auth/2fa/status',
   AUTH_2FA_SETUP: '/api/auth/2fa/setup',
   AUTH_2FA_ENABLE: '/api/auth/2fa/enable',
@@ -81,9 +82,4 @@ export const API_ENDPOINTS = {
   PUBLIC_LINKS: '/api/public_links',
   GITHUB_RELEASE: '/api/github/release',
   APPSTORE_RELEASE: '/api/appstore/release',
-
-  // 订阅访问
-  SUB_BASE: '/sub',
-  SUB_PROFILE: '/:subPath/:profileId',
-  SUB_DIRECT: '/:subPath/:token',
 } as const;

@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import SettingCard from '@/components/settings/SettingCard.vue';
+import AdminPasswordCard from '@/components/settings/sections/AdminPasswordCard.vue';
 import TwoFactorSettingsCard from '@/components/settings/sections/TwoFactorSettingsCard.vue';
 import { useI18n } from '@/i18n/index.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
@@ -98,6 +99,9 @@ const handleCopyExternalApiToken = async (): Promise<void> => {
 
 <template>
   <div class="space-y-4">
+    <!-- 修改管理员密码 -->
+    <AdminPasswordCard />
+
     <!-- 两步验证 (2FA TOTP) -->
     <TwoFactorSettingsCard />
 

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
@@ -19,16 +20,15 @@ func resolveHomeHref(disguise map[string]any) string {
 	return ""
 }
 
-// EvaluatePageAccess matches functions/modules/access-control.ts::evaluatePageAccess.
-// Returns true if the SPA request is permitted, or false if the disguise 404/302 blocker should respond.
+// EvaluatePageAccess returns true if the SPA request is permitted, or false if the disguise 404/302 blocker should respond.
 func EvaluatePageAccess(r *http.Request, settingsMain map[string]any, authenticated bool) bool {
 	pathname := "/"
 	if r != nil && r.URL != nil && r.URL.Path != "" {
 		pathname = r.URL.Path
 	}
-	loginPath := normalizeLoginPath(nil)
+	loginPath := auth.NormalizeLoginPath(nil)
 	if settingsMain != nil {
-		loginPath = normalizeLoginPath(settingsMain["customLoginPath"])
+		loginPath = auth.NormalizeLoginPath(settingsMain["customLoginPath"])
 	}
 	hasCustomLoginPath := loginPath != "/login"
 

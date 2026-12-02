@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
-
-	"github.com/wkwbk/MiHub/internal/repo"
 )
 
 type captureResponseWriter struct {
@@ -47,12 +45,7 @@ func isAgentWriteSyncRoute(method, subPath string) (isSync bool, isInboundCreate
 	return false, false, false
 }
 
-func (rt *Router) resolveAgentEndpoint(r *http.Request, settingsMain map[string]any) string {
-	if hub, ok := settingsMain["agentHub"].(map[string]any); ok && hub != nil {
-		if ep, ok := hub["endpoint"].(string); ok && strings.TrimSpace(ep) != "" {
-			return strings.TrimRight(strings.TrimSpace(ep), "/")
-		}
-	}
+func (rt *Router) resolveAgentEndpoint(r *http.Request) string {
 	if strings.TrimSpace(rt.publicURL) != "" {
 		return strings.TrimRight(strings.TrimSpace(rt.publicURL), "/")
 	}
@@ -63,56 +56,24 @@ func (rt *Router) resolveAgentEndpoint(r *http.Request, settingsMain map[string]
 }
 
 func (rt *Router) handleAgentConfig(w http.ResponseWriter, r *http.Request) {
-	switch r.Method {
-	case http.MethodGet:
-		settingsMain, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{
-			"success": true,
-			"config": map[string]any{
-				"enabled":  true,
-				"endpoint": rt.resolveAgentEndpoint(r, settingsMain),
-				"hasToken": true,
-			},
-		})
-	case http.MethodPost:
-		body, err := readJSONWithLimit(w, r, 1024*1024)
-		if err != nil {
-			writeError(w, http.StatusBadRequest, "请求格式无效")
-			return
-		}
-		settingsMain, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-		hub, _ := settingsMain["agentHub"].(map[string]any)
-		if hub == nil {
-			hub = map[string]any{}
-		}
-		hub["enabled"] = true
-		if ep, ok := body["endpoint"].(string); ok && strings.TrimSpace(ep) != "" {
-			hub["endpoint"] = strings.TrimRight(strings.TrimSpace(ep), "/")
-		}
-		settingsMain["agentHub"] = hub
-		if err := rt.settings.PutJSON(r.Context(), repo.SettingsKeyMain, settingsMain); err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{
-			"success": true,
-			"config": map[string]any{
-				"enabled":  true,
-				"endpoint": rt.resolveAgentEndpoint(r, settingsMain),
-				"hasToken": true,
-			},
-		})
-	default:
+	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+		return
 	}
+	w.Header().Set("Cache-Control", "no-store")
+	workerToken := ""
+	if rt.master != nil {
+		workerToken = strings.TrimSpace(rt.master.WorkerToken())
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success": true,
+		"config": map[string]any{
+			"enabled":     true,
+			"endpoint":    rt.resolveAgentEndpoint(r),
+			"hasToken":    workerToken != "",
+			"workerToken": workerToken,
+		},
+	})
 }
 
 func (rt *Router) handleAgentControlPlane(w http.ResponseWriter, r *http.Request) {

@@ -673,7 +673,7 @@ export function useManualNodes() {
     }
   }
 
-  // --- 连通性测试 (本地 Ping / CF TCPing / Master 真连接) ---
+  // --- 连通性测试 (本地 Ping / 服务端 TCPing / Master 真连接) ---
   interface AgentProbeApiItem {
     id?: string;
     name?: string;
@@ -785,18 +785,11 @@ export function useManualNodes() {
         };
       } else if (pingMode.value === 'tcping') {
         const inspectHost = nodeInspectMap.value[nodeId]?.ip || host;
-        const { results, unsupported } = await tcpingNodes([{ id: nodeId, host: inspectHost, port }], 3000);
-        if (unsupported) {
-          // 服务端不支持 TCPing 时自动切换并回退到本地 Ping，避免重复 501
-          setPingMode('local');
-          const fallback = await pingNode(host, port, 3000, { url: node.url });
-          pingResults.value = { ...pingResults.value, [nodeId]: fallback };
-        } else {
-          pingResults.value = {
-            ...pingResults.value,
-            [nodeId]: normalizeTcpingResult(results[nodeId]),
-          };
-        }
+        const { results } = await tcpingNodes([{ id: nodeId, host: inspectHost, port }], 3000);
+        pingResults.value = {
+          ...pingResults.value,
+          [nodeId]: normalizeTcpingResult(results[nodeId]),
+        };
       } else {
         const result = await pingNode(host, port, 3000, { url: node.url });
         pingResults.value = { ...pingResults.value, [nodeId]: result };
@@ -899,17 +892,11 @@ export function useManualNodes() {
         }
         pingResults.value = { ...pingResults.value, ...loadingUpdates };
 
-        let fallbackToLocal = false;
         const CHUNK_SIZE = 20;
         for (let i = 0; i < batchTargets.length; i += CHUNK_SIZE) {
           const chunk = batchTargets.slice(i, i + CHUNK_SIZE);
           try {
-            const { results, unsupported } = await tcpingNodes(chunk, 3000);
-            if (unsupported) {
-              fallbackToLocal = true;
-              chunk.forEach((item) => pingingNodes.value.delete(item.id));
-              break;
-            }
+            const { results } = await tcpingNodes(chunk, 3000);
             const nextResults = { ...pingResults.value };
             for (const item of chunk) {
               nextResults[item.id] = normalizeTcpingResult(results[item.id]);
@@ -924,23 +911,6 @@ export function useManualNodes() {
             }
             pingResults.value = nextResults;
           }
-        }
-
-        if (fallbackToLocal) {
-          batchTargets.forEach((item) => pingingNodes.value.delete(item.id));
-          setPingMode('local');
-          showToast(t('manualNodes.tcpingUnsupportedFallback'), 'warning');
-          const CONCURRENCY = 10;
-          let currentIndex = 0;
-          const workers = Array(Math.min(CONCURRENCY, nodesToTest.length))
-            .fill(null)
-            .map(async () => {
-              while (currentIndex < nodesToTest.length) {
-                const idx = currentIndex++;
-                await pingNodeId(nodesToTest[idx]);
-              }
-            });
-          await Promise.allSettled(workers);
         }
       } else {
         const CONCURRENCY = 10;

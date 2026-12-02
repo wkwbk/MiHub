@@ -1,11 +1,11 @@
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import { t } from '@/i18n/index.js';
-import { cleanNodeUrl, cleanNodeUrlsText } from '@/core/node/node-cleaner.js';
+import { cleanNodeUrl } from '@/core/node/node-cleaner.js';
 import { parseNodeInfo } from '@/core/node/geo-utils.js';
 import { extractNodeName } from '@/core/node/node-name.js';
 
-export { cleanNodeUrl, cleanNodeUrlsText, extractNodeName };
+export { cleanNodeUrl, extractNodeName };
 
 /**
  * Merge Tailwind CSS class names safely with clsx and tailwind-merge.

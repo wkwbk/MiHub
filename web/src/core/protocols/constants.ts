@@ -2,7 +2,7 @@
  * 统一节点协议常量与基础判定（Single Source of Truth）
  */
 
-export const COMMON_NODE_PROTOCOLS = [
+const COMMON_NODE_PROTOCOLS = [
   'ss',
   'ssr',
   'vmess',
@@ -31,20 +31,15 @@ export const COMMON_NODE_PROTOCOLS = [
 
 const UDP_ONLY_SCHEMES = new Set(['hysteria', 'hysteria2', 'hy', 'hy2', 'tuic', 'wireguard', 'wg']);
 
-export function createProtocolRegex(protocols: readonly string[], caseInsensitive = true): RegExp {
+function createProtocolRegex(protocols: readonly string[], caseInsensitive = true): RegExp {
   const escaped = protocols.map((protocol) => protocol.replace(/\+/g, '\\+'));
   return new RegExp(`^(${escaped.join('|')}):\\/\\/`, caseInsensitive ? 'i' : '');
 }
 
-export const NODE_PROTOCOL_PREFIXES = COMMON_NODE_PROTOCOLS.map((protocol) => `${protocol}://`);
 export const NODE_PROTOCOL_REGEX = createProtocolRegex(COMMON_NODE_PROTOCOLS);
-export const NODE_PROTOCOL_GLOBAL_REGEX = new RegExp(
-  `^(${COMMON_NODE_PROTOCOLS.map((protocol) => protocol.replace(/\+/g, '\\+')).join('|')}):\\/\\/`,
-  'gm',
-);
 
 /**
- * 判断节点链接是否为纯 UDP 协议（浏览器 Fetch 与 Workers TCPing 均无法直接探测 UDP）
+ * 判断节点链接是否为纯 UDP 协议（浏览器 Fetch 与服务端 TCPing 均无法直接探测 UDP）
  */
 export function isUdpOnlyProtocol(url: string): boolean {
   if (!url || typeof url !== 'string') return false;

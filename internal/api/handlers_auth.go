@@ -230,6 +230,84 @@ func (rt *Router) handleDesktopBootstrap(w http.ResponseWriter, r *http.Request)
 	http.Redirect(w, r, "/", http.StatusFound)
 }
 
+func (rt *Router) handleChangePassword(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+		return
+	}
+
+	body, err := readJSONWithLimit(w, r, maxAuthBodyBytes)
+	if err != nil {
+		if _, ok := err.(bodyTooLargeError); ok {
+			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"success": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": "请求格式无效"})
+		return
+	}
+
+	currentPassword, _ := body["currentPassword"].(string)
+	newPassword, _ := body["newPassword"].(string)
+	if strings.TrimSpace(currentPassword) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": "请输入当前管理员密码"})
+		return
+	}
+	normalizedNew := auth.NormalizeSecret(newPassword)
+	if len(normalizedNew) < 8 {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": "新密码长度至少为 8 位"})
+		return
+	}
+	if len(normalizedNew) > 128 {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": "新密码长度不能超过 128 位"})
+		return
+	}
+
+	matched, verifyErr := rt.auth.VerifyAdminPassword(r.Context(), currentPassword)
+	if verifyErr != nil {
+		if errors.Is(verifyErr, auth.ErrAdminPasswordMissing) {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]any{
+				"success": false,
+				"error":   verifyErr.Error(),
+				"code":    "ADMIN_PASSWORD_MISSING",
+			})
+			return
+		}
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": "密码校验失败"})
+		return
+	}
+	if !matched {
+		writeJSON(w, http.StatusForbidden, map[string]any{
+			"success": false,
+			"error":   "当前管理员密码错误",
+			"code":    "INVALID_CURRENT_PASSWORD",
+		})
+		return
+	}
+
+	if err := rt.auth.UpdatePasswordAndRotateCookieSecret(r.Context(), normalizedNew); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": "更新密码失败"})
+		return
+	}
+
+	signingKey, err := rt.auth.SessionSigningKey(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": "刷新会话签名失败"})
+		return
+	}
+	sessionToken, err := auth.CreateSignedToken(signingKey, strconv.FormatInt(time.Now().UnixMilli(), 10))
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": "签发新会话失败"})
+		return
+	}
+
+	http.SetCookie(w, auth.BuildSessionCookie(sessionToken, auth.IsSecureRequest(r)))
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success": true,
+		"message": "管理员密码已更新，其他设备会话已失效",
+	})
+}
+
 func (rt *Router) handleTwoFactorStatus(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "Method Not Allowed")

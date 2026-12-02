@@ -1,3 +1,4 @@
+# 方式一：绑定域名自动 HTTPS（推荐，需域名 A/AAAA 记录指向本机）
 sub.example.com {
     encode zstd gzip
     reverse_proxy 127.0.0.1:18080 {
@@ -5,3 +6,30 @@ sub.example.com {
         header_up X-Forwarded-Host {host}
     }
 }
+
+# 方式二：无域名公网 IP 自动 HTTPS（Let's Encrypt shortlived，需 Caddy v2.10+）
+# 说明：
+#   1. 仅公网 IPv4 / IPv6 可申请；证书有效期约 6.6 天，由 Caddy 自动续签。
+#   2. 请勿删除 /var/lib/caddy，以免触发 Let's Encrypt 7 天 5 张签发限频。
+#   3. 若使用 IPv6 地址，需用方括号包裹，例如 https://[2001:db8::1] 或 https://[2001:db8::1]:28443
+#
+# 示例 A：监听标准 443 端口
+# https://198.51.100.10 {
+#     tls {
+#         issuer acme {
+#             profile shortlived
+#         }
+#     }
+#     reverse_proxy 127.0.0.1:18080
+# }
+#
+# 示例 B：监听高位自定义端口（避开同机 443 端口冲突；防火墙需放行 80/tcp 供 http-01 续签与该 HTTPS 端口）
+# https://198.51.100.10:28443 {
+#     tls {
+#         issuer acme {
+#             profile shortlived
+#             disable_tlsalpn_challenge
+#         }
+#     }
+#     reverse_proxy 127.0.0.1:18080
+# }

@@ -38,43 +38,45 @@ MiHub (`github.com/wkwbk/MiHub`) helps you manage upstream subscriptions and man
 - **Subscription & Node Engine**: 1:1 Go conversion engine supporting Shadowsocks / SS2022, VMess, VLESS (incl. REALITY / XHTTP), Trojan, Hysteria1/2, TUIC, Snell, WireGuard, AnyTLS, Mieru, NaiveProxy, HTTPS, and SOCKS5.
 - **Multi-Client Outputs**: Generates Clash/Mihomo YAML, Sing-Box JSON, Surge, Loon, Quantumult X, Egern, Shadowrocket, V2rayN/V2rayNG, and Base64 outputs, plus an interactive operator chain (filter, regex rename, script/DSL, sort, smart dedup).
 - **Agent Hub & Workers**: Built-in control plane managing lightweight `mihub-worker` agents across multiple VPS nodes with atomic single-transaction node synchronization.
-- **Security & Operations**: Argon2/PBKDF2-compatible password verification, HMAC-SHA256 HttpOnly sessions, TOTP 2FA, Turnstile support, SSRF-hardened upstream fetching, Telegram Bot webhook + notifications, WebDAV backup sync, and v1/v2 backup migration.
+- **Security & Operations**: Argon2id password hashing + env var fallback, HMAC-SHA256 HttpOnly sessions, TOTP 2FA, Turnstile support, SSRF-hardened upstream fetching, Telegram Bot webhook + notifications, WebDAV backup sync, and SQLite v1/v2 backup migration.
 
 ## Quick Start (VPS Single Binary)
 
-Download `mihub-master` matching your server architecture from [GitHub Releases](../../releases), or build from source with `go run ./scripts/build.go -target master` (or `make build-master`):
-
-```bash
-chmod +x mihub-master-linux-amd64
-export ADMIN_PASSWORD="your-strong-admin-password"
-export MIHUB_PUBLIC_URL="https://sub.example.com"
-./mihub-master-linux-amd64 \
-  --listen 127.0.0.1:18080 \
-  --data-dir /var/lib/mihub
-```
-
-Or use the interactive Linux `systemd` installer under [`deploy/scripts/install.sh`](deploy/scripts/install.sh):
+Use the hardened Linux `systemd` installer [`deploy/scripts/install.sh`](deploy/scripts/install.sh) (installs the `mihub` management CLI, verifies SHA-256 checksums, creates a least-privilege `mihub` user, runs `mihub-master init` once to generate random credentials & a stealth login path, and offers a 3-way Caddy HTTPS setup: **domain HTTPS**, **domainless public IP HTTPS** via Let's Encrypt `shortlived`, or **loopback-only**):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/wkwbk/MiHub/main/deploy/scripts/install.sh -o install.sh
 sudo bash install.sh
 ```
 
-Place Caddy or Nginx in front of `127.0.0.1:18080` for TLS termination. Ready-to-use reverse proxy and `systemd` templates live in [`deploy/`](deploy/).
+After installation, run `mihub` anytime to open the interactive menu (upgrade Master/Worker, configure or switch Domain / Public IP HTTPS reverse proxy via `mihub https`, inspect status & login path, view logs, reset password, reset login path, or emergency-disable 2FA). When using domainless public IP certificates (Caddy `v2.10+`, random high port `20000-50000` or `443`), keep `80/tcp` + the chosen HTTPS port open and preserve `/var/lib/caddy` for ~6.6-day automatic renewal.
+
+Or run the binary directly from [GitHub Releases](https://github.com/wkwbk/MiHub/releases) (or build from source via `go run ./scripts/build.go -target master` / `make build-master`):
+
+```bash
+chmod +x mihub-master-linux-amd64
+./mihub-master-linux-amd64 init --data-dir /var/lib/mihub
+./mihub-master-linux-amd64 --listen 127.0.0.1:18080 --data-dir /var/lib/mihub
+```
+
+Place Caddy, Nginx, Cloudflare Tunnel, or an SSH tunnel (`ssh -L 18080:127.0.0.1:18080 root@<VPS_IP>`) in front of `127.0.0.1:18080` for external HTTPS access. Ready-to-use templates live in [`deploy/`](deploy/).
 
 ## Deployment
 
 ### Key Environment Variables & Flags
 
-- `ADMIN_PASSWORD` (**required** for cookie login): admin panel password. Login fails closed if unset.
-- `COOKIE_SECRET`: optional HMAC session signing secret (auto-generated and persisted to SQLite settings if omitted).
-- `MIHUB_MASTER_LISTEN` / `--listen`: HTTP bind address (default `127.0.0.1:18080`).
-- `MIHUB_MASTER_DATA` / `--data-dir`: directory storing `mihub.db` and master data (default `./data/master`).
-- `MIHUB_PUBLIC_URL`: external HTTPS origin used for generating links and Telegram webhooks.
-- `MIHUB_MASTER_TOKEN` / `--token` & `MIHUB_WORKER_TOKEN` / `--worker-token`: Agent Hub master/worker tokens.
-- `CRON_SECRET`: optional Bearer/`?secret=` secret if invoking `/cron/*` externally (built-in in-process scheduler runs automatically).
-- `CORS_ORIGINS`: comma-separated allowed browser origins.
-- `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`: optional Cloudflare Turnstile verification on `/login`.
+- `mihub-master init` / `ADMIN_PASSWORD`: Initialize randomized Argon2id credentials, stealth `customLoginPath`, subscription token, and worker token once with `mihub-master init` (or pass `ADMIN_PASSWORD` directly for Docker, CI, or local dev).
+- `COOKIE_SECRET`: Optional HMAC session signing secret (auto-generated and persisted to SQLite if omitted).
+- `MIHUB_LISTEN` / `--listen`: HTTP bind address (default `127.0.0.1:18080`).
+- `MIHUB_DATA_DIR` / `--data-dir`: Directory storing `mihub.db` and master state (default `./data/master`, systemd uses `/var/lib/mihub`).
+- `MIHUB_CERTS_DIR` / `--certs-dir`: Centralized ACME TLS certificate directory (default `<dataDir>/certs`).
+- `MIHUB_PUBLIC_URL`: Optional external HTTPS origin (domain or `https://<IP>:<port>`, auto-detected from request headers if omitted) used for onboarding commands and Telegram webhooks.
+- `MIHUB_WORKER_TOKEN` / `--worker-token`: Optional override for Worker authentication (auto-generated and persisted to SQLite when omitted).
+- `CRON_SECRET`: Optional Bearer/`?secret=` secret if invoking `/cron/*` externally (built-in in-process scheduler runs automatically).
+- `GITHUB_TOKEN`: Optional read-only GitHub token to raise rate limits for version checks and `/api/github/release`.
+- `CORS_ORIGINS`: Optional comma-separated allowed browser origins (same-origin reverse proxy works automatically).
+- `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`: Optional Cloudflare Turnstile verification keys on the login page (`customLoginPath` or `/login`) and guestbook.
+- `DISABLE_LOGIN_TURNSTILE` / `DISABLE_LOGIN_2FA`: Set to `true` for emergency bypass of Turnstile or TOTP 2FA on admin login.
 - `--allow-private-fetch` (`MIHUB_ALLOW_PRIVATE_FETCH=true`): local dev/E2E only; allows upstream fetch to loopback/private hosts. Keep `false` in production.
 
 ## Project Structure
@@ -166,7 +168,8 @@ pnpm test:e2e                              # Run Playwright E2E tests
 
 ## Documentation
 
-- [Pure-Go Architecture Blueprint](docs/architecture/pure-go-architecture.md)
+- [Architecture Overview](docs/architecture/overview.md)
+- [Quick Start & Deployment Guide](docs/guide/getting-started.md)
 - [Deployment Templates & Scripts](deploy/README.md)
 - [Chinese README](README-zh.md)
 

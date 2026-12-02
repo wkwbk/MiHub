@@ -17,14 +17,11 @@ import (
 )
 
 const (
-	webdavLockKey        = "mihub_webdav_backup_lock"
-	maintenanceLockKey   = "mihub_maintenance_lock"
-	lastMaintenanceKey   = "mihub_last_maintenance_at"
-	maintenanceThrottle  = 6 * time.Hour
-	cronLockTTL          = 10 * time.Minute
-	accessLogMaxRows     = 200
-	accessLogMaxAge      = 30 * 24 * time.Hour
-	errorReportMaxRows   = 100
+	webdavLockKey       = "mihub_webdav_backup_lock"
+	maintenanceLockKey  = "mihub_maintenance_lock"
+	lastMaintenanceKey  = "mihub_last_maintenance_at"
+	maintenanceThrottle = 6 * time.Hour
+	cronLockTTL         = 10 * time.Minute
 )
 
 // Deps supplies repositories, services, and injected runtime hooks for scheduled tasks.
@@ -387,7 +384,7 @@ func (s *Scheduler) RunMaintenance(ctx context.Context, force bool) (map[string]
 
 	var logsPruned int64
 	if s.deps.AccessLogs != nil {
-		logsPruned, err = s.deps.AccessLogs.Prune(ctx, accessLogMaxRows, accessLogMaxAge)
+		logsPruned, err = s.deps.AccessLogs.Prune(ctx, repo.DefaultMaxAccessLogs, repo.DefaultAccessLogMaxAge)
 		if err != nil {
 			return nil, err
 		}
@@ -395,7 +392,7 @@ func (s *Scheduler) RunMaintenance(ctx context.Context, force bool) (map[string]
 
 	var reportsPruned int64
 	if s.deps.ErrorReports != nil {
-		reportsPruned, err = s.deps.ErrorReports.Prune(ctx, errorReportMaxRows)
+		reportsPruned, err = s.deps.ErrorReports.Prune(ctx, repo.DefaultMaxErrorReports)
 		if err != nil {
 			return nil, err
 		}

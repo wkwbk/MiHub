@@ -11,17 +11,6 @@ func NodeIRToURL(ir *NodeIR) string {
 	return SerializeNodeIRToURL(ir)
 }
 
-// NodeIRsToUrls serializes valid NodeIR slices to share URI strings.
-func NodeIRsToUrls(irs []*NodeIR) []string {
-	out := make([]string, 0, len(irs))
-	for _, ir := range irs {
-		if u := SerializeNodeIRToURL(ir); u != "" {
-			out = append(out, u)
-		}
-	}
-	return out
-}
-
 func appendRealityQueryParams(params []string, reality *NodeIRReality) []string {
 	if reality == nil {
 		return params
@@ -129,7 +118,7 @@ func realityToUpstreamMap(r *NodeIRReality) map[string]any {
 	return out
 }
 
-// SerializeNodeIRToURL serializes NodeIR directly to a canonical share URI matching ir-to-url.ts.
+// SerializeNodeIRToURL serializes NodeIR directly into a canonical share URI.
 func SerializeNodeIRToURL(ir *NodeIR) string {
 	if ir == nil {
 		return ""

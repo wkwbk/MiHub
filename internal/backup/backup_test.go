@@ -37,7 +37,7 @@ func setupBackupService(t *testing.T) (*backup.Service, *db.DB, *repo.SettingsRe
 	cache := repo.NewCacheRepo(database)
 	data := repo.NewDataRepo(database)
 	gb := repo.NewGuestbookRepo(database)
-	master, err := agent.NewMasterServerWithDB(database, "adm-tok", "wk-tok", "", dir)
+	master, err := agent.NewMasterServerWithDB(database, "wk-tok", "", dir)
 	if err != nil {
 		t.Fatalf("NewMasterServerWithDB: %v", err)
 	}
@@ -48,11 +48,11 @@ func setupBackupService(t *testing.T) (*backup.Service, *db.DB, *repo.SettingsRe
 	return svc, database, settings, cache, data, gb, master
 }
 
-func TestV1D1MigrationAndSecretPreservationAndDryRun(t *testing.T) {
+func TestV1BackupSecretPreservationAndDryRun(t *testing.T) {
 	ctx := context.Background()
 	svc, database, settings, cache, data, _, _ := setupBackupService(t)
 
-	// Target already has 2FA secret, WebDAV password, agentHub token, and an existing sub that will be replaced.
+	// Target already has 2FA secret, WebDAV password, and an existing sub that will be replaced.
 	if err := settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
 		"FileName": "OldName",
 		"twoFactor": map[string]any{
@@ -63,10 +63,6 @@ func TestV1D1MigrationAndSecretPreservationAndDryRun(t *testing.T) {
 			"enabled":  true,
 			"endpoint": "https://dav.target.example",
 			"password": "target-secret-password",
-		},
-		"agentHub": map[string]any{
-			"enabled": true,
-			"token":   "target-agent-token",
 		},
 	}); err != nil {
 		t.Fatalf("PutJSON settings: %v", err)
@@ -120,7 +116,6 @@ func TestV1D1MigrationAndSecretPreservationAndDryRun(t *testing.T) {
 				"cookieSecret":  "should-be-stripped",
 				"twoFactor":     map[string]any{"enabled": false, "secret": "STALE-2FA"},
 				"webdavBackup":  map[string]any{"password": "STALE-WD-PASSWORD"},
-				"agentHub":      map[string]any{"enabled": false, "token": "STALE-AGENT-TOKEN"},
 			},
 			"clients": []any{map[string]any{"id": "clash", "name": "Clash"}},
 		},
@@ -165,7 +160,7 @@ func TestV1D1MigrationAndSecretPreservationAndDryRun(t *testing.T) {
 		t.Fatalf("count nodes: %v", err)
 	}
 	if subCount != 1 || nodeCount != 1 {
-		t.Fatalf("expected 1 subscription + 1 manual node after D1 import, got sub=%d node=%d", subCount, nodeCount)
+		t.Fatalf("expected 1 subscription + 1 manual node after import, got sub=%d node=%d", subCount, nodeCount)
 	}
 
 	// Verify pre-restore snapshot stored in cache.
@@ -189,9 +184,6 @@ func TestV1D1MigrationAndSecretPreservationAndDryRun(t *testing.T) {
 	}
 	if wd, _ := afterSettings["webdavBackup"].(map[string]any); wd["password"] != "target-secret-password" {
 		t.Fatalf("target webdavBackup overwritten: %#v", wd)
-	}
-	if ah, _ := afterSettings["agentHub"].(map[string]any); ah["token"] != "target-agent-token" {
-		t.Fatalf("target agentHub.token overwritten: %#v", ah)
 	}
 }
 

@@ -13,7 +13,7 @@ MiHub 内置统一的模板模型与渲染管线（位于 `internal/subscription
 
 ### 1.1 规则等级（`ruleLevel`）
 
-当未启用可视化分流且未使用远程/自定义规则模板时，内置模板按 `ruleLevel` 生成对应规模的策略组与分流规则（定义于 `builtin-rules-provider.ts`）：
+当未启用可视化分流且未使用远程/自定义规则模板时，内置模板按 `ruleLevel` 生成对应规模的策略组与分流规则（定义于 `internal/subscription/`）：
 
 | 等级值 | 适用场景 | 策略组特点 |
 | :--- | :--- | :--- |
@@ -39,7 +39,7 @@ MiHub 内置统一的模板模型与渲染管线（位于 `internal/subscription
 | `clash_game_optimized` | MiHub 游戏加速竞技模板 | 针对 Steam / Epic / Sony 等游戏平台规则配置低容差 `url-test` |
 
 > [!TIP]
-> **规则源自动加速**：生成远程规则 provider 或规则集 URL 时，后端会根据 `request.cf.country`（或 `CF-IPCountry` 请求头）判断请求来源。国内请求（`CN` 或本地开发未带国家头）自动前置 `https://gh-proxy.org/` 加速拉取 GitHub 规则文件，境外请求直连原地址。
+> **规则源代理设置**：如需为 GitHub 规则源启用镜像加速，可在生成器参数中传入或调整规则 URL；默认下发上游官方规则源地址。
 
 ### 1.3 自定义规则模板管理（`RuleTemplateManager`）
 
@@ -56,7 +56,7 @@ MiHub 内置统一的模板模型与渲染管线（位于 `internal/subscription
 
 ## 2. 可视化分流规则编排（`VisualTransformCard`）
 
-当开启 `builtinTransform.visualRulesEnabled` 时，系统不再使用旧式等级开关，而是由 `visual-rules-builder.ts` 统一构建 Clash、Sing-Box 与 Surge 的策略组和规则集：
+当开启 `builtinTransform.visualRulesEnabled` 时，系统不再使用旧式等级开关，而是由 `internal/subscription/` 统一构建 Clash、Sing-Box 与 Surge 的策略组和规则集：
 
 ### 2.1 三套内置分类预设（`VISUAL_RULE_PRESETS`）
 
@@ -84,7 +84,7 @@ MiHub 内置统一的模板模型与渲染管线（位于 `internal/subscription
 
 ---
 
-## 3. DNS 模式与 DNS 覆写（`safe-dns.ts` & `DnsOverrideCard`）
+## 3. DNS 模式与 DNS 覆写（`topology_and_dns.go` & `DnsOverrideCard`）
 
 ### 3.1 `dnsMode` 双模式策略
 
@@ -99,7 +99,7 @@ MiHub 内置统一的模板模型与渲染管线（位于 `internal/subscription
 
 在后台「服务集成 → DNS 覆写卡片（`DnsOverrideCard.vue`）」中可输入 **JSON** 或 **YAML** 格式的 DNS 配置片段（字段对应 `settings.customDnsOverride`），失焦时前端会调用 `js-yaml` / `JSON.parse` 实时校验对象合法性。
 
-后端 `safe-dns.ts` 会自动兼容顶层对象或嵌套在 `dns:` 下的配置，并安全合并受支持的控制字段（包括 `cache-algorithm`、`fake-ip-range`、`fake-ip-filter-mode`、`fake-ip-ttl`、`use-hosts`、`use-system-hosts` 及自定义 nameserver 规则校验）。
+后端 `internal/subscription/topology_and_dns.go` 会自动兼容顶层对象或嵌套在 `dns:` 下的配置，并安全合并受支持的控制字段（包括 `cache-algorithm`、`fake-ip-range`、`fake-ip-filter-mode`、`fake-ip-ttl`、`use-hosts`、`use-system-hosts` 及自定义 nameserver 规则校验）。
 
 ---
 

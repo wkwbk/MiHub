@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -59,13 +60,11 @@ type persistedState struct {
 type MasterServer struct {
 	mu                  sync.RWMutex
 	startedAt           time.Time
-	adminToken          string
 	workerToken         string
 	probeCoreBin        string
 	cfBaseURL           string
 	repoSlug            string
 	ghCacheDir          string
-	statePath           string
 	store               *db.DB
 	ownsDB              bool
 	dirtyWorkers        map[string]bool
@@ -89,7 +88,7 @@ type MasterServer struct {
 	lastNodeSyncRemoved int
 }
 
-func NewMasterServer(adminToken, workerToken, probeCoreBin, dataDir string) (*MasterServer, error) {
+func NewMasterServer(workerToken, probeCoreBin, dataDir string) (*MasterServer, error) {
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		return nil, err
 	}
@@ -97,7 +96,7 @@ func NewMasterServer(adminToken, workerToken, probeCoreBin, dataDir string) (*Ma
 	if err != nil {
 		return nil, err
 	}
-	srv, err := NewMasterServerWithDB(database, adminToken, workerToken, probeCoreBin, dataDir)
+	srv, err := NewMasterServerWithDB(database, workerToken, probeCoreBin, dataDir)
 	if err != nil {
 		_ = database.Close()
 		return nil, err
@@ -107,19 +106,17 @@ func NewMasterServer(adminToken, workerToken, probeCoreBin, dataDir string) (*Ma
 }
 
 // NewMasterServerWithDB constructs a MasterServer backed by a shared SQLite DB instance.
-func NewMasterServerWithDB(database *db.DB, adminToken, workerToken, probeCoreBin, dataDir string) (*MasterServer, error) {
+func NewMasterServerWithDB(database *db.DB, workerToken, probeCoreBin, dataDir string) (*MasterServer, error) {
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		return nil, err
 	}
 	defNotify := notify.DefaultConfig()
 	s := &MasterServer{
 		startedAt:           time.Now(),
-		adminToken:          adminToken,
 		workerToken:         workerToken,
 		probeCoreBin:        strings.TrimSpace(probeCoreBin),
 		repoSlug:            "wkwbk/MiHub",
 		ghCacheDir:          filepath.Join(dataDir, "gh-cache"),
-		statePath:           filepath.Join(dataDir, "master-state.json"),
 		store:               database,
 		dirtyWorkers:        make(map[string]bool),
 		certMgr:             certmgr.NewManager(filepath.Join(dataDir, "certs"), ""),
@@ -153,6 +150,14 @@ func NewMasterServerWithDB(database *db.DB, adminToken, workerToken, probeCoreBi
 	s.loadState()
 	s.refreshAllSnapshotsLocked(time.Now().UnixMilli())
 	return s, nil
+}
+
+// WorkerToken returns the active Worker authentication Bearer token.
+func (s *MasterServer) WorkerToken() string {
+	if s == nil {
+		return ""
+	}
+	return s.workerToken
 }
 
 func isInternalRelayInbound(ib *protocol.InboundSpec) bool {
@@ -517,27 +522,18 @@ func (s *MasterServer) migrateLegacyClientsToUsersLocked() bool {
 	return len(s.state.Users) > 0
 }
 
-func containsString(list []string, target string) bool {
-	for _, item := range list {
-		if item == target {
-			return true
-		}
-	}
-	return false
-}
-
 func globalOutboundMatchesWorker(gob *protocol.GlobalOutboundSpec, workerID string) bool {
 	if gob == nil || !gob.Enabled {
 		return false
 	}
-	return gob.ApplyAllWorkers || containsString(gob.WorkerIDs, workerID)
+	return gob.ApplyAllWorkers || slices.Contains(gob.WorkerIDs, workerID)
 }
 
 func routingProfileMatchesWorker(rp *protocol.RoutingProfileSpec, workerID string) bool {
 	if rp == nil || !rp.Enabled {
 		return false
 	}
-	return rp.ApplyAllWorkers || containsString(rp.WorkerIDs, workerID)
+	return rp.ApplyAllWorkers || slices.Contains(rp.WorkerIDs, workerID)
 }
 
 func (s *MasterServer) compileWorkerOutboundsLocked(workerID string) []protocol.OutboundSpec {
@@ -749,7 +745,7 @@ func (s *MasterServer) migrateLegacyOutboundsToGlobalLocked() bool {
 				}
 				byKey[dedupKey] = gob
 				s.state.GlobalOutbounds[gob.ID] = gob
-			} else if !containsString(gob.WorkerIDs, wkID) {
+			} else if !slices.Contains(gob.WorkerIDs, wkID) {
 				gob.WorkerIDs = append(gob.WorkerIDs, wkID)
 			}
 			migrated = true
@@ -861,12 +857,6 @@ func shouldAutoResetAt(resetDay int, lastResetAt int64, now time.Time) bool {
 		return false
 	}
 	return true
-}
-
-// ShouldAutoResetClient reports whether a client with a configured monthly ResetDay (1..28)
-// has crossed the current month's reset boundary without having been reset yet.
-func ShouldAutoResetClient(c protocol.ClientSpec, now time.Time) bool {
-	return shouldAutoResetAt(c.ResetDay, c.LastResetAt, now)
 }
 
 // ShouldAutoResetUser reports whether a global user with a configured monthly ResetDay (1..28)
@@ -1063,11 +1053,6 @@ func (s *MasterServer) StartWatchers(ctx context.Context) {
 			}
 		}
 	}()
-}
-
-// StartExpiryWatcher runs the background lifecycle watcher (kept for compatibility).
-func (s *MasterServer) StartExpiryWatcher() {
-	s.StartWatchers(context.Background())
 }
 
 // Close stops background watchers, flushes pending worker telemetry, and closes owned DB resources.

@@ -122,7 +122,7 @@ func ProbeTCP(ctx context.Context, addr string, attempts int) (avgMs int64, loss
 			continue
 		}
 		_ = conn.Close()
-		sumMs += maxInt64(1, time.Since(start).Milliseconds())
+		sumMs += max(1, time.Since(start).Milliseconds())
 		okCount++
 	}
 	if okCount == 0 {
@@ -190,11 +190,4 @@ func RunFullDiag(ctx context.Context, targets []Target) *protocol.NetDiagReport 
 		TestedAt: time.Now().UTC().Format(time.RFC3339),
 		Results:  results,
 	}
-}
-
-func maxInt64(a, b int64) int64 {
-	if a > b {
-		return a
-	}
-	return b
 }

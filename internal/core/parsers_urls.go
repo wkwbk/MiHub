@@ -18,7 +18,7 @@ var (
 	nonStdB64CharRe = regexp.MustCompile(`[^A-Za-z0-9+/=]`)
 )
 
-// ParseURLToNodeIR parses a proxy URI into validated NodeIR matching TS parseUrlToNodeIR.
+// ParseURLToNodeIR parses a proxy URI into validated NodeIR.
 func ParseURLToNodeIR(rawURL string, opts ParseNodeIROptions) *NodeIR {
 	trimmed := strings.TrimSpace(rawURL)
 	if trimmed == "" {
@@ -93,12 +93,7 @@ func ParseURLsToNodeIRs(urls []string, opts BatchParseOptions) []*NodeIR {
 	return res
 }
 
-// ParseTextToNodeIRs extracts valid node URLs from arbitrary text and converts to NodeIR slice.
-func ParseTextToNodeIRs(text string, opts BatchParseOptions) []*NodeIR {
-	return ParseURLsToNodeIRs(ExtractValidNodes(text), opts)
-}
-
-// ParseURLToNodeIRRaw dispatches URI parsing without Zod validation or metadata extraction.
+// ParseURLToNodeIRRaw dispatches URI parsing without schema validation or metadata extraction.
 func ParseURLToNodeIRRaw(rawURL string) *NodeIR {
 	trimmed := strings.TrimSpace(rawURL)
 	if trimmed == "" {
@@ -493,7 +488,7 @@ func ParseSSRURLToNodeIR(rawURL string) *NodeIR {
 	}
 }
 
-// ParseSSDURLToNodeIR parses ssd:// subscription links (extracts first server as NodeIR matching TS).
+// ParseSSDURLToNodeIR parses ssd:// subscription links (extracts the first server as NodeIR).
 func ParseSSDURLToNodeIR(rawURL string) *NodeIR {
 	if len(rawURL) < 6 {
 		return nil
@@ -1878,7 +1873,7 @@ func certPemToPinSha256(pem any) string {
 	return strings.Join(parts, ":")
 }
 
-// ParseV2rayNLink converts v2rayn:// links to standard share URIs matching v2rayn-parser.ts.
+// ParseV2rayNLink converts v2rayn:// links into standard share URIs.
 func ParseV2rayNLink(link string) string {
 	m := v2raynSchemeRe.FindStringSubmatch(strings.TrimSpace(link))
 	if m == nil {
@@ -2082,7 +2077,7 @@ func ParseV2rayNLink(link string) string {
 	return ""
 }
 
-// ParseV2raynURLToNodeIR directly parses v2rayn:// into NodeIR matching packages/core/src/ir/url-parsers/v2rayn.ts.
+// ParseV2raynURLToNodeIR directly parses v2rayn:// URIs into NodeIR.
 func ParseV2raynURLToNodeIR(rawURL string) *NodeIR {
 	decoded := DecodeV2raynNodeURL(rawURL)
 	if decoded == nil {
@@ -2091,7 +2086,7 @@ func ParseV2raynURLToNodeIR(rawURL string) *NodeIR {
 	cfg := decoded.Config
 	tag := anyToString(firstNonNil(cfg["Protocol"], cfg["protocol"], decoded.Protocol))
 	proto := v2raynProtoAlias[strings.ToLower(tag)]
-	// url-parsers/v2rayn.ts does NOT include vmess in V2RAYN_PROTOCOL_ALIAS.
+	// v2rayn protocol aliases intentionally exclude vmess.
 	if proto == "" || proto == "vmess" {
 		return nil
 	}

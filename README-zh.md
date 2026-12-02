@@ -38,43 +38,45 @@ MiHub（`github.com/wkwbk/MiHub`）帮助你统一管理上游机场订阅与手
 - **多协议订阅与节点引擎**：纯 Go 实现，支持 Shadowsocks / SS2022、VMess、VLESS（含 REALITY / XHTTP）、Trojan、Hysteria1/2、TUIC、Snell、WireGuard、AnyTLS、Mieru、NaiveProxy、HTTPS 与 SOCKS5。
 - **多客户端自适应输出**：原生生成 Clash / Mihomo YAML、Sing-Box JSON、Surge、Loon、Quantumult X、Egern、Shadowrocket、V2rayN/V2rayNG 与 Base64 输出，搭配可视化算子链（过滤、正则重命名、安全表达式 DSL、多级排序、智能去重）。
 - **Agent Hub 与受控 Worker**：内置控制面可跨多台 VPS 管理轻量无状态 `mihub-worker` 节点代理（Xray-core + sing-box 双引擎），并在单事务内原子同步节点至订阅库。
-- **安全与运维闭环**：Argon2 / 环境变量密码校验、HMAC-SHA256 HttpOnly 会话、TOTP 2FA 双因素认证、Turnstile 人机校验、SSRF 防护抓取、Telegram Bot Webhook 与推送、WebDAV 自动备份以及 v1/v2 备份导入兼容。
+- **安全与运维闭环**：Argon2id 密码哈希（支持环境变量兜底）、HMAC-SHA256 HttpOnly 会话、TOTP 2FA 双因素认证、Turnstile 人机校验、SSRF 防护抓取、Telegram Bot Webhook 与推送、WebDAV 自动备份以及 SQLite v1/v2 备份导入兼容。
 
 ## 快速开始（VPS 单二进制）
 
-从 [GitHub Releases](../../releases) 下载对应平台架构的 `mihub-master`，或从源码构建 `go run ./scripts/build.go -target master`（或 `make build-master`）：
-
-```bash
-chmod +x mihub-master-linux-amd64
-export ADMIN_PASSWORD="your-strong-admin-password"
-export MIHUB_PUBLIC_URL="https://sub.example.com"
-./mihub-master-linux-amd64 \
-  --listen 127.0.0.1:18080 \
-  --data-dir /var/lib/mihub
-```
-
-或者使用 [`deploy/scripts/install.sh`](deploy/scripts/install.sh) 提供的交互式 Linux `systemd` 一键安装脚本：
+推荐使用 [`deploy/scripts/install.sh`](deploy/scripts/install.sh) 提供的极简安全加固 Linux `systemd` 一键安装脚本（自动安装全局管理命令 `mihub`，强制 SHA-256 校验二进制，创建低权限 `mihub` 用户，通过 `mihub-master init` 一次性生成全随机密码与隐身登录路径，并提供 Caddy HTTPS 3 选 1 引导：**绑定域名自动 HTTPS**、**无域名公网 IP 证书（Let's Encrypt `shortlived`）** 或跳过保持纯本地回环）：
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/wkwbk/MiHub/main/deploy/scripts/install.sh -o install.sh
 sudo bash install.sh
 ```
 
-建议在 `127.0.0.1:18080` 前置 Caddy 或 Nginx 负责 HTTPS TLS 终端，可直接使用的反向代理与 `systemd` 配置模板位于 [`deploy/`](deploy/)。
+安装完成后随时运行 `mihub` 打开运维菜单（升级 Master/Worker、随时通过 `mihub https` / 菜单项配置或切换域名与公网 IP HTTPS 反代、查看服务状态与登录路径、查看实时日志、重置管理员密码、重置登录路径、紧急关闭 2FA 或卸载）。采用无域名公网 IP 证书时（需 Caddy `v2.10+`，默认随机高位端口 `20000-50000` 避开 443 冲突，或可选 `443`），请放行 `80/tcp` 与所选 HTTPS 端口，并**切勿删除 `/var/lib/caddy`**（证书有效期约 6.6 天自动续期）。
+
+如需手动运行，也可从 [GitHub Releases](https://github.com/wkwbk/MiHub/releases) 下载对应架构的 `mihub-master`（或源码构建 `go run ./scripts/build.go -target master`）：
+
+```bash
+chmod +x mihub-master-linux-amd64
+./mihub-master-linux-amd64 init --data-dir /var/lib/mihub
+./mihub-master-linux-amd64 --listen 127.0.0.1:18080 --data-dir /var/lib/mihub
+```
+
+Master 默认仅监听 `127.0.0.1:18080`，建议前置 Caddy / Nginx、Cloudflare Tunnel 或 SSH 隧道（`ssh -L 18080:127.0.0.1:18080 root@<VPS_IP>`）暴露面板，相关模板位于 [`deploy/`](deploy/)。
 
 ## 部署配置
 
 ### 常用环境变量与命令行参数
 
-- `ADMIN_PASSWORD`（Cookie 登录**必填**）：管理员后台密码；未配置时登录接口默认 fail-closed 拒绝登录。
+- `mihub-master init` / `ADMIN_PASSWORD`：生产环境推荐使用 `mihub-master init` 一次性初始化 Argon2id 随机密码、隐身 `customLoginPath`、全局订阅 Token 与 Worker Token；Docker / CI / E2E 或开发测试也可直接设置 `ADMIN_PASSWORD`。
 - `COOKIE_SECRET`：可选的 HMAC 会话签名密钥（省略时自动生成并持久化至 SQLite `settings` 表）。
-- `MIHUB_MASTER_LISTEN` / `--listen`：HTTP 监听地址（默认 `127.0.0.1:18080`）。
-- `MIHUB_MASTER_DATA` / `--data-dir`：存放 `mihub.db` 与 Master 运行数据的目录（默认 `./data/master`）。
-- `MIHUB_PUBLIC_URL`：对外公开访问的 HTTPS 域名，用于生成订阅链接与 Telegram Webhook 回调地址。
-- `MIHUB_MASTER_TOKEN` / `--token` 与 `MIHUB_WORKER_TOKEN` / `--worker-token`：Agent Hub 控制面与 Worker 认证 Token。
+- `MIHUB_LISTEN` / `--listen`：HTTP 监听地址（默认 `127.0.0.1:18080`）。
+- `MIHUB_DATA_DIR` / `--data-dir`：存放 `mihub.db` 与 Master 运行数据的目录（默认 `./data/master`，systemd 安装使用 `/var/lib/mihub`）。
+- `MIHUB_CERTS_DIR` / `--certs-dir`：集中式 ACME TLS 证书存储目录（默认 `<dataDir>/certs`）。
+- `MIHUB_PUBLIC_URL`：可选的对外公开 HTTPS 访问入口（域名或 `https://<公网IP>:<端口>`，省略时自动根据请求头推导），用于生成主机接入命令与 Telegram Webhook 回调地址。
+- `MIHUB_WORKER_TOKEN` / `--worker-token`：可选的 Worker 接入认证 Token 覆盖（未传时自动从 SQLite 读取或生成并持久化）。
 - `CRON_SECRET`：可选的外部触发 `/cron/*` 的 Bearer / `?secret=` 鉴权密钥（默认已由进程内调度器自动执行）。
-- `CORS_ORIGINS`：以逗号分隔的允许跨域浏览器 Origin 白名单。
-- `TURNSTILE_SITE_KEY`、`TURNSTILE_SECRET_KEY`：可选的 `/login` 登录页 Cloudflare Turnstile 人机校验密钥。
+- `GITHUB_TOKEN`：可选的只读 GitHub Token，用于提升版本检查与 `/api/github/release` 的 API 速率上限。
+- `CORS_ORIGINS`：可选的以逗号分隔的允许跨域浏览器 Origin 白名单（同源反代部署无需填写）。
+- `TURNSTILE_SITE_KEY`、`TURNSTILE_SECRET_KEY`：可选的登录页（隐身 `customLoginPath` 或 `/login`）与留言板 Cloudflare Turnstile 人机校验密钥。
+- `DISABLE_LOGIN_TURNSTILE` / `DISABLE_LOGIN_2FA`：设为 `true` 时分别可紧急跳过后台登录 Turnstile 验证或 TOTP 2FA 验证。
 - `--allow-private-fetch`（`MIHUB_ALLOW_PRIVATE_FETCH=true`）：仅用于本地开发与 E2E 测试，允许抓取回环/私网地址上游；生产环境务必保持 `false`。
 
 ## 项目结构
@@ -166,7 +168,8 @@ pnpm test:e2e                              # 运行 Playwright E2E 测试
 
 ## 文档导航
 
-- [纯 Go 单二进制架构蓝图](docs/architecture/pure-go-architecture.md)
+- [整体架构与核心机制](docs/architecture/overview.md)
+- [快速开始与部署指南](docs/guide/getting-started.md)
 - [部署脚本与反向代理模板](deploy/README.md)
 - [English README](README.md)
 

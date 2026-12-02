@@ -25,7 +25,10 @@ const emit = defineEmits<{
   flash: [message: string, isError?: boolean];
 }>();
 
-const activeOutputTab = ref<'args' | 'env'>('args');
+const INSTALL_WORKER_SCRIPT_URL =
+  'https://raw.githubusercontent.com/wkwbk/MiHub/main/deploy/scripts/install-worker.sh';
+
+const activeOutputTab = ref<'install' | 'args' | 'env'>('install');
 
 const onboardForm = reactive({
   name: '',
@@ -35,23 +38,30 @@ const onboardForm = reactive({
   withSingbox: false,
 });
 
+function escapeDoubleQuoted(value: string): string {
+  return value.replaceAll('\\', '\\\\').replaceAll('"', '\\"').replaceAll('$', '\\$').replaceAll('`', '\\`');
+}
+
 const onboardArgsSnippet = computed(() => {
-  const parts = [
-    `--master "${props.endpoint.trim() || 'https://master.example.com'}"`,
-    `--token "${(props.tempToken || '').trim() || '<YOUR_MASTER_OR_WORKER_TOKEN>'}"`,
-  ];
-  if (onboardForm.name.trim()) parts.push(`--name "${onboardForm.name.trim()}"`);
-  if (onboardForm.region.trim()) parts.push(`--region "${onboardForm.region.trim()}"`);
-  if (onboardForm.id.trim()) parts.push(`--id "${onboardForm.id.trim()}"`);
-  if (onboardForm.publicHost.trim()) parts.push(`--public-host "${onboardForm.publicHost.trim()}"`);
+  const master = escapeDoubleQuoted(props.endpoint.trim() || 'https://master.example.com');
+  const token = escapeDoubleQuoted((props.tempToken || '').trim() || '<YOUR_WORKER_TOKEN>');
+  const parts = [`--master "${master}"`, `--token "${token}"`];
+  if (onboardForm.name.trim()) parts.push(`--name "${escapeDoubleQuoted(onboardForm.name.trim())}"`);
+  if (onboardForm.region.trim()) parts.push(`--region "${escapeDoubleQuoted(onboardForm.region.trim())}"`);
+  if (onboardForm.id.trim()) parts.push(`--id "${escapeDoubleQuoted(onboardForm.id.trim())}"`);
+  if (onboardForm.publicHost.trim()) parts.push(`--public-host "${escapeDoubleQuoted(onboardForm.publicHost.trim())}"`);
   if (onboardForm.withSingbox) parts.push('--with-singbox');
   return parts.join(' ');
 });
 
+const onboardInstallSnippet = computed(
+  () => `curl -fsSL ${INSTALL_WORKER_SCRIPT_URL} | sudo bash -s -- ${onboardArgsSnippet.value}`,
+);
+
 const onboardEnvSnippet = computed(() => {
   const lines = [
     `MIHUB_MASTER_URL=${props.endpoint.trim() || 'https://master.example.com'}`,
-    `MIHUB_WORKER_TOKEN=${(props.tempToken || '').trim() || '<YOUR_MASTER_OR_WORKER_TOKEN>'}`,
+    `MIHUB_WORKER_TOKEN=${(props.tempToken || '').trim() || '<YOUR_WORKER_TOKEN>'}`,
     `MIHUB_WORKER_NAME=${onboardForm.name.trim() || 'JP-Edge-01'}`,
     `MIHUB_WORKER_REGION=${onboardForm.region.trim() || 'JP'}`,
   ];
@@ -60,8 +70,13 @@ const onboardEnvSnippet = computed(() => {
   return lines.join('\n');
 });
 
-async function copyOnboardSnippet(kind: 'args' | 'env') {
-  const text = kind === 'args' ? onboardArgsSnippet.value : onboardEnvSnippet.value;
+async function copyOnboardSnippet(kind: 'install' | 'args' | 'env') {
+  const text =
+    kind === 'install'
+      ? onboardInstallSnippet.value
+      : kind === 'args'
+        ? onboardArgsSnippet.value
+        : onboardEnvSnippet.value;
   const ok = await copyTextToClipboard(text);
   emit('flash', ok ? '接入参数已复制到剪贴板' : '复制失败，请手动复制', !ok);
 }
@@ -73,7 +88,7 @@ async function copyOnboardSnippet(kind: 'args' | 'env') {
       <DialogHeader>
         <DialogTitle>接入新主机</DialogTitle>
         <p class="text-xs text-fg-muted mt-0.5">
-          生成连接参数后，按 <code class="px-1 py-0.5 rounded bg-hover font-mono text-fg">deploy/README.md</code> 在目标服务器启动即可
+          复制下方一键安装命令在目标服务器执行，或按 <code class="px-1 py-0.5 rounded bg-hover font-mono text-fg">deploy/README.md</code> 手动配置
         </p>
       </DialogHeader>
 
@@ -150,8 +165,9 @@ async function copyOnboardSnippet(kind: 'args' | 'env') {
 
         <div class="space-y-2">
           <div class="flex items-center justify-between gap-2">
-            <Tabs :model-value="activeOutputTab" @update:model-value="(val) => { activeOutputTab = val as 'args' | 'env'; }">
+            <Tabs :model-value="activeOutputTab" @update:model-value="(val) => { activeOutputTab = val as 'install' | 'args' | 'env'; }">
               <TabsList variant="modal">
+                <TabsTrigger class="px-2.5" value="install" variant="modal">一键安装</TabsTrigger>
                 <TabsTrigger class="px-2.5" value="args" variant="modal">CLI 参数</TabsTrigger>
                 <TabsTrigger class="px-2.5" value="env" variant="modal">worker.env</TabsTrigger>
               </TabsList>
@@ -165,9 +181,15 @@ async function copyOnboardSnippet(kind: 'args' | 'env') {
               复制
             </button>
           </div>
-          <pre class="overflow-x-auto rounded-md modal-inset-surface text-fg p-3.5 font-mono text-xs leading-relaxed whitespace-pre">{{ activeOutputTab === 'args' ? onboardArgsSnippet : onboardEnvSnippet }}</pre>
+          <pre class="overflow-x-auto rounded-md modal-inset-surface text-fg p-3.5 font-mono text-xs leading-relaxed whitespace-pre">{{
+            activeOutputTab === 'install'
+              ? onboardInstallSnippet
+              : activeOutputTab === 'args'
+                ? onboardArgsSnippet
+                : onboardEnvSnippet
+          }}</pre>
           <p v-if="!(tempToken || '').trim()" class="text-[11px] text-fg-muted">
-            粘贴后请将 <code class="px-1 py-0.5 rounded bg-hover font-mono text-fg">&lt;YOUR_MASTER_OR_WORKER_TOKEN&gt;</code> 替换为实际 Worker Token。
+            粘贴后请将 <code class="px-1 py-0.5 rounded bg-hover font-mono text-fg">&lt;YOUR_WORKER_TOKEN&gt;</code> 替换为实际 Worker Token。
           </p>
         </div>
         </div>

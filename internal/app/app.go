@@ -27,7 +27,6 @@ type AuthMode string
 
 const (
 	AuthModeCookie AuthMode = "cookie"
-	AuthModeBearer AuthMode = "bearer"
 	AuthModeDual   AuthMode = "dual"
 )
 
@@ -38,7 +37,6 @@ type Options struct {
 	ListenAddr            string
 	AuthMode              AuthMode
 	DesktopToken          string
-	AdminToken            string
 	WorkerToken           string
 	AdminPassword         string
 	CookieSecret          string
@@ -58,7 +56,7 @@ type Options struct {
 	Logger                *log.Logger
 }
 
-// App defines the decoupled application lifecycle for CLI/systemd and future MyGo/WebView desktop wrappers.
+// App defines the decoupled application lifecycle for CLI/systemd and MyGo/WebView desktop wrappers.
 type App interface {
 	Start(ctx context.Context) error
 	Addr() net.Addr
@@ -81,7 +79,6 @@ type MasterApp struct {
 	listener net.Listener
 	server   *http.Server
 	serveErr chan error
-	runCtx   context.Context
 	cancel   context.CancelFunc
 }
 
@@ -95,12 +92,6 @@ func New(opts Options) *MasterApp {
 	}
 	if opts.AuthMode == "" {
 		opts.AuthMode = AuthModeCookie
-	}
-	if strings.TrimSpace(opts.AdminToken) == "" {
-		opts.AdminToken = "dev-master-token"
-	}
-	if strings.TrimSpace(opts.WorkerToken) == "" {
-		opts.WorkerToken = opts.AdminToken
 	}
 	if opts.Logger == nil {
 		opts.Logger = log.Default()
@@ -156,10 +147,26 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		return fmt.Errorf("ensure cookie secret: %w", err)
 	}
 
+	effectiveWorkerToken := strings.TrimSpace(a.opts.WorkerToken)
+	if effectiveWorkerToken == "" {
+		wt, err := authSvc.EnsureWorkerToken(ctx)
+		if err != nil {
+			_ = database.Close()
+			a.mu.Unlock()
+			return fmt.Errorf("ensure worker token: %w", err)
+		}
+		effectiveWorkerToken = wt
+	}
+
+	if !authSvc.HasDesktopToken() {
+		if hasPw, err := authSvc.HasEffectivePassword(ctx); err == nil && !hasPw {
+			a.opts.Logger.Printf(`未检测到管理员密码，请先执行 "mihub-master init" 初始化，或设置 ADMIN_PASSWORD 环境变量`)
+		}
+	}
+
 	master, err := agent.NewMasterServerWithDB(
 		database,
-		a.opts.AdminToken,
-		a.opts.WorkerToken,
+		effectiveWorkerToken,
 		a.opts.ProbeCoreBin,
 		a.opts.DataDir,
 	)
@@ -238,7 +245,6 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	a.router = router
 	a.listener = ln
 	a.server = srv
-	a.runCtx = runCtx
 	a.cancel = cancel
 	a.started = true
 	a.mu.Unlock()
@@ -277,13 +283,6 @@ func (a *MasterApp) BaseURL() string {
 	return "http://" + addr.String()
 }
 
-// DB exposes the underlying SQLite database manager.
-func (a *MasterApp) DB() *db.DB {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.database
-}
-
 // AuthService exposes the auth service (useful for tests or desktop initialization).
 func (a *MasterApp) AuthService() *auth.Service {
 	a.mu.Lock()
@@ -303,13 +302,6 @@ func (a *MasterApp) BackupService() *backup.Service {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.backup
-}
-
-// CronScheduler exposes the in-process cron scheduler (useful for tests).
-func (a *MasterApp) CronScheduler() *cron.Scheduler {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.cron
 }
 
 // Shutdown gracefully stops HTTP serving, background watchers, flushes telemetry, and checkpoints SQLite.

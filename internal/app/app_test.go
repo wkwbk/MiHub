@@ -29,9 +29,6 @@ func startTestApp(t *testing.T, opts app.Options) *app.MasterApp {
 	if opts.AdminPassword == "" {
 		opts.AdminPassword = "test-admin-password"
 	}
-	if opts.AdminToken == "" {
-		opts.AdminToken = "test-master-token"
-	}
 	if opts.WorkerToken == "" {
 		opts.WorkerToken = "test-worker-token"
 	}

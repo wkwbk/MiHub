@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { Activity, Bell, Download, Globe, Globe2, Layers, Loader2, MoreHorizontal, Network, RefreshCw, Route, Server, Settings, Upload, Users } from '@lucide/vue';
+import { Activity, Bell, Download, Globe, Globe2, Layers, Loader2, MoreHorizontal, Network, RefreshCw, Route, Server, Upload, Users } from '@lucide/vue';
 import { request } from '@/lib/http.js';
 import {
   Dialog,
@@ -63,7 +63,7 @@ import type {
 
 const toastStore = useToastStore();
 const endpoint = ref('http://127.0.0.1:18080');
-const token = ref('');
+const workerToken = ref('');
 const hasToken = ref(false);
 const loadingData = ref(false);
 
@@ -98,7 +98,6 @@ const mainTabs = computed(() => [
 
 // Modals & control state
 const masterOpsRef = ref<InstanceType<typeof MasterOpsModals> | null>(null);
-const masterConfigModalOpen = ref(false);
 const diagnosticsModalOpen = ref(false);
 const onboardModalOpen = ref(false);
 const inboundModalOpen = ref(false);
@@ -156,7 +155,6 @@ let silentRefreshInFlight = false;
 
 const anyModalOpen = computed(
   () =>
-    masterConfigModalOpen.value ||
     diagnosticsModalOpen.value ||
     onboardModalOpen.value ||
     inboundModalOpen.value ||
@@ -195,12 +193,9 @@ async function loadConfig() {
     if (res.config) {
       if (res.config.endpoint) endpoint.value = res.config.endpoint;
       hasToken.value = res.config.hasToken;
-      if (!res.config.endpoint) masterConfigModalOpen.value = true;
-    } else {
-      masterConfigModalOpen.value = true;
+      if (res.config.workerToken) workerToken.value = res.config.workerToken;
     }
   } catch (err) {
-    masterConfigModalOpen.value = true;
     setFlash(err instanceof Error ? err.message : String(err), true);
   }
 }
@@ -617,7 +612,7 @@ onUnmounted(() => {
           <template v-if="health?.success">
             Master v{{ health.version }} · {{ health.workersOnline ?? onlineWorkers.length }}/{{ health.workersTotal ?? workers.length }} 在线
           </template>
-          <template v-else>{{ endpoint ? 'Master 未连接' : 'Master 未配置' }}</template>
+          <template v-else>Master 未就绪</template>
         </span>
         <Tooltip v-if="health?.success">
           <TooltipTrigger as-child>
@@ -637,7 +632,6 @@ onUnmounted(() => {
         <button
           type="button"
           class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
-          :disabled="!endpoint"
           @click="openCloudflareModal('dns')"
         >
           <Globe class="h-3.5 w-3.5" /> 域名与证书
@@ -700,24 +694,20 @@ onUnmounted(() => {
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent class="w-44">
-            <DropdownMenuItem @select="masterConfigModalOpen = true">
-              <Settings class="h-3.5 w-3.5 shrink-0" />
-              Master 连接设置
-            </DropdownMenuItem>
-            <DropdownMenuItem :disabled="!endpoint" @select="notifyModalOpen = true">
+            <DropdownMenuItem @select="notifyModalOpen = true">
               <Bell class="h-3.5 w-3.5 shrink-0" />
               告警通知设置
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
-              :disabled="masterOpsRef?.exportingState || !endpoint"
+              :disabled="masterOpsRef?.exportingState"
               @select="masterOpsRef?.exportMasterState()"
             >
               <Download class="h-3.5 w-3.5 shrink-0" />
               {{ masterOpsRef?.exportingState ? '导出中...' : '导出状态备份' }}
             </DropdownMenuItem>
             <DropdownMenuItem
-              :disabled="masterOpsRef?.importingState || !endpoint"
+              :disabled="masterOpsRef?.importingState"
               @select="masterOpsRef?.triggerImport()"
             >
               <Upload class="h-3.5 w-3.5 shrink-0" />
@@ -728,17 +718,6 @@ onUnmounted(() => {
       </div>
     </div>
     </TooltipProvider>
-
-    <div v-if="!endpoint" class="callout-warning flex flex-wrap items-center justify-between gap-2">
-      <span>尚未配置 Master Agent 连接地址与认证 Token，请先完成连接配置。</span>
-      <button
-        type="button"
-        class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
-        @click="masterConfigModalOpen = true"
-      >
-        立即配置连接
-      </button>
-    </div>
 
     <!-- Top-Level 6-Domain Decoupled Workspace Switcher -->
     <Tabs v-model="activeMainTab">
@@ -767,7 +746,7 @@ onUnmounted(() => {
 
       <main class="flex-1 min-w-0 w-full space-y-4">
         <div v-if="!selectedWorker" class="rounded-md border border-line bg-surface p-8 text-center text-xs text-fg-muted">
-          请先连接 Master Agent 并在主机上启动 <code class="px-1 py-0.5 rounded bg-hover">worker-agent</code>。
+          尚未发现已接入节点，请点击左侧「接入主机」并在目标主机上启动 <code class="px-1 py-0.5 rounded bg-hover">mihub-worker</code>。
         </div>
 
         <template v-else>
@@ -887,17 +866,12 @@ onUnmounted(() => {
     <BalancerEditorModal v-model:show="balancerModalOpen" :editing-balancer="editingBalancer" :workers="workers" :global-outbounds="globalOutbounds" :hide-ip="hidePublicIp" @saved="handleBalancerSaved" @flash="setFlash" />
     <CloudflareDnsModal v-model:show="cloudflareModalOpen" :workers="workers" :hide-ip="hidePublicIp" :initial-tab="cloudflareModalTab" @refresh-workers="refreshAll" @flash="setFlash" />
     <DiagnosticsModal v-model:show="diagnosticsModalOpen" :inbounds="inbounds" :default-probe-core="health?.probeCore" @flash="setFlash" />
-    <OnboardHostModal v-model:show="onboardModalOpen" :endpoint="endpoint" :has-token="hasToken" :temp-token="token" @flash="setFlash" />
+    <OnboardHostModal v-model:show="onboardModalOpen" :endpoint="endpoint" :has-token="hasToken" :temp-token="workerToken" @flash="setFlash" />
     <WorkerLogsModal v-model:logs-show="logsModalOpen" v-model:upgrade-show="upgradeModalOpen" :logs-worker="logsModalWorker" :upgrade-worker="upgradeTargetWorker" :command-busy="Boolean(commandBusyWorker)" @confirm-upgrade="(wk, action, proxy, useMaster) => sendWorkerCommand(wk, action, proxy, useMaster)" @flash="setFlash" />
     <NetDiagModal v-model:show="netdiagModalOpen" :worker="netdiagTargetWorker" @flash="setFlash" />
     <NotifySettingsModal v-model:show="notifyModalOpen" @flash="setFlash" />
     <MasterOpsModals
       ref="masterOpsRef"
-      v-model:config-show="masterConfigModalOpen"
-      v-model:endpoint="endpoint"
-      v-model:token="token"
-      v-model:has-token="hasToken"
-      v-model:health="health"
       v-model:preview-show="configPreviewModalOpen"
       :preview-worker="configPreviewWorker"
       @refresh="refreshAll"
@@ -920,7 +894,7 @@ onUnmounted(() => {
               吗？
             </p>
             <div class="callout-danger">
-              此操作将同时清理 Master Agent 中该主机的 {{ deleteTargetWorker?.inboundsCount ?? 0 }} 条入站、出站/路由规则，以及 D1 中同步的 <code class="px-1 py-0.5 rounded bg-hover">agent:*</code> 节点，且不可撤销。
+              此操作将同时清理 Master Agent 中该主机的 {{ deleteTargetWorker?.inboundsCount ?? 0 }} 条入站、出站/路由规则，以及数据库中同步的 <code class="px-1 py-0.5 rounded bg-hover">agent:*</code> 节点，且不可撤销。
             </div>
           </div>
         </div>

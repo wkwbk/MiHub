@@ -432,7 +432,7 @@ var clashProxyTopKeyOrder = []string{
 }
 
 // ClashProxyToOrderedMap converts a Clash proxy map[string]any into an OrderedMap
-// matching ir-to-clash.ts insertion order, including nested transport/reality/xhttp sub-maps.
+// preserving deterministic key insertion order for nested transport/reality/xhttp sub-maps.
 func ClashProxyToOrderedMap(p map[string]any) *OrderedMap {
 	om := projectMapByKeyOrder(p, clashProxyTopKeyOrder)
 	if ws, ok := om.Get("ws-opts"); ok {

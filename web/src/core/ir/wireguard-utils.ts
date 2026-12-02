@@ -2,7 +2,7 @@
  * WireGuard 与 Mihomo uTLS 指纹共享规范化工具
  */
 
-export const VALID_MIHOMO_CLIENT_FINGERPRINTS = new Set([
+const VALID_MIHOMO_CLIENT_FINGERPRINTS = new Set([
   'chrome',
   'firefox',
   'safari',
@@ -74,7 +74,7 @@ export function resolveNodeIRWireguardAddresses(pp: Record<string, unknown> | un
 /**
  * 去除地址末尾的 CIDR 前缀与 IPv6 方括号（先去 `/prefix`，再去 `[ ]`）
  */
-export function stripAddressCidrAndBrackets(addr: string): string {
+function stripAddressCidrAndBrackets(addr: string): string {
   return String(addr || '')
     .trim()
     .replace(/\/\d+$/, '')
@@ -99,36 +99,6 @@ export function extractWireguardBareIpPair(addresses: readonly string[]): { ipv4
   }
 
   return { ipv4, ipv6 };
-}
-
-/**
- * 为 Sing-Box `local_address` 提取标准 CIDR 地址数组；裸 IP 会自动补全 `/32` 或 `/128`
- */
-export function extractWireguardCidrAddresses(addresses: readonly string[]): string[] {
-  const result: string[] = [];
-  const seen = new Set<string>();
-
-  for (const raw of addresses) {
-    const trimmed = String(raw || '').trim();
-    if (!trimmed) continue;
-
-    const cidrMatch = trimmed.match(/^\[?([^\]]+)\]?(\/\d+)$/);
-    let normalized: string;
-    if (cidrMatch) {
-      normalized = `${cidrMatch[1].trim()}${cidrMatch[2]}`;
-    } else {
-      const bare = trimmed.replace(/^\[|\]$/g, '').trim();
-      if (!bare) continue;
-      normalized = bare.includes(':') ? `${bare}/128` : `${bare}/32`;
-    }
-
-    if (!seen.has(normalized)) {
-      seen.add(normalized);
-      result.push(normalized);
-    }
-  }
-
-  return result;
 }
 
 /**

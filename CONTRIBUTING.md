@@ -23,9 +23,8 @@
 ## 3. 发布流程
 
 1. 先通过 PR 将变更合入 `main` 并确认 CI 全绿。
-2. 在 `main` 上推送语义化 tag 触发自动 Release：
-   - 主项目：`vX.Y.Z`（由 `.github/workflows/release.yml` 处理）
-   - Agent 模块：`agent-vX.Y.Z`（由 `.github/workflows/release-agents.yml` 处理）
+2. 在 `main` 上推送语义化 tag 触发自动 Release（统一构建 `mihub-master` 与 `mihub-worker`）：
+   - Tag 格式：`vX.Y.Z`（由 `.github/workflows/release.yml` 处理）
 
 ## 4. CI 与提交习惯
 
@@ -34,9 +33,11 @@
 - 提 PR 前建议在本地执行基础校验：
 
 ```bash
-pnpm exec oxlint --deny-warnings
-pnpm run typecheck
-pnpm test
+CGO_ENABLED=0 go vet ./...
+CGO_ENABLED=0 go test -count=1 ./...
+pnpm --dir web typecheck
+pnpm --dir web lint
+pnpm --dir web test
 ```
 
-更多测试架构、MemoryD1 单元测试与模块扩展指南，请参考 [docs/architecture/testing-and-contributing.md](docs/architecture/testing-and-contributing.md)。
+更多后端/前端测试架构与模块扩展指南，请参考 [docs/architecture/testing-and-contributing.md](docs/architecture/testing-and-contributing.md)。

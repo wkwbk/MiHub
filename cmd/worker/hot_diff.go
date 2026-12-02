@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"reflect"
 	"strings"
 	"time"
@@ -225,8 +224,4 @@ func (s *XraySupervisor) applyHotDiffLocked(binPath string, ops []XrayClientDiff
 		}
 	}
 	return nil
-}
-
-func execLookPathOrSelf(bin string) (string, error) {
-	return exec.LookPath(bin)
 }

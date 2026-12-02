@@ -122,7 +122,7 @@ func VerifyTotpCodeAt(secret, code string, timestampMs int64, window int, stepSe
 	return false
 }
 
-// BuildOtpAuthURI builds an otpauth://totp/ URI matching TS buildOtpAuthUri.
+// BuildOtpAuthURI builds a standard otpauth://totp/ provisioning URI.
 func BuildOtpAuthURI(secret, issuer, account string) string {
 	if issuer == "" {
 		issuer = "MiHub"
@@ -174,7 +174,7 @@ func NormalizeRecoveryCode(code string) string {
 	return sb.String()
 }
 
-// HashRecoveryCode hashes a recovery code identically to TS hashRecoveryCode.
+// HashRecoveryCode normalizes and hashes a backup recovery code with SHA-256.
 func HashRecoveryCode(code string) string {
 	normalized := NormalizeRecoveryCode(code)
 	sum := sha256.Sum256([]byte(recoveryCodePrefix + normalized))

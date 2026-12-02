@@ -25,15 +25,16 @@ const (
 )
 
 // ErrAdminPasswordMissing indicates neither SQLite passwordHash nor ADMIN_PASSWORD is configured.
-var ErrAdminPasswordMissing = errors.New("未设置管理员密码：请通过 ADMIN_PASSWORD 环境变量或面板引导配置密码")
+var ErrAdminPasswordMissing = errors.New(`未检测到管理员密码，请先执行 "mihub-master init" 初始化，或设置 ADMIN_PASSWORD 环境变量`)
 
 // StoredAuthConfig represents the settings['auth'] JSON document in SQLite.
 type StoredAuthConfig struct {
 	PasswordHash string `json:"passwordHash,omitempty"`
 	CookieSecret string `json:"cookieSecret,omitempty"`
+	WorkerToken  string `json:"workerToken,omitempty"`
 }
 
-// NormalizeSecret matches the TS normalizeSecret helper (strips BOM, zero-width chars, whitespace, outer quotes).
+// NormalizeSecret trims whitespace, strips BOM/zero-width characters, and unwraps matching outer quotes.
 func NormalizeSecret(raw string) string {
 	s := strings.ReplaceAll(raw, "\uFEFF", "")
 	s = strings.ReplaceAll(s, "\u200B", "")
@@ -187,6 +188,78 @@ func (s *Service) SetAdminPasswordHash(ctx context.Context, plaintext string) er
 		return err
 	}
 	cfg.PasswordHash = hash
+	return s.saveStoredAuth(ctx, cfg)
+}
+
+// GetStoredAuth loads settings['auth'] from SQLite.
+func (s *Service) GetStoredAuth(ctx context.Context) (StoredAuthConfig, error) {
+	return s.loadStoredAuth(ctx)
+}
+
+// HasStoredPassword reports whether an Argon2id password hash is persisted in SQLite.
+func (s *Service) HasStoredPassword(ctx context.Context) (bool, error) {
+	cfg, err := s.loadStoredAuth(ctx)
+	if err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(cfg.PasswordHash) != "", nil
+}
+
+// HasEffectivePassword reports whether either a SQLite password hash or ADMIN_PASSWORD env var is configured.
+func (s *Service) HasEffectivePassword(ctx context.Context) (bool, error) {
+	hasStored, err := s.HasStoredPassword(ctx)
+	if err != nil {
+		return false, err
+	}
+	if hasStored {
+		return true, nil
+	}
+	return NormalizeSecret(s.envAdminPassword) != "", nil
+}
+
+// EnsureWorkerToken returns the persisted Worker token in settings['auth'], or generates and persists a random 32-byte hex token.
+func (s *Service) EnsureWorkerToken(ctx context.Context) (string, error) {
+	cfg, err := s.loadStoredAuth(ctx)
+	if err != nil {
+		return "", err
+	}
+	if existing := strings.TrimSpace(cfg.WorkerToken); existing != "" {
+		return existing, nil
+	}
+	generated, err := GenerateRandomHex(32)
+	if err != nil {
+		return "", fmt.Errorf("generate worker token: %w", err)
+	}
+	cfg.WorkerToken = generated
+	if err := s.saveStoredAuth(ctx, cfg); err != nil {
+		return "", err
+	}
+	return generated, nil
+}
+
+// UpdatePasswordAndRotateCookieSecret validates and hashes newPlaintext, rotates COOKIE_SECRET to revoke existing sessions, and preserves WorkerToken.
+func (s *Service) UpdatePasswordAndRotateCookieSecret(ctx context.Context, newPlaintext string) error {
+	normalized := NormalizeSecret(newPlaintext)
+	if len(normalized) < 8 {
+		return fmt.Errorf("新密码长度至少为 8 位")
+	}
+	if len(normalized) > 128 {
+		return fmt.Errorf("新密码长度不能超过 128 位")
+	}
+	hash, err := HashPasswordArgon2id(normalized)
+	if err != nil {
+		return err
+	}
+	newSecret, err := GenerateRandomHex(32)
+	if err != nil {
+		return fmt.Errorf("rotate cookie secret: %w", err)
+	}
+	cfg, err := s.loadStoredAuth(ctx)
+	if err != nil {
+		return err
+	}
+	cfg.PasswordHash = hash
+	cfg.CookieSecret = newSecret
 	return s.saveStoredAuth(ctx, cfg)
 }
 

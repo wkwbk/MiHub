@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
@@ -34,9 +34,8 @@ func randomUUID() string {
 }
 
 func randomHex(numBytes int) string {
-	b := make([]byte, numBytes)
-	_, _ = rand.Read(b)
-	return hex.EncodeToString(b)
+	s, _ := auth.GenerateRandomHex(numBytes)
+	return s
 }
 
 func readJSONAnyWithLimit(w http.ResponseWriter, r *http.Request, maxBytes int64) (any, error) {

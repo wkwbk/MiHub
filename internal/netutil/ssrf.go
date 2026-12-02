@@ -43,7 +43,6 @@ type FetchOptions struct {
 	Validator          URLValidator
 	Timeout            time.Duration
 	MaxRedirects       int
-	MaxBodyBytes       int64
 	InsecureSkipVerify bool
 	// AllowPrivateForTest disables SSRF private/loopback IP blocking strictly inside local unit tests.
 	AllowPrivateForTest bool
@@ -299,21 +298,4 @@ func isRedirectStatus(code int) bool {
 		code == http.StatusSeeOther ||
 		code == http.StatusTemporaryRedirect ||
 		code == http.StatusPermanentRedirect
-}
-
-// RedactURL strips credentials and masks sensitive query values for safe logging.
-func RedactURL(raw string) string {
-	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil {
-		return "[invalid-url]"
-	}
-	u.User = nil
-	if u.RawQuery != "" {
-		q := u.Query()
-		for k := range q {
-			q.Set(k, "***")
-		}
-		u.RawQuery = q.Encode()
-	}
-	return u.String()
 }

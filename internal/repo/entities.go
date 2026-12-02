@@ -13,7 +13,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"unicode"
 )
 
 var (
@@ -39,7 +38,7 @@ var (
 		"settings": {}, "login": {}, "groups": {}, "nodes": {}, "subscriptions": {},
 		"dashboard": {}, "api": {}, "explore": {}, "sub": {}, "cron": {},
 		"assets": {}, "@vite": {}, "public": {}, "profile": {}, "offline": {},
-		"logout": {}, "auth_debug": {}, "auth_check": {}, "data": {}, "clients": {},
+		"logout": {}, "data": {}, "clients": {},
 		"system": {}, "github": {}, "telegram": {}, "test_notification": {},
 		"mihub": {}, "node_count": {}, "fetch_external_url": {},
 		"batch_update_nodes": {}, "subscription_nodes": {}, "debug_subscription": {}, "preview": {},
@@ -49,7 +48,7 @@ var (
 	}
 )
 
-// BuildSubscriptionNodeCacheKey returns the D1/SQLite cache key for a single subscription's parsed nodes.
+// BuildSubscriptionNodeCacheKey returns the SQLite cache key for a single subscription's parsed nodes.
 func BuildSubscriptionNodeCacheKey(subID string) string {
 	return "node_cache_subscription_" + url.QueryEscape(strings.TrimSpace(subID))
 }
@@ -192,12 +191,12 @@ func IsExplicitManualHTTPProxyURL(rawURL string) bool {
 		hasOnlyHTTPProxyQueryParams(parsed.RawQuery)
 }
 
-// IsValidRemoteSubscriptionURL mirrors MiHub core isValidRemoteSubscriptionUrl.
+// IsValidRemoteSubscriptionURL reports whether rawURL is a valid remote subscription endpoint (excluding HTTP proxy nodes).
 func IsValidRemoteSubscriptionURL(rawURL string) bool {
 	return IsValidHTTPURL(rawURL) && !IsHTTPProxyNodeURL(rawURL)
 }
 
-// IsValidManualNodeURL mirrors MiHub core isValidManualNodeUrl.
+// IsValidManualNodeURL reports whether rawURL uses a supported node share scheme or explicit HTTP proxy node format.
 func IsValidManualNodeURL(rawURL string) bool {
 	trimmed := strings.TrimSpace(rawURL)
 	if trimmed == "" {
@@ -209,7 +208,7 @@ func IsValidManualNodeURL(rawURL string) bool {
 	return nodeProtocolRegex.MatchString(trimmed)
 }
 
-// IsManualNodeRecord routes an item between `nodes` and `subscriptions` tables (mirroring D1 isManualNodeRecord).
+// IsManualNodeRecord determines whether an entity belongs in the `nodes` table instead of `subscriptions`.
 func IsManualNodeRecord(item map[string]any) bool {
 	if item == nil {
 		return false
@@ -229,7 +228,7 @@ func IsManualNodeRecord(item map[string]any) bool {
 	return IsHTTPProxyNodeURL(trimmed)
 }
 
-// IsRemoteSubscriptionRecord mirrors isRemoteSubscriptionItem.
+// IsRemoteSubscriptionRecord reports whether item represents a remote HTTP/HTTPS subscription.
 func IsRemoteSubscriptionRecord(item map[string]any) bool {
 	if item == nil {
 		return false
@@ -405,7 +404,7 @@ func NormalizeConfigVersion(vals ...any) int64 {
 	return 1
 }
 
-// HydrateEntity parses stored JSON data, guarantees id and configVersion (>=1), and removes legacy version.
+// HydrateEntity parses stored JSON data and ensures id and configVersion (>=1) are set.
 func HydrateEntity(id, rawJSON string, cfgVer sql.NullInt64) (map[string]any, error) {
 	item := make(map[string]any)
 	if err := json.Unmarshal([]byte(rawJSON), &item); err != nil {
@@ -587,26 +586,6 @@ type NodeLatencyUpdate struct {
 	Status       string
 	LatencyMode  string
 	LastTestedAt string
-}
-
-// ListSubscriptions returns only items from the `subscriptions` table ordered by sortIndex.
-func (r *DataRepo) ListSubscriptions(ctx context.Context) ([]map[string]any, error) {
-	items, err := r.readEntityTable(ctx, "subscriptions")
-	if err != nil {
-		return nil, err
-	}
-	SortItemsBySortIndex(items)
-	return items, nil
-}
-
-// ListManualNodes returns only items from the `nodes` table ordered by sortIndex.
-func (r *DataRepo) ListManualNodes(ctx context.Context) ([]map[string]any, error) {
-	items, err := r.readEntityTable(ctx, "nodes")
-	if err != nil {
-		return nil, err
-	}
-	SortItemsBySortIndex(items)
-	return items, nil
 }
 
 // ListRemoteSubscriptions returns merged resources filtered by IsRemoteSubscriptionRecord, sorted by sortIndex.
@@ -1196,16 +1175,4 @@ func (r *DataRepo) pruneProfileRefs(ctx context.Context, deletedIDs []string, fi
 		}
 	}
 	return updated, nil
-}
-
-// IsControlFreePrintable reports whether r has control runes removed cleanly (used when sanitizing user fields).
-func StripControlRunes(s string, keepTab bool) string {
-	var b strings.Builder
-	for _, r := range s {
-		if r == 127 || (unicode.IsControl(r) && !(keepTab && r == '\t')) {
-			continue
-		}
-		b.WriteRune(r)
-	}
-	return b.String()
 }

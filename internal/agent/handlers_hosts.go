@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -201,7 +202,7 @@ func (s *MasterServer) matchingHostsForInboundLocked(inboundID string) []protoco
 		if h == nil || !h.Enabled {
 			continue
 		}
-		if containsString(h.InboundIDs, inboundID) {
+		if slices.Contains(h.InboundIDs, inboundID) {
 			out = append(out, *h)
 		}
 	}

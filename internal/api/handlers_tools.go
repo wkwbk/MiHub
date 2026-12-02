@@ -26,7 +26,6 @@ import (
 
 var (
 	ghRepoPattern   = regexp.MustCompile(`^[\w\-.]+\/[\w\-.]+$`)
-	ghTagRedirectRe = regexp.MustCompile(`/releases/tag/([^/?#]+)`)
 	htmlTitleRe     = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
 	appIDPattern    = regexp.MustCompile(`^\d+$`)
 	countryPattern  = regexp.MustCompile(`^[A-Za-z]{2}$`)
@@ -166,7 +165,6 @@ func (rt *Router) handlePublicPreview(w http.ResponseWriter, r *http.Request) {
 	if rt.cache != nil {
 		var cached map[string]any
 		if foundCache, err := rt.cache.GetJSON(r.Context(), cacheKey, &cached); err == nil && foundCache && cached != nil {
-			w.Header().Set("X-MiHub-Edge-Cache", "HIT")
 			writeJSON(w, http.StatusOK, cached)
 			return
 		}
@@ -184,7 +182,6 @@ func (rt *Router) handlePublicPreview(w http.ResponseWriter, r *http.Request) {
 		expMs := time.Now().Add(60 * time.Second).UnixMilli()
 		_ = rt.cache.PutJSON(r.Context(), cacheKey, respPayload, &expMs)
 	}
-	w.Header().Set("X-MiHub-Edge-Cache", "MISS")
 	writeJSON(w, http.StatusOK, respPayload)
 }
 
@@ -1124,49 +1121,6 @@ func (rt *Router) handleShortlinkCreate(w http.ResponseWriter, r *http.Request) 
 		"url":            targetURL,
 		"savedToProfile": savedToProfile,
 	})
-}
-
-// Env-gated diagnostics: /api/auth_debug and /api/auth_check
-func isAuthDiagnosticsEnabled() bool {
-	return strings.EqualFold(strings.TrimSpace(os.Getenv("ENABLE_AUTH_DIAGNOSTICS")), "true")
-}
-
-func (rt *Router) handleAuthDebug(w http.ResponseWriter, r *http.Request) {
-	if !isAuthDiagnosticsEnabled() {
-		writeStandardError(w, http.StatusNotFound, "Not Found", "INTERNAL_ERROR")
-		return
-	}
-	authRes := rt.auth.AuthenticateRequest(r.Context(), r)
-	writeJSON(w, http.StatusOK, map[string]any{
-		"success": true,
-		"auth": map[string]any{
-			"authenticated": authRes.Authenticated,
-			"method":        authRes.Method,
-		},
-	})
-}
-
-func (rt *Router) handleAuthCheck(w http.ResponseWriter, r *http.Request) {
-	if !isAuthDiagnosticsEnabled() {
-		writeStandardError(w, http.StatusNotFound, "Not Found", "INTERNAL_ERROR")
-		return
-	}
-	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "Method Not Allowed")
-		return
-	}
-	body, err := readJSONWithLimit(w, r, maxAuthBodyBytes)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid JSON")
-		return
-	}
-	matched, verifyErr := rt.auth.VerifyAdminPassword(r.Context(), strVal(body, "password"))
-	ok := verifyErr == nil && matched
-	status := http.StatusOK
-	if !ok {
-		status = http.StatusBadRequest
-	}
-	writeJSON(w, status, map[string]any{"success": ok, "matched": ok})
 }
 
 // =========================================================================

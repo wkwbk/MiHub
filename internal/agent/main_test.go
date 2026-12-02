@@ -21,7 +21,7 @@ import (
 
 func TestLoadStatePersistsAndRestoresInbounds(t *testing.T) {
 	dir := t.TempDir()
-	srv1, err := NewMasterServer("tok", "tok", "", dir)
+	srv1, err := NewMasterServer("tok", "", dir)
 	if err != nil {
 		t.Fatalf("NewMasterServer 1 failed: %v", err)
 	}
@@ -77,7 +77,7 @@ func TestLoadStatePersistsAndRestoresInbounds(t *testing.T) {
 	}
 
 	// Reload from disk in a fresh MasterServer instance
-	srv2, err := NewMasterServer("tok", "tok", "", dir)
+	srv2, err := NewMasterServer("tok", "", dir)
 	if err != nil {
 		t.Fatalf("NewMasterServer 2 failed: %v", err)
 	}
@@ -97,7 +97,7 @@ func TestLoadStatePersistsAndRestoresInbounds(t *testing.T) {
 }
 
 func TestWorkerCommandsLogsAndMetricsFlow(t *testing.T) {
-	srv, err := NewMasterServer("admin-tok", "worker-tok", "", t.TempDir())
+	srv, err := NewMasterServer("worker-tok", "", t.TempDir())
 	if err != nil {
 		t.Fatalf("NewMasterServer failed: %v", err)
 	}
@@ -210,7 +210,7 @@ func TestWorkerCommandsLogsAndMetricsFlow(t *testing.T) {
 }
 
 func TestWorkerCertIssueCommandAndHeartbeat(t *testing.T) {
-	srv, err := NewMasterServer("admin-tok", "worker-tok", "", t.TempDir())
+	srv, err := NewMasterServer("worker-tok", "", t.TempDir())
 	if err != nil {
 		t.Fatalf("NewMasterServer failed: %v", err)
 	}
@@ -279,7 +279,7 @@ func TestWorkerCertIssueCommandAndHeartbeat(t *testing.T) {
 }
 
 func TestCrossWorkerRelayOrchestration(t *testing.T) {
-	srv, err := NewMasterServer("admin-tok", "worker-tok", "", t.TempDir())
+	srv, err := NewMasterServer("worker-tok", "", t.TempDir())
 	if err != nil {
 		t.Fatalf("NewMasterServer failed: %v", err)
 	}
@@ -395,7 +395,7 @@ func TestCrossWorkerRelayOrchestration(t *testing.T) {
 }
 
 func TestDualCoreConfigAndSingboxLifecycle(t *testing.T) {
-	srv, err := NewMasterServer("admin-tok", "worker-tok", "", t.TempDir())
+	srv, err := NewMasterServer("worker-tok", "", t.TempDir())
 	if err != nil {
 		t.Fatalf("NewMasterServer: %v", err)
 	}
@@ -492,7 +492,7 @@ func TestDualCoreConfigAndSingboxLifecycle(t *testing.T) {
 }
 
 func TestToggleConfigPreviewAndStateBackupRestore(t *testing.T) {
-	srv, err := NewMasterServer("admin-tok", "worker-tok", "", t.TempDir())
+	srv, err := NewMasterServer("worker-tok", "", t.TempDir())
 	if err != nil {
 		t.Fatalf("NewMasterServer: %v", err)
 	}
@@ -587,7 +587,7 @@ func TestToggleConfigPreviewAndStateBackupRestore(t *testing.T) {
 		t.Fatalf("export failed: %d %s", expRec.Code, expRec.Body.String())
 	}
 
-	srv2, err := NewMasterServer("admin-tok", "worker-tok", "", t.TempDir())
+	srv2, err := NewMasterServer("worker-tok", "", t.TempDir())
 	if err != nil {
 		t.Fatalf("NewMasterServer 2: %v", err)
 	}
@@ -607,7 +607,7 @@ func TestToggleConfigPreviewAndStateBackupRestore(t *testing.T) {
 
 func TestDeleteWorkerCleansUpStateAndInbounds(t *testing.T) {
 	dir := t.TempDir()
-	srv, err := NewMasterServer("admin-tok", "worker-tok", "", dir)
+	srv, err := NewMasterServer("worker-tok", "", dir)
 	if err != nil {
 		t.Fatalf("NewMasterServer: %v", err)
 	}
@@ -708,7 +708,7 @@ func TestDeleteWorkerCleansUpStateAndInbounds(t *testing.T) {
 	}
 
 	// Reload from disk to verify persistence
-	srvReloaded, err := NewMasterServer("admin-tok", "worker-tok", "", dir)
+	srvReloaded, err := NewMasterServer("worker-tok", "", dir)
 	if err != nil {
 		t.Fatalf("NewMasterServer reload: %v", err)
 	}
@@ -744,7 +744,7 @@ func TestCloudflareConfigIsolationAndCertPush(t *testing.T) {
 	}))
 	defer cfSrv.Close()
 
-	srv, err := NewMasterServer("admin-tok", "worker-tok", "", t.TempDir())
+	srv, err := NewMasterServer("worker-tok", "", t.TempDir())
 	if err != nil {
 		t.Fatalf("NewMasterServer: %v", err)
 	}
@@ -829,7 +829,7 @@ func TestCloudflareConfigIsolationAndCertPush(t *testing.T) {
 }
 
 func TestShareHostPortAndRelaySafetyGuards(t *testing.T) {
-	srv, err := NewMasterServer("admin-tok", "worker-tok", "", t.TempDir())
+	srv, err := NewMasterServer("worker-tok", "", t.TempDir())
 	if err != nil {
 		t.Fatalf("NewMasterServer: %v", err)
 	}
@@ -933,7 +933,7 @@ func TestShareHostPortAndRelaySafetyGuards(t *testing.T) {
 }
 
 func TestSingboxRemoteCommandsAndLogsMetadata(t *testing.T) {
-	srv, err := NewMasterServer("admin-tok", "worker-tok", "", t.TempDir())
+	srv, err := NewMasterServer("worker-tok", "", t.TempDir())
 	if err != nil {
 		t.Fatalf("NewMasterServer: %v", err)
 	}
@@ -981,7 +981,7 @@ func TestSingboxRemoteCommandsAndLogsMetadata(t *testing.T) {
 }
 
 func TestPortConflictMonthlyResetBatchOpsOnlineUsersAndIPStrategy(t *testing.T) {
-	srv, err := NewMasterServer("admin-tok", "worker-tok", "", t.TempDir())
+	srv, err := NewMasterServer("worker-tok", "", t.TempDir())
 	if err != nil {
 		t.Fatalf("NewMasterServer: %v", err)
 	}
@@ -1184,7 +1184,7 @@ func TestPortConflictMonthlyResetBatchOpsOnlineUsersAndIPStrategy(t *testing.T) 
 }
 
 func TestSniMuxAnyTLSPortHoppingGHProxyNotifyAndNetDiag(t *testing.T) {
-	srv, err := NewMasterServer("admin-tok", "worker-tok", "", t.TempDir())
+	srv, err := NewMasterServer("worker-tok", "", t.TempDir())
 	if err != nil {
 		t.Fatalf("NewMasterServer: %v", err)
 	}
@@ -1350,7 +1350,7 @@ func TestSniMuxAnyTLSPortHoppingGHProxyNotifyAndNetDiag(t *testing.T) {
 }
 
 func TestLegacyClientsAutoMigrateAndSharedQuota(t *testing.T) {
-	srv, err := NewMasterServer("admin-tok", "worker-tok", "", t.TempDir())
+	srv, err := NewMasterServer("worker-tok", "", t.TempDir())
 	if err != nil {
 		t.Fatalf("NewMasterServer: %v", err)
 	}
@@ -1413,7 +1413,7 @@ func TestLegacyClientsAutoMigrateAndSharedQuota(t *testing.T) {
 }
 
 func TestGlobalOutboundsRoutingProfilesTemplatesAndAutoGrant(t *testing.T) {
-	srv, err := NewMasterServer("admin-tok", "worker-tok", "", t.TempDir())
+	srv, err := NewMasterServer("worker-tok", "", t.TempDir())
 	if err != nil {
 		t.Fatalf("NewMasterServer: %v", err)
 	}
@@ -1510,7 +1510,7 @@ func TestGlobalOutboundsRoutingProfilesTemplatesAndAutoGrant(t *testing.T) {
 }
 
 func TestDeployInboundTemplateCertValidation(t *testing.T) {
-	srv, err := NewMasterServer("admin-tok", "worker-tok", "", t.TempDir())
+	srv, err := NewMasterServer("worker-tok", "", t.TempDir())
 	if err != nil {
 		t.Fatalf("NewMasterServer: %v", err)
 	}

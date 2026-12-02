@@ -58,27 +58,6 @@ func URLToClashProxy(rawURL string) map[string]any {
 	return NodeIRToClashProxy(ir, ClashProxyOptions{})
 }
 
-// URLsToClashProxies batch-converts URLs into Mihomo/Clash proxy maps.
-func URLsToClashProxies(urls []string, opts BatchParseOptions) []map[string]any {
-	if len(urls) == 0 {
-		return []map[string]any{}
-	}
-	supported := make([]string, 0, len(urls))
-	for _, u := range urls {
-		if u != "" && isSupportedClashURL(u) {
-			supported = append(supported, u)
-		}
-	}
-	irs := ParseURLsToNodeIRs(supported, opts)
-	out := make([]map[string]any, 0, len(irs))
-	for _, ir := range irs {
-		if p := NodeIRToClashProxy(ir, ClashProxyOptions{}); p != nil {
-			out = append(out, p)
-		}
-	}
-	return out
-}
-
 // ConvertClashProxyToURL converts a parsed Clash proxy map into a standard proxy URI.
 func ConvertClashProxyToURL(rawProxy map[string]any) string {
 	validateFalse := false
@@ -573,7 +552,7 @@ func ClashProxyToNodeIR(proxy map[string]any, opts ParseNodeIROptions) *NodeIR {
 	return ir
 }
 
-// NodeIRToClashProxy converts NodeIR to a Mihomo/Clash proxy map matching ir-to-clash in clash-ir.ts.
+// NodeIRToClashProxy converts NodeIR into a Mihomo/Clash proxy map.
 func NodeIRToClashProxy(ir *NodeIR, opts ClashProxyOptions) map[string]any {
 	if ir == nil {
 		return nil
@@ -629,14 +608,14 @@ func NodeIRToClashProxy(ir *NodeIR, opts ClashProxyOptions) map[string]any {
 		proxy["dialer-proxy"] = ir.DialerProxy
 	}
 
-	// Auth fields matching exact presence rules of clash-ir.ts L507-525
+	// Protocol-specific authentication fields
 	if auth.UUID != "" {
 		proxy["uuid"] = auth.UUID
 	}
 	if protocol == "socks5" || protocol == "http" || protocol == "https" || protocol == "naive+https" || protocol == "naive+quic" || protocol == "naive+http" ||
 		protocol == "ss" || protocol == "ssr" || protocol == "trojan" || protocol == "hysteria2" || protocol == "hysteria" || protocol == "tuic" || protocol == "anytls" || protocol == "mierus" {
 		if auth.Password != "" || protocol == "socks5" || protocol == "http" || protocol == "https" || protocol == "naive+https" || protocol == "naive+quic" || protocol == "naive+http" || protocol == "tuic" || protocol == "hysteria2" {
-			// TS emits proxy.password whenever auth.password !== undefined (empty string for socks5/http/etc if set on auth)
+			// Include password key explicitly for protocols that allow empty auth strings
 			proxy["password"] = auth.Password
 		}
 	} else if auth.Password != "" {

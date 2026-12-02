@@ -134,10 +134,7 @@ func TestGoldenClientOutputs(t *testing.T) {
 				actual = res.Content
 
 			case "sortShadowrocketNodeList+base64EncodeUtf8":
-				// Note on golden exporter quirk (confirmed in Phase 2 plan):
-				// scripts/export-golden-fixtures.ts passed raw manualNodes objects instead of
-				// manualProxyKeys(manualNodes) and `{ compact: true }` instead of `{ compactNames: true }`,
-				// so the exported Case 11 fixture has PreferredProxyKeys: nil and CompactNames: false.
+				// Fixture case expects PreferredProxyKeys: nil and CompactNames: false.
 				sorted := SortShadowrocketNodeList(nodeList, nil, false)
 				actual = core.UTF8ToBase64(sorted)
 

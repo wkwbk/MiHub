@@ -31,7 +31,6 @@ func startBatch3App(t *testing.T) *app.MasterApp {
 		ListenAddr:    "127.0.0.1:0",
 		AuthMode:      app.AuthModeDual,
 		DesktopToken:  "test-desktop-token",
-		AdminToken:    "test-master-token",
 		WorkerToken:   "test-worker-token",
 		AdminPassword: "test-admin-password",
 		StaticFS:      staticFS,

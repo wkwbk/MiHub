@@ -60,7 +60,7 @@ func GetBuiltinTemplate(id string) (*BuiltinTemplateEntry, bool) {
 	return &cp, true
 }
 
-// Rule & GeoX URL constants matching templates/builtin-rules-provider.ts verbatim.
+// Rule & GeoX upstream URLs and pinned commit revisions.
 const (
 	RevACL4SSR     = "054771ad40c0b40b5e54d98a5d959fbb911aae91"
 	RevSingGeosite = "e15c5cbcfa72c589fada8dd3de60af9996119f95"

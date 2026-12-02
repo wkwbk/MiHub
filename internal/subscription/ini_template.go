@@ -806,8 +806,7 @@ func ApplySmartModelOptimizations(model *UnifiedTemplateModel) *UnifiedTemplateM
 		var entries []RegionGroupNode
 		for _, p := range model.Proxies {
 			if p != nil && p.Name != "" {
-				// Note: template-processor.ts intentionally passes { name, tag } WITHOUT metadata,
-				// preserving region pattern fallback behavior.
+				// Pass { name, tag } without metadata to preserve region pattern matching.
 				entries = append(entries, RegionGroupNode{Name: p.Name, Tag: p.Name})
 			}
 		}

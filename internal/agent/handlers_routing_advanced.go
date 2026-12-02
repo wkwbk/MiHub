@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -16,7 +17,7 @@ func balancerMatchesWorker(b *protocol.BalancerSpec, workerID string) bool {
 	if b == nil || !b.Enabled {
 		return false
 	}
-	return b.ApplyAllWorkers || containsString(b.WorkerIDs, workerID)
+	return b.ApplyAllWorkers || slices.Contains(b.WorkerIDs, workerID)
 }
 
 func cloneBalancerSpec(b *protocol.BalancerSpec) protocol.BalancerSpec {

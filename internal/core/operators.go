@@ -1,7 +1,6 @@
 package core
 
 import (
-	"fmt"
 	"math"
 	"regexp"
 	"sort"
@@ -14,7 +13,7 @@ import (
 	"golang.org/x/text/language"
 )
 
-// OperatorRule mirrors OperatorRule from packages/core/src/types.ts.
+// OperatorRule configures a single operator step in a node pipeline.
 type OperatorRule struct {
 	ID      string         `json:"id,omitempty"`
 	Type    string         `json:"type"`
@@ -1046,7 +1045,7 @@ func parseSortKeys(raw any) []OperatorSortKey {
 	return out
 }
 
-// RunOperatorChain runs the ordered operator pipeline on nodeURLs matching operator-runner.ts.
+// RunOperatorChain runs the ordered operator pipeline on nodeURLs.
 func RunOperatorChain(nodeURLs []string, operators []OperatorRule, ctx *OperatorContext) []string {
 	if len(operators) == 0 {
 		return nodeURLs
@@ -1276,7 +1275,7 @@ func FilterNodes(nodes []string, rules LegacyRuleSet, include bool) []string {
 	return out
 }
 
-// ApplyFilterRules mirrors legacy-adapter.ts applyFilterRules (--- divider, keep:, proto:, regex).
+// ApplyFilterRules applies line-based filter rules (--- divider, keep:, proto:, regex) to node URLs.
 func ApplyFilterRules(validNodes []string, excludeText string) []string {
 	if strings.TrimSpace(excludeText) == "" {
 		return validNodes
@@ -1724,71 +1723,6 @@ func ApplyNodeTransformPipeline(nodeURLs []string, transformConfig map[string]an
 	return out
 }
 
-// AdaptLegacyTransform bridges legacy NodeTransform config to OperatorRules.
-func AdaptLegacyTransform(config map[string]any) []OperatorRule {
-	if config == nil || config["enabled"] != true {
-		return nil
-	}
-	var ops []OperatorRule
-	trueVal := true
-
-	if f, ok := config["filter"].(map[string]any); ok {
-		hasFilter := false
-		for _, key := range []string{"include", "exclude", "protocols", "regions", "script", "useless"} {
-			if sub, ok := f[key].(map[string]any); ok && sub["enabled"] == true {
-				hasFilter = true
-				break
-			}
-		}
-		if hasFilter {
-			ops = append(ops, OperatorRule{ID: "legacy-filter", Type: "filter", Enabled: &trueVal, Params: f})
-		}
-	}
-	if r, ok := config["rename"].(map[string]any); ok {
-		if rx, ok := r["regex"].(map[string]any); ok && rx["enabled"] == true && len(readAnySlice(rx["rules"])) > 0 {
-			ops = append(ops, OperatorRule{ID: "legacy-rename-regex", Type: "rename", Enabled: &trueVal, Params: map[string]any{"regex": rx}})
-		}
-		if tp, ok := r["template"].(map[string]any); ok && tp["enabled"] == true {
-			tplStr := anyToString(tp["template"])
-			if tplStr == "" {
-				tplStr = "{emoji}{region}-{protocol}-{index}"
-			}
-			offset := firstNonNil(tp["indexStart"], 1)
-			scope := firstNonNil(tp["indexScope"], "region")
-			ops = append(ops, OperatorRule{
-				ID:      "legacy-rename-template",
-				Type:    "rename",
-				Enabled: &trueVal,
-				Params: map[string]any{
-					"template": map[string]any{
-						"enabled":    true,
-						"template":   tplStr,
-						"offset":     offset,
-						"indexScope": scope,
-					},
-				},
-			})
-		}
-		if rs, ok := r["script"].(map[string]any); ok && rs["enabled"] == true && anyToString(rs["expression"]) != "" {
-			ops = append(ops, OperatorRule{
-				ID:      "legacy-rename-script",
-				Type:    "script",
-				Enabled: &trueVal,
-				Params: map[string]any{
-					"dsl": []any{map[string]any{"action": "rename", "template": rs["expression"]}},
-				},
-			})
-		}
-	}
-	if d, ok := config["dedup"].(map[string]any); ok && d["enabled"] == true {
-		ops = append(ops, OperatorRule{ID: "legacy-dedup", Type: "dedup", Enabled: &trueVal, Params: d})
-	}
-	if s, ok := config["sort"].(map[string]any); ok && s["enabled"] == true && len(readAnySlice(s["keys"])) > 0 {
-		ops = append(ops, OperatorRule{ID: "legacy-sort", Type: "sort", Enabled: &trueVal, Params: s})
-	}
-	return ops
-}
-
 func readAnySlice(v any) []any {
 	if arr, ok := v.([]any); ok {
 		return arr
@@ -1809,6 +1743,3 @@ func toStringMap(v any) map[string]string {
 	}
 	return out
 }
-
-// ParseHostPortExported exposes host:port tuple formatting (unused helper keep clean).
-var _ = fmt.Sprintf

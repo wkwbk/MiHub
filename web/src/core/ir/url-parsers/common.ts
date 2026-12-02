@@ -4,36 +4,6 @@
 import type { NodeIREch } from '../../types.js';
 import { base64ToUtf8 } from '../../utils/base64.js';
 
-const VIRTUAL_INFO_NODE_PASSWORD = '00000000-0000-0000-0000-000000000000';
-
-/**
- * 判断节点对象（兼容 NodeIR 与 ClashProxy）是否为订阅流量/到期虚拟提示节点
- */
-export function isVirtualInfoNode(node: unknown): boolean {
-  if (!node || typeof node !== 'object') return false;
-  const n = node as Record<string, unknown>;
-  const auth = n.auth && typeof n.auth === 'object' && !Array.isArray(n.auth)
-    ? (n.auth as Record<string, unknown>)
-    : null;
-
-  const protocol = String(n.protocol || n.type || '').toLowerCase();
-  const server = String(n.server || '')
-    .trim()
-    .toLowerCase();
-  const password = String(auth?.password ?? n.password ?? '').trim();
-  const name = String(n.name || '').trim();
-
-  return (
-    protocol === 'trojan' &&
-    server === '127.0.0.1' &&
-    Number(n.port) === 443 &&
-    password === VIRTUAL_INFO_NODE_PASSWORD &&
-    /(?:流量剩余|到期时间|您的订阅已到期)/.test(name)
-  );
-}
-
-export const isVirtualInfoProxy = isVirtualInfoNode;
-
 /**
  * 解析 URL 查询参数
  */

@@ -8,18 +8,13 @@ import (
 	"sync"
 )
 
-var masterVersion = "0.3.0-beta.7"
+var masterVersion = "1.0.0-dev"
 
-// SetMasterVersion updates the reported Master Agent version string.
+// SetMasterVersion updates the reported Master version string.
 func SetMasterVersion(v string) {
 	if trimmed := strings.TrimSpace(v); trimmed != "" {
 		masterVersion = trimmed
 	}
-}
-
-// MasterVersion returns the current Master Agent version string.
-func MasterVersion() string {
-	return masterVersion
 }
 
 func (s *MasterServer) authMiddleware(expected string, next http.HandlerFunc) http.HandlerFunc {
@@ -120,13 +115,6 @@ func (s *MasterServer) registerPanelHandlers(mux *http.ServeMux, wrap func(http.
 	mux.HandleFunc("/api/v1/certs/", wrap(s.handleMasterCertSubroutes))
 	mux.HandleFunc("/api/v1/notify/config", wrap(s.handleNotifyConfig))
 	mux.HandleFunc("/api/v1/notify/test", wrap(s.handleNotifyTest))
-}
-
-// RegisterPanelRoutes mounts /api/v1/* panel routes protected by adminToken Bearer auth.
-func (s *MasterServer) RegisterPanelRoutes(mux *http.ServeMux) {
-	s.registerPanelHandlers(mux, func(next http.HandlerFunc) http.HandlerFunc {
-		return s.authMiddleware(s.adminToken, next)
-	})
 }
 
 // RegisterWorkerRoutes mounts /api/v1/worker/* routes protected by workerToken Bearer auth.

@@ -21,7 +21,7 @@ MiHub 提供面向访客的公开订阅分发门户（`/` 与 `/explore`），�
 
 ### 1.2 页面区块与资源导航卡片
 
-在开启公开页且使用默认布局时，访客页包含以下可配置模块（对应 `src/components/public/` 与 `src/components/settings/sections/`）：
+在开启公开页且使用默认布局时，访客页包含以下可配置模块（对应 `web/src/components/public/` 与 `web/src/components/settings/sections/`）：
 
 - **Hero 头部与公告栏**：
   - `hero` 配置自定义主标语（`title1`、`title2`）与简介（`description`）；
@@ -61,13 +61,13 @@ MiHub 提供面向访客的公开订阅分发门户（`/` 与 `/explore`），�
 
 ## 2. 访客留言板与短链服务
 
-### 2.1 访客留言板（`guestbook-handler.ts` / `GuestbookManagement`）
+### 2.1 访客留言板（`internal/api/handlers_guestbook_logs.go` / `GuestbookManagement`）
 
 - **配置项**：`guestbook.enabled`（总开关）、`allowAnonymous`（允许匿名留言）、`requireAudit`（开启先审后发）。
 - **审核与展示**：`GET /api/public/guestbook` 仅返回 `isVisible === true` 的留言并按时间倒序展示；管理员可在后台 `GuestbookManagement.vue` 审核、回复与删除留言。
 - **防护与通知**：提交新留言（`POST /api/public/guestbook`）支持接入 Cloudflare Turnstile 校验（`turnstile.enableForGuestbook`），并支持通过 Telegram Bot 向管理员推送新留言提醒。
 
-### 2.2 短链服务集成（`shortlink-handler.ts` / `ShortLinkCard`）
+### 2.2 短链服务集成（`internal/api/handlers_tools.go` / `ShortLinkCard`）
 
 MiHub 支持对接 **Sink** 短链服务，将较长的订阅或分组链接缩短：
 
@@ -80,7 +80,7 @@ MiHub 支持对接 **Sink** 短链服务，将较长的订阅或分组链接缩�
 
 ## 3. 后台安全防护体系
 
-### 3.1 统一访问控制与伪装页（`access-control.ts`）
+### 3.1 统一访问控制与伪装页（`internal/api/page_access.go`）
 
 `evaluatePageAccess` 作为非 API / 非订阅 / 非静态资源页面的单一权限真源，执行以下规则：
 
@@ -100,15 +100,12 @@ MiHub 支持对接 **Sink** 短链服务，将较长的订阅或分组链接缩�
 - **登录防爆破**：`/api/login` 基于 SQLite `cache` 表实施单 IP 失败计数限流——在 15 分钟窗口内连续输错密码达到 **`5` 次**，将触发 `LOGIN_RATE_LIMITED` 锁定 **`15 分钟`**；成功登录后立即清除计数。
 - **HMAC-SHA256 会话签名**：登录 Cookie（`auth_session`）有效期 **30 天**，距到期不足 **7 天** 时在非登录/非静态资源请求响应阶段自动无感续期。
 
-### 3.4 Cloudflare Turnstile 验证与 `DISABLE_LOGIN_TURNSTILE` 紧急救援
+### 3.4 Cloudflare Turnstile、2FA 与应急运维命令
 
-`internal/auth/` 与 `internal/api/handlers_auth.go` 负责解析与向 `challenges.cloudflare.com/turnstile/v0/siteverify` 校验人机令牌：
+`internal/auth/` 与 `internal/api/handlers_auth.go` 负责解析与向 `challenges.cloudflare.com/turnstile/v0/siteverify` 校验人机令牌，并支持 TOTP 双因素认证：
 
 - **密钥优先级**：**后台设置（`settings.turnstile`） > 环境变量**（`TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY`）。
 - **独立开关**：支持分别控制 `enableForGuestbook`（默认开启）与 `enableForLogin`（默认关闭）。
-- **紧急救援开关（`DISABLE_LOGIN_TURNSTILE`）**：
-  - 若在后台错误填写了 Turnstile `siteKey` 或 `secretKey` 导致无法通过登录页验证、管理员被锁在后台之外，只需在进程环境变量（如 `/etc/mihub/master.env`）中添加：
-    ```text
-    DISABLE_LOGIN_TURNSTILE=true
-    ```
-  - 重启 `mihub-master` 后，服务端会立即跳过登录页 Turnstile 校验（`loginDisabledByEnv: true`），登录后台修复密钥后再移除该环境变量并重启即可恢复保护。
+- **紧急救援开关与 CLI 子命令**：
+  - 若因 Turnstile 配置有误无法登录，在 `/etc/mihub/master.env` 中添加 `DISABLE_LOGIN_TURNSTILE=true` 并重启 `mihub-master` 即可跳过登录页 Turnstile 校验。
+  - 若丢失 2FA 设备或忘记密码/隐身登录路径，可在服务器运行 `mihub disable-2fa`（或临时设置 `DISABLE_LOGIN_2FA=true`）、`mihub reset-password` 或 `mihub reset-path`（离线操作 SQLite，无需先登录面板）。

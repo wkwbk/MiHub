@@ -26,7 +26,7 @@ import { useToastStore, type ToastType } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
 import { fetchExternalSubscriptionUrl, isApiError, parseSubscriptionContent } from '@/lib/api.js';
 import { extractErrorMessage, handleError } from '@/utils/error-handler.js';
-import { isValidHttpUrl } from '@/utils/validation-utils.js';
+import { isValidHttpUrlString as isValidHttpUrl } from '@/core/utils/url-validators.js';
 import { generateNodeId } from '@/core/utils/id.js';
 import { readFilesAsText } from '@/utils/import-file.js';
 import { buildAutoTagName } from '@/utils/auto-tag-name.js';

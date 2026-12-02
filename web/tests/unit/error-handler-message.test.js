@@ -9,10 +9,12 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ErrorHandler, extractErrorMessage } from '@/utils/error-handler.js';
-import { messages } from '@/i18n/messages.js';
+import zhCN from '@/i18n/locales/zh-CN.js';
+import enUS from '@/i18n/locales/en-US.js';
 import { setLocale } from '@/i18n/index.js';
 
-const zh = messages['zh-CN'].errors;
+const messages = { 'zh-CN': zhCN, 'en-US': enUS };
+const zh = zhCN.errors;
 const handler = new ErrorHandler();
 
 // happy-dom 的 navigator.language 是 en-US，i18n 单例会据此选英文。
@@ -52,9 +54,9 @@ describe('getUserFriendlyMessage 判定顺序', () => {
     expect(result).toBe(zh.resourceLoad.replace('{fileName}', 'app.js'));
   });
 
-  it('认证 / D1 / 保存失败各自命中', () => {
+  it('认证 / SQLite / 保存失败各自命中', () => {
     expect(friendly('Unauthorized')).toBe(zh.unauthorized);
-    expect(friendly('MIHUB_DB missing')).toBe(zh.d1Missing);
+    expect(friendly('SQLite database not available')).toBe(zh.dbUnavailable);
     expect(friendly('storage full')).toBe(zh.saveFailed);
   });
 

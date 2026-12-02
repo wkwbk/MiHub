@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"log"
 	"os"
 	"os/signal"
@@ -14,14 +15,17 @@ import (
 	"github.com/wkwbk/MiHub/internal/config"
 )
 
-var masterVersion = "0.3.0-beta.7"
+var masterVersion = "1.0.0-dev"
 
 func main() {
+	if len(os.Args) > 1 && isMasterSubcommand(os.Args[1]) {
+		os.Exit(runSubcommand(os.Args[1], os.Args[2:], os.Stdout, os.Stderr, defaultReadPassword))
+	}
+
 	cfg := config.LoadFromEnv()
 
 	listen := flag.String("listen", cfg.ListenAddr, "HTTP listen address")
-	adminToken := flag.String("token", cfg.AdminToken, "Bearer token for MiHub Panel")
-	workerToken := flag.String("worker-token", config.EnvOrDefault("MIHUB_WORKER_TOKEN", ""), "Bearer token for Worker Agents (defaults to --token)")
+	workerToken := flag.String("worker-token", cfg.WorkerToken, "Bearer token for Worker Agents (auto-loaded/generated in SQLite if empty)")
 	probeCoreBin := flag.String("core-bin", cfg.ProbeCoreBin, "Optional path to sing-box or mihomo binary for real multi-protocol probing")
 	dataDir := flag.String("data-dir", cfg.DataDir, "Directory for persisted master state and SQLite DB")
 	certsDir := flag.String("certs-dir", cfg.CertsDir, "Directory for centrally managed ACME DNS-01 certificates")
@@ -29,12 +33,15 @@ func main() {
 	devProxy := flag.String("dev-proxy", cfg.DevProxyURL, "Optional Vite dev server URL for WebUI reverse proxy")
 	authMode := flag.String("auth-mode", cfg.AuthMode, "Admin auth mode: cookie, bearer, or dual")
 	allowPrivateFetch := flag.Bool("allow-private-fetch", cfg.AllowPrivateFetch, "Allow fetching private/loopback upstream subscription URLs (local dev/E2E only)")
+	showVersion := flag.Bool("version", false, "Print version and exit")
 	flag.Parse()
 
-	wToken := strings.TrimSpace(*workerToken)
-	if wToken == "" {
-		wToken = *adminToken
+	if *showVersion {
+		fmt.Println(masterVersion)
+		return
 	}
+
+	wToken := strings.TrimSpace(*workerToken)
 
 	instance := app.New(app.Options{
 		DataDir:               *dataDir,
@@ -42,7 +49,6 @@ func main() {
 		ListenAddr:            *listen,
 		AuthMode:              app.AuthMode(strings.ToLower(strings.TrimSpace(*authMode))),
 		DesktopToken:          cfg.DesktopToken,
-		AdminToken:            *adminToken,
 		WorkerToken:           wToken,
 		AdminPassword:         cfg.AdminPassword,
 		CookieSecret:          cfg.CookieSecret,

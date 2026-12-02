@@ -2,6 +2,7 @@ export interface AgentConfig {
   enabled: boolean;
   endpoint: string;
   hasToken: boolean;
+  workerToken?: string;
 }
 
 export interface HealthInfo {

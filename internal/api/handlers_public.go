@@ -9,16 +9,6 @@ import (
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
-func normalizeLoginPath(raw any) string {
-	s, _ := raw.(string)
-	trimmed := strings.TrimSpace(s)
-	trimmed = strings.Trim(trimmed, "/")
-	if trimmed == "" {
-		return "/login"
-	}
-	return "/" + trimmed
-}
-
 func boolDefaultTrue(m map[string]any, key string) bool {
 	if v, exists := m[key]; exists {
 		if b, ok := v.(bool); ok {
@@ -42,7 +32,7 @@ func (rt *Router) handlePublicConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	configuredLoginPath := normalizeLoginPath(settingsMain["customLoginPath"])
+	configuredLoginPath := auth.NormalizeLoginPath(settingsMain["customLoginPath"])
 	isLoginPath := configuredLoginPath == "/login"
 
 	clientPath := strings.TrimSpace(r.Header.Get("X-MiHub-Path"))

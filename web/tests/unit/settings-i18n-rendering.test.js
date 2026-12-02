@@ -11,6 +11,7 @@ import SystemSettings from '@/components/settings/sections/SystemSettings.vue';
 import { createI18n } from '@/i18n/index.js';
 
 vi.mock('@/lib/http.js', () => ({
+  request: vi.fn(async () => ({ success: true })),
   api: {
     get: vi.fn(async (url) => {
       if (url === '/api/clients') {
@@ -213,7 +214,7 @@ describe('settings page English translations', () => {
     const wrapper = mount(SystemSettings, {
       props: {
         settings: {
-          storageType: 'd1',
+          storageType: 'sqlite',
           externalApi: { enabled: true, tokens: [{ name: 'default', token: 'secret' }] },
         },
         exportBackup: vi.fn(),
@@ -223,12 +224,16 @@ describe('settings page English translations', () => {
       ...englishMountOptions(),
     });
 
+    expect(wrapper.text()).toContain('Change admin password');
+    expect(wrapper.text()).toContain('Current password');
+    expect(wrapper.text()).toContain('New password');
+    expect(wrapper.text()).toContain('Confirm new password');
+    expect(wrapper.text()).toContain('Update password');
     expect(wrapper.text()).toContain('External management API');
     expect(wrapper.text()).toContain('Bearer token');
     expect(wrapper.text()).toContain('Generate random token');
     expect(wrapper.text()).toContain('Backup and restore');
     expect(wrapper.text()).toContain('Export backup');
-    expect(wrapper.text()).not.toContain('Change admin password');
     expectNoChineseOrKeys(wrapper.text());
   });
 });

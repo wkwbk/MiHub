@@ -747,28 +747,3 @@ export function parseNodeInfo(nodeUrl: string): ParsedNodeInfo {
     url: nodeUrl,
   };
 }
-
-/**
- * 统计节点地区分布
- */
-export function calculateRegionStats(
-  nodes: Array<{ name?: string }>,
-): Record<string, { count: number; percentage: number }> {
-  const counts: Record<string, number> = {};
-  const total = nodes.length;
-
-  nodes.forEach((node) => {
-    const region = extractNodeRegion(node.name || '');
-    counts[region] = (counts[region] || 0) + 1;
-  });
-
-  const stats: Record<string, { count: number; percentage: number }> = {};
-  for (const [region, count] of Object.entries(counts)) {
-    stats[region] = {
-      count,
-      percentage: Math.round((count / total) * 100),
-    };
-  }
-
-  return stats;
-}

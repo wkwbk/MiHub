@@ -14,10 +14,8 @@ import { parseSsdUrlToNodeIR, parseSsrUrlToNodeIR, parseSsUrlToNodeIR } from './
 import { parseTrojanUrlToNodeIR, parseVlessUrlToNodeIR, parseVmessUrlToNodeIR } from './v2ray.js';
 import { parseV2raynUrlToNodeIR } from './v2rayn.js';
 
-export * from './common.js';
-
 /**
- * 将任意节点分享 URL 直接解析为标准 NodeIR（不经过 ClashProxy 中转）
+ * 将任意节点分享 URL 直接解析为标准 NodeIR
  */
 export function parseUrlToNodeIRRaw(url: string): NodeIR | null {
   if (!url || typeof url !== 'string') return null;
@@ -51,23 +49,3 @@ export function parseUrlToNodeIRRaw(url: string): NodeIR | null {
 
   return null;
 }
-
-export {
-  parseHttpsUrlToNodeIR,
-  parseSocks5UrlToNodeIR,
-  parseAnytlsUrlToNodeIR,
-  parseHysteria2UrlToNodeIR,
-  parseHysteriaV1UrlToNodeIR,
-  parseMierusUrlToNodeIR,
-  parseNaiveUrlToNodeIR,
-  parseSnellUrlToNodeIR,
-  parseTuicUrlToNodeIR,
-  parseWireguardUrlToNodeIR,
-  parseSsdUrlToNodeIR,
-  parseSsrUrlToNodeIR,
-  parseSsUrlToNodeIR,
-  parseTrojanUrlToNodeIR,
-  parseVlessUrlToNodeIR,
-  parseVmessUrlToNodeIR,
-  parseV2raynUrlToNodeIR,
-};

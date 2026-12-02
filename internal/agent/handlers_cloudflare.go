@@ -509,8 +509,3 @@ func (s *MasterServer) renewDueMasterCerts(ctx context.Context) {
 		s.mu.Unlock()
 	}
 }
-
-// StartCertRenewalWatcher inspects Master-managed certificates every 12 hours and auto-renews + pushes due certs.
-func (s *MasterServer) StartCertRenewalWatcher() {
-	// Managed via StartWatchers to ensure clean context cancellation on Shutdown.
-}

@@ -21,7 +21,6 @@ func startBootstrapTestApp(t *testing.T, desktopToken string) *app.MasterApp {
 		ListenAddr:   "127.0.0.1:0",
 		AuthMode:     app.AuthModeDual,
 		DesktopToken: desktopToken,
-		AdminToken:   "test-master-token",
 		WorkerToken:  "test-worker-token",
 	})
 	if err := instance.Start(context.Background()); err != nil {

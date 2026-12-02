@@ -92,7 +92,7 @@ describe('manual nodes labels', () => {
     const agentBtn = wrapper.get('[data-testid="ping-mode-agent-btn"]');
 
     expect(localBtn.text()).toContain('本地 Ping');
-    expect(tcpingBtn.text()).toContain('CF TCPing');
+    expect(tcpingBtn.text()).toContain('服务端 TCPing');
     expect(agentBtn.text()).toContain('Master 真连接');
     expect(localBtn.attributes('aria-pressed')).toBe('false');
     expect(tcpingBtn.attributes('aria-pressed')).toBe('true');

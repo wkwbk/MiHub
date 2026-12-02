@@ -68,21 +68,21 @@ MiHub 基于统一节点中间表示 `NodeIR` 与 `ClashProxy` 解析层，统�
 
 ### 3.2 SS2022 密钥长度校验与修复（`ss2022-validator.ts`）
 
-针对 Shadowsocks 2022 常见的密钥长度误配，`validateSS2022Node` 会解码 Base64 密码并验证字节长度：
+针对 Shadowsocks 2022 常见的密钥长度误配，`ValidateSS2022Node`（`internal/core/extractors.go`）会解码 Base64 密码并验证字节长度：
 - `2022-blake3-aes-128-gcm`：必须为 **16 字节**；
 - `2022-blake3-aes-256-gcm`：必须为 **32 字节**。
 
-当检测到加密方法与实际密钥长度写反（例如 32 字节密钥配了 `aes-128`）时，返回 `suggestedCipher` 并支持通过 `fixSS2022Node` 自动修正为匹配的加密套件。
+当检测到加密方法与实际密钥长度写反（例如 32 字节密钥配了 `aes-128`）时，支持通过 `FixSS2022Node` 自动修正为匹配的加密套件。
 
-### 3.3 VLESS XHTTP `extra` 双向无损映射（`xhttp-extra.ts`）
+### 3.3 VLESS XHTTP `extra` 双向映射（`xhttp_extra.go`）
 
-对于 VLESS XHTTP 节点，`xhttp-extra.ts` 严格对齐 Mihomo 源码字段，将 Xray 风格的 `extra` JSON 双向映射为 Mihomo 字段：
+对于 VLESS XHTTP 节点，后端 `internal/core/xhttp_extra.go`（与前端兼容预览 `web/src/core/protocols/xhttp-extra.ts`）严格对齐 Mihomo 源码字段，将 Xray 风格的 `extra` JSON 映射为 Mihomo 字段（反向 URI 导出时同步还原）：
 - `xmux`（`maxConnections`、`maxConcurrency`、`cMaxReuseTimes`、`hMaxRequestTimes`、`hMaxReusableSecs`、`hKeepAlivePeriod`）→ `reuse-settings`；
 - `downloadSettings`（独立 `address`/`port`/`security` 含 TLS 与 REALITY、`tlsSettings`/`realitySettings`）→ `download-settings`。
 
 ### 3.4 Sing-Box 插件防污染隔离
 
-在 `builtin-singbox-generator.ts` 中，Shadowsocks 节点仅使用 `applySingboxShadowsocksPlugin` 生成 SIP003 的 `plugin` 与 `plugin_opts`，绝不混入 V2Ray 专用的 `transport` 字段，避免新版 Sing-Box 客户端（如 SFA）严格校验报错。
+在 `internal/subscription/generators.go`（与前端兼容映射 `web/src/core/`）中，Shadowsocks 节点仅使用 `applySingboxShadowsocksPlugin` 生成 SIP003 的 `plugin` 与 `plugin_opts`，绝不混入 V2Ray 专用的 `transport` 字段，避免新版 Sing-Box 客户端（如 SFA）严格校验报错。
 
 ### 3.5 不兼容节点剔除与空策略组递归修剪
 

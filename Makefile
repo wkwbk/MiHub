@@ -6,7 +6,7 @@ dev:
 	@echo "  Terminal 2: make dev-web"
 
 dev-master:
-	go run ./cmd/master
+	ADMIN_PASSWORD=$${ADMIN_PASSWORD:-dev-password} go run ./cmd/master
 
 dev-desktop:
 	go run ./cmd/desktop
@@ -37,4 +37,4 @@ e2e: build-master
 	pnpm --dir web exec playwright test
 
 clean:
-	rm -rf bin build release-dist
+	rm -rf bin build release-dist .mygo cmd/desktop/.mygo cmd/desktop/dist web/test-results web/playwright-report

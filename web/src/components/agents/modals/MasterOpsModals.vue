@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { ref, watch } from 'vue';
 import { Loader2 } from '@lucide/vue';
 import { request } from '@/lib/http.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
@@ -12,41 +12,18 @@ import {
 } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
-import type { AgentConfig, ConfigPreviewData, HealthInfo, PendingImportSummary, WorkerInfo } from '../types.js';
+import type { ConfigPreviewData, PendingImportSummary, WorkerInfo } from '../types.js';
 
 const props = defineProps<{
-  configShow: boolean;
-  endpoint: string;
-  token: string;
-  hasToken: boolean;
-  health: HealthInfo | null;
   previewShow: boolean;
   previewWorker: WorkerInfo | null;
 }>();
 
 const emit = defineEmits<{
-  'update:configShow': [value: boolean];
-  'update:endpoint': [value: string];
-  'update:token': [value: string];
-  'update:hasToken': [value: boolean];
-  'update:health': [value: HealthInfo | null];
   'update:previewShow': [value: boolean];
   refresh: [];
   flash: [message: string, isError?: boolean];
 }>();
-
-const endpointModel = computed({
-  get: () => props.endpoint,
-  set: (v: string) => emit('update:endpoint', v),
-});
-
-const tokenModel = computed({
-  get: () => props.token,
-  set: (v: string) => emit('update:token', v),
-});
-
-const savingConfig = ref(false);
-const testingHealth = ref(false);
 
 const configPreviewLoading = ref(false);
 const configPreviewTab = ref<'xray' | 'singbox'>('xray');
@@ -58,53 +35,6 @@ const importConfirmModalOpen = ref(false);
 const stateFileInputRef = ref<HTMLInputElement | null>(null);
 const pendingImportPayload = ref<Record<string, unknown> | null>(null);
 const pendingImportSummary = ref<PendingImportSummary | null>(null);
-
-async function saveConfig() {
-  savingConfig.value = true;
-  try {
-    const res = await request<{ success: boolean; config: AgentConfig }>('/api/agent/config', {
-      method: 'POST',
-      body: JSON.stringify({
-        enabled: true,
-        endpoint: props.endpoint.trim(),
-        token: props.token.trim(),
-      }),
-    });
-    emit('update:hasToken', res.config.hasToken);
-    emit('update:token', '');
-    emit('update:configShow', false);
-    emit('flash', 'Master Agent 配置已保存');
-    emit('refresh');
-  } catch (err) {
-    emit('flash', err instanceof Error ? err.message : String(err), true);
-  } finally {
-    savingConfig.value = false;
-  }
-}
-
-async function testHealth() {
-  testingHealth.value = true;
-  try {
-    const res = await request<HealthInfo>('/api/agent/health', {
-      method: 'POST',
-      body: JSON.stringify({
-        endpoint: props.endpoint.trim(),
-        token: props.token.trim(),
-      }),
-    });
-    emit('update:health', res);
-    if (res.success) {
-      emit('flash', `连接成功：Master Agent v${res.version || ''}（在线主机 ${res.workersOnline ?? 0}/${res.workersTotal ?? 0}）`);
-    } else {
-      emit('flash', res.error || '健康检查失败', true);
-    }
-  } catch (err) {
-    emit('update:health', null);
-    emit('flash', err instanceof Error ? err.message : String(err), true);
-  } finally {
-    testingHealth.value = false;
-  }
-}
 
 async function fetchConfigPreview() {
   const target = props.previewWorker;
@@ -262,64 +192,6 @@ defineExpose({
     class="hidden"
     @change="handleImportStateFile"
   />
-
-  <!-- Master Agent Connection Config Modal -->
-  <Dialog :open="configShow" @update:open="(val) => emit('update:configShow', val)">
-    <DialogContent :aria-describedby="undefined" size="md">
-      <DialogHeader>
-        <DialogTitle>Master Agent 连接设置</DialogTitle>
-        <p class="text-xs text-fg-muted mt-0.5">配置控制面 Endpoint 与 Bearer Token（保存在 MiHub 服务端设置中）</p>
-      </DialogHeader>
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
-        <div class="space-y-3 text-xs">
-          <label class="block space-y-1">
-            <span class="text-fg-muted">Master Agent 地址</span>
-            <input
-              v-model="endpointModel"
-              type="text"
-              placeholder="如 http://127.0.0.1:18080 或 Tunnel 域名"
-              class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-            />
-          </label>
-          <label class="block space-y-1">
-            <span class="text-fg-muted">Master Token</span>
-            <input
-              v-model="tokenModel"
-              type="password"
-              :placeholder="hasToken ? '已保存 Token（留空保持不变）' : 'Master Token（如 dev-master-token）'"
-              class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-            />
-          </label>
-          <div class="flex items-center justify-between gap-2 pt-1">
-            <span v-if="health?.success" class="badge-success">
-              已连通 v{{ health.version }} · {{ health.workersOnline ?? 0 }}/{{ health.workersTotal ?? 0 }} 在线
-            </span>
-            <span v-else class="text-fg-muted">可先点击「测试连接」验证连通性</span>
-            <button
-              type="button"
-              class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
-              :disabled="testingHealth"
-              @click="testHealth"
-            >
-              {{ testingHealth ? '测试中...' : '测试连接' }}
-            </button>
-          </div>
-        </div>
-      </div>
-      <DialogFooter>
-        <Button type="button" variant="secondary" @click="emit('update:configShow', false)">关闭</Button>
-        <Button
-          :disabled="savingConfig"
-          type="button"
-          variant="primary"
-          @click="async () => { await saveConfig(); emit('update:configShow', false); }"
-        >
-          <Loader2 v-if="savingConfig" class="h-3.5 w-3.5 animate-spin shrink-0" />
-          <span>保存并连接</span>
-        </Button>
-      </DialogFooter>
-    </DialogContent>
-  </Dialog>
 
   <!-- Raw Config JSON Preview Modal (Xray + sing-box) -->
   <Dialog :open="previewShow" @update:open="(val) => emit('update:previewShow', val)">

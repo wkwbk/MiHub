@@ -3,8 +3,6 @@ package api
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -14,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/core"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
@@ -135,20 +134,6 @@ func callTelegramBotAPI(ctx context.Context, client *http.Client, baseURL, botTo
 		Status: resp.StatusCode,
 		Raw:    parsed,
 	}
-}
-
-// SendTelegramMessage sends an HTML Telegram message with web preview disabled and a 10s timeout.
-func SendTelegramMessage(ctx context.Context, apiBaseURL, botToken, chatID, htmlText string) bool {
-	if strings.TrimSpace(botToken) == "" || strings.TrimSpace(chatID) == "" || strings.TrimSpace(htmlText) == "" {
-		return false
-	}
-	res := callTelegramBotAPI(ctx, nil, apiBaseURL, botToken, "sendMessage", map[string]any{
-		"chat_id":                  chatID,
-		"text":                     htmlText,
-		"parse_mode":               "HTML",
-		"disable_web_page_preview": true,
-	})
-	return res.Ok
 }
 
 // SendNotificationHTML sends an HTML notification via the router's configured Telegram client / test hook.
@@ -332,15 +317,6 @@ func (rt *Router) handleTelegramSetup(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, status, respBody)
 }
 
-func constantTimeEquals(a, b string) bool {
-	if len(a) == 0 && len(b) == 0 {
-		return true
-	}
-	ha := sha256.Sum256([]byte(a))
-	hb := sha256.Sum256([]byte(b))
-	return subtle.ConstantTimeCompare(ha[:], hb[:]) == 1
-}
-
 func anyIDToString(v any) string {
 	switch x := v.(type) {
 	case string:
@@ -458,7 +434,7 @@ func (rt *Router) handleTelegramWebhook(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	gotSecret := r.Header.Get("X-Telegram-Bot-Api-Secret-Token")
-	if !constantTimeEquals(gotSecret, expectedSecret) {
+	if !auth.TimingSafeStringEqual(gotSecret, expectedSecret) {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "error": "Invalid webhook secret"})
 		return
 	}

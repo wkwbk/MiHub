@@ -111,30 +111,6 @@ func sanitizeSingboxTag(name string) string {
 	return safe
 }
 
-func buildSingboxTLSFromIR(ir *core.NodeIR, defaultSNI string, includeSNI, includeInsecureZero bool) *OrderedMap {
-	tls := ir.TLS
-	if tls == nil {
-		return nil
-	}
-	om := NewOrderedMap(OrderedKV{"enabled", true})
-	if includeSNI {
-		sni := defaultSNI
-		if tls.SNI != nil && *tls.SNI != "" {
-			sni = *tls.SNI
-		}
-		om.Set("server_name", sni)
-	}
-	if includeInsecureZero {
-		om.Set("insecure", tls.SkipCertVerify != nil && *tls.SkipCertVerify)
-	} else if tls.SkipCertVerify != nil && *tls.SkipCertVerify {
-		om.Set("insecure", true)
-	}
-	if len(tls.ALPN) > 0 {
-		om.Set("alpn", append([]string(nil), tls.ALPN...))
-	}
-	return om
-}
-
 func appendSingboxCommonTLSFields(tlsMap *OrderedMap, ir *core.NodeIR) {
 	if tlsMap == nil || ir.TLS == nil {
 		return

@@ -46,7 +46,7 @@ export function useBackupLogic() {
 
   /**
    * 导入本地备份。
-   * 后端执行集合级恢复，不会清空整个 D1 数据库；旧版本地备份格式也由后端兼容。
+   * 后端执行集合级恢复，不会清空整个 SQLite 数据库；旧版本地备份格式也由后端兼容。
    */
   const importBackup = async (): Promise<void> => {
     try {

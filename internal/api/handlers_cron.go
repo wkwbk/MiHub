@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
@@ -40,7 +41,7 @@ func (rt *Router) handleCronEndpoint(w http.ResponseWriter, r *http.Request) {
 			candidate = tok
 		}
 	}
-	if candidate == "" || !constantTimeEquals(candidate, expectedSecret) {
+	if candidate == "" || !auth.TimingSafeStringEqual(candidate, expectedSecret) {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{
 			"success": false,
 			"error":   "Unauthorized",

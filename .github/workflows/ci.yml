@@ -44,7 +44,7 @@ jobs:
 
       - name: Verify worker dependency isolation and static cross-compilation
         run: |
-          if go list -deps ./cmd/worker | grep -E 'modernc\.org/sqlite|gopkg\.in/yaml|regexp2|internal/(core|subscription|backup|cron|repo|api|webui)|github\.com/wkwbk/MiHub/web|github\.com/egoist/mygo'; then
+          if go list -deps ./cmd/worker | grep -E 'modernc\.org/sqlite|gopkg\.in/yaml|regexp2|internal/(core|subscription|backup|cron|repo|api|webui)|github\.com/wkwbk/MiHub/web|github\.com/egoist/mygo|golang\.org/x/term'; then
             echo "cmd/worker unexpectedly depends on master-only, desktop, or heavy packages" >&2
             exit 1
           fi

@@ -12,7 +12,7 @@ type regionKeywordEntry struct {
 	Keywords []string
 }
 
-// Exact ordered copy of REGION_KEYWORDS from packages/core/src/node/geo-utils.ts.
+// Ordered list of region keywords used for node name matching.
 var regionKeywords = []regionKeywordEntry{
 	{"香港", []string{"HK", "HKG", "HKT", "香港", "Hong Kong", "HongKong"}},
 	{"台湾", []string{"TW", "TPE", "台湾", "台北", "Taiwan", "Taipei"}},
@@ -266,7 +266,7 @@ var regionKeywords = []regionKeywordEntry{
 	{"中国", []string{"中国", "China", "PRC"}},
 }
 
-// RegionEmoji maps region names to flag emojis verbatim from region-emoji.ts.
+// RegionEmoji maps canonical region names to regional indicator flag emojis.
 var RegionEmoji = map[string]string{
 	"香港":           "🇭🇰",
 	"台湾":           "🇨🇳",
@@ -537,7 +537,7 @@ func isShortASCIIWord(s string) bool {
 	return true
 }
 
-// ExtractNodeRegion identifies region name matching JS geo-utils.ts behavior exactly.
+// ExtractNodeRegion identifies the canonical region name from a node name.
 func ExtractNodeRegion(nodeName string) string {
 	if nodeName == "" {
 		return "其他"
@@ -653,39 +653,8 @@ func ExtractNodeMetadata(name string) NodeIRMetadata {
 	}
 }
 
-// DetectNodeProtocol identifies and normalizes the scheme of a proxy URL.
-func DetectNodeProtocol(rawURL string) string {
-	trimmed := strings.TrimSpace(rawURL)
-	if trimmed == "" {
-		return "unknown"
-	}
-	m := schemeMatchRe.FindStringSubmatch(trimmed)
-	if len(m) < 2 {
-		return "unknown"
-	}
-	scheme := strings.ToLower(m[1])
-	switch scheme {
-	case "hy2":
-		return "hysteria2"
-	case "hy":
-		return "hysteria"
-	case "socks", "socks5-tls":
-		return "socks5"
-	case "wg":
-		return "wireguard"
-	case "mieru":
-		return "mierus"
-	default:
-		if scheme == "naive" || strings.HasPrefix(scheme, "naive+") {
-			return "naive"
-		}
-		return scheme
-	}
-}
-
 var remarksQueryRe = regexp.MustCompile(`[?&](?:remarks|des|remark)=([^&#]+)`)
 var ssrBracketPortRe = regexp.MustCompile(`^:(\d+):`)
-var trailingSlashPortRe = regexp.MustCompile(`/\d+$`)
 
 func parseHostPortRawString(value string) (server, port string) {
 	seg := value
@@ -712,7 +681,7 @@ func parseHostPortRawString(value string) (server, port string) {
 	return seg, ""
 }
 
-// ParseNodeInfo extracts protocol, decoded name, region, server, and port matching geo-utils.ts parseNodeInfo.
+// ParseNodeInfo extracts protocol, decoded name, region, server, and port from a proxy URL.
 func ParseNodeInfo(nodeURL string) ParsedNodeInfo {
 	if nodeURL == "" {
 		return ParsedNodeInfo{Protocol: "unknown", Name: "未命名节点", Region: "其他", URL: nodeURL}
@@ -897,14 +866,4 @@ func ParseNodeInfo(nodeURL string) ParsedNodeInfo {
 		Port:     port,
 		URL:      nodeURL,
 	}
-}
-
-// CalculateRegionStats aggregates node counts per detected region.
-func CalculateRegionStats(nodes []string) map[string]int {
-	stats := make(map[string]int)
-	for _, n := range nodes {
-		info := ParseNodeInfo(n)
-		stats[info.Region]++
-	}
-	return stats
 }
