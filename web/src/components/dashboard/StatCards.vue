@@ -56,7 +56,7 @@ const hasProfileWarning = computed(() => props.activeProfilesCount === 0);
 const isVisible = ref(true);
 
 const cardBaseClass =
-  'stat-card group flex flex-col w-full min-w-0 text-left bg-surface p-4 sm:p-5 rounded-md border border-line transition-all duration-200 focus-visible:outline-hidden focus-visible:border-line-strong cursor-pointer';
+  'stat-card group flex flex-col items-stretch w-full min-w-0 text-left bg-surface p-4 sm:p-5 rounded-md border border-line transition-all duration-200 focus-visible:outline-hidden focus-visible:border-line-strong cursor-pointer';
 const normalCardClass = 'border-line';
 const warningCardClass = 'border-line';
 
@@ -78,7 +78,7 @@ const navigate = (path: string, query: Record<string, string> = {}): void => {
       type="button"
       @click="navigate('/dashboard/groups', hasTrafficWarning ? { status: 'low-traffic' } : {})"
     >
-      <div class="flex items-center justify-between mb-3">
+      <div class="flex w-full items-center justify-between mb-3">
         <h3 class="text-xs font-medium text-fg-muted uppercase tracking-wider">
           {{ t('dashboard.remainingTraffic') }}
         </h3>
@@ -97,7 +97,7 @@ const navigate = (path: string, query: Record<string, string> = {}): void => {
           class="h-1 transition-all duration-1000 ease-out"
         ></div>
       </div>
-      <p class="text-xs mt-auto pt-2 flex min-w-0 items-center gap-1.5 text-fg-muted font-mono">
+      <p class="text-xs mt-auto pt-2 flex w-full min-w-0 items-center gap-1.5 text-fg-muted font-mono">
         <span
           :class="hasTrafficWarning ? 'bg-amber-500' : 'bg-emerald-500'"
           class="inline-block w-1.5 h-1.5 rounded-full shrink-0"
@@ -136,7 +136,7 @@ const navigate = (path: string, query: Record<string, string> = {}): void => {
       type="button"
       @click="navigate('/dashboard/nodes')"
     >
-      <div class="flex items-center justify-between mb-3">
+      <div class="flex w-full items-center justify-between mb-3">
         <h3 class="text-xs font-medium text-fg-muted uppercase tracking-wider">
           {{ t('dashboard.manualNodes') }}
         </h3>
@@ -148,7 +148,7 @@ const navigate = (path: string, query: Record<string, string> = {}): void => {
         {{ enabledManualNodesCount }}
         <span class="text-xs font-normal text-fg-subtle font-mono">/ {{ manualNodesCount }}</span>
       </p>
-      <p class="text-xs mt-auto pt-2 flex min-w-0 items-center gap-1.5 text-fg-muted font-mono">
+      <p class="text-xs mt-auto pt-2 flex w-full min-w-0 items-center gap-1.5 text-fg-muted font-mono">
         <span
           :class="hasManualNodeWarning ? 'bg-amber-500' : manualNodesCount === 0 ? 'bg-zinc-500' : 'bg-emerald-500'"
           class="inline-block w-1.5 h-1.5 rounded-full shrink-0"
@@ -198,7 +198,7 @@ const navigate = (path: string, query: Record<string, string> = {}): void => {
         )
       "
     >
-      <div class="flex items-center justify-between mb-3">
+      <div class="flex w-full items-center justify-between mb-3">
         <h3 class="text-xs font-medium text-fg-muted uppercase tracking-wider">
           {{ t('dashboard.activeSubscriptions') }}
         </h3>
@@ -210,7 +210,7 @@ const navigate = (path: string, query: Record<string, string> = {}): void => {
         {{ activeSubscriptionsCount }}
         <span class="text-xs font-normal text-fg-subtle font-mono">/ {{ subscriptionsCount }}</span>
       </p>
-      <p class="text-xs mt-auto pt-2 flex min-w-0 items-center gap-1.5 text-fg-muted font-mono">
+      <p class="text-xs mt-auto pt-2 flex w-full min-w-0 items-center gap-1.5 text-fg-muted font-mono">
         <span
           :class="hasSubscriptionWarning || hasNodeWarning ? 'bg-amber-500' : 'bg-emerald-500'"
           class="inline-block w-1.5 h-1.5 rounded-full shrink-0"
@@ -246,7 +246,7 @@ const navigate = (path: string, query: Record<string, string> = {}): void => {
       type="button"
       @click="navigate('/dashboard/subscriptions', hasProfileWarning ? { focus: 'profiles' } : {})"
     >
-      <div class="flex items-center justify-between mb-3">
+      <div class="flex w-full items-center justify-between mb-3">
         <h3 class="text-xs font-medium text-fg-muted uppercase tracking-wider">
           {{ t('dashboard.combinedSubscriptions') }}
         </h3>
@@ -257,7 +257,7 @@ const navigate = (path: string, query: Record<string, string> = {}): void => {
       <p class="text-2xl font-semibold text-fg tracking-tight leading-none font-mono">
         {{ activeProfilesCount }}
       </p>
-      <p class="text-xs mt-auto pt-2 flex min-w-0 items-center gap-1.5 text-fg-muted font-mono">
+      <p class="text-xs mt-auto pt-2 flex w-full min-w-0 items-center gap-1.5 text-fg-muted font-mono">
         <span
           :class="hasProfileWarning ? 'bg-amber-500' : 'bg-emerald-500'"
           class="inline-block w-1.5 h-1.5 rounded-full shrink-0"

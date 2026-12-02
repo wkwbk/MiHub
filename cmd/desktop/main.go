@@ -21,6 +21,9 @@ var desktopVersion = "1.0.0-dev"
 //go:embed resources/tray.png
 var trayIconPNG []byte
 
+//go:embed resources/app-icon.png
+var appIconPNG []byte
+
 func main() {
 	dataDirFlag := flag.String("data-dir", "", "Directory for persisted desktop state and SQLite DB")
 	devProxyFlag := flag.String("dev-proxy", config.EnvOrDefault("MIHUB_DEV_PROXY_URL", ""), "Optional Vite dev server URL for WebUI reverse proxy")
@@ -92,6 +95,9 @@ func main() {
 				AutoHideMenuBar: true,
 				BackgroundColor: "light-dark(#fafafa, #131515)",
 			})
+			if err := mainWin.SetIcon(appIconPNG); err != nil {
+				log.Printf("[desktop] set window icon failed: %v", err)
+			}
 			return
 		}
 		if mainWin.IsMinimized() {
@@ -118,6 +124,9 @@ func main() {
 	})
 
 	mygo.App.WhenReady(func() {
+		if err := mygo.App.Dock.SetIcon(appIconPNG); err != nil {
+			log.Printf("[desktop] set app icon failed: %v", err)
+		}
 		openOrFocusMainWindow()
 
 		trayMenu := mygo.NewMenu([]*mygo.MenuItem{

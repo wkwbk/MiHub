@@ -6,7 +6,7 @@
   "icon": "resources/icon.png",
   "main": ".",
   "out": "../../build/desktop",
-  "resourcesExclude": ["tray.png"],
+  "resourcesExclude": ["tray.png", "app-icon.png"],
   "windows": {
     "displayName": "MiHub",
     "installDirName": "MiHub"
