@@ -105,7 +105,7 @@ func (a *App) wizardConfigureHTTPS(listenAddr, loginPath string) error {
 		fmt.Sprintf("%s  %s", a.styleBold("3"), "使用已有自定义证书（指定 fullchain / privkey PEM 文件）"),
 		fmt.Sprintf("%s  %s", a.styleDim("4"), a.styleDim("跳过，保持纯本地 "+listenAddr+" 并查看隧道接入方式")),
 	)
-	fmt.Fprintf(a.Out, "\n%s", a.box(66, cardLines))
+	fmt.Fprintf(a.Out, "\n%s", a.box(defaultBoxWidth, cardLines))
 
 	choice, _ := a.readLinePrompt(r, fmt.Sprintf("请选择 HTTPS 配置方式 [1-4, 默认 4] %s ", a.promptArrow()))
 	choice = strings.TrimSpace(choice)
@@ -201,7 +201,7 @@ func (a *App) wizardInstallOrUpgradeWorker(r *bufio.Reader) error {
 			fmt.Sprintf("%s  %s", a.styleBold("1"), "原地升级 Worker 二进制（保留现有配置）"),
 			fmt.Sprintf("%s  %s", a.styleBold("2"), "重新配置并安装 Worker"),
 		}
-		fmt.Fprintf(a.Out, "\n%s", a.box(66, cardLines))
+		fmt.Fprintf(a.Out, "\n%s", a.box(defaultBoxWidth, cardLines))
 		wmode, _ := a.readLinePrompt(r, fmt.Sprintf("请选择 [1-2, 默认 1] %s ", a.promptArrow()))
 		wmode = strings.TrimSpace(wmode)
 		if wmode == "" || wmode == "1" {
@@ -225,7 +225,7 @@ func (a *App) wizardInstallOrUpgradeWorker(r *bufio.Reader) error {
 		defRegion = "AUTO"
 	}
 
-	fmt.Fprintf(a.Out, "\n%s\n%s\n", a.sectionHeader("安装 / 重配 Worker"), a.divider(66))
+	fmt.Fprintf(a.Out, "\n%s\n%s\n", a.sectionHeader("安装 / 重配 Worker"), a.divider(defaultBoxWidth))
 	masterVal := strings.TrimSpace(a.promptWithDefaultReader(r, "Master 访问地址 (如 https://panel.example.com)", defMaster))
 	tokenVal := strings.TrimSpace(a.promptWithDefaultReader(r, "Worker 通信 Token", defToken))
 	if masterVal == "" || tokenVal == "" {
@@ -325,7 +325,7 @@ func (a *App) renderMainMenu() string {
 	}
 
 	var b strings.Builder
-	b.WriteString(a.box(68, cardLines))
+	b.WriteString(a.box(defaultBoxWidth, cardLines))
 	b.WriteByte('\n')
 	b.WriteString(a.styleDim("  部署与反代"))
 	b.WriteByte('\n')
@@ -361,7 +361,7 @@ func (a *App) renderSecurityMenu() string {
 		boxDivider,
 		fmt.Sprintf("%s  %s", a.styleDim("0"), a.styleDim("返回主菜单")),
 	}
-	return a.box(68, lines)
+	return a.box(defaultBoxWidth, lines)
 }
 
 func (a *App) handleSecurityMenu(r *bufio.Reader) {
@@ -528,6 +528,7 @@ func (a *App) handleMenuUninstall(r *bufio.Reader) bool {
 	if unTarget == "none" {
 		hasResidual := a.HasMihubCaddyConfig() ||
 			pathExists(a.Cfg.CLIBin) ||
+			pathExists(a.Cfg.MasterBin) ||
 			dirExists(a.Cfg.CLIDir) ||
 			dirExists(a.Cfg.WorkerEtcDir)
 		if !hasResidual {
@@ -540,6 +541,9 @@ func (a *App) handleMenuUninstall(r *bufio.Reader) bool {
 		}
 		if pathExists(a.Cfg.CLIBin) {
 			fmt.Fprintf(a.Out, "  - 快捷管理命令 (%s)\n", a.Cfg.CLIBin)
+		}
+		if pathExists(a.Cfg.MasterBin) {
+			fmt.Fprintf(a.Out, "  - CLI 主程序 (%s)\n", a.Cfg.MasterBin)
 		}
 		if dirExists(a.Cfg.CLIDir) {
 			fmt.Fprintf(a.Out, "  - CLI/Master 配置目录 (%s)\n", a.Cfg.CLIDir)

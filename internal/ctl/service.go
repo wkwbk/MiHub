@@ -191,7 +191,8 @@ func buildDefaultWorkerIDWithMachineID(workerName, hostName, publicHost, machine
 }
 
 func (a *App) hasMihubUser() bool {
-	return a.Runner.Run("id", "-u", "mihub") == nil
+	_, err := a.Runner.CombinedOutput("id", "-u", "mihub")
+	return err == nil
 }
 
 func (a *App) ensureMihubUser() error {
@@ -244,12 +245,13 @@ func (a *App) outputAsMihub(args ...string) (string, error) {
 	return a.Runner.Output("su", suArgs...)
 }
 
-// IsMasterInstalled reports whether the Master systemd unit or binary exists.
+// IsMasterInstalled reports whether the Master systemd unit exists or service is active.
+// MasterBin alone does not indicate Master service installation because `mihub.sh` downloads it to run `ctl menu`.
 func (a *App) IsMasterInstalled() bool {
-	if _, err := os.Stat(a.Cfg.MasterServicePath()); err == nil {
+	if a.isServiceActive("mihub-master") {
 		return true
 	}
-	if _, err := os.Stat(a.Cfg.MasterBin); err == nil {
+	if _, err := os.Stat(a.Cfg.MasterServicePath()); err == nil {
 		return true
 	}
 	return false
@@ -280,8 +282,10 @@ func (a *App) serviceState(svc, unitPath, binPath string) serviceState {
 	if _, err := os.Stat(unitPath); err == nil {
 		return stateStopped
 	}
-	if _, err := os.Stat(binPath); err == nil {
-		return stateStopped
+	if binPath != "" && binPath != a.Cfg.MasterBin {
+		if _, err := os.Stat(binPath); err == nil {
+			return stateStopped
+		}
 	}
 	return stateNotInstalled
 }
@@ -404,7 +408,7 @@ func (a *App) cmdMaster(args []string) error {
 	if err := a.Runner.Run("systemctl", "daemon-reload"); err != nil {
 		return err
 	}
-	if err := a.Runner.Run("systemctl", "enable", "mihub-master.service"); err != nil {
+	if err := a.Runner.Run("systemctl", "enable", "--quiet", "mihub-master.service"); err != nil {
 		return err
 	}
 	if err := a.Runner.Run("systemctl", "restart", "mihub-master.service"); err != nil {
@@ -415,12 +419,19 @@ func (a *App) cmdMaster(args []string) error {
 	}
 
 	loginPath := a.ReadMasterLoginPath(dataDir)
-	a.logOK("MiHub Master 已启动！")
-	a.logInfo("  运行版本   : %s", tag)
-	a.logInfo("  本机监听   : http://%s", listenAddr)
-	a.logInfo("  数据目录   : %s (owner=mihub, mode=0700)", dataDir)
-	a.logInfo("  登录路径   : %s", loginPath)
-	a.logInfo("  常用命令   : mihub（菜单） | mihub https | mihub status | mihub logs master")
+	okIcon := "+"
+	if a.UnicodeEnabled {
+		okIcon = "✓"
+	}
+	masterCard := []string{
+		a.styleGreen(okIcon+" MiHub Master 已启动") + "  " + a.styleDim(tag),
+		boxDivider,
+		fmt.Sprintf("%s  %s", padRight(a.styleDim("本机监听"), 10), a.styleCyan("http://"+listenAddr)),
+		fmt.Sprintf("%s  %s %s", padRight(a.styleDim("数据目录"), 10), dataDir, a.styleDim("(owner=mihub, mode=0700)")),
+		fmt.Sprintf("%s  %s", padRight(a.styleDim("登录路径"), 10), a.styleCyan(loginPath)),
+		fmt.Sprintf("%s  %s", padRight(a.styleDim("常用命令"), 10), a.styleDim("mihub | mihub https | mihub status | mihub logs master")),
+	}
+	fmt.Fprintf(a.Out, "\n%s", a.box(defaultBoxWidth, masterCard))
 
 	existingOrigin := a.ReadManagedCaddyOrigin()
 	switch {
@@ -541,7 +552,7 @@ func (a *App) cmdWorker(args []string) error {
 	if err := a.Runner.Run("systemctl", "daemon-reload"); err != nil {
 		return err
 	}
-	if err := a.Runner.Run("systemctl", "enable", "mihub-worker.service"); err != nil {
+	if err := a.Runner.Run("systemctl", "enable", "--quiet", "mihub-worker.service"); err != nil {
 		return err
 	}
 	if err := a.Runner.Run("systemctl", "restart", "mihub-worker.service"); err != nil {
@@ -551,11 +562,19 @@ func (a *App) cmdWorker(args []string) error {
 		a.logWarn("写入全局命令 %s 失败: %v", a.Cfg.CLIBin, err)
 	}
 
-	a.logOK("MiHub Worker 已安装并启动！")
-	a.logInfo("  Worker ID  : %s", workerID)
-	a.logInfo("  名称/地区  : %s (%s)", opts.Name, opts.Region)
-	a.logInfo("  公网地址   : %s", publicHost)
-	a.logInfo("  常用命令   : mihub（菜单） | mihub logs worker | mihub upgrade worker")
+	okIcon := "+"
+	if a.UnicodeEnabled {
+		okIcon = "✓"
+	}
+	workerCard := []string{
+		a.styleGreen(okIcon+" MiHub Worker 已安装并启动"),
+		boxDivider,
+		fmt.Sprintf("%s  %s", padRight(a.styleDim("Worker ID"), 10), workerID),
+		fmt.Sprintf("%s  %s %s", padRight(a.styleDim("名称/地区"), 10), opts.Name, a.styleDim("("+opts.Region+")")),
+		fmt.Sprintf("%s  %s", padRight(a.styleDim("公网地址"), 10), a.styleCyan(publicHost)),
+		fmt.Sprintf("%s  %s", padRight(a.styleDim("常用命令"), 10), a.styleDim("mihub | mihub logs worker | mihub upgrade worker")),
+	}
+	fmt.Fprintf(a.Out, "\n%s", a.box(defaultBoxWidth, workerCard))
 	return nil
 }
 
@@ -709,16 +728,18 @@ func (a *App) cmdStatus(args []string) error {
 			)
 		}
 	}
-	fmt.Fprintln(a.Out, a.box(66, lines))
+	fmt.Fprintln(a.Out, a.box(defaultBoxWidth, lines))
 
-	if _, err := os.Stat(a.Cfg.MasterBin); err == nil {
-		fmt.Fprintln(a.Out, a.sectionHeader("Master 运行信息"))
-		if a.hasMihubUser() {
-			_ = a.runAsMihub(a.Cfg.MasterBin, "info", "--data-dir", dataDir)
-		} else {
-			_ = a.Runner.RunAttached(a.Cfg.MasterBin, "info", "--data-dir", dataDir)
+	if a.IsMasterInstalled() {
+		if _, err := os.Stat(a.Cfg.MasterBin); err == nil {
+			fmt.Fprintln(a.Out, a.sectionHeader("Master 运行信息"))
+			if a.hasMihubUser() {
+				_ = a.runAsMihub(a.Cfg.MasterBin, "info", "--data-dir", dataDir)
+			} else {
+				_ = a.Runner.RunAttached(a.Cfg.MasterBin, "info", "--data-dir", dataDir)
+			}
+			fmt.Fprintln(a.Out)
 		}
-		fmt.Fprintln(a.Out)
 	}
 
 	if _, err := a.Runner.LookPath("systemctl"); err == nil {

@@ -2,6 +2,7 @@ package ctl
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -251,5 +252,139 @@ func TestMainMenuAndSecuritySubmenuRouting(t *testing.T) {
 	}
 	if _, err := os.Stat(app3.Cfg.CLIBin); !os.IsNotExist(err) {
 		t.Fatalf("expected CLIBin %s to be deleted", app3.Cfg.CLIBin)
+	}
+}
+
+type silentIDRunner struct {
+	fakeRunner
+	out io.Writer
+}
+
+func (s *silentIDRunner) Run(name string, args ...string) error {
+	if name == "id" {
+		_, _ = s.out.Write([]byte("998\n"))
+	}
+	return s.fakeRunner.Run(name, args...)
+}
+
+func TestHasMihubUserSilentAndRenderInitCredentials(t *testing.T) {
+	var out, errOut bytes.Buffer
+	runner := &silentIDRunner{out: &out}
+	noColor := false
+	app := NewApp(Options{
+		Out:          &out,
+		ErrOut:       &errOut,
+		Runner:       runner,
+		ColorEnabled: &noColor,
+	})
+
+	if !app.hasMihubUser() {
+		t.Fatal("expected hasMihubUser() to return true")
+	}
+	if out.Len() != 0 || errOut.Len() != 0 {
+		t.Fatalf("expected hasMihubUser() to produce zero stdout/stderr output, got out=%q err=%q", out.String(), errOut.String())
+	}
+	if len(runner.calls) != 1 || runner.calls[0].name != "id" {
+		t.Fatalf("expected CombinedOutput call to id, got %+v", runner.calls)
+	}
+
+	var initOut bytes.Buffer
+	RenderInitCredentials(&initOut, "/var/lib/mihub", "/m-vu8a49q5", "NesasayTB6x8Rk8A", "cqm9s9cnhf4a65hz", "126428239d04a04fa24604a22f3372308ec247aa60247cfc57db7ed8f5120c3e")
+	got := initOut.String()
+	if strings.Contains(got, "====") {
+		t.Fatalf("expected no legacy ==== borders in init output:\n%s", got)
+	}
+	if strings.Contains(got, "\x1b") {
+		t.Fatalf("expected zero ANSI escapes for non-TTY buffer:\n%q", got)
+	}
+	for _, want := range []string{
+		"Data Dir",
+		"/var/lib/mihub",
+		"Login Path",
+		"/m-vu8a49q5",
+		"Admin Password",
+		"NesasayTB6x8Rk8A",
+		"Subscription Token",
+		"cqm9s9cnhf4a65hz",
+		"Worker Token",
+		"126428239d04a04fa24604a22f3372308ec247aa60247cfc57db7ed8f5120c3e",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %q in RenderInitCredentials output:\n%s", want, got)
+		}
+	}
+}
+
+type noisySystemctlRunner struct {
+	fakeRunner
+	errOut io.Writer
+}
+
+func (n *noisySystemctlRunner) Run(name string, args ...string) error {
+	if name == "systemctl" && len(args) > 0 && (args[0] == "reset-failed" || args[0] == "stop" || args[0] == "disable") {
+		_, _ = n.errOut.Write([]byte("Failed to reset failed state of unit: not loaded.\n"))
+	}
+	return n.fakeRunner.Run(name, args...)
+}
+
+func TestMasterStateWithOnlyBootstrapBinaryAndSilentUninstall(t *testing.T) {
+	runner := &fakeRunner{
+		available:      map[string]bool{"systemctl": true},
+		activeServices: map[string]bool{},
+	}
+	app, _, _ := newTestMenuApp(t, "", runner)
+	if err := os.MkdirAll(filepath.Dir(app.Cfg.MasterBin), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(app.Cfg.MasterBin, []byte("bootstrap-bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if app.IsMasterInstalled() {
+		t.Fatal("expected IsMasterInstalled()=false when only MasterBin exists without systemd unit")
+	}
+	gotLabel := app.ServiceStateLabel("mihub-master", app.Cfg.MasterServicePath(), app.Cfg.MasterBin)
+	if !strings.Contains(gotLabel, "○ 未安装") || strings.Contains(gotLabel, "已停止") {
+		t.Fatalf("expected ○ 未安装 when only MasterBin exists, got %q", gotLabel)
+	}
+
+	if err := os.MkdirAll(filepath.Dir(app.Cfg.MasterServicePath()), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(app.Cfg.MasterServicePath(), []byte("[Unit]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !app.IsMasterInstalled() {
+		t.Fatal("expected IsMasterInstalled()=true when MasterServicePath() exists")
+	}
+	gotStopped := app.ServiceStateLabel("mihub-master", app.Cfg.MasterServicePath(), app.Cfg.MasterBin)
+	if !strings.Contains(gotStopped, "● 已停止") {
+		t.Fatalf("expected ● 已停止 when unit exists and service inactive, got %q", gotStopped)
+	}
+
+	// Verify cmdUninstall uses CombinedOutput for systemctl stop/disable/daemon-reload/reset-failed
+	// and leaks zero stderr noise.
+	var out, errOut bytes.Buffer
+	noisy := &noisySystemctlRunner{
+		fakeRunner: fakeRunner{available: map[string]bool{"systemctl": true}},
+		errOut:     &errOut,
+	}
+	noColor := false
+	app2 := NewApp(Options{
+		Cfg:          app.Cfg,
+		Out:          &out,
+		ErrOut:       &errOut,
+		Runner:       noisy,
+		GOOS:         "linux",
+		GOARCH:       "amd64",
+		IsRoot:       func() bool { return true },
+		IsTTY:        func() bool { return false },
+		ColorEnabled: &noColor,
+	})
+	if err := app2.cmdUninstall([]string{"master"}); err != nil {
+		t.Fatalf("cmdUninstall failed: %v", err)
+	}
+	if errOut.Len() != 0 {
+		t.Fatalf("expected zero stderr noise from systemctl during uninstall, got:\n%s", errOut.String())
 	}
 }

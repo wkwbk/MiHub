@@ -8,7 +8,10 @@ import (
 	"unicode"
 )
 
-const boxDivider = "\x00__MIHUB_BOX_DIVIDER__\x00"
+const (
+	boxDivider      = "\x00__MIHUB_BOX_DIVIDER__\x00"
+	defaultBoxWidth = 68
+)
 
 type serviceState int
 
@@ -322,4 +325,29 @@ func statusBadgeStyled(state serviceState, color, unicodeGlyphs bool) string {
 
 func (a *App) statusBadge(state serviceState) string {
 	return statusBadgeStyled(state, a.ColorEnabled, a.UnicodeEnabled)
+}
+
+// RenderInitCredentials prints the one-time initial Master credentials cleanly without wrapping long tokens.
+func RenderInitCredentials(out io.Writer, dataDir, loginPath, adminPassword, subToken, workerToken string) {
+	app := &App{
+		Out:            out,
+		ColorEnabled:   detectColorEnabled(out, os.LookupEnv),
+		UnicodeEnabled: detectUnicodeEnabled(os.LookupEnv),
+	}
+	okIcon := "+"
+	if app.UnicodeEnabled {
+		okIcon = "✓"
+	}
+	rule := app.divider(defaultBoxWidth)
+	fmt.Fprintln(out, rule)
+	fmt.Fprintf(out, "  %s  %s\n",
+		app.styleGreen(okIcon+" MiHub Master 初始化完成"),
+		app.styleDim("（以下初始凭据仅展示一次，请妥善保存）"))
+	fmt.Fprintln(out, rule)
+	fmt.Fprintf(out, "  %s : %s\n", app.styleDim("Data Dir          "), dataDir)
+	fmt.Fprintf(out, "  %s : %s\n", app.styleDim("Login Path        "), app.styleCyan(loginPath))
+	fmt.Fprintf(out, "  %s : %s\n", app.styleDim("Admin Password    "), app.styleBold(app.styleYellow(adminPassword)))
+	fmt.Fprintf(out, "  %s : %s\n", app.styleDim("Subscription Token"), app.styleBold(subToken))
+	fmt.Fprintf(out, "  %s : %s\n", app.styleDim("Worker Token      "), app.styleBold(workerToken))
+	fmt.Fprintln(out, rule)
 }

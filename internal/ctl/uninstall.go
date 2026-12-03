@@ -92,8 +92,8 @@ func removeGlob(pattern string) {
 }
 
 func (a *App) removeServiceUnit(name, binPath string) {
-	_ = a.Runner.Run("systemctl", "stop", name+".service")
-	_ = a.Runner.Run("systemctl", "disable", name+".service")
+	_, _ = a.Runner.CombinedOutput("systemctl", "stop", name+".service")
+	_, _ = a.Runner.CombinedOutput("systemctl", "disable", "--quiet", name+".service")
 	_ = os.Remove(filepath.Join(a.Cfg.SystemdDir, name+".service"))
 	_ = os.Remove(binPath)
 	removeGlob(binPath + ".new.*")
@@ -150,8 +150,8 @@ func (a *App) cmdUninstall(args []string) error {
 		}
 	}
 
-	_ = a.Runner.Run("systemctl", "daemon-reload")
-	_ = a.Runner.Run("systemctl", "reset-failed", "mihub-master.service", "mihub-worker.service")
+	_, _ = a.Runner.CombinedOutput("systemctl", "daemon-reload")
+	_, _ = a.Runner.CombinedOutput("systemctl", "reset-failed", "mihub-master.service", "mihub-worker.service")
 
 	if !a.IsMasterInstalled() && !a.IsWorkerInstalled() {
 		if opts.Purge {

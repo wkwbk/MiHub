@@ -90,15 +90,7 @@ func runSubcommand(subcmd string, args []string, stdout, stderr io.Writer, promp
 			return 0
 		}
 
-		fmt.Fprintln(stdout, "============================================================")
-		fmt.Fprintln(stdout, "  MiHub Master 初始化完成（以下初始凭据仅展示一次，请妥善保存）")
-		fmt.Fprintln(stdout, "============================================================")
-		fmt.Fprintf(stdout, "  Data Dir           : %s\n", res.DataDir)
-		fmt.Fprintf(stdout, "  Login Path         : %s\n", res.LoginPath)
-		fmt.Fprintf(stdout, "  Admin Password     : %s\n", res.AdminPassword)
-		fmt.Fprintf(stdout, "  Subscription Token : %s\n", res.SubToken)
-		fmt.Fprintf(stdout, "  Worker Token       : %s\n", res.WorkerToken)
-		fmt.Fprintln(stdout, "============================================================")
+		ctl.RenderInitCredentials(stdout, res.DataDir, res.LoginPath, res.AdminPassword, res.SubToken, res.WorkerToken)
 		return 0
 
 	case "reset-password":

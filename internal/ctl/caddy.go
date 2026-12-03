@@ -233,7 +233,7 @@ func (a *App) ApplyCaddyManagedBlock(blockBody, mode string) error {
 			return fmt.Errorf("Caddy 服务重载失败，已回滚 %s 与 %s（原有站点未受影响），请执行 journalctl -u caddy.service -n 30 --no-pager 排查", caddyfile, snippetFile)
 		}
 	} else {
-		if err := a.Runner.Run("systemctl", "enable", "--now", "caddy.service"); err != nil {
+		if err := a.Runner.Run("systemctl", "enable", "--quiet", "--now", "caddy.service"); err != nil {
 			snap.restore()
 			return fmt.Errorf("启用 caddy.service 失败，已回滚 %s 与 %s，请执行 systemctl status caddy.service 排查", caddyfile, snippetFile)
 		}
@@ -502,7 +502,7 @@ func (a *App) ConfigureCaddyIPHTTPS(rawIP, portStr, listenAddr, loginPath string
 		fmt.Sprintf("2) 公网 IP 证书（shortlived）有效期约 %s，由 Caddy 自动续期", a.styleBold("6.6 天")),
 		fmt.Sprintf("   %s，以免触发 Let's Encrypt 7 天 5 张签发限频", a.styleBold("请勿删除 /var/lib/caddy")),
 	}
-	fmt.Fprintf(a.Out, "\n%s\n", a.box(66, cardLines))
+	fmt.Fprintf(a.Out, "\n%s\n", a.box(defaultBoxWidth, cardLines))
 	return nil
 }
 
@@ -547,8 +547,8 @@ func (a *App) ConfigureCaddyCustomCert(rawHost, portStr, certFile, keyFile, list
 		return err
 	}
 
-	if err := a.Runner.Run("id", "-u", "caddy"); err == nil {
-		if rErr := a.Runner.Run("su", "-s", "/bin/sh", "caddy", "-c", `test -r "$1" && test -r "$2"`, "--", "sh", certFile, keyFile); rErr != nil {
+	if _, err := a.Runner.CombinedOutput("id", "-u", "caddy"); err == nil {
+		if _, rErr := a.Runner.CombinedOutput("su", "-s", "/bin/sh", "caddy", "-c", `test -r "$1" && test -r "$2"`, "--", "sh", certFile, keyFile); rErr != nil {
 			a.logWarn("检测到 caddy 系统用户可能无权读取证书或私钥（例如文件位于 /root 下或权限为 0600 root:root）。")
 			a.logWarn("如后续重载失败，建议将证书复制到 /etc/mihub/certs/ 并授予 caddy 读权限（如 chown root:caddy && chmod 0640）。")
 		}

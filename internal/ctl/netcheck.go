@@ -232,9 +232,9 @@ func (a *App) PrintExternalProxyGuide(listenAddr, loginPath string) {
 		fmt.Sprintf("MiHub Master 仅监听本机 %s，无需占用 80/443。", a.styleCyan(listenAddr)),
 		fmt.Sprintf("可在已有 Nginx / Apache / 宿主反代中转发至 %s", a.styleCyan("http://"+listenAddr)),
 	}
-	fmt.Fprintf(a.ErrOut, "\n%s", a.box(66, cardLines))
+	fmt.Fprintf(a.ErrOut, "\n%s", a.box(defaultBoxWidth, cardLines))
 	fmt.Fprintf(a.ErrOut, "%s\n", a.styleDim("Nginx 示例 (server 块内):"))
-	fmt.Fprintf(a.ErrOut, "%s\n", a.divider(66))
+	fmt.Fprintf(a.ErrOut, "%s\n", a.divider(defaultBoxWidth))
 	fmt.Fprintf(a.ErrOut, "  location / {\n")
 	fmt.Fprintf(a.ErrOut, "      proxy_pass http://%s;\n", listenAddr)
 	fmt.Fprintf(a.ErrOut, "      proxy_http_version 1.1;\n")
@@ -246,7 +246,7 @@ func (a *App) PrintExternalProxyGuide(listenAddr, loginPath string) {
 	fmt.Fprintf(a.ErrOut, "      proxy_set_header Connection \"upgrade\";\n")
 	fmt.Fprintf(a.ErrOut, "      proxy_buffering off;\n")
 	fmt.Fprintf(a.ErrOut, "  }\n")
-	fmt.Fprintf(a.ErrOut, "%s\n", a.divider(66))
+	fmt.Fprintf(a.ErrOut, "%s\n", a.divider(defaultBoxWidth))
 	fmt.Fprintf(a.ErrOut, "  %s 安装 Master 时可加 %s 跳过 Caddy；登录路径: %s\n\n",
 		a.styleDim("提示:"), a.styleBold("--skip-caddy"), a.styleCyan(loginPath))
 }
@@ -265,7 +265,7 @@ func (a *App) PrintAccessHints(listenAddr, loginPath string) {
 	}
 
 	fmt.Fprintf(a.Out, "\n%s\n", a.sectionHeader("外部安全接入方式（任选其一）"))
-	fmt.Fprintf(a.Out, "%s\n", a.divider(66))
+	fmt.Fprintf(a.Out, "%s\n", a.divider(defaultBoxWidth))
 	fmt.Fprintf(a.Out, "  %s  %s\n", a.styleBold("1"), "Caddyfile 反代片段")
 	fmt.Fprintf(a.Out, "     %s\n", a.styleDim("example.com {"))
 	fmt.Fprintf(a.Out, "     %s\n", a.styleDim("    reverse_proxy "+listenAddr))
@@ -275,7 +275,7 @@ func (a *App) PrintAccessHints(listenAddr, loginPath string) {
 	fmt.Fprintf(a.Out, "  %s  %s\n", a.styleBold("3"), "SSH 隧道本地直连")
 	fmt.Fprintf(a.Out, "     %s\n", a.styleCyan(fmt.Sprintf("ssh -L 18080:%s root@%s", listenAddr, vpsIP)))
 	fmt.Fprintf(a.Out, "     %s %s\n", a.styleDim("浏览器访问:"), a.styleCyan(fmt.Sprintf("http://%s%s", listenAddr, loginPath)))
-	fmt.Fprintf(a.Out, "%s\n\n", a.divider(66))
+	fmt.Fprintf(a.Out, "%s\n\n", a.divider(defaultBoxWidth))
 }
 
 // CheckCaddyPortConflicts checks port 80 and httpsPort for non-Caddy listeners.
