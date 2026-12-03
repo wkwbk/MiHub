@@ -458,18 +458,11 @@ func (rt *Router) collectAndBuildSubscription(
 		walkProfile(profile)
 	}
 
-	prefixCfg, _ := settingsMain["defaultPrefixSettings"].(map[string]any)
-	if profile != nil {
-		if ps, ok := profile["prefixSettings"].(map[string]any); ok && ps != nil {
-			prefixCfg = ps
-		}
-	}
-	enableManualPrefix := prefixCfg == nil || boolDefaultTrue(prefixCfg, "enableManualNodes")
-	manualPrefix := trimmedStr(prefixCfg, "manualNodePrefix")
-	if manualPrefix == "" {
-		manualPrefix = "手动节点"
-	}
-	enableSubPrefix := prefixCfg == nil || boolDefaultTrue(prefixCfg, "enableSubscriptions")
+	prefixCfg := resolveEffectivePrefixSettings(settingsMain, profile)
+	enableManualPrefix := prefixCfg.EnableManualNodes
+	manualPrefix := prefixCfg.ManualNodePrefix
+	enableSubPrefix := prefixCfg.EnableSubscriptions
+	prependTagName := prefixCfg.PrependTagName
 
 	fetchResults := subscription.FetchSubscriptionsConcurrent(ctx, rt.cache, rt.data, remoteSubs, subscription.FetchSubscriptionOptions{
 		InsecureSkipVerify:  toBoolFlag(settingsMain["skipCertVerify"]),
@@ -496,6 +489,11 @@ func (rt *Router) collectAndBuildSubscription(
 		}
 		if enableManualPrefix && manualPrefix != "" {
 			rawURL = core.PrependNodeName(rawURL, manualPrefix)
+		}
+		if prependTagName {
+			if tag := firstTag(mn); tag != "" {
+				rawURL = core.PrependNodeName(rawURL, tag)
+			}
 		}
 		combinedNodes = append(combinedNodes, rawURL)
 	}
@@ -545,6 +543,13 @@ func (rt *Router) collectAndBuildSubscription(
 				subNodes[i] = core.PrependNodeName(u, subName)
 			}
 		}
+		if prependTagName {
+			if tag := firstTag(sub); tag != "" {
+				for i, u := range subNodes {
+					subNodes[i] = core.PrependNodeName(u, tag)
+				}
+			}
+		}
 		combinedNodes = append(combinedNodes, subNodes...)
 
 		if !toBoolFlag(sub["excludeTraffic"]) && len(res.UserInfo) > 0 {
@@ -572,7 +577,7 @@ func (rt *Router) collectAndBuildSubscription(
 		opsRaw = profile["operators"]
 		ntRaw = profile["nodeTransform"]
 	}
-	if opsRaw == nil {
+	if !hasNonEmptyOperators(opsRaw) {
 		opsRaw = settingsMain["defaultOperators"]
 	}
 	combinedNodes = applyOperatorsAndTransform(combinedNodes, opsRaw, ntRaw, &core.OperatorContext{})
@@ -603,6 +608,85 @@ func (rt *Router) collectAndBuildSubscription(
 		AggregatedUserInfo: finalInfo,
 		SourceResults:      fetchResults,
 		ServedCache:        servedCache,
+	}
+}
+
+type effectivePrefixSettings struct {
+	EnableManualNodes   bool
+	EnableSubscriptions bool
+	ManualNodePrefix    string
+	PrependTagName      bool
+}
+
+// resolveEffectivePrefixSettings merges profile-level prefixSettings over
+// global defaultPrefixSettings field by field so null / empty ("follow global")
+// profile values inherit the global configuration instead of falling back to
+// hardcoded defaults.
+func resolveEffectivePrefixSettings(settingsMain, profile map[string]any) effectivePrefixSettings {
+	globalCfg, _ := settingsMain["defaultPrefixSettings"].(map[string]any)
+	var profileCfg map[string]any
+	if profile != nil {
+		profileCfg, _ = profile["prefixSettings"].(map[string]any)
+	}
+
+	resolveBool := func(key string, defaultVal bool) bool {
+		if profileCfg != nil {
+			if b, ok := profileCfg[key].(bool); ok {
+				return b
+			}
+		}
+		if globalCfg != nil {
+			if b, ok := globalCfg[key].(bool); ok {
+				return b
+			}
+		}
+		return defaultVal
+	}
+
+	manualPrefix := ""
+	if profileCfg != nil {
+		manualPrefix = trimmedStr(profileCfg, "manualNodePrefix")
+	}
+	if manualPrefix == "" && globalCfg != nil {
+		manualPrefix = trimmedStr(globalCfg, "manualNodePrefix")
+	}
+	if manualPrefix == "" {
+		manualPrefix = "手动节点"
+	}
+
+	return effectivePrefixSettings{
+		EnableManualNodes:   resolveBool("enableManualNodes", true),
+		EnableSubscriptions: resolveBool("enableSubscriptions", true),
+		ManualNodePrefix:    manualPrefix,
+		PrependTagName:      resolveBool("prependTagName", false),
+	}
+}
+
+func firstTag(item map[string]any) string {
+	if item == nil {
+		return ""
+	}
+	for _, tag := range repo.NormalizeTagArray(item["tags"]) {
+		if t := strings.TrimSpace(tag); t != "" {
+			return t
+		}
+	}
+	return ""
+}
+
+func hasNonEmptyOperators(v any) bool {
+	if v == nil {
+		return false
+	}
+	switch s := v.(type) {
+	case []any:
+		return len(s) > 0
+	case []map[string]any:
+		return len(s) > 0
+	case []core.OperatorRule:
+		return len(s) > 0
+	default:
+		return true
 	}
 }
 

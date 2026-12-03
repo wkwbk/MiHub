@@ -24,7 +24,7 @@ const emit = defineEmits<{
 const buildDefaultPrefixSettings = (): ProfilePrefixSettings => ({
   enableManualNodes: true,
   enableSubscriptions: true,
-  manualNodePrefix: 'Manual Node',
+  manualNodePrefix: '手动节点',
   subscriptionPrefix: '',
   prependTagName: false,
 });
