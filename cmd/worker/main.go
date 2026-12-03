@@ -23,7 +23,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/sysmon"
 )
 
-var workerVersion = "1.1.0-dev"
+var workerVersion = "1.1.1-dev"
 
 func envOrDefault(key, fallback string) string {
 	if v := strings.TrimSpace(os.Getenv(key)); v != "" {

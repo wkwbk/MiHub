@@ -33,13 +33,12 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.1.0)
-  const localChangelog = `✨ **Cloudflare R2 备份恢复、统一通知渠道与交互式 Telegram Bot、全面体验与架构升级**
-- **Cloudflare R2 对象存储备份**：新增 S3 兼容 Cloudflare R2 备份与恢复能力，支持定时备份、手动上传与一键还原，完善多端数据容灾方案。
-- **统一通知渠道与交互式 Telegram Bot**：重构并统一通知中心，集成交互式 Telegram Bot 指令与告警推送，覆盖订阅、节点与 Agent 运维通知。
-- **UI 一致性与移动端体验升级**：统一 \`Tabs\`、语义状态 Token、卡片阴影与 Toast 浮层视觉；将 Agent Hub 告警/Cloudflare 凭据/备份迁移至设置页，消除异步首屏闪烁，全面修复移动端布局错位，并补齐 i18n 静态键契约校验。
-- **性能优化与桌面端加固**：图标转换为 \`WebP\` 并懒加载，优化前端分包与 Gzip 静态资源分发；Windows 桌面端嵌入窗口图标、修复 WebView2 排版并新增启动失败日志与原生错误弹窗。
-- **后端安全、并发与架构重构**：加固并发锁、\`SafeFetch\` 重定向安全、退出登录状态清理与部署脚本；合并 SQLite 迁移、优化查询索引、拆分大型 Go/Vue 模块并清理历史兼容垫片。`;
+  // 当前版本本地更新日志 (v1.1.1)
+  const localChangelog = `✨ **内置 Go 部署运维 CLI、Docker / GHCR 镜像交付、自定义面板 TLS 与热备份完善**
+- **Master / Worker 部署运维 Go 化重构**：将 \`mihub.sh\` 与 \`mihub-worker.sh\` 精简为极简引导脚本，核心安装、Caddy HTTPS 托管、Xray/sing-box 校验解压（零 \`unzip\`/\`python3\` 依赖）、服务运维与安全卸载全部内置于 \`mihub-master ctl\` 与 \`mihub-worker install|uninstall\`。
+- **Docker 容器化与 GHCR 多架构镜像**：规范 Master/Worker Dockerfile 与 Compose 编排，新增基于版本 Tag 的多架构 GHCR 自动发布工作流。
+- **自定义面板 HTTPS 与无缝重启**：支持直接在面板配置自定义 TLS 证书路径并平滑重启切换，新增 \`mihub disable-tls\` 应急恢复。
+- **热备份与体验细节修复**：同步集成设置并支持 R2 / WebDAV SQLite 热备份，优化深色模式提示浮层与异步列表刷新体验。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')

@@ -23,7 +23,7 @@ const (
 var masterVersionVal atomic.Value
 
 func init() {
-	masterVersionVal.Store("1.1.0-dev")
+	masterVersionVal.Store("1.1.1-dev")
 }
 
 // GetMasterVersion returns the current Master version string safely.
@@ -31,7 +31,7 @@ func GetMasterVersion() string {
 	if v, ok := masterVersionVal.Load().(string); ok && v != "" {
 		return v
 	}
-	return "1.1.0-dev"
+	return "1.1.1-dev"
 }
 
 // SetMasterVersion updates the reported Master version string.
