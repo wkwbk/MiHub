@@ -19,7 +19,11 @@ import (
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
-const r2LastCheckedCacheKey = "mihub_r2_backup_last_checked"
+const (
+	r2LastCheckedCacheKey  = "mihub_r2_backup_last_checked"
+	maxR2SQLiteUploadBytes = 100 * 1024 * 1024
+	maxR2DownloadBytes     = 100 * 1024 * 1024
+)
 
 var (
 	r2BucketNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
@@ -70,6 +74,9 @@ func parseR2Config(raw map[string]any) R2Config {
 	}
 	if b, ok := raw["includeAgentState"].(bool); ok {
 		cfg.IncludeAgentState = b
+	}
+	if b, ok := raw["includeSqliteBackup"].(bool); ok {
+		cfg.IncludeSQLiteBackup = b
 	}
 	if b, ok := raw["autoBackup"].(bool); ok {
 		cfg.AutoBackup = b
@@ -204,6 +211,25 @@ func backupStaticNamePrefix(tpl string) string {
 	return trimmed
 }
 
+func r2ObjectKind(key string) string {
+	lower := strings.ToLower(strings.TrimSpace(key))
+	if strings.HasSuffix(lower, ".db.gz") {
+		return "sqlite"
+	}
+	if strings.HasSuffix(lower, ".json") {
+		return "json"
+	}
+	return ""
+}
+
+func formatSQLiteBackupFilename(tpl string) string {
+	name := formatBackupFilename(tpl)
+	if len(name) >= len(".json") && strings.EqualFold(name[len(name)-len(".json"):], ".json") {
+		return name[:len(name)-len(".json")] + ".db.gz"
+	}
+	return name + ".db.gz"
+}
+
 func (s *Service) r2Do(
 	ctx context.Context,
 	method string,
@@ -234,25 +260,29 @@ func (s *Service) r2Do(
 	opt := s.effectiveR2TestOptions()
 	return netutil.SafeFetch(ctx, req, netutil.FetchOptions{
 		Validator:           netutil.ValidatePublicNetworkURL,
-		Timeout:             30 * time.Second,
+		Timeout:             60 * time.Second,
 		MaxRedirects:        1,
 		AllowPrivateForTest: opt.AllowPrivateForTest,
 		Transport:           opt.Transport,
 	})
 }
 
-func (s *Service) validateR2ObjectKeyForAccess(cfg R2Config, rawKey string) (string, error) {
+func (s *Service) validateR2ObjectKeyForAccess(cfg R2Config, rawKey string, allowSQLite bool) (string, string, error) {
 	safeKey, err := normalizeSafeR2Key(rawKey)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	if !strings.HasSuffix(strings.ToLower(safeKey), ".json") {
-		return "", fmt.Errorf("R2 备份文件必须是 .json 格式")
+	kind := r2ObjectKind(safeKey)
+	if kind == "" {
+		return "", "", fmt.Errorf("R2 备份文件仅支持 .json 或 .db.gz 格式")
+	}
+	if kind == "sqlite" && !allowSQLite {
+		return "", "", fmt.Errorf("SQLite 热备份（.db.gz）不支持在线 JSON 恢复，请先下载后在服务端替换 mihub.db 文件")
 	}
 	if cfg.Prefix != "" && safeKey != cfg.Prefix && !strings.HasPrefix(safeKey, cfg.Prefix+"/") {
-		return "", fmt.Errorf("R2 备份文件路径超出配置的存储前缀范围")
+		return "", "", fmt.Errorf("R2 备份文件路径超出配置的存储前缀范围")
 	}
-	return safeKey, nil
+	return safeKey, kind, nil
 }
 
 // TestR2 verifies R2 credentials, bucket accessibility, and list permission via ListObjectsV2.
@@ -358,7 +388,8 @@ func (s *Service) listR2WithConfig(ctx context.Context, cfg R2Config) ([]R2FileE
 			if safeErr != nil {
 				continue
 			}
-			if !strings.HasSuffix(strings.ToLower(safeKey), ".json") {
+			kind := r2ObjectKind(safeKey)
+			if kind == "" {
 				continue
 			}
 			base := path.Base(safeKey)
@@ -372,6 +403,7 @@ func (s *Service) listR2WithConfig(ctx context.Context, cfg R2Config) ([]R2FileE
 			files = append(files, R2FileEntry{
 				Path:         safeKey,
 				Name:         base,
+				Kind:         kind,
 				Size:         obj.Size,
 				LastModified: strings.TrimSpace(obj.LastModified),
 			})
@@ -392,16 +424,101 @@ func (s *Service) listR2WithConfig(ctx context.Context, cfg R2Config) ([]R2FileE
 	return files, nil
 }
 
+func (s *Service) updateR2BackupStatus(ctx context.Context, status, msg, remoteKey string) string {
+	freshMain, _, _ := s.settings.GetMap(ctx, repo.SettingsKeyMain)
+	curR2, _ := freshMain["r2Backup"].(map[string]any)
+	if curR2 == nil {
+		curR2 = map[string]any{}
+	}
+	now := nowISO()
+	curR2["lastBackupAt"] = now
+	curR2["lastCheckedAt"] = now
+	curR2["lastBackupStatus"] = status
+	curR2["lastBackupMessage"] = msg
+	curR2["lastBackupFile"] = remoteKey
+	freshMain["r2Backup"] = curR2
+	_ = s.settings.PutJSON(ctx, repo.SettingsKeyMain, freshMain)
+	if s.cache != nil {
+		_ = s.cache.PutJSON(ctx, r2LastCheckedCacheKey, now, nil)
+	}
+	return now
+}
+
+func (s *Service) pruneR2BackupsByKind(ctx context.Context, cfg R2Config, kind string) {
+	if cfg.RetentionCount <= 0 {
+		return
+	}
+	existing, listErr := s.listR2WithConfig(ctx, cfg)
+	if listErr != nil {
+		return
+	}
+	filtered := make([]R2FileEntry, 0, len(existing))
+	for _, entry := range existing {
+		if entry.Kind == kind {
+			filtered = append(filtered, entry)
+		}
+	}
+	if len(filtered) <= cfg.RetentionCount {
+		return
+	}
+	for _, stale := range filtered[cfg.RetentionCount:] {
+		if delResp, delErr := s.r2Do(ctx, http.MethodDelete, stale.Path, nil, cfg, nil, nil); delErr == nil {
+			_, _ = io.Copy(io.Discard, io.LimitReader(delResp.Body, 4096))
+			_ = delResp.Body.Close()
+		}
+	}
+}
+
+func (s *Service) uploadR2SQLiteSnapshot(ctx context.Context, cfg R2Config) (string, int, error) {
+	var buf bytes.Buffer
+	if err := s.HotBackupGzip(ctx, &buf); err != nil {
+		return "", 0, err
+	}
+	if buf.Len() > maxR2SQLiteUploadBytes {
+		return "", 0, fmt.Errorf("SQLite 热备份压缩体积超过 %d MB 上限", maxR2SQLiteUploadBytes/(1024*1024))
+	}
+	filename := formatSQLiteBackupFilename(cfg.FilenameTemplate)
+	objectKey := filename
+	if cfg.Prefix != "" {
+		objectKey = cfg.Prefix + "/" + filename
+	}
+	resp, err := s.r2Do(ctx, http.MethodPut, objectKey, nil, cfg, buf.Bytes(), map[string]string{
+		"Content-Type": "application/gzip",
+	})
+	if err != nil {
+		return objectKey, 0, err
+	}
+	errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
+	_ = resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return objectKey, 0, formatS3Error("上传 R2 SQLite 热备份", resp.StatusCode, errBody)
+	}
+	s.pruneR2BackupsByKind(ctx, cfg, "sqlite")
+	return objectKey, buf.Len(), nil
+}
+
 // RunR2Backup exports data, uploads JSON to R2, enforces retentionCount pruning, and updates backup metadata.
 func (s *Service) RunR2Backup(ctx context.Context, trigger, scopeOverride string) (map[string]any, error) {
+	return s.RunR2BackupWithOptions(ctx, trigger, R2RunOptions{Scope: scopeOverride})
+}
+
+// RunR2BackupWithOptions exports data with optional live UI overrides, uploads JSON (and optional SQLite snapshot) to R2,
+// enforces retentionCount pruning per file kind, and updates backup metadata.
+func (s *Service) RunR2BackupWithOptions(ctx context.Context, trigger string, opts R2RunOptions) (map[string]any, error) {
 	settingsMain, _, err := s.settings.GetMap(ctx, repo.SettingsKeyMain)
 	if err != nil {
 		return nil, err
 	}
 	r2Map, _ := settingsMain["r2Backup"].(map[string]any)
 	cfg := parseR2Config(r2Map)
-	if scopeOverride == "dataOnly" || scopeOverride == "dataAndSettings" {
-		cfg.BackupScope = scopeOverride
+	if opts.Scope == "dataOnly" || opts.Scope == "dataAndSettings" {
+		cfg.BackupScope = opts.Scope
+	}
+	if opts.IncludeAgentState != nil {
+		cfg.IncludeAgentState = *opts.IncludeAgentState
+	}
+	if opts.IncludeSQLiteBackup != nil {
+		cfg.IncludeSQLiteBackup = *opts.IncludeSQLiteBackup
 	}
 	opt := s.effectiveR2TestOptions()
 	if err := assertSafeR2Config(&cfg, opt.AllowPrivateForTest); err != nil {
@@ -409,25 +526,6 @@ func (s *Service) RunR2Backup(ctx context.Context, trigger, scopeOverride string
 	}
 	if trigger == "" {
 		trigger = "manual"
-	}
-
-	updateStatus := func(status, msg, remoteKey string) {
-		freshMain, _, _ := s.settings.GetMap(ctx, repo.SettingsKeyMain)
-		curR2, _ := freshMain["r2Backup"].(map[string]any)
-		if curR2 == nil {
-			curR2 = map[string]any{}
-		}
-		now := nowISO()
-		curR2["lastBackupAt"] = now
-		curR2["lastCheckedAt"] = now
-		curR2["lastBackupStatus"] = status
-		curR2["lastBackupMessage"] = msg
-		curR2["lastBackupFile"] = remoteKey
-		freshMain["r2Backup"] = curR2
-		_ = s.settings.PutJSON(ctx, repo.SettingsKeyMain, freshMain)
-		if s.cache != nil {
-			_ = s.cache.PutJSON(ctx, r2LastCheckedCacheKey, now, nil)
-		}
 	}
 
 	incAgent := cfg.IncludeAgentState
@@ -438,12 +536,12 @@ func (s *Service) RunR2Backup(ctx context.Context, trigger, scopeOverride string
 	})
 	if err != nil {
 		log.Printf("[backup] r2 export failed: %v", err)
-		updateStatus("failed", err.Error(), "")
+		s.updateR2BackupStatus(ctx, "failed", err.Error(), "")
 		return nil, err
 	}
 	bodyBytes, err := json.MarshalIndent(payload, "", "  ")
 	if err != nil {
-		updateStatus("failed", err.Error(), "")
+		s.updateR2BackupStatus(ctx, "failed", err.Error(), "")
 		return nil, err
 	}
 
@@ -458,7 +556,7 @@ func (s *Service) RunR2Backup(ctx context.Context, trigger, scopeOverride string
 	})
 	if err != nil {
 		log.Printf("[backup] r2 upload failed (%s): %v", objectKey, err)
-		updateStatus("failed", err.Error(), objectKey)
+		s.updateR2BackupStatus(ctx, "failed", err.Error(), objectKey)
 		return nil, err
 	}
 	errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
@@ -466,23 +564,28 @@ func (s *Service) RunR2Backup(ctx context.Context, trigger, scopeOverride string
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		err := formatS3Error("上传 R2 备份", resp.StatusCode, errBody)
 		log.Printf("[backup] r2 upload HTTP %d (%s): %v", resp.StatusCode, objectKey, err)
-		updateStatus("failed", err.Error(), objectKey)
+		s.updateR2BackupStatus(ctx, "failed", err.Error(), objectKey)
 		return nil, err
 	}
 
-	if cfg.RetentionCount > 0 {
-		if existing, listErr := s.listR2WithConfig(ctx, cfg); listErr == nil && len(existing) > cfg.RetentionCount {
-			for _, stale := range existing[cfg.RetentionCount:] {
-				if delResp, delErr := s.r2Do(ctx, http.MethodDelete, stale.Path, nil, cfg, nil, nil); delErr == nil {
-					_, _ = io.Copy(io.Discard, io.LimitReader(delResp.Body, 4096))
-					_ = delResp.Body.Close()
-				}
-			}
+	s.pruneR2BackupsByKind(ctx, cfg, "json")
+
+	var sqliteKey string
+	var sqliteSize int
+	if cfg.IncludeSQLiteBackup {
+		sqliteKey, sqliteSize, err = s.uploadR2SQLiteSnapshot(ctx, cfg)
+		if err != nil {
+			log.Printf("[backup] r2 sqlite upload failed (%s): %v", sqliteKey, err)
+			s.updateR2BackupStatus(ctx, "failed", err.Error(), objectKey)
+			return nil, err
 		}
 	}
 
 	msg := fmt.Sprintf("备份已上传到 R2: %s", objectKey)
-	updateStatus("success", msg, objectKey)
+	if sqliteKey != "" {
+		msg = fmt.Sprintf("备份已上传到 R2: %s（含 SQLite 热备份 %s）", objectKey, path.Base(sqliteKey))
+	}
+	s.updateR2BackupStatus(ctx, "success", msg, objectKey)
 
 	out := map[string]any{
 		"success":   true,
@@ -495,7 +598,42 @@ func (s *Service) RunR2Backup(ctx context.Context, trigger, scopeOverride string
 	if payload.AgentBackupStatus != "" {
 		out["agentBackupStatus"] = payload.AgentBackupStatus
 	}
+	if sqliteKey != "" {
+		out["sqliteFile"] = sqliteKey
+		out["sqliteSize"] = sqliteSize
+	}
 	return out, nil
+}
+
+// RunR2SQLiteBackup creates a gzipped SQLite VACUUM INTO snapshot and uploads it directly to R2.
+func (s *Service) RunR2SQLiteBackup(ctx context.Context, _ string) (map[string]any, error) {
+	settingsMain, _, err := s.settings.GetMap(ctx, repo.SettingsKeyMain)
+	if err != nil {
+		return nil, err
+	}
+	r2Map, _ := settingsMain["r2Backup"].(map[string]any)
+	cfg := parseR2Config(r2Map)
+	opt := s.effectiveR2TestOptions()
+	if err := assertSafeR2Config(&cfg, opt.AllowPrivateForTest); err != nil {
+		return nil, err
+	}
+
+	objectKey, size, err := s.uploadR2SQLiteSnapshot(ctx, cfg)
+	if err != nil {
+		log.Printf("[backup] r2 sqlite backup failed (%s): %v", objectKey, err)
+		s.updateR2BackupStatus(ctx, "failed", err.Error(), objectKey)
+		return nil, err
+	}
+	msg := fmt.Sprintf("SQLite 热备份已上传到 R2: %s", objectKey)
+	now := s.updateR2BackupStatus(ctx, "success", msg, objectKey)
+	return map[string]any{
+		"success":   true,
+		"message":   msg,
+		"file":      objectKey,
+		"size":      size,
+		"kind":      "sqlite",
+		"timestamp": now,
+	}, nil
 }
 
 // DownloadR2Backup fetches and parses a JSON backup object from R2.
@@ -507,7 +645,7 @@ func (s *Service) DownloadR2Backup(ctx context.Context, objectKey string) (any, 
 	if err := assertSafeR2Config(&cfg, opt.AllowPrivateForTest); err != nil {
 		return nil, err
 	}
-	safeKey, err := s.validateR2ObjectKeyForAccess(cfg, objectKey)
+	safeKey, _, err := s.validateR2ObjectKeyForAccess(cfg, objectKey, false)
 	if err != nil {
 		return nil, err
 	}
@@ -532,6 +670,43 @@ func (s *Service) DownloadR2Backup(ctx context.Context, objectKey string) (any, 
 	return out, nil
 }
 
+// DownloadR2Raw fetches raw bytes for either a .json or .db.gz backup object from R2.
+func (s *Service) DownloadR2Raw(ctx context.Context, objectKey string) ([]byte, string, string, error) {
+	settingsMain, _, _ := s.settings.GetMap(ctx, repo.SettingsKeyMain)
+	savedR2, _ := settingsMain["r2Backup"].(map[string]any)
+	cfg := parseR2Config(savedR2)
+	opt := s.effectiveR2TestOptions()
+	if err := assertSafeR2Config(&cfg, opt.AllowPrivateForTest); err != nil {
+		return nil, "", "", err
+	}
+	safeKey, kind, err := s.validateR2ObjectKeyForAccess(cfg, objectKey, true)
+	if err != nil {
+		return nil, "", "", err
+	}
+
+	resp, err := s.r2Do(ctx, http.MethodGet, safeKey, nil, cfg, nil, nil)
+	if err != nil {
+		return nil, "", "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
+		return nil, "", "", formatS3Error("下载 R2 备份", resp.StatusCode, errBody)
+	}
+	rawBytes, err := io.ReadAll(io.LimitReader(resp.Body, maxR2DownloadBytes+1))
+	if err != nil {
+		return nil, "", "", err
+	}
+	if len(rawBytes) > maxR2DownloadBytes {
+		return nil, "", "", fmt.Errorf("R2 备份文件超过 %d MB 下载上限", maxR2DownloadBytes/(1024*1024))
+	}
+	contentType := "application/json; charset=utf-8"
+	if kind == "sqlite" {
+		contentType = "application/gzip"
+	}
+	return rawBytes, path.Base(safeKey), contentType, nil
+}
+
 // DeleteR2Backup deletes a backup object from R2 within the configured prefix.
 func (s *Service) DeleteR2Backup(ctx context.Context, objectKey string) error {
 	settingsMain, _, _ := s.settings.GetMap(ctx, repo.SettingsKeyMain)
@@ -541,7 +716,7 @@ func (s *Service) DeleteR2Backup(ctx context.Context, objectKey string) error {
 	if err := assertSafeR2Config(&cfg, opt.AllowPrivateForTest); err != nil {
 		return err
 	}
-	safeKey, err := s.validateR2ObjectKeyForAccess(cfg, objectKey)
+	safeKey, _, err := s.validateR2ObjectKeyForAccess(cfg, objectKey, true)
 	if err != nil {
 		return err
 	}

@@ -1,6 +1,8 @@
 package backup
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"encoding/xml"
@@ -413,5 +415,206 @@ func TestR2LifecycleMockServerAndSecretIsolation(t *testing.T) {
 	}
 	if len(filesAfterDel) != 1 {
 		t.Fatalf("expected 1 file left after delete, got %d", len(filesAfterDel))
+	}
+}
+
+func TestR2SecretsAndSQLiteSnapshotLifecycle(t *testing.T) {
+	ctx := context.Background()
+	svc, settings, data := setupInternalBackupService(t)
+
+	type storedObj struct {
+		body         []byte
+		lastModified string
+	}
+	var mu sync.Mutex
+	objects := make(map[string]storedObj)
+
+	mockR2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key := strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, "/mihub-bkt"), "/")
+		mu.Lock()
+		defer mu.Unlock()
+		switch r.Method {
+		case http.MethodGet:
+			if key == "" && r.URL.Query().Get("list-type") == "2" {
+				var keys []string
+				for k := range objects {
+					keys = append(keys, k)
+				}
+				sort.Strings(keys)
+				res := s3ListBucketResult{}
+				for _, k := range keys {
+					res.Contents = append(res.Contents, s3ListObject{
+						Key:          k,
+						LastModified: objects[k].lastModified,
+						Size:         int64(len(objects[k].body)),
+					})
+				}
+				w.Header().Set("Content-Type", "application/xml")
+				_ = xml.NewEncoder(w).Encode(res)
+				return
+			}
+			obj, ok := objects[key]
+			if !ok {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			_, _ = w.Write(obj.body)
+		case http.MethodPut:
+			raw, _ := io.ReadAll(r.Body)
+			objects[key] = storedObj{
+				body:         raw,
+				lastModified: time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
+			}
+			w.WriteHeader(http.StatusOK)
+		case http.MethodDelete:
+			delete(objects, key)
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}))
+	defer mockR2.Close()
+
+	// Seed 1 old JSON and 1 old SQLite snapshot to verify independent per-kind retention (retentionCount=1).
+	objects["MiHub/mihub-backup-2026-01-01-00-00-00.json"] = storedObj{
+		body:         []byte(`{"version":2}`),
+		lastModified: "2026-01-01T00:00:00.000Z",
+	}
+	objects["MiHub/mihub-backup-2026-01-01-00-00-00.db.gz"] = storedObj{
+		body:         []byte("old-sqlite"),
+		lastModified: "2026-01-01T00:00:00.000Z",
+	}
+
+	if err := settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
+		"fileName": "R2Full",
+		"shortLink": map[string]any{
+			"enabled":  true,
+			"provider": "sink",
+			"apiUrl":   "https://short.example.com",
+			"apiToken": "sl-secret-123",
+		},
+		"cronSecret": "cron-secret-xyz",
+		"r2Backup": map[string]any{
+			"enabled":             true,
+			"endpoint":            mockR2.URL,
+			"region":              "auto",
+			"bucket":              "mihub-bkt",
+			"accessKeyId":         "r2-ak",
+			"secretAccessKey":     "r2-sk-keep",
+			"prefix":              "MiHub",
+			"filenameTemplate":    "mihub-backup-{datetime}.json",
+			"backupScope":         "dataOnly",
+			"includeSqliteBackup": false,
+			"retentionCount":      1,
+		},
+	}); err != nil {
+		t.Fatalf("PutJSON: %v", err)
+	}
+	if err := data.PutResource(ctx, map[string]any{
+		"id":      "sub-1",
+		"name":    "SubOne",
+		"url":     "https://example.com/sub1",
+		"enabled": true,
+	}); err != nil {
+		t.Fatalf("PutResource: %v", err)
+	}
+
+	// Run with live overrides (simulating unsaved UI toggles).
+	incSQLite := true
+	runRes, err := svc.RunR2BackupWithOptions(ctx, "manual", R2RunOptions{
+		Scope:               "dataAndSettings",
+		IncludeSQLiteBackup: &incSQLite,
+	})
+	if err != nil {
+		t.Fatalf("RunR2BackupWithOptions: %v", err)
+	}
+	jsonKey := fmt.Sprint(runRes["file"])
+	sqliteKey := fmt.Sprint(runRes["sqliteFile"])
+	if !strings.HasSuffix(jsonKey, ".json") || !strings.HasSuffix(sqliteKey, ".db.gz") {
+		t.Fatalf("unexpected keys json=%q sqlite=%q", jsonKey, sqliteKey)
+	}
+
+	// Independent retentionCount=1 should keep 1 json + 1 sqlite (total 2), pruning the 2026-01-01 ones.
+	files, err := svc.ListR2Backups(ctx)
+	if err != nil {
+		t.Fatalf("ListR2Backups: %v", err)
+	}
+	if len(files) != 2 {
+		t.Fatalf("expected 2 files (1 json + 1 sqlite), got %d: %+v", len(files), files)
+	}
+	kinds := map[string]bool{}
+	for _, f := range files {
+		kinds[f.Kind] = true
+	}
+	if !kinds["json"] || !kinds["sqlite"] {
+		t.Fatalf("expected both json and sqlite kinds in list, got %+v", files)
+	}
+
+	// Download raw .db.gz and verify valid gzip + SQLite header.
+	rawDB, fname, ctype, err := svc.DownloadR2Raw(ctx, sqliteKey)
+	if err != nil {
+		t.Fatalf("DownloadR2Raw: %v", err)
+	}
+	if !strings.HasSuffix(fname, ".db.gz") || ctype != "application/gzip" {
+		t.Fatalf("unexpected raw download metadata fname=%q ctype=%q", fname, ctype)
+	}
+	gz, err := gzip.NewReader(bytes.NewReader(rawDB))
+	if err != nil {
+		t.Fatalf("gzip.NewReader: %v", err)
+	}
+	sqliteBytes, err := io.ReadAll(gz)
+	_ = gz.Close()
+	if err != nil {
+		t.Fatalf("read gzipped sqlite: %v", err)
+	}
+	if !strings.HasPrefix(string(sqliteBytes), "SQLite format 3\x00") {
+		t.Fatalf("expected valid SQLite header in downloaded snapshot")
+	}
+
+	// DownloadR2Backup (JSON restore path) must reject .db.gz explicitly.
+	if _, err := svc.DownloadR2Backup(ctx, sqliteKey); err == nil {
+		t.Fatalf("expected DownloadR2Backup to reject .db.gz")
+	}
+
+	// Mutate shortLink locally, then restore JSON from R2 and verify shortLink syncs while r2Backup secret stays intact.
+	_ = settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
+		"fileName":  "Mutated",
+		"shortLink": map[string]any{"enabled": false, "apiUrl": "", "apiToken": ""},
+		"r2Backup": map[string]any{
+			"enabled":         true,
+			"endpoint":        mockR2.URL,
+			"region":          "auto",
+			"bucket":          "mihub-bkt",
+			"accessKeyId":     "r2-ak",
+			"secretAccessKey": "r2-sk-keep",
+			"prefix":          "MiHub",
+		},
+	})
+	rawPayload, err := svc.DownloadR2Backup(ctx, jsonKey)
+	if err != nil {
+		t.Fatalf("DownloadR2Backup: %v", err)
+	}
+	if _, err := svc.Restore(ctx, rawPayload, RestoreOptions{Scope: "dataAndSettings"}); err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	after, _, _ := settings.GetMap(ctx, repo.SettingsKeyMain)
+	slAfter, _ := after["shortLink"].(map[string]any)
+	if slAfter == nil || slAfter["enabled"] != true || slAfter["apiUrl"] != "https://short.example.com" || slAfter["apiToken"] != "sl-secret-123" {
+		t.Fatalf("expected shortLink synced from R2 restore, got %#v", after["shortLink"])
+	}
+	r2After, _ := after["r2Backup"].(map[string]any)
+	if r2After == nil || r2After["secretAccessKey"] != "r2-sk-keep" {
+		t.Fatalf("expected r2Backup secret preserved, got %#v", r2After)
+	}
+
+	// Standalone SQLite backup + delete .db.gz.
+	sqRes, err := svc.RunR2SQLiteBackup(ctx, "manual")
+	if err != nil {
+		t.Fatalf("RunR2SQLiteBackup: %v", err)
+	}
+	sqKey2 := fmt.Sprint(sqRes["file"])
+	if sqRes["kind"] != "sqlite" || !strings.HasSuffix(sqKey2, ".db.gz") {
+		t.Fatalf("unexpected RunR2SQLiteBackup result: %+v", sqRes)
+	}
+	if err := svc.DeleteR2Backup(ctx, sqKey2); err != nil {
+		t.Fatalf("DeleteR2Backup(.db.gz): %v", err)
 	}
 }

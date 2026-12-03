@@ -10,13 +10,15 @@ import {
 } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import SettingsPanel from '@/components/modals/SettingsPanel.vue';
+import type { BackupScope } from '@/composables/useBackupLogic.js';
+import type { LocalBackupExportParams } from '@/lib/api.js';
 
 const { t } = useI18n();
 
 withDefaults(
   defineProps<{
     show?: boolean;
-    exportBackup?: () => void;
+    exportBackup?: (options?: BackupScope | LocalBackupExportParams) => void;
     importBackup?: () => void;
   }>(),
   {

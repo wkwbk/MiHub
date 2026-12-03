@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { CloudDownload } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import TabbedSettingCard, { type TabbedSettingCardTab } from '@/components/settings/TabbedSettingCard.vue';
@@ -16,10 +16,24 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const activeTab = ref<'webdav' | 'r2'>('webdav');
-const r2Mounted = ref(false);
+const initialTab: 'webdav' | 'r2' =
+  !props.settings?.webdavBackup?.enabled && Boolean(props.settings?.r2Backup?.enabled) ? 'r2' : 'webdav';
+const activeTab = ref<'webdav' | 'r2'>(initialTab);
+const r2Mounted = ref(initialTab === 'r2');
+const userSelectedTab = ref(false);
+
+watch(
+  () => [Boolean(props.settings?.webdavBackup?.enabled), Boolean(props.settings?.r2Backup?.enabled)],
+  ([wdEnabled, r2Enabled]) => {
+    if (!userSelectedTab.value && !wdEnabled && r2Enabled) {
+      activeTab.value = 'r2';
+      r2Mounted.value = true;
+    }
+  },
+);
 
 function handleTabChange(val: string): void {
+  userSelectedTab.value = true;
   if (val === 'r2') {
     activeTab.value = 'r2';
     r2Mounted.value = true;

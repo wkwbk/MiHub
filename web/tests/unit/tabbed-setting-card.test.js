@@ -19,12 +19,16 @@ vi.mock('@/composables/useConfirm.js', () => ({
 vi.mock('@/lib/api.js', () => ({
   testWebdavConnection: vi.fn(),
   runWebdavBackup: vi.fn(),
+  runWebdavSqliteBackup: vi.fn(),
   listWebdavBackups: vi.fn(),
+  downloadWebdavBackup: vi.fn(),
   restoreWebdavBackup: vi.fn(),
-  restoreLocalBackup: vi.fn(),
+  deleteWebdavBackup: vi.fn(),
   testR2Connection: vi.fn(),
   runR2Backup: vi.fn(),
+  runR2SqliteBackup: vi.fn(),
   listR2Backups: vi.fn(),
+  downloadR2Backup: vi.fn(),
   restoreR2Backup: vi.fn(),
   deleteR2Backup: vi.fn(),
 }));
@@ -102,18 +106,18 @@ describe('TabbedSettingCard & unified card-embedded tabs', () => {
     expect(wrapper.find('[data-testid="cloud-backup-subtab-webdav"] span.bg-line-strong').exists()).toBe(true);
     expect(wrapper.find('[data-testid="cloud-backup-subtab-r2"] span.bg-emerald-500').exists()).toBe(true);
 
-    // Embedded WebDAV enable switch updates tab indicator dot dynamically
+    // Since only R2 is enabled, R2 tab is active automatically on initial mount
+    expect(wrapper.find(`button[aria-label="${i18n.t('settings.r2Enable')}"]`).exists()).toBe(true);
+
+    // Switch to WebDAV tab and verify enable switch updates indicator dot dynamically
+    await wrapper.find('[data-testid="cloud-backup-subtab-webdav"]').trigger('mousedown', { button: 0, ctrlKey: false });
+    await flushPromises();
     const wdSwitch = wrapper.find(`button[aria-label="${i18n.t('settings.webdavEnable')}"]`);
     expect(wdSwitch.exists()).toBe(true);
     await wdSwitch.trigger('click');
     await flushPromises();
     expect(wrapper.props('settings').webdavBackup.enabled).toBe(true);
     expect(wrapper.find('[data-testid="cloud-backup-subtab-webdav"] span.bg-emerald-500').exists()).toBe(true);
-
-    // Switch to R2 tab inside the same card
-    await wrapper.find('[data-testid="cloud-backup-subtab-r2"]').trigger('mousedown', { button: 0, ctrlKey: false });
-    await flushPromises();
-    expect(wrapper.find(`button[aria-label="${i18n.t('settings.r2Enable')}"]`).exists()).toBe(true);
     expect(wrapper.findAll('section.card-shadow')).toHaveLength(1);
   });
 

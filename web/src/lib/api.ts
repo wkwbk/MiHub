@@ -71,6 +71,21 @@ export interface WebdavActionResponse {
   error?: string;
   timestamp?: string;
   file?: string;
+  size?: number;
+  sqliteFile?: string;
+  sqliteSize?: number;
+  kind?: 'json' | 'sqlite';
+}
+
+export interface WebdavRunBackupParams {
+  scope?: string;
+  includeAgentState?: boolean;
+  includeSqliteBackup?: boolean;
+}
+
+export interface LocalBackupExportParams {
+  scope?: 'dataOnly' | 'dataAndSettings';
+  includeAgentState?: boolean;
 }
 
 export interface WebdavRemoteListResponse {
@@ -87,6 +102,15 @@ export interface R2ActionResponse {
   timestamp?: string;
   file?: string;
   size?: number;
+  sqliteFile?: string;
+  sqliteSize?: number;
+  kind?: 'json' | 'sqlite';
+}
+
+export interface R2RunBackupParams {
+  scope?: string;
+  includeAgentState?: boolean;
+  includeSqliteBackup?: boolean;
 }
 
 export interface R2RemoteListResponse {
@@ -608,32 +632,85 @@ export async function createShortLink({
   }
 }
 
+async function downloadProtectedFile(url: string, fallbackName: string): Promise<{ blob: Blob; filename: string }> {
+  const response = await fetch(url, {
+    method: 'GET',
+    credentials: 'include',
+  });
+  if (!response.ok) {
+    let errMsg = `HTTP ${response.status}`;
+    let errData: Record<string, unknown> | null = null;
+    try {
+      const parsed = (await response.json()) as Record<string, unknown>;
+      if (parsed && typeof parsed === 'object') {
+        errData = parsed;
+        if (typeof parsed.message === 'string' && parsed.message) errMsg = parsed.message;
+        else if (typeof parsed.error === 'string' && parsed.error) errMsg = parsed.error;
+      }
+    } catch {
+      // ignore non-JSON error body
+    }
+    throw new APIError(errMsg, response.status, errData);
+  }
+  const disposition = response.headers?.get?.('content-disposition') || '';
+  const match = /filename\*?=(?:UTF-8''|")?([^";\r\n"]+)/i.exec(disposition);
+  const filename = match?.[1] ? decodeURIComponent(match[1].trim()) : fallbackName;
+  const blob = await response.blob();
+  return { blob, filename };
+}
+
 export async function testWebdavConnection(webdavBackup: Partial<WebdavBackupConfig>): Promise<WebdavActionResponse> {
   return await api.post<WebdavActionResponse>(API_ENDPOINTS.BACKUP_WEBDAV_TEST, { webdavBackup });
 }
 
-export async function runWebdavBackup(scope: string): Promise<WebdavActionResponse> {
-  return await api.post<WebdavActionResponse>(API_ENDPOINTS.BACKUP_WEBDAV_RUN, { scope });
+export async function runWebdavBackup(params: string | WebdavRunBackupParams): Promise<WebdavActionResponse> {
+  const payload = typeof params === 'string' ? { scope: params } : params;
+  return await api.post<WebdavActionResponse>(API_ENDPOINTS.BACKUP_WEBDAV_RUN, payload);
+}
+
+export async function runWebdavSqliteBackup(): Promise<WebdavActionResponse> {
+  return await api.post<WebdavActionResponse>(API_ENDPOINTS.BACKUP_WEBDAV_SQLITE, {});
 }
 
 export async function listWebdavBackups(): Promise<WebdavRemoteListResponse> {
   return await api.get<WebdavRemoteListResponse>(API_ENDPOINTS.BACKUP_WEBDAV_LIST);
 }
 
+export async function downloadWebdavBackup(file: string): Promise<{ blob: Blob; filename: string }> {
+  const url = `${API_ENDPOINTS.BACKUP_WEBDAV_DOWNLOAD}?file=${encodeURIComponent(file)}`;
+  const fallbackName = file.split('/').pop() || 'mihub-backup';
+  return await downloadProtectedFile(url, fallbackName);
+}
+
 export async function restoreWebdavBackup(file: string): Promise<WebdavActionResponse> {
   return await api.post<WebdavActionResponse>(API_ENDPOINTS.BACKUP_WEBDAV_RESTORE, { file });
+}
+
+export async function deleteWebdavBackup(file: string): Promise<WebdavActionResponse> {
+  return await api.post<WebdavActionResponse>(API_ENDPOINTS.BACKUP_WEBDAV_DELETE, { file });
 }
 
 export async function testR2Connection(r2Backup: Partial<R2BackupConfig>): Promise<R2ActionResponse> {
   return await api.post<R2ActionResponse>(API_ENDPOINTS.BACKUP_R2_TEST, { r2Backup });
 }
 
-export async function runR2Backup(scope: string): Promise<R2ActionResponse> {
-  return await api.post<R2ActionResponse>(API_ENDPOINTS.BACKUP_R2_RUN, { scope });
+export async function runR2Backup(params: string | R2RunBackupParams): Promise<R2ActionResponse> {
+  const payload = typeof params === 'string' ? { scope: params } : params;
+  return await api.post<R2ActionResponse>(API_ENDPOINTS.BACKUP_R2_RUN, payload);
+}
+
+export async function runR2SqliteBackup(): Promise<R2ActionResponse> {
+  return await api.post<R2ActionResponse>(API_ENDPOINTS.BACKUP_R2_SQLITE, {});
 }
 
 export async function listR2Backups(): Promise<R2RemoteListResponse> {
   return await api.get<R2RemoteListResponse>(API_ENDPOINTS.BACKUP_R2_LIST);
+}
+
+export async function downloadR2Backup(file: string): Promise<{ blob: Blob; filename: string }> {
+  const url = `${API_ENDPOINTS.BACKUP_R2_DOWNLOAD}?file=${encodeURIComponent(file)}`;
+  const fallbackName = file.split('/').pop() || 'mihub-backup';
+  return await downloadProtectedFile(url, fallbackName);
 }
 
 export async function restoreR2Backup(file: string): Promise<R2ActionResponse> {
@@ -644,8 +721,13 @@ export async function deleteR2Backup(file: string): Promise<R2ActionResponse> {
   return await api.post<R2ActionResponse>(API_ENDPOINTS.BACKUP_R2_DELETE, { file });
 }
 
-export async function exportLocalBackup(scope: string): Promise<BackupExportResponse | null> {
-  return await api.post<BackupExportResponse | null>(API_ENDPOINTS.BACKUP_EXPORT, { scope });
+export async function exportLocalBackup(params: string | LocalBackupExportParams): Promise<BackupExportResponse | null> {
+  const payload = typeof params === 'string' ? { scope: params } : params;
+  return await api.post<BackupExportResponse | null>(API_ENDPOINTS.BACKUP_EXPORT, payload);
+}
+
+export async function downloadLocalSqliteBackup(): Promise<{ blob: Blob; filename: string }> {
+  return await downloadProtectedFile(API_ENDPOINTS.BACKUP_SQLITE, 'mihub-backup.db.gz');
 }
 
 export async function restoreLocalBackup(payload: unknown, scope: string): Promise<BackupRestoreResponse | null> {

@@ -8,11 +8,14 @@ import {
 import type { R2BackupConfig, R2RemoteFile } from '@/core/types.js';
 import {
   deleteR2Backup,
+  downloadR2Backup,
   listR2Backups,
   restoreR2Backup,
   runR2Backup,
+  runR2SqliteBackup,
   testR2Connection,
   type R2ActionResponse,
+  type R2RunBackupParams,
 } from '@/lib/api.js';
 import { QUERY_KEYS, resolveComponentQueryClient } from '@/lib/query-client.js';
 import { t } from '@/i18n/index.js';
@@ -31,8 +34,19 @@ export interface UseR2TestMutationOptions
 
 export interface UseR2RunBackupMutationOptions {
   queryClient?: QueryClient;
-  onSuccess?: (data: R2ActionResponse, variables: string) => unknown | Promise<unknown>;
-  onError?: (error: Error, variables: string) => unknown | Promise<unknown>;
+  onSuccess?: (data: R2ActionResponse, variables: string | R2RunBackupParams) => unknown | Promise<unknown>;
+  onError?: (error: Error, variables: string | R2RunBackupParams) => unknown | Promise<unknown>;
+}
+
+export interface UseR2RunSqliteBackupMutationOptions {
+  queryClient?: QueryClient;
+  onSuccess?: (data: R2ActionResponse) => unknown | Promise<unknown>;
+  onError?: (error: Error) => unknown | Promise<unknown>;
+}
+
+export interface UseR2DownloadRemoteMutationOptions
+  extends Omit<UseMutationOptions<{ blob: Blob; filename: string }, Error, string>, 'mutationFn'> {
+  queryClient?: QueryClient;
 }
 
 export interface UseR2RestoreRemoteMutationOptions
@@ -87,8 +101,8 @@ export function useR2RunBackupMutation(options: UseR2RunBackupMutationOptions = 
   const queryClient = customClient || resolveComponentQueryClient();
   return useMutation(
     {
-      mutationFn: async (scope: string): Promise<R2ActionResponse> => {
-        const result = await runR2Backup(scope);
+      mutationFn: async (params: string | R2RunBackupParams): Promise<R2ActionResponse> => {
+        const result = await runR2Backup(params);
         if (!result?.success) {
           throw new Error(String(result?.message || result?.error || t('settings.r2BackupFailed')));
         }
@@ -99,6 +113,41 @@ export function useR2RunBackupMutation(options: UseR2RunBackupMutationOptions = 
         await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.r2RemoteFiles });
         await onSuccess?.(data, variables);
       },
+    },
+    queryClient,
+  );
+}
+
+export function useR2RunSqliteBackupMutation(options: UseR2RunSqliteBackupMutationOptions = {}) {
+  const { queryClient: customClient, onSuccess, ...rest } = options;
+  const queryClient = customClient || resolveComponentQueryClient();
+  return useMutation(
+    {
+      mutationFn: async (): Promise<R2ActionResponse> => {
+        const result = await runR2SqliteBackup();
+        if (!result?.success) {
+          throw new Error(String(result?.message || result?.error || t('settings.r2SqliteBackupFailed')));
+        }
+        return result;
+      },
+      ...rest,
+      onSuccess: async (data) => {
+        await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.r2RemoteFiles });
+        await onSuccess?.(data);
+      },
+    },
+    queryClient,
+  );
+}
+
+export function useR2DownloadRemoteMutation(options: UseR2DownloadRemoteMutationOptions = {}) {
+  const queryClient = options.queryClient || resolveComponentQueryClient();
+  return useMutation(
+    {
+      mutationFn: async (filePath: string): Promise<{ blob: Blob; filename: string }> => {
+        return await downloadR2Backup(filePath);
+      },
+      ...options,
     },
     queryClient,
   );

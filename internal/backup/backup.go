@@ -22,7 +22,7 @@ const (
 	RestoreSnapshotCacheKey = "mihub_restore_snapshot_latest"
 )
 
-var secretStripKeys = []string{
+var alwaysStripKeys = []string{
 	"webdavBackup",
 	"r2Backup",
 	"adminPassword",
@@ -40,6 +40,9 @@ var secretStripKeys = []string{
 	"publicLinks",
 	"publicCores",
 	"twoFactor",
+}
+
+var integrationSecretKeys = []string{
 	"notifications",
 	"telegramPushConfig",
 	"turnstile",
@@ -100,7 +103,8 @@ func nowISO() string {
 	return time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
 }
 
-// SanitizeSettings deep-clones settings and strips runtime secrets and sensitive fields.
+// SanitizeSettings deep-clones settings and strips instance-bound credentials and runtime metadata,
+// while preserving integration settings (shortLink, notifications, telegramPushConfig, turnstile, externalApi, cronSecret).
 func SanitizeSettings(settings map[string]any) map[string]any {
 	if settings == nil {
 		return nil
@@ -113,7 +117,7 @@ func SanitizeSettings(settings map[string]any) map[string]any {
 	if err := json.Unmarshal(raw, &cloned); err != nil || cloned == nil {
 		return nil
 	}
-	for _, k := range secretStripKeys {
+	for _, k := range alwaysStripKeys {
 		delete(cloned, k)
 	}
 	return cloned
@@ -437,26 +441,26 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 				return err
 			}
 		}
-		// 6. Optional dataAndSettings settings restoration (preserving target secrets!)
+		// 6. Optional dataAndSettings settings restoration (preserving instance-bound secrets!)
 		if willRestoreSettings {
 			sanitized := SanitizeSettings(payload.Data.Settings)
 			if sanitized == nil {
 				sanitized = map[string]any{}
 			}
-			// Preserve target runtime secrets & integrations
+			// Always preserve target instance-bound credentials & backup configs.
 			for _, keepKey := range []string{
 				"webdavBackup",
 				"r2Backup",
 				"twoFactor",
-				"notifications",
-				"telegramPushConfig",
-				"turnstile",
-				"shortLink",
-				"externalApi",
-				"cronSecret",
 			} {
 				if currentSettings[keepKey] != nil {
 					sanitized[keepKey] = currentSettings[keepKey]
+				}
+			}
+			// Preserve existing integration configs only if absent from the incoming backup.
+			for _, intKey := range integrationSecretKeys {
+				if sanitized[intKey] == nil && currentSettings[intKey] != nil {
+					sanitized[intKey] = currentSettings[intKey]
 				}
 			}
 			if err := s.settings.PutJSONInTx(txCtx, tx, repo.SettingsKeyMain, sanitized); err != nil {

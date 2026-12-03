@@ -9,6 +9,18 @@ import (
 	"github.com/wkwbk/MiHub/internal/backup"
 )
 
+func optionalBoolFlag(body map[string]any, key string) *bool {
+	if body == nil {
+		return nil
+	}
+	v, exists := body[key]
+	if !exists || v == nil {
+		return nil
+	}
+	b := toBoolFlag(v)
+	return &b
+}
+
 func (rt *Router) handleBackupExport(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
@@ -99,12 +111,91 @@ func (rt *Router) handleBackupWebdavRun(w http.ResponseWriter, r *http.Request) 
 		}
 		body = map[string]any{}
 	}
-	res, err := rt.backup.RunWebdavBackup(r.Context(), "manual", trimmedStr(body, "scope"))
+	res, err := rt.backup.RunWebdavBackupWithOptions(r.Context(), "manual", backup.WebdavRunOptions{
+		Scope:               trimmedStr(body, "scope"),
+		IncludeAgentState:   optionalBoolFlag(body, "includeAgentState"),
+		IncludeSQLiteBackup: optionalBoolFlag(body, "includeSqliteBackup"),
+	})
 	if err != nil {
 		rt.writeInternalFailMessage(w, "backup.webdav_run", err, "WebDAV 备份执行失败")
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+func (rt *Router) handleBackupWebdavSQLiteRun(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
+		return
+	}
+	res, err := rt.backup.RunWebdavSQLiteBackup(r.Context(), "manual")
+	if err != nil {
+		rt.writeInternalFailMessage(w, "backup.webdav_sqlite", err, "WebDAV SQLite 热备份上传失败")
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func serveBackupDownload(
+	w http.ResponseWriter,
+	r *http.Request,
+	fetchFn func(filePath string) ([]byte, string, string, error),
+) {
+	if r.Method != http.MethodGet {
+		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
+		return
+	}
+	filePath := strings.TrimSpace(r.URL.Query().Get("file"))
+	if filePath == "" {
+		writeFailMessage(w, http.StatusBadRequest, "缺少要下载的备份文件路径")
+		return
+	}
+	rawBytes, filename, contentType, err := fetchFn(filePath)
+	if err != nil {
+		writeFailMessage(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	safeName := strings.NewReplacer(`"`, "", "\r", "", "\n", "").Replace(filename)
+	if safeName == "" {
+		safeName = "mihub-backup"
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, safeName))
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(rawBytes)
+}
+
+func (rt *Router) handleBackupWebdavDownload(w http.ResponseWriter, r *http.Request) {
+	serveBackupDownload(w, r, func(filePath string) ([]byte, string, string, error) {
+		return rt.backup.DownloadWebdavRaw(r.Context(), filePath)
+	})
+}
+
+func (rt *Router) handleBackupWebdavDelete(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
+		return
+	}
+	body, err := readJSONWithLimit(w, r, maxLargeBodyBytes)
+	if err != nil {
+		writeBodyReadFail(w, err, "请求格式错误")
+		return
+	}
+	filePath := trimmedStr(body, "file")
+	if filePath == "" {
+		writeFailMessage(w, http.StatusBadRequest, "缺少要删除的备份文件路径")
+		return
+	}
+	if err := rt.backup.DeleteWebdavBackup(r.Context(), filePath); err != nil {
+		writeFailMessage(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success": true,
+		"message": "远端 WebDAV 备份已删除",
+		"file":    filePath,
+	})
 }
 
 func (rt *Router) handleBackupWebdavList(w http.ResponseWriter, r *http.Request) {
@@ -221,12 +312,35 @@ func (rt *Router) handleBackupR2Run(w http.ResponseWriter, r *http.Request) {
 		}
 		body = map[string]any{}
 	}
-	res, err := rt.backup.RunR2Backup(r.Context(), "manual", trimmedStr(body, "scope"))
+	res, err := rt.backup.RunR2BackupWithOptions(r.Context(), "manual", backup.R2RunOptions{
+		Scope:               trimmedStr(body, "scope"),
+		IncludeAgentState:   optionalBoolFlag(body, "includeAgentState"),
+		IncludeSQLiteBackup: optionalBoolFlag(body, "includeSqliteBackup"),
+	})
 	if err != nil {
 		rt.writeInternalFailMessage(w, "backup.r2_run", err, "Cloudflare R2 备份执行失败")
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+func (rt *Router) handleBackupR2SQLiteRun(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
+		return
+	}
+	res, err := rt.backup.RunR2SQLiteBackup(r.Context(), "manual")
+	if err != nil {
+		rt.writeInternalFailMessage(w, "backup.r2_sqlite", err, "Cloudflare R2 SQLite 热备份上传失败")
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (rt *Router) handleBackupR2Download(w http.ResponseWriter, r *http.Request) {
+	serveBackupDownload(w, r, func(filePath string) ([]byte, string, string, error) {
+		return rt.backup.DownloadR2Raw(r.Context(), filePath)
+	})
 }
 
 func (rt *Router) handleBackupR2List(w http.ResponseWriter, r *http.Request) {

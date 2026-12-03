@@ -493,19 +493,294 @@ func TestWebdavUploadListPruneAndDownload(t *testing.T) {
 
 	sanitized := backup.SanitizeSettings(map[string]any{
 		"fileName":           "KeepMe",
+		"adminPassword":      "strip-admin",
+		"cookieSecret":       "strip-cookie",
+		"twoFactor":          map[string]any{"enabled": true, "secret": "strip-2fa"},
+		"r2Backup":           map[string]any{"secretAccessKey": "strip-r2"},
+		"webdavBackup":       map[string]any{"password": "strip-wd"},
 		"cronSecret":         "cron-sec",
 		"notifications":      map[string]any{"telegram": map[string]any{"botToken": "123:secret"}},
 		"telegramPushConfig": map[string]any{"botToken": "tg-sec"},
 		"turnstile":          map[string]any{"secretKey": "ts-sec"},
-		"shortLink":          map[string]any{"apiToken": "sl-sec"},
+		"shortLink":          map[string]any{"enabled": true, "apiUrl": "https://s.example.com/api", "apiToken": "sl-sec"},
 		"externalApi":        map[string]any{"tokens": []any{map[string]any{"token": "ext-sec"}}},
 	})
-	for _, secretKey := range []string{"cronSecret", "notifications", "telegramPushConfig", "turnstile", "shortLink", "externalApi"} {
-		if _, exists := sanitized[secretKey]; exists {
-			t.Fatalf("expected SanitizeSettings to strip %q", secretKey)
+	for _, alwaysStrip := range []string{"adminPassword", "cookieSecret", "twoFactor", "r2Backup", "webdavBackup"} {
+		if _, exists := sanitized[alwaysStrip]; exists {
+			t.Fatalf("expected SanitizeSettings to strip %q", alwaysStrip)
+		}
+	}
+	for _, intKey := range []string{"cronSecret", "notifications", "telegramPushConfig", "turnstile", "shortLink", "externalApi"} {
+		if _, exists := sanitized[intKey]; !exists {
+			t.Fatalf("expected SanitizeSettings to preserve integration key %q", intKey)
 		}
 	}
 	if sanitized["fileName"] != "KeepMe" {
 		t.Fatalf("expected non-secret fileName preserved, got %v", sanitized["fileName"])
+	}
+}
+
+func TestV2ExportRestoreIntegrationSettingsPreserved(t *testing.T) {
+	ctx := context.Background()
+	svc, _, settings, _, _, _, _ := setupBackupService(t)
+
+	if err := settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
+		"fileName": "SourceHub",
+		"shortLink": map[string]any{
+			"enabled":  true,
+			"provider": "sink",
+			"apiUrl":   "https://sink.example.com",
+			"apiToken": "sink-secret-token",
+		},
+		"turnstile": map[string]any{
+			"enabled":   true,
+			"siteKey":   "site-1",
+			"secretKey": "turnstile-secret-1",
+		},
+		"cronSecret": "cron-secret-1",
+		"twoFactor": map[string]any{
+			"enabled": true,
+			"secret":  "SOURCE-2FA-SECRET",
+		},
+	}); err != nil {
+		t.Fatalf("PutJSON source settings: %v", err)
+	}
+
+	// dataOnly omits settings completely.
+	dataOnlyExport, err := svc.Export(ctx, backup.ExportOptions{Scope: "dataOnly"})
+	if err != nil {
+		t.Fatalf("Export(dataOnly): %v", err)
+	}
+	if dataOnlyExport.Data.Settings != nil {
+		t.Fatalf("expected nil settings in dataOnly export, got %#v", dataOnlyExport.Data.Settings)
+	}
+
+	// dataAndSettings includes integration configs/secrets, while still excluding twoFactor.
+	fullExport, err := svc.Export(ctx, backup.ExportOptions{Scope: "dataAndSettings"})
+	if err != nil {
+		t.Fatalf("Export(dataAndSettings): %v", err)
+	}
+	if _, exists := fullExport.Data.Settings["twoFactor"]; exists {
+		t.Fatalf("twoFactor must always be stripped")
+	}
+	sl, _ := fullExport.Data.Settings["shortLink"].(map[string]any)
+	if sl == nil || sl["apiUrl"] != "https://sink.example.com" || sl["apiToken"] != "sink-secret-token" {
+		t.Fatalf("expected shortLink preserved in export, got %#v", fullExport.Data.Settings["shortLink"])
+	}
+
+	// Overwrite local settings on target, then restore fullExport -> shortLink/turnstile/cronSecret restored, target 2FA kept.
+	if err := settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
+		"fileName":   "TargetHub",
+		"shortLink":  map[string]any{"enabled": false, "apiUrl": "", "apiToken": ""},
+		"cronSecret": "target-cron",
+		"twoFactor":  map[string]any{"enabled": true, "secret": "TARGET-2FA-SECRET"},
+	}); err != nil {
+		t.Fatalf("PutJSON target settings: %v", err)
+	}
+
+	rawFull, err := json.Marshal(fullExport)
+	if err != nil {
+		t.Fatalf("marshal fullExport: %v", err)
+	}
+	var genericFull any
+	if err := json.Unmarshal(rawFull, &genericFull); err != nil {
+		t.Fatalf("unmarshal fullExport: %v", err)
+	}
+	if _, err := svc.Restore(ctx, genericFull, backup.RestoreOptions{Scope: "dataAndSettings"}); err != nil {
+		t.Fatalf("Restore(fullExport): %v", err)
+	}
+	restored, _, err := settings.GetMap(ctx, repo.SettingsKeyMain)
+	if err != nil {
+		t.Fatalf("GetMap after restore: %v", err)
+	}
+	restoredSL, _ := restored["shortLink"].(map[string]any)
+	if restoredSL == nil || restoredSL["enabled"] != true || restoredSL["apiUrl"] != "https://sink.example.com" || restoredSL["apiToken"] != "sink-secret-token" {
+		t.Fatalf("expected shortLink restored, got %#v", restored["shortLink"])
+	}
+	if restored["cronSecret"] != "cron-secret-1" {
+		t.Fatalf("expected cronSecret restored, got %#v", restored["cronSecret"])
+	}
+	if tf, _ := restored["twoFactor"].(map[string]any); tf["secret"] != "TARGET-2FA-SECRET" {
+		t.Fatalf("expected target 2FA preserved, got %#v", tf)
+	}
+}
+
+func TestWebdavSecretsAndSQLiteSnapshotLifecycle(t *testing.T) {
+	ctx := context.Background()
+	svc, _, settings, _, data, _, _ := setupBackupService(t)
+
+	var mu sync.Mutex
+	files := map[string][]byte{
+		"/MiHub/mihub-backup-2026-01-01-00-00-00.json":  []byte(`{"version":2,"type":"mihub-backup","data":{}}`),
+		"/MiHub/mihub-backup-2026-01-01-00-00-00.db.gz": []byte("old-sqlite"),
+	}
+
+	davSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch r.Method {
+		case "MKCOL":
+			w.WriteHeader(http.StatusCreated)
+		case "PROPFIND":
+			w.Header().Set("Content-Type", "application/xml")
+			w.WriteHeader(207)
+			var names []string
+			for p := range files {
+				names = append(names, p)
+			}
+			sort.Strings(names)
+			var sb strings.Builder
+			sb.WriteString(`<?xml version="1.0" encoding="utf-8"?><d:multistatus xmlns:d="DAV:">`)
+			for _, p := range names {
+				sb.WriteString(fmt.Sprintf(`<d:response><d:href>%s</d:href></d:response>`, p))
+			}
+			sb.WriteString(`</d:multistatus>`)
+			_, _ = io.WriteString(w, sb.String())
+		case http.MethodPut:
+			raw, _ := io.ReadAll(r.Body)
+			files[r.URL.Path] = raw
+			w.WriteHeader(http.StatusCreated)
+		case http.MethodGet:
+			b, ok := files[r.URL.Path]
+			if !ok {
+				http.NotFound(w, r)
+				return
+			}
+			_, _ = w.Write(b)
+		case http.MethodDelete:
+			delete(files, r.URL.Path)
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			w.WriteHeader(http.StatusMethodNotAllowed)
+		}
+	}))
+	defer davSrv.Close()
+
+	if err := settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
+		"fileName": "WebdavFull",
+		"shortLink": map[string]any{
+			"enabled":  true,
+			"provider": "sink",
+			"apiUrl":   "https://wd-short.example.com",
+			"apiToken": "wd-sl-secret",
+		},
+		"webdavBackup": map[string]any{
+			"enabled":             true,
+			"endpoint":            davSrv.URL,
+			"username":            "user",
+			"password":            "pass",
+			"remotePath":          "/MiHub",
+			"filenameTemplate":    "mihub-backup-{datetime}.json",
+			"backupScope":         "dataOnly",
+			"includeSqliteBackup": false,
+			"retentionCount":      1,
+		},
+	}); err != nil {
+		t.Fatalf("PutJSON: %v", err)
+	}
+	if err := data.PutResource(ctx, map[string]any{
+		"id":      "sub-wd-1",
+		"name":    "WebdavSub",
+		"url":     "https://example.com/wdsub",
+		"enabled": true,
+	}); err != nil {
+		t.Fatalf("PutResource: %v", err)
+	}
+
+	incSQLite := true
+	runRes, err := svc.RunWebdavBackupWithOptions(ctx, "manual", backup.WebdavRunOptions{
+		Scope:               "dataAndSettings",
+		IncludeSQLiteBackup: &incSQLite,
+	})
+	if err != nil {
+		t.Fatalf("RunWebdavBackupWithOptions: %v", err)
+	}
+	jsonPath, _ := runRes["file"].(string)
+	sqlitePath, _ := runRes["sqliteFile"].(string)
+	if !strings.HasSuffix(jsonPath, ".json") || !strings.HasSuffix(sqlitePath, ".db.gz") {
+		t.Fatalf("expected json and sqlite paths, got json=%q sqlite=%q", jsonPath, sqlitePath)
+	}
+
+	// Independent retentionCount=1 keeps 1 json + 1 sqlite (total 2).
+	entries, err := svc.ListWebdavBackups(ctx)
+	if err != nil {
+		t.Fatalf("ListWebdavBackups: %v", err)
+	}
+	if len(entries) != 2 {
+		t.Fatalf("expected 2 entries (1 json + 1 sqlite), got %+v", entries)
+	}
+	kinds := map[string]bool{}
+	for _, e := range entries {
+		kinds[e.Kind] = true
+	}
+	if !kinds["json"] || !kinds["sqlite"] {
+		t.Fatalf("expected both json and sqlite kinds, got %+v", entries)
+	}
+
+	// Download raw .db.gz and verify gzip + SQLite header.
+	rawDB, fname, ctype, err := svc.DownloadWebdavRaw(ctx, sqlitePath)
+	if err != nil {
+		t.Fatalf("DownloadWebdavRaw: %v", err)
+	}
+	if !strings.HasSuffix(fname, ".db.gz") || ctype != "application/gzip" {
+		t.Fatalf("unexpected raw metadata fname=%q ctype=%q", fname, ctype)
+	}
+	gz, err := gzip.NewReader(bytes.NewReader(rawDB))
+	if err != nil {
+		t.Fatalf("gzip.NewReader: %v", err)
+	}
+	dbBytes, err := io.ReadAll(gz)
+	_ = gz.Close()
+	if err != nil {
+		t.Fatalf("read gzipped sqlite: %v", err)
+	}
+	if !strings.HasPrefix(string(dbBytes), "SQLite format 3\x00") {
+		t.Fatalf("expected SQLite header in WebDAV snapshot")
+	}
+
+	// JSON restore path must reject .db.gz.
+	if _, err := svc.DownloadWebdavBackup(ctx, sqlitePath); err == nil {
+		t.Fatalf("expected DownloadWebdavBackup to reject .db.gz")
+	}
+
+	// Mutate shortLink locally and verify WebDAV restore restores shortLink while preserving webdavBackup.password.
+	_ = settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
+		"fileName":  "Mutated",
+		"shortLink": map[string]any{"enabled": false, "apiUrl": "", "apiToken": ""},
+		"webdavBackup": map[string]any{
+			"enabled":    true,
+			"endpoint":   davSrv.URL,
+			"username":   "user",
+			"password":   "pass",
+			"remotePath": "/MiHub",
+		},
+	})
+	dlPayload, err := svc.DownloadWebdavBackup(ctx, jsonPath)
+	if err != nil {
+		t.Fatalf("DownloadWebdavBackup: %v", err)
+	}
+	if _, err := svc.Restore(ctx, dlPayload, backup.RestoreOptions{Scope: "dataAndSettings"}); err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	after, _, _ := settings.GetMap(ctx, repo.SettingsKeyMain)
+	slAfter, _ := after["shortLink"].(map[string]any)
+	if slAfter == nil || slAfter["enabled"] != true || slAfter["apiUrl"] != "https://wd-short.example.com" || slAfter["apiToken"] != "wd-sl-secret" {
+		t.Fatalf("expected shortLink synced from WebDAV restore, got %#v", after["shortLink"])
+	}
+	if wdAfter, _ := after["webdavBackup"].(map[string]any); wdAfter["password"] != "pass" {
+		t.Fatalf("expected webdav password preserved, got %#v", wdAfter)
+	}
+
+	// Standalone SQLite upload + delete.
+	sqRes, err := svc.RunWebdavSQLiteBackup(ctx, "manual")
+	if err != nil {
+		t.Fatalf("RunWebdavSQLiteBackup: %v", err)
+	}
+	sqPath2 := fmt.Sprint(sqRes["file"])
+	if sqRes["kind"] != "sqlite" || !strings.HasSuffix(sqPath2, ".db.gz") {
+		t.Fatalf("unexpected RunWebdavSQLiteBackup result: %+v", sqRes)
+	}
+	if err := svc.DeleteWebdavBackup(ctx, sqPath2); err != nil {
+		t.Fatalf("DeleteWebdavBackup: %v", err)
 	}
 }

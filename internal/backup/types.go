@@ -60,23 +60,32 @@ type BackupDataBlock struct {
 
 // WebdavConfig stores WebDAV client parameters.
 type WebdavConfig struct {
-	Enabled           bool
-	Endpoint          string
-	Username          string
-	Password          string
-	RemotePath        string
-	FilenameTemplate  string
-	BackupScope       string
-	IncludeAgentState bool
-	AutoBackup        bool
-	Interval          string
-	RetentionCount    int
+	Enabled             bool
+	Endpoint            string
+	Username            string
+	Password            string
+	RemotePath          string
+	FilenameTemplate    string
+	BackupScope         string
+	IncludeAgentState   bool
+	IncludeSQLiteBackup bool
+	AutoBackup          bool
+	Interval            string
+	RetentionCount      int
+}
+
+// WebdavRunOptions configures optional per-run overrides for WebDAV backups.
+type WebdavRunOptions struct {
+	Scope               string
+	IncludeAgentState   *bool
+	IncludeSQLiteBackup *bool
 }
 
 // WebdavFileEntry describes one remote WebDAV backup file.
 type WebdavFileEntry struct {
 	Path string `json:"path"`
 	Name string `json:"name,omitempty"`
+	Kind string `json:"kind,omitempty"`
 }
 
 // WebdavTestOptions supplies optional test HTTP hooks for unit tests.
@@ -87,26 +96,35 @@ type WebdavTestOptions struct {
 
 // R2Config stores Cloudflare R2 (S3-compatible) client parameters.
 type R2Config struct {
-	Enabled           bool
-	AccountID         string
-	Endpoint          string
-	Region            string
-	Bucket            string
-	AccessKeyID       string
-	SecretAccessKey   string
-	Prefix            string
-	FilenameTemplate  string
-	BackupScope       string
-	IncludeAgentState bool
-	AutoBackup        bool
-	Interval          string
-	RetentionCount    int
+	Enabled             bool
+	AccountID           string
+	Endpoint            string
+	Region              string
+	Bucket              string
+	AccessKeyID         string
+	SecretAccessKey     string
+	Prefix              string
+	FilenameTemplate    string
+	BackupScope         string
+	IncludeAgentState   bool
+	IncludeSQLiteBackup bool
+	AutoBackup          bool
+	Interval            string
+	RetentionCount      int
+}
+
+// R2RunOptions configures optional per-run overrides for R2 backups.
+type R2RunOptions struct {
+	Scope               string
+	IncludeAgentState   *bool
+	IncludeSQLiteBackup *bool
 }
 
 // R2FileEntry describes one remote R2 backup object.
 type R2FileEntry struct {
 	Path         string `json:"path"`
 	Name         string `json:"name,omitempty"`
+	Kind         string `json:"kind,omitempty"`
 	Size         int64  `json:"size,omitempty"`
 	LastModified string `json:"lastModified,omitempty"`
 }

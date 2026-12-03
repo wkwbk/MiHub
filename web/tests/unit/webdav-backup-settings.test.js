@@ -9,12 +9,13 @@ import { downloadDataUrlFile, downloadJsonFile } from '@/utils/import-file.js';
 
 const showToast = vi.fn();
 const confirmAction = vi.fn();
-const pickAndReadJsonFile = vi.fn();
 const testWebdavConnection = vi.fn();
 const runWebdavBackup = vi.fn();
+const runWebdavSqliteBackup = vi.fn();
 const listWebdavBackups = vi.fn();
+const downloadWebdavBackup = vi.fn();
 const restoreWebdavBackup = vi.fn();
-const restoreLocalBackup = vi.fn();
+const deleteWebdavBackup = vi.fn();
 
 vi.mock('@/stores/useToastStore.js', () => ({
   useToastStore: () => ({ showToast }),
@@ -24,20 +25,14 @@ vi.mock('@/composables/useConfirm.js', () => ({
   confirmAction: (...args) => confirmAction(...args),
 }));
 
-vi.mock('@/utils/import-file.js', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    pickAndReadJsonFile: (...args) => pickAndReadJsonFile(...args),
-  };
-});
-
 vi.mock('@/lib/api.js', () => ({
   testWebdavConnection: (...args) => testWebdavConnection(...args),
   runWebdavBackup: (...args) => runWebdavBackup(...args),
+  runWebdavSqliteBackup: (...args) => runWebdavSqliteBackup(...args),
   listWebdavBackups: (...args) => listWebdavBackups(...args),
+  downloadWebdavBackup: (...args) => downloadWebdavBackup(...args),
   restoreWebdavBackup: (...args) => restoreWebdavBackup(...args),
-  restoreLocalBackup: (...args) => restoreLocalBackup(...args),
+  deleteWebdavBackup: (...args) => deleteWebdavBackup(...args),
 }));
 
 function mountWebdav(webdavOverrides = {}) {
@@ -67,9 +62,10 @@ function mountWebdav(webdavOverrides = {}) {
       plugins: [createI18n({ initialLocale: 'zh-CN' }), [VueQueryPlugin, { queryClient }]],
       stubs: {
         Switch: {
-          props: ['modelValue'],
+          props: ['modelValue', 'disabled'],
           emits: ['update:modelValue'],
-          template: '<button type="button" class="switch-stub" @click="$emit(\'update:modelValue\', !modelValue)" />',
+          template:
+            '<button type="button" class="switch-stub" :disabled="disabled" @click="!disabled && $emit(\'update:modelValue\', !modelValue)" />',
         },
         Select: true,
       },
@@ -90,6 +86,10 @@ function findButtonByText(wrapper, text) {
 describe('WebdavBackupSettings governance & TanStack Query integration', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    listWebdavBackups.mockReset();
+    runWebdavSqliteBackup.mockReset();
+    downloadWebdavBackup.mockReset();
+    deleteWebdavBackup.mockReset();
     setLocale('zh-CN');
     confirmAction.mockResolvedValue(true);
   });
@@ -133,58 +133,126 @@ describe('WebdavBackupSettings governance & TanStack Query integration', () => {
     await findButtonByText(wrapper, i18n.t('settings.webdavRunBackup')).trigger('click');
     await flushPromises();
 
-    expect(runWebdavBackup).toHaveBeenCalledWith('dataOnly');
+    expect(runWebdavBackup).toHaveBeenCalledWith({
+      scope: 'dataOnly',
+      includeAgentState: false,
+      includeSqliteBackup: false,
+    });
     expect(wrapper.props('settings').webdavBackup.lastBackupFile).toBe('/MiHub/backup.json');
     expect(wrapper.props('settings').webdavBackup.lastBackupStatus).toBe('success');
   });
 
-  it('toggles include system settings and include Agent Hub state independently', async () => {
+  it('collapses configuration fields when disabled and expands them when enabled', async () => {
+    const { wrapper } = mountWebdav({ enabled: false });
+    expect(wrapper.findAll('input')).toHaveLength(0);
+
+    await wrapper.find(`button[aria-label="${i18n.t('settings.webdavEnable')}"]`).trigger('click');
+    await flushPromises();
+    expect(wrapper.props('settings').webdavBackup.enabled).toBe(true);
+    expect(wrapper.findAll('input').length).toBeGreaterThan(0);
+  });
+
+  it('toggles all 3 scope switches, passes live unsaved toggles to runWebdavBackup, and supports standalone SQLite upload', async () => {
+    runWebdavBackup.mockResolvedValueOnce({
+      success: true,
+      timestamp: '2026-12-03T03:00:00.000Z',
+      message: '已上传',
+      file: '/MiHub/mihub-backup-2026-12-03.json',
+      sqliteFile: '/MiHub/mihub-backup-2026-12-03.db.gz',
+    });
+    runWebdavSqliteBackup.mockResolvedValueOnce({
+      success: true,
+      timestamp: '2026-12-03T04:00:00.000Z',
+      message: 'SQLite 已上传',
+      file: '/MiHub/mihub-backup-2026-12-03-04.db.gz',
+      kind: 'sqlite',
+    });
+
     const { wrapper } = mountWebdav({ backupScope: 'dataOnly', includeAgentState: false });
     const includeSettingsSwitch = wrapper.find(`button[aria-label="${i18n.t('settings.webdavIncludeSettings')}"]`);
     const includeAgentSwitch = wrapper.find(`button[aria-label="${i18n.t('settings.webdavIncludeAgentState')}"]`);
-
-    expect(includeSettingsSwitch.exists()).toBe(true);
-    expect(includeAgentSwitch.exists()).toBe(true);
+    const includeSqliteSwitch = wrapper.find(`button[aria-label="${i18n.t('settings.webdavIncludeSqliteBackup')}"]`);
 
     await includeSettingsSwitch.trigger('click');
-    await flushPromises();
-    expect(wrapper.props('settings').webdavBackup.backupScope).toBe('dataAndSettings');
-    expect(wrapper.props('settings').webdavBackup.includeAgentState).toBe(false);
-
     await includeAgentSwitch.trigger('click');
+    await includeSqliteSwitch.trigger('click');
     await flushPromises();
-    expect(wrapper.props('settings').webdavBackup.backupScope).toBe('dataAndSettings');
-    expect(wrapper.props('settings').webdavBackup.includeAgentState).toBe(true);
 
-    await includeSettingsSwitch.trigger('click');
+    await findButtonByText(wrapper, i18n.t('settings.webdavRunBackup')).trigger('click');
     await flushPromises();
-    expect(wrapper.props('settings').webdavBackup.backupScope).toBe('dataOnly');
-    expect(wrapper.props('settings').webdavBackup.includeAgentState).toBe(true);
+    expect(runWebdavBackup).toHaveBeenCalledWith({
+      scope: 'dataAndSettings',
+      includeAgentState: true,
+      includeSqliteBackup: true,
+    });
+
+    await findButtonByText(wrapper, i18n.t('settings.webdavBackupSqliteNow')).trigger('click');
+    await flushPromises();
+    expect(runWebdavSqliteBackup).toHaveBeenCalledTimes(1);
+    expect(wrapper.props('settings').webdavBackup.lastBackupFile).toBe('/MiHub/mihub-backup-2026-12-03-04.db.gz');
   });
 
-  it('uses pickAndReadJsonFile, clears cached app data & queries, and restores local backup', async () => {
-    sessionStorage.setItem('mihub_data_cache', JSON.stringify({ data: { resources: [{ id: 'old' }] } }));
-    pickAndReadJsonFile.mockResolvedValueOnce({
-      file: new File(['{}'], 'backup.json', { type: 'application/json' }),
-      data: { scope: 'dataAndSettings', data: { subscriptions: [] } },
+  it('loads, restores, downloads, and deletes remote JSON and SQLite WebDAV backup files cleanly', async () => {
+    const remoteList = [
+      {
+        name: 'mihub-backup-2026-12-03.json',
+        path: '/MiHub/mihub-backup-2026-12-03.json',
+        kind: 'json',
+      },
+      {
+        name: 'mihub-backup-2026-12-03.db.gz',
+        path: '/MiHub/mihub-backup-2026-12-03.db.gz',
+        kind: 'sqlite',
+      },
+    ];
+    listWebdavBackups.mockResolvedValue({ success: true, data: remoteList });
+    deleteWebdavBackup.mockResolvedValue({ success: true });
+    restoreWebdavBackup.mockResolvedValueOnce({ success: true });
+    downloadWebdavBackup.mockResolvedValueOnce({
+      blob: new Blob(['sqlite-gz']),
+      filename: 'mihub-backup-2026-12-03.db.gz',
     });
-    restoreLocalBackup.mockResolvedValueOnce({ success: true });
 
-    const { wrapper, queryClient } = mountWebdav();
-    queryClient.setQueryData(QUERY_KEYS.appData, { resources: [{ id: 'old' }] });
-    queryClient.setQueryData(QUERY_KEYS.webdavRemoteFiles, [{ name: 'old.json', path: '/old.json' }]);
+    const createObjectURL = vi.fn(() => 'blob:wd-mock');
+    const revokeObjectURL = vi.fn();
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    vi.stubGlobal('URL', { createObjectURL, revokeObjectURL });
 
-    await findButtonByText(wrapper, i18n.t('settings.webdavRestoreFromFile')).trigger('click');
-    await flushPromises();
+    try {
+      const { wrapper, queryClient } = mountWebdav({ endpoint: 'https://dav.example.com/dav' });
 
-    expect(pickAndReadJsonFile).toHaveBeenCalledWith('application/json');
-    expect(restoreLocalBackup).toHaveBeenCalledWith(
-      { scope: 'dataAndSettings', data: { subscriptions: [] } },
-      'dataAndSettings',
-    );
-    expect(sessionStorage.getItem('mihub_data_cache')).toBeNull();
-    expect(queryClient.getQueryData(QUERY_KEYS.appData)).toBeUndefined();
-    expect(queryClient.getQueryData(QUERY_KEYS.webdavRemoteFiles)).toBeUndefined();
+      await findButtonByText(wrapper, i18n.t('settings.webdavLoadRemote')).trigger('click');
+      await vi.waitFor(() => {
+        expect(wrapper.text()).toContain('mihub-backup-2026-12-03.json');
+        expect(wrapper.text()).toContain('mihub-backup-2026-12-03.db.gz');
+      });
+
+      const restoreButtons = wrapper.findAll('button').filter((b) => b.text().trim() === i18n.t('settings.webdavRestore'));
+      const downloadButtons = wrapper.findAll('button').filter((b) => b.text().trim() === i18n.t('settings.webdavDownload'));
+      expect(restoreButtons).toHaveLength(1);
+      expect(downloadButtons).toHaveLength(2);
+
+      await downloadButtons[1].trigger('click');
+      await flushPromises();
+      expect(downloadWebdavBackup).toHaveBeenCalledWith('/MiHub/mihub-backup-2026-12-03.db.gz');
+      expect(clickSpy).toHaveBeenCalledTimes(1);
+
+      await findButtonByText(wrapper, i18n.t('settings.webdavDelete')).trigger('click');
+      await flushPromises();
+      expect(deleteWebdavBackup).toHaveBeenCalledWith('/MiHub/mihub-backup-2026-12-03.json');
+
+      queryClient.setQueryData(QUERY_KEYS.webdavRemoteFiles, remoteList);
+      queryClient.setQueryData(QUERY_KEYS.appData, { resources: [{ id: 'old' }] });
+      await flushPromises();
+      await findButtonByText(wrapper, i18n.t('settings.webdavRestore')).trigger('click');
+      await flushPromises();
+      expect(restoreWebdavBackup).toHaveBeenCalledWith('/MiHub/mihub-backup-2026-12-03.json');
+      expect(queryClient.getQueryData(QUERY_KEYS.appData)).toBeUndefined();
+      expect(queryClient.getQueryData(QUERY_KEYS.webdavRemoteFiles)).toBeUndefined();
+    } finally {
+      clickSpy.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('centralizes JSON and DataURL download triggers cleanly', () => {

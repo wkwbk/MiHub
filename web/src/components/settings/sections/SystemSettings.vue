@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import type { ExternalApiConfig, ExternalApiToken } from '@/core/types.js';
 import { AlertTriangle, Archive, Loader2, Lock } from '@lucide/vue';
+import { downloadLocalSqliteBackup, type LocalBackupExportParams } from '@/lib/api.js';
 import { request } from '@/lib/http.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { Button } from '@/components/ui/button/index.js';
@@ -20,14 +21,16 @@ import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import AdminPasswordCard from '@/components/settings/sections/AdminPasswordCard.vue';
 import TwoFactorSettingsCard from '@/components/settings/sections/TwoFactorSettingsCard.vue';
 import { useI18n } from '@/i18n/index.js';
+import type { BackupScope } from '@/composables/useBackupLogic.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
-import { downloadJsonFile } from '@/utils/import-file.js';
+import { extractErrorMessage } from '@/utils/error-handler.js';
+import { downloadBlobFile, downloadJsonFile } from '@/utils/import-file.js';
 import type { PendingImportSummary } from '@/components/agents/types.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
 
 const props = defineProps<{
   settings: AppSettingsConfig;
-  exportBackup?: (() => unknown) | undefined;
+  exportBackup?: ((options?: BackupScope | LocalBackupExportParams) => unknown) | undefined;
   importBackup?: (() => unknown) | undefined;
   handleReset?: (() => unknown) | undefined;
 }>();
@@ -36,9 +39,34 @@ const emit = defineEmits<{
   'update:settings': [value: AppSettingsConfig];
 }>();
 
-const onExportBackup = () => props.exportBackup?.();
+const exportIncludeSettings = ref(false);
+const downloadingSqlite = ref(false);
+
+const onExportBackup = () =>
+  props.exportBackup?.({
+    scope: exportIncludeSettings.value ? 'dataAndSettings' : 'dataOnly',
+  });
 const onImportBackup = () => props.importBackup?.();
 const onHandleReset = () => props.handleReset?.();
+
+async function handleDownloadSqliteBackup(): Promise<void> {
+  if (downloadingSqlite.value) return;
+  downloadingSqlite.value = true;
+  try {
+    const { blob, filename } = await downloadLocalSqliteBackup();
+    downloadBlobFile(blob, filename || 'mihub-backup.db.gz');
+    showToast(t('systemSettings.sqliteBackupSuccess'), 'success');
+  } catch (err: unknown) {
+    showToast(
+      t('systemSettings.sqliteBackupFailedWithMessage', {
+        message: extractErrorMessage(err, t('systemSettings.sqliteBackupFailed')),
+      }),
+      'error',
+    );
+  } finally {
+    downloadingSqlite.value = false;
+  }
+}
 
 const { showToast } = useToastStore();
 const { t } = useI18n();
@@ -269,22 +297,35 @@ async function confirmImportAgentState(): Promise<void> {
       </template>
 
       <div class="divide-y divide-line-subtle">
-        <div class="flex flex-col gap-3 pb-3.5 sm:flex-row sm:items-center sm:justify-between">
-          <div class="flex items-center gap-1.5 min-w-0">
-            <span class="text-sm font-medium text-fg">{{ t('systemSettings.panelBackupLabel') }}</span>
-            <SettingHelpTip :content="t('systemSettings.backupRestoreDesc')" />
+        <div class="space-y-2.5 pb-3.5">
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="text-sm font-medium text-fg">{{ t('systemSettings.panelBackupLabel') }}</span>
+              <SettingHelpTip :content="t('systemSettings.backupRestoreDesc')" />
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <Button data-testid="export-panel-backup-btn" size="sm" type="button" variant="primary" @click="onExportBackup">
+                {{ t('systemSettings.exportBackup') }}
+              </Button>
+              <Button data-testid="import-panel-backup-btn" size="sm" type="button" variant="secondary" @click="onImportBackup">
+                {{ t('systemSettings.importBackup') }}
+              </Button>
+            </div>
           </div>
-          <div class="flex flex-wrap items-center gap-2 shrink-0">
-            <Button size="sm" type="button" variant="primary" @click="onExportBackup">
-              {{ t('systemSettings.exportBackup') }}
-            </Button>
-            <Button size="sm" type="button" variant="secondary" @click="onImportBackup">
-              {{ t('systemSettings.importBackup') }}
-            </Button>
+          <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-fg-muted">
+            <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+              <input
+                v-model="exportIncludeSettings"
+                class="h-3.5 w-3.5 rounded border-line accent-fg cursor-pointer"
+                data-testid="local-export-include-settings"
+                type="checkbox"
+              />
+              <span>{{ t('systemSettings.exportIncludeSettings') }}</span>
+            </label>
           </div>
         </div>
 
-        <div class="flex flex-col gap-3 pt-3.5 sm:flex-row sm:items-center sm:justify-between">
+        <div class="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between">
           <div class="flex items-center gap-1.5 min-w-0">
             <span class="text-sm font-medium text-fg">{{ t('systemSettings.agentStateBackupLabel') }}</span>
             <SettingHelpTip :content="t('systemSettings.agentStateBackupDesc')" />
@@ -309,6 +350,29 @@ async function confirmImportAgentState(): Promise<void> {
               @click="triggerAgentImport"
             >
               {{ importingAgentState ? t('systemSettings.agentStateImportingBtn') : t('systemSettings.agentStateImportBtn') }}
+            </Button>
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-3 pt-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div class="min-w-0 space-y-0.5">
+            <div class="flex items-center gap-1.5">
+              <span class="text-sm font-medium text-fg">{{ t('systemSettings.sqliteBackupLabel') }}</span>
+              <SettingHelpTip :content="t('systemSettings.sqliteBackupDesc')" tone="warning" />
+            </div>
+            <p class="text-xs text-fg-subtle">{{ t('systemSettings.sqliteBackupShortHint') }}</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <Button
+              :disabled="downloadingSqlite"
+              data-testid="download-sqlite-backup-btn"
+              size="sm"
+              type="button"
+              variant="secondary"
+              @click="handleDownloadSqliteBackup"
+            >
+              <Loader2 v-if="downloadingSqlite" class="h-3.5 w-3.5 animate-spin shrink-0" />
+              <span>{{ downloadingSqlite ? t('systemSettings.sqliteBackupDownloadingBtn') : t('systemSettings.sqliteBackupDownloadBtn') }}</span>
             </Button>
           </div>
         </div>

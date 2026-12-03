@@ -6,6 +6,7 @@ import SettingsLayout from '@/components/layout/SettingsLayout.vue';
 import SettingsSidebar from '@/components/settings/SettingsSidebar.vue';
 import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
 import type { BackupScope } from '@/composables/useBackupLogic.js';
+import type { LocalBackupExportParams } from '@/lib/api.js';
 import type { DisguiseConfig } from '@/composables/useSettingsLogic.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
 
@@ -53,7 +54,10 @@ const props = withDefaults(
     hideFooter?: boolean;
     inModal?: boolean;
     layoutClass?: string;
-    exportBackup?: ((scope?: BackupScope) => Promise<void>) | (() => unknown) | null;
+    exportBackup?:
+      | ((options?: BackupScope | LocalBackupExportParams) => Promise<void>)
+      | ((options?: BackupScope | LocalBackupExportParams) => unknown)
+      | null;
     importBackup?: (() => void) | (() => unknown) | null;
     handleReset?: (() => Promise<void>) | (() => unknown) | null;
   }>(),

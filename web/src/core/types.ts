@@ -428,6 +428,7 @@ export interface WebdavBackupConfig {
   filenameTemplate: string;
   backupScope: 'dataOnly' | 'dataAndSettings';
   includeAgentState: boolean;
+  includeSqliteBackup: boolean;
   autoBackup: boolean;
   interval: 'hourly' | 'daily' | 'weekly' | 'monthly';
   retentionCount: number;
@@ -452,6 +453,7 @@ export interface R2BackupConfig {
   filenameTemplate: string;
   backupScope: 'dataOnly' | 'dataAndSettings';
   includeAgentState: boolean;
+  includeSqliteBackup: boolean;
   autoBackup: boolean;
   interval: 'hourly' | 'daily' | 'weekly' | 'monthly';
   retentionCount: number;
@@ -679,6 +681,7 @@ export interface SettingsConfig {
 export interface WebdavRemoteFile {
   name: string;
   path: string;
+  kind?: 'json' | 'sqlite';
   size?: number;
   lastModified?: string;
 }
@@ -686,6 +689,7 @@ export interface WebdavRemoteFile {
 export interface R2RemoteFile {
   name: string;
   path: string;
+  kind?: 'json' | 'sqlite';
   size?: number;
   lastModified?: string;
 }

@@ -10,7 +10,9 @@ const showToast = vi.fn();
 const confirmAction = vi.fn();
 const testR2Connection = vi.fn();
 const runR2Backup = vi.fn();
+const runR2SqliteBackup = vi.fn();
 const listR2Backups = vi.fn();
+const downloadR2Backup = vi.fn();
 const restoreR2Backup = vi.fn();
 const deleteR2Backup = vi.fn();
 
@@ -25,7 +27,9 @@ vi.mock('@/composables/useConfirm.js', () => ({
 vi.mock('@/lib/api.js', () => ({
   testR2Connection: (...args) => testR2Connection(...args),
   runR2Backup: (...args) => runR2Backup(...args),
+  runR2SqliteBackup: (...args) => runR2SqliteBackup(...args),
   listR2Backups: (...args) => listR2Backups(...args),
+  downloadR2Backup: (...args) => downloadR2Backup(...args),
   restoreR2Backup: (...args) => restoreR2Backup(...args),
   deleteR2Backup: (...args) => deleteR2Backup(...args),
 }));
@@ -57,9 +61,10 @@ function mountR2(r2Overrides = {}) {
       plugins: [createI18n({ initialLocale: 'zh-CN' }), [VueQueryPlugin, { queryClient }]],
       stubs: {
         Switch: {
-          props: ['modelValue'],
+          props: ['modelValue', 'disabled'],
           emits: ['update:modelValue'],
-          template: '<button type="button" class="switch-stub" @click="$emit(\'update:modelValue\', !modelValue)" />',
+          template:
+            '<button type="button" class="switch-stub" :disabled="disabled" @click="!disabled && $emit(\'update:modelValue\', !modelValue)" />',
         },
         Select: true,
       },
@@ -81,6 +86,8 @@ describe('R2BackupSettings governance & TanStack Query integration', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     listR2Backups.mockReset();
+    runR2SqliteBackup.mockReset();
+    downloadR2Backup.mockReset();
     setLocale('zh-CN');
     confirmAction.mockResolvedValue(true);
   });
@@ -133,43 +140,131 @@ describe('R2BackupSettings governance & TanStack Query integration', () => {
     await findButtonByText(wrapper, i18n.t('settings.r2RunBackup')).trigger('click');
     await flushPromises();
 
-    expect(runR2Backup).toHaveBeenCalledWith('dataOnly');
+    expect(runR2Backup).toHaveBeenCalledWith({
+      scope: 'dataOnly',
+      includeAgentState: false,
+      includeSqliteBackup: false,
+    });
     expect(wrapper.props('settings').r2Backup.lastBackupFile).toBe('MiHub/mihub-backup-2026-12-03.json');
     expect(wrapper.props('settings').r2Backup.lastBackupStatus).toBe('success');
   });
 
-  it('loads, restores, and deletes remote R2 backup files cleanly', async () => {
+  it('collapses configuration fields when disabled and expands them when enabled', async () => {
+    const { wrapper } = mountR2({ enabled: false });
+    expect(wrapper.findAll('input')).toHaveLength(0);
+
+    await wrapper.find(`button[aria-label="${i18n.t('settings.r2Enable')}"]`).trigger('click');
+    await flushPromises();
+    expect(wrapper.props('settings').r2Backup.enabled).toBe(true);
+    expect(wrapper.findAll('input').length).toBeGreaterThan(0);
+  });
+
+  it('passes unsaved includeSettings, includeAgentState, and includeSqliteBackup toggles and supports standalone SQLite upload', async () => {
+    runR2Backup.mockResolvedValueOnce({
+      success: true,
+      timestamp: '2026-12-03T03:00:00.000Z',
+      message: '已上传',
+      file: 'MiHub/mihub-backup-2026-12-03.json',
+      sqliteFile: 'MiHub/mihub-backup-2026-12-03.db.gz',
+    });
+    runR2SqliteBackup.mockResolvedValueOnce({
+      success: true,
+      timestamp: '2026-12-03T04:00:00.000Z',
+      message: 'SQLite 已上传',
+      file: 'MiHub/mihub-backup-2026-12-03-04.db.gz',
+      kind: 'sqlite',
+    });
+
+    const { wrapper } = mountR2({ backupScope: 'dataOnly' });
+    const includeSettingsSwitch = wrapper.find(`button[aria-label="${i18n.t('settings.r2IncludeSettings')}"]`);
+    const includeAgentSwitch = wrapper.find(`button[aria-label="${i18n.t('settings.r2IncludeAgentState')}"]`);
+    const includeSqliteSwitch = wrapper.find(`button[aria-label="${i18n.t('settings.r2IncludeSqliteBackup')}"]`);
+
+    await includeSettingsSwitch.trigger('click');
+    await includeAgentSwitch.trigger('click');
+    await includeSqliteSwitch.trigger('click');
+    await flushPromises();
+
+    await findButtonByText(wrapper, i18n.t('settings.r2RunBackup')).trigger('click');
+    await flushPromises();
+    expect(runR2Backup).toHaveBeenCalledWith({
+      scope: 'dataAndSettings',
+      includeAgentState: true,
+      includeSqliteBackup: true,
+    });
+
+    await findButtonByText(wrapper, i18n.t('settings.r2BackupSqliteNow')).trigger('click');
+    await flushPromises();
+    expect(runR2SqliteBackup).toHaveBeenCalledTimes(1);
+    expect(wrapper.props('settings').r2Backup.lastBackupFile).toBe('MiHub/mihub-backup-2026-12-03-04.db.gz');
+  });
+
+  it('loads, restores, downloads, and deletes remote JSON and SQLite R2 backup files cleanly', async () => {
     const remoteList = [
       {
         name: 'mihub-backup-2026-12-03.json',
         path: 'MiHub/mihub-backup-2026-12-03.json',
+        kind: 'json',
         size: 2048,
         lastModified: '2026-12-03T02:00:00.000Z',
       },
+      {
+        name: 'mihub-backup-2026-12-03.db.gz',
+        path: 'MiHub/mihub-backup-2026-12-03.db.gz',
+        kind: 'sqlite',
+        size: 4096,
+        lastModified: '2026-12-03T02:05:00.000Z',
+      },
     ];
     listR2Backups.mockResolvedValue({ success: true, data: remoteList });
-    deleteR2Backup.mockResolvedValueOnce({ success: true });
+    deleteR2Backup.mockResolvedValue({ success: true });
     restoreR2Backup.mockResolvedValueOnce({ success: true });
-
-    const { wrapper, queryClient } = mountR2({ accountId: 'acct-1', bucket: 'bkt-1' });
-
-    await findButtonByText(wrapper, i18n.t('settings.r2LoadRemote')).trigger('click');
-    await vi.waitFor(() => {
-      expect(wrapper.text()).toContain('mihub-backup-2026-12-03.json');
+    downloadR2Backup.mockResolvedValueOnce({
+      blob: new Blob(['sqlite-gz']),
+      filename: 'mihub-backup-2026-12-03.db.gz',
     });
-    expect(wrapper.text()).toContain('2.0 KB');
 
-    await findButtonByText(wrapper, i18n.t('settings.r2Delete')).trigger('click');
-    await flushPromises();
-    expect(deleteR2Backup).toHaveBeenCalledWith('MiHub/mihub-backup-2026-12-03.json');
+    const createObjectURL = vi.fn(() => 'blob:r2-mock');
+    const revokeObjectURL = vi.fn();
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    vi.stubGlobal('URL', { createObjectURL, revokeObjectURL });
 
-    queryClient.setQueryData(QUERY_KEYS.r2RemoteFiles, remoteList);
-    queryClient.setQueryData(QUERY_KEYS.appData, { resources: [{ id: 'old' }] });
-    await flushPromises();
-    await findButtonByText(wrapper, i18n.t('settings.r2Restore')).trigger('click');
-    await flushPromises();
-    expect(restoreR2Backup).toHaveBeenCalledWith('MiHub/mihub-backup-2026-12-03.json');
-    expect(queryClient.getQueryData(QUERY_KEYS.appData)).toBeUndefined();
-    expect(queryClient.getQueryData(QUERY_KEYS.r2RemoteFiles)).toBeUndefined();
+    try {
+      const { wrapper, queryClient } = mountR2({ accountId: 'acct-1', bucket: 'bkt-1' });
+
+      await findButtonByText(wrapper, i18n.t('settings.r2LoadRemote')).trigger('click');
+      await vi.waitFor(() => {
+        expect(wrapper.text()).toContain('mihub-backup-2026-12-03.json');
+        expect(wrapper.text()).toContain('mihub-backup-2026-12-03.db.gz');
+      });
+      expect(wrapper.text()).toContain('2.0 KB');
+      expect(wrapper.text()).toContain('4.0 KB');
+      // Only JSON file has Restore button; SQLite file has Download + Delete only.
+      const restoreButtons = wrapper.findAll('button').filter((b) => b.text().trim() === i18n.t('settings.r2Restore'));
+      const downloadButtons = wrapper.findAll('button').filter((b) => b.text().trim() === i18n.t('settings.r2Download'));
+      expect(restoreButtons).toHaveLength(1);
+      expect(downloadButtons).toHaveLength(2);
+
+      await downloadButtons[1].trigger('click');
+      await flushPromises();
+      expect(downloadR2Backup).toHaveBeenCalledWith('MiHub/mihub-backup-2026-12-03.db.gz');
+      expect(clickSpy).toHaveBeenCalledTimes(1);
+
+      await findButtonByText(wrapper, i18n.t('settings.r2Delete')).trigger('click');
+      await flushPromises();
+      expect(deleteR2Backup).toHaveBeenCalledWith('MiHub/mihub-backup-2026-12-03.json');
+
+      queryClient.setQueryData(QUERY_KEYS.r2RemoteFiles, remoteList);
+      queryClient.setQueryData(QUERY_KEYS.appData, { resources: [{ id: 'old' }] });
+      await flushPromises();
+      await findButtonByText(wrapper, i18n.t('settings.r2Restore')).trigger('click');
+      await flushPromises();
+      expect(restoreR2Backup).toHaveBeenCalledWith('MiHub/mihub-backup-2026-12-03.json');
+      expect(queryClient.getQueryData(QUERY_KEYS.appData)).toBeUndefined();
+      expect(queryClient.getQueryData(QUERY_KEYS.r2RemoteFiles)).toBeUndefined();
+    } finally {
+      clickSpy.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 });

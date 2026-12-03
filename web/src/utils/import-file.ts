@@ -141,7 +141,7 @@ export async function pickAndReadJsonFile<T = unknown>(
 /**
  * 触发浏览器下载 Blob 文件并自动回收 ObjectURL。
  */
-function downloadBlobFile(blob: Blob, filename: string): void {
+export function downloadBlobFile(blob: Blob, filename: string): void {
   if (typeof document === 'undefined' || typeof URL === 'undefined') return;
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');

@@ -1,10 +1,14 @@
 package api_test
 
 import (
+	"bytes"
+	"compress/gzip"
+	"encoding/json"
 	"encoding/xml"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"sort"
 	"strings"
 	"sync"
@@ -187,5 +191,91 @@ func TestR2BackupHTTPSettingsAndCronEndpoints(t *testing.T) {
 	})
 	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `"success":true`) {
 		t.Fatalf("r2 delete failed: %d %s", resp.StatusCode, string(body))
+	}
+
+	// 6. Integration secrets sync (shortLink) + SQLite hot backup upload + raw download + delete via HTTP.
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/settings", adminH, map[string]any{
+		"shortLink": map[string]any{
+			"enabled":  true,
+			"provider": "sink",
+			"apiUrl":   "https://short.http.example",
+			"apiToken": "http-sl-token",
+		},
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("save shortLink settings: %d %s", resp.StatusCode, string(body))
+	}
+
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/backup/r2/run", adminH, map[string]any{
+		"scope":               "dataAndSettings",
+		"includeSqliteBackup": true,
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("r2 run with secrets + sqlite failed: %d %s", resp.StatusCode, string(body))
+	}
+	var runOut map[string]any
+	if err := json.Unmarshal(body, &runOut); err != nil {
+		t.Fatalf("unmarshal runOut: %v", err)
+	}
+	jsonKey, _ := runOut["file"].(string)
+	sqliteKey, _ := runOut["sqliteFile"].(string)
+	if !strings.HasSuffix(jsonKey, ".json") || !strings.HasSuffix(sqliteKey, ".db.gz") {
+		t.Fatalf("expected json and sqlite keys, got %#v", runOut)
+	}
+
+	// Overwrite shortLink, then restore from R2 JSON backup and verify shortLink restored.
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/settings", adminH, map[string]any{
+		"shortLink": map[string]any{"enabled": false, "apiUrl": "", "apiToken": ""},
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("clear shortLink: %d %s", resp.StatusCode, string(body))
+	}
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/backup/r2/restore", adminH, map[string]any{
+		"file":  jsonKey,
+		"scope": "dataAndSettings",
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("r2 restore with secrets failed: %d %s", resp.StatusCode, string(body))
+	}
+	resp, body = doReqWithHeaders(t, http.MethodGet, base+"/api/settings", adminH, nil)
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "https://short.http.example") || !strings.Contains(string(body), `"hasToken":true`) {
+		t.Fatalf("expected shortLink synced after R2 restore, got %d %s", resp.StatusCode, string(body))
+	}
+
+	// Standalone SQLite upload endpoint.
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/backup/r2/sqlite", adminH, map[string]any{})
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), ".db.gz") {
+		t.Fatalf("r2 sqlite upload failed: %d %s", resp.StatusCode, string(body))
+	}
+
+	// Raw download endpoint for .db.gz.
+	dlReq, _ := http.NewRequest(http.MethodGet, base+"/api/backup/r2/download?file="+url.QueryEscape(sqliteKey), nil)
+	dlReq.Header.Set("Authorization", "Bearer test-desktop-token")
+	dlResp, err := http.DefaultClient.Do(dlReq)
+	if err != nil {
+		t.Fatalf("r2 download request failed: %v", err)
+	}
+	dlBytes, _ := io.ReadAll(dlResp.Body)
+	_ = dlResp.Body.Close()
+	if dlResp.StatusCode != http.StatusOK || dlResp.Header.Get("Content-Type") != "application/gzip" {
+		t.Fatalf("r2 download unexpected status=%d ct=%q", dlResp.StatusCode, dlResp.Header.Get("Content-Type"))
+	}
+	gz, err := gzip.NewReader(bytes.NewReader(dlBytes))
+	if err != nil {
+		t.Fatalf("downloaded .db.gz invalid gzip: %v", err)
+	}
+	dbHdr := make([]byte, 16)
+	_, _ = io.ReadFull(gz, dbHdr)
+	_ = gz.Close()
+	if string(dbHdr) != "SQLite format 3\x00" {
+		t.Fatalf("downloaded .db.gz missing SQLite header: %q", string(dbHdr))
+	}
+
+	// Delete .db.gz via API.
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/backup/r2/delete", adminH, map[string]any{
+		"file": sqliteKey,
+	})
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `"success":true`) {
+		t.Fatalf("r2 delete sqlite failed: %d %s", resp.StatusCode, string(body))
 	}
 }

@@ -7,12 +7,22 @@ import AgentCloudflareCard from '@/components/settings/sections/ServiceSettings/
 import SystemSettings from '@/components/settings/sections/SystemSettings.vue';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
 
-const { mockRequest, mockApiPost, mockShowToast, mockDownloadJsonFile } = vi.hoisted(() => ({
+const { mockRequest, mockApiPost, mockShowToast, mockDownloadJsonFile, mockDownloadBlobFile, mockDownloadLocalSqliteBackup } = vi.hoisted(() => ({
   mockRequest: vi.fn(),
   mockApiPost: vi.fn(),
   mockShowToast: vi.fn(),
   mockDownloadJsonFile: vi.fn(),
+  mockDownloadBlobFile: vi.fn(),
+  mockDownloadLocalSqliteBackup: vi.fn(),
 }));
+
+vi.mock('@/lib/api.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    downloadLocalSqliteBackup: (...args) => mockDownloadLocalSqliteBackup(...args),
+  };
+});
 
 vi.mock('@/lib/http.js', () => {
   class APIError extends Error {
@@ -43,6 +53,7 @@ vi.mock('@/utils/import-file.js', async (importOriginal) => {
   return {
     ...actual,
     downloadJsonFile: (...args) => mockDownloadJsonFile(...args),
+    downloadBlobFile: (...args) => mockDownloadBlobFile(...args),
   };
 });
 
@@ -198,6 +209,39 @@ describe('Agent Hub settings migration into Settings', () => {
     expect(mockRequest).toHaveBeenCalledWith('/api/agent/state/export');
     expect(mockDownloadJsonFile).toHaveBeenCalledWith(stateSnapshot, expect.stringMatching(/^master-state-\d{8}-\d{6}\.json$/));
     expect(mockShowToast).toHaveBeenCalledWith('已导出 Master Agent 状态备份文件', 'success');
+  });
+
+  it('supports local panel export scope checkbox and SQLite hot backup download in SystemSettings', async () => {
+    const exportBackup = vi.fn();
+    mockDownloadLocalSqliteBackup.mockResolvedValueOnce({
+      blob: new Blob(['sqlite-gz']),
+      filename: 'mihub-backup-2026-12-03.db.gz',
+    });
+
+    const wrapper = mountWithPlugins(SystemSettings, {
+      settings: {
+        storageType: 'sqlite',
+        externalApi: { enabled: false, tokens: [] },
+      },
+      exportBackup,
+      importBackup: vi.fn(),
+      handleReset: vi.fn(),
+    });
+
+    const settingsCheckbox = wrapper.get('[data-testid="local-export-include-settings"]');
+
+    await wrapper.get('[data-testid="export-panel-backup-btn"]').trigger('click');
+    expect(exportBackup).toHaveBeenLastCalledWith({ scope: 'dataOnly' });
+
+    await settingsCheckbox.setValue(true);
+    await wrapper.get('[data-testid="export-panel-backup-btn"]').trigger('click');
+    expect(exportBackup).toHaveBeenLastCalledWith({ scope: 'dataAndSettings' });
+
+    await wrapper.get('[data-testid="download-sqlite-backup-btn"]').trigger('click');
+    await flushPromises();
+    expect(mockDownloadLocalSqliteBackup).toHaveBeenCalledTimes(1);
+    expect(mockDownloadBlobFile).toHaveBeenCalledWith(expect.any(Blob), 'mihub-backup-2026-12-03.db.gz');
+    expect(mockShowToast).toHaveBeenCalledWith('已开始下载 SQLite 全库热备份', 'success');
   });
 
   it('keeps AgentHubView top bar compact with domain/certs & diagnostics tucked into dropdown', async () => {

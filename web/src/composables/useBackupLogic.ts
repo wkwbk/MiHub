@@ -1,9 +1,14 @@
 import { useToastStore } from '@/stores/useToastStore.js';
-import { exportLocalBackup, restoreLocalBackup } from '@/lib/api.js';
+import {
+  downloadLocalSqliteBackup,
+  exportLocalBackup,
+  restoreLocalBackup,
+  type LocalBackupExportParams,
+} from '@/lib/api.js';
 import { t } from '@/i18n/index.js';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
-import { downloadJsonFile, pickAndReadJsonFile } from '@/utils/import-file.js';
+import { downloadBlobFile, downloadJsonFile, pickAndReadJsonFile } from '@/utils/import-file.js';
 
 export type BackupScope = 'dataOnly' | 'dataAndSettings';
 
@@ -15,30 +20,54 @@ interface BackupFilePayload {
 /**
  * 备份和恢复逻辑 composable
  *
- * 本地导出/导入与 WebDAV 备份/恢复共用后端统一备份格式：
+ * 本地导出/导入与 WebDAV / R2 备份/恢复共用后端统一备份格式：
  * - dataOnly：订阅/手动节点/订阅组/自定义规则模板
- * - dataAndSettings：dataOnly + 设置（后端会排除 WebDAV 配置本身和运行密钥）
+ * - dataAndSettings：dataOnly + 设置（默认排除 WebDAV/R2/2FA/登录密码及集成密钥，可选包含集成配置与密钥）
  */
 export function useBackupLogic() {
   const { showToast } = useToastStore();
 
   /**
    * 导出本地备份。
-   * 默认导出“仅数据”，避免把设置/Token 带入普通本地备份；WebDAV UI 可单独选择范围。
+   * 默认导出“仅数据”，也可按需携带系统设置与集成配置密钥。
    */
-  const exportBackup = async (scope: BackupScope = 'dataOnly'): Promise<void> => {
+  const exportBackup = async (options: BackupScope | LocalBackupExportParams = 'dataOnly'): Promise<void> => {
     try {
-      const result = await exportLocalBackup(scope);
+      const params: LocalBackupExportParams =
+        typeof options === 'string' ? { scope: options } : { scope: 'dataOnly', ...options };
+      const result = await exportLocalBackup(params);
       if (!result?.success || !result.exportData) {
         throw new Error(result?.message || t('backup.exportFailed'));
       }
       const timestamp = new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
-      downloadJsonFile(result.exportData, `mihub-backup-${result.exportData.scope || scope}-${timestamp}.json`);
+      downloadJsonFile(
+        result.exportData,
+        `mihub-backup-${result.exportData.scope || params.scope || 'dataOnly'}-${timestamp}.json`,
+      );
       showToast(t('backup.exportSuccess'), 'success');
     } catch (error: unknown) {
       console.error('Backup export failed:', error);
       showToast(
         t('backup.exportFailedWithMessage', { message: extractErrorMessage(error, t('backup.exportFailed')) }),
+        'error',
+      );
+    }
+  };
+
+  /**
+   * 下载本地 SQLite 全库热备份（.db.gz）。
+   */
+  const downloadSqliteBackup = async (): Promise<void> => {
+    try {
+      const { blob, filename } = await downloadLocalSqliteBackup();
+      downloadBlobFile(blob, filename || 'mihub-backup.db.gz');
+      showToast(t('systemSettings.sqliteBackupSuccess'), 'success');
+    } catch (error: unknown) {
+      console.error('SQLite hot backup download failed:', error);
+      showToast(
+        t('systemSettings.sqliteBackupFailedWithMessage', {
+          message: extractErrorMessage(error, t('systemSettings.sqliteBackupFailed')),
+        }),
         'error',
       );
     }
@@ -77,5 +106,6 @@ export function useBackupLogic() {
   return {
     exportBackup,
     importBackup,
+    downloadSqliteBackup,
   };
 }
