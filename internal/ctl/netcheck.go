@@ -226,23 +226,29 @@ func (a *App) PrintExternalProxyGuide(listenAddr, loginPath string) {
 	if loginPath == "" {
 		loginPath = "/login"
 	}
-	fmt.Fprintf(a.ErrOut, "\n%s--- 外部反向代理配置指引（反代至 %s）---%s\n", a.bold(), listenAddr, a.nc())
-	fmt.Fprintf(a.ErrOut, "  MiHub Master 仅监听本机 %s，无需占用 80/443。\n", listenAddr)
-	fmt.Fprintf(a.ErrOut, "  可在已有 Nginx / Apache / 宿主反代中直接转发至 http://%s：\n\n", listenAddr)
-	fmt.Fprintf(a.ErrOut, "  Nginx 示例 (server 块内):\n")
-	fmt.Fprintf(a.ErrOut, "    location / {\n")
-	fmt.Fprintf(a.ErrOut, "        proxy_pass http://%s;\n", listenAddr)
-	fmt.Fprintf(a.ErrOut, "        proxy_http_version 1.1;\n")
-	fmt.Fprintf(a.ErrOut, "        proxy_set_header Host $host;\n")
-	fmt.Fprintf(a.ErrOut, "        proxy_set_header X-Real-IP $remote_addr;\n")
-	fmt.Fprintf(a.ErrOut, "        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n")
-	fmt.Fprintf(a.ErrOut, "        proxy_set_header X-Forwarded-Proto $scheme;\n")
-	fmt.Fprintf(a.ErrOut, "        proxy_set_header Upgrade $http_upgrade;\n")
-	fmt.Fprintf(a.ErrOut, "        proxy_set_header Connection \"upgrade\";\n")
-	fmt.Fprintf(a.ErrOut, "        proxy_buffering off;\n")
-	fmt.Fprintf(a.ErrOut, "    }\n\n")
-	fmt.Fprintf(a.ErrOut, "  提示: 安装 Master 时可加上 %s--skip-caddy%s 跳过 Caddy 配置；面板登录路径为 %s%s%s\n\n",
-		a.bold(), a.nc(), a.cyan(), loginPath, a.nc())
+	cardLines := []string{
+		a.styleBold("外部反向代理配置指引") + "  " + a.styleDim("反代至 "+listenAddr),
+		boxDivider,
+		fmt.Sprintf("MiHub Master 仅监听本机 %s，无需占用 80/443。", a.styleCyan(listenAddr)),
+		fmt.Sprintf("可在已有 Nginx / Apache / 宿主反代中转发至 %s", a.styleCyan("http://"+listenAddr)),
+	}
+	fmt.Fprintf(a.ErrOut, "\n%s", a.box(66, cardLines))
+	fmt.Fprintf(a.ErrOut, "%s\n", a.styleDim("Nginx 示例 (server 块内):"))
+	fmt.Fprintf(a.ErrOut, "%s\n", a.divider(66))
+	fmt.Fprintf(a.ErrOut, "  location / {\n")
+	fmt.Fprintf(a.ErrOut, "      proxy_pass http://%s;\n", listenAddr)
+	fmt.Fprintf(a.ErrOut, "      proxy_http_version 1.1;\n")
+	fmt.Fprintf(a.ErrOut, "      proxy_set_header Host $host;\n")
+	fmt.Fprintf(a.ErrOut, "      proxy_set_header X-Real-IP $remote_addr;\n")
+	fmt.Fprintf(a.ErrOut, "      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n")
+	fmt.Fprintf(a.ErrOut, "      proxy_set_header X-Forwarded-Proto $scheme;\n")
+	fmt.Fprintf(a.ErrOut, "      proxy_set_header Upgrade $http_upgrade;\n")
+	fmt.Fprintf(a.ErrOut, "      proxy_set_header Connection \"upgrade\";\n")
+	fmt.Fprintf(a.ErrOut, "      proxy_buffering off;\n")
+	fmt.Fprintf(a.ErrOut, "  }\n")
+	fmt.Fprintf(a.ErrOut, "%s\n", a.divider(66))
+	fmt.Fprintf(a.ErrOut, "  %s 安装 Master 时可加 %s 跳过 Caddy；登录路径: %s\n\n",
+		a.styleDim("提示:"), a.styleBold("--skip-caddy"), a.styleCyan(loginPath))
 }
 
 // PrintAccessHints prints local/tunnel access options when Caddy HTTPS is skipped.
@@ -258,16 +264,18 @@ func (a *App) PrintAccessHints(listenAddr, loginPath string) {
 		vpsIP = detected
 	}
 
-	fmt.Fprintf(a.Out, "\n%s--- 外部安全接入方式（任选其一）---%s\n", a.bold(), a.nc())
-	fmt.Fprintf(a.Out, "  1) Caddyfile 反代片段:\n")
-	fmt.Fprintf(a.Out, "     %sexample.com {%s\n", a.dim(), a.nc())
-	fmt.Fprintf(a.Out, "     %s    reverse_proxy %s%s\n", a.dim(), listenAddr, a.nc())
-	fmt.Fprintf(a.Out, "     %s}%s\n", a.dim(), a.nc())
-	fmt.Fprintf(a.Out, "  2) Cloudflare Tunnel 映射目标:\n")
-	fmt.Fprintf(a.Out, "     http://%s\n", listenAddr)
-	fmt.Fprintf(a.Out, "  3) SSH 隧道本地直连:\n")
-	fmt.Fprintf(a.Out, "     ssh -L 18080:%s root@%s\n", listenAddr, vpsIP)
-	fmt.Fprintf(a.Out, "     然后浏览器访问: http://%s%s\n\n", listenAddr, loginPath)
+	fmt.Fprintf(a.Out, "\n%s\n", a.sectionHeader("外部安全接入方式（任选其一）"))
+	fmt.Fprintf(a.Out, "%s\n", a.divider(66))
+	fmt.Fprintf(a.Out, "  %s  %s\n", a.styleBold("1"), "Caddyfile 反代片段")
+	fmt.Fprintf(a.Out, "     %s\n", a.styleDim("example.com {"))
+	fmt.Fprintf(a.Out, "     %s\n", a.styleDim("    reverse_proxy "+listenAddr))
+	fmt.Fprintf(a.Out, "     %s\n", a.styleDim("}"))
+	fmt.Fprintf(a.Out, "  %s  %s\n", a.styleBold("2"), "Cloudflare Tunnel 映射目标")
+	fmt.Fprintf(a.Out, "     %s\n", a.styleCyan("http://"+listenAddr))
+	fmt.Fprintf(a.Out, "  %s  %s\n", a.styleBold("3"), "SSH 隧道本地直连")
+	fmt.Fprintf(a.Out, "     %s\n", a.styleCyan(fmt.Sprintf("ssh -L 18080:%s root@%s", listenAddr, vpsIP)))
+	fmt.Fprintf(a.Out, "     %s %s\n", a.styleDim("浏览器访问:"), a.styleCyan(fmt.Sprintf("http://%s%s", listenAddr, loginPath)))
+	fmt.Fprintf(a.Out, "%s\n\n", a.divider(66))
 }
 
 // CheckCaddyPortConflicts checks port 80 and httpsPort for non-Caddy listeners.

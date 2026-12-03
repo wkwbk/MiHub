@@ -14,7 +14,7 @@ func (a *App) menuReader() (*bufio.Reader, func()) {
 	if isCharDevice(a.In) {
 		return bufio.NewReader(a.In), func() {}
 	}
-	if a.GOOS == "linux" {
+	if a.In == os.Stdin && a.GOOS == "linux" {
 		if tty, err := os.Open("/dev/tty"); err == nil {
 			return bufio.NewReader(tty), func() { _ = tty.Close() }
 		}
@@ -88,17 +88,26 @@ func (a *App) wizardConfigureHTTPS(listenAddr, loginPath string) error {
 	defer cleanup()
 
 	currentOrigin := a.ReadManagedCaddyOrigin()
-	fmt.Fprintf(a.Out, "\n%s--- 配置外部 HTTPS 反代（mihub-master 仍仅监听 %s）---%s\n", a.bold(), listenAddr, a.nc())
-	if currentOrigin != "" {
-		fmt.Fprintf(a.Out, "  当前已配置反代: %s%s%s（本次操作仅修改 Caddyfile，不会改动 %s/mihub.db）\n",
-			a.cyan(), currentOrigin, a.nc(), a.Cfg.ResolveMasterDataDir())
+	cardLines := []string{
+		a.styleBold("配置外部 HTTPS 反代") + "  " + a.styleDim("Master 仍仅监听 "+listenAddr),
+		boxDivider,
 	}
-	fmt.Fprintf(a.Out, "  %s1.%s 绑定域名自动 HTTPS（Caddy 标准 443 签发）\n", a.green(), a.nc())
-	fmt.Fprintf(a.Out, "  %s2.%s 无域名自动申请公网 IP 证书（Let's Encrypt shortlived 6.6 天短期证书，Caddy 自动续期）\n", a.green(), a.nc())
-	fmt.Fprintf(a.Out, "  %s3.%s 使用已有自定义证书路径（手动指定 fullchain / privkey PEM 文件）\n", a.green(), a.nc())
-	fmt.Fprintf(a.Out, "  %s4.%s 跳过（保持纯本地 %s，查看 Caddy / Cloudflare Tunnel / SSH 隧道方式）\n", a.dim(), a.nc(), listenAddr)
+	if currentOrigin != "" {
+		cardLines = append(cardLines,
+			fmt.Sprintf("%s  %s", a.styleDim("当前反代"), a.styleCyan(currentOrigin)),
+			a.styleDim(fmt.Sprintf("仅更新 Caddyfile，不会改动 %s/mihub.db", a.Cfg.ResolveMasterDataDir())),
+			boxDivider,
+		)
+	}
+	cardLines = append(cardLines,
+		fmt.Sprintf("%s  %s", a.styleBold("1"), "绑定域名自动 HTTPS（Caddy 标准 443 签发）"),
+		fmt.Sprintf("%s  %s", a.styleBold("2"), "公网 IP 自动证书（Let's Encrypt shortlived 6.6 天续期）"),
+		fmt.Sprintf("%s  %s", a.styleBold("3"), "使用已有自定义证书（指定 fullchain / privkey PEM 文件）"),
+		fmt.Sprintf("%s  %s", a.styleDim("4"), a.styleDim("跳过，保持纯本地 "+listenAddr+" 并查看隧道接入方式")),
+	)
+	fmt.Fprintf(a.Out, "\n%s", a.box(66, cardLines))
 
-	choice, _ := a.readLinePrompt(r, "请选择 HTTPS 配置方式 [1-4, 默认 4]: ")
+	choice, _ := a.readLinePrompt(r, fmt.Sprintf("请选择 HTTPS 配置方式 [1-4, 默认 4] %s ", a.promptArrow()))
 	choice = strings.TrimSpace(choice)
 	if choice == "" {
 		choice = "4"
@@ -186,10 +195,14 @@ func (a *App) wizardConfigureHTTPS(listenAddr, loginPath string) error {
 
 func (a *App) wizardInstallOrUpgradeWorker(r *bufio.Reader) error {
 	if a.IsWorkerInstalled() {
-		fmt.Fprintln(a.Out, "\n检测到已安装 MiHub Worker。")
-		fmt.Fprintln(a.Out, "  1. 原地升级 Worker 二进制（保留现有配置）")
-		fmt.Fprintln(a.Out, "  2. 重新配置并安装 Worker")
-		wmode, _ := a.readLinePrompt(r, "请选择 [1-2, 默认 1]: ")
+		cardLines := []string{
+			a.styleBold("检测到已安装 MiHub Worker"),
+			boxDivider,
+			fmt.Sprintf("%s  %s", a.styleBold("1"), "原地升级 Worker 二进制（保留现有配置）"),
+			fmt.Sprintf("%s  %s", a.styleBold("2"), "重新配置并安装 Worker"),
+		}
+		fmt.Fprintf(a.Out, "\n%s", a.box(66, cardLines))
+		wmode, _ := a.readLinePrompt(r, fmt.Sprintf("请选择 [1-2, 默认 1] %s ", a.promptArrow()))
 		wmode = strings.TrimSpace(wmode)
 		if wmode == "" || wmode == "1" {
 			return a.cmdUpgrade([]string{"worker"})
@@ -212,7 +225,7 @@ func (a *App) wizardInstallOrUpgradeWorker(r *bufio.Reader) error {
 		defRegion = "AUTO"
 	}
 
-	fmt.Fprintf(a.Out, "\n%s--- 安装 / 重配 Worker ---%s\n", a.bold(), a.nc())
+	fmt.Fprintf(a.Out, "\n%s\n%s\n", a.sectionHeader("安装 / 重配 Worker"), a.divider(66))
 	masterVal := strings.TrimSpace(a.promptWithDefaultReader(r, "Master 访问地址 (如 https://panel.example.com)", defMaster))
 	tokenVal := strings.TrimSpace(a.promptWithDefaultReader(r, "Worker 通信 Token", defToken))
 	if masterVal == "" || tokenVal == "" {
@@ -246,11 +259,11 @@ func (a *App) chooseTargetInteractive(r *bufio.Reader, actionLabel string) strin
 	hasW := a.IsWorkerInstalled()
 	switch {
 	case hasM && hasW:
-		fmt.Fprintf(a.ErrOut, "\n请选择要%s的组件:\n", actionLabel)
-		fmt.Fprintln(a.ErrOut, "  1. Master")
-		fmt.Fprintln(a.ErrOut, "  2. Worker")
-		fmt.Fprintln(a.ErrOut, "  3. 全部 (Master + Worker)")
-		ch, _ := a.readLinePrompt(r, "输入选项 [1-3, 默认 3]: ")
+		fmt.Fprintf(a.Out, "\n%s\n", a.sectionHeader("请选择要"+actionLabel+"的组件"))
+		fmt.Fprintf(a.Out, "  %s  Master\n", a.styleBold("1"))
+		fmt.Fprintf(a.Out, "  %s  Worker\n", a.styleBold("2"))
+		fmt.Fprintf(a.Out, "  %s  全部 (Master + Worker)\n", a.styleBold("3"))
+		ch, _ := a.readLinePrompt(r, fmt.Sprintf("输入选项 [1-3, 默认 3] %s ", a.promptArrow()))
 		switch strings.TrimSpace(ch) {
 		case "1":
 			return "master"
@@ -278,6 +291,133 @@ func pathExists(p string) bool {
 	return err == nil
 }
 
+func (a *App) formatMenuRow(num, label, desc string, danger bool) string {
+	numStyled := a.styleBold(num)
+	labelStyled := label
+	if danger {
+		numStyled = a.styleRed(num)
+		labelStyled = a.styleRed(label)
+	}
+	return fmt.Sprintf("  %s  %s  %s", numStyled, padRight(labelStyled, 22), a.styleDim(desc))
+}
+
+func (a *App) renderMainMenu() string {
+	httpsOrigin := a.ReadManagedCaddyOrigin()
+	ver := strings.TrimPrefix(strings.TrimSpace(a.Version), "v")
+	if ver == "" {
+		ver = "0.0.0-dev"
+	}
+
+	masterBadge := a.ServiceStateLabel("mihub-master", a.Cfg.MasterServicePath(), a.Cfg.MasterBin)
+	workerBadge := a.ServiceStateLabel("mihub-worker", a.Cfg.WorkerServicePath(), a.Cfg.WorkerBin)
+
+	cardLines := []string{
+		fmt.Sprintf("%s  %s", a.styleBold("MiHub"), a.styleDim("v"+ver)),
+		boxDivider,
+		fmt.Sprintf("%s  %s    %s  %s", a.styleDim("Master"), masterBadge, a.styleDim("Worker"), workerBadge),
+	}
+	if httpsOrigin != "" {
+		if a.IsMasterInstalled() {
+			cardLines = append(cardLines, fmt.Sprintf("%s  %s", a.styleDim("HTTPS "), a.styleCyan(httpsOrigin)))
+		} else {
+			cardLines = append(cardLines, fmt.Sprintf("%s  %s  %s", a.styleDim("HTTPS "), a.styleYellow(httpsOrigin), a.styleYellow("残留反代配置，Master 未安装")))
+		}
+	}
+
+	var b strings.Builder
+	b.WriteString(a.box(68, cardLines))
+	b.WriteByte('\n')
+	b.WriteString(a.styleDim("  部署与反代"))
+	b.WriteByte('\n')
+	b.WriteString(a.formatMenuRow("1", "安装 / 升级 Master", "下载最新版本并配置 systemd 服务", false))
+	b.WriteByte('\n')
+	b.WriteString(a.formatMenuRow("2", "安装 / 升级 Worker", "接入本机为代理节点（Xray / sing-box）", false))
+	b.WriteByte('\n')
+	b.WriteString(a.formatMenuRow("3", "配置 HTTPS 反代", "域名 / 公网 IP 自动证书或自定义证书", false))
+	b.WriteString("\n\n")
+	b.WriteString(a.styleDim("  观测与运维"))
+	b.WriteByte('\n')
+	b.WriteString(a.formatMenuRow("4", "查看状态与登录路径", "运行状态、监听端口与面板访问地址", false))
+	b.WriteByte('\n')
+	b.WriteString(a.formatMenuRow("5", "查看实时日志", "实时跟踪 Master / Worker 日志", false))
+	b.WriteByte('\n')
+	b.WriteString(a.formatMenuRow("6", "安全与应急恢复", "重置密码、登录路径、关闭 2FA / 原生 TLS", false))
+	b.WriteString("\n\n")
+	b.WriteString(a.styleDim("  清理"))
+	b.WriteByte('\n')
+	b.WriteString(a.formatMenuRow("7", "卸载组件", "安全移除服务、反代片段与快捷命令", true))
+	b.WriteByte('\n')
+	return b.String()
+}
+
+func (a *App) renderSecurityMenu() string {
+	lines := []string{
+		fmt.Sprintf("%s  %s", a.styleBold("安全与应急恢复"), a.styleDim("应急运维与凭据重置")),
+		boxDivider,
+		fmt.Sprintf("%s  %s  %s", a.styleBold("1"), padRight("重置管理员密码", 18), a.styleDim("生成新密码并使现有会话失效")),
+		fmt.Sprintf("%s  %s  %s", a.styleBold("2"), padRight("重置登录路径", 18), a.styleDim("自定义或随机生成面板登录入口")),
+		fmt.Sprintf("%s  %s  %s", a.styleBold("3"), padRight("关闭 2FA", 18), a.styleDim("紧急关闭管理员两步验证")),
+		fmt.Sprintf("%s  %s  %s", a.styleBold("4"), padRight("关闭原生 TLS", 18), a.styleDim("切回纯 HTTP 模式并重启 Master")),
+		boxDivider,
+		fmt.Sprintf("%s  %s", a.styleDim("0"), a.styleDim("返回主菜单")),
+	}
+	return a.box(68, lines)
+}
+
+func (a *App) handleSecurityMenu(r *bufio.Reader) {
+	for {
+		fmt.Fprintf(a.Out, "\n%s\n", a.renderSecurityMenu())
+		choice, ok := a.readLinePrompt(r, fmt.Sprintf("输入选项 [1-4, 0/q 返回] %s ", a.promptArrow()))
+		if !ok {
+			fmt.Fprintln(a.Out)
+			return
+		}
+		choice = strings.TrimSpace(choice)
+		switch strings.ToLower(choice) {
+		case "1":
+			if err := a.cmdMasterDBAction("reset-password", nil); err != nil {
+				a.logErr("%v", err)
+			}
+			pauseMenu(r, a.Out)
+		case "2":
+			customLP, _ := a.readLinePrompt(r, "输入新的自定义登录路径（以 / 开头，直接回车则自动生成随机路径）: ")
+			customLP = strings.TrimSpace(customLP)
+			var err error
+			if customLP != "" {
+				err = a.cmdMasterDBAction("reset-path", []string{"--path", customLP})
+			} else {
+				err = a.cmdMasterDBAction("reset-path", nil)
+			}
+			if err != nil {
+				a.logErr("%v", err)
+			}
+			pauseMenu(r, a.Out)
+		case "3":
+			if a.promptConfirmReader(r, "确认紧急关闭管理员两步验证 (2FA)？", false) {
+				if err := a.cmdMasterDBAction("disable-2fa", nil); err != nil {
+					a.logErr("%v", err)
+				}
+			} else {
+				a.logInfo("已取消关闭 2FA。")
+			}
+			pauseMenu(r, a.Out)
+		case "4":
+			if a.promptConfirmReader(r, "确认紧急关闭面板原生 TLS 并切回纯 HTTP 模式？", false) {
+				if err := a.cmdDisableTLS(nil); err != nil {
+					a.logErr("%v", err)
+				}
+			} else {
+				a.logInfo("已取消关闭原生 TLS。")
+			}
+			pauseMenu(r, a.Out)
+		case "0", "q", "exit":
+			return
+		default:
+			a.logWarn("无效选项: %s", choice)
+		}
+	}
+}
+
 func (a *App) cmdMenu() error {
 	if err := a.requireRoot(); err != nil {
 		return err
@@ -288,7 +428,7 @@ func (a *App) cmdMenu() error {
 	if isCharDevice(a.In) {
 		r = bufio.NewReader(a.In)
 		cleanup = func() {}
-	} else if a.GOOS == "linux" {
+	} else if a.In == os.Stdin && a.GOOS == "linux" {
 		tty, err := os.Open("/dev/tty")
 		if err != nil {
 			a.printUsage()
@@ -306,46 +446,21 @@ func (a *App) cmdMenu() error {
 		a.logWarn("初始化全局命令 %s 失败: %v", a.Cfg.CLIBin, err)
 	}
 
-	for {
-		if isCharDevice(a.Out) {
-			fmt.Fprint(a.Out, "\033[H\033[2J")
-		}
-		httpsOrigin := a.ReadManagedCaddyOrigin()
-		fmt.Fprintf(a.Out, "%s====================================================%s\n", a.cyan(), a.nc())
-		fmt.Fprintf(a.Out, "  %sMiHub 运维管理菜单%s  %s(v%s)%s\n", a.bold(), a.nc(), a.dim(), a.Version, a.nc())
-		fmt.Fprintf(a.Out, "%s====================================================%s\n", a.cyan(), a.nc())
-		fmt.Fprintf(a.Out, "  Master : %-18s  Worker : %s\n",
-			a.ServiceStateLabel("mihub-master", a.Cfg.MasterServicePath(), a.Cfg.MasterBin),
-			a.ServiceStateLabel("mihub-worker", a.Cfg.WorkerServicePath(), a.Cfg.WorkerBin))
-		if httpsOrigin != "" {
-			if a.IsMasterInstalled() {
-				fmt.Fprintf(a.Out, "  HTTPS  : %s%s%s\n", a.cyan(), httpsOrigin, a.nc())
-			} else {
-				fmt.Fprintf(a.Out, "  HTTPS  : %s%s%s %s(残留反代配置，Master 未安装，可按 9 清理)%s\n",
-					a.yellow(), httpsOrigin, a.nc(), a.dim(), a.nc())
-			}
-		}
-		fmt.Fprintf(a.Out, "%s----------------------------------------------------%s\n", a.dim(), a.nc())
-		fmt.Fprintf(a.Out, "  %s1.%s 安装 / 升级 Master\n", a.green(), a.nc())
-		fmt.Fprintf(a.Out, "  %s2.%s 安装 / 升级 Worker\n", a.green(), a.nc())
-		fmt.Fprintf(a.Out, "  %s3.%s 配置 / 更新 HTTPS 反代（域名 / IP 证书）\n", a.green(), a.nc())
-		fmt.Fprintf(a.Out, "  %s4.%s 查看服务状态与登录路径\n", a.green(), a.nc())
-		fmt.Fprintf(a.Out, "  %s5.%s 查看实时日志\n", a.green(), a.nc())
-		fmt.Fprintf(a.Out, "  %s6.%s 重置管理员密码\n", a.green(), a.nc())
-		fmt.Fprintf(a.Out, "  %s7.%s 重置登录路径\n", a.green(), a.nc())
-		fmt.Fprintf(a.Out, "  %s8.%s 关闭 2FA\n", a.green(), a.nc())
-		fmt.Fprintf(a.Out, "  %s9.%s 卸载\n", a.red(), a.nc())
-		fmt.Fprintf(a.Out, "  %s0.%s 退出\n", a.dim(), a.nc())
-		fmt.Fprintf(a.Out, "%s====================================================%s\n", a.cyan(), a.nc())
+	return a.runMenuLoop(r)
+}
 
-		choice, ok := a.readLinePrompt(r, "请输入选项 [0-9]: ")
+func (a *App) runMenuLoop(r *bufio.Reader) error {
+	for {
+		fmt.Fprintf(a.Out, "\n%s\n", a.renderMainMenu())
+
+		choice, ok := a.readLinePrompt(r, fmt.Sprintf("输入选项 [1-7, 0/q 退出] %s ", a.promptArrow()))
 		if !ok {
 			fmt.Fprintln(a.Out)
 			return nil
 		}
 		choice = strings.TrimSpace(choice)
 
-		switch choice {
+		switch strings.ToLower(choice) {
 		case "1":
 			if err := a.cmdMaster(nil); err != nil {
 				a.logErr("%v", err)
@@ -373,8 +488,10 @@ func (a *App) cmdMenu() error {
 			hasW := a.IsWorkerInstalled()
 			switch {
 			case hasM && hasW:
-				fmt.Fprintln(a.Out, "\n  1. Master 日志\n  2. Worker 日志")
-				lch, _ := a.readLinePrompt(r, "请选择 [1-2, 默认 1]: ")
+				fmt.Fprintf(a.Out, "\n%s\n", a.sectionHeader("选择日志来源"))
+				fmt.Fprintf(a.Out, "  %s  Master 日志\n", a.styleBold("1"))
+				fmt.Fprintf(a.Out, "  %s  Worker 日志\n", a.styleBold("2"))
+				lch, _ := a.readLinePrompt(r, fmt.Sprintf("请选择 [1-2, 默认 1] %s ", a.promptArrow()))
 				if strings.TrimSpace(lch) == "2" {
 					lgTarget = "worker"
 				} else {
@@ -392,33 +509,8 @@ func (a *App) cmdMenu() error {
 			}
 			pauseMenu(r, a.Out)
 		case "6":
-			if err := a.cmdMasterDBAction("reset-password", nil); err != nil {
-				a.logErr("%v", err)
-			}
-			pauseMenu(r, a.Out)
+			a.handleSecurityMenu(r)
 		case "7":
-			customLP, _ := a.readLinePrompt(r, "输入新的自定义登录路径（以 / 开头，直接回车则自动生成随机路径）: ")
-			customLP = strings.TrimSpace(customLP)
-			var err error
-			if customLP != "" {
-				err = a.cmdMasterDBAction("reset-path", []string{"--path", customLP})
-			} else {
-				err = a.cmdMasterDBAction("reset-path", nil)
-			}
-			if err != nil {
-				a.logErr("%v", err)
-			}
-			pauseMenu(r, a.Out)
-		case "8":
-			if a.promptConfirmReader(r, "确认紧急关闭管理员两步验证 (2FA)？", false) {
-				if err := a.cmdMasterDBAction("disable-2fa", nil); err != nil {
-					a.logErr("%v", err)
-				}
-			} else {
-				a.logInfo("已取消关闭 2FA。")
-			}
-			pauseMenu(r, a.Out)
-		case "9":
 			if a.handleMenuUninstall(r) {
 				return nil
 			}

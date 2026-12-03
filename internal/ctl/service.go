@@ -273,18 +273,22 @@ func (a *App) isServiceActive(svc string) bool {
 	return a.Runner.Run("systemctl", "is-active", "--quiet", svc+".service") == nil
 }
 
-// ServiceStateLabel returns a localized colored status label for svc.
-func (a *App) ServiceStateLabel(svc, unitPath, binPath string) string {
+func (a *App) serviceState(svc, unitPath, binPath string) serviceState {
 	if a.isServiceActive(svc) {
-		return a.green() + "运行中" + a.nc()
+		return stateRunning
 	}
 	if _, err := os.Stat(unitPath); err == nil {
-		return a.red() + "已停止" + a.nc()
+		return stateStopped
 	}
 	if _, err := os.Stat(binPath); err == nil {
-		return a.red() + "已停止" + a.nc()
+		return stateStopped
 	}
-	return a.dim() + "未安装" + a.nc()
+	return stateNotInstalled
+}
+
+// ServiceStateLabel returns a localized colored status label for svc.
+func (a *App) ServiceStateLabel(svc, unitPath, binPath string) string {
+	return a.statusBadge(a.serviceState(svc, unitPath, binPath))
 }
 
 // ReadMasterLoginPath queries mihub-master info for the configured login path, defaulting to /login.
@@ -678,28 +682,37 @@ func (a *App) cmdStatus(args []string) error {
 	dataDir := a.Cfg.ResolveMasterDataDir()
 	httpsOrigin := a.ReadManagedCaddyOrigin()
 
-	cliLabel := "未全局安装"
+	cliLabel := a.styleDim("未全局安装")
 	if _, err := os.Stat(a.Cfg.CLIBin); err == nil {
-		cliLabel = a.Cfg.CLIBin
+		cliLabel = a.styleCyan(a.Cfg.CLIBin)
 	}
 
-	fmt.Fprintf(a.Out, "%s=== MiHub 服务状态与登录路径 ===%s\n", a.bold(), a.nc())
-	fmt.Fprintf(a.Out, "  CLI 命令   : v%s (%s)\n", a.Version, cliLabel)
-	fmt.Fprintf(a.Out, "  Master     : %s\n", a.ServiceStateLabel("mihub-master", a.Cfg.MasterServicePath(), a.Cfg.MasterBin))
-	fmt.Fprintf(a.Out, "  Worker     : %s\n", a.ServiceStateLabel("mihub-worker", a.Cfg.WorkerServicePath(), a.Cfg.WorkerBin))
+	verLabel := "v" + strings.TrimPrefix(a.Version, "v")
+	lines := []string{
+		a.styleBold("MiHub 服务状态") + "  " + a.styleDim(verLabel),
+		boxDivider,
+		fmt.Sprintf("%s  %s", padRight(a.styleDim("CLI 命令"), 10), cliLabel),
+		fmt.Sprintf("%s  %s", padRight(a.styleDim("Master"), 10), a.ServiceStateLabel("mihub-master", a.Cfg.MasterServicePath(), a.Cfg.MasterBin)),
+		fmt.Sprintf("%s  %s", padRight(a.styleDim("Worker"), 10), a.ServiceStateLabel("mihub-worker", a.Cfg.WorkerServicePath(), a.Cfg.WorkerBin)),
+	}
 	if httpsOrigin != "" {
 		if a.IsMasterInstalled() {
 			loginPath := a.ReadMasterLoginPath(dataDir)
-			fmt.Fprintf(a.Out, "  HTTPS 反代 : %s\n", httpsOrigin)
-			fmt.Fprintf(a.Out, "  访问地址   : %s%s\n", httpsOrigin, loginPath)
+			lines = append(lines,
+				fmt.Sprintf("%s  %s", padRight(a.styleDim("HTTPS 反代"), 10), a.styleCyan(httpsOrigin)),
+				fmt.Sprintf("%s  %s", padRight(a.styleDim("访问地址"), 10), a.styleCyan(httpsOrigin+loginPath)),
+			)
 		} else {
-			fmt.Fprintf(a.Out, "  HTTPS 反代 : %s %s(残留配置，Master 未安装，可执行 mihub uninstall 清理)%s\n", httpsOrigin, a.yellow(), a.nc())
+			lines = append(lines,
+				fmt.Sprintf("%s  %s  %s", padRight(a.styleDim("HTTPS 反代"), 10), a.styleYellow(httpsOrigin), a.styleYellow("残留配置，Master 未安装")),
+				fmt.Sprintf("%s  %s", padRight(a.styleDim("清理提示"), 10), a.styleDim("可执行 mihub uninstall 清理")),
+			)
 		}
 	}
-	fmt.Fprintln(a.Out)
+	fmt.Fprintln(a.Out, a.box(66, lines))
 
 	if _, err := os.Stat(a.Cfg.MasterBin); err == nil {
-		fmt.Fprintf(a.Out, "%s[Master 运行信息]%s\n", a.bold(), a.nc())
+		fmt.Fprintln(a.Out, a.sectionHeader("Master 运行信息"))
 		if a.hasMihubUser() {
 			_ = a.runAsMihub(a.Cfg.MasterBin, "info", "--data-dir", dataDir)
 		} else {
@@ -710,12 +723,12 @@ func (a *App) cmdStatus(args []string) error {
 
 	if _, err := a.Runner.LookPath("systemctl"); err == nil {
 		if a.IsMasterInstalled() {
-			fmt.Fprintf(a.Out, "%s[systemd: mihub-master]%s\n", a.bold(), a.nc())
+			fmt.Fprintln(a.Out, a.sectionHeader("systemd · mihub-master"))
 			_ = a.Runner.RunAttached("systemctl", "status", "mihub-master.service", "--no-pager", "-l")
 			fmt.Fprintln(a.Out)
 		}
 		if a.IsWorkerInstalled() {
-			fmt.Fprintf(a.Out, "%s[systemd: mihub-worker]%s\n", a.bold(), a.nc())
+			fmt.Fprintln(a.Out, a.sectionHeader("systemd · mihub-worker"))
 			_ = a.Runner.RunAttached("systemctl", "status", "mihub-worker.service", "--no-pager", "-l")
 			fmt.Fprintln(a.Out)
 		}

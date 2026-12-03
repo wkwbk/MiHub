@@ -492,15 +492,17 @@ func (a *App) ConfigureCaddyIPHTTPS(rawIP, portStr, listenAddr, loginPath string
 	}
 
 	a.logOK("Caddy 已配置并重载公网 IP 自动 HTTPS: %s -> http://%s", siteOrigin, listenAddr)
-	fmt.Fprintf(a.Out, "\n%s====================================================%s\n", a.green(), a.nc())
-	fmt.Fprintf(a.Out, "  %s完整面板访问地址:%s %s%s%s%s\n", a.bold(), a.nc(), a.bold()+a.cyan(), siteOrigin, loginPath, a.nc())
-	fmt.Fprintf(a.Out, "%s----------------------------------------------------%s\n", a.dim(), a.nc())
-	fmt.Fprintf(a.Out, "  %s重要运维提示:%s\n", a.yellow(), a.nc())
-	fmt.Fprintf(a.Out, "  1) 防火墙/安全组需放行 %s80/tcp%s（供自动续签 HTTP-01 验证）与所选 HTTPS 端口 %s%d/tcp%s。\n",
-		a.bold(), a.nc(), a.bold(), port, a.nc())
-	fmt.Fprintf(a.Out, "  2) 公网 IP 证书（shortlived）有效期约 %s6.6 天%s，由 Caddy 自动续期；\n", a.bold(), a.nc())
-	fmt.Fprintf(a.Out, "     %s请勿删除 /var/lib/caddy%s，以免触发 Let's Encrypt 7 天 5 张签发限频。\n", a.bold(), a.nc())
-	fmt.Fprintf(a.Out, "%s====================================================%s\n\n", a.green(), a.nc())
+	cardLines := []string{
+		a.styleGreen("✓ 公网 IP 自动 HTTPS 已就绪"),
+		fmt.Sprintf("%s  %s", a.styleDim("面板地址"), a.styleBold(a.styleCyan(siteOrigin+loginPath))),
+		boxDivider,
+		a.styleYellow("! 重要运维提示"),
+		fmt.Sprintf("1) 防火墙/安全组需放行 %s（HTTP-01 续签）与 HTTPS 端口 %s",
+			a.styleBold("80/tcp"), a.styleBold(fmt.Sprintf("%d/tcp", port))),
+		fmt.Sprintf("2) 公网 IP 证书（shortlived）有效期约 %s，由 Caddy 自动续期", a.styleBold("6.6 天")),
+		fmt.Sprintf("   %s，以免触发 Let's Encrypt 7 天 5 张签发限频", a.styleBold("请勿删除 /var/lib/caddy")),
+	}
+	fmt.Fprintf(a.Out, "\n%s\n", a.box(66, cardLines))
 	return nil
 }
 

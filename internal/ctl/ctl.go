@@ -68,34 +68,36 @@ func (r *execRunner) LookPath(file string) (string, error) {
 
 // Options configures a ctl App instance.
 type Options struct {
-	Version      string
-	Cfg          *Config
-	In           io.Reader
-	Out          io.Writer
-	ErrOut       io.Writer
-	HTTPClient   *http.Client
-	Runner       CmdRunner
-	IsRoot       func() bool
-	GOOS         string
-	GOARCH       string
-	IsTTY        func() bool
-	ColorEnabled *bool
+	Version        string
+	Cfg            *Config
+	In             io.Reader
+	Out            io.Writer
+	ErrOut         io.Writer
+	HTTPClient     *http.Client
+	Runner         CmdRunner
+	IsRoot         func() bool
+	GOOS           string
+	GOARCH         string
+	IsTTY          func() bool
+	ColorEnabled   *bool
+	UnicodeEnabled *bool
 }
 
 // App implements the MiHub operations CLI (`mihub-master ctl`).
 type App struct {
-	Version      string
-	Cfg          *Config
-	In           io.Reader
-	Out          io.Writer
-	ErrOut       io.Writer
-	HTTPClient   *http.Client
-	Runner       CmdRunner
-	IsRoot       func() bool
-	GOOS         string
-	GOARCH       string
-	IsTTY        func() bool
-	ColorEnabled bool
+	Version        string
+	Cfg            *Config
+	In             io.Reader
+	Out            io.Writer
+	ErrOut         io.Writer
+	HTTPClient     *http.Client
+	Runner         CmdRunner
+	IsRoot         func() bool
+	GOOS           string
+	GOARCH         string
+	IsTTY          func() bool
+	ColorEnabled   bool
+	UnicodeEnabled bool
 }
 
 // NewApp constructs an App with production defaults for any unset fields.
@@ -147,26 +149,31 @@ func NewApp(opts Options) *App {
 	color := false
 	if opts.ColorEnabled != nil {
 		color = *opts.ColorEnabled
-	} else if isCharDevice(out) && os.Getenv("TERM") != "dumb" {
-		color = true
+	} else {
+		color = detectColorEnabled(out, os.LookupEnv)
+	}
+	unicodeEnabled := detectUnicodeEnabled(os.LookupEnv)
+	if opts.UnicodeEnabled != nil {
+		unicodeEnabled = *opts.UnicodeEnabled
 	}
 	ver := strings.TrimSpace(opts.Version)
 	if ver == "" {
 		ver = "0.0.0-dev"
 	}
 	return &App{
-		Version:      ver,
-		Cfg:          cfg,
-		In:           in,
-		Out:          out,
-		ErrOut:       errOut,
-		HTTPClient:   httpClient,
-		Runner:       runner,
-		IsRoot:       isRoot,
-		GOOS:         goos,
-		GOARCH:       goarch,
-		IsTTY:        isTTY,
-		ColorEnabled: color,
+		Version:        ver,
+		Cfg:            cfg,
+		In:             in,
+		Out:            out,
+		ErrOut:         errOut,
+		HTTPClient:     httpClient,
+		Runner:         runner,
+		IsRoot:         isRoot,
+		GOOS:           goos,
+		GOARCH:         goarch,
+		IsTTY:          isTTY,
+		ColorEnabled:   color,
+		UnicodeEnabled: unicodeEnabled,
 	}
 }
 
@@ -180,41 +187,6 @@ func isCharDevice(v any) bool {
 		return false
 	}
 	return (info.Mode() & os.ModeCharDevice) != 0
-}
-
-func (a *App) ansi(code string) string {
-	if !a.ColorEnabled {
-		return ""
-	}
-	return code
-}
-
-func (a *App) red() string    { return a.ansi("\033[0;31m") }
-func (a *App) green() string  { return a.ansi("\033[0;32m") }
-func (a *App) yellow() string { return a.ansi("\033[0;33m") }
-func (a *App) cyan() string   { return a.ansi("\033[0;36m") }
-func (a *App) bold() string   { return a.ansi("\033[1m") }
-func (a *App) dim() string    { return a.ansi("\033[2m") }
-func (a *App) nc() string     { return a.ansi("\033[0m") }
-
-func (a *App) logInfo(format string, args ...any) {
-	msg := fmt.Sprintf(format, args...)
-	fmt.Fprintf(a.Out, "%s[mihub]%s %s\n", a.cyan(), a.nc(), msg)
-}
-
-func (a *App) logOK(format string, args ...any) {
-	msg := fmt.Sprintf(format, args...)
-	fmt.Fprintf(a.Out, "%s[mihub]%s %s\n", a.green(), a.nc(), msg)
-}
-
-func (a *App) logWarn(format string, args ...any) {
-	msg := fmt.Sprintf(format, args...)
-	fmt.Fprintf(a.Out, "%s[mihub] WARN:%s %s\n", a.yellow(), a.nc(), msg)
-}
-
-func (a *App) logErr(format string, args ...any) {
-	msg := fmt.Sprintf(format, args...)
-	fmt.Fprintf(a.ErrOut, "%s[mihub] ERROR:%s %s\n", a.red(), a.nc(), msg)
 }
 
 func (a *App) requireLinux() error {
