@@ -18,7 +18,7 @@ import { Skeleton } from '@/components/ui/skeleton/index.js';
       <div
         v-for="i in 4"
         :key="i"
-        class="bg-surface border border-line rounded-md p-4 sm:p-5 shadow-none animate-pulse"
+        class="bg-surface card-shadow border border-line rounded-md p-4 sm:p-5 animate-pulse"
       >
         <Skeleton class="h-3 w-1/2 mb-3" />
         <Skeleton class="h-7 w-3/4" />
@@ -30,7 +30,7 @@ import { Skeleton } from '@/components/ui/skeleton/index.js';
       <Skeleton
         v-for="i in 4"
         :key="i"
-        class="h-16 bg-surface border border-line rounded-md shadow-none"
+        class="h-16 bg-surface card-shadow border border-line rounded-md"
       />
     </div>
   </div>

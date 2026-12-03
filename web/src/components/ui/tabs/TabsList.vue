@@ -11,7 +11,7 @@ const tabsListVariants = cva('inline-flex items-center', {
     variant: {
       default: 'max-w-full overflow-x-auto no-scrollbar gap-0.5 rounded-md border border-line bg-inset p-0.5',
       modal: 'modal-inset-surface max-w-full flex-nowrap gap-0.5 overflow-x-auto no-scrollbar rounded-md p-1',
-      surface: 'gap-1 rounded-md border border-line bg-surface p-1',
+      surface: 'gap-1 rounded-md border border-line bg-surface card-shadow p-1',
     },
   },
   defaultVariants: {

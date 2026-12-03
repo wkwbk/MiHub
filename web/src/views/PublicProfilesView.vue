@@ -590,7 +590,7 @@ onUnmounted(() => {
             <div
               v-for="i in 6"
               :key="i"
-              class="h-[260px] bg-surface rounded-md p-6 shadow-none border border-line animate-pulse"
+              class="h-[260px] bg-surface card-shadow rounded-md p-6 border border-line animate-pulse"
             >
               <div class="flex items-center gap-4 mb-6">
                 <div class="h-10 w-10 bg-elevated-card rounded-md"></div>

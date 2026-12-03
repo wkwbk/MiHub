@@ -146,7 +146,7 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
 </script>
 
 <template>
-  <section class="rounded-md border border-line bg-surface p-4 space-y-4 shadow-none text-xs">
+  <section class="rounded-md border border-line bg-surface card-shadow p-4 space-y-4 text-xs">
     <!-- Section Header -->
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>

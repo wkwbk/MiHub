@@ -30,7 +30,7 @@ const emit = defineEmits<{
   <Transition name="slide-fade-sm">
     <div
       v-if="isSelectionMode"
-      class="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 w-[95%] sm:w-auto max-w-[calc(100vw-2rem)] bg-surface shadow-none rounded-md px-3.5 py-2.5 sm:px-4 sm:py-2.5 flex flex-col sm:flex-row items-center justify-between sm:justify-center gap-2.5 sm:gap-2 z-50 border border-line"
+      class="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 w-[95%] sm:w-auto max-w-[calc(100vw-2rem)] bg-surface card-shadow rounded-md px-3.5 py-2.5 sm:px-4 sm:py-2.5 flex flex-col sm:flex-row items-center justify-between sm:justify-center gap-2.5 sm:gap-2 z-50 border border-line"
     >
       <div class="flex items-center justify-between sm:justify-start w-full sm:w-auto gap-2 shrink-0">
         <button

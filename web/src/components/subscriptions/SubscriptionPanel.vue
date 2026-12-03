@@ -299,7 +299,7 @@ watch(totalPages, (nextTotal) => {
 
 <template>
   <div>
-    <div class="mb-4 min-w-0 rounded-md border border-line bg-surface p-4 shadow-none">
+    <div class="mb-4 min-w-0 rounded-md border border-line bg-surface card-shadow p-4">
       <div class="flex min-w-0 flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div class="min-w-0 flex-1">
           <div class="flex min-w-0 flex-wrap items-center gap-3 shrink-0">

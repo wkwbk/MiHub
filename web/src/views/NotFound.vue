@@ -1,6 +1,6 @@
 <template>
   <div class="not-found-container font-sans text-fg">
-    <div class="relative z-10 border border-line bg-surface rounded-md p-10 max-w-lg w-[90%] text-center shadow-none">
+    <div class="relative z-10 border border-line bg-surface card-shadow rounded-md p-10 max-w-lg w-[90%] text-center">
       <div class="font-mono font-bold text-7xl text-fg mb-4">404</div>
 
       <h1 class="text-xl font-semibold mb-3 tracking-tight text-fg">

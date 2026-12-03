@@ -52,7 +52,7 @@ function singboxStatusText(worker: WorkerInfo): string {
 </script>
 
 <template>
-  <section class="rounded-md border border-line bg-surface p-4 space-y-4 shadow-none">
+  <section class="rounded-md border border-line bg-surface card-shadow p-4 space-y-4">
     <!-- Clean Header: Row 1 Identity + Controls, Row 2 Metadata Strip -->
     <div class="space-y-1.5">
       <div class="flex flex-wrap items-center justify-between gap-3">

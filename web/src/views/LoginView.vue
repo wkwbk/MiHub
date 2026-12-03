@@ -154,7 +154,7 @@ const submitLogin = async () => {
 
 <template>
   <div class="w-full max-w-[420px] relative z-10 px-6">
-    <div class="relative bg-surface border border-line rounded-md p-8 shadow-none overflow-hidden">
+    <div class="relative bg-surface card-shadow border border-line rounded-md p-8 overflow-hidden">
       <div class="flex flex-col items-center relative z-10">
         <div class="w-16 h-16 mb-6 relative group cursor-default">
           <div class="w-full h-full flex items-center justify-center relative z-10">
