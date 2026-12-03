@@ -7,6 +7,16 @@ sub.example.com {
     }
 }
 
+# 方式三：使用已有自定义证书路径（如 acme.sh / certbot / 自行签发）
+# sub.example.com {
+#     tls /path/to/fullchain.pem /path/to/privkey.pem
+#     encode zstd gzip
+#     reverse_proxy 127.0.0.1:18080 {
+#         header_up X-Forwarded-Proto {scheme}
+#         header_up X-Forwarded-Host {host}
+#     }
+# }
+
 # 方式二：无域名公网 IP 自动 HTTPS（Let's Encrypt shortlived，需 Caddy v2.10+）
 # 说明：
 #   1. 仅公网 IPv4 / IPv6 可申请；证书有效期约 6.6 天，由 Caddy 自动续签。

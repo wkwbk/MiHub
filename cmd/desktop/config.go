@@ -49,6 +49,7 @@ func newDesktopAppOptions(dataDir, devProxy, desktopToken, version string) app.O
 	return app.Options{
 		DataDir:      dataDir,
 		CertsDir:     filepath.Join(dataDir, "certs"),
+		DisableTLS:   true,
 		ListenAddr:   "127.0.0.1:0",
 		AuthMode:     app.AuthModeDual,
 		DesktopToken: desktopToken,

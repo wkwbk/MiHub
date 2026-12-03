@@ -56,6 +56,33 @@ chmod +x mihub-master-linux-amd64
 
 生产环境建议在 `127.0.0.1:18080` 前置 **Caddy**、**Nginx** 或 Cloudflare Tunnel 作为 HTTPS TLS 入口，可直接使用的配置模板与 `systemd` 单元见 [`deploy/`](https://github.com/wkwbk/MiHub/blob/main/deploy/README.md)。
 
+### 方式 C：Docker / Docker Compose 部署
+
+项目根目录提供 `Dockerfile`（`mihub-master`）、`Dockerfile.worker`（`mihub-worker` + Xray-core + sing-box）及 `docker-compose.yml` / `docker-compose.worker.yml`：
+
+```bash
+# 1. 启动 Master（默认监听 0.0.0.0:18080，数据持久化至 ./data/master）
+docker compose up -d --build
+docker compose logs -f mihub-master   # 查看首次 init 输出的随机密码与登录路径
+
+# 2. 若需挂载宿主机自定义证书直出 HTTPS：
+#    在 docker-compose.yml 中挂载证书目录（例如 - /etc/letsencrypt/live/panel.example.com:/certs:ro），
+#    并在容器环境变量设置 MIHUB_TLS_CERT=/certs/fullchain.pem、MIHUB_TLS_KEY=/certs/privkey.pem，
+#    或启动后在面板「系统设置 -> 面板 HTTPS 与自定义证书」中填写容器内路径并点击「重启面板服务」。
+#    证书续签后 5 秒内自动热重载；若误配置导致无法启动，可设 MIHUB_DISABLE_TLS=true 应急回退纯 HTTP。
+
+# 3. 部署容器化 Worker（host 网络模式 + NET_ADMIN）
+MIHUB_MASTER_URL=https://panel.example.com \
+MIHUB_WORKER_TOKEN=<WORKER_TOKEN> \
+MIHUB_PUBLIC_HOST=<VPS_IP_OR_DOMAIN> \
+docker compose -f docker-compose.worker.yml up -d --build
+```
+
+> **面板 HTTPS 与自定义证书（含 WebUI 重启）说明**：
+> - 若证书由 `MIHUB_TLS_CERT` / `MIHUB_TLS_KEY` 环境变量托管，WebUI 卡片为只读锁定状态，可点击「热重载证书」立即刷新磁盘新证书。
+> - 若未设置环境变量，可在 WebUI「系统设置 → 面板 HTTPS 与自定义证书」中启用开关并填写路径，点击「验证证书路径」校验 X.509 信息后保存；HTTP ↔ HTTPS 模式切换需点击「重启面板服务」触发进程内无缝重启（不退出容器、不重绑端口），仅更换 HTTPS 证书路径时会立即热重载无需重启。
+> - 使用 `systemd`（`deploy/scripts/install.sh`）安装时，也可通过 `mihub https --domain <域名> --tls-cert <证书路径> --tls-key <私钥路径>` 让 Caddy 使用指定证书文件；如需原生托管，注意 `mihub-master.service` 启用了 `ProtectHome=true` 且以 `mihub` 用户运行，建议将证书放在 `/etc/mihub/certs` 或 `/var/lib/mihub/certs`。
+
 ---
 
 ## 环境变量与命令行参数清单
@@ -67,6 +94,9 @@ chmod +x mihub-master-linux-amd64
 | `MIHUB_LISTEN` / `--listen` | `127.0.0.1:18080` | 可选 | HTTP 服务监听地址。 |
 | `MIHUB_DATA_DIR` / `--data-dir` | `./data/master` | 可选 | SQLite 数据库（`mihub.db`）与运行数据存储目录。 |
 | `MIHUB_CERTS_DIR` / `--certs-dir` | `<dataDir>/certs` | 可选 | 集中式 ACME DNS-01 TLS 证书存储目录。 |
+| `MIHUB_TLS_CERT` / `--tls-cert` | 空 | 可选 | 面板原生 HTTPS 证书 PEM 文件路径（需与私钥成对配置；支持 5 秒自动热重载）。 |
+| `MIHUB_TLS_KEY` / `--tls-key` | 空 | 可选 | 面板原生 HTTPS 私钥 PEM 文件路径（设置环境变量时优先于 WebUI 配置）。 |
+| `MIHUB_DISABLE_TLS` / `--disable-tls` | `false` | 可选 | 设为 `true` 时强制关闭面板原生 TLS 并以纯 HTTP 启动（应急恢复用；也可运行 `mihub-master disable-tls`）。 |
 | `MIHUB_PUBLIC_URL` | 空 | 可选 | 对外公开 HTTPS 访问入口（域名或 `https://<公网IP>:<端口>`，省略时自动根据请求头推导），用于生成主机接入命令与 Telegram Bot Webhook 回调地址。 |
 | `MIHUB_WORKER_TOKEN` / `--worker-token` | 自动持久化 | 可选 | `mihub-worker` 注册与心跳认证 Token（未传时 Master 自动生成 32 字节随机串并持久化至 SQLite）。 |
 | `CRON_SECRET` | 空 | 可选 | 外部 HTTP 调用 `/cron/*` 接口时的鉴权密钥（默认已由进程内调度器自动运行定时任务）。 |

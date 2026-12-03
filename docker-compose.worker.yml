@@ -1,0 +1,25 @@
+services:
+  mihub-worker:
+    image: ghcr.io/wkwbk/mihub-worker:latest
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    container_name: mihub-worker
+    restart: unless-stopped
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+    volumes:
+      - ./data/worker:/data
+      - ./certs:/certs
+    environment:
+      MIHUB_MASTER_URL: "${MIHUB_MASTER_URL:-https://panel.example.com}"
+      MIHUB_WORKER_TOKEN: "${MIHUB_WORKER_TOKEN:?set MIHUB_WORKER_TOKEN}"
+      MIHUB_WORKER_ID: "${MIHUB_WORKER_ID:-worker-docker-01}"
+      MIHUB_WORKER_NAME: "${MIHUB_WORKER_NAME:-docker-node}"
+      MIHUB_WORKER_REGION: "${MIHUB_WORKER_REGION:-AUTO}"
+      MIHUB_PUBLIC_HOST: "${MIHUB_PUBLIC_HOST:?set MIHUB_PUBLIC_HOST}"
+      MIHUB_CERTS_DIR: "/certs"
+      MIHUB_XRAY_CONFIG: "/data/xray-config.json"
+      MIHUB_SINGBOX_CONFIG: "/data/singbox-config.json"
+      TZ: "Asia/Shanghai"

@@ -1,0 +1,50 @@
+services:
+  mihub-master:
+    image: ghcr.io/wkwbk/mihub-master:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: mihub-master
+    restart: unless-stopped
+    ports:
+      - "18080:18080"
+    volumes:
+      - ./data/master:/data
+      # 挂载宿主机自定义证书目录到容器内（建议只读），之后可在设置页或环境变量中填写 /certs/fullchain.pem 等路径
+      # - /etc/letsencrypt/live/panel.example.com:/certs:ro
+    environment:
+      MIHUB_LISTEN: "0.0.0.0:18080"
+      MIHUB_DATA_DIR: "/data"
+      MIHUB_CERTS_DIR: "/data/certs"
+      TZ: "Asia/Shanghai"
+      # 可选：首次启动跳过随机初始化密码，直接指定管理员密码
+      # ADMIN_PASSWORD: "replace-with-strong-password"
+      # 可选：固定会话签名密钥（留空则自动生成并持久化在 /data/mihub.db）
+      # COOKIE_SECRET: ""
+      # 可选：对外公开 HTTPS 访问入口（用于 Worker 接入命令与 Telegram Webhook）
+      # MIHUB_PUBLIC_URL: "https://panel.example.com"
+      # 可选：通过环境变量托管面板原生 HTTPS 证书（也可留空而在 WebUI「系统设置」中配置）
+      # MIHUB_TLS_CERT: "/certs/fullchain.pem"
+      # MIHUB_TLS_KEY: "/certs/privkey.pem"
+      # 紧急恢复开关：若数据库中配置的证书损坏导致容器无法启动，设为 true 可强制回退纯 HTTP
+      # MIHUB_DISABLE_TLS: "false"
+      # 可选：覆盖自动生成的 Worker 接入密钥
+      # MIHUB_WORKER_TOKEN: ""
+
+  # 可选前置 Caddy 自动 HTTPS 反向代理：使用 `docker compose --profile caddy up -d` 启动
+  caddy:
+    image: caddy:2-alpine
+    container_name: mihub-caddy
+    profiles: ["caddy"]
+    restart: unless-stopped
+    depends_on:
+      mihub-master:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    command: caddy reverse-proxy --from ${MIHUB_DOMAIN:-:80} --to mihub-master:18080
+    volumes:
+      - ./data/caddy:/data
+      - ./data/caddy-config:/config

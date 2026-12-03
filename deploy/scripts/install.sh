@@ -15,6 +15,7 @@ set -euo pipefail
 #   mihub reset-password [--password PW]  Reset admin password & rotate session secret
 #   mihub reset-path [--path /custom]     Reset admin custom login path
 #   mihub disable-2fa                     Disable TOTP 2FA in emergency
+#   mihub disable-tls                     Disable native Panel HTTPS in emergency
 #   mihub start|stop|restart [target]     Control systemd service(s)
 #   mihub self-update                     Update /usr/local/bin/mihub
 #   mihub uninstall [target] [--purge]    Remove service(s), binaries, and optionally data
@@ -148,6 +149,7 @@ Usage:
   mihub reset-password [--password PW]   Reset admin password (rotates sessions)
   mihub reset-path [--path /custom]      Reset admin login path
   mihub disable-2fa                      Disable 2FA in emergency
+  mihub disable-tls                      Disable native Panel HTTPS in emergency
   mihub start|stop|restart [target]      Control systemd service(s) (master|worker|all)
   mihub self-update                      Update this script at ${CLI_BIN}
   mihub uninstall [target] [--purge]     Uninstall master|worker|all
@@ -158,8 +160,10 @@ Master options:
   --data-dir <dir>         SQLite & state directory (default: /var/lib/mihub)
   --domain <domain>        Auto-configure Caddy HTTPS reverse proxy for domain
   --ip-https               Auto-configure Caddy HTTPS with Let's Encrypt shortlived IP cert
-  --public-ip <ip>         Public IPv4/IPv6 for --ip-https (default: auto-detect IPv4)
-  --https-port <port>      HTTPS port for --ip-https (default: random 20000-50000, or 443)
+  --public-ip <ip>         Public IPv4/IPv6 for --ip-https or custom cert (default: auto-detect IPv4)
+  --https-port <port>      HTTPS port for --ip-https or custom cert (default: random 20000-50000, or 443 for custom cert)
+  --tls-cert <path>        Use custom TLS certificate PEM file path with Caddy
+  --tls-key <path>         Use custom TLS private key PEM file path with Caddy
   --skip-caddy             Skip Caddy HTTPS prompt
   --repo <owner/repo>      GitHub repository (default: ${REPO})
   --version <latest|tag>   Release tag (default: latest)
@@ -168,8 +172,10 @@ Master options:
 HTTPS options (for 'mihub https'):
   --domain <domain>        Configure domain HTTPS via Caddy
   --ip-https               Configure domainless public IP HTTPS (Let's Encrypt shortlived)
-  --public-ip <ip>         Public IPv4/IPv6 for --ip-https (default: auto-detect IPv4)
-  --https-port <port>      HTTPS port for --ip-https (default: random 20000-50000, or 443)
+  --public-ip <ip>         Public IPv4/IPv6 for --ip-https or custom cert (default: auto-detect IPv4)
+  --https-port <port>      HTTPS port (default: random 20000-50000 for --ip-https, 443 for custom cert)
+  --tls-cert <path>        Use custom TLS certificate PEM file path with Caddy
+  --tls-key <path>         Use custom TLS private key PEM file path with Caddy
   --listen <addr:port>     Master HTTP backend address (default: auto-detect or 127.0.0.1:18080)
 
 Worker options:
@@ -1330,6 +1336,93 @@ EOF
   printf '%s====================================================%s\n\n' "$GREEN" "$NC"
 }
 
+configure_caddy_custom_cert() {
+  local raw_host="$1"
+  local port="${2:-443}"
+  local cert_file="$3"
+  local key_file="$4"
+  local listen_addr="$5"
+  local login_path="${6:-}"
+
+  raw_host="${raw_host#"${raw_host%%[![:space:]]*}"}"
+  raw_host="${raw_host%"${raw_host##*[![:space:]]}"}"
+  cert_file="${cert_file#"${cert_file%%[![:space:]]*}"}"
+  cert_file="${cert_file%"${cert_file##*[![:space:]]}"}"
+  key_file="${key_file#"${key_file%%[![:space:]]*}"}"
+  key_file="${key_file%"${key_file##*[![:space:]]}"}"
+
+  if [[ -z "$raw_host" ]]; then
+    log_err "请提供自定义证书对应的域名或 IP。"
+    return 1
+  fi
+  if [[ "$cert_file" == *$'\n'* || "$cert_file" == *'"'* || "$key_file" == *$'\n'* || "$key_file" == *'"'* ]]; then
+    log_err "证书或私钥路径包含非法字符。"
+    return 1
+  fi
+  if [[ ! -f "$cert_file" || ! -s "$cert_file" ]]; then
+    log_err "证书文件不存在或为空: ${cert_file}"
+    return 1
+  fi
+  if [[ ! -f "$key_file" || ! -s "$key_file" ]]; then
+    log_err "私钥文件不存在或为空: ${key_file}"
+    return 1
+  fi
+
+  local clean_host="${raw_host#[}"
+  clean_host="${clean_host%]}"
+  if ! is_ipv6_literal "$clean_host" \
+    && [[ ! "$clean_host" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] \
+    && [[ ! "$clean_host" =~ ^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$ ]]; then
+    log_err "无效的域名或 IP 格式: ${raw_host}"
+    return 1
+  fi
+
+  validate_https_port "$port" || return 1
+  install_official_caddy || return 1
+
+  if id -u caddy >/dev/null 2>&1; then
+    if ! su -s /bin/sh caddy -c 'test -r "$1" && test -r "$2"' -- sh "$cert_file" "$key_file" 2>/dev/null; then
+      log_warn "检测到 caddy 系统用户可能无权读取证书或私钥（例如文件位于 /root 下或权限为 0600 root:root）。"
+      log_warn "如后续重载失败，建议将证书复制到 /etc/mihub/certs/ 并授予 caddy 读权限（如 chown root:caddy && chmod 0640）。"
+    fi
+  fi
+
+  local host_addr="$clean_host"
+  if is_ipv6_literal "$clean_host"; then
+    host_addr="[${clean_host}]"
+  fi
+  local site_origin="https://${host_addr}"
+  if [[ "$port" != "443" ]]; then
+    site_origin="https://${host_addr}:${port}"
+  fi
+
+  local block
+  block="$(cat <<EOF
+${site_origin} {
+    tls "${cert_file}" "${key_file}"
+    encode zstd gzip
+    reverse_proxy ${listen_addr} {
+        header_up X-Forwarded-Proto {scheme}
+        header_up X-Forwarded-Host {host}
+    }
+}
+EOF
+)"
+
+  apply_caddy_managed_block "$block" "custom-cert" || return 1
+
+  if [[ -z "$login_path" ]]; then
+    login_path="$(read_master_login_path "$(resolve_master_data_dir)")"
+  fi
+
+  log_ok "Caddy 已配置并重载自定义证书 HTTPS 反代: ${site_origin} -> http://${listen_addr}"
+  log_info "  证书路径: ${cert_file}"
+  log_info "  私钥路径: ${key_file}"
+  if [[ -n "$login_path" ]]; then
+    log_ok "公网登录地址: ${BOLD}${site_origin}${login_path}${NC}"
+  fi
+}
+
 read_master_login_path() {
   local data_dir="$1"
   local lp=""
@@ -1380,11 +1473,12 @@ wizard_configure_https() {
   fi
   printf '  %s1.%s 绑定域名自动 HTTPS（Caddy 标准 443 签发）\n' "$GREEN" "$NC"
   printf '  %s2.%s 无域名自动申请公网 IP 证书（Let'\''s Encrypt shortlived 6.6 天短期证书，Caddy 自动续期）\n' "$GREEN" "$NC"
-  printf '  %s3.%s 跳过（保持纯本地 %s，查看 Caddy / Cloudflare Tunnel / SSH 隧道方式）\n' "$DIM" "$NC" "$listen_addr"
+  printf '  %s3.%s 使用已有自定义证书路径（手动指定 fullchain / privkey PEM 文件）\n' "$GREEN" "$NC"
+  printf '  %s4.%s 跳过（保持纯本地 %s，查看 Caddy / Cloudflare Tunnel / SSH 隧道方式）\n' "$DIM" "$NC" "$listen_addr"
 
   local choice=""
-  read -r -p "请选择 HTTPS 配置方式 [1-3, 默认 3]: " choice || true
-  case "${choice:-3}" in
+  read -r -p "请选择 HTTPS 配置方式 [1-4, 默认 4]: " choice || true
+  case "${choice:-4}" in
     1)
       local domain=""
       read -r -p "请输入已解析至本机公网 IP 的域名（例如 panel.example.com，留空取消）: " domain || true
@@ -1436,7 +1530,26 @@ wizard_configure_https() {
 
       configure_caddy_ip_https "$ip" "$port" "$listen_addr" "$login_path"
       ;;
-    3|"")
+    3)
+      local custom_host="" detected_host="" custom_port="443" custom_cert="" custom_key=""
+      detected_host="$(detect_public_ipv4 2>/dev/null || true)"
+      custom_host="$(prompt_with_default "请输入证书绑定的域名或公网 IP（输入 q 取消）" "$detected_host")"
+      custom_host="${custom_host#"${custom_host%%[![:space:]]*}"}"
+      custom_host="${custom_host%"${custom_host##*[![:space:]]}"}"
+      if [[ "$custom_host" == "q" || "$custom_host" == "Q" || -z "$custom_host" ]]; then
+        log_info "已取消自定义证书配置。"
+        return 1
+      fi
+      custom_port="$(prompt_with_default "请输入 HTTPS 监听端口" "443")"
+      read -r -p "请输入证书文件路径 (如 /etc/ssl/certs/fullchain.pem): " custom_cert || true
+      read -r -p "请输入私钥文件路径 (如 /etc/ssl/private/privkey.pem): " custom_key || true
+      if [[ -z "${custom_cert// }" || -z "${custom_key// }" ]]; then
+        log_warn "证书或私钥路径为空，已取消配置。"
+        return 1
+      fi
+      configure_caddy_custom_cert "$custom_host" "$custom_port" "$custom_cert" "$custom_key" "$listen_addr" "$login_path"
+      ;;
+    4|"")
       print_access_hints "$listen_addr" "$login_path"
       ;;
     *)
@@ -1453,19 +1566,26 @@ cmd_https() {
   local listen_addr=""
   local domain=""
   local ip_https="false"
+  local ip_https_explicit="false"
   local public_ip=""
   local https_port=""
+  local tls_cert=""
+  local tls_key=""
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --domain)
         domain="${2:-}"; shift 2 ;;
       --ip-https)
-        ip_https="true"; shift ;;
+        ip_https="true"; ip_https_explicit="true"; shift ;;
       --public-ip)
-        public_ip="${2:-}"; ip_https="true"; shift 2 ;;
+        public_ip="${2:-}"; shift 2 ;;
       --https-port)
         https_port="${2:-}"; shift 2 ;;
+      --tls-cert)
+        tls_cert="${2:-}"; shift 2 ;;
+      --tls-key)
+        tls_key="${2:-}"; shift 2 ;;
       --listen)
         listen_addr="${2:-}"; shift 2 ;;
       -h|--help)
@@ -1475,9 +1595,24 @@ cmd_https() {
     esac
   done
 
-  if [[ -n "$domain" && "$ip_https" == "true" ]]; then
+  if [[ ( -n "$tls_cert" && -z "$tls_key" ) || ( -z "$tls_cert" && -n "$tls_key" ) ]]; then
+    log_err "--tls-cert 与 --tls-key 必须同时提供。"
+    exit 1
+  fi
+  if [[ -n "$tls_cert" && "$ip_https_explicit" == "true" ]]; then
+    log_err "--tls-cert / --tls-key 不能与 --ip-https 同时指定。"
+    exit 1
+  fi
+  if [[ -n "$domain" && "$ip_https_explicit" == "true" ]]; then
     log_err "--domain 与 --ip-https 不能同时指定。"
     exit 1
+  fi
+  if [[ -n "$domain" && -n "$public_ip" ]]; then
+    log_err "--domain 与 --public-ip 不能同时指定。"
+    exit 1
+  fi
+  if [[ -z "$tls_cert" && -n "$public_ip" ]]; then
+    ip_https="true"
   fi
 
   if [[ -z "$listen_addr" ]]; then
@@ -1488,7 +1623,18 @@ cmd_https() {
   data_dir="$(resolve_master_data_dir)"
   login_path="$(read_master_login_path "$data_dir")"
 
-  if [[ -n "$domain" ]]; then
+  if [[ -n "$tls_cert" ]]; then
+    local custom_host="${domain:-$public_ip}"
+    if [[ -z "$custom_host" ]]; then
+      if [[ -t 0 && -t 1 ]]; then
+        custom_host="$(prompt_with_default "请输入证书绑定的域名或 IP" "$(detect_public_ipv4 2>/dev/null || true)")"
+      else
+        log_err "使用 --tls-cert / --tls-key 时请配合 --domain <domain> 或 --public-ip <ip> 指定访问主机。"
+        exit 1
+      fi
+    fi
+    configure_caddy_custom_cert "$custom_host" "${https_port:-443}" "$tls_cert" "$tls_key" "$listen_addr" "$login_path"
+  elif [[ -n "$domain" ]]; then
     configure_caddy_site "$domain" "$listen_addr" "$login_path"
   elif [[ "$ip_https" == "true" ]]; then
     if [[ -z "$public_ip" ]]; then
@@ -1506,7 +1652,7 @@ cmd_https() {
   elif [[ -t 0 && -t 1 ]]; then
     wizard_configure_https "$listen_addr" "$login_path"
   else
-    log_err "非交互终端运行 mihub https 需提供 --domain <domain> 或 --ip-https [--public-ip <ip>] [--https-port <port>]。"
+    log_err "非交互终端运行 mihub https 需提供 --domain <domain>、--ip-https 或 --tls-cert/--tls-key。"
     exit 1
   fi
 }
@@ -1519,8 +1665,11 @@ cmd_master() {
   local data_dir="$MASTER_DATA_DIR"
   local domain=""
   local ip_https="false"
+  local ip_https_explicit="false"
   local public_ip=""
   local https_port=""
+  local tls_cert=""
+  local tls_key=""
   local skip_caddy="false"
 
   while [[ $# -gt 0 ]]; do
@@ -1532,11 +1681,15 @@ cmd_master() {
       --domain)
         domain="${2:-}"; shift 2 ;;
       --ip-https)
-        ip_https="true"; shift ;;
+        ip_https="true"; ip_https_explicit="true"; shift ;;
       --public-ip)
-        public_ip="${2:-}"; ip_https="true"; shift 2 ;;
+        public_ip="${2:-}"; shift 2 ;;
       --https-port)
         https_port="${2:-}"; shift 2 ;;
+      --tls-cert)
+        tls_cert="${2:-}"; shift 2 ;;
+      --tls-key)
+        tls_key="${2:-}"; shift 2 ;;
       --skip-caddy)
         skip_caddy="true"; shift ;;
       --repo)
@@ -1552,9 +1705,24 @@ cmd_master() {
     esac
   done
 
-  if [[ -n "$domain" && "$ip_https" == "true" ]]; then
+  if [[ ( -n "$tls_cert" && -z "$tls_key" ) || ( -z "$tls_cert" && -n "$tls_key" ) ]]; then
+    log_err "--tls-cert 与 --tls-key 必须同时提供。"
+    exit 1
+  fi
+  if [[ -n "$tls_cert" && "$ip_https_explicit" == "true" ]]; then
+    log_err "--tls-cert / --tls-key 不能与 --ip-https 同时指定。"
+    exit 1
+  fi
+  if [[ -n "$domain" && "$ip_https_explicit" == "true" ]]; then
     log_err "--domain 与 --ip-https 不能同时指定。"
     exit 1
+  fi
+  if [[ -n "$domain" && -n "$public_ip" ]]; then
+    log_err "--domain 与 --public-ip 不能同时指定。"
+    exit 1
+  fi
+  if [[ -z "$tls_cert" && -n "$public_ip" ]]; then
+    ip_https="true"
   fi
 
   if [[ -z "$listen_addr" ]]; then
@@ -1613,7 +1781,18 @@ cmd_master() {
   local existing_origin=""
   existing_origin="$(read_managed_caddy_origin)"
 
-  if [[ -n "${domain// }" ]]; then
+  if [[ -n "$tls_cert" ]]; then
+    local custom_host="${domain:-$public_ip}"
+    if [[ -z "$custom_host" ]]; then
+      if [[ -t 0 && -t 1 ]]; then
+        custom_host="$(prompt_with_default "请输入证书绑定的域名或 IP" "$(detect_public_ipv4 2>/dev/null || true)")"
+      else
+        log_err "使用 --tls-cert / --tls-key 时请配合 --domain <domain> 或 --public-ip <ip> 指定访问主机。"
+        exit 1
+      fi
+    fi
+    configure_caddy_custom_cert "$custom_host" "${https_port:-443}" "$tls_cert" "$tls_key" "$listen_addr" "$login_path"
+  elif [[ -n "${domain// }" ]]; then
     configure_caddy_site "$domain" "$listen_addr" "$login_path"
   elif [[ "$ip_https" == "true" ]]; then
     if [[ -z "$public_ip" ]]; then
@@ -1987,6 +2166,22 @@ cmd_disable_2fa() {
   run_as_mihub "$MASTER_BIN" disable-2fa --data-dir "$data_dir" "$@"
 }
 
+cmd_disable_tls() {
+  require_root
+  if [[ ! -x "$MASTER_BIN" ]]; then
+    log_err "未检测到 ${MASTER_BIN}，请先安装 Master。"
+    exit 1
+  fi
+  ensure_mihub_user
+  local data_dir
+  data_dir="$(resolve_master_data_dir)"
+  run_as_mihub "$MASTER_BIN" disable-tls --data-dir "$data_dir" "$@"
+  if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet mihub-master.service 2>/dev/null; then
+    systemctl restart mihub-master.service
+    log_ok "已重启 mihub-master.service 并切回纯 HTTP 模式。"
+  fi
+}
+
 cmd_self_update() {
   require_root
 
@@ -2350,6 +2545,8 @@ main() {
       cmd_reset_path "$@" ;;
     disable-2fa)
       cmd_disable_2fa "$@" ;;
+    disable-tls)
+      cmd_disable_tls "$@" ;;
     start|stop|restart)
       cmd_service_action "$sub" "$@" ;;
     self-update|selfupdate)

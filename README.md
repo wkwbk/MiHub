@@ -63,6 +63,34 @@ Place Caddy, Nginx, Cloudflare Tunnel, or an SSH tunnel (`ssh -L 18080:127.0.0.1
 
 ## Deployment
 
+### Docker Compose Deployment
+
+Multi-stage `Dockerfile` (`mihub-master`), `Dockerfile.worker` (`mihub-worker` + Xray-core + sing-box), and Compose templates (`docker-compose.yml` / `docker-compose.worker.yml`) are included:
+
+```bash
+# Start Master (auto-runs `init` on first boot when ADMIN_PASSWORD is omitted; check logs for generated credentials)
+docker compose up -d --build
+docker compose logs -f mihub-master
+
+# To serve HTTPS natively with custom certificates:
+# 1) Mount host certs read-only into the container (e.g. /etc/letsencrypt/live/panel.example.com:/certs:ro)
+# 2) Set MIHUB_TLS_CERT=/certs/fullchain.pem & MIHUB_TLS_KEY=/certs/privkey.pem, or configure paths in
+#    System Settings -> Panel HTTPS & custom certificates (supports 5s disk hot-reload and in-process restart).
+#    For emergency recovery back to HTTP, set MIHUB_DISABLE_TLS=true or run `mihub-master disable-tls`.
+
+# Optional bundled Caddy reverse proxy
+docker compose --profile caddy up -d
+```
+
+Deploy a containerized Worker (`host` network + `NET_ADMIN`):
+
+```bash
+MIHUB_MASTER_URL=https://panel.example.com \
+MIHUB_WORKER_TOKEN=<WORKER_TOKEN> \
+MIHUB_PUBLIC_HOST=<VPS_IP_OR_DOMAIN> \
+docker compose -f docker-compose.worker.yml up -d --build
+```
+
 ### Key Environment Variables & Flags
 
 - `mihub-master init` / `ADMIN_PASSWORD`: Initialize randomized Argon2id credentials, stealth `customLoginPath`, subscription token, and worker token once with `mihub-master init` (or pass `ADMIN_PASSWORD` directly for Docker, CI, or local dev).
@@ -70,6 +98,8 @@ Place Caddy, Nginx, Cloudflare Tunnel, or an SSH tunnel (`ssh -L 18080:127.0.0.1
 - `MIHUB_LISTEN` / `--listen`: HTTP bind address (default `127.0.0.1:18080`).
 - `MIHUB_DATA_DIR` / `--data-dir`: Directory storing `mihub.db` and master state (default `./data/master`, systemd uses `/var/lib/mihub`).
 - `MIHUB_CERTS_DIR` / `--certs-dir`: Centralized ACME TLS certificate directory (default `<dataDir>/certs`).
+- `MIHUB_TLS_CERT` / `--tls-cert` & `MIHUB_TLS_KEY` / `--tls-key`: Optional PEM certificate and private key paths for native Panel HTTPS (supports 5-second automatic disk hot-reload; or configure paths in WebUI System Settings with graceful in-process listener restart).
+- `MIHUB_DISABLE_TLS` / `--disable-tls`: Force-disable native Panel TLS when set to `true` (or run `mihub-master disable-tls` / `mihub disable-tls` for emergency recovery).
 - `MIHUB_PUBLIC_URL`: Optional external HTTPS origin (domain or `https://<IP>:<port>`, auto-detected from request headers if omitted) used for onboarding commands and Telegram webhooks.
 - `MIHUB_WORKER_TOKEN` / `--worker-token`: Optional override for Worker authentication (auto-generated and persisted to SQLite when omitted).
 - `CRON_SECRET`: Optional Bearer/`?secret=` secret if invoking `/cron/*` externally (built-in in-process scheduler runs automatically).

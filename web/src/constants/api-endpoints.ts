@@ -82,6 +82,12 @@ export const API_ENDPOINTS = {
   TELEGRAM_SETUP: '/api/telegram/setup',
   TELEGRAM_WEBHOOK: '/api/telegram/webhook',
 
+  // 系统 TLS 与服务控制
+  SYSTEM_TLS: '/api/system/tls',
+  SYSTEM_TLS_TEST: '/api/system/tls/test',
+  SYSTEM_TLS_RELOAD: '/api/system/tls/reload',
+  SYSTEM_RESTART: '/api/system/restart',
+
   // 公开页与管理资源
   PUBLIC_CONFIG: '/api/public_config',
   PUBLIC_PROFILES: '/api/public/profiles',

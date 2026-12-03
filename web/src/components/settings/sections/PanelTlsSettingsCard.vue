@@ -1,0 +1,568 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import {
+  CheckCircle2,
+  ExternalLink,
+  Loader2,
+  RefreshCw,
+  RotateCw,
+  ShieldCheck,
+  ShieldOff,
+} from '@lucide/vue';
+import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
+import { request } from '@/lib/http.js';
+import { useToastStore } from '@/stores/useToastStore.js';
+import { useI18n } from '@/i18n/index.js';
+import SettingCard from '@/components/settings/SettingCard.vue';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
+import { Button } from '@/components/ui/button/index.js';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
+import { Input } from '@/components/ui/input/index.js';
+import { Label } from '@/components/ui/label/index.js';
+import { Switch } from '@/components/ui/switch/index.js';
+
+export interface PanelTLSCertInfo {
+  subject: string;
+  issuer: string;
+  dnsNames?: string[];
+  ipAddresses?: string[];
+  notBefore: string;
+  notAfter: string;
+  daysLeft: number;
+  fingerprintSha256: string;
+}
+
+export interface PanelTLSStatus {
+  enabled: boolean;
+  active: boolean;
+  source: string;
+  managedByEnv: boolean;
+  disabledByEnv: boolean;
+  desktopMode: boolean;
+  listenAddr: string;
+  certFile: string;
+  keyFile: string;
+  activeCertFile?: string;
+  activeKeyFile?: string;
+  restartRequired: boolean;
+  lastReloadAt?: string;
+  lastError?: string;
+  certInfo?: PanelTLSCertInfo | null;
+}
+
+const { showToast } = useToastStore();
+const { t } = useI18n();
+
+const loading = ref(true);
+const testing = ref(false);
+const saving = ref(false);
+const reloading = ref(false);
+const restarting = ref(false);
+const restartModalOpen = ref(false);
+const redirectUrl = ref('');
+
+const status = ref<PanelTLSStatus>({
+  enabled: false,
+  active: false,
+  source: 'none',
+  managedByEnv: false,
+  disabledByEnv: false,
+  desktopMode: false,
+  listenAddr: '',
+  certFile: '',
+  keyFile: '',
+  restartRequired: false,
+  certInfo: null,
+});
+
+const formEnabled = ref(false);
+const formCertFile = ref('');
+const formKeyFile = ref('');
+const previewCertInfo = ref<PanelTLSCertInfo | null>(null);
+
+let redirectTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearRedirectTimer(): void {
+  if (redirectTimer !== null) {
+    clearTimeout(redirectTimer);
+    redirectTimer = null;
+  }
+}
+
+const isLocked = computed(
+  () => status.value.managedByEnv || status.value.disabledByEnv || status.value.desktopMode,
+);
+
+const displayedCertInfo = computed(() => previewCertInfo.value ?? status.value.certInfo ?? null);
+const isPreviewInfo = computed(() => previewCertInfo.value !== null);
+
+const displayedSans = computed(() => {
+  const info = displayedCertInfo.value;
+  if (!info) return '';
+  return [...(info.dnsNames ?? []), ...(info.ipAddresses ?? [])].join(', ');
+});
+
+const targetRestartScheme = computed(() => {
+  if (status.value.managedByEnv) return 'https';
+  if (status.value.disabledByEnv) return 'http';
+  return status.value.enabled ? 'https' : 'http';
+});
+
+const targetUrlPreview = computed(() => {
+  if (typeof window === 'undefined' || !window.location?.host) {
+    return '';
+  }
+  return `${targetRestartScheme.value}://${window.location.host}${window.location.pathname || ''}${window.location.search || ''}`;
+});
+
+function applyStatusPayload(next: Partial<PanelTLSStatus> | undefined | null): void {
+  if (!next || typeof next !== 'object') return;
+  status.value = {
+    ...status.value,
+    ...next,
+    certInfo: next.certInfo ?? null,
+  };
+  formEnabled.value = Boolean(status.value.enabled);
+  formCertFile.value = status.value.certFile || '';
+  formKeyFile.value = status.value.keyFile || '';
+}
+
+async function loadStatus(): Promise<void> {
+  loading.value = true;
+  try {
+    const res = await request<{ success?: boolean; tls?: PanelTLSStatus }>(API_ENDPOINTS.SYSTEM_TLS);
+    if (res?.tls) {
+      applyStatusPayload(res.tls);
+    }
+  } catch {
+    // Non-fatal on initial load (e.g. partial mocks)
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function handleVerifyPaths(): Promise<void> {
+  const certFile = formCertFile.value.trim();
+  const keyFile = formKeyFile.value.trim();
+  if (!certFile || !keyFile) {
+    showToast(t('systemSettings.panelTlsPathsRequired'), 'error');
+    return;
+  }
+  testing.value = true;
+  try {
+    const res = await request<{ success?: boolean; certInfo?: PanelTLSCertInfo; message?: string; error?: string }>(
+      API_ENDPOINTS.SYSTEM_TLS_TEST,
+      {
+        method: 'POST',
+        body: JSON.stringify({ certFile, keyFile }),
+      },
+    );
+    if (res?.success === false) {
+      showToast(res.message || res.error || t('systemSettings.panelTlsVerifyFailed'), 'error');
+      return;
+    }
+    previewCertInfo.value = res?.certInfo ?? null;
+    showToast(t('systemSettings.panelTlsVerifySuccess'), 'success');
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : t('systemSettings.panelTlsVerifyFailed'), 'error');
+  } finally {
+    testing.value = false;
+  }
+}
+
+async function handleSaveTls(): Promise<void> {
+  const certFile = formCertFile.value.trim();
+  const keyFile = formKeyFile.value.trim();
+  if (formEnabled.value && (!certFile || !keyFile)) {
+    showToast(t('systemSettings.panelTlsPathsRequired'), 'error');
+    return;
+  }
+  saving.value = true;
+  try {
+    const res = await request<{
+      success?: boolean;
+      appliedImmediately?: boolean;
+      restartRequired?: boolean;
+      message?: string;
+      error?: string;
+      tls?: PanelTLSStatus;
+    }>(API_ENDPOINTS.SYSTEM_TLS, {
+      method: 'PUT',
+      body: JSON.stringify({
+        enabled: formEnabled.value,
+        certFile,
+        keyFile,
+      }),
+    });
+    if (res?.success === false) {
+      showToast(res.message || res.error || t('systemSettings.panelTlsSaveFailed'), 'error');
+      return;
+    }
+    if (res?.tls) {
+      applyStatusPayload(res.tls);
+    }
+    previewCertInfo.value = null;
+    showToast(res?.message || t('systemSettings.panelTlsVerifySuccess'), 'success');
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : t('systemSettings.panelTlsSaveFailed'), 'error');
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function handleReloadCert(): Promise<void> {
+  reloading.value = true;
+  try {
+    const res = await request<{ success?: boolean; tls?: PanelTLSStatus; message?: string; error?: string }>(
+      API_ENDPOINTS.SYSTEM_TLS_RELOAD,
+      { method: 'POST', body: '{}' },
+    );
+    if (res?.success === false) {
+      showToast(res.message || res.error || t('systemSettings.panelTlsReloadFailed'), 'error');
+      return;
+    }
+    if (res?.tls) {
+      applyStatusPayload(res.tls);
+    }
+    previewCertInfo.value = null;
+    showToast(t('systemSettings.panelTlsReloadSuccess'), 'success');
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : t('systemSettings.panelTlsReloadFailed'), 'error');
+  } finally {
+    reloading.value = false;
+  }
+}
+
+function openRestartModal(): void {
+  if (status.value.desktopMode || restarting.value) return;
+  restartModalOpen.value = true;
+}
+
+async function confirmRestartServer(): Promise<void> {
+  if (restarting.value) return;
+  restarting.value = true;
+  try {
+    const res = await request<{
+      success?: boolean;
+      restarting?: boolean;
+      nextScheme?: string;
+      message?: string;
+      error?: string;
+    }>(API_ENDPOINTS.SYSTEM_RESTART, {
+      method: 'POST',
+      body: '{}',
+    });
+    if (res?.success === false) {
+      showToast(res.message || res.error || t('systemSettings.panelTlsRestartFailed'), 'error');
+      return;
+    }
+    restartModalOpen.value = false;
+    showToast(res?.message || t('systemSettings.panelTlsRestartSuccessToast'), 'success');
+
+    const nextScheme = res?.nextScheme === 'https' ? 'https' : 'http';
+    if (typeof window !== 'undefined' && window.location?.host) {
+      const target = `${nextScheme}://${window.location.host}${window.location.pathname || ''}${window.location.search || ''}`;
+      redirectUrl.value = target;
+      clearRedirectTimer();
+      redirectTimer = setTimeout(() => {
+        try {
+          window.location.assign(target);
+        } catch {
+          // Ignore navigation errors in headless/test environments
+        }
+      }, 1500);
+    }
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : t('systemSettings.panelTlsRestartFailed'), 'error');
+  } finally {
+    restarting.value = false;
+  }
+}
+
+onMounted(loadStatus);
+onUnmounted(clearRedirectTimer);
+</script>
+
+<template>
+  <SettingCard
+    :description="t('systemSettings.panelTlsDesc')"
+    :title="t('systemSettings.panelTlsTitle')"
+  >
+    <template #icon>
+      <ShieldCheck v-if="!loading && status.active" class="h-4 w-4 text-emerald-500" />
+      <ShieldOff v-else class="h-4 w-4" />
+    </template>
+    <template #actions>
+      <span
+        v-if="loading"
+        class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md border border-line bg-hover text-fg-muted text-[11px] font-medium"
+      >
+        <Loader2 class="h-3 w-3 animate-spin" />
+        {{ t('common.loading') }}
+      </span>
+      <template v-else>
+        <span
+          data-testid="panel-tls-active-badge"
+          class="inline-flex items-center px-2.5 py-0.5 rounded-md border text-[11px] font-medium"
+          :class="
+            status.active
+              ? 'bg-status-success-bg text-status-success border-status-success-border'
+              : 'bg-hover text-fg-muted border-line'
+          "
+        >
+          {{ status.active ? t('systemSettings.panelTlsBadgeHttps') : t('systemSettings.panelTlsBadgeHttp') }}
+        </span>
+        <span
+          v-if="status.managedByEnv"
+          data-testid="panel-tls-env-badge"
+          class="inline-flex items-center px-2.5 py-0.5 rounded-md border border-line bg-hover text-fg-muted text-[11px] font-medium"
+        >
+          {{ t('systemSettings.panelTlsBadgeEnvManaged') }}
+        </span>
+        <span
+          v-if="status.restartRequired"
+          data-testid="panel-tls-restart-badge"
+          class="inline-flex items-center px-2.5 py-0.5 rounded-md border border-status-warning-border bg-status-warning-bg text-status-warning text-[11px] font-medium"
+        >
+          {{ t('systemSettings.panelTlsBadgeRestartRequired') }}
+        </span>
+      </template>
+    </template>
+
+    <div v-if="!loading" class="space-y-4 text-xs">
+      <div v-if="status.desktopMode" data-testid="panel-tls-desktop-notice" class="callout-warning">
+        {{ t('systemSettings.panelTlsDesktopModeNotice') }}
+      </div>
+      <div v-else-if="status.disabledByEnv" data-testid="panel-tls-disabled-env-notice" class="callout-warning">
+        {{ t('systemSettings.panelTlsDisabledByEnvNotice') }}
+      </div>
+      <div v-else-if="status.managedByEnv" data-testid="panel-tls-env-notice" class="rounded-md border border-line bg-inset/60 px-3.5 py-2.5 text-fg-muted leading-relaxed">
+        {{ t('systemSettings.panelTlsEnvManagedNotice') }}
+      </div>
+
+      <div v-if="status.restartRequired" data-testid="panel-tls-restart-notice" class="callout-warning">
+        {{ t('systemSettings.panelTlsRestartRequiredNotice') }}
+      </div>
+
+      <div v-if="status.lastError" data-testid="panel-tls-last-error" class="callout-danger">
+        {{ t('systemSettings.panelTlsLastErrorLabel', { error: status.lastError }) }}
+      </div>
+
+      <div v-if="redirectUrl" data-testid="panel-tls-redirect-banner" class="callout-success flex flex-wrap items-center justify-between gap-2">
+        <span>{{ t('systemSettings.panelTlsRestartRedirectBanner', { url: redirectUrl }) }}</span>
+        <a
+          :href="redirectUrl"
+          class="inline-flex items-center gap-1 font-semibold underline"
+        >
+          <span>{{ t('systemSettings.panelTlsRestartOpenNow', { url: redirectUrl }) }}</span>
+          <ExternalLink class="h-3.5 w-3.5" />
+        </a>
+      </div>
+
+      <div class="flex items-center justify-between gap-4 rounded-md border border-line bg-inset/40 px-3.5 py-3">
+        <div class="space-y-0.5 min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span class="text-sm font-medium text-fg">{{ t('systemSettings.panelTlsEnableLabel') }}</span>
+            <SettingHelpTip :content="t('systemSettings.panelTlsPathsHint')" />
+          </div>
+          <p class="text-xs text-fg-muted leading-relaxed">{{ t('systemSettings.panelTlsEnableHint') }}</p>
+        </div>
+        <Switch
+          data-testid="panel-tls-enable-switch"
+          :disabled="isLocked"
+          :model-value="formEnabled"
+          @update:model-value="formEnabled = Boolean($event)"
+        />
+      </div>
+
+      <div class="grid gap-4 md:grid-cols-2">
+        <div>
+          <Label class="mb-1.5" for="panel-tls-cert-file">{{ t('systemSettings.panelTlsCertFileLabel') }}</Label>
+          <Input
+            id="panel-tls-cert-file"
+            v-model="formCertFile"
+            data-testid="panel-tls-cert-input"
+            :disabled="isLocked"
+            :placeholder="t('systemSettings.panelTlsCertFilePlaceholder')"
+            class="font-mono text-xs"
+          />
+        </div>
+        <div>
+          <Label class="mb-1.5" for="panel-tls-key-file">{{ t('systemSettings.panelTlsKeyFileLabel') }}</Label>
+          <Input
+            id="panel-tls-key-file"
+            v-model="formKeyFile"
+            data-testid="panel-tls-key-input"
+            :disabled="isLocked"
+            :placeholder="t('systemSettings.panelTlsKeyFilePlaceholder')"
+            class="font-mono text-xs"
+          />
+        </div>
+      </div>
+
+      <div
+        v-if="displayedCertInfo"
+        data-testid="panel-tls-cert-info"
+        class="rounded-md border border-line bg-inset/40 p-3.5 space-y-2"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="inline-flex items-center gap-1.5 font-medium text-fg">
+            <CheckCircle2 class="h-3.5 w-3.5 text-emerald-500" />
+            <span>
+              {{ isPreviewInfo ? t('systemSettings.panelTlsPreviewCertInfoTitle') : t('systemSettings.panelTlsCertInfoTitle') }}
+            </span>
+          </div>
+          <span
+            class="inline-flex items-center px-2 py-0.5 rounded border text-[11px] font-medium"
+            :class="
+              displayedCertInfo.daysLeft >= 0
+                ? 'bg-status-success-bg text-status-success border-status-success-border'
+                : 'bg-status-danger-bg text-status-danger border-status-danger-border'
+            "
+          >
+            {{
+              displayedCertInfo.daysLeft >= 0
+                ? t('systemSettings.panelTlsDaysLeft', { days: displayedCertInfo.daysLeft })
+                : t('systemSettings.panelTlsExpired')
+            }}
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 text-[11px]">
+          <div class="min-w-0">
+            <span class="text-fg-muted">{{ t('systemSettings.panelTlsSubjectLabel') }}: </span>
+            <span class="font-mono text-fg break-all">{{ displayedCertInfo.subject || '-' }}</span>
+          </div>
+          <div class="min-w-0">
+            <span class="text-fg-muted">{{ t('systemSettings.panelTlsIssuerLabel') }}: </span>
+            <span class="font-mono text-fg break-all">{{ displayedCertInfo.issuer || '-' }}</span>
+          </div>
+          <div v-if="displayedSans" class="min-w-0 sm:col-span-2">
+            <span class="text-fg-muted">{{ t('systemSettings.panelTlsSanLabel') }}: </span>
+            <span class="font-mono text-fg break-all">{{ displayedSans }}</span>
+          </div>
+          <div class="min-w-0">
+            <span class="text-fg-muted">{{ t('systemSettings.panelTlsValidUntilLabel') }}: </span>
+            <span class="font-mono text-fg">{{ displayedCertInfo.notAfter.slice(0, 19).replace('T', ' ') }} UTC</span>
+          </div>
+          <div v-if="status.lastReloadAt && !isPreviewInfo" class="min-w-0">
+            <span class="font-mono text-fg-muted">
+              {{ t('systemSettings.panelTlsLastReloadLabel', { time: status.lastReloadAt.slice(0, 19).replace('T', ' ') + ' UTC' }) }}
+            </span>
+          </div>
+          <div class="min-w-0 sm:col-span-2">
+            <span class="text-fg-muted">{{ t('systemSettings.panelTlsFingerprintLabel') }}: </span>
+            <span class="font-mono text-fg-muted break-all">{{ displayedCertInfo.fingerprintSha256 }}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <span v-if="status.listenAddr" class="font-mono text-[11px] text-fg-muted">
+          {{ t('systemSettings.panelTlsListenAddrLabel', { addr: status.listenAddr }) }}
+        </span>
+        <div class="flex flex-wrap items-center gap-2 ml-auto">
+          <Button
+            v-if="!status.desktopMode && !status.disabledByEnv"
+            :disabled="testing"
+            data-testid="panel-tls-verify-btn"
+            size="sm"
+            type="button"
+            variant="secondary"
+            @click="handleVerifyPaths"
+          >
+            <Loader2 v-if="testing" class="h-3.5 w-3.5 animate-spin" />
+            <span>{{ testing ? t('systemSettings.panelTlsVerifyingBtn') : t('systemSettings.panelTlsVerifyBtn') }}</span>
+          </Button>
+          <Button
+            v-if="!isLocked"
+            :disabled="saving"
+            data-testid="panel-tls-save-btn"
+            size="sm"
+            type="button"
+            :variant="status.restartRequired ? 'secondary' : 'primary'"
+            @click="handleSaveTls"
+          >
+            <Loader2 v-if="saving" class="h-3.5 w-3.5 animate-spin" />
+            <span>{{ saving ? t('systemSettings.panelTlsSavingBtn') : t('systemSettings.panelTlsSaveBtn') }}</span>
+          </Button>
+          <Button
+            v-if="status.active"
+            :disabled="reloading"
+            data-testid="panel-tls-reload-btn"
+            size="sm"
+            type="button"
+            variant="secondary"
+            @click="handleReloadCert"
+          >
+            <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': reloading }" />
+            <span>{{ reloading ? t('systemSettings.panelTlsReloadingBtn') : t('systemSettings.panelTlsReloadBtn') }}</span>
+          </Button>
+          <Button
+            v-if="!status.desktopMode"
+            :disabled="restarting"
+            data-testid="panel-tls-restart-btn"
+            size="sm"
+            type="button"
+            :variant="status.restartRequired ? 'primary' : 'secondary'"
+            @click="openRestartModal"
+          >
+            <RotateCw class="h-3.5 w-3.5" :class="{ 'animate-spin': restarting }" />
+            <span>
+              {{
+                restarting
+                  ? t('systemSettings.panelTlsRestartingBtn')
+                  : status.restartRequired
+                    ? t('systemSettings.panelTlsRestartApplyBtn')
+                    : t('systemSettings.panelTlsRestartBtn')
+              }}
+            </span>
+          </Button>
+        </div>
+      </div>
+    </div>
+
+    <Dialog v-model:open="restartModalOpen">
+      <DialogContent :aria-describedby="undefined" size="md">
+        <DialogHeader>
+          <DialogTitle>{{ t('systemSettings.panelTlsRestartDialogTitle') }}</DialogTitle>
+        </DialogHeader>
+        <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+          <div class="space-y-3 text-xs">
+            <p class="text-fg-muted leading-relaxed">
+              {{ t('systemSettings.panelTlsRestartDialogDesc') }}
+            </p>
+            <div v-if="targetUrlPreview" class="modal-section-card rounded-md p-3 space-y-1">
+              <div class="text-[11px] text-fg-muted">{{ t('systemSettings.panelTlsRestartTargetUrlLabel') }}</div>
+              <div class="font-mono text-fg break-all">{{ targetUrlPreview }}</div>
+            </div>
+            <div v-if="targetRestartScheme === 'https'" class="callout-warning">
+              {{ t('systemSettings.panelTlsRestartSelfSignedHint') }}
+            </div>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button type="button" variant="secondary" @click="restartModalOpen = false">
+            {{ t('actions.cancel') }}
+          </Button>
+          <Button
+            :disabled="restarting"
+            data-testid="panel-tls-restart-confirm-btn"
+            type="button"
+            variant="primary"
+            @click="confirmRestartServer"
+          >
+            <Loader2 v-if="restarting" class="h-3.5 w-3.5 animate-spin shrink-0" />
+            <span>{{ restarting ? t('systemSettings.panelTlsRestartingBtn') : t('systemSettings.panelTlsRestartConfirmBtn') }}</span>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  </SettingCard>
+</template>

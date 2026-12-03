@@ -13,6 +13,7 @@ on:
 
 permissions:
   contents: write
+  packages: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ inputs.tag || github.ref_name }}
@@ -22,6 +23,10 @@ jobs:
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
     steps:
       - name: Resolve tag
         id: meta
@@ -162,3 +167,81 @@ jobs:
           fi
 
           gh release create "${ARGS[@]}"
+
+  docker:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+
+      - name: Normalize repository owner
+        id: owner
+        run: echo "repo_owner=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata for Master image
+        id: meta-master
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ steps.owner.outputs.repo_owner }}/mihub-master
+          tags: |
+            type=semver,pattern=v{{version}},value=${{ needs.release.outputs.tag }}
+            type=semver,pattern=v{{major}}.{{minor}},value=${{ needs.release.outputs.tag }}
+            type=raw,value=latest,enable=${{ needs.release.outputs.prerelease != 'true' }}
+
+      - name: Build and push mihub-master Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta-master.outputs.tags }}
+          labels: ${{ steps.meta-master.outputs.labels }}
+          build-args: |
+            VERSION=${{ needs.release.outputs.version }}
+          cache-from: type=gha,scope=master
+          cache-to: type=gha,mode=max,scope=master
+
+      - name: Extract metadata for Worker image
+        id: meta-worker
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ steps.owner.outputs.repo_owner }}/mihub-worker
+          tags: |
+            type=semver,pattern=v{{version}},value=${{ needs.release.outputs.tag }}
+            type=semver,pattern=v{{major}}.{{minor}},value=${{ needs.release.outputs.tag }}
+            type=raw,value=latest,enable=${{ needs.release.outputs.prerelease != 'true' }}
+
+      - name: Build and push mihub-worker Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.worker
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta-worker.outputs.tags }}
+          labels: ${{ steps.meta-worker.outputs.labels }}
+          build-args: |
+            VERSION=${{ needs.release.outputs.version }}
+          cache-from: type=gha,scope=worker
+          cache-to: type=gha,mode=max,scope=worker

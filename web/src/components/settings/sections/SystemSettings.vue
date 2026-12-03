@@ -19,6 +19,7 @@ import { Switch } from '@/components/ui/switch/index.js';
 import SettingCard from '@/components/settings/SettingCard.vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import AdminPasswordCard from '@/components/settings/sections/AdminPasswordCard.vue';
+import PanelTlsSettingsCard from '@/components/settings/sections/PanelTlsSettingsCard.vue';
 import TwoFactorSettingsCard from '@/components/settings/sections/TwoFactorSettingsCard.vue';
 import { useI18n } from '@/i18n/index.js';
 import type { BackupScope } from '@/composables/useBackupLogic.js';
@@ -241,6 +242,9 @@ async function confirmImportAgentState(): Promise<void> {
 
     <!-- 两步验证 (2FA TOTP) -->
     <TwoFactorSettingsCard />
+
+    <!-- 面板 HTTPS 与自定义证书 -->
+    <PanelTlsSettingsCard />
 
     <!-- 外部管理 API -->
     <SettingCard :description="t('systemSettings.externalApiDesc')" :title="t('systemSettings.externalApiTitle')">

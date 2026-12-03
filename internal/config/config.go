@@ -12,6 +12,9 @@ type Config struct {
 	ProbeCoreBin          string
 	DataDir               string
 	CertsDir              string
+	TLSCertFile           string
+	TLSKeyFile            string
+	DisableTLS            bool
 	RepoSlug              string
 	AdminPassword         string
 	CookieSecret          string
@@ -61,6 +64,9 @@ func LoadFromEnv() Config {
 		ProbeCoreBin:          EnvOrDefault("MIHUB_PROBE_CORE_BIN", ""),
 		DataDir:               EnvOrDefault("MIHUB_DATA_DIR", "./data/master"),
 		CertsDir:              EnvOrDefault("MIHUB_CERTS_DIR", ""),
+		TLSCertFile:           EnvOrDefault("MIHUB_TLS_CERT", ""),
+		TLSKeyFile:            EnvOrDefault("MIHUB_TLS_KEY", ""),
+		DisableTLS:            IsTruthy(os.Getenv("MIHUB_DISABLE_TLS")),
 		RepoSlug:              EnvOrDefault("MIHUB_REPO", "wkwbk/MiHub"),
 		AdminPassword:         strings.TrimSpace(os.Getenv("ADMIN_PASSWORD")),
 		CookieSecret:          strings.TrimSpace(os.Getenv("COOKIE_SECRET")),

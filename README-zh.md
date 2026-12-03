@@ -63,6 +63,33 @@ Master 默认仅监听 `127.0.0.1:18080`，建议前置 Caddy / Nginx、Cloudfla
 
 ## 部署配置
 
+### Docker Compose 部署
+
+仓库提供了多阶段构建 `Dockerfile`（`mihub-master`）与 `Dockerfile.worker`（`mihub-worker` + Xray-core + sing-box）以及 `docker-compose.yml` / `docker-compose.worker.yml`：
+
+```bash
+# 启动 Master（首次启动未设置 ADMIN_PASSWORD 时自动执行 init 并将初始凭据打印至容器日志）
+docker compose up -d --build
+docker compose logs -f mihub-master
+
+# 如需挂载宿主机自定义 TLS 证书直出 HTTPS（或在后台「系统设置 -> 面板 HTTPS 与自定义证书」配置并重启生效）：
+# 1) 在 docker-compose.yml 中挂载证书目录，例如：/etc/letsencrypt/live/panel.example.com:/certs:ro
+# 2) 设置 MIHUB_TLS_CERT=/certs/fullchain.pem、MIHUB_TLS_KEY=/certs/privkey.pem，或在 WebUI 中填写路径
+#    证书续签后 5 秒内自动热重载；若证书异常导致容器无法启动，可设 MIHUB_DISABLE_TLS=true 应急回退纯 HTTP。
+
+# 可选：启动配套 Caddy 自动 HTTPS 反代
+docker compose --profile caddy up -d
+```
+
+部署容器化 Worker（`host` 网络模式 + `NET_ADMIN` 权限）：
+
+```bash
+MIHUB_MASTER_URL=https://panel.example.com \
+MIHUB_WORKER_TOKEN=<WORKER_TOKEN> \
+MIHUB_PUBLIC_HOST=<VPS_IP_OR_DOMAIN> \
+docker compose -f docker-compose.worker.yml up -d --build
+```
+
 ### 常用环境变量与命令行参数
 
 - `mihub-master init` / `ADMIN_PASSWORD`：生产环境推荐使用 `mihub-master init` 一次性初始化 Argon2id 随机密码、隐身 `customLoginPath`、全局订阅 Token 与 Worker Token；Docker / CI / E2E 或开发测试也可直接设置 `ADMIN_PASSWORD`。
@@ -70,6 +97,8 @@ Master 默认仅监听 `127.0.0.1:18080`，建议前置 Caddy / Nginx、Cloudfla
 - `MIHUB_LISTEN` / `--listen`：HTTP 监听地址（默认 `127.0.0.1:18080`）。
 - `MIHUB_DATA_DIR` / `--data-dir`：存放 `mihub.db` 与 Master 运行数据的目录（默认 `./data/master`，systemd 安装使用 `/var/lib/mihub`）。
 - `MIHUB_CERTS_DIR` / `--certs-dir`：集中式 ACME TLS 证书存储目录（默认 `<dataDir>/certs`）。
+- `MIHUB_TLS_CERT` / `--tls-cert` 与 `MIHUB_TLS_KEY` / `--tls-key`：可选的面板原生 HTTPS 证书与私钥 PEM 文件路径（支持文件变更 5 秒自动热重载；也可留空并在 WebUI「系统设置」中配置并通过进程内平滑重启切换 HTTP / HTTPS）。
+- `MIHUB_DISABLE_TLS` / `--disable-tls`：设为 `true` 时强制禁用面板原生 TLS（也可执行 `mihub-master disable-tls` 或 `mihub disable-tls` 应急恢复纯 HTTP）。
 - `MIHUB_PUBLIC_URL`：可选的对外公开 HTTPS 访问入口（域名或 `https://<公网IP>:<端口>`，省略时自动根据请求头推导），用于生成主机接入命令与 Telegram Webhook 回调地址。
 - `MIHUB_WORKER_TOKEN` / `--worker-token`：可选的 Worker 接入认证 Token 覆盖（未传时自动从 SQLite 读取或生成并持久化）。
 - `CRON_SECRET`：可选的外部触发 `/cron/*` 的 Bearer / `?secret=` 鉴权密钥（默认已由进程内调度器自动执行）。

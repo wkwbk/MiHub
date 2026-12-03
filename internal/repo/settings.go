@@ -13,6 +13,7 @@ import (
 const (
 	SettingsKeyMain          = "main"
 	SettingsKeyAuth          = "auth"
+	SettingsKeyPanelTLS      = "panel_tls"
 	SettingsKeyRuleTemplates = "rule_templates"
 	SettingsKeyClients       = "clients"
 	SettingsKeyPublicCores   = "public_cores"
@@ -93,10 +94,15 @@ func (r *SettingsRepo) PutJSONInTx(txCtx context.Context, tx *sql.Tx, key string
 	return execErr
 }
 
-// ResetAll deletes all non-auth rows in the settings table while preserving persisted credentials.
+// ResetAll deletes all non-auth, non-panel-TLS rows in the settings table while preserving persisted credentials and HTTPS bindings.
 func (r *SettingsRepo) ResetAll(ctx context.Context) error {
 	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		_, err := tx.ExecContext(txCtx, `DELETE FROM settings WHERE key != ?`, SettingsKeyAuth)
+		_, err := tx.ExecContext(
+			txCtx,
+			`DELETE FROM settings WHERE key NOT IN (?, ?)`,
+			SettingsKeyAuth,
+			SettingsKeyPanelTLS,
+		)
 		return err
 	})
 }

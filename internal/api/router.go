@@ -26,6 +26,7 @@ type RouterOptions struct {
 	Backup       *backup.Service
 	Cron         *cron.Scheduler
 	Master       *agent.MasterServer
+	System       SystemControl
 	WebUI        http.Handler
 	StaticFS     fs.FS
 	CORSOrigins  []string
@@ -47,6 +48,7 @@ type Router struct {
 	backup                    *backup.Service
 	cron                      *cron.Scheduler
 	master                    *agent.MasterServer
+	system                    SystemControl
 	webui                     http.Handler
 	staticFS                  fs.FS
 	publicURL                 string
@@ -87,6 +89,7 @@ func NewRouter(opts RouterOptions) *Router {
 		backup:         opts.Backup,
 		cron:           opts.Cron,
 		master:         opts.Master,
+		system:         opts.System,
 		webui:          opts.WebUI,
 		staticFS:       opts.StaticFS,
 		publicURL:      opts.PublicURL,
@@ -113,6 +116,7 @@ func NewRouter(opts RouterOptions) *Router {
 	if opts.Auth != nil && opts.Auth.HasDesktopToken() {
 		mux.HandleFunc("/_desktop/bootstrap", rt.handleDesktopBootstrap)
 	}
+	mux.HandleFunc("/api/health", rt.handleHealth)
 	mux.HandleFunc("/api/login", rt.handleLogin)
 	mux.HandleFunc("/api/logout", rt.handleLogout) // POST-only enforced in handleLogout
 	mux.HandleFunc("/api/public_config", rt.handlePublicConfig)
@@ -187,6 +191,10 @@ func NewRouter(opts RouterOptions) *Router {
 	mux.HandleFunc("/api/shortlink/create", RequireAdmin(opts.Auth, rt.handleShortlinkCreate))
 	mux.HandleFunc("/api/test_notification", RequireAdmin(opts.Auth, rt.handleTestNotification))
 	mux.HandleFunc("/api/telegram/setup", RequireAdmin(opts.Auth, rt.handleTelegramSetup))
+	mux.HandleFunc("/api/system/tls", RequireAdmin(opts.Auth, rt.handleSystemTLS))
+	mux.HandleFunc("/api/system/tls/test", RequireAdmin(opts.Auth, rt.handleSystemTLSTest))
+	mux.HandleFunc("/api/system/tls/reload", RequireAdmin(opts.Auth, rt.handleSystemTLSReload))
+	mux.HandleFunc("/api/system/restart", RequireAdmin(opts.Auth, rt.handleSystemRestart))
 
 	// 6. Admin-protected Agent control-plane (in-process direct calls + atomic node sync).
 	mux.HandleFunc("/api/agent/config", RequireAdmin(opts.Auth, rt.handleAgentConfig))

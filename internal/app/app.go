@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -34,6 +35,10 @@ const (
 type Options struct {
 	DataDir               string
 	CertsDir              string
+	TLSCertFile           string
+	TLSKeyFile            string
+	DisableTLS            bool
+	TLSReloadInterval     time.Duration
 	ListenAddr            string
 	AuthMode              AuthMode
 	DesktopToken          string
@@ -69,18 +74,32 @@ type App interface {
 type MasterApp struct {
 	opts Options
 
-	mu       sync.Mutex
-	started  bool
-	database *db.DB
-	master   *agent.MasterServer
-	backup   *backup.Service
-	cron     *cron.Scheduler
-	authSvc  *auth.Service
-	router   *api.Router
-	listener net.Listener
-	server   *http.Server
-	serveErr chan error
-	cancel   context.CancelFunc
+	mu             sync.Mutex
+	started        bool
+	shuttingDown   bool
+	restarting     bool
+	database       *db.DB
+	settingsRepo   *repo.SettingsRepo
+	master         *agent.MasterServer
+	backup         *backup.Service
+	cron           *cron.Scheduler
+	authSvc        *auth.Service
+	router         *api.Router
+	baseListener   net.Listener
+	pump           *acceptPump
+	chanLn         *channelListener
+	server         *http.Server
+	serverGen      uint64
+	tlsActive      bool
+	tlsSource      string
+	certReloader   *CertReloader
+	activeCertFile string
+	activeKeyFile  string
+	serveErr       chan error
+	serveErrOnce   sync.Once
+	runCtx         context.Context
+	cancel         context.CancelFunc
+	restartWG      sync.WaitGroup
 }
 
 // New constructs a MasterApp without opening files or listening sockets until Start is called.
@@ -112,6 +131,14 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	if a.started {
 		a.mu.Unlock()
 		return fmt.Errorf("app already started")
+	}
+
+	isDesktop := strings.TrimSpace(a.opts.DesktopToken) != ""
+	envCert := strings.TrimSpace(a.opts.TLSCertFile)
+	envKey := strings.TrimSpace(a.opts.TLSKeyFile)
+	if !isDesktop && !a.opts.DisableTLS && (envCert == "") != (envKey == "") {
+		a.mu.Unlock()
+		return fmt.Errorf("both --tls-cert (MIHUB_TLS_CERT) and --tls-key (MIHUB_TLS_KEY) must be set together")
 	}
 
 	dbPath := db.ResolvePath(a.opts.DataDir)
@@ -183,6 +210,64 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		master.SetCertsDir(a.opts.CertsDir)
 	}
 
+	var (
+		initialReloader *CertReloader
+		initialSource   = "none"
+		initialCert     string
+		initialKey      string
+		tlsEnabled      bool
+	)
+	switch {
+	case isDesktop:
+		initialSource = "desktop"
+	case a.opts.DisableTLS:
+		initialSource = "disabled_by_env"
+	case envCert != "" && envKey != "":
+		reloader, loadErr := NewCertReloader(envCert, envKey, a.opts.TLSReloadInterval, a.opts.Logger)
+		if loadErr != nil {
+			_ = master.Close()
+			_ = database.Close()
+			a.mu.Unlock()
+			return fmt.Errorf("load panel TLS certificate: %w", loadErr)
+		}
+		initialReloader = reloader
+		initialSource = "env"
+		initialCert = envCert
+		initialKey = envKey
+		tlsEnabled = true
+	default:
+		var stored PanelTLSConfig
+		found, getErr := settingsRepo.GetJSON(ctx, repo.SettingsKeyPanelTLS, &stored)
+		if getErr != nil {
+			_ = master.Close()
+			_ = database.Close()
+			a.mu.Unlock()
+			return fmt.Errorf("read panel TLS settings: %w", getErr)
+		}
+		if found && stored.Enabled {
+			cFile := strings.TrimSpace(stored.CertFile)
+			kFile := strings.TrimSpace(stored.KeyFile)
+			if cFile == "" || kFile == "" {
+				_ = master.Close()
+				_ = database.Close()
+				a.mu.Unlock()
+				return fmt.Errorf("panel TLS is enabled in database but certificate/key paths are empty (recover with MIHUB_DISABLE_TLS=true or `mihub-master disable-tls`)")
+			}
+			reloader, loadErr := NewCertReloader(cFile, kFile, a.opts.TLSReloadInterval, a.opts.Logger)
+			if loadErr != nil {
+				_ = master.Close()
+				_ = database.Close()
+				a.mu.Unlock()
+				return fmt.Errorf("load persisted panel TLS certificate (recover with MIHUB_DISABLE_TLS=true or `mihub-master disable-tls`): %w", loadErr)
+			}
+			initialReloader = reloader
+			initialSource = "db"
+			initialCert = cFile
+			initialKey = kFile
+			tlsEnabled = true
+		}
+	}
+
 	backupSvc := backup.NewService(database, settingsRepo, cacheRepo, dataRepo, guestbookRepo, master)
 	cronScheduler := cron.NewScheduler(cron.Deps{
 		DB:           database,
@@ -207,6 +292,7 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		Backup:       backupSvc,
 		Cron:         cronScheduler,
 		Master:       master,
+		System:       a,
 		WebUI:        webHandler,
 		StaticFS:     a.opts.StaticFS,
 		CORSOrigins:  a.opts.CORSOrigins,
@@ -225,7 +311,7 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		router.ConfigureNetworkTestHooks(true, false, nil, "", "")
 	}
 
-	ln, err := net.Listen("tcp", a.opts.ListenAddr)
+	baseLn, err := net.Listen("tcp", a.opts.ListenAddr)
 	if err != nil {
 		_ = master.Close()
 		_ = database.Close()
@@ -234,56 +320,103 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	}
 
 	runCtx, cancel := context.WithCancel(context.Background())
-	srv := &http.Server{
-		Handler:           router,
-		ReadHeaderTimeout: 15 * time.Second,
-		ReadTimeout:       60 * time.Second,
-		IdleTimeout:       120 * time.Second,
-	}
+	pump := newAcceptPump(baseLn)
 
 	a.database = database
+	a.settingsRepo = settingsRepo
 	a.master = master
 	a.backup = backupSvc
 	a.cron = cronScheduler
 	a.authSvc = authSvc
 	a.router = router
-	a.listener = ln
-	a.server = srv
+	a.baseListener = baseLn
+	a.pump = pump
+	a.runCtx = runCtx
 	a.cancel = cancel
 	a.started = true
+	a.shuttingDown = false
+	a.restarting = false
+	a.serverGen = 1
+	a.tlsActive = tlsEnabled
+	a.tlsSource = initialSource
+	a.certReloader = initialReloader
+	a.activeCertFile = initialCert
+	a.activeKeyFile = initialKey
+
+	var tlsCfg *tls.Config
+	if initialReloader != nil {
+		tlsCfg = initialReloader.TLSConfig()
+	}
+	a.startHTTPGenerationLocked(tlsCfg)
 	master.StartWatchers(runCtx)
 	cronScheduler.Start(runCtx)
 	a.mu.Unlock()
 
-	go func() {
-		err := srv.Serve(ln)
-		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			a.serveErr <- err
-		} else {
-			a.serveErr <- nil
-		}
-	}()
-
 	return nil
+}
+
+func (a *MasterApp) emitServeErr(err error) {
+	a.serveErrOnce.Do(func() {
+		a.serveErr <- err
+	})
+}
+
+func (a *MasterApp) startHTTPGenerationLocked(tlsCfg *tls.Config) {
+	gen := a.serverGen
+	chanLn := a.pump.newListener(tlsCfg)
+	srv := &http.Server{
+		Handler:           a.router,
+		ReadHeaderTimeout: 15 * time.Second,
+		ReadTimeout:       60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+	a.chanLn = chanLn
+	a.server = srv
+
+	go func(myGen uint64, s *http.Server, ln net.Listener) {
+		err := s.Serve(ln)
+		a.mu.Lock()
+		isCurrent := a.serverGen == myGen
+		shuttingDown := a.shuttingDown
+		a.mu.Unlock()
+		if !isCurrent {
+			return
+		}
+		if err != nil && !errors.Is(err, http.ErrServerClosed) && !shuttingDown {
+			a.emitServeErr(err)
+			return
+		}
+		a.emitServeErr(nil)
+	}(gen, srv, chanLn)
 }
 
 // Addr returns the bound TCP address (useful when ListenAddr is "127.0.0.1:0").
 func (a *MasterApp) Addr() net.Addr {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.listener == nil {
+	if a.baseListener == nil {
 		return nil
 	}
-	return a.listener.Addr()
+	return a.baseListener.Addr()
 }
 
-// BaseURL returns the HTTP base URL for the bound listener.
+// BaseURL returns the HTTP or HTTPS base URL for the bound listener.
 func (a *MasterApp) BaseURL() string {
-	addr := a.Addr()
+	a.mu.Lock()
+	var addr net.Addr
+	if a.baseListener != nil {
+		addr = a.baseListener.Addr()
+	}
+	tlsActive := a.tlsActive
+	a.mu.Unlock()
 	if addr == nil {
 		return ""
 	}
-	return "http://" + addr.String()
+	scheme := "http"
+	if tlsActive {
+		scheme = "https"
+	}
+	return scheme + "://" + addr.String()
 }
 
 // AuthService exposes the auth service (useful for tests or desktop initialization).
@@ -326,18 +459,21 @@ func (a *MasterApp) Shutdown(ctx context.Context) error {
 		a.mu.Unlock()
 		return nil
 	}
+	a.shuttingDown = true
+	a.started = false
 	cancel := a.cancel
+	pump := a.pump
 	srv := a.server
 	cronSched := a.cron
 	master := a.master
 	database := a.database
-	a.started = false
 	a.mu.Unlock()
 
 	var errs []string
 	if cancel != nil {
 		cancel()
 	}
+	a.restartWG.Wait()
 	if cronSched != nil {
 		cronDone := make(chan struct{})
 		go func() {
@@ -351,10 +487,16 @@ func (a *MasterApp) Shutdown(ctx context.Context) error {
 		}
 	}
 	if srv != nil {
+		srv.SetKeepAlivesEnabled(false)
 		if err := srv.Shutdown(ctx); err != nil {
 			errs = append(errs, fmt.Sprintf("http shutdown: %v", err))
+			_ = srv.Close()
 		}
 	}
+	if pump != nil {
+		pump.Stop()
+	}
+	a.emitServeErr(nil)
 	if master != nil {
 		masterDone := make(chan error, 1)
 		go func() {

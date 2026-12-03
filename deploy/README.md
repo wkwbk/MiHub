@@ -4,11 +4,12 @@ This directory contains production deployment scripts and templates for `mihub-m
 
 ## Contents
 
-- `scripts/install.sh`: Interactive Linux systemd installer & manager (installs `/usr/local/bin/mihub`) with SHA-256 verification, least-privilege `mihub` user, zero-config `mihub-master init`, and 3-way Caddy HTTPS setup (Domain / Domainless Public IP via Let's Encrypt `shortlived` / Skip for loopback + Tunnel).
+- `scripts/install.sh`: Interactive Linux systemd installer & manager (installs `/usr/local/bin/mihub`) with SHA-256 verification, least-privilege `mihub` user, zero-config `mihub-master init`, 4-way Caddy HTTPS setup (Domain / Domainless Public IP via Let's Encrypt `shortlived` / Custom Certificate Paths `--tls-cert` + `--tls-key` / Skip), and `mihub disable-tls` emergency recovery.
 - `scripts/install-worker.sh`: Non-interactive Worker systemd installer (downloads `mihub-worker-linux-<arch>` + verifies `checksums.txt`, or uses `--local-bin`).
+- `docker/entrypoint-master.sh` & root `Dockerfile` / `Dockerfile.worker` / `docker-compose.yml` / `docker-compose.worker.yml`: Containerized multi-arch deployment for Master and Worker (with automatic first-boot `init`, `/api/health` healthcheck, custom cert volume mounts, and optional Caddy reverse proxy profile).
 - `systemd/mihub-master.service` & `systemd/master.env.example`: Hardened `systemd` unit and optional environment template for `mihub-master` (`127.0.0.1:18080`, stores SQLite database at `/var/lib/mihub/mihub.db`).
 - `systemd/mihub-worker.service` & `systemd/worker.env.example`: `systemd` unit and environment template for `mihub-worker`.
-- `caddy/Caddyfile.example`: Caddy reverse proxy templates (standard domain HTTPS + domainless public IP `shortlived` HTTPS on port `443` or custom port).
+- `caddy/Caddyfile.example`: Caddy reverse proxy templates (standard domain HTTPS, custom `tls <cert> <key>` path HTTPS, and domainless public IP `shortlived` HTTPS on port `443` or custom port).
 - `nginx/mihub.conf.example`: Nginx reverse proxy template.
 
 ## Quick Install (Linux systemd)

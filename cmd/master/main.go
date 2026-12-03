@@ -29,6 +29,9 @@ func main() {
 	probeCoreBin := flag.String("core-bin", cfg.ProbeCoreBin, "Optional path to sing-box or mihomo binary for real multi-protocol probing")
 	dataDir := flag.String("data-dir", cfg.DataDir, "Directory for persisted master state and SQLite DB")
 	certsDir := flag.String("certs-dir", cfg.CertsDir, "Directory for centrally managed ACME DNS-01 certificates")
+	tlsCert := flag.String("tls-cert", cfg.TLSCertFile, "Optional TLS certificate PEM file path to serve panel over HTTPS")
+	tlsKey := flag.String("tls-key", cfg.TLSKeyFile, "Optional TLS private key PEM file path to serve panel over HTTPS")
+	disableTLS := flag.Bool("disable-tls", cfg.DisableTLS, "Force disable native panel HTTPS even if configured in SQLite")
 	repoSlug := flag.String("repo", cfg.RepoSlug, "GitHub owner/repo allowed in Master proxy relay")
 	devProxy := flag.String("dev-proxy", cfg.DevProxyURL, "Optional Vite dev server URL for WebUI reverse proxy")
 	authMode := flag.String("auth-mode", cfg.AuthMode, "Admin auth mode: cookie, bearer, or dual")
@@ -46,6 +49,9 @@ func main() {
 	instance := app.New(app.Options{
 		DataDir:               *dataDir,
 		CertsDir:              *certsDir,
+		TLSCertFile:           *tlsCert,
+		TLSKeyFile:            *tlsKey,
+		DisableTLS:            *disableTLS,
 		ListenAddr:            *listen,
 		AuthMode:              app.AuthMode(strings.ToLower(strings.TrimSpace(*authMode))),
 		DesktopToken:          cfg.DesktopToken,

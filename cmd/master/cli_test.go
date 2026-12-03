@@ -4,9 +4,13 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
+	"github.com/wkwbk/MiHub/internal/app"
 	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/db"
 	"github.com/wkwbk/MiHub/internal/repo"
@@ -162,5 +166,98 @@ func TestMasterCLISubcommands(t *testing.T) {
 		if secret != "" && strings.Contains(infoOut, secret) {
 			t.Fatalf("info output leaked sensitive material %q:\n%s", secret, infoOut)
 		}
+	}
+}
+
+func TestMasterCLIDisableTLSAndHealthcheck(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+
+	database, err := db.Open(ctx, db.ResolvePath(dir))
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	sRepo := repo.NewSettingsRepo(database)
+	if err := sRepo.PutJSON(ctx, repo.SettingsKeyPanelTLS, app.PanelTLSConfig{
+		Enabled:  true,
+		CertFile: "/certs/fullchain.pem",
+		KeyFile:  "/certs/privkey.pem",
+	}); err != nil {
+		_ = database.Close()
+		t.Fatalf("PutJSON panel_tls: %v", err)
+	}
+	_ = database.Close()
+
+	var out, errOut bytes.Buffer
+	if code := runSubcommand("info", []string{"--data-dir", dir}, &out, &errOut, nil); code != 0 {
+		t.Fatalf("info exited %d: %s", code, errOut.String())
+	}
+	if !strings.Contains(out.String(), "Panel TLS        : enabled (/certs/fullchain.pem)") {
+		t.Fatalf("expected enabled Panel TLS in info output:\n%s", out.String())
+	}
+
+	out.Reset()
+	errOut.Reset()
+	if code := runSubcommand("disable-tls", []string{"--data-dir", dir}, &out, &errOut, nil); code != 0 {
+		t.Fatalf("disable-tls exited %d: %s", code, errOut.String())
+	}
+
+	database, err = db.Open(ctx, db.ResolvePath(dir))
+	if err != nil {
+		t.Fatalf("db.Open after disable-tls: %v", err)
+	}
+	var after app.PanelTLSConfig
+	_, _ = repo.NewSettingsRepo(database).GetJSON(ctx, repo.SettingsKeyPanelTLS, &after)
+	_ = database.Close()
+	if after.Enabled || after.CertFile != "/certs/fullchain.pem" || after.KeyFile != "/certs/privkey.pem" {
+		t.Fatalf("expected disable-tls to disable TLS while preserving paths, got %+v", after)
+	}
+
+	// healthcheck against HTTP server
+	httpSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/health" {
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"status":"ok"}`))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer httpSrv.Close()
+
+	httpURL, _ := url.Parse(httpSrv.URL)
+	out.Reset()
+	errOut.Reset()
+	if code := runSubcommand("healthcheck", []string{"--listen", httpURL.Host}, &out, &errOut, nil); code != 0 {
+		t.Fatalf("HTTP healthcheck failed (%d): %s", code, errOut.String())
+	}
+
+	// healthcheck against HTTPS server (including self-signed fallback)
+	tlsSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/health" {
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"status":"ok"}`))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer tlsSrv.Close()
+
+	tlsURL, _ := url.Parse(tlsSrv.URL)
+	out.Reset()
+	errOut.Reset()
+	if code := runSubcommand("healthcheck", []string{"--listen", tlsURL.Host}, &out, &errOut, nil); code != 0 {
+		t.Fatalf("HTTPS healthcheck failed (%d): %s", code, errOut.String())
+	}
+
+	// healthcheck against failing endpoint returns non-zero
+	badSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer badSrv.Close()
+	badURL, _ := url.Parse(badSrv.URL)
+	out.Reset()
+	errOut.Reset()
+	if code := runSubcommand("healthcheck", []string{"--listen", badURL.Host}, &out, &errOut, nil); code == 0 {
+		t.Fatal("expected healthcheck to exit non-zero on 503 response")
 	}
 }
