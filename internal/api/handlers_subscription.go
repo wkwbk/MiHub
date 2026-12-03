@@ -776,7 +776,7 @@ func (rt *Router) writePortalHTML(w http.ResponseWriter, r *http.Request, profil
 	}
 
 	payload := map[string]any{
-		"version":         "1.0.0",
+		"version":         "1.1.0",
 		"title":           subName,
 		"subName":         subName,
 		"siteTitle":       siteTitle,

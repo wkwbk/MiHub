@@ -33,12 +33,13 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.0.0)
-  const localChangelog = `✨ **纯 Go 单二进制架构正式发布、零配置安全初始化与公网 IP 自动 HTTPS**
-- **纯 Go 单二进制全栈交付**：由 \`mihub-master\` 单二进制内嵌 WebUI 与 SQLite WAL 持久化运行，配合轻量 \`mihub-worker\` 守护进程与 \`mihub-desktop\` 桌面端构成完整自托管体系，支持 \`--version\` 版本注入验证。
-- **零配置初始化与运维 CLI**：新增 \`mihub-master init\` 一次性生成随机高强度密码、隐身登录路径与通信令牌，并提供 \`reset-password\`、\`reset-path\`、\`disable-2fa\`、\`info\` 离线运维命令及面板内在线改密。
-- **HTTPS 反代与脚本加固**：将运维命令统一简化为 \`mihub\`，安装与管理流程支持域名自动 HTTPS 与无域名公网 IP \`shortlived\` 证书配置与切换。
-- **全仓精简重构**：彻底移除历史 Cloudflare D1/Workers 兼容垫片与三层控制台残留，前端移除 \`zod\` 依赖与冗余代码。`;
+  // 当前版本本地更新日志 (v1.1.0)
+  const localChangelog = `✨ **Cloudflare R2 备份恢复、统一通知渠道与交互式 Telegram Bot、全面体验与架构升级**
+- **Cloudflare R2 对象存储备份**：新增 S3 兼容 Cloudflare R2 备份与恢复能力，支持定时备份、手动上传与一键还原，完善多端数据容灾方案。
+- **统一通知渠道与交互式 Telegram Bot**：重构并统一通知中心，集成交互式 Telegram Bot 指令与告警推送，覆盖订阅、节点与 Agent 运维通知。
+- **UI 一致性与移动端体验升级**：统一 \`Tabs\`、语义状态 Token、卡片阴影与 Toast 浮层视觉；将 Agent Hub 告警/Cloudflare 凭据/备份迁移至设置页，消除异步首屏闪烁，全面修复移动端布局错位，并补齐 i18n 静态键契约校验。
+- **性能优化与桌面端加固**：图标转换为 \`WebP\` 并懒加载，优化前端分包与 Gzip 静态资源分发；Windows 桌面端嵌入窗口图标、修复 WebView2 排版并新增启动失败日志与原生错误弹窗。
+- **后端安全、并发与架构重构**：加固并发锁、\`SafeFetch\` 重定向安全、退出登录状态清理与部署脚本；合并 SQLite 迁移、优化查询索引、拆分大型 Go/Vue 模块并清理历史兼容垫片。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
