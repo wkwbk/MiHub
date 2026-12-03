@@ -37,6 +37,7 @@ export interface CustomPageEditorConfig {
   testIdPrefix: 'custom-page' | 'portal-custom-page';
   titleKey: string;
   descKey: string;
+  enableLabelKey?: string;
   fullscreenTitleKey: string;
   templates: readonly CustomPageTemplateItem[];
   showTemplateThumbnail?: boolean;

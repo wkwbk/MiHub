@@ -15,7 +15,8 @@ import {
 import { Switch } from '@/components/ui/switch/index.js';
 import ConfirmPopover from '@/components/ui/ConfirmPopover.vue';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog/index.js';
-import SettingCard from '@/components/settings/SettingCard.vue';
+import SectionHeader from '@/components/settings/SectionHeader.vue';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import CustomPagePreviewPane from '@/components/settings/sections/CustomPagePreviewPane.vue';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
 import {
@@ -32,11 +33,13 @@ const props = withDefaults(
     isSaving?: boolean;
     saveDisabled?: boolean;
     isActive?: boolean;
+    embedded?: boolean;
   }>(),
   {
     isSaving: false,
     saveDisabled: false,
     isActive: true,
+    embedded: false,
   },
 );
 
@@ -76,7 +79,7 @@ const {
 </script>
 
 <template>
-  <div ref="rootRef" class="space-y-4 animate-fade-in">
+  <div ref="rootRef" class="space-y-4">
     <input
       ref="htmlFileInputRef"
       accept=".html,.htm,text/html"
@@ -86,18 +89,39 @@ const {
       @change="handleHtmlFileChange"
     />
 
-    <SettingCard
-      :description="t(config.descKey)"
-      :no-margin="!pageModel.enabled"
-      :title="t(config.titleKey)"
+    <component
+      :is="embedded ? 'div' : 'section'"
+      :class="!embedded ? 'rounded-lg border border-line bg-surface card-shadow p-4 sm:p-6' : ''"
     >
-      <template #actions>
+      <SectionHeader
+        v-if="!embedded"
+        :description="t(config.descKey)"
+        :no-margin="!pageModel.enabled"
+        :title="t(config.titleKey)"
+      >
+        <template #actions>
+          <Switch
+            :data-testid="`${config.testIdPrefix}-enable-switch`"
+            :model-value="Boolean(pageModel.enabled)"
+            @update:model-value="updatePage({ enabled: Boolean($event) })"
+          />
+        </template>
+      </SectionHeader>
+
+      <div v-if="embedded" :class="pageModel.enabled ? 'mb-5' : ''" class="setting-switch-card">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="text-xs font-medium text-fg">
+            {{ t(config.enableLabelKey || config.titleKey) }}
+          </span>
+          <SettingHelpTip :content="t(config.descKey)" />
+        </div>
         <Switch
           :data-testid="`${config.testIdPrefix}-enable-switch`"
           :model-value="Boolean(pageModel.enabled)"
+          class="shrink-0"
           @update:model-value="updatePage({ enabled: Boolean($event) })"
         />
-      </template>
+      </div>
 
       <div v-if="pageModel.enabled" class="space-y-5">
         <!-- 1. 紧凑化顶部配置区：布局与显示选项横向开关组 -->
@@ -431,7 +455,7 @@ const {
           </div>
         </details>
       </div>
-    </SettingCard>
+    </component>
 
     <!-- 5. 全屏编辑工作台 -->
     <Dialog :open="isFullscreen && Boolean(pageModel.enabled)" @update:open="(val) => { isFullscreen = val; }">

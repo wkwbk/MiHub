@@ -1,0 +1,150 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import { VueQueryPlugin, QueryClient } from '@tanstack/vue-query';
+import { createPinia, setActivePinia } from 'pinia';
+import { createI18n, i18n, setLocale } from '@/i18n/index.js';
+import TabbedSettingCard from '@/components/settings/TabbedSettingCard.vue';
+import CloudBackupSettings from '@/components/settings/sections/CloudBackupSettings.vue';
+import CustomPagesSettings from '@/components/settings/sections/CustomPagesSettings.vue';
+import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
+
+vi.mock('@/stores/useToastStore.js', () => ({
+  useToastStore: () => ({ showToast: vi.fn() }),
+}));
+
+vi.mock('@/composables/useConfirm.js', () => ({
+  confirmAction: vi.fn().mockResolvedValue(true),
+}));
+
+vi.mock('@/lib/api.js', () => ({
+  testWebdavConnection: vi.fn(),
+  runWebdavBackup: vi.fn(),
+  listWebdavBackups: vi.fn(),
+  restoreWebdavBackup: vi.fn(),
+  restoreLocalBackup: vi.fn(),
+  testR2Connection: vi.fn(),
+  runR2Backup: vi.fn(),
+  listR2Backups: vi.fn(),
+  restoreR2Backup: vi.fn(),
+  deleteR2Backup: vi.fn(),
+}));
+
+describe('TabbedSettingCard & unified card-embedded tabs', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    setLocale('zh-CN');
+  });
+
+  it('renders inset tabs inside SettingCard, optional status dots, and emits update:modelValue', async () => {
+    const wrapper = mount(TabbedSettingCard, {
+      props: {
+        title: '测试卡片',
+        description: '测试描述',
+        modelValue: 'a',
+        tabsTestId: 'sample-tabs',
+        tabs: [
+          { value: 'a', label: '选项 A', enabled: true, testId: 'tab-a' },
+          { value: 'b', label: '选项 B', enabled: false, testId: 'tab-b' },
+          { value: 'c', label: '选项 C', testId: 'tab-c' },
+        ],
+      },
+      slots: {
+        default: '<div class="inner-content">内容</div>',
+      },
+      global: {
+        plugins: [createI18n({ initialLocale: 'zh-CN' })],
+      },
+    });
+
+    const list = wrapper.find('[data-testid="sample-tabs"]');
+    expect(list.classes()).toContain('grid-cols-3');
+    expect(list.classes()).toContain('bg-inset');
+    expect(list.classes()).toContain('p-1');
+    expect(wrapper.find('[data-testid="tab-a"]').classes()).toContain('min-h-8');
+    expect(wrapper.find('[data-testid="tab-a"]').classes()).toContain('transition-none');
+    expect(wrapper.find('[data-testid="tab-a"] span.bg-emerald-500').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="tab-b"] span.bg-line-strong').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="tab-c"] span.rounded-full').exists()).toBe(false);
+
+    await wrapper.find('[data-testid="tab-b"]').trigger('mousedown', { button: 0, ctrlKey: false });
+    await flushPromises();
+    expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['b']);
+  });
+
+  it('switches between WebDAV and Cloudflare R2 inside a single CloudBackupSettings card', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const settings = {
+      webdavBackup: { ...DEFAULT_SETTINGS.webdavBackup, enabled: false },
+      r2Backup: { ...DEFAULT_SETTINGS.r2Backup, enabled: true },
+    };
+
+    const wrapper = mount(CloudBackupSettings, {
+      props: {
+        settings,
+        'onUpdate:settings': (next) => wrapper.setProps({ settings: next }),
+      },
+      global: {
+        plugins: [createI18n({ initialLocale: 'zh-CN' }), [VueQueryPlugin, { queryClient }]],
+        stubs: {
+          Select: true,
+        },
+      },
+    });
+
+    // Only one outer card shell (section.card-shadow)
+    expect(wrapper.findAll('section.card-shadow')).toHaveLength(1);
+    expect(wrapper.find('[data-testid="cloud-backup-subtab-webdav"] span.bg-line-strong').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="cloud-backup-subtab-r2"] span.bg-emerald-500').exists()).toBe(true);
+
+    // Embedded WebDAV enable switch updates tab indicator dot dynamically
+    const wdSwitch = wrapper.find(`button[aria-label="${i18n.t('settings.webdavEnable')}"]`);
+    expect(wdSwitch.exists()).toBe(true);
+    await wdSwitch.trigger('click');
+    await flushPromises();
+    expect(wrapper.props('settings').webdavBackup.enabled).toBe(true);
+    expect(wrapper.find('[data-testid="cloud-backup-subtab-webdav"] span.bg-emerald-500').exists()).toBe(true);
+
+    // Switch to R2 tab inside the same card
+    await wrapper.find('[data-testid="cloud-backup-subtab-r2"]').trigger('mousedown', { button: 0, ctrlKey: false });
+    await flushPromises();
+    expect(wrapper.find(`button[aria-label="${i18n.t('settings.r2Enable')}"]`).exists()).toBe(true);
+    expect(wrapper.findAll('section.card-shadow')).toHaveLength(1);
+  });
+
+  it('switches between Public Page and Portal Page inside a single CustomPagesSettings card', async () => {
+    const settings = {
+      customPage: { ...DEFAULT_SETTINGS.customPage, enabled: false },
+      portalCustomPage: { ...DEFAULT_SETTINGS.portalCustomPage, enabled: false },
+    };
+
+    const wrapper = mount(CustomPagesSettings, {
+      props: {
+        settings,
+        'onUpdate:settings': (next) => wrapper.setProps({ settings: next }),
+      },
+      global: {
+        plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })],
+        stubs: {
+          CustomPagePreviewPane: true,
+          Dialog: true,
+        },
+      },
+    });
+
+    expect(wrapper.findAll('section.card-shadow')).toHaveLength(1);
+    expect(wrapper.find('[data-testid="custom-page-enable-switch"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="custom-page-subtab-public"] span.bg-line-strong').exists()).toBe(true);
+
+    await wrapper.find('[data-testid="custom-page-enable-switch"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.props('settings').customPage.enabled).toBe(true);
+    expect(wrapper.find('[data-testid="custom-page-subtab-public"] span.bg-emerald-500').exists()).toBe(true);
+
+    await wrapper.find('[data-testid="custom-page-subtab-portal"]').trigger('mousedown', { button: 0, ctrlKey: false });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="portal-custom-page-enable-switch"]').exists()).toBe(true);
+    expect(wrapper.findAll('section.card-shadow')).toHaveLength(1);
+  });
+});

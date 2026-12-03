@@ -1308,8 +1308,18 @@ export default {
     webdavCronCopied: 'Scheduled backup URL copied for external schedulers.',
     webdavCronCopyFailed: 'Copy failed. Copy the backup URL from Service Integrations → Automation.',
     webdavInvalidEndpoint: 'Please enter a valid WebDAV endpoint URL (starting with http:// or https://)',
-    cloudBackupTabWebdav: 'WebDAV Backup',
-    cloudBackupTabR2: 'Cloudflare R2 Backup',
+    cloudBackupTitle: 'Cloud backup & restore',
+    cloudBackupDesc:
+      'Run manual or scheduled cloud backups and one-click restores via WebDAV or Cloudflare R2; both providers can be enabled simultaneously.',
+    cloudBackupTabWebdav: 'WebDAV',
+    cloudBackupTabR2: 'Cloudflare R2',
+    customPagesTitle: 'Custom pages',
+    customPagesDesc:
+      'Customize HTML / CSS appearance independently for the public homepage and subscription portal with live preview and templates.',
+    customPagesTabPublic: 'Public homepage',
+    customPagesTabPortal: 'Subscription portal',
+    customPageEnable: 'Enable custom public page',
+    portalCustomPageEnable: 'Enable custom subscription portal',
     r2Title: 'Cloudflare R2 backup and restore',
     r2Desc:
       'Back up to Cloudflare R2 (or S3-compatible buckets) over HTTPS with SigV4 signing, supporting manual runs, scheduled jobs, and one-click restore.',
@@ -1791,7 +1801,7 @@ export default {
     tabs: {
       basic: 'Basic',
       home: 'Home',
-      customPage: 'Public Page',
+      customPage: 'Custom Pages',
       global: 'Node Processing',
       transform: 'Transform & Routing',
       service: 'Integrations',
@@ -1804,7 +1814,7 @@ export default {
       global: 'Prefixes, regions & operators',
       transform: 'Routing rules, converter & DNS',
       service: 'Short links, alerts, Cloudflare & cron',
-      system: 'WebDAV, backup, API & security',
+      system: 'Cloud backup, API & security',
     },
     groups: {
       site: 'Site Content',

@@ -4,7 +4,6 @@ import { ChevronUp, Loader2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import SettingsLayout from '@/components/layout/SettingsLayout.vue';
 import SettingsSidebar from '@/components/settings/SettingsSidebar.vue';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
 import type { BackupScope } from '@/composables/useBackupLogic.js';
 import type { DisguiseConfig } from '@/composables/useSettingsLogic.js';
@@ -15,10 +14,8 @@ const loadHomeSettings = () => import('@/components/settings/sections/HomeSettin
 const loadGlobalSettings = () => import('@/components/settings/sections/GlobalSettings.vue');
 const loadTransformSettings = () => import('@/components/settings/sections/TransformSettings.vue');
 const loadServiceSettings = () => import('@/components/settings/sections/ServiceSettings.vue');
-const loadCustomPageSettings = () => import('@/components/settings/sections/CustomPageSettings.vue');
-const loadPortalCustomPageSettings = () => import('@/components/settings/sections/PortalCustomPageSettings.vue');
-const loadWebdavBackupSettings = () => import('@/components/settings/sections/WebdavBackupSettings.vue');
-const loadR2BackupSettings = () => import('@/components/settings/sections/R2BackupSettings.vue');
+const loadCustomPagesSettings = () => import('@/components/settings/sections/CustomPagesSettings.vue');
+const loadCloudBackupSettings = () => import('@/components/settings/sections/CloudBackupSettings.vue');
 const loadSystemSettings = () => import('@/components/settings/sections/SystemSettings.vue');
 
 const BasicSettings = defineAsyncComponent(loadBasicSettings);
@@ -26,10 +23,8 @@ const HomeSettings = defineAsyncComponent(loadHomeSettings);
 const GlobalSettings = defineAsyncComponent(loadGlobalSettings);
 const TransformSettings = defineAsyncComponent(loadTransformSettings);
 const ServiceSettings = defineAsyncComponent(loadServiceSettings);
-const CustomPageSettings = defineAsyncComponent(loadCustomPageSettings);
-const PortalCustomPageSettings = defineAsyncComponent(loadPortalCustomPageSettings);
-const WebdavBackupSettings = defineAsyncComponent(loadWebdavBackupSettings);
-const R2BackupSettings = defineAsyncComponent(loadR2BackupSettings);
+const CustomPagesSettings = defineAsyncComponent(loadCustomPagesSettings);
+const CloudBackupSettings = defineAsyncComponent(loadCloudBackupSettings);
 const SystemSettings = defineAsyncComponent(loadSystemSettings);
 
 /**
@@ -101,8 +96,6 @@ const disguiseConfigModel = computed<DisguiseConfig>({
 
 // 仅在首次访问对应 tab 时才挂载该分区组件，后续切换通过 v-show 保留内部状态
 const visitedTabs = ref<Set<string>>(new Set(props.activeTab ? [props.activeTab] : []));
-const customPageSubTab = ref<'public' | 'portal'>('public');
-const cloudBackupSubTab = ref<'webdav' | 'r2'>('webdav');
 watch(
   () => props.activeTab,
   (tab) => {
@@ -175,10 +168,8 @@ onMounted(() => {
     loadGlobalSettings,
     loadTransformSettings,
     loadServiceSettings,
-    loadCustomPageSettings,
-    loadPortalCustomPageSettings,
-    loadWebdavBackupSettings,
-    loadR2BackupSettings,
+    loadCustomPagesSettings,
+    loadCloudBackupSettings,
     loadSystemSettings,
   ]);
   if (props.inModal || props.hideFooter || typeof window === 'undefined') return;
@@ -234,72 +225,17 @@ onUnmounted(() => {
         v-model:settings="settingsModel"
         :highlighted-focus-id="highlightedFocusId"
       />
-      <div v-if="visitedTabs.has('custom-page')" v-show="activeTab === 'custom-page'" class="space-y-4">
-        <Tabs
-          :model-value="customPageSubTab"
-          @update:model-value="(val) => (customPageSubTab = String(val) as 'public' | 'portal')"
-        >
-          <TabsList class="grid w-full grid-cols-2" variant="surface">
-            <TabsTrigger data-testid="custom-page-subtab-public" value="public" variant="surface">
-              <span
-                :class="settingsModel?.customPage?.enabled ? 'bg-emerald-500' : 'bg-line-strong'"
-                class="h-1.5 w-1.5 rounded-full shrink-0"
-              />
-              <span>{{ t('settings.customPageTitle') }}</span>
-            </TabsTrigger>
-            <TabsTrigger data-testid="custom-page-subtab-portal" value="portal" variant="surface">
-              <span
-                :class="settingsModel?.portalCustomPage?.enabled ? 'bg-emerald-500' : 'bg-line-strong'"
-                class="h-1.5 w-1.5 rounded-full shrink-0"
-              />
-              <span>{{ t('settings.portalCustomPageTitle') }}</span>
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
-
-        <CustomPageSettings
-          v-show="customPageSubTab === 'public'"
-          v-model:settings="settingsModel"
-          :is-active="activeTab === 'custom-page' && customPageSubTab === 'public'"
-          :is-saving="isSaving"
-          :save-disabled="saveDisabled"
-          @save="handleSaveClick"
-        />
-
-        <PortalCustomPageSettings
-          v-if="customPageSubTab === 'portal'"
-          v-model:settings="settingsModel"
-          :is-active="activeTab === 'custom-page' && customPageSubTab === 'portal'"
-          :is-saving="isSaving"
-          :save-disabled="saveDisabled"
-          @save="handleSaveClick"
-        />
-      </div>
+      <CustomPagesSettings
+        v-if="visitedTabs.has('custom-page')"
+        v-show="activeTab === 'custom-page'"
+        v-model:settings="settingsModel"
+        :is-active="activeTab === 'custom-page'"
+        :is-saving="isSaving"
+        :save-disabled="saveDisabled"
+        @save="handleSaveClick"
+      />
       <div v-if="visitedTabs.has('system')" v-show="activeTab === 'system'" class="space-y-4">
-        <Tabs
-          :model-value="cloudBackupSubTab"
-          @update:model-value="(val) => (cloudBackupSubTab = String(val) as 'webdav' | 'r2')"
-        >
-          <TabsList class="grid w-full grid-cols-2" variant="surface">
-            <TabsTrigger data-testid="cloud-backup-subtab-webdav" value="webdav" variant="surface">
-              <span
-                :class="settingsModel?.webdavBackup?.enabled ? 'bg-emerald-500' : 'bg-line-strong'"
-                class="h-1.5 w-1.5 rounded-full shrink-0"
-              />
-              <span>{{ t('settings.cloudBackupTabWebdav') }}</span>
-            </TabsTrigger>
-            <TabsTrigger data-testid="cloud-backup-subtab-r2" value="r2" variant="surface">
-              <span
-                :class="settingsModel?.r2Backup?.enabled ? 'bg-emerald-500' : 'bg-line-strong'"
-                class="h-1.5 w-1.5 rounded-full shrink-0"
-              />
-              <span>{{ t('settings.cloudBackupTabR2') }}</span>
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
-
-        <WebdavBackupSettings v-show="cloudBackupSubTab === 'webdav'" v-model:settings="settingsModel" />
-        <R2BackupSettings v-if="cloudBackupSubTab === 'r2'" v-model:settings="settingsModel" />
+        <CloudBackupSettings v-model:settings="settingsModel" />
         <SystemSettings
           v-model:settings="settingsModel"
           :exportBackup="exportBackup ?? undefined"

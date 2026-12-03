@@ -4,8 +4,8 @@ import { Cpu, FileText } from '@lucide/vue';
 import type { TransformMode } from '@/core/types.js';
 import TransformSchemeEditor from '@/components/forms/TransformSchemeEditor.vue';
 import { Switch } from '@/components/ui/switch/index.js';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import SettingCard from '@/components/settings/SettingCard.vue';
+import TabbedSettingCard from '@/components/settings/TabbedSettingCard.vue';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
 import { useI18n } from '@/i18n/index.js';
 
@@ -24,10 +24,10 @@ const activeTransformMode = computed<TransformMode>(() => {
   return rawMode === 'template' || rawMode === 'external' ? rawMode : 'smart';
 });
 
-const modeTabs = computed<Array<{ value: TransformMode; label: string }>>(() => [
-  { value: 'smart', label: t('settings.transformModeSmart') },
-  { value: 'template', label: t('settings.transformModeTemplate') },
-  { value: 'external', label: t('settings.transformModeExternal') },
+const modeTabs = computed<Array<{ value: TransformMode; label: string; testId: string }>>(() => [
+  { value: 'smart', label: t('settings.transformModeSmart'), testId: 'mode-btn-smart' },
+  { value: 'template', label: t('settings.transformModeTemplate'), testId: 'mode-btn-template' },
+  { value: 'external', label: t('settings.transformModeExternal'), testId: 'mode-btn-external' },
 ]);
 
 function setTransformMode(mode: TransformMode): void {
@@ -64,37 +64,26 @@ const commonSwitches = computed(() => [
 
 <template>
   <div class="space-y-4">
-    <SettingCard
+    <TabbedSettingCard
       :description="t('settings.transformRulesDesc')"
+      :model-value="activeTransformMode"
+      :tabs="modeTabs"
       :title="t('settings.transformRulesTitle')"
+      tabs-test-id="transform-mode-tabs"
       tone="purple"
+      @update:model-value="(val) => setTransformMode(val as TransformMode)"
     >
       <template #icon>
         <FileText class="h-4 w-4" />
       </template>
 
-      <div class="space-y-4">
-        <Tabs :model-value="activeTransformMode" @update:model-value="(val) => setTransformMode(val as TransformMode)">
-          <TabsList class="grid w-full grid-cols-3" data-testid="transform-mode-tabs">
-            <TabsTrigger
-              v-for="tab in modeTabs"
-              :key="tab.value"
-              :data-testid="`mode-btn-${tab.value}`"
-              :value="tab.value"
-            >
-              {{ tab.label }}
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
-
-        <TransformSchemeEditor
-          :hide-mode-tabs="true"
-          :model="settings"
-          scope="global"
-          @update:model="emit('update:settings', $event as AppSettingsConfig)"
-        />
-      </div>
-    </SettingCard>
+      <TransformSchemeEditor
+        :hide-mode-tabs="true"
+        :model="settings"
+        scope="global"
+        @update:model="emit('update:settings', $event as AppSettingsConfig)"
+      />
+    </TabbedSettingCard>
 
     <SettingCard
       :description="t('settings.transformCommonParamsDesc')"

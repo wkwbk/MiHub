@@ -21,14 +21,20 @@ import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
-import SettingCard from '@/components/settings/SettingCard.vue';
+import SectionHeader from '@/components/settings/SectionHeader.vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 
-const props = defineProps<{
-  settings: AppSettingsConfig;
-}>();
+const props = withDefaults(
+  defineProps<{
+    settings: AppSettingsConfig;
+    embedded?: boolean;
+  }>(),
+  {
+    embedded: false,
+  },
+);
 
 const emit = defineEmits<{
   'update:settings': [value: AppSettingsConfig];
@@ -204,19 +210,39 @@ const copyCronHint = async (): Promise<void> => {
 </script>
 
 <template>
-  <SettingCard :description="t('settings.r2Desc')" :title="t('settings.r2Title')">
-    <template #icon>
-      <CloudUpload class="h-4 w-4" />
-    </template>
-    <template #actions>
-      <Switch
-        :aria-label="t('settings.r2Enable')"
-        :model-value="Boolean(r2Config.enabled)"
-        @update:model-value="updateR2({ enabled: Boolean($event) })"
-      />
-    </template>
+  <component
+    :is="embedded ? 'div' : 'section'"
+    :class="!embedded ? 'rounded-lg border border-line bg-surface card-shadow p-4 sm:p-6' : ''"
+  >
+    <SectionHeader v-if="!embedded" :description="t('settings.r2Desc')" :title="t('settings.r2Title')">
+      <template #icon>
+        <CloudUpload class="h-4 w-4" />
+      </template>
+      <template #actions>
+        <Switch
+          :aria-label="t('settings.r2Enable')"
+          :model-value="Boolean(r2Config.enabled)"
+          @update:model-value="updateR2({ enabled: Boolean($event) })"
+        />
+      </template>
+    </SectionHeader>
 
     <div class="space-y-5">
+      <div v-if="embedded" class="setting-switch-card">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="text-xs font-medium text-fg">
+            {{ t('settings.r2Enable') }}
+          </span>
+          <SettingHelpTip :content="t('settings.r2Desc')" />
+        </div>
+        <Switch
+          :aria-label="t('settings.r2Enable')"
+          :model-value="Boolean(r2Config.enabled)"
+          class="shrink-0"
+          @update:model-value="updateR2({ enabled: Boolean($event) })"
+        />
+      </div>
+
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
           <Label class="mb-1.5">{{ t('settings.r2AccountId') }}</Label>
@@ -468,5 +494,5 @@ const copyCronHint = async (): Promise<void> => {
         </div>
       </div>
     </div>
-  </SettingCard>
+  </component>
 </template>

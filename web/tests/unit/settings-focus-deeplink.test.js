@@ -55,10 +55,9 @@ function mountView() {
         GlobalSettings: true,
         ServiceSettings: true,
         ClientSettings: true,
-        CustomPageSettings: true,
+        CustomPagesSettings: true,
         SystemSettings: true,
-        WebdavBackupSettings: true,
-        R2BackupSettings: true,
+        CloudBackupSettings: true,
       },
     },
   });

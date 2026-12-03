@@ -11,11 +11,13 @@ withDefaults(
     isSaving?: boolean;
     saveDisabled?: boolean;
     isActive?: boolean;
+    embedded?: boolean;
   }>(),
   {
     isSaving: false,
     saveDisabled: false,
     isActive: true,
+    embedded: false,
   },
 );
 
@@ -29,6 +31,7 @@ const portalEditorConfig: CustomPageEditorConfig = {
   testIdPrefix: 'portal-custom-page',
   titleKey: 'settings.portalCustomPageTitle',
   descKey: 'settings.portalCustomPageDesc',
+  enableLabelKey: 'settings.portalCustomPageEnable',
   fullscreenTitleKey: 'settings.portalCustomPageFullscreenTitle',
   templates: PORTAL_PAGE_TEMPLATES,
   showTemplateThumbnail: false,
@@ -72,6 +75,7 @@ const portalEditorConfig: CustomPageEditorConfig = {
 <template>
   <CustomPageEditorSection
     :config="portalEditorConfig"
+    :embedded="embedded"
     :is-active="isActive"
     :is-saving="isSaving"
     :save-disabled="saveDisabled"
