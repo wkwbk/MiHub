@@ -66,7 +66,71 @@ describe('SettingHelpTip component & WebDAV decluttered layout', () => {
     const popovers = document.body.querySelectorAll('[data-slot="popover-content"]');
     const lastPopover = popovers[popovers.length - 1];
     expect(lastPopover?.textContent).toContain('Security warning slot content');
-    expect(lastPopover?.className).toContain('bg-status-warning-bg');
+    expect(lastPopover?.className).toContain('popover-surface-warning');
+    expect(lastPopover?.className).not.toContain('bg-status-warning-bg');
+  });
+
+  it('closes open popover automatically on window or container scroll and cleans up listeners', async () => {
+    const addSpy = vi.spyOn(window, 'addEventListener');
+    const removeSpy = vi.spyOn(window, 'removeEventListener');
+
+    const scrollContainer = document.createElement('div');
+    document.body.appendChild(scrollContainer);
+
+    const wrapper = mount(SettingHelpTip, {
+      attachTo: scrollContainer,
+      props: {
+        content: 'Scroll dismiss content',
+        tone: 'warning',
+        testId: 'help-tip-scroll',
+      },
+      global: {
+        plugins: [createI18n({ initialLocale: 'en-US' })],
+      },
+    });
+    mountedWrappers.push(wrapper);
+
+    await wrapper.get('[data-testid="help-tip-scroll"]').trigger('click');
+    await flushPromises();
+    await nextTick();
+
+    expect(document.body.textContent).toContain('Scroll dismiss content');
+    expect(addSpy).toHaveBeenCalledWith(
+      'scroll',
+      expect.any(Function),
+      expect.objectContaining({ capture: true, passive: true }),
+    );
+
+    // Inner/ancestor scrollable element scroll events do not bubble, so capture phase must dismiss it.
+    scrollContainer.dispatchEvent(new Event('scroll', { bubbles: false }));
+    await flushPromises();
+    await nextTick();
+
+    expect(document.body.textContent).not.toContain('Scroll dismiss content');
+    expect(removeSpy).toHaveBeenCalledWith('scroll', expect.any(Function), { capture: true });
+
+    // Re-open and verify window scroll also dismisses it.
+    await wrapper.get('[data-testid="help-tip-scroll"]').trigger('click');
+    await flushPromises();
+    await nextTick();
+
+    expect(document.body.textContent).toContain('Scroll dismiss content');
+
+    window.dispatchEvent(new Event('scroll'));
+    await flushPromises();
+    await nextTick();
+
+    expect(document.body.textContent).not.toContain('Scroll dismiss content');
+
+    // Re-open and verify unmount cleans up the scroll listener.
+    await wrapper.get('[data-testid="help-tip-scroll"]').trigger('click');
+    await flushPromises();
+    await nextTick();
+
+    const removeCallsBeforeUnmount = removeSpy.mock.calls.filter(([type]) => type === 'scroll').length;
+    wrapper.unmount();
+    const removeCallsAfterUnmount = removeSpy.mock.calls.filter(([type]) => type === 'scroll').length;
+    expect(removeCallsAfterUnmount).toBeGreaterThan(removeCallsBeforeUnmount);
   });
 
   it('keeps WebdavBackupSettings free of permanent warning callout blocks while exposing controls and help tips', async () => {

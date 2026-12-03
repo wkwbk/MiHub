@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useSlots } from 'vue';
+import { computed, onBeforeUnmount, ref, useSlots, watch } from 'vue';
 import { AlertTriangle, Info } from '@lucide/vue';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover/index.js';
 import { useI18n } from '@/i18n/index.js';
@@ -26,10 +26,31 @@ const slots = useSlots();
 
 const hasContent = computed(() => Boolean(props.content) || Boolean(slots.default));
 const ariaLabel = computed(() => props.label || t('settings.helpTipLabel'));
+
+const open = ref(false);
+
+const handleScroll = () => {
+  open.value = false;
+};
+
+watch(open, (isOpen) => {
+  if (typeof window === 'undefined') return;
+  if (isOpen) {
+    window.addEventListener('scroll', handleScroll, { capture: true, passive: true });
+  } else {
+    window.removeEventListener('scroll', handleScroll, { capture: true });
+  }
+});
+
+onBeforeUnmount(() => {
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('scroll', handleScroll, { capture: true });
+  }
+});
 </script>
 
 <template>
-  <Popover v-if="hasContent">
+  <Popover v-if="hasContent" v-model:open="open">
     <PopoverTrigger as-child>
       <button
         :aria-label="ariaLabel"
@@ -52,7 +73,7 @@ const ariaLabel = computed(() => props.label || t('settings.helpTipLabel'));
       :align="align"
       :class="
         tone === 'warning'
-          ? 'border-status-warning-border bg-status-warning-bg text-status-warning'
+          ? 'popover-surface-warning border-status-warning-border text-status-warning'
           : 'text-fg-muted'
       "
       class="w-72 max-w-[calc(100vw-2rem)] p-3 text-xs leading-relaxed"

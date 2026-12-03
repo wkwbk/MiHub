@@ -410,6 +410,12 @@
     box-shadow: var(--shadow-popover);
 }
 
+.popover-surface-warning {
+    background-color: var(--surface-popover);
+    background-image: linear-gradient(var(--status-warning-bg), var(--status-warning-bg));
+    border-color: var(--status-warning-border);
+}
+
 .toast-surface {
     background-color: var(--surface-popover);
     border: 1px solid var(--border-popover);
