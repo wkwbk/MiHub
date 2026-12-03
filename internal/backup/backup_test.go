@@ -48,13 +48,13 @@ func setupBackupService(t *testing.T) (*backup.Service, *db.DB, *repo.SettingsRe
 	return svc, database, settings, cache, data, gb, master
 }
 
-func TestV1BackupSecretPreservationAndDryRun(t *testing.T) {
+func TestV2BackupSecretPreservationAndDryRun(t *testing.T) {
 	ctx := context.Background()
 	svc, database, settings, cache, data, _, _ := setupBackupService(t)
 
 	// Target already has 2FA secret, WebDAV password, and an existing sub that will be replaced.
 	if err := settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
-		"FileName": "OldName",
+		"fileName": "OldName",
 		"twoFactor": map[string]any{
 			"enabled": true,
 			"secret":  "TARGET-2FA-SECRET-DO-NOT-OVERWRITE",
@@ -76,9 +76,9 @@ func TestV1BackupSecretPreservationAndDryRun(t *testing.T) {
 		t.Fatalf("PutResource: %v", err)
 	}
 
-	// Simulate a v1 MiHub backup payload containing mixed remote subs + manual nodes + leaked sensitive keys.
-	d1Payload := map[string]any{
-		"version": 1,
+	// Standard v2 MiHub backup payload containing mixed remote subs + manual nodes + leaked sensitive keys.
+	v2Payload := map[string]any{
+		"version": 2,
 		"app":     "MiHub",
 		"type":    "mihub-backup",
 		"scope":   "dataAndSettings",
@@ -110,19 +110,22 @@ func TestV1BackupSecretPreservationAndDryRun(t *testing.T) {
 				map[string]any{"id": "tpl-1", "name": "ACL4SSR"},
 			},
 			"settings": map[string]any{
-				"FileName":      "MigratedSub",
+				"fileName":      "MigratedSub",
 				"myToken":       "migrated-tok",
 				"adminPassword": "should-be-stripped",
 				"cookieSecret":  "should-be-stripped",
 				"twoFactor":     map[string]any{"enabled": false, "secret": "STALE-2FA"},
 				"webdavBackup":  map[string]any{"password": "STALE-WD-PASSWORD"},
 			},
-			"clients": []any{map[string]any{"id": "clash", "name": "Clash"}},
+			"clients": map[string]any{
+				"enabled": true,
+				"items":   []any{map[string]any{"id": "clash", "name": "Clash"}},
+			},
 		},
 	}
 
 	// 1. Dry-run preview must compute diff without modifying database rows.
-	dryRes, err := svc.Restore(ctx, d1Payload, backup.RestoreOptions{DryRun: true})
+	dryRes, err := svc.Restore(ctx, v2Payload, backup.RestoreOptions{DryRun: true})
 	if err != nil {
 		t.Fatalf("dryRun restore failed: %v", err)
 	}
@@ -143,7 +146,7 @@ func TestV1BackupSecretPreservationAndDryRun(t *testing.T) {
 	}
 
 	// 2. Real atomic restore.
-	res, err := svc.Restore(ctx, d1Payload, backup.RestoreOptions{})
+	res, err := svc.Restore(ctx, v2Payload, backup.RestoreOptions{})
 	if err != nil {
 		t.Fatalf("real restore failed: %v", err)
 	}
@@ -173,8 +176,8 @@ func TestV1BackupSecretPreservationAndDryRun(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetMap after restore: %v", err)
 	}
-	if afterSettings["FileName"] != "MigratedSub" {
-		t.Fatalf("expected FileName=MigratedSub, got %#v", afterSettings["FileName"])
+	if afterSettings["fileName"] != "MigratedSub" {
+		t.Fatalf("expected fileName=MigratedSub, got %#v", afterSettings["fileName"])
 	}
 	if _, leaked := afterSettings["adminPassword"]; leaked {
 		t.Fatalf("adminPassword should have been stripped")
@@ -209,12 +212,14 @@ func TestV2ExportRestoreWithGuestbookAgentStateAndHotBackup(t *testing.T) {
 		t.Fatalf("guestbook Upsert: %v", err)
 	}
 	if _, err := master.ImportStateSnapshot(map[string]any{
-		"workers": map[string]any{
-			"wk-9": map[string]any{
-				"id":         "wk-9",
-				"name":       "SG-Node",
-				"region":     "SG",
-				"publicHost": "sg.example.com",
+		"state": map[string]any{
+			"workers": map[string]any{
+				"wk-9": map[string]any{
+					"id":         "wk-9",
+					"name":       "SG-Node",
+					"region":     "SG",
+					"publicHost": "sg.example.com",
+				},
 			},
 		},
 	}); err != nil {
@@ -224,7 +229,6 @@ func TestV2ExportRestoreWithGuestbookAgentStateAndHotBackup(t *testing.T) {
 	inc := true
 	exported, err := svc.Export(ctx, backup.ExportOptions{
 		Scope:             "dataAndSettings",
-		Format:            "v2",
 		Trigger:           "local-export",
 		IncludeAgentState: &inc,
 	})
@@ -309,7 +313,7 @@ func TestWebdavUploadListPruneAndDownload(t *testing.T) {
 
 	var mu sync.Mutex
 	files := map[string][]byte{
-		"/MiHub/mihub-backup-2026-01-01_00-00-00.json": []byte(`{"version":1,"type":"mihub-backup","data":{}}`),
+		"/MiHub/mihub-backup-2026-01-01_00-00-00.json": []byte(`{"version":2,"type":"mihub-backup","data":{}}`),
 		"/MiHub/mihub-backup-2026-01-02_00-00-00.json": []byte(`{"version":2,"type":"mihub-backup","data":{}}`),
 	}
 	var deletedPaths []string
@@ -414,7 +418,7 @@ func TestWebdavUploadListPruneAndDownload(t *testing.T) {
 
 	// Verify non-mihub-backup-* filenames are ignored by ListWebdavBackups.
 	mu.Lock()
-	files["/MiHub/other-backup-2025-12-31_00-00-00.json"] = []byte(`{"version":1,"type":"mihub-backup","data":{}}`)
+	files["/MiHub/other-backup-2025-12-31_00-00-00.json"] = []byte(`{"version":2,"type":"mihub-backup","data":{}}`)
 	mu.Unlock()
 	entriesWithOther, err := svc.ListWebdavBackups(ctx)
 	if err != nil || len(entriesWithOther) != 2 {
@@ -467,7 +471,7 @@ func TestWebdavUploadListPruneAndDownload(t *testing.T) {
 		t.Fatalf("expected clean path /MiHub/nested, got %q err=%v", clean, err)
 	}
 
-	for _, badVer := range []int{0, -1, 3, 99} {
+	for _, badVer := range []int{0, 1, -1, 3, 99} {
 		if _, err := backup.NormalizePayload(map[string]any{
 			"version": badVer,
 			"app":     "MiHub",
@@ -478,9 +482,17 @@ func TestWebdavUploadListPruneAndDownload(t *testing.T) {
 			t.Fatalf("expected NormalizePayload to reject unsupported version %d", badVer)
 		}
 	}
+	if _, err := backup.NormalizePayload(map[string]any{
+		"app":   "MiHub",
+		"type":  "mihub-backup",
+		"scope": "dataOnly",
+		"data":  map[string]any{},
+	}); err == nil {
+		t.Fatalf("expected NormalizePayload to reject payload without version")
+	}
 
 	sanitized := backup.SanitizeSettings(map[string]any{
-		"FileName":           "KeepMe",
+		"fileName":           "KeepMe",
 		"botToken":           "123:secret-bot",
 		"cronSecret":         "cron-sec",
 		"telegramPushConfig": map[string]any{"botToken": "tg-sec"},
@@ -493,7 +505,7 @@ func TestWebdavUploadListPruneAndDownload(t *testing.T) {
 			t.Fatalf("expected SanitizeSettings to strip %q", secretKey)
 		}
 	}
-	if sanitized["FileName"] != "KeepMe" {
-		t.Fatalf("expected non-secret FileName preserved, got %v", sanitized["FileName"])
+	if sanitized["fileName"] != "KeepMe" {
+		t.Fatalf("expected non-secret fileName preserved, got %v", sanitized["fileName"])
 	}
 }

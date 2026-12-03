@@ -53,41 +53,29 @@ function normalizeExternalApiConfig(value: unknown): ExternalApiConfig {
 }
 
 function normalizeSettingsObject(source: Partial<AppSettingsConfig> = {}): AppSettingsConfig {
-  const {
-    publicLinks: _omitPublicLinks,
-    publicCores: _omitPublicCores,
-    transformConfigMode: _omitLegacyMode,
-    transformConfig: _omitLegacyConfig,
-    ruleLevel: _omitRuleLevel,
-    builtinTransform: _omitBuiltinTransform,
-    builtinEnableUdp: _omitBuiltinUdp,
-    builtinSkipCertVerify: _omitBuiltinScv,
-    subconverter: _omitSubconverter,
-    ...cleanSource
-  } = source as Partial<AppSettingsConfig> & Record<string, unknown>;
   const merged = {
     ...DEFAULT_SETTINGS,
-    ...cleanSource,
+    ...source,
   } as AppSettingsConfig;
-  const rawMode = String(cleanSource.transformMode || merged.transformMode || 'smart');
+  const rawMode = String(source.transformMode || merged.transformMode || 'smart');
   merged.transformMode = (rawMode === 'template' || rawMode === 'external' ? rawMode : 'smart') as TransformMode;
-  const rawPreset = String(cleanSource.smartPreset || merged.smartPreset || 'balanced');
+  const rawPreset = String(source.smartPreset || merged.smartPreset || 'balanced');
   merged.smartPreset = (
     rawPreset === 'minimal' || rawPreset === 'balanced' || rawPreset === 'full' ? rawPreset : 'balanced'
   ) as SmartPreset;
   merged.enableRelay = Boolean(merged.enableRelay);
   merged.templateConfig = typeof merged.templateConfig === 'string' ? merged.templateConfig : '';
-  merged.customVisualRules = normalizeCustomVisualRules(cleanSource.customVisualRules ?? merged.customVisualRules, {
+  merged.customVisualRules = normalizeCustomVisualRules(source.customVisualRules ?? merged.customVisualRules, {
     smartPreset: merged.smartPreset,
     allowEmptyName: true,
   });
-  merged.advancedBaseConfig = normalizeAdvancedBaseConfig(cleanSource.advancedBaseConfig ?? merged.advancedBaseConfig);
+  merged.advancedBaseConfig = normalizeAdvancedBaseConfig(source.advancedBaseConfig ?? merged.advancedBaseConfig);
   merged.enableUdp = merged.enableUdp !== false;
   merged.skipCertVerify = Boolean(merged.skipCertVerify);
   merged.enableFlagEmoji = merged.enableFlagEmoji !== false;
   const srcExternal =
-    cleanSource.externalBackend && typeof cleanSource.externalBackend === 'object'
-      ? cleanSource.externalBackend
+    source.externalBackend && typeof source.externalBackend === 'object'
+      ? source.externalBackend
       : merged.externalBackend;
   merged.externalBackend = {
     url:

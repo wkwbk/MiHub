@@ -7,19 +7,10 @@
  *
  * ⚠️ 这个模块**不再自己读写任何存储**。
  *
- * 忽略列表原先只存在 localStorage，换设备/换浏览器就丢，用户反复忽略同一个项。
- * 现在它作为 `settings.dismissedHealthItems` 随设置同步到服务端，跨设备生效。
+ * 它作为 `settings.dismissedHealthItems` 随设置同步到服务端，跨设备生效。
  * 所以存储与同步的职责交给调用方（`DashboardView` → `useDataStore.saveSettings`），
  * 这里只负责「数组怎么算」——纯函数才好单测，也不会和 Pinia / 存储耦合。
- *
- * 本文件底部保留两个一次性迁移 helper：老用户浏览器里已经存在的忽略记录，
- * 首次打开时并入设置，避免升级后已忽略的项全部复活。
  */
-
-import { readPreference, removePreference } from '@/utils/local-preference.js';
-
-/** 历史上存放忽略列表的 localStorage key（仅用于一次性迁移） */
-export const LEGACY_DISMISSED_HEALTH_ITEMS_KEY = 'mihub:dismissedHealthItems';
 
 /** 上限，防止异常数据把设置对象撑大 */
 export const MAX_DISMISSED_HEALTH_ITEMS = 100;
@@ -77,18 +68,4 @@ export function filterDismissedHealthItems<T extends { id?: string }>(items: T[]
   if (!Array.isArray(items)) return [];
   const dismissed = new Set(normalizeDismissedHealthItemIds(ids));
   return items.filter((item) => !item?.id || !dismissed.has(item.id));
-}
-
-/**
- * 读取旧版留在 localStorage 里的忽略列表（一次性迁移用）。
- */
-export function readLegacyDismissedHealthItemIds(): string[] {
-  return readPreference<string[]>(LEGACY_DISMISSED_HEALTH_ITEMS_KEY, normalizeDismissedHealthItemIds, []);
-}
-
-/**
- * 清除旧版 localStorage 记录。
- */
-export function clearLegacyDismissedHealthItemIds(): boolean {
-  return removePreference(LEGACY_DISMISSED_HEALTH_ITEMS_KEY);
 }

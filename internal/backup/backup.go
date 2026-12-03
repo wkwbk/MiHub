@@ -17,7 +17,10 @@ import (
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
-const RestoreSnapshotCacheKey = "mihub_restore_snapshot_latest"
+const (
+	CurrentVersion          = 2
+	RestoreSnapshotCacheKey = "mihub_restore_snapshot_latest"
+)
 
 var secretStripKeys = []string{
 	"webdavBackup",
@@ -37,7 +40,6 @@ var secretStripKeys = []string{
 	"publicCores",
 	"twoFactor",
 	"botToken",
-	"BotToken",
 	"telegramPushConfig",
 	"turnstile",
 	"shortLink",
@@ -45,7 +47,7 @@ var secretStripKeys = []string{
 	"cronSecret",
 }
 
-// Service implements v1/v2 backup export, atomic SQLite restore, dry-run diff, WebDAV sync, and SQLite hot backup.
+// Service implements v2 backup export, atomic SQLite restore, dry-run diff, WebDAV sync, and SQLite hot backup.
 type Service struct {
 	db        *db.DB
 	settings  *repo.SettingsRepo
@@ -111,7 +113,7 @@ func stripEntityVersions(items []map[string]any) []map[string]any {
 	return out
 }
 
-// Export produces a v1 (default) or v2 BackupPayload.
+// Export produces a v2 BackupPayload.
 func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayload, error) {
 	scope := "dataOnly"
 	if opts.Scope == "dataAndSettings" {
@@ -120,10 +122,6 @@ func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayloa
 	trigger := opts.Trigger
 	if strings.TrimSpace(trigger) == "" {
 		trigger = "manual"
-	}
-	ver := 1
-	if strings.EqualFold(opts.Format, "v2") {
-		ver = 2
 	}
 
 	subs, err := s.data.ListResources(ctx)
@@ -170,7 +168,7 @@ func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayloa
 		}
 	}
 
-	if ver == 2 && s.guestbook != nil {
+	if s.guestbook != nil {
 		if gb, err := s.guestbook.List(ctx); err == nil && gb != nil {
 			dataBlock.Guestbook = gb
 		}
@@ -188,7 +186,7 @@ func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayloa
 	}
 
 	return &BackupPayload{
-		Version:           ver,
+		Version:           CurrentVersion,
 		App:               "MiHub",
 		Type:              "mihub-backup",
 		Scope:             scope,
@@ -199,7 +197,7 @@ func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayloa
 	}, nil
 }
 
-// NormalizePayload validates and converts a v1 or v2 mihub-backup payload into a unified BackupPayload.
+// NormalizePayload validates and normalizes a v2 mihub-backup payload into a unified BackupPayload.
 func NormalizePayload(raw any) (*BackupPayload, error) {
 	m, ok := raw.(map[string]any)
 	if !ok || m == nil {
@@ -216,10 +214,7 @@ func NormalizePayload(raw any) (*BackupPayload, error) {
 			if err := json.Unmarshal(encoded, &parsed); err != nil {
 				return nil, fmt.Errorf("无效的备份文件格式")
 			}
-			if _, hasVer := m["version"]; !hasVer {
-				parsed.Version = 1
-			}
-			if parsed.Version != 1 && parsed.Version != 2 {
+			if parsed.Version != CurrentVersion {
 				return nil, fmt.Errorf("不支持的备份版本: %d", parsed.Version)
 			}
 			if parsed.Data.Subscriptions == nil {
@@ -233,17 +228,6 @@ func NormalizePayload(raw any) (*BackupPayload, error) {
 			}
 			if parsed.Scope != "dataAndSettings" {
 				parsed.Scope = "dataOnly"
-			}
-			// Fallback publicCores/publicLinks from data.settings if absent at data level
-			if parsed.Data.PublicCores == nil && parsed.Data.Settings != nil {
-				if v, exists := parsed.Data.Settings["publicCores"]; exists {
-					parsed.Data.PublicCores = v
-				}
-			}
-			if parsed.Data.PublicLinks == nil && parsed.Data.Settings != nil {
-				if v, exists := parsed.Data.Settings["publicLinks"]; exists {
-					parsed.Data.PublicLinks = v
-				}
 			}
 			return &parsed, nil
 		}
@@ -304,7 +288,7 @@ func stripOneVersion(it map[string]any) map[string]any {
 	return cp
 }
 
-// Restore restores a v1/v2 backup atomically (or returns dry-run diff preview without writing).
+// Restore restores a v2 backup atomically (or returns dry-run diff preview without writing).
 func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (map[string]any, error) {
 	payload, err := NormalizePayload(raw)
 	if err != nil {
@@ -433,8 +417,8 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 		if err := s.settings.PutJSONInTx(txCtx, tx, repo.SettingsKeyRuleTemplates, payload.Data.RuleTemplates); err != nil {
 			return err
 		}
-		// 5. Optional v2 guestbook
-		if payload.Version >= 2 && payload.Data.Guestbook != nil && s.guestbook != nil {
+		// 5. Optional guestbook
+		if payload.Data.Guestbook != nil && s.guestbook != nil {
 			if err := s.guestbook.ReplaceAllInTx(txCtx, tx, payload.Data.Guestbook); err != nil {
 				return err
 			}
@@ -450,7 +434,6 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 				"webdavBackup",
 				"twoFactor",
 				"botToken",
-				"BotToken",
 				"telegramPushConfig",
 				"turnstile",
 				"shortLink",

@@ -182,15 +182,9 @@ func (rt *Router) handleTestNotification(w http.ResponseWriter, r *http.Request)
 		settingsMain, _, _ := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
 		if botToken == "" {
 			botToken = trimmedStr(settingsMain, "botToken")
-			if botToken == "" {
-				botToken = trimmedStr(settingsMain, "BotToken")
-			}
 		}
 		if chatID == "" {
 			chatID = trimmedStr(settingsMain, "chatId")
-			if chatID == "" {
-				chatID = trimmedStr(settingsMain, "ChatID")
-			}
 		}
 	}
 	if botToken == "" || chatID == "" {
@@ -628,9 +622,6 @@ func (rt *Router) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 		case "/sub":
 			origin := resolveEffectiveOrigin(r, rt.publicURL)
 			tok := trimmedStr(settingsMain, "myToken")
-			if tok == "" {
-				tok = trimmedStr(settingsMain, "mytoken")
-			}
 			if len(args) == 0 && tok != "" {
 				reply(fmt.Sprintf("🔗 主订阅链接:\n<code>%s/%s</code>", html.EscapeString(origin), html.EscapeString(tok)))
 				return

@@ -2,15 +2,13 @@ package db_test
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
+	"database/sql"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
-
-	"database/sql"
 
 	"github.com/wkwbk/MiHub/internal/db"
 )
@@ -52,8 +50,8 @@ func TestOpenMigrateIdempotentAndConcurrentReadWrite(t *testing.T) {
 	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&migCount); err != nil {
 		t.Fatalf("count schema_migrations: %v", err)
 	}
-	if migCount != 3 {
-		t.Fatalf("expected 3 migrations, got %d", migCount)
+	if migCount != 2 {
+		t.Fatalf("expected 2 migrations, got %d", migCount)
 	}
 
 	// Re-running Migrate must be idempotent.
@@ -154,15 +152,23 @@ func TestBackupToVacuumIntoAndCloseCheckpoint(t *testing.T) {
 	}
 }
 
-func assertIndexStateAfter0003(t *testing.T, ctx context.Context, database *db.DB) {
+func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database *db.DB) {
 	t.Helper()
 
 	var userVer int
 	if err := database.Reader.QueryRowContext(ctx, `PRAGMA user_version;`).Scan(&userVer); err != nil {
 		t.Fatalf("query user_version: %v", err)
 	}
-	if userVer != 3 {
-		t.Fatalf("expected user_version=3, got %d", userVer)
+	if userVer != 2 {
+		t.Fatalf("expected user_version=2, got %d", userVer)
+	}
+
+	var migCount int
+	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&migCount); err != nil {
+		t.Fatalf("count schema_migrations: %v", err)
+	}
+	if migCount != 2 {
+		t.Fatalf("expected 2 migrations, got %d", migCount)
 	}
 
 	assertIndexExists := func(name string, want bool) {
@@ -179,7 +185,7 @@ func assertIndexStateAfter0003(t *testing.T, ctx context.Context, database *db.D
 			t.Fatalf("expected index %s to exist, got count=%d", name, cnt)
 		}
 		if !want && cnt != 0 {
-			t.Fatalf("expected index %s to be dropped, got count=%d", name, cnt)
+			t.Fatalf("expected index %s to not exist, got count=%d", name, cnt)
 		}
 	}
 
@@ -190,85 +196,107 @@ func assertIndexStateAfter0003(t *testing.T, ctx context.Context, database *db.D
 	assertIndexExists("idx_profiles_link_id_nocase", true)
 }
 
-func TestMigration0003UpgradeAndIndexesIdempotent(t *testing.T) {
+func TestFreshBaselineSchemaIdempotentAndExplainQueryPlan(t *testing.T) {
 	ctx := context.Background()
+	dbPath := filepath.Join(t.TempDir(), "fresh.db")
 
-	// 1. Fresh DB gets all 3 migrations and expected index set.
-	freshPath := filepath.Join(t.TempDir(), "fresh.db")
-	freshDB, err := db.Open(ctx, freshPath)
+	freshDB, err := db.Open(ctx, dbPath)
 	if err != nil {
 		t.Fatalf("db.Open fresh failed: %v", err)
 	}
-	assertIndexStateAfter0003(t, ctx, freshDB)
+	assertBaselineSchemaAndIndexes(t, ctx, freshDB)
+
+	// Re-running Migrate must be idempotent.
 	if err := freshDB.Migrate(ctx); err != nil {
 		t.Fatalf("idempotent Migrate on fresh DB failed: %v", err)
 	}
-	assertIndexStateAfter0003(t, ctx, freshDB)
-	_ = freshDB.Close()
+	assertBaselineSchemaAndIndexes(t, ctx, freshDB)
+	if err := freshDB.Close(); err != nil {
+		t.Fatalf("Close fresh DB failed: %v", err)
+	}
 
-	// 2. Simulate upgrading an existing v2 DB (0001 + 0002 applied) to v3.
-	v2Path := filepath.Join(t.TempDir(), "v2.db")
-	rawDB, err := sql.Open("sqlite", v2Path)
+	// Reopening the database must also be idempotent.
+	reopenedDB, err := db.Open(ctx, dbPath)
 	if err != nil {
-		t.Fatalf("open raw sqlite v2 DB: %v", err)
+		t.Fatalf("db.Open reopen failed: %v", err)
 	}
-	if _, err := rawDB.ExecContext(ctx, `
-		CREATE TABLE IF NOT EXISTS schema_migrations (
-			version INTEGER PRIMARY KEY,
-			name TEXT NOT NULL,
-			checksum TEXT NOT NULL,
-			applied_at DATETIME DEFAULT CURRENT_TIMESTAMP
-		);`); err != nil {
-		t.Fatalf("create schema_migrations: %v", err)
-	}
-	v2Files := []struct {
-		ver  int
-		name string
+	defer reopenedDB.Close()
+	assertBaselineSchemaAndIndexes(t, ctx, reopenedDB)
+
+	cases := []struct {
+		name        string
+		query       string
+		args        []any
+		mustContain []string
+		mustNotHave []string
 	}{
-		{1, "0001_business_tables.sql"},
-		{2, "0002_agent_tables.sql"},
+		{
+			name:        "ProfilesCustomIDNoCase",
+			query:       `SELECT id, data, config_version FROM profiles WHERE custom_id = ? COLLATE NOCASE`,
+			args:        []any{"main"},
+			mustContain: []string{"idx_profiles_custom_id_nocase"},
+			mustNotHave: []string{"SCAN profiles"},
+		},
+		{
+			name:        "ProfilesLinkIDNoCase",
+			query:       `SELECT id, data, config_version FROM profiles WHERE link_id = ? COLLATE NOCASE`,
+			args:        []any{"p_123456"},
+			mustContain: []string{"idx_profiles_link_id_nocase"},
+			mustNotHave: []string{"SCAN profiles"},
+		},
+		{
+			name:        "GuestbookCreatedAtDesc",
+			query:       `SELECT id, data FROM guestbook ORDER BY created_at DESC`,
+			mustContain: []string{"idx_guestbook_created_at"},
+			mustNotHave: []string{"USE TEMP B-TREE FOR ORDER BY"},
+		},
+		{
+			name:        "AgentTrafficHistoryPKPrefix",
+			query:       `SELECT worker_id, hour, up, down FROM agent_traffic_history WHERE worker_id = ? ORDER BY hour ASC`,
+			args:        []any{"wk-1"},
+			mustContain: []string{"sqlite_autoindex_agent_traffic_history_1"},
+			mustNotHave: []string{"SCAN agent_traffic_history"},
+		},
+		{
+			name:        "AgentNetdiagHistoryPKPrefix",
+			query:       `SELECT worker_id, data_json FROM agent_netdiag_history WHERE worker_id = ? ORDER BY tested_at ASC`,
+			args:        []any{"wk-1"},
+			mustContain: []string{"sqlite_autoindex_agent_netdiag_history_1"},
+			mustNotHave: []string{"SCAN agent_netdiag_history"},
+		},
 	}
-	for _, mf := range v2Files {
-		rawSQL, readErr := os.ReadFile(filepath.Join("migrations", mf.name))
-		if readErr != nil {
-			t.Fatalf("read migration %s: %v", mf.name, readErr)
-		}
-		if _, err := rawDB.ExecContext(ctx, string(rawSQL)); err != nil {
-			t.Fatalf("exec v2 migration %s: %v", mf.name, err)
-		}
-		sum := sha256.Sum256(rawSQL)
-		if _, err := rawDB.ExecContext(
-			ctx,
-			`INSERT INTO schema_migrations (version, name, checksum) VALUES (?, ?, ?)`,
-			mf.ver,
-			mf.name,
-			hex.EncodeToString(sum[:]),
-		); err != nil {
-			t.Fatalf("record v2 migration %s: %v", mf.name, err)
-		}
-	}
-	if _, err := rawDB.ExecContext(ctx, `PRAGMA user_version = 2;`); err != nil {
-		t.Fatalf("set user_version=2: %v", err)
-	}
-	// Verify redundant indexes exist in v2 before upgrade.
-	var preCnt int
-	if err := rawDB.QueryRowContext(
-		ctx,
-		`SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name IN ('idx_agent_traffic_history_worker_id', 'idx_agent_netdiag_history_worker_id')`,
-	).Scan(&preCnt); err != nil || preCnt != 2 {
-		t.Fatalf("expected 2 redundant indexes in v2 DB before upgrade, got %d (err=%v)", preCnt, err)
-	}
-	_ = rawDB.Close()
 
-	upgradedDB, err := db.Open(ctx, v2Path)
-	if err != nil {
-		t.Fatalf("db.Open upgrade from v2 failed: %v", err)
-	}
-	defer upgradedDB.Close()
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rows, err := reopenedDB.Reader.QueryContext(ctx, "EXPLAIN QUERY PLAN "+tc.query, tc.args...)
+			if err != nil {
+				t.Fatalf("EXPLAIN QUERY PLAN (%s): %v", tc.query, err)
+			}
+			defer rows.Close()
 
-	assertIndexStateAfter0003(t, ctx, upgradedDB)
-	if err := upgradedDB.Migrate(ctx); err != nil {
-		t.Fatalf("repeat Migrate after v2->v3 upgrade failed: %v", err)
+			var details []string
+			for rows.Next() {
+				var id, parent, notused int
+				var detail string
+				if err := rows.Scan(&id, &parent, &notused, &detail); err != nil {
+					t.Fatalf("scan query plan (%s): %v", tc.query, err)
+				}
+				details = append(details, detail)
+			}
+			if err := rows.Err(); err != nil {
+				t.Fatalf("iterate query plan (%s): %v", tc.query, err)
+			}
+			plan := strings.Join(details, "\n")
+			for _, sub := range tc.mustContain {
+				if !strings.Contains(plan, sub) {
+					t.Fatalf("expected query plan to contain %q, got:\n%s", sub, plan)
+				}
+			}
+			for _, bad := range tc.mustNotHave {
+				if strings.Contains(plan, bad) {
+					t.Fatalf("expected query plan NOT to contain %q, got:\n%s", bad, plan)
+				}
+			}
+		})
 	}
-	assertIndexStateAfter0003(t, ctx, upgradedDB)
 }

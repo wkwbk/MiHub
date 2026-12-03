@@ -12,11 +12,10 @@ type AgentStateSyncer interface {
 type ExportOptions struct {
 	Scope             string // "dataOnly" | "dataAndSettings"
 	Trigger           string // "local-export" | "manual" | "cron" | "pre-restore" | "import"
-	Format            string // "v1" (default) | "v2"
 	IncludeAgentState *bool
 }
 
-// RestoreOptions configures backup JSON restore / migration.
+// RestoreOptions configures backup JSON restore.
 type RestoreOptions struct {
 	Scope             string
 	DryRun            bool
@@ -34,7 +33,7 @@ type CollectionDiff struct {
 	Manual    int `json:"manual,omitempty"`
 }
 
-// BackupPayload mirrors v1/v2 MiHub backup JSON envelopes.
+// BackupPayload mirrors the v2 MiHub backup JSON envelope.
 type BackupPayload struct {
 	Version           int             `json:"version"`
 	App               string          `json:"app"`

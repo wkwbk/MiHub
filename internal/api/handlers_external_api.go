@@ -1184,7 +1184,7 @@ func (rt *Router) extCreateProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	allProfiles, _ := rt.data.ListProfiles(r.Context())
 	customID := trimmedStr(body, "customId")
-	if code, msg := repo.ValidateProfileCustomID(customID, "", allProfiles, false); code != "" {
+	if code, msg := repo.ValidateProfileCustomID(customID, "", allProfiles); code != "" {
 		writeExtError(w, http.StatusBadRequest, "invalid_custom_id", msg, nil)
 		return
 	}
@@ -1328,8 +1328,7 @@ func (rt *Router) extPatchProfile(w http.ResponseWriter, r *http.Request, id str
 		next["customId"] = trimmedStr(body, "customId")
 	}
 	allProfiles, _ := rt.data.ListProfiles(r.Context())
-	legacyExempt := strings.TrimSpace(strVal(p, "customId")) == strings.TrimSpace(strVal(next, "customId"))
-	if code, msg := repo.ValidateProfileCustomID(strVal(next, "customId"), strVal(p, "id"), allProfiles, legacyExempt); code != "" {
+	if code, msg := repo.ValidateProfileCustomID(strVal(next, "customId"), strVal(p, "id"), allProfiles); code != "" {
 		writeExtError(w, http.StatusBadRequest, "invalid_custom_id", msg, nil)
 		return
 	}

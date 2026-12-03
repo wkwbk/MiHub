@@ -317,13 +317,10 @@ export function useProfiles() {
       return false;
     }
     const existingProfile = profileData.id ? profiles.value.find((p) => p.id === profileData.id) : null;
-    const prevAlias = normalizeProfileIdentifier(existingProfile?.customId);
     const nextAlias = normalizeProfileIdentifier(profileData.customId);
-    const legacyExempt = Boolean(existingProfile && prevAlias && prevAlias === nextAlias);
     const aliasCheck = validateSingleProfileAlias(nextAlias, {
       currentProfileId: profileData.id || '',
       profiles: profiles.value,
-      legacyExempt,
     });
     if (!aliasCheck.valid) {
       let errorMsg = aliasCheck.message || t('profiles.customIdInvalidChars');

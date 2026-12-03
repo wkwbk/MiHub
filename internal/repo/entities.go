@@ -547,22 +547,20 @@ func MatchesPublicProfileIdentifier(p map[string]any, target string) bool {
 }
 
 // ValidateProfileCustomID checks length, allowed chars, reserved aliases, and uniqueness against peers.
-func ValidateProfileCustomID(customID string, currentID string, allProfiles []map[string]any, legacyExempt bool) (string, string) {
+func ValidateProfileCustomID(customID string, currentID string, allProfiles []map[string]any) (string, string) {
 	trimmed := strings.TrimSpace(customID)
 	if trimmed == "" {
 		return "", ""
 	}
-	if !legacyExempt {
-		if len(trimmed) > 64 {
-			return "too_long", "自定义路径过长（最多 64 个字符）"
-		}
-		if !profileCustomIDPattern.MatchString(trimmed) {
-			return "invalid_chars", "自定义路径仅支持字母、数字、连字符(-)和下划线(_)"
-		}
-		lower := strings.ToLower(trimmed)
-		if _, bad := extraReservedProfileAliases[lower]; bad || IsReservedPathRoot(trimmed) {
-			return "reserved", fmt.Sprintf("%q 是系统保留路径，不能作为自定义订阅链接标识", trimmed)
-		}
+	if len(trimmed) > 64 {
+		return "too_long", "自定义路径过长（最多 64 个字符）"
+	}
+	if !profileCustomIDPattern.MatchString(trimmed) {
+		return "invalid_chars", "自定义路径仅支持字母、数字、连字符(-)和下划线(_)"
+	}
+	lower := strings.ToLower(trimmed)
+	if _, bad := extraReservedProfileAliases[lower]; bad || IsReservedPathRoot(trimmed) {
+		return "reserved", fmt.Sprintf("%q 是系统保留路径，不能作为自定义订阅链接标识", trimmed)
 	}
 	for _, peer := range allProfiles {
 		peerID, _ := peer["id"].(string)

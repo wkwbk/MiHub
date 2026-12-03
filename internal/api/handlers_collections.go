@@ -142,38 +142,34 @@ func (rt *Router) handleRuleTemplates(w http.ResponseWriter, r *http.Request) {
 // =========================================================================
 
 type publicCollectionSpec struct {
-	storageKey       string
-	entityLabel      string
-	initMessage      string
-	allowArrayStored bool
-	defaults         func() map[string]any
-	normalizeItem    func(item map[string]any, idx int) map[string]any
+	storageKey    string
+	entityLabel   string
+	initMessage   string
+	defaults      func() map[string]any
+	normalizeItem func(item map[string]any, idx int) map[string]any
 }
 
 var (
 	clientsCollectionSpec = publicCollectionSpec{
-		storageKey:       repo.SettingsKeyClients,
-		entityLabel:      "Client",
-		initMessage:      "Clients initialized",
-		allowArrayStored: true,
-		defaults:         defaultPublicClientsConfig,
-		normalizeItem:    normalizePublicClientItem,
+		storageKey:    repo.SettingsKeyClients,
+		entityLabel:   "Client",
+		initMessage:   "Clients initialized",
+		defaults:      defaultPublicClientsConfig,
+		normalizeItem: normalizePublicClientItem,
 	}
 	publicCoresCollectionSpec = publicCollectionSpec{
-		storageKey:       repo.SettingsKeyPublicCores,
-		entityLabel:      "Core",
-		initMessage:      "Public cores initialized",
-		allowArrayStored: false,
-		defaults:         defaultPublicCoresConfig,
-		normalizeItem:    normalizePublicCoreItem,
+		storageKey:    repo.SettingsKeyPublicCores,
+		entityLabel:   "Core",
+		initMessage:   "Public cores initialized",
+		defaults:      defaultPublicCoresConfig,
+		normalizeItem: normalizePublicCoreItem,
 	}
 	publicLinksCollectionSpec = publicCollectionSpec{
-		storageKey:       repo.SettingsKeyPublicLinks,
-		entityLabel:      "Link",
-		initMessage:      "Public links initialized",
-		allowArrayStored: false,
-		defaults:         defaultPublicLinksConfig,
-		normalizeItem:    normalizePublicLinkItem,
+		storageKey:    repo.SettingsKeyPublicLinks,
+		entityLabel:   "Link",
+		initMessage:   "Public links initialized",
+		defaults:      defaultPublicLinksConfig,
+		normalizeItem: normalizePublicLinkItem,
 	}
 )
 
@@ -385,11 +381,6 @@ func (rt *Router) readCollectionStored(r *http.Request, spec publicCollectionSpe
 	if _, ok := raw.(map[string]any); ok {
 		return raw, true, nil
 	}
-	if spec.allowArrayStored {
-		if _, ok := raw.([]any); ok {
-			return raw, true, nil
-		}
-	}
 	return nil, false, nil
 }
 
@@ -402,11 +393,6 @@ func toAnySlice(items []map[string]any) []any {
 }
 
 func normalizeCollectionValue(spec publicCollectionSpec, raw any) map[string]any {
-	if spec.allowArrayStored {
-		if arr, ok := raw.([]any); ok {
-			raw = map[string]any{"enabled": true, "items": arr}
-		}
-	}
 	m, ok := raw.(map[string]any)
 	if !ok {
 		return spec.defaults()

@@ -276,21 +276,9 @@ func (s *MasterServer) loadState() {
 		return
 	}
 
-	migrated := s.migrateLegacyClientsToUsersLocked()
-	if s.migrateLegacyOutboundsToGlobalLocked() {
-		migrated = true
-	}
-	if s.migrateLegacyRulesToProfilesLocked() {
-		migrated = true
-	}
 	for _, ib := range s.state.Inbounds {
 		if ib != nil && isInternalRelayInbound(ib) {
 			s.hydrateShareLinksLocked(ib)
-		}
-	}
-	if migrated {
-		if err := s.saveStateLocked(); err != nil {
-			log.Printf("[master] warn: persist migrated state failed: %v", err)
 		}
 	}
 }

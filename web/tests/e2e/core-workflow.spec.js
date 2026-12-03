@@ -218,7 +218,7 @@ test.describe('MiHub Core E2E Workflows', () => {
     expect(outboundTagsText).not.toContain('JP-Trial-官网');
   });
 
-  test('5. /explore batches release checks into 1 POST and serves WebP icons with legacy fallback & cache headers', async ({
+  test('5. /explore batches release checks into 1 POST and serves WebP icons with cache headers & 404 on missing .png', async ({
     page,
     request,
   }) => {
@@ -258,15 +258,13 @@ test.describe('MiHub Core E2E Workflows', () => {
     const repos = batchRequests[0]?.repos || [];
     expect(repos.filter((r) => r === 'SagerNet/sing-box')).toHaveLength(1);
 
-    // Verify WebP icon + legacy .png fallback + Cache-Control header directly against Go backend
+    // Verify WebP icon + Cache-Control header directly against Go backend, and 404 for removed .png fallback
     const webpRes = await request.get('/icons/clients/surge.webp');
     expect(webpRes.status()).toBe(200);
     expect(webpRes.headers()['content-type']).toBe('image/webp');
     expect(webpRes.headers()['cache-control']).toContain('public, max-age=604800');
 
-    const legacyRes = await request.get('/icons/clients/surge.png');
-    expect(legacyRes.status()).toBe(200);
-    expect(legacyRes.headers()['content-type']).toBe('image/webp');
-    expect(legacyRes.headers()['cache-control']).toContain('public, max-age=604800');
+    const missingPngRes = await request.get('/icons/clients/surge.png');
+    expect(missingPngRes.status()).toBe(404);
   });
 });

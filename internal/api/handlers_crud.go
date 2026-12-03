@@ -66,10 +66,6 @@ var (
 		"multiSocksStartPort", "multiSocksListen", "multiSocksUsername",
 		"multiSocksPassword", "multiSocksMaxPorts", "sortIndex",
 	}
-	legacyProfileFields = []string{
-		"transformConfigMode", "transformConfig", "ruleLevel",
-		"builtinTransform", "subconverter", "clashRuleLevel",
-	}
 )
 
 func (rt *Router) handleSubscriptionsRouter(w http.ResponseWriter, r *http.Request) {
@@ -820,9 +816,6 @@ func sanitizeProfileFields(raw map[string]any, base map[string]any) (map[string]
 			out[field] = val
 		}
 	}
-	for _, legacy := range legacyProfileFields {
-		delete(out, legacy)
-	}
 	if v, has := out["subscriptions"]; !has || !isArray(v) {
 		out["subscriptions"] = []any{}
 	}
@@ -995,7 +988,7 @@ func (rt *Router) handleProfileCreate(w http.ResponseWriter, r *http.Request) {
 	next["id"] = id
 	next, _ = repo.EnsureProfileLinkID(next)
 
-	if code, msg := repo.ValidateProfileCustomID(strVal(next, "customId"), id, allProfiles, false); code != "" {
+	if code, msg := repo.ValidateProfileCustomID(strVal(next, "customId"), id, allProfiles); code != "" {
 		writeJSON(w, http.StatusBadRequest, map[string]any{
 			"success": false,
 			"message": msg,
@@ -1061,8 +1054,7 @@ func (rt *Router) handleProfilePatch(w http.ResponseWriter, r *http.Request, id 
 		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
 		return
 	}
-	legacyExempt := strings.TrimSpace(strVal(current, "customId")) == strings.TrimSpace(strVal(next, "customId"))
-	if code, msg := repo.ValidateProfileCustomID(strVal(next, "customId"), strVal(current, "id"), allProfiles, legacyExempt); code != "" {
+	if code, msg := repo.ValidateProfileCustomID(strVal(next, "customId"), strVal(current, "id"), allProfiles); code != "" {
 		writeJSON(w, http.StatusBadRequest, map[string]any{
 			"success": false,
 			"message": msg,

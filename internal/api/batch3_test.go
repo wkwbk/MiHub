@@ -358,7 +358,7 @@ func TestBatch3BackupAndWebdavHTTPEndpoints(t *testing.T) {
 		"retentionCount":   5,
 	}
 	resp, body := doReqWithHeaders(t, http.MethodPost, base+"/api/settings", adminH, map[string]any{
-		"FileName":     "HTTPBackupTest",
+		"fileName":     "HTTPBackupTest",
 		"webdavBackup": wdCfg,
 	})
 	if resp.StatusCode != http.StatusOK {
@@ -375,8 +375,7 @@ func TestBatch3BackupAndWebdavHTTPEndpoints(t *testing.T) {
 
 	// 1. Export v2 JSON via HTTP.
 	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/backup/export", adminH, map[string]any{
-		"scope":  "dataAndSettings",
-		"format": "v2",
+		"scope": "dataAndSettings",
 	})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("backup export failed: %d %s", resp.StatusCode, string(body))
@@ -386,8 +385,8 @@ func TestBatch3BackupAndWebdavHTTPEndpoints(t *testing.T) {
 		ExportData map[string]any `json:"exportData"`
 	}
 	_ = json.Unmarshal(body, &expResp)
-	if !expResp.Success || expResp.ExportData == nil {
-		t.Fatalf("invalid export response: %s", string(body))
+	if !expResp.Success || expResp.ExportData == nil || expResp.ExportData["version"] != float64(2) {
+		t.Fatalf("invalid export response (expected version=2): %s", string(body))
 	}
 
 	// 2. DryRun restore.

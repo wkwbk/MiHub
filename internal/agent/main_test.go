@@ -1350,46 +1350,58 @@ func TestSniMuxAnyTLSPortHoppingGHProxyNotifyAndNetDiag(t *testing.T) {
 	}
 }
 
-func TestLegacyClientsAutoMigrateAndSharedQuota(t *testing.T) {
+func TestStandardStateImportAndGlobalUserSharedQuota(t *testing.T) {
 	srv, err := NewMasterServer("worker-tok", "", t.TempDir())
 	if err != nil {
 		t.Fatalf("NewMasterServer: %v", err)
 	}
 	t.Cleanup(func() { _ = srv.Close() })
 
-	legacyPayload := `{
-		"workers": {
-			"wk-1": {"id":"wk-1","name":"HK-1","publicHost":"198.51.100.1"},
-			"wk-2": {"id":"wk-2","name":"JP-2","publicHost":"198.51.100.2"}
-		},
-		"inbounds": {
-			"ib-1": {
-				"id":"ib-1","workerId":"wk-1","tag":"vless-443","remark":"HK-VLESS","protocol":"vless","port":443,"enabled":true,
-				"streamSettings":{"network":"tcp","security":"reality","realitySettings":{"dest":"www.microsoft.com:443","serverNames":["www.microsoft.com"],"privateKey":"p","publicKey":"k","shortIds":["a"]}},
-				"clients":[{"id":"c1","email":"Alice","uuid":"11111111-1111-4111-8111-111111111111","enable":true,"totalGB":1000,"up":100,"down":200,"subSync":true}]
+	// Legacy flat-root payload without "state" wrapper must be rejected.
+	legacyFlat := `{"workers":{"wk-1":{"id":"wk-1","name":"HK-1","publicHost":"198.51.100.1"}}}`
+	badRec := httptest.NewRecorder()
+	srv.handleStateImport(badRec, httptest.NewRequest(http.MethodPost, "/api/v1/state/import", strings.NewReader(legacyFlat)))
+	if badRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected unwrapped legacy payload rejected with 400, got %d: %s", badRec.Code, badRec.Body.String())
+	}
+
+	standardPayload := `{
+		"state": {
+			"workers": {
+				"wk-1": {"id":"wk-1","name":"HK-1","publicHost":"198.51.100.1"},
+				"wk-2": {"id":"wk-2","name":"JP-2","publicHost":"198.51.100.2"}
 			},
-			"ib-2": {
-				"id":"ib-2","workerId":"wk-2","tag":"hy2-8443","remark":"JP-HY2","protocol":"hysteria2","port":8443,"enabled":true,
-				"streamSettings":{"network":"udp","security":"tls"},
-				"clients":[{"id":"c2","email":"alice","password":"pw-alice","enable":true,"totalGB":1000,"up":50,"down":150,"subSync":true}]
+			"inbounds": {
+				"ib-1": {
+					"id":"ib-1","workerId":"wk-1","tag":"vless-443","remark":"HK-VLESS","protocol":"vless","port":443,"enabled":true,
+					"streamSettings":{"network":"tcp","security":"reality","realitySettings":{"dest":"www.microsoft.com:443","serverNames":["www.microsoft.com"],"privateKey":"p","publicKey":"k","shortIds":["a"]}}
+				},
+				"ib-2": {
+					"id":"ib-2","workerId":"wk-2","tag":"hy2-8443","remark":"JP-HY2","protocol":"hysteria2","port":8443,"enabled":true,
+					"streamSettings":{"network":"udp","security":"tls"}
+				}
+			},
+			"users": {
+				"usr-alice": {
+					"id":"usr-alice","email":"Alice","uuid":"11111111-1111-4111-8111-111111111111","password":"pw-alice",
+					"enable":true,"totalGB":1000,"up":150,"down":350,"subSync":true,
+					"inboundScope":"manual","inboundIds":["ib-1","ib-2"]
+				}
 			}
 		}
 	}`
 	impRec := httptest.NewRecorder()
-	srv.handleStateImport(impRec, httptest.NewRequest(http.MethodPost, "/api/v1/state/import", strings.NewReader(legacyPayload)))
+	srv.handleStateImport(impRec, httptest.NewRequest(http.MethodPost, "/api/v1/state/import", strings.NewReader(standardPayload)))
 	if impRec.Code != http.StatusOK {
-		t.Fatalf("legacy import failed: %d %s", impRec.Code, impRec.Body.String())
+		t.Fatalf("standard state import failed: %d %s", impRec.Code, impRec.Body.String())
 	}
 
 	if len(srv.state.Users) != 1 {
-		t.Fatalf("expected 2 same-email legacy clients merged into 1 global user, got %d", len(srv.state.Users))
+		t.Fatalf("expected 1 global user, got %d", len(srv.state.Users))
 	}
-	var migrated *protocol.UserSpec
-	for _, u := range srv.state.Users {
-		migrated = u
-	}
-	if len(migrated.InboundIDs) != 2 || migrated.Up != 150 || migrated.Down != 350 {
-		t.Fatalf("unexpected migrated user: %+v", migrated)
+	user := srv.state.Users["usr-alice"]
+	if user == nil || len(user.InboundIDs) != 2 || user.Up != 150 || user.Down != 350 {
+		t.Fatalf("unexpected imported user: %+v", user)
 	}
 
 	// Report 600 bytes on wk-1 (150+350+600 = 1100 >= 1000) -> global quota exceeded, bumps BOTH wk-1 and wk-2
@@ -1397,7 +1409,7 @@ func TestLegacyClientsAutoMigrateAndSharedQuota(t *testing.T) {
 	hbBody, _ := json.Marshal(protocol.WorkerHeartbeatRequest{
 		ID: "wk-1",
 		Traffic: &protocol.TrafficReport{
-			Users: map[string]protocol.TrafficCounter{migrated.Email: {Up: 200, Down: 400}},
+			Users: map[string]protocol.TrafficCounter{user.Email: {Up: 200, Down: 400}},
 		},
 	})
 	hbRec := httptest.NewRecorder()
@@ -1405,8 +1417,8 @@ func TestLegacyClientsAutoMigrateAndSharedQuota(t *testing.T) {
 	if hbRec.Code != http.StatusOK {
 		t.Fatalf("heartbeat failed: %d", hbRec.Code)
 	}
-	if migrated.Enable || !migrated.QuotaDisabled {
-		t.Fatalf("expected user auto-disabled by shared quota, got %+v", migrated)
+	if user.Enable || !user.QuotaDisabled {
+		t.Fatalf("expected user auto-disabled by shared quota, got %+v", user)
 	}
 	if srv.state.Versions["wk-2"] <= ver2Before {
 		t.Fatalf("expected wk-2 version bumped when shared user exceeded quota on wk-1")

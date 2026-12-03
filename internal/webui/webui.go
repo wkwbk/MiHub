@@ -84,19 +84,6 @@ func NewHandler(staticFS fs.FS, devProxyURL string) http.Handler {
 			return
 		}
 
-		// Legacy DB entries may still reference .png/.jpg/.jpeg under /icons/ after WebP migration.
-		if strings.HasPrefix(cleanPath, "/icons/") {
-			rawExt := path.Ext(relPath)
-			switch strings.ToLower(rawExt) {
-			case ".png", ".jpg", ".jpeg":
-				webpRel := strings.TrimSuffix(relPath, rawExt) + ".webp"
-				webpClean := strings.TrimSuffix(cleanPath, rawExt) + ".webp"
-				if serveFileIfExists(w, r, staticFS, webpRel, webpClean, &gzipCache) {
-					return
-				}
-			}
-		}
-
 		// Do not SPA-fallback missing files with extensions (e.g. /assets/missing.js or /favicon.ico).
 		if path.Ext(cleanPath) != "" {
 			http.NotFound(w, r)

@@ -56,7 +56,6 @@ const props = withDefaults(
     tagPrefixToggleOptions?: ToggleOption[];
     globalSettings?: ProfileGlobalSettings;
     profileTags?: string[];
-    originalCustomId?: string;
   }>(),
   {
     showAdvanced: false,
@@ -66,7 +65,6 @@ const props = withDefaults(
     tagPrefixToggleOptions: () => [],
     globalSettings: () => ({}),
     profileTags: () => [],
-    originalCustomId: '',
   },
 );
 
@@ -113,12 +111,9 @@ const showToast = (msg: string, type: ToastType = 'info') => toastStore?.showToa
 const customIdError = computed(() => {
   const currentAlias = normalizeProfileIdentifier(props.localProfile?.customId);
   if (!currentAlias) return '';
-  const origAlias = normalizeProfileIdentifier(props.originalCustomId);
-  const legacyExempt = Boolean(props.localProfile?.id && origAlias && origAlias === currentAlias);
   const check = validateSingleProfileAlias(currentAlias, {
     currentProfileId: props.localProfile?.id || '',
     profiles: dataStore?.profiles || [],
-    legacyExempt,
   });
   if (check.valid) return '';
   if (check.code === 'duplicate') return t('profiles.customIdExists', { id: check.alias });

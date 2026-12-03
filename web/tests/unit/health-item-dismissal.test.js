@@ -1,24 +1,19 @@
 /**
- * 忽略列表的纯函数层 + 旧数据迁移。
+ * 忽略列表的纯函数层。
  *
- * 这份列表现在随 `settings.dismissedHealthItems` 同步到服务端（跨设备生效），
+ * 这份列表随 `settings.dismissedHealthItems` 同步到服务端（跨设备生效），
  * 所以本模块**不再自己读写存储**，只负责「数组怎么算」。
  * 存储与同步在 DashboardView → useDataStore.saveSettings 那一层，
  * 相关接线由 tests/unit/dashboard-health-view.test.js 覆盖。
- *
- * 底部两个 legacy helper 是给老用户做一次性迁移用的，仍然走 local-preference。
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   addDismissedHealthItem,
-  clearLegacyDismissedHealthItemIds,
   filterDismissedHealthItems,
   isHealthItemDismissed,
-  LEGACY_DISMISSED_HEALTH_ITEMS_KEY,
   MAX_DISMISSED_HEALTH_ITEMS,
   normalizeDismissedHealthItemIds,
-  readLegacyDismissedHealthItemIds,
 } from '@/utils/health-item-dismissal.js';
 
 describe('health-item-dismissal（纯函数）', () => {
@@ -113,56 +108,5 @@ describe('health-item-dismissal（纯函数）', () => {
     expect(isHealthItemDismissed(ids, 'auto-token')).toBe(true);
     expect(filterDismissedHealthItems([{ id: 'auto-token' }], ids)).toEqual([]);
     vi.unstubAllGlobals();
-  });
-});
-
-describe('旧数据一次性迁移', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    localStorage.clear();
-  });
-
-  it('迁移用的 key 必须与历史一致，否则老用户的记录读不出来', () => {
-    expect(LEGACY_DISMISSED_HEALTH_ITEMS_KEY).toBe('mihub:dismissedHealthItems');
-  });
-
-  it('没有旧记录时返回空数组', () => {
-    expect(readLegacyDismissedHealthItemIds()).toEqual([]);
-  });
-
-  it('读出旧记录并规范化', () => {
-    localStorage.setItem(
-      LEGACY_DISMISSED_HEALTH_ITEMS_KEY,
-      JSON.stringify(['auto-token', 42, '', 'auto-token', 'low-traffic']),
-    );
-
-    expect(readLegacyDismissedHealthItemIds()).toEqual(['auto-token', 'low-traffic']);
-  });
-
-  it('旧记录损坏时退化为空数组而不是抛错', () => {
-    localStorage.setItem(LEGACY_DISMISSED_HEALTH_ITEMS_KEY, 'not-json{{');
-    expect(readLegacyDismissedHealthItemIds()).toEqual([]);
-
-    localStorage.setItem(LEGACY_DISMISSED_HEALTH_ITEMS_KEY, JSON.stringify({ a: 1 }));
-    expect(readLegacyDismissedHealthItemIds()).toEqual([]);
-  });
-
-  it('能清除旧记录', () => {
-    localStorage.setItem(LEGACY_DISMISSED_HEALTH_ITEMS_KEY, JSON.stringify(['auto-token']));
-
-    expect(clearLegacyDismissedHealthItemIds()).toBe(true);
-    expect(readLegacyDismissedHealthItemIds()).toEqual([]);
-  });
-
-  it('清除失败时返回 false，调用方据此保留旧键下次再试', () => {
-    vi.stubGlobal('localStorage', {
-      getItem: () => JSON.stringify(['auto-token']),
-      setItem: () => {},
-      removeItem: () => {
-        throw new Error('SecurityError');
-      },
-    });
-
-    expect(clearLegacyDismissedHealthItemIds()).toBe(false);
   });
 });

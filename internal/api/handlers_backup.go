@@ -28,7 +28,6 @@ func (rt *Router) handleBackupExport(w http.ResponseWriter, r *http.Request) {
 	}
 	payload, err := rt.backup.Export(r.Context(), backup.ExportOptions{
 		Scope:             trimmedStr(body, "scope"),
-		Format:            trimmedStr(body, "format"),
 		Trigger:           "local-export",
 		IncludeAgentState: &incAgent,
 	})
@@ -55,8 +54,6 @@ func (rt *Router) handleBackupRestore(w http.ResponseWriter, r *http.Request) {
 	var payload any = body
 	if p, exists := body["payload"]; exists && p != nil {
 		payload = p
-	} else if b, exists := body["backup"]; exists && b != nil {
-		payload = b
 	}
 	res, err := rt.backup.Restore(r.Context(), payload, backup.RestoreOptions{
 		Scope:  trimmedStr(body, "scope"),

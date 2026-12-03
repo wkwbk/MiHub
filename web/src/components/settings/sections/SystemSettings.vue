@@ -144,12 +144,13 @@ async function handleImportAgentStateFile(event: Event): Promise<void> {
   try {
     const parsed = JSON.parse(await file.text()) as Record<string, unknown>;
     const candidate =
-      parsed && typeof parsed === 'object' && parsed.state && typeof parsed.state === 'object'
+      parsed && typeof parsed === 'object' && parsed.state && typeof parsed.state === 'object' && !Array.isArray(parsed.state)
         ? (parsed.state as Record<string, unknown>)
-        : parsed;
+        : null;
     const workersMap = candidate?.workers;
     const inboundsMap = candidate?.inbounds;
     if (
+      !candidate ||
       (!workersMap || typeof workersMap !== 'object' || Array.isArray(workersMap)) &&
       (!inboundsMap || typeof inboundsMap !== 'object' || Array.isArray(inboundsMap))
     ) {

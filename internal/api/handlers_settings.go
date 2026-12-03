@@ -12,17 +12,6 @@ import (
 
 const webdavLastCheckedCacheKey = "mihub_webdav_backup_last_checked"
 
-var legacyTransformSettingsKeys = []string{
-	"transformConfigMode",
-	"transformConfig",
-	"ruleLevel",
-	"builtinTransform",
-	"builtinEnableUdp",
-	"builtinSkipCertVerify",
-	"subconverter",
-	"clashRuleLevel",
-}
-
 // DefaultSettings returns a fresh copy of the full MiHub default settings.
 func DefaultSettings() map[string]any {
 	return map[string]any{
@@ -184,11 +173,6 @@ func (rt *Router) redactSettings(ctx context.Context, settings map[string]any, s
 	for k, v := range settings {
 		cleaned[k] = v
 	}
-	delete(cleaned, "publicLinks")
-	delete(cleaned, "publicCores")
-	for _, k := range legacyTransformSettingsKeys {
-		delete(cleaned, k)
-	}
 
 	defShortLink := DefaultSettings()["shortLink"].(map[string]any)
 	rawSL, _ := cleaned["shortLink"].(map[string]any)
@@ -209,9 +193,8 @@ func (rt *Router) redactSettings(ctx context.Context, settings map[string]any, s
 	}
 
 	cleaned["shortLink"] = slOut
-	hasBotToken := strings.TrimSpace(strVal(cleaned, "botToken")) != "" || strings.TrimSpace(strVal(cleaned, "BotToken")) != ""
+	hasBotToken := strings.TrimSpace(strVal(cleaned, "botToken")) != ""
 	cleaned["botToken"] = ""
-	delete(cleaned, "BotToken")
 	cleaned["hasBotToken"] = hasBotToken
 	hasCronSecret := strings.TrimSpace(strVal(cleaned, "cronSecret")) != ""
 	cleaned["cronSecret"] = ""
@@ -631,11 +614,6 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	finalSettings := cloneMap(oldSettings)
 	for k, v := range incoming {
 		finalSettings[k] = v
-	}
-	delete(finalSettings, "publicLinks")
-	delete(finalSettings, "publicCores")
-	for _, k := range legacyTransformSettingsKeys {
-		delete(finalSettings, k)
 	}
 
 	if err := rt.settings.PutJSON(r.Context(), repo.SettingsKeyMain, finalSettings); err != nil {

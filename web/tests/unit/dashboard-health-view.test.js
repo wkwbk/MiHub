@@ -103,8 +103,7 @@ describe('DashboardView 待处理事项', () => {
     subscriptionsRef.value = [];
     pinia = createPinia();
     setActivePinia(pinia);
-    // 忽略列表已改为存在设置里，不再需要清 localStorage；
-    // 但一次性迁移会读旧键，所以要把它清干净，避免用例互相污染。
+    // 忽略列表已改为存在设置里，不再需要清 localStorage；保持用例环境隔离即可。
     localStorage.clear();
     patchMock.mockReset();
     patchMock.mockResolvedValue({ success: true });
@@ -458,53 +457,6 @@ describe('DashboardView 待处理事项', () => {
     await flushPromises();
 
     expect(patchMock).not.toHaveBeenCalled();
-  });
-
-  // --- 旧数据一次性迁移（老用户的忽略记录只在 localStorage 里） ---
-
-  it('migrates legacy localStorage dismissals into the synced settings', async () => {
-    subscriptionsRef.value = [buildSub({ id: 'failed', lastError: 'timeout' })];
-    // 用列表里真实存在的 id，否则迁移虽然成功但看不到效果
-    localStorage.setItem('mihub:dismissedHealthItems', JSON.stringify(['subscription-errors']));
-
-    const wrapper = mountDashboard();
-    await flushPromises();
-
-    expect(patchMock).toHaveBeenCalledWith(
-      '/api/settings',
-      { dismissedHealthItems: ['subscription-errors'] },
-      PREFERENCES_SAVE_OPTIONS,
-    );
-    expect(wrapper.vm.dismissedHealthItemsCount).toBe(1);
-    // 旧键要清掉，否则每次启动都会重复迁移
-    expect(localStorage.getItem('mihub:dismissedHealthItems')).toBeNull();
-  });
-
-  it('does not resurrect legacy dismissals once the server already has a list', async () => {
-    subscriptionsRef.value = [buildSub({ id: 'failed', lastError: 'timeout' })];
-    localStorage.setItem('mihub:dismissedHealthItems', JSON.stringify(['auto-token']));
-    useSettingsStore().setConfig({ dismissedHealthItems: ['low-traffic'] });
-
-    const wrapper = mountDashboard();
-    await flushPromises();
-
-    // 服务端那份为准：它更新、且汇总了所有设备。
-    // 否则会把用户在别的设备上「全部恢复」掉的项又塞回来。
-    expect(patchMock).not.toHaveBeenCalled();
-    expect(wrapper.vm.dismissedHealthItemIds).toEqual(['low-traffic']);
-    expect(localStorage.getItem('mihub:dismissedHealthItems')).toBeNull();
-  });
-
-  it('keeps the legacy record when the migration cannot be synced', async () => {
-    subscriptionsRef.value = [buildSub({ id: 'failed', lastError: 'timeout' })];
-    localStorage.setItem('mihub:dismissedHealthItems', JSON.stringify(['auto-token']));
-    patchMock.mockRejectedValueOnce(new Error('boom'));
-
-    mountDashboard();
-    await flushPromises();
-
-    // 写不进去就清掉等于把用户的记录丢了，所以留着下次启动再试。
-    expect(localStorage.getItem('mihub:dismissedHealthItems')).not.toBeNull();
   });
 
   it('renders the dismissal copy in English without leaking keys', async () => {

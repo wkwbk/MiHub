@@ -96,5 +96,3 @@ CREATE TABLE IF NOT EXISTS agent_netdiag_history (
 
 CREATE INDEX IF NOT EXISTS idx_agent_inbounds_worker_id ON agent_inbounds(worker_id);
 CREATE INDEX IF NOT EXISTS idx_agent_workers_last_seen ON agent_workers(last_seen);
-CREATE INDEX IF NOT EXISTS idx_agent_traffic_history_worker_id ON agent_traffic_history(worker_id);
-CREATE INDEX IF NOT EXISTS idx_agent_netdiag_history_worker_id ON agent_netdiag_history(worker_id);

@@ -63,8 +63,11 @@ CREATE TABLE IF NOT EXISTS error_reports (
 CREATE INDEX IF NOT EXISTS idx_subscriptions_updated_at ON subscriptions(updated_at);
 CREATE INDEX IF NOT EXISTS idx_nodes_updated_at ON nodes(updated_at);
 CREATE INDEX IF NOT EXISTS idx_profiles_custom_id ON profiles(custom_id);
+CREATE INDEX IF NOT EXISTS idx_profiles_custom_id_nocase ON profiles(custom_id COLLATE NOCASE);
 CREATE INDEX IF NOT EXISTS idx_profiles_link_id ON profiles(link_id);
+CREATE INDEX IF NOT EXISTS idx_profiles_link_id_nocase ON profiles(link_id COLLATE NOCASE);
 CREATE INDEX IF NOT EXISTS idx_profiles_updated_at ON profiles(updated_at);
+CREATE INDEX IF NOT EXISTS idx_guestbook_created_at ON guestbook(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_guestbook_updated_at ON guestbook(updated_at);
 CREATE INDEX IF NOT EXISTS idx_settings_updated_at ON settings(updated_at);
 CREATE INDEX IF NOT EXISTS idx_cache_expires_at ON cache(expires_at);

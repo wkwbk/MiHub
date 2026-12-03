@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, ref } from 'vue';
+import { computed, defineAsyncComponent, ref } from 'vue';
 import { FileText, Plus, Upload, Wrench, X } from '@lucide/vue';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { useBulkImportLogic } from '@/composables/useBulkImportLogic.js';
@@ -14,11 +14,9 @@ import { formatBytes } from '@/core/utils/format-utils.js';
 import StatCards from '@/components/dashboard/StatCards.vue';
 import {
   addDismissedHealthItem,
-  clearLegacyDismissedHealthItemIds,
   filterDismissedHealthItems,
   isHealthItemDismissed,
   normalizeDismissedHealthItemIds,
-  readLegacyDismissedHealthItemIds,
 } from '@/utils/health-item-dismissal.js';
 import { getDashboardHealthItems, resolveHealthItemCopy, shouldShowFullGuide } from '@/utils/dashboard-health.js';
 import { useToastStore } from '@/stores/useToastStore.js';
@@ -244,24 +242,6 @@ const restoreDismissedHealthItems = async () => {
     isUpdatingHealthDismissal.value = false;
   }
 };
-
-// 一次性迁移：旧版的忽略记录只存在本机 localStorage，不并进设置的话，
-// 升级后用户之前忽略过的项会全部复活。
-// 规则：只在服务端还没有这份列表时采用本机记录（bootstrap）；
-// 服务端已有数据就以服务端为准 —— 它更新、且汇总了所有设备，
-// 否则会把用户在别的设备上「全部恢复」掉的项又塞回来。
-// 无论走哪条分支都要清掉旧键，否则每次启动都会重复迁移。
-onMounted(async () => {
-  const legacy = readLegacyDismissedHealthItemIds();
-  if (legacy.length === 0) return;
-
-  if (dismissedHealthItemIds.value.length === 0) {
-    const persisted = await persistDismissedHealthItems(normalizeDismissedHealthItemIds(legacy));
-    // 写不进去就先留着旧键，下次启动再试（清了就等于把用户的记录丢了）
-    if (!persisted) return;
-  }
-  clearLegacyDismissedHealthItemIds();
-});
 
 const QRCodeModal = defineAsyncComponent(loadQRCodeModal);
 const showQRCodeModal = ref(false);

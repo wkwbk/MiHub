@@ -99,16 +99,6 @@ var dataScopeOmittedKeys = []string{
 	"defaultOperators",
 	"tokenAutoRotate",
 	"twoFactor",
-	"publicLinks",
-	"publicCores",
-	"transformConfigMode",
-	"transformConfig",
-	"ruleLevel",
-	"builtinTransform",
-	"builtinEnableUdp",
-	"builtinSkipCertVerify",
-	"subconverter",
-	"clashRuleLevel",
 }
 
 func (rt *Router) handleData(w http.ResponseWriter, r *http.Request) {
@@ -137,16 +127,6 @@ func (rt *Router) handleData(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	migratedProfiles := make([]map[string]any, 0)
-	for _, p := range profiles {
-		if _, changed := repo.EnsureProfileLinkID(p); changed {
-			migratedProfiles = append(migratedProfiles, p)
-		}
-	}
-	if len(migratedProfiles) > 0 {
-		_ = rt.data.PutManyProfiles(r.Context(), migratedProfiles)
-	}
-
 	enrichedResources := attachProtectiveCacheMeta(r.Context(), rt.cache, resources)
 	configOut := rt.redactSettings(r.Context(), settingsMain, "data")
 
@@ -167,15 +147,6 @@ func (rt *Router) handlePublicProfiles(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		rt.writeInternalFailMessage(w, "public.profiles.list", err, "读取公开订阅组失败")
 		return
-	}
-	migrated := make([]map[string]any, 0)
-	for _, p := range profiles {
-		if _, changed := repo.EnsureProfileLinkID(p); changed {
-			migrated = append(migrated, p)
-		}
-	}
-	if len(migrated) > 0 {
-		_ = rt.data.PutManyProfiles(r.Context(), migrated)
 	}
 
 	publicList := make([]map[string]any, 0)

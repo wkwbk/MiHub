@@ -224,16 +224,6 @@ watch(
       profileCopy.prefixSettings.manualNodePrefix = profileCopy.prefixSettings.manualNodePrefix ?? '';
       profileCopy.prefixSettings.prependTagName = profileCopy.prefixSettings.prependTagName ?? null;
 
-      if (Object.prototype.hasOwnProperty.call(profileCopy.prefixSettings, 'enableNodeEmoji')) {
-        delete profileCopy.prefixSettings.enableNodeEmoji;
-      }
-
-      delete profileCopy.transformConfigMode;
-      delete profileCopy.transformConfig;
-      delete profileCopy.ruleLevel;
-      delete profileCopy.builtinTransform;
-      delete profileCopy.subconverter;
-
       const rawMode = profileCopy.transformMode;
       profileCopy.transformMode =
         rawMode === 'smart' || rawMode === 'template' || rawMode === 'external' ? (rawMode as TransformMode) : null;
@@ -363,12 +353,6 @@ function buildPreparedProfile(): EditableProfile {
     delete profileToSave.fetchLimitMode;
   }
   Object.assign(profileToSave, normalizeProfilePortalSocksOverrides(profileToSave));
-
-  delete profileToSave.transformConfigMode;
-  delete profileToSave.transformConfig;
-  delete profileToSave.ruleLevel;
-  delete profileToSave.builtinTransform;
-  delete profileToSave.subconverter;
 
   const isValidMode =
     profileToSave.transformMode === 'smart' ||
@@ -563,7 +547,6 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
         <ProfileForm
           v-model:local-profile="localProfile"
           :global-settings="dataStore.settings"
-          :original-custom-id="props.profile?.customId || ''"
           :prefix-toggle-options="prefixToggleOptions"
           :profile-tags="allProfileTags"
           :show-advanced="showAdvanced"
