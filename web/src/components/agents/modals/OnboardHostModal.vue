@@ -26,7 +26,7 @@ const emit = defineEmits<{
 }>();
 
 const INSTALL_WORKER_SCRIPT_URL =
-  'https://raw.githubusercontent.com/wkwbk/MiHub/main/deploy/scripts/install-worker.sh';
+  'https://raw.githubusercontent.com/wkwbk/MiHub/main/deploy/scripts/mihub-worker.sh';
 
 const activeOutputTab = ref<'install' | 'args' | 'env'>('install');
 

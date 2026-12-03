@@ -14,6 +14,7 @@ cmd/desktop/mygo_windows_*.syso
 # Local runtime & SQLite databases
 data/
 certs/
+deploy/docker/master/caddy/
 *.db
 *.db-wal
 *.db-shm

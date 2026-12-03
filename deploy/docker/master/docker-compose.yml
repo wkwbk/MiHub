@@ -2,14 +2,14 @@ services:
   mihub-master:
     image: ghcr.io/wkwbk/mihub-master:latest
     build:
-      context: .
-      dockerfile: Dockerfile.master
+      context: ../../..
+      dockerfile: deploy/docker/master/Dockerfile
     container_name: mihub-master
     restart: unless-stopped
     ports:
       - "18080:18080"
     volumes:
-      - ./data/master:/data
+      - ./data:/data
       # 挂载宿主机自定义证书目录到容器内（建议只读），之后可在设置页或环境变量中填写 /certs/fullchain.pem 等路径
       # - /etc/letsencrypt/live/panel.example.com:/certs:ro
     environment:
@@ -31,7 +31,7 @@ services:
       # 可选：覆盖自动生成的 Worker 接入密钥
       # MIHUB_WORKER_TOKEN: ""
 
-  # 可选前置 Caddy 自动 HTTPS 反向代理：使用 `docker compose -f docker-compose.master.yml --profile caddy up -d` 启动
+  # 可选前置 Caddy 自动 HTTPS 反向代理：在当前目录使用 `docker compose --profile caddy up -d` 启动
   caddy:
     image: caddy:2-alpine
     container_name: mihub-caddy
@@ -46,5 +46,5 @@ services:
       - "443:443/udp"
     command: caddy reverse-proxy --from ${MIHUB_DOMAIN:-:80} --to mihub-master:18080
     volumes:
-      - ./data/caddy:/data
-      - ./data/caddy-config:/config
+      - ./caddy/data:/data
+      - ./caddy/config:/config

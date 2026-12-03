@@ -45,8 +45,8 @@ jobs:
 
       - name: Verify shell script syntax and ShellCheck
         run: |
-          bash -n deploy/scripts/install.sh
-          bash -n deploy/scripts/install-worker.sh
+          bash -n deploy/scripts/mihub.sh
+          bash -n deploy/scripts/mihub-worker.sh
           shellcheck -S warning deploy/scripts/*.sh
 
       - name: Verify worker dependency isolation and static cross-compilation

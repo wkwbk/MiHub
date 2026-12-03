@@ -26,8 +26,8 @@ MiHub 是一个面向个人与小团队的轻量级自托管代理订阅管理�
 ### 方式 A：Linux `systemd` 极简安全加固安装脚本
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/wkwbk/MiHub/main/deploy/scripts/install.sh -o install.sh
-sudo bash install.sh
+curl -fsSL https://raw.githubusercontent.com/wkwbk/MiHub/main/deploy/scripts/mihub.sh -o mihub.sh
+sudo bash mihub.sh
 ```
 
 脚本会强制校验 Release 二进制 SHA-256 摘要、创建低权限系统用户 `mihub` 与 `/var/lib/mihub`（`0700`）、自动执行 `mihub-master init` 一次性打印随机密码/隐身登录路径/Token，并安装全局管理命令 `mihub`（支持升级、配置/切换 Caddy HTTPS 反代、查看状态与登录路径、重置密码、重置路径、关闭 2FA、卸载）。
@@ -58,30 +58,35 @@ chmod +x mihub-master-linux-amd64
 
 ### 方式 C：Docker / Docker Compose 部署
 
-项目根目录提供 `Dockerfile.master`（`mihub-master`）、`Dockerfile.worker`（`mihub-worker` + Xray-core + sing-box）及 `docker-compose.master.yml` / `docker-compose.worker.yml`：
+仓库在 `deploy/docker/master/`（`Dockerfile`、`docker-compose.yml`、`entrypoint.sh`）与 `deploy/docker/worker/`（`Dockerfile` 含 Xray-core + sing-box、`docker-compose.yml`）提供了标准容器化部署模板：
 
 ```bash
-# 1. 启动 Master（默认监听 0.0.0.0:18080，数据持久化至 ./data/master）
-docker compose -f docker-compose.master.yml up -d --build
-docker compose -f docker-compose.master.yml logs -f mihub-master   # 查看首次 init 输出的随机密码与登录路径
+# 1. 启动 Master（默认监听 0.0.0.0:18080，数据持久化至 ./data）
+cd deploy/docker/master
+docker compose up -d --build
+docker compose logs -f mihub-master   # 查看首次 init 输出的随机密码与登录路径
+
+# 若仅单独下载 docker-compose.yml 使用 GHCR 预构建镜像部署，直接执行：
+# docker compose up -d
 
 # 2. 若需挂载宿主机自定义证书直出 HTTPS：
-#    在 docker-compose.master.yml 中挂载证书目录（例如 - /etc/letsencrypt/live/panel.example.com:/certs:ro），
+#    在 deploy/docker/master/docker-compose.yml 中挂载证书目录（例如 - /etc/letsencrypt/live/panel.example.com:/certs:ro），
 #    并在容器环境变量设置 MIHUB_TLS_CERT=/certs/fullchain.pem、MIHUB_TLS_KEY=/certs/privkey.pem，
 #    或启动后在面板「系统设置 -> 面板 HTTPS 与自定义证书」中填写容器内路径并点击「重启面板服务」。
 #    证书续签后 5 秒内自动热重载；若误配置导致无法启动，可设 MIHUB_DISABLE_TLS=true 应急回退纯 HTTP。
 
 # 3. 部署容器化 Worker（host 网络模式 + NET_ADMIN）
+cd deploy/docker/worker
 MIHUB_MASTER_URL=https://panel.example.com \
 MIHUB_WORKER_TOKEN=<WORKER_TOKEN> \
 MIHUB_PUBLIC_HOST=<VPS_IP_OR_DOMAIN> \
-docker compose -f docker-compose.worker.yml up -d --build
+docker compose up -d --build
 ```
 
 > **面板 HTTPS 与自定义证书（含 WebUI 重启）说明**：
 > - 若证书由 `MIHUB_TLS_CERT` / `MIHUB_TLS_KEY` 环境变量托管，WebUI 卡片为只读锁定状态，可点击「热重载证书」立即刷新磁盘新证书。
 > - 若未设置环境变量，可在 WebUI「系统设置 → 面板 HTTPS 与自定义证书」中启用开关并填写路径，点击「验证证书路径」校验 X.509 信息后保存；HTTP ↔ HTTPS 模式切换需点击「重启面板服务」触发进程内无缝重启（不退出容器、不重绑端口），仅更换 HTTPS 证书路径时会立即热重载无需重启。
-> - 使用 `systemd`（`deploy/scripts/install.sh`）安装时，也可通过 `mihub https --domain <域名> --tls-cert <证书路径> --tls-key <私钥路径>` 让 Caddy 使用指定证书文件；如需原生托管，注意 `mihub-master.service` 启用了 `ProtectHome=true` 且以 `mihub` 用户运行，建议将证书放在 `/etc/mihub/certs` 或 `/var/lib/mihub/certs`。
+> - 使用 `systemd`（`deploy/scripts/mihub.sh`）安装时，也可通过 `mihub https --domain <域名> --tls-cert <证书路径> --tls-key <私钥路径>` 让 Caddy 使用指定证书文件；如需原生托管，注意 `mihub-master.service` 启用了 `ProtectHome=true` 且以 `mihub` 用户运行，建议将证书放在 `/etc/mihub/certs` 或 `/var/lib/mihub/certs`。
 
 ---
 

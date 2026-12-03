@@ -5,6 +5,9 @@ build/
 release-dist/
 data/
 certs/
+deploy/docker/*/data/
+deploy/docker/*/certs/
+deploy/docker/*/caddy/
 docs/
 images/
 testdata/

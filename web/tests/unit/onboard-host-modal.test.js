@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import OnboardHostModal from '@/components/agents/modals/OnboardHostModal.vue';
 
 describe('OnboardHostModal', () => {
-  it('renders one-click install command aligned with install-worker.sh and auto-fills workerToken', async () => {
+  it('renders one-click install command aligned with mihub-worker.sh and auto-fills workerToken', async () => {
     const wrapper = mount(OnboardHostModal, {
       attachTo: document.body,
       props: {
@@ -22,7 +22,7 @@ describe('OnboardHostModal', () => {
 
     const pre = wrapper.get('pre').text();
     expect(pre).toContain(
-      'curl -fsSL https://raw.githubusercontent.com/wkwbk/MiHub/main/deploy/scripts/install-worker.sh | sudo bash -s --',
+      'curl -fsSL https://raw.githubusercontent.com/wkwbk/MiHub/main/deploy/scripts/mihub-worker.sh | sudo bash -s --',
     );
     expect(pre).toContain('--master "https://panel.example.com"');
     expect(pre).toContain('--token "deadbeef0123456789abcdef01234567"');

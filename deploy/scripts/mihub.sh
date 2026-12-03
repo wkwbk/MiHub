@@ -329,7 +329,7 @@ download_script_to() {
   local tmp_dir tmp_file
   tmp_dir="$(mktemp -d)"
   TMP_DIRS+=("$tmp_dir")
-  tmp_file="${tmp_dir}/install.sh"
+  tmp_file="${tmp_dir}/mihub.sh"
 
   local branches=()
   if [[ "$SCRIPT_BRANCH" == "main" ]]; then
@@ -340,7 +340,7 @@ download_script_to() {
 
   local b raw_url dl_ok="false"
   for b in "${branches[@]}"; do
-    raw_url="$(gh_url "https://raw.githubusercontent.com/${REPO}/${b}/deploy/scripts/install.sh")"
+    raw_url="$(gh_url "https://raw.githubusercontent.com/${REPO}/${b}/deploy/scripts/mihub.sh")"
     if curl -fsSL --retry 2 --connect-timeout 10 -o "$tmp_file" "$raw_url" 2>/dev/null; then
       if grep -q "MiHub Master / Worker Installer" "$tmp_file" 2>/dev/null && bash -n "$tmp_file" >/dev/null 2>&1; then
         SCRIPT_BRANCH="$b"

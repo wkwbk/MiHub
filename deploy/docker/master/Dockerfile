@@ -37,7 +37,7 @@ RUN apk add --no-cache ca-certificates tzdata && \
     chmod 0755 /data /certs
 
 COPY --from=go-builder /out/mihub-master /usr/local/bin/mihub-master
-COPY deploy/docker/entrypoint-master.sh /usr/local/bin/docker-entrypoint.sh
+COPY deploy/docker/master/entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod 0755 /usr/local/bin/mihub-master /usr/local/bin/docker-entrypoint.sh
 
 ENV MIHUB_LISTEN=0.0.0.0:18080 \

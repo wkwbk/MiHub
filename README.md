@@ -1,57 +1,55 @@
 # MiHub
 
-> 中文说明请见 [README-zh.md](README-zh.md)。
-
 <div align="center">
 
-**A self-hosted, single-binary subscription management panel and Agent Hub orchestrator built with Go (`CGO_ENABLED=0`) + embedded Vue 3 + SQLite WAL.**
+**基于纯 Go（`CGO_ENABLED=0`）+ 内嵌 Vue 3 + SQLite WAL 的自托管单二进制订阅管理面板与 Agent Hub 编排控制面。**
 
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Go](https://img.shields.io/badge/Go-1.27%2B-00ADD8.svg)](https://go.dev/)
 [![Vue 3](https://img.shields.io/badge/Vue-3.x-green.svg)](https://vuejs.org/)
 [![SQLite WAL](https://img.shields.io/badge/Storage-SQLite%20WAL-003B57.svg)](https://sqlite.org/)
 
-[Features](#features) • [Quick Start](#quick-start-vps-single-binary) • [Deployment](#deployment) • [Project Structure](#project-structure) • [Local Development](#local-development) • [Documentation](#documentation)
+[功能特性](#功能特性) • [快速开始](#快速开始vps-单二进制) • [部署配置](#部署配置) • [项目结构](#项目结构) • [本地开发](#本地开发) • [文档导航](#文档导航)
 
 </div>
 
 ---
 
-## Overview
+## 项目简介
 
-MiHub (`github.com/wkwbk/MiHub`) helps you manage upstream subscriptions and manual nodes, combine them into profiles, transform nodes through a visual operator chain, monitor Agent VPS workers, and serve client-ready subscription URLs — all from a **single zero-CGO Go binary (`mihub-master`)** with embedded Vue 3 static assets (`web/embed.go`) and local SQLite persistence (`mihub.db`).
+MiHub（`github.com/wkwbk/MiHub`）帮助你统一管理上游机场订阅与手动节点，自由组合成订阅组（Profiles），通过可视化算子管道清洗与重命名节点，集中管控分布在不同 VPS 上的 `mihub-worker` 节点代理，并面向多客户端输出即用型订阅配置——全部能力收敛于**单个零 CGO 的 Go 二进制文件（`mihub-master`）**，内置编译后的 Vue 3 静态前端（`web/embed.go`）与本地 SQLite WAL 持久化存储（`mihub.db`）。
 
-## Screenshots
+## 界面预览
 
 <div align="center">
 
-| Login | Dashboard |
-|------|-----------|
-| ![Login screen](images/1.png) | ![Dashboard](images/2.png) |
+| 现代布局 | 经典布局 |
+|------|------|
+| ![现代布局](images/1.png) | ![经典布局](images/2.png) |
 
 </div>
 
-## Features
+## 功能特性
 
-- **Single Binary Fullstack Delivery**: `mihub-master` embeds the compiled Vue 3 WebUI directly from `web/dist` via `web.DistFS`, serves all `/api/*`, `/cron/*`, and dynamic subscription routes, and runs background cron schedules in-process.
-- **SQLite WAL Persistence (`modernc.org/sqlite`)**: Dual writer/reader connection pools with `WAL`, `BEGIN IMMEDIATE` transactions, optimistic concurrency control (`config_version`), and online gzipped hot backups (`VACUUM INTO`).
-- **Subscription & Node Engine**: 1:1 Go conversion engine supporting Shadowsocks / SS2022, VMess, VLESS (incl. REALITY / XHTTP), Trojan, Hysteria1/2, TUIC, Snell, WireGuard, AnyTLS, Mieru, NaiveProxy, HTTPS, and SOCKS5.
-- **Multi-Client Outputs**: Generates Clash/Mihomo YAML, Sing-Box JSON, Surge, Loon, Quantumult X, Egern, Shadowrocket, V2rayN/V2rayNG, and Base64 outputs, plus an interactive operator chain (filter, regex rename, script/DSL, sort, smart dedup).
-- **Agent Hub & Workers**: Built-in control plane managing lightweight `mihub-worker` agents across multiple VPS nodes with atomic single-transaction node synchronization.
-- **Security & Operations**: Argon2id password hashing + env var fallback, HMAC-SHA256 HttpOnly sessions, TOTP 2FA, Turnstile support, SSRF-hardened upstream fetching, Telegram Bot webhook + notifications, WebDAV backup sync, and SQLite v1/v2 backup migration.
+- **单二进制全栈交付**：`mihub-master` 通过 `web.DistFS` 直接内嵌 `web/dist` 编译产物，统一托管所有 `/api/*`、`/cron/*`、动态订阅路由与 WebUI，并在进程内自动运行定时任务调度器。
+- **SQLite WAL 持久化（`modernc.org/sqlite`）**：采用单写池 + 并发只读池架构，配合 `WAL`、`BEGIN IMMEDIATE` 事务、乐观并发控制（`config_version`）以及在线 `VACUUM INTO` gzip 热备份。
+- **多协议订阅与节点引擎**：纯 Go 实现，支持 Shadowsocks / SS2022、VMess、VLESS（含 REALITY / XHTTP）、Trojan、Hysteria1/2、TUIC、Snell、WireGuard、AnyTLS、Mieru、NaiveProxy、HTTPS 与 SOCKS5。
+- **多客户端自适应输出**：原生生成 Clash / Mihomo YAML、Sing-Box JSON、Surge、Loon、Quantumult X、Egern、Shadowrocket、V2rayN/V2rayNG 与 Base64 输出，搭配可视化算子链（过滤、正则重命名、安全表达式 DSL、多级排序、智能去重）。
+- **Agent Hub 与受控 Worker**：内置控制面可跨多台 VPS 管理轻量无状态 `mihub-worker` 节点代理（Xray-core + sing-box 双引擎），并在单事务内原子同步节点至订阅库。
+- **安全与运维闭环**：Argon2id 密码哈希（支持环境变量兜底）、HMAC-SHA256 HttpOnly 会话、TOTP 2FA 双因素认证、Turnstile 人机校验、SSRF 防护抓取、Telegram Bot Webhook 与推送、WebDAV 自动备份以及 SQLite v1/v2 备份导入兼容。
 
-## Quick Start (VPS Single Binary)
+## 快速开始（VPS 单二进制）
 
-Use the hardened Linux `systemd` installer [`deploy/scripts/install.sh`](deploy/scripts/install.sh) (installs the `mihub` management CLI, verifies SHA-256 checksums, creates a least-privilege `mihub` user, runs `mihub-master init` once to generate random credentials & a stealth login path, and offers a 3-way Caddy HTTPS setup: **domain HTTPS**, **domainless public IP HTTPS** via Let's Encrypt `shortlived`, or **loopback-only**):
+推荐使用 [`deploy/scripts/mihub.sh`](deploy/scripts/mihub.sh) 提供的极简安全加固 Linux `systemd` 一键安装脚本（自动安装全局管理命令 `mihub`，强制 SHA-256 校验二进制，创建低权限 `mihub` 用户，通过 `mihub-master init` 一次性生成全随机密码与隐身登录路径，并提供 Caddy HTTPS 3 选 1 引导：**绑定域名自动 HTTPS**、**无域名公网 IP 证书（Let's Encrypt `shortlived`）** 或跳过保持纯本地回环）：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/wkwbk/MiHub/main/deploy/scripts/install.sh -o install.sh
-sudo bash install.sh
+curl -fsSL https://raw.githubusercontent.com/wkwbk/MiHub/main/deploy/scripts/mihub.sh -o mihub.sh
+sudo bash mihub.sh
 ```
 
-After installation, run `mihub` anytime to open the interactive menu (upgrade Master/Worker, configure or switch Domain / Public IP HTTPS reverse proxy via `mihub https`, inspect status & login path, view logs, reset password, reset login path, or emergency-disable 2FA). When using domainless public IP certificates (Caddy `v2.10+`, random high port `20000-50000` or `443`), keep `80/tcp` + the chosen HTTPS port open and preserve `/var/lib/caddy` for ~6.6-day automatic renewal.
+安装完成后随时运行 `mihub` 打开运维菜单（升级 Master/Worker、随时通过 `mihub https` / 菜单项配置或切换域名与公网 IP HTTPS 反代、查看服务状态与登录路径、查看实时日志、重置管理员密码、重置登录路径、紧急关闭 2FA 或卸载）。采用无域名公网 IP 证书时（需 Caddy `v2.10+`，默认随机高位端口 `20000-50000` 避开 443 冲突，或可选 `443`），请放行 `80/tcp` 与所选 HTTPS 端口，并**切勿删除 `/var/lib/caddy`**（证书有效期约 6.6 天自动续期）。
 
-Or run the binary directly from [GitHub Releases](https://github.com/wkwbk/MiHub/releases) (or build from source via `go run ./scripts/build.go -target master` / `make build-master`):
+如需手动运行，也可从 [GitHub Releases](https://github.com/wkwbk/MiHub/releases) 下载对应架构的 `mihub-master`（或源码构建 `go run ./scripts/build.go -target master`）：
 
 ```bash
 chmod +x mihub-master-linux-amd64
@@ -59,150 +57,153 @@ chmod +x mihub-master-linux-amd64
 ./mihub-master-linux-amd64 --listen 127.0.0.1:18080 --data-dir /var/lib/mihub
 ```
 
-Place Caddy, Nginx, Cloudflare Tunnel, or an SSH tunnel (`ssh -L 18080:127.0.0.1:18080 root@<VPS_IP>`) in front of `127.0.0.1:18080` for external HTTPS access. Ready-to-use templates live in [`deploy/`](deploy/).
+Master 默认仅监听 `127.0.0.1:18080`，建议前置 Caddy / Nginx、Cloudflare Tunnel 或 SSH 隧道（`ssh -L 18080:127.0.0.1:18080 root@<VPS_IP>`）暴露面板，相关模板位于 [`deploy/`](deploy/)。
 
-## Deployment
+## 部署配置
 
-### Docker Compose Deployment
+### Docker Compose 部署
 
-Multi-stage `Dockerfile.master` (`mihub-master`), `Dockerfile.worker` (`mihub-worker` + Xray-core + sing-box), and Compose templates (`docker-compose.master.yml` / `docker-compose.worker.yml`) are included:
+仓库在 `deploy/docker/master/`（`Dockerfile`、`docker-compose.yml`、`entrypoint.sh`）与 `deploy/docker/worker/`（`Dockerfile` 含 Xray-core + sing-box、`docker-compose.yml`）提供了多阶段构建与标准 Compose 模板：
 
 ```bash
-# Start Master (auto-runs `init` on first boot when ADMIN_PASSWORD is omitted; check logs for generated credentials)
-docker compose -f docker-compose.master.yml up -d --build
-docker compose -f docker-compose.master.yml logs -f mihub-master
+# 源码构建并启动 Master（首次启动未设置 ADMIN_PASSWORD 时自动执行 init 并将初始凭据打印至容器日志）
+cd deploy/docker/master
+docker compose up -d --build
+docker compose logs -f mihub-master
 
-# To serve HTTPS natively with custom certificates:
-# 1) Mount host certs read-only into the container (e.g. /etc/letsencrypt/live/panel.example.com:/certs:ro)
-# 2) Set MIHUB_TLS_CERT=/certs/fullchain.pem & MIHUB_TLS_KEY=/certs/privkey.pem, or configure paths in
-#    System Settings -> Panel HTTPS & custom certificates (supports 5s disk hot-reload and in-process restart).
-#    For emergency recovery back to HTTP, set MIHUB_DISABLE_TLS=true or run `mihub-master disable-tls`.
+# 若仅单独下载 docker-compose.yml 使用 GHCR 预构建镜像部署（默认持久化至 ./data）：
+# docker compose up -d
 
-# Optional bundled Caddy reverse proxy
-docker compose -f docker-compose.master.yml --profile caddy up -d
+# 如需挂载宿主机自定义 TLS 证书直出 HTTPS（或在后台「系统设置 -> 面板 HTTPS 与自定义证书」配置并重启生效）：
+# 1) 在 deploy/docker/master/docker-compose.yml 中挂载证书目录，例如：/etc/letsencrypt/live/panel.example.com:/certs:ro
+# 2) 设置 MIHUB_TLS_CERT=/certs/fullchain.pem、MIHUB_TLS_KEY=/certs/privkey.pem，或在 WebUI 中填写路径
+#    证书续签后 5 秒内自动热重载；若证书异常导致容器无法启动，可设 MIHUB_DISABLE_TLS=true 应急回退纯 HTTP。
+
+# 可选：启动配套 Caddy 自动 HTTPS 反代（在 deploy/docker/master 目录下执行）
+docker compose --profile caddy up -d
 ```
 
-Deploy a containerized Worker (`host` network + `NET_ADMIN`):
+部署容器化 Worker（`host` 网络模式 + `NET_ADMIN` 权限）：
 
 ```bash
+cd deploy/docker/worker
 MIHUB_MASTER_URL=https://panel.example.com \
 MIHUB_WORKER_TOKEN=<WORKER_TOKEN> \
 MIHUB_PUBLIC_HOST=<VPS_IP_OR_DOMAIN> \
-docker compose -f docker-compose.worker.yml up -d --build
+docker compose up -d --build
 ```
 
-### Key Environment Variables & Flags
+### 常用环境变量与命令行参数
 
-- `mihub-master init` / `ADMIN_PASSWORD`: Initialize randomized Argon2id credentials, stealth `customLoginPath`, subscription token, and worker token once with `mihub-master init` (or pass `ADMIN_PASSWORD` directly for Docker, CI, or local dev).
-- `COOKIE_SECRET`: Optional HMAC session signing secret (auto-generated and persisted to SQLite if omitted).
-- `MIHUB_LISTEN` / `--listen`: HTTP bind address (default `127.0.0.1:18080`).
-- `MIHUB_DATA_DIR` / `--data-dir`: Directory storing `mihub.db` and master state (default `./data/master`, systemd uses `/var/lib/mihub`).
-- `MIHUB_CERTS_DIR` / `--certs-dir`: Centralized ACME TLS certificate directory (default `<dataDir>/certs`).
-- `MIHUB_TLS_CERT` / `--tls-cert` & `MIHUB_TLS_KEY` / `--tls-key`: Optional PEM certificate and private key paths for native Panel HTTPS (supports 5-second automatic disk hot-reload; or configure paths in WebUI System Settings with graceful in-process listener restart).
-- `MIHUB_DISABLE_TLS` / `--disable-tls`: Force-disable native Panel TLS when set to `true` (or run `mihub-master disable-tls` / `mihub disable-tls` for emergency recovery).
-- `MIHUB_PUBLIC_URL`: Optional external HTTPS origin (domain or `https://<IP>:<port>`, auto-detected from request headers if omitted) used for onboarding commands and Telegram webhooks.
-- `MIHUB_WORKER_TOKEN` / `--worker-token`: Optional override for Worker authentication (auto-generated and persisted to SQLite when omitted).
-- `CRON_SECRET`: Optional Bearer/`?secret=` secret if invoking `/cron/*` externally (built-in in-process scheduler runs automatically).
-- `GITHUB_TOKEN`: Optional read-only GitHub token to raise rate limits for version checks and `/api/github/release`.
-- `CORS_ORIGINS`: Optional comma-separated allowed browser origins (same-origin reverse proxy works automatically).
-- `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`: Optional Cloudflare Turnstile verification keys on the login page (`customLoginPath` or `/login`) and guestbook.
-- `DISABLE_LOGIN_TURNSTILE` / `DISABLE_LOGIN_2FA`: Set to `true` for emergency bypass of Turnstile or TOTP 2FA on admin login.
-- `--allow-private-fetch` (`MIHUB_ALLOW_PRIVATE_FETCH=true`): local dev/E2E only; allows upstream fetch to loopback/private hosts. Keep `false` in production.
+- `mihub-master init` / `ADMIN_PASSWORD`：生产环境推荐使用 `mihub-master init` 一次性初始化 Argon2id 随机密码、隐身 `customLoginPath`、全局订阅 Token 与 Worker Token；Docker / CI / E2E 或开发测试也可直接设置 `ADMIN_PASSWORD`。
+- `COOKIE_SECRET`：可选的 HMAC 会话签名密钥（省略时自动生成并持久化至 SQLite `settings` 表）。
+- `MIHUB_LISTEN` / `--listen`：HTTP 监听地址（默认 `127.0.0.1:18080`）。
+- `MIHUB_DATA_DIR` / `--data-dir`：存放 `mihub.db` 与 Master 运行数据的目录（默认 `./data/master`，systemd 安装使用 `/var/lib/mihub`）。
+- `MIHUB_CERTS_DIR` / `--certs-dir`：集中式 ACME TLS 证书存储目录（默认 `<dataDir>/certs`）。
+- `MIHUB_TLS_CERT` / `--tls-cert` 与 `MIHUB_TLS_KEY` / `--tls-key`：可选的面板原生 HTTPS 证书与私钥 PEM 文件路径（支持文件变更 5 秒自动热重载；也可留空并在 WebUI「系统设置」中配置并通过进程内平滑重启切换 HTTP / HTTPS）。
+- `MIHUB_DISABLE_TLS` / `--disable-tls`：设为 `true` 时强制禁用面板原生 TLS（也可执行 `mihub-master disable-tls` 或 `mihub disable-tls` 应急恢复纯 HTTP）。
+- `MIHUB_PUBLIC_URL`：可选的对外公开 HTTPS 访问入口（域名或 `https://<公网IP>:<端口>`，省略时自动根据请求头推导），用于生成主机接入命令与 Telegram Webhook 回调地址。
+- `MIHUB_WORKER_TOKEN` / `--worker-token`：可选的 Worker 接入认证 Token 覆盖（未传时自动从 SQLite 读取或生成并持久化）。
+- `CRON_SECRET`：可选的外部触发 `/cron/*` 的 Bearer / `?secret=` 鉴权密钥（默认已由进程内调度器自动执行）。
+- `GITHUB_TOKEN`：可选的只读 GitHub Token，用于提升版本检查与 `/api/github/release` 的 API 速率上限。
+- `CORS_ORIGINS`：可选的以逗号分隔的允许跨域浏览器 Origin 白名单（同源反代部署无需填写）。
+- `TURNSTILE_SITE_KEY`、`TURNSTILE_SECRET_KEY`：可选的登录页（隐身 `customLoginPath` 或 `/login`）与留言板 Cloudflare Turnstile 人机校验密钥。
+- `DISABLE_LOGIN_TURNSTILE` / `DISABLE_LOGIN_2FA`：设为 `true` 时分别可紧急跳过后台登录 Turnstile 验证或 TOTP 2FA 验证。
+- `--allow-private-fetch`（`MIHUB_ALLOW_PRIVATE_FETCH=true`）：仅用于本地开发与 E2E 测试，允许抓取回环/私网地址上游；生产环境务必保持 `false`。
 
-## Project Structure
+## 项目结构
 
 ```text
 ├── cmd/
-│   ├── desktop/         # Cross-platform MyGo WebView desktop client (mihub-desktop)
-│   ├── master/          # Single-binary fullstack server entrypoint (mihub-master)
-│   └── worker/          # Ultra-lightweight headless VPS agent (mihub-worker)
+│   ├── desktop/         # 基于 MyGo 的跨平台桌面客户端入口 (mihub-desktop)
+│   ├── master/          # 单二进制全栈服务入口 (mihub-master)
+│   └── worker/          # 极致轻量的无状态 VPS 节点代理 (mihub-worker)
 ├── internal/
-│   ├── agent/           # Agent Hub control plane, Xray/sing-box config & worker helpers
-│   ├── api/             # HTTP middleware, /api/*, /api/ext/v1/*, /cron/*, subscription routes
-│   ├── app/             # Application lifecycle wiring (Start / Shutdown)
-│   ├── auth/            # Password hashing, Cookie/Bearer auth, TOTP 2FA, rate limiting
-│   ├── backup/          # JSON v1/v2 backup export/restore & WebDAV sync
-│   ├── config/          # Environment & flag configuration
-│   ├── core/            # NodeIR, 18+ protocol parsers/serializers, operators, DSL
-│   ├── cron/            # In-process scheduler
-│   ├── db/              # modernc.org/sqlite WAL dual pools & embedded SQL migrations
-│   ├── netutil/         # SSRF-safe HTTP & TCPing helpers
-│   ├── repo/            # SQLite repositories & in-memory caches
-│   ├── subscription/    # 7-client generators, INI/YAML templates & Safe-DNS
-│   └── webui/           # Static handler & SPA fallback importing web.DistFS
-├── web/                 # Self-contained Vue 3 + Vite 8 + Tailwind CSS 4 frontend
-│   ├── embed.go         # //go:embed all:dist exporting web.DistFS
-│   ├── dist/            # Production build output (placeholder index.html tracked in Git)
-│   ├── src/             # Vue components, stores, services, i18n
-│   └── tests/           # Vitest unit tests & Playwright E2E suite
-├── deploy/              # systemd units, Caddy/Nginx examples, and Linux install scripts
+│   ├── agent/           # Agent Hub 控制面、Xray/sing-box 配置生成与 Worker 协同
+│   ├── api/             # HTTP 中间件、/api/*、/api/ext/v1/*、/cron/* 与订阅路由
+│   ├── app/             # 应用生命周期组装（Start / Shutdown）
+│   ├── auth/            # 密码哈希、Cookie/Bearer 鉴权、TOTP 2FA 与限流
+│   ├── backup/          # JSON v1/v2 备份导入导出、SQLite 热备与 WebDAV 同步
+│   ├── config/          # 环境变量与命令行参数解析
+│   ├── core/            # NodeIR、18+ 协议解析与序列化、算子链与安全 DSL
+│   ├── cron/            # 进程内定时任务调度器
+│   ├── db/              # modernc.org/sqlite WAL 双连接池与内嵌 SQL 迁移
+│   ├── netutil/         # SSRF 安全抓取与 TCPing 探测工具
+│   ├── repo/            # SQLite 数据仓储与内存缓存
+│   ├── subscription/    # 7 客户端生成器、INI/YAML 模板引擎与 Safe-DNS
+│   └── webui/           # 导入 web.DistFS 的静态资源服务与 SPA 兜底
+├── web/                 # 独立的 Vue 3 + Vite 8 + Tailwind CSS 4 前端工作区
+│   ├── embed.go         # //go:embed all:dist 导出 web.DistFS
+│   ├── dist/            # 生产构建输出目录（Git 跟踪占位 index.html）
+│   ├── src/             # Vue 组件、Pinia Store、Query 服务与 i18n
+│   └── tests/           # Vitest 单元测试与 Playwright E2E 测试套件
+├── deploy/              # Docker、systemd 服务单元、Caddy/Nginx 模板与 Linux 安装脚本
 ├── scripts/
-│   └── build.go         # Pure-Go cross-platform build tool (outputs to bin/)
-├── testdata/golden/     # Golden regression fixtures for Go core & subscription tests
-├── Makefile             # Common dev, build, test, vet, e2e, and clean targets
-└── go.mod               # Go module: github.com/wkwbk/MiHub
+│   └── build.go         # 纯 Go 跨平台构建工具（产物输出至 bin/）
+├── testdata/golden/     # Go 核心引擎与订阅转换的黄金回归测试夹具
+├── Makefile             # 常用开发、构建、测试、静态检查与 E2E 目标
+└── go.mod               # Go 模块：github.com/wkwbk/MiHub
 ```
 
-## Local Development
+## 本地开发
 
-Run Go Master backend and Vite dev server with hot-reload side-by-side (`web/vite.config.js` proxies `/api`, `/cron`, and subscription routes to `http://127.0.0.1:18080`):
+同时启动 Go Master 后端与 Vite 热更新开发服务器（`web/vite.config.js` 会自动将 `/api`、`/cron` 与订阅路径代理至 `http://127.0.0.1:18080`）：
 
 ```bash
-# Terminal 1: Go Master API + SQLite
+# 终端 1：Go Master API + SQLite
 ADMIN_PASSWORD=dev-password go run ./cmd/master
 
-# Terminal 2: Vite Frontend HMR
+# 终端 2：Vite 前端 HMR
 cd web
 pnpm install
 pnpm dev
 ```
 
-Useful commands (from repo root):
+常用仓库根目录命令：
 
 ```bash
-go run ./scripts/build.go -target master   # Build embedded mihub-master into ./bin/
-go run ./scripts/build.go -target all      # Build embedded mihub-master + mihub-worker into ./bin/
-go run ./scripts/build.go -target desktop  # Build embedded mihub-desktop into ./bin/
-go vet ./...                               # Static check Go codebase
-go test -count=1 ./...                     # Run all Go unit and Golden Fixture tests
-make e2e                                   # Build Go master and run Playwright E2E suite
+go run ./scripts/build.go -target master   # 构建内嵌前端的 mihub-master 到 ./bin/
+go run ./scripts/build.go -target all      # 构建 mihub-master + mihub-worker 到 ./bin/
+go run ./scripts/build.go -target desktop  # 构建内嵌前端的 mihub-desktop 到 ./bin/
+go vet ./...                               # Go 代码库静态检查
+go test -count=1 ./...                     # 运行全部 Go 单元测试与黄金夹具回归测试
+make e2e                                   # 构建 Go Master 并执行 Playwright E2E 套件
 ```
 
-### Desktop Client (MyGo)
+### 桌面客户端（MyGo）
 
-`cmd/desktop` wraps `internal/app` and the embedded Vue 3 WebUI (`web/embed.go`) with native system WebView (`WebView2` / `WKWebView` / `WebKitGTK`) and system tray integration without requiring Bun.
+`cmd/desktop` 基于纯 Go 模式的 MyGo 封装 `internal/app` 与内嵌 Vue 3 前端（`web/embed.go`），通过系统原生 WebView（Windows WebView2 / macOS WKWebView / Linux WebKitGTK）与系统托盘运行，无需引入 Bun。
 
 ```bash
-# Run locally (uses embedded web/dist; set MIHUB_DEV_PROXY_URL=http://127.0.0.1:5173 for Vite HMR)
+# 本地启动（使用内嵌 web/dist；配合 Vite 热更新可设置 MIHUB_DEV_PROXY_URL=http://127.0.0.1:5173）
 make dev-desktop
 
-# Build standalone desktop binary into ./bin/mihub-desktop(.exe)
+# 构建独立桌面端二进制到 ./bin/mihub-desktop(.exe)
 make build-desktop
 
-# Cross-platform MyGo desktop packaging (build web/dist first!)
+# 使用 MyGo CLI 进行跨平台桌面打包（需先构建 web/dist！）
 pnpm --dir web build
 go tool mygo build -platform windows/amd64 ./cmd/desktop
-# Other targets: darwin/universal, linux/amd64, linux/arm64
+# 支持的目标平台示例：darwin/universal, linux/amd64, linux/arm64
 ```
 
-Frontend commands (from `web/`):
+前端目录（`web/`）常用命令：
 
 ```bash
 cd web
-pnpm typecheck                             # Run tsc and vue-tsc
-pnpm lint                                  # Run oxlint
-pnpm test                                  # Run frontend Vitest suite
-pnpm build                                 # Build frontend bundle to web/dist/
-pnpm test:e2e                              # Run Playwright E2E tests
+pnpm typecheck                             # 运行 tsc 与 vue-tsc 类型检查
+pnpm lint                                  # 运行 oxlint 静态检查
+pnpm test                                  # 运行前端 Vitest 单元测试
+pnpm build                                 # 构建生产包至 web/dist/
+pnpm test:e2e                              # 运行 Playwright E2E 测试
 ```
 
-## Documentation
+## 文档导航
 
-- [Architecture Overview](docs/architecture/overview.md)
-- [Quick Start & Deployment Guide](docs/guide/getting-started.md)
-- [Deployment Templates & Scripts](deploy/README.md)
-- [Chinese README](README-zh.md)
+- [整体架构与核心机制](docs/architecture/overview.md)
+- [快速开始与部署指南](docs/guide/getting-started.md)
+- [部署脚本与反向代理模板](deploy/README.md)
 
-## License
+## 开源协议
 
-MIT License. See [LICENSE](LICENSE).
+基于 MIT License 开源，详见 [LICENSE](LICENSE)。
