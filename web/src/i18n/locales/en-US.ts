@@ -1248,6 +1248,9 @@ export default {
     webdavScopeDataAndSettings: 'Data + settings',
     webdavScopeDataAndSettingsDesc:
       'Includes settings-page configuration. WebDAV configuration itself is not backed up.',
+    webdavIncludeSettings: 'Include system settings',
+    webdavIncludeSettingsDesc:
+      'Core data (subscriptions, manual nodes, custom profiles, and rule templates) is always backed up. Enable to also include settings-page configuration (WebDAV config itself is excluded).',
     webdavIncludeAgentState: 'Include Agent Hub state',
     webdavIncludeAgentStateDesc:
       'Automatically export hosts, inbounds, global users, host overrides, outbounds, and balancers during backup and import them on restore.',

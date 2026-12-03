@@ -20,7 +20,6 @@ import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group/index.js';
 import SettingCard from '@/components/settings/SettingCard.vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
@@ -277,53 +276,35 @@ const copyCronHint = async (): Promise<void> => {
             </h4>
             <SettingHelpTip :content="t('settings.webdavSecurityHint')" tone="warning" />
           </div>
-          <RadioGroup
-            :model-value="webdavConfig.backupScope"
-            class="grid grid-cols-1 md:grid-cols-2 gap-3"
-            @update:model-value="(val) => updateWebdav({ backupScope: val as 'dataOnly' | 'dataAndSettings' })"
-          >
-            <div
-              :class="
-                webdavConfig.backupScope === 'dataOnly'
-                  ? 'border-line-strong bg-inset'
-                  : 'border-line bg-inset/40 hover:border-line-strong'
-              "
-              class="flex items-center justify-between gap-2 rounded-md border px-3.5 py-2.5 text-sm text-fg transition-colors"
-            >
-              <label class="flex flex-1 min-w-0 items-center gap-2.5 cursor-pointer" for="webdav-scope-dataOnly">
-                <RadioGroupItem id="webdav-scope-dataOnly" value="dataOnly" />
-                <span class="text-sm font-medium text-fg">{{ t('settings.webdavScopeDataOnly') }}</span>
-              </label>
-              <SettingHelpTip :content="t('settings.webdavScopeDataOnlyDesc')" align="end" />
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div class="setting-switch-card">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="text-xs font-medium text-fg">
+                  {{ t('settings.webdavIncludeSettings') }}
+                </span>
+                <SettingHelpTip :content="t('settings.webdavIncludeSettingsDesc')" />
+              </div>
+              <Switch
+                :aria-label="t('settings.webdavIncludeSettings')"
+                :model-value="webdavConfig.backupScope === 'dataAndSettings'"
+                class="shrink-0"
+                @update:model-value="updateWebdav({ backupScope: $event ? 'dataAndSettings' : 'dataOnly' })"
+              />
             </div>
-            <div
-              :class="
-                webdavConfig.backupScope === 'dataAndSettings'
-                  ? 'border-line-strong bg-inset'
-                  : 'border-line bg-inset/40 hover:border-line-strong'
-              "
-              class="flex items-center justify-between gap-2 rounded-md border px-3.5 py-2.5 text-sm text-fg transition-colors"
-            >
-              <label class="flex flex-1 min-w-0 items-center gap-2.5 cursor-pointer" for="webdav-scope-dataAndSettings">
-                <RadioGroupItem id="webdav-scope-dataAndSettings" value="dataAndSettings" />
-                <span class="text-sm font-medium text-fg">{{ t('settings.webdavScopeDataAndSettings') }}</span>
-              </label>
-              <SettingHelpTip :content="t('settings.webdavScopeDataAndSettingsDesc')" align="end" />
+            <div class="setting-switch-card">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="text-xs font-medium text-fg">
+                  {{ t('settings.webdavIncludeAgentState') }}
+                </span>
+                <SettingHelpTip :content="t('settings.webdavIncludeAgentStateDesc')" />
+              </div>
+              <Switch
+                :aria-label="t('settings.webdavIncludeAgentState')"
+                :model-value="Boolean(webdavConfig.includeAgentState)"
+                class="shrink-0"
+                @update:model-value="updateWebdav({ includeAgentState: Boolean($event) })"
+              />
             </div>
-          </RadioGroup>
-          <div class="setting-switch-card">
-            <div class="flex items-center gap-1.5 min-w-0">
-              <span class="text-xs font-medium text-fg">
-                {{ t('settings.webdavIncludeAgentState') }}
-              </span>
-              <SettingHelpTip :content="t('settings.webdavIncludeAgentStateDesc')" />
-            </div>
-            <Switch
-              :aria-label="t('settings.webdavIncludeAgentState')"
-              :model-value="Boolean(webdavConfig.includeAgentState)"
-              class="shrink-0"
-              @update:model-value="updateWebdav({ includeAgentState: Boolean($event) })"
-            />
           </div>
         </div>
 

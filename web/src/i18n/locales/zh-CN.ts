@@ -1233,6 +1233,9 @@ export default {
     webdavScopeDataOnlyDesc: '机场订阅、手动节点、自定义订阅组、自定义规则模板。',
     webdavScopeDataAndSettings: '数据 + 设置',
     webdavScopeDataAndSettingsDesc: '包含设置页配置；WebDAV 配置本身不会被备份。',
+    webdavIncludeSettings: '同步备份系统设置',
+    webdavIncludeSettingsDesc:
+      '默认始终备份核心数据（机场订阅、手动节点、自定义订阅组、自定义规则模板）；开启后同时包含设置页配置（WebDAV 配置本身不会被备份）。',
     webdavIncludeAgentState: '同步备份 Agent Hub 状态',
     webdavIncludeAgentStateDesc: '备份时自动导出主机、入站、全局用户、端点覆写、出站与负载均衡配置；恢复时自动同步回写。',
     webdavRequestAutoBackup: '自动备份策略',

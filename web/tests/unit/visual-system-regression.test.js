@@ -19,7 +19,7 @@ describe('MiHub visual system regression', () => {
     expect(css).toContain('--fg-subtle: #737373');
     expect(css).toContain('--line: rgba(255, 255, 255, 0.11)');
     expect(css).toContain('font-family: var(--font-body)');
-    expect(css).toMatch(/font-feature-settings:\s*['"]cv01['"],\s*['"]ss03['"]/);
+    expect(css).not.toMatch(/font-feature-settings:\s*['"]cv01['"],\s*['"]ss03['"]/);
     expect(css).toContain('scroll-behavior: auto');
     expect(css).not.toMatch(/html\s*\{[^}]*scroll-behavior:\s*smooth/s);
     expect(css).not.toContain('COSMIC GLASS DESIGN SYSTEM');

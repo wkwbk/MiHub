@@ -252,7 +252,6 @@
 
     html {
         font-family: var(--font-body);
-        font-feature-settings: 'cv01', 'ss03';
 
         scroll-behavior: auto;
         -webkit-font-smoothing: antialiased;
@@ -279,7 +278,6 @@
     h5,
     h6 {
         font-family: var(--font-display);
-        font-feature-settings: 'cv01', 'ss03';
         letter-spacing: -0.025em;
         font-weight: 590;
     }

@@ -138,6 +138,30 @@ describe('WebdavBackupSettings governance & TanStack Query integration', () => {
     expect(wrapper.props('settings').webdavBackup.lastBackupStatus).toBe('success');
   });
 
+  it('toggles include system settings and include Agent Hub state independently', async () => {
+    const { wrapper } = mountWebdav({ backupScope: 'dataOnly', includeAgentState: false });
+    const includeSettingsSwitch = wrapper.find(`button[aria-label="${i18n.t('settings.webdavIncludeSettings')}"]`);
+    const includeAgentSwitch = wrapper.find(`button[aria-label="${i18n.t('settings.webdavIncludeAgentState')}"]`);
+
+    expect(includeSettingsSwitch.exists()).toBe(true);
+    expect(includeAgentSwitch.exists()).toBe(true);
+
+    await includeSettingsSwitch.trigger('click');
+    await flushPromises();
+    expect(wrapper.props('settings').webdavBackup.backupScope).toBe('dataAndSettings');
+    expect(wrapper.props('settings').webdavBackup.includeAgentState).toBe(false);
+
+    await includeAgentSwitch.trigger('click');
+    await flushPromises();
+    expect(wrapper.props('settings').webdavBackup.backupScope).toBe('dataAndSettings');
+    expect(wrapper.props('settings').webdavBackup.includeAgentState).toBe(true);
+
+    await includeSettingsSwitch.trigger('click');
+    await flushPromises();
+    expect(wrapper.props('settings').webdavBackup.backupScope).toBe('dataOnly');
+    expect(wrapper.props('settings').webdavBackup.includeAgentState).toBe(true);
+  });
+
   it('uses pickAndReadJsonFile, clears cached app data & queries, and restores local backup', async () => {
     sessionStorage.setItem('mihub_data_cache', JSON.stringify({ data: { resources: [{ id: 'old' }] } }));
     pickAndReadJsonFile.mockResolvedValueOnce({
