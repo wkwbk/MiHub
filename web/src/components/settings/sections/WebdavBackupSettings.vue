@@ -237,10 +237,15 @@ const deleteRemoteFile = async (file: WebdavRemoteFile): Promise<void> => {
 };
 
 const copyCronHint = async (): Promise<void> => {
-  const secret = props.settings?.cronSecret;
+  const secret = props.settings?.cronSecret?.trim();
+  const hasSecret = Boolean(
+    (props.settings?.hasCronSecret && !props.settings?.clearCronSecret) || props.settings?.hasEnvCronSecret,
+  );
   const text = secret
     ? `${window.location.origin}/cron/backup?target=webdav&secret=${encodeURIComponent(secret)}`
-    : `${window.location.origin}/cron/backup?target=webdav`;
+    : hasSecret
+      ? `${window.location.origin}/cron/backup?target=webdav&secret=<YOUR_CRON_SECRET>`
+      : `${window.location.origin}/cron/backup?target=webdav`;
   const copied = await copyTextToClipboard(text);
   showToast(copied ? t('settings.webdavCronCopied') : t('settings.webdavCronCopyFailed'), copied ? 'success' : 'error');
 };

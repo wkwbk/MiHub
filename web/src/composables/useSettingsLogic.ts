@@ -102,6 +102,10 @@ function normalizeSettingsObject(source: Partial<AppSettingsConfig> = {}): AppSe
   };
   merged.notifications = normalizeNotificationsConfig(source.notifications);
   merged.telegramPushConfig = normalizeTelegramPushConfig(source.telegramPushConfig);
+  merged.cronSecret = typeof merged.cronSecret === 'string' ? merged.cronSecret : '';
+  merged.hasCronSecret = Boolean(merged.hasCronSecret);
+  merged.hasEnvCronSecret = Boolean(merged.hasEnvCronSecret);
+  merged.clearCronSecret = Boolean(source.clearCronSecret);
   merged.subPortalMode =
     merged.subPortalMode === 'redirect' || merged.subPortalMode === 'raw' ? merged.subPortalMode : 'portal';
   merged.subPortalRedirectUrl = typeof merged.subPortalRedirectUrl === 'string' ? merged.subPortalRedirectUrl : '';

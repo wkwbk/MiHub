@@ -246,10 +246,15 @@ const deleteRemoteFile = async (file: R2RemoteFile): Promise<void> => {
 };
 
 const copyCronHint = async (): Promise<void> => {
-  const secret = props.settings?.cronSecret;
+  const secret = props.settings?.cronSecret?.trim();
+  const hasSecret = Boolean(
+    (props.settings?.hasCronSecret && !props.settings?.clearCronSecret) || props.settings?.hasEnvCronSecret,
+  );
   const text = secret
     ? `${window.location.origin}/cron/backup?target=r2&secret=${encodeURIComponent(secret)}`
-    : `${window.location.origin}/cron/backup?target=r2`;
+    : hasSecret
+      ? `${window.location.origin}/cron/backup?target=r2&secret=<YOUR_CRON_SECRET>`
+      : `${window.location.origin}/cron/backup?target=r2`;
   const copied = await copyTextToClipboard(text);
   showToast(copied ? t('settings.r2CronCopied') : t('settings.r2CronCopyFailed'), copied ? 'success' : 'error');
 };

@@ -3,6 +3,9 @@ import { DEFAULT_SHARED_SETTINGS } from '@/core/domain/default-settings.js';
 
 export const DEFAULT_SETTINGS = {
   ...DEFAULT_SHARED_SETTINGS,
+  hasCronSecret: false,
+  hasEnvCronSecret: false,
+  clearCronSecret: false,
   customVisualRules: {
     ...DEFAULT_SHARED_SETTINGS.customVisualRules,
     customRules: [],

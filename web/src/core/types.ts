@@ -618,6 +618,9 @@ export interface SettingsConfig {
   tokenAutoRotate?: TokenAutoRotateConfig;
   defaultLocale?: string;
   cronSecret?: string;
+  hasCronSecret?: boolean;
+  hasEnvCronSecret?: boolean;
+  clearCronSecret?: boolean;
   customLoginPath?: string;
   transformMode?: TransformMode;
   smartPreset?: SmartPreset;
