@@ -2,8 +2,8 @@
 import { computed } from 'vue';
 import ShortLinkCard from '@/components/settings/sections/ServiceSettings/ShortLinkCard.vue';
 import TurnstileCard from '@/components/settings/sections/ServiceSettings/TurnstileCard.vue';
-import TelegramCard from '@/components/settings/sections/ServiceSettings/TelegramCard.vue';
-import AgentNotifyCard from '@/components/settings/sections/ServiceSettings/AgentNotifyCard.vue';
+import NotificationChannelsCard from '@/components/settings/sections/ServiceSettings/NotificationChannelsCard.vue';
+import TelegramBotCard from '@/components/settings/sections/ServiceSettings/TelegramBotCard.vue';
 import AgentCloudflareCard from '@/components/settings/sections/ServiceSettings/AgentCloudflareCard.vue';
 import CronCard from '@/components/settings/sections/ServiceSettings/CronCard.vue';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
@@ -32,8 +32,8 @@ const settingsModel = computed<AppSettingsConfig>({
   <div class="space-y-4">
     <ShortLinkCard v-model:settings="settingsModel" />
     <TurnstileCard v-model:settings="settingsModel" />
-    <TelegramCard v-model:settings="settingsModel" />
-    <AgentNotifyCard />
+    <NotificationChannelsCard v-model:settings="settingsModel" />
+    <TelegramBotCard v-model:settings="settingsModel" />
     <AgentCloudflareCard :highlighted-focus-id="highlightedFocusId" />
     <CronCard v-model:settings="settingsModel" />
   </div>

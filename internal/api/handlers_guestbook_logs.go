@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"html"
 	"net/http"
 	"strings"
 	"sync"
@@ -147,15 +148,11 @@ func (rt *Router) handlePublicGuestbook(w http.ResponseWriter, r *http.Request) 
 			rt.writeInternalFailMessage(w, "guestbook.public_submit", err, "提交留言失败")
 			return
 		}
-		if rt.notifySender != nil {
-			botTok := trimmedStr(settingsMain, "botToken")
-			chatID := trimmedStr(settingsMain, "chatId")
-			if botTok != "" && chatID != "" {
-				go func(nick, bodyText string) {
-					_ = rt.notifySender(context.Background(), botTok, chatID, "<b>💬 收到新的留言板消息</b>\n昵称: "+nick+"\n内容: "+bodyText)
-				}(nickname, content)
-			}
-		}
+		go func(cfg map[string]any, nick, bodyText string) {
+			htmlMsg := "<b>💬 收到新的留言板消息</b>\n昵称: " + html.EscapeString(nick) + "\n内容: " + html.EscapeString(bodyText)
+			plainMsg := "昵称: " + nick + "\n内容: " + bodyText
+			_ = rt.DispatchPanelNotification(context.Background(), cfg, "guestbook", "收到新的留言板消息", htmlMsg, plainMsg)
+		}(settingsMain, nickname, content)
 		msg := "留言提交成功"
 		if !isVisible {
 			msg = "留言提交成功，等待管理员审核"

@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"io/fs"
 	"log"
 	"net/http"
@@ -56,7 +55,6 @@ type Router struct {
 	errLimiter                *errorReportLimiter
 	previewLimiter            *publicPreviewRateLimiter
 	releaseLimiter            *publicPreviewRateLimiter
-	notifySender             func(ctx context.Context, botToken, chatID, htmlText string) bool
 	probe                    *probeService
 	allowPrivateFetchForTest bool
 	testHTTPTransport        http.RoundTripper
@@ -98,9 +96,6 @@ func NewRouter(opts RouterOptions) *Router {
 		previewLimiter: newPublicPreviewRateLimiter(),
 		releaseLimiter: newPublicPreviewRateLimiterWithLimit(60),
 		probe:          newProbeService(opts.Cache),
-	}
-	rt.notifySender = func(ctx context.Context, botToken, chatID, htmlText string) bool {
-		return rt.sendTelegramHTML(ctx, botToken, chatID, htmlText).Ok
 	}
 
 	mux := http.NewServeMux()

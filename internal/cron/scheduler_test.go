@@ -157,7 +157,7 @@ func TestRunSubscriptionsAndStartStop(t *testing.T) {
 			rotateCalled.Add(1)
 			return map[string]any{"success": true, "data": map[string]any{"rotated": true}}, http.StatusOK
 		},
-		func(ctx context.Context, botToken, chatID, htmlText string) bool {
+		func(ctx context.Context, settingsMain map[string]any, eventType, title, htmlBody, plainBody string) bool {
 			notifyCalled.Add(1)
 			return true
 		},
@@ -168,11 +168,20 @@ func TestRunSubscriptionsAndStartStop(t *testing.T) {
 	}))
 	defer upSrv.Close()
 
-	// Configure settings with due tokenAutoRotate + notification creds.
+	// Configure settings with due tokenAutoRotate + unified notification config.
 	oldRotated := time.Now().Add(-72 * time.Hour).UTC().Format(time.RFC3339)
 	if err := settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
-		"botToken": "123:abc",
-		"chatId":   "999",
+		"notifications": map[string]any{
+			"telegram": map[string]any{
+				"enabled":  true,
+				"botToken": "123:abc",
+				"chatId":   "999",
+			},
+			"panelEvents": map[string]any{
+				"enabled":          true,
+				"subscriptionSync": true,
+			},
+		},
 		"tokenAutoRotate": map[string]any{
 			"enabled":       true,
 			"intervalDays":  2,

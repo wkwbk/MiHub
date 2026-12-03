@@ -652,9 +652,13 @@ export async function restoreLocalBackup(payload: unknown, scope: string): Promi
   return await api.post<BackupRestoreResponse | null>(API_ENDPOINTS.BACKUP_RESTORE, { payload, scope });
 }
 
-export async function testTelegramNotification(payload: {
+export async function testNotificationChannel(payload: {
+  channel?: 'telegram' | 'webhook' | 'all';
   botToken?: string;
   chatId?: string;
+  webhookUrl?: string;
+  webhookSecret?: string;
+  skipSavedSecret?: boolean;
 }): Promise<TelegramActionApiResponse> {
   try {
     return await api.post<TelegramActionApiResponse>(API_ENDPOINTS.TEST_NOTIFICATION, payload);
@@ -671,7 +675,8 @@ export async function testTelegramNotification(payload: {
 }
 
 export async function setupTelegramPushBot(payload: {
-  botToken: string;
+  useSharedBot?: boolean;
+  botToken?: string;
   webhookSecret: string;
 }): Promise<TelegramActionApiResponse> {
   try {

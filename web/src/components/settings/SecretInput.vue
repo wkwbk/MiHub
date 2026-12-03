@@ -12,6 +12,7 @@ withDefaults(
     placeholder?: string;
     hint?: string;
     ariaLabel?: string;
+    inputId?: string;
   }>(),
   {
     modelValue: '',
@@ -19,6 +20,7 @@ withDefaults(
     placeholder: '',
     hint: '',
     ariaLabel: '',
+    inputId: undefined,
   },
 );
 
@@ -32,12 +34,16 @@ const visible = ref(false);
 
 <template>
   <div>
-    <div v-if="label || hint" class="flex items-center gap-1 mb-1.5">
-      <label v-if="label" class="block text-xs font-medium text-fg-muted">{{ label }}</label>
-      <SettingHelpTip v-if="hint" :content="hint" />
+    <div v-if="label || hint || $slots.labelAction" class="flex items-center justify-between gap-2 mb-1.5">
+      <div class="flex items-center gap-1 min-w-0">
+        <label v-if="label" :for="inputId" class="block text-xs font-medium text-fg-muted">{{ label }}</label>
+        <SettingHelpTip v-if="hint" :content="hint" />
+      </div>
+      <slot name="labelAction" />
     </div>
     <div class="relative">
       <Input
+        :id="inputId"
         :aria-label="ariaLabel || label || undefined"
         :model-value="modelValue"
         :placeholder="placeholder"

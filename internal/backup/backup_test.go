@@ -493,14 +493,14 @@ func TestWebdavUploadListPruneAndDownload(t *testing.T) {
 
 	sanitized := backup.SanitizeSettings(map[string]any{
 		"fileName":           "KeepMe",
-		"botToken":           "123:secret-bot",
 		"cronSecret":         "cron-sec",
+		"notifications":      map[string]any{"telegram": map[string]any{"botToken": "123:secret"}},
 		"telegramPushConfig": map[string]any{"botToken": "tg-sec"},
 		"turnstile":          map[string]any{"secretKey": "ts-sec"},
 		"shortLink":          map[string]any{"apiToken": "sl-sec"},
 		"externalApi":        map[string]any{"tokens": []any{map[string]any{"token": "ext-sec"}}},
 	})
-	for _, secretKey := range []string{"botToken", "cronSecret", "telegramPushConfig", "turnstile", "shortLink", "externalApi"} {
+	for _, secretKey := range []string{"cronSecret", "notifications", "telegramPushConfig", "turnstile", "shortLink", "externalApi"} {
 		if _, exists := sanitized[secretKey]; exists {
 			t.Fatalf("expected SanitizeSettings to strip %q", secretKey)
 		}

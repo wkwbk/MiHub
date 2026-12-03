@@ -9,7 +9,6 @@ import NetDiagModal from '@/components/agents/modals/NetDiagModal.vue';
 import WorkerLogsModal from '@/components/agents/modals/WorkerLogsModal.vue';
 import MasterOpsModals from '@/components/agents/modals/MasterOpsModals.vue';
 import AgentCloudflareCard from '@/components/settings/sections/ServiceSettings/AgentCloudflareCard.vue';
-import AgentNotifyCard from '@/components/settings/sections/ServiceSettings/AgentNotifyCard.vue';
 import TwoFactorSettingsCard from '@/components/settings/sections/TwoFactorSettingsCard.vue';
 import RuleTemplateManager from '@/components/settings/sections/ServiceSettings/RuleTemplateManager.vue';
 import TransformSelector from '@/components/forms/TransformSelector.vue';
@@ -202,14 +201,12 @@ describe('Async initial load no-flash guards', () => {
     expect(body.text()).toContain('当前域名下暂无 A / AAAA / CNAME / TXT 记录');
   });
 
-  it('AgentCloudflareCard, AgentNotifyCard, and TwoFactorSettingsCard show loading placeholders while initial status is pending', async () => {
+  it('AgentCloudflareCard and TwoFactorSettingsCard show loading placeholders while initial status is pending', async () => {
     const cfDeferred = createDeferred();
-    const notifyDeferred = createDeferred();
     const twoFactorDeferred = createDeferred();
 
     mockRequest.mockImplementation((url) => {
       if (url === '/api/agent/cloudflare/config') return cfDeferred.promise;
-      if (url === '/api/agent/notify/config') return notifyDeferred.promise;
       if (url === '/api/auth/2fa/status') return twoFactorDeferred.promise;
       return Promise.resolve({ success: true });
     });
@@ -223,15 +220,6 @@ describe('Async initial load no-flash guards', () => {
     await flushPromises();
     expect(cfWrapper.find('[data-testid="agent-cloudflare-loading"]').exists()).toBe(false);
     expect(cfWrapper.text()).toContain('凭据已就绪');
-
-    const { wrapper: notifyWrapper } = mountWithPlugins(AgentNotifyCard);
-    expect(notifyWrapper.find('[data-testid="agent-notify-loading"]').exists()).toBe(true);
-    expect(notifyWrapper.find('[data-testid="agent-notify-enable-switch"]').exists()).toBe(false);
-
-    notifyDeferred.resolve({ success: true, config: { enabled: true } });
-    await flushPromises();
-    expect(notifyWrapper.find('[data-testid="agent-notify-loading"]').exists()).toBe(false);
-    expect(notifyWrapper.find('[data-testid="agent-notify-enable-switch"]').exists()).toBe(true);
 
     const { wrapper: tfaWrapper } = mountWithPlugins(TwoFactorSettingsCard);
     expect(tfaWrapper.find('[data-testid="two-factor-loading"]').exists()).toBe(true);

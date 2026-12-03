@@ -27,10 +27,17 @@ func DefaultSettings() map[string]any {
 			"intervalDays":  2,
 			"lastRotatedAt": nil,
 		},
-		"defaultLocale":  "zh-CN",
-		"cronSecret":     "",
-		"botToken":       "",
-		"chatId":         "",
+		"defaultLocale": "zh-CN",
+		"cronSecret":    "",
+		"notifications": defaultNotificationsMap(),
+		"telegramPushConfig": map[string]any{
+			"enabled":        false,
+			"useSharedBot":   true,
+			"botToken":       "",
+			"webhookSecret":  "",
+			"allowedUserIds": []any{},
+			"allowAllUsers":  false,
+		},
 		"transformMode":  "smart",
 		"smartPreset":    "balanced",
 		"enableRelay":    false,
@@ -60,8 +67,6 @@ func DefaultSettings() map[string]any {
 		},
 		"enableAccessLog":          false,
 		"accessLogPersistenceMode": "light",
-		"notifyThresholdDays":      3,
-		"notifyThresholdPercent":   90,
 		"enableTrafficNode":        false,
 		"enablePublicPage":         true,
 		"allowBrowserSubAccess":    true,
@@ -217,9 +222,8 @@ func (rt *Router) redactSettings(ctx context.Context, settings map[string]any, s
 	}
 
 	cleaned["shortLink"] = slOut
-	hasBotToken := strings.TrimSpace(strVal(cleaned, "botToken")) != ""
-	cleaned["botToken"] = ""
-	cleaned["hasBotToken"] = hasBotToken
+	resolvedNotif := resolveNotificationSettings(settings)
+	cleaned["notifications"] = resolvedNotif.toMap(true)
 	hasCronSecret := strings.TrimSpace(strVal(cleaned, "cronSecret")) != ""
 	cleaned["cronSecret"] = ""
 	cleaned["hasCronSecret"] = hasCronSecret
@@ -288,16 +292,27 @@ func (rt *Router) redactSettings(ctx context.Context, settings map[string]any, s
 		cleaned["r2Backup"] = r2Out
 	}
 
-	if rawTG, ok := cleaned["telegramPushConfig"].(map[string]any); ok && rawTG != nil {
-		tgOut := cloneMap(rawTG)
-		hasTGBot := strings.TrimSpace(strVal(tgOut, "botToken")) != ""
-		hasTGSecret := strings.TrimSpace(strVal(tgOut, "webhookSecret")) != ""
-		tgOut["botToken"] = ""
-		tgOut["webhookSecret"] = ""
-		tgOut["hasBotToken"] = hasTGBot
-		tgOut["hasWebhookSecret"] = hasTGSecret
-		cleaned["telegramPushConfig"] = tgOut
+	defTG, _ := DefaultSettings()["telegramPushConfig"].(map[string]any)
+	rawTG, _ := settings["telegramPushConfig"].(map[string]any)
+	tgOut := cloneMap(defTG)
+	for k, v := range rawTG {
+		tgOut[k] = v
 	}
+	rawTGBot := strings.TrimSpace(strVal(tgOut, "botToken"))
+	rawTGSecret := strings.TrimSpace(strVal(tgOut, "webhookSecret"))
+	if rawTG == nil || rawTG["useSharedBot"] == nil {
+		tgOut["useSharedBot"] = true
+	} else {
+		tgOut["useSharedBot"] = toBoolFlag(rawTG["useSharedBot"])
+	}
+	tgOut["enabled"] = toBoolFlag(tgOut["enabled"])
+	tgOut["botToken"] = ""
+	tgOut["webhookSecret"] = ""
+	tgOut["hasBotToken"] = rawTGBot != ""
+	tgOut["hasWebhookSecret"] = rawTGSecret != ""
+	delete(tgOut, "clearBotToken")
+	delete(tgOut, "clearWebhookSecret")
+	cleaned["telegramPushConfig"] = tgOut
 
 	if rt.auth != nil {
 		cfg := auth.ExtractTwoFactorConfig(settings)
@@ -422,7 +437,7 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	}
 
 	incoming := cloneMap(body)
-	for _, roKey := range []string{"hasBotToken", "hasCronSecret", "hasEnvCronSecret", "twoFactor"} {
+	for _, roKey := range []string{"hasCronSecret", "hasEnvCronSecret", "twoFactor"} {
 		delete(incoming, roKey)
 	}
 
@@ -526,12 +541,60 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 			"hideFooter":       rawPP != nil && toBoolFlag(rawPP["hideFooter"]),
 		}
 	}
-	if _, exists := incoming["botToken"]; exists {
-		tok := strings.TrimSpace(strVal(incoming, "botToken"))
-		if tok == "" {
-			tok = strings.TrimSpace(strVal(oldSettings, "botToken"))
+	preferencesOnly := r.Header.Get("X-MiHub-Save-Scope") == "preferences"
+	oldNotif := resolveNotificationSettings(oldSettings)
+	shouldSyncAgentNotify := false
+
+	if rawNotif, hasIncomingNotif := incoming["notifications"].(map[string]any); hasIncomingNotif && rawNotif != nil {
+		nextNotif := oldNotif
+		if rawTG, ok := rawNotif["telegram"].(map[string]any); ok && rawTG != nil {
+			nextNotif.Telegram.Enabled = parseBoolOrDefault(rawTG, "enabled", nextNotif.Telegram.Enabled)
+			if rawTG["chatId"] != nil {
+				nextNotif.Telegram.ChatID = anyIDToString(rawTG["chatId"])
+			}
+			if toBoolFlag(rawTG["clearBotToken"]) {
+				nextNotif.Telegram.BotToken = ""
+			} else if tok := trimmedStr(rawTG, "botToken"); tok != "" {
+				nextNotif.Telegram.BotToken = tok
+			} else {
+				nextNotif.Telegram.BotToken = oldNotif.Telegram.BotToken
+			}
 		}
-		incoming["botToken"] = tok
+		if rawWH, ok := rawNotif["webhook"].(map[string]any); ok && rawWH != nil {
+			nextNotif.Webhook.Enabled = parseBoolOrDefault(rawWH, "enabled", nextNotif.Webhook.Enabled)
+			if rawWH["url"] != nil {
+				nextNotif.Webhook.URL = trimmedStr(rawWH, "url")
+			}
+			if toBoolFlag(rawWH["clearSecret"]) {
+				nextNotif.Webhook.Secret = ""
+			} else if sec := trimmedStr(rawWH, "secret"); sec != "" {
+				nextNotif.Webhook.Secret = sec
+			} else {
+				nextNotif.Webhook.Secret = oldNotif.Webhook.Secret
+			}
+		}
+		if rawPE, ok := rawNotif["panelEvents"].(map[string]any); ok && rawPE != nil {
+			nextNotif.PanelEvents.Enabled = parseBoolOrDefault(rawPE, "enabled", nextNotif.PanelEvents.Enabled)
+			nextNotif.PanelEvents.SubscriptionSync = parseBoolOrDefault(rawPE, "subscriptionSync", nextNotif.PanelEvents.SubscriptionSync)
+			nextNotif.PanelEvents.TokenRotate = parseBoolOrDefault(rawPE, "tokenRotate", nextNotif.PanelEvents.TokenRotate)
+			nextNotif.PanelEvents.Guestbook = parseBoolOrDefault(rawPE, "guestbook", nextNotif.PanelEvents.Guestbook)
+			nextNotif.PanelEvents.SettingsUpdate = parseBoolOrDefault(rawPE, "settingsUpdate", nextNotif.PanelEvents.SettingsUpdate)
+		}
+		if rawAA, ok := rawNotif["agentAlerts"].(map[string]any); ok && rawAA != nil {
+			nextNotif.AgentAlerts.Enabled = parseBoolOrDefault(rawAA, "enabled", nextNotif.AgentAlerts.Enabled)
+			if rawAA["telegramChatIdOverride"] != nil {
+				nextNotif.AgentAlerts.TelegramChatIDOverride = anyIDToString(rawAA["telegramChatIdOverride"])
+			}
+			if rawEv, ok := rawAA["events"].(map[string]any); ok && rawEv != nil {
+				nextNotif.AgentAlerts.Events.WorkerOffline = parseBoolOrDefault(rawEv, "workerOffline", nextNotif.AgentAlerts.Events.WorkerOffline)
+				nextNotif.AgentAlerts.Events.CoreError = parseBoolOrDefault(rawEv, "coreError", nextNotif.AgentAlerts.Events.CoreError)
+				nextNotif.AgentAlerts.Events.CertExpiring = parseBoolOrDefault(rawEv, "certExpiring", nextNotif.AgentAlerts.Events.CertExpiring)
+				nextNotif.AgentAlerts.Events.QuotaWarning = parseBoolOrDefault(rawEv, "quotaWarning", nextNotif.AgentAlerts.Events.QuotaWarning)
+				nextNotif.AgentAlerts.Events.MaxIPAlert = parseBoolOrDefault(rawEv, "maxIpAlert", nextNotif.AgentAlerts.Events.MaxIPAlert)
+			}
+		}
+		incoming["notifications"] = nextNotif.toMap(false)
+		shouldSyncAgentNotify = true
 	}
 	if _, exists := incoming["cronSecret"]; exists {
 		cs := strings.TrimSpace(strVal(incoming, "cronSecret"))
@@ -588,11 +651,26 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		tgClean := cloneMap(rawTG)
 		delete(tgClean, "hasBotToken")
 		delete(tgClean, "hasWebhookSecret")
-		if strings.TrimSpace(strVal(tgClean, "botToken")) == "" {
+		if toBoolFlag(tgClean["clearBotToken"]) {
+			tgClean["botToken"] = ""
+		} else if strings.TrimSpace(strVal(tgClean, "botToken")) == "" {
 			tgClean["botToken"] = strings.TrimSpace(strVal(oldTG, "botToken"))
 		}
-		if strings.TrimSpace(strVal(tgClean, "webhookSecret")) == "" {
+		if toBoolFlag(tgClean["clearWebhookSecret"]) {
+			tgClean["webhookSecret"] = ""
+		} else if strings.TrimSpace(strVal(tgClean, "webhookSecret")) == "" {
 			tgClean["webhookSecret"] = strings.TrimSpace(strVal(oldTG, "webhookSecret"))
+		}
+		delete(tgClean, "clearBotToken")
+		delete(tgClean, "clearWebhookSecret")
+		tgClean["enabled"] = toBoolFlag(tgClean["enabled"])
+		switch {
+		case rawTG["useSharedBot"] != nil:
+			tgClean["useSharedBot"] = toBoolFlag(rawTG["useSharedBot"])
+		case oldTG != nil && oldTG["useSharedBot"] != nil:
+			tgClean["useSharedBot"] = toBoolFlag(oldTG["useSharedBot"])
+		default:
+			tgClean["useSharedBot"] = true
 		}
 		incoming["telegramPushConfig"] = tgClean
 	}
@@ -679,8 +757,14 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	preferencesOnly := r.Header.Get("X-MiHub-Save-Scope") == "preferences"
 	if !preferencesOnly {
+		if shouldSyncAgentNotify && rt.master != nil {
+			syncedNotif := resolveNotificationSettings(finalSettings)
+			if err := rt.master.SyncNotifyConfig(syncedNotif.toAgentNotifyConfig()); err != nil {
+				rt.writeInternalFailMessage(w, "settings.save.sync_agent_notify", err, "同步 Agent 告警配置失败")
+				return
+			}
+		}
 		invalidateNodeCaches(r.Context(), rt.cache, rt.data)
 		rt.notifySettingsUpdatedAsync(r, oldSettings, finalSettings)
 	}
@@ -721,6 +805,10 @@ func (rt *Router) handleSettingsReset(w http.ResponseWriter, r *http.Request) {
 			rt.writeInternalFailMessage(w, "settings.reset.preserve_2fa", err, "保存两步验证配置失败")
 			return
 		}
+	}
+
+	if rt.master != nil {
+		_ = rt.master.SyncNotifyConfig(DefaultNotificationSettings().toAgentNotifyConfig())
 	}
 
 	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
@@ -818,15 +906,9 @@ func (rt *Router) RotateSubscriptionToken(ctx context.Context, baseOrigin string
 		}
 	}
 
-	notified := false
-	if rt.notifySender != nil {
-		botTok := trimmedStr(settingsMain, "botToken")
-		chatID := trimmedStr(settingsMain, "chatId")
-		if botTok != "" && chatID != "" {
-			msg := fmt.Sprintf("<b>🔑 MiHub 订阅 Token 已轮换</b>\n来源: <code>%s</code>\n新订阅地址: <code>%s</code>", source, subURL)
-			notified = rt.notifySender(ctx, botTok, chatID, msg)
-		}
-	}
+	htmlMsg := fmt.Sprintf("<b>🔑 MiHub 订阅 Token 已轮换</b>\n来源: <code>%s</code>\n新订阅地址: <code>%s</code>", source, subURL)
+	plainMsg := fmt.Sprintf("来源: %s\n新订阅地址: %s", source, subURL)
+	notified := rt.DispatchPanelNotification(ctx, settingsMain, "token_rotate", "MiHub 订阅 Token 已轮换", htmlMsg, plainMsg)
 
 	return map[string]any{
 		"success": true,
@@ -849,15 +931,14 @@ func (rt *Router) RotateSubscriptionToken(ctx context.Context, baseOrigin string
 }
 
 func (rt *Router) notifySettingsUpdatedAsync(_ *http.Request, _ map[string]any, finalSettings map[string]any) {
-	if rt.notifySender == nil {
-		return
-	}
-	botTok := trimmedStr(finalSettings, "botToken")
-	chatID := trimmedStr(finalSettings, "chatId")
-	if botTok == "" || chatID == "" {
-		return
-	}
 	go func() {
-		_ = rt.notifySender(context.Background(), botTok, chatID, "<b>⚙️ MiHub 设置更新</b>\n系统设置已保存并生效。")
+		_ = rt.DispatchPanelNotification(
+			context.Background(),
+			finalSettings,
+			"settings_update",
+			"MiHub 设置更新",
+			"<b>⚙️ MiHub 设置更新</b>\n系统设置已保存并生效。",
+			"系统设置已保存并生效。",
+		)
 	}()
 }

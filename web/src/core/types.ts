@@ -496,14 +496,62 @@ export interface TurnstileConfig {
   [key: string]: unknown;
 }
 
+export interface NotificationTelegramConfig {
+  enabled: boolean;
+  botToken: string;
+  chatId: string;
+  hasBotToken?: boolean;
+  clearBotToken?: boolean;
+}
+
+export interface NotificationWebhookConfig {
+  enabled: boolean;
+  url: string;
+  secret: string;
+  hasSecret?: boolean;
+  clearSecret?: boolean;
+}
+
+export interface PanelNotifyEventsConfig {
+  enabled: boolean;
+  subscriptionSync: boolean;
+  tokenRotate: boolean;
+  guestbook: boolean;
+  settingsUpdate: boolean;
+}
+
+export interface AgentAlertEventsConfig {
+  workerOffline: boolean;
+  coreError: boolean;
+  certExpiring: boolean;
+  quotaWarning: boolean;
+  maxIpAlert: boolean;
+}
+
+export interface AgentAlertsNotifyConfig {
+  enabled: boolean;
+  telegramChatIdOverride: string;
+  events: AgentAlertEventsConfig;
+}
+
+export interface NotificationsConfig {
+  telegram: NotificationTelegramConfig;
+  webhook: NotificationWebhookConfig;
+  panelEvents: PanelNotifyEventsConfig;
+  agentAlerts: AgentAlertsNotifyConfig;
+}
+
 export interface TelegramPushConfig {
   enabled: boolean;
+  useSharedBot: boolean;
   botToken: string;
   webhookSecret: string;
   allowedUserIds: string[];
   allowAllUsers: boolean;
   hasBotToken?: boolean;
   hasWebhookSecret?: boolean;
+  clearBotToken?: boolean;
+  clearWebhookSecret?: boolean;
   [key: string]: unknown;
 }
 
@@ -568,9 +616,6 @@ export interface SettingsConfig {
   tokenAutoRotate?: TokenAutoRotateConfig;
   defaultLocale?: string;
   cronSecret?: string;
-  botToken?: string;
-  hasBotToken?: boolean;
-  chatId?: string;
   customLoginPath?: string;
   transformMode?: TransformMode;
   smartPreset?: SmartPreset;
@@ -583,8 +628,6 @@ export interface SettingsConfig {
   enableAccessLog?: boolean;
   accessLogPersistenceMode?: string;
   mergeExpireStrategy?: 'max' | 'min';
-  notifyThresholdDays?: number;
-  notifyThresholdPercent?: number;
   enableTrafficNode?: boolean;
   enableFlagEmoji?: boolean;
   enablePublicPage?: boolean;
@@ -620,6 +663,7 @@ export interface SettingsConfig {
   externalBackend?: ExternalBackendConfig;
   shortLink?: ShortLinkConfig;
   turnstile?: TurnstileConfig;
+  notifications?: NotificationsConfig;
   telegramPushConfig?: TelegramPushConfig;
   customDnsOverride?: string;
   dnsMode?: 'clean' | 'polluted';

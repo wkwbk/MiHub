@@ -95,8 +95,13 @@ func TestBatch4TelegramNotificationSetupAndWebhook(t *testing.T) {
 
 	// Enable TG without secret -> 503.
 	resp, _ = doReqWithHeaders(t, http.MethodPost, base+"/api/settings", adminH, map[string]any{
-		"botToken": "bot-tok-1",
-		"chatId":   "10001",
+		"notifications": map[string]any{
+			"telegram": map[string]any{
+				"enabled":  true,
+				"botToken": "bot-tok-1",
+				"chatId":   "10001",
+			},
+		},
 		"telegramPushConfig": map[string]any{
 			"enabled": true,
 		},
@@ -111,10 +116,16 @@ func TestBatch4TelegramNotificationSetupAndWebhook(t *testing.T) {
 
 	// Save full TG config including webhookSecret + allowedUserIds + tight rateLimit for test.
 	resp, _ = doReqWithHeaders(t, http.MethodPost, base+"/api/settings", adminH, map[string]any{
-		"botToken": "bot-tok-1",
-		"chatId":   "10001",
+		"notifications": map[string]any{
+			"telegram": map[string]any{
+				"enabled":  true,
+				"botToken": "bot-tok-1",
+				"chatId":   "10001",
+			},
+		},
 		"telegramPushConfig": map[string]any{
 			"enabled":        true,
+			"useSharedBot":   false,
 			"botToken":       "bot-tok-1",
 			"webhookSecret":  "tg-secret-xyz",
 			"allowedUserIds": []string{"10001"},
@@ -140,7 +151,7 @@ func TestBatch4TelegramNotificationSetupAndWebhook(t *testing.T) {
 		t.Fatalf("telegram setup http failed: %d %s", resp.StatusCode, string(body))
 	}
 	tgMu.Lock()
-	if setMyCommandsCount != 1 || setMyCommandsLen != 18 || setWebhookURL != "" {
+	if setMyCommandsCount != 1 || setMyCommandsLen != 12 || setWebhookURL != "" {
 		tgMu.Unlock()
 		t.Fatalf("unexpected setup state on http: cmds=%d(%d) wh=%q", setMyCommandsCount, setMyCommandsLen, setWebhookURL)
 	}
@@ -240,6 +251,300 @@ func TestBatch4TelegramNotificationSetupAndWebhook(t *testing.T) {
 	if !strings.Contains(joined, "操作过快") || !strings.Contains(joined, "系统状态") {
 		t.Fatalf("expected rate-limit and /status TG messages, got:\n%s", joined)
 	}
+}
+
+func TestBatch4UnifiedNotificationsSyncWebhookAndBotIsolation(t *testing.T) {
+	inst := startBatch4App(t, "")
+	base := inst.BaseURL()
+	adminH := map[string]string{
+		"Authorization": "Bearer test-desktop-token",
+	}
+
+	var mu sync.Mutex
+	var tgRequests []map[string]any
+	var whPayloads []map[string]any
+	var whSecrets []string
+
+	tgSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		var payload map[string]any
+		_ = json.Unmarshal(b, &payload)
+		mu.Lock()
+		tgRequests = append(tgRequests, map[string]any{
+			"path":    r.URL.Path,
+			"payload": payload,
+		})
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"ok":true,"result":{}}`)
+	}))
+	defer tgSrv.Close()
+
+	whSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		var payload map[string]any
+		_ = json.Unmarshal(b, &payload)
+		mu.Lock()
+		whPayloads = append(whPayloads, payload)
+		whSecrets = append(whSecrets, r.Header.Get("X-MiHub-Secret"))
+		mu.Unlock()
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer whSrv.Close()
+
+	inst.Router().ConfigureTelegramTestBaseURL(tgSrv.URL)
+
+	// 1. Save unified notifications via POST /api/settings -> verifies redaction, mirroring, and Master sync.
+	savePayload := map[string]any{
+		"guestbook": map[string]any{
+			"enabled":        true,
+			"allowAnonymous": true,
+		},
+		"notifications": map[string]any{
+			"telegram": map[string]any{
+				"enabled":  true,
+				"botToken": "111111:UNIFIED-BOT-TOKEN",
+				"chatId":   "10001",
+			},
+			"webhook": map[string]any{
+				"enabled": true,
+				"url":     whSrv.URL,
+				"secret":  "wh-secret-abc",
+			},
+			"panelEvents": map[string]any{
+				"enabled":          true,
+				"subscriptionSync": true,
+				"tokenRotate":      true,
+				"guestbook":        true,
+				"settingsUpdate":   false,
+			},
+			"agentAlerts": map[string]any{
+				"enabled":                true,
+				"telegramChatIdOverride": "-100998877",
+				"events": map[string]any{
+					"workerOffline": true,
+					"coreError":     false,
+					"certExpiring":  true,
+					"quotaWarning":  true,
+					"maxIpAlert":    false,
+				},
+			},
+		},
+		"telegramPushConfig": map[string]any{
+			"enabled":       true,
+			"useSharedBot":  true,
+			"webhookSecret": "tg-wh-secret-1",
+		},
+	}
+	resp, body := doReqWithHeaders(t, http.MethodPost, base+"/api/settings", adminH, savePayload)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("save unified notifications failed: %d %s", resp.StatusCode, string(body))
+	}
+	var saveOut map[string]any
+	if err := json.Unmarshal(body, &saveOut); err != nil {
+		t.Fatalf("unmarshal saveOut: %v", err)
+	}
+	dataMap := saveOut["data"].(map[string]any)
+	notifMap := dataMap["notifications"].(map[string]any)
+	tgOut := notifMap["telegram"].(map[string]any)
+	whOut := notifMap["webhook"].(map[string]any)
+	if tgOut["botToken"] != "" || tgOut["hasBotToken"] != true || tgOut["chatId"] != "10001" || whOut["secret"] != "" || whOut["hasSecret"] != true {
+		t.Fatalf("expected unified secrets redacted, got tg=%+v wh=%+v", tgOut, whOut)
+	}
+	if _, hasLegacy := dataMap["hasBotToken"]; hasLegacy {
+		t.Fatalf("expected legacy top-level hasBotToken removed, got %+v", dataMap)
+	}
+	if strings.Contains(string(body), "UNIFIED-BOT-TOKEN") || strings.Contains(string(body), "wh-secret-abc") {
+		t.Fatalf("response leaked plaintext secret: %s", string(body))
+	}
+
+	// Verify MasterServer NotifyConfig synced atomically.
+	agCfg := inst.Master().NotifyConfig()
+	if !agCfg.Enabled ||
+		agCfg.TelegramBotToken != "111111:UNIFIED-BOT-TOKEN" ||
+		agCfg.TelegramChatID != "-100998877" ||
+		agCfg.WebhookURL != whSrv.URL ||
+		agCfg.WebhookSecret != "wh-secret-abc" ||
+		!agCfg.Events.WorkerOffline ||
+		agCfg.Events.CoreError ||
+		!agCfg.Events.CertExpiring ||
+		!agCfg.Events.QuotaWarning ||
+		agCfg.Events.MaxIPAlert {
+		t.Fatalf("unexpected synced Master NotifyConfig: %+v", agCfg)
+	}
+
+	// Verify settingsUpdate=false did NOT trigger a settings update notification.
+	time.Sleep(50 * time.Millisecond)
+	mu.Lock()
+	if len(tgRequests) != 0 || len(whPayloads) != 0 {
+		mu.Unlock()
+		t.Fatalf("expected no notification when settingsUpdate=false, got tg=%d wh=%d", len(tgRequests), len(whPayloads))
+	}
+	mu.Unlock()
+
+	// 2. Test POST /api/test_notification for webhook and telegram channels.
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/test_notification", adminH, map[string]any{
+		"channel": "webhook",
+	})
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `"success":true`) {
+		t.Fatalf("webhook test_notification failed: %d %s", resp.StatusCode, string(body))
+	}
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/test_notification", adminH, map[string]any{
+		"channel": "telegram",
+	})
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `"success":true`) {
+		t.Fatalf("telegram test_notification failed: %d %s", resp.StatusCode, string(body))
+	}
+	mu.Lock()
+	if len(whPayloads) != 1 || whSecrets[0] != "wh-secret-abc" || whPayloads[0]["source"] != "mihub-panel" || whPayloads[0]["event"] != "test" {
+		mu.Unlock()
+		t.Fatalf("unexpected webhook test payload/secret: payloads=%+v secrets=%+v", whPayloads, whSecrets)
+	}
+	if len(tgRequests) != 1 || !strings.Contains(tgRequests[0]["path"].(string), "bot111111:UNIFIED-BOT-TOKEN/sendMessage") {
+		mu.Unlock()
+		t.Fatalf("unexpected tg test request: %+v", tgRequests)
+	}
+	tgRequests = nil
+	whPayloads = nil
+	whSecrets = nil
+	mu.Unlock()
+
+	// 3. Shared vs Dedicated Interactive Bot token isolation + fail-closed allowlist.
+	// 3a. Shared mode reuses notifications.telegram.botToken on /api/telegram/setup.
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/telegram/setup", adminH, map[string]any{
+		"useSharedBot": true,
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("shared bot setup failed: %d %s", resp.StatusCode, string(body))
+	}
+	mu.Lock()
+	if len(tgRequests) != 1 || !strings.Contains(tgRequests[0]["path"].(string), "bot111111:UNIFIED-BOT-TOKEN/setMyCommands") {
+		mu.Unlock()
+		t.Fatalf("expected shared bot token in setMyCommands, got %+v", tgRequests)
+	}
+	tgRequests = nil
+	mu.Unlock()
+
+	// 3b. Dedicated mode without dedicated token returns 400 (NO silent fallback to notifications.telegram.botToken).
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/telegram/setup", adminH, map[string]any{
+		"useSharedBot": false,
+	})
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 when dedicated bot lacks token, got %d %s", resp.StatusCode, string(body))
+	}
+
+	// 3c. Fail-closed whitelist: empty allowedUserIds rejects user ID equal to notifications.telegram.chatId ("10001").
+	whHeaders := map[string]string{"X-Telegram-Bot-Api-Secret-Token": "tg-wh-secret-1"}
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/telegram/webhook", whHeaders, map[string]any{
+		"message": map[string]any{
+			"from": map[string]any{"id": 10001},
+			"chat": map[string]any{"id": 10001},
+			"text": "/status",
+		},
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("webhook status failed: %d %s", resp.StatusCode, string(body))
+	}
+	mu.Lock()
+	if len(tgRequests) != 1 || !strings.Contains(tgRequests[0]["payload"].(map[string]any)["text"].(string), "未配置白名单") {
+		mu.Unlock()
+		t.Fatalf("expected fail-closed allowlist denial even when userID == default chatId, got %+v", tgRequests)
+	}
+	tgRequests = nil
+	mu.Unlock()
+
+	// 4. Guestbook panel notification obeys guestbook event switch.
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/public/guestbook", nil, map[string]any{
+		"nickname": "Tester",
+		"content":  "Hello <World>",
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("public guestbook failed: %d %s", resp.StatusCode, string(body))
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		mu.Lock()
+		nTG, nWH := len(tgRequests), len(whPayloads)
+		mu.Unlock()
+		if nTG == 1 && nWH == 1 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	mu.Lock()
+	if len(tgRequests) != 1 || len(whPayloads) != 1 {
+		mu.Unlock()
+		t.Fatalf("expected 1 TG and 1 WH notification on guestbook, got tg=%d wh=%d", len(tgRequests), len(whPayloads))
+	}
+	if !strings.Contains(tgRequests[0]["payload"].(map[string]any)["text"].(string), "&lt;World&gt;") {
+		mu.Unlock()
+		t.Fatalf("expected HTML-escaped guestbook text in TG payload, got %+v", tgRequests[0])
+	}
+	if whPayloads[0]["event"] != "guestbook" || whSecrets[0] != "wh-secret-abc" {
+		mu.Unlock()
+		t.Fatalf("unexpected guestbook webhook payload: %+v", whPayloads[0])
+	}
+	tgRequests = nil
+	whPayloads = nil
+	whSecrets = nil
+	mu.Unlock()
+
+	// 5. Clear stored secrets via clearBotToken / clearSecret / clearWebhookSecret flags.
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/settings", adminH, map[string]any{
+		"notifications": map[string]any{
+			"telegram": map[string]any{
+				"enabled":       true,
+				"clearBotToken": true,
+				"chatId":        "10001",
+			},
+			"webhook": map[string]any{
+				"enabled":     true,
+				"url":         whSrv.URL,
+				"clearSecret": true,
+			},
+			"panelEvents": map[string]any{
+				"guestbook": false,
+			},
+			"agentAlerts": map[string]any{
+				"enabled": true,
+			},
+		},
+		"telegramPushConfig": map[string]any{
+			"enabled":            true,
+			"useSharedBot":       false,
+			"botToken":           "222222:DEDICATED-BOT",
+			"clearWebhookSecret": true,
+		},
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("clear secrets save failed: %d %s", resp.StatusCode, string(body))
+	}
+	var clearedOut map[string]any
+	_ = json.Unmarshal(body, &clearedOut)
+	cData := clearedOut["data"].(map[string]any)
+	cNotif := cData["notifications"].(map[string]any)
+	cTG := cNotif["telegram"].(map[string]any)
+	cWH := cNotif["webhook"].(map[string]any)
+	cPush := cData["telegramPushConfig"].(map[string]any)
+	if cTG["hasBotToken"] != false || cWH["hasSecret"] != false || cPush["hasWebhookSecret"] != false || cPush["hasBotToken"] != true || cPush["useSharedBot"] != false {
+		t.Fatalf("unexpected cleared flags: data=%+v", cData)
+	}
+	agAfterClear := inst.Master().NotifyConfig()
+	if agAfterClear.TelegramBotToken != "" || agAfterClear.WebhookSecret != "" {
+		t.Fatalf("expected Master NotifyConfig cleared too, got %+v", agAfterClear)
+	}
+
+	// Dedicated token should now be used when useSharedBot=false.
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/telegram/setup", adminH, map[string]any{})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("dedicated bot setup failed: %d %s", resp.StatusCode, string(body))
+	}
+	mu.Lock()
+	if len(tgRequests) != 1 || !strings.Contains(tgRequests[0]["path"].(string), "bot222222:DEDICATED-BOT/setMyCommands") {
+		mu.Unlock()
+		t.Fatalf("expected dedicated bot token in setMyCommands, got %+v", tgRequests)
+	}
+	mu.Unlock()
 }
 
 func TestBatch4CronEndpointsAuthAndExecution(t *testing.T) {

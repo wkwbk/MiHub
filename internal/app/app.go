@@ -219,7 +219,7 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		func(ctx context.Context, force bool, source string) (map[string]any, int) {
 			return router.RotateSubscriptionToken(ctx, a.opts.PublicURL, force, source)
 		},
-		router.SendNotificationHTML,
+		router.DispatchPanelNotification,
 	)
 	if a.opts.AllowPrivateFetch {
 		router.ConfigureNetworkTestHooks(true, false, nil, "", "")
@@ -298,6 +298,13 @@ func (a *MasterApp) Router() *api.Router {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.router
+}
+
+// Master exposes the underlying MasterServer (useful for tests).
+func (a *MasterApp) Master() *agent.MasterServer {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.master
 }
 
 // BackupService exposes the backup service (useful for test configuration).

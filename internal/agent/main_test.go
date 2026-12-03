@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bytes"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -16,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/agent/notify"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
@@ -1319,34 +1321,41 @@ func TestSniMuxAnyTLSPortHoppingGHProxyNotifyAndNetDiag(t *testing.T) {
 		t.Fatalf("expected 403 for disallowed gh-proxy target, got %d", forbidRec.Code)
 	}
 
-	// 4. Notify config secret masking & export redaction
+	// 4. Notify config sync, test delivery, & export redaction
 	srv.notifier.SetAllowPrivateForTest(true)
 	whSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer whSrv.Close()
 
-	nPost := httptest.NewRecorder()
-	srv.handleNotifyConfig(nPost, httptest.NewRequest(http.MethodPost, "/api/v1/notify/config", strings.NewReader(`{
-		"enabled":true,"telegramBotToken":"tg-secret-token","telegramChatId":"1001","webhookUrl":"`+whSrv.URL+`","webhookSecret":"wh-secret"
-	}`)))
-	if nPost.Code != http.StatusOK || strings.Contains(nPost.Body.String(), "tg-secret-token") || strings.Contains(nPost.Body.String(), "wh-secret") {
-		t.Fatalf("notify POST leaked secret or failed (%d): %s", nPost.Code, nPost.Body.String())
+	cfg := notify.DefaultConfig()
+	cfg.Enabled = true
+	cfg.TelegramBotToken = "tg-secret-token"
+	cfg.TelegramChatID = "1001"
+	cfg.WebhookURL = whSrv.URL
+	cfg.WebhookSecret = "wh-secret"
+	if err := srv.SyncNotifyConfig(cfg); err != nil {
+		t.Fatalf("SyncNotifyConfig failed: %v", err)
 	}
-	nTest := httptest.NewRecorder()
-	srv.handleNotifyTest(nTest, httptest.NewRequest(http.MethodPost, "/api/v1/notify/test", nil))
-	// Telegram call will fail since api.telegram.org isn't mocked here, OR webhook succeeds and telegram errors — test webhook-only first!
-	srv.handleNotifyConfig(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/api/v1/notify/config", strings.NewReader(`{"clearTelegramToken":true}`)))
-	nTest2 := httptest.NewRecorder()
-	srv.handleNotifyTest(nTest2, httptest.NewRequest(http.MethodPost, "/api/v1/notify/test", nil))
-	if nTest2.Code != http.StatusOK {
-		t.Fatalf("expected webhook-only notify test 200, got %d: %s", nTest2.Code, nTest2.Body.String())
+	gotCfg := srv.NotifyConfig()
+	if !gotCfg.Enabled || gotCfg.TelegramBotToken != "tg-secret-token" || gotCfg.WebhookSecret != "wh-secret" {
+		t.Fatalf("unexpected NotifyConfig: %+v", gotCfg)
+	}
+
+	// Test webhook-only delivery after clearing TelegramBotToken
+	cfg.TelegramBotToken = ""
+	if err := srv.SyncNotifyConfig(cfg); err != nil {
+		t.Fatalf("SyncNotifyConfig clear token failed: %v", err)
+	}
+	clearedCfg := srv.NotifyConfig()
+	if err := srv.notifier.SendTest(context.Background(), &clearedCfg); err != nil {
+		t.Fatalf("expected webhook-only SendTest to succeed, got: %v", err)
 	}
 
 	expRec := httptest.NewRecorder()
 	srv.handleStateExport(expRec, httptest.NewRequest(http.MethodGet, "/api/v1/state/export", nil))
-	if strings.Contains(expRec.Body.String(), "wh-secret") {
-		t.Fatal("state export leaked webhookSecret!")
+	if strings.Contains(expRec.Body.String(), "wh-secret") || strings.Contains(expRec.Body.String(), "tg-secret-token") {
+		t.Fatal("state export leaked notify secret!")
 	}
 }
 

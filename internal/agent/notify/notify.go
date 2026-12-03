@@ -193,15 +193,24 @@ func (n *Notifier) sendTelegram(ctx context.Context, token, chatID, title, body 
 }
 
 func (n *Notifier) sendWebhook(ctx context.Context, rawURL, secret, eventType, title, body string) error {
+	return SendWebhook(ctx, rawURL, secret, "mihub-master-agent", eventType, title, body, n.allowPrivateForTest)
+}
+
+// SendWebhook dispatches a signed JSON webhook POST with SSRF protection.
+func SendWebhook(ctx context.Context, rawURL, secret, source, eventType, title, body string, allowPrivateForTest bool) error {
+	trimmedSource := strings.TrimSpace(source)
+	if trimmedSource == "" {
+		trimmedSource = "mihub-master-agent"
+	}
 	payload, _ := json.Marshal(map[string]any{
-		"source":    "mihub-master-agent",
+		"source":    trimmedSource,
 		"event":     eventType,
 		"title":     title,
 		"message":   body,
 		"timestamp": time.Now().UTC().Format(time.RFC3339),
 	})
 	trimmedURL := strings.TrimSpace(rawURL)
-	if !n.allowPrivateForTest {
+	if !allowPrivateForTest {
 		if _, err := netutil.ValidatePublicNetworkURL(trimmedURL); err != nil {
 			return fmt.Errorf("webhook URL rejected: %w", err)
 		}
@@ -216,7 +225,7 @@ func (n *Notifier) sendWebhook(ctx context.Context, rawURL, secret, eventType, t
 	}
 	resp, err := netutil.SafeFetch(ctx, req, netutil.FetchOptions{
 		Timeout:             10 * time.Second,
-		AllowPrivateForTest: n.allowPrivateForTest,
+		AllowPrivateForTest: allowPrivateForTest,
 	})
 	if err != nil {
 		return err

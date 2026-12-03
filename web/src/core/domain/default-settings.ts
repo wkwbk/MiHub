@@ -2,9 +2,11 @@ import type {
   AdvancedBaseConfig,
   CustomVisualRulesConfig,
   ExternalBackendConfig,
+  NotificationsConfig,
   OperatorRule,
   RegionOverrideRule,
   SmartPreset,
+  TelegramPushConfig,
   TransformMode,
 } from '../types.js';
 import { DEFAULT_ADVANCED_BASE_CONFIG, DEFAULT_CUSTOM_VISUAL_RULES } from './visual-rules-catalog.js';
@@ -23,8 +25,44 @@ export const DEFAULT_SHARED_SETTINGS = {
   },
   defaultLocale: 'zh-CN',
   cronSecret: '',
-  botToken: '',
-  chatId: '',
+  notifications: {
+    telegram: {
+      enabled: false,
+      botToken: '',
+      chatId: '',
+    },
+    webhook: {
+      enabled: false,
+      url: '',
+      secret: '',
+    },
+    panelEvents: {
+      enabled: true,
+      subscriptionSync: true,
+      tokenRotate: true,
+      guestbook: true,
+      settingsUpdate: false,
+    },
+    agentAlerts: {
+      enabled: false,
+      telegramChatIdOverride: '',
+      events: {
+        workerOffline: true,
+        coreError: true,
+        certExpiring: true,
+        quotaWarning: true,
+        maxIpAlert: true,
+      },
+    },
+  },
+  telegramPushConfig: {
+    enabled: false,
+    useSharedBot: true,
+    botToken: '',
+    webhookSecret: '',
+    allowedUserIds: [] as string[],
+    allowAllUsers: false,
+  },
   transformMode: 'smart' as TransformMode,
   smartPreset: 'balanced' as SmartPreset,
   enableRelay: false,
@@ -49,8 +87,6 @@ export const DEFAULT_SHARED_SETTINGS = {
   } as ExternalBackendConfig,
   enableAccessLog: false,
   accessLogPersistenceMode: 'light',
-  notifyThresholdDays: 3,
-  notifyThresholdPercent: 90,
   enableTrafficNode: false,
   enablePublicPage: true,
   allowBrowserSubAccess: true,
@@ -164,3 +200,88 @@ export const DEFAULT_SHARED_SETTINGS = {
     enableForLogin: false,
   },
 };
+
+export function normalizeNotificationsConfig(raw?: Partial<NotificationsConfig> | null): NotificationsConfig {
+  const defaults = DEFAULT_SHARED_SETTINGS.notifications;
+  const src = raw && typeof raw === 'object' ? raw : undefined;
+  const rawTg = src?.telegram && typeof src.telegram === 'object' ? src.telegram : undefined;
+  const rawWh = src?.webhook && typeof src.webhook === 'object' ? src.webhook : undefined;
+  const rawPanel = src?.panelEvents && typeof src.panelEvents === 'object' ? src.panelEvents : undefined;
+  const rawAgent = src?.agentAlerts && typeof src.agentAlerts === 'object' ? src.agentAlerts : undefined;
+  const rawAgentEvents = rawAgent?.events && typeof rawAgent.events === 'object' ? rawAgent.events : undefined;
+
+  return {
+    telegram: {
+      enabled: Boolean(rawTg?.enabled),
+      botToken: typeof rawTg?.botToken === 'string' ? rawTg.botToken : '',
+      chatId: typeof rawTg?.chatId === 'string' ? rawTg.chatId : '',
+      hasBotToken: Boolean(rawTg?.hasBotToken),
+      clearBotToken: Boolean(rawTg?.clearBotToken),
+    },
+    webhook: {
+      enabled: Boolean(rawWh?.enabled),
+      url: typeof rawWh?.url === 'string' ? rawWh.url : '',
+      secret: typeof rawWh?.secret === 'string' ? rawWh.secret : '',
+      hasSecret: Boolean(rawWh?.hasSecret),
+      clearSecret: Boolean(rawWh?.clearSecret),
+    },
+    panelEvents: {
+      enabled: rawPanel?.enabled !== undefined ? Boolean(rawPanel.enabled) : defaults.panelEvents.enabled,
+      subscriptionSync:
+        rawPanel?.subscriptionSync !== undefined
+          ? Boolean(rawPanel.subscriptionSync)
+          : defaults.panelEvents.subscriptionSync,
+      tokenRotate:
+        rawPanel?.tokenRotate !== undefined ? Boolean(rawPanel.tokenRotate) : defaults.panelEvents.tokenRotate,
+      guestbook: rawPanel?.guestbook !== undefined ? Boolean(rawPanel.guestbook) : defaults.panelEvents.guestbook,
+      settingsUpdate:
+        rawPanel?.settingsUpdate !== undefined
+          ? Boolean(rawPanel.settingsUpdate)
+          : defaults.panelEvents.settingsUpdate,
+    },
+    agentAlerts: {
+      enabled: Boolean(rawAgent?.enabled),
+      telegramChatIdOverride:
+        typeof rawAgent?.telegramChatIdOverride === 'string' ? rawAgent.telegramChatIdOverride : '',
+      events: {
+        workerOffline:
+          rawAgentEvents?.workerOffline !== undefined
+            ? Boolean(rawAgentEvents.workerOffline)
+            : defaults.agentAlerts.events.workerOffline,
+        coreError:
+          rawAgentEvents?.coreError !== undefined
+            ? Boolean(rawAgentEvents.coreError)
+            : defaults.agentAlerts.events.coreError,
+        certExpiring:
+          rawAgentEvents?.certExpiring !== undefined
+            ? Boolean(rawAgentEvents.certExpiring)
+            : defaults.agentAlerts.events.certExpiring,
+        quotaWarning:
+          rawAgentEvents?.quotaWarning !== undefined
+            ? Boolean(rawAgentEvents.quotaWarning)
+            : defaults.agentAlerts.events.quotaWarning,
+        maxIpAlert:
+          rawAgentEvents?.maxIpAlert !== undefined
+            ? Boolean(rawAgentEvents.maxIpAlert)
+            : defaults.agentAlerts.events.maxIpAlert,
+      },
+    },
+  };
+}
+
+export function normalizeTelegramPushConfig(raw?: Partial<TelegramPushConfig> | null): TelegramPushConfig {
+  const defaults = DEFAULT_SHARED_SETTINGS.telegramPushConfig;
+  const src = raw && typeof raw === 'object' ? raw : ({} as Partial<TelegramPushConfig>);
+  return {
+    ...defaults,
+    ...src,
+    enabled: Boolean(src.enabled),
+    useSharedBot: src.useSharedBot !== undefined ? Boolean(src.useSharedBot) : true,
+    botToken: typeof src.botToken === 'string' ? src.botToken : '',
+    webhookSecret: typeof src.webhookSecret === 'string' ? src.webhookSecret : '',
+    allowedUserIds: Array.isArray(src.allowedUserIds) ? src.allowedUserIds.map((id) => String(id)) : [],
+    allowAllUsers: Boolean(src.allowAllUsers),
+    clearBotToken: Boolean(src.clearBotToken),
+    clearWebhookSecret: Boolean(src.clearWebhookSecret),
+  };
+}

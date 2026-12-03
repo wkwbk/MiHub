@@ -82,23 +82,6 @@ export interface TrafficBucket {
   down: number;
 }
 
-export interface NotifyEvents {
-  workerOffline: boolean;
-  coreError: boolean;
-  certExpiring: boolean;
-  quotaWarning: boolean;
-  maxIpAlert: boolean;
-}
-
-export interface NotifyConfig {
-  enabled: boolean;
-  hasTelegramToken?: boolean;
-  telegramChatId: string;
-  webhookUrl: string;
-  hasWebhookSecret?: boolean;
-  events: NotifyEvents;
-}
-
 export interface WorkerInfo {
   id: string;
   name: string;

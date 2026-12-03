@@ -59,49 +59,60 @@ MiHub 在 `internal/backup/` 与 `internal/api/handlers_backup.go` 中实现了�
 
 ---
 
-## Telegram 通知与 Bot 双向管理
+## 统一通知渠道与 Telegram 交互式 Bot
 
-MiHub 的 Telegram 集成包含两部分：**单向告警/Cron 推送** 与 **Webhook 双向指令管理**。
+MiHub 在设置页「集成与服务」中将出站推送与交互管理拆分为两张职责清晰的卡片：**通知渠道与事件** 与 **Telegram 交互式 Bot**，随页面底部「保存更改」统一持久化并自动同步至 Master Agent。
 
-### 1. 定时告警与通知配置
+### 1. 通知渠道与事件（单向推送与告警分流）
 
-在后台基础设置中填写 `botToken` 与 `chatId` 后，即可通过 `POST /api/test_notification` 发送测试消息，并在以下场景触发推送：
+在 `settings.notifications` 中统一配置出站渠道与事件订阅：
 
-- **订阅临期提醒**：剩余天数 `<= notifyThresholdDays`（`default-settings.ts` 默认 `3` 天）时发送提醒，同一订阅 24 小时内不重复告警（`lastNotifiedExpire`）。
-- **流量预警提醒**：已用流量百分比 `>= notifyThresholdPercent`（默认 `90%`）时发送提醒，24 小时内不重复告警（`lastNotifiedTraffic`）。
-- **定时同步报告**：通过进程内调度器（`"0 */6 * * *"`）或外部触发 `/cron/subscriptions` 刷新订阅后推送状态汇总。
+- **出站渠道**：
+  - **Telegram 推送**（`notifications.telegram`）：配置 `enabled`、`botToken` 与默认 `chatId`。
+  - **自定义 Webhook 推送**（`notifications.webhook`）：配置 `enabled`、`url` 与可选 `secret`（写入 `X-MiHub-Secret` 请求头）。
+- **面板通知事件**（`notifications.panelEvents`）：可独立开关 `subscriptionSync`（定时订阅同步汇总）、`tokenRotate`（订阅 Token 轮换）、`guestbook`（公开留言板新留言）与 `settingsUpdate`（系统设置更新，默认关闭），同时支持 Telegram 与 Webhook 渠道推送。
+- **Agent 运维告警**（`notifications.agentAlerts`）：保存时自动同步到 Master Agent 内存与 `agent_kv_config`（同类告警 30 分钟冷却防抖），支持主机离线、内核运行异常、TLS 证书临期、用户流量配额与并发在线 IP 超限五类告警，并支持可选 `telegramChatIdOverride` 将告警单独分流到指定群组。
+- **渠道测试**：通过 `POST /api/test_notification`（`channel` 支持 `"telegram"`、`"webhook"`、`"all"`）直接测试当前表单配置或服务端已保存凭据。
 
-### 2. Telegram Bot Webhook 双向管理
+### 2. Telegram 交互式 Bot（Webhook 双向管理）
 
-在 `telegramPushConfig` 中配置以下字段即可启用交互式 Bot：
+在 `telegramPushConfig` 中配置以下字段即可启用交互式 Bot（默认关闭）：
 
 | 配置项 | 说明 |
 | :--- | :--- |
-| `enabled` | 启用/禁用 Bot Webhook |
-| `botToken` | Telegram Bot Token（来自 `@BotFather`） |
+| `enabled` | 启用/禁用交互式 Bot Webhook |
+| `useSharedBot` | 是否复用「通知渠道与事件」中配置的 Telegram Bot Token（默认 `true`）；关闭后使用下方独立 `botToken` |
+| `botToken` | 独立 Telegram Bot Token（仅在 `useSharedBot=false` 时生效） |
 | `webhookSecret` | Webhook 验签密钥（仅允许 `A-Za-z0-9_-`，长度 1–256） |
 | `allowedUserIds` | 允许操作 Bot 的 Telegram User ID 白名单 |
 | `allowAllUsers` | 是否允许所有用户访问（默认 `false`，强烈建议仅使用白名单） |
 
-保存设置后，调用后台接口 `POST /api/telegram/setup`（或前端保存触发 `syncTelegramPushBot`）会自动向 Telegram API 注册：
+配置完成后点击「同步 Bot 菜单与 Webhook」（`POST /api/telegram/setup`）会自动向 Telegram API 注册：
 - Webhook 接收端点：`https://<你的域名>/api/telegram/webhook`
 - Bot 指令菜单（`setMyCommands`）
 
 #### 安全鉴权与频率限制
 
 1. **Webhook Secret 强制校验（Fail-Closed）**：`handleTelegramWebhook` 要求 `config.webhookSecret` 必须已配置（缺失返回 `503`），并校验请求头 `X-Telegram-Bot-Api-Secret-Token` 是否完全匹配（不匹配返回 `401`）。
-2. **用户白名单校验**：`checkUserPermission` 默认拒绝未在 `allowedUserIds` 中的用户（除非显式开启 `allowAllUsers`）。
-3. **SQLite 分钟/日级限流**：在 SQLite `cache` 表中维护 `tg_push_rate:<userId>:min` 与 `tg_push_rate:<userId>:day` 计数器，防止刷屏与滥用。
+2. **严格用户白名单校验**：`checkTelegramUserAllowed` 默认拒绝未在 `allowedUserIds` 中的任何用户（不会再隐式放行默认 `chatId`），除非显式开启 `allowAllUsers`。
+3. **凭据模式严格隔离**：当 `useSharedBot=false` 时，Setup 与 Webhook 仅读取 `telegramPushConfig.botToken`，不再静默回退到通知渠道 Bot Token。
+4. **SQLite 分钟/日级限流**：在 SQLite `cache` 表中维护 `tg_push_rate:<userId>:min` 与 `tg_push_rate:<userId>:day` 计数器，防止刷屏与滥用。
 
 ### 3. Bot 命令速查表
 
-直接向 Bot 发送节点 URI（支持多行批量）或包含节点的文本/图片文件即可自动导入；常用斜杠命令如下：
+直接向 Bot 发送代理节点 URI（支持多行）或 `http(s)://` 订阅链接即可自动导入；已注册并实现的斜杠命令如下：
 
-| 类别 | 命令与别名 | 说明 |
-| :--- | :--- | :--- |
-| **基础与菜单** | `/start`、`/help`、`/menu` | 初始化欢迎、查看帮助、打开内联快捷按钮面板 |
-| **查看与统计** | `/list [node\|sub]`、`/stats`、`/info <序号>`、`/search <词>` | 分页查看手动节点/机场列表、统计信息、节点详情与关键词搜索 |
-| **订阅获取** | `/sub` | 获取已绑定订阅组的订阅链接 |
-| **节点编辑** | `/enable`（`/on`）、`/disable`（`/off`）、`/rename`、`/delete`（`/del`、`/rm`） | 按序号启用、禁用、重命名或删除节点（序号支持 `1`、`1,3,5`、`all`） |
-| **标签与分组** | `/tags [node\|sub]`、`/trename <旧标> <新标>`、`/bind`、`/unbind` | 管理标签、批量重命名标签、绑定/解绑默认订阅组 |
-| **工具操作** | `/sort`、`/dup`（`/dedup`）、`/copy`（`/cp`）、`/export`（`/backup`）、`/import` | 一键排序、节点去重、复制节点链接、导出与导入 |
+| 命令与别名 | 说明 |
+| :--- | :--- |
+| `/start`、`/help`、`/menu` | 查看欢迎语与可用命令说明 |
+| `/status`、`/stats`、`/info` | 查看远程订阅、手动节点与订阅组统计 |
+| `/subs` | 查看远程订阅列表与节点数 |
+| `/nodes [sub]`、`/list [sub]` | 查看手动节点列表（加 `sub` 参数查看远程订阅） |
+| `/profiles` | 查看订阅组名称与 ID |
+| `/sub [id]` | 获取主订阅或指定订阅组链接 |
+| `/search <关键词>` | 按名称或地址检索资源条目 |
+| `/refresh` | 立即刷新全部启用订阅的节点缓存 |
+| `/backup` | 触发一次云端 WebDAV 备份 |
+| `/rotate` | 轮换主订阅 `myToken` |
+| `/id` | 查看当前用户的 Telegram User ID 与 Chat ID |
+| `/test`、`/cancel` | 检查 Webhook 连通性 / 取消当前提示 |

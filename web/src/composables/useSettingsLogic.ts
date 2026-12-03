@@ -6,6 +6,10 @@ import { useSessionStore } from '@/stores/useSessionStore.js';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
 import type { ExternalApiConfig, SmartPreset, TransformMode } from '@/core/types.js';
 import {
+  normalizeNotificationsConfig,
+  normalizeTelegramPushConfig,
+} from '@/core/domain/default-settings.js';
+import {
   clearAppDataQueryCache,
   fetchSettingsWithQueryClient,
   syncSettingsSnapshotToCache,
@@ -96,6 +100,8 @@ function normalizeSettingsObject(source: Partial<AppSettingsConfig> = {}): AppSe
     ...DEFAULT_SETTINGS.turnstile,
     ...(source.turnstile && typeof source.turnstile === 'object' ? source.turnstile : {}),
   };
+  merged.notifications = normalizeNotificationsConfig(source.notifications);
+  merged.telegramPushConfig = normalizeTelegramPushConfig(source.telegramPushConfig);
   merged.subPortalMode =
     merged.subPortalMode === 'redirect' || merged.subPortalMode === 'raw' ? merged.subPortalMode : 'portal';
   merged.subPortalRedirectUrl = typeof merged.subPortalRedirectUrl === 'string' ? merged.subPortalRedirectUrl : '';
@@ -165,9 +171,18 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
 
   // ========== 计算属性 ==========
   const hasWhitespace = computed(() => {
-    const fieldsCheck = ['fileName', 'myToken', 'profileToken', 'templateConfig', 'botToken', 'chatId'] as const;
+    const fieldsCheck = ['fileName', 'myToken', 'profileToken', 'templateConfig'] as const;
     for (const key of fieldsCheck) {
       const value = settings.value[key];
+      if (typeof value === 'string' && value && /\s/.test(value)) return true;
+    }
+    const extraFields = [
+      settings.value.notifications?.telegram?.botToken,
+      settings.value.notifications?.telegram?.chatId,
+      settings.value.notifications?.agentAlerts?.telegramChatIdOverride,
+      settings.value.telegramPushConfig?.botToken,
+    ];
+    for (const value of extraFields) {
       if (typeof value === 'string' && value && /\s/.test(value)) return true;
     }
     return false;
@@ -241,6 +256,8 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
       const settingsToSave: Partial<AppSettingsConfig> = {
         ...restSettings,
         externalApi: normalizeExternalApiConfig(settings.value.externalApi),
+        notifications: normalizeNotificationsConfig(settings.value.notifications),
+        telegramPushConfig: normalizeTelegramPushConfig(settings.value.telegramPushConfig),
         disguise: disguiseConfig.value,
         transformMode: settings.value.transformMode || 'smart',
         smartPreset: settings.value.smartPreset || 'balanced',
@@ -282,11 +299,7 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
           syncSettingsSnapshotToCache(queryClient, savedData);
         }
 
-        if (result.telegramSync?.attempted && !result.telegramSync.success) {
-          showToast(t('settings.savedTelegramSyncFailed'), 'warning');
-        } else {
-          showToast(t('store.settingsUpdated'), 'success');
-        }
+        showToast(t('store.settingsUpdated'), 'success');
         return true;
       } else {
         throw new Error(result.error || result.message || t('settings.saveFailed'));

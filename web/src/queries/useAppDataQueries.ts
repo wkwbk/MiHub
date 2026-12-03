@@ -9,6 +9,7 @@ import type {
   AdvancedBaseConfig,
   CustomVisualRulesConfig,
   ExternalBackendConfig,
+  NotificationsConfig,
   SettingsConfig,
   SmartPreset,
   StoreProfileConfig,
@@ -62,6 +63,8 @@ type DefaultSettingsShape = Omit<
   | 'externalApi'
   | 'shortLink'
   | 'turnstile'
+  | 'notifications'
+  | 'telegramPushConfig'
   | 'customPage'
   | 'portalCustomPage'
   | 'regionOverrides'
@@ -70,6 +73,7 @@ type DefaultSettingsShape = Omit<
 
 export type AppSettingsConfig = Omit<
   KnownKeys<SettingsConfig>,
+  | 'notifications'
   | 'telegramPushConfig'
   | 'mergeExpireStrategy'
   | 'subFetchLimitMode'
@@ -99,6 +103,7 @@ export type AppSettingsConfig = Omit<
     nodeTransform?: unknown;
     publicLinks?: unknown;
     publicCores?: unknown;
+    notifications?: NotificationsConfig;
     telegramPushConfig?: TelegramPushConfig;
     [key: string]: unknown;
   };
@@ -124,10 +129,6 @@ export interface SaveSettingsResponse {
   message?: string;
   error?: string;
   data?: Partial<AppSettingsConfig>;
-  telegramSync?: {
-    attempted?: boolean;
-    success?: boolean;
-  };
 }
 
 export interface UseAppDataQueryOptions extends Omit<
@@ -162,7 +163,6 @@ function sanitizeConfigForCache(
 ): Record<string, unknown> {
   if (!isPlainRecord(config)) return {};
   const sanitized: Record<string, unknown> = { ...config };
-  delete sanitized.botToken;
   delete sanitized.cronSecret;
   delete sanitized.customPage;
   delete sanitized.portalCustomPage;
@@ -183,6 +183,18 @@ function sanitizeConfigForCache(
   if (isPlainRecord(sanitized.turnstile)) {
     const { secretKey: _omitSecretKey, ...restTurnstile } = sanitized.turnstile;
     sanitized.turnstile = restTurnstile;
+  }
+  if (isPlainRecord(sanitized.notifications)) {
+    const nextNotifications: Record<string, unknown> = { ...sanitized.notifications };
+    if (isPlainRecord(nextNotifications.telegram)) {
+      const { botToken: _omitNotifBotToken, ...restTg } = nextNotifications.telegram;
+      nextNotifications.telegram = restTg;
+    }
+    if (isPlainRecord(nextNotifications.webhook)) {
+      const { secret: _omitWebhookSecret, ...restWh } = nextNotifications.webhook;
+      nextNotifications.webhook = restWh;
+    }
+    sanitized.notifications = nextNotifications;
   }
   if (isPlainRecord(sanitized.telegramPushConfig)) {
     const {

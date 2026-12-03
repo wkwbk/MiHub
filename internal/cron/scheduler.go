@@ -36,7 +36,7 @@ type Deps struct {
 	ErrorReports             *repo.ErrorReportRepo
 	Backup                   *backup.Service
 	RotateToken              func(ctx context.Context, force bool, source string) (map[string]any, int)
-	Notify                   func(ctx context.Context, botToken, chatID, htmlText string) bool
+	PanelNotify              func(ctx context.Context, settingsMain map[string]any, eventType, title, htmlBody, plainBody string) bool
 	Logger                   *log.Logger
 	AllowPrivateFetchForTest bool
 	TestHTTPTransport        http.RoundTripper
@@ -58,18 +58,18 @@ func NewScheduler(deps Deps) *Scheduler {
 	return &Scheduler{deps: deps}
 }
 
-// ConfigureHooks attaches post-construction router hooks (such as token rotation and Telegram alerts).
+// ConfigureHooks attaches post-construction router hooks (such as token rotation and unified panel notifications).
 func (s *Scheduler) ConfigureHooks(
 	rotateToken func(ctx context.Context, force bool, source string) (map[string]any, int),
-	notify func(ctx context.Context, botToken, chatID, htmlText string) bool,
+	panelNotify func(ctx context.Context, settingsMain map[string]any, eventType, title, htmlBody, plainBody string) bool,
 ) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if rotateToken != nil {
 		s.deps.RotateToken = rotateToken
 	}
-	if notify != nil {
-		s.deps.Notify = notify
+	if panelNotify != nil {
+		s.deps.PanelNotify = panelNotify
 	}
 }
 
@@ -190,13 +190,13 @@ func (s *Scheduler) Stop() {
 
 func (s *Scheduler) snapshotHooks() (
 	func(context.Context, bool, string) (map[string]any, int),
-	func(context.Context, string, string, string) bool,
+	func(context.Context, map[string]any, string, string, string, string) bool,
 	bool,
 	http.RoundTripper,
 ) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.deps.RotateToken, s.deps.Notify, s.deps.AllowPrivateFetchForTest, s.deps.TestHTTPTransport
+	return s.deps.RotateToken, s.deps.PanelNotify, s.deps.AllowPrivateFetchForTest, s.deps.TestHTTPTransport
 }
 
 // RunSubscriptions refreshes enabled remote subscriptions with autoUpdate != false and checks tokenAutoRotate.
@@ -245,7 +245,7 @@ func (s *Scheduler) RunSubscriptions(ctx context.Context, _ bool) (map[string]an
 		targets = append(targets, it)
 	}
 
-	_, notifyFn, allowPrivate, tr := s.snapshotHooks()
+	_, panelNotifyFn, allowPrivate, tr := s.snapshotHooks()
 	skipCert, _ := settingsMain["skipCertVerify"].(bool)
 	results := subscription.FetchSubscriptionsConcurrent(ctx, s.deps.Cache, s.deps.Data, targets, subscription.FetchSubscriptionOptions{
 		InsecureSkipVerify:  skipCert,
@@ -288,16 +288,14 @@ func (s *Scheduler) RunSubscriptions(ctx context.Context, _ bool) (map[string]an
 		s.deps.Logger.Printf("[cron] subscriptions refresh finished with failures: total=%d refreshed=%d failed=%d skipped=%d", len(targets), refreshed, failed, skipped)
 	}
 
-	if notifyFn != nil && len(targets) > 0 {
-		botTok := strVal(settingsMain, "botToken")
-		chatID := strVal(settingsMain, "chatId")
-		if botTok != "" && chatID != "" {
-			msg := fmt.Sprintf("⏱️ <b>定时订阅同步完成</b>\n成功: <b>%d</b> / 失败: <b>%d</b> / 跳过: <b>%d</b>", refreshed, failed, skipped)
-			if failed > 0 {
-				msg += fmt.Sprintf("\n⚠️ 有 %d 个订阅刷新失败", failed)
-			}
-			_ = notifyFn(ctx, botTok, chatID, msg)
+	if panelNotifyFn != nil && len(targets) > 0 {
+		htmlMsg := fmt.Sprintf("⏱️ <b>定时订阅同步完成</b>\n成功: <b>%d</b> / 失败: <b>%d</b> / 跳过: <b>%d</b>", refreshed, failed, skipped)
+		plainMsg := fmt.Sprintf("成功: %d / 失败: %d / 跳过: %d", refreshed, failed, skipped)
+		if failed > 0 {
+			htmlMsg += fmt.Sprintf("\n⚠️ 有 %d 个订阅刷新失败", failed)
+			plainMsg += fmt.Sprintf("\n有 %d 个订阅刷新失败", failed)
 		}
+		_ = panelNotifyFn(ctx, settingsMain, "subscription_sync", "定时订阅同步完成", htmlMsg, plainMsg)
 	}
 
 	return map[string]any{

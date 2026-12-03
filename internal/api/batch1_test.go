@@ -159,21 +159,34 @@ func TestBatch1CRUD_OCC_Settings_Collections_Guestbook_Logs(t *testing.T) {
 
 	// 4. Settings save, secret preservation, redaction, X-MiHub-Save-Scope: preferences, rotate_token, reset
 	code, saveSet := doAdminJSON(t, base, http.MethodPatch, "/api/settings", map[string]any{
-		"botToken":     "123456:SECRET_BOT",
-		"chatId":       "999999",
+		"notifications": map[string]any{
+			"telegram": map[string]any{
+				"enabled":  true,
+				"botToken": "123456:SECRET_BOT",
+				"chatId":   "999999",
+			},
+		},
 		"profileToken": "mycustom",
 		"guestbook":    map[string]any{"enabled": true, "allowAnonymous": true, "requireAudit": false},
 		"webdavBackup": map[string]any{"enabled": true, "endpoint": "https://dav.example.com", "username": "u", "password": "secret"},
 	})
-	if code != http.StatusOK || saveSet["data"].(map[string]any)["hasBotToken"] != true || saveSet["data"].(map[string]any)["botToken"] != "" {
-		t.Fatalf("expected redacted botToken with hasBotToken=true, got %d %+v", code, saveSet)
+	saveNotif, _ := saveSet["data"].(map[string]any)["notifications"].(map[string]any)
+	saveTG, _ := saveNotif["telegram"].(map[string]any)
+	if code != http.StatusOK || saveTG["hasBotToken"] != true || saveTG["botToken"] != "" {
+		t.Fatalf("expected redacted notifications.telegram.botToken with hasBotToken=true, got %d %+v", code, saveSet)
 	}
 	code, savePref := doAdminJSON(t, base, http.MethodPatch, "/api/settings", map[string]any{
-		"botToken":              "",
-		"dismissedHealthItems":  []string{"item-1"},
+		"notifications": map[string]any{
+			"telegram": map[string]any{
+				"botToken": "",
+			},
+		},
+		"dismissedHealthItems": []string{"item-1"},
 	}, [2]string{"X-MiHub-Save-Scope", "preferences"})
-	if code != http.StatusOK || savePref["data"].(map[string]any)["hasBotToken"] != true {
-		t.Fatalf("expected blank botToken preserved in preferences save, got %d %+v", code, savePref)
+	prefNotif, _ := savePref["data"].(map[string]any)["notifications"].(map[string]any)
+	prefTG, _ := prefNotif["telegram"].(map[string]any)
+	if code != http.StatusOK || prefTG["hasBotToken"] != true {
+		t.Fatalf("expected blank notifications.telegram.botToken preserved in preferences save, got %d %+v", code, savePref)
 	}
 
 	// Reserved profileToken rejected

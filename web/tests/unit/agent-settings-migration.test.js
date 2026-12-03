@@ -2,19 +2,35 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createI18n } from '@/i18n/index.js';
-import AgentNotifyCard from '@/components/settings/sections/ServiceSettings/AgentNotifyCard.vue';
+import NotificationChannelsCard from '@/components/settings/sections/ServiceSettings/NotificationChannelsCard.vue';
 import AgentCloudflareCard from '@/components/settings/sections/ServiceSettings/AgentCloudflareCard.vue';
 import SystemSettings from '@/components/settings/sections/SystemSettings.vue';
+import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
 
-const { mockRequest, mockShowToast, mockDownloadJsonFile } = vi.hoisted(() => ({
+const { mockRequest, mockApiPost, mockShowToast, mockDownloadJsonFile } = vi.hoisted(() => ({
   mockRequest: vi.fn(),
+  mockApiPost: vi.fn(),
   mockShowToast: vi.fn(),
   mockDownloadJsonFile: vi.fn(),
 }));
 
-vi.mock('@/lib/http.js', () => ({
-  request: (...args) => mockRequest(...args),
-}));
+vi.mock('@/lib/http.js', () => {
+  class APIError extends Error {
+    constructor(message, status = 500, data = null) {
+      super(message);
+      this.name = 'APIError';
+      this.status = status;
+      this.data = data;
+    }
+  }
+  return {
+    APIError,
+    request: (...args) => mockRequest(...args),
+    api: {
+      post: (...args) => mockApiPost(...args),
+    },
+  };
+});
 
 vi.mock('@/stores/useToastStore.js', () => ({
   useToastStore: () => ({
@@ -51,6 +67,7 @@ function mountWithPlugins(Component, props = {}) {
 describe('Agent Hub settings migration into Settings', () => {
   beforeEach(() => {
     mockRequest.mockReset();
+    mockApiPost.mockReset();
     mockShowToast.mockReset();
     mockDownloadJsonFile.mockReset();
   });
@@ -62,67 +79,59 @@ describe('Agent Hub settings migration into Settings', () => {
     document.body.innerHTML = '';
   });
 
-  it('loads, saves, and tests Agent notify config via AgentNotifyCard', async () => {
-    mockRequest.mockImplementation(async (url, init) => {
-      if (url === '/api/agent/notify/config' && !init) {
-        return {
-          success: true,
-          config: {
-            enabled: true,
-            telegramChatId: '-100123',
-            webhookUrl: 'https://hooks.example.com/alert',
-            hasTelegramToken: true,
-            hasWebhookSecret: false,
-            events: {
-              workerOffline: true,
-              coreError: false,
-              certExpiring: true,
-              quotaWarning: true,
-              maxIpAlert: false,
-            },
+  it('configures Agent alert routing and triggers channel test via unified NotificationChannelsCard', async () => {
+    mockApiPost.mockResolvedValue({ success: true, message: '测试成功，消息已发送。' });
+
+    const initialSettings = {
+      notifications: {
+        ...structuredClone(DEFAULT_SETTINGS.notifications),
+        telegram: {
+          enabled: true,
+          botToken: '123:abc',
+          chatId: '10001',
+          hasBotToken: true,
+        },
+        agentAlerts: {
+          enabled: false,
+          telegramChatIdOverride: '',
+          events: {
+            workerOffline: true,
+            coreError: true,
+            certExpiring: true,
+            quotaWarning: true,
+            maxIpAlert: true,
           },
-        };
-      }
-      if (url === '/api/agent/notify/config' && init?.method === 'POST') {
-        return {
-          success: true,
-          config: {
-            enabled: true,
-            telegramChatId: '-100123',
-            webhookUrl: 'https://hooks.example.com/alert',
-            hasTelegramToken: true,
-            hasWebhookSecret: false,
-          },
-        };
-      }
-      if (url === '/api/agent/notify/test') {
-        return { success: true, message: '测试消息已发出' };
-      }
-      return { success: true };
+        },
+      },
+    };
+
+    const wrapper = mountWithPlugins(NotificationChannelsCard, {
+      settings: initialSettings,
+      'onUpdate:settings': (next) => wrapper.setProps({ settings: next }),
     });
-
-    const wrapper = mountWithPlugins(AgentNotifyCard);
     await flushPromises();
 
-    expect(mockRequest).toHaveBeenCalledWith('/api/agent/notify/config');
-    expect(wrapper.get('#agent-notify-tg-chat').element.value).toBe('-100123');
-
-    await wrapper.get('[data-testid="agent-notify-save-btn"]').trigger('click');
+    // Switch to Agent alerts tab
+    await wrapper.get('[data-testid="notify-events-tab-agent"]').trigger('mousedown', { button: 0, ctrlKey: false });
     await flushPromises();
 
-    expect(mockRequest).toHaveBeenCalledWith(
-      '/api/agent/notify/config',
-      expect.objectContaining({
-        method: 'POST',
-      }),
-    );
-    expect(mockShowToast).toHaveBeenCalledWith('告警通知配置已保存', 'success');
+    await wrapper.get('[data-testid="notify-agent-enable-switch"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.props('settings').notifications.agentAlerts.enabled).toBe(true);
 
-    await wrapper.get('[data-testid="agent-notify-test-btn"]').trigger('click');
+    await wrapper.get('#agent-alert-chat-override').setValue('-100123456');
+    await flushPromises();
+    expect(wrapper.props('settings').notifications.agentAlerts.telegramChatIdOverride).toBe('-100123456');
+
+    await wrapper.get('[data-testid="notify-test-agent-chat-btn"]').trigger('click');
     await flushPromises();
 
-    expect(mockRequest).toHaveBeenCalledWith('/api/agent/notify/test', { method: 'POST' });
-    expect(mockShowToast).toHaveBeenCalledWith('测试消息已发出', 'success');
+    expect(mockApiPost).toHaveBeenCalledWith('/api/test_notification', {
+      channel: 'telegram',
+      botToken: '123:abc',
+      chatId: '-100123456',
+    });
+    expect(wrapper.text()).toContain('测试成功，消息已发送。');
   });
 
   it('loads, saves, and clears Cloudflare API token via AgentCloudflareCard', async () => {

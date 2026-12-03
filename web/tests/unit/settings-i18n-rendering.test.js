@@ -6,10 +6,11 @@ import BasicSettings from '@/components/settings/sections/BasicSettings.vue';
 import ClientSettings from '@/components/settings/sections/ClientSettings.vue';
 import TransformCard from '@/components/settings/sections/ServiceSettings/TransformCard.vue';
 import RuleTemplateModal from '@/components/modals/RuleTemplateModal.vue';
-import TelegramCard from '@/components/settings/sections/ServiceSettings/TelegramCard.vue';
-import AgentNotifyCard from '@/components/settings/sections/ServiceSettings/AgentNotifyCard.vue';
+import NotificationChannelsCard from '@/components/settings/sections/ServiceSettings/NotificationChannelsCard.vue';
+import TelegramBotCard from '@/components/settings/sections/ServiceSettings/TelegramBotCard.vue';
 import AgentCloudflareCard from '@/components/settings/sections/ServiceSettings/AgentCloudflareCard.vue';
 import SystemSettings from '@/components/settings/sections/SystemSettings.vue';
+import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
 import { createI18n } from '@/i18n/index.js';
 
 vi.mock('@/lib/http.js', () => ({
@@ -176,13 +177,31 @@ describe('settings page English translations', () => {
     await flushPromises();
     expectNoChineseOrKeys(transform.text());
 
-    const telegram = mount(TelegramCard, {
+    const channels = mount(NotificationChannelsCard, {
       props: {
         settings: {
-          botToken: '',
-          chatId: '',
+          notifications: DEFAULT_SETTINGS.notifications,
+        },
+      },
+      ...englishMountOptions(),
+    });
+
+    expect(channels.text()).toContain('Notification channels & events');
+    expect(channels.text()).toContain('Panel notifications');
+    expect(channels.text()).toContain('Agent alerts');
+    expectNoChineseOrKeys(channels.text());
+
+    await channels.get('[data-testid="notify-events-tab-agent"]').trigger('mousedown', { button: 0, ctrlKey: false });
+    await flushPromises();
+    expect(channels.text()).toContain('Worker offline');
+    expectNoChineseOrKeys(channels.text());
+
+    const tgBot = mount(TelegramBotCard, {
+      props: {
+        settings: {
           telegramPushConfig: {
             enabled: true,
+            useSharedBot: false,
             botToken: '',
             webhookSecret: '',
             allowedUserIds: [],
@@ -193,16 +212,10 @@ describe('settings page English translations', () => {
       ...englishMountOptions(),
     });
 
-    expect(telegram.text()).toContain('Telegram notification bot');
-    expect(telegram.text()).toContain('Webhook Secret (required)');
-    expect(telegram.text()).toContain('setWebhook link');
-    expectNoChineseOrKeys(telegram.text());
-
-    const agentNotify = mount(AgentNotifyCard, englishMountOptions());
-    await flushPromises();
-    expect(agentNotify.text()).toContain('Agent alert notifications');
-    expect(agentNotify.text()).toContain('Save alert settings');
-    expectNoChineseOrKeys(agentNotify.text());
+    expect(tgBot.text()).toContain('Telegram Interactive Bot');
+    expect(tgBot.text()).toContain('Webhook Secret (required)');
+    expect(tgBot.text()).toContain('Reuse channel bot');
+    expectNoChineseOrKeys(tgBot.text());
 
     const agentCloudflare = mount(AgentCloudflareCard, englishMountOptions());
     await flushPromises();

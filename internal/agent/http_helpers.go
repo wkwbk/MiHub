@@ -256,8 +256,6 @@ func (s *MasterServer) registerPanelHandlers(mux *http.ServeMux, wrap func(http.
 	mux.HandleFunc("/api/v1/cloudflare/zones/", wrap(s.handleCloudflareZoneSubroutes))
 	mux.HandleFunc("/api/v1/certs", wrap(s.handleMasterCerts))
 	mux.HandleFunc("/api/v1/certs/", wrap(s.handleMasterCertSubroutes))
-	mux.HandleFunc("/api/v1/notify/config", wrap(s.handleNotifyConfig))
-	mux.HandleFunc("/api/v1/notify/test", wrap(s.handleNotifyTest))
 }
 
 // RegisterWorkerRoutes mounts /api/v1/worker/* routes protected by per-worker or global workerToken Bearer auth.
