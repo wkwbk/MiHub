@@ -4,6 +4,7 @@ import { ChevronUp, Loader2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import SettingsLayout from '@/components/layout/SettingsLayout.vue';
 import SettingsSidebar from '@/components/settings/SettingsSidebar.vue';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
 import type { BackupScope } from '@/composables/useBackupLogic.js';
 import type { DisguiseConfig } from '@/composables/useSettingsLogic.js';
@@ -230,36 +231,27 @@ onUnmounted(() => {
         :highlighted-focus-id="highlightedFocusId"
       />
       <div v-if="visitedTabs.has('custom-page')" v-show="activeTab === 'custom-page'" class="space-y-4">
-        <div class="inline-flex items-center gap-0.5 rounded-md border border-line bg-inset p-0.5">
-          <button
-            :aria-pressed="customPageSubTab === 'public'"
-            :class="
-              customPageSubTab === 'public'
-                ? 'border-line-strong bg-active font-semibold text-fg'
-                : 'border-transparent text-fg-muted hover:text-fg hover:bg-hover'
-            "
-            class="px-3 py-1.5 rounded border text-xs font-medium transition-colors"
-            data-testid="custom-page-subtab-public"
-            type="button"
-            @click="customPageSubTab = 'public'"
-          >
-            {{ t('settings.customPageTitle') }}
-          </button>
-          <button
-            :aria-pressed="customPageSubTab === 'portal'"
-            :class="
-              customPageSubTab === 'portal'
-                ? 'border-line-strong bg-active font-semibold text-fg'
-                : 'border-transparent text-fg-muted hover:text-fg hover:bg-hover'
-            "
-            class="px-3 py-1.5 rounded border text-xs font-medium transition-colors"
-            data-testid="custom-page-subtab-portal"
-            type="button"
-            @click="customPageSubTab = 'portal'"
-          >
-            {{ t('settings.portalCustomPageTitle') }}
-          </button>
-        </div>
+        <Tabs
+          :model-value="customPageSubTab"
+          @update:model-value="(val) => (customPageSubTab = String(val) as 'public' | 'portal')"
+        >
+          <TabsList class="grid w-full grid-cols-2" variant="surface">
+            <TabsTrigger data-testid="custom-page-subtab-public" value="public" variant="surface">
+              <span
+                :class="settingsModel?.customPage?.enabled ? 'bg-emerald-500' : 'bg-line-strong'"
+                class="h-1.5 w-1.5 rounded-full shrink-0"
+              />
+              <span>{{ t('settings.customPageTitle') }}</span>
+            </TabsTrigger>
+            <TabsTrigger data-testid="custom-page-subtab-portal" value="portal" variant="surface">
+              <span
+                :class="settingsModel?.portalCustomPage?.enabled ? 'bg-emerald-500' : 'bg-line-strong'"
+                class="h-1.5 w-1.5 rounded-full shrink-0"
+              />
+              <span>{{ t('settings.portalCustomPageTitle') }}</span>
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
 
         <CustomPageSettings
           v-show="customPageSubTab === 'public'"

@@ -73,31 +73,27 @@ const commonSwitches = computed(() => [
         <FileText class="h-4 w-4" />
       </template>
 
-      <template #actions>
+      <div class="space-y-4">
         <Tabs :model-value="activeTransformMode" @update:model-value="(val) => setTransformMode(val as TransformMode)">
-          <TabsList
-            class="grid w-full max-w-full grid-cols-3 gap-1 p-1 sm:inline-flex sm:w-auto"
-            data-testid="transform-mode-tabs"
-          >
+          <TabsList class="grid w-full grid-cols-3" data-testid="transform-mode-tabs">
             <TabsTrigger
               v-for="tab in modeTabs"
               :key="tab.value"
               :data-testid="`mode-btn-${tab.value}`"
               :value="tab.value"
-              class="flex min-h-8 rounded-md border border-transparent px-2.5 py-1 sm:px-3.5 hover:bg-hover data-[state=active]:border-line-strong data-[state=active]:bg-active data-[state=active]:font-semibold data-[state=active]:text-fg"
             >
               {{ tab.label }}
             </TabsTrigger>
           </TabsList>
         </Tabs>
-      </template>
 
-      <TransformSchemeEditor
-        :hide-mode-tabs="true"
-        :model="settings"
-        scope="global"
-        @update:model="emit('update:settings', $event as AppSettingsConfig)"
-      />
+        <TransformSchemeEditor
+          :hide-mode-tabs="true"
+          :model="settings"
+          scope="global"
+          @update:model="emit('update:settings', $event as AppSettingsConfig)"
+        />
+      </div>
     </SettingCard>
 
     <SettingCard
