@@ -298,7 +298,9 @@ const copyCronHint = async (): Promise<void> => {
         <Label class="mb-1.5">{{ t('settings.webdavPassword') }}</Label>
         <Input
           :model-value="webdavConfig.password"
-          :placeholder="t('settings.webdavPasswordPlaceholder')"
+          :placeholder="
+            webdavConfig.hasPassword ? t('settings.webdavPasswordSavedPlaceholder') : t('settings.webdavPasswordPlaceholder')
+          "
           type="password"
           @update:model-value="updateWebdav({ password: String($event ?? '') })"
         />

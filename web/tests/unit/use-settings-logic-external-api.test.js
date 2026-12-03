@@ -47,7 +47,7 @@ describe('useSettingsLogic externalApi normalization', () => {
     });
 
     const { settings, loadSettings } = useSettingsLogic();
-    await loadSettings();
+    await loadSettings({ force: true });
 
     expect(settings.value.externalApi.enabled).toBe(true);
     expect(settings.value.externalApi.tokens).toEqual([{ name: 'default', token: '' }]);
@@ -139,5 +139,25 @@ describe('useSettingsLogic externalApi normalization', () => {
     } finally {
       window.location.reload = originalReload;
     }
+  });
+
+  it('preserves redacted externalApi token metadata (id, hasToken, tokenPreview) when loading settings', async () => {
+    fetchSettings.mockResolvedValue({
+      success: true,
+      data: {
+        storageType: 'sqlite',
+        externalApi: {
+          enabled: true,
+          tokens: [{ id: 'tok-1', name: 'automation', token: '', hasToken: true, tokenPreview: 'abcd****wxyz' }],
+        },
+      },
+    });
+
+    const { settings, loadSettings } = useSettingsLogic();
+    await loadSettings({ force: true });
+
+    expect(settings.value.externalApi.tokens).toEqual([
+      { id: 'tok-1', name: 'automation', token: '', hasToken: true, tokenPreview: 'abcd****wxyz' },
+    ]);
   });
 });

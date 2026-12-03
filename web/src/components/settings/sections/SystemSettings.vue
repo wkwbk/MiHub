@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { ExternalApiConfig, ExternalApiToken } from '@/core/types.js';
 import { AlertTriangle, Archive, Loader2, Lock } from '@lucide/vue';
 import { downloadLocalSqliteBackup, type LocalBackupExportParams } from '@/lib/api.js';
@@ -16,6 +16,7 @@ import {
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
+import SecretInput from '@/components/settings/SecretInput.vue';
 import SettingCard from '@/components/settings/SettingCard.vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import AdminPasswordCard from '@/components/settings/sections/AdminPasswordCard.vue';
@@ -76,8 +77,13 @@ const normalizeExternalApi = (raw?: Partial<ExternalApiConfig> | null): External
   const tokens: ExternalApiToken[] =
     Array.isArray(raw?.tokens) && raw.tokens.length > 0
       ? raw.tokens.map((item, index) => ({
+          ...(typeof item?.id === 'string' && item.id.trim() ? { id: item.id.trim() } : {}),
           name: String(item?.name ?? '').trim() || `token-${index + 1}`,
           token: String(item?.token ?? '').trim(),
+          ...(item?.hasToken ? { hasToken: true } : {}),
+          ...(typeof item?.tokenPreview === 'string' && item.tokenPreview.trim()
+            ? { tokenPreview: item.tokenPreview.trim() }
+            : {}),
         }))
       : [{ name: 'default', token: '' }];
 
@@ -89,6 +95,37 @@ const normalizeExternalApi = (raw?: Partial<ExternalApiConfig> | null): External
 
 const externalApi = computed<ExternalApiConfig>(() => normalizeExternalApi(props.settings?.externalApi));
 const primaryToken = computed<ExternalApiToken>(() => externalApi.value.tokens[0] || { name: 'default', token: '' });
+const lastEditedExternalToken = ref('');
+const savedSessionExternalToken = ref('');
+
+watch(
+  () => primaryToken.value.token,
+  (next, prev) => {
+    const nextTrimmed = (next || '').trim();
+    const prevTrimmed = (prev || '').trim();
+    if (!nextTrimmed && prevTrimmed && primaryToken.value.hasToken && lastEditedExternalToken.value === prevTrimmed) {
+      savedSessionExternalToken.value = prevTrimmed;
+      lastEditedExternalToken.value = '';
+    }
+  },
+);
+
+watch(
+  () => primaryToken.value.hasToken,
+  (hasToken) => {
+    if (!hasToken) {
+      savedSessionExternalToken.value = '';
+    }
+  },
+);
+
+const externalApiTokenStatusText = computed(() => {
+  if (!primaryToken.value.hasToken) return '';
+  const preview = primaryToken.value.tokenPreview?.trim();
+  return preview
+    ? `${t('systemSettings.externalApiTokenSaved')} · ${preview}`
+    : t('systemSettings.externalApiTokenSaved');
+});
 
 const updateExternalApi = (patch: Partial<ExternalApiConfig>): void => {
   emit('update:settings', {
@@ -101,6 +138,9 @@ const updateExternalApi = (patch: Partial<ExternalApiConfig>): void => {
 };
 
 const updatePrimaryToken = (patch: Partial<ExternalApiToken>): void => {
+  if (typeof patch.token === 'string') {
+    lastEditedExternalToken.value = patch.token.trim();
+  }
   const nextTokens = [...externalApi.value.tokens];
   nextTokens[0] = {
     ...primaryToken.value,
@@ -124,9 +164,14 @@ const handleGenerateExternalApiToken = (): void => {
 };
 
 const handleCopyExternalApiToken = async (): Promise<void> => {
-  const token = primaryToken.value.token || '';
+  const token = (primaryToken.value.token || '').trim() || savedSessionExternalToken.value;
   if (!token) {
-    showToast(t('systemSettings.externalApiTokenEmpty'), 'error');
+    showToast(
+      primaryToken.value.hasToken
+        ? t('systemSettings.externalApiTokenRedactedCopyHint')
+        : t('systemSettings.externalApiTokenEmpty'),
+      primaryToken.value.hasToken ? 'info' : 'error',
+    );
     return;
   }
 
@@ -273,14 +318,26 @@ async function confirmImportAgentState(): Promise<void> {
               @update:model-value="updatePrimaryToken({ name: String($event ?? '') })"
             />
           </div>
-          <div>
-            <Label class="mb-1.5">{{ t('systemSettings.externalApiTokenValue') }}</Label>
-            <Input
-              :model-value="primaryToken.token"
-              :placeholder="t('systemSettings.externalApiTokenValuePlaceholder')"
-              @update:model-value="updatePrimaryToken({ token: String($event ?? '') })"
-            />
-          </div>
+          <SecretInput
+            :label="t('systemSettings.externalApiTokenValue')"
+            :model-value="primaryToken.token"
+            :placeholder="
+              primaryToken.hasToken
+                ? t('systemSettings.externalApiTokenSavedPlaceholder')
+                : t('systemSettings.externalApiTokenValuePlaceholder')
+            "
+            input-id="external-api-token-input"
+            @update:model-value="updatePrimaryToken({ token: String($event ?? '') })"
+          >
+            <template v-if="externalApiTokenStatusText" #labelAction>
+              <span
+                class="shrink-0 text-[11px] font-mono text-status-success"
+                data-testid="external-api-token-status"
+              >
+                {{ externalApiTokenStatusText }}
+              </span>
+            </template>
+          </SecretInput>
         </div>
 
         <div class="flex flex-wrap gap-2.5">

@@ -43,10 +43,15 @@ function normalizeExternalApiConfig(value: unknown): ExternalApiConfig {
   const tokens = Array.isArray(externalApi.tokens)
     ? externalApi.tokens
         .map((item, index) => ({
+          ...(typeof item?.id === 'string' && item.id.trim() ? { id: item.id.trim() } : {}),
           name: String(item?.name || `token-${index + 1}`).trim() || `token-${index + 1}`,
           token: String(item?.token || '').trim(),
+          ...(item?.hasToken ? { hasToken: true } : {}),
+          ...(typeof item?.tokenPreview === 'string' && item.tokenPreview.trim()
+            ? { tokenPreview: item.tokenPreview.trim() }
+            : {}),
         }))
-        .filter((item) => item.token || item.name)
+        .filter((item) => item.token || item.name || item.hasToken)
     : [];
 
   return {

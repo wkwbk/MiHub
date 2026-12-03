@@ -42,6 +42,11 @@ export const DEFAULT_SETTINGS = {
     hasEnvKeys: false,
     loginDisabledByEnv: false,
   },
+  // WebDAV 备份设置
+  webdavBackup: {
+    ...DEFAULT_SHARED_SETTINGS.webdavBackup,
+    hasPassword: false,
+  },
   // Cloudflare R2 备份设置
   r2Backup: {
     ...DEFAULT_SHARED_SETTINGS.r2Backup,

@@ -424,6 +424,7 @@ export interface WebdavBackupConfig {
   endpoint: string;
   username: string;
   password: string;
+  hasPassword?: boolean;
   remotePath: string;
   filenameTemplate: string;
   backupScope: 'dataOnly' | 'dataAndSettings';
@@ -466,8 +467,11 @@ export interface R2BackupConfig {
 }
 
 export interface ExternalApiToken {
+  id?: string;
   name: string;
   token: string;
+  hasToken?: boolean;
+  tokenPreview?: string;
   [key: string]: unknown;
 }
 
