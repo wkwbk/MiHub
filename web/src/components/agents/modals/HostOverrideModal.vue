@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
+import { Textarea } from '@/components/ui/textarea/index.js';
 import { FINGERPRINT_OPTIONS, HOST_SECURITY_OPTIONS, splitCommaList } from '../constants.js';
 import type { HostOverrideSpec, InboundSpec, WorkerInfo } from '../types.js';
 
@@ -201,11 +202,11 @@ async function submitHost() {
         <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-x-4 gap-y-1.5">
           <span class="text-fg-muted sm:text-right pt-1.5">外部地址列表</span>
           <div class="space-y-1">
-            <textarea
+            <Textarea
               v-model="form.address"
               rows="3"
               placeholder="每行或逗号分隔多个地址，例如：&#10;104.16.123.1&#10;172.67.10.20&#10;cf-cdn.example.com"
-              class="w-full px-3 py-2 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+              class="text-xs font-mono"
             />
             <span class="block text-[11px] text-fg-muted">
               填写多个 IP/域名时，每个地址会为已启用 <code class="px-1 rounded bg-hover">subSync</code> 的客户端各自生成一条节点（#1, #2 ...）。

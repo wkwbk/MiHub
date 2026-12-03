@@ -6,6 +6,7 @@ import { useI18n } from '@/i18n/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import SecretInput from '@/components/settings/SecretInput.vue';
 import SettingCard from '@/components/settings/SettingCard.vue';
+import { Button } from '@/components/ui/button/index.js';
 
 withDefaults(
   defineProps<{
@@ -142,29 +143,33 @@ onMounted(() => {
       />
 
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <button
+        <Button
           v-if="hasCfToken"
           :disabled="savingToken"
-          class="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-status-danger-border bg-transparent px-3 text-xs font-medium text-status-danger transition-colors hover:bg-status-danger-bg disabled:opacity-50"
+          class="h-8"
           data-testid="agent-cloudflare-clear-btn"
+          size="sm"
           type="button"
+          variant="danger"
           @click="clearCloudflareToken"
         >
           <Trash2 class="h-3.5 w-3.5" />
           <span>{{ t('settings.agentCloudflareClearBtn') }}</span>
-        </button>
+        </Button>
         <span v-else />
 
-        <button
+        <Button
           :disabled="savingToken"
-          class="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-accent bg-accent px-4 text-xs font-semibold text-accent-fg transition-colors hover:opacity-90 disabled:opacity-50"
+          class="h-8 px-4"
           data-testid="agent-cloudflare-save-btn"
+          size="sm"
           type="button"
+          variant="primary"
           @click="saveCloudflareToken"
         >
           <Loader2 v-if="savingToken" class="h-3.5 w-3.5 animate-spin shrink-0" />
           <span>{{ savingToken ? t('settings.agentCloudflareSavingBtn') : t('settings.agentCloudflareSaveBtn') }}</span>
-        </button>
+        </Button>
       </div>
     </div>
   </SettingCard>

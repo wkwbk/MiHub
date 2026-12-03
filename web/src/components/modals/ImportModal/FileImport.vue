@@ -130,14 +130,14 @@ defineExpose({ readFilesAsText });
 
     <div
       v-if="errorMessage"
-      class="flex items-center gap-2 text-xs text-red-400 bg-transparent border border-line rounded-md p-2.5"
+      class="flex items-center gap-2 text-xs text-status-danger bg-transparent border border-line rounded-md p-2.5"
     >
       <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-red-400"></span>
       <span>{{ errorMessage }}</span>
     </div>
     <div
       v-if="successMessage"
-      class="flex items-center gap-2 text-xs text-emerald-400 bg-transparent border border-line rounded-md p-2.5"
+      class="flex items-center gap-2 text-xs text-status-success bg-transparent border border-line rounded-md p-2.5"
     >
       <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400"></span>
       <span>{{ successMessage }}</span>

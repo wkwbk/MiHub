@@ -164,7 +164,7 @@ const applyPresetRegex = (rule: { pattern: string; replacement: string }) => {
         >
           <button
             :aria-label="t('operators.removeRule')"
-            class="absolute top-2 right-2 p-1 text-fg-subtle hover:text-red-400 transition-colors touch-target"
+            class="absolute top-2 right-2 p-1 text-fg-subtle hover:text-status-danger transition-colors touch-target"
             @click="removeRule(idx)"
           >
             <X class="h-3 w-3" />

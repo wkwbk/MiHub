@@ -16,6 +16,7 @@ import {
   useWebdavRunBackupMutation,
   useWebdavTestMutation,
 } from '@/queries/useWebdavBackupQueries.js';
+import { Button } from '@/components/ui/button/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -355,40 +356,27 @@ const copyCronHint = async (): Promise<void> => {
             {{ t('settings.webdavRecentStatus') }}
           </h4>
           <div class="flex flex-wrap items-center gap-2">
-            <button
-              :disabled="isTesting"
-              class="px-3.5 py-1.5 text-xs font-medium text-fg-muted rounded-md border border-line bg-transparent hover:bg-hover hover:text-fg disabled:opacity-50 transition-colors"
-              @click="testConnection"
-            >
+            <Button :disabled="isTesting" size="sm" type="button" variant="secondary" @click="testConnection">
               {{ isTesting ? t('settings.webdavTesting') : t('settings.webdavTestConnection') }}
-            </button>
-            <button
-              :disabled="isBackingUp"
-              class="px-3.5 py-1.5 text-xs font-semibold text-accent-fg rounded-md border border-accent bg-accent hover:opacity-90 disabled:opacity-50 transition-colors"
-              @click="runBackup"
-            >
+            </Button>
+            <Button :disabled="isBackingUp" size="sm" type="button" variant="primary" @click="runBackup">
               {{ isBackingUp ? t('settings.webdavBackingUp') : t('settings.webdavRunBackup') }}
-            </button>
-            <button
-              :disabled="isRestoring"
-              class="px-3.5 py-1.5 text-xs font-medium text-fg-muted rounded-md border border-line bg-transparent hover:bg-hover hover:text-fg disabled:opacity-50 transition-colors"
-              @click="restoreFromLocalFile"
-            >
+            </Button>
+            <Button :disabled="isRestoring" size="sm" type="button" variant="secondary" @click="restoreFromLocalFile">
               {{ isRestoring ? t('settings.webdavRestoring') : t('settings.webdavRestoreFromFile') }}
-            </button>
-            <button
+            </Button>
+            <Button
               :disabled="isLoadingRemoteFiles"
-              class="px-3.5 py-1.5 text-xs font-medium text-fg-muted rounded-md border border-line bg-transparent hover:bg-hover hover:text-fg disabled:opacity-50 transition-colors"
+              size="sm"
+              type="button"
+              variant="secondary"
               @click="loadRemoteFiles"
             >
               {{ isLoadingRemoteFiles ? t('settings.webdavLoadingRemote') : t('settings.webdavLoadRemote') }}
-            </button>
-            <button
-              class="px-3.5 py-1.5 text-xs font-medium rounded-md border border-line bg-transparent text-fg-muted hover:bg-hover hover:text-fg transition-colors"
-              @click="copyCronHint"
-            >
+            </Button>
+            <Button size="sm" type="button" variant="secondary" @click="copyCronHint">
               {{ t('settings.webdavCopyCron') }}
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -430,13 +418,16 @@ const copyCronHint = async (): Promise<void> => {
         <div class="divide-y divide-line-subtle max-h-56 overflow-y-auto">
           <div v-for="file in remoteFiles" :key="file.path" class="flex items-center justify-between gap-3 py-2.5">
             <span class="text-xs font-mono text-fg-muted break-all">{{ file.name }}</span>
-            <button
+            <Button
               :disabled="isRestoring"
-              class="shrink-0 px-3 py-1 text-xs font-medium text-fg-muted rounded-md border border-line bg-transparent hover:bg-hover hover:text-fg disabled:opacity-50"
+              class="shrink-0"
+              size="xs"
+              type="button"
+              variant="secondary"
               @click="restoreRemoteFile(file)"
             >
               {{ t('settings.webdavRestore') }}
-            </button>
+            </Button>
           </div>
         </div>
       </div>

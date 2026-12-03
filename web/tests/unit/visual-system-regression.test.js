@@ -23,7 +23,9 @@ describe('MiHub visual system regression', () => {
     expect(css).toContain('scroll-behavior: auto');
     expect(css).not.toMatch(/html\s*\{[^}]*scroll-behavior:\s*smooth/s);
     expect(css).toContain('.card-shadow');
+    expect(css).toContain('--status-info-fg');
     expect(css).not.toContain('.bg-surface.rounded-md');
+    expect(css).not.toContain('html:not(.dark) .text-red-400');
     expect(css).not.toContain('COSMIC GLASS DESIGN SYSTEM');
     expect(css).not.toContain('Premium, Deep, and Fluid');
   });

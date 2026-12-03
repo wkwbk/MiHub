@@ -49,6 +49,7 @@
     --color-status-danger: var(--status-danger-fg);
     --color-status-danger-bg: var(--status-danger-bg);
     --color-status-danger-border: var(--status-danger-border);
+    --color-status-info: var(--status-info-fg);
 
     /* shadcn-vue semantic token bridge -> MiHub design system */
     --color-background: var(--background);
@@ -102,6 +103,7 @@
     --status-danger-fg: #991b1b;
     --status-danger-bg: #fef2f2;
     --status-danger-border: #fecaca;
+    --status-info-fg: #0284c7;
 
     --surface-modal: #ffffff;
     --surface-modal-chrome: #fafafa;
@@ -193,6 +195,7 @@
     --status-danger-fg: #fca5a5;
     --status-danger-bg: rgba(239, 68, 68, 0.08);
     --status-danger-border: rgba(239, 68, 68, 0.25);
+    --status-info-fg: #38bdf8;
 
     --shadow-card: 0 2px 12px rgba(0, 0, 0, 0.42);
     --shadow-card-hover: 0 10px 28px rgba(0, 0, 0, 0.65);
@@ -660,49 +663,6 @@
     to {
         opacity: 1;
     }
-}
-
-html:not(.dark) .hover\:bg-red-950\/40:not(:disabled):hover,
-html:not(.dark) .hover\:bg-red-950\/30:not(:disabled):hover {
-    background-color: var(--hover-danger-bg-light);
-}
-
-html:not(.dark) .border-red-900\/60,
-html:not(.dark) .border-red-900\/50 {
-    border-color: #fecaca;
-}
-
-html:not(.dark) .hover\:border-red-900\/60:not(:disabled):hover {
-    border-color: var(--hover-danger-border-light);
-}
-
-html:not(.dark) .text-red-400:not([class*='dark:text-']),
-html:not(.dark) .hover\:text-red-400:hover,
-html:not(.dark) .hover\:text-red-300:hover {
-    color: #dc2626;
-}
-
-html:not(.dark) .text-amber-400:not([class*='dark:text-']),
-html:not(.dark) .text-amber-400\/90:not([class*='dark:text-']) {
-    color: #d97706;
-}
-
-html:not(.dark) .text-emerald-400:not([class*='dark:text-']) {
-    color: #059669;
-}
-
-html:not(.dark) .text-sky-400:not([class*='dark:text-']) {
-    color: #0284c7;
-}
-
-.dark .hover\:bg-red-950\/40:not(:disabled):hover,
-.dark .hover\:bg-red-950\/30:not(:disabled):hover,
-.dark .hover\:bg-red-950\/50:not(:disabled):hover {
-    background-color: var(--hover-danger-bg-dark);
-}
-
-.dark .hover\:border-red-900\/60:not(:disabled):hover {
-    border-color: var(--hover-danger-border-dark);
 }
 
 :where(.bg-surface:not([class*='transition-']), .bg-inset:not([class*='transition-'])) {

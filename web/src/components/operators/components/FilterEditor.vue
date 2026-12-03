@@ -226,7 +226,7 @@ const toggleValue = (type: ValueSectionKey, value: string): void => {
           />
           <button
             :aria-label="t('operators.removeRule')"
-            class="p-1.5 text-fg-subtle hover:text-red-400 touch-target"
+            class="p-1.5 text-fg-subtle hover:text-status-danger touch-target"
             @click="removeRule(type, idx)"
           >
             <X class="h-3.5 w-3.5" />

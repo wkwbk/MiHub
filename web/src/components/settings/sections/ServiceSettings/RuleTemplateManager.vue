@@ -307,7 +307,7 @@ defineExpose({
               {{ t('actions.copy') }}
             </button>
             <button
-              class="rounded-md border border-red-900/60 bg-transparent px-3 py-1.5 text-xs font-medium text-red-400 hover:bg-red-950/30"
+              class="rounded-md border border-status-danger-border bg-transparent px-3 py-1.5 text-xs font-medium text-status-danger hover:bg-status-danger-bg"
               type="button"
               @click="removeTemplate(selectedTemplate)"
             >

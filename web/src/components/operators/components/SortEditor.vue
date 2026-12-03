@@ -351,7 +351,7 @@ const displayTagName = (item: OperatorSortKey, name: string): string =>
 
           <button
             :aria-label="t('operators.removeSortKey')"
-            class="p-1 text-fg-subtle hover:text-red-400 touch-target"
+            class="p-1 text-fg-subtle hover:text-status-danger touch-target"
             @click="removeKey(idx)"
           >
             <X class="h-3.5 w-3.5" />

@@ -224,7 +224,7 @@ const updateOperatorParams = (index: number, params: object) => {
                   <PlayCircle v-else class="h-4 w-4" />
                 </button>
                 <button
-                  class="rounded-md p-1 text-fg-muted hover:bg-red-950/40 hover:text-red-400"
+                  class="rounded-md p-1 text-fg-muted hover:bg-status-danger-bg hover:text-status-danger"
                   @click="
                     (e) => {
                       e.stopPropagation();

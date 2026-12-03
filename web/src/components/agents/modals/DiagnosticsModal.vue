@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Textarea } from '@/components/ui/textarea/index.js';
 import { PROBE_MODE_OPTIONS } from '../constants.js';
 import type { InboundSpec, ProbeResult } from '../types.js';
 
@@ -120,11 +121,11 @@ async function runProbe() {
 
       <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
         <div class="space-y-3 text-xs">
-          <textarea
+          <Textarea
             v-model="probeInput"
             rows="4"
             placeholder="每行一个目标：支持 vless:// / vmess:// / trojan:// / ss:// / hysteria2:// / tuic:// / anytls:// / host:port / https://..."
-            class="w-full px-3 py-2 text-xs font-mono whitespace-pre overflow-x-auto rounded-md border border-line bg-inset text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+            class="text-xs font-mono whitespace-pre overflow-x-auto"
           />
           <div class="flex justify-end">
             <button

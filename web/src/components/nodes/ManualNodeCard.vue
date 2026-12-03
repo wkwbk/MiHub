@@ -82,7 +82,7 @@ const networkBadge = computed(() => {
     return {
       text: provider === 'Cloudflare' ? 'CF CDN' : t('manualNodes.badgeCdn'),
       title: provider ? `CDN (${provider})${asn ? ` · ${asn}` : ''}` : 'CDN',
-      className: 'border-sky-500/40 bg-sky-500/10 text-sky-400',
+      className: 'border-sky-500/40 bg-sky-500/10 text-status-info',
     };
   }
   if (info.networkType === 'direct') {
@@ -367,7 +367,7 @@ const {
         <button
           :aria-label="t('actions.delete')"
           :title="t('actions.delete')"
-          class="flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted transition-colors hover:border-red-900/60 hover:bg-red-950/40 hover:text-red-400"
+          class="flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted transition-colors hover:border-status-danger-border hover:bg-status-danger-bg hover:text-status-danger"
           @click.stop="emit('delete')"
         >
           <Trash2 class="h-3.5 w-3.5" />

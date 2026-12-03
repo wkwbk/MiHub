@@ -19,7 +19,7 @@ withDefaults(
 </script>
 
 <template>
-  <section :class="danger ? 'border-red-900/50' : 'border-line'" class="rounded-lg border bg-surface card-shadow p-4 sm:p-6">
+  <section :class="danger ? 'border-status-danger-border' : 'border-line'" class="rounded-lg border bg-surface card-shadow p-4 sm:p-6">
     <SectionHeader :description="description" :no-margin="noMargin" :title="title" :tone="tone">
       <template v-if="$slots.icon" #icon>
         <slot name="icon" />

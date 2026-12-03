@@ -236,7 +236,7 @@ const setPositionInputRef = (el: unknown) => {
           <button
             :aria-label="t('profileModal.remove')"
             :title="t('profileModal.remove')"
-            class="p-0.5 text-fg-subtle hover:text-red-400 transition-colors cursor-pointer shrink-0"
+            class="p-0.5 text-fg-subtle hover:text-status-danger transition-colors cursor-pointer shrink-0"
             data-test="remove-selected"
             type="button"
             @click="emit('remove', element.id)"

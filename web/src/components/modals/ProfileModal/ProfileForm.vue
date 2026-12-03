@@ -298,7 +298,7 @@ const subscriptionOverridePreviewUrl = computed(() => {
           </ConfirmPopover>
         </div>
       </div>
-      <p v-if="customIdError" class="mt-1 text-xs text-red-400">
+      <p v-if="customIdError" class="mt-1 text-xs text-status-danger">
         {{ customIdError }}
       </p>
       <p class="text-xs text-fg-subtle mt-1">
@@ -637,7 +637,7 @@ const subscriptionOverridePreviewUrl = computed(() => {
             type="url"
             @update:model-value="updateLocalProfile({ portalRedirectUrl: String($event ?? '') })"
           />
-          <p v-if="portalRedirectUrlError" class="mt-1 text-xs text-red-400">
+          <p v-if="portalRedirectUrlError" class="mt-1 text-xs text-status-danger">
             {{ portalRedirectUrlError }}
           </p>
         </div>
@@ -776,7 +776,7 @@ const subscriptionOverridePreviewUrl = computed(() => {
             type="number"
             @update:model-value="updateLocalProfile({ multiSocksStartPort: String($event ?? '') })"
           />
-          <p v-if="multiSocksStartPortError" class="mt-1 text-xs text-red-400">
+          <p v-if="multiSocksStartPortError" class="mt-1 text-xs text-status-danger">
             {{ multiSocksStartPortError }}
           </p>
         </div>
@@ -794,7 +794,7 @@ const subscriptionOverridePreviewUrl = computed(() => {
             type="number"
             @update:model-value="updateLocalProfile({ multiSocksMaxPorts: String($event ?? '') })"
           />
-          <p v-if="multiSocksMaxPortsError" class="mt-1 text-xs text-red-400">
+          <p v-if="multiSocksMaxPortsError" class="mt-1 text-xs text-status-danger">
             {{ multiSocksMaxPortsError }}
           </p>
         </div>

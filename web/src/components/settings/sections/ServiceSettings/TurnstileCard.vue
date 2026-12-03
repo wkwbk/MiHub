@@ -5,6 +5,7 @@ import { ShieldCheck } from '@lucide/vue';
 import SecretInput from '@/components/settings/SecretInput.vue';
 import SettingCard from '@/components/settings/SettingCard.vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
+import { Input } from '@/components/ui/input/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
 import { useI18n } from '@/i18n/index.js';
@@ -69,17 +70,17 @@ function updateField<K extends keyof TurnstileConfig>(key: K, value: TurnstileCo
             </label>
             <SettingHelpTip :content="t('settings.turnstileSiteKeyHint')" />
           </div>
-          <input
+          <Input
+            :model-value="turnstileConfig.siteKey"
             :placeholder="
               turnstileConfig.hasEnvKeys
                 ? t('settings.turnstileEnvFallbackPlaceholder')
                 : t('settings.turnstileSiteKeyPlaceholder')
             "
-            :value="turnstileConfig.siteKey"
             autocomplete="off"
-            class="block w-full px-3 py-2 bg-inset border border-line rounded-md shadow-none focus-visible:ring-1 focus-visible:ring-line-strong focus:border-line-strong text-sm font-mono text-fg transition-colors"
+            class="font-mono"
             type="text"
-            @input="updateField('siteKey', ($event.target as HTMLInputElement).value)"
+            @update:model-value="updateField('siteKey', String($event ?? ''))"
           />
         </div>
 

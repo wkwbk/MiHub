@@ -3,6 +3,7 @@ import type { TokenAutoRotateConfig } from '@/core/types.js';
 import { Globe, Info, RefreshCw, RotateCw, Settings, SlidersHorizontal } from '@lucide/vue';
 import SettingCard from '@/components/settings/SettingCard.vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
+import { Button } from '@/components/ui/button/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -425,7 +426,7 @@ const subPortalRedirectUrlError = computed(() => {
             :placeholder="t('settings.profileTokenPlaceholder')"
             @update:model-value="patchSettings({ profileToken: String($event ?? '') })"
           />
-          <p v-if="profileTokenError" class="mt-1 text-xs text-red-400">
+          <p v-if="profileTokenError" class="mt-1 text-xs text-status-danger">
             {{ profileTokenError }}
           </p>
         </div>
@@ -470,7 +471,7 @@ const subPortalRedirectUrlError = computed(() => {
             :placeholder="t('settings.customTokenPlaceholder')"
             @update:model-value="patchSettings({ myToken: String($event ?? '') })"
           />
-          <p v-if="myTokenError" class="mt-1 text-xs text-red-400">
+          <p v-if="myTokenError" class="mt-1 text-xs text-status-danger">
             {{ myTokenError }}
           </p>
         </div>
@@ -534,16 +535,18 @@ const subPortalRedirectUrlError = computed(() => {
             </div>
           </div>
 
-          <button
+          <Button
             :disabled="isRotatingNow"
-            class="inline-flex items-center justify-center gap-1.5 h-8 px-3 text-xs font-medium rounded-md border border-line bg-transparent text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg disabled:opacity-50 transition-colors shrink-0"
+            class="h-8 shrink-0"
             data-testid="rotate-mytoken-now-btn"
+            size="sm"
             type="button"
+            variant="secondary"
             @click="handleRotateTokenNow"
           >
             <RotateCw :class="{ 'animate-spin': isRotatingNow }" class="h-3.5 w-3.5" />
             <span>{{ isRotatingNow ? t('settings.rotatingTokenNow') : t('settings.rotateTokenNowBtn') }}</span>
-          </button>
+          </Button>
         </div>
       </div>
     </SettingCard>
@@ -814,7 +817,7 @@ const subPortalRedirectUrlError = computed(() => {
                 type="url"
                 @update:model-value="patchSettings({ subPortalRedirectUrl: String($event ?? '') })"
               />
-              <p v-if="subPortalRedirectUrlError" class="mt-1 text-xs text-red-400">
+              <p v-if="subPortalRedirectUrlError" class="mt-1 text-xs text-status-danger">
                 {{ subPortalRedirectUrlError }}
               </p>
             </div>
@@ -910,7 +913,7 @@ const subPortalRedirectUrlError = computed(() => {
               type="search"
               @update:model-value="patchSettings({ customLoginPath: String($event ?? '') })"
             />
-            <p v-if="customLoginPathError" class="mt-1 text-xs text-red-400">
+            <p v-if="customLoginPathError" class="mt-1 text-xs text-status-danger">
               {{ customLoginPathError }}
             </p>
           </div>

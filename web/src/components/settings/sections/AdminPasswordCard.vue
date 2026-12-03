@@ -7,6 +7,7 @@ import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
 import SettingCard from '@/components/settings/SettingCard.vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
+import { Button } from '@/components/ui/button/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 
@@ -111,14 +112,9 @@ async function submitPasswordChange() {
 
       <div class="flex items-center justify-end gap-2 pt-1">
         <SettingHelpTip :content="t('systemSettings.adminPasswordRevokeHint')" align="end" />
-        <button
-          :disabled="submitting"
-          class="px-4 py-1.5 text-xs font-semibold text-accent-fg rounded-md bg-accent border border-accent hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-          data-testid="admin-password-submit"
-          type="submit"
-        >
+        <Button :disabled="submitting" data-testid="admin-password-submit" size="sm" type="submit" variant="primary">
           {{ submitting ? t('systemSettings.adminPasswordSubmitting') : t('systemSettings.adminPasswordSubmit') }}
-        </button>
+        </Button>
       </div>
     </form>
   </SettingCard>

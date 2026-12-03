@@ -7,6 +7,7 @@ import { request } from '@/lib/http.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
 import SettingCard from '@/components/settings/SettingCard.vue';
+import { Button } from '@/components/ui/button/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
@@ -214,24 +215,20 @@ onMounted(loadStatus);
         >
           {{ enabled ? t('systemSettings.twoFactorStatusEnabled') : t('systemSettings.twoFactorStatusDisabled') }}
         </span>
-        <button
+        <Button
           v-if="!enabled && !setupOpen"
-          type="button"
           :disabled="setupLoading"
-          class="px-3.5 py-1.5 text-xs font-semibold text-accent-fg rounded-md bg-accent border border-accent hover:opacity-90 disabled:opacity-50 transition-colors"
+          size="sm"
+          type="button"
+          variant="primary"
           @click="startSetup"
         >
           {{ setupLoading ? t('systemSettings.twoFactorGenerating') : t('systemSettings.twoFactorEnableBtn') }}
-        </button>
-        <button
-          v-if="enabled"
-          type="button"
-          class="px-3.5 py-1.5 text-xs font-medium rounded-md border border-line bg-transparent text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors inline-flex items-center gap-1"
-          @click="disableOpen = !disableOpen"
-        >
+        </Button>
+        <Button v-if="enabled" size="sm" type="button" variant="danger" @click="disableOpen = !disableOpen">
           <ShieldOff class="h-3.5 w-3.5" />
           {{ t('systemSettings.twoFactorDisableBtn') }}
-        </button>
+        </Button>
       </template>
     </template>
 
@@ -256,15 +253,11 @@ onMounted(loadStatus);
                 <code class="flex-1 min-w-0 truncate rounded-md border border-line bg-surface px-2.5 py-1.5 font-mono text-xs text-fg select-all">
                   {{ setupSecret }}
                 </code>
-                <button
-                  type="button"
-                  class="inline-flex h-8 px-2.5 items-center gap-1 rounded-md border border-line bg-transparent text-fg-muted hover:bg-hover hover:text-fg transition-colors shrink-0"
-                  @click="copySecret"
-                >
+                <Button class="h-8 shrink-0" size="sm" type="button" variant="secondary" @click="copySecret">
                   <Check v-if="copiedSecret" class="h-3.5 w-3.5 text-emerald-500" />
                   <Copy v-else class="h-3.5 w-3.5" />
                   {{ t('systemSettings.twoFactorCopySecret') }}
-                </button>
+                </Button>
               </div>
             </div>
             <div class="flex flex-wrap items-end gap-2 pt-1">
@@ -276,21 +269,12 @@ onMounted(loadStatus);
                   maxlength="6"
                 />
               </div>
-              <button
-                type="button"
-                :disabled="enabling"
-                class="h-9 px-4 text-xs font-semibold text-accent-fg rounded-md bg-accent border border-accent hover:opacity-90 disabled:opacity-50 transition-colors"
-                @click="confirmEnable"
-              >
+              <Button :disabled="enabling" class="h-9 px-4" size="sm" type="button" variant="primary" @click="confirmEnable">
                 {{ enabling ? t('systemSettings.twoFactorVerifying') : t('systemSettings.twoFactorConfirmEnable') }}
-              </button>
-              <button
-                type="button"
-                class="h-9 px-3 text-xs font-medium rounded-md border border-line bg-transparent text-fg-muted hover:bg-hover hover:text-fg transition-colors"
-                @click="setupOpen = false"
-              >
+              </Button>
+              <Button class="h-9" size="sm" type="button" variant="secondary" @click="setupOpen = false">
                 {{ t('common.cancel') }}
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -300,15 +284,17 @@ onMounted(loadStatus);
       <div v-if="freshRecoveryCodes.length > 0" class="rounded-md border border-status-warning-border bg-status-warning-bg p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="font-semibold text-status-warning">{{ t('systemSettings.twoFactorRecoveryTitle') }}</div>
-          <button
+          <Button
+            class="h-7 border-status-warning-border bg-surface text-fg"
+            size="xs"
             type="button"
-            class="inline-flex h-7 px-2.5 items-center gap-1 rounded-md border border-status-warning-border bg-surface text-xs font-medium text-fg hover:bg-hover transition-colors"
+            variant="secondary"
             @click="copyRecoveryCodes"
           >
             <Check v-if="copiedRecovery" class="h-3.5 w-3.5 text-emerald-500" />
             <Copy v-else class="h-3.5 w-3.5" />
             {{ t('systemSettings.twoFactorCopyRecovery') }}
-          </button>
+          </Button>
         </div>
         <p class="text-[11px] text-fg-muted leading-relaxed">{{ t('systemSettings.twoFactorRecoveryDesc') }}</p>
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -351,21 +337,19 @@ onMounted(loadStatus);
           </div>
         </div>
         <div class="flex items-center justify-end gap-2">
-          <button
-            type="button"
-            class="h-8 px-3 text-xs font-medium rounded-md border border-line bg-transparent text-fg-muted hover:bg-hover hover:text-fg transition-colors"
-            @click="disableOpen = false"
-          >
+          <Button class="h-8" size="sm" type="button" variant="secondary" @click="disableOpen = false">
             {{ t('common.cancel') }}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
             :disabled="disabling"
-            class="h-8 px-3.5 text-xs font-semibold rounded-md border border-status-danger-border bg-status-danger-bg text-status-danger hover:opacity-90 disabled:opacity-50 transition-colors"
+            class="h-8 font-semibold border-status-danger-border bg-status-danger-bg"
+            size="sm"
+            type="button"
+            variant="danger"
             @click="confirmDisable"
           >
             {{ disabling ? t('systemSettings.twoFactorDisabling') : t('systemSettings.twoFactorConfirmDisable') }}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

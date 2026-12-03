@@ -294,7 +294,7 @@ const handleDownload = (): void => {
         <!-- 警告提示（Clash 不兼容协议） -->
         <div
           v-if="exportResult.skippedCount > 0"
-          class="rounded-md border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-400"
+          class="rounded-md border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs text-status-warning"
         >
           {{
             t('nodeExport.clashSkippedWarning', {
@@ -318,7 +318,7 @@ const handleDownload = (): void => {
               </span>
               <span
                 v-if="exportResult.isTruncated"
-                class="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[11px] text-amber-400"
+                class="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[11px] text-status-warning"
               >
                 {{ t('nodeExport.truncatedBadge') }}
               </span>

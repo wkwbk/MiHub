@@ -252,7 +252,7 @@ watch(
             </button>
             <button
               :disabled="!canClearLogs"
-              class="whitespace-nowrap text-xs px-2.5 py-1 rounded-md border border-red-900/60 bg-transparent hover:bg-red-950/30 transition-colors text-red-400 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+              class="whitespace-nowrap text-xs px-2.5 py-1 rounded-md border border-status-danger-border bg-transparent hover:bg-status-danger-bg transition-colors text-status-danger disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
               type="button"
               @click="clearLogs"
             >

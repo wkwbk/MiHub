@@ -61,7 +61,7 @@ const statusLabel = computed(() => {
 <template>
   <section
     aria-labelledby="portal-overview-heading"
-    class="rounded-lg border border-line bg-surface p-5 shadow-[var(--shadow-card)] space-y-4"
+    class="rounded-lg border border-line bg-surface card-shadow p-5 space-y-4"
   >
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div class="min-w-0 space-y-1">

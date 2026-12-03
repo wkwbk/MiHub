@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import { Eye, EyeOff } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
+import { Input } from '@/components/ui/input/index.js';
 import SettingHelpTip from './SettingHelpTip.vue';
 
 withDefaults(
@@ -36,14 +37,14 @@ const visible = ref(false);
       <SettingHelpTip v-if="hint" :content="hint" />
     </div>
     <div class="relative">
-      <input
+      <Input
         :aria-label="ariaLabel || label || undefined"
+        :model-value="modelValue"
         :placeholder="placeholder"
         :type="visible ? 'text' : 'password'"
-        :value="modelValue"
         autocomplete="off"
-        class="block w-full pl-3 pr-10 py-2 bg-inset border border-line rounded-md shadow-none focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-line-strong focus:border-line-strong text-sm font-mono text-fg transition-colors"
-        @input="$emit('update:modelValue', ($event.target as HTMLInputElement).value)"
+        class="pr-10 font-mono"
+        @update:model-value="$emit('update:modelValue', String($event ?? ''))"
       />
       <button
         :aria-label="visible ? t('actions.hide') : t('actions.show')"

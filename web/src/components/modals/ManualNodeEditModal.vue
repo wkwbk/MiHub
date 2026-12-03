@@ -459,7 +459,7 @@ const handleConfirm = async () => {
               </span>
               <span
                 v-if="node.status === 'rename'"
-                class="font-mono text-xs px-1.5 py-0.5 rounded-md border border-sky-500/40 bg-sky-500/10 text-sky-400 shrink-0"
+                class="font-mono text-xs px-1.5 py-0.5 rounded-md border border-sky-500/40 bg-sky-500/10 text-status-info shrink-0"
               >
                 {{ t('manualNodes.importStatusRename') }}
               </span>

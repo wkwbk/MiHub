@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import type { OperatorRule, ProfilePrefixSettings, RegionOverrideRule } from '@/core/types.js';
 import { List, Map, SlidersHorizontal } from '@lucide/vue';
 import OperatorChain from '@/components/operators/OperatorChain.vue';
+import { Button } from '@/components/ui/button/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -154,13 +155,9 @@ function removeRegionOverride(index: number): void {
         <Map class="h-4 w-4" />
       </template>
       <template #actions>
-        <button
-          class="shrink-0 whitespace-nowrap rounded-md border border-accent bg-accent px-3.5 py-1.5 text-xs font-semibold leading-5 text-accent-fg transition-colors hover:opacity-90"
-          type="button"
-          @click="addRegionOverride"
-        >
+        <Button class="shrink-0" size="sm" type="button" variant="primary" @click="addRegionOverride">
           {{ t('settings.regionOverrideAdd') }}
-        </button>
+        </Button>
       </template>
 
       <p v-if="!regionOverrides.length" class="text-xs text-fg-muted">
@@ -198,13 +195,9 @@ function removeRegionOverride(index: number): void {
             />
           </div>
           <div class="flex items-end">
-            <button
-              class="w-full rounded-md border border-red-900/60 bg-transparent px-3 py-2 text-xs font-semibold text-red-400 hover:bg-red-950/40"
-              type="button"
-              @click="removeRegionOverride(index)"
-            >
+            <Button class="w-full" size="sm" type="button" variant="danger" @click="removeRegionOverride(index)">
               {{ t('actions.delete') }}
-            </button>
+            </Button>
           </div>
         </div>
       </div>

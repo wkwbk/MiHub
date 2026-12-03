@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
+import { Textarea } from '@/components/ui/textarea/index.js';
 import { KCP_HEADER_OPTIONS, NETWORK_OPTIONS, XHTTP_MODE_OPTIONS } from '../../constants.js';
 import InboundSockoptSection from '../InboundSockoptSection.vue';
 import type { InboundEditorFormState } from './useInboundEditorForm.js';
@@ -156,11 +157,11 @@ defineProps<{
       </div>
       <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-x-4 gap-y-1.5">
         <span class="text-fg-muted sm:text-right pt-1.5">自定义 Headers</span>
-        <textarea
+        <Textarea
           v-model="form.wsHeadersText"
           rows="2"
           placeholder="每行一条 Header: Value"
-          class="w-full px-3 py-1.5 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+          class="py-1.5 text-xs font-mono"
         />
       </label>
     </template>
@@ -271,11 +272,11 @@ defineProps<{
       </div>
       <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-x-4 gap-y-1.5">
         <span class="text-fg-muted sm:text-right pt-1.5">自定义 Headers</span>
-        <textarea
+        <Textarea
           v-model="form.xhttpHeadersText"
           rows="2"
           placeholder="每行一条 Header: Value"
-          class="w-full px-3 py-1.5 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+          class="py-1.5 text-xs font-mono"
         />
       </label>
     </template>
@@ -304,11 +305,11 @@ defineProps<{
       </div>
       <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-x-4 gap-y-1.5">
         <span class="text-fg-muted sm:text-right pt-1.5">自定义 Headers</span>
-        <textarea
+        <Textarea
           v-model="form.httpupgradeHeadersText"
           rows="2"
           placeholder="每行一条 Header: Value"
-          class="w-full px-3 py-1.5 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+          class="py-1.5 text-xs font-mono"
         />
       </label>
     </template>

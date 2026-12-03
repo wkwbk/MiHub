@@ -298,7 +298,7 @@ function handleDownload() {
               </span>
               <span
                 v-if="exportResult.isTruncated"
-                class="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[11px] text-amber-400"
+                class="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[11px] text-status-warning"
               >
                 {{ t('resourceExport.truncatedBadge') }}
               </span>

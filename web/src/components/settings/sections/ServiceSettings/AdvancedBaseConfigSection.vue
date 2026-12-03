@@ -3,8 +3,11 @@ import { computed, ref, watch } from 'vue';
 import type { AdvancedBaseConfig } from '@/core/types.js';
 import { Trash2 } from '@lucide/vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
+import { Button } from '@/components/ui/button/index.js';
+import { Input } from '@/components/ui/input/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
+import { Textarea } from '@/components/ui/textarea/index.js';
 import { useI18n } from '@/i18n/index.js';
 import { normalizeAdvancedBaseConfig } from '@/core/domain/visual-rules-catalog.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
@@ -127,24 +130,24 @@ function clearActiveBaseConfig(): void {
           <label class="mb-1.5 block text-xs font-medium text-fg-muted">
             {{ t('settings.visualExternalController') }}
           </label>
-          <input
-            :value="advanced.externalController"
-            class="block w-full rounded-md border border-line bg-inset px-3 py-2 font-mono text-xs text-fg shadow-none focus:border-line-strong"
+          <Input
+            :model-value="advanced.externalController"
+            class="font-mono text-xs"
             placeholder="0.0.0.0:9090"
             type="text"
-            @input="patchAdvanced({ externalController: ($event.target as HTMLInputElement).value })"
+            @update:model-value="patchAdvanced({ externalController: String($event ?? '') })"
           />
         </div>
         <div>
           <label class="mb-1.5 block text-xs font-medium text-fg-muted">
             {{ t('settings.visualExternalUiUrl') }}
           </label>
-          <input
+          <Input
+            :model-value="advanced.externalUiDownloadUrl"
             :placeholder="t('settings.visualExternalUiUrlPlaceholder')"
-            :value="advanced.externalUiDownloadUrl"
-            class="block w-full rounded-md border border-line bg-inset px-3 py-2 font-mono text-xs text-fg shadow-none focus:border-line-strong"
+            class="font-mono text-xs"
             type="text"
-            @input="patchAdvanced({ externalUiDownloadUrl: ($event.target as HTMLInputElement).value })"
+            @update:model-value="patchAdvanced({ externalUiDownloadUrl: String($event ?? '') })"
           />
         </div>
       </div>
@@ -170,24 +173,26 @@ function clearActiveBaseConfig(): void {
         </div>
       </div>
 
-      <textarea
+      <Textarea
         v-model="activeBaseConfigText"
         :placeholder="t('settings.visualBaseConfigPlaceholder')"
-        class="block min-h-[130px] w-full rounded-md border border-line bg-inset p-3 font-mono text-xs text-fg focus:border-line-strong"
+        class="min-h-[130px] p-3 font-mono text-xs"
       />
       <div v-if="baseConfigValidationError || activeBaseConfigText" class="flex items-center justify-between gap-2">
         <p v-if="baseConfigValidationError" class="text-xs text-status-danger">
           {{ baseConfigValidationError }}
         </p>
-        <button
+        <Button
           v-if="activeBaseConfigText"
-          class="ml-auto inline-flex shrink-0 items-center gap-1 rounded-md border border-line bg-transparent px-2.5 py-1 text-xs font-medium text-status-danger transition-colors hover:bg-status-danger-bg hover:border-status-danger-border"
+          class="ml-auto shrink-0"
+          size="xs"
           type="button"
+          variant="danger"
           @click="clearActiveBaseConfig"
         >
           <Trash2 class="h-3 w-3" />
           {{ t('settings.visualBaseConfigClear') }}
-        </button>
+        </Button>
       </div>
     </div>
   </div>

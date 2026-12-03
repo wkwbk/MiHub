@@ -208,7 +208,7 @@ const handleCreateShortLink = async () => {
 
       <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
       <div v-if="!baseUrl">
-        <div class="flex items-center gap-2 text-red-400 text-xs bg-transparent p-3 rounded-md border border-line">
+        <div class="flex items-center gap-2 text-status-danger text-xs bg-transparent p-3 rounded-md border border-line">
           <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-red-400"></span>
           <span>{{ t('copyLink.tokenMissingHint') }}</span>
         </div>

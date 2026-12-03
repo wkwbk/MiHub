@@ -2,6 +2,7 @@
 import { Radar, Search } from '@lucide/vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
+import { Textarea } from '@/components/ui/textarea/index.js';
 import { FINGERPRINT_OPTIONS, TLS_VERSION_OPTIONS } from '../../constants.js';
 import type { RealityScanResult, WorkerInfo } from '../../types.js';
 import {
@@ -274,20 +275,20 @@ const emit = defineEmits<{
         <template v-else>
           <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-x-4 gap-y-1.5">
             <span class="text-fg-muted sm:text-right pt-1.5">证书 PEM</span>
-            <textarea
+            <Textarea
               v-model="form.tlsCertPem"
               rows="3"
               placeholder="-----BEGIN CERTIFICATE-----"
-              class="w-full px-3 py-1.5 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+              class="py-1.5 text-xs font-mono"
             />
           </label>
           <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-x-4 gap-y-1.5">
             <span class="text-fg-muted sm:text-right pt-1.5">私钥 PEM</span>
-            <textarea
+            <Textarea
               v-model="form.tlsKeyPem"
               rows="3"
               placeholder="-----BEGIN PRIVATE KEY-----"
-              class="w-full px-3 py-1.5 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+              class="py-1.5 text-xs font-mono"
             />
           </label>
         </template>

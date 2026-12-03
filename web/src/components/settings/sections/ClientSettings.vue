@@ -146,7 +146,7 @@ const getPlatformClass = (platform: string): string => {
     <template #form="{ editingItem }">
       <div>
         <label class="block text-xs font-medium text-fg-muted"
-          >{{ t('settings.clientName') }} <span class="text-red-400">*</span></label
+          >{{ t('settings.clientName') }} <span class="text-status-danger">*</span></label
         >
         <input
           v-model="editingItem.name"

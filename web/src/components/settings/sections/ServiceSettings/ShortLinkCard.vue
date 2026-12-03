@@ -5,6 +5,8 @@ import { Link2, Loader2 } from '@lucide/vue';
 import SecretInput from '@/components/settings/SecretInput.vue';
 import SettingCard from '@/components/settings/SettingCard.vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
+import { Button } from '@/components/ui/button/index.js';
+import { Input } from '@/components/ui/input/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
 import { testShortLinkConnection } from '@/lib/api.js';
@@ -101,12 +103,12 @@ async function handleTestConnection() {
             </label>
             <SettingHelpTip :content="t('settings.shortLinkApiUrlHint')" />
           </div>
-          <input
+          <Input
+            :model-value="shortLinkConfig.apiUrl"
             :placeholder="t('settings.shortLinkApiUrlPlaceholder')"
-            :value="shortLinkConfig.apiUrl"
-            class="block w-full px-3 py-2 bg-inset border border-line rounded-md shadow-none focus-visible:ring-1 focus-visible:ring-line-strong focus:border-line-strong text-sm font-mono text-fg transition-colors"
+            class="font-mono"
             type="text"
-            @input="updateField('apiUrl', ($event.target as HTMLInputElement).value)"
+            @update:model-value="updateField('apiUrl', String($event ?? ''))"
           />
         </div>
 
@@ -124,15 +126,16 @@ async function handleTestConnection() {
       </div>
 
       <div class="flex flex-wrap items-center gap-3 pt-1">
-        <button
+        <Button
           :disabled="isTesting || !String(shortLinkConfig.apiUrl || '').trim()"
-          class="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium rounded-md border border-line bg-transparent text-fg hover:bg-hover disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          size="sm"
           type="button"
+          variant="outline"
           @click="handleTestConnection"
         >
           <Loader2 v-if="isTesting" class="h-3.5 w-3.5 animate-spin" />
           <span>{{ isTesting ? t('settings.shortLinkTesting') : t('settings.shortLinkTestBtn') }}</span>
-        </button>
+        </Button>
 
         <span
           v-if="testResult"

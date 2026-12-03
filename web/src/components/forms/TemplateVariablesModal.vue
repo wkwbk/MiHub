@@ -170,7 +170,7 @@ onUnmounted(() => {
                   <code class="font-mono text-xs text-fg">{{ item.key }}</code>
                   <span
                     v-if="copiedKey === item.key"
-                    class="inline-flex items-center gap-1 text-xs font-medium text-emerald-400"
+                    class="inline-flex items-center gap-1 text-xs font-medium text-status-success"
                   >
                     <Check class="h-3 w-3" />
                     {{ t('transformSelector.variableCopied') }}

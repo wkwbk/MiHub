@@ -6,6 +6,8 @@ import CopyableInput from '@/components/settings/CopyableInput.vue';
 import SecretInput from '@/components/settings/SecretInput.vue';
 import SettingCard from '@/components/settings/SettingCard.vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
+import { Button } from '@/components/ui/button/index.js';
+import { Input } from '@/components/ui/input/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
@@ -208,26 +210,27 @@ async function syncPushBot() {
               }}</label>
               <SettingHelpTip :content="t('settings.telegramChatIdHint')" />
             </div>
-            <input
-              :value="settings.chatId"
-              class="block w-full px-3 py-2 bg-inset border border-line rounded-md shadow-none focus-visible:ring-1 focus-visible:ring-line-strong focus:border-line-strong text-sm font-mono text-fg transition-colors"
+            <Input
+              :model-value="settings.chatId"
+              class="font-mono"
               placeholder="123456789"
               type="text"
-              @input="patchSettings({ chatId: ($event.target as HTMLInputElement).value })"
+              @update:model-value="patchSettings({ chatId: String($event ?? '') })"
             />
           </div>
         </div>
 
         <div class="flex flex-col sm:flex-row sm:items-center gap-3">
-          <button
+          <Button
             :disabled="isTesting || (!settings.botToken && !settings.hasBotToken) || !settings.chatId"
-            class="px-4 py-1.5 bg-accent hover:opacity-90 border border-accent text-accent-fg text-xs font-semibold rounded-md disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2"
+            size="sm"
             type="button"
+            variant="primary"
             @click="testNotification"
           >
             <Loader2 v-if="isTesting" class="animate-spin h-4 w-4 text-fg-subtle" />
             <span>{{ isTesting ? t('settings.telegramTesting') : t('settings.telegramSendTest') }}</span>
-          </button>
+          </Button>
 
           <div
             v-if="testResult"
@@ -362,15 +365,16 @@ async function syncPushBot() {
 
         <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
           <div class="flex flex-wrap items-center gap-3">
-            <button
+            <Button
               :disabled="isSyncingBot || (!telegramPushConfig.botToken?.trim() && !telegramPushConfig.hasBotToken)"
-              class="px-4 py-1.5 bg-accent hover:opacity-90 border border-accent text-accent-fg text-xs font-semibold rounded-md disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2"
+              size="sm"
               type="button"
+              variant="primary"
               @click="syncPushBot"
             >
               <Loader2 v-if="isSyncingBot" class="animate-spin h-4 w-4 text-fg-subtle" />
               <span>{{ isSyncingBot ? t('settings.telegramSyncing') : t('settings.telegramSyncBot') }}</span>
-            </button>
+            </Button>
 
             <div
               v-if="syncBotResult"

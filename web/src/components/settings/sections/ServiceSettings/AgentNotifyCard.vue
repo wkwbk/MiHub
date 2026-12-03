@@ -6,6 +6,7 @@ import { useI18n } from '@/i18n/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import SettingCard from '@/components/settings/SettingCard.vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
+import { Button } from '@/components/ui/button/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
@@ -316,29 +317,33 @@ onMounted(() => {
       <!-- Actions -->
       <div class="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
         <div class="flex items-center gap-1.5">
-          <button
+          <Button
             :disabled="testing || saving || loading"
-            class="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent px-3 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-50"
+            class="h-8"
             data-testid="agent-notify-test-btn"
+            size="sm"
             type="button"
+            variant="secondary"
             @click="sendTestNotify"
           >
             <Send class="h-3.5 w-3.5" />
             <span>{{ testing ? t('settings.agentNotifySendingTest') : t('settings.agentNotifySendTest') }}</span>
-          </button>
+          </Button>
           <SettingHelpTip :content="t('settings.agentNotifyTestHint')" />
         </div>
 
-        <button
+        <Button
           :disabled="saving || loading"
-          class="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-accent bg-accent px-4 text-xs font-semibold text-accent-fg transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+          class="h-8 px-4"
           data-testid="agent-notify-save-btn"
+          size="sm"
           type="button"
+          variant="primary"
           @click="saveConfig"
         >
           <Loader2 v-if="saving" class="h-3.5 w-3.5 animate-spin shrink-0" />
           <span>{{ saving ? t('settings.agentNotifySavingBtn') : t('settings.agentNotifySaveBtn') }}</span>
-        </button>
+        </Button>
       </div>
     </div>
   </SettingCard>

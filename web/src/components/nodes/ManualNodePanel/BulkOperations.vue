@@ -98,7 +98,7 @@ const emit = defineEmits<{
         >
           <button
             :disabled="selectedCount === 0"
-            class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-md border border-line bg-transparent text-red-400 hover:border-red-900/60 hover:bg-red-950/40 hover:text-red-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap cursor-pointer"
+            class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-md border border-line bg-transparent text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg hover:text-status-danger disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap cursor-pointer"
             data-testid="bulk-delete-btn"
             type="button"
             @click="emit('batch-delete')"

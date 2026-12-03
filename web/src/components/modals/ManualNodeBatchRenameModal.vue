@@ -442,7 +442,7 @@ const handleApply = (): void => {
                 type="button"
                 @click="copyAllNames"
               >
-                <Check v-if="copiedLines" class="h-3.5 w-3.5 text-emerald-400" />
+                <Check v-if="copiedLines" class="h-3.5 w-3.5 text-status-success" />
                 <Copy v-else class="h-3.5 w-3.5" />
                 {{ t('batchRename.copyNames') }}
               </button>
@@ -466,7 +466,7 @@ const handleApply = (): void => {
 
           <div
             v-if="plan.lineCountMismatch"
-            class="rounded-md border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-400"
+            class="rounded-md border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs text-status-warning"
           >
             {{
               t('batchRename.lineCountMismatch', {
@@ -480,7 +480,7 @@ const handleApply = (): void => {
         <!-- 正则错误提示 -->
         <div
           v-if="planErrorText"
-          class="rounded-md border border-red-500/30 bg-red-500/10 px-3.5 py-2 text-xs text-red-400"
+          class="rounded-md border border-red-500/30 bg-red-500/10 px-3.5 py-2 text-xs text-status-danger"
           data-testid="batch-rename-error"
         >
           {{ planErrorText }}
@@ -498,7 +498,7 @@ const handleApply = (): void => {
               <span
                 :class="
                   plan.changedCount > 0
-                    ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
+                    ? 'border-emerald-500/30 bg-emerald-500/10 text-status-success'
                     : 'border-line bg-inset text-fg-subtle'
                 "
                 class="rounded border px-1.5 py-0.5 font-mono text-[11px]"
@@ -544,11 +544,11 @@ const handleApply = (): void => {
                   {{ item.oldName || t('manualNodes.unnamed') }}
                 </span>
                 <ArrowRight
-                  :class="item.changed ? 'text-emerald-400' : 'text-fg-subtle/60'"
+                  :class="item.changed ? 'text-status-success' : 'text-fg-subtle/60'"
                   class="h-3.5 w-3.5 justify-self-center shrink-0"
                 />
                 <span
-                  :class="item.changed ? 'font-medium text-emerald-400' : 'text-fg-subtle'"
+                  :class="item.changed ? 'font-medium text-status-success' : 'text-fg-subtle'"
                   :title="item.newName || t('manualNodes.unnamed')"
                   class="truncate"
                 >

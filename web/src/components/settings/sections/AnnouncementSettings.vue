@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import type { AnnouncementConfig } from '@/core/types.js';
 import { Megaphone } from '@lucide/vue';
 import DOMPurify from 'dompurify';
+import { Input } from '@/components/ui/input/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
@@ -85,12 +86,11 @@ const sanitizedContent = computed(() => {
           <label class="block text-xs font-medium text-fg-muted mb-1.5">{{
             t('settings.announcementFieldTitle')
           }}</label>
-          <input
+          <Input
+            :model-value="announcement.title"
             :placeholder="t('settings.announcementTitlePlaceholder')"
-            :value="announcement.title"
-            class="block w-full px-3 py-2 bg-inset border border-line rounded-md shadow-none focus-visible:ring-1 focus-visible:ring-line-strong focus:border-line-strong sm:text-sm text-fg transition-colors"
             type="text"
-            @input="updateAnnouncement({ title: ($event.target as HTMLInputElement).value })"
+            @update:model-value="updateAnnouncement({ title: String($event ?? '') })"
           />
         </div>
 

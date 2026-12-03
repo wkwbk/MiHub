@@ -270,7 +270,7 @@ const closeModal = (): void => {
                       type="button"
                       @click="copyText(item.display, item.key)"
                     >
-                      <Check v-if="copiedKey === item.key" class="h-3.5 w-3.5 text-emerald-400" />
+                      <Check v-if="copiedKey === item.key" class="h-3.5 w-3.5 text-status-success" />
                       <Copy v-else class="h-3.5 w-3.5" />
                     </button>
                   </div>
@@ -298,7 +298,7 @@ const closeModal = (): void => {
                       v-if="item.kind === 'boolean'"
                       :class="
                         item.value
-                          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
+                          ? 'border-emerald-500/30 bg-emerald-500/10 text-status-success'
                           : 'border-line-strong bg-active text-fg-muted'
                       "
                       class="inline-flex items-center rounded-sm border px-1.5 py-0.5 font-mono text-xs"
@@ -316,7 +316,7 @@ const closeModal = (): void => {
                       type="button"
                       @click="copyText(item.display, item.key)"
                     >
-                      <Check v-if="copiedKey === item.key" class="h-3.5 w-3.5 text-emerald-400" />
+                      <Check v-if="copiedKey === item.key" class="h-3.5 w-3.5 text-status-success" />
                       <Copy v-else class="h-3.5 w-3.5" />
                     </button>
                   </div>
@@ -345,7 +345,7 @@ const closeModal = (): void => {
               type="button"
               @click="copyText(displayedYaml, '__yaml__')"
             >
-              <Check v-if="copiedKey === '__yaml__'" class="h-3 w-3 text-emerald-400" />
+              <Check v-if="copiedKey === '__yaml__'" class="h-3 w-3 text-status-success" />
               <Copy v-else class="h-3 w-3" />
               {{ t('nodeDetail.copyYaml') }}
             </button>
@@ -365,7 +365,7 @@ const closeModal = (): void => {
               type="button"
               @click="copyText(detail.formattedJson, '__json__')"
             >
-              <Check v-if="copiedKey === '__json__'" class="h-3 w-3 text-emerald-400" />
+              <Check v-if="copiedKey === '__json__'" class="h-3 w-3 text-status-success" />
               <Copy v-else class="h-3 w-3" />
               {{ t('nodeDetail.copyJson') }}
             </button>

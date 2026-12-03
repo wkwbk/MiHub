@@ -7,8 +7,11 @@ import type {
   SmartPreset,
 } from '@/core/types.js';
 import { Code2, Plus, Sliders, Trash2 } from '@lucide/vue';
+import { Button } from '@/components/ui/button/index.js';
+import { Input } from '@/components/ui/input/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
+import { Textarea } from '@/components/ui/textarea/index.js';
 import { useI18n } from '@/i18n/index.js';
 import {
   normalizeCustomRule,
@@ -296,16 +299,18 @@ function handleCustomRuleJsonInput(event: Event) {
           >
             <div class="flex items-center justify-between gap-2 border-b border-line-subtle pb-2">
               <span class="font-mono text-xs font-semibold text-fg-muted">#{{ index + 1 }}</span>
-              <button
+              <Button
                 :aria-label="t('actions.delete')"
-                class="inline-flex min-h-8 items-center gap-1 rounded-md border border-line bg-transparent px-2.5 text-xs text-status-danger shadow-none transition-colors hover:bg-status-danger-bg hover:border-status-danger-border"
+                class="min-h-8"
                 data-testid="remove-custom-rule-btn"
+                size="sm"
                 type="button"
+                variant="danger"
                 @click="removeCustomRule(index)"
               >
                 <Trash2 class="h-3.5 w-3.5" />
                 <span>{{ t('actions.delete') }}</span>
-              </button>
+              </Button>
             </div>
 
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-start">
@@ -313,13 +318,13 @@ function handleCustomRuleJsonInput(event: Event) {
                 <label class="mb-1 block text-xs font-medium text-fg-muted">
                   {{ t('settings.visualCustomRuleName') }}
                 </label>
-                <input
+                <Input
+                  :model-value="rule.name"
                   :placeholder="t('settings.visualCustomRuleNamePlaceholder')"
-                  :value="rule.name"
-                  class="block h-9 w-full rounded-md border border-line bg-inset px-3 text-sm sm:text-xs text-fg shadow-none focus:border-line-strong"
+                  class="text-sm sm:text-xs"
                   data-testid="custom-rule-name-input"
                   type="text"
-                  @input="updateCustomRule(index, { name: ($event.target as HTMLInputElement).value })"
+                  @update:model-value="updateCustomRule(index, { name: String($event ?? '') })"
                 />
                 <p
                   v-if="!String(rule.name || '').trim()"
@@ -356,75 +361,77 @@ function handleCustomRuleJsonInput(event: Event) {
                 <label class="mb-1 block text-xs font-medium text-fg-muted">
                   {{ t('settings.visualDomainSuffix') }}
                 </label>
-                <input
-                  :value="getListFieldValue(index, 'domainSuffix', rule.domainSuffix)"
-                  class="block h-9 w-full rounded-md border border-line bg-inset px-3 font-mono text-sm sm:text-xs text-fg shadow-none focus:border-line-strong"
+                <Input
+                  :model-value="getListFieldValue(index, 'domainSuffix', rule.domainSuffix)"
+                  class="font-mono text-sm sm:text-xs"
                   data-testid="custom-rule-domain-suffix-input"
                   placeholder="example.com, internal.local"
                   type="text"
                   @blur="clearListFieldDraft(index, 'domainSuffix')"
-                  @input="updateListField(index, 'domainSuffix', ($event.target as HTMLInputElement).value)"
+                  @update:model-value="updateListField(index, 'domainSuffix', String($event ?? ''))"
                 />
               </div>
               <div>
                 <label class="mb-1 block text-xs font-medium text-fg-muted">
                   {{ t('settings.visualDomainKeyword') }}
                 </label>
-                <input
-                  :value="getListFieldValue(index, 'domainKeyword', rule.domainKeyword)"
-                  class="block h-9 w-full rounded-md border border-line bg-inset px-3 font-mono text-sm sm:text-xs text-fg shadow-none focus:border-line-strong"
+                <Input
+                  :model-value="getListFieldValue(index, 'domainKeyword', rule.domainKeyword)"
+                  class="font-mono text-sm sm:text-xs"
                   placeholder="openai, company"
                   type="text"
                   @blur="clearListFieldDraft(index, 'domainKeyword')"
-                  @input="updateListField(index, 'domainKeyword', ($event.target as HTMLInputElement).value)"
+                  @update:model-value="updateListField(index, 'domainKeyword', String($event ?? ''))"
                 />
               </div>
               <div>
                 <label class="mb-1 block text-xs font-medium text-fg-muted">
                   {{ t('settings.visualIpCidr') }}
                 </label>
-                <input
-                  :value="getListFieldValue(index, 'ipCidr', rule.ipCidr)"
-                  class="block h-9 w-full rounded-md border border-line bg-inset px-3 font-mono text-sm sm:text-xs text-fg shadow-none focus:border-line-strong"
+                <Input
+                  :model-value="getListFieldValue(index, 'ipCidr', rule.ipCidr)"
+                  class="font-mono text-sm sm:text-xs"
                   placeholder="10.0.0.0/8, 192.168.1.0/24"
                   type="text"
                   @blur="clearListFieldDraft(index, 'ipCidr')"
-                  @input="updateListField(index, 'ipCidr', ($event.target as HTMLInputElement).value)"
+                  @update:model-value="updateListField(index, 'ipCidr', String($event ?? ''))"
                 />
               </div>
               <div>
                 <label class="mb-1 block text-xs font-medium text-fg-muted">
                   {{ t('settings.visualSrcIpCidr') }}
                 </label>
-                <input
-                  :value="getListFieldValue(index, 'srcIpCidr', rule.srcIpCidr)"
-                  class="block h-9 w-full rounded-md border border-line bg-inset px-3 font-mono text-sm sm:text-xs text-fg shadow-none focus:border-line-strong"
+                <Input
+                  :model-value="getListFieldValue(index, 'srcIpCidr', rule.srcIpCidr)"
+                  class="font-mono text-sm sm:text-xs"
                   placeholder="192.168.1.100/32"
                   type="text"
                   @blur="clearListFieldDraft(index, 'srcIpCidr')"
-                  @input="updateListField(index, 'srcIpCidr', ($event.target as HTMLInputElement).value)"
+                  @update:model-value="updateListField(index, 'srcIpCidr', String($event ?? ''))"
                 />
               </div>
             </div>
           </div>
 
-          <button
-            class="inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-md border border-line bg-transparent px-3 py-1.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover hover:text-fg sm:w-auto"
+          <Button
+            class="min-h-9 w-full sm:w-auto"
             data-testid="add-custom-rule-btn"
+            size="sm"
             type="button"
+            variant="secondary"
             @click="addCustomRule"
           >
             <Plus class="h-3.5 w-3.5" />
             {{ t('settings.visualAddCustomRule') }}
-          </button>
+          </Button>
         </div>
       </div>
 
       <div v-else class="space-y-2">
-        <textarea
+        <Textarea
+          :model-value="customRuleJsonText"
           :placeholder="t('settings.visualCustomRulesJsonPlaceholder')"
-          :value="customRuleJsonText"
-          class="block min-h-[140px] w-full rounded-md border border-line bg-inset p-3 font-mono text-sm sm:text-xs text-fg focus:border-line-strong"
+          class="min-h-[140px] p-3 font-mono text-sm sm:text-xs"
           @input="handleCustomRuleJsonInput"
         />
         <p v-if="customRuleJsonError" class="text-xs text-status-danger">

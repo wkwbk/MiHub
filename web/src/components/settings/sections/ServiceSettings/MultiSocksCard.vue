@@ -64,7 +64,7 @@ const defaultMultiSocksStartPortError = computed(() => {
               })
             "
           />
-          <p v-if="defaultMultiSocksStartPortError" class="mt-1 text-xs text-red-400">
+          <p v-if="defaultMultiSocksStartPortError" class="mt-1 text-xs text-status-danger">
             {{ defaultMultiSocksStartPortError }}
           </p>
         </div>

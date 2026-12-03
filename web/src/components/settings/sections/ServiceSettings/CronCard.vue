@@ -4,6 +4,8 @@ import { Clock } from '@lucide/vue';
 import CopyableInput from '@/components/settings/CopyableInput.vue';
 import SettingCard from '@/components/settings/SettingCard.vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
+import { Button } from '@/components/ui/button/index.js';
+import { Input } from '@/components/ui/input/index.js';
 import { useI18n } from '@/i18n/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
@@ -93,12 +95,9 @@ async function copyText(value: string): Promise<void> {
       <Clock class="h-4 w-4" />
     </template>
     <template #actions>
-      <button
-        class="shrink-0 text-fg-muted hover:text-fg text-xs font-medium border border-line bg-transparent hover:bg-hover px-3 py-1.5 rounded-md transition-colors"
-        @click="showCronGuide = !showCronGuide"
-      >
+      <Button class="shrink-0" size="sm" type="button" variant="secondary" @click="showCronGuide = !showCronGuide">
         {{ showCronGuide ? t('settings.cronHideGuide') : t('settings.cronShowGuide') }}
-      </button>
+      </Button>
     </template>
 
     <div class="space-y-4">
@@ -108,10 +107,10 @@ async function copyText(value: string): Promise<void> {
           <label class="block text-xs font-medium text-fg-muted">Cron Secret</label>
           <SettingHelpTip :content="t('settings.cronSecretHint')" />
         </div>
-        <input
+        <Input
           v-model="cronSecretModel"
           :placeholder="t('settings.cronSecretPlaceholder')"
-          class="block w-full px-3 py-2 bg-inset border border-line rounded-md shadow-none focus-visible:ring-1 focus-visible:ring-line-strong focus:border-line-strong text-sm font-mono text-fg transition-colors"
+          class="font-mono"
           type="text"
         />
       </div>

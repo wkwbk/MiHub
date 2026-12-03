@@ -251,18 +251,12 @@ async function confirmImportAgentState(): Promise<void> {
         </div>
 
         <div class="flex flex-wrap gap-2.5">
-          <button
-            class="px-3.5 py-1.5 text-xs font-semibold text-accent-fg rounded-md bg-accent border border-accent hover:opacity-90 transition-colors"
-            @click="handleGenerateExternalApiToken"
-          >
+          <Button size="sm" type="button" variant="primary" @click="handleGenerateExternalApiToken">
             {{ t('systemSettings.externalApiGenerateToken') }}
-          </button>
-          <button
-            class="px-3.5 py-1.5 text-xs font-medium rounded-md border border-line bg-transparent text-fg-muted hover:bg-hover hover:text-fg transition-colors"
-            @click="handleCopyExternalApiToken"
-          >
+          </Button>
+          <Button size="sm" type="button" variant="secondary" @click="handleCopyExternalApiToken">
             {{ t('systemSettings.externalApiCopyToken') }}
-          </button>
+          </Button>
         </div>
       </div>
     </SettingCard>
@@ -280,20 +274,12 @@ async function confirmImportAgentState(): Promise<void> {
             <SettingHelpTip :content="t('systemSettings.backupRestoreDesc')" />
           </div>
           <div class="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              class="px-3.5 py-1.5 text-xs font-semibold text-accent-fg rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed bg-accent border border-accent hover:opacity-90"
-              type="button"
-              @click="onExportBackup"
-            >
+            <Button size="sm" type="button" variant="primary" @click="onExportBackup">
               {{ t('systemSettings.exportBackup') }}
-            </button>
-            <button
-              class="px-3.5 py-1.5 text-xs font-medium text-fg-muted rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed bg-transparent border border-line hover:bg-hover hover:text-fg"
-              type="button"
-              @click="onImportBackup"
-            >
+            </Button>
+            <Button size="sm" type="button" variant="secondary" @click="onImportBackup">
               {{ t('systemSettings.importBackup') }}
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -303,24 +289,26 @@ async function confirmImportAgentState(): Promise<void> {
             <SettingHelpTip :content="t('systemSettings.agentStateBackupDesc')" />
           </div>
           <div class="flex flex-wrap items-center gap-2 shrink-0">
-            <button
+            <Button
               :disabled="exportingAgentState"
-              class="px-3.5 py-1.5 text-xs font-medium text-fg-muted rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed bg-transparent border border-line hover:bg-hover hover:text-fg"
               data-testid="export-agent-state-btn"
+              size="sm"
               type="button"
+              variant="secondary"
               @click="exportMasterState"
             >
               {{ exportingAgentState ? t('systemSettings.agentStateExportingBtn') : t('systemSettings.agentStateExportBtn') }}
-            </button>
-            <button
+            </Button>
+            <Button
               :disabled="importingAgentState"
-              class="px-3.5 py-1.5 text-xs font-medium text-fg-muted rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed bg-transparent border border-line hover:bg-hover hover:text-fg"
               data-testid="import-agent-state-btn"
+              size="sm"
               type="button"
+              variant="secondary"
               @click="triggerAgentImport"
             >
               {{ importingAgentState ? t('systemSettings.agentStateImportingBtn') : t('systemSettings.agentStateImportBtn') }}
-            </button>
+            </Button>
           </div>
         </div>
       </div>
@@ -382,7 +370,7 @@ async function confirmImportAgentState(): Promise<void> {
     <!-- 危险区域 -->
     <SettingCard :description="t('systemSettings.dangerZoneDesc')" :title="t('systemSettings.dangerZoneTitle')" danger>
       <template #icon>
-        <AlertTriangle class="h-4 w-4 text-red-400" />
+        <AlertTriangle class="h-4 w-4 text-status-danger" />
       </template>
 
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -395,12 +383,9 @@ async function confirmImportAgentState(): Promise<void> {
           </p>
         </div>
         <div class="shrink-0">
-          <button
-            class="px-4 py-1.5 rounded-md text-red-400 text-xs font-semibold border border-red-900/60 bg-transparent hover:bg-red-950/40 hover:text-red-300 transition-colors"
-            @click="onHandleReset"
-          >
+          <Button size="sm" type="button" variant="danger" @click="onHandleReset">
             {{ t('systemSettings.factoryResetTitle') }}
-          </button>
+          </Button>
         </div>
       </div>
     </SettingCard>

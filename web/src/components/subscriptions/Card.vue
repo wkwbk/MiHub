@@ -203,10 +203,10 @@ const expiryInfo = computed(() => {
   let style = 'text-fg-muted';
   let dot = 'bg-zinc-500';
   if (diffDays < 0) {
-    style = 'text-red-400 font-semibold';
+    style = 'text-status-danger font-semibold';
     dot = 'bg-red-500';
   } else if (diffDays <= 7) {
-    style = 'text-amber-400 font-semibold';
+    style = 'text-status-warning font-semibold';
     dot = 'bg-amber-500';
   }
   return {
@@ -521,7 +521,7 @@ const lastUpdateInfo = computed(() => {
         <span
           v-if="isAutoUpdatePaused(subscription)"
           :title="t('subscriptions.autoUpdatePausedHint')"
-          class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 text-xs font-medium leading-none text-amber-400"
+          class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 text-xs font-medium leading-none text-status-warning"
           data-testid="subscription-auto-update-paused-badge"
         >
           <span class="h-1.5 w-1.5 rounded-full shrink-0 bg-amber-400"></span>

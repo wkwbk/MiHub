@@ -46,10 +46,10 @@ const previewList = computed<DedupNodeItem[]>(() => {
         <div class="space-y-4">
         <div class="text-xs text-fg-muted">
           {{ t('manualNodes.dedupWillRemovePrefix') }}
-          <span class="font-mono font-semibold text-red-400">{{ plan?.removeCount || 0 }}</span>
+          <span class="font-mono font-semibold text-status-danger">{{ plan?.removeCount || 0 }}</span>
           {{ t('manualNodes.dedupWillRemoveMiddle') }}
           {{ t('manualNodes.dedupWillRemoveSuffix') }}
-          <span class="font-mono font-semibold text-emerald-400">{{ plan?.keepCount || 0 }}</span>
+          <span class="font-mono font-semibold text-status-success">{{ plan?.keepCount || 0 }}</span>
           {{ t('manualNodes.dedupKeptSuffix') }}
         </div>
         <div v-if="previewList.length > 0" class="border border-line rounded-md">

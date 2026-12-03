@@ -76,7 +76,7 @@ watch(() => props.portalData.subscriptionUrl, drawQrCode);
 <template>
   <section
     aria-labelledby="portal-quick-import-heading"
-    class="rounded-lg border border-line bg-surface p-5 shadow-[var(--shadow-card)]"
+    class="rounded-lg border border-line bg-surface card-shadow p-5"
   >
     <div class="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_156px] gap-4 items-stretch">
       <div class="min-w-0 flex flex-col justify-between gap-3">

@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { Cpu } from '@lucide/vue';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { useI18n } from '@/i18n/index.js';
+import { Input } from '@/components/ui/input/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
 import ResourceCollectionCard from '@/components/settings/ResourceCollectionCard.vue';
 import { normalizeWebsiteUrl } from '@/utils/url-origin.js';
@@ -143,12 +144,12 @@ const validateAndBuildItem = (
       <div>
         <label class="block text-xs font-medium text-fg-muted">
           {{ t('publicCores.nameLabel') }}
-          <span class="text-red-400">*</span>
+          <span class="text-status-danger">*</span>
         </label>
-        <input
+        <Input
           v-model="editingItem.name"
           :placeholder="t('publicCores.namePlaceholder')"
-          class="mt-1 block w-full rounded-md border border-line bg-inset text-fg shadow-none focus:border-line-strong focus-visible:ring-1 focus-visible:ring-line-strong sm:text-sm px-3 py-2 font-medium"
+          class="mt-1 font-medium"
           type="text"
         />
       </div>
@@ -179,10 +180,10 @@ const validateAndBuildItem = (
         <label class="block text-xs font-medium text-fg-muted">
           {{ t('publicCores.tagsLabel') }}
         </label>
-        <input
+        <Input
           v-model="editingItem._tagsInput"
           :placeholder="t('publicCores.tagsPlaceholder')"
-          class="mt-1 block w-full rounded-md border border-line bg-inset text-fg font-mono shadow-none focus:border-line-strong focus-visible:ring-1 focus-visible:ring-line-strong sm:text-xs px-3 py-2"
+          class="mt-1 font-mono sm:text-xs"
           type="text"
         />
       </div>
@@ -190,17 +191,17 @@ const validateAndBuildItem = (
       <div>
         <label class="block text-xs font-medium text-fg-muted">
           {{ t('publicCores.urlLabel') }}
-          <span class="text-red-400">*</span>
+          <span class="text-status-danger">*</span>
         </label>
         <div class="mt-1 flex rounded-md shadow-none">
           <span
             class="inline-flex items-center px-2.5 rounded-l-md border border-r-0 border-line bg-elevated-card text-fg-subtle font-mono text-xs"
             >URL</span
           >
-          <input
+          <Input
             v-model="editingItem.url"
             :placeholder="t('publicCores.urlPlaceholder')"
-            class="flex-1 min-w-0 block w-full px-3 py-2 rounded-none rounded-r-md border border-line bg-inset text-fg font-mono focus:border-line-strong focus-visible:ring-1 focus-visible:ring-line-strong sm:text-xs"
+            class="flex-1 rounded-none rounded-r-md font-mono sm:text-xs"
             type="text"
           />
         </div>

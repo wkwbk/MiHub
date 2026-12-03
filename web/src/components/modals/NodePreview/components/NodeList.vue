@@ -86,13 +86,13 @@ const { containerRef, isVirtualized, visibleItems, topSpacerHeight, bottomSpacer
 const formatPingClass = (ping: PingState | null) => {
   if (!ping) return 'border-line bg-surface text-fg-subtle hover:border-line-strong hover:bg-hover hover:text-fg';
   if (ping.status === 'ok') {
-    if ((ping.latency ?? 0) < 200) return 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400';
-    if ((ping.latency ?? 0) < 500) return 'border-amber-500/40 bg-amber-500/10 text-amber-400';
+    if ((ping.latency ?? 0) < 200) return 'border-emerald-500/40 bg-emerald-500/10 text-status-success';
+    if ((ping.latency ?? 0) < 500) return 'border-amber-500/40 bg-amber-500/10 text-status-warning';
     return 'border-rose-500/40 bg-rose-500/10 text-rose-400';
   }
   if (ping.status === 'unsupported') return 'border-line text-fg-subtle opacity-70';
   if (ping.status === 'loading') return 'border-line-strong text-fg-muted';
-  return 'border-red-500/40 bg-red-500/10 text-red-400';
+  return 'border-red-500/40 bg-red-500/10 text-status-danger';
 };
 
 const handleRowClick = (node: PreviewNodeItem) => {

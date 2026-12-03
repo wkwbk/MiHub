@@ -528,7 +528,7 @@ const executeReset = async () => {
                 <span>{{ t('actions.edit') }}</span>
               </button>
               <button
-                class="flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs bg-transparent border border-line text-red-400 hover:border-red-900/60 hover:bg-red-950/40 rounded-md transition-colors"
+                class="flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs bg-transparent border border-line text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg rounded-md transition-colors"
                 type="button"
                 @click.stop="handleDelete(item.id)"
               >
@@ -590,7 +590,7 @@ const executeReset = async () => {
                     </button>
                     <button
                       v-if="editingItem.icon"
-                      class="flex items-center gap-1.5 px-3 py-1.5 text-xs text-red-400 bg-transparent border border-line rounded-md hover:border-red-900/60 hover:bg-red-950/40 transition-colors"
+                      class="flex items-center gap-1.5 px-3 py-1.5 text-xs text-status-danger bg-transparent border border-line rounded-md hover:border-status-danger-border hover:bg-status-danger-bg transition-colors"
                       type="button"
                       @click="clearIcon"
                     >

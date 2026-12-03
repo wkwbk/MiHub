@@ -606,7 +606,7 @@ onUnmounted(() => {
             <div
               class="inline-flex items-center justify-center w-12 h-12 rounded-md border border-line bg-transparent mb-4"
             >
-              <AlertTriangle class="w-6 h-6 text-red-400" />
+              <AlertTriangle class="w-6 h-6 text-status-danger" />
             </div>
             <h3 class="text-base font-semibold text-fg mb-2">
               {{ t('publicProfiles.loadFailed') }}

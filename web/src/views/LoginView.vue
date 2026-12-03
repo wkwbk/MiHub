@@ -177,7 +177,7 @@ const submitLogin = async () => {
         <div :class="{ 'animate-shake': error }" class="w-full">
           <div v-if="!requires2FA" class="relative w-full group">
             <div
-              :class="error ? 'text-red-400' : 'text-fg-subtle group-focus-within:text-fg'"
+              :class="error ? 'text-status-danger' : 'text-fg-subtle group-focus-within:text-fg'"
               class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none transition-colors"
             >
               <Lock v-if="!error" class="h-4 w-4" />
@@ -190,7 +190,7 @@ const submitLogin = async () => {
               :aria-label="t('login.passwordPlaceholder')"
               :class="[
                 error
-                  ? 'border-red-500 text-red-400 placeholder-red-400/60 focus:border-red-500'
+                  ? 'border-red-500 text-status-danger placeholder-red-400/60 focus:border-red-500'
                   : 'border-line text-fg placeholder:text-fg-subtle focus:border-line-strong',
               ]"
               :disabled="isLoading"
@@ -215,7 +215,7 @@ const submitLogin = async () => {
           <div v-else class="space-y-2.5">
             <div class="relative w-full group">
               <div
-                :class="error ? 'text-red-400' : 'text-fg-subtle group-focus-within:text-fg'"
+                :class="error ? 'text-status-danger' : 'text-fg-subtle group-focus-within:text-fg'"
                 class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none transition-colors"
               >
                 <KeyRound v-if="!error" class="h-4 w-4" />
@@ -228,7 +228,7 @@ const submitLogin = async () => {
                 :aria-label="t('login.totpPlaceholder')"
                 :class="[
                   error
-                    ? 'border-red-500 text-red-400 placeholder-red-400/60 focus:border-red-500'
+                    ? 'border-red-500 text-status-danger placeholder-red-400/60 focus:border-red-500'
                     : 'border-line text-fg placeholder:text-fg-subtle focus:border-line-strong',
                 ]"
                 :disabled="isLoading"
@@ -252,7 +252,7 @@ const submitLogin = async () => {
           </div>
 
           <transition name="fade">
-            <p v-if="error" class="mt-2 text-center text-xs text-red-400 font-medium break-words" role="alert">
+            <p v-if="error" class="mt-2 text-center text-xs text-status-danger font-medium break-words" role="alert">
               {{ error }}
             </p>
           </transition>

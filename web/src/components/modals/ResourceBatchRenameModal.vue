@@ -429,7 +429,7 @@ function handleApply() {
 
           <div
             v-if="plan.lineCountMismatch"
-            class="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-400"
+            class="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-status-warning"
           >
             {{
               t('resourceBatchRename.lineCountMismatch', {
@@ -443,7 +443,7 @@ function handleApply() {
         <!-- 错误提示 -->
         <div
           v-if="errorMessage"
-          class="rounded-md border border-red-500/30 bg-red-500/10 px-3.5 py-2 text-xs text-red-400"
+          class="rounded-md border border-red-500/30 bg-red-500/10 px-3.5 py-2 text-xs text-status-danger"
         >
           {{ errorMessage }}
         </div>

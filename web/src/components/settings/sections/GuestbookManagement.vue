@@ -129,11 +129,11 @@ const formatDate = (isoString: string | null | undefined) => {
 const getStatusBadgeClass = (status: string) => {
   switch (status) {
     case 'pending':
-      return 'border border-line bg-transparent text-amber-400 font-mono';
+      return 'border border-line bg-transparent text-status-warning font-mono';
     case 'approved':
-      return 'border border-line bg-transparent text-emerald-400 font-mono';
+      return 'border border-line bg-transparent text-status-success font-mono';
     case 'replied':
-      return 'border border-line bg-transparent text-sky-400 font-mono';
+      return 'border border-line bg-transparent text-status-info font-mono';
     default:
       return 'border border-line bg-transparent text-fg-muted font-mono';
   }
@@ -281,7 +281,7 @@ onMounted(() => {
           <div class="flex flex-wrap items-center gap-4 text-xs">
             <button
               v-if="!msg.isVisible"
-              class="text-emerald-400 hover:text-emerald-300 font-medium flex items-center gap-1"
+              class="text-status-success hover:text-emerald-300 font-medium flex items-center gap-1"
               @click="handleAction('toggle', msg.id)"
             >
               <Eye class="w-3.5 h-3.5" />
@@ -289,7 +289,7 @@ onMounted(() => {
             </button>
             <button
               v-else
-              class="text-amber-400 hover:text-amber-300 font-medium flex items-center gap-1"
+              class="text-status-warning hover:text-amber-300 font-medium flex items-center gap-1"
               @click="handleAction('toggle', msg.id)"
             >
               <EyeOff class="w-3.5 h-3.5" />
@@ -302,7 +302,7 @@ onMounted(() => {
             </button>
 
             <button
-              class="text-red-400 hover:text-red-300 font-medium flex items-center gap-1 ml-auto"
+              class="text-status-danger hover:text-status-danger font-medium flex items-center gap-1 ml-auto"
               @click="handleAction('delete', msg.id)"
             >
               <Trash2 class="w-3.5 h-3.5" />

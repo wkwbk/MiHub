@@ -948,7 +948,7 @@ const goToPage = (page: number) => {
 
           <button
             v-if="canManageSubscriptionNodes && failedFilteredUrls.length > 0"
-            class="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-md border border-red-500/40 bg-red-500/10 px-2.5 text-red-400 hover:bg-red-500/20 transition-colors"
+            class="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-md border border-red-500/40 bg-red-500/10 px-2.5 text-status-danger hover:bg-red-500/20 transition-colors"
             type="button"
             @click="disableFailedNodes"
           >
