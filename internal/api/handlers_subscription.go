@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/agent"
 	"github.com/wkwbk/MiHub/internal/core"
 	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/subscription"
@@ -776,7 +777,7 @@ func (rt *Router) writePortalHTML(w http.ResponseWriter, r *http.Request, profil
 	}
 
 	payload := map[string]any{
-		"version":         "1.1.1",
+		"version":         agent.GetMasterVersion(),
 		"title":           subName,
 		"subName":         subName,
 		"siteTitle":       siteTitle,

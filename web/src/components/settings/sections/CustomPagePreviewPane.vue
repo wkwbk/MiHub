@@ -4,7 +4,7 @@ import { Eye, Monitor, Moon, Smartphone, Sun } from '@lucide/vue';
 import type { AnnouncementConfig } from '@/core/types.js';
 import { useI18n } from '@/i18n/index.js';
 import { buildCustomPagePreviewSrcdoc, buildPortalCustomPagePreviewSrcdoc } from '@/utils/custom-page-preview.js';
-import packageJson from '../../../../package.json';
+import { APP_VERSION } from '@/config/version.js';
 
 const props = withDefaults(
   defineProps<{
@@ -73,7 +73,7 @@ const buildSrcdoc = (): string => {
       portalNotice: props.portalNotice,
       portalStartPort: props.portalStartPort,
       portalListen: props.portalListen,
-      version: packageJson.version,
+      version: APP_VERSION,
     });
   }
   return buildCustomPagePreviewSrcdoc({
@@ -89,7 +89,7 @@ const buildSrcdoc = (): string => {
     siteDescription: props.siteDescription,
     heroTitle2: props.heroTitle2,
     announcement: props.announcement,
-    version: packageJson.version,
+    version: APP_VERSION,
   });
 };
 

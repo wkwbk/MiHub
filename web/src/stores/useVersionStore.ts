@@ -5,7 +5,7 @@ import { QUERY_KEYS, resolvePiniaQueryClient } from '@/lib/query-client.js';
 import { t } from '@/i18n/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { readPreference, readRawPreference, writePreference, writeRawPreference } from '@/utils/local-preference.js';
-import packageJson from '../../package.json';
+import { APP_VERSION } from '@/config/version.js';
 
 export interface GithubReleaseInfo {
   tag_name: string;
@@ -26,7 +26,7 @@ const RELEASE_CACHE_TTL_MS = 60 * 60 * 1000;
 const UPDATE_NOTICE_DISMISSED_KEY = 'mihub_update_notice_dismissed_version';
 
 export const useVersionStore = defineStore('version', () => {
-  const currentVersion = ref(packageJson.version);
+  const currentVersion = ref(APP_VERSION);
   const latestRelease = ref<GithubReleaseInfo | null>(null);
   const showModal = ref(false);
   const showUpdateNotice = ref(false);

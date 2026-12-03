@@ -13,6 +13,17 @@ function normalizeVersion(raw) {
 }
 
 /**
+ * 从 src/stores/useVersionStore.ts 源码中提取 localChangelog 注释标注的版本号。
+ * @param {string} source
+ * @returns {string}
+ */
+export function extractLocalChangelogVersion(source) {
+  if (typeof source !== 'string' || !source) return '';
+  const match = source.match(/\/\/[^\n]*\((v?[0-9]+\.[0-9]+\.[0-9]+(?:[.-][0-9A-Za-z.-]+)?)\)/);
+  return match ? normalizeVersion(match[1]) : '';
+}
+
+/**
  * 从 src/stores/useVersionStore.ts 源码中提取 localChangelog 模板字符串文本。
  * @param {string} source
  * @returns {string}
@@ -37,21 +48,19 @@ export function extractLocalChangelog(source) {
  */
 export function getReleaseNotesForTag(targetTag, rootDir = ROOT_DIR) {
   const normalizedTarget = normalizeVersion(targetTag);
-  const pkgPath = path.join(rootDir, 'package.json');
   const versionStorePath = path.join(rootDir, 'src', 'stores', 'useVersionStore.ts');
 
-  if (!fs.existsSync(pkgPath) || !fs.existsSync(versionStorePath)) {
-    return '';
-  }
-
-  const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-  const pkgVersion = normalizeVersion(pkg.version);
-
-  if (normalizedTarget && pkgVersion && normalizedTarget !== pkgVersion) {
+  if (!fs.existsSync(versionStorePath)) {
     return '';
   }
 
   const versionStoreSource = fs.readFileSync(versionStorePath, 'utf8');
+  const changelogVersion = extractLocalChangelogVersion(versionStoreSource);
+
+  if (normalizedTarget && (!changelogVersion || normalizedTarget !== changelogVersion)) {
+    return '';
+  }
+
   return extractLocalChangelog(versionStoreSource);
 }
 

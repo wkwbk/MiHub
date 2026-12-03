@@ -65,18 +65,10 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Verify web/package.json version matches release tag
-        env:
-          BUILD_VER: ${{ steps.meta.outputs.version }}
-        run: |
-          PKG_VER="$(node -p "require('./web/package.json').version")"
-          if [[ "$PKG_VER" != "$BUILD_VER" ]]; then
-            echo "web/package.json version ($PKG_VER) does not match release tag version ($BUILD_VER)" >&2
-            exit 1
-          fi
-
       - name: Install frontend dependencies and build WebUI
         working-directory: web
+        env:
+          VITE_APP_VERSION: ${{ steps.meta.outputs.version }}
         run: |
           pnpm install --frozen-lockfile
           pnpm typecheck

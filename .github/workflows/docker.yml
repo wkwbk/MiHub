@@ -47,10 +47,8 @@ jobs:
               echo "publish_latest=true" >> "$GITHUB_OUTPUT"
             fi
           else
-            pkg_ver="$(sed -n -E 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' web/package.json | head -n 1)"
-            pkg_ver="${pkg_ver:-dev}"
             short_sha="$(git rev-parse --short HEAD)"
-            echo "version=${pkg_ver}-${short_sha}" >> "$GITHUB_OUTPUT"
+            echo "version=dev-${short_sha}" >> "$GITHUB_OUTPUT"
             if [[ "${{ github.ref }}" == "refs/heads/main" ]]; then
               echo "publish_latest=true" >> "$GITHUB_OUTPUT"
             else

@@ -152,7 +152,7 @@ func NewApp(opts Options) *App {
 	}
 	ver := strings.TrimSpace(opts.Version)
 	if ver == "" {
-		ver = "1.1.1-dev"
+		ver = "0.0.0-dev"
 	}
 	return &App{
 		Version:      ver,

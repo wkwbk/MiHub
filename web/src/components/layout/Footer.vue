@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useI18n } from '@/i18n/index.js';
 import { useVersionStore } from '@/stores/useVersionStore.js';
-import packageJson from '../../../package.json';
+import { APP_VERSION } from '@/config/version.js';
 
 withDefaults(
   defineProps<{
@@ -20,7 +20,7 @@ const { t } = useI18n();
 const versionStore = useVersionStore();
 const { hasUpdate, latestRelease } = storeToRefs(versionStore);
 const currentYear = computed(() => new Date().getFullYear());
-const currentVersion = packageJson.version;
+const currentVersion = APP_VERSION;
 </script>
 
 <template>

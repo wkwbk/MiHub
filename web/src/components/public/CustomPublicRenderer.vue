@@ -11,7 +11,7 @@ import {
   sanitizeCustomPageHtml,
 } from '@/utils/custom-page-source.js';
 import { useI18n } from '@/i18n/index.js';
-import packageJson from '../../../package.json';
+import { APP_VERSION } from '@/config/version.js';
 
 const route = useRoute();
 const themeStore = useThemeStore();
@@ -98,7 +98,7 @@ const parsedSource = computed(() => parseCustomPageSource(props.content, props.c
 const renderedHtml = computed(() => {
   const nodeCount = props.profiles.reduce((sum, p) => sum + (p.subscriptionCount || 0) + (p.manualNodeCount || 0), 0);
   const textVars = {
-    version: packageJson.version,
+    version: APP_VERSION,
     title: props.config?.hero?.title1 || '',
     description: props.config?.hero?.description || '',
     profile_count: props.profiles.length,

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
@@ -52,7 +51,7 @@ func run() error {
 	flag.StringVar(&opts.goos, "os", "", "target GOOS (defaults to host OS)")
 	flag.StringVar(&opts.goarch, "arch", "", "target GOARCH (defaults to host arch)")
 	flag.StringVar(&opts.outDir, "out-dir", "bin", "output directory relative to repo root or absolute")
-	flag.StringVar(&opts.version, "version", "", "version string embedded via ldflags (defaults to web/package.json version)")
+	flag.StringVar(&opts.version, "version", "", "version string embedded via ldflags and VITE_APP_VERSION (defaults to Git tag)")
 	flag.BoolVar(&opts.skipFrontend, "skip-frontend", false, "skip running pnpm build in web/ when building master or desktop")
 	flag.BoolVar(&opts.restorePlaceholder, "restore-placeholder", true, "restore placeholder web/dist/index.html after building master or desktop")
 	flag.Parse()
@@ -68,7 +67,7 @@ func run() error {
 		opts.outDir = "bin"
 	}
 	if strings.TrimSpace(opts.version) == "" {
-		opts.version = readWebVersion(filepath.Join(rootDir, "web", "package.json"))
+		opts.version = resolveGitVersion(rootDir)
 	}
 
 	outDir := opts.outDir
@@ -92,7 +91,7 @@ func run() error {
 		placeholderBytes := readPlaceholderOrDefault(indexPath)
 		if !opts.skipFrontend {
 			fmt.Println("[build] Building Vue frontend in web/ ...")
-			if err := runCmd(webDir, nil, "pnpm", "build"); err != nil {
+			if err := runCmd(webDir, []string{"VITE_APP_VERSION=" + opts.version}, "pnpm", "build"); err != nil {
 				return fmt.Errorf("pnpm build: %w", err)
 			}
 			if opts.restorePlaceholder {
@@ -147,18 +146,20 @@ func findRepoRoot() (string, error) {
 	}
 }
 
-func readWebVersion(pkgPath string) string {
-	raw, err := os.ReadFile(pkgPath)
-	if err != nil {
-		return "dev"
+func resolveGitVersion(rootDir string) string {
+	for _, args := range [][]string{
+		{"describe", "--tags", "--exact-match"},
+		{"describe", "--tags", "--always"},
+	} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = rootDir
+		if out, err := cmd.Output(); err == nil {
+			if v := strings.TrimPrefix(strings.TrimSpace(string(out)), "v"); v != "" {
+				return v
+			}
+		}
 	}
-	var pkg struct {
-		Version string `json:"version"`
-	}
-	if err := json.Unmarshal(raw, &pkg); err != nil || strings.TrimSpace(pkg.Version) == "" {
-		return "dev"
-	}
-	return strings.TrimSpace(pkg.Version)
+	return "0.0.0-dev"
 }
 
 func readPlaceholderOrDefault(indexPath string) []byte {

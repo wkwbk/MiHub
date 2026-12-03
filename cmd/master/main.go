@@ -15,7 +15,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/config"
 )
 
-var masterVersion = "1.1.1-dev"
+var masterVersion = "0.0.0-dev"
 
 func main() {
 	if len(os.Args) > 1 && isMasterSubcommand(os.Args[1]) {

@@ -9,6 +9,8 @@ COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 
 COPY web/ ./
+ARG VERSION=0.0.0-dev
+ENV VITE_APP_VERSION=${VERSION}
 RUN pnpm build
 
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS go-builder
@@ -16,7 +18,7 @@ WORKDIR /src
 
 ARG TARGETOS=linux
 ARG TARGETARCH
-ARG VERSION=dev
+ARG VERSION=0.0.0-dev
 
 COPY go.mod go.sum ./
 RUN go mod download

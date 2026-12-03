@@ -16,7 +16,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/config"
 )
 
-var desktopVersion = "1.1.1-dev"
+var desktopVersion = "0.0.0-dev"
 
 //go:embed resources/tray.png
 var trayIconPNG []byte
