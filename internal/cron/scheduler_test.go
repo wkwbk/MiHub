@@ -9,10 +9,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/backup"
 	"github.com/wkwbk/MiHub/internal/cron"
 	"github.com/wkwbk/MiHub/internal/db"
 	"github.com/wkwbk/MiHub/internal/repo"
@@ -228,5 +230,98 @@ func TestRunSubscriptionsAndStartStop(t *testing.T) {
 	case <-done:
 	case <-time.After(2 * time.Second):
 		t.Fatal("Scheduler.Stop timed out")
+	}
+}
+
+func TestRunBackupDualTargetsAndPartialFailureIsolation(t *testing.T) {
+	ctx := context.Background()
+	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "mihub.db"))
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer database.Close()
+
+	settings := repo.NewSettingsRepo(database)
+	cache := repo.NewCacheRepo(database)
+	data := repo.NewDataRepo(database)
+	gb := repo.NewGuestbookRepo(database)
+	bkpSvc := backup.NewService(database, settings, cache, data, gb, nil)
+	bkpSvc.SetWebdavTestOptions(backup.WebdavTestOptions{AllowPrivateForTest: true})
+
+	sched := cron.NewScheduler(cron.Deps{
+		DB:       database,
+		Settings: settings,
+		Cache:    cache,
+		Data:     data,
+		Backup:   bkpSvc,
+	})
+
+	var r2PutCount atomic.Int32
+	r2Srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			w.Header().Set("Content-Type", "application/xml")
+			_, _ = io.WriteString(w, `<ListBucketResult></ListBucketResult>`)
+		case http.MethodPut:
+			r2PutCount.Add(1)
+			w.WriteHeader(http.StatusOK)
+		default:
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}))
+	defer r2Srv.Close()
+
+	// Failing WebDAV server + working R2 server -> R2 must still succeed!
+	badDavSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer badDavSrv.Close()
+
+	if err := settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
+		"webdavBackup": map[string]any{
+			"enabled":    true,
+			"autoBackup": true,
+			"endpoint":   badDavSrv.URL,
+			"username":   "u",
+			"password":   "p",
+			"interval":   "hourly",
+		},
+		"r2Backup": map[string]any{
+			"enabled":         true,
+			"autoBackup":      true,
+			"endpoint":        r2Srv.URL,
+			"bucket":          "bkt-cron",
+			"accessKeyId":     "ak",
+			"secretAccessKey": "sk",
+			"interval":        "daily",
+		},
+	}); err != nil {
+		t.Fatalf("PutJSON: %v", err)
+	}
+
+	res, err := sched.RunBackup(ctx, true)
+	if err != nil {
+		t.Fatalf("expected partial success when one target succeeds, got err: %v", err)
+	}
+	if r2PutCount.Load() != 1 {
+		t.Fatalf("expected R2 PUT count = 1, got %d", r2PutCount.Load())
+	}
+	if res["partialFailure"] != true || res["skipped"] != false {
+		t.Fatalf("unexpected RunBackup result: %#v", res)
+	}
+	targets, _ := res["targets"].(map[string]any)
+	r2Res, _ := targets["r2"].(map[string]any)
+	wdRes, _ := targets["webdav"].(map[string]any)
+	if r2Res["success"] != true || wdRes["success"] != false {
+		t.Fatalf("unexpected target breakdown: r2=%#v webdav=%#v", r2Res, wdRes)
+	}
+
+	// Verify target=r2 runs R2 without touching WebDAV, and respects interval_not_elapsed when not forced.
+	resSkip, err := sched.RunBackupForTarget(ctx, false, "r2")
+	if err != nil {
+		t.Fatalf("RunBackupForTarget r2 non-forced: %v", err)
+	}
+	if resSkip["skipped"] != true || !strings.Contains(fmt.Sprint(resSkip["reason"]), "interval_not_elapsed") {
+		t.Fatalf("expected interval_not_elapsed, got %#v", resSkip)
 	}
 }

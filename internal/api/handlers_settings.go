@@ -10,7 +10,10 @@ import (
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
-const webdavLastCheckedCacheKey = "mihub_webdav_backup_last_checked"
+const (
+	webdavLastCheckedCacheKey = "mihub_webdav_backup_last_checked"
+	r2LastCheckedCacheKey     = "mihub_r2_backup_last_checked"
+)
 
 // DefaultSettings returns a fresh copy of the full MiHub default settings.
 func DefaultSettings() map[string]any {
@@ -116,6 +119,27 @@ func DefaultSettings() map[string]any {
 			"username":          "",
 			"password":          "",
 			"remotePath":        "/MiHub",
+			"filenameTemplate":  "mihub-backup-{datetime}.json",
+			"backupScope":       "dataOnly",
+			"includeAgentState": false,
+			"autoBackup":        false,
+			"interval":          "daily",
+			"retentionCount":    7,
+			"lastCheckedAt":     nil,
+			"lastBackupAt":      nil,
+			"lastBackupStatus":  nil,
+			"lastBackupMessage": "",
+			"lastBackupFile":    "",
+		},
+		"r2Backup": map[string]any{
+			"enabled":           false,
+			"accountId":         "",
+			"endpoint":          "",
+			"region":            "auto",
+			"bucket":            "",
+			"accessKeyId":       "",
+			"secretAccessKey":   "",
+			"prefix":            "MiHub",
 			"filenameTemplate":  "mihub-backup-{datetime}.json",
 			"backupScope":       "dataOnly",
 			"includeAgentState": false,
@@ -253,6 +277,17 @@ func (rt *Router) redactSettings(ctx context.Context, settings map[string]any, s
 		cleaned["webdavBackup"] = wdOut
 	}
 
+	if rawR2, ok := cleaned["r2Backup"].(map[string]any); ok && rawR2 != nil {
+		r2Out := cloneMap(DefaultSettings()["r2Backup"].(map[string]any))
+		for k, v := range rawR2 {
+			r2Out[k] = v
+		}
+		hasR2Secret := strings.TrimSpace(strVal(r2Out, "secretAccessKey")) != ""
+		r2Out["secretAccessKey"] = ""
+		r2Out["hasSecretAccessKey"] = hasR2Secret
+		cleaned["r2Backup"] = r2Out
+	}
+
 	if rawTG, ok := cleaned["telegramPushConfig"].(map[string]any); ok && rawTG != nil {
 		tgOut := cloneMap(rawTG)
 		hasTGBot := strings.TrimSpace(strVal(tgOut, "botToken")) != ""
@@ -310,6 +345,19 @@ func (rt *Router) handleSettings(w http.ResponseWriter, r *http.Request) {
 					wd["lastCheckedAt"] = lastChecked
 				}
 				settingsMain["webdavBackup"] = wd
+			}
+			var r2LastChecked string
+			if found, err := rt.cache.GetJSON(r.Context(), r2LastCheckedCacheKey, &r2LastChecked); err == nil && found && r2LastChecked != "" {
+				r2Cfg, _ := settingsMain["r2Backup"].(map[string]any)
+				if r2Cfg == nil {
+					r2Cfg = cloneMap(DefaultSettings()["r2Backup"].(map[string]any))
+				} else {
+					r2Cfg = cloneMap(r2Cfg)
+				}
+				if prev, _ := r2Cfg["lastCheckedAt"].(string); r2LastChecked > prev {
+					r2Cfg["lastCheckedAt"] = r2LastChecked
+				}
+				settingsMain["r2Backup"] = r2Cfg
 			}
 		}
 		writeJSON(w, http.StatusOK, rt.redactSettings(r.Context(), settingsMain, "settings"))
@@ -557,6 +605,16 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		incoming["webdavBackup"] = wdClean
+	}
+	if rawR2, ok := incoming["r2Backup"].(map[string]any); ok && rawR2 != nil {
+		r2Clean := cloneMap(rawR2)
+		delete(r2Clean, "hasSecretAccessKey")
+		if strings.TrimSpace(strVal(r2Clean, "secretAccessKey")) == "" && oldSettings["r2Backup"] != nil {
+			if oldR2, ok := oldSettings["r2Backup"].(map[string]any); ok {
+				r2Clean["secretAccessKey"] = strVal(oldR2, "secretAccessKey")
+			}
+		}
+		incoming["r2Backup"] = r2Clean
 	}
 	if rawSL, ok := incoming["shortLink"].(map[string]any); ok && rawSL != nil {
 		slClean := cloneMap(DefaultSettings()["shortLink"].(map[string]any))

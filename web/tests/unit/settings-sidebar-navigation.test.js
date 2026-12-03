@@ -52,6 +52,10 @@ vi.mock('@/components/settings/sections/WebdavBackupSettings.vue', () => ({
   __esModule: true,
   default: { name: 'WebdavBackupSettings', render: () => null },
 }));
+vi.mock('@/components/settings/sections/R2BackupSettings.vue', () => ({
+  __esModule: true,
+  default: { name: 'R2BackupSettings', render: () => null },
+}));
 vi.mock('@/components/settings/sections/SystemSettings.vue', () => ({
   __esModule: true,
   default: { name: 'SystemSettings', render: () => null },
@@ -87,6 +91,7 @@ function mountSettingsView() {
         CustomPageSettings: true,
         SystemSettings: true,
         WebdavBackupSettings: true,
+        R2BackupSettings: true,
       },
     },
   });

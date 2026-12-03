@@ -439,6 +439,30 @@ export interface WebdavBackupConfig {
   [key: string]: unknown;
 }
 
+export interface R2BackupConfig {
+  enabled: boolean;
+  accountId: string;
+  endpoint: string;
+  region: string;
+  bucket: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  hasSecretAccessKey?: boolean;
+  prefix: string;
+  filenameTemplate: string;
+  backupScope: 'dataOnly' | 'dataAndSettings';
+  includeAgentState: boolean;
+  autoBackup: boolean;
+  interval: 'hourly' | 'daily' | 'weekly' | 'monthly';
+  retentionCount: number;
+  lastCheckedAt?: string | null;
+  lastBackupAt?: string | null;
+  lastBackupStatus?: string | null;
+  lastBackupMessage?: string;
+  lastBackupFile?: string;
+  [key: string]: unknown;
+}
+
 export interface ExternalApiToken {
   name: string;
   token: string;
@@ -591,6 +615,7 @@ export interface SettingsConfig {
   announcement?: AnnouncementConfig;
   guestbook?: GuestbookConfig;
   webdavBackup?: WebdavBackupConfig;
+  r2Backup?: R2BackupConfig;
   externalApi?: ExternalApiConfig;
   externalBackend?: ExternalBackendConfig;
   shortLink?: ShortLinkConfig;
@@ -608,6 +633,13 @@ export interface SettingsConfig {
 }
 
 export interface WebdavRemoteFile {
+  name: string;
+  path: string;
+  size?: number;
+  lastModified?: string;
+}
+
+export interface R2RemoteFile {
   name: string;
   path: string;
   size?: number;

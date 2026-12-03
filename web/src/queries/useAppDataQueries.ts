@@ -58,6 +58,7 @@ type DefaultSettingsShape = Omit<
   | 'announcement'
   | 'guestbook'
   | 'webdavBackup'
+  | 'r2Backup'
   | 'externalApi'
   | 'shortLink'
   | 'turnstile'
@@ -170,6 +171,10 @@ function sanitizeConfigForCache(
   if (isPlainRecord(sanitized.webdavBackup)) {
     const { password: _omitPassword, ...restWebdav } = sanitized.webdavBackup;
     sanitized.webdavBackup = restWebdav;
+  }
+  if (isPlainRecord(sanitized.r2Backup)) {
+    const { secretAccessKey: _omitR2Secret, ...restR2 } = sanitized.r2Backup;
+    sanitized.r2Backup = restR2;
   }
   if (isPlainRecord(sanitized.shortLink)) {
     const { apiToken: _omitApiToken, ...restShortLink } = sanitized.shortLink;

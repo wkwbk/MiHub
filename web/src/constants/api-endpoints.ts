@@ -58,13 +58,18 @@ export const API_ENDPOINTS = {
   SHORTLINK_TEST: '/api/shortlink/test',
   SHORTLINK_CREATE: '/api/shortlink/create',
 
-  // 备份与 WebDAV
+  // 备份与 WebDAV / R2
   BACKUP_EXPORT: '/api/backup/export',
   BACKUP_RESTORE: '/api/backup/restore',
   BACKUP_WEBDAV_TEST: '/api/backup/webdav/test',
   BACKUP_WEBDAV_RUN: '/api/backup/webdav/run',
   BACKUP_WEBDAV_LIST: '/api/backup/webdav/list',
   BACKUP_WEBDAV_RESTORE: '/api/backup/webdav/restore',
+  BACKUP_R2_TEST: '/api/backup/r2/test',
+  BACKUP_R2_RUN: '/api/backup/r2/run',
+  BACKUP_R2_LIST: '/api/backup/r2/list',
+  BACKUP_R2_RESTORE: '/api/backup/r2/restore',
+  BACKUP_R2_DELETE: '/api/backup/r2/delete',
 
   // 通知与 Telegram
   TEST_NOTIFICATION: '/api/test_notification',

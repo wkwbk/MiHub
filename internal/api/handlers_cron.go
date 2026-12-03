@@ -70,8 +70,13 @@ func (rt *Router) handleCronEndpoint(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, http.StatusOK, res)
 	case "backup":
-		res, err := rt.cron.RunBackup(r.Context(), force)
+		target := strings.TrimSpace(r.URL.Query().Get("target"))
+		res, err := rt.cron.RunBackupForTarget(r.Context(), force, target)
 		if err != nil {
+			if strings.HasPrefix(err.Error(), "unknown backup target:") {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": err.Error()})
+				return
+			}
 			rt.logInternalError("cron.backup", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": "Cron task execution failed"})
 			return

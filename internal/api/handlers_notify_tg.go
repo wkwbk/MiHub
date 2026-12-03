@@ -681,12 +681,58 @@ func (rt *Router) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 				reply("❌ 备份服务未初始化")
 				return
 			}
-			res, err := rt.backup.RunWebdavBackup(ctx, "telegram", "")
-			if err != nil {
-				reply("❌ 备份失败: " + html.EscapeString(err.Error()))
-				return
+			target := ""
+			if len(args) > 0 {
+				target = strings.ToLower(strings.TrimSpace(args[0]))
 			}
-			reply(fmt.Sprintf("💾 <b>备份完成</b>\n文件: <code>%s</code>", html.EscapeString(fmt.Sprint(res["file"]))))
+			switch target {
+			case "r2":
+				res, err := rt.backup.RunR2Backup(ctx, "telegram", "")
+				if err != nil {
+					reply("❌ R2 备份失败: " + html.EscapeString(err.Error()))
+					return
+				}
+				reply(fmt.Sprintf("💾 <b>R2 备份完成</b>\n文件: <code>%s</code>", html.EscapeString(fmt.Sprint(res["file"]))))
+			case "webdav":
+				res, err := rt.backup.RunWebdavBackup(ctx, "telegram", "")
+				if err != nil {
+					reply("❌ WebDAV 备份失败: " + html.EscapeString(err.Error()))
+					return
+				}
+				reply(fmt.Sprintf("💾 <b>WebDAV 备份完成</b>\n文件: <code>%s</code>", html.EscapeString(fmt.Sprint(res["file"]))))
+			case "":
+				wdCfg, _ := settingsMain["webdavBackup"].(map[string]any)
+				r2Cfg, _ := settingsMain["r2Backup"].(map[string]any)
+				wdEnabled, _ := wdCfg["enabled"].(bool)
+				r2Enabled, _ := r2Cfg["enabled"].(bool)
+				if !wdEnabled && !r2Enabled {
+					res, err := rt.backup.RunWebdavBackup(ctx, "telegram", "")
+					if err != nil {
+						reply("❌ 备份失败: " + html.EscapeString(err.Error()))
+						return
+					}
+					reply(fmt.Sprintf("💾 <b>备份完成</b>\n文件: <code>%s</code>", html.EscapeString(fmt.Sprint(res["file"]))))
+					return
+				}
+				var lines []string
+				if wdEnabled {
+					if res, err := rt.backup.RunWebdavBackup(ctx, "telegram", ""); err != nil {
+						lines = append(lines, "❌ WebDAV 备份失败: "+html.EscapeString(err.Error()))
+					} else {
+						lines = append(lines, fmt.Sprintf("✅ WebDAV: <code>%s</code>", html.EscapeString(fmt.Sprint(res["file"]))))
+					}
+				}
+				if r2Enabled {
+					if res, err := rt.backup.RunR2Backup(ctx, "telegram", ""); err != nil {
+						lines = append(lines, "❌ R2 备份失败: "+html.EscapeString(err.Error()))
+					} else {
+						lines = append(lines, fmt.Sprintf("✅ Cloudflare R2: <code>%s</code>", html.EscapeString(fmt.Sprint(res["file"]))))
+					}
+				}
+				reply("💾 <b>备份结果</b>\n" + strings.Join(lines, "\n"))
+			default:
+				reply("❓ 用法: /backup [webdav|r2]")
+			}
 		case "/rotate":
 			origin := resolveEffectiveOrigin(r, rt.publicURL)
 			res, status := rt.RotateSubscriptionToken(ctx, origin, true, "telegram")

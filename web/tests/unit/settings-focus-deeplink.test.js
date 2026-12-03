@@ -58,6 +58,7 @@ function mountView() {
         CustomPageSettings: true,
         SystemSettings: true,
         WebdavBackupSettings: true,
+        R2BackupSettings: true,
       },
     },
   });

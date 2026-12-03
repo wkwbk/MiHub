@@ -24,6 +24,7 @@ const (
 
 var secretStripKeys = []string{
 	"webdavBackup",
+	"r2Backup",
 	"adminPassword",
 	"ADMIN_PASSWORD",
 	"password",
@@ -56,6 +57,7 @@ type Service struct {
 	guestbook *repo.GuestbookRepo
 	agent     AgentStateSyncer
 	webdavOpt WebdavTestOptions
+	r2Opt     WebdavTestOptions
 }
 
 // NewService constructs a backup service backed by SQLite repositories.
@@ -80,6 +82,18 @@ func NewService(
 // SetWebdavTestOptions injects test HTTP transport / local test allowance cleanly for unit tests.
 func (s *Service) SetWebdavTestOptions(opts WebdavTestOptions) {
 	s.webdavOpt = opts
+}
+
+// SetR2TestOptions injects test HTTP transport / local test allowance cleanly for R2 unit tests.
+func (s *Service) SetR2TestOptions(opts WebdavTestOptions) {
+	s.r2Opt = opts
+}
+
+func (s *Service) effectiveR2TestOptions() WebdavTestOptions {
+	if s.r2Opt.AllowPrivateForTest || s.r2Opt.Transport != nil {
+		return s.r2Opt
+	}
+	return s.webdavOpt
 }
 
 func nowISO() string {
@@ -432,6 +446,7 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 			// Preserve target runtime secrets & integrations
 			for _, keepKey := range []string{
 				"webdavBackup",
+				"r2Backup",
 				"twoFactor",
 				"botToken",
 				"telegramPushConfig",

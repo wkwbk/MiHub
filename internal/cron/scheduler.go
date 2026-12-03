@@ -19,10 +19,11 @@ import (
 const (
 	subscriptionsLockKey = "cron_lock_subscriptions"
 	webdavLockKey        = "mihub_webdav_backup_lock"
+	r2LockKey            = "mihub_r2_backup_lock"
 	maintenanceLockKey   = "mihub_maintenance_lock"
-	lastMaintenanceKey  = "mihub_last_maintenance_at"
-	maintenanceThrottle = 6 * time.Hour
-	cronLockTTL         = 10 * time.Minute
+	lastMaintenanceKey   = "mihub_last_maintenance_at"
+	maintenanceThrottle  = 6 * time.Hour
+	cronLockTTL          = 10 * time.Minute
 )
 
 // Deps supplies repositories, services, and injected runtime hooks for scheduled tasks.
@@ -121,7 +122,7 @@ func (s *Scheduler) Start(ctx context.Context) {
 					s.deps.Logger.Printf("[cron] subscriptions slot error: %v", err)
 				}
 			}
-			if bkp || (tickTime.UTC().Minute() == 0 && s.isHourlyWebdavEnabled(runCtx)) {
+			if bkp || (tickTime.UTC().Minute() == 0 && s.isHourlyBackupEnabled(runCtx)) {
 				if _, err := s.RunBackup(runCtx, false); err != nil && runCtx.Err() == nil && s.deps.Logger != nil {
 					s.deps.Logger.Printf("[cron] backup slot error: %v", err)
 				}
@@ -156,7 +157,13 @@ func (s *Scheduler) Start(ctx context.Context) {
 	}()
 }
 
-func (s *Scheduler) isHourlyWebdavEnabled(ctx context.Context) bool {
+func isHourlyTargetEnabled(cfg map[string]any) bool {
+	enabled, _ := cfg["enabled"].(bool)
+	autoBackup, _ := cfg["autoBackup"].(bool)
+	return enabled && autoBackup && strings.EqualFold(strVal(cfg, "interval"), "hourly")
+}
+
+func (s *Scheduler) isHourlyBackupEnabled(ctx context.Context) bool {
 	if s.deps.Settings == nil {
 		return false
 	}
@@ -165,9 +172,8 @@ func (s *Scheduler) isHourlyWebdavEnabled(ctx context.Context) bool {
 		return false
 	}
 	wd, _ := settingsMain["webdavBackup"].(map[string]any)
-	enabled, _ := wd["enabled"].(bool)
-	autoBackup, _ := wd["autoBackup"].(bool)
-	return enabled && autoBackup && strings.EqualFold(strVal(wd, "interval"), "hourly")
+	r2, _ := settingsMain["r2Backup"].(map[string]any)
+	return isHourlyTargetEnabled(wd) || isHourlyTargetEnabled(r2)
 }
 
 // Stop cancels the scheduler loop and waits cleanly for in-flight cron work to exit.
@@ -307,77 +313,172 @@ func (s *Scheduler) RunSubscriptions(ctx context.Context, _ bool) (map[string]an
 	}, nil
 }
 
-// RunBackup executes WebDAV scheduled backup when enabled + due (or forced via force=true).
+// RunBackup executes all enabled scheduled backups (WebDAV and R2) when due (or forced via force=true).
 func (s *Scheduler) RunBackup(ctx context.Context, force bool) (map[string]any, error) {
+	return s.RunBackupForTarget(ctx, force, "all")
+}
+
+// RunBackupForTarget executes scheduled backup for target ("all", "webdav", or "r2").
+func (s *Scheduler) RunBackupForTarget(ctx context.Context, force bool, target string) (map[string]any, error) {
 	if s.deps.Settings == nil || s.deps.Backup == nil {
 		return nil, fmt.Errorf("backup service not configured")
 	}
+	normTarget := strings.ToLower(strings.TrimSpace(target))
+	if normTarget == "" {
+		normTarget = "all"
+	}
+	var wantWebdav, wantR2 bool
+	switch normTarget {
+	case "all":
+		wantWebdav, wantR2 = true, true
+	case "webdav":
+		wantWebdav = true
+	case "r2":
+		wantR2 = true
+	default:
+		return nil, fmt.Errorf("unknown backup target: %s", target)
+	}
+
 	settingsMain, _, err := s.deps.Settings.GetMap(ctx, repo.SettingsKeyMain)
 	if err != nil {
 		return nil, err
 	}
-	wd, _ := settingsMain["webdavBackup"].(map[string]any)
-	enabled, _ := wd["enabled"].(bool)
-	autoBackup, _ := wd["autoBackup"].(bool)
-	if !enabled {
-		return map[string]any{
-			"success": true,
-			"task":    "backup",
-			"skipped": true,
-			"reason":  "webdav_disabled",
-		}, nil
+
+	type targetSpec struct {
+		name           string
+		cfg            map[string]any
+		lockKey        string
+		disabledReason string
+		run            func(context.Context) (map[string]any, error)
 	}
-	if !force && !autoBackup {
-		return map[string]any{
-			"success": true,
-			"task":    "backup",
-			"skipped": true,
-			"reason":  "auto_backup_disabled",
-		}, nil
+	var specs []targetSpec
+	if wantWebdav {
+		wd, _ := settingsMain["webdavBackup"].(map[string]any)
+		specs = append(specs, targetSpec{
+			name:           "webdav",
+			cfg:            wd,
+			lockKey:        webdavLockKey,
+			disabledReason: "webdav_disabled",
+			run: func(c context.Context) (map[string]any, error) {
+				return s.deps.Backup.RunWebdavBackup(c, "cron", "")
+			},
+		})
 	}
-	if !force && !isWebdavBackupDue(wd, time.Now().UTC()) {
+	if wantR2 {
+		r2, _ := settingsMain["r2Backup"].(map[string]any)
+		specs = append(specs, targetSpec{
+			name:           "r2",
+			cfg:            r2,
+			lockKey:        r2LockKey,
+			disabledReason: "r2_disabled",
+			run: func(c context.Context) (map[string]any, error) {
+				return s.deps.Backup.RunR2Backup(c, "cron", "")
+			},
+		})
+	}
+
+	now := time.Now().UTC()
+	targets := make(map[string]any, len(specs))
+	var (
+		executedTargets []map[string]any
+		skipReasons     []string
+		errList         []error
+		attempted       int
+	)
+
+	for _, sp := range specs {
+		enabled, _ := sp.cfg["enabled"].(bool)
+		autoBackup, _ := sp.cfg["autoBackup"].(bool)
+		if !enabled {
+			targets[sp.name] = map[string]any{"success": true, "skipped": true, "reason": sp.disabledReason}
+			skipReasons = append(skipReasons, sp.disabledReason)
+			continue
+		}
+		if !force && !autoBackup {
+			targets[sp.name] = map[string]any{"success": true, "skipped": true, "reason": "auto_backup_disabled"}
+			skipReasons = append(skipReasons, "auto_backup_disabled")
+			continue
+		}
+		if !force && !isBackupTargetDue(sp.cfg, now) {
+			targets[sp.name] = map[string]any{"success": true, "skipped": true, "reason": "interval_not_elapsed"}
+			skipReasons = append(skipReasons, "interval_not_elapsed")
+			continue
+		}
+
+		if s.deps.Cache != nil {
+			acquired, lockErr := s.deps.Cache.AcquireLock(ctx, sp.lockKey, cronLockTTL)
+			if lockErr != nil {
+				targets[sp.name] = map[string]any{"success": false, "skipped": false, "error": lockErr.Error()}
+				errList = append(errList, lockErr)
+				attempted++
+				continue
+			}
+			if !acquired {
+				targets[sp.name] = map[string]any{"success": true, "skipped": true, "reason": "lock_held"}
+				skipReasons = append(skipReasons, "lock_held")
+				continue
+			}
+		}
+
+		attempted++
+		res, runErr := sp.run(ctx)
+		if s.deps.Cache != nil {
+			_ = s.deps.Cache.Delete(context.Background(), sp.lockKey)
+		}
+		if runErr != nil {
+			if s.deps.Logger != nil {
+				s.deps.Logger.Printf("[cron] %s backup failed: %v", sp.name, runErr)
+			}
+			targets[sp.name] = map[string]any{"success": false, "skipped": false, "error": runErr.Error()}
+			errList = append(errList, runErr)
+			continue
+		}
+
+		targetOut := map[string]any{"success": true, "skipped": false}
+		for k, v := range res {
+			if _, exists := targetOut[k]; !exists {
+				targetOut[k] = v
+			}
+		}
+		targets[sp.name] = targetOut
+		executedTargets = append(executedTargets, targetOut)
+	}
+
+	if attempted > 0 && len(errList) == attempted {
+		return nil, errList[0]
+	}
+
+	if len(executedTargets) == 0 {
+		reason := "backup_disabled"
+		if len(skipReasons) > 0 {
+			reason = skipReasons[0]
+		}
 		return map[string]any{
 			"success": true,
 			"task":    "backup",
 			"skipped": true,
-			"reason":  "interval_not_elapsed",
+			"reason":  reason,
+			"targets": targets,
 		}, nil
 	}
 
-	if s.deps.Cache != nil {
-		acquired, err := s.deps.Cache.AcquireLock(ctx, webdavLockKey, cronLockTTL)
-		if err != nil {
-			return nil, err
-		}
-		if !acquired {
-			return map[string]any{
-				"success": true,
-				"task":    "backup",
-				"skipped": true,
-				"reason":  "lock_held",
-			}, nil
-		}
-		defer func() { _ = s.deps.Cache.Delete(context.Background(), webdavLockKey) }()
-	}
-
-	res, err := s.deps.Backup.RunWebdavBackup(ctx, "cron", "")
-	if err != nil {
-		if s.deps.Logger != nil {
-			s.deps.Logger.Printf("[cron] webdav backup failed: %v", err)
-		}
-		return nil, err
-	}
 	out := map[string]any{
-		"success":   true,
+		"success":   len(errList) == 0,
 		"task":      "backup",
 		"skipped":   false,
 		"forced":    force,
 		"timestamp": time.Now().UTC().Format(time.RFC3339),
+		"targets":   targets,
 	}
-	for k, v := range res {
-		if _, exists := out[k]; !exists {
-			out[k] = v
+	if len(executedTargets) == 1 {
+		for k, v := range executedTargets[0] {
+			if _, exists := out[k]; !exists {
+				out[k] = v
+			}
 		}
+	}
+	if len(errList) > 0 {
+		out["partialFailure"] = true
 	}
 	return out, nil
 }
@@ -518,8 +619,8 @@ func isTokenRotationDue(settingsMain map[string]any) bool {
 	return time.Since(lastT) >= time.Duration(intervalDays)*24*time.Hour
 }
 
-func isWebdavBackupDue(wd map[string]any, now time.Time) bool {
-	lastStr := strVal(wd, "lastBackupAt")
+func isBackupTargetDue(cfg map[string]any, now time.Time) bool {
+	lastStr := strVal(cfg, "lastBackupAt")
 	if lastStr == "" {
 		return true
 	}
@@ -527,7 +628,7 @@ func isWebdavBackupDue(wd map[string]any, now time.Time) bool {
 	if err != nil {
 		return true
 	}
-	interval := strings.ToLower(strVal(wd, "interval"))
+	interval := strings.ToLower(strVal(cfg, "interval"))
 	var minGap time.Duration
 	switch interval {
 	case "hourly":

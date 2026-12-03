@@ -187,3 +187,124 @@ func (rt *Router) handleBackupSQLite(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 }
+
+func (rt *Router) handleBackupR2Test(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
+		return
+	}
+	body, err := readJSONWithLimit(w, r, maxLargeBodyBytes)
+	if err != nil {
+		writeBodyReadFail(w, err, "请求格式错误")
+		return
+	}
+	if err := rt.backup.TestR2(r.Context(), body); err != nil {
+		writeFailMessage(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success": true,
+		"message": "Cloudflare R2 连接测试成功",
+	})
+}
+
+func (rt *Router) handleBackupR2Run(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
+		return
+	}
+	body, err := readJSONWithLimit(w, r, maxLargeBodyBytes)
+	if err != nil {
+		if strings.Contains(err.Error(), "too large") {
+			writeBodyReadFail(w, err, "")
+			return
+		}
+		body = map[string]any{}
+	}
+	res, err := rt.backup.RunR2Backup(r.Context(), "manual", trimmedStr(body, "scope"))
+	if err != nil {
+		rt.writeInternalFailMessage(w, "backup.r2_run", err, "Cloudflare R2 备份执行失败")
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (rt *Router) handleBackupR2List(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
+		return
+	}
+	files, err := rt.backup.ListR2Backups(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{
+			"success": false,
+			"message": err.Error(),
+			"data":    []any{},
+		})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success": true,
+		"data":    files,
+	})
+}
+
+func (rt *Router) handleBackupR2Restore(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
+		return
+	}
+	body, err := readJSONWithLimit(w, r, maxLargeBodyBytes)
+	if err != nil {
+		writeBodyReadFail(w, err, "请求格式错误")
+		return
+	}
+	var rawPayload any
+	if p, exists := body["payload"]; exists && p != nil {
+		rawPayload = p
+	} else if filePath := trimmedStr(body, "file"); filePath != "" {
+		rawPayload, err = rt.backup.DownloadR2Backup(r.Context(), filePath)
+		if err != nil {
+			writeFailMessage(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	} else {
+		writeFailMessage(w, http.StatusBadRequest, "缺少备份文件路径或备份载荷")
+		return
+	}
+	res, err := rt.backup.Restore(r.Context(), rawPayload, backup.RestoreOptions{
+		Scope:  trimmedStr(body, "scope"),
+		DryRun: toBoolFlag(body["dryRun"]),
+	})
+	if err != nil {
+		writeFailMessage(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (rt *Router) handleBackupR2Delete(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
+		return
+	}
+	body, err := readJSONWithLimit(w, r, maxLargeBodyBytes)
+	if err != nil {
+		writeBodyReadFail(w, err, "请求格式错误")
+		return
+	}
+	filePath := trimmedStr(body, "file")
+	if filePath == "" {
+		writeFailMessage(w, http.StatusBadRequest, "缺少要删除的备份文件路径")
+		return
+	}
+	if err := rt.backup.DeleteR2Backup(r.Context(), filePath); err != nil {
+		writeFailMessage(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success": true,
+		"message": "远端 R2 备份已删除",
+		"file":    filePath,
+	})
+}

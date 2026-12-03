@@ -81,6 +81,7 @@ var dataScopeOmittedKeys = []string{
 	"portalCustomPage",
 	"announcement",
 	"webdavBackup",
+	"r2Backup",
 	"turnstile",
 	"telegramPushConfig",
 	"externalApi",

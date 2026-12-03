@@ -1,6 +1,8 @@
 import type {
   ParseSubscriptionResponse,
   ProfileConfig,
+  R2BackupConfig,
+  R2RemoteFile,
   SubscriptionItem,
   SubscriptionUserInfo,
   WebdavBackupConfig,
@@ -74,6 +76,22 @@ export interface WebdavActionResponse {
 export interface WebdavRemoteListResponse {
   success?: boolean;
   data?: WebdavRemoteFile[];
+  message?: string;
+  error?: string;
+}
+
+export interface R2ActionResponse {
+  success?: boolean;
+  message?: string;
+  error?: string;
+  timestamp?: string;
+  file?: string;
+  size?: number;
+}
+
+export interface R2RemoteListResponse {
+  success?: boolean;
+  data?: R2RemoteFile[];
   message?: string;
   error?: string;
 }
@@ -604,6 +622,26 @@ export async function listWebdavBackups(): Promise<WebdavRemoteListResponse> {
 
 export async function restoreWebdavBackup(file: string): Promise<WebdavActionResponse> {
   return await api.post<WebdavActionResponse>(API_ENDPOINTS.BACKUP_WEBDAV_RESTORE, { file });
+}
+
+export async function testR2Connection(r2Backup: Partial<R2BackupConfig>): Promise<R2ActionResponse> {
+  return await api.post<R2ActionResponse>(API_ENDPOINTS.BACKUP_R2_TEST, { r2Backup });
+}
+
+export async function runR2Backup(scope: string): Promise<R2ActionResponse> {
+  return await api.post<R2ActionResponse>(API_ENDPOINTS.BACKUP_R2_RUN, { scope });
+}
+
+export async function listR2Backups(): Promise<R2RemoteListResponse> {
+  return await api.get<R2RemoteListResponse>(API_ENDPOINTS.BACKUP_R2_LIST);
+}
+
+export async function restoreR2Backup(file: string): Promise<R2ActionResponse> {
+  return await api.post<R2ActionResponse>(API_ENDPOINTS.BACKUP_R2_RESTORE, { file });
+}
+
+export async function deleteR2Backup(file: string): Promise<R2ActionResponse> {
+  return await api.post<R2ActionResponse>(API_ENDPOINTS.BACKUP_R2_DELETE, { file });
 }
 
 export async function exportLocalBackup(scope: string): Promise<BackupExportResponse | null> {

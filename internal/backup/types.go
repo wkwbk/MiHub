@@ -84,3 +84,29 @@ type WebdavTestOptions struct {
 	AllowPrivateForTest bool
 	Transport           http.RoundTripper
 }
+
+// R2Config stores Cloudflare R2 (S3-compatible) client parameters.
+type R2Config struct {
+	Enabled           bool
+	AccountID         string
+	Endpoint          string
+	Region            string
+	Bucket            string
+	AccessKeyID       string
+	SecretAccessKey   string
+	Prefix            string
+	FilenameTemplate  string
+	BackupScope       string
+	IncludeAgentState bool
+	AutoBackup        bool
+	Interval          string
+	RetentionCount    int
+}
+
+// R2FileEntry describes one remote R2 backup object.
+type R2FileEntry struct {
+	Path         string `json:"path"`
+	Name         string `json:"name,omitempty"`
+	Size         int64  `json:"size,omitempty"`
+	LastModified string `json:"lastModified,omitempty"`
+}

@@ -65,6 +65,7 @@ describe('logout and 401 full memory and query cache cleanup', () => {
     // Populate secondary queries outside appData/settings/ruleTemplates
     queryClient.setQueryData(QUERY_KEYS.accessLogs({ profileId: 'prof-1' }), [{ id: 'log-1' }]);
     queryClient.setQueryData(QUERY_KEYS.webdavRemoteFiles, [{ name: 'backup.json', path: '/MiHub/backup.json' }]);
+    queryClient.setQueryData(QUERY_KEYS.r2RemoteFiles, [{ name: 'r2-backup.json', path: 'MiHub/r2-backup.json' }]);
 
     expect(dataStore.subscriptions).toHaveLength(1);
     expect(dataStore.profiles).toHaveLength(1);
@@ -75,6 +76,7 @@ describe('logout and 401 full memory and query cache cleanup', () => {
     expect(sessionStorage.getItem('mihub_data_cache')).not.toBeNull();
     expect(queryClient.getQueryData(QUERY_KEYS.accessLogs({ profileId: 'prof-1' }))).toBeDefined();
     expect(queryClient.getQueryData(QUERY_KEYS.webdavRemoteFiles)).toBeDefined();
+    expect(queryClient.getQueryData(QUERY_KEYS.r2RemoteFiles)).toBeDefined();
 
     return { sessionStore, dataStore, settingsStore, queryClient };
   }
@@ -98,6 +100,7 @@ describe('logout and 401 full memory and query cache cleanup', () => {
     expect(queryClient.getQueryData(QUERY_KEYS.appData)).toBeUndefined();
     expect(queryClient.getQueryData(QUERY_KEYS.accessLogs({ profileId: 'prof-1' }))).toBeUndefined();
     expect(queryClient.getQueryData(QUERY_KEYS.webdavRemoteFiles)).toBeUndefined();
+    expect(queryClient.getQueryData(QUERY_KEYS.r2RemoteFiles)).toBeUndefined();
   });
 
   it('wipes all stores and TanStack Query caches on handleUnauthorized()', async () => {
@@ -117,5 +120,6 @@ describe('logout and 401 full memory and query cache cleanup', () => {
     expect(sessionStorage.getItem('mihub_data_cache')).toBeNull();
     expect(queryClient.getQueryData(QUERY_KEYS.accessLogs({ profileId: 'prof-1' }))).toBeUndefined();
     expect(queryClient.getQueryData(QUERY_KEYS.webdavRemoteFiles)).toBeUndefined();
+    expect(queryClient.getQueryData(QUERY_KEYS.r2RemoteFiles)).toBeUndefined();
   });
 });

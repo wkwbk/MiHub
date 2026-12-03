@@ -18,6 +18,7 @@ const loadServiceSettings = () => import('@/components/settings/sections/Service
 const loadCustomPageSettings = () => import('@/components/settings/sections/CustomPageSettings.vue');
 const loadPortalCustomPageSettings = () => import('@/components/settings/sections/PortalCustomPageSettings.vue');
 const loadWebdavBackupSettings = () => import('@/components/settings/sections/WebdavBackupSettings.vue');
+const loadR2BackupSettings = () => import('@/components/settings/sections/R2BackupSettings.vue');
 const loadSystemSettings = () => import('@/components/settings/sections/SystemSettings.vue');
 
 const BasicSettings = defineAsyncComponent(loadBasicSettings);
@@ -28,6 +29,7 @@ const ServiceSettings = defineAsyncComponent(loadServiceSettings);
 const CustomPageSettings = defineAsyncComponent(loadCustomPageSettings);
 const PortalCustomPageSettings = defineAsyncComponent(loadPortalCustomPageSettings);
 const WebdavBackupSettings = defineAsyncComponent(loadWebdavBackupSettings);
+const R2BackupSettings = defineAsyncComponent(loadR2BackupSettings);
 const SystemSettings = defineAsyncComponent(loadSystemSettings);
 
 /**
@@ -100,6 +102,7 @@ const disguiseConfigModel = computed<DisguiseConfig>({
 // 仅在首次访问对应 tab 时才挂载该分区组件，后续切换通过 v-show 保留内部状态
 const visitedTabs = ref<Set<string>>(new Set(props.activeTab ? [props.activeTab] : []));
 const customPageSubTab = ref<'public' | 'portal'>('public');
+const cloudBackupSubTab = ref<'webdav' | 'r2'>('webdav');
 watch(
   () => props.activeTab,
   (tab) => {
@@ -175,6 +178,7 @@ onMounted(() => {
     loadCustomPageSettings,
     loadPortalCustomPageSettings,
     loadWebdavBackupSettings,
+    loadR2BackupSettings,
     loadSystemSettings,
   ]);
   if (props.inModal || props.hideFooter || typeof window === 'undefined') return;
@@ -272,7 +276,30 @@ onUnmounted(() => {
         />
       </div>
       <div v-if="visitedTabs.has('system')" v-show="activeTab === 'system'" class="space-y-4">
-        <WebdavBackupSettings v-model:settings="settingsModel" />
+        <Tabs
+          :model-value="cloudBackupSubTab"
+          @update:model-value="(val) => (cloudBackupSubTab = String(val) as 'webdav' | 'r2')"
+        >
+          <TabsList class="grid w-full grid-cols-2" variant="surface">
+            <TabsTrigger data-testid="cloud-backup-subtab-webdav" value="webdav" variant="surface">
+              <span
+                :class="settingsModel?.webdavBackup?.enabled ? 'bg-emerald-500' : 'bg-line-strong'"
+                class="h-1.5 w-1.5 rounded-full shrink-0"
+              />
+              <span>{{ t('settings.cloudBackupTabWebdav') }}</span>
+            </TabsTrigger>
+            <TabsTrigger data-testid="cloud-backup-subtab-r2" value="r2" variant="surface">
+              <span
+                :class="settingsModel?.r2Backup?.enabled ? 'bg-emerald-500' : 'bg-line-strong'"
+                class="h-1.5 w-1.5 rounded-full shrink-0"
+              />
+              <span>{{ t('settings.cloudBackupTabR2') }}</span>
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+
+        <WebdavBackupSettings v-show="cloudBackupSubTab === 'webdav'" v-model:settings="settingsModel" />
+        <R2BackupSettings v-if="cloudBackupSubTab === 'r2'" v-model:settings="settingsModel" />
         <SystemSettings
           v-model:settings="settingsModel"
           :exportBackup="exportBackup ?? undefined"

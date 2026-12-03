@@ -39,6 +39,11 @@ export const DEFAULT_SETTINGS = {
     hasEnvKeys: false,
     loginDisabledByEnv: false,
   },
+  // Cloudflare R2 备份设置
+  r2Backup: {
+    ...DEFAULT_SHARED_SETTINGS.r2Backup,
+    hasSecretAccessKey: false,
+  },
   // 自定义公开页
   customPage: {
     enabled: false,
