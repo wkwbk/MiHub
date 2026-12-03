@@ -179,6 +179,9 @@ export function useWebdavDeleteRemoteMutation(options: UseWebdavDeleteRemoteMuta
       },
       ...rest,
       onSuccess: async (data, variables) => {
+        queryClient.setQueryData<WebdavRemoteFile[]>(QUERY_KEYS.webdavRemoteFiles, (prev) =>
+          Array.isArray(prev) ? prev.filter((item) => item.path !== variables) : prev,
+        );
         await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.webdavRemoteFiles });
         await onSuccess?.(data, variables);
       },

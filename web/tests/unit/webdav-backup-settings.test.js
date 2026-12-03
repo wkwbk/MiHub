@@ -240,6 +240,8 @@ describe('WebdavBackupSettings governance & TanStack Query integration', () => {
       await findButtonByText(wrapper, i18n.t('settings.webdavDelete')).trigger('click');
       await flushPromises();
       expect(deleteWebdavBackup).toHaveBeenCalledWith('/MiHub/mihub-backup-2026-12-03.json');
+      expect(wrapper.text()).not.toContain('mihub-backup-2026-12-03.json');
+      expect(wrapper.text()).toContain('mihub-backup-2026-12-03.db.gz');
 
       queryClient.setQueryData(QUERY_KEYS.webdavRemoteFiles, remoteList);
       queryClient.setQueryData(QUERY_KEYS.appData, { resources: [{ id: 'old' }] });

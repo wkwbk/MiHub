@@ -253,6 +253,8 @@ describe('R2BackupSettings governance & TanStack Query integration', () => {
       await findButtonByText(wrapper, i18n.t('settings.r2Delete')).trigger('click');
       await flushPromises();
       expect(deleteR2Backup).toHaveBeenCalledWith('MiHub/mihub-backup-2026-12-03.json');
+      expect(wrapper.text()).not.toContain('mihub-backup-2026-12-03.json');
+      expect(wrapper.text()).toContain('mihub-backup-2026-12-03.db.gz');
 
       queryClient.setQueryData(QUERY_KEYS.r2RemoteFiles, remoteList);
       queryClient.setQueryData(QUERY_KEYS.appData, { resources: [{ id: 'old' }] });

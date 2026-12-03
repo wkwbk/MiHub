@@ -184,6 +184,9 @@ export function useR2DeleteRemoteMutation(options: UseR2DeleteRemoteMutationOpti
       },
       ...rest,
       onSuccess: async (data, variables) => {
+        queryClient.setQueryData<R2RemoteFile[]>(QUERY_KEYS.r2RemoteFiles, (prev) =>
+          Array.isArray(prev) ? prev.filter((item) => item.path !== variables) : prev,
+        );
         await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.r2RemoteFiles });
         await onSuccess?.(data, variables);
       },

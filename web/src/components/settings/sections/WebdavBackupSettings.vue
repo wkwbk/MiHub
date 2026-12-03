@@ -114,6 +114,9 @@ const runBackup = async (): Promise<void> => {
       lastBackupMessage: result.message || '',
       lastBackupFile: result.file || '',
     });
+    if (remoteFiles.value.length > 0) {
+      void remoteFilesQuery.refetch();
+    }
     showToast(t('settings.webdavBackupSuccess'), 'success');
   } catch (error: unknown) {
     showToast(
@@ -140,6 +143,9 @@ const runSqliteBackup = async (): Promise<void> => {
       lastBackupMessage: result.message || '',
       lastBackupFile: result.file || '',
     });
+    if (remoteFiles.value.length > 0) {
+      void remoteFilesQuery.refetch();
+    }
     showToast(t('settings.webdavSqliteBackupSuccess'), 'success');
   } catch (error: unknown) {
     showToast(
