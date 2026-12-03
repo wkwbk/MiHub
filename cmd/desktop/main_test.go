@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/cookiejar"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -134,5 +135,73 @@ func TestDesktopAppLifecycleAndBootstrapIntegration(t *testing.T) {
 
 	if _, err := http.Get(baseURL + "/api/data"); err == nil {
 		t.Fatalf("expected listener to be closed after Shutdown")
+	}
+}
+
+func TestReportFatalErrorWritesLogAndInvokesDialog(t *testing.T) {
+	origDialog := showNativeErrorDialogFunc
+	t.Cleanup(func() {
+		showNativeErrorDialogFunc = origDialog
+	})
+
+	dataDir := t.TempDir()
+	fallbackDir := t.TempDir()
+
+	// Primary log write into <dataDir>/desktop.log
+	primaryErr := errors.New("checksum mismatch")
+	logPath := writeFatalErrorLog(dataDir, fallbackDir, "初始化后端服务或数据库失败", primaryErr)
+	wantPrimary := filepath.Join(dataDir, desktopLogFileName)
+	if logPath != wantPrimary {
+		t.Fatalf("expected primary log path %q, got %q", wantPrimary, logPath)
+	}
+	raw, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatalf("read primary log: %v", err)
+	}
+	if !strings.Contains(string(raw), "初始化后端服务或数据库失败: checksum mismatch") {
+		t.Fatalf("unexpected primary log content: %q", string(raw))
+	}
+
+	// Fallback log write when dataDir is a file (unwritable as directory)
+	blockedDataDir := filepath.Join(t.TempDir(), "not-a-dir")
+	if err := os.WriteFile(blockedDataDir, []byte("x"), 0o600); err != nil {
+		t.Fatalf("create blocking file: %v", err)
+	}
+	fallbackPath := writeFatalErrorLog(blockedDataDir, fallbackDir, "创建数据目录失败", errors.New("not a directory"))
+	wantFallback := filepath.Join(fallbackDir, fallbackDesktopLogFileName)
+	if fallbackPath != wantFallback {
+		t.Fatalf("expected fallback log path %q, got %q", wantFallback, fallbackPath)
+	}
+	fallbackRaw, err := os.ReadFile(fallbackPath)
+	if err != nil {
+		t.Fatalf("read fallback log: %v", err)
+	}
+	if !strings.Contains(string(fallbackRaw), "创建数据目录失败: not a directory") {
+		t.Fatalf("unexpected fallback log content: %q", string(fallbackRaw))
+	}
+
+	// Fallback log write when dataDir is empty
+	emptyDirFallback := writeFatalErrorLog("", fallbackDir, "启动桌面窗口失败", errors.New("webview missing"))
+	if emptyDirFallback != wantFallback {
+		t.Fatalf("expected fallback log path %q for empty dataDir, got %q", wantFallback, emptyDirFallback)
+	}
+
+	// reportFatalError logs and invokes native dialog stub with title, stage, error, and log path
+	var gotTitle, gotMessage string
+	showNativeErrorDialogFunc = func(title, message string) {
+		gotTitle = title
+		gotMessage = message
+	}
+	reportDir := t.TempDir()
+	reportFatalError(reportDir, "初始化后端服务或数据库失败", errors.New("db locked"))
+
+	if gotTitle != "MiHub 启动失败" {
+		t.Fatalf("expected dialog title %q, got %q", "MiHub 启动失败", gotTitle)
+	}
+	wantReportLog := filepath.Join(reportDir, desktopLogFileName)
+	for _, substr := range []string{"初始化后端服务或数据库失败", "db locked", wantReportLog} {
+		if !strings.Contains(gotMessage, substr) {
+			t.Fatalf("expected dialog message %q to contain %q", gotMessage, substr)
+		}
 	}
 }

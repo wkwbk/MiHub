@@ -38,17 +38,20 @@ func main() {
 
 	dataDir := resolveDataDir(*dataDirFlag, os.Getenv("MIHUB_DATA_DIR"), os.UserConfigDir)
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
-		log.Fatalf("[desktop] create data dir failed: %v", err)
+		reportFatalError(dataDir, "创建数据目录失败", err)
+		os.Exit(1)
 	}
 
 	desktopToken, err := generateDesktopToken()
 	if err != nil {
-		log.Fatalf("[desktop] %v", err)
+		reportFatalError(dataDir, "生成桌面安全令牌失败", err)
+		os.Exit(1)
 	}
 
 	application := app.New(newDesktopAppOptions(dataDir, *devProxyFlag, desktopToken, desktopVersion))
 	if err := application.Start(context.Background()); err != nil {
-		log.Fatalf("[desktop] app start failed: %v", err)
+		reportFatalError(dataDir, "初始化后端服务或数据库失败", err)
+		os.Exit(1)
 	}
 
 	var shutdownOnce sync.Once
@@ -183,6 +186,8 @@ func main() {
 	})
 
 	if err := mygo.App.Run(); err != nil {
-		log.Printf("[desktop] app exited with error: %v", err)
+		shutdownApp()
+		reportFatalError(dataDir, "启动桌面窗口失败", err)
+		os.Exit(1)
 	}
 }
