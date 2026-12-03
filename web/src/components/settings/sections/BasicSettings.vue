@@ -536,7 +536,7 @@ const subPortalRedirectUrlError = computed(() => {
 
           <button
             :disabled="isRotatingNow"
-            class="inline-flex items-center justify-center gap-1.5 h-8 px-3 text-xs font-medium rounded-md border border-line bg-surface text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg disabled:opacity-50 transition-colors shrink-0"
+            class="inline-flex items-center justify-center gap-1.5 h-8 px-3 text-xs font-medium rounded-md border border-line bg-transparent text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg disabled:opacity-50 transition-colors shrink-0"
             data-testid="rotate-mytoken-now-btn"
             type="button"
             @click="handleRotateTokenNow"

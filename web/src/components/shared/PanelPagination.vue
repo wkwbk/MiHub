@@ -93,7 +93,7 @@ function handleItemsPerPageChange(value: string | number) {
 <template>
   <div
     v-if="shouldShow && isPanelVariant"
-    class="panel-pagination-shell mt-3 sm:mt-4 px-3 py-2 sm:px-4 sm:py-2.5 bg-surface rounded-md border border-line flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-3 transition-colors"
+    class="panel-pagination-shell mt-3 sm:mt-4 px-3 py-2 sm:px-4 sm:py-2.5 bg-surface card-shadow rounded-md border border-line flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-3 transition-colors"
   >
     <div
       class="w-full sm:w-auto flex min-h-7 sm:min-h-8 shrink-0 items-center justify-between sm:justify-start gap-2.5 sm:gap-4 text-xs font-mono text-fg-muted whitespace-nowrap"

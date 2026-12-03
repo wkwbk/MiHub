@@ -197,7 +197,7 @@ const {
         'cursor-pointer': isSelectionMode,
       },
     ]"
-    class="group relative flex h-full flex-col justify-between rounded-md border p-3 hover:-translate-y-0.5 hover:z-10 transition-all duration-200 min-h-[96px]"
+    class="group relative flex h-full flex-col justify-between rounded-md border card-shadow p-3 hover:-translate-y-0.5 hover:z-10 transition-all duration-200 min-h-[96px]"
     @click="isSelectionMode ? emit('toggle-select') : null"
   >
     <div class="flex items-center justify-between gap-2">

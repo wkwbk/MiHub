@@ -61,7 +61,7 @@ const isPublic = computed(() => props.profile?.isPublic === true);
         'cursor-pointer': isSelectionMode,
       },
     ]"
-    class="group flex h-full flex-col rounded-md border p-3.5 hover:-translate-y-0.5 hover:z-10 transition-all duration-200"
+    class="group flex h-full flex-col rounded-md border card-shadow p-3.5 hover:-translate-y-0.5 hover:z-10 transition-all duration-200"
     @click="isSelectionMode ? emit('toggle-select') : null"
   >
     <div class="flex items-center justify-between gap-2">

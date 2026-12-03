@@ -41,7 +41,7 @@ const filteredWorkers = computed(() => {
 </script>
 
 <template>
-  <aside class="w-full lg:w-[288px] lg:shrink-0 rounded-md border border-line bg-surface overflow-hidden">
+  <aside class="w-full lg:w-[288px] lg:shrink-0 rounded-md border border-line bg-surface card-shadow overflow-hidden">
     <div class="p-4 border-b border-line space-y-3">
       <div class="flex items-center justify-between gap-2">
         <h2 class="text-xs font-semibold text-fg">

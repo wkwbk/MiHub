@@ -33,7 +33,7 @@ const emit = defineEmits<{
 
 <template>
   <div
-    class="group relative flex h-full flex-col rounded-md border border-line bg-surface p-5 transition-all duration-200 hover:-translate-y-1 hover:z-10"
+    class="group relative flex h-full flex-col rounded-md border border-line bg-surface card-shadow p-5 transition-all duration-200 hover:-translate-y-1 hover:z-10"
   >
     <div class="flex items-start justify-between mb-3">
       <div class="flex items-center gap-2.5 min-w-0">

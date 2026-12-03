@@ -33,7 +33,7 @@ const emit = defineEmits<{
 
 <template>
   <div class="relative w-full">
-    <div class="relative bg-surface rounded-md p-6 lg:p-8 border border-line">
+    <div class="relative bg-surface card-shadow rounded-md p-6 lg:p-8 border border-line">
       <div class="flex flex-col lg:flex-row items-center gap-6 lg:gap-10">
         <div class="flex-shrink-0 flex flex-col items-center lg:items-start text-center lg:text-left space-y-2.5">
           <div

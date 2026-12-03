@@ -324,7 +324,7 @@ const isCustomPageFullWidth = computed(() => {
       <template v-else-if="isLoggedIn">
         <div
           v-if="showUpdateNotice && versionReleaseInfo"
-          class="mb-4 rounded-md border border-line bg-surface px-4 py-3 text-fg"
+          class="mb-4 rounded-md border border-line bg-surface card-shadow px-4 py-3 text-fg"
         >
           <div class="flex items-start justify-between gap-4">
             <div class="space-y-1">

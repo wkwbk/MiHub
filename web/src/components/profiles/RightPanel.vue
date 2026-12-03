@@ -270,7 +270,7 @@ onUnmounted(() => {
 
 <template>
   <div>
-    <div :class="compact ? 'p-4' : 'p-5'" class="bg-surface rounded-md border border-line">
+    <div :class="compact ? 'p-4' : 'p-5'" class="bg-surface rounded-md border border-line card-shadow">
       <h3
         :class="compact ? 'text-sm' : 'text-base'"
         class="font-semibold text-fg pb-4 mb-4 border-b border-line flex items-center gap-2 list-item-animation"

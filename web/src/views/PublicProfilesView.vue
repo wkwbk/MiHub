@@ -460,7 +460,7 @@ onUnmounted(() => {
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 pt-4">
-            <div v-for="i in 6" :key="i" class="h-[260px] rounded-md bg-surface border border-line"></div>
+            <div v-for="i in 6" :key="i" class="h-[260px] rounded-md bg-surface card-shadow border border-line"></div>
           </div>
         </div>
       </div>
@@ -621,7 +621,7 @@ onUnmounted(() => {
           </div>
           <div
             v-else-if="publicProfiles.length === 0"
-            class="py-14 px-6 text-center text-sm text-fg-subtle bg-surface border border-line rounded-md"
+            class="py-14 px-6 text-center text-sm text-fg-subtle bg-surface card-shadow border border-line rounded-md"
             role="status"
           >
             {{ t('publicProfiles.empty') }}

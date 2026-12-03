@@ -339,7 +339,7 @@ const lastUpdateInfo = computed(() => {
         'cursor-pointer': isSelectionMode,
       },
     ]"
-    class="group relative flex h-full flex-col overflow-hidden rounded-md border p-3.5 hover:-translate-y-0.5 hover:z-10 transition-all duration-200"
+    class="group relative flex h-full flex-col overflow-hidden rounded-md border card-shadow p-3.5 hover:-translate-y-0.5 hover:z-10 transition-all duration-200"
     @click="isSelectionMode ? emit('toggle-select') : null"
   >
     <div class="relative z-10 flex flex-col h-full">

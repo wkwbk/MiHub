@@ -425,7 +425,7 @@ const draggableProfiles = computed({
       </div>
       <div
         v-if="!isSorting && displayProfiles.length === 0"
-        class="rounded-md border border-line bg-surface px-6 py-12 text-center"
+        class="rounded-md border border-line bg-surface card-shadow px-6 py-12 text-center"
       >
         <p class="text-sm font-medium text-fg">
           {{ t('profiles.noSearchResults') }}
@@ -465,12 +465,12 @@ const draggableProfiles = computed({
     <div
       v-else-if="dataStore.isLoading"
       data-testid="profile-panel-initial-loading"
-      class="rounded-md border border-line bg-surface px-6 py-12 text-center text-xs text-fg-muted"
+      class="rounded-md border border-line bg-surface card-shadow px-6 py-12 text-center text-xs text-fg-muted"
     >
       <Loader2 class="mx-auto mb-2 h-5 w-5 animate-spin text-fg-muted" />
       <span>{{ t('common.loading') }}</span>
     </div>
-    <div v-else class="rounded-md border border-line bg-surface py-2">
+    <div v-else class="rounded-md border border-line bg-surface card-shadow py-2">
       <EmptyState
         :description="t('profiles.emptyDesc')"
         :title="t('profiles.empty')"

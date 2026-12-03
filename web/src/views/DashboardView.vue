@@ -283,7 +283,7 @@ const handleQRCode = (url: string, title: string) => {
 
     <template v-else>
       <section
-        class="relative overflow-hidden bg-surface border border-line rounded-md p-4 sm:p-5 transition-[color,background-color,border-color,box-shadow] duration-200"
+        class="relative overflow-hidden bg-surface card-shadow border border-line rounded-md p-4 sm:p-5 transition-[color,background-color,border-color,box-shadow] duration-200"
       >
         <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
           <div class="min-w-0">
@@ -356,7 +356,7 @@ const handleQRCode = (url: string, title: string) => {
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div class="lg:col-span-2 space-y-4">
           <section
-            class="bg-surface p-5 rounded-md border border-line transition-[color,background-color,border-color,box-shadow] duration-200"
+            class="bg-surface card-shadow p-5 rounded-md border border-line transition-[color,background-color,border-color,box-shadow] duration-200"
           >
             <div
               class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 mb-4 border-b border-line"
@@ -480,7 +480,7 @@ const handleQRCode = (url: string, title: string) => {
 
           <section
             v-if="showFullGuide"
-            class="bg-surface p-5 rounded-md border border-line transition-[color,background-color,border-color,box-shadow] duration-200"
+            class="bg-surface card-shadow p-5 rounded-md border border-line transition-[color,background-color,border-color,box-shadow] duration-200"
           >
             <h3 class="text-base font-semibold text-fg pb-4 mb-4 border-b border-line flex items-center gap-2">
               <span class="h-1.5 w-1.5 rounded-full bg-zinc-400 shrink-0"></span>

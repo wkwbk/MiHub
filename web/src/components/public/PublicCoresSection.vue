@@ -183,7 +183,7 @@ onUnmounted(() => {
         <div
           v-for="core in displayedPublicCores"
           :key="core.id || core.name"
-          class="group relative flex h-full flex-col bg-surface rounded-md p-5 hover:-translate-y-1 hover:z-10 border border-line transition-all duration-200"
+          class="group relative flex h-full flex-col bg-surface card-shadow rounded-md p-5 hover:-translate-y-1 hover:z-10 border border-line transition-all duration-200"
         >
           <div class="flex items-start gap-4 pb-4">
             <div

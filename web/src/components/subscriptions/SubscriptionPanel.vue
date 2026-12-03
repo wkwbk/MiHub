@@ -616,12 +616,12 @@ watch(totalPages, (nextTotal) => {
     <div
       v-else-if="subscriptions.length === 0 && dataStore.isLoading"
       data-testid="subscription-panel-initial-loading"
-      class="rounded-md border border-line bg-surface px-6 py-12 text-center text-xs text-fg-muted"
+      class="rounded-md border border-line bg-surface card-shadow px-6 py-12 text-center text-xs text-fg-muted"
     >
       <Loader2 class="mx-auto mb-2 h-5 w-5 animate-spin text-fg-muted" />
       <span>{{ t('common.loading') }}</span>
     </div>
-    <div v-else-if="subscriptions.length === 0" class="rounded-md border border-line bg-surface py-2">
+    <div v-else-if="subscriptions.length === 0" class="rounded-md border border-line bg-surface card-shadow py-2">
       <EmptyState
         :description="t('subscriptions.emptyDesc')"
         :title="t('subscriptions.empty')"

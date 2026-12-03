@@ -332,6 +332,13 @@
     cursor: pointer;
 }
 
+.stat-card,
+.profile-card,
+.announcement-card,
+.card-shadow {
+    box-shadow: var(--shadow-card);
+}
+
 .no-scrollbar::-webkit-scrollbar {
     display: none;
 }
@@ -696,22 +703,6 @@ html:not(.dark) .text-sky-400:not([class*='dark:text-']) {
 
 .dark .hover\:border-red-900\/60:not(:disabled):hover {
     border-color: var(--hover-danger-border-dark);
-}
-
-.bg-surface.rounded-md,
-.bg-surface.rounded-lg,
-.bg-surface.rounded-xl,
-.stat-card,
-.profile-card,
-.announcement-card,
-.card-shadow {
-    box-shadow: var(--shadow-card);
-}
-
-.modal-surface .bg-surface.rounded-md,
-.modal-surface .bg-surface.rounded-lg,
-.modal-surface .bg-surface.rounded-xl {
-    box-shadow: none;
 }
 
 :where(.bg-surface:not([class*='transition-']), .bg-inset:not([class*='transition-'])) {

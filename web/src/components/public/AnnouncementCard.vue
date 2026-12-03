@@ -93,7 +93,7 @@ const typeConfig = computed(() => {
   <Transition name="fade-slide">
     <div
       v-if="isVisible"
-      class="group relative overflow-hidden transition-[color,background-color,border-color,box-shadow] duration-200 rounded-md border border-line bg-surface"
+      class="group relative overflow-hidden transition-[color,background-color,border-color,box-shadow] duration-200 rounded-md border border-line bg-surface card-shadow"
     >
       <div class="relative p-4 sm:p-5 z-10 flex flex-col gap-2">
         <div class="flex items-center justify-between gap-4">

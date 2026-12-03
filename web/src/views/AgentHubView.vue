@@ -677,7 +677,7 @@ onUnmounted(() => {
   <div class="w-full space-y-4">
     <!-- Clean Top Action Header -->
     <TooltipProvider :delay-duration="250">
-    <div class="rounded-md border border-line bg-surface p-4 flex flex-wrap items-center justify-between gap-3">
+    <div class="rounded-md border border-line bg-surface card-shadow p-4 flex flex-wrap items-center justify-between gap-3">
       <div class="flex flex-wrap items-center gap-2.5 min-w-0">
         <h1 class="text-lg font-semibold text-fg shrink-0">Agent 主机管理</h1>
         <span
@@ -807,13 +807,13 @@ onUnmounted(() => {
         <div
           v-if="!initialLoaded && !selectedWorker"
           data-testid="agent-hub-loading"
-          class="rounded-md border border-line bg-surface p-8 flex flex-col items-center justify-center gap-2 text-xs text-fg-muted"
+          class="rounded-md border border-line bg-surface card-shadow p-8 flex flex-col items-center justify-center gap-2 text-xs text-fg-muted"
         >
           <Loader2 class="h-5 w-5 animate-spin" />
           <span>正在加载主机与集群状态...</span>
         </div>
 
-        <div v-else-if="!selectedWorker" class="rounded-md border border-line bg-surface p-8 text-center text-xs text-fg-muted">
+        <div v-else-if="!selectedWorker" class="rounded-md border border-line bg-surface card-shadow p-8 text-center text-xs text-fg-muted">
           尚未发现已接入节点，请点击左侧「接入主机」并在目标主机上启动 <code class="px-1 py-0.5 rounded bg-hover">mihub-worker</code>。
         </div>
 
@@ -849,7 +849,7 @@ onUnmounted(() => {
     </div>
 
     <!-- 2. Global Inbounds Table -->
-    <section v-else-if="activeMainTab === 'inbounds'" class="rounded-md border border-line bg-surface p-3.5 sm:p-4 space-y-4">
+    <section v-else-if="activeMainTab === 'inbounds'" class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4 space-y-4">
       <InboundListTab
         :inbounds="inbounds"
         :workers="workers"
@@ -866,7 +866,7 @@ onUnmounted(() => {
     </section>
 
     <!-- 3. Global Multi-Host Users Workspace -->
-    <section v-else-if="activeMainTab === 'users'" class="rounded-md border border-line bg-surface p-3.5 sm:p-4 space-y-4">
+    <section v-else-if="activeMainTab === 'users'" class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4 space-y-4">
       <UserListTab
         :users="users"
         :inbounds="inbounds"
@@ -883,7 +883,7 @@ onUnmounted(() => {
     </section>
 
     <!-- 4. External Host Overrides (Endpoints) -->
-    <section v-else-if="activeMainTab === 'endpoints'" class="rounded-md border border-line bg-surface p-3.5 sm:p-4 space-y-4">
+    <section v-else-if="activeMainTab === 'endpoints'" class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4 space-y-4">
       <HostOverridesTab
         :hosts="hostOverrides"
         :inbounds="inbounds"
@@ -896,7 +896,7 @@ onUnmounted(() => {
     </section>
 
     <!-- 5. Global Reusable Outbounds Library -->
-    <section v-else-if="activeMainTab === 'outbounds'" class="rounded-md border border-line bg-surface p-3.5 sm:p-4 space-y-4">
+    <section v-else-if="activeMainTab === 'outbounds'" class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4 space-y-4">
       <GlobalOutboundsTab
         :outbounds="globalOutbounds"
         :workers="workers"
@@ -908,7 +908,7 @@ onUnmounted(() => {
     </section>
 
     <!-- 6. Global Routing Profiles, Balancers & Route Tester -->
-    <section v-else class="rounded-md border border-line bg-surface p-3.5 sm:p-4 space-y-4">
+    <section v-else class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4 space-y-4">
       <RoutingProfilesTab
         :profiles="routingProfiles"
         :workers="workers"

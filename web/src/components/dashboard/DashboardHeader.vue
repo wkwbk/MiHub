@@ -21,7 +21,7 @@ defineEmits<{
 
 <template>
   <div
-    class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-3 bg-surface border border-line rounded-md px-4 py-3.5 sm:px-5"
+    class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-3 bg-surface card-shadow border border-line rounded-md px-4 py-3.5 sm:px-5"
   >
     <div class="flex flex-wrap items-center gap-3">
       <h1 class="text-xl sm:text-2xl font-semibold text-fg tracking-tight">
