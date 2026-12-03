@@ -197,7 +197,7 @@ async function handleCopy() {
       copied.value = false;
     }, 1800);
   } else {
-    showToast(t('toasts.copyFailed'), 'error');
+    showToast(t('notices.copyFailed'), 'error');
   }
 }
 

@@ -97,6 +97,9 @@ export default {
     viewDetail: '查看详情',
     expand: '展开',
     collapse: '收起',
+    close: '关闭',
+    show: '显示',
+    hide: '隐藏',
   },
   notices: {
     updateAvailable: '检测到上游新版本 {version}',

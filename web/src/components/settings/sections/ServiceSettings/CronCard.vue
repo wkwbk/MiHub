@@ -85,7 +85,7 @@ const cronTasks = computed<CronTaskItem[]>(() => {
 async function copyText(value: string): Promise<void> {
   if (!value) return;
   const ok = await copyTextToClipboard(value);
-  showToast(ok ? t('common.copied') : t('common.copyFailed'), ok ? 'success' : 'error');
+  showToast(ok ? t('notices.copied') : t('notices.copyFailed'), ok ? 'success' : 'error');
 }
 </script>
 

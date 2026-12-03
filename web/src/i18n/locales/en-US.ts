@@ -97,6 +97,9 @@ export default {
     viewDetail: 'View details',
     expand: 'Expand',
     collapse: 'Collapse',
+    close: 'Close',
+    show: 'Show',
+    hide: 'Hide',
   },
   notices: {
     updateAvailable: 'New version: {version}',

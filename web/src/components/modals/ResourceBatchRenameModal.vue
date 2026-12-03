@@ -203,7 +203,7 @@ async function handleCopyLines() {
   const ok = await copyTextToClipboard(text);
   if (ok) {
     copiedLines.value = true;
-    showToast(t('actions.copied'), 'success');
+    showToast(t('notices.copied'), 'success');
     setTimeout(() => {
       copiedLines.value = false;
     }, 1800);

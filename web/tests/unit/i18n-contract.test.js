@@ -90,4 +90,43 @@ describe('MiHub i18n contract', () => {
     expect(i18n.locale.value).toBe('en-US');
     expect(t('actions.logout')).toBe('Log out');
   });
+
+  it('defines every static t() key referenced in src for both zh-CN and en-US', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const { default: zhCN } = await import('@/i18n/locales/zh-CN.js');
+    const { default: enUS } = await import('@/i18n/locales/en-US.js');
+
+    const flatten = (obj, prefix = '', out = new Set()) => {
+      for (const [k, v] of Object.entries(obj)) {
+        const key = prefix ? `${prefix}.${k}` : k;
+        if (v && typeof v === 'object' && !Array.isArray(v)) flatten(v, key, out);
+        else out.add(key);
+      }
+      return out;
+    };
+
+    const zhKeys = flatten(zhCN);
+    const enKeys = flatten(enUS);
+    const missing = [];
+    const walk = (dir) => {
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, ent.name);
+        if (ent.isDirectory()) walk(full);
+        else if (/\.(vue|ts|js)$/.test(ent.name)) {
+          const text = fs.readFileSync(full, 'utf8');
+          const re = /\bt\(\s*['"]([a-zA-Z0-9_]+\.[a-zA-Z0-9_.]+)['"]/g;
+          let m;
+          while ((m = re.exec(text))) {
+            const key = m[1];
+            if (!zhKeys.has(key) || !enKeys.has(key)) {
+              missing.push(`${path.relative('src', full)} -> ${key}`);
+            }
+          }
+        }
+      }
+    };
+    walk('src');
+    expect(missing).toEqual([]);
+  });
 });

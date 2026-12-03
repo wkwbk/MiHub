@@ -273,7 +273,7 @@ onMounted(loadStatus);
                 {{ enabling ? t('systemSettings.twoFactorVerifying') : t('systemSettings.twoFactorConfirmEnable') }}
               </Button>
               <Button class="h-9" size="sm" type="button" variant="secondary" @click="setupOpen = false">
-                {{ t('common.cancel') }}
+                {{ t('actions.cancel') }}
               </Button>
             </div>
           </div>
@@ -338,7 +338,7 @@ onMounted(loadStatus);
         </div>
         <div class="flex items-center justify-end gap-2">
           <Button class="h-8" size="sm" type="button" variant="secondary" @click="disableOpen = false">
-            {{ t('common.cancel') }}
+            {{ t('actions.cancel') }}
           </Button>
           <Button
             :disabled="disabling"
