@@ -167,6 +167,16 @@ func TestMasterCLISubcommands(t *testing.T) {
 			t.Fatalf("info output leaked sensitive material %q:\n%s", secret, infoOut)
 		}
 	}
+
+	// 8. ctl version delegates to internal/ctl without requiring root or Linux.
+	out.Reset()
+	errOut.Reset()
+	if code := runSubcommand("ctl", []string{"version"}, &out, &errOut, nil); code != 0 {
+		t.Fatalf("ctl version exited %d: %s", code, errOut.String())
+	}
+	if !strings.Contains(out.String(), "mihub CLI v") {
+		t.Fatalf("unexpected ctl version output:\n%s", out.String())
+	}
 }
 
 func TestMasterCLIDisableTLSAndHealthcheck(t *testing.T) {

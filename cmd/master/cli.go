@@ -17,6 +17,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/app"
 	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/config"
+	"github.com/wkwbk/MiHub/internal/ctl"
 	"github.com/wkwbk/MiHub/internal/db"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
@@ -25,7 +26,7 @@ type passwordPromptFunc func(prompt string) (string, error)
 
 func isMasterSubcommand(arg string) bool {
 	switch arg {
-	case "init", "reset-password", "reset-path", "disable-2fa", "disable-tls", "healthcheck", "info":
+	case "init", "reset-password", "reset-path", "disable-2fa", "disable-tls", "healthcheck", "info", "ctl":
 		return true
 	default:
 		return false
@@ -301,6 +302,14 @@ func runSubcommand(subcmd string, args []string, stdout, stderr io.Writer, promp
 		fmt.Fprintf(stdout, "2FA Enabled      : %s\n", twoFA)
 		fmt.Fprintf(stdout, "Panel TLS        : %s\n", tlsLabel)
 		return 0
+
+	case "ctl":
+		return ctl.NewApp(ctl.Options{
+			Version: masterVersion,
+			In:      os.Stdin,
+			Out:     stdout,
+			ErrOut:  stderr,
+		}).Run(args)
 
 	default:
 		fmt.Fprintf(stderr, "[master] unknown subcommand: %s\n", subcmd)

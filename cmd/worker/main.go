@@ -33,6 +33,10 @@ func envOrDefault(key, fallback string) string {
 }
 
 func main() {
+	if len(os.Args) > 1 && (os.Args[1] == "install" || os.Args[1] == "uninstall") {
+		os.Exit(runWorkerCLI(os.Args[1], os.Args[2:]))
+	}
+
 	hostname, _ := os.Hostname()
 	masterURL := flag.String("master", envOrDefault("MIHUB_MASTER_URL", "http://127.0.0.1:18080"), "Master Agent base URL")
 	token := flag.String("token", envOrDefault("MIHUB_WORKER_TOKEN", ""), "Worker authentication token")
