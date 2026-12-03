@@ -76,7 +76,6 @@ const pageTabs = computed<TabbedSettingCardTab[]>(() => [
     <CustomPageSettings
       v-show="subTab === 'public'"
       v-model:settings="settingsModel"
-      :embedded="true"
       :is-active="isActive && subTab === 'public'"
       :is-saving="isSaving"
       :save-disabled="saveDisabled"
@@ -87,7 +86,6 @@ const pageTabs = computed<TabbedSettingCardTab[]>(() => [
       v-if="portalMounted"
       v-show="subTab === 'portal'"
       v-model:settings="settingsModel"
-      :embedded="true"
       :is-active="isActive && subTab === 'portal'"
       :is-saving="isSaving"
       :save-disabled="saveDisabled"

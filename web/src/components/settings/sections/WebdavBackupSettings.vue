@@ -2,7 +2,6 @@
 import { computed } from 'vue';
 import type { WebdavBackupConfig, WebdavRemoteFile } from '@/core/types.js';
 import { isValidHttpUrlString } from '@/core/utils/url-validators.js';
-import { CloudDownload } from '@lucide/vue';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
 import { confirmAction } from '@/composables/useConfirm.js';
@@ -21,7 +20,6 @@ import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
-import SectionHeader from '@/components/settings/SectionHeader.vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
@@ -32,15 +30,9 @@ interface BackupFilePayload {
   [key: string]: unknown;
 }
 
-const props = withDefaults(
-  defineProps<{
-    settings: AppSettingsConfig;
-    embedded?: boolean;
-  }>(),
-  {
-    embedded: false,
-  },
-);
+const props = defineProps<{
+  settings: AppSettingsConfig;
+}>();
 
 const emit = defineEmits<{
   'update:settings': [value: AppSettingsConfig];
@@ -208,40 +200,23 @@ const copyCronHint = async (): Promise<void> => {
 </script>
 
 <template>
-  <component
-    :is="embedded ? 'div' : 'section'"
-    :class="!embedded ? 'rounded-lg border border-line bg-surface card-shadow p-4 sm:p-6' : ''"
-  >
-    <SectionHeader v-if="!embedded" :description="t('settings.webdavDesc')" :title="t('settings.webdavTitle')">
-      <template #icon>
-        <CloudDownload class="h-4 w-4" />
-      </template>
-      <template #actions>
-        <Switch
-          :aria-label="t('settings.webdavEnable')"
-          :model-value="Boolean(webdavConfig.enabled)"
-          @update:model-value="updateWebdav({ enabled: Boolean($event) })"
-        />
-      </template>
-    </SectionHeader>
-
-    <div class="space-y-5">
-      <div v-if="embedded" class="setting-switch-card">
-        <div class="flex items-center gap-1.5 min-w-0">
-          <span class="text-xs font-medium text-fg">
-            {{ t('settings.webdavEnable') }}
-          </span>
-          <SettingHelpTip :content="t('settings.webdavDesc')" />
-        </div>
-        <Switch
-          :aria-label="t('settings.webdavEnable')"
-          :model-value="Boolean(webdavConfig.enabled)"
-          class="shrink-0"
-          @update:model-value="updateWebdav({ enabled: Boolean($event) })"
-        />
+  <div class="space-y-5">
+    <div class="setting-switch-card">
+      <div class="flex items-center gap-1.5 min-w-0">
+        <span class="text-xs font-medium text-fg">
+          {{ t('settings.webdavEnable') }}
+        </span>
+        <SettingHelpTip :content="t('settings.webdavDesc')" />
       </div>
+      <Switch
+        :aria-label="t('settings.webdavEnable')"
+        :model-value="Boolean(webdavConfig.enabled)"
+        class="shrink-0"
+        @update:model-value="updateWebdav({ enabled: Boolean($event) })"
+      />
+    </div>
 
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
           <Label class="mb-1.5">{{ t('settings.webdavEndpoint') }}</Label>
           <Input
@@ -457,6 +432,5 @@ const copyCronHint = async (): Promise<void> => {
           </div>
         </div>
       </div>
-    </div>
-  </component>
+  </div>
 </template>

@@ -420,7 +420,6 @@ const globalSummaryLabel = computed(() => {
     <Tabs v-if="!hideModeTabs" :model-value="activeMode" @update:model-value="(val) => { activeMode = val as TransformMode; }">
       <TabsList
         :class="[
-          'max-w-full gap-1 p-1',
           isGlobalScope ? 'grid w-full grid-cols-3 sm:inline-flex sm:w-auto' : 'grid w-full grid-cols-2 sm:inline-flex sm:w-auto',
         ]"
         data-testid="transform-mode-tabs"
@@ -430,7 +429,7 @@ const globalSummaryLabel = computed(() => {
           :key="tab.value"
           :data-testid="`mode-btn-${tab.value}`"
           :value="tab.value"
-          class="flex min-h-9 rounded-md border border-transparent px-2.5 sm:px-4 py-1.5 hover:bg-hover data-[state=active]:border-line-strong data-[state=active]:bg-active data-[state=active]:font-semibold data-[state=active]:text-fg"
+          class="flex px-2.5 sm:px-4"
         >
           {{ tab.label }}
         </TabsTrigger>

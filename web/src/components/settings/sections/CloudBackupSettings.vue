@@ -62,7 +62,7 @@ const backupTabs = computed<TabbedSettingCardTab[]>(() => [
       <CloudDownload class="h-4 w-4" />
     </template>
 
-    <WebdavBackupSettings v-show="activeTab === 'webdav'" v-model:settings="settingsModel" :embedded="true" />
-    <R2BackupSettings v-if="r2Mounted" v-show="activeTab === 'r2'" v-model:settings="settingsModel" :embedded="true" />
+    <WebdavBackupSettings v-show="activeTab === 'webdav'" v-model:settings="settingsModel" />
+    <R2BackupSettings v-if="r2Mounted" v-show="activeTab === 'r2'" v-model:settings="settingsModel" />
   </TabbedSettingCard>
 </template>

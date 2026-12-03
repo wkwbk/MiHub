@@ -60,8 +60,12 @@ describe('TabbedSettingCard & unified card-embedded tabs', () => {
     expect(list.classes()).toContain('grid-cols-3');
     expect(list.classes()).toContain('bg-inset');
     expect(list.classes()).toContain('p-1');
-    expect(wrapper.find('[data-testid="tab-a"]').classes()).toContain('min-h-8');
-    expect(wrapper.find('[data-testid="tab-a"]').classes()).toContain('transition-none');
+    const tabA = wrapper.find('[data-testid="tab-a"]');
+    expect(tabA.classes()).toContain('min-h-8');
+    expect(tabA.classes()).toContain('font-medium');
+    expect(tabA.classes()).not.toContain('data-[state=active]:font-semibold');
+    expect(tabA.classes()).not.toContain('transition-colors');
+    expect(tabA.classes()).not.toContain('transition-all');
     expect(wrapper.find('[data-testid="tab-a"] span.bg-emerald-500').exists()).toBe(true);
     expect(wrapper.find('[data-testid="tab-b"] span.bg-line-strong').exists()).toBe(true);
     expect(wrapper.find('[data-testid="tab-c"] span.rounded-full').exists()).toBe(false);

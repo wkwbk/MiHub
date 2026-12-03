@@ -53,17 +53,8 @@ const gridColsClass = computed(() => {
 
     <div class="space-y-4">
       <Tabs :model-value="modelValue" @update:model-value="emit('update:modelValue', String($event))">
-        <TabsList
-          :class="['grid w-full gap-1 rounded-md border border-line bg-inset p-1', gridColsClass]"
-          :data-testid="tabsTestId"
-        >
-          <TabsTrigger
-            v-for="tab in tabs"
-            :key="tab.value"
-            :data-testid="tab.testId"
-            :value="tab.value"
-            class="min-h-8 gap-1.5 rounded-sm border border-transparent px-3 py-1.5 text-xs sm:text-[13px] transition-none hover:bg-hover hover:text-fg data-[state=active]:border-line-strong data-[state=active]:bg-active data-[state=active]:text-fg data-[state=active]:font-semibold"
-          >
+        <TabsList :class="['grid w-full', gridColsClass]" :data-testid="tabsTestId">
+          <TabsTrigger v-for="tab in tabs" :key="tab.value" :data-testid="tab.testId" :value="tab.value">
             <span
               v-if="typeof tab.enabled === 'boolean'"
               :class="tab.enabled ? 'bg-emerald-500' : 'bg-line-strong'"

@@ -221,7 +221,7 @@ onUnmounted(() => {
             :key="tab.id"
             :data-mobile-tab="tab.id"
             :value="tab.id"
-            class="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-transparent text-fg-muted hover:bg-hover hover:text-fg data-[state=active]:bg-active data-[state=active]:text-fg data-[state=active]:font-semibold data-[state=active]:border-line-strong touch-target-min"
+            class="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-transparent text-fg-muted hover:bg-hover hover:text-fg data-[state=active]:bg-active data-[state=active]:text-fg data-[state=active]:border-line-strong touch-target-min"
           >
             <component
               :is="tab.icon"
@@ -335,7 +335,7 @@ onUnmounted(() => {
           :key="tab.id"
           :data-desktop-tab="tab.id"
           :value="tab.id"
-          class="group relative w-full justify-start items-start gap-2.5 px-2.5 py-2 text-left rounded-md border border-transparent text-fg-muted hover:bg-hover hover:text-fg data-[state=active]:bg-active data-[state=active]:text-fg data-[state=active]:border-line-strong data-[state=active]:font-normal"
+          class="group relative w-full justify-start items-start gap-2.5 px-2.5 py-2 text-left rounded-md border border-transparent text-fg-muted hover:bg-hover hover:text-fg data-[state=active]:bg-active data-[state=active]:text-fg data-[state=active]:border-line-strong"
         >
           <component
             :is="tab.icon"
