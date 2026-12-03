@@ -56,4 +56,41 @@ describe('Toast layering above modals', () => {
 
     wrapper.unmount();
   });
+
+  it('defines dedicated --shadow-toast tokens for light and dark themes and .toast-surface', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/assets/main.css'), 'utf8');
+    const lightRootMatch = css.match(/:root\s*\{([\s\S]*?)\n\}/);
+    const darkRootMatch = css.match(/:root\.dark,\s*\.dark\s*\{([\s\S]*?)\n\}/);
+    const toastSurfaceMatch = css.match(/\.toast-surface\s*\{([\s\S]*?)\n\}/);
+
+    expect(lightRootMatch?.[1]).toContain('--shadow-toast:');
+    expect(darkRootMatch?.[1]).toContain('--shadow-toast:');
+    expect(toastSurfaceMatch?.[1]).toContain('box-shadow: var(--shadow-toast);');
+  });
+
+  it('renders toast stack without shadow clipping and uses toast-surface', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+
+    const wrapper = mount(Toast, {
+      attachTo: host,
+    });
+
+    const toastStore = useToastStore();
+    toastStore.showToast('Saved', 'success');
+    await nextTick();
+
+    const toastItem = document.body.querySelector('[role="status"]');
+    expect(toastItem).not.toBeNull();
+    expect(toastItem.classList.contains('toast-surface')).toBe(true);
+    expect(toastItem.classList.contains('popover-surface')).toBe(false);
+
+    const container = toastItem.closest('.fixed');
+    expect(container).not.toBeNull();
+    expect(container.classList.contains('overflow-visible')).toBe(true);
+    expect(container.classList.contains('overflow-hidden')).toBe(false);
+    expect(container.classList.contains('pr-1')).toBe(false);
+
+    wrapper.unmount();
+  });
 });

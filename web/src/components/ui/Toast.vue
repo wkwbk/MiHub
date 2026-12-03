@@ -37,7 +37,7 @@ const handleClose = (id: string): void => {
   <Teleport to="body">
     <div
       :style="{ zIndex: 'var(--z-toast)' }"
-      class="fixed flex flex-col items-end gap-2.5 pointer-events-none top-20 md:top-4 right-4 left-4 md:left-auto max-h-[calc(100vh-120px)] md:max-h-[100vh] overflow-hidden pr-1 pb-safe"
+      class="fixed flex flex-col items-end gap-2.5 pointer-events-none top-20 md:top-4 right-4 left-4 md:left-auto overflow-visible"
     >
       <TransitionGroup name="toast">
         <div
@@ -46,7 +46,7 @@ const handleClose = (id: string): void => {
           :aria-live="getToastAriaLive(toast.type)"
           :role="getToastRole(toast.type)"
           aria-atomic="true"
-          class="toast-container popover-surface pointer-events-auto w-full sm:w-auto sm:min-w-80 max-w-md rounded-md overflow-hidden transition-all duration-200 relative"
+          class="toast-container toast-surface pointer-events-auto w-full sm:w-auto sm:min-w-80 max-w-md rounded-md overflow-hidden transition-all duration-200 relative"
         >
           <!-- Toast 内容 -->
           <div class="relative p-3.5 pl-4">
@@ -86,29 +86,18 @@ const handleClose = (id: string): void => {
 </template>
 
 <style scoped>
-/* Toast 容器安全区域 */
-.pb-safe {
-  padding-bottom: max(env(safe-area-inset-bottom, 20px), 80px);
-}
-
-@media (min-width: 768px) {
-  .pb-safe {
-    padding-bottom: env(safe-area-inset-bottom, 20px);
-  }
-}
-
 /* Toast 列表动画 */
 .toast-move,
 .toast-enter-active,
 .toast-leave-active {
-  transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
   width: 100%;
 }
 
 .toast-enter-from,
 .toast-leave-to {
   opacity: 0;
-  transform: translateX(100%) scale(0.95);
+  transform: translateX(16px) scale(0.98);
 }
 
 .toast-leave-active {
