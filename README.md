@@ -65,12 +65,12 @@ Place Caddy, Nginx, Cloudflare Tunnel, or an SSH tunnel (`ssh -L 18080:127.0.0.1
 
 ### Docker Compose Deployment
 
-Multi-stage `Dockerfile` (`mihub-master`), `Dockerfile.worker` (`mihub-worker` + Xray-core + sing-box), and Compose templates (`docker-compose.yml` / `docker-compose.worker.yml`) are included:
+Multi-stage `Dockerfile.master` (`mihub-master`), `Dockerfile.worker` (`mihub-worker` + Xray-core + sing-box), and Compose templates (`docker-compose.master.yml` / `docker-compose.worker.yml`) are included:
 
 ```bash
 # Start Master (auto-runs `init` on first boot when ADMIN_PASSWORD is omitted; check logs for generated credentials)
-docker compose up -d --build
-docker compose logs -f mihub-master
+docker compose -f docker-compose.master.yml up -d --build
+docker compose -f docker-compose.master.yml logs -f mihub-master
 
 # To serve HTTPS natively with custom certificates:
 # 1) Mount host certs read-only into the container (e.g. /etc/letsencrypt/live/panel.example.com:/certs:ro)
@@ -79,7 +79,7 @@ docker compose logs -f mihub-master
 #    For emergency recovery back to HTTP, set MIHUB_DISABLE_TLS=true or run `mihub-master disable-tls`.
 
 # Optional bundled Caddy reverse proxy
-docker compose --profile caddy up -d
+docker compose -f docker-compose.master.yml --profile caddy up -d
 ```
 
 Deploy a containerized Worker (`host` network + `NET_ADMIN`):

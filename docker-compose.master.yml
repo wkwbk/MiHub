@@ -3,7 +3,7 @@ services:
     image: ghcr.io/wkwbk/mihub-master:latest
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.master
     container_name: mihub-master
     restart: unless-stopped
     ports:
@@ -31,7 +31,7 @@ services:
       # 可选：覆盖自动生成的 Worker 接入密钥
       # MIHUB_WORKER_TOKEN: ""
 
-  # 可选前置 Caddy 自动 HTTPS 反向代理：使用 `docker compose --profile caddy up -d` 启动
+  # 可选前置 Caddy 自动 HTTPS 反向代理：使用 `docker compose -f docker-compose.master.yml --profile caddy up -d` 启动
   caddy:
     image: caddy:2-alpine
     container_name: mihub-caddy

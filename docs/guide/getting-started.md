@@ -58,15 +58,15 @@ chmod +x mihub-master-linux-amd64
 
 ### 方式 C：Docker / Docker Compose 部署
 
-项目根目录提供 `Dockerfile`（`mihub-master`）、`Dockerfile.worker`（`mihub-worker` + Xray-core + sing-box）及 `docker-compose.yml` / `docker-compose.worker.yml`：
+项目根目录提供 `Dockerfile.master`（`mihub-master`）、`Dockerfile.worker`（`mihub-worker` + Xray-core + sing-box）及 `docker-compose.master.yml` / `docker-compose.worker.yml`：
 
 ```bash
 # 1. 启动 Master（默认监听 0.0.0.0:18080，数据持久化至 ./data/master）
-docker compose up -d --build
-docker compose logs -f mihub-master   # 查看首次 init 输出的随机密码与登录路径
+docker compose -f docker-compose.master.yml up -d --build
+docker compose -f docker-compose.master.yml logs -f mihub-master   # 查看首次 init 输出的随机密码与登录路径
 
 # 2. 若需挂载宿主机自定义证书直出 HTTPS：
-#    在 docker-compose.yml 中挂载证书目录（例如 - /etc/letsencrypt/live/panel.example.com:/certs:ro），
+#    在 docker-compose.master.yml 中挂载证书目录（例如 - /etc/letsencrypt/live/panel.example.com:/certs:ro），
 #    并在容器环境变量设置 MIHUB_TLS_CERT=/certs/fullchain.pem、MIHUB_TLS_KEY=/certs/privkey.pem，
 #    或启动后在面板「系统设置 -> 面板 HTTPS 与自定义证书」中填写容器内路径并点击「重启面板服务」。
 #    证书续签后 5 秒内自动热重载；若误配置导致无法启动，可设 MIHUB_DISABLE_TLS=true 应急回退纯 HTTP。

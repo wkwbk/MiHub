@@ -65,20 +65,20 @@ Master 默认仅监听 `127.0.0.1:18080`，建议前置 Caddy / Nginx、Cloudfla
 
 ### Docker Compose 部署
 
-仓库提供了多阶段构建 `Dockerfile`（`mihub-master`）与 `Dockerfile.worker`（`mihub-worker` + Xray-core + sing-box）以及 `docker-compose.yml` / `docker-compose.worker.yml`：
+仓库提供了多阶段构建 `Dockerfile.master`（`mihub-master`）与 `Dockerfile.worker`（`mihub-worker` + Xray-core + sing-box）以及 `docker-compose.master.yml` / `docker-compose.worker.yml`：
 
 ```bash
 # 启动 Master（首次启动未设置 ADMIN_PASSWORD 时自动执行 init 并将初始凭据打印至容器日志）
-docker compose up -d --build
-docker compose logs -f mihub-master
+docker compose -f docker-compose.master.yml up -d --build
+docker compose -f docker-compose.master.yml logs -f mihub-master
 
 # 如需挂载宿主机自定义 TLS 证书直出 HTTPS（或在后台「系统设置 -> 面板 HTTPS 与自定义证书」配置并重启生效）：
-# 1) 在 docker-compose.yml 中挂载证书目录，例如：/etc/letsencrypt/live/panel.example.com:/certs:ro
+# 1) 在 docker-compose.master.yml 中挂载证书目录，例如：/etc/letsencrypt/live/panel.example.com:/certs:ro
 # 2) 设置 MIHUB_TLS_CERT=/certs/fullchain.pem、MIHUB_TLS_KEY=/certs/privkey.pem，或在 WebUI 中填写路径
 #    证书续签后 5 秒内自动热重载；若证书异常导致容器无法启动，可设 MIHUB_DISABLE_TLS=true 应急回退纯 HTTP。
 
 # 可选：启动配套 Caddy 自动 HTTPS 反代
-docker compose --profile caddy up -d
+docker compose -f docker-compose.master.yml --profile caddy up -d
 ```
 
 部署容器化 Worker（`host` 网络模式 + `NET_ADMIN` 权限）：
