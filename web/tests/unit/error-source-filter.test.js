@@ -43,6 +43,16 @@ describe('isAppScriptError', () => {
     expect(isAppScriptError({ filename: '', message: 'Script error.' }, ORIGIN)).toBe(false);
   });
 
+  it('浏览器 ResizeObserver 良性重排告警被忽略', () => {
+    expect(
+      isAppScriptError(
+        { filename: '', message: 'ResizeObserver loop completed with undelivered notifications.' },
+        ORIGIN,
+      ),
+    ).toBe(false);
+    expect(isAppScriptError({ filename: '', message: 'ResizeObserver loop limit exceeded' }, ORIGIN)).toBe(false);
+  });
+
   it('无 filename 但含具体消息时保留（可能是本站行内脚本）', () => {
     expect(
       isAppScriptError({ filename: '', message: "Cannot read properties of undefined (reading 'x')" }, ORIGIN),

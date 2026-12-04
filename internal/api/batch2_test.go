@@ -222,6 +222,18 @@ func TestBatch2SubscriptionPipelinePortalToolsAndPreview(t *testing.T) {
 		if err != nil {
 			t.Fatalf("public preview #%d failed: %v", i, err)
 		}
+		if i == 1 {
+			var previewBody map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&previewBody); err != nil {
+				r.Body.Close()
+				t.Fatalf("decode public preview #1 failed: %v", err)
+			}
+			stats, ok := previewBody["stats"].(map[string]any)
+			if !ok || stats["protocols"] == nil || stats["regions"] == nil {
+				r.Body.Close()
+				t.Fatalf("expected stats.protocols and stats.regions in public preview response, got %+v", previewBody)
+			}
+		}
 		r.Body.Close()
 		if i <= 20 && r.StatusCode != http.StatusOK {
 			t.Fatalf("expected 200 on preview #%d, got %d", i, r.StatusCode)
@@ -338,6 +350,9 @@ func TestBatch2NativeTcpingInspectAndPageAccessControl(t *testing.T) {
 	insp := inspectRes["results"].(map[string]any)
 	if insp["n-cdn"].(map[string]any)["networkType"] != "cdn" || insp["n-cdn"].(map[string]any)["cdnProvider"] != "Cloudflare" {
 		t.Fatalf("expected CDN classification, got %+v", insp["n-cdn"])
+	}
+	if insp["n-cdn"].(map[string]any)["flag"] != "🇺🇸" || insp["n-cdn"].(map[string]any)["country"] != "美国" {
+		t.Fatalf("expected localized country and flag for US node, got %+v", insp["n-cdn"])
 	}
 	if insp["n-relay"].(map[string]any)["networkType"] != "relay" || insp["n-relay"].(map[string]any)["isRelay"] != true {
 		t.Fatalf("expected CN relay classification, got %+v", insp["n-relay"])

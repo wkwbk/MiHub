@@ -144,6 +144,7 @@ func (rt *Router) handlePublicPreview(w http.ResponseWriter, r *http.Request) {
 		"success":    true,
 		"nodes":      parsedNodes,
 		"totalCount": len(parsedNodes),
+		"stats":      buildPreviewStats(parsedNodes),
 		"userInfo":   pipeline.AggregatedUserInfo,
 	}
 	if rt.cache != nil {
@@ -182,6 +183,27 @@ func buildPreviewNodesList(nodeURLs []string) []map[string]any {
 		})
 	}
 	return out
+}
+
+func buildPreviewStats(nodes []map[string]any) map[string]any {
+	protocols := make(map[string]int)
+	regions := make(map[string]int)
+	for _, node := range nodes {
+		proto := strings.TrimSpace(strVal(node, "protocol"))
+		if proto == "" {
+			proto = "unknown"
+		}
+		protocols[proto]++
+		region := strings.TrimSpace(strVal(node, "region"))
+		if region == "" {
+			region = "其他"
+		}
+		regions[region]++
+	}
+	return map[string]any{
+		"protocols": protocols,
+		"regions":   regions,
+	}
 }
 
 // =========================================================================
@@ -1010,12 +1032,17 @@ func (rt *Router) handleSubscriptionNodes(w http.ResponseWriter, r *http.Request
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "订阅组不存在"})
 			return
 		}
-		pipeline := rt.collectAndBuildSubscription(r.Context(), profile, settingsMain, map[string]string{}, false)
+		searchParams := map[string]string{}
+		if rawApply, exists := body["applyTransform"]; exists && !toBoolFlag(rawApply) {
+			searchParams["__skipTransform"] = "1"
+		}
+		pipeline := rt.collectAndBuildSubscription(r.Context(), profile, settingsMain, searchParams, false)
 		nodes := buildPreviewNodesList(pipeline.Nodes)
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success":    true,
 			"nodes":      nodes,
 			"totalCount": len(nodes),
+			"stats":      buildPreviewStats(nodes),
 			"userInfo":   pipeline.AggregatedUserInfo,
 		})
 		return
@@ -1064,6 +1091,7 @@ func (rt *Router) handleSubscriptionNodes(w http.ResponseWriter, r *http.Request
 		"success":    true,
 		"nodes":      nodes,
 		"totalCount": len(nodes),
+		"stats":      buildPreviewStats(nodes),
 		"userInfo":   res.UserInfo,
 	})
 }

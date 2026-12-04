@@ -679,8 +679,28 @@ const loadNodes = async () => {
     });
     nodeEnabledMap.value = nextEnabledMap;
     nodePingMap.value = {};
-    protocolStats.value = data.stats?.protocols || {};
-    regionStats.value = data.stats?.regions || {};
+    const nextProtocolStats: Record<string, number> =
+      data.stats?.protocols && Object.keys(data.stats.protocols).length > 0
+        ? { ...data.stats.protocols }
+        : {};
+    const nextRegionStats: Record<string, number> =
+      data.stats?.regions && Object.keys(data.stats.regions).length > 0
+        ? { ...data.stats.regions }
+        : {};
+    if (allNodes.value.length > 0 && Object.keys(nextProtocolStats).length === 0) {
+      for (const node of allNodes.value) {
+        const proto = String(node.protocol || 'unknown').trim() || 'unknown';
+        nextProtocolStats[proto] = (nextProtocolStats[proto] || 0) + 1;
+      }
+    }
+    if (allNodes.value.length > 0 && Object.keys(nextRegionStats).length === 0) {
+      for (const node of allNodes.value) {
+        const region = String(node.region || '其他').trim() || '其他';
+        nextRegionStats[region] = (nextRegionStats[region] || 0) + 1;
+      }
+    }
+    protocolStats.value = nextProtocolStats;
+    regionStats.value = nextRegionStats;
 
     // 更新可用筛选选项
     // 协议类型按常见程度排序

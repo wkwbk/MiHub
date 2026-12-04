@@ -23,6 +23,19 @@ export function useHorizontalScrollFade(options: UseHorizontalScrollFadeOptions 
   const canScrollRight = ref(false);
 
   let resizeObserver: ResizeObserver | null = null;
+  let rafId: number | null = null;
+
+  const scheduleUpdateScrollFade = (): void => {
+    if (typeof requestAnimationFrame === 'undefined') {
+      updateScrollFade();
+      return;
+    }
+    if (rafId !== null) return;
+    rafId = requestAnimationFrame(() => {
+      rafId = null;
+      updateScrollFade();
+    });
+  };
 
   const updateScrollFade = (): void => {
     const el = scrollRef.value;
@@ -44,6 +57,10 @@ export function useHorizontalScrollFade(options: UseHorizontalScrollFadeOptions 
   };
 
   const cleanupObserver = (): void => {
+    if (rafId !== null && typeof cancelAnimationFrame !== 'undefined') {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
     if (resizeObserver) {
       resizeObserver.disconnect();
       resizeObserver = null;
@@ -63,7 +80,7 @@ export function useHorizontalScrollFade(options: UseHorizontalScrollFadeOptions 
       nextTick(updateScrollFade);
 
       if (typeof ResizeObserver !== 'undefined') {
-        resizeObserver = new ResizeObserver(updateScrollFade);
+        resizeObserver = new ResizeObserver(scheduleUpdateScrollFade);
         resizeObserver.observe(el);
       }
     },

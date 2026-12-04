@@ -2,6 +2,7 @@ import { detectNodeProtocol, NODE_PROTOCOL_REGEX } from '@/core/protocols/consta
 import { isManualNodeItem } from '@/core/utils/url-validators.js';
 import { parseNodeInfo } from '@/core/node/geo-utils.js';
 import { getCountrySearchAliases } from '@/constants/manual-node-country-aliases.js';
+import { formatInspectCountryDisplay } from '@/composables/manual-nodes/country-display.js';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { getItemTags, matchesTagFilter } from '@/utils/tags.js';
 
@@ -140,10 +141,10 @@ export function collectNodeAttributeOptions(
       if (existing) {
         existing.count += 1;
       } else {
-        const label = info.country && info.country !== code ? info.country : code;
+        const { text } = formatInspectCountryDisplay(info);
         countryCounts.set(code, {
           value: code,
-          label: info.flag && label !== code ? `${info.flag} ${label}` : label,
+          label: text,
           count: 1,
         });
       }

@@ -4,6 +4,7 @@ import { Check, CornerDownRight, Info, Pencil, Trash2, Zap } from '@lucide/vue';
 import { extractHostAndPort } from '@/lib/utils.js';
 import { getItemTags } from '@/utils/tags.js';
 import { getManualNodeProtocol, type NodeInspectInfo } from '@/composables/manual-nodes/filters.js';
+import { formatInspectCountryDisplay } from '@/composables/manual-nodes/country-display.js';
 import type { PingResult } from '@/composables/useManualNodes.js';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { useI18n } from '@/i18n/index.js';
@@ -61,10 +62,10 @@ const countryBadge = computed(() => {
     };
   }
   if (info.countryCode) {
-    const label = info.country && info.country !== info.countryCode ? info.country : info.countryCode;
+    const { name, text } = formatInspectCountryDisplay(info);
     return {
-      text: info.flag && label !== info.countryCode ? `${info.flag} ${label}` : label,
-      title: `${info.country || info.countryCode}${asn ? ` · ${asn}` : ''}${org ? ` (${org})` : ''}`,
+      text,
+      title: `${name || info.countryCode}${asn ? ` · ${asn}` : ''}${org ? ` (${org})` : ''}`,
       className: 'border-line bg-transparent text-fg-muted',
     };
   }

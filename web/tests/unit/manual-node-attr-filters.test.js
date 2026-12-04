@@ -52,6 +52,15 @@ describe('manual node dynamic attribute filtering', () => {
     ]);
     // Relay (CN) should not appear in country chips since it is represented under network=relay
     expect(opts.countries.map((c) => c.value).sort()).toEqual(['CA', 'JP', 'US']);
+    expect(opts.countries.find((c) => c.value === 'US')?.label).toBe('🇺🇸 美国');
+
+    // Even stale/legacy cached inspect info without flag and with English country names formats with flag + Chinese label
+    const legacyOpts = collectNodeAttributeOptions(nodes.slice(0, 2), {
+      n1: { ip: '23.27.142.180', countryCode: 'US', country: 'United States', networkType: 'direct', isRelay: false },
+      n2: { ip: '172.64.146.66', countryCode: 'HK', country: 'Hong Kong', networkType: 'cdn', isRelay: false },
+    });
+    expect(legacyOpts.countries.find((c) => c.value === 'US')?.label).toBe('🇺🇸 美国');
+    expect(legacyOpts.countries.find((c) => c.value === 'HK')?.label).toBe('🇭🇰 香港');
   });
 
   it('filters nodes by combinations of tags, protocol, country, network, and resolved IP search', () => {

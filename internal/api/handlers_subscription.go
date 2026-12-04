@@ -793,15 +793,17 @@ func (rt *Router) collectAndBuildSubscription(
 	}
 
 	// Profile-level operators / nodeTransform
-	var opsRaw, ntRaw any
-	if profile != nil {
-		opsRaw = profile["operators"]
-		ntRaw = profile["nodeTransform"]
+	if searchParams["__skipTransform"] != "1" {
+		var opsRaw, ntRaw any
+		if profile != nil {
+			opsRaw = profile["operators"]
+			ntRaw = profile["nodeTransform"]
+		}
+		if !hasNonEmptyOperators(opsRaw) {
+			opsRaw = settingsMain["defaultOperators"]
+		}
+		combinedNodes = applyOperatorsAndTransform(combinedNodes, opsRaw, ntRaw, &core.OperatorContext{})
 	}
-	if !hasNonEmptyOperators(opsRaw) {
-		opsRaw = settingsMain["defaultOperators"]
-	}
-	combinedNodes = applyOperatorsAndTransform(combinedNodes, opsRaw, ntRaw, &core.OperatorContext{})
 
 	// Query param include / exclude overrides
 	if qExcl := strings.TrimSpace(searchParams["exclude"]); qExcl != "" {

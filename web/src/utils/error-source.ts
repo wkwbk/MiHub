@@ -20,6 +20,8 @@ const INJECTED_IN_STACK = /(?:^|[\s(@])VM\d+(?::[\d:]+)?/m;
 const URL_IN_STACK = /https?:\/\/[^\s)]+/g;
 /** 浏览器抹平后的跨域错误消息 */
 const OPAQUE_ERROR_MESSAGE = 'Script error.';
+/** 浏览器 ResizeObserver 良性重排告警（Popover / TagInput 尺寸变化时常见，非应用故障） */
+const BENIGN_BROWSER_ERROR = /^ResizeObserver loop (?:completed with undelivered notifications|limit exceeded)\.?$/i;
 
 function resolveOrigin(origin?: string | null): string | null {
   if (origin) return origin;
@@ -47,11 +49,16 @@ export interface AppScriptErrorInfo {
 export function isAppScriptError(info: AppScriptErrorInfo = {}, origin?: string): boolean {
   const base = resolveOrigin(origin);
   const filename = String(info.filename || '').trim();
+  const message = String(info.message || '').trim();
+
+  if (BENIGN_BROWSER_ERROR.test(message)) {
+    return false;
+  }
 
   if (!filename) {
     // 无 filename：跨域脚本错误会被浏览器抹平为 "Script error."，属第三方噪音；
     // 其他情况可能是本站行内脚本，保守保留。
-    return String(info.message || '').trim() !== OPAQUE_ERROR_MESSAGE;
+    return message !== OPAQUE_ERROR_MESSAGE;
   }
 
   if (EXTENSION_PROTOCOL.test(filename) || INJECTED_SCRIPT.test(filename)) {
