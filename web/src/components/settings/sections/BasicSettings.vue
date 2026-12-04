@@ -273,11 +273,14 @@ const intervalControls = [
       { value: 0, labelKey: 'settings.disabledOption' },
       { value: 30, labelKey: 'settings.option30Minutes' },
       { value: 60, labelKey: 'settings.option1Hour' },
+      { value: 360, labelKey: 'settings.option6Hours' },
+      { value: 720, labelKey: 'settings.option12Hours' },
+      { value: 1440, labelKey: 'settings.option24Hours' },
     ],
     control: createIntervalControl({
       get: () => props.settings.autoUpdateInterval,
       set: (val) => patchSettings({ autoUpdateInterval: val }),
-      quickValues: [0, 30, 60],
+      quickValues: [0, 30, 60, 360, 720, 1440],
       min: 5,
     }),
   },
@@ -288,6 +291,7 @@ const intervalControls = [
     unitKey: 'settings.hours',
     quickOptions: [
       { value: 0, labelKey: 'settings.disabledOption' },
+      { value: 6, labelKey: 'settings.option6Hours' },
       { value: 12, labelKey: 'settings.option12Hours' },
       { value: 24, labelKey: 'settings.option24Hours' },
       { value: 48, labelKey: 'settings.option48Hours' },
@@ -296,7 +300,7 @@ const intervalControls = [
       get: () => props.settings.profileUpdateInterval,
       set: (val) => patchSettings({ profileUpdateInterval: val }),
       defaultValue: 24,
-      quickValues: [0, 12, 24, 48],
+      quickValues: [0, 6, 12, 24, 48],
       min: 1,
     }),
   },
@@ -310,12 +314,14 @@ const intervalControls = [
       { value: 15, labelKey: 'settings.option15Minutes' },
       { value: 30, labelKey: 'settings.option30Minutes' },
       { value: 60, labelKey: 'settings.option1Hour' },
+      { value: 360, labelKey: 'settings.option6Hours' },
+      { value: 1440, labelKey: 'settings.option24Hours' },
     ],
     control: createIntervalControl({
       get: () => props.settings.subFetchMinInterval,
       set: (val) => patchSettings({ subFetchMinInterval: val }),
       defaultValue: 15,
-      quickValues: [0, 15, 30, 60],
+      quickValues: [0, 15, 30, 60, 360, 1440],
       min: 1,
       max: 1440,
     }),
@@ -599,23 +605,29 @@ const subPortalRedirectUrlError = computed(() => {
                   {{ t(row.unitKey) }}
                 </span>
               </div>
-              <div class="flex min-w-0 flex-wrap items-center gap-1.5">
-                <span class="text-xs text-fg-subtle mr-0.5 whitespace-nowrap">{{ t('settings.quickSelect') }}</span>
-                <button
-                  v-for="option in row.quickOptions"
-                  :key="option.value"
-                  :aria-pressed="row.control.readValue() === option.value"
-                  :class="[
-                    'h-8 px-2.5 text-xs font-mono font-medium rounded-md border transition-colors whitespace-nowrap',
-                    row.control.readValue() === option.value
-                      ? 'bg-active text-fg border-line-strong font-semibold'
-                      : 'bg-transparent text-fg-muted border-line hover:bg-hover hover:text-fg',
-                  ]"
-                  type="button"
-                  @click="row.control.setValue(option.value)"
+              <div class="w-32 shrink-0">
+                <Select
+                  :model-value="row.control.isCustom ? '__custom__' : String(row.control.readValue())"
+                  @update:model-value="
+                    (val) => {
+                      if (String(val) !== '__custom__') {
+                        row.control.setValue(Number(val));
+                      }
+                    }
+                  "
                 >
-                  {{ t(option.labelKey) }}
-                </button>
+                  <SelectTrigger size="sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem v-if="row.control.isCustom" value="__custom__">
+                      {{ t('settings.customInterval') }}
+                    </SelectItem>
+                    <SelectItem v-for="option in row.quickOptions" :key="option.value" :value="String(option.value)">
+                      {{ t(option.labelKey) }}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
           </div>

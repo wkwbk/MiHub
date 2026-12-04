@@ -1113,6 +1113,7 @@ export default {
     profileUpdateIntervalDesc:
       'Injects Profile-Update-Interval header to lock client auto-update interval (v2rayN, FlClash, Clash Verge, etc.), reducing invalid polling',
     hours: 'hrs',
+    option6Hours: '6 hrs',
     option12Hours: '12 hrs',
     option24Hours: '24 hrs',
     option48Hours: '48 hrs',

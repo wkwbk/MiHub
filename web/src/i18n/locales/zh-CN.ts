@@ -1106,6 +1106,7 @@ export default {
     profileUpdateIntervalDesc:
       '返回 Profile-Update-Interval 响应头，指示客户端（如 v2rayN、FlClash、Clash Verge 等）锁定默认自动更新周期，避免无效高频请求消耗额度',
     hours: '小时',
+    option6Hours: '6小时',
     option12Hours: '12小时',
     option24Hours: '24小时',
     option48Hours: '48小时',
