@@ -457,3 +457,61 @@ func TestExtractBearerCases(t *testing.T) {
 		}
 	}
 }
+
+func TestCSRFAndTrustedProxyInDockerBridge(t *testing.T) {
+	t.Setenv("MIHUB_TRUSTED_PROXIES", "")
+	noop := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	handler := api.CSRFMiddlewareWithDev(nil, false, noop)
+
+	// 1. Docker bridge proxy (172.17.0.1) with X-Forwarded-Proto: https -> allowed & secure.
+	reqDocker := httptest.NewRequest(http.MethodPost, "http://panel.example.com/api/login", nil)
+	reqDocker.RemoteAddr = "172.17.0.1:54321"
+	reqDocker.Host = "panel.example.com"
+	reqDocker.Header.Set("X-Forwarded-Proto", "https")
+	reqDocker.Header.Set("Origin", "https://panel.example.com")
+	recDocker := httptest.NewRecorder()
+	handler.ServeHTTP(recDocker, reqDocker)
+	if recDocker.Code != http.StatusOK {
+		t.Fatalf("expected 200 for Docker bridge HTTPS proxy, got %d (%s)", recDocker.Code, recDocker.Body.String())
+	}
+	if !auth.IsSecureRequest(reqDocker) {
+		t.Fatalf("expected IsSecureRequest=true for Docker bridge HTTPS proxy")
+	}
+
+	// 2. HTTPS reverse proxy omitting X-Forwarded-Proto still passes same-host HTTPS CSRF check.
+	reqNoProto := httptest.NewRequest(http.MethodPatch, "http://panel.example.com/api/settings", nil)
+	reqNoProto.RemoteAddr = "203.0.113.10:12345"
+	reqNoProto.Host = "panel.example.com"
+	reqNoProto.Header.Set("Origin", "https://panel.example.com")
+	recNoProto := httptest.NewRecorder()
+	handler.ServeHTTP(recNoProto, reqNoProto)
+	if recNoProto.Code != http.StatusOK {
+		t.Fatalf("expected 200 for same-host HTTPS origin over plain backend, got %d (%s)", recNoProto.Code, recNoProto.Body.String())
+	}
+
+	// 3. Cross-site attacker origin must still be rejected with 403.
+	reqEvil := httptest.NewRequest(http.MethodPost, "http://panel.example.com/api/settings", nil)
+	reqEvil.RemoteAddr = "172.17.0.1:54321"
+	reqEvil.Host = "panel.example.com"
+	reqEvil.Header.Set("X-Forwarded-Proto", "https")
+	reqEvil.Header.Set("Origin", "https://evil.example.com")
+	recEvil := httptest.NewRecorder()
+	handler.ServeHTTP(recEvil, reqEvil)
+	if recEvil.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for cross-site origin, got %d", recEvil.Code)
+	}
+
+	// 4. Direct public IP must NOT be trusted for X-Forwarded-For spoofing.
+	reqPublic := httptest.NewRequest(http.MethodGet, "http://panel.example.com/api/login", nil)
+	reqPublic.RemoteAddr = "203.0.113.10:12345"
+	reqPublic.Header.Set("X-Forwarded-For", "1.2.3.4")
+	reqPublic.Header.Set("X-Forwarded-Proto", "https")
+	if auth.IsTrustedProxyRequest(reqPublic) {
+		t.Fatalf("expected public IP peer not to be trusted by default")
+	}
+	if got := auth.ClientIP(reqPublic); got != "203.0.113.10" {
+		t.Fatalf("expected direct peer IP 203.0.113.10, got %q", got)
+	}
+}

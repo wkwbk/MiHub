@@ -27,8 +27,14 @@ type loginRateRecord struct {
 }
 
 var defaultTrustedProxyPrefixes = []netip.Prefix{
-	netip.MustParsePrefix("127.0.0.1/32"),
+	netip.MustParsePrefix("127.0.0.0/8"),
 	netip.MustParsePrefix("::1/128"),
+	netip.MustParsePrefix("10.0.0.0/8"),
+	netip.MustParsePrefix("172.16.0.0/12"),
+	netip.MustParsePrefix("192.168.0.0/16"),
+	netip.MustParsePrefix("100.64.0.0/10"),
+	netip.MustParsePrefix("fc00::/7"),
+	netip.MustParsePrefix("fe80::/10"),
 }
 
 func parseRemoteAddr(remoteAddr string) (netip.Addr, bool) {
@@ -51,6 +57,9 @@ func isTrustedProxyPeer(remoteAddr string) bool {
 	envVal := strings.TrimSpace(os.Getenv("MIHUB_TRUSTED_PROXIES"))
 	if envVal == "*" {
 		return true
+	}
+	if strings.EqualFold(envVal, "none") || strings.EqualFold(envVal, "off") {
+		return false
 	}
 	addr, ok := parseRemoteAddr(remoteAddr)
 	if !ok {

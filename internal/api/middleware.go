@@ -279,7 +279,8 @@ func CSRFMiddlewareWithDev(configuredOrigins []string, allowDevOrigins bool, nex
 			sourceOrigin = parsed.Scheme + "://" + parsed.Host
 		}
 
-		if (reqOrigin != "" && sourceOrigin == reqOrigin) || slices.Contains(allowed, sourceOrigin) {
+		sameHostHTTPS := r.TLS == nil && strings.TrimSpace(r.Host) != "" && sourceOrigin == "https://"+strings.TrimSpace(r.Host)
+		if (reqOrigin != "" && sourceOrigin == reqOrigin) || sameHostHTTPS || slices.Contains(allowed, sourceOrigin) {
 			next.ServeHTTP(w, r)
 			return
 		}
