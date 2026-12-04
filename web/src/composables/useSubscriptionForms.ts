@@ -132,10 +132,8 @@ export function useSubscriptionForms({ addSubscription, updateSubscription }: Us
       detectedName: _omitDetectedName,
       lastError: _omitLastError,
       lastUpdate: _omitLastUpdate,
-      latency: _omitLatency,
-      status: _omitStatus,
-      latencyMode: _omitLatencyMode,
-      lastTestedAt: _omitLastTestedAt,
+      probe: _omitProbe,
+      network: _omitNetwork,
       skipInitialFetch,
       targetProfileIds,
       ...editableFields

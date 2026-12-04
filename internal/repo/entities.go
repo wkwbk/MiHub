@@ -601,13 +601,11 @@ func ValidateProfileCustomIDWithOptions(customID string, currentID string, allPr
 	return "", ""
 }
 
-// NodeLatencyUpdate represents a runtime latency/status update for a manual node.
-type NodeLatencyUpdate struct {
-	ID           string
-	Latency      any
-	Status       string
-	LatencyMode  string
-	LastTestedAt string
+// NodeRuntimePatch represents runtime probe/network updates for a manual node.
+type NodeRuntimePatch struct {
+	ID      string
+	Probe   map[string]any
+	Network map[string]any
 }
 
 // ListRemoteSubscriptions reads the subscriptions table directly, filters by IsRemoteSubscriptionRecord, and sorts by sortIndex.
@@ -841,14 +839,61 @@ func (r *DataRepo) UpdateResourceRuntimeFields(ctx context.Context, id string, p
 	})
 }
 
-// BatchUpdateNodeLatency updates latency/status runtime fields on manual nodes without incrementing config_version.
-func (r *DataRepo) BatchUpdateNodeLatency(ctx context.Context, updates []NodeLatencyUpdate) error {
+// GetNodesByIDs loads manual nodes from the `nodes` table keyed by ID.
+func (r *DataRepo) GetNodesByIDs(ctx context.Context, ids []string) (map[string]map[string]any, error) {
+	out := make(map[string]map[string]any, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	seen := make(map[string]struct{}, len(ids))
+	unique := make([]string, 0, len(ids))
+	for _, id := range ids {
+		trimmed := strings.TrimSpace(id)
+		if trimmed == "" {
+			continue
+		}
+		if _, ok := seen[trimmed]; !ok {
+			seen[trimmed] = struct{}{}
+			unique = append(unique, trimmed)
+		}
+	}
+	if len(unique) == 0 {
+		return out, nil
+	}
+	placeholders := strings.TrimRight(strings.Repeat("?,", len(unique)), ",")
+	args := make([]any, len(unique))
+	for i, id := range unique {
+		args[i] = id
+	}
+	rows, err := r.db.Reader.QueryContext(ctx, fmt.Sprintf(`SELECT id, data FROM nodes WHERE id IN (%s)`, placeholders), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, raw string
+		if err := rows.Scan(&id, &raw); err != nil {
+			return nil, err
+		}
+		var m map[string]any
+		if json.Unmarshal([]byte(raw), &m) == nil && m != nil {
+			out[id] = m
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// BatchUpdateNodeRuntime updates probe/network runtime objects on manual nodes without incrementing config_version.
+func (r *DataRepo) BatchUpdateNodeRuntime(ctx context.Context, updates []NodeRuntimePatch) error {
 	if len(updates) == 0 {
 		return nil
 	}
 	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
 		for _, u := range updates {
-			if strings.TrimSpace(u.ID) == "" {
+			if strings.TrimSpace(u.ID) == "" || (u.Probe == nil && u.Network == nil) {
 				continue
 			}
 			var raw string
@@ -863,13 +908,14 @@ func (r *DataRepo) BatchUpdateNodeLatency(ctx context.Context, updates []NodeLat
 			if err := json.Unmarshal([]byte(raw), &m); err != nil {
 				continue
 			}
-			m["latency"] = u.Latency
-			m["status"] = u.Status
-			if u.LatencyMode != "" {
-				m["latencyMode"] = u.LatencyMode
+			for _, legacyKey := range []string{"latency", "status", "latencyMode", "lastTestedAt"} {
+				delete(m, legacyKey)
 			}
-			if u.LastTestedAt != "" {
-				m["lastTestedAt"] = u.LastTestedAt
+			if u.Probe != nil {
+				m["probe"] = u.Probe
+			}
+			if u.Network != nil {
+				m["network"] = u.Network
 			}
 			nextRaw, err := json.Marshal(m)
 			if err != nil {

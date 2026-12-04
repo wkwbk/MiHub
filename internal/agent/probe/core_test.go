@@ -171,3 +171,94 @@ func TestRunWithOptionsFallbackProbeMode(t *testing.T) {
 		t.Fatalf("expected probeMode=tcp-fallback, got %q", results[0].ProbeMode)
 	}
 }
+
+func TestParseExitGeoPayloadNormalization(t *testing.T) {
+	var ipSbRes protocol.ProbeResult
+	ipSbBody := []byte(`{"ip":" 139.190.108.69 ","country_code":"id","asn":17451,"asn_organization":"  PT Biznet Gio Nusantara  "}`)
+	if !parseExitGeoPayload(ipSbBody, &ipSbRes) {
+		t.Fatalf("expected ip.sb payload to parse successfully")
+	}
+	if ipSbRes.ExitIP != "139.190.108.69" || ipSbRes.Country != "ID" || ipSbRes.ASN != "AS17451" || ipSbRes.Org != "PT Biznet Gio Nusantara" {
+		t.Fatalf("unexpected ip.sb parsed result: %+v", ipSbRes)
+	}
+
+	var ipInfoRes protocol.ProbeResult
+	ipInfoBody := []byte(`{"ip":"18.162.97.202","country":"hk","org":"as16509 Amazon.com, Inc."}`)
+	if !parseExitGeoPayload(ipInfoBody, &ipInfoRes) {
+		t.Fatalf("expected ipinfo payload to parse successfully")
+	}
+	if ipInfoRes.ExitIP != "18.162.97.202" || ipInfoRes.Country != "HK" || ipInfoRes.ASN != "AS16509" || ipInfoRes.Org != "Amazon.com, Inc." {
+		t.Fatalf("unexpected ipinfo parsed result: %+v", ipInfoRes)
+	}
+}
+
+func TestRunWithOptionsDoesNotTcpFallbackUDPProtocols(t *testing.T) {
+	origExe := executablePathFunc
+	origLookPath := lookPathFunc
+	t.Cleanup(func() {
+		executablePathFunc = origExe
+		lookPathFunc = origLookPath
+	})
+	executablePathFunc = func() (string, error) { return "", errors.New("isolated") }
+	lookPathFunc = func(string) (string, error) { return "", errors.New("not found") }
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen failed: %v", err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			_ = c.Close()
+		}
+	}()
+
+	addr := ln.Addr().String()
+	dataDir := t.TempDir()
+
+	// 1. Without any cores, UDP protocols must return unsupported (never TCP-fallback OK)
+	results := RunWithOptions(context.Background(), []protocol.ProbeTarget{
+		{ID: "tu1", Name: "TUIC-Relay", URL: "tuic://11111111-1111-1111-1111-111111111111:pw@" + addr + "?sni=example.com#TUIC"},
+		{ID: "hy1", Name: "HY2-Relay", URL: "hysteria2://pw@" + addr + "?sni=example.com#HY2"},
+		{ID: "wg1", Name: "WG-Relay", URL: "wireguard://priv@" + addr + "?publickey=pub#WG"},
+	}, Options{
+		CoreBin:             filepath.Join(dataDir, "missing-sing-box"),
+		XrayBin:             filepath.Join(dataDir, "missing-xray"),
+		DataDir:             dataDir,
+		Mode:                "latency",
+		Timeout:             2 * time.Second,
+		AllowPrivateForTest: true,
+	})
+
+	if len(results) != 3 {
+		t.Fatalf("expected 3 results, got %d", len(results))
+	}
+	for _, r := range results {
+		if r.OK || r.ProbeMode != "unsupported" {
+			t.Fatalf("expected OK=false & ProbeMode=unsupported for %s, got %+v", r.ID, r)
+		}
+	}
+
+	// 2. With only xray installed, tuic:// must still return unsupported with missing sing-box message
+	fakeXray := filepath.Join(dataDir, "xray")
+	if err := os.WriteFile(fakeXray, []byte("fake"), 0o755); err != nil {
+		t.Fatalf("write fake xray: %v", err)
+	}
+	xrayOnlyResults := RunWithOptions(context.Background(), []protocol.ProbeTarget{
+		{ID: "tu2", Name: "TUIC-Relay", URL: "tuic://11111111-1111-1111-1111-111111111111:pw@" + addr + "?sni=example.com#TUIC"},
+	}, Options{
+		CoreBin:             filepath.Join(dataDir, "missing-sing-box"),
+		XrayBin:             fakeXray,
+		DataDir:             dataDir,
+		Mode:                "latency",
+		Timeout:             2 * time.Second,
+		AllowPrivateForTest: true,
+	})
+	if len(xrayOnlyResults) != 1 || xrayOnlyResults[0].OK || xrayOnlyResults[0].ProbeMode != "unsupported" {
+		t.Fatalf("expected unsupported for tuic with xray-only, got %+v", xrayOnlyResults)
+	}
+}

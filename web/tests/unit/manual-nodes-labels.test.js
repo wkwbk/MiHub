@@ -87,18 +87,73 @@ describe('manual nodes labels', () => {
       },
     });
 
-    const localBtn = wrapper.get('[data-testid="ping-mode-local-btn"]');
     const tcpingBtn = wrapper.get('[data-testid="ping-mode-tcping-btn"]');
     const agentBtn = wrapper.get('[data-testid="ping-mode-agent-btn"]');
 
-    expect(localBtn.text()).toContain('本地 Ping');
+    expect(wrapper.find('[data-testid="ping-mode-local-btn"]').exists()).toBe(false);
     expect(tcpingBtn.text()).toContain('服务端 TCPing');
     expect(agentBtn.text()).toContain('Master 真连接');
-    expect(localBtn.attributes('aria-pressed')).toBe('false');
     expect(tcpingBtn.attributes('aria-pressed')).toBe('true');
+    expect(agentBtn.attributes('aria-pressed')).toBe('false');
 
-    await localBtn.trigger('click');
+    await tcpingBtn.trigger('click');
     await agentBtn.trigger('click');
-    expect(wrapper.emitted('update:pingMode')).toEqual([['local'], ['agent']]);
+    expect(wrapper.emitted('update:pingMode')).toEqual([['tcping'], ['agent']]);
+    expect(agentBtn.text()).toContain('sing-box / Xray');
+    expect(agentBtn.text()).not.toContain('mihomo');
+    expect(agentBtn.text()).not.toContain('WireGuard');
+  });
+
+  it('disables Master Agent mode and renders install core CTA when no probe cores are installed', async () => {
+    const wrapper = mount(ManualNodePingModal, {
+      props: {
+        show: true,
+        pingMode: 'agent',
+        agentProbeMode: 'geo',
+        availableProbeCores: [],
+        manualNodes: [{ id: 'n1', name: 'HK', url: 'vless://u@hk.example.com:443#HK', enabled: true }],
+      },
+      global: {
+        plugins: [createI18n({ initialLocale: 'zh-CN' })],
+        stubs: { Teleport: true },
+      },
+    });
+
+    const agentBtn = wrapper.get('[data-testid="ping-mode-agent-btn"]');
+    expect(agentBtn.attributes('disabled')).toBeDefined();
+    expect(wrapper.get('[data-testid="ping-mode-agent-unavailable-badge"]').text()).toBe('未安装内核');
+    expect(wrapper.text()).not.toContain('真连接探测内容');
+
+    await agentBtn.trigger('click');
+    expect(wrapper.emitted('update:pingMode')).toBeUndefined();
+
+    const confirmBtn = wrapper.findAll('button').find((b) => b.text().includes('开始检测'));
+    expect(confirmBtn?.attributes('disabled')).toBeDefined();
+
+    await wrapper.get('[data-testid="ping-mode-install-core-btn"]').trigger('click');
+    expect(wrapper.emitted('open-core-manager')).toHaveLength(1);
+  });
+
+  it('shows ready probe cores and manage CTA when cores are installed', async () => {
+    const wrapper = mount(ManualNodePingModal, {
+      props: {
+        show: true,
+        pingMode: 'agent',
+        agentProbeMode: 'geo',
+        availableProbeCores: ['sing-box', 'xray'],
+        manualNodes: [{ id: 'n1', name: 'HK', url: 'vless://u@hk.example.com:443#HK', enabled: true }],
+      },
+      global: {
+        plugins: [createI18n({ initialLocale: 'zh-CN' })],
+        stubs: { Teleport: true },
+      },
+    });
+
+    const agentBtn = wrapper.get('[data-testid="ping-mode-agent-btn"]');
+    expect(agentBtn.attributes('disabled')).toBeUndefined();
+    expect(wrapper.text()).toContain('已就绪：sing-box · Xray');
+
+    await wrapper.get('[data-testid="ping-mode-manage-core-btn"]').trigger('click');
+    expect(wrapper.emitted('open-core-manager')).toHaveLength(1);
   });
 });

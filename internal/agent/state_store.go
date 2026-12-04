@@ -1217,9 +1217,9 @@ func (s *MasterServer) syncAgentNodesInTxLocked(txCtx context.Context, tx *sql.T
 			if cv, ok := repo.ToInt64(prev["configVersion"]); ok && cv >= 1 {
 				cfgVer = cv
 			}
-			for _, keepKey := range []string{"sortIndex", "createdAt", "colorTag", "latency", "status", "latencyMode", "lastTestedAt"} {
+			for _, keepKey := range []string{"sortIndex", "createdAt", "colorTag", "probe", "network"} {
 				if val, exists := prev[keepKey]; exists && val != nil {
-					if keepKey == "latency" || keepKey == "status" || keepKey == "latencyMode" || keepKey == "lastTestedAt" {
+					if keepKey == "probe" || keepKey == "network" {
 						prevURL, _ := prev["url"].(string)
 						if strings.TrimSpace(prevURL) != d.URL {
 							continue

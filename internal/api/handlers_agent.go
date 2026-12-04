@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+
+	"github.com/wkwbk/MiHub/internal/repo"
 )
 
 type captureResponseWriter struct {
@@ -91,6 +93,10 @@ func (rt *Router) handleAgentControlPlane(w http.ResponseWriter, r *http.Request
 	isSync, isInboundCreate, isWorkerDelete := isAgentWriteSyncRoute(r.Method, subPath)
 	isMutating := r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodDelete
 	if !isSync {
+		if r.Method == http.MethodPost && subPath == "/probe" {
+			rt.handleAgentProbeControlPlane(w, r, cloned)
+			return
+		}
 		if !isMutating {
 			rt.master.ServeInProcessPanel(w, cloned)
 			return
@@ -135,6 +141,174 @@ func (rt *Router) handleAgentControlPlane(w http.ResponseWriter, r *http.Request
 			}
 			writeJSON(w, capW.status, payload)
 			return
+		}
+	}
+
+	w.WriteHeader(capW.status)
+	_, _ = w.Write(raw)
+}
+
+func (rt *Router) handleAgentProbeControlPlane(w http.ResponseWriter, r *http.Request, cloned *http.Request) {
+	capW := newCaptureResponseWriter()
+	rt.master.ServeInProcessPanel(capW, cloned)
+
+	for k, vals := range capW.header {
+		for _, v := range vals {
+			w.Header().Add(k, v)
+		}
+	}
+
+	raw := capW.body.Bytes()
+	if capW.status >= 200 && capW.status < 300 && rt.data != nil {
+		var payload map[string]any
+		if json.Unmarshal(raw, &payload) == nil && payload != nil {
+			if rawResults, ok := payload["results"].([]any); ok && len(rawResults) > 0 {
+				ids := make([]string, 0, len(rawResults))
+				for _, item := range rawResults {
+					if m, ok := item.(map[string]any); ok {
+						if id := trimmedStr(m, "id"); id != "" {
+							ids = append(ids, id)
+						}
+					}
+				}
+
+				existingNodes, _ := rt.data.GetNodesByIDs(r.Context(), ids)
+				missingInputs := make([]inspectNodeInput, 0)
+				for _, item := range rawResults {
+					m, ok := item.(map[string]any)
+					if !ok {
+						continue
+					}
+					id := trimmedStr(m, "id")
+					nodeMap := existingNodes[id]
+					if nodeMap == nil {
+						continue
+					}
+					itemOK, _ := m["ok"].(bool)
+					probeMode := trimmedStr(m, "probeMode")
+					exitIP := trimmedStr(m, "exitIp")
+					if !itemOK || probeMode != "core" || exitIP == "" {
+						continue
+					}
+					prevNet, _ := nodeMap["network"].(map[string]any)
+					if mapStr(prevNet, "ip") == "" {
+						rawURL := trimmedStr(nodeMap, "url")
+						if rawURL == "" {
+							rawURL = trimmedStr(m, "url")
+						}
+						if rawURL != "" {
+							missingInputs = append(missingInputs, inspectNodeInput{ID: id, URL: rawURL})
+						}
+					}
+				}
+
+				var entryResults map[string]map[string]any
+				if len(missingInputs) > 0 && rt.probe != nil {
+					entryResults = rt.probe.InspectNodes(r.Context(), missingInputs, false)
+				}
+
+				now := nowISO()
+				fallbackCore := trimmedStr(payload, "probeCore")
+				patches := make([]repo.NodeRuntimePatch, 0, len(rawResults))
+				persistedProbes := make(map[string]any, len(rawResults))
+				persistedNetworks := make(map[string]any)
+
+				for _, item := range rawResults {
+					m, ok := item.(map[string]any)
+					if !ok {
+						continue
+					}
+					id := trimmedStr(m, "id")
+					if id == "" || existingNodes[id] == nil {
+						continue
+					}
+
+					itemOK, _ := m["ok"].(bool)
+					probeMode := trimmedStr(m, "probeMode")
+					status := "error"
+					if itemOK {
+						status = "ok"
+					} else if probeMode == "unsupported" {
+						status = "unsupported"
+					}
+
+					latency := int64(-1)
+					if itemOK {
+						if lat, hasLat := repo.ToInt64(m["latencyMs"]); hasLat {
+							if lat < 1 {
+								lat = 1
+							}
+							latency = lat
+						} else {
+							latency = 1
+						}
+					}
+
+					probeMap := map[string]any{
+						"status":   status,
+						"latency":  latency,
+						"mode":     "agent",
+						"testedAt": now,
+					}
+					if !itemOK {
+						if errMsg := trimmedStr(m, "error"); errMsg != "" {
+							probeMap["message"] = errMsg
+						}
+					}
+					if probeMode != "" {
+						probeMap["probeMode"] = probeMode
+					}
+					coreEngine := trimmedStr(m, "coreEngine")
+					if coreEngine == "" {
+						coreEngine = fallbackCore
+					}
+					if coreEngine != "" {
+						probeMap["coreEngine"] = coreEngine
+					}
+					if spd, okSpd := m["speedMbps"].(float64); okSpd && spd > 0 {
+						probeMap["speedMbps"] = spd
+					}
+
+					var storageNet map[string]any
+					exitIP := trimmedStr(m, "exitIp")
+					if itemOK && probeMode == "core" && exitIP != "" {
+						baseNet, _ := existingNodes[id]["network"].(map[string]any)
+						if mapStr(baseNet, "ip") == "" && entryResults[id] != nil {
+							baseNet = entryResults[id]
+						}
+						mergedNet := mergeExitProbeIntoNetwork(
+							baseNet,
+							exitIP,
+							trimmedStr(m, "country"),
+							trimmedStr(m, "asn"),
+							trimmedStr(m, "org"),
+							now,
+						)
+						storageNet = cloneNetworkForStorage(mergedNet)
+						if storageNet != nil {
+							persistedNetworks[id] = storageNet
+						}
+					}
+
+					persistedProbes[id] = probeMap
+					patches = append(patches, repo.NodeRuntimePatch{
+						ID:      id,
+						Probe:   probeMap,
+						Network: storageNet,
+					})
+				}
+
+				if len(patches) > 0 {
+					_ = rt.data.BatchUpdateNodeRuntime(r.Context(), patches)
+					payload["probes"] = persistedProbes
+					if len(persistedNetworks) > 0 {
+						payload["networks"] = persistedNetworks
+					}
+					payload["testedAt"] = now
+					writeJSON(w, capW.status, payload)
+					return
+				}
+			}
 		}
 	}
 

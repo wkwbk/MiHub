@@ -33,12 +33,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.2.0)
-  const localChangelog = `✨ **sing-box / Xray 双核探测与多版本内核管理、统一日志中心与 Telegram 交互升级**
-- **双核真协议探测与自动分流**：新增 Xray 探测引擎（支持 \`VLESS + XHTTP\`、Xray 格式 \`ECH\`、\`KCP\`），按协议与传输特性自动分流至 \`sing-box\` 或 \`xray\`，诊断弹窗支持手动切换探测引擎，Master Docker 镜像同步内置双核。
-- **WebUI 多版本内核管理**：支持 \`sing-box\` / \`xray\` 在线拉取 Release（含 Pre-Release 开关）、一键下载启用、版本切换与删除，支持配置 GitHub Token 与下载代理前缀，并完善多级内核查找与 Windows 无黑框执行。
-- **统一日志系统与诊断导出**：新增 \`slog\` 统一日志、WebUI 日志中心、Worker 按需实时日志、安全审计日志与脱敏诊断包（\`.zip\`）导出。
-- **Telegram 交互与订阅体验完善**：新增 Telegram 内联键盘交互菜单、订阅访问通知与 IP 归属地日志，优化订阅拉取冷却与前端加载性能。`;
+  // 当前版本本地更新日志 (v1.2.1)
+  const localChangelog = `✨ **节点落地 IP 中转识别、测速与画像统一落库、Xray Hysteria2 真连接探测与内核下载稳定性提升**
+- **节点落地 IP 中转识别与统一落库**：融合入口解析与内核实测落地 IP，自动区分直连 / CDN / 跨区与跨 ASN 中转（卡片展示落地地区、入口前缀中转徽标与 \`入口 → 落地\` IP 链路，支持中转与落地国家交叉筛选及批量重命名），并将 \`probe\` 与 \`network\` 运行时结果统一持久化到 SQLite（支持相对测试时间提示）。
+- **真连接探测与内核体验优化**：补齐 Xray 的 Hysteria2 出站真连接探测与 Salamander 混淆支持，禁止纯 UDP / 缺内核协议静默降级为 TCP 假延迟，未安装内核时禁用真连接并提供「安装内核」快捷入口，移除冗余的浏览器端本地 Ping 与前端 \`localStorage\` 缓存。
+- **全局 GitHub 设置与内核下载稳定性**：统一全局 GitHub Token / 下载代理配置，改用 GraphQL 拉取内核 Release 并新增分片断点续传重试。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')

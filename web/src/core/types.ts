@@ -278,9 +278,8 @@ export interface ResourceItem {
   status?: string;
   colorTag?: string | null;
   remarks?: string;
-  latency?: number | null;
-  latencyMode?: string;
-  lastTestedAt?: string | null;
+  probe?: NodeProbeRuntime | null;
+  network?: NodeNetworkRuntime | null;
   isUpdating?: boolean;
   enableNodeCache?: boolean;
   nodeCacheUpdatedAt?: string | null;
@@ -292,6 +291,41 @@ export interface ResourceItem {
   remark?: string;
   note?: string;
   customId?: string;
+  [key: string]: unknown;
+}
+
+export interface NodeProbeRuntime {
+  status: 'ok' | 'timeout' | 'error' | 'unsupported';
+  latency: number;
+  mode: 'tcping' | 'agent';
+  probeMode?: 'core' | 'tcp-fallback' | 'unsupported';
+  coreEngine?: string;
+  speedMbps?: number;
+  message?: string;
+  testedAt?: string;
+}
+
+export interface NodeNetworkRuntime {
+  ip?: string;
+  isDomain?: boolean;
+  countryCode?: string;
+  country?: string;
+  flag?: string;
+  asn?: string;
+  org?: string;
+  cdnProvider?: string;
+  exitIp?: string;
+  exitCountryCode?: string;
+  exitCountry?: string;
+  exitFlag?: string;
+  exitAsn?: string;
+  exitOrg?: string;
+  exitProbedAt?: string;
+  networkType?: 'direct' | 'cdn' | 'relay' | 'unknown' | string;
+  isRelay?: boolean;
+  relayReason?: 'cn_entry' | 'country_mismatch' | 'asn_mismatch' | 'subnet_mismatch' | 'verified_direct' | string;
+  effectiveCountryCode?: string;
+  updatedAt?: string;
   [key: string]: unknown;
 }
 

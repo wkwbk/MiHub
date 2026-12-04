@@ -10,13 +10,18 @@ import { useDataStore } from '@/stores/useDataStore.js';
 import { getCountrySearchAliases } from '@/constants/manual-node-country-aliases.js';
 import { extractHostAndPort } from '@/lib/utils.js';
 
+const mockRequest = vi.fn();
+
+vi.mock('@/lib/http.js', async () => {
+  const actual = await vi.importActual('@/lib/http.js');
+  return {
+    ...actual,
+    request: (...args) => mockRequest(...args),
+  };
+});
+
 vi.mock('@/stores/useToastStore.js', () => ({
   useToastStore: () => ({ showToast: vi.fn() }),
-}));
-
-vi.mock('@/utils/ping.js', async (importOriginal) => ({
-  ...(await importOriginal()),
-  pingNode: vi.fn(),
 }));
 
 describe('manual node dynamic attribute filtering', () => {
@@ -37,6 +42,7 @@ describe('manual node dynamic attribute filtering', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     localStorage.clear();
+    mockRequest.mockReset();
   });
 
   it('collects protocol, network, and non-relay country options accurately', () => {
@@ -83,31 +89,89 @@ describe('manual node dynamic attribute filtering', () => {
     expect(filterManualNodes(nodes, '日本', [], {}, inspectMap).map((n) => n.id)).toEqual(['n3']);
   });
 
-  it('hydrates inspect cache from localStorage on init and toggles attribute filters without mutating node.tags', () => {
-    const expiresAt = Date.now() + 60 * 60 * 1000;
-    localStorage.setItem(
-      'mihub_node_inspect_cache_v1',
-      JSON.stringify({
-        [nodes[0].url]: { data: inspectMap.n1, expiresAt },
-        [nodes[1].url]: { data: inspectMap.n2, expiresAt },
-      }),
-    );
+  it('includes probed cross-region relay nodes under both network=relay and exit country filters and searches exitIp', () => {
+    const relayProbedMap = {
+      ...inspectMap,
+      n5: {
+        ip: '18.162.97.202',
+        countryCode: 'HK',
+        country: '香港',
+        flag: '🇭🇰',
+        asn: 'AS16509',
+        exitIp: '139.190.108.69',
+        exitCountryCode: 'ID',
+        exitCountry: '印尼',
+        exitFlag: '🇮🇩',
+        exitAsn: 'AS17451',
+        networkType: 'relay',
+        isRelay: true,
+        relayReason: 'country_mismatch',
+        effectiveCountryCode: 'ID',
+      },
+    };
+    const extendedNodes = [
+      ...nodes,
+      { id: 'n5', name: 'ID-BZ3|HK中转', url: 'tuic://u:p@no.ahka.ijg.cc:14596#ID-BZ3', tags: ['Biznet'], enabled: true },
+    ];
+
+    const opts = collectNodeAttributeOptions(extendedNodes, relayProbedMap);
+    expect(opts.networks.find((n) => n.value === 'relay')?.count).toBe(2);
+    expect(opts.countries.find((c) => c.value === 'ID')?.label).toBe('🇮🇩 印尼');
+    expect(opts.countries.find((c) => c.value === 'HK')).toBeUndefined();
+
+    expect(
+      filterManualNodes(extendedNodes, '', [], { network: 'relay', country: 'ID' }, relayProbedMap).map((n) => n.id),
+    ).toEqual(['n5']);
+    expect(filterManualNodes(extendedNodes, '139.190.108.69', [], {}, relayProbedMap).map((n) => n.id)).toEqual([
+      'n5',
+    ]);
+  });
+
+  it('derives nodeInspectMap & pingResults from dataStore, drops legacy localStorage caches, and patches agent probes', async () => {
+    localStorage.setItem('mihub_node_inspect_cache_v1', JSON.stringify({ legacy: true }));
+    localStorage.setItem('mihub_node_inspect_cache_v2', JSON.stringify({ legacyV2: true }));
 
     const dataStore = useDataStore();
-    dataStore.overwriteSubscriptions(nodes);
+    dataStore.overwriteSubscriptions(
+      nodes.map((n) => ({
+        ...n,
+        ...(inspectMap[n.id] ? { network: inspectMap[n.id] } : {}),
+        ...(n.id === 'n1'
+          ? {
+              probe: {
+                status: 'ok',
+                latency: 180,
+                mode: 'tcping',
+                testedAt: '2026-12-04T14:00:00Z',
+              },
+            }
+          : {}),
+      })),
+    );
 
     const {
       nodeInspectMap,
+      pingResults,
       attrFilters,
       paginatedManualNodes,
       toggleProtocolFilter,
       toggleCountryFilter,
       toggleNetworkFilter,
       clearAttrFilters,
-    } = useManualNodes(() => {});
+      setPingMode,
+      pingNodeId,
+    } = useManualNodes();
 
+    expect(localStorage.getItem('mihub_node_inspect_cache_v1')).toBeNull();
+    expect(localStorage.getItem('mihub_node_inspect_cache_v2')).toBeNull();
     expect(nodeInspectMap.value.n1?.ip).toBe('23.27.142.180');
     expect(nodeInspectMap.value.n2?.networkType).toBe('cdn');
+    expect(pingResults.value.n1).toEqual({
+      status: 'ok',
+      latency: 180,
+      mode: 'tcping',
+      testedAt: '2026-12-04T14:00:00Z',
+    });
 
     toggleNetworkFilter('cdn');
     expect(attrFilters.value.network).toBe('cdn');
@@ -126,6 +190,125 @@ describe('manual node dynamic attribute filtering', () => {
     expect(paginatedManualNodes.value).toHaveLength(4);
     // Original node tags remain completely untouched
     expect(dataStore.subscriptions[0].tags).toEqual(['Evoxt']);
+
+    // Agent core probe response with persisted probes & networks updates dataStore directly
+    mockRequest.mockResolvedValueOnce({
+      success: true,
+      probeCore: 'sing-box',
+      testedAt: '2026-12-04T14:05:00Z',
+      results: [
+        {
+          id: 'n1',
+          url: nodes[0].url,
+          ok: true,
+          latencyMs: 320,
+          probeMode: 'core',
+          coreEngine: 'sing-box',
+          exitIp: '139.190.108.69',
+          country: 'ID',
+          asn: 'AS17451',
+          org: 'Biznet',
+        },
+      ],
+      probes: {
+        n1: {
+          status: 'ok',
+          latency: 320,
+          mode: 'agent',
+          probeMode: 'core',
+          coreEngine: 'sing-box',
+          testedAt: '2026-12-04T14:05:00Z',
+        },
+      },
+      networks: {
+        n1: {
+          ip: '23.27.142.180',
+          countryCode: 'US',
+          exitIp: '139.190.108.69',
+          exitCountryCode: 'ID',
+          exitCountry: '印尼',
+          exitFlag: '🇮🇩',
+          exitAsn: 'AS17451',
+          exitOrg: 'Biznet',
+          networkType: 'relay',
+          isRelay: true,
+          relayReason: 'country_mismatch',
+          effectiveCountryCode: 'ID',
+        },
+      },
+    });
+    setPingMode('agent');
+    await pingNodeId('n1');
+
+    expect(nodeInspectMap.value.n1?.isRelay).toBe(true);
+    expect(nodeInspectMap.value.n1?.relayReason).toBe('country_mismatch');
+    expect(nodeInspectMap.value.n1?.exitCountryCode).toBe('ID');
+    expect(pingResults.value.n1?.mode).toBe('agent');
+    expect(pingResults.value.n1?.latency).toBe(320);
+    expect(pingResults.value.n1?.exitIp).toBe('139.190.108.69');
+    expect(dataStore.subscriptions[0].network?.isRelay).toBe(true);
+    expect(dataStore.subscriptions[0].probe?.latency).toBe(320);
+  });
+
+  it('falls back from agent mode to tcping and blocks switching to agent when no probe cores are installed', async () => {
+    localStorage.setItem('mihub_manual_nodes_ping_mode', 'agent');
+    const dataStore = useDataStore();
+    dataStore.overwriteSubscriptions(nodes);
+
+    const { pingMode, availableProbeCores, refreshProbeCores, setPingMode } = useManualNodes();
+    expect(pingMode.value).toBe('agent');
+
+    mockRequest.mockResolvedValueOnce({
+      success: true,
+      engines: {
+        'sing-box': { engine: 'sing-box', detected: { Engine: '', Path: '', Source: '' } },
+        xray: { engine: 'xray', detected: { Engine: '', Path: '', Source: '' } },
+      },
+    });
+
+    const detected = await refreshProbeCores();
+    expect(detected).toEqual([]);
+    expect(availableProbeCores.value).toEqual([]);
+    expect(pingMode.value).toBe('tcping');
+
+    setPingMode('agent');
+    expect(pingMode.value).toBe('tcping');
+  });
+
+  it('maps backend probeMode=unsupported agent results to status=unsupported and persists on node', async () => {
+    const dataStore = useDataStore();
+    dataStore.overwriteSubscriptions(nodes);
+
+    const { pingResults, setPingMode, pingNodeId } = useManualNodes();
+
+    mockRequest.mockResolvedValueOnce({
+      success: true,
+      probeCore: 'xray',
+      testedAt: '2026-12-04T14:06:00Z',
+      results: [
+        {
+          id: 'n3',
+          url: nodes[2].url,
+          ok: false,
+          latencyMs: 0,
+          probeMode: 'unsupported',
+          error: '协议 TUIC 需要 sing-box 内核',
+        },
+      ],
+    });
+
+    setPingMode('agent');
+    await pingNodeId('n3');
+
+    expect(pingResults.value.n3).toEqual({
+      status: 'unsupported',
+      latency: -1,
+      mode: 'agent',
+      probeMode: 'unsupported',
+      coreEngine: 'xray',
+      message: '协议 TUIC 需要 sing-box 内核',
+      testedAt: '2026-12-04T14:06:00Z',
+    });
   });
 
   it('identifies mierus:// as mieru protocol', () => {

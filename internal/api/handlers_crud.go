@@ -49,7 +49,7 @@ var (
 			"name", "url", "enabled", "tags", "notes", "remarks", "remark", "note",
 			"colorTag", "protocol", "source", "sortIndex",
 		},
-		runtimeFields: []string{"latency", "status", "latencyMode", "lastTestedAt"},
+		runtimeFields: []string{"probe", "network", "latency", "status", "latencyMode", "lastTestedAt"},
 	}
 	profileEditableFields = []string{
 		"name", "description", "desc", "remark", "customId", "linkId", "shortLink",

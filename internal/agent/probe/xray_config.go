@@ -124,6 +124,49 @@ func buildXrayOutbound(tag string, p *ParsedProxy) (map[string]any, error) {
 			"servers": []map[string]any{srv},
 		}
 		return ob, nil
+	case "hysteria2":
+		ob["protocol"] = "hysteria"
+		ob["settings"] = map[string]any{
+			"version": 2,
+			"address": p.Server,
+			"port":    p.Port,
+		}
+		alpn := p.ALPN
+		if len(alpn) == 0 {
+			alpn = []string{"h3"}
+		}
+		tlsCfg := map[string]any{
+			"allowInsecure": p.Insecure,
+			"serverName":    firstNonEmpty(p.SNI, p.Server),
+			"alpn":          alpn,
+		}
+		if p.Fingerprint != "" {
+			tlsCfg["fingerprint"] = p.Fingerprint
+		}
+		if strings.TrimSpace(p.ECH) != "" {
+			tlsCfg["echConfigList"] = strings.TrimSpace(p.ECH)
+		}
+		stream := map[string]any{
+			"network":     "hysteria",
+			"security":    "tls",
+			"tlsSettings": tlsCfg,
+			"hysteriaSettings": map[string]any{
+				"version": 2,
+				"auth":    p.Password,
+			},
+		}
+		if strings.EqualFold(strings.TrimSpace(p.Obfs), "salamander") && p.ObfsPass != "" {
+			stream["finalmask"] = map[string]any{
+				"udp": []map[string]any{{
+					"type": "salamander",
+					"settings": map[string]any{
+						"password": p.ObfsPass,
+					},
+				}},
+			}
+		}
+		ob["streamSettings"] = stream
+		return ob, nil
 	default:
 		return nil, fmt.Errorf("unsupported xray protocol %q", p.Scheme)
 	}

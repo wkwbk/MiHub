@@ -8,8 +8,8 @@ import { createI18n } from '@/i18n/index.js';
 import SubscriptionEditModal from '@/components/modals/SubscriptionEditModal.vue';
 import NodeActions from '@/components/nodes/ManualNodePanel/NodeActions.vue';
 
-const { mockPingNode, mockFetchNodeCount, mockShowToast } = vi.hoisted(() => ({
-  mockPingNode: vi.fn(),
+const { mockTcpingNodes, mockFetchNodeCount, mockShowToast } = vi.hoisted(() => ({
+  mockTcpingNodes: vi.fn(),
   mockFetchNodeCount: vi.fn(),
   mockShowToast: vi.fn(),
 }));
@@ -18,7 +18,7 @@ vi.mock('@/utils/ping.js', async (importOriginal) => {
   const actual = await importOriginal();
   return {
     ...actual,
-    pingNode: (...args) => mockPingNode(...args),
+    tcpingNodes: (...args) => mockTcpingNodes(...args),
   };
 });
 
@@ -36,14 +36,14 @@ vi.mock('@/stores/useToastStore.js', () => ({
 describe('button reentry guards', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
-    mockPingNode.mockReset();
+    mockTcpingNodes.mockReset();
     mockFetchNodeCount.mockReset();
     mockShowToast.mockReset();
   });
 
   it('prevents concurrent pingAllNodes executions and exposes isPingingAll', async () => {
     let resolvePing;
-    mockPingNode.mockImplementation(
+    mockTcpingNodes.mockImplementation(
       () =>
         new Promise((resolve) => {
           resolvePing = resolve;
@@ -70,10 +70,10 @@ describe('button reentry guards', () => {
     const secondRun = pingAllNodes();
     await secondRun;
 
-    expect(mockPingNode).toHaveBeenCalledTimes(1);
+    expect(mockTcpingNodes).toHaveBeenCalledTimes(1);
     expect(mockShowToast).toHaveBeenCalledTimes(1);
 
-    resolvePing({ status: 'ok', latency: 42 });
+    resolvePing({ results: { 'node-1': { status: 'ok', latency: 42 } } });
     await firstRun;
     expect(isPingingAll.value).toBe(false);
     expect(mockShowToast).toHaveBeenCalledTimes(2);

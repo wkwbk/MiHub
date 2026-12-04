@@ -136,6 +136,44 @@ describe('manual node batch rename', () => {
     expect(plan.items[2].newName).toBe('🇭🇰 HK-VLESS-01');
   });
 
+  it('uses probed exit country for relay nodes in template batch rename', () => {
+    const probedRelayNodes = [
+      {
+        id: 'hk-id',
+        name: 'Custom-HK-Entry',
+        url: 'tuic://u:p@no.ahka.ijg.cc:14596#Custom',
+        enabled: true,
+        tags: [],
+      },
+    ];
+
+    const plan = buildBatchRenamePlan(probedRelayNodes, {
+      mode: 'template',
+      template: {
+        template: '{emoji}{region}-{PROTOCOL}-{index:2}',
+        indexStart: 1,
+        indexScope: 'regionProtocol',
+        enableEmoji: true,
+      },
+      inspectMap: {
+        'hk-id': {
+          ip: '18.162.97.202',
+          countryCode: 'HK',
+          country: '香港',
+          flag: '🇭🇰',
+          exitIp: '139.190.108.69',
+          exitCountryCode: 'ID',
+          exitCountry: '印度尼西亚',
+          exitFlag: '🇮🇩',
+          isRelay: true,
+          networkType: 'relay',
+        },
+      },
+    });
+
+    expect(plan.items[0].newName).toBe('🇮🇩 ID-TUIC-01');
+  });
+
   it('applies lines mode 1-to-1, preserves blank lines, and flags line-count mismatch', () => {
     const plan = buildBatchRenamePlan(sampleNodes, {
       mode: 'lines',

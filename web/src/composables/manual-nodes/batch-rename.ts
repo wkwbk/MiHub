@@ -6,7 +6,7 @@ import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import type { NodeRenameUpdate } from '@/stores/useDataStore.js';
 import { extractHostAndPort } from '@/lib/utils.js';
 import { getItemTags } from '@/utils/tags.js';
-import { getManualNodeProtocol, type NodeInspectMap } from './filters.js';
+import { getEffectiveCountryInfo, getManualNodeProtocol, type NodeInspectMap } from './filters.js';
 import {
   buildGenericBatchRenamePlan,
   type BatchRenameMode,
@@ -110,15 +110,14 @@ export function buildBatchRenamePlan(
         let regionCode = '';
         let emojiRaw = '';
 
-        if (inspectInfo?.countryCode && !inspectInfo.isRelay) {
-          regionCode = String(inspectInfo.countryCode).trim().toUpperCase();
+        const effectiveCountry = getEffectiveCountryInfo(inspectInfo);
+        if (effectiveCountry?.countryCode) {
+          regionCode = effectiveCountry.countryCode;
           regionZh =
             COUNTRY_CODE_TO_ZH[regionCode] ||
-            (typeof inspectInfo.country === 'string' && inspectInfo.country.trim()
-              ? inspectInfo.country.trim()
-              : regionCode);
+            (effectiveCountry.country ? effectiveCountry.country : regionCode);
           emojiRaw =
-            (typeof inspectInfo.flag === 'string' && inspectInfo.flag.trim()) ||
+            effectiveCountry.flag ||
             getRegionEmoji(regionZh) ||
             countryCodeToFlagEmoji(regionCode);
         } else {

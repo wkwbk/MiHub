@@ -380,10 +380,6 @@ describe('modal mobile UX regressions', () => {
 
     const latencyBtn = wrapper.get('[data-testid="preview-test-latency-btn"]');
     expect(latencyBtn.classes()).toContain('h-8');
-
-    const tcpingBtn = wrapper.findAll('button').find((b) => b.text().trim() === 'TCPing');
-    expect(tcpingBtn).toBeTruthy();
-    expect(tcpingBtn.element.parentElement?.className).toContain('h-8');
   });
 
   it('unifies padding, gap, and nowrap across ProfileCard footer buttons', () => {

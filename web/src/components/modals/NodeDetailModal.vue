@@ -16,7 +16,8 @@ import { useI18n } from '@/i18n/index.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { downloadDataUrlFile } from '@/utils/import-file.js';
 import { renderQrCodeToCanvas, sanitizeQrFilename } from '@/utils/qrcode.js';
-import type { NodeInspectInfo } from '@/composables/manual-nodes/filters.js';
+import { formatInspectCountryDisplay } from '@/composables/manual-nodes/country-display.js';
+import { normalizeCountryCode, type NodeInspectInfo } from '@/composables/manual-nodes/filters.js';
 
 interface NetworkDisplayItem {
   key: string;
@@ -104,33 +105,107 @@ const networkItems = computed<NetworkDisplayItem[]>(() => {
   const cdnProvider = typeof info.cdnProvider === 'string' ? info.cdnProvider : '';
   const asn = typeof info.asn === 'string' ? info.asn : '';
   const org = typeof info.org === 'string' ? info.org : '';
+  const entryCode = normalizeCountryCode(typeof info.countryCode === 'string' ? info.countryCode : '');
+  const exitCode = normalizeCountryCode(typeof info.exitCountryCode === 'string' ? info.exitCountryCode : '');
+  const exitAsn = typeof info.exitAsn === 'string' ? info.exitAsn : '';
+  const exitOrg = typeof info.exitOrg === 'string' ? info.exitOrg : '';
+  const isRelay = Boolean(info.isRelay || info.networkType === 'relay');
+
+  if (isRelay) {
+    let reason = '';
+    if (info.relayReason === 'country_mismatch' && entryCode && exitCode) {
+      reason = t('manualNodes.relayReasonCrossRegion', { from: entryCode, to: exitCode });
+    } else if (info.relayReason === 'asn_mismatch') {
+      reason = t('manualNodes.relayReasonCrossAsn');
+    } else if (info.relayReason === 'subnet_mismatch') {
+      reason = t('manualNodes.relayReasonCrossSubnet');
+    } else if (info.relayReason === 'cn_entry' || entryCode === 'CN') {
+      reason = t('manualNodes.relayReasonCnEntry');
+    }
+    const routeText = reason ? `${t('manualNodes.badgeRelay')} (${reason})` : t('manualNodes.badgeRelay');
+    items.push({ key: 'network.type', label: t('manualNodes.routeLabel'), display: routeText, copyable: false });
+  } else if (info.networkType && info.networkType !== 'unknown') {
+    const typeText =
+      info.networkType === 'cdn'
+        ? `${t('manualNodes.badgeCdn')}${cdnProvider && cdnProvider !== 'CDN' ? ` (${cdnProvider})` : ''}`
+        : info.relayReason === 'verified_direct'
+          ? `${t('manualNodes.badgeDirect')} (${t('manualNodes.routeVerifiedDirect')})`
+          : t('manualNodes.badgeDirect');
+    items.push({ key: 'network.type', label: t('manualNodes.routeLabel'), display: typeText, copyable: false });
+  }
+
+  const hasExit = Boolean(info.exitIp || exitCode);
+  if (hasExit) {
+    if (info.ip) {
+      items.push({ key: 'network.entryIp', label: t('manualNodes.entryIp'), display: info.ip, copyable: true });
+    }
+    if (entryCode) {
+      const formatted = formatInspectCountryDisplay({
+        countryCode: entryCode,
+        country: info.country,
+        flag: info.flag,
+      });
+      items.push({
+        key: 'network.entryRegion',
+        label: t('manualNodes.entryRegion'),
+        display: `${formatted.flag ? `${formatted.flag} ` : ''}${formatted.name} (${formatted.code})`,
+        copyable: false,
+      });
+    }
+    if (asn) {
+      items.push({ key: 'network.entryAsn', label: t('manualNodes.entryAsn'), display: asn, copyable: true });
+    }
+    if (org) {
+      items.push({ key: 'network.entryOrg', label: t('manualNodes.entryOrg'), display: org, copyable: false });
+    }
+
+    if (info.exitIp) {
+      items.push({ key: 'network.exitIp', label: t('manualNodes.exitIp'), display: info.exitIp, copyable: true });
+    }
+    if (exitCode) {
+      const formatted = formatInspectCountryDisplay({
+        countryCode: exitCode,
+        country: info.exitCountry,
+        flag: info.exitFlag,
+      });
+      items.push({
+        key: 'network.exitRegion',
+        label: t('manualNodes.exitRegion'),
+        display: `${formatted.flag ? `${formatted.flag} ` : ''}${formatted.name} (${formatted.code})`,
+        copyable: false,
+      });
+    }
+    if (exitAsn) {
+      items.push({ key: 'network.exitAsn', label: t('manualNodes.exitAsn'), display: exitAsn, copyable: true });
+    }
+    if (exitOrg) {
+      items.push({ key: 'network.exitOrg', label: t('manualNodes.exitOrg'), display: exitOrg, copyable: false });
+    }
+    return items;
+  }
 
   if (info.ip) {
     items.push({ key: 'network.ip', label: t('manualNodes.resolvedIp'), display: info.ip, copyable: true });
   }
-  if (info.isRelay) {
+  if (isRelay) {
     items.push({
       key: 'network.country',
-      label: 'Region',
-      display: `${t('manualNodes.badgeRelay')} (${info.country || 'CN'})`,
+      label: t('manualNodes.entryRegion'),
+      display: `${t('manualNodes.badgeRelay')} (${info.country || entryCode || 'CN'})`,
       copyable: false,
     });
-  } else if (info.countryCode) {
+  } else if (entryCode) {
+    const formatted = formatInspectCountryDisplay({
+      countryCode: entryCode,
+      country: info.country,
+      flag: info.flag,
+    });
     items.push({
       key: 'network.country',
-      label: 'Region',
-      display: `${info.flag ? `${info.flag} ` : ''}${info.country || info.countryCode} (${info.countryCode})`,
+      label: t('manualNodes.entryRegion'),
+      display: `${formatted.flag ? `${formatted.flag} ` : ''}${formatted.name} (${formatted.code})`,
       copyable: false,
     });
-  }
-  if (info.networkType && info.networkType !== 'unknown') {
-    const typeText =
-      info.networkType === 'cdn'
-        ? `${t('manualNodes.badgeCdn')}${cdnProvider && cdnProvider !== 'CDN' ? ` (${cdnProvider})` : ''}`
-        : info.networkType === 'relay'
-          ? t('manualNodes.badgeRelay')
-          : t('manualNodes.badgeDirect');
-    items.push({ key: 'network.type', label: 'Route', display: typeText, copyable: false });
   }
   if (asn) {
     items.push({ key: 'network.asn', label: 'ASN', display: asn, copyable: true });

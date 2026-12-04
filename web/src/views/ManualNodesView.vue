@@ -28,6 +28,7 @@ const TagManagementModal = defineAsyncComponent(loadTagManagementModal);
 let cancelModalPrefetch = () => {};
 onMounted(() => {
   cancelModalPrefetch = scheduleIdlePrefetch([loadTagManagementModal]);
+  void refreshProbeCores();
 });
 onUnmounted(() => {
   cancelModalPrefetch();
@@ -86,6 +87,9 @@ const {
   setPingMode,
   agentProbeMode,
   setAgentProbeMode,
+  availableProbeCores,
+  isLoadingProbeCores,
+  refreshProbeCores,
   inspectNodes,
   pingResults,
   pingingNodes,
@@ -96,10 +100,11 @@ const {
 } = useManualNodes();
 
 watch(
-  () => manualNodes.value.map((n) => `${n.id}:${n.url}`).join('|'),
+  () => manualNodes.value.map((n) => `${n.id}:${n.url}:${n.network?.ip ? '1' : '0'}`).join('|'),
   () => {
-    if (manualNodes.value.length > 0) {
-      inspectNodes(manualNodes.value, { silent: true });
+    const uninspected = manualNodes.value.filter((n) => !n.network?.ip);
+    if (uninspected.length > 0) {
+      void inspectNodes(uninspected, { silent: true });
     }
   },
   { immediate: true },
@@ -206,8 +211,10 @@ const handleTagReorder = (newOrder: string[]) => {
       :active-tag-filters="activeTagFilters"
       :agent-probe-mode="agentProbeMode"
       :attr-filters="attrFilters"
+      :available-probe-cores="availableProbeCores"
       :current-page="manualNodesCurrentPage"
       :is-inspecting-nodes="isInspectingNodes"
+      :is-loading-probe-cores="isLoadingProbeCores"
       :is-pinging-all="isPingingAll"
       :is-sorting="isSortingNodes"
       :items-per-page="manualNodesPerPage"
@@ -247,6 +254,7 @@ const handleTagReorder = (newOrder: string[]) => {
       @open-batch-tag-modal="handleOpenBatchTagModal"
       @manage-tags="handleOpenTagManagement"
       @ping-all="pingAllNodes"
+      @refresh-probe-cores="refreshProbeCores"
       @sort-by-latency="handleSortByLatency"
     />
 

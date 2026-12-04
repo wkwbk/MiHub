@@ -11,7 +11,7 @@ import { useManualNodes } from '@/composables/useManualNodes.js';
 import { useI18n } from '@/i18n/index.js';
 import { isNetworkErrorMessage } from '@/utils/network-error.js';
 import { scrollToPaginationStart } from '@/utils/scroll.js';
-import { isUdpOnlyProtocol, pingNode, tcpingNodes } from '@/utils/ping.js';
+import { isUdpOnlyProtocol, tcpingNodes } from '@/utils/ping.js';
 import { getDisabledNodeSet, normalizeDisabledNodes } from '@/core/domain/disabled-nodes.js';
 import { parseNodeInfo as parseCoreNodeInfo } from '@/core/node/geo-utils.js';
 import {
@@ -165,7 +165,6 @@ const canManageSubscriptionNodes = computed(
 const allowPing = computed(() => !isPublicPreview.value);
 const nodeEnabledMap = ref<Record<string, boolean>>({});
 const nodePingMap = ref<Record<string, PingState>>({});
-const pingMode = ref('tcping');
 const isTestingLatency = ref(false);
 const autoDisableFailed = ref(false);
 let saveDisabledTimer: ReturnType<typeof setTimeout> | null = null;
@@ -295,7 +294,7 @@ const testSingleNode = async (node: PreviewNodeItem) => {
   if (isUdpOnlyProtocol(node.url)) {
     nodePingMap.value = {
       ...nodePingMap.value,
-      [node.url]: { status: 'unsupported', latency: -1, mode: pingMode.value },
+      [node.url]: { status: 'unsupported', latency: -1, mode: 'tcping' },
     };
     return;
   }
@@ -305,29 +304,25 @@ const testSingleNode = async (node: PreviewNodeItem) => {
   if (!host || !port) {
     nodePingMap.value = {
       ...nodePingMap.value,
-      [node.url]: { status: 'error', latency: -1, mode: pingMode.value },
+      [node.url]: { status: 'error', latency: -1, mode: 'tcping' },
     };
     return;
   }
 
   nodePingMap.value = {
     ...nodePingMap.value,
-    [node.url]: { status: 'loading', latency: 0, mode: pingMode.value },
+    [node.url]: { status: 'loading', latency: 0, mode: 'tcping' },
   };
 
   let result: PingState;
-  if (pingMode.value === 'tcping') {
-    try {
-      const { results } = await tcpingNodes([{ id: node.url, host, port }], 3000);
-      const entry = results[node.url];
-      result = entry
-        ? { ...entry, status: entry.status || 'error' }
-        : { status: 'error', latency: -1, mode: 'tcping' };
-    } catch {
-      result = { status: 'error', latency: -1, mode: 'tcping' };
-    }
-  } else {
-    result = await pingNode(host, port, 3000, { url: node.url });
+  try {
+    const { results } = await tcpingNodes([{ id: node.url, host, port }], 3000, false);
+    const entry = results[node.url];
+    result = entry
+      ? { ...entry, status: entry.status || 'error' }
+      : { status: 'error', latency: -1, mode: 'tcping' };
+  } catch {
+    result = { status: 'error', latency: -1, mode: 'tcping' };
   }
 
   nodePingMap.value = {
@@ -366,7 +361,7 @@ const testFilteredNodes = async () => {
         } else {
           nodePingMap.value = {
             ...nodePingMap.value,
-            [node.url]: { status: 'error', latency: -1, mode: pingMode.value },
+            [node.url]: { status: 'error', latency: -1, mode: 'tcping' },
           };
         }
       }
@@ -375,7 +370,7 @@ const testFilteredNodes = async () => {
     if (udpNodes.length > 0) {
       const udpUpdates: Record<string, PingState> = {};
       udpNodes.forEach((n) => {
-        udpUpdates[n.url] = { status: 'unsupported', latency: -1, mode: pingMode.value };
+        udpUpdates[n.url] = { status: 'unsupported', latency: -1, mode: 'tcping' };
       });
       nodePingMap.value = { ...nodePingMap.value, ...udpUpdates };
     }
@@ -383,45 +378,33 @@ const testFilteredNodes = async () => {
     if (testable.length > 0) {
       const loadingUpdates: Record<string, PingState> = {};
       testable.forEach(({ node }) => {
-        loadingUpdates[node.url] = { status: 'loading', latency: 0, mode: pingMode.value };
+        loadingUpdates[node.url] = { status: 'loading', latency: 0, mode: 'tcping' };
       });
       nodePingMap.value = { ...nodePingMap.value, ...loadingUpdates };
 
-      if (pingMode.value === 'tcping') {
-        const CHUNK_SIZE = 15;
-        for (let i = 0; i < testable.length; i += CHUNK_SIZE) {
-          const chunk = testable.slice(i, i + CHUNK_SIZE);
-          try {
-            const { results } = await tcpingNodes(
-              chunk.map((item) => ({ id: item.node.url, host: item.host, port: item.port })),
-              3000,
-            );
-            const nextResults: Record<string, PingState> = {};
-            chunk.forEach(({ node }) => {
-              const entry = results[node.url];
-              nextResults[node.url] = entry
-                ? { ...entry, status: entry.status || 'error' }
-                : { status: 'error', latency: -1, mode: 'tcping' };
-            });
-            nodePingMap.value = { ...nodePingMap.value, ...nextResults };
-          } catch {
-            const nextResults: Record<string, PingState> = {};
-            chunk.forEach(({ node }) => {
-              nextResults[node.url] = { status: 'error', latency: -1, mode: 'tcping' };
-            });
-            nodePingMap.value = { ...nodePingMap.value, ...nextResults };
-          }
-        }
-      } else {
-        const CONCURRENCY = 6;
-        for (let i = 0; i < testable.length; i += CONCURRENCY) {
-          const chunk = testable.slice(i, i + CONCURRENCY);
-          await Promise.all(
-            chunk.map(async ({ node, host, port }) => {
-              const res = await pingNode(host, port, 3000, { url: node.url });
-              nodePingMap.value = { ...nodePingMap.value, [node.url]: res };
-            }),
+      const CHUNK_SIZE = 15;
+      for (let i = 0; i < testable.length; i += CHUNK_SIZE) {
+        const chunk = testable.slice(i, i + CHUNK_SIZE);
+        try {
+          const { results } = await tcpingNodes(
+            chunk.map((item) => ({ id: item.node.url, host: item.host, port: item.port })),
+            3000,
+            false,
           );
+          const nextResults: Record<string, PingState> = {};
+          chunk.forEach(({ node }) => {
+            const entry = results[node.url];
+            nextResults[node.url] = entry
+              ? { ...entry, status: entry.status || 'error' }
+              : { status: 'error', latency: -1, mode: 'tcping' };
+          });
+          nodePingMap.value = { ...nodePingMap.value, ...nextResults };
+        } catch {
+          const nextResults: Record<string, PingState> = {};
+          chunk.forEach(({ node }) => {
+            nextResults[node.url] = { status: 'error', latency: -1, mode: 'tcping' };
+          });
+          nodePingMap.value = { ...nodePingMap.value, ...nextResults };
         }
       }
     }
@@ -942,29 +925,6 @@ const goToPage = (page: number) => {
             <Gauge v-else class="h-3.5 w-3.5" />
             <span>{{ isTestingLatency ? t('nodePreview.testingLatency') : t('nodePreview.testFilteredLatency') }}</span>
           </button>
-
-          <div class="inline-flex h-8 shrink-0 items-center rounded-md border border-line overflow-hidden divide-x divide-line">
-            <button
-              :class="
-                pingMode === 'tcping' ? 'bg-active text-fg font-semibold' : 'bg-transparent text-fg-muted hover:text-fg'
-              "
-              class="inline-flex h-full items-center rounded-none px-2.5 whitespace-nowrap transition-colors"
-              type="button"
-              @click="pingMode = 'tcping'"
-            >
-              TCPing
-            </button>
-            <button
-              :class="
-                pingMode === 'local' ? 'bg-active text-fg font-semibold' : 'bg-transparent text-fg-muted hover:text-fg'
-              "
-              class="inline-flex h-full items-center rounded-none px-2.5 whitespace-nowrap transition-colors"
-              type="button"
-              @click="pingMode = 'local'"
-            >
-              Local
-            </button>
-          </div>
 
           <button
             v-if="canManageSubscriptionNodes && failedFilteredUrls.length > 0"

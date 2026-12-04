@@ -112,17 +112,31 @@ func TestOCCCompareAndSwapAndRuntimePreservation(t *testing.T) {
 	if err := data.PutResource(ctx, node); err != nil {
 		t.Fatalf("PutResource node: %v", err)
 	}
-	if err := data.BatchUpdateNodeLatency(ctx, []repo.NodeLatencyUpdate{{
-		ID:          "node-1",
-		Latency:     55,
-		Status:      "online",
-		LatencyMode: "tcping",
+	if err := data.BatchUpdateNodeRuntime(ctx, []repo.NodeRuntimePatch{{
+		ID: "node-1",
+		Probe: map[string]any{
+			"latency":  55,
+			"status":   "ok",
+			"mode":     "tcping",
+			"testedAt": "2026-12-04T14:00:00Z",
+		},
+		Network: map[string]any{
+			"ip":          "1.2.3.4",
+			"countryCode": "HK",
+			"networkType": "direct",
+			"isRelay":     false,
+		},
 	}}); err != nil {
-		t.Fatalf("BatchUpdateNodeLatency: %v", err)
+		t.Fatalf("BatchUpdateNodeRuntime: %v", err)
 	}
 	nodeAfter, _, _ := data.GetResourceByID(ctx, "node-1")
 	if ver, _ := repo.ToInt64(nodeAfter["configVersion"]); ver != 3 {
 		t.Fatalf("expected node configVersion unchanged at 3, got %d", ver)
+	}
+	probeAfter, _ := nodeAfter["probe"].(map[string]any)
+	netAfter, _ := nodeAfter["network"].(map[string]any)
+	if probeAfter["status"] != "ok" || netAfter["ip"] != "1.2.3.4" {
+		t.Fatalf("expected persisted probe & network objects, got probe=%+v network=%+v", probeAfter, netAfter)
 	}
 
 	// Profile downloadCount & shortLink runtime updates must NOT bump configVersion

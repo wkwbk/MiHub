@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import type { ManualNodeItem } from '@/core/types.js';
-import { Gauge, Globe, Loader2, Zap } from '@lucide/vue';
+import { Cpu, Gauge, Globe, Loader2 } from '@lucide/vue';
 import {
   Dialog,
   DialogContent,
@@ -21,6 +21,8 @@ const props = withDefaults(
     show?: boolean;
     pingMode?: PingMode | string;
     agentProbeMode?: AgentProbeMode;
+    availableProbeCores?: string[] | null;
+    isLoadingProbeCores?: boolean;
     manualNodes?: ManualNodeItem[];
     filteredNodes?: ManualNodeItem[];
     selectedNodeIds?: Set<string>;
@@ -29,8 +31,10 @@ const props = withDefaults(
   }>(),
   {
     show: false,
-    pingMode: 'local',
+    pingMode: 'tcping',
     agentProbeMode: 'geo',
+    availableProbeCores: null,
+    isLoadingProbeCores: false,
     manualNodes: () => [],
     filteredNodes: () => [],
     selectedNodeIds: () => new Set<string>(),
@@ -43,6 +47,8 @@ const emit = defineEmits<{
   'update:show': [value: boolean];
   'update:pingMode': [mode: PingMode];
   'update:agentProbeMode': [mode: AgentProbeMode];
+  'refresh-probe-cores': [];
+  'open-core-manager': [];
   confirm: [targetIds: string[] | null];
 }>();
 
@@ -61,6 +67,7 @@ watch(
   () => props.show,
   (open) => {
     if (!open) return;
+    emit('refresh-probe-cores');
     if (selectedNodes.value.length > 0) {
       scope.value = 'selected';
     } else if (props.hasActiveFilters) {
@@ -70,6 +77,18 @@ watch(
     }
   },
   { immediate: true },
+);
+
+const isAgentUnavailable = computed(
+  () => props.availableProbeCores !== null && props.availableProbeCores.length === 0,
+);
+
+const formattedAvailableCores = computed(() =>
+  (props.availableProbeCores || []).map((c) => (c === 'xray' ? 'Xray' : c)).join(' · '),
+);
+
+const canConfirm = computed(
+  () => !props.isPingingAll && targetIds.value.length > 0 && !(props.pingMode === 'agent' && isAgentUnavailable.value),
 );
 
 const targetIds = computed<string[]>(() => {
@@ -111,40 +130,11 @@ function handleConfirm() {
           <div class="grid grid-cols-1 gap-2">
             <button
               type="button"
-              data-testid="ping-mode-local-btn"
-              :aria-pressed="pingMode !== 'tcping' && pingMode !== 'agent'"
-              class="w-full text-left rounded-md border p-3.5 transition-colors flex items-start gap-3"
-              :class="
-                pingMode !== 'tcping' && pingMode !== 'agent'
-                  ? 'border-line-strong bg-active'
-                  : 'border-line bg-inset/50 hover:border-line-strong hover:bg-hover/60'
-              "
-              @click="emit('update:pingMode', 'local')"
-            >
-              <Zap class="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-              <div class="min-w-0 flex-1 space-y-0.5">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="font-semibold text-fg">{{ t('manualNodes.pingModeLocalTitle') }}</span>
-                  <span
-                    v-if="pingMode !== 'tcping' && pingMode !== 'agent'"
-                    class="px-2 py-0.5 rounded-md bg-accent text-accent-fg text-[11px] font-semibold"
-                  >
-                    {{ t('manualNodes.pingModeSelected') }}
-                  </span>
-                </div>
-                <p class="text-[11px] text-fg-muted leading-relaxed">
-                  {{ t('manualNodes.pingModeLocalDesc') }}
-                </p>
-              </div>
-            </button>
-
-            <button
-              type="button"
               data-testid="ping-mode-tcping-btn"
-              :aria-pressed="pingMode === 'tcping'"
+              :aria-pressed="pingMode !== 'agent'"
               class="w-full text-left rounded-md border p-3.5 transition-colors flex items-start gap-3"
               :class="
-                pingMode === 'tcping'
+                pingMode !== 'agent'
                   ? 'border-line-strong bg-active'
                   : 'border-line bg-inset/50 hover:border-line-strong hover:bg-hover/60'
               "
@@ -155,7 +145,7 @@ function handleConfirm() {
                 <div class="flex items-center justify-between gap-2">
                   <span class="font-semibold text-fg">{{ t('manualNodes.pingModeTcpingTitle') }}</span>
                   <span
-                    v-if="pingMode === 'tcping'"
+                    v-if="pingMode !== 'agent'"
                     class="px-2 py-0.5 rounded-md bg-accent text-accent-fg text-[11px] font-semibold"
                   >
                     {{ t('manualNodes.pingModeSelected') }}
@@ -167,39 +157,89 @@ function handleConfirm() {
               </div>
             </button>
 
-            <button
-              type="button"
-              data-testid="ping-mode-agent-btn"
-              :aria-pressed="pingMode === 'agent'"
-              class="w-full text-left rounded-md border p-3.5 transition-colors flex items-start gap-3"
+            <div
+              class="w-full rounded-md border transition-colors overflow-hidden"
               :class="
-                pingMode === 'agent'
-                  ? 'border-line-strong bg-active'
-                  : 'border-line bg-inset/50 hover:border-line-strong hover:bg-hover/60'
+                isAgentUnavailable
+                  ? 'border-line bg-inset/30'
+                  : pingMode === 'agent'
+                    ? 'border-line-strong bg-active'
+                    : 'border-line bg-inset/50 hover:border-line-strong hover:bg-hover/60'
               "
-              @click="emit('update:pingMode', 'agent')"
             >
-              <Gauge class="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
-              <div class="min-w-0 flex-1 space-y-0.5">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="font-semibold text-fg">{{ t('manualNodes.pingModeAgentTitle') }}</span>
-                  <span
-                    v-if="pingMode === 'agent'"
-                    class="px-2 py-0.5 rounded-md bg-accent text-accent-fg text-[11px] font-semibold"
-                  >
-                    {{ t('manualNodes.pingModeSelected') }}
-                  </span>
+              <button
+                type="button"
+                data-testid="ping-mode-agent-btn"
+                :disabled="isAgentUnavailable"
+                :aria-pressed="!isAgentUnavailable && pingMode === 'agent'"
+                class="w-full text-left p-3.5 flex items-start gap-3 transition-opacity disabled:cursor-not-allowed disabled:opacity-60"
+                @click="!isAgentUnavailable && emit('update:pingMode', 'agent')"
+              >
+                <Gauge class="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
+                <div class="min-w-0 flex-1 space-y-0.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-semibold text-fg">{{ t('manualNodes.pingModeAgentTitle') }}</span>
+                    <span
+                      v-if="isAgentUnavailable"
+                      data-testid="ping-mode-agent-unavailable-badge"
+                      class="px-2 py-0.5 rounded-md border border-amber-500/40 bg-amber-500/10 text-amber-500 text-[11px] font-medium shrink-0"
+                    >
+                      {{ t('manualNodes.pingAgentCoreNotInstalled') }}
+                    </span>
+                    <span
+                      v-else-if="pingMode === 'agent'"
+                      class="px-2 py-0.5 rounded-md bg-accent text-accent-fg text-[11px] font-semibold shrink-0"
+                    >
+                      {{ t('manualNodes.pingModeSelected') }}
+                    </span>
+                  </div>
+                  <p class="text-[11px] text-fg-muted leading-relaxed">
+                    {{ t('manualNodes.pingModeAgentDesc') }}
+                  </p>
                 </div>
-                <p class="text-[11px] text-fg-muted leading-relaxed">
-                  {{ t('manualNodes.pingModeAgentDesc') }}
-                </p>
+              </button>
+
+              <div
+                v-if="availableProbeCores !== null"
+                class="flex items-center justify-between gap-2 border-t border-line/70 px-3.5 py-2 text-[11px]"
+              >
+                <div class="flex min-w-0 items-center gap-1.5">
+                  <template v-if="isAgentUnavailable">
+                    <Cpu class="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                    <span class="truncate text-amber-500">{{ t('manualNodes.pingAgentCoreRequiredHint') }}</span>
+                  </template>
+                  <template v-else>
+                    <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500"></span>
+                    <span class="truncate text-fg-muted">
+                      {{ t('manualNodes.pingAgentCoresReady', { cores: formattedAvailableCores }) }}
+                    </span>
+                  </template>
+                </div>
+                <button
+                  v-if="isAgentUnavailable"
+                  type="button"
+                  data-testid="ping-mode-install-core-btn"
+                  class="shrink-0 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 font-medium text-amber-500 transition-colors hover:bg-amber-500/20 cursor-pointer"
+                  @click="emit('open-core-manager')"
+                >
+                  {{ t('manualNodes.pingAgentInstallCore') }}
+                </button>
+                <button
+                  v-else
+                  type="button"
+                  data-testid="ping-mode-manage-core-btn"
+                  class="shrink-0 font-medium text-fg-muted transition-colors hover:text-fg cursor-pointer"
+                  @click="emit('open-core-manager')"
+                >
+                  {{ t('manualNodes.pingAgentManageCore') }}
+                </button>
               </div>
-            </button>
+            </div>
           </div>
         </div>
 
         <!-- Agent Sub-options -->
-        <div v-if="pingMode === 'agent'" class="modal-section-card rounded-md p-3.5 space-y-2">
+        <div v-if="pingMode === 'agent' && !isAgentUnavailable" class="modal-section-card rounded-md p-3.5 space-y-2">
           <div class="font-medium text-fg-muted">{{ t('manualNodes.pingAgentProbeHeading') }}</div>
           <div class="modal-inset-surface grid grid-cols-1 sm:grid-cols-3 gap-1 rounded-md p-1">
             <button
@@ -273,7 +313,7 @@ function handleConfirm() {
       <DialogFooter>
         <Button type="button" variant="secondary" @click="emit('update:show', false)">{{ t('actions.cancel') }}</Button>
         <Button
-          :disabled="isPingingAll || targetIds.length === 0"
+          :disabled="!canConfirm"
           type="button"
           variant="primary"
           @click="handleConfirm"

@@ -8,11 +8,6 @@ vi.mock('@/stores/useToastStore.js', () => ({
   useToastStore: () => ({ showToast: vi.fn() }),
 }));
 
-vi.mock('@/utils/ping.js', async (importOriginal) => ({
-  ...(await importOriginal()),
-  pingNode: vi.fn(),
-}));
-
 vi.mock('@/lib/http.js', async () => {
   const actual = await vi.importActual('@/lib/http.js');
   return {

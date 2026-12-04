@@ -190,6 +190,7 @@ watch(
       void loadStatus();
     }
   },
+  { immediate: true },
 );
 
 watch(includePrerelease, () => {

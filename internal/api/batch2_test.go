@@ -326,20 +326,22 @@ func TestBatch2NativeTcpingInspectAndPageAccessControl(t *testing.T) {
 	if entry["status"] != "ok" || entry["latency"].(float64) < 1 || entry["mode"] != "tcping" {
 		t.Fatalf("unexpected live tcping result: %+v", entry)
 	}
-	// Confirm persisted latency did NOT bump configVersion
+	// Confirm persisted probe did NOT bump configVersion and stored under m["probe"]
 	_, dataRes := doAdminJSON(t, base, http.MethodGet, "/api/data", nil)
 	for _, raw := range dataRes["resources"].([]any) {
 		m := raw.(map[string]any)
 		if m["id"] == nodeID {
-			if m["configVersion"].(float64) != 1 || m["status"] != "ok" {
-				t.Fatalf("expected configVersion=1 & status=ok after tcping persist, got %+v", m)
+			probeObj, _ := m["probe"].(map[string]any)
+			if m["configVersion"].(float64) != 1 || probeObj["status"] != "ok" || probeObj["mode"] != "tcping" {
+				t.Fatalf("expected configVersion=1 & probe.status=ok after tcping persist, got %+v", m)
 			}
 		}
 	}
 
-	// 3. /api/nodes/inspect CDN & Relay classification
+	// 3. /api/nodes/inspect CDN & Relay classification + persistence to node.network
 	code, inspectRes := doAdminJSON(t, base, http.MethodPost, "/api/nodes/inspect", map[string]any{
 		"nodes": []map[string]any{
+			{"id": nodeID, "url": "trojan://pw@8.8.8.8:443#LocalTest"},
 			{"id": "n-cdn", "url": "vless://11111111-1111-1111-1111-111111111111@cdn.example.com:443?type=ws#CDN"},
 			{"id": "n-relay", "url": "trojan://pass@223.5.5.5:443#Relay"},
 		},
@@ -356,6 +358,29 @@ func TestBatch2NativeTcpingInspectAndPageAccessControl(t *testing.T) {
 	}
 	if insp["n-relay"].(map[string]any)["networkType"] != "relay" || insp["n-relay"].(map[string]any)["isRelay"] != true {
 		t.Fatalf("expected CN relay classification, got %+v", insp["n-relay"])
+	}
+
+	// Verify nodeID persisted network without bumping configVersion, and URL change clears probe & network
+	_, dataResAfterInspect := doAdminJSON(t, base, http.MethodGet, "/api/data", nil)
+	for _, raw := range dataResAfterInspect["resources"].([]any) {
+		m := raw.(map[string]any)
+		if m["id"] == nodeID {
+			if m["configVersion"].(float64) != 1 || m["network"] == nil || m["probe"] == nil {
+				t.Fatalf("expected configVersion=1 and persisted probe+network, got %+v", m)
+			}
+		}
+	}
+	code, patchRes := doAdminJSON(t, base, http.MethodPatch, "/api/nodes/"+nodeID, map[string]any{
+		"name":          "LocalTest",
+		"url":           "trojan://pw@1.1.1.1:443#LocalTest",
+		"configVersion": 1,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("PATCH node failed: %d %+v", code, patchRes)
+	}
+	patchedData := patchRes["data"].(map[string]any)
+	if patchedData["probe"] != nil || patchedData["network"] != nil {
+		t.Fatalf("expected URL change to clear probe & network, got probe=%v network=%v", patchedData["probe"], patchedData["network"])
 	}
 
 	// 4. L7 EvaluatePageAccess: custom login path + disguise 302 redirect

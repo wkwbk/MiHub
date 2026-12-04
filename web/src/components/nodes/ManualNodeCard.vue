@@ -3,7 +3,12 @@ import { computed } from 'vue';
 import { Check, CornerDownRight, Info, Pencil, Trash2, Zap } from '@lucide/vue';
 import { extractHostAndPort } from '@/lib/utils.js';
 import { getItemTags } from '@/utils/tags.js';
-import { getManualNodeProtocol, type NodeInspectInfo } from '@/composables/manual-nodes/filters.js';
+import {
+  getEffectiveCountryInfo,
+  getManualNodeProtocol,
+  normalizeIp,
+  type NodeInspectInfo,
+} from '@/composables/manual-nodes/filters.js';
 import { formatInspectCountryDisplay } from '@/composables/manual-nodes/country-display.js';
 import type { PingResult } from '@/composables/useManualNodes.js';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
@@ -49,63 +54,165 @@ const overflowCount = computed(() => Math.max(0, nodeTags.value.length - 2));
 const protocol = computed(() => getManualNodeProtocol(props.node.url));
 const hostAndPort = computed(() => extractHostAndPort(props.node.url));
 
-const countryBadge = computed(() => {
+function formatEndpointSummary(
+  prefix: string,
+  countryCode: string,
+  countryLabel: string,
+  ip: string,
+  asn: string,
+  org: string,
+): string {
+  const regionPart = [countryCode, countryLabel && countryLabel !== countryCode ? countryLabel : '']
+    .filter(Boolean)
+    .join(' ');
+  const detailPart = [ip, asn, org].filter(Boolean).join(' · ');
+  const body = detailPart ? `${regionPart ? `${regionPart} ` : ''}(${detailPart})` : regionPart;
+  return body ? `${prefix}: ${body}` : '';
+}
+
+const entrySummary = computed(() => {
   const info = props.inspectInfo;
-  if (!info) return null;
+  if (!info) return '';
+  const code = String(info.countryCode || '').trim().toUpperCase();
+  const { name } = code ? formatInspectCountryDisplay({ countryCode: code, country: info.country, flag: info.flag }) : { name: '' };
+  const ip = typeof info.ip === 'string' ? info.ip.trim() : '';
   const asn = typeof info.asn === 'string' ? info.asn : '';
   const org = typeof info.org === 'string' ? info.org : '';
-  if (info.isRelay) {
-    return {
-      text: t('manualNodes.badgeRelay'),
-      title: `${info.country || 'CN'} · ${asn} ${org}`.trim(),
-      className: 'border-amber-500/40 bg-amber-500/10 text-amber-500',
-    };
-  }
-  if (info.countryCode) {
-    const { name, text } = formatInspectCountryDisplay(info);
-    return {
-      text,
-      title: `${name || info.countryCode}${asn ? ` · ${asn}` : ''}${org ? ` (${org})` : ''}`,
-      className: 'border-line bg-transparent text-fg-muted',
-    };
-  }
-  return null;
+  return formatEndpointSummary(t('manualNodes.entryLabel'), code, name, ip, asn, org);
+});
+
+const exitSummary = computed(() => {
+  const info = props.inspectInfo;
+  if (!info) return '';
+  const code = String(info.exitCountryCode || '').trim().toUpperCase();
+  const { name } = code
+    ? formatInspectCountryDisplay({ countryCode: code, country: info.exitCountry, flag: info.exitFlag })
+    : { name: '' };
+  const ip = typeof info.exitIp === 'string' ? info.exitIp.trim() : '';
+  const asn = typeof info.exitAsn === 'string' ? info.exitAsn : '';
+  const org = typeof info.exitOrg === 'string' ? info.exitOrg : '';
+  return formatEndpointSummary(t('manualNodes.exitLabel'), code, name, ip, asn, org);
+});
+
+const countryBadge = computed(() => {
+  const info = props.inspectInfo;
+  const eff = getEffectiveCountryInfo(info);
+  if (!eff) return null;
+
+  const { name, text } = formatInspectCountryDisplay(eff);
+  const asn = eff.isExit
+    ? typeof info?.exitAsn === 'string'
+      ? info.exitAsn
+      : ''
+    : typeof info?.asn === 'string'
+      ? info.asn
+      : '';
+  const org = eff.isExit
+    ? typeof info?.exitOrg === 'string'
+      ? info.exitOrg
+      : ''
+    : typeof info?.org === 'string'
+      ? info.org
+      : '';
+  const prefix = eff.isExit ? `${t('manualNodes.exitLabel')}: ` : '';
+  return {
+    code: eff.countryCode,
+    text,
+    title: `${prefix}${name || eff.countryCode}${asn ? ` · ${asn}` : ''}${org ? ` (${org})` : ''}`,
+    className: 'border-line bg-transparent text-fg-muted',
+  };
 });
 
 const networkBadge = computed(() => {
   const info = props.inspectInfo;
-  if (!info || !info.networkType || info.networkType === 'unknown' || info.isRelay) return null;
+  if (!info) return null;
   const cdnProvider = typeof info.cdnProvider === 'string' ? info.cdnProvider : '';
   const asn = typeof info.asn === 'string' ? info.asn : '';
   const org = typeof info.org === 'string' ? info.org : '';
+  const isRelay = Boolean(info.isRelay || info.networkType === 'relay');
+
+  if (isRelay) {
+    const entryCode = String(info.countryCode || '').trim().toUpperCase();
+    const exitCode = String(info.exitCountryCode || '').trim().toUpperCase();
+    const text =
+      entryCode && (!exitCode || entryCode !== exitCode)
+        ? `${entryCode} ${t('manualNodes.badgeRelay')}`
+        : t('manualNodes.badgeRelay');
+    const title = [entrySummary.value, exitSummary.value].filter(Boolean).join(' → ') || text;
+    return {
+      filterType: 'relay',
+      text,
+      title,
+      className: 'border-amber-500/40 bg-amber-500/10 text-amber-500',
+    };
+  }
   if (info.networkType === 'cdn') {
     const provider = cdnProvider && cdnProvider !== 'CDN' ? cdnProvider : '';
+    const baseTitle = provider ? `CDN (${provider})${asn ? ` · ${asn}` : ''}` : 'CDN';
     return {
+      filterType: 'cdn',
       text: provider === 'Cloudflare' ? 'CF CDN' : t('manualNodes.badgeCdn'),
-      title: provider ? `CDN (${provider})${asn ? ` · ${asn}` : ''}` : 'CDN',
+      title: exitSummary.value ? `${baseTitle} → ${exitSummary.value}` : baseTitle,
       className: 'border-sky-500/40 bg-sky-500/10 text-status-info',
     };
   }
   if (info.networkType === 'direct') {
+    const verifiedSuffix = info.relayReason === 'verified_direct' ? ` (${t('manualNodes.routeVerifiedDirect')})` : '';
     return {
+      filterType: 'direct',
       text: t('manualNodes.badgeDirect'),
-      title: `${t('manualNodes.badgeDirect')}${asn ? ` · ${asn}` : ''}${org ? ` (${org})` : ''}`,
+      title: `${t('manualNodes.badgeDirect')}${verifiedSuffix}${asn ? ` · ${asn}` : ''}${org ? ` (${org})` : ''}`,
       className: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-500',
     };
   }
   return null;
 });
 
-const resolvedIpText = computed(() => {
+const ipLine = computed(() => {
   const info = props.inspectInfo;
-  if (!info || !info.ip || !info.isDomain) return '';
-  return info.ip;
+  if (!info) return null;
+  const entryIp = typeof info.ip === 'string' ? info.ip.trim() : '';
+  const exitIp = typeof info.exitIp === 'string' ? info.exitIp.trim() : '';
+  const hostIp = hostAndPort.value.host ? hostAndPort.value.host.trim() : '';
+  const hasDifferentExit = Boolean(exitIp && normalizeIp(exitIp) !== normalizeIp(entryIp || hostIp));
+
+  if (hasDifferentExit) {
+    const text = info.isDomain && entryIp ? `${entryIp} → ${exitIp}` : `→ ${exitIp}`;
+    const title = [entrySummary.value, exitSummary.value].filter(Boolean).join(' → ') || `${t('manualNodes.exitIp')}: ${exitIp}`;
+    return { text, title };
+  }
+  if (info.isDomain && entryIp) {
+    const verifiedSuffix = info.relayReason === 'verified_direct' ? ` (${t('manualNodes.routeVerifiedDirect')})` : '';
+    return {
+      text: entryIp,
+      title: `${t('manualNodes.resolvedIp')}: ${entryIp}${verifiedSuffix}`,
+    };
+  }
+  return null;
 });
+
+function formatTestedAtRelative(testedAt?: string): string {
+  if (!testedAt) return '';
+  const ts = Date.parse(testedAt);
+  if (!Number.isFinite(ts)) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return t('manualNodes.testedJustNow');
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return t('manualNodes.testedMinutesAgo', { count: diffMin });
+  const diffHour = Math.floor(diffMin / 60);
+  if (diffHour < 24) return t('manualNodes.testedHoursAgo', { count: diffHour });
+  const diffDay = Math.floor(diffHour / 24);
+  return t('manualNodes.testedDaysAgo', { count: diffDay });
+}
 
 const pingTooltip = computed(() => {
   const r = props.pingResult;
   if (!r) return '';
+  const timeLabel = formatTestedAtRelative(r.testedAt);
   if (r.mode === 'agent') {
+    if (r.status === 'unsupported') {
+      return [r.message || t('manualNodes.pingAgentUnsupported'), timeLabel].filter(Boolean).join(' · ');
+    }
     const engineLabel =
       r.probeMode === 'tcp-fallback'
         ? '真连接 (TCP降级)'
@@ -118,16 +225,19 @@ const pingTooltip = computed(() => {
         r.country ? `落地 ${r.country}` : '',
         r.exitIp || '',
         r.speedMbps ? `${r.speedMbps} Mbps` : '',
+        timeLabel,
       ]
         .filter(Boolean)
         .join(' · ');
     }
-    return `${engineLabel}: ${r.message || t('manualNodes.connectivityFailed')}`;
+    return [`${engineLabel}: ${r.message || t('manualNodes.connectivityFailed')}`, timeLabel].filter(Boolean).join(' · ');
   }
-  if (r.message) return r.message;
-  const modeLabel = r.mode === 'tcping' ? t('manualNodes.pingModeTcping') : t('manualNodes.pingModeLocal');
-  if (r.status === 'ok') return `${modeLabel}: ${r.latency}ms`;
-  return `${modeLabel}: ${t('manualNodes.connectivityFailed')}`;
+  const baseMsg =
+    r.message ||
+    (r.status === 'ok'
+      ? `${t('manualNodes.pingModeTcping')}: ${r.latency}ms`
+      : `${t('manualNodes.pingModeTcping')}: ${t('manualNodes.connectivityFailed')}`);
+  return [baseMsg, timeLabel].filter(Boolean).join(' · ');
 });
 
 const protocolStyle = computed(() => {
@@ -235,11 +345,7 @@ const {
             class="inline-flex h-5 shrink-0 items-center rounded-md border px-2 text-xs font-medium leading-none transition-colors hover:bg-hover hover:text-fg cursor-pointer"
             data-testid="manual-node-country-badge"
             type="button"
-            @click.stop="
-              inspectInfo?.isRelay
-                ? emit('filter-network', 'relay')
-                : emit('filter-country', inspectInfo?.countryCode || '')
-            "
+            @click.stop="emit('filter-country', countryBadge.code)"
           >
             {{ countryBadge.text }}
           </button>
@@ -251,7 +357,7 @@ const {
             class="inline-flex h-5 shrink-0 items-center rounded-md border px-2 text-xs font-medium leading-none transition-colors hover:opacity-85 cursor-pointer"
             data-testid="manual-node-network-badge"
             type="button"
-            @click.stop="emit('filter-network', inspectInfo?.networkType || '')"
+            @click.stop="emit('filter-network', networkBadge.filterType)"
           >
             {{ networkBadge.text }}
           </button>
@@ -293,11 +399,15 @@ const {
         ></span>
         <span v-if="pingResult.status === 'loading'">{{ t('manualNodes.pinging') }}</span>
         <template v-else-if="pingResult.status === 'ok'">
-          <span v-if="pingResult.country" class="text-fg-subtle">{{ pingResult.country }}</span>
+          <span v-if="pingResult.country && !inspectInfo?.exitCountryCode" class="text-fg-subtle">{{
+            pingResult.country
+          }}</span>
           <span>{{ pingResult.latency }}ms</span>
           <span v-if="pingResult.speedMbps" class="text-sky-500">{{ pingResult.speedMbps }}M</span>
         </template>
-        <span v-else-if="pingResult.status === 'unsupported'">UDP</span>
+        <span v-else-if="pingResult.status === 'unsupported'">{{
+          pingResult.mode === 'agent' ? t('manualNodes.pingUnsupportedCoreShort') : 'UDP'
+        }}</span>
         <span v-else>{{ t('manualNodes.unreachable') }}</span>
       </div>
     </div>
@@ -315,8 +425,8 @@ const {
         <span
           v-if="hostAndPort.host"
           :title="
-            resolvedIpText
-              ? `${hostAndPort.host}:${hostAndPort.port || ''} (${t('manualNodes.resolvedIp')}: ${resolvedIpText})`
+            ipLine
+              ? `${hostAndPort.host}:${hostAndPort.port || ''} (${ipLine.title})`
               : `${hostAndPort.host}:${hostAndPort.port || ''}`
           "
           class="block truncate font-mono text-xs text-fg-subtle"
@@ -325,13 +435,13 @@ const {
         </span>
         <span v-else class="text-xs font-mono text-fg-subtle">-</span>
         <span
-          v-if="resolvedIpText"
-          :title="`${t('manualNodes.resolvedIp')}: ${resolvedIpText}`"
+          v-if="ipLine"
+          :title="ipLine.title"
           class="mt-0.5 flex items-center gap-1 font-mono text-xs text-fg-subtle/80"
           data-testid="manual-node-resolved-ip"
         >
           <CornerDownRight aria-hidden="true" class="h-3 w-3 shrink-0 text-fg-subtle/60" />
-          <span class="truncate">{{ resolvedIpText }}</span>
+          <span class="truncate">{{ ipLine.text }}</span>
         </span>
       </div>
 

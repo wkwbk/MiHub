@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue';
+import { computed, defineAsyncComponent, nextTick, ref } from 'vue';
 import type { ManualNodeItem } from '@/core/types.js';
+import { useToastStore } from '@/stores/useToastStore.js';
 import BulkOperations from '@/components/nodes/ManualNodePanel/BulkOperations.vue';
 import NodeActions from '@/components/nodes/ManualNodePanel/NodeActions.vue';
 import NodeTable from '@/components/nodes/ManualNodePanel/NodeTable.vue';
@@ -8,6 +9,8 @@ import NodeDetailModal from '@/components/modals/NodeDetailModal.vue';
 import ManualNodeExportModal from '@/components/modals/ManualNodeExportModal.vue';
 import ManualNodeBatchRenameModal from '@/components/modals/ManualNodeBatchRenameModal.vue';
 import ManualNodePingModal from '@/components/modals/ManualNodePingModal.vue';
+
+const CoreManagerModal = defineAsyncComponent(() => import('@/components/agents/modals/CoreManagerModal.vue'));
 import { DEFAULT_LIST_PAGE_SIZE } from '@/constants/pagination.js';
 import { useManualNodeSearchPagination } from '@/composables/manual-nodes/useManualNodeSearchPagination.js';
 import { collectNodeAttributeOptions, type NodeInspectMap } from '@/composables/manual-nodes/filters.js';
@@ -39,6 +42,8 @@ const props = withDefaults(
     isInspectingNodes?: boolean;
     pingMode?: string;
     agentProbeMode?: AgentProbeMode;
+    availableProbeCores?: string[] | null;
+    isLoadingProbeCores?: boolean;
     attrFilters?: NodeAttrFilters;
     compactGrid?: boolean;
   }>(),
@@ -59,6 +64,8 @@ const props = withDefaults(
     isInspectingNodes: false,
     pingMode: 'local',
     agentProbeMode: 'geo',
+    availableProbeCores: null,
+    isLoadingProbeCores: false,
     attrFilters: () => ({ protocol: '', country: '', network: '' }),
     compactGrid: false,
   },
@@ -91,6 +98,7 @@ const emit = defineEmits<{
   'inspect-all': [];
   'update:pingMode': [mode: string];
   'update:agentProbeMode': [mode: AgentProbeMode];
+  'refresh-probe-cores': [];
   'sort-by-latency': [];
   'manage-tags': [];
 }>();
@@ -201,6 +209,28 @@ const exportInitialScope = ref<NodeExportScope>('all');
 const showBatchRenameModal = ref(false);
 const renameInitialScope = ref<NodeExportScope>('all');
 const showPingModal = ref(false);
+const showCoreManagerModal = ref(false);
+const reopenPingModalAfterCoreManager = ref(false);
+
+const handleOpenCoreManager = () => {
+  reopenPingModalAfterCoreManager.value = true;
+  showPingModal.value = false;
+  showCoreManagerModal.value = true;
+};
+
+const handleCoreManagerVisibility = (open: boolean) => {
+  showCoreManagerModal.value = open;
+  if (!open && reopenPingModalAfterCoreManager.value) {
+    reopenPingModalAfterCoreManager.value = false;
+    emit('refresh-probe-cores');
+    showPingModal.value = true;
+  }
+};
+
+const handleCoreManagerFlash = (message: string, isError = false) => {
+  const { showToast } = useToastStore();
+  showToast(message, isError ? 'error' : 'success');
+};
 
 const hasActiveFilters = computed(() =>
   Boolean(
@@ -355,15 +385,27 @@ const handleBatchRenameConfirm = (updates: NodeRenameUpdate[]) => {
     <ManualNodePingModal
       v-model:show="showPingModal"
       :agent-probe-mode="agentProbeMode"
+      :available-probe-cores="availableProbeCores"
       :filtered-nodes="filteredNodes"
       :has-active-filters="hasActiveFilters"
+      :is-loading-probe-cores="isLoadingProbeCores"
       :is-pinging-all="isPingingAll"
       :manual-nodes="manualNodes"
       :ping-mode="pingMode"
       :selected-node-ids="selectedNodeIds"
       @update:ping-mode="emit('update:pingMode', $event)"
       @update:agent-probe-mode="emit('update:agentProbeMode', $event)"
+      @refresh-probe-cores="emit('refresh-probe-cores')"
+      @open-core-manager="handleOpenCoreManager"
       @confirm="(ids) => emit('ping-all', ids)"
+    />
+
+    <CoreManagerModal
+      v-if="showCoreManagerModal"
+      :show="showCoreManagerModal"
+      @update:show="handleCoreManagerVisibility"
+      @changed="emit('refresh-probe-cores')"
+      @flash="handleCoreManagerFlash"
     />
   </div>
 </template>

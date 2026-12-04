@@ -6,15 +6,77 @@ import { formatInspectCountryDisplay } from '@/composables/manual-nodes/country-
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { getItemTags, matchesTagFilter } from '@/utils/tags.js';
 
+export type NodeNetworkType = 'direct' | 'cdn' | 'relay' | 'unknown';
+export type NodeRelayReason =
+  | 'cn_entry'
+  | 'country_mismatch'
+  | 'asn_mismatch'
+  | 'subnet_mismatch'
+  | 'verified_direct';
+
+export interface EffectiveCountryInfo {
+  countryCode: string;
+  country?: string;
+  flag?: string;
+  isExit: boolean;
+}
+
+export function normalizeCountryCode(code?: string): string {
+  if (typeof code !== 'string') return '';
+  return code.trim().toUpperCase();
+}
+
+export function normalizeIp(ip?: string): string {
+  if (typeof ip !== 'string') return '';
+  return ip.trim().replace(/^\[|\]$/g, '').toLowerCase();
+}
+
+export function getEffectiveCountryInfo(info: NodeInspectInfo | null | undefined): EffectiveCountryInfo | null {
+  if (!info) return null;
+  const exitCode = normalizeCountryCode(typeof info.exitCountryCode === 'string' ? info.exitCountryCode : '');
+  if (exitCode) {
+    return {
+      countryCode: exitCode,
+      ...(typeof info.exitCountry === 'string' && info.exitCountry ? { country: info.exitCountry } : {}),
+      ...(typeof info.exitFlag === 'string' && info.exitFlag ? { flag: info.exitFlag } : {}),
+      isExit: true,
+    };
+  }
+  const entryCode = normalizeCountryCode(typeof info.countryCode === 'string' ? info.countryCode : '');
+  if (entryCode && !info.isRelay) {
+    return {
+      countryCode: entryCode,
+      ...(typeof info.country === 'string' && info.country ? { country: info.country } : {}),
+      ...(typeof info.flag === 'string' && info.flag ? { flag: info.flag } : {}),
+      isExit: false,
+    };
+  }
+  return null;
+}
+
 export interface NodeInspectInfo {
   id?: string;
   __url?: string;
   ip?: string;
+  isDomain?: boolean;
   country?: string;
   countryCode?: string;
   flag?: string;
-  networkType?: string;
+  asn?: string;
+  org?: string;
+  cdnProvider?: string;
+  exitIp?: string;
+  exitCountryCode?: string;
+  exitCountry?: string;
+  exitFlag?: string;
+  exitAsn?: string;
+  exitOrg?: string;
+  exitProbedAt?: string | number;
+  networkType?: NodeNetworkType | string;
   isRelay?: boolean;
+  relayReason?: NodeRelayReason | string;
+  effectiveCountryCode?: string;
+  updatedAt?: string;
   [key: string]: unknown;
 }
 
@@ -102,7 +164,8 @@ export function matchesNodeAttributeFilters(
     const info = node?.id ? inspectMap?.[node.id] : undefined;
     if (!info) return false;
     if (countryFilter) {
-      if (info.isRelay || String(info.countryCode || '').toUpperCase() !== countryFilter) {
+      const effectiveCountry = getEffectiveCountryInfo(info);
+      if (!effectiveCountry || effectiveCountry.countryCode !== countryFilter) {
         return false;
       }
     }
@@ -135,13 +198,14 @@ export function collectNodeAttributeOptions(
     const info = node?.id ? inspectMap?.[node.id] : undefined;
     if (!info) continue;
 
-    if (!info.isRelay && info.countryCode) {
-      const code = String(info.countryCode).toUpperCase();
+    const effectiveCountry = getEffectiveCountryInfo(info);
+    if (effectiveCountry?.countryCode) {
+      const code = effectiveCountry.countryCode;
       const existing = countryCounts.get(code);
       if (existing) {
         existing.count += 1;
       } else {
-        const { text } = formatInspectCountryDisplay(info);
+        const { text } = formatInspectCountryDisplay(effectiveCountry);
         countryCounts.set(code, {
           value: code,
           label: text,
@@ -222,6 +286,11 @@ export function filterManualNodes<T extends FilterableManualNode = StoreResource
       if (info.ip && String(info.ip).toLowerCase().includes(searchQuery)) return true;
       if (info.country && String(info.country).toLowerCase().includes(searchQuery)) return true;
       if (info.countryCode && String(info.countryCode).toLowerCase() === searchQuery) return true;
+      if (info.exitIp && String(info.exitIp).toLowerCase().includes(searchQuery)) return true;
+      if (info.exitCountry && String(info.exitCountry).toLowerCase().includes(searchQuery)) return true;
+      if (info.exitCountryCode && String(info.exitCountryCode).toLowerCase() === searchQuery) return true;
+      if (info.exitAsn && String(info.exitAsn).toLowerCase().includes(searchQuery)) return true;
+      if (info.exitOrg && String(info.exitOrg).toLowerCase().includes(searchQuery)) return true;
     }
 
     const { server: serverHost, port: serverPort } = extractManualNodeServerHostPort(node.url || undefined);

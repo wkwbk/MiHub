@@ -82,16 +82,24 @@ func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Op
 		for i, t := range targets {
 			parsed, err := ParseProxyURI(t.URL)
 			if err != nil {
+				if isUDPOnlyProxyURI(t.URL) {
+					results[i] = unsupportedProbeResult(t, nil, "UDP 协议不支持 TCP 降级探测")
+					continue
+				}
 				fallbackIndices = append(fallbackIndices, i)
 				continue
 			}
 			chosen, ok := selectEngineForProxy(parsed, opts.Engine, cores)
 			if !ok {
-				fallbackIndices = append(fallbackIndices, i)
+				results[i] = unsupportedProbeResult(t, parsed, missingCoreErrorMessage(parsed, opts.Engine, cores))
 				continue
 			}
 			port, err := allocateFreePort()
 			if err != nil {
+				if isUDPOnlyScheme(parsed.Scheme) {
+					results[i] = unsupportedProbeResult(t, parsed, err.Error())
+					continue
+				}
 				fallbackIndices = append(fallbackIndices, i)
 				continue
 			}
@@ -108,7 +116,11 @@ func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Op
 			}
 		}
 	} else {
-		for i := range targets {
+		for i, t := range targets {
+			if isUDPOnlyProxyURI(t.URL) {
+				results[i] = unsupportedProbeResult(t, nil, "UDP 协议需要安装 sing-box / xray 内核，不支持 TCP 降级探测")
+				continue
+			}
 			fallbackIndices = append(fallbackIndices, i)
 		}
 	}
@@ -122,8 +134,37 @@ func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Op
 		go func() {
 			defer batchWG.Done()
 			if err := runCoreBatch(ctx, core, items, mode, testURL, downloadURL, opts.Timeout, results); err != nil {
+				if core.Engine == EngineXray {
+					hy2Items := make([]coreProbeItem, 0)
+					otherItems := make([]coreProbeItem, 0, len(items))
+					for _, it := range items {
+						if it.Parsed != nil && it.Parsed.Scheme == "hysteria2" {
+							hy2Items = append(hy2Items, it)
+						} else {
+							otherItems = append(otherItems, it)
+						}
+					}
+					if len(hy2Items) > 0 {
+						for _, it := range hy2Items {
+							results[it.Index] = unsupportedProbeResult(it.Target, it.Parsed, "当前 Xray 版本不支持 Hysteria2，请升级 Xray 或安装 sing-box 内核")
+						}
+						if len(otherItems) == 0 {
+							return
+						}
+						if retryErr := runCoreBatch(ctx, core, otherItems, mode, testURL, downloadURL, opts.Timeout, results); retryErr == nil {
+							return
+						} else {
+							err = retryErr
+						}
+						items = otherItems
+					}
+				}
 				fallbackMu.Lock()
 				for _, it := range items {
+					if it.Parsed != nil && isUDPOnlyScheme(it.Parsed.Scheme) {
+						results[it.Index] = unsupportedProbeResult(it.Target, it.Parsed, err.Error())
+						continue
+					}
 					fallbackIndices = append(fallbackIndices, it.Index)
 				}
 				fallbackMu.Unlock()
@@ -156,6 +197,121 @@ func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Op
 	return results
 }
 
+func isUDPOnlyScheme(scheme string) bool {
+	switch strings.ToLower(strings.TrimSpace(scheme)) {
+	case "hysteria", "hysteria2", "hy2", "tuic", "wireguard", "wg", "juicity":
+		return true
+	default:
+		return false
+	}
+}
+
+func isUDPOnlyProxyURI(raw string) bool {
+	trimmed := strings.TrimSpace(raw)
+	idx := strings.Index(trimmed, "://")
+	if idx <= 0 {
+		return false
+	}
+	return isUDPOnlyScheme(trimmed[:idx])
+}
+
+func engineSupportsProxy(engine string, p *ParsedProxy) bool {
+	if p == nil {
+		return false
+	}
+	netType := strings.ToLower(strings.TrimSpace(p.Network))
+	switch engine {
+	case EngineSingBox:
+		if netType == "xhttp" || netType == "splithttp" || netType == "kcp" || strings.TrimSpace(p.ECH) != "" {
+			return false
+		}
+		return true
+	case EngineXray:
+		switch p.Scheme {
+		case "tuic", "anytls":
+			return false
+		default:
+			return true
+		}
+	default:
+		return false
+	}
+}
+
+func requiredCoreLabel(p *ParsedProxy) string {
+	if p == nil {
+		return "sing-box / xray"
+	}
+	netType := strings.ToLower(strings.TrimSpace(p.Network))
+	if netType == "xhttp" || netType == "splithttp" || netType == "kcp" || strings.TrimSpace(p.ECH) != "" {
+		return EngineXray
+	}
+	switch p.Scheme {
+	case "tuic", "anytls":
+		return EngineSingBox
+	default:
+		return "sing-box / xray"
+	}
+}
+
+func formatProxyFeatureLabel(p *ParsedProxy) string {
+	if p == nil {
+		return "UNKNOWN"
+	}
+	scheme := strings.ToUpper(strings.TrimSpace(p.Scheme))
+	netType := strings.ToLower(strings.TrimSpace(p.Network))
+	if netType == "xhttp" || netType == "splithttp" {
+		return fmt.Sprintf("%s (XHTTP)", scheme)
+	}
+	if netType == "kcp" {
+		return fmt.Sprintf("%s (KCP)", scheme)
+	}
+	if strings.TrimSpace(p.ECH) != "" {
+		return fmt.Sprintf("%s (ECH)", scheme)
+	}
+	return scheme
+}
+
+func missingCoreErrorMessage(p *ParsedProxy, requestedEngine string, cores map[string]CoreInfo) string {
+	req := strings.ToLower(strings.TrimSpace(requestedEngine))
+	if req == "singbox" {
+		req = EngineSingBox
+	} else if req == "xray-core" {
+		req = EngineXray
+	}
+	if req == EngineSingBox || req == EngineXray {
+		if _, installed := cores[req]; !installed {
+			return fmt.Sprintf("未安装指定内核 %s", req)
+		}
+		return fmt.Sprintf("内核 %s 不支持 %s，请切换为 %s 内核", req, formatProxyFeatureLabel(p), requiredCoreLabel(p))
+	}
+	return fmt.Sprintf("协议 %s 需要 %s 内核", formatProxyFeatureLabel(p), requiredCoreLabel(p))
+}
+
+func unsupportedProbeResult(t protocol.ProbeTarget, parsed *ParsedProxy, errMsg string) protocol.ProbeResult {
+	res := protocol.ProbeResult{
+		ID:        t.ID,
+		Name:      t.Name,
+		URL:       t.URL,
+		OK:        false,
+		Mode:      "unsupported",
+		ProbeMode: "unsupported",
+		Error:     errMsg,
+	}
+	if parsed != nil {
+		res.Name = firstNonEmpty(t.Name, parsed.Name)
+		res.Host = parsed.Server
+		res.Port = parsed.Port
+		return res
+	}
+	if h, p, rem, err := extractEndpoint(t.URL); err == nil {
+		res.Name = firstNonEmpty(t.Name, rem)
+		res.Host = h
+		res.Port = p
+	}
+	return res
+}
+
 func selectEngineForProxy(p *ParsedProxy, requestedEngine string, cores map[string]CoreInfo) (CoreInfo, bool) {
 	if p == nil || len(cores) == 0 {
 		return CoreInfo{}, false
@@ -163,29 +319,29 @@ func selectEngineForProxy(p *ParsedProxy, requestedEngine string, cores map[stri
 	req := strings.ToLower(strings.TrimSpace(requestedEngine))
 	if req == EngineSingBox || req == "singbox" {
 		c, ok := cores[EngineSingBox]
-		return c, ok
+		return c, ok && engineSupportsProxy(EngineSingBox, p)
 	}
 	if req == EngineXray || req == "xray-core" {
 		c, ok := cores[EngineXray]
-		return c, ok
+		return c, ok && engineSupportsProxy(EngineXray, p)
 	}
 
 	// Auto routing by protocol/transport/TLS feature support.
 	netType := strings.ToLower(strings.TrimSpace(p.Network))
 	if netType == "xhttp" || netType == "splithttp" || netType == "kcp" || strings.TrimSpace(p.ECH) != "" {
 		c, ok := cores[EngineXray]
-		return c, ok
+		return c, ok && engineSupportsProxy(EngineXray, p)
 	}
 	switch p.Scheme {
-	case "hysteria2", "tuic", "anytls":
+	case "tuic", "anytls":
 		c, ok := cores[EngineSingBox]
-		return c, ok
+		return c, ok && engineSupportsProxy(EngineSingBox, p)
 	default:
-		if c, ok := cores[EngineSingBox]; ok {
+		if c, ok := cores[EngineSingBox]; ok && engineSupportsProxy(EngineSingBox, p) {
 			return c, true
 		}
 		c, ok := cores[EngineXray]
-		return c, ok
+		return c, ok && engineSupportsProxy(EngineXray, p)
 	}
 }
 
@@ -385,33 +541,61 @@ func fetchExitGeo(ctx context.Context, client *http.Client, res *protocol.ProbeR
 		if resp.StatusCode != 200 || len(body) == 0 {
 			continue
 		}
-		var data map[string]any
-		if err := json.Unmarshal(body, &data); err != nil {
-			continue
-		}
-		if ip, ok := data["ip"].(string); ok && ip != "" {
-			res.ExitIP = ip
-		}
-		if cc, ok := data["country_code"].(string); ok && cc != "" {
-			res.Country = cc
-		} else if cc, ok := data["country"].(string); ok && cc != "" {
-			res.Country = cc
-		}
-		if asnNum, ok := data["asn"].(float64); ok && asnNum > 0 {
-			res.ASN = fmt.Sprintf("AS%d", int(asnNum))
-		}
-		if org, ok := data["asn_organization"].(string); ok && org != "" {
-			res.Org = org
-		} else if org, ok := data["org"].(string); ok && org != "" {
-			res.Org = org
-			if res.ASN == "" && strings.HasPrefix(org, "AS") {
-				res.ASN = strings.Fields(org)[0]
-			}
-		}
-		if res.ExitIP != "" {
+		if parseExitGeoPayload(body, res) && res.ExitIP != "" {
 			return
 		}
 	}
+}
+
+func parseExitGeoPayload(body []byte, res *protocol.ProbeResult) bool {
+	if res == nil || len(body) == 0 {
+		return false
+	}
+	var data map[string]any
+	if err := json.Unmarshal(body, &data); err != nil {
+		return false
+	}
+	if ip, ok := data["ip"].(string); ok {
+		if trimmed := strings.TrimSpace(ip); trimmed != "" {
+			res.ExitIP = trimmed
+		}
+	}
+	if cc, ok := data["country_code"].(string); ok && strings.TrimSpace(cc) != "" {
+		res.Country = strings.ToUpper(strings.TrimSpace(cc))
+	} else if cc, ok := data["country"].(string); ok && strings.TrimSpace(cc) != "" {
+		res.Country = strings.ToUpper(strings.TrimSpace(cc))
+	}
+	if asnNum, ok := data["asn"].(float64); ok && asnNum > 0 {
+		res.ASN = fmt.Sprintf("AS%d", int(asnNum))
+	} else if asnStr, ok := data["asn"].(string); ok {
+		if trimmed := strings.ToUpper(strings.TrimSpace(asnStr)); trimmed != "" {
+			if strings.HasPrefix(trimmed, "AS") {
+				res.ASN = trimmed
+			} else {
+				res.ASN = "AS" + trimmed
+			}
+		}
+	}
+	if org, ok := data["asn_organization"].(string); ok && strings.TrimSpace(org) != "" {
+		res.Org = strings.TrimSpace(org)
+	} else if org, ok := data["org"].(string); ok && strings.TrimSpace(org) != "" {
+		trimmedOrg := strings.TrimSpace(org)
+		fields := strings.Fields(trimmedOrg)
+		if len(fields) > 0 && strings.HasPrefix(strings.ToUpper(fields[0]), "AS") {
+			if res.ASN == "" {
+				res.ASN = strings.ToUpper(fields[0])
+			}
+			stripped := strings.TrimSpace(strings.TrimPrefix(trimmedOrg, fields[0]))
+			if stripped != "" {
+				res.Org = stripped
+			} else {
+				res.Org = trimmedOrg
+			}
+		} else {
+			res.Org = trimmedOrg
+		}
+	}
+	return res.ExitIP != ""
 }
 
 func probeFallbackOne(ctx context.Context, t protocol.ProbeTarget, timeout time.Duration, allowPrivate bool) protocol.ProbeResult {

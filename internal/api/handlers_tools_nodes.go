@@ -633,22 +633,35 @@ func (rt *Router) handleNodesTcping(w http.ResponseWriter, r *http.Request) {
 	}
 
 	results := rt.probe.Tcping(r.Context(), tasks, timeoutMs)
+	testedAt := nowISO()
+	for _, res := range results {
+		res["testedAt"] = testedAt
+	}
 
+	shouldPersist := true
+	if rawPersist, exists := body["persist"]; exists {
+		shouldPersist = toBoolFlag(rawPersist)
+	}
 	persistedCount := 0
-	if toBoolFlag(body["persist"]) && rt.data != nil {
-		now := nowISO()
-		updates := make([]repo.NodeLatencyUpdate, 0, len(results))
+	if shouldPersist && rt.data != nil {
+		patches := make([]repo.NodeRuntimePatch, 0, len(results))
 		for id, res := range results {
-			updates = append(updates, repo.NodeLatencyUpdate{
-				ID:           id,
-				Latency:      res["latency"],
-				Status:       strVal(res, "status"),
-				LatencyMode:  "tcping",
-				LastTestedAt: now,
+			probeMap := map[string]any{
+				"status":   strVal(res, "status"),
+				"latency":  res["latency"],
+				"mode":     "tcping",
+				"testedAt": testedAt,
+			}
+			if msg := strVal(res, "message"); msg != "" {
+				probeMap["message"] = msg
+			}
+			patches = append(patches, repo.NodeRuntimePatch{
+				ID:    id,
+				Probe: probeMap,
 			})
 		}
-		if rt.data.BatchUpdateNodeLatency(r.Context(), updates) == nil {
-			persistedCount = len(updates)
+		if rt.data.BatchUpdateNodeRuntime(r.Context(), patches) == nil {
+			persistedCount = len(patches)
 		}
 	}
 
@@ -656,11 +669,12 @@ func (rt *Router) handleNodesTcping(w http.ResponseWriter, r *http.Request) {
 		"success":        true,
 		"results":        results,
 		"count":          len(results),
+		"testedAt":       testedAt,
 		"persistedCount": persistedCount,
 	})
 }
 
-// Handle POST /api/nodes/inspect: max 200 nodes, DoH DNS (6h cache) + ip-api batch (24h cache) + CDN/Relay/Direct classification.
+// Handle POST /api/nodes/inspect: max 200 nodes, DoH DNS (6h cache) + ip-api batch (24h cache) + CDN/Relay/Direct classification + SQLite persistence.
 func (rt *Router) handleNodesInspect(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
@@ -680,8 +694,13 @@ func (rt *Router) handleNodesInspect(w http.ResponseWriter, r *http.Request) {
 		rawNodes = rawNodes[:200]
 	}
 	forceRefresh := toBoolFlag(body["forceRefresh"])
+	shouldPersist := true
+	if rawPersist, exists := body["persist"]; exists {
+		shouldPersist = toBoolFlag(rawPersist)
+	}
 
 	inputs := make([]inspectNodeInput, 0, len(rawNodes))
+	nodeIDs := make([]string, 0, len(rawNodes))
 	for _, el := range rawNodes {
 		m, ok := el.(map[string]any)
 		if !ok {
@@ -693,9 +712,36 @@ func (rt *Router) handleNodesInspect(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		inputs = append(inputs, inspectNodeInput{ID: id, URL: rawURL})
+		nodeIDs = append(nodeIDs, id)
 	}
 
-	results := rt.probe.InspectNodes(r.Context(), inputs, forceRefresh)
+	var existingNodes map[string]map[string]any
+	if rt.data != nil && len(nodeIDs) > 0 {
+		existingNodes, _ = rt.data.GetNodesByIDs(r.Context(), nodeIDs)
+	}
+
+	rawResults := rt.probe.InspectNodes(r.Context(), inputs, forceRefresh)
+	now := nowISO()
+	results := make(map[string]map[string]any, len(rawResults))
+	patches := make([]repo.NodeRuntimePatch, 0, len(rawResults))
+	for id, fresh := range rawResults {
+		var prevNet map[string]any
+		if nodeMap := existingNodes[id]; nodeMap != nil {
+			prevNet, _ = nodeMap["network"].(map[string]any)
+		}
+		merged := mergeEntryNetworkWithExisting(fresh, prevNet, now)
+		merged["id"] = id
+		results[id] = merged
+		if shouldPersist && existingNodes[id] != nil {
+			patches = append(patches, repo.NodeRuntimePatch{
+				ID:      id,
+				Network: cloneNetworkForStorage(merged),
+			})
+		}
+	}
+	if shouldPersist && rt.data != nil && len(patches) > 0 {
+		_ = rt.data.BatchUpdateNodeRuntime(r.Context(), patches)
+	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,

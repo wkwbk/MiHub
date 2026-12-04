@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { computed, ref, type Ref } from 'vue';
 import { isRemoteSubscriptionItem } from '@/core/utils/url-validators.js';
+import type { NodeNetworkRuntime, NodeProbeRuntime } from '@/core/types.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { api } from '@/lib/http.js';
@@ -149,10 +150,8 @@ const RESOURCE_NON_PATCH_KEYS = [
   'detectedName',
   'lastError',
   'lastUpdate',
-  'latency',
-  'status',
-  'latencyMode',
-  'lastTestedAt',
+  'probe',
+  'network',
 ] as const;
 
 const PROFILE_NON_PATCH_KEYS = [...COMMON_NON_PATCH_KEYS] as const;
@@ -1078,6 +1077,29 @@ export const useDataStore = defineStore('data', () => {
   const pruneInvalidReferences = (): void =>
     applyProfilePrune(pruneInvalidProfileReferences(profiles.value, subscriptions.value));
 
+  const patchNodesRuntime = (
+    patches: Record<string, { probe?: NodeProbeRuntime | null; network?: NodeNetworkRuntime | null }>,
+  ): void => {
+    if (!patches || typeof patches !== 'object') return;
+    const keys = Object.keys(patches);
+    if (keys.length === 0) return;
+
+    let changed = false;
+    const nextList = subscriptions.value.map((item) => {
+      const patch = patches[item.id];
+      if (!patch) return item;
+      changed = true;
+      return {
+        ...item,
+        ...(patch.probe !== undefined ? { probe: patch.probe } : {}),
+        ...(patch.network !== undefined ? { network: patch.network } : {}),
+      };
+    });
+    if (changed) {
+      subscriptions.value = nextList;
+    }
+  };
+
   return {
     subscriptions,
     profiles,
@@ -1125,6 +1147,7 @@ export const useDataStore = defineStore('data', () => {
     batchUpdateNodeTagsRecord: nodeActions.batchUpdateTags,
     batchRenameNodesRecord,
     reorderNodesRecord: nodeActions.reorder,
+    patchNodesRuntime,
 
     createProfile: profileActions.create,
     updateProfileRecord: profileActions.updateRecord,
