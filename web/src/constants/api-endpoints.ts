@@ -87,6 +87,11 @@ export const API_ENDPOINTS = {
   SYSTEM_TLS_TEST: '/api/system/tls/test',
   SYSTEM_TLS_RELOAD: '/api/system/tls/reload',
   SYSTEM_RESTART: '/api/system/restart',
+  SYSTEM_LOGS: '/api/system/logs',
+  SYSTEM_LOGS_STREAM: '/api/system/logs/stream',
+  SYSTEM_LOGS_LEVEL: '/api/system/logs/level',
+  SYSTEM_LOGS_DOWNLOAD: '/api/system/logs/download',
+  SYSTEM_ERROR_REPORTS: '/api/system/error_reports',
 
   // 公开页与管理资源
   PUBLIC_CONFIG: '/api/public_config',

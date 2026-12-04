@@ -30,6 +30,10 @@ services:
       # MIHUB_DISABLE_TLS: "false"
       # 可选：覆盖自动生成的 Worker 接入密钥
       # MIHUB_WORKER_TOKEN: ""
+      # 可选：日志级别 (debug/info/warn/error)、格式 (text/json)、是否记录所有 2xx/3xx HTTP 请求
+      # MIHUB_LOG_LEVEL: "info"
+      # MIHUB_LOG_FORMAT: "text"
+      # MIHUB_LOG_HTTP_ALL: "false"
 
   # 可选前置 Caddy 自动 HTTPS 反向代理：在当前目录使用 `docker compose --profile caddy up -d` 启动
   caddy:

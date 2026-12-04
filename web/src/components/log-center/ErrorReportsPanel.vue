@@ -1,0 +1,206 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue';
+import { Check, ChevronDown, Copy, Loader2, RefreshCw, Search, Trash2 } from '@lucide/vue';
+import { confirmAction } from '@/composables/useConfirm.js';
+import { useI18n } from '@/i18n/index.js';
+import { clearErrorReports, fetchErrorReports, type FrontendErrorReport } from '@/lib/system-logs-api.js';
+import { useToastStore } from '@/stores/useToastStore.js';
+import { copyTextToClipboard } from '@/utils/clipboard.js';
+import { extractErrorMessage } from '@/utils/error-handler.js';
+import { Button } from '@/components/ui/button/index.js';
+import { Input } from '@/components/ui/input/index.js';
+
+const { t, locale } = useI18n();
+const { showToast } = useToastStore();
+
+const reports = ref<FrontendErrorReport[]>([]);
+const loading = ref(false);
+const clearing = ref(false);
+const searchQuery = ref('');
+const expandedId = ref<string | null>(null);
+const copiedId = ref<string | null>(null);
+
+const filteredReports = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase();
+  if (!q) return reports.value;
+  return reports.value.filter((item) => {
+    const text = [item.message, item.context, item.url, item.ip, item.stack]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    return text.includes(q);
+  });
+});
+
+function formatTime(report: FrontendErrorReport): string {
+  const raw = report.receivedAt || report.timestamp;
+  if (!raw) return '-';
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return String(raw);
+  return d.toLocaleString(locale.value, { hour12: false });
+}
+
+async function loadReports(): Promise<void> {
+  loading.value = true;
+  try {
+    reports.value = await fetchErrorReports();
+  } catch (err) {
+    showToast(
+      t('logsCenter.errors.loadFailed', { message: extractErrorMessage(err, 'error') }),
+      'error',
+    );
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function handleClear(): Promise<void> {
+  if (clearing.value || reports.value.length === 0) return;
+  const confirmed = await confirmAction({
+    title: t('logsCenter.errors.clearConfirmTitle'),
+    message: t('logsCenter.errors.clearConfirmBody'),
+    variant: 'danger',
+  });
+  if (!confirmed) return;
+
+  clearing.value = true;
+  try {
+    await clearErrorReports();
+    reports.value = [];
+    showToast(t('logsCenter.errors.cleared'), 'success');
+  } catch (err) {
+    showToast(
+      t('logsCenter.errors.loadFailed', { message: extractErrorMessage(err, 'error') }),
+      'error',
+    );
+  } finally {
+    clearing.value = false;
+  }
+}
+
+async function copyReport(report: FrontendErrorReport): Promise<void> {
+  const ok = await copyTextToClipboard(JSON.stringify(report, null, 2));
+  if (ok) {
+    copiedId.value = report.id;
+    showToast(t('logsCenter.errors.copied'), 'success');
+    setTimeout(() => {
+      if (copiedId.value === report.id) copiedId.value = null;
+    }, 1500);
+  }
+}
+
+onMounted(() => {
+  void loadReports();
+});
+</script>
+
+<template>
+  <div class="space-y-3">
+    <div class="rounded-md border border-line bg-surface p-3.5 space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <p class="text-xs text-fg-muted">{{ t('logsCenter.errors.hint') }}</p>
+        <div class="flex items-center gap-2 shrink-0">
+          <Button
+            :disabled="loading"
+            data-testid="error-reports-refresh-btn"
+            size="sm"
+            type="button"
+            variant="secondary"
+            @click="loadReports"
+          >
+            <RefreshCw :class="{ 'animate-spin': loading }" class="h-3.5 w-3.5" />
+            <span>{{ t('logsCenter.errors.refresh') }}</span>
+          </Button>
+          <Button
+            :disabled="clearing || reports.length === 0"
+            data-testid="error-reports-clear-btn"
+            size="sm"
+            type="button"
+            variant="danger"
+            @click="handleClear"
+          >
+            <Trash2 class="h-3.5 w-3.5" />
+            <span>{{ t('logsCenter.errors.clearAll') }}</span>
+          </Button>
+        </div>
+      </div>
+
+      <div class="relative">
+        <Search class="h-3.5 w-3.5 text-fg-subtle absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <Input
+          v-model="searchQuery"
+          :placeholder="t('logsCenter.errors.searchPlaceholder')"
+          class="h-8 pl-8 text-xs"
+        />
+      </div>
+    </div>
+
+    <div class="rounded-md border border-line bg-surface overflow-hidden">
+      <div v-if="loading && reports.length === 0" class="p-10 text-center text-xs text-fg-muted">
+        <Loader2 class="h-5 w-5 animate-spin mx-auto mb-2" />
+        <p>{{ t('logsCenter.errors.loading') }}</p>
+      </div>
+      <div v-else-if="filteredReports.length === 0" class="p-10 text-center text-xs text-fg-subtle">
+        {{ t('logsCenter.errors.empty') }}
+      </div>
+      <div v-else class="divide-y divide-line-subtle max-h-[65vh] overflow-y-auto">
+        <div
+          v-for="report in filteredReports"
+          :key="report.id"
+          class="px-3.5 py-2.5 hover:bg-hover/60 transition-colors cursor-pointer"
+          data-testid="error-report-row"
+          @click="expandedId = expandedId === report.id ? null : report.id"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex flex-wrap items-center gap-2 min-w-0">
+              <span class="rounded border border-status-danger-border bg-status-danger-bg px-1.5 py-0.2 text-[10px] font-semibold text-status-danger">
+                ERR
+              </span>
+              <span v-if="report.context" class="rounded border border-line bg-inset px-1.5 py-0.2 font-mono text-[11px] text-fg-muted">
+                {{ report.context }}
+              </span>
+              <span class="font-medium text-fg break-all">{{ report.message || 'Unknown error' }}</span>
+            </div>
+            <div class="flex items-center gap-1.5 text-[11px] text-fg-subtle font-mono shrink-0">
+              <span>{{ formatTime(report) }}</span>
+              <ChevronDown
+                :class="{ 'rotate-180': expandedId === report.id }"
+                class="h-3.5 w-3.5 transition-transform"
+              />
+            </div>
+          </div>
+
+          <div v-if="report.url || report.ip" class="mt-1 flex flex-wrap gap-x-3 font-mono text-[11px] text-fg-subtle">
+            <span v-if="report.url">{{ report.url }}</span>
+            <span v-if="report.ip">{{ report.ip }}</span>
+          </div>
+
+          <div
+            v-if="expandedId === report.id"
+            class="mt-2 rounded-md border border-line bg-inset p-3 space-y-2 text-xs"
+            @click.stop
+          >
+            <div class="flex justify-end">
+              <Button size="sm" type="button" variant="secondary" @click="copyReport(report)">
+                <Check v-if="copiedId === report.id" class="h-3 w-3" />
+                <Copy v-else class="h-3 w-3" />
+                <span>{{ t('logsCenter.errors.copyDetail') }}</span>
+              </Button>
+            </div>
+            <div v-if="report.stack">
+              <div class="text-[11px] font-medium text-fg-subtle mb-1">{{ t('logsCenter.errors.stackLabel') }}</div>
+              <pre class="font-mono text-[11px] text-fg-muted whitespace-pre-wrap break-all">{{ report.stack }}</pre>
+            </div>
+            <div v-if="report.userAgent" class="text-[11px] text-fg-muted font-mono break-all">
+              <span class="text-fg-subtle">{{ t('logsCenter.errors.uaLabel') }}: </span>{{ report.userAgent }}
+            </div>
+            <div v-if="report.additionalData">
+              <div class="text-[11px] font-medium text-fg-subtle mb-1">{{ t('logsCenter.errors.extraLabel') }}</div>
+              <pre class="font-mono text-[11px] text-fg-muted whitespace-pre-wrap break-all">{{ JSON.stringify(report.additionalData, null, 2) }}</pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>

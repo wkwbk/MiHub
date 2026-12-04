@@ -1,9 +1,11 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net"
@@ -16,6 +18,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/auth"
+	"github.com/wkwbk/MiHub/internal/logging"
 	"github.com/wkwbk/MiHub/internal/webui"
 )
 
@@ -118,9 +121,12 @@ func allowedOriginsForRequest(r *http.Request, configured []string, allowDevOrig
 	return out
 }
 
+const maxCapturedErrBodyBytes = 512
+
 type statusResponseWriter struct {
 	http.ResponseWriter
-	status int
+	status  int
+	errBody bytes.Buffer
 }
 
 func (w *statusResponseWriter) WriteHeader(code int) {
@@ -132,41 +138,155 @@ func (w *statusResponseWriter) Write(p []byte) (int, error) {
 	if w.status == 0 {
 		w.status = http.StatusOK
 	}
+	if w.status >= http.StatusBadRequest && len(p) > 0 && w.errBody.Len() < maxCapturedErrBodyBytes {
+		remain := maxCapturedErrBodyBytes - w.errBody.Len()
+		if len(p) <= remain {
+			w.errBody.Write(p)
+		} else {
+			w.errBody.Write(p[:remain])
+		}
+	}
 	return w.ResponseWriter.Write(p)
+}
+
+func (w *statusResponseWriter) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
 }
 
 func (w *statusResponseWriter) Unwrap() http.ResponseWriter {
 	return w.ResponseWriter
 }
 
+func resolveOrGenerateReqID(r *http.Request) string {
+	raw := strings.TrimSpace(r.Header.Get("X-Request-Id"))
+	if len(raw) > 0 && len(raw) <= 64 {
+		valid := true
+		for i := 0; i < len(raw); i++ {
+			c := raw[i]
+			if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.') {
+				valid = false
+				break
+			}
+		}
+		if valid {
+			return raw
+		}
+	}
+	return logging.NewReqID()
+}
+
+func extractErrorReason(contentType string, body []byte) string {
+	trimmed := strings.TrimSpace(string(body))
+	if trimmed == "" {
+		return ""
+	}
+	lowerCT := strings.ToLower(contentType)
+	if strings.Contains(lowerCT, "text/html") || strings.HasPrefix(strings.ToLower(trimmed), "<!doctype") || strings.HasPrefix(strings.ToLower(trimmed), "<html") {
+		return ""
+	}
+	var obj map[string]any
+	if json.Unmarshal([]byte(trimmed), &obj) == nil && obj != nil {
+		for _, key := range []string{"error", "message", "code"} {
+			if s, ok := obj[key].(string); ok && strings.TrimSpace(s) != "" {
+				return logging.ScrubText(strings.TrimSpace(s), false, 240)
+			}
+		}
+	}
+	firstLine := strings.SplitN(trimmed, "\n", 2)[0]
+	return logging.ScrubText(strings.TrimSpace(firstLine), false, 240)
+}
+
 // RequestLogMiddleware logs failed (>=400) or slow (>=2s) HTTP requests without leaking query params or tokens.
 func RequestLogMiddleware(logger *log.Logger, next http.Handler) http.Handler {
+	return requestLogMiddlewareWithManager(nil, logger, next)
+}
+
+func requestLogMiddlewareWithManager(logMgr *logging.Manager, logger *log.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if logger == nil {
-			next.ServeHTTP(w, r)
+		reqID := resolveOrGenerateReqID(r)
+		w.Header().Set("X-Request-Id", reqID)
+		ctx := logging.WithReqID(r.Context(), reqID)
+		if logMgr != nil {
+			ctx = logging.WithManager(ctx, logMgr)
+		}
+		reqWithCtx := r.WithContext(ctx)
+
+		if logMgr == nil && logger == nil {
+			next.ServeHTTP(w, reqWithCtx)
 			return
 		}
+
 		start := time.Now()
 		srw := &statusResponseWriter{ResponseWriter: w}
-		next.ServeHTTP(srw, r)
+		next.ServeHTTP(srw, reqWithCtx)
 		status := srw.status
 		if status == 0 {
 			status = http.StatusOK
 		}
 		dur := time.Since(start)
-		if status >= 400 || dur >= 2*time.Second {
-			logger.Printf("[http] method=%s path=%s status=%d duration_ms=%d", r.Method, r.URL.Path, status, dur.Milliseconds())
+		isSSE := r.URL.Path == "/api/system/logs/stream"
+
+		if logMgr != nil {
+			httpLog := logMgr.Module("http")
+			ip := auth.ClientIP(reqWithCtx)
+			reason := ""
+			if status >= http.StatusBadRequest {
+				reason = extractErrorReason(srw.Header().Get("Content-Type"), srw.errBody.Bytes())
+			}
+
+			switch {
+			case status >= http.StatusInternalServerError:
+				attrs := []any{"method", r.Method, "path", r.URL.Path, "status", status, "duration_ms", dur.Milliseconds(), "ip", ip}
+				if reason != "" {
+					attrs = append(attrs, "reason", reason)
+				}
+				httpLog.ErrorContext(ctx, "http request failed", attrs...)
+			case status >= http.StatusBadRequest:
+				attrs := []any{"method", r.Method, "path", r.URL.Path, "status", status, "duration_ms", dur.Milliseconds(), "ip", ip}
+				if reason != "" {
+					attrs = append(attrs, "reason", reason)
+				}
+				if status == http.StatusForbidden {
+					if orig := strings.TrimSpace(r.Header.Get("Origin")); orig != "" {
+						attrs = append(attrs, "origin", orig)
+					}
+					if r.Host != "" {
+						attrs = append(attrs, "host", r.Host)
+					}
+				}
+				httpLog.WarnContext(ctx, "http request rejected", attrs...)
+			case !isSSE && dur >= 2*time.Second:
+				httpLog.WarnContext(ctx, "slow http request", "method", r.Method, "path", r.URL.Path, "status", status, "duration_ms", dur.Milliseconds(), "ip", ip, "slow", true)
+			case logMgr.LogHTTPAll():
+				httpLog.InfoContext(ctx, "http request", "method", r.Method, "path", r.URL.Path, "status", status, "duration_ms", dur.Milliseconds(), "ip", ip)
+			case logMgr.DebugEnabled():
+				httpLog.DebugContext(ctx, "http request", "method", r.Method, "path", r.URL.Path, "status", status, "duration_ms", dur.Milliseconds(), "ip", ip)
+			}
+			return
+		}
+
+		if status >= 400 || (!isSSE && dur >= 2*time.Second) {
+			logger.Printf("[http] method=%s path=%s status=%d duration_ms=%d req_id=%s", r.Method, r.URL.Path, status, dur.Milliseconds(), reqID)
 		}
 	})
 }
 
 // RecoverMiddleware catches panics and returns a 500 JSON error.
 func RecoverMiddleware(logger *log.Logger, next http.Handler) http.Handler {
+	return recoverMiddlewareWithManager(nil, logger, next)
+}
+
+func recoverMiddlewareWithManager(logMgr *logging.Manager, logger *log.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if rec := recover(); rec != nil {
-				if logger != nil {
-					logger.Printf("[panic] %v\n%s", rec, debug.Stack())
+				stack := string(debug.Stack())
+				if logMgr != nil {
+					logMgr.Module("panic").ErrorContext(r.Context(), "panic recovered", "method", r.Method, "path", r.URL.Path, "panic", fmt.Sprint(rec), "stack", stack)
+				} else if logger != nil {
+					logger.Printf("[panic] %v\n%s", rec, stack)
 				}
 				writeJSON(w, http.StatusInternalServerError, map[string]any{
 					"error":   "Internal Server Error",
@@ -217,6 +337,19 @@ func CORSMiddlewareWithDev(configuredOrigins []string, allowDevOrigins bool, nex
 
 		if r.Method == http.MethodOptions {
 			if origin != "" && !isAllowed {
+				if mgr := logging.ManagerFromContext(r.Context()); mgr != nil {
+					mgr.Module("cors").WarnContext(
+						r.Context(),
+						"cors preflight rejected",
+						"reason", "origin_not_allowed",
+						"method", r.Method,
+						"path", r.URL.Path,
+						"ip", auth.ClientIP(r),
+						"host", r.Host,
+						"origin", origin,
+						"allowed_origins", strings.Join(origins, ","),
+					)
+				}
 				http.Error(w, "Origin Not Allowed", http.StatusForbidden)
 				return
 			}
@@ -262,6 +395,19 @@ func CSRFMiddlewareWithDev(configuredOrigins []string, allowDevOrigins bool, nex
 				next.ServeHTTP(w, r)
 				return
 			}
+			if mgr := logging.ManagerFromContext(r.Context()); mgr != nil {
+				mgr.Module("csrf").WarnContext(
+					r.Context(),
+					"csrf check rejected",
+					"reason", "origin_required",
+					"method", r.Method,
+					"path", p,
+					"ip", auth.ClientIP(r),
+					"host", r.Host,
+					"has_cookie", cookie != "",
+					"has_auth_header", authorization != "",
+				)
+			}
 			http.Error(w, "Origin Required", http.StatusForbidden)
 			return
 		}
@@ -273,6 +419,18 @@ func CSRFMiddlewareWithDev(configuredOrigins []string, allowDevOrigins bool, nex
 		if sourceOrigin == "" && referer != "" {
 			parsed, err := url.Parse(referer)
 			if err != nil || parsed.Scheme == "" || parsed.Host == "" {
+				if mgr := logging.ManagerFromContext(r.Context()); mgr != nil {
+					mgr.Module("csrf").WarnContext(
+						r.Context(),
+						"csrf check rejected",
+						"reason", "invalid_referer",
+						"method", r.Method,
+						"path", p,
+						"ip", auth.ClientIP(r),
+						"host", r.Host,
+						"referer", referer,
+					)
+				}
 				http.Error(w, "Origin Not Allowed", http.StatusForbidden)
 				return
 			}
@@ -283,6 +441,24 @@ func CSRFMiddlewareWithDev(configuredOrigins []string, allowDevOrigins bool, nex
 		if (reqOrigin != "" && sourceOrigin == reqOrigin) || sameHostHTTPS || slices.Contains(allowed, sourceOrigin) {
 			next.ServeHTTP(w, r)
 			return
+		}
+		if mgr := logging.ManagerFromContext(r.Context()); mgr != nil {
+			mgr.Module("csrf").WarnContext(
+				r.Context(),
+				"csrf check rejected",
+				"reason", "origin_not_allowed",
+				"method", r.Method,
+				"path", p,
+				"ip", auth.ClientIP(r),
+				"host", r.Host,
+				"origin", origin,
+				"referer", referer,
+				"source_origin", sourceOrigin,
+				"req_origin", reqOrigin,
+				"allowed_origins", strings.Join(allowed, ","),
+				"trusted_proxy", auth.IsTrustedProxyRequest(r),
+				"has_xf_proto", strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")) != "",
+			)
 		}
 		http.Error(w, "Origin Not Allowed", http.StatusForbidden)
 	})
@@ -329,6 +505,16 @@ func RequireAdmin(authSvc *auth.Service, next http.HandlerFunc) http.HandlerFunc
 	return func(w http.ResponseWriter, r *http.Request) {
 		res := authenticateRequestCached(authSvc, r)
 		if !res.Authenticated {
+			if mgr := logging.ManagerFromContext(r.Context()); mgr != nil {
+				mgr.Module("auth").WarnContext(
+					r.Context(),
+					"admin authentication required",
+					"reason", "unauthorized",
+					"method", r.Method,
+					"path", r.URL.Path,
+					"ip", auth.ClientIP(r),
+				)
+			}
 			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "Unauthorized"})
 			return
 		}

@@ -7,6 +7,8 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -14,6 +16,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/wkwbk/MiHub/internal/app"
 	"github.com/wkwbk/MiHub/internal/config"
+	"github.com/wkwbk/MiHub/internal/logging"
 )
 
 var desktopVersion = "0.0.0-dev"
@@ -42,13 +45,41 @@ func main() {
 		os.Exit(1)
 	}
 
+	envCfg := config.LoadFromEnv()
+	desktopLogDir := strings.TrimSpace(envCfg.LogDir)
+	if desktopLogDir == "" {
+		desktopLogDir = filepath.Join(dataDir, "logs")
+	}
+	logMgr, err := logging.NewManager(logging.Config{
+		Level:         envCfg.LogLevel,
+		Format:        envCfg.LogFormat,
+		LogHTTPAll:    envCfg.LogHTTPAll,
+		Dir:           desktopLogDir,
+		Filename:      "desktop.log",
+		MaxFileSizeMB: envCfg.LogMaxSizeMB,
+		MaxBackups:    envCfg.LogMaxBackups,
+		MaxAgeDays:    envCfg.LogMaxAgeDays,
+		Output:        os.Stderr,
+	})
+	if err == nil {
+		logMgr.InstallGlobal()
+		defer func() {
+			_ = logMgr.Close()
+		}()
+	}
+
 	desktopToken, err := generateDesktopToken()
 	if err != nil {
 		reportFatalError(dataDir, "生成桌面安全令牌失败", err)
 		os.Exit(1)
 	}
 
-	application := app.New(newDesktopAppOptions(dataDir, *devProxyFlag, desktopToken, desktopVersion))
+	desktopOpts := newDesktopAppOptions(dataDir, *devProxyFlag, desktopToken, desktopVersion)
+	if logMgr != nil {
+		desktopOpts.LogManager = logMgr
+		desktopOpts.Logger = logMgr.StdLogger()
+	}
+	application := app.New(desktopOpts)
 	if err := application.Start(context.Background()); err != nil {
 		reportFatalError(dataDir, "初始化后端服务或数据库失败", err)
 		os.Exit(1)

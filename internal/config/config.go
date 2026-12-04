@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"strconv"
 	"strings"
 )
 
@@ -29,6 +30,13 @@ type Config struct {
 	DisableLogin2FA       bool
 	AllowPrivateFetch     bool
 	CronSecret            string
+	LogLevel              string
+	LogFormat             string
+	LogDir                string
+	LogHTTPAll            bool
+	LogMaxSizeMB          int
+	LogMaxBackups         int
+	LogMaxAgeDays         int
 }
 
 // EnvOrDefault returns trimmed environment variable value or fallback when empty.
@@ -56,6 +64,18 @@ func IsTruthy(raw string) bool {
 	return strings.EqualFold(strings.TrimSpace(raw), "true")
 }
 
+func envIntOrDefault(key string, fallback int) int {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return fallback
+	}
+	v, err := strconv.Atoi(raw)
+	if err != nil || v <= 0 {
+		return fallback
+	}
+	return v
+}
+
 // LoadFromEnv loads default configuration from environment variables.
 func LoadFromEnv() Config {
 	return Config{
@@ -81,5 +101,12 @@ func LoadFromEnv() Config {
 		DisableLogin2FA:       IsTruthy(os.Getenv("DISABLE_LOGIN_2FA")),
 		AllowPrivateFetch:     IsTruthy(EnvOrDefault("MIHUB_ALLOW_PRIVATE_FETCH", "")),
 		CronSecret:            strings.TrimSpace(os.Getenv("CRON_SECRET")),
+		LogLevel:              EnvOrDefault("MIHUB_LOG_LEVEL", "info"),
+		LogFormat:             EnvOrDefault("MIHUB_LOG_FORMAT", "text"),
+		LogDir:                EnvOrDefault("MIHUB_LOG_DIR", ""),
+		LogHTTPAll:            IsTruthy(os.Getenv("MIHUB_LOG_HTTP_ALL")),
+		LogMaxSizeMB:          envIntOrDefault("MIHUB_LOG_MAX_SIZE_MB", 20),
+		LogMaxBackups:         envIntOrDefault("MIHUB_LOG_MAX_BACKUPS", 5),
+		LogMaxAgeDays:         envIntOrDefault("MIHUB_LOG_MAX_AGE_DAYS", 14),
 	}
 }

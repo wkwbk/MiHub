@@ -1,0 +1,216 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { ChevronDown, Loader2, RefreshCw, Search, Trash2 } from '@lucide/vue';
+import { confirmAction } from '@/composables/useConfirm.js';
+import { useI18n } from '@/i18n/index.js';
+import { getClientInfo } from '@/lib/utils.js';
+import { resolveComponentQueryClient } from '@/lib/query-client.js';
+import { clearAccessLogsWithQuery, useAccessLogsQuery } from '@/queries/useAccessLogsQuery.js';
+import { useToastStore } from '@/stores/useToastStore.js';
+import { extractErrorMessage } from '@/utils/error-handler.js';
+import { Button } from '@/components/ui/button/index.js';
+import { Input } from '@/components/ui/input/index.js';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
+
+interface AccessLogRecord {
+  id?: string;
+  profileId?: string;
+  profileName?: string;
+  status?: string;
+  userAgent?: string;
+  timestamp?: string | number;
+  clientIp?: string;
+  ip?: string;
+  format?: string;
+  domain?: string;
+  details?: {
+    duration?: number;
+    totalNodes?: number;
+    sourceCount?: number;
+    successCount?: number;
+  };
+  [key: string]: unknown;
+}
+
+const { t, locale } = useI18n();
+const { showToast } = useToastStore();
+const queryClient = resolveComponentQueryClient();
+
+const {
+  data: logsData,
+  isPending,
+  isFetching,
+  refetch,
+} = useAccessLogsQuery(
+  {},
+  {
+    staleTime: 0,
+    retry: false,
+    queryClient,
+  },
+);
+
+const searchQuery = ref('');
+const statusFilter = ref('all');
+const expandedId = ref<string | null>(null);
+const clearing = ref(false);
+
+const loading = computed(() => isPending.value || isFetching.value);
+const logs = computed(() => ((logsData.value || []) as AccessLogRecord[]));
+
+const filteredLogs = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase();
+  return logs.value.filter((item) => {
+    if (statusFilter.value !== 'all' && String(item.status || '').toLowerCase() !== statusFilter.value) {
+      return false;
+    }
+    if (!q) return true;
+    const text = [
+      item.profileName,
+      item.profileId,
+      item.clientIp,
+      item.ip,
+      item.userAgent,
+      item.format,
+      item.domain,
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    return text.includes(q);
+  });
+});
+
+function formatTime(ts?: string | number): string {
+  if (!ts) return '-';
+  return new Date(ts).toLocaleString(locale.value, { hour12: false });
+}
+
+async function handleClear(): Promise<void> {
+  if (clearing.value) return;
+  const confirmed = await confirmAction({
+    title: t('logsCenter.access.clearConfirmTitle'),
+    message: t('logsCenter.access.clearConfirmBody'),
+    variant: 'danger',
+  });
+  if (!confirmed) return;
+
+  clearing.value = true;
+  try {
+    await clearAccessLogsWithQuery(queryClient, {});
+    showToast(t('logsCenter.access.cleared'), 'success');
+    await refetch();
+  } catch (err) {
+    showToast(
+      t('logsCenter.access.loadFailed', { message: extractErrorMessage(err, 'error') }),
+      'error',
+    );
+  } finally {
+    clearing.value = false;
+  }
+}
+</script>
+
+<template>
+  <div class="space-y-3">
+    <div class="rounded-md border border-line bg-surface p-3.5 space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <p class="text-xs text-fg-muted">{{ t('logsCenter.access.enableHint') }}</p>
+        <div class="flex items-center gap-2 shrink-0">
+          <Button :disabled="loading" size="sm" type="button" variant="secondary" @click="refetch()">
+            <RefreshCw :class="{ 'animate-spin': loading }" class="h-3.5 w-3.5" />
+            <span>{{ t('logsCenter.access.refresh') }}</span>
+          </Button>
+          <Button
+            :disabled="clearing || logs.length === 0"
+            size="sm"
+            type="button"
+            variant="danger"
+            @click="handleClear"
+          >
+            <Trash2 class="h-3.5 w-3.5" />
+            <span>{{ t('logsCenter.access.clearAll') }}</span>
+          </Button>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="relative flex-1 min-w-[210px]">
+          <Search class="h-3.5 w-3.5 text-fg-subtle absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Input
+            v-model="searchQuery"
+            :placeholder="t('logsCenter.access.searchPlaceholder')"
+            class="h-8 pl-8 text-xs"
+          />
+        </div>
+        <Select v-model="statusFilter">
+          <SelectTrigger class="h-8 w-[140px] text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{{ t('logsCenter.access.allStatus') }}</SelectItem>
+            <SelectItem value="success">{{ t('logsCenter.access.statusSuccess') }}</SelectItem>
+            <SelectItem value="error">{{ t('logsCenter.access.statusError') }}</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+    </div>
+
+    <div class="rounded-md border border-line bg-surface overflow-hidden">
+      <div v-if="loading && logs.length === 0" class="p-10 text-center text-xs text-fg-muted">
+        <Loader2 class="h-5 w-5 animate-spin mx-auto mb-2" />
+        <p>{{ t('logsCenter.access.loading') }}</p>
+      </div>
+      <div v-else-if="filteredLogs.length === 0" class="p-10 text-center text-xs text-fg-subtle">
+        {{ t('logsCenter.access.empty') }}
+      </div>
+      <div v-else class="divide-y divide-line-subtle max-h-[65vh] overflow-y-auto">
+        <div
+          v-for="(item, idx) in filteredLogs"
+          :key="item.id || idx"
+          class="px-3.5 py-2.5 hover:bg-hover/60 transition-colors cursor-pointer"
+          @click="expandedId = expandedId === (item.id || String(idx)) ? null : (item.id || String(idx))"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex flex-wrap items-center gap-2 min-w-0">
+              <span
+                :class="
+                  item.status === 'error'
+                    ? 'bg-status-danger-bg text-status-danger border-status-danger-border'
+                    : 'bg-status-success-bg text-status-success border-status-success-border'
+                "
+                class="rounded border px-1.5 py-0.2 text-[10px] font-semibold uppercase"
+              >
+                {{ item.status || 'success' }}
+              </span>
+              <span class="font-medium text-fg truncate">{{ item.profileName || item.profileId || '-' }}</span>
+              <span v-if="item.format" class="rounded border border-line bg-inset px-1.5 py-0.2 font-mono text-[11px] text-fg-muted">
+                {{ item.format }}
+              </span>
+              <span class="text-fg-muted">{{ getClientInfo(item.userAgent || '').name }}</span>
+              <span class="font-mono text-fg-subtle">{{ item.clientIp || item.ip || '-' }}</span>
+              <span v-if="item.details?.totalNodes !== undefined" class="text-fg-subtle">
+                {{ t('logsCenter.access.nodesCount', { count: item.details.totalNodes }) }}
+              </span>
+            </div>
+            <div class="flex items-center gap-1.5 text-[11px] text-fg-subtle font-mono">
+              <span>{{ formatTime(item.timestamp) }}</span>
+              <ChevronDown
+                :class="{ 'rotate-180': expandedId === (item.id || String(idx)) }"
+                class="h-3.5 w-3.5 transition-transform"
+              />
+            </div>
+          </div>
+
+          <div
+            v-if="expandedId === (item.id || String(idx))"
+            class="mt-2 rounded-md border border-line bg-inset p-2.5 font-mono text-[11px] text-fg-muted"
+            @click.stop
+          >
+            <pre class="overflow-x-auto whitespace-pre-wrap break-all">{{ JSON.stringify(item, null, 2) }}</pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>

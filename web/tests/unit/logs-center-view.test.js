@@ -1,0 +1,266 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
+import { VueQueryPlugin, QueryClient } from '@tanstack/vue-query';
+import { createMemoryHistory, createRouter } from 'vue-router';
+import { createI18n } from '@/i18n/index.js';
+import LogsCenterView from '@/views/LogsCenterView.vue';
+
+const fetchSystemLogsMock = vi.hoisted(() => vi.fn());
+const clearSystemLogsMock = vi.hoisted(() => vi.fn());
+const updateSystemLogSettingsMock = vi.hoisted(() => vi.fn());
+const downloadSystemLogFileMock = vi.hoisted(() => vi.fn());
+const fetchErrorReportsMock = vi.hoisted(() => vi.fn());
+const clearErrorReportsMock = vi.hoisted(() => vi.fn());
+const confirmActionMock = vi.hoisted(() => vi.fn());
+const showToastMock = vi.hoisted(() => vi.fn());
+
+vi.mock('@/lib/system-logs-api.js', () => ({
+  fetchSystemLogs: (...args) => fetchSystemLogsMock(...args),
+  clearSystemLogs: (...args) => clearSystemLogsMock(...args),
+  updateSystemLogSettings: (...args) => updateSystemLogSettingsMock(...args),
+  downloadSystemLogFile: (...args) => downloadSystemLogFileMock(...args),
+  fetchErrorReports: (...args) => fetchErrorReportsMock(...args),
+  clearErrorReports: (...args) => clearErrorReportsMock(...args),
+}));
+
+vi.mock('@/composables/useConfirm.js', () => ({
+  confirmAction: (...args) => confirmActionMock(...args),
+}));
+
+vi.mock('@/stores/useToastStore.js', () => ({
+  useToastStore: () => ({ showToast: showToastMock }),
+}));
+
+class MockEventSource {
+  static instances = [];
+  constructor(url) {
+    this.url = url;
+    this.listeners = new Map();
+    this.closed = false;
+    this.onerror = null;
+    MockEventSource.instances.push(this);
+  }
+  addEventListener(type, fn) {
+    if (!this.listeners.has(type)) this.listeners.set(type, []);
+    this.listeners.get(type).push(fn);
+  }
+  emit(type, data) {
+    const fns = this.listeners.get(type) || [];
+    for (const fn of fns) {
+      fn({ data: typeof data === 'string' ? data : JSON.stringify(data) });
+    }
+  }
+  close() {
+    this.closed = true;
+  }
+}
+
+const SelectStub = {
+  props: ['modelValue', 'disabled'],
+  emits: ['update:modelValue'],
+  template: '<div class="select-stub" :data-value="modelValue"><slot /></div>',
+};
+
+const SwitchStub = {
+  props: ['modelValue', 'disabled'],
+  emits: ['update:modelValue'],
+  template:
+    '<button type="button" role="switch" :aria-checked="Boolean(modelValue)" @click="$emit(\'update:modelValue\', !modelValue)" />',
+};
+
+const PassThroughStub = {
+  template: '<div><slot /></div>',
+};
+
+const TabsStub = {
+  props: ['modelValue'],
+  emits: ['update:modelValue'],
+  provide() {
+    return {
+      tabsEmit: (val) => this.$emit('update:modelValue', val),
+    };
+  },
+  template: '<div class="tabs-stub"><slot /></div>',
+};
+
+const TabsTriggerStub = {
+  props: ['value'],
+  inject: ['tabsEmit'],
+  template: '<button type="button" :data-tab-value="value" @click="tabsEmit(value)"><slot /></button>',
+};
+
+const SAMPLE_ENTRIES = [
+  {
+    seq: 2,
+    time: '2026-12-04T08:00:01Z',
+    level: 'WARN',
+    module: 'csrf',
+    message: 'csrf check rejected',
+    reqId: 'req-403-abc',
+    attrs: { reason: 'origin_not_allowed', path: '/api/releases/batch' },
+  },
+  {
+    seq: 1,
+    time: '2026-12-04T08:00:00Z',
+    level: 'INFO',
+    module: 'master',
+    message: 'listening on 127.0.0.1:18080',
+    reqId: 'req-boot-1',
+    attrs: {},
+  },
+];
+
+async function mountLogsView(initialRoute = '/dashboard/logs') {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/dashboard/logs', name: 'LogsCenter', component: LogsCenterView },
+    ],
+  });
+  await router.push(initialRoute);
+  await router.isReady();
+
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+
+  const wrapper = mount(LogsCenterView, {
+    global: {
+      plugins: [
+        createPinia(),
+        router,
+        createI18n({ initialLocale: 'zh-CN' }),
+        [VueQueryPlugin, { queryClient }],
+      ],
+      stubs: {
+        Select: SelectStub,
+        SelectContent: PassThroughStub,
+        SelectItem: PassThroughStub,
+        SelectTrigger: PassThroughStub,
+        SelectValue: PassThroughStub,
+        Switch: SwitchStub,
+        Tabs: TabsStub,
+        TabsList: PassThroughStub,
+        TabsTrigger: TabsTriggerStub,
+      },
+    },
+  });
+  await flushPromises();
+  return { wrapper, router };
+}
+
+beforeEach(() => {
+  setActivePinia(createPinia());
+  MockEventSource.instances = [];
+  vi.stubGlobal('EventSource', MockEventSource);
+  fetchSystemLogsMock.mockResolvedValue({
+    entries: SAMPLE_ENTRIES,
+    total: 2,
+    hasMore: false,
+    level: 'info',
+    format: 'text',
+    logHttpAll: false,
+    bufferSize: 2,
+    bufferCap: 2000,
+    files: [{ name: 'master.log', size: 120, modTime: '2026-12-04T08:00:01Z', current: true }],
+  });
+  updateSystemLogSettingsMock.mockResolvedValue({
+    level: 'debug',
+    logHttpAll: true,
+    format: 'text',
+  });
+  clearSystemLogsMock.mockResolvedValue({ success: true });
+  fetchErrorReportsMock.mockResolvedValue([
+    {
+      id: 'err-1',
+      receivedAt: '2026-12-04T08:01:00Z',
+      message: 'Uncaught ReferenceError: x is not defined',
+      context: 'DashboardView',
+      url: 'https://panel.example.com/dashboard',
+      stack: 'at DashboardView.vue:42',
+    },
+  ]);
+  clearErrorReportsMock.mockResolvedValue({ success: true });
+  confirmActionMock.mockResolvedValue(true);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+describe('LogsCenterView', () => {
+  it('loads system logs, filters by reqId & search, receives SSE frames, and closes EventSource on unmount', async () => {
+    const { wrapper } = await mountLogsView();
+
+    expect(fetchSystemLogsMock).toHaveBeenCalledTimes(1);
+    expect(wrapper.findAll('[data-testid="system-log-row"]').length).toBe(2);
+
+    // Live EventSource connected and appends incoming frame.
+    expect(MockEventSource.instances.length).toBe(1);
+    const es = MockEventSource.instances[0];
+    es.emit('ready', { level: 'info' });
+    await flushPromises();
+    expect(wrapper.get('[data-testid="system-logs-sse-status"]').text()).toContain('实时连接中');
+
+    es.emit('log', {
+      seq: 3,
+      time: '2026-12-04T08:00:05Z',
+      level: 'ERROR',
+      module: 'api',
+      message: 'database is closed',
+      reqId: 'req-500-xyz',
+      attrs: { op: 'data.load' },
+    });
+    await flushPromises();
+    expect(wrapper.findAll('[data-testid="system-log-row"]').length).toBe(3);
+
+    // Clicking reqId pill filters rows down to matching reqId.
+    const reqButtons = wrapper.findAll('[data-testid="log-reqid-btn"]');
+    await reqButtons[1].trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="active-reqid-chip"]').exists()).toBe(true);
+    expect(wrapper.findAll('[data-testid="system-log-row"]').length).toBe(1);
+    expect(wrapper.text()).toContain('origin_not_allowed');
+
+    // Clear reqId trace chip.
+    await wrapper.get('[data-testid="active-reqid-chip"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.findAll('[data-testid="system-log-row"]').length).toBe(3);
+
+    // Search filters by message/attr.
+    await wrapper.get('[data-testid="system-logs-search-input"]').setValue('database is closed');
+    await flushPromises();
+    expect(wrapper.findAll('[data-testid="system-log-row"]').length).toBe(1);
+
+    // Toggle logHttpAll switch triggers PUT /api/system/logs/level.
+    await wrapper.get('[data-testid="log-http-all-switch"]').trigger('click');
+    await flushPromises();
+    expect(updateSystemLogSettingsMock).toHaveBeenCalledWith({ logHttpAll: true });
+
+    // Unmount closes EventSource.
+    wrapper.unmount();
+    expect(es.closed).toBe(true);
+  });
+
+  it('switches to Error Reports tab, renders reports, and clears them', async () => {
+    const { wrapper } = await mountLogsView();
+
+    await wrapper.get('[data-testid="logs-tab-errors"]').trigger('click');
+    await flushPromises();
+
+    expect(fetchErrorReportsMock).toHaveBeenCalledTimes(1);
+    expect(wrapper.findAll('[data-testid="error-report-row"]').length).toBe(1);
+    expect(wrapper.text()).toContain('Uncaught ReferenceError');
+
+    await wrapper.get('[data-testid="error-reports-clear-btn"]').trigger('click');
+    await flushPromises();
+    expect(confirmActionMock).toHaveBeenCalledTimes(1);
+    expect(clearErrorReportsMock).toHaveBeenCalledTimes(1);
+    expect(wrapper.findAll('[data-testid="error-report-row"]').length).toBe(0);
+
+    wrapper.unmount();
+  });
+});

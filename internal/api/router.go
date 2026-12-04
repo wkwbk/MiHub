@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"io"
 	"io/fs"
 	"log"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/backup"
 	"github.com/wkwbk/MiHub/internal/cron"
+	"github.com/wkwbk/MiHub/internal/logging"
 	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/telegram"
 	"github.com/wkwbk/MiHub/internal/webui"
@@ -36,6 +38,7 @@ type RouterOptions struct {
 	PublicURL    string
 	CronSecret   string
 	Logger       *log.Logger
+	LogManager   *logging.Manager
 }
 
 // Router dispatches MiHub HTTP endpoints, Worker RPC, in-process Agent APIs, and embedded WebUI.
@@ -56,6 +59,7 @@ type Router struct {
 	publicURL                 string
 	cronSecret                string
 	logger                    *log.Logger
+	logMgr                    *logging.Manager
 	errLimiter                *errorReportLimiter
 	previewLimiter            *publicPreviewRateLimiter
 	releaseLimiter            *publicPreviewRateLimiter
@@ -98,6 +102,24 @@ func (rt *Router) DispatchPanelNotification(ctx context.Context, settingsMain ma
 
 // NewRouter constructs the root HTTP handler with full security and routing middleware stack.
 func NewRouter(opts RouterOptions) *Router {
+	logMgr := opts.LogManager
+	if logMgr == nil {
+		fallbackOut := io.Discard
+		if opts.Logger != nil {
+			fallbackOut = opts.Logger.Writer()
+		}
+		if created, err := logging.NewManager(logging.Config{
+			DisableFile: true,
+			Output:      fallbackOut,
+		}); err == nil {
+			logMgr = created
+		}
+	}
+	effectiveLogger := opts.Logger
+	if effectiveLogger == nil && logMgr != nil {
+		effectiveLogger = logMgr.StdLogger()
+	}
+
 	rt := &Router{
 		auth:           opts.Auth,
 		settings:       opts.Settings,
@@ -114,7 +136,8 @@ func NewRouter(opts RouterOptions) *Router {
 		staticFS:       opts.StaticFS,
 		publicURL:      opts.PublicURL,
 		cronSecret:     opts.CronSecret,
-		logger:         opts.Logger,
+		logger:         effectiveLogger,
+		logMgr:         logMgr,
 		errLimiter:     newErrorReportLimiter(),
 		previewLimiter: newPublicPreviewRateLimiter(),
 		releaseLimiter: newPublicPreviewRateLimiterWithLimit(60),
@@ -127,7 +150,7 @@ func NewRouter(opts RouterOptions) *Router {
 		Backup:                  opts.Backup,
 		Cron:                    opts.Cron,
 		PublicURL:               opts.PublicURL,
-		Logger:                  opts.Logger,
+		Logger:                  effectiveLogger,
 		RotateSubscriptionToken: rt.RotateSubscriptionToken,
 	})
 
@@ -225,6 +248,11 @@ func NewRouter(opts RouterOptions) *Router {
 	mux.HandleFunc("/api/system/tls/test", RequireAdmin(opts.Auth, rt.handleSystemTLSTest))
 	mux.HandleFunc("/api/system/tls/reload", RequireAdmin(opts.Auth, rt.handleSystemTLSReload))
 	mux.HandleFunc("/api/system/restart", RequireAdmin(opts.Auth, rt.handleSystemRestart))
+	mux.HandleFunc("/api/system/logs", RequireAdmin(opts.Auth, rt.handleSystemLogs))
+	mux.HandleFunc("/api/system/logs/stream", RequireAdmin(opts.Auth, rt.handleSystemLogsStream))
+	mux.HandleFunc("/api/system/logs/level", RequireAdmin(opts.Auth, rt.handleSystemLogsLevel))
+	mux.HandleFunc("/api/system/logs/download", RequireAdmin(opts.Auth, rt.handleSystemLogsDownload))
+	mux.HandleFunc("/api/system/error_reports", RequireAdmin(opts.Auth, rt.handleSystemErrorReports))
 
 	// 6. Admin-protected Agent control-plane (in-process direct calls + atomic node sync).
 	mux.HandleFunc("/api/agent/config", RequireAdmin(opts.Auth, rt.handleAgentConfig))
@@ -272,8 +300,8 @@ func NewRouter(opts RouterOptions) *Router {
 	h = CSRFMiddlewareWithDev(opts.CORSOrigins, allowDevOrigins, h)
 	h = CORSMiddlewareWithDev(opts.CORSOrigins, allowDevOrigins, h)
 	h = SecurityHeadersMiddleware(h)
-	h = RequestLogMiddleware(opts.Logger, h)
-	h = RecoverMiddleware(opts.Logger, h)
+	h = requestLogMiddlewareWithManager(logMgr, effectiveLogger, h)
+	h = recoverMiddlewareWithManager(logMgr, effectiveLogger, h)
 	rt.handler = h
 	return rt
 }

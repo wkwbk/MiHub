@@ -238,6 +238,14 @@ func (r *ErrorReportRepo) ListRecent(ctx context.Context, limit int) ([]map[stri
 	return out, rows.Err()
 }
 
+// Clear removes all stored frontend error reports.
+func (r *ErrorReportRepo) Clear(ctx context.Context) error {
+	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(txCtx, `DELETE FROM error_reports`)
+		return err
+	})
+}
+
 // Prune removes excess error reports beyond maxRows.
 func (r *ErrorReportRepo) Prune(ctx context.Context, maxRows int) (int64, error) {
 	if maxRows <= 0 {

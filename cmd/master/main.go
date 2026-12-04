@@ -7,12 +7,14 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/app"
 	"github.com/wkwbk/MiHub/internal/config"
+	"github.com/wkwbk/MiHub/internal/logging"
 )
 
 var masterVersion = "0.0.0-dev"
@@ -36,6 +38,10 @@ func main() {
 	devProxy := flag.String("dev-proxy", cfg.DevProxyURL, "Optional Vite dev server URL for WebUI reverse proxy")
 	authMode := flag.String("auth-mode", cfg.AuthMode, "Admin auth mode: cookie, bearer, or dual")
 	allowPrivateFetch := flag.Bool("allow-private-fetch", cfg.AllowPrivateFetch, "Allow fetching private/loopback upstream subscription URLs (local dev/E2E only)")
+	logLevel := flag.String("log-level", cfg.LogLevel, "Minimum log level: debug, info, warn, error")
+	logFormat := flag.String("log-format", cfg.LogFormat, "Log output format: text or json")
+	logDir := flag.String("log-dir", cfg.LogDir, "Directory for rotating master log files (default <data-dir>/logs)")
+	logHTTPAll := flag.Bool("log-http-all", cfg.LogHTTPAll, "Log all HTTP requests including 2xx/3xx responses")
 	showVersion := flag.Bool("version", false, "Print version and exit")
 	flag.Parse()
 
@@ -43,6 +49,29 @@ func main() {
 		fmt.Println(masterVersion)
 		return
 	}
+
+	effectiveLogDir := strings.TrimSpace(*logDir)
+	if effectiveLogDir == "" {
+		effectiveLogDir = filepath.Join(*dataDir, "logs")
+	}
+	logMgr, err := logging.NewManager(logging.Config{
+		Level:         *logLevel,
+		Format:        *logFormat,
+		LogHTTPAll:    *logHTTPAll,
+		Dir:           effectiveLogDir,
+		Filename:      "master.log",
+		MaxFileSizeMB: cfg.LogMaxSizeMB,
+		MaxBackups:    cfg.LogMaxBackups,
+		MaxAgeDays:    cfg.LogMaxAgeDays,
+		Output:        os.Stderr,
+	})
+	if err != nil {
+		log.Fatalf("[master] init logger failed: %v", err)
+	}
+	defer func() {
+		_ = logMgr.Close()
+	}()
+	logMgr.InstallGlobal()
 
 	wToken := strings.TrimSpace(*workerToken)
 
@@ -70,6 +99,8 @@ func main() {
 		DisableLogin2FA:       cfg.DisableLogin2FA,
 		AllowPrivateFetch:     *allowPrivateFetch,
 		CronSecret:            cfg.CronSecret,
+		Logger:                logMgr.StdLogger(),
+		LogManager:            logMgr,
 	})
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

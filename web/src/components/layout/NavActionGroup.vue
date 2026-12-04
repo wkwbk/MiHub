@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
-import { Compass, LogOut, MessageSquare } from '@lucide/vue';
+import { Compass, LogOut, MessageSquare, ScrollText } from '@lucide/vue';
 import ThemeToggle from '@/components/layout/ThemeToggle.vue';
 import LoginEntryButton from '@/components/layout/LoginEntryButton.vue';
 import ExternalRepoButton from '@/components/layout/ExternalRepoButton.vue';
@@ -44,8 +44,17 @@ const showPublicFeedback = computed(
 );
 const canShowExplore = computed(() => props.showExplore);
 const isExploreActive = computed(() => route.path === '/explore');
+const isLogsActive = computed(() => route.path === '/dashboard/logs' || route.path.startsWith('/dashboard/logs/'));
 const exploreBtnClass = computed(() => {
   if (isExploreActive.value) {
+    const base = ['nav-action-btn', props.roundedClass, 'nav-action-btn-active'];
+    if (props.withFocusRing) base.push('nav-action-focus');
+    return base;
+  }
+  return buildBtnClass('neutral');
+});
+const logsBtnClass = computed(() => {
+  if (isLogsActive.value) {
     const base = ['nav-action-btn', props.roundedClass, 'nav-action-btn-active'];
     if (props.withFocusRing) base.push('nav-action-focus');
     return base;
@@ -95,6 +104,17 @@ function buildBtnClass(type: 'neutral' | 'danger'): string[] {
     >
       <MessageSquare class="h-4 w-4" />
     </button>
+
+    <router-link
+      v-if="isLoggedIn"
+      :aria-label="t('nav.logs')"
+      :class="logsBtnClass"
+      :title="t('nav.logs')"
+      data-testid="nav-logs-btn"
+      to="/dashboard/logs"
+    >
+      <ScrollText class="h-4 w-4" />
+    </router-link>
 
     <LanguageSwitcher />
 

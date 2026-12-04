@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
 import type { ExternalApiConfig, ExternalApiToken } from '@/core/types.js';
-import { AlertTriangle, Archive, Loader2, Lock } from '@lucide/vue';
+import { AlertTriangle, Archive, Loader2, Lock, ScrollText } from '@lucide/vue';
 import { downloadLocalSqliteBackup, type LocalBackupExportParams } from '@/lib/api.js';
 import { request } from '@/lib/http.js';
 import { useToastStore } from '@/stores/useToastStore.js';
@@ -72,6 +73,15 @@ async function handleDownloadSqliteBackup(): Promise<void> {
 
 const { showToast } = useToastStore();
 const { t } = useI18n();
+const router = useRouter();
+
+function openLogsCenter(): void {
+  if (router) {
+    void router.push('/dashboard/logs');
+  } else if (typeof window !== 'undefined') {
+    window.location.assign('/dashboard/logs');
+  }
+}
 
 const normalizeExternalApi = (raw?: Partial<ExternalApiConfig> | null): ExternalApiConfig => {
   const tokens: ExternalApiToken[] =
@@ -290,6 +300,28 @@ async function confirmImportAgentState(): Promise<void> {
 
     <!-- 面板 HTTPS 与自定义证书 -->
     <PanelTlsSettingsCard />
+
+    <!-- 系统日志中心入口 -->
+    <SettingCard :description="t('systemSettings.logsCenterDesc')" :title="t('systemSettings.logsCenterTitle')">
+      <template #icon>
+        <ScrollText class="h-4 w-4" />
+      </template>
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p class="text-xs text-fg-muted leading-relaxed">
+          {{ t('systemSettings.logsCenterHint') }}
+        </p>
+        <Button
+          class="shrink-0"
+          data-testid="open-logs-center-btn"
+          size="sm"
+          type="button"
+          variant="secondary"
+          @click="openLogsCenter"
+        >
+          {{ t('systemSettings.logsCenterOpenBtn') }}
+        </Button>
+      </div>
+    </SettingCard>
 
     <!-- 外部管理 API -->
     <SettingCard :description="t('systemSettings.externalApiDesc')" :title="t('systemSettings.externalApiTitle')">

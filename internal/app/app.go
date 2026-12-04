@@ -9,6 +9,8 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -19,6 +21,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/backup"
 	"github.com/wkwbk/MiHub/internal/cron"
 	"github.com/wkwbk/MiHub/internal/db"
+	"github.com/wkwbk/MiHub/internal/logging"
 	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/webui"
 )
@@ -59,6 +62,14 @@ type Options struct {
 	AllowPrivateFetch     bool
 	CronSecret            string
 	Logger                *log.Logger
+	LogManager            *logging.Manager
+	LogLevel              string
+	LogFormat             string
+	LogDir                string
+	LogHTTPAll            bool
+	LogMaxSizeMB          int
+	LogMaxBackups         int
+	LogMaxAgeDays         int
 }
 
 // App defines the decoupled application lifecycle for CLI/systemd and MyGo/WebView desktop wrappers.
@@ -72,12 +83,15 @@ type App interface {
 
 // MasterApp implements App using SQLite WAL storage, embedded WebUI, Auth, and MasterServer.
 type MasterApp struct {
-	opts Options
+	opts         Options
+	customLogger bool
 
 	mu             sync.Mutex
 	started        bool
 	shuttingDown   bool
 	restarting     bool
+	logMgr         *logging.Manager
+	ownedLogMgr    bool
 	database       *db.DB
 	settingsRepo   *repo.SettingsRepo
 	master         *agent.MasterServer
@@ -113,15 +127,14 @@ func New(opts Options) *MasterApp {
 	if opts.AuthMode == "" {
 		opts.AuthMode = AuthModeCookie
 	}
-	if opts.Logger == nil {
-		opts.Logger = log.Default()
-	}
+	customLogger := opts.Logger != nil
 	if opts.Version != "" {
 		agent.SetMasterVersion(opts.Version)
 	}
 	return &MasterApp{
-		opts:     opts,
-		serveErr: make(chan error, 1),
+		opts:         opts,
+		customLogger: customLogger,
+		serveErr:     make(chan error, 1),
 	}
 }
 
@@ -140,6 +153,52 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		a.mu.Unlock()
 		return fmt.Errorf("both --tls-cert (MIHUB_TLS_CERT) and --tls-key (MIHUB_TLS_KEY) must be set together")
 	}
+
+	var (
+		logMgr      = a.opts.LogManager
+		ownedLogMgr bool
+		effectiveLogger = a.opts.Logger
+	)
+	if logMgr == nil {
+		logCfg := logging.Config{
+			Level:         a.opts.LogLevel,
+			Format:        a.opts.LogFormat,
+			LogHTTPAll:    a.opts.LogHTTPAll,
+			MaxFileSizeMB: a.opts.LogMaxSizeMB,
+			MaxBackups:    a.opts.LogMaxBackups,
+			MaxAgeDays:    a.opts.LogMaxAgeDays,
+		}
+		if a.customLogger && a.opts.Logger != nil {
+			logCfg.Output = a.opts.Logger.Writer()
+			logCfg.DisableFile = true
+			logCfg.Format = "text"
+		} else {
+			logCfg.Output = os.Stderr
+			resolvedLogDir := strings.TrimSpace(a.opts.LogDir)
+			if resolvedLogDir == "" {
+				resolvedLogDir = filepath.Join(a.opts.DataDir, "logs")
+			}
+			logCfg.Dir = resolvedLogDir
+			if isDesktop {
+				logCfg.Filename = "desktop.log"
+			} else {
+				logCfg.Filename = "master.log"
+			}
+		}
+		createdMgr, logErr := logging.NewManager(logCfg)
+		if logErr != nil {
+			a.mu.Unlock()
+			return fmt.Errorf("init log manager: %w", logErr)
+		}
+		logMgr = createdMgr
+		ownedLogMgr = true
+		effectiveLogger = logMgr.StdLogger()
+	} else if effectiveLogger == nil {
+		effectiveLogger = logMgr.StdLogger()
+	}
+	a.logMgr = logMgr
+	a.ownedLogMgr = ownedLogMgr
+	a.opts.Logger = effectiveLogger
 
 	dbPath := db.ResolvePath(a.opts.DataDir)
 	database, err := db.Open(ctx, dbPath)
@@ -305,6 +364,7 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		PublicURL:    a.opts.PublicURL,
 		CronSecret:   a.opts.CronSecret,
 		Logger:       a.opts.Logger,
+		LogManager:   a.logMgr,
 	})
 	cronScheduler.ConfigureHooks(
 		func(ctx context.Context, force bool, source string) (map[string]any, int) {
@@ -452,6 +512,13 @@ func (a *MasterApp) BackupService() *backup.Service {
 	return a.backup
 }
 
+// LogManager exposes the unified logging manager (if initialized).
+func (a *MasterApp) LogManager() *logging.Manager {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.logMgr
+}
+
 // ServeErr exposes a buffered channel receiving the HTTP server exit error (or nil on clean shutdown).
 func (a *MasterApp) ServeErr() <-chan error {
 	return a.serveErr
@@ -520,6 +587,13 @@ func (a *MasterApp) Shutdown(ctx context.Context) error {
 		if err := database.Close(); err != nil {
 			errs = append(errs, fmt.Sprintf("db close: %v", err))
 		}
+	}
+	if a.ownedLogMgr && a.logMgr != nil {
+		if err := a.logMgr.Close(); err != nil {
+			errs = append(errs, fmt.Sprintf("log manager close: %v", err))
+		}
+		a.logMgr = nil
+		a.ownedLogMgr = false
 	}
 	if len(errs) > 0 {
 		return fmt.Errorf("%s", strings.Join(errs, "; "))

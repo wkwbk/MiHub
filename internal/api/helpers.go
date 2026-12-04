@@ -99,7 +99,15 @@ func writeStandardError(w http.ResponseWriter, status int, msg string, code stri
 }
 
 func (rt *Router) logInternalError(op string, err error) {
+	rt.logInternalErrorCtx(context.Background(), op, err)
+}
+
+func (rt *Router) logInternalErrorCtx(ctx context.Context, op string, err error) {
 	if err == nil {
+		return
+	}
+	if rt != nil && rt.logMgr != nil {
+		rt.logMgr.Module("api").ErrorContext(ctx, "internal error", "op", op, "err", err.Error())
 		return
 	}
 	if rt != nil && rt.logger != nil {

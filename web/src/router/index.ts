@@ -35,6 +35,7 @@ const SubscriptionGroupsView = () => import('@/views/SubscriptionGroupsView.vue'
 const ManualNodesView = () => import('@/views/ManualNodesView.vue');
 const MySubscriptionsView = () => import('@/views/MySubscriptionsView.vue');
 const AgentHubView = () => import('@/views/AgentHubView.vue');
+const LogsCenterView = () => import('@/views/LogsCenterView.vue');
 const SettingsView = () => import('@/views/SettingsView.vue');
 
 const HomeView = () => import('@/views/HomeView.vue');
@@ -45,6 +46,7 @@ const ROUTE_PREFETCH_LOADERS: Record<string, PrefetchLoader> = {
   '/dashboard/nodes': ManualNodesView,
   '/dashboard/subscriptions': MySubscriptionsView,
   '/dashboard/agents': AgentHubView,
+  '/dashboard/logs': LogsCenterView,
   '/dashboard/settings': SettingsView,
   '/': HomeView,
   '/explore': HomeView,
@@ -113,6 +115,12 @@ const routes: RouteRecordRaw[] = [
     name: 'AgentHub',
     component: AgentHubView,
     meta: { titleKey: 'pageTitles.agents', requiresAuth: true },
+  },
+  {
+    path: '/dashboard/logs',
+    name: 'LogsCenter',
+    component: LogsCenterView,
+    meta: { titleKey: 'pageTitles.logs', requiresAuth: true },
   },
   {
     path: '/dashboard/settings',
