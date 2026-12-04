@@ -792,9 +792,13 @@ func (s *MasterServer) handleProbe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	timeout := time.Duration(req.TimeoutMs) * time.Millisecond
-	core := probe.DetectCore(s.probeCoreBin)
+	core := probe.DetectCoreWithOptions(probe.DetectOptions{
+		ExplicitBin: s.probeCoreBin,
+		DataDir:     s.dataDir,
+	})
 	results := probe.RunWithOptions(r.Context(), req.Targets, probe.Options{
 		CoreBin:     s.probeCoreBin,
+		DataDir:     s.dataDir,
 		Mode:        req.Mode,
 		TestURL:     req.TestURL,
 		DownloadURL: req.DownloadURL,

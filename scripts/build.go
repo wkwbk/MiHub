@@ -1,13 +1,19 @@
 package main
 
 import (
+	"archive/tar"
+	"archive/zip"
+	"compress/gzip"
 	"flag"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 )
 
 const defaultPlaceholderHTML = `<!doctype html>
@@ -31,6 +37,10 @@ type buildOptions struct {
 	version            string
 	skipFrontend       bool
 	restorePlaceholder bool
+	singboxBin         string
+	bundleSingbox      bool
+	singboxVersion     string
+	githubProxy        string
 }
 
 func main() {
@@ -54,6 +64,10 @@ func run() error {
 	flag.StringVar(&opts.version, "version", "", "version string embedded via ldflags and VITE_APP_VERSION (defaults to Git tag)")
 	flag.BoolVar(&opts.skipFrontend, "skip-frontend", false, "skip running pnpm build in web/ when building master or desktop")
 	flag.BoolVar(&opts.restorePlaceholder, "restore-placeholder", true, "restore placeholder web/dist/index.html after building master or desktop")
+	flag.StringVar(&opts.singboxBin, "singbox-bin", "", "optional path to sing-box binary to copy into <out-dir>/bin/ when building desktop")
+	flag.BoolVar(&opts.bundleSingbox, "bundle-singbox", false, "download and bundle official sing-box binary into <out-dir>/bin/ when building desktop")
+	flag.StringVar(&opts.singboxVersion, "singbox-version", "1.14.7", "sing-box version to download when -bundle-singbox is set")
+	flag.StringVar(&opts.githubProxy, "github-proxy", "", "optional GitHub proxy URL prefix for -bundle-singbox")
 	flag.Parse()
 
 	opts.target = strings.ToLower(strings.TrimSpace(opts.target))
@@ -121,6 +135,9 @@ func run() error {
 	}
 	if needsDesktop {
 		if err := buildBinary(rootDir, outDir, "./cmd/desktop", "mihub-desktop", "main.desktopVersion", opts); err != nil {
+			return err
+		}
+		if err := prepareDesktopSingbox(outDir, opts); err != nil {
 			return err
 		}
 	}
@@ -247,4 +264,183 @@ func runCmd(dir string, extraEnv []string, name string, args ...string) error {
 		cmd.Env = append(os.Environ(), extraEnv...)
 	}
 	return cmd.Run()
+}
+
+func prepareDesktopSingbox(outDir string, opts buildOptions) error {
+	srcBin := strings.TrimSpace(opts.singboxBin)
+	if srcBin == "" && !opts.bundleSingbox {
+		return nil
+	}
+
+	effectiveOS := opts.goos
+	if effectiveOS == "" {
+		effectiveOS = runtime.GOOS
+	}
+	effectiveArch := opts.goarch
+	if effectiveArch == "" {
+		effectiveArch = runtime.GOARCH
+	}
+
+	binName := "sing-box"
+	if effectiveOS == "windows" {
+		binName = "sing-box.exe"
+	}
+	dstPath := filepath.Join(outDir, "bin", binName)
+	if err := os.MkdirAll(filepath.Dir(dstPath), 0o755); err != nil {
+		return fmt.Errorf("create desktop bin dir: %w", err)
+	}
+
+	if srcBin != "" {
+		if err := copyExecutableFile(srcBin, dstPath); err != nil {
+			return fmt.Errorf("copy sing-box binary %s: %w", srcBin, err)
+		}
+		fmt.Printf("[build] Bundled sing-box from %s -> %s\n", srcBin, dstPath)
+		return nil
+	}
+
+	return downloadOfficialSingbox(effectiveOS, effectiveArch, opts.singboxVersion, opts.githubProxy, binName, dstPath)
+}
+
+func copyExecutableFile(srcPath, dstPath string) error {
+	in, err := os.Open(srcPath)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+
+	out, err := os.OpenFile(dstPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		_ = out.Close()
+		return err
+	}
+	return out.Close()
+}
+
+func downloadOfficialSingbox(targetOS, targetArch, version, ghProxy, wantBin, dstPath string) error {
+	ver := strings.TrimPrefix(strings.TrimSpace(version), "v")
+	if ver == "" {
+		ver = "1.14.7"
+	}
+	ext := "tar.gz"
+	isZip := false
+	if targetOS == "windows" {
+		ext = "zip"
+		isZip = true
+	}
+	assetName := fmt.Sprintf("sing-box-%s-%s-%s.%s", ver, targetOS, targetArch, ext)
+	rawURL := fmt.Sprintf("https://github.com/SagerNet/sing-box/releases/download/v%s/%s", ver, assetName)
+	if prefix := strings.TrimSpace(ghProxy); prefix != "" {
+		if !strings.HasSuffix(prefix, "/") {
+			prefix += "/"
+		}
+		rawURL = prefix + rawURL
+	}
+
+	fmt.Printf("[build] Downloading %s ...\n", rawURL)
+	client := &http.Client{Timeout: 90 * time.Second}
+	resp, err := client.Get(rawURL)
+	if err != nil {
+		return fmt.Errorf("download sing-box: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("download sing-box HTTP %d from %s", resp.StatusCode, rawURL)
+	}
+
+	tmpArchive, err := os.CreateTemp("", "mihub-singbox-*")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmpArchive.Name()
+	defer os.Remove(tmpPath)
+
+	size, err := io.Copy(tmpArchive, io.LimitReader(resp.Body, 256<<20))
+	if closeErr := tmpArchive.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return fmt.Errorf("save sing-box archive: %w", err)
+	}
+
+	if isZip {
+		if err := extractZipBin(tmpPath, size, wantBin, dstPath); err != nil {
+			return err
+		}
+	} else {
+		if err := extractTarGzBin(tmpPath, wantBin, dstPath); err != nil {
+			return err
+		}
+	}
+	fmt.Printf("[build] Bundled sing-box v%s -> %s\n", ver, dstPath)
+	return nil
+}
+
+func extractZipBin(archivePath string, size int64, wantBin, dstPath string) error {
+	zr, err := zip.OpenReader(archivePath)
+	if err != nil {
+		return fmt.Errorf("open zip (%d bytes): %w", size, err)
+	}
+	defer zr.Close()
+	for _, f := range zr.File {
+		if f.FileInfo().IsDir() || !strings.EqualFold(filepath.Base(f.Name), wantBin) {
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return err
+		}
+		out, err := os.OpenFile(dstPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
+		if err != nil {
+			_ = rc.Close()
+			return err
+		}
+		_, copyErr := io.Copy(out, io.LimitReader(rc, 256<<20))
+		_ = rc.Close()
+		closeErr := out.Close()
+		if copyErr != nil {
+			return copyErr
+		}
+		return closeErr
+	}
+	return fmt.Errorf("%s not found in zip archive", wantBin)
+}
+
+func extractTarGzBin(archivePath, wantBin, dstPath string) error {
+	f, err := os.Open(archivePath)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	gr, err := gzip.NewReader(f)
+	if err != nil {
+		return err
+	}
+	defer gr.Close()
+	tr := tar.NewReader(gr)
+	for {
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return err
+		}
+		if hdr.Typeflag != tar.TypeReg || !strings.EqualFold(filepath.Base(hdr.Name), wantBin) {
+			continue
+		}
+		out, err := os.OpenFile(dstPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
+		if err != nil {
+			return err
+		}
+		_, copyErr := io.Copy(out, io.LimitReader(tr, 256<<20))
+		closeErr := out.Close()
+		if copyErr != nil {
+			return copyErr
+		}
+		return closeErr
+	}
+	return fmt.Errorf("%s not found in tar.gz archive", wantBin)
 }

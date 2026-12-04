@@ -64,6 +64,7 @@ type MasterServer struct {
 	startedAt           time.Time
 	workerToken         string
 	probeCoreBin        string
+	dataDir             string
 	cfBaseURL           string
 	repoSlug            string
 	ghCacheDir          string
@@ -134,6 +135,7 @@ func NewMasterServerWithDB(database *db.DB, workerToken, probeCoreBin, dataDir s
 		startedAt:           time.Now(),
 		workerToken:         workerToken,
 		probeCoreBin:        strings.TrimSpace(probeCoreBin),
+		dataDir:             strings.TrimSpace(dataDir),
 		repoSlug:            "wkwbk/MiHub",
 		ghCacheDir:          filepath.Join(dataDir, "gh-cache"),
 		store:               database,

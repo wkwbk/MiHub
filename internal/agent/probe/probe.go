@@ -30,6 +30,7 @@ const (
 // Options controls probe execution behavior.
 type Options struct {
 	CoreBin             string
+	DataDir             string
 	Mode                string // latency | geo | speed
 	TestURL             string
 	DownloadURL         string
@@ -44,7 +45,7 @@ type coreProbeItem struct {
 	LocalPort int
 }
 
-// RunWithOptions executes real multi-protocol probing via local sing-box/mihomo when available,
+// RunWithOptions executes real multi-protocol probing via local sing-box when available,
 // gracefully falling back to TCP/HTTP reachability probing with `probeMode: "tcp-fallback"`.
 func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Options) []protocol.ProbeResult {
 	if opts.Timeout <= 0 || opts.Timeout > 25*time.Second {
@@ -64,7 +65,10 @@ func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Op
 	}
 
 	results := make([]protocol.ProbeResult, len(targets))
-	core := DetectCore(opts.CoreBin)
+	core := DetectCoreWithOptions(DetectOptions{
+		ExplicitBin: opts.CoreBin,
+		DataDir:     opts.DataDir,
+	})
 
 	coreItems := make([]coreProbeItem, 0, len(targets))
 	fallbackIndices := make([]int, 0, len(targets))
@@ -150,25 +154,15 @@ func runCoreBatch(
 	var cmd *exec.Cmd
 
 	cfgPath := filepath.Join(tmpDir, "config.json")
-	if core.Engine == "sing-box" {
-		cfgBytes, err = BuildSingBoxProbeConfig(items)
-		if err != nil {
-			return err
-		}
-		if err := os.WriteFile(cfgPath, cfgBytes, 0o600); err != nil {
-			return err
-		}
-		cmd = exec.CommandContext(ctx, core.Path, "run", "-c", cfgPath)
-	} else {
-		cfgBytes, err = BuildMihomoProbeConfig(items)
-		if err != nil {
-			return err
-		}
-		if err := os.WriteFile(cfgPath, cfgBytes, 0o600); err != nil {
-			return err
-		}
-		cmd = exec.CommandContext(ctx, core.Path, "-d", tmpDir, "-f", cfgPath)
+	cfgBytes, err = BuildSingBoxProbeConfig(items)
+	if err != nil {
+		return err
 	}
+	if err := os.WriteFile(cfgPath, cfgBytes, 0o600); err != nil {
+		return err
+	}
+	cmd = exec.CommandContext(ctx, core.Path, "run", "-c", cfgPath)
+	applySysProcAttr(cmd)
 
 	if err := cmd.Start(); err != nil {
 		return err
@@ -180,7 +174,7 @@ func runCoreBatch(
 		}
 	}()
 
-	ready := waitForPort(fmt.Sprintf("127.0.0.1:%d", items[0].LocalPort), 2500*time.Millisecond)
+	ready := waitForPort(ctx, fmt.Sprintf("127.0.0.1:%d", items[0].LocalPort), 2500*time.Millisecond)
 	if !ready {
 		return fmt.Errorf("%s failed to open local proxy listener", core.Engine)
 	}
@@ -200,15 +194,22 @@ func runCoreBatch(
 	return nil
 }
 
-func waitForPort(addr string, maxWait time.Duration) bool {
+func waitForPort(ctx context.Context, addr string, maxWait time.Duration) bool {
 	deadline := time.Now().Add(maxWait)
 	for time.Now().Before(deadline) {
+		if ctx.Err() != nil {
+			return false
+		}
 		conn, err := net.DialTimeout("tcp", addr, 150*time.Millisecond)
 		if err == nil {
 			_ = conn.Close()
 			return true
 		}
-		time.Sleep(100 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(100 * time.Millisecond):
+		}
 	}
 	return false
 }

@@ -351,9 +351,13 @@ func (s *MasterServer) handleGlobalOutboundSubroutes(w http.ResponseWriter, r *h
 		s.mu.RUnlock()
 
 		sort.Slice(specs, func(i, j int) bool { return specs[i].Tag < specs[j].Tag })
-		core := probe.DetectCore(s.probeCoreBin)
+		core := probe.DetectCoreWithOptions(probe.DetectOptions{
+			ExplicitBin: s.probeCoreBin,
+			DataDir:     s.dataDir,
+		})
 		results := probe.TestOutbounds(r.Context(), s.probeCoreBin, specs, probe.Options{
 			CoreBin: s.probeCoreBin,
+			DataDir: s.dataDir,
 			TestURL: req.TestURL,
 			Timeout: time.Duration(req.TimeoutMs) * time.Millisecond,
 		})

@@ -4,37 +4,108 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 )
 
-// CoreInfo describes an available local proxy core binary for real end-to-end probing.
+var (
+	executablePathFunc = os.Executable
+	lookPathFunc       = exec.LookPath
+	targetGOOS         = runtime.GOOS
+)
+
+// CoreInfo describes an available local sing-box binary for real end-to-end probing.
 type CoreInfo struct {
-	Engine string // "sing-box" | "mihomo" | ""
+	Engine string // "sing-box" | ""
 	Path   string
+	Source string // "explicit" | "bundled" | "data_dir" | "path" | ""
 }
 
-// DetectCore locates sing-box or mihomo using explicit override first, then system PATH.
-func DetectCore(preferredBin string) CoreInfo {
-	candidates := make([]string, 0, 5)
-	if strings.TrimSpace(preferredBin) != "" {
-		candidates = append(candidates, strings.TrimSpace(preferredBin))
-	}
-	candidates = append(candidates, "sing-box", "mihomo", "clash-meta", "clash.meta")
+// DetectOptions configures the sing-box discovery precedence chain.
+type DetectOptions struct {
+	ExplicitBin string
+	DataDir     string
+}
 
-	for _, name := range candidates {
-		binPath, err := exec.LookPath(name)
-		if err != nil {
-			continue
+// DetectCore locates sing-box using explicit override and standard fallback paths.
+func DetectCore(preferredBin string) CoreInfo {
+	return DetectCoreWithOptions(DetectOptions{ExplicitBin: preferredBin})
+}
+
+// DetectCoreWithOptions locates sing-box in precedence order:
+// 1. Explicit override (--core-bin / MIHUB_PROBE_CORE_BIN)
+// 2. Executable sibling bin/ directory (<exeDir>/bin/sing-box[.exe])
+// 3. Data directory bin/ (<dataDir>/bin/sing-box[.exe])
+// 4. System PATH (sing-box)
+func DetectCoreWithOptions(opts DetectOptions) CoreInfo {
+	if explicit := strings.TrimSpace(opts.ExplicitBin); explicit != "" {
+		if resolved := resolveBinaryCandidate(explicit); resolved != "" && identifyEngine(resolved) == "sing-box" {
+			return CoreInfo{Engine: "sing-box", Path: resolved, Source: "explicit"}
 		}
-		engine := identifyEngine(binPath)
-		if engine != "" {
-			return CoreInfo{Engine: engine, Path: binPath}
+		return CoreInfo{}
+	}
+
+	binName := singboxBinaryName()
+
+	if exePath, err := executablePathFunc(); err == nil && strings.TrimSpace(exePath) != "" {
+		if resolvedExe, err := filepath.EvalSymlinks(exePath); err == nil && strings.TrimSpace(resolvedExe) != "" {
+			exePath = resolvedExe
+		}
+		bundledPath := filepath.Join(filepath.Dir(exePath), "bin", binName)
+		if isExistingRegularFile(bundledPath) && identifyEngine(bundledPath) == "sing-box" {
+			return CoreInfo{Engine: "sing-box", Path: bundledPath, Source: "bundled"}
 		}
 	}
+
+	if dataDir := strings.TrimSpace(opts.DataDir); dataDir != "" {
+		dataDirPath := filepath.Join(dataDir, "bin", binName)
+		if isExistingRegularFile(dataDirPath) && identifyEngine(dataDirPath) == "sing-box" {
+			return CoreInfo{Engine: "sing-box", Path: dataDirPath, Source: "data_dir"}
+		}
+	}
+
+	for _, name := range []string{"sing-box", binName} {
+		if pathBin, err := lookPathFunc(name); err == nil && isExistingRegularFile(pathBin) && identifyEngine(pathBin) == "sing-box" {
+			return CoreInfo{Engine: "sing-box", Path: pathBin, Source: "path"}
+		}
+	}
+
 	return CoreInfo{}
+}
+
+func singboxBinaryName() string {
+	if targetGOOS == "windows" {
+		return "sing-box.exe"
+	}
+	return "sing-box"
+}
+
+func isExistingRegularFile(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir()
+}
+
+func resolveBinaryCandidate(candidate string) string {
+	trimmed := strings.TrimSpace(candidate)
+	if trimmed == "" {
+		return ""
+	}
+	if isExistingRegularFile(trimmed) {
+		return trimmed
+	}
+	if targetGOOS == "windows" && !strings.HasSuffix(strings.ToLower(trimmed), ".exe") {
+		if isExistingRegularFile(trimmed + ".exe") {
+			return trimmed + ".exe"
+		}
+	}
+	if resolved, err := lookPathFunc(trimmed); err == nil && isExistingRegularFile(resolved) {
+		return resolved
+	}
+	return ""
 }
 
 func identifyEngine(binPath string) string {
@@ -42,22 +113,17 @@ func identifyEngine(binPath string) string {
 	if strings.Contains(base, "sing-box") || strings.Contains(base, "singbox") {
 		return "sing-box"
 	}
-	if strings.Contains(base, "mihomo") || strings.Contains(base, "clash") {
-		return "mihomo"
-	}
-	if out, err := exec.Command(binPath, "version").CombinedOutput(); err == nil {
-		lower := strings.ToLower(string(out))
-		if strings.Contains(lower, "sing-box") {
+	cmd := exec.Command(binPath, "version")
+	applySysProcAttr(cmd)
+	if out, err := cmd.CombinedOutput(); err == nil {
+		if strings.Contains(strings.ToLower(string(out)), "sing-box") {
 			return "sing-box"
-		}
-		if strings.Contains(lower, "mihomo") || strings.Contains(lower, "meta") {
-			return "mihomo"
 		}
 	}
 	return ""
 }
 
-// ParsedProxy is a normalized representation of a proxy URI for sing-box / mihomo config generation.
+// ParsedProxy is a normalized representation of a proxy URI for sing-box config generation.
 type ParsedProxy struct {
 	Scheme      string // vless | vmess | trojan | ss | hysteria2 | tuic | anytls
 	Name        string
@@ -445,139 +511,6 @@ func buildSingBoxOutbound(tag string, p *ParsedProxy) (map[string]any, error) {
 	}
 
 	return ob, nil
-}
-
-// BuildMihomoProbeConfig generates a multi-listener JSON config (valid YAML 1.2) for mihomo.
-func BuildMihomoProbeConfig(items []coreProbeItem) ([]byte, error) {
-	listeners := make([]map[string]any, 0, len(items))
-	proxies := make([]map[string]any, 0, len(items))
-
-	for _, it := range items {
-		pName := fmt.Sprintf("p-%d", it.Index)
-		listeners = append(listeners, map[string]any{
-			"name":   fmt.Sprintf("l-%d", it.Index),
-			"type":   "http",
-			"port":   it.LocalPort,
-			"listen": "127.0.0.1",
-			"proxy":  pName,
-		})
-		px, err := buildMihomoProxy(pName, it.Parsed)
-		if err != nil {
-			return nil, err
-		}
-		proxies = append(proxies, px)
-	}
-
-	cfg := map[string]any{
-		"log-level": "error",
-		"mode":      "rule",
-		"listeners": listeners,
-		"proxies":   proxies,
-		"rules":     []string{"MATCH,DIRECT"},
-	}
-	return json.MarshalIndent(cfg, "", "  ")
-}
-
-func buildMihomoProxy(name string, p *ParsedProxy) (map[string]any, error) {
-	px := map[string]any{
-		"name":   name,
-		"server": p.Server,
-		"port":   p.Port,
-		"udp":    true,
-	}
-
-	switch p.Scheme {
-	case "vless":
-		px["type"] = "vless"
-		px["uuid"] = p.UUID
-		if p.Flow != "" && p.Network == "tcp" {
-			px["flow"] = p.Flow
-		}
-		if p.Security == "tls" || p.Security == "reality" {
-			px["tls"] = true
-			if p.SNI != "" {
-				px["servername"] = p.SNI
-			}
-		}
-	case "vmess":
-		px["type"] = "vmess"
-		px["uuid"] = p.UUID
-		px["alterId"] = 0
-		px["cipher"] = "auto"
-		if p.Security == "tls" {
-			px["tls"] = true
-			if p.SNI != "" {
-				px["servername"] = p.SNI
-			}
-		}
-	case "trojan":
-		px["type"] = "trojan"
-		px["password"] = p.Password
-		if p.SNI != "" {
-			px["sni"] = p.SNI
-		}
-	case "ss":
-		px["type"] = "ss"
-		px["cipher"] = p.Method
-		px["password"] = p.Password
-		return px, nil
-	case "hysteria2":
-		px["type"] = "hysteria2"
-		px["password"] = p.Password
-		if p.SNI != "" {
-			px["sni"] = p.SNI
-		}
-		if p.Obfs != "" {
-			px["obfs"] = p.Obfs
-			px["obfs-password"] = p.ObfsPass
-		}
-	case "tuic":
-		px["type"] = "tuic"
-		px["uuid"] = p.UUID
-		px["password"] = p.Password
-		px["congestion-controller"] = firstNonEmpty(p.Congestion, "bbr")
-		if p.SNI != "" {
-			px["sni"] = p.SNI
-		}
-	case "anytls":
-		px["type"] = "anytls"
-		px["password"] = p.Password
-		if p.SNI != "" {
-			px["sni"] = p.SNI
-		}
-	default:
-		return nil, fmt.Errorf("unsupported mihomo protocol %q", p.Scheme)
-	}
-
-	if p.Insecure {
-		px["skip-cert-verify"] = true
-	}
-	if p.Fingerprint != "" {
-		px["client-fingerprint"] = p.Fingerprint
-	}
-	if len(p.ALPN) > 0 {
-		px["alpn"] = p.ALPN
-	}
-	if p.Security == "reality" {
-		px["reality-opts"] = map[string]any{
-			"public-key": p.PublicKey,
-			"short-id":   p.ShortID,
-		}
-	}
-	if p.Network != "" && p.Network != "tcp" {
-		px["network"] = p.Network
-		switch p.Network {
-		case "ws":
-			opts := map[string]any{"path": firstNonEmpty(p.Path, "/")}
-			if p.Host != "" {
-				opts["headers"] = map[string]any{"Host": p.Host}
-			}
-			px["ws-opts"] = opts
-		case "grpc":
-			px["grpc-opts"] = map[string]any{"grpc-service-name": p.ServiceName}
-		}
-	}
-	return px, nil
 }
 
 func firstNonEmpty(values ...string) string {

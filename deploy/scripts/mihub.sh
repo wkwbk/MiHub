@@ -6,6 +6,9 @@ set -euo pipefail
 
 CLI_BIN="${MIHUB_CLI_BIN:-/usr/local/bin/mihub}"
 MASTER_BIN="${MIHUB_MASTER_BIN:-/usr/local/bin/mihub-master}"
+SINGBOX_BIN="${MIHUB_SINGBOX_BIN:-/usr/local/bin/sing-box}"
+SINGBOX_VERSION="${MIHUB_SINGBOX_VERSION:-1.14.7}"
+SKIP_SINGBOX="${MIHUB_SKIP_SINGBOX:-false}"
 
 REPO="${MIHUB_REPO:-wkwbk/MiHub}"
 VERSION="${MIHUB_VERSION:-latest}"
@@ -143,6 +146,48 @@ bootstrap_master_binary() {
   mv -f "${MASTER_BIN}.new.$$" "$MASTER_BIN"
 }
 
+install_singbox_binary() {
+  local arch="$1"
+  local tmp_dir sb_ver archive_name dl_url extracted_bin
+
+  if [[ "$SKIP_SINGBOX" == "true" ]]; then
+    return 0
+  fi
+  if command -v sing-box >/dev/null 2>&1 || [[ -x "$SINGBOX_BIN" ]]; then
+    return 0
+  fi
+  if ! command -v curl >/dev/null 2>&1 || ! command -v tar >/dev/null 2>&1; then
+    log_info "警告: 缺少 curl 或 tar，已跳过 sing-box 探测内核安装（将使用 tcp-fallback）。"
+    return 0
+  fi
+
+  sb_ver="${SINGBOX_VERSION#v}"
+  archive_name="sing-box-${sb_ver}-linux-${arch}.tar.gz"
+  dl_url="$(gh_url "https://github.com/SagerNet/sing-box/releases/download/v${sb_ver}/${archive_name}")"
+
+  tmp_dir="$(mktemp -d)"
+  TMP_DIRS+=("$tmp_dir")
+  log_info "正在下载探测内核 ${archive_name} (v${sb_ver})..."
+  if ! curl -fSL --retry 3 --connect-timeout 15 -o "${tmp_dir}/${archive_name}" "$dl_url"; then
+    log_info "警告: 下载 sing-box 失败，将自动降级为 tcp-fallback: ${dl_url}"
+    return 0
+  fi
+  if ! tar -xzf "${tmp_dir}/${archive_name}" -C "$tmp_dir"; then
+    log_info "警告: 解压 ${archive_name} 失败，已跳过 sing-box 安装。"
+    return 0
+  fi
+  extracted_bin="$(find "$tmp_dir" -maxdepth 3 -type f -name 'sing-box' | head -n 1 || true)"
+  if [[ -z "$extracted_bin" || ! -f "$extracted_bin" ]]; then
+    log_info "警告: 压缩包内未找到 sing-box 可执行文件，已跳过安装。"
+    return 0
+  fi
+
+  mkdir -p "$(dirname "$SINGBOX_BIN")"
+  install -m 0755 "$extracted_bin" "${SINGBOX_BIN}.new.$$"
+  mv -f "${SINGBOX_BIN}.new.$$" "$SINGBOX_BIN"
+  log_ok "已安装 sing-box 探测内核: ${SINGBOX_BIN}"
+}
+
 write_cli_wrapper() {
   local tmp_wrap
   mkdir -p "$(dirname "$CLI_BIN")"
@@ -220,6 +265,7 @@ fi
 
 if [[ "$NEED_DOWNLOAD" == "true" ]]; then
   bootstrap_master_binary "$ARCH"
+  install_singbox_binary "$ARCH"
 fi
 
 write_cli_wrapper

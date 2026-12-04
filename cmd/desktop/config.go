@@ -45,7 +45,7 @@ func buildBootstrapURL(baseURL, nonce string) string {
 }
 
 // newDesktopAppOptions builds app.Options for the local desktop MasterApp instance.
-func newDesktopAppOptions(dataDir, devProxy, desktopToken, version string) app.Options {
+func newDesktopAppOptions(dataDir, devProxy, desktopToken, probeCoreBin, version string) app.Options {
 	return app.Options{
 		DataDir:      dataDir,
 		CertsDir:     filepath.Join(dataDir, "certs"),
@@ -54,6 +54,7 @@ func newDesktopAppOptions(dataDir, devProxy, desktopToken, version string) app.O
 		AuthMode:     app.AuthModeDual,
 		DesktopToken: desktopToken,
 		DevProxyURL:  strings.TrimRight(strings.TrimSpace(devProxy), "/"),
+		ProbeCoreBin: strings.TrimSpace(probeCoreBin),
 		Version:      version,
 	}
 }

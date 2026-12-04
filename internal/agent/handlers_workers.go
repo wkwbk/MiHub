@@ -70,7 +70,10 @@ func (s *MasterServer) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	totalBalancers := len(s.state.Balancers)
 	s.mu.RUnlock()
 
-	core := probe.DetectCore(s.probeCoreBin)
+	core := probe.DetectCoreWithOptions(probe.DetectOptions{
+		ExplicitBin: s.probeCoreBin,
+		DataDir:     s.dataDir,
+	})
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":              true,
@@ -86,6 +89,7 @@ func (s *MasterServer) handleHealth(w http.ResponseWriter, _ *http.Request) {
 		"balancersTotal":       totalBalancers,
 		"probeCore":            core.Engine,
 		"probeCorePath":        core.Path,
+		"probeCoreSource":      core.Source,
 		"timestamp":            time.Now().UTC().Format(time.RFC3339),
 	})
 }
@@ -653,9 +657,13 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 				}
 				targets = append(targets, ob)
 			}
-			core := probe.DetectCore(s.probeCoreBin)
+			core := probe.DetectCoreWithOptions(probe.DetectOptions{
+				ExplicitBin: s.probeCoreBin,
+				DataDir:     s.dataDir,
+			})
 			results := probe.TestOutbounds(r.Context(), s.probeCoreBin, targets, probe.Options{
 				CoreBin: s.probeCoreBin,
+				DataDir: s.dataDir,
 				TestURL: req.TestURL,
 				Timeout: time.Duration(req.TimeoutMs) * time.Millisecond,
 			})

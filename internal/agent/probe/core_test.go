@@ -3,7 +3,10 @@ package probe
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -40,17 +43,98 @@ func TestParseMultiProtocolURIsAndGenerateCoreConfigs(t *testing.T) {
 	if len(sbCfg["inbounds"].([]any)) != len(uris) {
 		t.Fatalf("expected %d sing-box inbounds, got %d", len(uris), len(sbCfg["inbounds"].([]any)))
 	}
+}
 
-	mhBytes, err := BuildMihomoProbeConfig(items)
-	if err != nil {
-		t.Fatalf("BuildMihomoProbeConfig failed: %v", err)
+func TestDetectCoreWithOptionsPrecedence(t *testing.T) {
+	origExe := executablePathFunc
+	origLookPath := lookPathFunc
+	origGOOS := targetGOOS
+	t.Cleanup(func() {
+		executablePathFunc = origExe
+		lookPathFunc = origLookPath
+		targetGOOS = origGOOS
+	})
+
+	createFakeBin := func(t *testing.T, path string) string {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", path, err)
+		}
+		if err := os.WriteFile(path, []byte("fake"), 0o755); err != nil {
+			t.Fatalf("write %s: %v", path, err)
+		}
+		return path
 	}
-	var mhCfg map[string]any
-	if err := json.Unmarshal(mhBytes, &mhCfg); err != nil {
-		t.Fatalf("mihomo config invalid JSON: %v", err)
+
+	root := t.TempDir()
+	targetGOOS = "linux"
+
+	explicitBin := createFakeBin(t, filepath.Join(root, "explicit", "sing-box"))
+	exePath := filepath.Join(root, "app", "mihub-desktop")
+	bundledBin := createFakeBin(t, filepath.Join(root, "app", "bin", "sing-box"))
+	dataDir := filepath.Join(root, "data")
+	dataDirBin := createFakeBin(t, filepath.Join(dataDir, "bin", "sing-box"))
+	pathBin := createFakeBin(t, filepath.Join(root, "sys", "sing-box"))
+
+	executablePathFunc = func() (string, error) { return exePath, nil }
+	lookPathFunc = func(file string) (string, error) {
+		if file == "sing-box" {
+			return pathBin, nil
+		}
+		return "", errors.New("not found")
 	}
-	if len(mhCfg["listeners"].([]any)) != len(uris) || len(mhCfg["proxies"].([]any)) != len(uris) {
-		t.Fatalf("unexpected mihomo listeners/proxies counts")
+
+	// 1. Explicit override wins over bundled, data_dir, and PATH
+	got := DetectCoreWithOptions(DetectOptions{ExplicitBin: explicitBin, DataDir: dataDir})
+	if got.Engine != "sing-box" || got.Path != explicitBin || got.Source != "explicit" {
+		t.Fatalf("expected explicit bin, got %+v", got)
+	}
+
+	// Invalid explicit override must not fall through to bundled/PATH
+	gotInvalid := DetectCoreWithOptions(DetectOptions{ExplicitBin: filepath.Join(root, "missing-bin"), DataDir: dataDir})
+	if gotInvalid.Engine != "" || gotInvalid.Path != "" || gotInvalid.Source != "" {
+		t.Fatalf("expected empty CoreInfo for invalid explicit bin, got %+v", gotInvalid)
+	}
+
+	// 2. Bundled <exeDir>/bin/sing-box wins over data_dir and PATH
+	got = DetectCoreWithOptions(DetectOptions{DataDir: dataDir})
+	if got.Engine != "sing-box" || got.Path != bundledBin || got.Source != "bundled" {
+		t.Fatalf("expected bundled bin, got %+v", got)
+	}
+
+	// 3. DataDir <dataDir>/bin/sing-box wins over PATH when bundled absent
+	if err := os.Remove(bundledBin); err != nil {
+		t.Fatalf("remove bundled bin: %v", err)
+	}
+	got = DetectCoreWithOptions(DetectOptions{DataDir: dataDir})
+	if got.Engine != "sing-box" || got.Path != dataDirBin || got.Source != "data_dir" {
+		t.Fatalf("expected data_dir bin, got %+v", got)
+	}
+
+	// 4. System PATH fallback when bundled and data_dir absent
+	if err := os.Remove(dataDirBin); err != nil {
+		t.Fatalf("remove data_dir bin: %v", err)
+	}
+	got = DetectCoreWithOptions(DetectOptions{DataDir: dataDir})
+	if got.Engine != "sing-box" || got.Path != pathBin || got.Source != "path" {
+		t.Fatalf("expected path bin, got %+v", got)
+	}
+
+	// 5. Fallback when nothing found
+	lookPathFunc = func(string) (string, error) { return "", errors.New("not found") }
+	got = DetectCoreWithOptions(DetectOptions{DataDir: dataDir})
+	if got.Engine != "" || got.Path != "" || got.Source != "" {
+		t.Fatalf("expected empty CoreInfo, got %+v", got)
+	}
+
+	// 6. Windows target appends .exe automatically
+	targetGOOS = "windows"
+	winExe := filepath.Join(root, "winapp", "mihub-desktop.exe")
+	winBundled := createFakeBin(t, filepath.Join(root, "winapp", "bin", "sing-box.exe"))
+	executablePathFunc = func() (string, error) { return winExe, nil }
+	got = DetectCoreWithOptions(DetectOptions{})
+	if got.Engine != "sing-box" || got.Path != winBundled || got.Source != "bundled" {
+		t.Fatalf("expected windows bundled .exe bin, got %+v", got)
 	}
 }
 

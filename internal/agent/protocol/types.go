@@ -904,7 +904,7 @@ type ProbeResult struct {
 	LatencyMs  int64   `json:"latencyMs"`
 	Mode       string  `json:"mode"`                 // tcp | http | proxy-http
 	ProbeMode  string  `json:"probeMode"`            // core | tcp-fallback
-	CoreEngine string  `json:"coreEngine,omitempty"` // sing-box | mihomo
+	CoreEngine string  `json:"coreEngine,omitempty"` // sing-box
 	ExitIP     string  `json:"exitIp,omitempty"`
 	Country    string  `json:"country,omitempty"`
 	ASN        string  `json:"asn,omitempty"`

@@ -32,6 +32,24 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
     go build -trimpath -ldflags="-s -w -X main.masterVersion=${VERSION}" \
     -o /out/mihub-master ./cmd/master
 
+FROM --platform=$BUILDPLATFORM alpine:3.21 AS cores
+ARG TARGETARCH
+ARG SINGBOX_VERSION=1.14.7
+
+RUN apk add --no-cache curl tar && \
+    mkdir -p /out/bin && \
+    case "${TARGETARCH}" in \
+      amd64|arm64) ;; \
+      *) echo "Unsupported TARGETARCH for sing-box: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac && \
+    curl -fsSL --retry 3 --connect-timeout 15 -o /tmp/sing-box.tar.gz \
+      "https://github.com/SagerNet/sing-box/releases/download/v${SINGBOX_VERSION}/sing-box-${SINGBOX_VERSION}-linux-${TARGETARCH}-musl.tar.gz" && \
+    tar -xzf /tmp/sing-box.tar.gz -C /tmp && \
+    SB_BIN="$(find /tmp -maxdepth 3 -type f -name 'sing-box' | head -n 1)" && \
+    test -n "${SB_BIN}" && \
+    cp "${SB_BIN}" /out/bin/sing-box && \
+    chmod 0755 /out/bin/sing-box
+
 FROM alpine:3.21
 
 RUN apk add --no-cache ca-certificates tzdata && \
@@ -39,6 +57,7 @@ RUN apk add --no-cache ca-certificates tzdata && \
     chmod 0755 /data /certs
 
 COPY --from=go-builder /out/mihub-master /usr/local/bin/mihub-master
+COPY --from=cores /out/bin/sing-box /usr/local/bin/sing-box
 COPY deploy/docker/master/entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod 0755 /usr/local/bin/mihub-master /usr/local/bin/docker-entrypoint.sh
 

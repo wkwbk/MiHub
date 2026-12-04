@@ -195,7 +195,10 @@ func TestOutbounds(ctx context.Context, coreBin string, outbounds []protocol.Out
 	}
 	nowStr := time.Now().UTC().Format(time.RFC3339)
 	results := make([]protocol.OutboundTestResult, len(outbounds))
-	core := DetectCore(coreBin)
+	core := DetectCoreWithOptions(DetectOptions{
+		ExplicitBin: coreBin,
+		DataDir:     opts.DataDir,
+	})
 
 	var uriTargets []protocol.ProbeTarget
 	var uriIndices []int
@@ -236,6 +239,7 @@ func TestOutbounds(ctx context.Context, coreBin string, outbounds []protocol.Out
 	if len(uriTargets) > 0 {
 		probeResults := RunWithOptions(ctx, uriTargets, Options{
 			CoreBin:             coreBin,
+			DataDir:             opts.DataDir,
 			Mode:                "geo",
 			TestURL:             testURL,
 			Timeout:             opts.Timeout,
@@ -512,6 +516,7 @@ func runSingboxWireGuardProbe(
 		return res, false
 	}
 	cmd := exec.CommandContext(ctx, binPath, "run", "-c", cfgPath)
+	applySysProcAttr(cmd)
 	if err := cmd.Start(); err != nil {
 		return res, false
 	}
@@ -521,7 +526,7 @@ func runSingboxWireGuardProbe(
 			_ = cmd.Wait()
 		}
 	}()
-	if !waitForPort(fmt.Sprintf("127.0.0.1:%d", localPort), 2500*time.Millisecond) {
+	if !waitForPort(ctx, fmt.Sprintf("127.0.0.1:%d", localPort), 2500*time.Millisecond) {
 		return res, false
 	}
 
