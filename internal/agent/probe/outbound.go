@@ -239,7 +239,9 @@ func TestOutbounds(ctx context.Context, coreBin string, outbounds []protocol.Out
 	if len(uriTargets) > 0 {
 		probeResults := RunWithOptions(ctx, uriTargets, Options{
 			CoreBin:             coreBin,
+			XrayBin:             opts.XrayBin,
 			DataDir:             opts.DataDir,
+			Engine:              opts.Engine,
 			Mode:                "geo",
 			TestURL:             testURL,
 			Timeout:             opts.Timeout,

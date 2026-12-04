@@ -31,6 +31,7 @@ func main() {
 	dataDirFlag := flag.String("data-dir", "", "Directory for persisted desktop state and SQLite DB")
 	devProxyFlag := flag.String("dev-proxy", config.EnvOrDefault("MIHUB_DEV_PROXY_URL", ""), "Optional Vite dev server URL for WebUI reverse proxy")
 	probeCoreBinFlag := flag.String("core-bin", config.EnvOrDefault("MIHUB_PROBE_CORE_BIN", ""), "Optional path to sing-box binary for real multi-protocol probing")
+	probeXrayBinFlag := flag.String("xray-bin", config.EnvOrDefault("MIHUB_PROBE_XRAY_BIN", ""), "Optional path to xray binary for XHTTP/ECH/KCP multi-protocol probing")
 	flag.Parse()
 
 	mygo.App.SetName("MiHub")
@@ -75,7 +76,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	desktopOpts := newDesktopAppOptions(dataDir, *devProxyFlag, desktopToken, *probeCoreBinFlag, desktopVersion)
+	desktopOpts := newDesktopAppOptions(dataDir, *devProxyFlag, desktopToken, *probeCoreBinFlag, *probeXrayBinFlag, desktopVersion)
 	if logMgr != nil {
 		desktopOpts.LogManager = logMgr
 		desktopOpts.Logger = logMgr.StdLogger()

@@ -5,6 +5,38 @@ export interface AgentConfig {
   workerToken?: string;
 }
 
+export interface ProbeCoreInfo {
+  Engine: string;
+  Path: string;
+  Source: string;
+  Version?: string;
+}
+
+export interface ProbeCoreEntry {
+  engine: 'sing-box' | 'xray' | string;
+  repo: string;
+  detected: ProbeCoreInfo;
+  activeVersion?: string;
+  installedVersions: string[];
+}
+
+export interface ProbeCoreRelease {
+  tag: string;
+  name?: string;
+  prerelease: boolean;
+  publishedAt?: string;
+  installed: boolean;
+}
+
+export interface ProbeCoresStatus {
+  success: boolean;
+  engines?: Record<string, ProbeCoreEntry>;
+  githubProxy?: string;
+  hasGithubToken?: boolean;
+  envGithubToken?: boolean;
+  error?: string;
+}
+
 export interface HealthInfo {
   success: boolean;
   version?: string;
@@ -19,6 +51,8 @@ export interface HealthInfo {
   balancersTotal?: number;
   probeCore?: string;
   probeCorePath?: string;
+  probeCoreSource?: string;
+  probeCores?: Record<string, ProbeCoreInfo>;
   error?: string;
 }
 

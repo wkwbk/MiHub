@@ -33,12 +33,12 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.1.1)
-  const localChangelog = `✨ **内置 Go 部署运维 CLI、Docker / GHCR 镜像交付、自定义面板 TLS 与热备份完善**
-- **Master / Worker 部署运维 Go 化重构**：将 \`mihub.sh\` 与 \`mihub-worker.sh\` 精简为极简引导脚本，核心安装、Caddy HTTPS 托管、Xray/sing-box 校验解压（零 \`unzip\`/\`python3\` 依赖）、服务运维与安全卸载全部内置于 \`mihub-master ctl\` 与 \`mihub-worker install|uninstall\`。
-- **Docker 容器化与 GHCR 多架构镜像**：规范 Master/Worker Dockerfile 与 Compose 编排，新增基于版本 Tag 的多架构 GHCR 自动发布工作流。
-- **自定义面板 HTTPS 与无缝重启**：支持直接在面板配置自定义 TLS 证书路径并平滑重启切换，新增 \`mihub disable-tls\` 应急恢复。
-- **热备份与体验细节修复**：同步集成设置并支持 R2 / WebDAV SQLite 热备份，优化深色模式提示浮层与异步列表刷新体验。`;
+  // 当前版本本地更新日志 (v1.2.0)
+  const localChangelog = `✨ **sing-box / Xray 双核探测与多版本内核管理、统一日志中心与 Telegram 交互升级**
+- **双核真协议探测与自动分流**：新增 Xray 探测引擎（支持 \`VLESS + XHTTP\`、Xray 格式 \`ECH\`、\`KCP\`），按协议与传输特性自动分流至 \`sing-box\` 或 \`xray\`，诊断弹窗支持手动切换探测引擎，Master Docker 镜像同步内置双核。
+- **WebUI 多版本内核管理**：支持 \`sing-box\` / \`xray\` 在线拉取 Release（含 Pre-Release 开关）、一键下载启用、版本切换与删除，支持配置 GitHub Token 与下载代理前缀，并完善多级内核查找与 Windows 无黑框执行。
+- **统一日志系统与诊断导出**：新增 \`slog\` 统一日志、WebUI 日志中心、Worker 按需实时日志、安全审计日志与脱敏诊断包（\`.zip\`）导出。
+- **Telegram 交互与订阅体验完善**：新增 Telegram 内联键盘交互菜单、订阅访问通知与 IP 归属地日志，优化订阅拉取冷却与前端加载性能。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')

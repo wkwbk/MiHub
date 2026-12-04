@@ -16,6 +16,7 @@ import (
 
 	"github.com/wkwbk/MiHub/internal/agent/certmgr"
 	"github.com/wkwbk/MiHub/internal/agent/notify"
+	"github.com/wkwbk/MiHub/internal/agent/probe"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
@@ -1612,5 +1613,17 @@ func (s *MasterServer) SetRepoSlug(slug string) {
 		s.mu.Lock()
 		s.repoSlug = trimmed
 		s.mu.Unlock()
+	}
+}
+
+// SetProbeXrayBin configures the explicit xray probe binary path.
+func (s *MasterServer) SetProbeXrayBin(binPath string) {
+	trimmed := strings.TrimSpace(binPath)
+	s.mu.Lock()
+	s.probeXrayBin = trimmed
+	mgr := s.coreMgr
+	s.mu.Unlock()
+	if mgr != nil {
+		mgr.SetExplicitBin(probe.EngineXray, trimmed)
 	}
 }

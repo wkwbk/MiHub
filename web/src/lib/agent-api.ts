@@ -275,6 +275,39 @@ export function probeAgentTargets<T = unknown>(payload: unknown): Promise<T> {
   return postJSON<T>(API_ENDPOINTS.AGENT_PROBE, payload);
 }
 
+export function fetchProbeCores<T = unknown>(): Promise<T> {
+  return request<T>(API_ENDPOINTS.AGENT_PROBE_CORES);
+}
+
+export function updateProbeCoreSettings<T = unknown>(payload: unknown): Promise<T> {
+  return request<T>(`${API_ENDPOINTS.AGENT_PROBE_CORES}/settings`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchProbeCoreReleases<T = unknown>(
+  engine: string,
+  opts?: { prerelease?: boolean; refresh?: boolean },
+): Promise<T> {
+  const params = new URLSearchParams({ engine });
+  if (opts?.prerelease) params.set('prerelease', 'true');
+  if (opts?.refresh) params.set('refresh', 'true');
+  return request<T>(`${API_ENDPOINTS.AGENT_PROBE_CORES}/releases?${params.toString()}`);
+}
+
+export function installProbeCore<T = unknown>(payload: unknown): Promise<T> {
+  return postJSON<T>(`${API_ENDPOINTS.AGENT_PROBE_CORES}/install`, payload);
+}
+
+export function activateProbeCore<T = unknown>(payload: unknown): Promise<T> {
+  return postJSON<T>(`${API_ENDPOINTS.AGENT_PROBE_CORES}/activate`, payload);
+}
+
+export function uninstallProbeCore<T = unknown>(payload: unknown): Promise<T> {
+  return postJSON<T>(`${API_ENDPOINTS.AGENT_PROBE_CORES}/uninstall`, payload);
+}
+
 export function fetchAgentXrayUuid<T = unknown>(): Promise<T> {
   return request<T>(API_ENDPOINTS.AGENT_XRAY_UUID);
 }

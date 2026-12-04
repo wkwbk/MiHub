@@ -128,6 +128,7 @@ export const API_ENDPOINTS = {
   AGENT_CLOUDFLARE_ZONES: '/api/agent/cloudflare/zones',
   AGENT_CERTS: '/api/agent/certs',
   AGENT_PROBE: '/api/agent/probe',
+  AGENT_PROBE_CORES: '/api/agent/probe/cores',
   AGENT_XRAY_UUID: '/api/agent/xray/uuid',
   AGENT_XRAY_REALITY_KEYPAIR: '/api/agent/xray/reality-keypair',
   AGENT_XRAY_REALITY_SCAN: '/api/agent/xray/reality-scan',

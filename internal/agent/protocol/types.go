@@ -889,6 +889,7 @@ type ProbeRequest struct {
 	Targets     []ProbeTarget `json:"targets"`
 	TimeoutMs   int           `json:"timeoutMs,omitempty"`
 	Mode        string        `json:"mode,omitempty"`        // latency | geo | speed
+	Engine      string        `json:"engine,omitempty"`      // "" | auto | sing-box | xray
 	TestURL     string        `json:"testUrl,omitempty"`     // default: https://www.gstatic.com/generate_204
 	DownloadURL string        `json:"downloadUrl,omitempty"` // default: https://speed.cloudflare.com/__down?bytes=5000000
 }
@@ -904,7 +905,7 @@ type ProbeResult struct {
 	LatencyMs  int64   `json:"latencyMs"`
 	Mode       string  `json:"mode"`                 // tcp | http | proxy-http
 	ProbeMode  string  `json:"probeMode"`            // core | tcp-fallback
-	CoreEngine string  `json:"coreEngine,omitempty"` // sing-box
+	CoreEngine string  `json:"coreEngine,omitempty"` // sing-box | xray
 	ExitIP     string  `json:"exitIp,omitempty"`
 	Country    string  `json:"country,omitempty"`
 	ASN        string  `json:"asn,omitempty"`

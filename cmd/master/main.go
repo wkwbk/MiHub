@@ -29,6 +29,7 @@ func main() {
 	listen := flag.String("listen", cfg.ListenAddr, "HTTP listen address")
 	workerToken := flag.String("worker-token", cfg.WorkerToken, "Bearer token for Worker Agents (auto-loaded/generated in SQLite if empty)")
 	probeCoreBin := flag.String("core-bin", cfg.ProbeCoreBin, "Optional path to sing-box binary for real multi-protocol probing")
+	probeXrayBin := flag.String("xray-bin", cfg.ProbeXrayBin, "Optional path to xray binary for XHTTP/ECH/KCP multi-protocol probing")
 	dataDir := flag.String("data-dir", cfg.DataDir, "Directory for persisted master state and SQLite DB")
 	certsDir := flag.String("certs-dir", cfg.CertsDir, "Directory for centrally managed ACME DNS-01 certificates")
 	tlsCert := flag.String("tls-cert", cfg.TLSCertFile, "Optional TLS certificate PEM file path to serve panel over HTTPS")
@@ -91,6 +92,7 @@ func main() {
 		PublicURL:             cfg.PublicURL,
 		DevProxyURL:           *devProxy,
 		ProbeCoreBin:          *probeCoreBin,
+		ProbeXrayBin:          *probeXrayBin,
 		Repo:                  *repoSlug,
 		Version:               masterVersion,
 		TurnstileSiteKey:      cfg.TurnstileSiteKey,

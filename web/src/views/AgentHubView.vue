@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { Activity, Globe, Globe2, Layers, Loader2, MoreHorizontal, Network, RefreshCw, Route, Server, Users } from '@lucide/vue';
+import { Activity, Cpu, Globe, Globe2, Layers, Loader2, MoreHorizontal, Network, RefreshCw, Route, Server, Users } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import {
   deleteAgentWorker,
@@ -49,6 +49,7 @@ import HostOverrideModal from '@/components/agents/modals/HostOverrideModal.vue'
 import GlobalOutboundModal from '@/components/agents/modals/GlobalOutboundModal.vue';
 import RoutingProfileEditorModal from '@/components/agents/modals/RoutingProfileEditorModal.vue';
 import BalancerEditorModal from '@/components/agents/modals/BalancerEditorModal.vue';
+import CoreManagerModal from '@/components/agents/modals/CoreManagerModal.vue';
 import DiagnosticsModal from '@/components/agents/modals/DiagnosticsModal.vue';
 import OnboardHostModal from '@/components/agents/modals/OnboardHostModal.vue';
 import WorkerLogsModal from '@/components/agents/modals/WorkerLogsModal.vue';
@@ -112,6 +113,7 @@ const mainTabs = computed(() => [
 ]);
 
 // Modals & control state
+const coreManagerModalOpen = ref(false);
 const diagnosticsModalOpen = ref(false);
 const onboardModalOpen = ref(false);
 const inboundModalOpen = ref(false);
@@ -176,6 +178,7 @@ function abortInFlightPoll() {
 
 const anyModalOpen = computed(
   () =>
+    coreManagerModalOpen.value ||
     diagnosticsModalOpen.value ||
     onboardModalOpen.value ||
     inboundModalOpen.value ||
@@ -200,6 +203,34 @@ const shouldPoll = computed(
 
 const onlineWorkers = computed(() => workers.value.filter((w) => w.online));
 const selectedWorker = computed(() => workers.value.find((w) => w.id === selectedWorkerId.value) || workers.value[0] || null);
+const probeCoreSummary = computed(() => {
+  const map = health.value?.probeCores;
+  if (map) {
+    const names = ['sing-box', 'xray'].filter((name) => Boolean(map[name]?.Engine));
+    if (names.length > 0) return names.join(' + ');
+  }
+  return health.value?.probeCore || '';
+});
+const probeCoreTooltip = computed(() => {
+  const map = health.value?.probeCores;
+  if (map) {
+    const lines = ['sing-box', 'xray']
+      .map((name) => map[name])
+      .filter((info) => Boolean(info?.Path))
+      .map((info) => `${info.Engine}: ${info.Path} (${info.Source})`);
+    if (lines.length > 0) return lines.join(' | ');
+  }
+  return health.value?.probeCorePath || t('agents.hub.probeFallbackTip');
+});
+
+async function refreshHealthOnly() {
+  try {
+    const hRes = await fetchAgentHealth<HealthInfo>();
+    if (hRes) health.value = hRes;
+  } catch {
+    // ignore background health refresh errors
+  }
+}
 
 function setFlash(msg: string, isError = false) {
   if (!msg) return;
@@ -736,14 +767,16 @@ onUnmounted(() => {
         </span>
         <Tooltip v-if="health?.success">
           <TooltipTrigger as-child>
-            <span
-              class="hidden sm:inline-flex px-2 py-0.5 rounded-md border border-line bg-inset text-[11px] text-fg-muted font-mono cursor-help"
+            <button
+              type="button"
+              class="hidden sm:inline-flex px-2 py-0.5 rounded-md border border-line bg-inset text-[11px] text-fg-muted font-mono hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+              @click="coreManagerModalOpen = true"
             >
-              {{ t('agents.hub.probeLabel', { core: health.probeCore || t('agents.hub.tcpFallback') }) }}
-            </span>
+              {{ t('agents.hub.probeLabel', { core: probeCoreSummary || t('agents.hub.tcpFallback') }) }}
+            </button>
           </TooltipTrigger>
           <TooltipContent>
-            {{ health.probeCorePath || t('agents.hub.probeFallbackTip') }}
+            {{ probeCoreTooltip }}
           </TooltipContent>
         </Tooltip>
       </div>
@@ -812,6 +845,10 @@ onUnmounted(() => {
             <DropdownMenuItem @select="diagnosticsModalOpen = true">
               <Activity />
               {{ t('agents.hub.diagnostics') }}
+            </DropdownMenuItem>
+            <DropdownMenuItem @select="coreManagerModalOpen = true">
+              <Cpu />
+              {{ t('agents.hub.coreManager') }}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -974,7 +1011,14 @@ onUnmounted(() => {
     <RoutingProfileEditorModal v-model:show="routingProfileModalOpen" :editing-profile="editingRoutingProfile" :cloning-profile="cloningRoutingProfile" :workers="workers" :global-outbounds="globalOutbounds" :balancers="balancers" :hide-ip="hidePublicIp" @saved="handleRoutingProfileSaved" @flash="setFlash" />
     <BalancerEditorModal v-model:show="balancerModalOpen" :editing-balancer="editingBalancer" :workers="workers" :global-outbounds="globalOutbounds" :hide-ip="hidePublicIp" @saved="handleBalancerSaved" @flash="setFlash" />
     <CloudflareDnsModal v-model:show="cloudflareModalOpen" :workers="workers" :hide-ip="hidePublicIp" :initial-tab="cloudflareModalTab" @refresh-workers="refreshAll" @flash="setFlash" />
-    <DiagnosticsModal v-model:show="diagnosticsModalOpen" :inbounds="inbounds" :default-probe-core="health?.probeCore" @flash="setFlash" />
+    <CoreManagerModal v-model:show="coreManagerModalOpen" @changed="refreshHealthOnly" @flash="setFlash" />
+    <DiagnosticsModal
+      v-model:show="diagnosticsModalOpen"
+      :inbounds="inbounds"
+      :default-probe-core="probeCoreSummary"
+      @open-core-manager="diagnosticsModalOpen = false; coreManagerModalOpen = true"
+      @flash="setFlash"
+    />
     <OnboardHostModal v-model:show="onboardModalOpen" :endpoint="endpoint" :has-token="hasToken" :temp-token="workerToken" @flash="setFlash" />
     <WorkerLogsModal v-model:logs-show="logsModalOpen" v-model:upgrade-show="upgradeModalOpen" :logs-worker="logsModalWorker" :upgrade-worker="upgradeTargetWorker" :command-busy="Boolean(commandBusyWorker)" @confirm-upgrade="(wk, action, proxy, useMaster) => sendWorkerCommand(wk, action, proxy, useMaster)" @flash="setFlash" />
     <NetDiagModal v-model:show="netdiagModalOpen" :worker="netdiagTargetWorker" @flash="setFlash" />

@@ -64,8 +64,8 @@ func TestDesktopAppLifecycleAndBootstrapIntegration(t *testing.T) {
 		t.Fatalf("generateDesktopToken: %v", err)
 	}
 
-	opts := newDesktopAppOptions(dataDir, "", tok, " /custom/sing-box ", "test-desktop")
-	if opts.ListenAddr != "127.0.0.1:0" || opts.AuthMode != app.AuthModeDual || opts.DesktopToken != tok || opts.ProbeCoreBin != "/custom/sing-box" {
+	opts := newDesktopAppOptions(dataDir, "", tok, " /custom/sing-box ", " /custom/xray ", "test-desktop")
+	if opts.ListenAddr != "127.0.0.1:0" || opts.AuthMode != app.AuthModeDual || opts.DesktopToken != tok || opts.ProbeCoreBin != "/custom/sing-box" || opts.ProbeXrayBin != "/custom/xray" {
 		t.Fatalf("unexpected desktop app options: %+v", opts)
 	}
 

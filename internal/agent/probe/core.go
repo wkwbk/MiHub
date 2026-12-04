@@ -12,23 +12,31 @@ import (
 	"strings"
 )
 
+const (
+	EngineSingBox = "sing-box"
+	EngineXray    = "xray"
+)
+
 var (
 	executablePathFunc = os.Executable
 	lookPathFunc       = exec.LookPath
 	targetGOOS         = runtime.GOOS
 )
 
-// CoreInfo describes an available local sing-box binary for real end-to-end probing.
+// CoreInfo describes an available local proxy core binary for real end-to-end probing.
 type CoreInfo struct {
-	Engine string // "sing-box" | ""
-	Path   string
-	Source string // "explicit" | "bundled" | "data_dir" | "path" | ""
+	Engine  string // "sing-box" | "xray" | ""
+	Path    string
+	Source  string // "explicit" | "managed" | "bundled" | "data_dir" | "path" | ""
+	Version string
 }
 
-// DetectOptions configures the sing-box discovery precedence chain.
+// DetectOptions configures the core binary discovery precedence chain.
 type DetectOptions struct {
-	ExplicitBin string
-	DataDir     string
+	ExplicitBin     string
+	ExplicitXrayBin string
+	DataDir         string
+	ActiveVersion   string
 }
 
 // DetectCore locates sing-box using explicit override and standard fallback paths.
@@ -36,52 +44,102 @@ func DetectCore(preferredBin string) CoreInfo {
 	return DetectCoreWithOptions(DetectOptions{ExplicitBin: preferredBin})
 }
 
-// DetectCoreWithOptions locates sing-box in precedence order:
-// 1. Explicit override (--core-bin / MIHUB_PROBE_CORE_BIN)
-// 2. Executable sibling bin/ directory (<exeDir>/bin/sing-box[.exe])
-// 3. Data directory bin/ (<dataDir>/bin/sing-box[.exe])
-// 4. System PATH (sing-box)
+// DetectCoreWithOptions locates sing-box in precedence order.
 func DetectCoreWithOptions(opts DetectOptions) CoreInfo {
-	if explicit := strings.TrimSpace(opts.ExplicitBin); explicit != "" {
-		if resolved := resolveBinaryCandidate(explicit); resolved != "" && identifyEngine(resolved) == "sing-box" {
-			return CoreInfo{Engine: "sing-box", Path: resolved, Source: "explicit"}
+	return DetectEngineWithOptions(EngineSingBox, opts)
+}
+
+// DetectAllCores detects all supported probing engines (sing-box and xray).
+func DetectAllCores(opts DetectOptions) map[string]CoreInfo {
+	out := make(map[string]CoreInfo, 2)
+	if sb := DetectEngineWithOptions(EngineSingBox, opts); sb.Engine != "" {
+		out[EngineSingBox] = sb
+	}
+	if xr := DetectEngineWithOptions(EngineXray, opts); xr.Engine != "" {
+		out[EngineXray] = xr
+	}
+	return out
+}
+
+// DetectEngineWithOptions locates a specific probe engine in precedence order:
+// 1. Explicit override (--core-bin / --xray-bin)
+// 2. Active managed version (<dataDir>/bin/<engine>/<activeVersion>/<bin>)
+// 3. Executable sibling bin/ directory (<exeDir>/bin/<bin>)
+// 4. Flat data directory bin/ (<dataDir>/bin/<bin>)
+// 5. System PATH
+func DetectEngineWithOptions(engine string, opts DetectOptions) CoreInfo {
+	engine = normalizeEngineName(engine)
+	if engine == "" {
+		return CoreInfo{}
+	}
+
+	explicit := opts.ExplicitBin
+	if engine == EngineXray {
+		explicit = opts.ExplicitXrayBin
+	}
+	if trimmed := strings.TrimSpace(explicit); trimmed != "" {
+		if resolved := resolveBinaryCandidate(trimmed); resolved != "" && identifyEngine(resolved) == engine {
+			return CoreInfo{Engine: engine, Path: resolved, Source: "explicit"}
 		}
 		return CoreInfo{}
 	}
 
-	binName := singboxBinaryName()
+	binName := engineBinaryName(engine)
+	dataDir := strings.TrimSpace(opts.DataDir)
+
+	activeVer := strings.TrimSpace(opts.ActiveVersion)
+	if activeVer == "" && dataDir != "" {
+		activeVer = readActiveVersionFromDisk(dataDir, engine)
+	}
+	if activeVer != "" && dataDir != "" && isSafeVersionName(activeVer) {
+		managedPath := filepath.Join(dataDir, "bin", engine, activeVer, binName)
+		if isExistingRegularFile(managedPath) && identifyEngine(managedPath) == engine {
+			return CoreInfo{Engine: engine, Path: managedPath, Source: "managed", Version: activeVer}
+		}
+	}
 
 	if exePath, err := executablePathFunc(); err == nil && strings.TrimSpace(exePath) != "" {
 		if resolvedExe, err := filepath.EvalSymlinks(exePath); err == nil && strings.TrimSpace(resolvedExe) != "" {
 			exePath = resolvedExe
 		}
 		bundledPath := filepath.Join(filepath.Dir(exePath), "bin", binName)
-		if isExistingRegularFile(bundledPath) && identifyEngine(bundledPath) == "sing-box" {
-			return CoreInfo{Engine: "sing-box", Path: bundledPath, Source: "bundled"}
+		if isExistingRegularFile(bundledPath) && identifyEngine(bundledPath) == engine {
+			return CoreInfo{Engine: engine, Path: bundledPath, Source: "bundled"}
 		}
 	}
 
-	if dataDir := strings.TrimSpace(opts.DataDir); dataDir != "" {
+	if dataDir != "" {
 		dataDirPath := filepath.Join(dataDir, "bin", binName)
-		if isExistingRegularFile(dataDirPath) && identifyEngine(dataDirPath) == "sing-box" {
-			return CoreInfo{Engine: "sing-box", Path: dataDirPath, Source: "data_dir"}
+		if isExistingRegularFile(dataDirPath) && identifyEngine(dataDirPath) == engine {
+			return CoreInfo{Engine: engine, Path: dataDirPath, Source: "data_dir"}
 		}
 	}
 
-	for _, name := range []string{"sing-box", binName} {
-		if pathBin, err := lookPathFunc(name); err == nil && isExistingRegularFile(pathBin) && identifyEngine(pathBin) == "sing-box" {
-			return CoreInfo{Engine: "sing-box", Path: pathBin, Source: "path"}
+	for _, name := range []string{engine, binName} {
+		if pathBin, err := lookPathFunc(name); err == nil && isExistingRegularFile(pathBin) && identifyEngine(pathBin) == engine {
+			return CoreInfo{Engine: engine, Path: pathBin, Source: "path"}
 		}
 	}
 
 	return CoreInfo{}
 }
 
-func singboxBinaryName() string {
-	if targetGOOS == "windows" {
-		return "sing-box.exe"
+func normalizeEngineName(engine string) string {
+	switch strings.ToLower(strings.TrimSpace(engine)) {
+	case "sing-box", "singbox":
+		return EngineSingBox
+	case "xray", "xray-core":
+		return EngineXray
+	default:
+		return ""
 	}
-	return "sing-box"
+}
+
+func engineBinaryName(engine string) string {
+	if targetGOOS == "windows" {
+		return engine + ".exe"
+	}
+	return engine
 }
 
 func isExistingRegularFile(path string) bool {
@@ -111,29 +169,38 @@ func resolveBinaryCandidate(candidate string) string {
 func identifyEngine(binPath string) string {
 	base := strings.ToLower(filepath.Base(binPath))
 	if strings.Contains(base, "sing-box") || strings.Contains(base, "singbox") {
-		return "sing-box"
+		return EngineSingBox
+	}
+	if strings.Contains(base, "xray") {
+		return EngineXray
 	}
 	cmd := exec.Command(binPath, "version")
 	applySysProcAttr(cmd)
 	if out, err := cmd.CombinedOutput(); err == nil {
-		if strings.Contains(strings.ToLower(string(out)), "sing-box") {
-			return "sing-box"
+		lower := strings.ToLower(string(out))
+		if strings.Contains(lower, "sing-box") {
+			return EngineSingBox
+		}
+		if strings.Contains(lower, "xray ") {
+			return EngineXray
 		}
 	}
 	return ""
 }
 
-// ParsedProxy is a normalized representation of a proxy URI for sing-box config generation.
+// ParsedProxy is a normalized representation of a proxy URI for sing-box / xray config generation.
 type ParsedProxy struct {
-	Scheme      string // vless | vmess | trojan | ss | hysteria2 | tuic | anytls
+	Scheme      string // vless | vmess | trojan | ss | socks5 | hysteria2 | tuic | anytls
 	Name        string
 	Server      string
 	Port        int
 	UUID        string
+	Username    string
 	Password    string
 	Method      string
 	Flow        string
-	Network     string // tcp | ws | grpc | xhttp | h2
+	Encryption  string
+	Network     string // tcp | ws | grpc | xhttp | h2 | kcp | httpupgrade
 	Security    string // none | tls | reality
 	SNI         string
 	ALPN        []string
@@ -145,13 +212,17 @@ type ParsedProxy struct {
 	Host        string
 	ServiceName string
 	Mode        string
+	Extra       string
+	ECH         string
+	HeaderType  string
+	Seed        string
 	Insecure    bool
 	Obfs        string
 	ObfsPass    string
 	Congestion  string
 }
 
-// ParseProxyURI parses vless, vmess, trojan, ss, hysteria2/hy2, tuic, and anytls URIs.
+// ParseProxyURI parses vless, vmess, trojan, ss, socks5, hysteria2/hy2, tuic, and anytls URIs.
 func ParseProxyURI(raw string) (*ParsedProxy, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" || !strings.Contains(trimmed, "://") {
@@ -171,19 +242,23 @@ func ParseProxyURI(raw string) (*ParsedProxy, error) {
 	remark, _ := url.PathUnescape(u.Fragment)
 
 	switch scheme {
-	case "vless", "trojan", "hysteria2", "hy2", "tuic", "anytls":
+	case "vless", "trojan", "hysteria2", "hy2", "tuic", "anytls", "socks", "socks5":
 		host := u.Hostname()
 		port, err := strconv.Atoi(u.Port())
 		if err != nil || host == "" || port <= 0 {
 			return nil, fmt.Errorf("invalid host or port")
 		}
 		q := u.Query()
+		netType := strings.ToLower(firstNonEmpty(q.Get("type"), "tcp"))
+		if netType == "splithttp" {
+			netType = "xhttp"
+		}
 		p := &ParsedProxy{
 			Scheme:      normalizeScheme(scheme),
 			Name:        remark,
 			Server:      host,
 			Port:        port,
-			Network:     strings.ToLower(firstNonEmpty(q.Get("type"), "tcp")),
+			Network:     netType,
 			Security:    strings.ToLower(q.Get("security")),
 			SNI:         firstNonEmpty(q.Get("sni"), q.Get("peer")),
 			Fingerprint: q.Get("fp"),
@@ -194,6 +269,11 @@ func ParseProxyURI(raw string) (*ParsedProxy, error) {
 			Host:        q.Get("host"),
 			ServiceName: firstNonEmpty(q.Get("serviceName"), q.Get("servicename")),
 			Mode:        q.Get("mode"),
+			Extra:       q.Get("extra"),
+			ECH:         q.Get("ech"),
+			HeaderType:  q.Get("headerType"),
+			Seed:        q.Get("seed"),
+			Encryption:  firstNonEmpty(q.Get("encryption"), "none"),
 			Flow:        q.Get("flow"),
 			Insecure:    q.Get("insecure") == "1" || strings.EqualFold(q.Get("allowInsecure"), "true") || q.Get("allowInsecure") == "1",
 			Obfs:        q.Get("obfs"),
@@ -215,6 +295,11 @@ func ParseProxyURI(raw string) (*ParsedProxy, error) {
 				p.UUID = user
 			case "tuic":
 				p.UUID = user
+				if hasPass {
+					p.Password = pass
+				}
+			case "socks5":
+				p.Username = user
 				if hasPass {
 					p.Password = pass
 				}
@@ -244,10 +329,14 @@ func ParseProxyURI(raw string) (*ParsedProxy, error) {
 }
 
 func normalizeScheme(s string) string {
-	if s == "hy2" {
+	switch s {
+	case "hy2":
 		return "hysteria2"
+	case "socks":
+		return "socks5"
+	default:
+		return s
 	}
-	return s
 }
 
 func parseVMessURI(raw string) (*ParsedProxy, error) {

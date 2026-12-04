@@ -23,10 +23,17 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:show': [value: boolean];
+  'open-core-manager': [];
   flash: [message: string, isError?: boolean];
 }>();
 
 const { t } = useI18n();
+
+const probeEngineOptions = computed(() => [
+  { value: 'auto', label: t('agents.modals.diagnostics.engineAuto') },
+  { value: 'sing-box', label: t('agents.modals.diagnostics.engineSingbox') },
+  { value: 'xray', label: t('agents.modals.diagnostics.engineXray') },
+]);
 
 const probeModeOptions = computed(() =>
   PROBE_MODE_OPTIONS.map((opt) => ({
@@ -43,6 +50,7 @@ const probeModeOptions = computed(() =>
 );
 
 const probeInput = ref('https://www.gstatic.com/generate_204\n1.1.1.1:443');
+const probeEngine = ref<'auto' | 'sing-box' | 'xray'>('auto');
 const probeMode = ref<'latency' | 'geo' | 'speed'>('latency');
 const probeCoreEngine = ref('');
 const probing = ref(false);
@@ -77,6 +85,7 @@ async function runProbe() {
       targets: lines.map((url, idx) => ({ id: `t-${idx}`, url })),
       timeoutMs: probeMode.value === 'speed' ? 10000 : 5000,
       mode: probeMode.value,
+      engine: probeEngine.value === 'auto' ? '' : probeEngine.value,
     });
     probeResults.value = Array.isArray(res.results) ? res.results : [];
     probeCoreEngine.value = res.probeCore || '';
@@ -110,6 +119,21 @@ async function runProbe() {
             </span>
           </div>
           <div class="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
+            <div class="w-full sm:w-40">
+              <Select
+                :model-value="probeEngine"
+                @update:model-value="(val) => { probeEngine = String(val) as typeof probeEngine; }"
+              >
+                <SelectTrigger :aria-label="t('agents.modals.diagnostics.engineAria')" size="sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="opt in probeEngineOptions" :key="opt.value" :value="opt.value">
+                    {{ opt.label }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
             <div class="w-full sm:w-48">
               <Select
                 :model-value="probeMode"
@@ -125,6 +149,13 @@ async function runProbe() {
                 </SelectContent>
               </Select>
             </div>
+            <button
+              type="button"
+              class="inline-flex h-8 px-3 w-full sm:w-auto items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+              @click="emit('open-core-manager')"
+            >
+              {{ t('agents.modals.diagnostics.manageCores') }}
+            </button>
             <button
               type="button"
               class="inline-flex h-8 px-3 w-full sm:w-auto items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"

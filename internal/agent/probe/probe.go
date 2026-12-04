@@ -30,7 +30,9 @@ const (
 // Options controls probe execution behavior.
 type Options struct {
 	CoreBin             string
+	XrayBin             string
 	DataDir             string
+	Engine              string // "" | "auto" | "sing-box" | "xray"
 	Mode                string // latency | geo | speed
 	TestURL             string
 	DownloadURL         string
@@ -45,7 +47,7 @@ type coreProbeItem struct {
 	LocalPort int
 }
 
-// RunWithOptions executes real multi-protocol probing via local sing-box when available,
+// RunWithOptions executes real multi-protocol probing via local sing-box/xray when available,
 // gracefully falling back to TCP/HTTP reachability probing with `probeMode: "tcp-fallback"`.
 func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Options) []protocol.ProbeResult {
 	if opts.Timeout <= 0 || opts.Timeout > 25*time.Second {
@@ -65,18 +67,26 @@ func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Op
 	}
 
 	results := make([]protocol.ProbeResult, len(targets))
-	core := DetectCoreWithOptions(DetectOptions{
-		ExplicitBin: opts.CoreBin,
-		DataDir:     opts.DataDir,
+	cores := DetectAllCores(DetectOptions{
+		ExplicitBin:     opts.CoreBin,
+		ExplicitXrayBin: opts.XrayBin,
+		DataDir:         opts.DataDir,
 	})
 
-	coreItems := make([]coreProbeItem, 0, len(targets))
+	singboxItems := make([]coreProbeItem, 0, len(targets))
+	xrayItems := make([]coreProbeItem, 0, len(targets))
 	fallbackIndices := make([]int, 0, len(targets))
+	var fallbackMu sync.Mutex
 
-	if core.Engine != "" {
+	if len(cores) > 0 {
 		for i, t := range targets {
 			parsed, err := ParseProxyURI(t.URL)
 			if err != nil {
+				fallbackIndices = append(fallbackIndices, i)
+				continue
+			}
+			chosen, ok := selectEngineForProxy(parsed, opts.Engine, cores)
+			if !ok {
 				fallbackIndices = append(fallbackIndices, i)
 				continue
 			}
@@ -85,12 +95,17 @@ func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Op
 				fallbackIndices = append(fallbackIndices, i)
 				continue
 			}
-			coreItems = append(coreItems, coreProbeItem{
+			item := coreProbeItem{
 				Index:     i,
 				Target:    t,
 				Parsed:    parsed,
 				LocalPort: port,
-			})
+			}
+			if chosen.Engine == EngineXray {
+				xrayItems = append(xrayItems, item)
+			} else {
+				singboxItems = append(singboxItems, item)
+			}
 		}
 	} else {
 		for i := range targets {
@@ -98,13 +113,30 @@ func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Op
 		}
 	}
 
-	if len(coreItems) > 0 {
-		if err := runCoreBatch(ctx, core, coreItems, mode, testURL, downloadURL, opts.Timeout, results); err != nil {
-			for _, it := range coreItems {
-				fallbackIndices = append(fallbackIndices, it.Index)
-			}
+	var batchWG sync.WaitGroup
+	runEngineBatch := func(core CoreInfo, items []coreProbeItem) {
+		if len(items) == 0 {
+			return
 		}
+		batchWG.Add(1)
+		go func() {
+			defer batchWG.Done()
+			if err := runCoreBatch(ctx, core, items, mode, testURL, downloadURL, opts.Timeout, results); err != nil {
+				fallbackMu.Lock()
+				for _, it := range items {
+					fallbackIndices = append(fallbackIndices, it.Index)
+				}
+				fallbackMu.Unlock()
+			}
+		}()
 	}
+	if sbCore, ok := cores[EngineSingBox]; ok {
+		runEngineBatch(sbCore, singboxItems)
+	}
+	if xrCore, ok := cores[EngineXray]; ok {
+		runEngineBatch(xrCore, xrayItems)
+	}
+	batchWG.Wait()
 
 	if len(fallbackIndices) > 0 {
 		sem := make(chan struct{}, 16)
@@ -122,6 +154,39 @@ func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Op
 	}
 
 	return results
+}
+
+func selectEngineForProxy(p *ParsedProxy, requestedEngine string, cores map[string]CoreInfo) (CoreInfo, bool) {
+	if p == nil || len(cores) == 0 {
+		return CoreInfo{}, false
+	}
+	req := strings.ToLower(strings.TrimSpace(requestedEngine))
+	if req == EngineSingBox || req == "singbox" {
+		c, ok := cores[EngineSingBox]
+		return c, ok
+	}
+	if req == EngineXray || req == "xray-core" {
+		c, ok := cores[EngineXray]
+		return c, ok
+	}
+
+	// Auto routing by protocol/transport/TLS feature support.
+	netType := strings.ToLower(strings.TrimSpace(p.Network))
+	if netType == "xhttp" || netType == "splithttp" || netType == "kcp" || strings.TrimSpace(p.ECH) != "" {
+		c, ok := cores[EngineXray]
+		return c, ok
+	}
+	switch p.Scheme {
+	case "hysteria2", "tuic", "anytls":
+		c, ok := cores[EngineSingBox]
+		return c, ok
+	default:
+		if c, ok := cores[EngineSingBox]; ok {
+			return c, true
+		}
+		c, ok := cores[EngineXray]
+		return c, ok
+	}
 }
 
 func allocateFreePort() (int, error) {
@@ -154,7 +219,11 @@ func runCoreBatch(
 	var cmd *exec.Cmd
 
 	cfgPath := filepath.Join(tmpDir, "config.json")
-	cfgBytes, err = BuildSingBoxProbeConfig(items)
+	if core.Engine == EngineXray {
+		cfgBytes, err = BuildXrayProbeConfig(items)
+	} else {
+		cfgBytes, err = BuildSingBoxProbeConfig(items)
+	}
 	if err != nil {
 		return err
 	}

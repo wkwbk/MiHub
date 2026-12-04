@@ -70,10 +70,15 @@ func (s *MasterServer) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	totalBalancers := len(s.state.Balancers)
 	s.mu.RUnlock()
 
-	core := probe.DetectCoreWithOptions(probe.DetectOptions{
-		ExplicitBin: s.probeCoreBin,
-		DataDir:     s.dataDir,
+	cores := probe.DetectAllCores(probe.DetectOptions{
+		ExplicitBin:     s.probeCoreBin,
+		ExplicitXrayBin: s.probeXrayBin,
+		DataDir:         s.dataDir,
 	})
+	primaryCore := cores[probe.EngineSingBox]
+	if primaryCore.Engine == "" {
+		primaryCore = cores[probe.EngineXray]
+	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":              true,
@@ -87,9 +92,10 @@ func (s *MasterServer) handleHealth(w http.ResponseWriter, _ *http.Request) {
 		"globalOutboundsTotal": totalGlobalOutbounds,
 		"routingProfilesTotal": totalRoutingProfiles,
 		"balancersTotal":       totalBalancers,
-		"probeCore":            core.Engine,
-		"probeCorePath":        core.Path,
-		"probeCoreSource":      core.Source,
+		"probeCore":            primaryCore.Engine,
+		"probeCorePath":        primaryCore.Path,
+		"probeCoreSource":      primaryCore.Source,
+		"probeCores":           cores,
 		"timestamp":            time.Now().UTC().Format(time.RFC3339),
 	})
 }
@@ -657,12 +663,18 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 				}
 				targets = append(targets, ob)
 			}
-			core := probe.DetectCoreWithOptions(probe.DetectOptions{
-				ExplicitBin: s.probeCoreBin,
-				DataDir:     s.dataDir,
+			cores := probe.DetectAllCores(probe.DetectOptions{
+				ExplicitBin:     s.probeCoreBin,
+				ExplicitXrayBin: s.probeXrayBin,
+				DataDir:         s.dataDir,
 			})
+			core := cores[probe.EngineSingBox]
+			if core.Engine == "" {
+				core = cores[probe.EngineXray]
+			}
 			results := probe.TestOutbounds(r.Context(), s.probeCoreBin, targets, probe.Options{
 				CoreBin: s.probeCoreBin,
+				XrayBin: s.probeXrayBin,
 				DataDir: s.dataDir,
 				TestURL: req.TestURL,
 				Timeout: time.Duration(req.TimeoutMs) * time.Millisecond,

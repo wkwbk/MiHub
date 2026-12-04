@@ -18,6 +18,7 @@ import (
 
 	"github.com/wkwbk/MiHub/internal/agent/certmgr"
 	"github.com/wkwbk/MiHub/internal/agent/notify"
+	"github.com/wkwbk/MiHub/internal/agent/probe"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/singboxcfg"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
@@ -64,7 +65,9 @@ type MasterServer struct {
 	startedAt           time.Time
 	workerToken         string
 	probeCoreBin        string
+	probeXrayBin        string
 	dataDir             string
+	coreMgr             *probe.CoreManager
 	cfBaseURL           string
 	repoSlug            string
 	ghCacheDir          string
@@ -136,6 +139,7 @@ func NewMasterServerWithDB(database *db.DB, workerToken, probeCoreBin, dataDir s
 		workerToken:         workerToken,
 		probeCoreBin:        strings.TrimSpace(probeCoreBin),
 		dataDir:             strings.TrimSpace(dataDir),
+		coreMgr:             probe.NewCoreManager(strings.TrimSpace(dataDir), strings.TrimSpace(probeCoreBin), ""),
 		repoSlug:            "wkwbk/MiHub",
 		ghCacheDir:          filepath.Join(dataDir, "gh-cache"),
 		store:               database,

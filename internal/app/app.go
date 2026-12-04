@@ -53,6 +53,7 @@ type Options struct {
 	StaticFS              fs.FS
 	DevProxyURL           string
 	ProbeCoreBin          string
+	ProbeXrayBin          string
 	Repo                  string
 	Version               string
 	TurnstileSiteKey      string
@@ -267,6 +268,9 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		_ = database.Close()
 		a.mu.Unlock()
 		return fmt.Errorf("init master server: %w", err)
+	}
+	if strings.TrimSpace(a.opts.ProbeXrayBin) != "" {
+		master.SetProbeXrayBin(a.opts.ProbeXrayBin)
 	}
 	if strings.TrimSpace(a.opts.Repo) != "" {
 		master.SetRepoSlug(a.opts.Repo)
