@@ -9,22 +9,6 @@ import (
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
-func boolDefaultTrue(m map[string]any, key string) bool {
-	if v, exists := m[key]; exists {
-		if b, ok := v.(bool); ok {
-			return b
-		}
-	}
-	return true
-}
-
-func boolVal(m map[string]any, key string) bool {
-	if v, ok := m[key].(bool); ok {
-		return v
-	}
-	return false
-}
-
 func (rt *Router) handlePublicConfig(w http.ResponseWriter, r *http.Request) {
 	settingsMain, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
 	if err != nil {
@@ -60,18 +44,18 @@ func (rt *Router) handlePublicConfig(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"enablePublicPage":   boolDefaultTrue(settingsMain, "enablePublicPage"),
+		"enablePublicPage":   parseBoolOrDefault(settingsMain, "enablePublicPage", true),
 		"isLoginPath":        isLoginPath,
 		"hasCustomLoginPath": configuredLoginPath != "/login",
 		"turnstile":          auth.PublicTurnstile(settingsMain, rt.auth.TurnstileEnv()),
 		"customPage": map[string]any{
-			"enabled":                  boolVal(customPageRaw, "enabled"),
-			"useDefaultLayout":         boolDefaultTrue(customPageRaw, "useDefaultLayout"),
-			"allowExternalStylesheets": boolVal(customPageRaw, "allowExternalStylesheets"),
-			"allowScripts":             boolVal(customPageRaw, "allowScripts"),
-			"hideBranding":             boolVal(customPageRaw, "hideBranding"),
-			"hideHeader":               boolVal(customPageRaw, "hideHeader"),
-			"hideFooter":               boolVal(customPageRaw, "hideFooter"),
+			"enabled":                  toBoolFlag(customPageRaw["enabled"]),
+			"useDefaultLayout":         parseBoolOrDefault(customPageRaw, "useDefaultLayout", true),
+			"allowExternalStylesheets": toBoolFlag(customPageRaw["allowExternalStylesheets"]),
+			"allowScripts":             toBoolFlag(customPageRaw["allowScripts"]),
+			"hideBranding":             toBoolFlag(customPageRaw["hideBranding"]),
+			"hideHeader":               toBoolFlag(customPageRaw["hideHeader"]),
+			"hideFooter":               toBoolFlag(customPageRaw["hideFooter"]),
 		},
 	})
 }
@@ -94,14 +78,13 @@ var dataScopeOmittedKeys = []string{
 	"customDnsOverride",
 	"advancedBaseConfig",
 	"regionOverrides",
-	"nodeTransformPresets",
 	"defaultOperators",
 	"tokenAutoRotate",
 	"twoFactor",
 }
 
 func (rt *Router) handleData(w http.ResponseWriter, r *http.Request) {
-	authRes := rt.auth.AuthenticateRequest(r.Context(), r)
+	authRes := authenticateRequestCached(rt.auth, r)
 	if !authRes.Authenticated {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"authenticated": false,
@@ -253,7 +236,14 @@ func (rt *Router) handlePublicProfiles(w http.ResponseWriter, r *http.Request) {
 				"type":                     cpType,
 				"content":                  strVal(rawCP, "content"),
 				"css":                      strVal(rawCP, "css"),
-				"useDefaultLayout":         boolDefaultTrue(rawCP, "useDefaultLayout"),
+				"iframeUrl":                strVal(rawCP, "iframeUrl"),
+				"iframeHeight":             strVal(rawCP, "iframeHeight"),
+				"iframeFullWidth":          rawCP != nil && toBoolFlag(rawCP["iframeFullWidth"]),
+				"iframeAllowFullscreen":    rawCP != nil && toBoolFlag(rawCP["iframeAllowFullscreen"]),
+				"iframePaddingY":           strVal(rawCP, "iframePaddingY"),
+				"iframeRadius":             strVal(rawCP, "iframeRadius"),
+				"iframeShadow":             rawCP != nil && toBoolFlag(rawCP["iframeShadow"]),
+				"useDefaultLayout":         parseBoolOrDefault(rawCP, "useDefaultLayout", true),
 				"allowExternalStylesheets": rawCP != nil && toBoolFlag(rawCP["allowExternalStylesheets"]),
 				"allowScripts":             rawCP != nil && toBoolFlag(rawCP["allowScripts"]),
 				"hideBranding":             rawCP != nil && toBoolFlag(rawCP["hideBranding"]),

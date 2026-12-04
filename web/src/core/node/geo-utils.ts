@@ -16,7 +16,7 @@ export { REGION_EMOJI };
 export const REGION_KEYWORDS: Record<string, string[]> = {
   香港: ['HK', 'HKG', 'HKT', '香港', 'Hong Kong', 'HongKong'],
   台湾: ['TW', 'TPE', '台湾', '台北', 'Taiwan', 'Taipei'],
-  新加坡: ['SG', 'SIN', '新加坡', 'Singapore'],
+  新加坡: ['SG', 'SIN', '新加坡', '狮城', 'Singapore'],
   日本: [
     'JP',
     'JPN',
@@ -60,7 +60,7 @@ export const REGION_KEYWORDS: Record<string, string[]> = {
   ],
   朝鲜: ['KP', 'PRK', '朝鲜', '北朝鲜', '平壤', 'North Korea', 'DPRK', 'Pyongyang'],
   韩国: ['KR', 'KOR', 'ICN', '韩国', '首尔', 'Korea', 'Seoul'],
-  英国: ['UK', 'GB', 'LHR', 'LGW', 'LON', '英国', 'Britain', 'London', 'Manchester', '伦敦', '曼彻斯特'],
+  英国: ['UK', 'GB', 'LHR', 'LGW', 'LON', '英国', 'United Kingdom', 'Britain', 'London', 'Manchester', '伦敦', '曼彻斯特'],
   德国: ['DE', 'DEU', 'FRA', 'MUC', '德国', 'Germany', 'Frankfurt', 'Berlin', 'Munich', '法兰克福', '柏林', '慕尼黑'],
   法国: ['FR', 'CDG', 'ORY', '法国', 'France', 'Paris', 'Lyon', 'Marseille', '巴黎', '里昂', '马赛'],
   加拿大: [

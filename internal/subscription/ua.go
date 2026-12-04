@@ -47,6 +47,37 @@ func IsBrowserAgent(userAgent string) bool {
 	return browserMozillaRe.MatchString(userAgent) && browserEngineRe.MatchString(userAgent) && !browserProxyBotRe.MatchString(userAgent)
 }
 
+var explicitFormatParamKeys = []string{
+	"target", "flag", "clash", "singbox", "sing-box", "surge", "loon",
+	"base64", "v2ray", "trojan", "quanx", "egern", "shadowrocket", "nodes", "raw", "callback_token",
+}
+
+// ShouldRouteToBrowserPortal determines whether a subscription request comes from an interactive web browser
+// without explicit client format parameters.
+func ShouldRouteToBrowserPortal(acceptHeader, userAgent string, searchParams map[string]string) bool {
+	if searchParams != nil {
+		for _, k := range explicitFormatParamKeys {
+			if v, ok := searchParams[k]; ok {
+				if k == "raw" && v != "1" && v != "true" {
+					continue
+				}
+				if (k == "target" || k == "flag" || k == "callback_token") && v == "" {
+					continue
+				}
+				return false
+			}
+		}
+	}
+	if IsKnownProxyClientAgent(userAgent) {
+		return false
+	}
+	if IsBrowserAgent(userAgent) {
+		return true
+	}
+	return strings.Contains(strings.ToLower(acceptHeader), "text/html") &&
+		!browserProxyBotRe.MatchString(userAgent)
+}
+
 // IsHiddifyAgent returns true if User-Agent contains "hiddify" case-insensitively.
 func IsHiddifyAgent(userAgent string) bool {
 	return strings.Contains(strings.ToLower(userAgent), "hiddify")

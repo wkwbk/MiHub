@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"html"
 	"net/http"
 	"strings"
@@ -18,7 +19,7 @@ func (rt *Router) checkPublicAPIAccess(w http.ResponseWriter, r *http.Request) (
 	if err != nil {
 		settingsMain = map[string]any{}
 	}
-	if boolDefaultTrue(settingsMain, "enablePublicPage") {
+	if parseBoolOrDefault(settingsMain, "enablePublicPage", true) {
 		return settingsMain, true
 	}
 	if rt.auth.AuthenticateRequest(r.Context(), r).Authenticated {
@@ -148,11 +149,18 @@ func (rt *Router) handlePublicGuestbook(w http.ResponseWriter, r *http.Request) 
 			rt.writeInternalFailMessage(w, "guestbook.public_submit", err, "提交留言失败")
 			return
 		}
-		go func(cfg map[string]any, nick, bodyText string) {
-			htmlMsg := "<b>💬 收到新的留言板消息</b>\n昵称: " + html.EscapeString(nick) + "\n内容: " + html.EscapeString(bodyText)
-			plainMsg := "昵称: " + nick + "\n内容: " + bodyText
+		go func(cfg map[string]any, nick, bodyText, typ string, visible bool) {
+			visLabel := "🟢 已显示"
+			if !visible {
+				visLabel = "🔴 待审核"
+			}
+			htmlMsg := fmt.Sprintf(
+				"<b>💬 收到新的留言板消息</b>\n昵称: <code>%s</code>\n类型: <code>%s</code>\n状态: %s\n内容: %s",
+				html.EscapeString(nick), html.EscapeString(typ), visLabel, html.EscapeString(bodyText),
+			)
+			plainMsg := fmt.Sprintf("昵称: %s\n类型: %s\n状态: %s\n内容: %s", nick, typ, visLabel, bodyText)
 			_ = rt.DispatchPanelNotification(context.Background(), cfg, "guestbook", "收到新的留言板消息", htmlMsg, plainMsg)
-		}(settingsMain, nickname, content)
+		}(settingsMain, nickname, content, msgType, isVisible)
 		msg := "留言提交成功"
 		if !isVisible {
 			msg = "留言提交成功，等待管理员审核"

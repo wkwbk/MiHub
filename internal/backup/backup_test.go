@@ -435,14 +435,24 @@ func TestWebdavUploadListPruneAndDownload(t *testing.T) {
 	if err != nil || norm == nil {
 		t.Fatalf("NormalizePayload(%q) failed: %v", "mihub-backup", err)
 	}
+	for _, badType := range []string{"legacy-backup", "misub-backup"} {
+		if _, err := backup.NormalizePayload(map[string]any{
+			"version": 2,
+			"app":     "MiHub",
+			"type":    badType,
+			"scope":   "dataOnly",
+			"data":    map[string]any{},
+		}); err == nil {
+			t.Fatalf("expected NormalizePayload to reject unrecognized backup type %q", badType)
+		}
+	}
 	if _, err := backup.NormalizePayload(map[string]any{
 		"version": 2,
 		"app":     "MiHub",
-		"type":    "legacy-backup",
+		"type":    "mihub-backup",
 		"scope":   "dataOnly",
-		"data":    map[string]any{},
 	}); err == nil {
-		t.Fatalf("expected NormalizePayload to reject unrecognized backup type")
+		t.Fatalf("expected NormalizePayload to reject payload without data map")
 	}
 
 	// Path traversal rejection in remotePath and DownloadWebdavBackup.
@@ -471,7 +481,7 @@ func TestWebdavUploadListPruneAndDownload(t *testing.T) {
 		t.Fatalf("expected clean path /MiHub/nested, got %q err=%v", clean, err)
 	}
 
-	for _, badVer := range []int{0, 1, -1, 3, 99} {
+	for _, badVer := range []int{-1, 3, 99} {
 		if _, err := backup.NormalizePayload(map[string]any{
 			"version": badVer,
 			"app":     "MiHub",
@@ -482,13 +492,19 @@ func TestWebdavUploadListPruneAndDownload(t *testing.T) {
 			t.Fatalf("expected NormalizePayload to reject unsupported version %d", badVer)
 		}
 	}
-	if _, err := backup.NormalizePayload(map[string]any{
-		"app":   "MiHub",
-		"type":  "mihub-backup",
-		"scope": "dataOnly",
-		"data":  map[string]any{},
-	}); err == nil {
-		t.Fatalf("expected NormalizePayload to reject payload without version")
+	for _, okVer := range []any{nil, 1, 2} {
+		raw := map[string]any{
+			"app":   "MiHub",
+			"type":  "mihub-backup",
+			"scope": "dataOnly",
+			"data":  map[string]any{},
+		}
+		if okVer != nil {
+			raw["version"] = okVer
+		}
+		if got, err := backup.NormalizePayload(raw); err != nil || got == nil {
+			t.Fatalf("expected NormalizePayload to accept version=%v, got err=%v", okVer, err)
+		}
 	}
 
 	sanitized := backup.SanitizeSettings(map[string]any{

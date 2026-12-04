@@ -73,7 +73,6 @@ describe('useSettingsLogic externalApi normalization', () => {
 
     try {
       const { settings, handleSave } = useSettingsLogic();
-      settings.value.storageType = 'sqlite';
       settings.value.fileName = 'MiHub-Updated';
 
       expect(await handleSave()).toBe(true);
@@ -122,7 +121,6 @@ describe('useSettingsLogic externalApi normalization', () => {
 
     try {
       const { settings, handleSave } = useSettingsLogic();
-      settings.value.storageType = 'sqlite';
       settings.value.externalApi = {
         enabled: true,
         tokens: [{ name: '   ', token: 'abc123' }],

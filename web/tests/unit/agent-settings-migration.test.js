@@ -253,7 +253,10 @@ describe('Agent Hub settings migration into Settings', () => {
     expect(source).not.toContain('告警通知设置');
 
     const dropdownBlock = source.match(/<DropdownMenuContent[\s\S]*?<\/DropdownMenuContent>/)?.[0] || '';
-    expect(dropdownBlock).toContain('域名与证书');
-    expect(dropdownBlock).toContain('高级诊断');
+    const zhI18n = createI18n({ initialLocale: 'zh-CN' });
+    expect(dropdownBlock).toContain("t('agents.hub.domainCerts')");
+    expect(dropdownBlock).toContain("t('agents.hub.diagnostics')");
+    expect(zhI18n.t('agents.hub.domainCerts')).toBe('域名与证书');
+    expect(zhI18n.t('agents.hub.diagnostics')).toBe('高级诊断');
   });
 });

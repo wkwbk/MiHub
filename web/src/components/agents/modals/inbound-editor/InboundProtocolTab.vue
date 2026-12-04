@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { Plus, Trash2 } from '@lucide/vue';
+import { useI18n } from '@/i18n/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { HY2_OBFS_OPTIONS, SS_METHOD_OPTIONS, TUIC_CC_OPTIONS } from '../../constants.js';
@@ -21,6 +23,30 @@ const emit = defineEmits<{
   'generate-wg-keys': [];
   'add-wg-peer': [];
 }>();
+
+const { t } = useI18n();
+
+const ssNetworkOptions = computed(() =>
+  SS_NETWORK_OPTIONS.map((opt) => ({
+    value: opt.value,
+    label:
+      opt.value === 'tcp'
+        ? t('agents.modals.inboundEditor.ssNetTcpOnly')
+        : opt.value === 'udp'
+          ? t('agents.modals.inboundEditor.ssNetUdpOnly')
+          : opt.label,
+  })),
+);
+
+const mixedAuthOptions = computed(() =>
+  MIXED_AUTH_OPTIONS.map((opt) => ({
+    value: opt.value,
+    label:
+      opt.value === 'noauth'
+        ? t('agents.modals.inboundEditor.mixedNoAuth')
+        : t('agents.modals.inboundEditor.mixedPassword'),
+  })),
+);
 </script>
 
 <template>
@@ -40,7 +66,7 @@ const emit = defineEmits<{
         <input
           v-model="form.encryption"
           type="text"
-          placeholder="none（分享链接加密参数）"
+          :placeholder="t('agents.modals.inboundEditor.encryptionPlaceholder')"
           class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
         />
       </label>
@@ -52,7 +78,7 @@ const emit = defineEmits<{
         <input
           v-model="form.testseedText"
           type="text"
-          placeholder="可选 4 个整数，如 900,500,900,256"
+          :placeholder="t('agents.modals.inboundEditor.testseedPlaceholder')"
           class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
         />
       </label>
@@ -68,13 +94,13 @@ const emit = defineEmits<{
         v-model="form.fallbacks"
       />
       <p v-else class="text-fg-muted py-2">
-        端口回落（Fallbacks）仅在传输层为 TCP 且安全层为 TLS / REALITY 时生效。
+        {{ t('agents.modals.inboundEditor.trojanFallbacksHint') }}
       </p>
     </template>
 
     <template v-else-if="form.protocol === 'shadowsocks'">
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">加密方式</span>
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.ssMethodLabel') }}</span>
         <Select v-model="form.method">
           <SelectTrigger size="sm">
             <SelectValue />
@@ -87,22 +113,22 @@ const emit = defineEmits<{
         </Select>
       </div>
       <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">服务端密码</span>
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.ssPasswordLabel') }}</span>
         <input
           v-model="form.password"
           type="text"
-          placeholder="留空自动生成（SS2022 自动生成 Base64 PSK）"
+          :placeholder="t('agents.modals.inboundEditor.ssPasswordPlaceholder')"
           class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
         />
       </label>
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">传输网络</span>
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.ssNetworkLabel') }}</span>
         <Select v-model="form.ssNetwork">
           <SelectTrigger size="sm">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem v-for="opt in SS_NETWORK_OPTIONS" :key="opt.value" :value="opt.value">
+            <SelectItem v-for="opt in ssNetworkOptions" :key="opt.value" :value="opt.value">
               {{ opt.label }}
             </SelectItem>
           </SelectContent>
@@ -110,7 +136,7 @@ const emit = defineEmits<{
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
         <span class="text-fg-muted sm:text-right">IV Check</span>
-        <Switch v-model="form.ivCheck" aria-label="启用 Shadowsocks IV 检查" />
+        <Switch v-model="form.ivCheck" :aria-label="t('agents.modals.inboundEditor.ivCheckAria')" />
       </div>
     </template>
 
@@ -125,53 +151,53 @@ const emit = defineEmits<{
 
     <template v-else-if="form.protocol === 'mixed'">
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">认证模式</span>
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.authModeLabel') }}</span>
         <Select v-model="form.mixedAuth">
           <SelectTrigger size="sm">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem v-for="opt in MIXED_AUTH_OPTIONS" :key="opt.value" :value="opt.value">
+            <SelectItem v-for="opt in mixedAuthOptions" :key="opt.value" :value="opt.value">
               {{ opt.label }}
             </SelectItem>
           </SelectContent>
         </Select>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">UDP 转发</span>
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.udpForwardLabel') }}</span>
         <div class="flex items-center gap-3">
           <Switch v-model="form.mixedUdp" class="shrink-0" />
           <input
             v-if="form.mixedUdp"
             v-model="form.mixedIp"
             type="text"
-            placeholder="UDP 监听 IP (如 127.0.0.1)"
+            :placeholder="t('agents.modals.inboundEditor.udpIpPlaceholder')"
             class="flex-1 min-w-0 h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg"
           />
         </div>
       </div>
       <div v-if="form.mixedAuth === 'password'" class="rounded-md border border-line bg-inset/50 p-3 space-y-2">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="font-medium text-fg">认证账号列表</span>
+          <span class="font-medium text-fg">{{ t('agents.modals.inboundEditor.authAccountsTitle') }}</span>
           <button
             type="button"
             class="inline-flex h-7 px-2.5 items-center gap-1 whitespace-nowrap shrink-0 rounded-md border border-line text-xs text-fg hover:bg-hover"
             @click="form.mixedAccounts.push({ user: '', pass: '' })"
           >
-            <Plus class="h-3.5 w-3.5" /> 添加账号
+            <Plus class="h-3.5 w-3.5" /> {{ t('agents.modals.inboundEditor.addAccount') }}
           </button>
         </div>
         <div v-for="(acc, idx) in form.mixedAccounts" :key="idx" class="flex items-center gap-2">
           <input
             v-model="acc.user"
             type="text"
-            placeholder="用户名"
+            :placeholder="t('agents.modals.inboundEditor.usernamePlaceholder')"
             class="flex-1 min-w-0 h-7 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
           />
           <input
             v-model="acc.pass"
             type="text"
-            placeholder="密码"
+            :placeholder="t('agents.modals.inboundEditor.passwordPlaceholder')"
             class="flex-1 min-w-0 h-7 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
           />
           <button
@@ -187,31 +213,31 @@ const emit = defineEmits<{
 
     <template v-else-if="form.protocol === 'http'">
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">透明代理模式</span>
-        <Switch v-model="form.httpAllowTransparent" aria-label="允许透明代理" />
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.transparentModeLabel') }}</span>
+        <Switch v-model="form.httpAllowTransparent" :aria-label="t('agents.modals.inboundEditor.allowTransparentAria')" />
       </div>
       <div class="rounded-md border border-line bg-inset/50 p-3 space-y-2">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="font-medium text-fg">Basic 认证账号（可选，留空为无认证）</span>
+          <span class="font-medium text-fg">{{ t('agents.modals.inboundEditor.httpAuthAccountsTitle') }}</span>
           <button
             type="button"
             class="inline-flex h-7 px-2.5 items-center gap-1 whitespace-nowrap shrink-0 rounded-md border border-line text-xs text-fg hover:bg-hover"
             @click="form.httpAccounts.push({ user: '', pass: '' })"
           >
-            <Plus class="h-3.5 w-3.5" /> 添加账号
+            <Plus class="h-3.5 w-3.5" /> {{ t('agents.modals.inboundEditor.addAccount') }}
           </button>
         </div>
         <div v-for="(acc, idx) in form.httpAccounts" :key="idx" class="flex items-center gap-2">
           <input
             v-model="acc.user"
             type="text"
-            placeholder="用户名"
+            :placeholder="t('agents.modals.inboundEditor.usernamePlaceholder')"
             class="flex-1 min-w-0 h-7 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
           />
           <input
             v-model="acc.pass"
             type="text"
-            placeholder="密码"
+            :placeholder="t('agents.modals.inboundEditor.passwordPlaceholder')"
             class="flex-1 min-w-0 h-7 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
           />
           <button
@@ -227,16 +253,16 @@ const emit = defineEmits<{
 
     <template v-else-if="form.protocol === 'dokodemo-door'">
       <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">目标地址</span>
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.tunnelDestAddrLabel') }}</span>
         <input
           v-model="form.tunnelAddress"
           type="text"
-          placeholder="转发目的地 IP/域名（TProxy 模式可留空）"
+          :placeholder="t('agents.modals.inboundEditor.tunnelDestAddrPlaceholder')"
           class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
         />
       </label>
       <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">目标端口</span>
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.tunnelDestPortLabel') }}</span>
         <input
           v-model.number="form.tunnelPort"
           type="number"
@@ -246,13 +272,13 @@ const emit = defineEmits<{
         />
       </label>
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">网络类型</span>
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.tunnelNetworkLabel') }}</span>
         <Select v-model="form.tunnelNetwork">
           <SelectTrigger size="sm">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem v-for="opt in SS_NETWORK_OPTIONS" :key="opt.value" :value="opt.value">
+            <SelectItem v-for="opt in ssNetworkOptions" :key="opt.value" :value="opt.value">
               {{ opt.label }}
             </SelectItem>
           </SelectContent>
@@ -262,14 +288,14 @@ const emit = defineEmits<{
         <span class="text-fg-muted sm:text-right">FollowRedirect</span>
         <div class="flex items-center gap-2">
           <Switch v-model="form.tunnelFollowRedirect" />
-          <span class="text-[11px] text-fg-muted">配合「高级 / 预览」页签下的 Sockopt TProxy 使用</span>
+          <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.followRedirectHint') }}</span>
         </div>
       </div>
     </template>
 
     <template v-else-if="form.protocol === 'hysteria2'">
       <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">上行带宽</span>
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.hy2UpLabel') }}</span>
         <div class="flex items-center gap-2">
           <input
             v-model.number="form.hy2UpMbps"
@@ -277,11 +303,11 @@ const emit = defineEmits<{
             min="0"
             class="w-32 h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
           />
-          <span class="text-[11px] text-fg-muted">Mbps（0 不限 / BBR）</span>
+          <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.hy2MbpsHint') }}</span>
         </div>
       </label>
       <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">下行带宽</span>
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.hy2DownLabel') }}</span>
         <div class="flex items-center gap-2">
           <input
             v-model.number="form.hy2DownMbps"
@@ -289,11 +315,11 @@ const emit = defineEmits<{
             min="0"
             class="w-32 h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
           />
-          <span class="text-[11px] text-fg-muted">Mbps（0 不限 / BBR）</span>
+          <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.hy2MbpsHint') }}</span>
         </div>
       </label>
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">混淆模式</span>
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.hy2ObfsModeLabel') }}</span>
         <Select
           :model-value="form.hy2ObfsType || NONE_SENTINEL"
           @update:model-value="(val) => { form.hy2ObfsType = (val === NONE_SENTINEL ? '' : String(val ?? '')) as typeof form.hy2ObfsType; }"
@@ -316,35 +342,35 @@ const emit = defineEmits<{
         v-if="form.hy2ObfsType === 'salamander'"
         class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5"
       >
-        <span class="text-fg-muted sm:text-right">混淆密码</span>
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.hy2ObfsPassLabel') }}</span>
         <input
           v-model="form.hy2ObfsPassword"
           type="text"
-          placeholder="填写客户端一致的 Salamander 密钥"
+          :placeholder="t('agents.modals.inboundEditor.hy2ObfsPassPlaceholder')"
           class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
         />
       </label>
       <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">UDP 端口跳跃</span>
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.hy2PortHoppingLabel') }}</span>
         <input
           v-model="form.hy2PortHopping"
           type="text"
-          placeholder="如 20000-30000（Linux nftables，自动写入 mport=）"
+          :placeholder="t('agents.modals.inboundEditor.hy2PortHoppingPlaceholder')"
           class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
         />
       </label>
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">忽略客户端带宽</span>
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.hy2IgnoreClientLabel') }}</span>
         <div class="flex flex-wrap items-center gap-2.5">
-          <Switch v-model="form.hy2IgnoreClientBandwidth" aria-label="忽略客户端上报带宽" />
-          <span class="text-[11px] text-fg-muted">强制使用服务端 Brutal / BBR 速率控制</span>
+          <Switch v-model="form.hy2IgnoreClientBandwidth" :aria-label="t('agents.modals.inboundEditor.hy2IgnoreClientAria')" />
+          <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.hy2IgnoreClientHint') }}</span>
         </div>
       </div>
     </template>
 
     <template v-else-if="form.protocol === 'tuic'">
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">拥塞控制</span>
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.tuicCcLabel') }}</span>
         <Select
           :model-value="form.tuicCongestionControl"
           @update:model-value="(val) => { form.tuicCongestionControl = String(val) as typeof form.tuicCongestionControl; }"
@@ -360,8 +386,8 @@ const emit = defineEmits<{
         </Select>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">0-RTT 握手</span>
-        <Switch v-model="form.tuicZeroRttHandshake" aria-label="开启 0-RTT 握手加速" />
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.tuicZeroRttLabel') }}</span>
+        <Switch v-model="form.tuicZeroRttHandshake" :aria-label="t('agents.modals.inboundEditor.tuicZeroRttAria')" />
       </div>
     </template>
   </div>

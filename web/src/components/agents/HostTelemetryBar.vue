@@ -8,6 +8,7 @@ import {
   Trash2,
 } from '@lucide/vue';
 import { formatBytes, formatDuration } from '@/core/utils/format-utils.js';
+import { useI18n } from '@/i18n/index.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
 import {
   formatCoreVersion,
@@ -34,20 +35,22 @@ const emit = defineEmits<{
   delete: [];
 }>();
 
+const { t } = useI18n();
+
 function xrayStatusText(worker: WorkerInfo): string {
   if (worker.dryRun) return 'Dry-Run';
   const ver = formatCoreVersion(worker.xrayVersion);
-  if (worker.xrayRunning) return ver || '运行中';
-  if (worker.xrayInstalled) return ver ? `${ver} (未运行)` : '未运行';
-  return '未安装';
+  if (worker.xrayRunning) return ver || t('agents.telemetry.running');
+  if (worker.xrayInstalled) return ver ? t('agents.telemetry.notRunningWithVer', { ver }) : t('agents.telemetry.notRunning');
+  return t('agents.telemetry.notInstalled');
 }
 
 function singboxStatusText(worker: WorkerInfo): string {
   if (worker.dryRun) return 'Dry-Run';
   const ver = formatCoreVersion(worker.singboxVersion);
-  if (worker.singboxRunning) return ver || '运行中';
-  if (worker.singboxInstalled) return ver ? `${ver} (待命)` : '待命';
-  return '未安装';
+  if (worker.singboxRunning) return ver || t('agents.telemetry.running');
+  if (worker.singboxInstalled) return ver ? t('agents.telemetry.standbyWithVer', { ver }) : t('agents.telemetry.standby');
+  return t('agents.telemetry.notInstalled');
 }
 </script>
 
@@ -61,7 +64,7 @@ function singboxStatusText(worker: WorkerInfo): string {
           <span
             class="h-2 w-2 rounded-full shrink-0"
             :class="worker.online ? 'bg-emerald-500' : 'bg-fg-subtle'"
-            :title="worker.online ? '在线' : '离线'"
+            :title="worker.online ? t('agents.telemetry.online') : t('agents.telemetry.offline')"
           />
           <h2 class="text-base font-semibold text-fg leading-tight">
             {{ worker.name }}
@@ -73,14 +76,14 @@ function singboxStatusText(worker: WorkerInfo): string {
             v-if="worker.appliedVersion !== worker.configVersion"
             class="px-1.5 py-0.5 rounded border border-status-warning-border bg-status-warning-bg text-[10px] font-mono text-status-warning"
           >
-            配置同步中 v{{ worker.appliedVersion }}/v{{ worker.configVersion }}
+            {{ t('agents.telemetry.configSyncing', { applied: worker.appliedVersion, target: worker.configVersion }) }}
           </span>
           <span
             v-if="worker.online && (worker.onlineUsersCount || 0) > 0"
             class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-status-success-border bg-status-success-bg text-[10px] font-mono text-status-success"
           >
             <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            在线 {{ worker.onlineUsersCount }}
+            {{ t('agents.telemetry.onlineUsers', { count: worker.onlineUsersCount }) }}
           </span>
           <span
             v-if="worker.certs && worker.certs.length > 0"
@@ -99,12 +102,12 @@ function singboxStatusText(worker: WorkerInfo): string {
             @click="emit('logs')"
           >
             <Terminal class="h-3.5 w-3.5" />
-            查看日志
+            {{ t('agents.telemetry.viewLogs') }}
           </button>
           <MoreActionsMenu
             trigger-class="h-8 w-8 border-line"
             menu-width-class="w-44"
-            aria-label="主机更多操作"
+            :aria-label="t('agents.telemetry.moreActionsAria')"
           >
             <template #menu="{ close }">
               <button
@@ -117,7 +120,7 @@ function singboxStatusText(worker: WorkerInfo): string {
                 "
               >
                 <RotateCcw />
-                重启 Xray
+                {{ t('agents.telemetry.restartXray') }}
               </button>
               <button
                 v-if="worker.singboxRunning || worker.singboxInstalled"
@@ -130,7 +133,7 @@ function singboxStatusText(worker: WorkerInfo): string {
                 "
               >
                 <RotateCcw />
-                重启 sing-box
+                {{ t('agents.telemetry.restartSingbox') }}
               </button>
               <button
                 type="button"
@@ -142,7 +145,7 @@ function singboxStatusText(worker: WorkerInfo): string {
                 "
               >
                 <Download />
-                升级维护
+                {{ t('agents.telemetry.upgradeMaintenance') }}
               </button>
               <button
                 type="button"
@@ -153,7 +156,7 @@ function singboxStatusText(worker: WorkerInfo): string {
                 "
               >
                 <Code2 />
-                预览配置
+                {{ t('agents.telemetry.previewConfig') }}
               </button>
               <template v-if="!worker.online">
                 <div class="more-menu-separator" />
@@ -167,7 +170,7 @@ function singboxStatusText(worker: WorkerInfo): string {
                   "
                 >
                   <Trash2 />
-                  移除主机
+                  {{ t('agents.telemetry.removeHost') }}
                 </button>
               </template>
             </template>
@@ -185,8 +188,8 @@ function singboxStatusText(worker: WorkerInfo): string {
           <span>Agent v{{ worker.version.replace(/^v/i, '') }}</span>
         </template>
         <span class="text-fg-subtle">·</span>
-        <span :title="`已应用 v${worker.appliedVersion} / 目标 v${worker.configVersion}`">
-          配置 v{{ worker.appliedVersion }}
+        <span :title="t('agents.telemetry.versionTitle', { applied: worker.appliedVersion, target: worker.configVersion })">
+          {{ t('agents.telemetry.configVersion', { applied: worker.appliedVersion }) }}
         </span>
         <span class="text-fg-subtle">·</span>
         <span class="inline-flex items-center gap-1" :title="worker.xrayVersion || ''">
@@ -214,7 +217,7 @@ function singboxStatusText(worker: WorkerInfo): string {
     >
       <div class="rounded-md border border-line bg-inset/50 px-3.5 py-3 flex flex-col justify-between gap-2 min-w-0">
         <div class="flex items-center justify-between gap-2 whitespace-nowrap">
-          <span class="text-fg-muted shrink-0">CPU 负载</span>
+          <span class="text-fg-muted shrink-0">{{ t('agents.telemetry.cpuLoad') }}</span>
           <span class="font-mono font-semibold text-fg tabular-nums">{{ worker.metrics.cpuPercent.toFixed(1) }}%</span>
         </div>
         <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
@@ -225,7 +228,7 @@ function singboxStatusText(worker: WorkerInfo): string {
           />
         </div>
         <div class="text-[11px] font-mono text-fg-muted">
-          {{ worker.metrics.cpuPercent >= 85 ? '高负载预警' : '实时系统负载' }}
+          {{ worker.metrics.cpuPercent >= 85 ? t('agents.telemetry.highLoadWarning') : t('agents.telemetry.realtimeLoad') }}
         </div>
       </div>
 
@@ -238,7 +241,7 @@ function singboxStatusText(worker: WorkerInfo): string {
         "
       >
         <div class="flex items-center justify-between gap-2 whitespace-nowrap">
-          <span class="text-fg-muted shrink-0">内存占用</span>
+          <span class="text-fg-muted shrink-0">{{ t('agents.telemetry.memUsage') }}</span>
           <span class="font-mono font-semibold text-fg tabular-nums">{{ getMemPercent(worker.metrics) }}%</span>
         </div>
         <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
@@ -257,7 +260,7 @@ function singboxStatusText(worker: WorkerInfo): string {
 
       <div class="rounded-md border border-line bg-inset/50 px-3.5 py-3 flex flex-col justify-between gap-2 min-w-0">
         <div class="flex items-center justify-between gap-2 whitespace-nowrap">
-          <span class="text-fg-muted shrink-0">磁盘占用</span>
+          <span class="text-fg-muted shrink-0">{{ t('agents.telemetry.diskUsage') }}</span>
           <span class="font-mono font-semibold text-fg tabular-nums">
             {{ worker.metrics.diskTotalBytes && worker.metrics.diskTotalBytes > 0 ? `${getDiskPercent(worker.metrics)}%` : '-' }}
           </span>
@@ -280,13 +283,13 @@ function singboxStatusText(worker: WorkerInfo): string {
           {{
             worker.metrics.diskTotalBytes && worker.metrics.diskTotalBytes > 0
               ? `${formatBytes(worker.metrics.diskUsedBytes || 0, 1)} / ${formatBytes(worker.metrics.diskTotalBytes, 1)}`
-              : '未采集'
+              : t('agents.telemetry.notCollected')
           }}
         </div>
       </div>
 
       <div class="rounded-md border border-line bg-inset/50 px-3.5 py-3 flex flex-col justify-between gap-1.5 min-w-0">
-        <span class="text-fg-muted whitespace-nowrap">实时网速</span>
+        <span class="text-fg-muted whitespace-nowrap">{{ t('agents.telemetry.realtimeSpeed') }}</span>
         <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono font-medium text-fg tabular-nums">
           <span>↓ {{ formatRate(worker.metrics.rxBytesPerSec) }}</span>
           <span class="text-fg-muted">↑ {{ formatRate(worker.metrics.txBytesPerSec) }}</span>
@@ -294,7 +297,7 @@ function singboxStatusText(worker: WorkerInfo): string {
       </div>
 
       <div class="rounded-md border border-line bg-inset/50 px-3.5 py-3 flex flex-col justify-between gap-1.5 min-w-0">
-        <span class="text-fg-muted whitespace-nowrap">活跃连接 (TCP / UDP)</span>
+        <span class="text-fg-muted whitespace-nowrap">{{ t('agents.telemetry.activeConns') }}</span>
         <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono font-medium text-fg tabular-nums">
           <span>TCP {{ worker.metrics.tcpConnections ?? 0 }}</span>
           <span class="text-fg-muted">UDP {{ worker.metrics.udpConnections ?? 0 }}</span>
@@ -302,7 +305,7 @@ function singboxStatusText(worker: WorkerInfo): string {
       </div>
 
       <div class="rounded-md border border-line bg-inset/50 px-3.5 py-3 flex flex-col justify-between gap-1.5 min-w-0">
-        <span class="text-fg-muted whitespace-nowrap">主机运行时长</span>
+        <span class="text-fg-muted whitespace-nowrap">{{ t('agents.telemetry.uptime') }}</span>
         <span class="font-mono font-medium text-fg tabular-nums">
           {{ worker.metrics.uptimeSec ? formatDuration(worker.metrics.uptimeSec) : '-' }}
         </span>
@@ -319,28 +322,28 @@ function singboxStatusText(worker: WorkerInfo): string {
         v-if="worker.netDiag?.results && worker.netDiag.results.length > 0"
         class="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] min-w-0"
       >
-        <span class="font-sans text-fg-muted shrink-0">三网回程</span>
+        <span class="font-sans text-fg-muted shrink-0">{{ t('agents.telemetry.threeNetRoute') }}</span>
         <span
           v-for="item in worker.netDiag.results"
           :key="item.carrier + item.name"
           class="inline-flex items-center gap-1"
-          :title="`${item.name} (${item.target}) · 丢包 ${item.lossPct}%${item.error ? ` · ${item.error}` : ''}`"
+          :title="`${t('agents.telemetry.lossTitle', { name: item.name, target: item.target, loss: item.lossPct })}${item.error ? ` · ${item.error}` : ''}`"
         >
           <span class="font-semibold text-fg uppercase">{{ item.carrier }}</span>
           <template v-if="!item.error && item.avgMs > 0">
             <span class="text-fg">{{ Math.round(item.avgMs) }}ms</span>
             <span v-if="item.route" class="text-fg-muted">({{ item.route }})</span>
           </template>
-          <span v-else class="text-status-danger">超时</span>
+          <span v-else class="text-status-danger">{{ t('agents.telemetry.timeout') }}</span>
         </span>
       </div>
       <div v-else class="flex items-center gap-2 text-[11px] text-fg-muted min-w-0">
-        <span>线路回程与 24h 流量</span>
+        <span>{{ t('agents.telemetry.routeAndTrafficTitle') }}</span>
         <span class="text-fg-subtle">·</span>
-        <span class="text-fg-subtle">暂未检测</span>
+        <span class="text-fg-subtle">{{ t('agents.telemetry.notTested') }}</span>
       </div>
       <span class="inline-flex items-center gap-0.5 text-[11px] text-fg-muted shrink-0">
-        {{ worker.netDiag?.results && worker.netDiag.results.length > 0 ? '线路 / 流量' : '立即检测' }}
+        {{ worker.netDiag?.results && worker.netDiag.results.length > 0 ? t('agents.telemetry.routeAndTrafficAction') : t('agents.telemetry.testNow') }}
         <ChevronRight class="h-3.5 w-3.5" />
       </span>
     </button>
@@ -350,13 +353,13 @@ function singboxStatusText(worker: WorkerInfo): string {
       v-if="worker.lastError"
       class="callout-danger flex items-center justify-between gap-2"
     >
-      <span class="truncate font-mono" :title="worker.lastError">最近异常: {{ worker.lastError }}</span>
+      <span class="truncate font-mono" :title="worker.lastError">{{ t('agents.telemetry.lastError', { err: worker.lastError }) }}</span>
       <button
         type="button"
         class="inline-flex h-7 px-2.5 shrink-0 items-center justify-center rounded-md border border-status-danger-border bg-transparent text-xs font-medium text-status-danger hover:bg-status-danger-bg transition-colors"
         @click="emit('logs')"
       >
-        查看日志
+        {{ t('agents.telemetry.viewLogs') }}
       </button>
     </div>
 
@@ -365,14 +368,19 @@ function singboxStatusText(worker: WorkerInfo): string {
       class="callout-danger flex items-center justify-between gap-2"
     >
       <span class="truncate font-mono" :title="worker.lastCommandResult.message || ''">
-        指令失败 [{{ worker.lastCommandResult.action }}]: {{ worker.lastCommandResult.message || '执行异常' }}
+        {{
+          t('agents.telemetry.commandFailed', {
+            action: worker.lastCommandResult.action,
+            msg: worker.lastCommandResult.message || t('agents.telemetry.execError'),
+          })
+        }}
       </span>
       <button
         type="button"
         class="inline-flex h-7 px-2.5 shrink-0 items-center justify-center rounded-md border border-status-danger-border bg-transparent text-xs font-medium text-status-danger hover:bg-status-danger-bg transition-colors"
         @click="emit('logs')"
       >
-        查看日志
+        {{ t('agents.telemetry.viewLogs') }}
       </button>
     </div>
   </section>

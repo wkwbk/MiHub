@@ -100,7 +100,6 @@ export type AppSettingsConfig = Omit<
     customLoginPath?: string;
     prefixConfig?: unknown;
     prependSubName?: unknown;
-    nodeTransform?: unknown;
     publicLinks?: unknown;
     publicCores?: unknown;
     notifications?: NotificationsConfig;

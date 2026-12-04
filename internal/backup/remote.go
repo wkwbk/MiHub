@@ -1,0 +1,358 @@
+package backup
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"log"
+	"net/url"
+	"path"
+	"strings"
+	"time"
+
+	"github.com/wkwbk/MiHub/internal/repo"
+)
+
+const (
+	maxRemoteSQLiteUploadBytes = 100 * 1024 * 1024
+	maxRemoteDownloadBytes     = 100 * 1024 * 1024
+	maxRemoteJSONDownloadBytes = 20 * 1024 * 1024
+)
+
+type remoteFileRef struct {
+	Path string
+	Kind string
+}
+
+type remoteMeta struct {
+	logLabel            string
+	displayLabel        string
+	targetPrefix        string
+	settingsKey         string
+	cacheKey            string
+	backupScope         string
+	filenameTemplate    string
+	includeAgentState   bool
+	includeSQLiteBackup bool
+	retentionCount      int
+}
+
+type remoteBackend interface {
+	meta() remoteMeta
+	prepare(ctx context.Context) error
+	buildPath(filename string) string
+	validatePath(rawPath string, allowSQLite bool) (safePath, kind string, err error)
+	listRefs(ctx context.Context) ([]remoteFileRef, error)
+	put(ctx context.Context, remotePath string, body []byte, contentType, opLabel string) error
+	get(ctx context.Context, remotePath string, maxBytes int64) ([]byte, error)
+	delete(ctx context.Context, remotePath string) error
+}
+
+func hasTraversalSegments(raw string) bool {
+	if strings.ContainsRune(raw, '\x00') || strings.Contains(raw, "\\") {
+		return true
+	}
+	lower := strings.ToLower(raw)
+	if strings.Contains(lower, "%2e%2e") || strings.Contains(lower, "%5c") {
+		return true
+	}
+	for _, seg := range strings.Split(raw, "/") {
+		if strings.TrimSpace(seg) == ".." {
+			return true
+		}
+	}
+	return false
+}
+
+func validatePathSegments(rawPath string) error {
+	if hasTraversalSegments(rawPath) {
+		return fmt.Errorf("traversal")
+	}
+	if decoded, err := url.PathUnescape(rawPath); err == nil && hasTraversalSegments(decoded) {
+		return fmt.Errorf("traversal")
+	}
+	return nil
+}
+
+func backupStaticNamePrefix(tpl string) string {
+	trimmed := strings.TrimSpace(tpl)
+	if idx := strings.Index(trimmed, "{"); idx >= 0 {
+		trimmed = trimmed[:idx]
+	}
+	if trimmed == "" {
+		return "mihub-backup-"
+	}
+	return trimmed
+}
+
+func backupObjectKind(key string) string {
+	lower := strings.ToLower(strings.TrimSpace(key))
+	if strings.HasSuffix(lower, ".db.gz") {
+		return "sqlite"
+	}
+	if strings.HasSuffix(lower, ".json") {
+		return "json"
+	}
+	return ""
+}
+
+func isManagedBackupFilename(base, namePrefix string) bool {
+	return strings.Contains(base, "mihub-backup-") || strings.HasPrefix(base, namePrefix)
+}
+
+func formatBackupFilename(tpl string) string {
+	if strings.TrimSpace(tpl) == "" {
+		tpl = "mihub-backup-{datetime}.json"
+	}
+	// UTC+8 Shanghai wall clock
+	nowCST := time.Now().UTC().Add(8 * time.Hour)
+	dt := nowCST.Format("2006-01-02-15-04-05")
+	d := nowCST.Format("2006-01-02")
+	out := strings.ReplaceAll(tpl, "{datetime}", dt)
+	out = strings.ReplaceAll(out, "{date}", d)
+	if !strings.HasSuffix(strings.ToLower(out), ".json") {
+		out += ".json"
+	}
+	return out
+}
+
+func formatSQLiteBackupFilename(tpl string) string {
+	name := formatBackupFilename(tpl)
+	if len(name) >= len(".json") && strings.EqualFold(name[len(name)-len(".json"):], ".json") {
+		return name[:len(name)-len(".json")] + ".db.gz"
+	}
+	return name + ".db.gz"
+}
+
+func mergeRemoteConfigMap(saved, override map[string]any, settingsKey, secretKey string) map[string]any {
+	merged := make(map[string]any)
+	for k, v := range saved {
+		merged[k] = v
+	}
+	if incoming, ok := override[settingsKey].(map[string]any); ok && incoming != nil {
+		for k, v := range incoming {
+			merged[k] = v
+		}
+	} else {
+		for k, v := range override {
+			merged[k] = v
+		}
+	}
+	if sec, _ := merged[secretKey].(string); strings.TrimSpace(sec) == "" && saved != nil {
+		merged[secretKey] = saved[secretKey]
+	}
+	return merged
+}
+
+func applyRemoteRunOptions(scope *string, incAgent, incSQLite *bool, opts RemoteRunOptions) {
+	if opts.Scope == "dataOnly" || opts.Scope == "dataAndSettings" {
+		*scope = opts.Scope
+	}
+	if opts.IncludeAgentState != nil {
+		*incAgent = *opts.IncludeAgentState
+	}
+	if opts.IncludeSQLiteBackup != nil {
+		*incSQLite = *opts.IncludeSQLiteBackup
+	}
+}
+
+func (s *Service) updateRemoteBackupStatus(ctx context.Context, settingsKey, cacheKey, status, msg, remoteFile string) string {
+	freshMain, _, _ := s.settings.GetMap(ctx, repo.SettingsKeyMain)
+	cur, _ := freshMain[settingsKey].(map[string]any)
+	if cur == nil {
+		cur = map[string]any{}
+	}
+	now := nowISO()
+	cur["lastBackupAt"] = now
+	cur["lastCheckedAt"] = now
+	cur["lastBackupStatus"] = status
+	cur["lastBackupMessage"] = msg
+	cur["lastBackupFile"] = remoteFile
+	freshMain[settingsKey] = cur
+	_ = s.settings.PutJSON(ctx, repo.SettingsKeyMain, freshMain)
+	if s.cache != nil && cacheKey != "" {
+		_ = s.cache.PutJSON(ctx, cacheKey, now, nil)
+	}
+	return now
+}
+
+func (s *Service) pruneRemoteBackupsByKind(ctx context.Context, b remoteBackend, kind string) {
+	retention := b.meta().retentionCount
+	if retention <= 0 {
+		return
+	}
+	existing, listErr := b.listRefs(ctx)
+	if listErr != nil {
+		return
+	}
+	filtered := make([]remoteFileRef, 0, len(existing))
+	for _, entry := range existing {
+		if entry.Kind == kind {
+			filtered = append(filtered, entry)
+		}
+	}
+	if len(filtered) <= retention {
+		return
+	}
+	for _, stale := range filtered[retention:] {
+		_ = b.delete(ctx, stale.Path)
+	}
+}
+
+func (s *Service) uploadRemoteSQLiteSnapshot(ctx context.Context, b remoteBackend) (string, int, error) {
+	meta := b.meta()
+	var buf bytes.Buffer
+	if err := s.HotBackupGzip(ctx, &buf); err != nil {
+		return "", 0, err
+	}
+	if buf.Len() > maxRemoteSQLiteUploadBytes {
+		return "", 0, fmt.Errorf("SQLite 热备份压缩体积超过 %d MB 上限", maxRemoteSQLiteUploadBytes/(1024*1024))
+	}
+	remotePath := b.buildPath(formatSQLiteBackupFilename(meta.filenameTemplate))
+	if err := b.put(ctx, remotePath, buf.Bytes(), "application/gzip", "上传 "+meta.displayLabel+" SQLite 热备份"); err != nil {
+		return remotePath, 0, err
+	}
+	s.pruneRemoteBackupsByKind(ctx, b, "sqlite")
+	return remotePath, buf.Len(), nil
+}
+
+func (s *Service) runRemoteBackup(ctx context.Context, b remoteBackend, trigger string) (map[string]any, error) {
+	meta := b.meta()
+	if trigger == "" {
+		trigger = "manual"
+	}
+	if err := b.prepare(ctx); err != nil {
+		log.Printf("[backup] %s prepare failed: %v", meta.logLabel, err)
+		s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "failed", err.Error(), "")
+		return nil, err
+	}
+	incAgent := meta.includeAgentState
+	payload, err := s.Export(ctx, ExportOptions{
+		Scope:             meta.backupScope,
+		Trigger:           trigger,
+		IncludeAgentState: &incAgent,
+	})
+	if err != nil {
+		log.Printf("[backup] %s export failed: %v", meta.logLabel, err)
+		s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "failed", err.Error(), "")
+		return nil, err
+	}
+	bodyBytes, err := json.MarshalIndent(payload, "", "  ")
+	if err != nil {
+		s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "failed", err.Error(), "")
+		return nil, err
+	}
+
+	remotePath := b.buildPath(formatBackupFilename(meta.filenameTemplate))
+	if err := b.put(ctx, remotePath, bodyBytes, "application/json; charset=utf-8", "上传 "+meta.displayLabel+" 备份"); err != nil {
+		log.Printf("[backup] %s upload failed (%s): %v", meta.logLabel, remotePath, err)
+		s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "failed", err.Error(), remotePath)
+		return nil, err
+	}
+
+	s.pruneRemoteBackupsByKind(ctx, b, "json")
+
+	var sqlitePath string
+	var sqliteSize int
+	if meta.includeSQLiteBackup {
+		sqlitePath, sqliteSize, err = s.uploadRemoteSQLiteSnapshot(ctx, b)
+		if err != nil {
+			log.Printf("[backup] %s sqlite upload failed (%s): %v", meta.logLabel, sqlitePath, err)
+			s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "failed", err.Error(), remotePath)
+			return nil, err
+		}
+	}
+
+	msg := fmt.Sprintf("备份已上传到 %s%s", meta.targetPrefix, remotePath)
+	if sqlitePath != "" {
+		msg = fmt.Sprintf("备份已上传到 %s%s（含 SQLite 热备份 %s）", meta.targetPrefix, remotePath, path.Base(sqlitePath))
+	}
+	s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "success", msg, remotePath)
+
+	out := map[string]any{
+		"success":   true,
+		"message":   msg,
+		"file":      remotePath,
+		"size":      len(bodyBytes),
+		"scope":     meta.backupScope,
+		"timestamp": payload.ExportedAt,
+	}
+	if payload.AgentBackupStatus != "" {
+		out["agentBackupStatus"] = payload.AgentBackupStatus
+	}
+	if sqlitePath != "" {
+		out["sqliteFile"] = sqlitePath
+		out["sqliteSize"] = sqliteSize
+	}
+	return out, nil
+}
+
+func (s *Service) runRemoteSQLiteBackup(ctx context.Context, b remoteBackend) (map[string]any, error) {
+	meta := b.meta()
+	if err := b.prepare(ctx); err != nil {
+		log.Printf("[backup] %s prepare failed: %v", meta.logLabel, err)
+		s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "failed", err.Error(), "")
+		return nil, err
+	}
+	remotePath, size, err := s.uploadRemoteSQLiteSnapshot(ctx, b)
+	if err != nil {
+		log.Printf("[backup] %s sqlite backup failed (%s): %v", meta.logLabel, remotePath, err)
+		s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "failed", err.Error(), remotePath)
+		return nil, err
+	}
+	msg := fmt.Sprintf("SQLite 热备份已上传到 %s%s", meta.targetPrefix, remotePath)
+	now := s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "success", msg, remotePath)
+	return map[string]any{
+		"success":   true,
+		"message":   msg,
+		"file":      remotePath,
+		"size":      size,
+		"kind":      "sqlite",
+		"timestamp": now,
+	}, nil
+}
+
+func (s *Service) downloadRemoteBackup(ctx context.Context, b remoteBackend, filePath string) (any, error) {
+	safePath, _, err := b.validatePath(filePath, false)
+	if err != nil {
+		return nil, err
+	}
+	rawBytes, err := b.get(ctx, safePath, maxRemoteJSONDownloadBytes)
+	if err != nil {
+		return nil, err
+	}
+	var out any
+	if err := json.Unmarshal(rawBytes, &out); err != nil {
+		return nil, fmt.Errorf("无效的备份文件格式: %w", err)
+	}
+	return out, nil
+}
+
+func (s *Service) downloadRemoteRaw(ctx context.Context, b remoteBackend, filePath string) ([]byte, string, string, error) {
+	meta := b.meta()
+	safePath, kind, err := b.validatePath(filePath, true)
+	if err != nil {
+		return nil, "", "", err
+	}
+	rawBytes, err := b.get(ctx, safePath, maxRemoteDownloadBytes+1)
+	if err != nil {
+		return nil, "", "", err
+	}
+	if len(rawBytes) > maxRemoteDownloadBytes {
+		return nil, "", "", fmt.Errorf("%s 备份文件超过 %d MB 下载上限", meta.displayLabel, maxRemoteDownloadBytes/(1024*1024))
+	}
+	contentType := "application/json; charset=utf-8"
+	if kind == "sqlite" {
+		contentType = "application/gzip"
+	}
+	return rawBytes, path.Base(safePath), contentType, nil
+}
+
+func (s *Service) deleteRemoteBackup(ctx context.Context, b remoteBackend, filePath string) error {
+	safePath, _, err := b.validatePath(filePath, true)
+	if err != nil {
+		return err
+	}
+	return b.delete(ctx, safePath)
+}

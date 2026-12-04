@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
 import { Loader2 } from '@lucide/vue';
-import { request } from '@/lib/http.js';
+import { useI18n } from '@/i18n/index.js';
+import { saveAgentBalancer } from '@/lib/agent-api.js';
 import {
   Dialog,
   DialogContent,
@@ -30,6 +31,7 @@ const emit = defineEmits<{
   flash: [message: string, isError?: boolean];
 }>();
 
+const { t } = useI18n();
 const saving = ref(false);
 
 const form = reactive({
@@ -45,11 +47,27 @@ const form = reactive({
 
 const NO_FALLBACK_VALUE = '__none__';
 
+const strategyOptions = computed(() =>
+  BALANCER_STRATEGY_OPTIONS.map((opt) => ({
+    value: opt.value,
+    label:
+      opt.value === 'random'
+        ? t('agents.modals.balancer.strategyRandom')
+        : opt.value === 'roundRobin'
+          ? t('agents.modals.balancer.strategyRoundRobin')
+          : opt.value === 'leastPing'
+            ? t('agents.modals.balancer.strategyLeastPing')
+            : opt.value === 'leastLoad'
+              ? t('agents.modals.balancer.strategyLeastLoad')
+              : opt.label,
+  })),
+);
+
 const fallbackOptions = computed(() => {
   const opts = [
-    { value: '', label: '不设置回退' },
-    { value: 'direct', label: 'direct (直连)' },
-    { value: 'blocked', label: 'blocked (拦截)' },
+    { value: '', label: t('agents.modals.balancer.fallbackNone') },
+    { value: 'direct', label: t('agents.modals.balancer.fallbackDirect') },
+    { value: 'blocked', label: t('agents.modals.balancer.fallbackBlocked') },
   ];
   for (const ob of props.globalOutbounds) {
     if (ob.tag !== form.tag.trim()) {
@@ -108,36 +126,31 @@ function toggleWorker(id: string) {
 async function submitBalancer() {
   const selector = splitCommaList(form.selectorText);
   if (!form.tag.trim()) {
-    emit('flash', '请填写负载均衡器 Tag', true);
+    emit('flash', t('agents.modals.balancer.tagRequired'), true);
     return;
   }
   if (selector.length === 0) {
-    emit('flash', '请至少填写一个出站 Tag 前缀选择器', true);
+    emit('flash', t('agents.modals.balancer.selectorRequired'), true);
     return;
   }
   saving.value = true;
   try {
     const editId = props.editingBalancer?.id;
-    const url = editId ? `/api/agent/balancers/${encodeURIComponent(editId)}` : '/api/agent/balancers';
-    const method = editId ? 'PUT' : 'POST';
-    const res = await request<{ success: boolean; error?: string }>(url, {
-      method,
-      body: JSON.stringify({
-        enabled: form.enabled,
-        tag: form.tag.trim(),
-        remark: form.remark.trim(),
-        strategy: form.strategy,
-        selector,
-        fallbackTag: form.fallbackTag.trim(),
-        applyAllWorkers: form.applyAllWorkers,
-        workerIds: form.applyAllWorkers ? [] : form.workerIds,
-      }),
+    const res = await saveAgentBalancer<{ success: boolean; error?: string }>(editId, {
+      enabled: form.enabled,
+      tag: form.tag.trim(),
+      remark: form.remark.trim(),
+      strategy: form.strategy,
+      selector,
+      fallbackTag: form.fallbackTag.trim(),
+      applyAllWorkers: form.applyAllWorkers,
+      workerIds: form.applyAllWorkers ? [] : form.workerIds,
     });
     if (res.success) {
       emit('update:show', false);
-      emit('saved', editId ? '已更新负载均衡器并同步主机配置' : '已创建负载均衡器并同步主机配置');
+      emit('saved', editId ? t('agents.modals.balancer.updated') : t('agents.modals.balancer.created'));
     } else {
-      emit('flash', res.error || '保存负载均衡器失败', true);
+      emit('flash', res.error || t('agents.modals.balancer.saveFailed'), true);
     }
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
@@ -152,45 +165,49 @@ async function submitBalancer() {
     <DialogContent :aria-describedby="undefined" size="xl">
       <DialogHeader>
         <DialogTitle>
-          {{ editingBalancer ? `编辑负载均衡器 · ${editingBalancer.tag}` : '新建负载均衡器' }}
+          {{
+            editingBalancer
+              ? t('agents.modals.balancer.editTitle', { tag: editingBalancer.tag })
+              : t('agents.modals.balancer.createTitle')
+          }}
         </DialogTitle>
         <p class="text-xs text-fg-muted mt-0.5">
-          按 Tag 前缀匹配多个出站节点形成高可用/智能选路出口池
+          {{ t('agents.modals.balancer.subtitle') }}
         </p>
       </DialogHeader>
 
       <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
         <div class="space-y-3.5 text-xs">
         <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-          <span class="text-fg-muted sm:text-right">启用状态</span>
+          <span class="text-fg-muted sm:text-right">{{ t('agents.modals.balancer.enabledStatus') }}</span>
           <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
             <Switch v-model="form.enabled" />
-            <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">启用此负载均衡器</span>
+            <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">{{ t('agents.modals.balancer.enableThis') }}</span>
           </label>
         </div>
 
         <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-          <span class="text-fg-muted sm:text-right">Balancer Tag</span>
+          <span class="text-fg-muted sm:text-right">{{ t('agents.modals.balancer.balancerTag') }}</span>
           <input
             v-model="form.tag"
             type="text"
-            placeholder="如 hk-pool / ai-balance"
+            :placeholder="t('agents.modals.balancer.tagPlaceholder')"
             class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
           />
         </label>
 
         <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-          <span class="text-fg-muted sm:text-right">备注</span>
+          <span class="text-fg-muted sm:text-right">{{ t('agents.modals.balancer.remark') }}</span>
           <input
             v-model="form.remark"
             type="text"
-            placeholder="可选描述"
+            :placeholder="t('agents.modals.balancer.remarkPlaceholder')"
             class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
           />
         </label>
 
         <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-          <span class="text-fg-muted sm:text-right">调度策略</span>
+          <span class="text-fg-muted sm:text-right">{{ t('agents.modals.balancer.strategy') }}</span>
           <Select
             :model-value="form.strategy"
             @update:model-value="(val) => { form.strategy = String(val) as typeof form.strategy; }"
@@ -199,7 +216,7 @@ async function submitBalancer() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem v-for="opt in BALANCER_STRATEGY_OPTIONS" :key="opt.value" :value="opt.value">
+              <SelectItem v-for="opt in strategyOptions" :key="opt.value" :value="opt.value">
                 {{ opt.label }}
               </SelectItem>
             </SelectContent>
@@ -207,16 +224,16 @@ async function submitBalancer() {
         </label>
 
         <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-x-4 gap-y-1.5">
-          <span class="text-fg-muted sm:text-right pt-1.5">Selector 前缀</span>
+          <span class="text-fg-muted sm:text-right pt-1.5">{{ t('agents.modals.balancer.selectorPrefix') }}</span>
           <div class="space-y-1.5">
             <input
               v-model="form.selectorText"
               type="text"
-              placeholder="逗号分隔 Tag 前缀，如 hk-, sg-1"
+              :placeholder="t('agents.modals.balancer.selectorPlaceholder')"
               class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
             />
             <div v-if="globalOutbounds.length > 0" class="flex flex-wrap items-center gap-1">
-              <span class="text-[11px] text-fg-muted">已有出站快捷填入:</span>
+              <span class="text-[11px] text-fg-muted">{{ t('agents.modals.balancer.quickFillExisting') }}</span>
               <button
                 v-for="ob in globalOutbounds"
                 :key="ob.id"
@@ -231,7 +248,7 @@ async function submitBalancer() {
         </div>
 
         <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-          <span class="text-fg-muted sm:text-right">不可用时回退</span>
+          <span class="text-fg-muted sm:text-right">{{ t('agents.modals.balancer.fallbackOnUnavailable') }}</span>
           <Select
             :model-value="form.fallbackTag || NO_FALLBACK_VALUE"
             @update:model-value="(val) => { form.fallbackTag = val === NO_FALLBACK_VALUE ? '' : String(val ?? ''); }"
@@ -254,10 +271,10 @@ async function submitBalancer() {
         <div class="border-t border-line pt-3 space-y-2.5">
           <div class="rounded-md border border-line bg-inset/40 p-3 flex items-center justify-between gap-3">
             <div>
-              <div class="font-medium text-fg">应用到全网全部主机</div>
-              <div class="text-[11px] text-fg-muted mt-0.5">仅在该主机存在匹配的出站节点时下发生效</div>
+              <div class="font-medium text-fg">{{ t('agents.modals.balancer.applyAllWorkers') }}</div>
+              <div class="text-[11px] text-fg-muted mt-0.5">{{ t('agents.modals.balancer.applyAllHint') }}</div>
             </div>
-            <Switch v-model="form.applyAllWorkers" aria-label="应用到全网主机" />
+            <Switch v-model="form.applyAllWorkers" :aria-label="t('agents.modals.balancer.applyAllAria')" />
           </div>
 
           <div v-if="!form.applyAllWorkers" class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto">
@@ -288,10 +305,10 @@ async function submitBalancer() {
       </div>
 
       <DialogFooter>
-        <Button type="button" variant="secondary" @click="emit('update:show', false)">取消</Button>
+        <Button type="button" variant="secondary" @click="emit('update:show', false)">{{ t('agents.modals.balancer.cancel') }}</Button>
         <Button :disabled="saving" type="button" variant="primary" @click="submitBalancer">
           <Loader2 v-if="saving" class="h-3.5 w-3.5 animate-spin shrink-0" />
-          <span>{{ saving ? '保存中...' : '保存并同步主机' }}</span>
+          <span>{{ saving ? t('agents.modals.balancer.saving') : t('agents.modals.balancer.saveAndSync') }}</span>
         </Button>
       </DialogFooter>
     </DialogContent>

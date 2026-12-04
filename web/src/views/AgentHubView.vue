@@ -1,7 +1,22 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Activity, Globe, Globe2, Layers, Loader2, MoreHorizontal, Network, RefreshCw, Route, Server, Users } from '@lucide/vue';
-import { request } from '@/lib/http.js';
+import { useI18n } from '@/i18n/index.js';
+import {
+  deleteAgentWorker,
+  fetchAgentBalancers,
+  fetchAgentConfig,
+  fetchAgentHealth,
+  fetchAgentHosts,
+  fetchAgentInbounds,
+  fetchAgentObservatory,
+  fetchAgentOutbounds,
+  fetchAgentRoutingProfiles,
+  fetchAgentUsers,
+  fetchAgentWorkerOutbounds,
+  fetchAgentWorkers,
+  sendAgentWorkerCommand,
+} from '@/lib/agent-api.js';
 import {
   Dialog,
   DialogContent,
@@ -60,6 +75,7 @@ import type {
 } from '@/components/agents/types.js';
 
 const toastStore = useToastStore();
+const { t } = useI18n();
 const endpoint = ref('http://127.0.0.1:18080');
 const workerToken = ref('');
 const hasToken = ref(false);
@@ -87,12 +103,12 @@ const inboundFilterWorkerId = ref('');
 const userFilterInboundId = ref('');
 
 const mainTabs = computed(() => [
-  { id: 'hosts' as const, label: '主机', icon: Server, count: workers.value.length },
-  { id: 'inbounds' as const, label: '入站', icon: Layers, count: inbounds.value.length },
-  { id: 'users' as const, label: '用户', icon: Users, count: users.value.length },
-  { id: 'endpoints' as const, label: '端点覆写', icon: Network, count: hostOverrides.value.length },
-  { id: 'outbounds' as const, label: '出站', icon: Globe2, count: globalOutbounds.value.length },
-  { id: 'routing' as const, label: '路由策略', icon: Route, count: routingProfiles.value.length },
+  { id: 'hosts' as const, label: t('agents.hub.tabHosts'), icon: Server, count: workers.value.length },
+  { id: 'inbounds' as const, label: t('agents.hub.tabInbounds'), icon: Layers, count: inbounds.value.length },
+  { id: 'users' as const, label: t('agents.hub.tabUsers'), icon: Users, count: users.value.length },
+  { id: 'endpoints' as const, label: t('agents.hub.tabEndpoints'), icon: Network, count: hostOverrides.value.length },
+  { id: 'outbounds' as const, label: t('agents.hub.tabOutbounds'), icon: Globe2, count: globalOutbounds.value.length },
+  { id: 'routing' as const, label: t('agents.hub.tabRouting'), icon: Route, count: routingProfiles.value.length },
 ]);
 
 // Modals & control state
@@ -192,7 +208,7 @@ function setFlash(msg: string, isError = false) {
 
 async function loadConfig() {
   try {
-    const res = await request<{ success: boolean; config: AgentConfig }>('/api/agent/config');
+    const res = await fetchAgentConfig<{ success: boolean; config: AgentConfig }>();
     if (res.config) {
       if (res.config.endpoint) endpoint.value = res.config.endpoint;
       hasToken.value = res.config.hasToken;
@@ -209,9 +225,7 @@ async function loadWorkerNetworkConfig(workerId: string) {
     return;
   }
   try {
-    const oRes = await request<{ success: boolean; outbounds?: OutboundSpec[] }>(
-      `/api/agent/workers/${encodeURIComponent(workerId)}/outbounds`,
-    );
+    const oRes = await fetchAgentWorkerOutbounds<{ success: boolean; outbounds?: OutboundSpec[] }>(workerId);
     outbounds.value = Array.isArray(oRes.outbounds) ? oRes.outbounds : [];
   } catch (err) {
     setFlash(err instanceof Error ? err.message : String(err), true);
@@ -222,15 +236,30 @@ async function refreshAll() {
   loadingData.value = true;
   try {
     const [wRes, iRes, uRes, hostRes, gobRes, rpRes, balRes, obsRes, hRes] = await Promise.all([
-      request<{ success: boolean; workers?: WorkerInfo[] }>('/api/agent/workers'),
-      request<{ success: boolean; inbounds?: InboundSpec[] }>('/api/agent/inbounds'),
-      request<{ success: boolean; users?: UserSpec[] }>('/api/agent/users').catch(() => ({ success: false, users: undefined })),
-      request<{ success: boolean; hosts?: HostOverrideSpec[] }>('/api/agent/hosts').catch(() => ({ success: false, hosts: undefined })),
-      request<{ success: boolean; outbounds?: GlobalOutboundSpec[] }>('/api/agent/outbounds').catch(() => ({ success: false, outbounds: undefined })),
-      request<{ success: boolean; profiles?: RoutingProfileSpec[] }>('/api/agent/routing-profiles').catch(() => ({ success: false, profiles: undefined })),
-      request<{ success: boolean; balancers?: BalancerSpec[] }>('/api/agent/balancers').catch(() => ({ success: false, balancers: undefined })),
-      request<{ success: boolean; observatory?: ObservatoryConfig }>('/api/agent/observatory').catch(() => ({ success: false, observatory: undefined })),
-      request<HealthInfo>('/api/agent/health').catch(() => null),
+      fetchAgentWorkers<{ success: boolean; workers?: WorkerInfo[] }>(),
+      fetchAgentInbounds<{ success: boolean; inbounds?: InboundSpec[] }>(),
+      fetchAgentUsers<{ success: boolean; users?: UserSpec[] }>().catch(() => ({ success: false, users: undefined })),
+      fetchAgentHosts<{ success: boolean; hosts?: HostOverrideSpec[] }>().catch(() => ({
+        success: false,
+        hosts: undefined,
+      })),
+      fetchAgentOutbounds<{ success: boolean; outbounds?: GlobalOutboundSpec[] }>().catch(() => ({
+        success: false,
+        outbounds: undefined,
+      })),
+      fetchAgentRoutingProfiles<{ success: boolean; profiles?: RoutingProfileSpec[] }>().catch(() => ({
+        success: false,
+        profiles: undefined,
+      })),
+      fetchAgentBalancers<{ success: boolean; balancers?: BalancerSpec[] }>().catch(() => ({
+        success: false,
+        balancers: undefined,
+      })),
+      fetchAgentObservatory<{ success: boolean; observatory?: ObservatoryConfig }>().catch(() => ({
+        success: false,
+        observatory: undefined,
+      })),
+      fetchAgentHealth<HealthInfo>().catch(() => null),
     ]);
     if (hRes) health.value = hRes;
     workers.value = Array.isArray(wRes.workers) ? wRes.workers : [];
@@ -280,46 +309,48 @@ async function silentRefresh() {
   const tab = activeMainTab.value;
   try {
     const emptyResult = <T extends Record<string, unknown>>(fallback: T): Promise<T> => Promise.resolve(fallback);
-    const workersReq = request<{ success: boolean; workers?: WorkerInfo[] }>('/api/agent/workers', { signal });
+    const workersReq = fetchAgentWorkers<{ success: boolean; workers?: WorkerInfo[] }>(signal);
     const needInbounds = tab === 'hosts' || tab === 'inbounds' || tab === 'users' || tab === 'endpoints';
     const inboundsReq = needInbounds
-      ? request<{ success: boolean; inbounds?: InboundSpec[] }>('/api/agent/inbounds', { signal })
+      ? fetchAgentInbounds<{ success: boolean; inbounds?: InboundSpec[] }>(signal)
       : emptyResult<{ success: boolean; inbounds?: InboundSpec[] }>({ success: false });
     const usersReq =
       tab === 'users'
-        ? request<{ success: boolean; users?: UserSpec[] }>('/api/agent/users', { signal }).catch(() => ({
+        ? fetchAgentUsers<{ success: boolean; users?: UserSpec[] }>(signal).catch(() => ({
             success: false,
             users: undefined,
           }))
         : emptyResult<{ success: boolean; users?: UserSpec[] }>({ success: false, users: undefined });
     const hostsReq =
       tab === 'endpoints'
-        ? request<{ success: boolean; hosts?: HostOverrideSpec[] }>('/api/agent/hosts', { signal }).catch(() => ({
+        ? fetchAgentHosts<{ success: boolean; hosts?: HostOverrideSpec[] }>(signal).catch(() => ({
             success: false,
             hosts: undefined,
           }))
         : emptyResult<{ success: boolean; hosts?: HostOverrideSpec[] }>({ success: false, hosts: undefined });
     const outboundsReq =
       tab === 'outbounds'
-        ? request<{ success: boolean; outbounds?: GlobalOutboundSpec[] }>('/api/agent/outbounds', { signal }).catch(
-            () => ({ success: false, outbounds: undefined }),
-          )
+        ? fetchAgentOutbounds<{ success: boolean; outbounds?: GlobalOutboundSpec[] }>(signal).catch(() => ({
+            success: false,
+            outbounds: undefined,
+          }))
         : emptyResult<{ success: boolean; outbounds?: GlobalOutboundSpec[] }>({
             success: false,
             outbounds: undefined,
           });
     const routingReq =
       tab === 'routing'
-        ? request<{ success: boolean; profiles?: RoutingProfileSpec[] }>('/api/agent/routing-profiles', {
-            signal,
-          }).catch(() => ({ success: false, profiles: undefined }))
+        ? fetchAgentRoutingProfiles<{ success: boolean; profiles?: RoutingProfileSpec[] }>(signal).catch(() => ({
+            success: false,
+            profiles: undefined,
+          }))
         : emptyResult<{ success: boolean; profiles?: RoutingProfileSpec[] }>({
             success: false,
             profiles: undefined,
           });
     const balancersReq =
       tab === 'routing'
-        ? request<{ success: boolean; balancers?: BalancerSpec[] }>('/api/agent/balancers', { signal }).catch(() => ({
+        ? fetchAgentBalancers<{ success: boolean; balancers?: BalancerSpec[] }>(signal).catch(() => ({
             success: false,
             balancers: undefined,
           }))
@@ -558,7 +589,7 @@ async function handleRoutingProfileSaved(message: string) {
 
 function openUserQr(user: UserSpec, link: UserInboundLink) {
   if (!link.shareLink) {
-    setFlash('该用户在此入站下尚未生成分享链接（可能已停用或未启用）', true);
+    setFlash(t('agents.hub.noUserShareLink'), true);
     return;
   }
   qrModalTitle.value = `${link.remark || link.inboundId} - ${user.email}`;
@@ -574,32 +605,26 @@ async function sendWorkerCommand(
 ) {
   commandBusyWorker.value = wk.id;
   try {
-    const res = await request<{ success: boolean; error?: string }>(
-      `/api/agent/workers/${encodeURIComponent(wk.id)}/command`,
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          action,
-          proxyPrefix: useMasterProxy ? undefined : proxyPrefix.trim() || undefined,
-          useMasterProxy: useMasterProxy || undefined,
-        }),
-      },
-    );
+    const res = await sendAgentWorkerCommand<{ success: boolean; error?: string }>(wk.id, {
+      action,
+      proxyPrefix: useMasterProxy ? undefined : proxyPrefix.trim() || undefined,
+      useMasterProxy: useMasterProxy || undefined,
+    });
     if (!res.success) {
-      setFlash(res.error || '指令下发失败', true);
+      setFlash(res.error || t('agents.hub.commandFailed'), true);
       return;
     }
     const labelMap: Record<WorkerCommandAction, string> = {
-      restart_xray: '重启 Xray',
-      upgrade_xray: '升级 Xray 内核',
-      restart_singbox: '重启 sing-box',
-      upgrade_singbox: '升级 sing-box 内核',
-      upgrade_worker: '升级 Worker Agent',
-      update_geodata: '更新 GeoIP / GeoSite',
-      run_netdiag: '三网延迟与回程检测',
+      restart_xray: t('agents.hub.cmdRestartXray'),
+      upgrade_xray: t('agents.hub.cmdUpgradeXray'),
+      restart_singbox: t('agents.hub.cmdRestartSingbox'),
+      upgrade_singbox: t('agents.hub.cmdUpgradeSingbox'),
+      upgrade_worker: t('agents.hub.cmdUpgradeWorker'),
+      update_geodata: t('agents.hub.cmdUpdateGeodata'),
+      run_netdiag: t('agents.hub.cmdRunNetdiag'),
     };
     const label = labelMap[action];
-    setFlash(`已向 ${wk.name} 下发「${label}」指令，将在下次心跳（约 5 秒内）执行`);
+    setFlash(t('agents.hub.commandDispatched', { name: wk.name, action: label }));
     if (
       action === 'upgrade_xray' ||
       action === 'upgrade_singbox' ||
@@ -628,14 +653,14 @@ async function confirmDeleteWorker() {
   if (!target) return;
   deletingWorker.value = true;
   try {
-    const res = await request<{
+    const res = await deleteAgentWorker<{
       success: boolean;
       deletedInboundsCount?: number;
       removedNodesCount?: number;
       error?: string;
-    }>(`/api/agent/workers/${encodeURIComponent(target.id)}`, { method: 'DELETE' });
+    }>(target.id);
     if (!res.success) {
-      setFlash(res.error || '移除主机失败', true);
+      setFlash(res.error || t('agents.hub.removeWorkerFailed'), true);
       return;
     }
     deleteWorkerModalOpen.value = false;
@@ -644,7 +669,11 @@ async function confirmDeleteWorker() {
       selectedWorkerId.value = '';
     }
     setFlash(
-      `已移除离线主机「${target.name}」（同步清理 ${res.deletedInboundsCount ?? 0} 条入站与 ${res.removedNodesCount ?? 0} 个 MiHub 节点）`,
+      t('agents.hub.removeWorkerSuccess', {
+        name: target.name,
+        inbounds: res.deletedInboundsCount ?? 0,
+        nodes: res.removedNodesCount ?? 0,
+      }),
     );
     await refreshAll();
   } catch (err) {
@@ -679,14 +708,14 @@ onUnmounted(() => {
     <TooltipProvider :delay-duration="250">
     <div class="rounded-md border border-line bg-surface card-shadow p-4 flex flex-wrap items-center justify-between gap-3">
       <div class="flex flex-wrap items-center gap-2.5 min-w-0">
-        <h1 class="text-lg font-semibold text-fg shrink-0">Agent 主机管理</h1>
+        <h1 class="text-lg font-semibold text-fg shrink-0">{{ t('agents.hub.title') }}</h1>
         <span
           v-if="!initialLoaded"
           data-testid="agent-hub-header-loading"
           class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] bg-hover text-fg-muted border-line"
         >
           <Loader2 class="h-3 w-3 animate-spin shrink-0" />
-          连接 Master 中...
+          {{ t('agents.hub.connectingMaster') }}
         </span>
         <span
           v-else
@@ -695,20 +724,26 @@ onUnmounted(() => {
         >
           <span class="h-1.5 w-1.5 rounded-full shrink-0" :class="health?.success ? 'bg-emerald-500' : 'bg-fg-subtle'" />
           <template v-if="health?.success">
-            Master v{{ health.version }} · {{ health.workersOnline ?? onlineWorkers.length }}/{{ health.workersTotal ?? workers.length }} 在线
+            {{
+              t('agents.hub.masterOnlineSummary', {
+                version: health.version,
+                online: health.workersOnline ?? onlineWorkers.length,
+                total: health.workersTotal ?? workers.length,
+              })
+            }}
           </template>
-          <template v-else>Master 未就绪</template>
+          <template v-else>{{ t('agents.hub.masterNotReady') }}</template>
         </span>
         <Tooltip v-if="health?.success">
           <TooltipTrigger as-child>
             <span
               class="hidden sm:inline-flex px-2 py-0.5 rounded-md border border-line bg-inset text-[11px] text-fg-muted font-mono cursor-help"
             >
-              探测: {{ health.probeCore || 'TCP 降级' }}
+              {{ t('agents.hub.probeLabel', { core: health.probeCore || t('agents.hub.tcpFallback') }) }}
             </span>
           </TooltipTrigger>
           <TooltipContent>
-            {{ health.probeCorePath || '未检测到 sing-box/mihomo，自动使用 TCP 降级探测' }}
+            {{ health.probeCorePath || t('agents.hub.probeFallbackTip') }}
           </TooltipContent>
         </Tooltip>
       </div>
@@ -728,11 +763,17 @@ onUnmounted(() => {
                   class="h-1.5 w-1.5 rounded-full shrink-0"
                   :class="shouldPoll ? 'bg-emerald-500 animate-pulse' : 'bg-fg-subtle'"
                 />
-                <span>{{ autoRefreshEnabled ? '5s 刷新' : '已暂停' }}</span>
+                <span>{{ autoRefreshEnabled ? t('agents.hub.autoRefresh5s') : t('agents.hub.pollingPaused') }}</span>
               </button>
             </TooltipTrigger>
             <TooltipContent>
-              {{ autoRefreshEnabled ? (shouldPoll ? '每 5 秒自动拉取主机与入站状态（点击可暂停）' : '后台或弹窗开启中，自动暂停轮询') : '实时轮询已暂停（点击可恢复）' }}
+              {{
+                autoRefreshEnabled
+                  ? shouldPoll
+                    ? t('agents.hub.pollingActiveTip')
+                    : t('agents.hub.pollingBgPausedTip')
+                  : t('agents.hub.pollingManualPausedTip')
+              }}
             </TooltipContent>
           </Tooltip>
           <Tooltip>
@@ -741,13 +782,13 @@ onUnmounted(() => {
                 type="button"
                 class="inline-flex h-full items-center justify-center rounded-sm px-2 text-fg-muted hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
                 :disabled="loadingData"
-                aria-label="立即刷新"
+                :aria-label="t('agents.hub.refreshNow')"
                 @click="refreshAll"
               >
                 <RefreshCw class="h-3.5 w-3.5" :class="loadingData ? 'animate-spin' : ''" />
               </button>
             </TooltipTrigger>
-            <TooltipContent>立即刷新</TooltipContent>
+            <TooltipContent>{{ t('agents.hub.refreshNow') }}</TooltipContent>
           </Tooltip>
         </div>
 
@@ -756,8 +797,8 @@ onUnmounted(() => {
           <DropdownMenuTrigger as-child>
             <button
               type="button"
-              aria-label="更多操作"
-              title="更多操作"
+              :aria-label="t('agents.hub.moreActions')"
+              :title="t('agents.hub.moreActions')"
               class="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-transparent text-fg-muted hover:text-fg hover:bg-hover hover:border-line-strong transition-colors"
             >
               <MoreHorizontal class="h-4 w-4" />
@@ -766,11 +807,11 @@ onUnmounted(() => {
           <DropdownMenuContent class="w-40">
             <DropdownMenuItem @select="openCloudflareModal('dns')">
               <Globe />
-              域名与证书
+              {{ t('agents.hub.domainCerts') }}
             </DropdownMenuItem>
             <DropdownMenuItem @select="diagnosticsModalOpen = true">
               <Activity />
-              高级诊断
+              {{ t('agents.hub.diagnostics') }}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -810,11 +851,11 @@ onUnmounted(() => {
           class="rounded-md border border-line bg-surface card-shadow p-8 flex flex-col items-center justify-center gap-2 text-xs text-fg-muted"
         >
           <Loader2 class="h-5 w-5 animate-spin" />
-          <span>正在加载主机与集群状态...</span>
+          <span>{{ t('agents.hub.loadingCluster') }}</span>
         </div>
 
         <div v-else-if="!selectedWorker" class="rounded-md border border-line bg-surface card-shadow p-8 text-center text-xs text-fg-muted">
-          尚未发现已接入节点，请点击左侧「接入主机」并在目标主机上启动 <code class="px-1 py-0.5 rounded bg-hover">mihub-worker</code>。
+          {{ t('agents.hub.emptyWorkersPrefix') }}<code class="px-1 py-0.5 rounded bg-hover">mihub-worker</code>{{ t('agents.hub.emptyWorkersSuffix') }}
         </div>
 
         <template v-else>
@@ -946,25 +987,25 @@ onUnmounted(() => {
     <Dialog v-model:open="deleteWorkerModalOpen">
       <DialogContent :aria-describedby="undefined" size="sm">
         <DialogHeader>
-          <DialogTitle class="text-base font-semibold text-fg">移除离线主机</DialogTitle>
+          <DialogTitle class="text-base font-semibold text-fg">{{ t('agents.hub.removeWorkerTitle') }}</DialogTitle>
         </DialogHeader>
         <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
           <div class="space-y-2.5 text-xs">
             <p class="text-fg">
-              确定要移除离线主机
+              {{ t('agents.hub.removeWorkerConfirmPrefix') }}
               <strong class="font-semibold">{{ deleteTargetWorker?.name }}</strong>
               <span class="font-mono text-fg-muted">
                 ({{ formatPublicHost(deleteTargetWorker?.publicHost, hidePublicIp) }})
               </span>
-              吗？
+              {{ t('agents.hub.removeWorkerConfirmSuffix') }}
             </p>
             <div class="callout-danger">
-              此操作将同时清理 Master Agent 中该主机的 {{ deleteTargetWorker?.inboundsCount ?? 0 }} 条入站、出站/路由规则，以及数据库中同步的 <code class="px-1 py-0.5 rounded bg-hover">agent:*</code> 节点，且不可撤销。
+              {{ t('agents.hub.removeWorkerDangerBefore', { count: deleteTargetWorker?.inboundsCount ?? 0 }) }}<code class="px-1 py-0.5 rounded bg-hover">agent:*</code>{{ t('agents.hub.removeWorkerDangerAfter') }}
             </div>
           </div>
         </div>
         <DialogFooter>
-          <Button type="button" variant="secondary" @click="deleteWorkerModalOpen = false">取消</Button>
+          <Button type="button" variant="secondary" @click="deleteWorkerModalOpen = false">{{ t('agents.hub.cancel') }}</Button>
           <Button
             :disabled="deletingWorker"
             type="button"
@@ -972,7 +1013,7 @@ onUnmounted(() => {
             @click="async () => { await confirmDeleteWorker(); deleteWorkerModalOpen = false; }"
           >
             <Loader2 v-if="deletingWorker" class="h-3.5 w-3.5 animate-spin shrink-0" />
-            <span>确认移除</span>
+            <span>{{ t('agents.hub.confirmRemove') }}</span>
           </Button>
         </DialogFooter>
       </DialogContent>

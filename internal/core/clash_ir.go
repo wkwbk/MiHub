@@ -7,55 +7,31 @@ import (
 )
 
 var clashTypeToIRProtocol = map[string]string{
-	"ss":          "ss",
-	"ssr":         "ssr",
-	"vmess":       "vmess",
-	"vless":       "vless",
-	"trojan":      "trojan",
-	"hysteria":    "hysteria",
-	"hysteria2":   "hysteria2",
-	"hy2":         "hysteria2",
-	"tuic":        "tuic",
-	"anytls":      "anytls",
-	"snell":       "snell",
-	"socks5":      "socks5",
-	"socks5-tls":  "socks5",
-	"http":        "http",
-	"https":       "https",
-	"wireguard":   "wireguard",
-	"naive":       "naive+https",
-	"naive+https": "naive+https",
-	"naive+quic":  "naive+quic",
-	"naive+http":  "naive+http",
-	"mieru":       "mierus",
-	"mierus":      "mierus",
-}
-
-var clashUnsupportedURLPrefixes = []string{
-	"naive+https://",
-	"naive+quic://",
-	"naive+http://",
-	"hysteria://",
-}
-
-func isSupportedClashURL(rawURL string) bool {
-	lower := strings.ToLower(strings.TrimSpace(rawURL))
-	for _, p := range clashUnsupportedURLPrefixes {
-		if strings.HasPrefix(lower, p) {
-			return false
-		}
-	}
-	return true
-}
-
-// URLToClashProxy converts a single proxy URI into a strict Mihomo/Clash proxy map.
-func URLToClashProxy(rawURL string) map[string]any {
-	if rawURL == "" || !isSupportedClashURL(rawURL) {
-		return nil
-	}
-	validateFalse := false
-	ir := ParseURLToNodeIR(rawURL, ParseNodeIROptions{Validate: &validateFalse})
-	return NodeIRToClashProxy(ir, ClashProxyOptions{})
+	"ss":           "ss",
+	"shadowsocks":  "ss",
+	"ssr":          "ssr",
+	"shadowsocksr": "ssr",
+	"vmess":        "vmess",
+	"vless":        "vless",
+	"trojan":       "trojan",
+	"hysteria":     "hysteria",
+	"hysteria2":    "hysteria2",
+	"hy2":          "hysteria2",
+	"hy":           "hysteria2",
+	"tuic":         "tuic",
+	"anytls":       "anytls",
+	"snell":        "snell",
+	"socks5":       "socks5",
+	"socks5-tls":   "socks5",
+	"http":         "http",
+	"https":        "https",
+	"wireguard":    "wireguard",
+	"naive":        "naive+https",
+	"naive+https":  "naive+https",
+	"naive+quic":   "naive+quic",
+	"naive+http":   "naive+http",
+	"mieru":        "mierus",
+	"mierus":       "mierus",
 }
 
 // ConvertClashProxyToURL converts a parsed Clash proxy map into a standard proxy URI.
@@ -79,7 +55,7 @@ func resolveProtocolFromClashProxy(proxy map[string]any) string {
 		}
 		return "http"
 	}
-	if rawType == "naive" {
+	if rawType == "naive" || strings.EqualFold(anyToString(proxy["protocol"]), "naive") {
 		if b, ok := proxy["quic"].(bool); ok && b {
 			return "naive+quic"
 		}
@@ -108,7 +84,7 @@ func extractTransportFromClashProxy(proxy map[string]any, protocol string) *Node
 	tr := &NodeIRTransport{Type: net}
 	switch net {
 	case "ws":
-		if wsOpts, ok := proxy["ws-opts"].(map[string]any); ok {
+		if wsOpts, ok := firstNonNil(proxy["ws-opts"], proxy["wsOpts"]).(map[string]any); ok {
 			if p := anyToString(wsOpts["path"]); p != "" {
 				tr.Path = p
 			}
@@ -124,29 +100,45 @@ func extractTransportFromClashProxy(proxy map[string]any, protocol string) *Node
 			}
 		}
 	case "grpc":
-		if goOpts, ok := proxy["grpc-opts"].(map[string]any); ok {
-			if sn := anyToString(goOpts["grpc-service-name"]); sn != "" {
+		if goOpts, ok := firstNonNil(proxy["grpc-opts"], proxy["grpcOpts"]).(map[string]any); ok {
+			if sn := anyToString(firstNonNil(goOpts["grpc-service-name"], goOpts["serviceName"])); sn != "" {
 				tr.ServiceName = sn
 			}
-			if m := anyToString(goOpts["grpc-mode"]); m != "" {
+			if m := anyToString(firstNonNil(goOpts["grpc-mode"], goOpts["mode"])); m != "" {
 				tr.Mode = m
 			}
 		}
 	case "h2", "http":
-		key := net + "-opts"
-		if opts, ok := proxy[key].(map[string]any); ok {
-			if opts["path"] != nil {
-				tr.Path = anyToString(opts["path"])
+		camelKey := net + "Opts"
+		if opts, ok := firstNonNil(proxy[net+"-opts"], proxy[camelKey]).(map[string]any); ok {
+			if pv := opts["path"]; pv != nil {
+				switch pt := pv.(type) {
+				case []any:
+					if len(pt) > 0 {
+						tr.Path = anyToString(pt[0])
+					}
+				case []string:
+					if len(pt) > 0 {
+						tr.Path = pt[0]
+					}
+				default:
+					tr.Path = anyToString(pv)
+				}
 			}
 			if opts["host"] != nil {
 				tr.Host = opts["host"]
 			}
 			if hdrs, ok := opts["headers"].(map[string]any); ok && len(hdrs) > 0 {
 				tr.Headers = hdrs
+				if tr.Host == nil {
+					if h := getHeaderHost(hdrs); h != "" {
+						tr.Host = h
+					}
+				}
 			}
 		}
 	case "quic":
-		if qo, ok := proxy["quic-opts"].(map[string]any); ok {
+		if qo, ok := firstNonNil(proxy["quic-opts"], proxy["quicOpts"]).(map[string]any); ok {
 			if hdr, ok := qo["header"].(map[string]any); ok && hdr["type"] != nil {
 				tr.HeaderType = anyToString(hdr["type"])
 			}
@@ -158,7 +150,7 @@ func extractTransportFromClashProxy(proxy map[string]any, protocol string) *Node
 			}
 		}
 	case "httpupgrade":
-		if huo, ok := proxy["httpupgrade-opts"].(map[string]any); ok {
+		if huo, ok := firstNonNil(proxy["httpupgrade-opts"], proxy["httpupgradeOpts"]).(map[string]any); ok {
 			if huo["path"] != nil {
 				tr.Path = anyToString(huo["path"])
 			}
@@ -167,7 +159,7 @@ func extractTransportFromClashProxy(proxy map[string]any, protocol string) *Node
 			}
 		}
 	case "xhttp":
-		if xo, ok := proxy["xhttp-opts"].(map[string]any); ok {
+		if xo, ok := firstNonNil(proxy["xhttp-opts"], proxy["xhttpOpts"]).(map[string]any); ok {
 			if xo["path"] != nil {
 				tr.Path = anyToString(xo["path"])
 			}
@@ -195,11 +187,14 @@ func extractTLSFromClashProxy(proxy map[string]any, protocol, rawType string) *N
 		protocol == "tuic" || protocol == "anytls" || protocol == "https" ||
 		protocol == "naive+https" || protocol == "naive+quic" || rawType == "socks5-tls"
 
-	realityOpts, hasRealityOpts := proxy["reality-opts"].(map[string]any)
-	echOpts, hasEchOpts := proxy["ech-opts"].(map[string]any)
+	realityOpts, hasRealityOpts := firstNonNil(proxy["reality-opts"], proxy["realityOpts"]).(map[string]any)
+	echOpts, hasEchOpts := firstNonNil(proxy["ech-opts"], proxy["echOpts"]).(map[string]any)
 	tlsBool, _ := proxy["tls"].(bool)
 	isReality := hasRealityOpts && len(realityOpts) > 0
-	echEnable, _ := echOpts["enable"].(bool)
+	echEnable := true
+	if b, ok := echOpts["enable"].(bool); ok {
+		echEnable = b
+	}
 	enabled := alwaysTLS || tlsBool || isReality || (hasEchOpts && echEnable)
 
 	sec := "none"
@@ -225,16 +220,20 @@ func extractTLSFromClashProxy(proxy map[string]any, protocol, rawType string) *N
 	if alpn := readStringList(proxy["alpn"]); len(alpn) > 0 {
 		tls.ALPN = alpn
 	}
-	if scv, ok := proxy["skip-cert-verify"].(bool); ok {
+	if scv, ok := firstNonNil(proxy["skip-cert-verify"], proxy["skipCertVerify"]).(bool); ok {
 		tls.SkipCertVerify = &scv
 	}
-	if fp := anyToString(proxy["client-fingerprint"]); fp != "" {
+	if fp := anyToString(firstNonNil(proxy["client-fingerprint"], proxy["clientFingerprint"], proxy["fp"])); fp != "" {
 		tls.ClientFingerprint = fp
 	}
 	if fp := anyToString(proxy["fingerprint"]); fp != "" {
-		tls.Fingerprint = fp
+		if protocol == "hysteria2" {
+			tls.Fingerprint = fp
+		} else if tls.ClientFingerprint == "" {
+			tls.ClientFingerprint = fp
+		}
 	}
-	if p := anyToString(firstNonNil(proxy["pinnedPeerCertSha256"], proxy["pinned-peer-cert-sha256"])); p != "" {
+	if p := anyToString(firstNonNil(proxy["pinnedPeerCertSha256"], proxy["pinned-peer-cert-sha256"], proxy["peer-cert-sha256"], proxy["certSha256"])); p != "" {
 		tls.PinnedPeerCertSha256 = p
 	}
 	if p := anyToString(proxy["server-cert-fingerprint-sha256"]); p != "" {
@@ -247,23 +246,43 @@ func extractTLSFromClashProxy(proxy map[string]any, protocol, rawType string) *N
 	if isReality {
 		r := &NodeIRReality{}
 		hasR := false
-		if v := anyToString(realityOpts["public-key"]); v != "" {
+		if v := anyToString(firstNonNil(realityOpts["public-key"], realityOpts["publicKey"], realityOpts["public_key"])); v != "" {
 			r.PublicKey = v
 			hasR = true
 		}
-		if v := anyToString(realityOpts["short-id"]); v != "" {
+		if v := anyToString(firstNonNil(realityOpts["short-id"], realityOpts["shortId"], realityOpts["short_id"])); v != "" {
 			r.ShortID = v
 			hasR = true
 		}
-		if v := anyToString(realityOpts["spider-x"]); v != "" {
+		if v := anyToString(firstNonNil(realityOpts["spider-x"], realityOpts["spiderX"])); v != "" {
 			r.SpiderX = v
 			hasR = true
 		}
-		if b, ok := realityOpts["support-x25519mlkem768"].(bool); ok {
-			r.SupportX25519mlkem768 = &b
-			hasR = true
+		if sxmRaw := firstNonNil(realityOpts["support-x25519mlkem768"], realityOpts["support_x25519mlkem768"]); sxmRaw != nil {
+			switch bv := sxmRaw.(type) {
+			case bool:
+				r.SupportX25519mlkem768 = &bv
+				hasR = true
+			case string:
+				lowerS := strings.ToLower(strings.TrimSpace(bv))
+				if lowerS == "true" || lowerS == "1" {
+					t := true
+					r.SupportX25519mlkem768 = &t
+					hasR = true
+				} else if lowerS == "false" || lowerS == "0" {
+					f := false
+					r.SupportX25519mlkem768 = &f
+					hasR = true
+				}
+			case int, int64, float64:
+				if f, ok := anyToFiniteFloat(bv); ok {
+					b := f == 1
+					r.SupportX25519mlkem768 = &b
+					hasR = true
+				}
+			}
 		}
-		if v := anyToString(realityOpts["mldsa65-verify"]); v != "" {
+		if v := anyToString(firstNonNil(realityOpts["mldsa65-verify"], realityOpts["mldsa65Verify"])); v != "" {
 			r.Mldsa65Verify = v
 			hasR = true
 		}
@@ -302,12 +321,29 @@ func extractClashProtocolParams(proxy map[string]any, protocol, rawType string) 
 		if proxy["plugin"] != nil && anyToString(proxy["plugin"]) != "" {
 			pp["plugin"] = anyToString(proxy["plugin"])
 		}
-		if po, ok := proxy["plugin-opts"].(map[string]any); ok && len(po) > 0 {
+		if po, ok := firstNonNil(proxy["plugin-opts"], proxy["pluginOpts"]).(map[string]any); ok && len(po) > 0 {
 			cp := make(map[string]any, len(po))
 			for k, v := range po {
 				cp[k] = v
 			}
 			pp["pluginOpts"] = cp
+		}
+		for _, pair := range [][2]string{
+			{"obfs", "obfs"},
+			{"obfs-host", "obfsHost"},
+			{"obfs-uri", "obfsUri"},
+			{"udp-port", "udpPort"},
+		} {
+			if proxy[pair[0]] != nil {
+				pp[pair[1]] = proxy[pair[0]]
+			}
+		}
+	case "trojan":
+		if proxy["obfs"] != nil {
+			pp["obfs"] = proxy["obfs"]
+		}
+		if proxy["obfs-host"] != nil {
+			pp["obfsHost"] = proxy["obfs-host"]
 		}
 	case "ssr":
 		if proxy["protocol"] != nil {
@@ -344,6 +380,20 @@ func extractClashProtocolParams(proxy map[string]any, protocol, rawType string) 
 				pp[pair[1]] = proxy[pair[0]]
 			}
 		}
+		if pp["ports"] == nil && proxy["port-hopping"] != nil {
+			pp["ports"] = proxy["port-hopping"]
+		}
+		if proxy["port-hopping-interval"] != nil {
+			pp["portHoppingInterval"] = proxy["port-hopping-interval"]
+		}
+		if pp["up"] == nil && proxy["up-mbps"] != nil {
+			pp["up"] = proxy["up-mbps"]
+		}
+		if pp["down"] == nil {
+			if d := firstNonNil(proxy["down-mbps"], proxy["download-bandwidth"]); d != nil {
+				pp["down"] = d
+			}
+		}
 		if protocol == "hysteria" && proxy["protocol"] != nil {
 			pp["hyProtocol"] = proxy["protocol"]
 		}
@@ -360,10 +410,20 @@ func extractClashProtocolParams(proxy map[string]any, protocol, rawType string) 
 			{"max-udp-relay-packet-size", "maxUdpRelayPacketSize"},
 			{"max-open-streams", "maxOpenStreams"},
 			{"fast-open", "fastOpen"},
+			{"network", "network"},
 		} {
 			if proxy[pair[0]] != nil {
 				pp[pair[1]] = proxy[pair[0]]
 			}
+		}
+		if pp["congestionController"] == nil && proxy["congestion"] != nil {
+			pp["congestionController"] = proxy["congestion"]
+		}
+		if proxy["port-hopping"] != nil {
+			pp["ports"] = proxy["port-hopping"]
+		}
+		if proxy["port-hopping-interval"] != nil {
+			pp["portHoppingInterval"] = proxy["port-hopping-interval"]
 		}
 		if z := firstNonNil(proxy["zero-rtt-handshake"], proxy["reduce-rtt"]); z != nil {
 			pp["zeroRttHandshake"] = z
@@ -375,8 +435,8 @@ func extractClashProtocolParams(proxy map[string]any, protocol, rawType string) 
 		if proxy["reuse"] != nil {
 			pp["reuse"] = proxy["reuse"]
 		}
-		if proxy["obfs-opts"] != nil {
-			pp["obfsOpts"] = proxy["obfs-opts"]
+		if oo := firstNonNil(proxy["obfs-opts"], proxy["pluginOpts"]); oo != nil {
+			pp["obfsOpts"] = oo
 		}
 		if proxy["ecn"] != nil {
 			pp["ecn"] = proxy["ecn"]
@@ -384,6 +444,9 @@ func extractClashProtocolParams(proxy map[string]any, protocol, rawType string) 
 	case "anytls":
 		if proxy["padding"] != nil {
 			pp["padding"] = proxy["padding"]
+		}
+		if proxy["reuse"] != nil {
+			pp["reuse"] = proxy["reuse"]
 		}
 	case "socks5":
 		if rawType == "socks5-tls" || proxy["tls"] == true {
@@ -400,7 +463,7 @@ func extractClashProtocolParams(proxy map[string]any, protocol, rawType string) 
 			pp["quic"] = true
 		}
 	case "wireguard":
-		addrs := CollectRawWireguardAddresses(proxy["addresses"], proxy["ip"], proxy["ipv6"])
+		addrs := CollectRawWireguardAddresses(proxy["addresses"], proxy["ip"], proxy["ipv6"], proxy["local-address"])
 		if len(addrs) > 0 {
 			pp["addresses"] = addrs
 		}
@@ -411,8 +474,8 @@ func extractClashProtocolParams(proxy map[string]any, protocol, rawType string) 
 		if ipv6 != "" {
 			pp["ipv6"] = ipv6
 		}
-		if proxy["allowed-ips"] != nil {
-			pp["allowedIps"] = proxy["allowed-ips"]
+		if aips := firstNonNil(proxy["allowed-ips"], proxy["allowedIPs"]); aips != nil {
+			pp["allowedIps"] = aips
 		}
 		if res := ParseWireguardReserved(proxy["reserved"]); res != nil {
 			pp["reserved"] = res
@@ -441,6 +504,15 @@ func extractClashProtocolParams(proxy map[string]any, protocol, rawType string) 
 				pp[pair[1]] = proxy[pair[0]]
 			}
 		}
+	}
+	if proxy["shadow-tls-password"] != nil {
+		pp["shadowTlsPassword"] = anyToString(proxy["shadow-tls-password"])
+	}
+	if proxy["shadow-tls-sni"] != nil {
+		pp["shadowTlsSni"] = anyToString(proxy["shadow-tls-sni"])
+	}
+	if proxy["shadow-tls-version"] != nil {
+		pp["shadowTlsVersion"] = proxy["shadow-tls-version"]
 	}
 	return pp
 }
@@ -539,6 +611,19 @@ func ClashProxyToNodeIR(proxy map[string]any, opts ParseNodeIROptions) *NodeIR {
 	if hasAuth {
 		ir.Auth = auth
 	}
+	if metaMap, ok := proxy["metadata"].(map[string]any); ok && len(metaMap) > 0 {
+		m := &NodeIRMetadata{
+			Region:       anyToString(metaMap["region"]),
+			Flag:         anyToString(metaMap["flag"]),
+			CleanName:    anyToString(metaMap["cleanName"]),
+			Tags:         readStringList(metaMap["tags"]),
+			OriginalName: anyToString(metaMap["originalName"]),
+		}
+		if mv, ok := anyToFiniteFloat(metaMap["multiplier"]); ok {
+			m.Multiplier = mv
+		}
+		ir.Metadata = m
+	}
 	if pp := extractClashProtocolParams(proxy, protocol, rawType); len(pp) > 0 {
 		ir.ProtocolParams = pp
 	}
@@ -612,22 +697,14 @@ func NodeIRToClashProxy(ir *NodeIR, opts ClashProxyOptions) map[string]any {
 	if auth.UUID != "" {
 		proxy["uuid"] = auth.UUID
 	}
-	if protocol == "socks5" || protocol == "http" || protocol == "https" || protocol == "naive+https" || protocol == "naive+quic" || protocol == "naive+http" ||
-		protocol == "ss" || protocol == "ssr" || protocol == "trojan" || protocol == "hysteria2" || protocol == "hysteria" || protocol == "tuic" || protocol == "anytls" || protocol == "mierus" {
-		if auth.Password != "" || protocol == "socks5" || protocol == "http" || protocol == "https" || protocol == "naive+https" || protocol == "naive+quic" || protocol == "naive+http" || protocol == "tuic" || protocol == "hysteria2" {
-			// Include password key explicitly for protocols that allow empty auth strings
-			proxy["password"] = auth.Password
-		}
-	} else if auth.Password != "" {
+	if auth.Password != "" {
 		proxy["password"] = auth.Password
 	}
-	if protocol == "hysteria2" {
+	if protocol == "hysteria2" && auth.Password != "" {
 		proxy["auth"] = auth.Password
 	}
-	if protocol == "socks5" || protocol == "http" || protocol == "https" || protocol == "naive+https" || protocol == "naive+quic" || protocol == "naive+http" || auth.Username != "" {
-		if auth.Username != "" || protocol == "socks5" || protocol == "http" || protocol == "https" || protocol == "naive+https" || protocol == "naive+quic" || protocol == "naive+http" {
-			proxy["username"] = auth.Username
-		}
+	if auth.Username != "" {
+		proxy["username"] = auth.Username
 	}
 	if auth.Cipher != "" {
 		proxy["cipher"] = auth.Cipher
@@ -635,7 +712,7 @@ func NodeIRToClashProxy(ir *NodeIR, opts ClashProxyOptions) map[string]any {
 	if auth.AlterID != nil {
 		proxy["alterId"] = *auth.AlterID
 	}
-	if auth.PSK != "" || protocol == "snell" {
+	if auth.PSK != "" {
 		proxy["psk"] = auth.PSK
 	}
 	if auth.Token != "" {

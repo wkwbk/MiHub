@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"io/fs"
 	"log"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/backup"
 	"github.com/wkwbk/MiHub/internal/cron"
 	"github.com/wkwbk/MiHub/internal/repo"
+	"github.com/wkwbk/MiHub/internal/telegram"
 	"github.com/wkwbk/MiHub/internal/webui"
 )
 
@@ -58,9 +60,9 @@ type Router struct {
 	previewLimiter            *publicPreviewRateLimiter
 	releaseLimiter            *publicPreviewRateLimiter
 	probe                    *probeService
+	telegram                 *telegram.Service
 	allowPrivateFetchForTest bool
 	testHTTPTransport        http.RoundTripper
-	testTelegramBaseURL      string
 	handler                  http.Handler
 }
 
@@ -74,6 +76,24 @@ func (rt *Router) ConfigureNetworkTestHooks(allowPrivateFetch, allowPrivateTcpin
 	if rt.cron != nil {
 		rt.cron.ConfigureNetworkTestHooks(allowPrivateFetch, tr)
 	}
+	if rt.telegram != nil {
+		rt.telegram.ConfigureNetworkTestHooks(allowPrivateFetch, tr)
+	}
+}
+
+// ConfigureTelegramTestBaseURL overrides the Telegram Bot API base URL for unit tests.
+func (rt *Router) ConfigureTelegramTestBaseURL(baseURL string) {
+	if rt.telegram != nil {
+		rt.telegram.SetBaseURL(baseURL)
+	}
+}
+
+// DispatchPanelNotification routes a panel event to enabled outbound channels (Telegram and/or Webhook).
+func (rt *Router) DispatchPanelNotification(ctx context.Context, settingsMain map[string]any, eventType, title, htmlBody, plainBody string) bool {
+	if rt.telegram == nil {
+		return false
+	}
+	return rt.telegram.DispatchPanelNotification(ctx, settingsMain, eventType, title, htmlBody, plainBody)
 }
 
 // NewRouter constructs the root HTTP handler with full security and routing middleware stack.
@@ -100,6 +120,16 @@ func NewRouter(opts RouterOptions) *Router {
 		releaseLimiter: newPublicPreviewRateLimiterWithLimit(60),
 		probe:          newProbeService(opts.Cache),
 	}
+	rt.telegram = telegram.NewService(telegram.Deps{
+		Settings:                opts.Settings,
+		Data:                    opts.Data,
+		Cache:                   opts.Cache,
+		Backup:                  opts.Backup,
+		Cron:                    opts.Cron,
+		PublicURL:               opts.PublicURL,
+		Logger:                  opts.Logger,
+		RotateSubscriptionToken: rt.RotateSubscriptionToken,
+	})
 
 	mux := http.NewServeMux()
 
@@ -129,7 +159,7 @@ func NewRouter(opts RouterOptions) *Router {
 	mux.HandleFunc("/api/github/release", rt.handleGithubRelease)
 	mux.HandleFunc("/api/appstore/release", rt.handleAppStoreRelease)
 	mux.HandleFunc("/api/releases/batch", rt.handleReleasesBatch)
-	mux.HandleFunc("/api/telegram/webhook", rt.handleTelegramWebhook)
+	mux.HandleFunc("/api/telegram/webhook", rt.telegram.HandleTelegramWebhook)
 	mux.HandleFunc("/cron", rt.handleCronEndpoint)
 	mux.HandleFunc("/cron/", rt.handleCronEndpoint)
 
@@ -189,8 +219,8 @@ func NewRouter(opts RouterOptions) *Router {
 	mux.HandleFunc("/api/subconverter/test", RequireAdmin(opts.Auth, rt.handleSubconverterTest))
 	mux.HandleFunc("/api/shortlink/test", RequireAdmin(opts.Auth, rt.handleShortlinkTest))
 	mux.HandleFunc("/api/shortlink/create", RequireAdmin(opts.Auth, rt.handleShortlinkCreate))
-	mux.HandleFunc("/api/test_notification", RequireAdmin(opts.Auth, rt.handleTestNotification))
-	mux.HandleFunc("/api/telegram/setup", RequireAdmin(opts.Auth, rt.handleTelegramSetup))
+	mux.HandleFunc("/api/test_notification", RequireAdmin(opts.Auth, rt.telegram.HandleTestNotification))
+	mux.HandleFunc("/api/telegram/setup", RequireAdmin(opts.Auth, rt.telegram.HandleTelegramSetup))
 	mux.HandleFunc("/api/system/tls", RequireAdmin(opts.Auth, rt.handleSystemTLS))
 	mux.HandleFunc("/api/system/tls/test", RequireAdmin(opts.Auth, rt.handleSystemTLSTest))
 	mux.HandleFunc("/api/system/tls/reload", RequireAdmin(opts.Auth, rt.handleSystemTLSReload))
@@ -223,7 +253,7 @@ func NewRouter(opts RouterOptions) *Router {
 		if err != nil {
 			settingsMain = map[string]any{}
 		}
-		authenticated := rt.auth.AuthenticateRequest(r.Context(), r).Authenticated
+		authenticated := authenticateRequestCached(rt.auth, r).Authenticated
 		if !EvaluatePageAccess(r, settingsMain, authenticated) {
 			disguise, _ := settingsMain["disguise"].(map[string]any)
 			WriteDisguiseBlockedResponse(w, r, disguise)

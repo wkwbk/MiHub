@@ -94,6 +94,34 @@ func (r *SettingsRepo) PutJSONInTx(txCtx context.Context, tx *sql.Tx, key string
 	return execErr
 }
 
+// UpdateMapAtomic atomically reads, transforms, and writes a JSON map settings key inside a single transaction.
+func (r *SettingsRepo) UpdateMapAtomic(ctx context.Context, key string, fn func(cur map[string]any) (save bool, err error)) error {
+	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		var raw string
+		err := tx.QueryRowContext(txCtx, `SELECT value FROM settings WHERE key = ?`, key).Scan(&raw)
+		cur := make(map[string]any)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("settings atomic read %q: %w", key, err)
+		}
+		if err == nil && raw != "" {
+			if unmErr := json.Unmarshal([]byte(raw), &cur); unmErr != nil {
+				return fmt.Errorf("settings atomic unmarshal %q: %w", key, unmErr)
+			}
+			if cur == nil {
+				cur = make(map[string]any)
+			}
+		}
+		save, fnErr := fn(cur)
+		if fnErr != nil {
+			return fnErr
+		}
+		if !save {
+			return nil
+		}
+		return r.PutJSONInTx(txCtx, tx, key, cur)
+	})
+}
+
 // ResetAll deletes all non-auth, non-panel-TLS rows in the settings table while preserving persisted credentials and HTTPS bindings.
 func (r *SettingsRepo) ResetAll(ctx context.Context) error {
 	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {

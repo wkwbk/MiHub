@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useI18n } from '@/i18n/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { TCP_CONGESTION_OPTIONS, TPROXY_OPTIONS, splitCommaList } from '../constants.js';
@@ -14,6 +15,7 @@ const emit = defineEmits<{
   'update:modelValue': [value: SockoptSettings];
 }>();
 
+const { t } = useI18n();
 const DEFAULT_CONGESTION_VALUE = '__default__';
 
 function patch(partial: Partial<SockoptSettings>) {
@@ -48,25 +50,25 @@ function applyRealClientIpPreset(preset: 'off' | 'cloudflare' | 'proxy') {
 <template>
   <div class="border-t border-line pt-3 space-y-3">
     <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-      <span class="text-fg-muted sm:text-right">Sockopt 套接字</span>
+      <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.sockoptLabel') }}</span>
       <div class="flex flex-wrap items-center gap-2.5">
         <Switch
           :model-value="Boolean(modelValue.enabled)"
-          aria-label="启用 Sockopt 套接字调优"
+          :aria-label="t('agents.modals.inboundEditor.sockoptEnableAria')"
           @update:model-value="(v) => patch({ enabled: Boolean(v) })"
         />
-        <span class="text-[11px] text-fg-muted">配置 TProxy、FastOpen、KeepAlive 及真实客户端 IP 还原</span>
+        <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.sockoptHint') }}</span>
       </div>
     </div>
 
     <div v-if="modelValue.enabled" class="space-y-3 pl-0 sm:pl-2">
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">真实客户端 IP</span>
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.realClientIpLabel') }}</span>
         <div class="inline-flex max-w-full overflow-x-auto no-scrollbar rounded-md border border-line bg-inset p-0.5">
           <button
             v-for="item in [
-              { id: 'off', label: '关闭' },
-              { id: 'cloudflare', label: 'Cloudflare / 反代头' },
+              { id: 'off', label: t('agents.modals.inboundEditor.realIpOff') },
+              { id: 'cloudflare', label: t('agents.modals.inboundEditor.realIpCloudflare') },
               { id: 'proxy', label: 'Proxy Protocol' },
             ]"
             :key="item.id"
@@ -93,7 +95,7 @@ function applyRealClientIpPreset(preset: 'off' | 'cloudflare' | 'proxy') {
         </label>
 
         <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-3 gap-y-1">
-          <span class="text-fg-muted sm:text-right">TProxy 模式</span>
+          <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.tproxyModeLabel') }}</span>
           <Select
             :model-value="modelValue.tproxy || 'off'"
             @update:model-value="(v) => patch({ tproxy: String(v || 'off') as SockoptSettings['tproxy'] })"
@@ -110,7 +112,7 @@ function applyRealClientIpPreset(preset: 'off' | 'cloudflare' | 'proxy') {
         </div>
 
         <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-3 gap-y-1">
-          <span class="text-fg-muted sm:text-right">KeepAlive 间隔</span>
+          <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.keepAliveIntervalLabel') }}</span>
           <input
             :value="modelValue.tcpKeepAliveInterval ?? 0"
             type="number"
@@ -121,7 +123,7 @@ function applyRealClientIpPreset(preset: 'off' | 'cloudflare' | 'proxy') {
         </label>
 
         <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-3 gap-y-1">
-          <span class="text-fg-muted sm:text-right">KeepAlive 空闲</span>
+          <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.keepAliveIdleLabel') }}</span>
           <input
             :value="modelValue.tcpKeepAliveIdle ?? 0"
             type="number"
@@ -155,7 +157,7 @@ function applyRealClientIpPreset(preset: 'off' | 'cloudflare' | 'proxy') {
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">TCP 拥塞算法</span>
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.tcpCongestionLabel') }}</span>
         <Select
           :model-value="modelValue.tcpcongestion || DEFAULT_CONGESTION_VALUE"
           @update:model-value="(v) => patch({ tcpcongestion: v === DEFAULT_CONGESTION_VALUE ? '' : String(v || '') })"
@@ -180,7 +182,7 @@ function applyRealClientIpPreset(preset: 'off' | 'cloudflare' | 'proxy') {
         <input
           :value="(modelValue.trustedXForwardedFor || []).join(',')"
           type="text"
-          placeholder="如 CF-Connecting-IP,X-Real-IP"
+          :placeholder="t('agents.modals.inboundEditor.trustedXffPlaceholder')"
           class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
           @input="patch({ trustedXForwardedFor: splitCommaList(($event.target as HTMLInputElement).value) })"
         />

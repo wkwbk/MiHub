@@ -11,7 +11,6 @@ import { useThemeStore } from '@/stores/useThemeStore.js';
 import { useSessionStore } from '@/stores/useSessionStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useDataStore } from '@/stores/useDataStore.js';
-import { useUIStore } from '@/stores/useUiStore.js';
 import { useVersionStore } from '@/stores/useVersionStore.js';
 import { storeToRefs } from 'pinia';
 import NavBar from '@/components/layout/NavBar.vue';
@@ -25,7 +24,6 @@ const NotFound = defineAsyncComponent(() => import('@/views/NotFound.vue'));
 const SubscriptionPortalView = defineAsyncComponent(() => import('@/views/SubscriptionPortalView.vue'));
 const Toast = defineAsyncComponent(() => import('@/components/ui/Toast.vue'));
 const Footer = defineAsyncComponent(() => import('@/components/layout/Footer.vue'));
-const Dashboard = defineAsyncComponent(() => import('@/components/dashboard/Dashboard.vue'));
 const Header = defineAsyncComponent(() => import('@/components/layout/Header.vue'));
 const ScrollToTop = defineAsyncComponent(() => import('@/components/ui/ScrollToTop.vue'));
 const VersionChangelogModal = defineAsyncComponent(() => import('@/components/modals/VersionChangelogModal.vue'));
@@ -46,9 +44,6 @@ const { checkSession, login, logout } = sessionStore;
 const toastStore = useToastStore();
 
 const dataStore = useDataStore();
-
-const uiStore = useUIStore();
-const { layoutMode } = storeToRefs(uiStore);
 
 const versionStore = useVersionStore();
 const {
@@ -75,7 +70,7 @@ configureAuthGuard(() => ({
   loginPath: loginPath.value,
 }));
 
-const showModernNavBar = computed(() => isLoggedIn.value && layoutMode.value === 'modern');
+const showModernNavBar = computed(() => isLoggedIn.value);
 const shouldHidePublicBranding = computed(() => {
   if (isLoggedIn.value || !isCustomPublicPageRoute.value) return false;
   return (
@@ -122,9 +117,7 @@ const loginComponent = computed(() => {
 });
 
 // 设置页自带吸底操作栏（内含回到顶部按钮），隐藏全局悬浮 ScrollToTop 以避免重叠
-const isModernSettingsPage = computed(
-  () => isLoggedIn.value && layoutMode.value === 'modern' && route.name === 'Settings',
-);
+const isModernSettingsPage = computed(() => isLoggedIn.value && route.name === 'Settings');
 
 onMounted(async () => {
   initTheme();
@@ -166,9 +159,9 @@ watch(
 const { startAutoUpdate, stopAutoUpdate, restartAutoUpdate } = useSubscriptions();
 
 watch(
-  [sessionState, layoutMode],
-  ([state, mode]) => {
-    if (state === 'loggedIn' && mode === 'modern') {
+  sessionState,
+  (state) => {
+    if (state === 'loggedIn') {
       startAutoUpdate();
     } else {
       stopAutoUpdate();
@@ -180,7 +173,7 @@ watch(
 watch(
   () => dataStore.settings?.autoUpdateInterval,
   (newInterval) => {
-    if (sessionState.value === 'loggedIn' && layoutMode.value === 'modern' && newInterval !== undefined) {
+    if (sessionState.value === 'loggedIn' && newInterval !== undefined) {
       restartAutoUpdate(newInterval);
     }
   },
@@ -251,7 +244,7 @@ const isCustomPageFullWidth = computed(() => {
   const cp = sessionStore.publicConfig?.customPage;
   if (cp?.enabled !== true || cp?.useDefaultLayout !== false) return false;
   if (isLoggedIn.value) {
-    return layoutMode.value === 'modern' && route.name === 'Explore';
+    return route.name === 'Explore';
   }
   return isCustomPublicPageRoute.value;
 });
@@ -368,15 +361,13 @@ const isCustomPageFullWidth = computed(() => {
           </div>
         </div>
 
-        <router-view v-if="layoutMode === 'modern'" v-slot="{ Component, route: currentRoute }">
+        <router-view v-slot="{ Component, route: currentRoute }">
           <RouteErrorBoundary :reset-key="currentRoute.fullPath">
             <transition mode="out-in" name="route-fade">
               <component :is="Component" v-if="Component" :key="currentRoute.path" />
             </transition>
           </RouteErrorBoundary>
         </router-view>
-
-        <Dashboard v-else />
       </template>
 
       <template v-else-if="isPublicRoute">

@@ -52,7 +52,8 @@ func init() {
 
 // GetBuiltinTemplate returns a built-in template entry by ID.
 func GetBuiltinTemplate(id string) (*BuiltinTemplateEntry, bool) {
-	entry, ok := builtinTemplateRegistry[id]
+	resolvedID := strings.TrimSpace(id)
+	entry, ok := builtinTemplateRegistry[resolvedID]
 	if !ok {
 		return nil, false
 	}
@@ -138,6 +139,9 @@ func PinRemoteRuleUrl(rawURL string, mirror bool, isChinaClient bool) string {
 		pinned, _ := pinnedRef(owner, repo, ref)
 		if strings.ToLower(owner+"/"+repo) == "acl4ssr/acl4ssr" {
 			resolvedURL := "https://raw.githubusercontent.com/" + owner + "/" + repo + "/" + pinned + "/" + filePath
+			if !mirror {
+				return resolvedURL
+			}
 			if isChinaClient {
 				return GhProxyBase + resolvedURL
 			}
@@ -146,11 +150,7 @@ func PinRemoteRuleUrl(rawURL string, mirror bool, isChinaClient bool) string {
 		if mirror {
 			return "https://cdn.jsdelivr.net/gh/" + owner + "/" + repo + "@" + pinned + "/" + filePath
 		}
-		resolvedURL := "https://raw.githubusercontent.com/" + owner + "/" + repo + "/" + pinned + "/" + filePath
-		if isChinaClient {
-			return GhProxyBase + resolvedURL
-		}
-		return resolvedURL
+		return "https://raw.githubusercontent.com/" + owner + "/" + repo + "/" + pinned + "/" + filePath
 	}
 
 	if parsed.Hostname() == "cdn.jsdelivr.net" {
@@ -178,6 +178,9 @@ func PinRemoteRuleUrl(rawURL string, mirror bool, isChinaClient bool) string {
 // ResolveSingboxGeoipRuleSetUrl returns the remote binary .srs URL for a sing-box geoip rule set tag.
 func ResolveSingboxGeoipRuleSetUrl(tag string, isChinaClient bool) string {
 	normalized := strings.ToLower(strings.TrimSpace(tag))
+	if normalized == "" {
+		normalized = "cn"
+	}
 	if singboxCountryCodeRe.MatchString(normalized) {
 		return PinRemoteRuleUrl(SingGeoipBase+"/geoip-"+normalized+".srs", true, isChinaClient)
 	}

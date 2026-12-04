@@ -5,7 +5,6 @@ const readSource = async (path) => await import('node:fs/promises').then(({ read
 const SIDEBAR = 'src/components/settings/SettingsSidebar.vue';
 const CONTENT = 'src/components/settings/SettingsContent.vue';
 const CONTAINERS = [
-  { name: 'SettingsPanel.vue（设置弹窗）', path: 'src/components/modals/SettingsPanel.vue' },
   { name: 'SettingsView.vue（设置页）', path: 'src/views/SettingsView.vue' },
 ];
 

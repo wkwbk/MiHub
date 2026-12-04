@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
-import { useUIStore } from '@/stores/useUiStore.js';
 import { useSessionStore } from '@/stores/useSessionStore.js';
 import { storeToRefs } from 'pinia';
 import BrandLogo from '@/components/layout/BrandLogo.vue';
@@ -11,7 +10,6 @@ import { prefetchRoute } from '@/router/index.js';
 import { useI18n } from '@/i18n/index.js';
 
 const route = useRoute();
-const uiStore = useUIStore();
 const sessionStore = useSessionStore();
 const { publicConfig } = storeToRefs(sessionStore);
 const props = withDefaults(
@@ -65,7 +63,6 @@ function handleNavClick(event: MouseEvent, path: string): void {
       :with-focus-ring="true"
       rounded-class="rounded-md"
       @logout="emit('logout')"
-      @toggle-layout="uiStore.toggleLayout()"
     />
   </header>
 
@@ -110,7 +107,6 @@ function handleNavClick(event: MouseEvent, path: string): void {
           :with-focus-ring="true"
           rounded-class="rounded-md"
           @logout="emit('logout')"
-          @toggle-layout="uiStore.toggleLayout()"
         />
       </div>
     </div>

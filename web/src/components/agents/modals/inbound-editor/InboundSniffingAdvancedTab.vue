@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useI18n } from '@/i18n/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { SNIFFING_DEST_OPTIONS } from '../../constants.js';
@@ -18,13 +19,15 @@ const emit = defineEmits<{
   'toggle-sniff-dest': [dest: string];
   'update:show-json-preview': [value: boolean];
 }>();
+
+const { t } = useI18n();
 </script>
 
 <template>
   <div v-if="tab === 'sniffing'" class="space-y-3">
     <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-      <span class="text-fg-muted sm:text-right">开启流量嗅探</span>
-      <Switch v-model="form.sniffingEnabled" aria-label="开启流量嗅探 (Sniffing)" />
+      <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.enableSniffingLabel') }}</span>
+      <Switch v-model="form.sniffingEnabled" :aria-label="t('agents.modals.inboundEditor.enableSniffingAria')" />
     </div>
     <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
       <span class="text-fg-muted sm:text-right">destOverride</span>
@@ -46,7 +49,7 @@ const emit = defineEmits<{
       </div>
     </div>
     <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-      <span class="text-fg-muted sm:text-right">嗅探模式</span>
+      <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.sniffingModeLabel') }}</span>
       <div class="flex flex-wrap items-center gap-4">
         <label class="inline-flex items-center gap-2 text-fg-muted cursor-pointer">
           <Switch v-model="form.sniffMetadataOnly" />
@@ -59,11 +62,11 @@ const emit = defineEmits<{
       </div>
     </div>
     <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-      <span class="text-fg-muted sm:text-right">排除域名</span>
+      <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.excludedDomainsLabel') }}</span>
       <input
         v-model="form.sniffDomainsExcluded"
         type="text"
-        placeholder="逗号分隔，如 courier.push.apple.com"
+        :placeholder="t('agents.modals.inboundEditor.excludedDomainsPlaceholder')"
         class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
       />
     </label>
@@ -71,7 +74,7 @@ const emit = defineEmits<{
 
   <div v-else class="space-y-3">
     <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-      <span class="text-fg-muted sm:text-right">跨机中转出口</span>
+      <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.relayTargetLabel') }}</span>
       <Select
         :model-value="form.relayTargetWorkerId || DEFAULT_RELAY_SENTINEL"
         @update:model-value="
@@ -95,12 +98,12 @@ const emit = defineEmits<{
       </Select>
     </div>
     <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-x-4 gap-y-1.5">
-      <span class="text-fg-muted sm:text-right pt-0.5">编排说明</span>
+      <span class="text-fg-muted sm:text-right pt-0.5">{{ t('agents.modals.inboundEditor.relayDescLabel') }}</span>
       <p v-if="form.relayTargetWorkerId" class="text-[11px] text-sky-600 dark:text-sky-400 leading-relaxed">
-        保存后将为目标主机自动检查/创建内部 VLESS+REALITY 落地入站，并把当前入站所有流量定向中转至该主机。
+        {{ t('agents.modals.inboundEditor.relayActiveDesc') }}
       </p>
       <p v-else class="text-[11px] text-fg-muted leading-relaxed">
-        选择其他在线主机即可一键组建双机链式落地中转；保留默认则按该主机的出站及路由规则处理流量。
+        {{ t('agents.modals.inboundEditor.relayDefaultDesc') }}
       </p>
     </div>
 
@@ -112,13 +115,13 @@ const emit = defineEmits<{
 
     <div class="border-t border-line pt-3 space-y-2">
       <div class="flex items-center justify-between">
-        <span class="font-medium text-fg">下发负载 JSON 预览</span>
+        <span class="font-medium text-fg">{{ t('agents.modals.inboundEditor.payloadJsonPreviewTitle') }}</span>
         <button
           type="button"
           class="text-[11px] text-sky-600 dark:text-sky-400 hover:underline"
           @click="emit('update:show-json-preview', !showJsonPreview)"
         >
-          {{ showJsonPreview ? '收起 JSON' : '展开实时 JSON' }}
+          {{ showJsonPreview ? t('agents.modals.inboundEditor.collapseJson') : t('agents.modals.inboundEditor.expandJson') }}
         </button>
       </div>
       <pre

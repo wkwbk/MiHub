@@ -32,6 +32,16 @@ func NewCacheRepo(database *db.DB) *CacheRepo {
 // GetEntry reads a raw cache entry including updated_at/expires_at metadata.
 // Returns (entry, false, nil) if missing or expired.
 func (r *CacheRepo) GetEntry(ctx context.Context, key string) (*CacheEntry, bool, error) {
+	entry, exists, expired, err := r.GetEntryAllowExpired(ctx, key)
+	if err != nil || !exists || expired {
+		return nil, false, err
+	}
+	return entry, true, nil
+}
+
+// GetEntryAllowExpired reads a cache entry even if its expires_at timestamp has passed.
+// Returns (entry, exists, isExpired, err).
+func (r *CacheRepo) GetEntryAllowExpired(ctx context.Context, key string) (*CacheEntry, bool, bool, error) {
 	var raw, updatedAt string
 	var expiresAt sql.NullInt64
 	err := r.db.Reader.QueryRowContext(
@@ -40,25 +50,26 @@ func (r *CacheRepo) GetEntry(ctx context.Context, key string) (*CacheEntry, bool
 		key,
 	).Scan(&raw, &expiresAt, &updatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, false, nil
+		return nil, false, false, nil
 	}
 	if err != nil {
-		return nil, false, fmt.Errorf("cache get %q: %w", key, err)
-	}
-	if expiresAt.Valid && expiresAt.Int64 > 0 && time.Now().UnixMilli() >= expiresAt.Int64 {
-		return nil, false, nil
+		return nil, false, false, fmt.Errorf("cache get %q: %w", key, err)
 	}
 	var expPtr *int64
+	isExpired := false
 	if expiresAt.Valid && expiresAt.Int64 > 0 {
 		v := expiresAt.Int64
 		expPtr = &v
+		if time.Now().UnixMilli() >= expiresAt.Int64 {
+			isExpired = true
+		}
 	}
 	return &CacheEntry{
 		Key:       key,
 		RawValue:  raw,
 		ExpiresAt: expPtr,
 		UpdatedAt: updatedAt,
-	}, true, nil
+	}, true, isExpired, nil
 }
 
 // GetJSON reads a cache entry and validates expiration (Unix ms). Expired entries return found=false.
@@ -162,6 +173,52 @@ func (r *CacheRepo) DeleteNodeCaches(ctx context.Context, preserveKeys map[strin
 		}
 		n, _ := res.RowsAffected()
 		affected = n
+		return nil
+	})
+	return affected, err
+}
+
+// DeleteOrphanNodeCaches deletes node_cache_subscription_<id> and node_cache_profile_<id> keys whose ID is not in validIDs.
+func (r *CacheRepo) DeleteOrphanNodeCaches(ctx context.Context, validIDs map[string]struct{}) (int64, error) {
+	var affected int64
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		rows, err := tx.QueryContext(txCtx, `SELECT key FROM cache WHERE key GLOB 'node_cache_*'`)
+		if err != nil {
+			return err
+		}
+		var toDelete []string
+		for rows.Next() {
+			var k string
+			if err := rows.Scan(&k); err != nil {
+				_ = rows.Close()
+				return err
+			}
+			var targetID string
+			switch {
+			case strings.HasPrefix(k, "node_cache_subscription_"):
+				targetID = strings.TrimPrefix(k, "node_cache_subscription_")
+			case strings.HasPrefix(k, "node_cache_profile_"):
+				targetID = strings.TrimPrefix(k, "node_cache_profile_")
+			default:
+				continue
+			}
+			if _, ok := validIDs[targetID]; !ok {
+				toDelete = append(toDelete, k)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		_ = rows.Close()
+		for _, k := range toDelete {
+			res, err := tx.ExecContext(txCtx, `DELETE FROM cache WHERE key = ?`, k)
+			if err != nil {
+				return err
+			}
+			n, _ := res.RowsAffected()
+			affected += n
+		}
 		return nil
 	})
 	return affected, err

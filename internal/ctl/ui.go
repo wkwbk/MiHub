@@ -64,10 +64,6 @@ func (a *App) ansi(code string) string {
 	return code
 }
 
-func (a *App) red() string    { return a.ansi("\033[0;31m") }
-func (a *App) green() string  { return a.ansi("\033[0;32m") }
-func (a *App) yellow() string { return a.ansi("\033[0;33m") }
-func (a *App) cyan() string   { return a.ansi("\033[0;36m") }
 func (a *App) bold() string   { return a.ansi("\033[1m") }
 func (a *App) dim() string    { return a.ansi("\033[2m") }
 func (a *App) nc() string     { return a.ansi("\033[0m") }

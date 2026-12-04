@@ -1462,18 +1462,6 @@ func generatePerWorkerToken() (string, error) {
 	return hex.EncodeToString(buf), nil
 }
 
-// GenerateWorkerToken generates, persists, and returns a dedicated per-worker authentication token.
-func (s *MasterServer) GenerateWorkerToken(workerID string) (string, error) {
-	tok, err := generatePerWorkerToken()
-	if err != nil {
-		return "", err
-	}
-	if err := s.SetWorkerToken(workerID, tok); err != nil {
-		return "", err
-	}
-	return tok, nil
-}
-
 // SetWorkerToken sets or clears (when empty) a dedicated per-worker authentication token.
 func (s *MasterServer) SetWorkerToken(workerID, token string) error {
 	cleanID := strings.TrimSpace(workerID)

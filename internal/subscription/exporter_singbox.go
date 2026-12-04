@@ -84,8 +84,21 @@ func BuildSingboxEndpointFromIR(ir *core.NodeIR) *OrderedMap {
 	}
 	allowedIps := []string{"0.0.0.0/0", "::/0"}
 	if pp != nil && pp["allowedIps"] != nil {
-		if arr, ok := pp["allowedIps"].([]string); ok && len(arr) > 0 {
-			allowedIps = arr
+		switch av := pp["allowedIps"].(type) {
+		case []string:
+			if len(av) > 0 {
+				allowedIps = av
+			}
+		case []any:
+			var tmp []string
+			for _, el := range av {
+				if s := strings.TrimSpace(fmt.Sprintf("%v", el)); s != "" {
+					tmp = append(tmp, s)
+				}
+			}
+			if len(tmp) > 0 {
+				allowedIps = tmp
+			}
 		}
 	}
 	peer := NewOrderedMap(

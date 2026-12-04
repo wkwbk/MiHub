@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { reactive, ref, watch } from 'vue';
 import { Activity, GitFork, Pencil, Plus, Save, Trash2 } from '@lucide/vue';
-import { request } from '@/lib/http.js';
+import { useI18n } from '@/i18n/index.js';
+import { deleteAgentBalancer, saveAgentObservatory, toggleAgentBalancer } from '@/lib/agent-api.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { splitCommaList } from './constants.js';
 import type { BalancerSpec, ObservatoryConfig, WorkerInfo } from './types.js';
@@ -19,6 +20,7 @@ const emit = defineEmits<{
   flash: [message: string, isError?: boolean];
 }>();
 
+const { t } = useI18n();
 const togglingId = ref('');
 const savingObs = ref(false);
 
@@ -49,21 +51,18 @@ function workerNameById(id: string): string {
 async function saveObservatory() {
   savingObs.value = true;
   try {
-    const res = await request<{ success: boolean; error?: string }>('/api/agent/observatory', {
-      method: 'POST',
-      body: JSON.stringify({
-        enabled: obsForm.enabled,
-        probeUrl: obsForm.probeUrl.trim() || 'https://www.gstatic.com/generate_204',
-        probeInterval: obsForm.probeInterval.trim() || '1m',
-        enableConcurrency: obsForm.enableConcurrency,
-        subjectSelector: splitCommaList(obsForm.subjectSelectorText),
-      }),
+    const res = await saveAgentObservatory<{ success: boolean; error?: string }>({
+      enabled: obsForm.enabled,
+      probeUrl: obsForm.probeUrl.trim() || 'https://www.gstatic.com/generate_204',
+      probeInterval: obsForm.probeInterval.trim() || '1m',
+      enableConcurrency: obsForm.enableConcurrency,
+      subjectSelector: splitCommaList(obsForm.subjectSelectorText),
     });
     if (res.success) {
-      emit('flash', 'Observatory 探测配置已保存并同步主机配置版本');
+      emit('flash', t('agents.balancers.obsSaveSuccess'));
       emit('refresh');
     } else {
-      emit('flash', res.error || '保存 Observatory 配置失败', true);
+      emit('flash', res.error || t('agents.balancers.obsSaveFailed'), true);
     }
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
@@ -76,15 +75,18 @@ async function toggleBalancer(b: BalancerSpec) {
   togglingId.value = b.id;
   try {
     const nextEnabled = !b.enabled;
-    const res = await request<{ success: boolean; error?: string }>(
-      `/api/agent/balancers/${encodeURIComponent(b.id)}/toggle`,
-      { method: 'POST', body: JSON.stringify({ enabled: nextEnabled }) },
-    );
+    const res = await toggleAgentBalancer<{ success: boolean; error?: string }>(b.id, nextEnabled);
     if (res.success) {
-      emit('flash', `负载均衡器「${b.tag}」已${nextEnabled ? '启用' : '停用'}`);
+      emit(
+        'flash',
+        t('agents.balancers.toggleSuccess', {
+          tag: b.tag,
+          action: nextEnabled ? t('agents.balancers.actionEnable') : t('agents.balancers.actionDisable'),
+        }),
+      );
       emit('refresh');
     } else {
-      emit('flash', res.error || '切换负载均衡器失败', true);
+      emit('flash', res.error || t('agents.balancers.toggleFailed'), true);
     }
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
@@ -95,15 +97,12 @@ async function toggleBalancer(b: BalancerSpec) {
 
 async function deleteBalancer(b: BalancerSpec) {
   try {
-    const res = await request<{ success: boolean; error?: string }>(
-      `/api/agent/balancers/${encodeURIComponent(b.id)}`,
-      { method: 'DELETE' },
-    );
+    const res = await deleteAgentBalancer<{ success: boolean; error?: string }>(b.id);
     if (res.success) {
-      emit('flash', `已删除负载均衡器「${b.tag}」`);
+      emit('flash', t('agents.balancers.deleteSuccess', { tag: b.tag }));
       emit('refresh');
     } else {
-      emit('flash', res.error || '删除负载均衡器失败', true);
+      emit('flash', res.error || t('agents.balancers.deleteFailed'), true);
     }
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
@@ -119,16 +118,16 @@ async function deleteBalancer(b: BalancerSpec) {
         <div class="flex items-start sm:items-center gap-2 min-w-0">
           <Activity class="h-4 w-4 text-fg-muted shrink-0 mt-0.5 sm:mt-0" />
           <div>
-            <div class="font-semibold text-fg">Xray Observatory 健康观测器</div>
+            <div class="font-semibold text-fg">{{ t('agents.balancers.obsTitle') }}</div>
             <div class="text-[11px] text-fg-muted">
-              为 <code class="px-1 rounded bg-hover">leastPing</code> / <code class="px-1 rounded bg-hover">leastLoad</code> 策略提供定时延迟测活；启用对应策略的负载均衡器时也会自动激活
+              {{ t('agents.balancers.obsDescPrefix') }}<code class="px-1 rounded bg-hover">leastPing</code>{{ t('agents.balancers.obsDescMid') }}<code class="px-1 rounded bg-hover">leastLoad</code>{{ t('agents.balancers.obsDescSuffix') }}
             </div>
           </div>
         </div>
         <div class="flex flex-wrap items-center justify-between sm:justify-end gap-3 w-full sm:w-auto">
           <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
             <Switch v-model="obsForm.enabled" />
-            <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">全局启用 Observatory</span>
+            <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">{{ t('agents.balancers.obsGlobalEnable') }}</span>
           </label>
           <button
             type="button"
@@ -137,7 +136,7 @@ async function deleteBalancer(b: BalancerSpec) {
             @click="saveObservatory"
           >
             <Save class="h-3.5 w-3.5" />
-            {{ savingObs ? '保存中...' : '保存观测配置' }}
+            {{ savingObs ? t('agents.balancers.saving') : t('agents.balancers.saveObsConfig') }}
           </button>
         </div>
       </div>
@@ -145,19 +144,19 @@ async function deleteBalancer(b: BalancerSpec) {
         <input
           v-model="obsForm.probeUrl"
           type="text"
-          placeholder="探测 URL (如 https://www.gstatic.com/generate_204)"
+          :placeholder="t('agents.balancers.probeUrlPlaceholder')"
           class="sm:col-span-2 h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
         />
         <input
           v-model="obsForm.probeInterval"
           type="text"
-          placeholder="探测间隔 (如 1m / 30s)"
+          :placeholder="t('agents.balancers.probeIntervalPlaceholder')"
           class="h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
         />
         <div class="px-1">
           <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
             <Switch v-model="obsForm.enableConcurrency" />
-            <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">并发探测</span>
+            <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">{{ t('agents.balancers.concurrentProbe') }}</span>
           </label>
         </div>
       </div>
@@ -166,7 +165,7 @@ async function deleteBalancer(b: BalancerSpec) {
     <!-- Balancers Header -->
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
       <div class="text-fg-muted">
-        在路由规则的目标出站中选择 <code class="px-1 rounded bg-hover">balancer:&lt;tag&gt;</code> 即可将流量按策略分发到多个出站。
+        {{ t('agents.balancers.headerTipPrefix') }}<code class="px-1 rounded bg-hover">balancer:&lt;tag&gt;</code>{{ t('agents.balancers.headerTipSuffix') }}
       </div>
       <button
         type="button"
@@ -174,7 +173,7 @@ async function deleteBalancer(b: BalancerSpec) {
         @click="emit('create')"
       >
         <Plus class="h-3.5 w-3.5" />
-        新建负载均衡器
+        {{ t('agents.balancers.createBalancer') }}
       </button>
     </div>
 
@@ -186,9 +185,9 @@ async function deleteBalancer(b: BalancerSpec) {
         <GitFork class="h-5 w-5" />
       </div>
       <div class="space-y-1 max-w-md">
-        <p class="text-sm font-medium text-fg">尚未配置负载均衡器</p>
+        <p class="text-sm font-medium text-fg">{{ t('agents.balancers.emptyTitle') }}</p>
         <p class="text-xs text-fg-muted">
-          通过出站 Tag 前缀选择器（如 <code class="px-1 rounded bg-hover">hk-</code>）把多个落地节点聚合成负载均衡池，支持随机、轮询、最低延迟或最低负载。
+          {{ t('agents.balancers.emptyDescPrefix') }}<code class="px-1 rounded bg-hover">hk-</code>{{ t('agents.balancers.emptyDescSuffix') }}
         </p>
       </div>
     </div>
@@ -199,12 +198,12 @@ async function deleteBalancer(b: BalancerSpec) {
           <thead>
             <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
               <th class="py-2.5 px-3 font-medium">Balancer Tag</th>
-              <th class="py-2.5 px-3 font-medium">策略</th>
-              <th class="py-2.5 px-3 font-medium">选择器前缀 (Selector)</th>
-              <th class="py-2.5 px-3 font-medium">回退 (Fallback)</th>
-              <th class="py-2.5 px-3 font-medium">生效主机</th>
-              <th class="w-16 py-2.5 px-3 font-medium">启用</th>
-              <th class="py-2.5 px-3 font-medium text-right">操作</th>
+              <th class="py-2.5 px-3 font-medium">{{ t('agents.balancers.colStrategy') }}</th>
+              <th class="py-2.5 px-3 font-medium">{{ t('agents.balancers.colSelector') }}</th>
+              <th class="py-2.5 px-3 font-medium">{{ t('agents.balancers.colFallback') }}</th>
+              <th class="py-2.5 px-3 font-medium">{{ t('agents.balancers.colWorkers') }}</th>
+              <th class="w-16 py-2.5 px-3 font-medium">{{ t('agents.balancers.colEnabled') }}</th>
+              <th class="py-2.5 px-3 font-medium text-right">{{ t('agents.balancers.colActions') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -238,7 +237,7 @@ async function deleteBalancer(b: BalancerSpec) {
                   v-if="b.applyAllWorkers"
                   class="inline-flex items-center px-2 py-0.5 rounded-md border border-status-success-border bg-status-success-bg text-status-success text-[11px]"
                 >
-                  全网主机 ({{ workers.length }})
+                  {{ t('agents.balancers.allWorkersCount', { count: workers.length }) }}
                 </span>
                 <div v-else-if="(b.workerIds || []).length > 0" class="flex flex-wrap gap-1">
                   <span
@@ -249,13 +248,13 @@ async function deleteBalancer(b: BalancerSpec) {
                     {{ workerNameById(wid) }}
                   </span>
                 </div>
-                <span v-else class="text-fg-muted">未挂载</span>
+                <span v-else class="text-fg-muted">{{ t('agents.balancers.unmounted') }}</span>
               </td>
               <td class="py-2.5 px-3 whitespace-nowrap align-middle">
                 <Switch
                   :model-value="b.enabled"
                   :disabled="togglingId === b.id"
-                  :aria-label="`切换负载均衡器 ${b.tag} 状态`"
+                  :aria-label="t('agents.balancers.toggleAria', { tag: b.tag })"
                   @update:model-value="toggleBalancer(b)"
                 />
               </td>
@@ -265,14 +264,14 @@ async function deleteBalancer(b: BalancerSpec) {
                   class="inline-flex h-7 px-2.5 items-center gap-1 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
                   @click="emit('edit', b)"
                 >
-                  <Pencil class="h-3 w-3" /> 编辑
+                  <Pencil class="h-3 w-3" /> {{ t('agents.balancers.edit') }}
                 </button>
                 <button
                   type="button"
                   class="inline-flex h-7 px-2.5 items-center gap-1 rounded-md border border-line bg-transparent text-xs font-medium text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors"
                   @click="deleteBalancer(b)"
                 >
-                  <Trash2 class="h-3 w-3" /> 删除
+                  <Trash2 class="h-3 w-3" /> {{ t('agents.balancers.delete') }}
                 </button>
               </td>
             </tr>

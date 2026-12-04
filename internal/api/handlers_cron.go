@@ -35,11 +35,11 @@ func (rt *Router) handleCronEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	candidate := strings.TrimSpace(r.URL.Query().Get("secret"))
-	if tok := auth.ExtractBearer(r); tok != "" {
-		candidate = tok
-	}
-	if candidate == "" || !auth.TimingSafeStringEqual(candidate, expectedSecret) {
+	qSecret := strings.TrimSpace(r.URL.Query().Get("secret"))
+	bearerTok := auth.ExtractBearer(r)
+	authorized := (bearerTok != "" && auth.TimingSafeStringEqual(bearerTok, expectedSecret)) ||
+		(qSecret != "" && auth.TimingSafeStringEqual(qSecret, expectedSecret))
+	if !authorized {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{
 			"success": false,
 			"error":   "Unauthorized",

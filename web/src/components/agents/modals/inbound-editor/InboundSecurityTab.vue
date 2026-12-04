@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Radar, Search } from '@lucide/vue';
+import { useI18n } from '@/i18n/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
@@ -37,12 +38,14 @@ const emit = defineEmits<{
   'generate-reality-keys': [];
   'generate-random-short-id': [];
 }>();
+
+const { t } = useI18n();
 </script>
 
 <template>
   <div class="space-y-3">
     <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-      <span class="text-fg-muted sm:text-right">安全层</span>
+      <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.securityLayerLabel') }}</span>
       <Select
         :model-value="form.security"
         @update:model-value="(val) => { form.security = String(val) as typeof form.security; }"
@@ -62,10 +65,10 @@ const emit = defineEmits<{
       v-if="(form.security === 'tls' || form.security === 'reality') && form.network === 'tcp'"
       class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5"
     >
-      <span class="text-fg-muted sm:text-right">SNI 复用</span>
+      <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.sniMuxLabel') }}</span>
       <div class="flex flex-wrap items-center gap-2.5">
-        <Switch v-model="form.sniMux" aria-label="开启同端口 TCP SNI 复用" />
-        <span class="text-[11px] text-fg-muted">允许同主机多个 TLS / REALITY 入站共用 443 端口</span>
+        <Switch v-model="form.sniMux" :aria-label="t('agents.modals.inboundEditor.sniMuxAria')" />
+        <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.sniMuxHint') }}</span>
       </div>
     </div>
 
@@ -75,15 +78,15 @@ const emit = defineEmits<{
           v-if="supportsSelfSignedTls"
           class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5"
         >
-          <span class="text-fg-muted sm:text-right">跳过验证 / 自签</span>
+          <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.selfSignedLabel') }}</span>
           <div class="flex flex-wrap items-center gap-2.5">
-            <Switch v-model="form.tlsAllowInsecure" aria-label="允许跳过证书验证 / 自签模式" />
-            <span class="text-[11px] text-fg-muted">留空证书路径时自动生成 ECDSA 自签证书</span>
+            <Switch v-model="form.tlsAllowInsecure" :aria-label="t('agents.modals.inboundEditor.selfSignedAria')" />
+            <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.selfSignedHint') }}</span>
           </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-          <span class="text-fg-muted sm:text-right">已签发证书</span>
+          <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.issuedCertsLabel') }}</span>
           <div class="space-y-1">
             <Select
               :model-value="selectedTlsCertDomain || MANUAL_CERT_SENTINEL"
@@ -108,8 +111,8 @@ const emit = defineEmits<{
               <span class="text-fg-muted">
                 {{
                   (formWorker?.certs?.length || 0) > 0
-                    ? `主机已有 ${formWorker?.certs?.length} 张托管证书`
-                    : '暂无托管证书，可下方申请或集中签发'
+                    ? t('agents.modals.inboundEditor.workerCertsCount', { count: formWorker?.certs?.length || 0 })
+                    : t('agents.modals.inboundEditor.noManagedCertsHint')
                 }}
               </span>
               <button
@@ -117,7 +120,7 @@ const emit = defineEmits<{
                 class="text-sky-600 dark:text-sky-400 hover:underline"
                 @click="emit('open-cloudflare-certs')"
               >
-                Cloudflare DNS-01 泛域名签发 →
+                {{ t('agents.modals.inboundEditor.cfWildcardLink') }}
               </button>
             </div>
           </div>
@@ -156,7 +159,7 @@ const emit = defineEmits<{
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-          <span class="text-fg-muted sm:text-right">TLS 版本范围</span>
+          <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.tlsVersionRangeLabel') }}</span>
           <div class="grid grid-cols-2 gap-2">
             <Select
               :model-value="form.tlsMinVersion || AUTO_TLS_SENTINEL"
@@ -208,17 +211,17 @@ const emit = defineEmits<{
           <input
             v-model="form.tlsCipherSuites"
             type="text"
-            placeholder="可选加密套件列表"
+            :placeholder="t('agents.modals.inboundEditor.cipherSuitesPlaceholder')"
             class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
           />
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-          <span class="text-fg-muted sm:text-right">安全开关 / OCSP</span>
+          <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.secSwitchesOcspLabel') }}</span>
           <div class="flex flex-wrap items-center gap-3">
             <label class="inline-flex items-center gap-2 text-fg-muted cursor-pointer">
               <Switch v-model="form.tlsRejectUnknownSni" />
-              <span>拒绝未知 SNI</span>
+              <span>{{ t('agents.modals.inboundEditor.rejectUnknownSni') }}</span>
             </label>
             <span class="text-fg-muted">OCSP Stapling (s):</span>
             <input
@@ -231,7 +234,7 @@ const emit = defineEmits<{
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-          <span class="text-fg-muted sm:text-right">证书输入方式</span>
+          <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.certInputModeLabel') }}</span>
           <div class="inline-flex rounded-md border border-line bg-inset p-0.5 w-fit">
             <button
               type="button"
@@ -239,7 +242,7 @@ const emit = defineEmits<{
               :class="form.tlsCertMode === 'file' ? 'bg-active text-fg' : 'text-fg-muted'"
               @click="form.tlsCertMode = 'file'"
             >
-              证书文件路径
+              {{ t('agents.modals.inboundEditor.certModeFile') }}
             </button>
             <button
               type="button"
@@ -247,34 +250,34 @@ const emit = defineEmits<{
               :class="form.tlsCertMode === 'content' ? 'bg-active text-fg' : 'text-fg-muted'"
               @click="form.tlsCertMode = 'content'"
             >
-              直接粘贴 PEM 内容
+              {{ t('agents.modals.inboundEditor.certModeContent') }}
             </button>
           </div>
         </div>
 
         <template v-if="form.tlsCertMode === 'file'">
           <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">证书路径</span>
+            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.certFileLabel') }}</span>
             <input
               v-model="form.tlsCertFile"
               type="text"
-              placeholder="留空自动自签，如 ./certs/example.com/fullchain.pem"
+              :placeholder="t('agents.modals.inboundEditor.certFilePlaceholder')"
               class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
             />
           </label>
           <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">私钥路径</span>
+            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.keyFileLabel') }}</span>
             <input
               v-model="form.tlsKeyFile"
               type="text"
-              placeholder="留空自动自签，如 ./certs/example.com/privkey.pem"
+              :placeholder="t('agents.modals.inboundEditor.keyFilePlaceholder')"
               class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
             />
           </label>
         </template>
         <template v-else>
           <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right pt-1.5">证书 PEM</span>
+            <span class="text-fg-muted sm:text-right pt-1.5">{{ t('agents.modals.inboundEditor.certPemLabel') }}</span>
             <Textarea
               v-model="form.tlsCertPem"
               rows="3"
@@ -283,7 +286,7 @@ const emit = defineEmits<{
             />
           </label>
           <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right pt-1.5">私钥 PEM</span>
+            <span class="text-fg-muted sm:text-right pt-1.5">{{ t('agents.modals.inboundEditor.keyPemLabel') }}</span>
             <Textarea
               v-model="form.tlsKeyPem"
               rows="3"
@@ -298,7 +301,7 @@ const emit = defineEmits<{
           <input
             v-model="form.tlsEchServerKeys"
             type="text"
-            placeholder="可选 Encrypted Client Hello 服务端密钥"
+            :placeholder="t('agents.modals.inboundEditor.echServerKeysPlaceholder')"
             class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
           />
         </label>
@@ -307,28 +310,28 @@ const emit = defineEmits<{
           <input
             v-model="form.tlsEchConfigList"
             type="text"
-            placeholder="可选分享链接 ech= 参数"
+            :placeholder="t('agents.modals.inboundEditor.echConfigListPlaceholder')"
             class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
           />
         </label>
 
         <div class="modal-section-card rounded-md p-3.5 space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="font-medium text-fg">一键申请 Let's Encrypt 证书（HTTP-01 · 80 端口）</span>
+            <span class="font-medium text-fg">{{ t('agents.modals.inboundEditor.http01BannerTitle') }}</span>
             <span class="text-[11px] text-fg-muted font-mono">./certs/{domain}/</span>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
             <input
               :value="issueCertDomain"
               type="text"
-              placeholder="已解析到该主机的域名（如 cdn.example.com）"
+              :placeholder="t('agents.modals.inboundEditor.http01DomainPlaceholder')"
               class="sm:col-span-5 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg"
               @input="emit('update:issue-cert-domain', ($event.target as HTMLInputElement).value)"
             />
             <input
               :value="issueCertEmail"
               type="email"
-              placeholder="通知邮箱（可选）"
+              :placeholder="t('agents.modals.inboundEditor.http01EmailPlaceholder')"
               class="sm:col-span-4 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg"
               @input="emit('update:issue-cert-email', ($event.target as HTMLInputElement).value)"
             />
@@ -338,7 +341,7 @@ const emit = defineEmits<{
               :disabled="issuingCert || !form.workerId"
               @click="emit('issue-worker-cert')"
             >
-              {{ issuingCert ? '签发中...' : '一键申请证书' }}
+              {{ issuingCert ? t('agents.modals.inboundEditor.issuingCert') : t('agents.modals.inboundEditor.issueCertBtn') }}
             </button>
           </div>
         </div>
@@ -348,11 +351,11 @@ const emit = defineEmits<{
     <template v-else-if="form.security === 'reality'">
       <div class="border-t border-line pt-3 space-y-3">
         <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-          <span class="text-fg-muted sm:text-right">调试 / xver</span>
+          <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.debugXverLabel') }}</span>
           <div class="flex flex-wrap items-center gap-3">
             <label class="inline-flex items-center gap-2 text-fg-muted cursor-pointer">
               <Switch v-model="form.realityShow" />
-              <span>Show 握手日志</span>
+              <span>{{ t('agents.modals.inboundEditor.showHandshakeLog') }}</span>
             </label>
             <span class="text-fg-muted">xver:</span>
             <input
@@ -366,7 +369,7 @@ const emit = defineEmits<{
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-          <span class="text-fg-muted sm:text-right">回落目标 (Dest)</span>
+          <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.realityDestLabel') }}</span>
           <div class="flex flex-wrap gap-1.5">
             <input
               v-model="form.realityDest"
@@ -381,7 +384,7 @@ const emit = defineEmits<{
               @click="emit('scan-reality-target')"
             >
               <Radar class="h-3.5 w-3.5" />
-              {{ scanningReality ? '探测中' : '探测' }}
+              {{ scanningReality ? t('agents.modals.inboundEditor.probingReality') : t('agents.modals.inboundEditor.probeRealityBtn') }}
             </button>
             <button
               type="button"
@@ -389,7 +392,7 @@ const emit = defineEmits<{
               @click="emit('open-reality-scanner')"
             >
               <Search class="h-3.5 w-3.5" />
-              发现目标
+              {{ t('agents.modals.inboundEditor.discoverTargetsBtn') }}
             </button>
           </div>
         </div>
@@ -406,8 +409,8 @@ const emit = defineEmits<{
           <div class="flex items-center justify-between font-medium">
             <span>{{
               realityScanResult.feasible
-                ? '✅ 符合 REALITY 握手要求'
-                : `⚠️ ${realityScanResult.reason || '不推荐作为伪装目标'}`
+                ? t('agents.modals.inboundEditor.realityScanOk')
+                : `⚠️ ${realityScanResult.reason || t('agents.modals.inboundEditor.realityScanNotRecommendedFallback')}`
             }}</span>
             <span class="font-mono">{{ realityScanResult.latencyMs }} ms</span>
           </div>
@@ -415,7 +418,7 @@ const emit = defineEmits<{
             <span>TLS: {{ realityScanResult.tlsVersion || '-' }}</span>
             <span>ALPN: {{ realityScanResult.alpn || '-' }}</span>
             <span>Curve: {{ realityScanResult.curveID || '-' }}</span>
-            <span>证书链: {{ realityScanResult.certChainBytes }} B</span>
+            <span>{{ t('agents.modals.inboundEditor.realityCertChainLabel', { bytes: realityScanResult.certChainBytes }) }}</span>
           </div>
         </div>
 
@@ -424,13 +427,13 @@ const emit = defineEmits<{
           <input
             v-model="form.realityServerNames"
             type="text"
-            placeholder="www.microsoft.com（逗号分隔）"
+            :placeholder="t('agents.modals.inboundEditor.realityServerNamesPlaceholder')"
             class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
           />
         </label>
 
         <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-          <span class="text-fg-muted sm:text-right">密钥对操作</span>
+          <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.keypairActionLabel') }}</span>
           <div>
             <button
               type="button"
@@ -438,7 +441,7 @@ const emit = defineEmits<{
               :disabled="generatingKeys"
               @click="emit('generate-reality-keys')"
             >
-              {{ generatingKeys ? '生成中...' : '一键生成 X25519 密钥对' }}
+              {{ generatingKeys ? t('agents.modals.inboundEditor.generatingKeys') : t('agents.modals.inboundEditor.generateRealityKeypair') }}
             </button>
           </div>
         </div>
@@ -448,7 +451,7 @@ const emit = defineEmits<{
           <input
             v-model="form.realityPrivateKey"
             type="text"
-            placeholder="留空自动生成"
+            :placeholder="t('agents.modals.inboundEditor.autoGeneratePlaceholder')"
             class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
           />
         </label>
@@ -458,7 +461,7 @@ const emit = defineEmits<{
           <input
             v-model="form.realityPublicKey"
             type="text"
-            placeholder="留空自动生成"
+            :placeholder="t('agents.modals.inboundEditor.autoGeneratePlaceholder')"
             class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
           />
         </label>
@@ -469,7 +472,7 @@ const emit = defineEmits<{
             <input
               v-model="form.realityShortIds"
               type="text"
-              placeholder="留空自动生成（逗号分隔）"
+              :placeholder="t('agents.modals.inboundEditor.autoGenerateCommaPlaceholder')"
               class="flex-1 h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
             />
             <button
@@ -477,7 +480,7 @@ const emit = defineEmits<{
               class="inline-flex h-8 px-2.5 items-center rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:bg-hover hover:text-fg shrink-0"
               @click="emit('generate-random-short-id')"
             >
-              随机
+              {{ t('agents.modals.inboundEditor.randomBtn') }}
             </button>
           </div>
         </div>
@@ -506,7 +509,7 @@ const emit = defineEmits<{
         </label>
 
         <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-          <span class="text-fg-muted sm:text-right">客户端约束</span>
+          <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.clientConstraintsLabel') }}</span>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <input
               v-model.number="form.realityMaxTimeDiff"
@@ -535,7 +538,7 @@ const emit = defineEmits<{
           <input
             v-model="form.realityMldsa65Seed"
             type="text"
-            placeholder="可选后量子认证种子"
+            :placeholder="t('agents.modals.inboundEditor.mldsa65SeedPlaceholder')"
             class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
           />
         </label>
@@ -544,7 +547,7 @@ const emit = defineEmits<{
           <input
             v-model="form.realityMldsa65Verify"
             type="text"
-            placeholder="可选后量子公钥 (pqv=)"
+            :placeholder="t('agents.modals.inboundEditor.mldsa65VerifyPlaceholder')"
             class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
           />
         </label>
@@ -552,8 +555,8 @@ const emit = defineEmits<{
     </template>
 
     <div v-else class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-      <span class="text-fg-muted sm:text-right">说明</span>
-      <p class="text-fg-muted">当前入站未开启 TLS / REALITY 加密安全层。</p>
+      <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.securityNoteLabel') }}</span>
+      <p class="text-fg-muted">{{ t('agents.modals.inboundEditor.securityDisabledNote') }}</p>
     </div>
   </div>
 </template>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Eye, EyeOff, Loader2, Plus, Search } from '@lucide/vue';
+import { useI18n } from '@/i18n/index.js';
 import { formatPublicHost, getMemPercent } from './constants.js';
 import type { WorkerInfo } from './types.js';
 
@@ -22,6 +23,7 @@ const emit = defineEmits<{
   'toggle-hide-ip': [];
 }>();
 
+const { t } = useI18n();
 const hostSearchQuery = ref('');
 const hostStatusFilter = ref<'all' | 'online' | 'offline'>('all');
 
@@ -45,7 +47,7 @@ const filteredWorkers = computed(() => {
     <div class="p-4 border-b border-line space-y-3">
       <div class="flex items-center justify-between gap-2">
         <h2 class="text-xs font-semibold text-fg">
-          主机列表（{{ onlineWorkers.length }}/{{ workers.length }} 在线）
+          {{ t('agents.sidebar.title', { online: onlineWorkers.length, total: workers.length }) }}
         </h2>
         <div class="flex items-center gap-1.5 shrink-0">
           <button
@@ -56,8 +58,8 @@ const filteredWorkers = computed(() => {
                 ? 'border-line-strong bg-active text-fg'
                 : 'border-line bg-transparent text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg'
             "
-            :title="hideIp ? '显示公网 IP' : '隐藏公网 IP'"
-            :aria-label="hideIp ? '显示公网 IP' : '隐藏公网 IP'"
+            :title="hideIp ? t('agents.sidebar.showIp') : t('agents.sidebar.hideIp')"
+            :aria-label="hideIp ? t('agents.sidebar.showIp') : t('agents.sidebar.hideIp')"
             @click="emit('toggle-hide-ip')"
           >
             <EyeOff v-if="hideIp" class="h-3.5 w-3.5" />
@@ -69,7 +71,7 @@ const filteredWorkers = computed(() => {
             @click="emit('onboard')"
           >
             <Plus class="h-3 w-3" />
-            接入主机
+            {{ t('agents.sidebar.onboardHost') }}
           </button>
         </div>
       </div>
@@ -80,7 +82,7 @@ const filteredWorkers = computed(() => {
         <input
           v-model="hostSearchQuery"
           type="text"
-          placeholder="搜索主机名 / 地区 / IP..."
+          :placeholder="t('agents.sidebar.searchPlaceholder')"
           class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
         />
       </div>
@@ -97,7 +99,7 @@ const filteredWorkers = computed(() => {
           "
           @click="hostStatusFilter = 'all'"
         >
-          全部 ({{ workers.length }})
+          {{ t('agents.sidebar.filterAll', { count: workers.length }) }}
         </button>
         <button
           type="button"
@@ -109,7 +111,7 @@ const filteredWorkers = computed(() => {
           "
           @click="hostStatusFilter = 'online'"
         >
-          在线 ({{ onlineWorkers.length }})
+          {{ t('agents.sidebar.filterOnline', { count: onlineWorkers.length }) }}
         </button>
         <button
           type="button"
@@ -121,20 +123,20 @@ const filteredWorkers = computed(() => {
           "
           @click="hostStatusFilter = 'offline'"
         >
-          离线 ({{ workers.length - onlineWorkers.length }})
+          {{ t('agents.sidebar.filterOffline', { count: workers.length - onlineWorkers.length }) }}
         </button>
       </div>
     </div>
 
     <div v-if="loading && workers.length === 0" class="p-4 flex items-center gap-2 text-xs text-fg-muted">
       <Loader2 class="h-3.5 w-3.5 animate-spin shrink-0" />
-      <span>正在加载主机列表...</span>
+      <span>{{ t('agents.sidebar.loading') }}</span>
     </div>
     <div v-else-if="workers.length === 0" class="p-4 text-xs text-fg-muted">
-      暂无注册的主机。在目标机器运行 <code class="px-1 py-0.5 rounded bg-hover">worker-agent</code> 即可自动接入。
+      {{ t('agents.sidebar.emptyPrefix') }}<code class="px-1 py-0.5 rounded bg-hover">worker-agent</code>{{ t('agents.sidebar.emptySuffix') }}
     </div>
     <div v-else-if="filteredWorkers.length === 0" class="p-4 text-xs text-fg-muted">
-      没有匹配筛选条件的主机。
+      {{ t('agents.sidebar.noMatch') }}
     </div>
     <div
       v-else
@@ -163,7 +165,7 @@ const filteredWorkers = computed(() => {
               {{ wk.region || 'AUTO' }}
             </span>
           </div>
-          <span class="text-[10px] font-mono text-fg-muted shrink-0">{{ wk.inboundsCount }} 入站</span>
+          <span class="text-[10px] font-mono text-fg-muted shrink-0">{{ t('agents.sidebar.inboundsCount', { count: wk.inboundsCount }) }}</span>
         </div>
 
         <div class="flex items-center justify-between gap-2 text-[11px] font-mono text-fg-muted">

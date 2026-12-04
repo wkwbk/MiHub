@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
 	"log"
 	"net/http"
 	"strings"
@@ -199,12 +200,13 @@ func (s *Scheduler) snapshotHooks() (
 	return s.deps.RotateToken, s.deps.PanelNotify, s.deps.AllowPrivateFetchForTest, s.deps.TestHTTPTransport
 }
 
-// RunSubscriptions refreshes enabled remote subscriptions with autoUpdate != false and checks tokenAutoRotate.
-func (s *Scheduler) RunSubscriptions(ctx context.Context, _ bool) (map[string]any, error) {
+// RunSubscriptions refreshes enabled remote subscriptions with autoUpdate != false (unless force) and checks alerts/tokenAutoRotate.
+func (s *Scheduler) RunSubscriptions(ctx context.Context, force bool) (map[string]any, error) {
+	syncStart := time.Now()
 	if s.deps.Data == nil || s.deps.Settings == nil {
 		return nil, fmt.Errorf("cron dependencies not configured")
 	}
-	if s.deps.Cache != nil {
+	if s.deps.Cache != nil && !force {
 		acquired, err := s.deps.Cache.AcquireLock(ctx, subscriptionsLockKey, cronLockTTL)
 		if err != nil {
 			return nil, err
@@ -218,6 +220,9 @@ func (s *Scheduler) RunSubscriptions(ctx context.Context, _ bool) (map[string]an
 			}, nil
 		}
 		defer func() { _ = s.deps.Cache.Delete(context.Background(), subscriptionsLockKey) }()
+	} else if s.deps.Cache != nil && force {
+		_, _ = s.deps.Cache.AcquireLock(ctx, subscriptionsLockKey, cronLockTTL)
+		defer func() { _ = s.deps.Cache.Delete(context.Background(), subscriptionsLockKey) }()
 	}
 	settingsMain, _, err := s.deps.Settings.GetMap(ctx, repo.SettingsKeyMain)
 	if err != nil {
@@ -229,6 +234,8 @@ func (s *Scheduler) RunSubscriptions(ctx context.Context, _ bool) (map[string]an
 	}
 
 	var targets []map[string]any
+	targetByID := make(map[string]map[string]any)
+	prevCountByID := make(map[string]int)
 	skipped := 0
 	for _, it := range resources {
 		if !repo.IsRemoteSubscriptionRecord(it) {
@@ -238,30 +245,134 @@ func (s *Scheduler) RunSubscriptions(ctx context.Context, _ bool) (map[string]an
 			skipped++
 			continue
 		}
-		if b, ok := it["autoUpdate"].(bool); ok && !b {
-			skipped++
-			continue
+		if !force {
+			if b, ok := it["autoUpdate"].(bool); ok && !b {
+				skipped++
+				continue
+			}
 		}
+		id, _ := it["id"].(string)
 		targets = append(targets, it)
+		if id != "" {
+			targetByID[id] = it
+			if nc, ok := repo.ToInt64(it["nodeCount"]); ok {
+				prevCountByID[id] = int(nc)
+			}
+		}
 	}
 
 	_, panelNotifyFn, allowPrivate, tr := s.snapshotHooks()
 	skipCert, _ := settingsMain["skipCertVerify"].(bool)
-	results := subscription.FetchSubscriptionsConcurrent(ctx, s.deps.Cache, s.deps.Data, targets, subscription.FetchSubscriptionOptions{
+	fetchOpts := subscription.FetchSubscriptionOptions{
 		InsecureSkipVerify:  skipCert,
 		ForceRefresh:        true,
 		PersistRuntime:      true,
 		AllowPrivateForTest: allowPrivate,
 		Transport:           tr,
-	})
+	}
+	results := subscription.FetchSubscriptionsConcurrent(ctx, s.deps.Cache, s.deps.Data, targets, fetchOpts)
+
+	// Dual-UA traffic probe for succeeded subscriptions missing UserInfo
+	for i := range results {
+		r := &results[i]
+		if !r.Success || len(r.UserInfo) > 0 {
+			continue
+		}
+		sub := targetByID[r.ID]
+		if sub == nil || repo.SanitizeCustomUserAgent(sub["customUserAgent"]) != "" {
+			continue
+		}
+		probeOpts := fetchOpts
+		probeOpts.UserAgent = "clash-verge/v2.4.3"
+		probeOpts.Timeout = 8 * time.Second
+		if probe := subscription.FetchSubscription(ctx, sub, probeOpts); probe.Success && len(probe.UserInfo) > 0 {
+			r.UserInfo = probe.UserInfo
+			_ = s.deps.Data.UpdateResourceRuntimeFields(ctx, r.ID, map[string]any{
+				"userInfo": probe.UserInfo,
+			})
+		}
+	}
+
+	thresholdDays := 3
+	if n, ok := repo.ToInt64(settingsMain["notifyThresholdDays"]); ok && n > 0 {
+		thresholdDays = int(n)
+	}
+	thresholdPercent := 90
+	if n, ok := repo.ToInt64(settingsMain["notifyThresholdPercent"]); ok && n > 0 && n <= 100 {
+		thresholdPercent = int(n)
+	}
+
+	type nodeCountDiff struct {
+		Name string
+		Prev int
+		Next int
+		Diff int
+	}
+	var nodeChanges []nodeCountDiff
+	var expiryAlerts []string
+	var trafficAlerts []string
+	var failedDetails []string
 
 	refreshed, failed := 0, 0
 	var itemResults []map[string]any
+	nowMs := time.Now().UnixMilli()
+	const alertCooldownMs = int64(24 * 60 * 60 * 1000)
+
 	for _, r := range results {
 		if r.Success {
 			refreshed++
+			if prev, hasPrev := prevCountByID[r.ID]; hasPrev && prev > 0 {
+				diff := r.RealNodeCount - prev
+				absDiff := diff
+				if absDiff < 0 {
+					absDiff = -absDiff
+				}
+				if absDiff >= 10 || (absDiff*100 >= prev*20) {
+					nodeChanges = append(nodeChanges, nodeCountDiff{
+						Name: r.Name,
+						Prev: prev,
+						Next: r.RealNodeCount,
+						Diff: diff,
+					})
+				}
+			}
+			sub := targetByID[r.ID]
+			if sub != nil && len(r.UserInfo) > 0 {
+				if expSec := r.UserInfo["expire"]; expSec > 0 {
+					remDays := float64(expSec-time.Now().Unix()) / 86400.0
+					if remDays > 0 && remDays <= float64(thresholdDays) {
+						lastNotified, _ := repo.ToInt64(sub["lastNotifiedExpire"])
+						if nowMs-lastNotified >= alertCooldownMs {
+							expiryAlerts = append(expiryAlerts, fmt.Sprintf("%s (剩余 %.1f 天)", r.Name, remDays))
+							_ = s.deps.Data.UpdateResourceRuntimeFields(ctx, r.ID, map[string]any{"lastNotifiedExpire": nowMs})
+						}
+					}
+				}
+				if total := r.UserInfo["total"]; total > 0 {
+					used := r.UserInfo["upload"] + r.UserInfo["download"]
+					pct := int((used * 100) / total)
+					if pct >= thresholdPercent {
+						lastNotified, _ := repo.ToInt64(sub["lastNotifiedTraffic"])
+						if nowMs-lastNotified >= alertCooldownMs {
+							trafficAlerts = append(trafficAlerts, fmt.Sprintf("%s (已用 %d%%)", r.Name, pct))
+							_ = s.deps.Data.UpdateResourceRuntimeFields(ctx, r.ID, map[string]any{"lastNotifiedTraffic": nowMs})
+						}
+					}
+				}
+			}
 		} else {
 			failed++
+			if len(failedDetails) < 5 {
+				name := r.Name
+				if name == "" {
+					name = r.ID
+				}
+				errText := r.Error
+				if len(errText) > 120 {
+					errText = errText[:120] + "..."
+				}
+				failedDetails = append(failedDetails, fmt.Sprintf("• %s: %s", name, errText))
+			}
 		}
 		itemResults = append(itemResults, map[string]any{
 			"id":        r.ID,
@@ -288,12 +399,37 @@ func (s *Scheduler) RunSubscriptions(ctx context.Context, _ bool) (map[string]an
 		s.deps.Logger.Printf("[cron] subscriptions refresh finished with failures: total=%d refreshed=%d failed=%d skipped=%d", len(targets), refreshed, failed, skipped)
 	}
 
+	elapsed := time.Since(syncStart).Round(time.Millisecond)
 	if panelNotifyFn != nil && len(targets) > 0 {
-		htmlMsg := fmt.Sprintf("⏱️ <b>定时订阅同步完成</b>\n成功: <b>%d</b> / 失败: <b>%d</b> / 跳过: <b>%d</b>", refreshed, failed, skipped)
-		plainMsg := fmt.Sprintf("成功: %d / 失败: %d / 跳过: %d", refreshed, failed, skipped)
+		htmlMsg := fmt.Sprintf("⏱️ <b>定时订阅同步完成</b>\n成功: <b>%d</b> / 失败: <b>%d</b> / 跳过: <b>%d</b>\n耗时: <code>%s</code>", refreshed, failed, skipped, elapsed.String())
+		plainMsg := fmt.Sprintf("成功: %d / 失败: %d / 跳过: %d\n耗时: %s", refreshed, failed, skipped, elapsed.String())
+		if len(nodeChanges) > 0 {
+			htmlMsg += fmt.Sprintf("\n📉 节点数显著变动: <b>%d</b> 个订阅", len(nodeChanges))
+			plainMsg += fmt.Sprintf("\n节点数显著变动: %d 个订阅", len(nodeChanges))
+			limit := len(nodeChanges)
+			if limit > 10 {
+				limit = 10
+			}
+			for _, nc := range nodeChanges[:limit] {
+				htmlMsg += fmt.Sprintf("\n  • %s: %d → %d (%+d)", html.EscapeString(nc.Name), nc.Prev, nc.Next, nc.Diff)
+				plainMsg += fmt.Sprintf("\n  • %s: %d -> %d (%+d)", nc.Name, nc.Prev, nc.Next, nc.Diff)
+			}
+		}
+		if len(expiryAlerts) > 0 {
+			htmlMsg += "\n🗓️ <b>临期提醒:</b> " + html.EscapeString(strings.Join(expiryAlerts, "、"))
+			plainMsg += "\n临期提醒: " + strings.Join(expiryAlerts, "、")
+		}
+		if len(trafficAlerts) > 0 {
+			htmlMsg += "\n📈 <b>流量预警:</b> " + html.EscapeString(strings.Join(trafficAlerts, "、"))
+			plainMsg += "\n流量预警: " + strings.Join(trafficAlerts, "、")
+		}
 		if failed > 0 {
 			htmlMsg += fmt.Sprintf("\n⚠️ 有 %d 个订阅刷新失败", failed)
 			plainMsg += fmt.Sprintf("\n有 %d 个订阅刷新失败", failed)
+			for _, fd := range failedDetails {
+				htmlMsg += "\n" + html.EscapeString(fd)
+				plainMsg += "\n" + fd
+			}
 		}
 		_ = panelNotifyFn(ctx, settingsMain, "subscription_sync", "定时订阅同步完成", htmlMsg, plainMsg)
 	}
@@ -306,6 +442,7 @@ func (s *Scheduler) RunSubscriptions(ctx context.Context, _ bool) (map[string]an
 		"failed":       failed,
 		"skipped":      skipped,
 		"tokenRotated": tokenRotated,
+		"durationMs":   elapsed.Milliseconds(),
 		"results":      itemResults,
 		"timestamp":    time.Now().UTC().Format(time.RFC3339),
 	}, nil
@@ -526,6 +663,26 @@ func (s *Scheduler) RunMaintenance(ctx context.Context, force bool) (map[string]
 		return nil, err
 	}
 
+	var orphanDeleted int64
+	if s.deps.Data != nil {
+		validIDs := make(map[string]struct{})
+		if resList, err := s.deps.Data.ListResources(ctx); err == nil {
+			for _, it := range resList {
+				if id, _ := it["id"].(string); id != "" {
+					validIDs[id] = struct{}{}
+				}
+			}
+		}
+		if profList, err := s.deps.Data.ListProfiles(ctx); err == nil {
+			for _, p := range profList {
+				if id, _ := p["id"].(string); id != "" {
+					validIDs[id] = struct{}{}
+				}
+			}
+		}
+		orphanDeleted, _ = s.deps.Cache.DeleteOrphanNodeCaches(ctx, validIDs)
+	}
+
 	var logsPruned int64
 	if s.deps.AccessLogs != nil {
 		logsPruned, err = s.deps.AccessLogs.Prune(ctx, repo.DefaultMaxAccessLogs, repo.DefaultAccessLogMaxAge)
@@ -555,6 +712,7 @@ func (s *Scheduler) RunMaintenance(ctx context.Context, force bool) (map[string]
 		"skipped":           false,
 		"forced":            force,
 		"expiredCachePurge": expiredDeleted,
+		"orphanCachePurge":  orphanDeleted,
 		"accessLogsPruned":  logsPruned,
 		"errorReportsPrune": reportsPruned,
 		"optimized":         true,

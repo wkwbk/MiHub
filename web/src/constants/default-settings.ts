@@ -1,4 +1,4 @@
-import type { AdvancedBaseConfig, CustomVisualRulesConfig, ExternalBackendConfig } from '@/core/types.js';
+import type { AdvancedBaseConfig, CustomVisualRulesConfig } from '@/core/types.js';
 import { DEFAULT_SHARED_SETTINGS } from '@/core/domain/default-settings.js';
 
 export const DEFAULT_SETTINGS = {
@@ -14,9 +14,6 @@ export const DEFAULT_SETTINGS = {
     ...DEFAULT_SHARED_SETTINGS.advancedBaseConfig,
     baseConfig: { ...DEFAULT_SHARED_SETTINGS.advancedBaseConfig.baseConfig },
   } as AdvancedBaseConfig,
-  externalBackend: {
-    ...DEFAULT_SHARED_SETTINGS.externalBackend,
-  } as ExternalBackendConfig,
   defaultPrefixSettings: {
     ...DEFAULT_SHARED_SETTINGS.defaultPrefixSettings,
     subscriptionPrefix: '',
@@ -62,24 +59,12 @@ export const DEFAULT_SETTINGS = {
     iframeHeight: '100vh',
     iframeFullWidth: true,
     iframeAllowFullscreen: true,
-    iframeFillViewport: false,
     iframePaddingY: '0px',
     iframeRadius: '0px',
     iframeShadow: false,
     useDefaultLayout: true,
     allowExternalStylesheets: false,
     allowScripts: false,
-    hideBranding: false,
-    hideHeader: false,
-    hideFooter: false,
-  },
-  // 自定义订阅门户页
-  portalCustomPage: {
-    enabled: false,
-    type: 'html' as const,
-    content: '',
-    css: '',
-    useDefaultLayout: true,
     hideBranding: false,
     hideHeader: false,
     hideFooter: false,

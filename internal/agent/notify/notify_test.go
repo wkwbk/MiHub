@@ -52,12 +52,12 @@ func TestNotifierTelegramWebhookAndCooldown(t *testing.T) {
 		t.Fatalf("unexpected delivery counts/secret: tg=%d wh=%d secret=%q", tgCount.Load(), whCount.Load(), gotSecret)
 	}
 
-	// SendTest bypasses cooldown
-	if err := n.SendTest(ctx, &cfg); err != nil {
-		t.Fatalf("SendTest failed: %v", err)
+	// Empty eventKey in Send bypasses cooldown
+	if err := n.Send(ctx, &cfg, "", "test", "MiHub Agent 测试通知", "bypass cooldown"); err != nil {
+		t.Fatalf("Send bypass-cooldown failed: %v", err)
 	}
 	if tgCount.Load() != 2 || whCount.Load() != 2 {
-		t.Fatalf("expected SendTest to deliver immediately: tg=%d wh=%d", tgCount.Load(), whCount.Load())
+		t.Fatalf("expected Send with empty eventKey to deliver immediately: tg=%d wh=%d", tgCount.Load(), whCount.Load())
 	}
 
 	// Default Notifier (allowPrivateForTest=false) must reject private/loopback webhook targets.
@@ -65,7 +65,7 @@ func TestNotifierTelegramWebhookAndCooldown(t *testing.T) {
 	strictCfg := DefaultConfig()
 	strictCfg.Enabled = true
 	strictCfg.WebhookURL = whSrv.URL
-	if err := strictNotifier.SendTest(ctx, &strictCfg); err == nil {
+	if err := strictNotifier.Send(ctx, &strictCfg, "", "test", "MiHub Agent 测试通知", "ssrf check"); err == nil {
 		t.Fatalf("expected private webhook URL to be blocked by SSRF guard")
 	}
 }

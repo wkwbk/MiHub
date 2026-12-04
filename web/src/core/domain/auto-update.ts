@@ -16,10 +16,3 @@ export function isAutoUpdateEnabled(subscription: SubscriptionLike | null | unde
 export function isAutoUpdatePaused(subscription: SubscriptionLike | null | undefined): boolean {
   return subscription?.autoUpdate === false;
 }
-
-/**
- * 过滤出允许自动刷新的订阅列表。
- */
-export function filterAutoUpdateSubscriptions<T extends SubscriptionLike>(subscriptions: T[]): T[] {
-  return Array.isArray(subscriptions) ? subscriptions.filter((sub) => isAutoUpdateEnabled(sub)) : [];
-}

@@ -534,8 +534,15 @@ func buildSurgeVLESS(ir *core.NodeIR, name, server, port string, auth *core.Node
 				continue
 			}
 			val := fmt.Sprintf("%v", rawVal)
-			if arr, ok := rawVal.([]string); ok && len(arr) > 0 {
-				val = arr[0]
+			switch av := rawVal.(type) {
+			case []string:
+				if len(av) > 0 {
+					val = av[0]
+				}
+			case []any:
+				if len(av) > 0 {
+					val = fmt.Sprintf("%v", av[0])
+				}
 			}
 			if strings.TrimSpace(val) != "" {
 				extraHdrs = append(extraHdrs, k+":"+strings.TrimSpace(val))

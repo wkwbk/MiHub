@@ -266,7 +266,6 @@ export interface ResourceItem {
   plusAsSpace?: boolean;
   notes?: string;
   operators?: OperatorRule[];
-  nodeTransform?: Record<string, unknown> | null;
   disabledNodes?: string[];
   userInfo?: SubscriptionUserInfo;
   detectedName?: string;
@@ -346,8 +345,6 @@ export interface ProfileConfig {
   target?: string;
   prefixSettings?: ProfilePrefixSettings;
   operators?: OperatorRule[];
-  nodeTransform?: Record<string, unknown> | null;
-  nodeTransformPresetId?: string;
   expiresAt?: string | null;
   portalMode?: 'inherit' | 'portal' | 'redirect' | 'raw';
   portalRedirectUrl?: string;
@@ -571,7 +568,6 @@ export interface CustomPageConfig {
   iframeHeight?: string;
   iframeFullWidth?: boolean;
   iframeAllowFullscreen?: boolean;
-  iframeFillViewport?: boolean;
   iframePaddingY?: string;
   iframeRadius?: string;
   iframeShadow?: boolean;
@@ -637,6 +633,8 @@ export interface SettingsConfig {
   enableRelay?: boolean;
   enableAccessLog?: boolean;
   accessLogPersistenceMode?: string;
+  notifyThresholdDays?: number;
+  notifyThresholdPercent?: number;
   mergeExpireStrategy?: 'max' | 'min';
   enableTrafficNode?: boolean;
   enableFlagEmoji?: boolean;
@@ -652,7 +650,6 @@ export interface SettingsConfig {
   defaultMultiSocksStartPort?: number;
   defaultMultiSocksListen?: '127.0.0.1' | '0.0.0.0';
   disguise?: DisguiseConfig;
-  storageType?: string;
   autoUpdateInterval?: number;
   profileUpdateInterval?: number;
   subFetchMinInterval?: number;
@@ -663,7 +660,6 @@ export interface SettingsConfig {
   profileTagOrder?: string[];
   dismissedHealthItems?: string[];
   defaultOperators?: OperatorRule[];
-  nodeTransformPresets?: Array<Record<string, unknown>>;
   regionOverrides?: RegionOverrideRule[];
   announcement?: AnnouncementConfig;
   guestbook?: GuestbookConfig;
@@ -686,7 +682,7 @@ export interface SettingsConfig {
   [key: string]: unknown;
 }
 
-export interface WebdavRemoteFile {
+export interface RemoteBackupFile {
   name: string;
   path: string;
   kind?: 'json' | 'sqlite';
@@ -694,13 +690,8 @@ export interface WebdavRemoteFile {
   lastModified?: string;
 }
 
-export interface R2RemoteFile {
-  name: string;
-  path: string;
-  kind?: 'json' | 'sqlite';
-  size?: number;
-  lastModified?: string;
-}
+export type WebdavRemoteFile = RemoteBackupFile;
+export type R2RemoteFile = RemoteBackupFile;
 
 export interface ParseSubscriptionResponse {
   success: boolean;

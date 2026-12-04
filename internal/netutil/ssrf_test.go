@@ -222,4 +222,52 @@ func TestSafeFetchStrictRedirectBlockingAndCredentialStripping(t *testing.T) {
 	if sameOriginHeaders.Get("Authorization") != "Bearer top-secret" {
 		t.Fatalf("expected Authorization preserved on same-origin HTTPS redirect, got %q", sameOriginHeaders.Get("Authorization"))
 	}
+
+	// 4. Transition/reserved IPv6 prefixes (NAT64, 6to4, Teredo, RFC 9637) must be blocked.
+	for _, rawIP := range []string{
+		"64:ff9b::127.0.0.1",
+		"64:ff9b:1::10.0.0.1",
+		"2002:7f00:0001::1",
+		"2001::1",
+		"fec0::1",
+		"3fff::1",
+		"100::1",
+	} {
+		ip := net.ParseIP(rawIP)
+		if ip == nil || !IsPrivateOrReservedIP(ip) {
+			t.Fatalf("expected %s to be blocked as private/reserved IPv6", rawIP)
+		}
+	}
+
+	// 5. 307 POST redirect preserves request body via GetBody.
+	var redirectedBody string
+	postRedirTr := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/step1" {
+			return &http.Response{
+				StatusCode: http.StatusTemporaryRedirect,
+				Header:     http.Header{"Location": []string{"https://a.example/step2"}},
+				Body:       io.NopCloser(strings.NewReader("")),
+				Request:    r,
+			}, nil
+		}
+		b, _ := io.ReadAll(r.Body)
+		redirectedBody = string(b)
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader("ok")),
+			Request:    r,
+		}, nil
+	})
+	req4, _ := http.NewRequest(http.MethodPost, "https://a.example/step1", strings.NewReader(`{"hello":"world"}`))
+	resp4, err := SafeFetch(context.Background(), req4, FetchOptions{
+		AllowPrivateForTest: false,
+		Transport:           postRedirTr,
+	})
+	if err != nil {
+		t.Fatalf("307 POST redirect failed: %v", err)
+	}
+	resp4.Body.Close()
+	if redirectedBody != `{"hello":"world"}` {
+		t.Fatalf("expected 307 redirect to preserve POST body, got %q", redirectedBody)
+	}
 }

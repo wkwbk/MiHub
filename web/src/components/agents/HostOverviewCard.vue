@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { ArrowRight, Code2, Layers, Route, Sparkles } from '@lucide/vue';
-import { request } from '@/lib/http.js';
+import { useI18n } from '@/i18n/index.js';
+import { saveAgentRoutingProfile, updateAgentWorkerOutbound } from '@/lib/agent-api.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { OUTBOUND_IP_STRATEGY_OPTIONS, formatIPStrategyLabel } from './constants.js';
 import type { InboundSpec, OutboundSpec, RoutingProfileSpec, WorkerInfo } from './types.js';
@@ -25,6 +26,7 @@ const emit = defineEmits<{
 }>();
 
 const busy = ref(false);
+const { t } = useI18n();
 
 const outboundTagOptions = computed(() =>
   props.outbounds.map((ob) => ({
@@ -62,16 +64,17 @@ async function handleDefaultOutboundSelect(tag: string) {
   if (!ob || ob.isDefault) return;
   busy.value = true;
   try {
-    const res = await request<{ success: boolean; outbounds?: OutboundSpec[]; error?: string }>(
-      `/api/agent/workers/${encodeURIComponent(props.worker.id)}/outbounds/${encodeURIComponent(ob.id || ob.tag)}`,
-      { method: 'PUT', body: JSON.stringify({ isDefault: true }) },
+    const res = await updateAgentWorkerOutbound<{ success: boolean; outbounds?: OutboundSpec[]; error?: string }>(
+      props.worker.id,
+      ob.id || ob.tag,
+      { isDefault: true },
     );
     if (res.success && Array.isArray(res.outbounds)) {
       emit('update:outbounds', res.outbounds);
-      emit('flash', `已将主机「${props.worker.name}」默认出口切换为 ${ob.tag}`);
+      emit('flash', t('agents.overview.defaultOutboundChanged', { name: props.worker.name, tag: ob.tag }));
       emit('refresh');
     } else {
-      emit('flash', res.error || '更新默认出口失败', true);
+      emit('flash', res.error || t('agents.overview.updateDefaultOutboundFailed'), true);
     }
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
@@ -87,16 +90,17 @@ async function handleDirectIPStrategySelect(strategy: string) {
   if ((ob.domainStrategy || '') === normalized) return;
   busy.value = true;
   try {
-    const res = await request<{ success: boolean; outbounds?: OutboundSpec[]; error?: string }>(
-      `/api/agent/workers/${encodeURIComponent(props.worker.id)}/outbounds/${encodeURIComponent(ob.id)}`,
-      { method: 'PUT', body: JSON.stringify({ domainStrategy: strategy }) },
+    const res = await updateAgentWorkerOutbound<{ success: boolean; outbounds?: OutboundSpec[]; error?: string }>(
+      props.worker.id,
+      ob.id,
+      { domainStrategy: strategy },
     );
     if (res.success && Array.isArray(res.outbounds)) {
       emit('update:outbounds', res.outbounds);
-      emit('flash', `已更新直连出站 IP 策略（${formatIPStrategyLabel(strategy)}）`);
+      emit('flash', t('agents.overview.ipStrategyUpdated', { strategy: formatIPStrategyLabel(strategy) }));
       emit('refresh');
     } else {
-      emit('flash', res.error || '更新 IP 策略失败', true);
+      emit('flash', res.error || t('agents.overview.updateIpStrategyFailed'), true);
     }
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
@@ -116,26 +120,26 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
     } else {
       current.delete(props.worker.id);
     }
-    const res = await request<{ success: boolean; error?: string }>(
-      `/api/agent/routing-profiles/${encodeURIComponent(rp.id)}`,
-      {
-        method: 'PUT',
-        body: JSON.stringify({
-          name: rp.name,
-          description: rp.description || '',
-          enabled: rp.enabled,
-          priority: rp.priority,
-          applyAllWorkers: false,
-          workerIds: Array.from(current),
-          rules: rp.rules || [],
-        }),
-      },
-    );
+    const res = await saveAgentRoutingProfile<{ success: boolean; error?: string }>(rp.id, {
+      name: rp.name,
+      description: rp.description || '',
+      enabled: rp.enabled,
+      priority: rp.priority,
+      applyAllWorkers: false,
+      workerIds: Array.from(current),
+      rules: rp.rules || [],
+    });
     if (res.success) {
-      emit('flash', `${willMount ? '已挂载' : '已卸载'}路由策略集「${rp.name}」`);
+      emit(
+        'flash',
+        t('agents.overview.profileMountChanged', {
+          action: willMount ? t('agents.overview.profileMounted') : t('agents.overview.profileUnmounted'),
+          name: rp.name,
+        }),
+      );
       emit('refresh');
     } else {
-      emit('flash', res.error || '更新挂载状态失败', true);
+      emit('flash', res.error || t('agents.overview.updateMountFailed'), true);
     }
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
@@ -150,9 +154,9 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
     <!-- Section Header -->
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h3 class="text-sm font-semibold text-fg">主机配置与策略挂载</h3>
+        <h3 class="text-sm font-semibold text-fg">{{ t('agents.overview.title') }}</h3>
         <p class="text-[11px] text-fg-muted mt-0.5">
-          控制 {{ worker.name }} 的默认出口、IP 优先级与已生效的全局出站/路由策略集
+          {{ t('agents.overview.subtitle', { name: worker.name }) }}
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
@@ -162,7 +166,7 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
           @click="emit('preview-config')"
         >
           <Code2 class="h-3.5 w-3.5" />
-          预览 JSON
+          {{ t('agents.overview.previewJson') }}
         </button>
         <button
           type="button"
@@ -170,7 +174,7 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
           @click="emit('deploy-template', worker.id)"
         >
           <Sparkles class="h-3.5 w-3.5" />
-          一键套用入站模板
+          {{ t('agents.overview.deployTemplate') }}
         </button>
         <button
           type="button"
@@ -178,7 +182,7 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
           @click="emit('manage-inbounds', worker.id)"
         >
           <Layers class="h-3.5 w-3.5" />
-          管理入站 ({{ enabledHostInboundsCount }}/{{ hostInbounds.length }})
+          {{ t('agents.overview.manageInbounds', { enabled: enabledHostInboundsCount, total: hostInbounds.length }) }}
           <ArrowRight class="h-3 w-3" />
         </button>
       </div>
@@ -187,7 +191,7 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
     <!-- Default Outbound & IP Strategy -->
     <div class="grid grid-cols-1 md:grid-cols-2 gap-3 rounded-md border border-line bg-inset/40 p-3.5">
       <div class="space-y-1.5">
-        <span class="block text-fg-muted font-medium">主机默认出站</span>
+        <span class="block text-fg-muted font-medium">{{ t('agents.overview.defaultOutbound') }}</span>
         <Select
           :model-value="defaultOutboundTag || undefined"
           :disabled="busy || outboundTagOptions.length === 0"
@@ -204,7 +208,7 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
         </Select>
       </div>
       <div class="space-y-1.5">
-        <span class="block text-fg-muted font-medium">直连 (Freedom) IP 优先级</span>
+        <span class="block text-fg-muted font-medium">{{ t('agents.overview.directIpStrategy') }}</span>
         <Select
           :model-value="directIPStrategy || undefined"
           :disabled="busy || !directFreedomOutbound"
@@ -227,13 +231,13 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
       <!-- Compiled Outbounds Summary -->
       <div class="rounded-md border border-line bg-elevated-card p-3.5 space-y-2.5">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="font-semibold text-fg">当前生效出站 ({{ outbounds.length }})</span>
+          <span class="font-semibold text-fg">{{ t('agents.overview.activeOutbounds', { count: outbounds.length }) }}</span>
           <button
             type="button"
             class="text-[11px] text-fg-muted hover:text-fg hover:underline whitespace-nowrap shrink-0"
             @click="emit('manage-outbounds')"
           >
-            管理全局出站库 →
+            {{ t('agents.overview.manageOutbounds') }}
           </button>
         </div>
         <div class="flex flex-wrap gap-1.5">
@@ -258,19 +262,19 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
         <div class="flex flex-wrap items-center justify-between gap-2">
           <span class="font-semibold text-fg inline-flex items-center gap-1.5">
             <Route class="h-3.5 w-3.5 text-fg-muted" />
-            路由策略集 ({{ mountedProfiles.length }}/{{ routingProfiles.length }} 生效)
+            {{ t('agents.overview.routingProfiles', { mounted: mountedProfiles.length, total: routingProfiles.length }) }}
           </span>
           <button
             type="button"
             class="text-[11px] text-fg-muted hover:text-fg hover:underline whitespace-nowrap shrink-0"
             @click="emit('manage-routing')"
           >
-            管理全局策略集 →
+            {{ t('agents.overview.manageRouting') }}
           </button>
         </div>
 
         <div v-if="routingProfiles.length === 0" class="text-[11px] text-fg-muted">
-          尚未创建路由策略集（当前仅使用默认防私有 IP 兜底规则与中转规则）。
+          {{ t('agents.overview.emptyRouting') }}
         </div>
         <div v-else class="space-y-1.5">
           <div
@@ -280,19 +284,19 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
           >
             <div class="flex items-center gap-2 min-w-0">
               <span class="font-medium text-fg truncate">{{ rp.name }}</span>
-              <span class="font-mono text-[10px] text-fg-muted shrink-0">{{ (rp.rules || []).length }} 规则</span>
+              <span class="font-mono text-[10px] text-fg-muted shrink-0">{{ t('agents.overview.rulesCount', { count: (rp.rules || []).length }) }}</span>
               <span
                 v-if="!rp.enabled"
                 class="px-1.5 py-0.5 rounded border border-line bg-hover text-[10px] text-fg-muted"
               >
-                全局停用
+                {{ t('agents.overview.globallyDisabled') }}
               </span>
             </div>
             <span
               v-if="rp.applyAllWorkers"
               class="px-2 py-0.5 rounded border border-status-success-border bg-status-success-bg text-status-success text-[10px] shrink-0"
             >
-              全网自动生效
+              {{ t('agents.overview.applyAllWorkers') }}
             </span>
             <button
               v-else
@@ -306,7 +310,7 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
               "
               @click="toggleProfileMount(rp)"
             >
-              {{ (rp.workerIds || []).includes(worker.id) ? '已挂载 · 点击卸下' : '未挂载 · 点击挂载' }}
+              {{ (rp.workerIds || []).includes(worker.id) ? t('agents.overview.mountedClickUnmount') : t('agents.overview.unmountedClickMount') }}
             </button>
           </div>
         </div>

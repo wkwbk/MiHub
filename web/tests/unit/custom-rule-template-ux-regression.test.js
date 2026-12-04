@@ -19,12 +19,6 @@ vi.mock('@/stores/useSettingsStore.js', () => ({
   }),
 }));
 
-vi.mock('@/stores/useEditorStore.js', () => ({
-  useEditorStore: () => ({
-    setLoading: vi.fn(),
-  }),
-}));
-
 function mountWithStore(component, options = {}) {
   const pinia = createPinia();
   setActivePinia(pinia);

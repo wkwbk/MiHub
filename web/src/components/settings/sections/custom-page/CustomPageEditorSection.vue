@@ -341,12 +341,12 @@ const {
               :announcement="settings.announcement"
               :content="pageModel.content"
               :css="pageModel.css"
-              :hero-title2="settings.hero?.title2"
+              :hero-title2="settings.heroTitle2"
               :hide-branding="Boolean(pageModel.hideBranding)"
               :hide-footer="Boolean(pageModel.hideFooter)"
               :hide-header="Boolean(pageModel.hideHeader)"
-              :site-description="settings.hero?.description"
-              :site-title="settings.hero?.title1"
+              :site-description="settings.heroDescription"
+              :site-title="settings.heroTitle1"
               :use-default-layout="pageModel.useDefaultLayout !== false"
             />
           </div>
@@ -665,12 +665,12 @@ const {
               :announcement="settings.announcement"
               :content="pageModel.content"
               :css="pageModel.css"
-              :hero-title2="settings.hero?.title2"
+              :hero-title2="settings.heroTitle2"
               :hide-branding="Boolean(pageModel.hideBranding)"
               :hide-footer="Boolean(pageModel.hideFooter)"
               :hide-header="Boolean(pageModel.hideHeader)"
-              :site-description="settings.hero?.description"
-              :site-title="settings.hero?.title1"
+              :site-description="settings.heroDescription"
+              :site-title="settings.heroTitle1"
               :use-default-layout="pageModel.useDefaultLayout !== false"
               fullscreen
             />

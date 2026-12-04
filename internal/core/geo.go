@@ -779,8 +779,15 @@ func ParseNodeInfo(nodeURL string) ParsedNodeInfo {
 				paramStart = q + 1
 			}
 			if paramStart != -1 {
-				qp := ParseQueryString(dec[paramStart:])
-				if rem := qp.GetOr("remarks"); rem != "" {
+				rawQS := dec[paramStart:]
+				rem := ""
+				if m := regexp.MustCompile(`(?:^|&)remarks=([^&]*)`).FindStringSubmatch(rawQS); len(m) > 1 {
+					rem = m[1]
+				} else {
+					qp := ParseQueryString(rawQS)
+					rem = qp.GetOr("remarks")
+				}
+				if rem != "" {
 					if rDec := Base64DecodeString(rem); strings.TrimSpace(rDec) != "" {
 						nodeName = strings.TrimSpace(rDec)
 					}

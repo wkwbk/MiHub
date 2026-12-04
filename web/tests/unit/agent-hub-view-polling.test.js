@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
+import { createI18n } from '@/i18n/index.js';
 import AgentHubView from '@/views/AgentHubView.vue';
 
 const requestMock = vi.hoisted(() => vi.fn());
@@ -84,6 +85,7 @@ function defaultRequestRouter(url) {
 function mountAgentHub() {
   return mount(AgentHubView, {
     global: {
+      plugins: [createI18n({ initialLocale: 'zh-CN' })],
       stubs: {
         TooltipProvider: PassThroughStub,
         Tooltip: PassThroughStub,

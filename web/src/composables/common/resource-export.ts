@@ -1,5 +1,6 @@
 import { getProfileShareIdentifier } from '@/core/domain/profile-link.js';
 import type { StoreResourceItem, StoreProfileConfig } from '@/queries/useAppDataQueries.js';
+import { computeUtf8ByteSize, truncateExportPreview } from '@/composables/common/export-utils.js';
 import { getItemTags } from '@/utils/tags.js';
 
 export type ResourceExportKind = 'subscription' | 'profile';
@@ -19,13 +20,29 @@ export interface ResourceExportResult {
 
 const PREVIEW_MAX_CHARS = 12000;
 
-function computeByteSize(content: string): number {
-  if (!content) return 0;
-  try {
-    return new TextEncoder().encode(content).byteLength;
-  } catch {
-    return content.length;
-  }
+function finalizeResourceExportResult(params: {
+  format: ResourceExportFormat;
+  content: string;
+  exportedCount: number;
+  skippedCount: number;
+  mimeType: string;
+  extension: string;
+}): ResourceExportResult {
+  const { previewContent, isTruncated } = truncateExportPreview(params.content, {
+    maxChars: PREVIEW_MAX_CHARS,
+    ellipsis: '\n...',
+  });
+  return {
+    format: params.format,
+    content: params.content,
+    previewContent,
+    isTruncated,
+    exportedCount: params.exportedCount,
+    skippedCount: params.skippedCount,
+    byteSize: computeUtf8ByteSize(params.content),
+    mimeType: params.mimeType,
+    extension: params.extension,
+  };
 }
 
 function escapeCsvField(value: unknown): string {
@@ -36,7 +53,7 @@ function escapeCsvField(value: unknown): string {
   return str;
 }
 
-export function buildProfileShareUrl(profile: StoreProfileConfig, options: { origin?: string; profileToken?: string } = {}): string {
+function buildProfileShareUrl(profile: StoreProfileConfig, options: { origin?: string; profileToken?: string } = {}): string {
   const origin = (options.origin || (typeof window !== 'undefined' ? window.location.origin : '')).replace(/\/+$/, '');
   const token = String(options.profileToken || '').trim().replace(/^\/+|\/+$/g, '') || 'sub';
   const idToUse = getProfileShareIdentifier(profile);
@@ -126,18 +143,14 @@ export function buildSubscriptionsExportPayload(
     content = JSON.stringify(cleanItems, null, 2);
   }
 
-  const isTruncated = content.length > PREVIEW_MAX_CHARS;
-  return {
+  return finalizeResourceExportResult({
     format,
     content,
-    previewContent: isTruncated ? `${content.slice(0, PREVIEW_MAX_CHARS)}\n...` : content,
-    isTruncated,
     exportedCount,
     skippedCount,
-    byteSize: computeByteSize(content),
     mimeType,
     extension,
-  };
+  });
 }
 
 export function buildProfilesExportPayload(
@@ -229,18 +242,14 @@ export function buildProfilesExportPayload(
     content = JSON.stringify(cleanItems, null, 2);
   }
 
-  const isTruncated = content.length > PREVIEW_MAX_CHARS;
-  return {
+  return finalizeResourceExportResult({
     format,
     content,
-    previewContent: isTruncated ? `${content.slice(0, PREVIEW_MAX_CHARS)}\n...` : content,
-    isTruncated,
     exportedCount,
     skippedCount,
-    byteSize: computeByteSize(content),
     mimeType,
     extension,
-  };
+  });
 }
 
 export function buildResourceExportFilename(

@@ -136,8 +136,7 @@ function normalizeSettingsObject(source: Partial<AppSettingsConfig> = {}): AppSe
 }
 
 /**
- * 设置页面的核心逻辑 composable
- * 用于 SettingsView.vue 和 SettingsPanel.vue 的代码复用
+ * 设置页面的核心逻辑 composable，供 SettingsView.vue 使用
  */
 export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
   const { showToast } = useToastStore();
@@ -176,8 +175,6 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
       pageType: incomingDisguise?.pageType === 'redirect' ? 'redirect' : 'default',
       redirectUrl: typeof incomingDisguise?.redirectUrl === 'string' ? incomingDisguise.redirectUrl : '',
     };
-
-    settings.value.storageType = 'sqlite';
 
     // 应用默认显示语言设置
     if (settings.value.defaultLocale) {
@@ -267,13 +264,12 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
 
     isSaving.value = true;
     try {
-      settings.value.storageType = 'sqlite';
-      settings.value.externalApi = normalizeExternalApiConfig(settings.value.externalApi);
+      const normalizedExtApi = normalizeExternalApiConfig(settings.value.externalApi);
+      settings.value.externalApi = normalizedExtApi;
 
       const {
         prefixConfig: _omitPrefixConfig,
         prependSubName: _omitPrependSubName,
-        nodeTransform: _omitNodeTransform,
         publicLinks: _omitPublicLinks,
         publicCores: _omitPublicCores,
         ...restSettings
@@ -281,7 +277,10 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
 
       const settingsToSave: Partial<AppSettingsConfig> = {
         ...restSettings,
-        externalApi: normalizeExternalApiConfig(settings.value.externalApi),
+        externalApi: {
+          ...normalizedExtApi,
+          tokens: normalizedExtApi.tokens.filter((item) => Boolean(item.token || item.hasToken)),
+        },
         notifications: normalizeNotificationsConfig(settings.value.notifications),
         telegramPushConfig: normalizeTelegramPushConfig(settings.value.telegramPushConfig),
         disguise: disguiseConfig.value,

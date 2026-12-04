@@ -201,9 +201,18 @@ func (rt *Router) handleLogin(w http.ResponseWriter, r *http.Request) {
 		}
 
 		recoveryMatched := false
-		remainingHashes := twoFactor.RecoveryCodeHashes
 		if !totpOK && !replayedTotp {
-			recoveryMatched, remainingHashes = auth.VerifyAndConsumeRecoveryCode(twoFactor.RecoveryCodeHashes, totpCode)
+			_ = rt.settings.UpdateMapAtomic(r.Context(), repo.SettingsKeyMain, func(cur map[string]any) (bool, error) {
+				tf := auth.ExtractTwoFactorConfig(cur)
+				matched, remaining := auth.VerifyAndConsumeRecoveryCode(tf.RecoveryCodeHashes, totpCode)
+				if !matched {
+					return false, nil
+				}
+				recoveryMatched = true
+				tf.RecoveryCodeHashes = remaining
+				cur["twoFactor"] = tf
+				return true, nil
+			})
 		}
 		if !totpOK && !recoveryMatched {
 			rt.auth.RecordLoginFailure(r.Context(), r, now)
@@ -246,12 +255,6 @@ func (rt *Router) handleLogin(w http.ResponseWriter, r *http.Request) {
 		if preAuthKeySuffix != "" && rt.cache != nil {
 			exp := now.Add(auth.PreAuthTTL).UnixMilli()
 			_ = rt.cache.PutJSON(r.Context(), "auth_preauth_used:"+preAuthKeySuffix, map[string]any{"used": true}, &exp)
-		}
-
-		if recoveryMatched {
-			twoFactor.RecoveryCodeHashes = remainingHashes
-			settingsMain["twoFactor"] = twoFactor
-			_ = rt.settings.PutJSON(r.Context(), repo.SettingsKeyMain, settingsMain)
 		}
 	}
 
@@ -453,6 +456,10 @@ func (rt *Router) handleTwoFactorEnable(w http.ResponseWriter, r *http.Request) 
 	}
 	body, err := readJSONWithLimit(w, r, maxAuthBodyBytes)
 	if err != nil {
+		if _, ok := err.(bodyTooLargeError); ok {
+			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": err.Error()})
+			return
+		}
 		writeError(w, http.StatusBadRequest, "请求格式无效")
 		return
 	}
@@ -515,8 +522,22 @@ func (rt *Router) handleTwoFactorDisable(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 		return
 	}
+	now := time.Now()
+	if locked, retryAfter := rt.auth.CheckLoginRateLimit(r.Context(), r, now); locked {
+		w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{
+			"error":             "尝试过于频繁，请稍后再试",
+			"code":              "LOGIN_RATE_LIMITED",
+			"retryAfterSeconds": retryAfter,
+		})
+		return
+	}
 	body, err := readJSONWithLimit(w, r, maxAuthBodyBytes)
 	if err != nil {
+		if _, ok := err.(bodyTooLargeError); ok {
+			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": err.Error()})
+			return
+		}
 		writeError(w, http.StatusBadRequest, "请求格式无效")
 		return
 	}
@@ -543,6 +564,7 @@ func (rt *Router) handleTwoFactorDisable(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if !matched {
+		rt.auth.RecordLoginFailure(r.Context(), r, now)
 		writeError(w, http.StatusUnauthorized, "管理员密码错误")
 		return
 	}
@@ -563,15 +585,37 @@ func (rt *Router) handleTwoFactorDisable(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	totpOK := auth.VerifyTotpCode(current.Secret, code)
+	totpOK, matchedStep := auth.VerifyTotpCodeWithStepAt(current.Secret, code, now.UnixMilli(), auth.DefaultTotpWindow, auth.DefaultTotpStepSec, auth.DefaultTotpDigits)
+	replayedTotp := false
+	if totpOK && rt.cache != nil {
+		stepKey := totpLastStepCacheKey(current.Secret)
+		err := rt.cache.UpdateJSONAtomic(r.Context(), stepKey, func(raw []byte, found bool) (any, *int64, bool, error) {
+			if found && len(raw) > 0 {
+				var rec struct {
+					Step int64 `json:"step"`
+				}
+				if json.Unmarshal(raw, &rec) == nil && matchedStep <= rec.Step {
+					replayedTotp = true
+					return nil, nil, false, nil
+				}
+			}
+			exp := now.Add(3 * time.Minute).UnixMilli()
+			return map[string]any{"step": matchedStep}, &exp, true, nil
+		})
+		if err == nil && replayedTotp {
+			totpOK = false
+		}
+	}
 	recoveryOK := false
-	if !totpOK {
+	if !totpOK && !replayedTotp {
 		recoveryOK, _ = auth.VerifyAndConsumeRecoveryCode(current.RecoveryCodeHashes, code)
 	}
 	if !totpOK && !recoveryOK {
+		rt.auth.RecordLoginFailure(r.Context(), r, now)
 		writeError(w, http.StatusBadRequest, "两步验证码或恢复码无效")
 		return
 	}
+	rt.auth.ClearLoginRateLimit(r.Context(), r)
 
 	settingsMain["twoFactor"] = auth.TwoFactorStoredConfig{
 		Enabled:            false,

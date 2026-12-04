@@ -68,8 +68,6 @@ export interface EditableProfile {
     [key: string]: unknown;
   };
   operators?: StoreProfileConfig['operators'];
-  nodeTransform?: StoreProfileConfig['nodeTransform'];
-  nodeTransformPresetId?: string;
   expiresAt?: string | null;
   fetchMinInterval?: string | number;
   fetchLimitMode?: '' | 'cache' | 'strict';

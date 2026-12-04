@@ -2,7 +2,6 @@ package api
 
 import (
 	"fmt"
-	"math"
 	"net/http"
 	"strings"
 
@@ -24,7 +23,6 @@ type resourceConfig struct {
 	invalidURLMsg  string
 	editableFields []string
 	runtimeFields  []string
-	urlChangeReset []string
 }
 
 var (
@@ -37,11 +35,10 @@ var (
 			"name", "url", "enabled", "autoUpdate", "exclude", "include",
 			"customUserAgent", "customHeaders", "fetchProxy", "plusAsSpace",
 			"tags", "notes", "remarks", "remark", "note", "description", "website",
-			"operators", "nodeTransform", "disabledNodes", "enableNodeCache",
+			"operators", "disabledNodes", "enableNodeCache",
 			"excludeTraffic", "colorTag", "customId", "sortIndex",
 		},
-		runtimeFields:  []string{"nodeCount", "lastGoodNodeCount", "userInfo", "detectedName", "lastError", "lastUpdate"},
-		urlChangeReset: []string{"nodeCount", "userInfo", "lastError", "lastUpdate"},
+		runtimeFields: []string{"nodeCount", "lastGoodNodeCount", "userInfo", "detectedName", "lastError", "lastUpdate"},
 	}
 	nodeCfg = resourceConfig{
 		kind:          kindNode,
@@ -52,19 +49,20 @@ var (
 			"name", "url", "enabled", "tags", "notes", "remarks", "remark", "note",
 			"colorTag", "protocol", "source", "sortIndex",
 		},
-		runtimeFields:  []string{"latency", "status", "latencyMode", "lastTestedAt"},
-		urlChangeReset: nil,
+		runtimeFields: []string{"latency", "status", "latencyMode", "lastTestedAt"},
 	}
 	profileEditableFields = []string{
 		"name", "description", "desc", "remark", "customId", "linkId", "shortLink",
 		"enabled", "isPublic", "subscriptions", "manualNodes", "subProfiles",
 		"tags", "transformMode", "smartPreset", "customVisualRules", "templateConfig",
 		"externalBackend", "enableUdp", "skipCertVerify", "enableRelay", "target",
-		"prefixSettings", "operators", "nodeTransform", "nodeTransformPresetId",
+		"prefixSettings", "operators",
 		"expiresAt", "fetchMinInterval", "fetchLimitMode", "portalMode",
-		"portalRedirectUrl", "portalNotice", "multiSocksEnabled", "multiSocksLite",
+		"portalRedirectUrl", "portalNotice", "multiSocks", "multiSocksEnabled", "multiSocksLite",
 		"multiSocksStartPort", "multiSocksListen", "multiSocksUsername",
-		"multiSocksPassword", "multiSocksMaxPorts", "sortIndex",
+		"multiSocksPassword", "multiSocksMaxPorts", "interval", "profileUpdateInterval",
+		"regionOverrides", "preferMrsRules", "exclude", "include",
+		"dnsMode", "customDnsOverride", "sortIndex",
 	}
 )
 
@@ -153,96 +151,6 @@ func validateKindURL(cfg resourceConfig, rawURL string) bool {
 	return repo.IsValidRemoteSubscriptionURL(rawURL)
 }
 
-func (rt *Router) listPeersByKind(r *http.Request, cfg resourceConfig) ([]map[string]any, error) {
-	if cfg.kind == kindNode {
-		return rt.data.ListRemoteManualNodes(r.Context())
-	}
-	return rt.data.ListRemoteSubscriptions(r.Context())
-}
-
-func buildNewResourceItem(cfg resourceConfig, raw map[string]any, sortIdx int, now string) (map[string]any, error) {
-	rawURL := trimmedStr(raw, "url")
-	if !validateKindURL(cfg, rawURL) {
-		return nil, fmt.Errorf("%s", cfg.invalidURLMsg)
-	}
-	item := make(map[string]any)
-	for _, field := range cfg.editableFields {
-		if val, exists := raw[field]; exists {
-			item[field] = val
-		}
-	}
-	id := trimmedStr(raw, "id")
-	if id == "" {
-		id = randomUUID()
-	}
-	item["id"] = id
-	item["url"] = rawURL
-	if rawName := trimmedStr(raw, "name"); rawName != "" {
-		item["name"] = rawName
-	} else {
-		item["name"] = strVal(raw, "name")
-	}
-	enabled := true
-	if b, ok := raw["enabled"].(bool); ok {
-		enabled = b
-	}
-	item["enabled"] = enabled
-	item["tags"] = repo.NormalizeTagArray(raw["tags"])
-	item["configVersion"] = int64(1)
-	item["createdAt"] = now
-	item["updatedAt"] = now
-
-	if si, ok := repo.ToFloat64(raw["sortIndex"]); ok && !math.IsNaN(si) && !math.IsInf(si, 0) {
-		item["sortIndex"] = si
-	} else {
-		item["sortIndex"] = sortIdx
-	}
-
-	if cfg.kind == kindSubscription {
-		autoUpdate := true
-		if b, ok := raw["autoUpdate"].(bool); ok {
-			autoUpdate = b
-		}
-		item["autoUpdate"] = autoUpdate
-		if ua, has := raw["customUserAgent"]; has {
-			item["customUserAgent"] = repo.SanitizeCustomUserAgent(ua)
-		}
-		if hdrs, has := raw["customHeaders"]; has {
-			item["customHeaders"] = repo.SanitizeCustomHeaders(hdrs)
-		}
-	} else {
-		lower := strings.ToLower(rawURL)
-		if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
-			item["isManualNode"] = true
-		}
-	}
-
-	for _, rf := range cfg.runtimeFields {
-		delete(item, rf)
-	}
-	return item, nil
-}
-
-func minPeerSortIndex(peers []map[string]any) int {
-	if len(peers) == 0 {
-		return 0
-	}
-	first := true
-	minVal := 0
-	for _, p := range peers {
-		f, ok := repo.ToFloat64(p["sortIndex"])
-		val := int(f)
-		if !ok {
-			val = 0
-		}
-		if first || val < minVal {
-			minVal = val
-			first = false
-		}
-	}
-	return minVal
-}
-
 func parseExpectedConfigVersion(body map[string]any) (hasExpected bool, expected int64, force bool, valid bool) {
 	if f, ok := body["force"].(bool); ok && f {
 		force = true
@@ -272,25 +180,11 @@ func (rt *Router) handleResourceCreate(w http.ResponseWriter, r *http.Request, c
 		writeBodyReadFail(w, err, "请求数据格式错误")
 		return
 	}
-	peers, err := rt.listPeersByKind(r, cfg)
-	if err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
+	item, svcErr := rt.createResource(r.Context(), cfg, body, adminResourceOpts(cfg))
+	if svcErr != nil {
+		rt.writeAdminServiceError(w, svcErr)
 		return
 	}
-	sortIdx := 0
-	if len(peers) > 0 {
-		sortIdx = minPeerSortIndex(peers) - 1
-	}
-	item, err := buildNewResourceItem(cfg, body, sortIdx, nowISO())
-	if err != nil {
-		writeFailMessage(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	if err := rt.data.PutResource(r.Context(), item); err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
-		return
-	}
-	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"success": true,
 		"data":    item,
@@ -303,107 +197,10 @@ func (rt *Router) handleResourcePatch(w http.ResponseWriter, r *http.Request, cf
 		writeBodyReadFail(w, err, "请求数据格式错误")
 		return
 	}
-	current, _, err := rt.data.GetResourceByID(r.Context(), id)
-	if err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
+	saved, svcErr := rt.patchResource(r.Context(), cfg, id, body, adminResourceOpts(cfg))
+	if svcErr != nil {
+		rt.writeAdminServiceError(w, svcErr)
 		return
-	}
-	if current == nil || !matchesResourceKind(cfg, current) {
-		writeFailMessage(w, http.StatusNotFound, cfg.notFoundMsg)
-		return
-	}
-
-	hasExpected, expectedVer, force, verValid := parseExpectedConfigVersion(body)
-	if !verValid {
-		writeFailMessage(w, http.StatusBadRequest, "configVersion 格式无效")
-		return
-	}
-
-	next := cloneMap(current)
-	for _, field := range cfg.editableFields {
-		if val, exists := body[field]; exists {
-			next[field] = val
-		}
-	}
-	if rawURL := trimmedStr(next, "url"); !validateKindURL(cfg, rawURL) {
-		writeFailMessage(w, http.StatusBadRequest, cfg.invalidURLMsg)
-		return
-	} else {
-		next["url"] = rawURL
-	}
-	if _, hasTags := body["tags"]; hasTags {
-		next["tags"] = repo.NormalizeTagArray(body["tags"])
-	}
-	if cfg.kind == kindSubscription {
-		if ua, has := body["customUserAgent"]; has {
-			next["customUserAgent"] = repo.SanitizeCustomUserAgent(ua)
-		}
-		if hdrs, has := body["customHeaders"]; has {
-			next["customHeaders"] = repo.SanitizeCustomHeaders(hdrs)
-		}
-	} else {
-		lower := strings.ToLower(strVal(next, "url"))
-		if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
-			next["isManualNode"] = true
-		}
-	}
-
-	urlChanged := trimmedStr(current, "url") != trimmedStr(next, "url")
-	if urlChanged {
-		if cfg.kind == kindSubscription {
-			next["nodeCount"] = 0
-			next["userInfo"] = nil
-			next["lastError"] = nil
-			next["lastUpdate"] = nil
-			delete(next, "lastGoodNodeCount")
-			delete(next, "detectedName")
-		} else {
-			for _, rf := range cfg.runtimeFields {
-				delete(next, rf)
-			}
-		}
-	}
-	next["id"] = trimmedStr(current, "id")
-	next["updatedAt"] = nowISO()
-
-	var saved map[string]any
-	if hasExpected && !force {
-		updated, latest, err := rt.data.CompareAndSwapResource(r.Context(), id, expectedVer, next)
-		if err != nil {
-			rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
-			return
-		}
-		if !updated {
-			if latest == nil {
-				writeFailMessage(w, http.StatusNotFound, cfg.notFoundMsg)
-				return
-			}
-			writeJSON(w, http.StatusConflict, map[string]any{
-				"success": false,
-				"code":    "VERSION_CONFLICT",
-				"message": "该记录已在其他终端或标签页更新，请选择加载最新内容或强制覆盖保存",
-				"current": latest,
-			})
-			return
-		}
-		saved = latest
-	} else {
-		next["configVersion"] = repo.NormalizeConfigVersion(current["configVersion"]) + 1
-		if err := rt.data.PutResource(r.Context(), next); err != nil {
-			rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
-			return
-		}
-		saved = next
-	}
-
-	if cfg.kind == kindSubscription && urlChanged {
-		invalidateNodeCaches(r.Context(), rt.cache, rt.data, id)
-	} else {
-		invalidateNodeCaches(r.Context(), rt.cache, rt.data)
-	}
-
-	if cfg.kind == kindSubscription {
-		saved = attachProtectiveCacheMeta(r.Context(), rt.cache, []map[string]any{saved})[0]
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
@@ -412,30 +209,11 @@ func (rt *Router) handleResourcePatch(w http.ResponseWriter, r *http.Request, cf
 }
 
 func (rt *Router) handleResourceDelete(w http.ResponseWriter, r *http.Request, cfg resourceConfig, id string) {
-	current, _, err := rt.data.GetResourceByID(r.Context(), id)
-	if err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
+	updatedProfiles, svcErr := rt.deleteResource(r.Context(), cfg, id, adminResourceOpts(cfg))
+	if svcErr != nil {
+		rt.writeAdminServiceError(w, svcErr)
 		return
 	}
-	if current == nil || !matchesResourceKind(cfg, current) {
-		writeFailMessage(w, http.StatusNotFound, cfg.notFoundMsg)
-		return
-	}
-	if err := rt.data.DeleteResourcesByIDs(r.Context(), []string{id}); err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
-		return
-	}
-	var updatedProfiles []map[string]any
-	if cfg.kind == kindSubscription {
-		updatedProfiles, err = rt.data.PruneSubscriptionRefsFromProfiles(r.Context(), []string{id})
-	} else {
-		updatedProfiles, err = rt.data.PruneManualNodeRefsFromProfiles(r.Context(), []string{id})
-	}
-	if err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
-		return
-	}
-	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
 		"data": map[string]any{
@@ -453,10 +231,10 @@ func (rt *Router) handleResourceBatch(w http.ResponseWriter, r *http.Request, cf
 	}
 	if rawItems, hasItems := body["items"].([]any); hasItems {
 		if len(rawItems) == 0 {
-			writeJSON(w, http.StatusCreated, map[string]any{"success": true, "data": []any{}})
+			writeFailMessage(w, http.StatusBadRequest, "批量导入列表不能为空")
 			return
 		}
-		peers, err := rt.listPeersByKind(r, cfg)
+		peers, err := rt.listPeersByKind(r.Context(), cfg)
 		if err != nil {
 			rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
 			return
@@ -466,6 +244,7 @@ func (rt *Router) handleResourceBatch(w http.ResponseWriter, r *http.Request, cf
 			baseSort = minPeerSortIndex(peers) - len(rawItems)
 		}
 		now := nowISO()
+		opts := adminResourceOpts(cfg)
 		created := make([]map[string]any, 0, len(rawItems))
 		for i, rawEl := range rawItems {
 			rawMap, ok := rawEl.(map[string]any)
@@ -473,9 +252,9 @@ func (rt *Router) handleResourceBatch(w http.ResponseWriter, r *http.Request, cf
 				writeFailMessage(w, http.StatusBadRequest, cfg.invalidURLMsg)
 				return
 			}
-			item, err := buildNewResourceItem(cfg, rawMap, baseSort+i, now)
-			if err != nil {
-				writeFailMessage(w, http.StatusBadRequest, err.Error())
+			item, svcErr := buildNewResourceItemWithOpts(cfg, rawMap, baseSort+i, now, opts)
+			if svcErr != nil {
+				rt.writeAdminServiceError(w, svcErr)
 				return
 			}
 			created = append(created, item)
@@ -492,38 +271,22 @@ func (rt *Router) handleResourceBatch(w http.ResponseWriter, r *http.Request, cf
 		return
 	}
 
-	action := trimmedStr(body, "action")
+	action := strings.ToLower(trimmedStr(body, "action"))
 	switch action {
 	case "enable", "disable":
 		enableVal := action == "enable"
 		targetAll, _ := body["all"].(bool)
 		idSet := toStringSet(body["ids"])
-		peers, err := rt.listPeersByKind(r, cfg)
+		if !targetAll && len(idSet) == 0 {
+			writeFailMessage(w, http.StatusBadRequest, "请指定要操作的 ID 列表或传入 all: true")
+			return
+		}
+		peers, err := rt.listPeersByKind(r.Context(), cfg)
 		if err != nil {
 			rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
 			return
 		}
-		now := nowISO()
-		changed := make([]map[string]any, 0)
-		for _, p := range peers {
-			pid := trimmedStr(p, "id")
-			if !targetAll {
-				if _, ok := idSet[pid]; !ok {
-					continue
-				}
-			}
-			currEnabled := true
-			if b, ok := p["enabled"].(bool); ok {
-				currEnabled = b
-			}
-			if currEnabled == enableVal {
-				continue
-			}
-			p["enabled"] = enableVal
-			p["configVersion"] = repo.NormalizeConfigVersion(p["configVersion"]) + 1
-			p["updatedAt"] = now
-			changed = append(changed, p)
-		}
+		changed := toggleEnabledItems(peers, targetAll, idSet, enableVal, nowISO())
 		if err := rt.data.PutManyResources(r.Context(), changed); err != nil {
 			rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
 			return
@@ -550,22 +313,21 @@ func (rt *Router) handleResourceBatch(w http.ResponseWriter, r *http.Request, cf
 }
 
 func (rt *Router) handleResourceBatchDelete(w http.ResponseWriter, r *http.Request, cfg resourceConfig, preParsed map[string]any) {
-	body := preParsed
-	if body == nil {
-		var err error
-		body, err = readJSONWithLimit(w, r, maxNormalBodyBytes)
-		if err != nil {
-			writeBodyReadFail(w, err, "请求数据格式错误")
-			return
-		}
+	body, ok := parseOrReuseJSONBody(w, r, preParsed, maxNormalBodyBytes)
+	if !ok {
+		return
 	}
-	peers, err := rt.listPeersByKind(r, cfg)
+	peers, err := rt.listPeersByKind(r.Context(), cfg)
 	if err != nil {
 		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
 		return
 	}
 	targetAll, _ := body["all"].(bool)
 	idSet := toStringSet(body["ids"])
+	if !targetAll && len(idSet) == 0 {
+		writeFailMessage(w, http.StatusBadRequest, "请指定要删除的 ID 列表或传入 all: true")
+		return
+	}
 	deletedIDs := make([]string, 0)
 	for _, p := range peers {
 		pid := trimmedStr(p, "id")
@@ -600,39 +362,21 @@ func (rt *Router) handleResourceBatchDelete(w http.ResponseWriter, r *http.Reque
 }
 
 func (rt *Router) handleResourceBatchTags(w http.ResponseWriter, r *http.Request, cfg resourceConfig, preParsed map[string]any) {
-	body := preParsed
-	if body == nil {
-		var err error
-		body, err = readJSONWithLimit(w, r, maxLargeBodyBytes)
-		if err != nil {
-			writeBodyReadFail(w, err, "请求数据格式错误")
-			return
-		}
+	body, ok := parseOrReuseJSONBody(w, r, preParsed, maxLargeBodyBytes)
+	if !ok {
+		return
 	}
-	updatesRaw, _ := body["updates"].([]any)
-	peers, err := rt.listPeersByKind(r, cfg)
+	updatesRaw, ok := body["updates"].([]any)
+	if !ok {
+		writeFailMessage(w, http.StatusBadRequest, "updates 必须为数组")
+		return
+	}
+	peers, err := rt.listPeersByKind(r.Context(), cfg)
 	if err != nil {
 		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
 		return
 	}
-	byID := indexByID(peers)
-	now := nowISO()
-	updated := make([]map[string]any, 0)
-	for _, uRaw := range updatesRaw {
-		u, ok := uRaw.(map[string]any)
-		if !ok {
-			continue
-		}
-		id := trimmedStr(u, "id")
-		item := byID[id]
-		if item == nil {
-			continue
-		}
-		item["tags"] = repo.NormalizeTagArray(u["tags"])
-		item["configVersion"] = repo.NormalizeConfigVersion(item["configVersion"]) + 1
-		item["updatedAt"] = now
-		updated = append(updated, item)
-	}
+	updated := applyBatchTagUpdates(peers, updatesRaw, nowISO())
 	if err := rt.data.PutManyResources(r.Context(), updated); err != nil {
 		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
 		return
@@ -648,17 +392,16 @@ func (rt *Router) handleResourceBatchTags(w http.ResponseWriter, r *http.Request
 }
 
 func (rt *Router) handleResourceBatchRename(w http.ResponseWriter, r *http.Request, cfg resourceConfig, preParsed map[string]any) {
-	body := preParsed
-	if body == nil {
-		var err error
-		body, err = readJSONWithLimit(w, r, maxLargeBodyBytes)
-		if err != nil {
-			writeBodyReadFail(w, err, "请求数据格式错误")
-			return
-		}
+	body, ok := parseOrReuseJSONBody(w, r, preParsed, maxLargeBodyBytes)
+	if !ok {
+		return
 	}
-	updatesRaw, _ := body["updates"].([]any)
-	peers, err := rt.listPeersByKind(r, cfg)
+	updatesRaw, ok := body["updates"].([]any)
+	if !ok {
+		writeFailMessage(w, http.StatusBadRequest, "updates 必须为数组")
+		return
+	}
+	peers, err := rt.listPeersByKind(r.Context(), cfg)
 	if err != nil {
 		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
 		return
@@ -714,17 +457,16 @@ func (rt *Router) handleResourceBatchRename(w http.ResponseWriter, r *http.Reque
 }
 
 func (rt *Router) handleResourceReorder(w http.ResponseWriter, r *http.Request, cfg resourceConfig, preParsed map[string]any) {
-	body := preParsed
-	if body == nil {
-		var err error
-		body, err = readJSONWithLimit(w, r, maxNormalBodyBytes)
-		if err != nil {
-			writeBodyReadFail(w, err, "请求数据格式错误")
-			return
-		}
+	body, ok := parseOrReuseJSONBody(w, r, preParsed, maxNormalBodyBytes)
+	if !ok {
+		return
 	}
 	orderedIDs := toStringSlice(body["orderedIds"])
-	peers, err := rt.listPeersByKind(r, cfg)
+	if orderedIDs == nil {
+		writeFailMessage(w, http.StatusBadRequest, "orderedIds 必须为数组")
+		return
+	}
+	peers, err := rt.listPeersByKind(r.Context(), cfg)
 	if err != nil {
 		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
 		return
@@ -830,6 +572,19 @@ func sanitizeProfileFields(raw map[string]any, base map[string]any) (map[string]
 	}
 	out["customId"] = strings.TrimSpace(strVal(out, "customId"))
 	out["linkId"] = strings.TrimSpace(strVal(out, "linkId"))
+	if out["linkId"] == "" {
+		if prevLink := strings.TrimSpace(strVal(base, "linkId")); prevLink != "" {
+			out["linkId"] = prevLink
+		}
+	}
+	for _, legacyKey := range []string{"transformConfigMode", "transformConfig", "ruleLevel", "builtinTransform", "subconverter", "clashRuleLevel"} {
+		delete(out, legacyKey)
+	}
+	for _, trimKey := range []string{"portalNotice", "multiSocksUsername", "multiSocksPassword", "templateConfig"} {
+		if _, exists := out[trimKey]; exists {
+			out[trimKey] = strings.TrimSpace(strVal(out, trimKey))
+		}
+	}
 	enabled := true
 	if b, ok := out["enabled"].(bool); ok {
 		enabled = b
@@ -857,7 +612,7 @@ func sanitizeProfileFields(raw map[string]any, base map[string]any) (map[string]
 	if tm, exists := raw["transformMode"]; exists {
 		s := strings.ToLower(strings.TrimSpace(fmt.Sprint(tm)))
 		if tm == nil || s == "" {
-			out["transformMode"] = ""
+			delete(out, "transformMode")
 		} else if s != "smart" && s != "template" && s != "external" {
 			return nil, fmt.Errorf("transformMode 仅支持 smart、template 或 external")
 		} else {
@@ -867,7 +622,7 @@ func sanitizeProfileFields(raw map[string]any, base map[string]any) (map[string]
 	if sp, exists := raw["smartPreset"]; exists {
 		s := strings.ToLower(strings.TrimSpace(fmt.Sprint(sp)))
 		if sp == nil || s == "" {
-			out["smartPreset"] = ""
+			delete(out, "smartPreset")
 		} else if s != "minimal" && s != "balanced" && s != "full" {
 			return nil, fmt.Errorf("smartPreset 仅支持 minimal、balanced 或 full")
 		} else {
@@ -876,7 +631,7 @@ func sanitizeProfileFields(raw map[string]any, base map[string]any) (map[string]
 	}
 	for _, boolKey := range []string{"enableUdp", "skipCertVerify", "enableRelay", "multiSocksEnabled", "multiSocksLite"} {
 		if v, exists := raw[boolKey]; exists {
-			if v == nil || v == "" {
+			if v == nil {
 				out[boolKey] = nil
 			} else if b, ok := v.(bool); ok {
 				out[boolKey] = b
@@ -951,53 +706,9 @@ func (rt *Router) handleProfileCreate(w http.ResponseWriter, r *http.Request) {
 		writeBodyReadFail(w, err, "请求数据格式错误")
 		return
 	}
-	if trimmedStr(body, "name") == "" {
-		writeFailMessage(w, http.StatusBadRequest, "订阅组名称不能为空")
-		return
-	}
-	allProfiles, err := rt.data.ListProfiles(r.Context())
-	if err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
-		return
-	}
-	now := nowISO()
-	id := trimmedStr(body, "id")
-	if id == "" {
-		id = randomUUID()
-	}
-	base := map[string]any{
-		"id":            id,
-		"downloadCount": int64(0),
-		"configVersion": int64(1),
-		"createdAt":     now,
-		"updatedAt":     now,
-	}
-	if si, ok := repo.ToFloat64(body["sortIndex"]); ok {
-		base["sortIndex"] = si
-	} else if len(allProfiles) > 0 {
-		base["sortIndex"] = minPeerSortIndex(allProfiles) - 1
-	} else {
-		base["sortIndex"] = 0
-	}
-
-	next, err := sanitizeProfileFields(body, base)
-	if err != nil {
-		writeFailMessage(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	next["id"] = id
-	next, _ = repo.EnsureProfileLinkID(next)
-
-	if code, msg := repo.ValidateProfileCustomID(strVal(next, "customId"), id, allProfiles); code != "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{
-			"success": false,
-			"message": msg,
-			"code":    code,
-		})
-		return
-	}
-	if err := rt.data.PutProfile(r.Context(), next); err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
+	next, svcErr := rt.createProfile(r.Context(), body, adminProfileOpts())
+	if svcErr != nil {
+		rt.writeAdminServiceError(w, svcErr)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{
@@ -1012,90 +723,11 @@ func (rt *Router) handleProfilePatch(w http.ResponseWriter, r *http.Request, id 
 		writeBodyReadFail(w, err, "请求数据格式错误")
 		return
 	}
-	current, found, err := rt.data.GetProfileByID(r.Context(), id)
-	if err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
+	saved, svcErr := rt.patchProfile(r.Context(), id, body, adminProfileOpts())
+	if svcErr != nil {
+		rt.writeAdminServiceError(w, svcErr)
 		return
 	}
-	if !found || current == nil {
-		writeFailMessage(w, http.StatusNotFound, "订阅组不存在")
-		return
-	}
-	hasExpected, expectedVer, force, verValid := parseExpectedConfigVersion(body)
-	if !verValid {
-		writeFailMessage(w, http.StatusBadRequest, "configVersion 格式无效")
-		return
-	}
-
-	next, err := sanitizeProfileFields(body, current)
-	if err != nil {
-		writeFailMessage(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	next["id"] = trimmedStr(current, "id")
-	next, _ = repo.EnsureProfileLinkID(next)
-	if rotate, ok := body["rotateLinkId"].(bool); ok && rotate {
-		prevLink := strings.ToLower(trimmedStr(current, "linkId"))
-		internalID := strings.ToLower(trimmedStr(current, "id"))
-		newLink := repo.GenerateProfileLinkID()
-		for strings.ToLower(newLink) == prevLink || strings.ToLower(newLink) == internalID {
-			newLink = repo.GenerateProfileLinkID()
-		}
-		next["linkId"] = newLink
-		next["customId"] = ""
-	}
-	if trimmedStr(next, "name") == "" {
-		writeFailMessage(w, http.StatusBadRequest, "订阅组名称不能为空")
-		return
-	}
-
-	allProfiles, err := rt.data.ListProfiles(r.Context())
-	if err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
-		return
-	}
-	if code, msg := repo.ValidateProfileCustomID(strVal(next, "customId"), strVal(current, "id"), allProfiles); code != "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{
-			"success": false,
-			"message": msg,
-			"code":    code,
-		})
-		return
-	}
-	next["updatedAt"] = nowISO()
-
-	realID := strVal(current, "id")
-	var saved map[string]any
-	if hasExpected && !force {
-		updated, latest, err := rt.data.CompareAndSwapProfile(r.Context(), realID, expectedVer, next)
-		if err != nil {
-			rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
-			return
-		}
-		if !updated {
-			if latest == nil {
-				writeFailMessage(w, http.StatusNotFound, "订阅组不存在")
-				return
-			}
-			writeJSON(w, http.StatusConflict, map[string]any{
-				"success": false,
-				"code":    "VERSION_CONFLICT",
-				"message": "该记录已在其他终端或标签页更新，请选择加载最新内容或强制覆盖保存",
-				"current": latest,
-			})
-			return
-		}
-		saved = latest
-	} else {
-		next["configVersion"] = repo.NormalizeConfigVersion(current["configVersion"]) + 1
-		if err := rt.data.PutProfile(r.Context(), next); err != nil {
-			rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
-			return
-		}
-		saved = next
-	}
-
-	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
 		"data":    saved,
@@ -1103,30 +735,15 @@ func (rt *Router) handleProfilePatch(w http.ResponseWriter, r *http.Request, id 
 }
 
 func (rt *Router) handleProfileDelete(w http.ResponseWriter, r *http.Request, id string) {
-	current, found, err := rt.data.GetProfileByID(r.Context(), id)
-	if err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
+	realID, updatedProfiles, svcErr := rt.deleteProfile(r.Context(), id, adminProfileOpts())
+	if svcErr != nil {
+		rt.writeAdminServiceError(w, svcErr)
 		return
 	}
-	if !found || current == nil {
-		writeFailMessage(w, http.StatusNotFound, "订阅组不存在")
-		return
-	}
-	if err := rt.data.DeleteProfilesByIDs(r.Context(), []map[string]any{current}); err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
-		return
-	}
-	tokens := []string{strVal(current, "id"), strVal(current, "customId")}
-	updatedProfiles, err := rt.data.PruneSubProfileRefsFromProfiles(r.Context(), tokens)
-	if err != nil {
-		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
-		return
-	}
-	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
 		"data": map[string]any{
-			"id":              strVal(current, "id"),
+			"id":              realID,
 			"updatedProfiles": updatedProfiles,
 		},
 	})
@@ -1138,38 +755,22 @@ func (rt *Router) handleProfileBatch(w http.ResponseWriter, r *http.Request) {
 		writeBodyReadFail(w, err, "请求数据格式错误")
 		return
 	}
-	action := trimmedStr(body, "action")
+	action := strings.ToLower(trimmedStr(body, "action"))
 	switch action {
 	case "enable", "disable":
 		enableVal := action == "enable"
 		targetAll, _ := body["all"].(bool)
 		idSet := toStringSet(body["ids"])
+		if !targetAll && len(idSet) == 0 {
+			writeFailMessage(w, http.StatusBadRequest, "请指定要操作的 ID 列表或传入 all: true")
+			return
+		}
 		all, err := rt.data.ListProfiles(r.Context())
 		if err != nil {
 			rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
 			return
 		}
-		now := nowISO()
-		changed := make([]map[string]any, 0)
-		for _, p := range all {
-			pid := trimmedStr(p, "id")
-			if !targetAll {
-				if _, ok := idSet[pid]; !ok {
-					continue
-				}
-			}
-			currEnabled := true
-			if b, ok := p["enabled"].(bool); ok {
-				currEnabled = b
-			}
-			if currEnabled == enableVal {
-				continue
-			}
-			p["enabled"] = enableVal
-			p["configVersion"] = repo.NormalizeConfigVersion(p["configVersion"]) + 1
-			p["updatedAt"] = now
-			changed = append(changed, p)
-		}
+		changed := toggleEnabledItems(all, targetAll, idSet, enableVal, nowISO())
 		if err := rt.data.PutManyProfiles(r.Context(), changed); err != nil {
 			rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
 			return
@@ -1191,14 +792,9 @@ func (rt *Router) handleProfileBatch(w http.ResponseWriter, r *http.Request) {
 }
 
 func (rt *Router) handleProfileBatchDelete(w http.ResponseWriter, r *http.Request, preParsed map[string]any) {
-	body := preParsed
-	if body == nil {
-		var err error
-		body, err = readJSONWithLimit(w, r, maxNormalBodyBytes)
-		if err != nil {
-			writeBodyReadFail(w, err, "请求数据格式错误")
-			return
-		}
+	body, ok := parseOrReuseJSONBody(w, r, preParsed, maxNormalBodyBytes)
+	if !ok {
+		return
 	}
 	all, err := rt.data.ListProfiles(r.Context())
 	if err != nil {
@@ -1207,6 +803,10 @@ func (rt *Router) handleProfileBatchDelete(w http.ResponseWriter, r *http.Reques
 	}
 	targetAll, _ := body["all"].(bool)
 	idSet := toStringSet(body["ids"])
+	if !targetAll && len(idSet) == 0 {
+		writeFailMessage(w, http.StatusBadRequest, "请指定要删除的 ID 列表或传入 all: true")
+		return
+	}
 	toDelete := make([]map[string]any, 0)
 	deletedIDs := make([]string, 0)
 	pruneTokens := make([]string, 0)
@@ -1242,39 +842,21 @@ func (rt *Router) handleProfileBatchDelete(w http.ResponseWriter, r *http.Reques
 }
 
 func (rt *Router) handleProfileBatchTags(w http.ResponseWriter, r *http.Request, preParsed map[string]any) {
-	body := preParsed
-	if body == nil {
-		var err error
-		body, err = readJSONWithLimit(w, r, maxLargeBodyBytes)
-		if err != nil {
-			writeBodyReadFail(w, err, "请求数据格式错误")
-			return
-		}
+	body, ok := parseOrReuseJSONBody(w, r, preParsed, maxLargeBodyBytes)
+	if !ok {
+		return
 	}
-	updatesRaw, _ := body["updates"].([]any)
+	updatesRaw, ok := body["updates"].([]any)
+	if !ok {
+		writeFailMessage(w, http.StatusBadRequest, "updates 必须为数组")
+		return
+	}
 	all, err := rt.data.ListProfiles(r.Context())
 	if err != nil {
 		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
 		return
 	}
-	byID := indexByID(all)
-	now := nowISO()
-	updated := make([]map[string]any, 0)
-	for _, uRaw := range updatesRaw {
-		u, ok := uRaw.(map[string]any)
-		if !ok {
-			continue
-		}
-		id := trimmedStr(u, "id")
-		p := byID[id]
-		if p == nil {
-			continue
-		}
-		p["tags"] = repo.NormalizeTagArray(u["tags"])
-		p["configVersion"] = repo.NormalizeConfigVersion(p["configVersion"]) + 1
-		p["updatedAt"] = now
-		updated = append(updated, p)
-	}
+	updated := applyBatchTagUpdates(all, updatesRaw, nowISO())
 	if err := rt.data.PutManyProfiles(r.Context(), updated); err != nil {
 		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
 		return
@@ -1291,7 +873,11 @@ func (rt *Router) handleProfileBatchRename(w http.ResponseWriter, r *http.Reques
 		writeBodyReadFail(w, err, "请求数据格式错误")
 		return
 	}
-	updatesRaw, _ := body["updates"].([]any)
+	updatesRaw, ok := body["updates"].([]any)
+	if !ok {
+		writeFailMessage(w, http.StatusBadRequest, "updates 必须为数组")
+		return
+	}
 	all, err := rt.data.ListProfiles(r.Context())
 	if err != nil {
 		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
@@ -1330,16 +916,15 @@ func (rt *Router) handleProfileBatchRename(w http.ResponseWriter, r *http.Reques
 }
 
 func (rt *Router) handleProfileReorder(w http.ResponseWriter, r *http.Request, preParsed map[string]any) {
-	body := preParsed
-	if body == nil {
-		var err error
-		body, err = readJSONWithLimit(w, r, maxNormalBodyBytes)
-		if err != nil {
-			writeBodyReadFail(w, err, "请求数据格式错误")
-			return
-		}
+	body, ok := parseOrReuseJSONBody(w, r, preParsed, maxNormalBodyBytes)
+	if !ok {
+		return
 	}
 	orderedIDs := toStringSlice(body["orderedIds"])
+	if orderedIDs == nil {
+		writeFailMessage(w, http.StatusBadRequest, "orderedIds 必须为数组")
+		return
+	}
 	all, err := rt.data.ListProfiles(r.Context())
 	if err != nil {
 		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")

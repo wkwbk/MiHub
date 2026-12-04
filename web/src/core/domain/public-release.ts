@@ -19,7 +19,7 @@ export interface ReleaseTargetCandidate {
 
 const GITHUB_REPO_RE = /^[\w\-.]+\/[\w\-.]+$/;
 
-export function extractAppStoreInfo(rawUrl?: string | null): AppStoreTarget | null {
+function extractAppStoreInfo(rawUrl?: string | null): AppStoreTarget | null {
   if (!rawUrl) return null;
   try {
     const parsed = new URL(rawUrl);
@@ -38,7 +38,7 @@ export function extractAppStoreInfo(rawUrl?: string | null): AppStoreTarget | nu
   }
 }
 
-export function extractGithubRepo(item?: ReleaseTargetCandidate | null): string | null {
+function extractGithubRepo(item?: ReleaseTargetCandidate | null): string | null {
   const explicitRepo = String(item?.repo || '').trim();
   if (explicitRepo && GITHUB_REPO_RE.test(explicitRepo)) {
     return explicitRepo;

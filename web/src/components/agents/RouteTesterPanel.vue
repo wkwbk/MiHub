@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
 import { CheckCircle2, Compass, Play, XCircle } from '@lucide/vue';
-import { request } from '@/lib/http.js';
+import { useI18n } from '@/i18n/index.js';
+import { testAgentRouting } from '@/lib/agent-api.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import type { InboundSpec, RouteTestResponse, WorkerInfo } from './types.js';
 
@@ -37,17 +38,18 @@ watch(
   { immediate: true },
 );
 
+const { t } = useI18n();
 const ANY_VALUE = '__any__';
 
 const workerOptions = computed(() =>
   props.workers.map((w) => ({
     value: w.id,
-    label: `${w.name}${w.online ? '' : ' (离线)'}`,
+    label: `${w.name}${w.online ? '' : t('agents.routeTester.offlineSuffix')}`,
   })),
 );
 
 const workerInboundOptions = computed(() => {
-  const opts = [{ value: '', label: '任意入站 (不指定)' }];
+  const opts = [{ value: '', label: t('agents.routeTester.anyInbound') }];
   for (const ib of props.inbounds) {
     if (ib.workerId === form.workerId) {
       opts.push({ value: ib.tag, label: `${ib.tag} (${ib.remark})` });
@@ -56,19 +58,19 @@ const workerInboundOptions = computed(() => {
   return opts;
 });
 
-const networkOptions = [
-  { value: '', label: '任意' },
+const networkOptions = computed(() => [
+  { value: '', label: t('agents.routeTester.anyNetwork') },
   { value: 'tcp', label: 'TCP' },
   { value: 'udp', label: 'UDP' },
-];
+]);
 
-const protocolOptions = [
-  { value: '', label: '任意 / 未指定' },
+const protocolOptions = computed(() => [
+  { value: '', label: t('agents.routeTester.anyProtocol') },
   { value: 'tls', label: 'tls' },
   { value: 'http', label: 'http' },
   { value: 'bittorrent', label: 'bittorrent' },
   { value: 'quic', label: 'quic' },
-];
+]);
 
 function applySample(sample: 'ai' | 'private' | 'bt') {
   if (sample === 'ai') {
@@ -94,28 +96,22 @@ function applySample(sample: 'ai' | 'private' | 'bt') {
 
 async function runRouteTest() {
   if (!form.workerId) {
-    emit('flash', '请先选择要模拟测试的主机', true);
+    emit('flash', t('agents.routeTester.selectWorkerFirst'), true);
     return;
   }
   testing.value = true;
   try {
-    const res = await request<{ success: boolean; result?: RouteTestResponse; error?: string }>(
-      '/api/agent/routing/test',
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          workerId: form.workerId,
-          domain: form.domain.trim(),
-          ip: form.ip.trim(),
-          port: Number(form.port) || 0,
-          protocol: form.protocol,
-          network: form.network,
-          inboundTag: form.inboundTag,
-        }),
-      },
-    );
+    const res = await testAgentRouting<{ success: boolean; result?: RouteTestResponse; error?: string }>({
+      workerId: form.workerId,
+      domain: form.domain.trim(),
+      ip: form.ip.trim(),
+      port: Number(form.port) || 0,
+      protocol: form.protocol,
+      network: form.network,
+      inboundTag: form.inboundTag,
+    });
     if (!res.success || !res.result) {
-      emit('flash', res.error || '路由测试失败', true);
+      emit('flash', res.error || t('agents.routeTester.testFailed'), true);
       return;
     }
     result.value = res.result;
@@ -133,10 +129,10 @@ async function runRouteTest() {
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2">
           <Compass class="h-4 w-4 text-fg-muted" />
-          <span class="font-semibold text-fg">在线路由模拟器 (Route Tester)</span>
+          <span class="font-semibold text-fg">{{ t('agents.routeTester.title') }}</span>
         </div>
         <div class="flex flex-wrap items-center gap-1.5">
-          <span class="text-[11px] text-fg-muted">快捷样本:</span>
+          <span class="text-[11px] text-fg-muted">{{ t('agents.routeTester.quickSamples') }}</span>
           <button
             type="button"
             class="h-6 px-2 rounded border border-line bg-inset text-[11px] text-fg-muted hover:text-fg hover:border-line-strong"
@@ -149,7 +145,7 @@ async function runRouteTest() {
             class="h-6 px-2 rounded border border-line bg-inset text-[11px] text-fg-muted hover:text-fg hover:border-line-strong"
             @click="applySample('private')"
           >
-            内网 IP
+            {{ t('agents.routeTester.samplePrivateIp') }}
           </button>
           <button
             type="button"
@@ -178,13 +174,13 @@ async function runRouteTest() {
         <input
           v-model="form.domain"
           type="text"
-          placeholder="目标域名 (如 api.openai.com)"
+          :placeholder="t('agents.routeTester.domainPlaceholder')"
           class="sm:col-span-2 h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
         />
         <input
           v-model="form.ip"
           type="text"
-          placeholder="目标 IP (可选)"
+          :placeholder="t('agents.routeTester.ipPlaceholder')"
           class="h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
         />
         <input
@@ -192,7 +188,7 @@ async function runRouteTest() {
           type="number"
           min="0"
           max="65535"
-          placeholder="端口"
+          :placeholder="t('agents.routeTester.portPlaceholder')"
           class="h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
         />
         <button
@@ -202,7 +198,7 @@ async function runRouteTest() {
           @click="runRouteTest"
         >
           <Play class="h-3.5 w-3.5" />
-          {{ testing ? '评估中...' : '模拟路由测试' }}
+          {{ testing ? t('agents.routeTester.evaluating') : t('agents.routeTester.runTest') }}
         </button>
       </div>
 
@@ -269,30 +265,30 @@ async function runRouteTest() {
             <Compass v-else class="h-4 w-4 text-fg-muted shrink-0" />
             <span class="font-semibold text-fg">
               <template v-if="result.actionType === 'balancer'">
-                命中负载均衡器：<code class="font-mono">{{ result.finalBalancerTag }}</code>
+                {{ t('agents.routeTester.hitBalancer') }}<code class="font-mono">{{ result.finalBalancerTag }}</code>
                 <span class="ml-1.5 text-[11px] font-normal text-fg-muted">({{ result.balancerStrategy }})</span>
               </template>
               <template v-else-if="result.matched">
-                命中规则并路由至出站：<code class="font-mono">{{ result.finalOutboundTag }}</code>
+                {{ t('agents.routeTester.hitRuleOutbound') }}<code class="font-mono">{{ result.finalOutboundTag }}</code>
               </template>
               <template v-else>
-                未命中显式规则，回落默认出站：<code class="font-mono">{{ result.defaultOutboundTag }}</code>
+                {{ t('agents.routeTester.fallbackDefaultOutbound') }}<code class="font-mono">{{ result.defaultOutboundTag }}</code>
               </template>
             </span>
           </div>
-          <span class="font-mono text-[11px] text-fg-muted">已评估 {{ result.evaluatedCount }} 条启用规则</span>
+          <span class="font-mono text-[11px] text-fg-muted">{{ t('agents.routeTester.evaluatedCount', { count: result.evaluatedCount }) }}</span>
         </div>
 
         <div v-if="result.matched" class="text-[11px] text-fg-muted flex flex-wrap gap-3">
-          <span>规则：{{ result.matchedRuleRemark || result.matchedRuleId }}</span>
-          <span v-if="result.matchedSource">来源：{{ result.matchedSource }}</span>
+          <span>{{ t('agents.routeTester.ruleLabel', { rule: result.matchedRuleRemark || result.matchedRuleId }) }}</span>
+          <span v-if="result.matchedSource">{{ t('agents.routeTester.sourceLabel', { source: result.matchedSource }) }}</span>
           <span v-if="result.matchedConditions?.length">
-            命中条件：<code class="font-mono text-fg">{{ result.matchedConditions.join(' & ') }}</code>
+            {{ t('agents.routeTester.matchedConditions') }}<code class="font-mono text-fg">{{ result.matchedConditions.join(' & ') }}</code>
           </span>
         </div>
 
         <div v-if="result.balancerCandidates?.length" class="text-[11px] text-fg-muted">
-          候选出站池：
+          {{ t('agents.routeTester.candidateOutbounds') }}
           <span
             v-for="c in result.balancerCandidates"
             :key="c"
@@ -314,10 +310,10 @@ async function runRouteTest() {
             <thead>
               <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
                 <th class="py-2 px-3 font-medium">#</th>
-                <th class="py-2 px-3 font-medium">来源</th>
-                <th class="py-2 px-3 font-medium">规则</th>
-                <th class="py-2 px-3 font-medium">目标</th>
-                <th class="py-2 px-3 font-medium">评估结果</th>
+                <th class="py-2 px-3 font-medium">{{ t('agents.routeTester.colSource') }}</th>
+                <th class="py-2 px-3 font-medium">{{ t('agents.routeTester.colRule') }}</th>
+                <th class="py-2 px-3 font-medium">{{ t('agents.routeTester.colTarget') }}</th>
+                <th class="py-2 px-3 font-medium">{{ t('agents.routeTester.colResult') }}</th>
               </tr>
             </thead>
             <tbody>
@@ -333,10 +329,10 @@ async function runRouteTest() {
                 <td class="py-2 px-3 font-mono text-fg">{{ tr.target }}</td>
                 <td class="py-2 px-3">
                   <span v-if="tr.matched" class="inline-flex items-center gap-1 text-status-success font-medium">
-                    <CheckCircle2 class="h-3.5 w-3.5" /> 命中 ({{ (tr.matchedConditions || []).join(', ') }})
+                    <CheckCircle2 class="h-3.5 w-3.5" /> {{ t('agents.routeTester.hitWithConditions', { conditions: (tr.matchedConditions || []).join(', ') }) }}
                   </span>
                   <span v-else class="inline-flex items-center gap-1 text-fg-muted">
-                    <XCircle class="h-3.5 w-3.5 opacity-60" /> {{ tr.reason || '未命中' }}
+                    <XCircle class="h-3.5 w-3.5 opacity-60" /> {{ tr.reason || t('agents.routeTester.missed') }}
                   </span>
                 </td>
               </tr>

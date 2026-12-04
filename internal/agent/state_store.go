@@ -2,12 +2,15 @@ package agent
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,12 +33,23 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 	}
 	r := s.store.Reader
 
+	digests := make(map[string]map[string]string, 12)
+	setDigest := func(table, key, d string) {
+		m := digests[table]
+		if m == nil {
+			m = make(map[string]string)
+			digests[table] = m
+		}
+		m[key] = d
+	}
+
 	if err := loadJSONEntityTable(ctx, r, `SELECT id, data FROM agent_workers`, func(id string, raw []byte) error {
 		var item protocol.WorkerInfo
 		if err := json.Unmarshal(raw, &item); err != nil {
 			return err
 		}
 		s.state.Workers[id] = &item
+		setDigest("agent_workers", id, digestWorkerRow(item.Name, item.Region, item.PublicHost, boolToInt(item.Online), workerLastSeenStr(item.LastSeen), string(raw)))
 		return nil
 	}); err != nil {
 		return err
@@ -47,6 +61,7 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 			return err
 		}
 		s.state.Inbounds[id] = &item
+		setDigest("agent_inbounds", id, digestInboundRow(item.WorkerID, item.Protocol, item.Port, boolToInt(item.Enabled), string(raw)))
 		return nil
 	}); err != nil {
 		return err
@@ -58,6 +73,7 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 			return err
 		}
 		s.state.Users[id] = &item
+		setDigest("agent_users", id, digestFlagJSONRow(boolToInt(item.Enable), string(raw)))
 		return nil
 	}); err != nil {
 		return err
@@ -69,6 +85,7 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 			return err
 		}
 		s.state.Hosts[id] = &item
+		setDigest("agent_hosts", id, digestFlagJSONRow(boolToInt(item.Enabled), string(raw)))
 		return nil
 	}); err != nil {
 		return err
@@ -80,6 +97,7 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 			return err
 		}
 		s.state.GlobalOutbounds[id] = &item
+		setDigest("agent_global_outbounds", id, digestFlagJSONRow(boolToInt(item.Enabled), string(raw)))
 		return nil
 	}); err != nil {
 		return err
@@ -91,6 +109,7 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 			return err
 		}
 		s.state.RoutingProfiles[id] = &item
+		setDigest("agent_routing_profiles", id, digestFlagJSONRow(boolToInt(item.Enabled), string(raw)))
 		return nil
 	}); err != nil {
 		return err
@@ -102,6 +121,7 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 			return err
 		}
 		s.state.Balancers[id] = &item
+		setDigest("agent_balancers", id, digestFlagJSONRow(boolToInt(item.Enabled), string(raw)))
 		return nil
 	}); err != nil {
 		return err
@@ -133,6 +153,7 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 		if err := json.Unmarshal([]byte(rulesJSON), &rules); err == nil && len(rules) > 0 {
 			s.state.Rules[wid] = rules
 		}
+		setDigest("agent_worker_state", wid, digestWorkerStateRow(ver, defOut, outJSON, rulesJSON))
 	}
 	if err := wsRows.Err(); err != nil {
 		wsRows.Close()
@@ -160,6 +181,7 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 			UpdatedAt:       updatedAt,
 			TargetWorkerIDs: targets,
 		}
+		setDigest("agent_managed_certs", domain, digestManagedCertRow(email, method, targetsJSON, updatedAt))
 	}
 	if err := certRows.Err(); err != nil {
 		certRows.Close()
@@ -183,16 +205,19 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 			var obs protocol.ObservatoryConfig
 			if err := json.Unmarshal([]byte(v), &obs); err == nil {
 				s.state.Observatory = &obs
+				setDigest("agent_kv_config", k, digestString(v))
 			}
 		case "cloudflare":
 			var cf cloudflareState
 			if err := json.Unmarshal([]byte(v), &cf); err == nil {
 				s.state.Cloudflare = &cf
+				setDigest("agent_kv_config", k, digestString(v))
 			}
 		case "notify":
 			var nf notify.Config
 			if err := json.Unmarshal([]byte(v), &nf); err == nil {
 				s.state.Notify = &nf
+				setDigest("agent_kv_config", k, digestString(v))
 			}
 		}
 	}
@@ -225,21 +250,26 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 		return err
 	}
 	thRows.Close()
+	for wid, buckets := range s.state.TrafficHistory {
+		setDigest("agent_traffic_history", wid, digestTrafficHistory(buckets))
+	}
 
 	// agent_netdiag_history
-	nhRows, err := r.QueryContext(ctx, `SELECT worker_id, data_json FROM agent_netdiag_history ORDER BY worker_id, tested_at ASC`)
+	nhRows, err := r.QueryContext(ctx, `SELECT worker_id, tested_at, data_json FROM agent_netdiag_history ORDER BY worker_id, tested_at ASC`)
 	if err != nil {
 		return err
 	}
+	nhRaw := make(map[string][]netDiagFlushPoint)
 	for nhRows.Next() {
-		var wid, dataJSON string
-		if err := nhRows.Scan(&wid, &dataJSON); err != nil {
+		var wid, testedAt, dataJSON string
+		if err := nhRows.Scan(&wid, &testedAt, &dataJSON); err != nil {
 			nhRows.Close()
 			return err
 		}
 		var pt protocol.NetDiagHistoryPoint
 		if err := json.Unmarshal([]byte(dataJSON), &pt); err == nil {
 			s.state.NetDiagHistory[wid] = append(s.state.NetDiagHistory[wid], pt)
+			nhRaw[wid] = append(nhRaw[wid], netDiagFlushPoint{testedAt: testedAt, data: dataJSON})
 		}
 	}
 	if err := nhRows.Err(); err != nil {
@@ -247,6 +277,13 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 		return err
 	}
 	nhRows.Close()
+	for wid, pts := range nhRaw {
+		setDigest("agent_netdiag_history", wid, digestNetDiagHistory(pts))
+	}
+
+	s.persistMu.Lock()
+	s.persistedDigests = digests
+	s.persistMu.Unlock()
 
 	return nil
 }
@@ -337,299 +374,682 @@ func (s *MasterServer) persistOrAbortLocked(w http.ResponseWriter, r *http.Reque
 	return true
 }
 
+func workerLastSeenStr(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.UTC().Format(time.RFC3339Nano)
+}
+
+func digestString(parts ...string) string {
+	h := sha256.New()
+	var lenBuf [8]byte
+	for _, p := range parts {
+		l := uint64(len(p))
+		lenBuf[0] = byte(l)
+		lenBuf[1] = byte(l >> 8)
+		lenBuf[2] = byte(l >> 16)
+		lenBuf[3] = byte(l >> 24)
+		lenBuf[4] = byte(l >> 32)
+		lenBuf[5] = byte(l >> 40)
+		lenBuf[6] = byte(l >> 48)
+		lenBuf[7] = byte(l >> 56)
+		_, _ = h.Write(lenBuf[:])
+		_, _ = h.Write([]byte(p))
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func digestWorkerRow(name, region, publicHost string, online int, lastSeen, data string) string {
+	return digestString(name, region, publicHost, strconv.Itoa(online), lastSeen, data)
+}
+
+func digestInboundRow(workerID, proto string, port, enabled int, data string) string {
+	return digestString(workerID, proto, strconv.Itoa(port), strconv.Itoa(enabled), data)
+}
+
+func digestFlagJSONRow(enabled int, data string) string {
+	return digestString(strconv.Itoa(enabled), data)
+}
+
+func digestWorkerStateRow(ver int64, defOut, outJSON, rulesJSON string) string {
+	return digestString(strconv.FormatInt(ver, 10), defOut, outJSON, rulesJSON)
+}
+
+func digestManagedCertRow(email, method, targetsJSON, updatedAt string) string {
+	return digestString(email, method, targetsJSON, updatedAt)
+}
+
+func digestTrafficHistory(buckets []protocol.TrafficBucket) string {
+	h := sha256.New()
+	for _, b := range buckets {
+		_, _ = fmt.Fprintf(h, "%s\x00%d\x00%d\n", b.Hour, b.Up, b.Down)
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func digestNetDiagHistory(points []netDiagFlushPoint) string {
+	parts := make([]string, 0, len(points)*2)
+	for _, pt := range points {
+		parts = append(parts, pt.testedAt, pt.data)
+	}
+	return digestString(parts...)
+}
+
+func sortedRemovedKeys(prev, next map[string]string) []string {
+	var removed []string
+	for k := range prev {
+		if _, ok := next[k]; !ok {
+			removed = append(removed, k)
+		}
+	}
+	sort.Strings(removed)
+	return removed
+}
+
+func deleteRowsByKeyInTx(ctx context.Context, tx *sql.Tx, table, keyCol string, keys []string) error {
+	if len(keys) == 0 {
+		return nil
+	}
+	const chunkSize = 200
+	for start := 0; start < len(keys); start += chunkSize {
+		end := start + chunkSize
+		if end > len(keys) {
+			end = len(keys)
+		}
+		chunk := keys[start:end]
+		placeholders := strings.Repeat("?,", len(chunk)-1) + "?"
+		args := make([]any, len(chunk))
+		for i, k := range chunk {
+			args[i] = k
+		}
+		query := fmt.Sprintf("DELETE FROM %s WHERE %s IN (%s)", table, keyCol, placeholders)
+		if _, err := tx.ExecContext(ctx, query, args...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int, error) {
 	if s.store == nil {
 		return 0, 0, nil
 	}
-	var syncedCount, removedCount int
-	err := s.store.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		tables := []string{
-			"agent_workers",
-			"agent_inbounds",
-			"agent_users",
-			"agent_hosts",
-			"agent_global_outbounds",
-			"agent_routing_profiles",
-			"agent_balancers",
-			"agent_worker_state",
-			"agent_managed_certs",
-			"agent_kv_config",
-			"agent_traffic_history",
-			"agent_netdiag_history",
-		}
-		for _, tbl := range tables {
-			if _, err := tx.ExecContext(txCtx, "DELETE FROM "+tbl); err != nil {
-				return err
-			}
-		}
 
-		for id, wk := range s.state.Workers {
-			if wk == nil {
-				continue
-			}
-			raw, err := json.Marshal(wk)
+	nextDigests := map[string]map[string]string{
+		"agent_workers":          make(map[string]string),
+		"agent_inbounds":         make(map[string]string),
+		"agent_users":            make(map[string]string),
+		"agent_hosts":            make(map[string]string),
+		"agent_global_outbounds": make(map[string]string),
+		"agent_routing_profiles": make(map[string]string),
+		"agent_balancers":        make(map[string]string),
+		"agent_worker_state":     make(map[string]string),
+		"agent_managed_certs":    make(map[string]string),
+		"agent_kv_config":        make(map[string]string),
+		"agent_traffic_history":  make(map[string]string),
+		"agent_netdiag_history":  make(map[string]string),
+	}
+
+	prevDigests := s.persistedDigests
+	prevDigest := func(table, key string) string {
+		if prevDigests == nil || prevDigests[table] == nil {
+			return ""
+		}
+		return prevDigests[table][key]
+	}
+
+	var upsertedWorkers []workerFlushItem
+	workerIDs := make([]string, 0, len(s.state.Workers))
+	for id, wk := range s.state.Workers {
+		if wk != nil {
+			workerIDs = append(workerIDs, id)
+		}
+	}
+	sort.Strings(workerIDs)
+	for _, id := range workerIDs {
+		wk := s.state.Workers[id]
+		raw, err := json.Marshal(wk)
+		if err != nil {
+			return 0, 0, err
+		}
+		lastSeenStr := workerLastSeenStr(wk.LastSeen)
+		var lastSeen any
+		if lastSeenStr != "" {
+			lastSeen = lastSeenStr
+		}
+		onlineInt := boolToInt(wk.Online)
+		d := digestWorkerRow(wk.Name, wk.Region, wk.PublicHost, onlineInt, lastSeenStr, string(raw))
+		nextDigests["agent_workers"][id] = d
+		if prevDigest("agent_workers", id) != d {
+			upsertedWorkers = append(upsertedWorkers, workerFlushItem{
+				id: id, name: wk.Name, region: wk.Region, host: wk.PublicHost,
+				online: onlineInt, lastSeen: lastSeen, lastSeenStr: lastSeenStr, data: string(raw),
+			})
+		}
+	}
+	deletedWorkers := sortedRemovedKeys(prevDigests["agent_workers"], nextDigests["agent_workers"])
+
+	var upsertedInbounds []inboundFlushItem
+	inboundIDs := make([]string, 0, len(s.state.Inbounds))
+	for id, ib := range s.state.Inbounds {
+		if ib != nil {
+			inboundIDs = append(inboundIDs, id)
+		}
+	}
+	sort.Strings(inboundIDs)
+	for _, id := range inboundIDs {
+		ib := s.state.Inbounds[id]
+		raw, err := json.Marshal(ib)
+		if err != nil {
+			return 0, 0, err
+		}
+		enabledInt := boolToInt(ib.Enabled)
+		d := digestInboundRow(ib.WorkerID, ib.Protocol, ib.Port, enabledInt, string(raw))
+		nextDigests["agent_inbounds"][id] = d
+		if prevDigest("agent_inbounds", id) != d {
+			upsertedInbounds = append(upsertedInbounds, inboundFlushItem{
+				id: id, workerID: ib.WorkerID, protocol: ib.Protocol,
+				port: ib.Port, enabled: enabledInt, data: string(raw),
+			})
+		}
+	}
+	deletedInbounds := sortedRemovedKeys(prevDigests["agent_inbounds"], nextDigests["agent_inbounds"])
+
+	var upsertedUsers []userFlushItem
+	userIDs := make([]string, 0, len(s.state.Users))
+	for id, u := range s.state.Users {
+		if u != nil {
+			userIDs = append(userIDs, id)
+		}
+	}
+	sort.Strings(userIDs)
+	for _, id := range userIDs {
+		u := s.state.Users[id]
+		raw, err := json.Marshal(u)
+		if err != nil {
+			return 0, 0, err
+		}
+		enabledInt := boolToInt(u.Enable)
+		d := digestFlagJSONRow(enabledInt, string(raw))
+		nextDigests["agent_users"][id] = d
+		if prevDigest("agent_users", id) != d {
+			upsertedUsers = append(upsertedUsers, userFlushItem{id: id, enabled: enabledInt, data: string(raw)})
+		}
+	}
+	deletedUsers := sortedRemovedKeys(prevDigests["agent_users"], nextDigests["agent_users"])
+
+	type flagJSONRow struct {
+		id      string
+		enabled int
+		data    string
+	}
+	collectFlagJSON := func(table string, items map[string]any, enabledFn func(any) int) ([]flagJSONRow, []string, error) {
+		ids := make([]string, 0, len(items))
+		for id := range items {
+			ids = append(ids, id)
+		}
+		sort.Strings(ids)
+		var upserts []flagJSONRow
+		for _, id := range ids {
+			raw, err := json.Marshal(items[id])
 			if err != nil {
-				return err
+				return nil, nil, err
 			}
-			var lastSeen any
-			if !wk.LastSeen.IsZero() {
-				lastSeen = wk.LastSeen.UTC().Format(time.RFC3339Nano)
+			en := enabledFn(items[id])
+			d := digestFlagJSONRow(en, string(raw))
+			nextDigests[table][id] = d
+			if prevDigest(table, id) != d {
+				upserts = append(upserts, flagJSONRow{id: id, enabled: en, data: string(raw)})
 			}
+		}
+		return upserts, sortedRemovedKeys(prevDigests[table], nextDigests[table]), nil
+	}
+
+	hostMap := make(map[string]any, len(s.state.Hosts))
+	for id, h := range s.state.Hosts {
+		if h != nil {
+			hostMap[id] = h
+		}
+	}
+	upsertedHosts, deletedHosts, err := collectFlagJSON("agent_hosts", hostMap, func(v any) int {
+		return boolToInt(v.(*protocol.HostOverrideSpec).Enabled)
+	})
+	if err != nil {
+		return 0, 0, err
+	}
+
+	goMap := make(map[string]any, len(s.state.GlobalOutbounds))
+	for id, g := range s.state.GlobalOutbounds {
+		if g != nil {
+			goMap[id] = g
+		}
+	}
+	upsertedGlobalOutbounds, deletedGlobalOutbounds, err := collectFlagJSON("agent_global_outbounds", goMap, func(v any) int {
+		return boolToInt(v.(*protocol.GlobalOutboundSpec).Enabled)
+	})
+	if err != nil {
+		return 0, 0, err
+	}
+
+	rpMap := make(map[string]any, len(s.state.RoutingProfiles))
+	for id, rp := range s.state.RoutingProfiles {
+		if rp != nil {
+			rpMap[id] = rp
+		}
+	}
+	upsertedRoutingProfiles, deletedRoutingProfiles, err := collectFlagJSON("agent_routing_profiles", rpMap, func(v any) int {
+		return boolToInt(v.(*protocol.RoutingProfileSpec).Enabled)
+	})
+	if err != nil {
+		return 0, 0, err
+	}
+
+	balMap := make(map[string]any, len(s.state.Balancers))
+	for id, b := range s.state.Balancers {
+		if b != nil {
+			balMap[id] = b
+		}
+	}
+	upsertedBalancers, deletedBalancers, err := collectFlagJSON("agent_balancers", balMap, func(v any) int {
+		return boolToInt(v.(*protocol.BalancerSpec).Enabled)
+	})
+	if err != nil {
+		return 0, 0, err
+	}
+
+	type workerStateRow struct {
+		workerID  string
+		ver       int64
+		defOut    string
+		outJSON   string
+		rulesJSON string
+	}
+	workerStateIDsSet := make(map[string]struct{})
+	for wid := range s.state.Versions {
+		workerStateIDsSet[wid] = struct{}{}
+	}
+	for wid := range s.state.WorkerDefaultOutbound {
+		workerStateIDsSet[wid] = struct{}{}
+	}
+	for wid := range s.state.Outbounds {
+		workerStateIDsSet[wid] = struct{}{}
+	}
+	for wid := range s.state.Rules {
+		workerStateIDsSet[wid] = struct{}{}
+	}
+	workerStateIDs := make([]string, 0, len(workerStateIDsSet))
+	for wid := range workerStateIDsSet {
+		workerStateIDs = append(workerStateIDs, wid)
+	}
+	sort.Strings(workerStateIDs)
+	var upsertedWorkerStates []workerStateRow
+	for _, wid := range workerStateIDs {
+		outbounds := s.state.Outbounds[wid]
+		if outbounds == nil {
+			outbounds = []protocol.OutboundSpec{}
+		}
+		rules := s.state.Rules[wid]
+		if rules == nil {
+			rules = []protocol.RoutingRuleSpec{}
+		}
+		outJSON, err := json.Marshal(outbounds)
+		if err != nil {
+			return 0, 0, err
+		}
+		rulesJSON, err := json.Marshal(rules)
+		if err != nil {
+			return 0, 0, err
+		}
+		ver := s.state.Versions[wid]
+		defOut := s.state.WorkerDefaultOutbound[wid]
+		d := digestWorkerStateRow(ver, defOut, string(outJSON), string(rulesJSON))
+		nextDigests["agent_worker_state"][wid] = d
+		if prevDigest("agent_worker_state", wid) != d {
+			upsertedWorkerStates = append(upsertedWorkerStates, workerStateRow{
+				workerID: wid, ver: ver, defOut: defOut, outJSON: string(outJSON), rulesJSON: string(rulesJSON),
+			})
+		}
+	}
+	deletedWorkerStates := sortedRemovedKeys(prevDigests["agent_worker_state"], nextDigests["agent_worker_state"])
+
+	type managedCertRow struct {
+		domain      string
+		email       string
+		method      string
+		targetsJSON string
+		updatedAt   string
+	}
+	certDomains := make([]string, 0, len(s.state.ManagedCerts))
+	for domain, rec := range s.state.ManagedCerts {
+		if rec != nil {
+			certDomains = append(certDomains, domain)
+		}
+	}
+	sort.Strings(certDomains)
+	var upsertedCerts []managedCertRow
+	for _, domain := range certDomains {
+		rec := s.state.ManagedCerts[domain]
+		targets := rec.TargetWorkerIDs
+		if targets == nil {
+			targets = []string{}
+		}
+		targetsJSON, err := json.Marshal(targets)
+		if err != nil {
+			return 0, 0, err
+		}
+		d := digestManagedCertRow(rec.Email, rec.Method, string(targetsJSON), rec.UpdatedAt)
+		nextDigests["agent_managed_certs"][domain] = d
+		if prevDigest("agent_managed_certs", domain) != d {
+			upsertedCerts = append(upsertedCerts, managedCertRow{
+				domain: domain, email: rec.Email, method: rec.Method, targetsJSON: string(targetsJSON), updatedAt: rec.UpdatedAt,
+			})
+		}
+	}
+	deletedCerts := sortedRemovedKeys(prevDigests["agent_managed_certs"], nextDigests["agent_managed_certs"])
+
+	type kvRow struct {
+		key string
+		val string
+	}
+	var upsertedKV []kvRow
+	addKV := func(key string, obj any) error {
+		raw, err := json.Marshal(obj)
+		if err != nil {
+			return err
+		}
+		valStr := string(raw)
+		d := digestString(valStr)
+		nextDigests["agent_kv_config"][key] = d
+		if prevDigest("agent_kv_config", key) != d {
+			upsertedKV = append(upsertedKV, kvRow{key: key, val: valStr})
+		}
+		return nil
+	}
+	if s.state.Observatory != nil {
+		if err := addKV("observatory", s.state.Observatory); err != nil {
+			return 0, 0, err
+		}
+	}
+	if s.state.Cloudflare != nil {
+		if err := addKV("cloudflare", s.state.Cloudflare); err != nil {
+			return 0, 0, err
+		}
+	}
+	if s.state.Notify != nil {
+		if err := addKV("notify", s.state.Notify); err != nil {
+			return 0, 0, err
+		}
+	}
+	deletedKV := sortedRemovedKeys(prevDigests["agent_kv_config"], nextDigests["agent_kv_config"])
+
+	var upsertedTraffic []trafficHistoryFlushItem
+	trafficWIDs := make([]string, 0, len(s.state.TrafficHistory))
+	for wid, buckets := range s.state.TrafficHistory {
+		if len(buckets) > 0 {
+			trafficWIDs = append(trafficWIDs, wid)
+		}
+	}
+	sort.Strings(trafficWIDs)
+	for _, wid := range trafficWIDs {
+		buckets := s.state.TrafficHistory[wid]
+		d := digestTrafficHistory(buckets)
+		nextDigests["agent_traffic_history"][wid] = d
+		if prevDigest("agent_traffic_history", wid) != d {
+			upsertedTraffic = append(upsertedTraffic, trafficHistoryFlushItem{workerID: wid, buckets: buckets})
+		}
+	}
+	deletedTraffic := sortedRemovedKeys(prevDigests["agent_traffic_history"], nextDigests["agent_traffic_history"])
+
+	var upsertedDiag []netDiagHistoryFlushItem
+	diagWIDs := make([]string, 0, len(s.state.NetDiagHistory))
+	for wid, pts := range s.state.NetDiagHistory {
+		if len(pts) > 0 {
+			diagWIDs = append(diagWIDs, wid)
+		}
+	}
+	sort.Strings(diagWIDs)
+	for _, wid := range diagWIDs {
+		pts := s.state.NetDiagHistory[wid]
+		encoded := make([]netDiagFlushPoint, 0, len(pts))
+		for _, pt := range pts {
+			raw, err := json.Marshal(pt)
+			if err != nil {
+				return 0, 0, err
+			}
+			encoded = append(encoded, netDiagFlushPoint{testedAt: pt.TestedAt, data: string(raw)})
+		}
+		d := digestNetDiagHistory(encoded)
+		nextDigests["agent_netdiag_history"][wid] = d
+		if prevDigest("agent_netdiag_history", wid) != d {
+			upsertedDiag = append(upsertedDiag, netDiagHistoryFlushItem{workerID: wid, points: encoded})
+		}
+	}
+	deletedDiag := sortedRemovedKeys(prevDigests["agent_netdiag_history"], nextDigests["agent_netdiag_history"])
+
+	topologyChanged := len(upsertedWorkers) > 0 || len(deletedWorkers) > 0 ||
+		len(upsertedInbounds) > 0 || len(deletedInbounds) > 0 ||
+		len(upsertedUsers) > 0 || len(deletedUsers) > 0 ||
+		len(upsertedHosts) > 0 || len(deletedHosts) > 0
+	anyOtherChange := len(upsertedGlobalOutbounds) > 0 || len(deletedGlobalOutbounds) > 0 ||
+		len(upsertedRoutingProfiles) > 0 || len(deletedRoutingProfiles) > 0 ||
+		len(upsertedBalancers) > 0 || len(deletedBalancers) > 0 ||
+		len(upsertedWorkerStates) > 0 || len(deletedWorkerStates) > 0 ||
+		len(upsertedCerts) > 0 || len(deletedCerts) > 0 ||
+		len(upsertedKV) > 0 || len(deletedKV) > 0 ||
+		len(upsertedTraffic) > 0 || len(deletedTraffic) > 0 ||
+		len(upsertedDiag) > 0 || len(deletedDiag) > 0
+	needNodeSync := topologyChanged || !s.agentNodesSynced
+
+	if !anyOtherChange && !needNodeSync {
+		return 0, 0, nil
+	}
+
+	var syncedCount, removedCount int
+	err = s.store.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		if err := deleteRowsByKeyInTx(txCtx, tx, "agent_workers", "id", deletedWorkers); err != nil {
+			return err
+		}
+		for _, item := range upsertedWorkers {
 			if _, err := tx.ExecContext(
 				txCtx,
 				`INSERT INTO agent_workers (id, name, region, public_host, online, last_seen, data, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
-				id, wk.Name, wk.Region, wk.PublicHost, boolToInt(wk.Online), lastSeen, string(raw),
+				 VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+				 ON CONFLICT(id) DO UPDATE SET
+				   name = excluded.name,
+				   region = excluded.region,
+				   public_host = excluded.public_host,
+				   online = excluded.online,
+				   last_seen = excluded.last_seen,
+				   data = excluded.data,
+				   updated_at = CURRENT_TIMESTAMP`,
+				item.id, item.name, item.region, item.host, item.online, item.lastSeen, item.data,
 			); err != nil {
 				return err
 			}
 		}
 
-		for id, ib := range s.state.Inbounds {
-			if ib == nil {
-				continue
-			}
-			raw, err := json.Marshal(ib)
-			if err != nil {
-				return err
-			}
+		if err := deleteRowsByKeyInTx(txCtx, tx, "agent_inbounds", "id", deletedInbounds); err != nil {
+			return err
+		}
+		for _, item := range upsertedInbounds {
 			if _, err := tx.ExecContext(
 				txCtx,
 				`INSERT INTO agent_inbounds (id, worker_id, protocol, port, enabled, data, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
-				id, ib.WorkerID, ib.Protocol, ib.Port, boolToInt(ib.Enabled), string(raw),
+				 VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+				 ON CONFLICT(id) DO UPDATE SET
+				   worker_id = excluded.worker_id,
+				   protocol = excluded.protocol,
+				   port = excluded.port,
+				   enabled = excluded.enabled,
+				   data = excluded.data,
+				   updated_at = CURRENT_TIMESTAMP`,
+				item.id, item.workerID, item.protocol, item.port, item.enabled, item.data,
 			); err != nil {
 				return err
 			}
 		}
 
-		for id, u := range s.state.Users {
-			if u == nil {
-				continue
-			}
-			raw, err := json.Marshal(u)
-			if err != nil {
-				return err
-			}
+		if err := deleteRowsByKeyInTx(txCtx, tx, "agent_users", "id", deletedUsers); err != nil {
+			return err
+		}
+		for _, item := range upsertedUsers {
 			if _, err := tx.ExecContext(
 				txCtx,
-				`INSERT INTO agent_users (id, enabled, data, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)`,
-				id, boolToInt(u.Enable), string(raw),
+				`INSERT INTO agent_users (id, enabled, data, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+				 ON CONFLICT(id) DO UPDATE SET
+				   enabled = excluded.enabled,
+				   data = excluded.data,
+				   updated_at = CURRENT_TIMESTAMP`,
+				item.id, item.enabled, item.data,
 			); err != nil {
 				return err
 			}
 		}
 
-		for id, h := range s.state.Hosts {
-			if h == nil {
-				continue
-			}
-			raw, err := json.Marshal(h)
-			if err != nil {
+		upsertFlagTable := func(table string, upserts []flagJSONRow, deletes []string) error {
+			if err := deleteRowsByKeyInTx(txCtx, tx, table, "id", deletes); err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(
-				txCtx,
-				`INSERT INTO agent_hosts (id, enabled, data, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)`,
-				id, boolToInt(h.Enabled), string(raw),
-			); err != nil {
-				return err
+			for _, item := range upserts {
+				query := fmt.Sprintf(
+					`INSERT INTO %s (id, enabled, data, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+					 ON CONFLICT(id) DO UPDATE SET
+					   enabled = excluded.enabled,
+					   data = excluded.data,
+					   updated_at = CURRENT_TIMESTAMP`,
+					table,
+				)
+				if _, err := tx.ExecContext(txCtx, query, item.id, item.enabled, item.data); err != nil {
+					return err
+				}
 			}
+			return nil
+		}
+		if err := upsertFlagTable("agent_hosts", upsertedHosts, deletedHosts); err != nil {
+			return err
+		}
+		if err := upsertFlagTable("agent_global_outbounds", upsertedGlobalOutbounds, deletedGlobalOutbounds); err != nil {
+			return err
+		}
+		if err := upsertFlagTable("agent_routing_profiles", upsertedRoutingProfiles, deletedRoutingProfiles); err != nil {
+			return err
+		}
+		if err := upsertFlagTable("agent_balancers", upsertedBalancers, deletedBalancers); err != nil {
+			return err
 		}
 
-		for id, g := range s.state.GlobalOutbounds {
-			if g == nil {
-				continue
-			}
-			raw, err := json.Marshal(g)
-			if err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(
-				txCtx,
-				`INSERT INTO agent_global_outbounds (id, enabled, data, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)`,
-				id, boolToInt(g.Enabled), string(raw),
-			); err != nil {
-				return err
-			}
+		if err := deleteRowsByKeyInTx(txCtx, tx, "agent_worker_state", "worker_id", deletedWorkerStates); err != nil {
+			return err
 		}
-
-		for id, rp := range s.state.RoutingProfiles {
-			if rp == nil {
-				continue
-			}
-			raw, err := json.Marshal(rp)
-			if err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(
-				txCtx,
-				`INSERT INTO agent_routing_profiles (id, enabled, data, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)`,
-				id, boolToInt(rp.Enabled), string(raw),
-			); err != nil {
-				return err
-			}
-		}
-
-		for id, b := range s.state.Balancers {
-			if b == nil {
-				continue
-			}
-			raw, err := json.Marshal(b)
-			if err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(
-				txCtx,
-				`INSERT INTO agent_balancers (id, enabled, data, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)`,
-				id, boolToInt(b.Enabled), string(raw),
-			); err != nil {
-				return err
-			}
-		}
-
-		workerStateIDs := make(map[string]struct{})
-		for wid := range s.state.Versions {
-			workerStateIDs[wid] = struct{}{}
-		}
-		for wid := range s.state.WorkerDefaultOutbound {
-			workerStateIDs[wid] = struct{}{}
-		}
-		for wid := range s.state.Outbounds {
-			workerStateIDs[wid] = struct{}{}
-		}
-		for wid := range s.state.Rules {
-			workerStateIDs[wid] = struct{}{}
-		}
-		for wid := range workerStateIDs {
-			outbounds := s.state.Outbounds[wid]
-			if outbounds == nil {
-				outbounds = []protocol.OutboundSpec{}
-			}
-			rules := s.state.Rules[wid]
-			if rules == nil {
-				rules = []protocol.RoutingRuleSpec{}
-			}
-			outJSON, err := json.Marshal(outbounds)
-			if err != nil {
-				return err
-			}
-			rulesJSON, err := json.Marshal(rules)
-			if err != nil {
-				return err
-			}
+		for _, item := range upsertedWorkerStates {
 			if _, err := tx.ExecContext(
 				txCtx,
 				`INSERT INTO agent_worker_state (worker_id, config_version, default_outbound, outbounds_json, rules_json, updated_at)
-				 VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
-				wid, s.state.Versions[wid], s.state.WorkerDefaultOutbound[wid], string(outJSON), string(rulesJSON),
+				 VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+				 ON CONFLICT(worker_id) DO UPDATE SET
+				   config_version = excluded.config_version,
+				   default_outbound = excluded.default_outbound,
+				   outbounds_json = excluded.outbounds_json,
+				   rules_json = excluded.rules_json,
+				   updated_at = CURRENT_TIMESTAMP`,
+				item.workerID, item.ver, item.defOut, item.outJSON, item.rulesJSON,
 			); err != nil {
 				return err
 			}
 		}
 
-		for domain, rec := range s.state.ManagedCerts {
-			if rec == nil {
-				continue
-			}
-			targets := rec.TargetWorkerIDs
-			if targets == nil {
-				targets = []string{}
-			}
-			targetsJSON, err := json.Marshal(targets)
-			if err != nil {
-				return err
-			}
+		if err := deleteRowsByKeyInTx(txCtx, tx, "agent_managed_certs", "domain", deletedCerts); err != nil {
+			return err
+		}
+		for _, item := range upsertedCerts {
 			if _, err := tx.ExecContext(
 				txCtx,
 				`INSERT INTO agent_managed_certs (domain, email, method, target_worker_ids_json, updated_at)
-				 VALUES (?, ?, ?, ?, ?)`,
-				domain, rec.Email, rec.Method, string(targetsJSON), rec.UpdatedAt,
+				 VALUES (?, ?, ?, ?, ?)
+				 ON CONFLICT(domain) DO UPDATE SET
+				   email = excluded.email,
+				   method = excluded.method,
+				   target_worker_ids_json = excluded.target_worker_ids_json,
+				   updated_at = excluded.updated_at`,
+				item.domain, item.email, item.method, item.targetsJSON, item.updatedAt,
 			); err != nil {
 				return err
 			}
 		}
 
-		if s.state.Observatory != nil {
-			raw, err := json.Marshal(s.state.Observatory)
-			if err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(
-				txCtx,
-				`INSERT INTO agent_kv_config (key, value_json, updated_at) VALUES ('observatory', ?, CURRENT_TIMESTAMP)`,
-				string(raw),
-			); err != nil {
-				return err
-			}
+		if err := deleteRowsByKeyInTx(txCtx, tx, "agent_kv_config", "key", deletedKV); err != nil {
+			return err
 		}
-		if s.state.Cloudflare != nil {
-			raw, err := json.Marshal(s.state.Cloudflare)
-			if err != nil {
-				return err
-			}
+		for _, item := range upsertedKV {
 			if _, err := tx.ExecContext(
 				txCtx,
-				`INSERT INTO agent_kv_config (key, value_json, updated_at) VALUES ('cloudflare', ?, CURRENT_TIMESTAMP)`,
-				string(raw),
-			); err != nil {
-				return err
-			}
-		}
-		if s.state.Notify != nil {
-			raw, err := json.Marshal(s.state.Notify)
-			if err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(
-				txCtx,
-				`INSERT INTO agent_kv_config (key, value_json, updated_at) VALUES ('notify', ?, CURRENT_TIMESTAMP)`,
-				string(raw),
+				`INSERT INTO agent_kv_config (key, value_json, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+				 ON CONFLICT(key) DO UPDATE SET
+				   value_json = excluded.value_json,
+				   updated_at = CURRENT_TIMESTAMP`,
+				item.key, item.val,
 			); err != nil {
 				return err
 			}
 		}
 
-		for wid, buckets := range s.state.TrafficHistory {
-			for _, b := range buckets {
+		if err := deleteRowsByKeyInTx(txCtx, tx, "agent_traffic_history", "worker_id", deletedTraffic); err != nil {
+			return err
+		}
+		for _, item := range upsertedTraffic {
+			if _, err := tx.ExecContext(txCtx, `DELETE FROM agent_traffic_history WHERE worker_id = ?`, item.workerID); err != nil {
+				return err
+			}
+			for _, b := range item.buckets {
 				if _, err := tx.ExecContext(
 					txCtx,
 					`INSERT INTO agent_traffic_history (worker_id, hour, up, down, updated_at)
 					 VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)`,
-					wid, b.Hour, b.Up, b.Down,
+					item.workerID, b.Hour, b.Up, b.Down,
 				); err != nil {
 					return err
 				}
 			}
 		}
 
-		for wid, points := range s.state.NetDiagHistory {
-			for _, pt := range points {
-				raw, err := json.Marshal(pt)
-				if err != nil {
-					return err
-				}
+		if err := deleteRowsByKeyInTx(txCtx, tx, "agent_netdiag_history", "worker_id", deletedDiag); err != nil {
+			return err
+		}
+		for _, item := range upsertedDiag {
+			if _, err := tx.ExecContext(txCtx, `DELETE FROM agent_netdiag_history WHERE worker_id = ?`, item.workerID); err != nil {
+				return err
+			}
+			for _, pt := range item.points {
 				if _, err := tx.ExecContext(
 					txCtx,
 					`INSERT INTO agent_netdiag_history (worker_id, tested_at, data_json, updated_at)
 					 VALUES (?, ?, ?, CURRENT_TIMESTAMP)
 					 ON CONFLICT(worker_id, tested_at) DO UPDATE SET data_json = excluded.data_json, updated_at = CURRENT_TIMESTAMP`,
-					wid, pt.TestedAt, string(raw),
+					item.workerID, pt.testedAt, pt.data,
 				); err != nil {
 					return err
 				}
 			}
 		}
 
-		synced, removed, err := s.syncAgentNodesInTxLocked(txCtx, tx)
-		if err != nil {
-			return err
+		if needNodeSync {
+			synced, removed, err := s.syncAgentNodesInTxLocked(txCtx, tx)
+			if err != nil {
+				return err
+			}
+			syncedCount = synced
+			removedCount = removed
 		}
-		syncedCount = synced
-		removedCount = removed
 
 		return nil
 	})
+	if err == nil {
+		s.persistedDigests = nextDigests
+		if needNodeSync {
+			s.agentNodesSynced = true
+		}
+	}
 	return syncedCount, removedCount, err
 }
 
@@ -851,13 +1271,14 @@ func (s *MasterServer) syncAgentNodesInTxLocked(txCtx context.Context, tx *sql.T
 }
 
 type workerFlushItem struct {
-	id       string
-	name     string
-	region   string
-	host     string
-	online   int
-	lastSeen any
-	data     string
+	id          string
+	name        string
+	region      string
+	host        string
+	online      int
+	lastSeen    any
+	lastSeenStr string
+	data        string
 }
 
 type inboundFlushItem struct {
@@ -917,18 +1338,21 @@ func (s *MasterServer) flushDirtyWorkers() error {
 		if err != nil {
 			continue
 		}
+		var lastSeenStr string
 		var lastSeen any
 		if !wk.LastSeen.IsZero() {
-			lastSeen = wk.LastSeen.UTC().Format(time.RFC3339Nano)
+			lastSeenStr = workerLastSeenStr(wk.LastSeen)
+			lastSeen = lastSeenStr
 		}
 		workers = append(workers, workerFlushItem{
-			id:       id,
-			name:     wk.Name,
-			region:   wk.Region,
-			host:     wk.PublicHost,
-			online:   boolToInt(wk.Online),
-			lastSeen: lastSeen,
-			data:     string(raw),
+			id:          id,
+			name:        wk.Name,
+			region:      wk.Region,
+			host:        wk.PublicHost,
+			online:      boolToInt(wk.Online),
+			lastSeen:    lastSeen,
+			lastSeenStr: lastSeenStr,
+			data:        string(raw),
 		})
 	}
 
@@ -1035,7 +1459,7 @@ func (s *MasterServer) flushDirtyWorkers() error {
 		return nil
 	}
 
-	return s.store.WithTx(context.Background(), func(txCtx context.Context, tx *sql.Tx) error {
+	err := s.store.WithTx(context.Background(), func(txCtx context.Context, tx *sql.Tx) error {
 		for _, item := range workers {
 			if _, err := tx.ExecContext(
 				txCtx,
@@ -1118,6 +1542,58 @@ func (s *MasterServer) flushDirtyWorkers() error {
 		}
 		return nil
 	})
+	if err == nil {
+		if s.persistedDigests == nil {
+			s.persistedDigests = make(map[string]map[string]string)
+		}
+		ensureTbl := func(table string) map[string]string {
+			m := s.persistedDigests[table]
+			if m == nil {
+				m = make(map[string]string)
+				s.persistedDigests[table] = m
+			}
+			return m
+		}
+		if len(workers) > 0 {
+			m := ensureTbl("agent_workers")
+			for _, item := range workers {
+				m[item.id] = digestWorkerRow(item.name, item.region, item.host, item.online, item.lastSeenStr, item.data)
+			}
+		}
+		if len(inbounds) > 0 {
+			m := ensureTbl("agent_inbounds")
+			for _, item := range inbounds {
+				m[item.id] = digestInboundRow(item.workerID, item.protocol, item.port, item.enabled, item.data)
+			}
+		}
+		if len(users) > 0 {
+			m := ensureTbl("agent_users")
+			for _, item := range users {
+				m[item.id] = digestFlagJSONRow(item.enabled, item.data)
+			}
+		}
+		if len(trafficItems) > 0 {
+			m := ensureTbl("agent_traffic_history")
+			for _, item := range trafficItems {
+				if len(item.buckets) == 0 {
+					delete(m, item.workerID)
+				} else {
+					m[item.workerID] = digestTrafficHistory(item.buckets)
+				}
+			}
+		}
+		if len(diagItems) > 0 {
+			m := ensureTbl("agent_netdiag_history")
+			for _, item := range diagItems {
+				if len(item.points) == 0 {
+					delete(m, item.workerID)
+				} else {
+					m[item.workerID] = digestNetDiagHistory(item.points)
+				}
+			}
+		}
+	}
+	return err
 }
 
 // SetCertsDir replaces the Master certificate manager directory.

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Activity, Globe2, Pencil, Plus, Search, Trash2, Zap } from '@lucide/vue';
-import { request } from '@/lib/http.js';
+import { useI18n } from '@/i18n/index.js';
+import { deleteAgentOutbound, testAgentOutbounds, toggleAgentOutbound } from '@/lib/agent-api.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { countryCodeToFlag, formatIPStrategyLabel, formatLatencyBadgeClass } from './constants.js';
 import type { GlobalOutboundSpec, OutboundTestResult, WorkerInfo } from './types.js';
@@ -18,6 +19,7 @@ const emit = defineEmits<{
   flash: [message: string, isError?: boolean];
 }>();
 
+const { t } = useI18n();
 const searchQuery = ref('');
 const togglingId = ref('');
 const testingId = ref('');
@@ -35,15 +37,11 @@ async function testGlobalOutbounds(ids?: string[]) {
     testingAll.value = true;
   }
   try {
-    const res = await request<{ success: boolean; results?: OutboundTestResult[]; error?: string }>(
-      '/api/agent/outbounds/test',
-      {
-        method: 'POST',
-        body: JSON.stringify({ ids: ids || [] }),
-      },
-    );
+    const res = await testAgentOutbounds<{ success: boolean; results?: OutboundTestResult[]; error?: string }>({
+      ids: ids || [],
+    });
     if (!res.success) {
-      emit('flash', res.error || '出站测速失败', true);
+      emit('flash', res.error || t('agents.outbounds.testFailed'), true);
       return;
     }
     const next = { ...localTests.value };
@@ -52,7 +50,7 @@ async function testGlobalOutbounds(ids?: string[]) {
     }
     localTests.value = next;
     const okCount = (res.results || []).filter((r) => r.ok).length;
-    emit('flash', `出站检测完成：${okCount}/${(res.results || []).length} 个可用`);
+    emit('flash', t('agents.outbounds.testDone', { ok: okCount, total: (res.results || []).length }));
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
   } finally {
@@ -78,15 +76,18 @@ async function toggleOutbound(ob: GlobalOutboundSpec) {
   togglingId.value = ob.id;
   try {
     const nextEnabled = !ob.enabled;
-    const res = await request<{ success: boolean; error?: string }>(
-      `/api/agent/outbounds/${encodeURIComponent(ob.id)}/toggle`,
-      { method: 'POST', body: JSON.stringify({ enabled: nextEnabled }) },
-    );
+    const res = await toggleAgentOutbound<{ success: boolean; error?: string }>(ob.id, nextEnabled);
     if (res.success) {
-      emit('flash', `全局出站「${ob.tag}」已${nextEnabled ? '启用' : '停用'}，关联主机配置已更新`);
+      emit(
+        'flash',
+        t('agents.outbounds.toggleSuccess', {
+          tag: ob.tag,
+          action: nextEnabled ? t('agents.outbounds.actionEnable') : t('agents.outbounds.actionDisable'),
+        }),
+      );
       emit('refresh');
     } else {
-      emit('flash', res.error || '切换出站状态失败', true);
+      emit('flash', res.error || t('agents.outbounds.toggleFailed'), true);
     }
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
@@ -97,15 +98,12 @@ async function toggleOutbound(ob: GlobalOutboundSpec) {
 
 async function deleteOutbound(ob: GlobalOutboundSpec) {
   try {
-    const res = await request<{ success: boolean; error?: string }>(
-      `/api/agent/outbounds/${encodeURIComponent(ob.id)}`,
-      { method: 'DELETE' },
-    );
+    const res = await deleteAgentOutbound<{ success: boolean; error?: string }>(ob.id);
     if (res.success) {
-      emit('flash', `已删除全局出站「${ob.tag}」，关联主机配置已同步更新`);
+      emit('flash', t('agents.outbounds.deleteSuccess', { tag: ob.tag }));
       emit('refresh');
     } else {
-      emit('flash', res.error || '删除全局出站失败', true);
+      emit('flash', res.error || t('agents.outbounds.deleteFailed'), true);
     }
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
@@ -122,7 +120,7 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
         <input
           v-model="searchQuery"
           type="text"
-          placeholder="搜索 Outbound Tag / 协议 / 备注..."
+          :placeholder="t('agents.outbounds.searchPlaceholder')"
           class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
         />
       </div>
@@ -135,7 +133,7 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
           @click="testGlobalOutbounds()"
         >
           <Activity class="h-3.5 w-3.5" :class="testingAll ? 'animate-pulse text-emerald-500' : ''" />
-          {{ testingAll ? '测速中...' : '批量测速与落地' }}
+          {{ testingAll ? t('agents.outbounds.testingAll') : t('agents.outbounds.testAllBtn') }}
         </button>
         <button
           type="button"
@@ -143,7 +141,7 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
           @click="emit('create')"
         >
           <Plus class="h-3.5 w-3.5" />
-          新建 / 导入全局出站
+          {{ t('agents.outbounds.createOutbound') }}
         </button>
       </div>
     </div>
@@ -158,10 +156,10 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
       </div>
       <div class="space-y-1 max-w-md">
         <p class="text-sm font-medium text-fg">
-          {{ outbounds.length === 0 ? '尚未添加全局复用出站' : '没有符合条件的出站' }}
+          {{ outbounds.length === 0 ? t('agents.outbounds.emptyNoOutbounds') : t('agents.outbounds.emptyNoMatch') }}
         </p>
         <p class="text-xs text-fg-muted leading-relaxed">
-          将 WARP (WireGuard)、住宅 SOCKS5 或上游节点导入全局出站库后，可一次性挂载到任意多台主机并供路由策略集统一引用。
+          {{ t('agents.outbounds.emptyDesc') }}
         </p>
       </div>
       <button
@@ -171,7 +169,7 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
         @click="emit('create')"
       >
         <Plus class="h-3.5 w-3.5" />
-        添加第一个全局出站
+        {{ t('agents.outbounds.createFirstOutbound') }}
       </button>
     </div>
 
@@ -182,12 +180,12 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
           <thead>
             <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
               <th class="py-2.5 px-3 font-medium whitespace-nowrap">Tag</th>
-              <th class="py-2.5 px-3 font-medium whitespace-nowrap">协议</th>
-              <th class="py-2.5 px-3 font-medium">备注 / 策略</th>
-              <th class="py-2.5 px-3 font-medium whitespace-nowrap">延迟 / 落地国家</th>
-              <th class="py-2.5 px-3 font-medium">生效主机</th>
-              <th class="w-16 py-2.5 px-3 font-medium whitespace-nowrap">启用</th>
-              <th class="py-2.5 px-3 font-medium text-right whitespace-nowrap">操作</th>
+              <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.outbounds.colProtocol') }}</th>
+              <th class="py-2.5 px-3 font-medium">{{ t('agents.outbounds.colRemarkStrategy') }}</th>
+              <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.outbounds.colLatencyCountry') }}</th>
+              <th class="py-2.5 px-3 font-medium">{{ t('agents.outbounds.colWorkers') }}</th>
+              <th class="w-16 py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.outbounds.colEnabled') }}</th>
+              <th class="py-2.5 px-3 font-medium text-right whitespace-nowrap">{{ t('agents.outbounds.colActions') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -235,10 +233,10 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
                     >
                       {{
                         getTestResult(ob)!.probeMode === 'skipped'
-                          ? '跳过'
+                          ? t('agents.outbounds.skipped')
                           : getTestResult(ob)!.ok
                             ? `${getTestResult(ob)!.latencyMs}ms`
-                            : '失败'
+                            : t('agents.outbounds.failed')
                       }}
                     </span>
                     <span
@@ -250,14 +248,14 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
                     </span>
                   </div>
                 </template>
-                <span v-else class="text-fg-subtle">未测速</span>
+                <span v-else class="text-fg-subtle">{{ t('agents.outbounds.untested') }}</span>
               </td>
               <td class="py-2.5 px-3">
                 <span
                   v-if="ob.applyAllWorkers"
                   class="inline-flex items-center px-2 py-0.5 rounded-md border border-status-success-border bg-status-success-bg text-status-success text-[11px]"
                 >
-                  全网主机 ({{ workers.length }})
+                  {{ t('agents.outbounds.allWorkersCount', { count: workers.length }) }}
                 </span>
                 <div v-else-if="(ob.workerIds || []).length > 0" class="flex flex-wrap gap-1">
                   <span
@@ -268,14 +266,14 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
                     {{ workerNameById(wid) }}
                   </span>
                 </div>
-                <span v-else class="text-fg-muted">未挂载任何主机</span>
+                <span v-else class="text-fg-muted">{{ t('agents.outbounds.unmounted') }}</span>
               </td>
               <td class="py-2.5 px-3 whitespace-nowrap align-middle">
                 <div class="flex items-center h-7">
                   <Switch
                     :model-value="ob.enabled"
                     :disabled="togglingId === ob.id"
-                    :aria-label="`切换全局出站 ${ob.tag} 状态`"
+                    :aria-label="t('agents.outbounds.toggleAria', { tag: ob.tag })"
                     @update:model-value="toggleOutbound(ob)"
                   />
                 </div>
@@ -285,11 +283,11 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
                   type="button"
                   :disabled="testingId === ob.id || testingAll"
                   class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
-                  title="测速与落地国家检测"
+                  :title="t('agents.outbounds.testRowTip')"
                   @click="testGlobalOutbounds([ob.id])"
                 >
                   <Zap class="h-3 w-3" :class="testingId === ob.id ? 'animate-pulse text-emerald-500' : ''" />
-                  {{ testingId === ob.id ? '测速中' : '测速' }}
+                  {{ testingId === ob.id ? t('agents.outbounds.testingOne') : t('agents.outbounds.testOne') }}
                 </button>
                 <button
                   type="button"
@@ -297,7 +295,7 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
                   @click="emit('edit', ob)"
                 >
                   <Pencil class="h-3 w-3" />
-                  编辑
+                  {{ t('agents.outbounds.edit') }}
                 </button>
                 <button
                   type="button"
@@ -305,7 +303,7 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
                   @click="deleteOutbound(ob)"
                 >
                   <Trash2 class="h-3 w-3" />
-                  删除
+                  {{ t('agents.outbounds.delete') }}
                 </button>
               </td>
             </tr>

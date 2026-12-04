@@ -82,6 +82,14 @@ func isTrustedProxyPeer(remoteAddr string) bool {
 	return false
 }
 
+// IsTrustedProxyRequest reports whether the request peer is in the configured trusted proxy allowlist.
+func IsTrustedProxyRequest(r *http.Request) bool {
+	if r == nil {
+		return false
+	}
+	return isTrustedProxyPeer(r.RemoteAddr)
+}
+
 // ClientIP extracts the client IP, trusting forwarding headers only when the peer is a trusted proxy.
 func ClientIP(r *http.Request) string {
 	if r == nil {

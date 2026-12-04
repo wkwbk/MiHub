@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { Loader2 } from '@lucide/vue';
-import { request } from '@/lib/http.js';
+import { useI18n } from '@/i18n/index.js';
+import { saveAgentOutbound } from '@/lib/agent-api.js';
 import {
   Dialog,
   DialogContent,
@@ -35,9 +36,44 @@ const emit = defineEmits<{
   flash: [message: string, isError?: boolean];
 }>();
 
+const { t } = useI18n();
 const activeTab = ref<'config' | 'scope'>('config');
 const inputMode = ref<'uri' | 'manual'>('uri');
 const saving = ref(false);
+
+const outboundProtocolOptions = computed(() =>
+  OUTBOUND_PROTOCOL_OPTIONS.map((opt) => ({
+    value: opt.value,
+    label:
+      opt.value === 'socks'
+        ? t('agents.modals.globalOutbound.protoSocks')
+        : opt.value === 'wireguard'
+          ? t('agents.modals.globalOutbound.protoWireguard')
+          : opt.value === 'freedom'
+            ? t('agents.modals.globalOutbound.protoFreedom')
+            : opt.value === 'blackhole'
+              ? t('agents.modals.globalOutbound.protoBlackhole')
+              : opt.label,
+  })),
+);
+
+const outboundIpStrategyOptions = computed(() =>
+  OUTBOUND_IP_STRATEGY_OPTIONS.map((opt) => ({
+    value: opt.value,
+    label:
+      opt.value === 'auto'
+        ? t('agents.modals.globalOutbound.strategyAuto')
+        : opt.value === 'prefer_ipv4'
+          ? t('agents.modals.globalOutbound.strategyPreferV4')
+          : opt.value === 'prefer_ipv6'
+            ? t('agents.modals.globalOutbound.strategyPreferV6')
+            : opt.value === 'ipv4_only'
+              ? t('agents.modals.globalOutbound.strategyV4Only')
+              : opt.value === 'ipv6_only'
+                ? t('agents.modals.globalOutbound.strategyV6Only')
+                : opt.label,
+  })),
+);
 
 const form = reactive({
   tag: '',
@@ -140,7 +176,7 @@ function toggleWorker(id: string) {
 
 async function submitOutbound() {
   if (inputMode.value === 'uri' && !form.sourceUri.trim() && !props.editingOutbound) {
-    emit('flash', '请粘贴节点分享链接（vless:// / vmess:// / trojan:// / socks5://）', true);
+    emit('flash', t('agents.modals.globalOutbound.shareLinkRequired'), true);
     activeTab.value = 'config';
     return;
   }
@@ -188,18 +224,15 @@ async function submitOutbound() {
     }
 
     const editId = props.editingOutbound?.id;
-    const url = editId ? `/api/agent/outbounds/${encodeURIComponent(editId)}` : '/api/agent/outbounds';
-    const method = editId ? 'PUT' : 'POST';
-
-    const res = await request<{ success: boolean; error?: string }>(url, {
-      method,
-      body: JSON.stringify(body),
-    });
+    const res = await saveAgentOutbound<{ success: boolean; error?: string }>(editId, body);
     if (res.success) {
       emit('update:show', false);
-      emit('saved', editId ? '已更新全局出站并同步下发至关联主机' : '已创建全局出站并同步下发至关联主机');
+      emit(
+        'saved',
+        editId ? t('agents.modals.globalOutbound.updated') : t('agents.modals.globalOutbound.created'),
+      );
     } else {
-      emit('flash', res.error || '保存全局出站失败', true);
+      emit('flash', res.error || t('agents.modals.globalOutbound.saveFailed'), true);
     }
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
@@ -214,10 +247,14 @@ async function submitOutbound() {
     <DialogContent :aria-describedby="undefined" size="xl">
       <DialogHeader>
         <DialogTitle>
-          {{ editingOutbound ? `编辑全局出站 · ${editingOutbound.tag}` : '新建全局出站' }}
+          {{
+            editingOutbound
+              ? t('agents.modals.globalOutbound.editTitle', { tag: editingOutbound.tag })
+              : t('agents.modals.globalOutbound.createTitle')
+          }}
         </DialogTitle>
         <p class="text-xs text-fg-muted mt-0.5">
-          定义一次 WARP / SOCKS5 / 上游落地出站，按需挂载到全网或多台指定主机
+          {{ t('agents.modals.globalOutbound.subtitle') }}
         </p>
       </DialogHeader>
 
@@ -226,9 +263,13 @@ async function submitOutbound() {
         <!-- Site-wide segmented modal tabs -->
         <Tabs :model-value="activeTab" @update:model-value="(val) => { activeTab = val as 'config' | 'scope'; }">
           <TabsList variant="modal">
-            <TabsTrigger value="config" variant="modal">出站配置</TabsTrigger>
+            <TabsTrigger value="config" variant="modal">{{ t('agents.modals.globalOutbound.tabConfig') }}</TabsTrigger>
             <TabsTrigger value="scope" variant="modal">
-              生效主机 ({{ form.applyAllWorkers ? '全部' : form.workerIds.length }})
+              {{
+                t('agents.modals.globalOutbound.tabScope', {
+                  scope: form.applyAllWorkers ? t('agents.modals.globalOutbound.scopeAll') : form.workerIds.length,
+                })
+              }}
             </TabsTrigger>
           </TabsList>
         </Tabs>
@@ -236,50 +277,50 @@ async function submitOutbound() {
         <!-- TAB: config -->
         <div v-if="activeTab === 'config'" class="space-y-3">
           <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">启用状态</span>
+            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.globalOutbound.enabledStatus') }}</span>
             <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
               <Switch v-model="form.enabled" />
-              <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">启用此全局出站</span>
+              <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">{{ t('agents.modals.globalOutbound.enableThis') }}</span>
             </label>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">配置方式</span>
+            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.globalOutbound.inputMode') }}</span>
             <Tabs :model-value="inputMode" @update:model-value="(val) => { inputMode = val as 'uri' | 'manual'; }">
               <TabsList class="w-fit" variant="modal">
-                <TabsTrigger class="px-2.5" value="uri" variant="modal">链接导入</TabsTrigger>
-                <TabsTrigger class="px-2.5" value="manual" variant="modal">手动 / WARP / SOCKS</TabsTrigger>
+                <TabsTrigger class="px-2.5" value="uri" variant="modal">{{ t('agents.modals.globalOutbound.modeUri') }}</TabsTrigger>
+                <TabsTrigger class="px-2.5" value="manual" variant="modal">{{ t('agents.modals.globalOutbound.modeManual') }}</TabsTrigger>
               </TabsList>
             </Tabs>
           </div>
 
           <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">Outbound Tag</span>
+            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.globalOutbound.outboundTag') }}</span>
             <input
               v-model="form.tag"
               type="text"
-              placeholder="如 warp-out 或 us-exit（不可为 direct / blocked）"
+              :placeholder="t('agents.modals.globalOutbound.tagPlaceholder')"
               class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
             />
           </label>
 
           <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">备注</span>
+            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.globalOutbound.remark') }}</span>
             <input
               v-model="form.remark"
               type="text"
-              placeholder="如 Cloudflare WARP 解锁出口"
+              :placeholder="t('agents.modals.globalOutbound.remarkPlaceholder')"
               class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
             />
           </label>
 
           <template v-if="inputMode === 'uri'">
             <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-x-4 gap-y-1.5">
-              <span class="text-fg-muted sm:text-right pt-1.5">节点分享链接</span>
+              <span class="text-fg-muted sm:text-right pt-1.5">{{ t('agents.modals.globalOutbound.shareLink') }}</span>
               <textarea
                 v-model="form.sourceUri"
                 rows="3"
-                placeholder="粘贴 vless:// / vmess:// / trojan:// / socks5:// 落地节点链接"
+                :placeholder="t('agents.modals.globalOutbound.shareLinkPlaceholder')"
                 class="w-full p-2.5 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
               />
             </label>
@@ -287,7 +328,7 @@ async function submitOutbound() {
 
           <template v-else>
             <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-              <span class="text-fg-muted sm:text-right">出站协议</span>
+              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.globalOutbound.protocol') }}</span>
               <Select
                 :model-value="form.protocol"
                 @update:model-value="(val) => { form.protocol = String(val) as typeof form.protocol; }"
@@ -296,7 +337,7 @@ async function submitOutbound() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem v-for="opt in OUTBOUND_PROTOCOL_OPTIONS" :key="opt.value" :value="opt.value">
+                  <SelectItem v-for="opt in outboundProtocolOptions" :key="opt.value" :value="opt.value">
                     {{ opt.label }}
                   </SelectItem>
                 </SelectContent>
@@ -304,13 +345,13 @@ async function submitOutbound() {
             </div>
 
             <div v-if="form.protocol === 'freedom'" class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-              <span class="text-fg-muted sm:text-right">IP 优先级策略</span>
+              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.globalOutbound.ipStrategy') }}</span>
               <Select v-model="form.domainStrategy">
                 <SelectTrigger size="sm">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem v-for="opt in OUTBOUND_IP_STRATEGY_OPTIONS" :key="opt.value" :value="opt.value">
+                  <SelectItem v-for="opt in outboundIpStrategyOptions" :key="opt.value" :value="opt.value">
                     {{ opt.label }}
                   </SelectItem>
                 </SelectContent>
@@ -319,17 +360,17 @@ async function submitOutbound() {
 
             <template v-else-if="form.protocol === 'socks'">
               <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-                <span class="text-fg-muted sm:text-right">SOCKS 地址</span>
+                <span class="text-fg-muted sm:text-right">{{ t('agents.modals.globalOutbound.socksAddr') }}</span>
                 <div class="flex flex-col sm:flex-row gap-2">
-                  <input v-model="form.socksHost" type="text" placeholder="服务器 IP / 域名" class="flex-1 min-w-0 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none" />
-                  <input v-model.number="form.socksPort" type="number" placeholder="端口" class="w-full sm:w-28 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none" />
+                  <input v-model="form.socksHost" type="text" :placeholder="t('agents.modals.globalOutbound.socksHostPlaceholder')" class="flex-1 min-w-0 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none" />
+                  <input v-model.number="form.socksPort" type="number" :placeholder="t('agents.modals.globalOutbound.socksPortPlaceholder')" class="w-full sm:w-28 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none" />
                 </div>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-                <span class="text-fg-muted sm:text-right">认证信息</span>
+                <span class="text-fg-muted sm:text-right">{{ t('agents.modals.globalOutbound.socksAuth') }}</span>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <input v-model="form.socksUser" type="text" placeholder="用户名（可选）" class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none" />
-                  <input v-model="form.socksPass" type="password" placeholder="密码（可选）" class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none" />
+                  <input v-model="form.socksUser" type="text" :placeholder="t('agents.modals.globalOutbound.socksUserPlaceholder')" class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none" />
+                  <input v-model="form.socksPass" type="password" :placeholder="t('agents.modals.globalOutbound.socksPassPlaceholder')" class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none" />
                 </div>
               </div>
             </template>
@@ -337,14 +378,14 @@ async function submitOutbound() {
             <template v-else-if="form.protocol === 'wireguard'">
               <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
                 <span class="text-fg-muted sm:text-right">PrivateKey</span>
-                <input v-model="form.wgSecretKey" type="text" placeholder="WireGuard 私钥 (secretKey)" class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none" />
+                <input v-model="form.wgSecretKey" type="text" :placeholder="t('agents.modals.globalOutbound.wgPrivateKeyPlaceholder')" class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none" />
               </label>
               <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
                 <span class="text-fg-muted sm:text-right">Peer PublicKey</span>
                 <input v-model="form.wgPeerPublicKey" type="text" class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none" />
               </label>
               <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-                <span class="text-fg-muted sm:text-right">本地地址</span>
+                <span class="text-fg-muted sm:text-right">{{ t('agents.modals.globalOutbound.wgLocalAddress') }}</span>
                 <input v-model="form.wgLocalAddress" type="text" placeholder="172.16.0.2/32" class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none" />
               </label>
               <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
@@ -353,7 +394,7 @@ async function submitOutbound() {
               </label>
               <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
                 <span class="text-fg-muted sm:text-right">Reserved</span>
-                <input v-model="form.wgReserved" type="text" placeholder="WARP Reserved（可选，如 1,2,3）" class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none" />
+                <input v-model="form.wgReserved" type="text" :placeholder="t('agents.modals.globalOutbound.wgReservedPlaceholder')" class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none" />
               </label>
             </template>
           </template>
@@ -363,18 +404,18 @@ async function submitOutbound() {
         <div v-else class="space-y-3">
           <div class="rounded-md border border-line bg-inset/40 p-3 flex items-center justify-between gap-3">
             <div>
-              <div class="font-medium text-fg">应用到全网全部主机</div>
-              <div class="text-[11px] text-fg-muted mt-0.5">开启后所有当前主机与未来新接入的主机都会自动挂载该出站</div>
+              <div class="font-medium text-fg">{{ t('agents.modals.globalOutbound.applyAllWorkers') }}</div>
+              <div class="text-[11px] text-fg-muted mt-0.5">{{ t('agents.modals.globalOutbound.applyAllHint') }}</div>
             </div>
-            <Switch v-model="form.applyAllWorkers" aria-label="应用到全部主机" />
+            <Switch v-model="form.applyAllWorkers" :aria-label="t('agents.modals.globalOutbound.applyAllAria')" />
           </div>
 
           <div v-if="!form.applyAllWorkers" class="space-y-2">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-fg-muted">选择要挂载此出站的主机 ({{ form.workerIds.length }}/{{ workers.length }})</span>
+              <span class="text-fg-muted">{{ t('agents.modals.globalOutbound.selectWorkers', { selected: form.workerIds.length, total: workers.length }) }}</span>
               <div class="flex items-center gap-2">
-                <button type="button" class="text-[11px] text-fg-muted hover:text-fg hover:underline" @click="form.workerIds = workers.map((w) => w.id)">全选</button>
-                <button type="button" class="text-[11px] text-fg-muted hover:text-fg hover:underline" @click="form.workerIds = []">清空</button>
+                <button type="button" class="text-[11px] text-fg-muted hover:text-fg hover:underline" @click="form.workerIds = workers.map((w) => w.id)">{{ t('agents.modals.globalOutbound.selectAll') }}</button>
+                <button type="button" class="text-[11px] text-fg-muted hover:text-fg hover:underline" @click="form.workerIds = []">{{ t('agents.modals.globalOutbound.clear') }}</button>
               </div>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto">
@@ -406,10 +447,10 @@ async function submitOutbound() {
       </div>
 
       <DialogFooter>
-        <Button type="button" variant="secondary" @click="emit('update:show', false)">取消</Button>
+        <Button type="button" variant="secondary" @click="emit('update:show', false)">{{ t('agents.modals.globalOutbound.cancel') }}</Button>
         <Button :disabled="saving" type="button" variant="primary" @click="submitOutbound">
           <Loader2 v-if="saving" class="h-3.5 w-3.5 animate-spin shrink-0" />
-          <span>{{ saving ? '保存中...' : '保存并同步主机' }}</span>
+          <span>{{ saving ? t('agents.modals.globalOutbound.saving') : t('agents.modals.globalOutbound.saveAndSync') }}</span>
         </Button>
       </DialogFooter>
     </DialogContent>

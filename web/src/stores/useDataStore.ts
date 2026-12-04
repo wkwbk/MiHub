@@ -3,7 +3,6 @@ import { computed, ref, type Ref } from 'vue';
 import { isRemoteSubscriptionItem } from '@/core/utils/url-validators.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
-import { useEditorStore } from '@/stores/useEditorStore.js';
 import { api } from '@/lib/http.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { resolvePiniaQueryClient } from '@/lib/query-client.js';
@@ -278,7 +277,6 @@ interface CollectionAdapter<T extends { id: string; tags?: string[] }> {
 export const useDataStore = defineStore('data', () => {
   const { showToast } = useToastStore();
   const settingsStore = useSettingsStore();
-  const editorStore = useEditorStore();
 
   const subscriptions = ref<StoreResourceItem[]>([]);
   const profiles = ref<StoreProfileConfig[]>([]);
@@ -291,7 +289,8 @@ export const useDataStore = defineStore('data', () => {
   const hasLoadedRuleTemplates = ref(false);
   const isLoadingRuleTemplates = ref(false);
   let ruleTemplatesInFlight: Promise<RuleTemplateItem[]> | null = null;
-  const isMutating = computed(() => editorStore.isMutating);
+  const pendingMutations = ref(0);
+  const isMutating = computed(() => pendingMutations.value > 0);
 
   // 实例级并发控制状态：按资源键串行排队、保留首次基线快照并在响应乱序/失败时精确收敛
   const mutationChains = new Map<string, Promise<unknown>>();
@@ -380,7 +379,7 @@ export const useDataStore = defineStore('data', () => {
     executor: () => Promise<T>,
     options: { silent?: boolean; suppressConflictToast?: boolean; onRollback?: () => void } = {},
   ): Promise<MutationResult<T>> {
-    editorStore.beginMutation();
+    pendingMutations.value += 1;
     try {
       const data = await executor();
       lastUpdated.value = new Date();
@@ -405,7 +404,7 @@ export const useDataStore = defineStore('data', () => {
       }
       return { ok: false, error: message };
     } finally {
-      editorStore.endMutation();
+      pendingMutations.value = Math.max(0, pendingMutations.value - 1);
     }
   }
 
@@ -962,7 +961,6 @@ export const useDataStore = defineStore('data', () => {
     options: { silent?: boolean; preferencesOnly?: boolean } = {},
   ): Promise<boolean> {
     const { silent = false, preferencesOnly = false } = options;
-    editorStore.setLoading(true);
     try {
       await saveSettingsWithQueryClient(resolvePiniaQueryClient(), newSettings, {
         preferencesOnly,
@@ -977,8 +975,6 @@ export const useDataStore = defineStore('data', () => {
         showToast(t('store.saveSettingsFailedWithMessage', { message: extractErrorMessage(error) }), 'error');
       }
       throw error;
-    } finally {
-      editorStore.setLoading(false);
     }
   }
 
@@ -1016,7 +1012,6 @@ export const useDataStore = defineStore('data', () => {
   }
 
   async function saveRuleTemplates(items: RuleTemplateItem[] = ruleTemplates.value): Promise<RuleTemplateItem[]> {
-    editorStore.setLoading(true);
     try {
       const savedList = await saveRuleTemplatesWithQueryClient(resolvePiniaQueryClient(), items);
       ruleTemplates.value = savedList;
@@ -1027,8 +1022,6 @@ export const useDataStore = defineStore('data', () => {
       console.error('Failed to save rule templates:', error);
       showToast(t('store.saveRuleTemplatesFailedWithMessage', { message: extractErrorMessage(error) }), 'error');
       throw error;
-    } finally {
-      editorStore.setLoading(false);
     }
   }
 

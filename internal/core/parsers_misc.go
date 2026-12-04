@@ -325,6 +325,9 @@ func ParseAnyTLSURLToNodeIR(rawURL string) *NodeIR {
 		hostPortStr = serverPart[:h]
 	}
 	server, port := ParseHostPort(hostPortStr)
+	if server != "" && port == 0 && !strings.HasSuffix(hostPortStr, ":0") {
+		port = 443
+	}
 	if server == "" || port < 1 || port > 65535 {
 		return nil
 	}

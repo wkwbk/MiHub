@@ -100,4 +100,67 @@ export const API_ENDPOINTS = {
   GITHUB_RELEASE: '/api/github/release',
   APPSTORE_RELEASE: '/api/appstore/release',
   RELEASES_BATCH: '/api/releases/batch',
+
+  // Agent 控制面
+  AGENT_CONFIG: '/api/agent/config',
+  AGENT_HEALTH: '/api/agent/health',
+  AGENT_WORKERS: '/api/agent/workers',
+  AGENT_INBOUNDS: '/api/agent/inbounds',
+  AGENT_INBOUNDS_BATCH: '/api/agent/inbounds/batch',
+  AGENT_INBOUNDS_DEPLOY_TEMPLATE: '/api/agent/inbounds/deploy-template',
+  AGENT_USERS: '/api/agent/users',
+  AGENT_USERS_BATCH: '/api/agent/users/batch',
+  AGENT_HOSTS: '/api/agent/hosts',
+  AGENT_OUTBOUNDS: '/api/agent/outbounds',
+  AGENT_OUTBOUNDS_TEST: '/api/agent/outbounds/test',
+  AGENT_ROUTING_PROFILES: '/api/agent/routing-profiles',
+  AGENT_ROUTING_TEST: '/api/agent/routing/test',
+  AGENT_BALANCERS: '/api/agent/balancers',
+  AGENT_OBSERVATORY: '/api/agent/observatory',
+  AGENT_CLOUDFLARE_CONFIG: '/api/agent/cloudflare/config',
+  AGENT_CLOUDFLARE_ZONES: '/api/agent/cloudflare/zones',
+  AGENT_CERTS: '/api/agent/certs',
+  AGENT_PROBE: '/api/agent/probe',
+  AGENT_XRAY_UUID: '/api/agent/xray/uuid',
+  AGENT_XRAY_REALITY_KEYPAIR: '/api/agent/xray/reality-keypair',
+  AGENT_XRAY_REALITY_SCAN: '/api/agent/xray/reality-scan',
+  AGENT_XRAY_WIREGUARD_KEYPAIR: '/api/agent/xray/wireguard-keypair',
+} as const;
+
+export const AGENT_PATHS = {
+  worker: (id: string) => `${API_ENDPOINTS.AGENT_WORKERS}/${encodeURIComponent(id)}`,
+  workerCommand: (id: string) => `${API_ENDPOINTS.AGENT_WORKERS}/${encodeURIComponent(id)}/command`,
+  workerLogs: (id: string) => `${API_ENDPOINTS.AGENT_WORKERS}/${encodeURIComponent(id)}/logs`,
+  workerOutbounds: (id: string) => `${API_ENDPOINTS.AGENT_WORKERS}/${encodeURIComponent(id)}/outbounds`,
+  workerOutbound: (id: string, outboundId: string) =>
+    `${API_ENDPOINTS.AGENT_WORKERS}/${encodeURIComponent(id)}/outbounds/${encodeURIComponent(outboundId)}`,
+  workerNetdiag: (id: string) => `${API_ENDPOINTS.AGENT_WORKERS}/${encodeURIComponent(id)}/netdiag`,
+  workerConfigPreview: (id: string) => `${API_ENDPOINTS.AGENT_WORKERS}/${encodeURIComponent(id)}/config-preview`,
+  workerCertsIssue: (id: string) => `${API_ENDPOINTS.AGENT_WORKERS}/${encodeURIComponent(id)}/certs/issue`,
+
+  inbound: (id: string) => `${API_ENDPOINTS.AGENT_INBOUNDS}/${encodeURIComponent(id)}`,
+  inboundToggle: (id: string) => `${API_ENDPOINTS.AGENT_INBOUNDS}/${encodeURIComponent(id)}/toggle`,
+  inboundResetTraffic: (id: string) => `${API_ENDPOINTS.AGENT_INBOUNDS}/${encodeURIComponent(id)}/reset-traffic`,
+
+  user: (id: string) => `${API_ENDPOINTS.AGENT_USERS}/${encodeURIComponent(id)}`,
+  userToggle: (id: string) => `${API_ENDPOINTS.AGENT_USERS}/${encodeURIComponent(id)}/toggle`,
+  userResetTraffic: (id: string) => `${API_ENDPOINTS.AGENT_USERS}/${encodeURIComponent(id)}/reset-traffic`,
+
+  host: (id: string) => `${API_ENDPOINTS.AGENT_HOSTS}/${encodeURIComponent(id)}`,
+  hostToggle: (id: string) => `${API_ENDPOINTS.AGENT_HOSTS}/${encodeURIComponent(id)}/toggle`,
+
+  outbound: (id: string) => `${API_ENDPOINTS.AGENT_OUTBOUNDS}/${encodeURIComponent(id)}`,
+  outboundToggle: (id: string) => `${API_ENDPOINTS.AGENT_OUTBOUNDS}/${encodeURIComponent(id)}/toggle`,
+
+  routingProfile: (id: string) => `${API_ENDPOINTS.AGENT_ROUTING_PROFILES}/${encodeURIComponent(id)}`,
+  routingProfileToggle: (id: string) => `${API_ENDPOINTS.AGENT_ROUTING_PROFILES}/${encodeURIComponent(id)}/toggle`,
+
+  balancer: (id: string) => `${API_ENDPOINTS.AGENT_BALANCERS}/${encodeURIComponent(id)}`,
+  balancerToggle: (id: string) => `${API_ENDPOINTS.AGENT_BALANCERS}/${encodeURIComponent(id)}/toggle`,
+
+  certPush: (domain: string) => `${API_ENDPOINTS.AGENT_CERTS}/${encodeURIComponent(domain)}/push`,
+
+  cloudflareZoneDns: (zoneId: string) => `${API_ENDPOINTS.AGENT_CLOUDFLARE_ZONES}/${encodeURIComponent(zoneId)}/dns`,
+  cloudflareZoneDnsRecord: (zoneId: string, recordId: string) =>
+    `${API_ENDPOINTS.AGENT_CLOUDFLARE_ZONES}/${encodeURIComponent(zoneId)}/dns/${encodeURIComponent(recordId)}`,
 } as const;

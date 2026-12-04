@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
+import { createI18n } from '@/i18n/index.js';
 import InboundEditorModal from '@/components/agents/modals/InboundEditorModal.vue';
 
 const requestMock = vi.hoisted(() => vi.fn());
@@ -77,6 +78,7 @@ function mountInboundModal(props) {
   return mount(InboundEditorModal, {
     props,
     global: {
+      plugins: [createI18n({ initialLocale: 'zh-CN' })],
       stubs: {
         Dialog: PassThroughStub,
         DialogContent: PassThroughStub,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
+import { createI18n } from '@/i18n/index.js';
 import OnboardHostModal from '@/components/agents/modals/OnboardHostModal.vue';
 
 describe('OnboardHostModal', () => {
@@ -13,6 +14,7 @@ describe('OnboardHostModal', () => {
         tempToken: 'deadbeef0123456789abcdef01234567',
       },
       global: {
+        plugins: [createI18n({ initialLocale: 'zh-CN' })],
         stubs: {
           Teleport: true,
         },

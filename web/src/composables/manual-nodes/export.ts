@@ -4,9 +4,11 @@ import { urlToClashProxy } from '@/core/protocols/url-to-clash.js';
 import { utf8ToBase64 } from '@/core/utils/base64.js';
 import { cleanNodeUrl } from '@/lib/utils.js';
 import { getItemTags } from '@/utils/tags.js';
+import { resolveScopedResources, type ResourceScope } from '@/composables/common/batch-rename-core.js';
+import { computeUtf8ByteSize, truncateExportPreview } from '@/composables/common/export-utils.js';
 import { getManualNodeProtocol } from './filters.js';
 
-export type NodeExportScope = 'selected' | 'filtered' | 'all';
+export type NodeExportScope = ResourceScope;
 export type NodeExportFormat = 'uri' | 'base64' | 'clash' | 'json';
 
 export interface NodeExportOptions {
@@ -38,28 +40,17 @@ export interface ResolveExportNodesParams {
 
 const PREVIEW_MAX_LINES = 400;
 const PREVIEW_MAX_CHARS = 40000;
-const textEncoder = new TextEncoder();
 
 export function resolveExportNodes(
   allNodes: ManualNodeItem[],
   { scope, filteredNodes = [], selectedIds, onlyEnabled = false }: ResolveExportNodesParams,
 ): ManualNodeItem[] {
-  const list = Array.isArray(allNodes) ? allNodes : [];
-  let scoped: ManualNodeItem[];
-
-  if (scope === 'selected') {
-    const idSet = selectedIds instanceof Set ? selectedIds : new Set(Array.isArray(selectedIds) ? selectedIds : []);
-    scoped = list.filter((node) => idSet.has(node.id));
-  } else if (scope === 'filtered') {
-    scoped = Array.isArray(filteredNodes) ? filteredNodes : [];
-  } else {
-    scoped = list;
-  }
-
-  if (onlyEnabled) {
-    return scoped.filter((node) => node.enabled !== false);
-  }
-  return scoped;
+  return resolveScopedResources(allNodes, {
+    scope,
+    filteredItems: filteredNodes,
+    selectedIds,
+    onlyEnabled,
+  });
 }
 
 export function formatExportNodeUrl(
@@ -84,23 +75,8 @@ export function buildExportFilename(scope: NodeExportScope, format: NodeExportFo
   return `mihub-nodes-${scope}-${timestamp}.${ext}`;
 }
 
-function truncateExportPreview(content: string): { previewContent: string; isTruncated: boolean } {
-  if (!content) return { previewContent: '', isTruncated: false };
-  const lines = content.split('\n');
-  if (lines.length > PREVIEW_MAX_LINES) {
-    const sliced = lines.slice(0, PREVIEW_MAX_LINES).join('\n');
-    return {
-      previewContent: sliced.length > PREVIEW_MAX_CHARS ? sliced.slice(0, PREVIEW_MAX_CHARS) : sliced,
-      isTruncated: true,
-    };
-  }
-  if (content.length > PREVIEW_MAX_CHARS) {
-    return {
-      previewContent: content.slice(0, PREVIEW_MAX_CHARS),
-      isTruncated: true,
-    };
-  }
-  return { previewContent: content, isTruncated: false };
+function finalizeNodePreview(content: string): { previewContent: string; isTruncated: boolean } {
+  return truncateExportPreview(content, { maxChars: PREVIEW_MAX_CHARS, maxLines: PREVIEW_MAX_LINES });
 }
 
 function ensureUniqueProxyName(baseName: string, usedNames: Set<string>): string {
@@ -136,7 +112,7 @@ export async function buildNodesExportPayload(
   if (format === 'uri') {
     const lines = list.map((node) => formatExportNodeUrl(node, { syncNodeName, readableFragment })).filter(Boolean);
     const content = lines.join('\n');
-    const { previewContent, isTruncated } = truncateExportPreview(content);
+    const { previewContent, isTruncated } = finalizeNodePreview(content);
     return {
       format,
       content,
@@ -145,7 +121,7 @@ export async function buildNodesExportPayload(
       exportedCount: lines.length,
       skippedCount: 0,
       skippedNames: [],
-      byteSize: textEncoder.encode(content).byteLength,
+      byteSize: computeUtf8ByteSize(content),
       mimeType: 'text/plain;charset=utf-8',
       extension: 'txt',
     };
@@ -156,7 +132,7 @@ export async function buildNodesExportPayload(
       .map((node) => formatExportNodeUrl(node, { syncNodeName, readableFragment: false }))
       .filter(Boolean);
     const content = lines.length > 0 ? utf8ToBase64(lines.join('\n')) : '';
-    const { previewContent, isTruncated } = truncateExportPreview(content);
+    const { previewContent, isTruncated } = finalizeNodePreview(content);
     return {
       format,
       content,
@@ -165,7 +141,7 @@ export async function buildNodesExportPayload(
       exportedCount: lines.length,
       skippedCount: 0,
       skippedNames: [],
-      byteSize: textEncoder.encode(content).byteLength,
+      byteSize: computeUtf8ByteSize(content),
       mimeType: 'text/plain;charset=utf-8',
       extension: 'txt',
     };
@@ -196,7 +172,7 @@ export async function buildNodesExportPayload(
     }
 
     const content = proxies.length > 0 ? await dumpClashYaml(proxies) : '';
-    const { previewContent, isTruncated } = truncateExportPreview(content);
+    const { previewContent, isTruncated } = finalizeNodePreview(content);
     return {
       format,
       content,
@@ -205,7 +181,7 @@ export async function buildNodesExportPayload(
       exportedCount: proxies.length,
       skippedCount: skippedNames.length,
       skippedNames,
-      byteSize: textEncoder.encode(content).byteLength,
+      byteSize: computeUtf8ByteSize(content),
       mimeType: 'text/yaml;charset=utf-8',
       extension: 'yaml',
     };
@@ -237,7 +213,7 @@ export async function buildNodesExportPayload(
     nodes: exportedNodes,
   };
   const content = JSON.stringify(payload, null, 2);
-  const { previewContent, isTruncated } = truncateExportPreview(content);
+  const { previewContent, isTruncated } = finalizeNodePreview(content);
   return {
     format,
     content,
@@ -246,7 +222,7 @@ export async function buildNodesExportPayload(
     exportedCount: exportedNodes.length,
     skippedCount: 0,
     skippedNames: [],
-    byteSize: textEncoder.encode(content).byteLength,
+    byteSize: computeUtf8ByteSize(content),
     mimeType: 'application/json;charset=utf-8',
     extension: 'json',
   };

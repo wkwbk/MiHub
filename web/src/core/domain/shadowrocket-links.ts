@@ -19,7 +19,7 @@ export function shadowrocketConfigUrl(baseUrl: string, profileName?: string): st
   return url.toString();
 }
 
-export function shadowrocketNodesUrl(baseUrl: string): string {
+function shadowrocketNodesUrl(baseUrl: string): string {
   const url = new URL(baseUrl);
   url.searchParams.set('target', 'base64');
   url.searchParams.set('node-order', 'manual-region');

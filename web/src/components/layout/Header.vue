@@ -1,14 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
-import { useUIStore } from '@/stores/useUiStore.js';
 import { useSessionStore } from '@/stores/useSessionStore.js';
 import BrandLogo from '@/components/layout/BrandLogo.vue';
 import NavActionGroup from '@/components/layout/NavActionGroup.vue';
 import { useI18n } from '@/i18n/index.js';
 
 const route = useRoute();
-const uiStore = useUIStore();
 const sessionStore = useSessionStore();
 const { t } = useI18n();
 
@@ -61,12 +59,9 @@ const emit = defineEmits<{
             :is-logged-in="isLoggedIn"
             :show-explore="false"
             :show-login-button="!shouldHideLoginButton"
-            :show-settings="true"
             :with-focus-ring="true"
             rounded-class="rounded-md"
             @logout="emit('logout')"
-            @open-settings="uiStore.show()"
-            @toggle-layout="uiStore.toggleLayout()"
           />
         </div>
       </div>

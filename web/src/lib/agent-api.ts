@@ -1,0 +1,288 @@
+import { AGENT_PATHS, API_ENDPOINTS } from '@/constants/api-endpoints.js';
+import { request } from './http.js';
+
+function getWithOptionalSignal<T>(url: string, signal?: AbortSignal): Promise<T> {
+  return signal ? request<T>(url, { signal }) : request<T>(url);
+}
+
+function postJSON<T>(url: string, payload?: unknown): Promise<T> {
+  if (payload === undefined) {
+    return request<T>(url, { method: 'POST' });
+  }
+  return request<T>(url, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+function putJSON<T>(url: string, payload: unknown): Promise<T> {
+  return request<T>(url, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+function saveResource<T>(createUrl: string, updateUrl: string | null, payload: unknown): Promise<T> {
+  if (updateUrl) {
+    return putJSON<T>(updateUrl, payload);
+  }
+  return postJSON<T>(createUrl, payload);
+}
+
+export function agentRequest<T = unknown>(url: string, options?: RequestInit): Promise<T> {
+  return options ? request<T>(url, options) : request<T>(url);
+}
+
+// Config & Health
+export function fetchAgentConfig<T = unknown>(): Promise<T> {
+  return request<T>(API_ENDPOINTS.AGENT_CONFIG);
+}
+
+export function fetchAgentHealth<T = unknown>(): Promise<T> {
+  return request<T>(API_ENDPOINTS.AGENT_HEALTH);
+}
+
+// Workers
+export function fetchAgentWorkers<T = unknown>(signal?: AbortSignal): Promise<T> {
+  return getWithOptionalSignal<T>(API_ENDPOINTS.AGENT_WORKERS, signal);
+}
+
+export function deleteAgentWorker<T = unknown>(id: string): Promise<T> {
+  return request<T>(AGENT_PATHS.worker(id), { method: 'DELETE' });
+}
+
+export function sendAgentWorkerCommand<T = unknown>(id: string, payload: unknown): Promise<T> {
+  return postJSON<T>(AGENT_PATHS.workerCommand(id), payload);
+}
+
+export function fetchAgentWorkerLogs<T = unknown>(id: string): Promise<T> {
+  return request<T>(AGENT_PATHS.workerLogs(id));
+}
+
+export function fetchAgentWorkerOutbounds<T = unknown>(id: string): Promise<T> {
+  return request<T>(AGENT_PATHS.workerOutbounds(id));
+}
+
+export function updateAgentWorkerOutbound<T = unknown>(
+  workerId: string,
+  outboundId: string,
+  payload: unknown,
+): Promise<T> {
+  return putJSON<T>(AGENT_PATHS.workerOutbound(workerId, outboundId), payload);
+}
+
+export function fetchAgentWorkerNetdiag<T = unknown>(id: string): Promise<T> {
+  return request<T>(AGENT_PATHS.workerNetdiag(id));
+}
+
+export function fetchAgentWorkerConfigPreview<T = unknown>(id: string): Promise<T> {
+  return request<T>(AGENT_PATHS.workerConfigPreview(id));
+}
+
+export function issueAgentWorkerCert<T = unknown>(id: string, payload: unknown): Promise<T> {
+  return postJSON<T>(AGENT_PATHS.workerCertsIssue(id), payload);
+}
+
+// Inbounds
+export function fetchAgentInbounds<T = unknown>(signal?: AbortSignal): Promise<T> {
+  return getWithOptionalSignal<T>(API_ENDPOINTS.AGENT_INBOUNDS, signal);
+}
+
+export function saveAgentInbound<T = unknown>(editId: string | undefined | null, payload: unknown): Promise<T> {
+  return saveResource<T>(API_ENDPOINTS.AGENT_INBOUNDS, editId ? AGENT_PATHS.inbound(editId) : null, payload);
+}
+
+export function toggleAgentInbound<T = unknown>(id: string, enabled: boolean): Promise<T> {
+  return postJSON<T>(AGENT_PATHS.inboundToggle(id), { enabled });
+}
+
+export function resetAgentInboundTraffic<T = unknown>(id: string): Promise<T> {
+  return postJSON<T>(AGENT_PATHS.inboundResetTraffic(id), {});
+}
+
+export function deleteAgentInbound<T = unknown>(id: string): Promise<T> {
+  return request<T>(AGENT_PATHS.inbound(id), { method: 'DELETE' });
+}
+
+export function batchAgentInbounds<T = unknown>(payload: unknown): Promise<T> {
+  return postJSON<T>(API_ENDPOINTS.AGENT_INBOUNDS_BATCH, payload);
+}
+
+export function deployAgentInboundTemplate<T = unknown>(payload: unknown): Promise<T> {
+  return postJSON<T>(API_ENDPOINTS.AGENT_INBOUNDS_DEPLOY_TEMPLATE, payload);
+}
+
+// Users
+export function fetchAgentUsers<T = unknown>(signal?: AbortSignal): Promise<T> {
+  return getWithOptionalSignal<T>(API_ENDPOINTS.AGENT_USERS, signal);
+}
+
+export function saveAgentUser<T = unknown>(editId: string | undefined | null, payload: unknown): Promise<T> {
+  return saveResource<T>(API_ENDPOINTS.AGENT_USERS, editId ? AGENT_PATHS.user(editId) : null, payload);
+}
+
+export function toggleAgentUser<T = unknown>(id: string, enabled: boolean): Promise<T> {
+  return postJSON<T>(AGENT_PATHS.userToggle(id), { enabled });
+}
+
+export function resetAgentUserTraffic<T = unknown>(id: string, payload: unknown): Promise<T> {
+  return postJSON<T>(AGENT_PATHS.userResetTraffic(id), payload);
+}
+
+export function deleteAgentUser<T = unknown>(id: string): Promise<T> {
+  return request<T>(AGENT_PATHS.user(id), { method: 'DELETE' });
+}
+
+export function batchAgentUsers<T = unknown>(payload: unknown): Promise<T> {
+  return postJSON<T>(API_ENDPOINTS.AGENT_USERS_BATCH, payload);
+}
+
+// Host Overrides
+export function fetchAgentHosts<T = unknown>(signal?: AbortSignal): Promise<T> {
+  return getWithOptionalSignal<T>(API_ENDPOINTS.AGENT_HOSTS, signal);
+}
+
+export function saveAgentHost<T = unknown>(editId: string | undefined | null, payload: unknown): Promise<T> {
+  return saveResource<T>(API_ENDPOINTS.AGENT_HOSTS, editId ? AGENT_PATHS.host(editId) : null, payload);
+}
+
+export function toggleAgentHost<T = unknown>(id: string, enabled: boolean): Promise<T> {
+  return postJSON<T>(AGENT_PATHS.hostToggle(id), { enabled });
+}
+
+export function deleteAgentHost<T = unknown>(id: string): Promise<T> {
+  return request<T>(AGENT_PATHS.host(id), { method: 'DELETE' });
+}
+
+// Global Outbounds
+export function fetchAgentOutbounds<T = unknown>(signal?: AbortSignal): Promise<T> {
+  return getWithOptionalSignal<T>(API_ENDPOINTS.AGENT_OUTBOUNDS, signal);
+}
+
+export function saveAgentOutbound<T = unknown>(editId: string | undefined | null, payload: unknown): Promise<T> {
+  return saveResource<T>(API_ENDPOINTS.AGENT_OUTBOUNDS, editId ? AGENT_PATHS.outbound(editId) : null, payload);
+}
+
+export function toggleAgentOutbound<T = unknown>(id: string, enabled: boolean): Promise<T> {
+  return postJSON<T>(AGENT_PATHS.outboundToggle(id), { enabled });
+}
+
+export function deleteAgentOutbound<T = unknown>(id: string): Promise<T> {
+  return request<T>(AGENT_PATHS.outbound(id), { method: 'DELETE' });
+}
+
+export function testAgentOutbounds<T = unknown>(payload: unknown): Promise<T> {
+  return postJSON<T>(API_ENDPOINTS.AGENT_OUTBOUNDS_TEST, payload);
+}
+
+// Routing Profiles & Test
+export function fetchAgentRoutingProfiles<T = unknown>(signal?: AbortSignal): Promise<T> {
+  return getWithOptionalSignal<T>(API_ENDPOINTS.AGENT_ROUTING_PROFILES, signal);
+}
+
+export function saveAgentRoutingProfile<T = unknown>(editId: string | undefined | null, payload: unknown): Promise<T> {
+  return saveResource<T>(
+    API_ENDPOINTS.AGENT_ROUTING_PROFILES,
+    editId ? AGENT_PATHS.routingProfile(editId) : null,
+    payload,
+  );
+}
+
+export function toggleAgentRoutingProfile<T = unknown>(id: string, enabled: boolean): Promise<T> {
+  return postJSON<T>(AGENT_PATHS.routingProfileToggle(id), { enabled });
+}
+
+export function deleteAgentRoutingProfile<T = unknown>(id: string): Promise<T> {
+  return request<T>(AGENT_PATHS.routingProfile(id), { method: 'DELETE' });
+}
+
+export function testAgentRouting<T = unknown>(payload: unknown): Promise<T> {
+  return postJSON<T>(API_ENDPOINTS.AGENT_ROUTING_TEST, payload);
+}
+
+// Balancers & Observatory
+export function fetchAgentBalancers<T = unknown>(signal?: AbortSignal): Promise<T> {
+  return getWithOptionalSignal<T>(API_ENDPOINTS.AGENT_BALANCERS, signal);
+}
+
+export function saveAgentBalancer<T = unknown>(editId: string | undefined | null, payload: unknown): Promise<T> {
+  return saveResource<T>(API_ENDPOINTS.AGENT_BALANCERS, editId ? AGENT_PATHS.balancer(editId) : null, payload);
+}
+
+export function toggleAgentBalancer<T = unknown>(id: string, enabled: boolean): Promise<T> {
+  return postJSON<T>(AGENT_PATHS.balancerToggle(id), { enabled });
+}
+
+export function deleteAgentBalancer<T = unknown>(id: string): Promise<T> {
+  return request<T>(AGENT_PATHS.balancer(id), { method: 'DELETE' });
+}
+
+export function fetchAgentObservatory<T = unknown>(): Promise<T> {
+  return request<T>(API_ENDPOINTS.AGENT_OBSERVATORY);
+}
+
+export function saveAgentObservatory<T = unknown>(payload: unknown): Promise<T> {
+  return postJSON<T>(API_ENDPOINTS.AGENT_OBSERVATORY, payload);
+}
+
+// Cloudflare & Managed Certs
+export function fetchAgentCloudflareConfig<T = unknown>(): Promise<T> {
+  return request<T>(API_ENDPOINTS.AGENT_CLOUDFLARE_CONFIG);
+}
+
+export function fetchAgentCloudflareZones<T = unknown>(): Promise<T> {
+  return request<T>(API_ENDPOINTS.AGENT_CLOUDFLARE_ZONES);
+}
+
+export function fetchAgentCloudflareDns<T = unknown>(zoneId: string): Promise<T> {
+  return request<T>(AGENT_PATHS.cloudflareZoneDns(zoneId));
+}
+
+export function saveAgentCloudflareDns<T = unknown>(
+  zoneId: string,
+  recordId: string | undefined | null,
+  payload: unknown,
+): Promise<T> {
+  return saveResource<T>(
+    AGENT_PATHS.cloudflareZoneDns(zoneId),
+    recordId ? AGENT_PATHS.cloudflareZoneDnsRecord(zoneId, recordId) : null,
+    payload,
+  );
+}
+
+export function deleteAgentCloudflareDns<T = unknown>(zoneId: string, recordId: string): Promise<T> {
+  return request<T>(AGENT_PATHS.cloudflareZoneDnsRecord(zoneId, recordId), { method: 'DELETE' });
+}
+
+export function fetchAgentCerts<T = unknown>(): Promise<T> {
+  return request<T>(API_ENDPOINTS.AGENT_CERTS);
+}
+
+export function issueAgentCert<T = unknown>(payload: unknown): Promise<T> {
+  return postJSON<T>(API_ENDPOINTS.AGENT_CERTS, payload);
+}
+
+export function pushAgentCert<T = unknown>(domain: string, payload: unknown): Promise<T> {
+  return postJSON<T>(AGENT_PATHS.certPush(domain), payload);
+}
+
+// Probe & Xray Tools
+export function probeAgentTargets<T = unknown>(payload: unknown): Promise<T> {
+  return postJSON<T>(API_ENDPOINTS.AGENT_PROBE, payload);
+}
+
+export function fetchAgentXrayUuid<T = unknown>(): Promise<T> {
+  return request<T>(API_ENDPOINTS.AGENT_XRAY_UUID);
+}
+
+export function generateAgentRealityKeypair<T = unknown>(): Promise<T> {
+  return postJSON<T>(API_ENDPOINTS.AGENT_XRAY_REALITY_KEYPAIR);
+}
+
+export function scanAgentRealityTargets<T = unknown>(payload: unknown): Promise<T> {
+  return postJSON<T>(API_ENDPOINTS.AGENT_XRAY_REALITY_SCAN, payload);
+}
+
+export function generateAgentWireguardKeypair<T = unknown>(): Promise<T> {
+  return postJSON<T>(API_ENDPOINTS.AGENT_XRAY_WIREGUARD_KEYPAIR);
+}

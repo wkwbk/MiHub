@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue';
 import { Copy } from '@lucide/vue';
+import { useI18n } from '@/i18n/index.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import {
@@ -24,6 +25,8 @@ const emit = defineEmits<{
   'update:show': [value: boolean];
   flash: [message: string, isError?: boolean];
 }>();
+
+const { t } = useI18n();
 
 const INSTALL_WORKER_SCRIPT_URL =
   'https://raw.githubusercontent.com/wkwbk/MiHub/main/deploy/scripts/mihub-worker.sh';
@@ -78,7 +81,7 @@ async function copyOnboardSnippet(kind: 'install' | 'args' | 'env') {
         ? onboardArgsSnippet.value
         : onboardEnvSnippet.value;
   const ok = await copyTextToClipboard(text);
-  emit('flash', ok ? '接入参数已复制到剪贴板' : '复制失败，请手动复制', !ok);
+  emit('flash', ok ? t('agents.modals.onboard.copied') : t('agents.modals.onboard.copyFailed'), !ok);
 }
 </script>
 
@@ -86,9 +89,9 @@ async function copyOnboardSnippet(kind: 'install' | 'args' | 'env') {
   <Dialog :open="show" @update:open="(val) => emit('update:show', val)">
     <DialogContent :aria-describedby="undefined" size="lg">
       <DialogHeader>
-        <DialogTitle>接入新主机</DialogTitle>
+        <DialogTitle>{{ t('agents.modals.onboard.title') }}</DialogTitle>
         <p class="text-xs text-fg-muted mt-0.5">
-          复制下方一键安装命令在目标服务器执行，或按 <code class="px-1 py-0.5 rounded bg-hover font-mono text-fg">deploy/README.md</code> 手动配置
+          {{ t('agents.modals.onboard.subtitlePrefix') }} <code class="px-1 py-0.5 rounded bg-hover font-mono text-fg">deploy/README.md</code> {{ t('agents.modals.onboard.subtitleSuffix') }}
         </p>
       </DialogHeader>
 
@@ -97,7 +100,7 @@ async function copyOnboardSnippet(kind: 'install' | 'args' | 'env') {
         <div class="modal-section-card rounded-md px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2 min-w-0">
             <span class="text-fg-muted shrink-0">Master</span>
-            <span class="font-mono text-fg truncate" :title="endpoint || ''">{{ endpoint || '尚未配置' }}</span>
+            <span class="font-mono text-fg truncate" :title="endpoint || ''">{{ endpoint || t('agents.modals.onboard.notConfigured') }}</span>
           </div>
           <span
             class="px-2 py-0.5 rounded-md border text-[11px] shrink-0"
@@ -111,48 +114,48 @@ async function copyOnboardSnippet(kind: 'install' | 'args' | 'env') {
           >
             {{
               (tempToken || '').trim()
-                ? '已自动填充密钥'
+                ? t('agents.modals.onboard.tokenAutoFilled')
                 : hasToken
-                  ? '已配置密钥 · 需手动替换'
-                  : '未配置密钥'
+                  ? t('agents.modals.onboard.tokenConfiguredManual')
+                  : t('agents.modals.onboard.tokenUnconfigured')
             }}
           </span>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label class="space-y-1">
-            <span class="block text-fg-muted">主机名称</span>
+            <span class="block text-fg-muted">{{ t('agents.modals.onboard.workerName') }}</span>
             <input
               v-model="onboardForm.name"
               type="text"
-              placeholder="可选，如 JP-Tokyo-01"
+              :placeholder="t('agents.modals.onboard.namePlaceholder')"
               class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
             />
           </label>
           <label class="space-y-1">
-            <span class="block text-fg-muted">地区标签</span>
+            <span class="block text-fg-muted">{{ t('agents.modals.onboard.regionTag') }}</span>
             <input
               v-model="onboardForm.region"
               type="text"
-              placeholder="如 JP / SG / US"
+              :placeholder="t('agents.modals.onboard.regionPlaceholder')"
               class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
             />
           </label>
           <label class="space-y-1">
-            <span class="block text-fg-muted">主机 ID</span>
+            <span class="block text-fg-muted">{{ t('agents.modals.onboard.workerId') }}</span>
             <input
               v-model="onboardForm.id"
               type="text"
-              placeholder="留空按主机名生成"
+              :placeholder="t('agents.modals.onboard.idPlaceholder')"
               class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
             />
           </label>
           <label class="space-y-1">
-            <span class="block text-fg-muted">公网地址</span>
+            <span class="block text-fg-muted">{{ t('agents.modals.onboard.publicHost') }}</span>
             <input
               v-model="onboardForm.publicHost"
               type="text"
-              placeholder="留空自动探测公网 IP"
+              :placeholder="t('agents.modals.onboard.publicHostPlaceholder')"
               class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
             />
           </label>
@@ -160,15 +163,15 @@ async function copyOnboardSnippet(kind: 'install' | 'args' | 'env') {
 
         <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
           <Switch v-model="onboardForm.withSingbox" />
-          <span class="text-xs sm:text-sm font-medium text-fg-muted">启用双内核支持（Hysteria2 / TUIC v5）</span>
+          <span class="text-xs sm:text-sm font-medium text-fg-muted">{{ t('agents.modals.onboard.enableDualCore') }}</span>
         </label>
 
         <div class="space-y-2">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <Tabs :model-value="activeOutputTab" @update:model-value="(val) => { activeOutputTab = val as 'install' | 'args' | 'env'; }">
               <TabsList variant="modal">
-                <TabsTrigger class="px-2.5" value="install" variant="modal">一键安装</TabsTrigger>
-                <TabsTrigger class="px-2.5" value="args" variant="modal">CLI 参数</TabsTrigger>
+                <TabsTrigger class="px-2.5" value="install" variant="modal">{{ t('agents.modals.onboard.tabInstall') }}</TabsTrigger>
+                <TabsTrigger class="px-2.5" value="args" variant="modal">{{ t('agents.modals.onboard.tabArgs') }}</TabsTrigger>
                 <TabsTrigger class="px-2.5" value="env" variant="modal">worker.env</TabsTrigger>
               </TabsList>
             </Tabs>
@@ -178,7 +181,7 @@ async function copyOnboardSnippet(kind: 'install' | 'args' | 'env') {
               @click="copyOnboardSnippet(activeOutputTab)"
             >
               <Copy class="h-3 w-3" />
-              复制
+              {{ t('agents.modals.onboard.copy') }}
             </button>
           </div>
           <pre class="overflow-x-auto rounded-md modal-inset-surface text-fg p-3.5 font-mono text-xs leading-relaxed whitespace-pre">{{
@@ -189,14 +192,14 @@ async function copyOnboardSnippet(kind: 'install' | 'args' | 'env') {
                 : onboardEnvSnippet
           }}</pre>
           <p v-if="!(tempToken || '').trim()" class="text-[11px] text-fg-muted">
-            粘贴后请将 <code class="px-1 py-0.5 rounded bg-hover font-mono text-fg">&lt;YOUR_WORKER_TOKEN&gt;</code> 替换为实际 Worker Token。
+            {{ t('agents.modals.onboard.tokenReplaceHintPrefix') }} <code class="px-1 py-0.5 rounded bg-hover font-mono text-fg">&lt;YOUR_WORKER_TOKEN&gt;</code> {{ t('agents.modals.onboard.tokenReplaceHintSuffix') }}
           </p>
         </div>
         </div>
       </div>
 
       <DialogFooter>
-        <Button type="button" variant="secondary" @click="emit('update:show', false)">关闭</Button>
+        <Button type="button" variant="secondary" @click="emit('update:show', false)">{{ t('agents.modals.onboard.close') }}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

@@ -1,5 +1,13 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue';
-import { request } from '@/lib/http.js';
+import { useI18n } from '@/i18n/index.js';
+import {
+  fetchAgentXrayUuid,
+  generateAgentRealityKeypair,
+  generateAgentWireguardKeypair,
+  issueAgentWorkerCert,
+  saveAgentInbound,
+  scanAgentRealityTargets,
+} from '@/lib/agent-api.js';
 import {
   BYTES_PER_GB,
   PROTOCOL_CAPABILITIES,
@@ -28,7 +36,7 @@ export const AUTO_TLS_SENTINEL = '__auto__';
 export const DEFAULT_RELAY_SENTINEL = '__default__';
 
 export const PRESET_OPTIONS = [
-  { value: '', label: '套用快捷预设...' },
+  { value: '', label: 'presetPlaceholder' },
   { value: 'reality-vision', label: 'VLESS + REALITY' },
   { value: 'xhttp-reality', label: 'VLESS + XHTTP + REALITY' },
   { value: 'ws-tls-cf', label: 'VLESS + WS + TLS (CDN)' },
@@ -40,13 +48,13 @@ export const PRESET_OPTIONS = [
 
 export const SS_NETWORK_OPTIONS = [
   { value: 'tcp,udp', label: 'TCP + UDP' },
-  { value: 'tcp', label: '仅 TCP' },
-  { value: 'udp', label: '仅 UDP' },
+  { value: 'tcp', label: 'ssNetTcpOnly' },
+  { value: 'udp', label: 'ssNetUdpOnly' },
 ] as const;
 
 export const MIXED_AUTH_OPTIONS = [
-  { value: 'noauth', label: '无密码认证 (noauth)' },
-  { value: 'password', label: '账号密码认证 (password)' },
+  { value: 'noauth', label: 'mixedNoAuth' },
+  { value: 'password', label: 'mixedPassword' },
 ] as const;
 
 export type InboundPresetName =
@@ -244,6 +252,7 @@ export interface InboundEditorCallbacks {
 }
 
 export function useInboundEditorForm(props: InboundEditorProps, callbacks: InboundEditorCallbacks) {
+  const { t } = useI18n();
   const activeModalTab = ref<InboundModalTab>('basic');
   const selectedPreset = ref('');
   const savingInbound = ref(false);
@@ -274,31 +283,36 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
   );
 
   const modalTabs = computed<Array<{ id: InboundModalTab; label: string }>>(() => {
-    const tabs: Array<{ id: InboundModalTab; label: string }> = [{ id: 'basic', label: '基础配置' }];
+    const tabs: Array<{ id: InboundModalTab; label: string }> = [
+      { id: 'basic', label: t('agents.modals.inboundEditor.tabBasic') },
+    ];
     if (hasProtocolTab.value) {
       const labelMap: Record<string, string> = {
-        vless: 'VLESS / 回落',
-        trojan: '回落 (Fallbacks)',
+        vless: t('agents.modals.inboundEditor.tabVless'),
+        trojan: t('agents.modals.inboundEditor.tabTrojan'),
         shadowsocks: 'Shadowsocks',
         hysteria2: 'Hysteria2',
         tuic: 'TUIC',
         wireguard: 'WireGuard',
-        mixed: 'Mixed 代理',
-        http: 'HTTP 代理',
-        'dokodemo-door': '隧道转发',
+        mixed: t('agents.modals.inboundEditor.tabMixed'),
+        http: t('agents.modals.inboundEditor.tabHttp'),
+        'dokodemo-door': t('agents.modals.inboundEditor.tabTunnel'),
       };
-      tabs.push({ id: 'protocol', label: labelMap[form.protocol] || '协议设置' });
+      tabs.push({
+        id: 'protocol',
+        label: labelMap[form.protocol] || t('agents.modals.inboundEditor.tabProtocolFallback'),
+      });
     }
     if (currentCap.value.canTransport) {
-      tabs.push({ id: 'transport', label: '传输 / Sockopt' });
+      tabs.push({ id: 'transport', label: t('agents.modals.inboundEditor.tabTransport') });
     }
     if (currentCap.value.canSecurity) {
-      tabs.push({ id: 'security', label: '安全' });
+      tabs.push({ id: 'security', label: t('agents.modals.inboundEditor.tabSecurity') });
     }
     if (currentCap.value.canSniffing) {
-      tabs.push({ id: 'sniffing', label: '嗅探' });
+      tabs.push({ id: 'sniffing', label: t('agents.modals.inboundEditor.tabSniffing') });
     }
-    tabs.push({ id: 'advanced', label: '高级 / 预览' });
+    tabs.push({ id: 'advanced', label: t('agents.modals.inboundEditor.tabAdvanced') });
     return tabs;
   });
 
@@ -369,19 +383,25 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
   );
   const formWorker = computed(() => props.workers.find((wk) => wk.id === form.workerId) || null);
   const formWorkerCertOptions = computed(() => [
-    { value: '', label: '手动填写证书路径' },
+    { value: '', label: t('agents.modals.inboundEditor.manualCertOption') },
     ...(formWorker.value?.certs || []).map((c) => ({
       value: c.domain,
-      label: `${c.domain}（剩余 ${c.daysLeft} 天）`,
+      label: t('agents.modals.inboundEditor.certDaysLeftOption', { domain: c.domain, days: c.daysLeft }),
     })),
   ]);
   const relayTargetOptions = computed(() => [
-    { value: '', label: '默认出口（直连 / 节点默认）' },
+    { value: '', label: t('agents.modals.inboundEditor.defaultRelayOption') },
     ...props.workers
       .filter((wk) => wk.id !== form.workerId)
       .map((wk) => ({
         value: wk.id,
-        label: `转发至 ${wk.name} (${wk.online ? '在线' : '离线'} · ${formatPublicHost(wk.publicHost, Boolean(props.hideIp))})`,
+        label: t('agents.modals.inboundEditor.relayTargetOption', {
+          name: wk.name,
+          status: wk.online
+            ? t('agents.modals.inboundEditor.relayTargetOnline')
+            : t('agents.modals.inboundEditor.relayTargetOffline'),
+          host: formatPublicHost(wk.publicHost, Boolean(props.hideIp)),
+        }),
       })),
   ]);
 
@@ -599,35 +619,29 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
     form.tlsAllowInsecure = false;
     callbacks.onFlash(
       cert.domain.startsWith('*.')
-        ? `已填入泛域名证书 ${cert.domain}，请确保下方 ServerName (SNI) 为匹配的具体子域名`
-        : `已填入 ${cert.domain} 的 Worker 证书路径`,
+        ? t('agents.modals.inboundEditor.certFilledWildcard', { domain: cert.domain })
+        : t('agents.modals.inboundEditor.certFilledExact', { domain: cert.domain }),
     );
   }
 
   async function issueWorkerCert() {
     if (!form.workerId) {
-      callbacks.onFlash('请先选择目标主机 (Worker)', true);
+      callbacks.onFlash(t('agents.modals.inboundEditor.selectWorkerFirst'), true);
       return;
     }
     const targetDomain = (issueCertDomain.value || form.tlsServerName).trim();
     if (!targetDomain) {
-      callbacks.onFlash('请输入需要申请证书的域名（需已解析到该主机 IP 且 80 端口可达）', true);
+      callbacks.onFlash(t('agents.modals.inboundEditor.issueCertDomainRequired'), true);
       return;
     }
     issuingCert.value = true;
     try {
-      const res = await request<{ success: boolean; error?: string }>(
-        `/api/agent/workers/${encodeURIComponent(form.workerId)}/certs/issue`,
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            domain: targetDomain,
-            email: issueCertEmail.value.trim() || undefined,
-          }),
-        },
-      );
+      const res = await issueAgentWorkerCert<{ success: boolean; error?: string }>(form.workerId, {
+        domain: targetDomain,
+        email: issueCertEmail.value.trim() || undefined,
+      });
       if (!res.success) {
-        callbacks.onFlash(res.error || '下发证书申请指令失败', true);
+        callbacks.onFlash(res.error || t('agents.modals.inboundEditor.issueCertFailed'), true);
         return;
       }
       form.tlsServerName = targetDomain;
@@ -635,7 +649,9 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
       form.tlsCertFile = `./certs/${targetDomain.toLowerCase()}/fullchain.pem`;
       form.tlsKeyFile = `./certs/${targetDomain.toLowerCase()}/privkey.pem`;
       const workerName = formWorker.value?.name || form.workerId;
-      callbacks.onFlash(`已向 ${workerName} 下发 ACME 证书签发任务（${targetDomain}），请等待数秒后刷新状态`);
+      callbacks.onFlash(
+        t('agents.modals.inboundEditor.issueCertSent', { worker: workerName, domain: targetDomain }),
+      );
       setTimeout(() => {
         callbacks.onRefreshWorkers();
       }, 5000);
@@ -649,17 +665,19 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
   async function generateRealityKeys() {
     generatingKeys.value = true;
     try {
-      const res = await request<{ success: boolean; privateKey: string; publicKey: string; shortId: string }>(
-        '/api/agent/xray/reality-keypair',
-        { method: 'POST' },
-      );
+      const res = await generateAgentRealityKeypair<{
+        success: boolean;
+        privateKey: string;
+        publicKey: string;
+        shortId: string;
+      }>();
       if (res.success) {
         form.realityPrivateKey = res.privateKey;
         form.realityPublicKey = res.publicKey;
         if (!form.realityShortIds.trim() && res.shortId) {
           form.realityShortIds = res.shortId;
         }
-        callbacks.onFlash('已生成 X25519 REALITY 密钥对');
+        callbacks.onFlash(t('agents.modals.inboundEditor.realityKeysGenerated'));
       }
     } catch (err) {
       callbacks.onFlash(err instanceof Error ? err.message : String(err), true);
@@ -670,7 +688,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
 
   async function generateRandomShortId() {
     try {
-      const res = await request<{ success: boolean; shortId: string }>('/api/agent/xray/uuid');
+      const res = await fetchAgentXrayUuid<{ success: boolean; shortId: string }>();
       if (res.success && res.shortId) {
         form.realityShortIds = res.shortId;
       }
@@ -682,14 +700,11 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
   async function generateWireguardKeys() {
     generatingWgKeys.value = true;
     try {
-      const res = await request<{ success: boolean; privateKey: string; publicKey: string }>(
-        '/api/agent/xray/wireguard-keypair',
-        { method: 'POST' },
-      );
+      const res = await generateAgentWireguardKeypair<{ success: boolean; privateKey: string; publicKey: string }>();
       if (res.success) {
         form.wgSecretKey = res.privateKey;
         form.wgPublicKey = res.publicKey;
-        callbacks.onFlash('已生成 WireGuard 服务端密钥对');
+        callbacks.onFlash(t('agents.modals.inboundEditor.wgKeysGenerated'));
       }
     } catch (err) {
       callbacks.onFlash(err instanceof Error ? err.message : String(err), true);
@@ -701,10 +716,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
   async function addWireguardPeer() {
     const nextIndex = form.wgPeers.length + 2;
     try {
-      const res = await request<{ success: boolean; privateKey: string; publicKey: string }>(
-        '/api/agent/xray/wireguard-keypair',
-        { method: 'POST' },
-      );
+      const res = await generateAgentWireguardKeypair<{ success: boolean; privateKey: string; publicKey: string }>();
       if (res.success) {
         form.wgPeers = [
           ...form.wgPeers,
@@ -726,29 +738,26 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
   async function scanSingleRealityTarget() {
     const target = form.realityDest.trim();
     if (!target) {
-      callbacks.onFlash('请先填写需要探测的回落目标（如 www.microsoft.com:443）', true);
+      callbacks.onFlash(t('agents.modals.inboundEditor.realityDestRequired'), true);
       return;
     }
     scanningReality.value = true;
     try {
       const snis = splitCommaList(form.realityServerNames);
-      const res = await request<{
+      const res = await scanAgentRealityTargets<{
         success: boolean;
         result?: RealityScanResult;
         error?: string;
-      }>('/api/agent/xray/reality-scan', {
-        method: 'POST',
-        body: JSON.stringify({
-          mode: 'single',
-          target,
-          sni: snis[0] || '',
-          xver: Number(form.realityXver) || 0,
-        }),
+      }>({
+        mode: 'single',
+        target,
+        sni: snis[0] || '',
+        xver: Number(form.realityXver) || 0,
       });
       if (res.success && res.result) {
         realityScanResult.value = res.result;
       } else {
-        callbacks.onFlash(res.error || 'REALITY 探测失败', true);
+        callbacks.onFlash(res.error || t('agents.modals.inboundEditor.realityScanFailed'), true);
       }
     } catch (err) {
       callbacks.onFlash(err instanceof Error ? err.message : String(err), true);
@@ -765,7 +774,12 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
       form.realityServerNames = result.host;
     }
     realityScanResult.value = result;
-    callbacks.onFlash(`已选用目标 ${result.target}（延迟 ${result.latencyMs} ms）`);
+    callbacks.onFlash(
+      t('agents.modals.inboundEditor.realityTargetPicked', {
+        target: result.target,
+        latency: result.latencyMs,
+      }),
+    );
   }
 
   async function applyInboundPreset(preset: InboundPresetName) {
@@ -782,7 +796,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
       if (!form.realityPrivateKey.trim() || !form.realityPublicKey.trim()) {
         await generateRealityKeys();
       }
-      callbacks.onFlash('已套用预设：VLESS + REALITY (直连主力)');
+      callbacks.onFlash(t('agents.modals.inboundEditor.presetAppliedRealityVision'));
     } else if (preset === 'xhttp-reality') {
       form.protocol = 'vless';
       form.network = 'xhttp';
@@ -797,7 +811,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
       if (!form.realityPrivateKey.trim() || !form.realityPublicKey.trim()) {
         await generateRealityKeys();
       }
-      callbacks.onFlash('已套用预设：VLESS + XHTTP + REALITY');
+      callbacks.onFlash(t('agents.modals.inboundEditor.presetAppliedXhttpReality'));
     } else if (preset === 'ws-tls-cf') {
       form.protocol = 'vless';
       form.network = 'ws';
@@ -806,7 +820,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
       form.wsPath = '/ws';
       form.tlsAlpn = 'http/1.1';
       form.tlsAllowInsecure = false;
-      callbacks.onFlash('已套用预设：VLESS + WS + TLS (过 CF CDN)，请在「安全 / TLS」页签填写域名或申请证书');
+      callbacks.onFlash(t('agents.modals.inboundEditor.presetAppliedWsTlsCf'));
     } else if (preset === 'httpupgrade-tls-cf') {
       form.protocol = 'vless';
       form.network = 'httpupgrade';
@@ -815,7 +829,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
       form.httpupgradePath = '/hu';
       form.tlsAlpn = 'http/1.1';
       form.tlsAllowInsecure = false;
-      callbacks.onFlash('已套用预设：VLESS + HTTPUpgrade + TLS (轻量 CDN)，请在「安全 / TLS」页签填写域名或申请证书');
+      callbacks.onFlash(t('agents.modals.inboundEditor.presetAppliedHttpupgradeTlsCf'));
     } else if (preset === 'hysteria2') {
       form.protocol = 'hysteria2';
       form.network = 'udp';
@@ -826,7 +840,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
       form.tlsAllowInsecure = !form.tlsCertFile.trim();
       form.hy2ObfsType = '';
       form.hy2ObfsPassword = '';
-      callbacks.onFlash('已套用预设：Hysteria2 (sing-box UDP QUIC，留空证书将由 Worker 自动签发自签证书)');
+      callbacks.onFlash(t('agents.modals.inboundEditor.presetAppliedHysteria2'));
     } else if (preset === 'anytls') {
       form.protocol = 'anytls';
       form.network = 'tcp';
@@ -835,7 +849,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
       form.tlsServerName = form.tlsServerName || 'bing.com';
       form.tlsAlpn = 'h2,http/1.1';
       form.tlsAllowInsecure = !form.tlsCertFile.trim();
-      callbacks.onFlash('已套用预设：AnyTLS (sing-box 抗 TLS-in-TLS 指纹特征，支持与 VLESS 共用 443 SNI 复用)');
+      callbacks.onFlash(t('agents.modals.inboundEditor.presetAppliedAnytls'));
     } else {
       form.protocol = 'tuic';
       form.network = 'udp';
@@ -846,7 +860,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
       form.tlsAllowInsecure = !form.tlsCertFile.trim();
       form.tuicCongestionControl = 'bbr';
       form.tuicZeroRttHandshake = false;
-      callbacks.onFlash('已套用预设：TUIC v5 (sing-box BBR + TLS h3，留空证书自动签发自签证书)');
+      callbacks.onFlash(t('agents.modals.inboundEditor.presetAppliedTuic'));
     }
   }
 
@@ -1060,33 +1074,39 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
 
   async function submitInbound() {
     if (!form.workerId) {
-      callbacks.onFlash('请先选择一台主机（Worker Agent）', true);
+      callbacks.onFlash(t('agents.modals.inboundEditor.workerAgentRequired'), true);
       return;
     }
     savingInbound.value = true;
     try {
       const payload = buildPayload();
       const editId = props.editingInbound?.id;
-      const url = editId ? `/api/agent/inbounds/${encodeURIComponent(editId)}` : '/api/agent/inbounds';
-      const method = editId ? 'PUT' : 'POST';
-
-      const res = await request<{
+      const res = await saveAgentInbound<{
         success: boolean;
         inbound?: InboundSpec;
         syncedCount?: number;
         relay?: { targetWorkerName?: string; outboundTag?: string };
         error?: string;
-      }>(url, { method, body: JSON.stringify(payload) });
+      }>(editId, payload);
 
       if (res.success) {
         const relayMsg = res.relay
-          ? `；已自动编排中转 → ${res.relay.targetWorkerName || form.relayTargetWorkerId}（${res.relay.outboundTag}）`
+          ? t('agents.modals.inboundEditor.savedRelaySuffix', {
+              target: res.relay.targetWorkerName || form.relayTargetWorkerId,
+              tag: res.relay.outboundTag || '',
+            })
           : '';
-        const msg = `${editId ? '入站已更新' : '入站已创建'}并推送给目标主机（同步 MiHub 节点 ${res.syncedCount ?? 0} 条${relayMsg}）`;
+        const msg = t('agents.modals.inboundEditor.savedMessage', {
+          verb: editId
+            ? t('agents.modals.inboundEditor.savedUpdatedVerb')
+            : t('agents.modals.inboundEditor.savedCreatedVerb'),
+          count: res.syncedCount ?? 0,
+          relay: relayMsg,
+        });
         callbacks.onClose();
         callbacks.onSaved(res.inbound?.id, msg);
       } else {
-        callbacks.onFlash(res.error || '保存入站失败', true);
+        callbacks.onFlash(res.error || t('agents.modals.inboundEditor.saveFailed'), true);
       }
     } catch (err) {
       callbacks.onFlash(err instanceof Error ? err.message : String(err), true);

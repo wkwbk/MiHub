@@ -100,30 +100,3 @@ export function validateSingleProfileAlias(
 
   return { valid: true, alias };
 }
-
-/**
- * 批量校验订阅组列表中的所有自定义别名。
- */
-export function validateProfileAliases(profiles: AliasCandidate[] = []): BatchAliasValidationResult {
-  if (!Array.isArray(profiles)) {
-    return { valid: true };
-  }
-
-  for (const profile of profiles) {
-    if (!profile) continue;
-    const nextCustom = normalizeProfileIdentifier(profile.customId);
-
-    const check = validateSingleProfileAlias(nextCustom, {
-      currentProfileId: profile.id || '',
-      profiles,
-    });
-    if (!check.valid) {
-      return {
-        ...check,
-        profileId: profile.id || '',
-      };
-    }
-  }
-
-  return { valid: true };
-}

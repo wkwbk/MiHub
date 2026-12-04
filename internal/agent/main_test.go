@@ -1348,8 +1348,8 @@ func TestSniMuxAnyTLSPortHoppingGHProxyNotifyAndNetDiag(t *testing.T) {
 		t.Fatalf("SyncNotifyConfig clear token failed: %v", err)
 	}
 	clearedCfg := srv.NotifyConfig()
-	if err := srv.notifier.SendTest(context.Background(), &clearedCfg); err != nil {
-		t.Fatalf("expected webhook-only SendTest to succeed, got: %v", err)
+	if err := srv.notifier.Send(context.Background(), &clearedCfg, "", "test", "MiHub Agent 测试通知", "webhook test"); err != nil {
+		t.Fatalf("expected webhook-only Send to succeed, got: %v", err)
 	}
 
 	expRec := httptest.NewRecorder()

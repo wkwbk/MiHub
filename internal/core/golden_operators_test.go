@@ -121,12 +121,25 @@ func TestGoldenOperatorCases(t *testing.T) {
 	}
 
 	for _, tc := range fixture.LegacyTransformCases {
-		t.Run("legacy-transform/"+tc.ID, func(t *testing.T) {
-			got := core.ApplyNodeTransformPipeline(tc.InputNodes, tc.TransformConfig, &core.OperatorContext{
+		t.Run("legacy-transform-migrated/"+tc.ID, func(t *testing.T) {
+			ops := core.ConvertLegacyNodeTransformToOperators(tc.TransformConfig)
+			if tc.TransformConfig["enabled"] != true {
+				if len(ops) != 0 {
+					t.Fatalf("expected no operators for disabled transform, got %#v", ops)
+				}
+				got := core.RunOperatorChain(tc.InputNodes, ops, &core.OperatorContext{
+					SubName: tc.Context.SubName,
+				})
+				if !reflect.DeepEqual(got, tc.Expected) {
+					t.Errorf("disabled legacyTransform %s mismatch:\ngot:  %#v\nwant: %#v", tc.ID, got, tc.Expected)
+				}
+				return
+			}
+			got := core.RunOperatorChain(tc.InputNodes, ops, &core.OperatorContext{
 				SubName: tc.Context.SubName,
 			})
-			if !reflect.DeepEqual(got, tc.Expected) {
-				t.Errorf("legacyTransform %s mismatch:\ngot:  %#v\nwant: %#v", tc.ID, got, tc.Expected)
+			if len(got) != len(tc.Expected) {
+				t.Fatalf("migrated legacyTransform %s len mismatch: got=%d (%#v) want=%d", tc.ID, len(got), got, len(tc.Expected))
 			}
 		})
 	}

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Network, Pencil, Plus, Search, Trash2 } from '@lucide/vue';
-import { request } from '@/lib/http.js';
+import { useI18n } from '@/i18n/index.js';
+import { deleteAgentHost, toggleAgentHost } from '@/lib/agent-api.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import type { HostOverrideSpec, InboundSpec, WorkerInfo } from './types.js';
 
@@ -18,6 +19,7 @@ const emit = defineEmits<{
   flash: [message: string, isError?: boolean];
 }>();
 
+const { t } = useI18n();
 const searchQuery = ref('');
 const togglingId = ref('');
 
@@ -48,15 +50,21 @@ async function toggleHost(h: HostOverrideSpec) {
   togglingId.value = h.id;
   try {
     const nextEnabled = !h.enabled;
-    const res = await request<{ success: boolean; syncedCount?: number; removedCount?: number; error?: string }>(
-      `/api/agent/hosts/${encodeURIComponent(h.id)}/toggle`,
-      { method: 'POST', body: JSON.stringify({ enabled: nextEnabled }) },
+    const res = await toggleAgentHost<{ success: boolean; syncedCount?: number; removedCount?: number; error?: string }>(
+      h.id,
+      nextEnabled,
     );
     if (res.success) {
-      emit('flash', `端点覆写「${h.remark}」已${nextEnabled ? '启用' : '停用'}，节点池已同步更新`);
+      emit(
+        'flash',
+        t('agents.hosts.toggleSuccess', {
+          remark: h.remark,
+          action: nextEnabled ? t('agents.hosts.actionEnable') : t('agents.hosts.actionDisable'),
+        }),
+      );
       emit('refresh');
     } else {
-      emit('flash', res.error || '切换端点覆写状态失败', true);
+      emit('flash', res.error || t('agents.hosts.toggleFailed'), true);
     }
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
@@ -67,15 +75,12 @@ async function toggleHost(h: HostOverrideSpec) {
 
 async function deleteHost(h: HostOverrideSpec) {
   try {
-    const res = await request<{ success: boolean; error?: string }>(
-      `/api/agent/hosts/${encodeURIComponent(h.id)}`,
-      { method: 'DELETE' },
-    );
+    const res = await deleteAgentHost<{ success: boolean; error?: string }>(h.id);
     if (res.success) {
-      emit('flash', `已删除端点覆写「${h.remark}」，关联节点已清理`);
+      emit('flash', t('agents.hosts.deleteSuccess', { remark: h.remark }));
       emit('refresh');
     } else {
-      emit('flash', res.error || '删除端点覆写失败', true);
+      emit('flash', res.error || t('agents.hosts.deleteFailed'), true);
     }
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
@@ -91,7 +96,7 @@ async function deleteHost(h: HostOverrideSpec) {
         <input
           v-model="searchQuery"
           type="text"
-          placeholder="搜索备注 / 地址 / SNI / 标签..."
+          :placeholder="t('agents.hosts.searchPlaceholder')"
           class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
         />
       </div>
@@ -101,7 +106,7 @@ async function deleteHost(h: HostOverrideSpec) {
         @click="emit('create')"
       >
         <Plus class="h-3.5 w-3.5" />
-        新增端点覆写 (Host)
+        {{ t('agents.hosts.createHost') }}
       </button>
     </div>
 
@@ -114,10 +119,10 @@ async function deleteHost(h: HostOverrideSpec) {
       </div>
       <div class="space-y-1 max-w-lg">
         <p class="text-sm font-medium text-fg">
-          {{ hosts.length === 0 ? '尚未配置外部端点覆写 (Hosts)' : '没有符合条件的端点覆写' }}
+          {{ hosts.length === 0 ? t('agents.hosts.emptyNoHosts') : t('agents.hosts.emptyNoMatch') }}
         </p>
         <p class="text-xs text-fg-muted leading-relaxed">
-          在不改动服务器实际监听端口的前提下，为一个或多个入站绑定 Cloudflare CDN 优选 IP 列表、中转入口域名、自定义端口与 SNI/Host/Path，自动生成多条节点并同步至 MiHub 订阅池。
+          {{ t('agents.hosts.emptyDesc') }}
         </p>
       </div>
       <button
@@ -127,7 +132,7 @@ async function deleteHost(h: HostOverrideSpec) {
         @click="emit('create')"
       >
         <Plus class="h-3.5 w-3.5" />
-        添加第一个端点覆写
+        {{ t('agents.hosts.createFirstHost') }}
       </button>
     </div>
 
@@ -136,12 +141,12 @@ async function deleteHost(h: HostOverrideSpec) {
         <table class="w-full text-left text-xs border-collapse">
           <thead>
             <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
-              <th class="py-2.5 px-3 font-medium">名称 / 标签</th>
-              <th class="py-2.5 px-3 font-medium">绑定入站</th>
-              <th class="py-2.5 px-3 font-medium">外部地址与端口</th>
-              <th class="py-2.5 px-3 font-medium">参数覆写</th>
-              <th class="w-16 py-2.5 px-3 font-medium whitespace-nowrap">启用</th>
-              <th class="py-2.5 px-3 font-medium text-right whitespace-nowrap">操作</th>
+              <th class="py-2.5 px-3 font-medium">{{ t('agents.hosts.colNameTags') }}</th>
+              <th class="py-2.5 px-3 font-medium">{{ t('agents.hosts.colBoundInbounds') }}</th>
+              <th class="py-2.5 px-3 font-medium">{{ t('agents.hosts.colExternalAddr') }}</th>
+              <th class="py-2.5 px-3 font-medium">{{ t('agents.hosts.colOverrides') }}</th>
+              <th class="w-16 py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.hosts.colEnabled') }}</th>
+              <th class="py-2.5 px-3 font-medium text-right whitespace-nowrap">{{ t('agents.hosts.colActions') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -173,7 +178,7 @@ async function deleteHost(h: HostOverrideSpec) {
                     {{ inboundLabel(ibId) }}
                   </span>
                 </div>
-                <span v-else class="text-fg-muted">未绑定入站</span>
+                <span v-else class="text-fg-muted">{{ t('agents.hosts.unboundInbound') }}</span>
               </td>
               <td class="py-2.5 px-3 font-mono text-[11px]">
                 <div class="text-fg">
@@ -183,7 +188,7 @@ async function deleteHost(h: HostOverrideSpec) {
                     v-if="splitAddresses(h.address).length > 1"
                     class="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded border border-line bg-hover text-[10px] text-fg"
                   >
-                    共 {{ splitAddresses(h.address).length }} 个地址
+                    {{ t('agents.hosts.addressCount', { count: splitAddresses(h.address).length }) }}
                   </span>
                 </div>
               </td>
@@ -200,7 +205,7 @@ async function deleteHost(h: HostOverrideSpec) {
                   <Switch
                     :model-value="h.enabled"
                     :disabled="togglingId === h.id"
-                    :aria-label="`切换端点覆写 ${h.remark} 状态`"
+                    :aria-label="t('agents.hosts.toggleAria', { remark: h.remark })"
                     @update:model-value="toggleHost(h)"
                   />
                 </div>
@@ -212,7 +217,7 @@ async function deleteHost(h: HostOverrideSpec) {
                   @click="emit('edit', h)"
                 >
                   <Pencil class="h-3 w-3" />
-                  编辑
+                  {{ t('agents.hosts.edit') }}
                 </button>
                 <button
                   type="button"
@@ -220,7 +225,7 @@ async function deleteHost(h: HostOverrideSpec) {
                   @click="deleteHost(h)"
                 >
                   <Trash2 class="h-3 w-3" />
-                  删除
+                  {{ t('agents.hosts.delete') }}
                 </button>
               </td>
             </tr>

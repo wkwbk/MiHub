@@ -151,6 +151,11 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	settingsRepo := repo.NewSettingsRepo(database)
 	cacheRepo := repo.NewCacheRepo(database)
 	dataRepo := repo.NewDataRepo(database)
+	if err := repo.MigrateLegacyNodeTransform(ctx, dataRepo, settingsRepo); err != nil {
+		_ = database.Close()
+		a.mu.Unlock()
+		return fmt.Errorf("migrate legacy nodeTransform: %w", err)
+	}
 	guestbookRepo := repo.NewGuestbookRepo(database)
 	accessLogRepo := repo.NewAccessLogRepo(database)
 	errorReportRepo := repo.NewErrorReportRepo(database)

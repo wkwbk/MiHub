@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { useI18n } from '@/i18n/index.js';
 import { useVirtualList } from '@/composables/useVirtualList.js';
 import {
   Check,
@@ -14,7 +15,12 @@ import {
   Trash2,
 } from '@lucide/vue';
 import { formatBytes } from '@/core/utils/format-utils.js';
-import { request } from '@/lib/http.js';
+import {
+  batchAgentInbounds,
+  deleteAgentInbound,
+  resetAgentInboundTraffic,
+  toggleAgentInbound,
+} from '@/lib/agent-api.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
@@ -44,17 +50,18 @@ const togglingInboundId = ref('');
 const selectedIds = ref<string[]>([]);
 const batchBusy = ref(false);
 
+const { t } = useI18n();
 const ALL_FILTER_VALUE = '__all__';
 
 const hostFilterOptions = computed(() => [
-  { value: '', label: '全部主机' },
+  { value: '', label: t('agents.inbounds.allHosts') },
   ...props.workers.map((w) => ({ value: w.id, label: w.name })),
 ]);
 
-const protocolFilterOptions = [
-  { value: '', label: '全部协议' },
+const protocolFilterOptions = computed(() => [
+  { value: '', label: t('agents.inbounds.allProtocols') },
   ...INBOUND_PROTOCOL_OPTIONS.map((o) => ({ value: o.value, label: o.value.toUpperCase() })),
-];
+]);
 
 const filteredInbounds = computed(() => {
   const q = searchQuery.value.trim().toLowerCase();
@@ -133,26 +140,28 @@ async function runBatchAction(action: 'enable' | 'disable' | 'delete') {
   if (selectedIds.value.length === 0 || batchBusy.value) return;
   batchBusy.value = true;
   try {
-    const res = await request<{
+    const res = await batchAgentInbounds<{
       success: boolean;
       updatedInbounds?: InboundSpec[];
       deletedIds?: string[];
       errors?: string[];
       error?: string;
-    }>('/api/agent/inbounds/batch', {
-      method: 'POST',
-      body: JSON.stringify({ action, ids: selectedIds.value }),
-    });
+    }>({ action, ids: selectedIds.value });
     if (!res.success) {
-      emit('flash', res.error || '批量操作失败', true);
+      emit('flash', res.error || t('agents.inbounds.batchFailed'), true);
       return;
     }
     const okCount = action === 'delete' ? (res.deletedIds?.length ?? 0) : (res.updatedInbounds?.length ?? 0);
-    const label = action === 'enable' ? '启用' : action === 'disable' ? '停用' : '删除';
+    const label =
+      action === 'enable'
+        ? t('agents.inbounds.actionEnable')
+        : action === 'disable'
+          ? t('agents.inbounds.actionDisable')
+          : t('agents.inbounds.actionDelete');
     if (res.errors && res.errors.length > 0) {
-      emit('flash', `已${label} ${okCount} 条入站；部分跳过：${res.errors.join('；')}`, true);
+      emit('flash', t('agents.inbounds.batchPartial', { action: label, count: okCount, errors: res.errors.join('；') }), true);
     } else {
-      emit('flash', `已批量${label} ${okCount} 条入站，并同步更新 MiHub 节点`);
+      emit('flash', t('agents.inbounds.batchSuccess', { action: label, count: okCount }));
     }
     selectedIds.value = [];
     emit('refresh');
@@ -170,7 +179,7 @@ function workerNameById(workerId?: string): string {
 
 function formatTransportSummary(ib: InboundSpec): string {
   if (ib.protocol === 'hysteria2' || ib.protocol === 'tuic') {
-    return `QUIC · TLS${ib.streamSettings?.tlsSettings?.allowInsecure ? ' (自签)' : ''}`;
+    return `QUIC · TLS${ib.streamSettings?.tlsSettings?.allowInsecure ? ` (${t('agents.inbounds.selfSigned')})` : ''}`;
   }
   if (ib.protocol === 'anytls') {
     return 'TCP · TLS';
@@ -185,7 +194,7 @@ function formatTransportSummary(ib: InboundSpec): string {
     return ib.protocol.toUpperCase();
   }
   if (ib.protocol === 'dokodemo-door') {
-    const dest = ib.tunnelSettings?.address ? `${ib.tunnelSettings.address}:${ib.tunnelSettings.port || ''}` : 'TProxy/转发';
+    const dest = ib.tunnelSettings?.address ? `${ib.tunnelSettings.address}:${ib.tunnelSettings.port || ''}` : t('agents.inbounds.tproxyForward');
     return dest;
   }
   const network = (ib.streamSettings?.network || 'tcp').toUpperCase();
@@ -201,15 +210,18 @@ async function toggleInboundEnable(ib: InboundSpec) {
   togglingInboundId.value = ib.id;
   try {
     const nextEnabled = !ib.enabled;
-    const res = await request<{ success: boolean; error?: string }>(
-      `/api/agent/inbounds/${encodeURIComponent(ib.id)}/toggle`,
-      { method: 'POST', body: JSON.stringify({ enabled: nextEnabled }) },
-    );
+    const res = await toggleAgentInbound<{ success: boolean; error?: string }>(ib.id, nextEnabled);
     if (res.success) {
-      emit('flash', `已${nextEnabled ? '启用' : '停用'}入站「${ib.remark}」，并同步更新 MiHub 节点`);
+      emit(
+        'flash',
+        t('agents.inbounds.toggleSuccess', {
+          action: nextEnabled ? t('agents.inbounds.actionEnable') : t('agents.inbounds.actionDisable'),
+          remark: ib.remark,
+        }),
+      );
       emit('refresh');
     } else {
-      emit('flash', res.error || '切换入站状态失败', true);
+      emit('flash', res.error || t('agents.inbounds.toggleFailed'), true);
     }
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
@@ -220,11 +232,8 @@ async function toggleInboundEnable(ib: InboundSpec) {
 
 async function resetInboundTraffic(ib: InboundSpec) {
   try {
-    await request(`/api/agent/inbounds/${encodeURIComponent(ib.id)}/reset-traffic`, {
-      method: 'POST',
-      body: JSON.stringify({}),
-    });
-    emit('flash', `已重置入站「${ib.remark}」的流量计数`);
+    await resetAgentInboundTraffic(ib.id);
+    emit('flash', t('agents.inbounds.resetTrafficSuccess', { remark: ib.remark }));
     emit('refresh');
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
@@ -233,8 +242,8 @@ async function resetInboundTraffic(ib: InboundSpec) {
 
 async function deleteInbound(id: string) {
   try {
-    await request(`/api/agent/inbounds/${encodeURIComponent(id)}`, { method: 'DELETE' });
-    emit('flash', `已删除入站 ${id}，主机配置与 MiHub 节点已同步清理`);
+    await deleteAgentInbound(id);
+    emit('flash', t('agents.inbounds.deleteSuccess', { id }));
     emit('refresh');
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
@@ -252,7 +261,7 @@ async function deleteInbound(id: string) {
           <input
             v-model="searchQuery"
             type="text"
-            placeholder="搜索入站名 / 端口 / 主机..."
+            :placeholder="t('agents.inbounds.searchPlaceholder')"
             class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
           />
         </div>
@@ -262,7 +271,7 @@ async function deleteInbound(id: string) {
               :model-value="filterWorkerId || ALL_FILTER_VALUE"
               @update:model-value="(val) => emit('update:filter-worker-id', val === ALL_FILTER_VALUE ? '' : String(val ?? ''))"
             >
-              <SelectTrigger aria-label="按主机筛选入站" size="sm">
+              <SelectTrigger :aria-label="t('agents.inbounds.filterHostAria')" size="sm">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -281,7 +290,7 @@ async function deleteInbound(id: string) {
               :model-value="protocolFilter || ALL_FILTER_VALUE"
               @update:model-value="(val) => { protocolFilter = val === ALL_FILTER_VALUE ? '' : String(val ?? ''); }"
             >
-              <SelectTrigger aria-label="按协议筛选入站" size="sm">
+              <SelectTrigger :aria-label="t('agents.inbounds.filterProtocolAria')" size="sm">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -306,7 +315,7 @@ async function deleteInbound(id: string) {
           @click="emit('deploy-template')"
         >
           <Sparkles class="h-3.5 w-3.5" />
-          套用模板组
+          {{ t('agents.inbounds.applyTemplateGroup') }}
         </button>
         <button
           type="button"
@@ -315,7 +324,7 @@ async function deleteInbound(id: string) {
           @click="emit('create')"
         >
           <Plus class="h-3.5 w-3.5" />
-          新建入站
+          {{ t('agents.inbounds.createInbound') }}
         </button>
       </div>
     </div>
@@ -329,10 +338,10 @@ async function deleteInbound(id: string) {
       </div>
       <div class="space-y-1 max-w-md">
         <p class="text-sm font-medium text-fg">
-          {{ inbounds.length === 0 ? '尚未配置任何入站' : '没有符合当前筛选条件的入站' }}
+          {{ inbounds.length === 0 ? t('agents.inbounds.emptyNoInbounds') : t('agents.inbounds.emptyNoMatch') }}
         </p>
         <p class="text-xs text-fg-muted leading-relaxed">
-          支持 VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC v5 / AnyTLS / WireGuard / Mixed / HTTP / Dokodemo-door，可单条新建或一键批量部署标准模板组。
+          {{ t('agents.inbounds.emptyDesc') }}
         </p>
       </div>
       <div v-if="inbounds.length === 0" class="flex flex-wrap items-center gap-2">
@@ -343,7 +352,7 @@ async function deleteInbound(id: string) {
           @click="emit('deploy-template')"
         >
           <Sparkles class="h-3.5 w-3.5" />
-          一键套用模板组
+          {{ t('agents.inbounds.oneClickApplyTemplate') }}
         </button>
         <button
           type="button"
@@ -352,7 +361,7 @@ async function deleteInbound(id: string) {
           @click="emit('create')"
         >
           <Plus class="h-3.5 w-3.5" />
-          创建第一个入站
+          {{ t('agents.inbounds.createFirstInbound') }}
         </button>
       </div>
     </div>
@@ -364,7 +373,7 @@ async function deleteInbound(id: string) {
         class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line-strong bg-inset/70 px-3 py-2 text-xs"
       >
         <span class="font-medium text-fg">
-          已选 {{ selectedIds.length }} 项入站
+          {{ t('agents.inbounds.selectedCount', { count: selectedIds.length }) }}
         </span>
         <div class="flex flex-wrap items-center gap-1.5">
           <button
@@ -373,7 +382,7 @@ async function deleteInbound(id: string) {
             :disabled="batchBusy"
             @click="runBatchAction('enable')"
           >
-            批量启用
+            {{ t('agents.inbounds.batchEnable') }}
           </button>
           <button
             type="button"
@@ -381,7 +390,7 @@ async function deleteInbound(id: string) {
             :disabled="batchBusy"
             @click="runBatchAction('disable')"
           >
-            批量停用
+            {{ t('agents.inbounds.batchDisable') }}
           </button>
           <button
             type="button"
@@ -389,14 +398,14 @@ async function deleteInbound(id: string) {
             :disabled="batchBusy"
             @click="runBatchAction('delete')"
           >
-            批量删除
+            {{ t('agents.inbounds.batchDelete') }}
           </button>
           <button
             type="button"
             class="inline-flex h-7 px-2 items-center justify-center rounded-md text-xs text-fg-muted hover:text-fg transition-colors"
             @click="selectedIds = []"
           >
-            取消选择
+            {{ t('agents.inbounds.clearSelection') }}
           </button>
         </div>
       </div>
@@ -417,7 +426,7 @@ async function deleteInbound(id: string) {
                     type="button"
                     role="checkbox"
                     :aria-checked="allSelected ? 'true' : someSelected ? 'mixed' : 'false'"
-                    aria-label="全选入站"
+                    :aria-label="t('agents.inbounds.selectAllAria')"
                     class="inline-flex h-4 w-4 items-center justify-center rounded-[4px] border align-middle transition-colors"
                     :class="
                       allSelected || someSelected
@@ -430,14 +439,14 @@ async function deleteInbound(id: string) {
                     <Minus v-else-if="someSelected" class="h-3 w-3 stroke-[2.5]" />
                   </button>
                 </th>
-                <th class="py-2.5 px-3 font-medium">入站名称</th>
-                <th class="py-2.5 px-3 font-medium whitespace-nowrap">所属主机</th>
-                <th class="py-2.5 px-3 font-medium whitespace-nowrap">协议 / 传输</th>
-                <th class="py-2.5 px-3 font-medium whitespace-nowrap">端口</th>
-                <th class="py-2.5 px-3 font-medium whitespace-nowrap">授权用户</th>
-                <th class="py-2.5 px-3 font-medium whitespace-nowrap">流量</th>
-                <th class="w-16 py-2.5 px-3 font-medium whitespace-nowrap">启用</th>
-                <th class="py-2.5 px-3 font-medium text-right whitespace-nowrap">操作</th>
+                <th class="py-2.5 px-3 font-medium">{{ t('agents.inbounds.colName') }}</th>
+                <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colHost') }}</th>
+                <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colProtocol') }}</th>
+                <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colPort') }}</th>
+                <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colUsers') }}</th>
+                <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colTraffic') }}</th>
+                <th class="w-16 py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colEnabled') }}</th>
+                <th class="py-2.5 px-3 font-medium text-right whitespace-nowrap">{{ t('agents.inbounds.colActions') }}</th>
               </tr>
             </thead>
             <tbody>
@@ -455,7 +464,7 @@ async function deleteInbound(id: string) {
                     type="button"
                     role="checkbox"
                     :aria-checked="selectedIdSet.has(ib.id) ? 'true' : 'false'"
-                    :aria-label="`选择入站 ${ib.remark}`"
+                    :aria-label="t('agents.inbounds.selectRowAria', { remark: ib.remark })"
                     class="inline-flex h-4 w-4 items-center justify-center rounded-[4px] border align-middle transition-colors"
                     :class="
                       selectedIdSet.has(ib.id)
@@ -490,28 +499,28 @@ async function deleteInbound(id: string) {
                       <span
                         v-if="ib.sniMux"
                         class="px-1.5 py-0.5 rounded border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-mono text-[10px]"
-                        title="已启用 TCP SNI 多路复用，可共享 443 端口"
+                        :title="t('agents.inbounds.sniMuxTip')"
                       >
-                        SNI 复用
+                        {{ t('agents.inbounds.sniMuxLabel') }}
                       </span>
                       <span
                         v-if="ib.protocol === 'hysteria2' && ib.hysteria2Settings?.portHopping"
                         class="px-1.5 py-0.5 rounded border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 font-mono text-[10px]"
-                        title="已配置 Hysteria2 UDP 端口跳跃"
+                        :title="t('agents.inbounds.portHoppingTip')"
                       >
-                        跳跃 {{ ib.hysteria2Settings.portHopping }}
+                        {{ t('agents.inbounds.portHoppingLabel', { ports: ib.hysteria2Settings.portHopping }) }}
                       </span>
                       <span
                         v-if="ib.relayTargetWorkerId"
                         class="px-1.5 py-0.5 rounded border border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400 font-mono text-[10px]"
                       >
-                        中转 → {{ workerNameById(ib.relayTargetWorkerId) }}
+                        {{ t('agents.inbounds.relayTo', { name: workerNameById(ib.relayTargetWorkerId) }) }}
                       </span>
                       <span
                         v-if="ib.shareHost || (ib.sharePort && ib.sharePort > 0)"
                         class="px-1.5 py-0.5 rounded border border-line bg-hover text-fg-muted font-mono text-[10px]"
                       >
-                        分享 → {{ ib.shareHost || '主机地址' }}:{{ ib.sharePort || ib.port }}
+                        {{ t('agents.inbounds.shareTo', { host: ib.shareHost || t('agents.inbounds.hostAddrFallback'), port: ib.sharePort || ib.port }) }}
                       </span>
                     </div>
                   </div>
@@ -540,14 +549,14 @@ async function deleteInbound(id: string) {
                   <button
                     type="button"
                     class="inline-flex items-center gap-1.5 font-mono text-fg hover:underline"
-                    title="跳转到用户管理查看此入站的授权用户"
+                    :title="t('agents.inbounds.viewUsersTip')"
                     @click="emit('view-users', ib.id)"
                   >
                     <span>{{ activeClientCount(ib) }}/{{ (ib.clients || []).length }}</span>
                     <span
                       v-if="(ib.onlineCount || 0) > 0"
                       class="inline-flex items-center gap-1 text-[11px] text-status-success"
-                      title="当前在线数"
+                      :title="t('agents.inbounds.onlineCountTip')"
                     >
                       <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
                       {{ ib.onlineCount }}
@@ -566,7 +575,7 @@ async function deleteInbound(id: string) {
                     <Switch
                       :model-value="ib.enabled"
                       :disabled="togglingInboundId === ib.id"
-                      :aria-label="`切换入站 ${ib.remark} 启停状态`"
+                      :aria-label="t('agents.inbounds.toggleAria', { remark: ib.remark })"
                       @update:model-value="toggleInboundEnable(ib)"
                     />
                   </div>
@@ -580,12 +589,12 @@ async function deleteInbound(id: string) {
                         @click="emit('edit', ib)"
                       >
                         <Pencil class="h-3 w-3" />
-                        编辑
+                        {{ t('agents.inbounds.edit') }}
                       </button>
                       <MoreActionsMenu
                         trigger-class="h-7 w-7 border-line"
                         menu-width-class="w-40"
-                        :aria-label="`入站 ${ib.remark} 更多操作`"
+                        :aria-label="t('agents.inbounds.moreActionsAria', { remark: ib.remark })"
                       >
                         <template #menu="{ close }">
                           <button
@@ -597,7 +606,7 @@ async function deleteInbound(id: string) {
                             "
                           >
                             <Copy />
-                            克隆入站
+                            {{ t('agents.inbounds.cloneInbound') }}
                           </button>
                           <button
                             type="button"
@@ -608,7 +617,7 @@ async function deleteInbound(id: string) {
                             "
                           >
                             <RotateCcw />
-                            重置流量
+                            {{ t('agents.inbounds.resetTraffic') }}
                           </button>
                           <div class="more-menu-separator" />
                           <button
@@ -620,7 +629,7 @@ async function deleteInbound(id: string) {
                             "
                           >
                             <Trash2 />
-                            删除入站
+                            {{ t('agents.inbounds.deleteInbound') }}
                           </button>
                         </template>
                       </MoreActionsMenu>

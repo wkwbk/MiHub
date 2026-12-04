@@ -552,33 +552,6 @@ func IsLocalProxyEndpoint(ir *NodeIR) bool {
 	return isLocalHost(ir.Server)
 }
 
-// IsLocalProxyURL checks whether a raw URL string targets localhost/loopback.
-func IsLocalProxyURL(rawURL string) bool {
-	if IsV2raynURL(rawURL) {
-		if dec := DecodeV2raynNodeURL(rawURL); dec != nil {
-			return isLocalHost(anyToString(dec.Config["Address"]))
-		}
-		return isLocalHost("")
-	}
-	if ir := ParseURLToNodeIRRaw(rawURL); ir != nil {
-		return isLocalHost(ir.Server)
-	}
-	at := strings.LastIndexByte(rawURL, '@')
-	if at != -1 {
-		rest := rawURL[at+1:]
-		if strings.HasPrefix(rest, "[") {
-			if end := strings.IndexByte(rest, ']'); end != -1 {
-				return isLocalHost(rest[1:end])
-			}
-		}
-		if end := strings.IndexAny(rest, ":?#/"); end != -1 {
-			return isLocalHost(rest[:end])
-		}
-		return isLocalHost(rest)
-	}
-	return false
-}
-
 func isLocalHost(host string) bool {
 	host = strings.TrimSpace(host)
 	host = strings.ToLower(host)
@@ -599,6 +572,7 @@ func CleanNodeURL(rawURL string) string {
 	if trimmed == "" {
 		return ""
 	}
+	trimmed = FixNodeUrlEncoding(trimmed)
 	protoEnd := strings.Index(trimmed, "://")
 	if protoEnd == -1 {
 		return trimmed
@@ -623,6 +597,93 @@ func CleanNodeURL(rawURL string) string {
 		return trimmed
 	}
 	return trimmed[:protoEnd+3] + cleaned + rest[atIdx:]
+}
+
+// FixSSEncoding repairs double-encoded Shadowsocks userinfo while preserving valid Base64 or plain method:password.
+func FixSSEncoding(link string) string {
+	trimmed := strings.TrimSpace(link)
+	if !strings.HasPrefix(strings.ToLower(trimmed), "ss://") {
+		return link
+	}
+	rest := trimmed[len("ss://"):]
+	atIdx := strings.LastIndexByte(rest, '@')
+	if atIdx == -1 {
+		return link
+	}
+	userInfo := rest[:atIdx]
+	suffix := rest[atIdx:]
+	if strings.Contains(userInfo, "%25") {
+		if dec, err := DecodeURIComponentStrict(userInfo); err == nil {
+			userInfo = dec
+		}
+	}
+	if strings.Contains(strings.ToLower(userInfo), "%3a") {
+		userInfo = colonEncRe.ReplaceAllString(userInfo, ":")
+	}
+	return "ss://" + userInfo + suffix
+}
+
+// FixNodeUrlEncoding repairs double-encoded userinfo and stale Snell parameters on proxy share URLs.
+func FixNodeUrlEncoding(link string) string {
+	trimmed := strings.TrimSpace(link)
+	if trimmed == "" {
+		return link
+	}
+	lower := strings.ToLower(trimmed)
+	if strings.HasPrefix(lower, "vmess://") || strings.HasPrefix(lower, "ssr://") || IsV2raynURL(trimmed) {
+		return trimmed
+	}
+	if strings.HasPrefix(lower, "ss://") {
+		return FixSSEncoding(trimmed)
+	}
+	protoEnd := strings.Index(trimmed, "://")
+	if protoEnd == -1 {
+		return trimmed
+	}
+	proto := lower[:protoEnd]
+	rest := trimmed[protoEnd+3:]
+	authEnd := strings.IndexAny(rest, "/?#")
+	auth := rest
+	tail := ""
+	if authEnd != -1 {
+		auth = rest[:authEnd]
+		tail = rest[authEnd:]
+	}
+	if atIdx := strings.LastIndexByte(auth, '@'); atIdx != -1 {
+		ui := auth[:atIdx]
+		hostPort := auth[atIdx:]
+		if strings.Contains(ui, "%25") {
+			if dec, err := DecodeURIComponentStrict(ui); err == nil {
+				ui = dec
+			}
+		}
+		if proto == "trojan" || proto == "vless" || proto == "hysteria2" || proto == "hy2" || proto == "tuic" || proto == "socks5" || proto == "anytls" || strings.HasPrefix(proto, "naive+") {
+			if strings.Contains(strings.ToLower(ui), "%3a") {
+				ui = colonEncRe.ReplaceAllString(ui, ":")
+			}
+		}
+		trimmed = trimmed[:protoEnd+3] + ui + hostPort + tail
+	}
+	if proto == "snell" && strings.Contains(trimmed, "ecn=") {
+		if qIdx := strings.IndexByte(trimmed, '?'); qIdx != -1 {
+			hIdx := strings.IndexByte(trimmed[qIdx:], '#')
+			qs := trimmed[qIdx+1:]
+			frag := ""
+			if hIdx != -1 {
+				qs = trimmed[qIdx+1 : qIdx+hIdx]
+				frag = trimmed[qIdx+hIdx:]
+			}
+			qp := ParseQueryString(qs)
+			qp.Delete("ecn")
+			newQS := qp.String()
+			if newQS != "" {
+				trimmed = trimmed[:qIdx+1] + newQS + frag
+			} else {
+				trimmed = trimmed[:qIdx] + frag
+			}
+		}
+	}
+	return trimmed
 }
 
 // CleanNodeURLsText cleans every line of a multi-line node list.
@@ -828,6 +889,9 @@ func AddFlagEmoji(link string) string {
 // rewriteVMessPS updates the "ps" property while preserving exact JSON key insertion order.
 func rewriteVMessPS(link string, fn func(ps string) (string, bool)) (string, bool) {
 	b64Part := link[len("vmess://"):]
+	if hIdx := strings.IndexByte(b64Part, '#'); hIdx != -1 {
+		b64Part = b64Part[:hIdx]
+	}
 	raw, err := Base64ToUTF8(b64Part)
 	if err != nil {
 		return link, false
@@ -877,31 +941,36 @@ func rewriteVMessPS(link string, fn func(ps string) (string, bool)) (string, boo
 // SetNodeName sets a new name on a node URI (modifying JSON ps for vmess://, remarks for ssr://, Remarks for v2rayn://, or #fragment for others).
 func SetNodeName(nodeURL, newName string) string {
 	trimmed := strings.TrimSpace(nodeURL)
-	if trimmed == "" || strings.TrimSpace(newName) == "" {
+	cleanName := strings.TrimSpace(strings.NewReplacer("\r", "", "\n", "").Replace(newName))
+	if trimmed == "" || cleanName == "" {
 		return nodeURL
 	}
 	lower := strings.ToLower(trimmed)
 	if strings.HasPrefix(lower, "vmess://") {
 		if next, ok := rewriteVMessPS(trimmed, func(_ string) (string, bool) {
-			return newName, true
+			return cleanName, true
 		}); ok {
 			return next
 		}
-		return nodeURL
+		base := trimmed
+		if hIdx := strings.LastIndexByte(trimmed, '#'); hIdx != -1 {
+			base = trimmed[:hIdx]
+		}
+		return base + "#" + JSEncodeURIComponent(cleanName)
 	}
 	if strings.HasPrefix(lower, "ssr://") {
 		return updateSSRRemarks(trimmed, func(_ string) string {
-			return newName
+			return cleanName
 		})
 	}
 	if IsV2raynURL(trimmed) {
-		return RenameV2raynNodeURL(trimmed, newName)
+		return RenameV2raynNodeURL(trimmed, cleanName)
 	}
 	base := trimmed
 	if hIdx := strings.LastIndexByte(trimmed, '#'); hIdx != -1 {
 		base = trimmed[:hIdx]
 	}
-	return base + "#" + JSEncodeURIComponent(newName)
+	return base + "#" + JSEncodeURIComponent(cleanName)
 }
 
 // IsValidMihomoClientFingerprint reports whether fp is a valid Mihomo uTLS client fingerprint.

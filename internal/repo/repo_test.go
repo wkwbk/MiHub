@@ -140,8 +140,8 @@ func TestOCCCompareAndSwapAndRuntimePreservation(t *testing.T) {
 	if err != nil || cnt != 1 {
 		t.Fatalf("IncrementProfileDownloadCount: cnt=%d err=%v", cnt, err)
 	}
-	if err := data.UpdateProfileShortLink(ctx, "prof-1", "https://s.example/abc"); err != nil {
-		t.Fatalf("UpdateProfileShortLink: %v", err)
+	if updated, err := data.UpdateProfileShortLink(ctx, "prof-1", "https://s.example/abc"); err != nil || !updated {
+		t.Fatalf("UpdateProfileShortLink: updated=%v err=%v", updated, err)
 	}
 	profAfter, found, _ := data.GetProfileByID(ctx, "prof-1")
 	if !found || profAfter["shortLink"] != "https://s.example/abc" {
@@ -450,5 +450,51 @@ func TestDeleteNodeCachesAndNodePrefixTxHelpers(t *testing.T) {
 	}
 	if _, tbl, _ := data.GetResourceByID(ctx, "agent_other"); tbl != "nodes" {
 		t.Fatalf("expected agent_other untouched in nodes, got %q", tbl)
+	}
+}
+
+func TestListRemoteSubscriptionsAndManualNodesSingleTable(t *testing.T) {
+	ctx := context.Background()
+	database := openTestDB(t)
+	data := repo.NewDataRepo(database)
+
+	err := data.PutManyResources(ctx, []map[string]any{
+		{"id": "sub-2", "name": "Sub Two", "url": "https://example.com/2", "sortIndex": 20},
+		{"id": "sub-1", "name": "Sub One", "url": "https://example.com/1", "sortIndex": 5},
+		{"id": "node-2", "name": "Node Two", "url": "vless://uuid2@1.2.3.4:443#N2", "sortIndex": 15},
+		{"id": "node-1", "name": "Node One", "url": "ss://YWVzLTEyOC1nY206cGFzcw@1.2.3.4:8388#N1", "sortIndex": 1},
+	})
+	if err != nil {
+		t.Fatalf("PutManyResources: %v", err)
+	}
+
+	// Plant a stray record in the opposite table to prove single-table isolation.
+	err = database.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		if _, err := tx.ExecContext(txCtx, `INSERT INTO nodes (id, data, config_version) VALUES (?, ?, 1)`,
+			"stray-sub-in-nodes", `{"id":"stray-sub-in-nodes","name":"StraySub","url":"https://stray.example.com/sub","sortIndex":0}`); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(txCtx, `INSERT INTO subscriptions (id, data, config_version) VALUES (?, ?, 1)`,
+			"stray-node-in-subs", `{"id":"stray-node-in-subs","name":"StrayNode","url":"trojan://pass@1.2.3.4:443#S","sortIndex":0}`)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("insert stray records: %v", err)
+	}
+
+	subs, err := data.ListRemoteSubscriptions(ctx)
+	if err != nil {
+		t.Fatalf("ListRemoteSubscriptions: %v", err)
+	}
+	if len(subs) != 2 || subs[0]["id"] != "sub-1" || subs[1]["id"] != "sub-2" {
+		t.Fatalf("unexpected ListRemoteSubscriptions result: %+v", subs)
+	}
+
+	nodes, err := data.ListRemoteManualNodes(ctx)
+	if err != nil {
+		t.Fatalf("ListRemoteManualNodes: %v", err)
+	}
+	if len(nodes) != 2 || nodes[0]["id"] != "node-1" || nodes[1]["id"] != "node-2" {
+		t.Fatalf("unexpected ListRemoteManualNodes result: %+v", nodes)
 	}
 }

@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { Loader2 } from '@lucide/vue';
+import { useI18n } from '@/i18n/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import {
   Dialog,
@@ -40,6 +42,15 @@ const emit = defineEmits<{
   'open-cloudflare-certs': [];
   flash: [message: string, isError?: boolean];
 }>();
+
+const { t } = useI18n();
+
+const presetOptions = computed(() =>
+  PRESET_OPTIONS.map((opt) => ({
+    value: opt.value,
+    label: opt.value === '' ? t('agents.modals.inboundEditor.presetPlaceholder') : opt.label,
+  })),
+);
 
 const {
   activeModalTab,
@@ -92,14 +103,14 @@ const {
             <DialogTitle>
               {{
                 editingInbound
-                  ? '编辑入站'
+                  ? t('agents.modals.inboundEditor.editTitle')
                   : cloningInbound
-                    ? `克隆入站（基于 ${cloningInbound.remark}）`
-                    : '添加入站'
+                    ? t('agents.modals.inboundEditor.cloneTitle', { remark: cloningInbound.remark })
+                    : t('agents.modals.inboundEditor.createTitle')
               }}
             </DialogTitle>
             <p class="text-xs text-fg-muted mt-0.5">
-              支持 11 种 Xray / sing-box 协议与完整流控安全参数，保存后自动下发
+              {{ t('agents.modals.inboundEditor.subtitle') }}
             </p>
           </div>
           <div class="w-full sm:w-48 sm:shrink-0">
@@ -108,12 +119,12 @@ const {
               :disabled="generatingKeys"
               @update:model-value="(val) => handlePresetChange(val === NONE_SENTINEL ? '' : String(val ?? ''))"
             >
-              <SelectTrigger aria-label="套用快捷预设" size="sm">
+              <SelectTrigger :aria-label="t('agents.modals.inboundEditor.presetAria')" size="sm">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem
-                  v-for="opt in PRESET_OPTIONS"
+                  v-for="opt in presetOptions"
                   :key="opt.value || NONE_SENTINEL"
                   :value="opt.value || NONE_SENTINEL"
                 >
@@ -211,10 +222,10 @@ const {
       </div>
 
       <DialogFooter>
-        <Button type="button" variant="secondary" @click="emit('update:show', false)">取消</Button>
+        <Button type="button" variant="secondary" @click="emit('update:show', false)">{{ t('agents.modals.inboundEditor.cancel') }}</Button>
         <Button :disabled="savingInbound" type="button" variant="primary" @click="submitInbound">
           <Loader2 v-if="savingInbound" class="h-3.5 w-3.5 animate-spin shrink-0" />
-          <span>{{ savingInbound ? '保存并下发中...' : '保存并同步节点' }}</span>
+          <span>{{ savingInbound ? t('agents.modals.inboundEditor.savingAndDispatching') : t('agents.modals.inboundEditor.saveAndSync') }}</span>
         </Button>
       </DialogFooter>
     </DialogContent>

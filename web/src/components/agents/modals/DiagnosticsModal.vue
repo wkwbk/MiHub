@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ref } from 'vue';
-import { request } from '@/lib/http.js';
+import { computed, ref } from 'vue';
+import { useI18n } from '@/i18n/index.js';
+import { probeAgentTargets } from '@/lib/agent-api.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import {
   Dialog,
@@ -25,6 +26,22 @@ const emit = defineEmits<{
   flash: [message: string, isError?: boolean];
 }>();
 
+const { t } = useI18n();
+
+const probeModeOptions = computed(() =>
+  PROBE_MODE_OPTIONS.map((opt) => ({
+    value: opt.value,
+    label:
+      opt.value === 'latency'
+        ? t('agents.modals.diagnostics.modeLatency')
+        : opt.value === 'geo'
+          ? t('agents.modals.diagnostics.modeGeo')
+          : opt.value === 'speed'
+            ? t('agents.modals.diagnostics.modeSpeed')
+            : opt.label,
+  })),
+);
+
 const probeInput = ref('https://www.gstatic.com/generate_204\n1.1.1.1:443');
 const probeMode = ref<'latency' | 'geo' | 'speed'>('latency');
 const probeCoreEngine = ref('');
@@ -39,7 +56,7 @@ function loadAgentInboundsToProbe() {
     }
   }
   if (links.length === 0) {
-    emit('flash', '当前没有可测速的启用节点', true);
+    emit('flash', t('agents.modals.diagnostics.noEnabledNodes'), true);
     return;
   }
   probeInput.value = links.join('\n');
@@ -51,25 +68,25 @@ async function runProbe() {
     .map((l) => l.trim())
     .filter(Boolean);
   if (lines.length === 0) {
-    emit('flash', '请输入至少一行测速目标（节点链接 / host:port / URL）', true);
+    emit('flash', t('agents.modals.diagnostics.targetRequired'), true);
     return;
   }
   probing.value = true;
   try {
-    const res = await request<{ success: boolean; probeCore?: string; results?: ProbeResult[]; error?: string }>(
-      '/api/agent/probe',
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          targets: lines.map((url, idx) => ({ id: `t-${idx}`, url })),
-          timeoutMs: probeMode.value === 'speed' ? 10000 : 5000,
-          mode: probeMode.value,
-        }),
-      },
-    );
+    const res = await probeAgentTargets<{ success: boolean; probeCore?: string; results?: ProbeResult[]; error?: string }>({
+      targets: lines.map((url, idx) => ({ id: `t-${idx}`, url })),
+      timeoutMs: probeMode.value === 'speed' ? 10000 : 5000,
+      mode: probeMode.value,
+    });
     probeResults.value = Array.isArray(res.results) ? res.results : [];
     probeCoreEngine.value = res.probeCore || '';
-    emit('flash', `测速完成：共探测 ${probeResults.value.length} 个目标（引擎：${res.probeCore || 'TCP 降级'}）`);
+    emit(
+      'flash',
+      t('agents.modals.diagnostics.probeDone', {
+        count: probeResults.value.length,
+        engine: res.probeCore || t('agents.modals.diagnostics.tcpFallback'),
+      }),
+    );
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
   } finally {
@@ -84,7 +101,7 @@ async function runProbe() {
       <DialogHeader>
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex flex-wrap items-center gap-2 min-w-0">
-            <DialogTitle>高级诊断（全协议真连接测速 / 落地检测）</DialogTitle>
+            <DialogTitle>{{ t('agents.modals.diagnostics.title') }}</DialogTitle>
             <span
               v-if="probeCoreEngine || defaultProbeCore"
               class="text-[11px] px-2 py-0.5 rounded-md border border-line bg-inset text-fg-muted font-mono"
@@ -98,11 +115,11 @@ async function runProbe() {
                 :model-value="probeMode"
                 @update:model-value="(val) => { probeMode = String(val) as typeof probeMode; }"
               >
-                <SelectTrigger aria-label="测速模式" size="sm">
+                <SelectTrigger :aria-label="t('agents.modals.diagnostics.modeAria')" size="sm">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem v-for="opt in PROBE_MODE_OPTIONS" :key="opt.value" :value="opt.value">
+                  <SelectItem v-for="opt in probeModeOptions" :key="opt.value" :value="opt.value">
                     {{ opt.label }}
                   </SelectItem>
                 </SelectContent>
@@ -113,7 +130,7 @@ async function runProbe() {
               class="inline-flex h-8 px-3 w-full sm:w-auto items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
               @click="loadAgentInboundsToProbe"
             >
-              载入已建用户节点
+              {{ t('agents.modals.diagnostics.loadUserNodes') }}
             </button>
           </div>
         </div>
@@ -124,7 +141,7 @@ async function runProbe() {
           <Textarea
             v-model="probeInput"
             rows="4"
-            placeholder="每行一个目标：支持 vless:// / vmess:// / trojan:// / ss:// / hysteria2:// / tuic:// / anytls:// / host:port / https://..."
+            :placeholder="t('agents.modals.diagnostics.inputPlaceholder')"
             class="text-xs font-mono whitespace-pre overflow-x-auto"
           />
           <div class="flex justify-end">
@@ -134,7 +151,7 @@ async function runProbe() {
               :disabled="probing"
               @click="runProbe"
             >
-              {{ probing ? '探测中...' : '开始探测' }}
+              {{ probing ? t('agents.modals.diagnostics.probing') : t('agents.modals.diagnostics.startProbe') }}
             </button>
           </div>
           <div v-if="probeResults.length > 0" class="space-y-1.5 max-h-72 overflow-y-auto">
@@ -155,7 +172,7 @@ async function runProbe() {
                   class="px-1.5 py-0.5 rounded-md border text-[10px] uppercase"
                   :class="item.probeMode === 'core' ? 'border-line-strong bg-active text-fg' : 'border-line bg-transparent text-fg-muted'"
                 >
-                  {{ item.probeMode === 'core' ? item.coreEngine || 'CORE' : 'TCP降级' }}
+                  {{ item.probeMode === 'core' ? item.coreEngine || 'CORE' : t('agents.modals.diagnostics.tcpFallback') }}
                 </span>
                 <span v-if="item.speedMbps" class="font-mono text-sky-600 dark:text-sky-400 font-semibold">
                   {{ item.speedMbps }} Mbps
@@ -173,7 +190,7 @@ async function runProbe() {
       </div>
 
       <DialogFooter>
-        <Button type="button" variant="secondary" @click="emit('update:show', false)">关闭</Button>
+        <Button type="button" variant="secondary" @click="emit('update:show', false)">{{ t('agents.modals.diagnostics.close') }}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

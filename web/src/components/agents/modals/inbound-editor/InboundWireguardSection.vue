@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Plus, Trash2 } from '@lucide/vue';
+import { useI18n } from '@/i18n/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { splitCommaList } from '../../constants.js';
 import type { InboundEditorFormState } from './useInboundEditorForm.js';
@@ -13,6 +14,8 @@ const emit = defineEmits<{
   'generate-keys': [];
   'add-peer': [];
 }>();
+
+const { t } = useI18n();
 </script>
 
 <template>
@@ -22,7 +25,7 @@ const emit = defineEmits<{
       <input
         v-model="form.wgSecretKey"
         type="text"
-        placeholder="留空由 Master 自动生成 Curve25519 私钥"
+        :placeholder="t('agents.modals.inboundEditor.wgSecretKeyPlaceholder')"
         class="flex-1 h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
       />
       <button
@@ -31,7 +34,7 @@ const emit = defineEmits<{
         :disabled="generatingWgKeys"
         @click="emit('generate-keys')"
       >
-        {{ generatingWgKeys ? '生成中...' : '生成密钥' }}
+        {{ generatingWgKeys ? t('agents.modals.inboundEditor.wgGeneratingKeys') : t('agents.modals.inboundEditor.wgGenerateKeys') }}
       </button>
     </div>
   </div>
@@ -41,12 +44,12 @@ const emit = defineEmits<{
       v-model="form.wgPublicKey"
       type="text"
       readonly
-      placeholder="保存或点击生成密钥后自动派生"
+      :placeholder="t('agents.modals.inboundEditor.wgPublicKeyPlaceholder')"
       class="w-full h-8 px-3 rounded-md border border-line bg-inset/60 text-xs font-mono text-fg-muted"
     />
   </label>
   <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-    <span class="text-fg-muted sm:text-right">虚拟子网 / MTU</span>
+    <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.wgSubnetMtuLabel') }}</span>
     <div class="flex flex-wrap gap-2">
       <input
         v-model="form.wgSubnetIp"
@@ -89,13 +92,13 @@ const emit = defineEmits<{
 
   <div class="rounded-md border border-line bg-inset/50 p-3 space-y-2">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <span class="font-medium text-fg">对端 Peers（留空保存时自动生成 1 个可用 Peer）</span>
+      <span class="font-medium text-fg">{{ t('agents.modals.inboundEditor.wgPeersHeader') }}</span>
       <button
         type="button"
         class="inline-flex h-7 px-2.5 items-center gap-1 whitespace-nowrap shrink-0 rounded-md border border-line text-xs text-fg hover:bg-hover"
         @click="emit('add-peer')"
       >
-        <Plus class="h-3.5 w-3.5" /> 添加 Peer
+        <Plus class="h-3.5 w-3.5" /> {{ t('agents.modals.inboundEditor.wgAddPeer') }}
       </button>
     </div>
     <div v-for="(peer, idx) in form.wgPeers" :key="idx" class="rounded border border-line bg-elevated-card p-2 space-y-1.5">
@@ -119,7 +122,7 @@ const emit = defineEmits<{
         <input
           :value="(peer.allowedIPs || []).join(',')"
           type="text"
-          placeholder="AllowedIPs (如 10.0.0.2/32)"
+          :placeholder="t('agents.modals.inboundEditor.wgAllowedIpsPlaceholder')"
           class="h-7 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
           @input="peer.allowedIPs = splitCommaList(($event.target as HTMLInputElement).value)"
         />

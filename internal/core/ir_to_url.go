@@ -6,11 +6,6 @@ import (
 	"strings"
 )
 
-// NodeIRToURL serializes a NodeIR back into a standard share URI.
-func NodeIRToURL(ir *NodeIR) string {
-	return SerializeNodeIRToURL(ir)
-}
-
 func appendRealityQueryParams(params []string, reality *NodeIRReality) []string {
 	if reality == nil {
 		return params

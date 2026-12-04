@@ -109,14 +109,23 @@ var (
 		".github.com",
 		".github.io",
 	}
-	cgnatPrefix     = netip.MustParsePrefix("100.64.0.0/10")
-	benchmarkPrefix = netip.MustParsePrefix("198.18.0.0/15")
-	testNet1Prefix  = netip.MustParsePrefix("192.0.2.0/24")
-	testNet2Prefix  = netip.MustParsePrefix("198.51.100.0/24")
-	testNet3Prefix  = netip.MustParsePrefix("203.0.113.0/24")
-	ietfProtoPrefix = netip.MustParsePrefix("192.0.0.0/24")
-	thisNetPrefix   = netip.MustParsePrefix("0.0.0.0/8")
-	docV6Prefix     = netip.MustParsePrefix("2001:db8::/32")
+	cgnatPrefix      = netip.MustParsePrefix("100.64.0.0/10")
+	benchmarkPrefix  = netip.MustParsePrefix("198.18.0.0/15")
+	testNet1Prefix   = netip.MustParsePrefix("192.0.2.0/24")
+	testNet2Prefix   = netip.MustParsePrefix("198.51.100.0/24")
+	testNet3Prefix   = netip.MustParsePrefix("203.0.113.0/24")
+	ietfProtoPrefix  = netip.MustParsePrefix("192.0.0.0/24")
+	thisNetPrefix    = netip.MustParsePrefix("0.0.0.0/8")
+	docV6Prefix      = netip.MustParsePrefix("2001:db8::/32")
+	nat64WellKnown   = netip.MustParsePrefix("64:ff9b::/96")
+	nat64LocalPrefix = netip.MustParsePrefix("64:ff9b:1::/48")
+	sixToFourPrefix  = netip.MustParsePrefix("2002::/16")
+	teredoPrefix     = netip.MustParsePrefix("2001::/32")
+	bmwgV6Prefix     = netip.MustParsePrefix("2001:2::/48")
+	siteLocalV6      = netip.MustParsePrefix("fec0::/10")
+	docV6NewPrefix   = netip.MustParsePrefix("3fff::/20")
+	discardV6Prefix  = netip.MustParsePrefix("100::/64")
+	v4CompatV6Prefix = netip.MustParsePrefix("::/96")
 )
 
 // URLValidator validates a destination URL before connecting.
@@ -191,8 +200,21 @@ func IsPrivateOrReservedIP(ip net.IP) bool {
 			return true
 		}
 	} else if addr.Is6() {
-		if docV6Prefix.Contains(addr) {
-			return true
+		for _, pfx := range []netip.Prefix{
+			docV6Prefix,
+			nat64WellKnown,
+			nat64LocalPrefix,
+			sixToFourPrefix,
+			teredoPrefix,
+			bmwgV6Prefix,
+			siteLocalV6,
+			docV6NewPrefix,
+			discardV6Prefix,
+			v4CompatV6Prefix,
+		} {
+			if pfx.Contains(addr) {
+				return true
+			}
 		}
 	}
 	return false
@@ -309,16 +331,31 @@ func SafeFetch(ctx context.Context, req *http.Request, opts FetchOptions) (*http
 		}
 
 		nextMethod := currReq.Method
+		preserveBody := true
 		if resp.StatusCode == http.StatusMovedPermanently ||
 			resp.StatusCode == http.StatusFound ||
 			resp.StatusCode == http.StatusSeeOther {
 			if nextMethod != http.MethodGet && nextMethod != http.MethodHead {
 				nextMethod = http.MethodGet
+				preserveBody = false
 			}
 		}
-		nextReq, err := http.NewRequestWithContext(ctx, nextMethod, targetURL.String(), nil)
+		var nextBody io.ReadCloser
+		if preserveBody && nextMethod != http.MethodGet && nextMethod != http.MethodHead && req.GetBody != nil {
+			if clonedBody, bodyErr := req.GetBody(); bodyErr == nil {
+				nextBody = clonedBody
+			}
+		}
+		nextReq, err := http.NewRequestWithContext(ctx, nextMethod, targetURL.String(), nextBody)
 		if err != nil {
+			if nextBody != nil {
+				_ = nextBody.Close()
+			}
 			return nil, err
+		}
+		if nextBody != nil && req.GetBody != nil {
+			nextReq.GetBody = req.GetBody
+			nextReq.ContentLength = req.ContentLength
 		}
 		crossHost := !strings.EqualFold(targetURL.Host, currReq.URL.Host)
 		schemeDowngrade := strings.EqualFold(currReq.URL.Scheme, "https") && !strings.EqualFold(targetURL.Scheme, "https")

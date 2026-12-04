@@ -5,17 +5,18 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/wkwbk/MiHub/internal/core"
 )
 
 type uriFixture struct {
-	SchemaVersion     int              `json:"schemaVersion"`
-	CaseCount         int              `json:"caseCount"`
-	Cases             []uriCase        `json:"cases"`
-	NonUriExtractions []extractionCase `json:"nonUriExtractions"`
-	Ss2022Validation  []ss2022Case     `json:"ss2022Validation"`
+	SchemaVersion     int               `json:"schemaVersion"`
+	CaseCount         int               `json:"caseCount"`
+	Cases             []uriCase         `json:"cases"`
+	NonUriExtractions []extractionCase  `json:"nonUriExtractions"`
+	Ss2022Validation  []json.RawMessage `json:"ss2022Validation"`
 }
 
 type uriCase struct {
@@ -36,14 +37,6 @@ type extractionCase struct {
 	Format       string   `json:"format"`
 	Input        string   `json:"input"`
 	ExpectedURLs []string `json:"expectedUrls"`
-}
-
-type ss2022Case struct {
-	ID               string          `json:"id"`
-	Description      string          `json:"description"`
-	Input            string          `json:"input"`
-	ExpectedValidate json.RawMessage `json:"expectedValidate"`
-	ExpectedFix      json.RawMessage `json:"expectedFix"`
 }
 
 func loadURIFixture(t *testing.T) uriFixture {
@@ -105,7 +98,7 @@ func TestGoldenURICases(t *testing.T) {
 
 			var gotSerialized *string
 			if ir != nil {
-				if s := core.NodeIRToURL(ir); s != "" {
+				if s := core.SerializeNodeIRToURL(ir); s != "" {
 					gotSerialized = &s
 				}
 			}
@@ -120,7 +113,15 @@ func TestGoldenURICases(t *testing.T) {
 				t.Errorf("serializedUrl mismatch for %s:\ngot:  %q\nwant: %q", tc.ID, gStr, wStr)
 			}
 
-			clashProxy := core.URLToClashProxy(tc.Input)
+			var clashProxy map[string]any
+			lowerInput := strings.ToLower(strings.TrimSpace(tc.Input))
+			if !strings.HasPrefix(lowerInput, "naive+") && !strings.HasPrefix(lowerInput, "hysteria://") {
+				validateFalse := false
+				clashIR := core.ParseURLToNodeIR(tc.Input, core.ParseNodeIROptions{Validate: &validateFalse})
+				if clashIR != nil {
+					clashProxy = core.NodeIRToClashProxy(clashIR, core.ClashProxyOptions{})
+				}
+			}
 			gotClash := toJSONGeneric(t, clashProxy)
 			wantClash := rawToGeneric(t, tc.Expected.ClashProxy)
 			if !reflect.DeepEqual(gotClash, wantClash) {
@@ -156,28 +157,6 @@ func TestGoldenURICases(t *testing.T) {
 			}
 		})
 	}
-
-	for _, tc := range fixture.Ss2022Validation {
-		t.Run("ss2022/"+tc.ID, func(t *testing.T) {
-			val := core.ValidateSS2022Node(tc.Input)
-			gotVal := toJSONGeneric(t, val)
-			wantVal := rawToGeneric(t, tc.ExpectedValidate)
-			if !reflect.DeepEqual(gotVal, wantVal) {
-				gotB, _ := json.MarshalIndent(gotVal, "", "  ")
-				wantB, _ := json.MarshalIndent(wantVal, "", "  ")
-				t.Errorf("validateSS2022 mismatch for %s:\ngot:\n%s\nwant:\n%s", tc.ID, gotB, wantB)
-			}
-
-			fix := core.FixSS2022Node(tc.Input)
-			gotFix := toJSONGeneric(t, fix)
-			wantFix := rawToGeneric(t, tc.ExpectedFix)
-			if !reflect.DeepEqual(gotFix, wantFix) {
-				gotB, _ := json.MarshalIndent(gotFix, "", "  ")
-				wantB, _ := json.MarshalIndent(wantFix, "", "  ")
-				t.Errorf("fixSS2022 mismatch for %s:\ngot:\n%s\nwant:\n%s", tc.ID, gotB, wantB)
-			}
-		})
-	}
 }
 
 func TestCleanerAndEncodingHelpers(t *testing.T) {
@@ -185,11 +164,5 @@ func TestCleanerAndEncodingHelpers(t *testing.T) {
 	want := "trojan://user:pass@example.com:443#Node\nvmess://eyJwcCI6MX0="
 	if cleaned != want {
 		t.Fatalf("CleanNodeURLsText mismatch: got %q want %q", cleaned, want)
-	}
-	if !core.IsLocalProxyURL("trojan://uuid@127.0.0.1:443#Local") {
-		t.Fatal("expected 127.0.0.1 to be detected as local endpoint")
-	}
-	if core.IsLocalProxyURL("trojan://uuid@8.8.8.8:443#Remote") {
-		t.Fatal("did not expect 8.8.8.8 to be detected as local endpoint")
 	}
 }

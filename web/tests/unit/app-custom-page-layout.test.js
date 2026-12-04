@@ -4,7 +4,6 @@ import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import App from '@/App.vue';
 import { useSessionStore } from '@/stores/useSessionStore.js';
-import { useUIStore } from '@/stores/useUiStore.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { useVersionStore } from '@/stores/useVersionStore.js';
 
@@ -48,7 +47,7 @@ function makeRouter() {
   });
 }
 
-async function mountApp({ path, sessionState, layoutMode }) {
+async function mountApp({ path, sessionState }) {
   const pinia = createPinia();
   setActivePinia(pinia);
 
@@ -77,9 +76,6 @@ async function mountApp({ path, sessionState, layoutMode }) {
   const versionStore = useVersionStore();
   vi.spyOn(versionStore, 'checkVersion').mockResolvedValue(undefined);
 
-  const uiStore = useUIStore();
-  uiStore.layoutMode = layoutMode;
-
   const router = makeRouter();
   await router.push(path);
   await router.isReady();
@@ -102,31 +98,23 @@ describe('App.vue custom page full-width container guard', () => {
     setActivePinia(createPinia());
   });
 
-  it('keeps centered max-w-7xl container for classic (legacy) layout on "/" even when customPage disables default layout', async () => {
-    const wrapper = await mountApp({ path: '/', sessionState: 'loggedIn', layoutMode: 'legacy' });
+  it('keeps centered max-w-7xl container when logged in on "/" even when customPage disables default layout', async () => {
+    const wrapper = await mountApp({ path: '/', sessionState: 'loggedIn' });
     const main = wrapper.find('main');
     expect(main.classes()).toContain('max-w-7xl');
     expect(main.classes()).toContain('mx-auto');
     wrapper.unmount();
   });
 
-  it('keeps centered max-w-7xl container for classic (legacy) layout on "/explore" as well', async () => {
-    const wrapper = await mountApp({ path: '/explore', sessionState: 'loggedIn', layoutMode: 'legacy' });
-    const main = wrapper.find('main');
-    expect(main.classes()).toContain('max-w-7xl');
-    expect(main.classes()).toContain('mx-auto');
-    wrapper.unmount();
-  });
-
-  it('allows full-width container for logged-in modern layout previewing "/explore"', async () => {
-    const wrapper = await mountApp({ path: '/explore', sessionState: 'loggedIn', layoutMode: 'modern' });
+  it('allows full-width container for logged-in layout previewing "/explore"', async () => {
+    const wrapper = await mountApp({ path: '/explore', sessionState: 'loggedIn' });
     const main = wrapper.find('main');
     expect(main.classes()).not.toContain('max-w-7xl');
     wrapper.unmount();
   });
 
   it('allows full-width container for logged-out public visitors on "/"', async () => {
-    const wrapper = await mountApp({ path: '/', sessionState: 'loggedOut', layoutMode: 'legacy' });
+    const wrapper = await mountApp({ path: '/', sessionState: 'loggedOut' });
     const main = wrapper.find('main');
     expect(main.classes()).not.toContain('max-w-7xl');
     wrapper.unmount();

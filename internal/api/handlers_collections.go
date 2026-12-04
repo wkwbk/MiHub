@@ -38,7 +38,7 @@ func (rt *Router) handleRuleTemplates(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success": true,
-			"data":    items,
+			"data":    normalizeRuleTemplateItems(items, nowISO()),
 		})
 
 	case http.MethodPost:
@@ -52,74 +52,20 @@ func (rt *Router) handleRuleTemplates(w http.ResponseWriter, r *http.Request) {
 			rawList = arr
 		} else if arr, ok := body["data"].([]any); ok {
 			rawList = arr
+		} else if body["templates"] == nil && body["data"] == nil {
+			rawList = []any{}
 		} else {
 			writeFailMessage(w, http.StatusBadRequest, "请求数据格式错误")
 			return
 		}
 
-		now := nowISO()
-		seenIDs := make(map[string]struct{})
-		normalized := make([]map[string]any, 0, len(rawList))
+		rawMaps := make([]map[string]any, 0, len(rawList))
 		for _, el := range rawList {
-			if len(normalized) >= maxRuleTemplateCount {
-				break
+			if item, ok := el.(map[string]any); ok {
+				rawMaps = append(rawMaps, item)
 			}
-			item, ok := el.(map[string]any)
-			if !ok {
-				continue
-			}
-			content := strVal(item, "content")
-			if strings.TrimSpace(content) == "" || len(content) > maxRuleTemplateBytes {
-				continue
-			}
-			if !ruleTemplateSectionPattern.MatchString(content) {
-				continue
-			}
-			rawID := ruleTemplateIDSanitizer.ReplaceAllString(trimmedStr(item, "id"), "-")
-			if len(rawID) > 80 {
-				rawID = rawID[:80]
-			}
-			if rawID == "" {
-				rawID = "rule-template-" + randomHex(4)
-			}
-			for {
-				if _, dup := seenIDs[rawID]; !dup {
-					break
-				}
-				rawID = rawID + "-" + randomHex(2)
-			}
-			seenIDs[rawID] = struct{}{}
-
-			name := trimmedStr(item, "name")
-			if name == "" {
-				name = "未命名规则模板"
-			}
-			if runes := []rune(name); len(runes) > 80 {
-				name = string(runes[:80])
-			}
-			desc := trimmedStr(item, "description")
-			if runes := []rune(desc); len(runes) > 300 {
-				desc = string(runes[:300])
-			}
-			enabled := true
-			if b, ok := item["enabled"].(bool); ok {
-				enabled = b
-			}
-			createdAt := trimmedStr(item, "createdAt")
-			if createdAt == "" {
-				createdAt = now
-			}
-			normalized = append(normalized, map[string]any{
-				"id":          rawID,
-				"name":        name,
-				"description": desc,
-				"type":        "ini",
-				"content":     content,
-				"enabled":     enabled,
-				"createdAt":   createdAt,
-				"updatedAt":   now,
-			})
 		}
+		normalized := normalizeRuleTemplateItems(rawMaps, nowISO())
 
 		if err := rt.settings.PutJSON(r.Context(), repo.SettingsKeyRuleTemplates, normalized); err != nil {
 			rt.writeInternalFailMessage(w, "rule_templates.save", err, "保存规则模板失败")
@@ -134,6 +80,84 @@ func (rt *Router) handleRuleTemplates(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 	}
+}
+
+func normalizeRuleTemplateItems(rawItems []map[string]any, now string) []map[string]any {
+	seenIDs := make(map[string]struct{})
+	normalized := make([]map[string]any, 0, len(rawItems))
+	for _, item := range rawItems {
+		if len(normalized) >= maxRuleTemplateCount {
+			break
+		}
+		if item == nil {
+			continue
+		}
+		content := strings.TrimSpace(strVal(item, "content"))
+		if content == "" || len(content) > maxRuleTemplateBytes {
+			continue
+		}
+		if !ruleTemplateSectionPattern.MatchString(content) {
+			continue
+		}
+		rawID := ruleTemplateIDSanitizer.ReplaceAllString(trimmedStr(item, "id"), "-")
+		for strings.Contains(rawID, "--") {
+			rawID = strings.ReplaceAll(rawID, "--", "-")
+		}
+		rawID = strings.Trim(rawID, "-")
+		if len(rawID) > 80 {
+			rawID = strings.TrimRight(rawID[:80], "-")
+		}
+		if rawID == "" {
+			rawID = "rule-template-" + randomHex(4)
+		}
+		for {
+			if _, dup := seenIDs[rawID]; !dup {
+				break
+			}
+			suffix := "-" + randomHex(2)
+			base := rawID
+			if len(base)+len(suffix) > 80 {
+				base = strings.TrimRight(base[:80-len(suffix)], "-")
+			}
+			rawID = base + suffix
+		}
+		seenIDs[rawID] = struct{}{}
+
+		name := trimmedStr(item, "name")
+		if name == "" {
+			name = "未命名规则模板"
+		}
+		if runes := []rune(name); len(runes) > 80 {
+			name = string(runes[:80])
+		}
+		desc := trimmedStr(item, "description")
+		if runes := []rune(desc); len(runes) > 300 {
+			desc = string(runes[:300])
+		}
+		enabled := true
+		if b, ok := item["enabled"].(bool); ok {
+			enabled = b
+		}
+		createdAt := trimmedStr(item, "createdAt")
+		if createdAt == "" {
+			createdAt = now
+		}
+		updatedAt := trimmedStr(item, "updatedAt")
+		if updatedAt == "" {
+			updatedAt = now
+		}
+		normalized = append(normalized, map[string]any{
+			"id":          rawID,
+			"name":        name,
+			"description": desc,
+			"type":        "ini",
+			"content":     content,
+			"enabled":     enabled,
+			"createdAt":   createdAt,
+			"updatedAt":   updatedAt,
+		})
+	}
+	return normalized
 }
 
 // =========================================================================
@@ -190,9 +214,8 @@ func (rt *Router) dispatchPublicCollection(w http.ResponseWriter, r *http.Reques
 		stored, found, err := rt.readCollectionStored(r, spec)
 		if err != nil {
 			writeJSON(w, http.StatusOK, map[string]any{
-				"success":            true,
-				"data":               spec.defaults(),
-				"storageUnavailable": true,
+				"success": true,
+				"data":    spec.defaults(),
 			})
 			return
 		}
@@ -201,15 +224,14 @@ func (rt *Router) dispatchPublicCollection(w http.ResponseWriter, r *http.Reques
 			data = normalizeCollectionValue(spec, stored)
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
-			"success":            true,
-			"data":               data,
-			"storageUnavailable": false,
+			"success": true,
+			"data":    data,
 		})
 		return
 	}
 
 	// Write methods require admin auth.
-	authRes := rt.auth.AuthenticateRequest(r.Context(), r)
+	authRes := authenticateRequestCached(rt.auth, r)
 	if !authRes.Authenticated {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "Unauthorized"})
 		return
@@ -217,7 +239,11 @@ func (rt *Router) dispatchPublicCollection(w http.ResponseWriter, r *http.Reques
 
 	switch r.Method {
 	case http.MethodPost:
-		stored, found, _ := rt.readCollectionStored(r, spec)
+		stored, found, readErr := rt.readCollectionStored(r, spec)
+		if readErr != nil {
+			rt.writeInternalStandardError(w, http.StatusInternalServerError, "collections.read", readErr, "Failed to read collection", "INTERNAL_ERROR")
+			return
+		}
 		current := spec.defaults()
 		if found {
 			current = normalizeCollectionValue(spec, stored)
@@ -335,7 +361,11 @@ func (rt *Router) dispatchPublicCollection(w http.ResponseWriter, r *http.Reques
 			writeStandardError(w, http.StatusBadRequest, spec.entityLabel+" ID is required", "INTERNAL_ERROR")
 			return
 		}
-		stored, found, _ := rt.readCollectionStored(r, spec)
+		stored, found, readErr := rt.readCollectionStored(r, spec)
+		if readErr != nil {
+			rt.writeInternalStandardError(w, http.StatusInternalServerError, "collections.read", readErr, "Failed to read collection", "INTERNAL_ERROR")
+			return
+		}
 		current := spec.defaults()
 		if found {
 			current = normalizeCollectionValue(spec, stored)
@@ -380,6 +410,12 @@ func (rt *Router) readCollectionStored(r *http.Request, spec publicCollectionSpe
 	}
 	if _, ok := raw.(map[string]any); ok {
 		return raw, true, nil
+	}
+	if arr, ok := raw.([]any); ok && spec.storageKey == repo.SettingsKeyClients {
+		return map[string]any{
+			"enabled": true,
+			"items":   arr,
+		}, true, nil
 	}
 	return nil, false, nil
 }

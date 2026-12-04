@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
-import { request } from '@/lib/http.js';
+import { useI18n } from '@/i18n/index.js';
+import { fetchAgentWorkerConfigPreview } from '@/lib/agent-api.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import {
   Dialog,
@@ -23,6 +24,7 @@ const emit = defineEmits<{
   flash: [message: string, isError?: boolean];
 }>();
 
+const { t } = useI18n();
 const configPreviewLoading = ref(false);
 const configPreviewTab = ref<'xray' | 'singbox'>('xray');
 const configPreviewData = ref<ConfigPreviewData | null>(null);
@@ -34,14 +36,14 @@ async function fetchConfigPreview(seq?: number) {
   const activeSeq = typeof seq === 'number' ? seq : ++previewSeq;
   configPreviewLoading.value = true;
   try {
-    const res = await request<{
+    const res = await fetchAgentWorkerConfigPreview<{
       success: boolean;
       workerName?: string;
       configVersion?: number;
       xrayConfig?: string;
       singboxConfig?: string;
       error?: string;
-    }>(`/api/agent/workers/${encodeURIComponent(target.id)}/config-preview`);
+    }>(target.id);
     if (activeSeq !== previewSeq) return;
     if (res.success) {
       configPreviewData.value = {
@@ -51,7 +53,7 @@ async function fetchConfigPreview(seq?: number) {
         singboxConfig: res.singboxConfig || '',
       };
     } else {
-      emit('flash', res.error || '获取配置预览失败', true);
+      emit('flash', res.error || t('agents.modals.masterOps.fetchFailed'), true);
     }
   } catch (err) {
     if (activeSeq === previewSeq) {
@@ -89,7 +91,7 @@ async function copyPreviewConfig() {
       : configPreviewData.value.singboxConfig;
   if (!text) return;
   const ok = await copyTextToClipboard(text);
-  emit('flash', ok ? '配置 JSON 已复制到剪贴板' : '复制配置失败', !ok);
+  emit('flash', ok ? t('agents.modals.masterOps.copied') : t('agents.modals.masterOps.copyFailed'), !ok);
 }
 </script>
 
@@ -101,10 +103,10 @@ async function copyPreviewConfig() {
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
             <DialogTitle>
-              生成配置 JSON 预览 · {{ configPreviewData?.workerName || previewWorker?.name }}
+              {{ t('agents.modals.masterOps.title', { name: configPreviewData?.workerName || previewWorker?.name || '' }) }}
             </DialogTitle>
             <p class="text-xs text-fg-muted mt-0.5 font-mono">
-              当前目标配置版本 v{{ configPreviewData?.configVersion ?? previewWorker?.configVersion ?? 0 }}
+              {{ t('agents.modals.masterOps.targetVersion', { version: configPreviewData?.configVersion ?? previewWorker?.configVersion ?? 0 }) }}
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-2 max-w-full">
@@ -119,7 +121,7 @@ async function copyPreviewConfig() {
               class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
               @click="copyPreviewConfig"
             >
-              复制 JSON
+              {{ t('agents.modals.masterOps.copyJson') }}
             </button>
           </div>
         </div>
@@ -129,14 +131,14 @@ async function copyPreviewConfig() {
           class="max-h-[60vh] overflow-auto rounded-md modal-inset-surface text-fg p-3.5 font-mono text-xs leading-relaxed whitespace-pre"
         >{{
           configPreviewLoading
-            ? '正在渲染最新配置 JSON...'
+            ? t('agents.modals.masterOps.rendering')
             : configPreviewTab === 'xray'
-              ? configPreviewData?.xrayConfig || '// 无 Xray 配置内容'
-              : configPreviewData?.singboxConfig || '// 当前主机暂无启用的 Hysteria2 / TUIC v5 入站，sing-box 保持按需待命'
+              ? configPreviewData?.xrayConfig || t('agents.modals.masterOps.noXrayConfig')
+              : configPreviewData?.singboxConfig || t('agents.modals.masterOps.noSingboxConfig')
         }}</pre>
       </div>
       <DialogFooter>
-        <Button type="button" variant="secondary" @click="emit('update:previewShow', false)">关闭</Button>
+        <Button type="button" variant="secondary" @click="emit('update:previewShow', false)">{{ t('agents.modals.masterOps.close') }}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

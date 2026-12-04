@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { useI18n } from '@/i18n/index.js';
 import {
   Compass,
   Copy,
@@ -11,7 +12,7 @@ import {
   Sparkles,
   Trash2,
 } from '@lucide/vue';
-import { request } from '@/lib/http.js';
+import { deleteAgentRoutingProfile, saveAgentRoutingProfile, toggleAgentRoutingProfile } from '@/lib/agent-api.js';
 import {
   Dialog,
   DialogContent,
@@ -45,6 +46,7 @@ const emit = defineEmits<{
 }>();
 
 const subTab = ref<'profiles' | 'balancers' | 'tester'>('profiles');
+const { t } = useI18n();
 const searchQuery = ref('');
 const rulesModalProfileId = ref('');
 const togglingId = ref('');
@@ -72,21 +74,15 @@ function openRulesModal(rp: RoutingProfileSpec) {
 async function createFromPreset(preset: 'basic-guard' | 'ai-streaming' | 'block-cn') {
   presetBusy.value = true;
   try {
-    const res = await request<{ success: boolean; profile?: RoutingProfileSpec; error?: string }>(
-      '/api/agent/routing-profiles',
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          preset,
-          applyAllWorkers: true,
-        }),
-      },
-    );
+    const res = await saveAgentRoutingProfile<{ success: boolean; profile?: RoutingProfileSpec; error?: string }>(null, {
+      preset,
+      applyAllWorkers: true,
+    });
     if (res.success) {
-      emit('flash', `已创建预设策略集「${res.profile?.name || preset}」并应用至全网主机`);
+      emit('flash', t('agents.routing.presetCreated', { name: res.profile?.name || preset }));
       emit('refresh');
     } else {
-      emit('flash', res.error || '创建预设策略集失败', true);
+      emit('flash', res.error || t('agents.routing.presetCreateFailed'), true);
     }
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
@@ -99,15 +95,18 @@ async function toggleProfile(rp: RoutingProfileSpec) {
   togglingId.value = rp.id;
   try {
     const nextEnabled = !rp.enabled;
-    const res = await request<{ success: boolean; error?: string }>(
-      `/api/agent/routing-profiles/${encodeURIComponent(rp.id)}/toggle`,
-      { method: 'POST', body: JSON.stringify({ enabled: nextEnabled }) },
-    );
+    const res = await toggleAgentRoutingProfile<{ success: boolean; error?: string }>(rp.id, nextEnabled);
     if (res.success) {
-      emit('flash', `策略集「${rp.name}」已${nextEnabled ? '启用' : '停用'}，关联主机配置已更新`);
+      emit(
+        'flash',
+        t('agents.routing.toggleSuccess', {
+          name: rp.name,
+          action: nextEnabled ? t('agents.routing.actionEnable') : t('agents.routing.actionDisable'),
+        }),
+      );
       emit('refresh');
     } else {
-      emit('flash', res.error || '切换策略集状态失败', true);
+      emit('flash', res.error || t('agents.routing.toggleFailed'), true);
     }
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
@@ -118,15 +117,12 @@ async function toggleProfile(rp: RoutingProfileSpec) {
 
 async function deleteProfile(rp: RoutingProfileSpec) {
   try {
-    const res = await request<{ success: boolean; error?: string }>(
-      `/api/agent/routing-profiles/${encodeURIComponent(rp.id)}`,
-      { method: 'DELETE' },
-    );
+    const res = await deleteAgentRoutingProfile<{ success: boolean; error?: string }>(rp.id);
     if (res.success) {
-      emit('flash', `已删除路由策略集「${rp.name}」，关联主机配置已更新`);
+      emit('flash', t('agents.routing.deleteSuccess', { name: rp.name }));
       emit('refresh');
     } else {
-      emit('flash', res.error || '删除策略集失败', true);
+      emit('flash', res.error || t('agents.routing.deleteFailed'), true);
     }
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
@@ -148,7 +144,7 @@ async function deleteProfile(rp: RoutingProfileSpec) {
           :class="subTab === 'profiles' ? 'bg-surface text-fg font-semibold shadow-xs' : 'text-fg-muted hover:text-fg'"
           @click="subTab = 'profiles'"
         >
-          <Route class="h-3.5 w-3.5 shrink-0" /> 路由策略集 ({{ profiles.length }})
+          <Route class="h-3.5 w-3.5 shrink-0" /> {{ t('agents.routing.tabProfiles', { count: profiles.length }) }}
         </button>
         <button
           type="button"
@@ -156,7 +152,7 @@ async function deleteProfile(rp: RoutingProfileSpec) {
           :class="subTab === 'balancers' ? 'bg-surface text-fg font-semibold shadow-xs' : 'text-fg-muted hover:text-fg'"
           @click="subTab = 'balancers'"
         >
-          <GitFork class="h-3.5 w-3.5 shrink-0" /> 负载均衡 & 观测器 ({{ (balancers || []).length }})
+          <GitFork class="h-3.5 w-3.5 shrink-0" /> {{ t('agents.routing.tabBalancers', { count: (balancers || []).length }) }}
         </button>
         <button
           type="button"
@@ -164,7 +160,7 @@ async function deleteProfile(rp: RoutingProfileSpec) {
           :class="subTab === 'tester' ? 'bg-surface text-fg font-semibold shadow-xs' : 'text-fg-muted hover:text-fg'"
           @click="subTab = 'tester'"
         >
-          <Compass class="h-3.5 w-3.5 shrink-0" /> 路由测试器
+          <Compass class="h-3.5 w-3.5 shrink-0" /> {{ t('agents.routing.tabTester') }}
         </button>
       </div>
     </div>
@@ -203,7 +199,7 @@ async function deleteProfile(rp: RoutingProfileSpec) {
           <input
             v-model="searchQuery"
             type="text"
-            placeholder="搜索策略集名称 / 描述..."
+            :placeholder="t('agents.routing.searchPlaceholder')"
             class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
           />
         </div>
@@ -215,7 +211,7 @@ async function deleteProfile(rp: RoutingProfileSpec) {
             @click="createFromPreset('basic-guard')"
           >
             <Sparkles class="h-3.5 w-3.5" />
-            + 防滥用安全集
+            {{ t('agents.routing.presetBasicGuard') }}
           </button>
           <button
             type="button"
@@ -223,7 +219,7 @@ async function deleteProfile(rp: RoutingProfileSpec) {
             :disabled="presetBusy"
             @click="createFromPreset('ai-streaming')"
           >
-            + AI / 流媒体分流
+            {{ t('agents.routing.presetAiStreaming') }}
           </button>
           <button
             type="button"
@@ -231,7 +227,7 @@ async function deleteProfile(rp: RoutingProfileSpec) {
             :disabled="presetBusy"
             @click="createFromPreset('block-cn')"
           >
-            + 屏蔽回国流量
+            {{ t('agents.routing.presetBlockCn') }}
           </button>
         </div>
       </div>
@@ -242,7 +238,7 @@ async function deleteProfile(rp: RoutingProfileSpec) {
         @click="emit('create')"
       >
         <Plus class="h-3.5 w-3.5" />
-        新建策略集
+        {{ t('agents.routing.createProfile') }}
       </button>
     </div>
 
@@ -256,10 +252,10 @@ async function deleteProfile(rp: RoutingProfileSpec) {
       </div>
       <div class="space-y-1 max-w-md">
         <p class="text-sm font-medium text-fg">
-          {{ profiles.length === 0 ? '尚未创建全局路由策略集' : '没有符合条件的策略集' }}
+          {{ profiles.length === 0 ? t('agents.routing.emptyNoProfiles') : t('agents.routing.emptyNoMatch') }}
         </p>
         <p class="text-xs text-fg-muted leading-relaxed">
-          将常用分流/屏蔽规则整理成可复用策略集，按优先级自动编译下发到全网或多台主机；若规则引用的全局出站未挂载到某台主机，Master 会自动安全跳过。
+          {{ t('agents.routing.emptyDesc') }}
         </p>
       </div>
       <button
@@ -269,7 +265,7 @@ async function deleteProfile(rp: RoutingProfileSpec) {
         @click="emit('create')"
       >
         <Plus class="h-3.5 w-3.5" />
-        创建第一个策略集
+        {{ t('agents.routing.createFirstProfile') }}
       </button>
     </div>
 
@@ -279,12 +275,12 @@ async function deleteProfile(rp: RoutingProfileSpec) {
         <table class="w-full text-left text-xs border-collapse">
           <thead>
             <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
-              <th class="py-2.5 px-3 font-medium">策略集名称</th>
-              <th class="py-2.5 px-3 font-medium whitespace-nowrap">规则数</th>
-              <th class="py-2.5 px-3 font-medium whitespace-nowrap">优先级</th>
-              <th class="py-2.5 px-3 font-medium">生效主机</th>
-              <th class="w-16 py-2.5 px-3 font-medium whitespace-nowrap">启用</th>
-              <th class="py-2.5 px-3 font-medium text-right whitespace-nowrap">操作</th>
+              <th class="py-2.5 px-3 font-medium">{{ t('agents.routing.colName') }}</th>
+              <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.routing.colRulesCount') }}</th>
+              <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.routing.colPriority') }}</th>
+              <th class="py-2.5 px-3 font-medium">{{ t('agents.routing.colWorkers') }}</th>
+              <th class="w-16 py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.routing.colEnabled') }}</th>
+              <th class="py-2.5 px-3 font-medium text-right whitespace-nowrap">{{ t('agents.routing.colActions') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -299,7 +295,7 @@ async function deleteProfile(rp: RoutingProfileSpec) {
                   <button
                     type="button"
                     class="font-semibold text-fg hover:underline text-left w-fit"
-                    title="查看策略集规则明细"
+                    :title="t('agents.routing.viewRulesTip')"
                     @click="openRulesModal(rp)"
                   >
                     {{ rp.name }}
@@ -313,10 +309,10 @@ async function deleteProfile(rp: RoutingProfileSpec) {
                 <button
                   type="button"
                   class="inline-flex items-center px-2 py-0.5 rounded-md border border-line bg-inset/60 font-mono text-fg hover:border-line-strong hover:bg-hover transition-colors"
-                  title="查看规则明细"
+                  :title="t('agents.routing.viewRulesShortTip')"
                   @click="openRulesModal(rp)"
                 >
-                  {{ (rp.rules || []).length }} 条
+                  {{ t('agents.routing.rulesCountBadge', { count: (rp.rules || []).length }) }}
                 </button>
               </td>
               <td class="py-2.5 px-3 font-mono text-fg-muted whitespace-nowrap">
@@ -327,7 +323,7 @@ async function deleteProfile(rp: RoutingProfileSpec) {
                   v-if="rp.applyAllWorkers"
                   class="inline-flex items-center px-2 py-0.5 rounded-md border border-status-success-border bg-status-success-bg text-status-success text-[11px]"
                 >
-                  全网主机 ({{ workers.length }})
+                  {{ t('agents.routing.allWorkersCount', { count: workers.length }) }}
                 </span>
                 <div v-else-if="(rp.workerIds || []).length > 0" class="flex flex-wrap gap-1">
                   <span
@@ -338,14 +334,14 @@ async function deleteProfile(rp: RoutingProfileSpec) {
                     {{ workerNameById(wid) }}
                   </span>
                 </div>
-                <span v-else class="text-fg-muted">未挂载任何主机</span>
+                <span v-else class="text-fg-muted">{{ t('agents.routing.unmounted') }}</span>
               </td>
               <td class="py-2.5 px-3 whitespace-nowrap align-middle">
                 <div class="flex items-center h-7">
                   <Switch
                     :model-value="rp.enabled"
                     :disabled="togglingId === rp.id"
-                    :aria-label="`切换策略集 ${rp.name} 状态`"
+                    :aria-label="t('agents.routing.toggleAria', { name: rp.name })"
                     @update:model-value="toggleProfile(rp)"
                   />
                 </div>
@@ -358,12 +354,12 @@ async function deleteProfile(rp: RoutingProfileSpec) {
                     @click="emit('edit', rp)"
                   >
                     <Pencil class="h-3 w-3" />
-                    编辑
+                    {{ t('agents.routing.edit') }}
                   </button>
                   <MoreActionsMenu
                     trigger-class="h-7 w-7 border-line"
                     menu-width-class="w-40"
-                    :aria-label="`策略集 ${rp.name} 更多操作`"
+                    :aria-label="t('agents.routing.moreActionsAria', { name: rp.name })"
                   >
                     <template #menu="{ close }">
                       <button
@@ -375,7 +371,7 @@ async function deleteProfile(rp: RoutingProfileSpec) {
                         "
                       >
                         <Copy />
-                        克隆策略集
+                        {{ t('agents.routing.cloneProfile') }}
                       </button>
                       <div class="more-menu-separator" />
                       <button
@@ -387,7 +383,7 @@ async function deleteProfile(rp: RoutingProfileSpec) {
                         "
                       >
                         <Trash2 />
-                        删除策略集
+                        {{ t('agents.routing.deleteProfile') }}
                       </button>
                     </template>
                   </MoreActionsMenu>
@@ -418,11 +414,11 @@ async function deleteProfile(rp: RoutingProfileSpec) {
                       : 'bg-hover text-fg-muted border-line'
                   "
                 >
-                  {{ rulesModalProfile.enabled ? '已启用' : '已停用' }}
+                  {{ rulesModalProfile.enabled ? t('agents.routing.statusEnabled') : t('agents.routing.statusDisabled') }}
                 </span>
               </div>
               <p class="text-xs text-fg-muted mt-0.5">
-                优先级 {{ rulesModalProfile.priority }} · 共 {{ (rulesModalProfile.rules || []).length }} 条规则
+                {{ t('agents.routing.modalMetaSummary', { priority: rulesModalProfile.priority, count: (rulesModalProfile.rules || []).length }) }}
                 <span v-if="rulesModalProfile.description" class="ml-1.5">· {{ rulesModalProfile.description }}</span>
               </p>
             </div>
@@ -436,10 +432,10 @@ async function deleteProfile(rp: RoutingProfileSpec) {
               "
             >
               <Pencil class="h-3 w-3" />
-              编辑策略集
+              {{ t('agents.routing.editProfile') }}
             </button>
           </div>
-          <DialogTitle v-else class="sr-only">策略集规则详情</DialogTitle>
+          <DialogTitle v-else class="sr-only">{{ t('agents.routing.modalFallbackTitle') }}</DialogTitle>
         </DialogHeader>
 
         <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
@@ -448,17 +444,17 @@ async function deleteProfile(rp: RoutingProfileSpec) {
               v-if="(rulesModalProfile.rules || []).length === 0"
               class="modal-inset-surface rounded-md p-6 text-center space-y-2.5 text-xs text-fg-muted"
             >
-              <p>该策略集暂无规则，点击编辑添加规则明细。</p>
+              <p>{{ t('agents.routing.modalEmptyRules') }}</p>
             </div>
             <div v-else class="rounded-md border border-line bg-elevated-card overflow-hidden">
               <div class="overflow-x-auto">
                 <table class="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
-                      <th class="py-2 px-3 font-medium">备注</th>
-                      <th class="py-2 px-3 font-medium">匹配条件</th>
-                      <th class="py-2 px-3 font-medium">目标出站</th>
-                      <th class="py-2 px-3 font-medium">状态</th>
+                      <th class="py-2 px-3 font-medium">{{ t('agents.routing.modalColRemark') }}</th>
+                      <th class="py-2 px-3 font-medium">{{ t('agents.routing.modalColCondition') }}</th>
+                      <th class="py-2 px-3 font-medium">{{ t('agents.routing.modalColTarget') }}</th>
+                      <th class="py-2 px-3 font-medium">{{ t('agents.routing.modalColStatus') }}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -488,7 +484,7 @@ async function deleteProfile(rp: RoutingProfileSpec) {
                               : 'bg-hover text-fg-muted border-line'
                           "
                         >
-                          {{ r.enabled ? '启用' : '停用' }}
+                          {{ r.enabled ? t('agents.routing.ruleEnabled') : t('agents.routing.ruleDisabled') }}
                         </span>
                       </td>
                     </tr>
@@ -499,7 +495,7 @@ async function deleteProfile(rp: RoutingProfileSpec) {
           </div>
         </div>
         <DialogFooter>
-          <Button type="button" variant="secondary" @click="rulesModalProfileId = ''">关闭</Button>
+          <Button type="button" variant="secondary" @click="rulesModalProfileId = ''">{{ t('agents.routing.close') }}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

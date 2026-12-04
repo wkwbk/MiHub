@@ -155,7 +155,7 @@ func RenderOutput(opts RenderOutputOptions) RenderOutputResult {
 		}
 	}
 
-	finalContent := TransformBuiltinSubscription(opts.CombinedNodeList, opts.TargetFormat, bOpts)
+	finalContent := ""
 	contentType := "text/plain; charset=utf-8"
 
 	shouldApplyTemplate := !bOpts.HiddifyCompatible
@@ -171,7 +171,22 @@ func RenderOutput(opts RenderOutputOptions) RenderOutputResult {
 	}
 
 	if shouldApplyTemplate && templateText != "" {
-		if IsIniTemplateSource(opts.TemplateSource, builtinEntry) || opts.TemplateFormat == "ini" {
+		if (norm == "clash" || norm == "shadowrocket") && opts.TemplateFormat != "ini" && IsClashYamlProfileTemplate(templateText) {
+			renderedYaml := RenderClashYamlProfileTemplate(templateText, opts.CombinedNodeList, bOpts)
+			if renderedYaml != "" {
+				if norm == "shadowrocket" {
+					if sr := RenderShadowrocketFromClashYAML(renderedYaml, opts.CombinedNodeList, bOpts); sr != "" {
+						finalContent = sr
+						contentType = "text/plain; charset=utf-8"
+						headers["X-MiHub-Shadowrocket-Rules"] = "clash-yaml-template"
+					}
+				} else {
+					finalContent = renderedYaml
+					contentType = "application/x-yaml; charset=utf-8"
+				}
+				headers["X-MiHub-Template-Mode"] = "clash-yaml-profile"
+			}
+		} else if IsIniTemplateSource(opts.TemplateSource, builtinEntry) || opts.TemplateFormat == "ini" {
 			isCustomOrRemote := opts.TemplateSource.Kind == "custom" || opts.TemplateSource.Kind == "remote"
 			renderOpts := bOpts
 			if renderOpts.FileName == "" {
@@ -187,10 +202,6 @@ func RenderOutput(opts RenderOutputOptions) RenderOutputResult {
 					if v, ok := opts.Config["profileUpdateInterval"]; ok {
 						if n, err := strconv.Atoi(fmt.Sprintf("%v", v)); err == nil && n > 0 {
 							iv = n * 3600
-						}
-					} else if v, ok := opts.Config["UpdateInterval"]; ok {
-						if n, err := strconv.Atoi(fmt.Sprintf("%v", v)); err == nil && n > 0 {
-							iv = n
 						}
 					}
 				}
@@ -210,6 +221,13 @@ func RenderOutput(opts RenderOutputOptions) RenderOutputResult {
 			case "shadowrocket":
 				model := BuildOptimizedIniTemplateModel(templateText, opts.CombinedNodeList, norm, renderOpts)
 				finalContent = RenderShadowrocketFromTemplateModel(model, renderOpts)
+				if len(renderOpts.RuleBundle) > 0 {
+					if strings.Contains(finalContent, "\n# Shadowrocket-Rule-Sets v1\n") {
+						headers["X-MiHub-Shadowrocket-Rules"] = "aggregated"
+					} else {
+						headers["X-MiHub-Shadowrocket-Rules"] = "local-fallback"
+					}
+				}
 			case "surge":
 				finalContent = RenderSurgeFromIniTemplate(templateText, opts.CombinedNodeList, renderOpts)
 			case "loon":
@@ -221,14 +239,11 @@ func RenderOutput(opts RenderOutputOptions) RenderOutputResult {
 				finalContent = RenderEgernFromTemplateModel(model, renderOpts)
 				contentType = contentTypeForFormat(norm)
 			}
-		} else if (norm == "clash" || norm == "shadowrocket") && IsClashYamlProfileTemplate(templateText) {
-			renderedYaml := RenderClashYamlProfileTemplate(templateText, opts.CombinedNodeList, bOpts)
-			if norm == "clash" {
-				finalContent = renderedYaml
-				contentType = "application/x-yaml; charset=utf-8"
-			}
-			headers["X-MiHub-Template-Mode"] = "clash-yaml-profile"
 		}
+	}
+
+	if finalContent == "" {
+		finalContent = TransformBuiltinSubscription(opts.CombinedNodeList, opts.TargetFormat, bOpts)
 	}
 
 	if contentType == "text/plain; charset=utf-8" {

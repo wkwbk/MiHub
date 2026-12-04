@@ -9,18 +9,6 @@ import (
 	"github.com/wkwbk/MiHub/internal/backup"
 )
 
-func optionalBoolFlag(body map[string]any, key string) *bool {
-	if body == nil {
-		return nil
-	}
-	v, exists := body[key]
-	if !exists || v == nil {
-		return nil
-	}
-	b := toBoolFlag(v)
-	return &b
-}
-
 func (rt *Router) handleBackupExport(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
@@ -79,6 +67,24 @@ func (rt *Router) handleBackupRestore(w http.ResponseWriter, r *http.Request) {
 }
 
 func (rt *Router) handleBackupWebdavTest(w http.ResponseWriter, r *http.Request) {
+	serveRemoteBackupTest(w, r, func(body map[string]any) error {
+		return rt.backup.TestWebdav(r.Context(), body)
+	}, "WebDAV 连接测试成功")
+}
+
+func (rt *Router) handleBackupWebdavRun(w http.ResponseWriter, r *http.Request) {
+	rt.serveRemoteBackupRun(w, r, func(opts backup.RemoteRunOptions) (map[string]any, error) {
+		return rt.backup.RunWebdavBackupWithOptions(r.Context(), "manual", opts)
+	}, "backup.webdav_run", "WebDAV 备份执行失败")
+}
+
+func (rt *Router) handleBackupWebdavSQLiteRun(w http.ResponseWriter, r *http.Request) {
+	rt.serveRemoteBackupSQLiteRun(w, r, func() (map[string]any, error) {
+		return rt.backup.RunWebdavSQLiteBackup(r.Context(), "manual")
+	}, "backup.webdav_sqlite", "WebDAV SQLite 热备份上传失败")
+}
+
+func serveRemoteBackupTest(w http.ResponseWriter, r *http.Request, testFn func(map[string]any) error, successMsg string) {
 	if r.Method != http.MethodPost {
 		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
 		return
@@ -88,17 +94,22 @@ func (rt *Router) handleBackupWebdavTest(w http.ResponseWriter, r *http.Request)
 		writeBodyReadFail(w, err, "请求格式错误")
 		return
 	}
-	if err := rt.backup.TestWebdav(r.Context(), body); err != nil {
+	if err := testFn(body); err != nil {
 		writeFailMessage(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
-		"message": "WebDAV 连接测试成功",
+		"message": successMsg,
 	})
 }
 
-func (rt *Router) handleBackupWebdavRun(w http.ResponseWriter, r *http.Request) {
+func (rt *Router) serveRemoteBackupRun(
+	w http.ResponseWriter,
+	r *http.Request,
+	runFn func(backup.RemoteRunOptions) (map[string]any, error),
+	logKey, failMsg string,
+) {
 	if r.Method != http.MethodPost {
 		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
 		return
@@ -111,26 +122,115 @@ func (rt *Router) handleBackupWebdavRun(w http.ResponseWriter, r *http.Request) 
 		}
 		body = map[string]any{}
 	}
-	res, err := rt.backup.RunWebdavBackupWithOptions(r.Context(), "manual", backup.WebdavRunOptions{
+	res, err := runFn(backup.RemoteRunOptions{
 		Scope:               trimmedStr(body, "scope"),
 		IncludeAgentState:   optionalBoolFlag(body, "includeAgentState"),
 		IncludeSQLiteBackup: optionalBoolFlag(body, "includeSqliteBackup"),
 	})
 	if err != nil {
-		rt.writeInternalFailMessage(w, "backup.webdav_run", err, "WebDAV 备份执行失败")
+		rt.writeInternalFailMessage(w, logKey, err, failMsg)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
 }
 
-func (rt *Router) handleBackupWebdavSQLiteRun(w http.ResponseWriter, r *http.Request) {
+func (rt *Router) serveRemoteBackupSQLiteRun(
+	w http.ResponseWriter,
+	r *http.Request,
+	runFn func() (map[string]any, error),
+	logKey, failMsg string,
+) {
 	if r.Method != http.MethodPost {
 		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
 		return
 	}
-	res, err := rt.backup.RunWebdavSQLiteBackup(r.Context(), "manual")
+	res, err := runFn()
 	if err != nil {
-		rt.writeInternalFailMessage(w, "backup.webdav_sqlite", err, "WebDAV SQLite 热备份上传失败")
+		rt.writeInternalFailMessage(w, logKey, err, failMsg)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func serveRemoteBackupDelete(w http.ResponseWriter, r *http.Request, deleteFn func(string) error, successMsg string) {
+	if r.Method != http.MethodPost {
+		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
+		return
+	}
+	body, err := readJSONWithLimit(w, r, maxLargeBodyBytes)
+	if err != nil {
+		writeBodyReadFail(w, err, "请求格式错误")
+		return
+	}
+	filePath := trimmedStr(body, "file")
+	if filePath == "" {
+		writeFailMessage(w, http.StatusBadRequest, "缺少要删除的备份文件路径")
+		return
+	}
+	if err := deleteFn(filePath); err != nil {
+		writeFailMessage(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success": true,
+		"message": successMsg,
+		"file":    filePath,
+	})
+}
+
+func serveRemoteBackupList(w http.ResponseWriter, r *http.Request, listFn func() (any, error)) {
+	if r.Method != http.MethodGet {
+		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
+		return
+	}
+	files, err := listFn()
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{
+			"success": false,
+			"message": err.Error(),
+			"data":    []any{},
+		})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success": true,
+		"data":    files,
+	})
+}
+
+func (rt *Router) serveRemoteBackupRestore(
+	w http.ResponseWriter,
+	r *http.Request,
+	downloadFn func(string) (any, error),
+) {
+	if r.Method != http.MethodPost {
+		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
+		return
+	}
+	body, err := readJSONWithLimit(w, r, maxLargeBodyBytes)
+	if err != nil {
+		writeBodyReadFail(w, err, "请求格式错误")
+		return
+	}
+	var rawPayload any
+	if p, exists := body["payload"]; exists && p != nil {
+		rawPayload = p
+	} else if filePath := trimmedStr(body, "file"); filePath != "" {
+		rawPayload, err = downloadFn(filePath)
+		if err != nil {
+			writeFailMessage(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	} else {
+		writeFailMessage(w, http.StatusBadRequest, "缺少备份文件路径或备份载荷")
+		return
+	}
+	res, err := rt.backup.Restore(r.Context(), rawPayload, backup.RestoreOptions{
+		Scope:  trimmedStr(body, "scope"),
+		DryRun: toBoolFlag(body["dryRun"]),
+	})
+	if err != nil {
+		writeFailMessage(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
@@ -173,83 +273,21 @@ func (rt *Router) handleBackupWebdavDownload(w http.ResponseWriter, r *http.Requ
 }
 
 func (rt *Router) handleBackupWebdavDelete(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
-		return
-	}
-	body, err := readJSONWithLimit(w, r, maxLargeBodyBytes)
-	if err != nil {
-		writeBodyReadFail(w, err, "请求格式错误")
-		return
-	}
-	filePath := trimmedStr(body, "file")
-	if filePath == "" {
-		writeFailMessage(w, http.StatusBadRequest, "缺少要删除的备份文件路径")
-		return
-	}
-	if err := rt.backup.DeleteWebdavBackup(r.Context(), filePath); err != nil {
-		writeFailMessage(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"success": true,
-		"message": "远端 WebDAV 备份已删除",
-		"file":    filePath,
-	})
+	serveRemoteBackupDelete(w, r, func(filePath string) error {
+		return rt.backup.DeleteWebdavBackup(r.Context(), filePath)
+	}, "远端 WebDAV 备份已删除")
 }
 
 func (rt *Router) handleBackupWebdavList(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
-		return
-	}
-	files, err := rt.backup.ListWebdavBackups(r.Context())
-	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{
-			"success": false,
-			"message": err.Error(),
-			"data":    []any{},
-		})
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"success": true,
-		"data":    files,
+	serveRemoteBackupList(w, r, func() (any, error) {
+		return rt.backup.ListWebdavBackups(r.Context())
 	})
 }
 
 func (rt *Router) handleBackupWebdavRestore(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
-		return
-	}
-	body, err := readJSONWithLimit(w, r, maxLargeBodyBytes)
-	if err != nil {
-		writeBodyReadFail(w, err, "请求格式错误")
-		return
-	}
-	var rawPayload any
-	if p, exists := body["payload"]; exists && p != nil {
-		rawPayload = p
-	} else if filePath := trimmedStr(body, "file"); filePath != "" {
-		rawPayload, err = rt.backup.DownloadWebdavBackup(r.Context(), filePath)
-		if err != nil {
-			writeFailMessage(w, http.StatusBadRequest, err.Error())
-			return
-		}
-	} else {
-		writeFailMessage(w, http.StatusBadRequest, "缺少备份文件路径或备份载荷")
-		return
-	}
-	res, err := rt.backup.Restore(r.Context(), rawPayload, backup.RestoreOptions{
-		Scope:  trimmedStr(body, "scope"),
-		DryRun: toBoolFlag(body["dryRun"]),
+	rt.serveRemoteBackupRestore(w, r, func(filePath string) (any, error) {
+		return rt.backup.DownloadWebdavBackup(r.Context(), filePath)
 	})
-	if err != nil {
-		writeFailMessage(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, res)
 }
 
 func (rt *Router) handleBackupSQLite(w http.ResponseWriter, r *http.Request) {
@@ -280,61 +318,21 @@ func (rt *Router) handleBackupSQLite(w http.ResponseWriter, r *http.Request) {
 }
 
 func (rt *Router) handleBackupR2Test(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
-		return
-	}
-	body, err := readJSONWithLimit(w, r, maxLargeBodyBytes)
-	if err != nil {
-		writeBodyReadFail(w, err, "请求格式错误")
-		return
-	}
-	if err := rt.backup.TestR2(r.Context(), body); err != nil {
-		writeFailMessage(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"success": true,
-		"message": "Cloudflare R2 连接测试成功",
-	})
+	serveRemoteBackupTest(w, r, func(body map[string]any) error {
+		return rt.backup.TestR2(r.Context(), body)
+	}, "Cloudflare R2 连接测试成功")
 }
 
 func (rt *Router) handleBackupR2Run(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
-		return
-	}
-	body, err := readJSONWithLimit(w, r, maxLargeBodyBytes)
-	if err != nil {
-		if strings.Contains(err.Error(), "too large") {
-			writeBodyReadFail(w, err, "")
-			return
-		}
-		body = map[string]any{}
-	}
-	res, err := rt.backup.RunR2BackupWithOptions(r.Context(), "manual", backup.R2RunOptions{
-		Scope:               trimmedStr(body, "scope"),
-		IncludeAgentState:   optionalBoolFlag(body, "includeAgentState"),
-		IncludeSQLiteBackup: optionalBoolFlag(body, "includeSqliteBackup"),
-	})
-	if err != nil {
-		rt.writeInternalFailMessage(w, "backup.r2_run", err, "Cloudflare R2 备份执行失败")
-		return
-	}
-	writeJSON(w, http.StatusOK, res)
+	rt.serveRemoteBackupRun(w, r, func(opts backup.RemoteRunOptions) (map[string]any, error) {
+		return rt.backup.RunR2BackupWithOptions(r.Context(), "manual", opts)
+	}, "backup.r2_run", "Cloudflare R2 备份执行失败")
 }
 
 func (rt *Router) handleBackupR2SQLiteRun(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
-		return
-	}
-	res, err := rt.backup.RunR2SQLiteBackup(r.Context(), "manual")
-	if err != nil {
-		rt.writeInternalFailMessage(w, "backup.r2_sqlite", err, "Cloudflare R2 SQLite 热备份上传失败")
-		return
-	}
-	writeJSON(w, http.StatusOK, res)
+	rt.serveRemoteBackupSQLiteRun(w, r, func() (map[string]any, error) {
+		return rt.backup.RunR2SQLiteBackup(r.Context(), "manual")
+	}, "backup.r2_sqlite", "Cloudflare R2 SQLite 热备份上传失败")
 }
 
 func (rt *Router) handleBackupR2Download(w http.ResponseWriter, r *http.Request) {
@@ -344,81 +342,19 @@ func (rt *Router) handleBackupR2Download(w http.ResponseWriter, r *http.Request)
 }
 
 func (rt *Router) handleBackupR2List(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
-		return
-	}
-	files, err := rt.backup.ListR2Backups(r.Context())
-	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{
-			"success": false,
-			"message": err.Error(),
-			"data":    []any{},
-		})
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"success": true,
-		"data":    files,
+	serveRemoteBackupList(w, r, func() (any, error) {
+		return rt.backup.ListR2Backups(r.Context())
 	})
 }
 
 func (rt *Router) handleBackupR2Restore(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
-		return
-	}
-	body, err := readJSONWithLimit(w, r, maxLargeBodyBytes)
-	if err != nil {
-		writeBodyReadFail(w, err, "请求格式错误")
-		return
-	}
-	var rawPayload any
-	if p, exists := body["payload"]; exists && p != nil {
-		rawPayload = p
-	} else if filePath := trimmedStr(body, "file"); filePath != "" {
-		rawPayload, err = rt.backup.DownloadR2Backup(r.Context(), filePath)
-		if err != nil {
-			writeFailMessage(w, http.StatusBadRequest, err.Error())
-			return
-		}
-	} else {
-		writeFailMessage(w, http.StatusBadRequest, "缺少备份文件路径或备份载荷")
-		return
-	}
-	res, err := rt.backup.Restore(r.Context(), rawPayload, backup.RestoreOptions{
-		Scope:  trimmedStr(body, "scope"),
-		DryRun: toBoolFlag(body["dryRun"]),
+	rt.serveRemoteBackupRestore(w, r, func(filePath string) (any, error) {
+		return rt.backup.DownloadR2Backup(r.Context(), filePath)
 	})
-	if err != nil {
-		writeFailMessage(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, res)
 }
 
 func (rt *Router) handleBackupR2Delete(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
-		return
-	}
-	body, err := readJSONWithLimit(w, r, maxLargeBodyBytes)
-	if err != nil {
-		writeBodyReadFail(w, err, "请求格式错误")
-		return
-	}
-	filePath := trimmedStr(body, "file")
-	if filePath == "" {
-		writeFailMessage(w, http.StatusBadRequest, "缺少要删除的备份文件路径")
-		return
-	}
-	if err := rt.backup.DeleteR2Backup(r.Context(), filePath); err != nil {
-		writeFailMessage(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"success": true,
-		"message": "远端 R2 备份已删除",
-		"file":    filePath,
-	})
+	serveRemoteBackupDelete(w, r, func(filePath string) error {
+		return rt.backup.DeleteR2Backup(r.Context(), filePath)
+	}, "远端 R2 备份已删除")
 }

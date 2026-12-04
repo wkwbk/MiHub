@@ -723,7 +723,7 @@ export function useManualNodes() {
       }),
     });
     if (!res.success || !Array.isArray(res.results)) {
-      throw new Error(res.error || 'Master Agent 真连接测速失败');
+      throw new Error(res.error || t('manualNodes.pingAgentFailed'));
     }
     const map: Record<string, PingResult> = {};
     for (let i = 0; i < targets.length; i++) {
@@ -849,7 +849,7 @@ export function useManualNodes() {
             }
             pingResults.value = nextResults;
           } catch (err: unknown) {
-            const errMsg = extractErrorMessage(err, 'Master Agent 真连接测速失败');
+            const errMsg = extractErrorMessage(err, t('manualNodes.pingAgentFailed'));
             const nextResults = { ...pingResults.value };
             for (let j = i; j < agentTargets.length; j++) {
               const rem = agentTargets[j];
@@ -861,7 +861,7 @@ export function useManualNodes() {
             return;
           }
         }
-        showToast(`真连接测速完成：${okCount}/${testedCount} 可用`, 'success');
+        showToast(t('manualNodes.pingAgentCompleted', { ok: okCount, total: testedCount }), 'success');
         return;
       } else if (pingMode.value === 'tcping') {
         const batchTargets: Array<{ id: string; host: string; port: string | number }> = [];

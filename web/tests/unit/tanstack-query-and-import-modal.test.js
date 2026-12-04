@@ -59,7 +59,7 @@ describe('Stage 5: TanStack Query Integration, Store Naming & Unified ImportModa
 
   it('enforces canonical useXxxStore naming across all files in src/stores/', () => {
     const storeFiles = fs.readdirSync(path.resolve('src/stores'));
-    expect(storeFiles.length).toBeGreaterThanOrEqual(8);
+    expect(storeFiles.length).toBeGreaterThanOrEqual(6);
     for (const file of storeFiles) {
       expect(file).toMatch(/^use[A-Z][A-Za-z]+Store\.ts$/);
     }

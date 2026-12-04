@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
 import { AlertTriangle, CheckCircle2, Loader2, ShieldCheck } from '@lucide/vue';
-import { request } from '@/lib/http.js';
+import { useI18n } from '@/i18n/index.js';
+import { deployAgentInboundTemplate } from '@/lib/agent-api.js';
 import {
   Dialog,
   DialogContent,
@@ -35,15 +36,17 @@ const emit = defineEmits<{
   flash: [message: string, isError?: boolean];
 }>();
 
-const TEMPLATE_PRESETS: TemplatePresetMeta[] = [
-  { id: 'reality-vision', label: 'VLESS + REALITY (24443)', desc: 'TCP Raw + Vision，直连抗封锁主力', certMode: 'none' },
-  { id: 'xhttp-reality', label: 'VLESS + XHTTP + REALITY (24444)', desc: 'XHTTP 分片传输 + REALITY', certMode: 'none' },
-  { id: 'hysteria2', label: 'Hysteria2 (8443 UDP)', desc: 'sing-box QUIC，弱网高吞吐（支持自签或绑定证书）', certMode: 'selfsigned' },
-  { id: 'tuic', label: 'TUIC v5 (9443 UDP)', desc: 'sing-box BBR + QUIC h3（支持自签或绑定证书）', certMode: 'selfsigned' },
-  { id: 'anytls', label: 'AnyTLS (10443 TCP)', desc: 'sing-box 抗 TLS-in-TLS 指纹特征（支持自签或绑定证书）', certMode: 'selfsigned' },
-  { id: 'ws-tls-cf', label: 'VLESS + WS + TLS (443)', desc: '适配 Cloudflare CDN 过墙，需主机已安装匹配 TLS 证书', certMode: 'required' },
-  { id: 'httpupgrade-tls-cf', label: 'VLESS + HTTPUpgrade + TLS (2053)', desc: '轻量级 CDN 升级传输，需主机已安装匹配 TLS 证书', certMode: 'required' },
-];
+const { t } = useI18n();
+
+const templatePresets = computed<TemplatePresetMeta[]>(() => [
+  { id: 'reality-vision', label: 'VLESS + REALITY (24443)', desc: t('agents.modals.inboundTemplate.presetRealityVisionDesc'), certMode: 'none' },
+  { id: 'xhttp-reality', label: 'VLESS + XHTTP + REALITY (24444)', desc: t('agents.modals.inboundTemplate.presetXhttpRealityDesc'), certMode: 'none' },
+  { id: 'hysteria2', label: 'Hysteria2 (8443 UDP)', desc: t('agents.modals.inboundTemplate.presetHysteria2Desc'), certMode: 'selfsigned' },
+  { id: 'tuic', label: 'TUIC v5 (9443 UDP)', desc: t('agents.modals.inboundTemplate.presetTuicDesc'), certMode: 'selfsigned' },
+  { id: 'anytls', label: 'AnyTLS (10443 TCP)', desc: t('agents.modals.inboundTemplate.presetAnytlsDesc'), certMode: 'selfsigned' },
+  { id: 'ws-tls-cf', label: 'VLESS + WS + TLS (443)', desc: t('agents.modals.inboundTemplate.presetWsTlsCfDesc'), certMode: 'required' },
+  { id: 'httpupgrade-tls-cf', label: 'VLESS + HTTPUpgrade + TLS (2053)', desc: t('agents.modals.inboundTemplate.presetHttpupgradeTlsCfDesc'), certMode: 'required' },
+]);
 
 const deploying = ref(false);
 const form = reactive({
@@ -98,7 +101,7 @@ function matchWorkerCert(
 ): { ok: boolean; certDomain?: string; resolvedSni?: string; reason?: string } {
   const usable = getUsableCerts(wk);
   if (usable.length === 0) {
-    return { ok: false, reason: '未检测到可用 TLS 证书' };
+    return { ok: false, reason: t('agents.modals.inboundTemplate.noUsableCert') };
   }
   const sni = rawSNI.trim().toLowerCase();
   if (sni) {
@@ -112,7 +115,10 @@ function matchWorkerCert(
     }
     return {
       ok: false,
-      reason: `已有证书（${usable.map((c) => c.domain).join(', ')}）不匹配域名 ${sni}`,
+      reason: t('agents.modals.inboundTemplate.certDomainMismatch', {
+        domains: usable.map((c) => c.domain).join(', '),
+        sni,
+      }),
     };
   }
   const firstExact = usable.find((c) => c.domain.trim() && !c.domain.trim().startsWith('*.'));
@@ -125,12 +131,14 @@ function matchWorkerCert(
   }
   return {
     ok: false,
-    reason: `仅存在泛域名证书（${usable.map((c) => c.domain).join(', ')}），请在下方填写具体子域名 SNI`,
+    reason: t('agents.modals.inboundTemplate.wildcardCertNeedSni', {
+      domains: usable.map((c) => c.domain).join(', '),
+    }),
   };
 }
 
 const hasCertRequiredPreset = computed(() =>
-  form.presets.some((id) => TEMPLATE_PRESETS.find((p) => p.id === id)?.certMode === 'required'),
+  form.presets.some((id) => templatePresets.value.find((p) => p.id === id)?.certMode === 'required'),
 );
 
 const selectedWorkers = computed(() =>
@@ -191,45 +199,56 @@ function togglePreset(id: string) {
 
 async function deployTemplates() {
   if (form.workerIds.length === 0) {
-    emit('flash', '请选择至少一台目标主机', true);
+    emit('flash', t('agents.modals.inboundTemplate.selectWorkerRequired'), true);
     return;
   }
   if (form.presets.length === 0) {
-    emit('flash', '请选择至少一个入站模板预设', true);
+    emit('flash', t('agents.modals.inboundTemplate.selectPresetRequired'), true);
     return;
   }
   if (certIssues.value.length > 0) {
     const first = certIssues.value[0];
-    emit('flash', `证书校验未通过（${first.workerName}：${first.reason}）`, true);
+    emit(
+      'flash',
+      t('agents.modals.inboundTemplate.certCheckFailed', {
+        workerName: first.workerName,
+        reason: first.reason || '',
+      }),
+      true,
+    );
     return;
   }
   deploying.value = true;
   try {
-    const res = await request<{
+    const res = await deployAgentInboundTemplate<{
       success: boolean;
       createdInbounds?: Array<{ id: string }>;
       skipped?: string[];
       syncedCount?: number;
       error?: string;
-    }>('/api/agent/inbounds/deploy-template', {
-      method: 'POST',
-      body: JSON.stringify({
-        workerIds: form.workerIds,
-        presets: form.presets,
-        tlsServerName: form.tlsServerName.trim() || undefined,
-        shareHost: form.shareHost.trim() || undefined,
-      }),
+    }>({
+      workerIds: form.workerIds,
+      presets: form.presets,
+      tlsServerName: form.tlsServerName.trim() || undefined,
+      shareHost: form.shareHost.trim() || undefined,
     });
     if (!res.success) {
-      emit('flash', res.error || '部署模板失败', true);
+      emit('flash', res.error || t('agents.modals.inboundTemplate.deployFailed'), true);
       return;
     }
     const count = res.createdInbounds?.length ?? 0;
-    const skipNote = res.skipped && res.skipped.length > 0 ? `（跳过 ${res.skipped.length} 项）` : '';
+    const skipNote =
+      res.skipped && res.skipped.length > 0
+        ? t('agents.modals.inboundTemplate.skippedSuffix', { count: res.skipped.length })
+        : '';
     emit('update:show', false);
     emit(
       'deployed',
-      `已批量部署 ${count} 条入站${skipNote}，并同步更新 MiHub 节点（${res.syncedCount ?? 0} 条）`,
+      t('agents.modals.inboundTemplate.deploySuccess', {
+        count,
+        skipNote,
+        synced: res.syncedCount ?? 0,
+      }),
     );
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
@@ -243,9 +262,9 @@ async function deployTemplates() {
   <Dialog :open="show" @update:open="(val) => emit('update:show', val)">
     <DialogContent :aria-describedby="undefined" size="xl">
       <DialogHeader>
-        <DialogTitle>一键套用入站模板组</DialogTitle>
+        <DialogTitle>{{ t('agents.modals.inboundTemplate.title') }}</DialogTitle>
         <p class="text-xs text-fg-muted mt-0.5">
-          自动生成密钥与避让已占端口，将标准化协议栈批量部署到所选主机（按规则自动授权的用户将自动继承）
+          {{ t('agents.modals.inboundTemplate.subtitle') }}
         </p>
       </DialogHeader>
 
@@ -254,21 +273,21 @@ async function deployTemplates() {
         <!-- Target Hosts -->
         <div class="space-y-2">
           <div class="flex items-center justify-between gap-2">
-            <span class="font-semibold text-fg">1. 选择目标主机 ({{ form.workerIds.length }}/{{ workers.length }})</span>
+            <span class="font-semibold text-fg">{{ t('agents.modals.inboundTemplate.step1Workers', { selected: form.workerIds.length, total: workers.length }) }}</span>
             <div class="flex items-center gap-2">
               <button
                 type="button"
                 class="text-[11px] text-fg-muted hover:text-fg hover:underline"
                 @click="form.workerIds = workers.map((w) => w.id)"
               >
-                全选主机
+                {{ t('agents.modals.inboundTemplate.selectAllWorkers') }}
               </button>
               <button
                 type="button"
                 class="text-[11px] text-fg-muted hover:text-fg hover:underline"
                 @click="form.workerIds = []"
               >
-                清空
+                {{ t('agents.modals.inboundTemplate.clear') }}
               </button>
             </div>
           </div>
@@ -300,11 +319,19 @@ async function deployTemplates() {
                   "
                   :title="
                     getUsableCerts(wk).length > 0
-                      ? `可用证书: ${getUsableCerts(wk).map((c) => `${c.domain} (${c.daysLeft}天)`).join(', ')}`
-                      : '该主机尚未同步或签发 TLS 证书'
+                      ? t('agents.modals.inboundTemplate.usableCertsTitle', {
+                          list: getUsableCerts(wk)
+                            .map((c) => `${c.domain} (${t('agents.modals.inboundTemplate.daysLeftSuffix', { days: c.daysLeft })})`)
+                            .join(', '),
+                        })
+                      : t('agents.modals.inboundTemplate.noCertSyncedTitle')
                   "
                 >
-                  {{ getUsableCerts(wk).length > 0 ? `${getUsableCerts(wk).length} 张证书` : '无证书' }}
+                  {{
+                    getUsableCerts(wk).length > 0
+                      ? t('agents.modals.inboundTemplate.certCountBadge', { count: getUsableCerts(wk).length })
+                      : t('agents.modals.inboundTemplate.noCertBadge')
+                  }}
                 </span>
                 <span class="font-mono text-[11px] text-fg-muted">
                   {{ formatPublicHost(wk.publicHost, Boolean(hideIp)) }}
@@ -316,10 +343,10 @@ async function deployTemplates() {
 
         <!-- Presets -->
         <div class="space-y-2">
-          <span class="font-semibold text-fg block">2. 选择要部署的协议栈 ({{ form.presets.length }})</span>
+          <span class="font-semibold text-fg block">{{ t('agents.modals.inboundTemplate.step2Presets', { count: form.presets.length }) }}</span>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <label
-              v-for="p in TEMPLATE_PRESETS"
+              v-for="p in templatePresets"
               :key="p.id"
               class="flex items-start gap-2.5 rounded-md border px-3 py-2.5 cursor-pointer transition-colors"
               :class="
@@ -346,7 +373,13 @@ async function deployTemplates() {
                           : 'border-line bg-hover text-fg-muted'
                     "
                   >
-                    {{ p.certMode === 'required' ? '需有效证书' : p.certMode === 'selfsigned' ? '自动自签' : '免证书' }}
+                    {{
+                      p.certMode === 'required'
+                        ? t('agents.modals.inboundTemplate.certModeRequired')
+                        : p.certMode === 'selfsigned'
+                          ? t('agents.modals.inboundTemplate.certModeSelfsigned')
+                          : t('agents.modals.inboundTemplate.certModeNone')
+                    }}
                   </span>
                 </div>
                 <div class="text-[11px] text-fg-muted mt-0.5">{{ p.desc }}</div>
@@ -365,7 +398,7 @@ async function deployTemplates() {
               <AlertTriangle class="h-4 w-4 text-status-danger shrink-0 mt-0.5" />
               <div class="space-y-1">
                 <p class="font-semibold text-status-danger">
-                  所选模板包含需真实 TLS 证书的协议（WS+TLS / HTTPUpgrade+TLS），以下主机未满足证书要求：
+                  {{ t('agents.modals.inboundTemplate.certBannerTitle') }}
                 </p>
                 <ul class="space-y-0.5 text-[11px] text-fg">
                   <li v-for="issue in certIssues" :key="issue.workerId">
@@ -380,7 +413,7 @@ async function deployTemplates() {
               @click="emit('open-cloudflare-certs')"
             >
               <ShieldCheck class="h-3.5 w-3.5" />
-              去签发 / 推送证书
+              {{ t('agents.modals.inboundTemplate.goIssueCerts') }}
             </button>
           </div>
         </div>
@@ -391,7 +424,7 @@ async function deployTemplates() {
         >
           <CheckCircle2 class="h-4 w-4 shrink-0 mt-0.5" />
           <div class="space-y-0.5">
-            <div class="font-semibold">证书预检通过，部署时将自动绑定对应主机证书与域名：</div>
+            <div class="font-semibold">{{ t('agents.modals.inboundTemplate.certPreflightPass') }}</div>
             <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-fg">
               <span v-for="res in certCheckResults" :key="res.workerId">
                 {{ res.workerName }} → <span class="font-mono">{{ res.certDomain }}</span>
@@ -408,24 +441,28 @@ async function deployTemplates() {
           <div class="space-y-1.5">
             <label class="block space-y-1">
               <span class="block text-fg-muted">
-                可选 TLS ServerName (SNI)
-                <span v-if="hasCertRequiredPreset" class="text-fg-subtle">（泛域名证书必填）</span>
+                {{ t('agents.modals.inboundTemplate.optionalSni') }}
+                <span v-if="hasCertRequiredPreset" class="text-fg-subtle">{{ t('agents.modals.inboundTemplate.wildcardRequiredHint') }}</span>
               </span>
               <input
                 v-model="form.tlsServerName"
                 type="text"
-                placeholder="如 cdn.example.com（精确证书可留空自动匹配）"
+                :placeholder="t('agents.modals.inboundTemplate.sniPlaceholder')"
                 class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
               />
             </label>
             <div v-if="quickCertDomains.length > 0" class="flex flex-wrap items-center gap-1 text-[11px]">
-              <span class="text-fg-subtle">主机已有证书：</span>
+              <span class="text-fg-subtle">{{ t('agents.modals.inboundTemplate.workerExistingCerts') }}</span>
               <button
                 v-for="d in quickCertDomains"
                 :key="d"
                 type="button"
                 class="px-1.5 py-0.5 rounded border border-line bg-inset hover:border-line-strong hover:bg-hover font-mono text-fg-muted hover:text-fg transition-colors"
-                :title="d.startsWith('*.') ? `点击填入示例子域名 node.${d.slice(2)}` : `点击填入 ${d}`"
+                :title="
+                  d.startsWith('*.')
+                    ? t('agents.modals.inboundTemplate.clickFillWildcardTitle', { domain: d.slice(2) })
+                    : t('agents.modals.inboundTemplate.clickFillDomainTitle', { domain: d })
+                "
                 @click="applyQuickDomain(d)"
               >
                 {{ d }}
@@ -433,11 +470,11 @@ async function deployTemplates() {
             </div>
           </div>
           <label class="space-y-1">
-            <span class="block text-fg-muted">可选分享覆盖域名 (ShareHost)</span>
+            <span class="block text-fg-muted">{{ t('agents.modals.inboundTemplate.optionalShareHost') }}</span>
             <input
               v-model="form.shareHost"
               type="text"
-              placeholder="如 NAT 域名或优选域名（留空用主机地址）"
+              :placeholder="t('agents.modals.inboundTemplate.shareHostPlaceholder')"
               class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
             />
           </label>
@@ -446,7 +483,7 @@ async function deployTemplates() {
       </div>
 
       <DialogFooter>
-        <Button type="button" variant="secondary" @click="emit('update:show', false)">取消</Button>
+        <Button type="button" variant="secondary" @click="emit('update:show', false)">{{ t('agents.modals.inboundTemplate.cancel') }}</Button>
         <Button
           :disabled="deploying || form.workerIds.length === 0 || form.presets.length === 0 || certIssues.length > 0"
           type="button"
@@ -454,7 +491,7 @@ async function deployTemplates() {
           @click="deployTemplates"
         >
           <Loader2 v-if="deploying" class="h-3.5 w-3.5 animate-spin shrink-0" />
-          <span>{{ deploying ? '部署中...' : '一键部署入站' }}</span>
+          <span>{{ deploying ? t('agents.modals.inboundTemplate.deploying') : t('agents.modals.inboundTemplate.deployAction') }}</span>
         </Button>
       </DialogFooter>
     </DialogContent>

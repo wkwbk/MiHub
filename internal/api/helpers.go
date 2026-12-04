@@ -174,6 +174,79 @@ func cloneMap(src map[string]any) map[string]any {
 	return cp
 }
 
+func parseOptionalBoolStr(s string) (bool, bool) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "1", "true", "yes", "on":
+		return true, true
+	case "0", "false", "no", "off":
+		return false, true
+	default:
+		return false, false
+	}
+}
+
+func toBoolFlag(v any) bool {
+	if b, ok := v.(bool); ok {
+		return b
+	}
+	if s, ok := v.(string); ok {
+		if b, ok := parseOptionalBoolStr(s); ok {
+			return b
+		}
+	}
+	return false
+}
+
+func parseBoolOrDefault(m map[string]any, key string, fallback bool) bool {
+	if m == nil {
+		return fallback
+	}
+	v, exists := m[key]
+	if !exists || v == nil {
+		return fallback
+	}
+	if b, ok := v.(bool); ok {
+		return b
+	}
+	if s, ok := v.(string); ok {
+		if b, ok := parseOptionalBoolStr(s); ok {
+			return b
+		}
+	}
+	return fallback
+}
+
+func optionalBoolFlag(body map[string]any, key string) *bool {
+	if body == nil {
+		return nil
+	}
+	v, exists := body[key]
+	if !exists || v == nil {
+		return nil
+	}
+	b := toBoolFlag(v)
+	return &b
+}
+
+func dedupStringSlice(items []string, trim bool) []string {
+	seen := make(map[string]struct{}, len(items))
+	out := make([]string, 0, len(items))
+	for _, item := range items {
+		if trim {
+			item = strings.TrimSpace(item)
+		}
+		if item == "" {
+			continue
+		}
+		if _, dup := seen[item]; dup {
+			continue
+		}
+		seen[item] = struct{}{}
+		out = append(out, item)
+	}
+	return out
+}
+
 func invalidateNodeCaches(ctx context.Context, cache *repo.CacheRepo, data *repo.DataRepo, excludeSubIDs ...string) {
 	if cache == nil {
 		return
@@ -205,6 +278,8 @@ func invalidateNodeCaches(ctx context.Context, cache *repo.CacheRepo, data *repo
 	}
 	_, _ = cache.DeleteNodeCaches(ctx, preserve)
 	_, _ = cache.DeleteByPrefix(ctx, "sub_fetch_guard:")
+	_, _ = cache.DeleteByPrefix(ctx, "sub_resp_cache:")
+	_, _ = cache.DeleteByPrefix(ctx, "public_preview_")
 }
 
 func attachProtectiveCacheMeta(ctx context.Context, cache *repo.CacheRepo, items []map[string]any) []map[string]any {

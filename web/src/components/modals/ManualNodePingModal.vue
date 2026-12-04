@@ -11,8 +11,10 @@ import {
 } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import type { AgentProbeMode, PingMode } from '@/composables/useManualNodes.js';
+import { useI18n } from '@/i18n/index.js';
 
 type PingScope = 'all' | 'filtered' | 'selected';
+const { t } = useI18n();
 
 const props = withDefaults(
   defineProps<{
@@ -81,8 +83,8 @@ const targetIds = computed<string[]>(() => {
 });
 
 const confirmLabel = computed(() => {
-  if (props.isPingingAll) return '检测中...';
-  return `开始检测 (${targetIds.value.length} 个节点)`;
+  if (props.isPingingAll) return t('manualNodes.pingInProgress');
+  return t('manualNodes.pingStartBtn', { count: targetIds.value.length });
 });
 
 function handleConfirm() {
@@ -95,9 +97,9 @@ function handleConfirm() {
   <Dialog :open="show" @update:open="(val) => emit('update:show', val)">
     <DialogContent :aria-describedby="undefined" size="md">
       <DialogHeader>
-        <DialogTitle>节点延迟检测</DialogTitle>
+        <DialogTitle>{{ t('manualNodes.pingModalTitle') }}</DialogTitle>
         <p class="text-xs text-fg-muted mt-0.5">
-          选择测速方式与检测范围，测速结果将实时回显在节点卡片上
+          {{ t('manualNodes.pingModalDesc') }}
         </p>
       </DialogHeader>
 
@@ -105,7 +107,7 @@ function handleConfirm() {
       <div class="space-y-4 text-xs">
         <!-- Ping Mode Selection -->
         <div class="space-y-2" data-testid="ping-mode-selector">
-          <div class="font-medium text-fg-muted">测速方式</div>
+          <div class="font-medium text-fg-muted">{{ t('manualNodes.pingModeHeading') }}</div>
           <div class="grid grid-cols-1 gap-2">
             <button
               type="button"
@@ -122,16 +124,16 @@ function handleConfirm() {
               <Zap class="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
               <div class="min-w-0 flex-1 space-y-0.5">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="font-semibold text-fg">本地 Ping</span>
+                  <span class="font-semibold text-fg">{{ t('manualNodes.pingModeLocalTitle') }}</span>
                   <span
                     v-if="pingMode !== 'tcping' && pingMode !== 'agent'"
                     class="px-2 py-0.5 rounded-md bg-accent text-accent-fg text-[11px] font-semibold"
                   >
-                    已选
+                    {{ t('manualNodes.pingModeSelected') }}
                   </span>
                 </div>
                 <p class="text-[11px] text-fg-muted leading-relaxed">
-                  浏览器端直测，免配置，适合快速检测基础连通性
+                  {{ t('manualNodes.pingModeLocalDesc') }}
                 </p>
               </div>
             </button>
@@ -151,16 +153,16 @@ function handleConfirm() {
               <Globe class="h-4 w-4 text-sky-500 shrink-0 mt-0.5" />
               <div class="min-w-0 flex-1 space-y-0.5">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="font-semibold text-fg">服务端 TCPing</span>
+                  <span class="font-semibold text-fg">{{ t('manualNodes.pingModeTcpingTitle') }}</span>
                   <span
                     v-if="pingMode === 'tcping'"
                     class="px-2 py-0.5 rounded-md bg-accent text-accent-fg text-[11px] font-semibold"
                   >
-                    已选
+                    {{ t('manualNodes.pingModeSelected') }}
                   </span>
                 </div>
                 <p class="text-[11px] text-fg-muted leading-relaxed">
-                  由服务端发起 TCP 握手探测
+                  {{ t('manualNodes.pingModeTcpingDesc') }}
                 </p>
               </div>
             </button>
@@ -180,16 +182,16 @@ function handleConfirm() {
               <Gauge class="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
               <div class="min-w-0 flex-1 space-y-0.5">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="font-semibold text-fg">Master 真连接</span>
+                  <span class="font-semibold text-fg">{{ t('manualNodes.pingModeAgentTitle') }}</span>
                   <span
                     v-if="pingMode === 'agent'"
                     class="px-2 py-0.5 rounded-md bg-accent text-accent-fg text-[11px] font-semibold"
                   >
-                    已选
+                    {{ t('manualNodes.pingModeSelected') }}
                   </span>
                 </div>
                 <p class="text-[11px] text-fg-muted leading-relaxed">
-                  通过 Master Agent（sing-box / mihomo）发起全协议真连接测试（支持 HY2 / TUIC / WireGuard）
+                  {{ t('manualNodes.pingModeAgentDesc') }}
                 </p>
               </div>
             </button>
@@ -198,13 +200,13 @@ function handleConfirm() {
 
         <!-- Agent Sub-options -->
         <div v-if="pingMode === 'agent'" class="modal-section-card rounded-md p-3.5 space-y-2">
-          <div class="font-medium text-fg-muted">真连接探测内容</div>
+          <div class="font-medium text-fg-muted">{{ t('manualNodes.pingAgentProbeHeading') }}</div>
           <div class="modal-inset-surface grid grid-cols-1 sm:grid-cols-3 gap-1 rounded-md p-1">
             <button
               v-for="opt in [
-                { value: 'latency', label: '仅真实延迟' },
-                { value: 'geo', label: '+ 落地国家 / IP' },
-                { value: 'speed', label: '+ 下载测速' },
+                { value: 'latency', label: t('manualNodes.pingAgentProbeLatency') },
+                { value: 'geo', label: t('manualNodes.pingAgentProbeGeo') },
+                { value: 'speed', label: t('manualNodes.pingAgentProbeSpeed') },
               ]"
               :key="opt.value"
               type="button"
@@ -223,7 +225,7 @@ function handleConfirm() {
 
         <!-- Scope Selection -->
         <div class="space-y-2">
-          <div class="font-medium text-fg-muted">检测范围</div>
+          <div class="font-medium text-fg-muted">{{ t('manualNodes.pingScopeHeading') }}</div>
           <div class="flex flex-wrap gap-2">
             <button
               type="button"
@@ -235,7 +237,7 @@ function handleConfirm() {
               "
               @click="scope = 'all'"
             >
-              全部启用节点 ({{ enabledNodes.length }})
+              {{ t('manualNodes.pingScopeAll', { count: enabledNodes.length }) }}
             </button>
             <button
               v-if="hasActiveFilters"
@@ -248,7 +250,7 @@ function handleConfirm() {
               "
               @click="scope = 'filtered'"
             >
-              当前筛选结果 ({{ filteredTargetNodes.length }})
+              {{ t('manualNodes.pingScopeFiltered', { count: filteredTargetNodes.length }) }}
             </button>
             <button
               v-if="selectedNodes.length > 0"
@@ -261,7 +263,7 @@ function handleConfirm() {
               "
               @click="scope = 'selected'"
             >
-              已选中节点 ({{ selectedNodes.length }})
+              {{ t('manualNodes.pingScopeSelected', { count: selectedNodes.length }) }}
             </button>
           </div>
         </div>
@@ -269,7 +271,7 @@ function handleConfirm() {
       </div>
 
       <DialogFooter>
-        <Button type="button" variant="secondary" @click="emit('update:show', false)">取消</Button>
+        <Button type="button" variant="secondary" @click="emit('update:show', false)">{{ t('actions.cancel') }}</Button>
         <Button
           :disabled="isPingingAll || targetIds.length === 0"
           type="button"

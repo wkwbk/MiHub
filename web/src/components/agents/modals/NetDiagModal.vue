@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { ChevronDown, ChevronRight, Loader2, RefreshCw } from '@lucide/vue';
-import { request } from '@/lib/http.js';
+import { useI18n } from '@/i18n/index.js';
+import { fetchAgentWorkerNetdiag, sendAgentWorkerCommand } from '@/lib/agent-api.js';
 import { formatBytes } from '@/core/utils/format-utils.js';
 import {
   Dialog,
@@ -28,6 +29,7 @@ const emit = defineEmits<{
   flash: [message: string, isError?: boolean];
 }>();
 
+const { t } = useI18n();
 const loading = ref(false);
 const hasLoaded = ref(false);
 const runningTest = ref(false);
@@ -42,20 +44,20 @@ async function fetchNetDiag(seq?: number) {
   const activeSeq = typeof seq === 'number' ? seq : ++fetchSeq;
   loading.value = true;
   try {
-    const res = await request<{
+    const res = await fetchAgentWorkerNetdiag<{
       success: boolean;
       latest?: NetDiagReport | null;
       history?: NetDiagHistoryPoint[];
       trafficHistory?: TrafficBucket[];
       error?: string;
-    }>(`/api/agent/workers/${encodeURIComponent(props.worker.id)}/netdiag`);
+    }>(props.worker.id);
     if (activeSeq !== fetchSeq) return;
     if (res.success) {
       latest.value = res.latest || null;
       history.value = Array.isArray(res.history) ? res.history : [];
       trafficHistory.value = Array.isArray(res.trafficHistory) ? res.trafficHistory : [];
     } else {
-      emit('flash', res.error || '加载线路诊断与流量统计失败', true);
+      emit('flash', res.error || t('agents.modals.netdiag.loadFailed'), true);
     }
   } catch (err) {
     if (activeSeq === fetchSeq) {
@@ -73,15 +75,14 @@ async function triggerNetDiag() {
   if (!props.worker || runningTest.value) return;
   runningTest.value = true;
   try {
-    const res = await request<{ success: boolean; error?: string }>(
-      `/api/agent/workers/${encodeURIComponent(props.worker.id)}/command`,
-      { method: 'POST', body: JSON.stringify({ action: 'run_netdiag' }) },
-    );
+    const res = await sendAgentWorkerCommand<{ success: boolean; error?: string }>(props.worker.id, {
+      action: 'run_netdiag',
+    });
     if (!res.success) {
-      emit('flash', res.error || '下发三网检测指令失败', true);
+      emit('flash', res.error || t('agents.modals.netdiag.triggerFailed'), true);
       return;
     }
-    emit('flash', `已向 ${props.worker.name} 下发「三网延迟与回程检测」，约 5~10 秒后刷新结果`);
+    emit('flash', t('agents.modals.netdiag.triggerSent', { name: props.worker.name }));
     setTimeout(() => {
       if (props.show) void fetchNetDiag();
     }, 6500);
@@ -197,10 +198,10 @@ function toggleHops(key: string) {
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
             <DialogTitle>
-              线路回程与 24h 流量 · {{ worker?.name }}
+              {{ t('agents.modals.netdiag.title', { name: worker?.name || '' }) }}
             </DialogTitle>
             <p class="text-xs text-fg-muted mt-0.5">
-              三网 TCP 延迟 / 回程识别与节点近 24 小时分时流量统计
+              {{ t('agents.modals.netdiag.subtitle') }}
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
@@ -211,7 +212,7 @@ function toggleHops(key: string) {
               @click="fetchNetDiag()"
             >
               <RefreshCw class="h-3.5 w-3.5" :class="loading ? 'animate-spin' : ''" />
-              刷新数据
+              {{ t('agents.modals.netdiag.refresh') }}
             </button>
             <button
               type="button"
@@ -219,7 +220,7 @@ function toggleHops(key: string) {
               :disabled="!worker?.online || runningTest"
               @click="triggerNetDiag"
             >
-              立即检测三网回程
+              {{ t('agents.modals.netdiag.triggerNow') }}
             </button>
           </div>
         </div>
@@ -230,9 +231,9 @@ function toggleHops(key: string) {
         <!-- Three-carrier route & latency diagnostics -->
         <div class="modal-section-card rounded-md p-3.5 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="font-semibold text-fg">三网延迟与回程识别（电信 CT / 联通 CU / 移动 CM）</span>
+            <span class="font-semibold text-fg">{{ t('agents.modals.netdiag.carrierSectionTitle') }}</span>
             <span v-if="latest?.testedAt" class="text-[11px] font-mono text-fg-muted">
-              检测于 {{ new Date(latest.testedAt).toLocaleString() }}
+              {{ t('agents.modals.netdiag.testedAt', { time: new Date(latest.testedAt).toLocaleString() }) }}
             </span>
           </div>
 
@@ -242,11 +243,11 @@ function toggleHops(key: string) {
             class="rounded-md modal-inset-surface p-4 flex items-center justify-center gap-2 text-fg-muted"
           >
             <Loader2 class="h-3.5 w-3.5 animate-spin shrink-0" />
-            <span>正在加载三网延迟与回程数据...</span>
+            <span>{{ t('agents.modals.netdiag.loadingRoutes') }}</span>
           </div>
 
           <div v-else-if="!latest || !latest.results || latest.results.length === 0" class="rounded-md modal-inset-surface p-4 text-center text-fg-muted">
-            暂无三网检测记录。请确保主机在线后点击右上角「立即检测三网回程」（Worker 每 30 分钟也会自动探测一次）。
+            {{ t('agents.modals.netdiag.emptyRoutes') }}
           </div>
 
           <div v-else class="space-y-2">
@@ -280,7 +281,7 @@ function toggleHops(key: string) {
                   <span v-if="item.error" class="text-status-danger">{{ item.error }}</span>
                   <template v-else>
                     <span class="text-fg">{{ Math.round(item.avgMs) }} ms</span>
-                    <span class="text-fg-muted">丢包 {{ item.lossPct }}%</span>
+                    <span class="text-fg-muted">{{ t('agents.modals.netdiag.lossPct', { pct: item.lossPct }) }}</span>
                   </template>
                 </div>
               </button>
@@ -295,7 +296,7 @@ function toggleHops(key: string) {
                   </div>
                 </template>
                 <div v-else class="text-fg-subtle">
-                  未捕获到详细 Traceroute 跳点（目标主机可能未安装 traceroute 或屏蔽 ICMP）。
+                  {{ t('agents.modals.netdiag.noHops') }}
                 </div>
               </div>
             </div>
@@ -304,7 +305,7 @@ function toggleHops(key: string) {
           <!-- Historical latency sparkline -->
           <div v-if="carrierSeries" class="pt-2 space-y-1.5 border-t border-line/60">
             <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-fg-muted">
-              <span>近期三网 TCP 延迟趋势（最近 {{ history.slice(-24).length }} 次 · 上限 {{ carrierSeries.maxMs }}ms）</span>
+              <span>{{ t('agents.modals.netdiag.trendTitle', { count: history.slice(-24).length, max: carrierSeries.maxMs }) }}</span>
               <div class="flex items-center gap-3 font-mono">
                 <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-emerald-500" /> CT</span>
                 <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-blue-500" /> CU</span>
@@ -333,11 +334,11 @@ function toggleHops(key: string) {
         <!-- 24-hour aggregated traffic bar chart -->
         <div class="modal-section-card rounded-md p-3.5 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="font-semibold text-fg">近 24 小时节点流量分布</span>
+            <span class="font-semibold text-fg">{{ t('agents.modals.netdiag.trafficTitle') }}</span>
             <div v-if="hasLoaded" class="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-fg-muted">
               <span>↑ {{ formatBytes(trafficStats.totalUp) }}</span>
               <span>↓ {{ formatBytes(trafficStats.totalDown) }}</span>
-              <span class="text-fg font-semibold">合计 {{ formatBytes(trafficStats.totalUp + trafficStats.totalDown) }}</span>
+              <span class="text-fg font-semibold">{{ t('agents.modals.netdiag.trafficTotal', { total: formatBytes(trafficStats.totalUp + trafficStats.totalDown) }) }}</span>
             </div>
           </div>
 
@@ -347,11 +348,11 @@ function toggleHops(key: string) {
             class="rounded-md modal-inset-surface p-4 flex items-center justify-center gap-2 text-fg-muted"
           >
             <Loader2 class="h-3.5 w-3.5 animate-spin shrink-0" />
-            <span>正在加载近 24 小时流量统计...</span>
+            <span>{{ t('agents.modals.netdiag.loadingTraffic') }}</span>
           </div>
 
           <div v-else-if="trafficStats.buckets.length === 0" class="rounded-md modal-inset-surface p-4 text-center text-fg-muted">
-            暂无分时流量样本（Worker 上报入站流量变化后自动按小时聚合记录）。
+            {{ t('agents.modals.netdiag.emptyTraffic') }}
           </div>
 
           <div v-else class="space-y-2">
@@ -360,7 +361,7 @@ function toggleHops(key: string) {
                 v-for="b in trafficStats.buckets"
                 :key="b.hour"
                 class="flex-1 min-w-0 h-full flex flex-col justify-end items-center gap-1 pb-1"
-                :title="`${b.hour}\n上行: ${formatBytes(b.up || 0)}\n下行: ${formatBytes(b.down || 0)}`"
+                :title="t('agents.modals.netdiag.bucketTitle', { hour: b.hour, up: formatBytes(b.up || 0), down: formatBytes(b.down || 0) })"
               >
                 <div class="w-full max-w-[18px] flex flex-col justify-end rounded-sm overflow-hidden bg-hover/60" :style="{ height: `${Math.max(4, Math.round((((b.up || 0) + (b.down || 0)) / trafficStats.maxTotal) * 84))}px` }">
                   <div
@@ -378,8 +379,8 @@ function toggleHops(key: string) {
               </div>
             </div>
             <div class="flex items-center justify-end gap-4 text-[11px] text-fg-muted">
-              <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-sm bg-sky-500/80" /> 上行</span>
-              <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-sm bg-emerald-500/80" /> 下行</span>
+              <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-sm bg-sky-500/80" /> {{ t('agents.modals.netdiag.uplink') }}</span>
+              <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-sm bg-emerald-500/80" /> {{ t('agents.modals.netdiag.downlink') }}</span>
             </div>
           </div>
         </div>
@@ -387,7 +388,7 @@ function toggleHops(key: string) {
       </div>
 
       <DialogFooter>
-        <Button type="button" variant="secondary" @click="emit('update:show', false)">关闭</Button>
+        <Button type="button" variant="secondary" @click="emit('update:show', false)">{{ t('agents.modals.netdiag.close') }}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

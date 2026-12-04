@@ -18,14 +18,22 @@ import (
 
 var tgBotTokenURLRe = regexp.MustCompile(`(?i)bot[0-9]+:[A-Za-z0-9_-]+|bot[^/\s]+`)
 
+// SanitizeTelegramError redacts bot token patterns from Telegram transport errors.
+func SanitizeTelegramError(err error) string {
+	if err == nil {
+		return ""
+	}
+	if ue, ok := err.(*url.Error); ok && ue.Err != nil {
+		return tgBotTokenURLRe.ReplaceAllString(ue.Err.Error(), "bot[REDACTED]")
+	}
+	return tgBotTokenURLRe.ReplaceAllString(err.Error(), "bot[REDACTED]")
+}
+
 func sanitizeTelegramError(err error) error {
 	if err == nil {
 		return nil
 	}
-	if ue, ok := err.(*url.Error); ok && ue.Err != nil {
-		return fmt.Errorf("%s", tgBotTokenURLRe.ReplaceAllString(ue.Err.Error(), "bot[REDACTED]"))
-	}
-	return fmt.Errorf("%s", tgBotTokenURLRe.ReplaceAllString(err.Error(), "bot[REDACTED]"))
+	return fmt.Errorf("%s", SanitizeTelegramError(err))
 }
 
 // EventFlags toggles each alert category.
@@ -128,14 +136,6 @@ func (n *Notifier) Send(ctx context.Context, cfg *Config, eventKey, eventType, t
 		n.mu.Unlock()
 	}
 	return n.deliver(ctx, cfg, eventType, title, body)
-}
-
-// SendTest immediately sends a test notification ignoring cooldown and master Enabled flag.
-func (n *Notifier) SendTest(ctx context.Context, cfg *Config) error {
-	if cfg == nil {
-		return fmt.Errorf("未配置任何通知渠道")
-	}
-	return n.deliver(ctx, cfg, "test", "MiHub Agent 测试通知", "如果你收到此消息，说明 Master Agent 告警通知通道配置正确。")
 }
 
 func (n *Notifier) deliver(ctx context.Context, cfg *Config, eventType, title, body string) error {

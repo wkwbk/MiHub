@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
 import { Loader2 } from '@lucide/vue';
-import { request } from '@/lib/http.js';
+import { useI18n } from '@/i18n/index.js';
+import { saveAgentHost } from '@/lib/agent-api.js';
 import {
   Dialog,
   DialogContent,
@@ -30,6 +31,7 @@ const emit = defineEmits<{
   flash: [message: string, isError?: boolean];
 }>();
 
+const { t } = useI18n();
 const saving = ref(false);
 
 const form = reactive({
@@ -52,15 +54,31 @@ const form = reactive({
 const INHERIT_FP_VALUE = '__inherit__';
 
 const fingerprintSelectOptions = computed(() => [
-  { value: '', label: '沿用入站配置' },
+  { value: '', label: t('agents.modals.hostOverride.fpInherit') },
   ...FINGERPRINT_OPTIONS,
 ]);
 
-const allowInsecureOptions = [
-  { value: 'inherit', label: '沿用入站配置' },
-  { value: 'false', label: '校验证书 (false)' },
-  { value: 'true', label: '跳过证书校验 (true)' },
-];
+const allowInsecureOptions = computed(() => [
+  { value: 'inherit', label: t('agents.modals.hostOverride.fpInherit') },
+  { value: 'false', label: t('agents.modals.hostOverride.allowInsecureFalse') },
+  { value: 'true', label: t('agents.modals.hostOverride.allowInsecureTrue') },
+]);
+
+const hostSecurityOptions = computed(() =>
+  HOST_SECURITY_OPTIONS.map((opt) => ({
+    value: opt.value,
+    label:
+      opt.value === 'same'
+        ? t('agents.modals.hostOverride.secSame')
+        : opt.value === 'tls'
+          ? t('agents.modals.hostOverride.secTls')
+          : opt.value === 'reality'
+            ? t('agents.modals.hostOverride.secReality')
+            : opt.value === 'none'
+              ? t('agents.modals.hostOverride.secNone')
+              : opt.label,
+  })),
+);
 
 const assignableInbounds = computed(() =>
   props.inbounds.filter((ib) => !String(ib.tag || '').startsWith('relay-in-')),
@@ -123,7 +141,7 @@ function toggleInbound(id: string) {
 
 async function submitHost() {
   if (!form.address.trim()) {
-    emit('flash', '请填写至少一个外部访问地址或优选 IP', true);
+    emit('flash', t('agents.modals.hostOverride.addressRequired'), true);
     return;
   }
   saving.value = true;
@@ -147,17 +165,12 @@ async function submitHost() {
     else if (form.allowInsecureMode === 'false') payload.allowInsecure = false;
 
     const editId = props.editingHost?.id;
-    const url = editId ? `/api/agent/hosts/${encodeURIComponent(editId)}` : '/api/agent/hosts';
-    const method = editId ? 'PUT' : 'POST';
-    const res = await request<{ success: boolean; error?: string }>(url, {
-      method,
-      body: JSON.stringify(payload),
-    });
+    const res = await saveAgentHost<{ success: boolean; error?: string }>(editId, payload);
     if (res.success) {
       emit('update:show', false);
-      emit('saved', editId ? '已更新端点覆写并同步节点池' : '已创建端点覆写并同步节点池');
+      emit('saved', editId ? t('agents.modals.hostOverride.updated') : t('agents.modals.hostOverride.created'));
     } else {
-      emit('flash', res.error || '保存端点覆写失败', true);
+      emit('flash', res.error || t('agents.modals.hostOverride.saveFailed'), true);
     }
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
@@ -172,62 +185,66 @@ async function submitHost() {
     <DialogContent :aria-describedby="undefined" size="2xl">
       <DialogHeader>
         <DialogTitle>
-          {{ editingHost ? `编辑端点覆写 · ${editingHost.remark}` : '新增外部端点覆写 (Host)' }}
+          {{
+            editingHost
+              ? t('agents.modals.hostOverride.editTitle', { remark: editingHost.remark })
+              : t('agents.modals.hostOverride.createTitle')
+          }}
         </DialogTitle>
         <p class="text-xs text-fg-muted mt-0.5">
-          为选定入站生成附加的外部连接入口（如 Cloudflare CDN 优选 IP 列表、国内中转入口域名）
+          {{ t('agents.modals.hostOverride.subtitle') }}
         </p>
       </DialogHeader>
 
       <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
         <div class="space-y-4 text-xs">
         <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-          <span class="text-fg-muted sm:text-right">启用状态</span>
+          <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.enabledStatus') }}</span>
           <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
             <Switch v-model="form.enabled" class="shrink-0" />
-            <span class="text-xs sm:text-sm font-medium text-fg-muted">启用此端点覆写并自动同步到订阅池</span>
+            <span class="text-xs sm:text-sm font-medium text-fg-muted">{{ t('agents.modals.hostOverride.enableThis') }}</span>
           </label>
         </div>
 
         <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-          <span class="text-fg-muted sm:text-right">备注名称</span>
+          <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.remark') }}</span>
           <input
             v-model="form.remark"
             type="text"
-            placeholder="如 CF 优选移动 / 广移中转入口"
+            :placeholder="t('agents.modals.hostOverride.remarkPlaceholder')"
             class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
           />
         </label>
 
         <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-x-4 gap-y-1.5">
-          <span class="text-fg-muted sm:text-right pt-1.5">外部地址列表</span>
+          <span class="text-fg-muted sm:text-right pt-1.5">{{ t('agents.modals.hostOverride.addressList') }}</span>
           <div class="space-y-1">
             <Textarea
               v-model="form.address"
               rows="3"
-              placeholder="每行或逗号分隔多个地址，例如：&#10;104.16.123.1&#10;172.67.10.20&#10;cf-cdn.example.com"
+              :placeholder="t('agents.modals.hostOverride.addressPlaceholder')"
               class="text-xs font-mono"
             />
             <span class="block text-[11px] text-fg-muted">
-              填写多个 IP/域名时，每个地址会为已启用 <code class="px-1 rounded bg-hover">subSync</code> 的客户端各自生成一条节点（#1, #2 ...）。
+              {{ t('agents.modals.hostOverride.addressHintPrefix') }} <code class="px-1 rounded bg-hover">subSync</code> {{ t('agents.modals.hostOverride.addressHintSuffix') }}
             </span>
           </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">覆写端口</span>
+            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.overridePort') }}</span>
             <input
               v-model.number="form.port"
               type="number"
               min="0"
               max="65535"
-              placeholder="0 表示沿用入站端口"
+              :placeholder="t('agents.modals.hostOverride.portPlaceholder')"
               class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
             />
           </label>
           <label class="grid grid-cols-1 sm:grid-cols-[100px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">安全模式</span>
+            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.securityMode') }}</span>
             <Select
               :model-value="form.security"
               @update:model-value="(val) => { form.security = String(val) as typeof form.security; }"
@@ -236,7 +253,7 @@ async function submitHost() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem v-for="opt in HOST_SECURITY_OPTIONS" :key="opt.value" :value="opt.value">
+                <SelectItem v-for="opt in hostSecurityOptions" :key="opt.value" :value="opt.value">
                   {{ opt.label }}
                 </SelectItem>
               </SelectContent>
@@ -246,16 +263,16 @@ async function submitHost() {
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">SNI 覆写</span>
+            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.sniOverride') }}</span>
             <input
               v-model="form.sni"
               type="text"
-              placeholder="留空沿用入站 SNI"
+              :placeholder="t('agents.modals.hostOverride.sniPlaceholder')"
               class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
             />
           </label>
           <label class="grid grid-cols-1 sm:grid-cols-[100px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">Host 请求头</span>
+            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.hostHeader') }}</span>
             <input
               v-model="form.host"
               type="text"
@@ -268,12 +285,12 @@ async function submitHost() {
             <input
               v-model="form.path"
               type="text"
-              placeholder="如 /ws 或 gRPC serviceName"
+              :placeholder="t('agents.modals.hostOverride.pathPlaceholder')"
               class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
             />
           </label>
           <label class="grid grid-cols-1 sm:grid-cols-[100px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">uTLS 指纹</span>
+            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.utlsFingerprint') }}</span>
             <Select
               :model-value="form.fingerprint || INHERIT_FP_VALUE"
               @update:model-value="(val) => { form.fingerprint = val === INHERIT_FP_VALUE ? '' : String(val ?? ''); }"
@@ -293,16 +310,16 @@ async function submitHost() {
             </Select>
           </label>
           <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">ALPN (逗号)</span>
+            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.alpnLabel') }}</span>
             <input
               v-model="form.alpn"
               type="text"
-              placeholder="如 h2,http/1.1"
+              :placeholder="t('agents.modals.hostOverride.alpnPlaceholder')"
               class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
             />
           </label>
           <label class="grid grid-cols-1 sm:grid-cols-[100px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">证书校验</span>
+            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.certVerify') }}</span>
             <Select
               :model-value="form.allowInsecureMode"
               @update:model-value="(val) => { form.allowInsecureMode = String(val) as typeof form.allowInsecureMode; }"
@@ -318,16 +335,16 @@ async function submitHost() {
             </Select>
           </label>
           <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">附加节点标签</span>
+            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.extraTags') }}</span>
             <input
               v-model="form.tags"
               type="text"
-              placeholder="如 CF优选, 移动 (逗号分隔)"
+              :placeholder="t('agents.modals.hostOverride.extraTagsPlaceholder')"
               class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
             />
           </label>
           <label class="grid grid-cols-1 sm:grid-cols-[100px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">排序权重</span>
+            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.hostOverride.sortOrder') }}</span>
             <input
               v-model.number="form.sortOrder"
               type="number"
@@ -339,7 +356,7 @@ async function submitHost() {
         <div class="border-t border-line pt-3 space-y-2">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="text-fg-muted font-medium">
-              绑定生效入站 ({{ form.inboundIds.length }}/{{ assignableInbounds.length }})
+              {{ t('agents.modals.hostOverride.bindInbounds', { selected: form.inboundIds.length, total: assignableInbounds.length }) }}
             </span>
             <div class="flex items-center gap-2">
               <button
@@ -347,14 +364,14 @@ async function submitHost() {
                 class="text-[11px] text-fg-muted hover:text-fg hover:underline"
                 @click="form.inboundIds = assignableInbounds.map((ib) => ib.id)"
               >
-                全选
+                {{ t('agents.modals.hostOverride.selectAll') }}
               </button>
               <button
                 type="button"
                 class="text-[11px] text-fg-muted hover:text-fg hover:underline"
                 @click="form.inboundIds = []"
               >
-                清空
+                {{ t('agents.modals.hostOverride.clear') }}
               </button>
             </div>
           </div>
@@ -386,10 +403,10 @@ async function submitHost() {
       </div>
 
       <DialogFooter>
-        <Button type="button" variant="secondary" @click="emit('update:show', false)">取消</Button>
+        <Button type="button" variant="secondary" @click="emit('update:show', false)">{{ t('agents.modals.hostOverride.cancel') }}</Button>
         <Button :disabled="saving" type="button" variant="primary" @click="submitHost">
           <Loader2 v-if="saving" class="h-3.5 w-3.5 animate-spin shrink-0" />
-          <span>{{ saving ? '保存中...' : '保存并同步节点' }}</span>
+          <span>{{ saving ? t('agents.modals.hostOverride.saving') : t('agents.modals.hostOverride.saveAndSync') }}</span>
         </Button>
       </DialogFooter>
     </DialogContent>

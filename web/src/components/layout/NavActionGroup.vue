@@ -1,13 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
-import { storeToRefs } from 'pinia';
-import { Compass, LayoutGrid, LayoutPanelTop, LogOut, MessageSquare, Settings } from '@lucide/vue';
+import { Compass, LogOut, MessageSquare } from '@lucide/vue';
 import ThemeToggle from '@/components/layout/ThemeToggle.vue';
 import LoginEntryButton from '@/components/layout/LoginEntryButton.vue';
 import ExternalRepoButton from '@/components/layout/ExternalRepoButton.vue';
 import LanguageSwitcher from '@/components/layout/LanguageSwitcher.vue';
-import { useUIStore } from '@/stores/useUiStore.js';
 import { useSessionStore } from '@/stores/useSessionStore.js';
 import { useI18n } from '@/i18n/index.js';
 
@@ -15,7 +13,6 @@ const props = withDefaults(
   defineProps<{
     isLoggedIn?: boolean;
     showExplore?: boolean;
-    showSettings?: boolean;
     showLoginButton?: boolean;
     roundedClass?: string;
     withFocusRing?: boolean;
@@ -25,7 +22,6 @@ const props = withDefaults(
   {
     isLoggedIn: false,
     showExplore: false,
-    showSettings: false,
     showLoginButton: true,
     roundedClass: 'mihub-radius-md',
     withFocusRing: false,
@@ -35,19 +31,11 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
-  openSettings: [];
-  toggleLayout: [];
   logout: [];
 }>();
 const route = useRoute();
-const uiStore = useUIStore();
 const sessionStore = useSessionStore();
-const { layoutMode } = storeToRefs(uiStore);
 const { t } = useI18n();
-const isLegacyLayout = computed(() => layoutMode.value === 'legacy');
-const layoutToggleLabel = computed(() =>
-  isLegacyLayout.value ? t('actions.switchToModernLayout') : t('actions.switchToLegacyLayout'),
-);
 const showPublicFeedback = computed(
   () =>
     !props.isLoggedIn &&
@@ -115,28 +103,6 @@ function buildBtnClass(type: 'neutral' | 'danger'): string[] {
     <div v-if="showDivider" class="h-4 w-px bg-line mx-0.5"></div>
 
     <template v-if="isLoggedIn">
-      <button
-        v-if="showSettings"
-        :aria-label="t('actions.openSettings')"
-        :class="buildBtnClass('neutral')"
-        :title="t('nav.settings')"
-        @click="emit('openSettings')"
-      >
-        <Settings class="h-4 w-4" />
-      </button>
-
-      <button
-        :aria-label="layoutToggleLabel"
-        :aria-pressed="isLegacyLayout"
-        :class="buildBtnClass('neutral')"
-        :title="layoutToggleLabel"
-        data-testid="layout-toggle-btn"
-        @click="emit('toggleLayout')"
-      >
-        <LayoutGrid v-if="isLegacyLayout" class="h-4 w-4" />
-        <LayoutPanelTop v-else class="h-4 w-4" />
-      </button>
-
       <button
         :aria-label="t('actions.logout')"
         :class="buildBtnClass('danger')"

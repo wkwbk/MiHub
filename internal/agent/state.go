@@ -75,6 +75,8 @@ type MasterServer struct {
 	dirtyUsers          map[string]bool
 	dirtyTrafficWorkers map[string]bool
 	dirtyNetDiagWorkers map[string]bool
+	persistedDigests    map[string]map[string]string // protected by persistMu
+	agentNodesSynced    bool                         // protected by persistMu
 	watcherCancel       context.CancelFunc
 	watcherWG           sync.WaitGroup
 	closed              bool
@@ -138,6 +140,7 @@ func NewMasterServerWithDB(database *db.DB, workerToken, probeCoreBin, dataDir s
 		dirtyUsers:          make(map[string]bool),
 		dirtyTrafficWorkers: make(map[string]bool),
 		dirtyNetDiagWorkers: make(map[string]bool),
+		persistedDigests:    make(map[string]map[string]string),
 		certMgr:             certmgr.NewManager(filepath.Join(dataDir, "certs"), ""),
 		notifier:            notify.NewNotifier(),
 		activeSnapshot:      make(map[string]string),

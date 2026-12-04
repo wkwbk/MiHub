@@ -4,11 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"html"
 	"io"
-	"log"
 	"net/http"
 	"net/url"
 	"path"
@@ -21,11 +19,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
-const (
-	webdavLastCheckedCacheKey  = "mihub_webdav_backup_last_checked"
-	maxWebdavSQLiteUploadBytes = 100 * 1024 * 1024
-	maxWebdavDownloadBytes     = 100 * 1024 * 1024
-)
+const webdavLastCheckedCacheKey = "mihub_webdav_backup_last_checked"
 
 var hrefElementRe = regexp.MustCompile(`(?is)<[^:>]*:?href[^>]*>([^<]+)</[^:>]*:?href>`)
 
@@ -79,28 +73,9 @@ func parseWebdavConfig(raw map[string]any) WebdavConfig {
 	return cfg
 }
 
-func hasTraversalSegments(raw string) bool {
-	if strings.ContainsRune(raw, '\x00') || strings.Contains(raw, "\\") {
-		return true
-	}
-	lower := strings.ToLower(raw)
-	if strings.Contains(lower, "%2e%2e") || strings.Contains(lower, "%5c") {
-		return true
-	}
-	for _, seg := range strings.Split(raw, "/") {
-		if strings.TrimSpace(seg) == ".." {
-			return true
-		}
-	}
-	return false
-}
-
 func normalizeSafeWebdavPath(raw string) (string, error) {
 	trimmed := strings.TrimSpace(raw)
-	if hasTraversalSegments(trimmed) {
-		return "", fmt.Errorf("WebDAV 路径不允许包含 .. 或反斜杠")
-	}
-	if decoded, err := url.PathUnescape(trimmed); err == nil && hasTraversalSegments(decoded) {
+	if validatePathSegments(trimmed) != nil {
 		return "", fmt.Errorf("WebDAV 路径不允许包含 .. 或反斜杠")
 	}
 	if trimmed == "" {
@@ -166,22 +141,6 @@ func joinWebdavURL(endpoint, relPath string) string {
 	return base + "/" + strings.Join(encoded, "/")
 }
 
-func formatBackupFilename(tpl string) string {
-	if strings.TrimSpace(tpl) == "" {
-		tpl = "mihub-backup-{datetime}.json"
-	}
-	// UTC+8 Shanghai wall clock
-	nowCST := time.Now().UTC().Add(8 * time.Hour)
-	dt := nowCST.Format("2006-01-02-15-04-05")
-	d := nowCST.Format("2006-01-02")
-	out := strings.ReplaceAll(tpl, "{datetime}", dt)
-	out = strings.ReplaceAll(out, "{date}", d)
-	if !strings.HasSuffix(strings.ToLower(out), ".json") {
-		out += ".json"
-	}
-	return out
-}
-
 func (s *Service) webdavDo(ctx context.Context, method, targetURL string, cfg WebdavConfig, body []byte, extraHeaders map[string]string) (*http.Response, error) {
 	var r io.Reader
 	if body != nil {
@@ -234,22 +193,7 @@ func (s *Service) ensureRemoteDirectory(ctx context.Context, cfg WebdavConfig) e
 func (s *Service) TestWebdav(ctx context.Context, override map[string]any) error {
 	settingsMain, _, _ := s.settings.GetMap(ctx, repo.SettingsKeyMain)
 	savedWD, _ := settingsMain["webdavBackup"].(map[string]any)
-	merged := make(map[string]any)
-	for k, v := range savedWD {
-		merged[k] = v
-	}
-	if incoming, ok := override["webdavBackup"].(map[string]any); ok && incoming != nil {
-		for k, v := range incoming {
-			merged[k] = v
-		}
-	} else {
-		for k, v := range override {
-			merged[k] = v
-		}
-	}
-	if pwd, _ := merged["password"].(string); strings.TrimSpace(pwd) == "" && savedWD != nil {
-		merged["password"] = savedWD["password"]
-	}
+	merged := mergeRemoteConfigMap(savedWD, override, "webdavBackup", "password")
 
 	cfg := parseWebdavConfig(merged)
 	if err := assertSafeWebdavConfig(&cfg, s.webdavOpt.AllowPrivateForTest); err != nil {
@@ -260,13 +204,24 @@ func (s *Service) TestWebdav(ctx context.Context, override map[string]any) error
 
 // ListWebdavBackups runs PROPFIND Depth: 1 and returns backup files sorted newest-first.
 func (s *Service) ListWebdavBackups(ctx context.Context) ([]WebdavFileEntry, error) {
-	settingsMain, _, _ := s.settings.GetMap(ctx, repo.SettingsKeyMain)
-	savedWD, _ := settingsMain["webdavBackup"].(map[string]any)
-	cfg := parseWebdavConfig(savedWD)
-	if err := assertSafeWebdavConfig(&cfg, s.webdavOpt.AllowPrivateForTest); err != nil {
+	cfg, err := s.loadWebdavConfig(ctx)
+	if err != nil {
 		return nil, err
 	}
 	return s.listWebdavWithConfig(ctx, cfg)
+}
+
+func (s *Service) loadWebdavConfig(ctx context.Context) (WebdavConfig, error) {
+	settingsMain, _, err := s.settings.GetMap(ctx, repo.SettingsKeyMain)
+	if err != nil {
+		return WebdavConfig{}, err
+	}
+	wdMap, _ := settingsMain["webdavBackup"].(map[string]any)
+	cfg := parseWebdavConfig(wdMap)
+	if err := assertSafeWebdavConfig(&cfg, s.webdavOpt.AllowPrivateForTest); err != nil {
+		return WebdavConfig{}, err
+	}
+	return cfg, nil
 }
 
 func (s *Service) listWebdavWithConfig(ctx context.Context, cfg WebdavConfig) ([]WebdavFileEntry, error) {
@@ -328,12 +283,12 @@ func (s *Service) listWebdavWithConfig(ctx context.Context, cfg WebdavConfig) ([
 			continue
 		}
 		rel = safeRel
-		kind := r2ObjectKind(rel)
+		kind := backupObjectKind(rel)
 		if kind == "" {
 			continue
 		}
 		base := path.Base(rel)
-		if !strings.Contains(base, "mihub-backup-") && !strings.HasPrefix(base, namePrefix) {
+		if !isManagedBackupFilename(base, namePrefix) {
 			continue
 		}
 		if _, dup := seen[rel]; dup {
@@ -360,7 +315,7 @@ func validateWebdavFilePath(rawPath string, allowSQLite bool) (string, string, e
 	if safeFilePath == "/" {
 		return "", "", fmt.Errorf("WebDAV 备份文件路径无效")
 	}
-	kind := r2ObjectKind(safeFilePath)
+	kind := backupObjectKind(safeFilePath)
 	if kind == "" {
 		return "", "", fmt.Errorf("WebDAV 备份文件仅支持 .json 或 .db.gz 格式")
 	}
@@ -370,77 +325,91 @@ func validateWebdavFilePath(rawPath string, allowSQLite bool) (string, string, e
 	return safeFilePath, kind, nil
 }
 
-func (s *Service) updateWebdavBackupStatus(ctx context.Context, status, msg, remoteFile string) string {
-	freshMain, _, _ := s.settings.GetMap(ctx, repo.SettingsKeyMain)
-	curWD, _ := freshMain["webdavBackup"].(map[string]any)
-	if curWD == nil {
-		curWD = map[string]any{}
-	}
-	now := nowISO()
-	curWD["lastBackupAt"] = now
-	curWD["lastCheckedAt"] = now
-	curWD["lastBackupStatus"] = status
-	curWD["lastBackupMessage"] = msg
-	curWD["lastBackupFile"] = remoteFile
-	freshMain["webdavBackup"] = curWD
-	_ = s.settings.PutJSON(ctx, repo.SettingsKeyMain, freshMain)
-	if s.cache != nil {
-		_ = s.cache.PutJSON(ctx, webdavLastCheckedCacheKey, now, nil)
-	}
-	return now
+type webdavBackend struct {
+	s   *Service
+	cfg WebdavConfig
 }
 
-func (s *Service) pruneWebdavBackupsByKind(ctx context.Context, cfg WebdavConfig, kind string) {
-	if cfg.RetentionCount <= 0 {
-		return
-	}
-	existing, listErr := s.listWebdavWithConfig(ctx, cfg)
-	if listErr != nil {
-		return
-	}
-	filtered := make([]WebdavFileEntry, 0, len(existing))
-	for _, entry := range existing {
-		if entry.Kind == kind {
-			filtered = append(filtered, entry)
-		}
-	}
-	if len(filtered) <= cfg.RetentionCount {
-		return
-	}
-	for _, stale := range filtered[cfg.RetentionCount:] {
-		if delResp, delErr := s.webdavDo(ctx, http.MethodDelete, joinWebdavURL(cfg.Endpoint, stale.Path), cfg, nil, nil); delErr == nil {
-			_, _ = io.Copy(io.Discard, io.LimitReader(delResp.Body, 4096))
-			_ = delResp.Body.Close()
-		}
+func (b webdavBackend) meta() remoteMeta {
+	return remoteMeta{
+		logLabel:            "webdav",
+		displayLabel:        "WebDAV",
+		settingsKey:         "webdavBackup",
+		cacheKey:            webdavLastCheckedCacheKey,
+		backupScope:         b.cfg.BackupScope,
+		filenameTemplate:    b.cfg.FilenameTemplate,
+		includeAgentState:   b.cfg.IncludeAgentState,
+		includeSQLiteBackup: b.cfg.IncludeSQLiteBackup,
+		retentionCount:      b.cfg.RetentionCount,
 	}
 }
 
-func (s *Service) uploadWebdavSQLiteSnapshot(ctx context.Context, cfg WebdavConfig) (string, int, error) {
-	var buf bytes.Buffer
-	if err := s.HotBackupGzip(ctx, &buf); err != nil {
-		return "", 0, err
-	}
-	if buf.Len() > maxWebdavSQLiteUploadBytes {
-		return "", 0, fmt.Errorf("SQLite 热备份压缩体积超过 %d MB 上限", maxWebdavSQLiteUploadBytes/(1024*1024))
-	}
-	filename := formatSQLiteBackupFilename(cfg.FilenameTemplate)
-	remoteFile := strings.TrimRight(cfg.RemotePath, "/") + "/" + filename
+func (b webdavBackend) prepare(ctx context.Context) error {
+	return b.s.ensureRemoteDirectory(ctx, b.cfg)
+}
+
+func (b webdavBackend) buildPath(filename string) string {
+	remoteFile := strings.TrimRight(b.cfg.RemotePath, "/") + "/" + filename
 	if !strings.HasPrefix(remoteFile, "/") {
 		remoteFile = "/" + remoteFile
 	}
-	resp, err := s.webdavDo(ctx, http.MethodPut, joinWebdavURL(cfg.Endpoint, remoteFile), cfg, buf.Bytes(), map[string]string{
-		"Content-Type": "application/gzip",
+	return remoteFile
+}
+
+func (b webdavBackend) validatePath(rawPath string, allowSQLite bool) (string, string, error) {
+	return validateWebdavFilePath(rawPath, allowSQLite)
+}
+
+func (b webdavBackend) listRefs(ctx context.Context) ([]remoteFileRef, error) {
+	entries, err := b.s.listWebdavWithConfig(ctx, b.cfg)
+	if err != nil {
+		return nil, err
+	}
+	refs := make([]remoteFileRef, len(entries))
+	for i, entry := range entries {
+		refs[i] = remoteFileRef{Path: entry.Path, Kind: entry.Kind}
+	}
+	return refs, nil
+}
+
+func (b webdavBackend) put(ctx context.Context, remotePath string, body []byte, contentType, opLabel string) error {
+	resp, err := b.s.webdavDo(ctx, http.MethodPut, joinWebdavURL(b.cfg.Endpoint, remotePath), b.cfg, body, map[string]string{
+		"Content-Type": contentType,
 	})
 	if err != nil {
-		return remoteFile, 0, err
+		return err
 	}
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 	_ = resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return remoteFile, 0, fmt.Errorf("上传 WebDAV SQLite 热备份失败: HTTP %d", resp.StatusCode)
+		return fmt.Errorf("%s失败: HTTP %d", opLabel, resp.StatusCode)
 	}
-	s.pruneWebdavBackupsByKind(ctx, cfg, "sqlite")
-	return remoteFile, buf.Len(), nil
+	return nil
+}
+
+func (b webdavBackend) get(ctx context.Context, remotePath string, maxBytes int64) ([]byte, error) {
+	resp, err := b.s.webdavDo(ctx, http.MethodGet, joinWebdavURL(b.cfg.Endpoint, remotePath), b.cfg, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("下载 WebDAV 备份失败: HTTP %d", resp.StatusCode)
+	}
+	return io.ReadAll(io.LimitReader(resp.Body, maxBytes))
+}
+
+func (b webdavBackend) delete(ctx context.Context, remotePath string) error {
+	resp, err := b.s.webdavDo(ctx, http.MethodDelete, joinWebdavURL(b.cfg.Endpoint, remotePath), b.cfg, nil, nil)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("删除 WebDAV 备份失败: HTTP %d", resp.StatusCode)
+	}
+	return nil
 }
 
 // RunWebdavBackup exports data, uploads JSON to WebDAV, enforces retentionCount pruning, and updates backup metadata.
@@ -457,223 +426,45 @@ func (s *Service) RunWebdavBackupWithOptions(ctx context.Context, trigger string
 	}
 	wdMap, _ := settingsMain["webdavBackup"].(map[string]any)
 	cfg := parseWebdavConfig(wdMap)
-	if opts.Scope == "dataOnly" || opts.Scope == "dataAndSettings" {
-		cfg.BackupScope = opts.Scope
-	}
-	if opts.IncludeAgentState != nil {
-		cfg.IncludeAgentState = *opts.IncludeAgentState
-	}
-	if opts.IncludeSQLiteBackup != nil {
-		cfg.IncludeSQLiteBackup = *opts.IncludeSQLiteBackup
-	}
+	applyRemoteRunOptions(&cfg.BackupScope, &cfg.IncludeAgentState, &cfg.IncludeSQLiteBackup, opts)
 	if err := assertSafeWebdavConfig(&cfg, s.webdavOpt.AllowPrivateForTest); err != nil {
 		return nil, err
 	}
-	if trigger == "" {
-		trigger = "manual"
-	}
-
-	if err := s.ensureRemoteDirectory(ctx, cfg); err != nil {
-		log.Printf("[backup] webdav ensure directory failed: %v", err)
-		s.updateWebdavBackupStatus(ctx, "failed", err.Error(), "")
-		return nil, err
-	}
-	incAgent := cfg.IncludeAgentState
-	payload, err := s.Export(ctx, ExportOptions{
-		Scope:             cfg.BackupScope,
-		Trigger:           trigger,
-		IncludeAgentState: &incAgent,
-	})
-	if err != nil {
-		log.Printf("[backup] webdav export failed: %v", err)
-		s.updateWebdavBackupStatus(ctx, "failed", err.Error(), "")
-		return nil, err
-	}
-	bodyBytes, err := json.MarshalIndent(payload, "", "  ")
-	if err != nil {
-		s.updateWebdavBackupStatus(ctx, "failed", err.Error(), "")
-		return nil, err
-	}
-
-	filename := formatBackupFilename(cfg.FilenameTemplate)
-	remoteFile := strings.TrimRight(cfg.RemotePath, "/") + "/" + filename
-	if !strings.HasPrefix(remoteFile, "/") {
-		remoteFile = "/" + remoteFile
-	}
-
-	resp, err := s.webdavDo(ctx, http.MethodPut, joinWebdavURL(cfg.Endpoint, remoteFile), cfg, bodyBytes, map[string]string{
-		"Content-Type": "application/json; charset=utf-8",
-	})
-	if err != nil {
-		log.Printf("[backup] webdav upload failed (%s): %v", remoteFile, err)
-		s.updateWebdavBackupStatus(ctx, "failed", err.Error(), remoteFile)
-		return nil, err
-	}
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-	_ = resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		err := fmt.Errorf("上传 WebDAV 备份失败: HTTP %d", resp.StatusCode)
-		log.Printf("[backup] webdav upload HTTP %d (%s)", resp.StatusCode, remoteFile)
-		s.updateWebdavBackupStatus(ctx, "failed", err.Error(), remoteFile)
-		return nil, err
-	}
-
-	s.pruneWebdavBackupsByKind(ctx, cfg, "json")
-
-	var sqliteFile string
-	var sqliteSize int
-	if cfg.IncludeSQLiteBackup {
-		sqliteFile, sqliteSize, err = s.uploadWebdavSQLiteSnapshot(ctx, cfg)
-		if err != nil {
-			log.Printf("[backup] webdav sqlite upload failed (%s): %v", sqliteFile, err)
-			s.updateWebdavBackupStatus(ctx, "failed", err.Error(), remoteFile)
-			return nil, err
-		}
-	}
-
-	msg := fmt.Sprintf("备份已上传到 %s", remoteFile)
-	if sqliteFile != "" {
-		msg = fmt.Sprintf("备份已上传到 %s（含 SQLite 热备份 %s）", remoteFile, path.Base(sqliteFile))
-	}
-	s.updateWebdavBackupStatus(ctx, "success", msg, remoteFile)
-
-	out := map[string]any{
-		"success":   true,
-		"message":   msg,
-		"file":      remoteFile,
-		"size":      len(bodyBytes),
-		"scope":     cfg.BackupScope,
-		"timestamp": payload.ExportedAt,
-	}
-	if payload.AgentBackupStatus != "" {
-		out["agentBackupStatus"] = payload.AgentBackupStatus
-	}
-	if sqliteFile != "" {
-		out["sqliteFile"] = sqliteFile
-		out["sqliteSize"] = sqliteSize
-	}
-	return out, nil
+	return s.runRemoteBackup(ctx, webdavBackend{s: s, cfg: cfg}, trigger)
 }
 
 // RunWebdavSQLiteBackup creates a gzipped SQLite VACUUM INTO snapshot and uploads it directly to WebDAV.
 func (s *Service) RunWebdavSQLiteBackup(ctx context.Context, _ string) (map[string]any, error) {
-	settingsMain, _, err := s.settings.GetMap(ctx, repo.SettingsKeyMain)
+	cfg, err := s.loadWebdavConfig(ctx)
 	if err != nil {
 		return nil, err
 	}
-	wdMap, _ := settingsMain["webdavBackup"].(map[string]any)
-	cfg := parseWebdavConfig(wdMap)
-	if err := assertSafeWebdavConfig(&cfg, s.webdavOpt.AllowPrivateForTest); err != nil {
-		return nil, err
-	}
-	if err := s.ensureRemoteDirectory(ctx, cfg); err != nil {
-		log.Printf("[backup] webdav ensure directory failed: %v", err)
-		s.updateWebdavBackupStatus(ctx, "failed", err.Error(), "")
-		return nil, err
-	}
-	remoteFile, size, err := s.uploadWebdavSQLiteSnapshot(ctx, cfg)
-	if err != nil {
-		log.Printf("[backup] webdav sqlite backup failed (%s): %v", remoteFile, err)
-		s.updateWebdavBackupStatus(ctx, "failed", err.Error(), remoteFile)
-		return nil, err
-	}
-	msg := fmt.Sprintf("SQLite 热备份已上传到 %s", remoteFile)
-	now := s.updateWebdavBackupStatus(ctx, "success", msg, remoteFile)
-	return map[string]any{
-		"success":   true,
-		"message":   msg,
-		"file":      remoteFile,
-		"size":      size,
-		"kind":      "sqlite",
-		"timestamp": now,
-	}, nil
+	return s.runRemoteSQLiteBackup(ctx, webdavBackend{s: s, cfg: cfg})
 }
 
 // DownloadWebdavBackup fetches and parses a JSON backup file from WebDAV.
 func (s *Service) DownloadWebdavBackup(ctx context.Context, filePath string) (any, error) {
-	settingsMain, _, _ := s.settings.GetMap(ctx, repo.SettingsKeyMain)
-	savedWD, _ := settingsMain["webdavBackup"].(map[string]any)
-	cfg := parseWebdavConfig(savedWD)
-	if err := assertSafeWebdavConfig(&cfg, s.webdavOpt.AllowPrivateForTest); err != nil {
-		return nil, err
-	}
-	safeFilePath, _, err := validateWebdavFilePath(filePath, false)
+	cfg, err := s.loadWebdavConfig(ctx)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := s.webdavDo(ctx, http.MethodGet, joinWebdavURL(cfg.Endpoint, safeFilePath), cfg, nil, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("下载 WebDAV 备份失败: HTTP %d", resp.StatusCode)
-	}
-	rawBytes, err := io.ReadAll(io.LimitReader(resp.Body, 20*1024*1024))
-	if err != nil {
-		return nil, err
-	}
-	var out any
-	if err := json.Unmarshal(rawBytes, &out); err != nil {
-		return nil, fmt.Errorf("无效的备份文件格式: %w", err)
-	}
-	return out, nil
+	return s.downloadRemoteBackup(ctx, webdavBackend{s: s, cfg: cfg}, filePath)
 }
 
 // DownloadWebdavRaw fetches raw bytes for either a .json or .db.gz backup file from WebDAV.
 func (s *Service) DownloadWebdavRaw(ctx context.Context, filePath string) ([]byte, string, string, error) {
-	settingsMain, _, _ := s.settings.GetMap(ctx, repo.SettingsKeyMain)
-	savedWD, _ := settingsMain["webdavBackup"].(map[string]any)
-	cfg := parseWebdavConfig(savedWD)
-	if err := assertSafeWebdavConfig(&cfg, s.webdavOpt.AllowPrivateForTest); err != nil {
-		return nil, "", "", err
-	}
-	safeFilePath, kind, err := validateWebdavFilePath(filePath, true)
+	cfg, err := s.loadWebdavConfig(ctx)
 	if err != nil {
 		return nil, "", "", err
 	}
-	resp, err := s.webdavDo(ctx, http.MethodGet, joinWebdavURL(cfg.Endpoint, safeFilePath), cfg, nil, nil)
-	if err != nil {
-		return nil, "", "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, "", "", fmt.Errorf("下载 WebDAV 备份失败: HTTP %d", resp.StatusCode)
-	}
-	rawBytes, err := io.ReadAll(io.LimitReader(resp.Body, maxWebdavDownloadBytes+1))
-	if err != nil {
-		return nil, "", "", err
-	}
-	if len(rawBytes) > maxWebdavDownloadBytes {
-		return nil, "", "", fmt.Errorf("WebDAV 备份文件超过 %d MB 下载上限", maxWebdavDownloadBytes/(1024*1024))
-	}
-	contentType := "application/json; charset=utf-8"
-	if kind == "sqlite" {
-		contentType = "application/gzip"
-	}
-	return rawBytes, path.Base(safeFilePath), contentType, nil
+	return s.downloadRemoteRaw(ctx, webdavBackend{s: s, cfg: cfg}, filePath)
 }
 
 // DeleteWebdavBackup deletes a backup file (.json or .db.gz) from WebDAV.
 func (s *Service) DeleteWebdavBackup(ctx context.Context, filePath string) error {
-	settingsMain, _, _ := s.settings.GetMap(ctx, repo.SettingsKeyMain)
-	savedWD, _ := settingsMain["webdavBackup"].(map[string]any)
-	cfg := parseWebdavConfig(savedWD)
-	if err := assertSafeWebdavConfig(&cfg, s.webdavOpt.AllowPrivateForTest); err != nil {
-		return err
-	}
-	safeFilePath, _, err := validateWebdavFilePath(filePath, true)
+	cfg, err := s.loadWebdavConfig(ctx)
 	if err != nil {
 		return err
 	}
-	resp, err := s.webdavDo(ctx, http.MethodDelete, joinWebdavURL(cfg.Endpoint, safeFilePath), cfg, nil, nil)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("删除 WebDAV 备份失败: HTTP %d", resp.StatusCode)
-	}
-	return nil
+	return s.deleteRemoteBackup(ctx, webdavBackend{s: s, cfg: cfg}, filePath)
 }

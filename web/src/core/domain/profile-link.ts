@@ -84,36 +84,3 @@ export function getProfileShareIdentifier(profile: Partial<ProfileConfig> | null
     normalizeProfileIdentifier(profile?.id)
   );
 }
-
-/**
- * 判断公开订阅请求路径标识是否匹配该订阅组（严格执行降级失效隔离）。
- */
-export function matchesPublicProfileIdentifier(
-  profile: Partial<ProfileConfig> | null | undefined,
-  identifier: string,
-): boolean {
-  const target = normalizeProfileIdentifier(identifier);
-  if (!target || !profile || typeof profile !== 'object') return false;
-  const targetLower = target.toLowerCase();
-
-  const customId = normalizeProfileIdentifier(profile.customId);
-  if (customId) {
-    return customId.toLowerCase() === targetLower;
-  }
-
-  const linkId = normalizeProfileIdentifier(profile.linkId);
-  if (linkId) {
-    return linkId.toLowerCase() === targetLower;
-  }
-
-  const internalId = normalizeProfileIdentifier(profile.id);
-  return Boolean(internalId) && internalId.toLowerCase() === targetLower;
-}
-
-/**
- * 从订阅组列表中按公开入口规则查找匹配项
- */
-export function resolvePublicProfile<T extends Partial<ProfileConfig>>(profiles: T[], identifier: string): T | null {
-  if (!Array.isArray(profiles) || !identifier) return null;
-  return profiles.find((profile) => matchesPublicProfileIdentifier(profile, identifier)) || null;
-}

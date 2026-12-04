@@ -62,7 +62,7 @@ func readJSONWithLimit(w http.ResponseWriter, r *http.Request, maxBytes int64) (
 }
 
 func requestScheme(r *http.Request) string {
-	if r.TLS != nil || strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https") {
+	if r.TLS != nil || (auth.IsTrustedProxyRequest(r) && strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https")) {
 		return "https"
 	}
 	return "http"
@@ -70,10 +70,25 @@ func requestScheme(r *http.Request) string {
 
 func requestOrigin(r *http.Request) string {
 	host := strings.TrimSpace(r.Host)
+	if auth.IsTrustedProxyRequest(r) {
+		if xfHost := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Host"), ",")[0]); xfHost != "" {
+			host = xfHost
+		}
+	}
 	if host == "" {
 		return ""
 	}
 	return requestScheme(r) + "://" + host
+}
+
+func resolvePublicOrRequestOrigin(r *http.Request, publicURL string) string {
+	if trimmed := strings.TrimRight(strings.TrimSpace(publicURL), "/"); trimmed != "" {
+		return trimmed
+	}
+	if r == nil {
+		return ""
+	}
+	return requestOrigin(r)
 }
 
 func isLoopbackHostname(hostport string) bool {
@@ -183,11 +198,6 @@ func SecurityHeadersMiddleware(next http.Handler) http.Handler {
 var corsAllowedHeaders = "Content-Type, Authorization, X-Requested-With, X-MiHub-Path, X-MiHub-Save-Scope"
 var corsAllowedMethods = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
 
-// CORSMiddleware enforces origin checks and handles OPTIONS preflight including PATCH and custom MiHub headers.
-func CORSMiddleware(configuredOrigins []string, next http.Handler) http.Handler {
-	return CORSMiddlewareWithDev(configuredOrigins, false, next)
-}
-
 // CORSMiddlewareWithDev enforces origin checks, permitting :5173 loopback origins only when allowDevOrigins is true.
 func CORSMiddlewareWithDev(configuredOrigins []string, allowDevOrigins bool, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -220,11 +230,6 @@ func CORSMiddlewareWithDev(configuredOrigins []string, allowDevOrigins bool, nex
 		w.Header().Set("Access-Control-Expose-Headers", corsAllowedHeaders)
 		next.ServeHTTP(w, r)
 	})
-}
-
-// CSRFMiddleware enforces same-origin checks on state-mutating requests using Cookie auth.
-func CSRFMiddleware(configuredOrigins []string, next http.Handler) http.Handler {
-	return CSRFMiddlewareWithDev(configuredOrigins, false, next)
 }
 
 // CSRFMiddlewareWithDev enforces same-origin checks on state-mutating requests using Cookie auth.
@@ -304,16 +309,24 @@ func SessionRenewalMiddleware(authSvc *auth.Service, next http.Handler) http.Han
 				}
 			}
 		}
-		next.ServeHTTP(w, r)
+		ctx := context.WithValue(r.Context(), authContextKey{}, res)
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
 type authContextKey struct{}
 
+func authenticateRequestCached(authSvc *auth.Service, r *http.Request) auth.AuthResult {
+	if res, ok := r.Context().Value(authContextKey{}).(auth.AuthResult); ok {
+		return res
+	}
+	return authSvc.AuthenticateRequest(r.Context(), r)
+}
+
 // RequireAdmin verifies admin authentication (Cookie or Desktop Bearer token) before invoking next.
 func RequireAdmin(authSvc *auth.Service, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		res := authSvc.AuthenticateRequest(r.Context(), r)
+		res := authenticateRequestCached(authSvc, r)
 		if !res.Authenticated {
 			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "Unauthorized"})
 			return

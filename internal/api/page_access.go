@@ -3,21 +3,64 @@ package api
 import (
 	"html"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
-func resolveHomeHref(disguise map[string]any) string {
+func resolveDisguiseRedirectTarget(r *http.Request, disguise map[string]any) string {
 	if disguise == nil {
 		return ""
 	}
-	u := trimmedStr(disguise, "redirectUrl")
-	if repo.IsValidHTTPURL(u) {
-		return u
+	raw := trimmedStr(disguise, "redirectUrl")
+	if raw == "" {
+		return ""
+	}
+	if strings.HasPrefix(raw, "/") {
+		if base := buildFullRequestURL(r); base != "" {
+			if bu, err := url.Parse(base); err == nil {
+				if ref, err := url.Parse(raw); err == nil {
+					return bu.ResolveReference(ref).String()
+				}
+			}
+		}
+		return raw
+	}
+	if !strings.Contains(raw, "://") {
+		candidate := "https://" + raw
+		if repo.IsValidHTTPURL(candidate) {
+			return candidate
+		}
+		return ""
+	}
+	if repo.IsValidHTTPURL(raw) {
+		return raw
 	}
 	return ""
+}
+
+func isSameRedirectURL(r *http.Request, target string) bool {
+	if r == nil || target == "" {
+		return false
+	}
+	if target == r.URL.String() {
+		return true
+	}
+	full := buildFullRequestURL(r)
+	if full == "" {
+		return false
+	}
+	tu, err1 := url.Parse(target)
+	fu, err2 := url.Parse(full)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	return strings.EqualFold(tu.Scheme, fu.Scheme) &&
+		strings.EqualFold(tu.Host, fu.Host) &&
+		tu.Path == fu.Path &&
+		tu.RawQuery == fu.RawQuery
 }
 
 // EvaluatePageAccess returns true if the SPA request is permitted, or false if the disguise 404/302 blocker should respond.
@@ -44,7 +87,7 @@ func EvaluatePageAccess(r *http.Request, settingsMain map[string]any, authentica
 
 	// 3. Public landing pages: / and /explore.
 	if pathname == "/" || pathname == "/explore" {
-		if boolDefaultTrue(settingsMain, "enablePublicPage") {
+		if parseBoolOrDefault(settingsMain, "enablePublicPage", true) {
 			return true
 		}
 		return authenticated
@@ -63,21 +106,22 @@ func EvaluatePageAccess(r *http.Request, settingsMain map[string]any, authentica
 // or a non-cacheable 404 HTML disguise page.
 func WriteDisguiseBlockedResponse(w http.ResponseWriter, r *http.Request, disguise map[string]any) {
 	if disguise != nil && strVal(disguise, "pageType") == "redirect" {
-		if target := resolveHomeHref(disguise); target != "" {
-			if target != r.URL.String() {
-				w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate")
-				w.Header().Set("Pragma", "no-cache")
-				w.Header().Set("Expires", "0")
-				http.Redirect(w, r, target, http.StatusFound)
-				return
-			}
+		if target := resolveDisguiseRedirectTarget(r, disguise); target != "" && !isSameRedirectURL(r, target) {
+			w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate")
+			w.Header().Set("CDN-Cache-Control", "no-store")
+			w.Header().Set("Surrogate-Control", "no-store")
+			w.Header().Set("Pragma", "no-cache")
+			w.Header().Set("Expires", "0")
+			http.Redirect(w, r, target, http.StatusFound)
+			return
 		}
 	}
 
-	homeHref := resolveHomeHref(disguise)
 	homeLink := ""
-	if homeHref != "" {
-		homeLink = `<a href="` + html.EscapeString(homeHref) + `" class="home-link">返回首页</a>`
+	if disguise != nil && strVal(disguise, "pageType") == "redirect" {
+		if homeHref := resolveDisguiseRedirectTarget(r, disguise); homeHref != "" {
+			homeLink = `<a href="` + html.EscapeString(homeHref) + `" class="home-link">返回首页</a>`
+		}
 	}
 
 	body := `<!DOCTYPE html>
@@ -110,6 +154,8 @@ p{font-size:.875rem;color:var(--fg-muted);line-height:1.625;margin-bottom:2rem}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate")
+	w.Header().Set("CDN-Cache-Control", "no-store")
+	w.Header().Set("Surrogate-Control", "no-store")
 	w.Header().Set("Pragma", "no-cache")
 	w.Header().Set("Expires", "0")
 	w.WriteHeader(http.StatusNotFound)

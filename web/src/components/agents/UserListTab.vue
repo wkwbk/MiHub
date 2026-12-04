@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { useI18n } from '@/i18n/index.js';
 import { useVirtualList } from '@/composables/useVirtualList.js';
 import {
   Check,
@@ -17,7 +18,7 @@ import {
   X,
 } from '@lucide/vue';
 import { formatBytes } from '@/core/utils/format-utils.js';
-import { request } from '@/lib/http.js';
+import { batchAgentUsers, deleteAgentUser, resetAgentUserTraffic, toggleAgentUser } from '@/lib/agent-api.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import {
   Dialog,
@@ -57,15 +58,16 @@ const selectedIds = ref<string[]>([]);
 const togglingUserId = ref('');
 const batchBusy = ref(false);
 
+const { t } = useI18n();
 const linksModalUser = computed(() => props.users.find((u) => u.id === linksModalUserId.value) || null);
 
-const STATUS_FILTER_OPTIONS = [
-  { value: 'all', label: '全部状态' },
-  { value: 'active', label: '启用中' },
-  { value: 'disabled', label: '已停用' },
-  { value: 'expired', label: '已过期' },
-  { value: 'quota', label: '超限停用' },
-];
+const STATUS_FILTER_OPTIONS = computed(() => [
+  { value: 'all', label: t('agents.users.statusAll') },
+  { value: 'active', label: t('agents.users.statusActive') },
+  { value: 'disabled', label: t('agents.users.statusDisabled') },
+  { value: 'expired', label: t('agents.users.statusExpired') },
+  { value: 'quota', label: t('agents.users.statusQuota') },
+]);
 
 const activeFilterInbound = computed(() => {
   if (!props.filterInboundId) return null;
@@ -171,15 +173,18 @@ async function toggleUserEnable(user: UserSpec) {
   togglingUserId.value = user.id;
   try {
     const nextEnabled = !user.enable;
-    const res = await request<{ success: boolean; error?: string }>(
-      `/api/agent/users/${encodeURIComponent(user.id)}/toggle`,
-      { method: 'POST', body: JSON.stringify({ enabled: nextEnabled }) },
-    );
+    const res = await toggleAgentUser<{ success: boolean; error?: string }>(user.id, nextEnabled);
     if (res.success) {
-      emit('flash', `用户 ${user.email} 已${nextEnabled ? '启用' : '停用'}，并同步更新关联主机与 MiHub 节点`);
+      emit(
+        'flash',
+        t('agents.users.toggleSuccess', {
+          email: user.email,
+          action: nextEnabled ? t('agents.users.actionEnable') : t('agents.users.actionDisable'),
+        }),
+      );
       emit('refresh');
     } else {
-      emit('flash', res.error || '切换用户状态失败', true);
+      emit('flash', res.error || t('agents.users.toggleFailed'), true);
     }
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
@@ -191,17 +196,16 @@ async function toggleUserEnable(user: UserSpec) {
 async function resetUserTraffic(user: UserSpec) {
   try {
     const reEnable = isQuotaExceeded(user) && !isClientExpired(user);
-    const res = await request<{ success: boolean; error?: string }>(
-      `/api/agent/users/${encodeURIComponent(user.id)}/reset-traffic`,
-      { method: 'POST', body: JSON.stringify({ reEnable }) },
-    );
+    const res = await resetAgentUserTraffic<{ success: boolean; error?: string }>(user.id, { reEnable });
     if (!res.success) {
-      emit('flash', res.error || '重置流量失败', true);
+      emit('flash', res.error || t('agents.users.resetTrafficFailed'), true);
       return;
     }
     emit(
       'flash',
-      reEnable ? `已重置用户 ${user.email} 的流量并自动重新启用` : `已重置用户 ${user.email} 的流量计数`,
+      reEnable
+        ? t('agents.users.resetTrafficReEnabled', { email: user.email })
+        : t('agents.users.resetTrafficSuccess', { email: user.email }),
     );
     emit('refresh');
   } catch (err) {
@@ -211,15 +215,12 @@ async function resetUserTraffic(user: UserSpec) {
 
 async function deleteUser(user: UserSpec) {
   try {
-    const res = await request<{ success: boolean; error?: string }>(
-      `/api/agent/users/${encodeURIComponent(user.id)}`,
-      { method: 'DELETE' },
-    );
+    const res = await deleteAgentUser<{ success: boolean; error?: string }>(user.id);
     if (!res.success) {
-      emit('flash', res.error || '删除用户失败', true);
+      emit('flash', res.error || t('agents.users.deleteFailed'), true);
       return;
     }
-    emit('flash', `已删除用户 ${user.email}，关联入站与 MiHub 节点已同步清理`);
+    emit('flash', t('agents.users.deleteSuccess', { email: user.email }));
     emit('refresh');
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
@@ -230,27 +231,24 @@ async function runBatchAction(action: 'enable' | 'disable' | 'reset-traffic' | '
   if (selectedIds.value.length === 0 || batchBusy.value) return;
   batchBusy.value = true;
   try {
-    const res = await request<{
+    const res = await batchAgentUsers<{
       success: boolean;
       updatedUsers?: UserSpec[];
       deletedIds?: string[];
       error?: string;
-    }>('/api/agent/users/batch', {
-      method: 'POST',
-      body: JSON.stringify({ action, ids: selectedIds.value }),
-    });
+    }>({ action, ids: selectedIds.value });
     if (!res.success) {
-      emit('flash', res.error || '批量操作失败', true);
+      emit('flash', res.error || t('agents.users.batchFailed'), true);
       return;
     }
     const okCount = action === 'delete' ? (res.deletedIds?.length ?? 0) : (res.updatedUsers?.length ?? 0);
     const labelMap: Record<typeof action, string> = {
-      enable: '启用',
-      disable: '停用',
-      'reset-traffic': '重置流量',
-      delete: '删除',
+      enable: t('agents.users.actionEnable'),
+      disable: t('agents.users.actionDisable'),
+      'reset-traffic': t('agents.users.actionResetTraffic'),
+      delete: t('agents.users.actionDelete'),
     };
-    emit('flash', `已批量${labelMap[action]} ${okCount} 位用户，并同步更新节点`);
+    emit('flash', t('agents.users.batchSuccess', { action: labelMap[action], count: okCount }));
     selectedIds.value = [];
     emit('refresh');
   } catch (err) {
@@ -263,7 +261,7 @@ async function runBatchAction(action: 'enable' | 'disable' | 'reset-traffic' | '
 async function copyShareLink(link?: string) {
   if (!link) return;
   const ok = await copyTextToClipboard(link);
-  emit('flash', ok ? '节点分享链接已复制到剪贴板' : '复制失败，请手动选中复制', !ok);
+  emit('flash', ok ? t('agents.users.copySuccess') : t('agents.users.copyFailed'), !ok);
 }
 
 async function copyAllLinks(user: UserSpec) {
@@ -271,11 +269,11 @@ async function copyAllLinks(user: UserSpec) {
     .map((l) => l.shareLink?.trim())
     .filter((s): s is string => Boolean(s));
   if (links.length === 0) {
-    emit('flash', '该用户暂无可复制的节点链接', true);
+    emit('flash', t('agents.users.noLinksToCopy'), true);
     return;
   }
   const ok = await copyTextToClipboard(links.join('\n'));
-  emit('flash', ok ? `已复制 ${links.length} 条节点链接到剪贴板` : '复制失败，请手动选中复制', !ok);
+  emit('flash', ok ? t('agents.users.copyAllSuccess', { count: links.length }) : t('agents.users.copyFailed'), !ok);
 }
 </script>
 
@@ -289,7 +287,7 @@ async function copyAllLinks(user: UserSpec) {
           <input
             v-model="searchQuery"
             type="text"
-            placeholder="搜索用户名 / 备注..."
+            :placeholder="t('agents.users.searchPlaceholder')"
             class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
           />
         </div>
@@ -299,7 +297,7 @@ async function copyAllLinks(user: UserSpec) {
               :model-value="statusFilter"
               @update:model-value="(val) => { statusFilter = String(val) as typeof statusFilter; }"
             >
-              <SelectTrigger aria-label="按用户状态筛选" size="sm">
+              <SelectTrigger :aria-label="t('agents.users.filterStatusAria')" size="sm">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -313,7 +311,7 @@ async function copyAllLinks(user: UserSpec) {
             v-if="filterInboundId"
             class="inline-flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-md border border-line-strong bg-inset px-2.5 text-xs text-fg"
           >
-            <span class="text-fg-muted shrink-0">入站筛选:</span>
+            <span class="text-fg-muted shrink-0">{{ t('agents.users.inboundFilterLabel') }}</span>
             <span class="font-medium truncate">
               {{
                 activeFilterInbound
@@ -324,7 +322,7 @@ async function copyAllLinks(user: UserSpec) {
             <button
               type="button"
               class="text-fg-muted hover:text-fg transition-colors shrink-0"
-              aria-label="清除入站筛选"
+              :aria-label="t('agents.users.clearInboundFilterAria')"
               @click="emit('clear-inbound-filter')"
             >
               <X class="h-3.5 w-3.5" />
@@ -339,7 +337,7 @@ async function copyAllLinks(user: UserSpec) {
         @click="emit('create')"
       >
         <Plus class="h-3.5 w-3.5" />
-        新建用户
+        {{ t('agents.users.createUser') }}
       </button>
     </div>
 
@@ -353,13 +351,13 @@ async function copyAllLinks(user: UserSpec) {
       </div>
       <div class="space-y-1 max-w-md">
         <p class="text-sm font-medium text-fg">
-          {{ users.length === 0 ? '尚未创建全局用户' : '没有符合当前筛选条件的用户' }}
+          {{ users.length === 0 ? t('agents.users.emptyNoUsers') : t('agents.users.emptyNoMatch') }}
         </p>
         <p class="text-xs text-fg-muted leading-relaxed">
           {{
             users.length === 0
-              ? '用户与入站完全解耦：可统一设置总流量配额与到期时间，并按需授权多台主机上的任意入站节点。'
-              : '可尝试清空搜索词、切换状态筛选或清除入站过滤。'
+              ? t('agents.users.emptyNoUsersDesc')
+              : t('agents.users.emptyNoMatchDesc')
           }}
         </p>
       </div>
@@ -370,7 +368,7 @@ async function copyAllLinks(user: UserSpec) {
         @click="emit('create')"
       >
         <Plus class="h-3.5 w-3.5" />
-        创建第一位用户
+        {{ t('agents.users.createFirstUser') }}
       </button>
     </div>
 
@@ -380,7 +378,7 @@ async function copyAllLinks(user: UserSpec) {
         v-if="selectedIds.length > 0"
         class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line-strong bg-inset/70 px-3 py-2 text-xs"
       >
-        <span class="font-medium text-fg">已选 {{ selectedIds.length }} 位用户</span>
+        <span class="font-medium text-fg">{{ t('agents.users.selectedCount', { count: selectedIds.length }) }}</span>
         <div class="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
@@ -388,7 +386,7 @@ async function copyAllLinks(user: UserSpec) {
             :disabled="batchBusy"
             @click="runBatchAction('enable')"
           >
-            批量启用
+            {{ t('agents.users.batchEnable') }}
           </button>
           <button
             type="button"
@@ -396,7 +394,7 @@ async function copyAllLinks(user: UserSpec) {
             :disabled="batchBusy"
             @click="runBatchAction('disable')"
           >
-            批量停用
+            {{ t('agents.users.batchDisable') }}
           </button>
           <button
             type="button"
@@ -404,7 +402,7 @@ async function copyAllLinks(user: UserSpec) {
             :disabled="batchBusy"
             @click="runBatchAction('reset-traffic')"
           >
-            批量重置流量
+            {{ t('agents.users.batchResetTraffic') }}
           </button>
           <button
             type="button"
@@ -412,14 +410,14 @@ async function copyAllLinks(user: UserSpec) {
             :disabled="batchBusy"
             @click="runBatchAction('delete')"
           >
-            批量删除
+            {{ t('agents.users.batchDelete') }}
           </button>
           <button
             type="button"
             class="inline-flex h-7 px-2 items-center justify-center rounded-md text-xs text-fg-muted hover:text-fg transition-colors"
             @click="selectedIds = []"
           >
-            取消选择
+            {{ t('agents.users.clearSelection') }}
           </button>
         </div>
       </div>
@@ -440,7 +438,7 @@ async function copyAllLinks(user: UserSpec) {
                     type="button"
                     role="checkbox"
                     :aria-checked="allSelected ? 'true' : someSelected ? 'mixed' : 'false'"
-                    aria-label="全选用户"
+                    :aria-label="t('agents.users.selectAllAria')"
                     class="inline-flex h-4 w-4 items-center justify-center rounded-[4px] border align-middle transition-colors"
                     :class="
                       allSelected || someSelected
@@ -453,13 +451,13 @@ async function copyAllLinks(user: UserSpec) {
                     <Minus v-else-if="someSelected" class="h-3 w-3 stroke-[2.5]" />
                   </button>
                 </th>
-                <th class="py-2.5 px-3 font-medium">用户</th>
-                <th class="py-2.5 px-3 font-medium whitespace-nowrap">授权入站</th>
-                <th class="py-2.5 px-3 font-medium min-w-[200px]">共享流量 / 配额</th>
-                <th class="py-2.5 px-3 font-medium whitespace-nowrap">到期</th>
-                <th class="py-2.5 px-3 font-medium whitespace-nowrap">订阅同步</th>
-                <th class="w-16 py-2.5 px-3 font-medium whitespace-nowrap">启用</th>
-                <th class="py-2.5 px-3 font-medium text-right whitespace-nowrap">操作</th>
+                <th class="py-2.5 px-3 font-medium">{{ t('agents.users.colUser') }}</th>
+                <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.users.colInbounds') }}</th>
+                <th class="py-2.5 px-3 font-medium min-w-[200px]">{{ t('agents.users.colQuota') }}</th>
+                <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.users.colExpiry') }}</th>
+                <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.users.colSubSync') }}</th>
+                <th class="w-16 py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.users.colEnabled') }}</th>
+                <th class="py-2.5 px-3 font-medium text-right whitespace-nowrap">{{ t('agents.users.colActions') }}</th>
               </tr>
             </thead>
             <tbody>
@@ -477,7 +475,7 @@ async function copyAllLinks(user: UserSpec) {
                     type="button"
                     role="checkbox"
                     :aria-checked="selectedIdSet.has(u.id) ? 'true' : 'false'"
-                    :aria-label="`选择用户 ${u.email}`"
+                    :aria-label="t('agents.users.selectRowAria', { email: u.email })"
                     class="inline-flex h-4 w-4 items-center justify-center rounded-[4px] border align-middle transition-colors"
                     :class="
                       selectedIdSet.has(u.id)
@@ -496,7 +494,7 @@ async function copyAllLinks(user: UserSpec) {
                       <button
                         type="button"
                         class="font-semibold text-fg hover:underline text-left"
-                        title="查看节点链接与二维码"
+                        :title="t('agents.users.viewLinksTip')"
                         @click="openLinksModal(u)"
                       >
                         {{ u.email }}
@@ -505,20 +503,20 @@ async function copyAllLinks(user: UserSpec) {
                         v-if="isQuotaExceeded(u) || isClientExpired(u)"
                         class="inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-medium bg-status-danger-bg text-status-danger border-status-danger-border"
                       >
-                        {{ isQuotaExceeded(u) ? '超限停用' : '已过期' }}
+                        {{ isQuotaExceeded(u) ? t('agents.users.statusQuota') : t('agents.users.statusExpired') }}
                       </span>
                       <span
                         v-if="u.online"
                         class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-status-success-border bg-status-success-bg text-status-success text-[10px] font-medium"
-                        :title="(u.onlineWorkers || []).length > 0 ? `活跃主机: ${(u.onlineWorkers || []).join(', ')}` : '当前在线'"
+                        :title="(u.onlineWorkers || []).length > 0 ? t('agents.users.activeWorkersTip', { hosts: (u.onlineWorkers || []).join(', ') }) : t('agents.users.onlineNowTip')"
                       >
                         <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                        在线{{ (u.onlineWorkers || []).length > 1 ? ` · ${u.onlineWorkers?.length}` : '' }}
+                        {{ t('agents.users.onlineBadge') }}{{ (u.onlineWorkers || []).length > 1 ? ` · ${u.onlineWorkers?.length}` : '' }}
                       </span>
                       <span
                         v-if="(u.maxOnlineIps || 0) > 0"
                         class="px-1.5 py-0.5 rounded border border-line bg-hover text-fg-muted font-mono text-[10px]"
-                        :title="`全网限制同时在线 IP 数 ≤ ${u.maxOnlineIps} 个`"
+                        :title="t('agents.users.maxIpTip', { count: u.maxOnlineIps })"
                       >
                         ≤ {{ u.maxOnlineIps }} IP
                       </span>
@@ -533,19 +531,19 @@ async function copyAllLinks(user: UserSpec) {
                   <button
                     type="button"
                     class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-line bg-inset/60 text-xs font-mono text-fg hover:border-line-strong hover:bg-hover transition-colors"
-                    title="点击配置该用户的入站授权范围"
+                    :title="t('agents.users.editScopeTip')"
                     @click="emit('edit-inbounds', u)"
                   >
                     <Layers class="h-3 w-3 text-fg-muted" />
                     <span>
                       {{
                         u.inboundScope === 'all'
-                          ? `全部 · ${(u.links || []).length}`
+                          ? t('agents.users.scopeAll', { count: (u.links || []).length })
                           : u.inboundScope === 'workers'
-                            ? `按主机 · ${(u.links || []).length}`
+                            ? t('agents.users.scopeWorkers', { count: (u.links || []).length })
                             : u.inboundScope === 'protocols'
-                              ? `按协议 · ${(u.links || []).length}`
-                              : `${(u.links || []).length} 个入站`
+                              ? t('agents.users.scopeProtocols', { count: (u.links || []).length })
+                              : t('agents.users.scopeManual', { count: (u.links || []).length })
                       }}
                     </span>
                   </button>
@@ -562,7 +560,7 @@ async function copyAllLinks(user: UserSpec) {
                       {{
                         u.totalGB > 0
                           ? `${formatBytes((u.up || 0) + (u.down || 0))} / ${formatBytes(u.totalGB)}`
-                          : `共 ${formatBytes((u.up || 0) + (u.down || 0))} · 不限`
+                          : t('agents.users.totalUnlimited', { bytes: formatBytes((u.up || 0) + (u.down || 0)) })
                       }}
                     </span>
                   </div>
@@ -580,7 +578,7 @@ async function copyAllLinks(user: UserSpec) {
                     />
                   </div>
                   <div v-if="(u.resetDay || 0) > 0" class="mt-1 text-[10px] text-fg-muted font-mono">
-                    每月 {{ u.resetDay }} 日重置流量
+                    {{ t('agents.users.resetDayMonthly', { day: u.resetDay }) }}
                   </div>
                 </td>
 
@@ -588,7 +586,7 @@ async function copyAllLinks(user: UserSpec) {
                   <span
                     :class="getExpiryBadge(u.expiryTime).cls"
                     class="px-2 py-0.5 rounded-md text-[11px]"
-                    :title="u.expiryTime > 0 ? new Date(u.expiryTime).toLocaleString() : '永不过期'"
+                    :title="u.expiryTime > 0 ? new Date(u.expiryTime).toLocaleString() : t('agents.users.neverExpires')"
                   >
                     {{ getExpiryBadge(u.expiryTime).label }}
                   </span>
@@ -596,7 +594,7 @@ async function copyAllLinks(user: UserSpec) {
 
                 <td class="py-2.5 px-3 whitespace-nowrap">
                   <span :class="u.subSync ? 'text-fg font-medium' : 'text-fg-muted'">
-                    {{ u.subSync ? '已开启' : '未开启' }}
+                    {{ u.subSync ? t('agents.users.subSyncOn') : t('agents.users.subSyncOff') }}
                   </span>
                 </td>
 
@@ -605,7 +603,7 @@ async function copyAllLinks(user: UserSpec) {
                     <Switch
                       :model-value="u.enable"
                       :disabled="togglingUserId === u.id"
-                      :aria-label="`切换用户 ${u.email} 启停状态`"
+                      :aria-label="t('agents.users.toggleAria', { email: u.email })"
                       @update:model-value="toggleUserEnable(u)"
                     />
                   </div>
@@ -616,11 +614,11 @@ async function copyAllLinks(user: UserSpec) {
                     <button
                       type="button"
                       class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
-                      title="查看节点链接与二维码"
+                      :title="t('agents.users.viewLinksTip')"
                       @click="openLinksModal(u)"
                     >
                       <Link2 class="h-3 w-3" />
-                      链接
+                      {{ t('agents.users.linksBtn') }}
                     </button>
                     <button
                       type="button"
@@ -628,12 +626,12 @@ async function copyAllLinks(user: UserSpec) {
                       @click="emit('edit', u)"
                     >
                       <Pencil class="h-3 w-3" />
-                      编辑
+                      {{ t('agents.users.edit') }}
                     </button>
                     <MoreActionsMenu
                       trigger-class="h-7 w-7 border-line"
                       menu-width-class="w-44"
-                      :aria-label="`用户 ${u.email} 更多操作`"
+                      :aria-label="t('agents.users.moreActionsAria', { email: u.email })"
                     >
                       <template #menu="{ close }">
                         <button
@@ -645,7 +643,7 @@ async function copyAllLinks(user: UserSpec) {
                           "
                         >
                           <Copy />
-                          复制全部链接
+                          {{ t('agents.users.copyAllLinks') }}
                         </button>
                         <button
                           type="button"
@@ -656,7 +654,7 @@ async function copyAllLinks(user: UserSpec) {
                           "
                         >
                           <RotateCcw />
-                          重置用户流量
+                          {{ t('agents.users.resetUserTraffic') }}
                         </button>
                         <div class="more-menu-separator" />
                         <button
@@ -668,7 +666,7 @@ async function copyAllLinks(user: UserSpec) {
                           "
                         >
                           <Trash2 />
-                          删除用户
+                          {{ t('agents.users.deleteUser') }}
                         </button>
                       </template>
                     </MoreActionsMenu>
@@ -707,17 +705,17 @@ async function copyAllLinks(user: UserSpec) {
                 >
                   {{
                     isQuotaExceeded(linksModalUser)
-                      ? '超限停用'
+                      ? t('agents.users.statusQuota')
                       : isClientExpired(linksModalUser)
-                        ? '已过期'
+                        ? t('agents.users.statusExpired')
                         : linksModalUser.enable
-                          ? '启用中'
-                          : '已停用'
+                          ? t('agents.users.statusActive')
+                          : t('agents.users.statusDisabled')
                   }}
                 </span>
               </div>
               <p class="text-xs text-fg-muted mt-0.5">
-                已授权 {{ (linksModalUser.links || []).length }} 个入站节点
+                {{ t('agents.users.authorizedCount', { count: (linksModalUser.links || []).length }) }}
                 <span v-if="linksModalUser.note" class="ml-1.5">· {{ linksModalUser.note }}</span>
               </p>
             </div>
@@ -728,10 +726,10 @@ async function copyAllLinks(user: UserSpec) {
               @click="copyAllLinks(linksModalUser)"
             >
               <Copy class="h-3 w-3" />
-              复制全部链接
+              {{ t('agents.users.copyAllLinks') }}
             </button>
           </div>
-          <DialogTitle v-else class="sr-only">授权节点与分享链接</DialogTitle>
+          <DialogTitle v-else class="sr-only">{{ t('agents.users.linksModalFallbackTitle') }}</DialogTitle>
         </DialogHeader>
 
         <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
@@ -740,7 +738,7 @@ async function copyAllLinks(user: UserSpec) {
               v-if="(linksModalUser.links || []).length === 0"
               class="modal-inset-surface rounded-md p-6 text-center space-y-2.5 text-xs text-fg-muted"
             >
-              <p>该用户尚未授权任何入站节点。</p>
+              <p>{{ t('agents.users.noAuthorizedInbounds') }}</p>
               <button
                 type="button"
                 class="inline-flex h-8 px-3 items-center gap-1.5 rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
@@ -751,7 +749,7 @@ async function copyAllLinks(user: UserSpec) {
                 "
               >
                 <Layers class="h-3.5 w-3.5" />
-                分配入站
+                {{ t('agents.users.assignInbounds') }}
               </button>
             </div>
 
@@ -760,11 +758,11 @@ async function copyAllLinks(user: UserSpec) {
                 <table class="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
-                      <th class="py-2 px-3 font-medium">主机</th>
-                      <th class="py-2 px-3 font-medium">入站名称</th>
-                      <th class="py-2 px-3 font-medium">协议 / 端口</th>
-                      <th class="py-2 px-3 font-medium">入站状态</th>
-                      <th class="py-2 px-3 font-medium text-right">节点链接</th>
+                      <th class="py-2 px-3 font-medium">{{ t('agents.users.colHost') }}</th>
+                      <th class="py-2 px-3 font-medium">{{ t('agents.users.colInboundName') }}</th>
+                      <th class="py-2 px-3 font-medium">{{ t('agents.users.colProtocolPort') }}</th>
+                      <th class="py-2 px-3 font-medium">{{ t('agents.users.colInboundStatus') }}</th>
+                      <th class="py-2 px-3 font-medium text-right">{{ t('agents.users.colNodeLink') }}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -794,7 +792,7 @@ async function copyAllLinks(user: UserSpec) {
                               : 'bg-hover text-fg-muted border-line'
                           "
                         >
-                          {{ link.enabled ? '运行中' : '已停用' }}
+                          {{ link.enabled ? t('agents.users.running') : t('agents.users.statusDisabled') }}
                         </span>
                       </td>
                       <td class="py-2 px-3 text-right whitespace-nowrap">
@@ -803,8 +801,8 @@ async function copyAllLinks(user: UserSpec) {
                             v-if="link.shareLink"
                             type="button"
                             class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line bg-transparent text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
-                            title="查看二维码"
-                            aria-label="查看二维码"
+                            :title="t('agents.users.viewQrTip')"
+                            :aria-label="t('agents.users.viewQrTip')"
                             @click="emit('user-qr', linksModalUser, link)"
                           >
                             <QrCode class="h-3.5 w-3.5" />
@@ -816,7 +814,7 @@ async function copyAllLinks(user: UserSpec) {
                             @click="copyShareLink(link.shareLink)"
                           >
                             <Copy class="h-3 w-3" />
-                            复制链接
+                            {{ t('agents.users.copyLink') }}
                           </button>
                         </div>
                       </td>
@@ -828,7 +826,7 @@ async function copyAllLinks(user: UserSpec) {
           </div>
         </div>
         <DialogFooter>
-          <Button type="button" variant="secondary" @click="linksModalUserId = ''">关闭</Button>
+          <Button type="button" variant="secondary" @click="linksModalUserId = ''">{{ t('agents.users.close') }}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

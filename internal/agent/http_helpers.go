@@ -155,24 +155,6 @@ func (s *MasterServer) ghProxyAuthMiddleware(next http.HandlerFunc) http.Handler
 	}
 }
 
-func (s *MasterServer) authMiddleware(expected string, next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		setCORS(w)
-		if r.Method == http.MethodOptions {
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
-		if expected != "" {
-			got := auth.ExtractBearer(r)
-			if !constantTimeTokenEqual(got, expected) {
-				writeError(w, http.StatusUnauthorized, "unauthorized")
-				return
-			}
-		}
-		next(w, r)
-	}
-}
-
 func setCORS(w http.ResponseWriter) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")

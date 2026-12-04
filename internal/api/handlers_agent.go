@@ -46,10 +46,7 @@ func isAgentWriteSyncRoute(method, subPath string) (isSync bool, isInboundCreate
 }
 
 func (rt *Router) resolveAgentEndpoint(r *http.Request) string {
-	if strings.TrimSpace(rt.publicURL) != "" {
-		return strings.TrimRight(strings.TrimSpace(rt.publicURL), "/")
-	}
-	if orig := requestOrigin(r); orig != "" {
+	if orig := resolvePublicOrRequestOrigin(r, rt.publicURL); orig != "" {
 		return orig
 	}
 	return "http://127.0.0.1:18080"

@@ -168,41 +168,6 @@ type ParsedNodeInfo struct {
 	URL      string `json:"url,omitempty"`
 }
 
-// SS2022ValidationDetails describes key length mismatches or invalid passwords.
-type SS2022ValidationDetails struct {
-	Cipher            string  `json:"cipher"`
-	Password          string  `json:"password,omitempty"`
-	ExpectedKeyLength int     `json:"expectedKeyLength,omitempty"`
-	ActualKeyLength   *int    `json:"actualKeyLength,omitempty"`
-	SuggestedCipher   *string `json:"suggestedCipher,omitempty"`
-	Suggestion        string  `json:"suggestion,omitempty"`
-}
-
-// SS2022ValidationResult represents the validation result for an SS2022 node.
-type SS2022ValidationResult struct {
-	Valid   bool                     `json:"valid"`
-	Warning string                   `json:"warning,omitempty"`
-	Error   string                   `json:"error,omitempty"`
-	Details *SS2022ValidationDetails `json:"details,omitempty"`
-}
-
-// SS2022FixChanges records cipher updates made by FixSS2022Node.
-type SS2022FixChanges struct {
-	From   string `json:"from"`
-	To     string `json:"to"`
-	Reason string `json:"reason,omitempty"`
-}
-
-// SS2022FixResult represents the outcome of attempting to fix an SS2022 node.
-type SS2022FixResult struct {
-	Fixed       bool              `json:"fixed"`
-	OriginalURL string            `json:"originalUrl"`
-	FixedURL    string            `json:"fixedUrl,omitempty"`
-	Reason      string            `json:"reason,omitempty"`
-	Error       string            `json:"error,omitempty"`
-	Changes     *SS2022FixChanges `json:"changes,omitempty"`
-}
-
 // ValidateNodeIR enforces the same constraints as Zod NodeIRSchema.
 func ValidateNodeIR(ir *NodeIR) bool {
 	if ir == nil {

@@ -2,6 +2,9 @@ package subscription
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -26,7 +29,7 @@ const (
 	DefaultFetchConcurrency  = 6
 	ShortCacheTTL            = 5 * time.Minute
 	ProtectiveCacheTTL       = 24 * time.Hour
-	SuspiciousDropRatio      = 0.25
+	SuspiciousDropRatio      = 0.30
 )
 
 var (
@@ -98,6 +101,9 @@ func GetProcessedUserAgent(baseUA, targetURL string) string {
 }
 
 // BuildFetchProxyURL applies a configured fetchProxy template/prefix to targetURL.
+var fetchProxyURLParamRe = regexp.MustCompile(`([?&]url=)$`)
+
+// BuildFetchProxyURL constructs a proxied request URL preserving {url}/{ua} placeholders and ?url= prefix styles.
 func BuildFetchProxyURL(fetchProxy, targetURL, userAgent string) string {
 	fp := strings.TrimSpace(fetchProxy)
 	if fp == "" {
@@ -107,6 +113,18 @@ func BuildFetchProxyURL(fetchProxy, targetURL, userAgent string) string {
 		out := strings.ReplaceAll(fp, "{url}", url.QueryEscape(targetURL))
 		out = strings.ReplaceAll(out, "{ua}", url.QueryEscape(userAgent))
 		return out
+	}
+	if m := fetchProxyURLParamRe.FindStringIndex(fp); m != nil {
+		prefix := fp[:m[0]]
+		param := fp[m[0]:m[1]]
+		if strings.TrimSpace(userAgent) != "" {
+			sep := string(param[0])
+			return prefix + sep + "ua=" + url.QueryEscape(strings.TrimSpace(userAgent)) + "&url=" + url.QueryEscape(targetURL)
+		}
+		return fp + url.QueryEscape(targetURL)
+	}
+	if strings.Contains(fp, "?url=") || strings.Contains(fp, "&url=") {
+		return fp + url.QueryEscape(targetURL)
 	}
 	return strings.TrimRight(fp, "/") + "/" + strings.TrimLeft(targetURL, "/")
 }
@@ -206,6 +224,26 @@ func ExtractUserInfoFromNodes(nodeURLs []string) map[string]int64 {
 	return info
 }
 
+// ParseProfileTitleHeader extracts subscription name from the Profile-Title response header (supporting base64: prefix).
+func ParseProfileTitleHeader(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	if strings.HasPrefix(strings.ToLower(trimmed), "base64:") {
+		b64 := strings.TrimSpace(trimmed[len("base64:"):])
+		if b64 != "" {
+			if rawBytes, err := base64.StdEncoding.DecodeString(b64); err == nil && len(rawBytes) > 0 {
+				return strings.TrimSpace(string(rawBytes))
+			}
+			if rawBytes, err := base64.RawStdEncoding.DecodeString(b64); err == nil && len(rawBytes) > 0 {
+				return strings.TrimSpace(string(rawBytes))
+			}
+		}
+	}
+	return trimmed
+}
+
 // ParseContentDispositionFilename extracts subscription name from Content-Disposition header.
 func ParseContentDispositionFilename(raw string) string {
 	if strings.TrimSpace(raw) == "" {
@@ -298,9 +336,19 @@ func FetchSubscription(ctx context.Context, sub map[string]any, opts FetchSubscr
 		effectiveUA = GetProcessedUserAgent(baseUA, rawURL)
 	}
 
-	reqURL := rawURL
+	targetFetchURL := rawURL
+	if enc, _ := sub["enableNodeCache"].(bool); enc {
+		if pu, err := url.Parse(rawURL); err == nil && !pu.Query().Has("_t") {
+			q := pu.Query()
+			q.Set("_t", strconv.FormatInt(time.Now().UnixMilli(), 10))
+			pu.RawQuery = q.Encode()
+			targetFetchURL = pu.String()
+		}
+	}
+
+	reqURL := targetFetchURL
 	if fp, _ := sub["fetchProxy"].(string); strings.TrimSpace(fp) != "" {
-		reqURL = BuildFetchProxyURL(fp, rawURL, effectiveUA)
+		reqURL = BuildFetchProxyURL(fp, targetFetchURL, effectiveUA)
 		if !opts.AllowPrivateForTest {
 			if _, err := netutil.ValidatePublicNetworkURL(reqURL); err != nil {
 				res.Error = "invalid fetchProxy URL: " + err.Error()
@@ -319,29 +367,71 @@ func FetchSubscription(ctx context.Context, sub map[string]any, opts FetchSubscr
 		maxBytes = DefaultMaxSubBodyBytes
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
-	if err != nil {
-		res.Error = err.Error()
-		res.HTTPStatus = http.StatusBadRequest
-		return res
-	}
-	req.Header.Set("User-Agent", effectiveUA)
-	req.Header.Set("Accept", "*/*")
-	req.Header.Set("Cache-Control", "no-cache")
-	for k, v := range repo.SanitizeCustomHeaders(sub["customHeaders"]) {
-		req.Header.Set(k, v)
-	}
+	customHdrs := repo.SanitizeCustomHeaders(sub["customHeaders"])
+	var resp *http.Response
+	var fetchErr error
+	const maxAttempts = 3
+	for attempt := 0; attempt < maxAttempts; attempt++ {
+		if attempt > 0 {
+			backoff := time.Duration(100*(1<<(attempt-1))) * time.Millisecond
+			if resp != nil {
+				if ra := strings.TrimSpace(resp.Header.Get("Retry-After")); ra != "" {
+					if sec, err := strconv.Atoi(ra); err == nil && sec > 0 {
+						if d := time.Duration(sec) * time.Second; d > backoff {
+							if d > 3*time.Second {
+								d = 3 * time.Second
+							}
+							backoff = d
+						}
+					}
+				}
+				_ = resp.Body.Close()
+				resp = nil
+			}
+			timer := time.NewTimer(backoff)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				res.Error = ctx.Err().Error()
+				res.HTTPStatus = http.StatusBadGateway
+				return res
+			case <-timer.C:
+			}
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
+		if err != nil {
+			res.Error = err.Error()
+			res.HTTPStatus = http.StatusBadRequest
+			return res
+		}
+		req.Header.Set("User-Agent", effectiveUA)
+		req.Header.Set("Accept", "*/*")
+		req.Header.Set("Cache-Control", "no-cache")
+		for k, v := range customHdrs {
+			req.Header.Set(k, v)
+		}
 
-	resp, err := netutil.SafeFetch(ctx, req, netutil.FetchOptions{
-		Validator:           netutil.ValidatePublicNetworkURL,
-		MaxRedirects:        3,
-		Timeout:             timeout,
-		InsecureSkipVerify:  opts.InsecureSkipVerify,
-		AllowPrivateForTest: opts.AllowPrivateForTest,
-		Transport:           opts.Transport,
-	})
-	if err != nil {
-		res.Error = err.Error()
+		resp, fetchErr = netutil.SafeFetch(ctx, req, netutil.FetchOptions{
+			Validator:           netutil.ValidatePublicNetworkURL,
+			MaxRedirects:        3,
+			Timeout:             timeout,
+			InsecureSkipVerify:  opts.InsecureSkipVerify,
+			AllowPrivateForTest: opts.AllowPrivateForTest,
+			Transport:           opts.Transport,
+		})
+		if fetchErr != nil {
+			continue
+		}
+		if resp.StatusCode == http.StatusTooManyRequests || (resp.StatusCode >= 500 && resp.StatusCode <= 504) {
+			if attempt < maxAttempts-1 {
+				_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+				continue
+			}
+		}
+		break
+	}
+	if fetchErr != nil {
+		res.Error = fetchErr.Error()
 		res.HTTPStatus = http.StatusBadGateway
 		return res
 	}
@@ -397,6 +487,9 @@ func FetchSubscription(ctx context.Context, sub map[string]any, opts FetchSubscr
 		userInfo = ExtractUserInfoFromNodes(nodes)
 	}
 	detectedName := ParseContentDispositionFilename(resp.Header.Get("Content-Disposition"))
+	if detectedName == "" {
+		detectedName = ParseProfileTitleHeader(resp.Header.Get("Profile-Title"))
+	}
 
 	res.Success = true
 	res.Nodes = nodes
@@ -407,13 +500,39 @@ func FetchSubscription(ctx context.Context, sub map[string]any, opts FetchSubscr
 }
 
 type cachedSubNodesPayload struct {
-	Nodes         []string         `json:"nodes"`
-	NodeCount     int              `json:"nodeCount"`
-	RealNodeCount int              `json:"realNodeCount"`
-	UserInfo      map[string]int64 `json:"userInfo,omitempty"`
-	DetectedName  string           `json:"detectedName,omitempty"`
-	UpdatedAt     string           `json:"updatedAt"`
-	CachedAtMs    int64            `json:"cachedAtMs"`
+	Nodes             []string         `json:"nodes"`
+	NodeCount         int              `json:"nodeCount"`
+	RealNodeCount     int              `json:"realNodeCount"`
+	UserInfo          map[string]int64 `json:"userInfo,omitempty"`
+	DetectedName      string           `json:"detectedName,omitempty"`
+	UpdatedAt         string           `json:"updatedAt"`
+	CachedAtMs        int64            `json:"cachedAtMs"`
+	FilterFingerprint string           `json:"filterFingerprint,omitempty"`
+}
+
+var (
+	subFetchInflightMu  sync.Mutex
+	subFetchInflightMap = make(map[string]*subFetchFlight)
+)
+
+type subFetchFlight struct {
+	done chan struct{}
+	res  FetchSubscriptionResult
+}
+
+func computeFilterFingerprint(sub map[string]any) string {
+	if sub == nil {
+		return ""
+	}
+	fpPayload := map[string]any{
+		"exclude":       sub["exclude"],
+		"include":       sub["include"],
+		"disabledNodes": sub["disabledNodes"],
+		"operators":     sub["operators"],
+	}
+	b, _ := json.Marshal(fpPayload)
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:8])
 }
 
 func isSuspiciousDrop(sub map[string]any, nextCount int) bool {
@@ -450,13 +569,54 @@ func ResolveSubscriptionWithCache(
 	id, _ := sub["id"].(string)
 	enableNodeCache, _ := sub["enableNodeCache"].(bool)
 	cacheKey := repo.BuildSubscriptionNodeCacheKey(id)
+	curFingerprint := computeFilterFingerprint(sub)
 
+	if !opts.ForceRefresh && id != "" {
+		subFetchInflightMu.Lock()
+		if existing, active := subFetchInflightMap[cacheKey]; active {
+			subFetchInflightMu.Unlock()
+			select {
+			case <-existing.done:
+				return existing.res
+			case <-ctx.Done():
+				return FetchSubscriptionResult{ID: id, Error: ctx.Err().Error(), HTTPStatus: http.StatusGatewayTimeout}
+			}
+		}
+		flight := &subFetchFlight{done: make(chan struct{})}
+		subFetchInflightMap[cacheKey] = flight
+		subFetchInflightMu.Unlock()
+		defer func() {
+			subFetchInflightMu.Lock()
+			delete(subFetchInflightMap, cacheKey)
+			subFetchInflightMu.Unlock()
+			close(flight.done)
+		}()
+		res := resolveSubscriptionWithCacheInner(ctx, cacheRepo, dataRepo, sub, opts, id, enableNodeCache, cacheKey, curFingerprint)
+		flight.res = res
+		return res
+	}
+	return resolveSubscriptionWithCacheInner(ctx, cacheRepo, dataRepo, sub, opts, id, enableNodeCache, cacheKey, curFingerprint)
+}
+
+func resolveSubscriptionWithCacheInner(
+	ctx context.Context,
+	cacheRepo *repo.CacheRepo,
+	dataRepo *repo.DataRepo,
+	sub map[string]any,
+	opts FetchSubscriptionOptions,
+	id string,
+	enableNodeCache bool,
+	cacheKey string,
+	curFingerprint string,
+) FetchSubscriptionResult {
 	var cached *cachedSubNodesPayload
 	if cacheRepo != nil && id != "" {
-		if entry, found, err := cacheRepo.GetEntry(ctx, cacheKey); err == nil && found && entry != nil {
-			var parsed cachedSubNodesPayload
-			if json.Unmarshal([]byte(entry.RawValue), &parsed) == nil && len(parsed.Nodes) > 0 {
-				cached = &parsed
+		if entry, exists, expired, err := cacheRepo.GetEntryAllowExpired(ctx, cacheKey); err == nil && exists && entry != nil {
+			if !expired || enableNodeCache {
+				var parsed cachedSubNodesPayload
+				if json.Unmarshal([]byte(entry.RawValue), &parsed) == nil && len(parsed.Nodes) > 0 {
+					cached = &parsed
+				}
 			}
 		}
 	}
@@ -485,23 +645,26 @@ func ResolveSubscriptionWithCache(
 	}
 
 	res := FetchSubscription(ctx, sub, opts)
-	if res.Success && !(enableNodeCache && cached != nil && isSuspiciousDrop(sub, res.RealNodeCount)) {
+	filterChanged := cached != nil && cached.FilterFingerprint != "" && curFingerprint != "" && cached.FilterFingerprint != curFingerprint
+	suspiciousDrop := enableNodeCache && cached != nil && !filterChanged && isSuspiciousDrop(sub, res.RealNodeCount)
+	if res.Success && !suspiciousDrop {
 		if cacheRepo != nil && id != "" {
-			ttl := cacheTTL
-			if enableNodeCache && ProtectiveCacheTTL > ttl {
-				ttl = ProtectiveCacheTTL
+			var expPtr *int64
+			if !enableNodeCache {
+				expMs := time.Now().Add(cacheTTL).UnixMilli()
+				expPtr = &expMs
 			}
-			expMs := time.Now().Add(ttl).UnixMilli()
 			payload := cachedSubNodesPayload{
-				Nodes:         res.Nodes,
-				NodeCount:     len(res.Nodes),
-				RealNodeCount: res.RealNodeCount,
-				UserInfo:      res.UserInfo,
-				DetectedName:  res.DetectedName,
-				UpdatedAt:     res.UpdatedAt,
-				CachedAtMs:    time.Now().UnixMilli(),
+				Nodes:             res.Nodes,
+				NodeCount:         len(res.Nodes),
+				RealNodeCount:     res.RealNodeCount,
+				UserInfo:          res.UserInfo,
+				DetectedName:      res.DetectedName,
+				UpdatedAt:         res.UpdatedAt,
+				CachedAtMs:        time.Now().UnixMilli(),
+				FilterFingerprint: curFingerprint,
 			}
-			_ = cacheRepo.PutJSON(ctx, cacheKey, payload, &expMs)
+			_ = cacheRepo.PutJSON(ctx, cacheKey, payload, expPtr)
 		}
 		if opts.PersistRuntime && dataRepo != nil && id != "" {
 			patch := map[string]any{

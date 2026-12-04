@@ -485,6 +485,12 @@ func buildLoonWireGuard(name, server, port string, isBuiltin bool, auth *core.No
 					ps = append(ps, strconv.Itoa(x))
 				}
 				res = strings.Join(ps, "/")
+			case []any:
+				var ps []string
+				for _, x := range rv {
+					ps = append(ps, fmt.Sprintf("%v", x))
+				}
+				res = strings.Join(ps, "/")
 			default:
 				res = fmt.Sprintf("%v", rv)
 			}
@@ -512,6 +518,12 @@ func buildLoonWireGuard(name, server, port string, isBuiltin bool, auth *core.No
 		switch dv := pp["dns"].(type) {
 		case []string:
 			dnsList = dv
+		case []any:
+			for _, el := range dv {
+				if s := strings.TrimSpace(fmt.Sprintf("%v", el)); s != "" {
+					dnsList = append(dnsList, s)
+				}
+			}
 		default:
 			dnsList = []string{fmt.Sprintf("%v", dv)}
 		}
@@ -546,8 +558,17 @@ func buildLoonWireGuard(name, server, port string, isBuiltin bool, auth *core.No
 	}
 	if pp != nil && pp["allowedIps"] != nil {
 		ai := fmt.Sprintf("%v", pp["allowedIps"])
-		if arr, ok := pp["allowedIps"].([]string); ok {
-			ai = strings.Join(arr, ", ")
+		switch av := pp["allowedIps"].(type) {
+		case []string:
+			ai = strings.Join(av, ", ")
+		case []any:
+			var ps []string
+			for _, el := range av {
+				if s := strings.TrimSpace(fmt.Sprintf("%v", el)); s != "" {
+					ps = append(ps, s)
+				}
+			}
+			ai = strings.Join(ps, ", ")
 		}
 		peer = append(peer, fmt.Sprintf(`allowed-ips="%s"`, ai))
 	} else if ipv6 != "" {

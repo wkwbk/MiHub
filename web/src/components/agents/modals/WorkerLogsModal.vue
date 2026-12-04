@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { Loader2, RefreshCw } from '@lucide/vue';
-import { request } from '@/lib/http.js';
+import { fetchAgentWorkerLogs } from '@/lib/agent-api.js';
 import { useI18n } from '@/i18n/index.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import {
@@ -16,13 +16,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch/index.js';
 import { formatCoreVersion } from '../constants.js';
 import type { WorkerCommandAction, WorkerCommandResult, WorkerInfo, WorkerLogsMeta } from '../types.js';
-
-const UPGRADE_CORE_OPTIONS = [
-  { value: 'upgrade_xray', label: 'Xray-core (VLESS / VMess / Trojan / SS)' },
-  { value: 'upgrade_singbox', label: 'sing-box (Hysteria2 / TUIC v5 / AnyTLS)' },
-  { value: 'upgrade_worker', label: 'Worker Agent 自身 · 校验并重启' },
-  { value: 'update_geodata', label: 'GeoIP / GeoSite 分流数据 · 失败回滚' },
-];
 
 const props = defineProps<{
   logsShow: boolean;
@@ -41,6 +34,13 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 
+const upgradeCoreOptions = computed(() => [
+  { value: 'upgrade_xray', label: 'Xray-core (VLESS / VMess / Trojan / SS)' },
+  { value: 'upgrade_singbox', label: 'sing-box (Hysteria2 / TUIC v5 / AnyTLS)' },
+  { value: 'upgrade_worker', label: t('agents.modals.workerLogs.upgradeWorkerOption') },
+  { value: 'update_geodata', label: t('agents.modals.workerLogs.updateGeodataOption') },
+]);
+
 const logsLoading = ref(false);
 const logsLoaded = ref(false);
 const logsLines = ref<string[]>([]);
@@ -55,7 +55,7 @@ async function refreshWorkerLogs(seq?: number) {
   const activeSeq = typeof seq === 'number' ? seq : ++logsSeq;
   logsLoading.value = true;
   try {
-    const res = await request<{
+    const res = await fetchAgentWorkerLogs<{
       success: boolean;
       lines?: string[];
       xrayRunning?: boolean;
@@ -65,7 +65,7 @@ async function refreshWorkerLogs(seq?: number) {
       lastError?: string;
       lastCommandResult?: WorkerCommandResult;
       error?: string;
-    }>(`/api/agent/workers/${encodeURIComponent(props.logsWorker.id)}/logs`);
+    }>(props.logsWorker.id);
     if (activeSeq !== logsSeq) return;
     if (res.success) {
       logsLines.value = Array.isArray(res.lines) ? res.lines : [];
@@ -78,7 +78,7 @@ async function refreshWorkerLogs(seq?: number) {
         lastCommandResult: res.lastCommandResult,
       };
     } else {
-      emit('flash', res.error || '拉取运行日志失败', true);
+      emit('flash', res.error || t('agents.modals.workerLogs.fetchLogsFailed'), true);
     }
   } catch (err) {
     if (activeSeq === logsSeq) {
@@ -115,7 +115,11 @@ watch(
 async function copyWorkerLogs() {
   if (logsLines.value.length === 0) return;
   const ok = await copyTextToClipboard(logsLines.value.join('\n'));
-  emit('flash', ok ? '运行日志已复制到剪贴板' : '复制日志失败', !ok);
+  emit(
+    'flash',
+    ok ? t('agents.modals.workerLogs.logsCopied') : t('agents.modals.workerLogs.logsCopyFailed'),
+    !ok,
+  );
 }
 
 function submitUpgrade() {
@@ -132,19 +136,19 @@ function submitUpgrade() {
         <div class="flex flex-wrap items-center justify-between gap-2.5">
           <div class="min-w-0">
             <DialogTitle class="truncate">
-              内核运行日志 · {{ logsWorker?.name || logsWorker?.id }}
+              {{ t('agents.modals.workerLogs.logsTitle', { name: logsWorker?.name || logsWorker?.id || '' }) }}
             </DialogTitle>
             <p class="text-xs text-fg-muted mt-0.5 font-mono">
-              <span v-if="logsLoading && !logsLoaded">正在检测内核运行状态...</span>
+              <span v-if="logsLoading && !logsLoaded">{{ t('agents.modals.workerLogs.detectingStatus') }}</span>
               <template v-else>
                 <span :title="logsMeta.xrayVersion || ''">
-                  Xray: {{ logsMeta.xrayRunning ? '运行中' : '未运行'
+                  Xray: {{ logsMeta.xrayRunning ? t('agents.modals.workerLogs.running') : t('agents.modals.workerLogs.stopped')
                   }}<span v-if="formatCoreVersion(logsMeta.xrayVersion)">
                     ({{ formatCoreVersion(logsMeta.xrayVersion) }})
                   </span>
                 </span>
                 <span :title="logsMeta.singboxVersion || ''">
-                  · sing-box: {{ logsMeta.singboxRunning ? '运行中' : '待命'
+                  · sing-box: {{ logsMeta.singboxRunning ? t('agents.modals.workerLogs.running') : t('agents.modals.workerLogs.standby')
                   }}<span v-if="formatCoreVersion(logsMeta.singboxVersion)">
                     ({{ formatCoreVersion(logsMeta.singboxVersion) }})
                   </span>
@@ -158,7 +162,7 @@ function submitUpgrade() {
               class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
               @click="copyWorkerLogs"
             >
-              复制日志
+              {{ t('agents.modals.workerLogs.copyLogs') }}
             </button>
             <button
               type="button"
@@ -167,7 +171,7 @@ function submitUpgrade() {
               @click="refreshWorkerLogs()"
             >
               <RefreshCw class="h-3 w-3" :class="logsLoading ? 'animate-spin' : ''" />
-              刷新
+              {{ t('agents.modals.workerLogs.refresh') }}
             </button>
           </div>
         </div>
@@ -175,21 +179,21 @@ function submitUpgrade() {
       <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
         <div class="space-y-2.5 text-xs">
           <div v-if="logsMeta.lastError" class="callout-danger font-mono break-words">
-            最近异常: {{ logsMeta.lastError }}
+            {{ t('agents.modals.workerLogs.lastErrorPrefix') }} {{ logsMeta.lastError }}
           </div>
           <div
             v-if="logsMeta.lastCommandResult"
             :class="logsMeta.lastCommandResult.ok ? 'callout-success font-mono' : 'callout-danger font-mono'"
           >
-            最近远控结果 [{{ logsMeta.lastCommandResult.action }}]: {{ logsMeta.lastCommandResult.message || (logsMeta.lastCommandResult.ok ? '成功' : '失败') }}
+            {{ t('agents.modals.workerLogs.lastCommandResultPrefix') }} [{{ logsMeta.lastCommandResult.action }}]: {{ logsMeta.lastCommandResult.message || (logsMeta.lastCommandResult.ok ? t('agents.modals.workerLogs.commandOk') : t('agents.modals.workerLogs.commandFail')) }}
           </div>
           <pre
             class="max-h-[60vh] overflow-auto rounded-md modal-inset-surface text-fg p-3.5 font-mono text-xs leading-relaxed whitespace-pre"
-          >{{ (logsLoading || !logsLoaded) && logsLines.length === 0 ? '正在拉取最新日志...' : logsLines.length > 0 ? logsLines.join('\n') : '暂无内核输出日志（若开启了 --dry-run 则不会启动子进程）' }}</pre>
+          >{{ (logsLoading || !logsLoaded) && logsLines.length === 0 ? t('agents.modals.workerLogs.loadingLogs') : logsLines.length > 0 ? logsLines.join('\n') : t('agents.modals.workerLogs.emptyLogs') }}</pre>
         </div>
       </div>
       <DialogFooter>
-        <Button type="button" variant="secondary" @click="emit('update:logsShow', false)">关闭</Button>
+        <Button type="button" variant="secondary" @click="emit('update:logsShow', false)">{{ t('agents.modals.workerLogs.close') }}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>
@@ -199,16 +203,16 @@ function submitUpgrade() {
     <DialogContent :aria-describedby="undefined" size="md">
       <DialogHeader>
         <DialogTitle>
-          升级维护 · {{ upgradeWorker?.name }}
+          {{ t('agents.modals.workerLogs.upgradeTitle', { name: upgradeWorker?.name || '' }) }}
         </DialogTitle>
         <p class="text-xs text-fg-muted mt-0.5">
-          拉取官方 Release 并按当前主机架构校验替换（支持内核、Worker 与分流规则库）
+          {{ t('agents.modals.workerLogs.upgradeSubtitle') }}
         </p>
       </DialogHeader>
       <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
         <div class="space-y-3 text-xs">
           <div class="space-y-1">
-            <span class="block text-fg-muted">选择目标组件</span>
+            <span class="block text-fg-muted">{{ t('agents.modals.workerLogs.selectTargetLabel') }}</span>
             <Select
               :model-value="upgradeTarget"
               @update:model-value="(val) => { upgradeTarget = String(val) as typeof upgradeTarget; }"
@@ -217,7 +221,7 @@ function submitUpgrade() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem v-for="opt in UPGRADE_CORE_OPTIONS" :key="opt.value" :value="opt.value">
+                <SelectItem v-for="opt in upgradeCoreOptions" :key="opt.value" :value="opt.value">
                   {{ opt.label }}
                 </SelectItem>
               </SelectContent>
@@ -225,19 +229,19 @@ function submitUpgrade() {
           </div>
           <div class="modal-section-card rounded-md px-3.5 py-2.5 flex items-center justify-between gap-4">
             <div class="min-w-0">
-              <p class="font-medium text-fg">经 Master 缓存中转下载</p>
+              <p class="font-medium text-fg">{{ t('agents.modals.workerLogs.useMasterProxyTitle') }}</p>
               <p class="text-[11px] text-fg-muted mt-0.5">
-                推荐国内机器开启；由 Master 代理缓存后带鉴权下发
+                {{ t('agents.modals.workerLogs.useMasterProxyDesc') }}
               </p>
             </div>
-            <Switch v-model="useMasterProxy" aria-label="经 Master 缓存中转下载" />
+            <Switch v-model="useMasterProxy" :aria-label="t('agents.modals.workerLogs.useMasterProxyTitle')" />
           </div>
           <label v-if="!useMasterProxy" class="block space-y-1">
-            <span class="text-fg-muted">可选 GitHub 下载代理前缀（未使用 Master 中转时生效）</span>
+            <span class="text-fg-muted">{{ t('agents.modals.workerLogs.ghProxyLabel') }}</span>
             <input
               v-model="upgradeProxyPrefix"
               type="text"
-              placeholder="如 https://gh-proxy.com/"
+              :placeholder="t('agents.modals.workerLogs.ghProxyPlaceholder')"
               class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
             />
           </label>
@@ -249,7 +253,7 @@ function submitUpgrade() {
         </Button>
         <Button :disabled="commandBusy" type="button" variant="primary" @click="submitUpgrade">
           <Loader2 v-if="commandBusy" class="h-3.5 w-3.5 animate-spin shrink-0" />
-          <span>下发升级</span>
+          <span>{{ t('agents.modals.workerLogs.dispatchUpgrade') }}</span>
         </Button>
       </DialogFooter>
     </DialogContent>

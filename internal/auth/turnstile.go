@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -64,10 +65,22 @@ func ResolveTurnstileConfig(settingsMain map[string]any, env TurnstileEnv) Turns
 		}
 		if v, exists := raw["enableForGuestbook"]; exists {
 			hasGuestbookField = true
-			if b, ok := v.(bool); ok {
-				rawGuestbook = b
-			} else if v != nil {
-				rawGuestbook = true
+			switch val := v.(type) {
+			case bool:
+				rawGuestbook = val
+			case string:
+				lower := strings.ToLower(strings.TrimSpace(val))
+				if lower == "false" || lower == "0" || lower == "no" || lower == "off" {
+					rawGuestbook = false
+				} else if lower == "" {
+					hasGuestbookField = false
+				} else {
+					rawGuestbook = true
+				}
+			default:
+				if v != nil {
+					rawGuestbook = true
+				}
 			}
 		}
 		if v, ok := raw["enableForLogin"].(bool); ok {
@@ -179,7 +192,7 @@ func (s *Service) VerifyTurnstileToken(ctx context.Context, token, remoteIP, sec
 		Success    bool     `json:"success"`
 		ErrorCodes []string `json:"error-codes"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&parsed); err != nil {
 		return TurnstileVerifyResult{
 			Success: false,
 			Error:   "人机验证请求失败，请稍后重试",

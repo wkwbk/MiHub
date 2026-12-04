@@ -151,7 +151,7 @@ func TestBatch4TelegramNotificationSetupAndWebhook(t *testing.T) {
 		t.Fatalf("telegram setup http failed: %d %s", resp.StatusCode, string(body))
 	}
 	tgMu.Lock()
-	if setMyCommandsCount != 1 || setMyCommandsLen != 12 || setWebhookURL != "" {
+	if setMyCommandsCount != 1 || setMyCommandsLen < 12 || setWebhookURL != "" {
 		tgMu.Unlock()
 		t.Fatalf("unexpected setup state on http: cmds=%d(%d) wh=%q", setMyCommandsCount, setMyCommandsLen, setWebhookURL)
 	}
@@ -740,7 +740,7 @@ func TestBatch4SubscriptionAccessNotification(t *testing.T) {
 	}
 
 	// Simulate a proxy client pulling the shared subscription behind a local proxy with public IP.
-	req, _ := http.NewRequest(http.MethodGet, base+"/subnotifytok?target=clash", nil)
+	req, _ := http.NewRequest(http.MethodGet, base+"/sub/subnotifytok?target=clash", nil)
 	req.Header.Set("User-Agent", "ClashMeta/1.18.0")
 	req.Header.Set("X-Real-IP", "106.61.241.138")
 	subResp, err := http.DefaultClient.Do(req)

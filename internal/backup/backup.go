@@ -26,19 +26,14 @@ var alwaysStripKeys = []string{
 	"webdavBackup",
 	"r2Backup",
 	"adminPassword",
-	"ADMIN_PASSWORD",
 	"password",
 	"cookieSecret",
-	"COOKIE_SECRET",
 	"githubToken",
-	"GITHUB_TOKEN",
 	"sessionSecret",
 	"lastBackupAt",
 	"lastBackupStatus",
 	"lastBackupMessage",
 	"lastBackupFile",
-	"publicLinks",
-	"publicCores",
 	"twoFactor",
 }
 
@@ -215,43 +210,45 @@ func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayloa
 	}, nil
 }
 
-// NormalizePayload validates and normalizes a v2 mihub-backup payload into a unified BackupPayload.
+// NormalizePayload validates and normalizes a mihub-backup payload into a unified BackupPayload.
 func NormalizePayload(raw any) (*BackupPayload, error) {
 	m, ok := raw.(map[string]any)
 	if !ok || m == nil {
 		return nil, fmt.Errorf("无效的备份文件格式")
 	}
+	typ, _ := m["type"].(string)
+	dataMap, hasData := m["data"].(map[string]any)
+	if typ != "mihub-backup" || !hasData || dataMap == nil {
+		return nil, fmt.Errorf("无效的备份文件格式")
+	}
+
 	encoded, err := json.Marshal(m)
 	if err != nil {
 		return nil, fmt.Errorf("无效的备份文件格式")
 	}
-
-	if typ, _ := m["type"].(string); typ == "mihub-backup" {
-		if dataMap, hasData := m["data"].(map[string]any); hasData && dataMap != nil {
-			var parsed BackupPayload
-			if err := json.Unmarshal(encoded, &parsed); err != nil {
-				return nil, fmt.Errorf("无效的备份文件格式")
-			}
-			if parsed.Version != CurrentVersion {
-				return nil, fmt.Errorf("不支持的备份版本: %d", parsed.Version)
-			}
-			if parsed.Data.Subscriptions == nil {
-				parsed.Data.Subscriptions = []map[string]any{}
-			}
-			if parsed.Data.Profiles == nil {
-				parsed.Data.Profiles = []map[string]any{}
-			}
-			if parsed.Data.RuleTemplates == nil {
-				parsed.Data.RuleTemplates = []map[string]any{}
-			}
-			if parsed.Scope != "dataAndSettings" {
-				parsed.Scope = "dataOnly"
-			}
-			return &parsed, nil
-		}
+	var parsed BackupPayload
+	if err := json.Unmarshal(encoded, &parsed); err != nil {
+		return nil, fmt.Errorf("无效的备份文件格式")
 	}
-
-	return nil, fmt.Errorf("无效的备份文件格式")
+	if parsed.Version < 0 || parsed.Version > CurrentVersion {
+		return nil, fmt.Errorf("不支持的备份版本: %d", parsed.Version)
+	}
+	if parsed.Version == 0 {
+		parsed.Version = CurrentVersion
+	}
+	if parsed.Data.Subscriptions == nil {
+		parsed.Data.Subscriptions = []map[string]any{}
+	}
+	if parsed.Data.Profiles == nil {
+		parsed.Data.Profiles = []map[string]any{}
+	}
+	if parsed.Data.RuleTemplates == nil {
+		parsed.Data.RuleTemplates = []map[string]any{}
+	}
+	if parsed.Scope != "dataAndSettings" {
+		parsed.Scope = "dataOnly"
+	}
+	return &parsed, nil
 }
 
 func computeCollectionDiff(existing, incoming []map[string]any, countManualSplit bool) CollectionDiff {

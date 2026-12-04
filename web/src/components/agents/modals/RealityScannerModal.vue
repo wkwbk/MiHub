@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 import { RefreshCw, Search } from '@lucide/vue';
-import { request } from '@/lib/http.js';
+import { useI18n } from '@/i18n/index.js';
+import { scanAgentRealityTargets } from '@/lib/agent-api.js';
 import {
   Dialog,
   DialogContent,
@@ -25,6 +26,7 @@ const emit = defineEmits<{
   flash: [message: string, isError?: boolean];
 }>();
 
+const { t } = useI18n();
 const loading = ref(Boolean(props.show));
 const query = ref('');
 const results = ref<RealityScanResult[]>([]);
@@ -39,22 +41,19 @@ async function runDiscover(customInput?: string) {
       .split(/[\s,;]+/)
       .map((s) => s.trim())
       .filter(Boolean);
-    const res = await request<{
+    const res = await scanAgentRealityTargets<{
       success: boolean;
       results?: RealityScanResult[];
       error?: string;
-    }>('/api/agent/xray/reality-scan', {
-      method: 'POST',
-      body: JSON.stringify({
-        mode: 'discover',
-        targets: tokens.length > 0 ? tokens : undefined,
-      }),
+    }>({
+      mode: 'discover',
+      targets: tokens.length > 0 ? tokens : undefined,
     });
     if (seq !== scanSeq) return;
     if (res.success) {
       results.value = res.results || [];
     } else {
-      emit('flash', res.error || '扫描 REALITY 目标失败', true);
+      emit('flash', res.error || t('agents.modals.realityScanner.scanFailed'), true);
     }
   } catch (err) {
     if (seq === scanSeq) {
@@ -86,9 +85,9 @@ watch(
   <Dialog :open="show" @update:open="(val) => emit('update:show', val)">
     <DialogContent :aria-describedby="undefined" size="4xl">
       <DialogHeader>
-        <DialogTitle>REALITY 伪装目标扫描器</DialogTitle>
+        <DialogTitle>{{ t('agents.modals.realityScanner.title') }}</DialogTitle>
         <p class="text-xs text-fg-muted mt-0.5">
-          测试候选域名的 TLS 1.3、HTTP/2 (h2)、X25519 及公开可信证书链（可输入自定义域名、IP 或 CIDR，逗号/空格分隔）
+          {{ t('agents.modals.realityScanner.subtitle') }}
         </p>
       </DialogHeader>
 
@@ -100,7 +99,7 @@ watch(
             <input
               v-model="query"
               type="text"
-              placeholder="留空扫描默认候选池，或输入如 www.apple.com, 1.1.1.0/30"
+              :placeholder="t('agents.modals.realityScanner.queryPlaceholder')"
               class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
               @keyup.enter="runDiscover()"
             />
@@ -112,7 +111,7 @@ watch(
             @click="runDiscover()"
           >
             <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': loading }" />
-            {{ loading ? '扫描中...' : '开始 / 重新扫描' }}
+            {{ loading ? t('agents.modals.realityScanner.scanning') : t('agents.modals.realityScanner.startScan') }}
           </button>
         </div>
 
@@ -121,21 +120,21 @@ watch(
             <table class="w-full text-left text-xs border-collapse">
               <thead class="sticky top-0 bg-inset border-b border-line text-[11px] text-fg-muted">
                 <tr>
-                  <th class="py-2 px-3 font-medium">目标 / IP</th>
-                  <th class="py-2 px-2.5 font-medium whitespace-nowrap">状态</th>
+                  <th class="py-2 px-3 font-medium">{{ t('agents.modals.realityScanner.colTarget') }}</th>
+                  <th class="py-2 px-2.5 font-medium whitespace-nowrap">{{ t('agents.modals.realityScanner.colStatus') }}</th>
                   <th class="py-2 px-2.5 font-medium whitespace-nowrap">TLS / ALPN</th>
-                  <th class="py-2 px-2.5 font-medium whitespace-nowrap">曲线</th>
-                  <th class="py-2 px-2.5 font-medium">证书主体 / 链字节</th>
-                  <th class="py-2 px-2.5 font-medium whitespace-nowrap">延迟</th>
-                  <th class="py-2 px-3 text-right font-medium whitespace-nowrap">操作</th>
+                  <th class="py-2 px-2.5 font-medium whitespace-nowrap">{{ t('agents.modals.realityScanner.colCurve') }}</th>
+                  <th class="py-2 px-2.5 font-medium">{{ t('agents.modals.realityScanner.colCert') }}</th>
+                  <th class="py-2 px-2.5 font-medium whitespace-nowrap">{{ t('agents.modals.realityScanner.colLatency') }}</th>
+                  <th class="py-2 px-3 text-right font-medium whitespace-nowrap">{{ t('agents.modals.realityScanner.colAction') }}</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-line">
                 <tr v-if="loading && results.length === 0">
-                  <td colspan="7" class="py-8 text-center text-fg-muted">正在并发探测候选目标的 TLS 握手特性...</td>
+                  <td colspan="7" class="py-8 text-center text-fg-muted">{{ t('agents.modals.realityScanner.probingHint') }}</td>
                 </tr>
                 <tr v-else-if="results.length === 0">
-                  <td colspan="7" class="py-8 text-center text-fg-muted">暂无扫描结果，请点击上方按钮发起扫描</td>
+                  <td colspan="7" class="py-8 text-center text-fg-muted">{{ t('agents.modals.realityScanner.emptyHint') }}</td>
                 </tr>
                 <tr v-for="row in results" :key="row.target" class="hover:bg-hover/40">
                   <td class="py-2 px-3 font-mono">
@@ -147,14 +146,14 @@ watch(
                       v-if="row.feasible"
                       class="inline-flex px-1.5 py-0.5 rounded border border-status-success-border bg-status-success-bg text-status-success text-[11px] font-medium"
                     >
-                      可用
+                      {{ t('agents.modals.realityScanner.feasible') }}
                     </span>
                     <span
                       v-else
-                      :title="row.reason || '不满足 REALITY 条件'"
+                      :title="row.reason || t('agents.modals.realityScanner.notFeasibleTitle')"
                       class="inline-flex px-1.5 py-0.5 rounded border border-status-warning-border bg-status-warning-bg text-status-warning text-[11px] font-medium"
                     >
-                      不推荐
+                      {{ t('agents.modals.realityScanner.notRecommended') }}
                     </span>
                   </td>
                   <td class="py-2 px-2.5 whitespace-nowrap font-mono text-fg-muted">
@@ -165,11 +164,11 @@ watch(
                   </td>
                   <td class="py-2 px-2.5">
                     <div class="truncate max-w-[200px] text-fg" :title="row.certSubject || row.reason">
-                      {{ row.certValid ? (row.certSubject || '可信证书') : (row.reason || '证书无效') }}
+                      {{ row.certValid ? (row.certSubject || t('agents.modals.realityScanner.trustedCert')) : (row.reason || t('agents.modals.realityScanner.invalidCert')) }}
                     </div>
                     <div v-if="row.certChainBytes > 0" class="text-[11px] font-mono" :class="mldsa65Enabled && row.certChainBytes < MLDSA65_MIN_CERT_CHAIN_BYTES ? 'text-status-warning' : 'text-fg-muted'">
                       {{ row.certChainBytes }} B
-                      <span v-if="mldsa65Enabled && row.certChainBytes < MLDSA65_MIN_CERT_CHAIN_BYTES">(&lt;{{ MLDSA65_MIN_CERT_CHAIN_BYTES }} B 警告)</span>
+                      <span v-if="mldsa65Enabled && row.certChainBytes < MLDSA65_MIN_CERT_CHAIN_BYTES">{{ t('agents.modals.realityScanner.chainWarning', { bytes: MLDSA65_MIN_CERT_CHAIN_BYTES }) }}</span>
                     </div>
                   </td>
                   <td class="py-2 px-2.5 whitespace-nowrap font-mono">
@@ -181,7 +180,7 @@ watch(
                       class="text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline"
                       @click="emit('pick', row); emit('update:show', false)"
                     >
-                      选用
+                      {{ t('agents.modals.realityScanner.pick') }}
                     </button>
                   </td>
                 </tr>
@@ -193,7 +192,7 @@ watch(
       </div>
 
       <DialogFooter>
-        <Button type="button" variant="secondary" @click="emit('update:show', false)">关闭</Button>
+        <Button type="button" variant="secondary" @click="emit('update:show', false)">{{ t('agents.modals.realityScanner.close') }}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

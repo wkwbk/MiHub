@@ -62,7 +62,7 @@ export function isValidHttpUrlString(value: unknown): boolean {
   return Boolean(parseValidHttpUrl(value));
 }
 
-export function isHttpProxyNodeUrl(value: unknown): boolean {
+function isHttpProxyNodeUrl(value: unknown): boolean {
   const result = parseValidHttpUrl(value);
   if (!result) return false;
   const { trimmed, parsed } = result;

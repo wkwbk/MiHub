@@ -31,10 +31,7 @@ const SystemSettings = defineAsyncComponent(loadSystemSettings);
 /**
  * 设置界面的共享内容区。
  *
- * 此前 SettingsView.vue（独立页面）与 SettingsPanel.vue（弹窗）各自实现了一份，
- * 约 90% 逐行相同，导致「弹窗漏渲染 custom-page」「弹窗漏传 handleReset」两个缺陷
- * —— 改了一边忘了另一边。现在两者的 section 列表、头部信息卡、加载态与保存按钮
- * 都收敛到这里，各自只保留外壳差异。
+ * 将 section 列表、头部信息卡、加载态与保存按钮收敛到这里，与 SettingsView.vue 外壳配合。
  *
  * 注意：useSettingsLogic() 是工厂函数（每次调用创建独立的 ref 状态），
  * 所以数据一律由父组件通过 props 传入，本组件不再自行调用，避免出现两份状态。

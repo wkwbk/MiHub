@@ -1,10 +1,9 @@
 import { mount } from '@vue/test-utils';
-import { createPinia, setActivePinia } from 'pinia';
+import { createPinia } from 'pinia';
 import { describe, expect, it } from 'vitest';
 import StatCards from '@/components/dashboard/StatCards.vue';
 import RightPanel from '@/components/profiles/RightPanel.vue';
 import { createI18n } from '@/i18n/index.js';
-import { useUIStore } from '@/stores/useUiStore.js';
 
 const routerLinkStub = {
   props: ['to'],
@@ -151,38 +150,6 @@ describe('dashboard UI components', () => {
     expect(rightPanel.text()).toContain('Universal');
     expect(rightPanel.text()).not.toContain('生成订阅链接');
     expect(rightPanel.text()).not.toContain('dashboard.');
-  });
-
-  it('opens settings modal with focus or emits openProfiles for setup tasks in classic mode', async () => {
-    const pinia = createPinia();
-    setActivePinia(pinia);
-    const uiStore = useUIStore(pinia);
-    uiStore.layoutMode = 'legacy';
-
-    const wrapper = mount(RightPanel, {
-      props: {
-        config: { myToken: '', profileToken: 'api' },
-        profiles: [],
-      },
-      global: {
-        plugins: [pinia, createI18n({ initialLocale: 'zh-CN' })],
-        stubs: {
-          RouterLink: routerLinkStub,
-        },
-      },
-    });
-
-    await wrapper.find('[data-testid="setup-task-main-token"]').trigger('click');
-    expect(uiStore.isSettingsModalVisible).toBe(true);
-    expect(uiStore.settingsModalFocus).toBe('mytoken');
-
-    uiStore.hide();
-    await wrapper.find('[data-testid="setup-task-profile-token"]').trigger('click');
-    expect(uiStore.isSettingsModalVisible).toBe(true);
-    expect(uiStore.settingsModalFocus).toBe('profileToken');
-
-    await wrapper.find('[data-testid="setup-task-profile"]').trigger('click');
-    expect(wrapper.emitted('openProfiles')).toHaveLength(1);
   });
 
   it('generates a ?nodes link when Plain Node URLs format is selected in RightPanel', async () => {

@@ -37,8 +37,6 @@ const props = withDefaults(
 );
 
 const styleId = 'custom-public-page-styles';
-const stylesheetDataAttr = 'data-custom-page-stylesheet';
-const scriptDataAttr = 'data-custom-page-script';
 const disableTeleport = ref(false);
 const isReady = ref(false);
 
@@ -47,14 +45,6 @@ const removeStyles = () => {
   if (styleEl) {
     styleEl.remove();
   }
-};
-
-const removeExternalStylesheets = () => {
-  document.querySelectorAll(`[${stylesheetDataAttr}="true"]`).forEach((node) => node.remove());
-};
-
-const removeScripts = () => {
-  document.querySelectorAll(`[${scriptDataAttr}="true"]`).forEach((node) => node.remove());
 };
 
 // 处理占位符
@@ -134,20 +124,12 @@ const injectStyles = () => {
   styleEl.textContent = sanitizeCustomPageCss(parsedSource.value.css);
 };
 
-const cleanupLegacyExternalNodes = () => {
-  removeExternalStylesheets();
-  removeScripts();
-};
-
 onMounted(() => {
   injectStyles();
-  cleanupLegacyExternalNodes();
 });
 watch(() => parsedSource.value.css, injectStyles);
 onUnmounted(() => {
   removeStyles();
-  removeExternalStylesheets();
-  removeScripts();
 });
 
 // 监听路由变化，在切走前提前关闭 Teleport，防止 Vue 在销毁 DOM 时因找不到目标节点而报错

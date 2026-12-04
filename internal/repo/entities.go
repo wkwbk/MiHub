@@ -13,10 +13,11 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 var (
-	nodeProtocolRegex = regexp.MustCompile(`(?i)^(vmess|vless|trojan|ss|ssr|ssd|hysteria|hysteria2|hy2|tuic|wireguard|wg|snell|anytls|mieru|naive\+https|naive\+http|naive\+quic|socks5|socks|socks4):\/\/`)
+	nodeProtocolRegex = regexp.MustCompile(`(?i)^(vmess|vless|trojan|ss|ssr|ssd|hysteria|hysteria2|hy|hy2|tuic|wireguard|wg|snell|anytls|mieru|mierus|v2rayn|naive\+https|naive\+http|naive\+quic|socks5|socks5-tls|socks):\/\/`)
 	httpURLRegex      = regexp.MustCompile(`(?i)^https?:\/\/.+`)
 	httpProxyQueryKey = map[string]struct{}{
 		"sni": {}, "peer": {}, "allowinsecure": {}, "insecure": {},
@@ -265,18 +266,34 @@ func SanitizeCustomUserAgent(raw any) string {
 }
 
 // SanitizeCustomHeaders validates header names/values, strips forbidden headers, and enforces max 20 entries.
+// Accepts both map[string]any/map[string]string and []any{map{name, value}}.
 func SanitizeCustomHeaders(raw any) map[string]string {
 	result := make(map[string]string)
-	src, ok := raw.(map[string]any)
-	if !ok {
-		if strMap, ok2 := raw.(map[string]string); ok2 {
-			src = make(map[string]any, len(strMap))
-			for k, v := range strMap {
-				src[k] = v
-			}
-		} else {
-			return result
+	src := make(map[string]any)
+	switch v := raw.(type) {
+	case map[string]any:
+		src = v
+	case map[string]string:
+		for k, val := range v {
+			src[k] = val
 		}
+	case []any:
+		for _, el := range v {
+			if m, ok := el.(map[string]any); ok && m != nil {
+				name, _ := m["name"].(string)
+				if strings.TrimSpace(name) == "" {
+					name, _ = m["key"].(string)
+				}
+				if strings.TrimSpace(name) != "" {
+					src[name] = m["value"]
+				}
+			}
+		}
+	default:
+		return result
+	}
+	if len(src) == 0 {
+		return result
 	}
 
 	keys := make([]string, 0, len(src))
@@ -548,19 +565,26 @@ func MatchesPublicProfileIdentifier(p map[string]any, target string) bool {
 
 // ValidateProfileCustomID checks length, allowed chars, reserved aliases, and uniqueness against peers.
 func ValidateProfileCustomID(customID string, currentID string, allProfiles []map[string]any) (string, string) {
+	return ValidateProfileCustomIDWithOptions(customID, currentID, allProfiles, false)
+}
+
+// ValidateProfileCustomIDWithOptions checks customId validity with optional legacy exemption when unchanged.
+func ValidateProfileCustomIDWithOptions(customID string, currentID string, allProfiles []map[string]any, legacyExempt bool) (string, string) {
 	trimmed := strings.TrimSpace(customID)
 	if trimmed == "" {
 		return "", ""
 	}
-	if len(trimmed) > 64 {
-		return "too_long", "自定义路径过长（最多 64 个字符）"
-	}
-	if !profileCustomIDPattern.MatchString(trimmed) {
-		return "invalid_chars", "自定义路径仅支持字母、数字、连字符(-)和下划线(_)"
-	}
-	lower := strings.ToLower(trimmed)
-	if _, bad := extraReservedProfileAliases[lower]; bad || IsReservedPathRoot(trimmed) {
-		return "reserved", fmt.Sprintf("%q 是系统保留路径，不能作为自定义订阅链接标识", trimmed)
+	if !legacyExempt {
+		if len(trimmed) > 64 {
+			return "too_long", "自定义路径过长（最多 64 个字符）"
+		}
+		if !profileCustomIDPattern.MatchString(trimmed) {
+			return "invalid_chars", "自定义路径仅支持字母、数字、连字符(-)和下划线(_)"
+		}
+		lower := strings.ToLower(trimmed)
+		if _, bad := extraReservedProfileAliases[lower]; bad || IsReservedPathRoot(trimmed) {
+			return "reserved", fmt.Sprintf("%q 是系统保留路径，不能作为自定义订阅链接标识", trimmed)
+		}
 	}
 	for _, peer := range allProfiles {
 		peerID, _ := peer["id"].(string)
@@ -586,33 +610,35 @@ type NodeLatencyUpdate struct {
 	LastTestedAt string
 }
 
-// ListRemoteSubscriptions returns merged resources filtered by IsRemoteSubscriptionRecord, sorted by sortIndex.
+// ListRemoteSubscriptions reads the subscriptions table directly, filters by IsRemoteSubscriptionRecord, and sorts by sortIndex.
 func (r *DataRepo) ListRemoteSubscriptions(ctx context.Context) ([]map[string]any, error) {
-	all, err := r.ListResources(ctx)
+	items, err := r.readEntityTable(ctx, "subscriptions")
 	if err != nil {
 		return nil, err
 	}
-	out := make([]map[string]any, 0, len(all))
-	for _, item := range all {
+	out := make([]map[string]any, 0, len(items))
+	for _, item := range items {
 		if IsRemoteSubscriptionRecord(item) {
 			out = append(out, item)
 		}
 	}
+	SortItemsBySortIndex(out)
 	return out, nil
 }
 
-// ListRemoteManualNodes returns merged resources filtered by IsManualNodeRecord, sorted by sortIndex.
+// ListRemoteManualNodes reads the nodes table directly, filters by IsManualNodeRecord, and sorts by sortIndex.
 func (r *DataRepo) ListRemoteManualNodes(ctx context.Context) ([]map[string]any, error) {
-	all, err := r.ListResources(ctx)
+	items, err := r.readEntityTable(ctx, "nodes")
 	if err != nil {
 		return nil, err
 	}
-	out := make([]map[string]any, 0, len(all))
-	for _, item := range all {
+	out := make([]map[string]any, 0, len(items))
+	for _, item := range items {
 		if IsManualNodeRecord(item) {
 			out = append(out, item)
 		}
 	}
+	SortItemsBySortIndex(out)
 	return out, nil
 }
 
@@ -1208,9 +1234,9 @@ func (r *DataRepo) IncrementProfileDownloadCount(ctx context.Context, idOrCustom
 			`UPDATE profiles
 			 SET data = json_set(data, '$.downloadCount', COALESCE(CAST(json_extract(data, '$.downloadCount') AS INTEGER), 0) + 1),
 			     updated_at = CURRENT_TIMESTAMP
-			 WHERE id = ? OR custom_id = ?
+			 WHERE id = ? OR custom_id = ? OR link_id = ?
 			 RETURNING json_extract(data, '$.downloadCount')`,
-			idOrCustomID, idOrCustomID,
+			idOrCustomID, idOrCustomID, idOrCustomID,
 		)
 		err := row.Scan(&nextCount)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -1242,10 +1268,11 @@ func (r *DataRepo) ResetProfileDownloadCounts(ctx context.Context, profileID str
 	})
 }
 
-// UpdateProfileShortLink updates shortLink without modifying config_version.
-func (r *DataRepo) UpdateProfileShortLink(ctx context.Context, idOrAlias, shortLink string) error {
-	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		_, err := tx.ExecContext(
+// UpdateProfileShortLink updates shortLink without modifying config_version and reports whether a row was matched.
+func (r *DataRepo) UpdateProfileShortLink(ctx context.Context, idOrAlias, shortLink string) (bool, error) {
+	var updated bool
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		res, err := tx.ExecContext(
 			txCtx,
 			`UPDATE profiles
 			 SET data = json_set(data, '$.shortLink', ?), updated_at = CURRENT_TIMESTAMP
@@ -1253,8 +1280,15 @@ func (r *DataRepo) UpdateProfileShortLink(ctx context.Context, idOrAlias, shortL
 			shortLink,
 			idOrAlias, idOrAlias, idOrAlias,
 		)
-		return err
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			updated = true
+		}
+		return nil
 	})
+	return updated, err
 }
 
 // PruneSubscriptionRefsFromProfiles removes deleted subscription IDs from all profiles, bumping affected profiles' configVersion.
@@ -1316,6 +1350,7 @@ func (r *DataRepo) pruneProfileRefs(ctx context.Context, deletedIDs []string, fi
 		if changed {
 			p[field] = kept
 			p["configVersion"] = NormalizeConfigVersion(p["configVersion"]) + 1
+			p["updatedAt"] = time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
 			updated = append(updated, p)
 		}
 	}

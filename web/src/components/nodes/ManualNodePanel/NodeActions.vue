@@ -72,7 +72,7 @@ const emit = defineEmits<{
 
 const pingModeLabel = computed(() => {
   if (props.pingMode === 'tcping') return t('manualNodes.pingModeTcping');
-  if (props.pingMode === 'agent') return '真连接';
+  if (props.pingMode === 'agent') return t('manualNodes.pingModeAgent');
   return t('manualNodes.pingModeLocal');
 });
 

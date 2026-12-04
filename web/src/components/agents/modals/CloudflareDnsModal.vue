@@ -2,7 +2,17 @@
 import { computed, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { Cloud, Globe, Loader2, Plus, RefreshCw, Send, ShieldCheck } from '@lucide/vue';
-import { request } from '@/lib/http.js';
+import { useI18n } from '@/i18n/index.js';
+import {
+  deleteAgentCloudflareDns,
+  fetchAgentCerts,
+  fetchAgentCloudflareConfig,
+  fetchAgentCloudflareDns,
+  fetchAgentCloudflareZones,
+  issueAgentCert,
+  pushAgentCert,
+  saveAgentCloudflareDns,
+} from '@/lib/agent-api.js';
 import {
   Dialog,
   DialogContent,
@@ -37,6 +47,7 @@ const emit = defineEmits<{
   flash: [message: string, isError?: boolean];
 }>();
 
+const { t } = useI18n();
 const router = useRouter();
 type ModalTab = 'dns' | 'certs';
 
@@ -83,12 +94,12 @@ const pushingCertDomain = ref('');
 const pushTargetDomain = ref('');
 const selectedPushWorkerIds = ref<string[]>([]);
 
-const DNS_TYPE_OPTIONS = [
+const dnsTypeOptions = computed(() => [
   { value: 'A', label: 'A (IPv4)' },
   { value: 'AAAA', label: 'AAAA (IPv6)' },
-  { value: 'CNAME', label: 'CNAME (别名)' },
-  { value: 'TXT', label: 'TXT (文本)' },
-];
+  { value: 'CNAME', label: t('agents.modals.cloudflare.typeCname') },
+  { value: 'TXT', label: t('agents.modals.cloudflare.typeTxt') },
+]);
 
 const zoneOptions = computed(() =>
   zones.value.map((z) => ({ value: z.id, label: `${z.name} (${z.status})` })),
@@ -135,7 +146,7 @@ function getDaysBadgeClass(daysLeft: number): string {
 
 async function loadCloudflareStatus(seq: number = loadSeq): Promise<boolean> {
   try {
-    const res = await request<{ success: boolean; hasToken: boolean }>('/api/agent/cloudflare/config');
+    const res = await fetchAgentCloudflareConfig<{ success: boolean; hasToken: boolean }>();
     if (seq !== loadSeq) return false;
     hasCfToken.value = Boolean(res.hasToken);
     return hasCfToken.value;
@@ -157,9 +168,7 @@ async function loadZones(seq?: number) {
   }
   loadingZones.value = true;
   try {
-    const res = await request<{ success: boolean; zones?: CloudflareZone[]; error?: string }>(
-      '/api/agent/cloudflare/zones',
-    );
+    const res = await fetchAgentCloudflareZones<{ success: boolean; zones?: CloudflareZone[]; error?: string }>();
     if (targetSeq !== loadSeq) return;
     zones.value = Array.isArray(res.zones) ? res.zones : [];
     if (zones.value.length > 0 && !zones.value.some((z) => z.id === selectedZoneId.value)) {
@@ -195,8 +204,8 @@ async function loadRecords(zoneId: string, seq?: number) {
   }
   loadingRecords.value = true;
   try {
-    const res = await request<{ success: boolean; records?: CloudflareDnsRecord[]; error?: string }>(
-      `/api/agent/cloudflare/zones/${encodeURIComponent(zoneId)}/dns`,
+    const res = await fetchAgentCloudflareDns<{ success: boolean; records?: CloudflareDnsRecord[]; error?: string }>(
+      zoneId,
     );
     if (targetSeq !== loadSeq || reqSeq !== recordsLoadSeq || selectedZoneId.value !== zoneId) return;
     records.value = Array.isArray(res.records) ? res.records : [];
@@ -215,7 +224,7 @@ async function loadMasterCerts(seq?: number) {
   const targetSeq = typeof seq === 'number' ? seq : loadSeq;
   loadingCerts.value = true;
   try {
-    const res = await request<{ success: boolean; certs?: ManagedCertInfo[] }>('/api/agent/certs');
+    const res = await fetchAgentCerts<{ success: boolean; certs?: ManagedCertInfo[] }>();
     if (targetSeq !== loadSeq) return;
     certs.value = Array.isArray(res.certs) ? res.certs : [];
   } catch (err) {
@@ -305,11 +314,11 @@ async function quickBindWorkerDns() {
   const zone = selectedZone.value;
   const wk = props.workers.find((w) => w.id === bindWorkerId.value);
   if (!zone) {
-    emit('flash', '请先选择 Cloudflare 域名 (Zone)', true);
+    emit('flash', t('agents.modals.cloudflare.zoneRequired'), true);
     return;
   }
   if (!wk || !wk.publicHost.trim()) {
-    emit('flash', '所选主机缺少公网地址 (publicHost)', true);
+    emit('flash', t('agents.modals.cloudflare.workerHostMissing'), true);
     return;
   }
   const prefix = bindSubdomain.value.trim().replace(/\.+$/, '');
@@ -318,25 +327,19 @@ async function quickBindWorkerDns() {
 
   bindingHost.value = true;
   try {
-    const res = await request<{ success: boolean; error?: string }>(
-      `/api/agent/cloudflare/zones/${encodeURIComponent(zone.id)}/dns`,
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          type: recType,
-          name: fullName,
-          content: wk.publicHost.trim(),
-          ttl: 1,
-          proxied: bindProxied.value,
-        }),
-      },
-    );
+    const res = await saveAgentCloudflareDns<{ success: boolean; error?: string }>(zone.id, null, {
+      type: recType,
+      name: fullName,
+      content: wk.publicHost.trim(),
+      ttl: 1,
+      proxied: bindProxied.value,
+    });
     if (res.success) {
       bindSubdomain.value = '';
-      emit('flash', `已绑定 ${fullName} (${recType}) → ${wk.name}`);
+      emit('flash', t('agents.modals.cloudflare.bindSuccess', { name: fullName, type: recType, worker: wk.name }));
       await loadRecords(zone.id);
     } else {
-      emit('flash', res.error || '绑定 DNS 记录失败', true);
+      emit('flash', res.error || t('agents.modals.cloudflare.bindFailed'), true);
     }
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
@@ -373,7 +376,7 @@ async function saveDnsRecord() {
   const zoneId = selectedZoneId.value;
   if (!zoneId) return;
   if (!recordForm.name.trim() || !recordForm.content.trim()) {
-    emit('flash', '请填写完整的记录名称与目标内容', true);
+    emit('flash', t('agents.modals.cloudflare.recordFieldsRequired'), true);
     return;
   }
   savingRecord.value = true;
@@ -386,20 +389,21 @@ async function saveDnsRecord() {
       ...(recordForm.type !== 'TXT' ? { proxied: recordForm.proxied } : {}),
     };
     const isEdit = Boolean(editingRecordId.value);
-    const url = isEdit
-      ? `/api/agent/cloudflare/zones/${encodeURIComponent(zoneId)}/dns/${encodeURIComponent(editingRecordId.value)}`
-      : `/api/agent/cloudflare/zones/${encodeURIComponent(zoneId)}/dns`;
-    const res = await request<{ success: boolean; error?: string }>(url, {
-      method: isEdit ? 'PUT' : 'POST',
-      body: JSON.stringify(payload),
-    });
+    const res = await saveAgentCloudflareDns<{ success: boolean; error?: string }>(
+      zoneId,
+      isEdit ? editingRecordId.value : null,
+      payload,
+    );
     if (res.success) {
       showRecordForm.value = false;
       editingRecordId.value = '';
-      emit('flash', isEdit ? '已更新 DNS 记录' : '已创建 DNS 记录');
+      emit(
+        'flash',
+        isEdit ? t('agents.modals.cloudflare.recordUpdated') : t('agents.modals.cloudflare.recordCreated'),
+      );
       await loadRecords(zoneId);
     } else {
-      emit('flash', res.error || '保存 DNS 记录失败', true);
+      emit('flash', res.error || t('agents.modals.cloudflare.recordSaveFailed'), true);
     }
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
@@ -413,24 +417,30 @@ async function toggleRecordProxied(rec: CloudflareDnsRecord, nextProxied: boolea
   if (!zoneId || !rec.id || rec.type === 'TXT') return;
   busyRecordId.value = rec.id;
   try {
-    const res = await request<{ success: boolean; record?: CloudflareDnsRecord; error?: string }>(
-      `/api/agent/cloudflare/zones/${encodeURIComponent(zoneId)}/dns/${encodeURIComponent(rec.id)}`,
+    const res = await saveAgentCloudflareDns<{ success: boolean; record?: CloudflareDnsRecord; error?: string }>(
+      zoneId,
+      rec.id,
       {
-        method: 'PUT',
-        body: JSON.stringify({
-          type: rec.type,
-          name: rec.name,
-          content: rec.content,
-          ttl: rec.ttl || 1,
-          proxied: nextProxied,
-        }),
+        type: rec.type,
+        name: rec.name,
+        content: rec.content,
+        ttl: rec.ttl || 1,
+        proxied: nextProxied,
       },
     );
     if (res.success) {
       rec.proxied = res.record?.proxied ?? nextProxied;
-      emit('flash', `已${nextProxied ? '开启' : '关闭'}「${rec.name}」的 Cloudflare 小黄云代理`);
+      emit(
+        'flash',
+        t('agents.modals.cloudflare.proxyToggled', {
+          action: nextProxied
+            ? t('agents.modals.cloudflare.proxyActionEnable')
+            : t('agents.modals.cloudflare.proxyActionDisable'),
+          name: rec.name,
+        }),
+      );
     } else {
-      emit('flash', res.error || '更新代理状态失败', true);
+      emit('flash', res.error || t('agents.modals.cloudflare.proxyToggleFailed'), true);
     }
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
@@ -444,11 +454,8 @@ async function deleteDnsRecord(rec: CloudflareDnsRecord) {
   if (!zoneId || !rec.id) return;
   busyRecordId.value = rec.id;
   try {
-    await request(
-      `/api/agent/cloudflare/zones/${encodeURIComponent(zoneId)}/dns/${encodeURIComponent(rec.id)}`,
-      { method: 'DELETE' },
-    );
-    emit('flash', `已删除 DNS 记录 ${rec.name}`);
+    await deleteAgentCloudflareDns(zoneId, rec.id);
+    emit('flash', t('agents.modals.cloudflare.recordDeleted', { name: rec.name }));
     await loadRecords(zoneId);
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
@@ -460,24 +467,21 @@ async function deleteDnsRecord(rec: CloudflareDnsRecord) {
 async function issueDns01Cert() {
   const domain = issueDomain.value.trim().toLowerCase();
   if (!domain) {
-    emit('flash', '请输入需要签发的域名或泛域名（如 *.example.com）', true);
+    emit('flash', t('agents.modals.cloudflare.certDomainRequired'), true);
     return;
   }
   issuingCert.value = true;
   try {
-    const res = await request<{ success: boolean; cert?: ManagedCertInfo; error?: string }>('/api/agent/certs', {
-      method: 'POST',
-      body: JSON.stringify({
-        domain,
-        email: issueEmail.value.trim() || undefined,
-      }),
+    const res = await issueAgentCert<{ success: boolean; cert?: ManagedCertInfo; error?: string }>({
+      domain,
+      email: issueEmail.value.trim() || undefined,
     });
     if (!res.success) {
-      emit('flash', res.error || 'DNS-01 证书签发失败', true);
+      emit('flash', res.error || t('agents.modals.cloudflare.certIssueFailed'), true);
       return;
     }
     issueDomain.value = '';
-    emit('flash', `DNS-01 证书签发成功：${res.cert?.domain || domain}，可立即分发至主机`);
+    emit('flash', t('agents.modals.cloudflare.certIssueSuccess', { domain: res.cert?.domain || domain }));
     await loadMasterCerts();
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
@@ -509,24 +513,21 @@ function toggleWorkerSelection(workerId: string) {
 
 async function pushCertToWorkers(domain: string, allOnline: boolean) {
   if (!allOnline && selectedPushWorkerIds.value.length === 0) {
-    emit('flash', '请至少选择一台目标主机', true);
+    emit('flash', t('agents.modals.cloudflare.pushWorkerRequired'), true);
     return;
   }
   pushingCertDomain.value = domain;
   try {
-    const res = await request<{ success: boolean; queuedCount?: number; error?: string }>(
-      `/api/agent/certs/${encodeURIComponent(domain)}/push`,
-      {
-        method: 'POST',
-        body: JSON.stringify(allOnline ? { all: true } : { workerIds: selectedPushWorkerIds.value }),
-      },
+    const res = await pushAgentCert<{ success: boolean; queuedCount?: number; error?: string }>(
+      domain,
+      allOnline ? { all: true } : { workerIds: selectedPushWorkerIds.value },
     );
     if (!res.success) {
-      emit('flash', res.error || '分发证书失败', true);
+      emit('flash', res.error || t('agents.modals.cloudflare.certPushFailed'), true);
       return;
     }
     pushTargetDomain.value = '';
-    emit('flash', `已向 ${res.queuedCount ?? 0} 台主机下发证书 ${domain}，将在下次心跳（约 5 秒内）安装并热重载`);
+    emit('flash', t('agents.modals.cloudflare.certPushSuccess', { count: res.queuedCount ?? 0, domain }));
     await loadMasterCerts();
     setTimeout(() => {
       emit('refresh-workers');
@@ -547,9 +548,9 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
           <div class="flex items-center gap-2">
             <Globe class="h-4 w-4 text-fg" />
             <div>
-              <DialogTitle>Cloudflare 域名与 DNS-01 集中证书中心</DialogTitle>
+              <DialogTitle>{{ t('agents.modals.cloudflare.title') }}</DialogTitle>
               <p class="text-xs text-fg-muted mt-0.5">
-                CF API Token 仅保存在 Master Agent 本地，不向边缘主机或前端暴露
+                {{ t('agents.modals.cloudflare.subtitle') }}
               </p>
             </div>
           </div>
@@ -558,7 +559,7 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
             class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] border bg-hover text-fg-muted border-line"
           >
             <Loader2 class="h-3 w-3 animate-spin" />
-            检测凭据中...
+            {{ t('agents.modals.cloudflare.checkingToken') }}
           </span>
           <span
             v-else
@@ -569,7 +570,7 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
                 : 'bg-hover text-fg-muted border-line'
             "
           >
-            {{ hasCfToken ? 'CF 凭据已就绪' : 'CF 凭据未配置' }}
+            {{ hasCfToken ? t('agents.modals.cloudflare.tokenReady') : t('agents.modals.cloudflare.tokenMissing') }}
           </span>
         </div>
       </DialogHeader>
@@ -581,11 +582,11 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
           <TabsList variant="modal">
             <TabsTrigger value="dns" variant="modal">
               <Cloud class="h-3.5 w-3.5" />
-              DNS 管理
+              {{ t('agents.modals.cloudflare.tabDns') }}
             </TabsTrigger>
             <TabsTrigger value="certs" variant="modal">
               <ShieldCheck class="h-3.5 w-3.5" />
-              DNS-01 证书{{ certsLoaded ? ` (${certs.length})` : '' }}
+              {{ t('agents.modals.cloudflare.tabCerts', { countSuffix: certsLoaded ? ` (${certs.length})` : '' }) }}
             </TabsTrigger>
           </TabsList>
         </Tabs>
@@ -596,7 +597,7 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
           class="modal-section-card rounded-md p-8 flex flex-col items-center justify-center gap-2 text-fg-muted"
         >
           <Loader2 class="h-5 w-5 animate-spin" />
-          <span>正在检测 Cloudflare 凭据与证书状态...</span>
+          <span>{{ t('agents.modals.cloudflare.loadingInitial') }}</span>
         </div>
 
         <!-- TAB 1: DNS Management -->
@@ -605,13 +606,13 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
             v-if="!hasCfToken"
             class="modal-section-card rounded-md p-3.5 flex flex-wrap items-center justify-between gap-3"
           >
-            <span class="text-fg-muted">尚未配置 Cloudflare API Token，请先前往「设置 → 服务集成」完成凭据配置。</span>
+            <span class="text-fg-muted">{{ t('agents.modals.cloudflare.missingTokenDnsHint') }}</span>
             <button
               type="button"
               class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
               @click="goToCloudflareSettings"
             >
-              前往设置配置 CF 凭据
+              {{ t('agents.modals.cloudflare.goConfigureToken') }}
             </button>
           </div>
 
@@ -619,7 +620,7 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
             <!-- Zone Selector Toolbar -->
             <div class="flex flex-wrap items-center justify-between gap-2.5">
               <div class="flex items-center gap-2 w-full sm:flex-1 sm:min-w-[220px] sm:max-w-md">
-                <span class="text-fg-muted shrink-0">域名 Zone</span>
+                <span class="text-fg-muted shrink-0">{{ t('agents.modals.cloudflare.zoneLabel') }}</span>
                 <Select
                   :model-value="selectedZoneId || undefined"
                   :disabled="loadingZones || zones.length === 0"
@@ -643,7 +644,7 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
                   @click="loadZones()"
                 >
                   <RefreshCw class="h-3.5 w-3.5" :class="loadingZones || loadingRecords ? 'animate-spin' : ''" />
-                  刷新记录
+                  {{ t('agents.modals.cloudflare.refreshRecords') }}
                 </button>
                 <button
                   type="button"
@@ -652,7 +653,7 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
                   @click="openCreateRecordForm"
                 >
                   <Plus class="h-3.5 w-3.5" />
-                  添加记录
+                  {{ t('agents.modals.cloudflare.addRecord') }}
                 </button>
               </div>
             </div>
@@ -660,8 +661,8 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
             <!-- Quick Bind Host Bar -->
             <div class="modal-section-card rounded-md p-3.5 space-y-2.5">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="font-semibold text-fg">一键绑定主机 DNS 解析</span>
-                <span class="text-[11px] text-fg-muted">自动根据主机公网地址创建 A / AAAA / CNAME 记录</span>
+                <span class="font-semibold text-fg">{{ t('agents.modals.cloudflare.quickBindTitle') }}</span>
+                <span class="text-[11px] text-fg-muted">{{ t('agents.modals.cloudflare.quickBindHint') }}</span>
               </div>
               <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
                 <div class="md:col-span-4">
@@ -683,7 +684,7 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
                   <input
                     v-model="bindSubdomain"
                     type="text"
-                    placeholder="前缀如 us1（留空为根域名 @）"
+                    :placeholder="t('agents.modals.cloudflare.bindSubdomainPlaceholder')"
                     class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
                   />
                   <span v-if="selectedZone" class="text-[11px] font-mono text-fg-muted max-w-[45%] truncate shrink-0">
@@ -693,7 +694,7 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
                 <div class="md:col-span-2">
                   <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
                     <Switch v-model="bindProxied" />
-                    <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">小黄云</span>
+                    <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">{{ t('agents.modals.cloudflare.proxiedLabel') }}</span>
                   </label>
                 </div>
                 <button
@@ -702,7 +703,7 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
                   :disabled="bindingHost || !selectedZoneId || workers.length === 0"
                   @click="quickBindWorkerDns"
                 >
-                  {{ bindingHost ? '绑定中...' : '一键绑定' }}
+                  {{ bindingHost ? t('agents.modals.cloudflare.binding') : t('agents.modals.cloudflare.bindNow') }}
                 </button>
               </div>
             </div>
@@ -710,13 +711,13 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
             <!-- Add / Edit Record Form -->
             <div v-if="showRecordForm" class="modal-section-card rounded-md p-3.5 space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="font-semibold text-fg">{{ editingRecordId ? '编辑 DNS 记录' : '新增 DNS 记录' }}</span>
+                <span class="font-semibold text-fg">{{ editingRecordId ? t('agents.modals.cloudflare.editRecordTitle') : t('agents.modals.cloudflare.createRecordTitle') }}</span>
                 <button
                   type="button"
                   class="inline-flex h-7 px-2.5 items-center justify-center whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
                   @click="showRecordForm = false; editingRecordId = ''"
                 >
-                  取消
+                  {{ t('agents.modals.cloudflare.cancel') }}
                 </button>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
@@ -729,7 +730,7 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem v-for="opt in DNS_TYPE_OPTIONS" :key="opt.value" :value="opt.value">
+                      <SelectItem v-for="opt in dnsTypeOptions" :key="opt.value" :value="opt.value">
                         {{ opt.label }}
                       </SelectItem>
                     </SelectContent>
@@ -738,36 +739,36 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
                 <input
                   v-model="recordForm.name"
                   type="text"
-                  placeholder="记录名称（如 sub.example.com）"
+                  :placeholder="t('agents.modals.cloudflare.recordNamePlaceholder')"
                   class="sm:col-span-4 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
                 />
                 <input
                   v-model="recordForm.content"
                   type="text"
-                  placeholder="记录值（IP / 目标域名 / TXT）"
+                  :placeholder="t('agents.modals.cloudflare.recordContentPlaceholder')"
                   class="sm:col-span-4 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
                 />
                 <input
                   v-model.number="recordForm.ttl"
                   type="number"
                   min="1"
-                  placeholder="TTL (1=自动)"
+                  :placeholder="t('agents.modals.cloudflare.ttlPlaceholder')"
                   class="sm:col-span-2 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
                 />
               </div>
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <label v-if="recordForm.type !== 'TXT'" class="inline-flex items-center gap-2.5 cursor-pointer select-none">
                   <Switch v-model="recordForm.proxied" />
-                  <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">开启 Cloudflare 代理（小黄云）</span>
+                  <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">{{ t('agents.modals.cloudflare.enableProxiedLabel') }}</span>
                 </label>
-                <span v-else class="text-fg-muted">TXT 记录不支持小黄云代理</span>
+                <span v-else class="text-fg-muted">{{ t('agents.modals.cloudflare.txtNoProxyHint') }}</span>
                 <button
                   type="button"
                   class="inline-flex h-8 px-4 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-50"
                   :disabled="savingRecord"
                   @click="saveDnsRecord"
                 >
-                  {{ savingRecord ? '保存中...' : '保存记录' }}
+                  {{ savingRecord ? t('agents.modals.cloudflare.savingRecord') : t('agents.modals.cloudflare.saveRecord') }}
                 </button>
               </div>
             </div>
@@ -776,20 +777,20 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
             <div class="modal-section-card rounded-md overflow-hidden">
               <div class="overflow-x-auto">
                 <div v-if="(loadingZones || loadingRecords) && records.length === 0" class="p-4 text-fg-muted">
-                  正在拉取 Cloudflare DNS 记录...
+                  {{ t('agents.modals.cloudflare.loadingRecords') }}
                 </div>
                 <div v-else-if="records.length === 0" class="p-4 text-fg-muted">
-                  当前域名下暂无 A / AAAA / CNAME / TXT 记录。
+                  {{ t('agents.modals.cloudflare.emptyRecords') }}
                 </div>
                 <table v-else class="w-full text-left border-collapse">
                   <thead>
                     <tr class="border-b border-line bg-inset/50 text-fg-muted">
-                      <th class="py-2 px-3 font-medium">类型</th>
-                      <th class="py-2 px-3 font-medium">名称</th>
-                      <th class="py-2 px-3 font-medium">内容</th>
+                      <th class="py-2 px-3 font-medium">{{ t('agents.modals.cloudflare.colType') }}</th>
+                      <th class="py-2 px-3 font-medium">{{ t('agents.modals.cloudflare.colName') }}</th>
+                      <th class="py-2 px-3 font-medium">{{ t('agents.modals.cloudflare.colContent') }}</th>
                       <th class="py-2 px-3 font-medium">TTL</th>
-                      <th class="py-2 px-3 font-medium">小黄云</th>
-                      <th class="py-2 px-3 font-medium text-right">操作</th>
+                      <th class="py-2 px-3 font-medium">{{ t('agents.modals.cloudflare.colProxied') }}</th>
+                      <th class="py-2 px-3 font-medium text-right">{{ t('agents.modals.cloudflare.colActions') }}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -800,7 +801,7 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
                         </span>
                       </td>
                       <td class="py-2.5 px-3 font-mono text-fg">{{ rec.name }}</td>
-                      <td class="py-2.5 px-3 font-mono text-fg-muted max-w-[220px] truncate" :title="hideIp && (rec.type === 'A' || rec.type === 'AAAA') ? '已隐藏 IP' : rec.content">
+                      <td class="py-2.5 px-3 font-mono text-fg-muted max-w-[220px] truncate" :title="hideIp && (rec.type === 'A' || rec.type === 'AAAA') ? t('agents.modals.cloudflare.maskedIpTitle') : rec.content">
                         {{ formatRecordContent(rec) }}
                       </td>
                       <td class="py-2.5 px-3 font-mono text-fg-muted">
@@ -821,7 +822,7 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
                           class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
                           @click="openEditRecordForm(rec)"
                         >
-                          编辑
+                          {{ t('agents.modals.cloudflare.editAction') }}
                         </button>
                         <button
                           type="button"
@@ -829,7 +830,7 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
                           :disabled="busyRecordId === rec.id"
                           @click="deleteDnsRecord(rec)"
                         >
-                          删除
+                          {{ t('agents.modals.cloudflare.deleteAction') }}
                         </button>
                       </td>
                     </tr>
@@ -844,20 +845,20 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
         <div v-else class="space-y-4">
           <div class="modal-section-card rounded-md p-3.5 space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="font-semibold text-fg">一键签发 ACME DNS-01 证书（支持泛域名）</span>
-              <span class="text-[11px] text-fg-muted">无需开放 80 端口，不受小黄云代理与 NAT 限制</span>
+              <span class="font-semibold text-fg">{{ t('agents.modals.cloudflare.issueCertTitle') }}</span>
+              <span class="text-[11px] text-fg-muted">{{ t('agents.modals.cloudflare.issueCertHint') }}</span>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
               <input
                 v-model="issueDomain"
                 type="text"
-                placeholder="域名或泛域名，如 *.example.com"
+                :placeholder="t('agents.modals.cloudflare.issueDomainPlaceholder')"
                 class="sm:col-span-5 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
               />
               <input
                 v-model="issueEmail"
                 type="email"
-                placeholder="ACME 通知邮箱（可选）"
+                :placeholder="t('agents.modals.cloudflare.issueEmailPlaceholder')"
                 class="sm:col-span-4 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
               />
               <button
@@ -866,24 +867,24 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
                 :disabled="issuingCert || !hasCfToken"
                 @click="issueDns01Cert"
               >
-                {{ issuingCert ? '签发中（约 20s）...' : '一键签发 DNS-01 证书' }}
+                {{ issuingCert ? t('agents.modals.cloudflare.issuingCert') : t('agents.modals.cloudflare.issueCertBtn') }}
               </button>
             </div>
             <div v-if="!hasCfToken" class="callout-warning flex flex-wrap items-center justify-between gap-2">
-              <span>尚未配置 Cloudflare API Token，请先在「设置 → 服务集成」中保存有效凭据，再签发 DNS-01 证书。</span>
+              <span>{{ t('agents.modals.cloudflare.missingTokenCertHint') }}</span>
               <button
                 type="button"
                 class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line-strong bg-surface text-xs font-semibold text-fg hover:bg-hover transition-colors"
                 @click="goToCloudflareSettings"
               >
-                前往设置配置 CF 凭据
+                {{ t('agents.modals.cloudflare.goConfigureToken') }}
               </button>
             </div>
           </div>
 
           <div class="space-y-2">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <h4 class="font-semibold text-fg">Master 托管证书列表（自动每 12h 巡检续期并重新分发）</h4>
+              <h4 class="font-semibold text-fg">{{ t('agents.modals.cloudflare.managedCertsTitle') }}</h4>
               <button
                 type="button"
                 class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
@@ -891,16 +892,16 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
                 @click="loadMasterCerts()"
               >
                 <RefreshCw class="h-3 w-3" :class="loadingCerts ? 'animate-spin' : ''" />
-                刷新
+                {{ t('agents.modals.cloudflare.refreshCerts') }}
               </button>
             </div>
 
             <div v-if="(loadingCerts || !certsLoaded) && certs.length === 0" class="modal-section-card rounded-md p-4 text-fg-muted">
-              正在加载 Master 托管证书列表...
+              {{ t('agents.modals.cloudflare.loadingCerts') }}
             </div>
 
             <div v-else-if="certs.length === 0" class="modal-section-card rounded-md p-4 text-fg-muted">
-              暂无 Master 集中签发的 DNS-01 证书。签发后可一键推送到任意节点（写入 <code class="px-1 py-0.5 rounded bg-hover">./certs/</code> 并热重载）。
+              {{ t('agents.modals.cloudflare.emptyCertsPrefix') }} <code class="px-1 py-0.5 rounded bg-hover">./certs/</code> {{ t('agents.modals.cloudflare.emptyCertsSuffix') }}
             </div>
 
             <div v-else class="space-y-2.5">
@@ -913,7 +914,7 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
                   <div class="flex flex-wrap items-center gap-2">
                     <span class="font-mono font-semibold text-fg">{{ c.domain }}</span>
                     <span class="px-2 py-0.5 rounded-md text-[11px]" :class="getDaysBadgeClass(c.daysLeft)">
-                      剩余 {{ c.daysLeft }} 天
+                      {{ t('agents.modals.cloudflare.daysLeftBadge', { days: c.daysLeft }) }}
                     </span>
                     <span v-if="c.issuer" class="text-[11px] text-fg-muted font-mono">
                       {{ c.issuer }}
@@ -922,7 +923,7 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
                       v-if="c.targetWorkerIds && c.targetWorkerIds.length > 0"
                       class="text-[11px] text-fg-muted"
                     >
-                      · 已绑定 {{ c.targetWorkerIds.map(workerNameById).join(', ') }}
+                      {{ t('agents.modals.cloudflare.boundWorkers', { names: c.targetWorkerIds.map(workerNameById).join(', ') }) }}
                     </span>
                   </div>
                   <button
@@ -931,7 +932,7 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
                     @click="togglePushPanel(c)"
                   >
                     <Send class="h-3 w-3" />
-                    {{ pushTargetDomain === c.domain ? '收起分发' : '分发至主机' }}
+                    {{ pushTargetDomain === c.domain ? t('agents.modals.cloudflare.collapsePush') : t('agents.modals.cloudflare.pushToWorkers') }}
                   </button>
                 </div>
 
@@ -941,14 +942,14 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
                   class="rounded-md modal-inset-surface p-3.5 space-y-2.5"
                 >
                   <div class="flex flex-wrap items-center justify-between gap-2">
-                    <span class="text-fg-muted">选择目标主机（仅分发证书与私钥 PEM，不下发 CF Token）：</span>
+                    <span class="text-fg-muted">{{ t('agents.modals.cloudflare.pushTargetsHint') }}</span>
                     <button
                       type="button"
                       class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-50"
                       :disabled="pushingCertDomain === c.domain || onlineWorkers.length === 0"
                       @click="pushCertToWorkers(c.domain, true)"
                     >
-                      一键分发至全部在线主机 ({{ onlineWorkers.length }})
+                      {{ t('agents.modals.cloudflare.pushAllOnline', { count: onlineWorkers.length }) }}
                     </button>
                   </div>
                   <div class="flex flex-wrap gap-2">
@@ -963,7 +964,7 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
                       />
                       <span class="text-fg">{{ wk.name }}</span>
                       <span class="text-[10px]" :class="wk.online ? 'text-status-success' : 'text-fg-muted'">
-                        ({{ wk.online ? '在线' : '离线' }})
+                        ({{ wk.online ? t('agents.modals.cloudflare.online') : t('agents.modals.cloudflare.offline') }})
                       </span>
                     </label>
                   </div>
@@ -974,7 +975,7 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
                       :disabled="pushingCertDomain === c.domain || selectedPushWorkerIds.length === 0"
                       @click="pushCertToWorkers(c.domain, false)"
                     >
-                      {{ pushingCertDomain === c.domain ? '下发中...' : `推送至所选 (${selectedPushWorkerIds.length})` }}
+                      {{ pushingCertDomain === c.domain ? t('agents.modals.cloudflare.pushing') : t('agents.modals.cloudflare.pushSelected', { count: selectedPushWorkerIds.length }) }}
                     </button>
                   </div>
                 </div>
@@ -986,7 +987,7 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
       </div>
 
       <DialogFooter>
-        <Button type="button" variant="secondary" @click="emit('update:show', false)">关闭</Button>
+        <Button type="button" variant="secondary" @click="emit('update:show', false)">{{ t('agents.modals.cloudflare.close') }}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

@@ -3,11 +3,13 @@ package api
 import (
 	"context"
 	"fmt"
+	"html"
 	"net/http"
 	"strings"
 
 	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/repo"
+	"github.com/wkwbk/MiHub/internal/telegram"
 )
 
 const (
@@ -29,7 +31,7 @@ func DefaultSettings() map[string]any {
 		},
 		"defaultLocale": "zh-CN",
 		"cronSecret":    "",
-		"notifications": defaultNotificationsMap(),
+		"notifications": telegram.DefaultNotificationsMap(),
 		"telegramPushConfig": map[string]any{
 			"enabled":        false,
 			"useSharedBot":   true,
@@ -67,6 +69,8 @@ func DefaultSettings() map[string]any {
 		},
 		"enableAccessLog":          false,
 		"accessLogPersistenceMode": "light",
+		"notifyThresholdDays":      3,
+		"notifyThresholdPercent":   90,
 		"enableTrafficNode":        false,
 		"enablePublicPage":         true,
 		"allowBrowserSubAccess":    true,
@@ -94,7 +98,6 @@ func DefaultSettings() map[string]any {
 			"pageType":    "default",
 			"redirectUrl": "",
 		},
-		"storageType":           "sqlite",
 		"autoUpdateInterval":    0,
 		"profileUpdateInterval": 24,
 		"subFetchMinInterval":   15,
@@ -113,7 +116,6 @@ func DefaultSettings() map[string]any {
 		"customDnsOverride":    "",
 		"dnsMode":              "clean",
 		"regionOverrides":      []any{},
-		"nodeTransformPresets": []any{},
 		"guestbook": map[string]any{
 			"enabled":        false,
 			"allowAnonymous": true,
@@ -189,6 +191,13 @@ func DefaultSettings() map[string]any {
 			"type":                     "html",
 			"content":                  "",
 			"css":                      "",
+			"iframeUrl":                "",
+			"iframeHeight":             "100vh",
+			"iframeFullWidth":          true,
+			"iframeAllowFullscreen":    true,
+			"iframePaddingY":           "0px",
+			"iframeRadius":             "0px",
+			"iframeShadow":             false,
 			"useDefaultLayout":         true,
 			"allowExternalStylesheets": false,
 			"allowScripts":             false,
@@ -204,6 +213,7 @@ func (rt *Router) redactSettings(ctx context.Context, settings map[string]any, s
 	for k, v := range settings {
 		cleaned[k] = v
 	}
+	delete(cleaned, "botToken")
 
 	defShortLink := DefaultSettings()["shortLink"].(map[string]any)
 	rawSL, _ := cleaned["shortLink"].(map[string]any)
@@ -224,8 +234,8 @@ func (rt *Router) redactSettings(ctx context.Context, settings map[string]any, s
 	}
 
 	cleaned["shortLink"] = slOut
-	resolvedNotif := resolveNotificationSettings(settings)
-	cleaned["notifications"] = resolvedNotif.toMap(true)
+	resolvedNotif := telegram.ResolveNotificationSettings(settings)
+	cleaned["notifications"] = resolvedNotif.ToMap(true)
 	hasCronSecret := strings.TrimSpace(strVal(cleaned, "cronSecret")) != ""
 	cleaned["cronSecret"] = ""
 	cleaned["hasCronSecret"] = hasCronSecret
@@ -345,7 +355,6 @@ func (rt *Router) handleSettings(w http.ResponseWriter, r *http.Request) {
 		settingsMain, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
 		if err != nil {
 			fallback := rt.redactSettings(r.Context(), map[string]any{}, "settings")
-			fallback["storageUnavailable"] = true
 			writeJSON(w, http.StatusOK, fallback)
 			return
 		}
@@ -387,16 +396,6 @@ func (rt *Router) handleSettings(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func toBoolFlag(v any) bool {
-	if b, ok := v.(bool); ok {
-		return b
-	}
-	if s, ok := v.(string); ok {
-		return strings.EqualFold(strings.TrimSpace(s), "true")
-	}
-	return false
-}
-
 func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	body, err := readJSONWithLimit(w, r, maxLargeBodyBytes)
 	if err != nil {
@@ -406,10 +405,13 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 
 	if clp, exists := body["customLoginPath"]; exists {
 		s, _ := clp.(string)
-		if repo.IsReservedPathRoot(s) {
-			root := repo.GetPathRootSegment(s)
-			writeFailMessage(w, http.StatusBadRequest, fmt.Sprintf("/%s 是系统保留路径，不可用作自定义登录路径", root))
-			return
+		if strings.TrimSpace(s) != "" {
+			normalizedLoginPath, lpErr := auth.ValidateCustomLoginPath(s)
+			if lpErr != nil {
+				writeFailMessage(w, http.StatusBadRequest, lpErr.Error())
+				return
+			}
+			body["customLoginPath"] = normalizedLoginPath
 		}
 	}
 	if mt, exists := body["myToken"]; exists {
@@ -526,6 +528,32 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 			"list":        toBoolFlag(rawExt["list"]),
 		}
 	}
+	if v, exists := incoming["customPage"]; exists {
+		rawCP, _ := v.(map[string]any)
+		cpType := "html"
+		if rawCP != nil {
+			switch strings.TrimSpace(strVal(rawCP, "type")) {
+			case "iframe-srcdoc", "iframe-url":
+				cpType = strings.TrimSpace(strVal(rawCP, "type"))
+			}
+		}
+		iframeURL := ""
+		if rawCP != nil {
+			iframeURL = strings.TrimSpace(strVal(rawCP, "iframeUrl"))
+		}
+		if cpType == "iframe-url" && iframeURL != "" && !repo.IsValidHTTPURL(iframeURL) {
+			writeFailMessage(w, http.StatusBadRequest, "自定义页面 iframe URL 格式无效")
+			return
+		}
+		cpOut := DefaultSettings()["customPage"].(map[string]any)
+		for k, val := range rawCP {
+			cpOut[k] = val
+		}
+		cpOut["enabled"] = rawCP != nil && toBoolFlag(rawCP["enabled"])
+		cpOut["type"] = cpType
+		cpOut["iframeUrl"] = iframeURL
+		incoming["customPage"] = cpOut
+	}
 	if v, exists := incoming["portalCustomPage"]; exists {
 		rawPP, _ := v.(map[string]any)
 		useDefault := true
@@ -544,7 +572,7 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	preferencesOnly := r.Header.Get("X-MiHub-Save-Scope") == "preferences"
-	oldNotif := resolveNotificationSettings(oldSettings)
+	oldNotif := telegram.ResolveNotificationSettings(oldSettings)
 	shouldSyncAgentNotify := false
 
 	if rawNotif, hasIncomingNotif := incoming["notifications"].(map[string]any); hasIncomingNotif && rawNotif != nil {
@@ -552,7 +580,7 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		if rawTG, ok := rawNotif["telegram"].(map[string]any); ok && rawTG != nil {
 			nextNotif.Telegram.Enabled = parseBoolOrDefault(rawTG, "enabled", nextNotif.Telegram.Enabled)
 			if rawTG["chatId"] != nil {
-				nextNotif.Telegram.ChatID = anyIDToString(rawTG["chatId"])
+				nextNotif.Telegram.ChatID = telegram.AnyIDToString(rawTG["chatId"])
 			}
 			if toBoolFlag(rawTG["clearBotToken"]) {
 				nextNotif.Telegram.BotToken = ""
@@ -586,7 +614,7 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		if rawAA, ok := rawNotif["agentAlerts"].(map[string]any); ok && rawAA != nil {
 			nextNotif.AgentAlerts.Enabled = parseBoolOrDefault(rawAA, "enabled", nextNotif.AgentAlerts.Enabled)
 			if rawAA["telegramChatIdOverride"] != nil {
-				nextNotif.AgentAlerts.TelegramChatIDOverride = anyIDToString(rawAA["telegramChatIdOverride"])
+				nextNotif.AgentAlerts.TelegramChatIDOverride = telegram.AnyIDToString(rawAA["telegramChatIdOverride"])
 			}
 			if rawEv, ok := rawAA["events"].(map[string]any); ok && rawEv != nil {
 				nextNotif.AgentAlerts.Events.WorkerOffline = parseBoolOrDefault(rawEv, "workerOffline", nextNotif.AgentAlerts.Events.WorkerOffline)
@@ -596,7 +624,7 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 				nextNotif.AgentAlerts.Events.MaxIPAlert = parseBoolOrDefault(rawEv, "maxIpAlert", nextNotif.AgentAlerts.Events.MaxIPAlert)
 			}
 		}
-		incoming["notifications"] = nextNotif.toMap(false)
+		incoming["notifications"] = nextNotif.ToMap(false)
 		shouldSyncAgentNotify = true
 	}
 	if _, exists := incoming["cronSecret"]; exists {
@@ -612,9 +640,11 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		oldExtAPI, _ := oldSettings["externalApi"].(map[string]any)
 		oldByID := make(map[string]string)
 		oldByName := make(map[string]string)
+		var oldTokensList []map[string]any
 		if oldTokens, ok := oldExtAPI["tokens"].([]any); ok {
 			for _, item := range oldTokens {
 				if om, ok := item.(map[string]any); ok && om != nil {
+					oldTokensList = append(oldTokensList, om)
 					if tok := strings.TrimSpace(strVal(om, "token")); tok != "" {
 						if id := strings.TrimSpace(strVal(om, "id")); id != "" {
 							oldByID[id] = tok
@@ -628,19 +658,35 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		}
 		if rawTokens, ok := extClean["tokens"].([]any); ok {
 			merged := make([]any, 0, len(rawTokens))
-			for _, item := range rawTokens {
+			for idx, item := range rawTokens {
 				tm, ok := item.(map[string]any)
 				if !ok || tm == nil {
 					continue
 				}
 				tClean := cloneMap(tm)
+				clearTok := toBoolFlag(tClean["clearToken"])
 				delete(tClean, "hasToken")
 				delete(tClean, "tokenPreview")
-				if strings.TrimSpace(strVal(tClean, "token")) == "" {
+				delete(tClean, "clearToken")
+				if strings.TrimSpace(strVal(tClean, "id")) == "" {
+					if len(oldTokensList) == 1 && len(rawTokens) == 1 {
+						if oldID := strings.TrimSpace(strVal(oldTokensList[0], "id")); oldID != "" {
+							tClean["id"] = oldID
+						}
+					}
+					if strings.TrimSpace(strVal(tClean, "id")) == "" {
+						tClean["id"] = "tok_" + randomHex(6)
+					}
+				}
+				if clearTok {
+					tClean["token"] = ""
+				} else if strings.TrimSpace(strVal(tClean, "token")) == "" {
 					if id := strings.TrimSpace(strVal(tClean, "id")); id != "" && oldByID[id] != "" {
 						tClean["token"] = oldByID[id]
 					} else if name := strings.TrimSpace(strVal(tClean, "name")); name != "" && oldByName[name] != "" {
 						tClean["token"] = oldByName[name]
+					} else if len(oldTokensList) == 1 && len(rawTokens) == 1 && idx == 0 {
+						tClean["token"] = strings.TrimSpace(strVal(oldTokensList[0], "token"))
 					}
 				}
 				merged = append(merged, tClean)
@@ -679,8 +725,12 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	}
 	if rawWD, ok := incoming["webdavBackup"].(map[string]any); ok && rawWD != nil {
 		wdClean := cloneMap(rawWD)
+		clearWDPass := toBoolFlag(wdClean["clearPassword"])
 		delete(wdClean, "hasPassword")
-		if strings.TrimSpace(strVal(wdClean, "password")) == "" && oldSettings["webdavBackup"] != nil {
+		delete(wdClean, "clearPassword")
+		if clearWDPass {
+			wdClean["password"] = ""
+		} else if strings.TrimSpace(strVal(wdClean, "password")) == "" && oldSettings["webdavBackup"] != nil {
 			if oldWD, ok := oldSettings["webdavBackup"].(map[string]any); ok {
 				wdClean["password"] = strVal(oldWD, "password")
 			}
@@ -689,8 +739,12 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	}
 	if rawR2, ok := incoming["r2Backup"].(map[string]any); ok && rawR2 != nil {
 		r2Clean := cloneMap(rawR2)
+		clearR2Secret := toBoolFlag(r2Clean["clearSecretAccessKey"])
 		delete(r2Clean, "hasSecretAccessKey")
-		if strings.TrimSpace(strVal(r2Clean, "secretAccessKey")) == "" && oldSettings["r2Backup"] != nil {
+		delete(r2Clean, "clearSecretAccessKey")
+		if clearR2Secret {
+			r2Clean["secretAccessKey"] = ""
+		} else if strings.TrimSpace(strVal(r2Clean, "secretAccessKey")) == "" && oldSettings["r2Backup"] != nil {
 			if oldR2, ok := oldSettings["r2Backup"].(map[string]any); ok {
 				r2Clean["secretAccessKey"] = strVal(oldR2, "secretAccessKey")
 			}
@@ -700,13 +754,15 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	if rawSL, ok := incoming["shortLink"].(map[string]any); ok && rawSL != nil {
 		slClean := cloneMap(DefaultSettings()["shortLink"].(map[string]any))
 		for k, v := range rawSL {
-			if k != "hasToken" {
+			if k != "hasToken" && k != "clearApiToken" {
 				slClean[k] = v
 			}
 		}
 		oldSL, _ := oldSettings["shortLink"].(map[string]any)
 		tok := strings.TrimSpace(strVal(slClean, "apiToken"))
-		if tok == "" {
+		if toBoolFlag(rawSL["clearApiToken"]) {
+			tok = ""
+		} else if tok == "" {
 			tok = strings.TrimSpace(strVal(oldSL, "apiToken"))
 		}
 		slClean["apiUrl"] = strings.TrimSpace(strVal(slClean, "apiUrl"))
@@ -717,7 +773,9 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		oldTS, _ := oldSettings["turnstile"].(map[string]any)
 		siteKey := strings.TrimSpace(strVal(rawTS, "siteKey"))
 		secretKey := strings.TrimSpace(strVal(rawTS, "secretKey"))
-		if secretKey == "" {
+		if toBoolFlag(rawTS["clearSecretKey"]) {
+			secretKey = ""
+		} else if secretKey == "" {
 			secretKey = strings.TrimSpace(strVal(oldTS, "secretKey"))
 		}
 		var envTurnstile auth.TurnstileEnv
@@ -762,14 +820,14 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 
 	if !preferencesOnly {
 		if shouldSyncAgentNotify && rt.master != nil {
-			syncedNotif := resolveNotificationSettings(finalSettings)
-			if err := rt.master.SyncNotifyConfig(syncedNotif.toAgentNotifyConfig()); err != nil {
+			syncedNotif := telegram.ResolveNotificationSettings(finalSettings)
+			if err := rt.master.SyncNotifyConfig(syncedNotif.ToAgentNotifyConfig()); err != nil {
 				rt.writeInternalFailMessage(w, "settings.save.sync_agent_notify", err, "同步 Agent 告警配置失败")
 				return
 			}
 		}
 		invalidateNodeCaches(r.Context(), rt.cache, rt.data)
-		rt.notifySettingsUpdatedAsync(r, oldSettings, finalSettings)
+		rt.notifySettingsUpdatedAsync(finalSettings)
 	}
 
 	resp := map[string]any{
@@ -811,7 +869,7 @@ func (rt *Router) handleSettingsReset(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if rt.master != nil {
-		_ = rt.master.SyncNotifyConfig(DefaultNotificationSettings().toAgentNotifyConfig())
+		_ = rt.master.SyncNotifyConfig(telegram.DefaultNotificationSettings().ToAgentNotifyConfig())
 	}
 
 	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
@@ -883,9 +941,13 @@ func (rt *Router) RotateSubscriptionToken(ctx context.Context, baseOrigin string
 	if base == "" {
 		base = strings.TrimRight(rt.publicURL, "/")
 	}
-	subURL := "/" + newToken
+	if base != "" && !strings.Contains(base, "://") {
+		base = "https://" + base
+	}
+	subPath := normalizeSubPathSegment(settingsMain["profileToken"], "sub")
+	subURL := "/" + subPath + "/" + newToken
 	if base != "" {
-		subURL = base + "/" + newToken
+		subURL = base + "/" + subPath + "/" + newToken
 	}
 
 	var remoteSubs, remoteNodes, manualNodes int
@@ -909,8 +971,18 @@ func (rt *Router) RotateSubscriptionToken(ctx context.Context, baseOrigin string
 		}
 	}
 
-	htmlMsg := fmt.Sprintf("<b>🔑 MiHub 订阅 Token 已轮换</b>\n来源: <code>%s</code>\n新订阅地址: <code>%s</code>", source, subURL)
-	plainMsg := fmt.Sprintf("来源: %s\n新订阅地址: %s", source, subURL)
+	clashURL := subURL + "?target=clash"
+	singboxURL := subURL + "?target=singbox"
+	htmlMsg := fmt.Sprintf(
+		"<b>🔑 MiHub 订阅 Token 已轮换</b>\n来源: <code>%s</code>\n新 Token: <code>%s</code>\n通用订阅: <code>%s</code>\nClash: <code>%s</code>\nSing-box: <code>%s</code>\n资源统计: 远程订阅 %d (%d 节点) / 手动节点 %d",
+		html.EscapeString(source), html.EscapeString(newToken), html.EscapeString(subURL),
+		html.EscapeString(clashURL), html.EscapeString(singboxURL),
+		remoteSubs, remoteNodes, manualNodes,
+	)
+	plainMsg := fmt.Sprintf(
+		"来源: %s\n新 Token: %s\n新订阅地址: %s\nClash: %s\nSing-box: %s\n资源统计: 远程订阅 %d (%d 节点) / 手动节点 %d",
+		source, newToken, subURL, clashURL, singboxURL, remoteSubs, remoteNodes, manualNodes,
+	)
 	notified := rt.DispatchPanelNotification(ctx, settingsMain, "token_rotate", "MiHub 订阅 Token 已轮换", htmlMsg, plainMsg)
 
 	return map[string]any{
@@ -933,7 +1005,7 @@ func (rt *Router) RotateSubscriptionToken(ctx context.Context, baseOrigin string
 	}, http.StatusOK
 }
 
-func (rt *Router) notifySettingsUpdatedAsync(_ *http.Request, _ map[string]any, finalSettings map[string]any) {
+func (rt *Router) notifySettingsUpdatedAsync(finalSettings map[string]any) {
 	go func() {
 		_ = rt.DispatchPanelNotification(
 			context.Background(),

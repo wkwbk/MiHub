@@ -1,4 +1,4 @@
-package api
+package telegram
 
 import (
 	"context"
@@ -25,7 +25,7 @@ func tgInlineKeyboard(rows [][]tgInlineButton) map[string]any {
 	}
 }
 
-func (rt *Router) sendTelegramHTMLWithMarkup(ctx context.Context, botToken, chatID, htmlText string, markup map[string]any) tgAPIResult {
+func (s *Service) sendTelegramHTMLWithMarkup(ctx context.Context, botToken, chatID, htmlText string, markup map[string]any) tgAPIResult {
 	payload := map[string]any{
 		"chat_id":                  chatID,
 		"text":                     htmlText,
@@ -35,12 +35,12 @@ func (rt *Router) sendTelegramHTMLWithMarkup(ctx context.Context, botToken, chat
 	if markup != nil {
 		payload["reply_markup"] = markup
 	}
-	return callTelegramBotAPI(ctx, rt.telegramHTTPClient(10*time.Second), rt.telegramBaseURL(), botToken, "sendMessage", payload)
+	return callTelegramBotAPI(ctx, s.telegramHTTPClient(10*time.Second), s.telegramBaseURL(), botToken, "sendMessage", payload)
 }
 
-func (rt *Router) editTelegramHTMLWithMarkup(ctx context.Context, botToken, chatID string, messageID int64, htmlText string, markup map[string]any) tgAPIResult {
+func (s *Service) editTelegramHTMLWithMarkup(ctx context.Context, botToken, chatID string, messageID int64, htmlText string, markup map[string]any) tgAPIResult {
 	if messageID <= 0 {
-		return rt.sendTelegramHTMLWithMarkup(ctx, botToken, chatID, htmlText, markup)
+		return s.sendTelegramHTMLWithMarkup(ctx, botToken, chatID, htmlText, markup)
 	}
 	payload := map[string]any{
 		"chat_id":                  chatID,
@@ -52,14 +52,14 @@ func (rt *Router) editTelegramHTMLWithMarkup(ctx context.Context, botToken, chat
 	if markup != nil {
 		payload["reply_markup"] = markup
 	}
-	res := callTelegramBotAPI(ctx, rt.telegramHTTPClient(10*time.Second), rt.telegramBaseURL(), botToken, "editMessageText", payload)
+	res := callTelegramBotAPI(ctx, s.telegramHTTPClient(10*time.Second), s.telegramBaseURL(), botToken, "editMessageText", payload)
 	if !res.Ok && !strings.Contains(strings.ToLower(res.Description), "message is not modified") {
-		return rt.sendTelegramHTMLWithMarkup(ctx, botToken, chatID, htmlText, markup)
+		return s.sendTelegramHTMLWithMarkup(ctx, botToken, chatID, htmlText, markup)
 	}
 	return res
 }
 
-func (rt *Router) answerTelegramCallback(ctx context.Context, botToken, cbID, text string, showAlert bool) {
+func (s *Service) answerTelegramCallback(ctx context.Context, botToken, cbID, text string, showAlert bool) {
 	if cbID == "" || botToken == "" {
 		return
 	}
@@ -72,17 +72,17 @@ func (rt *Router) answerTelegramCallback(ctx context.Context, botToken, cbID, te
 	if showAlert {
 		payload["show_alert"] = true
 	}
-	_ = callTelegramBotAPI(ctx, rt.telegramHTTPClient(8*time.Second), rt.telegramBaseURL(), botToken, "answerCallbackQuery", payload)
+	_ = callTelegramBotAPI(ctx, s.telegramHTTPClient(8*time.Second), s.telegramBaseURL(), botToken, "answerCallbackQuery", payload)
 }
 
-func tgSendOrEdit(rt *Router, ctx context.Context, botToken, chatID string, messageID int64, htmlText string, markup map[string]any) {
+func tgSendOrEdit(s *Service, ctx context.Context, botToken, chatID string, messageID int64, htmlText string, markup map[string]any) {
 	if botToken == "" || chatID == "" {
 		return
 	}
 	if messageID > 0 {
-		_ = rt.editTelegramHTMLWithMarkup(ctx, botToken, chatID, messageID, htmlText, markup)
+		_ = s.editTelegramHTMLWithMarkup(ctx, botToken, chatID, messageID, htmlText, markup)
 	} else {
-		_ = rt.sendTelegramHTMLWithMarkup(ctx, botToken, chatID, htmlText, markup)
+		_ = s.sendTelegramHTMLWithMarkup(ctx, botToken, chatID, htmlText, markup)
 	}
 }
 
@@ -255,11 +255,11 @@ func tgMenuKeyboard() map[string]any {
 	})
 }
 
-func (rt *Router) tgRenderMenu(ctx context.Context, botToken, chatID string, messageID int64) {
-	tgSendOrEdit(rt, ctx, botToken, chatID, messageID, "📱 <b>快捷菜单</b>", tgMenuKeyboard())
+func (s *Service) tgRenderMenu(ctx context.Context, botToken, chatID string, messageID int64) {
+	tgSendOrEdit(s, ctx, botToken, chatID, messageID, "📱 <b>快捷菜单</b>", tgMenuKeyboard())
 }
 
-func (rt *Router) tgRenderStart(ctx context.Context, botToken, chatID string) {
+func (s *Service) tgRenderStart(ctx context.Context, botToken, chatID string) {
 	msg := "👋 <b>欢迎使用 MiHub Telegram Bot！</b>\n\n" +
 		"通过这个 Bot，你可以：\n" +
 		"• 📤 直接发送节点链接或机场订阅链接快速导入\n" +
@@ -269,10 +269,10 @@ func (rt *Router) tgRenderStart(ctx context.Context, botToken, chatID string) {
 	kb := tgInlineKeyboard([][]tgInlineButton{
 		{{Text: "📱 打开快捷菜单", CallbackData: "cmd_menu"}},
 	})
-	_ = rt.sendTelegramHTMLWithMarkup(ctx, botToken, chatID, msg, kb)
+	_ = s.sendTelegramHTMLWithMarkup(ctx, botToken, chatID, msg, kb)
 }
 
-func (rt *Router) tgRenderHelp(ctx context.Context, botToken, chatID string, messageID int64) {
+func (s *Service) tgRenderHelp(ctx context.Context, botToken, chatID string, messageID int64) {
 	msg := "📖 <b>MiHub Bot 命令帮助</b>\n\n" +
 		"<b>📤 快速导入</b>\n" +
 		"直接发送节点 URI 或 http(s):// 订阅链接（支持批量）\n\n" +
@@ -303,10 +303,10 @@ func (rt *Router) tgRenderHelp(ctx context.Context, botToken, chatID string, mes
 	kb := tgInlineKeyboard([][]tgInlineButton{
 		{{Text: "📱 打开快捷菜单", CallbackData: "cmd_menu"}},
 	})
-	tgSendOrEdit(rt, ctx, botToken, chatID, messageID, msg, kb)
+	tgSendOrEdit(s, ctx, botToken, chatID, messageID, msg, kb)
 }
 
-func (rt *Router) tgRenderListTypeSelector(ctx context.Context, botToken, chatID string, messageID int64) {
+func (s *Service) tgRenderListTypeSelector(ctx context.Context, botToken, chatID string, messageID int64) {
 	msg := "📋 <b>请选择列表类型</b>\n\n" +
 		"🚀 节点列表：手动添加的代理节点\n" +
 		"📡 机场列表：HTTP/HTTPS 机场订阅源\n\n" +
@@ -318,12 +318,12 @@ func (rt *Router) tgRenderListTypeSelector(ctx context.Context, botToken, chatID
 		},
 		{{Text: "🔙 返回菜单", CallbackData: "cmd_menu"}},
 	})
-	tgSendOrEdit(rt, ctx, botToken, chatID, messageID, msg, kb)
+	tgSendOrEdit(s, ctx, botToken, chatID, messageID, msg, kb)
 }
 
-func (rt *Router) tgRenderStats(ctx context.Context, botToken, chatID string, messageID int64) {
-	resources, _ := rt.data.ListResources(ctx)
-	profiles, _ := rt.data.ListProfiles(ctx)
+func (s *Service) tgRenderStats(ctx context.Context, botToken, chatID string, messageID int64) {
+	resources, _ := s.data.ListResources(ctx)
+	profiles, _ := s.data.ListProfiles(ctx)
 
 	subCnt, nodeCnt, enabledCnt := 0, 0, 0
 	protoCounts := map[string]int{}
@@ -379,11 +379,11 @@ func (rt *Router) tgRenderStats(ctx context.Context, botToken, chatID string, me
 		},
 		{{Text: "🔙 返回菜单", CallbackData: "cmd_menu"}},
 	})
-	tgSendOrEdit(rt, ctx, botToken, chatID, messageID, b.String(), kb)
+	tgSendOrEdit(s, ctx, botToken, chatID, messageID, b.String(), kb)
 }
 
-func (rt *Router) tgRenderTagSelect(ctx context.Context, botToken, chatID string, messageID int64, itemType string) {
-	all, _ := rt.data.ListResources(ctx)
+func (s *Service) tgRenderTagSelect(ctx context.Context, botToken, chatID string, messageID int64, itemType string) {
+	all, _ := s.data.ListResources(ctx)
 	items := tgFilterByType(all, itemType)
 
 	tagCounts := map[string]int{}
@@ -448,12 +448,12 @@ func (rt *Router) tgRenderTagSelect(ctx context.Context, botToken, chatID string
 	rows = append(rows, tail)
 	rows = append(rows, []tgInlineButton{{Text: "🔙 返回菜单", CallbackData: "cmd_menu"}})
 
-	tgSendOrEdit(rt, ctx, botToken, chatID, messageID, text, tgInlineKeyboard(rows))
+	tgSendOrEdit(s, ctx, botToken, chatID, messageID, text, tgInlineKeyboard(rows))
 }
 
-func (rt *Router) tgRenderList(ctx context.Context, botToken, chatID, userID string, messageID int64, itemType string, page int, tagFilter string, tgCfg map[string]any) {
-	all, _ := rt.data.ListResources(ctx)
-	profiles, _ := rt.data.ListProfiles(ctx)
+func (s *Service) tgRenderList(ctx context.Context, botToken, chatID, userID string, messageID int64, itemType string, page int, tagFilter string, tgCfg map[string]any) {
+	all, _ := s.data.ListResources(ctx)
+	profiles, _ := s.data.ListProfiles(ctx)
 
 	baseItems := tgFilterByType(all, itemType)
 	// Keep original index within baseItems so item action callbacks match reliably.
@@ -495,7 +495,7 @@ func (rt *Router) tgRenderList(ctx context.Context, botToken, chatID, userID str
 		kb := tgInlineKeyboard([][]tgInlineButton{
 			{{Text: "🔙 返回菜单", CallbackData: "cmd_menu"}},
 		})
-		tgSendOrEdit(rt, ctx, botToken, chatID, messageID, emptyMsg, kb)
+		tgSendOrEdit(s, ctx, botToken, chatID, messageID, emptyMsg, kb)
 		return
 	}
 
@@ -588,25 +588,25 @@ func (rt *Router) tgRenderList(ctx context.Context, botToken, chatID, userID str
 		{Text: "🏠 菜单", CallbackData: "cmd_menu"},
 	}
 
-	tgSendOrEdit(rt, ctx, botToken, chatID, messageID, b.String(), tgInlineKeyboard([][]tgInlineButton{
+	tgSendOrEdit(s, ctx, botToken, chatID, messageID, b.String(), tgInlineKeyboard([][]tgInlineButton{
 		itemBtns,
 		navBtns,
 		backRow,
 	}))
 }
 
-func (rt *Router) tgRenderItemActions(ctx context.Context, botToken, chatID, userID string, messageID int64, itemType string, idx int, tgCfg map[string]any) {
-	all, _ := rt.data.ListResources(ctx)
+func (s *Service) tgRenderItemActions(ctx context.Context, botToken, chatID, userID string, messageID int64, itemType string, idx int, tgCfg map[string]any) {
+	all, _ := s.data.ListResources(ctx)
 	items := tgFilterByType(all, itemType)
 	if idx < 0 || idx >= len(items) {
-		tgSendOrEdit(rt, ctx, botToken, chatID, messageID, "⚠️ 对象不存在或已被删除", tgInlineKeyboard([][]tgInlineButton{
+		tgSendOrEdit(s, ctx, botToken, chatID, messageID, "⚠️ 对象不存在或已被删除", tgInlineKeyboard([][]tgInlineButton{
 			{{Text: "🏠 返回菜单", CallbackData: "cmd_menu"}},
 		}))
 		return
 	}
 
 	it := items[idx]
-	profiles, _ := rt.data.ListProfiles(ctx)
+	profiles, _ := s.data.ListProfiles(ctx)
 	boundProfile := tgFindProfileByID(profiles, tgGetBoundProfileID(tgCfg, userID))
 	boundField := "manualNodes"
 	typeLabel := "节点"
@@ -668,11 +668,11 @@ func (rt *Router) tgRenderItemActions(ctx context.Context, botToken, chatID, use
 		{Text: "🏠 菜单", CallbackData: "cmd_menu"},
 	})
 
-	tgSendOrEdit(rt, ctx, botToken, chatID, messageID, b.String(), tgInlineKeyboard(rows))
+	tgSendOrEdit(s, ctx, botToken, chatID, messageID, b.String(), tgInlineKeyboard(rows))
 }
 
-func (rt *Router) tgRenderTagManage(ctx context.Context, botToken, chatID string, messageID int64, itemType string) {
-	all, _ := rt.data.ListResources(ctx)
+func (s *Service) tgRenderTagManage(ctx context.Context, botToken, chatID string, messageID int64, itemType string) {
+	all, _ := s.data.ListResources(ctx)
 	items := tgFilterByType(all, itemType)
 
 	tagCounts := map[string]int{}
@@ -730,11 +730,11 @@ func (rt *Router) tgRenderTagManage(ctx context.Context, botToken, chatID string
 	rows = append(rows, []tgInlineButton{switchBtn})
 	rows = append(rows, []tgInlineButton{{Text: "🔙 返回菜单", CallbackData: "cmd_menu"}})
 
-	tgSendOrEdit(rt, ctx, botToken, chatID, messageID, text, tgInlineKeyboard(rows))
+	tgSendOrEdit(s, ctx, botToken, chatID, messageID, text, tgInlineKeyboard(rows))
 }
 
-func (rt *Router) tgRenderTagActions(ctx context.Context, botToken, chatID string, messageID int64, itemType, tagName string) {
-	all, _ := rt.data.ListResources(ctx)
+func (s *Service) tgRenderTagActions(ctx context.Context, botToken, chatID string, messageID int64, itemType, tagName string) {
+	all, _ := s.data.ListResources(ctx)
 	items := tgFilterByType(all, itemType)
 	count := 0
 	for _, it := range items {
@@ -755,11 +755,11 @@ func (rt *Router) tgRenderTagActions(ctx context.Context, botToken, chatID strin
 		},
 		{{Text: "🔙 返回", CallbackData: fmt.Sprintf("tmls_%s", itemType)}},
 	})
-	tgSendOrEdit(rt, ctx, botToken, chatID, messageID, text, kb)
+	tgSendOrEdit(s, ctx, botToken, chatID, messageID, text, kb)
 }
 
-func (rt *Router) tgApplyTagOperation(ctx context.Context, itemType, tagName, op, newName string) int {
-	all, _ := rt.data.ListResources(ctx)
+func (s *Service) tgApplyTagOperation(ctx context.Context, itemType, tagName, op, newName string) int {
+	all, _ := s.data.ListResources(ctx)
 	items := tgFilterByType(all, itemType)
 
 	if op == "delete" {
@@ -774,17 +774,15 @@ func (rt *Router) tgApplyTagOperation(ctx context.Context, itemType, tagName, op
 		if len(ids) == 0 {
 			return 0
 		}
-		if err := rt.data.DeleteResourcesByIDs(ctx, ids); err != nil {
+		if err := s.data.DeleteResourcesByIDs(ctx, ids); err != nil {
 			return 0
 		}
 		if itemType == "sub" {
-			_, _ = rt.data.PruneSubscriptionRefsFromProfiles(ctx, ids)
+			_, _ = s.data.PruneSubscriptionRefsFromProfiles(ctx, ids)
 		} else {
-			_, _ = rt.data.PruneManualNodeRefsFromProfiles(ctx, ids)
+			_, _ = s.data.PruneManualNodeRefsFromProfiles(ctx, ids)
 		}
-		if rt.cache != nil {
-			_, _ = rt.cache.DeleteNodeCaches(ctx, nil)
-		}
+		invalidateNodeCaches(ctx, s.cache, s.data)
 		return len(ids)
 	}
 
@@ -818,21 +816,19 @@ func (rt *Router) tgApplyTagOperation(ctx context.Context, itemType, tagName, op
 	if len(changed) == 0 {
 		return 0
 	}
-	if err := rt.data.PutManyResources(ctx, changed); err != nil {
+	if err := s.data.PutManyResources(ctx, changed); err != nil {
 		return 0
 	}
-	if rt.cache != nil {
-		_, _ = rt.cache.DeleteNodeCaches(ctx, nil)
-	}
+	invalidateNodeCaches(ctx, s.cache, s.data)
 	return len(changed)
 }
 
-func (rt *Router) tgRenderBindPanel(ctx context.Context, botToken, chatID, userID string, messageID int64, tgCfg map[string]any) {
-	profiles, _ := rt.data.ListProfiles(ctx)
+func (s *Service) tgRenderBindPanel(ctx context.Context, botToken, chatID, userID string, messageID int64, tgCfg map[string]any) {
+	profiles, _ := s.data.ListProfiles(ctx)
 	boundID := tgGetBoundProfileID(tgCfg, userID)
 
 	if len(profiles) == 0 {
-		tgSendOrEdit(rt, ctx, botToken, chatID, messageID, "🔗 <b>绑定订阅组</b>\n\n暂无订阅组，请先在 Web 面板创建订阅组。", tgInlineKeyboard([][]tgInlineButton{
+		tgSendOrEdit(s, ctx, botToken, chatID, messageID, "🔗 <b>绑定订阅组</b>\n\n暂无订阅组，请先在 Web 面板创建订阅组。", tgInlineKeyboard([][]tgInlineButton{
 			{{Text: "🔙 返回菜单", CallbackData: "cmd_menu"}},
 		}))
 		return
@@ -868,18 +864,18 @@ func (rt *Router) tgRenderBindPanel(ctx context.Context, botToken, chatID, userI
 	}
 	rows = append(rows, []tgInlineButton{{Text: "🔙 返回菜单", CallbackData: "cmd_menu"}})
 
-	tgSendOrEdit(rt, ctx, botToken, chatID, messageID, b.String(), tgInlineKeyboard(rows))
+	tgSendOrEdit(s, ctx, botToken, chatID, messageID, b.String(), tgInlineKeyboard(rows))
 }
 
-func (rt *Router) tgRenderSubLinks(r *http.Request, botToken, chatID string, messageID int64, settingsMain map[string]any) {
+func (s *Service) tgRenderSubLinks(r *http.Request, botToken, chatID string, messageID int64, settingsMain map[string]any) {
 	ctx := r.Context()
-	origin := strings.TrimRight(resolveEffectiveOrigin(r, rt.publicURL), "/")
+	origin := strings.TrimRight(resolvePublicOrRequestOrigin(r, s.publicURL), "/")
 	tok := trimmedStr(settingsMain, "myToken")
 	subPath := trimmedStr(settingsMain, "profileToken")
 	if subPath == "" {
 		subPath = "sub"
 	}
-	profiles, _ := rt.data.ListProfiles(ctx)
+	profiles, _ := s.data.ListProfiles(ctx)
 
 	var b strings.Builder
 	b.WriteString("🔗 <b>订阅链接</b>\n\n")
@@ -903,11 +899,11 @@ func (rt *Router) tgRenderSubLinks(r *http.Request, botToken, chatID string, mes
 	kb := tgInlineKeyboard([][]tgInlineButton{
 		{{Text: "🔙 返回菜单", CallbackData: "cmd_menu"}},
 	})
-	tgSendOrEdit(rt, ctx, botToken, chatID, messageID, b.String(), kb)
+	tgSendOrEdit(s, ctx, botToken, chatID, messageID, b.String(), kb)
 }
 
-func (rt *Router) tgSetAllEnabled(ctx context.Context, enabled bool) int {
-	all, _ := rt.data.ListResources(ctx)
+func (s *Service) tgSetAllEnabled(ctx context.Context, enabled bool) int {
+	all, _ := s.data.ListResources(ctx)
 	var changed []map[string]any
 	for _, it := range all {
 		if tgItemEnabled(it) != enabled {
@@ -918,17 +914,15 @@ func (rt *Router) tgSetAllEnabled(ctx context.Context, enabled bool) int {
 	if len(changed) == 0 {
 		return 0
 	}
-	if err := rt.data.PutManyResources(ctx, changed); err != nil {
+	if err := s.data.PutManyResources(ctx, changed); err != nil {
 		return 0
 	}
-	if rt.cache != nil {
-		_, _ = rt.cache.DeleteNodeCaches(ctx, nil)
-	}
+	invalidateNodeCaches(ctx, s.cache, s.data)
 	return len(changed)
 }
 
-func (rt *Router) tgDeleteAllResources(ctx context.Context) int {
-	all, _ := rt.data.ListResources(ctx)
+func (s *Service) tgDeleteAllResources(ctx context.Context) int {
+	all, _ := s.data.ListResources(ctx)
 	var subIDs, nodeIDs, allIDs []string
 	for _, it := range all {
 		id := strVal(it, "id")
@@ -945,22 +939,20 @@ func (rt *Router) tgDeleteAllResources(ctx context.Context) int {
 	if len(allIDs) == 0 {
 		return 0
 	}
-	if err := rt.data.DeleteResourcesByIDs(ctx, allIDs); err != nil {
+	if err := s.data.DeleteResourcesByIDs(ctx, allIDs); err != nil {
 		return 0
 	}
 	if len(subIDs) > 0 {
-		_, _ = rt.data.PruneSubscriptionRefsFromProfiles(ctx, subIDs)
+		_, _ = s.data.PruneSubscriptionRefsFromProfiles(ctx, subIDs)
 	}
 	if len(nodeIDs) > 0 {
-		_, _ = rt.data.PruneManualNodeRefsFromProfiles(ctx, nodeIDs)
+		_, _ = s.data.PruneManualNodeRefsFromProfiles(ctx, nodeIDs)
 	}
-	if rt.cache != nil {
-		_, _ = rt.cache.DeleteNodeCaches(ctx, nil)
-	}
+	invalidateNodeCaches(ctx, s.cache, s.data)
 	return len(allIDs)
 }
 
-func (rt *Router) tgAutoLinkToBoundProfile(ctx context.Context, userID string, tgCfg map[string]any, field string, newIDs []string) {
+func (s *Service) tgAutoLinkToBoundProfile(ctx context.Context, userID string, tgCfg map[string]any, field string, newIDs []string) {
 	if len(newIDs) == 0 {
 		return
 	}
@@ -968,7 +960,7 @@ func (rt *Router) tgAutoLinkToBoundProfile(ctx context.Context, userID string, t
 	if boundID == "" {
 		return
 	}
-	profiles, _ := rt.data.ListProfiles(ctx)
+	profiles, _ := s.data.ListProfiles(ctx)
 	profile := tgFindProfileByID(profiles, boundID)
 	if profile == nil {
 		return
@@ -990,7 +982,7 @@ func (rt *Router) tgAutoLinkToBoundProfile(ctx context.Context, userID string, t
 		return
 	}
 	profile[field] = existing
-	_ = rt.data.PutProfile(ctx, profile)
+	_ = s.data.PutProfile(ctx, profile)
 }
 
 func parsePositiveIndex(s string) (int, error) {
@@ -1009,51 +1001,51 @@ func tgParseTypeAndTail(rest string) (string, string) {
 	return rest[:sep], rest[sep+1:]
 }
 
-func (rt *Router) handleTelegramCallbackQuery(r *http.Request, cbID, chatID, userID string, messageID int64, data, botToken string, settingsMain, tgCfg map[string]any) {
+func (s *Service) handleTelegramCallbackQuery(r *http.Request, cbID, chatID, userID string, messageID int64, data, botToken string, settingsMain, tgCfg map[string]any) {
 	ctx := r.Context()
 
 	if data == "noop" {
-		rt.answerTelegramCallback(ctx, botToken, cbID, "", false)
+		s.answerTelegramCallback(ctx, botToken, cbID, "", false)
 		return
 	}
 
 	// Tag management panels
 	if strings.HasPrefix(data, "tmls_") {
 		itemType := strings.TrimPrefix(data, "tmls_")
-		rt.answerTelegramCallback(ctx, botToken, cbID, "", false)
-		rt.tgRenderTagManage(ctx, botToken, chatID, messageID, itemType)
+		s.answerTelegramCallback(ctx, botToken, cbID, "", false)
+		s.tgRenderTagManage(ctx, botToken, chatID, messageID, itemType)
 		return
 	}
 	if strings.HasPrefix(data, "tmgr_") {
 		itemType, raw := tgParseTypeAndTail(strings.TrimPrefix(data, "tmgr_"))
-		rt.answerTelegramCallback(ctx, botToken, cbID, "", false)
-		rt.tgRenderTagActions(ctx, botToken, chatID, messageID, itemType, tgDecodeCallbackArg(raw))
+		s.answerTelegramCallback(ctx, botToken, cbID, "", false)
+		s.tgRenderTagActions(ctx, botToken, chatID, messageID, itemType, tgDecodeCallbackArg(raw))
 		return
 	}
 	if strings.HasPrefix(data, "tmrn_") {
 		itemType, raw := tgParseTypeAndTail(strings.TrimPrefix(data, "tmrn_"))
 		tagName := tgDecodeCallbackArg(raw)
-		rt.answerTelegramCallback(ctx, botToken, cbID, "", false)
+		s.answerTelegramCallback(ctx, botToken, cbID, "", false)
 		msg := fmt.Sprintf("✏️ <b>重命名标签</b>\n\n当前名称：<code>%s</code>\n\n请发送命令完成重命名：\n<code>/trename %s 新名称</code>",
 			html.EscapeString(tagName), html.EscapeString(tagName))
 		kb := tgInlineKeyboard([][]tgInlineButton{
 			{{Text: "🔙 返回", CallbackData: fmt.Sprintf("tmgr_%s_%s", itemType, tgEncodeCallbackArg(tagName, 40))}},
 		})
-		tgSendOrEdit(rt, ctx, botToken, chatID, messageID, msg, kb)
+		tgSendOrEdit(s, ctx, botToken, chatID, messageID, msg, kb)
 		return
 	}
 	if strings.HasPrefix(data, "tmcl_") {
 		itemType, raw := tgParseTypeAndTail(strings.TrimPrefix(data, "tmcl_"))
-		n := rt.tgApplyTagOperation(ctx, itemType, tgDecodeCallbackArg(raw), "clear", "")
-		rt.answerTelegramCallback(ctx, botToken, cbID, fmt.Sprintf("已移除 %d 项的标签", n), false)
-		rt.tgRenderTagManage(ctx, botToken, chatID, messageID, itemType)
+		n := s.tgApplyTagOperation(ctx, itemType, tgDecodeCallbackArg(raw), "clear", "")
+		s.answerTelegramCallback(ctx, botToken, cbID, fmt.Sprintf("已移除 %d 项的标签", n), false)
+		s.tgRenderTagManage(ctx, botToken, chatID, messageID, itemType)
 		return
 	}
 	if strings.HasPrefix(data, "tmrm_") {
 		itemType, raw := tgParseTypeAndTail(strings.TrimPrefix(data, "tmrm_"))
-		n := rt.tgApplyTagOperation(ctx, itemType, tgDecodeCallbackArg(raw), "delete", "")
-		rt.answerTelegramCallback(ctx, botToken, cbID, fmt.Sprintf("已删除 %d 项关联条目", n), false)
-		rt.tgRenderTagManage(ctx, botToken, chatID, messageID, itemType)
+		n := s.tgApplyTagOperation(ctx, itemType, tgDecodeCallbackArg(raw), "delete", "")
+		s.answerTelegramCallback(ctx, botToken, cbID, fmt.Sprintf("已删除 %d 项关联条目", n), false)
+		s.tgRenderTagManage(ctx, botToken, chatID, messageID, itemType)
 		return
 	}
 
@@ -1064,8 +1056,8 @@ func (rt *Router) handleTelegramCallbackQuery(r *http.Request, cbID, chatID, use
 		if raw != "__all__" && raw != "__none__" {
 			tagFilter = tgDecodeCallbackArg(raw)
 		}
-		rt.answerTelegramCallback(ctx, botToken, cbID, "", false)
-		rt.tgRenderList(ctx, botToken, chatID, userID, messageID, itemType, 0, tagFilter, tgCfg)
+		s.answerTelegramCallback(ctx, botToken, cbID, "", false)
+		s.tgRenderList(ctx, botToken, chatID, userID, messageID, itemType, 0, tagFilter, tgCfg)
 		return
 	}
 
@@ -1073,8 +1065,8 @@ func (rt *Router) handleTelegramCallbackQuery(r *http.Request, cbID, chatID, use
 	if strings.HasPrefix(data, "list_page_") {
 		itemType, pageStr := tgParseTypeAndTail(strings.TrimPrefix(data, "list_page_"))
 		page, _ := strconv.Atoi(pageStr)
-		rt.answerTelegramCallback(ctx, botToken, cbID, "", false)
-		rt.tgRenderList(ctx, botToken, chatID, userID, messageID, itemType, page, "", tgCfg)
+		s.answerTelegramCallback(ctx, botToken, cbID, "", false)
+		s.tgRenderList(ctx, botToken, chatID, userID, messageID, itemType, page, "", tgCfg)
 		return
 	}
 
@@ -1083,11 +1075,11 @@ func (rt *Router) handleTelegramCallbackQuery(r *http.Request, cbID, chatID, use
 		itemType, idxStr := tgParseTypeAndTail(strings.TrimPrefix(data, "node_action_"))
 		idx, err := strconv.Atoi(idxStr)
 		if err != nil {
-			rt.answerTelegramCallback(ctx, botToken, cbID, "参数无效", true)
+			s.answerTelegramCallback(ctx, botToken, cbID, "参数无效", true)
 			return
 		}
-		rt.answerTelegramCallback(ctx, botToken, cbID, "", false)
-		rt.tgRenderItemActions(ctx, botToken, chatID, userID, messageID, itemType, idx, tgCfg)
+		s.answerTelegramCallback(ctx, botToken, cbID, "", false)
+		s.tgRenderItemActions(ctx, botToken, chatID, userID, messageID, itemType, idx, tgCfg)
 		return
 	}
 
@@ -1095,25 +1087,23 @@ func (rt *Router) handleTelegramCallbackQuery(r *http.Request, cbID, chatID, use
 	if strings.HasPrefix(data, "toggle_") {
 		itemType, idxStr := tgParseTypeAndTail(strings.TrimPrefix(data, "toggle_"))
 		idx, err := strconv.Atoi(idxStr)
-		all, _ := rt.data.ListResources(ctx)
+		all, _ := s.data.ListResources(ctx)
 		items := tgFilterByType(all, itemType)
 		if err != nil || idx < 0 || idx >= len(items) {
-			rt.answerTelegramCallback(ctx, botToken, cbID, "对象不存在", true)
+			s.answerTelegramCallback(ctx, botToken, cbID, "对象不存在", true)
 			return
 		}
 		it := items[idx]
 		nextEnabled := !tgItemEnabled(it)
 		it["enabled"] = nextEnabled
-		_ = rt.data.PutResource(ctx, it)
-		if rt.cache != nil {
-			_, _ = rt.cache.DeleteNodeCaches(ctx, nil)
-		}
+		_ = s.data.PutResource(ctx, it)
+		invalidateNodeCaches(ctx, s.cache, s.data)
 		toast := "已启用"
 		if !nextEnabled {
 			toast = "已禁用"
 		}
-		rt.answerTelegramCallback(ctx, botToken, cbID, toast, false)
-		rt.tgRenderItemActions(ctx, botToken, chatID, userID, messageID, itemType, idx, tgCfg)
+		s.answerTelegramCallback(ctx, botToken, cbID, toast, false)
+		s.tgRenderItemActions(ctx, botToken, chatID, userID, messageID, itemType, idx, tgCfg)
 		return
 	}
 
@@ -1121,18 +1111,18 @@ func (rt *Router) handleTelegramCallbackQuery(r *http.Request, cbID, chatID, use
 	if strings.HasPrefix(data, "copy_") {
 		itemType, idxStr := tgParseTypeAndTail(strings.TrimPrefix(data, "copy_"))
 		idx, err := strconv.Atoi(idxStr)
-		all, _ := rt.data.ListResources(ctx)
+		all, _ := s.data.ListResources(ctx)
 		items := tgFilterByType(all, itemType)
 		if err != nil || idx < 0 || idx >= len(items) {
-			rt.answerTelegramCallback(ctx, botToken, cbID, "对象不存在", true)
+			s.answerTelegramCallback(ctx, botToken, cbID, "对象不存在", true)
 			return
 		}
-		rt.answerTelegramCallback(ctx, botToken, cbID, "已发送", false)
+		s.answerTelegramCallback(ctx, botToken, cbID, "已发送", false)
 		label := "节点链接"
 		if itemType == "sub" {
 			label = "订阅链接"
 		}
-		_ = rt.sendTelegramHTML(ctx, botToken, chatID, fmt.Sprintf("📋 <b>%s</b>\n\n<code>%s</code>", label, html.EscapeString(strVal(items[idx], "url"))))
+		_ = s.sendTelegramHTML(ctx, botToken, chatID, fmt.Sprintf("📋 <b>%s</b>\n\n<code>%s</code>", label, html.EscapeString(strVal(items[idx], "url"))))
 		return
 	}
 
@@ -1145,12 +1135,12 @@ func (rt *Router) handleTelegramCallbackQuery(r *http.Request, cbID, chatID, use
 		}
 		itemType, idxStr := tgParseTypeAndTail(strings.TrimPrefix(data, prefix))
 		idx, err := strconv.Atoi(idxStr)
-		all, _ := rt.data.ListResources(ctx)
+		all, _ := s.data.ListResources(ctx)
 		items := tgFilterByType(all, itemType)
-		profiles, _ := rt.data.ListProfiles(ctx)
+		profiles, _ := s.data.ListProfiles(ctx)
 		profile := tgFindProfileByID(profiles, tgGetBoundProfileID(tgCfg, userID))
 		if err != nil || idx < 0 || idx >= len(items) || profile == nil {
-			rt.answerTelegramCallback(ctx, botToken, cbID, "操作失败", true)
+			s.answerTelegramCallback(ctx, botToken, cbID, "操作失败", true)
 			return
 		}
 		field := "manualNodes"
@@ -1167,17 +1157,17 @@ func (rt *Router) handleTelegramCallbackQuery(r *http.Request, cbID, chatID, use
 				}
 			}
 			profile[field] = next
-			_ = rt.data.PutProfile(ctx, profile)
-			rt.answerTelegramCallback(ctx, botToken, cbID, "已从 "+strVal(profile, "name")+" 移除", false)
+			_ = s.data.PutProfile(ctx, profile)
+			s.answerTelegramCallback(ctx, botToken, cbID, "已从 "+strVal(profile, "name")+" 移除", false)
 		} else {
 			if !tgProfileContainsID(profile, field, itemID) {
 				cur = append(cur, itemID)
 				profile[field] = cur
-				_ = rt.data.PutProfile(ctx, profile)
+				_ = s.data.PutProfile(ctx, profile)
 			}
-			rt.answerTelegramCallback(ctx, botToken, cbID, "已添加到 "+strVal(profile, "name"), false)
+			s.answerTelegramCallback(ctx, botToken, cbID, "已添加到 "+strVal(profile, "name"), false)
 		}
-		rt.tgRenderItemActions(ctx, botToken, chatID, userID, messageID, itemType, idx, tgCfg)
+		s.tgRenderItemActions(ctx, botToken, chatID, userID, messageID, itemType, idx, tgCfg)
 		return
 	}
 
@@ -1185,11 +1175,11 @@ func (rt *Router) handleTelegramCallbackQuery(r *http.Request, cbID, chatID, use
 	if strings.HasPrefix(data, "prompt_rename_") {
 		itemType, idxStr := tgParseTypeAndTail(strings.TrimPrefix(data, "prompt_rename_"))
 		idx, _ := strconv.Atoi(idxStr)
-		rt.answerTelegramCallback(ctx, botToken, cbID, "请发送重命名命令", false)
+		s.answerTelegramCallback(ctx, botToken, cbID, "请发送重命名命令", false)
 		if itemType == "sub" {
-			_ = rt.sendTelegramHTML(ctx, botToken, chatID, fmt.Sprintf("✏️ 请回复以下格式重命名订阅：\n<code>/rename sub %d 新名称</code>", idx+1))
+			_ = s.sendTelegramHTML(ctx, botToken, chatID, fmt.Sprintf("✏️ 请回复以下格式重命名订阅：\n<code>/rename sub %d 新名称</code>", idx+1))
 		} else {
-			_ = rt.sendTelegramHTML(ctx, botToken, chatID, fmt.Sprintf("✏️ 请回复以下格式重命名节点：\n<code>/rename %d 新名称</code>", idx+1))
+			_ = s.sendTelegramHTML(ctx, botToken, chatID, fmt.Sprintf("✏️ 请回复以下格式重命名节点：\n<code>/rename %d 新名称</code>", idx+1))
 		}
 		return
 	}
@@ -1198,62 +1188,60 @@ func (rt *Router) handleTelegramCallbackQuery(r *http.Request, cbID, chatID, use
 	if strings.HasPrefix(data, "confirm_delete_") && data != "confirm_delete_all" {
 		itemType, idxStr := tgParseTypeAndTail(strings.TrimPrefix(data, "confirm_delete_"))
 		idx, _ := strconv.Atoi(idxStr)
-		rt.answerTelegramCallback(ctx, botToken, cbID, "", false)
+		s.answerTelegramCallback(ctx, botToken, cbID, "", false)
 		kb := tgInlineKeyboard([][]tgInlineButton{
 			{
 				{Text: "⚠️ 确认删除", CallbackData: fmt.Sprintf("do_delete_%s_%d", itemType, idx)},
 				{Text: "❌ 取消", CallbackData: fmt.Sprintf("node_action_%s_%d", itemType, idx)},
 			},
 		})
-		tgSendOrEdit(rt, ctx, botToken, chatID, messageID, "⚠️ <b>确认删除此对象吗？</b>\n此操作无法撤销。", kb)
+		tgSendOrEdit(s, ctx, botToken, chatID, messageID, "⚠️ <b>确认删除此对象吗？</b>\n此操作无法撤销。", kb)
 		return
 	}
 	if strings.HasPrefix(data, "do_delete_") && data != "do_delete_all" {
 		itemType, idxStr := tgParseTypeAndTail(strings.TrimPrefix(data, "do_delete_"))
 		idx, err := strconv.Atoi(idxStr)
-		all, _ := rt.data.ListResources(ctx)
+		all, _ := s.data.ListResources(ctx)
 		items := tgFilterByType(all, itemType)
 		if err != nil || idx < 0 || idx >= len(items) {
-			rt.answerTelegramCallback(ctx, botToken, cbID, "对象不存在", true)
+			s.answerTelegramCallback(ctx, botToken, cbID, "对象不存在", true)
 			return
 		}
 		itemID := strVal(items[idx], "id")
-		_ = rt.data.DeleteResourcesByIDs(ctx, []string{itemID})
+		_ = s.data.DeleteResourcesByIDs(ctx, []string{itemID})
 		if itemType == "sub" {
-			_, _ = rt.data.PruneSubscriptionRefsFromProfiles(ctx, []string{itemID})
+			_, _ = s.data.PruneSubscriptionRefsFromProfiles(ctx, []string{itemID})
 		} else {
-			_, _ = rt.data.PruneManualNodeRefsFromProfiles(ctx, []string{itemID})
+			_, _ = s.data.PruneManualNodeRefsFromProfiles(ctx, []string{itemID})
 		}
-		if rt.cache != nil {
-			_, _ = rt.cache.DeleteNodeCaches(ctx, nil)
-		}
-		rt.answerTelegramCallback(ctx, botToken, cbID, "已删除", false)
-		rt.tgRenderList(ctx, botToken, chatID, userID, messageID, itemType, 0, "", tgCfg)
+		invalidateNodeCaches(ctx, s.cache, s.data)
+		s.answerTelegramCallback(ctx, botToken, cbID, "已删除", false)
+		s.tgRenderList(ctx, botToken, chatID, userID, messageID, itemType, 0, "", tgCfg)
 		return
 	}
 
 	// Bind / unbind profile
 	if strings.HasPrefix(data, "bind_profile_") {
 		pid := strings.TrimPrefix(data, "bind_profile_")
-		profiles, _ := rt.data.ListProfiles(ctx)
+		profiles, _ := s.data.ListProfiles(ctx)
 		profile := tgFindProfileByID(profiles, pid)
 		if profile == nil {
-			rt.answerTelegramCallback(ctx, botToken, cbID, "订阅组不存在", true)
+			s.answerTelegramCallback(ctx, botToken, cbID, "订阅组不存在", true)
 			return
 		}
 		tgSetBoundProfileID(settingsMain, tgCfg, userID, pid)
-		_ = rt.settings.PutJSON(ctx, repo.SettingsKeyMain, settingsMain)
-		rt.answerTelegramCallback(ctx, botToken, cbID, "已绑定: "+strVal(profile, "name"), false)
-		tgSendOrEdit(rt, ctx, botToken, chatID, messageID,
+		_ = s.settings.PutJSON(ctx, repo.SettingsKeyMain, settingsMain)
+		s.answerTelegramCallback(ctx, botToken, cbID, "已绑定: "+strVal(profile, "name"), false)
+		tgSendOrEdit(s, ctx, botToken, chatID, messageID,
 			fmt.Sprintf("✅ <b>绑定成功</b>\n\n已绑定到: <b>%s</b>", html.EscapeString(strVal(profile, "name"))),
 			tgInlineKeyboard([][]tgInlineButton{{{Text: "🔙 返回菜单", CallbackData: "cmd_menu"}}}))
 		return
 	}
 	if data == "unbind_profile" {
 		tgSetBoundProfileID(settingsMain, tgCfg, userID, "")
-		_ = rt.settings.PutJSON(ctx, repo.SettingsKeyMain, settingsMain)
-		rt.answerTelegramCallback(ctx, botToken, cbID, "已解除绑定", false)
-		tgSendOrEdit(rt, ctx, botToken, chatID, messageID, "✅ 已解除绑定",
+		_ = s.settings.PutJSON(ctx, repo.SettingsKeyMain, settingsMain)
+		s.answerTelegramCallback(ctx, botToken, cbID, "已解除绑定", false)
+		tgSendOrEdit(s, ctx, botToken, chatID, messageID, "✅ 已解除绑定",
 			tgInlineKeyboard([][]tgInlineButton{{{Text: "🔙 返回菜单", CallbackData: "cmd_menu"}}}))
 		return
 	}
@@ -1261,68 +1249,78 @@ func (rt *Router) handleTelegramCallbackQuery(r *http.Request, cbID, chatID, use
 	// Static menu buttons
 	switch data {
 	case "cmd_menu":
-		rt.answerTelegramCallback(ctx, botToken, cbID, "", false)
-		rt.tgRenderMenu(ctx, botToken, chatID, messageID)
+		s.answerTelegramCallback(ctx, botToken, cbID, "", false)
+		s.tgRenderMenu(ctx, botToken, chatID, messageID)
 	case "cmd_list_node":
-		rt.answerTelegramCallback(ctx, botToken, cbID, "", false)
-		rt.tgRenderTagSelect(ctx, botToken, chatID, messageID, "node")
+		s.answerTelegramCallback(ctx, botToken, cbID, "", false)
+		s.tgRenderTagSelect(ctx, botToken, chatID, messageID, "node")
 	case "cmd_list_sub":
-		rt.answerTelegramCallback(ctx, botToken, cbID, "", false)
-		rt.tgRenderTagSelect(ctx, botToken, chatID, messageID, "sub")
+		s.answerTelegramCallback(ctx, botToken, cbID, "", false)
+		s.tgRenderTagSelect(ctx, botToken, chatID, messageID, "sub")
 	case "cmd_stats":
-		rt.answerTelegramCallback(ctx, botToken, cbID, "", false)
-		rt.tgRenderStats(ctx, botToken, chatID, messageID)
+		s.answerTelegramCallback(ctx, botToken, cbID, "", false)
+		s.tgRenderStats(ctx, botToken, chatID, messageID)
 	case "cmd_bind":
-		rt.answerTelegramCallback(ctx, botToken, cbID, "", false)
-		rt.tgRenderBindPanel(ctx, botToken, chatID, userID, messageID, tgCfg)
+		s.answerTelegramCallback(ctx, botToken, cbID, "", false)
+		s.tgRenderBindPanel(ctx, botToken, chatID, userID, messageID, tgCfg)
 	case "cmd_sub":
-		rt.answerTelegramCallback(ctx, botToken, cbID, "", false)
-		rt.tgRenderSubLinks(r, botToken, chatID, messageID, settingsMain)
+		s.answerTelegramCallback(ctx, botToken, cbID, "", false)
+		s.tgRenderSubLinks(r, botToken, chatID, messageID, settingsMain)
 	case "cmd_refresh":
-		rt.answerTelegramCallback(ctx, botToken, cbID, "正在刷新订阅...", false)
-		rt.dispatchTelegramText(r, chatID, userID, "/refresh", botToken, settingsMain, tgCfg)
+		s.answerTelegramCallback(ctx, botToken, cbID, "正在刷新订阅...", false)
+		s.dispatchTelegramText(r, chatID, userID, "/refresh", botToken, settingsMain, tgCfg)
 	case "cmd_backup":
-		rt.answerTelegramCallback(ctx, botToken, cbID, "正在执行备份...", false)
-		rt.dispatchTelegramText(r, chatID, userID, "/backup", botToken, settingsMain, tgCfg)
+		s.answerTelegramCallback(ctx, botToken, cbID, "正在执行备份...", false)
+		s.dispatchTelegramText(r, chatID, userID, "/backup", botToken, settingsMain, tgCfg)
 	case "cmd_help":
-		rt.answerTelegramCallback(ctx, botToken, cbID, "", false)
-		rt.tgRenderHelp(ctx, botToken, chatID, messageID)
+		s.answerTelegramCallback(ctx, botToken, cbID, "", false)
+		s.tgRenderHelp(ctx, botToken, chatID, messageID)
+	case "cmd_dup_clean":
+		if !isTelegramAdminCommandAllowed(userID, chatID, settingsMain, tgCfg) {
+			s.answerTelegramCallback(ctx, botToken, cbID, "仅管理员可执行清理", true)
+			return
+		}
+		n := s.tgCleanDuplicates(ctx)
+		s.answerTelegramCallback(ctx, botToken, cbID, fmt.Sprintf("已清理 %d 个重复节点", n), false)
+		tgSendOrEdit(s, ctx, botToken, chatID, messageID,
+			fmt.Sprintf("🧹 已清理 <b>%d</b> 个重复手动节点", n),
+			tgInlineKeyboard([][]tgInlineButton{{{Text: "◀️ 返回菜单", CallbackData: "menu_page:0"}}}))
 	case "prompt_search":
-		rt.answerTelegramCallback(ctx, botToken, cbID, "", false)
-		_ = rt.sendTelegramHTML(ctx, botToken, chatID, "🔍 <b>搜索节点或订阅</b>\n\n请发送：<code>/search 关键词</code>\n例：<code>/search 香港</code>")
+		s.answerTelegramCallback(ctx, botToken, cbID, "", false)
+		_ = s.sendTelegramHTML(ctx, botToken, chatID, "🔍 <b>搜索节点或订阅</b>\n\n请发送：<code>/search 关键词</code>\n例：<code>/search 香港</code>")
 	case "cmd_enable_all":
-		n := rt.tgSetAllEnabled(ctx, true)
-		rt.answerTelegramCallback(ctx, botToken, cbID, fmt.Sprintf("已启用 %d 项", n), false)
-		tgSendOrEdit(rt, ctx, botToken, chatID, messageID,
+		n := s.tgSetAllEnabled(ctx, true)
+		s.answerTelegramCallback(ctx, botToken, cbID, fmt.Sprintf("已启用 %d 项", n), false)
+		tgSendOrEdit(s, ctx, botToken, chatID, messageID,
 			fmt.Sprintf("✅ 已全部启用（本次变更 <b>%d</b> 项）", n),
 			tgInlineKeyboard([][]tgInlineButton{{{Text: "🔙 返回菜单", CallbackData: "cmd_menu"}}}))
 	case "cmd_disable_all":
-		n := rt.tgSetAllEnabled(ctx, false)
-		rt.answerTelegramCallback(ctx, botToken, cbID, fmt.Sprintf("已禁用 %d 项", n), false)
-		tgSendOrEdit(rt, ctx, botToken, chatID, messageID,
+		n := s.tgSetAllEnabled(ctx, false)
+		s.answerTelegramCallback(ctx, botToken, cbID, fmt.Sprintf("已禁用 %d 项", n), false)
+		tgSendOrEdit(s, ctx, botToken, chatID, messageID,
 			fmt.Sprintf("⛔ 已全部禁用（本次变更 <b>%d</b> 项）", n),
 			tgInlineKeyboard([][]tgInlineButton{{{Text: "🔙 返回菜单", CallbackData: "cmd_menu"}}}))
 	case "confirm_delete_all":
-		rt.answerTelegramCallback(ctx, botToken, cbID, "", false)
+		s.answerTelegramCallback(ctx, botToken, cbID, "", false)
 		kb := tgInlineKeyboard([][]tgInlineButton{
 			{
 				{Text: "⚠️ 确认清空全部", CallbackData: "do_delete_all"},
 				{Text: "❌ 取消", CallbackData: "cmd_menu"},
 			},
 		})
-		tgSendOrEdit(rt, ctx, botToken, chatID, messageID, "⚠️ <b>确认清空全部节点和订阅？</b>\n此操作无法撤销。", kb)
+		tgSendOrEdit(s, ctx, botToken, chatID, messageID, "⚠️ <b>确认清空全部节点和订阅？</b>\n此操作无法撤销。", kb)
 	case "do_delete_all":
-		n := rt.tgDeleteAllResources(ctx)
-		rt.answerTelegramCallback(ctx, botToken, cbID, fmt.Sprintf("已清空 %d 项", n), false)
-		tgSendOrEdit(rt, ctx, botToken, chatID, messageID,
+		n := s.tgDeleteAllResources(ctx)
+		s.answerTelegramCallback(ctx, botToken, cbID, fmt.Sprintf("已清空 %d 项", n), false)
+		tgSendOrEdit(s, ctx, botToken, chatID, messageID,
 			fmt.Sprintf("🗑️ 已清空全部资源（共删除 <b>%d</b> 项）", n),
 			tgInlineKeyboard([][]tgInlineButton{{{Text: "🔙 返回菜单", CallbackData: "cmd_menu"}}}))
 	case "cancel_action":
-		rt.answerTelegramCallback(ctx, botToken, cbID, "已取消", false)
-		rt.tgRenderMenu(ctx, botToken, chatID, messageID)
+		s.answerTelegramCallback(ctx, botToken, cbID, "已取消", false)
+		s.tgRenderMenu(ctx, botToken, chatID, messageID)
 	default:
 		// Fallback: treat legacy callback_data as slash command
-		rt.answerTelegramCallback(ctx, botToken, cbID, "", false)
-		rt.dispatchTelegramText(r, chatID, userID, "/"+strings.TrimPrefix(data, "/"), botToken, settingsMain, tgCfg)
+		s.answerTelegramCallback(ctx, botToken, cbID, "", false)
+		s.dispatchTelegramText(r, chatID, userID, "/"+strings.TrimPrefix(data, "/"), botToken, settingsMain, tgCfg)
 	}
 }

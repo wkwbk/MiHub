@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/dlclark/regexp2"
 )
@@ -53,7 +54,7 @@ func IsSafeUserRegexPattern(pattern string, maxLength int) bool {
 	if maxLength <= 0 {
 		maxLength = 256
 	}
-	if pattern == "" || len(pattern) > maxLength {
+	if pattern == "" || utf8.RuneCountInString(pattern) > maxLength {
 		return false
 	}
 	type groupState struct {

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
 import { Loader2 } from '@lucide/vue';
-import { request } from '@/lib/http.js';
+import { useI18n } from '@/i18n/index.js';
+import { fetchAgentXrayUuid, saveAgentUser } from '@/lib/agent-api.js';
 import {
   Dialog,
   DialogContent,
@@ -40,6 +41,7 @@ const emit = defineEmits<{
   flash: [message: string, isError?: boolean];
 }>();
 
+const { t } = useI18n();
 const NO_FLOW_VALUE = '__none__';
 
 const activeTab = ref<'basic' | 'inbounds'>('basic');
@@ -63,12 +65,12 @@ const form = reactive({
   inboundIds: [] as string[],
 });
 
-const SCOPE_OPTIONS: Array<{ id: UserInboundScope; label: string }> = [
-  { id: 'manual', label: '手动勾选入站' },
-  { id: 'all', label: '全网全部入站' },
-  { id: 'workers', label: '按主机自动授权' },
-  { id: 'protocols', label: '按协议自动授权' },
-];
+const scopeOptions = computed<Array<{ id: UserInboundScope; label: string }>>(() => [
+  { id: 'manual', label: t('agents.modals.userEditor.scopeManual') },
+  { id: 'all', label: t('agents.modals.userEditor.scopeAll') },
+  { id: 'workers', label: t('agents.modals.userEditor.scopeWorkers') },
+  { id: 'protocols', label: t('agents.modals.userEditor.scopeProtocols') },
+]);
 
 const assignableInbounds = computed(() =>
   props.inbounds.filter((ib) => !ib.tag?.startsWith('relay-in-')),
@@ -166,7 +168,7 @@ watch(
 
 async function generateCredential(field: 'uuid' | 'password') {
   try {
-    const res = await request<{ success: boolean; uuid: string }>('/api/agent/xray/uuid');
+    const res = await fetchAgentXrayUuid<{ success: boolean; uuid: string }>();
     if (res.success && res.uuid) {
       form[field] = res.uuid;
     }
@@ -225,7 +227,7 @@ function clearAllInbounds() {
 
 async function submitUser() {
   if (!form.email.trim()) {
-    emit('flash', '请填写用户 Email / 标识名称', true);
+    emit('flash', t('agents.modals.userEditor.emailRequired'), true);
     activeTab.value = 'basic';
     return;
   }
@@ -250,22 +252,25 @@ async function submitUser() {
     };
 
     const editId = props.editingUser?.id;
-    const url = editId ? `/api/agent/users/${encodeURIComponent(editId)}` : '/api/agent/users';
-    const method = editId ? 'PUT' : 'POST';
-
-    const res = await request<{
+    const res = await saveAgentUser<{
       success: boolean;
       user?: UserSpec;
       syncedCount?: number;
       error?: string;
-    }>(url, { method, body: JSON.stringify(payload) });
+    }>(editId, payload);
 
     if (res.success) {
-      const msg = `${editId ? '用户已更新' : '用户已创建'}，并同步关联主机与 MiHub 节点（${res.syncedCount ?? 0} 条）`;
+      const prefix = editId
+        ? t('agents.modals.userEditor.savedUpdatedPrefix')
+        : t('agents.modals.userEditor.savedCreatedPrefix');
+      const msg = t('agents.modals.userEditor.savedMessage', {
+        prefix,
+        count: res.syncedCount ?? 0,
+      });
       emit('update:show', false);
       emit('saved', res.user?.id, msg);
     } else {
-      emit('flash', res.error || '保存用户失败', true);
+      emit('flash', res.error || t('agents.modals.userEditor.saveFailed'), true);
     }
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
@@ -280,10 +285,14 @@ async function submitUser() {
     <DialogContent :aria-describedby="undefined" size="2xl">
       <DialogHeader>
         <DialogTitle>
-          {{ editingUser ? `编辑用户 · ${editingUser.email}` : '新建全局用户' }}
+          {{
+            editingUser
+              ? t('agents.modals.userEditor.editTitle', { email: editingUser.email })
+              : t('agents.modals.userEditor.createTitle')
+          }}
         </DialogTitle>
         <p class="text-xs text-fg-muted mt-0.5">
-          统一配置凭证、共享配额与到期时间，按需授权任意主机的入站节点
+          {{ t('agents.modals.userEditor.subtitle') }}
         </p>
       </DialogHeader>
 
@@ -292,9 +301,9 @@ async function submitUser() {
         <!-- Site-wide segmented modal tabs -->
         <Tabs :model-value="activeTab" @update:model-value="(val) => { activeTab = val as 'basic' | 'inbounds'; }">
           <TabsList variant="modal">
-            <TabsTrigger value="basic" variant="modal">基础与配额</TabsTrigger>
+            <TabsTrigger value="basic" variant="modal">{{ t('agents.modals.userEditor.tabBasic') }}</TabsTrigger>
             <TabsTrigger value="inbounds" variant="modal">
-              授权入站 ({{ effectiveAuthorizedCount }})
+              {{ t('agents.modals.userEditor.tabInbounds', { count: effectiveAuthorizedCount }) }}
             </TabsTrigger>
           </TabsList>
         </Tabs>
@@ -302,42 +311,42 @@ async function submitUser() {
         <!-- TAB: basic -->
         <div v-if="activeTab === 'basic'" class="space-y-3">
           <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">状态与同步</span>
+            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.userEditor.statusAndSync') }}</span>
             <div class="flex flex-wrap items-center gap-5">
               <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
                 <Switch v-model="form.enable" />
-                <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">启用用户</span>
+                <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">{{ t('agents.modals.userEditor.enableUser') }}</span>
               </label>
               <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
                 <Switch v-model="form.subSync" />
-                <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">同步到 MiHub 节点库</span>
+                <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">{{ t('agents.modals.userEditor.syncToSub') }}</span>
               </label>
             </div>
           </div>
 
           <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">用户标识 / Email</span>
+            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.userEditor.emailLabel') }}</span>
             <input
               v-model="form.email"
               type="text"
-              placeholder="如 alice 或 alice@example.com（全局唯一）"
+              :placeholder="t('agents.modals.userEditor.emailPlaceholder')"
               class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
             />
           </label>
 
           <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">备注</span>
+            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.userEditor.noteLabel') }}</span>
             <input
               v-model="form.note"
               type="text"
-              placeholder="可选备注信息"
+              :placeholder="t('agents.modals.userEditor.notePlaceholder')"
               class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
             />
           </label>
 
           <div class="border-t border-line pt-3 space-y-3">
             <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-              <span class="text-fg-muted sm:text-right">共享流量上限</span>
+              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.userEditor.totalGbLabel') }}</span>
               <div class="flex flex-wrap items-center gap-2">
                 <input
                   v-model.number="form.totalGBInput"
@@ -346,12 +355,12 @@ async function submitUser() {
                   step="1"
                   class="w-32 shrink-0 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
                 />
-                <span class="text-[11px] text-fg-muted">GB（0 不限，跨授权入站共享累计）</span>
+                <span class="text-[11px] text-fg-muted">{{ t('agents.modals.userEditor.totalGbHint') }}</span>
               </div>
             </label>
 
             <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-              <span class="text-fg-muted sm:text-right">每月重置日</span>
+              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.userEditor.resetDayLabel') }}</span>
               <div class="flex flex-wrap items-center gap-2">
                 <input
                   v-model.number="form.resetDay"
@@ -362,12 +371,12 @@ async function submitUser() {
                   placeholder="0"
                   class="w-32 shrink-0 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
                 />
-                <span class="text-[11px] text-fg-muted">日（0 关闭，1–28 自动清零）</span>
+                <span class="text-[11px] text-fg-muted">{{ t('agents.modals.userEditor.resetDayHint') }}</span>
               </div>
             </label>
 
             <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-              <span class="text-fg-muted sm:text-right">并发 IP 上限</span>
+              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.userEditor.maxOnlineIpsLabel') }}</span>
               <div class="flex flex-wrap items-center gap-2">
                 <input
                   v-model.number="form.maxOnlineIps"
@@ -377,12 +386,12 @@ async function submitUser() {
                   placeholder="0"
                   class="w-32 shrink-0 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
                 />
-                <span class="text-[11px] text-fg-muted">个（0 不限，跨在线主机去重统计）</span>
+                <span class="text-[11px] text-fg-muted">{{ t('agents.modals.userEditor.maxOnlineIpsHint') }}</span>
               </div>
             </label>
 
             <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-              <span class="text-fg-muted sm:text-right">到期时间</span>
+              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.userEditor.expiryLabel') }}</span>
               <input
                 v-model="form.expiryLocal"
                 type="datetime-local"
@@ -393,12 +402,12 @@ async function submitUser() {
 
           <div class="border-t border-line pt-3 space-y-3">
             <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-              <span class="text-fg-muted sm:text-right">统一 UUID</span>
+              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.userEditor.uuidLabel') }}</span>
               <div class="flex gap-1.5">
                 <input
                   v-model="form.uuid"
                   type="text"
-                  placeholder="留空自动生成（用于 VLESS / VMess / TUIC）"
+                  :placeholder="t('agents.modals.userEditor.uuidPlaceholder')"
                   class="flex-1 min-w-0 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
                 />
                 <button
@@ -406,18 +415,18 @@ async function submitUser() {
                   class="inline-flex h-8 px-2.5 items-center justify-center whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors shrink-0"
                   @click="generateCredential('uuid')"
                 >
-                  随机
+                  {{ t('agents.modals.userEditor.randomBtn') }}
                 </button>
               </div>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-              <span class="text-fg-muted sm:text-right">统一密码</span>
+              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.userEditor.passwordLabel') }}</span>
               <div class="flex gap-1.5">
                 <input
                   v-model="form.password"
                   type="text"
-                  placeholder="留空自动生成（用于 Trojan / HY2 / AnyTLS / TUIC / SS）"
+                  :placeholder="t('agents.modals.userEditor.passwordPlaceholder')"
                   class="flex-1 min-w-0 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
                 />
                 <button
@@ -425,7 +434,7 @@ async function submitUser() {
                   class="inline-flex h-8 px-2.5 items-center justify-center whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors shrink-0"
                   @click="generateCredential('password')"
                 >
-                  随机
+                  {{ t('agents.modals.userEditor.randomBtn') }}
                 </button>
               </div>
             </div>
@@ -456,13 +465,13 @@ async function submitUser() {
         <!-- TAB: inbounds -->
         <div v-else class="space-y-3">
           <div class="space-y-1.5">
-            <span class="block text-fg-muted">授权方式（支持按主机或协议自动继承后续新建入站）</span>
+            <span class="block text-fg-muted">{{ t('agents.modals.userEditor.scopeLabel') }}</span>
             <Tabs
               :model-value="form.inboundScope"
               @update:model-value="(val) => { form.inboundScope = val as UserInboundScope; }"
             >
               <TabsList variant="modal">
-                <TabsTrigger v-for="opt in SCOPE_OPTIONS" :key="opt.id" :value="opt.id" class="px-2.5" variant="modal">
+                <TabsTrigger v-for="opt in scopeOptions" :key="opt.id" :value="opt.id" class="px-2.5" variant="modal">
                   {{ opt.label }}
                 </TabsTrigger>
               </TabsList>
@@ -474,17 +483,17 @@ async function submitUser() {
             class="modal-section-card rounded-md p-4 space-y-1.5"
           >
             <div class="font-semibold text-fg">
-              已授权全网全部 {{ assignableInbounds.length }} 个入站
+              {{ t('agents.modals.userEditor.allAuthorizedTitle', { count: assignableInbounds.length }) }}
             </div>
             <p class="text-[11px] text-fg-muted leading-relaxed">
-              该用户将自动拥有所有现有主机与未来新部署入站（不含内部中转落地入站）的访问权限，并自动同步对应节点至 MiHub。
+              {{ t('agents.modals.userEditor.allAuthorizedDesc') }}
             </p>
           </div>
 
           <div v-else-if="form.inboundScope === 'workers'" class="space-y-2">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-fg-muted">
-                已选 {{ form.allowedWorkerIds.length }} 台主机（当前命中 {{ effectiveAuthorizedCount }} 个入站）
+                {{ t('agents.modals.userEditor.selectedWorkersCount', { selected: form.allowedWorkerIds.length, hits: effectiveAuthorizedCount }) }}
               </span>
               <div class="flex items-center gap-1.5">
                 <button
@@ -492,14 +501,14 @@ async function submitUser() {
                   class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
                   @click="form.allowedWorkerIds = workers.map((w) => w.id)"
                 >
-                  全选主机
+                  {{ t('agents.modals.userEditor.selectAllWorkers') }}
                 </button>
                 <button
                   type="button"
                   class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
                   @click="form.allowedWorkerIds = []"
                 >
-                  清空
+                  {{ t('agents.modals.userEditor.clear') }}
                 </button>
               </div>
             </div>
@@ -522,7 +531,7 @@ async function submitUser() {
                   <span class="font-medium text-fg truncate">{{ wk.name }}</span>
                 </div>
                 <span class="font-mono text-[11px] text-fg-muted shrink-0">
-                  {{ assignableInbounds.filter((ib) => ib.workerId === wk.id).length }} 入站
+                  {{ t('agents.modals.userEditor.inboundCountSuffix', { count: assignableInbounds.filter((ib) => ib.workerId === wk.id).length }) }}
                 </span>
               </label>
             </div>
@@ -531,7 +540,7 @@ async function submitUser() {
           <div v-else-if="form.inboundScope === 'protocols'" class="space-y-2">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-fg-muted">
-                已选 {{ form.allowedProtocols.length }} 种协议（当前命中 {{ effectiveAuthorizedCount }} 个入站）
+                {{ t('agents.modals.userEditor.selectedProtocolsCount', { selected: form.allowedProtocols.length, hits: effectiveAuthorizedCount }) }}
               </span>
               <div class="flex items-center gap-1.5">
                 <button
@@ -539,14 +548,14 @@ async function submitUser() {
                   class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
                   @click="form.allowedProtocols = INBOUND_PROTOCOL_OPTIONS.map((p) => p.value)"
                 >
-                  全选协议
+                  {{ t('agents.modals.userEditor.selectAllProtocols') }}
                 </button>
                 <button
                   type="button"
                   class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
                   @click="form.allowedProtocols = []"
                 >
-                  清空
+                  {{ t('agents.modals.userEditor.clear') }}
                 </button>
               </div>
             </div>
@@ -569,7 +578,7 @@ async function submitUser() {
                   <span class="font-medium text-fg truncate">{{ opt.label }}</span>
                 </div>
                 <span class="font-mono text-[11px] text-fg-muted shrink-0">
-                  {{ assignableInbounds.filter((ib) => ib.protocol === opt.value).length }} 入站
+                  {{ t('agents.modals.userEditor.inboundCountSuffix', { count: assignableInbounds.filter((ib) => ib.protocol === opt.value).length }) }}
                 </span>
               </label>
             </div>
@@ -578,7 +587,7 @@ async function submitUser() {
           <template v-else>
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="text-fg-muted">
-              已授权 {{ form.inboundIds.length }} / {{ assignableInbounds.length }} 个可用入站
+              {{ t('agents.modals.userEditor.manualAuthorizedCount', { selected: form.inboundIds.length, total: assignableInbounds.length }) }}
             </span>
             <div class="flex items-center gap-1.5">
               <button
@@ -586,14 +595,14 @@ async function submitUser() {
                 class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
                 @click="selectAllInbounds"
               >
-                全选全部
+                {{ t('agents.modals.userEditor.selectAll') }}
               </button>
               <button
                 type="button"
                 class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
                 @click="clearAllInbounds"
               >
-                清空
+                {{ t('agents.modals.userEditor.clear') }}
               </button>
             </div>
           </div>
@@ -602,7 +611,7 @@ async function submitUser() {
             v-if="groupedInbounds.length === 0"
             class="modal-section-card rounded-md p-6 text-center text-fg-muted"
           >
-            当前暂无可授权的入站，请先在「主机与入站」中创建入站配置。
+            {{ t('agents.modals.userEditor.emptyInboundsHint') }}
           </div>
 
           <div v-else class="space-y-2.5 max-h-[52vh] overflow-y-auto pr-0.5">
@@ -621,7 +630,7 @@ async function submitUser() {
                   class="text-[11px] text-fg-muted hover:text-fg hover:underline shrink-0"
                   @click="toggleWorkerInbounds(group.inbounds)"
                 >
-                  {{ isWorkerAllSelected(group.inbounds) ? '取消全选该主机' : '全选该主机' }}
+                  {{ isWorkerAllSelected(group.inbounds) ? t('agents.modals.userEditor.deselectWorker') : t('agents.modals.userEditor.selectWorker') }}
                 </button>
               </div>
               <div class="divide-y divide-line/40">
@@ -650,7 +659,7 @@ async function submitUser() {
                           : 'bg-hover text-fg-muted border-line'
                       "
                     >
-                      {{ ib.enabled ? '启用' : '停用' }}
+                      {{ ib.enabled ? t('agents.modals.userEditor.enabled') : t('agents.modals.userEditor.disabled') }}
                     </span>
                   </div>
                 </label>
@@ -663,10 +672,10 @@ async function submitUser() {
       </div>
 
       <DialogFooter>
-        <Button type="button" variant="secondary" @click="emit('update:show', false)">取消</Button>
+        <Button type="button" variant="secondary" @click="emit('update:show', false)">{{ t('agents.modals.userEditor.cancel') }}</Button>
         <Button :disabled="savingUser" type="button" variant="primary" @click="submitUser">
           <Loader2 v-if="savingUser" class="h-3.5 w-3.5 animate-spin shrink-0" />
-          <span>{{ savingUser ? '保存并下发中...' : '保存并同步节点' }}</span>
+          <span>{{ savingUser ? t('agents.modals.userEditor.savingAndDispatching') : t('agents.modals.userEditor.saveAndSync') }}</span>
         </Button>
       </DialogFooter>
     </DialogContent>

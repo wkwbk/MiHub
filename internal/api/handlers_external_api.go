@@ -303,13 +303,13 @@ func paginateSlice[T any](items []T, page, pageSize int) ([]T, map[string]any) {
 }
 
 func toExtSubscriptionDTO(item map[string]any) map[string]any {
-	ua := strVal(item, "userAgent")
+	ua := strVal(item, "customUserAgent")
 	if ua == "" {
-		ua = strVal(item, "customUserAgent")
+		ua = strVal(item, "userAgent")
 	}
-	proxy := strVal(item, "proxy")
+	proxy := strVal(item, "fetchProxy")
 	if proxy == "" {
-		proxy = strVal(item, "fetchProxy")
+		proxy = strVal(item, "proxy")
 	}
 	nc, _ := repo.ToInt64(item["nodeCount"])
 	si, _ := repo.ToFloat64(item["sortIndex"])
@@ -517,73 +517,11 @@ func (rt *Router) extCreateSubscription(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	name := trimmedStr(body, "name")
-	if name == "" {
-		writeExtError(w, http.StatusBadRequest, "subscription_name_required", "Subscription name is required", nil)
+	item, svcErr := rt.createResource(r.Context(), subscriptionCfg, body, extResourceOpts(subscriptionCfg))
+	if svcErr != nil {
+		rt.writeExtServiceError(w, svcErr)
 		return
 	}
-	rawURL := trimmedStr(body, "url")
-	if rawURL == "" {
-		writeExtError(w, http.StatusBadRequest, "subscription_url_required", "Subscription URL is required", nil)
-		return
-	}
-	if !repo.IsValidRemoteSubscriptionURL(rawURL) {
-		writeExtError(w, http.StatusBadRequest, "invalid_subscription_url", "Invalid remote subscription URL", nil)
-		return
-	}
-	peers, _ := rt.data.ListRemoteSubscriptions(r.Context())
-	maxSort := 0.0
-	for _, p := range peers {
-		if si, ok := repo.ToFloat64(p["sortIndex"]); ok && si > maxSort {
-			maxSort = si
-		}
-	}
-	sortIdx := maxSort + 1
-	if len(peers) == 0 {
-		sortIdx = 1
-	}
-	if si, ok := repo.ToFloat64(body["sortIndex"]); ok {
-		sortIdx = si
-	}
-
-	ua := trimmedStr(body, "customUserAgent")
-	if ua == "" {
-		ua = trimmedStr(body, "userAgent")
-	}
-	ua = repo.SanitizeCustomUserAgent(ua)
-	proxy := trimmedStr(body, "proxy")
-	now := nowISO()
-	enabled := true
-	if b, ok := body["enabled"].(bool); ok {
-		enabled = b
-	}
-	autoUpdate := true
-	if b, ok := body["autoUpdate"].(bool); ok {
-		autoUpdate = b
-	}
-
-	item := map[string]any{
-		"id":              randomUUID(),
-		"name":            name,
-		"url":             rawURL,
-		"enabled":         enabled,
-		"autoUpdate":      autoUpdate,
-		"tags":            repo.NormalizeTagArray(body["tags"]),
-		"userAgent":       ua,
-		"customUserAgent": ua,
-		"customHeaders":   repo.SanitizeCustomHeaders(body["customHeaders"]),
-		"proxy":           proxy,
-		"fetchProxy":      proxy,
-		"sortIndex":       sortIdx,
-		"configVersion":   int64(1),
-		"createdAt":       now,
-		"updatedAt":       now,
-	}
-	if err := rt.data.PutResource(r.Context(), item); err != nil {
-		rt.writeInternalExtError(w, "external_api.internal", err, "Internal server error")
-		return
-	}
-	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
 	writeExtSuccess(w, http.StatusCreated, toExtSubscriptionDTO(item), nil)
 }
 
@@ -601,98 +539,28 @@ func (rt *Router) extGetSubscription(w http.ResponseWriter, r *http.Request, id 
 }
 
 func (rt *Router) extPatchSubscription(w http.ResponseWriter, r *http.Request, id string) {
-	item, _, err := rt.data.GetResourceByID(r.Context(), id)
-	if err != nil {
-		rt.writeInternalExtError(w, "external_api.internal", err, "Internal server error")
-		return
-	}
-	if item == nil || !repo.IsRemoteSubscriptionRecord(item) {
-		writeExtError(w, http.StatusNotFound, "subscription_not_found", "Subscription not found", nil)
-		return
-	}
 	body, ok := readExtJSONBody(w, r)
 	if !ok {
 		return
 	}
-	next := cloneMap(item)
-	if _, has := body["name"]; has {
-		next["name"] = trimmedStr(body, "name")
-	}
-	if _, has := body["url"]; has {
-		next["url"] = trimmedStr(body, "url")
-	}
-	if trimmedStr(next, "name") == "" {
-		writeExtError(w, http.StatusBadRequest, "subscription_name_required", "Subscription name is required", nil)
+	saved, svcErr := rt.patchResource(r.Context(), subscriptionCfg, id, body, extResourceOpts(subscriptionCfg))
+	if svcErr != nil {
+		rt.writeExtServiceError(w, svcErr)
 		return
 	}
-	if trimmedStr(next, "url") == "" {
-		writeExtError(w, http.StatusBadRequest, "subscription_url_required", "Subscription URL is required", nil)
-		return
-	}
-	if !repo.IsValidRemoteSubscriptionURL(strVal(next, "url")) {
-		writeExtError(w, http.StatusBadRequest, "invalid_subscription_url", "Invalid remote subscription URL", nil)
-		return
-	}
-	if b, ok := body["enabled"].(bool); ok {
-		next["enabled"] = b
-	}
-	if b, ok := body["autoUpdate"].(bool); ok {
-		next["autoUpdate"] = b
-	}
-	if _, has := body["tags"]; has {
-		next["tags"] = repo.NormalizeTagArray(body["tags"])
-	}
-	if _, has := body["customUserAgent"]; has {
-		ua := repo.SanitizeCustomUserAgent(body["customUserAgent"])
-		next["customUserAgent"] = ua
-		next["userAgent"] = ua
-	} else if _, has := body["userAgent"]; has {
-		ua := repo.SanitizeCustomUserAgent(body["userAgent"])
-		next["customUserAgent"] = ua
-		next["userAgent"] = ua
-	}
-	if _, has := body["customHeaders"]; has {
-		next["customHeaders"] = repo.SanitizeCustomHeaders(body["customHeaders"])
-	}
-	if _, has := body["proxy"]; has {
-		p := trimmedStr(body, "proxy")
-		next["proxy"] = p
-		next["fetchProxy"] = p
-	}
-	if si, ok := repo.ToFloat64(body["sortIndex"]); ok {
-		next["sortIndex"] = si
-	}
-	next["configVersion"] = repo.NormalizeConfigVersion(item["configVersion"]) + 1
-	next["updatedAt"] = nowISO()
-
-	if err := rt.data.PutResource(r.Context(), next); err != nil {
-		rt.writeInternalExtError(w, "external_api.internal", err, "Internal server error")
-		return
-	}
-	invalidateNodeCaches(r.Context(), rt.cache, rt.data, id)
-	writeExtSuccess(w, http.StatusOK, toExtSubscriptionDTO(next), nil)
+	writeExtSuccess(w, http.StatusOK, toExtSubscriptionDTO(saved), nil)
 }
 
 func (rt *Router) extDeleteSubscription(w http.ResponseWriter, r *http.Request, id string) {
-	item, _, err := rt.data.GetResourceByID(r.Context(), id)
-	if err != nil {
-		rt.writeInternalExtError(w, "external_api.internal", err, "Internal server error")
+	updatedProfs, svcErr := rt.deleteResource(r.Context(), subscriptionCfg, id, extResourceOpts(subscriptionCfg))
+	if svcErr != nil {
+		rt.writeExtServiceError(w, svcErr)
 		return
 	}
-	if item == nil || !repo.IsRemoteSubscriptionRecord(item) {
-		writeExtError(w, http.StatusNotFound, "subscription_not_found", "Subscription not found", nil)
-		return
-	}
-	if err := rt.data.DeleteResourcesByIDs(r.Context(), []string{id}); err != nil {
-		rt.writeInternalExtError(w, "external_api.internal", err, "Internal server error")
-		return
-	}
-	updatedProfs, _ := rt.data.PruneSubscriptionRefsFromProfiles(r.Context(), []string{id})
 	removedIDs := make([]string, 0, len(updatedProfs))
 	for _, p := range updatedProfs {
 		removedIDs = append(removedIDs, strVal(p, "id"))
 	}
-	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
 	writeExtSuccess(w, http.StatusOK, map[string]any{
 		"deleted":             true,
 		"id":                  id,
@@ -756,7 +624,7 @@ func (rt *Router) extValidateSubscription(w http.ResponseWriter, r *http.Request
 		"valid":              true,
 		"requestedUrl":       rawURL,
 		"effectiveUserAgent": ua,
-		"fetchProxyUsed":     proxy != "",
+		"fetchProxyUsed":     proxy,
 		"plusAsSpace":        toBoolFlag(body["plusAsSpace"]),
 		"nodeCount":          res.RealNodeCount,
 		"userInfo":           res.UserInfo,
@@ -841,7 +709,7 @@ func (rt *Router) extBatchRefreshSubscriptions(w http.ResponseWriter, r *http.Re
 	writeExtSuccess(w, http.StatusOK, map[string]any{
 		"results": results,
 		"summary": map[string]any{
-			"total":      len(matched),
+			"total":      len(results),
 			"succeeded":  succeeded,
 			"failed":     failed,
 			"skipped":    skipped,
@@ -904,60 +772,11 @@ func (rt *Router) extCreateManualNode(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	name := trimmedStr(body, "name")
-	if name == "" {
-		writeExtError(w, http.StatusBadRequest, "manual_node_name_required", "Manual node name is required", nil)
+	item, svcErr := rt.createResource(r.Context(), nodeCfg, body, extResourceOpts(nodeCfg))
+	if svcErr != nil {
+		rt.writeExtServiceError(w, svcErr)
 		return
 	}
-	rawURL := trimmedStr(body, "url")
-	if rawURL == "" {
-		writeExtError(w, http.StatusBadRequest, "manual_node_url_required", "Manual node URL is required", nil)
-		return
-	}
-	if !repo.IsValidManualNodeURL(rawURL) {
-		writeExtError(w, http.StatusBadRequest, "invalid_manual_node_url", "Invalid manual node URL", nil)
-		return
-	}
-	peers, _ := rt.data.ListRemoteManualNodes(r.Context())
-	maxSort := 0.0
-	for _, p := range peers {
-		if si, ok := repo.ToFloat64(p["sortIndex"]); ok && si > maxSort {
-			maxSort = si
-		}
-	}
-	sortIdx := maxSort + 1
-	if len(peers) == 0 {
-		sortIdx = 1
-	}
-	if si, ok := repo.ToFloat64(body["sortIndex"]); ok {
-		sortIdx = si
-	}
-	enabled := true
-	if b, ok := body["enabled"].(bool); ok {
-		enabled = b
-	}
-	now := nowISO()
-	item := map[string]any{
-		"id":            randomUUID(),
-		"name":          name,
-		"url":           rawURL,
-		"enabled":       enabled,
-		"tags":          repo.NormalizeTagArray(body["tags"]),
-		"remarks":       strVal(body, "remarks"),
-		"sortIndex":     sortIdx,
-		"configVersion": int64(1),
-		"createdAt":     now,
-		"updatedAt":     now,
-	}
-	lower := strings.ToLower(rawURL)
-	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
-		item["isManualNode"] = true
-	}
-	if err := rt.data.PutResource(r.Context(), item); err != nil {
-		rt.writeInternalExtError(w, "external_api.internal", err, "Internal server error")
-		return
-	}
-	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
 	writeExtSuccess(w, http.StatusCreated, toExtManualNodeDTO(item), nil)
 }
 
@@ -975,85 +794,28 @@ func (rt *Router) extGetManualNode(w http.ResponseWriter, r *http.Request, id st
 }
 
 func (rt *Router) extPatchManualNode(w http.ResponseWriter, r *http.Request, id string) {
-	item, _, err := rt.data.GetResourceByID(r.Context(), id)
-	if err != nil {
-		rt.writeInternalExtError(w, "external_api.internal", err, "Internal server error")
-		return
-	}
-	if item == nil || !repo.IsManualNodeRecord(item) {
-		writeExtError(w, http.StatusNotFound, "manual_node_not_found", "Manual node not found", nil)
-		return
-	}
 	body, ok := readExtJSONBody(w, r)
 	if !ok {
 		return
 	}
-	next := cloneMap(item)
-	if _, has := body["name"]; has {
-		next["name"] = trimmedStr(body, "name")
-	}
-	if _, has := body["url"]; has {
-		next["url"] = trimmedStr(body, "url")
-	}
-	if trimmedStr(next, "name") == "" {
-		writeExtError(w, http.StatusBadRequest, "manual_node_name_required", "Manual node name is required", nil)
+	saved, svcErr := rt.patchResource(r.Context(), nodeCfg, id, body, extResourceOpts(nodeCfg))
+	if svcErr != nil {
+		rt.writeExtServiceError(w, svcErr)
 		return
 	}
-	if trimmedStr(next, "url") == "" {
-		writeExtError(w, http.StatusBadRequest, "manual_node_url_required", "Manual node URL is required", nil)
-		return
-	}
-	if !repo.IsValidManualNodeURL(strVal(next, "url")) {
-		writeExtError(w, http.StatusBadRequest, "invalid_manual_node_url", "Invalid manual node URL", nil)
-		return
-	}
-	lower := strings.ToLower(strVal(next, "url"))
-	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
-		next["isManualNode"] = true
-	}
-	if b, ok := body["enabled"].(bool); ok {
-		next["enabled"] = b
-	}
-	if _, has := body["tags"]; has {
-		next["tags"] = repo.NormalizeTagArray(body["tags"])
-	}
-	if _, has := body["remarks"]; has {
-		next["remarks"] = strVal(body, "remarks")
-	}
-	if si, ok := repo.ToFloat64(body["sortIndex"]); ok {
-		next["sortIndex"] = si
-	}
-	next["configVersion"] = repo.NormalizeConfigVersion(item["configVersion"]) + 1
-	next["updatedAt"] = nowISO()
-
-	if err := rt.data.PutResource(r.Context(), next); err != nil {
-		rt.writeInternalExtError(w, "external_api.internal", err, "Internal server error")
-		return
-	}
-	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
-	writeExtSuccess(w, http.StatusOK, toExtManualNodeDTO(next), nil)
+	writeExtSuccess(w, http.StatusOK, toExtManualNodeDTO(saved), nil)
 }
 
 func (rt *Router) extDeleteManualNode(w http.ResponseWriter, r *http.Request, id string) {
-	item, _, err := rt.data.GetResourceByID(r.Context(), id)
-	if err != nil {
-		rt.writeInternalExtError(w, "external_api.internal", err, "Internal server error")
+	updatedProfs, svcErr := rt.deleteResource(r.Context(), nodeCfg, id, extResourceOpts(nodeCfg))
+	if svcErr != nil {
+		rt.writeExtServiceError(w, svcErr)
 		return
 	}
-	if item == nil || !repo.IsManualNodeRecord(item) {
-		writeExtError(w, http.StatusNotFound, "manual_node_not_found", "Manual node not found", nil)
-		return
-	}
-	if err := rt.data.DeleteResourcesByIDs(r.Context(), []string{id}); err != nil {
-		rt.writeInternalExtError(w, "external_api.internal", err, "Internal server error")
-		return
-	}
-	updatedProfs, _ := rt.data.PruneManualNodeRefsFromProfiles(r.Context(), []string{id})
 	removedIDs := make([]string, 0, len(updatedProfs))
 	for _, p := range updatedProfs {
 		removedIDs = append(removedIDs, strVal(p, "id"))
 	}
-	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
 	writeExtSuccess(w, http.StatusOK, map[string]any{
 		"deleted":             true,
 		"id":                  id,
@@ -1096,51 +858,6 @@ func (rt *Router) extValidateManualNode(w http.ResponseWriter, r *http.Request) 
 // External API Profiles (11 endpoints)
 // =========================================================================
 
-func (rt *Router) validateExtProfileRefs(w http.ResponseWriter, r *http.Request, subIDs, nodeIDs []string) bool {
-	if len(subIDs) == 0 && len(nodeIDs) == 0 {
-		return true
-	}
-	allResources, _ := rt.data.ListResources(r.Context())
-	byID := indexByID(allResources)
-	for _, sid := range subIDs {
-		item := byID[sid]
-		if item == nil {
-			writeExtError(w, http.StatusBadRequest, "subscription_id_not_found", fmt.Sprintf("Subscription %s not found", sid), nil)
-			return false
-		}
-		if !repo.IsRemoteSubscriptionRecord(item) {
-			writeExtError(w, http.StatusBadRequest, "invalid_profile_reference", fmt.Sprintf("ID %s is not a remote subscription", sid), nil)
-			return false
-		}
-	}
-	for _, nid := range nodeIDs {
-		item := byID[nid]
-		if item == nil {
-			writeExtError(w, http.StatusBadRequest, "manual_node_id_not_found", fmt.Sprintf("Manual node %s not found", nid), nil)
-			return false
-		}
-		if !repo.IsManualNodeRecord(item) {
-			writeExtError(w, http.StatusBadRequest, "invalid_profile_reference", fmt.Sprintf("ID %s is not a manual node", nid), nil)
-			return false
-		}
-	}
-	return true
-}
-
-func dedupStrings(in []string) []string {
-	seen := make(map[string]struct{}, len(in))
-	out := make([]string, 0, len(in))
-	for _, s := range in {
-		if t := strings.TrimSpace(s); t != "" {
-			if _, ok := seen[t]; !ok {
-				seen[t] = struct{}{}
-				out = append(out, t)
-			}
-		}
-	}
-	return out
-}
-
 func (rt *Router) extListProfiles(w http.ResponseWriter, r *http.Request) {
 	page, pageSize, ok := parseExtPagination(r)
 	if !ok {
@@ -1172,67 +889,9 @@ func (rt *Router) extCreateProfile(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	name := trimmedStr(body, "name")
-	if name == "" {
-		writeExtError(w, http.StatusBadRequest, "profile_name_required", "Profile name is required", nil)
-		return
-	}
-	subIDs := dedupStrings(toStringSlice(body["subscriptionIds"]))
-	mnIDs := dedupStrings(toStringSlice(body["manualNodeIds"]))
-	if !rt.validateExtProfileRefs(w, r, subIDs, mnIDs) {
-		return
-	}
-	allProfiles, _ := rt.data.ListProfiles(r.Context())
-	customID := trimmedStr(body, "customId")
-	if code, msg := repo.ValidateProfileCustomID(customID, "", allProfiles); code != "" {
-		writeExtError(w, http.StatusBadRequest, "invalid_custom_id", msg, nil)
-		return
-	}
-
-	maxSort := 0.0
-	for _, p := range allProfiles {
-		if si, ok := repo.ToFloat64(p["sortIndex"]); ok && si > maxSort {
-			maxSort = si
-		}
-	}
-	sortIdx := maxSort + 1
-	if len(allProfiles) == 0 {
-		sortIdx = 1
-	}
-	if si, ok := repo.ToFloat64(body["sortIndex"]); ok {
-		sortIdx = si
-	}
-	enabled := true
-	if b, ok := body["enabled"].(bool); ok {
-		enabled = b
-	}
-	target := trimmedStr(body, "target")
-	if target == "" {
-		target = "clash"
-	}
-	now := nowISO()
-	id := randomUUID()
-	item := map[string]any{
-		"id":            id,
-		"name":          name,
-		"description":   strVal(body, "description"),
-		"tags":          repo.NormalizeTagArray(body["tags"]),
-		"enabled":       enabled,
-		"isPublic":      toBoolFlag(body["isPublic"]),
-		"customId":      customID,
-		"subscriptions": subIDs,
-		"manualNodes":   mnIDs,
-		"subProfiles":   []any{},
-		"target":        target,
-		"sortIndex":     sortIdx,
-		"downloadCount": int64(0),
-		"configVersion": int64(1),
-		"createdAt":     now,
-		"updatedAt":     now,
-	}
-	item, _ = repo.EnsureProfileLinkID(item)
-	if err := rt.data.PutProfile(r.Context(), item); err != nil {
-		rt.writeInternalExtError(w, "external_api.internal", err, "Internal server error")
+	item, svcErr := rt.createProfile(r.Context(), body, extProfileOpts())
+	if svcErr != nil {
+		rt.writeExtServiceError(w, svcErr)
 		return
 	}
 	writeExtSuccess(w, http.StatusCreated, toExtProfileDTO(item), nil)
@@ -1252,114 +911,24 @@ func (rt *Router) extGetProfile(w http.ResponseWriter, r *http.Request, id strin
 }
 
 func (rt *Router) extPatchProfile(w http.ResponseWriter, r *http.Request, id string) {
-	p, found, err := rt.data.GetProfileByID(r.Context(), id)
-	if err != nil {
-		rt.writeInternalExtError(w, "external_api.internal", err, "Internal server error")
-		return
-	}
-	if !found || p == nil {
-		writeExtError(w, http.StatusNotFound, "profile_not_found", "Profile not found", nil)
-		return
-	}
 	body, ok := readExtJSONBody(w, r)
 	if !ok {
 		return
 	}
-	next := cloneMap(p)
-	if _, has := body["name"]; has {
-		next["name"] = trimmedStr(body, "name")
-	}
-	if trimmedStr(next, "name") == "" {
-		writeExtError(w, http.StatusBadRequest, "profile_name_required", "Profile name is required", nil)
+	saved, svcErr := rt.patchProfile(r.Context(), id, body, extProfileOpts())
+	if svcErr != nil {
+		rt.writeExtServiceError(w, svcErr)
 		return
 	}
-	if _, has := body["description"]; has {
-		next["description"] = strVal(body, "description")
-	}
-	if _, has := body["tags"]; has {
-		next["tags"] = repo.NormalizeTagArray(body["tags"])
-	}
-	if b, ok := body["enabled"].(bool); ok {
-		next["enabled"] = b
-	}
-	if b, ok := body["isPublic"].(bool); ok {
-		next["isPublic"] = b
-	}
-	if _, has := body["target"]; has {
-		if t := trimmedStr(body, "target"); t != "" {
-			next["target"] = t
-		}
-	}
-	if si, ok := repo.ToFloat64(body["sortIndex"]); ok {
-		next["sortIndex"] = si
-	}
-	subIDs := extractProfileSubIDs(next["subscriptions"])
-	mnIDs := toStringSlice(next["manualNodes"])
-	hasSubUpdate := false
-	hasNodeUpdate := false
-	if _, has := body["subscriptionIds"]; has {
-		subIDs = dedupStrings(toStringSlice(body["subscriptionIds"]))
-		next["subscriptions"] = subIDs
-		hasSubUpdate = true
-	}
-	if _, has := body["manualNodeIds"]; has {
-		mnIDs = dedupStrings(toStringSlice(body["manualNodeIds"]))
-		next["manualNodes"] = mnIDs
-		hasNodeUpdate = true
-	}
-	if hasSubUpdate || hasNodeUpdate {
-		var checkSubs, checkNodes []string
-		if hasSubUpdate {
-			checkSubs = subIDs
-		}
-		if hasNodeUpdate {
-			checkNodes = mnIDs
-		}
-		if !rt.validateExtProfileRefs(w, r, checkSubs, checkNodes) {
-			return
-		}
-	}
-
-	next, _ = repo.EnsureProfileLinkID(next)
-	if toBoolFlag(body["rotateLinkId"]) {
-		next["linkId"] = repo.GenerateProfileLinkID()
-		next["customId"] = ""
-	} else if _, has := body["customId"]; has {
-		next["customId"] = trimmedStr(body, "customId")
-	}
-	allProfiles, _ := rt.data.ListProfiles(r.Context())
-	if code, msg := repo.ValidateProfileCustomID(strVal(next, "customId"), strVal(p, "id"), allProfiles); code != "" {
-		writeExtError(w, http.StatusBadRequest, "invalid_custom_id", msg, nil)
-		return
-	}
-	next["configVersion"] = repo.NormalizeConfigVersion(p["configVersion"]) + 1
-	next["updatedAt"] = nowISO()
-
-	if err := rt.data.PutProfile(r.Context(), next); err != nil {
-		rt.writeInternalExtError(w, "external_api.internal", err, "Internal server error")
-		return
-	}
-	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
-	writeExtSuccess(w, http.StatusOK, toExtProfileDTO(next), nil)
+	writeExtSuccess(w, http.StatusOK, toExtProfileDTO(saved), nil)
 }
 
 func (rt *Router) extDeleteProfile(w http.ResponseWriter, r *http.Request, id string) {
-	p, found, err := rt.data.GetProfileByID(r.Context(), id)
-	if err != nil {
-		rt.writeInternalExtError(w, "external_api.internal", err, "Internal server error")
+	realID, _, svcErr := rt.deleteProfile(r.Context(), id, extProfileOpts())
+	if svcErr != nil {
+		rt.writeExtServiceError(w, svcErr)
 		return
 	}
-	if !found || p == nil {
-		writeExtError(w, http.StatusNotFound, "profile_not_found", "Profile not found", nil)
-		return
-	}
-	realID := strVal(p, "id")
-	if err := rt.data.DeleteProfilesByIDs(r.Context(), []map[string]any{p}); err != nil {
-		rt.writeInternalExtError(w, "external_api.internal", err, "Internal server error")
-		return
-	}
-	_, _ = rt.data.PruneSubProfileRefsFromProfiles(r.Context(), []string{realID, strVal(p, "customId")})
-	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
 	writeExtSuccess(w, http.StatusOK, map[string]any{"deleted": true, "id": realID}, nil)
 }
 
@@ -1383,7 +952,7 @@ func (rt *Router) extPreviewProfile(w http.ResponseWriter, r *http.Request, id s
 	byProto := make(map[string]int)
 	subCount, mnCount := 0, 0
 	for _, sid := range subIDs {
-		if s := byID[sid]; s != nil {
+		if s := byID[sid]; s != nil && repo.IsRemoteSubscriptionRecord(s) {
 			subCount++
 			sources = append(sources, map[string]any{
 				"id":   sid,
@@ -1394,7 +963,7 @@ func (rt *Router) extPreviewProfile(w http.ResponseWriter, r *http.Request, id s
 		}
 	}
 	for _, nid := range mnIDs {
-		if n := byID[nid]; n != nil {
+		if n := byID[nid]; n != nil && repo.IsManualNodeRecord(n) {
 			mnCount++
 			proto := detectExtNodeProtocol(strVal(n, "url"))
 			if proto != "" {
@@ -1440,11 +1009,13 @@ func (rt *Router) extRefreshProfile(w http.ResponseWriter, r *http.Request, id s
 
 	results := make([]map[string]any, 0, len(subIDs))
 	refreshed, failed, skipped, totalNodes := 0, 0, 0, 0
+	remoteCount := 0
 	for _, sid := range subIDs {
 		sub := byID[sid]
 		if sub == nil || !repo.IsRemoteSubscriptionRecord(sub) {
 			continue
 		}
+		remoteCount++
 		if b, has := sub["autoUpdate"].(bool); has && !b {
 			skipped++
 			continue
@@ -1460,17 +1031,23 @@ func (rt *Router) extRefreshProfile(w http.ResponseWriter, r *http.Request, id s
 			failed++
 		}
 	}
-	totalNodes += len(mnIDs)
+	manualCount := 0
+	for _, nid := range mnIDs {
+		if n := byID[nid]; n != nil && repo.IsManualNodeRecord(n) {
+			manualCount++
+		}
+	}
+	totalNodes += manualCount
 
 	writeExtSuccess(w, http.StatusOK, map[string]any{
 		"profile": dto,
 		"results": results,
 		"summary": map[string]any{
-			"totalSubscriptions":     len(subIDs),
+			"totalSubscriptions":     remoteCount,
 			"refreshedSubscriptions": refreshed,
 			"failedSubscriptions":    failed,
 			"skippedSubscriptions":   skipped,
-			"manualNodes":            len(mnIDs),
+			"manualNodes":            manualCount,
 			"totalNodes":             totalNodes,
 		},
 	}, nil)
@@ -1490,42 +1067,86 @@ func (rt *Router) extProfileModifyRefs(w http.ResponseWriter, r *http.Request, i
 	if !ok {
 		return
 	}
-	targetIDs := dedupStrings(toStringSlice(body[bodyKey]))
+	targetIDs := dedupStringSlice(toStringSlice(body[bodyKey]), true)
+	var svcErr *serviceError
 	if field == "subscriptions" {
-		if !rt.validateExtProfileRefs(w, r, targetIDs, nil) {
-			return
-		}
+		svcErr = rt.validateExtProfileRefs(r.Context(), targetIDs, nil)
 	} else {
-		if !rt.validateExtProfileRefs(w, r, nil, targetIDs) {
-			return
-		}
+		svcErr = rt.validateExtProfileRefs(r.Context(), nil, targetIDs)
 	}
-
-	var existing []string
-	if field == "subscriptions" {
-		existing = extractProfileSubIDs(p["subscriptions"])
-	} else {
-		existing = toStringSlice(p["manualNodes"])
-	}
-
-	if add {
-		existing = dedupStrings(append(existing, targetIDs...))
-	} else {
-		remSet := make(map[string]struct{}, len(targetIDs))
-		for _, t := range targetIDs {
-			remSet[t] = struct{}{}
-		}
-		kept := make([]string, 0, len(existing))
-		for _, e := range existing {
-			if _, drop := remSet[e]; !drop {
-				kept = append(kept, e)
-			}
-		}
-		existing = kept
+	if svcErr != nil {
+		rt.writeExtServiceError(w, svcErr)
+		return
 	}
 
 	next := cloneMap(p)
-	next[field] = existing
+	if field == "subscriptions" {
+		rawArr, _ := p["subscriptions"].([]any)
+		if add {
+			existingSet := make(map[string]struct{}, len(rawArr))
+			nextArr := make([]any, 0, len(rawArr)+len(targetIDs))
+			for _, el := range rawArr {
+				var eid string
+				switch v := el.(type) {
+				case string:
+					eid = strings.TrimSpace(v)
+				case map[string]any:
+					eid = trimmedStr(v, "id")
+				}
+				if eid != "" {
+					existingSet[eid] = struct{}{}
+					nextArr = append(nextArr, el)
+				}
+			}
+			for _, tid := range targetIDs {
+				if _, exists := existingSet[tid]; !exists {
+					existingSet[tid] = struct{}{}
+					nextArr = append(nextArr, tid)
+				}
+			}
+			next["subscriptions"] = nextArr
+		} else {
+			remSet := make(map[string]struct{}, len(targetIDs))
+			for _, t := range targetIDs {
+				remSet[t] = struct{}{}
+			}
+			kept := make([]any, 0, len(rawArr))
+			for _, el := range rawArr {
+				var eid string
+				switch v := el.(type) {
+				case string:
+					eid = strings.TrimSpace(v)
+				case map[string]any:
+					eid = trimmedStr(v, "id")
+				}
+				if eid != "" {
+					if _, drop := remSet[eid]; drop {
+						continue
+					}
+					kept = append(kept, el)
+				}
+			}
+			next["subscriptions"] = kept
+		}
+	} else {
+		existing := toStringSlice(p["manualNodes"])
+		if add {
+			existing = dedupStringSlice(append(existing, targetIDs...), true)
+		} else {
+			remSet := make(map[string]struct{}, len(targetIDs))
+			for _, t := range targetIDs {
+				remSet[t] = struct{}{}
+			}
+			kept := make([]string, 0, len(existing))
+			for _, e := range existing {
+				if _, drop := remSet[e]; !drop {
+					kept = append(kept, e)
+				}
+			}
+			existing = kept
+		}
+		next["manualNodes"] = existing
+	}
 	next["configVersion"] = repo.NormalizeConfigVersion(p["configVersion"]) + 1
 	next["updatedAt"] = nowISO()
 	if err := rt.data.PutProfile(r.Context(), next); err != nil {

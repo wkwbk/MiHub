@@ -1,0 +1,257 @@
+package api
+
+import (
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/wkwbk/MiHub/internal/core"
+	"github.com/wkwbk/MiHub/internal/subscription"
+)
+
+var (
+	ghRepoPattern  = regexp.MustCompile(`^[\w\-.]+\/[\w\-.]+$`)
+	htmlTitleRe    = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
+	appIDPattern   = regexp.MustCompile(`^\d+$`)
+	countryPattern = regexp.MustCompile(`^[A-Za-z]{2}$`)
+	shortSlugRe    = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
+)
+
+// =========================================================================
+// Public Preview: POST /api/public/preview (20/min IP rate limit, 60s cache)
+// =========================================================================
+
+type publicPreviewRateLimiter struct {
+	mu      sync.Mutex
+	limit   int
+	buckets map[string]*previewBucket
+}
+
+type previewBucket struct {
+	count   int
+	resetAt time.Time
+}
+
+func newPublicPreviewRateLimiter() *publicPreviewRateLimiter {
+	return newPublicPreviewRateLimiterWithLimit(20)
+}
+
+func newPublicPreviewRateLimiterWithLimit(limit int) *publicPreviewRateLimiter {
+	if limit <= 0 {
+		limit = 20
+	}
+	return &publicPreviewRateLimiter{
+		limit:   limit,
+		buckets: make(map[string]*previewBucket),
+	}
+}
+
+func (l *publicPreviewRateLimiter) Allow(ip string, now time.Time) (bool, int) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if b, ok := l.buckets[ip]; ok && now.Before(b.resetAt) {
+		if b.count >= l.limit {
+			retry := int(b.resetAt.Sub(now).Seconds()) + 1
+			if retry < 1 {
+				retry = 1
+			}
+			return false, retry
+		}
+		b.count++
+		return true, 0
+	}
+	if len(l.buckets) > 500 {
+		for k, b := range l.buckets {
+			if !now.Before(b.resetAt) {
+				delete(l.buckets, k)
+			}
+		}
+	}
+	if len(l.buckets) >= 4096 {
+		return false, 60
+	}
+	l.buckets[ip] = &previewBucket{count: 1, resetAt: now.Add(60 * time.Second)}
+	return true, 0
+}
+
+var (
+	publicPreviewFlightMu  sync.Mutex
+	publicPreviewFlightMap = make(map[string]*publicPreviewFlight)
+)
+
+type publicPreviewFlight struct {
+	done    chan struct{}
+	payload map[string]any
+}
+
+func buildPreviewSubBreakdown(results []subscription.FetchSubscriptionResult) []map[string]any {
+	out := make([]map[string]any, 0, len(results))
+	for _, r := range results {
+		status := "error"
+		if r.Success {
+			status = "success"
+		}
+		out = append(out, map[string]any{
+			"id":        r.ID,
+			"name":      r.Name,
+			"nodeCount": r.RealNodeCount,
+			"status":    status,
+		})
+	}
+	return out
+}
+
+func (rt *Router) handlePublicPreview(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+		return
+	}
+	body, err := readJSONWithLimit(w, r, maxNormalBodyBytes)
+	if err != nil {
+		writeBodyReadFail(w, err, "Invalid JSON body")
+		return
+	}
+	profileID := trimmedStr(body, "profileId")
+	if profileID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "Missing profile ID"})
+		return
+	}
+	settingsMain, allowed := rt.checkPublicAPIAccess(w, r)
+	if !allowed {
+		return
+	}
+
+	if ok, retry := rt.previewLimiter.Allow(clientIPSimple(r), time.Now()); !ok {
+		w.Header().Set("Cache-Control", "no-store, no-cache")
+		w.Header().Set("Retry-After", strconv.Itoa(retry))
+		w.Header().Set("X-MiHub-Rate-Limit", "public-preview")
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{
+			"error":      "Too many preview requests. Please try again later.",
+			"retryAfter": retry,
+		})
+		return
+	}
+
+	profile, found, _ := rt.data.GetPublicProfileByIdentifier(r.Context(), profileID)
+	if !found || profile == nil {
+		profile, found, _ = rt.data.GetProfileByID(r.Context(), profileID)
+	}
+	if !found || profile == nil || !toBoolFlag(profile["enabled"]) || !toBoolFlag(profile["isPublic"]) {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "Profile not found or not public"})
+		return
+	}
+
+	realID := trimmedStr(profile, "id")
+	updAt := strVal(profile, "updatedAt")
+	cacheKey := "public_preview_" + realID + "_" + updAt
+	if rt.cache != nil {
+		var cached map[string]any
+		if foundCache, err := rt.cache.GetJSON(r.Context(), cacheKey, &cached); err == nil && foundCache && cached != nil {
+			w.Header().Set("X-MiHub-Edge-Cache", "HIT")
+			writeJSON(w, http.StatusOK, cached)
+			return
+		}
+	}
+
+	publicPreviewFlightMu.Lock()
+	if flight, active := publicPreviewFlightMap[cacheKey]; active {
+		publicPreviewFlightMu.Unlock()
+		select {
+		case <-flight.done:
+			w.Header().Set("X-MiHub-Edge-Cache", "HIT")
+			writeJSON(w, http.StatusOK, flight.payload)
+		case <-r.Context().Done():
+			writeJSON(w, http.StatusGatewayTimeout, map[string]any{"error": "Preview request canceled"})
+		}
+		return
+	}
+	flight := &publicPreviewFlight{done: make(chan struct{})}
+	publicPreviewFlightMap[cacheKey] = flight
+	publicPreviewFlightMu.Unlock()
+
+	defer func() {
+		publicPreviewFlightMu.Lock()
+		delete(publicPreviewFlightMap, cacheKey)
+		publicPreviewFlightMu.Unlock()
+		close(flight.done)
+	}()
+
+	pipeline := rt.collectAndBuildSubscription(r.Context(), profile, settingsMain, map[string]string{}, false)
+	realURLs := make([]string, 0, len(pipeline.Nodes))
+	for _, n := range pipeline.Nodes {
+		if subscription.IsRealProxyURL(n) {
+			realURLs = append(realURLs, n)
+		}
+	}
+	parsedNodes := buildPreviewNodesList(realURLs)
+	respPayload := map[string]any{
+		"success":       true,
+		"nodes":         parsedNodes,
+		"totalCount":    len(parsedNodes),
+		"stats":         buildPreviewStats(parsedNodes),
+		"userInfo":      pipeline.AggregatedUserInfo,
+		"subscriptions": buildPreviewSubBreakdown(pipeline.SourceResults),
+	}
+	flight.payload = respPayload
+	if rt.cache != nil {
+		expMs := time.Now().Add(60 * time.Second).UnixMilli()
+		_ = rt.cache.PutJSON(r.Context(), cacheKey, respPayload, &expMs)
+	}
+	w.Header().Set("X-MiHub-Edge-Cache", "MISS")
+	writeJSON(w, http.StatusOK, respPayload)
+}
+
+func buildPreviewNodesList(nodeURLs []string) []map[string]any {
+	out := make([]map[string]any, 0, len(nodeURLs))
+	for _, u := range nodeURLs {
+		ir := core.ParseURLToNodeIRRaw(u)
+		proto := "unknown"
+		name := core.ExtractName(u)
+		server := ""
+		port := 0
+		if ir != nil {
+			if ir.Protocol != "" {
+				proto = ir.Protocol
+			}
+			if ir.Name != "" {
+				name = ir.Name
+			}
+			server = ir.Server
+			port = ir.Port
+		}
+		meta := core.ExtractNodeMetadata(name)
+		out = append(out, map[string]any{
+			"url":      u,
+			"name":     name,
+			"protocol": proto,
+			"server":   server,
+			"port":     port,
+			"region":   meta.Region,
+		})
+	}
+	return out
+}
+
+func buildPreviewStats(nodes []map[string]any) map[string]any {
+	protocols := make(map[string]int)
+	regions := make(map[string]int)
+	for _, node := range nodes {
+		proto := strings.TrimSpace(strVal(node, "protocol"))
+		if proto == "" {
+			proto = "unknown"
+		}
+		protocols[proto]++
+		region := strings.TrimSpace(strVal(node, "region"))
+		if region == "" {
+			region = "其他"
+		}
+		regions[region]++
+	}
+	return map[string]any{
+		"protocols": protocols,
+		"regions":   regions,
+	}
+}

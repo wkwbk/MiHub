@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useI18n } from '@/i18n/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
@@ -9,12 +10,14 @@ import type { InboundEditorFormState } from './useInboundEditorForm.js';
 defineProps<{
   form: InboundEditorFormState;
 }>();
+
+const { t } = useI18n();
 </script>
 
 <template>
   <div class="space-y-3">
     <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-      <span class="text-fg-muted sm:text-right">传输协议</span>
+      <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.transportProtocolLabel') }}</span>
       <Select
         :model-value="form.network"
         @update:model-value="(val) => { form.network = String(val) as typeof form.network; }"
@@ -36,12 +39,12 @@ defineProps<{
         <Switch v-model="form.tcpAcceptProxyProtocol" aria-label="acceptProxyProtocol" />
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">HTTP 伪装</span>
-        <Switch v-model="form.tcpHttpHeader" aria-label="启用 TCP HTTP 头伪装" />
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.tcpHttpHeaderLabel') }}</span>
+        <Switch v-model="form.tcpHttpHeader" :aria-label="t('agents.modals.inboundEditor.tcpHttpHeaderAria')" />
       </div>
       <template v-if="form.tcpHttpHeader">
         <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-          <span class="text-fg-muted sm:text-right">请求 Path</span>
+          <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.reqPathLabel') }}</span>
           <input
             v-model="form.tcpHttpPath"
             type="text"
@@ -50,11 +53,11 @@ defineProps<{
           />
         </label>
         <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-          <span class="text-fg-muted sm:text-right">请求 Host</span>
+          <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.reqHostLabel') }}</span>
           <input
             v-model="form.tcpHttpHost"
             type="text"
-            placeholder="逗号分隔，如 www.example.com"
+            :placeholder="t('agents.modals.inboundEditor.reqHostPlaceholder')"
             class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
           />
         </label>
@@ -63,7 +66,7 @@ defineProps<{
 
     <template v-else-if="form.network === 'kcp'">
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">伪装类型</span>
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.kcpHeaderLabel') }}</span>
         <Select v-model="form.kcpHeaderType">
           <SelectTrigger size="sm">
             <SelectValue />
@@ -76,11 +79,11 @@ defineProps<{
         </Select>
       </div>
       <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">Seed 密钥</span>
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.kcpSeedLabel') }}</span>
         <input
           v-model="form.kcpSeed"
           type="text"
-          placeholder="可选混淆密码"
+          :placeholder="t('agents.modals.inboundEditor.kcpSeedPlaceholder')"
           class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
         />
       </label>
@@ -102,7 +105,7 @@ defineProps<{
           />
         </label>
         <label class="space-y-1">
-          <span class="text-[11px] text-fg-muted">上行 Mbps</span>
+          <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.kcpUplinkMbps') }}</span>
           <input
             v-model.number="form.kcpUplinkCapacity"
             type="number"
@@ -110,7 +113,7 @@ defineProps<{
           />
         </label>
         <label class="space-y-1">
-          <span class="text-[11px] text-fg-muted">下行 Mbps</span>
+          <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.kcpDownlinkMbps') }}</span>
           <input
             v-model.number="form.kcpDownlinkCapacity"
             type="number"
@@ -119,7 +122,7 @@ defineProps<{
         </label>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">BBR 拥塞控制</span>
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.kcpBbrLabel') }}</span>
         <Switch v-model="form.kcpCongestion" />
       </div>
     </template>
@@ -138,12 +141,12 @@ defineProps<{
         <input
           v-model="form.wsHost"
           type="text"
-          placeholder="可选"
+          :placeholder="t('agents.modals.inboundEditor.optionalPlaceholder')"
           class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg"
         />
       </label>
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">ProxyProtocol / 心跳</span>
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.proxyProtoHeartbeatLabel') }}</span>
         <div class="flex flex-wrap items-center gap-3">
           <Switch v-model="form.wsAcceptProxyProtocol" />
           <span class="text-fg-muted">heartbeatPeriod(s):</span>
@@ -156,11 +159,11 @@ defineProps<{
         </div>
       </div>
       <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right pt-1.5">自定义 Headers</span>
+        <span class="text-fg-muted sm:text-right pt-1.5">{{ t('agents.modals.inboundEditor.customHeadersLabel') }}</span>
         <Textarea
           v-model="form.wsHeadersText"
           rows="2"
-          placeholder="每行一条 Header: Value"
+          :placeholder="t('agents.modals.inboundEditor.customHeadersPlaceholder')"
           class="py-1.5 text-xs font-mono"
         />
       </label>
@@ -180,12 +183,12 @@ defineProps<{
         <input
           v-model="form.grpcAuthority"
           type="text"
-          placeholder="可选 HTTP/2 :authority"
+          :placeholder="t('agents.modals.inboundEditor.grpcAuthorityPlaceholder')"
           class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
         />
       </label>
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">MultiMode / 超时</span>
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.grpcMultiTimeoutLabel') }}</span>
         <div class="flex flex-wrap items-center gap-3">
           <Switch v-model="form.grpcMultiMode" />
           <input
@@ -220,7 +223,7 @@ defineProps<{
         <input
           v-model="form.xhttpHost"
           type="text"
-          placeholder="可选"
+          :placeholder="t('agents.modals.inboundEditor.optionalPlaceholder')"
           class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg"
         />
       </label>
@@ -243,7 +246,7 @@ defineProps<{
           <input
             v-model="form.xhttpScMaxEachPostBytes"
             type="text"
-            placeholder="如 1000000"
+            :placeholder="t('agents.modals.inboundEditor.xhttpScMaxPlaceholder')"
             class="w-full h-8 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
           />
         </label>
@@ -252,7 +255,7 @@ defineProps<{
           <input
             v-model="form.xhttpScMinPostsIntervalMs"
             type="text"
-            placeholder="如 30"
+            :placeholder="t('agents.modals.inboundEditor.xhttpScMinPlaceholder')"
             class="w-full h-8 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
           />
         </label>
@@ -261,7 +264,7 @@ defineProps<{
           <input
             v-model="form.xhttpPaddingBytes"
             type="text"
-            placeholder="如 100-1000"
+            :placeholder="t('agents.modals.inboundEditor.xhttpPaddingPlaceholder')"
             class="w-full h-8 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
           />
         </label>
@@ -271,11 +274,11 @@ defineProps<{
         <Switch v-model="form.xhttpNoGrpcHeader" />
       </div>
       <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right pt-1.5">自定义 Headers</span>
+        <span class="text-fg-muted sm:text-right pt-1.5">{{ t('agents.modals.inboundEditor.customHeadersLabel') }}</span>
         <Textarea
           v-model="form.xhttpHeadersText"
           rows="2"
-          placeholder="每行一条 Header: Value"
+          :placeholder="t('agents.modals.inboundEditor.customHeadersPlaceholder')"
           class="py-1.5 text-xs font-mono"
         />
       </label>
@@ -295,7 +298,7 @@ defineProps<{
         <input
           v-model="form.httpupgradeHost"
           type="text"
-          placeholder="可选（CDN 回源域名）"
+          :placeholder="t('agents.modals.inboundEditor.httpupgradeHostPlaceholder')"
           class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg"
         />
       </label>
@@ -304,11 +307,11 @@ defineProps<{
         <Switch v-model="form.httpupgradeAcceptProxyProtocol" />
       </div>
       <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right pt-1.5">自定义 Headers</span>
+        <span class="text-fg-muted sm:text-right pt-1.5">{{ t('agents.modals.inboundEditor.customHeadersLabel') }}</span>
         <Textarea
           v-model="form.httpupgradeHeadersText"
           rows="2"
-          placeholder="每行一条 Header: Value"
+          :placeholder="t('agents.modals.inboundEditor.customHeadersPlaceholder')"
           class="py-1.5 text-xs font-mono"
         />
       </label>
