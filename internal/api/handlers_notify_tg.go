@@ -764,25 +764,17 @@ func (rt *Router) handleTelegramWebhook(w http.ResponseWriter, r *http.Request) 
 		chat, _ := msg["chat"].(map[string]any)
 		userID := anyIDToString(from["id"])
 		chatID := anyIDToString(chat["id"])
+		msgID, _ := repo.ToInt64(msg["message_id"])
 		if allowed, reason := checkTelegramUserAllowed(userID, tgCfg); !allowed {
-			if cbID != "" && botToken != "" {
-				_ = callTelegramBotAPI(r.Context(), rt.telegramHTTPClient(8*time.Second), rt.telegramBaseURL(), botToken, "answerCallbackQuery", map[string]any{
-					"callback_query_id": cbID,
-					"text":              reason,
-					"show_alert":        true,
-				})
-			}
+			rt.answerTelegramCallback(r.Context(), botToken, cbID, reason, true)
 			writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 			return
 		}
-		if cbID != "" && botToken != "" {
-			_ = callTelegramBotAPI(r.Context(), rt.telegramHTTPClient(8*time.Second), rt.telegramBaseURL(), botToken, "answerCallbackQuery", map[string]any{
-				"callback_query_id": cbID,
-			})
-		}
 		dataCmd := trimmedStr(cb, "data")
 		if chatID != "" && dataCmd != "" {
-			rt.dispatchTelegramText(r, chatID, userID, "/"+strings.TrimPrefix(dataCmd, "/"), botToken, settingsMain, tgCfg)
+			rt.handleTelegramCallbackQuery(r, cbID, chatID, userID, msgID, dataCmd, botToken, settingsMain, tgCfg)
+		} else {
+			rt.answerTelegramCallback(r.Context(), botToken, cbID, "", false)
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 		return
@@ -834,75 +826,175 @@ func (rt *Router) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 		args := fields[1:]
 
 		switch cmd {
-		case "/start", "/help", "/menu":
-			reply("🤖 <b>MiHub Bot 已就绪</b>\n\n可用命令:\n• /status /stats - 查看统计状态\n• /subs - 订阅列表\n• /nodes - 手动节点列表\n• /profiles - 订阅组列表\n• /sub &lt;名称或token&gt; - 获取订阅链接\n• /refresh - 刷新订阅缓存\n• /backup - 触发数据备份\n• /rotate - 轮换订阅 Token\n• /id - 查看当前用户与聊天 ID\n\n也可直接发送代理节点 URI 或 http(s):// 订阅链接快速导入。")
+		case "/start":
+			rt.tgRenderStart(ctx, botToken, chatID)
+		case "/menu":
+			rt.tgRenderMenu(ctx, botToken, chatID, 0)
+		case "/help":
+			rt.tgRenderHelp(ctx, botToken, chatID, 0)
 		case "/id":
 			reply(fmt.Sprintf("🆔 User ID: <code>%s</code>\nChat ID: <code>%s</code>", html.EscapeString(userID), html.EscapeString(chatID)))
 		case "/test":
 			reply("✅ Telegram Webhook 连接正常")
-		case "/status", "/stats", "/info":
-			resources, _ := rt.data.ListResources(ctx)
-			profiles, _ := rt.data.ListProfiles(ctx)
-			subCnt, nodeCnt := 0, 0
-			for _, it := range resources {
-				if repo.IsRemoteSubscriptionRecord(it) {
-					subCnt++
-				} else {
-					nodeCnt++
+		case "/status", "/stats":
+			rt.tgRenderStats(ctx, botToken, chatID, 0)
+		case "/info", "/detail":
+			if len(args) > 0 {
+				if idx, err := parsePositiveIndex(args[0]); err == nil {
+					rt.tgRenderItemActions(ctx, botToken, chatID, userID, 0, "node", idx-1, tgCfg)
+					return
 				}
 			}
-			reply(fmt.Sprintf("📊 <b>MiHub 系统状态</b>\n\n• 远程订阅: <b>%d</b>\n• 手动节点: <b>%d</b>\n• 订阅组: <b>%d</b>", subCnt, nodeCnt, len(profiles)))
+			rt.tgRenderStats(ctx, botToken, chatID, 0)
 		case "/subs":
-			resources, _ := rt.data.ListResources(ctx)
-			var lines []string
-			for _, it := range resources {
-				if repo.IsRemoteSubscriptionRecord(it) {
-					name := strVal(it, "name")
-					if name == "" {
-						name = strVal(it, "id")
-					}
-					cnt, _ := repo.ToInt64(it["nodeCount"])
-					lines = append(lines, fmt.Sprintf("• %s (%d 节点)", html.EscapeString(name), cnt))
+			rt.tgRenderList(ctx, botToken, chatID, userID, 0, "sub", 0, "", tgCfg)
+		case "/nodes":
+			rt.tgRenderList(ctx, botToken, chatID, userID, 0, "node", 0, "", tgCfg)
+		case "/list":
+			if len(args) > 0 {
+				arg := strings.ToLower(strings.TrimSpace(args[0]))
+				if arg == "node" || arg == "节点" {
+					rt.tgRenderList(ctx, botToken, chatID, userID, 0, "node", 0, "", tgCfg)
+					return
+				}
+				if arg == "sub" || arg == "airport" || arg == "subscription" || arg == "订阅" || arg == "机场" {
+					rt.tgRenderList(ctx, botToken, chatID, userID, 0, "sub", 0, "", tgCfg)
+					return
 				}
 			}
-			if len(lines) == 0 {
-				reply("📡 暂无远程订阅")
+			rt.tgRenderListTypeSelector(ctx, botToken, chatID, 0)
+		case "/tags", "/tag":
+			itemType := "node"
+			if len(args) > 0 && strings.ToLower(strings.TrimSpace(args[0])) == "sub" {
+				itemType = "sub"
+			}
+			rt.tgRenderTagManage(ctx, botToken, chatID, 0, itemType)
+		case "/trename":
+			if len(args) < 2 {
+				reply("✏️ <b>重命名标签</b>\n\n用法：<code>/trename 旧标签名 新标签名</code>\n例：<code>/trename 导入 香港节点</code>")
 				return
 			}
-			if len(lines) > 20 {
-				lines = append(lines[:20], fmt.Sprintf("…共 %d 条", len(lines)))
+			oldName := args[0]
+			newName := strings.TrimSpace(strings.Join(args[1:], " "))
+			n := rt.tgApplyTagOperation(ctx, "node", oldName, "rename", newName)
+			n += rt.tgApplyTagOperation(ctx, "sub", oldName, "rename", newName)
+			if n > 0 {
+				reply(fmt.Sprintf("✅ 已将标签 <b>%s</b> 重命名为 <b>%s</b>（%d 项）", html.EscapeString(oldName), html.EscapeString(newName), n))
+			} else {
+				reply(fmt.Sprintf("⚠️ 未找到标签 <b>%s</b>", html.EscapeString(oldName)))
 			}
-			reply("📡 <b>远程订阅列表</b>\n\n" + strings.Join(lines, "\n"))
-		case "/nodes", "/list":
-			resources, _ := rt.data.ListResources(ctx)
-			wantSub := len(args) > 0 && strings.Contains(strings.ToLower(args[0]), "sub")
-			var lines []string
-			for _, it := range resources {
-				isRemote := repo.IsRemoteSubscriptionRecord(it)
-				if wantSub && !isRemote {
-					continue
-				}
-				if !wantSub && isRemote {
-					continue
-				}
-				name := strVal(it, "name")
-				if name == "" {
-					name = strVal(it, "id")
-				}
-				lines = append(lines, "• "+html.EscapeString(name))
-			}
-			if len(lines) == 0 {
-				reply("📭 暂无匹配条目")
+		case "/bind":
+			rt.tgRenderBindPanel(ctx, botToken, chatID, userID, 0, tgCfg)
+		case "/unbind":
+			tgSetBoundProfileID(settingsMain, tgCfg, userID, "")
+			_ = rt.settings.PutJSON(ctx, repo.SettingsKeyMain, settingsMain)
+			reply("✅ 已解除绑定")
+		case "/enable", "/on", "/disable", "/off":
+			wantEnabled := cmd == "/enable" || cmd == "/on"
+			if len(args) == 0 {
+				reply(fmt.Sprintf("用法: <code>%s &lt;序号|all&gt;</code>", cmd))
 				return
 			}
-			if len(lines) > 20 {
-				lines = append(lines[:20], fmt.Sprintf("…共 %d 条", len(lines)))
+			if strings.EqualFold(args[0], "all") {
+				n := rt.tgSetAllEnabled(ctx, wantEnabled)
+				if wantEnabled {
+					reply(fmt.Sprintf("✅ 已全部启用（变更 %d 项）", n))
+				} else {
+					reply(fmt.Sprintf("⛔ 已全部禁用（变更 %d 项）", n))
+				}
+				return
 			}
-			header := "🧩 <b>手动节点列表</b>"
-			if wantSub {
-				header = "📡 <b>远程订阅列表</b>"
+			idx, err := parsePositiveIndex(args[0])
+			if err != nil {
+				reply("⚠️ 请输入有效的节点序号或 all")
+				return
 			}
-			reply(header + "\n\n" + strings.Join(lines, "\n"))
+			all, _ := rt.data.ListResources(ctx)
+			nodes := tgFilterByType(all, "node")
+			if idx-1 >= len(nodes) {
+				reply("⚠️ 节点序号超出范围")
+				return
+			}
+			nodes[idx-1]["enabled"] = wantEnabled
+			_ = rt.data.PutResource(ctx, nodes[idx-1])
+			if rt.cache != nil {
+				_, _ = rt.cache.DeleteNodeCaches(ctx, nil)
+			}
+			if wantEnabled {
+				reply(fmt.Sprintf("✅ 已启用节点 #%d: <b>%s</b>", idx, html.EscapeString(strVal(nodes[idx-1], "name"))))
+			} else {
+				reply(fmt.Sprintf("⛔ 已禁用节点 #%d: <b>%s</b>", idx, html.EscapeString(strVal(nodes[idx-1], "name"))))
+			}
+		case "/rename":
+			itemType := "node"
+			renameArgs := args
+			if len(renameArgs) >= 3 && strings.EqualFold(renameArgs[0], "sub") {
+				itemType = "sub"
+				renameArgs = renameArgs[1:]
+			}
+			if len(renameArgs) < 2 {
+				reply("✏️ 用法：<code>/rename 序号 新名称</code> 或 <code>/rename sub 序号 新名称</code>")
+				return
+			}
+			idx, err := parsePositiveIndex(renameArgs[0])
+			newName := strings.TrimSpace(strings.Join(renameArgs[1:], " "))
+			if err != nil || newName == "" {
+				reply("⚠️ 请输入有效序号和新名称")
+				return
+			}
+			all, _ := rt.data.ListResources(ctx)
+			items := tgFilterByType(all, itemType)
+			if idx-1 >= len(items) {
+				reply("⚠️ 序号超出范围")
+				return
+			}
+			items[idx-1]["name"] = newName
+			_ = rt.data.PutResource(ctx, items[idx-1])
+			if rt.cache != nil {
+				_, _ = rt.cache.DeleteNodeCaches(ctx, nil)
+			}
+			reply(fmt.Sprintf("✅ 已重命名为 <b>%s</b>", html.EscapeString(newName)))
+		case "/delete", "/del", "/rm":
+			if len(args) == 0 {
+				reply("用法: <code>/delete 序号</code>")
+				return
+			}
+			idx, err := parsePositiveIndex(args[0])
+			if err != nil {
+				reply("⚠️ 请输入有效的节点序号")
+				return
+			}
+			all, _ := rt.data.ListResources(ctx)
+			nodes := tgFilterByType(all, "node")
+			if idx-1 >= len(nodes) {
+				reply("⚠️ 节点序号超出范围")
+				return
+			}
+			target := nodes[idx-1]
+			id := strVal(target, "id")
+			_ = rt.data.DeleteResourcesByIDs(ctx, []string{id})
+			_, _ = rt.data.PruneManualNodeRefsFromProfiles(ctx, []string{id})
+			if rt.cache != nil {
+				_, _ = rt.cache.DeleteNodeCaches(ctx, nil)
+			}
+			reply(fmt.Sprintf("🗑️ 已删除节点 #%d: <b>%s</b>", idx, html.EscapeString(strVal(target, "name"))))
+		case "/copy", "/cp":
+			if len(args) == 0 {
+				reply("用法: <code>/copy 序号</code>")
+				return
+			}
+			idx, err := parsePositiveIndex(args[0])
+			if err != nil {
+				reply("⚠️ 请输入有效的节点序号")
+				return
+			}
+			all, _ := rt.data.ListResources(ctx)
+			nodes := tgFilterByType(all, "node")
+			if idx-1 >= len(nodes) {
+				reply("⚠️ 节点序号超出范围")
+				return
+			}
+			reply(fmt.Sprintf("📋 <b>节点链接</b>\n\n<code>%s</code>", html.EscapeString(strVal(nodes[idx-1], "url"))))
 		case "/profiles":
 			profs, _ := rt.data.ListProfiles(ctx)
 			if len(profs) == 0 {
@@ -1061,13 +1153,15 @@ func (rt *Router) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 		existing, _ := rt.data.ListResources(ctx)
 		maxSort := tgMaxSortIndex(existing)
 		added := 0
+		var addedIDs []string
 		for _, nodeURI := range extracted {
 			name := tgNodeDisplayName(nodeURI)
 			if name == "" {
 				name = fmt.Sprintf("TG-%d", added+1)
 			}
+			id := randomUUID()
 			item := map[string]any{
-				"id":        randomUUID(),
+				"id":        id,
 				"name":      name,
 				"url":       nodeURI,
 				"enabled":   true,
@@ -1075,10 +1169,14 @@ func (rt *Router) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 			}
 			if err := rt.data.PutResource(ctx, item); err == nil {
 				added++
+				addedIDs = append(addedIDs, id)
 			}
 		}
-		if added > 0 && rt.cache != nil {
-			_, _ = rt.cache.DeleteNodeCaches(ctx, nil)
+		if added > 0 {
+			rt.tgAutoLinkToBoundProfile(ctx, userID, tgCfg, "manualNodes", addedIDs)
+			if rt.cache != nil {
+				_, _ = rt.cache.DeleteNodeCaches(ctx, nil)
+			}
 		}
 		reply(fmt.Sprintf("✅ 已推送 <b>%d</b> 个手动节点到面板", added))
 		return
@@ -1087,6 +1185,7 @@ func (rt *Router) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 	// Check raw http(s):// lines as remote subscription URLs
 	lines := strings.Split(text, "\n")
 	addedSubs := 0
+	var addedSubIDs []string
 	existing, _ := rt.data.ListResources(ctx)
 	maxSort := tgMaxSortIndex(existing)
 	for _, rawLine := range lines {
@@ -1096,8 +1195,9 @@ func (rt *Router) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 		}
 		if repo.IsValidHTTPURL(u) {
 			name := fmt.Sprintf("TG订阅-%s", time.Now().UTC().Add(8*time.Hour).Format("0102-1504"))
+			id := randomUUID()
 			item := map[string]any{
-				"id":        randomUUID(),
+				"id":        id,
 				"name":      name,
 				"url":       u,
 				"enabled":   true,
@@ -1105,10 +1205,12 @@ func (rt *Router) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 			}
 			if err := rt.data.PutResource(ctx, item); err == nil {
 				addedSubs++
+				addedSubIDs = append(addedSubIDs, id)
 			}
 		}
 	}
 	if addedSubs > 0 {
+		rt.tgAutoLinkToBoundProfile(ctx, userID, tgCfg, "subscriptions", addedSubIDs)
 		if rt.cache != nil {
 			_, _ = rt.cache.DeleteNodeCaches(ctx, nil)
 		}
