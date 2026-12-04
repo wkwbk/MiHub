@@ -16,7 +16,7 @@ import {
   type AppSettingsConfig,
   type SaveSettingsResponse,
 } from '@/queries/useAppDataQueries.js';
-import { resolveComponentQueryClient } from '@/lib/query-client.js';
+import { QUERY_KEYS, resolveComponentQueryClient } from '@/lib/query-client.js';
 import { fetchSettings, resetSettings, saveSettings } from '@/lib/api.js';
 import { useBackupLogic } from '@/composables/useBackupLogic.js';
 import { setLocale, t } from '@/i18n/index.js';
@@ -151,14 +151,21 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
   const { exportBackup, importBackup } = useBackupLogic();
 
   // ========== 状态定义 ==========
-  const settings = ref<AppSettingsConfig>(normalizeSettingsObject(DEFAULT_SETTINGS as Partial<AppSettingsConfig>));
-  const isLoading = ref(Boolean(options.initialLoading));
+  const initialCachedSettings = getActiveQueryClient()?.getQueryData<Partial<AppSettingsConfig>>(QUERY_KEYS.settings);
+  const hasInitialCache = Boolean(initialCachedSettings && typeof initialCachedSettings === 'object');
+  const settings = ref<AppSettingsConfig>(
+    normalizeSettingsObject(
+      hasInitialCache ? initialCachedSettings : (DEFAULT_SETTINGS as Partial<AppSettingsConfig>),
+    ),
+  );
+  const isLoading = ref(Boolean(options.initialLoading) && !hasInitialCache);
   const isSaving = ref(false);
 
   // 嵌套配置对象（拦截响应策略）
+  const initialDisguise = settings.value.disguise || DEFAULT_SETTINGS.disguise;
   const disguiseConfig = ref<DisguiseConfig>({
-    pageType: 'default',
-    redirectUrl: '',
+    pageType: initialDisguise?.pageType === 'redirect' ? 'redirect' : 'default',
+    redirectUrl: typeof initialDisguise?.redirectUrl === 'string' ? initialDisguise.redirectUrl : '',
   });
 
   const applyLoadedSettings = (incoming: Partial<AppSettingsConfig> = {}): void => {
@@ -203,9 +210,19 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
    * 从 API 加载设置（命中 Vue Query 缓存时零请求直返）
    */
   const loadSettings = async (options: { force?: boolean } = {}): Promise<void> => {
-    isLoading.value = true;
+    const queryClient = getActiveQueryClient();
+    const cachedSettings =
+      !options.force && queryClient
+        ? queryClient.getQueryData<Partial<AppSettingsConfig>>(QUERY_KEYS.settings)
+        : undefined;
+    const hasWarmCache = Boolean(cachedSettings && typeof cachedSettings === 'object');
+    if (hasWarmCache) {
+      applyLoadedSettings(cachedSettings);
+      isLoading.value = false;
+    } else {
+      isLoading.value = true;
+    }
     try {
-      const queryClient = getActiveQueryClient();
       const result = (
         queryClient ? await fetchSettingsWithQueryClient(queryClient, options) : await fetchSettings()
       ) as ApiFailureShape & { success?: boolean; data?: unknown };

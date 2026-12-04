@@ -76,7 +76,7 @@ onBeforeUnmount(() => {
           ? 'popover-surface-warning border-status-warning-border text-status-warning'
           : 'text-fg-muted'
       "
-      class="w-72 max-w-[calc(100vw-2rem)] p-3 text-xs leading-relaxed"
+      class="w-72 max-w-[calc(100vw-2rem)] p-3 text-xs leading-relaxed duration-100"
     >
       <slot>{{ content }}</slot>
     </PopoverContent>

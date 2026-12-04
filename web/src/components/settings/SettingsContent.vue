@@ -4,7 +4,7 @@ import { ChevronUp, Loader2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import SettingsLayout from '@/components/layout/SettingsLayout.vue';
 import SettingsSidebar from '@/components/settings/SettingsSidebar.vue';
-import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
+import { prefetchLoader, scheduleIdlePrefetch } from '@/utils/prefetch.js';
 import type { BackupScope } from '@/composables/useBackupLogic.js';
 import type { LocalBackupExportParams } from '@/lib/api.js';
 import type { DisguiseConfig } from '@/composables/useSettingsLogic.js';
@@ -98,12 +98,33 @@ const disguiseConfigModel = computed<DisguiseConfig>({
   set: (value: DisguiseConfig) => emit('update:disguiseConfig', value),
 });
 
-// 仅在首次访问对应 tab 时才挂载该分区组件，后续切换通过 v-show 保留内部状态
+const sectionLoadersByTab: Record<string, Array<() => unknown>> = {
+  basic: [loadBasicSettings],
+  home: [loadHomeSettings],
+  global: [loadGlobalSettings],
+  transform: [loadTransformSettings],
+  service: [loadServiceSettings],
+  'custom-page': [loadCustomPagesSettings],
+  system: [loadCloudBackupSettings, loadSystemSettings],
+};
+
+function prefetchTabSections(tab: string): void {
+  const loaders = sectionLoadersByTab[tab];
+  if (!loaders) return;
+  for (const loader of loaders) {
+    prefetchLoader(loader);
+  }
+}
+
+// 仅在首次访问对应 tab 时才挂载该分区组件，后续切换通过 v-show 保留内部状态；
+// 同时立即预加载当前激活 tab 的异步 chunk，与 /api/settings 请求并行，避免串行瀑布等待
 const visitedTabs = ref<Set<string>>(new Set(props.activeTab ? [props.activeTab] : []));
 watch(
   () => props.activeTab,
   (tab) => {
-    if (tab && !visitedTabs.value.has(tab)) {
+    if (!tab) return;
+    prefetchTabSections(tab);
+    if (!visitedTabs.value.has(tab)) {
       const next = new Set(visitedTabs.value);
       next.add(tab);
       visitedTabs.value = next;
