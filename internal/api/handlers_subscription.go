@@ -180,6 +180,13 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 		}
 	}
 
+	targetFormat := subscription.DetermineTargetFormat(ua, searchParams)
+	if profile != nil {
+		if t := trimmedStr(profile, "target"); t != "" && searchParams["target"] == "" && searchParams["flag"] == "" {
+			targetFormat = subscription.DetermineTargetFormat(ua, mergeParamTarget(searchParams, t))
+		}
+	}
+
 	// Fetch cooldown guard (subFetchMinInterval / fetchMinInterval is in minutes)
 	forceRefresh := searchParams["refresh"] == "1" || searchParams["refresh"] == "true" || searchParams["nocache"] == "1"
 	minIntervalMinutes := resolveFetchMinIntervalMinutes(profile, settingsMain)
@@ -191,7 +198,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 			scopeID = trimmedStr(profile, "id")
 		}
 		ipHashBytes := sha256.Sum256([]byte(clientIPSimple(r)))
-		guardKey := fmt.Sprintf("sub_fetch_guard:%s:%s", scopeID, hex.EncodeToString(ipHashBytes[:8]))
+		guardKey := fmt.Sprintf("sub_fetch_guard:%s:%s:%s", scopeID, hex.EncodeToString(ipHashBytes[:8]), targetFormat)
 		cooldownDur := time.Duration(minIntervalMinutes) * time.Minute
 		if !forceRefresh {
 			if entry, active, err := rt.cache.GetEntry(r.Context(), guardKey); err == nil && active {
@@ -223,13 +230,6 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 
 	start := time.Now()
 	pipeline := rt.collectAndBuildSubscription(r.Context(), profile, settingsMain, searchParams, forceRefresh)
-
-	targetFormat := subscription.DetermineTargetFormat(ua, searchParams)
-	if profile != nil {
-		if t := trimmedStr(profile, "target"); t != "" && searchParams["target"] == "" && searchParams["flag"] == "" {
-			targetFormat = subscription.DetermineTargetFormat(ua, mergeParamTarget(searchParams, t))
-		}
-	}
 
 	subName := trimmedStr(settingsMain, "fileName")
 	if subName == "" {

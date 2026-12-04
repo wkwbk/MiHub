@@ -204,6 +204,7 @@ func invalidateNodeCaches(ctx context.Context, cache *repo.CacheRepo, data *repo
 		}
 	}
 	_, _ = cache.DeleteNodeCaches(ctx, preserve)
+	_, _ = cache.DeleteByPrefix(ctx, "sub_fetch_guard:")
 }
 
 func attachProtectiveCacheMeta(ctx context.Context, cache *repo.CacheRepo, items []map[string]any) []map[string]any {

@@ -110,6 +110,29 @@ func (r *CacheRepo) Delete(ctx context.Context, key string) error {
 	})
 }
 
+// DeleteByPrefix removes all cache entries whose key starts with prefix.
+func (r *CacheRepo) DeleteByPrefix(ctx context.Context, prefix string) (int64, error) {
+	if prefix == "" {
+		return 0, nil
+	}
+	var affected int64
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		res, err := tx.ExecContext(
+			txCtx,
+			`DELETE FROM cache WHERE substr(key, 1, ?) = ?`,
+			len(prefix),
+			prefix,
+		)
+		if err != nil {
+			return err
+		}
+		n, _ := res.RowsAffected()
+		affected = n
+		return nil
+	})
+	return affected, err
+}
+
 // DeleteNodeCaches clears all node_cache_* entries except any keys explicitly listed in preserveKeys.
 func (r *CacheRepo) DeleteNodeCaches(ctx context.Context, preserveKeys map[string]struct{}) (int64, error) {
 	var affected int64

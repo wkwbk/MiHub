@@ -278,12 +278,42 @@ func TestServerMinFetchIntervalCacheStrictAndNotificationSuppression(t *testing.
 		t.Fatalf("expected access log count to stay 1 during cooldown, got %d", lc)
 	}
 
-	// 3. Switch to strict mode: immediate pull returns 429 with Retry-After in seconds (~900s for 15 minutes)
+	// 2b. Different client format (?target=clash) from the same IP has its own cooldown bucket:
+	//     first clash pull records a log & downloadCount, second clash pull hits cache cooldown.
+	respClash1, _ := fetchSub("?target=clash")
+	if respClash1.StatusCode != http.StatusOK || respClash1.Header.Get("X-MiHub-Rate-Limit") != "" {
+		t.Fatalf("expected first clash pull to bypass nodes cooldown, got status=%d rl=%q",
+			respClash1.StatusCode, respClash1.Header.Get("X-MiHub-Rate-Limit"))
+	}
+	respClash2, _ := fetchSub("?target=clash")
+	if respClash2.StatusCode != http.StatusOK || respClash2.Header.Get("X-MiHub-Rate-Limit") != "cache" {
+		t.Fatalf("expected second clash pull to hit cache cooldown, got status=%d rl=%q",
+			respClash2.StatusCode, respClash2.Header.Get("X-MiHub-Rate-Limit"))
+	}
+	time.Sleep(150 * time.Millisecond)
+	if upstreamCalls.Load() != 1 {
+		t.Fatalf("expected upstream calls to stay 1 across formats, got %d", upstreamCalls.Load())
+	}
+	if dc := getDownloadCount(); dc != 2 {
+		t.Fatalf("expected downloadCount=2 (1 nodes + 1 clash), got %d", dc)
+	}
+	if lc := getAccessLogCount(); lc != 2 {
+		t.Fatalf("expected 2 access logs (1 nodes + 1 clash), got %d", lc)
+	}
+
+	// 3. Switch to strict mode (PATCH /api/settings clears sub_fetch_guard: and node caches):
+	//    - first pull succeeds and starts strict cooldown for nodes
+	//    - second nodes pull returns 429 with Retry-After in seconds (~900s for 15 minutes)
+	//    - a different client format (?target=clash) on the same IP is NOT blocked by nodes' 429
 	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/settings", map[string]any{
 		"subFetchLimitMode": "strict",
 	})
 	if code != http.StatusOK {
 		t.Fatalf("patch strict mode failed: %d", code)
+	}
+	respStrictFirst, _ := fetchSub("?target=nodes")
+	if respStrictFirst.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on first pull after settings change cleared guard, got %d", respStrictFirst.StatusCode)
 	}
 	respStrict, _ := fetchSub("?target=nodes")
 	if respStrict.StatusCode != http.StatusTooManyRequests {
@@ -296,9 +326,13 @@ func TestServerMinFetchIntervalCacheStrictAndNotificationSuppression(t *testing.
 	if err != nil || retryAfter < 800 || retryAfter > 900 {
 		t.Fatalf("expected Retry-After near 900 seconds (15 minutes), got %q (err=%v)", respStrict.Header.Get("Retry-After"), err)
 	}
+	respStrictClash, _ := fetchSub("?target=clash")
+	if respStrictClash.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 for clash on same IP while nodes is in strict 429, got %d", respStrictClash.StatusCode)
+	}
 
 	// 4. Profile fetchMinInterval=0 explicitly disables cooldown even when global is 15
-	//    (PATCH /api/profiles invalidates node caches, so this pull fetches upstream -> count=2)
+	//    (PATCH /api/profiles invalidates node caches & guards, so this pull fetches upstream -> count=3)
 	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/profiles/"+profID, map[string]any{
 		"fetchMinInterval": 0,
 	})
@@ -312,16 +346,16 @@ func TestServerMinFetchIntervalCacheStrictAndNotificationSuppression(t *testing.
 	if respDisabled.Header.Get("X-MiHub-Rate-Limit") != "" {
 		t.Fatalf("expected no rate-limit header when disabled, got %q", respDisabled.Header.Get("X-MiHub-Rate-Limit"))
 	}
-	if upstreamCalls.Load() != 2 {
-		t.Fatalf("expected upstream calls=2 after profile patch + pull, got %d", upstreamCalls.Load())
+	if upstreamCalls.Load() != 3 {
+		t.Fatalf("expected upstream calls=3 after profile patch + pull, got %d", upstreamCalls.Load())
 	}
 
-	// 5. Force refresh (?refresh=1) re-fetches upstream -> count=3
+	// 5. Force refresh (?refresh=1) re-fetches upstream -> count=4
 	respForce, _ := fetchSub("?target=nodes&refresh=1")
 	if respForce.StatusCode != http.StatusOK {
 		t.Fatalf("expected 200 on force refresh, got %d", respForce.StatusCode)
 	}
-	if upstreamCalls.Load() != 3 {
-		t.Fatalf("expected upstream calls=3 after force refresh, got %d (fmt=%s)", upstreamCalls.Load(), fmt.Sprint(respForce.Header))
+	if upstreamCalls.Load() != 4 {
+		t.Fatalf("expected upstream calls=4 after force refresh, got %d (fmt=%s)", upstreamCalls.Load(), fmt.Sprint(respForce.Header))
 	}
 }
