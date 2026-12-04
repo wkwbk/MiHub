@@ -28,8 +28,10 @@ describe('OnboardHostModal', () => {
     );
     expect(pre).toContain('--master "https://panel.example.com"');
     expect(pre).toContain('--token "deadbeef0123456789abcdef01234567"');
+    expect(pre).not.toContain('--region');
 
     await wrapper.get('input[placeholder="可选，如 JP-Tokyo-01"]').setValue('HK-Edge-01');
+    await wrapper.get('input[placeholder="如 JP / SG / US"]').setValue('HK');
     await wrapper.get('input[placeholder="留空按主机名生成"]').setValue('hk-01');
     await wrapper.get('input[placeholder="留空自动探测公网 IP"]').setValue('203.0.113.10');
     await wrapper.get('button[role="switch"]').trigger('click');
@@ -37,7 +39,7 @@ describe('OnboardHostModal', () => {
 
     const updatedPre = wrapper.get('pre').text();
     expect(updatedPre).toContain('--name "HK-Edge-01"');
-    expect(updatedPre).toContain('--region "JP"');
+    expect(updatedPre).toContain('--region "HK"');
     expect(updatedPre).toContain('--id "hk-01"');
     expect(updatedPre).toContain('--public-host "203.0.113.10"');
     expect(updatedPre).toContain('--with-singbox');

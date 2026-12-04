@@ -35,7 +35,7 @@ const activeOutputTab = ref<'install' | 'args' | 'env'>('install');
 
 const onboardForm = reactive({
   name: '',
-  region: 'JP',
+  region: '',
   id: '',
   publicHost: '',
   withSingbox: false,
