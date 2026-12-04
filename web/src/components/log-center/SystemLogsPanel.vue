@@ -34,13 +34,22 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch/index.js';
 
 const MAX_DISPLAY_ENTRIES = 2000;
-const COMMON_MODULES = ['http', 'csrf', 'cors', 'auth', 'api', 'master', 'cron', 'agent', 'telegram', 'tls', 'backup', 'logging'];
+const COMMON_MODULES = ['http', 'csrf', 'cors', 'auth', 'api', 'audit', 'master', 'cron', 'agent', 'telegram', 'tls', 'backup', 'logging'];
 const LEVEL_RANK: Record<string, number> = {
   DEBUG: 0,
   INFO: 1,
   WARN: 2,
   ERROR: 3,
 };
+
+const props = withDefaults(
+  defineProps<{
+    initialReqId?: string;
+  }>(),
+  {
+    initialReqId: '',
+  },
+);
 
 const { t, locale } = useI18n();
 const { showToast } = useToastStore();
@@ -58,7 +67,16 @@ const logHttpAll = ref(false);
 const filterLevel = ref<string>('all');
 const filterModule = ref<string>('all');
 const searchQuery = ref('');
-const activeReqId = ref('');
+const activeReqId = ref(props.initialReqId || '');
+
+watch(
+  () => props.initialReqId,
+  (next) => {
+    if (typeof next === 'string' && next.trim()) {
+      activeReqId.value = next.trim();
+    }
+  },
+);
 
 const loading = ref(false);
 const updatingSettings = ref(false);

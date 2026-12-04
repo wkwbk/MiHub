@@ -50,7 +50,7 @@ const upgradeProxyPrefix = ref('');
 const useMasterProxy = ref(false);
 const upgradeTarget = ref<WorkerCommandAction>('upgrade_xray');
 
-async function refreshWorkerLogs(seq?: number) {
+async function refreshWorkerLogs(seq?: number, forceRefresh = false) {
   if (!props.logsWorker) return;
   const activeSeq = typeof seq === 'number' ? seq : ++logsSeq;
   logsLoading.value = true;
@@ -65,7 +65,7 @@ async function refreshWorkerLogs(seq?: number) {
       lastError?: string;
       lastCommandResult?: WorkerCommandResult;
       error?: string;
-    }>(props.logsWorker.id);
+    }>(props.logsWorker.id, forceRefresh ? { refresh: true } : undefined);
     if (activeSeq !== logsSeq) return;
     if (res.success) {
       logsLines.value = Array.isArray(res.lines) ? res.lines : [];
@@ -168,7 +168,7 @@ function submitUpgrade() {
               type="button"
               class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
               :disabled="logsLoading"
-              @click="refreshWorkerLogs()"
+              @click="refreshWorkerLogs(undefined, true)"
             >
               <RefreshCw class="h-3 w-3" :class="logsLoading ? 'animate-spin' : ''" />
               {{ t('agents.modals.workerLogs.refresh') }}

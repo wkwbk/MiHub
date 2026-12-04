@@ -55,8 +55,12 @@ export function sendAgentWorkerCommand<T = unknown>(id: string, payload: unknown
   return postJSON<T>(AGENT_PATHS.workerCommand(id), payload);
 }
 
-export function fetchAgentWorkerLogs<T = unknown>(id: string): Promise<T> {
-  return request<T>(AGENT_PATHS.workerLogs(id));
+export function fetchAgentWorkerLogs<T = unknown>(
+  id: string,
+  options?: { refresh?: boolean },
+): Promise<T> {
+  const base = AGENT_PATHS.workerLogs(id);
+  return request<T>(options?.refresh ? `${base}?refresh=1` : base);
 }
 
 export function fetchAgentWorkerOutbounds<T = unknown>(id: string): Promise<T> {

@@ -814,6 +814,16 @@ type WorkerHeartbeatResponse struct {
 	PortHopping   []PortHopRule   `json:"portHopping,omitempty"`
 	SniMux        []SniMuxConfig  `json:"sniMux,omitempty"`
 	Commands      []WorkerCommand `json:"commands,omitempty"`
+	WantLogs      bool            `json:"wantLogs,omitempty"`
+	LogsLimit     int             `json:"logsLimit,omitempty"`
+}
+
+// WorkerLogsUploadRequest pushes buffered logs from Worker to Master on demand.
+type WorkerLogsUploadRequest struct {
+	ID            string   `json:"id"`
+	Lines         []string `json:"lines"`
+	TotalBuffered int      `json:"totalBuffered,omitempty"`
+	Truncated     bool     `json:"truncated,omitempty"`
 }
 
 // PortHopRule maps a UDP range expression (e.g. "20000-30000") to a Hysteria2 listen port.

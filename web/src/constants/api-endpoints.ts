@@ -91,6 +91,8 @@ export const API_ENDPOINTS = {
   SYSTEM_LOGS_STREAM: '/api/system/logs/stream',
   SYSTEM_LOGS_LEVEL: '/api/system/logs/level',
   SYSTEM_LOGS_DOWNLOAD: '/api/system/logs/download',
+  SYSTEM_AUDIT_LOGS: '/api/system/audit_logs',
+  SYSTEM_DIAGNOSTICS_BUNDLE: '/api/system/diagnostics/bundle',
   SYSTEM_ERROR_REPORTS: '/api/system/error_reports',
 
   // 公开页与管理资源

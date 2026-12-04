@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -21,6 +22,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/snimux"
 	"github.com/wkwbk/MiHub/internal/agent/stats"
 	"github.com/wkwbk/MiHub/internal/agent/sysmon"
+	"github.com/wkwbk/MiHub/internal/logging"
 )
 
 var workerVersion = "0.0.0-dev"
@@ -57,6 +59,9 @@ func main() {
 	acmeHTTPAddr := flag.String("acme-http-addr", envOrDefault("MIHUB_ACME_HTTP_ADDR", ":80"), "Listen address for standalone ACME HTTP-01 challenges")
 	intervalSec := flag.Int("interval", 5, "Heartbeat interval in seconds")
 	statsIntervalSec := flag.Int("stats-interval", 10, "Traffic & online user stats collection interval in seconds")
+	logLevel := flag.String("log-level", envOrDefault("MIHUB_LOG_LEVEL", "info"), "Minimum log level: debug, info, warn, error")
+	logFormat := flag.String("log-format", envOrDefault("MIHUB_LOG_FORMAT", "text"), "Log format: text or json")
+	logDir := flag.String("log-dir", envOrDefault("MIHUB_LOG_DIR", ""), "Optional directory for rotating worker log files")
 	showVersion := flag.Bool("version", false, "Print version and exit")
 	flag.Parse()
 
@@ -66,7 +71,25 @@ func main() {
 	}
 
 	base := strings.TrimRight(strings.TrimSpace(*masterURL), "/")
-	ringLog := sysmon.NewRingLog(sysmon.DefaultRingCapacity)
+	const workerRingCapacity = 500
+	ringLog := sysmon.NewRingLog(workerRingCapacity)
+	workerLogMgr, logErr := logging.NewManager(logging.Config{
+		Level:       *logLevel,
+		Format:      *logFormat,
+		Dir:         strings.TrimSpace(*logDir),
+		Filename:    "worker.log",
+		DisableFile: strings.TrimSpace(*logDir) == "",
+		Output:      io.MultiWriter(os.Stderr, ringLog),
+	})
+	if logErr == nil {
+		workerLogMgr.InstallGlobal()
+		defer func() {
+			_ = workerLogMgr.Close()
+		}()
+		ringLog.SetForwardFunc(func(line string) {
+			workerLogMgr.StdLogger().Print(line)
+		})
+	}
 	certMgr := certmgr.NewManager(*certsDir, *acmeHTTPAddr)
 	supervisor := &XraySupervisor{
 		xrayBin:     *xrayBin,
@@ -402,8 +425,53 @@ func main() {
 
 	var appliedVersion int64 = 0
 	var lastFailedVersion int64 = 0
+	var logPushMu sync.Mutex
+	var lastLogPushAt time.Time
+	var logPushInFlight bool
 	ticker := time.NewTicker(time.Duration(*intervalSec) * time.Second)
 	defer ticker.Stop()
+
+	pushLogsOnDemand := func(limit int) {
+		if limit <= 0 || limit > 500 {
+			limit = 500
+		}
+		now := time.Now()
+		logPushMu.Lock()
+		if logPushInFlight || (!lastLogPushAt.IsZero() && now.Sub(lastLogPushAt) < 1500*time.Millisecond) {
+			logPushMu.Unlock()
+			return
+		}
+		logPushInFlight = true
+		logPushMu.Unlock()
+
+		bgWG.Add(1)
+		go func() {
+			defer bgWG.Done()
+			defer func() {
+				logPushMu.Lock()
+				logPushInFlight = false
+				lastLogPushAt = time.Now()
+				logPushMu.Unlock()
+			}()
+			allLines := ringLog.Lines()
+			totalBuffered := len(allLines)
+			truncated := false
+			if len(allLines) > limit {
+				allLines = allLines[len(allLines)-limit:]
+				truncated = true
+			}
+			pushCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+			if err := protocol.PostJSON(pushCtx, client, base+"/api/v1/worker/logs", *token, protocol.WorkerLogsUploadRequest{
+				ID:            *workerID,
+				Lines:         allLines,
+				TotalBuffered: totalBuffered,
+				Truncated:     truncated,
+			}, nil); err != nil {
+				log.Printf("[worker] push on-demand logs failed: %v", err)
+			}
+		}()
+	}
 
 	sendHeartbeat := func() {
 		running, lastErr := supervisor.Status()
@@ -447,7 +515,6 @@ func main() {
 			OnlineUsers:      onlineTracker.Snapshot(time.Now()),
 			OnlineUserIPs:    userIPsCopy,
 			Metrics:          metrics,
-			RecentLogs:       ringLog.Lines(),
 			CommandResults:   pendingResults,
 			Certs:            certMgr.ListCerts(),
 			NetDiag:          pendingDiag,
@@ -506,6 +573,9 @@ func main() {
 			default:
 				ringLog.AppendLine(fmt.Sprintf("[worker] dropped command %s: queue full", c.Action))
 			}
+		}
+		if resp.WantLogs {
+			pushLogsOnDemand(resp.LogsLimit)
 		}
 	}
 

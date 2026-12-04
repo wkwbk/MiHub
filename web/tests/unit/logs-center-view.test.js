@@ -13,6 +13,10 @@ const updateSystemLogSettingsMock = vi.hoisted(() => vi.fn());
 const downloadSystemLogFileMock = vi.hoisted(() => vi.fn());
 const fetchErrorReportsMock = vi.hoisted(() => vi.fn());
 const clearErrorReportsMock = vi.hoisted(() => vi.fn());
+const fetchAuditLogsMock = vi.hoisted(() => vi.fn());
+const clearAuditLogsMock = vi.hoisted(() => vi.fn());
+const downloadDiagnosticsBundleMock = vi.hoisted(() => vi.fn());
+const downloadBlobFileMock = vi.hoisted(() => vi.fn());
 const confirmActionMock = vi.hoisted(() => vi.fn());
 const showToastMock = vi.hoisted(() => vi.fn());
 
@@ -23,6 +27,13 @@ vi.mock('@/lib/system-logs-api.js', () => ({
   downloadSystemLogFile: (...args) => downloadSystemLogFileMock(...args),
   fetchErrorReports: (...args) => fetchErrorReportsMock(...args),
   clearErrorReports: (...args) => clearErrorReportsMock(...args),
+  fetchAuditLogs: (...args) => fetchAuditLogsMock(...args),
+  clearAuditLogs: (...args) => clearAuditLogsMock(...args),
+  downloadDiagnosticsBundle: (...args) => downloadDiagnosticsBundleMock(...args),
+}));
+
+vi.mock('@/utils/import-file.js', () => ({
+  downloadBlobFile: (...args) => downloadBlobFileMock(...args),
 }));
 
 vi.mock('@/composables/useConfirm.js', () => ({
@@ -183,6 +194,28 @@ beforeEach(() => {
     },
   ]);
   clearErrorReportsMock.mockResolvedValue({ success: true });
+  fetchAuditLogsMock.mockResolvedValue({
+    entries: [
+      {
+        id: 'audit-1',
+        timestamp: 1733300000000,
+        action: 'auth.login_failed',
+        category: 'auth',
+        actor: 'anonymous',
+        ip: '198.51.100.2',
+        reqId: 'req-403-abc',
+        target: 'admin',
+        status: 'failure',
+        detail: { reason: 'invalid_password' },
+      },
+    ],
+    total: 1,
+  });
+  clearAuditLogsMock.mockResolvedValue({ success: true });
+  downloadDiagnosticsBundleMock.mockResolvedValue({
+    blob: new Blob(['zip'], { type: 'application/zip' }),
+    filename: 'mihub-diagnostics-test.zip',
+  });
   confirmActionMock.mockResolvedValue(true);
 });
 
@@ -260,6 +293,37 @@ describe('LogsCenterView', () => {
     expect(confirmActionMock).toHaveBeenCalledTimes(1);
     expect(clearErrorReportsMock).toHaveBeenCalledTimes(1);
     expect(wrapper.findAll('[data-testid="error-report-row"]').length).toBe(0);
+
+    wrapper.unmount();
+  });
+
+  it('exports redacted diagnostic bundle, renders Audit Logs tab, and traces reqId back to System Logs', async () => {
+    const { wrapper } = await mountLogsView();
+
+    await wrapper.get('[data-testid="export-diagnostics-bundle-btn"]').trigger('click');
+    await flushPromises();
+    expect(downloadDiagnosticsBundleMock).toHaveBeenCalledTimes(1);
+    expect(downloadBlobFileMock).toHaveBeenCalledTimes(1);
+
+    await wrapper.get('[data-testid="logs-tab-audit"]').trigger('click');
+    await flushPromises();
+    expect(fetchAuditLogsMock).toHaveBeenCalledTimes(1);
+    expect(wrapper.findAll('[data-testid="audit-log-row"]').length).toBe(1);
+    expect(wrapper.text()).toContain('auth.login_failed');
+
+    // Clicking reqId pill switches back to System Logs tab tracing that reqId.
+    await wrapper.get('[data-testid="audit-reqid-btn"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="active-reqid-chip"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="active-reqid-chip"]').text()).toContain('req-403-abc');
+    expect(wrapper.findAll('[data-testid="system-log-row"]').length).toBe(1);
+
+    // Switch back and clear audit logs.
+    await wrapper.get('[data-testid="logs-tab-audit"]').trigger('click');
+    await flushPromises();
+    await wrapper.get('[data-testid="audit-logs-clear-btn"]').trigger('click');
+    await flushPromises();
+    expect(clearAuditLogsMock).toHaveBeenCalledTimes(1);
 
     wrapper.unmount();
   });

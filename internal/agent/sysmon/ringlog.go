@@ -16,10 +16,19 @@ const (
 
 // RingLog is a concurrency-safe fixed-capacity line ring buffer implementing io.Writer.
 type RingLog struct {
-	mu       sync.Mutex
-	capacity int
-	lines    []string
-	partial  bytes.Buffer
+	mu          sync.Mutex
+	capacity    int
+	lines       []string
+	partial     bytes.Buffer
+	forwardFunc func(string)
+}
+
+// SetForwardFunc configures an optional callback invoked by AppendLine instead of logging/pushing directly.
+// When set, callers typically bridge AppendLine into a logging.Manager that tees formatted lines back to RingLog.Write.
+func (r *RingLog) SetForwardFunc(fn func(string)) {
+	r.mu.Lock()
+	r.forwardFunc = fn
+	r.mu.Unlock()
 }
 
 // NewRingLog creates a RingLog keeping up to capacity lines (defaults to 50 if <= 0).
@@ -65,6 +74,13 @@ func (r *RingLog) Write(p []byte) (int, error) {
 func (r *RingLog) AppendLine(msg string) {
 	line := strings.TrimSpace(msg)
 	if line == "" {
+		return
+	}
+	r.mu.Lock()
+	fn := r.forwardFunc
+	r.mu.Unlock()
+	if fn != nil {
+		fn(line)
 		return
 	}
 	log.Printf("%s", line)

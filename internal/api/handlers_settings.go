@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html"
 	"net/http"
+	"sort"
 	"strings"
 
 	"github.com/wkwbk/MiHub/internal/auth"
@@ -830,6 +831,16 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		rt.notifySettingsUpdatedAsync(finalSettings)
 	}
 
+	changedKeys := make([]string, 0, len(incoming))
+	for k := range incoming {
+		changedKeys = append(changedKeys, k)
+	}
+	sort.Strings(changedKeys)
+	rt.recordAudit(r, "settings", "settings.update", "main", "success", map[string]any{
+		"keys":            changedKeys,
+		"preferencesOnly": preferencesOnly,
+	})
+
 	resp := map[string]any{
 		"success": true,
 		"message": "设置已保存",
@@ -873,6 +884,7 @@ func (rt *Router) handleSettingsReset(w http.ResponseWriter, r *http.Request) {
 	}
 
 	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
+	rt.recordAudit(r, "settings", "settings.reset", "main", "success", nil)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
 		"message": "设置已恢复出厂状态",
@@ -984,6 +996,7 @@ func (rt *Router) RotateSubscriptionToken(ctx context.Context, baseOrigin string
 		source, newToken, subURL, clashURL, singboxURL, remoteSubs, remoteNodes, manualNodes,
 	)
 	notified := rt.DispatchPanelNotification(ctx, settingsMain, "token_rotate", "MiHub 订阅 Token 已轮换", htmlMsg, plainMsg)
+	rt.recordAuditCtx(ctx, source, "", "settings", "token.rotate", "myToken", "success", map[string]any{"source": source})
 
 	return map[string]any{
 		"success": true,

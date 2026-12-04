@@ -244,6 +244,7 @@ func (s *MasterServer) registerPanelHandlers(mux *http.ServeMux, wrap func(http.
 func (s *MasterServer) RegisterWorkerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/v1/worker/register", s.workerBodyAuthPrecheck(s.handleWorkerRegister))
 	mux.HandleFunc("/api/v1/worker/heartbeat", s.workerBodyAuthPrecheck(s.handleWorkerHeartbeat))
+	mux.HandleFunc("/api/v1/worker/logs", s.workerBodyAuthPrecheck(s.handleWorkerLogsUpload))
 	mux.HandleFunc("/api/v1/worker/gh-proxy/", s.ghProxyAuthMiddleware(s.handleWorkerGitHubProxy))
 }
 

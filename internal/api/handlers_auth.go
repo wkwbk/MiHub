@@ -53,6 +53,7 @@ func (rt *Router) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 	now := time.Now()
 	if locked, retryAfter := rt.auth.CheckLoginRateLimit(r.Context(), r, now); locked {
+		rt.recordAudit(r, "auth", "auth.login_failed", "admin", "failure", map[string]any{"reason": "rate_limited", "retryAfterSeconds": retryAfter})
 		w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
 		writeJSON(w, http.StatusTooManyRequests, map[string]any{
 			"error":             "登录尝试过于频繁，请稍后再试",
@@ -115,6 +116,7 @@ func (rt *Router) handleLogin(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if !primaryVerified {
+			rt.recordAudit(r, "auth", "auth.login_failed", "admin", "failure", map[string]any{"reason": "totp_session_expired"})
 			writeJSON(w, http.StatusUnauthorized, map[string]any{
 				"success": false,
 				"error":   "两步验证会话已过期或已失效，请重新输入密码登录",
@@ -131,6 +133,7 @@ func (rt *Router) handleLogin(w http.ResponseWriter, r *http.Request) {
 				if code == "" {
 					code = "turnstile_failed"
 				}
+				rt.recordAudit(r, "auth", "auth.login_failed", "admin", "failure", map[string]any{"reason": code})
 				writeJSON(w, http.StatusBadRequest, map[string]any{
 					"error": res.Error,
 					"code":  code,
@@ -156,6 +159,7 @@ func (rt *Router) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 	if !primaryVerified {
 		rt.auth.RecordLoginFailure(r.Context(), r, now)
+		rt.recordAudit(r, "auth", "auth.login_failed", "admin", "failure", map[string]any{"reason": "invalid_password"})
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "密码错误"})
 		return
 	}
@@ -236,6 +240,7 @@ func (rt *Router) handleLogin(w http.ResponseWriter, r *http.Request) {
 				})
 			}
 			if preAuthRevoked {
+				rt.recordAudit(r, "auth", "auth.login_failed", "admin", "failure", map[string]any{"reason": "totp_attempts_exceeded"})
 				writeJSON(w, http.StatusUnauthorized, map[string]any{
 					"success": false,
 					"error":   "两步验证错误次数过多，请重新输入密码登录",
@@ -243,6 +248,7 @@ func (rt *Router) handleLogin(w http.ResponseWriter, r *http.Request) {
 				})
 				return
 			}
+			rt.recordAudit(r, "auth", "auth.login_failed", "admin", "failure", map[string]any{"reason": "invalid_totp"})
 			writeJSON(w, http.StatusUnauthorized, map[string]any{
 				"success":     false,
 				"requires2FA": true,
@@ -265,6 +271,7 @@ func (rt *Router) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, auth.BuildSessionCookie(token, auth.IsSecureRequest(r)))
+	rt.recordAudit(r, "auth", "auth.login", "admin", "success", map[string]any{"twoFactor": twoFactor.Enabled && !rt.auth.IsTwoFactorDisabledByEnv()})
 	writeJSON(w, http.StatusOK, map[string]any{"success": true})
 }
 
@@ -274,6 +281,7 @@ func (rt *Router) handleLogout(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 		return
 	}
+	rt.recordAudit(r, "auth", "auth.logout", "admin", "success", nil)
 	http.SetCookie(w, auth.BuildClearSessionCookie(auth.IsSecureRequest(r)))
 	writeJSON(w, http.StatusOK, map[string]any{"success": true})
 }
@@ -364,6 +372,7 @@ func (rt *Router) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !matched {
+		rt.recordAudit(r, "auth", "auth.password_change", "admin", "failure", map[string]any{"reason": "invalid_current_password"})
 		writeJSON(w, http.StatusForbidden, map[string]any{
 			"success": false,
 			"error":   "当前管理员密码错误",
@@ -389,6 +398,7 @@ func (rt *Router) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	}
 
 	http.SetCookie(w, auth.BuildSessionCookie(sessionToken, auth.IsSecureRequest(r)))
+	rt.recordAudit(r, "auth", "auth.password_change", "admin", "success", nil)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
 		"message": "管理员密码已更新，其他设备会话已失效",
@@ -508,6 +518,7 @@ func (rt *Router) handleTwoFactorEnable(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	rt.recordAudit(r, "auth", "auth.2fa_enable", "admin", "success", nil)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":                true,
 		"enabled":                true,
@@ -524,6 +535,7 @@ func (rt *Router) handleTwoFactorDisable(w http.ResponseWriter, r *http.Request)
 	}
 	now := time.Now()
 	if locked, retryAfter := rt.auth.CheckLoginRateLimit(r.Context(), r, now); locked {
+		rt.recordAudit(r, "auth", "auth.login_failed", "admin", "failure", map[string]any{"reason": "rate_limited", "retryAfterSeconds": retryAfter})
 		w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
 		writeJSON(w, http.StatusTooManyRequests, map[string]any{
 			"error":             "尝试过于频繁，请稍后再试",
@@ -629,6 +641,7 @@ func (rt *Router) handleTwoFactorDisable(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	rt.recordAudit(r, "auth", "auth.2fa_disable", "admin", "success", nil)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":                true,
 		"enabled":                false,

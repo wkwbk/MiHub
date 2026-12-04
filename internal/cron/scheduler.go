@@ -34,6 +34,7 @@ type Deps struct {
 	Cache                    *repo.CacheRepo
 	Data                     *repo.DataRepo
 	AccessLogs               *repo.AccessLogRepo
+	AuditLogs                *repo.AuditLogRepo
 	ErrorReports             *repo.ErrorReportRepo
 	Backup                   *backup.Service
 	RotateToken              func(ctx context.Context, force bool, source string) (map[string]any, int)
@@ -699,6 +700,14 @@ func (s *Scheduler) RunMaintenance(ctx context.Context, force bool) (map[string]
 		}
 	}
 
+	var auditPruned int64
+	if s.deps.AuditLogs != nil {
+		auditPruned, err = s.deps.AuditLogs.Prune(ctx, repo.DefaultMaxAuditLogs, repo.DefaultAuditLogMaxAge)
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	if _, err := s.deps.DB.Writer.ExecContext(ctx, `PRAGMA optimize`); err != nil {
 		return nil, fmt.Errorf("pragma optimize: %w", err)
 	}
@@ -715,6 +724,7 @@ func (s *Scheduler) RunMaintenance(ctx context.Context, force bool) (map[string]
 		"orphanCachePurge":  orphanDeleted,
 		"accessLogsPruned":  logsPruned,
 		"errorReportsPrune": reportsPruned,
+		"auditLogsPruned":   auditPruned,
 		"optimized":         true,
 		"timestamp":         nowStr,
 	}, nil

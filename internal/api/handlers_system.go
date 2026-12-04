@@ -160,6 +160,7 @@ func (rt *Router) handleSystemTLS(w http.ResponseWriter, r *http.Request) {
 			rt.writeSystemControlErr(w, "system.tls.save", err)
 			return
 		}
+		rt.recordAudit(r, "system", "tls.update", "panel", "success", map[string]any{"enabled": req.Enabled})
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success":            true,
 			"appliedImmediately": res.AppliedImmediately,
@@ -210,6 +211,7 @@ func (rt *Router) handleSystemTLSReload(w http.ResponseWriter, r *http.Request) 
 		rt.writeSystemControlErr(w, "system.tls.reload", err)
 		return
 	}
+	rt.recordAudit(r, "system", "tls.reload", "panel", "success", nil)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
 		"tls":     status,
@@ -230,6 +232,7 @@ func (rt *Router) handleSystemRestart(w http.ResponseWriter, r *http.Request) {
 		rt.writeSystemControlErr(w, "system.restart", err)
 		return
 	}
+	rt.recordAudit(r, "system", "system.restart", "master", "success", map[string]any{"nextScheme": res.NextScheme})
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Connection", "close")
 	writeJSON(w, http.StatusOK, map[string]any{

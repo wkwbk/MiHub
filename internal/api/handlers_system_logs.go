@@ -158,6 +158,10 @@ func (rt *Router) handleSystemLogsLevel(w http.ResponseWriter, r *http.Request) 
 		"level", rt.logMgr.Level(),
 		"log_http_all", rt.logMgr.LogHTTPAll(),
 	)
+	rt.recordAudit(r, "system", "logs.level_update", "logging", "success", map[string]any{
+		"level":      rt.logMgr.Level(),
+		"logHttpAll": rt.logMgr.LogHTTPAll(),
+	})
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
@@ -234,6 +238,51 @@ func (rt *Router) handleSystemErrorReports(w http.ResponseWriter, r *http.Reques
 			rt.writeInternalStandardError(w, http.StatusInternalServerError, "error_reports.clear", err, "Failed to clear error reports", "INTERNAL_ERROR")
 			return
 		}
+		writeJSON(w, http.StatusOK, map[string]any{"success": true})
+
+	default:
+		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
+	}
+}
+
+func (rt *Router) handleSystemAuditLogs(w http.ResponseWriter, r *http.Request) {
+	if rt.auditLogs == nil {
+		writeStandardError(w, http.StatusServiceUnavailable, "Audit log storage unavailable", "INTERNAL_ERROR")
+		return
+	}
+
+	switch r.Method {
+	case http.MethodGet:
+		q := r.URL.Query()
+		limit, _ := strconv.Atoi(strings.TrimSpace(q.Get("limit")))
+		offset, _ := strconv.Atoi(strings.TrimSpace(q.Get("offset")))
+		entries, total, err := rt.auditLogs.List(r.Context(), repo.AuditLogQueryOptions{
+			Category: q.Get("category"),
+			Action:   q.Get("action"),
+			Status:   q.Get("status"),
+			Search:   q.Get("q"),
+			Limit:    limit,
+			Offset:   offset,
+		})
+		if err != nil {
+			rt.writeInternalStandardError(w, http.StatusInternalServerError, "audit_logs.list", err, "Failed to load audit logs", "INTERNAL_ERROR")
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate")
+		writeJSON(w, http.StatusOK, map[string]any{
+			"success": true,
+			"data": map[string]any{
+				"entries": entries,
+				"total":   total,
+			},
+		})
+
+	case http.MethodDelete:
+		if err := rt.auditLogs.Clear(r.Context()); err != nil {
+			rt.writeInternalStandardError(w, http.StatusInternalServerError, "audit_logs.clear", err, "Failed to clear audit logs", "INTERNAL_ERROR")
+			return
+		}
+		rt.recordAudit(r, "system", "audit.clear", "audit_logs", "success", nil)
 		writeJSON(w, http.StatusOK, map[string]any{"success": true})
 
 	default:

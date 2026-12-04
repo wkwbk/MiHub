@@ -86,9 +86,12 @@ type MasterServer struct {
 	certMgr             *certmgr.Manager
 	notifier            *notify.Notifier
 	state               persistedState
-	activeSnapshot      map[string]string                      // workerID -> active client signature for expiry detection
-	workerLogs          map[string][]string                    // workerID -> latest up to 50 log lines
-	pendingCommands     map[string][]protocol.WorkerCommand    // workerID -> queued remote commands
+	activeSnapshot        map[string]string                      // workerID -> active client signature for expiry detection
+	workerLogs            map[string][]string                    // workerID -> latest up to 500 log lines
+	workerLogsUpdatedAt   map[string]time.Time                   // workerID -> timestamp of last log upload
+	workerLogsWantedUntil map[string]time.Time                   // workerID -> deadline until which heartbeats request logs
+	workerLogsWaiters     map[string][]chan struct{}             // workerID -> active panel requests awaiting fresh logs
+	pendingCommands       map[string][]protocol.WorkerCommand    // workerID -> queued remote commands
 	workerOnlineUsers   map[string]map[string]int              // workerID -> user email -> active conn count
 	workerOnlineUserIPs map[string]map[string][]string         // workerID -> user email -> active source IPs
 	workerWasOnline     map[string]bool
@@ -143,9 +146,12 @@ func NewMasterServerWithDB(database *db.DB, workerToken, probeCoreBin, dataDir s
 		persistedDigests:    make(map[string]map[string]string),
 		certMgr:             certmgr.NewManager(filepath.Join(dataDir, "certs"), ""),
 		notifier:            notify.NewNotifier(),
-		activeSnapshot:      make(map[string]string),
-		workerLogs:          make(map[string][]string),
-		pendingCommands:     make(map[string][]protocol.WorkerCommand),
+		activeSnapshot:        make(map[string]string),
+		workerLogs:            make(map[string][]string),
+		workerLogsUpdatedAt:   make(map[string]time.Time),
+		workerLogsWantedUntil: make(map[string]time.Time),
+		workerLogsWaiters:     make(map[string][]chan struct{}),
+		pendingCommands:       make(map[string][]protocol.WorkerCommand),
 		workerOnlineUsers:   make(map[string]map[string]int),
 		workerOnlineUserIPs: make(map[string]map[string][]string),
 		workerWasOnline:     make(map[string]bool),

@@ -1,7 +1,9 @@
 package api_test
 
 import (
+	"archive/zip"
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -247,5 +249,136 @@ func TestSystemErrorReportsLifecycle(t *testing.T) {
 	afterList, _ := afterClear["data"].([]any)
 	if len(afterList) != 0 {
 		t.Fatalf("expected 0 error reports after clear, got %d", len(afterList))
+	}
+}
+
+func TestSystemAuditLogsAndDiagnosticsBundle(t *testing.T) {
+	inst := startTestMaster(t)
+	baseURL := inst.BaseURL()
+
+	// 1. Unauthorized checks for Phase 3 endpoints.
+	for _, ep := range []struct {
+		method string
+		path   string
+	}{
+		{http.MethodGet, "/api/system/audit_logs"},
+		{http.MethodDelete, "/api/system/audit_logs"},
+		{http.MethodGet, "/api/system/diagnostics/bundle"},
+	} {
+		req, _ := http.NewRequest(ep.method, baseURL+ep.path, nil)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("%s %s: %v", ep.method, ep.path, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("%s %s: expected 401, got %d", ep.method, ep.path, resp.StatusCode)
+		}
+	}
+
+	// 2. Trigger failed login, successful login, and log level change to generate audit events.
+	badLogin, err := http.Post(baseURL+"/api/login", "application/json", strings.NewReader(`{"password":"wrong-password"}`))
+	if err != nil {
+		t.Fatalf("bad login: %v", err)
+	}
+	badLogin.Body.Close()
+	if badLogin.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 on wrong password, got %d", badLogin.StatusCode)
+	}
+
+	okLogin, err := http.Post(baseURL+"/api/login", "application/json", strings.NewReader(`{"password":"test-admin-password"}`))
+	if err != nil {
+		t.Fatalf("ok login: %v", err)
+	}
+	okLogin.Body.Close()
+	if okLogin.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on valid password, got %d", okLogin.StatusCode)
+	}
+
+	status, _ := doAdminJSON(t, baseURL, http.MethodPut, "/api/system/logs/level", map[string]any{"level": "debug"})
+	if status != http.StatusOK {
+		t.Fatalf("PUT /api/system/logs/level failed: %d", status)
+	}
+
+	// 3. Query audit logs and verify filters.
+	status, auditRes := doAdminJSON(t, baseURL, http.MethodGet, "/api/system/audit_logs?category=auth", nil)
+	if status != http.StatusOK || auditRes["success"] != true {
+		t.Fatalf("GET /api/system/audit_logs failed: status=%d body=%+v", status, auditRes)
+	}
+	auditData, _ := auditRes["data"].(map[string]any)
+	entries, _ := auditData["entries"].([]any)
+	if len(entries) < 2 {
+		t.Fatalf("expected at least 2 auth audit entries, got %d", len(entries))
+	}
+
+	var sawFail, sawOK bool
+	for _, raw := range entries {
+		m, _ := raw.(map[string]any)
+		if m["action"] == "auth.login_failed" && m["status"] == "failure" {
+			sawFail = true
+		}
+		if m["action"] == "auth.login" && m["status"] == "success" {
+			sawOK = true
+		}
+	}
+	if !sawFail || !sawOK {
+		t.Fatalf("expected both auth.login_failed and auth.login in audit entries, got %+v", entries)
+	}
+
+	// 4. Download redacted diagnostic bundle and inspect zip contents.
+	bundleReq, _ := http.NewRequest(http.MethodGet, baseURL+"/api/system/diagnostics/bundle", nil)
+	bundleReq.Header.Set("Authorization", "Bearer test-desktop-token")
+	bundleResp, err := http.DefaultClient.Do(bundleReq)
+	if err != nil {
+		t.Fatalf("GET /api/system/diagnostics/bundle: %v", err)
+	}
+	zipBytes, _ := io.ReadAll(bundleResp.Body)
+	bundleResp.Body.Close()
+	if bundleResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on diagnostic bundle, got %d", bundleResp.StatusCode)
+	}
+	if ct := bundleResp.Header.Get("Content-Type"); !strings.Contains(ct, "application/zip") {
+		t.Fatalf("expected application/zip Content-Type, got %q", ct)
+	}
+
+	zr, err := zip.NewReader(bytes.NewReader(zipBytes), int64(len(zipBytes)))
+	if err != nil {
+		t.Fatalf("open diagnostic zip: %v", err)
+	}
+	seenFiles := make(map[string]bool)
+	for _, f := range zr.File {
+		seenFiles[f.Name] = true
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatalf("open zip entry %s: %v", f.Name, err)
+		}
+		raw, _ := io.ReadAll(rc)
+		rc.Close()
+		content := string(raw)
+		for _, secret := range []string{"test-admin-password", "test-desktop-token", "test-worker-token", "wrong-password"} {
+			if strings.Contains(content, secret) {
+				t.Fatalf("diagnostic zip file %s leaked secret %q", f.Name, secret)
+			}
+		}
+	}
+	for _, reqFile := range []string{"summary.json", "logs/master-buffer.log", "audit-logs-recent.json", "error-reports-recent.json", "workers-summary.json"} {
+		if !seenFiles[reqFile] {
+			t.Fatalf("expected %s inside diagnostic zip, got files=%+v", reqFile, seenFiles)
+		}
+	}
+
+	// 5. Clear audit logs and confirm audit.clear entry remains.
+	status, _ = doAdminJSON(t, baseURL, http.MethodDelete, "/api/system/audit_logs", nil)
+	if status != http.StatusOK {
+		t.Fatalf("DELETE /api/system/audit_logs failed: %d", status)
+	}
+	status, afterClear := doAdminJSON(t, baseURL, http.MethodGet, "/api/system/audit_logs", nil)
+	if status != http.StatusOK {
+		t.Fatalf("GET /api/system/audit_logs after clear failed: %d", status)
+	}
+	acData, _ := afterClear["data"].(map[string]any)
+	acEntries, _ := acData["entries"].([]any)
+	if len(acEntries) != 1 {
+		t.Fatalf("expected 1 audit.clear entry after clear, got %d (%+v)", len(acEntries), acEntries)
 	}
 }

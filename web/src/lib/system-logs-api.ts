@@ -70,6 +70,33 @@ export interface FrontendErrorReport {
   ip?: string;
 }
 
+export interface AuditLogEntry {
+  id: string;
+  timestamp: number;
+  action: string;
+  category: string;
+  actor: string;
+  ip: string;
+  reqId?: string;
+  target?: string;
+  status: string;
+  detail?: Record<string, unknown>;
+}
+
+export interface AuditLogsData {
+  entries: AuditLogEntry[];
+  total: number;
+}
+
+export interface AuditLogsQueryParams {
+  category?: string;
+  action?: string;
+  status?: string;
+  q?: string;
+  limit?: number;
+  offset?: number;
+}
+
 function buildQueryString(params: SystemLogsQueryParams = {}): string {
   const qs = new URLSearchParams();
   if (params.level && params.level !== 'all') qs.set('level', params.level);
@@ -155,4 +182,49 @@ export async function clearErrorReports(): Promise<{ success?: boolean }> {
   return request<{ success?: boolean }>(API_ENDPOINTS.SYSTEM_ERROR_REPORTS, {
     method: 'DELETE',
   });
+}
+
+export async function fetchAuditLogs(params: AuditLogsQueryParams = {}): Promise<AuditLogsData> {
+  const qs = new URLSearchParams();
+  if (params.category && params.category !== 'all') qs.set('category', params.category);
+  if (params.action && params.action !== 'all') qs.set('action', params.action);
+  if (params.status && params.status !== 'all') qs.set('status', params.status);
+  if (params.q && params.q.trim()) qs.set('q', params.q.trim());
+  if (typeof params.limit === 'number' && params.limit > 0) qs.set('limit', String(params.limit));
+  if (typeof params.offset === 'number' && params.offset > 0) qs.set('offset', String(params.offset));
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  const res = await request<{ success?: boolean; data?: AuditLogsData }>(
+    `${API_ENDPOINTS.SYSTEM_AUDIT_LOGS}${suffix}`,
+  );
+  return res.data || { entries: [], total: 0 };
+}
+
+export async function clearAuditLogs(): Promise<{ success?: boolean }> {
+  return request<{ success?: boolean }>(API_ENDPOINTS.SYSTEM_AUDIT_LOGS, {
+    method: 'DELETE',
+  });
+}
+
+export async function downloadDiagnosticsBundle(): Promise<{ blob: Blob; filename: string }> {
+  const response = await fetch(API_ENDPOINTS.SYSTEM_DIAGNOSTICS_BUNDLE, {
+    method: 'GET',
+    credentials: 'include',
+  });
+  if (!response.ok) {
+    let message = `HTTP ${response.status}`;
+    try {
+      const payload = (await response.json()) as { message?: string; error?: string };
+      if (payload?.message) message = payload.message;
+      else if (payload?.error) message = payload.error;
+    } catch {
+      // ignore non-json body
+    }
+    throw new APIError(message, response.status);
+  }
+
+  const disposition = response.headers.get('content-disposition') || '';
+  const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i);
+  const filename = match?.[1]?.trim() || 'mihub-diagnostics.zip';
+  const blob = await response.blob();
+  return { blob, filename };
 }

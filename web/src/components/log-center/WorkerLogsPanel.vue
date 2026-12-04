@@ -11,7 +11,7 @@ import { useToastStore } from '@/stores/useToastStore.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const { showToast } = useToastStore();
 
 const workers = ref<WorkerInfo[]>([]);
@@ -19,9 +19,17 @@ const selectedWorkerId = ref('');
 const loadingWorkers = ref(false);
 const loadingLogs = ref(false);
 const lines = ref<string[]>([]);
+const logsUpdatedAt = ref('');
 const meta = ref<WorkerLogsMeta>({});
 const searchQuery = ref('');
 const copied = ref(false);
+
+function formatUpdatedAt(iso?: string): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleTimeString(locale.value, { hour12: false });
+}
 
 const selectedWorker = computed(() => workers.value.find((w) => w.id === selectedWorkerId.value) || null);
 
@@ -50,9 +58,10 @@ async function loadWorkers(): Promise<void> {
   }
 }
 
-async function loadSelectedWorkerLogs(): Promise<void> {
+async function loadSelectedWorkerLogs(refresh = false): Promise<void> {
   if (!selectedWorkerId.value) {
     lines.value = [];
+    logsUpdatedAt.value = '';
     meta.value = {};
     return;
   }
@@ -61,6 +70,7 @@ async function loadSelectedWorkerLogs(): Promise<void> {
     const res = await fetchAgentWorkerLogs<{
       success?: boolean;
       lines?: string[];
+      logsUpdatedAt?: string;
       xrayRunning?: boolean;
       xrayVersion?: string;
       singboxRunning?: boolean;
@@ -68,9 +78,10 @@ async function loadSelectedWorkerLogs(): Promise<void> {
       lastError?: string;
       lastCommandResult?: WorkerCommandResult;
       error?: string;
-    }>(selectedWorkerId.value);
+    }>(selectedWorkerId.value, { refresh });
     if (res?.success) {
       lines.value = Array.isArray(res.lines) ? res.lines : [];
+      logsUpdatedAt.value = typeof res.logsUpdatedAt === 'string' ? res.logsUpdatedAt : '';
       meta.value = {
         xrayRunning: res.xrayRunning,
         xrayVersion: res.xrayVersion,
@@ -108,7 +119,7 @@ async function handleCopyAll(): Promise<void> {
 }
 
 watch(selectedWorkerId, () => {
-  void loadSelectedWorkerLogs();
+  void loadSelectedWorkerLogs(false);
 });
 
 onMounted(async () => {
@@ -169,12 +180,20 @@ onMounted(async () => {
             size="sm"
             type="button"
             variant="secondary"
-            @click="loadSelectedWorkerLogs"
+            @click="loadSelectedWorkerLogs(true)"
           >
             <RefreshCw :class="{ 'animate-spin': loadingLogs }" class="h-3.5 w-3.5" />
             <span>{{ t('logsCenter.workers.refresh') }}</span>
           </Button>
         </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-fg-subtle">
+        <span>{{ t('logsCenter.workers.onDemandHint') }}</span>
+        <span v-if="lines.length > 0 || logsUpdatedAt" class="font-mono">
+          {{ t('logsCenter.workers.linesCount', { count: lines.length }) }}
+          <template v-if="logsUpdatedAt"> · {{ t('logsCenter.workers.updatedAt', { time: formatUpdatedAt(logsUpdatedAt) }) }}</template>
+        </span>
       </div>
 
       <div class="relative">

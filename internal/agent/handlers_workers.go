@@ -16,7 +16,41 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/singboxcfg"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
+	"github.com/wkwbk/MiHub/internal/logging"
 )
+
+const (
+	maxWorkerLogLines       = 500
+	workerLogDemandWindow   = 30 * time.Second
+	workerLogOnDemandWait   = 2500 * time.Millisecond
+	workerLogFreshThreshold = 5 * time.Second
+)
+
+// WorkerDiagnosticSnapshot holds redacted Worker status and cached logs for diagnostic bundles.
+type WorkerDiagnosticSnapshot struct {
+	ID                string                  `json:"id"`
+	Name              string                  `json:"name"`
+	Region            string                  `json:"region,omitempty"`
+	OS                string                  `json:"os"`
+	Arch              string                  `json:"arch"`
+	Version           string                  `json:"version"`
+	Online            bool                    `json:"online"`
+	LastSeen          time.Time               `json:"lastSeen"`
+	ConfigVersion     int64                   `json:"configVersion"`
+	AppliedVersion    int64                   `json:"appliedVersion"`
+	XrayInstalled     bool                    `json:"xrayInstalled"`
+	XrayRunning       bool                    `json:"xrayRunning"`
+	XrayVersion       string                  `json:"xrayVersion,omitempty"`
+	SingboxInstalled  bool                    `json:"singboxInstalled"`
+	SingboxRunning    bool                    `json:"singboxRunning"`
+	SingboxVersion    string                  `json:"singboxVersion,omitempty"`
+	DryRun            bool                    `json:"dryRun"`
+	LastError         string                  `json:"lastError,omitempty"`
+	LastCommandResult *protocol.CommandResult `json:"lastCommandResult,omitempty"`
+	Metrics           *protocol.HostMetrics   `json:"metrics,omitempty"`
+	LogsUpdatedAt     *time.Time              `json:"logsUpdatedAt,omitempty"`
+	Logs              []string                `json:"-"`
+}
 
 func (s *MasterServer) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	s.mu.RLock()
@@ -127,6 +161,12 @@ func (s *MasterServer) handleWorkerDelete(w http.ResponseWriter, r *http.Request
 	delete(s.state.Versions, workerID)
 	delete(s.activeSnapshot, workerID)
 	delete(s.workerLogs, workerID)
+	delete(s.workerLogsUpdatedAt, workerID)
+	delete(s.workerLogsWantedUntil, workerID)
+	for _, ch := range s.workerLogsWaiters[workerID] {
+		close(ch)
+	}
+	delete(s.workerLogsWaiters, workerID)
 	delete(s.pendingCommands, workerID)
 	delete(s.workerOnlineUsers, workerID)
 	delete(s.workerOnlineUserIPs, workerID)
@@ -274,13 +314,130 @@ func (s *MasterServer) handleWorkerCommand(w http.ResponseWriter, r *http.Reques
 	})
 }
 
+func (s *MasterServer) storeWorkerLogsLocked(workerID string, rawLines []string, now time.Time) int {
+	if s.workerLogs == nil {
+		s.workerLogs = make(map[string][]string)
+	}
+	if s.workerLogsUpdatedAt == nil {
+		s.workerLogsUpdatedAt = make(map[string]time.Time)
+	}
+	start := 0
+	if len(rawLines) > maxWorkerLogLines {
+		start = len(rawLines) - maxWorkerLogLines
+	}
+	lines := make([]string, 0, len(rawLines[start:]))
+	for _, line := range rawLines[start:] {
+		cleaned := logging.ScrubText(line, false, 2000)
+		if strings.TrimSpace(cleaned) != "" {
+			lines = append(lines, cleaned)
+		}
+	}
+	s.workerLogs[workerID] = lines
+	s.workerLogsUpdatedAt[workerID] = now
+	if waiters := s.workerLogsWaiters[workerID]; len(waiters) > 0 {
+		for _, ch := range waiters {
+			close(ch)
+		}
+		delete(s.workerLogsWaiters, workerID)
+	}
+	return len(lines)
+}
+
+func (s *MasterServer) removeWorkerLogWaiter(workerID string, target chan struct{}) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	list := s.workerLogsWaiters[workerID]
+	for i, ch := range list {
+		if ch == target {
+			s.workerLogsWaiters[workerID] = append(list[:i], list[i+1:]...)
+			break
+		}
+	}
+	if len(s.workerLogsWaiters[workerID]) == 0 {
+		delete(s.workerLogsWaiters, workerID)
+	}
+}
+
+func (s *MasterServer) handleWorkerLogsUpload(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	var req protocol.WorkerLogsUploadRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	req.ID = strings.TrimSpace(req.ID)
+	if req.ID == "" {
+		writeError(w, http.StatusBadRequest, "worker id is required")
+		return
+	}
+
+	s.mu.Lock()
+	if _, exists := s.state.Workers[req.ID]; !exists {
+		s.mu.Unlock()
+		writeError(w, http.StatusNotFound, "worker not found")
+		return
+	}
+	stored := s.storeWorkerLogsLocked(req.ID, req.Lines, time.Now().UTC())
+	s.mu.Unlock()
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":     true,
+		"stored": stored,
+	})
+}
+
 func (s *MasterServer) handleWorkerLogs(w http.ResponseWriter, r *http.Request, workerID string) {
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	s.mu.RLock()
+	q := r.URL.Query()
+	forceRefresh := q.Get("refresh") == "1" || strings.EqualFold(q.Get("refresh"), "true")
+	now := time.Now().UTC()
+
+	s.mu.Lock()
 	wk, exists := s.state.Workers[workerID]
+	if !exists {
+		s.mu.Unlock()
+		writeError(w, http.StatusNotFound, "worker not found")
+		return
+	}
+	if s.workerLogsWantedUntil == nil {
+		s.workerLogsWantedUntil = make(map[string]time.Time)
+	}
+	s.workerLogsWantedUntil[workerID] = now.Add(workerLogDemandWindow)
+
+	isOnline := now.Sub(wk.LastSeen) <= 30*time.Second
+	updatedAt := s.workerLogsUpdatedAt[workerID]
+	needWait := isOnline && (forceRefresh || len(s.workerLogs[workerID]) == 0 || updatedAt.IsZero() || now.Sub(updatedAt) > workerLogFreshThreshold)
+	var waitCh chan struct{}
+	if needWait {
+		if s.workerLogsWaiters == nil {
+			s.workerLogsWaiters = make(map[string][]chan struct{})
+		}
+		waitCh = make(chan struct{})
+		s.workerLogsWaiters[workerID] = append(s.workerLogsWaiters[workerID], waitCh)
+	}
+	s.mu.Unlock()
+
+	if waitCh != nil {
+		timer := time.NewTimer(workerLogOnDemandWait)
+		select {
+		case <-waitCh:
+			timer.Stop()
+		case <-timer.C:
+			s.removeWorkerLogWaiter(workerID, waitCh)
+		case <-r.Context().Done():
+			timer.Stop()
+			s.removeWorkerLogWaiter(workerID, waitCh)
+			return
+		}
+	}
+
+	s.mu.RLock()
+	wk, exists = s.state.Workers[workerID]
 	if !exists {
 		s.mu.RUnlock()
 		writeError(w, http.StatusNotFound, "worker not found")
@@ -289,6 +446,11 @@ func (s *MasterServer) handleWorkerLogs(w http.ResponseWriter, r *http.Request, 
 	rawLines := s.workerLogs[workerID]
 	lines := make([]string, len(rawLines))
 	copy(lines, rawLines)
+	var logsUpdatedAt *time.Time
+	if ts := s.workerLogsUpdatedAt[workerID]; !ts.IsZero() {
+		tCopy := ts
+		logsUpdatedAt = &tCopy
+	}
 	lastSeen := wk.LastSeen
 	xrayRunning := wk.XrayRunning
 	xrayVersion := wk.XrayVersion
@@ -298,10 +460,12 @@ func (s *MasterServer) handleWorkerLogs(w http.ResponseWriter, r *http.Request, 
 	lastCmd := wk.LastCommandResult
 	s.mu.RUnlock()
 
-	writeJSON(w, http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"success":           true,
 		"workerId":          workerID,
 		"lines":             lines,
+		"lineCount":         len(lines),
+		"onDemandRequested": needWait,
 		"lastSeen":          lastSeen,
 		"xrayRunning":       xrayRunning,
 		"xrayVersion":       xrayVersion,
@@ -309,7 +473,73 @@ func (s *MasterServer) handleWorkerLogs(w http.ResponseWriter, r *http.Request, 
 		"singboxVersion":    singboxVersion,
 		"lastError":         lastError,
 		"lastCommandResult": lastCmd,
+	}
+	if logsUpdatedAt != nil {
+		resp["logsUpdatedAt"] = logsUpdatedAt
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// SnapshotWorkerDiagnostics returns redacted worker summaries and cached logs for diagnostic bundles.
+func (s *MasterServer) SnapshotWorkerDiagnostics() []WorkerDiagnosticSnapshot {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	now := time.Now().UTC()
+	out := make([]WorkerDiagnosticSnapshot, 0, len(s.state.Workers))
+	for _, wk := range s.state.Workers {
+		if wk == nil {
+			continue
+		}
+		var logsUpdatedAt *time.Time
+		if ts := s.workerLogsUpdatedAt[wk.ID]; !ts.IsZero() {
+			tCopy := ts
+			logsUpdatedAt = &tCopy
+		}
+		rawLines := s.workerLogs[wk.ID]
+		logsCopy := make([]string, len(rawLines))
+		copy(logsCopy, rawLines)
+
+		var cmdCopy *protocol.CommandResult
+		if wk.LastCommandResult != nil {
+			c := *wk.LastCommandResult
+			c.Message = logging.ScrubText(c.Message, false, 500)
+			cmdCopy = &c
+		}
+		var metricsCopy *protocol.HostMetrics
+		if wk.Metrics != nil {
+			m := *wk.Metrics
+			metricsCopy = &m
+		}
+		out = append(out, WorkerDiagnosticSnapshot{
+			ID:                wk.ID,
+			Name:              wk.Name,
+			Region:            wk.Region,
+			OS:                wk.OS,
+			Arch:              wk.Arch,
+			Version:           wk.Version,
+			Online:            now.Sub(wk.LastSeen) <= 30*time.Second,
+			LastSeen:          wk.LastSeen,
+			ConfigVersion:     wk.ConfigVersion,
+			AppliedVersion:    wk.AppliedVersion,
+			XrayInstalled:     wk.XrayInstalled,
+			XrayRunning:       wk.XrayRunning,
+			XrayVersion:       wk.XrayVersion,
+			SingboxInstalled:  wk.SingboxInstalled,
+			SingboxRunning:    wk.SingboxRunning,
+			SingboxVersion:    wk.SingboxVersion,
+			DryRun:            wk.DryRun,
+			LastError:         logging.ScrubText(wk.LastError, false, 500),
+			LastCommandResult: cmdCopy,
+			Metrics:           metricsCopy,
+			LogsUpdatedAt:     logsUpdatedAt,
+			Logs:              logsCopy,
+		})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].ID < out[j].ID
 	})
+	return out
 }
 
 func (s *MasterServer) handleWorkerConfigPreview(w http.ResponseWriter, r *http.Request, workerID string) {
@@ -1029,13 +1259,7 @@ func (s *MasterServer) mergeWorkerHeartbeatStatusLocked(
 		wk.Metrics = &mc
 	}
 	if len(req.RecentLogs) > 0 {
-		start := 0
-		if len(req.RecentLogs) > 50 {
-			start = len(req.RecentLogs) - 50
-		}
-		lines := make([]string, len(req.RecentLogs[start:]))
-		copy(lines, req.RecentLogs[start:])
-		s.workerLogs[req.ID] = lines
+		s.storeWorkerLogsLocked(req.ID, req.RecentLogs, now.UTC())
 	}
 	if len(req.CommandResults) > 0 {
 		last := req.CommandResults[len(req.CommandResults)-1]
@@ -1422,6 +1646,7 @@ func (s *MasterServer) handleWorkerHeartbeat(w http.ResponseWriter, r *http.Requ
 	}
 
 	snap, cmds := s.buildWorkerHeartbeatSnapshotLocked(req.ID, req.AppliedVersion, now)
+	wantLogs := s.workerLogsWantedUntil != nil && now.Before(s.workerLogsWantedUntil[req.ID])
 	s.mu.Unlock()
 
 	var renderedConfig string
@@ -1442,6 +1667,11 @@ func (s *MasterServer) handleWorkerHeartbeat(w http.ResponseWriter, r *http.Requ
 		s.dispatchAlertAsync(al.key, al.eventType, al.title, al.body)
 	}
 
+	logsLimit := 0
+	if wantLogs {
+		logsLimit = maxWorkerLogLines
+	}
+
 	writeJSON(w, http.StatusOK, protocol.WorkerHeartbeatResponse{
 		OK:            true,
 		ConfigVersion: snap.desiredVer,
@@ -1451,6 +1681,8 @@ func (s *MasterServer) handleWorkerHeartbeat(w http.ResponseWriter, r *http.Requ
 		PortHopping:   portHoppingRules,
 		SniMux:        sniMuxConfigs,
 		Commands:      cmds,
+		WantLogs:      wantLogs,
+		LogsLimit:     logsLimit,
 	})
 }
 

@@ -1,0 +1,258 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue';
+import { Check, ChevronDown, Copy, Loader2, RefreshCw, Search, Trash2 } from '@lucide/vue';
+import { confirmAction } from '@/composables/useConfirm.js';
+import { useI18n } from '@/i18n/index.js';
+import { clearAuditLogs, fetchAuditLogs, type AuditLogEntry } from '@/lib/system-logs-api.js';
+import { useToastStore } from '@/stores/useToastStore.js';
+import { copyTextToClipboard } from '@/utils/clipboard.js';
+import { extractErrorMessage } from '@/utils/error-handler.js';
+import { Button } from '@/components/ui/button/index.js';
+import { Input } from '@/components/ui/input/index.js';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
+
+const emit = defineEmits<{
+  'trace-req-id': [reqId: string];
+}>();
+
+const { t, locale } = useI18n();
+const { showToast } = useToastStore();
+
+const entries = ref<AuditLogEntry[]>([]);
+const total = ref(0);
+const loading = ref(false);
+const clearing = ref(false);
+const categoryFilter = ref('all');
+const statusFilter = ref('all');
+const searchQuery = ref('');
+const expandedId = ref<string | null>(null);
+const copiedId = ref<string | null>(null);
+
+const filteredEntries = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase();
+  return entries.value.filter((item) => {
+    if (categoryFilter.value !== 'all' && item.category !== categoryFilter.value) {
+      return false;
+    }
+    if (statusFilter.value !== 'all' && item.status !== statusFilter.value) {
+      return false;
+    }
+    if (!q) return true;
+    const text = [
+      item.action,
+      item.category,
+      item.actor,
+      item.ip,
+      item.reqId || '',
+      item.target || '',
+      item.detail ? JSON.stringify(item.detail) : '',
+    ]
+      .join(' ')
+      .toLowerCase();
+    return text.includes(q);
+  });
+});
+
+function formatTime(ts?: number): string {
+  if (!ts) return '-';
+  return new Date(ts).toLocaleString(locale.value, { hour12: false });
+}
+
+async function loadAuditLogs(): Promise<void> {
+  loading.value = true;
+  try {
+    const res = await fetchAuditLogs({ limit: 200 });
+    entries.value = Array.isArray(res.entries) ? res.entries : [];
+    total.value = Number(res.total || entries.value.length);
+  } catch (err) {
+    showToast(
+      t('logsCenter.audit.loadFailed', { message: extractErrorMessage(err, 'error') }),
+      'error',
+    );
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function handleClear(): Promise<void> {
+  if (clearing.value || entries.value.length === 0) return;
+  const confirmed = await confirmAction({
+    title: t('logsCenter.audit.clearConfirmTitle'),
+    message: t('logsCenter.audit.clearConfirmBody'),
+    variant: 'danger',
+  });
+  if (!confirmed) return;
+
+  clearing.value = true;
+  try {
+    await clearAuditLogs();
+    showToast(t('logsCenter.audit.cleared'), 'success');
+    await loadAuditLogs();
+  } catch (err) {
+    showToast(
+      t('logsCenter.audit.loadFailed', { message: extractErrorMessage(err, 'error') }),
+      'error',
+    );
+  } finally {
+    clearing.value = false;
+  }
+}
+
+async function copyEntry(entry: AuditLogEntry): Promise<void> {
+  const ok = await copyTextToClipboard(JSON.stringify(entry, null, 2));
+  if (ok) {
+    copiedId.value = entry.id;
+    showToast(t('logsCenter.audit.copied'), 'success');
+    setTimeout(() => {
+      if (copiedId.value === entry.id) copiedId.value = null;
+    }, 1500);
+  }
+}
+
+onMounted(() => {
+  void loadAuditLogs();
+});
+</script>
+
+<template>
+  <div class="space-y-3">
+    <div class="rounded-md border border-line bg-surface p-3.5 space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <p class="text-xs text-fg-muted">{{ t('logsCenter.audit.hint') }}</p>
+        <div class="flex items-center gap-2 shrink-0">
+          <Button
+            :disabled="loading"
+            data-testid="audit-logs-refresh-btn"
+            size="sm"
+            type="button"
+            variant="secondary"
+            @click="loadAuditLogs"
+          >
+            <RefreshCw :class="{ 'animate-spin': loading }" class="h-3.5 w-3.5" />
+            <span>{{ t('logsCenter.audit.refresh') }}</span>
+          </Button>
+          <Button
+            :disabled="clearing || entries.length === 0"
+            data-testid="audit-logs-clear-btn"
+            size="sm"
+            type="button"
+            variant="danger"
+            @click="handleClear"
+          >
+            <Trash2 class="h-3.5 w-3.5" />
+            <span>{{ t('logsCenter.audit.clearAll') }}</span>
+          </Button>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="relative flex-1 min-w-[210px]">
+          <Search class="h-3.5 w-3.5 text-fg-subtle absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Input
+            v-model="searchQuery"
+            :placeholder="t('logsCenter.audit.searchPlaceholder')"
+            class="h-8 pl-8 text-xs"
+            data-testid="audit-logs-search-input"
+          />
+        </div>
+
+        <Select v-model="categoryFilter">
+          <SelectTrigger class="h-8 w-[140px] text-xs" data-testid="audit-logs-category-filter">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{{ t('logsCenter.audit.categoryAll') }}</SelectItem>
+            <SelectItem value="auth">{{ t('logsCenter.audit.categoryAuth') }}</SelectItem>
+            <SelectItem value="settings">{{ t('logsCenter.audit.categorySettings') }}</SelectItem>
+            <SelectItem value="backup">{{ t('logsCenter.audit.categoryBackup') }}</SelectItem>
+            <SelectItem value="system">{{ t('logsCenter.audit.categorySystem') }}</SelectItem>
+            <SelectItem value="agent">{{ t('logsCenter.audit.categoryAgent') }}</SelectItem>
+          </SelectContent>
+        </Select>
+
+        <Select v-model="statusFilter">
+          <SelectTrigger class="h-8 w-[124px] text-xs" data-testid="audit-logs-status-filter">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{{ t('logsCenter.audit.statusAll') }}</SelectItem>
+            <SelectItem value="success">{{ t('logsCenter.audit.statusSuccess') }}</SelectItem>
+            <SelectItem value="failure">{{ t('logsCenter.audit.statusFailure') }}</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+    </div>
+
+    <div class="rounded-md border border-line bg-surface overflow-hidden">
+      <div v-if="loading && entries.length === 0" class="p-10 text-center text-xs text-fg-muted">
+        <Loader2 class="h-5 w-5 animate-spin mx-auto mb-2" />
+        <p>{{ t('logsCenter.audit.loading') }}</p>
+      </div>
+      <div v-else-if="filteredEntries.length === 0" class="p-10 text-center text-xs text-fg-subtle">
+        {{ t('logsCenter.audit.empty') }}
+      </div>
+      <div v-else class="divide-y divide-line-subtle max-h-[65vh] overflow-y-auto">
+        <div
+          v-for="item in filteredEntries"
+          :key="item.id"
+          class="px-3.5 py-2.5 hover:bg-hover/60 transition-colors cursor-pointer"
+          data-testid="audit-log-row"
+          @click="expandedId = expandedId === item.id ? null : item.id"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex flex-wrap items-center gap-2 min-w-0 font-mono">
+              <span
+                :class="
+                  item.status === 'failure'
+                    ? 'bg-status-danger-bg text-status-danger border-status-danger-border'
+                    : 'bg-status-success-bg text-status-success border-status-success-border'
+                "
+                class="rounded border px-1.5 py-0.2 text-[10px] font-semibold uppercase"
+              >
+                {{ item.status }}
+              </span>
+              <span class="rounded border border-line bg-inset px-1.5 py-0.2 text-[11px] text-fg-muted">
+                {{ item.category }}
+              </span>
+              <span class="font-semibold text-fg">{{ item.action }}</span>
+              <span v-if="item.target" class="text-fg-muted">{{ item.target }}</span>
+              <span class="text-fg-subtle">{{ item.actor }}@{{ item.ip || '-' }}</span>
+              <button
+                v-if="item.reqId"
+                :title="t('logsCenter.audit.traceReqId', { id: item.reqId })"
+                class="rounded border border-line bg-inset px-1.5 py-0.2 text-[11px] text-status-info hover:border-line-strong"
+                data-testid="audit-reqid-btn"
+                type="button"
+                @click.stop="emit('trace-req-id', item.reqId || '')"
+              >
+                {{ item.reqId }}
+              </button>
+            </div>
+            <div class="flex items-center gap-1.5 text-[11px] text-fg-subtle font-mono shrink-0">
+              <span>{{ formatTime(item.timestamp) }}</span>
+              <ChevronDown
+                :class="{ 'rotate-180': expandedId === item.id }"
+                class="h-3.5 w-3.5 transition-transform"
+              />
+            </div>
+          </div>
+
+          <div
+            v-if="expandedId === item.id"
+            class="mt-2 rounded-md border border-line bg-inset p-2.5 font-mono text-[11px] text-fg-muted space-y-2"
+            @click.stop
+          >
+            <div class="flex justify-end">
+              <Button size="sm" type="button" variant="secondary" @click="copyEntry(item)">
+                <Check v-if="copiedId === item.id" class="h-3 w-3" />
+                <Copy v-else class="h-3 w-3" />
+                <span>{{ t('logsCenter.audit.copyDetail') }}</span>
+              </Button>
+            </div>
+            <pre class="overflow-x-auto whitespace-pre-wrap break-all">{{ JSON.stringify(item, null, 2) }}</pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>

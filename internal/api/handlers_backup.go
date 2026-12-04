@@ -35,6 +35,7 @@ func (rt *Router) handleBackupExport(w http.ResponseWriter, r *http.Request) {
 		rt.writeInternalFailMessage(w, "backup.export", err, "导出备份失败")
 		return
 	}
+	rt.recordAudit(r, "backup", "backup.export", trimmedStr(body, "scope"), "success", map[string]any{"includeAgentState": incAgent})
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":    true,
 		"exportData": payload,
@@ -60,9 +61,11 @@ func (rt *Router) handleBackupRestore(w http.ResponseWriter, r *http.Request) {
 		DryRun: toBoolFlag(body["dryRun"]),
 	})
 	if err != nil {
+		rt.recordAudit(r, "backup", "backup.restore", trimmedStr(body, "scope"), "failure", map[string]any{"reason": err.Error()})
 		writeFailMessage(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	rt.recordAudit(r, "backup", "backup.restore", trimmedStr(body, "scope"), "success", map[string]any{"dryRun": toBoolFlag(body["dryRun"])})
 	writeJSON(w, http.StatusOK, res)
 }
 
@@ -201,6 +204,7 @@ func serveRemoteBackupList(w http.ResponseWriter, r *http.Request, listFn func()
 func (rt *Router) serveRemoteBackupRestore(
 	w http.ResponseWriter,
 	r *http.Request,
+	provider string,
 	downloadFn func(string) (any, error),
 ) {
 	if r.Method != http.MethodPost {
@@ -212,10 +216,11 @@ func (rt *Router) serveRemoteBackupRestore(
 		writeBodyReadFail(w, err, "请求格式错误")
 		return
 	}
+	filePath := trimmedStr(body, "file")
 	var rawPayload any
 	if p, exists := body["payload"]; exists && p != nil {
 		rawPayload = p
-	} else if filePath := trimmedStr(body, "file"); filePath != "" {
+	} else if filePath != "" {
 		rawPayload, err = downloadFn(filePath)
 		if err != nil {
 			writeFailMessage(w, http.StatusBadRequest, err.Error())
@@ -230,9 +235,11 @@ func (rt *Router) serveRemoteBackupRestore(
 		DryRun: toBoolFlag(body["dryRun"]),
 	})
 	if err != nil {
+		rt.recordAudit(r, "backup", "backup."+provider+"_restore", filePath, "failure", map[string]any{"reason": err.Error()})
 		writeFailMessage(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	rt.recordAudit(r, "backup", "backup."+provider+"_restore", filePath, "success", map[string]any{"dryRun": toBoolFlag(body["dryRun"])})
 	writeJSON(w, http.StatusOK, res)
 }
 
@@ -285,7 +292,7 @@ func (rt *Router) handleBackupWebdavList(w http.ResponseWriter, r *http.Request)
 }
 
 func (rt *Router) handleBackupWebdavRestore(w http.ResponseWriter, r *http.Request) {
-	rt.serveRemoteBackupRestore(w, r, func(filePath string) (any, error) {
+	rt.serveRemoteBackupRestore(w, r, "webdav", func(filePath string) (any, error) {
 		return rt.backup.DownloadWebdavBackup(r.Context(), filePath)
 	})
 }
@@ -307,6 +314,7 @@ func (rt *Router) handleBackupSQLite(w http.ResponseWriter, r *http.Request) {
 
 	ts := time.Now().UTC().Add(8 * time.Hour).Format("2006-01-02-15-04-05")
 	filename := fmt.Sprintf("mihub-backup-%s.db.gz", ts)
+	rt.recordAudit(r, "backup", "backup.sqlite_export", filename, "success", nil)
 	w.Header().Set("Content-Type", "application/gzip")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
 	w.Header().Set("Cache-Control", "no-store")
@@ -348,7 +356,7 @@ func (rt *Router) handleBackupR2List(w http.ResponseWriter, r *http.Request) {
 }
 
 func (rt *Router) handleBackupR2Restore(w http.ResponseWriter, r *http.Request) {
-	rt.serveRemoteBackupRestore(w, r, func(filePath string) (any, error) {
+	rt.serveRemoteBackupRestore(w, r, "r2", func(filePath string) (any, error) {
 		return rt.backup.DownloadR2Backup(r.Context(), filePath)
 	})
 }

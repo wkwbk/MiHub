@@ -1,17 +1,23 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { Activity, AlertTriangle, ClipboardList, Server } from '@lucide/vue';
+import { Activity, AlertTriangle, ClipboardList, Download, Loader2, Server, ShieldCheck } from '@lucide/vue';
 import AccessLogsPanel from '@/components/log-center/AccessLogsPanel.vue';
+import AuditLogsPanel from '@/components/log-center/AuditLogsPanel.vue';
 import ErrorReportsPanel from '@/components/log-center/ErrorReportsPanel.vue';
 import SystemLogsPanel from '@/components/log-center/SystemLogsPanel.vue';
 import WorkerLogsPanel from '@/components/log-center/WorkerLogsPanel.vue';
+import { Button } from '@/components/ui/button/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { useI18n } from '@/i18n/index.js';
+import { downloadDiagnosticsBundle } from '@/lib/system-logs-api.js';
+import { useToastStore } from '@/stores/useToastStore.js';
+import { extractErrorMessage } from '@/utils/error-handler.js';
+import { downloadBlobFile } from '@/utils/import-file.js';
 
-type LogsTab = 'system' | 'workers' | 'access' | 'errors';
+type LogsTab = 'system' | 'workers' | 'access' | 'audit' | 'errors';
 
-const VALID_TABS: readonly LogsTab[] = ['system', 'workers', 'access', 'errors'];
+const VALID_TABS: readonly LogsTab[] = ['system', 'workers', 'access', 'audit', 'errors'];
 
 function normalizeTab(raw: unknown): LogsTab {
   if (typeof raw === 'string') {
@@ -24,10 +30,13 @@ function normalizeTab(raw: unknown): LogsTab {
 }
 
 const { t } = useI18n();
+const { showToast } = useToastStore();
 const route = useRoute();
 const router = useRouter();
 
 const activeTab = ref<LogsTab>(normalizeTab(route?.query?.tab));
+const traceReqId = ref('');
+const exportingBundle = ref(false);
 
 watch(
   () => route?.query?.tab,
@@ -52,13 +61,51 @@ function handleTabChange(next: string | number): void {
     void router.replace({ query: nextQuery }).catch(() => {});
   }
 }
+
+function handleTraceReqId(reqId: string): void {
+  traceReqId.value = reqId;
+  handleTabChange('system');
+}
+
+async function handleExportDiagnostics(): Promise<void> {
+  if (exportingBundle.value) return;
+  exportingBundle.value = true;
+  try {
+    const { blob, filename } = await downloadDiagnosticsBundle();
+    downloadBlobFile(blob, filename);
+    showToast(t('logsCenter.diagnostics.exportSuccess'), 'success');
+  } catch (err) {
+    showToast(
+      t('logsCenter.diagnostics.exportFailed', { message: extractErrorMessage(err, 'error') }),
+      'error',
+    );
+  } finally {
+    exportingBundle.value = false;
+  }
+}
 </script>
 
 <template>
   <div class="w-full max-w-7xl mx-auto px-4 md:px-5 lg:px-8 py-6 space-y-5">
-    <div class="space-y-1">
-      <h1 class="text-xl font-semibold text-fg tracking-tight">{{ t('logsCenter.title') }}</h1>
-      <p class="text-xs text-fg-muted">{{ t('logsCenter.subtitle') }}</p>
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div class="space-y-1">
+        <h1 class="text-xl font-semibold text-fg tracking-tight">{{ t('logsCenter.title') }}</h1>
+        <p class="text-xs text-fg-muted">{{ t('logsCenter.subtitle') }}</p>
+      </div>
+      <Button
+        :disabled="exportingBundle"
+        :title="t('logsCenter.diagnostics.exportHint')"
+        class="shrink-0 self-start sm:self-auto"
+        data-testid="export-diagnostics-bundle-btn"
+        size="sm"
+        type="button"
+        variant="secondary"
+        @click="handleExportDiagnostics"
+      >
+        <Loader2 v-if="exportingBundle" class="h-3.5 w-3.5 animate-spin" />
+        <Download v-else class="h-3.5 w-3.5" />
+        <span>{{ exportingBundle ? t('logsCenter.diagnostics.exporting') : t('logsCenter.diagnostics.exportBtn') }}</span>
+      </Button>
     </div>
 
     <Tabs :model-value="activeTab" @update:model-value="handleTabChange">
@@ -75,6 +122,10 @@ function handleTabChange(next: string | number): void {
           <ClipboardList class="h-3.5 w-3.5 mr-1.5" />
           <span>{{ t('logsCenter.tabs.access') }}</span>
         </TabsTrigger>
+        <TabsTrigger data-testid="logs-tab-audit" value="audit">
+          <ShieldCheck class="h-3.5 w-3.5 mr-1.5" />
+          <span>{{ t('logsCenter.tabs.audit') }}</span>
+        </TabsTrigger>
         <TabsTrigger data-testid="logs-tab-errors" value="errors">
           <AlertTriangle class="h-3.5 w-3.5 mr-1.5" />
           <span>{{ t('logsCenter.tabs.errors') }}</span>
@@ -82,9 +133,10 @@ function handleTabChange(next: string | number): void {
       </TabsList>
     </Tabs>
 
-    <SystemLogsPanel v-if="activeTab === 'system'" />
+    <SystemLogsPanel v-if="activeTab === 'system'" :initial-req-id="traceReqId" />
     <WorkerLogsPanel v-else-if="activeTab === 'workers'" />
     <AccessLogsPanel v-else-if="activeTab === 'access'" />
+    <AuditLogsPanel v-else-if="activeTab === 'audit'" @trace-req-id="handleTraceReqId" />
     <ErrorReportsPanel v-else />
   </div>
 </template>

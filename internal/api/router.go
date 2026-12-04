@@ -26,6 +26,7 @@ type RouterOptions struct {
 	Data         *repo.DataRepo
 	Guestbook    *repo.GuestbookRepo
 	AccessLogs   *repo.AccessLogRepo
+	AuditLogs    *repo.AuditLogRepo
 	ErrorReports *repo.ErrorReportRepo
 	Backup       *backup.Service
 	Cron         *cron.Scheduler
@@ -49,6 +50,7 @@ type Router struct {
 	data                      *repo.DataRepo
 	guestbook                 *repo.GuestbookRepo
 	accessLogs                *repo.AccessLogRepo
+	auditLogs                 *repo.AuditLogRepo
 	errorReports              *repo.ErrorReportRepo
 	backup                    *backup.Service
 	cron                      *cron.Scheduler
@@ -127,6 +129,7 @@ func NewRouter(opts RouterOptions) *Router {
 		data:           opts.Data,
 		guestbook:      opts.Guestbook,
 		accessLogs:     opts.AccessLogs,
+		auditLogs:      opts.AuditLogs,
 		errorReports:   opts.ErrorReports,
 		backup:         opts.Backup,
 		cron:           opts.Cron,
@@ -252,6 +255,8 @@ func NewRouter(opts RouterOptions) *Router {
 	mux.HandleFunc("/api/system/logs/stream", RequireAdmin(opts.Auth, rt.handleSystemLogsStream))
 	mux.HandleFunc("/api/system/logs/level", RequireAdmin(opts.Auth, rt.handleSystemLogsLevel))
 	mux.HandleFunc("/api/system/logs/download", RequireAdmin(opts.Auth, rt.handleSystemLogsDownload))
+	mux.HandleFunc("/api/system/audit_logs", RequireAdmin(opts.Auth, rt.handleSystemAuditLogs))
+	mux.HandleFunc("/api/system/diagnostics/bundle", RequireAdmin(opts.Auth, rt.handleSystemDiagnosticsBundle))
 	mux.HandleFunc("/api/system/error_reports", RequireAdmin(opts.Auth, rt.handleSystemErrorReports))
 
 	// 6. Admin-protected Agent control-plane (in-process direct calls + atomic node sync).

@@ -89,8 +89,21 @@ func (rt *Router) handleAgentControlPlane(w http.ResponseWriter, r *http.Request
 	}
 
 	isSync, isInboundCreate, isWorkerDelete := isAgentWriteSyncRoute(r.Method, subPath)
+	isMutating := r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodDelete
 	if !isSync {
-		rt.master.ServeInProcessPanel(w, cloned)
+		if !isMutating {
+			rt.master.ServeInProcessPanel(w, cloned)
+			return
+		}
+		srw := &statusResponseWriter{ResponseWriter: w}
+		rt.master.ServeInProcessPanel(srw, cloned)
+		st := srw.status
+		if st == 0 {
+			st = http.StatusOK
+		}
+		if st >= 200 && st < 300 {
+			rt.recordAgentMutationAudit(r, subPath, nil)
+		}
 		return
 	}
 
@@ -109,6 +122,7 @@ func (rt *Router) handleAgentControlPlane(w http.ResponseWriter, r *http.Request
 		if synced > 0 || removed > 0 {
 			invalidateNodeCaches(r.Context(), rt.cache, rt.data)
 		}
+		rt.recordAgentMutationAudit(r, subPath, map[string]any{"synced": synced, "removed": removed})
 		var payload map[string]any
 		if json.Unmarshal(raw, &payload) == nil && payload != nil {
 			payload["syncedCount"] = synced
@@ -126,4 +140,32 @@ func (rt *Router) handleAgentControlPlane(w http.ResponseWriter, r *http.Request
 
 	w.WriteHeader(capW.status)
 	_, _ = w.Write(raw)
+}
+
+func (rt *Router) recordAgentMutationAudit(r *http.Request, subPath string, extra map[string]any) {
+	action := ""
+	target := subPath
+	switch {
+	case r.Method == http.MethodDelete && strings.HasPrefix(subPath, "/workers/"):
+		action = "agent.worker_delete"
+		target = strings.TrimPrefix(subPath, "/workers/")
+	case r.Method == http.MethodPost && strings.HasPrefix(subPath, "/workers/") && strings.HasSuffix(subPath, "/command"):
+		action = "agent.worker_command"
+		target = strings.TrimSuffix(strings.TrimPrefix(subPath, "/workers/"), "/command")
+	case r.Method == http.MethodPost && subPath == "/state/import":
+		action = "agent.state_import"
+	case strings.HasPrefix(subPath, "/inbounds"):
+		action = "agent.inbound_mutation"
+	case strings.HasPrefix(subPath, "/users"):
+		action = "agent.user_mutation"
+	case strings.HasPrefix(subPath, "/hosts"):
+		action = "agent.host_mutation"
+	default:
+		return
+	}
+	detail := map[string]any{"method": r.Method, "path": subPath}
+	for k, v := range extra {
+		detail[k] = v
+	}
+	rt.recordAudit(r, "agent", action, target, "success", detail)
 }
