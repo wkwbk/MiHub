@@ -211,18 +211,6 @@ const probeCoreSummary = computed(() => {
   }
   return health.value?.probeCore || '';
 });
-const probeCoreTooltip = computed(() => {
-  const map = health.value?.probeCores;
-  if (map) {
-    const lines = ['sing-box', 'xray']
-      .map((name) => map[name])
-      .filter((info) => Boolean(info?.Path))
-      .map((info) => `${info.Engine}: ${info.Path} (${info.Source})`);
-    if (lines.length > 0) return lines.join(' | ');
-  }
-  return health.value?.probeCorePath || t('agents.hub.probeFallbackTip');
-});
-
 async function refreshHealthOnly() {
   try {
     const hRes = await fetchAgentHealth<HealthInfo>();
@@ -765,20 +753,14 @@ onUnmounted(() => {
           </template>
           <template v-else>{{ t('agents.hub.masterNotReady') }}</template>
         </span>
-        <Tooltip v-if="health?.success">
-          <TooltipTrigger as-child>
-            <button
-              type="button"
-              class="hidden sm:inline-flex px-2 py-0.5 rounded-md border border-line bg-inset text-[11px] text-fg-muted font-mono hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
-              @click="coreManagerModalOpen = true"
-            >
-              {{ t('agents.hub.probeLabel', { core: probeCoreSummary || t('agents.hub.tcpFallback') }) }}
-            </button>
-          </TooltipTrigger>
-          <TooltipContent>
-            {{ probeCoreTooltip }}
-          </TooltipContent>
-        </Tooltip>
+        <button
+          v-if="health?.success"
+          type="button"
+          class="hidden sm:inline-flex px-2 py-0.5 rounded-md border border-line bg-inset text-[11px] text-fg-muted font-mono hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+          @click="coreManagerModalOpen = true"
+        >
+          {{ t('agents.hub.probeLabel', { core: probeCoreSummary || t('agents.hub.tcpFallback') }) }}
+        </button>
       </div>
 
       <div class="flex flex-wrap items-center gap-2 shrink-0">

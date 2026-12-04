@@ -693,35 +693,86 @@ func (m *CoreManager) UninstallVersion(engine, version string) error {
 }
 
 func (m *CoreManager) downloadFile(ctx context.Context, targetURL, dstPath, token string, sendToken bool) (int64, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
-	if err != nil {
-		return 0, err
-	}
-	req.Header.Set("User-Agent", "MiHub-CoreMgr/1.0")
-	if sendToken && token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	resp, err := m.httpClient.Do(req)
-	if err != nil {
-		return 0, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return 0, fmt.Errorf("HTTP %d from %s", resp.StatusCode, targetURL)
-	}
+	const maxAttempts = 4
 	out, err := os.OpenFile(dstPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return 0, err
 	}
-	n, copyErr := io.Copy(out, io.LimitReader(resp.Body, maxCoreArchiveLen))
-	closeErr := out.Close()
-	if copyErr != nil {
-		return 0, copyErr
+	defer out.Close()
+
+	var written int64
+	var lastErr error
+
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		if ctx.Err() != nil {
+			return 0, ctx.Err()
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
+		if err != nil {
+			return 0, err
+		}
+		req.Header.Set("User-Agent", "MiHub-CoreMgr/1.0")
+		if sendToken && token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		if written > 0 {
+			req.Header.Set("Range", fmt.Sprintf("bytes=%d-", written))
+		}
+
+		resp, err := m.httpClient.Do(req)
+		if err != nil {
+			lastErr = err
+		} else {
+			var copyErr error
+			switch {
+			case resp.StatusCode == http.StatusPartialContent && written > 0:
+				remaining := maxCoreArchiveLen - written
+				if remaining <= 0 {
+					_ = resp.Body.Close()
+					return 0, fmt.Errorf("download exceeds max allowed archive size")
+				}
+				n, cErr := io.Copy(out, io.LimitReader(resp.Body, remaining))
+				written += n
+				copyErr = cErr
+			case resp.StatusCode >= 200 && resp.StatusCode < 300:
+				if written > 0 {
+					if _, seekErr := out.Seek(0, io.SeekStart); seekErr != nil {
+						_ = resp.Body.Close()
+						return 0, seekErr
+					}
+					if truncErr := out.Truncate(0); truncErr != nil {
+						_ = resp.Body.Close()
+						return 0, truncErr
+					}
+					written = 0
+				}
+				n, cErr := io.Copy(out, io.LimitReader(resp.Body, maxCoreArchiveLen))
+				written += n
+				copyErr = cErr
+			default:
+				_ = resp.Body.Close()
+				return 0, fmt.Errorf("HTTP %d from %s", resp.StatusCode, targetURL)
+			}
+			_ = resp.Body.Close()
+			if copyErr == nil {
+				if err := out.Close(); err != nil {
+					return 0, err
+				}
+				return written, nil
+			}
+			lastErr = copyErr
+		}
+
+		if attempt < maxAttempts {
+			backoff := time.Duration(attempt) * 500 * time.Millisecond
+			select {
+			case <-ctx.Done():
+				return 0, ctx.Err()
+			case <-time.After(backoff):
+			}
+		}
 	}
-	if closeErr != nil {
-		return 0, closeErr
-	}
-	return n, nil
+	return 0, lastErr
 }
 
 func (m *CoreManager) verifyXrayDigestIfAvailable(ctx context.Context, dgstURL, archivePath, token string, sendToken bool) error {

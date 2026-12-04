@@ -146,3 +146,54 @@ func TestCoreManagerListRemoteReleasesWithTokenAndCache(t *testing.T) {
 		t.Fatalf("expected only v1.14.7 stable release from tags fallback, got %+v", noTokStable)
 	}
 }
+
+func TestDownloadFileResumesAfterUnexpectedEOF(t *testing.T) {
+	fullPayload := strings.Repeat("0123456789abcdef", 1024) // 16 KiB
+	cutAt := 4096
+	var attempts int
+	var gotRangeHeader string
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempts++
+		if attempts == 1 {
+			w.Header().Set("Content-Length", "16384")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(fullPayload[:cutAt]))
+			if fl, ok := w.(http.Flusher); ok {
+				fl.Flush()
+			}
+			// Drop connection early to trigger unexpected EOF on the client.
+			if hj, ok := w.(http.Hijacker); ok {
+				if conn, _, err := hj.Hijack(); err == nil {
+					_ = conn.Close()
+				}
+			}
+			return
+		}
+		gotRangeHeader = r.Header.Get("Range")
+		w.Header().Set("Content-Range", "bytes 4096-16383/16384")
+		w.WriteHeader(http.StatusPartialContent)
+		_, _ = w.Write([]byte(fullPayload[cutAt:]))
+	}))
+	defer srv.Close()
+
+	mgr := NewCoreManager(t.TempDir(), "", "")
+	dst := filepath.Join(t.TempDir(), "core.zip")
+	n, err := mgr.downloadFile(context.Background(), srv.URL+"/asset.zip", dst, "", false)
+	if err != nil {
+		t.Fatalf("downloadFile resume failed: %v", err)
+	}
+	if attempts != 2 || gotRangeHeader != "bytes=4096-" {
+		t.Fatalf("expected 2 attempts with Range=bytes=4096-, got attempts=%d range=%q", attempts, gotRangeHeader)
+	}
+	if n != int64(len(fullPayload)) {
+		t.Fatalf("expected %d bytes, got %d", len(fullPayload), n)
+	}
+	got, err := os.ReadFile(dst)
+	if err != nil {
+		t.Fatalf("read downloaded file: %v", err)
+	}
+	if string(got) != fullPayload {
+		t.Fatalf("downloaded file content mismatch after resume")
+	}
+}
