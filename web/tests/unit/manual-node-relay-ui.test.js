@@ -72,7 +72,10 @@ describe('manual node relay UI rendering', () => {
     expect(wrapper.emitted('filter-network')?.[0]).toEqual(['relay']);
 
     const ipLine = wrapper.get('[data-testid="manual-node-resolved-ip"]');
-    expect(ipLine.text()).toBe('18.162.97.202 → 139.190.108.69');
+    expect(ipLine.text()).toContain('18.162.97.202');
+    expect(ipLine.text()).toContain('139.190.108.69');
+    expect(ipLine.text()).not.toContain('→');
+    expect(ipLine.find('[data-testid="manual-node-ip-arrow"]').exists()).toBe(true);
     expect(ipLine.attributes('title')).toContain('18.162.97.202');
     expect(ipLine.attributes('title')).toContain('139.190.108.69');
 
@@ -180,5 +183,151 @@ describe('manual node relay UI rendering', () => {
     const pill = wrapper.find('[title*="5 分钟前"]');
     expect(pill.exists()).toBe(true);
     expect(pill.attributes('title')).toContain('服务端 TCPing: 210ms');
+  });
+
+  it('renders dual-stack badge without arrow and shows both IPv4 & IPv6 details in tooltip', () => {
+    const wrapper = mount(ManualNodeCard, {
+      props: {
+        node: {
+          id: 'n-oci-dual',
+          name: 'US-OCI4 | TU5',
+          url: 'tuic://uuid:pass@no.ousd.ijg.cc:51888#US-OCI4',
+          enabled: true,
+        },
+        inspectInfo: {
+          id: 'n-oci-dual',
+          ip: '129.213.115.209',
+          isDomain: true,
+          countryCode: 'US',
+          country: '美国',
+          flag: '🇺🇸',
+          asn: 'AS31898',
+          org: 'Oracle Corporation',
+          exitIp: '2603:c020:400a:1234::1',
+          exitCountryCode: 'US',
+          exitCountry: '美国',
+          exitFlag: '🇺🇸',
+          exitAsn: 'AS31898',
+          exitOrg: 'Oracle Corporation',
+          networkType: 'direct',
+          isRelay: false,
+          relayReason: 'verified_direct',
+          effectiveCountryCode: 'US',
+        },
+      },
+      global: {
+        plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })],
+      },
+    });
+
+    const ipLine = wrapper.get('[data-testid="manual-node-resolved-ip"]');
+    expect(ipLine.text()).toContain('129.213.115.209');
+    expect(ipLine.find('[data-testid="manual-node-dual-stack-badge"]').text()).toBe('双栈');
+    expect(ipLine.find('[data-testid="manual-node-ip-arrow"]').exists()).toBe(false);
+    expect(ipLine.attributes('title')).toContain('IPv4: US 美国 (129.213.115.209 · AS31898 · Oracle Corporation)');
+    expect(ipLine.attributes('title')).toContain('IPv6: US 美国 (2603:c020:400a:1234::1 · AS31898 · Oracle Corporation)');
+  });
+
+  it('shows unified detailed IP tooltips for both domain-resolved and IP-literal direct nodes', () => {
+    const domainWrapper = mount(ManualNodeCard, {
+      props: {
+        node: {
+          id: 'n-gcp-domain',
+          name: 'US-GCP2 | TU5',
+          url: 'tuic://uuid:pass@no.gusb.ijg.cc:51888#US-GCP2',
+          enabled: true,
+        },
+        inspectInfo: {
+          id: 'n-gcp-domain',
+          ip: '35.212.143.49',
+          isDomain: true,
+          countryCode: 'US',
+          country: '美国',
+          flag: '🇺🇸',
+          asn: 'AS43515',
+          org: 'Google Cloud (us-west1)',
+          exitIp: '35.212.143.49',
+          networkType: 'direct',
+          isRelay: false,
+          relayReason: 'verified_direct',
+        },
+      },
+      global: {
+        plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })],
+      },
+    });
+    const domainTitle = domainWrapper.get('[data-testid="manual-node-resolved-ip"]').attributes('title');
+    expect(domainTitle).toContain('直连 (已核验): US 美国 (35.212.143.49 · AS43515 · Google Cloud (us-west1))');
+
+    const literalWrapper = mount(ManualNodeCard, {
+      props: {
+        node: {
+          id: 'n-socks-ip',
+          name: 'Webshare-9 | SOCKS5',
+          url: 'socks5://u:p@104.164.49.38:7693#Webshare-9',
+          enabled: true,
+        },
+        inspectInfo: {
+          id: 'n-socks-ip',
+          ip: '104.164.49.38',
+          isDomain: false,
+          countryCode: 'US',
+          country: '美国',
+          flag: '🇺🇸',
+          asn: 'AS53667',
+          org: 'FranTech Solutions',
+          networkType: 'direct',
+          isRelay: false,
+        },
+      },
+      global: {
+        plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })],
+      },
+    });
+    const hostEl = literalWrapper.find('[title*="104.164.49.38:7693"]');
+    expect(hostEl.exists()).toBe(true);
+    expect(hostEl.attributes('title')).toContain('直连: US 美国 (104.164.49.38 · AS53667 · FranTech Solutions)');
+  });
+
+  it('does not duplicate exit IP or conflicting ASN in NodeDetailModal for same-IP verified direct nodes', () => {
+    const wrapper = mount(NodeDetailModal, {
+      props: {
+        show: true,
+        node: {
+          id: 'n-gcp-same',
+          name: 'US-GCP2 | TU5',
+          url: 'tuic://uuid:pass@no.gusb.ijg.cc:51888#US-GCP2',
+          enabled: true,
+        },
+        inspectInfo: {
+          id: 'n-gcp-same',
+          ip: '35.212.143.49',
+          isDomain: true,
+          countryCode: 'US',
+          country: '美国',
+          flag: '🇺🇸',
+          asn: 'AS43515',
+          org: 'Google Cloud (us-west1)',
+          exitIp: '35.212.143.49',
+          exitCountryCode: 'US',
+          exitCountry: '美国',
+          exitAsn: 'AS19527',
+          exitOrg: 'Google LLC',
+          networkType: 'direct',
+          isRelay: false,
+          relayReason: 'verified_direct',
+        },
+      },
+      global: {
+        plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })],
+        stubs: { Teleport: true },
+      },
+    });
+
+    const text = wrapper.text();
+    expect(text).toContain('直连 (已核验)');
+    expect(text).toContain('35.212.143.49');
+    expect(text).not.toContain('落地 IP');
+    expect(text).not.toContain('AS19527');
   });
 });

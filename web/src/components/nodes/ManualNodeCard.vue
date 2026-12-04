@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { Check, CornerDownRight, Info, Pencil, Trash2, Zap } from '@lucide/vue';
+import { ArrowRight, Check, CornerDownRight, Info, Pencil, Trash2, Zap } from '@lucide/vue';
 import { extractHostAndPort } from '@/lib/utils.js';
 import { getItemTags } from '@/utils/tags.js';
 import {
@@ -53,6 +53,14 @@ const overflowCount = computed(() => Math.max(0, nodeTags.value.length - 2));
 
 const protocol = computed(() => getManualNodeProtocol(props.node.url));
 const hostAndPort = computed(() => extractHostAndPort(props.node.url));
+
+function getIpFamily(ip: string): 4 | 6 | 0 {
+  const clean = normalizeIp(ip);
+  if (!clean) return 0;
+  if (clean.includes(':')) return 6;
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(clean)) return 4;
+  return 0;
+}
 
 function formatEndpointSummary(
   prefix: string,
@@ -168,25 +176,133 @@ const networkBadge = computed(() => {
   return null;
 });
 
-const ipLine = computed(() => {
+const isDualStackDirect = computed(() => {
+  const info = props.inspectInfo;
+  if (!info) return false;
+  const isRelay = Boolean(info.isRelay || info.networkType === 'relay');
+  if (isRelay || info.networkType !== 'direct') return false;
+  const entryIp = typeof info.ip === 'string' ? info.ip.trim() : '';
+  const exitIp = typeof info.exitIp === 'string' ? info.exitIp.trim() : '';
+  const hostIp = hostAndPort.value.host ? hostAndPort.value.host.trim() : '';
+  const effectiveEntry = entryIp || hostIp;
+  if (!effectiveEntry || !exitIp || normalizeIp(exitIp) === normalizeIp(effectiveEntry)) {
+    return false;
+  }
+  const entryFamily = getIpFamily(effectiveEntry);
+  const exitFamily = getIpFamily(exitIp);
+  return entryFamily !== 0 && exitFamily !== 0 && entryFamily !== exitFamily;
+});
+
+const unifiedIpTooltip = computed(() => {
+  const info = props.inspectInfo;
+  if (!info) return '';
+  const entryIp = typeof info.ip === 'string' ? info.ip.trim() : '';
+  const exitIp = typeof info.exitIp === 'string' ? info.exitIp.trim() : '';
+  const hostIp = hostAndPort.value.host ? hostAndPort.value.host.trim() : '';
+  const effectiveEntry = entryIp || (getIpFamily(hostIp) !== 0 ? hostIp : '');
+  const hasDifferentExit = Boolean(exitIp && normalizeIp(exitIp) !== normalizeIp(effectiveEntry || hostIp));
+  const isRelay = Boolean(info.isRelay || info.networkType === 'relay');
+  const cdnProvider = typeof info.cdnProvider === 'string' ? info.cdnProvider : '';
+
+  const entryCode = String(info.countryCode || '').trim().toUpperCase();
+  const entryName = entryCode
+    ? formatInspectCountryDisplay({ countryCode: entryCode, country: info.country, flag: info.flag }).name
+    : '';
+  const entryAsn = typeof info.asn === 'string' ? info.asn : '';
+  const entryOrg = typeof info.org === 'string' ? info.org : '';
+
+  if (isDualStackDirect.value) {
+    const exitCode = String(info.exitCountryCode || entryCode).trim().toUpperCase();
+    const exitName = exitCode
+      ? formatInspectCountryDisplay({
+          countryCode: exitCode,
+          country: info.exitCountry || info.country,
+          flag: info.exitFlag || info.flag,
+        }).name
+      : '';
+    const exitAsn = typeof info.exitAsn === 'string' && info.exitAsn ? info.exitAsn : entryAsn;
+    const exitOrg = typeof info.exitOrg === 'string' && info.exitOrg ? info.exitOrg : entryOrg;
+
+    const entryFamily = getIpFamily(effectiveEntry);
+    const v4Line =
+      entryFamily === 4
+        ? formatEndpointSummary('IPv4', entryCode, entryName, effectiveEntry, entryAsn, entryOrg)
+        : formatEndpointSummary('IPv4', exitCode, exitName, exitIp, exitAsn, exitOrg);
+    const v6Line =
+      entryFamily === 6
+        ? formatEndpointSummary('IPv6', entryCode, entryName, effectiveEntry, entryAsn, entryOrg)
+        : formatEndpointSummary('IPv6', exitCode, exitName, exitIp, exitAsn, exitOrg);
+    const header = `${t('manualNodes.badgeDirect')} (${t('manualNodes.routeVerifiedDirect')} · ${t('manualNodes.dualStackLabel')})`;
+    return [header, v4Line, v6Line].filter(Boolean).join('\n');
+  }
+
+  if (hasDifferentExit) {
+    return [entrySummary.value, exitSummary.value].filter(Boolean).join('\n') || `${t('manualNodes.exitIp')}: ${exitIp}`;
+  }
+
+  let prefix = t('manualNodes.resolvedIp');
+  if (isRelay) {
+    prefix = t('manualNodes.entryLabel');
+  } else if (info.networkType === 'cdn') {
+    const provider = cdnProvider && cdnProvider !== 'CDN' ? cdnProvider : '';
+    prefix = provider ? `CDN (${provider})` : t('manualNodes.badgeCdn');
+  } else if (info.networkType === 'direct') {
+    const verifiedSuffix = info.relayReason === 'verified_direct' ? ` (${t('manualNodes.routeVerifiedDirect')})` : '';
+    prefix = `${t('manualNodes.badgeDirect')}${verifiedSuffix}`;
+  }
+
+  return formatEndpointSummary(prefix, entryCode, entryName, effectiveEntry, entryAsn, entryOrg);
+});
+
+const hostTitle = computed(() => {
+  if (!hostAndPort.value.host) return '';
+  const base = `${hostAndPort.value.host}:${hostAndPort.value.port || ''}`;
+  return unifiedIpTooltip.value ? `${base}\n${unifiedIpTooltip.value}` : base;
+});
+
+type IpLineDescriptor =
+  | { kind: 'dual-stack-domain'; primaryIp: string; badge: string; title: string }
+  | { kind: 'dual-stack-literal'; badge: string; secondaryIp: string; title: string }
+  | { kind: 'route'; entryIp: string; exitIp: string; title: string }
+  | { kind: 'exit-only'; exitIp: string; title: string }
+  | { kind: 'single'; ip: string; title: string };
+
+const ipLine = computed<IpLineDescriptor | null>(() => {
   const info = props.inspectInfo;
   if (!info) return null;
   const entryIp = typeof info.ip === 'string' ? info.ip.trim() : '';
   const exitIp = typeof info.exitIp === 'string' ? info.exitIp.trim() : '';
   const hostIp = hostAndPort.value.host ? hostAndPort.value.host.trim() : '';
   const hasDifferentExit = Boolean(exitIp && normalizeIp(exitIp) !== normalizeIp(entryIp || hostIp));
+  const title = unifiedIpTooltip.value;
+
+  if (isDualStackDirect.value) {
+    const exitFamily = getIpFamily(exitIp);
+    if (info.isDomain && entryIp) {
+      const primaryIp = getIpFamily(entryIp) === 4 ? entryIp : exitFamily === 4 ? exitIp : entryIp;
+      return {
+        kind: 'dual-stack-domain',
+        primaryIp,
+        badge: t('manualNodes.dualStackShort'),
+        title,
+      };
+    }
+    return {
+      kind: 'dual-stack-literal',
+      badge: exitFamily === 6 ? 'IPv6' : 'IPv4',
+      secondaryIp: exitIp,
+      title,
+    };
+  }
 
   if (hasDifferentExit) {
-    const text = info.isDomain && entryIp ? `${entryIp} → ${exitIp}` : `→ ${exitIp}`;
-    const title = [entrySummary.value, exitSummary.value].filter(Boolean).join(' → ') || `${t('manualNodes.exitIp')}: ${exitIp}`;
-    return { text, title };
+    if (info.isDomain && entryIp) {
+      return { kind: 'route', entryIp, exitIp, title };
+    }
+    return { kind: 'exit-only', exitIp, title };
   }
   if (info.isDomain && entryIp) {
-    const verifiedSuffix = info.relayReason === 'verified_direct' ? ` (${t('manualNodes.routeVerifiedDirect')})` : '';
-    return {
-      text: entryIp,
-      title: `${t('manualNodes.resolvedIp')}: ${entryIp}${verifiedSuffix}`,
-    };
+    return { kind: 'single', ip: entryIp, title };
   }
   return null;
 });
@@ -424,11 +540,7 @@ const {
       <div class="flex min-h-[2.25rem] min-w-0 flex-1 flex-col justify-center">
         <span
           v-if="hostAndPort.host"
-          :title="
-            ipLine
-              ? `${hostAndPort.host}:${hostAndPort.port || ''} (${ipLine.title})`
-              : `${hostAndPort.host}:${hostAndPort.port || ''}`
-          "
+          :title="hostTitle"
           class="block truncate font-mono text-xs text-fg-subtle"
         >
           {{ hostAndPort.host }}:{{ hostAndPort.port || 'N/A' }}
@@ -437,11 +549,43 @@ const {
         <span
           v-if="ipLine"
           :title="ipLine.title"
-          class="mt-0.5 flex items-center gap-1 font-mono text-xs text-fg-subtle/80"
+          class="mt-0.5 flex min-w-0 items-center gap-1 font-mono text-xs text-fg-subtle/80"
           data-testid="manual-node-resolved-ip"
         >
-          <CornerDownRight aria-hidden="true" class="h-3 w-3 shrink-0 text-fg-subtle/60" />
-          <span class="truncate">{{ ipLine.text }}</span>
+          <template v-if="ipLine.kind === 'dual-stack-domain'">
+            <CornerDownRight aria-hidden="true" class="h-3 w-3 shrink-0 text-fg-subtle/60" />
+            <span class="truncate">{{ ipLine.primaryIp }}</span>
+            <span
+              class="shrink-0 rounded border border-line px-1 text-[10px] leading-4 text-fg-subtle"
+              data-testid="manual-node-dual-stack-badge"
+            >
+              {{ ipLine.badge }}
+            </span>
+          </template>
+          <template v-else-if="ipLine.kind === 'dual-stack-literal'">
+            <CornerDownRight aria-hidden="true" class="h-3 w-3 shrink-0 text-fg-subtle/60" />
+            <span
+              class="shrink-0 rounded border border-line px-1 text-[10px] leading-4 text-fg-subtle"
+              data-testid="manual-node-dual-stack-badge"
+            >
+              {{ ipLine.badge }}
+            </span>
+            <span class="truncate">{{ ipLine.secondaryIp }}</span>
+          </template>
+          <template v-else-if="ipLine.kind === 'route'">
+            <CornerDownRight aria-hidden="true" class="h-3 w-3 shrink-0 text-fg-subtle/60" />
+            <span class="shrink-0">{{ ipLine.entryIp }}</span>
+            <ArrowRight aria-hidden="true" class="h-3 w-3 shrink-0 text-fg-subtle/60" data-testid="manual-node-ip-arrow" />
+            <span class="min-w-0 truncate">{{ ipLine.exitIp }}</span>
+          </template>
+          <template v-else-if="ipLine.kind === 'exit-only'">
+            <ArrowRight aria-hidden="true" class="h-3 w-3 shrink-0 text-fg-subtle/60" data-testid="manual-node-ip-arrow" />
+            <span class="min-w-0 truncate">{{ ipLine.exitIp }}</span>
+          </template>
+          <template v-else>
+            <CornerDownRight aria-hidden="true" class="h-3 w-3 shrink-0 text-fg-subtle/60" />
+            <span class="truncate">{{ ipLine.ip }}</span>
+          </template>
         </span>
       </div>
 

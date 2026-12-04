@@ -124,6 +124,34 @@ func buildXrayOutbound(tag string, p *ParsedProxy) (map[string]any, error) {
 			"servers": []map[string]any{srv},
 		}
 		return ob, nil
+	case "http":
+		srv := map[string]any{
+			"address": p.Server,
+			"port":    p.Port,
+		}
+		if p.Username != "" || p.Password != "" {
+			srv["users"] = []map[string]any{{
+				"user": p.Username,
+				"pass": p.Password,
+			}}
+		}
+		ob["protocol"] = "http"
+		ob["settings"] = map[string]any{
+			"servers": []map[string]any{srv},
+		}
+		if p.Security == "tls" {
+			tlsCfg := map[string]any{
+				"allowInsecure": p.Insecure,
+			}
+			if p.SNI != "" {
+				tlsCfg["serverName"] = p.SNI
+			}
+			ob["streamSettings"] = map[string]any{
+				"security":    "tls",
+				"tlsSettings": tlsCfg,
+			}
+		}
+		return ob, nil
 	case "hysteria2":
 		ob["protocol"] = "hysteria"
 		ob["settings"] = map[string]any{

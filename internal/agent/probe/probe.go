@@ -1,6 +1,7 @@
 package probe
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -94,25 +95,52 @@ func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Op
 				results[i] = unsupportedProbeResult(t, parsed, missingCoreErrorMessage(parsed, opts.Engine, cores))
 				continue
 			}
-			port, err := allocateFreePort()
-			if err != nil {
-				if isUDPOnlyScheme(parsed.Scheme) {
-					results[i] = unsupportedProbeResult(t, parsed, err.Error())
-					continue
-				}
-				fallbackIndices = append(fallbackIndices, i)
-				continue
-			}
 			item := coreProbeItem{
-				Index:     i,
-				Target:    t,
-				Parsed:    parsed,
-				LocalPort: port,
+				Index:  i,
+				Target: t,
+				Parsed: parsed,
 			}
 			if chosen.Engine == EngineXray {
 				xrayItems = append(xrayItems, item)
 			} else {
 				singboxItems = append(singboxItems, item)
+			}
+		}
+
+		totalCoreItems := len(singboxItems) + len(xrayItems)
+		if totalCoreItems > 0 {
+			ports, portErr := allocateUniquePorts(totalCoreItems)
+			if portErr == nil && len(ports) == totalCoreItems {
+				idx := 0
+				for i := range singboxItems {
+					singboxItems[i].LocalPort = ports[idx]
+					idx++
+				}
+				for i := range xrayItems {
+					xrayItems[i].LocalPort = ports[idx]
+					idx++
+				}
+			} else {
+				// Fallback to sequential per-item allocation if bulk reservation failed.
+				assignItemPorts := func(items []coreProbeItem) []coreProbeItem {
+					kept := items[:0]
+					for _, it := range items {
+						p, err := allocateFreePort()
+						if err != nil {
+							if isUDPOnlyScheme(it.Parsed.Scheme) {
+								results[it.Index] = unsupportedProbeResult(it.Target, it.Parsed, err.Error())
+							} else {
+								fallbackIndices = append(fallbackIndices, it.Index)
+							}
+							continue
+						}
+						it.LocalPort = p
+						kept = append(kept, it)
+					}
+					return kept
+				}
+				singboxItems = assignItemPorts(singboxItems)
+				xrayItems = assignItemPorts(xrayItems)
 			}
 		}
 	} else {
@@ -133,11 +161,19 @@ func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Op
 		batchWG.Add(1)
 		go func() {
 			defer batchWG.Done()
-			if err := runCoreBatch(ctx, core, items, mode, testURL, downloadURL, opts.Timeout, results); err != nil {
+			var execBatch func(sub []coreProbeItem)
+			execBatch = func(sub []coreProbeItem) {
+				if len(sub) == 0 {
+					return
+				}
+				err := runCoreBatch(ctx, core, sub, mode, testURL, downloadURL, opts.Timeout, results)
+				if err == nil {
+					return
+				}
 				if core.Engine == EngineXray {
 					hy2Items := make([]coreProbeItem, 0)
-					otherItems := make([]coreProbeItem, 0, len(items))
-					for _, it := range items {
+					otherItems := make([]coreProbeItem, 0, len(sub))
+					for _, it := range sub {
 						if it.Parsed != nil && it.Parsed.Scheme == "hysteria2" {
 							hy2Items = append(hy2Items, it)
 						} else {
@@ -156,19 +192,36 @@ func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Op
 						} else {
 							err = retryErr
 						}
-						items = otherItems
+						sub = otherItems
 					}
+				}
+				if len(sub) > 1 {
+					mid := len(sub) / 2
+					execBatch(sub[:mid])
+					execBatch(sub[mid:])
+					return
+				}
+				it := sub[0]
+				if it.Parsed != nil && isUDPOnlyScheme(it.Parsed.Scheme) {
+					results[it.Index] = protocol.ProbeResult{
+						ID:         it.Target.ID,
+						Name:       firstNonEmpty(it.Target.Name, it.Parsed.Name),
+						URL:        it.Target.URL,
+						Host:       it.Parsed.Server,
+						Port:       it.Parsed.Port,
+						Mode:       "proxy-http",
+						ProbeMode:  "core",
+						CoreEngine: core.Engine,
+						OK:         false,
+						Error:      err.Error(),
+					}
+					return
 				}
 				fallbackMu.Lock()
-				for _, it := range items {
-					if it.Parsed != nil && isUDPOnlyScheme(it.Parsed.Scheme) {
-						results[it.Index] = unsupportedProbeResult(it.Target, it.Parsed, err.Error())
-						continue
-					}
-					fallbackIndices = append(fallbackIndices, it.Index)
-				}
+				fallbackIndices = append(fallbackIndices, it.Index)
 				fallbackMu.Unlock()
 			}
+			execBatch(items)
 		}()
 	}
 	if sbCore, ok := cores[EngineSingBox]; ok {
@@ -225,13 +278,18 @@ func engineSupportsProxy(engine string, p *ParsedProxy) bool {
 		if netType == "xhttp" || netType == "splithttp" || netType == "kcp" || strings.TrimSpace(p.ECH) != "" {
 			return false
 		}
-		return true
+		switch p.Scheme {
+		case "vless", "vmess", "trojan", "ss", "socks5", "http", "hysteria2", "tuic", "anytls":
+			return true
+		default:
+			return false
+		}
 	case EngineXray:
 		switch p.Scheme {
-		case "tuic", "anytls":
-			return false
-		default:
+		case "vless", "vmess", "trojan", "ss", "socks5", "http", "hysteria2":
 			return true
+		default:
+			return false
 		}
 	default:
 		return false
@@ -345,6 +403,28 @@ func selectEngineForProxy(p *ParsedProxy, requestedEngine string, cores map[stri
 	}
 }
 
+func allocateUniquePorts(count int) ([]int, error) {
+	if count <= 0 {
+		return nil, nil
+	}
+	listeners := make([]net.Listener, 0, count)
+	ports := make([]int, 0, count)
+	defer func() {
+		for _, ln := range listeners {
+			_ = ln.Close()
+		}
+	}()
+	for i := 0; i < count; i++ {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			return nil, err
+		}
+		listeners = append(listeners, ln)
+		ports = append(ports, ln.Addr().(*net.TCPAddr).Port)
+	}
+	return ports, nil
+}
+
 func allocateFreePort() (int, error) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -353,6 +433,32 @@ func allocateFreePort() (int, error) {
 	port := ln.Addr().(*net.TCPAddr).Port
 	_ = ln.Close()
 	return port, nil
+}
+
+type limitedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+	max int
+}
+
+func (b *limitedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.max > 0 && b.buf.Len() < b.max {
+		rem := b.max - b.buf.Len()
+		if len(p) > rem {
+			_, _ = b.buf.Write(p[:rem])
+		} else {
+			_, _ = b.buf.Write(p)
+		}
+	}
+	return len(p), nil
+}
+
+func (b *limitedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return strings.TrimSpace(b.buf.String())
 }
 
 func runCoreBatch(
@@ -365,6 +471,43 @@ func runCoreBatch(
 	timeout time.Duration,
 	results []protocol.ProbeResult,
 ) error {
+	validItems := make([]coreProbeItem, 0, len(items))
+	for _, it := range items {
+		var buildErr error
+		if core.Engine == EngineXray {
+			_, buildErr = buildXrayOutbound(fmt.Sprintf("out-%d", it.Index), it.Parsed)
+		} else {
+			_, buildErr = buildSingBoxOutbound(fmt.Sprintf("out-%d", it.Index), it.Parsed)
+		}
+		if buildErr != nil {
+			host := ""
+			port := 0
+			name := it.Target.Name
+			if it.Parsed != nil {
+				name = firstNonEmpty(it.Target.Name, it.Parsed.Name)
+				host = it.Parsed.Server
+				port = it.Parsed.Port
+			}
+			results[it.Index] = protocol.ProbeResult{
+				ID:         it.Target.ID,
+				Name:       name,
+				URL:        it.Target.URL,
+				Host:       host,
+				Port:       port,
+				Mode:       "proxy-http",
+				ProbeMode:  "core",
+				CoreEngine: core.Engine,
+				OK:         false,
+				Error:      buildErr.Error(),
+			}
+			continue
+		}
+		validItems = append(validItems, it)
+	}
+	if len(validItems) == 0 {
+		return nil
+	}
+
 	tmpDir, err := os.MkdirTemp("", "mihub-probe-*")
 	if err != nil {
 		return err
@@ -372,13 +515,11 @@ func runCoreBatch(
 	defer os.RemoveAll(tmpDir)
 
 	var cfgBytes []byte
-	var cmd *exec.Cmd
-
 	cfgPath := filepath.Join(tmpDir, "config.json")
 	if core.Engine == EngineXray {
-		cfgBytes, err = BuildXrayProbeConfig(items)
+		cfgBytes, err = BuildXrayProbeConfig(validItems)
 	} else {
-		cfgBytes, err = BuildSingBoxProbeConfig(items)
+		cfgBytes, err = BuildSingBoxProbeConfig(validItems)
 	}
 	if err != nil {
 		return err
@@ -386,27 +527,47 @@ func runCoreBatch(
 	if err := os.WriteFile(cfgPath, cfgBytes, 0o600); err != nil {
 		return err
 	}
-	cmd = exec.CommandContext(ctx, core.Path, "run", "-c", cfgPath)
+
+	cmd := exec.CommandContext(ctx, core.Path, "run", "-c", cfgPath)
 	applySysProcAttr(cmd)
+	stderrBuf := &limitedBuffer{max: 4096}
+	cmd.Stderr = stderrBuf
 
 	if err := cmd.Start(); err != nil {
 		return err
 	}
+	procDone := make(chan error, 1)
+	go func() {
+		procDone <- cmd.Wait()
+	}()
 	defer func() {
 		if cmd.Process != nil {
 			_ = cmd.Process.Kill()
-			_ = cmd.Wait()
 		}
+		<-procDone
 	}()
 
-	ready := waitForPort(ctx, fmt.Sprintf("127.0.0.1:%d", items[0].LocalPort), 2500*time.Millisecond)
-	if !ready {
+	checkAddrs := []string{fmt.Sprintf("127.0.0.1:%d", validItems[0].LocalPort)}
+	if len(validItems) > 1 {
+		checkAddrs = append(checkAddrs, fmt.Sprintf("127.0.0.1:%d", validItems[len(validItems)-1].LocalPort))
+	}
+	if ready, waitErr := waitForCoreReady(ctx, checkAddrs, procDone, 4*time.Second); !ready {
+		errMsg := stderrBuf.String()
+		if waitErr != nil && errMsg != "" {
+			return fmt.Errorf("%s exited early (%v): %s", core.Engine, waitErr, errMsg)
+		}
+		if errMsg != "" {
+			return fmt.Errorf("%s failed to open local proxy listener: %s", core.Engine, errMsg)
+		}
+		if waitErr != nil {
+			return fmt.Errorf("%s exited early: %w", core.Engine, waitErr)
+		}
 		return fmt.Errorf("%s failed to open local proxy listener", core.Engine)
 	}
 
 	sem := make(chan struct{}, 10)
 	var wg sync.WaitGroup
-	for _, it := range items {
+	for _, it := range validItems {
 		wg.Add(1)
 		go func(item coreProbeItem) {
 			defer wg.Done()
@@ -417,6 +578,40 @@ func runCoreBatch(
 	}
 	wg.Wait()
 	return nil
+}
+
+func waitForCoreReady(ctx context.Context, addrs []string, procDone <-chan error, maxWait time.Duration) (bool, error) {
+	deadline := time.Now().Add(maxWait)
+	for time.Now().Before(deadline) {
+		if ctx.Err() != nil {
+			return false, ctx.Err()
+		}
+		select {
+		case err := <-procDone:
+			return false, err
+		default:
+		}
+		allReady := true
+		for _, addr := range addrs {
+			conn, err := net.DialTimeout("tcp", addr, 150*time.Millisecond)
+			if err != nil {
+				allReady = false
+				break
+			}
+			_ = conn.Close()
+		}
+		if allReady {
+			return true, nil
+		}
+		select {
+		case <-ctx.Done():
+			return false, ctx.Err()
+		case err := <-procDone:
+			return false, err
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	return false, nil
 }
 
 func waitForPort(ctx context.Context, addr string, maxWait time.Duration) bool {
@@ -525,7 +720,12 @@ func probeViaLocalProxy(
 }
 
 func fetchExitGeo(ctx context.Context, client *http.Client, res *protocol.ProbeResult) {
-	endpoints := []string{"https://api.ip.sb/geoip", "https://ipinfo.io/json"}
+	// Prefer non-Cloudflare endpoints first so nodes routing CF CDN traffic elsewhere do not report the CF-routed exit IP.
+	endpoints := []string{
+		"https://ipinfo.io/json",
+		"http://ip-api.com/json/?fields=status,query,countryCode,as,org,isp",
+		"https://api.ip.sb/geoip",
+	}
 	for _, ep := range endpoints {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, ep, nil)
 		if err != nil {
@@ -555,25 +755,35 @@ func parseExitGeoPayload(body []byte, res *protocol.ProbeResult) bool {
 	if err := json.Unmarshal(body, &data); err != nil {
 		return false
 	}
-	if ip, ok := data["ip"].(string); ok {
-		if trimmed := strings.TrimSpace(ip); trimmed != "" {
-			res.ExitIP = trimmed
-		}
+	if status, ok := data["status"].(string); ok && strings.EqualFold(strings.TrimSpace(status), "fail") {
+		return false
+	}
+	if ip, ok := data["ip"].(string); ok && strings.TrimSpace(ip) != "" {
+		res.ExitIP = strings.TrimSpace(ip)
+	} else if q, ok := data["query"].(string); ok && strings.TrimSpace(q) != "" {
+		res.ExitIP = strings.TrimSpace(q)
 	}
 	if cc, ok := data["country_code"].(string); ok && strings.TrimSpace(cc) != "" {
+		res.Country = strings.ToUpper(strings.TrimSpace(cc))
+	} else if cc, ok := data["countryCode"].(string); ok && strings.TrimSpace(cc) != "" {
 		res.Country = strings.ToUpper(strings.TrimSpace(cc))
 	} else if cc, ok := data["country"].(string); ok && strings.TrimSpace(cc) != "" {
 		res.Country = strings.ToUpper(strings.TrimSpace(cc))
 	}
+	asRaw, _ := data["as"].(string)
+	asRaw = strings.TrimSpace(asRaw)
 	if asnNum, ok := data["asn"].(float64); ok && asnNum > 0 {
 		res.ASN = fmt.Sprintf("AS%d", int(asnNum))
-	} else if asnStr, ok := data["asn"].(string); ok {
-		if trimmed := strings.ToUpper(strings.TrimSpace(asnStr)); trimmed != "" {
-			if strings.HasPrefix(trimmed, "AS") {
-				res.ASN = trimmed
-			} else {
-				res.ASN = "AS" + trimmed
-			}
+	} else if asnStr, ok := data["asn"].(string); ok && strings.TrimSpace(asnStr) != "" {
+		trimmed := strings.ToUpper(strings.TrimSpace(asnStr))
+		if strings.HasPrefix(trimmed, "AS") {
+			res.ASN = trimmed
+		} else {
+			res.ASN = "AS" + trimmed
+		}
+	} else if asRaw != "" {
+		if fields := strings.Fields(asRaw); len(fields) > 0 && strings.HasPrefix(strings.ToUpper(fields[0]), "AS") {
+			res.ASN = strings.ToUpper(fields[0])
 		}
 	}
 	if org, ok := data["asn_organization"].(string); ok && strings.TrimSpace(org) != "" {
@@ -593,6 +803,13 @@ func parseExitGeoPayload(body []byte, res *protocol.ProbeResult) bool {
 			}
 		} else {
 			res.Org = trimmedOrg
+		}
+	} else if isp, ok := data["isp"].(string); ok && strings.TrimSpace(isp) != "" {
+		res.Org = strings.TrimSpace(isp)
+	} else if asRaw != "" {
+		fields := strings.Fields(asRaw)
+		if len(fields) > 1 && strings.HasPrefix(strings.ToUpper(fields[0]), "AS") {
+			res.Org = strings.TrimSpace(strings.TrimPrefix(asRaw, fields[0]))
 		}
 	}
 	return res.ExitIP != ""

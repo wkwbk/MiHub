@@ -21,6 +21,9 @@ func TestParseMultiProtocolURIsAndGenerateCoreConfigs(t *testing.T) {
 		"tuic://22222222-2222-2222-2222-222222222222:tuicpass@hk.example.com:443?sni=hk.example.com&congestion_control=bbr#HK-TUIC",
 		"anytls://anypass@de.example.com:443?sni=de.example.com#DE-AnyTLS",
 		"ss://MjAyMi1ibGFrZTMtYWVzLTEyOC1nY206cGFzc3dvcmQ@uk.example.com:8388#UK-SS",
+		"socks5://user:pass@104.164.49.38:7693#Webshare-9",
+		"http://u1:p1@1.2.3.4:8080#HTTP-Proxy",
+		"https://u2:p2@proxy.example.com:8443?sni=proxy.example.com#HTTPS-Proxy",
 	}
 
 	items := make([]coreProbeItem, 0, len(uris))
@@ -30,6 +33,11 @@ func TestParseMultiProtocolURIsAndGenerateCoreConfigs(t *testing.T) {
 			t.Fatalf("ParseProxyURI failed for %s: %v", raw, err)
 		}
 		items = append(items, coreProbeItem{Index: i, Parsed: p, LocalPort: 30000 + i})
+	}
+
+	// Plain web URLs must NOT be treated as HTTP proxy nodes
+	if _, err := ParseProxyURI("https://example.com/path"); err == nil {
+		t.Fatalf("expected plain HTTPS web URL not to parse as proxy URI")
 	}
 
 	sbBytes, err := BuildSingBoxProbeConfig(items)
@@ -42,6 +50,17 @@ func TestParseMultiProtocolURIsAndGenerateCoreConfigs(t *testing.T) {
 	}
 	if len(sbCfg["inbounds"].([]any)) != len(uris) {
 		t.Fatalf("expected %d sing-box inbounds, got %d", len(uris), len(sbCfg["inbounds"].([]any)))
+	}
+
+	// Verify Xray config also supports socks5 + http/https proxy items
+	var xrItems []coreProbeItem
+	for _, it := range items {
+		if it.Parsed.Scheme != "tuic" && it.Parsed.Scheme != "anytls" {
+			xrItems = append(xrItems, it)
+		}
+	}
+	if _, err := BuildXrayProbeConfig(xrItems); err != nil {
+		t.Fatalf("BuildXrayProbeConfig failed: %v", err)
 	}
 }
 
@@ -190,6 +209,20 @@ func TestParseExitGeoPayloadNormalization(t *testing.T) {
 	if ipInfoRes.ExitIP != "18.162.97.202" || ipInfoRes.Country != "HK" || ipInfoRes.ASN != "AS16509" || ipInfoRes.Org != "Amazon.com, Inc." {
 		t.Fatalf("unexpected ipinfo parsed result: %+v", ipInfoRes)
 	}
+
+	var ipApiRes protocol.ProbeResult
+	ipApiBody := []byte(`{"status":"success","query":"35.212.143.49","countryCode":"US","as":"AS43515 Google LLC","org":"Google Cloud (us-west1)","isp":"Google Cloud"}`)
+	if !parseExitGeoPayload(ipApiBody, &ipApiRes) {
+		t.Fatalf("expected ip-api payload to parse successfully")
+	}
+	if ipApiRes.ExitIP != "35.212.143.49" || ipApiRes.Country != "US" || ipApiRes.ASN != "AS43515" || ipApiRes.Org != "Google Cloud (us-west1)" {
+		t.Fatalf("unexpected ip-api parsed result: %+v", ipApiRes)
+	}
+
+	var failRes protocol.ProbeResult
+	if parseExitGeoPayload([]byte(`{"status":"fail","message":"reserved range"}`), &failRes) {
+		t.Fatalf("expected status=fail payload to return false")
+	}
 }
 
 func TestRunWithOptionsDoesNotTcpFallbackUDPProtocols(t *testing.T) {
@@ -260,5 +293,27 @@ func TestRunWithOptionsDoesNotTcpFallbackUDPProtocols(t *testing.T) {
 	})
 	if len(xrayOnlyResults) != 1 || xrayOnlyResults[0].OK || xrayOnlyResults[0].ProbeMode != "unsupported" {
 		t.Fatalf("expected unsupported for tuic with xray-only, got %+v", xrayOnlyResults)
+	}
+
+	// 3. When sing-box IS present and supports TUIC, a runtime launch failure must report ProbeMode=core (NOT unsupported / 缺内核)
+	fakeSingbox := filepath.Join(dataDir, "sing-box")
+	if err := os.WriteFile(fakeSingbox, []byte("not-a-valid-binary"), 0o755); err != nil {
+		t.Fatalf("write fake sing-box: %v", err)
+	}
+	runtimeFailResults := RunWithOptions(context.Background(), []protocol.ProbeTarget{
+		{ID: "tu3", Name: "TUIC-RuntimeFail", URL: "tuic://11111111-1111-1111-1111-111111111111:pw@" + addr + "?sni=example.com#TUIC"},
+	}, Options{
+		CoreBin:             fakeSingbox,
+		XrayBin:             filepath.Join(dataDir, "missing-xray"),
+		DataDir:             dataDir,
+		Mode:                "latency",
+		Timeout:             2 * time.Second,
+		AllowPrivateForTest: true,
+	})
+	if len(runtimeFailResults) != 1 || runtimeFailResults[0].OK {
+		t.Fatalf("expected failed probe result, got %+v", runtimeFailResults)
+	}
+	if runtimeFailResults[0].ProbeMode != "core" || runtimeFailResults[0].CoreEngine != EngineSingBox {
+		t.Fatalf("expected ProbeMode=core & CoreEngine=sing-box on runtime failure (never unsupported), got %+v", runtimeFailResults[0])
 	}
 }

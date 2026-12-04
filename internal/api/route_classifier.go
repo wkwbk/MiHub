@@ -110,32 +110,30 @@ func classifyNodeNetwork(info map[string]any) map[string]any {
 		relayReason = "cn_entry"
 	case exitIP != "":
 		switch {
-		case entryCC != "" && exitCC != "" && entryCC != exitCC:
-			networkType = "relay"
-			isRelay = true
-			relayReason = "country_mismatch"
-		case entryASN != "" && exitASN != "" && entryASN != exitASN:
-			networkType = "relay"
-			isRelay = true
-			relayReason = "asn_mismatch"
 		case entryIP != "" && exitIP == entryIP:
 			networkType = "direct"
 			isRelay = false
 			relayReason = "verified_direct"
+		case entryCC != "" && exitCC != "" && entryCC != exitCC:
+			networkType = "relay"
+			isRelay = true
+			relayReason = "country_mismatch"
+		case entryIP != "" && isSameIPFamily(entryIP, exitIP) && isSameSubnet(entryIP, exitIP):
+			networkType = "direct"
+			isRelay = false
+			relayReason = "verified_direct"
+		case entryASN != "" && exitASN != "" && entryASN != exitASN:
+			networkType = "relay"
+			isRelay = true
+			relayReason = "asn_mismatch"
 		case entryASN != "" && exitASN != "" && entryASN == exitASN:
 			networkType = "direct"
 			isRelay = false
 			relayReason = "verified_direct"
 		case entryIP != "" && isSameIPFamily(entryIP, exitIP):
-			if !isSameSubnet(entryIP, exitIP) {
-				networkType = "relay"
-				isRelay = true
-				relayReason = "subnet_mismatch"
-			} else {
-				networkType = "direct"
-				isRelay = false
-				relayReason = "verified_direct"
-			}
+			networkType = "relay"
+			isRelay = true
+			relayReason = "subnet_mismatch"
 		default:
 			if entryIP != "" {
 				networkType = "direct"

@@ -222,7 +222,7 @@ type ParsedProxy struct {
 	Congestion  string
 }
 
-// ParseProxyURI parses vless, vmess, trojan, ss, socks5, hysteria2/hy2, tuic, and anytls URIs.
+// ParseProxyURI parses vless, vmess, trojan, ss, socks5, http/https proxy, hysteria2/hy2, tuic, and anytls URIs.
 func ParseProxyURI(raw string) (*ParsedProxy, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" || !strings.Contains(trimmed, "://") {
@@ -322,6 +322,50 @@ func ParseProxyURI(raw string) (*ParsedProxy, error) {
 
 	case "ss":
 		return parseSSURI(u, remark)
+
+	case "http", "https":
+		host := u.Hostname()
+		if host == "" || (u.Path != "" && u.Path != "/") {
+			return nil, fmt.Errorf("not an http proxy URI")
+		}
+		var port int
+		if pStr := u.Port(); pStr != "" {
+			p, err := strconv.Atoi(pStr)
+			if err != nil || p <= 0 || p > 65535 {
+				return nil, fmt.Errorf("invalid http proxy port")
+			}
+			port = p
+		} else if u.User != nil {
+			if scheme == "https" {
+				port = 443
+			} else {
+				port = 80
+			}
+		} else {
+			return nil, fmt.Errorf("not an http proxy URI")
+		}
+		q := u.Query()
+		sec := "none"
+		if scheme == "https" {
+			sec = "tls"
+		}
+		p := &ParsedProxy{
+			Scheme:   "http",
+			Name:     remark,
+			Server:   host,
+			Port:     port,
+			Network:  "tcp",
+			Security: sec,
+			SNI:      firstNonEmpty(q.Get("sni"), q.Get("peer")),
+			Insecure: q.Get("insecure") == "1" || strings.EqualFold(q.Get("allowInsecure"), "true") || q.Get("allowInsecure") == "1",
+		}
+		if u.User != nil {
+			p.Username = u.User.Username()
+			if pass, hasPass := u.User.Password(); hasPass {
+				p.Password = pass
+			}
+		}
+		return p, nil
 
 	default:
 		return nil, fmt.Errorf("unsupported proxy scheme %q", scheme)
@@ -524,6 +568,35 @@ func buildSingBoxOutbound(tag string, p *ParsedProxy) (map[string]any, error) {
 		ob["type"] = "shadowsocks"
 		ob["method"] = p.Method
 		ob["password"] = p.Password
+		return ob, nil
+	case "socks5":
+		ob["type"] = "socks"
+		ob["version"] = "5"
+		if p.Username != "" {
+			ob["username"] = p.Username
+		}
+		if p.Password != "" {
+			ob["password"] = p.Password
+		}
+		return ob, nil
+	case "http":
+		ob["type"] = "http"
+		if p.Username != "" {
+			ob["username"] = p.Username
+		}
+		if p.Password != "" {
+			ob["password"] = p.Password
+		}
+		if p.Security == "tls" {
+			tlsObj := map[string]any{
+				"enabled":  true,
+				"insecure": p.Insecure,
+			}
+			if p.SNI != "" {
+				tlsObj["server_name"] = p.SNI
+			}
+			ob["tls"] = tlsObj
+		}
 		return ob, nil
 	case "hysteria2":
 		ob["type"] = "hysteria2"

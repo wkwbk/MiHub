@@ -354,6 +354,8 @@ export default {
     badgeDirect: 'Direct',
     badgeCdn: 'CDN',
     resolvedIp: 'Resolved IP',
+    dualStackShort: 'Dual',
+    dualStackLabel: 'Dual-Stack',
     entryLabel: 'Entry',
     exitLabel: 'Exit',
     entryIp: 'Entry IP',

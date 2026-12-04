@@ -111,6 +111,13 @@ func (rt *Router) handleData(w http.ResponseWriter, r *http.Request) {
 	}
 
 	enrichedResources := attachProtectiveCacheMeta(r.Context(), rt.cache, resources)
+	for i, item := range enrichedResources {
+		if netMap, ok := item["network"].(map[string]any); ok && mapStr(netMap, "exitIp") != "" {
+			cp := cloneMap(item)
+			cp["network"] = classifyNodeNetwork(netMap)
+			enrichedResources[i] = cp
+		}
+	}
 	configOut := rt.redactSettings(r.Context(), settingsMain, "data")
 
 	writeJSON(w, http.StatusOK, map[string]any{

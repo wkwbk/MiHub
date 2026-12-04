@@ -90,6 +90,46 @@ func TestClassifyNodeNetworkPriorityRules(t *testing.T) {
 		}
 	})
 
+	t.Run("same IP or same /24 subnet with mismatched GeoIP ASNs stays verified_direct", func(t *testing.T) {
+		sameIPDiffASN := classifyNodeNetwork(map[string]any{
+			"ip":              "35.212.143.49",
+			"countryCode":     "US",
+			"asn":             "AS43515",
+			"org":             "Google Cloud (us-west1)",
+			"exitIp":          "35.212.143.49",
+			"exitCountryCode": "US",
+			"exitAsn":         "AS19527",
+			"exitOrg":         "Google LLC",
+		})
+		if sameIPDiffASN["networkType"] != "direct" || sameIPDiffASN["isRelay"] != false || sameIPDiffASN["relayReason"] != "verified_direct" {
+			t.Fatalf("expected verified_direct for same IP with different GeoIP ASN, got %+v", sameIPDiffASN)
+		}
+
+		sameIPDiffCC := classifyNodeNetwork(map[string]any{
+			"ip":              "35.212.143.49",
+			"countryCode":     "US",
+			"asn":             "AS43515",
+			"exitIp":          "35.212.143.49",
+			"exitCountryCode": "SG",
+			"exitAsn":         "AS19527",
+		})
+		if sameIPDiffCC["networkType"] != "direct" || sameIPDiffCC["isRelay"] != false || sameIPDiffCC["relayReason"] != "verified_direct" {
+			t.Fatalf("expected verified_direct for same IP even with country mismatch, got %+v", sameIPDiffCC)
+		}
+
+		sameSubnetDiffASN := classifyNodeNetwork(map[string]any{
+			"ip":              "35.212.143.49",
+			"countryCode":     "US",
+			"asn":             "AS43515",
+			"exitIp":          "35.212.143.50",
+			"exitCountryCode": "US",
+			"exitAsn":         "AS19527",
+		})
+		if sameSubnetDiffASN["networkType"] != "direct" || sameSubnetDiffASN["isRelay"] != false || sameSubnetDiffASN["relayReason"] != "verified_direct" {
+			t.Fatalf("expected verified_direct for same /24 subnet with different GeoIP ASN, got %+v", sameSubnetDiffASN)
+		}
+	})
+
 	t.Run("same-ASN dual-stack or floating IP verified direct", func(t *testing.T) {
 		dual := classifyNodeNetwork(map[string]any{
 			"ip":              "1.2.3.4",

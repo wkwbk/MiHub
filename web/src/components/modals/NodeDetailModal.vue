@@ -17,7 +17,15 @@ import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { downloadDataUrlFile } from '@/utils/import-file.js';
 import { renderQrCodeToCanvas, sanitizeQrFilename } from '@/utils/qrcode.js';
 import { formatInspectCountryDisplay } from '@/composables/manual-nodes/country-display.js';
-import { normalizeCountryCode, type NodeInspectInfo } from '@/composables/manual-nodes/filters.js';
+import { normalizeCountryCode, normalizeIp, type NodeInspectInfo } from '@/composables/manual-nodes/filters.js';
+
+function getIpFamily(ip: string): 4 | 6 | 0 {
+  const clean = normalizeIp(ip);
+  if (!clean) return 0;
+  if (clean.includes(':')) return 6;
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(clean)) return 4;
+  return 0;
+}
 
 interface NetworkDisplayItem {
   key: string;
@@ -109,7 +117,19 @@ const networkItems = computed<NetworkDisplayItem[]>(() => {
   const exitCode = normalizeCountryCode(typeof info.exitCountryCode === 'string' ? info.exitCountryCode : '');
   const exitAsn = typeof info.exitAsn === 'string' ? info.exitAsn : '';
   const exitOrg = typeof info.exitOrg === 'string' ? info.exitOrg : '';
+  const entryIp = typeof info.ip === 'string' ? info.ip.trim() : '';
+  const exitIp = typeof info.exitIp === 'string' ? info.exitIp.trim() : '';
   const isRelay = Boolean(info.isRelay || info.networkType === 'relay');
+  const isSameIpDirect =
+    !isRelay && info.networkType !== 'cdn' && Boolean(entryIp && exitIp && normalizeIp(entryIp) === normalizeIp(exitIp));
+  const entryFamily = getIpFamily(entryIp);
+  const exitFamily = getIpFamily(exitIp);
+  const isDualStackDirect =
+    !isRelay &&
+    info.networkType === 'direct' &&
+    entryFamily !== 0 &&
+    exitFamily !== 0 &&
+    entryFamily !== exitFamily;
 
   if (isRelay) {
     let reason = '';
@@ -125,19 +145,28 @@ const networkItems = computed<NetworkDisplayItem[]>(() => {
     const routeText = reason ? `${t('manualNodes.badgeRelay')} (${reason})` : t('manualNodes.badgeRelay');
     items.push({ key: 'network.type', label: t('manualNodes.routeLabel'), display: routeText, copyable: false });
   } else if (info.networkType && info.networkType !== 'unknown') {
+    const directSuffixParts = [
+      info.relayReason === 'verified_direct' ? t('manualNodes.routeVerifiedDirect') : '',
+      isDualStackDirect ? t('manualNodes.dualStackLabel') : '',
+    ].filter(Boolean);
     const typeText =
       info.networkType === 'cdn'
         ? `${t('manualNodes.badgeCdn')}${cdnProvider && cdnProvider !== 'CDN' ? ` (${cdnProvider})` : ''}`
-        : info.relayReason === 'verified_direct'
-          ? `${t('manualNodes.badgeDirect')} (${t('manualNodes.routeVerifiedDirect')})`
+        : directSuffixParts.length > 0
+          ? `${t('manualNodes.badgeDirect')} (${directSuffixParts.join(' · ')})`
           : t('manualNodes.badgeDirect');
     items.push({ key: 'network.type', label: t('manualNodes.routeLabel'), display: typeText, copyable: false });
   }
 
-  const hasExit = Boolean(info.exitIp || exitCode);
+  const hasExit = !isSameIpDirect && Boolean(exitIp || exitCode);
   if (hasExit) {
     if (info.ip) {
-      items.push({ key: 'network.entryIp', label: t('manualNodes.entryIp'), display: info.ip, copyable: true });
+      items.push({
+        key: 'network.entryIp',
+        label: isDualStackDirect ? `IPv${entryFamily}` : t('manualNodes.entryIp'),
+        display: info.ip,
+        copyable: true,
+      });
     }
     if (entryCode) {
       const formatted = formatInspectCountryDisplay({
@@ -160,7 +189,12 @@ const networkItems = computed<NetworkDisplayItem[]>(() => {
     }
 
     if (info.exitIp) {
-      items.push({ key: 'network.exitIp', label: t('manualNodes.exitIp'), display: info.exitIp, copyable: true });
+      items.push({
+        key: 'network.exitIp',
+        label: isDualStackDirect ? `IPv${exitFamily}` : t('manualNodes.exitIp'),
+        display: info.exitIp,
+        copyable: true,
+      });
     }
     if (exitCode) {
       const formatted = formatInspectCountryDisplay({

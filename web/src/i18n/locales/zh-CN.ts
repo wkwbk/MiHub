@@ -352,6 +352,8 @@ export default {
     badgeDirect: '直连',
     badgeCdn: 'CDN',
     resolvedIp: '解析 IP',
+    dualStackShort: '双栈',
+    dualStackLabel: '双栈',
     entryLabel: '入口',
     exitLabel: '落地',
     entryIp: '入口 IP',
