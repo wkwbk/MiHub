@@ -21,7 +21,10 @@ import (
 	"github.com/wkwbk/MiHub/internal/webui"
 )
 
-const expiredProfileNodeURL = "trojan://00000000-0000-0000-0000-000000000000@127.0.0.1:443#%E6%82%A8%E7%9A%84%E8%AE%A2%E9%98%85%E5%B7%B2%E5%88%B0%E6%9C%9F"
+const (
+	virtualInfoNodeBase   = "trojan://00000000-0000-0000-0000-000000000000@127.0.0.1:443#"
+	expiredProfileNodeURL = virtualInfoNodeBase + "%E6%82%A8%E7%9A%84%E8%AE%A2%E9%98%85%E5%B7%B2%E5%88%B0%E6%9C%9F"
+)
 
 type subRouteMatch struct {
 	matched    bool
@@ -177,37 +180,45 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 		}
 	}
 
-	// Fetch cooldown guard
+	// Fetch cooldown guard (subFetchMinInterval / fetchMinInterval is in minutes)
 	forceRefresh := searchParams["refresh"] == "1" || searchParams["refresh"] == "true" || searchParams["nocache"] == "1"
-	minInterval := 0
-	if n, ok := repo.ToInt64(profile["fetchMinInterval"]); ok && n > 0 {
-		minInterval = int(n)
-	} else if n, ok := repo.ToInt64(settingsMain["subFetchMinInterval"]); ok && n > 0 {
-		minInterval = int(n)
-	}
-	limitMode := strings.ToLower(trimmedStr(profile, "fetchLimitMode"))
-	if limitMode == "" {
-		limitMode = strings.ToLower(trimmedStr(settingsMain, "subFetchLimitMode"))
-	}
-	if minInterval > 0 && !forceRefresh && rt.cache != nil {
+	minIntervalMinutes := resolveFetchMinIntervalMinutes(profile, settingsMain)
+	limitMode := resolveFetchLimitMode(profile, settingsMain)
+	cooldownHit := false
+	if minIntervalMinutes > 0 && rt.cache != nil {
 		scopeID := "global"
 		if profile != nil {
 			scopeID = trimmedStr(profile, "id")
 		}
 		ipHashBytes := sha256.Sum256([]byte(clientIPSimple(r)))
 		guardKey := fmt.Sprintf("sub_fetch_guard:%s:%s", scopeID, hex.EncodeToString(ipHashBytes[:8]))
-		if _, active, err := rt.cache.GetEntry(r.Context(), guardKey); err == nil && active && limitMode == "strict" {
-			w.Header().Set("Cache-Control", "no-store, no-cache")
-			w.Header().Set("Retry-After", strconv.Itoa(minInterval))
-			w.Header().Set("X-MiHub-Rate-Limit", "strict")
-			writeJSON(w, http.StatusTooManyRequests, map[string]any{
-				"error":      "Too Many Requests",
-				"retryAfter": minInterval,
-			})
-			return
+		cooldownDur := time.Duration(minIntervalMinutes) * time.Minute
+		if !forceRefresh {
+			if entry, active, err := rt.cache.GetEntry(r.Context(), guardKey); err == nil && active {
+				if limitMode == "strict" {
+					retryAfterSec := int(cooldownDur.Seconds())
+					if entry != nil && entry.ExpiresAt != nil {
+						if rem := (*entry.ExpiresAt - time.Now().UnixMilli() + 999) / 1000; rem > 0 {
+							retryAfterSec = int(rem)
+						}
+					}
+					w.Header().Set("Cache-Control", "no-store, no-cache")
+					w.Header().Set("Retry-After", strconv.Itoa(retryAfterSec))
+					w.Header().Set("X-MiHub-Rate-Limit", "strict")
+					writeJSON(w, http.StatusTooManyRequests, map[string]any{
+						"error":      "Too Many Requests",
+						"retryAfter": retryAfterSec,
+					})
+					return
+				}
+				// Gentle cache mode: stay inside the existing cooldown window without resetting it.
+				cooldownHit = true
+			}
 		}
-		expMs := time.Now().Add(time.Duration(minInterval) * time.Second).UnixMilli()
-		_ = rt.cache.PutJSON(r.Context(), guardKey, map[string]any{"ts": time.Now().UnixMilli()}, &expMs)
+		if !cooldownHit {
+			expMs := time.Now().Add(cooldownDur).UnixMilli()
+			_ = rt.cache.PutJSON(r.Context(), guardKey, map[string]any{"ts": time.Now().UnixMilli()}, &expMs)
+		}
 	}
 
 	start := time.Now()
@@ -260,7 +271,10 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 	w.Header().Set("Content-Disposition", buildContentDisposition(subName, targetFormat, match.filename))
 	w.Header().Set("X-MiHub-Mode", "builtin-"+targetFormat)
 	w.Header().Set("Cache-Control", "no-store, no-cache")
-	if pipeline.ServedCache {
+	if cooldownHit {
+		w.Header().Set("X-MiHub-Rate-Limit", "cache")
+	}
+	if pipeline.ServedCache || cooldownHit {
 		w.Header().Set("X-Cache-Status", "HIT")
 	} else {
 		w.Header().Set("X-Cache-Status", "MISS")
@@ -268,6 +282,11 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {
 		_, _ = w.Write([]byte(rendered.Content))
+	}
+
+	// Suppress duplicate DB writes, access logs, and Telegram/Webhook notifications during cooldown.
+	if cooldownHit {
+		return
 	}
 
 	// Best-effort download counter (never increments config_version).
@@ -283,26 +302,101 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 	}
 }
 
-func formatSubNotifyExpire(profile map[string]any, aggUserInfo map[string]int64, expired bool) (status string, expireTime string) {
-	var expTime time.Time
+func resolveFetchMinIntervalMinutes(profile, settingsMain map[string]any) int {
 	if profile != nil {
-		if raw, exists := profile["expiresAt"]; exists && raw != nil {
-			if n, ok := repo.ToInt64(raw); ok && n > 0 {
-				if n < 1e12 {
-					n *= 1000
-				}
-				expTime = time.UnixMilli(n)
-			} else if s, ok := raw.(string); ok && strings.TrimSpace(s) != "" {
-				s = strings.TrimSpace(s)
-				for _, layout := range []string{time.RFC3339, time.RFC3339Nano, "2006-01-02"} {
-					if t, err := time.Parse(layout, s); err == nil {
-						expTime = t
-						break
-					}
+		if raw, exists := profile["fetchMinInterval"]; exists && raw != nil {
+			if s, ok := raw.(string); !ok || strings.TrimSpace(s) != "" {
+				if n, ok := repo.ToInt64(raw); ok && n >= 0 {
+					return int(n)
 				}
 			}
 		}
 	}
+	if n, ok := repo.ToInt64(settingsMain["subFetchMinInterval"]); ok && n > 0 {
+		return int(n)
+	}
+	return 0
+}
+
+func resolveFetchLimitMode(profile, settingsMain map[string]any) string {
+	mode := strings.ToLower(trimmedStr(profile, "fetchLimitMode"))
+	if mode == "" {
+		mode = strings.ToLower(trimmedStr(settingsMain, "subFetchLimitMode"))
+	}
+	if mode == "strict" {
+		return "strict"
+	}
+	return "cache"
+}
+
+func parseProfileExpiresAt(profile map[string]any) (time.Time, bool) {
+	if profile == nil {
+		return time.Time{}, false
+	}
+	raw, exists := profile["expiresAt"]
+	if !exists || raw == nil {
+		return time.Time{}, false
+	}
+	if n, ok := repo.ToInt64(raw); ok && n > 0 {
+		if n < 1e12 {
+			n *= 1000
+		}
+		return time.UnixMilli(n), true
+	}
+	if s, ok := raw.(string); ok && strings.TrimSpace(s) != "" {
+		s = strings.TrimSpace(s)
+		for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02 15:04:05", "2006-01-02"} {
+			if t, err := time.Parse(layout, s); err == nil {
+				return t, true
+			}
+		}
+	}
+	return time.Time{}, false
+}
+
+func formatTrafficBytes(bytes int64) string {
+	if bytes <= 0 {
+		return "0 B"
+	}
+	const unit = 1024.0
+	v := float64(bytes)
+	units := []string{"B", "KB", "MB", "GB", "TB"}
+	idx := 0
+	for v >= unit && idx < len(units)-1 {
+		v /= unit
+		idx++
+	}
+	if idx == 0 {
+		return fmt.Sprintf("%d B", bytes)
+	}
+	return fmt.Sprintf("%.2f %s", v, units[idx])
+}
+
+func buildTrafficInfoNodes(info map[string]int64) []string {
+	if len(info) == 0 {
+		return nil
+	}
+	var out []string
+	if total := info["total"]; total > 0 {
+		used := info["upload"] + info["download"]
+		rem := total - used
+		if rem < 0 {
+			rem = 0
+		}
+		name := fmt.Sprintf("流量剩余 %s", formatTrafficBytes(rem))
+		out = append(out, virtualInfoNodeBase+url.PathEscape(name))
+	}
+	if exp := info["expire"]; exp > 0 {
+		cst := time.FixedZone("UTC+8", 8*3600)
+		dateStr := time.Unix(exp, 0).In(cst).Format("2006-01-02")
+		name := fmt.Sprintf("到期时间 %s", dateStr)
+		out = append(out, virtualInfoNodeBase+url.PathEscape(name))
+	}
+	return out
+}
+
+func formatSubNotifyExpire(profile map[string]any, aggUserInfo map[string]int64, expired bool) (status string, expireTime string) {
+	expTime, _ := parseProfileExpiresAt(profile)
 	if expTime.IsZero() && aggUserInfo != nil {
 		if sec := aggUserInfo["expire"]; sec > 0 {
 			expTime = time.Unix(sec, 0)
@@ -521,26 +615,8 @@ type builtSubscriptionPipeline struct {
 }
 
 func isProfileExpired(profile map[string]any) bool {
-	if profile == nil {
-		return false
-	}
-	raw, exists := profile["expiresAt"]
-	if !exists || raw == nil {
-		return false
-	}
-	if n, ok := repo.ToInt64(raw); ok && n > 0 {
-		if n < 1e12 {
-			n *= 1000
-		}
-		return n <= time.Now().UnixMilli()
-	}
-	if s, ok := raw.(string); ok && strings.TrimSpace(s) != "" {
-		s = strings.TrimSpace(s)
-		for _, layout := range []string{time.RFC3339, time.RFC3339Nano, "2006-01-02"} {
-			if t, err := time.Parse(layout, s); err == nil {
-				return !t.After(time.Now())
-			}
-		}
+	if expTime, ok := parseProfileExpiresAt(profile); ok {
+		return !expTime.After(time.Now())
 	}
 	return false
 }
@@ -685,7 +761,14 @@ func (rt *Router) collectAndBuildSubscription(
 	enableSubPrefix := prefixCfg.EnableSubscriptions
 	prependTagName := prefixCfg.PrependTagName
 
+	cacheTTL := subscription.ShortCacheTTL
+	if mins := resolveFetchMinIntervalMinutes(profile, settingsMain); mins > 0 {
+		if d := time.Duration(mins) * time.Minute; d > cacheTTL {
+			cacheTTL = d
+		}
+	}
 	fetchResults := subscription.FetchSubscriptionsConcurrent(ctx, rt.cache, rt.data, remoteSubs, subscription.FetchSubscriptionOptions{
+		CacheTTL:            cacheTTL,
 		InsecureSkipVerify:  toBoolFlag(settingsMain["skipCertVerify"]),
 		ForceRefresh:        forceRefresh,
 		PersistRuntime:      true,
@@ -821,9 +904,19 @@ func (rt *Router) collectAndBuildSubscription(
 		}
 	}
 
+	if expTime, ok := parseProfileExpiresAt(profile); ok {
+		aggInfo["expire"] = expTime.Unix()
+		hasAggInfo = true
+	}
+
 	var finalInfo map[string]int64
 	if hasAggInfo {
 		finalInfo = aggInfo
+	}
+	if toBoolFlag(settingsMain["enableTrafficNode"]) && len(finalInfo) > 0 {
+		if infoNodes := buildTrafficInfoNodes(finalInfo); len(infoNodes) > 0 {
+			combinedNodes = append(infoNodes, combinedNodes...)
+		}
 	}
 	return builtSubscriptionPipeline{
 		Nodes:              combinedNodes,
@@ -1074,13 +1167,23 @@ func (rt *Router) writePortalHTML(w http.ResponseWriter, r *http.Request, profil
 	}
 	expireText := ""
 	expireStatus := ""
-	if exp := pipeline.AggregatedUserInfo["expire"]; exp > 0 {
-		expireText = time.Unix(exp, 0).UTC().Add(8 * time.Hour).Format("2006-01-02")
-		if exp <= time.Now().Unix() {
-			expireStatus = "expired"
-		} else {
-			expireStatus = "active"
+	expTime, hasExp := parseProfileExpiresAt(profile)
+	if !hasExp && pipeline.AggregatedUserInfo != nil {
+		if exp := pipeline.AggregatedUserInfo["expire"]; exp > 0 {
+			expTime = time.Unix(exp, 0)
+			hasExp = true
 		}
+	}
+	if hasExp {
+		cst := time.FixedZone("UTC+8", 8*3600)
+		expireText = expTime.In(cst).Format("2006-01-02")
+		if pipeline.IsExpired || !expTime.After(time.Now()) {
+			expireStatus = "已到期"
+		} else if time.Until(expTime) <= 7*24*time.Hour {
+			expireStatus = "即将到期"
+		}
+	} else if pipeline.IsExpired {
+		expireStatus = "已到期"
 	}
 
 	payload := map[string]any{

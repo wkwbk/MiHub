@@ -59,6 +59,7 @@ type FetchSubscriptionOptions struct {
 	Timeout             time.Duration
 	MaxBodyBytes        int64
 	Concurrency         int
+	CacheTTL            time.Duration
 	InsecureSkipVerify  bool
 	ForceRefresh        bool
 	PersistRuntime      bool
@@ -460,8 +461,13 @@ func ResolveSubscriptionWithCache(
 		}
 	}
 
-	// Fast SWR cache hit when not forced to refresh and within ShortCacheTTL.
-	if !opts.ForceRefresh && cached != nil && time.Now().UnixMilli()-cached.CachedAtMs < ShortCacheTTL.Milliseconds() {
+	cacheTTL := opts.CacheTTL
+	if cacheTTL <= 0 {
+		cacheTTL = ShortCacheTTL
+	}
+
+	// Fast SWR cache hit when not forced to refresh and within cacheTTL.
+	if !opts.ForceRefresh && cached != nil && time.Now().UnixMilli()-cached.CachedAtMs < cacheTTL.Milliseconds() {
 		name, _ := sub["name"].(string)
 		rawURL, _ := sub["url"].(string)
 		return FetchSubscriptionResult{
@@ -481,8 +487,8 @@ func ResolveSubscriptionWithCache(
 	res := FetchSubscription(ctx, sub, opts)
 	if res.Success && !(enableNodeCache && cached != nil && isSuspiciousDrop(sub, res.RealNodeCount)) {
 		if cacheRepo != nil && id != "" {
-			ttl := ShortCacheTTL
-			if enableNodeCache {
+			ttl := cacheTTL
+			if enableNodeCache && ProtectiveCacheTTL > ttl {
 				ttl = ProtectiveCacheTTL
 			}
 			expMs := time.Now().Add(ttl).UnixMilli()
