@@ -35,7 +35,7 @@ describe('manual node relay UI rendering', () => {
     effectiveCountryCode: 'ID',
   };
 
-  it('renders exit country badge, entry-prefixed relay badge, entry→exit IP line, and deduplicated ping pill on ManualNodeCard', async () => {
+  it('renders exit country badge, plain relay badge, entry→exit IP line, and deduplicated ping pill on ManualNodeCard', async () => {
     const wrapper = mount(ManualNodeCard, {
       props: {
         node: relayNode,
@@ -63,7 +63,7 @@ describe('manual node relay UI rendering', () => {
     expect(wrapper.emitted('filter-country')?.[0]).toEqual(['ID']);
 
     const networkBadge = wrapper.get('[data-testid="manual-node-network-badge"]');
-    expect(networkBadge.text()).toBe('HK 中转');
+    expect(networkBadge.text()).toBe('中转');
     expect(networkBadge.attributes('title')).toContain('入口: HK 香港 (18.162.97.202 · AS16509 · Amazon.com, Inc.)');
     expect(networkBadge.attributes('title')).toContain(
       '落地: ID 印尼 (139.190.108.69 · AS17451 · PT Biznet Gio Nusantara)',

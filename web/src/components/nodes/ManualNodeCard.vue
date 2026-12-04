@@ -140,12 +140,7 @@ const networkBadge = computed(() => {
   const isRelay = Boolean(info.isRelay || info.networkType === 'relay');
 
   if (isRelay) {
-    const entryCode = String(info.countryCode || '').trim().toUpperCase();
-    const exitCode = String(info.exitCountryCode || '').trim().toUpperCase();
-    const text =
-      entryCode && (!exitCode || entryCode !== exitCode)
-        ? `${entryCode} ${t('manualNodes.badgeRelay')}`
-        : t('manualNodes.badgeRelay');
+    const text = t('manualNodes.badgeRelay');
     const title = [entrySummary.value, exitSummary.value].filter(Boolean).join(' → ') || text;
     return {
       filterType: 'relay',
