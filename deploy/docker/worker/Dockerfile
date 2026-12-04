@@ -12,6 +12,7 @@ RUN go mod download
 
 COPY cmd/worker ./cmd/worker
 COPY internal/agent ./internal/agent
+COPY internal/logging ./internal/logging
 
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
     go build -trimpath -ldflags="-s -w -X main.workerVersion=${VERSION}" \
