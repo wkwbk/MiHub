@@ -28,6 +28,9 @@ interface AccessLogItem {
   userAgent?: string;
   timestamp?: string | number;
   clientIp?: string;
+  ip?: string;
+  durationMs?: number;
+  nodeCount?: number;
   geoInfo?: {
     country?: string;
     city?: string;
@@ -329,7 +332,7 @@ watch(
                       class="font-mono text-xs px-1 py-px rounded-sm border border-line text-fg-subtle min-w-[24px] text-center"
                       >IP</span
                     >
-                    <span class="font-mono text-xs text-fg-muted">{{ log.clientIp }}</span>
+                    <span class="font-mono text-xs text-fg-muted">{{ log.clientIp || log.ip || '-' }}</span>
                   </div>
                 </div>
 
@@ -341,21 +344,27 @@ watch(
                     <div class="flex">
                       <span class="font-mono text-fg-subtle w-16 shrink-0">ISP:</span>
                       <span class="font-mono text-fg-muted truncate"
-                        >{{ log.geoInfo?.isp || '-' }} ({{ log.geoInfo?.asn ? 'AS' + log.geoInfo.asn : '-' }})</span
+                        >{{ log.geoInfo?.isp || '-' }} ({{
+                          log.geoInfo?.asn
+                            ? String(log.geoInfo.asn).toUpperCase().startsWith('AS')
+                              ? log.geoInfo.asn
+                              : 'AS' + log.geoInfo.asn
+                            : '-'
+                        }})</span
                       >
                     </div>
                     <div class="flex">
                       <span class="text-fg-subtle w-16 shrink-0">{{ t('logs.duration') }}:</span>
-                      <span class="font-mono text-fg-muted">{{ log.details?.duration || 0 }} ms</span>
+                      <span class="font-mono text-fg-muted">{{ log.details?.duration ?? log.durationMs ?? 0 }} ms</span>
                     </div>
                     <div class="flex col-span-1 sm:col-span-2">
                       <span class="text-fg-subtle w-16 shrink-0">{{ t('logs.nodes') }}:</span>
                       <span class="font-mono text-fg-muted truncate">
                         {{
                           t('logs.nodeSummary', {
-                            total: log.details?.totalNodes || 0,
-                            sources: log.details?.sourceCount || 0,
-                            success: log.details?.successCount || 0,
+                            total: log.details?.totalNodes ?? log.nodeCount ?? 0,
+                            sources: log.details?.sourceCount ?? 0,
+                            success: log.details?.successCount ?? log.nodeCount ?? 0,
                           })
                         }}
                       </span>

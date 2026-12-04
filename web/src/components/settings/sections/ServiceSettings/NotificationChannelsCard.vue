@@ -149,6 +149,11 @@ type PanelEventKey = Exclude<keyof PanelNotifyEventsConfig, 'enabled'>;
 
 const panelEventItems = computed<Array<{ key: PanelEventKey; titleKey: string; descKey: string }>>(() => [
   {
+    key: 'subscriptionAccess',
+    titleKey: 'settings.notifyPanelEventSubAccess',
+    descKey: 'settings.notifyPanelEventSubAccessDesc',
+  },
+  {
     key: 'subscriptionSync',
     titleKey: 'settings.notifyPanelEventSubSync',
     descKey: 'settings.notifyPanelEventSubSyncDesc',

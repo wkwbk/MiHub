@@ -88,6 +88,7 @@ type inspectNodeInput struct {
 type ipGeoInfo struct {
 	CountryCode string `json:"countryCode"`
 	Country     string `json:"country"`
+	City        string `json:"city,omitempty"`
 	ASN         string `json:"asn"`
 	Org         string `json:"org"`
 	ISP         string `json:"isp"`
@@ -309,7 +310,7 @@ func (s *probeService) lookupIPGeoBatch(ctx context.Context, ipsSet map[string]s
 		}
 		chunk := missingIPs[i:end]
 		batchReqBytes, _ := json.Marshal(chunk)
-		ipAPIEndpoint := "http://ip-api.com/batch?fields=status,message,query,countryCode,country,as,org,isp"
+		ipAPIEndpoint := "http://ip-api.com/batch?fields=status,message,query,countryCode,country,city,as,org,isp"
 		if s.ipAPIEndpoint != "" {
 			ipAPIEndpoint = s.ipAPIEndpoint
 		}
@@ -331,6 +332,7 @@ func (s *probeService) lookupIPGeoBatch(ctx context.Context, ipsSet map[string]s
 			Query       string `json:"query"`
 			CountryCode string `json:"countryCode"`
 			Country     string `json:"country"`
+			City        string `json:"city"`
 			As          string `json:"as"`
 			Org         string `json:"org"`
 			ISP         string `json:"isp"`
@@ -352,6 +354,7 @@ func (s *probeService) lookupIPGeoBatch(ctx context.Context, ipsSet map[string]s
 				g := ipGeoInfo{
 					CountryCode: row.CountryCode,
 					Country:     row.Country,
+					City:        row.City,
 					ASN:         strings.ToUpper(asn),
 					Org:         org,
 					ISP:         row.ISP,

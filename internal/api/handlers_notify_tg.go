@@ -70,11 +70,12 @@ type WebhookChannelConfig struct {
 
 // PanelNotifyEvents controls which panel lifecycle events trigger outbound notifications.
 type PanelNotifyEvents struct {
-	Enabled          bool `json:"enabled"`
-	SubscriptionSync bool `json:"subscriptionSync"`
-	TokenRotate      bool `json:"tokenRotate"`
-	Guestbook        bool `json:"guestbook"`
-	SettingsUpdate   bool `json:"settingsUpdate"`
+	Enabled            bool `json:"enabled"`
+	SubscriptionAccess bool `json:"subscriptionAccess"`
+	SubscriptionSync   bool `json:"subscriptionSync"`
+	TokenRotate        bool `json:"tokenRotate"`
+	Guestbook          bool `json:"guestbook"`
+	SettingsUpdate     bool `json:"settingsUpdate"`
 }
 
 // AgentAlertSettings configures Master Agent alert routing and subscribed event flags.
@@ -102,11 +103,12 @@ func DefaultNotificationSettings() NotificationSettings {
 			Enabled: false,
 		},
 		PanelEvents: PanelNotifyEvents{
-			Enabled:          true,
-			SubscriptionSync: true,
-			TokenRotate:      true,
-			Guestbook:        true,
-			SettingsUpdate:   false,
+			Enabled:            true,
+			SubscriptionAccess: true,
+			SubscriptionSync:   true,
+			TokenRotate:        true,
+			Guestbook:          true,
+			SettingsUpdate:     false,
 		},
 		AgentAlerts: AgentAlertSettings{
 			Enabled:                false,
@@ -143,11 +145,12 @@ func (cfg NotificationSettings) toMap(redacted bool) map[string]any {
 		"telegram": tgMap,
 		"webhook":  whMap,
 		"panelEvents": map[string]any{
-			"enabled":          cfg.PanelEvents.Enabled,
-			"subscriptionSync": cfg.PanelEvents.SubscriptionSync,
-			"tokenRotate":      cfg.PanelEvents.TokenRotate,
-			"guestbook":        cfg.PanelEvents.Guestbook,
-			"settingsUpdate":   cfg.PanelEvents.SettingsUpdate,
+			"enabled":            cfg.PanelEvents.Enabled,
+			"subscriptionAccess": cfg.PanelEvents.SubscriptionAccess,
+			"subscriptionSync":   cfg.PanelEvents.SubscriptionSync,
+			"tokenRotate":        cfg.PanelEvents.TokenRotate,
+			"guestbook":          cfg.PanelEvents.Guestbook,
+			"settingsUpdate":     cfg.PanelEvents.SettingsUpdate,
 		},
 		"agentAlerts": map[string]any{
 			"enabled":                cfg.AgentAlerts.Enabled,
@@ -209,6 +212,7 @@ func resolveNotificationSettings(settingsMain map[string]any) NotificationSettin
 	}
 	if rawPE, ok := rawNotif["panelEvents"].(map[string]any); ok && rawPE != nil {
 		cfg.PanelEvents.Enabled = parseBoolOrDefault(rawPE, "enabled", cfg.PanelEvents.Enabled)
+		cfg.PanelEvents.SubscriptionAccess = parseBoolOrDefault(rawPE, "subscriptionAccess", cfg.PanelEvents.SubscriptionAccess)
 		cfg.PanelEvents.SubscriptionSync = parseBoolOrDefault(rawPE, "subscriptionSync", cfg.PanelEvents.SubscriptionSync)
 		cfg.PanelEvents.TokenRotate = parseBoolOrDefault(rawPE, "tokenRotate", cfg.PanelEvents.TokenRotate)
 		cfg.PanelEvents.Guestbook = parseBoolOrDefault(rawPE, "guestbook", cfg.PanelEvents.Guestbook)
@@ -235,6 +239,10 @@ func (rt *Router) DispatchPanelNotification(ctx context.Context, settingsMain ma
 		return false
 	}
 	switch eventType {
+	case "subscription_access":
+		if !cfg.PanelEvents.SubscriptionAccess {
+			return false
+		}
 	case "subscription_sync":
 		if !cfg.PanelEvents.SubscriptionSync {
 			return false

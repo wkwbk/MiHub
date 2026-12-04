@@ -1651,6 +1651,8 @@ export default {
     notifyAgentTabLabel: 'Agent 运维告警',
     notifyPanelEnableLabel: '启用面板通知',
     notifyPanelEnableHint: '控制订阅同步、Token 轮换、留言板等主面板事件是否通过上方启用的渠道发送。',
+    notifyPanelEventSubAccess: '订阅被拉取通知',
+    notifyPanelEventSubAccessDesc: '客户端拉取或更新分享订阅时推送访问通知（含 IP、归属地、客户端与节点数）',
     notifyPanelEventSubSync: '定时订阅同步报告',
     notifyPanelEventSubSyncDesc: '定时任务完成订阅刷新后推送成功/失败汇总',
     notifyPanelEventTokenRotate: '订阅 Token 轮换',

@@ -38,6 +38,7 @@ export const DEFAULT_SHARED_SETTINGS = {
     },
     panelEvents: {
       enabled: true,
+      subscriptionAccess: true,
       subscriptionSync: true,
       tokenRotate: true,
       guestbook: true,
@@ -229,6 +230,10 @@ export function normalizeNotificationsConfig(raw?: Partial<NotificationsConfig> 
     },
     panelEvents: {
       enabled: rawPanel?.enabled !== undefined ? Boolean(rawPanel.enabled) : defaults.panelEvents.enabled,
+      subscriptionAccess:
+        rawPanel?.subscriptionAccess !== undefined
+          ? Boolean(rawPanel.subscriptionAccess)
+          : defaults.panelEvents.subscriptionAccess,
       subscriptionSync:
         rawPanel?.subscriptionSync !== undefined
           ? Boolean(rawPanel.subscriptionSync)

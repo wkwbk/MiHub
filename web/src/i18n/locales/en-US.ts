@@ -1686,6 +1686,8 @@ export default {
     notifyPanelEnableLabel: 'Enable panel notifications',
     notifyPanelEnableHint:
       'Controls whether subscription sync, token rotation, guestbook, and settings events are sent to enabled channels above.',
+    notifyPanelEventSubAccess: 'Subscription access alert',
+    notifyPanelEventSubAccessDesc: 'Notify with IP, geolocation, client UA, and node count when a shared subscription is fetched',
     notifyPanelEventSubSync: 'Scheduled subscription sync',
     notifyPanelEventSubSyncDesc: 'Send a refresh summary when scheduled subscription updates finish',
     notifyPanelEventTokenRotate: 'Subscription token rotation',

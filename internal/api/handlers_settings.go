@@ -577,6 +577,7 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		}
 		if rawPE, ok := rawNotif["panelEvents"].(map[string]any); ok && rawPE != nil {
 			nextNotif.PanelEvents.Enabled = parseBoolOrDefault(rawPE, "enabled", nextNotif.PanelEvents.Enabled)
+			nextNotif.PanelEvents.SubscriptionAccess = parseBoolOrDefault(rawPE, "subscriptionAccess", nextNotif.PanelEvents.SubscriptionAccess)
 			nextNotif.PanelEvents.SubscriptionSync = parseBoolOrDefault(rawPE, "subscriptionSync", nextNotif.PanelEvents.SubscriptionSync)
 			nextNotif.PanelEvents.TokenRotate = parseBoolOrDefault(rawPE, "tokenRotate", nextNotif.PanelEvents.TokenRotate)
 			nextNotif.PanelEvents.Guestbook = parseBoolOrDefault(rawPE, "guestbook", nextNotif.PanelEvents.Guestbook)

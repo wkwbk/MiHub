@@ -666,3 +666,172 @@ func TestBatch4CronEndpointsAuthAndExecution(t *testing.T) {
 		t.Fatalf("/cron/rotate-token?force=1 failed: %d %s", resp.StatusCode, string(body))
 	}
 }
+
+func TestBatch4SubscriptionAccessNotification(t *testing.T) {
+	inst := startBatch4App(t, "")
+	base := inst.BaseURL()
+	adminH := map[string]string{
+		"Authorization": "Bearer test-desktop-token",
+	}
+
+	var mu sync.Mutex
+	var tgTexts []string
+	var whEvents []string
+
+	tgSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		mu.Lock()
+		if txt, ok := body["text"].(string); ok {
+			tgTexts = append(tgTexts, txt)
+		}
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true,"result":{"message_id":42}}`))
+	}))
+	defer tgSrv.Close()
+
+	whSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		mu.Lock()
+		if ev, ok := body["event"].(string); ok {
+			whEvents = append(whEvents, ev)
+		}
+		mu.Unlock()
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer whSrv.Close()
+
+	inst.Router().ConfigureTelegramTestBaseURL(tgSrv.URL)
+
+	geoSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"status":"success","query":"106.61.241.138","countryCode":"CN","country":"China","city":"Kunming","as":"AS4134 CHINANET-BACKBONE","org":"CHINANET YunNan","isp":"China Telecom"}]`))
+	}))
+	defer geoSrv.Close()
+	inst.Router().ConfigureNetworkTestHooks(true, true, nil, "", geoSrv.URL)
+
+	// Configure myToken + enableAccessLog + Telegram + Webhook with subscriptionAccess enabled.
+	resp, body := doReqWithHeaders(t, http.MethodPost, base+"/api/settings", adminH, map[string]any{
+		"myToken":         "subnotifytok",
+		"fileName":        "MySharedSub",
+		"enableAccessLog": true,
+		"notifications": map[string]any{
+			"telegram": map[string]any{
+				"enabled":  true,
+				"botToken": "123456:SUB-NOTIFY-TOKEN",
+				"chatId":   "882158482",
+			},
+			"webhook": map[string]any{
+				"enabled": true,
+				"url":     whSrv.URL,
+			},
+			"panelEvents": map[string]any{
+				"enabled":            true,
+				"subscriptionAccess": true,
+				"settingsUpdate":     false,
+			},
+		},
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("save settings failed: %d %s", resp.StatusCode, string(body))
+	}
+
+	// Simulate a proxy client pulling the shared subscription behind a local proxy with public IP.
+	req, _ := http.NewRequest(http.MethodGet, base+"/subnotifytok?target=clash", nil)
+	req.Header.Set("User-Agent", "ClashMeta/1.18.0")
+	req.Header.Set("X-Real-IP", "106.61.241.138")
+	subResp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("fetch subscription failed: %v", err)
+	}
+	subResp.Body.Close()
+	if subResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on subscription fetch, got %d", subResp.StatusCode)
+	}
+
+	// Wait briefly for async notification goroutine.
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		mu.Lock()
+		done := len(tgTexts) >= 1 && len(whEvents) >= 1
+		mu.Unlock()
+		if done {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+
+	mu.Lock()
+	if len(tgTexts) != 1 {
+		mu.Unlock()
+		t.Fatalf("expected 1 TG subscription access notification, got %d (%+v)", len(tgTexts), tgTexts)
+	}
+	msg := tgTexts[0]
+	if !strings.Contains(msg, "订阅被访问") || !strings.Contains(msg, "ClashMeta/1.18.0") || !strings.Contains(msg, "MySharedSub") || !strings.Contains(msg, "106.61.241.138") || !strings.Contains(msg, "Kunming") {
+		mu.Unlock()
+		t.Fatalf("unexpected TG notification body: %s", msg)
+	}
+	if len(whEvents) != 1 || whEvents[0] != "subscription_access" {
+		mu.Unlock()
+		t.Fatalf("expected 1 webhook subscription_access event, got %+v", whEvents)
+	}
+	tgTexts = nil
+	whEvents = nil
+	mu.Unlock()
+
+	// Verify /api/logs recorded clientIp, status, geoInfo, and details matching LogModal.vue.
+	resp, body = doReqWithHeaders(t, http.MethodGet, base+"/api/logs", adminH, nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /api/logs failed: %d %s", resp.StatusCode, string(body))
+	}
+	var logsOut struct {
+		Success bool             `json:"success"`
+		Data    []map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(body, &logsOut); err != nil || !logsOut.Success || len(logsOut.Data) == 0 {
+		t.Fatalf("unexpected /api/logs response: %s", string(body))
+	}
+	entry := logsOut.Data[0]
+	if entry["clientIp"] != "106.61.241.138" || entry["status"] != "success" {
+		t.Fatalf("unexpected access log clientIp/status: %+v", entry)
+	}
+	geoMap, _ := entry["geoInfo"].(map[string]any)
+	if geoMap["country"] != "CN" || geoMap["city"] != "Kunming" || geoMap["asn"] != "4134" {
+		t.Fatalf("unexpected access log geoInfo: %+v", geoMap)
+	}
+	detailsMap, _ := entry["details"].(map[string]any)
+	if detailsMap == nil || detailsMap["duration"] == nil || detailsMap["totalNodes"] == nil {
+		t.Fatalf("unexpected access log details: %+v", detailsMap)
+	}
+
+	// Disable subscriptionAccess -> fetching subscription should not notify.
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/settings", adminH, map[string]any{
+		"notifications": map[string]any{
+			"panelEvents": map[string]any{
+				"subscriptionAccess": false,
+			},
+		},
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("disable subscriptionAccess failed: %d %s", resp.StatusCode, string(body))
+	}
+
+	req2, _ := http.NewRequest(http.MethodGet, base+"/subnotifytok?target=clash", nil)
+	req2.Header.Set("User-Agent", "ClashMeta/1.18.0")
+	subResp2, err := http.DefaultClient.Do(req2)
+	if err != nil {
+		t.Fatalf("second fetch subscription failed: %v", err)
+	}
+	subResp2.Body.Close()
+
+	time.Sleep(150 * time.Millisecond)
+	mu.Lock()
+	if len(tgTexts) != 0 || len(whEvents) != 0 {
+		mu.Unlock()
+		t.Fatalf("expected no notification when subscriptionAccess=false, got tg=%d wh=%d", len(tgTexts), len(whEvents))
+	}
+	mu.Unlock()
+}

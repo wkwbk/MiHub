@@ -520,6 +520,7 @@ export interface NotificationWebhookConfig {
 
 export interface PanelNotifyEventsConfig {
   enabled: boolean;
+  subscriptionAccess: boolean;
   subscriptionSync: boolean;
   tokenRotate: boolean;
   guestbook: boolean;

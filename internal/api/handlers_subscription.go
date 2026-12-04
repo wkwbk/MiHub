@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io/fs"
 	"net/http"
 	"net/url"
@@ -269,25 +270,245 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 		_, _ = w.Write([]byte(rendered.Content))
 	}
 
-	// Best-effort download counter & access log (never increments config_version).
+	// Best-effort download counter (never increments config_version).
 	if profile != nil {
 		if id := trimmedStr(profile, "id"); id != "" {
 			_, _ = rt.data.IncrementProfileDownloadCount(context.Background(), id)
 		}
 	}
-	if toBoolFlag(settingsMain["enableAccessLog"]) && rt.accessLogs != nil {
-		_ = rt.accessLogs.Append(context.Background(), map[string]any{
-			"id":          randomUUID(),
-			"timestamp":   time.Now().UnixMilli(),
-			"profileId":   trimmedStr(profile, "id"),
-			"profileName": subName,
-			"target":      targetFormat,
-			"nodeCount":   len(pipeline.Nodes),
-			"durationMs":  time.Since(start).Milliseconds(),
-			"userAgent":   clampStr(ua, 200),
-			"ip":          clientIPSimple(r),
-		})
+	enableAccessLog := toBoolFlag(settingsMain["enableAccessLog"]) && rt.accessLogs != nil
+	shouldNotifyAccess := r.Method != http.MethodHead && searchParams["callback_token"] == ""
+	if enableAccessLog || shouldNotifyAccess {
+		rt.recordSubscriptionAccessAsync(r, settingsMain, profile, subName, targetFormat, ua, pipeline, time.Since(start).Milliseconds(), enableAccessLog, shouldNotifyAccess)
 	}
+}
+
+func formatSubNotifyExpire(profile map[string]any, aggUserInfo map[string]int64, expired bool) (status string, expireTime string) {
+	var expTime time.Time
+	if profile != nil {
+		if raw, exists := profile["expiresAt"]; exists && raw != nil {
+			if n, ok := repo.ToInt64(raw); ok && n > 0 {
+				if n < 1e12 {
+					n *= 1000
+				}
+				expTime = time.UnixMilli(n)
+			} else if s, ok := raw.(string); ok && strings.TrimSpace(s) != "" {
+				s = strings.TrimSpace(s)
+				for _, layout := range []string{time.RFC3339, time.RFC3339Nano, "2006-01-02"} {
+					if t, err := time.Parse(layout, s); err == nil {
+						expTime = t
+						break
+					}
+				}
+			}
+		}
+	}
+	if expTime.IsZero() && aggUserInfo != nil {
+		if sec := aggUserInfo["expire"]; sec > 0 {
+			expTime = time.Unix(sec, 0)
+		}
+	}
+	if expTime.IsZero() {
+		if expired {
+			return "已到期", "已到期"
+		}
+		return "正常", "永久有效"
+	}
+	cst := time.FixedZone("UTC+8", 8*3600)
+	expireTime = expTime.In(cst).Format("2006-01-02 15:04:05")
+	if expired || !expTime.After(time.Now()) {
+		return "已到期", expireTime
+	}
+	days := int(time.Until(expTime).Hours() / 24)
+	if days <= 0 {
+		return "即将到期 (<1天)", expireTime
+	}
+	return fmt.Sprintf("正常 (剩余 %d 天)", days), expireTime
+}
+
+func (rt *Router) recordSubscriptionAccessAsync(
+	r *http.Request,
+	settingsMain map[string]any,
+	profile map[string]any,
+	subName, targetFormat, ua string,
+	pipeline builtSubscriptionPipeline,
+	durationMs int64,
+	writeAccessLog bool,
+	allowNotify bool,
+) {
+	cfg := resolveNotificationSettings(settingsMain)
+	hasTG := cfg.Telegram.Enabled && cfg.Telegram.BotToken != "" && cfg.Telegram.ChatID != ""
+	hasWH := cfg.Webhook.Enabled && cfg.Webhook.URL != ""
+	shouldNotify := allowNotify && cfg.PanelEvents.Enabled && cfg.PanelEvents.SubscriptionAccess && (hasTG || hasWH)
+
+	if !writeAccessLog && !shouldNotify {
+		return
+	}
+
+	clientIP := strings.TrimSpace(clientIPSimple(r))
+	if clientIP == "" {
+		clientIP = "N/A"
+	}
+	cfCountry := strings.TrimSpace(r.Header.Get("CF-IPCountry"))
+	if strings.EqualFold(cfCountry, "XX") || strings.EqualFold(cfCountry, "T1") {
+		cfCountry = ""
+	}
+	domain := strings.TrimSpace(r.Host)
+	if domain == "" && r.URL != nil {
+		domain = strings.TrimSpace(r.URL.Host)
+	}
+	if domain == "" {
+		domain = "N/A"
+	}
+	clientUA := strings.TrimSpace(clampStr(ua, 200))
+	if clientUA == "" {
+		clientUA = "Unknown"
+	}
+	profileID := trimmedStr(profile, "id")
+	nodeCount := len(pipeline.Nodes)
+	if pipeline.IsExpired {
+		nodeCount = 0
+	}
+	sourceCount := len(pipeline.SourceResults)
+	failedSources := 0
+	for _, sr := range pipeline.SourceResults {
+		if !sr.Success {
+			failedSources++
+		}
+	}
+	if sourceCount == 0 && nodeCount > 0 {
+		sourceCount = 1
+	}
+	accessStatus := "success"
+	if pipeline.IsExpired || (len(pipeline.SourceResults) > 0 && failedSources == len(pipeline.SourceResults) && nodeCount == 0) {
+		accessStatus = "error"
+	} else if failedSources > 0 {
+		accessStatus = "partial"
+	}
+
+	expireStatus, expireTime := formatSubNotifyExpire(profile, pipeline.AggregatedUserInfo, pipeline.IsExpired)
+	settingsCopy := cloneMap(settingsMain)
+	tsMs := time.Now().UnixMilli()
+
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+
+		var geo ipGeoInfo
+		var hasGeo bool
+		if rt.probe != nil && clientIP != "N/A" {
+			geoCtx, geoCancel := context.WithTimeout(ctx, 3*time.Second)
+			geoMap := rt.probe.lookupIPGeoBatch(geoCtx, map[string]struct{}{clientIP: {}}, false)
+			geoCancel()
+			if g, ok := geoMap[clientIP]; ok && (g.Country != "" || g.CountryCode != "" || g.City != "" || g.ISP != "" || g.Org != "" || g.ASN != "") {
+				geo = g
+				hasGeo = true
+			}
+		}
+		if !hasGeo && cfCountry != "" {
+			geo.CountryCode = cfCountry
+			hasGeo = true
+		}
+
+		if writeAccessLog && rt.accessLogs != nil {
+			geoCountry := strings.TrimSpace(geo.CountryCode)
+			if geoCountry == "" {
+				geoCountry = strings.TrimSpace(geo.Country)
+			}
+			geoISP := strings.TrimSpace(geo.ISP)
+			if geoISP == "" {
+				geoISP = strings.TrimSpace(geo.Org)
+			}
+			geoASN := strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(geo.ASN)), "AS")
+
+			entry := map[string]any{
+				"id":          randomUUID(),
+				"timestamp":   tsMs,
+				"status":      accessStatus,
+				"profileId":   profileID,
+				"profileName": subName,
+				"target":      targetFormat,
+				"nodeCount":   nodeCount,
+				"durationMs":  durationMs,
+				"userAgent":   clientUA,
+				"clientIp":    clientIP,
+				"ip":          clientIP,
+				"details": map[string]any{
+					"duration":     durationMs,
+					"totalNodes":   nodeCount,
+					"sourceCount":  sourceCount,
+					"successCount": nodeCount,
+				},
+			}
+			if hasGeo {
+				entry["geoInfo"] = map[string]any{
+					"country": geoCountry,
+					"city":    strings.TrimSpace(geo.City),
+					"isp":     geoISP,
+					"asn":     geoASN,
+				}
+			}
+			_ = rt.accessLogs.Append(context.Background(), entry)
+		}
+
+		if !shouldNotify {
+			return
+		}
+
+		cst := time.FixedZone("UTC+8", 8*3600)
+		nowStr := time.Now().In(cst).Format("2006-01-02 15:04:05")
+
+		var htmlBuf strings.Builder
+		var plainBuf strings.Builder
+		htmlBuf.WriteString("🛰️ <b>订阅被访问</b>\n\n")
+		htmlBuf.WriteString("<b>IP 地址:</b> <code>" + html.EscapeString(clientIP) + "</code>")
+		plainBuf.WriteString("IP 地址: " + clientIP)
+
+		if hasGeo {
+			country := strings.TrimSpace(geo.Country)
+			if country == "" {
+				country = strings.TrimSpace(geo.CountryCode)
+			}
+			if country != "" {
+				htmlBuf.WriteString("\n<b>国家:</b> <code>" + html.EscapeString(country) + "</code>")
+				plainBuf.WriteString("\n国家: " + country)
+			}
+			if city := strings.TrimSpace(geo.City); city != "" {
+				htmlBuf.WriteString("\n<b>城市:</b> <code>" + html.EscapeString(city) + "</code>")
+				plainBuf.WriteString("\n城市: " + city)
+			}
+			isp := strings.TrimSpace(geo.ISP)
+			if isp == "" {
+				isp = strings.TrimSpace(geo.Org)
+			}
+			if isp != "" {
+				htmlBuf.WriteString("\n<b>ISP:</b> <code>" + html.EscapeString(isp) + "</code>")
+				plainBuf.WriteString("\nISP: " + isp)
+			}
+			if asn := strings.TrimSpace(geo.ASN); asn != "" {
+				htmlBuf.WriteString("\n<b>ASN:</b> <code>" + html.EscapeString(asn) + "</code>")
+				plainBuf.WriteString("\nASN: " + asn)
+			}
+		}
+
+		htmlBuf.WriteString(fmt.Sprintf(
+			"\n\n<b>域名:</b> <code>%s</code>\n<b>请求格式:</b> <code>%s</code>\n<b>客户端:</b> <code>%s</code>\n<b>订阅组:</b> <code>%s</code>\n<b>节点数:</b> <code>%d</code>\n<b>状态:</b> <code>%s</code>\n<b>到期时间:</b> <code>%s</code>\n\n<b>时间:</b> <code>%s (UTC+8)</code>",
+			html.EscapeString(domain),
+			html.EscapeString(targetFormat),
+			html.EscapeString(clientUA),
+			html.EscapeString(subName),
+			nodeCount,
+			html.EscapeString(expireStatus),
+			html.EscapeString(expireTime),
+			html.EscapeString(nowStr),
+		))
+		plainBuf.WriteString(fmt.Sprintf(
+			"\n域名: %s\n请求格式: %s\n客户端: %s\n订阅组: %s\n节点数: %d\n状态: %s\n到期时间: %s\n时间: %s (UTC+8)",
+			domain, targetFormat, clientUA, subName, nodeCount, expireStatus, expireTime, nowStr,
+		))
+
+		_ = rt.DispatchPanelNotification(ctx, settingsCopy, "subscription_access", "订阅被访问", htmlBuf.String(), plainBuf.String())
+	}()
 }
 
 type builtSubscriptionPipeline struct {
