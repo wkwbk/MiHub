@@ -178,7 +178,7 @@ func (rt *Router) fetchGithubReleaseMeta(ctx context.Context, repoSlug string) (
 	}
 	req.Header.Set("User-Agent", "MiHub-Proxy/1.0")
 	req.Header.Set("Accept", "application/vnd.github.v3+json")
-	if tok := strings.TrimSpace(os.Getenv("GITHUB_TOKEN")); tok != "" {
+	if tok := rt.resolveGitHubToken(ctx); tok != "" {
 		req.Header.Set("Authorization", "Bearer "+tok)
 	}
 	resp, err := netutil.SafeFetch(ctx, req, netutil.FetchOptions{

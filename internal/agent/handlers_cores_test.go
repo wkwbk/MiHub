@@ -31,34 +31,32 @@ func TestProbeCoresEndpoints(t *testing.T) {
 		t.Fatalf("write fake xray: %v", err)
 	}
 
-	// 1. GET /api/v1/probe/cores
+	// 1. Wire global GitHub config provider & GET /api/v1/probe/cores
+	srv.SetGitHubConfigProvider(func() (string, string) {
+		return "secret-tok", "https://gh-proxy.example.com/"
+	})
 	rec := httptest.NewRecorder()
 	srv.ServeInProcessPanel(rec, httptest.NewRequest(http.MethodGet, "/api/v1/probe/cores", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /api/v1/probe/cores failed: %d %s", rec.Code, rec.Body.String())
 	}
+	if bytes.Contains(rec.Body.Bytes(), []byte("secret-tok")) {
+		t.Fatalf("status response must not leak token")
+	}
 	var stResp map[string]any
 	if err := json.Unmarshal(rec.Body.Bytes(), &stResp); err != nil {
 		t.Fatalf("decode status: %v", err)
 	}
-	if stResp["success"] != true {
-		t.Fatalf("expected success=true, got %+v", stResp)
+	if stResp["success"] != true || stResp["hasGithubToken"] != true || stResp["githubProxy"] != "https://gh-proxy.example.com/" {
+		t.Fatalf("unexpected status payload: %+v", stResp)
 	}
 
-	// 2. PUT /api/v1/probe/cores/settings
+	// 2. Legacy PUT /api/v1/probe/cores/settings is removed (404)
 	settingsBody := bytes.NewBufferString(`{"githubProxy":"https://gh-proxy.example.com/","githubToken":"secret-tok"}`)
 	setRec := httptest.NewRecorder()
 	srv.ServeInProcessPanel(setRec, httptest.NewRequest(http.MethodPut, "/api/v1/probe/cores/settings", settingsBody))
-	if setRec.Code != http.StatusOK {
-		t.Fatalf("PUT settings failed: %d %s", setRec.Code, setRec.Body.String())
-	}
-	if bytes.Contains(setRec.Body.Bytes(), []byte("secret-tok")) {
-		t.Fatalf("settings response must not leak token")
-	}
-	var setPayload map[string]any
-	_ = json.Unmarshal(setRec.Body.Bytes(), &setPayload)
-	if setPayload["hasGithubToken"] != true || setPayload["githubProxy"] != "https://gh-proxy.example.com/" {
-		t.Fatalf("unexpected settings payload: %+v", setPayload)
+	if setRec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for removed legacy core settings endpoint, got %d %s", setRec.Code, setRec.Body.String())
 	}
 
 	// 3. POST /api/v1/probe/cores/activate

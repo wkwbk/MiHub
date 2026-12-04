@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"html"
 	"net/http"
+	"net/url"
+	"os"
 	"sort"
 	"strings"
 
@@ -32,6 +34,10 @@ func DefaultSettings() map[string]any {
 		},
 		"defaultLocale": "zh-CN",
 		"cronSecret":    "",
+		"github": map[string]any{
+			"token": "",
+			"proxy": "",
+		},
 		"notifications": telegram.DefaultNotificationsMap(),
 		"telegramPushConfig": map[string]any{
 			"enabled":        false,
@@ -241,6 +247,20 @@ func (rt *Router) redactSettings(ctx context.Context, settings map[string]any, s
 	cleaned["cronSecret"] = ""
 	cleaned["hasCronSecret"] = hasCronSecret
 	cleaned["hasEnvCronSecret"] = strings.TrimSpace(rt.cronSecret) != ""
+
+	defGH := DefaultSettings()["github"].(map[string]any)
+	rawGH, _ := cleaned["github"].(map[string]any)
+	ghOut := cloneMap(defGH)
+	for k, v := range rawGH {
+		ghOut[k] = v
+	}
+	hasGHToken := strings.TrimSpace(strVal(ghOut, "token")) != ""
+	ghOut["token"] = ""
+	ghOut["proxy"] = strings.TrimSpace(strVal(ghOut, "proxy"))
+	ghOut["hasToken"] = hasGHToken
+	ghOut["hasEnvToken"] = strings.TrimSpace(os.Getenv("GITHUB_TOKEN")) != ""
+	delete(ghOut, "clearToken")
+	cleaned["github"] = ghOut
 
 	if rawExtAPI, ok := cleaned["externalApi"].(map[string]any); ok && rawExtAPI != nil {
 		extOut := cloneMap(rawExtAPI)
@@ -752,6 +772,27 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		}
 		incoming["r2Backup"] = r2Clean
 	}
+	if rawGH, ok := incoming["github"].(map[string]any); ok && rawGH != nil {
+		oldGH, _ := oldSettings["github"].(map[string]any)
+		proxyVal := strings.TrimSpace(strVal(rawGH, "proxy"))
+		if proxyVal != "" {
+			u, err := url.Parse(proxyVal)
+			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+				writeFailMessage(w, http.StatusBadRequest, "GitHub 下载代理前缀必须是有效的 http:// 或 https:// 地址")
+				return
+			}
+		}
+		tok := strings.TrimSpace(strVal(rawGH, "token"))
+		if toBoolFlag(rawGH["clearToken"]) {
+			tok = ""
+		} else if tok == "" {
+			tok = strings.TrimSpace(strVal(oldGH, "token"))
+		}
+		incoming["github"] = map[string]any{
+			"token": tok,
+			"proxy": proxyVal,
+		}
+	}
 	if rawSL, ok := incoming["shortLink"].(map[string]any); ok && rawSL != nil {
 		slClean := cloneMap(DefaultSettings()["shortLink"].(map[string]any))
 		for k, v := range rawSL {
@@ -1016,6 +1057,28 @@ func (rt *Router) RotateSubscriptionToken(ctx context.Context, baseOrigin string
 			},
 		},
 	}, http.StatusOK
+}
+
+func (rt *Router) resolveSavedGitHubConfig(ctx context.Context) (token, proxy string) {
+	if rt == nil || rt.settings == nil {
+		return "", ""
+	}
+	settingsMap, _, err := rt.settings.GetMap(ctx, repo.SettingsKeyMain)
+	if err != nil || settingsMap == nil {
+		return "", ""
+	}
+	rawGH, _ := settingsMap["github"].(map[string]any)
+	if rawGH == nil {
+		return "", ""
+	}
+	return strings.TrimSpace(strVal(rawGH, "token")), strings.TrimSpace(strVal(rawGH, "proxy"))
+}
+
+func (rt *Router) resolveGitHubToken(ctx context.Context) string {
+	if tok, _ := rt.resolveSavedGitHubConfig(ctx); tok != "" {
+		return tok
+	}
+	return strings.TrimSpace(os.Getenv("GITHUB_TOKEN"))
 }
 
 func (rt *Router) notifySettingsUpdatedAsync(finalSettings map[string]any) {

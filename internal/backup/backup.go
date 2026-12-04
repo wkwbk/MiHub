@@ -28,6 +28,7 @@ var alwaysStripKeys = []string{
 	"adminPassword",
 	"password",
 	"cookieSecret",
+	"github",
 	"githubToken",
 	"sessionSecret",
 	"lastBackupAt",

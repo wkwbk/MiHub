@@ -56,10 +56,10 @@ func TestCoreManagerManagedPrecedenceAndLifecycle(t *testing.T) {
 		t.Fatalf("expected managed xray v25.3.6, got %+v", got)
 	}
 
-	// Settings never leak token plaintext in Status()
-	if err := mgr.UpdateSettings("https://gh-proxy.example.com/", "ghp_secret_123", true); err != nil {
-		t.Fatalf("UpdateSettings failed: %v", err)
-	}
+	// Global GitHub provider never leaks token plaintext in Status()
+	mgr.SetGitHubConfigProvider(func() (string, string) {
+		return "ghp_secret_123", "https://gh-proxy.example.com/"
+	})
 	st := mgr.Status()
 	if !st.HasGitHubToken || st.GitHubProxy != "https://gh-proxy.example.com/" {
 		t.Fatalf("unexpected core manager status: %+v", st)
@@ -80,42 +80,69 @@ func TestCoreManagerManagedPrecedenceAndLifecycle(t *testing.T) {
 
 func TestCoreManagerListRemoteReleasesWithTokenAndCache(t *testing.T) {
 	var authHeader string
+	var reqPath string
 	var hits int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits++
 		authHeader = r.Header.Get("Authorization")
+		reqPath = r.URL.Path
 		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/graphql" {
+			_, _ = w.Write([]byte(`{"data":{"repository":{"releases":{"nodes":[
+				{"tagName":"v26.9.30","name":"Xray-core v26.9.30","isPrerelease":true,"isDraft":false,"publishedAt":"2026-09-30T00:00:00Z"},
+				{"tagName":"v26.10.21","name":"Xray-core v26.10.21","isPrerelease":false,"isDraft":false,"publishedAt":"2026-10-21T00:00:00Z"}
+			]}}}}`))
+			return
+		}
 		_, _ = w.Write([]byte(`[
-			{"tag_name":"v1.15.0-alpha.1","name":"v1.15.0-alpha.1","prerelease":true,"draft":false,"published_at":"2026-12-01T00:00:00Z"},
-			{"tag_name":"v1.14.7","name":"v1.14.7","prerelease":false,"draft":false,"published_at":"2026-11-20T00:00:00Z"}
+			{"name":"v1.15.0-alpha.1"},
+			{"name":"v1.14.7"}
 		]`))
 	}))
 	defer srv.Close()
 
+	// 1. With token -> uses GraphQL and accurately filters Xray prereleases without '-' in tag name.
 	mgr := NewCoreManager(t.TempDir(), "", "")
 	mgr.apiBaseURL = srv.URL
-	if err := mgr.UpdateSettings("", "test-gh-token", true); err != nil {
-		t.Fatalf("UpdateSettings failed: %v", err)
-	}
+	mgr.SetGitHubConfigProvider(func() (string, string) {
+		return "test-gh-token", ""
+	})
 
-	// Without prerelease
-	stable, err := mgr.ListRemoteReleases(context.Background(), EngineSingBox, false, true)
+	stable, err := mgr.ListRemoteReleases(context.Background(), EngineXray, false, true)
 	if err != nil {
 		t.Fatalf("ListRemoteReleases stable failed: %v", err)
+	}
+	if reqPath != "/graphql" {
+		t.Fatalf("expected /graphql endpoint when token is configured, got %q", reqPath)
 	}
 	if authHeader != "Bearer test-gh-token" {
 		t.Fatalf("expected Authorization Bearer header, got %q", authHeader)
 	}
-	if len(stable) != 1 || stable[0].Tag != "v1.14.7" {
-		t.Fatalf("expected only v1.14.7 stable release, got %+v", stable)
+	if len(stable) != 1 || stable[0].Tag != "v26.10.21" || stable[0].Prerelease {
+		t.Fatalf("expected only v26.10.21 stable release, got %+v", stable)
 	}
 
 	// With prerelease should hit cache (hits stays 1)
-	all, err := mgr.ListRemoteReleases(context.Background(), EngineSingBox, true, false)
+	all, err := mgr.ListRemoteReleases(context.Background(), EngineXray, true, false)
 	if err != nil {
 		t.Fatalf("ListRemoteReleases prerelease failed: %v", err)
 	}
-	if hits != 1 || len(all) != 2 {
-		t.Fatalf("expected 1 HTTP hit (cached) and 2 releases, got hits=%d len=%d", hits, len(all))
+	if hits != 1 || len(all) != 2 || !all[0].Prerelease {
+		t.Fatalf("expected 1 HTTP hit (cached) and 2 releases with prerelease flag, got hits=%d all=%+v", hits, all)
+	}
+
+	// 2. Without token -> falls back to /tags endpoint.
+	t.Setenv("GITHUB_TOKEN", "")
+	mgrNoTok := NewCoreManager(t.TempDir(), "", "")
+	mgrNoTok.apiBaseURL = srv.URL
+	noTokStable, err := mgrNoTok.ListRemoteReleases(context.Background(), EngineSingBox, false, true)
+	if err != nil {
+		t.Fatalf("ListRemoteReleases without token failed: %v", err)
+	}
+	if reqPath != "/repos/SagerNet/sing-box/tags" {
+		t.Fatalf("expected /tags fallback without token, got %q", reqPath)
+	}
+	if len(noTokStable) != 1 || noTokStable[0].Tag != "v1.14.7" {
+		t.Fatalf("expected only v1.14.7 stable release from tags fallback, got %+v", noTokStable)
 	}
 }

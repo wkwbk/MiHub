@@ -67,7 +67,8 @@ type MasterServer struct {
 	probeCoreBin        string
 	probeXrayBin        string
 	dataDir             string
-	coreMgr             *probe.CoreManager
+	coreMgr              *probe.CoreManager
+	githubConfigProvider func() (token, proxy string)
 	cfBaseURL           string
 	repoSlug            string
 	ghCacheDir          string
@@ -192,6 +193,34 @@ func (s *MasterServer) WorkerToken() string {
 		return ""
 	}
 	return s.workerToken
+}
+
+// SetGitHubConfigProvider registers the global GitHub token and proxy resolver for MasterServer and CoreManager.
+func (s *MasterServer) SetGitHubConfigProvider(fn func() (token, proxy string)) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.githubConfigProvider = fn
+	mgr := s.coreMgr
+	s.mu.Unlock()
+	if mgr != nil {
+		mgr.SetGitHubConfigProvider(fn)
+	}
+}
+
+func (s *MasterServer) resolveGitHubToken() string {
+	if s != nil {
+		s.mu.RLock()
+		provider := s.githubConfigProvider
+		s.mu.RUnlock()
+		if provider != nil {
+			if tok, _ := provider(); strings.TrimSpace(tok) != "" {
+				return strings.TrimSpace(tok)
+			}
+		}
+	}
+	return strings.TrimSpace(os.Getenv("GITHUB_TOKEN"))
 }
 
 func isInternalRelayInbound(ib *protocol.InboundSpec) bool {

@@ -24,17 +24,16 @@ import (
 )
 
 const (
-	releaseCacheTTL   = 15 * time.Minute
-	maxCoreArchiveLen = 256 << 20
+	releaseCacheTTL    = 15 * time.Minute
+	maxCoreArchiveLen  = 256 << 20
+	maxDisplayReleases = 10
 )
 
 var safeVersionRe = regexp.MustCompile(`^[a-zA-Z0-9._+-]{1,64}$`)
 
-// CoreManagerConfig persists active core versions and GitHub download settings in <dataDir>/bin/cores.json.
+// CoreManagerConfig persists active core versions in <dataDir>/bin/cores.json.
 type CoreManagerConfig struct {
-	Active      map[string]string `json:"active,omitempty"`
-	GitHubProxy string            `json:"githubProxy,omitempty"`
-	GitHubToken string            `json:"githubToken,omitempty"`
+	Active map[string]string `json:"active,omitempty"`
 }
 
 // RemoteRelease describes a GitHub release entry for sing-box or xray.
@@ -75,9 +74,10 @@ type CoreManager struct {
 	explicitBins map[string]string
 	installLocks map[string]*sync.Mutex
 	releaseCache map[string]cachedReleaseList
-	apiBaseURL   string
-	githubWebURL string
-	httpClient   *http.Client
+	apiBaseURL           string
+	githubWebURL         string
+	httpClient           *http.Client
+	githubConfigProvider func() (token, proxy string)
 }
 
 // NewCoreManager creates a CoreManager rooted at dataDir.
@@ -167,11 +167,27 @@ func (m *CoreManager) saveConfigLocked(cfg CoreManagerConfig) error {
 	return os.Rename(tmp, p)
 }
 
-func (m *CoreManager) resolveGitHubTokenLocked(cfg CoreManagerConfig) string {
-	if tok := strings.TrimSpace(cfg.GitHubToken); tok != "" {
-		return tok
+// SetGitHubConfigProvider registers a callback that returns the global GitHub token and proxy prefix.
+func (m *CoreManager) SetGitHubConfigProvider(fn func() (token, proxy string)) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.githubConfigProvider = fn
+}
+
+func (m *CoreManager) resolveGitHubConfig() (savedToken, effectiveToken, proxy string) {
+	m.mu.RLock()
+	provider := m.githubConfigProvider
+	m.mu.RUnlock()
+	if provider != nil {
+		tok, p := provider()
+		savedToken = strings.TrimSpace(tok)
+		proxy = strings.TrimSpace(p)
 	}
-	return strings.TrimSpace(os.Getenv("GITHUB_TOKEN"))
+	effectiveToken = savedToken
+	if effectiveToken == "" {
+		effectiveToken = strings.TrimSpace(os.Getenv("GITHUB_TOKEN"))
+	}
+	return savedToken, effectiveToken, proxy
 }
 
 func isSafeVersionName(v string) bool {
@@ -269,10 +285,11 @@ func (m *CoreManager) Status() CoresStatusResponse {
 		}
 	}
 
+	savedToken, _, githubProxy := m.resolveGitHubConfig()
 	return CoresStatusResponse{
 		Engines:        engines,
-		GitHubProxy:    strings.TrimSpace(cfg.GitHubProxy),
-		HasGitHubToken: strings.TrimSpace(cfg.GitHubToken) != "",
+		GitHubProxy:    githubProxy,
+		HasGitHubToken: savedToken != "",
 		EnvGitHubToken: strings.TrimSpace(os.Getenv("GITHUB_TOKEN")) != "",
 	}
 }
@@ -307,26 +324,149 @@ func readBinaryVersion(binPath, engine string) string {
 	return first
 }
 
-// UpdateSettings updates GitHub proxy and/or GitHub token in cores.json.
-func (m *CoreManager) UpdateSettings(githubProxy, githubToken string, updateToken bool) error {
-	trimmedProxy := strings.TrimSpace(githubProxy)
-	if trimmedProxy != "" {
-		u, err := url.Parse(trimmedProxy)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return fmt.Errorf("invalid githubProxy URL")
-		}
-	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	cfg := m.loadConfigLocked()
-	cfg.GitHubProxy = trimmedProxy
-	if updateToken {
-		cfg.GitHubToken = strings.TrimSpace(githubToken)
-	}
-	return m.saveConfigLocked(cfg)
+func isPrereleaseTag(tag string) bool {
+	return strings.Contains(tag, "-")
 }
 
-// ListRemoteReleases queries GitHub Releases for an engine (with 15m cache and optional token).
+func (m *CoreManager) fetchReleasesGraphQL(ctx context.Context, repo, token string) ([]RemoteRelease, error) {
+	parts := strings.SplitN(repo, "/", 2)
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		return nil, fmt.Errorf("invalid repo %q", repo)
+	}
+	reqPayload, err := json.Marshal(map[string]any{
+		"query": `query($owner: String!, $name: String!, $first: Int!) {
+			repository(owner: $owner, name: $name) {
+				releases(first: $first, orderBy: {field: CREATED_AT, direction: DESC}) {
+					nodes {
+						tagName
+						name
+						isPrerelease
+						isDraft
+						publishedAt
+					}
+				}
+			}
+		}`,
+		"variables": map[string]any{
+			"owner": parts[0],
+			"name":  parts[1],
+			"first": 30,
+		},
+	})
+	if err != nil {
+		return nil, err
+	}
+	apiURL := strings.TrimRight(m.apiBaseURL, "/") + "/graphql"
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, apiURL, strings.NewReader(string(reqPayload)))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "MiHub-CoreMgr/1.0")
+	req.Header.Set("Authorization", "Bearer "+token)
+
+	resp, err := m.httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests {
+		return nil, fmt.Errorf("GitHub API rate limit reached (HTTP %d); configure GitHub Token or retry later", resp.StatusCode)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("GitHub GraphQL API returned HTTP %d", resp.StatusCode)
+	}
+	var gqlResp struct {
+		Data struct {
+			Repository struct {
+				Releases struct {
+					Nodes []struct {
+						TagName      string `json:"tagName"`
+						Name         string `json:"name"`
+						IsPrerelease bool   `json:"isPrerelease"`
+						IsDraft      bool   `json:"isDraft"`
+						PublishedAt  string `json:"publishedAt"`
+					} `json:"nodes"`
+				} `json:"releases"`
+			} `json:"repository"`
+		} `json:"data"`
+		Errors []struct {
+			Message string `json:"message"`
+		} `json:"errors"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&gqlResp); err != nil {
+		return nil, fmt.Errorf("decode GitHub GraphQL releases failed: %w", err)
+	}
+	if len(gqlResp.Errors) > 0 {
+		return nil, fmt.Errorf("GitHub GraphQL error: %s", gqlResp.Errors[0].Message)
+	}
+	nodes := gqlResp.Data.Repository.Releases.Nodes
+	releases := make([]RemoteRelease, 0, len(nodes))
+	for _, item := range nodes {
+		tag := strings.TrimSpace(item.TagName)
+		if item.IsDraft || !isSafeVersionName(tag) {
+			continue
+		}
+		name := strings.TrimSpace(item.Name)
+		if name == "" {
+			name = tag
+		}
+		releases = append(releases, RemoteRelease{
+			Tag:         tag,
+			Name:        name,
+			Prerelease:  item.IsPrerelease,
+			PublishedAt: strings.TrimSpace(item.PublishedAt),
+		})
+	}
+	return releases, nil
+}
+
+func (m *CoreManager) fetchReleasesFromTags(ctx context.Context, repo, token string) ([]RemoteRelease, error) {
+	apiURL := fmt.Sprintf("%s/repos/%s/tags?per_page=30", strings.TrimRight(m.apiBaseURL, "/"), repo)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "MiHub-CoreMgr/1.0")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+
+	resp, err := m.httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests {
+		return nil, fmt.Errorf("GitHub API rate limit reached (HTTP %d); configure GitHub Token or retry later", resp.StatusCode)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("GitHub API returned HTTP %d", resp.StatusCode)
+	}
+	var raw []struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&raw); err != nil {
+		return nil, fmt.Errorf("decode GitHub tags failed: %w", err)
+	}
+	releases := make([]RemoteRelease, 0, len(raw))
+	for _, item := range raw {
+		tag := strings.TrimSpace(item.Name)
+		if !isSafeVersionName(tag) {
+			continue
+		}
+		releases = append(releases, RemoteRelease{
+			Tag:        tag,
+			Name:       tag,
+			Prerelease: isPrereleaseTag(tag),
+		})
+	}
+	return releases, nil
+}
+
+// ListRemoteReleases queries GitHub Releases (GraphQL when token is set, /tags fallback otherwise) with 15m cache.
 func (m *CoreManager) ListRemoteReleases(ctx context.Context, engine string, includePrerelease, forceRefresh bool) ([]RemoteRelease, error) {
 	eng := normalizeEngineName(engine)
 	if eng == "" {
@@ -334,10 +474,10 @@ func (m *CoreManager) ListRemoteReleases(ctx context.Context, engine string, inc
 	}
 	repo := engineRepo(eng)
 
+	_, token, _ := m.resolveGitHubConfig()
+
 	m.mu.RLock()
 	cached, ok := m.releaseCache[eng]
-	cfg := m.loadConfigLocked()
-	token := m.resolveGitHubTokenLocked(cfg)
 	installedList := m.listInstalledVersionsLocked(eng)
 	m.mu.RUnlock()
 
@@ -345,18 +485,22 @@ func (m *CoreManager) ListRemoteReleases(ctx context.Context, engine string, inc
 	if !forceRefresh && ok && time.Since(cached.FetchedAt) < releaseCacheTTL {
 		allReleases = cached.Releases
 	} else {
-		apiURL := fmt.Sprintf("%s/repos/%s/releases?per_page=25", strings.TrimRight(m.apiBaseURL, "/"), repo)
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
-		if err != nil {
-			return nil, err
-		}
-		req.Header.Set("Accept", "application/vnd.github+json")
-		req.Header.Set("User-Agent", "MiHub-CoreMgr/1.0")
+		var (
+			fetched []RemoteRelease
+			err     error
+		)
 		if token != "" {
-			req.Header.Set("Authorization", "Bearer "+token)
+			fetched, err = m.fetchReleasesGraphQL(ctx, repo, token)
 		}
-
-		resp, err := m.httpClient.Do(req)
+		if token == "" || err != nil {
+			tagFetched, tagErr := m.fetchReleasesFromTags(ctx, repo, token)
+			if tagErr == nil {
+				fetched = tagFetched
+				err = nil
+			} else if err == nil {
+				err = tagErr
+			}
+		}
 		if err != nil {
 			if ok {
 				allReleases = cached.Releases
@@ -364,45 +508,13 @@ func (m *CoreManager) ListRemoteReleases(ctx context.Context, engine string, inc
 				return nil, fmt.Errorf("fetch %s releases failed: %w", eng, err)
 			}
 		} else {
-			defer resp.Body.Close()
-			if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests {
-				if ok {
-					allReleases = cached.Releases
-				} else {
-					return nil, fmt.Errorf("GitHub API rate limit reached (HTTP %d); configure GitHub Token or retry later", resp.StatusCode)
-				}
-			} else if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-				return nil, fmt.Errorf("GitHub API returned HTTP %d", resp.StatusCode)
-			} else {
-				var raw []struct {
-					TagName     string `json:"tag_name"`
-					Name        string `json:"name"`
-					Prerelease  bool   `json:"prerelease"`
-					Draft       bool   `json:"draft"`
-					PublishedAt string `json:"published_at"`
-				}
-				if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&raw); err != nil {
-					return nil, fmt.Errorf("decode GitHub releases failed: %w", err)
-				}
-				allReleases = make([]RemoteRelease, 0, len(raw))
-				for _, item := range raw {
-					if item.Draft || !isSafeVersionName(item.TagName) {
-						continue
-					}
-					allReleases = append(allReleases, RemoteRelease{
-						Tag:         strings.TrimSpace(item.TagName),
-						Name:        strings.TrimSpace(item.Name),
-						Prerelease:  item.Prerelease,
-						PublishedAt: strings.TrimSpace(item.PublishedAt),
-					})
-				}
-				m.mu.Lock()
-				m.releaseCache[eng] = cachedReleaseList{
-					FetchedAt: time.Now(),
-					Releases:  allReleases,
-				}
-				m.mu.Unlock()
+			allReleases = fetched
+			m.mu.Lock()
+			m.releaseCache[eng] = cachedReleaseList{
+				FetchedAt: time.Now(),
+				Releases:  allReleases,
 			}
+			m.mu.Unlock()
 		}
 	}
 
@@ -411,13 +523,16 @@ func (m *CoreManager) ListRemoteReleases(ctx context.Context, engine string, inc
 		installedSet[v] = true
 	}
 
-	filtered := make([]RemoteRelease, 0, len(allReleases))
+	filtered := make([]RemoteRelease, 0, maxDisplayReleases)
 	for _, rel := range allReleases {
 		if rel.Prerelease && !includePrerelease {
 			continue
 		}
 		rel.Installed = installedSet[rel.Tag]
 		filtered = append(filtered, rel)
+		if len(filtered) >= maxDisplayReleases {
+			break
+		}
 	}
 	return filtered, nil
 }
@@ -451,10 +566,7 @@ func (m *CoreManager) InstallVersion(ctx context.Context, engine, version string
 	lk.Lock()
 	defer lk.Unlock()
 
-	m.mu.RLock()
-	cfg := m.loadConfigLocked()
-	token := m.resolveGitHubTokenLocked(cfg)
-	m.mu.RUnlock()
+	_, token, githubProxy := m.resolveGitHubConfig()
 
 	assetName, isZip, err := coreReleaseAsset(eng, tag, targetGOOS, runtime.GOARCH)
 	if err != nil {
@@ -462,7 +574,7 @@ func (m *CoreManager) InstallVersion(ctx context.Context, engine, version string
 	}
 	repo := engineRepo(eng)
 	rawURL := fmt.Sprintf("%s/%s/releases/download/%s/%s", strings.TrimRight(m.githubWebURL, "/"), repo, url.PathEscape(tag), assetName)
-	dlURL := applyGHProxyPrefix(rawURL, cfg.GitHubProxy)
+	dlURL := applyGHProxyPrefix(rawURL, githubProxy)
 
 	tmpDir, err := os.MkdirTemp("", "mihub-core-dl-*")
 	if err != nil {
@@ -471,14 +583,14 @@ func (m *CoreManager) InstallVersion(ctx context.Context, engine, version string
 	defer os.RemoveAll(tmpDir)
 
 	archivePath := filepath.Join(tmpDir, assetName)
-	archiveSize, err := m.downloadFile(ctx, dlURL, archivePath, token, cfg.GitHubProxy == "")
+	archiveSize, err := m.downloadFile(ctx, dlURL, archivePath, token, githubProxy == "")
 	if err != nil {
 		return "", fmt.Errorf("download %s %s failed: %w", eng, tag, err)
 	}
 
 	if eng == EngineXray {
-		dgstURL := applyGHProxyPrefix(rawURL+".dgst", cfg.GitHubProxy)
-		if err := m.verifyXrayDigestIfAvailable(ctx, dgstURL, archivePath, token, cfg.GitHubProxy == ""); err != nil {
+		dgstURL := applyGHProxyPrefix(rawURL+".dgst", githubProxy)
+		if err := m.verifyXrayDigestIfAvailable(ctx, dgstURL, archivePath, token, githubProxy == ""); err != nil {
 			return "", err
 		}
 	}

@@ -161,6 +161,9 @@ func NewRouter(opts RouterOptions) *Router {
 
 	// 1. Worker-facing /api/v1/worker/* endpoints.
 	if opts.Master != nil {
+		opts.Master.SetGitHubConfigProvider(func() (string, string) {
+			return rt.resolveSavedGitHubConfig(context.Background())
+		})
 		opts.Master.RegisterWorkerRoutes(mux)
 	}
 

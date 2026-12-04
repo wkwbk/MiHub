@@ -133,6 +133,11 @@ func (s *MasterServer) handleWorkerGitHubProxy(w http.ResponseWriter, r *http.Re
 	if accept := r.Header.Get("Accept"); accept != "" {
 		upReq.Header.Set("Accept", accept)
 	}
+	if isMetadataAPI {
+		if tok := s.resolveGitHubToken(); tok != "" {
+			upReq.Header.Set("Authorization", "Bearer "+tok)
+		}
+	}
 	upResp, err := netutil.SafeFetch(r.Context(), upReq, netutil.FetchOptions{
 		Timeout: 90 * time.Second,
 		Validator: func(raw string) (*url.URL, error) {

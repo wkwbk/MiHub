@@ -75,6 +75,7 @@ var dataScopeOmittedKeys = []string{
 	"cronSecret",
 	"hasCronSecret",
 	"hasEnvCronSecret",
+	"github",
 	"customDnsOverride",
 	"advancedBaseConfig",
 	"regionOverrides",

@@ -82,12 +82,14 @@ const SETTINGS_FOCUS_TABS: Record<string, string> = {
   mytoken: 'basic',
   profiletoken: 'basic',
   cloudflare: 'service',
+  github: 'service',
 };
 
 const SETTINGS_FOCUS_ANCHORS: Record<string, string> = {
   mytoken: 'setting-mytoken',
   profiletoken: 'setting-profileToken',
   cloudflare: 'setting-agent-cloudflare',
+  github: 'setting-github',
 };
 
 function normalizeFocusKey(focus: unknown): string {

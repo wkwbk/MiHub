@@ -279,13 +279,6 @@ export function fetchProbeCores<T = unknown>(): Promise<T> {
   return request<T>(API_ENDPOINTS.AGENT_PROBE_CORES);
 }
 
-export function updateProbeCoreSettings<T = unknown>(payload: unknown): Promise<T> {
-  return request<T>(`${API_ENDPOINTS.AGENT_PROBE_CORES}/settings`, {
-    method: 'PUT',
-    body: JSON.stringify(payload),
-  });
-}
-
 export function fetchProbeCoreReleases<T = unknown>(
   engine: string,
   opts?: { prerelease?: boolean; refresh?: boolean },

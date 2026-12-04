@@ -6,6 +6,12 @@ export const DEFAULT_SETTINGS = {
   hasCronSecret: false,
   hasEnvCronSecret: false,
   clearCronSecret: false,
+  github: {
+    ...DEFAULT_SHARED_SETTINGS.github,
+    hasToken: false,
+    hasEnvToken: false,
+    clearToken: false,
+  },
   customVisualRules: {
     ...DEFAULT_SHARED_SETTINGS.customVisualRules,
     customRules: [],

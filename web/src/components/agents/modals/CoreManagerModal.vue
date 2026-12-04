@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { Check, Cpu, Download, Loader2, RefreshCw, Trash2 } from '@lucide/vue';
+import { useRouter } from 'vue-router';
+import { Check, Cpu, Download, ExternalLink, Loader2, RefreshCw, Trash2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import {
   activateProbeCore,
@@ -8,7 +9,6 @@ import {
   fetchProbeCores,
   installProbeCore,
   uninstallProbeCore,
-  updateProbeCoreSettings,
 } from '@/lib/agent-api.js';
 import {
   Dialog,
@@ -18,7 +18,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
-import { Input } from '@/components/ui/input/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import type { ProbeCoreEntry, ProbeCoreRelease, ProbeCoresStatus } from '../types.js';
@@ -34,18 +33,18 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+const router = useRouter();
 
 const loading = ref(false);
-const savingSettings = ref(false);
 const engines = ref<Record<string, ProbeCoreEntry>>({});
 const githubProxy = ref('');
-const githubTokenInput = ref('');
 const hasGithubToken = ref(false);
 const envGithubToken = ref(false);
 
 const activeTab = ref<'sing-box' | 'xray'>('sing-box');
 const includePrerelease = ref(false);
 const loadingReleases = ref<Record<string, boolean>>({});
+const releaseError = ref<Record<string, string>>({});
 const releasesByEngine = ref<Record<string, ProbeCoreRelease[]>>({});
 const selectedVersion = ref<Record<string, string>>({});
 const busyAction = ref('');
@@ -80,6 +79,7 @@ async function loadStatus() {
 
 async function loadReleases(engine: string, refresh = false) {
   loadingReleases.value = { ...loadingReleases.value, [engine]: true };
+  releaseError.value = { ...releaseError.value, [engine]: '' };
   try {
     const res = await fetchProbeCoreReleases<{
       success: boolean;
@@ -95,34 +95,24 @@ async function loadReleases(engine: string, refresh = false) {
         selectedVersion.value = { ...selectedVersion.value, [engine]: res.releases[0].tag };
       }
     } else if (res.error) {
+      releaseError.value = { ...releaseError.value, [engine]: res.error };
       emit('flash', res.error, true);
     }
   } catch (err) {
-    emit('flash', err instanceof Error ? err.message : String(err), true);
+    const msg = err instanceof Error ? err.message : String(err);
+    releaseError.value = { ...releaseError.value, [engine]: msg };
+    emit('flash', msg, true);
   } finally {
     loadingReleases.value = { ...loadingReleases.value, [engine]: false };
   }
 }
 
-async function handleSaveSettings(clearToken = false) {
-  savingSettings.value = true;
-  try {
-    const res = await updateProbeCoreSettings<ProbeCoresStatus>({
-      githubProxy: githubProxy.value,
-      githubToken: clearToken ? undefined : githubTokenInput.value || undefined,
-      clearToken,
-    });
-    if (res.success) {
-      applyStatusPayload(res);
-      githubTokenInput.value = '';
-      emit('flash', t('agents.modals.coreManager.savedSettings'));
-    } else if (res.error) {
-      emit('flash', res.error, true);
-    }
-  } catch (err) {
-    emit('flash', err instanceof Error ? err.message : String(err), true);
-  } finally {
-    savingSettings.value = false;
+function openGlobalGitHubSettings() {
+  emit('update:show', false);
+  if (router) {
+    void router.push('/dashboard/settings?focus=github');
+  } else if (typeof window !== 'undefined') {
+    window.location.assign('/dashboard/settings?focus=github');
   }
 }
 
@@ -393,64 +383,40 @@ watch(includePrerelease, () => {
                 }}
               </Button>
             </div>
+            <p v-if="releaseError[currentEntry.engine]" class="text-[11px] text-status-danger">
+              {{ releaseError[currentEntry.engine] }}
+            </p>
           </div>
         </div>
 
-        <!-- GitHub API & Proxy Settings -->
-        <div class="modal-section-card rounded-md p-3.5 space-y-3">
-          <div class="font-medium text-fg">{{ t('agents.modals.coreManager.settingsTitle') }}</div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div class="space-y-1">
-              <label class="text-[11px] text-fg-muted block">
-                {{ t('agents.modals.coreManager.githubProxyLabel') }}
-              </label>
-              <Input
-                v-model="githubProxy"
-                :placeholder="t('agents.modals.coreManager.githubProxyPlaceholder')"
-                class="h-8 text-xs font-mono"
-              />
-            </div>
-            <div class="space-y-1">
-              <label class="text-[11px] text-fg-muted block">
-                {{ t('agents.modals.coreManager.githubTokenLabel') }}
-              </label>
-              <Input
-                v-model="githubTokenInput"
-                type="password"
-                autocomplete="off"
-                :placeholder="
+        <!-- Global GitHub API & Proxy Notice -->
+        <div class="modal-section-card rounded-md p-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div class="space-y-1 min-w-0">
+            <div class="font-medium text-fg">{{ t('agents.modals.coreManager.settingsTitle') }}</div>
+            <div class="flex flex-wrap items-center gap-2 text-[11px] text-fg-muted">
+              <span>
+                {{
                   hasGithubToken
-                    ? t('agents.modals.coreManager.githubTokenSavedPlaceholder')
-                    : t('agents.modals.coreManager.githubTokenPlaceholder')
-                "
-                class="h-8 text-xs font-mono"
-              />
+                    ? t('agents.modals.coreManager.globalTokenActive')
+                    : envGithubToken
+                      ? t('agents.modals.coreManager.envTokenHint')
+                      : t('agents.modals.coreManager.globalTokenUnset')
+                }}
+              </span>
+              <span v-if="githubProxy" class="font-mono text-fg truncate max-w-[240px]">
+                · {{ githubProxy }}
+              </span>
             </div>
           </div>
-          <p v-if="envGithubToken && !hasGithubToken" class="text-[11px] text-fg-muted">
-            {{ t('agents.modals.coreManager.envTokenHint') }}
-          </p>
-          <div class="flex flex-wrap items-center justify-end gap-2">
-            <Button
-              v-if="hasGithubToken"
-              type="button"
-              size="sm"
-              variant="secondary"
-              :disabled="savingSettings"
-              @click="handleSaveSettings(true)"
-            >
-              {{ t('agents.modals.coreManager.clearToken') }}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              :disabled="savingSettings"
-              @click="handleSaveSettings(false)"
-            >
-              <Loader2 v-if="savingSettings" class="h-3.5 w-3.5 animate-spin" />
-              {{ t('agents.modals.coreManager.saveSettings') }}
-            </Button>
-          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            @click="openGlobalGitHubSettings"
+          >
+            <ExternalLink class="h-3.5 w-3.5" />
+            {{ t('agents.modals.coreManager.openGlobalSettings') }}
+          </Button>
         </div>
       </div>
 

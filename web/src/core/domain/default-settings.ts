@@ -25,6 +25,10 @@ export const DEFAULT_SHARED_SETTINGS = {
   },
   defaultLocale: 'zh-CN',
   cronSecret: '',
+  github: {
+    token: '',
+    proxy: '',
+  },
   notifications: {
     telegram: {
       enabled: false,

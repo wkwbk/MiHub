@@ -478,6 +478,14 @@ export interface ExternalApiConfig {
   [key: string]: unknown;
 }
 
+export interface GitHubConfig {
+  token?: string;
+  proxy?: string;
+  hasToken?: boolean;
+  hasEnvToken?: boolean;
+  clearToken?: boolean;
+}
+
 export interface ShortLinkConfig {
   enabled: boolean;
   provider: string;
@@ -622,6 +630,7 @@ export interface SettingsConfig {
   hasCronSecret?: boolean;
   hasEnvCronSecret?: boolean;
   clearCronSecret?: boolean;
+  github?: GitHubConfig;
   customLoginPath?: string;
   transformMode?: TransformMode;
   smartPreset?: SmartPreset;

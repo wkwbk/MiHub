@@ -62,6 +62,7 @@ type DefaultSettingsShape = Omit<
   | 'r2Backup'
   | 'externalApi'
   | 'shortLink'
+  | 'github'
   | 'turnstile'
   | 'notifications'
   | 'telegramPushConfig'

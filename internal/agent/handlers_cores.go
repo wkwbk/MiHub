@@ -37,41 +37,6 @@ func (s *MasterServer) handleProbeCoreSubroutes(w http.ResponseWriter, r *http.R
 	sub = strings.Trim(sub, "/")
 
 	switch sub {
-	case "settings":
-		if r.Method != http.MethodPut && r.Method != http.MethodPost {
-			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-			return
-		}
-		var req struct {
-			GitHubProxy string  `json:"githubProxy"`
-			GitHubToken *string `json:"githubToken"`
-			ClearToken  bool    `json:"clearToken"`
-		}
-		if !decodeJSON(w, r, &req) {
-			return
-		}
-		updateToken := false
-		tokenVal := ""
-		if req.ClearToken {
-			updateToken = true
-			tokenVal = ""
-		} else if req.GitHubToken != nil && strings.TrimSpace(*req.GitHubToken) != "" {
-			updateToken = true
-			tokenVal = *req.GitHubToken
-		}
-		if err := s.coreMgr.UpdateSettings(req.GitHubProxy, tokenVal, updateToken); err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		st := s.coreMgr.Status()
-		writeJSON(w, http.StatusOK, map[string]any{
-			"success":        true,
-			"engines":        st.Engines,
-			"githubProxy":    st.GitHubProxy,
-			"hasGithubToken": st.HasGitHubToken,
-			"envGithubToken": st.EnvGitHubToken,
-		})
-
 	case "releases":
 		if r.Method != http.MethodGet {
 			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
