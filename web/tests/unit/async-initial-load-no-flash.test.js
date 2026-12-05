@@ -219,7 +219,8 @@ describe('Async initial load no-flash guards', () => {
     cfDeferred.resolve({ success: true, hasToken: true });
     await flushPromises();
     expect(cfWrapper.find('[data-testid="agent-cloudflare-loading"]').exists()).toBe(false);
-    expect(cfWrapper.text()).toContain('凭据已就绪');
+    expect(cfWrapper.text()).toContain('已保存');
+    expect(cfWrapper.text()).toContain('测试并保存');
 
     const { wrapper: tfaWrapper } = mountWithPlugins(TwoFactorSettingsCard);
     expect(tfaWrapper.find('[data-testid="two-factor-loading"]').exists()).toBe(true);
