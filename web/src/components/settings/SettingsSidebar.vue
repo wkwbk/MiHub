@@ -24,9 +24,11 @@ const props = withDefaults(
   defineProps<{
     activeTab: string;
     inModal?: boolean;
+    horizontal?: boolean;
   }>(),
   {
     inModal: false,
+    horizontal: false,
   },
 );
 
@@ -197,6 +199,38 @@ onUnmounted(() => {
 </script>
 
 <template>
+  <!-- 桌面客户端模式：顶部单行紧凑横向标签栏（与主侧边栏配合，避免双侧边栏嵌套） -->
+  <Tabs
+    v-if="horizontal"
+    :model-value="activeTab"
+    orientation="horizontal"
+    @update:model-value="(val) => selectTab(String(val))"
+  >
+    <TabsList
+      :aria-label="t('settings.navLabel')"
+      as="nav"
+      class="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5 border-0 bg-transparent p-0 rounded-none"
+      data-testid="settings-desktop-tablist"
+    >
+      <TabsTrigger
+        v-for="tab in flatTabs"
+        :key="tab.id"
+        :data-desktop-tab="tab.id"
+        :title="t(tab.descKey)"
+        :value="tab.id"
+        class="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border border-transparent text-fg-muted hover:bg-hover hover:text-fg data-[state=active]:bg-active data-[state=active]:text-fg data-[state=active]:border-line-strong transition-colors"
+      >
+        <component
+          :is="tab.icon"
+          :class="activeTab === tab.id ? 'text-fg' : 'text-fg-subtle'"
+          class="h-3.5 w-3.5 shrink-0"
+        />
+        <span>{{ t(tab.labelKey) }}</span>
+      </TabsTrigger>
+    </TabsList>
+  </Tabs>
+
+  <template v-else>
   <!-- 移动端：单行吸顶横向滑动标签栏 + 全部分类速查浮层（告别多行堆叠挤压） -->
   <div ref="mobileBarRef" class="md:hidden relative flex items-center gap-1.5">
     <div class="relative flex-1 min-w-0">
@@ -357,4 +391,5 @@ onUnmounted(() => {
       </template>
     </TabsList>
   </Tabs>
+  </template>
 </template>

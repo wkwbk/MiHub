@@ -11,6 +11,7 @@ import {
   SETTINGS_ACTIVE_TAB_STORAGE_KEY,
 } from '@/utils/dashboard-deeplink.js';
 import { readSessionPreference, writeSessionPreference } from '@/utils/session-preference.js';
+import { scrollPrimaryContainerToTop } from '@/utils/desktop.js';
 
 const {
   settings,
@@ -65,7 +66,11 @@ function handleActiveTabUpdate(nextTab: string): void {
   writeSessionPreference(SETTINGS_ACTIVE_TAB_STORAGE_KEY, resolved);
   syncTabToRoute(resolved);
 
-  if (typeof window !== 'undefined' && window.scrollY > 120) {
+  const desktopContainer =
+    typeof document !== 'undefined' ? document.querySelector<HTMLElement>('[data-desktop-scroll-container]') : null;
+  if (desktopContainer && desktopContainer.scrollTop > 120) {
+    scrollPrimaryContainerToTop('auto');
+  } else if (typeof window !== 'undefined' && window.scrollY > 120) {
     window.scrollTo?.({ top: 0, behavior: 'auto' });
   }
 }

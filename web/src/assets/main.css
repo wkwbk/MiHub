@@ -830,3 +830,52 @@ html.theme-view-transition-sweep::view-transition-new(root) {
         background-color: var(--border);
     }
 }
+
+/* ============================================
+   桌面客户端模式（MyGo Desktop Shell）
+   放在无 @layer 顶层，确保高于 Tailwind @layer utilities（如 px-8 / max-w-7xl），
+   使标题栏按钮安全区避让与无边框拖拽规则始终生效。
+   ============================================ */
+html.desktop-app,
+html.desktop-app body {
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+html.desktop-app input,
+html.desktop-app textarea,
+html.desktop-app [contenteditable='true'],
+html.desktop-app code,
+html.desktop-app pre,
+html.desktop-app .select-text,
+html.desktop-app .select-all {
+    user-select: text;
+    -webkit-user-select: text;
+}
+
+html.desktop-app img,
+html.desktop-app a {
+    -webkit-user-drag: none;
+}
+
+html.desktop-app .app-nav-bar {
+    --app-region: drag;
+    -webkit-app-region: drag;
+    min-height: max(3rem, var(--mygo-titlebar-height, 3rem));
+}
+
+html.desktop-app .app-nav-bar button,
+html.desktop-app .app-nav-bar a,
+html.desktop-app .app-nav-bar input,
+html.desktop-app .app-nav-bar select,
+html.desktop-app .app-nav-bar [role='button'],
+html.desktop-app .desktop-no-drag {
+    --app-region: no-drag;
+    -webkit-app-region: no-drag;
+}
+
+html.desktop-app .desktop-titlebar-inner {
+    max-width: none;
+    padding-left: calc(1rem + var(--mygo-titlebar-inset-left, 0px));
+    padding-right: calc(0.75rem + var(--mygo-titlebar-inset-right, 0px));
+}

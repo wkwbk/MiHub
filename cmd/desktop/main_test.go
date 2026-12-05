@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"image/color"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
@@ -13,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/wkwbk/MiHub/internal/app"
 )
 
@@ -78,6 +80,30 @@ func TestResolveDesktopListenAddrFallbackWhenOccupied(t *testing.T) {
 
 	if got := resolveDesktopListenAddr(busyLn.Addr().String()); got != "127.0.0.1:0" {
 		t.Fatalf("expected fallback %q for occupied addr, got %q", "127.0.0.1:0", got)
+	}
+}
+
+func TestDesktopURLAndThemeHelpers(t *testing.T) {
+	const base = "http://127.0.0.1:18992"
+
+	if isExternalWebURL("http://127.0.0.1:18992/dashboard/settings", base) {
+		t.Fatalf("expected same-origin local URL not to be external")
+	}
+	if !isExternalWebURL("https://github.com/wkwbk/MiHub", base) {
+		t.Fatalf("expected GitHub URL to be external")
+	}
+	if isExternalWebURL("mailto:test@example.com", base) {
+		t.Fatalf("expected non-http(s) URL not to be treated as external web URL")
+	}
+	if isExternalWebURL("/dashboard", base) {
+		t.Fatalf("expected relative URL not to be external")
+	}
+
+	if got := themeSourceForColor(color.NRGBA{R: 0x0f, G: 0x17, B: 0x2a, A: 0xff}); got != mygo.ThemeDark {
+		t.Fatalf("expected dark theme source for dark color, got %q", got)
+	}
+	if got := themeSourceForColor(color.NRGBA{R: 0xf8, G: 0xfa, B: 0xfc, A: 0xff}); got != mygo.ThemeLight {
+		t.Fatalf("expected light theme source for light color, got %q", got)
 	}
 }
 

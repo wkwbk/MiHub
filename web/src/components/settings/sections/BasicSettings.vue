@@ -417,7 +417,7 @@ const subPortalRedirectUrlError = computed(() => {
       <template #icon>
         <Info class="h-4 w-4" />
       </template>
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div class="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
         <div>
           <Label class="mb-1.5" for="setting-profileToken">{{ t('settings.profileToken') }}</Label>
           <Input
@@ -444,10 +444,10 @@ const subPortalRedirectUrlError = computed(() => {
             @update:model-value="patchSettings({ fileName: String($event ?? '') })"
           />
         </div>
-        <div>
+        <div class="md:col-span-2 2xl:col-span-1">
           <div class="flex items-center justify-between gap-2 mb-1.5">
             <div class="flex items-center gap-1 min-w-0">
-              <Label for="setting-mytoken">
+              <Label class="whitespace-nowrap" for="setting-mytoken">
                 {{ t('settings.customToken') }}
               </Label>
               <SettingHelpTip

@@ -289,9 +289,9 @@ const handleQRCode = (url: string, title: string) => {
             </p>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 w-full lg:w-auto">
+          <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto lg:shrink-0">
             <button
-              class="min-h-10 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium bg-transparent text-fg-muted hover:bg-hover hover:text-fg hover:border-line-strong rounded-md transition-colors border border-line shadow-none"
+              class="min-h-10 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 bg-transparent text-fg-muted hover:bg-hover hover:text-fg hover:border-line-strong rounded-md transition-colors border border-line shadow-none"
               @click="showLogModal = true"
               @focus="prefetchLoader(loadLogModal)"
               @mouseenter="prefetchLoader(loadLogModal)"
@@ -300,7 +300,7 @@ const handleQRCode = (url: string, title: string) => {
               {{ t('dashboard.actions.viewLog') }}
             </button>
             <button
-              class="min-h-10 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium bg-transparent text-fg-muted hover:bg-hover hover:text-fg hover:border-line-strong rounded-md transition-colors border border-line shadow-none"
+              class="min-h-10 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 bg-transparent text-fg-muted hover:bg-hover hover:text-fg hover:border-line-strong rounded-md transition-colors border border-line shadow-none"
               @click="openBulkImportModal"
               @focus="prefetchLoader(loadImportModal)"
               @mouseenter="prefetchLoader(loadImportModal)"
@@ -309,7 +309,7 @@ const handleQRCode = (url: string, title: string) => {
               {{ t('dashboard.actions.bulkImport') }}
             </button>
             <button
-              class="min-h-10 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-fg bg-active hover:bg-hover rounded-md transition-colors border border-line-strong shadow-none"
+              class="min-h-10 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 text-fg bg-active hover:bg-hover rounded-md transition-colors border border-line-strong shadow-none"
               @click="handleAddProfile"
               @focus="prefetchLoader(loadProfileModal)"
               @mouseenter="prefetchLoader(loadProfileModal)"

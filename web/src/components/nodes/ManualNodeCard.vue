@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { ArrowRight, Check, CornerDownRight, Info, Pencil, Trash2, Zap } from '@lucide/vue';
+import { ArrowRight, Check, Copy, CornerDownRight, Info, Pencil, Trash2, Zap } from '@lucide/vue';
 import { extractHostAndPort } from '@/lib/utils.js';
 import { getItemTags } from '@/utils/tags.js';
 import {
@@ -18,6 +18,9 @@ import { useI18n } from '@/i18n/index.js';
 import { formatSpeedMBs } from '@/utils/ping.js';
 import NodeClientBadges from '@/components/nodes/NodeClientBadges.vue';
 import { useHorizontalScrollFade } from '@/composables/useHorizontalScrollFade.js';
+import { openContextMenu } from '@/composables/useContextMenu.js';
+import { copyTextToClipboard } from '@/utils/clipboard.js';
+import { useToastStore } from '@/stores/useToastStore.js';
 
 const props = withDefaults(
   defineProps<{
@@ -49,6 +52,46 @@ const emit = defineEmits<{
   ping: [];
 }>();
 const { t } = useI18n();
+const { showToast } = useToastStore();
+
+function handleCardContextMenu(event: MouseEvent): void {
+  if (props.isSelectionMode) return;
+  openContextMenu(event, [
+    {
+      label: t('actions.ping'),
+      icon: Zap,
+      disabled: props.isPinging,
+      action: () => emit('ping'),
+    },
+    {
+      label: t('actions.viewDetail'),
+      icon: Info,
+      action: () => emit('detail'),
+    },
+    {
+      label: t('actions.copyLink'),
+      icon: Copy,
+      disabled: !props.node?.url,
+      action: async () => {
+        if (!props.node?.url) return;
+        const ok = await copyTextToClipboard(props.node.url);
+        showToast(ok ? t('notices.copied') : t('notices.copyFailed'), ok ? 'success' : 'error');
+      },
+    },
+    {
+      label: t('actions.edit'),
+      icon: Pencil,
+      action: () => emit('edit'),
+    },
+    { type: 'separator' },
+    {
+      label: t('actions.delete'),
+      icon: Trash2,
+      destructive: true,
+      action: () => emit('delete'),
+    },
+  ]);
+}
 
 const nodeTags = computed(() => getItemTags(props.node));
 const visibleTags = computed(() => nodeTags.value.slice(0, 2));
@@ -403,6 +446,7 @@ const {
     ]"
     class="group relative flex h-full flex-col justify-between rounded-md border card-shadow p-3 hover:-translate-y-0.5 hover:z-10 transition-all duration-200 min-h-[96px]"
     @click="isSelectionMode ? emit('toggle-select') : null"
+    @contextmenu="handleCardContextMenu"
   >
     <div class="flex items-center justify-between gap-2">
       <div class="flex min-w-0 flex-1 items-center gap-1.5">

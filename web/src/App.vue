@@ -14,9 +14,13 @@ import { useDataStore } from '@/stores/useDataStore.js';
 import { useVersionStore } from '@/stores/useVersionStore.js';
 import { storeToRefs } from 'pinia';
 import NavBar from '@/components/layout/NavBar.vue';
+import DesktopTitleBar from '@/components/layout/DesktopTitleBar.vue';
+import DesktopSidebar from '@/components/layout/DesktopSidebar.vue';
+import DesktopContextMenu from '@/components/ui/DesktopContextMenu.vue';
 import { useI18n } from '@/i18n/index.js';
 import { configureAuthGuard, translateRouteTitle } from '@/router/index.js';
 import { readBootstrappedPortalData } from '@/utils/portal-bootstrap.js';
+import { installDesktopAppGuards, isDesktopApp, scrollPrimaryContainerToTop } from '@/utils/desktop.js';
 
 const Login = defineAsyncComponent(() => import('@/views/LoginView.vue'));
 const NotFound = defineAsyncComponent(() => import('@/views/NotFound.vue'));
@@ -99,10 +103,14 @@ const showLegacyHeader = computed(() => {
   if (isSessionLoading.value || !isPublicRoute.value) return false;
   return !shouldHidePublicHeader.value;
 });
+const isDesktop = isDesktopApp();
+const useDesktopShell = computed(() => isDesktop && !portalData.value && !isCustomPageFullWidth.value);
 const showPublicFooter = computed(() => {
   return !shouldHidePublicFooter.value;
 });
-const shouldShowFooter = computed(() => !isSessionLoading.value && (!isPublicRoute.value || showPublicFooter.value));
+const shouldShowFooter = computed(
+  () => !isDesktop && !isSessionLoading.value && (!isPublicRoute.value || showPublicFooter.value),
+);
 
 const shouldCenterMain = computed(
   () =>
@@ -118,8 +126,11 @@ const loginComponent = computed(() => {
 // 设置页自带吸底操作栏（内含回到顶部按钮），隐藏全局悬浮 ScrollToTop 以避免重叠
 const isModernSettingsPage = computed(() => isLoggedIn.value && route.name === 'Settings');
 
+let cleanupDesktopGuards: (() => void) | null = null;
+
 onMounted(async () => {
   initTheme();
+  cleanupDesktopGuards = installDesktopAppGuards(router);
   if (portalData.value) {
     return;
   }
@@ -167,6 +178,8 @@ function clearVersionCheckTimer() {
 onUnmounted(() => {
   window.removeEventListener('mihub:unauthorized', handleUnauthorized);
   clearVersionCheckTimer();
+  cleanupDesktopGuards?.();
+  cleanupDesktopGuards = null;
 });
 
 watch(
@@ -214,6 +227,15 @@ watch([sessionState, isLoggingOut, () => route.fullPath, loginPath], redirectUna
   immediate: true,
 });
 
+watch(
+  () => route.path,
+  () => {
+    if (useDesktopShell.value) {
+      scrollPrimaryContainerToTop('auto');
+    }
+  },
+);
+
 const isCustomPageFullWidth = computed(() => {
   if (sessionState.value === 'loading') return false;
   const cp = sessionStore.publicConfig?.customPage;
@@ -227,7 +249,14 @@ const isCustomPageFullWidth = computed(() => {
 
 <template>
   <TooltipProvider :delay-duration="250">
-    <div :class="theme" class="min-h-screen flex flex-col text-fg transition-colors duration-200 bg-canvas">
+    <div
+      :class="[
+        theme,
+        useDesktopShell
+          ? 'h-screen overflow-hidden flex flex-col text-fg transition-colors duration-200 bg-canvas'
+          : 'min-h-screen flex flex-col text-fg transition-colors duration-200 bg-canvas',
+      ]"
+    >
     <template v-if="portalData">
       <SubscriptionPortalView :portal-data="portalData" />
       <Toast />
@@ -242,7 +271,8 @@ const isCustomPageFullWidth = computed(() => {
       :show-slow-indicator="showSlowIndicator"
     />
 
-    <NavBar v-if="showModernNavBar" :is-logged-in="true" :pending-path="pendingPath" @logout="logout" />
+    <DesktopTitleBar v-if="useDesktopShell" :is-logged-in="isLoggedIn" @logout="logout" />
+    <NavBar v-else-if="showModernNavBar" :is-logged-in="true" :pending-path="pendingPath" @logout="logout" />
     <Header
       v-else-if="showLegacyHeader"
       :hide-branding="shouldHidePublicBranding"
@@ -250,10 +280,22 @@ const isCustomPageFullWidth = computed(() => {
       @logout="logout"
     />
 
+    <div :class="useDesktopShell ? 'flex flex-1 min-h-0 overflow-hidden' : 'contents'">
+      <DesktopSidebar v-if="useDesktopShell && isLoggedIn" :pending-path="pendingPath" />
+
+      <div
+        :data-desktop-scroll-container="useDesktopShell ? 'true' : undefined"
+        :class="useDesktopShell ? 'flex-1 min-w-0 min-h-0 overflow-y-auto overscroll-contain' : 'contents'"
+      >
     <main
       :class="[
         isCustomPageFullWidth
           ? 'grow w-full min-h-[100dvh]'
+          : useDesktopShell
+            ? [
+                'grow w-full px-6',
+                shouldCenterMain ? 'py-6 flex items-center justify-center min-h-full' : 'py-5',
+              ]
           : [
               'grow w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8',
               shouldCenterMain
@@ -363,9 +405,12 @@ const isCustomPageFullWidth = computed(() => {
         />
       </template>
     </main>
+      </div>
+    </div>
 
     <Toast />
     <ConfirmDialog />
+    <DesktopContextMenu />
     <VersionChangelogModal
       v-if="showVersionChangelogModal"
       :current-version="currentVersion"
@@ -376,7 +421,7 @@ const isCustomPageFullWidth = computed(() => {
       @update:show="versionStore.closeModal"
     />
     <Footer v-if="shouldShowFooter" :has-mobile-nav="showModernNavBar" :hide-branding="shouldHidePublicBranding" />
-    <ScrollToTop v-if="(isLoggedIn || isPublicRoute) && !isModernSettingsPage" />
+    <ScrollToTop v-if="!isDesktop && (isLoggedIn || isPublicRoute) && !isModernSettingsPage" />
     </template>
     </div>
   </TooltipProvider>

@@ -4,11 +4,13 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"image/color"
 	"net"
 	"net/url"
 	"path/filepath"
 	"strings"
 
+	"github.com/egoist/mygo"
 	"github.com/wkwbk/MiHub/internal/app"
 )
 
@@ -17,7 +19,23 @@ const (
 	// defaultDesktopListenAddr keeps a stable loopback origin across restarts so
 	// WebView2 localStorage preferences (locale, theme, UI state) persist.
 	defaultDesktopListenAddr = "127.0.0.1:18992"
+	// desktopTitleBarHeight matches the desktop App Shell titlebar height (h-12 = 48px)
+	// so native window controls align cleanly with the integrated top bar.
+	desktopTitleBarHeight = 48
 )
+
+const desktopPreloadScript = `(() => {
+  window.__MIHUB_DESKTOP__ = true;
+  const markDesktop = () => {
+    if (document.documentElement) {
+      document.documentElement.classList.add('desktop-app');
+    }
+  };
+  markDesktop();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', markDesktop, { once: true });
+  }
+})();`
 
 // resolveDataDir chooses the persistent desktop data directory in precedence order:
 // --data-dir flag > MIHUB_DATA_DIR env > <os.UserConfigDir()>/MiHub > ./data/desktop.
@@ -64,6 +82,34 @@ func resolveDesktopListenAddr(preferredAddr string) string {
 	}
 	_ = ln.Close()
 	return addr
+}
+
+// isExternalWebURL reports whether rawURL points to an http/https origin
+// different from the local desktop server baseURL.
+func isExternalWebURL(rawURL, baseURL string) bool {
+	target, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || target.Host == "" {
+		return false
+	}
+	scheme := strings.ToLower(target.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return false
+	}
+	base, err := url.Parse(strings.TrimSpace(baseURL))
+	if err != nil || base.Host == "" {
+		return true
+	}
+	return !strings.EqualFold(target.Scheme, base.Scheme) || !strings.EqualFold(target.Host, base.Host)
+}
+
+// themeSourceForColor maps a page theme-color value to the matching native
+// window button theme so Windows caption glyphs stay legible in both modes.
+func themeSourceForColor(c color.NRGBA) mygo.ThemeSource {
+	luma := 0.299*float64(c.R) + 0.587*float64(c.G) + 0.114*float64(c.B)
+	if luma < 128 {
+		return mygo.ThemeDark
+	}
+	return mygo.ThemeLight
 }
 
 // newDesktopAppOptions builds app.Options for the local desktop MasterApp instance.

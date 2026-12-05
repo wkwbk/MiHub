@@ -8,6 +8,7 @@ import ExternalRepoButton from '@/components/layout/ExternalRepoButton.vue';
 import LanguageSwitcher from '@/components/layout/LanguageSwitcher.vue';
 import { useSessionStore } from '@/stores/useSessionStore.js';
 import { useI18n } from '@/i18n/index.js';
+import { isDesktopApp } from '@/utils/desktop.js';
 
 const props = withDefaults(
   defineProps<{
@@ -36,6 +37,9 @@ const emit = defineEmits<{
 const route = useRoute();
 const sessionStore = useSessionStore();
 const { t } = useI18n();
+const isDesktop = isDesktopApp();
+const showLogoutAction = computed(() => props.isLoggedIn && !isDesktop);
+const showActionDivider = computed(() => props.showDivider && (showLogoutAction.value || !props.isLoggedIn));
 const showPublicFeedback = computed(
   () =>
     !props.isLoggedIn &&
@@ -120,10 +124,11 @@ function buildBtnClass(type: 'neutral' | 'danger'): string[] {
 
     <ThemeToggle />
 
-    <div v-if="showDivider" class="h-4 w-px bg-line mx-0.5"></div>
+    <div v-if="showActionDivider" class="h-4 w-px bg-line mx-0.5"></div>
 
     <template v-if="isLoggedIn">
       <button
+        v-if="showLogoutAction"
         :aria-label="t('actions.logout')"
         :class="buildBtnClass('danger')"
         :title="t('actions.logout')"

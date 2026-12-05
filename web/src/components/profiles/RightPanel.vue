@@ -317,7 +317,7 @@ onUnmounted(() => {
         <label class="block text-xs font-medium text-fg-muted uppercase tracking-wider mb-2">{{
           t('dashboard.linkCard.selectFormat')
         }}</label>
-        <div class="grid grid-cols-3 gap-1.5">
+        <div class="grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-1.5">
           <button
             v-for="(format, index) in formats"
             :key="format"
@@ -328,7 +328,7 @@ onUnmounted(() => {
                 : 'bg-transparent text-fg-muted border-line hover:bg-hover hover:text-fg',
             ]"
             :style="{ '--delay-index': index }"
-            class="min-h-9 px-2 py-1.5 text-xs font-mono font-medium rounded-md border transition-colors flex justify-center items-center text-center shadow-none list-item-animation"
+            class="min-h-9 px-2.5 py-1.5 text-xs font-mono font-medium whitespace-nowrap rounded-md border transition-colors flex justify-center items-center text-center shadow-none list-item-animation"
             @click="selectedFormat = format"
           >
             {{ formatLabel(format) }}

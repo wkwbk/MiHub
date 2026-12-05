@@ -32,6 +32,7 @@ import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
 import { useI18n } from '@/i18n/index.js';
 import { normalizeWebsiteUrl } from '@/utils/url-origin.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
+import { openContextMenu } from '@/composables/useContextMenu.js';
 
 const props = withDefaults(
   defineProps<{
@@ -73,6 +74,46 @@ const copySubscriptionUrl = async () => {
     showToast(t('notices.copyFailed'), 'error');
   }
 };
+
+function handleCardContextMenu(event: MouseEvent): void {
+  if (props.isSelectionMode) return;
+  openContextMenu(event, [
+    {
+      label: t('subscriptions.updateNodeInfo'),
+      icon: RefreshCw,
+      disabled: Boolean(props.subscription.isUpdating),
+      action: () => emit('update'),
+    },
+    {
+      label: t('actions.previewNodes'),
+      icon: Eye,
+      action: () => emit('preview'),
+    },
+    {
+      label: t('actions.copyLink'),
+      icon: Copy,
+      disabled: !props.subscription?.url,
+      action: copySubscriptionUrl,
+    },
+    {
+      label: t('actions.showQrCode'),
+      icon: QrCode,
+      action: () => emit('qrcode'),
+    },
+    {
+      label: t('actions.edit'),
+      icon: Pencil,
+      action: () => emit('edit'),
+    },
+    { type: 'separator' },
+    {
+      label: t('actions.delete'),
+      icon: Trash2,
+      destructive: true,
+      action: () => emit('delete'),
+    },
+  ]);
+}
 
 const subTags = computed(() => getItemTags(props.subscription));
 const visibleTags = computed(() => subTags.value.slice(0, 2));
@@ -341,6 +382,7 @@ const lastUpdateInfo = computed(() => {
     ]"
     class="group relative flex h-full flex-col overflow-hidden rounded-md border card-shadow p-3.5 hover:-translate-y-0.5 hover:z-10 transition-all duration-200"
     @click="isSelectionMode ? emit('toggle-select') : null"
+    @contextmenu="handleCardContextMenu"
   >
     <div class="relative z-10 flex flex-col h-full">
       <div class="flex items-start justify-between gap-2">

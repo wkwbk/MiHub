@@ -4,12 +4,14 @@ import (
 	"context"
 	_ "embed"
 	"flag"
+	"image/color"
 	"log"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -108,21 +110,23 @@ func main() {
 	}
 	log.Printf("[desktop] MiHub Desktop %s serving loopback on %s (dataDir=%s)", desktopVersion, application.BaseURL(), dataDir)
 
+	var (
+		mainWin  *mygo.Window
+		tray     *mygo.Tray
+		quitting atomic.Bool
+	)
+
 	sigCh := make(chan os.Signal, 2)
 	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(sigCh)
 	go func() {
 		<-sigCh
+		quitting.Store(true)
 		mygo.App.Quit()
 		<-sigCh
 		shutdownApp()
 		os.Exit(1)
 	}()
-
-	var (
-		mainWin *mygo.Window
-		tray    *mygo.Tray
-	)
 
 	openOrFocusMainWindow := func() {
 		if mainWin == nil || mainWin.IsDestroyed() {
@@ -131,6 +135,7 @@ func main() {
 				log.Printf("[desktop] issue bootstrap nonce failed: %v", err)
 				return
 			}
+			appBaseURL := application.BaseURL()
 			mainWin = mygo.NewWindow(mygo.WindowOptions{
 				Title:           "MiHub",
 				URL:             bootURL,
@@ -139,11 +144,59 @@ func main() {
 				MinWidth:        960,
 				MinHeight:       640,
 				StateKey:        "main",
+				Hidden:          true,
+				TitleBarStyle:   mygo.TitleBarHiddenInset,
+				TitleBarHeight:  desktopTitleBarHeight,
 				AutoHideMenuBar: true,
-				BackgroundColor: "light-dark(#fafafa, #131515)",
+				BackgroundColor: "light-dark(#f4f4f4, #0a0a0a)",
+				Page: mygo.PageOptions{
+					PreloadScript: desktopPreloadScript,
+				},
 			})
 			if err := mainWin.SetIcon(appIconPNG); err != nil {
 				log.Printf("[desktop] set window icon failed: %v", err)
+			}
+			win := mainWin
+			win.OnReadyToShow(func() {
+				win.Show()
+				win.Focus()
+			})
+			win.OnClose(func(e *mygo.CloseEvent) {
+				if !quitting.Load() && tray != nil {
+					e.PreventDefault()
+					win.Hide()
+				}
+			})
+			if page := win.Page(); page != nil {
+				page.OnThemeColorChanged(func(c color.NRGBA, ok bool) {
+					if !ok {
+						win.SetWindowButtonsTheme(mygo.ThemeSystem)
+						return
+					}
+					win.SetWindowButtonsTheme(themeSourceForColor(c))
+				})
+				page.OnContextMenu(func(e *mygo.ContextMenuEvent) {
+					// Suppress browser default menu (Inspect / View Source / Print) on non-editable chrome.
+					if !e.Editable && strings.TrimSpace(e.SelectionText) == "" {
+						e.PreventDefault()
+					}
+				})
+				page.SetWindowOpenHandler(func(req mygo.WindowOpenRequest) *mygo.WindowOptions {
+					if isExternalWebURL(req.URL, appBaseURL) {
+						if err := mygo.Shell.OpenExternal(req.URL); err != nil {
+							log.Printf("[desktop] open external url failed: %v", err)
+						}
+					}
+					return nil
+				})
+				page.OnWillNavigate(func(e *mygo.NavigateEvent) {
+					if e.UserInitiated && isExternalWebURL(e.URL, appBaseURL) {
+						e.PreventDefault()
+						if err := mygo.Shell.OpenExternal(e.URL); err != nil {
+							log.Printf("[desktop] open external url failed: %v", err)
+						}
+					}
+				})
 			}
 			return
 		}
@@ -163,6 +216,7 @@ func main() {
 		}
 	})
 	mygo.App.OnQuit(func() {
+		quitting.Store(true)
 		if tray != nil {
 			tray.Destroy()
 			tray = nil
@@ -200,6 +254,7 @@ func main() {
 			{
 				Label: "退出 MiHub",
 				Click: func(*mygo.MenuItem, *mygo.Window) {
+					quitting.Store(true)
 					mygo.App.Quit()
 				},
 			},
