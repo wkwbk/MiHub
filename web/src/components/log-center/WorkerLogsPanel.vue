@@ -128,8 +128,8 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="space-y-3">
-    <div class="rounded-md border border-line bg-surface p-3.5 space-y-3">
+  <div class="space-y-4">
+    <div class="rounded-md border border-line bg-surface card-shadow p-4 space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2.5">
         <div class="flex flex-wrap items-center gap-2">
           <Select v-model="selectedWorkerId" :disabled="workers.length === 0">
@@ -224,7 +224,7 @@ onMounted(async () => {
       </div>
     </div>
 
-    <div class="rounded-md border border-line bg-surface overflow-hidden">
+    <div class="rounded-md border border-line bg-surface card-shadow overflow-hidden">
       <div v-if="loadingWorkers || loadingLogs" class="p-10 text-center text-xs text-fg-muted">
         <Loader2 class="h-5 w-5 animate-spin mx-auto mb-2" />
         <p>{{ t('logsCenter.workers.loading') }}</p>
@@ -237,7 +237,7 @@ onMounted(async () => {
       </div>
       <pre
         v-else
-        class="p-3.5 font-mono text-xs text-fg leading-relaxed whitespace-pre-wrap break-all max-h-[65vh] overflow-y-auto bg-inset"
+        class="p-4 font-mono text-xs text-fg leading-relaxed whitespace-pre-wrap break-all max-h-[65vh] overflow-y-auto bg-inset"
       >{{ filteredLines.join('\n') }}</pre>
     </div>
   </div>

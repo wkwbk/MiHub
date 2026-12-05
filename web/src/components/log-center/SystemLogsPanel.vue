@@ -388,9 +388,9 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="space-y-3">
+  <div class="space-y-4">
     <!-- Top controls bar -->
-    <div class="rounded-md border border-line bg-surface p-3.5 space-y-3">
+    <div class="rounded-md border border-line bg-surface card-shadow p-4 space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2.5">
         <div class="flex flex-wrap items-center gap-2">
           <Button
@@ -576,7 +576,7 @@ onUnmounted(() => {
     </div>
 
     <!-- Entries list -->
-    <div class="rounded-md border border-line bg-surface overflow-hidden">
+    <div class="rounded-md border border-line bg-surface card-shadow overflow-hidden">
       <div v-if="loading && entries.length === 0" class="p-10 text-center text-xs text-fg-muted">
         <Loader2 class="h-5 w-5 animate-spin mx-auto mb-2" />
         <p>{{ t('logsCenter.system.loading') }}</p>
@@ -590,7 +590,7 @@ onUnmounted(() => {
         <div
           v-for="item in filteredEntries"
           :key="item.seq"
-          class="px-3 py-2 hover:bg-hover/60 transition-colors cursor-pointer"
+          class="px-4 py-2.5 hover:bg-hover/60 transition-colors cursor-pointer"
           data-testid="system-log-row"
           @click="expandedSeq = expandedSeq === item.seq ? null : item.seq"
         >

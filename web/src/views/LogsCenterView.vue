@@ -86,10 +86,12 @@ async function handleExportDiagnostics(): Promise<void> {
 </script>
 
 <template>
-  <div class="w-full max-w-7xl mx-auto px-4 md:px-5 lg:px-8 py-6 space-y-5">
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <div class="space-y-1">
-        <h1 class="text-xl font-semibold text-fg tracking-tight">{{ t('logsCenter.title') }}</h1>
+  <div class="w-full space-y-4">
+    <section
+      class="rounded-md border border-line bg-surface card-shadow p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+    >
+      <div class="min-w-0 space-y-1">
+        <h1 class="text-lg font-semibold text-fg tracking-tight">{{ t('logsCenter.title') }}</h1>
         <p class="text-xs text-fg-muted">{{ t('logsCenter.subtitle') }}</p>
       </div>
       <Button
@@ -106,29 +108,32 @@ async function handleExportDiagnostics(): Promise<void> {
         <Download v-else class="h-3.5 w-3.5" />
         <span>{{ exportingBundle ? t('logsCenter.diagnostics.exporting') : t('logsCenter.diagnostics.exportBtn') }}</span>
       </Button>
-    </div>
+    </section>
 
     <Tabs :model-value="activeTab" @update:model-value="handleTabChange">
-      <TabsList class="w-full justify-start overflow-x-auto no-scrollbar">
-        <TabsTrigger data-testid="logs-tab-system" value="system">
-          <Activity class="h-3.5 w-3.5 mr-1.5" />
-          <span>{{ t('logsCenter.tabs.system') }}</span>
+      <TabsList
+        class="flex w-full justify-start overflow-x-auto no-scrollbar sm:grid sm:grid-cols-5"
+        variant="surface"
+      >
+        <TabsTrigger data-testid="logs-tab-system" value="system" variant="surface">
+          <Activity class="h-4 w-4 shrink-0" stroke-width="1.75" />
+          <span class="truncate">{{ t('logsCenter.tabs.system') }}</span>
         </TabsTrigger>
-        <TabsTrigger data-testid="logs-tab-workers" value="workers">
-          <Server class="h-3.5 w-3.5 mr-1.5" />
-          <span>{{ t('logsCenter.tabs.workers') }}</span>
+        <TabsTrigger data-testid="logs-tab-workers" value="workers" variant="surface">
+          <Server class="h-4 w-4 shrink-0" stroke-width="1.75" />
+          <span class="truncate">{{ t('logsCenter.tabs.workers') }}</span>
         </TabsTrigger>
-        <TabsTrigger data-testid="logs-tab-access" value="access">
-          <ClipboardList class="h-3.5 w-3.5 mr-1.5" />
-          <span>{{ t('logsCenter.tabs.access') }}</span>
+        <TabsTrigger data-testid="logs-tab-access" value="access" variant="surface">
+          <ClipboardList class="h-4 w-4 shrink-0" stroke-width="1.75" />
+          <span class="truncate">{{ t('logsCenter.tabs.access') }}</span>
         </TabsTrigger>
-        <TabsTrigger data-testid="logs-tab-audit" value="audit">
-          <ShieldCheck class="h-3.5 w-3.5 mr-1.5" />
-          <span>{{ t('logsCenter.tabs.audit') }}</span>
+        <TabsTrigger data-testid="logs-tab-audit" value="audit" variant="surface">
+          <ShieldCheck class="h-4 w-4 shrink-0" stroke-width="1.75" />
+          <span class="truncate">{{ t('logsCenter.tabs.audit') }}</span>
         </TabsTrigger>
-        <TabsTrigger data-testid="logs-tab-errors" value="errors">
-          <AlertTriangle class="h-3.5 w-3.5 mr-1.5" />
-          <span>{{ t('logsCenter.tabs.errors') }}</span>
+        <TabsTrigger data-testid="logs-tab-errors" value="errors" variant="surface">
+          <AlertTriangle class="h-4 w-4 shrink-0" stroke-width="1.75" />
+          <span class="truncate">{{ t('logsCenter.tabs.errors') }}</span>
         </TabsTrigger>
       </TabsList>
     </Tabs>

@@ -115,8 +115,8 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="space-y-3">
-    <div class="rounded-md border border-line bg-surface p-3.5 space-y-2.5">
+  <div class="space-y-4">
+    <div class="rounded-md border border-line bg-surface card-shadow p-4 space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <p class="text-xs text-fg-muted">{{ t('logsCenter.audit.hint') }}</p>
         <div class="flex items-center gap-2 shrink-0">
@@ -183,7 +183,7 @@ onMounted(() => {
       </div>
     </div>
 
-    <div class="rounded-md border border-line bg-surface overflow-hidden">
+    <div class="rounded-md border border-line bg-surface card-shadow overflow-hidden">
       <div v-if="loading && entries.length === 0" class="p-10 text-center text-xs text-fg-muted">
         <Loader2 class="h-5 w-5 animate-spin mx-auto mb-2" />
         <p>{{ t('logsCenter.audit.loading') }}</p>
@@ -195,7 +195,7 @@ onMounted(() => {
         <div
           v-for="item in filteredEntries"
           :key="item.id"
-          class="px-3.5 py-2.5 hover:bg-hover/60 transition-colors cursor-pointer"
+          class="px-4 py-2.5 hover:bg-hover/60 transition-colors cursor-pointer"
           data-testid="audit-log-row"
           @click="expandedId = expandedId === item.id ? null : item.id"
         >
