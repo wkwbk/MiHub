@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
-import { Cloud, Loader2, Trash2 } from '@lucide/vue';
+import { Cloud, Loader2 } from '@lucide/vue';
 import { request } from '@/lib/http.js';
 import { useI18n } from '@/i18n/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
@@ -101,26 +101,6 @@ onMounted(() => {
     <template #icon>
       <Cloud class="h-4 w-4" />
     </template>
-    <template #actions>
-      <span
-        v-if="loadingStatus"
-        class="inline-flex items-center gap-1.5 rounded-md border border-line bg-hover px-2.5 py-0.5 text-[11px] font-medium text-fg-muted"
-      >
-        <Loader2 class="h-3 w-3 animate-spin" />
-        {{ t('common.loading') }}
-      </span>
-      <span
-        v-else
-        :class="
-          hasCfToken
-            ? 'border-status-success-border bg-status-success-bg text-status-success'
-            : 'border-line bg-hover text-fg-muted'
-        "
-        class="inline-flex items-center rounded-md border px-2.5 py-0.5 text-[11px] font-medium"
-      >
-        {{ hasCfToken ? t('settings.agentCloudflareStatusReady') : t('settings.agentCloudflareStatusEmpty') }}
-      </span>
-    </template>
 
     <div
       v-if="loadingStatus"
@@ -133,31 +113,22 @@ onMounted(() => {
 
     <div v-else class="space-y-4">
       <SecretInput
+        :clear-disabled="savingToken"
+        :clearable="hasCfToken"
         :hint="t('settings.agentCloudflareTokenHint')"
         :label="t('settings.agentCloudflareTokenLabel')"
         :model-value="cfTokenInput"
         :placeholder="
           hasCfToken ? t('settings.agentCloudflareTokenSavedPlaceholder') : t('settings.agentCloudflareTokenPlaceholder')
         "
+        :saved="hasCfToken"
+        clear-test-id="agent-cloudflare-clear-btn"
+        status-test-id="agent-cloudflare-token-status"
+        @toggle-clear="clearCloudflareToken"
         @update:model-value="cfTokenInput = String($event ?? '')"
       />
 
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <Button
-          v-if="hasCfToken"
-          :disabled="savingToken"
-          class="h-8"
-          data-testid="agent-cloudflare-clear-btn"
-          size="sm"
-          type="button"
-          variant="danger"
-          @click="clearCloudflareToken"
-        >
-          <Trash2 class="h-3.5 w-3.5" />
-          <span>{{ t('settings.agentCloudflareClearBtn') }}</span>
-        </Button>
-        <span v-else />
-
+      <div class="flex items-center justify-end">
         <Button
           :disabled="savingToken"
           class="h-8 px-4"

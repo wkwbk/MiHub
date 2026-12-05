@@ -90,6 +90,31 @@ function updatePanelEvents(patch: Partial<PanelNotifyEventsConfig>): void {
   });
 }
 
+const notifyThresholdDays = computed<number>(() => {
+  const n = Number(props.settings?.notifyThresholdDays);
+  return Number.isFinite(n) && n >= 1 ? Math.min(365, Math.floor(n)) : 3;
+});
+
+const notifyThresholdPercent = computed<number>(() => {
+  const n = Number(props.settings?.notifyThresholdPercent);
+  return Number.isFinite(n) && n >= 1 ? Math.min(100, Math.floor(n)) : 90;
+});
+
+function updateNotifyThreshold(
+  key: 'notifyThresholdDays' | 'notifyThresholdPercent',
+  raw: string | number,
+  min: number,
+  max: number,
+  fallback: number,
+): void {
+  const parsed = Number(raw);
+  const clamped = Number.isFinite(parsed) && parsed >= min ? Math.min(max, Math.floor(parsed)) : fallback;
+  emit('update:settings', {
+    ...props.settings,
+    [key]: clamped,
+  });
+}
+
 function updateAgentAlerts(patch: Partial<AgentAlertsNotifyConfig>): void {
   patchNotifications({
     agentAlerts: {
@@ -300,15 +325,7 @@ function testAgentOverrideChat(): Promise<void> {
         <!-- Telegram Channel -->
         <div class="space-y-3 rounded-md border border-line bg-inset/40 p-3.5">
           <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2 min-w-0">
-              <span class="text-xs font-semibold text-fg">{{ t('settings.agentNotifyTelegramSection') }}</span>
-              <span
-                v-if="notifications.telegram.hasBotToken && !notifications.telegram.clearBotToken"
-                class="text-[11px] font-mono text-status-success"
-              >
-                {{ t('settings.agentNotifyTokenSaved') }}
-              </span>
-            </div>
+            <span class="text-xs font-semibold text-fg truncate">{{ t('settings.agentNotifyTelegramSection') }}</span>
             <Switch
               :aria-label="t('settings.notifyTelegramEnableLabel')"
               :model-value="notifications.telegram.enabled"
@@ -319,6 +336,8 @@ function testAgentOverrideChat(): Promise<void> {
           </div>
 
           <SecretInput
+            :clearable="notifications.telegram.hasBotToken"
+            :clearing="Boolean(notifications.telegram.clearBotToken)"
             :hint="t('settings.telegramBotTokenHint')"
             :label="t('settings.telegramBotTokenLabel')"
             :model-value="notifications.telegram.botToken"
@@ -329,24 +348,12 @@ function testAgentOverrideChat(): Promise<void> {
                   ? t('settings.telegramBotTokenSavedPlaceholder')
                   : '123456:ABC-DEF...'
             "
+            :saved="notifications.telegram.hasBotToken"
+            clear-test-id="notify-tg-clear-token-btn"
             input-id="notify-tg-token"
+            @toggle-clear="toggleClearTelegramToken"
             @update:model-value="(val) => updateTelegram({ botToken: val, clearBotToken: false })"
-          >
-            <template v-if="notifications.telegram.hasBotToken" #labelAction>
-              <button
-                class="shrink-0 text-[11px] text-status-danger hover:underline"
-                data-testid="notify-tg-clear-token-btn"
-                type="button"
-                @click="toggleClearTelegramToken"
-              >
-                {{
-                  notifications.telegram.clearBotToken
-                    ? t('settings.agentNotifyUndoClear')
-                    : t('settings.agentNotifyClearToken')
-                }}
-              </button>
-            </template>
-          </SecretInput>
+          />
 
           <div>
             <div class="flex items-center gap-1 mb-1.5">
@@ -401,15 +408,7 @@ function testAgentOverrideChat(): Promise<void> {
         <!-- Custom Webhook Channel -->
         <div class="space-y-3 rounded-md border border-line bg-inset/40 p-3.5">
           <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2 min-w-0">
-              <span class="text-xs font-semibold text-fg">{{ t('settings.agentNotifyWebhookSection') }}</span>
-              <span
-                v-if="notifications.webhook.hasSecret && !notifications.webhook.clearSecret"
-                class="text-[11px] font-mono text-status-success"
-              >
-                {{ t('settings.agentNotifyWebhookSecretConfigured') }}
-              </span>
-            </div>
+            <span class="text-xs font-semibold text-fg truncate">{{ t('settings.agentNotifyWebhookSection') }}</span>
             <Switch
               :aria-label="t('settings.notifyWebhookEnableLabel')"
               :model-value="notifications.webhook.enabled"
@@ -432,6 +431,8 @@ function testAgentOverrideChat(): Promise<void> {
           </div>
 
           <SecretInput
+            :clearable="notifications.webhook.hasSecret"
+            :clearing="Boolean(notifications.webhook.clearSecret)"
             :hint="t('settings.agentNotifyWebhookSecretHint')"
             :label="t('settings.agentNotifyWebhookSecretLabel')"
             :model-value="notifications.webhook.secret"
@@ -442,24 +443,12 @@ function testAgentOverrideChat(): Promise<void> {
                   ? t('settings.agentNotifyWebhookSecretSavedPlaceholder')
                   : t('settings.agentNotifyWebhookSecretPlaceholder')
             "
+            :saved="notifications.webhook.hasSecret"
+            clear-test-id="notify-webhook-clear-secret-btn"
             input-id="notify-webhook-secret"
+            @toggle-clear="toggleClearWebhookSecret"
             @update:model-value="(val) => updateWebhook({ secret: val, clearSecret: false })"
-          >
-            <template v-if="notifications.webhook.hasSecret" #labelAction>
-              <button
-                class="shrink-0 text-[11px] text-status-danger hover:underline"
-                data-testid="notify-webhook-clear-secret-btn"
-                type="button"
-                @click="toggleClearWebhookSecret"
-              >
-                {{
-                  notifications.webhook.clearSecret
-                    ? t('settings.agentNotifyUndoClear')
-                    : t('settings.agentNotifyClearSecret')
-                }}
-              </button>
-            </template>
-          </SecretInput>
+          />
 
           <div class="flex flex-wrap items-center gap-3 pt-1">
             <Button
@@ -491,7 +480,7 @@ function testAgentOverrideChat(): Promise<void> {
       </div>
 
       <!-- Event Subscriptions Section -->
-      <div class="space-y-4 border-t border-line pt-4">
+      <div class="flex flex-col gap-4 border-t border-line pt-4">
         <div class="flex items-center justify-between gap-2">
           <h4 class="text-xs font-semibold text-fg">
             {{ t('settings.notifyEventsSectionTitle') }}
@@ -552,6 +541,54 @@ function testAgentOverrideChat(): Promise<void> {
                 class="shrink-0"
                 @update:model-value="(val) => updatePanelEvents({ [item.key]: Boolean(val) })"
               />
+            </div>
+          </div>
+
+          <!-- Subscription Alert Thresholds -->
+          <div
+            :class="!notifications.panelEvents.enabled || !notifications.panelEvents.subscriptionSync ? 'opacity-60' : ''"
+            class="grid grid-cols-1 gap-3 rounded-md border border-line bg-inset/40 p-3.5 sm:grid-cols-2 transition-opacity"
+          >
+            <div class="space-y-1.5">
+              <div class="flex items-center gap-1">
+                <Label for="notify-threshold-days">{{ t('settings.notifyThresholdDaysLabel') }}</Label>
+                <SettingHelpTip :content="t('settings.notifyThresholdDaysHint')" />
+              </div>
+              <div class="flex items-center gap-2">
+                <Input
+                  id="notify-threshold-days"
+                  :disabled="!notifications.panelEvents.enabled || !notifications.panelEvents.subscriptionSync"
+                  :model-value="notifyThresholdDays"
+                  class="font-mono"
+                  data-testid="notify-threshold-days-input"
+                  max="365"
+                  min="1"
+                  type="number"
+                  @update:model-value="(val) => updateNotifyThreshold('notifyThresholdDays', val, 1, 365, 3)"
+                />
+                <span class="shrink-0 text-xs text-fg-subtle">{{ t('settings.notifyThresholdDaysUnit') }}</span>
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <div class="flex items-center gap-1">
+                <Label for="notify-threshold-percent">{{ t('settings.notifyThresholdPercentLabel') }}</Label>
+                <SettingHelpTip :content="t('settings.notifyThresholdPercentHint')" />
+              </div>
+              <div class="flex items-center gap-2">
+                <Input
+                  id="notify-threshold-percent"
+                  :disabled="!notifications.panelEvents.enabled || !notifications.panelEvents.subscriptionSync"
+                  :model-value="notifyThresholdPercent"
+                  class="font-mono"
+                  data-testid="notify-threshold-percent-input"
+                  max="100"
+                  min="1"
+                  type="number"
+                  @update:model-value="(val) => updateNotifyThreshold('notifyThresholdPercent', val, 1, 100, 90)"
+                />
+                <span class="shrink-0 text-xs text-fg-subtle">%</span>
+              </div>
             </div>
           </div>
         </div>

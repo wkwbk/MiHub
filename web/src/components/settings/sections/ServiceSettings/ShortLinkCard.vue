@@ -121,6 +121,7 @@ async function handleTestConnection() {
               ? t('settings.shortLinkTokenSavedPlaceholder')
               : t('settings.shortLinkTokenPlaceholder')
           "
+          :saved="Boolean(shortLinkConfig.hasToken)"
           @update:model-value="updateField('apiToken', String($event ?? ''))"
         />
       </div>

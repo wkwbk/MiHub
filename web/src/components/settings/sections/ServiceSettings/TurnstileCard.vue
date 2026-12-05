@@ -95,6 +95,10 @@ function updateField<K extends keyof TurnstileConfig>(key: K, value: TurnstileCo
                 ? t('settings.turnstileEnvFallbackPlaceholder')
                 : t('settings.turnstileSecretPlaceholder')
           "
+          :saved="Boolean(turnstileConfig.hasSecretKey)"
+          :status-text="
+            !turnstileConfig.hasSecretKey && turnstileConfig.hasEnvKeys ? t('settings.secretEnvConfigured') : ''
+          "
           @update:model-value="updateField('secretKey', String($event ?? ''))"
         />
       </div>

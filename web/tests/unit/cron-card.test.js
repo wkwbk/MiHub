@@ -75,7 +75,7 @@ describe('CronCard', () => {
 
     expect(wrapper.find('.callout-warning').exists()).toBe(false);
     expect(wrapper.find('[data-testid="cron-secret-status"]').text()).toContain('已配置');
-    expect(wrapper.find('[data-testid="cron-secret-clear-btn"]').text()).toContain('清除密钥');
+    expect(wrapper.find('[data-testid="cron-secret-clear-btn"]').text()).toContain('清除');
     expect(wrapper.find('[data-testid="cron-redacted-hint"]').exists()).toBe(false);
     expect(wrapper.find('input[aria-label*="订阅更新与通知"]').element.value).toContain(
       '/cron/subscriptions?secret=my-secret-123',
@@ -130,7 +130,7 @@ describe('CronCard', () => {
     await nextTick();
 
     expect(wrapper.props('settings').clearCronSecret).toBe(false);
-    expect(clearBtn.text()).toContain('清除密钥');
+    expect(clearBtn.text()).toContain('清除');
     expect(wrapper.find('.callout-warning').exists()).toBe(false);
   });
 });

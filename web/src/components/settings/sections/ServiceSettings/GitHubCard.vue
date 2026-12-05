@@ -98,34 +98,19 @@ const statusBadgeText = computed(() => {
 
     <div class="space-y-4">
       <SecretInput
+        :clearable="hasSavedToken"
+        :clearing="isClearingToken"
         :hint="t('settings.githubTokenHint')"
+        :label="t('settings.githubTokenLabel')"
         :model-value="githubConfig.token || ''"
         :placeholder="tokenPlaceholder"
+        :status-text="statusBadgeText"
+        clear-test-id="github-token-clear-btn"
         input-id="github-token-input"
-        :label="t('settings.githubTokenLabel')"
+        status-test-id="github-token-status"
+        @toggle-clear="toggleClearToken"
         @update:model-value="updateToken"
-      >
-        <template v-if="statusBadgeText || hasSavedToken" #labelAction>
-          <div class="flex items-center gap-2 shrink-0">
-            <span
-              v-if="statusBadgeText"
-              class="text-[11px] font-mono text-status-success"
-              data-testid="github-token-status"
-            >
-              {{ statusBadgeText }}
-            </span>
-            <button
-              v-if="hasSavedToken"
-              class="shrink-0 text-[11px] text-status-danger hover:underline"
-              data-testid="github-token-clear-btn"
-              type="button"
-              @click="toggleClearToken"
-            >
-              {{ isClearingToken ? t('settings.githubTokenUndoClear') : t('settings.githubTokenClearAction') }}
-            </button>
-          </div>
-        </template>
-      </SecretInput>
+      />
 
       <div class="space-y-1.5">
         <Label for="github-proxy-input">{{ t('settings.githubProxyLabel') }}</Label>

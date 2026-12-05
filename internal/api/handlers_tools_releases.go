@@ -351,40 +351,7 @@ func (rt *Router) handleGithubRelease(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, statusCode, data)
 }
 
-// 3. ALL /api/appstore/release (public)
-func (rt *Router) handleAppStoreRelease(w http.ResponseWriter, r *http.Request) {
-	if !rt.checkReleaseRateLimit(w, r) {
-		return
-	}
-	id := strings.TrimSpace(r.URL.Query().Get("id"))
-	rawCountry := strings.TrimSpace(r.URL.Query().Get("country"))
-	if rawCountry == "" {
-		rawCountry = "us"
-	}
-	if !appIDPattern.MatchString(id) {
-		writeStandardError(w, http.StatusBadRequest, "Invalid id parameter. Expected numeric App Store ID", "INTERNAL_ERROR")
-		return
-	}
-	if !countryPattern.MatchString(rawCountry) {
-		writeStandardError(w, http.StatusBadRequest, "Invalid country parameter. Expected 2-letter country code", "INTERNAL_ERROR")
-		return
-	}
-	country := strings.ToLower(rawCountry)
-	data, cacheStatus, cacheControl, statusCode, errMsg := rt.fetchAppStoreReleaseMeta(r.Context(), id, country)
-	if errMsg != "" {
-		writeStandardError(w, statusCode, errMsg, "INTERNAL_ERROR")
-		return
-	}
-	if cacheStatus != "" {
-		w.Header().Set("X-Cache-Status", cacheStatus)
-	}
-	if cacheControl != "" {
-		w.Header().Set("Cache-Control", cacheControl)
-	}
-	writeJSON(w, statusCode, data)
-}
-
-// 3b. POST /api/releases/batch (public)
+// 3. POST /api/releases/batch (public)
 func (rt *Router) handleReleasesBatch(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")

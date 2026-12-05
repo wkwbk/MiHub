@@ -532,19 +532,6 @@ export async function fetchGithubLatestRelease(
   }
 }
 
-export async function fetchAppStoreRelease(
-  id: string,
-  country: string,
-): Promise<ReleaseMetaResponse | ApiFailureResult> {
-  try {
-    return await api.get<ReleaseMetaResponse>(
-      `${API_ENDPOINTS.APPSTORE_RELEASE}?id=${encodeURIComponent(id)}&country=${encodeURIComponent(country)}`,
-    );
-  } catch (error) {
-    return handleApiError(error, 'fetchAppStoreRelease');
-  }
-}
-
 export async function fetchReleasesBatch(
   payload: ReleasesBatchPayload,
 ): Promise<ReleasesBatchResponse | ApiFailureResult> {

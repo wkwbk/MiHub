@@ -105,7 +105,6 @@ export const API_ENDPOINTS = {
   PUBLIC_CORES: '/api/public_cores',
   PUBLIC_LINKS: '/api/public_links',
   GITHUB_RELEASE: '/api/github/release',
-  APPSTORE_RELEASE: '/api/appstore/release',
   RELEASES_BATCH: '/api/releases/batch',
 
   // Agent 控制面

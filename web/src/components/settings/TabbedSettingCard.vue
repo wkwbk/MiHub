@@ -51,7 +51,7 @@ const gridColsClass = computed(() => {
       <slot name="actions" />
     </template>
 
-    <div class="space-y-4">
+    <div class="flex flex-col gap-4">
       <Tabs :model-value="modelValue" @update:model-value="emit('update:modelValue', String($event))">
         <TabsList :class="['grid w-full', gridColsClass]" :data-testid="tabsTestId">
           <TabsTrigger v-for="tab in tabs" :key="tab.value" :data-testid="tab.testId" :value="tab.value">

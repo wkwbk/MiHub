@@ -185,34 +185,19 @@ async function copyText(value: string): Promise<void> {
     <div class="space-y-4">
       <!-- Cron Secret 输入框 -->
       <SecretInput
+        :clearable="hasSavedCronSecret"
+        :clearing="isClearingCronSecret"
         :hint="t('settings.cronSecretHint')"
         :model-value="settings.cronSecret || ''"
         :placeholder="cronSecretPlaceholder"
+        :status-text="statusBadgeText"
+        clear-test-id="cron-secret-clear-btn"
         input-id="cron-secret-input"
         label="Cron Secret"
+        status-test-id="cron-secret-status"
+        @toggle-clear="toggleClearCronSecret"
         @update:model-value="updateCronSecret"
-      >
-        <template v-if="statusBadgeText || hasSavedCronSecret" #labelAction>
-          <div class="flex items-center gap-2 shrink-0">
-            <span
-              v-if="statusBadgeText"
-              class="text-[11px] font-mono text-status-success"
-              data-testid="cron-secret-status"
-            >
-              {{ statusBadgeText }}
-            </span>
-            <button
-              v-if="hasSavedCronSecret"
-              class="shrink-0 text-[11px] text-status-danger hover:underline"
-              data-testid="cron-secret-clear-btn"
-              type="button"
-              @click="toggleClearCronSecret"
-            >
-              {{ isClearingCronSecret ? t('settings.cronSecretUndoClear') : t('settings.cronSecretClearAction') }}
-            </button>
-          </div>
-        </template>
-      </SecretInput>
+      />
 
       <!-- 按业务拆分的 Cron 任务链接（自动生成） -->
       <div v-if="cronTasks.length > 0" class="space-y-3">

@@ -20,7 +20,6 @@ vi.mock('@/lib/api.js', () => ({
   })),
   initPublicResource: vi.fn(async () => ({ success: true })),
   savePublicResource: vi.fn(async () => ({ success: true })),
-  fetchAppStoreRelease: vi.fn(async () => ({})),
   fetchGithubLatestRelease: vi.fn(async () => ({})),
   fetchReleasesBatch: vi.fn(async () => ({ github: {}, appstore: {} })),
 }));

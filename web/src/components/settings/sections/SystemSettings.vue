@@ -358,18 +358,11 @@ async function confirmImportAgentState(): Promise<void> {
                 ? t('systemSettings.externalApiTokenSavedPlaceholder')
                 : t('systemSettings.externalApiTokenValuePlaceholder')
             "
+            :status-text="externalApiTokenStatusText"
             input-id="external-api-token-input"
+            status-test-id="external-api-token-status"
             @update:model-value="updatePrimaryToken({ token: String($event ?? '') })"
-          >
-            <template v-if="externalApiTokenStatusText" #labelAction>
-              <span
-                class="shrink-0 text-[11px] font-mono text-status-success"
-                data-testid="external-api-token-status"
-              >
-                {{ externalApiTokenStatusText }}
-              </span>
-            </template>
-          </SecretInput>
+          />
         </div>
 
         <div class="flex flex-wrap gap-2.5">

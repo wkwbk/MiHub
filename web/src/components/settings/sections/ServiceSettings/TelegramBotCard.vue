@@ -256,6 +256,8 @@ async function syncPushBot(): Promise<void> {
 
         <SecretInput
           v-else
+          :clearable="telegramPushConfig.hasBotToken"
+          :clearing="Boolean(telegramPushConfig.clearBotToken)"
           :hint="t('settings.telegramPushTokenHint')"
           :label="t('settings.telegramBotDedicatedTokenLabel')"
           :model-value="telegramPushConfig.botToken"
@@ -266,29 +268,19 @@ async function syncPushBot(): Promise<void> {
                 ? t('settings.telegramBotTokenSavedPlaceholder')
                 : '123456:ABC-DEF...'
           "
+          :saved="telegramPushConfig.hasBotToken"
+          clear-test-id="telegram-bot-clear-token-btn"
           input-id="telegram-bot-dedicated-token"
+          @toggle-clear="toggleClearDedicatedToken"
           @update:model-value="(val) => updatePushConfig({ botToken: val, clearBotToken: false })"
-        >
-          <template v-if="telegramPushConfig.hasBotToken" #labelAction>
-            <button
-              class="shrink-0 text-[11px] text-status-danger hover:underline"
-              data-testid="telegram-bot-clear-token-btn"
-              type="button"
-              @click="toggleClearDedicatedToken"
-            >
-              {{
-                telegramPushConfig.clearBotToken
-                  ? t('settings.agentNotifyUndoClear')
-                  : t('settings.agentNotifyClearToken')
-              }}
-            </button>
-          </template>
-        </SecretInput>
+        />
       </div>
 
       <!-- Webhook Secret -->
       <SecretInput
         :aria-label="t('settings.telegramWebhookSecret')"
+        :clearable="telegramPushConfig.hasWebhookSecret"
+        :clearing="Boolean(telegramPushConfig.clearWebhookSecret)"
         :hint="t('settings.telegramWebhookSecretHint')"
         :label="t('settings.telegramWebhookSecret')"
         :model-value="telegramPushConfig.webhookSecret"
@@ -299,23 +291,12 @@ async function syncPushBot(): Promise<void> {
               ? t('settings.telegramWebhookSecretSavedPlaceholder')
               : 'random_secret-token'
         "
+        :saved="telegramPushConfig.hasWebhookSecret"
+        clear-test-id="telegram-bot-clear-secret-btn"
         input-id="telegram-bot-webhook-secret"
+        @toggle-clear="toggleClearWebhookSecret"
         @update:model-value="(val) => updatePushConfig({ webhookSecret: val, clearWebhookSecret: false })"
       >
-        <template v-if="telegramPushConfig.hasWebhookSecret" #labelAction>
-          <button
-            class="shrink-0 text-[11px] text-status-danger hover:underline"
-            data-testid="telegram-bot-clear-secret-btn"
-            type="button"
-            @click="toggleClearWebhookSecret"
-          >
-            {{
-              telegramPushConfig.clearWebhookSecret
-                ? t('settings.agentNotifyUndoClear')
-                : t('settings.agentNotifyClearSecret')
-            }}
-          </button>
-        </template>
         <template #extra>
           <p v-if="webhookSecret && !isWebhookSecretValid" class="mt-1.5 text-xs text-status-danger">
             {{ t('settings.telegramWebhookSecretInvalid') }}
