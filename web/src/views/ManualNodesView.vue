@@ -87,6 +87,8 @@ const {
   setPingMode,
   agentProbeMode,
   setAgentProbeMode,
+  agentProbeSettings,
+  updateAgentProbeSettings,
   availableProbeCores,
   isLoadingProbeCores,
   refreshProbeCores,
@@ -210,6 +212,7 @@ const handleTagReorder = (newOrder: string[]) => {
     <ManualNodePanel
       :active-tag-filters="activeTagFilters"
       :agent-probe-mode="agentProbeMode"
+      :agent-probe-settings="agentProbeSettings"
       :attr-filters="attrFilters"
       :available-probe-cores="availableProbeCores"
       :current-page="manualNodesCurrentPage"
@@ -238,6 +241,7 @@ const handleTagReorder = (newOrder: string[]) => {
       @update:items-per-page="(val) => (manualNodesPerPage = val)"
       @update:ping-mode="setPingMode"
       @update:agent-probe-mode="setAgentProbeMode"
+      @update:agent-probe-settings="updateAgentProbeSettings"
       @change-page="changeManualNodesPage"
       @update:search-term="handleSearchTermUpdate"
       @toggle-sort="isSortingNodes = !isSortingNodes"

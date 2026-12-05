@@ -4,6 +4,18 @@ import { isUdpOnlyProtocol } from '@/core/protocols/constants.js';
 
 export { isUdpOnlyProtocol };
 
+/**
+ * 将测速 Mbps 数值格式化为 MB/s 字符串（1 MB/s = 8 Mbps）
+ */
+export function formatSpeedMBs(speedMbps?: number, compact = false): string {
+  if (typeof speedMbps !== 'number' || !Number.isFinite(speedMbps) || speedMbps <= 0) {
+    return '';
+  }
+  const mbPerSec = speedMbps / 8;
+  const value = mbPerSec >= 100 ? mbPerSec.toFixed(0) : mbPerSec >= 10 ? mbPerSec.toFixed(1) : mbPerSec.toFixed(2);
+  return compact ? `${value}MB/s` : `${value} MB/s`;
+}
+
 export interface TcpingTarget {
   id: string;
   host: string;

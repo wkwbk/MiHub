@@ -5,7 +5,9 @@ import { extractHostAndPort } from '@/lib/utils.js';
 import { getItemTags } from '@/utils/tags.js';
 import {
   getEffectiveCountryInfo,
+  getIpFamily,
   getManualNodeProtocol,
+  isDualStackDirectInspect,
   normalizeIp,
   type NodeInspectInfo,
 } from '@/composables/manual-nodes/filters.js';
@@ -13,6 +15,7 @@ import { formatInspectCountryDisplay } from '@/composables/manual-nodes/country-
 import type { PingResult } from '@/composables/useManualNodes.js';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { useI18n } from '@/i18n/index.js';
+import { formatSpeedMBs } from '@/utils/ping.js';
 import NodeClientBadges from '@/components/nodes/NodeClientBadges.vue';
 import { useHorizontalScrollFade } from '@/composables/useHorizontalScrollFade.js';
 
@@ -53,14 +56,6 @@ const overflowCount = computed(() => Math.max(0, nodeTags.value.length - 2));
 
 const protocol = computed(() => getManualNodeProtocol(props.node.url));
 const hostAndPort = computed(() => extractHostAndPort(props.node.url));
-
-function getIpFamily(ip: string): 4 | 6 | 0 {
-  const clean = normalizeIp(ip);
-  if (!clean) return 0;
-  if (clean.includes(':')) return 6;
-  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(clean)) return 4;
-  return 0;
-}
 
 function formatEndpointSummary(
   prefix: string,
@@ -171,22 +166,9 @@ const networkBadge = computed(() => {
   return null;
 });
 
-const isDualStackDirect = computed(() => {
-  const info = props.inspectInfo;
-  if (!info) return false;
-  const isRelay = Boolean(info.isRelay || info.networkType === 'relay');
-  if (isRelay || info.networkType !== 'direct') return false;
-  const entryIp = typeof info.ip === 'string' ? info.ip.trim() : '';
-  const exitIp = typeof info.exitIp === 'string' ? info.exitIp.trim() : '';
-  const hostIp = hostAndPort.value.host ? hostAndPort.value.host.trim() : '';
-  const effectiveEntry = entryIp || hostIp;
-  if (!effectiveEntry || !exitIp || normalizeIp(exitIp) === normalizeIp(effectiveEntry)) {
-    return false;
-  }
-  const entryFamily = getIpFamily(effectiveEntry);
-  const exitFamily = getIpFamily(exitIp);
-  return entryFamily !== 0 && exitFamily !== 0 && entryFamily !== exitFamily;
-});
+const isDualStackDirect = computed(() =>
+  isDualStackDirectInspect(props.inspectInfo, hostAndPort.value.host || ''),
+);
 
 const unifiedIpTooltip = computed(() => {
   const info = props.inspectInfo;
@@ -335,7 +317,7 @@ const pingTooltip = computed(() => {
         `${engineLabel}: ${r.latency}ms`,
         r.country ? `落地 ${r.country}` : '',
         r.exitIp || '',
-        r.speedMbps ? `${r.speedMbps} Mbps` : '',
+        r.speedMbps ? formatSpeedMBs(r.speedMbps) : '',
         timeLabel,
       ]
         .filter(Boolean)
@@ -514,7 +496,7 @@ const {
             pingResult.country
           }}</span>
           <span>{{ pingResult.latency }}ms</span>
-          <span v-if="pingResult.speedMbps" class="text-sky-500">{{ pingResult.speedMbps }}M</span>
+          <span v-if="pingResult.speedMbps" class="text-sky-500">{{ formatSpeedMBs(pingResult.speedMbps, true) }}</span>
         </template>
         <span v-else-if="pingResult.status === 'unsupported'">{{
           pingResult.mode === 'agent' ? t('manualNodes.pingUnsupportedCoreShort') : 'UDP'

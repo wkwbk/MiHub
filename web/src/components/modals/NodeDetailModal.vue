@@ -17,15 +17,13 @@ import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { downloadDataUrlFile } from '@/utils/import-file.js';
 import { renderQrCodeToCanvas, sanitizeQrFilename } from '@/utils/qrcode.js';
 import { formatInspectCountryDisplay } from '@/composables/manual-nodes/country-display.js';
-import { normalizeCountryCode, normalizeIp, type NodeInspectInfo } from '@/composables/manual-nodes/filters.js';
-
-function getIpFamily(ip: string): 4 | 6 | 0 {
-  const clean = normalizeIp(ip);
-  if (!clean) return 0;
-  if (clean.includes(':')) return 6;
-  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(clean)) return 4;
-  return 0;
-}
+import {
+  getIpFamily,
+  isDualStackDirectInspect,
+  normalizeCountryCode,
+  normalizeIp,
+  type NodeInspectInfo,
+} from '@/composables/manual-nodes/filters.js';
 
 interface NetworkDisplayItem {
   key: string;
@@ -124,12 +122,7 @@ const networkItems = computed<NetworkDisplayItem[]>(() => {
     !isRelay && info.networkType !== 'cdn' && Boolean(entryIp && exitIp && normalizeIp(entryIp) === normalizeIp(exitIp));
   const entryFamily = getIpFamily(entryIp);
   const exitFamily = getIpFamily(exitIp);
-  const isDualStackDirect =
-    !isRelay &&
-    info.networkType === 'direct' &&
-    entryFamily !== 0 &&
-    exitFamily !== 0 &&
-    entryFamily !== exitFamily;
+  const isDualStackDirect = isDualStackDirectInspect(info);
 
   if (isRelay) {
     let reason = '';

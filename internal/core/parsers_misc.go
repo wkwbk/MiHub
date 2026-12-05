@@ -1,9 +1,11 @@
 package core
 
 import (
+	"encoding/base64"
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 var (
@@ -60,7 +62,7 @@ func ParseHTTPSURLToNodeIR(rawURL string, isTLS bool) *NodeIR {
 	if name == "" {
 		name = "HTTPS-" + server
 	}
-	username, password := splitUserPass(userInfo)
+	username, password := splitProxyUserPass(userInfo)
 
 	sec := "none"
 	if isTLS {
@@ -105,7 +107,7 @@ func ParseSOCKS5URLToNodeIR(rawURL string) *NodeIR {
 	if name == "" {
 		name = "SOCKS5-" + server
 	}
-	username, password := splitUserPass(userInfo)
+	username, password := splitProxyUserPass(userInfo)
 	useTLS := scheme == "socks5-tls" || params.GetOr("tls") == "1" || params.GetOr("tls") == "true" || params.GetOr("secure") == "1"
 	sec := "none"
 	if useTLS {
@@ -133,6 +135,49 @@ func ParseSOCKS5URLToNodeIR(rawURL string) *NodeIR {
 		TLS:            tls,
 		ProtocolParams: pp,
 	}
+}
+
+func splitProxyUserPass(userInfo string) (string, string) {
+	username, password := splitUserPass(userInfo)
+	if password == "" && username != "" && !strings.Contains(userInfo, ":") {
+		if decUser, decPass, ok := decodeSocksBase64UserPass(username); ok {
+			return decUser, decPass
+		}
+	}
+	return username, password
+}
+
+func decodeSocksBase64UserPass(raw string) (string, string, bool) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || strings.Contains(trimmed, ":") {
+		return "", "", false
+	}
+	var dec []byte
+	var err error
+	for _, enc := range []*base64.Encoding{
+		base64.StdEncoding,
+		base64.RawStdEncoding,
+		base64.RawURLEncoding,
+		base64.URLEncoding,
+	} {
+		if dec, err = enc.DecodeString(trimmed); err == nil {
+			break
+		}
+	}
+	if err != nil || len(dec) == 0 || !utf8.Valid(dec) {
+		return "", "", false
+	}
+	s := string(dec)
+	colon := strings.IndexByte(s, ':')
+	if colon <= 0 {
+		return "", "", false
+	}
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f {
+			return "", "", false
+		}
+	}
+	return s[:colon], s[colon+1:], true
 }
 
 // ParseWireGuardURLToNodeIR parses wireguard:// and wg:// URIs.
@@ -513,7 +558,7 @@ func ParseNaiveURLToNodeIR(rawURL, scheme string) *NodeIR {
 	if server == "" || port < 1 || port > 65535 {
 		return nil
 	}
-	username, password := splitUserPass(userInfo)
+	username, password := splitProxyUserPass(userInfo)
 	params := ParseQueryParams(rawURL)
 	name := ExtractName(rawURL)
 	if name == "" {

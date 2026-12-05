@@ -23,9 +23,10 @@ import (
 )
 
 const (
-	defaultTestURL     = "https://www.gstatic.com/generate_204"
-	defaultDownloadURL = "https://speed.cloudflare.com/__down?bytes=5000000"
-	maxDownloadBytes   = 5 * 1024 * 1024
+	defaultTestURL      = "https://www.gstatic.com/generate_204"
+	defaultDownloadURL  = "https://speed.cloudflare.com/__down?bytes=25000000"
+	maxDownloadBytes    = 100 * 1024 * 1024
+	defaultSpeedTimeout = 10 * time.Second
 )
 
 // Options controls probe execution behavior.
@@ -38,6 +39,8 @@ type Options struct {
 	TestURL             string
 	DownloadURL         string
 	Timeout             time.Duration
+	SpeedTimeout        time.Duration
+	Concurrency         int
 	AllowPrivateForTest bool
 }
 
@@ -46,6 +49,15 @@ type coreProbeItem struct {
 	Target    protocol.ProbeTarget
 	Parsed    *ParsedProxy
 	LocalPort int
+}
+
+type coreBatchConfig struct {
+	mode         string
+	testURL      string
+	downloadURL  string
+	timeout      time.Duration
+	speedTimeout time.Duration
+	concurrency  int
 }
 
 // RunWithOptions executes real multi-protocol probing via local sing-box/xray when available,
@@ -59,12 +71,30 @@ func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Op
 		mode = "latency"
 	}
 	testURL := strings.TrimSpace(opts.TestURL)
-	if testURL == "" {
+	if !isHTTPOrHTTPSURL(testURL) {
 		testURL = defaultTestURL
 	}
 	downloadURL := strings.TrimSpace(opts.DownloadURL)
-	if downloadURL == "" {
+	if !isHTTPOrHTTPSURL(downloadURL) {
 		downloadURL = defaultDownloadURL
+	}
+	speedTimeout := opts.SpeedTimeout
+	if speedTimeout <= 0 {
+		speedTimeout = defaultSpeedTimeout
+	} else if speedTimeout < 3*time.Second {
+		speedTimeout = 3 * time.Second
+	} else if speedTimeout > 30*time.Second {
+		speedTimeout = 30 * time.Second
+	}
+	concurrency := opts.Concurrency
+	if concurrency <= 0 {
+		if mode == "speed" {
+			concurrency = 2
+		} else {
+			concurrency = 10
+		}
+	} else if concurrency > 20 {
+		concurrency = 20
 	}
 
 	results := make([]protocol.ProbeResult, len(targets))
@@ -121,26 +151,21 @@ func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Op
 					idx++
 				}
 			} else {
-				// Fallback to sequential per-item allocation if bulk reservation failed.
-				assignItemPorts := func(items []coreProbeItem) []coreProbeItem {
-					kept := items[:0]
-					for _, it := range items {
-						p, err := allocateFreePort()
-						if err != nil {
-							if isUDPOnlyScheme(it.Parsed.Scheme) {
-								results[it.Index] = unsupportedProbeResult(it.Target, it.Parsed, err.Error())
-							} else {
-								fallbackIndices = append(fallbackIndices, it.Index)
-							}
-							continue
-						}
-						it.LocalPort = p
-						kept = append(kept, it)
-					}
-					return kept
+				errMsg := "failed to allocate local ports"
+				if portErr != nil {
+					errMsg = portErr.Error()
 				}
-				singboxItems = assignItemPorts(singboxItems)
-				xrayItems = assignItemPorts(xrayItems)
+				for _, list := range [][]coreProbeItem{singboxItems, xrayItems} {
+					for _, it := range list {
+						if isUDPOnlyScheme(it.Parsed.Scheme) {
+							results[it.Index] = unsupportedProbeResult(it.Target, it.Parsed, errMsg)
+						} else {
+							fallbackIndices = append(fallbackIndices, it.Index)
+						}
+					}
+				}
+				singboxItems = nil
+				xrayItems = nil
 			}
 		}
 	} else {
@@ -151,6 +176,15 @@ func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Op
 			}
 			fallbackIndices = append(fallbackIndices, i)
 		}
+	}
+
+	batchCfg := coreBatchConfig{
+		mode:         mode,
+		testURL:      testURL,
+		downloadURL:  downloadURL,
+		timeout:      opts.Timeout,
+		speedTimeout: speedTimeout,
+		concurrency:  concurrency,
 	}
 
 	var batchWG sync.WaitGroup
@@ -166,7 +200,7 @@ func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Op
 				if len(sub) == 0 {
 					return
 				}
-				err := runCoreBatch(ctx, core, sub, mode, testURL, downloadURL, opts.Timeout, results)
+				err := runCoreBatch(ctx, core, sub, batchCfg, results)
 				if err == nil {
 					return
 				}
@@ -187,7 +221,7 @@ func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Op
 						if len(otherItems) == 0 {
 							return
 						}
-						if retryErr := runCoreBatch(ctx, core, otherItems, mode, testURL, downloadURL, opts.Timeout, results); retryErr == nil {
+						if retryErr := runCoreBatch(ctx, core, otherItems, batchCfg, results); retryErr == nil {
 							return
 						} else {
 							err = retryErr
@@ -203,18 +237,7 @@ func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Op
 				}
 				it := sub[0]
 				if it.Parsed != nil && isUDPOnlyScheme(it.Parsed.Scheme) {
-					results[it.Index] = protocol.ProbeResult{
-						ID:         it.Target.ID,
-						Name:       firstNonEmpty(it.Target.Name, it.Parsed.Name),
-						URL:        it.Target.URL,
-						Host:       it.Parsed.Server,
-						Port:       it.Parsed.Port,
-						Mode:       "proxy-http",
-						ProbeMode:  "core",
-						CoreEngine: core.Engine,
-						OK:         false,
-						Error:      err.Error(),
-					}
+					results[it.Index] = failedCoreResult(core.Engine, it, err.Error())
 					return
 				}
 				fallbackMu.Lock()
@@ -461,14 +484,39 @@ func (b *limitedBuffer) String() string {
 	return strings.TrimSpace(b.buf.String())
 }
 
+func isHTTPOrHTTPSURL(raw string) bool {
+	lower := strings.ToLower(strings.TrimSpace(raw))
+	return strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://")
+}
+
+func failedCoreResult(engine string, it coreProbeItem, errMsg string) protocol.ProbeResult {
+	name := it.Target.Name
+	host := ""
+	port := 0
+	if it.Parsed != nil {
+		name = firstNonEmpty(it.Target.Name, it.Parsed.Name)
+		host = it.Parsed.Server
+		port = it.Parsed.Port
+	}
+	return protocol.ProbeResult{
+		ID:         it.Target.ID,
+		Name:       name,
+		URL:        it.Target.URL,
+		Host:       host,
+		Port:       port,
+		Mode:       "proxy-http",
+		ProbeMode:  "core",
+		CoreEngine: engine,
+		OK:         false,
+		Error:      errMsg,
+	}
+}
+
 func runCoreBatch(
 	ctx context.Context,
 	core CoreInfo,
 	items []coreProbeItem,
-	mode string,
-	testURL string,
-	downloadURL string,
-	timeout time.Duration,
+	cfg coreBatchConfig,
 	results []protocol.ProbeResult,
 ) error {
 	validItems := make([]coreProbeItem, 0, len(items))
@@ -480,26 +528,7 @@ func runCoreBatch(
 			_, buildErr = buildSingBoxOutbound(fmt.Sprintf("out-%d", it.Index), it.Parsed)
 		}
 		if buildErr != nil {
-			host := ""
-			port := 0
-			name := it.Target.Name
-			if it.Parsed != nil {
-				name = firstNonEmpty(it.Target.Name, it.Parsed.Name)
-				host = it.Parsed.Server
-				port = it.Parsed.Port
-			}
-			results[it.Index] = protocol.ProbeResult{
-				ID:         it.Target.ID,
-				Name:       name,
-				URL:        it.Target.URL,
-				Host:       host,
-				Port:       port,
-				Mode:       "proxy-http",
-				ProbeMode:  "core",
-				CoreEngine: core.Engine,
-				OK:         false,
-				Error:      buildErr.Error(),
-			}
+			results[it.Index] = failedCoreResult(core.Engine, it, buildErr.Error())
 			continue
 		}
 		validItems = append(validItems, it)
@@ -565,7 +594,11 @@ func runCoreBatch(
 		return fmt.Errorf("%s failed to open local proxy listener", core.Engine)
 	}
 
-	sem := make(chan struct{}, 10)
+	concurrency := cfg.concurrency
+	if concurrency <= 0 {
+		concurrency = 10
+	}
+	sem := make(chan struct{}, concurrency)
 	var wg sync.WaitGroup
 	for _, it := range validItems {
 		wg.Add(1)
@@ -573,7 +606,7 @@ func runCoreBatch(
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			results[item.Index] = probeViaLocalProxy(ctx, core.Engine, item, mode, testURL, downloadURL, timeout)
+			results[item.Index] = probeViaLocalProxy(ctx, core.Engine, item, cfg)
 		}(it)
 	}
 	wg.Wait()
@@ -615,33 +648,15 @@ func waitForCoreReady(ctx context.Context, addrs []string, procDone <-chan error
 }
 
 func waitForPort(ctx context.Context, addr string, maxWait time.Duration) bool {
-	deadline := time.Now().Add(maxWait)
-	for time.Now().Before(deadline) {
-		if ctx.Err() != nil {
-			return false
-		}
-		conn, err := net.DialTimeout("tcp", addr, 150*time.Millisecond)
-		if err == nil {
-			_ = conn.Close()
-			return true
-		}
-		select {
-		case <-ctx.Done():
-			return false
-		case <-time.After(100 * time.Millisecond):
-		}
-	}
-	return false
+	ready, _ := waitForCoreReady(ctx, []string{addr}, nil, maxWait)
+	return ready
 }
 
 func probeViaLocalProxy(
 	ctx context.Context,
 	engine string,
 	item coreProbeItem,
-	mode string,
-	testURL string,
-	downloadURL string,
-	timeout time.Duration,
+	cfg coreBatchConfig,
 ) protocol.ProbeResult {
 	res := protocol.ProbeResult{
 		ID:         item.Target.ID,
@@ -658,17 +673,17 @@ func probeViaLocalProxy(
 	transport := &http.Transport{
 		Proxy:               http.ProxyURL(proxyURL),
 		DisableKeepAlives:   true,
-		TLSHandshakeTimeout: timeout,
+		TLSHandshakeTimeout: cfg.timeout,
 	}
 	defer transport.CloseIdleConnections()
 
 	client := &http.Client{
 		Transport: transport,
-		Timeout:   timeout,
+		Timeout:   cfg.timeout,
 	}
 
 	// 1. Real handshake URLTest latency
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, testURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, cfg.testURL, nil)
 	if err != nil {
 		res.Error = err.Error()
 		return res
@@ -690,28 +705,31 @@ func probeViaLocalProxy(
 	res.OK = true
 
 	// 2. Exit IP / Country / ASN lookup via proxy
-	if mode == "geo" || mode == "speed" {
+	if cfg.mode == "geo" || cfg.mode == "speed" {
 		fetchExitGeo(ctx, client, &res)
 	}
 
-	// 3. Optional download throughput test
-	if mode == "speed" {
+	// 3. Optional download throughput test (measure after response headers arrive to exclude handshake/TTFB overhead)
+	if cfg.mode == "speed" {
+		dlCtx, cancel := context.WithTimeout(ctx, cfg.speedTimeout)
+		defer cancel()
 		speedClient := &http.Client{
 			Transport: transport,
-			Timeout:   8 * time.Second,
 		}
-		dlReq, err := http.NewRequestWithContext(ctx, http.MethodGet, downloadURL, nil)
+		dlReq, err := http.NewRequestWithContext(dlCtx, http.MethodGet, cfg.downloadURL, nil)
 		if err == nil {
-			dlStart := time.Now()
 			dlResp, err := speedClient.Do(dlReq)
 			if err == nil {
-				n, _ := io.Copy(io.Discard, io.LimitReader(dlResp.Body, maxDownloadBytes))
-				_ = dlResp.Body.Close()
-				elapsed := time.Since(dlStart).Seconds()
-				if elapsed > 0 && n > 0 {
-					mbps := (float64(n) * 8.0) / (elapsed * 1_000_000.0)
-					res.SpeedMbps = float64(int(mbps*100)) / 100
+				if dlResp.StatusCode >= 200 && dlResp.StatusCode < 400 {
+					dlStart := time.Now()
+					n, _ := io.Copy(io.Discard, io.LimitReader(dlResp.Body, maxDownloadBytes))
+					elapsed := time.Since(dlStart).Seconds()
+					if elapsed > 0 && n > 0 {
+						mbps := (float64(n) * 8.0) / (elapsed * 1_000_000.0)
+						res.SpeedMbps = float64(int(mbps*100)) / 100
+					}
 				}
+				_ = dlResp.Body.Close()
 			}
 		}
 	}

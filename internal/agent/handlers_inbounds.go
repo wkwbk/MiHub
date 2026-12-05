@@ -792,20 +792,23 @@ func (s *MasterServer) handleProbe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	timeout := time.Duration(req.TimeoutMs) * time.Millisecond
+	speedTimeout := time.Duration(req.SpeedTimeoutMs) * time.Millisecond
 	cores := probe.DetectAllCores(probe.DetectOptions{
 		ExplicitBin:     s.probeCoreBin,
 		ExplicitXrayBin: s.probeXrayBin,
 		DataDir:         s.dataDir,
 	})
 	results := probe.RunWithOptions(r.Context(), req.Targets, probe.Options{
-		CoreBin:     s.probeCoreBin,
-		XrayBin:     s.probeXrayBin,
-		DataDir:     s.dataDir,
-		Engine:      req.Engine,
-		Mode:        req.Mode,
-		TestURL:     req.TestURL,
-		DownloadURL: req.DownloadURL,
-		Timeout:     timeout,
+		CoreBin:      s.probeCoreBin,
+		XrayBin:      s.probeXrayBin,
+		DataDir:      s.dataDir,
+		Engine:       req.Engine,
+		Mode:         req.Mode,
+		TestURL:      req.TestURL,
+		DownloadURL:  req.DownloadURL,
+		Timeout:      timeout,
+		SpeedTimeout: speedTimeout,
+		Concurrency:  req.Concurrency,
 	})
 	usedEngines := make([]string, 0, 2)
 	seenEngine := make(map[string]bool, 2)

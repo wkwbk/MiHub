@@ -12,6 +12,47 @@ function safeDecode(value: string): string {
   }
 }
 
+function decodeSocksBase64UserPass(raw: string): { username: string; password: string } | null {
+  const trimmed = (raw || '').trim();
+  if (!trimmed || trimmed.includes(':')) return null;
+  try {
+    const normalized = trimmed.replace(/-/g, '+').replace(/_/g, '/');
+    const padLen = (4 - (normalized.length % 4)) % 4;
+    const padded = normalized + '='.repeat(padLen);
+    const bin = atob(padded);
+    if (!bin) return null;
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) {
+      bytes[i] = bin.charCodeAt(i);
+    }
+    const decoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    const colon = decoded.indexOf(':');
+    if (colon <= 0) return null;
+    for (let i = 0; i < decoded.length; i++) {
+      const code = decoded.charCodeAt(i);
+      if (code < 0x20 || code === 0x7f) return null;
+    }
+    return {
+      username: decoded.slice(0, colon),
+      password: decoded.slice(colon + 1),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function parseProxyUserPass(userInfo: string): { username: string; password: string } {
+  const colonIndex = userInfo.indexOf(':');
+  if (colonIndex !== -1) {
+    return {
+      username: safeDecode(userInfo.substring(0, colonIndex)),
+      password: safeDecode(userInfo.substring(colonIndex + 1)),
+    };
+  }
+  const decodedUser = safeDecode(userInfo);
+  return decodeSocksBase64UserPass(decodedUser) ?? { username: decodedUser, password: '' };
+}
+
 /**
  * 将 HTTP / HTTPS URL 解析为标准 NodeIR
  */
@@ -39,15 +80,7 @@ export function parseHttpsUrlToNodeIR(url: string, isTls = true): NodeIR | null 
     const params = parseQueryParams(url);
     const name = extractName(url) || `HTTPS-${server}`;
 
-    let username = '';
-    let password = '';
-    const colonIndex = userInfo.indexOf(':');
-    if (colonIndex !== -1) {
-      username = safeDecode(userInfo.substring(0, colonIndex));
-      password = safeDecode(userInfo.substring(colonIndex + 1));
-    } else {
-      username = safeDecode(userInfo);
-    }
+    const { username, password } = parseProxyUserPass(userInfo);
 
     const tls: NodeIRTls = {
       enabled: isTls,
@@ -99,15 +132,7 @@ export function parseSocks5UrlToNodeIR(url: string): NodeIR | null {
     const params = parseQueryParams(url);
     const name = extractName(url) || `SOCKS5-${server}`;
 
-    let username = '';
-    let password = '';
-    const colonIndex = userInfo.indexOf(':');
-    if (colonIndex !== -1) {
-      username = safeDecode(userInfo.substring(0, colonIndex));
-      password = safeDecode(userInfo.substring(colonIndex + 1));
-    } else {
-      username = safeDecode(userInfo);
-    }
+    const { username, password } = parseProxyUserPass(userInfo);
 
     const useTls =
       scheme === 'socks5-tls' || params.get('tls') === '1' || params.get('tls') === 'true' || params.get('secure') === '1';

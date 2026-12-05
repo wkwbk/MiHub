@@ -33,11 +33,12 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.2.1)
-  const localChangelog = `✨ **节点落地 IP 中转识别、测速与画像统一落库、Xray Hysteria2 真连接探测与内核下载稳定性提升**
-- **节点落地 IP 中转识别与统一落库**：融合入口解析与内核实测落地 IP，自动区分直连 / CDN / 跨区与跨 ASN 中转（卡片展示落地地区、入口前缀中转徽标与 \`入口 → 落地\` IP 链路，支持中转与落地国家交叉筛选及批量重命名），并将 \`probe\` 与 \`network\` 运行时结果统一持久化到 SQLite（支持相对测试时间提示）。
-- **真连接探测与内核体验优化**：补齐 Xray 的 Hysteria2 出站真连接探测与 Salamander 混淆支持，禁止纯 UDP / 缺内核协议静默降级为 TCP 假延迟，未安装内核时禁用真连接并提供「安装内核」快捷入口，移除冗余的浏览器端本地 Ping 与前端 \`localStorage\` 缓存。
-- **全局 GitHub 设置与内核下载稳定性**：统一全局 GitHub Token / 下载代理配置，改用 GraphQL 拉取内核 Release 并新增分片断点续传重试。`;
+  // 当前版本本地更新日志 (v1.2.2)
+  const localChangelog = `✨ **SOCKS5 / HTTP(S) 真连接测速、可配置 MB/s 下载测速与节点卡片 IP 展示优化**
+- **SOCKS5 / HTTP(S) 探测与防误报**：新增 SOCKS5（支持 Base64 \`user:pass\` 与整段 Base64 链接）与 HTTP(S) 代理真连接探测，批量探测自动二分隔离异常节点并在运行时失败时提示具体原因，不再误报「缺内核」。
+- **同 IP 中转误判与 CF 落地分流修复**：同 IP 与同网段优先判定为已核验直连（消除不同 GeoIP 库 ASN 差异导致的误判）；落地查询优先请求非 Cloudflare 端点，避免命中 CF CDN 分流规则。
+- **测速准确度提升与可配置测速参数**：下载测速剔除建连/TTFB 耗时、默认样本提升至 25MB、速度单位统一改为 \`MB/s\`，并在测速弹窗支持自定义测试地址、测速文件地址（含预设）、下载并发数与单节点测速超时。
+- **节点卡片 IP 与悬停提示统一**：IP 链路改用箭头图标、直连双栈节点改用「双栈」徽标替代箭头、中转标签精简为「中转」，统一所有节点卡片的 IP 悬停详情。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')

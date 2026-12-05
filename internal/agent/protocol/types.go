@@ -886,12 +886,14 @@ type ProbeTarget struct {
 
 // ProbeRequest is sent by MiHub Panel to Master Agent.
 type ProbeRequest struct {
-	Targets     []ProbeTarget `json:"targets"`
-	TimeoutMs   int           `json:"timeoutMs,omitempty"`
-	Mode        string        `json:"mode,omitempty"`        // latency | geo | speed
-	Engine      string        `json:"engine,omitempty"`      // "" | auto | sing-box | xray
-	TestURL     string        `json:"testUrl,omitempty"`     // default: https://www.gstatic.com/generate_204
-	DownloadURL string        `json:"downloadUrl,omitempty"` // default: https://speed.cloudflare.com/__down?bytes=5000000
+	Targets        []ProbeTarget `json:"targets"`
+	TimeoutMs      int           `json:"timeoutMs,omitempty"`
+	SpeedTimeoutMs int           `json:"speedTimeoutMs,omitempty"`
+	Concurrency    int           `json:"concurrency,omitempty"`
+	Mode           string        `json:"mode,omitempty"`        // latency | geo | speed
+	Engine         string        `json:"engine,omitempty"`      // "" | auto | sing-box | xray
+	TestURL        string        `json:"testUrl,omitempty"`     // default: https://www.gstatic.com/generate_204
+	DownloadURL    string        `json:"downloadUrl,omitempty"` // default: https://speed.cloudflare.com/__down?bytes=25000000
 }
 
 // ProbeResult is returned for each probed target.

@@ -15,7 +15,7 @@ import { DEFAULT_LIST_PAGE_SIZE } from '@/constants/pagination.js';
 import { useManualNodeSearchPagination } from '@/composables/manual-nodes/useManualNodeSearchPagination.js';
 import { collectNodeAttributeOptions, type NodeInspectMap } from '@/composables/manual-nodes/filters.js';
 import type { NodeExportScope } from '@/composables/manual-nodes/export.js';
-import type { AgentProbeMode, PingResult } from '@/composables/useManualNodes.js';
+import type { AgentProbeMode, AgentProbeSettings, PingResult } from '@/composables/useManualNodes.js';
 import type { NodeRenameUpdate } from '@/stores/useDataStore.js';
 
 interface NodeAttrFilters {
@@ -42,6 +42,7 @@ const props = withDefaults(
     isInspectingNodes?: boolean;
     pingMode?: string;
     agentProbeMode?: AgentProbeMode;
+    agentProbeSettings?: Partial<AgentProbeSettings>;
     availableProbeCores?: string[] | null;
     isLoadingProbeCores?: boolean;
     attrFilters?: NodeAttrFilters;
@@ -64,6 +65,7 @@ const props = withDefaults(
     isInspectingNodes: false,
     pingMode: 'local',
     agentProbeMode: 'geo',
+    agentProbeSettings: undefined,
     availableProbeCores: null,
     isLoadingProbeCores: false,
     attrFilters: () => ({ protocol: '', country: '', network: '' }),
@@ -98,6 +100,7 @@ const emit = defineEmits<{
   'inspect-all': [];
   'update:pingMode': [mode: string];
   'update:agentProbeMode': [mode: AgentProbeMode];
+  'update:agentProbeSettings': [patch: Partial<AgentProbeSettings>];
   'refresh-probe-cores': [];
   'sort-by-latency': [];
   'manage-tags': [];
@@ -385,6 +388,7 @@ const handleBatchRenameConfirm = (updates: NodeRenameUpdate[]) => {
     <ManualNodePingModal
       v-model:show="showPingModal"
       :agent-probe-mode="agentProbeMode"
+      :agent-probe-settings="agentProbeSettings"
       :available-probe-cores="availableProbeCores"
       :filtered-nodes="filteredNodes"
       :has-active-filters="hasActiveFilters"
@@ -395,6 +399,7 @@ const handleBatchRenameConfirm = (updates: NodeRenameUpdate[]) => {
       :selected-node-ids="selectedNodeIds"
       @update:ping-mode="emit('update:pingMode', $event)"
       @update:agent-probe-mode="emit('update:agentProbeMode', $event)"
+      @update:agent-probe-settings="emit('update:agentProbeSettings', $event)"
       @refresh-probe-cores="emit('refresh-probe-cores')"
       @open-core-manager="handleOpenCoreManager"
       @confirm="(ids) => emit('ping-all', ids)"

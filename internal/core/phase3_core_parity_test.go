@@ -163,3 +163,18 @@ func TestPhase3ClashIRAndOperatorsParity(t *testing.T) {
 		t.Fatalf("expected 120-rune CJK pattern within 256-rune limit to be accepted")
 	}
 }
+
+func TestParseSOCKS5URLToNodeIRBase64Credentials(t *testing.T) {
+	ir := ParseSOCKS5URLToNodeIR("socks5://dXNlcjpwYXNz@104.164.49.38:7693#Webshare-B64")
+	if ir == nil || ir.Auth == nil {
+		t.Fatalf("expected parsed SOCKS5 NodeIR, got %+v", ir)
+	}
+	if ir.Auth.Username != "user" || ir.Auth.Password != "pass" {
+		t.Fatalf("expected decoded user/pass, got %q / %q", ir.Auth.Username, ir.Auth.Password)
+	}
+
+	plain := ParseSOCKS5URLToNodeIR("socks5://plainuser:plainpass@104.164.49.38:7693#Plain")
+	if plain == nil || plain.Auth == nil || plain.Auth.Username != "plainuser" || plain.Auth.Password != "plainpass" {
+		t.Fatalf("expected plain credentials preserved, got %+v", plain)
+	}
+}

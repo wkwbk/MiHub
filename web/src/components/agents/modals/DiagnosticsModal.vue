@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useI18n } from '@/i18n/index.js';
+import { formatSpeedMBs } from '@/utils/ping.js';
 import { probeAgentTargets } from '@/lib/agent-api.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import {
@@ -206,7 +207,7 @@ async function runProbe() {
                   {{ item.probeMode === 'core' ? item.coreEngine || 'CORE' : t('agents.modals.diagnostics.tcpFallback') }}
                 </span>
                 <span v-if="item.speedMbps" class="font-mono text-sky-600 dark:text-sky-400 font-semibold">
-                  {{ item.speedMbps }} Mbps
+                  {{ formatSpeedMBs(item.speedMbps) }}
                 </span>
                 <span
                   :class="item.ok ? 'text-status-success' : 'text-status-danger'"

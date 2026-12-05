@@ -156,4 +156,33 @@ describe('manual nodes labels', () => {
     await wrapper.get('[data-testid="ping-mode-manage-core-btn"]').trigger('click');
     expect(wrapper.emitted('open-core-manager')).toHaveLength(1);
   });
+
+  it('renders configurable testUrl, downloadUrl presets, concurrency, and speed timeout in ManualNodePingModal', async () => {
+    const wrapper = mount(ManualNodePingModal, {
+      props: {
+        show: true,
+        pingMode: 'agent',
+        agentProbeMode: 'speed',
+        availableProbeCores: ['sing-box'],
+        manualNodes: [{ id: 'n1', name: 'HK', url: 'vless://u@hk.example.com:443#HK', enabled: true }],
+      },
+      global: {
+        plugins: [createI18n({ initialLocale: 'zh-CN' })],
+        stubs: { Teleport: true },
+      },
+    });
+
+    expect(wrapper.find('[data-testid="ping-agent-test-url-input"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="ping-speed-settings"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="ping-speed-download-url-input"]').exists()).toBe(true);
+
+    await wrapper.get('[data-testid="ping-speed-preset-CacheFly 10MB"]').trigger('click');
+    await wrapper.get('[data-testid="ping-speed-concurrency-select"]').setValue('4');
+    await wrapper.get('[data-testid="ping-speed-timeout-select"]').setValue('20');
+    expect(wrapper.emitted('update:agentProbeSettings')).toEqual([
+      [{ downloadUrl: 'https://cachefly.cachefly.net/10mb.test' }],
+      [{ speedConcurrency: 4 }],
+      [{ speedTimeoutSec: 20 }],
+    ]);
+  });
 });

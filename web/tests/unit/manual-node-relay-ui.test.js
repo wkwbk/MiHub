@@ -79,10 +79,11 @@ describe('manual node relay UI rendering', () => {
     expect(ipLine.attributes('title')).toContain('18.162.97.202');
     expect(ipLine.attributes('title')).toContain('139.190.108.69');
 
-    // Ping pill should show latency & speed without duplicating ID country code
+    // Ping pill should show latency & speed in MB/s without duplicating ID country code
     const cardText = wrapper.text();
     expect(cardText).toContain('480ms');
-    expect(cardText).toContain('35.91M');
+    expect(cardText).toContain('4.49MB/s');
+    expect(wrapper.find('[title*="4.49 MB/s"]').exists()).toBe(true);
     expect(wrapper.findAll('span').some((s) => s.text() === 'ID')).toBe(false);
   });
 

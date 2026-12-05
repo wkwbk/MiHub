@@ -31,6 +31,28 @@ export function normalizeIp(ip?: string): string {
   return ip.trim().replace(/^\[|\]$/g, '').toLowerCase();
 }
 
+export function getIpFamily(ip?: string): 4 | 6 | 0 {
+  const clean = normalizeIp(ip);
+  if (!clean) return 0;
+  if (clean.includes(':')) return 6;
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(clean)) return 4;
+  return 0;
+}
+
+export function isDualStackDirectInspect(info: NodeInspectInfo | null | undefined, fallbackEntryIp = ''): boolean {
+  if (!info) return false;
+  const isRelay = Boolean(info.isRelay || info.networkType === 'relay');
+  if (isRelay || info.networkType !== 'direct') return false;
+  const entryIp = (typeof info.ip === 'string' ? info.ip.trim() : '') || fallbackEntryIp.trim();
+  const exitIp = typeof info.exitIp === 'string' ? info.exitIp.trim() : '';
+  if (!entryIp || !exitIp || normalizeIp(exitIp) === normalizeIp(entryIp)) {
+    return false;
+  }
+  const entryFamily = getIpFamily(entryIp);
+  const exitFamily = getIpFamily(exitIp);
+  return entryFamily !== 0 && exitFamily !== 0 && entryFamily !== exitFamily;
+}
+
 export function getEffectiveCountryInfo(info: NodeInspectInfo | null | undefined): EffectiveCountryInfo | null {
   if (!info) return null;
   const exitCode = normalizeCountryCode(typeof info.exitCountryCode === 'string' ? info.exitCountryCode : '');

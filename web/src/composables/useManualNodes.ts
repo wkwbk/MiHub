@@ -18,7 +18,7 @@ import { fetchProbeCores } from '@/lib/agent-api.js';
 import type { ProbeCoresStatus } from '@/components/agents/types.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
-import { readRawPreference, removePreference, writeRawPreference } from '@/utils/local-preference.js';
+import { readPreference, readRawPreference, removePreference, writePreference, writeRawPreference } from '@/utils/local-preference.js';
 import {
   filterManualNodes,
   isManualNodeEntry,
@@ -46,6 +46,38 @@ import { t } from '@/i18n/index.js';
 
 export type PingMode = 'tcping' | 'agent';
 export type AgentProbeMode = 'latency' | 'geo' | 'speed';
+
+export interface AgentProbeSettings {
+  testUrl: string;
+  downloadUrl: string;
+  speedConcurrency: number;
+  speedTimeoutSec: number;
+}
+
+export const DEFAULT_AGENT_PROBE_SETTINGS: AgentProbeSettings = {
+  testUrl: 'https://www.gstatic.com/generate_204',
+  downloadUrl: 'https://speed.cloudflare.com/__down?bytes=25000000',
+  speedConcurrency: 2,
+  speedTimeoutSec: 10,
+};
+
+export function normalizeAgentProbeSettings(raw?: Partial<AgentProbeSettings> | null): AgentProbeSettings {
+  const testUrl = typeof raw?.testUrl === 'string' && raw.testUrl.trim()
+    ? raw.testUrl.trim()
+    : DEFAULT_AGENT_PROBE_SETTINGS.testUrl;
+  const downloadUrl = typeof raw?.downloadUrl === 'string' && raw.downloadUrl.trim()
+    ? raw.downloadUrl.trim()
+    : DEFAULT_AGENT_PROBE_SETTINGS.downloadUrl;
+  const conc = Number(raw?.speedConcurrency);
+  const speedConcurrency = Number.isFinite(conc)
+    ? Math.min(10, Math.max(1, Math.round(conc)))
+    : DEFAULT_AGENT_PROBE_SETTINGS.speedConcurrency;
+  const timeout = Number(raw?.speedTimeoutSec);
+  const speedTimeoutSec = Number.isFinite(timeout)
+    ? Math.min(30, Math.max(3, Math.round(timeout)))
+    : DEFAULT_AGENT_PROBE_SETTINGS.speedTimeoutSec;
+  return { testUrl, downloadUrl, speedConcurrency, speedTimeoutSec };
+}
 
 export interface PingResult {
   status: 'ok' | 'timeout' | 'error' | 'unsupported' | 'loading';
@@ -110,6 +142,7 @@ export function useManualNodes() {
   // --- 节点网络与测速状态（由 SQLite 持久化字段 node.network / node.probe 直接派生） ---
   const PING_MODE_PREF_KEY = 'mihub_manual_nodes_ping_mode';
   const AGENT_PROBE_MODE_PREF_KEY = 'mihub_manual_nodes_agent_probe_mode';
+  const AGENT_PROBE_SETTINGS_PREF_KEY = 'mihub_manual_nodes_agent_probe_settings';
 
   removePreference('mihub_node_inspect_cache_v1');
   removePreference('mihub_node_inspect_cache_v2');
@@ -129,6 +162,13 @@ export function useManualNodes() {
   const rawAgentPref = readRawPreference(AGENT_PROBE_MODE_PREF_KEY);
   const agentProbeMode = ref<AgentProbeMode>(
     rawAgentPref === 'latency' || rawAgentPref === 'speed' ? rawAgentPref : 'geo',
+  );
+  const agentProbeSettings = ref<AgentProbeSettings>(
+    readPreference<AgentProbeSettings>(
+      AGENT_PROBE_SETTINGS_PREF_KEY,
+      (val) => (val && typeof val === 'object' && !Array.isArray(val) ? normalizeAgentProbeSettings(val as Partial<AgentProbeSettings>) : undefined),
+      { ...DEFAULT_AGENT_PROBE_SETTINGS },
+    ),
   );
   const availableProbeCores = ref<string[] | null>(null);
   const isLoadingProbeCores = ref(false);
@@ -588,6 +628,12 @@ export function useManualNodes() {
     writeRawPreference(AGENT_PROBE_MODE_PREF_KEY, next);
   }
 
+  function updateAgentProbeSettings(patch: Partial<AgentProbeSettings>): void {
+    const next = normalizeAgentProbeSettings({ ...agentProbeSettings.value, ...patch });
+    agentProbeSettings.value = next;
+    writePreference(AGENT_PROBE_SETTINGS_PREF_KEY, next);
+  }
+
   async function inspectNodes(
     targetNodes: StoreResourceItem[] = manualNodes.value,
     { force = false, silent = false }: { force?: boolean; silent?: boolean } = {},
@@ -707,7 +753,15 @@ export function useManualNodes() {
       body: JSON.stringify({
         targets,
         mode,
-        timeoutMs: mode === 'speed' ? 10000 : 5000,
+        testUrl: agentProbeSettings.value.testUrl,
+        ...(mode === 'speed'
+          ? {
+              downloadUrl: agentProbeSettings.value.downloadUrl,
+              concurrency: agentProbeSettings.value.speedConcurrency,
+              speedTimeoutMs: agentProbeSettings.value.speedTimeoutSec * 1000,
+              timeoutMs: 8000,
+            }
+          : { timeoutMs: 5000 }),
       }),
     });
     if (!res.success || !Array.isArray(res.results)) {
@@ -878,7 +932,10 @@ export function useManualNodes() {
         }
         setTransientPings(initialUpdates);
 
-        const chunkSize = agentProbeMode.value === 'speed' ? 10 : 20;
+        const chunkSize =
+          agentProbeMode.value === 'speed'
+            ? Math.min(10, Math.max(agentProbeSettings.value.speedConcurrency * 2, 2))
+            : 20;
         let okCount = 0;
         let testedCount = 0;
 
@@ -1005,6 +1062,8 @@ export function useManualNodes() {
     setPingMode,
     agentProbeMode,
     setAgentProbeMode,
+    agentProbeSettings,
+    updateAgentProbeSettings,
     availableProbeCores,
     isLoadingProbeCores,
     refreshProbeCores,

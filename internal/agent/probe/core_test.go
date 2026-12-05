@@ -317,3 +317,58 @@ func TestRunWithOptionsDoesNotTcpFallbackUDPProtocols(t *testing.T) {
 		t.Fatalf("expected ProbeMode=core & CoreEngine=sing-box on runtime failure (never unsupported), got %+v", runtimeFailResults[0])
 	}
 }
+
+func TestParseProxyURISocks5Base64Credentials(t *testing.T) {
+	// 1. Base64 user:pass in userinfo
+	p1, err := ParseProxyURI("socks5://dXNlcjpwYXNz@104.164.49.38:7693#Webshare-B64")
+	if err != nil {
+		t.Fatalf("ParseProxyURI base64 userinfo failed: %v", err)
+	}
+	if p1.Username != "user" || p1.Password != "pass" || p1.Server != "104.164.49.38" || p1.Port != 7693 {
+		t.Fatalf("unexpected decoded credentials: %+v", p1)
+	}
+
+	// 2. Password containing colon (12 bytes -> no '=' padding): base64("myuser:p:ass") = bXl1c2VyOnA6YXNz
+	p2, err := ParseProxyURI("socks5://bXl1c2VyOnA6YXNz@104.164.49.38:7693#ColonPass")
+	if err != nil {
+		t.Fatalf("ParseProxyURI colon-in-password failed: %v", err)
+	}
+	if p2.Username != "myuser" || p2.Password != "p:ass" {
+		t.Fatalf("expected myuser / p:ass, got %q / %q", p2.Username, p2.Password)
+	}
+
+	// 3. Real padded base64 with URL-encoded '=': base64("u:p:a") = "dTpwOmE="
+	p3, err := ParseProxyURI("socks5://dTpwOmE%3D@104.164.49.38:7693#Padded")
+	if err != nil {
+		t.Fatalf("ParseProxyURI padded base64 failed: %v", err)
+	}
+	if p3.Username != "u" || p3.Password != "p:a" {
+		t.Fatalf("expected u / p:a, got %q / %q", p3.Username, p3.Password)
+	}
+
+	// 4. Legacy full-base64 socks://BASE64(user:pass@host:port)#remark
+	p4, err := ParseProxyURI("socks://dXNlcjpwYXNzQDEwNC4xNjQuNDkuMzg6NzY5Mw==#LegacySocks")
+	if err != nil {
+		t.Fatalf("ParseProxyURI legacy full base64 failed: %v", err)
+	}
+	if p4.Scheme != "socks5" || p4.Username != "user" || p4.Password != "pass" || p4.Server != "104.164.49.38" || p4.Port != 7693 || p4.Name != "LegacySocks" {
+		t.Fatalf("unexpected legacy socks parsed: %+v", p4)
+	}
+
+	// 5. Verify sing-box config emits decoded username & password
+	sbBytes, err := BuildSingBoxProbeConfig([]coreProbeItem{
+		{Index: 0, Parsed: p1, LocalPort: 32001},
+	})
+	if err != nil {
+		t.Fatalf("BuildSingBoxProbeConfig socks5 failed: %v", err)
+	}
+	var cfg map[string]any
+	if err := json.Unmarshal(sbBytes, &cfg); err != nil {
+		t.Fatalf("invalid sing-box JSON: %v", err)
+	}
+	outbounds := cfg["outbounds"].([]any)
+	ob := outbounds[0].(map[string]any)
+	if ob["type"] != "socks" || ob["username"] != "user" || ob["password"] != "pass" {
+		t.Fatalf("expected decoded socks outbound credentials, got %+v", ob)
+	}
+}

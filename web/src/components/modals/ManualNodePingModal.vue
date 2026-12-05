@@ -10,7 +10,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
-import type { AgentProbeMode, PingMode } from '@/composables/useManualNodes.js';
+import {
+  DEFAULT_AGENT_PROBE_SETTINGS,
+  normalizeAgentProbeSettings,
+  type AgentProbeMode,
+  type AgentProbeSettings,
+  type PingMode,
+} from '@/composables/useManualNodes.js';
 import { useI18n } from '@/i18n/index.js';
 
 type PingScope = 'all' | 'filtered' | 'selected';
@@ -21,6 +27,7 @@ const props = withDefaults(
     show?: boolean;
     pingMode?: PingMode | string;
     agentProbeMode?: AgentProbeMode;
+    agentProbeSettings?: Partial<AgentProbeSettings>;
     availableProbeCores?: string[] | null;
     isLoadingProbeCores?: boolean;
     manualNodes?: ManualNodeItem[];
@@ -33,6 +40,7 @@ const props = withDefaults(
     show: false,
     pingMode: 'tcping',
     agentProbeMode: 'geo',
+    agentProbeSettings: () => ({ ...DEFAULT_AGENT_PROBE_SETTINGS }),
     availableProbeCores: null,
     isLoadingProbeCores: false,
     manualNodes: () => [],
@@ -47,10 +55,29 @@ const emit = defineEmits<{
   'update:show': [value: boolean];
   'update:pingMode': [mode: PingMode];
   'update:agentProbeMode': [mode: AgentProbeMode];
+  'update:agentProbeSettings': [patch: Partial<AgentProbeSettings>];
   'refresh-probe-cores': [];
   'open-core-manager': [];
   confirm: [targetIds: string[] | null];
 }>();
+
+const resolvedSettings = computed(() => normalizeAgentProbeSettings(props.agentProbeSettings));
+
+const TEST_URL_PRESETS = [
+  { label: 'gstatic 204', url: 'https://www.gstatic.com/generate_204' },
+  { label: 'CF 204', url: 'https://cp.cloudflare.com/generate_204' },
+];
+
+const DOWNLOAD_URL_PRESETS = [
+  { label: 'CF 25MB', url: 'https://speed.cloudflare.com/__down?bytes=25000000' },
+  { label: 'CF 50MB', url: 'https://speed.cloudflare.com/__down?bytes=50000000' },
+  { label: 'CacheFly 10MB', url: 'https://cachefly.cachefly.net/10mb.test' },
+  { label: 'CacheFly 50MB', url: 'https://cachefly.cachefly.net/50mb.test' },
+  { label: 'OVH 10MB', url: 'https://proof.ovh.net/files/10Mb.dat' },
+];
+
+const CONCURRENCY_OPTIONS = [1, 2, 3, 4, 6, 8, 10];
+const TIMEOUT_OPTIONS = [5, 8, 10, 15, 20, 30];
 
 const scope = ref<PingScope>('all');
 
@@ -239,27 +266,141 @@ function handleConfirm() {
         </div>
 
         <!-- Agent Sub-options -->
-        <div v-if="pingMode === 'agent' && !isAgentUnavailable" class="modal-section-card rounded-md p-3.5 space-y-2">
-          <div class="font-medium text-fg-muted">{{ t('manualNodes.pingAgentProbeHeading') }}</div>
-          <div class="modal-inset-surface grid grid-cols-1 sm:grid-cols-3 gap-1 rounded-md p-1">
-            <button
-              v-for="opt in [
-                { value: 'latency', label: t('manualNodes.pingAgentProbeLatency') },
-                { value: 'geo', label: t('manualNodes.pingAgentProbeGeo') },
-                { value: 'speed', label: t('manualNodes.pingAgentProbeSpeed') },
-              ]"
-              :key="opt.value"
-              type="button"
-              class="rounded-sm px-2 py-1.5 text-xs font-medium whitespace-nowrap transition-all"
-              :class="
-                agentProbeMode === opt.value
-                  ? 'modal-tab-active text-fg font-semibold'
-                  : 'text-fg-muted hover:text-fg hover:bg-hover/60'
-              "
-              @click="emit('update:agentProbeMode', opt.value as AgentProbeMode)"
-            >
-              {{ opt.label }}
-            </button>
+        <div v-if="pingMode === 'agent' && !isAgentUnavailable" class="modal-section-card rounded-md p-3.5 space-y-3">
+          <div class="space-y-2">
+            <div class="font-medium text-fg-muted">{{ t('manualNodes.pingAgentProbeHeading') }}</div>
+            <div class="modal-inset-surface grid grid-cols-1 sm:grid-cols-3 gap-1 rounded-md p-1">
+              <button
+                v-for="opt in [
+                  { value: 'latency', label: t('manualNodes.pingAgentProbeLatency') },
+                  { value: 'geo', label: t('manualNodes.pingAgentProbeGeo') },
+                  { value: 'speed', label: t('manualNodes.pingAgentProbeSpeed') },
+                ]"
+                :key="opt.value"
+                type="button"
+                class="rounded-sm px-2 py-1.5 text-xs font-medium whitespace-nowrap transition-all"
+                :class="
+                  agentProbeMode === opt.value
+                    ? 'modal-tab-active text-fg font-semibold'
+                    : 'text-fg-muted hover:text-fg hover:bg-hover/60'
+                "
+                @click="emit('update:agentProbeMode', opt.value as AgentProbeMode)"
+              >
+                {{ opt.label }}
+              </button>
+            </div>
+          </div>
+
+          <!-- Connectivity test URL -->
+          <div class="space-y-1.5 border-t border-line/60 pt-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-1.5">
+              <label class="font-medium text-fg-muted" for="ping-agent-test-url">
+                {{ t('manualNodes.pingAgentTestUrlLabel') }}
+              </label>
+              <div class="flex flex-wrap gap-1">
+                <button
+                  v-for="preset in TEST_URL_PRESETS"
+                  :key="preset.url"
+                  type="button"
+                  class="rounded border px-1.5 py-0.5 text-[10px] font-mono transition-colors cursor-pointer"
+                  :class="
+                    resolvedSettings.testUrl === preset.url
+                      ? 'border-line-strong bg-active text-fg font-medium'
+                      : 'border-line text-fg-muted hover:border-line-strong hover:text-fg'
+                  "
+                  @click="emit('update:agentProbeSettings', { testUrl: preset.url })"
+                >
+                  {{ preset.label }}
+                </button>
+              </div>
+            </div>
+            <input
+              id="ping-agent-test-url"
+              data-testid="ping-agent-test-url-input"
+              :value="resolvedSettings.testUrl"
+              type="url"
+              placeholder="https://www.gstatic.com/generate_204"
+              class="w-full h-8 rounded-md border border-line bg-inset/60 px-2.5 font-mono text-[11px] text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+              @change="emit('update:agentProbeSettings', { testUrl: ($event.target as HTMLInputElement).value })"
+            />
+          </div>
+
+          <!-- Speedtest settings -->
+          <div
+            v-if="agentProbeMode === 'speed'"
+            data-testid="ping-speed-settings"
+            class="space-y-2.5 border-t border-line/60 pt-2.5"
+          >
+            <div class="space-y-1.5">
+              <label class="block font-medium text-fg-muted" for="ping-speed-download-url">
+                {{ t('manualNodes.pingAgentDownloadUrlLabel') }}
+              </label>
+              <input
+                id="ping-speed-download-url"
+                data-testid="ping-speed-download-url-input"
+                :value="resolvedSettings.downloadUrl"
+                type="url"
+                :placeholder="t('manualNodes.pingAgentDownloadUrlPlaceholder')"
+                class="w-full h-8 rounded-md border border-line bg-inset/60 px-2.5 font-mono text-[11px] text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                @change="emit('update:agentProbeSettings', { downloadUrl: ($event.target as HTMLInputElement).value })"
+              />
+              <div class="flex flex-wrap gap-1">
+                <button
+                  v-for="preset in DOWNLOAD_URL_PRESETS"
+                  :key="preset.url"
+                  :data-testid="`ping-speed-preset-${preset.label}`"
+                  type="button"
+                  class="rounded border px-1.5 py-0.5 text-[10px] font-mono transition-colors cursor-pointer"
+                  :class="
+                    resolvedSettings.downloadUrl === preset.url
+                      ? 'border-line-strong bg-active text-fg font-medium'
+                      : 'border-line text-fg-muted hover:border-line-strong hover:text-fg'
+                  "
+                  @click="emit('update:agentProbeSettings', { downloadUrl: preset.url })"
+                >
+                  {{ preset.label }}
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div class="space-y-1">
+                <label class="block font-medium text-fg-muted" for="ping-speed-concurrency">
+                  {{ t('manualNodes.pingAgentSpeedConcurrencyLabel') }}
+                </label>
+                <select
+                  id="ping-speed-concurrency"
+                  data-testid="ping-speed-concurrency-select"
+                  :value="resolvedSettings.speedConcurrency"
+                  class="w-full h-8 rounded-md border border-line bg-inset/60 px-2 font-mono text-xs text-fg focus:border-line-strong focus:outline-none"
+                  @change="emit('update:agentProbeSettings', { speedConcurrency: Number(($event.target as HTMLSelectElement).value) })"
+                >
+                  <option v-for="c in CONCURRENCY_OPTIONS" :key="c" :value="c">
+                    {{ c === 2 ? t('manualNodes.pingAgentConcurrencyRecommended', { count: c }) : c }}
+                  </option>
+                </select>
+              </div>
+              <div class="space-y-1">
+                <label class="block font-medium text-fg-muted" for="ping-speed-timeout">
+                  {{ t('manualNodes.pingAgentSpeedTimeoutLabel') }}
+                </label>
+                <select
+                  id="ping-speed-timeout"
+                  data-testid="ping-speed-timeout-select"
+                  :value="resolvedSettings.speedTimeoutSec"
+                  class="w-full h-8 rounded-md border border-line bg-inset/60 px-2 font-mono text-xs text-fg focus:border-line-strong focus:outline-none"
+                  @change="emit('update:agentProbeSettings', { speedTimeoutSec: Number(($event.target as HTMLSelectElement).value) })"
+                >
+                  <option v-for="sec in TIMEOUT_OPTIONS" :key="sec" :value="sec">
+                    {{ t('manualNodes.pingAgentSeconds', { count: sec }) }}
+                  </option>
+                </select>
+              </div>
+            </div>
+
+            <p class="text-[11px] text-fg-subtle leading-relaxed">
+              {{ t('manualNodes.pingAgentSpeedHint') }}
+            </p>
           </div>
         </div>
 

@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 const (
@@ -243,6 +244,23 @@ func ParseProxyURI(raw string) (*ParsedProxy, error) {
 
 	switch scheme {
 	case "vless", "trojan", "hysteria2", "hy2", "tuic", "anytls", "socks", "socks5":
+		if (scheme == "socks" || scheme == "socks5") && u.Port() == "" && u.User == nil && u.Host != "" {
+			if dec, decErr := decodeBase64Flexible(u.Host); decErr == nil && utf8.Valid(dec) {
+				inner := strings.TrimSpace(string(dec))
+				if strings.Contains(inner, ":") {
+					rebuilt := "socks5://" + inner
+					if u.RawQuery != "" {
+						rebuilt += "?" + u.RawQuery
+					}
+					if parsedInner, innerErr := ParseProxyURI(rebuilt); innerErr == nil {
+						if remark != "" {
+							parsedInner.Name = remark
+						}
+						return parsedInner, nil
+					}
+				}
+			}
+		}
 		host := u.Hostname()
 		port, err := strconv.Atoi(u.Port())
 		if err != nil || host == "" || port <= 0 {
@@ -299,6 +317,13 @@ func ParseProxyURI(raw string) (*ParsedProxy, error) {
 					p.Password = pass
 				}
 			case "socks5":
+				if !hasPass && user != "" {
+					if decUser, decPass, ok := decodeSocksBase64UserPass(user); ok {
+						p.Username = decUser
+						p.Password = decPass
+						break
+					}
+				}
 				p.Username = user
 				if hasPass {
 					p.Password = pass
@@ -673,6 +698,28 @@ func buildSingBoxOutbound(tag string, p *ParsedProxy) (map[string]any, error) {
 	}
 
 	return ob, nil
+}
+
+func decodeSocksBase64UserPass(raw string) (string, string, bool) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || strings.Contains(trimmed, ":") {
+		return "", "", false
+	}
+	dec, err := decodeBase64Flexible(trimmed)
+	if err != nil || len(dec) == 0 || !utf8.Valid(dec) {
+		return "", "", false
+	}
+	s := string(dec)
+	colon := strings.IndexByte(s, ':')
+	if colon <= 0 {
+		return "", "", false
+	}
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f {
+			return "", "", false
+		}
+	}
+	return s[:colon], s[colon+1:], true
 }
 
 func firstNonEmpty(values ...string) string {
