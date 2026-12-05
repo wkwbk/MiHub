@@ -27,11 +27,13 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.2.3)
-  const localChangelog = `✨ **精简冗余前端缓存、修复版本重新检查与订阅后台自动调度统一**
-- **版本更新检查链路精简**：移除冗余的前端 \`localStorage\` 版本缓存及 24 小时浏览器 HTTP 缓存，统一收敛至后端 SQLite 缓存（TTL 调整为 6 小时）；支持管理员通过「重新检查」穿透缓存即时拉取最新版本。
-- **移除全量 \`sessionStorage\` 业务数据缓存**：清理 \`mihub_data_cache\` 与前端密钥脱敏同步逻辑，同会话内由 Vue Query 负责去重，页面刷新直连本地后端获取完整最新数据。
-- **订阅自动更新交由后端统一调度**：移除前端页面打开时的 \`setInterval\` 轮询，\`autoUpdateInterval\` 现由后端 \`cron.Scheduler\` 直接读取并执行（默认 360 分钟，设为 0 即禁用），关闭浏览器也能按设定周期自动刷新订阅。`;
+  // 当前版本本地更新日志 (v1.2.4)
+  const localChangelog = `✨ **桌面客户端原生化重塑、本地偏好持久化与界面细节优化**
+- **桌面端 App Shell 原生重构**：引入一体化隐藏标题栏（自动同步系统窗口控制按钮深浅色）、固定左侧主导航栏与右侧全宽独立滚动区；启动防闪屏、关闭自动最小化到系统托盘，并屏蔽浏览器默认右键菜单与误触快捷键，新增 \`Ctrl/Cmd+1~6\`、\`Ctrl/Cmd+,\`、\`Ctrl/Cmd+↑\` 桌面快捷键。
+- **节点与订阅卡片原生右键菜单**：在节点卡片与订阅卡片上右键即可快速执行测速、详情、预览、复制链接、编辑与删除操作。
+- **桌面端设置页体验升级**：移除双侧边栏嵌套，改用顶部吸顶横向标签栏并内置「保存修改」按钮，支持 \`Ctrl/Cmd+S\` 快捷保存，彻底消除右下角悬浮按钮遮挡。
+- **修复桌面端偏好丢失与默认语言探测**：优先绑定固定回环端口（被占用时自动回退随机端口）以保留 \`localStorage\` 语言/主题偏好；修复 \`detectInitialLocale\` 跳过中文默认语言的 Bug；全局禁用边缘弹性拉白（\`overscroll-behavior: none\`）。
+- **界面与后端精简优化**：移除未使用的 AppStore 版本接口，补充通知阈值配置 UI，统一密钥输入与分栏卡片样式，修复仪表盘按钮折行、格式选择器溢出及日志中心内边距细节。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
