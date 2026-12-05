@@ -261,6 +261,8 @@
         font-family: var(--font-body);
 
         scroll-behavior: auto;
+        overscroll-behavior: none;
+        overflow-x: clip;
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
         color-scheme: light;
@@ -274,6 +276,8 @@
     body {
         background: var(--canvas);
         color: var(--fg);
+        overscroll-behavior: none;
+        overflow-x: clip;
         transition: background-color 0.2s ease,
         color 0.2s ease;
     }

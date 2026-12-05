@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"net"
 	"net/url"
 	"path/filepath"
 	"strings"
@@ -11,7 +12,12 @@ import (
 	"github.com/wkwbk/MiHub/internal/app"
 )
 
-const defaultDesktopFallbackDir = "./data/desktop"
+const (
+	defaultDesktopFallbackDir = "./data/desktop"
+	// defaultDesktopListenAddr keeps a stable loopback origin across restarts so
+	// WebView2 localStorage preferences (locale, theme, UI state) persist.
+	defaultDesktopListenAddr = "127.0.0.1:18992"
+)
 
 // resolveDataDir chooses the persistent desktop data directory in precedence order:
 // --data-dir flag > MIHUB_DATA_DIR env > <os.UserConfigDir()>/MiHub > ./data/desktop.
@@ -44,13 +50,29 @@ func buildBootstrapURL(baseURL, nonce string) string {
 	return strings.TrimRight(strings.TrimSpace(baseURL), "/") + "/_desktop/bootstrap?nonce=" + url.QueryEscape(nonce)
 }
 
+// resolveDesktopListenAddr prefers a stable loopback address so the WebView
+// origin stays constant across restarts, falling back to an ephemeral port
+// ("127.0.0.1:0") if the preferred port is already occupied.
+func resolveDesktopListenAddr(preferredAddr string) string {
+	addr := strings.TrimSpace(preferredAddr)
+	if addr == "" || strings.HasSuffix(addr, ":0") {
+		return "127.0.0.1:0"
+	}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return "127.0.0.1:0"
+	}
+	_ = ln.Close()
+	return addr
+}
+
 // newDesktopAppOptions builds app.Options for the local desktop MasterApp instance.
 func newDesktopAppOptions(dataDir, devProxy, desktopToken, probeCoreBin, probeXrayBin, version string) app.Options {
 	return app.Options{
 		DataDir:      dataDir,
 		CertsDir:     filepath.Join(dataDir, "certs"),
 		DisableTLS:   true,
-		ListenAddr:   "127.0.0.1:0",
+		ListenAddr:   resolveDesktopListenAddr(defaultDesktopListenAddr),
 		AuthMode:     app.AuthModeDual,
 		DesktopToken: desktopToken,
 		DevProxyURL:  strings.TrimRight(strings.TrimSpace(devProxy), "/"),

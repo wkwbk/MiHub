@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"os"
@@ -50,10 +51,33 @@ func TestGenerateDesktopTokenAndBootstrapURL(t *testing.T) {
 		t.Fatalf("expected unique tokens, got duplicate %q", tok1)
 	}
 
-	u := buildBootstrapURL("http://127.0.0.1:45678/", tok1)
-	want := "http://127.0.0.1:45678/_desktop/bootstrap?nonce=" + tok1
-	if u != want {
-		t.Fatalf("expected %q, got %q", want, u)
+	if u := buildBootstrapURL("http://127.0.0.1:45678/", tok1); u != "http://127.0.0.1:45678/_desktop/bootstrap?nonce="+tok1 {
+		t.Fatalf("unexpected bootstrap URL: %q", u)
+	}
+}
+
+func TestResolveDesktopListenAddrFallbackWhenOccupied(t *testing.T) {
+	// Free port: bind and release an ephemeral port, then verify it is accepted.
+	freeLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen free port: %v", err)
+	}
+	freeAddr := freeLn.Addr().String()
+	_ = freeLn.Close()
+
+	if got := resolveDesktopListenAddr(freeAddr); got != freeAddr {
+		t.Fatalf("expected free addr %q to be preserved, got %q", freeAddr, got)
+	}
+
+	// Occupied port: keep listener open and verify fallback to ephemeral port.
+	busyLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen busy port: %v", err)
+	}
+	defer busyLn.Close()
+
+	if got := resolveDesktopListenAddr(busyLn.Addr().String()); got != "127.0.0.1:0" {
+		t.Fatalf("expected fallback %q for occupied addr, got %q", "127.0.0.1:0", got)
 	}
 }
 
@@ -65,7 +89,7 @@ func TestDesktopAppLifecycleAndBootstrapIntegration(t *testing.T) {
 	}
 
 	opts := newDesktopAppOptions(dataDir, "", tok, " /custom/sing-box ", " /custom/xray ", "test-desktop")
-	if opts.ListenAddr != "127.0.0.1:0" || opts.AuthMode != app.AuthModeDual || opts.DesktopToken != tok || opts.ProbeCoreBin != "/custom/sing-box" || opts.ProbeXrayBin != "/custom/xray" {
+	if (opts.ListenAddr != defaultDesktopListenAddr && opts.ListenAddr != "127.0.0.1:0") || opts.AuthMode != app.AuthModeDual || opts.DesktopToken != tok || opts.ProbeCoreBin != "/custom/sing-box" || opts.ProbeXrayBin != "/custom/xray" {
 		t.Fatalf("unexpected desktop app options: %+v", opts)
 	}
 

@@ -51,6 +51,13 @@ describe('MiHub i18n contract', () => {
     expect(detectInitialLocale(['fr-FR'])).toBe(DEFAULT_LOCALE);
   });
 
+  it('respects browser language priority instead of skipping the default Chinese locale', () => {
+    localStorage.clear();
+    expect(detectInitialLocale(['zh-CN', 'en-US', 'en'])).toBe('zh-CN');
+    expect(detectInitialLocale(['en-US', 'zh-CN'])).toBe('en-US');
+    expect(detectInitialLocale(['fr-FR', 'en-GB'])).toBe('en-US');
+  });
+
   it('installs a global translator and reactive locale switcher', async () => {
     const appI18n = createI18n({ initialLocale: 'zh-CN' });
     const wrapper = mount(LanguageSwitcher, {

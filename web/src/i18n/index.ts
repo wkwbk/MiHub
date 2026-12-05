@@ -96,13 +96,17 @@ export function hasStoredLocale(): boolean {
   return supportedCodes.has(readStoredLocale());
 }
 
-function normalizeLocale(locale?: string | null): string {
-  if (!locale || typeof locale !== 'string') return DEFAULT_LOCALE;
+function matchSupportedLocale(locale?: string | null): string | null {
+  if (!locale || typeof locale !== 'string') return null;
   if (supportedCodes.has(locale)) return locale;
   const lower = locale.toLowerCase();
   if (lower.startsWith('zh')) return 'zh-CN';
   if (lower.startsWith('en')) return 'en-US';
-  return DEFAULT_LOCALE;
+  return null;
+}
+
+function normalizeLocale(locale?: string | null): string {
+  return matchSupportedLocale(locale) ?? DEFAULT_LOCALE;
 }
 
 export function detectInitialLocale(browserLanguages: string[] = []): string {
@@ -117,8 +121,8 @@ export function detectInitialLocale(browserLanguages: string[] = []): string {
         : [];
 
   for (const candidate of candidates) {
-    const normalized = normalizeLocale(candidate);
-    if (supportedCodes.has(normalized) && normalized !== DEFAULT_LOCALE) return normalized;
+    const matched = matchSupportedLocale(candidate);
+    if (matched) return matched;
   }
 
   return DEFAULT_LOCALE;
