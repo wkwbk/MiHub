@@ -68,8 +68,6 @@ interface BatchUpdateResponseShape {
   message?: string;
 }
 
-const isDev = import.meta.env.DEV;
-
 export function useSubscriptions() {
   const { showToast } = useToastStore();
   const dataStore = useDataStore();
@@ -659,77 +657,6 @@ export function useSubscriptions() {
     }
   }
 
-  // ========== 定时自动更新功能 ==========
-  const DEFAULT_INTERVAL_MS = TIMING.AUTO_UPDATE_INTERVAL_MS;
-  let autoUpdateTimerId: ReturnType<typeof setInterval> | null = null;
-  let currentIntervalMs = DEFAULT_INTERVAL_MS;
-
-  async function autoUpdateAllSubscriptions(): Promise<void> {
-    try {
-      const subsToUpdate = subscriptions.value.filter(
-        (sub) =>
-          sub.enabled &&
-          isRemoteSubscriptionItem(sub) &&
-          isAutoUpdateEnabled({ autoUpdate: sub.autoUpdate }) &&
-          !isSubUpdating(sub.id),
-      );
-      for (const sub of subsToUpdate) {
-        await handleUpdateNodeCount(sub.id, true);
-      }
-    } catch (e: unknown) {
-      console.error('Auto update failed', e);
-    }
-  }
-
-  function startAutoUpdate(intervalMinutes: number | null = null): void {
-    let intervalMs: number;
-    if (intervalMinutes !== null) {
-      intervalMs = intervalMinutes * 60 * 1000;
-    } else {
-      const settings = dataStore.settings;
-      const settingsInterval = Number(settings?.autoUpdateInterval);
-      if (settingsInterval === 0) {
-        intervalMs = 0;
-      } else if (Number.isFinite(settingsInterval) && settingsInterval > 0) {
-        intervalMs = settingsInterval * 60 * 1000;
-      } else {
-        intervalMs = DEFAULT_INTERVAL_MS;
-      }
-    }
-
-    if (intervalMs === 0) {
-      stopAutoUpdate();
-      if (isDev) console.debug('[AutoUpdate] Disabled by user setting');
-      return;
-    }
-
-    if (autoUpdateTimerId && intervalMs === currentIntervalMs) {
-      return;
-    }
-
-    stopAutoUpdate();
-
-    currentIntervalMs = intervalMs;
-    autoUpdateTimerId = setInterval(() => {
-      void autoUpdateAllSubscriptions();
-    }, intervalMs);
-
-    if (isDev) console.debug(`[AutoUpdate] Started with interval: ${intervalMs / 60000} minutes`);
-  }
-
-  function stopAutoUpdate(): void {
-    if (autoUpdateTimerId) {
-      clearInterval(autoUpdateTimerId);
-      autoUpdateTimerId = null;
-      if (isDev) console.debug('[AutoUpdate] Stopped');
-    }
-  }
-
-  function restartAutoUpdate(intervalMinutes?: number | null): void {
-    stopAutoUpdate();
-    startAutoUpdate(intervalMinutes ?? null);
-  }
-
   async function reorderSubscriptions(newOrder: StoreResourceItem[]): Promise<MutationResult<StoreResourceItem[]>> {
     const currentSubs = subscriptions.value;
     const reorderedVisible = [...(newOrder || [])];
@@ -781,9 +708,6 @@ export function useSubscriptions() {
     addSubscriptionsFromBulk,
     handleUpdateNodeCount,
     batchUpdateAllSubscriptions,
-    startAutoUpdate,
-    stopAutoUpdate,
-    restartAutoUpdate,
     reorderSubscriptions,
   };
 }

@@ -27,7 +27,6 @@ const STORAGE_OWNERS = [
   'src/utils/local-preference.ts', // localStorage：偏好读写 + 回读校验
   'src/utils/session-preference.ts', // sessionStorage：会话偏好读写 + 回读校验
   'src/utils/chunk-reload.ts', // sessionStorage：chunk 重载循环保护（需原子读写）
-  'src/utils/cache-helper.ts', // sessionStorage：带 TTL 的会话缓存
 ];
 
 const allowedFiles = new Set(STORAGE_OWNERS.map((file) => path.resolve(process.cwd(), file)));

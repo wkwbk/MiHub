@@ -73,7 +73,8 @@ describe('logout and 401 full memory and query cache cleanup', () => {
     expect(dataStore.hasDataLoaded).toBe(true);
     expect(settingsStore.config.siteName).toBe('SecretPanel');
     expect(sessionStore.subscriptionConfig.customLoginPath).toBe('/admin-secret');
-    expect(sessionStorage.getItem('mihub_data_cache')).not.toBeNull();
+    expect(sessionStorage.getItem('mihub_data_cache')).toBeNull();
+    expect(queryClient.getQueryData(QUERY_KEYS.appData)).toBeDefined();
     expect(queryClient.getQueryData(QUERY_KEYS.accessLogs({ profileId: 'prof-1' }))).toBeDefined();
     expect(queryClient.getQueryData(QUERY_KEYS.webdavRemoteFiles)).toBeDefined();
     expect(queryClient.getQueryData(QUERY_KEYS.r2RemoteFiles)).toBeDefined();

@@ -183,11 +183,51 @@ func TestReleasesBatchDeduplicationCacheAndSlimPayload(t *testing.T) {
 	if singleResp.Header.Get("X-Cache-Status") != "HIT" {
 		t.Fatalf("expected X-Cache-Status=HIT on single endpoint, got %q", singleResp.Header.Get("X-Cache-Status"))
 	}
+	if singleResp.Header.Get("Cache-Control") != "no-cache" {
+		t.Fatalf("expected Cache-Control=no-cache on single endpoint, got %q", singleResp.Header.Get("Cache-Control"))
+	}
 	var singleData map[string]any
 	if err := json.NewDecoder(singleResp.Body).Decode(&singleData); err != nil {
 		t.Fatalf("decode single release: %v", err)
 	}
 	if bodyStr, _ := singleData["body"].(string); len(bodyStr) != 25*1024 {
 		t.Fatalf("expected single endpoint to preserve full body (%d bytes), got %d", 25*1024, len(bodyStr))
+	}
+
+	// 5. Unauthenticated ?refresh=1 cannot bypass backend cache
+	pubRefreshResp, err := http.Get(base + "/api/github/release?repo=hiddify/hiddify-next&refresh=1")
+	if err != nil {
+		t.Fatalf("GET /api/github/release?refresh=1: %v", err)
+	}
+	_ = pubRefreshResp.Body.Close()
+	if pubRefreshResp.Header.Get("X-Cache-Status") != "HIT" {
+		t.Fatalf("expected unauthenticated refresh to stay HIT, got %q", pubRefreshResp.Header.Get("X-Cache-Status"))
+	}
+	if c := mockTr.count("hiddify/hiddify-next"); c != 1 {
+		t.Fatalf("expected unauthenticated refresh to make 0 upstream calls (still 1), got %d", c)
+	}
+
+	// 6. Authenticated admin ?refresh=1 bypasses backend cache
+	adminReq, err := http.NewRequest(http.MethodGet, base+"/api/github/release?repo=hiddify/hiddify-next&refresh=1", nil)
+	if err != nil {
+		t.Fatalf("build admin refresh req: %v", err)
+	}
+	adminReq.Header.Set("Authorization", "Bearer test-desktop-token")
+	adminResp, err := http.DefaultClient.Do(adminReq)
+	if err != nil {
+		t.Fatalf("admin GET /api/github/release?refresh=1: %v", err)
+	}
+	_ = adminResp.Body.Close()
+	if adminResp.StatusCode != http.StatusOK {
+		t.Fatalf("admin refresh status = %d, want 200", adminResp.StatusCode)
+	}
+	if adminResp.Header.Get("X-Cache-Status") != "MISS" {
+		t.Fatalf("expected admin refresh X-Cache-Status=MISS, got %q", adminResp.Header.Get("X-Cache-Status"))
+	}
+	if adminResp.Header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("expected admin refresh Cache-Control=no-store, got %q", adminResp.Header.Get("Cache-Control"))
+	}
+	if c := mockTr.count("hiddify/hiddify-next"); c != 2 {
+		t.Fatalf("expected admin refresh to trigger upstream fetch (count=2), got %d", c)
 	}
 }

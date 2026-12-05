@@ -20,7 +20,6 @@ import type {
 import { api } from '@/lib/http.js';
 import { fetchSettings, type ApiResult } from '@/lib/api.js';
 import { QUERY_KEYS, resolveComponentQueryClient } from '@/lib/query-client.js';
-import { createStorageCache } from '@/utils/cache-helper.js';
 import { TIMING } from '@/constants/timing.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
@@ -151,74 +150,8 @@ export interface UseSaveSettingsMutationOptions extends Omit<
   queryClient?: QueryClient;
 }
 
-const MAX_SESSION_CACHE_BYTES = 1.5 * 1024 * 1024;
-const dataCache = createStorageCache('mihub_data_cache', TIMING.CACHE_TTL_MS, { maxBytes: MAX_SESSION_CACHE_BYTES });
-
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
-
-function sanitizeConfigForCache(
-  config: Partial<AppSettingsConfig> | Record<string, unknown> = {},
-): Record<string, unknown> {
-  if (!isPlainRecord(config)) return {};
-  const sanitized: Record<string, unknown> = { ...config };
-  delete sanitized.cronSecret;
-  delete sanitized.customPage;
-  delete sanitized.portalCustomPage;
-  delete sanitized.customDnsOverride;
-
-  if (isPlainRecord(sanitized.webdavBackup)) {
-    const { password: _omitPassword, ...restWebdav } = sanitized.webdavBackup;
-    sanitized.webdavBackup = restWebdav;
-  }
-  if (isPlainRecord(sanitized.r2Backup)) {
-    const { secretAccessKey: _omitR2Secret, ...restR2 } = sanitized.r2Backup;
-    sanitized.r2Backup = restR2;
-  }
-  if (isPlainRecord(sanitized.shortLink)) {
-    const { apiToken: _omitApiToken, ...restShortLink } = sanitized.shortLink;
-    sanitized.shortLink = restShortLink;
-  }
-  if (isPlainRecord(sanitized.turnstile)) {
-    const { secretKey: _omitSecretKey, ...restTurnstile } = sanitized.turnstile;
-    sanitized.turnstile = restTurnstile;
-  }
-  if (isPlainRecord(sanitized.notifications)) {
-    const nextNotifications: Record<string, unknown> = { ...sanitized.notifications };
-    if (isPlainRecord(nextNotifications.telegram)) {
-      const { botToken: _omitNotifBotToken, ...restTg } = nextNotifications.telegram;
-      nextNotifications.telegram = restTg;
-    }
-    if (isPlainRecord(nextNotifications.webhook)) {
-      const { secret: _omitWebhookSecret, ...restWh } = nextNotifications.webhook;
-      nextNotifications.webhook = restWh;
-    }
-    sanitized.notifications = nextNotifications;
-  }
-  if (isPlainRecord(sanitized.telegramPushConfig)) {
-    const {
-      botToken: _omitPushBotToken,
-      webhookSecret: _omitWebhookSecret,
-      ...restPushConfig
-    } = sanitized.telegramPushConfig;
-    sanitized.telegramPushConfig = restPushConfig;
-  }
-  if (isPlainRecord(sanitized.externalApi)) {
-    const rawTokens = sanitized.externalApi.tokens;
-    sanitized.externalApi = {
-      ...sanitized.externalApi,
-      tokens: Array.isArray(rawTokens)
-        ? rawTokens.map((item) => {
-            if (!isPlainRecord(item)) return item;
-            const { token: _omitToken, ...restToken } = item;
-            return restToken;
-          })
-        : [],
-    };
-  }
-
-  return sanitized;
 }
 
 function normalizeAppDataSnapshot(
@@ -251,44 +184,9 @@ function normalizeAppDataSnapshot(
   };
 }
 
-function persistAppDataToSessionCache(snapshot: AppDataSnapshot | null | undefined): void {
-  if (!snapshot) return;
-  dataCache.set({
-    resources: (snapshot.resources || []).map((s) => {
-      const { isUpdating: _isUpdating, ...rest } = s;
-      return rest;
-    }),
-    profiles: snapshot.profiles || [],
-    config: sanitizeConfigForCache(snapshot.config || {}),
-  });
-}
-
 async function fetchNormalizedAppData(): Promise<AppDataSnapshot | null> {
   const rawData = await fetchAppDataPayload();
-  const normalized = normalizeAppDataSnapshot(rawData);
-  if (normalized) {
-    persistAppDataToSessionCache(normalized);
-  }
-  return normalized;
-}
-
-function readSessionCachedAppData(): RawAppDataPayload | null {
-  const cached: unknown = dataCache.get();
-  return isPlainRecord(cached) ? (cached as RawAppDataPayload) : null;
-}
-
-function syncSessionCachedConfig(nextConfig: Partial<AppSettingsConfig>): void {
-  const cachedData: unknown = dataCache.get();
-  if (!isPlainRecord(cachedData)) return;
-  const cachedConfig = isPlainRecord(cachedData.config) ? cachedData.config : {};
-
-  dataCache.set({
-    ...cachedData,
-    config: sanitizeConfigForCache({
-      ...cachedConfig,
-      ...nextConfig,
-    }),
-  });
+  return normalizeAppDataSnapshot(rawData);
 }
 
 async function fetchAppDataPayload(): Promise<RawAppDataPayload> {
@@ -309,12 +207,11 @@ export function hydrateAppDataInQueryClient(
   if (queryClient) {
     queryClient.setQueryData(QUERY_KEYS.appData, normalized);
   }
-  persistAppDataToSessionCache(normalized);
   return normalized;
 }
 
 /**
- * 将细粒度资源变更后的最新列表同步回 Vue Query 与 sessionStorage 缓存。
+ * 将细粒度资源变更后的最新列表同步回 Vue Query 缓存。
  */
 export function syncAppDataSnapshotToCache(
   queryClient: QueryClient | null | undefined,
@@ -324,9 +221,7 @@ export function syncAppDataSnapshotToCache(
     config?: Partial<AppSettingsConfig>;
   },
 ): void {
-  const current =
-    queryClient?.getQueryData<AppDataSnapshot>(QUERY_KEYS.appData) ??
-    normalizeAppDataSnapshot(readSessionCachedAppData());
+  const current = queryClient?.getQueryData<AppDataSnapshot>(QUERY_KEYS.appData);
 
   const nextSnapshot: AppDataSnapshot = {
     resources: patch.resources
@@ -344,7 +239,6 @@ export function syncAppDataSnapshotToCache(
   if (queryClient) {
     queryClient.setQueryData(QUERY_KEYS.appData, nextSnapshot);
   }
-  persistAppDataToSessionCache(nextSnapshot);
 }
 
 export async function fetchAppDataWithQueryClient(
@@ -355,11 +249,6 @@ export async function fetchAppDataWithQueryClient(
     const queryCached = queryClient?.getQueryData<AppDataSnapshot>(QUERY_KEYS.appData);
     if (queryCached) {
       return { data: queryCached, fromCache: true };
-    }
-    const sessionCached = readSessionCachedAppData();
-    if (sessionCached) {
-      const normalized = hydrateAppDataInQueryClient(queryClient, sessionCached);
-      return { data: normalized, fromCache: true };
     }
   }
 
@@ -377,13 +266,11 @@ export async function saveSettingsWithQueryClient(
   newSettings: Partial<AppSettingsConfig>,
   {
     preferencesOnly = false,
-    currentConfig = {},
   }: { preferencesOnly?: boolean; currentConfig?: Partial<AppSettingsConfig> } = {},
 ): Promise<SaveSettingsResponse> {
   await queryClient.cancelQueries({ queryKey: QUERY_KEYS.appData });
   const previousSnapshot = queryClient.getQueryData<AppDataSnapshot>(QUERY_KEYS.appData);
 
-  const mergedConfig: Partial<AppSettingsConfig> = { ...currentConfig, ...newSettings };
   if (previousSnapshot) {
     queryClient.setQueryData(QUERY_KEYS.appData, {
       ...previousSnapshot,
@@ -401,7 +288,6 @@ export async function saveSettingsWithQueryClient(
     if (!result.success) {
       throw new Error(result.message || 'Failed to save settings');
     }
-    syncSessionCachedConfig(mergedConfig);
     const cachedSettings = queryClient.getQueryData<Record<string, unknown>>(QUERY_KEYS.settings);
     if (cachedSettings) {
       queryClient.setQueryData(QUERY_KEYS.settings, { ...cachedSettings, ...newSettings });
@@ -475,7 +361,6 @@ export function syncSettingsSnapshotToCache(
       });
     }
   }
-  syncSessionCachedConfig(savedSettings);
 }
 
 export async function fetchRuleTemplatesWithQueryClient(
@@ -527,7 +412,6 @@ export async function saveRuleTemplatesWithQueryClient(
 }
 
 export function clearAppDataQueryCache(queryClient?: QueryClient | null): void {
-  dataCache.clear();
   if (queryClient) {
     queryClient.clear();
   }

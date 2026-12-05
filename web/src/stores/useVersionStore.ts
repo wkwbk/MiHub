@@ -4,7 +4,7 @@ import { fetchGithubLatestRelease } from '@/lib/api.js';
 import { QUERY_KEYS, resolvePiniaQueryClient } from '@/lib/query-client.js';
 import { t } from '@/i18n/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
-import { readPreference, readRawPreference, writePreference, writeRawPreference } from '@/utils/local-preference.js';
+import { readRawPreference, writeRawPreference } from '@/utils/local-preference.js';
 import { APP_VERSION } from '@/config/version.js';
 
 export interface GithubReleaseInfo {
@@ -16,13 +16,7 @@ export interface GithubReleaseInfo {
   [key: string]: unknown;
 }
 
-interface CachedReleaseEntry {
-  checkedAt: number;
-  release: GithubReleaseInfo;
-}
-
-const RELEASE_CACHE_KEY = 'mihub_latest_release_cache';
-const RELEASE_CACHE_TTL_MS = 60 * 60 * 1000;
+const VERSION_QUERY_STALE_MS = 60 * 60 * 1000;
 const UPDATE_NOTICE_DISMISSED_KEY = 'mihub_update_notice_dismissed_version';
 
 export const useVersionStore = defineStore('version', () => {
@@ -33,12 +27,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.2.2)
-  const localChangelog = `✨ **SOCKS5 / HTTP(S) 真连接测速、可配置 MB/s 下载测速与节点卡片 IP 展示优化**
-- **SOCKS5 / HTTP(S) 探测与防误报**：新增 SOCKS5（支持 Base64 \`user:pass\` 与整段 Base64 链接）与 HTTP(S) 代理真连接探测，批量探测自动二分隔离异常节点并在运行时失败时提示具体原因，不再误报「缺内核」。
-- **同 IP 中转误判与 CF 落地分流修复**：同 IP 与同网段优先判定为已核验直连（消除不同 GeoIP 库 ASN 差异导致的误判）；落地查询优先请求非 Cloudflare 端点，避免命中 CF CDN 分流规则。
-- **测速准确度提升与可配置测速参数**：下载测速剔除建连/TTFB 耗时、默认样本提升至 25MB、速度单位统一改为 \`MB/s\`，并在测速弹窗支持自定义测试地址、测速文件地址（含预设）、下载并发数与单节点测速超时。
-- **节点卡片 IP 与悬停提示统一**：IP 链路改用箭头图标、直连双栈节点改用「双栈」徽标替代箭头、中转标签精简为「中转」，统一所有节点卡片的 IP 悬停详情。`;
+  // 当前版本本地更新日志 (v1.2.3)
+  const localChangelog = `✨ **精简冗余前端缓存、修复版本重新检查与订阅后台自动调度统一**
+- **版本更新检查链路精简**：移除冗余的前端 \`localStorage\` 版本缓存及 24 小时浏览器 HTTP 缓存，统一收敛至后端 SQLite 缓存（TTL 调整为 6 小时）；支持管理员通过「重新检查」穿透缓存即时拉取最新版本。
+- **移除全量 \`sessionStorage\` 业务数据缓存**：清理 \`mihub_data_cache\` 与前端密钥脱敏同步逻辑，同会话内由 Vue Query 负责去重，页面刷新直连本地后端获取完整最新数据。
+- **订阅自动更新交由后端统一调度**：移除前端页面打开时的 \`setInterval\` 轮询，\`autoUpdateInterval\` 现由后端 \`cron.Scheduler\` 直接读取并执行（默认 360 分钟，设为 0 即禁用），关闭浏览器也能按设定周期自动刷新订阅。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
@@ -75,28 +68,6 @@ export const useVersionStore = defineStore('version', () => {
     return `mihub_release_notes_hidden:${normalizeVersion(currentVersion.value)}:${normalizeVersion(releaseTag)}`;
   }
 
-  function readCachedRelease(now: number): GithubReleaseInfo | null {
-    const cached = readPreference(
-      RELEASE_CACHE_KEY,
-      (value: unknown): CachedReleaseEntry | undefined => {
-        if (!value || typeof value !== 'object') return undefined;
-        const candidate = value as { checkedAt?: unknown; release?: unknown };
-        if (typeof candidate.checkedAt !== 'number' || !Number.isFinite(candidate.checkedAt)) return undefined;
-        if (!candidate.release || typeof candidate.release !== 'object') return undefined;
-        const release = candidate.release as { tag_name?: unknown };
-        if (typeof release.tag_name !== 'string' || !release.tag_name) return undefined;
-        return {
-          checkedAt: candidate.checkedAt,
-          release: candidate.release as GithubReleaseInfo,
-        };
-      },
-      null,
-    ) as CachedReleaseEntry | null;
-    if (!cached) return null;
-    if (now - cached.checkedAt >= RELEASE_CACHE_TTL_MS) return null;
-    return cached.release;
-  }
-
   function applyReleaseState(release: GithubReleaseInfo | null | undefined, suppressModal: boolean): void {
     if (!release?.tag_name) return;
     latestRelease.value = release;
@@ -118,15 +89,6 @@ export const useVersionStore = defineStore('version', () => {
   async function checkVersion(suppressModal = false, options: { force?: boolean } = {}): Promise<void> {
     const force = options?.force === true;
     try {
-      const now = Date.now();
-      if (!force) {
-        const cachedRelease = readCachedRelease(now);
-        if (cachedRelease) {
-          applyReleaseState(cachedRelease, suppressModal);
-          return;
-        }
-      }
-
       const queryClient = resolvePiniaQueryClient();
       isChecking.value = true;
       try {
@@ -135,15 +97,11 @@ export const useVersionStore = defineStore('version', () => {
         }
         const release = (await queryClient.fetchQuery({
           queryKey: QUERY_KEYS.githubRelease(upstreamRepo),
-          staleTime: force ? 0 : RELEASE_CACHE_TTL_MS,
-          queryFn: () => fetchGithubLatestRelease(upstreamRepo),
+          staleTime: force ? 0 : VERSION_QUERY_STALE_MS,
+          queryFn: () => fetchGithubLatestRelease(upstreamRepo, force ? { force: true } : undefined),
         })) as GithubReleaseInfo | null | undefined;
 
         if (release?.tag_name) {
-          writePreference(RELEASE_CACHE_KEY, {
-            checkedAt: now,
-            release,
-          });
           applyReleaseState(release, suppressModal);
         }
       } finally {

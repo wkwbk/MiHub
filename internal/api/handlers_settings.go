@@ -105,7 +105,7 @@ func DefaultSettings() map[string]any {
 			"pageType":    "default",
 			"redirectUrl": "",
 		},
-		"autoUpdateInterval":    0,
+		"autoUpdateInterval":    360,
 		"profileUpdateInterval": 24,
 		"subFetchMinInterval":   15,
 		"subFetchLimitMode":     "cache",

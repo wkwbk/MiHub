@@ -15,7 +15,6 @@ import { useVersionStore } from '@/stores/useVersionStore.js';
 import { storeToRefs } from 'pinia';
 import NavBar from '@/components/layout/NavBar.vue';
 import { useI18n } from '@/i18n/index.js';
-import { useSubscriptions } from '@/composables/useSubscriptions.js';
 import { configureAuthGuard, translateRouteTitle } from '@/router/index.js';
 import { readBootstrappedPortalData } from '@/utils/portal-bootstrap.js';
 
@@ -156,29 +155,6 @@ watch(
   { immediate: true },
 );
 
-const { startAutoUpdate, stopAutoUpdate, restartAutoUpdate } = useSubscriptions();
-
-watch(
-  sessionState,
-  (state) => {
-    if (state === 'loggedIn') {
-      startAutoUpdate();
-    } else {
-      stopAutoUpdate();
-    }
-  },
-  { immediate: true },
-);
-
-watch(
-  () => dataStore.settings?.autoUpdateInterval,
-  (newInterval) => {
-    if (sessionState.value === 'loggedIn' && newInterval !== undefined) {
-      restartAutoUpdate(newInterval);
-    }
-  },
-);
-
 let versionCheckTimer: ReturnType<typeof setTimeout> | null = null;
 
 function clearVersionCheckTimer() {
@@ -190,7 +166,6 @@ function clearVersionCheckTimer() {
 
 onUnmounted(() => {
   window.removeEventListener('mihub:unauthorized', handleUnauthorized);
-  stopAutoUpdate();
   clearVersionCheckTimer();
 });
 

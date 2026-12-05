@@ -516,10 +516,16 @@ export async function batchUpdateNodes(
 
 export async function fetchGithubLatestRelease(
   repo: string,
+  options?: { force?: boolean },
 ): Promise<ReleaseMetaResponse | ApiFailureResult> {
   try {
+    const force = options?.force === true;
+    const query = force
+      ? `?repo=${encodeURIComponent(repo)}&refresh=1`
+      : `?repo=${encodeURIComponent(repo)}`;
     return await api.get<ReleaseMetaResponse>(
-      `${API_ENDPOINTS.GITHUB_RELEASE}?repo=${encodeURIComponent(repo)}`,
+      `${API_ENDPOINTS.GITHUB_RELEASE}${query}`,
+      force ? { cache: 'no-store' } : {},
     );
   } catch (error) {
     return handleApiError(error, 'fetchGithubLatestRelease');

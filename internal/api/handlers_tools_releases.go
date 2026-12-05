@@ -80,7 +80,7 @@ const (
 	maxBatchReleaseRepos    = 40
 	maxBatchReleaseApps     = 30
 	batchReleaseConcurrency = 8
-	releaseCacheTTL         = 24 * time.Hour
+	releaseCacheTTL         = 6 * time.Hour
 )
 
 type releaseCacheWrap struct {
@@ -160,13 +160,13 @@ func (rt *Router) allowedPublicGithubRepos(r *http.Request) map[string]struct{} 
 	return allowed
 }
 
-func (rt *Router) fetchGithubReleaseMeta(ctx context.Context, repoSlug string) (data map[string]any, cacheStatus string, cacheControl string, statusCode int, errMsg string) {
+func (rt *Router) fetchGithubReleaseMeta(ctx context.Context, repoSlug string, forceRefresh bool) (data map[string]any, cacheStatus string, cacheControl string, statusCode int, errMsg string) {
 	cacheKey := "github_release_" + repoSlug
 	var cached releaseCacheWrap
 	if rt.cache != nil {
 		if found, err := rt.cache.GetJSON(ctx, cacheKey, &cached); err == nil && found && cached.Timestamp > 0 {
-			if time.Since(time.UnixMilli(cached.Timestamp)) < releaseCacheTTL && cached.Data != nil {
-				return cached.Data, "HIT", "public, max-age=86400", http.StatusOK, ""
+			if !forceRefresh && time.Since(time.UnixMilli(cached.Timestamp)) < releaseCacheTTL && cached.Data != nil {
+				return cached.Data, "HIT", "no-cache", http.StatusOK, ""
 			}
 		}
 	}
@@ -222,7 +222,11 @@ func (rt *Router) fetchGithubReleaseMeta(ctx context.Context, repoSlug string) (
 		expMs := nowMs + releaseCacheTTL.Milliseconds()
 		_ = rt.cache.PutJSON(ctx, cacheKey, releaseCacheWrap{Data: simplified, Timestamp: nowMs}, &expMs)
 	}
-	return simplified, "MISS", "public, max-age=86400", http.StatusOK, ""
+	cc := "no-cache"
+	if forceRefresh {
+		cc = "no-store"
+	}
+	return simplified, "MISS", cc, http.StatusOK, ""
 }
 
 func (rt *Router) fetchAppStoreReleaseMeta(ctx context.Context, id, country string) (data map[string]any, cacheStatus string, cacheControl string, statusCode int, errMsg string) {
@@ -231,7 +235,7 @@ func (rt *Router) fetchAppStoreReleaseMeta(ctx context.Context, id, country stri
 	if rt.cache != nil {
 		if found, err := rt.cache.GetJSON(ctx, cacheKey, &cached); err == nil && found && cached.Timestamp > 0 {
 			if time.Since(time.UnixMilli(cached.Timestamp)) < releaseCacheTTL && cached.Data != nil {
-				return cached.Data, "HIT", "public, max-age=86400", http.StatusOK, ""
+				return cached.Data, "HIT", "no-cache", http.StatusOK, ""
 			}
 		}
 	}
@@ -277,7 +281,7 @@ func (rt *Router) fetchAppStoreReleaseMeta(ctx context.Context, id, country stri
 		expMs := nowMs + releaseCacheTTL.Milliseconds()
 		_ = rt.cache.PutJSON(ctx, cacheKey, releaseCacheWrap{Data: simplified, Timestamp: nowMs}, &expMs)
 	}
-	return simplified, "MISS", "public, max-age=86400", http.StatusOK, ""
+	return simplified, "MISS", "no-cache", http.StatusOK, ""
 }
 
 func slimReleaseMeta(raw map[string]any) map[string]any {
@@ -330,7 +334,10 @@ func (rt *Router) handleGithubRelease(w http.ResponseWriter, r *http.Request) {
 		writeStandardError(w, http.StatusForbidden, "Repository is not in allowed public release list", "FORBIDDEN")
 		return
 	}
-	data, cacheStatus, cacheControl, statusCode, errMsg := rt.fetchGithubReleaseMeta(r.Context(), repoSlug)
+	refreshRaw := strings.TrimSpace(strings.ToLower(r.URL.Query().Get("refresh")))
+	forceRefresh := (refreshRaw == "1" || refreshRaw == "true") &&
+		rt.auth != nil && rt.auth.AuthenticateRequest(r.Context(), r).Authenticated
+	data, cacheStatus, cacheControl, statusCode, errMsg := rt.fetchGithubReleaseMeta(r.Context(), repoSlug, forceRefresh)
 	if errMsg != "" {
 		writeStandardError(w, statusCode, errMsg, "INTERNAL_ERROR")
 		return
@@ -473,7 +480,7 @@ func (rt *Router) handleReleasesBatch(w http.ResponseWriter, r *http.Request) {
 			sem <- struct{}{}
 			defer func() { <-sem }()
 
-			data, _, _, _, errMsg := rt.fetchGithubReleaseMeta(r.Context(), repoSlug)
+			data, _, _, _, errMsg := rt.fetchGithubReleaseMeta(r.Context(), repoSlug, false)
 			if errMsg == "" && data != nil {
 				mu.Lock()
 				githubRes[repoSlug] = slimReleaseMeta(data)

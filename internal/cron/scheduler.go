@@ -97,6 +97,18 @@ func ShouldRunSlot(t time.Time) (subs, backupDue, maint bool) {
 	return subs, backupDue, maint
 }
 
+// ShouldRunSubscriptionsInterval reports whether the UTC minute tick t aligns with
+// the configured subscription auto-update interval in minutes (<=0 disables auto-update).
+func ShouldRunSubscriptionsInterval(t time.Time, intervalMinutes int) bool {
+	if intervalMinutes <= 0 {
+		return false
+	}
+	if intervalMinutes < 5 {
+		intervalMinutes = 5
+	}
+	return (t.UTC().Unix()/60)%int64(intervalMinutes) == 0
+}
+
 // Start launches the minute-aligned cron ticker loop until ctx is canceled or Stop is called.
 func (s *Scheduler) Start(ctx context.Context) {
 	s.mu.Lock()
@@ -119,7 +131,7 @@ func (s *Scheduler) Start(ctx context.Context) {
 				}
 			}()
 			subs, bkp, maint := ShouldRunSlot(tickTime)
-			if subs {
+			if s.shouldRunSubscriptions(runCtx, tickTime, subs) {
 				if _, err := s.RunSubscriptions(runCtx, false); err != nil && runCtx.Err() == nil && s.deps.Logger != nil {
 					s.deps.Logger.Printf("[cron] subscriptions slot error: %v", err)
 				}
@@ -157,6 +169,30 @@ func (s *Scheduler) Start(ctx context.Context) {
 			}
 		}
 	}()
+}
+
+func (s *Scheduler) shouldRunSubscriptions(ctx context.Context, tickTime time.Time, defaultSlot bool) bool {
+	if s.deps.Settings == nil {
+		return defaultSlot
+	}
+	settingsMain, _, err := s.deps.Settings.GetMap(ctx, repo.SettingsKeyMain)
+	if err != nil {
+		return defaultSlot
+	}
+	raw, exists := settingsMain["autoUpdateInterval"]
+	if !exists || raw == nil {
+		return defaultSlot
+	}
+	switch v := raw.(type) {
+	case float64:
+		return ShouldRunSubscriptionsInterval(tickTime, int(v))
+	case int:
+		return ShouldRunSubscriptionsInterval(tickTime, v)
+	case int64:
+		return ShouldRunSubscriptionsInterval(tickTime, int(v))
+	default:
+		return defaultSlot
+	}
 }
 
 func isHourlyTargetEnabled(cfg map[string]any) bool {

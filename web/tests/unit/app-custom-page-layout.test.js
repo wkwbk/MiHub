@@ -21,14 +21,6 @@ vi.mock('@/router/index.js', () => ({
   translateRouteTitle: () => 'MiHub',
 }));
 
-vi.mock('@/composables/useSubscriptions.js', () => ({
-  useSubscriptions: () => ({
-    startAutoUpdate: vi.fn(),
-    stopAutoUpdate: vi.fn(),
-    restartAutoUpdate: vi.fn(),
-  }),
-}));
-
 vi.mock('@/lib/api.js', () => ({
   fetchInitialData: vi.fn().mockResolvedValue({ success: false }),
   fetchPublicConfig: vi.fn().mockResolvedValue({ success: false }),

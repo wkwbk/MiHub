@@ -121,7 +121,7 @@ export const DEFAULT_SHARED_SETTINGS = {
     pageType: 'default' as 'default' | 'redirect',
     redirectUrl: '',
   },
-  autoUpdateInterval: 0,
+  autoUpdateInterval: 360,
   profileUpdateInterval: 24,
   subFetchMinInterval: 15,
   subFetchLimitMode: 'cache' as 'cache' | 'strict',

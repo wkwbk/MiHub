@@ -67,6 +67,29 @@ func TestShouldRunSlot(t *testing.T) {
 	}
 }
 
+func TestShouldRunSubscriptionsInterval(t *testing.T) {
+	cases := []struct {
+		t        time.Time
+		interval int
+		want     bool
+	}{
+		{time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), 0, false},
+		{time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), -10, false},
+		{time.Date(2026, 12, 1, 0, 30, 0, 0, time.UTC), 30, true},
+		{time.Date(2026, 12, 1, 0, 15, 0, 0, time.UTC), 30, false},
+		{time.Date(2026, 12, 1, 1, 0, 0, 0, time.UTC), 60, true},
+		{time.Date(2026, 12, 1, 6, 0, 0, 0, time.UTC), 360, true},
+		{time.Date(2026, 12, 1, 3, 0, 0, 0, time.UTC), 360, false},
+		{time.Date(2026, 12, 1, 0, 5, 0, 0, time.UTC), 1, true},  // clamped to 5m
+		{time.Date(2026, 12, 1, 0, 3, 0, 0, time.UTC), 1, false}, // clamped to 5m
+	}
+	for _, tc := range cases {
+		if got := cron.ShouldRunSubscriptionsInterval(tc.t, tc.interval); got != tc.want {
+			t.Fatalf("ShouldRunSubscriptionsInterval(%s, %d) = %v, want %v", tc.t.Format(time.RFC3339), tc.interval, got, tc.want)
+		}
+	}
+}
+
 func TestRunMaintenancePruneOptimizeAndThrottle(t *testing.T) {
 	ctx := context.Background()
 	sched, database, _, cache, _, _, _ := setupCronTestEnv(t)

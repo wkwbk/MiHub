@@ -1160,7 +1160,7 @@ export default {
     featureControlTitle: 'Features',
     featureControlDesc: 'Manage auto update, logs, traffic node and access switches.',
     autoUpdateInterval: 'Auto update interval',
-    autoUpdateDesc: 'Refresh node counts and traffic when page opens',
+    autoUpdateDesc: 'Automatically refresh node counts and traffic for enabled subscriptions in the background',
     customInterval: 'Custom',
     minutes: 'min',
     disabledOption: 'Disabled',

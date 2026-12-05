@@ -49,7 +49,7 @@ describe('Data store settings cache', () => {
     expect(dataStore.profiles).toEqual([]);
   });
 
-  it('updates the session data cache config after saving settings', async () => {
+  it('updates the in-memory query cache config after saving settings without writing sessionStorage', async () => {
     const initialData = {
       resources: [],
       profiles: [],
@@ -81,11 +81,10 @@ describe('Data store settings cache', () => {
 
     await dataStore.saveSettings(nextSettings);
 
-    const cachedData = JSON.parse(sessionStorage.getItem('mihub_data_cache'));
-    expect(cachedData.config).toMatchObject(nextSettings);
+    expect(sessionStorage.getItem('mihub_data_cache')).toBeNull();
 
-    const reloadedStore = createStore();
-    await reloadedStore.fetchData(false);
+    // Same Pinia / Vue Query session reuses updated in-memory query cache
+    await dataStore.fetchData(false);
 
     const settingsStore = useSettingsStore();
     expect(settingsStore.config.siteName).toBe('new site');

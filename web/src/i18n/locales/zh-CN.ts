@@ -1152,7 +1152,7 @@ export default {
     featureControlTitle: '功能控制',
     featureControlDesc: '统一管理自动更新、访问日志、流量节点和访问控制开关。',
     autoUpdateInterval: '订阅自动更新间隔',
-    autoUpdateDesc: '页面打开时自动刷新订阅节点数和流量',
+    autoUpdateDesc: '后台定时自动刷新已启用订阅的节点数和流量',
     customInterval: '自定义',
     minutes: '分钟',
     disabledOption: '禁用',
