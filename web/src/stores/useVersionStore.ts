@@ -27,12 +27,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.3.1)
-  const localChangelog = `✨ **统一管理后台基路径（panelBasePath）隐身升级与弹窗懒加载体验优化**
-- **管理后台统一基路径与双路径独立配置**：后台路由统一收口至 \`/panel/*\` 与 \`/panel/login\`（默认），支持在基础设置或离线 CLI 自定义隐身基路径（如 \`/m-xxxxxxxx\`）将整个管理面板及登录页一起隐匿；订阅分发路径 \`profileToken\` 与后台路径 \`panelBasePath\` 完全独立可配，前后端均自动校验禁止一级前缀冲突或使用系统保留词。
-- **零泄漏注入、旧书签兼容与自动迁移**：后端为放行的 SPA HTML（含 gzip 动态压缩）按需注入 \`#__MIHUB_APP_CONFIG__\`，未登录访问公开页 \`/\`、\`/explore\` 及 \`/api/public_config\` 绝不泄露自定义基路径；存量数据库与备份中的旧 \`customLoginPath\` 在启动及恢复时自动无损迁移；已登录管理员访问旧书签 \`/dashboard/*\` 自动 302 跳转并保留查询参数。
-- **后台路径免刷新热切换与前后端路由契约校验**：前端路由表改为按基路径动态注册，修改后台基路径保存后免刷新平滑迁移当前页面；同步更新 \`init\` / \`reset-path\` / \`info\` 输出与前后端管理子路由契约测试。
-- **懒加载弹窗关闭动画保留与空闲预热优化**：新增 \`useLazyModal\` 首次打开挂载机制，在避免首屏加载重型弹窗的同时完整保留关闭过渡动画，并在 \`AgentHubView\` 与 \`PublicProfilesView\` 空闲时预取弹窗分包以提升首次打开响应速度。`;
+  // 当前版本本地更新日志 (v1.3.2)
+  const localChangelog = `🧹 **移除旧路径兼容代码、精简保留路径清单与设置提示优化**
+- **移除历史兼容路径**：清理旧 \`customLoginPath\` 自动迁移与接口回退逻辑，移除已登录 \`/dashboard/*\` 重定向与旧 \`/login\` 特判，管理后台统一仅以 \`panelBasePath\`（默认 \`/panel\`）生效。
+- **精简系统保留路径清单**：移除历史遗留保留词，仅保留真实顶层系统前缀（\`/api\`、\`/cron\`、\`/explore\`、\`/panel\`、\`/sub\`、\`/assets\`、\`/icons\`、\`/_desktop\`、\`/@vite\`）。
+- **设置页提示精简**：合并「管理后台基路径」重复提示图标，精简「Web 访问控制」区域说明与校验错误文案，底部预览简化为 \`面板 {base} · 登录 {login}\`。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
