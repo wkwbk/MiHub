@@ -27,13 +27,13 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.2.4)
-  const localChangelog = `✨ **桌面客户端原生化重塑、本地偏好持久化与界面细节优化**
-- **桌面端 App Shell 原生重构**：引入一体化隐藏标题栏（自动同步系统窗口控制按钮深浅色）、固定左侧主导航栏与右侧全宽独立滚动区；启动防闪屏、关闭自动最小化到系统托盘，并屏蔽浏览器默认右键菜单与误触快捷键，新增 \`Ctrl/Cmd+1~6\`、\`Ctrl/Cmd+,\`、\`Ctrl/Cmd+↑\` 桌面快捷键。
-- **节点与订阅卡片原生右键菜单**：在节点卡片与订阅卡片上右键即可快速执行测速、详情、预览、复制链接、编辑与删除操作。
-- **桌面端设置页体验升级**：移除双侧边栏嵌套，改用顶部吸顶横向标签栏并内置「保存修改」按钮，支持 \`Ctrl/Cmd+S\` 快捷保存，彻底消除右下角悬浮按钮遮挡。
-- **修复桌面端偏好丢失与默认语言探测**：优先绑定固定回环端口（被占用时自动回退随机端口）以保留 \`localStorage\` 语言/主题偏好；修复 \`detectInitialLocale\` 跳过中文默认语言的 Bug；全局禁用边缘弹性拉白（\`overscroll-behavior: none\`）。
-- **界面与后端精简优化**：移除未使用的 AppStore 版本接口，补充通知阈值配置 UI，统一密钥输入与分栏卡片样式，修复仪表盘按钮折行、格式选择器溢出及日志中心内边距细节。`;
+  // 当前版本本地更新日志 (v1.3.0)
+  const localChangelog = `✨ **双模 WebSocket 实时协同、SSE 状态推送、主机管理全面焕新与全栈性能优化**
+- **Master–Worker 双模 WebSocket 长连接与安全 Listen TLS**：全面升级 Master 与 Worker 通信为双向 WebSocket 长连接（支持节点反连 Pull 与主控直连 Dial 模式），新增 Listen 模式零配置自签证书与 ACME 自动签发 TLS，默认 3 秒遥测频率并支持在线移除主机与吊销重连。
+- **Agent Hub SSE 实时推送与统一主从视图**：用 SSE 实时推送替代 5 秒轮询；重构主机管理为桌面与移动端统一的「响应式多列主机网格 + 详情切换视图（支持返回与前后切机）」，新增统一 \`Select\` 排序下拉、主机列表与日志中心横向滑动标签栏铺平体验。
+- **隐私脱敏与接入体验升级**：隐藏 IP 模式升级为高斯模糊脱敏（保留复制能力），接入主机弹窗精简文案并统一使用信息提示气泡，同步完善 Docker Compose 与 systemd 示例配置。
+- **后端并发安全与热路径性能强化**：修复 Master 优雅关机 SSE 阻塞、HTTPS 重载竞态、Worker Listen 会话切换竞态及内存映射清理边界；重构正则过滤/重命名预编译与 DoH 并发探测，系统日志下载改为流式传输。
+- **前端首屏分包与代码精简**：拆解 \`app-core\` 首屏依赖图（独立 \`cn\` 工具、按需加载 Agent Hub / 日志中心 / 门户 / 2FA 二维码等重型弹窗与面板），清理历史冗余代码、遗留属性与无效多语言词条。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
