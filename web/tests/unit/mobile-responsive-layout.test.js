@@ -171,7 +171,7 @@ describe('mobile responsive layout regressions', () => {
       readFile('src/components/modals/SubscriptionEditModal/AdvancedOptions.vue', 'utf8'),
     ]);
 
-    expect(agentHubView).toContain('grid w-full grid-cols-3 sm:grid-cols-6');
+    expect(agentHubView).toContain('flex w-full flex-nowrap justify-start overflow-x-auto no-scrollbar sm:grid sm:grid-cols-6');
     expect(tabs).toContain('min-w-0 max-w-full');
     expect(tabsList).toContain('max-w-full overflow-x-auto no-scrollbar');
     expect(diagnosticsModal).toContain('w-full sm:w-48');

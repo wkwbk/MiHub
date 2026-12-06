@@ -9,6 +9,7 @@ import SystemLogsPanel from '@/components/log-center/SystemLogsPanel.vue';
 import WorkerLogsPanel from '@/components/log-center/WorkerLogsPanel.vue';
 import { Button } from '@/components/ui/button/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
+import { useScrollableTabs } from '@/composables/useScrollableTabs.js';
 import { useI18n } from '@/i18n/index.js';
 import { downloadDiagnosticsBundle } from '@/lib/system-logs-api.js';
 import { useToastStore } from '@/stores/useToastStore.js';
@@ -35,6 +36,11 @@ const route = useRoute();
 const router = useRouter();
 
 const activeTab = ref<LogsTab>(normalizeTab(route?.query?.tab));
+const {
+  wrapperRef: tabsWrapperRef,
+  canScrollLeft: tabsCanScrollLeft,
+  canScrollRight: tabsCanScrollRight,
+} = useScrollableTabs(activeTab);
 const traceReqId = ref('');
 const exportingBundle = ref(false);
 
@@ -110,33 +116,45 @@ async function handleExportDiagnostics(): Promise<void> {
       </Button>
     </section>
 
-    <Tabs :model-value="activeTab" @update:model-value="handleTabChange">
-      <TabsList
-        class="flex w-full justify-start overflow-x-auto no-scrollbar sm:grid sm:grid-cols-5"
-        variant="surface"
-      >
-        <TabsTrigger data-testid="logs-tab-system" value="system" variant="surface">
-          <Activity class="h-4 w-4 shrink-0" stroke-width="1.75" />
-          <span class="truncate">{{ t('logsCenter.tabs.system') }}</span>
-        </TabsTrigger>
-        <TabsTrigger data-testid="logs-tab-workers" value="workers" variant="surface">
-          <Server class="h-4 w-4 shrink-0" stroke-width="1.75" />
-          <span class="truncate">{{ t('logsCenter.tabs.workers') }}</span>
-        </TabsTrigger>
-        <TabsTrigger data-testid="logs-tab-access" value="access" variant="surface">
-          <ClipboardList class="h-4 w-4 shrink-0" stroke-width="1.75" />
-          <span class="truncate">{{ t('logsCenter.tabs.access') }}</span>
-        </TabsTrigger>
-        <TabsTrigger data-testid="logs-tab-audit" value="audit" variant="surface">
-          <ShieldCheck class="h-4 w-4 shrink-0" stroke-width="1.75" />
-          <span class="truncate">{{ t('logsCenter.tabs.audit') }}</span>
-        </TabsTrigger>
-        <TabsTrigger data-testid="logs-tab-errors" value="errors" variant="surface">
-          <AlertTriangle class="h-4 w-4 shrink-0" stroke-width="1.75" />
-          <span class="truncate">{{ t('logsCenter.tabs.errors') }}</span>
-        </TabsTrigger>
-      </TabsList>
-    </Tabs>
+    <div ref="tabsWrapperRef" class="relative">
+      <Tabs :model-value="activeTab" @update:model-value="handleTabChange">
+        <TabsList
+          class="flex w-full flex-nowrap justify-start overflow-x-auto no-scrollbar sm:grid sm:grid-cols-5"
+          variant="surface"
+        >
+          <TabsTrigger class="shrink-0 px-3 gap-1.5 sm:gap-2" data-testid="logs-tab-system" value="system" variant="surface">
+            <Activity class="h-4 w-4 shrink-0" stroke-width="1.75" />
+            <span class="truncate">{{ t('logsCenter.tabs.system') }}</span>
+          </TabsTrigger>
+          <TabsTrigger class="shrink-0 px-3 gap-1.5 sm:gap-2" data-testid="logs-tab-workers" value="workers" variant="surface">
+            <Server class="h-4 w-4 shrink-0" stroke-width="1.75" />
+            <span class="truncate">{{ t('logsCenter.tabs.workers') }}</span>
+          </TabsTrigger>
+          <TabsTrigger class="shrink-0 px-3 gap-1.5 sm:gap-2" data-testid="logs-tab-access" value="access" variant="surface">
+            <ClipboardList class="h-4 w-4 shrink-0" stroke-width="1.75" />
+            <span class="truncate">{{ t('logsCenter.tabs.access') }}</span>
+          </TabsTrigger>
+          <TabsTrigger class="shrink-0 px-3 gap-1.5 sm:gap-2" data-testid="logs-tab-audit" value="audit" variant="surface">
+            <ShieldCheck class="h-4 w-4 shrink-0" stroke-width="1.75" />
+            <span class="truncate">{{ t('logsCenter.tabs.audit') }}</span>
+          </TabsTrigger>
+          <TabsTrigger class="shrink-0 px-3 gap-1.5 sm:gap-2" data-testid="logs-tab-errors" value="errors" variant="surface">
+            <AlertTriangle class="h-4 w-4 shrink-0" stroke-width="1.75" />
+            <span class="truncate">{{ t('logsCenter.tabs.errors') }}</span>
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
+      <div
+        v-if="tabsCanScrollLeft"
+        aria-hidden="true"
+        class="pointer-events-none sm:hidden absolute inset-y-px left-px w-6 rounded-l-md bg-gradient-to-r from-surface to-transparent"
+      />
+      <div
+        v-if="tabsCanScrollRight"
+        aria-hidden="true"
+        class="pointer-events-none sm:hidden absolute inset-y-px right-px w-7 rounded-r-md bg-gradient-to-l from-surface to-transparent"
+      />
+    </div>
 
     <SystemLogsPanel v-if="activeTab === 'system'" :initial-req-id="traceReqId" />
     <WorkerLogsPanel v-else-if="activeTab === 'workers'" />
