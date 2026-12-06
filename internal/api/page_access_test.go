@@ -1,7 +1,6 @@
 package api_test
 
 import (
-	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -12,13 +11,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"testing/fstest"
-	"time"
 
 	"github.com/wkwbk/MiHub/internal/api"
-	"github.com/wkwbk/MiHub/internal/app"
-	"github.com/wkwbk/MiHub/internal/db"
-	"github.com/wkwbk/MiHub/internal/repo"
 )
 
 var appConfigScriptRE = regexp.MustCompile(`(?s)<script id="__MIHUB_APP_CONFIG__" type="application/json">(.*?)</script>`)
@@ -83,7 +77,7 @@ func TestPanelBasePathAccessControlZeroLeakAndRedirects(t *testing.T) {
 		t.Fatalf("unexpected default __MIHUB_APP_CONFIG__: %+v", loginCfg)
 	}
 
-	// Unauthenticated protected/legacy paths -> 404 disguise.
+	// Unauthenticated protected & unknown paths -> 404 disguise.
 	for _, blocked := range []string{"/panel", "/panel/agents", "/login", "/dashboard", "/dashboard/settings"} {
 		resp, _ := doGETRaw(t, noRedirClient, base+blocked)
 		if resp.StatusCode != http.StatusNotFound {
@@ -103,14 +97,12 @@ func TestPanelBasePathAccessControlZeroLeakAndRedirects(t *testing.T) {
 		}
 	}
 
-	// Authenticated legacy /dashboard bookmarks -> 302 redirect to /panel/* preserving query string.
-	rDashRoot, _ := doGETRaw(t, authClient, base+"/dashboard")
-	if rDashRoot.StatusCode != http.StatusFound || rDashRoot.Header.Get("Location") != "/panel" || !strings.Contains(rDashRoot.Header.Get("Cache-Control"), "no-store") {
-		t.Fatalf("unexpected /dashboard redirect: status=%d loc=%q cc=%q", rDashRoot.StatusCode, rDashRoot.Header.Get("Location"), rDashRoot.Header.Get("Cache-Control"))
-	}
-	rDashSettings, _ := doGETRaw(t, authClient, base+"/dashboard/settings?tab=service")
-	if rDashSettings.StatusCode != http.StatusFound || rDashSettings.Header.Get("Location") != "/panel/settings?tab=service" {
-		t.Fatalf("unexpected /dashboard/settings redirect: status=%d loc=%q", rDashSettings.StatusCode, rDashSettings.Header.Get("Location"))
+	// Even when authenticated, obsolete /dashboard paths are no longer redirected and return 404 disguise.
+	for _, obsolete := range []string{"/dashboard", "/dashboard/settings"} {
+		resp, _ := doGETRaw(t, authClient, base+obsolete)
+		if resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("expected 404 for obsolete %s, got %d", obsolete, resp.StatusCode)
+		}
 	}
 
 	// 2. Enable custom stealth panelBasePath: /m-secret.
@@ -202,10 +194,6 @@ func TestPanelBasePathAccessControlZeroLeakAndRedirects(t *testing.T) {
 			t.Fatalf("expected 404 for default %s when custom base active, got %d", oldPanel, resp.StatusCode)
 		}
 	}
-	rDashCustom, _ := doGETRaw(t, authClient, base+"/dashboard/nodes?focus=1")
-	if rDashCustom.StatusCode != http.StatusFound || rDashCustom.Header.Get("Location") != "/m-secret/nodes?focus=1" {
-		t.Fatalf("expected /dashboard/nodes?focus=1 -> /m-secret/nodes?focus=1, got %d %q", rDashCustom.StatusCode, rDashCustom.Header.Get("Location"))
-	}
 	rAuthHome, authHomeHTML := doGETRaw(t, authClient, base+"/")
 	if rAuthHome.StatusCode != http.StatusOK {
 		t.Fatalf("expected 200 for auth GET /, got %d", rAuthHome.StatusCode)
@@ -216,57 +204,12 @@ func TestPanelBasePathAccessControlZeroLeakAndRedirects(t *testing.T) {
 	}
 }
 
-func TestPanelBasePathCollisionValidationAndLegacyMigration(t *testing.T) {
-	ctx := context.Background()
-	dataDir := t.TempDir()
-
-	// Seed legacy customLoginPath BEFORE startup to verify automatic startup migration.
-	preDB, err := db.Open(ctx, db.ResolvePath(dataDir))
-	if err != nil {
-		t.Fatalf("pre-seed db.Open: %v", err)
-	}
-	if err := repo.NewSettingsRepo(preDB).PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
-		"fileName":        "StartupMigrated",
-		"customLoginPath": "/startup-gate",
-	}); err != nil {
-		_ = preDB.Close()
-		t.Fatalf("pre-seed PutJSON: %v", err)
-	}
-	_ = preDB.Close()
-
-	staticFS := fstest.MapFS{
-		"index.html": {Data: []byte(`<!DOCTYPE html><html><head><title>MiHub</title></head><body><div id="app">SPA</div></body></html>`)},
-	}
-	inst := app.New(app.Options{
-		DataDir:       dataDir,
-		ListenAddr:    "127.0.0.1:0",
-		AuthMode:      app.AuthModeDual,
-		DesktopToken:  "test-desktop-token",
-		WorkerToken:   "test-worker-token",
-		AdminPassword: "test-admin-password",
-		StaticFS:      staticFS,
-	})
-	if err := inst.Start(ctx); err != nil {
-		t.Fatalf("app.Start: %v", err)
-	}
-	defer func() {
-		shCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = inst.Shutdown(shCtx)
-	}()
+func TestPanelBasePathCollisionValidation(t *testing.T) {
+	inst := startBatch2App(t)
 	base := inst.BaseURL()
 
-	// Verify startup migration applied cleanly.
-	code, gotSet := doAdminJSON(t, base, http.MethodGet, "/api/settings", nil)
-	if code != http.StatusOK || gotSet["panelBasePath"] != "/startup-gate" {
-		t.Fatalf("expected startup-migrated panelBasePath=/startup-gate, got %d %+v", code, gotSet)
-	}
-	if _, hasOld := gotSet["customLoginPath"]; hasOld {
-		t.Fatalf("expected legacy customLoginPath omitted from redacted settings, got %+v", gotSet)
-	}
-
 	// Verify collision between panelBasePath and profileToken (both same-request and partial PATCH).
-	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/settings", map[string]any{
+	code, _ := doAdminJSON(t, base, http.MethodPatch, "/api/settings", map[string]any{
 		"profileToken":  "feed",
 		"panelBasePath": "/feed",
 	})
@@ -292,58 +235,6 @@ func TestPanelBasePathCollisionValidationAndLegacyMigration(t *testing.T) {
 	})
 	if code != http.StatusBadRequest {
 		t.Fatalf("expected 400 when patching profileToken colliding with existing panelBasePath=/ops, got %d", code)
-	}
-
-	// Saving legacy customLoginPath key via API maps cleanly to panelBasePath.
-	code, legacySave := doAdminJSON(t, base, http.MethodPatch, "/api/settings", map[string]any{
-		"customLoginPath": "/legacy-api-gate",
-	})
-	if code != http.StatusOK {
-		t.Fatalf("legacy customLoginPath PATCH failed: %d %+v", code, legacySave)
-	}
-	savedData := legacySave["data"].(map[string]any)
-	if savedData["panelBasePath"] != "/legacy-api-gate" {
-		t.Fatalf("expected customLoginPath mapped to panelBasePath=/legacy-api-gate, got %+v", savedData)
-	}
-	if _, hasOld := savedData["customLoginPath"]; hasOld {
-		t.Fatalf("expected customLoginPath stripped in save response, got %+v", savedData)
-	}
-
-	// Simulate an unmigrated DB row containing ONLY customLoginPath to verify redactSettings & partial PATCH preservation.
-	liveDB, err := db.Open(ctx, db.ResolvePath(dataDir))
-	if err != nil {
-		t.Fatalf("re-open db: %v", err)
-	}
-	if err := repo.NewSettingsRepo(liveDB).PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
-		"fileName":        "UnmigratedDB",
-		"customLoginPath": "/legacy-gate",
-	}); err != nil {
-		_ = liveDB.Close()
-		t.Fatalf("seed unmigrated settings: %v", err)
-	}
-	_ = liveDB.Close()
-
-	code, redactedUnmigrated := doAdminJSON(t, base, http.MethodGet, "/api/settings", nil)
-	if code != http.StatusOK || redactedUnmigrated["panelBasePath"] != "/legacy-gate" {
-		t.Fatalf("expected redactSettings to resolve unmigrated customLoginPath -> /legacy-gate, got %d %+v", code, redactedUnmigrated)
-	}
-	if _, hasOld := redactedUnmigrated["customLoginPath"]; hasOld {
-		t.Fatalf("expected redactSettings to omit customLoginPath, got %+v", redactedUnmigrated)
-	}
-
-	// Unrelated partial PATCH must migrate and preserve /legacy-gate instead of wiping it!
-	code, partialRes := doAdminJSON(t, base, http.MethodPatch, "/api/settings", map[string]any{
-		"fileName": "TestPartial",
-	})
-	if code != http.StatusOK {
-		t.Fatalf("partial PATCH failed: %d %+v", code, partialRes)
-	}
-	partialData := partialRes["data"].(map[string]any)
-	if partialData["fileName"] != "TestPartial" || partialData["panelBasePath"] != "/legacy-gate" {
-		t.Fatalf("partial PATCH did not preserve legacy gate: %+v", partialData)
-	}
-	if _, hasOld := partialData["customLoginPath"]; hasOld {
-		t.Fatalf("expected partial PATCH to remove customLoginPath, got %+v", partialData)
 	}
 }
 

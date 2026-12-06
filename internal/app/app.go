@@ -227,11 +227,6 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		a.mu.Unlock()
 		return fmt.Errorf("migrate legacy nodeTransform: %w", err)
 	}
-	if err := auth.MigrateLegacyPanelBasePath(ctx, settingsRepo); err != nil {
-		_ = database.Close()
-		a.mu.Unlock()
-		return fmt.Errorf("migrate legacy panelBasePath: %w", err)
-	}
 	guestbookRepo := repo.NewGuestbookRepo(database)
 	accessLogRepo := repo.NewAccessLogRepo(database)
 	auditLogRepo := repo.NewAuditLogRepo(database)

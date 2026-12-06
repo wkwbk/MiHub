@@ -192,7 +192,7 @@ func TestBatch1CRUD_OCC_Settings_Collections_Guestbook_Logs(t *testing.T) {
 	}
 
 	// Reserved profileToken rejected
-	code, badSet := doAdminJSON(t, base, http.MethodPost, "/api/settings", map[string]any{"profileToken": "login"})
+	code, badSet := doAdminJSON(t, base, http.MethodPost, "/api/settings", map[string]any{"profileToken": "panel"})
 	if code != http.StatusBadRequest || badSet["success"] != false {
 		t.Fatalf("expected 400 on reserved profileToken, got %d %+v", code, badSet)
 	}

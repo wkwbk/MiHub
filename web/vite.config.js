@@ -174,7 +174,7 @@ export default defineConfig({
         target: masterTarget,
         changeOrigin: true,
       },
-      '^/(?!@|api/|cron/|sub/|panel/|dashboard/|assets/|@vite/|src/|icons/|images/)[^/]+/[^/]+$': {
+      '^/(?!@|api/|cron/|sub/|panel/|assets/|@vite/|src/|icons/|images/)[^/]+/[^/]+$': {
         target: masterTarget,
         changeOrigin: true,
       },

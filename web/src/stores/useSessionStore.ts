@@ -223,7 +223,7 @@ export const useSessionStore = defineStore('session', () => {
       }
       const targetBase = panelBasePath.value;
       const currentPath = router.currentRoute?.value?.path;
-      const disallow = [getPanelLoginPath(targetBase), '/login'];
+      const disallow = [getPanelLoginPath(targetBase)];
       if (currentPath && currentPath !== targetBase) {
         disallow.push(currentPath);
       }

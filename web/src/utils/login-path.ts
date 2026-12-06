@@ -16,7 +16,6 @@ export function resolveSafeLoginRedirect(
   }
   const pathnameOnly = trimmed.split(/[?#]/)[0].replace(/\/+$/, '') || '/';
   const normalizedDisallowed = new Set([
-    '/login',
     getPanelLoginPath(fallback),
     ...disallowPaths.map((p) => String(p || '').split(/[?#]/)[0].replace(/\/+$/, '') || '/'),
   ]);

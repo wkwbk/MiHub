@@ -145,24 +145,12 @@ func NormalizePanelBasePath(raw any) string {
 	return "/" + trimmed
 }
 
-// ResolvePanelBasePath resolves the active panel base path from settings['main'],
-// falling back to legacy customLoginPath if panelBasePath is not yet set.
+// ResolvePanelBasePath resolves the active panel base path from settings['main'].
 func ResolvePanelBasePath(settingsMain map[string]any) string {
 	if settingsMain == nil {
 		return DefaultPanelBasePath
 	}
-	if raw, exists := settingsMain["panelBasePath"]; exists {
-		return NormalizePanelBasePath(raw)
-	}
-	if raw, exists := settingsMain["customLoginPath"]; exists {
-		s, _ := raw.(string)
-		trimmed := strings.Trim(strings.TrimSpace(s), "/")
-		if trimmed == "" || strings.EqualFold(trimmed, "login") || strings.EqualFold(trimmed, "panel") {
-			return DefaultPanelBasePath
-		}
-		return "/" + trimmed
-	}
-	return DefaultPanelBasePath
+	return NormalizePanelBasePath(settingsMain["panelBasePath"])
 }
 
 // PanelLoginPath returns the canonical login route for the given panel base path.
@@ -214,46 +202,6 @@ func resolveSubPathRootSegment(mainMap map[string]any) string {
 		}
 	}
 	return repo.GetPathRootSegment(subToken)
-}
-
-// MigrateLegacyPanelBasePathInMap converts legacy customLoginPath into panelBasePath in-place.
-// Returns true if mainMap was modified.
-func MigrateLegacyPanelBasePathInMap(mainMap map[string]any) bool {
-	if mainMap == nil {
-		return false
-	}
-	rawLegacy, hasLegacy := mainMap["customLoginPath"]
-	if !hasLegacy {
-		return false
-	}
-	if _, hasPanel := mainMap["panelBasePath"]; !hasPanel {
-		legacyStr, _ := rawLegacy.(string)
-		trimmed := strings.Trim(strings.TrimSpace(legacyStr), "/")
-		if trimmed == "" || strings.EqualFold(trimmed, "login") || strings.EqualFold(trimmed, "panel") {
-			mainMap["panelBasePath"] = ""
-		} else if validated, err := ValidateCustomPanelPath("/" + trimmed); err == nil && validated != DefaultPanelBasePath && !strings.EqualFold(repo.GetPathRootSegment(validated), resolveSubPathRootSegment(mainMap)) {
-			mainMap["panelBasePath"] = validated
-		} else {
-			mainMap["panelBasePath"] = ""
-		}
-	}
-	delete(mainMap, "customLoginPath")
-	return true
-}
-
-// MigrateLegacyPanelBasePath idempotently migrates settings['main'].customLoginPath to panelBasePath.
-func MigrateLegacyPanelBasePath(ctx context.Context, settings *repo.SettingsRepo) error {
-	if settings == nil {
-		return nil
-	}
-	mainMap, found, err := settings.GetMap(ctx, repo.SettingsKeyMain)
-	if err != nil || !found || mainMap == nil {
-		return err
-	}
-	if !MigrateLegacyPanelBasePathInMap(mainMap) {
-		return nil
-	}
-	return settings.PutJSON(ctx, repo.SettingsKeyMain, mainMap)
 }
 
 // InitDatabase performs first-time random credential generation and writes settings['auth'] + settings['main'] atomically.
@@ -320,7 +268,6 @@ func InitDatabase(ctx context.Context, database *db.DB, dataDir string, force bo
 		WorkerToken:  workerToken,
 	}
 	mainMap["panelBasePath"] = panelPath
-	delete(mainMap, "customLoginPath")
 	mainMap["myToken"] = subToken
 
 	authJSON, err := json.Marshal(nextAuth)
@@ -392,14 +339,13 @@ func ResetPanelPath(ctx context.Context, database *db.DB, customPath string) (st
 		return "", err
 	}
 	if strings.TrimSpace(customPath) != "" && strings.EqualFold(repo.GetPathRootSegment(resolved), resolveSubPathRootSegment(mainMap)) {
-		return "", fmt.Errorf("管理后台路径与订阅 URL 路径的一级前缀不能相同")
+		return "", fmt.Errorf("后台路径与订阅路径前缀不能相同")
 	}
 	if resolved == DefaultPanelBasePath {
 		mainMap["panelBasePath"] = ""
 	} else {
 		mainMap["panelBasePath"] = resolved
 	}
-	delete(mainMap, "customLoginPath")
 	if err := settingsRepo.PutJSON(ctx, repo.SettingsKeyMain, mainMap); err != nil {
 		return "", err
 	}

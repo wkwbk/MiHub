@@ -36,13 +36,8 @@ var (
 	headerNamePattern       = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
 	profileCustomIDPattern  = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 	reservedPathRootSet     = map[string]struct{}{
-		"settings": {}, "login": {}, "groups": {}, "nodes": {}, "subscriptions": {},
-		"dashboard": {}, "panel": {}, "agents": {}, "logs": {}, "api": {}, "explore": {}, "sub": {}, "cron": {},
-		"assets": {}, "icons": {}, "@vite": {}, "_desktop": {}, "public": {}, "profile": {}, "offline": {},
-		"logout": {}, "data": {}, "clients": {},
-		"system": {}, "github": {}, "telegram": {}, "test_notification": {},
-		"mihub": {}, "node_count": {}, "fetch_external_url": {},
-		"batch_update_nodes": {}, "subscription_nodes": {}, "debug_subscription": {}, "preview": {},
+		"api": {}, "cron": {}, "explore": {}, "panel": {}, "sub": {},
+		"assets": {}, "icons": {}, "_desktop": {}, "@vite": {},
 	}
 	extraReservedProfileAliases = map[string]struct{}{
 		"sub": {}, "profile": {}, "profiles": {}, "token": {}, "default": {}, "all": {},

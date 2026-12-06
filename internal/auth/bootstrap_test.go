@@ -98,9 +98,6 @@ func TestInitDatabaseIdempotencyAndForce(t *testing.T) {
 	if main1["panelBasePath"] != res1.PanelPath || main1["myToken"] != res1.SubToken {
 		t.Fatalf("unexpected stored main settings: %+v", main1)
 	}
-	if _, hasLegacy := main1["customLoginPath"]; hasLegacy {
-		t.Fatalf("expected customLoginPath not written by InitDatabase: %+v", main1)
-	}
 
 	// Second init without --force must NOT overwrite anything.
 	res2, err := auth.InitDatabase(ctx, database, dir, false)
@@ -186,7 +183,7 @@ func TestResetPasswordPathDisable2FAAndReadInfo(t *testing.T) {
 	}
 
 	// ResetPanelPath validation, collision check, default /panel reset & random generation.
-	for _, badPath := range []string{"no-slash", "/login", "/api/test", "/dashboard", "/panel/sub", "/_desktop/bootstrap", "/bad?x=1", "/"} {
+	for _, badPath := range []string{"no-slash", "/api/test", "/panel/sub", "/sub", "/explore", "/_desktop/bootstrap", "/bad?x=1", "/"} {
 		if _, err := auth.ResetPanelPath(ctx, database, badPath); err == nil {
 			t.Fatalf("expected ResetPanelPath(%q) to fail", badPath)
 		}
@@ -258,61 +255,5 @@ func TestEnsureWorkerTokenPersistence(t *testing.T) {
 	tok2, err := svc.EnsureWorkerToken(ctx)
 	if err != nil || tok2 != tok1 {
 		t.Fatalf("expected persisted worker token stable: %q != %q", tok1, tok2)
-	}
-}
-
-func TestMigrateLegacyPanelBasePath(t *testing.T) {
-	ctx := context.Background()
-	dir := t.TempDir()
-	database, err := db.Open(ctx, db.ResolvePath(dir))
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	defer func() { _ = database.Close() }()
-	settingsRepo := repo.NewSettingsRepo(database)
-
-	// 1. Custom gate migrates cleanly & removes customLoginPath idempotently.
-	_ = settingsRepo.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
-		"customLoginPath": "/secret-ops/",
-		"fileName":        "KeepMe",
-	})
-	if err := auth.MigrateLegacyPanelBasePath(ctx, settingsRepo); err != nil {
-		t.Fatalf("MigrateLegacyPanelBasePath 1: %v", err)
-	}
-	m1, _, _ := settingsRepo.GetMap(ctx, repo.SettingsKeyMain)
-	if m1["panelBasePath"] != "/secret-ops" || m1["fileName"] != "KeepMe" {
-		t.Fatalf("unexpected migrated map: %+v", m1)
-	}
-	if _, hasOld := m1["customLoginPath"]; hasOld {
-		t.Fatalf("expected customLoginPath deleted after migration: %+v", m1)
-	}
-	// Idempotent second call is a no-op.
-	if auth.MigrateLegacyPanelBasePathInMap(m1) {
-		t.Fatalf("expected MigrateLegacyPanelBasePathInMap to return false on second pass")
-	}
-
-	// 2. Legacy /login normalizes to empty (default /panel).
-	_ = settingsRepo.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
-		"customLoginPath": "/login",
-	})
-	if err := auth.MigrateLegacyPanelBasePath(ctx, settingsRepo); err != nil {
-		t.Fatalf("MigrateLegacyPanelBasePath 2: %v", err)
-	}
-	m2, _, _ := settingsRepo.GetMap(ctx, repo.SettingsKeyMain)
-	if m2["panelBasePath"] != "" {
-		t.Fatalf("expected /login migrated to empty string, got %#v", m2["panelBasePath"])
-	}
-
-	// 3. Colliding customLoginPath with profileToken falls back to empty (default /panel) so login cannot be locked out.
-	_ = settingsRepo.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
-		"profileToken":    "sub",
-		"customLoginPath": "/sub",
-	})
-	if err := auth.MigrateLegacyPanelBasePath(ctx, settingsRepo); err != nil {
-		t.Fatalf("MigrateLegacyPanelBasePath 3: %v", err)
-	}
-	m3, _, _ := settingsRepo.GetMap(ctx, repo.SettingsKeyMain)
-	if m3["panelBasePath"] != "" {
-		t.Fatalf("expected colliding legacy path /sub to fall back to '', got %#v", m3["panelBasePath"])
 	}
 }

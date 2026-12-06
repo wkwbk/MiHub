@@ -800,38 +800,3 @@ func TestWebdavSecretsAndSQLiteSnapshotLifecycle(t *testing.T) {
 		t.Fatalf("DeleteWebdavBackup: %v", err)
 	}
 }
-
-func TestV2RestoreMigratesLegacyCustomLoginPath(t *testing.T) {
-	ctx := context.Background()
-	svc, _, settings, _, _, _, _ := setupBackupService(t)
-
-	payload := map[string]any{
-		"version": 2,
-		"app":     "MiHub",
-		"type":    "mihub-backup",
-		"scope":   "dataAndSettings",
-		"data": map[string]any{
-			"settings": map[string]any{
-				"fileName":        "BackupLegacy",
-				"customLoginPath": "/backup-gate",
-			},
-		},
-	}
-	res, err := svc.Restore(ctx, payload, backup.RestoreOptions{Scope: "dataAndSettings"})
-	if err != nil {
-		t.Fatalf("Restore failed: %v", err)
-	}
-	if res["success"] != true {
-		t.Fatalf("expected success=true, got %+v", res)
-	}
-	after, _, err := settings.GetMap(ctx, repo.SettingsKeyMain)
-	if err != nil {
-		t.Fatalf("GetMap main: %v", err)
-	}
-	if after["panelBasePath"] != "/backup-gate" {
-		t.Fatalf("expected customLoginPath migrated to panelBasePath=/backup-gate, got %#v", after)
-	}
-	if _, hasOld := after["customLoginPath"]; hasOld {
-		t.Fatalf("expected customLoginPath deleted on restore, got %#v", after)
-	}
-}

@@ -290,13 +290,6 @@ func NewRouter(opts RouterOptions) *Router {
 		}
 		authenticated := authenticateRequestCached(rt.auth, r).Authenticated
 		panelBase := auth.ResolvePanelBasePath(settingsMain)
-		if authenticated {
-			if redirTarget, ok := resolveLegacyDashboardRedirect(r.URL.Path, r.URL.RawQuery, panelBase); ok {
-				w.Header().Set("Cache-Control", "no-store")
-				http.Redirect(w, r, redirTarget, http.StatusFound)
-				return
-			}
-		}
 		if !EvaluatePageAccess(r, settingsMain, authenticated) {
 			disguise, _ := settingsMain["disguise"].(map[string]any)
 			WriteDisguiseBlockedResponse(w, r, disguise)

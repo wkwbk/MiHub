@@ -282,7 +282,6 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
         prependSubName: _omitPrependSubName,
         publicLinks: _omitPublicLinks,
         publicCores: _omitPublicCores,
-        customLoginPath: _omitCustomLoginPath,
         ...restSettings
       } = settings.value;
 

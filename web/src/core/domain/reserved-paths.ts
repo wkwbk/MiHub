@@ -1,43 +1,18 @@
 /**
  * 系统保留一级路径列表（前后端共用）
- * 这些路径会与前端路由或后端 API / 静态资源路径冲突，
+ * 这些路径与公开页、订阅路由或静态资源/API 冲突，
  * 不允许用作自定义管理后台路径（默认 /panel 除外）或订阅 URL 路径（默认 /sub 除外）。
  */
 const RESERVED_PATH_ROOTS = Object.freeze([
-  'settings',
-  'login',
-  'groups',
-  'nodes',
-  'subscriptions',
-  'dashboard',
-  'panel',
-  'agents',
-  'logs',
   'api',
-  'explore',
-  'sub',
   'cron',
+  'explore',
+  'panel',
+  'sub',
   'assets',
   'icons',
-  '@vite',
   '_desktop',
-  'public',
-  'profile',
-  'offline',
-  'logout',
-  'data',
-  'clients',
-  'system',
-  'github',
-  'telegram',
-  'test_notification',
-  'mihub',
-  'node_count',
-  'fetch_external_url',
-  'batch_update_nodes',
-  'subscription_nodes',
-  'debug_subscription',
-  'preview',
+  '@vite',
 ]);
 
 const RESERVED_PATH_ROOT_SET: ReadonlySet<string> = new Set(RESERVED_PATH_ROOTS);

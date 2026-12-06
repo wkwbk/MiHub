@@ -228,7 +228,6 @@ func (rt *Router) redactSettings(ctx context.Context, settings map[string]any, s
 	} else {
 		cleaned["panelBasePath"] = ""
 	}
-	delete(cleaned, "customLoginPath")
 
 	defShortLink := DefaultSettings()["shortLink"].(map[string]any)
 	rawSL, _ := cleaned["shortLink"].(map[string]any)
@@ -432,12 +431,6 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if _, hasPanelPath := body["panelBasePath"]; !hasPanelPath {
-		if clp, hasLegacy := body["customLoginPath"]; hasLegacy {
-			body["panelBasePath"] = clp
-		}
-	}
-	delete(body, "customLoginPath")
 	if pbp, exists := body["panelBasePath"]; exists {
 		s, _ := pbp.(string)
 		if strings.TrimSpace(s) == "" {
@@ -871,16 +864,14 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	}
 
 	finalSettings := cloneMap(oldSettings)
-	auth.MigrateLegacyPanelBasePathInMap(finalSettings)
 	for k, v := range incoming {
 		finalSettings[k] = v
 	}
-	delete(finalSettings, "customLoginPath")
 
 	effectivePanel := auth.ResolvePanelBasePath(finalSettings)
 	effectiveSub := normalizeSubPathSegment(finalSettings["profileToken"], "sub")
 	if strings.EqualFold(repo.GetPathRootSegment(effectivePanel), repo.GetPathRootSegment(effectiveSub)) {
-		writeFailMessage(w, http.StatusBadRequest, "管理后台路径与订阅 URL 路径的一级前缀不能相同")
+		writeFailMessage(w, http.StatusBadRequest, "后台路径与订阅路径前缀不能相同")
 		return
 	}
 

@@ -13,7 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/db"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
@@ -446,7 +445,6 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 			if sanitized == nil {
 				sanitized = map[string]any{}
 			}
-			auth.MigrateLegacyPanelBasePathInMap(sanitized)
 			// Always preserve target instance-bound credentials & backup configs.
 			for _, keepKey := range []string{
 				"webdavBackup",

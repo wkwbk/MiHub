@@ -941,7 +941,6 @@ const subPortalRedirectUrlError = computed(() => {
             <div class="flex items-center gap-1 mb-1.5">
               <Label for="setting-panelBasePath">{{ t('settings.customAdminPath') }}</Label>
               <SettingHelpTip :content="t('settings.customAdminPathHint')" />
-              <SettingHelpTip :content="t('settings.reservedPathListHint')" tone="warning" />
             </div>
             <Input
               id="setting-panelBasePath"

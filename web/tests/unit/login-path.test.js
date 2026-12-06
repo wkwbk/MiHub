@@ -4,16 +4,18 @@ import { getPathRootSegment, isReservedPanelPath, isReservedPathRoot, isReserved
 
 describe('shared reserved path validation', () => {
   it('extracts normalized first path segment', () => {
-    expect(getPathRootSegment('/Login/extra')).toBe('login');
-    expect(getPathRootSegment('  ///Dashboard/settings ')).toBe('dashboard');
+    expect(getPathRootSegment('/Explore/extra')).toBe('explore');
+    expect(getPathRootSegment('  ///Panel/settings ')).toBe('panel');
     expect(getPathRootSegment('')).toBe('');
   });
 
   it('rejects system reserved roots and validates panel/sub paths', () => {
-    expect(isReservedPathRoot('login')).toBe(true);
     expect(isReservedPathRoot('/api/v1')).toBe(true);
-    expect(isReservedPathRoot('/dashboard')).toBe(true);
+    expect(isReservedPathRoot('explore')).toBe(true);
     expect(isReservedPathRoot('/panel')).toBe(true);
+    expect(isReservedPathRoot('/sub')).toBe(true);
+    expect(isReservedPathRoot('/_desktop')).toBe(true);
+    expect(isReservedPathRoot('/dashboard')).toBe(false);
     expect(isReservedPathRoot('/secret-panel')).toBe(false);
     expect(isReservedPathRoot('admin-gate')).toBe(false);
 
@@ -35,7 +37,6 @@ describe('resolveSafeLoginRedirect', () => {
   it('rejects external, protocol-relative, and login paths', () => {
     expect(resolveSafeLoginRedirect('https://evil.com')).toBe('/panel');
     expect(resolveSafeLoginRedirect('//evil.com')).toBe('/panel');
-    expect(resolveSafeLoginRedirect('/login')).toBe('/panel');
     expect(resolveSafeLoginRedirect('/panel/login')).toBe('/panel');
     expect(resolveSafeLoginRedirect('/secret-gate/login', '/secret-gate')).toBe('/secret-gate');
     expect(resolveSafeLoginRedirect('/secret-login', '/panel', ['/secret-login'])).toBe('/panel');

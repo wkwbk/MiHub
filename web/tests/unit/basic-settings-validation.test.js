@@ -57,7 +57,7 @@ describe('BasicSettings validation feedback', () => {
       {
         fileName: '',
         myToken: 'settings',
-        profileToken: 'dashboard',
+        profileToken: 'api',
         panelBasePath: '/panel/sub',
         enablePublicPage: true,
       },
@@ -68,7 +68,7 @@ describe('BasicSettings validation feedback', () => {
 
     expect(wrapper.props().settings.myToken).toBe('settings');
     expect(wrapper.text()).toContain('系统保留路径不可用作订阅 URL 路径');
-    expect(wrapper.text()).toContain('系统保留路径，不可用作自定义管理后台路径');
+    expect(wrapper.text()).toContain('/panel 是系统保留路径，不可用作后台路径');
     expect(wrapper.props().settings.panelBasePath).toBe('/panel/sub');
 
     await wrapper.get('[data-testid="subscription-token-hint-trigger"]').trigger('click');
@@ -86,8 +86,8 @@ describe('BasicSettings validation feedback', () => {
     });
     await subWrapper.vm.$nextTick();
     expect(subWrapper.text()).not.toContain('系统保留路径不可用作订阅 URL 路径');
-    expect(subWrapper.text()).not.toContain('不可用作自定义管理后台路径');
-    expect(subWrapper.text()).toContain('当前生效：面板 /panel · 登录 /panel/login');
+    expect(subWrapper.text()).not.toContain('不可用作后台路径');
+    expect(subWrapper.text()).toContain('面板 /panel · 登录 /panel/login');
   });
 
   it('flags collision between panelBasePath and profileToken root segments', async () => {
@@ -100,7 +100,7 @@ describe('BasicSettings validation feedback', () => {
     });
     await wrapper.vm.$nextTick();
 
-    expect(wrapper.text()).toContain('管理后台路径与订阅 URL 路径的一级前缀不能相同');
+    expect(wrapper.text()).toContain('后台路径与订阅路径前缀不能相同');
   });
 
   it('allows URL path-safe symbol characters in subscription tokens for stronger secrets', async () => {
@@ -150,7 +150,7 @@ describe('BasicSettings validation feedback', () => {
     await mytokenInput.setValue('login');
     await profileTokenInput.setValue('share-token-1');
     await profileTokenInput.setValue('');
-    await profileTokenInput.setValue('dashboard');
+    await profileTokenInput.setValue('api');
 
     expect(showToast).toHaveBeenCalledWith(expect.stringContaining('系统保留路径'), 'error');
   });
@@ -182,9 +182,11 @@ describe('BasicSettings validation feedback', () => {
     await wrapper.vm.$nextTick();
 
     const input = wrapper.get('input#setting-panelBasePath');
+    const panelLabelRow = wrapper.get('label[for="setting-panelBasePath"]').element.parentElement;
+    expect(panelLabelRow?.querySelectorAll('button')).toHaveLength(1);
     expect(input.classes()).not.toContain('pl-9');
     expect(input.attributes('placeholder')).toBe('默认: /panel');
     expect(input.element.parentElement?.querySelector('span')?.textContent?.trim()).not.toBe('/');
-    expect(wrapper.text()).toContain('当前生效：面板 /LISIR · 登录 /LISIR/login');
+    expect(wrapper.text()).toContain('面板 /LISIR · 登录 /LISIR/login');
   });
 });

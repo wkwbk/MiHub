@@ -99,30 +99,6 @@ func isKnownPanelAdminRoute(pathname, panelBase string) bool {
 	return false
 }
 
-func resolveLegacyDashboardRedirect(pathname, rawQuery, panelBase string) (string, bool) {
-	cleanPath := normalizeRequestPathname(pathname)
-	cleanBase := auth.NormalizePanelBasePath(panelBase)
-	var target string
-	if cleanPath == "/dashboard" {
-		target = cleanBase
-	} else if strings.HasPrefix(cleanPath, "/dashboard/") {
-		suffix := strings.TrimPrefix(cleanPath, "/dashboard")
-		for _, sub := range PanelAdminSubRoutes {
-			if sub != "" && suffix == sub {
-				target = cleanBase + sub
-				break
-			}
-		}
-	}
-	if target == "" {
-		return "", false
-	}
-	if rawQuery != "" {
-		target += "?" + rawQuery
-	}
-	return target, true
-}
-
 // EvaluatePageAccess returns true if the SPA request is permitted, or false if the disguise 404/302 blocker should respond.
 func EvaluatePageAccess(r *http.Request, settingsMain map[string]any, authenticated bool) bool {
 	rawPath := "/"
@@ -158,7 +134,7 @@ func EvaluatePageAccess(r *http.Request, settingsMain map[string]any, authentica
 		return authenticated
 	}
 
-	// 5. All other routes (including legacy /login, /dashboard/*, and default /panel/* when customized) are blocked.
+	// 5. All other routes (including default /panel/* when customized) are blocked.
 	return false
 }
 

@@ -398,8 +398,8 @@ func TestBatch2NativeTcpingInspectAndPageAccessControl(t *testing.T) {
 	noRedirClient := &http.Client{
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	// Legacy /login and default /panel/* should now trigger 302 disguise redirect
-	for _, blocked := range []string{"/login", "/panel", "/panel/login"} {
+	// Unlisted and default /panel/* paths should now trigger 302 disguise redirect
+	for _, blocked := range []string{"/panel", "/panel/login", "/unknown"} {
 		rBlocked, _ := noRedirClient.Get(base + blocked)
 		rBlocked.Body.Close()
 		if rBlocked.StatusCode != http.StatusFound || rBlocked.Header.Get("Location") != "https://example.org/" {

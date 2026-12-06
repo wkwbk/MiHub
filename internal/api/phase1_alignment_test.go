@@ -118,7 +118,7 @@ func TestPhase1RoutingAccessControlAndDisguiseHardening(t *testing.T) {
 	}
 
 	// 5. panelBasePath rejects /_desktop, /panel/sub, query chars, double slash, and collision with profileToken ("secretpath")
-	for _, badPB := range []string{"/_desktop", "/panel/sub", "/login?foo=1", "//double", "/secretpath"} {
+	for _, badPB := range []string{"/_desktop", "/panel/sub", "/bad?foo=1", "//double", "/secretpath"} {
 		code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/settings", map[string]any{
 			"panelBasePath": badPB,
 		})

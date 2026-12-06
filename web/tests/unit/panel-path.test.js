@@ -80,15 +80,15 @@ describe('panel-path helpers & router contract', () => {
     expect(isReservedPanelPath('panel')).toBe(false);
     expect(isReservedPanelPath('/')).toBe(true);
     expect(isReservedPanelPath('/panel/sub')).toBe(true);
-    for (const blocked of ['/login', '/dashboard', '/agents', '/logs', '/sub', '/api', '/settings']) {
+    for (const blocked of ['/api', '/cron', '/explore', '/sub', '/assets', '/icons', '/_desktop']) {
       expect(isReservedPanelPath(blocked)).toBe(true);
     }
     expect(isReservedPanelPath('/m-8f3a2c')).toBe(false);
 
     expect(isReservedSubPath('sub')).toBe(false);
     expect(isReservedSubPath('/panel')).toBe(true);
-    expect(isReservedSubPath('/agents')).toBe(true);
-    expect(isReservedSubPath('/logs')).toBe(true);
+    expect(isReservedSubPath('/api')).toBe(true);
+    expect(isReservedSubPath('/explore')).toBe(true);
     expect(isReservedSubPath('myfeed')).toBe(false);
   });
 
