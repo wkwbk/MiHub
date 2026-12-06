@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
   Check,
   Copy,
@@ -371,16 +371,6 @@ onMounted(async () => {
   }
 });
 
-onActivated(() => {
-  if (liveEnabled.value && !eventSource) {
-    connectStream();
-  }
-});
-
-onDeactivated(() => {
-  closeStream();
-});
-
 onUnmounted(() => {
   unmounted = true;
   closeStream();
@@ -560,6 +550,8 @@ onUnmounted(() => {
 
         <button
           v-if="activeReqId"
+          :aria-label="t('logsCenter.system.clearReqId')"
+          :title="t('logsCenter.system.clearReqId')"
           class="inline-flex items-center gap-1 rounded-md border border-line-strong bg-active px-2 py-1 text-xs font-mono text-fg hover:bg-hover"
           data-testid="active-reqid-chip"
           type="button"

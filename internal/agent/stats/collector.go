@@ -157,7 +157,7 @@ func IsEmpty(r *protocol.TrafficReport) bool {
 	return true
 }
 
-// DeltaBuffer safely accumulates traffic deltas across failed heartbeat attempts so no traffic is lost.
+// DeltaBuffer safely accumulates traffic deltas across failed telemetry push attempts so no traffic is lost.
 type DeltaBuffer struct {
 	mu       sync.Mutex
 	users    map[string]protocol.TrafficCounter

@@ -47,10 +47,8 @@ const props = withDefaults(
     isLoading?: boolean;
     isSaving?: boolean;
     hasWhitespace?: boolean;
-    /** 独立页面用 ?focus= 深链定位字段时高亮；弹窗不使用 */
+    /** 独立页面用 ?focus= 深链定位字段时高亮 */
     highlightedFocusId?: string;
-    hideFooter?: boolean;
-    inModal?: boolean;
     layoutClass?: string;
     exportBackup?:
       | ((options?: BackupScope | LocalBackupExportParams) => Promise<void>)
@@ -65,8 +63,6 @@ const props = withDefaults(
     isSaving: false,
     hasWhitespace: false,
     highlightedFocusId: '',
-    hideFooter: false,
-    inModal: false,
     layoutClass: 'h-full',
     exportBackup: null,
     importBackup: null,
@@ -153,7 +149,7 @@ const currentTabLabel = computed(() => {
 });
 
 const saveDisabled = computed(() => props.isSaving || props.hasWhitespace);
-const isDesktopTopBar = computed(() => isDesktopApp() && !props.inModal);
+const isDesktopTopBar = computed(() => isDesktopApp());
 const isMac = computed(
   () => typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent),
 );
@@ -210,7 +206,7 @@ onMounted(() => {
   if (typeof window !== 'undefined') {
     window.addEventListener('keydown', handleSaveShortcut);
   }
-  if (props.inModal || props.hideFooter || isDesktopTopBar.value || typeof window === 'undefined') return;
+  if (isDesktopTopBar.value || typeof window === 'undefined') return;
   updateScrollTopVisibility();
   window.addEventListener('scroll', handleWindowScroll, { passive: true });
 });
@@ -232,11 +228,9 @@ onUnmounted(() => {
   <SettingsLayout
     :class="layoutClass"
     :desktop-top-bar="isDesktopTopBar"
-    :hide-footer="hideFooter"
-    :in-modal="inModal"
   >
     <template #sidebar>
-      <SettingsSidebar v-model:activeTab="activeTabModel" :horizontal="isDesktopTopBar" :in-modal="inModal" />
+      <SettingsSidebar v-model:activeTab="activeTabModel" :horizontal="isDesktopTopBar" />
     </template>
 
     <div v-if="isLoading" class="text-center p-12 rounded-lg border border-line bg-surface card-shadow">
@@ -327,7 +321,7 @@ onUnmounted(() => {
           </kbd>
         </button>
         <button
-          v-if="showScrollTop && !inModal && !isDesktopTopBar"
+          v-if="showScrollTop && !isDesktopTopBar"
           :aria-label="t('common.scrollToTop')"
           :title="t('common.scrollToTop')"
           class="p-2.5 shrink-0 rounded-md bg-accent text-accent-fg hover:opacity-90 border border-accent transition-colors inline-flex items-center justify-center shadow-none"

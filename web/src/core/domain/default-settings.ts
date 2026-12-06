@@ -9,7 +9,23 @@ import type {
   TelegramPushConfig,
   TransformMode,
 } from '../types.js';
-import { DEFAULT_ADVANCED_BASE_CONFIG, DEFAULT_CUSTOM_VISUAL_RULES } from './visual-rules-catalog.js';
+
+export const DEFAULT_CUSTOM_VISUAL_RULES: CustomVisualRulesConfig = Object.freeze({
+  customRules: [],
+  groupByCountry: true,
+  includeAutoSelect: true,
+});
+
+export const DEFAULT_ADVANCED_BASE_CONFIG: Readonly<AdvancedBaseConfig> = Object.freeze({
+  enableClashApi: false,
+  externalController: '0.0.0.0:9090',
+  externalUiDownloadUrl: '',
+  baseConfig: {
+    singbox: '',
+    clash: '',
+    surge: '',
+  },
+});
 
 export const DEFAULT_SUBCONVERTER_BACKEND = 'subapi.cmliussss.net';
 

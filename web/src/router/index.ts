@@ -59,14 +59,6 @@ export function prefetchRoute(path: string): void {
   }
 }
 
-export const COMMON_DASHBOARD_ROUTE_LOADERS: PrefetchLoader[] = [
-  DashboardView,
-  ManualNodesView,
-  SubscriptionGroupsView,
-  MySubscriptionsView,
-  SettingsView,
-];
-
 let authContextResolver: AuthContextResolver = () => ({ state: 'loading', loginPath: '/login' });
 
 export function configureAuthGuard(resolver: AuthContextResolver | null | undefined): void {

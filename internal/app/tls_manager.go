@@ -681,7 +681,6 @@ func (a *MasterApp) ScheduleServerRestart(ctx context.Context) (api.ServerRestar
 
 	var (
 		targetEnabled bool
-		targetSource  = "none"
 		targetCert    string
 		targetKey     string
 		reloader      *CertReloader
@@ -690,10 +689,8 @@ func (a *MasterApp) ScheduleServerRestart(ctx context.Context) (api.ServerRestar
 	switch {
 	case disabledByEnv:
 		targetEnabled = false
-		targetSource = "disabled_by_env"
 	case managedByEnv:
 		targetEnabled = true
-		targetSource = "env"
 		targetCert = envCert
 		targetKey = envKey
 	default:
@@ -705,7 +702,6 @@ func (a *MasterApp) ScheduleServerRestart(ctx context.Context) (api.ServerRestar
 		}
 		if found && stored.Enabled {
 			targetEnabled = true
-			targetSource = "db"
 			targetCert = strings.TrimSpace(stored.CertFile)
 			targetKey = strings.TrimSpace(stored.KeyFile)
 		}
@@ -725,7 +721,19 @@ func (a *MasterApp) ScheduleServerRestart(ctx context.Context) (api.ServerRestar
 		nextScheme = "https"
 	}
 
+	a.mu.Lock()
+	if !a.started || a.shuttingDown || a.pump == nil {
+		a.restarting = false
+		a.mu.Unlock()
+		return api.ServerRestartResult{}, &api.SystemControlError{
+			Status:  http.StatusConflict,
+			Message: "面板服务正在停止或尚未启动",
+		}
+	}
+	runCtx = a.runCtx
 	a.restartWG.Add(1)
+	a.mu.Unlock()
+
 	go func() {
 		defer a.restartWG.Done()
 		select {
@@ -734,7 +742,7 @@ func (a *MasterApp) ScheduleServerRestart(ctx context.Context) (api.ServerRestar
 			clearRestarting()
 			return
 		}
-		a.swapHTTPServer(runCtx, targetEnabled, targetSource, targetCert, targetKey, reloader)
+		a.swapHTTPServer(runCtx, targetEnabled, targetCert, targetKey, reloader)
 	}()
 
 	return api.ServerRestartResult{
@@ -748,7 +756,6 @@ func (a *MasterApp) ScheduleServerRestart(ctx context.Context) (api.ServerRestar
 func (a *MasterApp) swapHTTPServer(
 	runCtx context.Context,
 	targetEnabled bool,
-	targetSource string,
 	targetCert string,
 	targetKey string,
 	reloader *CertReloader,
@@ -779,7 +786,6 @@ func (a *MasterApp) swapHTTPServer(
 		a.activeKeyFile = ""
 	}
 	a.tlsActive = targetEnabled
-	a.tlsSource = targetSource
 	a.startHTTPGenerationLocked(tlsCfg)
 	a.restarting = false
 	a.mu.Unlock()
@@ -796,7 +802,7 @@ func (a *MasterApp) swapHTTPServer(
 		oldSrv.SetKeepAlivesEnabled(false)
 		drainCtx, cancel := context.WithTimeout(runCtx, 5*time.Second)
 		defer cancel()
-		if err := oldSrv.Shutdown(drainCtx); err != nil && !errors.Is(err, context.Canceled) {
+		if err := oldSrv.Shutdown(drainCtx); err != nil {
 			_ = oldSrv.Close()
 		}
 	}

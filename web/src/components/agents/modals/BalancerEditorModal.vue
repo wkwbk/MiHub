@@ -105,6 +105,7 @@ watch(
   (open) => {
     if (open) initForm();
   },
+  { immediate: true },
 );
 
 function appendSelectorTag(tag: string) {

@@ -40,7 +40,7 @@ describe('URL origin helpers', () => {
 
     it('rejects non-critical resources', () => {
       // 伪装开启时服务端会**有意**对未鉴权的品牌资源返回伪装页或 404，
-      // 这些失败不能当成致命错误（见 functions/[[path]].js 的 isBrandAsset 分支）。
+      // 这些失败不能当成致命错误（见后端伪装静态资源放行逻辑）。
       expect(isCriticalAssetPath('/logo.png')).toBe(false);
       expect(isCriticalAssetPath('/favicon.ico')).toBe(false);
       expect(isCriticalAssetPath('/favicon.png')).toBe(false);

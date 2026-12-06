@@ -4,7 +4,7 @@ import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { TabsTrigger, useForwardProps } from 'reka-ui';
-import { cn } from '@/lib/utils.js';
+import { cn } from '@/lib/cn.js';
 
 const tabsTriggerVariants = cva(
   'inline-flex shrink-0 whitespace-nowrap items-center justify-center font-medium cursor-pointer focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50',

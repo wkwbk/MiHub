@@ -2,7 +2,7 @@
 import type { AlertDialogContentEmits, AlertDialogContentProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
-import { cn } from '@/lib/utils.js';
+import { cn } from '@/lib/cn.js';
 import { AlertDialogContent, AlertDialogOverlay, AlertDialogPortal, useForwardPropsEmits } from 'reka-ui';
 
 defineOptions({

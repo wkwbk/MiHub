@@ -4,7 +4,7 @@ import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { TabsList } from 'reka-ui';
-import { cn } from '@/lib/utils.js';
+import { cn } from '@/lib/cn.js';
 
 const tabsListVariants = cva('inline-flex items-center', {
   variants: {

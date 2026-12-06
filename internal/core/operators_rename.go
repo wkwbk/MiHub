@@ -4,9 +4,44 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/dlclark/regexp2"
 )
 
-func ApplyRegexRename(name string, rules []RegexRule, record *NodeRecord) string {
+type compiledRenameRule struct {
+	re          *regexp2.Regexp
+	global      bool
+	replacement string
+}
+
+func compileRenameRules(rules []RegexRule) []compiledRenameRule {
+	if len(rules) == 0 {
+		return nil
+	}
+	compiled := make([]compiledRenameRule, 0, len(rules))
+	for _, rule := range rules {
+		if rule.Pattern == "" || !IsSafeUserRegexPattern(rule.Pattern, 512) {
+			continue
+		}
+		fl := rule.Flags
+		if fl == "" {
+			fl = "gi"
+		}
+		flagsNoG := strings.ReplaceAll(strings.ReplaceAll(fl, "g", ""), "y", "")
+		re, err := CompileUserRegex(rule.Pattern, flagsNoG)
+		if err != nil {
+			continue
+		}
+		compiled = append(compiled, compiledRenameRule{
+			re:          re,
+			global:      strings.ContainsRune(fl, 'g'),
+			replacement: rule.Replacement,
+		})
+	}
+	return compiled
+}
+
+func applyCompiledRegexRename(name string, compiled []compiledRenameRule, record *NodeRecord, renderRepl func(string) string) string {
 	res := name
 	var groups map[string]string
 	if record != nil && record.RegexGroups != nil {
@@ -15,18 +50,12 @@ func ApplyRegexRename(name string, rules []RegexRule, record *NodeRecord) string
 		groups = make(map[string]string)
 	}
 
-	for _, rule := range rules {
-		if rule.Pattern == "" {
-			continue
+	for _, rule := range compiled {
+		repl := rule.replacement
+		if renderRepl != nil && strings.ContainsRune(repl, '{') {
+			repl = renderRepl(repl)
 		}
-		if !IsSafeUserRegexPattern(rule.Pattern, 512) {
-			continue
-		}
-		fl := rule.Flags
-		if fl == "" {
-			fl = "gi"
-		}
-		next, captured, ok := UserRegexReplace(rule.Pattern, fl, res, rule.Replacement)
+		next, captured, ok := userRegexReplaceCompiled(rule.re, rule.global, res, repl)
 		if !ok {
 			continue
 		}
@@ -40,6 +69,10 @@ func ApplyRegexRename(name string, rules []RegexRule, record *NodeRecord) string
 		record.RegexGroups = groups
 	}
 	return strings.TrimSpace(res)
+}
+
+func ApplyRegexRename(name string, rules []RegexRule, record *NodeRecord) string {
+	return applyCompiledRegexRename(name, compileRenameRules(rules), record, nil)
 }
 
 func applyTemplateModifier(key string, val any, modifier string, record *NodeRecord) string {
@@ -205,7 +238,7 @@ func opRename(records []*NodeRecord, params map[string]any, ctx *OperatorContext
 
 	if regexCfg, ok := params["regex"].(map[string]any); ok && regexCfg["enabled"] == true {
 		rules := normalizeRules(regexCfg["rules"])
-		if len(rules) > 0 {
+		if compiled := compileRenameRules(rules); len(compiled) > 0 {
 			for i, r := range res {
 				enriched := EnsureRegionInfo(r, true)
 				vars := map[string]any{
@@ -218,14 +251,9 @@ func opRename(records []*NodeRecord, params map[string]any, ctx *OperatorContext
 					"port":     r.Port,
 					"subName":  resolveRecordSubName(r, ctx),
 				}
-				processed := make([]RegexRule, len(rules))
-				for ri, rule := range rules {
-					processed[ri] = rule
-					if strings.ContainsRune(rule.Replacement, '{') {
-						processed[ri].Replacement = RenderTemplate(rule.Replacement, vars, r)
-					}
-				}
-				newName := ApplyRegexRename(r.Name, processed, r)
+				newName := applyCompiledRegexRename(r.Name, compiled, r, func(tpl string) string {
+					return RenderTemplate(tpl, vars, r)
+				})
 				if newName != r.Name {
 					cp := *r
 					cp.Name = newName

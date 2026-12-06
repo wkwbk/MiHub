@@ -26,7 +26,7 @@ export function isLocalHost(hostname: unknown): boolean {
  * 只有打包产物里的 JS/CSS 失败才会影响应用运行，才值得「清缓存重载」与致命错误上报。
  * 图片、字体、manifest 等非关键资源失败不该弹提示：伪装开启时服务端会**有意**对未鉴权的
  * 品牌资源（/logo.png、/favicon.*）返回伪装页或 404，那属于正常现象而非故障
- * （见 functions/[[path]].js 的 isBrandAsset 分支）。
+ * （见后端 internal/api 中的伪装静态资源放行逻辑）。
  */
 const CRITICAL_ASSET_PATTERN = /\/assets\/.+\.(js|css)$/i;
 

@@ -403,6 +403,12 @@ func (s *MasterServer) handleWorkerDelete(w http.ResponseWriter, r *http.Request
 	delete(s.workerEverWS, workerID)
 	delete(s.state.TrafficHistory, workerID)
 	delete(s.state.NetDiagHistory, workerID)
+	workerTestPrefix := "worker:" + workerID + ":"
+	for k := range s.outboundTests {
+		if strings.HasPrefix(k, workerTestPrefix) {
+			delete(s.outboundTests, k)
+		}
+	}
 	dialCancel := s.dialCancels[workerID]
 	delete(s.dialCancels, workerID)
 	delete(s.dialWake, workerID)

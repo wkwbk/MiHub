@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, defineAsyncComponent, ref } from 'vue';
 import { getActivePinia } from 'pinia';
 import { Languages, Moon, Sun } from '@lucide/vue';
 import { useThemeStore } from '@/stores/useThemeStore.js';
@@ -7,8 +7,11 @@ import { useI18n } from '@/i18n/index.js';
 import PortalOverviewCard from '@/components/portal/PortalOverviewCard.vue';
 import PortalQuickImportCard from '@/components/portal/PortalQuickImportCard.vue';
 import PortalMultiSocksTable from '@/components/portal/PortalMultiSocksTable.vue';
-import CustomPortalRenderer from '@/components/portal/CustomPortalRenderer.vue';
 import type { SubscriptionPortalPayload } from '@/utils/portal-bootstrap.js';
+
+const CustomPortalRenderer = defineAsyncComponent(
+  () => import('@/components/portal/CustomPortalRenderer.vue'),
+);
 
 const props = defineProps<{
   portalData: SubscriptionPortalPayload;

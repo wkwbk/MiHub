@@ -973,24 +973,12 @@ func (w *workerRuntime) buildListenHandler(rootCtx context.Context) (http.Handle
 			return
 		}
 
+		sessCtx, sessCancel := context.WithCancel(rootCtx)
+		done := make(chan struct{})
+
 		sessionMu.Lock()
 		prevCancel := activeCancel
 		prevDone := activeDone
-		sessionMu.Unlock()
-
-		if prevCancel != nil {
-			prevCancel()
-		}
-		if prevDone != nil {
-			select {
-			case <-prevDone:
-			case <-time.After(3 * time.Second):
-			}
-		}
-
-		sessCtx, sessCancel := context.WithCancel(rootCtx)
-		done := make(chan struct{})
-		sessionMu.Lock()
 		activeCancel = sessCancel
 		activeDone = done
 		sessionMu.Unlock()
@@ -1005,6 +993,26 @@ func (w *workerRuntime) buildListenHandler(rootCtx context.Context) (http.Handle
 			}
 			sessionMu.Unlock()
 		}()
+
+		if prevCancel != nil {
+			prevCancel()
+		}
+		if prevDone != nil {
+			prevWaitTimer := time.NewTimer(3 * time.Second)
+			select {
+			case <-prevDone:
+			case <-sessCtx.Done():
+				prevWaitTimer.Stop()
+				_ = conn.CloseNow()
+				return
+			case <-prevWaitTimer.C:
+			}
+			prevWaitTimer.Stop()
+		}
+		if sessCtx.Err() != nil {
+			_ = conn.CloseNow()
+			return
+		}
 
 		if err := w.runSession(sessCtx, conn, nil); err != nil && !errors.Is(err, context.Canceled) && rootCtx.Err() == nil {
 			log.Printf("[worker] listen WS session closed: %v", err)

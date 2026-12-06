@@ -29,10 +29,6 @@ function saveResource<T>(createUrl: string, updateUrl: string | null, payload: u
   return postJSON<T>(createUrl, payload);
 }
 
-export function agentRequest<T = unknown>(url: string, options?: RequestInit): Promise<T> {
-  return options ? request<T>(url, options) : request<T>(url);
-}
-
 // Config & Health
 export function fetchAgentConfig<T = unknown>(): Promise<T> {
   return request<T>(API_ENDPOINTS.AGENT_CONFIG);

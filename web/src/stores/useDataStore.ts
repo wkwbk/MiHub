@@ -1046,10 +1046,6 @@ export const useDataStore = defineStore('data', () => {
 
   const addSubscription = (subscription: StoreResourceItem): void => void subscriptions.value.unshift(subscription);
   const overwriteSubscriptions = (items: StoreResourceItem[]): void => void (subscriptions.value = items);
-  const removeSubscription = (id: string): void => {
-    const index = subscriptions.value.findIndex((s) => s.id === id);
-    if (index !== -1) subscriptions.value.splice(index, 1);
-  };
   const updateSubscription = (id: string, updates: Partial<StoreResourceItem>): void => {
     const index = subscriptions.value.findIndex((s) => s.id === id);
     if (index !== -1) subscriptions.value[index] = { ...subscriptions.value[index], ...updates };
@@ -1162,7 +1158,6 @@ export const useDataStore = defineStore('data', () => {
     // 纯本地状态同步辅助方法
     addSubscription,
     overwriteSubscriptions,
-    removeSubscription,
     updateSubscription,
     addProfile,
     overwriteProfiles,

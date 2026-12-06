@@ -149,14 +149,11 @@ func UserRegexMatch(re *regexp2.Regexp, input string) bool {
 	return err == nil && ok
 }
 
-// UserRegexReplace replaces matches using JS flags ('g' replaces all, otherwise first match).
-func UserRegexReplace(pattern, flags, input, replacement string) (out string, groups map[string]string, ok bool) {
-	flagsNoG := strings.ReplaceAll(strings.ReplaceAll(flags, "g", ""), "y", "")
-	firstRe, err := CompileUserRegex(pattern, flagsNoG)
-	if err != nil {
+func userRegexReplaceCompiled(re *regexp2.Regexp, global bool, input, replacement string) (out string, groups map[string]string, ok bool) {
+	if re == nil {
 		return input, nil, false
 	}
-	if match, err := firstRe.FindStringMatch(input); err == nil && match != nil {
+	if match, err := re.FindStringMatch(input); err == nil && match != nil {
 		groups = make(map[string]string)
 		for idx, g := range match.Groups() {
 			if idx == 0 {
@@ -170,17 +167,23 @@ func UserRegexReplace(pattern, flags, input, replacement string) (out string, gr
 		}
 	}
 
-	replaceRe, err := CompileUserRegex(pattern, flags)
-	if err != nil {
-		return input, groups, false
-	}
 	count := 1
-	if strings.ContainsRune(flags, 'g') {
+	if global {
 		count = -1
 	}
-	replaced, err := replaceRe.Replace(input, replacement, 0, count)
+	replaced, err := re.Replace(input, replacement, 0, count)
 	if err != nil {
 		return input, groups, false
 	}
 	return replaced, groups, true
+}
+
+// UserRegexReplace replaces matches using JS flags ('g' replaces all, otherwise first match).
+func UserRegexReplace(pattern, flags, input, replacement string) (out string, groups map[string]string, ok bool) {
+	flagsNoG := strings.ReplaceAll(strings.ReplaceAll(flags, "g", ""), "y", "")
+	re, err := CompileUserRegex(pattern, flagsNoG)
+	if err != nil {
+		return input, nil, false
+	}
+	return userRegexReplaceCompiled(re, strings.ContainsRune(flags, 'g'), input, replacement)
 }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { HTMLAttributes } from 'vue';
 import { Label as RekaLabel, type LabelProps, useForwardProps } from 'reka-ui';
-import { cn } from '@/lib/utils.js';
+import { cn } from '@/lib/cn.js';
 
 const props = defineProps<LabelProps & { class?: HTMLAttributes['class'] }>();
 const delegatedProps = useForwardProps(() => {

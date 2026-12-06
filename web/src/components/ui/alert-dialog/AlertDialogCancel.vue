@@ -2,7 +2,7 @@
 import type { AlertDialogCancelProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
-import { cn } from '@/lib/utils.js';
+import { cn } from '@/lib/cn.js';
 import { AlertDialogCancel } from 'reka-ui';
 import { buttonVariants } from '@/components/ui/button/index.js';
 

@@ -27,6 +27,8 @@ var DefaultBootstrapDNS = []string{"223.5.5.5", "119.29.29.29"}
 // BuiltinPolicyTokens contains built-in terminal policy tokens.
 var BuiltinPolicyTokens = []string{"DIRECT", "REJECT", "REJECT-DROP", "PASS", "ANY"}
 
+var multiSpaceRe = regexp.MustCompile(`\s+`)
+
 var autoGroupTypes = map[string]bool{
 	"url-test": true, "fallback": true, "load-balance": true, "urltest": true,
 }
@@ -105,7 +107,7 @@ func SanitizeIniNodeName(name string, stripQuotesAndSemicolon bool) string {
 		safe = strings.ReplaceAll(safe, `"`, "")
 		safe = strings.ReplaceAll(safe, `'`, "")
 	}
-	safe = strings.TrimSpace(regexp.MustCompile(`\s+`).ReplaceAllString(safe, " "))
+	safe = strings.TrimSpace(multiSpaceRe.ReplaceAllString(safe, " "))
 	if safe == "" {
 		return "Untitled"
 	}

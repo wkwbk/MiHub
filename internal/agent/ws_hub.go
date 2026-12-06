@@ -72,10 +72,6 @@ func (sess *workerSession) closeNow() {
 	})
 }
 
-func (sess *workerSession) closeGoingAway(_ string) {
-	sess.closeNow()
-}
-
 func (s *MasterServer) notifyAllPendingConfigPushesLocked() {
 	for wid, sess := range s.sessions {
 		if sess == nil {

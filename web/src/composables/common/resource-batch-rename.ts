@@ -3,7 +3,6 @@ import { getItemTags } from '@/utils/tags.js';
 import {
   buildGenericBatchRenamePlan,
   resolveScopedResources,
-  stripEmojiByMode,
   type BatchRenameMode,
   type BatchRenamePlanBase,
   type BatchRenamePreviewBase,
@@ -38,10 +37,6 @@ export const RESOURCE_RENAME_TEMPLATE_PRESETS = [
   { key: 'tagName', template: '[{tag}] {name}' },
   { key: 'indexName', template: '{index:2} {name}' },
 ] as const;
-
-export function stripLeadingAndInlineEmoji(input: string): string {
-  return stripEmojiByMode(input, 'all');
-}
 
 export { resolveScopedResources };
 

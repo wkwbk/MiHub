@@ -129,6 +129,7 @@ watch(
   (open) => {
     if (open) initForm();
   },
+  { immediate: true },
 );
 
 function toggleInbound(id: string) {

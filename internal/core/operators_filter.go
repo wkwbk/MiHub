@@ -21,12 +21,13 @@ func normalizeOperatorProto(p any) string {
 	return lower
 }
 
-func MatchesRegexRules(name string, rules []RegexRule) bool {
+func compileRegexRules(rules []RegexRule) []*regexp2.Regexp {
+	if len(rules) == 0 {
+		return nil
+	}
+	compiled := make([]*regexp2.Regexp, 0, len(rules))
 	for _, rule := range rules {
-		if rule.Pattern == "" {
-			continue
-		}
-		if !IsSafeUserRegexPattern(rule.Pattern, 512) {
+		if rule.Pattern == "" || !IsSafeUserRegexPattern(rule.Pattern, 512) {
 			continue
 		}
 		fl := rule.Flags
@@ -37,11 +38,22 @@ func MatchesRegexRules(name string, rules []RegexRule) bool {
 		if err != nil {
 			continue
 		}
+		compiled = append(compiled, re)
+	}
+	return compiled
+}
+
+func matchesCompiledRegexRules(name string, compiled []*regexp2.Regexp) bool {
+	for _, re := range compiled {
 		if UserRegexMatch(re, name) {
 			return true
 		}
 	}
 	return false
+}
+
+func MatchesRegexRules(name string, rules []RegexRule) bool {
+	return matchesCompiledRegexRules(name, compileRegexRules(rules))
 }
 
 
@@ -53,15 +65,15 @@ func opFilter(records []*NodeRecord, params map[string]any) []*NodeRecord {
 
 	if inc, ok := params["include"].(map[string]any); ok && inc["enabled"] == true {
 		rules := normalizeRules(inc["rules"])
-		if len(rules) > 0 {
+		if compiled := compileRegexRules(rules); len(compiled) > 0 {
 			filtered := make([]*NodeRecord, 0, len(res))
 			for _, r := range res {
 				enriched := EnsureRegionInfo(r, true)
-				matchClean := r.Metadata != nil && r.Metadata.CleanName != "" && MatchesRegexRules(r.Metadata.CleanName, rules)
-				if MatchesRegexRules(r.Name, rules) || matchClean ||
-					MatchesRegexRules(enriched.RegionZh, rules) ||
-					MatchesRegexRules(enriched.Region, rules) ||
-					MatchesRegexRules(enriched.RegionCode, rules) {
+				if matchesCompiledRegexRules(r.Name, compiled) ||
+					(r.Metadata != nil && r.Metadata.CleanName != "" && matchesCompiledRegexRules(r.Metadata.CleanName, compiled)) ||
+					matchesCompiledRegexRules(enriched.RegionZh, compiled) ||
+					matchesCompiledRegexRules(enriched.Region, compiled) ||
+					matchesCompiledRegexRules(enriched.RegionCode, compiled) {
 					filtered = append(filtered, r)
 				}
 			}
@@ -71,15 +83,15 @@ func opFilter(records []*NodeRecord, params map[string]any) []*NodeRecord {
 
 	if exc, ok := params["exclude"].(map[string]any); ok && exc["enabled"] == true {
 		rules := normalizeRules(exc["rules"])
-		if len(rules) > 0 {
+		if compiled := compileRegexRules(rules); len(compiled) > 0 {
 			filtered := make([]*NodeRecord, 0, len(res))
 			for _, r := range res {
 				enriched := EnsureRegionInfo(r, true)
-				matchClean := r.Metadata != nil && r.Metadata.CleanName != "" && MatchesRegexRules(r.Metadata.CleanName, rules)
-				hit := MatchesRegexRules(r.Name, rules) || matchClean ||
-					MatchesRegexRules(enriched.RegionZh, rules) ||
-					MatchesRegexRules(enriched.Region, rules) ||
-					MatchesRegexRules(enriched.RegionCode, rules)
+				hit := matchesCompiledRegexRules(r.Name, compiled) ||
+					(r.Metadata != nil && r.Metadata.CleanName != "" && matchesCompiledRegexRules(r.Metadata.CleanName, compiled)) ||
+					matchesCompiledRegexRules(enriched.RegionZh, compiled) ||
+					matchesCompiledRegexRules(enriched.Region, compiled) ||
+					matchesCompiledRegexRules(enriched.RegionCode, compiled)
 				if !hit {
 					filtered = append(filtered, r)
 				}

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
   Activity,
   ArrowLeft,
@@ -51,7 +51,6 @@ import {
 } from '@/components/ui/dropdown-menu/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip/index.js';
-import QRCodeModal from '@/components/modals/QRCodeModal.vue';
 import HostSidebar from '@/components/agents/HostSidebar.vue';
 import HostTelemetryBar from '@/components/agents/HostTelemetryBar.vue';
 import HostOverviewCard from '@/components/agents/HostOverviewCard.vue';
@@ -60,20 +59,6 @@ import UserListTab from '@/components/agents/UserListTab.vue';
 import HostOverridesTab from '@/components/agents/HostOverridesTab.vue';
 import GlobalOutboundsTab from '@/components/agents/GlobalOutboundsTab.vue';
 import RoutingProfilesTab from '@/components/agents/RoutingProfilesTab.vue';
-import InboundEditorModal from '@/components/agents/modals/InboundEditorModal.vue';
-import InboundTemplateModal from '@/components/agents/modals/InboundTemplateModal.vue';
-import UserEditorModal from '@/components/agents/modals/UserEditorModal.vue';
-import HostOverrideModal from '@/components/agents/modals/HostOverrideModal.vue';
-import GlobalOutboundModal from '@/components/agents/modals/GlobalOutboundModal.vue';
-import RoutingProfileEditorModal from '@/components/agents/modals/RoutingProfileEditorModal.vue';
-import BalancerEditorModal from '@/components/agents/modals/BalancerEditorModal.vue';
-import CoreManagerModal from '@/components/agents/modals/CoreManagerModal.vue';
-import DiagnosticsModal from '@/components/agents/modals/DiagnosticsModal.vue';
-import OnboardHostModal from '@/components/agents/modals/OnboardHostModal.vue';
-import WorkerLogsModal from '@/components/agents/modals/WorkerLogsModal.vue';
-import MasterOpsModals from '@/components/agents/modals/MasterOpsModals.vue';
-import CloudflareDnsModal from '@/components/agents/modals/CloudflareDnsModal.vue';
-import NetDiagModal from '@/components/agents/modals/NetDiagModal.vue';
 import { BLURRED_IP_CLASS, HIDE_IP_STORAGE_KEY, getPublicHostText } from '@/components/agents/constants.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { useScrollableTabs } from '@/composables/useScrollableTabs.js';
@@ -97,6 +82,22 @@ import type {
 
 const toastStore = useToastStore();
 const { t } = useI18n();
+
+const QRCodeModal = defineAsyncComponent(() => import('@/components/modals/QRCodeModal.vue'));
+const InboundEditorModal = defineAsyncComponent(() => import('@/components/agents/modals/InboundEditorModal.vue'));
+const InboundTemplateModal = defineAsyncComponent(() => import('@/components/agents/modals/InboundTemplateModal.vue'));
+const UserEditorModal = defineAsyncComponent(() => import('@/components/agents/modals/UserEditorModal.vue'));
+const HostOverrideModal = defineAsyncComponent(() => import('@/components/agents/modals/HostOverrideModal.vue'));
+const GlobalOutboundModal = defineAsyncComponent(() => import('@/components/agents/modals/GlobalOutboundModal.vue'));
+const RoutingProfileEditorModal = defineAsyncComponent(() => import('@/components/agents/modals/RoutingProfileEditorModal.vue'));
+const BalancerEditorModal = defineAsyncComponent(() => import('@/components/agents/modals/BalancerEditorModal.vue'));
+const CoreManagerModal = defineAsyncComponent(() => import('@/components/agents/modals/CoreManagerModal.vue'));
+const DiagnosticsModal = defineAsyncComponent(() => import('@/components/agents/modals/DiagnosticsModal.vue'));
+const OnboardHostModal = defineAsyncComponent(() => import('@/components/agents/modals/OnboardHostModal.vue'));
+const WorkerLogsModal = defineAsyncComponent(() => import('@/components/agents/modals/WorkerLogsModal.vue'));
+const MasterOpsModals = defineAsyncComponent(() => import('@/components/agents/modals/MasterOpsModals.vue'));
+const CloudflareDnsModal = defineAsyncComponent(() => import('@/components/agents/modals/CloudflareDnsModal.vue'));
+const NetDiagModal = defineAsyncComponent(() => import('@/components/agents/modals/NetDiagModal.vue'));
 const endpoint = ref('http://127.0.0.1:18080');
 const workerToken = ref('');
 const hasToken = ref(false);
@@ -210,6 +211,17 @@ let reconnectDelayMs = 2000;
 let hasEverConnected = false;
 let unmounted = false;
 let resourceRefreshAbortController: AbortController | null = null;
+const pendingRefreshTimers = new Set<ReturnType<typeof setTimeout>>();
+
+function scheduleDelayedRefresh(delayMs: number) {
+  const timer = setTimeout(() => {
+    pendingRefreshTimers.delete(timer);
+    if (!unmounted) {
+      void refreshAll();
+    }
+  }, delayMs);
+  pendingRefreshTimers.add(timer);
+}
 
 function abortInFlightResourceRefresh() {
   if (resourceRefreshAbortController) {
@@ -272,6 +284,10 @@ function handleMainTabClick(tabId: (typeof mainTabs.value)[number]['id']) {
 watch(activeMainTab, (tab) => {
   if (tab !== 'hosts') {
     hostDetailOpen.value = false;
+  }
+  abortInFlightResourceRefresh();
+  if (initialLoaded.value && endpoint.value && isPageVisible.value && !anyModalOpen.value) {
+    void silentRefreshResources(true);
   }
 });
 const probeCoreSummary = computed(() => {
@@ -588,13 +604,6 @@ function connectEventStream() {
   };
 }
 
-watch(activeMainTab, () => {
-  abortInFlightResourceRefresh();
-  if (initialLoaded.value && endpoint.value && isPageVisible.value && !anyModalOpen.value) {
-    void silentRefreshResources(true);
-  }
-});
-
 watch(
   shouldStream,
   (active) => {
@@ -808,9 +817,7 @@ async function sendWorkerCommand(
     ) {
       upgradeModalOpen.value = false;
     }
-    setTimeout(() => {
-      void refreshAll();
-    }, 2500);
+    scheduleDelayedRefresh(2500);
   } catch (err) {
     setFlash(err instanceof Error ? err.message : String(err), true);
   } finally {
@@ -845,9 +852,7 @@ async function handleReconnectWorker(wk: WorkerInfo) {
       return;
     }
     setFlash(t('agents.hub.reconnectDispatched', { name: wk.name }));
-    setTimeout(() => {
-      void refreshAll();
-    }, 1200);
+    scheduleDelayedRefresh(1200);
   } catch (err) {
     setFlash(err instanceof Error ? err.message : String(err), true);
   } finally {
@@ -917,6 +922,10 @@ onUnmounted(() => {
   unmounted = true;
   abortInFlightResourceRefresh();
   closeEventStream();
+  for (const timer of pendingRefreshTimers) {
+    clearTimeout(timer);
+  }
+  pendingRefreshTimers.clear();
   if (typeof document !== 'undefined') {
     document.removeEventListener('visibilitychange', handleVisibilityChange);
   }
@@ -1273,31 +1282,33 @@ onUnmounted(() => {
       />
     </section>
 
-    <InboundEditorModal v-model:show="inboundModalOpen" :editing-inbound="editingInbound" :cloning-inbound="cloningInbound" :workers="workers" :default-worker-id="inboundFilterWorkerId || selectedWorker?.id || ''" :inbounds-count="inbounds.length" :hide-ip="hidePublicIp" @saved="handleInboundSaved" @refresh-workers="refreshAll" @open-cloudflare-certs="inboundModalOpen = false; openCloudflareModal('certs')" @flash="setFlash" />
-    <InboundTemplateModal v-model:show="templateModalOpen" :workers="workers" :default-worker-ids="templateDefaultWorkerIds" :hide-ip="hidePublicIp" @deployed="handleTemplateDeployed" @open-cloudflare-certs="templateModalOpen = false; openCloudflareModal('certs')" @flash="setFlash" />
-    <UserEditorModal v-model:show="userModalOpen" :editing-user="editingUser" :initial-tab="userModalInitialTab" :workers="workers" :inbounds="inbounds" :default-inbound-ids="userFilterInboundId ? [userFilterInboundId] : []" :hide-ip="hidePublicIp" @saved="handleUserSaved" @flash="setFlash" />
-    <HostOverrideModal v-model:show="hostOverrideModalOpen" :editing-host="editingHostOverride" :inbounds="inbounds" :workers="workers" @saved="handleHostOverrideSaved" @flash="setFlash" />
-    <GlobalOutboundModal v-model:show="globalOutboundModalOpen" :editing-outbound="editingGlobalOutbound" :workers="workers" :hide-ip="hidePublicIp" @saved="handleGlobalOutboundSaved" @flash="setFlash" />
-    <RoutingProfileEditorModal v-model:show="routingProfileModalOpen" :editing-profile="editingRoutingProfile" :cloning-profile="cloningRoutingProfile" :workers="workers" :global-outbounds="globalOutbounds" :balancers="balancers" :hide-ip="hidePublicIp" @saved="handleRoutingProfileSaved" @flash="setFlash" />
-    <BalancerEditorModal v-model:show="balancerModalOpen" :editing-balancer="editingBalancer" :workers="workers" :global-outbounds="globalOutbounds" :hide-ip="hidePublicIp" @saved="handleBalancerSaved" @flash="setFlash" />
-    <CloudflareDnsModal v-model:show="cloudflareModalOpen" :workers="workers" :hide-ip="hidePublicIp" :initial-tab="cloudflareModalTab" @refresh-workers="refreshAll" @flash="setFlash" />
-    <CoreManagerModal v-model:show="coreManagerModalOpen" @changed="refreshHealthOnly" @flash="setFlash" />
+    <InboundEditorModal v-if="inboundModalOpen" v-model:show="inboundModalOpen" :editing-inbound="editingInbound" :cloning-inbound="cloningInbound" :workers="workers" :default-worker-id="inboundFilterWorkerId || selectedWorker?.id || ''" :inbounds-count="inbounds.length" :hide-ip="hidePublicIp" @saved="handleInboundSaved" @refresh-workers="refreshAll" @open-cloudflare-certs="inboundModalOpen = false; openCloudflareModal('certs')" @flash="setFlash" />
+    <InboundTemplateModal v-if="templateModalOpen" v-model:show="templateModalOpen" :workers="workers" :default-worker-ids="templateDefaultWorkerIds" :hide-ip="hidePublicIp" @deployed="handleTemplateDeployed" @open-cloudflare-certs="templateModalOpen = false; openCloudflareModal('certs')" @flash="setFlash" />
+    <UserEditorModal v-if="userModalOpen" v-model:show="userModalOpen" :editing-user="editingUser" :initial-tab="userModalInitialTab" :workers="workers" :inbounds="inbounds" :default-inbound-ids="userFilterInboundId ? [userFilterInboundId] : []" :hide-ip="hidePublicIp" @saved="handleUserSaved" @flash="setFlash" />
+    <HostOverrideModal v-if="hostOverrideModalOpen" v-model:show="hostOverrideModalOpen" :editing-host="editingHostOverride" :inbounds="inbounds" :workers="workers" @saved="handleHostOverrideSaved" @flash="setFlash" />
+    <GlobalOutboundModal v-if="globalOutboundModalOpen" v-model:show="globalOutboundModalOpen" :editing-outbound="editingGlobalOutbound" :workers="workers" :hide-ip="hidePublicIp" @saved="handleGlobalOutboundSaved" @flash="setFlash" />
+    <RoutingProfileEditorModal v-if="routingProfileModalOpen" v-model:show="routingProfileModalOpen" :editing-profile="editingRoutingProfile" :cloning-profile="cloningRoutingProfile" :workers="workers" :global-outbounds="globalOutbounds" :balancers="balancers" :hide-ip="hidePublicIp" @saved="handleRoutingProfileSaved" @flash="setFlash" />
+    <BalancerEditorModal v-if="balancerModalOpen" v-model:show="balancerModalOpen" :editing-balancer="editingBalancer" :workers="workers" :global-outbounds="globalOutbounds" :hide-ip="hidePublicIp" @saved="handleBalancerSaved" @flash="setFlash" />
+    <CloudflareDnsModal v-if="cloudflareModalOpen" v-model:show="cloudflareModalOpen" :workers="workers" :hide-ip="hidePublicIp" :initial-tab="cloudflareModalTab" @refresh-workers="refreshAll" @flash="setFlash" />
+    <CoreManagerModal v-if="coreManagerModalOpen" v-model:show="coreManagerModalOpen" @changed="refreshHealthOnly" @flash="setFlash" />
     <DiagnosticsModal
+      v-if="diagnosticsModalOpen"
       v-model:show="diagnosticsModalOpen"
       :inbounds="inbounds"
       :default-probe-core="probeCoreSummary"
       @open-core-manager="diagnosticsModalOpen = false; coreManagerModalOpen = true"
       @flash="setFlash"
     />
-    <OnboardHostModal v-model:show="onboardModalOpen" :endpoint="endpoint" :has-token="hasToken" :temp-token="workerToken" :editing-worker="editingDialWorker" @saved="handleOnboardSaved" @flash="setFlash" />
-    <WorkerLogsModal v-model:logs-show="logsModalOpen" v-model:upgrade-show="upgradeModalOpen" :logs-worker="logsModalWorker" :upgrade-worker="upgradeTargetWorker" :command-busy="Boolean(commandBusyWorker)" @confirm-upgrade="(wk, action, proxy, useMaster) => sendWorkerCommand(wk, action, proxy, useMaster)" @flash="setFlash" />
-    <NetDiagModal v-model:show="netdiagModalOpen" :worker="netdiagTargetWorker" @flash="setFlash" />
+    <OnboardHostModal v-if="onboardModalOpen" v-model:show="onboardModalOpen" :endpoint="endpoint" :has-token="hasToken" :temp-token="workerToken" :editing-worker="editingDialWorker" @saved="handleOnboardSaved" @flash="setFlash" />
+    <WorkerLogsModal v-if="logsModalOpen || upgradeModalOpen" v-model:logs-show="logsModalOpen" v-model:upgrade-show="upgradeModalOpen" :logs-worker="logsModalWorker" :upgrade-worker="upgradeTargetWorker" :command-busy="Boolean(commandBusyWorker)" @confirm-upgrade="(wk, action, proxy, useMaster) => sendWorkerCommand(wk, action, proxy, useMaster)" @flash="setFlash" />
+    <NetDiagModal v-if="netdiagModalOpen" v-model:show="netdiagModalOpen" :worker="netdiagTargetWorker" @flash="setFlash" />
     <MasterOpsModals
+      v-if="configPreviewModalOpen"
       v-model:preview-show="configPreviewModalOpen"
       :preview-worker="configPreviewWorker"
       @flash="setFlash"
     />
-    <QRCodeModal v-model:show="qrModalOpen" :url="qrModalUrl" :title="qrModalTitle" :subscription="false" />
+    <QRCodeModal v-if="qrModalOpen" v-model:show="qrModalOpen" :url="qrModalUrl" :title="qrModalTitle" :subscription="false" />
     <Dialog v-model:open="deleteWorkerModalOpen">
       <DialogContent :aria-describedby="undefined" size="sm">
         <DialogHeader>
@@ -1339,7 +1350,7 @@ onUnmounted(() => {
             :disabled="deletingWorker"
             type="button"
             variant="danger"
-            @click="async () => { await confirmDeleteWorker(); deleteWorkerModalOpen = false; }"
+            @click="confirmDeleteWorker"
           >
             <Loader2 v-if="deletingWorker" class="h-3.5 w-3.5 animate-spin shrink-0" />
             <span>{{ t('agents.hub.confirmRemove') }}</span>

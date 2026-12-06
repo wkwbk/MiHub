@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -190,11 +191,13 @@ func (rt *Router) handleSystemLogsDownload(w http.ResponseWriter, r *http.Reques
 			writeSystemFail(w, http.StatusBadRequest, "Invalid log file name")
 			return
 		}
-		raw, err := os.ReadFile(fullPath)
+		f, err := os.Open(fullPath)
 		if err != nil {
 			rt.writeInternalStandardError(w, http.StatusInternalServerError, "logs.download", err, "Failed to read log file", "INTERNAL_ERROR")
 			return
 		}
+		defer f.Close()
+		info, statErr := f.Stat()
 		base := filepath.Base(fullPath)
 		contentType := "text/plain; charset=utf-8"
 		if strings.HasSuffix(strings.ToLower(base), ".gz") {
@@ -203,8 +206,11 @@ func (rt *Router) handleSystemLogsDownload(w http.ResponseWriter, r *http.Reques
 		w.Header().Set("Content-Type", contentType)
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="mihub-%s"`, base))
 		w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate")
+		if statErr == nil && info.Size() >= 0 {
+			w.Header().Set("Content-Length", strconv.FormatInt(info.Size(), 10))
+		}
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(raw)
+		_, _ = io.Copy(w, f)
 		return
 	}
 

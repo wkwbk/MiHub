@@ -7,6 +7,8 @@ import (
 	"strings"
 )
 
+var ssrRemarksRe = regexp.MustCompile(`(?:^|&)remarks=([^&]*)`)
+
 type regionKeywordEntry struct {
 	Region   string
 	Keywords []string
@@ -781,7 +783,7 @@ func ParseNodeInfo(nodeURL string) ParsedNodeInfo {
 			if paramStart != -1 {
 				rawQS := dec[paramStart:]
 				rem := ""
-				if m := regexp.MustCompile(`(?:^|&)remarks=([^&]*)`).FindStringSubmatch(rawQS); len(m) > 1 {
+				if m := ssrRemarksRe.FindStringSubmatch(rawQS); len(m) > 1 {
 					rem = m[1]
 				} else {
 					qp := ParseQueryString(rawQS)

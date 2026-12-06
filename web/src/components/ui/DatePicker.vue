@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import { Calendar, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, X } from '@lucide/vue';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover/index.js';
 import { useI18n } from '@/i18n/index.js';
-import { cn } from '@/lib/utils.js';
+import { cn } from '@/lib/cn.js';
 
 type DatePickerSize = 'xs' | 'sm' | 'md' | 'lg';
 

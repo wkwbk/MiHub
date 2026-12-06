@@ -159,7 +159,8 @@ func (s *probeService) probeSingleTCP(ctx context.Context, task tcpingTarget, ti
 	}
 
 	started := time.Now()
-	conn, dialErr := net.DialTimeout("tcp", targetAddr, timeout)
+	dialer := &net.Dialer{Timeout: timeout}
+	conn, dialErr := dialer.DialContext(ctx, "tcp", targetAddr)
 	if dialErr != nil {
 		if ne, ok := dialErr.(net.Error); ok && ne.Timeout() {
 			return map[string]any{"status": "timeout", "latency": timeoutMs, "mode": "tcping"}
@@ -219,11 +220,38 @@ func (s *probeService) InspectNodes(ctx context.Context, inputs []inspectNodeInp
 	}
 
 	domainToIP := make(map[string]string, len(domains))
-	for dom := range domains {
-		if resolvedIP := s.resolveDomainDoH(ctx, dom, forceRefresh); resolvedIP != "" {
-			domainToIP[dom] = resolvedIP
-			ipsSet[resolvedIP] = struct{}{}
+	if len(domains) > 0 {
+		domainList := make([]string, 0, len(domains))
+		for dom := range domains {
+			domainList = append(domainList, dom)
 		}
+		workerCount := min(len(domainList), 10)
+		jobs := make(chan string, len(domainList))
+		for _, dom := range domainList {
+			jobs <- dom
+		}
+		close(jobs)
+
+		var mu sync.Mutex
+		var wg sync.WaitGroup
+		wg.Add(workerCount)
+		for i := 0; i < workerCount; i++ {
+			go func() {
+				defer wg.Done()
+				for dom := range jobs {
+					if ctx.Err() != nil {
+						return
+					}
+					if resolvedIP := s.resolveDomainDoH(ctx, dom, forceRefresh); resolvedIP != "" {
+						mu.Lock()
+						domainToIP[dom] = resolvedIP
+						ipsSet[resolvedIP] = struct{}{}
+						mu.Unlock()
+					}
+				}
+			}()
+		}
+		wg.Wait()
 	}
 
 	geoByIP := s.lookupIPGeoBatch(ctx, ipsSet, forceRefresh)

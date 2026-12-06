@@ -110,7 +110,6 @@ const { t } = useI18n();
     <InboundSockoptSection
       v-if="!canTransport && (form.protocol === 'dokodemo-door' || form.protocol === 'wireguard')"
       v-model="form.sockopt"
-      :network="form.network"
     />
 
     <div class="border-t border-line pt-3 space-y-2">

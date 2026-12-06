@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { SelectLabelProps } from "reka-ui"
 import type { HTMLAttributes } from "vue"
-import { cn } from "@/lib/utils.js"
+import { cn } from "@/lib/cn.js"
 import { SelectLabel } from "reka-ui"
 
 const props = defineProps<SelectLabelProps & { class?: HTMLAttributes["class"] }>()

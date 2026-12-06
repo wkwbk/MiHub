@@ -133,6 +133,7 @@ watch(
   (open) => {
     if (open) initForm();
   },
+  { immediate: true },
 );
 
 function toggleWorker(id: string) {

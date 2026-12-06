@@ -15,19 +15,30 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
-import ManualNodeEditModal from '@/components/modals/ManualNodeEditModal.vue';
-import ManualNodeDedupModal from '@/components/modals/ManualNodeDedupModal.vue';
-import ImportModal from '@/components/modals/ImportModal.vue';
-import BatchTagModal from '@/components/modals/BatchTagModal.vue';
 import { useI18n } from '@/i18n/index.js';
 import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
 
 const loadTagManagementModal = () => import('@/components/modals/TagManagementModal.vue');
+const loadManualNodeEditModal = () => import('@/components/modals/ManualNodeEditModal.vue');
+const loadManualNodeDedupModal = () => import('@/components/modals/ManualNodeDedupModal.vue');
+const loadImportModal = () => import('@/components/modals/ImportModal.vue');
+const loadBatchTagModal = () => import('@/components/modals/BatchTagModal.vue');
+
 const TagManagementModal = defineAsyncComponent(loadTagManagementModal);
+const ManualNodeEditModal = defineAsyncComponent(loadManualNodeEditModal);
+const ManualNodeDedupModal = defineAsyncComponent(loadManualNodeDedupModal);
+const ImportModal = defineAsyncComponent(loadImportModal);
+const BatchTagModal = defineAsyncComponent(loadBatchTagModal);
 
 let cancelModalPrefetch = () => {};
 onMounted(() => {
-  cancelModalPrefetch = scheduleIdlePrefetch([loadTagManagementModal]);
+  cancelModalPrefetch = scheduleIdlePrefetch([
+    loadTagManagementModal,
+    loadManualNodeEditModal,
+    loadManualNodeDedupModal,
+    loadImportModal,
+    loadBatchTagModal,
+  ]);
   void refreshProbeCores();
 });
 onUnmounted(() => {
@@ -263,6 +274,7 @@ const handleTagReorder = (newOrder: string[]) => {
     />
 
     <ManualNodeEditModal
+      v-if="showNodeModal"
       v-model:editing-node="editingNode"
       v-model:show="showNodeModal"
       :conflict="nodeConflict"
@@ -275,18 +287,20 @@ const handleTagReorder = (newOrder: string[]) => {
       @reload-conflict="reloadNodeConflict"
     />
     <ManualNodeDedupModal
+      v-if="showDedupModal && dedupPlan"
       v-model:show="showDedupModal"
-      :plan="dedupPlan!"
+      :plan="dedupPlan"
       @confirm="
-        applyDedupPlan(dedupPlan!);
+        applyDedupPlan(dedupPlan);
         showDedupModal = false;
         dedupPlan = null;
       "
     />
 
-    <BatchTagModal v-model:show="showBatchTagModal" :tags="manualNodeTags" @confirm="handleBatchTagConfirm" />
+    <BatchTagModal v-if="showBatchTagModal" v-model:show="showBatchTagModal" :tags="manualNodeTags" @confirm="handleBatchTagConfirm" />
 
     <TagManagementModal
+      v-if="showTagManagementModal"
       v-model:show="showTagManagementModal"
       :tags="manualNodeTags"
       @delete="handleTagDelete"
@@ -349,6 +363,7 @@ const handleTagReorder = (newOrder: string[]) => {
     </Dialog>
 
     <ImportModal
+      v-if="showSubscriptionImportModal"
       :add-nodes-from-bulk="addNodesFromBulk"
       :batch-rename-nodes="batchRenameNodes"
       :show="showSubscriptionImportModal"

@@ -127,3 +127,33 @@ export const api = {
   del: <T = Record<string, unknown>>(url: string, options: RequestInit = {}): Promise<T> =>
     request<T>(url, { ...options, method: 'DELETE' }),
 };
+
+export async function downloadProtectedFile(
+  url: string,
+  fallbackName: string,
+): Promise<{ blob: Blob; filename: string }> {
+  const response = await fetch(url, {
+    method: 'GET',
+    credentials: 'include',
+  });
+  if (!response.ok) {
+    let errMsg = `HTTP ${response.status}`;
+    let errData: Record<string, unknown> | null = null;
+    try {
+      const parsed = (await response.json()) as Record<string, unknown>;
+      if (parsed && typeof parsed === 'object') {
+        errData = parsed;
+        if (typeof parsed.message === 'string' && parsed.message) errMsg = parsed.message;
+        else if (typeof parsed.error === 'string' && parsed.error) errMsg = parsed.error;
+      }
+    } catch {
+      // ignore non-JSON error body
+    }
+    throw new APIError(errMsg, response.status, errData);
+  }
+  const disposition = response.headers?.get?.('content-disposition') || '';
+  const match = /filename\*?=(?:UTF-8''|")?([^";\r\n"]+)/i.exec(disposition);
+  const filename = match?.[1] ? decodeURIComponent(match[1].trim()) : fallbackName;
+  const blob = await response.blob();
+  return { blob, filename };
+}

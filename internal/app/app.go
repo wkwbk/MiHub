@@ -106,7 +106,6 @@ type MasterApp struct {
 	server         *http.Server
 	serverGen      uint64
 	tlsActive      bool
-	tlsSource      string
 	certReloader   *CertReloader
 	activeCertFile string
 	activeKeyFile  string
@@ -200,6 +199,18 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	a.logMgr = logMgr
 	a.ownedLogMgr = ownedLogMgr
 	a.opts.Logger = effectiveLogger
+	cleanupOwnedLog := true
+	defer func() {
+		if cleanupOwnedLog && ownedLogMgr && logMgr != nil {
+			_ = logMgr.Close()
+			a.mu.Lock()
+			if a.logMgr == logMgr {
+				a.logMgr = nil
+				a.ownedLogMgr = false
+			}
+			a.mu.Unlock()
+		}
+	}()
 
 	dbPath := db.ResolvePath(a.opts.DataDir)
 	database, err := db.Open(ctx, dbPath)
@@ -281,16 +292,12 @@ func (a *MasterApp) Start(ctx context.Context) error {
 
 	var (
 		initialReloader *CertReloader
-		initialSource   = "none"
 		initialCert     string
 		initialKey      string
 		tlsEnabled      bool
 	)
 	switch {
-	case isDesktop:
-		initialSource = "desktop"
-	case a.opts.DisableTLS:
-		initialSource = "disabled_by_env"
+	case isDesktop || a.opts.DisableTLS:
 	case envCert != "" && envKey != "":
 		reloader, loadErr := NewCertReloader(envCert, envKey, a.opts.TLSReloadInterval, a.opts.Logger)
 		if loadErr != nil {
@@ -300,7 +307,6 @@ func (a *MasterApp) Start(ctx context.Context) error {
 			return fmt.Errorf("load panel TLS certificate: %w", loadErr)
 		}
 		initialReloader = reloader
-		initialSource = "env"
 		initialCert = envCert
 		initialKey = envKey
 		tlsEnabled = true
@@ -330,7 +336,6 @@ func (a *MasterApp) Start(ctx context.Context) error {
 				return fmt.Errorf("load persisted panel TLS certificate (recover with MIHUB_DISABLE_TLS=true or `mihub-master disable-tls`): %w", loadErr)
 			}
 			initialReloader = reloader
-			initialSource = "db"
 			initialCert = cFile
 			initialKey = kFile
 			tlsEnabled = true
@@ -410,7 +415,6 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	a.restarting = false
 	a.serverGen = 1
 	a.tlsActive = tlsEnabled
-	a.tlsSource = initialSource
 	a.certReloader = initialReloader
 	a.activeCertFile = initialCert
 	a.activeKeyFile = initialKey
@@ -422,6 +426,7 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	a.startHTTPGenerationLocked(tlsCfg)
 	master.StartWatchers(runCtx)
 	cronScheduler.Start(runCtx)
+	cleanupOwnedLog = false
 	a.mu.Unlock()
 
 	return nil
@@ -435,9 +440,11 @@ func (a *MasterApp) emitServeErr(err error) {
 
 func (a *MasterApp) startHTTPGenerationLocked(tlsCfg *tls.Config) {
 	gen := a.serverGen
+	runCtx := a.runCtx
 	chanLn := a.pump.newListener(tlsCfg)
 	srv := &http.Server{
 		Handler:           a.router,
+		BaseContext:       func(net.Listener) context.Context { return runCtx },
 		ReadHeaderTimeout: 15 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		IdleTimeout:       120 * time.Second,
@@ -581,14 +588,16 @@ func (a *MasterApp) Shutdown(ctx context.Context) error {
 		go func() {
 			masterDone <- master.Close()
 		}()
+		masterTimer := time.NewTimer(5 * time.Second)
 		select {
 		case err := <-masterDone:
 			if err != nil {
 				errs = append(errs, fmt.Sprintf("master close: %v", err))
 			}
-		case <-ctx.Done():
-			errs = append(errs, fmt.Sprintf("master close: %v", ctx.Err()))
+		case <-masterTimer.C:
+			errs = append(errs, "master close: timed out")
 		}
+		masterTimer.Stop()
 	}
 	if database != nil {
 		if err := database.Close(); err != nil {

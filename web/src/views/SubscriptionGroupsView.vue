@@ -323,6 +323,7 @@ const visibleSubscriptions = computed(() =>
     </Dialog>
 
     <TagManagementModal
+      v-if="showTagManagementModal"
       v-model:show="showTagManagementModal"
       :tags="subscriptionTags"
       @delete="handleTagDelete"
@@ -377,6 +378,7 @@ const visibleSubscriptions = computed(() =>
     />
 
     <NodePreviewModal
+      v-if="showNodePreviewModal"
       :profile-id="null"
       :profile-name="''"
       :show="showNodePreviewModal"
@@ -386,6 +388,6 @@ const visibleSubscriptions = computed(() =>
       @update:show="showNodePreviewModal = $event"
     />
 
-    <QRCodeModal v-model:show="showQRCodeModal" :title="qrCodeTitle" :url="qrCodeUrl" />
+    <QRCodeModal v-if="showQRCodeModal" v-model:show="showQRCodeModal" :title="qrCodeTitle" :url="qrCodeUrl" />
   </div>
 </template>

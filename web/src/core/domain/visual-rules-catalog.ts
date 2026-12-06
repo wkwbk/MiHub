@@ -2,12 +2,10 @@
  * 可视化分流规则目录与预设定义（前后端共享）
  */
 
-import type {
-  AdvancedBaseConfig,
-  CustomVisualRule,
-  CustomVisualRulesConfig,
-  NormalizedCustomVisualRules,
-} from '../types.js';
+import type { AdvancedBaseConfig, CustomVisualRule, NormalizedCustomVisualRules } from '../types.js';
+import { DEFAULT_ADVANCED_BASE_CONFIG, DEFAULT_CUSTOM_VISUAL_RULES } from './default-settings.js';
+
+export { DEFAULT_ADVANCED_BASE_CONFIG, DEFAULT_CUSTOM_VISUAL_RULES };
 
 export interface VisualRuleCategory {
   id: string;
@@ -257,23 +255,6 @@ export function getSmartPresetRuleIds(preset?: string): string[] {
   if (normalized === 'full') return [...VISUAL_RULE_PRESETS.full];
   return [...VISUAL_RULE_PRESETS.balanced];
 }
-
-export const DEFAULT_CUSTOM_VISUAL_RULES: CustomVisualRulesConfig = Object.freeze({
-  customRules: [],
-  groupByCountry: true,
-  includeAutoSelect: true,
-});
-
-export const DEFAULT_ADVANCED_BASE_CONFIG: Readonly<AdvancedBaseConfig> = Object.freeze({
-  enableClashApi: false,
-  externalController: '0.0.0.0:9090',
-  externalUiDownloadUrl: '',
-  baseConfig: {
-    singbox: '',
-    clash: '',
-    surge: '',
-  },
-});
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));

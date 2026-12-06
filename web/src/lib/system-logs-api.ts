@@ -1,5 +1,5 @@
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
-import { APIError, request } from './http.js';
+import { downloadProtectedFile, request } from './http.js';
 
 export type SystemLogLevel = 'debug' | 'info' | 'warn' | 'error';
 
@@ -147,28 +147,12 @@ export async function updateSystemLogSettings(
 export async function downloadSystemLogFile(
   file?: string,
 ): Promise<{ blob: Blob; filename: string }> {
-  const qs = file && file.trim() ? `?file=${encodeURIComponent(file.trim())}` : '';
-  const response = await fetch(`${API_ENDPOINTS.SYSTEM_LOGS_DOWNLOAD}${qs}`, {
-    method: 'GET',
-    credentials: 'include',
-  });
-  if (!response.ok) {
-    let message = `HTTP ${response.status}`;
-    try {
-      const payload = (await response.json()) as { message?: string; error?: string };
-      if (payload?.message) message = payload.message;
-      else if (payload?.error) message = payload.error;
-    } catch {
-      // ignore non-json error bodies
-    }
-    throw new APIError(message, response.status);
-  }
-
-  const disposition = response.headers.get('content-disposition') || '';
-  const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i);
-  const filename = match?.[1]?.trim() || (file ? `mihub-${file}` : 'mihub-master.log');
-  const blob = await response.blob();
-  return { blob, filename };
+  const trimmed = file?.trim() || '';
+  const qs = trimmed ? `?file=${encodeURIComponent(trimmed)}` : '';
+  return downloadProtectedFile(
+    `${API_ENDPOINTS.SYSTEM_LOGS_DOWNLOAD}${qs}`,
+    trimmed ? `mihub-${trimmed}` : 'mihub-master.log',
+  );
 }
 
 export async function fetchErrorReports(): Promise<FrontendErrorReport[]> {
@@ -206,25 +190,5 @@ export async function clearAuditLogs(): Promise<{ success?: boolean }> {
 }
 
 export async function downloadDiagnosticsBundle(): Promise<{ blob: Blob; filename: string }> {
-  const response = await fetch(API_ENDPOINTS.SYSTEM_DIAGNOSTICS_BUNDLE, {
-    method: 'GET',
-    credentials: 'include',
-  });
-  if (!response.ok) {
-    let message = `HTTP ${response.status}`;
-    try {
-      const payload = (await response.json()) as { message?: string; error?: string };
-      if (payload?.message) message = payload.message;
-      else if (payload?.error) message = payload.error;
-    } catch {
-      // ignore non-json body
-    }
-    throw new APIError(message, response.status);
-  }
-
-  const disposition = response.headers.get('content-disposition') || '';
-  const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i);
-  const filename = match?.[1]?.trim() || 'mihub-diagnostics.zip';
-  const blob = await response.blob();
-  return { blob, filename };
+  return downloadProtectedFile(API_ENDPOINTS.SYSTEM_DIAGNOSTICS_BUNDLE, 'mihub-diagnostics.zip');
 }

@@ -1,18 +1,10 @@
-import { clsx, type ClassValue } from 'clsx';
-import { twMerge } from 'tailwind-merge';
 import { t } from '@/i18n/index.js';
 import { cleanNodeUrl } from '@/core/node/node-cleaner.js';
 import { parseNodeInfo } from '@/core/node/geo-utils.js';
 import { extractNodeName } from '@/core/node/node-name.js';
 
+export { cn } from './cn.js';
 export { cleanNodeUrl, extractNodeName };
-
-/**
- * Merge Tailwind CSS class names safely with clsx and tailwind-merge.
- */
-export function cn(...inputs: ClassValue[]): string {
-  return twMerge(clsx(inputs));
-}
 
 export interface HostAndPort {
   host: string;

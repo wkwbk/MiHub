@@ -8,7 +8,6 @@ import type { SockoptSettings } from '../types.js';
 
 const props = defineProps<{
   modelValue: SockoptSettings;
-  network: string;
 }>();
 
 const emit = defineEmits<{

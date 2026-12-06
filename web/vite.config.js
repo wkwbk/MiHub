@@ -73,16 +73,47 @@ export default defineConfig({
               priority: 25,
             },
 
-            // 6. 核心应用共享模块（排除依赖重型按需库的工具文件）
+            // 6. 懒加载协议解析器与 IR 转换模块（按需进入手动节点/订阅页再加载）
+            {
+              name: 'core-parsers',
+              test: /[\\/]src[\\/]core[\\/](protocols|ir)[\\/]/,
+              priority: 20,
+            },
+
+            // 7. 核心应用共享模块（排除懒加载路由/弹窗专用的重型工具与领域模块）
             {
               name: 'app-core',
               test(id) {
                 const normalized = id.replace(/\\/g, '/');
+                if (normalized.includes('/src/stores/')) {
+                  return true;
+                }
                 if (
-                  normalized.includes('/src/stores/') ||
-                  normalized.includes('/src/lib/') ||
-                  normalized.includes('/src/core/') ||
-                  normalized.includes('/src/components/ui/')
+                  normalized.includes('/src/lib/') &&
+                  !normalized.includes('/src/lib/agent-api') &&
+                  !normalized.includes('/src/lib/system-logs-api')
+                ) {
+                  return true;
+                }
+                if (
+                  normalized.includes('/src/core/') &&
+                  !normalized.includes('/src/core/protocols/') &&
+                  !normalized.includes('/src/core/ir/') &&
+                  !normalized.includes('/src/core/node/') &&
+                  !normalized.includes('/src/core/domain/default-public-') &&
+                  !normalized.includes('/src/core/domain/public-release') &&
+                  !normalized.includes('/src/core/domain/visual-rules-catalog')
+                ) {
+                  return true;
+                }
+                if (
+                  normalized.includes('/src/components/ui/') &&
+                  !normalized.includes('/src/components/ui/DatePicker') &&
+                  !normalized.includes('/src/components/ui/TagInput') &&
+                  !normalized.includes('/src/components/ui/TurnstileWidget') &&
+                  !normalized.includes('/src/components/ui/LineNumberTextarea') &&
+                  !normalized.includes('/src/components/ui/Toast') &&
+                  !normalized.includes('/src/components/ui/ScrollToTop')
                 ) {
                   return true;
                 }
@@ -91,6 +122,10 @@ export default defineConfig({
                   !normalized.includes('/src/utils/changelog-markdown') &&
                   !normalized.includes('/src/utils/custom-page-preview') &&
                   !normalized.includes('/src/utils/custom-page-source') &&
+                  !normalized.includes('/src/utils/custom-page-ai-prompt') &&
+                  !normalized.includes('/src/utils/portal-page-ai-prompt') &&
+                  !normalized.includes('/src/utils/dashboard-health') &&
+                  !normalized.includes('/src/utils/dashboard-deeplink') &&
                   !normalized.includes('/src/utils/node-detail') &&
                   !normalized.includes('/src/utils/qrcode')
                 ) {

@@ -568,6 +568,16 @@ func allowAccessLogWrite(mode, fingerprint string, isError bool) bool {
 	if prev, ok := accessLogLightSeen[fingerprint]; ok && now.Sub(prev) < cooldown {
 		return false
 	}
+	if len(accessLogLightSeen) > 256 {
+		for k, ts := range accessLogLightSeen {
+			if now.Sub(ts) >= 5*time.Minute {
+				delete(accessLogLightSeen, k)
+			}
+		}
+		if len(accessLogLightSeen) >= 4096 {
+			clear(accessLogLightSeen)
+		}
+	}
 	cutoff := now.Add(-1 * time.Minute)
 	kept := accessLogLightMinHits[:0]
 	for _, ts := range accessLogLightMinHits {

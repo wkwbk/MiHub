@@ -73,6 +73,7 @@ watch(
     form.tlsServerName = '';
     form.shareHost = '';
   },
+  { immediate: true },
 );
 
 function getUsableCerts(wk?: WorkerInfo | null): CertInfo[] {

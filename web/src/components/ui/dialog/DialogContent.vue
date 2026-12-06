@@ -5,7 +5,7 @@ import { X } from '@lucide/vue';
 import { reactiveOmit } from '@vueuse/core';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { DialogClose, DialogContent, DialogPortal, useForwardPropsEmits } from 'reka-ui';
-import { cn } from '@/lib/utils.js';
+import { cn } from '@/lib/cn.js';
 import DialogOverlay from './DialogOverlay.vue';
 
 defineOptions({

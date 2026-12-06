@@ -2,7 +2,7 @@
 import type { PrimitiveProps } from "reka-ui"
 import type { HTMLAttributes } from "vue"
 import type { ButtonVariants } from "."
-import { cn } from "@/lib/utils.js"
+import { cn } from "@/lib/cn.js"
 import { Primitive } from "reka-ui"
 import { buttonVariants } from "."
 

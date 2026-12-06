@@ -504,6 +504,7 @@ func (s *MasterServer) handleGlobalOutboundSubroutes(w http.ResponseWriter, r *h
 		}
 		gobTag := gob.Tag
 		delete(s.state.GlobalOutbounds, outboundID)
+		delete(s.outboundTests, "global:"+outboundID)
 		s.bumpWorkersLocked(affected, time.Now().UnixMilli())
 		if !s.persistOrAbortLocked(w, r) {
 			return

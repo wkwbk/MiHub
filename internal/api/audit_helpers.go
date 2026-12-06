@@ -11,24 +11,28 @@ import (
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
-func resolveAuditActor(r *http.Request) string {
+func (rt *Router) resolveAuditActor(r *http.Request) string {
 	if r == nil {
 		return "system"
 	}
-	res := authenticateRequestCached(nil, r)
-	if !res.Authenticated {
-		// Check context directly if cached by RequireAdmin or SessionRenewalMiddleware.
-		if cached, ok := r.Context().Value(authContextKey{}).(auth.AuthResult); ok && cached.Authenticated {
-			res = cached
-		}
-	}
-	if res.Authenticated {
-		if strings.TrimSpace(res.Method) != "" {
-			return res.Method
+	ctx := r.Context()
+	if cached, ok := ctx.Value(authContextKey{}).(auth.AuthResult); ok && cached.Authenticated {
+		if strings.TrimSpace(cached.Method) != "" {
+			return cached.Method
 		}
 		return "admin"
 	}
-	return "anonymous"
+	if rt != nil && rt.auth != nil {
+		res := rt.auth.AuthenticateRequest(ctx, r)
+		if res.Authenticated {
+			if strings.TrimSpace(res.Method) != "" {
+				return res.Method
+			}
+			return "admin"
+		}
+		return "anonymous"
+	}
+	return "admin"
 }
 
 func (rt *Router) recordAudit(r *http.Request, category, action, target, status string, detail map[string]any) {
@@ -36,35 +40,15 @@ func (rt *Router) recordAudit(r *http.Request, category, action, target, status 
 		return
 	}
 	var ctx context.Context
-	var ip, actor, reqID string
+	var ip, reqID string
 	if r != nil {
 		ctx = r.Context()
 		ip = auth.ClientIP(r)
 		reqID = logging.ReqIDFromContext(ctx)
-		if cached, ok := ctx.Value(authContextKey{}).(auth.AuthResult); ok && cached.Authenticated {
-			if strings.TrimSpace(cached.Method) != "" {
-				actor = cached.Method
-			} else {
-				actor = "admin"
-			}
-		} else if rt.auth != nil {
-			res := rt.auth.AuthenticateRequest(ctx, r)
-			if res.Authenticated {
-				if strings.TrimSpace(res.Method) != "" {
-					actor = res.Method
-				} else {
-					actor = "admin"
-				}
-			} else {
-				actor = "anonymous"
-			}
-		} else {
-			actor = "admin"
-		}
 	} else {
 		ctx = context.Background()
-		actor = "system"
 	}
+	actor := rt.resolveAuditActor(r)
 	rt.recordAuditInternal(ctx, actor, ip, reqID, category, action, target, status, detail)
 }
 

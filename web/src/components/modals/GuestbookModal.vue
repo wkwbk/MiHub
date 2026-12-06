@@ -125,6 +125,7 @@ watch(
       resetForm();
     }
   },
+  { immediate: true },
 );
 
 const closeModal = () => {

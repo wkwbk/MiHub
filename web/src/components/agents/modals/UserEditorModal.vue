@@ -165,6 +165,7 @@ watch(
   (open) => {
     if (open) initForm();
   },
+  { immediate: true },
 );
 
 async function generateCredential(field: 'uuid' | 'password') {

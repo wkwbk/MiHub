@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { isRef, nextTick, onActivated, onMounted, onUnmounted, ref, unref, watch } from 'vue';
+import { isRef, nextTick, onMounted, onUnmounted, ref, unref, watch } from 'vue';
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router';
 import { useSettingsLogic, type DisguiseConfig } from '@/composables/useSettingsLogic.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
@@ -75,7 +75,7 @@ function handleActiveTabUpdate(nextTab: string): void {
   }
 }
 
-// The dashboard's "去设置 Token" buttons land here with `?focus=`. Without
+// Dashboard deep links can land here with `?focus=<anchor>` to highlight a setting control.
 const highlightedFocusId = ref('');
 let highlightTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -119,20 +119,7 @@ function syncStateOnEnter() {
   }
 }
 
-let skipNextActivatedLoad = false;
-
 onMounted(() => {
-  skipNextActivatedLoad = true;
-  void loadSettings();
-  syncStateOnEnter();
-});
-
-onActivated(() => {
-  if (skipNextActivatedLoad) {
-    skipNextActivatedLoad = false;
-    syncStateOnEnter();
-    return;
-  }
   void loadSettings();
   syncStateOnEnter();
 });

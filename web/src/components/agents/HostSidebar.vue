@@ -166,9 +166,19 @@ const orderedDisplayedIds = computed(() =>
   displaySections.value.flatMap((section) => section.workers.map((wk) => wk.id)),
 );
 
+let lastEmittedIds: string[] | null = null;
+
 watch(
   orderedDisplayedIds,
   (ids) => {
+    if (
+      lastEmittedIds &&
+      ids.length === lastEmittedIds.length &&
+      ids.every((id, index) => id === lastEmittedIds![index])
+    ) {
+      return;
+    }
+    lastEmittedIds = ids;
     emit('update:ordered-ids', ids);
   },
   { immediate: true },
@@ -363,7 +373,7 @@ function toggleRegionGroup(region: string) {
       <span>{{ t('agents.sidebar.loading') }}</span>
     </div>
     <div v-else-if="workers.length === 0" class="py-10 px-4 text-center text-xs text-fg-muted">
-      {{ t('agents.sidebar.emptyPrefix') }}<code class="px-1 py-0.5 rounded bg-hover">worker-agent</code>{{ t('agents.sidebar.emptySuffix') }}
+      {{ t('agents.sidebar.emptyPrefix') }}<code class="px-1 py-0.5 rounded bg-hover">mihub-worker</code>{{ t('agents.sidebar.emptySuffix') }}
     </div>
     <div v-else-if="filteredWorkers.length === 0" class="py-10 px-4 text-center text-xs text-fg-muted">
       {{ t('agents.sidebar.noMatch') }}

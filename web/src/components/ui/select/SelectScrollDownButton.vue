@@ -3,7 +3,7 @@ import type { SelectScrollDownButtonProps } from "reka-ui"
 import type { HTMLAttributes } from "vue"
 import { ChevronDown } from "@lucide/vue"
 import { reactiveOmit } from "@vueuse/core"
-import { cn } from "@/lib/utils.js"
+import { cn } from "@/lib/cn.js"
 import { SelectScrollDownButton, useForwardProps } from "reka-ui"
 
 const props = defineProps<SelectScrollDownButtonProps & { class?: HTMLAttributes["class"] }>()

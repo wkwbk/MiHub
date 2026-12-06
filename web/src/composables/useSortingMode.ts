@@ -6,7 +6,7 @@ export interface DragEndEvent {
   [key: string]: unknown;
 }
 
-export function useSortingMode(_unused?: unknown): Ref<boolean> {
+export function useSortingMode(): Ref<boolean> {
   return ref(false);
 }
 

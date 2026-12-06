@@ -103,7 +103,7 @@ type MasterServer struct {
 	activeSnapshot        map[string]string                      // workerID -> active client signature for expiry detection
 	workerLogs            map[string][]string                    // workerID -> latest up to 500 log lines
 	workerLogsUpdatedAt   map[string]time.Time                   // workerID -> timestamp of last log upload
-	workerLogsWantedUntil map[string]time.Time                   // workerID -> deadline until which heartbeats request logs
+	workerLogsWantedUntil map[string]time.Time                   // workerID -> deadline until which on-demand WS log pushes remain active
 	workerLogsWaiters     map[string][]chan struct{}             // workerID -> active panel requests awaiting fresh logs
 	pendingCommands       map[string][]protocol.WorkerCommand    // workerID -> queued remote commands
 	workerOnlineUsers   map[string]map[string]int              // workerID -> user email -> active conn count
@@ -932,7 +932,7 @@ func (s *MasterServer) Close() error {
 			sessCancel()
 		}
 		for _, sess := range activeSessions {
-			sess.closeGoingAway("master shutting down")
+			sess.closeNow()
 		}
 		s.sessionWG.Wait()
 

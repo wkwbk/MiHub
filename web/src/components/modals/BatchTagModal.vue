@@ -62,6 +62,7 @@ watch(
       selectedTags.value = [];
     }
   },
+  { immediate: true },
 );
 
 const handleConfirm = () => {

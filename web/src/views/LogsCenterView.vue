@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { defineAsyncComponent, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Activity, AlertTriangle, ClipboardList, Download, Loader2, Server, ShieldCheck } from '@lucide/vue';
-import AccessLogsPanel from '@/components/log-center/AccessLogsPanel.vue';
-import AuditLogsPanel from '@/components/log-center/AuditLogsPanel.vue';
-import ErrorReportsPanel from '@/components/log-center/ErrorReportsPanel.vue';
 import SystemLogsPanel from '@/components/log-center/SystemLogsPanel.vue';
-import WorkerLogsPanel from '@/components/log-center/WorkerLogsPanel.vue';
+
+const WorkerLogsPanel = defineAsyncComponent(() => import('@/components/log-center/WorkerLogsPanel.vue'));
+const AccessLogsPanel = defineAsyncComponent(() => import('@/components/log-center/AccessLogsPanel.vue'));
+const AuditLogsPanel = defineAsyncComponent(() => import('@/components/log-center/AuditLogsPanel.vue'));
+const ErrorReportsPanel = defineAsyncComponent(() => import('@/components/log-center/ErrorReportsPanel.vue'));
 import { Button } from '@/components/ui/button/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { useScrollableTabs } from '@/composables/useScrollableTabs.js';

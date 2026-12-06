@@ -5,7 +5,7 @@ import { ChevronDown } from '@lucide/vue';
 import { reactiveOmit } from '@vueuse/core';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { SelectIcon, SelectTrigger, useForwardProps } from 'reka-ui';
-import { cn } from '@/lib/utils.js';
+import { cn } from '@/lib/cn.js';
 
 const selectTriggerVariants = cva(
   'group flex w-full items-center justify-between rounded-md border border-line bg-inset text-left text-fg whitespace-nowrap shadow-none transition-colors duration-200 hover:border-line-strong focus-visible:border-line-strong focus-visible:outline-none data-[state=open]:border-line-strong data-[placeholder]:text-fg-subtle disabled:cursor-not-allowed disabled:opacity-50 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2',

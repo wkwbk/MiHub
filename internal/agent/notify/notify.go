@@ -132,6 +132,13 @@ func (n *Notifier) Send(ctx context.Context, cfg *Config, eventKey, eventType, t
 			n.mu.Unlock()
 			return nil
 		}
+		if len(n.lastSent) > 64 {
+			for k, ts := range n.lastSent {
+				if now.Sub(ts) >= n.cooldown {
+					delete(n.lastSent, k)
+				}
+			}
+		}
 		n.lastSent[eventKey] = now
 		n.mu.Unlock()
 	}

@@ -284,6 +284,7 @@ const handleQRCode = (profileId: string) => {
     </Dialog>
 
     <TagManagementModal
+      v-if="showTagManagementModal"
       v-model:show="showTagManagementModal"
       :tags="profileTags"
       @delete="handleTagDelete"
@@ -292,6 +293,7 @@ const handleQRCode = (profileId: string) => {
     />
 
     <LogModal
+      v-if="showLogModal"
       :filter-profile-id="logProfileId"
       :filter-profile-name="logProfileName"
       :show="showLogModal"
@@ -340,6 +342,7 @@ const handleQRCode = (profileId: string) => {
     </Dialog>
 
     <NodePreviewModal
+      v-if="showNodePreviewModal"
       :profile-id="previewProfileId"
       :profile-name="previewProfileName"
       :show="showNodePreviewModal"
@@ -349,7 +352,7 @@ const handleQRCode = (profileId: string) => {
       @update:show="showNodePreviewModal = $event"
     />
 
-    <QRCodeModal v-model:show="showQRCodeModal" :subscription="true" :title="qrCodeTitle" :url="qrCodeUrl" />
+    <QRCodeModal v-if="showQRCodeModal" v-model:show="showQRCodeModal" :subscription="true" :title="qrCodeTitle" :url="qrCodeUrl" />
 
     <CopyLinkModal
       v-if="showCopyModal && showCopyModalProfile"

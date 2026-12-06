@@ -317,6 +317,6 @@ const { t } = useI18n();
       </label>
     </template>
 
-    <InboundSockoptSection v-model="form.sockopt" :network="form.network" />
+    <InboundSockoptSection v-model="form.sockopt" />
   </div>
 </template>

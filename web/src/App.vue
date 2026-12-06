@@ -14,14 +14,14 @@ import { useDataStore } from '@/stores/useDataStore.js';
 import { useVersionStore } from '@/stores/useVersionStore.js';
 import { storeToRefs } from 'pinia';
 import NavBar from '@/components/layout/NavBar.vue';
-import DesktopTitleBar from '@/components/layout/DesktopTitleBar.vue';
-import DesktopSidebar from '@/components/layout/DesktopSidebar.vue';
 import DesktopContextMenu from '@/components/ui/DesktopContextMenu.vue';
 import { useI18n } from '@/i18n/index.js';
 import { configureAuthGuard, translateRouteTitle } from '@/router/index.js';
 import { readBootstrappedPortalData } from '@/utils/portal-bootstrap.js';
 import { installDesktopAppGuards, isDesktopApp, scrollPrimaryContainerToTop } from '@/utils/desktop.js';
 
+const DesktopTitleBar = defineAsyncComponent(() => import('@/components/layout/DesktopTitleBar.vue'));
+const DesktopSidebar = defineAsyncComponent(() => import('@/components/layout/DesktopSidebar.vue'));
 const Login = defineAsyncComponent(() => import('@/views/LoginView.vue'));
 const NotFound = defineAsyncComponent(() => import('@/views/NotFound.vue'));
 const SubscriptionPortalView = defineAsyncComponent(() => import('@/views/SubscriptionPortalView.vue'));
@@ -99,7 +99,6 @@ const shouldHidePublicFooter = computed(() => {
 
 const showLegacyHeader = computed(() => {
   if (showModernNavBar.value) return false;
-  if (isLoggedIn.value) return true;
   if (isSessionLoading.value || !isPublicRoute.value) return false;
   return !shouldHidePublicHeader.value;
 });

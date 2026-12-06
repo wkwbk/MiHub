@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
-import QRCode from 'qrcode';
 import { Check, Copy, KeyRound, Loader2, ShieldCheck, ShieldOff } from '@lucide/vue';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { request } from '@/lib/http.js';
@@ -79,6 +78,7 @@ async function startSetup() {
     }
     setupSecret.value = res.secret;
     setupUri.value = res.otpauthUri;
+    const { default: QRCode } = await import('qrcode');
     qrDataUrl.value = await QRCode.toDataURL(res.otpauthUri, { width: 176, margin: 1 });
     setupOpen.value = true;
   } catch (err) {

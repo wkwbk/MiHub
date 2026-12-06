@@ -1,7 +1,6 @@
 import { NODE_PROTOCOL_REGEX } from '../protocols/constants.js';
 
 export const HTTP_URL_REGEX = /^https?:\/\/.+/i;
-export const HTTP_PROXY_AUTH_URL_REGEX = /^https?:\/\/[^/\s]+@[^/\s]+/i;
 
 const HTTP_PROXY_QUERY_KEYS = new Set([
   'sni',

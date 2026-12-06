@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import SubscriptionPortalView from '@/views/SubscriptionPortalView.vue';
@@ -164,8 +164,9 @@ describe('SubscriptionPortalView & Custom Portal Page Designer', () => {
       props: { portalData },
     });
     mountedWrappers.push(wrapper);
+    await flushPromises();
     await nextTick();
-    await nextTick();
+    await flushPromises();
 
     expect(wrapper.find('[data-testid="portal-header"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="portal-footer"]').exists()).toBe(false);

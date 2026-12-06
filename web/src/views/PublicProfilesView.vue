@@ -672,9 +672,10 @@ onUnmounted(() => {
       @update:show="showPreviewModal = $event"
     />
 
-    <GuestbookModal :config="guestbookConfig" :show="showGuestbookModal" @close="showGuestbookModal = false" />
+    <GuestbookModal v-if="showGuestbookModal" :config="guestbookConfig" :show="showGuestbookModal" @close="showGuestbookModal = false" />
 
     <QuickImportModal
+      v-if="showQuickImportModal"
       :clients="enabledClientsForImport"
       :profile="selectedProfileForImport"
       :profile-token="config.profileToken || 'sub'"

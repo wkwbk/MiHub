@@ -244,10 +244,6 @@ test.describe('MiHub Core E2E Workflows', () => {
       legacyReleaseRequests.push(route.request().url());
       await route.continue();
     });
-    await page.route('**/api/appstore/release*', async (route) => {
-      legacyReleaseRequests.push(route.request().url());
-      await route.continue();
-    });
 
     await page.goto('/explore');
     await expect(page.getByText('v1.11.4').first()).toBeVisible({ timeout: 10_000 });
