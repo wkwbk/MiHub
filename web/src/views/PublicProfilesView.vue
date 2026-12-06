@@ -33,13 +33,18 @@ import { parseCustomPageSource } from '@/utils/custom-page-source.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { renderQrCodeToCanvas, sanitizeQrFilename } from '@/utils/qrcode.js';
 import { useLazyModals } from '@/composables/useLazyModal.js';
+import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
 
 const isDev = import.meta.env.DEV;
 
-const NodePreviewModal = defineAsyncComponent(() => import('@/components/modals/NodePreview/NodePreviewModal.vue'));
+const loadNodePreviewModal = () => import('@/components/modals/NodePreview/NodePreviewModal.vue');
+const loadGuestbookModal = () => import('@/components/modals/GuestbookModal.vue');
+const loadQuickImportModal = () => import('@/components/modals/QuickImportModal.vue');
+
+const NodePreviewModal = defineAsyncComponent(loadNodePreviewModal);
 const AnnouncementCard = defineAsyncComponent(() => import('@/components/public/AnnouncementCard.vue'));
-const GuestbookModal = defineAsyncComponent(() => import('@/components/modals/GuestbookModal.vue'));
-const QuickImportModal = defineAsyncComponent(() => import('@/components/modals/QuickImportModal.vue'));
+const GuestbookModal = defineAsyncComponent(loadGuestbookModal);
+const QuickImportModal = defineAsyncComponent(loadQuickImportModal);
 const CustomPublicRenderer = defineAsyncComponent(() => import('@/components/public/CustomPublicRenderer.vue'));
 
 interface PublicPageConfig {
@@ -423,6 +428,8 @@ const downloadQRCode = (profile: PublicProfileItem) => {
   showToast(t('publicProfiles.qrDownloaded'), 'success');
 };
 
+let cancelModalPrefetch = () => {};
+
 onMounted(() => {
   if (typeof window !== 'undefined') {
     window.addEventListener('open-guestbook', handleGuestbookEvent);
@@ -430,6 +437,11 @@ onMounted(() => {
   fetchClients();
   fetchPublicCores();
   fetchPublicLinks();
+  cancelModalPrefetch = scheduleIdlePrefetch([
+    loadNodePreviewModal,
+    loadGuestbookModal,
+    loadQuickImportModal,
+  ]);
 });
 
 watch(
@@ -445,6 +457,7 @@ watch(
 );
 
 onUnmounted(() => {
+  cancelModalPrefetch();
   cancelPendingReleasesBatch();
   if (typeof window !== 'undefined') {
     window.removeEventListener('open-guestbook', handleGuestbookEvent);

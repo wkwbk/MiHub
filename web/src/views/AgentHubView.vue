@@ -63,6 +63,7 @@ import { BLURRED_IP_CLASS, HIDE_IP_STORAGE_KEY, getPublicHostText } from '@/comp
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { useScrollableTabs } from '@/composables/useScrollableTabs.js';
 import { useLazyModals } from '@/composables/useLazyModal.js';
+import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
 import { readRawPreference, writeRawPreference } from '@/utils/local-preference.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import type {
@@ -84,21 +85,37 @@ import type {
 const toastStore = useToastStore();
 const { t } = useI18n();
 
-const QRCodeModal = defineAsyncComponent(() => import('@/components/modals/QRCodeModal.vue'));
-const InboundEditorModal = defineAsyncComponent(() => import('@/components/agents/modals/InboundEditorModal.vue'));
-const InboundTemplateModal = defineAsyncComponent(() => import('@/components/agents/modals/InboundTemplateModal.vue'));
-const UserEditorModal = defineAsyncComponent(() => import('@/components/agents/modals/UserEditorModal.vue'));
-const HostOverrideModal = defineAsyncComponent(() => import('@/components/agents/modals/HostOverrideModal.vue'));
-const GlobalOutboundModal = defineAsyncComponent(() => import('@/components/agents/modals/GlobalOutboundModal.vue'));
-const RoutingProfileEditorModal = defineAsyncComponent(() => import('@/components/agents/modals/RoutingProfileEditorModal.vue'));
-const BalancerEditorModal = defineAsyncComponent(() => import('@/components/agents/modals/BalancerEditorModal.vue'));
-const CoreManagerModal = defineAsyncComponent(() => import('@/components/agents/modals/CoreManagerModal.vue'));
-const DiagnosticsModal = defineAsyncComponent(() => import('@/components/agents/modals/DiagnosticsModal.vue'));
-const OnboardHostModal = defineAsyncComponent(() => import('@/components/agents/modals/OnboardHostModal.vue'));
-const WorkerLogsModal = defineAsyncComponent(() => import('@/components/agents/modals/WorkerLogsModal.vue'));
-const MasterOpsModals = defineAsyncComponent(() => import('@/components/agents/modals/MasterOpsModals.vue'));
-const CloudflareDnsModal = defineAsyncComponent(() => import('@/components/agents/modals/CloudflareDnsModal.vue'));
-const NetDiagModal = defineAsyncComponent(() => import('@/components/agents/modals/NetDiagModal.vue'));
+const loadQRCodeModal = () => import('@/components/modals/QRCodeModal.vue');
+const loadInboundEditorModal = () => import('@/components/agents/modals/InboundEditorModal.vue');
+const loadInboundTemplateModal = () => import('@/components/agents/modals/InboundTemplateModal.vue');
+const loadUserEditorModal = () => import('@/components/agents/modals/UserEditorModal.vue');
+const loadHostOverrideModal = () => import('@/components/agents/modals/HostOverrideModal.vue');
+const loadGlobalOutboundModal = () => import('@/components/agents/modals/GlobalOutboundModal.vue');
+const loadRoutingProfileEditorModal = () => import('@/components/agents/modals/RoutingProfileEditorModal.vue');
+const loadBalancerEditorModal = () => import('@/components/agents/modals/BalancerEditorModal.vue');
+const loadCoreManagerModal = () => import('@/components/agents/modals/CoreManagerModal.vue');
+const loadDiagnosticsModal = () => import('@/components/agents/modals/DiagnosticsModal.vue');
+const loadOnboardHostModal = () => import('@/components/agents/modals/OnboardHostModal.vue');
+const loadWorkerLogsModal = () => import('@/components/agents/modals/WorkerLogsModal.vue');
+const loadMasterOpsModals = () => import('@/components/agents/modals/MasterOpsModals.vue');
+const loadCloudflareDnsModal = () => import('@/components/agents/modals/CloudflareDnsModal.vue');
+const loadNetDiagModal = () => import('@/components/agents/modals/NetDiagModal.vue');
+
+const QRCodeModal = defineAsyncComponent(loadQRCodeModal);
+const InboundEditorModal = defineAsyncComponent(loadInboundEditorModal);
+const InboundTemplateModal = defineAsyncComponent(loadInboundTemplateModal);
+const UserEditorModal = defineAsyncComponent(loadUserEditorModal);
+const HostOverrideModal = defineAsyncComponent(loadHostOverrideModal);
+const GlobalOutboundModal = defineAsyncComponent(loadGlobalOutboundModal);
+const RoutingProfileEditorModal = defineAsyncComponent(loadRoutingProfileEditorModal);
+const BalancerEditorModal = defineAsyncComponent(loadBalancerEditorModal);
+const CoreManagerModal = defineAsyncComponent(loadCoreManagerModal);
+const DiagnosticsModal = defineAsyncComponent(loadDiagnosticsModal);
+const OnboardHostModal = defineAsyncComponent(loadOnboardHostModal);
+const WorkerLogsModal = defineAsyncComponent(loadWorkerLogsModal);
+const MasterOpsModals = defineAsyncComponent(loadMasterOpsModals);
+const CloudflareDnsModal = defineAsyncComponent(loadCloudflareDnsModal);
+const NetDiagModal = defineAsyncComponent(loadNetDiagModal);
 const endpoint = ref('http://127.0.0.1:18080');
 const workerToken = ref('');
 const hasToken = ref(false);
@@ -924,6 +941,8 @@ async function confirmDeleteWorker() {
   }
 }
 
+let cancelModalPrefetch = () => {};
+
 onMounted(async () => {
   unmounted = false;
   document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -934,11 +953,31 @@ onMounted(async () => {
     initialLoaded.value = true;
     loadingData.value = false;
     updateTabsScrollHints();
+    if (!unmounted) {
+      cancelModalPrefetch = scheduleIdlePrefetch([
+        loadInboundEditorModal,
+        loadUserEditorModal,
+        loadOnboardHostModal,
+        loadWorkerLogsModal,
+        loadQRCodeModal,
+        loadInboundTemplateModal,
+        loadHostOverrideModal,
+        loadGlobalOutboundModal,
+        loadRoutingProfileEditorModal,
+        loadBalancerEditorModal,
+        loadCoreManagerModal,
+        loadDiagnosticsModal,
+        loadMasterOpsModals,
+        loadCloudflareDnsModal,
+        loadNetDiagModal,
+      ]);
+    }
   }
 });
 
 onUnmounted(() => {
   unmounted = true;
+  cancelModalPrefetch();
   abortInFlightResourceRefresh();
   closeEventStream();
   for (const timer of pendingRefreshTimers) {
