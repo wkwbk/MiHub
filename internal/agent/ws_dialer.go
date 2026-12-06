@@ -155,12 +155,19 @@ func (s *MasterServer) triggerDialReconnect(workerID string) bool {
 }
 
 func (s *MasterServer) setDialWorkerError(workerID, errMsg string) {
+	changed := false
 	s.mu.Lock()
 	if wk := s.state.Workers[workerID]; wk != nil {
-		wk.DialLastError = errMsg
-		s.dirtyWorkers[workerID] = true
+		if wk.DialLastError != errMsg {
+			wk.DialLastError = errMsg
+			s.dirtyWorkers[workerID] = true
+			changed = true
+		}
 	}
 	s.mu.Unlock()
+	if changed {
+		s.publishPanelEvent(panelTopicWorkers)
+	}
 }
 
 func (s *MasterServer) runDialWorkerLoop(ctx context.Context, workerID string, wakeCh <-chan struct{}) {

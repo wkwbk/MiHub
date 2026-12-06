@@ -232,6 +232,7 @@ func requestLogMiddlewareWithManager(logMgr *logging.Manager, logger *log.Logger
 		}
 		dur := time.Since(start)
 		isLongLived := r.URL.Path == "/api/system/logs/stream" ||
+			r.URL.Path == "/api/agent/events" ||
 			r.URL.Path == "/api/v1/worker/ws" ||
 			strings.EqualFold(strings.TrimSpace(r.Header.Get("Upgrade")), "websocket")
 

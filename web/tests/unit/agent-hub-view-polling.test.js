@@ -17,6 +17,47 @@ vi.mock('@/stores/useToastStore.js', () => ({
   useToastStore: () => ({ showToast: showToastMock }),
 }));
 
+class FakeEventSource {
+  static instances = [];
+
+  constructor(url, init) {
+    this.url = url;
+    this.init = init;
+    this.closed = false;
+    this.listeners = new Map();
+    this.onerror = null;
+    FakeEventSource.instances.push(this);
+  }
+
+  addEventListener(type, fn) {
+    if (!this.listeners.has(type)) {
+      this.listeners.set(type, new Set());
+    }
+    this.listeners.get(type).add(fn);
+  }
+
+  removeEventListener(type, fn) {
+    this.listeners.get(type)?.delete(fn);
+  }
+
+  emit(type, payload) {
+    const evt = { data: typeof payload === 'string' ? payload : JSON.stringify(payload) };
+    for (const fn of this.listeners.get(type) ?? []) {
+      fn(evt);
+    }
+  }
+
+  triggerError() {
+    if (typeof this.onerror === 'function') {
+      this.onerror(new Event('error'));
+    }
+  }
+
+  close() {
+    this.closed = true;
+  }
+}
+
 const PassThroughStub = {
   template: '<div><slot /></div>',
 };
@@ -74,7 +115,7 @@ function defaultRequestRouter(url) {
     return Promise.resolve({ success: true, observatory: { enabled: false } });
   }
   if (url === '/api/agent/health') {
-    return Promise.resolve({ success: true, version: '1.0.0', workersOnline: 1, workersTotal: 1 });
+    return Promise.resolve({ success: true, version: '1.3.0-rc.1', workersOnline: 1, workersTotal: 1 });
   }
   if (url.endsWith('/outbounds')) {
     return Promise.resolve({ success: true, outbounds: [] });
@@ -131,138 +172,189 @@ function mountAgentHub() {
   });
 }
 
-describe('AgentHubView 按激活 Tab 轮询与中止逻辑', () => {
+describe('AgentHubView SSE 实时推送与按需刷新逻辑', () => {
+  const originalEventSource = globalThis.EventSource;
+
   beforeEach(() => {
     vi.useFakeTimers();
     setActivePinia(createPinia());
     localStorage.clear();
+    FakeEventSource.instances = [];
+    globalThis.EventSource = FakeEventSource;
     requestMock.mockReset();
     requestMock.mockImplementation(defaultRequestRouter);
     showToastMock.mockReset();
   });
 
   afterEach(() => {
+    globalThis.EventSource = originalEventSource;
     vi.useRealTimers();
     vi.clearAllMocks();
   });
 
-  it('在 hosts / users / routing Tab 下仅轮询各自所需接口', async () => {
+  it('挂载后建立 SSE 连接并实时更新主机状态，不再执行 5s 定时轮询', async () => {
     const wrapper = mountAgentHub();
     await flushPromises();
 
-    // hosts Tab 下触发一次 5s 轮询：仅请求 workers 与 inbounds
+    expect(FakeEventSource.instances).toHaveLength(1);
+    const es = FakeEventSource.instances[0];
+    expect(es.url).toBe('/api/agent/events');
+    expect(es.init).toEqual({ withCredentials: true });
+
     requestMock.mockClear();
-    await vi.advanceTimersByTimeAsync(5000);
+
+    // 收到 ready 事件后显示「实时推送」，且不再触发任何 5s HTTP 轮询
+    es.emit('ready', {
+      seq: 1,
+      workersOnline: 1,
+      workersTotal: 1,
+      workers: [{ id: 'w-1', name: 'Node-1', publicHost: '1.1.1.1', online: true, wsConnected: true }],
+    });
+    await nextTick();
+    expect(wrapper.find('[data-testid="agent-hub-live-toggle"]').text()).toContain('实时推送');
+
+    // 等待 15s 确认完全没有 5s 轮询请求
+    await vi.advanceTimersByTimeAsync(15000);
     await flushPromises();
+    expect(requestMock).not.toHaveBeenCalled();
 
-    let polledUrls = requestMock.mock.calls.map(([url]) => url);
-    expect(polledUrls).toEqual(['/api/agent/workers', '/api/agent/inbounds']);
-
-    // 切换到 users Tab：立即触发按 Tab 静默刷新（workers + inbounds + users）
-    requestMock.mockClear();
-    const tabs = wrapper.findComponent(TabsStub);
-    await tabs.vm.$emit('update:modelValue', 'users');
+    // 收到仅主机遥测更新（resourcesChanged=false）：直接更新 workers，零 HTTP 请求
+    es.emit('update', {
+      seq: 2,
+      workersOnline: 2,
+      workersTotal: 2,
+      resourcesChanged: false,
+      workers: [
+        { id: 'w-1', name: 'Node-1', publicHost: '1.1.1.1', online: true, wsConnected: true },
+        { id: 'w-2', name: 'Node-2', publicHost: '2.2.2.2', online: true, wsConnected: true },
+      ],
+    });
     await flushPromises();
+    expect(requestMock).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain('2/2 在线');
 
-    polledUrls = requestMock.mock.calls.map(([url]) => url);
-    expect(polledUrls).toEqual(['/api/agent/workers', '/api/agent/inbounds', '/api/agent/users']);
-    expect(polledUrls).not.toContain('/api/agent/routing-profiles');
-
-    // 切换到 routing Tab：仅请求 workers + routing-profiles + balancers
-    requestMock.mockClear();
-    await tabs.vm.$emit('update:modelValue', 'routing');
+    // 收到 resourcesChanged=true：仅刷新当前 hosts Tab 所需非 worker 资源（inbounds），不重复请求 workers
+    es.emit('update', {
+      seq: 3,
+      workersOnline: 2,
+      workersTotal: 2,
+      resourcesChanged: true,
+      workers: [
+        { id: 'w-1', name: 'Node-1', publicHost: '1.1.1.1', online: true, wsConnected: true },
+        { id: 'w-2', name: 'Node-2', publicHost: '2.2.2.2', online: true, wsConnected: true },
+      ],
+    });
     await flushPromises();
-
-    polledUrls = requestMock.mock.calls.map(([url]) => url);
-    expect(polledUrls).toEqual(['/api/agent/workers', '/api/agent/routing-profiles', '/api/agent/balancers']);
-    expect(polledUrls).not.toContain('/api/agent/inbounds');
-    expect(polledUrls).not.toContain('/api/agent/users');
+    expect(requestMock.mock.calls.map(([url]) => url)).toEqual(['/api/agent/inbounds']);
 
     wrapper.unmount();
+    expect(es.closed).toBe(true);
   });
 
-  it('切换 Tab 时中止在途轮询请求并丢弃过期响应，组件卸载时同样中止', async () => {
+  it('切换 Tab 时仅按需刷新当前 Tab 资源并中止过期请求，卸载时清理 SSE 与在途请求', async () => {
     const wrapper = mountAgentHub();
     await flushPromises();
 
-    const firstWorkersDeferred = createDeferred();
+    const es = FakeEventSource.instances[0];
+    es.emit('ready', {
+      seq: 1,
+      workersOnline: 1,
+      workersTotal: 1,
+      workers: [{ id: 'w-1', name: 'Node-1', publicHost: '1.1.1.1', online: true }],
+    });
+    await nextTick();
+
+    const firstUsersDeferred = createDeferred();
     let capturedSignals = [];
     requestMock.mockImplementation((url, options) => {
       if (options?.signal) {
         capturedSignals.push({ url, signal: options.signal });
       }
-      if (url === '/api/agent/workers' && capturedSignals.length === 1) {
-        return firstWorkersDeferred.promise;
+      if (url === '/api/agent/users' && capturedSignals.some((c) => c.url === '/api/agent/users')) {
+        return firstUsersDeferred.promise;
       }
       return defaultRequestRouter(url);
     });
 
-    // 在 hosts Tab 触发在途轮询
-    await vi.advanceTimersByTimeAsync(5000);
-    await nextTick();
-    expect(capturedSignals.length).toBeGreaterThan(0);
-    const staleSignal = capturedSignals[0].signal;
-    expect(staleSignal.aborted).toBe(false);
-
-    // 在首个请求尚未完成时切换 Tab 到 users -> 应立即 abort 上一轮信号
+    // 切换到 users Tab -> 仅请求 inbounds + users（不重复请求 workers）
+    requestMock.mockClear();
     const tabs = wrapper.findComponent(TabsStub);
     await tabs.vm.$emit('update:modelValue', 'users');
     await nextTick();
-    expect(staleSignal.aborted).toBe(true);
+    expect(requestMock.mock.calls.map(([url]) => url)).toEqual(['/api/agent/inbounds', '/api/agent/users']);
+    const staleSignal = capturedSignals[0].signal;
+    expect(staleSignal.aborted).toBe(false);
 
-    // 即使旧响应迟到返回过期数据，也不应覆盖当前列表
-    firstWorkersDeferred.resolve({
-      success: true,
-      workers: [{ id: 'stale-w', name: 'Stale-Worker', publicHost: '9.9.9.9', online: false }],
-    });
+    // 尚未返回时切换到 routing Tab -> 立即 abort 上一轮信号，并仅请求 routing-profiles + balancers
+    requestMock.mockClear();
+    await tabs.vm.$emit('update:modelValue', 'routing');
+    await nextTick();
+    expect(staleSignal.aborted).toBe(true);
+    expect(requestMock.mock.calls.map(([url]) => url)).toEqual([
+      '/api/agent/routing-profiles',
+      '/api/agent/balancers',
+    ]);
+
+    firstUsersDeferred.resolve({ success: true, users: [{ id: 'stale-u', email: 'stale@example.com' }] });
     await flushPromises();
 
-    const hostSidebar = wrapper.findComponent({ name: 'HostSidebar' });
-    if (hostSidebar.exists()) {
-      expect(hostSidebar.props('workers').some((w) => w.id === 'stale-w')).toBe(false);
-    }
-
-    // 再次发起在途轮询并在完成前卸载组件，应中止该请求并停止定时器
+    // 卸载时应关闭 SSE 并中止任何在途资源请求
     const unmountDeferred = createDeferred();
     capturedSignals = [];
     requestMock.mockImplementation((url, options) => {
       if (options?.signal) {
         capturedSignals.push({ url, signal: options.signal });
       }
-      if (url === '/api/agent/workers') {
+      if (url === '/api/agent/routing-profiles') {
         return unmountDeferred.promise;
       }
       return defaultRequestRouter(url);
     });
-
-    await vi.advanceTimersByTimeAsync(5000);
+    es.emit('update', { seq: 2, workersOnline: 1, workersTotal: 1, resourcesChanged: true, workers: [] });
     await nextTick();
-    expect(capturedSignals.length).toBeGreaterThan(0);
     const activeBeforeUnmount = capturedSignals[0].signal;
     expect(activeBeforeUnmount.aborted).toBe(false);
 
     wrapper.unmount();
     expect(activeBeforeUnmount.aborted).toBe(true);
-
-    requestMock.mockClear();
-    await vi.advanceTimersByTimeAsync(10000);
-    expect(requestMock).not.toHaveBeenCalled();
+    expect(es.closed).toBe(true);
   });
 
-  it('点击暂停轮询按钮后不再按间隔请求后台接口', async () => {
+  it('支持手动暂停/恢复 SSE 推送，以及断线后自动退避重连', async () => {
     const wrapper = mountAgentHub();
     await flushPromises();
 
-    const pauseBtn = wrapper.findAll('button').find((b) => b.text().includes('5s 刷新'));
-    expect(pauseBtn).toBeTruthy();
-    await pauseBtn.trigger('click');
+    const es1 = FakeEventSource.instances[0];
+    es1.emit('ready', { seq: 1, workersOnline: 1, workersTotal: 1, workers: [] });
     await nextTick();
-    expect(wrapper.text()).toContain('已暂停');
 
-    requestMock.mockClear();
+    // 1. 断线 -> 显示「重连中...」，2 秒后自动重建 EventSource
+    es1.triggerError();
+    await nextTick();
+    expect(es1.closed).toBe(true);
+    expect(wrapper.find('[data-testid="agent-hub-live-toggle"]').text()).toContain('重连中...');
+
+    await vi.advanceTimersByTimeAsync(2000);
+    await nextTick();
+    expect(FakeEventSource.instances).toHaveLength(2);
+    const es2 = FakeEventSource.instances[1];
+    es2.emit('ready', { seq: 2, workersOnline: 1, workersTotal: 1, workers: [] });
+    await nextTick();
+    expect(wrapper.find('[data-testid="agent-hub-live-toggle"]').text()).toContain('实时推送');
+
+    // 2. 点击暂停 -> 关闭 SSE 且不再自动重连
+    await wrapper.find('[data-testid="agent-hub-live-toggle"]').trigger('click');
+    await nextTick();
+    expect(es2.closed).toBe(true);
+    expect(wrapper.find('[data-testid="agent-hub-live-toggle"]').text()).toContain('已暂停');
+
     await vi.advanceTimersByTimeAsync(15000);
-    await flushPromises();
-    expect(requestMock).not.toHaveBeenCalled();
+    expect(FakeEventSource.instances).toHaveLength(2);
+
+    // 3. 再次点击恢复 -> 重新建立 SSE 连接
+    await wrapper.find('[data-testid="agent-hub-live-toggle"]').trigger('click');
+    await nextTick();
+    expect(FakeEventSource.instances).toHaveLength(3);
 
     wrapper.unmount();
   });

@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/certmgr"
@@ -109,6 +110,9 @@ type MasterServer struct {
 	workerWasOnline     map[string]bool
 	ipLimitStrikes      map[string]int
 	outboundTests       map[string]protocol.OutboundTestResult // "global:<id>" or "worker:<wid>:<tag>"
+	panelEventsMu       sync.Mutex
+	panelEventSeq       atomic.Uint64
+	panelSubs           map[*panelEventSub]struct{}
 }
 
 // NodeSyncResult records the number of synced and removed panel nodes produced during a request.

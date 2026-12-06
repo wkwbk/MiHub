@@ -243,6 +243,7 @@ func (s *MasterServer) serveWorkerWSConn(
 		wk.LastSeen = time.Now()
 	}
 	s.mu.Unlock()
+	s.publishPanelEvent(panelTopicWorkers)
 
 	if oldSess != nil && oldSess != sess {
 		oldSess.closeNow()
@@ -262,6 +263,7 @@ func (s *MasterServer) serveWorkerWSConn(
 			}
 		}
 		s.mu.Unlock()
+		s.publishPanelEvent(panelTopicWorkers)
 		log.Printf("[master] worker WS disconnected: id=%s dial=%v", workerID, isDial)
 	}()
 
@@ -452,6 +454,7 @@ func (s *MasterServer) handleWorkerWSEnvelope(workerID string, sess *workerSessi
 			s.dirtyWorkers[workerID] = true
 		}
 		s.mu.Unlock()
+		s.publishPanelEvent(panelTopicWorkers)
 		return nil
 
 	case protocol.WSMsgCommandResult:
@@ -468,6 +471,7 @@ func (s *MasterServer) handleWorkerWSEnvelope(workerID string, sess *workerSessi
 			log.Printf("[master] worker %s command %s (%s): ok=%v msg=%s", workerID, res.Action, res.ID, res.OK, res.Message)
 		}
 		s.mu.Unlock()
+		s.publishPanelEvent(panelTopicWorkers)
 		return nil
 
 	case protocol.WSMsgLogs:
@@ -493,6 +497,7 @@ func (s *MasterServer) handleWorkerWSEnvelope(workerID string, sess *workerSessi
 			s.dirtyWorkers[workerID] = true
 		}
 		s.mu.Unlock()
+		s.publishPanelEvent(panelTopicWorkers)
 		return nil
 
 	default:

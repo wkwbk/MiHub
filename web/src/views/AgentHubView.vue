@@ -58,6 +58,7 @@ import MasterOpsModals from '@/components/agents/modals/MasterOpsModals.vue';
 import CloudflareDnsModal from '@/components/agents/modals/CloudflareDnsModal.vue';
 import NetDiagModal from '@/components/agents/modals/NetDiagModal.vue';
 import { HIDE_IP_STORAGE_KEY, formatPublicHost } from '@/components/agents/constants.js';
+import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { readRawPreference, writeRawPreference } from '@/utils/local-preference.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import type {
@@ -165,16 +166,28 @@ function toggleHidePublicIp() {
   writeRawPreference(HIDE_IP_STORAGE_KEY, hidePublicIp.value ? '1' : '0');
 }
 
-const autoRefreshEnabled = ref(true);
-const isPageVisible = ref(typeof document === 'undefined' ? true : document.visibilityState === 'visible');
-let pollTimer: ReturnType<typeof setInterval> | null = null;
-let silentRefreshInFlight = false;
-let pollAbortController: AbortController | null = null;
+interface AgentPanelStreamEvent {
+  seq?: number;
+  workers?: WorkerInfo[];
+  workersOnline?: number;
+  workersTotal?: number;
+  resourcesChanged?: boolean;
+}
 
-function abortInFlightPoll() {
-  if (pollAbortController) {
-    pollAbortController.abort();
-    pollAbortController = null;
+const liveEnabled = ref(true);
+const sseStatus = ref<'connected' | 'reconnecting' | 'paused'>('paused');
+const isPageVisible = ref(typeof document === 'undefined' ? true : document.visibilityState === 'visible');
+let eventSource: EventSource | null = null;
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+let reconnectDelayMs = 2000;
+let hasEverConnected = false;
+let unmounted = false;
+let resourceRefreshAbortController: AbortController | null = null;
+
+function abortInFlightResourceRefresh() {
+  if (resourceRefreshAbortController) {
+    resourceRefreshAbortController.abort();
+    resourceRefreshAbortController = null;
   }
 }
 
@@ -199,8 +212,8 @@ const anyModalOpen = computed(
     netdiagModalOpen.value,
 );
 
-const shouldPoll = computed(
-  () => autoRefreshEnabled.value && Boolean(endpoint.value) && isPageVisible.value && !anyModalOpen.value,
+const shouldStream = computed(
+  () => initialLoaded.value && liveEnabled.value && Boolean(endpoint.value) && isPageVisible.value,
 );
 
 const onlineWorkers = computed(() => workers.value.filter((w) => w.online));
@@ -318,19 +331,43 @@ async function refreshAll() {
   }
 }
 
-async function silentRefresh() {
-  if (!endpoint.value || silentRefreshInFlight || loadingData.value || anyModalOpen.value || !isPageVisible.value) {
+function applyStreamWorkers(payload: AgentPanelStreamEvent) {
+  if (!Array.isArray(payload.workers)) {
     return;
   }
-  abortInFlightPoll();
+  workers.value = payload.workers;
+  if (health.value?.success) {
+    health.value.workersOnline =
+      typeof payload.workersOnline === 'number'
+        ? payload.workersOnline
+        : workers.value.filter((w) => w.online).length;
+    health.value.workersTotal =
+      typeof payload.workersTotal === 'number' ? payload.workersTotal : workers.value.length;
+  }
+  if (!selectedWorkerId.value && workers.value.length > 0) {
+    selectedWorkerId.value = workers.value[0].id;
+  } else if (selectedWorkerId.value && !workers.value.some((w) => w.id === selectedWorkerId.value)) {
+    selectedWorkerId.value = workers.value[0]?.id || '';
+  }
+}
+
+async function silentRefreshResources(force = false) {
+  if (
+    !endpoint.value ||
+    (!force && resourceRefreshAbortController !== null) ||
+    loadingData.value ||
+    anyModalOpen.value ||
+    !isPageVisible.value
+  ) {
+    return;
+  }
+  abortInFlightResourceRefresh();
   const controller = new AbortController();
   const { signal } = controller;
-  pollAbortController = controller;
-  silentRefreshInFlight = true;
+  resourceRefreshAbortController = controller;
   const tab = activeMainTab.value;
   try {
     const emptyResult = <T extends Record<string, unknown>>(fallback: T): Promise<T> => Promise.resolve(fallback);
-    const workersReq = fetchAgentWorkers<{ success: boolean; workers?: WorkerInfo[] }>(signal);
     const needInbounds = tab === 'hosts' || tab === 'inbounds' || tab === 'users' || tab === 'endpoints';
     const inboundsReq = needInbounds
       ? fetchAgentInbounds<{ success: boolean; inbounds?: InboundSpec[] }>(signal)
@@ -380,8 +417,7 @@ async function silentRefresh() {
             balancers: undefined,
           });
 
-    const [wRes, iRes, uRes, hostRes, gobRes, rpRes, balRes] = await Promise.all([
-      workersReq,
+    const [iRes, uRes, hostRes, gobRes, rpRes, balRes] = await Promise.all([
       inboundsReq,
       usersReq,
       hostsReq,
@@ -389,20 +425,8 @@ async function silentRefresh() {
       routingReq,
       balancersReq,
     ]);
-    if (signal.aborted || pollAbortController !== controller) {
+    if (signal.aborted || resourceRefreshAbortController !== controller) {
       return;
-    }
-    if (Array.isArray(wRes.workers)) {
-      workers.value = wRes.workers;
-      if (health.value?.success) {
-        health.value.workersOnline = workers.value.filter((w) => w.online).length;
-        health.value.workersTotal = workers.value.length;
-      }
-      if (!selectedWorkerId.value && workers.value.length > 0) {
-        selectedWorkerId.value = workers.value[0].id;
-      } else if (selectedWorkerId.value && !workers.value.some((w) => w.id === selectedWorkerId.value)) {
-        selectedWorkerId.value = workers.value[0]?.id || '';
-      }
     }
     if (Array.isArray(iRes.inbounds)) {
       inbounds.value = iRes.inbounds;
@@ -423,44 +447,105 @@ async function silentRefresh() {
       balancers.value = balRes.balancers;
     }
   } catch {
-    // Silent background poll avoids overwriting active flash banners
+    // Silent background refresh avoids overwriting active flash banners
   } finally {
-    if (pollAbortController === controller) {
-      pollAbortController = null;
+    if (resourceRefreshAbortController === controller) {
+      resourceRefreshAbortController = null;
     }
-    silentRefreshInFlight = false;
   }
 }
 
-function stopPolling() {
-  abortInFlightPoll();
-  if (pollTimer !== null) {
-    clearInterval(pollTimer);
-    pollTimer = null;
+function closeEventStream() {
+  if (reconnectTimer !== null) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
   }
+  if (eventSource) {
+    eventSource.close();
+    eventSource = null;
+  }
+  if (!shouldStream.value || unmounted) {
+    sseStatus.value = 'paused';
+  }
+}
+
+function connectEventStream() {
+  closeEventStream();
+  if (!shouldStream.value || unmounted || typeof EventSource === 'undefined') {
+    sseStatus.value = 'paused';
+    return;
+  }
+
+  sseStatus.value = 'reconnecting';
+  const es = new EventSource(API_ENDPOINTS.AGENT_EVENTS, { withCredentials: true });
+  eventSource = es;
+
+  es.addEventListener('ready', (evt: MessageEvent<string>) => {
+    if (eventSource !== es || unmounted) return;
+    const wasReconnecting = hasEverConnected;
+    hasEverConnected = true;
+    reconnectDelayMs = 2000;
+    sseStatus.value = 'connected';
+    try {
+      const parsed = JSON.parse(evt.data) as AgentPanelStreamEvent;
+      applyStreamWorkers(parsed);
+    } catch {
+      // ignore malformed frame
+    }
+    if (wasReconnecting && !anyModalOpen.value && isPageVisible.value) {
+      void silentRefreshResources();
+    }
+  });
+
+  es.addEventListener('update', (evt: MessageEvent<string>) => {
+    if (eventSource !== es || unmounted) return;
+    sseStatus.value = 'connected';
+    try {
+      const parsed = JSON.parse(evt.data) as AgentPanelStreamEvent;
+      applyStreamWorkers(parsed);
+      if (parsed.resourcesChanged && !anyModalOpen.value && isPageVisible.value) {
+        void silentRefreshResources();
+      }
+    } catch {
+      // ignore malformed frame
+    }
+  });
+
+  es.onerror = () => {
+    es.close();
+    if (eventSource === es) {
+      eventSource = null;
+    }
+    if (!shouldStream.value || unmounted) {
+      sseStatus.value = 'paused';
+      return;
+    }
+    sseStatus.value = 'reconnecting';
+    const delay = reconnectDelayMs;
+    reconnectDelayMs = Math.min(reconnectDelayMs * 2, 15000);
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      if (shouldStream.value && !unmounted) {
+        connectEventStream();
+      }
+    }, delay);
+  };
 }
 
 watch(activeMainTab, () => {
-  abortInFlightPoll();
-  if (shouldPoll.value) {
-    void silentRefresh();
+  abortInFlightResourceRefresh();
+  if (initialLoaded.value && endpoint.value && isPageVisible.value && !anyModalOpen.value) {
+    void silentRefreshResources(true);
   }
 });
 
-function startPolling() {
-  stopPolling();
-  pollTimer = setInterval(() => {
-    void silentRefresh();
-  }, 5000);
-}
-
 watch(
-  shouldPoll,
+  shouldStream,
   (active) => {
     if (active) {
-      startPolling();
+      connectEventStream();
     } else {
-      stopPolling();
+      closeEventStream();
     }
   },
   { immediate: true },
@@ -470,8 +555,8 @@ function handleVisibilityChange() {
   const visible = document.visibilityState === 'visible';
   const wasHidden = !isPageVisible.value;
   isPageVisible.value = visible;
-  if (visible && wasHidden && autoRefreshEnabled.value && endpoint.value && !anyModalOpen.value) {
-    void silentRefresh();
+  if (visible && wasHidden && liveEnabled.value && endpoint.value && !anyModalOpen.value) {
+    void silentRefreshResources();
   }
 }
 
@@ -742,6 +827,7 @@ async function confirmDeleteWorker() {
 }
 
 onMounted(async () => {
+  unmounted = false;
   document.addEventListener('visibilitychange', handleVisibilityChange);
   try {
     await loadConfig();
@@ -753,7 +839,9 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
-  stopPolling();
+  unmounted = true;
+  abortInFlightResourceRefresh();
+  closeEventStream();
   if (typeof document !== 'undefined') {
     document.removeEventListener('visibilitychange', handleVisibilityChange);
   }
@@ -803,30 +891,49 @@ onUnmounted(() => {
       </div>
 
       <div class="flex flex-wrap items-center gap-2 shrink-0">
-        <!-- Combined Live Polling + Refresh Pill -->
+        <!-- Combined Live SSE Push + Refresh Pill -->
         <div class="inline-flex h-8 items-center rounded-md border border-line bg-inset p-0.5 gap-0.5">
           <Tooltip>
             <TooltipTrigger as-child>
               <button
                 type="button"
+                data-testid="agent-hub-live-toggle"
                 class="inline-flex h-full items-center gap-1.5 rounded-sm px-2.5 text-xs font-medium transition-colors hover:bg-hover"
-                :class="shouldPoll ? 'text-fg' : 'text-fg-muted'"
-                @click="autoRefreshEnabled = !autoRefreshEnabled"
+                :class="sseStatus === 'connected' ? 'text-fg' : 'text-fg-muted'"
+                @click="liveEnabled = !liveEnabled"
               >
                 <span
                   class="h-1.5 w-1.5 rounded-full shrink-0"
-                  :class="shouldPoll ? 'bg-emerald-500 animate-pulse' : 'bg-fg-subtle'"
+                  :class="
+                    sseStatus === 'connected'
+                      ? 'bg-emerald-500 animate-pulse'
+                      : sseStatus === 'reconnecting'
+                        ? 'bg-amber-500 animate-pulse'
+                        : 'bg-fg-subtle'
+                  "
                 />
-                <span>{{ autoRefreshEnabled ? t('agents.hub.autoRefresh5s') : t('agents.hub.pollingPaused') }}</span>
+                <span>
+                  {{
+                    !liveEnabled
+                      ? t('agents.hub.livePaused')
+                      : sseStatus === 'connected'
+                        ? t('agents.hub.liveConnected')
+                        : sseStatus === 'reconnecting'
+                          ? t('agents.hub.liveReconnecting')
+                          : t('agents.hub.livePaused')
+                  }}
+                </span>
               </button>
             </TooltipTrigger>
             <TooltipContent>
               {{
-                autoRefreshEnabled
-                  ? shouldPoll
-                    ? t('agents.hub.pollingActiveTip')
-                    : t('agents.hub.pollingBgPausedTip')
-                  : t('agents.hub.pollingManualPausedTip')
+                !liveEnabled
+                  ? t('agents.hub.livePausedTip')
+                  : !isPageVisible
+                    ? t('agents.hub.liveBgPausedTip')
+                    : sseStatus === 'reconnecting'
+                      ? t('agents.hub.liveReconnectingTip')
+                      : t('agents.hub.liveConnectedTip')
               }}
             </TooltipContent>
           </Tooltip>

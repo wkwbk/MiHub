@@ -127,22 +127,7 @@ func sanitizeWorkerResponse(wk *protocol.WorkerInfo, configVer int64, inboundsCo
 func (s *MasterServer) handleWorkers(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		s.mu.RLock()
-		now := time.Now()
-		counts := make(map[string]int)
-		for _, ib := range s.state.Inbounds {
-			counts[ib.WorkerID]++
-		}
-		list := make([]protocol.WorkerInfo, 0, len(s.state.Workers))
-		for _, wk := range s.state.Workers {
-			online := s.isWorkerOnlineLocked(wk.ID, wk, now)
-			wsConn := s.sessions != nil && s.sessions[wk.ID] != nil
-			cp := sanitizeWorkerResponse(wk, s.state.Versions[wk.ID], counts[wk.ID], online, wsConn, s.workerOnlineUsers[wk.ID])
-			list = append(list, cp)
-		}
-		s.mu.RUnlock()
-
-		sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
+		list, _, _ := s.buildWorkersSnapshot()
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "workers": list})
 
 	case http.MethodPost:
@@ -1925,6 +1910,12 @@ func (s *MasterServer) processWorkerTelemetry(req *protocol.WorkerHeartbeatReque
 		}
 	}
 	s.mu.Unlock()
+
+	eventMask := panelTopicWorkers
+	if req.Traffic != nil && (len(req.Traffic.Inbounds) > 0 || len(req.Traffic.Users) > 0) {
+		eventMask = panelTopicAll
+	}
+	s.publishPanelEvent(eventMask)
 
 	for _, al := range pendingAlerts {
 		s.dispatchAlertAsync(al.key, al.eventType, al.title, al.body)

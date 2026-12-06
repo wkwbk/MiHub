@@ -350,6 +350,7 @@ func (s *MasterServer) saveStateWithContextLocked(ctx context.Context) (int, int
 	}
 	s.clearDirtyMapsLocked()
 	s.notifyAllPendingConfigPushesLocked()
+	s.publishPanelEvent(panelTopicAll)
 	if ctx != nil {
 		if res, ok := ctx.Value(nodeSyncResultCtxKey{}).(*NodeSyncResult); ok && res != nil {
 			res.Synced += synced
