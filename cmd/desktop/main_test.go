@@ -149,8 +149,8 @@ func TestDesktopAppLifecycleAndBootstrapIntegration(t *testing.T) {
 		t.Fatalf("GET bootstrapURL: %v", err)
 	}
 	bootResp.Body.Close()
-	if bootResp.StatusCode != http.StatusFound || bootResp.Header.Get("Location") != "/" {
-		t.Fatalf("expected 302 -> /, got %d %q", bootResp.StatusCode, bootResp.Header.Get("Location"))
+	if bootResp.StatusCode != http.StatusFound || bootResp.Header.Get("Location") != "/panel/dashboard" {
+		t.Fatalf("expected 302 -> /panel/dashboard, got %d %q", bootResp.StatusCode, bootResp.Header.Get("Location"))
 	}
 
 	// Second use of the same bootstrap nonce must be rejected (401).
