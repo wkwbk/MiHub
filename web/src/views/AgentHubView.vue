@@ -1340,10 +1340,19 @@ onUnmounted(() => {
         :selected-worker-id="selectedWorker?.id || ''"
         :hide-ip="hidePublicIp"
         :loading="!initialLoaded"
+        :command-busy-worker="commandBusyWorker"
         @select="selectWorker"
         @onboard="openNewOnboardModal"
         @toggle-hide-ip="toggleHidePublicIp"
         @update:ordered-ids="(ids) => { orderedWorkerIds = ids; }"
+        @logs="(wk) => { logsModalWorker = wk; logsModalOpen = true; }"
+        @preview="(wk) => { configPreviewWorker = wk; configPreviewModalOpen = true; }"
+        @netdiag="(wk) => { netdiagTargetWorker = wk; netdiagModalOpen = true; }"
+        @restart="(wk, action) => sendWorkerCommand(wk, action)"
+        @upgrade="(wk) => { upgradeTargetWorker = wk; upgradeModalOpen = true; }"
+        @reconnect="handleReconnectWorker"
+        @edit-dial="openEditDialWorker"
+        @delete="openDeleteWorkerModal"
       />
 
       <main

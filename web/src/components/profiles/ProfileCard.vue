@@ -6,6 +6,7 @@ import { getItemTags } from '@/utils/tags.js';
 import { useI18n } from '@/i18n/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
+import { openContextMenu } from '@/composables/useContextMenu.js';
 
 const { t } = useI18n();
 
@@ -50,6 +51,44 @@ const manualNodeCount = computed(() =>
 );
 const isEnabled = computed(() => props.profile?.enabled !== false);
 const isPublic = computed(() => props.profile?.isPublic === true);
+
+function handleCardContextMenu(event: MouseEvent): void {
+  if (props.isSelectionMode || props.isSorting) return;
+  openContextMenu(event, [
+    {
+      label: t('profiles.copySubscription'),
+      icon: Copy,
+      action: () => emit('open-copy'),
+    },
+    {
+      label: t('actions.previewNodes'),
+      icon: Eye,
+      action: () => emit('preview'),
+    },
+    {
+      label: t('actions.showQrCode'),
+      icon: QrCode,
+      action: () => emit('qrcode'),
+    },
+    {
+      label: t('actions.viewLogs'),
+      icon: FileText,
+      action: () => emit('view-logs'),
+    },
+    {
+      label: t('actions.edit'),
+      icon: Pencil,
+      action: () => emit('edit'),
+    },
+    { type: 'separator' },
+    {
+      label: t('actions.delete'),
+      icon: Trash2,
+      destructive: true,
+      action: () => emit('delete'),
+    },
+  ]);
+}
 </script>
 
 <template>
@@ -63,6 +102,7 @@ const isPublic = computed(() => props.profile?.isPublic === true);
     ]"
     class="group flex h-full flex-col rounded-md border card-shadow p-3.5 hover:-translate-y-0.5 hover:z-10 transition-all duration-200"
     @click="isSelectionMode ? emit('toggle-select') : null"
+    @contextmenu="handleCardContextMenu"
   >
     <div class="flex items-center justify-between gap-2">
       <div class="flex min-w-0 flex-1 items-center gap-2">

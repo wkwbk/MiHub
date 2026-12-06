@@ -1,17 +1,26 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import {
+  Activity,
   ArrowUpDown,
   ChevronDown,
   ChevronRight,
+  Code2,
+  Download,
   Eye,
   EyeOff,
+  Info,
   Layers,
   LayoutGrid,
   Loader2,
+  Pencil,
   Plus,
+  RefreshCw,
+  RotateCcw,
   Rows3,
   Search,
+  Terminal,
+  Trash2,
   X,
 } from '@lucide/vue';
 import {
@@ -23,6 +32,7 @@ import {
 } from '@/components/ui/select/index.js';
 import { formatBytes, formatDuration } from '@/core/utils/format-utils.js';
 import { useI18n } from '@/i18n/index.js';
+import { openContextMenu, type ContextMenuItem } from '@/composables/useContextMenu.js';
 import { readPreference, writePreference } from '@/utils/local-preference.js';
 import {
   BLURRED_IP_CLASS,
@@ -52,9 +62,11 @@ const props = withDefaults(
     selectedWorkerId: string;
     hideIp: boolean;
     loading?: boolean;
+    commandBusyWorker?: string;
   }>(),
   {
     loading: false,
+    commandBusyWorker: '',
   },
 );
 
@@ -63,6 +75,14 @@ const emit = defineEmits<{
   onboard: [];
   'toggle-hide-ip': [];
   'update:ordered-ids': [ids: string[]];
+  logs: [worker: WorkerInfo];
+  preview: [worker: WorkerInfo];
+  netdiag: [worker: WorkerInfo];
+  restart: [worker: WorkerInfo, action: 'restart_xray' | 'restart_singbox'];
+  upgrade: [worker: WorkerInfo];
+  reconnect: [worker: WorkerInfo];
+  'edit-dial': [worker: WorkerInfo];
+  delete: [worker: WorkerInfo];
 }>();
 
 const { t } = useI18n();
@@ -262,6 +282,86 @@ function toggleRegionGroup(region: string) {
     ...collapsedRegions.value,
     [region]: !collapsedRegions.value[region],
   };
+}
+
+function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
+  const busy = props.commandBusyWorker === wk.id;
+  const items: ContextMenuItem[] = [
+    {
+      label: t('actions.viewDetail'),
+      icon: Info,
+      action: () => emit('select', wk.id),
+    },
+    {
+      label: t('agents.telemetry.viewLogs'),
+      icon: Terminal,
+      action: () => emit('logs', wk),
+    },
+    {
+      label: t('agents.telemetry.previewConfig'),
+      icon: Code2,
+      action: () => emit('preview', wk),
+    },
+    {
+      label: t('agents.hub.cmdRunNetdiag'),
+      icon: Activity,
+      action: () => emit('netdiag', wk),
+    },
+    { type: 'separator' },
+    {
+      label: t('agents.telemetry.restartXray'),
+      icon: RotateCcw,
+      disabled: !wk.online || busy,
+      action: () => emit('restart', wk, 'restart_xray'),
+    },
+  ];
+
+  if (wk.singboxRunning || wk.singboxInstalled) {
+    items.push({
+      label: t('agents.telemetry.restartSingbox'),
+      icon: RotateCcw,
+      disabled: !wk.online || busy,
+      action: () => emit('restart', wk, 'restart_singbox'),
+    });
+  }
+
+  items.push({
+    label: t('agents.telemetry.upgradeMaintenance'),
+    icon: Download,
+    disabled: !wk.online || busy,
+    action: () => emit('upgrade', wk),
+  });
+
+  if (wk.connectionMode === 'dial') {
+    items.push(
+      { type: 'separator' },
+      {
+        label: t('agents.telemetry.reconnectNow'),
+        icon: RefreshCw,
+        disabled: busy,
+        action: () => emit('reconnect', wk),
+      },
+      {
+        label: t('agents.telemetry.editConnection'),
+        icon: Pencil,
+        disabled: busy,
+        action: () => emit('edit-dial', wk),
+      },
+    );
+  }
+
+  items.push(
+    { type: 'separator' },
+    {
+      label: t('agents.telemetry.removeHost'),
+      icon: Trash2,
+      destructive: true,
+      disabled: busy,
+      action: () => emit('delete', wk),
+    },
+  );
+
+  openContextMenu(event, items);
 }
 </script>
 
@@ -531,6 +631,7 @@ function toggleRegionGroup(region: string) {
             data-testid="host-sidebar-item"
             class="group w-full text-left rounded-md border border-line bg-inset/40 hover:border-line-strong hover:bg-hover/50 px-3.5 py-3 transition-colors cursor-pointer flex flex-col @[520px]:flex-row @[520px]:items-center gap-3 overflow-hidden"
             @click="emit('select', wk.id)"
+            @contextmenu="handleHostContextMenu($event, wk)"
           >
             <!-- Left Identity Block -->
             <div class="@[520px]:w-[164px] shrink-0 min-w-0 space-y-1">
@@ -696,6 +797,7 @@ function toggleRegionGroup(region: string) {
             data-testid="host-sidebar-item"
             class="group w-full text-left rounded-md border border-line bg-inset/40 hover:border-line-strong hover:bg-hover/50 px-3.5 py-2.5 transition-colors cursor-pointer grid grid-cols-1 @[700px]:grid-cols-[minmax(140px,1.35fr)_minmax(72px,0.75fr)_repeat(3,minmax(58px,0.72fr))_repeat(2,minmax(68px,0.8fr))_16px] @[960px]:grid-cols-[minmax(160px,1.4fr)_minmax(56px,0.55fr)_minmax(74px,0.75fr)_repeat(3,minmax(62px,0.72fr))_repeat(4,minmax(70px,0.82fr))_16px] items-center gap-x-2.5 @[960px]:gap-x-3 gap-y-2 overflow-hidden"
             @click="emit('select', wk.id)"
+            @contextmenu="handleHostContextMenu($event, wk)"
           >
             <!-- Identity -->
             <div class="min-w-0 space-y-0.5">
