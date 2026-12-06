@@ -30,6 +30,7 @@ import {
 } from '@/utils/profile-reference-pruner.js';
 import { t } from '@/i18n/index.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
+import { notifyShortLinkSync } from '@/utils/shortlink-sync.js';
 import { getItemTags, hydrateItemTags, normalizeTagList } from '@/utils/tags.js';
 
 export interface MutationConflict<T = unknown> {
@@ -612,6 +613,7 @@ export const useDataStore = defineStore('data', () => {
         async () => {
           const endpoint = `${adapter.endpoints.base}/${encodeURIComponent(id)}`;
           const response = await api.patch(endpoint, body);
+          notifyShortLinkSync(response, showToast, Boolean(options.silent));
           const updated = unwrapApiData<T>(response);
           const normalized = adapter.normalize(updated);
           const isDeleted =
@@ -663,6 +665,7 @@ export const useDataStore = defineStore('data', () => {
         async () => {
           const endpoint = `${adapter.endpoints.base}/${encodeURIComponent(id)}`;
           const response = await api.del(endpoint);
+          notifyShortLinkSync(response, showToast, Boolean(options.silent));
           const result = unwrapApiData<DeleteRecordPayload>(response) || { id: targetId };
           mergeUpdatedProfiles(result.updatedProfiles);
           return result;
@@ -714,6 +717,7 @@ export const useDataStore = defineStore('data', () => {
       return await runMutation(
         async () => {
           const response = await api.post(adapter.endpoints.batchDelete, payload);
+          notifyShortLinkSync(response, showToast, Boolean(options.silent));
           const result = unwrapApiData<BatchDeleteResultPayload>(response) || { deletedIds: targetIds };
           const confirmedDeleted = new Set(result.deletedIds || targetIds);
           adapter.listRef.value = adapter.listRef.value.filter((item) => !confirmedDeleted.has(item.id));

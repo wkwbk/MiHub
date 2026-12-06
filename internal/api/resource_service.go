@@ -668,13 +668,13 @@ func (rt *Router) createProfile(ctx context.Context, body map[string]any, opts p
 	return next, nil
 }
 
-func (rt *Router) patchProfile(ctx context.Context, id string, body map[string]any, opts profileMutationOpts) (map[string]any, *serviceError) {
+func (rt *Router) patchProfile(ctx context.Context, id string, body map[string]any, opts profileMutationOpts) (map[string]any, *shortLinkSyncSummary, *serviceError) {
 	current, found, err := rt.data.GetProfileByID(ctx, id)
 	if err != nil {
-		return nil, internalServiceError(err)
+		return nil, nil, internalServiceError(err)
 	}
 	if !found || current == nil {
-		return nil, &serviceError{status: http.StatusNotFound, code: opts.notFoundCode, message: opts.notFoundMsg}
+		return nil, nil, &serviceError{status: http.StatusNotFound, code: opts.notFoundCode, message: opts.notFoundMsg}
 	}
 
 	var hasExpected, force bool
@@ -683,7 +683,7 @@ func (rt *Router) patchProfile(ctx context.Context, id string, body map[string]a
 		var verValid bool
 		hasExpected, expectedVer, force, verValid = parseExpectedConfigVersion(body)
 		if !verValid {
-			return nil, &serviceError{status: http.StatusBadRequest, message: "configVersion 格式无效"}
+			return nil, nil, &serviceError{status: http.StatusBadRequest, message: "configVersion 格式无效"}
 		}
 	}
 
@@ -728,13 +728,13 @@ func (rt *Router) patchProfile(ctx context.Context, id string, body map[string]a
 		}
 		if opts.validateRefs && (hasSubUpdate || hasNodeUpdate) {
 			if svcErr := rt.validateExtProfileRefs(ctx, checkSubs, checkNodes); svcErr != nil {
-				return nil, svcErr
+				return nil, nil, svcErr
 			}
 		}
 	} else {
 		next, err = sanitizeProfileFields(body, current)
 		if err != nil {
-			return nil, &serviceError{status: http.StatusBadRequest, message: err.Error()}
+			return nil, nil, &serviceError{status: http.StatusBadRequest, message: err.Error()}
 		}
 	}
 
@@ -757,12 +757,12 @@ func (rt *Router) patchProfile(ctx context.Context, id string, body map[string]a
 	}
 
 	if trimmedStr(next, "name") == "" {
-		return nil, &serviceError{status: http.StatusBadRequest, code: opts.nameRequiredCode, message: opts.nameRequiredMsg}
+		return nil, nil, &serviceError{status: http.StatusBadRequest, code: opts.nameRequiredCode, message: opts.nameRequiredMsg}
 	}
 
 	allProfiles, err := rt.data.ListProfiles(ctx)
 	if err != nil {
-		return nil, internalServiceError(err)
+		return nil, nil, internalServiceError(err)
 	}
 	legacyExempt := strings.EqualFold(trimmedStr(current, "customId"), strVal(next, "customId"))
 	if code, msg := repo.ValidateProfileCustomIDWithOptions(strVal(next, "customId"), realID, allProfiles, legacyExempt); code != "" {
@@ -770,7 +770,7 @@ func (rt *Router) patchProfile(ctx context.Context, id string, body map[string]a
 		if opts.invalidCustomIDCode != "" {
 			errCode = opts.invalidCustomIDCode
 		}
-		return nil, &serviceError{status: http.StatusBadRequest, code: errCode, message: msg}
+		return nil, nil, &serviceError{status: http.StatusBadRequest, code: errCode, message: msg}
 	}
 
 	next["updatedAt"] = nowISO()
@@ -779,13 +779,13 @@ func (rt *Router) patchProfile(ctx context.Context, id string, body map[string]a
 	if opts.enableOCC && hasExpected && !force {
 		updated, latest, err := rt.data.CompareAndSwapProfile(ctx, realID, expectedVer, next)
 		if err != nil {
-			return nil, internalServiceError(err)
+			return nil, nil, internalServiceError(err)
 		}
 		if !updated {
 			if latest == nil {
-				return nil, &serviceError{status: http.StatusNotFound, code: opts.notFoundCode, message: opts.notFoundMsg}
+				return nil, nil, &serviceError{status: http.StatusNotFound, code: opts.notFoundCode, message: opts.notFoundMsg}
 			}
-			return nil, &serviceError{
+			return nil, nil, &serviceError{
 				status:  http.StatusConflict,
 				code:    "VERSION_CONFLICT",
 				message: "该记录已在其他终端或标签页更新，请选择加载最新内容或强制覆盖保存",
@@ -796,34 +796,37 @@ func (rt *Router) patchProfile(ctx context.Context, id string, body map[string]a
 	} else {
 		next["configVersion"] = repo.NormalizeConfigVersion(current["configVersion"]) + 1
 		if err := rt.data.PutProfile(ctx, next); err != nil {
-			return nil, internalServiceError(err)
+			return nil, nil, internalServiceError(err)
 		}
 		saved = next
 	}
 
 	invalidateNodeCaches(ctx, rt.cache, rt.data)
-	return saved, nil
+	syncSummary := rt.syncSinkOnProfileUpdated(ctx, current, saved)
+	return saved, syncSummary, nil
 }
 
-func (rt *Router) deleteProfile(ctx context.Context, id string, opts profileMutationOpts) (string, []map[string]any, *serviceError) {
+func (rt *Router) deleteProfile(ctx context.Context, id string, opts profileMutationOpts) (string, []map[string]any, *shortLinkSyncSummary, *serviceError) {
 	current, found, err := rt.data.GetProfileByID(ctx, id)
 	if err != nil {
-		return "", nil, internalServiceError(err)
+		return "", nil, nil, internalServiceError(err)
 	}
 	if !found || current == nil {
-		return "", nil, &serviceError{status: http.StatusNotFound, code: opts.notFoundCode, message: opts.notFoundMsg}
+		return "", nil, nil, &serviceError{status: http.StatusNotFound, code: opts.notFoundCode, message: opts.notFoundMsg}
 	}
 	realID := strVal(current, "id")
+	trackedLinks, _ := rt.data.ListProfileShortLinksByProfileIDs(ctx, []string{realID})
 	if err := rt.data.DeleteProfilesByIDs(ctx, []map[string]any{current}); err != nil {
-		return "", nil, internalServiceError(err)
+		return "", nil, nil, internalServiceError(err)
 	}
 	tokens := []string{realID, strVal(current, "customId")}
 	updatedProfiles, err := rt.data.PruneSubProfileRefsFromProfiles(ctx, tokens)
 	if err != nil && !opts.ignorePruneErr {
-		return "", nil, internalServiceError(err)
+		return "", nil, nil, internalServiceError(err)
 	}
 	invalidateNodeCaches(ctx, rt.cache, rt.data)
-	return realID, updatedProfiles, nil
+	syncSummary := rt.syncSinkOnProfilesDeleted(ctx, []map[string]any{current}, trackedLinks)
+	return realID, updatedProfiles, syncSummary, nil
 }
 
 // =========================================================================

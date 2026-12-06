@@ -201,7 +201,7 @@ const handleGenerateShortLink = async () => {
     const result = await createShortLink({
       url: subLink.value,
       slug: customSlug.value.trim(),
-      profileId: shouldSaveToProfile && activeProfile ? activeProfile.id : '',
+      profileId: activeProfile ? activeProfile.id : '',
       saveToProfile: shouldSaveToProfile,
     });
 

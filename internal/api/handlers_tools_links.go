@@ -229,9 +229,22 @@ func (rt *Router) handleShortlinkCreate(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	profileID := trimmedStr(body, "profileId")
+	resolvedProfileID := profileID
+	if profileID != "" {
+		if p, found, pErr := rt.data.GetProfileByID(r.Context(), profileID); pErr == nil && found && p != nil {
+			if realID := trimmedStr(p, "id"); realID != "" {
+				resolvedProfileID = realID
+			}
+		}
+	}
+
 	payloadMap := map[string]string{"url": targetURL}
 	if slug != "" {
 		payloadMap["slug"] = slug
+	}
+	if comment := profileShortLinkComment(resolvedProfileID); comment != "" {
+		payloadMap["comment"] = comment
 	}
 	payloadBytes, _ := json.Marshal(payloadMap)
 	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, apiURL+"/api/link/create", bytes.NewReader(payloadBytes))
@@ -297,7 +310,15 @@ func (rt *Router) handleShortlinkCreate(w http.ResponseWriter, r *http.Request) 
 
 	savedToProfile := false
 	var updatedProfile map[string]any
-	profileID := trimmedStr(body, "profileId")
+	if resolvedProfileID != "" {
+		_ = rt.data.UpsertProfileShortLink(r.Context(), repo.ProfileShortLinkRecord{
+			ProfileID: resolvedProfileID,
+			Slug:      resolvedSlug,
+			ShortURL:  shortURL,
+			TargetURL: targetURL,
+			APIURL:    apiURL,
+		})
+	}
 	if toBoolFlag(body["saveToProfile"]) && profileID != "" {
 		if ok, err := rt.data.UpdateProfileShortLink(r.Context(), profileID, shortURL); err == nil && ok {
 			savedToProfile = true

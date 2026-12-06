@@ -880,6 +880,7 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var shortLinkSync *shortLinkSyncSummary
 	if !preferencesOnly {
 		if shouldSyncAgentNotify && rt.master != nil {
 			syncedNotif := telegram.ResolveNotificationSettings(finalSettings)
@@ -890,6 +891,7 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		}
 		invalidateNodeCaches(r.Context(), rt.cache, rt.data)
 		rt.notifySettingsUpdatedAsync(finalSettings)
+		shortLinkSync = rt.syncSinkOnSettingsUpdated(r.Context(), oldSettings, finalSettings)
 	}
 
 	changedKeys := make([]string, 0, len(incoming))
@@ -906,6 +908,9 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		"success": true,
 		"message": "设置已保存",
 		"data":    rt.redactSettings(r.Context(), finalSettings, "settings"),
+	}
+	if shortLinkSync != nil {
+		resp["shortLinkSync"] = shortLinkSync
 	}
 	writeJSON(w, http.StatusOK, resp)
 }

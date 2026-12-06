@@ -31,6 +31,7 @@ import { useBackupLogic } from '@/composables/useBackupLogic.js';
 import { setLocale, t } from '@/i18n/index.js';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
+import { notifyShortLinkSync } from '@/utils/shortlink-sync.js';
 import { clearAllPreferences } from '@/utils/local-preference.js';
 import { isValidHttpUrlString } from '@/core/utils/url-validators.js';
 import { normalizeAdvancedBaseConfig, normalizeCustomVisualRules } from '@/core/domain/visual-rules-catalog.js';
@@ -365,6 +366,7 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
         }
 
         showToast(t('store.settingsUpdated'), 'success');
+        notifyShortLinkSync(result, showToast);
         return true;
       } else {
         throw new Error(result.error || result.message || t('settings.saveFailed'));

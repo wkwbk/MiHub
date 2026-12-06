@@ -1615,7 +1615,8 @@ export default {
     guestbookNormal: '💬 普通留言',
     cronTitle: '自动任务配置 (Cron)',
     shortLinkTitle: '短链服务 (Sink)',
-    shortLinkDesc: '接入自建 Sink 短链服务，支持随机或自定义后缀生成订阅短链，公开页仅展示已绑定的短链。',
+    shortLinkDesc:
+      '接入自建 Sink 短链服务，支持随机或自定义后缀生成订阅短链；删除订阅或更新自定义 ID / 订阅路径时将自动同步到 Sink。',
     shortLinkEnable: '启用短链服务',
     shortLinkApiUrl: 'Sink 服务地址',
     shortLinkApiUrlPlaceholder: '例如：ijg.cc 或 https://ijg.cc',
@@ -1628,6 +1629,11 @@ export default {
     shortLinkTesting: '测试中...',
     shortLinkTestSuccess: '连接成功',
     shortLinkTestFailed: '连接测试失败',
+    shortLinkSyncDeleted: '已同步删除 {count} 条 Sink 短链',
+    shortLinkSyncUpdated: '已同步更新 {count} 条 Sink 短链目标地址',
+    shortLinkSyncDeletePartial: '已同步删除 {deleted} 条 Sink 短链，{failed} 条失败',
+    shortLinkSyncUpdatePartial: '已同步更新 {updated} 条 Sink 短链，{failed} 条失败',
+    shortLinkSyncFailed: 'Sink 短链同步失败（{failed} 条），请检查 Sink 服务状态',
     turnstileTitle: 'Cloudflare Turnstile 人机验证',
     turnstileDesc:
       '接入 Cloudflare Turnstile 无感人机验证，防止留言板被脚本刷屏与管理员登录被暴力破解。未启用时留言板自动回退为本地算术验证。',

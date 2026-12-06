@@ -50,8 +50,8 @@ func TestOpenMigrateIdempotentAndConcurrentReadWrite(t *testing.T) {
 	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&migCount); err != nil {
 		t.Fatalf("count schema_migrations: %v", err)
 	}
-	if migCount != 3 {
-		t.Fatalf("expected 3 migrations, got %d", migCount)
+	if migCount != 4 {
+		t.Fatalf("expected 4 migrations, got %d", migCount)
 	}
 
 	// Re-running Migrate must be idempotent.
@@ -159,16 +159,16 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 	if err := database.Reader.QueryRowContext(ctx, `PRAGMA user_version;`).Scan(&userVer); err != nil {
 		t.Fatalf("query user_version: %v", err)
 	}
-	if userVer != 3 {
-		t.Fatalf("expected user_version=3, got %d", userVer)
+	if userVer != 4 {
+		t.Fatalf("expected user_version=4, got %d", userVer)
 	}
 
 	var migCount int
 	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&migCount); err != nil {
 		t.Fatalf("count schema_migrations: %v", err)
 	}
-	if migCount != 3 {
-		t.Fatalf("expected 3 migrations, got %d", migCount)
+	if migCount != 4 {
+		t.Fatalf("expected 4 migrations, got %d", migCount)
 	}
 
 	assertIndexExists := func(name string, want bool) {
@@ -196,6 +196,7 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 	assertIndexExists("idx_profiles_link_id_nocase", true)
 	assertIndexExists("idx_audit_logs_timestamp", true)
 	assertIndexExists("idx_audit_logs_category", true)
+	assertIndexExists("idx_profile_short_links_profile_id", true)
 }
 
 func TestFreshBaselineSchemaIdempotentAndExplainQueryPlan(t *testing.T) {

@@ -723,30 +723,38 @@ func (rt *Router) handleProfilePatch(w http.ResponseWriter, r *http.Request, id 
 		writeBodyReadFail(w, err, "请求数据格式错误")
 		return
 	}
-	saved, svcErr := rt.patchProfile(r.Context(), id, body, adminProfileOpts())
+	saved, syncSummary, svcErr := rt.patchProfile(r.Context(), id, body, adminProfileOpts())
 	if svcErr != nil {
 		rt.writeAdminServiceError(w, svcErr)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"success": true,
 		"data":    saved,
-	})
+	}
+	if syncSummary != nil {
+		resp["shortLinkSync"] = syncSummary
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (rt *Router) handleProfileDelete(w http.ResponseWriter, r *http.Request, id string) {
-	realID, updatedProfiles, svcErr := rt.deleteProfile(r.Context(), id, adminProfileOpts())
+	realID, updatedProfiles, syncSummary, svcErr := rt.deleteProfile(r.Context(), id, adminProfileOpts())
 	if svcErr != nil {
 		rt.writeAdminServiceError(w, svcErr)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"success": true,
 		"data": map[string]any{
 			"id":              realID,
 			"updatedProfiles": updatedProfiles,
 		},
-	})
+	}
+	if syncSummary != nil {
+		resp["shortLinkSync"] = syncSummary
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (rt *Router) handleProfileBatch(w http.ResponseWriter, r *http.Request) {
@@ -822,6 +830,7 @@ func (rt *Router) handleProfileBatchDelete(w http.ResponseWriter, r *http.Reques
 			pruneTokens = append(pruneTokens, pid, strVal(p, "customId"))
 		}
 	}
+	trackedLinks, _ := rt.data.ListProfileShortLinksByProfileIDs(r.Context(), deletedIDs)
 	if err := rt.data.DeleteProfilesByIDs(r.Context(), toDelete); err != nil {
 		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
 		return
@@ -832,13 +841,18 @@ func (rt *Router) handleProfileBatchDelete(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
-	writeJSON(w, http.StatusOK, map[string]any{
+	syncSummary := rt.syncSinkOnProfilesDeleted(r.Context(), toDelete, trackedLinks)
+	resp := map[string]any{
 		"success": true,
 		"data": map[string]any{
 			"deletedIds":      deletedIDs,
 			"updatedProfiles": updatedProfiles,
 		},
-	})
+	}
+	if syncSummary != nil {
+		resp["shortLinkSync"] = syncSummary
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (rt *Router) handleProfileBatchTags(w http.ResponseWriter, r *http.Request, preParsed map[string]any) {

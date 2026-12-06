@@ -1641,7 +1641,7 @@ export default {
     cronTitle: 'Automation (Cron)',
     shortLinkTitle: 'Short Link Service (Sink)',
     shortLinkDesc:
-      'Connect your self-hosted Sink service to create random or custom subscription short links. Public page only displays saved short links.',
+      'Connect your self-hosted Sink service to create random or custom subscription short links. Deleting profiles or updating custom IDs / subscription paths syncs automatically with Sink.',
     shortLinkEnable: 'Enable short link service',
     shortLinkApiUrl: 'Sink Service URL',
     shortLinkApiUrlPlaceholder: 'e.g. ijg.cc or https://ijg.cc',
@@ -1654,6 +1654,11 @@ export default {
     shortLinkTesting: 'Testing...',
     shortLinkTestSuccess: 'Connection succeeded',
     shortLinkTestFailed: 'Connection test failed',
+    shortLinkSyncDeleted: 'Synced and deleted {count} Sink short link(s)',
+    shortLinkSyncUpdated: 'Synced and updated {count} Sink short link(s)',
+    shortLinkSyncDeletePartial: 'Deleted {deleted} Sink short link(s), {failed} failed',
+    shortLinkSyncUpdatePartial: 'Updated {updated} Sink short link(s), {failed} failed',
+    shortLinkSyncFailed: 'Sink short link sync failed ({failed} item(s)); please check your Sink service',
     turnstileTitle: 'Cloudflare Turnstile Verification',
     turnstileDesc:
       'Protect the guestbook from spam and the admin login from brute-force attacks with Cloudflare Turnstile. When disabled, the guestbook falls back to the built-in math captcha.',
