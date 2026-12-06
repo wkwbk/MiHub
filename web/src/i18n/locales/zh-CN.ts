@@ -4075,7 +4075,7 @@ export default {
       nodesCount: '{count} 节点',
     },
     errors: {
-      hint: '收集由前端全局异常捕获并上报至 /api/system/error_report 的错误（最多保留最新 100 条）。',
+      hint: '收集由前端全局异常捕获并上报至 /api/system/error-report 的错误（最多保留最新 100 条）。',
       searchPlaceholder: '搜索错误消息、上下文、URL、IP...',
       refresh: '刷新',
       clearAll: '清空异常记录',

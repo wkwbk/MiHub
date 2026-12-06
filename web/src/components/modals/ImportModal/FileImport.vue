@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from '@/i18n/index.js';
 /**
- * 文件上传导入：拖拽 / 点击选择本地文件，读取文本后走后端 /api/parse_subscription。
+ * 文件上传导入：拖拽 / 点击选择本地文件，读取文本后走后端 /api/parse-subscription。
  * 纯 UI 组件，解析与入库由父组件处理。
  */
 import { computed, ref } from 'vue';

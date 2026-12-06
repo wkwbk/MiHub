@@ -5,6 +5,7 @@ import type { ExternalApiConfig, ExternalApiToken } from '@/core/types.js';
 import { AlertTriangle, Archive, Loader2, Lock, ScrollText } from '@lucide/vue';
 import { downloadLocalSqliteBackup, type LocalBackupExportParams } from '@/lib/api.js';
 import { request } from '@/lib/http.js';
+import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { Button } from '@/components/ui/button/index.js';
 import {
@@ -206,7 +207,7 @@ async function exportMasterState(): Promise<void> {
   if (exportingAgentState.value) return;
   exportingAgentState.value = true;
   try {
-    const res = await request<Record<string, unknown>>('/api/agent/state/export');
+    const res = await request<Record<string, unknown>>(API_ENDPOINTS.AGENT_STATE_EXPORT);
     const now = new Date();
     const pad = (n: number) => String(n).padStart(2, '0');
     const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
@@ -266,7 +267,7 @@ async function confirmImportAgentState(): Promise<void> {
   importingAgentState.value = true;
   try {
     const res = await request<{ success: boolean; workersCount?: number; inboundsCount?: number; error?: string }>(
-      '/api/agent/state/import',
+      API_ENDPOINTS.AGENT_STATE_IMPORT,
       { method: 'POST', body: JSON.stringify(pendingImportPayload.value) },
     );
     if (res.success) {

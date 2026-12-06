@@ -103,8 +103,8 @@ func TestPhase4CooldownCacheToolsAndPublicPreview(t *testing.T) {
 	}
 	subID := sRes["data"].(map[string]any)["id"].(string)
 
-	// 1. /api/node_count with persist:false leaves DB untouched, then persist:true stores detectedName
-	code, nc1 := doAdminJSON(t, base, http.MethodPost, "/api/node_count", map[string]any{
+	// 1. /api/node-count with persist:false leaves DB untouched, then persist:true stores detectedName
+	code, nc1 := doAdminJSON(t, base, http.MethodPost, "/api/node-count", map[string]any{
 		"url":            srv.URL + "/sub",
 		"subscriptionId": subID,
 		"persist":        false,
@@ -123,7 +123,7 @@ func TestPhase4CooldownCacheToolsAndPublicPreview(t *testing.T) {
 		}
 	}
 
-	code, nc2 := doAdminJSON(t, base, http.MethodPost, "/api/node_count", map[string]any{
+	code, nc2 := doAdminJSON(t, base, http.MethodPost, "/api/node-count", map[string]any{
 		"url":            srv.URL + "/sub",
 		"subscriptionId": subID,
 		"persist":        true,
@@ -132,22 +132,22 @@ func TestPhase4CooldownCacheToolsAndPublicPreview(t *testing.T) {
 		t.Fatalf("expected persist:true detectedName MyAirport, got %d %+v", code, nc2)
 	}
 
-	// 2. /api/subscription_nodes: manual node ID, single sub disabledCount, direct URL customHeaders + exclude
-	code, snManual := doAdminJSON(t, base, http.MethodPost, "/api/subscription_nodes", map[string]any{
+	// 2. /api/subscription-nodes: manual node ID, single sub disabledCount, direct URL customHeaders + exclude
+	code, snManual := doAdminJSON(t, base, http.MethodPost, "/api/subscription-nodes", map[string]any{
 		"subscriptionId": manualID,
 	})
 	if code != http.StatusOK || snManual["success"] != true || snManual["totalCount"].(float64) != 1 {
 		t.Fatalf("expected manual node preview success, got %d %+v", code, snManual)
 	}
 
-	code, snSub := doAdminJSON(t, base, http.MethodPost, "/api/subscription_nodes", map[string]any{
+	code, snSub := doAdminJSON(t, base, http.MethodPost, "/api/subscription-nodes", map[string]any{
 		"subscriptionId": subID,
 	})
 	if code != http.StatusOK || snSub["disabledCount"].(float64) != 1 {
 		t.Fatalf("expected single sub disabledCount=1, got %d %+v", code, snSub)
 	}
 
-	code, snDirect := doAdminJSON(t, base, http.MethodPost, "/api/subscription_nodes", map[string]any{
+	code, snDirect := doAdminJSON(t, base, http.MethodPost, "/api/subscription-nodes", map[string]any{
 		"url":           srv.URL + "/direct",
 		"customHeaders": map[string]any{"X-Custom-Hdr": "ok"},
 		"exclude":       "DirectDrop",
@@ -156,7 +156,7 @@ func TestPhase4CooldownCacheToolsAndPublicPreview(t *testing.T) {
 		t.Fatalf("expected direct url with customHeaders+exclude to yield 1 node, got %d %+v", code, snDirect)
 	}
 
-	// 3. /api/detect_airport_name noisy rejection + html unescape (fetches root '/' of origin)
+	// 3. /api/detect-airport-name noisy rejection + html unescape (fetches root '/' of origin)
 	noisyAirportSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("<html><head><title>Just a moment...</title></head></html>"))
 	}))
@@ -166,13 +166,13 @@ func TestPhase4CooldownCacheToolsAndPublicPreview(t *testing.T) {
 	}))
 	defer cleanAirportSrv.Close()
 
-	code, noisyRes := doAdminJSON(t, base, http.MethodPost, "/api/detect_airport_name", map[string]any{
+	code, noisyRes := doAdminJSON(t, base, http.MethodPost, "/api/detect-airport-name", map[string]any{
 		"url": noisyAirportSrv.URL + "/sub?token=1",
 	})
 	if code != http.StatusOK || noisyRes["name"] != "" {
 		t.Fatalf("expected noisy title rejected, got %d %+v", code, noisyRes)
 	}
-	code, cleanRes := doAdminJSON(t, base, http.MethodPost, "/api/detect_airport_name", map[string]any{
+	code, cleanRes := doAdminJSON(t, base, http.MethodPost, "/api/detect-airport-name", map[string]any{
 		"url": cleanAirportSrv.URL + "/sub?token=1",
 	})
 	if code != http.StatusOK || cleanRes["name"] != "Fast & Clean Cloud" {

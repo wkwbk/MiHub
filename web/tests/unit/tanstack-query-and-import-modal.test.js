@@ -167,10 +167,10 @@ describe('Stage 5: TanStack Query Integration, Store Naming & Unified ImportModa
     // 2. mode="nodes": fetches remote URL -> parses -> deduplicates -> calls addNodesFromBulk
     const addNodesFromBulk = vi.fn();
     apiPostMock.mockImplementation(async (url) => {
-      if (url === '/api/fetch_external_url') {
+      if (url === '/api/fetch-external-url') {
         return { success: true, content: 'raw-sub-content' };
       }
-      if (url === '/api/parse_subscription') {
+      if (url === '/api/parse-subscription') {
         return {
           success: true,
           data: {

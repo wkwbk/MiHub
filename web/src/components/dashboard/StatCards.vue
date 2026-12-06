@@ -77,7 +77,7 @@ const navigate = (path: string, query: Record<string, string> = {}): void => {
       data-testid="stat-card-traffic"
       style="--delay: 0ms"
       type="button"
-      @click="navigate(buildPanelPath('/groups'), hasTrafficWarning ? { status: 'low-traffic' } : {})"
+      @click="navigate(buildPanelPath('/subscriptions'), hasTrafficWarning ? { status: 'low-traffic' } : {})"
     >
       <div class="flex w-full items-center justify-between mb-3">
         <h3 class="text-xs font-medium text-fg-muted uppercase tracking-wider">
@@ -190,7 +190,7 @@ const navigate = (path: string, query: Record<string, string> = {}): void => {
       type="button"
       @click="
         navigate(
-          buildPanelPath('/groups'),
+          buildPanelPath('/subscriptions'),
           hasSubscriptionWarning
             ? { status: subscriptionsCount === 0 ? 'missing' : 'disabled' }
             : hasNodeWarning
@@ -245,7 +245,7 @@ const navigate = (path: string, query: Record<string, string> = {}): void => {
       data-testid="stat-card-profiles"
       style="--delay: 300ms"
       type="button"
-      @click="navigate(buildPanelPath('/subscriptions'), hasProfileWarning ? { focus: 'profiles' } : {})"
+      @click="navigate(buildPanelPath('/shares'), hasProfileWarning ? { focus: 'profiles' } : {})"
     >
       <div class="flex w-full items-center justify-between mb-3">
         <h3 class="text-xs font-medium text-fg-muted uppercase tracking-wider">

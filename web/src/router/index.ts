@@ -53,10 +53,10 @@ const EntranceView = () => import('@/views/Entrance.vue');
 
 const ROUTE_PREFETCH_SUB_LOADERS: Record<string, PrefetchLoader> = {
   '/dashboard': DashboardView,
-  '/groups': SubscriptionGroupsView,
+  '/subscriptions': SubscriptionGroupsView,
   '/nodes': ManualNodesView,
-  '/subscriptions': MySubscriptionsView,
-  '/agents': AgentHubView,
+  '/shares': MySubscriptionsView,
+  '/hosts': AgentHubView,
   '/logs': LogsCenterView,
   '/settings': SettingsView,
 };
@@ -99,7 +99,7 @@ export function buildPanelRoutes(basePath: string): RouteRecordRaw[] {
       meta: { titleKey: 'pageTitles.dashboard', requiresAuth: true },
     },
     {
-      path: `${cleanBase}/groups`,
+      path: `${cleanBase}/subscriptions`,
       name: 'SubscriptionGroups',
       component: SubscriptionGroupsView,
       meta: { titleKey: 'pageTitles.groups', requiresAuth: true },
@@ -111,13 +111,13 @@ export function buildPanelRoutes(basePath: string): RouteRecordRaw[] {
       meta: { titleKey: 'pageTitles.nodes', requiresAuth: true },
     },
     {
-      path: `${cleanBase}/subscriptions`,
+      path: `${cleanBase}/shares`,
       name: 'MySubscriptions',
       component: MySubscriptionsView,
       meta: { titleKey: 'pageTitles.subscriptions', requiresAuth: true },
     },
     {
-      path: `${cleanBase}/agents`,
+      path: `${cleanBase}/hosts`,
       name: 'AgentHub',
       component: AgentHubView,
       meta: { titleKey: 'pageTitles.agents', requiresAuth: true },

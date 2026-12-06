@@ -56,7 +56,7 @@ describe('panel-path helpers & router contract', () => {
 
     expect(extractPanelSubPath('/panel', '/panel')).toBe('');
     expect(extractPanelSubPath('/panel/logs?tab=errors', '/panel')).toBe('/logs');
-    expect(extractPanelSubPath('/m-ops/agents', '/m-ops')).toBe('/agents');
+    expect(extractPanelSubPath('/m-ops/hosts', '/m-ops')).toBe('/hosts');
     expect(extractPanelSubPath('/explore', '/panel')).toBe('');
   });
 

@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue';
 import { Cloud, Loader2 } from '@lucide/vue';
 import { request } from '@/lib/http.js';
+import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { useI18n } from '@/i18n/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import SecretInput from '@/components/settings/SecretInput.vue';
@@ -28,7 +29,7 @@ const savingToken = ref(false);
 async function loadCloudflareStatus() {
   loadingStatus.value = true;
   try {
-    const res = await request<{ success: boolean; hasToken: boolean }>('/api/agent/cloudflare/config');
+    const res = await request<{ success: boolean; hasToken: boolean }>(API_ENDPOINTS.AGENT_CLOUDFLARE_CONFIG);
     hasCfToken.value = Boolean(res.hasToken);
   } catch {
     // Non-fatal on initial settings load
@@ -48,7 +49,7 @@ async function saveCloudflareToken() {
   savingToken.value = true;
   try {
     const res = await request<{ success: boolean; hasToken: boolean; error?: string }>(
-      '/api/agent/cloudflare/config',
+      API_ENDPOINTS.AGENT_CLOUDFLARE_CONFIG,
       {
         method: 'POST',
         body: JSON.stringify({ token }),
@@ -72,7 +73,7 @@ async function clearCloudflareToken() {
   if (savingToken.value) return;
   savingToken.value = true;
   try {
-    await request('/api/agent/cloudflare/config', {
+    await request(API_ENDPOINTS.AGENT_CLOUDFLARE_CONFIG, {
       method: 'POST',
       body: JSON.stringify({ clear: true }),
     });

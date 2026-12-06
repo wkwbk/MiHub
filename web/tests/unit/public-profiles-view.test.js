@@ -437,7 +437,7 @@ describe('PublicProfilesView hero loading state', () => {
       ],
     };
     api.get.mockImplementation((url) => {
-      if (url === '/api/public_links') {
+      if (url === '/api/public/links') {
         return Promise.resolve({ success: true, data: initialLinks });
       }
       return Promise.resolve({ success: true, data: [] });
@@ -473,7 +473,7 @@ describe('PublicProfilesView hero loading state', () => {
     await flushPromises();
 
     expect(api.post).toHaveBeenCalledWith(
-      '/api/public_links',
+      '/api/public/links',
       expect.objectContaining({
         enabled: true,
         items: expect.arrayContaining([
@@ -618,7 +618,7 @@ describe('PublicProfilesView hero loading state', () => {
             },
           });
         }
-        if (url === '/api/public_cores') {
+        if (url === '/api/public/cores') {
           return Promise.resolve({
             success: true,
             data: {

@@ -398,7 +398,7 @@ func TestInternal5xxResponsesSanitizedAndLogged(t *testing.T) {
 		{http.MethodGet, "/api/data", ""},
 		{http.MethodPost, "/api/subscriptions", `{"name":"s1","url":"https://example.com/sub"}`},
 		{http.MethodGet, "/api/logs", ""},
-		{http.MethodGet, "/api/rule_templates", ""},
+		{http.MethodGet, "/api/rule-templates", ""},
 		{http.MethodPost, "/api/settings", `{"fileName":"x"}`},
 		{http.MethodGet, "/api/auth/2fa/status", ""},
 	}

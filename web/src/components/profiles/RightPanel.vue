@@ -95,7 +95,7 @@ const setupTasks = computed(() => {
       id: 'profile',
       title: t('dashboard.linkCard.profileTitle'),
       description: t('dashboard.linkCard.profileDesc'),
-      to: `${buildPanelPath('/subscriptions')}?focus=profiles`,
+      to: `${buildPanelPath('/shares')}?focus=profiles`,
     });
   }
   return tasks;

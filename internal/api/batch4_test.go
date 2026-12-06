@@ -139,8 +139,8 @@ func TestBatch4TelegramNotificationSetupAndWebhook(t *testing.T) {
 		t.Fatalf("save full tg settings: %d", resp.StatusCode)
 	}
 
-	// 2. Test POST /api/test_notification using saved settings.
-	resp, body := doReqWithHeaders(t, http.MethodPost, base+"/api/test_notification", adminH, map[string]any{})
+	// 2. Test POST /api/test-notification using saved settings.
+	resp, body := doReqWithHeaders(t, http.MethodPost, base+"/api/test-notification", adminH, map[string]any{})
 	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `"success":true`) {
 		t.Fatalf("test_notification failed: %d %s", resp.StatusCode, string(body))
 	}
@@ -382,14 +382,14 @@ func TestBatch4UnifiedNotificationsSyncWebhookAndBotIsolation(t *testing.T) {
 	}
 	mu.Unlock()
 
-	// 2. Test POST /api/test_notification for webhook and telegram channels.
-	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/test_notification", adminH, map[string]any{
+	// 2. Test POST /api/test-notification for webhook and telegram channels.
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/test-notification", adminH, map[string]any{
 		"channel": "webhook",
 	})
 	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `"success":true`) {
 		t.Fatalf("webhook test_notification failed: %d %s", resp.StatusCode, string(body))
 	}
-	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/test_notification", adminH, map[string]any{
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/test-notification", adminH, map[string]any{
 		"channel": "telegram",
 	})
 	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `"success":true`) {

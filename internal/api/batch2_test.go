@@ -64,12 +64,12 @@ func TestBatch2SubscriptionPipelinePortalToolsAndPreview(t *testing.T) {
 	}))
 	defer upstreamSrv.Close()
 
-	// 1. Verify SSRF rejects non-GitHub URL on /api/fetch_external_url with default security
-	code, ssrfRes := doAdminJSON(t, base, http.MethodPost, "/api/fetch_external_url", map[string]any{
+	// 1. Verify SSRF rejects non-GitHub URL on /api/fetch-external-url with default security
+	code, ssrfRes := doAdminJSON(t, base, http.MethodPost, "/api/fetch-external-url", map[string]any{
 		"url": "https://evil.example.com/rules.ini",
 	})
 	if code != http.StatusBadRequest || ssrfRes["success"] != false {
-		t.Fatalf("expected 400 SSRF allowlist rejection on /api/fetch_external_url, got %d %+v", code, ssrfRes)
+		t.Fatalf("expected 400 SSRF allowlist rejection on /api/fetch-external-url, got %d %+v", code, ssrfRes)
 	}
 
 	// Enable local test upstream hook for simulated upstream server fetches
@@ -93,8 +93,8 @@ func TestBatch2SubscriptionPipelinePortalToolsAndPreview(t *testing.T) {
 	}
 	subID := subRes["data"].(map[string]any)["id"].(string)
 
-	// Test /api/node_count & /api/batch_update_nodes (runtime-only, does NOT bump configVersion)
-	code, ncRes := doAdminJSON(t, base, http.MethodPost, "/api/node_count", map[string]any{
+	// Test /api/node-count & /api/batch-update-nodes (runtime-only, does NOT bump configVersion)
+	code, ncRes := doAdminJSON(t, base, http.MethodPost, "/api/node-count", map[string]any{
 		"url":            upstreamSrv.URL + "/sub",
 		"subscriptionId": subID,
 	})
@@ -102,7 +102,7 @@ func TestBatch2SubscriptionPipelinePortalToolsAndPreview(t *testing.T) {
 		t.Fatalf("node_count failed: %d %+v", code, ncRes)
 	}
 
-	code, batchRes := doAdminJSON(t, base, http.MethodPost, "/api/batch_update_nodes", map[string]any{
+	code, batchRes := doAdminJSON(t, base, http.MethodPost, "/api/batch-update-nodes", map[string]any{
 		"subscriptionIds": []string{subID},
 	})
 	if code != http.StatusOK || batchRes["summary"].(map[string]any)["successfulUpdates"].(float64) != 1 {
@@ -199,8 +199,8 @@ func TestBatch2SubscriptionPipelinePortalToolsAndPreview(t *testing.T) {
 		t.Fatalf("expected expired dummy trojan node, got: %s", expBody)
 	}
 
-	// 7. Auxiliary tools: /api/parse_subscription & /api/subconverter-config
-	code, parseRes := doAdminJSON(t, base, http.MethodPost, "/api/parse_subscription", map[string]any{
+	// 7. Auxiliary tools: /api/parse-subscription & /api/subconverter-config
+	code, parseRes := doAdminJSON(t, base, http.MethodPost, "/api/parse-subscription", map[string]any{
 		"content": rawNodes,
 	})
 	if code != http.StatusOK || parseRes["data"].(map[string]any)["totalCount"].(float64) != 2 {

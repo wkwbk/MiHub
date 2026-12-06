@@ -17,7 +17,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/subscription"
 )
 
-// 4. POST /api/node_count (admin)
+// 4. POST /api/node-count (admin)
 func (rt *Router) handleNodeCount(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
@@ -118,7 +118,7 @@ func isNoisyAirportTitle(title string) bool {
 	return false
 }
 
-// 5. POST /api/detect_airport_name (admin)
+// 5. POST /api/detect-airport-name (admin)
 func (rt *Router) handleDetectAirportName(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
@@ -173,7 +173,7 @@ func (rt *Router) handleDetectAirportName(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusOK, map[string]any{"success": true, "name": name, "rootDomain": rootDomain})
 }
 
-// 6. POST /api/fetch_external_url (admin, GitHub allowlist + SSRF + max 10MB)
+// 6. POST /api/fetch-external-url (admin, GitHub allowlist + SSRF + max 10MB)
 func (rt *Router) handleFetchExternalURL(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
@@ -260,7 +260,7 @@ func (rt *Router) handleFetchExternalURL(w http.ResponseWriter, r *http.Request)
 	})
 }
 
-// 7. POST /api/batch_update_nodes (admin, concurrency 4, no config_version bump)
+// 7. POST /api/batch-update-nodes (admin, concurrency 4, no config_version bump)
 func (rt *Router) handleBatchUpdateNodes(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeJSON(w, http.StatusMethodNotAllowed, "Method Not Allowed")
@@ -378,7 +378,7 @@ func (rt *Router) handleBatchUpdateNodes(w http.ResponseWriter, r *http.Request)
 	})
 }
 
-// 8. POST /api/subscription_nodes (admin)
+// 8. POST /api/subscription-nodes (admin)
 func (rt *Router) handleSubscriptionNodes(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeJSON(w, http.StatusMethodNotAllowed, "Method Not Allowed")
@@ -540,7 +540,7 @@ func (rt *Router) handleSubscriptionNodes(w http.ResponseWriter, r *http.Request
 	})
 }
 
-// 9. POST /api/parse_subscription (admin, 5MB limit)
+// 9. POST /api/parse-subscription (admin, 5MB limit)
 func (rt *Router) handleParseSubscription(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")

@@ -748,7 +748,7 @@ export function useManualNodes() {
       networks?: Record<string, NodeNetworkRuntime>;
       testedAt?: string;
       error?: string;
-    }>('/api/agent/probe', {
+    }>(API_ENDPOINTS.AGENT_PROBE, {
       method: 'POST',
       body: JSON.stringify({
         targets,

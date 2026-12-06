@@ -399,8 +399,8 @@ describe('Async initial load no-flash guards', () => {
         });
       }
       if (url === '/api/clients') return clientsDeferred.promise;
-      if (url === '/api/public_cores') return coresDeferred.promise;
-      if (url === '/api/public_links') return linksDeferred.promise;
+      if (url === '/api/public/cores') return coresDeferred.promise;
+      if (url === '/api/public/links') return linksDeferred.promise;
       return Promise.resolve({ success: true, data: [] });
     });
 
@@ -433,7 +433,7 @@ describe('Async initial load no-flash guards', () => {
   it('TransformSelector and RuleTemplateManager wait for lazy-loaded rule templates before warning or showing empty box', async () => {
     const templatesDeferred = createDeferred();
     mockApiGet.mockImplementation((url) => {
-      if (url === '/api/rule_templates') return templatesDeferred.promise;
+      if (url === '/api/rule-templates') return templatesDeferred.promise;
       return Promise.resolve({ success: true, data: [] });
     });
 

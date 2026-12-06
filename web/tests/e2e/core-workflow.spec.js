@@ -93,8 +93,8 @@ test.describe('MiHub Core E2E Workflows', () => {
 
     await submitBulkImportAndWaitSave(page, `${E2E_SUB_URL}\n${E2E_MANUAL_NODE}`);
 
-    // Verify imported subscription in /panel/groups
-    await page.goto('/panel/groups');
+    // Verify imported subscription in /panel/subscriptions
+    await page.goto('/panel/subscriptions');
     await expect(page.locator('body')).toContainText(E2E_SUB_URL);
 
     // Verify imported manual node in /panel/nodes and after full page reload
@@ -112,7 +112,7 @@ test.describe('MiHub Core E2E Workflows', () => {
     await submitBulkImportAndWaitSave(page, E2E_SUB_URL);
 
     // Edit subscription to exclude keyword '官网'
-    await page.goto('/panel/groups');
+    await page.goto('/panel/subscriptions');
     await page.getByRole('button', { name: '编辑' }).first().click();
     const editModal = page.getByRole('dialog');
     await expect(editModal).toBeVisible();
@@ -131,7 +131,7 @@ test.describe('MiHub Core E2E Workflows', () => {
     // Open NodePreviewModal via MoreActionsMenu and verify filtered node preview
     await page.getByRole('button', { name: '更多操作' }).first().click();
     const [previewRes] = await Promise.all([
-      page.waitForResponse((res) => res.url().includes('/api/subscription_nodes') && res.request().method() === 'POST'),
+      page.waitForResponse((res) => res.url().includes('/api/subscription-nodes') && res.request().method() === 'POST'),
       page.getByTestId('subscription-menu-preview').click(),
     ]);
     expect(previewRes.status()).toBe(200);
@@ -154,7 +154,7 @@ test.describe('MiHub Core E2E Workflows', () => {
     await submitBulkImportAndWaitSave(page, `${E2E_SUB_URL}\n${E2E_MANUAL_NODE}`);
 
     // Configure exclude rule '官网' on imported subscription
-    await page.goto('/panel/groups');
+    await page.goto('/panel/subscriptions');
     await page.getByRole('button', { name: '编辑' }).first().click();
     const editModal = page.getByRole('dialog');
     await editModal.getByRole('button', { name: /包含\/排除节点/ }).click();
@@ -168,8 +168,8 @@ test.describe('MiHub Core E2E Workflows', () => {
     expect(patchRes.status()).toBe(200);
     await expect(editModal).toBeHidden();
 
-    // Create a new Profile on /panel/subscriptions
-    await page.goto('/panel/subscriptions');
+    // Create a new Profile on /panel/shares
+    await page.goto('/panel/shares');
     await page.getByRole('button', { name: '新增' }).click();
 
     const profileModal = page.getByRole('dialog', { name: /新增订阅组/ });

@@ -14,7 +14,7 @@ MiHub 将资源划分为**机场订阅（Subscriptions）**、**手动节点（M
 ### 1.1 添加与批量导入
 
 - **统一导入入口**：在订阅面板与节点面板均通过 `web/src/components/modals/ImportModal.vue`（`mode: 'subscriptions' | 'bulk'`）完成批量录入，自动识别 `http://` / `https://` 订阅地址。
-- **机场名称自动识别**：添加或编辑订阅 URL 时，可触发 `POST /api/detect_airport_name` 抓取机场根域名站点标题作为默认名称。
+- **机场名称自动识别**：添加或编辑订阅 URL 时，可触发 `POST /api/detect-airport-name` 抓取机场根域名站点标题作为默认名称。
 - **核心配置字段**（定义于 `SubscriptionSchema`）：
 
 | 字段 | 作用说明 |
@@ -37,8 +37,8 @@ MiHub 将资源划分为**机场订阅（Subscriptions）**、**手动节点（M
 
 ### 1.3 手动刷新与定时同步流量
 
-- **单条刷新**：触发 `POST /api/node_count` 即时拉取订阅内容与 `Subscription-Userinfo` 响应头，更新节点数量（`nodeCount`）与已用/总流量、到期时间（`userInfo`）。单源超时为 **`15000ms`**。
-- **一键全量刷新**：点击「全部刷新」调用 `POST /api/batch_update_nodes`，后端使用 `BATCH_UPDATE_CONCURRENCY = 4` 控制并发并受保护性降级检测约束（避免上游异常返回少量节点时覆盖历史可用计数）。
+- **单条刷新**：触发 `POST /api/node-count` 即时拉取订阅内容与 `Subscription-Userinfo` 响应头，更新节点数量（`nodeCount`）与已用/总流量、到期时间（`userInfo`）。单源超时为 **`15000ms`**。
+- **一键全量刷新**：点击「全部刷新」调用 `POST /api/batch-update-nodes`，后端使用 `BATCH_UPDATE_CONCURRENCY = 4` 控制并发并受保护性降级检测约束（避免上游异常返回少量节点时覆盖历史可用计数）。
 - **定时自动同步**：由进程内定时调度器（`0 */6 * * *`）或外部触发 `/cron/subscriptions` 仅同步开启了 `autoUpdate` 且 `enabled: true` 的远程订阅，并在触发阈值时推送 Telegram 预警。
 
 ---

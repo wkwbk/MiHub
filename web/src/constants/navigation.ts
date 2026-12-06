@@ -18,19 +18,19 @@ export const MAIN_NAV_DEFINITIONS = [
   {
     key: 'nav.groups',
     name: '订阅管理',
-    subPath: '/groups',
+    subPath: '/subscriptions',
     icon: markRaw(Boxes),
   },
   {
     key: 'nav.subscriptions',
     name: '分享管理',
-    subPath: '/subscriptions',
+    subPath: '/shares',
     icon: markRaw(CloudDownload),
   },
   {
     key: 'nav.agents',
-    name: '节点引擎',
-    subPath: '/agents',
+    name: '主机管理',
+    subPath: '/hosts',
     icon: markRaw(Cpu),
   },
   {

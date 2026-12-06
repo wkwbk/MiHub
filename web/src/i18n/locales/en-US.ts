@@ -4138,7 +4138,7 @@ export default {
       nodesCount: '{count} nodes',
     },
     errors: {
-      hint: 'Frontend exceptions captured and submitted to /api/system/error_report (up to latest 100 entries).',
+      hint: 'Frontend exceptions captured and submitted to /api/system/error-report (up to latest 100 entries).',
       searchPlaceholder: 'Search message, context, URL, IP...',
       refresh: 'Refresh',
       clearAll: 'Clear error reports',

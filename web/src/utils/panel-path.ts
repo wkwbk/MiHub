@@ -8,9 +8,9 @@ export const DEFAULT_PANEL_BASE_PATH = '/panel';
 export const PANEL_ADMIN_SUB_ROUTES = Object.freeze([
   '/dashboard',
   '/nodes',
-  '/groups',
   '/subscriptions',
-  '/agents',
+  '/shares',
+  '/hosts',
   '/logs',
   '/settings',
 ] as const);

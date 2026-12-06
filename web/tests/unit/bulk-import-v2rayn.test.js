@@ -41,7 +41,7 @@ describe('批量导入：v2rayn:// 需要走后端解析', () => {
     await bulkImport.handleBulkImport(V2RAYN_LINK, ['g1']);
 
     expect(post).toHaveBeenCalledTimes(1);
-    expect(post.mock.calls[0][0]).toBe('/api/parse_subscription');
+    expect(post.mock.calls[0][0]).toBe('/api/parse-subscription');
     expect(post.mock.calls[0][1]).toEqual({ content: V2RAYN_LINK });
     expect(addedNodes).toHaveLength(1);
     expect(addedNodes[0].url).toBe(CONVERTED_URI);

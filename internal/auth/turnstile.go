@@ -31,7 +31,7 @@ type TurnstileConfig struct {
 	EnableForLogin     bool
 }
 
-// PublicTurnstileConfig is the redacted object exposed via /api/public_config.
+// PublicTurnstileConfig is the redacted object exposed via /api/public/config.
 type PublicTurnstileConfig struct {
 	SiteKey            string `json:"siteKey"`
 	EnableForGuestbook bool   `json:"enableForGuestbook"`
@@ -117,7 +117,7 @@ func ResolveTurnstileConfig(settingsMain map[string]any, env TurnstileEnv) Turns
 	}
 }
 
-// PublicTurnstile returns the redacted Turnstile config for /api/public_config.
+// PublicTurnstile returns the redacted Turnstile config for /api/public/config.
 func PublicTurnstile(settingsMain map[string]any, env TurnstileEnv) PublicTurnstileConfig {
 	resolved := ResolveTurnstileConfig(settingsMain, env)
 	siteKey := ""

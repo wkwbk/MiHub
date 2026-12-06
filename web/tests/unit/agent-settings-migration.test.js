@@ -137,7 +137,7 @@ describe('Agent Hub settings migration into Settings', () => {
     await wrapper.get('[data-testid="notify-test-agent-chat-btn"]').trigger('click');
     await flushPromises();
 
-    expect(mockApiPost).toHaveBeenCalledWith('/api/test_notification', {
+    expect(mockApiPost).toHaveBeenCalledWith('/api/test-notification', {
       channel: 'telegram',
       botToken: '123:abc',
       chatId: '-100123456',

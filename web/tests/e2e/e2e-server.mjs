@@ -90,7 +90,7 @@ async function waitForHealth(baseUrl, child) {
       throw new Error(`mihub-master exited early with code ${child.exitCode}`);
     }
     try {
-      const resp = await fetch(`${baseUrl}/api/public_config`);
+      const resp = await fetch(`${baseUrl}/api/public/config`);
       if (resp.ok) return;
     } catch {
       // retry until ready

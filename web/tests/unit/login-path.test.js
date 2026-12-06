@@ -32,7 +32,7 @@ describe('resolveSafeLoginRedirect', () => {
   it('allows safe internal relative paths', () => {
     expect(resolveSafeLoginRedirect('/panel/settings')).toBe('/panel/settings');
     expect(resolveSafeLoginRedirect(' /panel/nodes?tab=1 ')).toBe('/panel/nodes?tab=1');
-    expect(resolveSafeLoginRedirect(['/panel/groups', '/other'])).toBe('/panel/groups');
+    expect(resolveSafeLoginRedirect(['/panel/subscriptions', '/other'])).toBe('/panel/subscriptions');
   });
 
   it('rejects external, protocol-relative, and login paths', () => {

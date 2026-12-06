@@ -65,7 +65,7 @@ func isSameRedirectURL(r *http.Request, target string) bool {
 
 // PanelAdminSubRoutes enumerates every authenticated admin route suffix relative to panelBasePath.
 // Must stay synchronized with frontend PANEL_ADMIN_SUB_ROUTES in web/src/utils/panel-path.ts.
-var PanelAdminSubRoutes = []string{"/dashboard", "/nodes", "/groups", "/subscriptions", "/agents", "/logs", "/settings"}
+var PanelAdminSubRoutes = []string{"/dashboard", "/nodes", "/subscriptions", "/shares", "/hosts", "/logs", "/settings"}
 
 func normalizeRequestPathname(raw string) string {
 	trimmed := strings.TrimSpace(raw)

@@ -17,8 +17,8 @@ export const API_ENDPOINTS = {
   DATA: '/api/data',
   SETTINGS: '/api/settings',
   SETTINGS_RESET: '/api/settings/reset',
-  SETTINGS_ROTATE_TOKEN: '/api/settings/rotate_token',
-  RULE_TEMPLATES: '/api/rule_templates',
+  SETTINGS_ROTATE_TOKEN: '/api/settings/rotate-token',
+  RULE_TEMPLATES: '/api/rule-templates',
   LOGS: '/api/logs',
 
   // 细粒度资源 CRUD
@@ -43,14 +43,14 @@ export const API_ENDPOINTS = {
   PROFILES_REORDER: '/api/profiles/reorder',
 
   // 订阅与节点相关
-  SUB_NODES: '/api/subscription_nodes',
-  NODE_COUNT: '/api/node_count',
+  SUB_NODES: '/api/subscription-nodes',
+  NODE_COUNT: '/api/node-count',
   NODES_INSPECT: '/api/nodes/inspect',
   NODES_TCPING: '/api/nodes/tcping',
-  FETCH_EXTERNAL: '/api/fetch_external_url',
-  PARSE_SUBSCRIPTION: '/api/parse_subscription',
-  BATCH_UPDATE: '/api/batch_update_nodes',
-  DETECT_AIRPORT_NAME: '/api/detect_airport_name',
+  FETCH_EXTERNAL: '/api/fetch-external-url',
+  PARSE_SUBSCRIPTION: '/api/parse-subscription',
+  BATCH_UPDATE: '/api/batch-update-nodes',
+  DETECT_AIRPORT_NAME: '/api/detect-airport-name',
 
   // 转换与短链服务
   SUBCONVERTER_TEST: '/api/subconverter/test',
@@ -78,7 +78,7 @@ export const API_ENDPOINTS = {
   BACKUP_R2_DELETE: '/api/backup/r2/delete',
 
   // 通知与 Telegram
-  TEST_NOTIFICATION: '/api/test_notification',
+  TEST_NOTIFICATION: '/api/test-notification',
   TELEGRAM_SETUP: '/api/telegram/setup',
   TELEGRAM_WEBHOOK: '/api/telegram/webhook',
 
@@ -91,19 +91,20 @@ export const API_ENDPOINTS = {
   SYSTEM_LOGS_STREAM: '/api/system/logs/stream',
   SYSTEM_LOGS_LEVEL: '/api/system/logs/level',
   SYSTEM_LOGS_DOWNLOAD: '/api/system/logs/download',
-  SYSTEM_AUDIT_LOGS: '/api/system/audit_logs',
+  SYSTEM_AUDIT_LOGS: '/api/system/audit-logs',
   SYSTEM_DIAGNOSTICS_BUNDLE: '/api/system/diagnostics/bundle',
-  SYSTEM_ERROR_REPORTS: '/api/system/error_reports',
+  SYSTEM_ERROR_REPORT: '/api/system/error-report',
+  SYSTEM_ERROR_REPORTS: '/api/system/error-reports',
 
   // 公开页与管理资源
-  PUBLIC_CONFIG: '/api/public_config',
+  PUBLIC_CONFIG: '/api/public/config',
   PUBLIC_PROFILES: '/api/public/profiles',
   PUBLIC_PREVIEW: '/api/public/preview',
   PUBLIC_GUESTBOOK: '/api/public/guestbook',
   GUESTBOOK_MANAGE: '/api/guestbook/manage',
   CLIENTS: '/api/clients',
-  PUBLIC_CORES: '/api/public_cores',
-  PUBLIC_LINKS: '/api/public_links',
+  PUBLIC_CORES: '/api/public/cores',
+  PUBLIC_LINKS: '/api/public/links',
   GITHUB_RELEASE: '/api/github/release',
   RELEASES_BATCH: '/api/releases/batch',
 
@@ -133,6 +134,8 @@ export const API_ENDPOINTS = {
   AGENT_XRAY_REALITY_KEYPAIR: '/api/agent/xray/reality-keypair',
   AGENT_XRAY_REALITY_SCAN: '/api/agent/xray/reality-scan',
   AGENT_XRAY_WIREGUARD_KEYPAIR: '/api/agent/xray/wireguard-keypair',
+  AGENT_STATE_EXPORT: '/api/agent/state/export',
+  AGENT_STATE_IMPORT: '/api/agent/state/import',
 } as const;
 
 export const AGENT_PATHS = {

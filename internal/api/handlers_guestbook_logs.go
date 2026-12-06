@@ -294,7 +294,7 @@ func (rt *Router) handleLogs(w http.ResponseWriter, r *http.Request) {
 }
 
 // =========================================================================
-// Error Reports: POST /api/system/error_report (public, rate-limited + deduped)
+// Error Reports: POST /api/system/error-report (public, rate-limited + deduped)
 // =========================================================================
 
 type errorReportLimiter struct {

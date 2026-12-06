@@ -18,7 +18,7 @@ export default defineConfig({
   },
   webServer: {
     command: 'node tests/e2e/e2e-server.mjs',
-    url: `${baseURL}/api/public_config`,
+    url: `${baseURL}/api/public/config`,
     reuseExistingServer: !process.env.CI,
     timeout: 60_000,
     env: {

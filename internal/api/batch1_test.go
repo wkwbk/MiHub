@@ -198,7 +198,7 @@ func TestBatch1CRUD_OCC_Settings_Collections_Guestbook_Logs(t *testing.T) {
 	}
 
 	// Rotate subscription token
-	code, rotTok := doAdminJSON(t, base, http.MethodPost, "/api/settings/rotate_token", nil)
+	code, rotTok := doAdminJSON(t, base, http.MethodPost, "/api/settings/rotate-token", nil)
 	if code != http.StatusOK || rotTok["data"].(map[string]any)["rotated"] != true {
 		t.Fatalf("rotate_token failed: %d %+v", code, rotTok)
 	}
@@ -242,7 +242,7 @@ func TestBatch1CRUD_OCC_Settings_Collections_Guestbook_Logs(t *testing.T) {
 	// 7. Error report rate limit (max 6 persisted per 60s)
 	for i := 0; i < 8; i++ {
 		payload, _ := json.Marshal(map[string]any{"message": "err", "context": "ctx-" + string(rune('a'+i))})
-		r, _ := http.Post(base+"/api/system/error_report", "application/json", bytes.NewReader(payload))
+		r, _ := http.Post(base+"/api/system/error-report", "application/json", bytes.NewReader(payload))
 		var erOut map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&erOut)
 		r.Body.Close()

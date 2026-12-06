@@ -74,7 +74,7 @@ MiHub 内置了版本代理接口、订阅拉取访问日志系统以及可选�
 
 1. **构建环境变量**：
    ```ini
-   VITE_ERROR_REPORT_URL=/api/system/error_report
+   VITE_ERROR_REPORT_URL=/api/system/error-report
    ```
 2. **运行时全局变量**：在页面挂载 `window.__MIHUB_ERROR_REPORT_URL__`。
 
@@ -82,7 +82,7 @@ MiHub 内置了版本代理接口、订阅拉取访问日志系统以及可选�
 
 ### 3.2 服务端限流与存储边界（`internal/api/handlers_guestbook_logs.go`）
 
-`POST /api/system/error_report` 接收前端上报时具备严格的防洪与截断机制：
+`POST /api/system/error-report` 接收前端上报时具备严格的防洪与截断机制：
 
 - **请求体积与字段截断**：限制请求体体积，并截断过长的 `message`、`stack` 与 `additionalData`；
 - **指纹去重与频控**：按错误指纹进行冷却去重与分钟级写入限流；

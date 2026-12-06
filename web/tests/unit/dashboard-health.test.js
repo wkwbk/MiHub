@@ -73,11 +73,11 @@ describe('dashboard health helpers', () => {
       actionQuery: { focus: 'mytoken' },
     });
     expect(items.find((item) => item.id === 'subscription-errors')).toMatchObject({
-      actionRoute: '/panel/groups',
+      actionRoute: '/panel/subscriptions',
       actionQuery: { status: 'error' },
     });
     expect(items.find((item) => item.id === 'disabled-subscriptions')).toMatchObject({
-      actionRoute: '/panel/groups',
+      actionRoute: '/panel/subscriptions',
       actionQuery: { status: 'disabled' },
     });
   });

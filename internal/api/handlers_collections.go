@@ -21,7 +21,7 @@ var (
 )
 
 // =========================================================================
-// Rule Templates: GET/POST /api/rule_templates (admin auth)
+// Rule Templates: GET/POST /api/rule-templates (admin auth)
 // =========================================================================
 
 func (rt *Router) handleRuleTemplates(w http.ResponseWriter, r *http.Request) {
@@ -161,7 +161,7 @@ func normalizeRuleTemplateItems(rawItems []map[string]any, now string) []map[str
 }
 
 // =========================================================================
-// Public Collections: /api/clients, /api/public_cores, /api/public_links
+// Public Collections: /api/clients, /api/public/cores, /api/public/links
 // (GET is public; POST, POST */init, DELETE require admin auth)
 // =========================================================================
 

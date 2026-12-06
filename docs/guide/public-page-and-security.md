@@ -84,11 +84,11 @@ MiHub 支持对接 **Sink** 短链服务，将较长的订阅或分组链接缩�
 
 `EvaluatePageAccess` 作为非 API / 非订阅 / 非静态资源页面的单一权限真源，执行以下规则：
 
-1. **统一管理后台基路径**（`panelBasePath`）：默认基路径为 `/panel`（直接访问 `/panel` 打开登录页，已登录自动跳转 `/panel/dashboard`；后台子路由包含 `/panel/dashboard`、`/panel/nodes`、`/panel/groups`、`/panel/subscriptions`、`/panel/agents`、`/panel/logs`、`/panel/settings`）。设置自定义隐身路径（如 `/m-8f3a2c`）后，整个后台路由与登录入口均迁移至 `{panelBasePath}` 与 `{panelBasePath}/*`，原 `/panel/*` 及未登录直接访问子路由均会立即被拦截并展示伪装页。
+1. **统一管理后台基路径**（`panelBasePath`）：默认基路径为 `/panel`（直接访问 `/panel` 打开登录页，已登录自动跳转 `/panel/dashboard`；后台子路由包含 `/panel/dashboard`、`/panel/nodes`、`/panel/subscriptions`、`/panel/shares`、`/panel/hosts`、`/panel/logs`、`/panel/settings`）。设置自定义隐身路径（如 `/m-8f3a2c`）后，整个后台路由与登录入口均迁移至 `{panelBasePath}` 与 `{panelBasePath}/*`，原 `/panel/*` 及未登录直接访问子路由均会立即被拦截并展示伪装页。
 2. **伪装响应策略**（`disguise`）：
    - `pageType: 'default'`：返回不可缓存的干净 `404` 伪装页面；
    - `pageType: 'redirect'`：配置有效 `redirectUrl` 后返回 `302` 重定向至目标站（未填 URL 时回退 404，绝不泄露无效配置）。
-3. **后台路由强保护与零泄漏约束**：`{panelBasePath}/*` 下所有管理子页仅放行通过 `authMiddleware` 校验的管理员会话，未登录访问后台子页或失效路径均返回伪装页响应；未登录访问公开页 `/` 与 `/api/public_config` 时绝不泄露自定义 `panelBasePath`。
+3. **后台路由强保护与零泄漏约束**：`{panelBasePath}/*` 下所有管理子页仅放行通过 `authMiddleware` 校验的管理员会话，未登录访问后台子页或失效路径均返回伪装页响应；未登录访问公开页 `/` 与 `/api/public/config` 时绝不泄露自定义 `panelBasePath`。
 4. **双路径独立配置与冲突防护**：订阅路径前缀（`profileToken`，默认 `sub` -> `/sub/{token}`）与管理后台基路径（`panelBasePath`，默认 `/panel` -> `/panel/*`）完全独立可配，前后端均会自动校验避免两者一级前缀重叠或使用系统保留词。
 
 ### 3.2 禁止浏览器直接访问订阅（`allowBrowserSubAccess`）

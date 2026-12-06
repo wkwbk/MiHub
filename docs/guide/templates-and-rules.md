@@ -43,7 +43,7 @@ MiHub 内置统一的模板模型与渲染管线（位于 `internal/subscription
 
 ### 1.3 自定义规则模板管理（`RuleTemplateManager`）
 
-在管理后台「服务集成 / 模板设置」中可通过 `RuleTemplateManager.vue`（对应后端 `/api/rule_templates`）创建与编辑自定义 INI 模板，并在全局或订阅组中通过 `custom:<templateId>` 引用：
+在管理后台「服务集成 / 模板设置」中可通过 `RuleTemplateManager.vue`（对应后端 `/api/rule-templates`）创建与编辑自定义 INI 模板，并在全局或订阅组中通过 `custom:<templateId>` 引用：
 
 - 模板结构支持标准 `[custom]` 区块：
   - `ruleset=<策略组名>,<规则源 URL 或 []GEOIP,CN / []FINAL>`

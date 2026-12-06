@@ -72,7 +72,7 @@ MiHub 在设置页「集成与服务」中将出站推送与交互管理拆分�
   - **自定义 Webhook 推送**（`notifications.webhook`）：配置 `enabled`、`url` 与可选 `secret`（写入 `X-MiHub-Secret` 请求头）。
 - **面板通知事件**（`notifications.panelEvents`）：可独立开关 `subscriptionSync`（定时订阅同步汇总）、`tokenRotate`（订阅 Token 轮换）、`guestbook`（公开留言板新留言）与 `settingsUpdate`（系统设置更新，默认关闭），同时支持 Telegram 与 Webhook 渠道推送。
 - **Agent 运维告警**（`notifications.agentAlerts`）：保存时自动同步到 Master Agent 内存与 `agent_kv_config`（同类告警 30 分钟冷却防抖），支持主机离线、内核运行异常、TLS 证书临期、用户流量配额与并发在线 IP 超限五类告警，并支持可选 `telegramChatIdOverride` 将告警单独分流到指定群组。
-- **渠道测试**：通过 `POST /api/test_notification`（`channel` 支持 `"telegram"`、`"webhook"`、`"all"`）直接测试当前表单配置或服务端已保存凭据。
+- **渠道测试**：通过 `POST /api/test-notification`（`channel` 支持 `"telegram"`、`"webhook"`、`"all"`）直接测试当前表单配置或服务端已保存凭据。
 
 ### 2. Telegram 交互式 Bot（Webhook 双向管理）
 

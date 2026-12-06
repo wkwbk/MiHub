@@ -48,15 +48,15 @@ describe('dashboard UI components', () => {
     expect(wrapper.emitted('navigate')?.[0]).toEqual(['/panel/nodes', {}]);
 
     await wrapper.find('[data-testid="stat-card-traffic"]').trigger('click');
-    expect(wrapper.emitted('navigate')?.[1]).toEqual(['/panel/groups', { status: 'low-traffic' }]);
+    expect(wrapper.emitted('navigate')?.[1]).toEqual(['/panel/subscriptions', { status: 'low-traffic' }]);
 
     const subCard = wrapper.find('[data-testid="stat-card-subscriptions"]');
     expect(subCard.text()).toContain('需要刷新节点');
     await subCard.trigger('click');
-    expect(wrapper.emitted('navigate')?.[2]).toEqual(['/panel/groups', { status: 'zero-nodes' }]);
+    expect(wrapper.emitted('navigate')?.[2]).toEqual(['/panel/subscriptions', { status: 'zero-nodes' }]);
 
     await wrapper.find('[data-testid="stat-card-profiles"]').trigger('click');
-    expect(wrapper.emitted('navigate')?.[3]).toEqual(['/panel/subscriptions', { focus: 'profiles' }]);
+    expect(wrapper.emitted('navigate')?.[3]).toEqual(['/panel/shares', { focus: 'profiles' }]);
   });
 
   it('shows a setup checklist in right panel when tokens or profiles are missing', () => {

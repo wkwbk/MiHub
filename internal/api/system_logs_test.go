@@ -27,8 +27,8 @@ func TestSystemLogsAuthAndQueryFiltering(t *testing.T) {
 		{http.MethodGet, "/api/system/logs/stream"},
 		{http.MethodPut, "/api/system/logs/level"},
 		{http.MethodGet, "/api/system/logs/download"},
-		{http.MethodGet, "/api/system/error_reports"},
-		{http.MethodDelete, "/api/system/error_reports"},
+		{http.MethodGet, "/api/system/error-reports"},
+		{http.MethodDelete, "/api/system/error-reports"},
 	} {
 		req, _ := http.NewRequest(ep.method, baseURL+ep.path, nil)
 		resp, err := http.DefaultClient.Do(req)
@@ -215,12 +215,12 @@ func TestSystemErrorReportsLifecycle(t *testing.T) {
 
 	// Report an error via public endpoint.
 	postResp, err := http.Post(
-		baseURL+"/api/system/error_report",
+		baseURL+"/api/system/error-report",
 		"application/json",
 		strings.NewReader(`{"message":"TypeError: undefined","context":"LogsView","url":"http://127.0.0.1/panel/logs","stack":"at foo.ts:12"}`),
 	)
 	if err != nil {
-		t.Fatalf("POST /api/system/error_report: %v", err)
+		t.Fatalf("POST /api/system/error-report: %v", err)
 	}
 	postResp.Body.Close()
 	if postResp.StatusCode != http.StatusOK {
@@ -228,9 +228,9 @@ func TestSystemErrorReportsLifecycle(t *testing.T) {
 	}
 
 	// Admin lists error reports.
-	status, listBody := doAdminJSON(t, baseURL, http.MethodGet, "/api/system/error_reports", nil)
+	status, listBody := doAdminJSON(t, baseURL, http.MethodGet, "/api/system/error-reports", nil)
 	if status != http.StatusOK || listBody["success"] != true {
-		t.Fatalf("GET /api/system/error_reports failed: status=%d body=%+v", status, listBody)
+		t.Fatalf("GET /api/system/error-reports failed: status=%d body=%+v", status, listBody)
 	}
 	reports, _ := listBody["data"].([]any)
 	if len(reports) != 1 {
@@ -238,13 +238,13 @@ func TestSystemErrorReportsLifecycle(t *testing.T) {
 	}
 
 	// Admin clears error reports.
-	status, _ = doAdminJSON(t, baseURL, http.MethodDelete, "/api/system/error_reports", nil)
+	status, _ = doAdminJSON(t, baseURL, http.MethodDelete, "/api/system/error-reports", nil)
 	if status != http.StatusOK {
-		t.Fatalf("DELETE /api/system/error_reports failed: %d", status)
+		t.Fatalf("DELETE /api/system/error-reports failed: %d", status)
 	}
-	status, afterClear := doAdminJSON(t, baseURL, http.MethodGet, "/api/system/error_reports", nil)
+	status, afterClear := doAdminJSON(t, baseURL, http.MethodGet, "/api/system/error-reports", nil)
 	if status != http.StatusOK {
-		t.Fatalf("GET /api/system/error_reports after clear failed: %d", status)
+		t.Fatalf("GET /api/system/error-reports after clear failed: %d", status)
 	}
 	afterList, _ := afterClear["data"].([]any)
 	if len(afterList) != 0 {
@@ -261,8 +261,8 @@ func TestSystemAuditLogsAndDiagnosticsBundle(t *testing.T) {
 		method string
 		path   string
 	}{
-		{http.MethodGet, "/api/system/audit_logs"},
-		{http.MethodDelete, "/api/system/audit_logs"},
+		{http.MethodGet, "/api/system/audit-logs"},
+		{http.MethodDelete, "/api/system/audit-logs"},
 		{http.MethodGet, "/api/system/diagnostics/bundle"},
 	} {
 		req, _ := http.NewRequest(ep.method, baseURL+ep.path, nil)
@@ -301,9 +301,9 @@ func TestSystemAuditLogsAndDiagnosticsBundle(t *testing.T) {
 	}
 
 	// 3. Query audit logs and verify filters.
-	status, auditRes := doAdminJSON(t, baseURL, http.MethodGet, "/api/system/audit_logs?category=auth", nil)
+	status, auditRes := doAdminJSON(t, baseURL, http.MethodGet, "/api/system/audit-logs?category=auth", nil)
 	if status != http.StatusOK || auditRes["success"] != true {
-		t.Fatalf("GET /api/system/audit_logs failed: status=%d body=%+v", status, auditRes)
+		t.Fatalf("GET /api/system/audit-logs failed: status=%d body=%+v", status, auditRes)
 	}
 	auditData, _ := auditRes["data"].(map[string]any)
 	entries, _ := auditData["entries"].([]any)
@@ -368,13 +368,13 @@ func TestSystemAuditLogsAndDiagnosticsBundle(t *testing.T) {
 	}
 
 	// 5. Clear audit logs and confirm audit.clear entry remains.
-	status, _ = doAdminJSON(t, baseURL, http.MethodDelete, "/api/system/audit_logs", nil)
+	status, _ = doAdminJSON(t, baseURL, http.MethodDelete, "/api/system/audit-logs", nil)
 	if status != http.StatusOK {
-		t.Fatalf("DELETE /api/system/audit_logs failed: %d", status)
+		t.Fatalf("DELETE /api/system/audit-logs failed: %d", status)
 	}
-	status, afterClear := doAdminJSON(t, baseURL, http.MethodGet, "/api/system/audit_logs", nil)
+	status, afterClear := doAdminJSON(t, baseURL, http.MethodGet, "/api/system/audit-logs", nil)
 	if status != http.StatusOK {
-		t.Fatalf("GET /api/system/audit_logs after clear failed: %d", status)
+		t.Fatalf("GET /api/system/audit-logs after clear failed: %d", status)
 	}
 	acData, _ := afterClear["data"].(map[string]any)
 	acEntries, _ := acData["entries"].([]any)

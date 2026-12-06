@@ -80,7 +80,7 @@ func TestPanelBasePathAccessControlZeroLeakAndRedirects(t *testing.T) {
 	}
 
 	// Unauthenticated protected, legacy /login, /explore, & unknown paths -> 404 disguise.
-	for _, blocked := range []string{"/panel/dashboard", "/panel/agents", "/panel/login", "/login", "/explore", "/dashboard", "/dashboard/settings"} {
+	for _, blocked := range []string{"/panel/dashboard", "/panel/hosts", "/panel/login", "/login", "/explore", "/dashboard", "/dashboard/settings"} {
 		resp, _ := doGETRaw(t, noRedirClient, base+blocked)
 		if resp.StatusCode != http.StatusNotFound {
 			t.Fatalf("expected 404 disguise for unauth %s, got %d", blocked, resp.StatusCode)
@@ -146,7 +146,7 @@ func TestPanelBasePathAccessControlZeroLeakAndRedirects(t *testing.T) {
 		}
 	}
 
-	// Zero-leak guarantees on public route / & /api/public_config.
+	// Zero-leak guarantees on public route / & /api/public/config.
 	for _, pubPath := range []string{"/"} {
 		resp, htmlBody := doGETRaw(t, noRedirClient, base+pubPath)
 		if resp.StatusCode != http.StatusOK {
@@ -164,12 +164,12 @@ func TestPanelBasePathAccessControlZeroLeakAndRedirects(t *testing.T) {
 		}
 	}
 
-	rPubCfg, pubCfgBody := doGETRaw(t, noRedirClient, base+"/api/public_config", [2]string{"X-MiHub-Path", "/"})
+	rPubCfg, pubCfgBody := doGETRaw(t, noRedirClient, base+"/api/public/config", [2]string{"X-MiHub-Path", "/"})
 	if rPubCfg.StatusCode != http.StatusOK {
-		t.Fatalf("GET /api/public_config failed: %d", rPubCfg.StatusCode)
+		t.Fatalf("GET /api/public/config failed: %d", rPubCfg.StatusCode)
 	}
 	if strings.Contains(pubCfgBody, "m-secret") {
-		t.Fatalf("zero-leak violation: /api/public_config leaked custom panelBasePath: %s", pubCfgBody)
+		t.Fatalf("zero-leak violation: /api/public/config leaked custom panelBasePath: %s", pubCfgBody)
 	}
 	var pubCfg map[string]any
 	if err := json.Unmarshal([]byte(pubCfgBody), &pubCfg); err != nil {
@@ -179,18 +179,18 @@ func TestPanelBasePathAccessControlZeroLeakAndRedirects(t *testing.T) {
 		t.Fatalf("unexpected public_config flags from /: %+v", pubCfg)
 	}
 	if _, leaked := pubCfg["panelBasePath"]; leaked {
-		t.Fatalf("unexpected panelBasePath key on /api/public_config from /: %+v", pubCfg)
+		t.Fatalf("unexpected panelBasePath key on /api/public/config from /: %+v", pubCfg)
 	}
 
 	for _, caller := range []string{"/m-secret", "/m-secret/"} {
-		rPC, pcRaw := doGETRaw(t, noRedirClient, base+"/api/public_config", [2]string{"X-MiHub-Path", caller})
+		rPC, pcRaw := doGETRaw(t, noRedirClient, base+"/api/public/config", [2]string{"X-MiHub-Path", caller})
 		if rPC.StatusCode != http.StatusOK {
-			t.Fatalf("GET /api/public_config (%s) failed: %d", caller, rPC.StatusCode)
+			t.Fatalf("GET /api/public/config (%s) failed: %d", caller, rPC.StatusCode)
 		}
 		var pcMap map[string]any
 		_ = json.Unmarshal([]byte(pcRaw), &pcMap)
 		if pcMap["hasCustomPanelPath"] != true || pcMap["isLoginPath"] != true || pcMap["panelBasePath"] != "/m-secret" {
-			t.Fatalf("unexpected /api/public_config for %s: %+v", caller, pcMap)
+			t.Fatalf("unexpected /api/public/config for %s: %+v", caller, pcMap)
 		}
 	}
 
