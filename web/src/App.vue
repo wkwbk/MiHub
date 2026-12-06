@@ -126,9 +126,6 @@ const loginComponent = computed(() => {
   return sessionStore.publicConfig?.hasCustomPanelPath ? NotFound : Login;
 });
 
-// 设置页自带吸底操作栏（内含回到顶部按钮），隐藏全局悬浮 ScrollToTop 以避免重叠
-const isModernSettingsPage = computed(() => isLoggedIn.value && route.name === 'Settings');
-
 let cleanupDesktopGuards: (() => void) | null = null;
 
 onMounted(async () => {
@@ -303,7 +300,7 @@ const isCustomPageFullWidth = computed(() => {
               shouldCenterMain
                 ? 'py-6 flex items-center justify-center'
                 : [
-                    isModernSettingsPage && !showUpdateNotice ? 'pt-0 md:pt-6' : 'pt-6',
+                    'pt-6',
                     showModernNavBar ? 'pb-[calc(6rem+max(env(safe-area-inset-bottom,0px),12px))] md:pb-6' : 'pb-6',
                   ],
             ],
@@ -423,7 +420,7 @@ const isCustomPageFullWidth = computed(() => {
       @update:show="versionStore.closeModal"
     />
     <Footer v-if="shouldShowFooter" :has-mobile-nav="showModernNavBar" :hide-branding="shouldHidePublicBranding" />
-    <ScrollToTop v-if="!isDesktop && (isLoggedIn || isPublicRoute) && !isModernSettingsPage" />
+    <ScrollToTop v-if="!isDesktop && (isLoggedIn || isPublicRoute)" />
     </template>
     </div>
   </TooltipProvider>

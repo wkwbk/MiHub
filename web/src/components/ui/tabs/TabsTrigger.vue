@@ -17,6 +17,8 @@ const tabsTriggerVariants = cva(
           'grow gap-1.5 rounded-sm px-2.5 py-1.5 sm:px-3 sm:py-1 text-xs text-fg-muted hover:text-fg data-[state=active]:bg-[var(--surface-modal-active)] data-[state=active]:shadow-[0_1px_2px_rgba(0,0,0,0.08)] dark:data-[state=active]:shadow-[0_1px_3px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.08)] data-[state=active]:text-fg',
         surface:
           'min-w-0 gap-1.5 sm:gap-2 rounded-md border border-transparent px-2 sm:px-3 py-2 text-xs sm:text-sm text-fg-muted hover:bg-hover hover:text-fg data-[state=active]:bg-active data-[state=active]:text-fg data-[state=active]:border-line-strong',
+        underline:
+          'relative isolate min-w-0 gap-1.5 px-2.5 py-2.5 text-xs sm:text-sm text-fg-muted transition-colors hover:text-fg data-[state=active]:text-fg before:pointer-events-none before:absolute before:inset-x-0.5 before:inset-y-1.5 before:-z-10 before:rounded-md before:bg-transparent before:transition-colors hover:before:bg-active after:absolute after:inset-x-1 after:bottom-0 after:h-[2px] after:rounded-full after:bg-transparent data-[state=active]:after:bg-fg',
       },
     },
     defaultVariants: {

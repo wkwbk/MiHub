@@ -286,8 +286,10 @@ describe('Async initial load no-flash guards', () => {
 
     workersDeferred.resolve({ success: true, workers: [] });
     await flushPromises();
+    expect(wrapper.find('[data-testid="agent-hub-header-loading"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="agent-hub-loading"]').exists()).toBe(false);
-    expect(wrapper.text()).toContain('Master v1.0.0');
+    expect(wrapper.text()).toContain('Master');
+    expect(wrapper.text()).not.toContain('Master 未就绪');
     expect(wrapper.text()).toContain('尚未发现已接入节点');
   });
 

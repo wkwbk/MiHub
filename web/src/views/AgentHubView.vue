@@ -4,6 +4,7 @@ import {
   Activity,
   ArrowLeft,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -51,8 +52,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu/index.js';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip/index.js';
+import WorkspaceTopBar from '@/components/layout/WorkspaceTopBar.vue';
 import HostSidebar from '@/components/agents/HostSidebar.vue';
 import HostTelemetryBar from '@/components/agents/HostTelemetryBar.vue';
 import HostOverviewCard from '@/components/agents/HostOverviewCard.vue';
@@ -321,6 +324,9 @@ const orderedNavWorkers = computed(() => {
 });
 const selectedWorkerIndex = computed(() =>
   selectedWorker.value ? orderedNavWorkers.value.findIndex((w) => w.id === selectedWorker.value?.id) : -1,
+);
+const isHostDetailMode = computed(
+  () => activeMainTab.value === 'hosts' && hostDetailOpen.value && Boolean(selectedWorker.value),
 );
 
 function handleMainTabClick(tabId: (typeof mainTabs.value)[number]['id']) {
@@ -1029,173 +1035,302 @@ onUnmounted(() => {
 
 <template>
   <div class="w-full space-y-4">
-    <!-- Clean Top Action Header -->
+    <!-- Unified Single-Row Workspace Top Bar -->
     <TooltipProvider :delay-duration="250">
-    <div class="rounded-md border border-line bg-surface card-shadow p-4 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex flex-wrap items-center gap-2.5 min-w-0">
-        <h1 class="text-lg font-semibold text-fg shrink-0">{{ t('agents.hub.title') }}</h1>
-        <span
-          v-if="!initialLoaded"
-          data-testid="agent-hub-header-loading"
-          class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] bg-hover text-fg-muted border-line"
+      <WorkspaceTopBar>
+        <!-- Left Zone: Detail Focus Breadcrumb OR 6-Domain Underline Tabs -->
+        <div
+          v-if="isHostDetailMode && selectedWorker"
+          data-testid="agent-hub-detail-back-bar"
+          class="flex min-w-0 flex-1 items-center gap-1.5 py-1.5"
         >
-          <Loader2 class="h-3 w-3 animate-spin shrink-0" />
-          {{ t('agents.hub.connectingMaster') }}
-        </span>
-        <span
-          v-else
-          class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px]"
-          :class="health?.success ? 'bg-status-success-bg text-status-success border-status-success-border' : 'bg-hover text-fg-muted border-line'"
-        >
-          <span class="h-1.5 w-1.5 rounded-full shrink-0" :class="health?.success ? 'bg-emerald-500' : 'bg-fg-subtle'" />
-          <template v-if="health?.success">
-            {{
-              t('agents.hub.masterOnlineSummary', {
-                version: health.version,
-                online: health.workersOnline ?? onlineWorkers.length,
-                total: health.workersTotal ?? workers.length,
-              })
-            }}
-          </template>
-          <template v-else>{{ t('agents.hub.masterNotReady') }}</template>
-        </span>
-        <button
-          v-if="health?.success"
-          type="button"
-          class="hidden sm:inline-flex px-2 py-0.5 rounded-md border border-line bg-inset text-[11px] text-fg-muted font-mono hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
-          @click="coreManagerModalOpen = true"
-        >
-          {{ t('agents.hub.probeLabel', { core: probeCoreSummary || t('agents.hub.tcpFallback') }) }}
-        </button>
-      </div>
+          <button
+            type="button"
+            data-testid="agent-hub-detail-back-btn"
+            class="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs sm:text-sm font-medium text-fg-muted hover:bg-active hover:text-fg transition-colors cursor-pointer"
+            @click="hostDetailOpen = false"
+          >
+            <ArrowLeft class="h-3.5 w-3.5 shrink-0" />
+            <span>{{ t('agents.hub.hostListBreadcrumb') }}</span>
+          </button>
+          <span aria-hidden="true" class="text-fg-subtle/60 select-none text-sm">/</span>
 
-      <div class="flex flex-wrap items-center gap-2 shrink-0">
-        <!-- Combined Live SSE Push + Refresh Pill -->
-        <div class="inline-flex h-8 items-center rounded-md border border-line bg-inset p-0.5 gap-0.5">
-          <Tooltip>
-            <TooltipTrigger as-child>
+          <!-- Host Switcher Dropdown -->
+          <DropdownMenu v-if="orderedNavWorkers.length > 1">
+            <DropdownMenuTrigger as-child>
               <button
                 type="button"
-                data-testid="agent-hub-live-toggle"
-                class="inline-flex h-full items-center gap-1.5 rounded-sm px-2.5 text-xs font-medium transition-colors hover:bg-hover"
-                :class="sseStatus === 'connected' ? 'text-fg' : 'text-fg-muted'"
-                @click="liveEnabled = !liveEnabled"
+                :aria-label="t('agents.hub.switchHost')"
+                class="inline-flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs sm:text-sm font-semibold text-fg hover:bg-active data-[state=open]:bg-active transition-colors cursor-pointer"
+              >
+                <span
+                  class="h-2 w-2 rounded-full shrink-0"
+                  :class="selectedWorker.online ? 'bg-emerald-500' : 'bg-fg-subtle'"
+                />
+                <span class="truncate max-w-[160px] sm:max-w-[240px]">{{ selectedWorker.name }}</span>
+                <ChevronDown class="h-3.5 w-3.5 shrink-0 text-fg-muted" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" class="w-56 max-h-72 overflow-y-auto">
+              <DropdownMenuItem
+                v-for="wk in orderedNavWorkers"
+                :key="wk.id"
+                class="flex items-center justify-between gap-2"
+                @select="selectWorker(wk.id, true)"
+              >
+                <span class="flex min-w-0 items-center gap-2">
+                  <span
+                    class="h-1.5 w-1.5 rounded-full shrink-0"
+                    :class="wk.online ? 'bg-emerald-500' : 'bg-fg-subtle'"
+                  />
+                  <span class="truncate">{{ wk.name }}</span>
+                  <span
+                    v-if="wk.region"
+                    class="shrink-0 rounded bg-hover px-1 py-0.5 text-[10px] font-mono text-fg-muted uppercase"
+                  >
+                    {{ wk.region }}
+                  </span>
+                </span>
+                <Check v-if="wk.id === selectedWorker.id" class="h-3.5 w-3.5 shrink-0 text-fg" />
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <div v-else class="inline-flex min-w-0 items-center gap-1.5 px-2 py-1 text-xs sm:text-sm font-semibold text-fg">
+            <span
+              class="h-2 w-2 rounded-full shrink-0"
+              :class="selectedWorker.online ? 'bg-emerald-500' : 'bg-fg-subtle'"
+            />
+            <span class="truncate max-w-[180px] sm:max-w-[260px]">{{ selectedWorker.name }}</span>
+          </div>
+
+          <!-- Quick Prev / Next Pager -->
+          <div v-if="orderedNavWorkers.length > 1" class="ml-1 inline-flex shrink-0 items-center gap-0.5">
+            <button
+              type="button"
+              class="inline-flex h-6 w-6 items-center justify-center rounded text-fg-muted hover:bg-active hover:text-fg transition-colors cursor-pointer"
+              :aria-label="t('agents.hub.prevHost')"
+              :title="t('agents.hub.prevHost')"
+              @click="stepSelectedWorker(-1)"
+            >
+              <ChevronLeft class="h-3.5 w-3.5" />
+            </button>
+            <span class="px-1 text-[11px] font-mono tabular-nums text-fg-muted select-none">
+              {{ selectedWorkerIndex + 1 }} / {{ orderedNavWorkers.length }}
+            </span>
+            <button
+              type="button"
+              class="inline-flex h-6 w-6 items-center justify-center rounded text-fg-muted hover:bg-active hover:text-fg transition-colors cursor-pointer"
+              :aria-label="t('agents.hub.nextHost')"
+              :title="t('agents.hub.nextHost')"
+              @click="stepSelectedWorker(1)"
+            >
+              <ChevronRight class="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+
+        <div v-else ref="mainTabsWrapperRef" class="relative min-w-0 max-w-full flex-1 -mb-px">
+          <Tabs v-model="activeMainTab">
+            <TabsList variant="underline" class="flex flex-nowrap justify-start">
+              <TabsTrigger
+                v-for="tab in mainTabs"
+                :key="tab.id"
+                :value="tab.id"
+                variant="underline"
+                class="group shrink-0"
+                @click="handleMainTabClick(tab.id)"
+              >
+                <component :is="tab.icon" class="hidden sm:block h-3.5 w-3.5 shrink-0" stroke-width="1.75" />
+                <span class="truncate">{{ tab.label }}</span>
+                <span
+                  class="shrink-0 text-[11px] font-mono tabular-nums leading-none"
+                  :class="
+                    tab.count > 0
+                      ? 'rounded px-1.5 py-0.5 bg-active/80 text-fg-muted group-hover:bg-surface/90 group-data-[state=active]:bg-active group-data-[state=active]:text-fg'
+                      : 'text-fg-subtle'
+                  "
+                >
+                  {{ tab.count }}
+                </span>
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+          <div
+            v-if="tabsCanScrollLeft"
+            aria-hidden="true"
+            class="pointer-events-none sm:hidden absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-canvas to-transparent"
+          />
+          <div
+            v-if="tabsCanScrollRight"
+            aria-hidden="true"
+            class="pointer-events-none sm:hidden absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-canvas to-transparent"
+          />
+        </div>
+
+        <!-- Right Zone: Compact Master Status Popover + Live SSE Push + More Actions -->
+        <template #actions>
+          <!-- Master Status Pill -->
+          <span
+            v-if="!initialLoaded"
+            data-testid="agent-hub-header-loading"
+            class="inline-flex h-7 items-center gap-1.5 px-2 rounded-md border text-xs bg-surface text-fg-muted border-line"
+          >
+            <Loader2 class="h-3 w-3 animate-spin shrink-0" />
+            {{ t('agents.hub.connectingMaster') }}
+          </span>
+          <Popover v-else>
+            <PopoverTrigger as-child>
+              <button
+                type="button"
+                class="inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors cursor-pointer"
+                :class="
+                  health?.success
+                    ? 'border-line bg-surface/80 text-fg-muted hover:border-line-strong hover:text-fg'
+                    : 'border-status-warning-border bg-status-warning-bg text-status-warning'
+                "
               >
                 <span
                   class="h-1.5 w-1.5 rounded-full shrink-0"
-                  :class="
-                    sseStatus === 'connected'
-                      ? 'bg-emerald-500 animate-pulse'
-                      : sseStatus === 'reconnecting'
-                        ? 'bg-amber-500 animate-pulse'
-                        : 'bg-fg-subtle'
-                  "
+                  :class="health?.success ? 'bg-emerald-500' : 'bg-amber-500'"
                 />
-                <span>
+                <span>{{ health?.success ? 'Master' : t('agents.hub.masterNotReady') }}</span>
+                <ChevronDown class="h-3 w-3 opacity-60 shrink-0" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="end" class="w-64 p-3 space-y-2.5 text-xs">
+              <div class="flex items-center justify-between gap-2">
+                <span class="inline-flex items-center gap-1.5 font-semibold text-fg">
+                  <span
+                    class="h-2 w-2 rounded-full shrink-0"
+                    :class="health?.success ? 'bg-emerald-500' : 'bg-amber-500'"
+                  />
+                  Master
+                </span>
+                <span
+                  class="rounded px-1.5 py-0.5 text-[11px] font-medium"
+                  :class="
+                    health?.success
+                      ? 'bg-status-success-bg text-status-success'
+                      : 'bg-status-warning-bg text-status-warning'
+                  "
+                >
                   {{
-                    !liveEnabled
-                      ? t('agents.hub.livePaused')
-                      : sseStatus === 'connected'
-                        ? t('agents.hub.liveConnected')
-                        : sseStatus === 'reconnecting'
-                          ? t('agents.hub.liveReconnecting')
-                          : t('agents.hub.livePaused')
+                    health?.success
+                      ? t('agents.hub.masterOnlineCount', {
+                          online: health.workersOnline ?? onlineWorkers.length,
+                          total: health.workersTotal ?? workers.length,
+                        })
+                      : t('agents.hub.masterNotReady')
                   }}
                 </span>
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>
-              {{
-                !liveEnabled
-                  ? t('agents.hub.livePausedTip')
-                  : !isPageVisible
-                    ? t('agents.hub.liveBgPausedTip')
-                    : sseStatus === 'reconnecting'
-                      ? t('agents.hub.liveReconnectingTip')
-                      : t('agents.hub.liveConnectedTip')
-              }}
-            </TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger as-child>
+              </div>
+              <div v-if="health?.success" class="space-y-1.5 border-t border-line pt-2 text-fg-muted">
+                <div class="flex items-center justify-between gap-2">
+                  <span>{{ t('agents.hub.masterVersion') }}</span>
+                  <span class="font-mono text-fg truncate">v{{ health.version }}</span>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span>{{ t('agents.hub.masterProbeCore') }}</span>
+                  <span class="font-mono text-fg truncate">
+                    {{ probeCoreSummary || t('agents.hub.tcpFallback') }}
+                  </span>
+                </div>
+              </div>
+            </PopoverContent>
+          </Popover>
+
+          <!-- Combined Live SSE Push + Refresh Pill -->
+          <div class="inline-flex h-7 items-center rounded-md border border-line bg-surface/80 p-0.5 gap-0.5">
+            <Tooltip>
+              <TooltipTrigger as-child>
+                <button
+                  type="button"
+                  data-testid="agent-hub-live-toggle"
+                  class="inline-flex h-full items-center gap-1.5 rounded-sm px-2 text-xs font-medium transition-colors hover:bg-hover cursor-pointer"
+                  :class="sseStatus === 'connected' ? 'text-fg' : 'text-fg-muted'"
+                  @click="liveEnabled = !liveEnabled"
+                >
+                  <span
+                    class="h-1.5 w-1.5 rounded-full shrink-0"
+                    :class="
+                      sseStatus === 'connected'
+                        ? 'bg-emerald-500 animate-pulse'
+                        : sseStatus === 'reconnecting'
+                          ? 'bg-amber-500 animate-pulse'
+                          : 'bg-fg-subtle'
+                    "
+                  />
+                  <span>
+                    {{
+                      !liveEnabled
+                        ? t('agents.hub.livePaused')
+                        : sseStatus === 'connected'
+                          ? t('agents.hub.liveConnected')
+                          : sseStatus === 'reconnecting'
+                            ? t('agents.hub.liveReconnecting')
+                            : t('agents.hub.livePaused')
+                    }}
+                  </span>
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>
+                {{
+                  !liveEnabled
+                    ? t('agents.hub.livePausedTip')
+                    : !isPageVisible
+                      ? t('agents.hub.liveBgPausedTip')
+                      : sseStatus === 'reconnecting'
+                        ? t('agents.hub.liveReconnectingTip')
+                        : t('agents.hub.liveConnectedTip')
+                }}
+              </TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger as-child>
+                <button
+                  type="button"
+                  class="inline-flex h-full items-center justify-center rounded-sm px-1.5 text-fg-muted hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
+                  :disabled="loadingData"
+                  :aria-label="t('agents.hub.refreshNow')"
+                  @click="refreshAll"
+                >
+                  <RefreshCw class="h-3.5 w-3.5" :class="loadingData ? 'animate-spin' : ''" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>{{ t('agents.hub.refreshNow') }}</TooltipContent>
+            </Tooltip>
+          </div>
+
+          <!-- Secondary Ops Dropdown (shadcn-vue DropdownMenu) -->
+          <DropdownMenu>
+            <DropdownMenuTrigger as-child>
               <button
                 type="button"
-                class="inline-flex h-full items-center justify-center rounded-sm px-2 text-fg-muted hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
-                :disabled="loadingData"
-                :aria-label="t('agents.hub.refreshNow')"
-                @click="refreshAll"
+                :aria-label="t('agents.hub.moreActions')"
+                :title="t('agents.hub.moreActions')"
+                class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line bg-surface/80 text-fg-muted hover:text-fg hover:bg-hover hover:border-line-strong transition-colors cursor-pointer"
               >
-                <RefreshCw class="h-3.5 w-3.5" :class="loadingData ? 'animate-spin' : ''" />
+                <MoreHorizontal class="h-4 w-4" />
               </button>
-            </TooltipTrigger>
-            <TooltipContent>{{ t('agents.hub.refreshNow') }}</TooltipContent>
-          </Tooltip>
-        </div>
-
-        <!-- Secondary Ops Dropdown (shadcn-vue DropdownMenu) -->
-        <DropdownMenu>
-          <DropdownMenuTrigger as-child>
-            <button
-              type="button"
-              :aria-label="t('agents.hub.moreActions')"
-              :title="t('agents.hub.moreActions')"
-              class="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-transparent text-fg-muted hover:text-fg hover:bg-hover hover:border-line-strong transition-colors"
-            >
-              <MoreHorizontal class="h-4 w-4" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent class="w-40">
-            <DropdownMenuItem @select="openCloudflareModal('dns')">
-              <Globe />
-              {{ t('agents.hub.domainCerts') }}
-            </DropdownMenuItem>
-            <DropdownMenuItem @select="diagnosticsModalOpen = true">
-              <Activity />
-              {{ t('agents.hub.diagnostics') }}
-            </DropdownMenuItem>
-            <DropdownMenuItem @select="coreManagerModalOpen = true">
-              <Cpu />
-              {{ t('agents.hub.coreManager') }}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-    </div>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" class="w-40">
+              <DropdownMenuItem @select="openCloudflareModal('dns')">
+                <Globe />
+                {{ t('agents.hub.domainCerts') }}
+              </DropdownMenuItem>
+              <DropdownMenuItem @select="diagnosticsModalOpen = true">
+                <Activity />
+                {{ t('agents.hub.diagnostics') }}
+              </DropdownMenuItem>
+              <DropdownMenuItem @select="coreManagerModalOpen = true">
+                <Cpu />
+                {{ t('agents.hub.coreManager') }}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </template>
+      </WorkspaceTopBar>
     </TooltipProvider>
-
-    <!-- Top-Level 6-Domain Decoupled Workspace Switcher -->
-    <div ref="mainTabsWrapperRef" class="relative">
-      <Tabs v-model="activeMainTab">
-        <TabsList variant="surface" class="flex w-full flex-nowrap justify-start overflow-x-auto no-scrollbar sm:grid sm:grid-cols-6">
-          <TabsTrigger
-            v-for="tab in mainTabs"
-            :key="tab.id"
-            :value="tab.id"
-            variant="surface"
-            class="group grow shrink-0 px-3 gap-1.5 sm:gap-2"
-            @click="handleMainTabClick(tab.id)"
-          >
-            <component :is="tab.icon" class="hidden sm:block h-4 w-4 shrink-0" stroke-width="1.75" />
-            <span class="truncate">{{ tab.label }}</span>
-            <span
-              class="shrink-0 rounded-md border border-line bg-transparent px-1.5 py-0.5 text-xs font-mono leading-none text-fg-subtle group-data-[state=active]:border-line-strong group-data-[state=active]:bg-surface group-data-[state=active]:text-fg"
-            >
-              {{ tab.count }}
-            </span>
-          </TabsTrigger>
-        </TabsList>
-      </Tabs>
-      <div
-        v-if="tabsCanScrollLeft"
-        aria-hidden="true"
-        class="pointer-events-none sm:hidden absolute inset-y-px left-px w-6 rounded-l-md bg-gradient-to-r from-surface to-transparent"
-      />
-      <div
-        v-if="tabsCanScrollRight"
-        aria-hidden="true"
-        class="pointer-events-none sm:hidden absolute inset-y-px right-px w-7 rounded-r-md bg-gradient-to-l from-surface to-transparent"
-      />
-    </div>
 
     <!-- 1. Hosts Workspace (Unified Master-Detail on All Viewports) -->
     <div v-if="activeMainTab === 'hosts'" class="w-full">
@@ -1215,45 +1350,6 @@ onUnmounted(() => {
         class="w-full space-y-4"
         :class="hostDetailOpen ? 'block' : 'hidden'"
       >
-        <!-- Unified Master-Detail Back & Host Switcher Bar -->
-        <div
-          v-if="selectedWorker"
-          data-testid="agent-hub-detail-back-bar"
-          class="flex items-center justify-between gap-2 rounded-md border border-line bg-surface card-shadow px-3 py-2"
-        >
-          <button
-            type="button"
-            data-testid="agent-hub-detail-back-btn"
-            class="inline-flex items-center gap-1.5 text-xs font-medium text-fg hover:text-fg-muted transition-colors cursor-pointer"
-            @click="hostDetailOpen = false"
-          >
-            <ArrowLeft class="h-3.5 w-3.5 shrink-0" />
-            <span>{{ t('agents.hub.backToHostList') }}</span>
-          </button>
-          <div v-if="orderedNavWorkers.length > 1" class="inline-flex items-center gap-1">
-            <button
-              type="button"
-              class="inline-flex h-7 w-7 items-center justify-center rounded border border-line bg-inset text-fg-muted hover:text-fg hover:border-line-strong transition-colors cursor-pointer"
-              :aria-label="t('agents.hub.prevHost')"
-              :title="t('agents.hub.prevHost')"
-              @click="stepSelectedWorker(-1)"
-            >
-              <ChevronLeft class="h-3.5 w-3.5" />
-            </button>
-            <span class="px-1.5 text-[11px] font-mono text-fg-muted">
-              {{ selectedWorkerIndex + 1 }} / {{ orderedNavWorkers.length }}
-            </span>
-            <button
-              type="button"
-              class="inline-flex h-7 w-7 items-center justify-center rounded border border-line bg-inset text-fg-muted hover:text-fg hover:border-line-strong transition-colors cursor-pointer"
-              :aria-label="t('agents.hub.nextHost')"
-              :title="t('agents.hub.nextHost')"
-              @click="stepSelectedWorker(1)"
-            >
-              <ChevronRight class="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
         <div
           v-if="!initialLoaded && !selectedWorker"
           data-testid="agent-hub-loading"

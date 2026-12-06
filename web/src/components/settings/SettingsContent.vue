@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue';
-import { ChevronUp, Loader2 } from '@lucide/vue';
+import { Loader2, Save } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import SettingsLayout from '@/components/layout/SettingsLayout.vue';
 import SettingsSidebar from '@/components/settings/SettingsSidebar.vue';
 import { prefetchLoader, scheduleIdlePrefetch } from '@/utils/prefetch.js';
-import { isDesktopApp } from '@/utils/desktop.js';
 import type { BackupScope } from '@/composables/useBackupLogic.js';
 import type { LocalBackupExportParams } from '@/lib/api.js';
 import type { DisguiseConfig } from '@/composables/useSettingsLogic.js';
@@ -149,7 +148,6 @@ const currentTabLabel = computed(() => {
 });
 
 const saveDisabled = computed(() => props.isSaving || props.hasWhitespace);
-const isDesktopTopBar = computed(() => isDesktopApp());
 const isMac = computed(
   () => typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent),
 );
@@ -165,29 +163,6 @@ function handleSaveShortcut(event: KeyboardEvent): void {
   if (event.key.toLowerCase() !== 's') return;
   event.preventDefault();
   handleSaveClick();
-}
-
-// 独立设置页将「回到顶部」收纳进底部操作栏，彻底避免与保存按钮或表单开关重叠
-const showScrollTop = ref(false);
-const SCROLL_TOP_THRESHOLD = 300;
-let scrollRafId: number | null = null;
-
-function updateScrollTopVisibility(): void {
-  if (typeof window === 'undefined') return;
-  showScrollTop.value = window.scrollY > SCROLL_TOP_THRESHOLD;
-}
-
-function handleWindowScroll(): void {
-  if (scrollRafId !== null || typeof window === 'undefined') return;
-  scrollRafId = window.requestAnimationFrame(() => {
-    scrollRafId = null;
-    updateScrollTopVisibility();
-  });
-}
-
-function scrollToTop(): void {
-  if (typeof window === 'undefined') return;
-  window.scrollTo?.({ top: 0, behavior: 'smooth' });
 }
 
 let cancelSectionsPrefetch: () => void = () => {};
@@ -206,31 +181,20 @@ onMounted(() => {
   if (typeof window !== 'undefined') {
     window.addEventListener('keydown', handleSaveShortcut);
   }
-  if (isDesktopTopBar.value || typeof window === 'undefined') return;
-  updateScrollTopVisibility();
-  window.addEventListener('scroll', handleWindowScroll, { passive: true });
 });
 
 onUnmounted(() => {
   cancelSectionsPrefetch();
   if (typeof window !== 'undefined') {
-    if (scrollRafId !== null) {
-      window.cancelAnimationFrame(scrollRafId);
-      scrollRafId = null;
-    }
     window.removeEventListener('keydown', handleSaveShortcut);
-    window.removeEventListener('scroll', handleWindowScroll);
   }
 });
 </script>
 
 <template>
-  <SettingsLayout
-    :class="layoutClass"
-    :desktop-top-bar="isDesktopTopBar"
-  >
+  <SettingsLayout :class="layoutClass">
     <template #sidebar>
-      <SettingsSidebar v-model:activeTab="activeTabModel" :horizontal="isDesktopTopBar" />
+      <SettingsSidebar v-model:activeTab="activeTabModel" />
     </template>
 
     <div v-if="isLoading" class="text-center p-12 rounded-lg border border-line bg-surface card-shadow">
@@ -284,52 +248,28 @@ onUnmounted(() => {
     </div>
 
     <template #footer>
-      <div
-        :class="
-          isDesktopTopBar
-            ? 'flex items-center gap-2 shrink-0'
-            : 'pointer-events-auto flex items-center gap-2 w-full sm:w-auto sm:ml-auto'
-        "
-      >
+      <div class="flex items-center gap-2 shrink-0">
         <button
-          :class="[
+          :class="
             saveDisabled
               ? 'bg-active border-line text-fg-subtle cursor-not-allowed'
-              : 'bg-accent border-accent text-accent-fg hover:opacity-90',
-            isDesktopTopBar
-              ? 'h-8 px-3.5 rounded-md text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 border whitespace-nowrap'
-              : 'flex-1 sm:flex-none h-[38px] px-5 rounded-md text-xs font-semibold transition-colors flex items-center justify-center gap-2 border shadow-[0_4px_16px_rgba(0,0,0,0.16)] dark:shadow-[0_6px_20px_rgba(0,0,0,0.55)]',
-          ]"
-          :disabled="saveDisabled"
-          :title="
-            hasWhitespace
-              ? t('settings.noWhitespace')
-              : isDesktopTopBar
-                ? `${t('settings.saveChanges')} (${saveShortcutHint})`
-                : t('settings.saveChanges')
+              : 'bg-surface border-line text-fg hover:bg-hover hover:border-line-strong shadow-[0_1px_2px_rgba(0,0,0,0.04)] cursor-pointer'
           "
+          class="h-7 px-3 rounded-md text-xs font-medium transition-colors inline-flex items-center justify-center gap-1.5 border whitespace-nowrap"
+          :disabled="saveDisabled"
+          :title="hasWhitespace ? t('settings.noWhitespace') : `${t('settings.saveChanges')} (${saveShortcutHint})`"
           type="button"
           @click="handleSaveClick"
         >
           <Loader2 v-if="isSaving" class="animate-spin h-3.5 w-3.5 text-fg-subtle" />
+          <Save v-else class="h-3.5 w-3.5 text-fg-muted shrink-0" />
           <span>{{ isSaving ? t('settings.saving') : t('settings.saveChanges') }}</span>
           <kbd
-            v-if="isDesktopTopBar && !isSaving"
-            class="ml-0.5 text-[10px] font-mono opacity-75"
+            v-if="!isSaving"
+            class="hidden sm:inline ml-0.5 rounded bg-hover px-1 py-0.5 text-[10px] font-mono leading-none text-fg-muted"
           >
             {{ saveShortcutHint }}
           </kbd>
-        </button>
-        <button
-          v-if="showScrollTop && !isDesktopTopBar"
-          :aria-label="t('common.scrollToTop')"
-          :title="t('common.scrollToTop')"
-          class="p-2.5 shrink-0 rounded-md bg-accent text-accent-fg hover:opacity-90 border border-accent transition-colors inline-flex items-center justify-center shadow-none"
-          data-testid="settings-footer-scroll-top"
-          type="button"
-          @click="scrollToTop"
-        >
-          <ChevronUp class="h-4 w-4" />
         </button>
       </div>
     </template>

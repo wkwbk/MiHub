@@ -187,8 +187,8 @@ describe('Settings navigation persistence & responsive sidebar UX', () => {
     });
   });
 
-  describe('SettingsSidebar mobile & desktop ergonomics', () => {
-    it('uses a single-row horizontal scrollable tablist on mobile instead of a multi-row grid', () => {
+  describe('SettingsSidebar unified horizontal ergonomics', () => {
+    it('uses a single-row horizontal scrollable underline tablist across viewports', () => {
       const wrapper = mount(SettingsSidebar, {
         props: { activeTab: 'basic' },
         global: {
@@ -196,14 +196,14 @@ describe('Settings navigation persistence & responsive sidebar UX', () => {
         },
       });
 
-      const mobileTablist = wrapper.find('[data-testid="settings-mobile-tablist"]');
-      expect(mobileTablist.exists()).toBe(true);
-      expect(mobileTablist.classes()).toContain('overflow-x-auto');
-      expect(mobileTablist.classes()).not.toContain('grid-cols-2');
+      const tablist = wrapper.find('[data-testid="settings-tablist"]');
+      expect(tablist.exists()).toBe(true);
+      expect(tablist.classes()).toContain('overflow-x-auto');
+      expect(tablist.classes()).not.toContain('grid-cols-2');
 
-      const mobileButtons = mobileTablist.findAll('[role="tab"]');
-      expect(mobileButtons).toHaveLength(7);
-      mobileButtons.forEach((btn) => {
+      const tabButtons = tablist.findAll('[role="tab"]');
+      expect(tabButtons).toHaveLength(7);
+      tabButtons.forEach((btn) => {
         expect(btn.classes()).toContain('whitespace-nowrap');
         expect(btn.classes()).toContain('shrink-0');
       });
@@ -244,7 +244,7 @@ describe('Settings navigation persistence & responsive sidebar UX', () => {
       wrapper.unmount();
     });
 
-    it('supports keyboard ArrowDown / ArrowUp / End / Home navigation on desktop tabs', async () => {
+    it('supports keyboard ArrowRight / End navigation on horizontal tabs', async () => {
       const wrapper = mount(SettingsSidebar, {
         attachTo: document.body,
         props: { activeTab: 'basic' },
@@ -255,14 +255,15 @@ describe('Settings navigation persistence & responsive sidebar UX', () => {
       mountedWrappers.push(wrapper);
 
       // English copy check (no Chinese or raw keys)
-      expect(wrapper.text()).toContain('Tokens, language & access control');
+      expect(wrapper.text()).toContain('Basic');
       expect(wrapper.text()).not.toMatch(/[\u4e00-\u9fff]/);
       expect(wrapper.text()).not.toContain('settings.');
 
       const basicTab = wrapper.find('[data-desktop-tab="basic"]');
+      expect(basicTab.attributes('title')).toContain('Tokens, language & access control');
       basicTab.element.focus();
       await basicTab.trigger('focusin');
-      await basicTab.trigger('keydown', { key: 'ArrowDown' });
+      await basicTab.trigger('keydown', { key: 'ArrowRight' });
       await flushPromises();
       await wrapper.vm.$nextTick();
       expect(wrapper.emitted('update:activeTab')?.[0]).toEqual(['home']);
@@ -273,36 +274,14 @@ describe('Settings navigation persistence & responsive sidebar UX', () => {
       expect(wrapper.emitted('update:activeTab')?.[1]).toEqual(['system']);
     });
 
-    it('integrates scroll-to-top inside the teleported floating settings footer when scrolled down', async () => {
-      const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
-      Object.defineProperty(window, 'scrollY', {
-        value: 0,
-        writable: true,
-        configurable: true,
-      });
-
+    it('renders the save action inline in the unified topbar header instead of a floating footer', async () => {
       const wrapper = mountSettingsView();
-      const teleportedFooter = document.body.querySelector('[data-testid="settings-footer"]');
-      expect(teleportedFooter).not.toBeNull();
-      expect(wrapper.element.contains(teleportedFooter)).toBe(false);
-      expect(document.body.querySelector('[data-testid="settings-footer-scroll-top"]')).toBeNull();
-
-      window.scrollY = 420;
-      window.dispatchEvent(new Event('scroll'));
-      await new Promise((resolve) => window.requestAnimationFrame(resolve));
-      await wrapper.vm.$nextTick();
-
-      const scrollTopBtn = document.body.querySelector('[data-testid="settings-footer-scroll-top"]');
-      expect(scrollTopBtn).not.toBeNull();
-
-      scrollTopBtn.click();
-      await wrapper.vm.$nextTick();
-      expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
-
-      window.scrollY = 0;
-      scrollToSpy.mockRestore();
+      const topbar = wrapper.find('[data-testid="settings-topbar"]');
+      const footer = wrapper.find('[data-testid="settings-footer"]');
+      expect(topbar.exists()).toBe(true);
+      expect(footer.exists()).toBe(true);
+      expect(topbar.element.contains(footer.element)).toBe(true);
       wrapper.unmount();
-      expect(document.body.querySelector('[data-testid="settings-footer"]')).toBeNull();
     });
   });
 });
