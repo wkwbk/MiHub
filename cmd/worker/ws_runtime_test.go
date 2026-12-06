@@ -437,3 +437,89 @@ func TestWorkerListenServerAntiProbingConfigAndSessionReplace(t *testing.T) {
 		t.Fatalf("listen server returned error on shutdown: %v", err)
 	}
 }
+
+func TestWorkerListenSelfSignedTLSZeroConfig(t *testing.T) {
+	certsDir := t.TempDir()
+	c1, k1, fp1, err := ensureSelfSignedWSCert(certsDir, "198.51.100.55")
+	if err != nil {
+		t.Fatalf("ensureSelfSignedWSCert 1: %v", err)
+	}
+	if fp1 == "" || c1 == "" || k1 == "" {
+		t.Fatalf("expected non-empty self-signed cert paths & fingerprint")
+	}
+	// Second call reuses the exact same certificate.
+	c2, k2, fp2, err := ensureSelfSignedWSCert(certsDir, "198.51.100.55")
+	if err != nil {
+		t.Fatalf("ensureSelfSignedWSCert 2: %v", err)
+	}
+	if fp1 != fp2 || c1 != c2 || k1 != k2 {
+		t.Fatalf("expected self-signed cert to be reused: %s vs %s", fp1, fp2)
+	}
+
+	rt := newTestWorkerRuntime(t, workerRuntimeConfig{
+		Mode:          "listen",
+		ListenAddr:    "127.0.0.1:0",
+		WSPath:        "/ws/zero-cfg",
+		Token:         "zero-cfg-token",
+		WorkerID:      "wk-zero-cfg",
+		WorkerName:    "ZeroCfg-Node",
+		PublicHost:    "198.51.100.55",
+		CertsDir:      certsDir,
+		TLSSelfSigned: true,
+	})
+	rt.listenReadyCh = make(chan string, 1)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	rt.startBackground(ctx)
+
+	srvDone := make(chan error, 1)
+	go func() {
+		srvDone <- rt.runListenServer(ctx)
+	}()
+
+	var addr string
+	select {
+	case addr = <-rt.listenReadyCh:
+	case err := <-srvDone:
+		t.Fatalf("listen server exited early: %v", err)
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for self-signed listen server")
+	}
+
+	hc, err := protocol.BuildWSHTTPClient("", true)
+	if err != nil {
+		t.Fatalf("BuildWSHTTPClient: %v", err)
+	}
+
+	// Wrong path returns plain 404 over HTTPS.
+	probeResp, err := hc.Get("https://" + addr + "/")
+	if err != nil {
+		t.Fatalf("https probe: %v", err)
+	}
+	_ = probeResp.Body.Close()
+	if probeResp.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected 404 on wrong path, got %d", probeResp.StatusCode)
+	}
+
+	// Valid WSS dial succeeds with zero external cert setup.
+	conn, _, err := websocket.Dial(ctx, "wss://"+addr+"/ws/zero-cfg", &websocket.DialOptions{
+		HTTPClient: hc,
+		HTTPHeader: http.Header{"Authorization": {"Bearer zero-cfg-token"}},
+	})
+	if err != nil {
+		t.Fatalf("wss dial to self-signed worker failed: %v", err)
+	}
+	defer conn.CloseNow()
+
+	env, err := protocol.ReadWSMessage(ctx, conn)
+	if err != nil || env.Type != protocol.WSMsgRegister {
+		t.Fatalf("expected register frame, got %+v err=%v", env, err)
+	}
+
+	cancel()
+	rt.waitBackground()
+	if err := <-srvDone; err != nil {
+		t.Fatalf("listen server returned error on shutdown: %v", err)
+	}
+}

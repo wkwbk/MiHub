@@ -36,6 +36,7 @@ const INSTALL_WORKER_SCRIPT_URL =
   'https://raw.githubusercontent.com/wkwbk/MiHub/main/deploy/scripts/mihub-worker.sh';
 
 const onboardMode = ref<'pull' | 'dial'>('pull');
+const dialTlsMode = ref<'self-signed' | 'acme' | 'proxy'>('self-signed');
 const activeOutputTab = ref<'install' | 'args' | 'env'>('install');
 const savingDial = ref(false);
 
@@ -73,10 +74,29 @@ function randomHex(byteCount: number): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+function inferDialTlsMode(wk: WorkerInfo): 'self-signed' | 'acme' | 'proxy' {
+  if (wk.dialInsecureTls) return 'self-signed';
+  try {
+    const parsed = new URL((wk.dialEndpoint || '').replace(/^ws(s?):\/\//i, 'http$1://'));
+    if (parsed.port && parsed.port !== '443' && parsed.port !== '80') {
+      return 'acme';
+    }
+  } catch {
+    // ignore invalid URL
+  }
+  return 'proxy';
+}
+
+function selectDialTlsMode(mode: 'self-signed' | 'acme' | 'proxy') {
+  dialTlsMode.value = mode;
+  dialForm.dialInsecureTls = mode === 'self-signed';
+}
+
 function resetForms() {
   if (props.editingWorker) {
     const wk = props.editingWorker;
     onboardMode.value = 'dial';
+    dialTlsMode.value = inferDialTlsMode(wk);
     dialForm.name = wk.name || '';
     dialForm.region = wk.region || '';
     dialForm.id = wk.id || '';
@@ -88,6 +108,7 @@ function resetForms() {
     dialForm.withSingbox = Boolean(wk.singboxInstalled);
   } else {
     onboardMode.value = 'pull';
+    dialTlsMode.value = 'self-signed';
     dialForm.name = '';
     dialForm.region = '';
     dialForm.id = '';
@@ -95,7 +116,7 @@ function resetForms() {
     dialForm.dialEndpoint = '';
     dialForm.token = '';
     dialForm.dialProxy = '';
-    dialForm.dialInsecureTls = false;
+    dialForm.dialInsecureTls = true;
     dialForm.withSingbox = false;
   }
 }
@@ -119,7 +140,8 @@ function generateRandomSecretPath() {
   const raw = dialForm.dialEndpoint.trim();
   if (!raw) {
     const host = dialForm.publicHost.trim() || 'node.example.com';
-    dialForm.dialEndpoint = `wss://${host}${secretPath}`;
+    const portSuffix = dialTlsMode.value === 'proxy' ? '' : ':18443';
+    dialForm.dialEndpoint = `wss://${host}${portSuffix}${secretPath}`;
     return;
   }
   try {
@@ -128,7 +150,8 @@ function generateRandomSecretPath() {
     const scheme = /^http:/i.test(raw) || /^ws:/i.test(raw) ? 'ws' : 'wss';
     dialForm.dialEndpoint = `${scheme}://${parsed.host}${secretPath}`;
   } catch {
-    dialForm.dialEndpoint = `wss://node.example.com${secretPath}`;
+    const portSuffix = dialTlsMode.value === 'proxy' ? '' : ':18443';
+    dialForm.dialEndpoint = `wss://node.example.com${portSuffix}${secretPath}`;
   }
 }
 
@@ -145,6 +168,32 @@ const extractedDialWSPath = computed(() => {
   } catch {
     return '/ws';
   }
+});
+
+const extractedDialPort = computed(() => {
+  const raw = dialForm.dialEndpoint.trim();
+  if (raw) {
+    try {
+      const parsed = new URL(raw.replace(/^ws(s?):\/\//i, 'http$1://'));
+      if (parsed.port) return parsed.port;
+    } catch {
+      // ignore
+    }
+  }
+  return '18443';
+});
+
+const extractedDialHost = computed(() => {
+  const raw = dialForm.dialEndpoint.trim();
+  if (raw) {
+    try {
+      const parsed = new URL(raw.replace(/^ws(s?):\/\//i, 'http$1://'));
+      if (parsed.hostname) return parsed.hostname;
+    } catch {
+      // ignore
+    }
+  }
+  return dialForm.publicHost.trim() || 'node.example.com';
 });
 
 const effectiveDialTokenSnippet = computed(() => {
@@ -184,12 +233,15 @@ const onboardEnvSnippet = computed(() => {
 const dialArgsSnippet = computed(() => {
   const wsPath = escapeDoubleQuoted(extractedDialWSPath.value);
   const token = escapeDoubleQuoted(effectiveDialTokenSnippet.value);
-  const parts = [
-    '--mode listen',
-    '--listen "127.0.0.1:18443"',
-    `--ws-path "${wsPath}"`,
-    `--token "${token}"`,
-  ];
+  const listenAddr =
+    dialTlsMode.value === 'proxy' ? '127.0.0.1:18443' : `0.0.0.0:${extractedDialPort.value}`;
+  const parts = ['--mode listen', `--listen "${listenAddr}"`];
+  if (dialTlsMode.value === 'self-signed') {
+    parts.push('--tls-self-signed');
+  } else if (dialTlsMode.value === 'acme') {
+    parts.push(`--tls-domain "${escapeDoubleQuoted(extractedDialHost.value)}"`);
+  }
+  parts.push(`--ws-path "${wsPath}"`, `--token "${token}"`);
   if (dialForm.name.trim()) parts.push(`--name "${escapeDoubleQuoted(dialForm.name.trim())}"`);
   if (dialForm.region.trim()) parts.push(`--region "${escapeDoubleQuoted(dialForm.region.trim())}"`);
   if (dialForm.id.trim()) parts.push(`--id "${escapeDoubleQuoted(dialForm.id.trim())}"`);
@@ -203,14 +255,21 @@ const dialInstallSnippet = computed(
 );
 
 const dialEnvSnippet = computed(() => {
+  const listenAddr =
+    dialTlsMode.value === 'proxy' ? '127.0.0.1:18443' : `0.0.0.0:${extractedDialPort.value}`;
   const lines = [
     'MIHUB_WORKER_MODE=listen',
-    'MIHUB_WORKER_LISTEN=127.0.0.1:18443',
+    `MIHUB_WORKER_LISTEN=${listenAddr}`,
     `MIHUB_WORKER_WS_PATH=${extractedDialWSPath.value}`,
     `MIHUB_WORKER_TOKEN=${effectiveDialTokenSnippet.value}`,
     `MIHUB_WORKER_NAME=${dialForm.name.trim() || 'US-Edge-01'}`,
     `MIHUB_WORKER_REGION=${dialForm.region.trim() || 'US'}`,
   ];
+  if (dialTlsMode.value === 'self-signed') {
+    lines.push('MIHUB_WORKER_TLS_SELF_SIGNED=true');
+  } else if (dialTlsMode.value === 'acme') {
+    lines.push(`MIHUB_WORKER_TLS_DOMAIN=${extractedDialHost.value}`);
+  }
   if (dialForm.id.trim()) lines.push(`MIHUB_WORKER_ID=${dialForm.id.trim()}`);
   if (dialForm.publicHost.trim()) lines.push(`MIHUB_PUBLIC_HOST=${dialForm.publicHost.trim()}`);
   return lines.join('\n');
@@ -511,6 +570,17 @@ async function saveDialWorker() {
               </label>
             </div>
 
+            <div class="space-y-1.5">
+              <span class="block text-fg-muted">{{ t('agents.modals.onboard.dialTlsModeLabel') }}</span>
+              <Tabs :model-value="dialTlsMode" @update:model-value="(val) => selectDialTlsMode(val as 'self-signed' | 'acme' | 'proxy')">
+                <TabsList variant="modal" class="w-full grid grid-cols-3">
+                  <TabsTrigger value="self-signed" variant="modal">{{ t('agents.modals.onboard.dialTlsSelfSigned') }}</TabsTrigger>
+                  <TabsTrigger value="acme" variant="modal">{{ t('agents.modals.onboard.dialTlsAcme') }}</TabsTrigger>
+                  <TabsTrigger value="proxy" variant="modal">{{ t('agents.modals.onboard.dialTlsProxy') }}</TabsTrigger>
+                </TabsList>
+              </Tabs>
+            </div>
+
             <div class="flex flex-wrap items-center gap-4">
               <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
                 <Switch v-model="dialForm.dialInsecureTls" />
@@ -545,7 +615,13 @@ async function saveDialWorker() {
               </div>
               <pre class="overflow-x-auto rounded-md modal-inset-surface text-fg p-3.5 font-mono text-xs leading-relaxed whitespace-pre">{{ activeDialSnippet }}</pre>
               <p class="text-[11px] text-fg-muted">
-                {{ t('agents.modals.onboard.dialReverseProxyHint', { path: extractedDialWSPath }) }}
+                {{
+                  dialTlsMode === 'self-signed'
+                    ? t('agents.modals.onboard.dialSelfSignedHint', { port: extractedDialPort })
+                    : dialTlsMode === 'acme'
+                      ? t('agents.modals.onboard.dialAcmeHint', { host: extractedDialHost, port: extractedDialPort })
+                      : t('agents.modals.onboard.dialReverseProxyHint', { path: extractedDialWSPath })
+                }}
               </p>
             </div>
           </template>

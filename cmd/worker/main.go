@@ -54,6 +54,8 @@ func main() {
 	wsPath := flag.String("ws-path", envOrDefault("MIHUB_WORKER_WS_PATH", "/ws"), "WebSocket path for listen mode (default /ws)")
 	tlsCert := flag.String("tls-cert", envOrDefault("MIHUB_WORKER_TLS_CERT", ""), "Optional TLS certificate PEM file for listen mode")
 	tlsKey := flag.String("tls-key", envOrDefault("MIHUB_WORKER_TLS_KEY", ""), "Optional TLS private key PEM file for listen mode")
+	tlsDomain := flag.String("tls-domain", envOrDefault("MIHUB_WORKER_TLS_DOMAIN", ""), "Optional domain for automatic Let's Encrypt ACME TLS in listen mode")
+	tlsSelfSigned := flag.Bool("tls-self-signed", envOrDefault("MIHUB_WORKER_TLS_SELF_SIGNED", "") == "true", "Auto-generate a self-signed TLS certificate for listen mode (zero-config wss://)")
 	proxyURL := flag.String("proxy", envOrDefault("MIHUB_PROXY", ""), "Optional HTTP/SOCKS5 outbound proxy URL for pull-mode WS")
 	tlsInsecure := flag.Bool("tls-insecure", envOrDefault("MIHUB_TLS_INSECURE", "") == "true", "Skip TLS verification for pull-mode WS (use with caution)")
 	workerID := flag.String("id", envOrDefault("MIHUB_WORKER_ID", "worker-"+hostname), "Unique Worker ID")
@@ -185,8 +187,11 @@ func main() {
 			Mode:              mode,
 			ListenAddr:        strings.TrimSpace(*listenAddr),
 			WSPath:            strings.TrimSpace(*wsPath),
+			CertsDir:          strings.TrimSpace(*certsDir),
 			TLSCert:           strings.TrimSpace(*tlsCert),
 			TLSKey:            strings.TrimSpace(*tlsKey),
+			TLSDomain:         strings.TrimSpace(*tlsDomain),
+			TLSSelfSigned:     *tlsSelfSigned,
 			TelemetryInterval: telemetryInterval,
 			StatsInterval:     statsInterval,
 			XrayBin:           *xrayBin,

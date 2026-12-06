@@ -426,3 +426,49 @@ func TestWorkerUninstallAndPurgeGuard(t *testing.T) {
 		t.Fatal("shared sing-box must NEVER be removed even with --purge")
 	}
 }
+
+func TestWorkerInstallTLSOptionsAndProtectHome(t *testing.T) {
+	opts, err := parseWorkerInstallOptions([]string{
+		"--mode", "listen",
+		"--listen", "0.0.0.0:18443",
+		"--ws-path", "/ws/abc",
+		"--token", "tok-1",
+		"--tls-self-signed",
+		"--tls-domain", "edge.example.com",
+	}, func(string) (string, bool) { return "", false }, "node-1")
+	if err != nil {
+		t.Fatalf("parseWorkerInstallOptions: %v", err)
+	}
+	if !opts.TLSSelfSigned || opts.TLSDomain != "edge.example.com" {
+		t.Fatalf("unexpected TLS options: %+v", opts)
+	}
+
+	env := renderWorkerEnvFile(opts, "wk-1", "1.2.3.4", workerInstallPaths{
+		WorkerEtcDir: "/etc/mihub-worker",
+		XrayBin:      "/usr/local/bin/xray",
+		XrayAssetDir: "/usr/local/share/xray",
+		SingboxBin:   "/usr/local/bin/sing-box",
+	})
+	if !strings.Contains(env, "MIHUB_WORKER_TLS_SELF_SIGNED=true") || !strings.Contains(env, "MIHUB_WORKER_TLS_DOMAIN=edge.example.com") {
+		t.Fatalf("missing TLS env vars in worker.env:\n%s", env)
+	}
+
+	if !pathUnderHomeDir("/root/cert/example/fullchain.pem") {
+		t.Fatal("expected /root/cert/... to be detected under home dir")
+	}
+	if !pathUnderHomeDir("/home/ubuntu/certs/key.pem") {
+		t.Fatal("expected /home/... to be detected under home dir")
+	}
+	if pathUnderHomeDir("/etc/mihub-worker/certs/fullchain.pem") {
+		t.Fatal("expected /etc/mihub-worker/certs/... NOT to be under home dir")
+	}
+
+	strictUnit := renderWorkerUnitFile("/etc/mihub-worker", "/usr/local/bin/mihub-worker", false)
+	if !strings.Contains(strictUnit, "ProtectHome=true") {
+		t.Fatalf("expected ProtectHome=true by default:\n%s", strictUnit)
+	}
+	roUnit := renderWorkerUnitFile("/etc/mihub-worker", "/usr/local/bin/mihub-worker", true)
+	if !strings.Contains(roUnit, "ProtectHome=read-only") {
+		t.Fatalf("expected ProtectHome=read-only when cert is under /root or /home:\n%s", roUnit)
+	}
+}

@@ -34,6 +34,8 @@ Options:
   --ws-path <path>         WebSocket path for listen mode (default: /ws)
   --tls-cert <file>        Optional TLS certificate PEM file for listen mode
   --tls-key <file>         Optional TLS private key PEM file for listen mode
+  --tls-domain <domain>    Auto-issue & renew Let's Encrypt TLS cert for listen mode
+  --tls-self-signed        Auto-generate self-signed TLS cert for listen mode (zero-config wss://)
   --proxy <url>            Optional HTTP/SOCKS5 outbound proxy for pull mode
   --tls-insecure           Skip TLS certificate verification in pull mode
   --id <id>                Unique Worker ID (default: reuse or stable generated ID)

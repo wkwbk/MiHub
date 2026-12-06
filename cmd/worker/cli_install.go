@@ -81,9 +81,11 @@ type workerInstallOptions struct {
 	Mode        string
 	ListenAddr  string
 	WSPath      string
-	TLSCert     string
-	TLSKey      string
-	ProxyURL    string
+	TLSCert       string
+	TLSKey        string
+	TLSDomain     string
+	TLSSelfSigned bool
+	ProxyURL      string
 	TLSInsecure bool
 	WorkerID    string
 	Name        string
@@ -186,6 +188,8 @@ Options:
   --ws-path <path>         WebSocket path for listen mode (default: /ws)
   --tls-cert <file>        Optional TLS certificate PEM file for listen mode
   --tls-key <file>         Optional TLS private key PEM file for listen mode
+  --tls-domain <domain>    Auto-issue & renew Let's Encrypt TLS cert for listen mode
+  --tls-self-signed        Auto-generate self-signed TLS cert for listen mode (zero-config wss://)
   --proxy <url>            Optional HTTP/SOCKS5 outbound proxy for pull mode
   --tls-insecure           Skip TLS certificate verification in pull mode
   --id <id>                Unique Worker ID (default: reuse existing or stable generated ID)
@@ -259,9 +263,11 @@ func parseWorkerInstallOptions(args []string, lookupEnv func(string) (string, bo
 		Mode:        envGet("MIHUB_WORKER_MODE", ""),
 		ListenAddr:  envGet("MIHUB_WORKER_LISTEN", ""),
 		WSPath:      envGet("MIHUB_WORKER_WS_PATH", "/ws"),
-		TLSCert:     envGet("MIHUB_WORKER_TLS_CERT", ""),
-		TLSKey:      envGet("MIHUB_WORKER_TLS_KEY", ""),
-		ProxyURL:    envGet("MIHUB_PROXY", ""),
+		TLSCert:       envGet("MIHUB_WORKER_TLS_CERT", ""),
+		TLSKey:        envGet("MIHUB_WORKER_TLS_KEY", ""),
+		TLSDomain:     envGet("MIHUB_WORKER_TLS_DOMAIN", ""),
+		TLSSelfSigned: envGet("MIHUB_WORKER_TLS_SELF_SIGNED", "") == "true",
+		ProxyURL:      envGet("MIHUB_PROXY", ""),
 		TLSInsecure: envGet("MIHUB_TLS_INSECURE", "") == "true",
 		WorkerID:    envGet("MIHUB_WORKER_ID", ""),
 		Name:        envGet("MIHUB_WORKER_NAME", defaultName),
@@ -327,6 +333,15 @@ func parseWorkerInstallOptions(args []string, lookupEnv func(string) (string, bo
 			}
 			opts.TLSKey = v
 			i = next
+		case "--tls-domain":
+			v, next, err := consumeWorkerFlagVal(args, i, inline, hasInline)
+			if err != nil {
+				return opts, err
+			}
+			opts.TLSDomain = v
+			i = next
+		case "--tls-self-signed":
+			opts.TLSSelfSigned = true
 		case "--proxy":
 			v, next, err := consumeWorkerFlagVal(args, i, inline, hasInline)
 			if err != nil {
@@ -902,6 +917,8 @@ MIHUB_WORKER_LISTEN=%s
 MIHUB_WORKER_WS_PATH=%s
 MIHUB_WORKER_TLS_CERT=%s
 MIHUB_WORKER_TLS_KEY=%s
+MIHUB_WORKER_TLS_DOMAIN=%s
+MIHUB_WORKER_TLS_SELF_SIGNED=%t
 MIHUB_PROXY=%s
 MIHUB_TLS_INSECURE=%t
 MIHUB_WORKER_ID=%s
@@ -916,7 +933,7 @@ MIHUB_SINGBOX_BIN=%s
 MIHUB_CERTS_DIR=%s/certs
 MIHUB_GITHUB_PROXY=%s
 MIHUB_WORKER_DRY_RUN=%t
-`, opts.MasterURL, opts.Token, opts.Mode, opts.ListenAddr, wsPath, opts.TLSCert, opts.TLSKey, opts.ProxyURL, opts.TLSInsecure,
+`, opts.MasterURL, opts.Token, opts.Mode, opts.ListenAddr, wsPath, opts.TLSCert, opts.TLSKey, opts.TLSDomain, opts.TLSSelfSigned, opts.ProxyURL, opts.TLSInsecure,
 		workerID, opts.Name, opts.Region, publicHost,
 		p.WorkerEtcDir, p.XrayBin, p.XrayAssetDir, p.WorkerEtcDir, p.SingboxBin, p.WorkerEtcDir,
 		opts.GitHubProxy, opts.DryRun)
@@ -963,7 +980,22 @@ func writeWorkerEnvFileAtomic(workerEtcDir, content string) error {
 	return nil
 }
 
-func renderWorkerUnitFile(workerEtcDir, workerBin string) string {
+func pathUnderHomeDir(p string) bool {
+	trimmed := strings.TrimSpace(p)
+	if trimmed == "" {
+		return false
+	}
+	clean := filepath.Clean(trimmed)
+	return clean == "/root" || strings.HasPrefix(clean, "/root/") ||
+		clean == "/home" || strings.HasPrefix(clean, "/home/") ||
+		clean == "/run/user" || strings.HasPrefix(clean, "/run/user/")
+}
+
+func renderWorkerUnitFile(workerEtcDir, workerBin string, readOnlyHome bool) string {
+	protectHome := "true"
+	if readOnlyHome {
+		protectHome = "read-only"
+	}
 	return fmt.Sprintf(`[Unit]
 Description=MiHub Headless Worker Agent
 After=network-online.target
@@ -978,12 +1010,12 @@ Restart=always
 RestartSec=3
 LimitNOFILE=65536
 PrivateTmp=true
-ProtectHome=true
+ProtectHome=%s
 RestrictSUIDSGID=true
 
 [Install]
 WantedBy=multi-user.target
-`, workerEtcDir, workerEtcDir, workerBin)
+`, workerEtcDir, workerEtcDir, workerBin, protectHome)
 }
 
 func (c *workerCLI) cmdInstall(args []string) error {
@@ -1018,6 +1050,14 @@ func (c *workerCLI) cmdInstall(args []string) error {
 	}
 	if (strings.TrimSpace(opts.TLSCert) == "") != (strings.TrimSpace(opts.TLSKey) == "") {
 		return fmt.Errorf("--tls-cert 与 --tls-key 必须成对配置")
+	}
+	if strings.TrimSpace(opts.TLSCert) != "" {
+		if absCert, err := filepath.Abs(strings.TrimSpace(opts.TLSCert)); err == nil {
+			opts.TLSCert = absCert
+		}
+		if absKey, err := filepath.Abs(strings.TrimSpace(opts.TLSKey)); err == nil {
+			opts.TLSKey = absKey
+		}
 	}
 
 	arch, err := c.detectArch()
@@ -1064,7 +1104,8 @@ func (c *workerCLI) cmdInstall(args []string) error {
 	if err := os.MkdirAll(c.Paths.SystemdDir, 0o755); err != nil {
 		return err
 	}
-	unit := renderWorkerUnitFile(c.Paths.WorkerEtcDir, c.Paths.WorkerBin)
+	readOnlyHome := pathUnderHomeDir(opts.TLSCert) || pathUnderHomeDir(opts.TLSKey)
+	unit := renderWorkerUnitFile(c.Paths.WorkerEtcDir, c.Paths.WorkerBin, readOnlyHome)
 	if err := os.WriteFile(filepath.Join(c.Paths.SystemdDir, "mihub-worker.service"), []byte(unit), 0o644); err != nil {
 		return err
 	}

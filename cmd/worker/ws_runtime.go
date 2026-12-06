@@ -41,8 +41,11 @@ type workerRuntimeConfig struct {
 	Mode              string // pull | listen
 	ListenAddr        string
 	WSPath            string
+	CertsDir          string
 	TLSCert           string
 	TLSKey            string
+	TLSDomain         string
+	TLSSelfSigned     bool
 	TelemetryInterval time.Duration
 	StatsInterval     time.Duration
 	XrayBin           string
@@ -1028,12 +1031,62 @@ func (w *workerRuntime) runListenServer(ctx context.Context) error {
 	return w.runListenOnListener(ctx, ln)
 }
 
-func (w *workerRuntime) runListenOnListener(ctx context.Context, ln net.Listener) error {
+func (w *workerRuntime) resolveListenTLS(ctx context.Context) (tlsCfg *tls.Config, tlsMode string, fingerprint string, err error) {
 	certFile := strings.TrimSpace(w.cfg.TLSCert)
 	keyFile := strings.TrimSpace(w.cfg.TLSKey)
 	if (certFile == "") != (keyFile == "") {
+		return nil, "", "", fmt.Errorf("both --tls-cert and --tls-key must be provided together")
+	}
+	if certFile != "" {
+		cfg, fp, loadErr := newReloadingTLSConfig(certFile, keyFile)
+		if loadErr != nil {
+			return nil, "", "", loadErr
+		}
+		return cfg, "file", fp, nil
+	}
+
+	if domain := strings.TrimSpace(w.cfg.TLSDomain); domain != "" {
+		if w.certMgr == nil {
+			return nil, "", "", fmt.Errorf("--tls-domain requires certificate manager")
+		}
+		info, readErr := w.certMgr.ReadCertInfo(domain)
+		if readErr != nil || info == nil || info.DaysLeft <= 30 {
+			w.logf("[worker] issuing/renewing ACME TLS certificate for %s...", domain)
+			issueCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+			_, issueErr := w.certMgr.Issue(issueCtx, domain, "", w.ringLog.AppendLine)
+			cancel()
+			if issueErr != nil {
+				return nil, "", "", fmt.Errorf("auto-issue TLS cert for %s: %w", domain, issueErr)
+			}
+		}
+		cPath, kPath := w.certMgr.CertPaths(domain)
+		cfg, fp, loadErr := newReloadingTLSConfig(cPath, kPath)
+		if loadErr != nil {
+			return nil, "", "", fmt.Errorf("load ACME cert for %s: %w", domain, loadErr)
+		}
+		return cfg, "acme(" + domain + ")", fp, nil
+	}
+
+	if w.cfg.TLSSelfSigned {
+		cPath, kPath, _, genErr := ensureSelfSignedWSCert(w.cfg.CertsDir, w.cfg.PublicHost)
+		if genErr != nil {
+			return nil, "", "", genErr
+		}
+		cfg, fp, loadErr := newReloadingTLSConfig(cPath, kPath)
+		if loadErr != nil {
+			return nil, "", "", loadErr
+		}
+		return cfg, "self-signed", fp, nil
+	}
+
+	return nil, "none", "", nil
+}
+
+func (w *workerRuntime) runListenOnListener(ctx context.Context, ln net.Listener) error {
+	tlsCfg, tlsMode, fp, err := w.resolveListenTLS(ctx)
+	if err != nil {
 		_ = ln.Close()
-		return fmt.Errorf("both --tls-cert and --tls-key must be provided together")
+		return err
 	}
 
 	handler, stopActiveSession := w.buildListenHandler(ctx)
@@ -1042,9 +1095,7 @@ func (w *workerRuntime) runListenOnListener(ctx context.Context, ln net.Listener
 		ReadHeaderTimeout: 15 * time.Second,
 		ReadTimeout:       0,
 		WriteTimeout:      0,
-	}
-	if certFile != "" {
-		srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+		TLSConfig:         tlsCfg,
 	}
 
 	if w.listenReadyCh != nil {
@@ -1056,8 +1107,8 @@ func (w *workerRuntime) runListenOnListener(ctx context.Context, ln net.Listener
 
 	serveErrCh := make(chan error, 1)
 	go func() {
-		if certFile != "" {
-			serveErrCh <- srv.ServeTLS(ln, certFile, keyFile)
+		if tlsCfg != nil {
+			serveErrCh <- srv.Serve(tls.NewListener(ln, tlsCfg))
 		} else {
 			serveErrCh <- srv.Serve(ln)
 		}
@@ -1070,7 +1121,11 @@ func (w *workerRuntime) runListenOnListener(ctx context.Context, ln net.Listener
 	if !strings.HasPrefix(wsPath, "/") {
 		wsPath = "/" + wsPath
 	}
-	log.Printf("[worker] listen mode serving WS on %s path=%s tls=%v", ln.Addr().String(), wsPath, certFile != "")
+	if fp != "" {
+		log.Printf("[worker] listen mode serving WS on %s path=%s tls=%s sha256=%s", ln.Addr().String(), wsPath, tlsMode, fp)
+	} else {
+		log.Printf("[worker] listen mode serving WS on %s path=%s tls=%s", ln.Addr().String(), wsPath, tlsMode)
+	}
 
 	select {
 	case <-ctx.Done():
