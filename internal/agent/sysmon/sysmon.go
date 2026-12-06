@@ -15,15 +15,18 @@ import (
 
 // Sampler collects host CPU, memory, uptime, and network throughput metrics.
 type Sampler struct {
-	mu           sync.Mutex
-	startTime    time.Time
-	hasPrevCPU   bool
-	prevIdle     uint64
-	prevTotal    uint64
-	hasPrevNet   bool
-	prevSampleAt time.Time
-	prevRx       uint64
-	prevTx       uint64
+	mu             sync.Mutex
+	startTime      time.Time
+	cpuInfoChecked bool
+	cpuCores       int
+	cpuFreqMHz     float64
+	hasPrevCPU     bool
+	prevIdle       uint64
+	prevTotal      uint64
+	hasPrevNet     bool
+	prevSampleAt   time.Time
+	prevRx         uint64
+	prevTx         uint64
 }
 
 // NewSampler creates a new stateful host metrics sampler.
@@ -47,6 +50,24 @@ func (s *Sampler) Sample() *protocol.HostMetrics {
 
 func (s *Sampler) sampleLinux(now time.Time) *protocol.HostMetrics {
 	m := &protocol.HostMetrics{}
+
+	if !s.cpuInfoChecked {
+		s.cpuInfoChecked = true
+		s.cpuCores = runtime.NumCPU()
+		if raw, err := os.ReadFile("/proc/cpuinfo"); err == nil {
+			cores, freq := ParseProcCPUInfo(string(raw))
+			if cores > 0 {
+				s.cpuCores = cores
+			}
+			s.cpuFreqMHz = freq
+		}
+	}
+	m.CPUCores = s.cpuCores
+	m.CPUFreqMHz = s.cpuFreqMHz
+
+	if raw, err := os.ReadFile("/proc/loadavg"); err == nil {
+		m.Load1 = ParseProcLoadAvg(string(raw))
+	}
 
 	if raw, err := os.ReadFile("/proc/stat"); err == nil {
 		if idle, total, ok := ParseProcStatCPU(string(raw)); ok {
@@ -92,6 +113,8 @@ func (s *Sampler) sampleLinux(now time.Time) *protocol.HostMetrics {
 
 	if raw, err := os.ReadFile("/proc/net/dev"); err == nil {
 		rx, tx := ParseProcNetDev(string(raw))
+		m.RxTotalBytes = rx
+		m.TxTotalBytes = tx
 		if s.hasPrevNet {
 			dt := now.Sub(s.prevSampleAt).Seconds()
 			if dt > 0.05 {
@@ -121,6 +144,7 @@ func (s *Sampler) sampleFallback(now time.Time) *protocol.HostMetrics {
 	}
 	return &protocol.HostMetrics{
 		CPUPercent:    0,
+		CPUCores:      runtime.NumCPU(),
 		MemUsedBytes:  ms.Alloc,
 		MemTotalBytes: ms.Sys,
 		UptimeSec:     uptime,
@@ -304,4 +328,40 @@ func ParseProcUptime(raw string) uint64 {
 		return 0
 	}
 	return uint64(f)
+}
+
+// ParseProcCPUInfo extracts logical processor count and representative clock speed in MHz from /proc/cpuinfo.
+func ParseProcCPUInfo(raw string) (cores int, freqMHz float64) {
+	for _, line := range strings.Split(raw, "\n") {
+		colon := strings.IndexByte(line, ':')
+		if colon < 0 {
+			continue
+		}
+		key := strings.TrimSpace(line[:colon])
+		val := strings.TrimSpace(line[colon+1:])
+		switch key {
+		case "processor":
+			cores++
+		case "cpu MHz":
+			if freqMHz == 0 {
+				if f, err := strconv.ParseFloat(val, 64); err == nil && f > 0 {
+					freqMHz = math.Round(f)
+				}
+			}
+		}
+	}
+	return cores, freqMHz
+}
+
+// ParseProcLoadAvg extracts the 1-minute load average from /proc/loadavg.
+func ParseProcLoadAvg(raw string) float64 {
+	fields := strings.Fields(strings.TrimSpace(raw))
+	if len(fields) == 0 {
+		return 0
+	}
+	f, err := strconv.ParseFloat(fields[0], 64)
+	if err != nil || f < 0 {
+		return 0
+	}
+	return math.Round(f*100) / 100
 }

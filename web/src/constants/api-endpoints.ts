@@ -143,6 +143,7 @@ export const AGENT_PATHS = {
   workerOutbound: (id: string, outboundId: string) =>
     `${API_ENDPOINTS.AGENT_WORKERS}/${encodeURIComponent(id)}/outbounds/${encodeURIComponent(outboundId)}`,
   workerNetdiag: (id: string) => `${API_ENDPOINTS.AGENT_WORKERS}/${encodeURIComponent(id)}/netdiag`,
+  workerMetricsHistory: (id: string) => `${API_ENDPOINTS.AGENT_WORKERS}/${encodeURIComponent(id)}/metrics-history`,
   workerConfigPreview: (id: string) => `${API_ENDPOINTS.AGENT_WORKERS}/${encodeURIComponent(id)}/config-preview`,
   workerCertsIssue: (id: string) => `${API_ENDPOINTS.AGENT_WORKERS}/${encodeURIComponent(id)}/certs/issue`,
   workerReconnect: (id: string) => `${API_ENDPOINTS.AGENT_WORKERS}/${encodeURIComponent(id)}/reconnect`,

@@ -22,6 +22,7 @@ type processRuntime struct {
 	mu               sync.Mutex
 	cmd              *exec.Cmd
 	waitDone         chan struct{}
+	startedAt        time.Time
 	lastError        string
 	cachedVerPath    string
 	cachedVerModTime time.Time
@@ -229,6 +230,7 @@ func (r *processRuntime) stopLocked(b processBinding) {
 		}
 		r.cmd = nil
 		r.waitDone = nil
+		r.startedAt = time.Time{}
 		*b.running = false
 		if b.stopLogMsg != "" {
 			appendLogLine(b.logs, b.stopLogMsg)
@@ -273,6 +275,7 @@ func (r *processRuntime) startLocked(b processBinding, waitStartup bool) error {
 	waitDone := make(chan struct{})
 	r.cmd = cmd
 	r.waitDone = waitDone
+	r.startedAt = time.Now()
 	*b.running = true
 	r.lastError = ""
 	startMsg := fmt.Sprintf("started %s (pid=%d)", b.processLabel, cmd.Process.Pid)
@@ -286,6 +289,7 @@ func (r *processRuntime) startLocked(b processBinding, waitStartup bool) error {
 		r.mu.Lock()
 		if r.cmd == c {
 			*b.running = false
+			r.startedAt = time.Time{}
 			if err != nil {
 				r.lastError = fmt.Sprintf("%s exited: %v", b.coreName, err)
 				appendLogLine(b.logs, "[worker] "+r.lastError)
@@ -299,6 +303,7 @@ func (r *processRuntime) startLocked(b processBinding, waitStartup bool) error {
 		case exitErr := <-exited:
 			r.cmd = nil
 			r.waitDone = nil
+			r.startedAt = time.Time{}
 			*b.running = false
 			if exitErr != nil {
 				r.lastError = fmt.Sprintf("%s exited during startup: %v", b.coreName, exitErr)

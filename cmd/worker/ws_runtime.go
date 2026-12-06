@@ -507,6 +507,14 @@ func (w *workerRuntime) buildTelemetryPayload() (
 		}
 	}
 	metrics := w.sampler.Sample()
+	if metrics != nil {
+		if w.supervisor != nil {
+			metrics.XrayUptimeSec = w.supervisor.UptimeSec()
+		}
+		if w.sbSupervisor != nil {
+			metrics.SingboxUptimeSec = w.sbSupervisor.UptimeSec()
+		}
+	}
 	pendingTraffic = w.deltaBuf.Take()
 	w.onlineIPsMu.Lock()
 	userIPsCopy := w.latestOnlineIPs

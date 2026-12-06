@@ -1,17 +1,29 @@
 <script setup lang="ts">
+import { computed, onUnmounted, ref, watch } from 'vue';
 import {
+  Activity,
+  ArrowDownUp,
   ChevronRight,
+  Clock,
   Code2,
+  Cpu,
   Download,
+  Globe,
+  HardDrive,
+  MemoryStick,
+  Network,
   Pencil,
   RefreshCw,
   RotateCcw,
+  Server,
   Terminal,
   Trash2,
 } from '@lucide/vue';
 import { formatBytes, formatDuration } from '@/core/utils/format-utils.js';
 import { useI18n } from '@/i18n/index.js';
+import { fetchAgentWorkerMetricsHistory } from '@/lib/agent-api.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
+import MetricsSparkChart, { type SparkChartSeries } from './MetricsSparkChart.vue';
 import {
   BLURRED_IP_CLASS,
   formatCoreVersion,
@@ -21,9 +33,15 @@ import {
   getPublicHostText,
   getSwapPercent,
 } from './constants.js';
-import type { WorkerInfo } from './types.js';
+import type {
+  MetricsSample,
+  MetricsTimeWindow,
+  PanelRuntimeStats,
+  WorkerInfo,
+  WorkerMetrics,
+} from './types.js';
 
-defineProps<{
+const props = defineProps<{
   worker: WorkerInfo;
   commandBusy: boolean;
   hideIp: boolean;
@@ -42,11 +60,226 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 
+const WINDOW_OPTIONS: Array<{ value: MetricsTimeWindow; label: string; ms: number }> = [
+  { value: '2m', label: '2m', ms: 2 * 60 * 1000 },
+  { value: '15m', label: '15m', ms: 15 * 60 * 1000 },
+  { value: '1h', label: '1h', ms: 60 * 60 * 1000 },
+];
+
+const selectedWindow = ref<MetricsTimeWindow>('2m');
+const historySamples = ref<MetricsSample[]>([]);
+const panelStats = ref<PanelRuntimeStats | null>(null);
+let historyAbort: AbortController | null = null;
+let fetchSeq = 0;
+
+function calcPct(used: number | undefined, total: number | undefined): number {
+  if (!total || total <= 0 || !used || used <= 0) return 0;
+  return Math.min(100, Math.round((used / total) * 1000) / 10);
+}
+
+function sampleFromMetrics(m: WorkerMetrics, ts: number): MetricsSample {
+  return {
+    ts,
+    cpu: Math.round((m.cpuPercent || 0) * 10) / 10,
+    mem: calcPct(m.memUsedBytes, m.memTotalBytes),
+    swap: calcPct(m.swapUsedBytes, m.swapTotalBytes),
+    disk: calcPct(m.diskUsedBytes, m.diskTotalBytes),
+    rx: m.rxBytesPerSec || 0,
+    tx: m.txBytesPerSec || 0,
+    tcp: m.tcpConnections || 0,
+    udp: m.udpConnections || 0,
+  };
+}
+
+function windowDurationMs(win: MetricsTimeWindow): number {
+  return WINDOW_OPTIONS.find((o) => o.value === win)?.ms ?? 2 * 60 * 1000;
+}
+
+async function loadMetricsHistory() {
+  const wid = props.worker?.id;
+  if (!wid) {
+    historySamples.value = [];
+    return;
+  }
+  historyAbort?.abort();
+  const ac = new AbortController();
+  historyAbort = ac;
+  const seq = ++fetchSeq;
+
+  try {
+    const res = await fetchAgentWorkerMetricsHistory<{
+      success: boolean;
+      samples?: MetricsSample[];
+      panel?: PanelRuntimeStats;
+    }>(wid, selectedWindow.value, ac.signal);
+    if (seq !== fetchSeq || ac.signal.aborted) return;
+    if (res.success) {
+      historySamples.value = Array.isArray(res.samples) ? res.samples : [];
+      if (res.panel) {
+        panelStats.value = res.panel;
+      }
+    }
+  } catch {
+    // Ignore transient aborts / offline errors; live SSE samples will still render.
+  }
+}
+
+watch(
+  () => [props.worker.id, selectedWindow.value] as const,
+  () => {
+    void loadMetricsHistory();
+  },
+  { immediate: true },
+);
+
+watch(
+  () => [props.worker.id, props.worker.lastSeen, props.worker.metrics] as const,
+  ([wid, lastSeen, metrics], prev) => {
+    if (!wid || !metrics) return;
+    if (prev && prev[0] !== wid) return;
+    const ts = lastSeen ? Date.parse(lastSeen) || Date.now() : Date.now();
+    const list = historySamples.value;
+    const last = list[list.length - 1];
+    if (last && ts - last.ts < 1000) return;
+
+    const cutoff = ts - windowDurationMs(selectedWindow.value);
+    const next = [...list, sampleFromMetrics(metrics, ts)].filter((pt) => pt.ts >= cutoff);
+    historySamples.value = next.length > 180 ? next.slice(next.length - 180) : next;
+  },
+);
+
+onUnmounted(() => {
+  historyAbort?.abort();
+});
+
+const effectiveSamples = computed<MetricsSample[]>(() => {
+  if (historySamples.value.length > 0) return historySamples.value;
+  if (props.worker.metrics) {
+    const ts = props.worker.lastSeen ? Date.parse(props.worker.lastSeen) || Date.now() : Date.now();
+    return [sampleFromMetrics(props.worker.metrics, ts)];
+  }
+  return [];
+});
+
+const timestamps = computed(() => effectiveSamples.value.map((s) => s.ts));
+
+function avgOf(values: number[]): number {
+  if (values.length === 0) return 0;
+  let sum = 0;
+  for (const v of values) sum += v;
+  return sum / values.length;
+}
+
+function maxOf(values: number[]): number {
+  if (values.length === 0) return 0;
+  let peak = 0;
+  for (const v of values) {
+    if (v > peak) peak = v;
+  }
+  return peak;
+}
+
+const cpuValues = computed(() => effectiveSamples.value.map((s) => s.cpu));
+const memValues = computed(() => effectiveSamples.value.map((s) => s.mem));
+const swapValues = computed(() => effectiveSamples.value.map((s) => s.swap));
+const diskValues = computed(() => effectiveSamples.value.map((s) => s.disk));
+const rxValues = computed(() => effectiveSamples.value.map((s) => s.rx));
+const txValues = computed(() => effectiveSamples.value.map((s) => s.tx));
+const tcpValues = computed(() => effectiveSamples.value.map((s) => s.tcp));
+const udpValues = computed(() => effectiveSamples.value.map((s) => s.udp));
+
+const cpuAvg = computed(() => Math.round(avgOf(cpuValues.value) * 10) / 10);
+const cpuPeak = computed(() => Math.round(maxOf(cpuValues.value) * 10) / 10);
+const memAvg = computed(() => Math.round(avgOf(memValues.value) * 10) / 10);
+const memPeak = computed(() => Math.round(maxOf(memValues.value) * 10) / 10);
+const swapAvg = computed(() => Math.round(avgOf(swapValues.value) * 10) / 10);
+const swapPeak = computed(() => Math.round(maxOf(swapValues.value) * 10) / 10);
+const diskAvg = computed(() => Math.round(avgOf(diskValues.value) * 10) / 10);
+
+const rxAvg = computed(() => Math.round(avgOf(rxValues.value)));
+const txAvg = computed(() => Math.round(avgOf(txValues.value)));
+const netPeak = computed(() => Math.max(maxOf(rxValues.value), maxOf(txValues.value)));
+
+const currentCpuColor = computed(() =>
+  (props.worker.metrics?.cpuPercent ?? 0) >= 85 ? '#f43f5e' : '#10b981',
+);
+
+const currentDiskPct = computed(() => (props.worker.metrics ? getDiskPercent(props.worker.metrics) : 0));
+const currentDiskColor = computed(() => {
+  if (currentDiskPct.value >= 85) return '#f43f5e';
+  if (currentDiskPct.value >= 70) return '#f59e0b';
+  return '#10b981';
+});
+
+const cpuSeries = computed<SparkChartSeries[]>(() => [
+  { id: 'cpu', label: t('agents.telemetry.cpuLoad'), color: currentCpuColor.value, values: cpuValues.value },
+]);
+const memSeries = computed<SparkChartSeries[]>(() => [
+  { id: 'mem', label: t('agents.telemetry.memUsage'), color: '#0ea5e9', values: memValues.value },
+]);
+const swapSeries = computed<SparkChartSeries[]>(() => [
+  { id: 'swap', label: t('agents.telemetry.swapUsage'), color: '#8b5cf6', values: swapValues.value },
+]);
+const diskSeries = computed<SparkChartSeries[]>(() => [
+  { id: 'disk', label: t('agents.telemetry.diskUsage'), color: currentDiskColor.value, values: diskValues.value },
+]);
+const netSeries = computed<SparkChartSeries[]>(() => [
+  { id: 'rx', label: t('agents.telemetry.download'), color: '#0ea5e9', values: rxValues.value, fill: true },
+  { id: 'tx', label: t('agents.telemetry.upload'), color: '#7170ff', values: txValues.value, fill: false },
+]);
+const socketSeries = computed<SparkChartSeries[]>(() => [
+  { id: 'tcp', label: 'TCP', color: '#0ea5e9', values: tcpValues.value, fill: true },
+  { id: 'udp', label: 'UDP', color: '#f59e0b', values: udpValues.value, fill: false },
+]);
+
+const totalSockets = computed(
+  () => (props.worker.metrics?.tcpConnections ?? 0) + (props.worker.metrics?.udpConnections ?? 0),
+);
+
+const cpuSpecText = computed(() => {
+  const m = props.worker.metrics;
+  if (!m) return '';
+  const parts: string[] = [];
+  if (m.cpuCores && m.cpuCores > 0) {
+    parts.push(t('agents.telemetry.cpuCoresSpec', { cores: m.cpuCores }));
+  }
+  if (m.cpuFreqMHz && m.cpuFreqMHz > 0) {
+    parts.push(
+      m.cpuFreqMHz >= 1000
+        ? `${(m.cpuFreqMHz / 1000).toFixed(2)} GHz`
+        : `${Math.round(m.cpuFreqMHz)} MHz`,
+    );
+  }
+  if (parts.length === 0 && typeof m.load1 === 'number' && m.load1 > 0) {
+    parts.push(t('agents.telemetry.cpuLoad1', { load: m.load1.toFixed(2) }));
+  }
+  if (parts.length === 0) {
+    return m.cpuPercent >= 85 ? t('agents.telemetry.highLoadWarning') : t('agents.telemetry.realtimeLoad');
+  }
+  return parts.join(' · ');
+});
+
+const diskFreeBytes = computed(() => {
+  const m = props.worker.metrics;
+  if (!m?.diskTotalBytes || m.diskTotalBytes <= 0) return 0;
+  return Math.max(0, m.diskTotalBytes - (m.diskUsedBytes || 0));
+});
+
+function formatPercent(val: number): string {
+  return `${val.toFixed(1)}%`;
+}
+
+function formatCount(val: number): string {
+  return String(Math.round(val));
+}
+
 function xrayStatusText(worker: WorkerInfo): string {
   if (worker.dryRun) return 'Dry-Run';
   const ver = formatCoreVersion(worker.xrayVersion);
   if (worker.xrayRunning) return ver || t('agents.telemetry.running');
-  if (worker.xrayInstalled) return ver ? t('agents.telemetry.notRunningWithVer', { ver }) : t('agents.telemetry.notRunning');
+  if (worker.xrayInstalled) {
+    return ver ? t('agents.telemetry.notRunningWithVer', { ver }) : t('agents.telemetry.notRunning');
+  }
   return t('agents.telemetry.notInstalled');
 }
 
@@ -54,15 +287,17 @@ function singboxStatusText(worker: WorkerInfo): string {
   if (worker.dryRun) return 'Dry-Run';
   const ver = formatCoreVersion(worker.singboxVersion);
   if (worker.singboxRunning) return ver || t('agents.telemetry.running');
-  if (worker.singboxInstalled) return ver ? t('agents.telemetry.standbyWithVer', { ver }) : t('agents.telemetry.standby');
+  if (worker.singboxInstalled) {
+    return ver ? t('agents.telemetry.standbyWithVer', { ver }) : t('agents.telemetry.standby');
+  }
   return t('agents.telemetry.notInstalled');
 }
 </script>
 
 <template>
   <section class="rounded-md border border-line bg-surface card-shadow p-4 space-y-4">
-    <!-- Clean Header: Row 1 Identity + Controls, Row 2 Metadata Strip -->
-    <div class="space-y-1.5">
+    <!-- Header: Row 1 Identity + Controls, Row 2 Metadata Strip + Time Window Selector -->
+    <div class="space-y-2">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <!-- Host identity & key badges -->
         <div class="flex flex-wrap items-center gap-2 min-w-0">
@@ -115,6 +350,28 @@ function singboxStatusText(worker: WorkerInfo): string {
 
         <!-- Compact Action Bar -->
         <div class="flex items-center gap-1.5 shrink-0">
+          <!-- Time Window Segmented Control -->
+          <div
+            v-if="worker.metrics"
+            class="inline-flex items-center rounded-md border border-line bg-inset p-0.5 text-[11px] font-mono"
+            role="group"
+          >
+            <button
+              v-for="opt in WINDOW_OPTIONS"
+              :key="opt.value"
+              type="button"
+              class="px-2 py-0.5 rounded-[4px] transition-colors"
+              :class="
+                selectedWindow === opt.value
+                  ? 'bg-active text-fg font-semibold'
+                  : 'text-fg-muted hover:text-fg'
+              "
+              @click="selectedWindow = opt.value"
+            >
+              {{ opt.label }}
+            </button>
+          </div>
+
           <button
             type="button"
             class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
@@ -224,7 +481,9 @@ function singboxStatusText(worker: WorkerInfo): string {
 
       <!-- Row 2: Calm dot-separated metadata & core status -->
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-muted font-mono">
-        <span :class="hideIp && worker.publicHost?.trim() ? BLURRED_IP_CLASS : ''">{{ getPublicHostText(worker.publicHost) }}</span>
+        <span :class="hideIp && worker.publicHost?.trim() ? BLURRED_IP_CLASS : ''">
+          {{ getPublicHostText(worker.publicHost) }}
+        </span>
         <span class="text-fg-subtle">·</span>
         <span>{{ worker.os }}/{{ worker.arch }}</span>
         <template v-if="worker.version">
@@ -254,105 +513,323 @@ function singboxStatusText(worker: WorkerInfo): string {
       </div>
     </div>
 
-    <!-- 6-Card Telemetry Grid -->
-    <div
-      v-if="worker.metrics"
-      class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-3.5 border-t border-line/70 text-xs"
-    >
-      <div class="rounded-md border border-line bg-inset/50 px-3.5 py-3 flex flex-col justify-between gap-2 min-w-0">
-        <div class="flex items-center justify-between gap-2 whitespace-nowrap">
-          <span class="text-fg-muted shrink-0">{{ t('agents.telemetry.cpuLoad') }}</span>
-          <span class="font-mono font-semibold text-fg tabular-nums">{{ worker.metrics.cpuPercent.toFixed(1) }}%</span>
+    <!-- Visual Telemetry Dashboard -->
+    <div v-if="worker.metrics" class="space-y-3 pt-3.5 border-t border-line/70">
+      <!-- Row 1: 4-Column Resource Sparkline Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 text-xs">
+        <!-- CPU Card -->
+        <div class="rounded-md border border-line bg-inset/50 px-3.5 pt-3 pb-2.5 flex flex-col justify-between gap-2 min-w-0">
+          <div class="space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="inline-flex items-center gap-1.5 text-fg-muted font-medium">
+                <Cpu class="h-3.5 w-3.5 text-fg-subtle" />
+                {{ t('agents.telemetry.cpuLoad') }}
+              </span>
+              <span class="text-[10px] font-mono text-fg-subtle">{{ selectedWindow }}</span>
+            </div>
+            <div class="flex items-baseline gap-1 font-mono tabular-nums">
+              <span class="text-xl font-semibold text-fg leading-none">
+                {{ worker.metrics.cpuPercent.toFixed(1) }}
+              </span>
+              <span class="text-xs text-fg-muted">%</span>
+            </div>
+            <div class="text-[11px] font-mono text-fg-muted truncate" :title="cpuSpecText">
+              {{ cpuSpecText }}
+            </div>
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex items-center justify-between text-[10px] font-mono text-fg-subtle tabular-nums">
+              <span>{{ t('agents.telemetry.avgLabel', { val: `${cpuAvg.toFixed(1)}%` }) }}</span>
+              <span>{{ t('agents.telemetry.peakLabel', { val: `${cpuPeak.toFixed(1)}%` }) }}</span>
+            </div>
+            <MetricsSparkChart
+              :series="cpuSeries"
+              :timestamps="timestamps"
+              :height="52"
+              :fixed-max="100"
+              :avg-value="cpuAvg"
+              :format-value="formatPercent"
+            />
+          </div>
         </div>
-        <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
-          <div
-            class="h-full rounded-full transition-all"
-            :class="worker.metrics.cpuPercent >= 85 ? 'bg-rose-500' : 'bg-emerald-500'"
-            :style="{ width: `${Math.min(100, worker.metrics.cpuPercent)}%` }"
+
+        <!-- Memory Card -->
+        <div class="rounded-md border border-line bg-inset/50 px-3.5 pt-3 pb-2.5 flex flex-col justify-between gap-2 min-w-0">
+          <div class="space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="inline-flex items-center gap-1.5 text-fg-muted font-medium">
+                <MemoryStick class="h-3.5 w-3.5 text-fg-subtle" />
+                {{ t('agents.telemetry.memUsage') }}
+              </span>
+              <span class="text-[10px] font-mono text-fg-subtle">{{ selectedWindow }}</span>
+            </div>
+            <div class="flex items-baseline gap-1 font-mono tabular-nums">
+              <span class="text-xl font-semibold text-fg leading-none">
+                {{ getMemPercent(worker.metrics) }}
+              </span>
+              <span class="text-xs text-fg-muted">%</span>
+            </div>
+            <div class="text-[11px] font-mono text-fg-muted tabular-nums truncate">
+              {{ formatBytes(worker.metrics.memUsedBytes, 1) }} / {{ formatBytes(worker.metrics.memTotalBytes, 1) }}
+            </div>
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex items-center justify-between text-[10px] font-mono text-fg-subtle tabular-nums">
+              <span>{{ t('agents.telemetry.avgLabel', { val: `${memAvg.toFixed(1)}%` }) }}</span>
+              <span>{{ t('agents.telemetry.peakLabel', { val: `${memPeak.toFixed(1)}%` }) }}</span>
+            </div>
+            <MetricsSparkChart
+              :series="memSeries"
+              :timestamps="timestamps"
+              :height="52"
+              :fixed-max="100"
+              :avg-value="memAvg"
+              :format-value="formatPercent"
+            />
+          </div>
+        </div>
+
+        <!-- Swap Card -->
+        <div class="rounded-md border border-line bg-inset/50 px-3.5 pt-3 pb-2.5 flex flex-col justify-between gap-2 min-w-0">
+          <div class="space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="inline-flex items-center gap-1.5 text-fg-muted font-medium">
+                <ArrowDownUp class="h-3.5 w-3.5 text-fg-subtle" />
+                {{ t('agents.telemetry.swapUsage') }}
+              </span>
+              <span class="text-[10px] font-mono text-fg-subtle">{{ selectedWindow }}</span>
+            </div>
+            <div class="flex items-baseline gap-1 font-mono tabular-nums">
+              <span class="text-xl font-semibold text-fg leading-none">
+                {{ worker.metrics.swapTotalBytes && worker.metrics.swapTotalBytes > 0 ? getSwapPercent(worker.metrics) : '0' }}
+              </span>
+              <span class="text-xs text-fg-muted">%</span>
+            </div>
+            <div class="text-[11px] font-mono text-fg-muted tabular-nums truncate">
+              <template v-if="worker.metrics.swapTotalBytes && worker.metrics.swapTotalBytes > 0">
+                {{ formatBytes(worker.metrics.swapUsedBytes || 0, 1) }} / {{ formatBytes(worker.metrics.swapTotalBytes, 1) }}
+              </template>
+              <template v-else>{{ t('agents.telemetry.swapDisabled') }}</template>
+            </div>
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex items-center justify-between text-[10px] font-mono text-fg-subtle tabular-nums">
+              <span>{{ t('agents.telemetry.avgLabel', { val: `${swapAvg.toFixed(1)}%` }) }}</span>
+              <span>{{ t('agents.telemetry.peakLabel', { val: `${swapPeak.toFixed(1)}%` }) }}</span>
+            </div>
+            <MetricsSparkChart
+              :series="swapSeries"
+              :timestamps="timestamps"
+              :height="52"
+              :fixed-max="100"
+              :avg-value="swapAvg"
+              :format-value="formatPercent"
+            />
+          </div>
+        </div>
+
+        <!-- Storage Card -->
+        <div class="rounded-md border border-line bg-inset/50 px-3.5 pt-3 pb-2.5 flex flex-col justify-between gap-2 min-w-0">
+          <div class="space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="inline-flex items-center gap-1.5 text-fg-muted font-medium">
+                <HardDrive class="h-3.5 w-3.5 text-fg-subtle" />
+                {{ t('agents.telemetry.diskUsage') }}
+              </span>
+              <span class="text-[10px] font-mono text-fg-subtle">{{ selectedWindow }}</span>
+            </div>
+            <div class="flex items-baseline gap-1 font-mono tabular-nums">
+              <span class="text-xl font-semibold text-fg leading-none">
+                {{ worker.metrics.diskTotalBytes && worker.metrics.diskTotalBytes > 0 ? currentDiskPct : '-' }}
+              </span>
+              <span v-if="worker.metrics.diskTotalBytes && worker.metrics.diskTotalBytes > 0" class="text-xs text-fg-muted">%</span>
+            </div>
+            <div class="text-[11px] font-mono text-fg-muted tabular-nums truncate">
+              <template v-if="worker.metrics.diskTotalBytes && worker.metrics.diskTotalBytes > 0">
+                {{ formatBytes(worker.metrics.diskUsedBytes || 0, 1) }} / {{ formatBytes(worker.metrics.diskTotalBytes, 1) }}
+              </template>
+              <template v-else>{{ t('agents.telemetry.notCollected') }}</template>
+            </div>
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex items-center justify-between text-[10px] font-mono text-fg-subtle tabular-nums">
+              <span v-if="diskFreeBytes > 0">{{ t('agents.telemetry.diskFree', { free: formatBytes(diskFreeBytes, 1) }) }}</span>
+              <span v-else>-</span>
+              <span>{{ t('agents.telemetry.avgLabel', { val: `${diskAvg.toFixed(1)}%` }) }}</span>
+            </div>
+            <MetricsSparkChart
+              :series="diskSeries"
+              :timestamps="timestamps"
+              :height="52"
+              :fixed-max="100"
+              :avg-value="diskAvg"
+              :format-value="formatPercent"
+            />
+          </div>
+        </div>
+      </div>
+
+      <!-- Row 2: Network Throughput & Active Sockets -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 text-xs">
+        <!-- Network Throughput (Left 7 cols) -->
+        <div class="lg:col-span-7 rounded-md border border-line bg-inset/50 p-3.5 flex flex-col justify-between gap-3 min-w-0">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <div class="inline-flex items-center gap-1.5 font-medium text-fg">
+                <Activity class="h-3.5 w-3.5 text-fg-subtle" />
+                {{ t('agents.telemetry.realtimeSpeed') }}
+              </div>
+              <div class="text-[11px] font-mono text-fg-subtle mt-0.5 tabular-nums">
+                {{ t('agents.telemetry.speedPeak', { peak: formatRate(netPeak) }) }}
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-3 text-[11px] font-mono tabular-nums">
+              <span class="inline-flex items-center gap-1.5 text-fg">
+                <span class="h-2 w-2 rounded-full bg-[#7170ff]" />
+                <span class="text-fg-muted">↑ {{ t('agents.telemetry.upload') }}</span>
+                <span class="font-semibold">{{ formatRate(worker.metrics.txBytesPerSec) }}</span>
+              </span>
+              <span class="inline-flex items-center gap-1.5 text-fg">
+                <span class="h-2 w-2 rounded-full bg-sky-500" />
+                <span class="text-fg-muted">↓ {{ t('agents.telemetry.download') }}</span>
+                <span class="font-semibold">{{ formatRate(worker.metrics.rxBytesPerSec) }}</span>
+              </span>
+            </div>
+          </div>
+
+          <MetricsSparkChart
+            :series="netSeries"
+            :timestamps="timestamps"
+            :height="118"
+            :min-ceiling="1024"
+            :show-grid="true"
+            :format-value="formatRate"
+          />
+
+          <div class="grid grid-cols-3 gap-2 pt-2.5 border-t border-line/60 font-mono tabular-nums">
+            <div class="min-w-0">
+              <div class="text-[10px] font-sans text-fg-subtle">{{ t('agents.telemetry.totalSent') }}</div>
+              <div class="text-xs font-semibold text-fg truncate mt-0.5">
+                {{ worker.metrics.txTotalBytes ? formatBytes(worker.metrics.txTotalBytes, 2) : '-' }}
+              </div>
+            </div>
+            <div class="min-w-0 border-l border-line/60 pl-2.5">
+              <div class="text-[10px] font-sans text-fg-subtle">{{ t('agents.telemetry.totalReceived') }}</div>
+              <div class="text-xs font-semibold text-fg truncate mt-0.5">
+                {{ worker.metrics.rxTotalBytes ? formatBytes(worker.metrics.rxTotalBytes, 2) : '-' }}
+              </div>
+            </div>
+            <div class="min-w-0 border-l border-line/60 pl-2.5">
+              <div class="text-[10px] font-sans text-fg-subtle">{{ t('agents.telemetry.windowAvg') }}</div>
+              <div class="text-[11px] font-medium text-fg truncate mt-0.5">
+                ↑ {{ formatRate(txAvg) }} · ↓ {{ formatRate(rxAvg) }}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Connections / Open Sockets (Right 5 cols) -->
+        <div class="lg:col-span-5 rounded-md border border-line bg-inset/50 p-3.5 flex flex-col justify-between gap-3 min-w-0">
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="inline-flex items-center gap-1.5 font-medium text-fg">
+                <Network class="h-3.5 w-3.5 text-fg-subtle" />
+                {{ t('agents.telemetry.activeConns') }}
+              </span>
+              <span class="text-[10px] font-mono text-fg-subtle">{{ selectedWindow }}</span>
+            </div>
+            <div class="flex items-baseline gap-1.5 font-mono tabular-nums">
+              <span class="text-2xl font-semibold text-fg leading-none">{{ totalSockets }}</span>
+              <span class="text-[11px] font-sans text-fg-muted">{{ t('agents.telemetry.openSockets') }}</span>
+            </div>
+            <div class="flex items-center gap-4 text-[11px] font-mono tabular-nums">
+              <span class="inline-flex items-center gap-1.5">
+                <span class="h-1.5 w-3 rounded-full bg-sky-500" />
+                <span class="text-fg-muted">TCP</span>
+                <span class="font-semibold text-fg">{{ worker.metrics.tcpConnections ?? 0 }}</span>
+              </span>
+              <span class="inline-flex items-center gap-1.5">
+                <span class="h-1.5 w-3 rounded-full bg-amber-500" />
+                <span class="text-fg-muted">UDP</span>
+                <span class="font-semibold text-fg">{{ worker.metrics.udpConnections ?? 0 }}</span>
+              </span>
+            </div>
+          </div>
+
+          <MetricsSparkChart
+            :series="socketSeries"
+            :timestamps="timestamps"
+            :height="118"
+            :min-ceiling="10"
+            :show-grid="true"
+            :format-value="formatCount"
           />
         </div>
-        <div class="text-[11px] font-mono text-fg-muted">
-          {{ worker.metrics.cpuPercent >= 85 ? t('agents.telemetry.highLoadWarning') : t('agents.telemetry.realtimeLoad') }}
-        </div>
       </div>
 
-      <div
-        class="rounded-md border border-line bg-inset/50 px-3.5 py-3 flex flex-col justify-between gap-2 min-w-0"
-        :title="
-          worker.metrics.swapTotalBytes && worker.metrics.swapTotalBytes > 0
-            ? `Swap: ${formatBytes(worker.metrics.swapUsedBytes || 0, 1)} / ${formatBytes(worker.metrics.swapTotalBytes, 1)}`
-            : ''
-        "
-      >
-        <div class="flex items-center justify-between gap-2 whitespace-nowrap">
-          <span class="text-fg-muted shrink-0">{{ t('agents.telemetry.memUsage') }}</span>
-          <span class="font-mono font-semibold text-fg tabular-nums">{{ getMemPercent(worker.metrics) }}%</span>
+      <!-- Row 3: Compact Runtime Footer Strip (Uptime / Master Panel / Host IP) -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+        <div class="rounded-md border border-line bg-inset/40 px-3.5 py-2.5 space-y-1.5 min-w-0">
+          <div class="inline-flex items-center gap-1.5 text-[11px] text-fg-muted">
+            <Clock class="h-3 w-3 text-fg-subtle" />
+            {{ t('agents.telemetry.uptime') }}
+          </div>
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono tabular-nums">
+            <div v-if="worker.metrics.xrayUptimeSec">
+              <span class="text-[10px] text-fg-subtle block">XRAY</span>
+              <span class="font-semibold text-fg">{{ formatDuration(worker.metrics.xrayUptimeSec) }}</span>
+            </div>
+            <div v-if="worker.metrics.singboxUptimeSec">
+              <span class="text-[10px] text-fg-subtle block">SING-BOX</span>
+              <span class="font-semibold text-fg">{{ formatDuration(worker.metrics.singboxUptimeSec) }}</span>
+            </div>
+            <div>
+              <span class="text-[10px] text-fg-subtle block">OS</span>
+              <span class="font-semibold text-fg">
+                {{ worker.metrics.uptimeSec ? formatDuration(worker.metrics.uptimeSec) : '-' }}
+              </span>
+            </div>
+          </div>
         </div>
-        <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
+
+        <div class="rounded-md border border-line bg-inset/40 px-3.5 py-2.5 space-y-1.5 min-w-0">
+          <div class="inline-flex items-center gap-1.5 text-[11px] text-fg-muted">
+            <Server class="h-3 w-3 text-fg-subtle" />
+            {{ t('agents.telemetry.panelStats') }}
+          </div>
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono tabular-nums">
+            <div>
+              <span class="text-[10px] text-fg-subtle block">{{ t('agents.telemetry.panelMem') }}</span>
+              <span class="font-semibold text-fg">
+                {{ panelStats ? formatBytes(panelStats.memAllocBytes, 1) : '-' }}
+              </span>
+            </div>
+            <div>
+              <span class="text-[10px] text-fg-subtle block">{{ t('agents.telemetry.panelGoroutines') }}</span>
+              <span class="font-semibold text-fg">
+                {{ panelStats ? panelStats.goroutines : '-' }}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div class="rounded-md border border-line bg-inset/40 px-3.5 py-2.5 space-y-1.5 min-w-0">
+          <div class="inline-flex items-center gap-1.5 text-[11px] text-fg-muted">
+            <Globe class="h-3 w-3 text-fg-subtle" />
+            {{ t('agents.telemetry.hostAddress') }}
+          </div>
           <div
-            class="h-full rounded-full bg-sky-500 transition-all"
-            :style="{ width: `${getMemPercent(worker.metrics)}%` }"
-          />
+            class="font-mono font-medium text-fg truncate"
+            :class="hideIp && worker.publicHost?.trim() ? BLURRED_IP_CLASS : ''"
+            :title="hideIp ? '' : worker.publicHost"
+          >
+            {{ getPublicHostText(worker.publicHost) }}
+          </div>
         </div>
-        <div class="text-[11px] font-mono text-fg-muted tabular-nums">
-          {{ formatBytes(worker.metrics.memUsedBytes, 1) }} / {{ formatBytes(worker.metrics.memTotalBytes, 1) }}
-          <template v-if="worker.metrics.swapTotalBytes && worker.metrics.swapTotalBytes > 0">
-            · Swap {{ getSwapPercent(worker.metrics) }}%
-          </template>
-        </div>
-      </div>
-
-      <div class="rounded-md border border-line bg-inset/50 px-3.5 py-3 flex flex-col justify-between gap-2 min-w-0">
-        <div class="flex items-center justify-between gap-2 whitespace-nowrap">
-          <span class="text-fg-muted shrink-0">{{ t('agents.telemetry.diskUsage') }}</span>
-          <span class="font-mono font-semibold text-fg tabular-nums">
-            {{ worker.metrics.diskTotalBytes && worker.metrics.diskTotalBytes > 0 ? `${getDiskPercent(worker.metrics)}%` : '-' }}
-          </span>
-        </div>
-        <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
-          <div
-            v-if="worker.metrics.diskTotalBytes && worker.metrics.diskTotalBytes > 0"
-            class="h-full rounded-full transition-all"
-            :class="
-              getDiskPercent(worker.metrics) >= 85
-                ? 'bg-rose-500'
-                : getDiskPercent(worker.metrics) >= 70
-                  ? 'bg-amber-500'
-                  : 'bg-emerald-500'
-            "
-            :style="{ width: `${getDiskPercent(worker.metrics)}%` }"
-          />
-        </div>
-        <div class="text-[11px] font-mono text-fg-muted tabular-nums">
-          {{
-            worker.metrics.diskTotalBytes && worker.metrics.diskTotalBytes > 0
-              ? `${formatBytes(worker.metrics.diskUsedBytes || 0, 1)} / ${formatBytes(worker.metrics.diskTotalBytes, 1)}`
-              : t('agents.telemetry.notCollected')
-          }}
-        </div>
-      </div>
-
-      <div class="rounded-md border border-line bg-inset/50 px-3.5 py-3 flex flex-col justify-between gap-1.5 min-w-0">
-        <span class="text-fg-muted whitespace-nowrap">{{ t('agents.telemetry.realtimeSpeed') }}</span>
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono font-medium text-fg tabular-nums">
-          <span>↓ {{ formatRate(worker.metrics.rxBytesPerSec) }}</span>
-          <span class="text-fg-muted">↑ {{ formatRate(worker.metrics.txBytesPerSec) }}</span>
-        </div>
-      </div>
-
-      <div class="rounded-md border border-line bg-inset/50 px-3.5 py-3 flex flex-col justify-between gap-1.5 min-w-0">
-        <span class="text-fg-muted whitespace-nowrap">{{ t('agents.telemetry.activeConns') }}</span>
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono font-medium text-fg tabular-nums">
-          <span>TCP {{ worker.metrics.tcpConnections ?? 0 }}</span>
-          <span class="text-fg-muted">UDP {{ worker.metrics.udpConnections ?? 0 }}</span>
-        </div>
-      </div>
-
-      <div class="rounded-md border border-line bg-inset/50 px-3.5 py-3 flex flex-col justify-between gap-1.5 min-w-0">
-        <span class="text-fg-muted whitespace-nowrap">{{ t('agents.telemetry.uptime') }}</span>
-        <span class="font-mono font-medium text-fg tabular-nums">
-          {{ worker.metrics.uptimeSec ? formatDuration(worker.metrics.uptimeSec) : '-' }}
-        </span>
       </div>
     </div>
 

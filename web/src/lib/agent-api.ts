@@ -92,6 +92,17 @@ export function fetchAgentWorkerNetdiag<T = unknown>(id: string): Promise<T> {
   return request<T>(AGENT_PATHS.workerNetdiag(id));
 }
 
+export function fetchAgentWorkerMetricsHistory<T = unknown>(
+  id: string,
+  window: '2m' | '15m' | '1h' = '2m',
+  signal?: AbortSignal,
+): Promise<T> {
+  return getWithOptionalSignal<T>(
+    `${AGENT_PATHS.workerMetricsHistory(id)}?window=${encodeURIComponent(window)}`,
+    signal,
+  );
+}
+
 export function fetchAgentWorkerConfigPreview<T = unknown>(id: string): Promise<T> {
   return request<T>(AGENT_PATHS.workerConfigPreview(id));
 }

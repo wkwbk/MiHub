@@ -76,18 +76,46 @@ type ManagedCertInfo struct {
 
 // HostMetrics carries real-time host resource and network throughput stats.
 type HostMetrics struct {
-	CPUPercent     float64 `json:"cpuPercent"`
-	MemUsedBytes   uint64  `json:"memUsedBytes"`
-	MemTotalBytes  uint64  `json:"memTotalBytes"`
-	SwapUsedBytes  uint64  `json:"swapUsedBytes"`
-	SwapTotalBytes uint64  `json:"swapTotalBytes"`
-	DiskUsedBytes  uint64  `json:"diskUsedBytes"`
-	DiskTotalBytes uint64  `json:"diskTotalBytes"`
-	TCPConnections int     `json:"tcpConnections"`
-	UDPConnections int     `json:"udpConnections"`
-	UptimeSec      uint64  `json:"uptimeSec"`
-	RxBytesPerSec  uint64  `json:"rxBytesPerSec"`
-	TxBytesPerSec  uint64  `json:"txBytesPerSec"`
+	CPUPercent       float64 `json:"cpuPercent"`
+	CPUCores         int     `json:"cpuCores,omitempty"`
+	CPUFreqMHz       float64 `json:"cpuFreqMHz,omitempty"`
+	Load1            float64 `json:"load1,omitempty"`
+	MemUsedBytes     uint64  `json:"memUsedBytes"`
+	MemTotalBytes    uint64  `json:"memTotalBytes"`
+	SwapUsedBytes    uint64  `json:"swapUsedBytes"`
+	SwapTotalBytes   uint64  `json:"swapTotalBytes"`
+	DiskUsedBytes    uint64  `json:"diskUsedBytes"`
+	DiskTotalBytes   uint64  `json:"diskTotalBytes"`
+	TCPConnections   int     `json:"tcpConnections"`
+	UDPConnections   int     `json:"udpConnections"`
+	UptimeSec        uint64  `json:"uptimeSec"`
+	XrayUptimeSec    uint64  `json:"xrayUptimeSec,omitempty"`
+	SingboxUptimeSec uint64  `json:"singboxUptimeSec,omitempty"`
+	RxBytesPerSec    uint64  `json:"rxBytesPerSec"`
+	TxBytesPerSec    uint64  `json:"txBytesPerSec"`
+	RxTotalBytes     uint64  `json:"rxTotalBytes,omitempty"`
+	TxTotalBytes     uint64  `json:"txTotalBytes,omitempty"`
+}
+
+// MetricsSample represents a single point in a worker's real-time telemetry ring buffer.
+type MetricsSample struct {
+	Timestamp      int64   `json:"ts"`
+	CPUPercent     float64 `json:"cpu"`
+	MemPercent     float64 `json:"mem"`
+	SwapPercent    float64 `json:"swap"`
+	DiskPercent    float64 `json:"disk"`
+	RxBytesPerSec  uint64  `json:"rx"`
+	TxBytesPerSec  uint64  `json:"tx"`
+	TCPConnections int     `json:"tcp"`
+	UDPConnections int     `json:"udp"`
+}
+
+// PanelRuntimeStats carries lightweight Master panel process metrics for the telemetry footer.
+type PanelRuntimeStats struct {
+	MemAllocBytes uint64 `json:"memAllocBytes"`
+	MemSysBytes   uint64 `json:"memSysBytes"`
+	Goroutines    int    `json:"goroutines"`
+	UptimeSec     uint64 `json:"uptimeSec"`
 }
 
 // WorkerCommand represents a queued control action sent from Master to Worker.

@@ -403,6 +403,7 @@ func (s *MasterServer) handleWorkerDelete(w http.ResponseWriter, r *http.Request
 	delete(s.workerEverWS, workerID)
 	delete(s.state.TrafficHistory, workerID)
 	delete(s.state.NetDiagHistory, workerID)
+	delete(s.metricsHistory, workerID)
 	workerTestPrefix := "worker:" + workerID + ":"
 	for k := range s.outboundTests {
 		if strings.HasPrefix(k, workerTestPrefix) {
@@ -502,6 +503,8 @@ func (s *MasterServer) handleWorkerSubroutes(w http.ResponseWriter, r *http.Requ
 		s.handleWorkerConfigPreview(w, r, workerID)
 	case "netdiag":
 		s.handleWorkerNetDiag(w, r, workerID)
+	case "metrics-history":
+		s.handleWorkerMetricsHistory(w, r, workerID)
 	case "token":
 		s.handleWorkerToken(w, r, workerID)
 	case "reconnect":
@@ -1935,6 +1938,7 @@ func (s *MasterServer) processWorkerTelemetry(req *protocol.WorkerHeartbeatReque
 	nowMs := now.UnixMilli()
 	var pendingAlerts []heartbeatPendingAlert
 	s.mergeWorkerHeartbeatStatusLocked(wk, req, now, &pendingAlerts)
+	s.recordWorkerMetricsSampleLocked(req.ID, now, req.Metrics)
 	if s.sessions != nil && s.sessions[req.ID] != nil {
 		wk.WSConnected = true
 	}

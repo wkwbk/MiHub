@@ -58,6 +58,9 @@ export interface HealthInfo {
 
 export interface WorkerMetrics {
   cpuPercent: number;
+  cpuCores?: number;
+  cpuFreqMHz?: number;
+  load1?: number;
   memUsedBytes: number;
   memTotalBytes: number;
   swapUsedBytes?: number;
@@ -67,8 +70,33 @@ export interface WorkerMetrics {
   tcpConnections?: number;
   udpConnections?: number;
   uptimeSec: number;
+  xrayUptimeSec?: number;
+  singboxUptimeSec?: number;
   rxBytesPerSec: number;
   txBytesPerSec: number;
+  rxTotalBytes?: number;
+  txTotalBytes?: number;
+}
+
+export type MetricsTimeWindow = '2m' | '15m' | '1h';
+
+export interface MetricsSample {
+  ts: number;
+  cpu: number;
+  mem: number;
+  swap: number;
+  disk: number;
+  rx: number;
+  tx: number;
+  tcp: number;
+  udp: number;
+}
+
+export interface PanelRuntimeStats {
+  memAllocBytes: number;
+  memSysBytes: number;
+  goroutines: number;
+  uptimeSec: number;
 }
 
 export interface WorkerCommandResult {

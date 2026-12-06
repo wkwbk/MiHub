@@ -149,6 +149,18 @@ func (s *XraySupervisor) Status() (running bool, lastError string) {
 	return s.processRuntime.status(s.procBinding())
 }
 
+func (s *XraySupervisor) UptimeSec() uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.running || s.startedAt.IsZero() {
+		return 0
+	}
+	if d := time.Since(s.startedAt); d > 0 {
+		return uint64(d.Seconds())
+	}
+	return 0
+}
+
 func xrayZipAssetName(goos, goarch string) (string, error) {
 	switch goos {
 	case "linux":

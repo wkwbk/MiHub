@@ -109,6 +109,7 @@ type MasterServer struct {
 	workerOnlineUsers   map[string]map[string]int              // workerID -> user email -> active conn count
 	workerOnlineUserIPs map[string]map[string][]string         // workerID -> user email -> active source IPs
 	workerWasOnline     map[string]bool
+	metricsHistory      map[string]*metricsRingBuffer          // workerID -> in-memory 1h real-time metrics ring buffer
 	ipLimitStrikes      map[string]int
 	outboundTests       map[string]protocol.OutboundTestResult // "global:<id>" or "worker:<wid>:<tag>"
 	panelEventsMu       sync.Mutex
