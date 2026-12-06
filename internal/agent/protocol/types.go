@@ -89,6 +89,9 @@ type HostMetrics struct {
 	TCPConnections   int     `json:"tcpConnections"`
 	UDPConnections   int     `json:"udpConnections"`
 	UptimeSec        uint64  `json:"uptimeSec"`
+	AgentUptimeSec   uint64  `json:"agentUptimeSec,omitempty"`
+	AgentMemBytes    uint64  `json:"agentMemBytes,omitempty"`
+	AgentGoroutines  int     `json:"agentGoroutines,omitempty"`
 	XrayUptimeSec    uint64  `json:"xrayUptimeSec,omitempty"`
 	SingboxUptimeSec uint64  `json:"singboxUptimeSec,omitempty"`
 	RxBytesPerSec    uint64  `json:"rxBytesPerSec"`

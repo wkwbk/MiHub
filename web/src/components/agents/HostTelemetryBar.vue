@@ -36,7 +36,6 @@ import {
 import type {
   MetricsSample,
   MetricsTimeWindow,
-  PanelRuntimeStats,
   WorkerInfo,
   WorkerMetrics,
 } from './types.js';
@@ -68,7 +67,6 @@ const WINDOW_OPTIONS: Array<{ value: MetricsTimeWindow; label: string; ms: numbe
 
 const selectedWindow = ref<MetricsTimeWindow>('2m');
 const historySamples = ref<MetricsSample[]>([]);
-const panelStats = ref<PanelRuntimeStats | null>(null);
 let historyAbort: AbortController | null = null;
 let fetchSeq = 0;
 
@@ -110,14 +108,10 @@ async function loadMetricsHistory() {
     const res = await fetchAgentWorkerMetricsHistory<{
       success: boolean;
       samples?: MetricsSample[];
-      panel?: PanelRuntimeStats;
     }>(wid, selectedWindow.value, ac.signal);
     if (seq !== fetchSeq || ac.signal.aborted) return;
     if (res.success) {
       historySamples.value = Array.isArray(res.samples) ? res.samples : [];
-      if (res.panel) {
-        panelStats.value = res.panel;
-      }
     }
   } catch {
     // Ignore transient aborts / offline errors; live SSE samples will still render.
@@ -799,19 +793,31 @@ function singboxStatusText(worker: WorkerInfo): string {
         <div class="rounded-md border border-line bg-inset/40 px-3.5 py-2.5 space-y-1.5 min-w-0">
           <div class="inline-flex items-center gap-1.5 text-[11px] text-fg-muted">
             <Server class="h-3 w-3 text-fg-subtle" />
-            {{ t('agents.telemetry.panelStats') }}
+            {{ t('agents.telemetry.workerProcess') }}
           </div>
           <div class="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono tabular-nums">
             <div>
               <span class="text-[10px] text-fg-subtle block">{{ t('agents.telemetry.panelMem') }}</span>
               <span class="font-semibold text-fg">
-                {{ panelStats ? formatBytes(panelStats.memAllocBytes, 1) : '-' }}
+                {{ worker.metrics.agentMemBytes ? formatBytes(worker.metrics.agentMemBytes, 1) : '-' }}
               </span>
             </div>
             <div>
               <span class="text-[10px] text-fg-subtle block">{{ t('agents.telemetry.panelGoroutines') }}</span>
               <span class="font-semibold text-fg">
-                {{ panelStats ? panelStats.goroutines : '-' }}
+                {{ worker.metrics.agentGoroutines ?? '-' }}
+              </span>
+            </div>
+            <div v-if="worker.metrics.agentUptimeSec">
+              <span class="text-[10px] text-fg-subtle block">AGENT</span>
+              <span class="font-semibold text-fg">
+                {{ formatDuration(worker.metrics.agentUptimeSec) }}
+              </span>
+            </div>
+            <div v-else-if="worker.version">
+              <span class="text-[10px] text-fg-subtle block">{{ t('agents.telemetry.workerVersion') }}</span>
+              <span class="font-semibold text-fg">
+                v{{ worker.version.replace(/^v/i, '') }}
               </span>
             </div>
           </div>

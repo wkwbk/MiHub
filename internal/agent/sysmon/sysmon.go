@@ -42,10 +42,21 @@ func (s *Sampler) Sample() *protocol.HostMetrics {
 	defer s.mu.Unlock()
 
 	now := time.Now()
+	var m *protocol.HostMetrics
 	if runtime.GOOS == "linux" {
-		return s.sampleLinux(now)
+		m = s.sampleLinux(now)
+	} else {
+		m = s.sampleFallback(now)
 	}
-	return s.sampleFallback(now)
+
+	var ms runtime.MemStats
+	runtime.ReadMemStats(&ms)
+	m.AgentMemBytes = ms.Alloc
+	m.AgentGoroutines = runtime.NumGoroutine()
+	if d := now.Sub(s.startTime); d > 0 {
+		m.AgentUptimeSec = uint64(d.Seconds())
+	}
+	return m
 }
 
 func (s *Sampler) sampleLinux(now time.Time) *protocol.HostMetrics {

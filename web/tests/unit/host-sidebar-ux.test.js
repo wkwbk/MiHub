@@ -84,7 +84,7 @@ describe('HostSidebar compact list, sorting, and region filtering/grouping', () 
     await flushPromises();
     await nextTick();
 
-    expect(wrapper.html()).toContain('grid-cols-1 md:grid-cols-2 xl:grid-cols-3');
+    expect(wrapper.find('[data-testid="host-sidebar-cards-grid"]').exists()).toBe(true);
 
     const getOrder = () => wrapper.findAll('[data-testid="host-sidebar-item"]').map((el) => el.text());
 
@@ -154,5 +154,25 @@ describe('HostSidebar compact list, sorting, and region filtering/grouping', () 
     const firstItem = wrapper.find('[data-testid="host-sidebar-item"]');
     expect(firstItem.text()).not.toContain('***');
     expect(firstItem.html()).toContain('blur-[4px]');
+  });
+
+  it('switches between 2-column card grid and wide row list view', async () => {
+    wrapper = mountSidebar({
+      workers: sampleWorkers,
+      selectedWorkerId: 'w-us-ok',
+      hideIp: false,
+    });
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="host-sidebar-cards-grid"]').exists()).toBe(true);
+
+    await wrapper.find('[data-testid="host-sidebar-view-list"]').trigger('click');
+    await nextTick();
+    expect(wrapper.find('[data-testid="host-sidebar-list-rows"]').exists()).toBe(true);
+    expect(wrapper.findAll('[data-testid="host-sidebar-item"]')).toHaveLength(3);
+
+    await wrapper.find('[data-testid="host-sidebar-view-cards"]').trigger('click');
+    await nextTick();
+    expect(wrapper.find('[data-testid="host-sidebar-cards-grid"]').exists()).toBe(true);
   });
 });

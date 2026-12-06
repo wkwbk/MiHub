@@ -70,6 +70,9 @@ export interface WorkerMetrics {
   tcpConnections?: number;
   udpConnections?: number;
   uptimeSec: number;
+  agentUptimeSec?: number;
+  agentMemBytes?: number;
+  agentGoroutines?: number;
   xrayUptimeSec?: number;
   singboxUptimeSec?: number;
   rxBytesPerSec: number;
