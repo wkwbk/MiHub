@@ -1,0 +1,439 @@
+package main
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/json"
+	"encoding/pem"
+	"math/big"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/wkwbk/MiHub/internal/agent/certmgr"
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/agent/snimux"
+	"github.com/wkwbk/MiHub/internal/agent/stats"
+	"github.com/wkwbk/MiHub/internal/agent/sysmon"
+)
+
+func newTestWorkerRuntime(t *testing.T, cfg workerRuntimeConfig) *workerRuntime {
+	t.Helper()
+	tmp := t.TempDir()
+	ringLog := sysmon.NewRingLog(100)
+	ringLog.AppendLine("booted test worker")
+	if cfg.XrayBin == "" {
+		cfg.XrayBin = "xray"
+	}
+	if cfg.XrayAPI == "" {
+		cfg.XrayAPI = "127.0.0.1:10085"
+	}
+	if cfg.TelemetryInterval <= 0 {
+		cfg.TelemetryInterval = 200 * time.Millisecond
+	}
+	if cfg.StatsInterval <= 0 {
+		cfg.StatsInterval = 5 * time.Second
+	}
+	cfg.DryRun = true
+
+	sup := &XraySupervisor{
+		xrayBin:     cfg.XrayBin,
+		configPath:  filepath.Join(tmp, "xray-config.json"),
+		xrayAPI:     cfg.XrayAPI,
+		masterBase:  cfg.HTTPMasterBase,
+		workerToken: cfg.Token,
+		dryRun:      true,
+		logs:        ringLog,
+	}
+	sbSup := &SingboxSupervisor{
+		bin:         "sing-box",
+		configPath:  filepath.Join(tmp, "singbox-config.json"),
+		certsDir:    filepath.Join(tmp, "certs"),
+		masterBase:  cfg.HTTPMasterBase,
+		workerToken: cfg.Token,
+		dryRun:      true,
+		logs:        ringLog,
+	}
+	certMgr := certmgr.NewManager(filepath.Join(tmp, "certs"), ":0")
+	return newWorkerRuntime(
+		cfg,
+		sup,
+		sbSup,
+		certMgr,
+		sysmon.NewSampler(),
+		stats.NewDeltaBuffer(),
+		stats.NewSingboxTracker("127.0.0.1:10086"),
+		stats.NewOnlineTracker(60*time.Second),
+		snimux.NewManager(ringLog),
+		ringLog,
+		func() {},
+	)
+}
+
+func TestWorkerPullRuntimeSessionPushAckLogsAndReconnect(t *testing.T) {
+	var connCount atomic.Int32
+	ackCh := make(chan protocol.WorkerConfigAck, 4)
+	cmdResCh := make(chan protocol.CommandResult, 4)
+	logsCh := make(chan protocol.WorkerLogsUploadRequest, 4)
+	regVerCh := make(chan int64, 4)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/worker/ws" {
+			http.NotFound(w, r)
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer pull-tok" || r.Header.Get("X-MiHub-Worker-ID") != "wk-pull-rt" {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
+		if err != nil {
+			return
+		}
+		defer conn.CloseNow()
+		conn.SetReadLimit(protocol.WSReadLimit)
+
+		n := connCount.Add(1)
+		ctx := r.Context()
+
+		env, err := protocol.ReadWSMessage(ctx, conn)
+		if err != nil || env.Type != protocol.WSMsgRegister {
+			return
+		}
+		var reg protocol.WorkerRegisterRequest
+		_ = json.Unmarshal(env.Payload, &reg)
+		regVerCh <- reg.AppliedVersion
+
+		_ = protocol.WriteWSMessage(ctx, conn, protocol.WSMsgRegisterAck, protocol.WorkerRegisterAck{
+			OK:            true,
+			WorkerID:      reg.ID,
+			ConfigVersion: 2,
+		})
+
+		if n == 1 {
+			_ = protocol.WriteWSMessage(ctx, conn, protocol.WSMsgConfigPush, protocol.WorkerConfigPush{
+				ConfigVersion: 2,
+				XrayConfig:    `{"inbounds":[],"outbounds":[{"protocol":"freedom","tag":"direct"}]}`,
+			})
+			_ = protocol.WriteWSMessage(ctx, conn, protocol.WSMsgCommand, protocol.WorkerCommand{
+				ID:     "cmd-1",
+				Action: "restart_xray",
+			})
+			_ = protocol.WriteWSMessage(ctx, conn, protocol.WSMsgRequestLogs, protocol.WorkerLogsRequest{Limit: 10})
+		}
+
+		var gotAck, gotCmd, gotLogs bool
+		for {
+			m, err := protocol.ReadWSMessage(ctx, conn)
+			if err != nil {
+				return
+			}
+			switch m.Type {
+			case protocol.WSMsgConfigAck:
+				var ack protocol.WorkerConfigAck
+				if json.Unmarshal(m.Payload, &ack) == nil {
+					ackCh <- ack
+					gotAck = true
+				}
+			case protocol.WSMsgCommandResult:
+				var res protocol.CommandResult
+				if json.Unmarshal(m.Payload, &res) == nil {
+					cmdResCh <- res
+					gotCmd = true
+				}
+			case protocol.WSMsgLogs:
+				var lg protocol.WorkerLogsUploadRequest
+				if json.Unmarshal(m.Payload, &lg) == nil {
+					logsCh <- lg
+					gotLogs = true
+				}
+			}
+			if n == 1 && gotAck && gotCmd && gotLogs {
+				// Drop first connection to verify Worker automatically reconnects with AppliedVersion=2.
+				return
+			}
+		}
+	}))
+	defer srv.Close()
+
+	rt := newTestWorkerRuntime(t, workerRuntimeConfig{
+		MasterURL:         srv.URL,
+		HTTPMasterBase:    srv.URL,
+		Token:             "pull-tok",
+		WorkerID:          "wk-pull-rt",
+		WorkerName:        "PullRuntime",
+		PublicHost:        "1.2.3.4",
+		Mode:              "pull",
+		TelemetryInterval: 100 * time.Millisecond,
+	})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	rt.startBackground(ctx)
+	doneCh := make(chan error, 1)
+	go func() {
+		doneCh <- rt.runPullLoop(ctx)
+	}()
+
+	select {
+	case ack := <-ackCh:
+		if !ack.OK || ack.AppliedVersion != 2 {
+			t.Fatalf("unexpected config ack: %+v", ack)
+		}
+	case <-time.After(4 * time.Second):
+		t.Fatal("timed out waiting for config_ack")
+	}
+
+	select {
+	case res := <-cmdResCh:
+		if !res.OK || res.Action != "restart_xray" {
+			t.Fatalf("unexpected command result: %+v", res)
+		}
+	case <-time.After(4 * time.Second):
+		t.Fatal("timed out waiting for command_result")
+	}
+
+	select {
+	case lg := <-logsCh:
+		if len(lg.Lines) == 0 {
+			t.Fatal("expected non-empty logs upload")
+		}
+	case <-time.After(4 * time.Second):
+		t.Fatal("timed out waiting for logs upload")
+	}
+
+	// Expect second connection reporting AppliedVersion=2 after reconnect.
+	var firstVer, secondVer int64
+	select {
+	case firstVer = <-regVerCh:
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for first register")
+	}
+	select {
+	case secondVer = <-regVerCh:
+	case <-time.After(4 * time.Second):
+		t.Fatal("timed out waiting for reconnect register")
+	}
+	if firstVer != 0 || secondVer != 2 {
+		t.Fatalf("expected AppliedVersion 0 -> 2 across reconnect, got %d -> %d", firstVer, secondVer)
+	}
+
+	cancel()
+	rt.waitBackground()
+	<-doneCh
+}
+
+func TestWorkerTelemetryRetainsDeltaOnSendFailure(t *testing.T) {
+	rt := newTestWorkerRuntime(t, workerRuntimeConfig{
+		WorkerID: "wk-delta",
+		Token:    "tok",
+	})
+	rt.deltaBuf.Add(&protocol.TrafficReport{
+		Users: map[string]protocol.TrafficCounter{"alice": {Up: 111, Down: 222}},
+	})
+
+	// Create a closed WS connection so runSession fails on initial sendTelemetry.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
+		if err != nil {
+			return
+		}
+		defer conn.CloseNow()
+		_, _ = protocol.ReadWSMessage(r.Context(), conn)
+		_ = protocol.WriteWSMessage(r.Context(), conn, protocol.WSMsgRegisterAck, protocol.WorkerRegisterAck{
+			OK:            true,
+			WorkerID:      "wk-delta",
+			ConfigVersion: 1,
+		})
+		// Close immediately before client sends telemetry.
+		_ = conn.CloseNow()
+	}))
+	defer srv.Close()
+
+	wsURL, _ := protocol.HTTPToWSURL(srv.URL, "", false)
+	hc, _ := protocol.BuildWSHTTPClient("", true)
+	conn, _, err := websocket.Dial(context.Background(), wsURL, &websocket.DialOptions{HTTPClient: hc})
+	if err != nil {
+		t.Fatalf("dial failed: %v", err)
+	}
+	_ = rt.runSession(context.Background(), conn, nil)
+
+	// Delta must still be preserved in deltaBuf after failed write.
+	rem := rt.deltaBuf.Take()
+	if rem == nil || rem.Users["alice"].Up != 111 || rem.Users["alice"].Down != 222 {
+		t.Fatalf("expected unsent traffic delta retained on write failure, got %+v", rem)
+	}
+}
+
+func TestWorkerListenServerAntiProbingConfigAndSessionReplace(t *testing.T) {
+	tmp := t.TempDir()
+
+	// Generate self-signed cert/key on disk to exercise TLS listen path as well.
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: "127.0.0.1"},
+		IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(24 * time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	der, _ := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	keyDER, _ := x509.MarshalECPrivateKey(key)
+	certPath := filepath.Join(tmp, "cert.pem")
+	keyPath := filepath.Join(tmp, "key.pem")
+	_ = os.WriteFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600)
+	_ = os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}), 0o600)
+
+	readyCh := make(chan string, 1)
+	rt := newTestWorkerRuntime(t, workerRuntimeConfig{
+		Token:             "listen-secret",
+		WorkerID:          "wk-listen",
+		WorkerName:        "ListenEdge",
+		PublicHost:        "198.51.100.88",
+		Mode:              "listen",
+		WSPath:            "/ws/secret-99",
+		TLSCert:           certPath,
+		TLSKey:            keyPath,
+		TelemetryInterval: 200 * time.Millisecond,
+	})
+	rt.listenReadyCh = readyCh
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	rt.startBackground(ctx)
+	srvDone := make(chan error, 1)
+	go func() {
+		srvDone <- rt.runListenOnListener(ctx, ln)
+	}()
+
+	addr := <-readyCh
+	httpsBase := "https://" + addr
+	hc, _ := protocol.BuildWSHTTPClient("", true)
+
+	// 1. Anti-probing: wrong path, non-WS GET, bad token ALL return plain 404.
+	for _, probeURL := range []string{httpsBase + "/", httpsBase + "/ws/secret-99"} {
+		resp, err := hc.Get(probeURL)
+		if err != nil {
+			t.Fatalf("probe GET %s failed: %v", probeURL, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("expected 404 anti-probe for %s, got %d", probeURL, resp.StatusCode)
+		}
+	}
+
+	if badConn, resp, err := websocket.Dial(ctx, "wss://"+addr+"/ws/wrong", &websocket.DialOptions{
+		HTTPClient: hc,
+		HTTPHeader: http.Header{"Authorization": {"Bearer listen-secret"}},
+	}); err == nil {
+		badConn.CloseNow()
+		t.Fatal("expected 404 on wrong WS path")
+	} else if resp == nil || resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected 404 on wrong WS path, got %v err=%v", resp, err)
+	}
+
+	if badConn, resp, err := websocket.Dial(ctx, "wss://"+addr+"/ws/secret-99", &websocket.DialOptions{
+		HTTPClient: hc,
+		HTTPHeader: http.Header{"Authorization": {"Bearer wrong-secret"}},
+	}); err == nil {
+		badConn.CloseNow()
+		t.Fatal("expected 404 on wrong WS token")
+	} else if resp == nil || resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected 404 on wrong WS token, got %v err=%v", resp, err)
+	}
+
+	// 2. Valid wss:// dial succeeds, receives register, handles config_push -> config_ack.
+	conn1, _, err := websocket.Dial(ctx, "wss://"+addr+"/ws/secret-99", &websocket.DialOptions{
+		HTTPClient: hc,
+		HTTPHeader: http.Header{"Authorization": {"Bearer listen-secret"}},
+	})
+	if err != nil {
+		t.Fatalf("valid wss dial failed: %v", err)
+	}
+	defer conn1.CloseNow()
+	conn1.SetReadLimit(protocol.WSReadLimit)
+
+	env, err := protocol.ReadWSMessage(ctx, conn1)
+	if err != nil || env.Type != protocol.WSMsgRegister {
+		t.Fatalf("expected register from listen worker, got %+v err=%v", env, err)
+	}
+	if err := protocol.WriteWSMessage(ctx, conn1, protocol.WSMsgRegisterAck, protocol.WorkerRegisterAck{
+		OK:            true,
+		WorkerID:      "wk-listen",
+		ConfigVersion: 3,
+	}); err != nil {
+		t.Fatalf("write register_ack: %v", err)
+	}
+	if err := protocol.WriteWSMessage(ctx, conn1, protocol.WSMsgConfigPush, protocol.WorkerConfigPush{
+		ConfigVersion: 3,
+		XrayConfig:    `{"inbounds":[],"outbounds":[{"protocol":"freedom","tag":"direct"}]}`,
+	}); err != nil {
+		t.Fatalf("write config_push: %v", err)
+	}
+
+	gotConfigAck := false
+	deadline := time.Now().Add(3 * time.Second)
+	for !gotConfigAck && time.Now().Before(deadline) {
+		m, err := protocol.ReadWSMessage(ctx, conn1)
+		if err != nil {
+			t.Fatalf("read from conn1 failed: %v", err)
+		}
+		if m.Type == protocol.WSMsgConfigAck {
+			var ack protocol.WorkerConfigAck
+			_ = json.Unmarshal(m.Payload, &ack)
+			if ack.OK && ack.AppliedVersion == 3 {
+				gotConfigAck = true
+			}
+		}
+	}
+	if !gotConfigAck {
+		t.Fatal("expected config_ack for v3")
+	}
+	if cfgBytes, err := os.ReadFile(filepath.Join(filepath.Dir(rt.supervisor.configPath), "xray-config.json")); err != nil || !strings.Contains(string(cfgBytes), `"direct"`) {
+		t.Fatalf("expected xray-config.json written on listen worker, err=%v", err)
+	}
+
+	// 3. Second Master connection replaces first session cleanly.
+	conn2, _, err := websocket.Dial(ctx, "wss://"+addr+"/ws/secret-99", &websocket.DialOptions{
+		HTTPClient: hc,
+		HTTPHeader: http.Header{"Authorization": {"Bearer listen-secret"}},
+	})
+	if err != nil {
+		t.Fatalf("second wss dial failed: %v", err)
+	}
+	defer conn2.CloseNow()
+	conn2.SetReadLimit(protocol.WSReadLimit)
+
+	env2, err := protocol.ReadWSMessage(ctx, conn2)
+	if err != nil || env2.Type != protocol.WSMsgRegister {
+		t.Fatalf("expected register on replacement session, got %+v err=%v", env2, err)
+	}
+	var reg2 protocol.WorkerRegisterRequest
+	_ = json.Unmarshal(env2.Payload, &reg2)
+	if reg2.AppliedVersion != 3 {
+		t.Fatalf("expected replacement session to report AppliedVersion=3, got %d", reg2.AppliedVersion)
+	}
+
+	cancel()
+	rt.waitBackground()
+	if err := <-srvDone; err != nil {
+		t.Fatalf("listen server returned error on shutdown: %v", err)
+	}
+}

@@ -1,13 +1,9 @@
 package agent
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -21,18 +17,13 @@ func TestHeartbeatTelemetryThrottledAndFlushedOnClose(t *testing.T) {
 		t.Fatalf("NewMasterServer failed: %v", err)
 	}
 
-	regBody, _ := json.Marshal(protocol.WorkerRegisterRequest{
+	testRegisterWorker(t, srv, protocol.WorkerRegisterRequest{
 		ID:         "wk-hb",
 		Name:       "HB-Node",
 		PublicHost: "hb.example.com",
 	})
-	recReg := httptest.NewRecorder()
-	srv.handleWorkerRegister(recReg, httptest.NewRequest(http.MethodPost, "/api/v1/worker/register", bytes.NewReader(regBody)))
-	if recReg.Code != http.StatusOK {
-		t.Fatalf("register failed: %d", recReg.Code)
-	}
 
-	hbBody, _ := json.Marshal(protocol.WorkerHeartbeatRequest{
+	testWorkerHeartbeatSnapshot(t, srv, protocol.WorkerHeartbeatRequest{
 		ID:             "wk-hb",
 		AppliedVersion: 1,
 		XrayInstalled:  true,
@@ -44,11 +35,6 @@ func TestHeartbeatTelemetryThrottledAndFlushedOnClose(t *testing.T) {
 			MemTotalBytes: 1024 * 1024 * 1024,
 		},
 	})
-	recHB := httptest.NewRecorder()
-	srv.handleWorkerHeartbeat(recHB, httptest.NewRequest(http.MethodPost, "/api/v1/worker/heartbeat", bytes.NewReader(hbBody)))
-	if recHB.Code != http.StatusOK {
-		t.Fatalf("heartbeat failed: %d", recHB.Code)
-	}
 
 	srv.mu.RLock()
 	dirty := srv.dirtyWorkers["wk-hb"]

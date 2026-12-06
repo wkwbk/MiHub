@@ -3,6 +3,8 @@ import {
   ChevronRight,
   Code2,
   Download,
+  Pencil,
+  RefreshCw,
   RotateCcw,
   Terminal,
   Trash2,
@@ -33,6 +35,8 @@ const emit = defineEmits<{
   preview: [];
   netdiag: [];
   delete: [];
+  'edit-dial': [];
+  reconnect: [];
 }>();
 
 const { t } = useI18n();
@@ -71,6 +75,20 @@ function singboxStatusText(worker: WorkerInfo): string {
           </h2>
           <span class="px-1.5 py-0.5 rounded bg-inset border border-line text-[10px] font-mono text-fg-muted">
             {{ worker.region || 'AUTO' }}
+          </span>
+          <span
+            v-if="worker.connectionMode === 'dial'"
+            class="px-1.5 py-0.5 rounded bg-inset border border-line text-[10px] font-mono text-fg-muted"
+            :title="worker.dialEndpoint || ''"
+          >
+            {{ t('agents.telemetry.modeDial') }}
+          </span>
+          <span
+            v-if="worker.wsConnected"
+            class="px-1.5 py-0.5 rounded border border-status-success-border bg-status-success-bg text-[10px] font-mono text-status-success"
+            :title="t('agents.telemetry.wsConnectedTip')"
+          >
+            WSS
           </span>
           <span
             v-if="worker.appliedVersion !== worker.configVersion"
@@ -158,6 +176,33 @@ function singboxStatusText(worker: WorkerInfo): string {
                 <Code2 />
                 {{ t('agents.telemetry.previewConfig') }}
               </button>
+              <template v-if="worker.connectionMode === 'dial'">
+                <div class="more-menu-separator" />
+                <button
+                  type="button"
+                  class="more-menu-item"
+                  :disabled="commandBusy"
+                  @click="
+                    close();
+                    emit('reconnect');
+                  "
+                >
+                  <RefreshCw />
+                  {{ t('agents.telemetry.reconnectNow') }}
+                </button>
+                <button
+                  type="button"
+                  class="more-menu-item"
+                  :disabled="commandBusy"
+                  @click="
+                    close();
+                    emit('edit-dial');
+                  "
+                >
+                  <Pencil />
+                  {{ t('agents.telemetry.editConnection') }}
+                </button>
+              </template>
               <template v-if="!worker.online">
                 <div class="more-menu-separator" />
                 <button
@@ -349,6 +394,20 @@ function singboxStatusText(worker: WorkerInfo): string {
     </button>
 
     <!-- Error / Failed Command Callouts Only -->
+    <div
+      v-if="!worker.online && worker.connectionMode === 'dial' && worker.dialLastError"
+      class="callout-danger flex items-center justify-between gap-2"
+    >
+      <span class="truncate font-mono" :title="worker.dialLastError">{{ t('agents.telemetry.dialError', { err: worker.dialLastError }) }}</span>
+      <button
+        type="button"
+        class="inline-flex h-7 px-2.5 shrink-0 items-center justify-center rounded-md border border-status-danger-border bg-transparent text-xs font-medium text-status-danger hover:bg-status-danger-bg transition-colors"
+        @click="emit('reconnect')"
+      >
+        {{ t('agents.telemetry.reconnectNow') }}
+      </button>
+    </div>
+
     <div
       v-if="worker.lastError"
       class="callout-danger flex items-center justify-between gap-2"

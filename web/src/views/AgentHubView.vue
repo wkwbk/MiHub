@@ -15,6 +15,7 @@ import {
   fetchAgentUsers,
   fetchAgentWorkerOutbounds,
   fetchAgentWorkers,
+  reconnectAgentWorker,
   sendAgentWorkerCommand,
 } from '@/lib/agent-api.js';
 import {
@@ -116,6 +117,7 @@ const mainTabs = computed(() => [
 const coreManagerModalOpen = ref(false);
 const diagnosticsModalOpen = ref(false);
 const onboardModalOpen = ref(false);
+const editingDialWorker = ref<WorkerInfo | null>(null);
 const inboundModalOpen = ref(false);
 const editingInbound = ref<InboundSpec | null>(null);
 const cloningInbound = ref<InboundSpec | null>(null);
@@ -662,6 +664,43 @@ async function sendWorkerCommand(
   }
 }
 
+function openNewOnboardModal() {
+  editingDialWorker.value = null;
+  onboardModalOpen.value = true;
+}
+
+function openEditDialWorker(wk: WorkerInfo) {
+  editingDialWorker.value = wk;
+  onboardModalOpen.value = true;
+}
+
+async function handleOnboardSaved(workerId?: string) {
+  editingDialWorker.value = null;
+  await refreshAll();
+  if (workerId) {
+    await selectWorker(workerId);
+  }
+}
+
+async function handleReconnectWorker(wk: WorkerInfo) {
+  commandBusyWorker.value = wk.id;
+  try {
+    const res = await reconnectAgentWorker<{ success: boolean; error?: string }>(wk.id);
+    if (!res.success) {
+      setFlash(res.error || t('agents.hub.reconnectFailed'), true);
+      return;
+    }
+    setFlash(t('agents.hub.reconnectDispatched', { name: wk.name }));
+    setTimeout(() => {
+      void refreshAll();
+    }, 1200);
+  } catch (err) {
+    setFlash(err instanceof Error ? err.message : String(err), true);
+  } finally {
+    commandBusyWorker.value = '';
+  }
+}
+
 function openDeleteWorkerModal(wk: WorkerInfo) {
   deleteTargetWorker.value = wk;
   deleteWorkerModalOpen.value = true;
@@ -861,7 +900,7 @@ onUnmounted(() => {
 
     <!-- 1. Hosts Workspace -->
     <div v-if="activeMainTab === 'hosts'" class="flex flex-col lg:flex-row gap-4 items-start">
-      <HostSidebar :workers="workers" :selected-worker-id="selectedWorker?.id || ''" :hide-ip="hidePublicIp" :loading="!initialLoaded" @select="selectWorker" @onboard="onboardModalOpen = true" @toggle-hide-ip="toggleHidePublicIp" />
+      <HostSidebar :workers="workers" :selected-worker-id="selectedWorker?.id || ''" :hide-ip="hidePublicIp" :loading="!initialLoaded" @select="selectWorker" @onboard="openNewOnboardModal" @toggle-hide-ip="toggleHidePublicIp" />
 
       <main class="flex-1 min-w-0 w-full space-y-4">
         <div
@@ -887,6 +926,8 @@ onUnmounted(() => {
             @logs="logsModalWorker = selectedWorker; logsModalOpen = true"
             @preview="configPreviewWorker = selectedWorker; configPreviewModalOpen = true"
             @netdiag="netdiagTargetWorker = selectedWorker; netdiagModalOpen = true"
+            @reconnect="handleReconnectWorker(selectedWorker)"
+            @edit-dial="openEditDialWorker(selectedWorker)"
             @delete="openDeleteWorkerModal(selectedWorker)"
           />
 
@@ -1001,7 +1042,7 @@ onUnmounted(() => {
       @open-core-manager="diagnosticsModalOpen = false; coreManagerModalOpen = true"
       @flash="setFlash"
     />
-    <OnboardHostModal v-model:show="onboardModalOpen" :endpoint="endpoint" :has-token="hasToken" :temp-token="workerToken" @flash="setFlash" />
+    <OnboardHostModal v-model:show="onboardModalOpen" :endpoint="endpoint" :has-token="hasToken" :temp-token="workerToken" :editing-worker="editingDialWorker" @saved="handleOnboardSaved" @flash="setFlash" />
     <WorkerLogsModal v-model:logs-show="logsModalOpen" v-model:upgrade-show="upgradeModalOpen" :logs-worker="logsModalWorker" :upgrade-worker="upgradeTargetWorker" :command-busy="Boolean(commandBusyWorker)" @confirm-upgrade="(wk, action, proxy, useMaster) => sendWorkerCommand(wk, action, proxy, useMaster)" @flash="setFlash" />
     <NetDiagModal v-model:show="netdiagModalOpen" :worker="netdiagTargetWorker" @flash="setFlash" />
     <MasterOpsModals

@@ -29,16 +29,11 @@ func TestLoadStatePersistsAndRestoresInbounds(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = srv1.Close() })
 
-	regBody, _ := json.Marshal(protocol.WorkerRegisterRequest{
+	testRegisterWorker(t, srv1, protocol.WorkerRegisterRequest{
 		ID:         "jp-01",
 		Name:       "JP-Tokyo-01",
 		PublicHost: "jp.example.com",
 	})
-	regRec := httptest.NewRecorder()
-	srv1.handleWorkerRegister(regRec, httptest.NewRequest(http.MethodPost, "/api/v1/worker/register", bytes.NewReader(regBody)))
-	if regRec.Code != http.StatusOK {
-		t.Fatalf("register status %d", regRec.Code)
-	}
 
 	createBody, _ := json.Marshal(protocol.UpsertInboundRequest{
 		WorkerID: "jp-01",
@@ -106,19 +101,13 @@ func TestWorkerCommandsLogsAndMetricsFlow(t *testing.T) {
 	t.Cleanup(func() { _ = srv.Close() })
 
 	// Register worker
-	regBody, _ := json.Marshal(protocol.WorkerRegisterRequest{
+	testRegisterWorker(t, srv, protocol.WorkerRegisterRequest{
 		ID:         "jp-01",
 		Name:       "JP-Tokyo",
 		PublicHost: "1.2.3.4",
 		OS:         "linux",
 		Arch:       "amd64",
 	})
-	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/worker/register", bytes.NewReader(regBody))
-	srv.handleWorkerRegister(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("register status %d: %s", rec.Code, rec.Body.String())
-	}
 
 	// Queue invalid action -> 400
 	badCmdRec := httptest.NewRecorder()
@@ -135,7 +124,7 @@ func TestWorkerCommandsLogsAndMetricsFlow(t *testing.T) {
 	}
 
 	// Worker heartbeat #1 reports metrics + logs and receives queued command
-	hbBody, _ := json.Marshal(protocol.WorkerHeartbeatRequest{
+	hbResp := testWorkerHeartbeatSnapshot(t, srv, protocol.WorkerHeartbeatRequest{
 		ID:          "jp-01",
 		XrayRunning: true,
 		XrayVersion: "Xray 25.1.1",
@@ -149,31 +138,18 @@ func TestWorkerCommandsLogsAndMetricsFlow(t *testing.T) {
 		},
 		RecentLogs: []string{"line 1", "line 2"},
 	})
-	hbRec := httptest.NewRecorder()
-	srv.handleWorkerHeartbeat(hbRec, httptest.NewRequest(http.MethodPost, "/api/v1/worker/heartbeat", bytes.NewReader(hbBody)))
-	if hbRec.Code != http.StatusOK {
-		t.Fatalf("heartbeat status %d: %s", hbRec.Code, hbRec.Body.String())
-	}
-	var hbResp protocol.WorkerHeartbeatResponse
-	if err := json.Unmarshal(hbRec.Body.Bytes(), &hbResp); err != nil {
-		t.Fatalf("decode heartbeat response: %v", err)
-	}
 	if len(hbResp.Commands) != 1 || hbResp.Commands[0].Action != "restart_xray" {
 		t.Fatalf("expected 1 restart_xray command in heartbeat response, got %+v", hbResp.Commands)
 	}
 
 	// Heartbeat #2 reports command result; queue should now be empty
-	hb2Body, _ := json.Marshal(protocol.WorkerHeartbeatRequest{
+	hb2Resp := testWorkerHeartbeatSnapshot(t, srv, protocol.WorkerHeartbeatRequest{
 		ID:          "jp-01",
 		XrayRunning: true,
 		CommandResults: []protocol.CommandResult{
 			{ID: hbResp.Commands[0].ID, Action: "restart_xray", OK: true, Message: "xray restarted", FinishedAt: time.Now().UTC()},
 		},
 	})
-	hb2Rec := httptest.NewRecorder()
-	srv.handleWorkerHeartbeat(hb2Rec, httptest.NewRequest(http.MethodPost, "/api/v1/worker/heartbeat", bytes.NewReader(hb2Body)))
-	var hb2Resp protocol.WorkerHeartbeatResponse
-	_ = json.Unmarshal(hb2Rec.Body.Bytes(), &hb2Resp)
 	if len(hb2Resp.Commands) != 0 {
 		t.Fatalf("expected drained command queue, still got %+v", hb2Resp.Commands)
 	}
@@ -218,18 +194,13 @@ func TestWorkerCertIssueCommandAndHeartbeat(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = srv.Close() })
 
-	regBody, _ := json.Marshal(protocol.WorkerRegisterRequest{
+	testRegisterWorker(t, srv, protocol.WorkerRegisterRequest{
 		ID:         "cdn-01",
 		Name:       "CDN-Edge-01",
 		PublicHost: "203.0.113.5",
 		OS:         "linux",
 		Arch:       "amd64",
 	})
-	regRec := httptest.NewRecorder()
-	srv.handleWorkerRegister(regRec, httptest.NewRequest(http.MethodPost, "/api/v1/worker/register", bytes.NewReader(regBody)))
-	if regRec.Code != http.StatusOK {
-		t.Fatalf("register failed: %d", regRec.Code)
-	}
 
 	// Reject invalid domain
 	badRec := httptest.NewRecorder()
@@ -246,7 +217,7 @@ func TestWorkerCertIssueCommandAndHeartbeat(t *testing.T) {
 	}
 
 	// Heartbeat receives issue_cert command and reports local certs[]
-	hbBody, _ := json.Marshal(protocol.WorkerHeartbeatRequest{
+	hbResp := testWorkerHeartbeatSnapshot(t, srv, protocol.WorkerHeartbeatRequest{
 		ID: "cdn-01",
 		Certs: []protocol.CertInfo{
 			{
@@ -258,13 +229,6 @@ func TestWorkerCertIssueCommandAndHeartbeat(t *testing.T) {
 			},
 		},
 	})
-	hbRec := httptest.NewRecorder()
-	srv.handleWorkerHeartbeat(hbRec, httptest.NewRequest(http.MethodPost, "/api/v1/worker/heartbeat", bytes.NewReader(hbBody)))
-	if hbRec.Code != http.StatusOK {
-		t.Fatalf("heartbeat failed: %d", hbRec.Code)
-	}
-	var hbResp protocol.WorkerHeartbeatResponse
-	_ = json.Unmarshal(hbRec.Body.Bytes(), &hbResp)
 	if len(hbResp.Commands) != 1 || hbResp.Commands[0].Action != "issue_cert" || hbResp.Commands[0].Domain != "cdn.example.com" {
 		t.Fatalf("expected issue_cert command, got %+v", hbResp.Commands)
 	}
@@ -291,12 +255,7 @@ func TestCrossWorkerRelayOrchestration(t *testing.T) {
 		{ID: "hk-entry", Name: "HK-Entry", PublicHost: "203.0.113.10", OS: "linux", Arch: "amd64"},
 		{ID: "jp-exit", Name: "JP-Exit", PublicHost: "198.51.100.20", OS: "linux", Arch: "amd64"},
 	} {
-		b, _ := json.Marshal(wk)
-		rec := httptest.NewRecorder()
-		srv.handleWorkerRegister(rec, httptest.NewRequest(http.MethodPost, "/api/v1/worker/register", bytes.NewReader(b)))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("register %s failed: %d", wk.ID, rec.Code)
-		}
+		testRegisterWorker(t, srv, wk)
 	}
 
 	// Self-relay rejected
@@ -360,11 +319,7 @@ func TestCrossWorkerRelayOrchestration(t *testing.T) {
 	}
 
 	// Heartbeat hk-entry to pull rendered xray-config.json and confirm relay outbound + routing rule
-	hbEntryBody, _ := json.Marshal(protocol.WorkerHeartbeatRequest{ID: "hk-entry", AppliedVersion: 0})
-	hbEntryRec := httptest.NewRecorder()
-	srv.handleWorkerHeartbeat(hbEntryRec, httptest.NewRequest(http.MethodPost, "/api/v1/worker/heartbeat", bytes.NewReader(hbEntryBody)))
-	var hbEntryResp protocol.WorkerHeartbeatResponse
-	_ = json.Unmarshal(hbEntryRec.Body.Bytes(), &hbEntryResp)
+	hbEntryResp := testWorkerHeartbeatSnapshot(t, srv, protocol.WorkerHeartbeatRequest{ID: "hk-entry", AppliedVersion: 0})
 	if !hbEntryResp.NeedsUpdate || !strings.Contains(hbEntryResp.XrayConfig, `"tag": "relay-to-jp-exit"`) {
 		t.Fatalf("expected relay-to-jp-exit outbound in rendered hk-entry xrayConfig, got: %s", hbEntryResp.XrayConfig)
 	}
@@ -403,18 +358,13 @@ func TestDualCoreConfigAndSingboxLifecycle(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = srv.Close() })
 
-	regBody, _ := json.Marshal(protocol.WorkerRegisterRequest{
+	testRegisterWorker(t, srv, protocol.WorkerRegisterRequest{
 		ID:               "dual-1",
 		Name:             "Dual-Host",
 		PublicHost:       "dual.example.com",
 		XrayInstalled:    true,
 		SingboxInstalled: true,
 	})
-	regRec := httptest.NewRecorder()
-	srv.handleWorkerRegister(regRec, httptest.NewRequest(http.MethodPost, "/api/v1/worker/register", bytes.NewReader(regBody)))
-	if regRec.Code != http.StatusOK {
-		t.Fatalf("register failed: %d", regRec.Code)
-	}
 
 	// Create one Hysteria2 inbound and one VLESS inbound
 	hy2Body, _ := json.Marshal(protocol.UpsertInboundRequest{
@@ -468,7 +418,7 @@ func TestDualCoreConfigAndSingboxLifecycle(t *testing.T) {
 		t.Fatalf("expected hysteria2:// link in user response: %s", usrRec.Body.String())
 	}
 
-	hbBody, _ := json.Marshal(protocol.WorkerHeartbeatRequest{
+	hbResp := testWorkerHeartbeatSnapshot(t, srv, protocol.WorkerHeartbeatRequest{
 		ID:               "dual-1",
 		AppliedVersion:   0,
 		XrayInstalled:    true,
@@ -476,12 +426,6 @@ func TestDualCoreConfigAndSingboxLifecycle(t *testing.T) {
 		SingboxInstalled: true,
 		SingboxRunning:   true,
 	})
-	hbRec := httptest.NewRecorder()
-	srv.handleWorkerHeartbeat(hbRec, httptest.NewRequest(http.MethodPost, "/api/v1/worker/heartbeat", bytes.NewReader(hbBody)))
-	var hbResp protocol.WorkerHeartbeatResponse
-	if err := json.Unmarshal(hbRec.Body.Bytes(), &hbResp); err != nil {
-		t.Fatalf("decode heartbeat resp: %v", err)
-	}
 	if !hbResp.NeedsUpdate {
 		t.Fatalf("expected NeedsUpdate=true")
 	}
@@ -500,16 +444,11 @@ func TestToggleConfigPreviewAndStateBackupRestore(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = srv.Close() })
 
-	regBody, _ := json.Marshal(protocol.WorkerRegisterRequest{
+	testRegisterWorker(t, srv, protocol.WorkerRegisterRequest{
 		ID:         "bk-1",
 		Name:       "Backup-Host",
 		PublicHost: "bk.example.com",
 	})
-	regRec := httptest.NewRecorder()
-	srv.handleWorkerRegister(regRec, httptest.NewRequest(http.MethodPost, "/api/v1/worker/register", bytes.NewReader(regBody)))
-	if regRec.Code != http.StatusOK {
-		t.Fatalf("register failed: %d", regRec.Code)
-	}
 
 	createBody, _ := json.Marshal(protocol.UpsertInboundRequest{
 		WorkerID: "bk-1",
@@ -615,16 +554,11 @@ func TestDeleteWorkerCleansUpStateAndInbounds(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = srv.Close() })
 
-	regBody, _ := json.Marshal(protocol.WorkerRegisterRequest{
+	testRegisterWorker(t, srv, protocol.WorkerRegisterRequest{
 		ID:         "old-1",
 		Name:       "Old-Host",
 		PublicHost: "old.example.com",
 	})
-	regRec := httptest.NewRecorder()
-	srv.handleWorkerRegister(regRec, httptest.NewRequest(http.MethodPost, "/api/v1/worker/register", bytes.NewReader(regBody)))
-	if regRec.Code != http.StatusOK {
-		t.Fatalf("register failed: %d", regRec.Code)
-	}
 
 	createBody, _ := json.Marshal(protocol.UpsertInboundRequest{
 		WorkerID: "old-1",
@@ -660,15 +594,10 @@ func TestDeleteWorkerCleansUpStateAndInbounds(t *testing.T) {
 		t.Fatalf("queue command failed: %d %s", cmdRec.Code, cmdRec.Body.String())
 	}
 
-	hbBody, _ := json.Marshal(protocol.WorkerHeartbeatRequest{
+	testWorkerHeartbeatSnapshot(t, srv, protocol.WorkerHeartbeatRequest{
 		ID:         "old-1",
 		RecentLogs: []string{"old log"},
 	})
-	hbRec := httptest.NewRecorder()
-	srv.handleWorkerHeartbeat(hbRec, httptest.NewRequest(http.MethodPost, "/api/v1/worker/heartbeat", bytes.NewReader(hbBody)))
-	if hbRec.Code != http.StatusOK {
-		t.Fatalf("heartbeat failed: %d", hbRec.Code)
-	}
 
 	delRec := httptest.NewRecorder()
 	srv.handleWorkerSubroutes(delRec, httptest.NewRequest(http.MethodDelete, "/api/v1/workers/old-1", nil))
@@ -782,16 +711,11 @@ func TestCloudflareConfigIsolationAndCertPush(t *testing.T) {
 	}
 
 	// Register an online worker
-	regBody, _ := json.Marshal(protocol.WorkerRegisterRequest{
+	testRegisterWorker(t, srv, protocol.WorkerRegisterRequest{
 		ID:         "edge-1",
 		Name:       "Edge-1",
 		PublicHost: "198.51.100.2",
 	})
-	regRec := httptest.NewRecorder()
-	srv.handleWorkerRegister(regRec, httptest.NewRequest(http.MethodPost, "/api/v1/worker/register", bytes.NewReader(regBody)))
-	if regRec.Code != http.StatusOK {
-		t.Fatalf("register failed: %d", regRec.Code)
-	}
 
 	// Install wildcard cert on Master and push to all online workers
 	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -817,14 +741,11 @@ func TestCloudflareConfigIsolationAndCertPush(t *testing.T) {
 	}
 
 	// Worker heartbeat receives sync_cert command without CF token
-	hbBody, _ := json.Marshal(protocol.WorkerHeartbeatRequest{ID: "edge-1"})
-	hbRec := httptest.NewRecorder()
-	srv.handleWorkerHeartbeat(hbRec, httptest.NewRequest(http.MethodPost, "/api/v1/worker/heartbeat", bytes.NewReader(hbBody)))
-	if strings.Contains(hbRec.Body.String(), cfToken) {
+	hbResp := testWorkerHeartbeatSnapshot(t, srv, protocol.WorkerHeartbeatRequest{ID: "edge-1"})
+	rawResp, _ := json.Marshal(hbResp)
+	if strings.Contains(string(rawResp), cfToken) {
 		t.Fatalf("heartbeat response leaked CF token!")
 	}
-	var hbResp protocol.WorkerHeartbeatResponse
-	_ = json.Unmarshal(hbRec.Body.Bytes(), &hbResp)
 	if len(hbResp.Commands) != 1 || hbResp.Commands[0].Action != "sync_cert" || hbResp.Commands[0].Domain != "*.example.com" || hbResp.Commands[0].CertPEM == "" || hbResp.Commands[0].KeyPEM == "" {
 		t.Fatalf("expected sync_cert command in heartbeat, got %+v", hbResp.Commands)
 	}
@@ -842,12 +763,7 @@ func TestShareHostPortAndRelaySafetyGuards(t *testing.T) {
 		{ID: "wk-b", Name: "Worker-B", PublicHost: "198.51.100.2"},
 		{ID: "wk-c", Name: "Worker-C", PublicHost: "198.51.100.3"},
 	} {
-		b, _ := json.Marshal(w)
-		rec := httptest.NewRecorder()
-		srv.handleWorkerRegister(rec, httptest.NewRequest(http.MethodPost, "/api/v1/worker/register", bytes.NewReader(b)))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("register %s failed: %d", w.ID, rec.Code)
-		}
+		testRegisterWorker(t, srv, w)
 	}
 
 	// Reject invalid sharePort
@@ -940,18 +856,13 @@ func TestSingboxRemoteCommandsAndLogsMetadata(t *testing.T) {
 		t.Fatalf("NewMasterServer: %v", err)
 	}
 	t.Cleanup(func() { _ = srv.Close() })
-	regBody, _ := json.Marshal(protocol.WorkerRegisterRequest{
+	testRegisterWorker(t, srv, protocol.WorkerRegisterRequest{
 		ID:               "sb-01",
 		Name:             "SB-Node",
 		PublicHost:       "203.0.113.10",
 		SingboxInstalled: true,
 		SingboxVersion:   "v1.11.4",
 	})
-	regRec := httptest.NewRecorder()
-	srv.handleWorkerRegister(regRec, httptest.NewRequest(http.MethodPost, "/api/v1/worker/register", bytes.NewReader(regBody)))
-	if regRec.Code != http.StatusOK {
-		t.Fatalf("register failed: %d", regRec.Code)
-	}
 
 	for _, action := range []string{"restart_singbox", "upgrade_singbox"} {
 		rec := httptest.NewRecorder()
@@ -961,16 +872,12 @@ func TestSingboxRemoteCommandsAndLogsMetadata(t *testing.T) {
 		}
 	}
 
-	hbBody, _ := json.Marshal(protocol.WorkerHeartbeatRequest{
+	hbResp := testWorkerHeartbeatSnapshot(t, srv, protocol.WorkerHeartbeatRequest{
 		ID:               "sb-01",
 		SingboxInstalled: true,
 		SingboxRunning:   true,
 		SingboxVersion:   "v1.11.4",
 	})
-	hbRec := httptest.NewRecorder()
-	srv.handleWorkerHeartbeat(hbRec, httptest.NewRequest(http.MethodPost, "/api/v1/worker/heartbeat", bytes.NewReader(hbBody)))
-	var hbResp protocol.WorkerHeartbeatResponse
-	_ = json.Unmarshal(hbRec.Body.Bytes(), &hbResp)
 	if len(hbResp.Commands) != 2 || hbResp.Commands[0].Action != "restart_singbox" || hbResp.Commands[1].Action != "upgrade_singbox" {
 		t.Fatalf("expected sing-box commands queued, got %+v", hbResp.Commands)
 	}
@@ -989,16 +896,11 @@ func TestPortConflictMonthlyResetBatchOpsOnlineUsersAndIPStrategy(t *testing.T) 
 	}
 	t.Cleanup(func() { _ = srv.Close() })
 
-	regBody, _ := json.Marshal(protocol.WorkerRegisterRequest{
+	testRegisterWorker(t, srv, protocol.WorkerRegisterRequest{
 		ID:         "ops-1",
 		Name:       "Ops-Host",
 		PublicHost: "198.51.100.50",
 	})
-	regRec := httptest.NewRecorder()
-	srv.handleWorkerRegister(regRec, httptest.NewRequest(http.MethodPost, "/api/v1/worker/register", bytes.NewReader(regBody)))
-	if regRec.Code != http.StatusOK {
-		t.Fatalf("register failed: %d", regRec.Code)
-	}
 
 	// 1. Port conflict checks: TCP 443 + UDP 443 OK; TCP 443 + TCP 443 -> 409; SS 443 + UDP 443 -> 409
 	tcpRec := httptest.NewRecorder()
@@ -1068,15 +970,10 @@ func TestPortConflictMonthlyResetBatchOpsOnlineUsersAndIPStrategy(t *testing.T) 
 	if uRec.Code != http.StatusCreated {
 		t.Fatalf("create user failed: %d %s", uRec.Code, uRec.Body.String())
 	}
-	hbBody, _ := json.Marshal(protocol.WorkerHeartbeatRequest{
+	testWorkerHeartbeatSnapshot(t, srv, protocol.WorkerHeartbeatRequest{
 		ID:          "ops-1",
 		OnlineUsers: map[string]int{"ops-user": 2},
 	})
-	hbRec := httptest.NewRecorder()
-	srv.handleWorkerHeartbeat(hbRec, httptest.NewRequest(http.MethodPost, "/api/v1/worker/heartbeat", bytes.NewReader(hbBody)))
-	if hbRec.Code != http.StatusOK {
-		t.Fatalf("heartbeat failed: %d", hbRec.Code)
-	}
 
 	wksRec := httptest.NewRecorder()
 	srv.handleWorkers(wksRec, httptest.NewRequest(http.MethodGet, "/api/v1/workers", nil))
@@ -1192,17 +1089,12 @@ func TestSniMuxAnyTLSPortHoppingGHProxyNotifyAndNetDiag(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = srv.Close() })
 
-	regBody, _ := json.Marshal(protocol.WorkerRegisterRequest{
+	testRegisterWorker(t, srv, protocol.WorkerRegisterRequest{
 		ID:               "adv-1",
 		Name:             "Adv-Node",
 		PublicHost:       "203.0.113.88",
 		SingboxInstalled: true,
 	})
-	regRec := httptest.NewRecorder()
-	srv.handleWorkerRegister(regRec, httptest.NewRequest(http.MethodPost, "/api/v1/worker/register", bytes.NewReader(regBody)))
-	if regRec.Code != http.StatusOK {
-		t.Fatalf("register failed: %d", regRec.Code)
-	}
 
 	// 1. Two SniMux inbounds on TCP 443 with disjoint SNIs (VLESS REALITY + AnyTLS) -> OK
 	vlessMuxRec := httptest.NewRecorder()
@@ -1263,7 +1155,7 @@ func TestSniMuxAnyTLSPortHoppingGHProxyNotifyAndNetDiag(t *testing.T) {
 	}
 
 	// 2. Heartbeat receives SniMux + PortHopping + loopback rewrites and saves NetDiag & TrafficHistory
-	hbBody, _ := json.Marshal(protocol.WorkerHeartbeatRequest{
+	hbResp := testWorkerHeartbeatSnapshot(t, srv, protocol.WorkerHeartbeatRequest{
 		ID:             "adv-1",
 		AppliedVersion: 0,
 		Traffic: &protocol.TrafficReport{
@@ -1278,13 +1170,6 @@ func TestSniMuxAnyTLSPortHoppingGHProxyNotifyAndNetDiag(t *testing.T) {
 			},
 		},
 	})
-	hbRec := httptest.NewRecorder()
-	srv.handleWorkerHeartbeat(hbRec, httptest.NewRequest(http.MethodPost, "/api/v1/worker/heartbeat", bytes.NewReader(hbBody)))
-	if hbRec.Code != http.StatusOK {
-		t.Fatalf("heartbeat failed: %d", hbRec.Code)
-	}
-	var hbResp protocol.WorkerHeartbeatResponse
-	_ = json.Unmarshal(hbRec.Body.Bytes(), &hbResp)
 	if len(hbResp.SniMux) != 1 || len(hbResp.SniMux[0].Routes) != 2 {
 		t.Fatalf("expected 1 SniMux config with 2 SNI routes, got %+v", hbResp.SniMux)
 	}
@@ -1415,17 +1300,12 @@ func TestStandardStateImportAndGlobalUserSharedQuota(t *testing.T) {
 
 	// Report 600 bytes on wk-1 (150+350+600 = 1100 >= 1000) -> global quota exceeded, bumps BOTH wk-1 and wk-2
 	ver2Before := srv.state.Versions["wk-2"]
-	hbBody, _ := json.Marshal(protocol.WorkerHeartbeatRequest{
+	testWorkerHeartbeatSnapshot(t, srv, protocol.WorkerHeartbeatRequest{
 		ID: "wk-1",
 		Traffic: &protocol.TrafficReport{
 			Users: map[string]protocol.TrafficCounter{user.Email: {Up: 200, Down: 400}},
 		},
 	})
-	hbRec := httptest.NewRecorder()
-	srv.handleWorkerHeartbeat(hbRec, httptest.NewRequest(http.MethodPost, "/api/v1/worker/heartbeat", bytes.NewReader(hbBody)))
-	if hbRec.Code != http.StatusOK {
-		t.Fatalf("heartbeat failed: %d", hbRec.Code)
-	}
 	if user.Enable || !user.QuotaDisabled {
 		t.Fatalf("expected user auto-disabled by shared quota, got %+v", user)
 	}
@@ -1445,12 +1325,7 @@ func TestGlobalOutboundsRoutingProfilesTemplatesAndAutoGrant(t *testing.T) {
 		{ID: "wk-hk", Name: "HK-01", PublicHost: "198.51.100.11", SingboxInstalled: true},
 		{ID: "wk-jp", Name: "JP-01", PublicHost: "198.51.100.12", SingboxInstalled: true},
 	} {
-		b, _ := json.Marshal(wk)
-		rec := httptest.NewRecorder()
-		srv.handleWorkerRegister(rec, httptest.NewRequest(http.MethodPost, "/api/v1/worker/register", bytes.NewReader(b)))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("register %s failed: %d", wk.ID, rec.Code)
-		}
+		testRegisterWorker(t, srv, wk)
 	}
 
 	// 1. Auto-grant user with scope="all" + protocol="hysteria2" user
@@ -1543,29 +1418,22 @@ func TestDeployInboundTemplateCertValidation(t *testing.T) {
 		{ID: "wk-wild", Name: "WildCard", PublicHost: "198.51.100.22"},
 		{ID: "wk-exact", Name: "ExactCert", PublicHost: "198.51.100.23"},
 	} {
-		b, _ := json.Marshal(wk)
-		rec := httptest.NewRecorder()
-		srv.handleWorkerRegister(rec, httptest.NewRequest(http.MethodPost, "/api/v1/worker/register", bytes.NewReader(b)))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("register %s failed: %d", wk.ID, rec.Code)
-		}
+		testRegisterWorker(t, srv, wk)
 	}
 
-	hbWild, _ := json.Marshal(protocol.WorkerHeartbeatRequest{
+	testWorkerHeartbeatSnapshot(t, srv, protocol.WorkerHeartbeatRequest{
 		ID: "wk-wild",
 		Certs: []protocol.CertInfo{
 			{Domain: "*.example.com", CertFile: "./certs/wild/fullchain.pem", KeyFile: "./certs/wild/privkey.pem", DaysLeft: 60},
 		},
 	})
-	srv.handleWorkerHeartbeat(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/api/v1/worker/heartbeat", bytes.NewReader(hbWild)))
 
-	hbExact, _ := json.Marshal(protocol.WorkerHeartbeatRequest{
+	testWorkerHeartbeatSnapshot(t, srv, protocol.WorkerHeartbeatRequest{
 		ID: "wk-exact",
 		Certs: []protocol.CertInfo{
 			{Domain: "node.example.com", CertFile: "./certs/node/fullchain.pem", KeyFile: "./certs/node/privkey.pem", DaysLeft: 75},
 		},
 	})
-	srv.handleWorkerHeartbeat(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/api/v1/worker/heartbeat", bytes.NewReader(hbExact)))
 
 	// 1. Worker without certs cannot deploy ws-tls-cf
 	noCertRec := httptest.NewRecorder()

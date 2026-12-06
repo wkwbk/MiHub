@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -159,6 +160,10 @@ func (w *statusResponseWriter) Unwrap() http.ResponseWriter {
 	return w.ResponseWriter
 }
 
+func (w *statusResponseWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	return http.NewResponseController(w.ResponseWriter).Hijack()
+}
+
 func resolveOrGenerateReqID(r *http.Request) string {
 	raw := strings.TrimSpace(r.Header.Get("X-Request-Id"))
 	if len(raw) > 0 && len(raw) <= 64 {
@@ -226,7 +231,9 @@ func requestLogMiddlewareWithManager(logMgr *logging.Manager, logger *log.Logger
 			status = http.StatusOK
 		}
 		dur := time.Since(start)
-		isSSE := r.URL.Path == "/api/system/logs/stream"
+		isLongLived := r.URL.Path == "/api/system/logs/stream" ||
+			r.URL.Path == "/api/v1/worker/ws" ||
+			strings.EqualFold(strings.TrimSpace(r.Header.Get("Upgrade")), "websocket")
 
 		if logMgr != nil {
 			httpLog := logMgr.Module("http")
@@ -257,7 +264,7 @@ func requestLogMiddlewareWithManager(logMgr *logging.Manager, logger *log.Logger
 					}
 				}
 				httpLog.WarnContext(ctx, "http request rejected", attrs...)
-			case !isSSE && dur >= 2*time.Second:
+			case !isLongLived && dur >= 2*time.Second:
 				httpLog.WarnContext(ctx, "slow http request", "method", r.Method, "path", r.URL.Path, "status", status, "duration_ms", dur.Milliseconds(), "ip", ip, "slow", true)
 			case logMgr.LogHTTPAll():
 				httpLog.InfoContext(ctx, "http request", "method", r.Method, "path", r.URL.Path, "status", status, "duration_ms", dur.Milliseconds(), "ip", ip)
@@ -267,7 +274,7 @@ func requestLogMiddlewareWithManager(logMgr *logging.Manager, logger *log.Logger
 			return
 		}
 
-		if status >= 400 || (!isSSE && dur >= 2*time.Second) {
+		if status >= 400 || (!isLongLived && dur >= 2*time.Second) {
 			logger.Printf("[http] method=%s path=%s status=%d duration_ms=%d req_id=%s", r.Method, r.URL.Path, status, dur.Milliseconds(), reqID)
 		}
 	})

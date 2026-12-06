@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"bytes"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
@@ -93,51 +92,6 @@ func (s *MasterServer) verifyAnyWorkerToken(r *http.Request) bool {
 		}
 	}
 	return globalToken == "" && len(tokens) == 0
-}
-
-func (s *MasterServer) workerBodyAuthPrecheck(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		setCORS(w)
-		if r.Method == http.MethodOptions {
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
-		got := auth.ExtractBearer(r)
-		if strings.TrimSpace(s.workerToken) != "" && got == "" {
-			writeError(w, http.StatusUnauthorized, "unauthorized")
-			return
-		}
-		if r.Body == nil {
-			if !s.verifyWorkerToken("", got) {
-				writeError(w, http.StatusUnauthorized, "unauthorized")
-				return
-			}
-			next(w, r)
-			return
-		}
-		reader := http.MaxBytesReader(w, r.Body, maxAgentJSONBodyBytes)
-		rawBody, err := io.ReadAll(reader)
-		_ = reader.Close()
-		if err != nil {
-			var maxErr *http.MaxBytesError
-			if errors.As(err, &maxErr) {
-				writeError(w, http.StatusRequestEntityTooLarge, "request body too large")
-				return
-			}
-			writeError(w, http.StatusBadRequest, "invalid JSON body")
-			return
-		}
-		var idHolder struct {
-			ID string `json:"id"`
-		}
-		_ = json.Unmarshal(rawBody, &idHolder)
-		if !s.verifyWorkerToken(strings.TrimSpace(idHolder.ID), got) {
-			writeError(w, http.StatusUnauthorized, "unauthorized")
-			return
-		}
-		r.Body = io.NopCloser(bytes.NewReader(rawBody))
-		next(w, r)
-	}
 }
 
 func (s *MasterServer) ghProxyAuthMiddleware(next http.HandlerFunc) http.HandlerFunc {
@@ -242,11 +196,9 @@ func (s *MasterServer) registerPanelHandlers(mux *http.ServeMux, wrap func(http.
 	mux.HandleFunc("/api/v1/certs/", wrap(s.handleMasterCertSubroutes))
 }
 
-// RegisterWorkerRoutes mounts /api/v1/worker/* routes protected by per-worker or global workerToken Bearer auth.
+// RegisterWorkerRoutes mounts /api/v1/worker/ws and /api/v1/worker/gh-proxy/* protected by per-worker or global workerToken Bearer auth.
 func (s *MasterServer) RegisterWorkerRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("/api/v1/worker/register", s.workerBodyAuthPrecheck(s.handleWorkerRegister))
-	mux.HandleFunc("/api/v1/worker/heartbeat", s.workerBodyAuthPrecheck(s.handleWorkerHeartbeat))
-	mux.HandleFunc("/api/v1/worker/logs", s.workerBodyAuthPrecheck(s.handleWorkerLogsUpload))
+	mux.HandleFunc("/api/v1/worker/ws", s.handleWorkerWS)
 	mux.HandleFunc("/api/v1/worker/gh-proxy/", s.ghProxyAuthMiddleware(s.handleWorkerGitHubProxy))
 }
 

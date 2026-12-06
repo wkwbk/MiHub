@@ -23,11 +23,19 @@ usage() {
   cat <<EOF
 Usage:
   mihub-worker.sh --master <url> --token <token> [options]
+  mihub-worker.sh --mode listen --listen <addr> --token <token> [options]
   mihub-worker.sh uninstall [--purge]
 
 Options:
-  --master <url>           Master URL (or MIHUB_MASTER_URL env)
+  --master <url>           Master URL (http/https/ws/wss, or MIHUB_MASTER_URL env)
   --token <token>          Worker authentication token (or MIHUB_WORKER_TOKEN env)
+  --mode <pull|listen>     Connection mode: pull (Worker->Master) or listen (Master->Worker)
+  --listen <addr>          WebSocket listen address for listen mode (e.g. 127.0.0.1:18443)
+  --ws-path <path>         WebSocket path for listen mode (default: /ws)
+  --tls-cert <file>        Optional TLS certificate PEM file for listen mode
+  --tls-key <file>         Optional TLS private key PEM file for listen mode
+  --proxy <url>            Optional HTTP/SOCKS5 outbound proxy for pull mode
+  --tls-insecure           Skip TLS certificate verification in pull mode
   --id <id>                Unique Worker ID (default: reuse or stable generated ID)
   --name <name>            Display name (default: <hostname>)
   --region <tag>           Region tag (default: AUTO)

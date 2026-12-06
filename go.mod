@@ -3,6 +3,7 @@ module github.com/wkwbk/MiHub
 go 1.27.3
 
 require (
+	github.com/coder/websocket v1.8.15
 	github.com/dlclark/regexp2 v1.12.0
 	github.com/egoist/mygo v0.10.0
 	golang.org/x/crypto v0.59.0

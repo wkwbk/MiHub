@@ -49,6 +49,7 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 		if err := json.Unmarshal(raw, &item); err != nil {
 			return err
 		}
+		item.WSConnected = false
 		s.state.Workers[id] = &item
 		setDigest("agent_workers", id, digestWorkerRow(item.Name, item.Region, item.PublicHost, boolToInt(item.Online), workerLastSeenStr(item.LastSeen), string(raw)))
 		return nil
@@ -348,6 +349,7 @@ func (s *MasterServer) saveStateWithContextLocked(ctx context.Context) (int, int
 		return 0, 0, err
 	}
 	s.clearDirtyMapsLocked()
+	s.notifyAllPendingConfigPushesLocked()
 	if ctx != nil {
 		if res, ok := ctx.Value(nodeSyncResultCtxKey{}).(*NodeSyncResult); ok && res != nil {
 			res.Synced += synced

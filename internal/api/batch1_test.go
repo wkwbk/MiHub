@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/app"
 )
 
@@ -261,22 +263,38 @@ func TestBatch1AgentSingleTransactionNodeSync(t *testing.T) {
 	inst := startTestMaster(t)
 	base := inst.BaseURL()
 
-	// 1. Register a Worker via /api/v1/worker/register (Worker bearer token)
-	regBody := `{
-		"id": "wk-hk",
-		"name": "HK Worker",
-		"region": "HK",
-		"publicHost": "1.2.3.4",
-		"version": "0.3.0-beta.7"
-	}`
-	regReq, _ := http.NewRequest(http.MethodPost, base+"/api/v1/worker/register", strings.NewReader(regBody))
-	regReq.Header.Set("Authorization", "Bearer test-worker-token")
-	regReq.Header.Set("Content-Type", "application/json")
-	regResp, err := http.DefaultClient.Do(regReq)
-	if err != nil || regResp.StatusCode != http.StatusOK {
-		t.Fatalf("worker register failed: status=%v err=%v", regResp, err)
+	// 1. Register a Worker via WebSocket /api/v1/worker/ws (Worker bearer token)
+	wsURL, err := protocol.HTTPToWSURL(base, "/api/v1/worker/ws", true)
+	if err != nil {
+		t.Fatalf("HTTPToWSURL: %v", err)
 	}
-	regResp.Body.Close()
+	wsHC, err := protocol.BuildWSHTTPClient("", true)
+	if err != nil {
+		t.Fatalf("BuildWSHTTPClient: %v", err)
+	}
+	wsCtx, wsCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer wsCancel()
+	wsConn, _, err := websocket.Dial(wsCtx, wsURL, &websocket.DialOptions{
+		HTTPClient: wsHC,
+		HTTPHeader: http.Header{"Authorization": {"Bearer test-worker-token"}},
+	})
+	if err != nil {
+		t.Fatalf("worker WS dial failed: %v", err)
+	}
+	defer wsConn.CloseNow()
+	if err := protocol.WriteWSMessage(wsCtx, wsConn, protocol.WSMsgRegister, protocol.WorkerRegisterRequest{
+		ID:         "wk-hk",
+		Name:       "HK Worker",
+		Region:     "HK",
+		PublicHost: "1.2.3.4",
+		Version:    "0.3.0-beta.7",
+	}); err != nil {
+		t.Fatalf("worker WS register write failed: %v", err)
+	}
+	ackEnv, err := protocol.ReadWSMessage(wsCtx, wsConn)
+	if err != nil || ackEnv.Type != protocol.WSMsgRegisterAck {
+		t.Fatalf("expected register_ack, got %+v err=%v", ackEnv, err)
+	}
 
 	// 2. Create a VLESS inbound via /api/agent/inbounds
 	code, ibRes := doAdminJSON(t, base, http.MethodPost, "/api/agent/inbounds", map[string]any{

@@ -161,6 +161,12 @@ const filteredWorkers = computed(() => {
               :class="wk.online ? 'bg-emerald-500' : 'bg-fg-subtle'"
             />
             <span class="text-xs font-semibold text-fg truncate">{{ wk.name }}</span>
+            <span
+              v-if="wk.connectionMode === 'dial'"
+              class="text-[10px] px-1.5 py-0.5 rounded-md border border-line bg-inset/80 text-fg-muted shrink-0"
+            >
+              {{ t('agents.sidebar.modeDial') }}
+            </span>
             <span class="text-[10px] px-1.5 py-0.5 rounded-md border border-line bg-inset/60 text-fg-muted shrink-0">
               {{ wk.region || 'AUTO' }}
             </span>

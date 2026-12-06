@@ -78,6 +78,13 @@ func loadWorkerInstallPaths(lookupEnv func(string) (string, bool)) workerInstall
 type workerInstallOptions struct {
 	MasterURL   string
 	Token       string
+	Mode        string
+	ListenAddr  string
+	WSPath      string
+	TLSCert     string
+	TLSKey      string
+	ProxyURL    string
+	TLSInsecure bool
 	WorkerID    string
 	Name        string
 	Region      string
@@ -169,10 +176,18 @@ Options:
 	}
 	fmt.Fprintln(c.Out, `Usage:
   mihub-worker install --master <url> --token <token> [options]
+  mihub-worker install --mode listen --listen <addr> --token <token> [options]
 
 Options:
-  --master <url>           Master URL (or MIHUB_MASTER_URL env)
+  --master <url>           Master URL (http/https/ws/wss, or MIHUB_MASTER_URL env)
   --token <token>          Worker authentication token (or MIHUB_WORKER_TOKEN env)
+  --mode <pull|listen>     Connection mode: pull (Worker->Master) or listen (Master->Worker)
+  --listen <addr>          WebSocket listen address for listen mode (e.g. 127.0.0.1:18443)
+  --ws-path <path>         WebSocket path for listen mode (default: /ws)
+  --tls-cert <file>        Optional TLS certificate PEM file for listen mode
+  --tls-key <file>         Optional TLS private key PEM file for listen mode
+  --proxy <url>            Optional HTTP/SOCKS5 outbound proxy for pull mode
+  --tls-insecure           Skip TLS certificate verification in pull mode
   --id <id>                Unique Worker ID (default: reuse existing or stable generated ID)
   --name <name>            Display name (default: <hostname>)
   --region <tag>           Region tag (default: AUTO)
@@ -241,6 +256,13 @@ func parseWorkerInstallOptions(args []string, lookupEnv func(string) (string, bo
 	opts := workerInstallOptions{
 		MasterURL:   envGet("MIHUB_MASTER_URL", ""),
 		Token:       envGet("MIHUB_WORKER_TOKEN", ""),
+		Mode:        envGet("MIHUB_WORKER_MODE", ""),
+		ListenAddr:  envGet("MIHUB_WORKER_LISTEN", ""),
+		WSPath:      envGet("MIHUB_WORKER_WS_PATH", "/ws"),
+		TLSCert:     envGet("MIHUB_WORKER_TLS_CERT", ""),
+		TLSKey:      envGet("MIHUB_WORKER_TLS_KEY", ""),
+		ProxyURL:    envGet("MIHUB_PROXY", ""),
+		TLSInsecure: envGet("MIHUB_TLS_INSECURE", "") == "true",
 		WorkerID:    envGet("MIHUB_WORKER_ID", ""),
 		Name:        envGet("MIHUB_WORKER_NAME", defaultName),
 		Region:      envGet("MIHUB_WORKER_REGION", "AUTO"),
@@ -270,6 +292,50 @@ func parseWorkerInstallOptions(args []string, lookupEnv func(string) (string, bo
 			}
 			opts.Token = v
 			i = next
+		case "--mode":
+			v, next, err := consumeWorkerFlagVal(args, i, inline, hasInline)
+			if err != nil {
+				return opts, err
+			}
+			opts.Mode = v
+			i = next
+		case "--listen":
+			v, next, err := consumeWorkerFlagVal(args, i, inline, hasInline)
+			if err != nil {
+				return opts, err
+			}
+			opts.ListenAddr = v
+			i = next
+		case "--ws-path":
+			v, next, err := consumeWorkerFlagVal(args, i, inline, hasInline)
+			if err != nil {
+				return opts, err
+			}
+			opts.WSPath = v
+			i = next
+		case "--tls-cert":
+			v, next, err := consumeWorkerFlagVal(args, i, inline, hasInline)
+			if err != nil {
+				return opts, err
+			}
+			opts.TLSCert = v
+			i = next
+		case "--tls-key":
+			v, next, err := consumeWorkerFlagVal(args, i, inline, hasInline)
+			if err != nil {
+				return opts, err
+			}
+			opts.TLSKey = v
+			i = next
+		case "--proxy":
+			v, next, err := consumeWorkerFlagVal(args, i, inline, hasInline)
+			if err != nil {
+				return opts, err
+			}
+			opts.ProxyURL = v
+			i = next
+		case "--tls-insecure":
+			opts.TLSInsecure = true
 		case "--id":
 			v, next, err := consumeWorkerFlagVal(args, i, inline, hasInline)
 			if err != nil {
@@ -825,8 +891,19 @@ func (c *workerCLI) installWorkerSingbox(ctx context.Context, arch, proxyPrefix 
 }
 
 func renderWorkerEnvFile(opts workerInstallOptions, workerID, publicHost string, p workerInstallPaths) string {
+	wsPath := strings.TrimSpace(opts.WSPath)
+	if wsPath == "" {
+		wsPath = "/ws"
+	}
 	return fmt.Sprintf(`MIHUB_MASTER_URL=%s
 MIHUB_WORKER_TOKEN=%s
+MIHUB_WORKER_MODE=%s
+MIHUB_WORKER_LISTEN=%s
+MIHUB_WORKER_WS_PATH=%s
+MIHUB_WORKER_TLS_CERT=%s
+MIHUB_WORKER_TLS_KEY=%s
+MIHUB_PROXY=%s
+MIHUB_TLS_INSECURE=%t
 MIHUB_WORKER_ID=%s
 MIHUB_WORKER_NAME=%s
 MIHUB_WORKER_REGION=%s
@@ -839,7 +916,8 @@ MIHUB_SINGBOX_BIN=%s
 MIHUB_CERTS_DIR=%s/certs
 MIHUB_GITHUB_PROXY=%s
 MIHUB_WORKER_DRY_RUN=%t
-`, opts.MasterURL, opts.Token, workerID, opts.Name, opts.Region, publicHost,
+`, opts.MasterURL, opts.Token, opts.Mode, opts.ListenAddr, wsPath, opts.TLSCert, opts.TLSKey, opts.ProxyURL, opts.TLSInsecure,
+		workerID, opts.Name, opts.Region, publicHost,
 		p.WorkerEtcDir, p.XrayBin, p.XrayAssetDir, p.WorkerEtcDir, p.SingboxBin, p.WorkerEtcDir,
 		opts.GitHubProxy, opts.DryRun)
 }
@@ -917,8 +995,29 @@ func (c *workerCLI) cmdInstall(args []string) error {
 	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(opts.MasterURL) == "" || strings.TrimSpace(opts.Token) == "" {
-		return fmt.Errorf("必须提供 --master 与 --token 参数（或 MIHUB_MASTER_URL / MIHUB_WORKER_TOKEN 环境变量）")
+	mode := strings.ToLower(strings.TrimSpace(opts.Mode))
+	if mode == "" {
+		if strings.TrimSpace(opts.ListenAddr) != "" && strings.TrimSpace(opts.MasterURL) == "" {
+			mode = "listen"
+		} else {
+			mode = "pull"
+		}
+	}
+	opts.Mode = mode
+	if mode != "pull" && mode != "listen" {
+		return fmt.Errorf("无效的 --mode %q（仅支持 pull 或 listen）", mode)
+	}
+	if strings.TrimSpace(opts.Token) == "" {
+		return fmt.Errorf("必须提供 --token 与 --master（pull 模式）或 --listen（listen 模式）")
+	}
+	if mode == "pull" && strings.TrimSpace(opts.MasterURL) == "" {
+		return fmt.Errorf("pull 模式下必须提供 --master 与 --token 参数（或 MIHUB_MASTER_URL / MIHUB_WORKER_TOKEN 环境变量）")
+	}
+	if mode == "listen" && strings.TrimSpace(opts.ListenAddr) == "" {
+		return fmt.Errorf("listen 模式下必须提供 --listen 参数（或 MIHUB_WORKER_LISTEN 环境变量）")
+	}
+	if (strings.TrimSpace(opts.TLSCert) == "") != (strings.TrimSpace(opts.TLSKey) == "") {
+		return fmt.Errorf("--tls-cert 与 --tls-key 必须成对配置")
 	}
 
 	arch, err := c.detectArch()

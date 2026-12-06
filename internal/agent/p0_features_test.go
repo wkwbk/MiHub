@@ -19,16 +19,11 @@ func TestHostOverridesMultiAddressAndUserHydration(t *testing.T) {
 	t.Cleanup(func() { _ = srv.Close() })
 
 	// Register worker & create WS+TLS inbound
-	regBody, _ := json.Marshal(protocol.WorkerRegisterRequest{
+	testRegisterWorker(t, srv, protocol.WorkerRegisterRequest{
 		ID:         "us-01",
 		Name:       "US-Edge",
 		PublicHost: "origin.example.com",
 	})
-	regRec := httptest.NewRecorder()
-	srv.handleWorkerRegister(regRec, httptest.NewRequest(http.MethodPost, "/api/v1/worker/register", bytes.NewReader(regBody)))
-	if regRec.Code != http.StatusOK {
-		t.Fatalf("register failed: %d", regRec.Code)
-	}
 
 	ibBody, _ := json.Marshal(protocol.UpsertInboundRequest{
 		WorkerID: "us-01",
@@ -154,12 +149,11 @@ func TestBalancersObservatoryRouteTesterAndStateExportImport(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = srv.Close() })
 
-	regBody, _ := json.Marshal(protocol.WorkerRegisterRequest{
+	testRegisterWorker(t, srv, protocol.WorkerRegisterRequest{
 		ID:         "jp-01",
 		Name:       "JP-1",
 		PublicHost: "jp.example.com",
 	})
-	srv.handleWorkerRegister(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/api/v1/worker/register", bytes.NewReader(regBody)))
 
 	// Add global outbound matching selector prefix "hk-"
 	gobBody, _ := json.Marshal(protocol.UpsertGlobalOutboundRequest{

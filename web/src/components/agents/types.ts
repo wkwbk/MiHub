@@ -142,6 +142,13 @@ export interface WorkerInfo {
   lastCommandResult?: WorkerCommandResult;
   certs?: CertInfo[];
   netDiag?: NetDiagReport;
+  hasToken?: boolean;
+  connectionMode?: 'pull' | 'dial' | string;
+  dialEndpoint?: string;
+  dialProxy?: string;
+  dialInsecureTls?: boolean;
+  wsConnected?: boolean;
+  dialLastError?: string;
 }
 
 export interface ClientHostLink {

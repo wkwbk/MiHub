@@ -1,0 +1,97 @@
+package agent
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
+)
+
+func testRegisterWorker(t *testing.T, srv *MasterServer, req protocol.WorkerRegisterRequest) int64 {
+	t.Helper()
+	ver, err := srv.processWorkerRegister(&req, false)
+	if err != nil {
+		t.Fatalf("processWorkerRegister(%s) failed: %v", req.ID, err)
+	}
+	return ver
+}
+
+func testWorkerHeartbeatSnapshot(t *testing.T, srv *MasterServer, req protocol.WorkerHeartbeatRequest) protocol.WorkerHeartbeatResponse {
+	t.Helper()
+	if err := srv.processWorkerTelemetry(&req); err != nil {
+		t.Fatalf("processWorkerTelemetry(%s) failed: %v", req.ID, err)
+	}
+
+	now := time.Now()
+	nowMs := now.UnixMilli()
+
+	srv.mu.Lock()
+	snap, cmds := srv.buildWorkerHeartbeatSnapshotLocked(req.ID, req.AppliedVersion, now)
+	wantLogs := srv.workerLogsWantedUntil != nil && now.Before(srv.workerLogsWantedUntil[req.ID])
+	srv.mu.Unlock()
+
+	var renderedConfig, renderedSingboxConfig string
+	var portHoppingRules []protocol.PortHopRule
+	var sniMuxConfigs []protocol.SniMuxConfig
+	if snap.needsUpdate {
+		var err error
+		renderedConfig, renderedSingboxConfig, portHoppingRules, sniMuxConfigs, err = renderWorkerHeartbeatConfigs(&snap, nowMs)
+		if err != nil {
+			t.Fatalf("renderWorkerHeartbeatConfigs(%s) failed: %v", req.ID, err)
+		}
+		srv.mu.Lock()
+		cmds = srv.pendingCommands[req.ID]
+		if len(cmds) > 0 {
+			delete(srv.pendingCommands, req.ID)
+		}
+		srv.mu.Unlock()
+	}
+
+	logsLimit := 0
+	if wantLogs {
+		logsLimit = maxWorkerLogLines
+	}
+
+	return protocol.WorkerHeartbeatResponse{
+		OK:            true,
+		ConfigVersion: snap.desiredVer,
+		NeedsUpdate:   snap.needsUpdate,
+		XrayConfig:    renderedConfig,
+		SingboxConfig: renderedSingboxConfig,
+		PortHopping:   portHoppingRules,
+		SniMux:        sniMuxConfigs,
+		Commands:      cmds,
+		WantLogs:      wantLogs,
+		LogsLimit:     logsLimit,
+	}
+}
+
+func dialTestWorkerWS(ctx context.Context, baseURL, token, headerWorkerID string) (*websocket.Conn, *http.Response, error) {
+	wsURL, err := protocol.HTTPToWSURL(baseURL, "/api/v1/worker/ws", true)
+	if err != nil {
+		return nil, nil, err
+	}
+	hc, err := protocol.BuildWSHTTPClient("", true)
+	if err != nil {
+		return nil, nil, err
+	}
+	hdr := http.Header{}
+	if strings.TrimSpace(token) != "" {
+		hdr.Set("Authorization", "Bearer "+strings.TrimSpace(token))
+	}
+	if strings.TrimSpace(headerWorkerID) != "" {
+		hdr.Set("X-MiHub-Worker-ID", strings.TrimSpace(headerWorkerID))
+	}
+	conn, resp, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{
+		HTTPClient: hc,
+		HTTPHeader: hdr,
+	})
+	if err == nil && conn != nil {
+		conn.SetReadLimit(protocol.WSReadLimit)
+	}
+	return conn, resp, err
+}

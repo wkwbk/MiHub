@@ -91,6 +91,13 @@ type MasterServer struct {
 	certMgr             *certmgr.Manager
 	notifier            *notify.Notifier
 	state               persistedState
+	sessionCtx          context.Context
+	sessionCancel       context.CancelFunc
+	sessionWG           sync.WaitGroup
+	sessions            map[string]*workerSession            // workerID -> active WS session
+	workerEverWS        map[string]bool                      // workerID -> ever connected via WS
+	dialCancels         map[string]context.CancelFunc        // workerID -> active Dial loop cancel
+	dialWake            map[string]chan struct{}             // workerID -> Dial immediate reconnect trigger
 	activeSnapshot        map[string]string                      // workerID -> active client signature for expiry detection
 	workerLogs            map[string][]string                    // workerID -> latest up to 500 log lines
 	workerLogsUpdatedAt   map[string]time.Time                   // workerID -> timestamp of last log upload
@@ -135,6 +142,7 @@ func NewMasterServerWithDB(database *db.DB, workerToken, probeCoreBin, dataDir s
 		return nil, err
 	}
 	defNotify := notify.DefaultConfig()
+	sessCtx, sessCancel := context.WithCancel(context.Background())
 	s := &MasterServer{
 		startedAt:           time.Now(),
 		workerToken:         workerToken,
@@ -153,7 +161,13 @@ func NewMasterServerWithDB(database *db.DB, workerToken, probeCoreBin, dataDir s
 		persistedDigests:    make(map[string]map[string]string),
 		certMgr:             certmgr.NewManager(filepath.Join(dataDir, "certs"), ""),
 		notifier:            notify.NewNotifier(),
-		activeSnapshot:        make(map[string]string),
+		sessionCtx:          sessCtx,
+		sessionCancel:       sessCancel,
+		sessions:            make(map[string]*workerSession),
+		workerEverWS:        make(map[string]bool),
+		dialCancels:         make(map[string]context.CancelFunc),
+		dialWake:            make(map[string]chan struct{}),
+		activeSnapshot:      make(map[string]string),
 		workerLogs:            make(map[string][]string),
 		workerLogsUpdatedAt:   make(map[string]time.Time),
 		workerLogsWantedUntil: make(map[string]time.Time),
@@ -355,6 +369,19 @@ func (s *MasterServer) materializeInboundLocked(ib *protocol.InboundSpec, now ti
 	return cp
 }
 
+func (s *MasterServer) isWorkerOnlineLocked(workerID string, wk *protocol.WorkerInfo, now time.Time) bool {
+	if s.sessions != nil && s.sessions[workerID] != nil {
+		return true
+	}
+	if wk != nil && strings.EqualFold(strings.TrimSpace(wk.ConnectionMode), "dial") {
+		return false
+	}
+	if s.workerEverWS != nil && s.workerEverWS[workerID] {
+		return false
+	}
+	return wk != nil && !wk.LastSeen.IsZero() && now.Sub(wk.LastSeen) <= 30*time.Second
+}
+
 func (s *MasterServer) hydrateUserLocked(u *protocol.UserSpec, now time.Time) protocol.UserSpec {
 	cp := *u
 	cp.InboundIDs = append([]string(nil), u.InboundIDs...)
@@ -370,7 +397,7 @@ func (s *MasterServer) hydrateUserLocked(u *protocol.UserSpec, now time.Time) pr
 	if email != "" {
 		var onlineWorkers []string
 		for wkID, wk := range s.state.Workers {
-			if wk == nil || now.Sub(wk.LastSeen) > 30*time.Second {
+			if !s.isWorkerOnlineLocked(wkID, wk, now) {
 				continue
 			}
 			if s.workerOnlineUsers[wkID][email] > 0 {
@@ -719,16 +746,20 @@ func (s *MasterServer) runLifecycleTickLocked(now time.Time) bool {
 	}
 
 	for workerID, wk := range s.state.Workers {
-		isOnline := now.Sub(wk.LastSeen) <= 30*time.Second
+		isOnline := s.isWorkerOnlineLocked(workerID, wk, now)
 		if wasOnline, seen := s.workerWasOnline[workerID]; seen && wasOnline && !isOnline {
-			alerts = append(alerts, pendingAlert{
-				key:       "offline:" + workerID,
-				eventType: "worker_offline",
-				title:     fmt.Sprintf("主机离线告警 · %s", wk.Name),
-				body:      fmt.Sprintf("Worker %s (%s) 超过 30 秒未上报心跳。", wk.Name, wk.PublicHost),
-			})
+			if wk.LastSeen.IsZero() || now.Sub(wk.LastSeen) > 30*time.Second {
+				alerts = append(alerts, pendingAlert{
+					key:       "offline:" + workerID,
+					eventType: "worker_offline",
+					title:     fmt.Sprintf("主机离线告警 · %s", wk.Name),
+					body:      fmt.Sprintf("Worker %s (%s) 连接已断开且超过 30 秒未恢复。", wk.Name, wk.PublicHost),
+				})
+			}
 		}
-		s.workerWasOnline[workerID] = isOnline
+		if isOnline || wk.LastSeen.IsZero() || now.Sub(wk.LastSeen) > 30*time.Second {
+			s.workerWasOnline[workerID] = isOnline
+		}
 		for _, cert := range wk.Certs {
 			if cert.DaysLeft >= 0 && cert.DaysLeft <= 7 {
 				alerts = append(alerts, pendingAlert{
@@ -862,19 +893,45 @@ func (s *MasterServer) StartWatchers(ctx context.Context) {
 			}
 		}
 	}()
+
+	s.reconcileDialWorkers()
 }
 
-// Close stops background watchers, flushes pending worker telemetry, and closes owned DB resources.
+// Close stops active WebSocket sessions, Dial loops, background watchers, flushes pending telemetry, and closes owned DB resources.
 func (s *MasterServer) Close() error {
 	var closeErr error
 	s.closeOnce.Do(func() {
 		s.mu.Lock()
 		s.closed = true
-		cancel := s.watcherCancel
+		sessCancel := s.sessionCancel
+		s.sessionCancel = nil
+		watcherCancel := s.watcherCancel
 		s.watcherCancel = nil
+		activeSessions := make([]*workerSession, 0, len(s.sessions))
+		for _, sess := range s.sessions {
+			if sess != nil {
+				activeSessions = append(activeSessions, sess)
+			}
+		}
+		for id, dc := range s.dialCancels {
+			if dc != nil {
+				dc()
+			}
+			delete(s.dialCancels, id)
+		}
+		clear(s.dialWake)
 		s.mu.Unlock()
-		if cancel != nil {
-			cancel()
+
+		if sessCancel != nil {
+			sessCancel()
+		}
+		for _, sess := range activeSessions {
+			sess.closeGoingAway("master shutting down")
+		}
+		s.sessionWG.Wait()
+
+		if watcherCancel != nil {
+			watcherCancel()
 		}
 		s.watcherWG.Wait()
 		if err := s.flushDirtyWorkers(); err != nil {
@@ -895,7 +952,7 @@ func (s *MasterServer) hydrateOnlineStateLocked(ib *protocol.InboundSpec, now ti
 	}
 	ib.OnlineCount = 0
 	wk, exists := s.state.Workers[ib.WorkerID]
-	workerOnline := exists && now.Sub(wk.LastSeen) <= 30*time.Second
+	workerOnline := exists && s.isWorkerOnlineLocked(ib.WorkerID, wk, now)
 	onlineMap := s.workerOnlineUsers[ib.WorkerID]
 	for i := range ib.Clients {
 		email := strings.TrimSpace(ib.Clients[i].Email)
@@ -1018,11 +1075,14 @@ func (s *MasterServer) ExportStateSnapshot() (map[string]any, error) {
 	if snapshot.ManagedCerts == nil {
 		snapshot.ManagedCerts = make(map[string]*managedCertRecord)
 	}
-	// Never export plaintext Cloudflare API, notification, or per-worker secrets outside Master local state.
+	// Never export plaintext Cloudflare API, notification, per-worker tokens, or proxy passwords outside Master local state.
 	for _, wk := range snapshot.Workers {
 		if wk != nil {
 			wk.Token = ""
 			wk.HasToken = false
+			wk.WSConnected = false
+			wk.DialLastError = ""
+			wk.DialProxy = protocol.RedactProxyURL(wk.DialProxy)
 		}
 	}
 	snapshot.Cloudflare = nil
@@ -1120,9 +1180,17 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 			continue
 		}
 		wk.HasToken = false
+		wk.WSConnected = false
+		prev := s.state.Workers[id]
 		if strings.TrimSpace(wk.Token) == "" {
-			if prev := s.state.Workers[id]; prev != nil && strings.TrimSpace(prev.Token) != "" {
+			if prev != nil && strings.TrimSpace(prev.Token) != "" {
 				wk.Token = prev.Token
+			}
+		}
+		if prev != nil && strings.TrimSpace(prev.DialProxy) != "" &&
+			(prev.DialEndpoint == wk.DialEndpoint || prev.PublicHost == wk.PublicHost) {
+			if strings.TrimSpace(wk.DialProxy) == "" || wk.DialProxy == protocol.RedactProxyURL(prev.DialProxy) {
+				wk.DialProxy = prev.DialProxy
 			}
 		}
 	}
@@ -1172,6 +1240,8 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 	inboundsCount := len(s.state.Inbounds)
 	usersCount := len(s.state.Users)
 	s.mu.Unlock()
+
+	s.reconcileDialWorkers()
 
 	log.Printf("[master] imported state snapshot (workers=%d, inbounds=%d, users=%d)", workersCount, inboundsCount, usersCount)
 	return map[string]int{

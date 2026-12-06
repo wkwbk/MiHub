@@ -418,7 +418,7 @@ func (s *MasterServer) handleMasterCertSubroutes(w http.ResponseWriter, r *http.
 	targetSet := make(map[string]struct{})
 	if req.All {
 		for id, wk := range s.state.Workers {
-			if now.Sub(wk.LastSeen) <= 30*time.Second {
+			if s.isWorkerOnlineLocked(id, wk, now) {
 				targetSet[id] = struct{}{}
 			}
 		}
@@ -458,6 +458,7 @@ func (s *MasterServer) handleMasterCertSubroutes(w http.ResponseWriter, r *http.
 			KeyPEM:    string(keyPEM),
 			CreatedAt: time.Now().UTC(),
 		})
+		s.signalWorkerSessionLocked(id)
 	}
 
 	if s.state.ManagedCerts == nil {
@@ -542,6 +543,7 @@ func (s *MasterServer) renewDueMasterCerts(ctx context.Context) {
 					KeyPEM:    string(keyPEM),
 					CreatedAt: time.Now().UTC(),
 				})
+				s.signalWorkerSessionLocked(wid)
 			}
 			if err := s.saveStateLocked(); err != nil {
 				log.Printf("[master-renew] warn: failed to persist renewed cert %s: %v", c.Domain, err)

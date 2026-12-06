@@ -2,14 +2,18 @@ package agent
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
-func TestPerWorkerTokenAuthAndFallback(t *testing.T) {
+func TestPerWorkerTokenAuthAndFallbackOverWS(t *testing.T) {
 	dataDir := t.TempDir()
 	const globalTok = "global-shared-worker-token"
 
@@ -21,11 +25,14 @@ func TestPerWorkerTokenAuthAndFallback(t *testing.T) {
 
 	workerMux := http.NewServeMux()
 	srv.RegisterWorkerRoutes(workerMux)
+	workerHTTP := httptest.NewServer(workerMux)
+	defer workerHTTP.Close()
+
 	panelMux := http.NewServeMux()
 	srv.registerPanelHandlers(panelMux, nil)
 
-	doWorker := func(method, path, token, body string, headers ...string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(method, path, strings.NewReader(body))
+	doWorkerHTTP := func(method, path, token string, headers ...string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, nil)
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
 		}
@@ -42,19 +49,67 @@ func TestPerWorkerTokenAuthAndFallback(t *testing.T) {
 		panelMux.ServeHTTP(rec, req)
 		return rec
 	}
-
-	// 1. Legacy worker (no per-worker token) registers and heartbeats with global token.
-	regLegacy := `{"id":"wk-legacy","name":"Legacy","publicHost":"1.1.1.1","os":"linux","arch":"amd64","version":"1.0"}`
-	if rec := doWorker(http.MethodPost, "/api/v1/worker/register", globalTok, regLegacy); rec.Code != http.StatusOK {
-		t.Fatalf("legacy register expected 200, got %d: %s", rec.Code, rec.Body.String())
+	connectWS := func(baseURL, token, headerID string, reg protocol.WorkerRegisterRequest) (*httptest.ResponseRecorder, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		conn, resp, err := dialTestWorkerWS(ctx, baseURL, token, headerID)
+		if err != nil {
+			if resp != nil {
+				rec := httptest.NewRecorder()
+				rec.Code = resp.StatusCode
+				return rec, err
+			}
+			return nil, err
+		}
+		defer conn.CloseNow()
+		if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgRegister, reg); err != nil {
+			return nil, err
+		}
+		for {
+			env, err := protocol.ReadWSMessage(ctx, conn)
+			if err != nil {
+				return nil, err
+			}
+			if env.Type == protocol.WSMsgRegisterAck {
+				var ack protocol.WorkerRegisterAck
+				if err := json.Unmarshal(env.Payload, &ack); err != nil || !ack.OK {
+					return nil, context.Canceled
+				}
+				return &httptest.ResponseRecorder{Code: http.StatusOK}, nil
+			}
+		}
 	}
-	// Another worker also registers with global token.
-	regDedicated := `{"id":"wk-ded","name":"Dedicated","publicHost":"2.2.2.2","os":"linux","arch":"amd64","version":"1.0"}`
-	if rec := doWorker(http.MethodPost, "/api/v1/worker/register", globalTok, regDedicated); rec.Code != http.StatusOK {
-		t.Fatalf("dedicated initial register expected 200, got %d: %s", rec.Code, rec.Body.String())
+
+	// 1. Legacy worker and dedicated-to-be worker register over WS with global token.
+	if _, err := connectWS(workerHTTP.URL, globalTok, "", protocol.WorkerRegisterRequest{
+		ID: "wk-legacy", Name: "Legacy", PublicHost: "1.1.1.1", OS: "linux", Arch: "amd64", Version: "1.0",
+	}); err != nil {
+		t.Fatalf("legacy WS register failed: %v", err)
+	}
+	if _, err := connectWS(workerHTTP.URL, globalTok, "", protocol.WorkerRegisterRequest{
+		ID: "wk-ded", Name: "Dedicated", PublicHost: "2.2.2.2", OS: "linux", Arch: "amd64", Version: "1.0",
+	}); err != nil {
+		t.Fatalf("dedicated initial WS register failed: %v", err)
 	}
 
-	// 2. Provision a per-worker token for wk-ded via panel API.
+	// 2. Keep an active WS connection open on wk-ded with globalTok BEFORE token provisioning.
+	liveCtx, liveCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer liveCancel()
+	liveConn, _, err := dialTestWorkerWS(liveCtx, workerHTTP.URL, globalTok, "wk-ded")
+	if err != nil {
+		t.Fatalf("dial liveConn failed: %v", err)
+	}
+	defer liveConn.CloseNow()
+	if err := protocol.WriteWSMessage(liveCtx, liveConn, protocol.WSMsgRegister, protocol.WorkerRegisterRequest{
+		ID: "wk-ded", Name: "Dedicated", PublicHost: "2.2.2.2", OS: "linux", Arch: "amd64", Version: "1.0",
+	}); err != nil {
+		t.Fatalf("send live register: %v", err)
+	}
+	if env, err := protocol.ReadWSMessage(liveCtx, liveConn); err != nil || env.Type != protocol.WSMsgRegisterAck {
+		t.Fatalf("expected live register_ack, got %+v err=%v", env, err)
+	}
+
+	// 3. Provision a per-worker token for wk-ded via panel API -> kicks existing WS session immediately.
 	tokRec := doPanel(http.MethodPost, "/api/v1/workers/wk-ded/token", nil)
 	if tokRec.Code != http.StatusOK {
 		t.Fatalf("POST /api/v1/workers/wk-ded/token expected 200, got %d: %s", tokRec.Code, tokRec.Body.String())
@@ -72,33 +127,47 @@ func TestPerWorkerTokenAuthAndFallback(t *testing.T) {
 	}
 	dedTok := tokResp.Token
 
-	// 3. wk-ded must now authenticate with dedTok; global token is rejected for wk-ded!
-	hbDed := `{"id":"wk-ded","appliedVersion":0}`
-	if rec := doWorker(http.MethodPost, "/api/v1/worker/heartbeat", globalTok, hbDed); rec.Code != http.StatusUnauthorized {
-		t.Fatalf("expected global token rejected for wk-ded once per-worker token is set, got %d", rec.Code)
-	}
-	if rec := doWorker(http.MethodPost, "/api/v1/worker/heartbeat", dedTok, hbDed); rec.Code != http.StatusOK {
-		t.Fatalf("expected per-worker token accepted for wk-ded, got %d: %s", rec.Code, rec.Body.String())
-	}
-
-	// 4. wk-legacy still works with globalTok, and cannot use wk-ded's token!
-	hbLegacy := `{"id":"wk-legacy","appliedVersion":0}`
-	if rec := doWorker(http.MethodPost, "/api/v1/worker/heartbeat", globalTok, hbLegacy); rec.Code != http.StatusOK {
-		t.Fatalf("expected global token still accepted for wk-legacy, got %d: %s", rec.Code, rec.Body.String())
-	}
-	if rec := doWorker(http.MethodPost, "/api/v1/worker/heartbeat", dedTok, hbLegacy); rec.Code != http.StatusUnauthorized {
-		t.Fatalf("expected wk-ded token rejected for wk-legacy, got %d", rec.Code)
+	// Old live session must be closed after token rotation (drain any queued config_push frame first).
+	kicked := false
+	for !kicked {
+		env, err := protocol.ReadWSMessage(liveCtx, liveConn)
+		if err != nil {
+			kicked = true
+			break
+		}
+		if env.Type != protocol.WSMsgConfigPush {
+			t.Fatalf("unexpected non-config_push frame before kick: %+v", env)
+		}
 	}
 
-	// 5. gh-proxy rejects invalid tokens and respects X-MiHub-Worker-ID when provided.
-	if rec := doWorker(http.MethodGet, "/api/v1/worker/gh-proxy/?url=https://example.com/bad", dedTok, ""); rec.Code != http.StatusForbidden {
+	// 4. wk-ded rejects globalTok (with X-MiHub-Worker-ID header AND even if header omitted to prevent impersonation!).
+	if rec, err := connectWS(workerHTTP.URL, globalTok, "wk-ded", protocol.WorkerRegisterRequest{ID: "wk-ded"}); err == nil || (rec != nil && rec.Code != http.StatusUnauthorized) {
+		t.Fatalf("expected 401 when dialing wk-ded with global token, got rec=%v err=%v", rec, err)
+	}
+	if _, err := connectWS(workerHTTP.URL, globalTok, "", protocol.WorkerRegisterRequest{ID: "wk-ded"}); err == nil {
+		t.Fatalf("expected global token without X-MiHub-Worker-ID rejected when registering as wk-ded")
+	}
+	if _, err := connectWS(workerHTTP.URL, dedTok, "wk-ded", protocol.WorkerRegisterRequest{ID: "wk-ded"}); err != nil {
+		t.Fatalf("expected per-worker token accepted for wk-ded over WS: %v", err)
+	}
+
+	// 5. wk-legacy still works with globalTok, and cannot use wk-ded's token!
+	if _, err := connectWS(workerHTTP.URL, globalTok, "wk-legacy", protocol.WorkerRegisterRequest{ID: "wk-legacy"}); err != nil {
+		t.Fatalf("expected global token still accepted for wk-legacy: %v", err)
+	}
+	if _, err := connectWS(workerHTTP.URL, dedTok, "wk-legacy", protocol.WorkerRegisterRequest{ID: "wk-legacy"}); err == nil {
+		t.Fatalf("expected wk-ded token rejected for wk-legacy")
+	}
+
+	// 6. gh-proxy rejects invalid tokens and respects X-MiHub-Worker-ID when provided.
+	if rec := doWorkerHTTP(http.MethodGet, "/api/v1/worker/gh-proxy/?url=https://example.com/bad", dedTok); rec.Code != http.StatusForbidden {
 		t.Fatalf("expected dedTok authenticated on gh-proxy (reach allowlist 403), got %d", rec.Code)
 	}
-	if rec := doWorker(http.MethodGet, "/api/v1/worker/gh-proxy/?url=https://example.com/bad", globalTok, "", "X-MiHub-Worker-ID", "wk-ded"); rec.Code != http.StatusUnauthorized {
+	if rec := doWorkerHTTP(http.MethodGet, "/api/v1/worker/gh-proxy/?url=https://example.com/bad", globalTok, "X-MiHub-Worker-ID", "wk-ded"); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("expected globalTok rejected for wk-ded on gh-proxy, got %d", rec.Code)
 	}
 
-	// 6. Workers list and state export redact per-worker Token while reporting hasToken.
+	// 7. Workers list and state export redact per-worker Token while reporting hasToken.
 	listRec := doPanel(http.MethodGet, "/api/v1/workers", nil)
 	if listRec.Code != http.StatusOK {
 		t.Fatalf("GET /api/v1/workers: %d", listRec.Code)
@@ -111,7 +180,8 @@ func TestPerWorkerTokenAuthAndFallback(t *testing.T) {
 		t.Fatalf("expected per-worker token redacted from /api/v1/state/export (code=%d)", expRec.Code)
 	}
 
-	// 7. Persistence across MasterServer restart.
+	// 8. Persistence across MasterServer restart.
+	workerHTTP.Close()
 	_ = srv.Close()
 	srv2, err := NewMasterServer(globalTok, "", dataDir)
 	if err != nil {
@@ -121,15 +191,14 @@ func TestPerWorkerTokenAuthAndFallback(t *testing.T) {
 
 	workerMux2 := http.NewServeMux()
 	srv2.RegisterWorkerRoutes(workerMux2)
-	reqReload := httptest.NewRequest(http.MethodPost, "/api/v1/worker/heartbeat", strings.NewReader(hbDed))
-	reqReload.Header.Set("Authorization", "Bearer "+dedTok)
-	recReload := httptest.NewRecorder()
-	workerMux2.ServeHTTP(recReload, reqReload)
-	if recReload.Code != http.StatusOK {
-		t.Fatalf("expected per-worker token persisted across restart, got %d", recReload.Code)
+	workerHTTP2 := httptest.NewServer(workerMux2)
+	defer workerHTTP2.Close()
+
+	if _, err := connectWS(workerHTTP2.URL, dedTok, "wk-ded", protocol.WorkerRegisterRequest{ID: "wk-ded"}); err != nil {
+		t.Fatalf("expected per-worker token persisted across restart over WS: %v", err)
 	}
 
-	// 8. DELETE /api/v1/workers/wk-ded/token restores fallback to globalTok.
+	// 9. DELETE /api/v1/workers/wk-ded/token restores fallback to globalTok.
 	panelMux2 := http.NewServeMux()
 	srv2.registerPanelHandlers(panelMux2, nil)
 	delReq := httptest.NewRequest(http.MethodDelete, "/api/v1/workers/wk-ded/token", nil)
@@ -138,11 +207,7 @@ func TestPerWorkerTokenAuthAndFallback(t *testing.T) {
 	if delRec.Code != http.StatusOK {
 		t.Fatalf("DELETE token expected 200, got %d", delRec.Code)
 	}
-	reqFallback := httptest.NewRequest(http.MethodPost, "/api/v1/worker/heartbeat", strings.NewReader(hbDed))
-	reqFallback.Header.Set("Authorization", "Bearer "+globalTok)
-	recFallback := httptest.NewRecorder()
-	workerMux2.ServeHTTP(recFallback, reqFallback)
-	if recFallback.Code != http.StatusOK {
-		t.Fatalf("expected global token fallback after DELETE token, got %d", recFallback.Code)
+	if _, err := connectWS(workerHTTP2.URL, globalTok, "wk-ded", protocol.WorkerRegisterRequest{ID: "wk-ded"}); err != nil {
+		t.Fatalf("expected global token fallback over WS after DELETE token: %v", err)
 	}
 }

@@ -31,6 +31,24 @@ type WorkerInfo struct {
 	NetDiag           *NetDiagReport `json:"netDiag,omitempty"`
 	Token             string         `json:"token,omitempty"`
 	HasToken          bool           `json:"hasToken,omitempty"`
+	ConnectionMode    string         `json:"connectionMode,omitempty"` // "" | "pull" | "dial"
+	DialEndpoint      string         `json:"dialEndpoint,omitempty"`
+	DialProxy         string         `json:"dialProxy,omitempty"`
+	DialInsecureTLS   bool           `json:"dialInsecureTls,omitempty"`
+	WSConnected       bool           `json:"wsConnected,omitempty"`
+	DialLastError     string         `json:"dialLastError,omitempty"`
+}
+
+// UpsertDialWorkerRequest creates or updates a Master-dialed Worker host.
+type UpsertDialWorkerRequest struct {
+	ID              string `json:"id,omitempty"`
+	Name            string `json:"name"`
+	Region          string `json:"region,omitempty"`
+	PublicHost      string `json:"publicHost"`
+	DialEndpoint    string `json:"dialEndpoint"`
+	Token           string `json:"token,omitempty"`
+	DialProxy       string `json:"dialProxy,omitempty"`
+	DialInsecureTLS bool   `json:"dialInsecureTls,omitempty"`
 }
 
 // CertInfo describes a TLS certificate managed locally on a Worker node.
@@ -763,6 +781,7 @@ type WorkerRegisterRequest struct {
 	OS               string `json:"os"`
 	Arch             string `json:"arch"`
 	Version          string `json:"version"`
+	AppliedVersion   int64  `json:"appliedVersion,omitempty"`
 	XrayInstalled    bool   `json:"xrayInstalled"`
 	XrayVersion      string `json:"xrayVersion,omitempty"`
 	SingboxInstalled bool   `json:"singboxInstalled"`

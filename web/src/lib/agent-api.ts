@@ -47,6 +47,18 @@ export function fetchAgentWorkers<T = unknown>(signal?: AbortSignal): Promise<T>
   return getWithOptionalSignal<T>(API_ENDPOINTS.AGENT_WORKERS, signal);
 }
 
+export function createAgentDialWorker<T = unknown>(payload: unknown): Promise<T> {
+  return postJSON<T>(API_ENDPOINTS.AGENT_WORKERS, payload);
+}
+
+export function updateAgentWorker<T = unknown>(id: string, payload: unknown): Promise<T> {
+  return putJSON<T>(AGENT_PATHS.worker(id), payload);
+}
+
+export function reconnectAgentWorker<T = unknown>(id: string): Promise<T> {
+  return postJSON<T>(AGENT_PATHS.workerReconnect(id));
+}
+
 export function deleteAgentWorker<T = unknown>(id: string): Promise<T> {
   return request<T>(AGENT_PATHS.worker(id), { method: 'DELETE' });
 }

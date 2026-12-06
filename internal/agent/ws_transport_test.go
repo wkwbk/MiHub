@@ -1,0 +1,623 @@
+package agent
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/subtle"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/json"
+	"encoding/pem"
+	"io"
+	"math/big"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
+)
+
+func TestLegacyHTTPWorkerEndpointsRemoved(t *testing.T) {
+	srv, err := NewMasterServer("tok", "", t.TempDir())
+	if err != nil {
+		t.Fatalf("NewMasterServer: %v", err)
+	}
+	defer srv.Close()
+
+	workerMux := http.NewServeMux()
+	srv.RegisterWorkerRoutes(workerMux)
+
+	for _, p := range []string{"/api/v1/worker/register", "/api/v1/worker/heartbeat", "/api/v1/worker/logs"} {
+		req := httptest.NewRequest(http.MethodPost, p, strings.NewReader(`{"id":"wk-1"}`))
+		req.Header.Set("Authorization", "Bearer tok")
+		rec := httptest.NewRecorder()
+		workerMux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("expected removed endpoint %s to return 404, got %d", p, rec.Code)
+		}
+	}
+}
+
+func TestPullWorkerWSRealtimePushLifecycle(t *testing.T) {
+	srv, err := NewMasterServer("pull-secret", "", t.TempDir())
+	if err != nil {
+		t.Fatalf("NewMasterServer: %v", err)
+	}
+	defer srv.Close()
+
+	workerMux := http.NewServeMux()
+	srv.RegisterWorkerRoutes(workerMux)
+	workerHTTP := httptest.NewServer(workerMux)
+	defer workerHTTP.Close()
+
+	panelMux := http.NewServeMux()
+	srv.registerPanelHandlers(panelMux, nil)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	// 1. Unauthorized token must fail WS upgrade with 401.
+	if badConn, resp, badErr := dialTestWorkerWS(ctx, workerHTTP.URL, "wrong-tok", "wk-pull"); badErr == nil {
+		badConn.CloseNow()
+		t.Fatal("expected bad token WS dial to fail")
+	} else if resp == nil || resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 on bad WS token, got %v err=%v", resp, badErr)
+	}
+
+	// 2. Connect & register wk-pull.
+	conn, _, err := dialTestWorkerWS(ctx, workerHTTP.URL, "pull-secret", "wk-pull")
+	if err != nil {
+		t.Fatalf("dial worker WS: %v", err)
+	}
+	defer conn.CloseNow()
+
+	if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgRegister, protocol.WorkerRegisterRequest{
+		ID:             "wk-pull",
+		Name:           "Pull-Node",
+		PublicHost:     "198.51.100.10",
+		OS:             "linux",
+		Arch:           "amd64",
+		Version:        "1.0.0",
+		AppliedVersion: 0,
+		XrayInstalled:  true,
+	}); err != nil {
+		t.Fatalf("write register: %v", err)
+	}
+
+	env, err := protocol.ReadWSMessage(ctx, conn)
+	if err != nil || env.Type != protocol.WSMsgRegisterAck {
+		t.Fatalf("expected register_ack, got %+v err=%v", env, err)
+	}
+	var regAck protocol.WorkerRegisterAck
+	_ = json.Unmarshal(env.Payload, &regAck)
+	if !regAck.OK || regAck.WorkerID != "wk-pull" || regAck.ConfigVersion != 1 {
+		t.Fatalf("unexpected register_ack: %+v", regAck)
+	}
+
+	// Expect immediate initial config_push (v1) on connect since AppliedVersion=0 < 1.
+	env, err = protocol.ReadWSMessage(ctx, conn)
+	if err != nil || env.Type != protocol.WSMsgConfigPush {
+		t.Fatalf("expected initial config_push, got %+v err=%v", env, err)
+	}
+	var initPush protocol.WorkerConfigPush
+	_ = json.Unmarshal(env.Payload, &initPush)
+	if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgConfigAck, protocol.WorkerConfigAck{
+		ID:             "wk-pull",
+		ConfigVersion:  initPush.ConfigVersion,
+		AppliedVersion: initPush.ConfigVersion,
+		OK:             true,
+	}); err != nil {
+		t.Fatalf("write init config_ack: %v", err)
+	}
+
+	// 3. Create inbound then enabled user via panel API -> Master pushes config_push immediately (<1s) without polling.
+	ibBody, _ := json.Marshal(protocol.UpsertInboundRequest{
+		WorkerID: "wk-pull",
+		Remark:   "Pull-VLESS",
+		Protocol: "vless",
+		Port:     14443,
+	})
+	ibRec := httptest.NewRecorder()
+	panelMux.ServeHTTP(ibRec, httptest.NewRequest(http.MethodPost, "/api/v1/inbounds", bytes.NewReader(ibBody)))
+	if ibRec.Code != http.StatusCreated {
+		t.Fatalf("create inbound failed: %d %s", ibRec.Code, ibRec.Body.String())
+	}
+	ibPushEnv, err := protocol.ReadWSMessage(ctx, conn)
+	if err != nil || ibPushEnv.Type != protocol.WSMsgConfigPush {
+		t.Fatalf("expected config_push on inbound create, got %+v err=%v", ibPushEnv, err)
+	}
+	var pushInbound protocol.WorkerConfigPush
+	_ = json.Unmarshal(ibPushEnv.Payload, &pushInbound)
+	if pushInbound.ConfigVersion < 2 || pushInbound.XrayConfig == "" {
+		t.Fatalf("unexpected inbound pushed config: v%d %s", pushInbound.ConfigVersion, pushInbound.XrayConfig)
+	}
+	if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgConfigAck, protocol.WorkerConfigAck{
+		ID:             "wk-pull",
+		ConfigVersion:  pushInbound.ConfigVersion,
+		AppliedVersion: pushInbound.ConfigVersion,
+		OK:             true,
+	}); err != nil {
+		t.Fatalf("write config_ack after inbound create: %v", err)
+	}
+
+	usrBody := `{"email":"pull-alice@example.com","enable":true,"inboundScope":"all"}`
+	usrRec := httptest.NewRecorder()
+	panelMux.ServeHTTP(usrRec, httptest.NewRequest(http.MethodPost, "/api/v1/users", strings.NewReader(usrBody)))
+	if usrRec.Code != http.StatusCreated {
+		t.Fatalf("create user failed: %d %s", usrRec.Code, usrRec.Body.String())
+	}
+
+	pushEnv, err := protocol.ReadWSMessage(ctx, conn)
+	if err != nil || pushEnv.Type != protocol.WSMsgConfigPush {
+		t.Fatalf("expected instant config_push after user create, got %+v err=%v", pushEnv, err)
+	}
+	var push2 protocol.WorkerConfigPush
+	_ = json.Unmarshal(pushEnv.Payload, &push2)
+	if push2.ConfigVersion < 3 || !strings.Contains(push2.XrayConfig, `"port": 14443`) {
+		t.Fatalf("unexpected pushed config: v%d %s", push2.ConfigVersion, push2.XrayConfig)
+	}
+	if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgConfigAck, protocol.WorkerConfigAck{
+		ID:             "wk-pull",
+		ConfigVersion:  push2.ConfigVersion,
+		AppliedVersion: push2.ConfigVersion,
+		OK:             true,
+	}); err != nil {
+		t.Fatalf("write config_ack v2: %v", err)
+	}
+
+	// 4. Queue remote command -> Master pushes WSMsgCommand immediately, Worker replies WSMsgCommandResult.
+	cmdRec := httptest.NewRecorder()
+	panelMux.ServeHTTP(cmdRec, httptest.NewRequest(http.MethodPost, "/api/v1/workers/wk-pull/command", strings.NewReader(`{"action":"restart_xray"}`)))
+	if cmdRec.Code != http.StatusOK {
+		t.Fatalf("queue command failed: %d %s", cmdRec.Code, cmdRec.Body.String())
+	}
+	cmdEnv, err := protocol.ReadWSMessage(ctx, conn)
+	if err != nil || cmdEnv.Type != protocol.WSMsgCommand {
+		t.Fatalf("expected instant WSMsgCommand, got %+v err=%v", cmdEnv, err)
+	}
+	var cmd protocol.WorkerCommand
+	_ = json.Unmarshal(cmdEnv.Payload, &cmd)
+	if cmd.Action != "restart_xray" {
+		t.Fatalf("unexpected command: %+v", cmd)
+	}
+	if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgCommandResult, protocol.CommandResult{
+		ID:         cmd.ID,
+		Action:     cmd.Action,
+		OK:         true,
+		Message:    "xray restarted immediately",
+		FinishedAt: time.Now().UTC(),
+	}); err != nil {
+		t.Fatalf("write command_result: %v", err)
+	}
+
+	// Verify /api/v1/workers shows online, wsConnected, appliedVersion, and command result.
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		listRec := httptest.NewRecorder()
+		panelMux.ServeHTTP(listRec, httptest.NewRequest(http.MethodGet, "/api/v1/workers", nil))
+		var listPayload struct {
+			Workers []protocol.WorkerInfo `json:"workers"`
+		}
+		_ = json.Unmarshal(listRec.Body.Bytes(), &listPayload)
+		if len(listPayload.Workers) == 1 &&
+			listPayload.Workers[0].Online &&
+			listPayload.Workers[0].WSConnected &&
+			listPayload.Workers[0].AppliedVersion == push2.ConfigVersion &&
+			listPayload.Workers[0].LastCommandResult != nil &&
+			listPayload.Workers[0].LastCommandResult.Message == "xray restarted immediately" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("worker state did not converge in time: %+v", listPayload.Workers)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	// 5. Disconnecting WS immediately marks worker offline (via workerEverWS, not waiting 30s!).
+	_ = conn.CloseNow()
+	deadline = time.Now().Add(2 * time.Second)
+	for {
+		listRec := httptest.NewRecorder()
+		panelMux.ServeHTTP(listRec, httptest.NewRequest(http.MethodGet, "/api/v1/workers", nil))
+		var listPayload struct {
+			Workers []protocol.WorkerInfo `json:"workers"`
+		}
+		_ = json.Unmarshal(listRec.Body.Bytes(), &listPayload)
+		if len(listPayload.Workers) == 1 && !listPayload.Workers[0].Online && !listPayload.Workers[0].WSConnected {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("expected immediate offline status after WS disconnect, got %+v", listPayload.Workers)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+type mockDialWorkerPeer struct {
+	server       *httptest.Server
+	wsPath       string
+	token        string
+	receivedPush chan protocol.WorkerConfigPush
+	receivedCmd  chan protocol.WorkerCommand
+	connectCount atomic.Int32
+	activeMu     sync.Mutex
+	activeConn   *websocket.Conn
+}
+
+func newMockDialWorkerPeer(t *testing.T, wsPath, token string, useTLS bool) *mockDialWorkerPeer {
+	t.Helper()
+	peer := &mockDialWorkerPeer{
+		wsPath:       wsPath,
+		token:        token,
+		receivedPush: make(chan protocol.WorkerConfigPush, 8),
+		receivedCmd:  make(chan protocol.WorkerCommand, 8),
+	}
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != peer.wsPath || !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+			http.NotFound(w, r)
+			return
+		}
+		if peer.token != "" {
+			got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+			if len(got) != len(peer.token) || subtle.ConstantTimeCompare([]byte(got), []byte(peer.token)) != 1 {
+				http.NotFound(w, r)
+				return
+			}
+		}
+		conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
+		if err != nil {
+			return
+		}
+		defer conn.CloseNow()
+		conn.SetReadLimit(protocol.WSReadLimit)
+
+		peer.activeMu.Lock()
+		peer.activeConn = conn
+		peer.activeMu.Unlock()
+		peer.connectCount.Add(1)
+
+		ctx := context.Background()
+		if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgRegister, protocol.WorkerRegisterRequest{
+			ID:            "remote-raw-id",
+			Name:          "RemoteIgnoredName",
+			PublicHost:    "198.51.100.77",
+			OS:            "linux",
+			Arch:          "amd64",
+			Version:       "1.2.3",
+			XrayInstalled: true,
+		}); err != nil {
+			return
+		}
+		for {
+			env, err := protocol.ReadWSMessage(ctx, conn)
+			if err != nil {
+				return
+			}
+			switch env.Type {
+			case protocol.WSMsgConfigPush:
+				var push protocol.WorkerConfigPush
+				if json.Unmarshal(env.Payload, &push) == nil {
+					peer.receivedPush <- push
+					_ = protocol.WriteWSMessage(ctx, conn, protocol.WSMsgConfigAck, protocol.WorkerConfigAck{
+						ConfigVersion:  push.ConfigVersion,
+						AppliedVersion: push.ConfigVersion,
+						OK:             true,
+					})
+				}
+			case protocol.WSMsgCommand:
+				var cmd protocol.WorkerCommand
+				if json.Unmarshal(env.Payload, &cmd) == nil {
+					peer.receivedCmd <- cmd
+					_ = protocol.WriteWSMessage(ctx, conn, protocol.WSMsgCommandResult, protocol.CommandResult{
+						ID:         cmd.ID,
+						Action:     cmd.Action,
+						OK:         true,
+						Message:    "dial cmd ok",
+						FinishedAt: time.Now().UTC(),
+					})
+				}
+			case protocol.WSMsgRequestLogs:
+				_ = protocol.WriteWSMessage(ctx, conn, protocol.WSMsgLogs, protocol.WorkerLogsUploadRequest{
+					Lines: []string{"dial log line 1", "dial log line 2"},
+				})
+			}
+		}
+	})
+	if useTLS {
+		srv := httptest.NewUnstartedServer(handler)
+		key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		tmpl := &x509.Certificate{
+			SerialNumber: big.NewInt(1),
+			Subject:      pkix.Name{CommonName: "127.0.0.1"},
+			IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
+			NotBefore:    time.Now().Add(-time.Hour),
+			NotAfter:     time.Now().Add(24 * time.Hour),
+			KeyUsage:     x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
+			ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		}
+		der, _ := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+		keyDER, _ := x509.MarshalECPrivateKey(key)
+		certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+		keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
+		cert, err := tls.X509KeyPair(certPEM, keyPEM)
+		if err != nil {
+			t.Fatalf("X509KeyPair: %v", err)
+		}
+		srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}}
+		srv.StartTLS()
+		peer.server = srv
+	} else {
+		peer.server = httptest.NewServer(handler)
+	}
+	t.Cleanup(func() {
+		peer.activeMu.Lock()
+		c := peer.activeConn
+		peer.activeMu.Unlock()
+		if c != nil {
+			_ = c.CloseNow()
+		}
+		peer.server.Close()
+	})
+	return peer
+}
+
+func startTestConnectProxy(t *testing.T) (string, *atomic.Int32) {
+	t.Helper()
+	var hits atomic.Int32
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("proxy listen: %v", err)
+	}
+	srv := &http.Server{
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodConnect {
+				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			hits.Add(1)
+			dst, err := net.DialTimeout("tcp", r.Host, 5*time.Second)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadGateway)
+				return
+			}
+			hj, ok := w.(http.Hijacker)
+			if !ok {
+				dst.Close()
+				http.Error(w, "hijack unsupported", http.StatusInternalServerError)
+				return
+			}
+			clientConn, brw, err := hj.Hijack()
+			if err != nil {
+				dst.Close()
+				return
+			}
+			_, _ = clientConn.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n"))
+			if brw.Reader.Buffered() > 0 {
+				buf := make([]byte, brw.Reader.Buffered())
+				n, _ := brw.Read(buf)
+				if n > 0 {
+					_, _ = dst.Write(buf[:n])
+				}
+			}
+			go func() {
+				defer dst.Close()
+				defer clientConn.Close()
+				_, _ = io.Copy(dst, clientConn)
+			}()
+			go func() {
+				defer dst.Close()
+				defer clientConn.Close()
+				_, _ = io.Copy(clientConn, dst)
+			}()
+		}),
+	}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	return "http://" + ln.Addr().String(), &hits
+}
+
+func TestDialWorkerWSEndToEndProxyTLSAndRestart(t *testing.T) {
+	dataDir := t.TempDir()
+	srv, err := NewMasterServer("global-tok", "", dataDir)
+	if err != nil {
+		t.Fatalf("NewMasterServer: %v", err)
+	}
+
+	panelMux := http.NewServeMux()
+	srv.registerPanelHandlers(panelMux, nil)
+
+	peer1 := newMockDialWorkerPeer(t, "/ws/secret-edge-1", "edge-secret-tok", true)
+	proxyURL, proxyHits := startTestConnectProxy(t)
+
+	// Verify anti-probing 404 on wrong path / wrong token on peer1.
+	httpClient := peer1.server.Client()
+	resp404, err := httpClient.Get(peer1.server.URL + "/ws/wrong")
+	if err != nil {
+		t.Fatalf("probe GET failed: %v", err)
+	}
+	resp404.Body.Close()
+	if resp404.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected 404 anti-probing response, got %d", resp404.StatusCode)
+	}
+
+	// 1. Create Dial worker via POST /api/v1/workers (over TLS + self-signed skip-verify + HTTP CONNECT proxy).
+	wsEndpoint1 := strings.Replace(peer1.server.URL, "https://", "wss://", 1) + peer1.wsPath
+	createBody, _ := json.Marshal(protocol.UpsertDialWorkerRequest{
+		ID:              "dial-us-1",
+		Name:            "US-Dial-Edge",
+		Region:          "US",
+		PublicHost:      "us.example.com",
+		DialEndpoint:    wsEndpoint1,
+		Token:           "edge-secret-tok",
+		DialProxy:       proxyURL,
+		DialInsecureTLS: true,
+	})
+	createRec := httptest.NewRecorder()
+	panelMux.ServeHTTP(createRec, httptest.NewRequest(http.MethodPost, "/api/v1/workers", bytes.NewReader(createBody)))
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("POST /api/v1/workers failed: %d %s", createRec.Code, createRec.Body.String())
+	}
+
+	// Master dials immediately and pushes initial v1 config.
+	select {
+	case p := <-peer1.receivedPush:
+		if p.ConfigVersion != 1 {
+			t.Fatalf("expected initial config push v1, got v%d", p.ConfigVersion)
+		}
+	case <-time.After(4 * time.Second):
+		t.Fatalf("timed out waiting for Master Dial connection & initial config push")
+	}
+	if proxyHits.Load() < 1 {
+		t.Fatalf("expected Master Dial to traverse HTTP CONNECT proxy")
+	}
+
+	// Verify GET /api/v1/workers shows dial mode, online, wsConnected, and Master-configured Name (not remote-raw-id).
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		listRec := httptest.NewRecorder()
+		panelMux.ServeHTTP(listRec, httptest.NewRequest(http.MethodGet, "/api/v1/workers", nil))
+		var listPayload struct {
+			Workers []protocol.WorkerInfo `json:"workers"`
+		}
+		_ = json.Unmarshal(listRec.Body.Bytes(), &listPayload)
+		if len(listPayload.Workers) == 1 &&
+			listPayload.Workers[0].ID == "dial-us-1" &&
+			listPayload.Workers[0].Name == "US-Dial-Edge" &&
+			listPayload.Workers[0].ConnectionMode == "dial" &&
+			listPayload.Workers[0].Online &&
+			listPayload.Workers[0].WSConnected &&
+			listPayload.Workers[0].AppliedVersion == 1 {
+			if strings.Contains(listRec.Body.String(), "edge-secret-tok") {
+				t.Fatalf("token must be redacted from /api/v1/workers")
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("dial worker did not settle: %+v", listPayload.Workers)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	// 2. Real-time inbound push + command + on-demand logs over Dial WS.
+	ibBody, _ := json.Marshal(protocol.UpsertInboundRequest{
+		WorkerID: "dial-us-1",
+		Remark:   "US-Dial-VLESS",
+		Protocol: "vless",
+		Port:     20443,
+	})
+	ibRec := httptest.NewRecorder()
+	panelMux.ServeHTTP(ibRec, httptest.NewRequest(http.MethodPost, "/api/v1/inbounds", bytes.NewReader(ibBody)))
+	if ibRec.Code != http.StatusCreated {
+		t.Fatalf("create inbound failed: %d %s", ibRec.Code, ibRec.Body.String())
+	}
+	select {
+	case p := <-peer1.receivedPush:
+		if p.ConfigVersion < 2 || p.XrayConfig == "" {
+			t.Fatalf("unexpected inbound dial config push: %+v", p)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatalf("timed out waiting for inbound config_push over Dial WS")
+	}
+
+	usrBody := `{"email":"dial-alice@example.com","enable":true,"inboundScope":"all"}`
+	usrRec := httptest.NewRecorder()
+	panelMux.ServeHTTP(usrRec, httptest.NewRequest(http.MethodPost, "/api/v1/users", strings.NewReader(usrBody)))
+	if usrRec.Code != http.StatusCreated {
+		t.Fatalf("create user failed: %d %s", usrRec.Code, usrRec.Body.String())
+	}
+	select {
+	case p := <-peer1.receivedPush:
+		if p.ConfigVersion < 3 || !strings.Contains(p.XrayConfig, `"port": 20443`) {
+			t.Fatalf("unexpected dial config push: %+v", p)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatalf("timed out waiting for user config_push over Dial WS")
+	}
+
+	cmdRec := httptest.NewRecorder()
+	panelMux.ServeHTTP(cmdRec, httptest.NewRequest(http.MethodPost, "/api/v1/workers/dial-us-1/command", strings.NewReader(`{"action":"restart_xray"}`)))
+	if cmdRec.Code != http.StatusOK {
+		t.Fatalf("command failed: %d", cmdRec.Code)
+	}
+	select {
+	case c := <-peer1.receivedCmd:
+		if c.Action != "restart_xray" {
+			t.Fatalf("unexpected dial command: %+v", c)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatalf("timed out waiting for command over Dial WS")
+	}
+
+	logsRec := httptest.NewRecorder()
+	panelMux.ServeHTTP(logsRec, httptest.NewRequest(http.MethodGet, "/api/v1/workers/dial-us-1/logs?refresh=1", nil))
+	if logsRec.Code != http.StatusOK || !strings.Contains(logsRec.Body.String(), "dial log line 1") {
+		t.Fatalf("expected on-demand dial logs, got %d %s", logsRec.Code, logsRec.Body.String())
+	}
+
+	// 3. Reconnect trigger & PUT endpoint switch to peer2.
+	recRec := httptest.NewRecorder()
+	panelMux.ServeHTTP(recRec, httptest.NewRequest(http.MethodPost, "/api/v1/workers/dial-us-1/reconnect", nil))
+	if recRec.Code != http.StatusOK {
+		t.Fatalf("reconnect failed: %d %s", recRec.Code, recRec.Body.String())
+	}
+	deadline = time.Now().Add(3 * time.Second)
+	for peer1.connectCount.Load() < 2 {
+		if time.Now().After(deadline) {
+			t.Fatalf("expected reconnect to bump peer1 connectCount to >=2, got %d", peer1.connectCount.Load())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	peer2 := newMockDialWorkerPeer(t, "/ws/edge-2", "tok-2", false)
+	wsEndpoint2 := strings.Replace(peer2.server.URL, "http://", "ws://", 1) + peer2.wsPath
+	updBody, _ := json.Marshal(map[string]any{
+		"dialEndpoint": wsEndpoint2,
+		"dialProxy":    "",
+		"token":        "tok-2",
+	})
+	updRec := httptest.NewRecorder()
+	panelMux.ServeHTTP(updRec, httptest.NewRequest(http.MethodPut, "/api/v1/workers/dial-us-1", bytes.NewReader(updBody)))
+	if updRec.Code != http.StatusOK {
+		t.Fatalf("PUT /api/v1/workers/dial-us-1 failed: %d %s", updRec.Code, updRec.Body.String())
+	}
+	deadline = time.Now().Add(3 * time.Second)
+	for peer2.connectCount.Load() < 1 {
+		if time.Now().After(deadline) {
+			t.Fatalf("expected PUT update to dial peer2")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	// 4. Close Master and restart on same dataDir -> StartWatchers auto-dials peer2!
+	_ = srv.Close()
+	srv2, err := NewMasterServer("global-tok", "", dataDir)
+	if err != nil {
+		t.Fatalf("NewMasterServer 2: %v", err)
+	}
+	defer srv2.Close()
+	watchCtx, watchCancel := context.WithCancel(context.Background())
+	defer watchCancel()
+	srv2.StartWatchers(watchCtx)
+
+	deadline = time.Now().Add(3 * time.Second)
+	for peer2.connectCount.Load() < 2 {
+		if time.Now().After(deadline) {
+			t.Fatalf("expected restarted Master StartWatchers to auto-dial persisted Dial worker, connectCount=%d", peer2.connectCount.Load())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	// Consume bufio unused import check cleanly if needed
+	_ = bufio.ErrBufferFull
+}

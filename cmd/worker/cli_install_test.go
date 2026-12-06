@@ -335,6 +335,38 @@ func TestWorkerInstallConfigRenderAndIDReuse(t *testing.T) {
 	}
 }
 
+func TestWorkerInstallListenModeWithoutMaster(t *testing.T) {
+	runner := &fakeWorkerRunner{available: map[string]bool{
+		"systemctl": true,
+		"xray":      true,
+	}}
+	cli, _, _ := newTestWorkerCLI(t, runner)
+
+	if err := cli.cmdInstall([]string{
+		"--mode", "listen",
+		"--listen", "127.0.0.1:18443",
+		"--ws-path", "/ws/secret-edge",
+		"--token", "edge-tok",
+		"--name", "US-Listen",
+		"--region", "US",
+		"--public-host", "us.example.com",
+		"--skip-xray",
+	}); err != nil {
+		t.Fatalf("cmdInstall listen mode failed: %v", err)
+	}
+
+	envPath := filepath.Join(cli.Paths.WorkerEtcDir, "worker.env")
+	if got := readWorkerEnvValue(envPath, "MIHUB_WORKER_MODE"); got != "listen" {
+		t.Fatalf("expected MIHUB_WORKER_MODE=listen, got %q", got)
+	}
+	if got := readWorkerEnvValue(envPath, "MIHUB_WORKER_LISTEN"); got != "127.0.0.1:18443" {
+		t.Fatalf("expected MIHUB_WORKER_LISTEN=127.0.0.1:18443, got %q", got)
+	}
+	if got := readWorkerEnvValue(envPath, "MIHUB_WORKER_WS_PATH"); got != "/ws/secret-edge" {
+		t.Fatalf("expected MIHUB_WORKER_WS_PATH=/ws/secret-edge, got %q", got)
+	}
+}
+
 func TestWorkerUninstallAndPurgeGuard(t *testing.T) {
 	for _, bad := range []string{"", "relative", "/", "/etc", "/var", "/usr", "/usr/local/bin"} {
 		if _, err := validateWorkerSafePurgePath(bad, "test"); err == nil {

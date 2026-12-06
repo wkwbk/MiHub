@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/app"
 	"github.com/wkwbk/MiHub/internal/auth"
 )
@@ -193,14 +195,28 @@ func TestWorkerTokenAutoPersistenceAndAgentConfig(t *testing.T) {
 		t.Fatalf("expected 64-char auto-generated workerToken, got %+v", cfgMap)
 	}
 
-	// Worker registration succeeds with persisted workerToken, fails with non-matching token.
-	regBody := `{"id":"wk-1","name":"JP-1","region":"JP","publicHost":"1.2.3.4","os":"linux","arch":"amd64","version":"1.0.0"}`
-	reqBad, _ := http.NewRequest(http.MethodPost, base1+"/api/v1/worker/register", strings.NewReader(regBody))
-	reqBad.Header.Set("Authorization", "Bearer dev-master-token")
-	respBad, _ := http.DefaultClient.Do(reqBad)
-	respBad.Body.Close()
-	if respBad.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("expected invalid token rejected on worker endpoint (401), got %d", respBad.StatusCode)
+	// Worker WS registration succeeds with persisted workerToken, fails with non-matching token.
+	wsURL1, err := protocol.HTTPToWSURL(base1, "/api/v1/worker/ws", true)
+	if err != nil {
+		t.Fatalf("HTTPToWSURL: %v", err)
+	}
+	wsHC1, err := protocol.BuildWSHTTPClient("", true)
+	if err != nil {
+		t.Fatalf("BuildWSHTTPClient: %v", err)
+	}
+	wsCtx1, wsCancel1 := context.WithTimeout(context.Background(), 5*time.Second)
+	defer wsCancel1()
+
+	badConn, respBad, badErr := websocket.Dial(wsCtx1, wsURL1, &websocket.DialOptions{
+		HTTPClient: wsHC1,
+		HTTPHeader: http.Header{"Authorization": {"Bearer dev-master-token"}},
+	})
+	if badErr == nil {
+		badConn.CloseNow()
+		t.Fatalf("expected invalid token rejected on worker WS endpoint")
+	}
+	if respBad == nil || respBad.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected invalid token rejected on worker endpoint (401), got %v (err=%v)", respBad, badErr)
 	}
 
 	// Legacy external /api/v1/workers panel route must not be mounted.
@@ -212,12 +228,23 @@ func TestWorkerTokenAutoPersistenceAndAgentConfig(t *testing.T) {
 		t.Fatalf("legacy external /api/v1/workers route should not return 200")
 	}
 
-	reqOK, _ := http.NewRequest(http.MethodPost, base1+"/api/v1/worker/register", strings.NewReader(regBody))
-	reqOK.Header.Set("Authorization", "Bearer "+workerTok1)
-	respOK, _ := http.DefaultClient.Do(reqOK)
-	respOK.Body.Close()
-	if respOK.StatusCode != http.StatusOK {
-		t.Fatalf("expected auto-persisted workerToken accepted (200), got %d", respOK.StatusCode)
+	okConn, _, err := websocket.Dial(wsCtx1, wsURL1, &websocket.DialOptions{
+		HTTPClient: wsHC1,
+		HTTPHeader: http.Header{"Authorization": {"Bearer " + workerTok1}},
+	})
+	if err != nil {
+		t.Fatalf("expected auto-persisted workerToken accepted for WS dial, got err=%v", err)
+	}
+	if err := protocol.WriteWSMessage(wsCtx1, okConn, protocol.WSMsgRegister, protocol.WorkerRegisterRequest{
+		ID: "wk-1", Name: "JP-1", Region: "JP", PublicHost: "1.2.3.4", OS: "linux", Arch: "amd64", Version: "1.0.0",
+	}); err != nil {
+		okConn.CloseNow()
+		t.Fatalf("WS register write failed: %v", err)
+	}
+	ackEnv, err := protocol.ReadWSMessage(wsCtx1, okConn)
+	okConn.CloseNow()
+	if err != nil || ackEnv.Type != protocol.WSMsgRegisterAck {
+		t.Fatalf("expected register_ack, got %+v err=%v", ackEnv, err)
 	}
 
 	ctxStop, cancelStop := context.WithTimeout(context.Background(), 5*time.Second)

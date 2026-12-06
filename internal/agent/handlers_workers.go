@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"slices"
 	"sort"
 	"strings"
@@ -58,7 +59,7 @@ func (s *MasterServer) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	onlineWorkers := 0
 	now := time.Now()
 	for _, wk := range s.state.Workers {
-		if now.Sub(wk.LastSeen) <= 30*time.Second {
+		if s.isWorkerOnlineLocked(wk.ID, wk, now) {
 			onlineWorkers++
 		}
 	}
@@ -100,41 +101,266 @@ func (s *MasterServer) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
+func sanitizeWorkerResponse(wk *protocol.WorkerInfo, configVer int64, inboundsCount int, online bool, wsConnected bool, onlineUsers map[string]int) protocol.WorkerInfo {
+	cp := *wk
+	cp.HasToken = strings.TrimSpace(wk.Token) != ""
+	cp.Token = ""
+	if strings.TrimSpace(cp.ConnectionMode) == "" {
+		cp.ConnectionMode = "pull"
+	}
+	cp.Online = online
+	cp.WSConnected = wsConnected
+	cp.ConfigVersion = configVer
+	cp.InboundsCount = inboundsCount
+	if cp.Online {
+		onlineCount := 0
+		for _, cnt := range onlineUsers {
+			if cnt > 0 {
+				onlineCount++
+			}
+		}
+		cp.OnlineUsersCount = onlineCount
+	}
+	return cp
+}
+
 func (s *MasterServer) handleWorkers(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
+	switch r.Method {
+	case http.MethodGet:
+		s.mu.RLock()
+		now := time.Now()
+		counts := make(map[string]int)
+		for _, ib := range s.state.Inbounds {
+			counts[ib.WorkerID]++
+		}
+		list := make([]protocol.WorkerInfo, 0, len(s.state.Workers))
+		for _, wk := range s.state.Workers {
+			online := s.isWorkerOnlineLocked(wk.ID, wk, now)
+			wsConn := s.sessions != nil && s.sessions[wk.ID] != nil
+			cp := sanitizeWorkerResponse(wk, s.state.Versions[wk.ID], counts[wk.ID], online, wsConn, s.workerOnlineUsers[wk.ID])
+			list = append(list, cp)
+		}
+		s.mu.RUnlock()
+
+		sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
+		writeJSON(w, http.StatusOK, map[string]any{"success": true, "workers": list})
+
+	case http.MethodPost:
+		s.handleWorkerCreateDial(w, r)
+
+	default:
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	}
+}
+
+func (s *MasterServer) handleWorkerCreateDial(w http.ResponseWriter, r *http.Request) {
+	var req protocol.UpsertDialWorkerRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	normalizedWS, err := protocol.HTTPToWSURL(req.DialEndpoint, "/ws", false)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid dialEndpoint: "+err.Error())
+		return
+	}
+	if _, err := protocol.ValidateProxyURL(req.DialProxy); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	u, _ := url.Parse(normalizedWS)
+	publicHost := strings.TrimSpace(req.PublicHost)
+	if publicHost == "" && u != nil {
+		publicHost = u.Hostname()
+	}
+	if publicHost == "" {
+		writeError(w, http.StatusBadRequest, "publicHost is required")
+		return
+	}
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		name = publicHost
+	}
+	region := strings.TrimSpace(req.Region)
+	if region == "" {
+		region = "AUTO"
+	}
+
+	workerID := strings.TrimSpace(req.ID)
+	if workerID == "" {
+		raw := make([]byte, 4)
+		if _, err := rand.Read(raw); err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to generate worker id")
+			return
+		}
+		workerID = "dial-" + hex.EncodeToString(raw)
+	}
+
+	s.mu.Lock()
+	if _, exists := s.state.Workers[workerID]; exists {
+		s.mu.Unlock()
+		writeError(w, http.StatusConflict, fmt.Sprintf("worker %q already exists", workerID))
+		return
+	}
+	wk := &protocol.WorkerInfo{
+		ID:              workerID,
+		Name:            name,
+		Region:          region,
+		PublicHost:      publicHost,
+		ConnectionMode:  "dial",
+		DialEndpoint:    normalizedWS,
+		DialProxy:       strings.TrimSpace(req.DialProxy),
+		DialInsecureTLS: req.DialInsecureTLS,
+		Token:           strings.TrimSpace(req.Token),
+	}
+	s.state.Workers[workerID] = wk
+	if s.state.Versions[workerID] == 0 {
+		s.state.Versions[workerID] = 1
+	}
+	ver := s.state.Versions[workerID]
+	s.activeSnapshot[workerID] = s.workerActiveSignatureLocked(workerID, time.Now().UnixMilli())
+	if !s.persistOrAbortLocked(w, r) {
+		return
+	}
+	cp := sanitizeWorkerResponse(wk, ver, 0, false, false, nil)
+	s.mu.Unlock()
+
+	s.syncDialWorker(workerID)
+	log.Printf("[master] created dial worker %s (%s -> %s)", workerID, name, normalizedWS)
+	writeJSON(w, http.StatusCreated, map[string]any{"success": true, "worker": cp})
+}
+
+func (s *MasterServer) handleWorkerUpdate(w http.ResponseWriter, r *http.Request, workerID string) {
+	var req struct {
+		Name            *string `json:"name"`
+		Region          *string `json:"region"`
+		PublicHost      *string `json:"publicHost"`
+		DialEndpoint    *string `json:"dialEndpoint"`
+		DialProxy       *string `json:"dialProxy"`
+		DialInsecureTLS *bool   `json:"dialInsecureTls"`
+		Token           *string `json:"token"`
+		ClearToken      bool    `json:"clearToken"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if req.DialProxy != nil {
+		if _, err := protocol.ValidateProxyURL(*req.DialProxy); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+	var normalizedWS string
+	if req.DialEndpoint != nil && strings.TrimSpace(*req.DialEndpoint) != "" {
+		u, err := protocol.HTTPToWSURL(*req.DialEndpoint, "/ws", false)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid dialEndpoint: "+err.Error())
+			return
+		}
+		normalizedWS = u
+	}
+
+	s.mu.Lock()
+	wk, exists := s.state.Workers[workerID]
+	if !exists {
+		s.mu.Unlock()
+		writeError(w, http.StatusNotFound, "worker not found")
+		return
+	}
+	connChanged := false
+	if req.Name != nil && strings.TrimSpace(*req.Name) != "" {
+		wk.Name = strings.TrimSpace(*req.Name)
+	}
+	if req.Region != nil {
+		wk.Region = strings.TrimSpace(*req.Region)
+	}
+	if req.PublicHost != nil && strings.TrimSpace(*req.PublicHost) != "" {
+		wk.PublicHost = strings.TrimSpace(*req.PublicHost)
+	}
+	if req.DialEndpoint != nil {
+		if normalizedWS == "" && strings.EqualFold(strings.TrimSpace(wk.ConnectionMode), "dial") {
+			s.mu.Unlock()
+			writeError(w, http.StatusBadRequest, "dialEndpoint cannot be empty for dial worker")
+			return
+		}
+		if normalizedWS != "" && wk.DialEndpoint != normalizedWS {
+			wk.DialEndpoint = normalizedWS
+			connChanged = true
+		}
+	}
+	if req.DialProxy != nil {
+		cleanProxy := strings.TrimSpace(*req.DialProxy)
+		if wk.DialProxy != cleanProxy {
+			wk.DialProxy = cleanProxy
+			connChanged = true
+		}
+	}
+	if req.DialInsecureTLS != nil && wk.DialInsecureTLS != *req.DialInsecureTLS {
+		wk.DialInsecureTLS = *req.DialInsecureTLS
+		connChanged = true
+	}
+	if req.ClearToken {
+		if wk.Token != "" {
+			wk.Token = ""
+			connChanged = true
+		}
+	} else if req.Token != nil && strings.TrimSpace(*req.Token) != "" {
+		newTok := strings.TrimSpace(*req.Token)
+		if wk.Token != newTok {
+			wk.Token = newTok
+			connChanged = true
+		}
+	}
+	if s.dirtyWorkers != nil {
+		s.dirtyWorkers[workerID] = true
+	}
+	if !s.persistOrAbortLocked(w, r) {
+		return
+	}
+	inboundsCount := 0
+	for _, ib := range s.state.Inbounds {
+		if ib.WorkerID == workerID {
+			inboundsCount++
+		}
+	}
+	now := time.Now()
+	online := s.isWorkerOnlineLocked(workerID, wk, now)
+	wsConn := s.sessions != nil && s.sessions[workerID] != nil
+	isDial := strings.EqualFold(strings.TrimSpace(wk.ConnectionMode), "dial")
+	cp := sanitizeWorkerResponse(wk, s.state.Versions[workerID], inboundsCount, online, wsConn, s.workerOnlineUsers[workerID])
+	var oldSess *workerSession
+	if connChanged && !isDial {
+		oldSess = s.closeWorkerSessionLocked(workerID)
+	}
+	s.mu.Unlock()
+
+	if oldSess != nil {
+		oldSess.closeNow()
+	}
+	if isDial && connChanged {
+		s.syncDialWorker(workerID)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "worker": cp})
+}
+
+func (s *MasterServer) handleWorkerReconnect(w http.ResponseWriter, r *http.Request, workerID string) {
+	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-
 	s.mu.RLock()
-	now := time.Now()
-	counts := make(map[string]int)
-	for _, ib := range s.state.Inbounds {
-		counts[ib.WorkerID]++
-	}
-	list := make([]protocol.WorkerInfo, 0, len(s.state.Workers))
-	for _, wk := range s.state.Workers {
-		cp := *wk
-		cp.HasToken = strings.TrimSpace(wk.Token) != ""
-		cp.Token = ""
-		cp.Online = now.Sub(wk.LastSeen) <= 30*time.Second
-		cp.ConfigVersion = s.state.Versions[wk.ID]
-		cp.InboundsCount = counts[wk.ID]
-		if cp.Online {
-			onlineCount := 0
-			for _, cnt := range s.workerOnlineUsers[wk.ID] {
-				if cnt > 0 {
-					onlineCount++
-				}
-			}
-			cp.OnlineUsersCount = onlineCount
-		}
-		list = append(list, cp)
-	}
+	wk, exists := s.state.Workers[workerID]
+	isDial := wk != nil && strings.EqualFold(strings.TrimSpace(wk.ConnectionMode), "dial")
 	s.mu.RUnlock()
-
-	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
-	writeJSON(w, http.StatusOK, map[string]any{"success": true, "workers": list})
+	if !exists {
+		writeError(w, http.StatusNotFound, "worker not found")
+		return
+	}
+	if !isDial {
+		writeError(w, http.StatusBadRequest, "only dial-mode workers support active reconnect")
+		return
+	}
+	s.triggerDialReconnect(workerID)
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "workerId": workerID})
 }
 
 func (s *MasterServer) handleWorkerDelete(w http.ResponseWriter, r *http.Request, workerID string) {
@@ -181,14 +407,26 @@ func (s *MasterServer) handleWorkerDelete(w http.ResponseWriter, r *http.Request
 	delete(s.workerOnlineUsers, workerID)
 	delete(s.workerOnlineUserIPs, workerID)
 	delete(s.workerWasOnline, workerID)
+	delete(s.workerEverWS, workerID)
 	delete(s.state.TrafficHistory, workerID)
 	delete(s.state.NetDiagHistory, workerID)
+	dialCancel := s.dialCancels[workerID]
+	delete(s.dialCancels, workerID)
+	delete(s.dialWake, workerID)
+	oldSess := s.closeWorkerSessionLocked(workerID)
 
 	workerName := wk.Name
 	if !s.persistOrAbortLocked(w, r) {
 		return
 	}
 	s.mu.Unlock()
+
+	if dialCancel != nil {
+		dialCancel()
+	}
+	if oldSess != nil {
+		oldSess.closeNow()
+	}
 
 	log.Printf("[master] deleted worker %s (%s) and %d inbound(s)", workerID, workerName, len(deletedInboundIDs))
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -204,11 +442,14 @@ func (s *MasterServer) handleWorkerSubroutes(w http.ResponseWriter, r *http.Requ
 	rel := strings.TrimPrefix(r.URL.Path, "/api/v1/workers/")
 	parts := strings.Split(strings.Trim(rel, "/"), "/")
 	if len(parts) == 1 && parts[0] != "" {
-		if r.Method == http.MethodDelete {
+		switch r.Method {
+		case http.MethodPut:
+			s.handleWorkerUpdate(w, r, parts[0])
+		case http.MethodDelete:
 			s.handleWorkerDelete(w, r, parts[0])
-			return
+		default:
+			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		}
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 	if len(parts) < 2 || parts[0] == "" {
@@ -237,6 +478,8 @@ func (s *MasterServer) handleWorkerSubroutes(w http.ResponseWriter, r *http.Requ
 		s.handleWorkerNetDiag(w, r, workerID)
 	case "token":
 		s.handleWorkerToken(w, r, workerID)
+	case "reconnect":
+		s.handleWorkerReconnect(w, r, workerID)
 	case "certs":
 		if itemID == "issue" {
 			s.handleWorkerCertIssue(w, r, workerID)
@@ -257,6 +500,7 @@ func (s *MasterServer) enqueueWorkerCommand(w http.ResponseWriter, workerID stri
 	}
 	s.pendingCommands[workerID] = append(s.pendingCommands[workerID], cmd)
 	queuedCount := len(s.pendingCommands[workerID])
+	s.signalWorkerSessionLocked(workerID)
 	s.mu.Unlock()
 
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -368,34 +612,23 @@ func (s *MasterServer) removeWorkerLogWaiter(workerID string, target chan struct
 	}
 }
 
-func (s *MasterServer) handleWorkerLogsUpload(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-		return
+func (s *MasterServer) processWorkerLogsUpload(req *protocol.WorkerLogsUploadRequest) error {
+	if req == nil {
+		return fmt.Errorf("request is required")
 	}
-	var req protocol.WorkerLogsUploadRequest
-	if !decodeJSON(w, r, &req) {
-		return
-	}
-	req.ID = strings.TrimSpace(req.ID)
-	if req.ID == "" {
-		writeError(w, http.StatusBadRequest, "worker id is required")
-		return
+	reqID := strings.TrimSpace(req.ID)
+	if reqID == "" {
+		return fmt.Errorf("worker id is required")
 	}
 
 	s.mu.Lock()
-	if _, exists := s.state.Workers[req.ID]; !exists {
+	if _, exists := s.state.Workers[reqID]; !exists {
 		s.mu.Unlock()
-		writeError(w, http.StatusNotFound, "worker not found")
-		return
+		return fmt.Errorf("worker not found")
 	}
-	stored := s.storeWorkerLogsLocked(req.ID, req.Lines, time.Now().UTC())
+	s.storeWorkerLogsLocked(reqID, req.Lines, time.Now().UTC())
 	s.mu.Unlock()
-
-	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":     true,
-		"stored": stored,
-	})
+	return nil
 }
 
 func (s *MasterServer) handleWorkerLogs(w http.ResponseWriter, r *http.Request, workerID string) {
@@ -419,7 +652,7 @@ func (s *MasterServer) handleWorkerLogs(w http.ResponseWriter, r *http.Request, 
 	}
 	s.workerLogsWantedUntil[workerID] = now.Add(workerLogDemandWindow)
 
-	isOnline := now.Sub(wk.LastSeen) <= 30*time.Second
+	isOnline := s.isWorkerOnlineLocked(workerID, wk, now)
 	updatedAt := s.workerLogsUpdatedAt[workerID]
 	needWait := isOnline && (forceRefresh || len(s.workerLogs[workerID]) == 0 || updatedAt.IsZero() || now.Sub(updatedAt) > workerLogFreshThreshold)
 	var waitCh chan struct{}
@@ -429,6 +662,9 @@ func (s *MasterServer) handleWorkerLogs(w http.ResponseWriter, r *http.Request, 
 		}
 		waitCh = make(chan struct{})
 		s.workerLogsWaiters[workerID] = append(s.workerLogsWaiters[workerID], waitCh)
+		if sess := s.sessions[workerID]; sess != nil {
+			sess.requestLogs(maxWorkerLogLines)
+		}
 	}
 	s.mu.Unlock()
 
@@ -528,7 +764,7 @@ func (s *MasterServer) SnapshotWorkerDiagnostics() []WorkerDiagnosticSnapshot {
 			OS:                wk.OS,
 			Arch:              wk.Arch,
 			Version:           wk.Version,
-			Online:            now.Sub(wk.LastSeen) <= 30*time.Second,
+			Online:            s.isWorkerOnlineLocked(wk.ID, wk, now),
 			LastSeen:          wk.LastSeen,
 			ConfigVersion:     wk.ConfigVersion,
 			AppliedVersion:    wk.AppliedVersion,
@@ -1181,55 +1417,88 @@ func (s *MasterServer) handleWorkerRouting(w http.ResponseWriter, r *http.Reques
 	}
 }
 
-func (s *MasterServer) handleWorkerRegister(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-		return
+func (s *MasterServer) processWorkerRegister(req *protocol.WorkerRegisterRequest, preserveMasterMetadata bool) (int64, error) {
+	if req == nil {
+		return 0, fmt.Errorf("request is required")
 	}
-	var req protocol.WorkerRegisterRequest
-	if !decodeJSON(w, r, &req) {
-		return
-	}
-	if strings.TrimSpace(req.ID) == "" {
-		writeError(w, http.StatusBadRequest, "worker id is required")
-		return
+	reqID := strings.TrimSpace(req.ID)
+	if reqID == "" {
+		return 0, fmt.Errorf("worker id is required")
 	}
 
 	s.mu.Lock()
-	wk := s.state.Workers[req.ID]
+	wk := s.state.Workers[reqID]
 	if wk == nil {
-		wk = &protocol.WorkerInfo{ID: req.ID}
-		s.state.Workers[req.ID] = wk
+		if preserveMasterMetadata {
+			s.mu.Unlock()
+			return 0, fmt.Errorf("dial worker %q not found", reqID)
+		}
+		wk = &protocol.WorkerInfo{ID: reqID, ConnectionMode: "pull"}
+		s.state.Workers[reqID] = wk
 	}
-	wk.Name = req.Name
-	if wk.Name == "" {
-		wk.Name = req.ID
+	if !preserveMasterMetadata {
+		if strings.TrimSpace(wk.ConnectionMode) == "" {
+			wk.ConnectionMode = "pull"
+		}
+		if strings.TrimSpace(req.Name) != "" {
+			wk.Name = strings.TrimSpace(req.Name)
+		} else if wk.Name == "" {
+			wk.Name = reqID
+		}
+		if strings.TrimSpace(req.Region) != "" || wk.Region == "" {
+			wk.Region = req.Region
+		}
+		if strings.TrimSpace(req.PublicHost) != "" {
+			wk.PublicHost = req.PublicHost
+		}
+	} else {
+		if wk.Name == "" {
+			wk.Name = strings.TrimSpace(req.Name)
+			if wk.Name == "" {
+				wk.Name = reqID
+			}
+		}
+		if wk.Region == "" {
+			wk.Region = req.Region
+		}
+		if wk.PublicHost == "" {
+			wk.PublicHost = req.PublicHost
+		}
 	}
-	wk.Region = req.Region
-	wk.PublicHost = req.PublicHost
 	wk.OS = req.OS
 	wk.Arch = req.Arch
 	wk.Version = req.Version
+	if req.AppliedVersion > 0 {
+		wk.AppliedVersion = req.AppliedVersion
+	}
 	wk.XrayInstalled = req.XrayInstalled
 	wk.XrayVersion = req.XrayVersion
 	wk.SingboxInstalled = req.SingboxInstalled
 	wk.SingboxVersion = req.SingboxVersion
 	wk.DryRun = req.DryRun
 	wk.Online = true
+	wk.DialLastError = ""
 	wk.LastSeen = time.Now()
-	if s.state.Versions[req.ID] == 0 {
-		s.state.Versions[req.ID] = 1
+	if s.sessions != nil && s.sessions[reqID] != nil {
+		wk.WSConnected = true
 	}
-	ver := s.state.Versions[req.ID]
-	s.activeSnapshot[req.ID] = s.workerActiveSignatureLocked(req.ID, time.Now().UnixMilli())
-	if !s.persistOrAbortLocked(w, r) {
-		return
+	if s.state.Versions[reqID] == 0 {
+		s.state.Versions[reqID] = 1
+	}
+	ver := s.state.Versions[reqID]
+	s.activeSnapshot[reqID] = s.workerActiveSignatureLocked(reqID, time.Now().UnixMilli())
+	if s.dirtyWorkers != nil {
+		s.dirtyWorkers[reqID] = true
+	}
+	if err := s.saveStateLocked(); err != nil {
+		s.mu.Unlock()
+		return 0, fmt.Errorf("failed to persist state: %w", err)
 	}
 	wkID, wkName, wkPublicHost, wkXrayInstalled, wkDryRun := wk.ID, wk.Name, wk.PublicHost, wk.XrayInstalled, wk.DryRun
 	s.mu.Unlock()
 
-	log.Printf("[master] worker registered: id=%s name=%s host=%s xray=%v dryRun=%v", wkID, wkName, wkPublicHost, wkXrayInstalled, wkDryRun)
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "configVersion": ver})
+	log.Printf("[master] worker registered: id=%s name=%s host=%s xray=%v dryRun=%v dial=%v", wkID, wkName, wkPublicHost, wkXrayInstalled, wkDryRun, preserveMasterMetadata)
+	return ver, nil
 }
 
 type heartbeatPendingAlert struct {
@@ -1519,7 +1788,7 @@ func (s *MasterServer) evaluateWorkerOnlineIPLimitsLocked(
 		}
 		ipSet := make(map[string]struct{})
 		for wkID, targetWk := range s.state.Workers {
-			if targetWk == nil || now.Sub(targetWk.LastSeen) > 30*time.Second {
+			if !s.isWorkerOnlineLocked(wkID, targetWk, now) {
 				continue
 			}
 			for _, ip := range s.workerOnlineUserIPs[wkID][u.Email] {
@@ -1617,93 +1886,50 @@ func renderWorkerHeartbeatConfigs(
 	return renderedConfig, renderedSingboxConfig, portHoppingRules, sniMuxConfigs, nil
 }
 
-func (s *MasterServer) popWorkerPendingCommands(workerID string) []protocol.WorkerCommand {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	cmds := s.pendingCommands[workerID]
-	if len(cmds) > 0 {
-		delete(s.pendingCommands, workerID)
+func (s *MasterServer) processWorkerTelemetry(req *protocol.WorkerHeartbeatRequest) error {
+	if req == nil {
+		return fmt.Errorf("request is required")
 	}
-	return cmds
-}
-
-func (s *MasterServer) handleWorkerHeartbeat(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-		return
+	reqID := strings.TrimSpace(req.ID)
+	if reqID == "" {
+		return fmt.Errorf("worker id is required")
 	}
-	var req protocol.WorkerHeartbeatRequest
-	if !decodeJSON(w, r, &req) {
-		return
-	}
+	req.ID = reqID
 
 	s.mu.Lock()
 	wk, exists := s.state.Workers[req.ID]
 	if !exists {
 		s.mu.Unlock()
-		writeJSON(w, http.StatusNotFound, map[string]any{"ok": false, "error": "worker not registered"})
-		return
+		return fmt.Errorf("worker not registered")
 	}
 
 	now := time.Now()
 	nowMs := now.UnixMilli()
 	var pendingAlerts []heartbeatPendingAlert
-	s.mergeWorkerHeartbeatStatusLocked(wk, &req, now, &pendingAlerts)
-	s.recordWorkerNetDiagLocked(wk, &req)
+	s.mergeWorkerHeartbeatStatusLocked(wk, req, now, &pendingAlerts)
+	if s.sessions != nil && s.sessions[req.ID] != nil {
+		wk.WSConnected = true
+	}
+	s.recordWorkerNetDiagLocked(wk, req)
 
 	bumpedWorkers := make(map[string]struct{})
-	s.recordWorkerTrafficLocked(wk, &req, now, nowMs, bumpedWorkers, &pendingAlerts)
+	s.recordWorkerTrafficLocked(wk, req, now, nowMs, bumpedWorkers, &pendingAlerts)
 	// Evaluate per-user concurrent online IP limit across all online workers (2 consecutive over-limit strikes -> alert)
-	s.evaluateWorkerOnlineIPLimitsLocked(&req, now, &pendingAlerts)
+	s.evaluateWorkerOnlineIPLimitsLocked(req, now, &pendingAlerts)
 
 	if len(bumpedWorkers) > 0 {
 		s.bumpWorkersLocked(bumpedWorkers, nowMs)
 		if err := s.saveStateLocked(); err != nil {
 			s.mu.Unlock()
-			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "failed to persist state"})
-			return
+			return fmt.Errorf("failed to persist state: %w", err)
 		}
 	}
-
-	snap, cmds := s.buildWorkerHeartbeatSnapshotLocked(req.ID, req.AppliedVersion, now)
-	wantLogs := s.workerLogsWantedUntil != nil && now.Before(s.workerLogsWantedUntil[req.ID])
 	s.mu.Unlock()
-
-	var renderedConfig string
-	var renderedSingboxConfig string
-	var portHoppingRules []protocol.PortHopRule
-	var sniMuxConfigs []protocol.SniMuxConfig
-	if snap.needsUpdate {
-		var err error
-		renderedConfig, renderedSingboxConfig, portHoppingRules, sniMuxConfigs, err = renderWorkerHeartbeatConfigs(&snap, nowMs)
-		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "failed to render worker configuration"})
-			return
-		}
-		cmds = s.popWorkerPendingCommands(req.ID)
-	}
 
 	for _, al := range pendingAlerts {
 		s.dispatchAlertAsync(al.key, al.eventType, al.title, al.body)
 	}
-
-	logsLimit := 0
-	if wantLogs {
-		logsLimit = maxWorkerLogLines
-	}
-
-	writeJSON(w, http.StatusOK, protocol.WorkerHeartbeatResponse{
-		OK:            true,
-		ConfigVersion: snap.desiredVer,
-		NeedsUpdate:   snap.needsUpdate,
-		XrayConfig:    renderedConfig,
-		SingboxConfig: renderedSingboxConfig,
-		PortHopping:   portHoppingRules,
-		SniMux:        sniMuxConfigs,
-		Commands:      cmds,
-		WantLogs:      wantLogs,
-		LogsLimit:     logsLimit,
-	})
+	return nil
 }
 
 func generatePerWorkerToken() (string, error) {
@@ -1722,16 +1948,27 @@ func (s *MasterServer) SetWorkerToken(workerID, token string) error {
 		return fmt.Errorf("worker id is required")
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	wk, exists := s.state.Workers[cleanID]
 	if !exists {
+		s.mu.Unlock()
 		return fmt.Errorf("worker not found")
 	}
 	prev := wk.Token
 	wk.Token = cleanTok
 	if err := s.saveStateLocked(); err != nil {
 		wk.Token = prev
+		s.mu.Unlock()
 		return err
+	}
+	isDial := strings.EqualFold(strings.TrimSpace(wk.ConnectionMode), "dial")
+	oldSess := s.closeWorkerSessionLocked(cleanID)
+	s.mu.Unlock()
+
+	if oldSess != nil {
+		oldSess.closeNow()
+	}
+	if isDial {
+		s.syncDialWorker(cleanID)
 	}
 	return nil
 }
@@ -1767,7 +2004,16 @@ func (s *MasterServer) handleWorkerToken(w http.ResponseWriter, r *http.Request,
 			writeError(w, http.StatusInternalServerError, "failed to persist state")
 			return
 		}
+		isDial := strings.EqualFold(strings.TrimSpace(wk.ConnectionMode), "dial")
+		oldSess := s.closeWorkerSessionLocked(workerID)
 		s.mu.Unlock()
+
+		if oldSess != nil {
+			oldSess.closeNow()
+		}
+		if isDial {
+			s.syncDialWorker(workerID)
+		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success":  true,
 			"workerId": workerID,
@@ -1791,7 +2037,16 @@ func (s *MasterServer) handleWorkerToken(w http.ResponseWriter, r *http.Request,
 			writeError(w, http.StatusInternalServerError, "failed to persist state")
 			return
 		}
+		isDial := strings.EqualFold(strings.TrimSpace(wk.ConnectionMode), "dial")
+		oldSess := s.closeWorkerSessionLocked(workerID)
 		s.mu.Unlock()
+
+		if oldSess != nil {
+			oldSess.closeNow()
+		}
+		if isDial {
+			s.syncDialWorker(workerID)
+		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success":  true,
 			"workerId": workerID,

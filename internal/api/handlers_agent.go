@@ -34,8 +34,16 @@ func isAgentWriteSyncRoute(method, subPath string) (isSync bool, isInboundCreate
 	if subPath == "/inbounds" && method == http.MethodPost {
 		return true, true, false
 	}
-	if strings.HasPrefix(subPath, "/workers/") && method == http.MethodDelete {
-		return true, false, true
+	if strings.HasPrefix(subPath, "/workers/") {
+		rest := strings.Trim(strings.TrimPrefix(subPath, "/workers/"), "/")
+		if rest != "" && !strings.Contains(rest, "/") {
+			if method == http.MethodDelete {
+				return true, false, true
+			}
+			if method == http.MethodPut {
+				return true, false, false
+			}
+		}
 	}
 	if method == http.MethodPost || method == http.MethodPut || method == http.MethodDelete {
 		if strings.HasPrefix(subPath, "/inbounds") ||
