@@ -30,6 +30,21 @@ func TestParseProcStatCPU(t *testing.T) {
 	}
 }
 
+func TestParseProcSelfStatCPU(t *testing.T) {
+	// Field 2 (comm) intentionally includes spaces and parentheses.
+	raw := "12345 (mihub (worker)) S 1 12345 12345 0 -1 4194304 100 0 0 0 250 75 0 0 20 0 8 0 123456\n"
+	ticks, ok := ParseProcSelfStatCPU(raw)
+	if !ok {
+		t.Fatalf("expected ok=true")
+	}
+	if ticks != 325 {
+		t.Fatalf("got ticks=%d, want 325", ticks)
+	}
+	if _, ok := ParseProcSelfStatCPU("invalid"); ok {
+		t.Fatalf("expected ok=false for invalid stat line")
+	}
+}
+
 func TestParseProcMeminfo(t *testing.T) {
 	raw := `MemTotal:        2048000 kB
 MemFree:          120000 kB

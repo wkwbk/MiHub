@@ -90,11 +90,18 @@ resolve_release_tag() {
 }
 
 download_and_verify_worker() {
-  local arch="$1" tag asset_name tmp_dir bin_url checksum_url expected_line
+  local arch="$1" tag local_ver asset_name tmp_dir bin_url checksum_url expected_line
   for cmd in curl sha256sum; do
     command -v "$cmd" >/dev/null 2>&1 || { log_err "系统缺少必要工具: ${cmd}。"; exit 1; }
   done
   tag="$(resolve_release_tag)"
+  if [[ -x "$WORKER_BIN" ]]; then
+    local_ver="$("$WORKER_BIN" --version 2>/dev/null | head -n 1 | tr -d '[:space:]' || true)"
+    if [[ -n "$local_ver" && "${local_ver#v}" == "${tag#v}" ]]; then
+      log_info "本地 ${WORKER_BIN} 已是目标版本 (${tag})，跳过下载。"
+      return 0
+    fi
+  fi
   asset_name="mihub-worker-linux-${arch}"
   tmp_dir="$(mktemp -d)"
   TMP_DIRS+=("$tmp_dir")

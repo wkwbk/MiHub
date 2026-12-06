@@ -797,6 +797,12 @@ function singboxStatusText(worker: WorkerInfo): string {
           </div>
           <div class="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono tabular-nums">
             <div>
+              <span class="text-[10px] text-fg-subtle block">CPU</span>
+              <span class="font-semibold text-fg">
+                {{ typeof worker.metrics.agentCpuPercent === 'number' ? `${worker.metrics.agentCpuPercent.toFixed(1)}%` : '-' }}
+              </span>
+            </div>
+            <div>
               <span class="text-[10px] text-fg-subtle block">{{ t('agents.telemetry.panelMem') }}</span>
               <span class="font-semibold text-fg">
                 {{ worker.metrics.agentMemBytes ? formatBytes(worker.metrics.agentMemBytes, 1) : '-' }}

@@ -71,6 +71,7 @@ export interface WorkerMetrics {
   udpConnections?: number;
   uptimeSec: number;
   agentUptimeSec?: number;
+  agentCpuPercent?: number;
   agentMemBytes?: number;
   agentGoroutines?: number;
   xrayUptimeSec?: number;

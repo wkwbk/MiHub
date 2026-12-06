@@ -47,4 +47,49 @@ describe('OnboardHostModal', () => {
     wrapper.unmount();
     document.body.innerHTML = '';
   });
+
+  it('does not leak global workerToken into install command when editing a dial worker with custom token', async () => {
+    const wrapper = mount(OnboardHostModal, {
+      attachTo: document.body,
+      props: {
+        show: true,
+        endpoint: 'https://panel.example.com',
+        hasToken: true,
+        tempToken: 'global-token-should-not-be-used',
+        editingWorker: {
+          id: 'dial-c12fa7ed',
+          name: 'CUSB',
+          region: 'US',
+          publicHost: 'no.cusb.ijg.cc',
+          connectionMode: 'dial',
+          dialEndpoint: 'wss://no.cusb.ijg.cc:18443/ws/0ac1c5e81e51b39e',
+          dialInsecureTls: true,
+          hasToken: true,
+          singboxInstalled: true,
+        },
+      },
+      global: {
+        plugins: [createI18n({ initialLocale: 'zh-CN' })],
+        stubs: {
+          Teleport: true,
+        },
+      },
+    });
+    await flushPromises();
+
+    const pre = wrapper.get('pre').text();
+    expect(pre).toContain('--token "<CURRENT_NODE_TOKEN>"');
+    expect(pre).not.toContain('global-token-should-not-be-used');
+    expect(wrapper.text()).toContain('当前节点使用独立密钥');
+
+    await wrapper.get('input[placeholder="留空保持当前密钥不变"]').setValue('new-node-token-123');
+    await flushPromises();
+
+    const updatedPre = wrapper.get('pre').text();
+    expect(updatedPre).toContain('--token "new-node-token-123"');
+    expect(wrapper.text()).not.toContain('当前节点使用独立密钥');
+
+    wrapper.unmount();
+    document.body.innerHTML = '';
+  });
 });

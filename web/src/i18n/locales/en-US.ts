@@ -3531,6 +3531,7 @@ export default {
         dialToken: 'Worker Auth Token',
         dialTokenPlaceholder: 'Leave empty to use global Worker Token',
         dialTokenEditPlaceholder: 'Leave empty to keep current token',
+        dialCustomTokenHint: 'This node uses a custom token that is hidden for security. Before running the install command, enter the existing token or click Generate and save first.',
         generateToken: 'Generate Token',
         dialProxy: 'Outbound Proxy (optional, dialed from Master)',
         dialProxyPlaceholder: 'socks5://127.0.0.1:7890 or http://127.0.0.1:7890',

@@ -23,6 +23,8 @@ type Sampler struct {
 	hasPrevCPU     bool
 	prevIdle       uint64
 	prevTotal      uint64
+	hasPrevProcCPU bool
+	prevProcCPU    uint64
 	hasPrevNet     bool
 	prevSampleAt   time.Time
 	prevRx         uint64
@@ -80,10 +82,12 @@ func (s *Sampler) sampleLinux(now time.Time) *protocol.HostMetrics {
 		m.Load1 = ParseProcLoadAvg(string(raw))
 	}
 
+	var totalCPUDelta uint64
 	if raw, err := os.ReadFile("/proc/stat"); err == nil {
 		if idle, total, ok := ParseProcStatCPU(string(raw)); ok {
 			if s.hasPrevCPU && total > s.prevTotal {
-				totalDelta := float64(total - s.prevTotal)
+				totalCPUDelta = total - s.prevTotal
+				totalDelta := float64(totalCPUDelta)
 				var idleDelta float64
 				if idle >= s.prevIdle {
 					idleDelta = float64(idle - s.prevIdle)
@@ -99,6 +103,23 @@ func (s *Sampler) sampleLinux(now time.Time) *protocol.HostMetrics {
 			s.prevIdle = idle
 			s.prevTotal = total
 			s.hasPrevCPU = true
+		}
+	}
+
+	if raw, err := os.ReadFile("/proc/self/stat"); err == nil {
+		if procTicks, ok := ParseProcSelfStatCPU(string(raw)); ok {
+			if s.hasPrevProcCPU && totalCPUDelta > 0 && procTicks >= s.prevProcCPU {
+				pct := (float64(procTicks-s.prevProcCPU) / float64(totalCPUDelta)) * 100.0
+				if pct < 0 {
+					pct = 0
+				} else if pct > 100 {
+					pct = 100
+				}
+				rounded := math.Round(pct*10) / 10
+				m.AgentCPUPercent = &rounded
+			}
+			s.prevProcCPU = procTicks
+			s.hasPrevProcCPU = true
 		}
 	}
 
@@ -162,6 +183,25 @@ func (s *Sampler) sampleFallback(now time.Time) *protocol.HostMetrics {
 		RxBytesPerSec: 0,
 		TxBytesPerSec: 0,
 	}
+}
+
+// ParseProcSelfStatCPU parses utime + stime (fields 14 and 15) from /proc/self/stat.
+func ParseProcSelfStatCPU(raw string) (uint64, bool) {
+	idx := strings.LastIndexByte(raw, ')')
+	if idx < 0 || idx+1 >= len(raw) {
+		return 0, false
+	}
+	fields := strings.Fields(raw[idx+1:])
+	// After "(comm)", fields[0] is field 3 (state), so field 14 (utime) is fields[11] and field 15 (stime) is fields[12].
+	if len(fields) < 13 {
+		return 0, false
+	}
+	utime, err1 := strconv.ParseUint(fields[11], 10, 64)
+	stime, err2 := strconv.ParseUint(fields[12], 10, 64)
+	if err1 != nil || err2 != nil {
+		return 0, false
+	}
+	return utime + stime, true
 }
 
 // ParseProcStatCPU parses the aggregate "cpu ..." line from /proc/stat.

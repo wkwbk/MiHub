@@ -3469,6 +3469,7 @@ export default {
         dialToken: '节点连接密钥 (Token)',
         dialTokenPlaceholder: '留空使用全局 Worker Token',
         dialTokenEditPlaceholder: '留空保持当前密钥不变',
+        dialCustomTokenHint: '当前节点使用独立密钥，出于安全原因不回显；如需重新执行安装命令，请填入原密钥或点击「随机生成」并保存后再复制。',
         generateToken: '生成随机密钥',
         dialProxy: '出站代理（可选，Master 侧拨号使用）',
         dialProxyPlaceholder: 'socks5://127.0.0.1:7890 或 http://127.0.0.1:7890',

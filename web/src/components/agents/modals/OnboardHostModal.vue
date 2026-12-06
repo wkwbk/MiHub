@@ -197,8 +197,13 @@ const extractedDialHost = computed(() => {
   return dialForm.publicHost.trim() || 'node.example.com';
 });
 
+const editingCustomDialToken = computed(
+  () => Boolean(props.editingWorker?.hasToken) && !dialForm.token.trim(),
+);
+
 const effectiveDialTokenSnippet = computed(() => {
   if (dialForm.token.trim()) return dialForm.token.trim();
+  if (props.editingWorker?.hasToken) return '<CURRENT_NODE_TOKEN>';
   if ((props.tempToken || '').trim()) return (props.tempToken || '').trim();
   return '<YOUR_WORKER_TOKEN>';
 });
@@ -653,6 +658,12 @@ async function saveDialWorker() {
                   <TabsTrigger class="px-2.5" value="env" variant="modal">worker.env</TabsTrigger>
                 </TabsList>
               </Tabs>
+              <p
+                v-if="editingCustomDialToken"
+                class="rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] leading-relaxed text-amber-700 dark:text-amber-300"
+              >
+                {{ t('agents.modals.onboard.dialCustomTokenHint') }}
+              </p>
               <pre class="overflow-x-auto rounded-md modal-inset-surface text-fg p-3.5 font-mono text-xs leading-relaxed whitespace-pre">{{ activeDialSnippet }}</pre>
             </div>
           </template>
