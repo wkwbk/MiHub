@@ -449,7 +449,9 @@ const subPortalRedirectUrlError = computed(() => {
       </template>
       <div class="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
         <div>
-          <Label class="mb-1.5" for="setting-profileToken">{{ t('settings.profileToken') }}</Label>
+          <div class="flex min-h-5 items-center mb-1.5">
+            <Label for="setting-profileToken">{{ t('settings.profileToken') }}</Label>
+          </div>
           <Input
             id="setting-profileToken"
             :aria-invalid="Boolean(profileTokenError) || undefined"
@@ -467,7 +469,9 @@ const subPortalRedirectUrlError = computed(() => {
           </p>
         </div>
         <div>
-          <Label class="mb-1.5">{{ t('settings.customFileName') }}</Label>
+          <div class="flex min-h-5 items-center mb-1.5">
+            <Label>{{ t('settings.customFileName') }}</Label>
+          </div>
           <Input
             :model-value="settings.fileName"
             class="rounded-md font-mono"
@@ -475,7 +479,7 @@ const subPortalRedirectUrlError = computed(() => {
           />
         </div>
         <div class="md:col-span-2 2xl:col-span-1">
-          <div class="flex items-center justify-between gap-2 mb-1.5">
+          <div class="flex min-h-5 items-center justify-between gap-2 mb-1.5">
             <div class="flex items-center gap-1 min-w-0">
               <Label class="whitespace-nowrap" for="setting-mytoken">
                 {{ t('settings.customToken') }}
