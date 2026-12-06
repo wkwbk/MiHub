@@ -3,8 +3,10 @@ import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } fr
 import {
   Activity,
   ArrowLeft,
+  Check,
   ChevronLeft,
   ChevronRight,
+  Copy,
   Cpu,
   Globe,
   Globe2,
@@ -64,6 +66,7 @@ import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { useScrollableTabs } from '@/composables/useScrollableTabs.js';
 import { useLazyModals } from '@/composables/useLazyModal.js';
 import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
+import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { readRawPreference, writeRawPreference } from '@/utils/local-preference.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import type {
@@ -194,7 +197,16 @@ const qrModalTitle = ref('');
 const deleteWorkerModalOpen = ref(false);
 const deleteTargetWorker = ref<WorkerInfo | null>(null);
 const deleteRevokeReconnect = ref(false);
+const deleteUninstallPurge = ref(false);
+const uninstallCmdCopied = ref(false);
+let uninstallCopyTimer: ReturnType<typeof setTimeout> | null = null;
 const deletingWorker = ref(false);
+
+const deleteUninstallCommand = computed(() =>
+  deleteUninstallPurge.value
+    ? 'sudo /usr/local/bin/mihub-worker uninstall --purge'
+    : 'sudo /usr/local/bin/mihub-worker uninstall',
+);
 const cloudflareModalOpen = ref(false);
 const cloudflareModalTab = ref<'dns' | 'certs'>('dns');
 const netdiagModalOpen = ref(false);
@@ -899,7 +911,28 @@ async function handleReconnectWorker(wk: WorkerInfo) {
 function openDeleteWorkerModal(wk: WorkerInfo) {
   deleteTargetWorker.value = wk;
   deleteRevokeReconnect.value = Boolean(wk.online && wk.connectionMode !== 'dial');
+  deleteUninstallPurge.value = false;
+  uninstallCmdCopied.value = false;
+  if (uninstallCopyTimer) {
+    clearTimeout(uninstallCopyTimer);
+    uninstallCopyTimer = null;
+  }
   deleteWorkerModalOpen.value = true;
+}
+
+async function copyDeleteUninstallCommand() {
+  const ok = await copyTextToClipboard(deleteUninstallCommand.value);
+  if (ok) {
+    uninstallCmdCopied.value = true;
+    if (uninstallCopyTimer) clearTimeout(uninstallCopyTimer);
+    uninstallCopyTimer = setTimeout(() => {
+      uninstallCmdCopied.value = false;
+      uninstallCopyTimer = null;
+    }, 1800);
+    setFlash(t('agents.hub.removeWorkerUninstallCopied'));
+  } else {
+    setFlash(t('agents.hub.removeWorkerUninstallCopyFailed'), true);
+  }
 }
 
 async function confirmDeleteWorker() {
@@ -984,6 +1017,10 @@ onUnmounted(() => {
     clearTimeout(timer);
   }
   pendingRefreshTimers.clear();
+  if (uninstallCopyTimer) {
+    clearTimeout(uninstallCopyTimer);
+    uninstallCopyTimer = null;
+  }
   if (typeof document !== 'undefined') {
     document.removeEventListener('visibilitychange', handleVisibilityChange);
   }
@@ -1387,15 +1424,40 @@ onUnmounted(() => {
             </div>
             <div
               v-if="deleteTargetWorker && deleteTargetWorker.connectionMode !== 'dial'"
-              class="rounded-md border border-line bg-inset p-2.5 space-y-1.5"
+              class="rounded-md border border-line bg-inset p-2.5 space-y-2"
             >
-              <label class="flex items-center justify-between gap-3 cursor-pointer">
-                <span class="text-xs font-medium text-fg">{{ t('agents.hub.removeWorkerRevokeLabel') }}</span>
-                <Switch v-model="deleteRevokeReconnect" />
-              </label>
-              <p class="text-[11px] text-fg-muted leading-relaxed">
-                {{ t('agents.hub.removeWorkerRevokeHint') }}
-              </p>
+              <div class="space-y-1">
+                <label class="flex items-center justify-between gap-3 cursor-pointer">
+                  <span class="text-xs font-medium text-fg">{{ t('agents.hub.removeWorkerRevokeLabel') }}</span>
+                  <Switch v-model="deleteRevokeReconnect" />
+                </label>
+                <p class="text-[11px] text-fg-muted leading-relaxed">
+                  {{ t('agents.hub.removeWorkerRevokeHint') }}
+                </p>
+              </div>
+              <div class="border-t border-line/70 pt-2 space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-medium text-fg">{{ t('agents.hub.removeWorkerUninstallTitle') }}</span>
+                  <button
+                    type="button"
+                    data-testid="copy-uninstall-cmd-btn"
+                    class="inline-flex h-6 px-2 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-surface text-[11px] font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors shrink-0"
+                    @click="copyDeleteUninstallCommand"
+                  >
+                    <Check v-if="uninstallCmdCopied" class="h-3 w-3 text-tone-success" />
+                    <Copy v-else class="h-3 w-3" />
+                    <span>{{ uninstallCmdCopied ? t('agents.hub.copied') : t('agents.hub.copy') }}</span>
+                  </button>
+                </div>
+                <pre
+                  data-testid="remove-worker-uninstall-cmd"
+                  class="overflow-x-auto rounded-md border border-line bg-surface px-2.5 py-2 font-mono text-[11px] text-fg select-all whitespace-pre"
+                >{{ deleteUninstallCommand }}</pre>
+                <label class="flex items-center justify-between gap-3 cursor-pointer pt-0.5">
+                  <span class="text-[11px] text-fg-muted">{{ t('agents.hub.removeWorkerUninstallPurgeLabel') }}</span>
+                  <Switch v-model="deleteUninstallPurge" />
+                </label>
+              </div>
             </div>
             <div class="callout-danger">
               {{ t('agents.hub.removeWorkerDangerBefore', { count: deleteTargetWorker?.inboundsCount ?? 0 }) }}<code class="px-1 py-0.5 rounded bg-hover">agent:*</code>{{ t('agents.hub.removeWorkerDangerAfter') }}
