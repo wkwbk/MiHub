@@ -1199,25 +1199,28 @@ export default {
     reservedPathChars: 'Only letters, numbers, underscores, hyphens and slashes are allowed',
     reservedPathCustomLogin: '"/{path}" is reserved and cannot be used as admin path',
     reservedPathProfileToken: 'Reserved paths cannot be used as subscription URL path',
+    panelPathConflictsWithSubPath: 'Admin panel base path and subscription URL path cannot share the same root segment',
     reservedTokenChars: 'Cannot contain slash, question mark, hash, or whitespace',
     reservedPathCharsToast: 'Only letters, numbers, underscores and hyphens are allowed',
     webAccessTitle: 'Web Access Control',
     webAccessDesc:
-      'On = allow access, Off = block. Control public page, browser subscription access, blocked response, and login path.',
+      'On = allow access, Off = block. Control public page, browser subscription access, blocked response, and admin panel path.',
     publicPageAccessTitle: 'Allow public page without login',
     publicPageAccessDesc:
-      'When on, visitors can open homepage and explore without logging in; when off, only the login path remains open.',
+      'When on, visitors can open homepage and explore without logging in; when off, only the admin login path remains open.',
     disguisePageTitle: 'Allow browsers to open subscription links',
     disguisePageDesc:
       'When off, opening subscription links in any browser is blocked while proxy clients (Clash, Sing-Box, v2rayN, etc.) keep updating normally.',
     blockCrawlerSubTitle: 'Block IM & link preview crawlers',
     blockCrawlerSubDesc:
       'Enabled by default. Silently returns the disguised response (without logs or Telegram notifications) to chat app webviews and link preview bots such as WeChat, QQ, WeCom, DingTalk, Feishu, Telegram, WhatsApp, and Discord while always allowing known proxy clients.',
-    customAdminPath: 'Admin login path',
-    customAdminPathPlaceholder: 'Default: /login',
-    customAdminPathHint: 'Defaults to /login. Setting a custom path immediately disables and blocks /login.',
+    customAdminPath: 'Admin panel base path',
+    customAdminPathPlaceholder: 'Default: /panel',
+    customAdminPathHint:
+      'Defaults to /panel (login at /panel/login). Setting a custom path (e.g. /m-8f3a2c) moves the entire admin panel under that prefix and immediately blocks /panel/* and /login.',
+    panelPathPreview: 'Active URLs: Panel {base} · Login {login}',
     reservedPathListHint:
-      'Reserved paths cannot be used: /settings, /login, /groups, /nodes, /subscriptions, /dashboard, /logout',
+      'Reserved paths cannot be used: /settings, /login, /groups, /nodes, /subscriptions, /agents, /logs, /dashboard, /sub, /logout',
     disguiseStrategy: 'Response when blocked',
     disguiseDefault404: '404 page',
     disguiseDefault404Desc: 'Return a standard 404 Not Found page',

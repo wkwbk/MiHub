@@ -383,9 +383,9 @@ func TestBatch2NativeTcpingInspectAndPageAccessControl(t *testing.T) {
 		t.Fatalf("expected URL change to clear probe & network, got probe=%v network=%v", patchedData["probe"], patchedData["network"])
 	}
 
-	// 4. L7 EvaluatePageAccess: custom login path + disguise 302 redirect
+	// 4. L7 EvaluatePageAccess: custom panel base path + disguise 302 redirect
 	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/settings", map[string]any{
-		"customLoginPath": "/secret-gate",
+		"panelBasePath": "/secret-gate",
 		"disguise": map[string]any{
 			"pageType":    "redirect",
 			"redirectUrl": "https://example.org/",
@@ -398,16 +398,20 @@ func TestBatch2NativeTcpingInspectAndPageAccessControl(t *testing.T) {
 	noRedirClient := &http.Client{
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	// /login should now trigger 302 disguise redirect
-	rOldLogin, _ := noRedirClient.Get(base + "/login")
-	rOldLogin.Body.Close()
-	if rOldLogin.StatusCode != http.StatusFound || rOldLogin.Header.Get("Location") != "https://example.org/" {
-		t.Fatalf("expected /login blocked with 302 redirect once customLoginPath active, got %d (%q)", rOldLogin.StatusCode, rOldLogin.Header.Get("Location"))
+	// Legacy /login and default /panel/* should now trigger 302 disguise redirect
+	for _, blocked := range []string{"/login", "/panel", "/panel/login"} {
+		rBlocked, _ := noRedirClient.Get(base + blocked)
+		rBlocked.Body.Close()
+		if rBlocked.StatusCode != http.StatusFound || rBlocked.Header.Get("Location") != "https://example.org/" {
+			t.Fatalf("expected %s blocked with 302 redirect once custom panelBasePath active, got %d (%q)", blocked, rBlocked.StatusCode, rBlocked.Header.Get("Location"))
+		}
 	}
-	// /secret-gate must return 200 SPA so admin is never locked out
-	rNewLogin, _ := noRedirClient.Get(base + "/secret-gate")
-	rNewLogin.Body.Close()
-	if rNewLogin.StatusCode != http.StatusOK {
-		t.Fatalf("expected active custom login path /secret-gate to return 200, got %d", rNewLogin.StatusCode)
+	// /secret-gate and /secret-gate/login must return 200 SPA so admin is never locked out
+	for _, allowed := range []string{"/secret-gate", "/secret-gate/login"} {
+		rAllowed, _ := noRedirClient.Get(base + allowed)
+		rAllowed.Body.Close()
+		if rAllowed.StatusCode != http.StatusOK {
+			t.Fatalf("expected active custom panel path %s to return 200, got %d", allowed, rAllowed.StatusCode)
+		}
 	}
 }

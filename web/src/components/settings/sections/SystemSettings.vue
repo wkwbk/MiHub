@@ -28,6 +28,7 @@ import type { BackupScope } from '@/composables/useBackupLogic.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import { downloadBlobFile, downloadJsonFile } from '@/utils/import-file.js';
+import { buildPanelPath } from '@/utils/panel-path.js';
 import type { PendingImportSummary } from '@/components/agents/types.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
 
@@ -76,10 +77,11 @@ const { t } = useI18n();
 const router = useRouter();
 
 function openLogsCenter(): void {
+  const target = buildPanelPath('/logs');
   if (router) {
-    void router.push('/dashboard/logs');
+    void router.push(target);
   } else if (typeof window !== 'undefined') {
-    window.location.assign('/dashboard/logs');
+    window.location.assign(target);
   }
 }
 

@@ -295,13 +295,13 @@ func (a *App) ServiceStateLabel(svc, unitPath, binPath string) string {
 	return a.statusBadge(a.serviceState(svc, unitPath, binPath))
 }
 
-// ReadMasterLoginPath queries mihub-master info for the configured login path, defaulting to /login.
+// ReadMasterLoginPath queries mihub-master info for the configured login path, defaulting to /panel/login.
 func (a *App) ReadMasterLoginPath(dataDir string) string {
 	if _, err := os.Stat(a.Cfg.MasterBin); err != nil {
-		return "/login"
+		return "/panel/login"
 	}
 	if _, err := os.Stat(filepath.Join(dataDir, "mihub.db")); err != nil {
-		return "/login"
+		return "/panel/login"
 	}
 	var out string
 	var err error
@@ -311,12 +311,12 @@ func (a *App) ReadMasterLoginPath(dataDir string) string {
 		out, err = a.Runner.Output(a.Cfg.MasterBin, "info", "--data-dir", dataDir)
 	}
 	if err != nil {
-		return "/login"
+		return "/panel/login"
 	}
 	if m := loginPathRe.FindStringSubmatch(out); len(m) == 2 {
 		return strings.TrimSpace(m[1])
 	}
-	return "/login"
+	return "/panel/login"
 }
 
 func (a *App) cmdMaster(args []string) error {

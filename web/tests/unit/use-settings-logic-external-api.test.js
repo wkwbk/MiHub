@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { useSettingsLogic } from '@/composables/useSettingsLogic.js';
 import { createAppQueryClient, QUERY_KEYS, bindPiniaQueryClient } from '@/lib/query-client.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { useSessionStore } from '@/stores/useSessionStore.js';
+import { DEFAULT_PANEL_BASE_PATH, setPanelBasePath } from '@/utils/panel-path.js';
 
 const { fetchSettings, saveSettings, resetSettings, showToast } = vi.hoisted(() => ({
   fetchSettings: vi.fn(),
@@ -37,6 +38,10 @@ describe('useSettingsLogic externalApi normalization', () => {
     showToast.mockReset();
   });
 
+  afterEach(() => {
+    setPanelBasePath(DEFAULT_PANEL_BASE_PATH);
+  });
+
   it('hydrates missing externalApi defaults when loading settings', async () => {
     fetchSettings.mockResolvedValue({
       success: true,
@@ -59,7 +64,7 @@ describe('useSettingsLogic externalApi normalization', () => {
       data: {
         storageType: 'sqlite',
         fileName: 'MiHub-Updated',
-        customLoginPath: '/secret-portal',
+        panelBasePath: '/secret-portal',
       },
     });
     const reload = vi.fn();
@@ -79,7 +84,7 @@ describe('useSettingsLogic externalApi normalization', () => {
       expect(reload).not.toHaveBeenCalled();
       expect(showToast).toHaveBeenCalledWith(expect.any(String), 'success');
       expect(useSettingsStore().config.fileName).toBe('MiHub-Updated');
-      expect(useSessionStore().subscriptionConfig.customLoginPath).toBe('/secret-portal');
+      expect(useSessionStore().subscriptionConfig.panelBasePath).toBe('/secret-portal');
       expect(queryClient.getQueryData(QUERY_KEYS.settings)?.fileName).toBe('MiHub-Updated');
     } finally {
       window.location.reload = originalReload;

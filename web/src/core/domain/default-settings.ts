@@ -33,6 +33,7 @@ export const DEFAULT_SHARED_SETTINGS = {
   fileName: 'MiHub',
   myToken: '',
   profileToken: 'sub',
+  panelBasePath: '',
   publicUrl: '',
   tokenAutoRotate: {
     enabled: false,

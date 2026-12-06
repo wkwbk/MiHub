@@ -78,15 +78,17 @@ func TestAppStartRandomPortStaticAssetsAndGracefulShutdown(t *testing.T) {
 		t.Fatalf("expected no-store Cache-Control on HTML, got %q", cc)
 	}
 
-	// Unauthenticated /dashboard/agents is blocked by L7 EvaluatePageAccess with disguise 404.
-	respDash, err := http.Get(instance.BaseURL() + "/dashboard/agents")
-	if err != nil {
-		t.Fatalf("GET /dashboard/agents: %v", err)
-	}
-	_, _ = io.Copy(io.Discard, respDash.Body)
-	respDash.Body.Close()
-	if respDash.StatusCode != http.StatusNotFound {
-		t.Fatalf("expected 404 disguise block for unauthenticated /dashboard/agents, got %d", respDash.StatusCode)
+	// Unauthenticated /panel/agents and legacy /dashboard/agents are blocked by L7 EvaluatePageAccess with disguise 404.
+	for _, blockedPath := range []string{"/panel/agents", "/dashboard/agents"} {
+		respBlocked, err := http.Get(instance.BaseURL() + blockedPath)
+		if err != nil {
+			t.Fatalf("GET %s: %v", blockedPath, err)
+		}
+		_, _ = io.Copy(io.Discard, respBlocked.Body)
+		respBlocked.Body.Close()
+		if respBlocked.StatusCode != http.StatusNotFound {
+			t.Fatalf("expected 404 disguise block for unauthenticated %s, got %d", blockedPath, respBlocked.StatusCode)
+		}
 	}
 
 	// Static hashed asset returns immutable Cache-Control.

@@ -27,7 +27,7 @@ vi.mock('@/components/modals/CopyLinkModal.vue', () => ({
   default: { template: '<div />' },
 }));
 
-const route = reactive({ query: {}, path: '/dashboard/settings' });
+const route = reactive({ query: {}, path: '/panel/settings' });
 
 vi.mock('vue-router', async () => {
   const actual = await vi.importActual('vue-router');
@@ -73,7 +73,7 @@ describe('MySubscriptionsView 深链 focus (?focus=profiles)', () => {
   beforeEach(() => {
     scrollSpy.mockClear();
     route.query = {};
-    route.path = '/dashboard/subscriptions';
+    route.path = '/panel/subscriptions';
     setActivePinia(createPinia());
     useDataStore().profiles = [];
     Element.prototype.scrollIntoView = scrollSpy;

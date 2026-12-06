@@ -5,7 +5,7 @@ withDefaults(
   defineProps<{
     textSizeClass?: string;
     iconSize?: number;
-    // 跳转目标：已登录时由调用方传入 /dashboard，避免先落到 "/" 再被重定向，
+    // 跳转目标：已登录时由调用方传入管理面板基路径（默认 /panel），避免先落到 "/" 再被重定向，
     // 造成仪表盘组件树卸载后重新挂载（定时器重启、数据重复校验、界面闪烁）。
     to?: string;
   }>(),

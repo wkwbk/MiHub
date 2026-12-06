@@ -86,11 +86,12 @@ func runSubcommand(subcmd string, args []string, stdout, stderr io.Writer, promp
 		if res.AlreadyInitialized {
 			fmt.Fprintln(stdout, "MiHub Master 已初始化，保留现有数据库凭据未改动（如需重置请使用 --force）。")
 			fmt.Fprintf(stdout, "Data Dir         : %s\n", res.DataDir)
+			fmt.Fprintf(stdout, "Panel Path       : %s\n", res.PanelPath)
 			fmt.Fprintf(stdout, "Login Path       : %s\n", res.LoginPath)
 			return 0
 		}
 
-		ctl.RenderInitCredentials(stdout, res.DataDir, res.LoginPath, res.AdminPassword, res.SubToken, res.WorkerToken)
+		ctl.RenderInitCredentials(stdout, res.DataDir, res.PanelPath, res.AdminPassword, res.SubToken, res.WorkerToken)
 		return 0
 
 	case "reset-password":
@@ -151,7 +152,7 @@ func runSubcommand(subcmd string, args []string, stdout, stderr io.Writer, promp
 		fs := flag.NewFlagSet("reset-path", flag.ContinueOnError)
 		fs.SetOutput(stderr)
 		dataDir := fs.String("data-dir", defaultDataDir(), "Directory for persisted master state and SQLite DB")
-		customPath := fs.String("path", "", "Explicit custom login path starting with '/' (generates random stealth path if omitted)")
+		customPath := fs.String("path", "", "Explicit custom panel base path starting with '/' (generates random stealth path if omitted)")
 		if err := fs.Parse(args); err != nil {
 			return 2
 		}
@@ -161,7 +162,7 @@ func runSubcommand(subcmd string, args []string, stdout, stderr io.Writer, promp
 			fmt.Fprintf(stderr, "[master] reset-path failed: %v\n", err)
 			return 1
 		}
-		resolved, resetErr := auth.ResetLoginPath(ctx, database, *customPath)
+		resolved, resetErr := auth.ResetPanelPath(ctx, database, *customPath)
 		closeErr := database.Close()
 		if resetErr != nil {
 			fmt.Fprintf(stderr, "[master] reset-path failed: %v\n", resetErr)
@@ -171,8 +172,9 @@ func runSubcommand(subcmd string, args []string, stdout, stderr io.Writer, promp
 			fmt.Fprintf(stderr, "[master] database close failed: %v\n", closeErr)
 			return 1
 		}
-		fmt.Fprintln(stdout, "管理员登录路径已更新：")
-		fmt.Fprintf(stdout, "Login Path       : %s\n", resolved)
+		fmt.Fprintln(stdout, "管理后台路径已更新：")
+		fmt.Fprintf(stdout, "Panel Path       : %s\n", resolved)
+		fmt.Fprintf(stdout, "Login Path       : %s\n", auth.PanelLoginPath(resolved))
 		return 0
 
 	case "disable-2fa":
@@ -289,6 +291,7 @@ func runSubcommand(subcmd string, args []string, stdout, stderr io.Writer, promp
 
 		fmt.Fprintf(stdout, "Data Dir         : %s\n", info.DataDir)
 		fmt.Fprintf(stdout, "Database         : %s (%s)\n", info.DBPath, dbState)
+		fmt.Fprintf(stdout, "Panel Path       : %s\n", info.PanelPath)
 		fmt.Fprintf(stdout, "Login Path       : %s\n", info.LoginPath)
 		fmt.Fprintf(stdout, "Password Set     : %s\n", pwSet)
 		fmt.Fprintf(stdout, "2FA Enabled      : %s\n", twoFA)

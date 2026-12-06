@@ -3,6 +3,8 @@ package webui
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
+	"encoding/json"
 	"io"
 	"io/fs"
 	"mime"
@@ -18,6 +20,48 @@ import (
 
 	"github.com/wkwbk/MiHub/web"
 )
+
+// AppBootstrapConfig carries server-resolved panel base path settings injected into index.html.
+type AppBootstrapConfig struct {
+	PanelBasePath      string `json:"panelBasePath,omitempty"`
+	HasCustomPanelPath bool   `json:"hasCustomPanelPath"`
+}
+
+type appBootstrapContextKey struct{}
+
+// WithAppBootstrapConfig attaches AppBootstrapConfig to ctx for index.html injection.
+func WithAppBootstrapConfig(ctx context.Context, cfg AppBootstrapConfig) context.Context {
+	return context.WithValue(ctx, appBootstrapContextKey{}, cfg)
+}
+
+// AppBootstrapConfigFromContext retrieves AppBootstrapConfig from ctx if present.
+func AppBootstrapConfigFromContext(ctx context.Context) (AppBootstrapConfig, bool) {
+	if ctx == nil {
+		return AppBootstrapConfig{}, false
+	}
+	cfg, ok := ctx.Value(appBootstrapContextKey{}).(AppBootstrapConfig)
+	return cfg, ok
+}
+
+func injectAppBootstrapHTML(htmlBytes []byte, cfg AppBootstrapConfig) []byte {
+	rawJSON, err := json.Marshal(cfg)
+	if err != nil {
+		return htmlBytes
+	}
+	escapedJSON := strings.ReplaceAll(string(rawJSON), "<", `\u003c`)
+	escapedJSON = strings.ReplaceAll(escapedJSON, "-->", `--\u003e`)
+	injection := `<script id="__MIHUB_APP_CONFIG__" type="application/json">` + escapedJSON + `</script>`
+
+	htmlStr := string(htmlBytes)
+	lowerHTML := strings.ToLower(htmlStr)
+	if idx := strings.Index(lowerHTML, "</head>"); idx >= 0 {
+		return []byte(htmlStr[:idx] + injection + "\n" + htmlStr[idx:])
+	}
+	if idx := strings.Index(lowerHTML, "</body>"); idx >= 0 {
+		return []byte(htmlStr[:idx] + injection + "\n" + htmlStr[idx:])
+	}
+	return []byte(injection + "\n" + htmlStr)
+}
 
 type cachedGzipEntry struct {
 	size    int64
@@ -110,6 +154,12 @@ func serveFileIfExists(w http.ResponseWriter, r *http.Request, staticFS fs.FS, r
 		}
 	}
 
+	if relPath == "index.html" {
+		if cfg, ok := AppBootstrapConfigFromContext(r.Context()); ok {
+			return serveInjectedIndexHTML(w, r, staticFS, relPath, cfg)
+		}
+	}
+
 	ext := strings.ToLower(filepath.Ext(relPath))
 	if ext == ".html" || ext == ".htm" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -156,6 +206,51 @@ func serveFileIfExists(w http.ResponseWriter, r *http.Request, staticFS fs.FS, r
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {
 		_, _ = w.Write(data)
+	}
+	return true
+}
+
+func serveInjectedIndexHTML(w http.ResponseWriter, r *http.Request, staticFS fs.FS, relPath string, cfg AppBootstrapConfig) bool {
+	f, err := staticFS.Open(relPath)
+	if err != nil {
+		return false
+	}
+	raw, readErr := io.ReadAll(f)
+	_ = f.Close()
+	if readErr != nil {
+		return false
+	}
+
+	injected := injectAppBootstrapHTML(raw, cfg)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	applyNoStoreHeaders(w.Header())
+	ensureVaryAcceptEncoding(w.Header())
+
+	if acceptsGzip(r) && r.Header.Get("Range") == "" {
+		var buf bytes.Buffer
+		gw, gzErr := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+		if gzErr == nil {
+			if _, wErr := gw.Write(injected); wErr == nil {
+				if cErr := gw.Close(); cErr == nil {
+					gzBytes := buf.Bytes()
+					w.Header().Set("Content-Encoding", "gzip")
+					w.Header().Set("Content-Length", strconv.Itoa(len(gzBytes)))
+					w.WriteHeader(http.StatusOK)
+					if r.Method != http.MethodHead {
+						_, _ = w.Write(gzBytes)
+					}
+					return true
+				}
+			} else {
+				_ = gw.Close()
+			}
+		}
+	}
+
+	w.Header().Set("Content-Length", strconv.Itoa(len(injected)))
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(injected)
 	}
 	return true
 }

@@ -5,10 +5,20 @@ import { extractErrorMessage } from '@/utils/error-handler.js';
 import { prefetchLoader } from '@/utils/prefetch.js';
 import type { PrefetchLoader } from '@/utils/prefetch.js';
 import { t } from '@/i18n/index.js';
+import {
+  extractPanelSubPath,
+  getPanelBasePath,
+  getPanelLoginPath,
+  isWithinPanelBasePath,
+  normalizePanelBasePath,
+  panelBasePathRef,
+  registerPanelBaseChangeHandler,
+} from '@/utils/panel-path.js';
 
 export interface AuthGuardContext {
   state: string;
   loginPath?: string;
+  panelBasePath?: string;
 }
 
 export type AuthContextResolver = () => AuthGuardContext;
@@ -37,33 +47,115 @@ const MySubscriptionsView = () => import('@/views/MySubscriptionsView.vue');
 const AgentHubView = () => import('@/views/AgentHubView.vue');
 const LogsCenterView = () => import('@/views/LogsCenterView.vue');
 const SettingsView = () => import('@/views/SettingsView.vue');
-
 const HomeView = () => import('@/views/HomeView.vue');
+const EntranceView = () => import('@/views/Entrance.vue');
 
-const ROUTE_PREFETCH_LOADERS: Record<string, PrefetchLoader> = {
-  '/dashboard': DashboardView,
-  '/dashboard/groups': SubscriptionGroupsView,
-  '/dashboard/nodes': ManualNodesView,
-  '/dashboard/subscriptions': MySubscriptionsView,
-  '/dashboard/agents': AgentHubView,
-  '/dashboard/logs': LogsCenterView,
-  '/dashboard/settings': SettingsView,
-  '/': HomeView,
-  '/explore': HomeView,
+const ROUTE_PREFETCH_SUB_LOADERS: Record<string, PrefetchLoader> = {
+  '': DashboardView,
+  '/groups': SubscriptionGroupsView,
+  '/nodes': ManualNodesView,
+  '/subscriptions': MySubscriptionsView,
+  '/agents': AgentHubView,
+  '/logs': LogsCenterView,
+  '/settings': SettingsView,
 };
 
 export function prefetchRoute(path: string): void {
-  const loader = ROUTE_PREFETCH_LOADERS[path];
+  if (path === '/' || path === '/explore') {
+    prefetchLoader(HomeView);
+    return;
+  }
+  const subPath = isWithinPanelBasePath(path) ? extractPanelSubPath(path) : path;
+  const loader = ROUTE_PREFETCH_SUB_LOADERS[subPath];
   if (loader) {
     prefetchLoader(loader);
   }
 }
 
-let authContextResolver: AuthContextResolver = () => ({ state: 'loading', loginPath: '/login' });
+let authContextResolver: AuthContextResolver = () => ({
+  state: 'loading',
+  loginPath: getPanelLoginPath(),
+  panelBasePath: getPanelBasePath(),
+});
 
 export function configureAuthGuard(resolver: AuthContextResolver | null | undefined): void {
   authContextResolver = typeof resolver === 'function' ? resolver : authContextResolver;
 }
+
+export function buildPanelRoutes(basePath: string): RouteRecordRaw[] {
+  const cleanBase = normalizePanelBasePath(basePath);
+  return [
+    {
+      path: cleanBase,
+      name: 'Dashboard',
+      component: DashboardView,
+      meta: { titleKey: 'pageTitles.dashboard', requiresAuth: true },
+    },
+    {
+      path: `${cleanBase}/groups`,
+      name: 'SubscriptionGroups',
+      component: SubscriptionGroupsView,
+      meta: { titleKey: 'pageTitles.groups', requiresAuth: true },
+    },
+    {
+      path: `${cleanBase}/nodes`,
+      name: 'ManualNodes',
+      component: ManualNodesView,
+      meta: { titleKey: 'pageTitles.nodes', requiresAuth: true },
+    },
+    {
+      path: `${cleanBase}/subscriptions`,
+      name: 'MySubscriptions',
+      component: MySubscriptionsView,
+      meta: { titleKey: 'pageTitles.subscriptions', requiresAuth: true },
+    },
+    {
+      path: `${cleanBase}/agents`,
+      name: 'AgentHub',
+      component: AgentHubView,
+      meta: { titleKey: 'pageTitles.agents', requiresAuth: true },
+    },
+    {
+      path: `${cleanBase}/logs`,
+      name: 'LogsCenter',
+      component: LogsCenterView,
+      meta: { titleKey: 'pageTitles.logs', requiresAuth: true },
+    },
+    {
+      path: `${cleanBase}/settings`,
+      name: 'Settings',
+      component: SettingsView,
+      meta: { titleKey: 'pageTitles.settings', requiresAuth: true },
+    },
+    {
+      path: `${cleanBase}/login`,
+      name: 'PanelLogin',
+      component: EntranceView,
+      meta: { title: 'MiHub', isPublic: true },
+    },
+  ];
+}
+
+const ENTRANCE_ROUTE: RouteRecordRaw = {
+  path: '/:pathMatch(.*)*',
+  name: 'Entrance',
+  component: EntranceView,
+  meta: { title: 'MiHub', isPublic: true },
+};
+
+const MANAGED_PANEL_ROUTE_NAMES = [
+  'Dashboard',
+  'SubscriptionGroups',
+  'ManualNodes',
+  'MySubscriptions',
+  'AgentHub',
+  'LogsCenter',
+  'Settings',
+  'PanelLogin',
+  'Entrance',
+] as const;
+
+let currentRegisteredPanelBase = getPanelBasePath();
 
 const routes: RouteRecordRaw[] = [
   {
@@ -78,54 +170,8 @@ const routes: RouteRecordRaw[] = [
     component: HomeView,
     meta: { titleKey: 'pageTitles.publicPage', isPublic: true },
   },
-  {
-    path: '/dashboard',
-    name: 'Dashboard',
-    component: DashboardView,
-    meta: { titleKey: 'pageTitles.dashboard', requiresAuth: true },
-  },
-  {
-    path: '/dashboard/groups',
-    name: 'SubscriptionGroups',
-    component: SubscriptionGroupsView,
-    meta: { titleKey: 'pageTitles.groups', requiresAuth: true },
-  },
-  {
-    path: '/dashboard/nodes',
-    name: 'ManualNodes',
-    component: ManualNodesView,
-    meta: { titleKey: 'pageTitles.nodes', requiresAuth: true },
-  },
-  {
-    path: '/dashboard/subscriptions',
-    name: 'MySubscriptions',
-    component: MySubscriptionsView,
-    meta: { titleKey: 'pageTitles.subscriptions', requiresAuth: true },
-  },
-  {
-    path: '/dashboard/agents',
-    name: 'AgentHub',
-    component: AgentHubView,
-    meta: { titleKey: 'pageTitles.agents', requiresAuth: true },
-  },
-  {
-    path: '/dashboard/logs',
-    name: 'LogsCenter',
-    component: LogsCenterView,
-    meta: { titleKey: 'pageTitles.logs', requiresAuth: true },
-  },
-  {
-    path: '/dashboard/settings',
-    name: 'Settings',
-    component: SettingsView,
-    meta: { titleKey: 'pageTitles.settings', requiresAuth: true },
-  },
-  {
-    path: '/:pathMatch(.*)*',
-    name: 'Entrance',
-    component: () => import('@/views/Entrance.vue'),
-    meta: { title: 'MiHub', isPublic: true },
-  },
+  ...buildPanelRoutes(currentRegisteredPanelBase),
+  ENTRANCE_ROUTE,
 ];
 
 if (typeof window !== 'undefined' && 'scrollRestoration' in window.history) {
@@ -144,6 +190,31 @@ const router = createRouter({
   },
 });
 
+export function syncRouterPanelBasePath(nextBasePath: string): string {
+  const normalized = normalizePanelBasePath(nextBasePath);
+  if (panelBasePathRef.value !== normalized) {
+    panelBasePathRef.value = normalized;
+  }
+  if (currentRegisteredPanelBase === normalized) {
+    return normalized;
+  }
+  for (const name of MANAGED_PANEL_ROUTE_NAMES) {
+    if (router.hasRoute(name)) {
+      router.removeRoute(name);
+    }
+  }
+  for (const route of buildPanelRoutes(normalized)) {
+    router.addRoute(route);
+  }
+  router.addRoute(ENTRANCE_ROUTE);
+  currentRegisteredPanelBase = normalized;
+  return normalized;
+}
+
+registerPanelBaseChangeHandler((nextBasePath) => {
+  syncRouterPanelBasePath(nextBasePath);
+});
+
 // 自动恢复动态 chunk 加载失败导致的白屏
 router.onError((error: unknown) => {
   const message = extractErrorMessage(error);
@@ -159,10 +230,13 @@ router.beforeEach((to) => {
   }
 
   const context = authContextResolver() || {};
-  if (context.state === 'loggedIn' && to.name === 'Entrance') {
-    const resolvedLoginPath = context.loginPath || '/login';
-    if (to.path === resolvedLoginPath) {
-      return { path: '/dashboard', replace: true };
+  const resolvedPanelBase = context.panelBasePath || getPanelBasePath();
+  const resolvedLoginPath = context.loginPath || getPanelLoginPath(resolvedPanelBase);
+
+  if (context.state === 'loggedIn' && (to.name === 'PanelLogin' || to.name === 'Entrance')) {
+    const cleanToPath = to.path.replace(/\/+$/, '') || '/';
+    if (cleanToPath === resolvedLoginPath) {
+      return { path: resolvedPanelBase, replace: true };
     }
   }
 
@@ -172,8 +246,8 @@ router.beforeEach((to) => {
   if (context.state === 'loggedIn') return true;
 
   return {
-    path: context.loginPath || '/login',
-    query: { redirect: to.fullPath },
+    path: resolvedLoginPath,
+    ...(to.fullPath && to.fullPath !== resolvedPanelBase ? { query: { redirect: to.fullPath } } : {}),
   };
 });
 

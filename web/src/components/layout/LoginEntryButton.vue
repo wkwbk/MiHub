@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { LogIn } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
+import { getPanelLoginPath } from '@/utils/panel-path.js';
 
 const props = withDefaults(
   defineProps<{
@@ -14,7 +15,7 @@ const props = withDefaults(
 
 const { t } = useI18n();
 
-const loginPath = computed(() => props.to || '/login');
+const loginPath = computed(() => props.to || getPanelLoginPath());
 </script>
 
 <template>

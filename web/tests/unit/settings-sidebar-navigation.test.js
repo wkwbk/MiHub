@@ -7,7 +7,7 @@ import SettingsSidebar from '@/components/settings/SettingsSidebar.vue';
 import { createI18n } from '@/i18n/index.js';
 import { resolveSettingsTab, SETTINGS_ACTIVE_TAB_STORAGE_KEY } from '@/utils/dashboard-deeplink.js';
 
-const route = reactive({ query: {}, path: '/dashboard/settings' });
+const route = reactive({ query: {}, path: '/panel/settings' });
 const replaceSpy = vi.fn((target) => {
   if (target?.query) {
     route.query = { ...target.query };
@@ -98,7 +98,7 @@ describe('Settings navigation persistence & responsive sidebar UX', () => {
   beforeEach(() => {
     replaceSpy.mockClear();
     route.query = {};
-    route.path = '/dashboard/settings';
+    route.path = '/panel/settings';
     sessionStorage.clear();
     setActivePinia(createPinia());
   });
@@ -152,7 +152,7 @@ describe('Settings navigation persistence & responsive sidebar UX', () => {
       expect(sessionStorage.getItem(SETTINGS_ACTIVE_TAB_STORAGE_KEY)).toBe('basic');
     });
 
-    it('restores last visited tab from sessionStorage when re-entering /dashboard/settings without query', () => {
+    it('restores last visited tab from sessionStorage when re-entering /panel/settings without query', () => {
       sessionStorage.setItem(SETTINGS_ACTIVE_TAB_STORAGE_KEY, 'system');
       const wrapper = mountSettingsView();
 

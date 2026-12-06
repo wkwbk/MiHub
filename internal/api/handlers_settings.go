@@ -23,10 +23,11 @@ const (
 // DefaultSettings returns a fresh copy of the full MiHub default settings.
 func DefaultSettings() map[string]any {
 	return map[string]any{
-		"fileName":     "MiHub",
-		"myToken":      "",
-		"profileToken": "sub",
-		"publicUrl":    "",
+		"fileName":      "MiHub",
+		"myToken":       "",
+		"profileToken":  "sub",
+		"panelBasePath": "",
+		"publicUrl":     "",
 		"tokenAutoRotate": map[string]any{
 			"enabled":       false,
 			"intervalDays":  2,
@@ -221,6 +222,13 @@ func (rt *Router) redactSettings(ctx context.Context, settings map[string]any, s
 		cleaned[k] = v
 	}
 	delete(cleaned, "botToken")
+	resolvedPanel := auth.ResolvePanelBasePath(settings)
+	if auth.IsCustomPanelBasePath(resolvedPanel) {
+		cleaned["panelBasePath"] = resolvedPanel
+	} else {
+		cleaned["panelBasePath"] = ""
+	}
+	delete(cleaned, "customLoginPath")
 
 	defShortLink := DefaultSettings()["shortLink"].(map[string]any)
 	rawSL, _ := cleaned["shortLink"].(map[string]any)
@@ -424,15 +432,27 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if clp, exists := body["customLoginPath"]; exists {
-		s, _ := clp.(string)
-		if strings.TrimSpace(s) != "" {
-			normalizedLoginPath, lpErr := auth.ValidateCustomLoginPath(s)
-			if lpErr != nil {
-				writeFailMessage(w, http.StatusBadRequest, lpErr.Error())
+	if _, hasPanelPath := body["panelBasePath"]; !hasPanelPath {
+		if clp, hasLegacy := body["customLoginPath"]; hasLegacy {
+			body["panelBasePath"] = clp
+		}
+	}
+	delete(body, "customLoginPath")
+	if pbp, exists := body["panelBasePath"]; exists {
+		s, _ := pbp.(string)
+		if strings.TrimSpace(s) == "" {
+			body["panelBasePath"] = ""
+		} else {
+			normalizedPanelPath, ppErr := auth.ValidateCustomPanelPath(s)
+			if ppErr != nil {
+				writeFailMessage(w, http.StatusBadRequest, ppErr.Error())
 				return
 			}
-			body["customLoginPath"] = normalizedLoginPath
+			if normalizedPanelPath == auth.DefaultPanelBasePath {
+				body["panelBasePath"] = ""
+			} else {
+				body["panelBasePath"] = normalizedPanelPath
+			}
 		}
 	}
 	if mt, exists := body["myToken"]; exists {
@@ -851,8 +871,17 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	}
 
 	finalSettings := cloneMap(oldSettings)
+	auth.MigrateLegacyPanelBasePathInMap(finalSettings)
 	for k, v := range incoming {
 		finalSettings[k] = v
+	}
+	delete(finalSettings, "customLoginPath")
+
+	effectivePanel := auth.ResolvePanelBasePath(finalSettings)
+	effectiveSub := normalizeSubPathSegment(finalSettings["profileToken"], "sub")
+	if strings.EqualFold(repo.GetPathRootSegment(effectivePanel), repo.GetPathRootSegment(effectiveSub)) {
+		writeFailMessage(w, http.StatusBadRequest, "管理后台路径与订阅 URL 路径的一级前缀不能相同")
+		return
 	}
 
 	if err := rt.settings.PutJSON(r.Context(), repo.SettingsKeyMain, finalSettings); err != nil {

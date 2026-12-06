@@ -95,7 +95,7 @@ docker compose up -d --build
 
 ### 常用环境变量与命令行参数
 
-- `mihub-master init` / `ADMIN_PASSWORD`：生产环境推荐使用 `mihub-master init` 一次性初始化 Argon2id 随机密码、隐身 `customLoginPath`、全局订阅 Token 与 Worker Token；Docker / CI / E2E 或开发测试也可直接设置 `ADMIN_PASSWORD`。
+- `mihub-master init` / `ADMIN_PASSWORD`：生产环境推荐使用 `mihub-master init` 一次性初始化 Argon2id 随机密码、隐身后台基路径 `panelBasePath`（默认 `/panel`，登录入口 `<panelBasePath>/login`）、全局订阅 Token 与 Worker Token；Docker / CI / E2E 或开发测试也可直接设置 `ADMIN_PASSWORD`。
 - `COOKIE_SECRET`：可选的 HMAC 会话签名密钥（省略时自动生成并持久化至 SQLite `settings` 表）。
 - `MIHUB_LISTEN` / `--listen`：HTTP 监听地址（默认 `127.0.0.1:18080`）。
 - `MIHUB_DATA_DIR` / `--data-dir`：存放 `mihub.db` 与 Master 运行数据的目录（默认 `./data/master`，systemd 安装使用 `/var/lib/mihub`）。
@@ -107,7 +107,7 @@ docker compose up -d --build
 - `CRON_SECRET`：可选的外部触发 `/cron/*` 的 Bearer / `?secret=` 鉴权密钥（默认已由进程内调度器自动执行）。
 - `GITHUB_TOKEN`：可选的只读 GitHub Token，用于提升版本检查与 `/api/github/release` 的 API 速率上限。
 - `CORS_ORIGINS`：可选的以逗号分隔的允许跨域浏览器 Origin 白名单（同源反代部署无需填写）。
-- `TURNSTILE_SITE_KEY`、`TURNSTILE_SECRET_KEY`：可选的登录页（隐身 `customLoginPath` 或 `/login`）与留言板 Cloudflare Turnstile 人机校验密钥。
+- `TURNSTILE_SITE_KEY`、`TURNSTILE_SECRET_KEY`：可选的登录页（`<panelBasePath>/login`，默认 `/panel/login`）与留言板 Cloudflare Turnstile 人机校验密钥。
 - `DISABLE_LOGIN_TURNSTILE` / `DISABLE_LOGIN_2FA`：设为 `true` 时分别可紧急跳过后台登录 Turnstile 验证或 TOTP 2FA 验证。
 - `--allow-private-fetch`（`MIHUB_ALLOW_PRIVATE_FETCH=true`）：仅用于本地开发与 E2E 测试，允许抓取回环/私网地址上游；生产环境务必保持 `false`。
 

@@ -1,7 +1,7 @@
 /**
  * 系统保留一级路径列表（前后端共用）
  * 这些路径会与前端路由或后端 API / 静态资源路径冲突，
- * 不允许用作自定义登录路径或订阅 URL 路径（默认订阅路径 /sub 除外）。
+ * 不允许用作自定义管理后台路径（默认 /panel 除外）或订阅 URL 路径（默认 /sub 除外）。
  */
 const RESERVED_PATH_ROOTS = Object.freeze([
   'settings',
@@ -10,12 +10,17 @@ const RESERVED_PATH_ROOTS = Object.freeze([
   'nodes',
   'subscriptions',
   'dashboard',
+  'panel',
+  'agents',
+  'logs',
   'api',
   'explore',
   'sub',
   'cron',
   'assets',
+  'icons',
   '@vite',
+  '_desktop',
   'public',
   'profile',
   'offline',
@@ -68,4 +73,19 @@ export function normalizeSubPath(value: unknown, fallback = 'sub'): string {
 export function isReservedSubPath(value: string): boolean {
   const segment = getPathRootSegment(value);
   return Boolean(segment && segment !== 'sub' && RESERVED_PATH_ROOT_SET.has(segment));
+}
+
+/**
+ * 判断输入值是否命中管理后台路径保留字（允许留空或默认 '/panel'，拒绝根路径 '/' 及系统保留一级路径）
+ */
+export function isReservedPanelPath(value: string): boolean {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim().replace(/^\/+|\/+$/g, '');
+  if (!trimmed) {
+    return value.trim().includes('/');
+  }
+  if (trimmed.toLowerCase() === 'panel') {
+    return false;
+  }
+  return isReservedPathRoot(trimmed);
 }

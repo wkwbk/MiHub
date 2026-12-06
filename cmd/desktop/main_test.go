@@ -86,7 +86,7 @@ func TestResolveDesktopListenAddrFallbackWhenOccupied(t *testing.T) {
 func TestDesktopURLAndThemeHelpers(t *testing.T) {
 	const base = "http://127.0.0.1:18992"
 
-	if isExternalWebURL("http://127.0.0.1:18992/dashboard/settings", base) {
+	if isExternalWebURL("http://127.0.0.1:18992/panel/settings", base) {
 		t.Fatalf("expected same-origin local URL not to be external")
 	}
 	if !isExternalWebURL("https://github.com/wkwbk/MiHub", base) {
@@ -95,7 +95,7 @@ func TestDesktopURLAndThemeHelpers(t *testing.T) {
 	if isExternalWebURL("mailto:test@example.com", base) {
 		t.Fatalf("expected non-http(s) URL not to be treated as external web URL")
 	}
-	if isExternalWebURL("/dashboard", base) {
+	if isExternalWebURL("/panel", base) {
 		t.Fatalf("expected relative URL not to be external")
 	}
 

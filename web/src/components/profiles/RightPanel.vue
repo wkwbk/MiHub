@@ -12,6 +12,7 @@ import { createShortLink } from '@/lib/api.js';
 import { isReservedSubPath, normalizeSubPath } from '@/core/domain/reserved-paths.js';
 import { getProfileShareIdentifier } from '@/core/domain/profile-link.js';
 import { shadowrocketConfigUrl } from '@/core/domain/shadowrocket-links.js';
+import { buildPanelPath } from '@/utils/panel-path.js';
 
 const props = withDefaults(
   defineProps<{
@@ -78,7 +79,7 @@ const setupTasks = computed(() => {
       id: 'profile-token',
       title: t('dashboard.linkCard.profileTokenTitle'),
       description: t('dashboard.linkCard.profileTokenDesc'),
-      to: '/dashboard/settings?focus=profileToken',
+      to: `${buildPanelPath('/settings')}?focus=profileToken`,
     });
   }
   if (!mainTokenReady.value) {
@@ -86,7 +87,7 @@ const setupTasks = computed(() => {
       id: 'main-token',
       title: t('dashboard.linkCard.mainTokenTitle'),
       description: t('dashboard.linkCard.mainTokenDesc'),
-      to: '/dashboard/settings?focus=mytoken',
+      to: `${buildPanelPath('/settings')}?focus=mytoken`,
     });
   }
   if (!hasProfiles.value) {
@@ -94,7 +95,7 @@ const setupTasks = computed(() => {
       id: 'profile',
       title: t('dashboard.linkCard.profileTitle'),
       description: t('dashboard.linkCard.profileDesc'),
-      to: '/dashboard/subscriptions?focus=profiles',
+      to: `${buildPanelPath('/subscriptions')}?focus=profiles`,
     });
   }
   return tasks;
@@ -458,8 +459,8 @@ onUnmounted(() => {
           <span>
             {{ t('dashboard.linkCard.fixedTokenHint', { name: requiredToken.name }) }}
             <router-link
+              :to="buildPanelPath('/settings')"
               class="font-medium text-fg underline decoration-line-strong underline-offset-4 transition-colors hover:text-fg-muted"
-              to="/dashboard/settings"
               >{{ t('dashboard.linkCard.settingsLink') }}</router-link
             >
             {{

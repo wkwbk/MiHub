@@ -217,7 +217,7 @@ func TestSystemErrorReportsLifecycle(t *testing.T) {
 	postResp, err := http.Post(
 		baseURL+"/api/system/error_report",
 		"application/json",
-		strings.NewReader(`{"message":"TypeError: undefined","context":"LogsView","url":"http://127.0.0.1/dashboard/logs","stack":"at foo.ts:12"}`),
+		strings.NewReader(`{"message":"TypeError: undefined","context":"LogsView","url":"http://127.0.0.1/panel/logs","stack":"at foo.ts:12"}`),
 	)
 	if err != nil {
 		t.Fatalf("POST /api/system/error_report: %v", err)

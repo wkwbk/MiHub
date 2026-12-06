@@ -1,5 +1,6 @@
 import type { Router } from 'vue-router';
-import { MAIN_NAV_ITEMS } from '@/constants/navigation.js';
+import { getMainNavItems } from '@/constants/navigation.js';
+import { buildPanelPath } from '@/utils/panel-path.js';
 
 declare global {
   interface Window {
@@ -79,7 +80,7 @@ export function installDesktopAppGuards(router: Router): () => void {
     // Desktop app shortcuts: Ctrl/Cmd + , opens Settings; Ctrl/Cmd + ArrowUp scrolls to top; Ctrl/Cmd + 1..6 switches top-level tabs.
     if (event.key === ',') {
       event.preventDefault();
-      void router.push('/dashboard/settings');
+      void router.push(buildPanelPath('/settings'));
       return;
     }
 
@@ -91,7 +92,7 @@ export function installDesktopAppGuards(router: Router): () => void {
 
     if (event.key >= '1' && event.key <= '9') {
       const idx = Number(event.key) - 1;
-      const item = MAIN_NAV_ITEMS[idx];
+      const item = getMainNavItems()[idx];
       if (item) {
         event.preventDefault();
         void router.push(item.path);

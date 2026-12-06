@@ -7,6 +7,17 @@ import { useDataStore } from '@/stores/useDataStore.js';
 import type { AppSettingsConfig, RawAppDataPayload } from '@/queries/useAppDataQueries.js';
 import { t } from '@/i18n/index.js';
 import { resolveSafeLoginRedirect } from '@/utils/login-path.js';
+import {
+  DEFAULT_PANEL_BASE_PATH,
+  getPanelBasePath,
+  getPanelLoginPath,
+  isCustomPanelBasePath,
+  isWithinPanelBasePath,
+  normalizePanelBasePath,
+  panelBasePathRef,
+  readBootstrappedAppConfig,
+  setPanelBasePath,
+} from '@/utils/panel-path.js';
 
 export type SessionState = 'loading' | 'loggedIn' | 'loggedOut';
 
@@ -31,11 +42,22 @@ interface CustomPagePublicConfig {
 export interface PublicConfig {
   enablePublicPage: boolean;
   isLoginPath: boolean;
-  hasCustomLoginPath: boolean;
+  hasCustomPanelPath: boolean;
+  panelBasePath?: string;
   defaultLocale?: string;
   turnstile: TurnstilePublicConfig;
   customPage: CustomPagePublicConfig;
   [key: string]: unknown;
+}
+
+function inferCustomBaseFromCurrentPath(pathname: string): string {
+  const clean = String(pathname || '').trim().replace(/\/+$/, '');
+  if (!clean || clean === '/') return '';
+  if (clean.endsWith('/login')) {
+    const base = clean.slice(0, -'/login'.length);
+    return base && isCustomPanelBasePath(base) ? normalizePanelBasePath(base) : '';
+  }
+  return isCustomPanelBasePath(clean) ? normalizePanelBasePath(clean) : '';
 }
 
 export const useSessionStore = defineStore('session', () => {
@@ -46,7 +68,7 @@ export const useSessionStore = defineStore('session', () => {
   const defaultPublicConfig: PublicConfig = Object.freeze({
     enablePublicPage: true,
     isLoginPath: false,
-    hasCustomLoginPath: false,
+    hasCustomPanelPath: false,
     turnstile: {
       siteKey: '',
       enableForGuestbook: false,
@@ -68,13 +90,47 @@ export const useSessionStore = defineStore('session', () => {
     enablePublicPage: false,
   });
 
+  const initialBootstrap = readBootstrappedAppConfig();
   const publicConfig = ref<PublicConfig>({
     ...defaultPublicConfig,
+    hasCustomPanelPath: Boolean(initialBootstrap?.hasCustomPanelPath),
+    ...(initialBootstrap?.panelBasePath ? { panelBasePath: initialBootstrap.panelBasePath } : {}),
     turnstile: { ...defaultPublicConfig.turnstile },
     customPage: { ...defaultPublicConfig.customPage },
   });
-  const verifiedLoginPath = ref('');
+  const verifiedPanelBasePath = ref(
+    initialBootstrap?.hasCustomPanelPath && initialBootstrap?.panelBasePath
+      ? normalizePanelBasePath(initialBootstrap.panelBasePath)
+      : '',
+  );
   const hasLoadedPublicConfig = ref(false);
+
+  const panelBasePath = computed(() => {
+    const configPath = subscriptionConfig.value?.panelBasePath;
+    if (typeof configPath === 'string' && configPath.trim()) {
+      return normalizePanelBasePath(configPath);
+    }
+    if (verifiedPanelBasePath.value) {
+      return verifiedPanelBasePath.value;
+    }
+    const pubPath = publicConfig.value?.panelBasePath;
+    if (typeof pubPath === 'string' && pubPath.trim()) {
+      return normalizePanelBasePath(pubPath);
+    }
+    return panelBasePathRef.value || DEFAULT_PANEL_BASE_PATH;
+  });
+
+  function applyPanelBasePath(nextBasePath: unknown): string {
+    const normalized = setPanelBasePath(nextBasePath);
+    const hasCustom = isCustomPanelBasePath(normalized);
+    verifiedPanelBasePath.value = hasCustom ? normalized : '';
+    publicConfig.value = {
+      ...publicConfig.value,
+      hasCustomPanelPath: hasCustom,
+      panelBasePath: normalized,
+    };
+    return normalized;
+  }
 
   async function checkSession(): Promise<void> {
     const currentPathname = typeof window !== 'undefined' ? window.location?.pathname || '' : '';
@@ -83,7 +139,22 @@ export const useSessionStore = defineStore('session', () => {
     if (pConfigResult.success) {
       const nextPublicConfig = pConfigResult.data as PublicConfig;
       publicConfig.value = nextPublicConfig;
-      verifiedLoginPath.value = nextPublicConfig?.isLoginPath ? currentPathname : '';
+      if (typeof nextPublicConfig.panelBasePath === 'string' && nextPublicConfig.panelBasePath.trim()) {
+        const normalized = setPanelBasePath(nextPublicConfig.panelBasePath);
+        if (nextPublicConfig.hasCustomPanelPath && nextPublicConfig.isLoginPath) {
+          verifiedPanelBasePath.value = normalized;
+        } else if (!nextPublicConfig.hasCustomPanelPath) {
+          verifiedPanelBasePath.value = '';
+        }
+      } else if (!nextPublicConfig.hasCustomPanelPath) {
+        verifiedPanelBasePath.value = '';
+        setPanelBasePath(DEFAULT_PANEL_BASE_PATH);
+      } else if (nextPublicConfig.isLoginPath) {
+        const inferred = inferCustomBaseFromCurrentPath(currentPathname);
+        if (inferred) {
+          verifiedPanelBasePath.value = setPanelBasePath(inferred);
+        }
+      }
       hasLoadedPublicConfig.value = true;
     } else if (!hasLoadedPublicConfig.value) {
       publicConfig.value = {
@@ -91,7 +162,7 @@ export const useSessionStore = defineStore('session', () => {
         turnstile: { ...disabledPublicConfig.turnstile },
         customPage: { ...disabledPublicConfig.customPage },
       };
-      verifiedLoginPath.value = '';
+      verifiedPanelBasePath.value = '';
     }
 
     if (dataResult.success) {
@@ -99,12 +170,33 @@ export const useSessionStore = defineStore('session', () => {
       initialData.value = payload;
       if (payload?.config) {
         subscriptionConfig.value = payload.config;
+        const rawConfigPath = payload.config.panelBasePath;
+        if (rawConfigPath !== undefined) {
+          const resolvedBase = setPanelBasePath(rawConfigPath);
+          if (isCustomPanelBasePath(resolvedBase)) {
+            verifiedPanelBasePath.value = resolvedBase;
+          } else {
+            verifiedPanelBasePath.value = '';
+          }
+        }
       }
 
       const dataStore = useDataStore();
       dataStore.hydrateFromData(payload);
 
       sessionState.value = 'loggedIn';
+
+      if (
+        typeof window !== 'undefined' &&
+        router?.currentRoute?.value?.name === 'Entrance' &&
+        typeof router?.replace === 'function' &&
+        window.location?.pathname &&
+        isWithinPanelBasePath(window.location.pathname, getPanelBasePath())
+      ) {
+        void router
+          .replace(`${window.location.pathname}${window.location.search || ''}${window.location.hash || ''}`)
+          .catch(() => {});
+      }
     } else {
       if (dataResult.errorType === 'auth') {
         sessionState.value = 'loggedOut';
@@ -129,12 +221,13 @@ export const useSessionStore = defineStore('session', () => {
       if (!authenticated) {
         throw new Error(t('settings.sessionCheckFailed'));
       }
+      const targetBase = panelBasePath.value;
       const currentPath = router.currentRoute?.value?.path;
-      const target = resolveSafeLoginRedirect(
-        router.currentRoute?.value?.query?.redirect,
-        '/dashboard',
-        currentPath ? [currentPath] : [],
-      );
+      const disallow = [getPanelLoginPath(targetBase), '/login'];
+      if (currentPath && currentPath !== targetBase) {
+        disallow.push(currentPath);
+      }
+      const target = resolveSafeLoginRedirect(router.currentRoute?.value?.query?.redirect, targetBase, disallow);
       await router.push(target);
     } else {
       const err = new Error(result.error || t('settings.loginFailed')) as Error & {
@@ -159,31 +252,39 @@ export const useSessionStore = defineStore('session', () => {
   let logoutInFlightPromise: Promise<boolean | undefined> | null = null;
 
   const loginPath = computed(() => {
-    if (publicConfig.value?.hasCustomLoginPath) {
-      const ownPath = subscriptionConfig.value?.customLoginPath;
-      const normalized = typeof ownPath === 'string' ? ownPath.trim().replace(/^\/+/, '') : '';
-      if (normalized && normalized !== 'login') return `/${normalized}`;
-      if (verifiedLoginPath.value && verifiedLoginPath.value !== '/login') return verifiedLoginPath.value;
+    if (publicConfig.value?.hasCustomPanelPath) {
+      const ownPath = subscriptionConfig.value?.panelBasePath;
+      if (typeof ownPath === 'string' && isCustomPanelBasePath(ownPath)) {
+        return getPanelLoginPath(ownPath);
+      }
+      if (verifiedPanelBasePath.value && isCustomPanelBasePath(verifiedPanelBasePath.value)) {
+        return getPanelLoginPath(verifiedPanelBasePath.value);
+      }
+      const pubPath = publicConfig.value?.panelBasePath;
+      if (typeof pubPath === 'string' && isCustomPanelBasePath(pubPath)) {
+        return getPanelLoginPath(pubPath);
+      }
       return '/';
     }
-    return '/login';
+    return getPanelLoginPath(panelBasePath.value);
   });
 
-  function syncVerifiedCustomLoginPath(): void {
-    if (!publicConfig.value?.hasCustomLoginPath) return;
-    const knownLoginPath = loginPath.value;
-    if (knownLoginPath && knownLoginPath !== '/' && knownLoginPath !== '/login') {
-      verifiedLoginPath.value = knownLoginPath;
+  function syncVerifiedCustomPanelPath(): void {
+    if (!publicConfig.value?.hasCustomPanelPath) return;
+    const knownBase = panelBasePath.value;
+    if (knownBase && isCustomPanelBasePath(knownBase)) {
+      verifiedPanelBasePath.value = knownBase;
       publicConfig.value = {
         ...publicConfig.value,
         isLoginPath: true,
+        panelBasePath: knownBase,
       };
     }
   }
 
   async function handleUnauthorized(): Promise<boolean> {
     if (sessionState.value !== 'loggedIn') return false;
-    syncVerifiedCustomLoginPath();
+    syncVerifiedCustomPanelPath();
     sessionState.value = 'loggedOut';
     initialData.value = null;
     subscriptionConfig.value = {};
@@ -216,7 +317,7 @@ export const useSessionStore = defineStore('session', () => {
         }
       }
 
-      syncVerifiedCustomLoginPath();
+      syncVerifiedCustomPanelPath();
 
       const isPublicEnabled = publicConfig.value?.enablePublicPage !== false;
       const targetPath = isPublicEnabled ? '/' : loginPath.value;
@@ -245,11 +346,13 @@ export const useSessionStore = defineStore('session', () => {
   return {
     sessionState,
     isLoggingOut,
+    panelBasePath,
     loginPath,
     initialData,
     publicConfig,
-    verifiedLoginPath,
+    verifiedPanelBasePath,
     subscriptionConfig,
+    applyPanelBasePath,
     checkSession,
     handleUnauthorized,
     login,

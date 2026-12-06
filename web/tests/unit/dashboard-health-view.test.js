@@ -204,7 +204,7 @@ describe('DashboardView 待处理事项', () => {
     await primary.trigger('click');
 
     expect(pushMock).toHaveBeenCalledWith({
-      path: '/dashboard/settings',
+      path: '/panel/settings',
       query: { focus: 'mytoken' },
     });
   });
@@ -292,7 +292,7 @@ describe('DashboardView 待处理事项', () => {
     await primary.trigger('click');
 
     expect(pushMock).toHaveBeenCalledWith({
-      path: '/dashboard/groups',
+      path: '/panel/groups',
       query: { status: 'error' },
     });
   });
@@ -309,12 +309,12 @@ describe('DashboardView 待处理事项', () => {
     const item = wrapper.vm.dashboardHealthItems.find((i) => i.id === 'subscription-errors');
     // Precondition: this item genuinely carries both an action and a route.
     expect(item.action).toBe('openLog');
-    expect(item.actionRoute).toBe('/dashboard/groups');
+    expect(item.actionRoute).toBe('/panel/groups');
 
     wrapper.vm.handleHealthAction(item);
 
     expect(pushMock).toHaveBeenCalledWith({
-      path: '/dashboard/groups',
+      path: '/panel/groups',
       query: { status: 'error' },
     });
     expect(wrapper.vm.showLogModal).toBe(false);

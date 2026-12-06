@@ -18,6 +18,9 @@ import (
 )
 
 const (
+	// DefaultPanelBasePath is the built-in admin panel path prefix when no custom stealth base path is configured.
+	DefaultPanelBasePath = "/panel"
+
 	passwordUpperChars = "ABCDEFGHJKLMNPQRSTUVWXYZ"
 	passwordLowerChars = "abcdefghijkmnpqrstuvwxyz"
 	passwordDigitChars = "23456789"
@@ -30,6 +33,7 @@ type InitResult struct {
 	AlreadyInitialized bool
 	DataDir            string
 	DBPath             string
+	PanelPath          string
 	LoginPath          string
 	AdminPassword      string
 	SubToken           string
@@ -41,6 +45,7 @@ type InstanceInfo struct {
 	DataDir          string
 	DBPath           string
 	DBExists         bool
+	PanelPath        string
 	LoginPath        string
 	HasPassword      bool
 	TwoFactorEnabled bool
@@ -121,8 +126,8 @@ func GenerateRandomSubToken(length int) (string, error) {
 	return string(buf), nil
 }
 
-// GenerateRandomLoginPath generates a stealth login path formatted as /m-<8 lowercase alnum>.
-func GenerateRandomLoginPath() (string, error) {
+// GenerateRandomPanelPath generates a stealth panel base path formatted as /m-<8 lowercase alnum>.
+func GenerateRandomPanelPath() (string, error) {
 	suffix, err := GenerateRandomSubToken(8)
 	if err != nil {
 		return "", err
@@ -130,40 +135,125 @@ func GenerateRandomLoginPath() (string, error) {
 	return "/m-" + suffix, nil
 }
 
-// NormalizeLoginPath normalizes settings['main'].customLoginPath with "/login" fallback.
-func NormalizeLoginPath(raw any) string {
+// NormalizePanelBasePath normalizes settings['main'].panelBasePath with "/panel" fallback.
+func NormalizePanelBasePath(raw any) string {
 	s, _ := raw.(string)
 	trimmed := strings.Trim(strings.TrimSpace(s), "/")
-	if trimmed == "" {
-		return "/login"
+	if trimmed == "" || strings.EqualFold(trimmed, "panel") {
+		return DefaultPanelBasePath
 	}
 	return "/" + trimmed
 }
 
-// ValidateCustomLoginPath validates an explicit login path provided via CLI.
-func ValidateCustomLoginPath(raw string) (string, error) {
+// ResolvePanelBasePath resolves the active panel base path from settings['main'],
+// falling back to legacy customLoginPath if panelBasePath is not yet set.
+func ResolvePanelBasePath(settingsMain map[string]any) string {
+	if settingsMain == nil {
+		return DefaultPanelBasePath
+	}
+	if raw, exists := settingsMain["panelBasePath"]; exists {
+		return NormalizePanelBasePath(raw)
+	}
+	if raw, exists := settingsMain["customLoginPath"]; exists {
+		s, _ := raw.(string)
+		trimmed := strings.Trim(strings.TrimSpace(s), "/")
+		if trimmed == "" || strings.EqualFold(trimmed, "login") || strings.EqualFold(trimmed, "panel") {
+			return DefaultPanelBasePath
+		}
+		return "/" + trimmed
+	}
+	return DefaultPanelBasePath
+}
+
+// PanelLoginPath returns the canonical login route for the given panel base path.
+func PanelLoginPath(panelBasePath string) string {
+	return NormalizePanelBasePath(panelBasePath) + "/login"
+}
+
+// IsCustomPanelBasePath reports whether panelBasePath overrides the default /panel prefix.
+func IsCustomPanelBasePath(panelBasePath string) bool {
+	return NormalizePanelBasePath(panelBasePath) != DefaultPanelBasePath
+}
+
+// ValidateCustomPanelPath validates an explicit panel base path provided via settings or CLI.
+func ValidateCustomPanelPath(raw string) (string, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" || !strings.HasPrefix(trimmed, "/") {
-		return "", fmt.Errorf("登录路径必须以 / 开头")
+		return "", fmt.Errorf("管理后台路径必须以 / 开头")
 	}
 	if strings.Contains(trimmed, "//") {
-		return "", fmt.Errorf("登录路径不能包含连续斜杠 //")
+		return "", fmt.Errorf("管理后台路径不能包含连续斜杠 //")
 	}
 	normalized := "/" + strings.Trim(trimmed, "/")
 	if normalized == "/" {
-		return "", fmt.Errorf("登录路径不能为根路径 /")
+		return "", fmt.Errorf("管理后台路径不能为根路径 /")
 	}
 	for i := 0; i < len(normalized); i++ {
 		c := normalized[i]
 		isValid := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '/'
 		if !isValid {
-			return "", fmt.Errorf("登录路径仅允许字母、数字、下划线、中划线和斜杠")
+			return "", fmt.Errorf("管理后台路径仅允许字母、数字、下划线、中划线和斜杠")
 		}
 	}
-	if repo.IsReservedPathRoot(normalized) || repo.GetPathRootSegment(normalized) == "_desktop" {
-		return "", fmt.Errorf("/%s 是系统保留路径，不可用作登录路径", repo.GetPathRootSegment(normalized))
+	if repo.IsReservedPanelPath(normalized) {
+		return "", fmt.Errorf("/%s 是系统保留路径，不可用作管理后台路径", repo.GetPathRootSegment(normalized))
+	}
+	if strings.EqualFold(normalized, DefaultPanelBasePath) {
+		return DefaultPanelBasePath, nil
 	}
 	return normalized, nil
+}
+
+func resolveSubPathRootSegment(mainMap map[string]any) string {
+	subToken := "sub"
+	if mainMap != nil {
+		if raw, ok := mainMap["profileToken"].(string); ok {
+			if trimmed := strings.TrimSpace(raw); trimmed != "" {
+				subToken = trimmed
+			}
+		}
+	}
+	return repo.GetPathRootSegment(subToken)
+}
+
+// MigrateLegacyPanelBasePathInMap converts legacy customLoginPath into panelBasePath in-place.
+// Returns true if mainMap was modified.
+func MigrateLegacyPanelBasePathInMap(mainMap map[string]any) bool {
+	if mainMap == nil {
+		return false
+	}
+	rawLegacy, hasLegacy := mainMap["customLoginPath"]
+	if !hasLegacy {
+		return false
+	}
+	if _, hasPanel := mainMap["panelBasePath"]; !hasPanel {
+		legacyStr, _ := rawLegacy.(string)
+		trimmed := strings.Trim(strings.TrimSpace(legacyStr), "/")
+		if trimmed == "" || strings.EqualFold(trimmed, "login") || strings.EqualFold(trimmed, "panel") {
+			mainMap["panelBasePath"] = ""
+		} else if validated, err := ValidateCustomPanelPath("/" + trimmed); err == nil && validated != DefaultPanelBasePath && !strings.EqualFold(repo.GetPathRootSegment(validated), resolveSubPathRootSegment(mainMap)) {
+			mainMap["panelBasePath"] = validated
+		} else {
+			mainMap["panelBasePath"] = ""
+		}
+	}
+	delete(mainMap, "customLoginPath")
+	return true
+}
+
+// MigrateLegacyPanelBasePath idempotently migrates settings['main'].customLoginPath to panelBasePath.
+func MigrateLegacyPanelBasePath(ctx context.Context, settings *repo.SettingsRepo) error {
+	if settings == nil {
+		return nil
+	}
+	mainMap, found, err := settings.GetMap(ctx, repo.SettingsKeyMain)
+	if err != nil || !found || mainMap == nil {
+		return err
+	}
+	if !MigrateLegacyPanelBasePathInMap(mainMap) {
+		return nil
+	}
+	return settings.PutJSON(ctx, repo.SettingsKeyMain, mainMap)
 }
 
 // InitDatabase performs first-time random credential generation and writes settings['auth'] + settings['main'] atomically.
@@ -184,11 +274,13 @@ func InitDatabase(ctx context.Context, database *db.DB, dataDir string, force bo
 	}
 
 	if strings.TrimSpace(authCfg.PasswordHash) != "" && !force {
+		panelPath := ResolvePanelBasePath(mainMap)
 		return &InitResult{
 			AlreadyInitialized: true,
 			DataDir:            dataDir,
 			DBPath:             database.Path,
-			LoginPath:          NormalizeLoginPath(mainMap["customLoginPath"]),
+			PanelPath:          panelPath,
+			LoginPath:          PanelLoginPath(panelPath),
 		}, nil
 	}
 
@@ -208,7 +300,7 @@ func InitDatabase(ctx context.Context, database *db.DB, dataDir string, force bo
 	if err != nil {
 		return nil, err
 	}
-	loginPath, err := GenerateRandomLoginPath()
+	panelPath, err := GenerateRandomPanelPath()
 	if err != nil {
 		return nil, err
 	}
@@ -227,7 +319,8 @@ func InitDatabase(ctx context.Context, database *db.DB, dataDir string, force bo
 		CookieSecret: cookieSecret,
 		WorkerToken:  workerToken,
 	}
-	mainMap["customLoginPath"] = loginPath
+	mainMap["panelBasePath"] = panelPath
+	delete(mainMap, "customLoginPath")
 	mainMap["myToken"] = subToken
 
 	authJSON, err := json.Marshal(nextAuth)
@@ -258,7 +351,8 @@ func InitDatabase(ctx context.Context, database *db.DB, dataDir string, force bo
 		AlreadyInitialized: false,
 		DataDir:            dataDir,
 		DBPath:             database.Path,
-		LoginPath:          loginPath,
+		PanelPath:          panelPath,
+		LoginPath:          PanelLoginPath(panelPath),
 		AdminPassword:      plainPass,
 		SubToken:           subToken,
 		WorkerToken:        workerToken,
@@ -276,17 +370,17 @@ func ResetPassword(ctx context.Context, database *db.DB, newPassword string) err
 	return svc.UpdatePasswordAndRotateCookieSecret(ctx, newPassword)
 }
 
-// ResetLoginPath updates settings['main'].customLoginPath to customPath (or generates a new random stealth path if empty).
-func ResetLoginPath(ctx context.Context, database *db.DB, customPath string) (string, error) {
+// ResetPanelPath updates settings['main'].panelBasePath to customPath (or generates a new random stealth path if empty).
+func ResetPanelPath(ctx context.Context, database *db.DB, customPath string) (string, error) {
 	if database == nil {
 		return "", fmt.Errorf("database is required")
 	}
 	var resolved string
 	var err error
 	if strings.TrimSpace(customPath) == "" {
-		resolved, err = GenerateRandomLoginPath()
+		resolved, err = GenerateRandomPanelPath()
 	} else {
-		resolved, err = ValidateCustomLoginPath(customPath)
+		resolved, err = ValidateCustomPanelPath(customPath)
 	}
 	if err != nil {
 		return "", err
@@ -297,7 +391,15 @@ func ResetLoginPath(ctx context.Context, database *db.DB, customPath string) (st
 	if err != nil {
 		return "", err
 	}
-	mainMap["customLoginPath"] = resolved
+	if strings.TrimSpace(customPath) != "" && strings.EqualFold(repo.GetPathRootSegment(resolved), resolveSubPathRootSegment(mainMap)) {
+		return "", fmt.Errorf("管理后台路径与订阅 URL 路径的一级前缀不能相同")
+	}
+	if resolved == DefaultPanelBasePath {
+		mainMap["panelBasePath"] = ""
+	} else {
+		mainMap["panelBasePath"] = resolved
+	}
+	delete(mainMap, "customLoginPath")
 	if err := settingsRepo.PutJSON(ctx, repo.SettingsKeyMain, mainMap); err != nil {
 		return "", err
 	}
@@ -341,7 +443,8 @@ func ReadInstanceInfo(ctx context.Context, dataDir string) (*InstanceInfo, error
 				DataDir:          dataDir,
 				DBPath:           absDB,
 				DBExists:         false,
-				LoginPath:        "/login",
+				PanelPath:        DefaultPanelBasePath,
+				LoginPath:        PanelLoginPath(DefaultPanelBasePath),
 				HasPassword:      false,
 				TwoFactorEnabled: false,
 			}, nil
@@ -365,12 +468,14 @@ func ReadInstanceInfo(ctx context.Context, dataDir string) (*InstanceInfo, error
 		return nil, err
 	}
 	twoFactor := ExtractTwoFactorConfig(mainMap)
+	panelPath := ResolvePanelBasePath(mainMap)
 
 	return &InstanceInfo{
 		DataDir:          dataDir,
 		DBPath:           database.Path,
 		DBExists:         true,
-		LoginPath:        NormalizeLoginPath(mainMap["customLoginPath"]),
+		PanelPath:        panelPath,
+		LoginPath:        PanelLoginPath(panelPath),
 		HasPassword:      strings.TrimSpace(authCfg.PasswordHash) != "",
 		TwoFactorEnabled: twoFactor.Enabled,
 	}, nil

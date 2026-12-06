@@ -27,6 +27,7 @@ import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { BLURRED_IP_CLASS, formatPublicHost } from '../constants.js';
 import type { CloudflareDnsRecord, CloudflareZone, ManagedCertInfo, WorkerInfo } from '../types.js';
+import { buildPanelPath } from '@/utils/panel-path.js';
 
 const props = withDefaults(
   defineProps<{
@@ -304,7 +305,7 @@ function handleZoneSelect(zoneId: string) {
 
 function goToCloudflareSettings() {
   emit('update:show', false);
-  void router.push({ path: '/dashboard/settings', query: { tab: 'service', focus: 'cloudflare' } });
+  void router.push({ path: buildPanelPath('/settings'), query: { tab: 'service', focus: 'cloudflare' } });
 }
 
 async function quickBindWorkerDns() {

@@ -24,7 +24,7 @@ vi.mock('@/components/modals/QRCodeModal.vue', () => ({
 }));
 
 // Reactive so the view's `watch(() => route.query.status)` actually fires.
-const route = reactive({ query: {}, path: '/dashboard/subscriptions' });
+const route = reactive({ query: {}, path: '/panel/subscriptions' });
 const replaceMock = vi.fn();
 
 vi.mock('vue-router', async () => {

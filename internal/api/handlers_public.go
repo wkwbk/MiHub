@@ -10,14 +10,17 @@ import (
 )
 
 func (rt *Router) handlePublicConfig(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	settingsMain, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "获取公开配置失败")
 		return
 	}
 
-	configuredLoginPath := auth.NormalizeLoginPath(settingsMain["customLoginPath"])
-	isLoginPath := configuredLoginPath == "/login"
+	panelBase := auth.ResolvePanelBasePath(settingsMain)
+	hasCustomPanelPath := auth.IsCustomPanelBasePath(panelBase)
+	expectedLoginPath := auth.PanelLoginPath(panelBase)
+	isLoginPath := !hasCustomPanelPath
 
 	clientPath := strings.TrimSpace(r.Header.Get("X-MiHub-Path"))
 	sourcePath := clientPath
@@ -28,25 +31,26 @@ func (rt *Router) handlePublicConfig(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	callerPath := ""
 	if sourcePath != "" {
 		if u, parseErr := url.Parse(sourcePath); parseErr == nil {
-			p := u.Path
-			if p == "" {
-				p = "/"
-			}
-			isLoginPath = p == configuredLoginPath
+			callerPath = normalizeRequestPathname(u.Path)
+			isLoginPath = callerPath == expectedLoginPath || (hasCustomPanelPath && callerPath == panelBase)
 		}
 	}
+
+	authenticated := rt.auth != nil && authenticateRequestCached(rt.auth, r).Authenticated
+	exposePanelBase := !hasCustomPanelPath || authenticated || (callerPath != "" && isWithinPanelBasePath(callerPath, panelBase))
 
 	customPageRaw, _ := settingsMain["customPage"].(map[string]any)
 	if customPageRaw == nil {
 		customPageRaw = map[string]any{}
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"enablePublicPage":   parseBoolOrDefault(settingsMain, "enablePublicPage", true),
 		"isLoginPath":        isLoginPath,
-		"hasCustomLoginPath": configuredLoginPath != "/login",
+		"hasCustomPanelPath": hasCustomPanelPath,
 		"turnstile":          auth.PublicTurnstile(settingsMain, rt.auth.TurnstileEnv()),
 		"customPage": map[string]any{
 			"enabled":                  toBoolFlag(customPageRaw["enabled"]),
@@ -57,7 +61,11 @@ func (rt *Router) handlePublicConfig(w http.ResponseWriter, r *http.Request) {
 			"hideHeader":               toBoolFlag(customPageRaw["hideHeader"]),
 			"hideFooter":               toBoolFlag(customPageRaw["hideFooter"]),
 		},
-	})
+	}
+	if exposePanelBase {
+		resp["panelBasePath"] = panelBase
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 var dataScopeOmittedKeys = []string{

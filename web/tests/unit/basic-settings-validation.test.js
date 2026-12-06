@@ -52,13 +52,13 @@ describe('BasicSettings validation feedback', () => {
     document.body.innerHTML = '';
   });
 
-  it('keeps reserved paths in the field and shows inline error state while allowing /sub', async () => {
+  it('keeps reserved paths in the field and shows inline error state while allowing /sub and /panel', async () => {
     const wrapper = mountBasicSettings(
       {
         fileName: '',
         myToken: 'settings',
         profileToken: 'dashboard',
-        customLoginPath: 'login',
+        panelBasePath: '/panel/sub',
         enablePublicPage: true,
       },
       { attachTo: document.body },
@@ -68,8 +68,8 @@ describe('BasicSettings validation feedback', () => {
 
     expect(wrapper.props().settings.myToken).toBe('settings');
     expect(wrapper.text()).toContain('系统保留路径不可用作订阅 URL 路径');
-    expect(wrapper.text()).toContain('"/login" 是系统保留路径，不可用作自定义管理后台路径');
-    expect(wrapper.props().settings.customLoginPath).toBe('login');
+    expect(wrapper.text()).toContain('系统保留路径，不可用作自定义管理后台路径');
+    expect(wrapper.props().settings.panelBasePath).toBe('/panel/sub');
 
     await wrapper.get('[data-testid="subscription-token-hint-trigger"]').trigger('click');
     await flushPromises();
@@ -81,11 +81,26 @@ describe('BasicSettings validation feedback', () => {
       fileName: 'MiHub',
       myToken: '',
       profileToken: 'sub',
-      customLoginPath: '',
+      panelBasePath: '/panel',
       enablePublicPage: true,
     });
     await subWrapper.vm.$nextTick();
     expect(subWrapper.text()).not.toContain('系统保留路径不可用作订阅 URL 路径');
+    expect(subWrapper.text()).not.toContain('不可用作自定义管理后台路径');
+    expect(subWrapper.text()).toContain('当前生效：面板 /panel · 登录 /panel/login');
+  });
+
+  it('flags collision between panelBasePath and profileToken root segments', async () => {
+    const wrapper = mountBasicSettings({
+      fileName: 'MiHub',
+      myToken: '',
+      profileToken: 'feed',
+      panelBasePath: '/feed',
+      enablePublicPage: true,
+    });
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.text()).toContain('管理后台路径与订阅 URL 路径的一级前缀不能相同');
   });
 
   it('allows URL path-safe symbol characters in subscription tokens for stronger secrets', async () => {
@@ -93,7 +108,7 @@ describe('BasicSettings validation feedback', () => {
       fileName: '',
       myToken: '!luckyss',
       profileToken: 'profile:token!$&()*+,;=@',
-      customLoginPath: 'login',
+      panelBasePath: '',
       enablePublicPage: true,
     });
 
@@ -109,7 +124,7 @@ describe('BasicSettings validation feedback', () => {
       fileName: '',
       myToken: 'bad/token',
       profileToken: 'bad?token',
-      customLoginPath: 'login',
+      panelBasePath: '',
       enablePublicPage: true,
     });
 
@@ -123,7 +138,7 @@ describe('BasicSettings validation feedback', () => {
       fileName: 'MiHub',
       myToken: '',
       profileToken: 'profiles',
-      customLoginPath: '',
+      panelBasePath: '',
       enablePublicPage: true,
     });
     const wrapper = mountBasicSettings(settings);
@@ -145,7 +160,7 @@ describe('BasicSettings validation feedback', () => {
       fileName: 'MiHub',
       myToken: '',
       profileToken: 'profiles',
-      customLoginPath: '',
+      panelBasePath: '',
       enablePublicPage: true,
     });
     const wrapper = mountBasicSettings(settings);
@@ -156,19 +171,20 @@ describe('BasicSettings validation feedback', () => {
     expect(wrapper.find('[data-testid="generate-profileToken-btn"]').exists()).toBe(false);
   });
 
-  it('renders customLoginPath input directly without a fixed leading slash overlay', async () => {
+  it('renders panelBasePath input directly without a fixed leading slash overlay and shows live preview', async () => {
     const wrapper = mountBasicSettings({
       fileName: 'MiHub',
       myToken: '',
       profileToken: 'sub',
-      customLoginPath: '/LISIR',
+      panelBasePath: '/LISIR',
       enablePublicPage: true,
     });
     await wrapper.vm.$nextTick();
 
-    const input = wrapper.get('input#setting-customLoginPath');
+    const input = wrapper.get('input#setting-panelBasePath');
     expect(input.classes()).not.toContain('pl-9');
-    expect(input.attributes('placeholder')).toBe('默认: /login');
+    expect(input.attributes('placeholder')).toBe('默认: /panel');
     expect(input.element.parentElement?.querySelector('span')?.textContent?.trim()).not.toBe('/');
+    expect(wrapper.text()).toContain('当前生效：面板 /LISIR · 登录 /LISIR/login');
   });
 });

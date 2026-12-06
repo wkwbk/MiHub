@@ -33,7 +33,7 @@ function makeRouter() {
     routes: [
       { path: '/', name: 'Home', component: { render: () => null }, meta: { isPublic: true } },
       { path: '/explore', name: 'Explore', component: { render: () => null }, meta: { isPublic: true } },
-      { path: '/dashboard', name: 'Dashboard', component: { render: () => null }, meta: { requiresAuth: true } },
+      { path: '/panel', name: 'Dashboard', component: { render: () => null }, meta: { requiresAuth: true } },
     ],
   });
 }
@@ -48,7 +48,7 @@ async function mountApp({ path, sessionState }) {
   sessionStore.publicConfig = {
     enablePublicPage: true,
     isLoginPath: false,
-    hasCustomLoginPath: false,
+    hasCustomPanelPath: false,
     turnstile: { siteKey: '', enableForGuestbook: false, enableForLogin: false },
     customPage: {
       enabled: true,

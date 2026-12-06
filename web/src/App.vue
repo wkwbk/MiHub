@@ -42,7 +42,7 @@ const { theme } = storeToRefs(themeStore);
 const { initTheme } = themeStore;
 
 const sessionStore = useSessionStore();
-const { sessionState, isLoggingOut, loginPath } = storeToRefs(sessionStore);
+const { sessionState, isLoggingOut, loginPath, panelBasePath } = storeToRefs(sessionStore);
 const { checkSession, login, logout } = sessionStore;
 
 const toastStore = useToastStore();
@@ -73,6 +73,7 @@ const isRedirectingFromProtectedRoute = computed(
 configureAuthGuard(() => ({
   state: sessionState.value,
   loginPath: loginPath.value,
+  panelBasePath: panelBasePath.value,
 }));
 
 const showModernNavBar = computed(() => isLoggedIn.value);
@@ -117,11 +118,11 @@ const shouldCenterMain = computed(
   () =>
     sessionState.value !== 'loggedIn' &&
     sessionState.value !== 'loading' &&
-    (!isPublicRoute.value || route.name === 'Entrance'),
+    (!isPublicRoute.value || route.name === 'Entrance' || route.name === 'PanelLogin'),
 );
 
 const loginComponent = computed(() => {
-  return sessionStore.publicConfig?.hasCustomLoginPath ? NotFound : Login;
+  return sessionStore.publicConfig?.hasCustomPanelPath ? NotFound : Login;
 });
 
 // 设置页自带吸底操作栏（内含回到顶部按钮），隐藏全局悬浮 ScrollToTop 以避免重叠
@@ -214,7 +215,8 @@ const redirectUnauthenticatedRoute = () => {
   if (isLoggingOut.value) return;
   if (sessionState.value !== 'loggedOut' || !route.meta?.requiresAuth) return;
   if (route.path === loginPath.value) return;
-  router.replace({ path: loginPath.value, query: { redirect: route.fullPath } }).catch(() => {});
+  const query = route.fullPath && route.fullPath !== panelBasePath.value ? { redirect: route.fullPath } : undefined;
+  router.replace({ path: loginPath.value, ...(query ? { query } : {}) }).catch(() => {});
 };
 
 const handleUnauthorized = async () => {
@@ -224,7 +226,7 @@ const handleUnauthorized = async () => {
   redirectUnauthenticatedRoute();
 };
 
-watch([sessionState, isLoggingOut, () => route.fullPath, loginPath], redirectUnauthenticatedRoute, {
+watch([sessionState, isLoggingOut, () => route.fullPath, loginPath, panelBasePath], redirectUnauthenticatedRoute, {
   immediate: true,
 });
 

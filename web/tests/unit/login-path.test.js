@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { resolveSafeLoginRedirect } from '@/utils/login-path.js';
-import { getPathRootSegment, isReservedPathRoot } from '@/core/domain/reserved-paths.js';
+import { getPathRootSegment, isReservedPanelPath, isReservedPathRoot, isReservedSubPath } from '@/core/domain/reserved-paths.js';
 
 describe('shared reserved path validation', () => {
   it('extracts normalized first path segment', () => {
@@ -9,27 +9,36 @@ describe('shared reserved path validation', () => {
     expect(getPathRootSegment('')).toBe('');
   });
 
-  it('rejects system reserved roots and allows custom paths', () => {
+  it('rejects system reserved roots and validates panel/sub paths', () => {
     expect(isReservedPathRoot('login')).toBe(true);
     expect(isReservedPathRoot('/api/v1')).toBe(true);
     expect(isReservedPathRoot('/dashboard')).toBe(true);
+    expect(isReservedPathRoot('/panel')).toBe(true);
     expect(isReservedPathRoot('/secret-panel')).toBe(false);
     expect(isReservedPathRoot('admin-gate')).toBe(false);
+
+    expect(isReservedPanelPath('')).toBe(false);
+    expect(isReservedPanelPath('/panel')).toBe(false);
+    expect(isReservedPanelPath('/panel/sub')).toBe(true);
+    expect(isReservedSubPath('sub')).toBe(false);
+    expect(isReservedSubPath('/panel')).toBe(true);
   });
 });
 
 describe('resolveSafeLoginRedirect', () => {
   it('allows safe internal relative paths', () => {
-    expect(resolveSafeLoginRedirect('/dashboard/settings')).toBe('/dashboard/settings');
-    expect(resolveSafeLoginRedirect(' /dashboard/nodes?tab=1 ')).toBe('/dashboard/nodes?tab=1');
-    expect(resolveSafeLoginRedirect(['/dashboard/groups', '/other'])).toBe('/dashboard/groups');
+    expect(resolveSafeLoginRedirect('/panel/settings')).toBe('/panel/settings');
+    expect(resolveSafeLoginRedirect(' /panel/nodes?tab=1 ')).toBe('/panel/nodes?tab=1');
+    expect(resolveSafeLoginRedirect(['/panel/groups', '/other'])).toBe('/panel/groups');
   });
 
   it('rejects external, protocol-relative, and login paths', () => {
-    expect(resolveSafeLoginRedirect('https://evil.com')).toBe('/dashboard');
-    expect(resolveSafeLoginRedirect('//evil.com')).toBe('/dashboard');
-    expect(resolveSafeLoginRedirect('/login')).toBe('/dashboard');
-    expect(resolveSafeLoginRedirect('/secret-login', '/dashboard', ['/secret-login'])).toBe('/dashboard');
-    expect(resolveSafeLoginRedirect(undefined)).toBe('/dashboard');
+    expect(resolveSafeLoginRedirect('https://evil.com')).toBe('/panel');
+    expect(resolveSafeLoginRedirect('//evil.com')).toBe('/panel');
+    expect(resolveSafeLoginRedirect('/login')).toBe('/panel');
+    expect(resolveSafeLoginRedirect('/panel/login')).toBe('/panel');
+    expect(resolveSafeLoginRedirect('/secret-gate/login', '/secret-gate')).toBe('/secret-gate');
+    expect(resolveSafeLoginRedirect('/secret-login', '/panel', ['/secret-login'])).toBe('/panel');
+    expect(resolveSafeLoginRedirect(undefined)).toBe('/panel');
   });
 });

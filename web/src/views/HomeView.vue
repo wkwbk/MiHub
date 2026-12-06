@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent, h, watchEffect } from 'vue';
 import { useSessionStore } from '@/stores/useSessionStore.js';
 import { storeToRefs } from 'pinia';
 import { useRoute, useRouter } from 'vue-router';
+import { getPanelBasePath } from '@/utils/panel-path.js';
 
 const PublicProfilesView = defineAsyncComponent(() => import('@/views/PublicProfilesView.vue'));
 
@@ -16,7 +17,7 @@ const PublicProfilesView = defineAsyncComponent(() => import('@/views/PublicProf
 const RedirectPlaceholder = { render: () => h('div') };
 
 const sessionStore = useSessionStore();
-const { sessionState, publicConfig, isLoggingOut } = storeToRefs(sessionStore);
+const { sessionState, publicConfig, isLoggingOut, panelBasePath } = storeToRefs(sessionStore);
 const route = useRoute();
 const router = useRouter();
 
@@ -29,12 +30,12 @@ const isPublicClosedForGuest = computed(
     !publicConfig.value.enablePublicPage,
 );
 
-// 1. 已登录访问根路径 / 时重定向到仪表盘 /dashboard
+// 1. 已登录访问根路径 / 时重定向到管理面板基路径（默认 /panel）
 // 2. 公开页关闭且未登录时，交给服务端统一访问控制返回真实 404 或 302 跳转（避免前端再维护第二套 404）
 watchEffect(() => {
   if (sessionState.value === 'loggedIn' && !isExploreRoute.value) {
     // 导航被中断/失败时不应冒泡为未处理的 Promise 拒绝（会触发全局错误提示）
-    router.replace('/dashboard').catch(() => {});
+    router.replace(panelBasePath.value || getPanelBasePath()).catch(() => {});
     return;
   }
 
@@ -54,7 +55,7 @@ const currentView = computed(() => {
     return PublicProfilesView;
   }
 
-  // 2. 根路径 /：已登录等待重定向到 /dashboard，未登录且公开页开启则展示公开页
+  // 2. 根路径 /：已登录等待重定向到管理面板基路径，未登录且公开页开启则展示公开页
   if (sessionState.value === 'loggedIn') {
     return RedirectPlaceholder;
   }

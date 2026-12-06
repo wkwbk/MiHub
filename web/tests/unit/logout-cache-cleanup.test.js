@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { QUERY_KEYS, resolvePiniaQueryClient } from '@/lib/query-client.js';
+import { DEFAULT_PANEL_BASE_PATH, setPanelBasePath } from '@/utils/panel-path.js';
 
 const apiMocks = vi.hoisted(() => ({
   fetchInitialData: vi.fn(),
@@ -26,6 +27,7 @@ describe('logout and 401 full memory and query cache cleanup', () => {
 
   afterEach(() => {
     sessionStorage.clear();
+    setPanelBasePath(DEFAULT_PANEL_BASE_PATH);
   });
 
   async function seedAuthenticatedState() {
@@ -42,7 +44,7 @@ describe('logout and 401 full memory and query cache cleanup', () => {
       success: true,
       data: {
         enablePublicPage: true,
-        hasCustomLoginPath: false,
+        hasCustomPanelPath: false,
         isLoginPath: false,
         turnstile: { siteKey: '', enableForGuestbook: false, enableForLogin: false },
         customPage: {},
@@ -56,7 +58,7 @@ describe('logout and 401 full memory and query cache cleanup', () => {
         ],
         profiles: [{ id: 'prof-1', name: 'Daily', enabled: true, tags: [] }],
         ruleTemplates: [{ id: 'tpl-1', name: 'Rule' }],
-        config: { siteName: 'SecretPanel', customLoginPath: '/admin-secret' },
+        config: { siteName: 'SecretPanel', panelBasePath: '/admin-secret' },
       },
     });
 
@@ -72,7 +74,7 @@ describe('logout and 401 full memory and query cache cleanup', () => {
     expect(dataStore.ruleTemplates).toHaveLength(1);
     expect(dataStore.hasDataLoaded).toBe(true);
     expect(settingsStore.config.siteName).toBe('SecretPanel');
-    expect(sessionStore.subscriptionConfig.customLoginPath).toBe('/admin-secret');
+    expect(sessionStore.subscriptionConfig.panelBasePath).toBe('/admin-secret');
     expect(sessionStorage.getItem('mihub_data_cache')).toBeNull();
     expect(queryClient.getQueryData(QUERY_KEYS.appData)).toBeDefined();
     expect(queryClient.getQueryData(QUERY_KEYS.accessLogs({ profileId: 'prof-1' }))).toBeDefined();

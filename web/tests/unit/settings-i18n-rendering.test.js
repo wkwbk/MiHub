@@ -67,7 +67,7 @@ describe('settings page English translations', () => {
           fileName: '',
           myToken: 'token',
           profileToken: 'profile-token',
-          customLoginPath: 'admin',
+          panelBasePath: '/admin-gate',
           enablePublicPage: true,
           enableAccessLog: false,
           accessLogMode: 'light',

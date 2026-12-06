@@ -117,13 +117,13 @@ func TestPhase1RoutingAccessControlAndDisguiseHardening(t *testing.T) {
 		t.Fatalf("expected linkId preserved (%q), got %q", origLinkID, gotLink)
 	}
 
-	// 5. customLoginPath rejects /_desktop and invalid query chars
-	for _, badLP := range []string{"/_desktop", "/login?foo=1", "//double"} {
+	// 5. panelBasePath rejects /_desktop, /panel/sub, query chars, double slash, and collision with profileToken ("secretpath")
+	for _, badPB := range []string{"/_desktop", "/panel/sub", "/login?foo=1", "//double", "/secretpath"} {
 		code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/settings", map[string]any{
-			"customLoginPath": badLP,
+			"panelBasePath": badPB,
 		})
 		if code != http.StatusBadRequest {
-			t.Fatalf("expected 400 for customLoginPath %q, got %d", badLP, code)
+			t.Fatalf("expected 400 for panelBasePath %q, got %d", badPB, code)
 		}
 	}
 

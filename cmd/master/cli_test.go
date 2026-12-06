@@ -37,8 +37,11 @@ func TestMasterCLISubcommands(t *testing.T) {
 		t.Fatalf("init exited %d: %s", code, errOut.String())
 	}
 	initOut := out.String()
-	if !strings.Contains(initOut, "Admin Password") || !strings.Contains(initOut, "Login Path") || !strings.Contains(initOut, "Worker Token") {
+	if !strings.Contains(initOut, "Admin Password") || !strings.Contains(initOut, "Panel Path") || !strings.Contains(initOut, "Login Path") || !strings.Contains(initOut, "Worker Token") {
 		t.Fatalf("missing credential summary fields in init output:\n%s", initOut)
+	}
+	if !strings.Contains(initOut, "/login") {
+		t.Fatalf("expected /<panelPath>/login in init output:\n%s", initOut)
 	}
 
 	// Extract secret values to ensure `info` never leaks them.
@@ -125,8 +128,8 @@ func TestMasterCLISubcommands(t *testing.T) {
 	if code = runSubcommand("reset-path", []string{"--data-dir", dir, "--path", "/ops-gate"}, &out, &errOut, nil); code != 0 {
 		t.Fatalf("reset-path explicit exited %d: %s", code, errOut.String())
 	}
-	if !strings.Contains(out.String(), "/ops-gate") {
-		t.Fatalf("expected /ops-gate in reset-path output:\n%s", out.String())
+	if !strings.Contains(out.String(), "Panel Path       : /ops-gate") || !strings.Contains(out.String(), "Login Path       : /ops-gate/login") {
+		t.Fatalf("expected /ops-gate Panel Path & Login Path in reset-path output:\n%s", out.String())
 	}
 
 	out.Reset()
@@ -134,8 +137,8 @@ func TestMasterCLISubcommands(t *testing.T) {
 	if code = runSubcommand("reset-path", []string{"--data-dir", dir}, &out, &errOut, nil); code != 0 {
 		t.Fatalf("reset-path random exited %d: %s", code, errOut.String())
 	}
-	if !strings.Contains(out.String(), "/m-") {
-		t.Fatalf("expected /m- prefix in random reset-path output:\n%s", out.String())
+	if !strings.Contains(out.String(), "Panel Path       : /m-") || !strings.Contains(out.String(), "/login") {
+		t.Fatalf("expected /m-* Panel Path & Login Path in random reset-path output:\n%s", out.String())
 	}
 
 	// 6. disable-2fa.
@@ -159,7 +162,7 @@ func TestMasterCLISubcommands(t *testing.T) {
 		t.Fatalf("info after init exited %d: %s", code, errOut.String())
 	}
 	infoOut := out.String()
-	if !strings.Contains(infoOut, "Password Set     : yes") || !strings.Contains(infoOut, "2FA Enabled      : no") || !strings.Contains(infoOut, "/m-") {
+	if !strings.Contains(infoOut, "Password Set     : yes") || !strings.Contains(infoOut, "2FA Enabled      : no") || !strings.Contains(infoOut, "Panel Path       : /m-") || !strings.Contains(infoOut, "Login Path       : /m-") || !strings.Contains(infoOut, "/login") {
 		t.Fatalf("unexpected info output:\n%s", infoOut)
 	}
 	for _, secret := range []string{"$argon2id$", stored.PasswordHash, stored.CookieSecret, generatedWorkerToken, generatedSubToken} {

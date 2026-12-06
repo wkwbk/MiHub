@@ -29,7 +29,7 @@ describe('manual nodes labels', () => {
     });
 
   it('keeps the top navigation label in sync with the panel title', () => {
-    const navItem = MAIN_NAV_ITEMS.find((item) => item.path === '/dashboard/nodes');
+    const navItem = MAIN_NAV_ITEMS.find((item) => item.path === '/panel/nodes');
     const wrapper = mountNodeActions();
 
     const panelTitle = wrapper.find('h2').text();

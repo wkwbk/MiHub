@@ -5,10 +5,10 @@ const E2E_MANUAL_NODE =
   'vless://99999999-9999-9999-9999-999999999999@manual.e2e.example:443?encryption=none&security=tls&sni=manual.e2e.example#Manual-HK-Edge';
 
 async function loginAsAdmin(page) {
-  await page.goto('/login');
+  await page.goto('/panel/login');
   await page.locator('input[type="password"]').fill('e2e-admin-password');
   await page.locator('button[type="submit"]').click();
-  await page.waitForURL('**/dashboard');
+  await page.waitForURL('**/panel');
   await expect(page.getByRole('button', { name: '批量导入' })).toBeVisible();
 }
 
@@ -58,31 +58,31 @@ test.describe('MiHub Core E2E Workflows', () => {
     );
   });
 
-  test('1. blocks unauthenticated /dashboard access, authenticates admin, and supports logout', async ({ page }) => {
-    const blockedRes = await page.goto('/dashboard');
+  test('1. blocks unauthenticated /panel access, authenticates admin, and supports logout', async ({ page }) => {
+    const blockedRes = await page.goto('/panel');
     expect(blockedRes?.status()).toBe(404);
 
-    await page.goto('/login');
+    await page.goto('/panel/login');
 
     // Invalid password displays error alert and stays on login
     await page.locator('input[type="password"]').fill('wrong-password');
     await page.locator('button[type="submit"]').click();
     await expect(page.getByRole('alert')).toBeVisible();
-    await expect(page).toHaveURL(/\/login$/);
+    await expect(page).toHaveURL(/\/panel\/login$/);
 
     // Valid password logs in and renders Dashboard
     await page.locator('input[type="password"]').fill('e2e-admin-password');
     await page.locator('button[type="submit"]').click();
-    await page.waitForURL('**/dashboard');
+    await page.waitForURL('**/panel');
     await expect(page.getByRole('button', { name: '批量导入' })).toBeVisible();
 
-    // Logout clears session and blocks /dashboard again
+    // Logout clears session and blocks /panel again
     const [logoutRes] = await Promise.all([
       page.waitForResponse((r) => r.url().includes('/api/logout') && r.request().method() === 'POST'),
       page.getByRole('button', { name: '退出登录' }).click(),
     ]);
     expect(logoutRes.status()).toBe(200);
-    const afterLogoutRes = await page.goto('/dashboard');
+    const afterLogoutRes = await page.goto('/panel');
     expect(afterLogoutRes?.status()).toBe(404);
   });
 
@@ -93,12 +93,12 @@ test.describe('MiHub Core E2E Workflows', () => {
 
     await submitBulkImportAndWaitSave(page, `${E2E_SUB_URL}\n${E2E_MANUAL_NODE}`);
 
-    // Verify imported subscription in /dashboard/groups
-    await page.goto('/dashboard/groups');
+    // Verify imported subscription in /panel/groups
+    await page.goto('/panel/groups');
     await expect(page.locator('body')).toContainText(E2E_SUB_URL);
 
-    // Verify imported manual node in /dashboard/nodes and after full page reload
-    await page.goto('/dashboard/nodes');
+    // Verify imported manual node in /panel/nodes and after full page reload
+    await page.goto('/panel/nodes');
     await expect(page.locator('body')).toContainText('Manual-HK-Edge');
 
     await page.reload();
@@ -112,7 +112,7 @@ test.describe('MiHub Core E2E Workflows', () => {
     await submitBulkImportAndWaitSave(page, E2E_SUB_URL);
 
     // Edit subscription to exclude keyword '官网'
-    await page.goto('/dashboard/groups');
+    await page.goto('/panel/groups');
     await page.getByRole('button', { name: '编辑' }).first().click();
     const editModal = page.getByRole('dialog');
     await expect(editModal).toBeVisible();
@@ -154,7 +154,7 @@ test.describe('MiHub Core E2E Workflows', () => {
     await submitBulkImportAndWaitSave(page, `${E2E_SUB_URL}\n${E2E_MANUAL_NODE}`);
 
     // Configure exclude rule '官网' on imported subscription
-    await page.goto('/dashboard/groups');
+    await page.goto('/panel/groups');
     await page.getByRole('button', { name: '编辑' }).first().click();
     const editModal = page.getByRole('dialog');
     await editModal.getByRole('button', { name: /包含\/排除节点/ }).click();
@@ -168,8 +168,8 @@ test.describe('MiHub Core E2E Workflows', () => {
     expect(patchRes.status()).toBe(200);
     await expect(editModal).toBeHidden();
 
-    // Create a new Profile on /dashboard/subscriptions
-    await page.goto('/dashboard/subscriptions');
+    // Create a new Profile on /panel/subscriptions
+    await page.goto('/panel/subscriptions');
     await page.getByRole('button', { name: '新增' }).click();
 
     const profileModal = page.getByRole('dialog', { name: /新增订阅组/ });

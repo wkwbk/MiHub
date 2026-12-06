@@ -19,10 +19,10 @@ function makeRouter() {
     history: createMemoryHistory(),
     routes: [
       { path: '/', component: { render: () => null } },
-      { path: '/dashboard', component: { render: () => null } },
-      { path: '/dashboard/nodes', component: { render: () => null } },
+      { path: '/panel', component: { render: () => null } },
+      { path: '/panel/nodes', component: { render: () => null } },
       { path: '/explore', component: { render: () => null } },
-      { path: '/login', component: { render: () => null } },
+      { path: '/panel/login', component: { render: () => null } },
     ],
   });
 }
@@ -31,7 +31,7 @@ async function mountWithPlugins(component, options = {}) {
   const pinia = createPinia();
   setActivePinia(pinia);
   const router = makeRouter();
-  await router.push('/dashboard/nodes');
+  await router.push('/panel/nodes');
   await router.isReady();
   const wrapper = mount(component, {
     global: {
@@ -56,22 +56,22 @@ describe('品牌 LOGO 跳转目标', () => {
   });
 
   it('BrandLogo 支持自定义跳转目标', async () => {
-    const wrapper = await mountWithPlugins(BrandLogo, { props: { to: '/dashboard' } });
-    expect(wrapper.find('.nav-brand-wrap').attributes('href')).toBe('/dashboard');
+    const wrapper = await mountWithPlugins(BrandLogo, { props: { to: '/panel' } });
+    expect(wrapper.find('.nav-brand-wrap').attributes('href')).toBe('/panel');
     wrapper.unmount();
   });
 
-  it('NavBar（仅登录后可见）中 LOGO 指向 /dashboard', async () => {
+  it('NavBar（仅登录后可见）中 LOGO 指向 /panel', async () => {
     const wrapper = await mountWithPlugins(NavBar, { props: { isLoggedIn: true } });
     const logo = wrapper.find('.nav-brand-wrap');
     expect(logo.exists()).toBe(true);
-    expect(logo.attributes('href')).toBe('/dashboard');
+    expect(logo.attributes('href')).toBe('/panel');
     wrapper.unmount();
   });
 
-  it('Header 已登录时 LOGO 指向 /dashboard', async () => {
+  it('Header 已登录时 LOGO 指向 /panel', async () => {
     const wrapper = await mountWithPlugins(Header, { props: { isLoggedIn: true } });
-    expect(wrapper.find('.nav-brand-wrap').attributes('href')).toBe('/dashboard');
+    expect(wrapper.find('.nav-brand-wrap').attributes('href')).toBe('/panel');
     wrapper.unmount();
   });
 

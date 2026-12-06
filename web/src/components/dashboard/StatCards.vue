@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { Boxes, ClipboardList, Server, Zap } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
+import { buildPanelPath } from '@/utils/panel-path.js';
 
 interface TrafficStats {
   used?: string | number;
@@ -76,7 +77,7 @@ const navigate = (path: string, query: Record<string, string> = {}): void => {
       data-testid="stat-card-traffic"
       style="--delay: 0ms"
       type="button"
-      @click="navigate('/dashboard/groups', hasTrafficWarning ? { status: 'low-traffic' } : {})"
+      @click="navigate(buildPanelPath('/groups'), hasTrafficWarning ? { status: 'low-traffic' } : {})"
     >
       <div class="flex w-full items-center justify-between mb-3">
         <h3 class="text-xs font-medium text-fg-muted uppercase tracking-wider">
@@ -134,7 +135,7 @@ const navigate = (path: string, query: Record<string, string> = {}): void => {
       data-testid="stat-card-nodes"
       style="--delay: 100ms"
       type="button"
-      @click="navigate('/dashboard/nodes')"
+      @click="navigate(buildPanelPath('/nodes'))"
     >
       <div class="flex w-full items-center justify-between mb-3">
         <h3 class="text-xs font-medium text-fg-muted uppercase tracking-wider">
@@ -189,7 +190,7 @@ const navigate = (path: string, query: Record<string, string> = {}): void => {
       type="button"
       @click="
         navigate(
-          '/dashboard/groups',
+          buildPanelPath('/groups'),
           hasSubscriptionWarning
             ? { status: subscriptionsCount === 0 ? 'missing' : 'disabled' }
             : hasNodeWarning
@@ -244,7 +245,7 @@ const navigate = (path: string, query: Record<string, string> = {}): void => {
       data-testid="stat-card-profiles"
       style="--delay: 300ms"
       type="button"
-      @click="navigate('/dashboard/subscriptions', hasProfileWarning ? { focus: 'profiles' } : {})"
+      @click="navigate(buildPanelPath('/subscriptions'), hasProfileWarning ? { focus: 'profiles' } : {})"
     >
       <div class="flex w-full items-center justify-between mb-3">
         <h3 class="text-xs font-medium text-fg-muted uppercase tracking-wider">

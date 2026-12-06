@@ -97,7 +97,7 @@ export type AppSettingsConfig = Omit<
     customVisualRules?: CustomVisualRulesConfig;
     advancedBaseConfig?: AdvancedBaseConfig;
     externalBackend?: ExternalBackendConfig;
-    customLoginPath?: string;
+    panelBasePath?: string;
     prefixConfig?: unknown;
     prependSubName?: unknown;
     publicLinks?: unknown;

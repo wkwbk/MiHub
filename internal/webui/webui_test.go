@@ -38,7 +38,7 @@ func TestWebUIGzipCompressionAndFallback(t *testing.T) {
 		wantCTParts []string
 	}{
 		{path: "/", wantBody: htmlBody, wantCTParts: []string{"text/html"}},
-		{path: "/dashboard", wantBody: htmlBody, wantCTParts: []string{"text/html"}},
+		{path: "/panel", wantBody: htmlBody, wantCTParts: []string{"text/html"}},
 		{path: "/assets/js/app-123.js", wantBody: jsBody, wantCTParts: []string{"javascript"}},
 		{path: "/assets/css/style-123.css", wantBody: cssBody, wantCTParts: []string{"text/css"}},
 		{path: "/assets/img/icon-123.svg", wantBody: svgBody, wantCTParts: []string{"image/svg+xml"}},
@@ -200,7 +200,7 @@ func TestWebUIPrecompressedGzAndCacheHeaders(t *testing.T) {
 	})
 
 	t.Run("index_and_spa_placeholder_have_no_cache", func(t *testing.T) {
-		for _, p := range []string{"/", "/dashboard"} {
+		for _, p := range []string{"/", "/panel"} {
 			req := httptest.NewRequest(http.MethodGet, p, nil)
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
@@ -267,5 +267,61 @@ func TestWebUIIconsWebpCacheAndMissing404(t *testing.T) {
 				t.Fatalf("GET %s status = %d, want 404", missingPath, rec.Code)
 			}
 		})
+	}
+}
+
+func TestWebUIAppBootstrapConfigInjectionPlainAndGzip(t *testing.T) {
+	now := time.Unix(1700000000, 0)
+	baseHTML := "<!doctype html><html><head><title>MiHub</title></head><body><div id=\"app\"></div></body></html>"
+	staticFS := fstest.MapFS{
+		"index.html": {Data: []byte(baseHTML), ModTime: now},
+	}
+	handler := NewHandler(staticFS, "")
+
+	cfg := AppBootstrapConfig{
+		PanelBasePath:      "/m-alpha",
+		HasCustomPanelPath: true,
+	}
+
+	// Plain response with context config injects __MIHUB_APP_CONFIG__.
+	reqPlain := httptest.NewRequest(http.MethodGet, "/m-alpha/login", nil)
+	reqPlain = reqPlain.WithContext(WithAppBootstrapConfig(reqPlain.Context(), cfg))
+	recPlain := httptest.NewRecorder()
+	handler.ServeHTTP(recPlain, reqPlain)
+	if recPlain.Code != http.StatusOK {
+		t.Fatalf("plain status = %d, want 200", recPlain.Code)
+	}
+	if !strings.Contains(recPlain.Body.String(), `<script id="__MIHUB_APP_CONFIG__" type="application/json">{"panelBasePath":"/m-alpha","hasCustomPanelPath":true}</script>`) {
+		t.Fatalf("missing injected config in plain HTML:\n%s", recPlain.Body.String())
+	}
+
+	// Gzipped response with context config compresses the injected HTML dynamically.
+	reqGzip := httptest.NewRequest(http.MethodGet, "/m-alpha/login", nil)
+	reqGzip.Header.Set("Accept-Encoding", "gzip")
+	reqGzip = reqGzip.WithContext(WithAppBootstrapConfig(reqGzip.Context(), cfg))
+	recGzip := httptest.NewRecorder()
+	handler.ServeHTTP(recGzip, reqGzip)
+	if recGzip.Code != http.StatusOK || recGzip.Header().Get("Content-Encoding") != "gzip" {
+		t.Fatalf("gzip status=%d ce=%q", recGzip.Code, recGzip.Header().Get("Content-Encoding"))
+	}
+	gr, err := gzip.NewReader(bytes.NewReader(recGzip.Body.Bytes()))
+	if err != nil {
+		t.Fatalf("gzip.NewReader: %v", err)
+	}
+	gunzipped, err := io.ReadAll(gr)
+	_ = gr.Close()
+	if err != nil {
+		t.Fatalf("read gunzipped body: %v", err)
+	}
+	if !strings.Contains(string(gunzipped), `<script id="__MIHUB_APP_CONFIG__" type="application/json">{"panelBasePath":"/m-alpha","hasCustomPanelPath":true}</script>`) {
+		t.Fatalf("missing injected config in gunzipped HTML:\n%s", string(gunzipped))
+	}
+
+	// Requests without context config leave index.html untouched.
+	reqNoCfg := httptest.NewRequest(http.MethodGet, "/", nil)
+	recNoCfg := httptest.NewRecorder()
+	handler.ServeHTTP(recNoCfg, reqNoCfg)
+	if recNoCfg.Body.String() != baseHTML {
+		t.Fatalf("expected untouched HTML without context config, got:\n%s", recNoCfg.Body.String())
 	}
 }

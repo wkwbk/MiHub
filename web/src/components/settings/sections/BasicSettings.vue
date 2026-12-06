@@ -19,7 +19,13 @@ import { resolveComponentQueryClient } from '@/lib/query-client.js';
 import { syncSettingsSnapshotToCache } from '@/queries/useAppDataQueries.js';
 import { rotateMyToken } from '@/lib/api.js';
 import { useI18n } from '@/i18n/index.js';
-import { getPathRootSegment, isReservedPathRoot, isReservedSubPath } from '@/core/domain/reserved-paths.js';
+import {
+  getPathRootSegment,
+  isReservedPanelPath,
+  isReservedSubPath,
+  normalizeSubPath,
+} from '@/core/domain/reserved-paths.js';
+import { getPanelLoginPath, normalizePanelBasePath } from '@/utils/panel-path.js';
 import type { DisguiseConfig } from '@/composables/useSettingsLogic.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
@@ -131,20 +137,36 @@ const handleRotateTokenNow = async () => {
   }
 };
 
-const customLoginPathError = computed(() => {
-  const value = props.settings.customLoginPath;
+const effectivePanelBaseForCheck = computed(() => normalizePanelBasePath(props.settings.panelBasePath));
+const effectiveSubPathForCheck = computed(() => normalizeSubPath(props.settings.profileToken, 'sub'));
+
+const hasPanelSubPathCollision = computed(() => {
+  const panelRoot = getPathRootSegment(effectivePanelBaseForCheck.value);
+  const subRoot = getPathRootSegment(effectiveSubPathForCheck.value);
+  return Boolean(panelRoot && subRoot && panelRoot === subRoot);
+});
+
+const panelBasePathError = computed(() => {
+  const value = props.settings.panelBasePath;
   if (!value) return '';
 
-  if (/[^a-zA-Z0-9-_/]/.test(value)) {
+  if (/[^a-zA-Z0-9-_/]/.test(value) || value.includes('//')) {
     return t('settings.reservedPathChars');
   }
 
-  if (isReservedPathRoot(value)) {
+  if (isReservedPanelPath(value)) {
     return t('settings.reservedPathCustomLogin', { path: getPathRootSegment(value) });
+  }
+
+  if (hasPanelSubPathCollision.value) {
+    return t('settings.panelPathConflictsWithSubPath');
   }
 
   return '';
 });
+
+const panelPreviewBase = computed(() => effectivePanelBaseForCheck.value);
+const panelPreviewLogin = computed(() => getPanelLoginPath(panelPreviewBase.value));
 
 const myTokenError = computed(() => {
   const value = props.settings.myToken;
@@ -161,12 +183,20 @@ const profileTokenError = computed(() => {
     return t('settings.reservedTokenChars');
   }
 
-  return isReservedSubPath(value) ? t('settings.reservedPathProfileToken') : '';
+  if (isReservedSubPath(value)) {
+    return t('settings.reservedPathProfileToken');
+  }
+
+  if (hasPanelSubPathCollision.value) {
+    return t('settings.panelPathConflictsWithSubPath');
+  }
+
+  return '';
 });
 
-// 监听自定义登录路径，保留输入并通过提示引导修正
+// 监听自定义管理后台基路径，保留输入并通过提示引导修正
 watch(
-  () => props.settings.customLoginPath,
+  () => props.settings.panelBasePath,
   (val) => {
     if (!val) return;
 
@@ -174,7 +204,7 @@ watch(
     const sanitized = val.replace(/[^a-zA-Z0-9-_/]/g, '');
 
     if (sanitized !== val) {
-      patchSettings({ customLoginPath: sanitized });
+      patchSettings({ panelBasePath: sanitized });
       showToast(t('settings.reservedPathCharsToast'), 'warning');
     }
   },
@@ -888,7 +918,7 @@ const subPortalRedirectUrlError = computed(() => {
           </div>
         </div>
 
-        <!-- 自定义登录路径设置 -->
+        <!-- 自定义管理后台基路径设置 -->
         <div class="py-3.5 first:pt-0 last:pb-0">
           <div>
             <!-- 隐藏的诱饵输入框，吸收浏览器自动填充 -->
@@ -909,24 +939,27 @@ const subPortalRedirectUrlError = computed(() => {
               type="password"
             />
             <div class="flex items-center gap-1 mb-1.5">
-              <Label for="setting-customLoginPath">{{ t('settings.customAdminPath') }}</Label>
+              <Label for="setting-panelBasePath">{{ t('settings.customAdminPath') }}</Label>
               <SettingHelpTip :content="t('settings.customAdminPathHint')" />
               <SettingHelpTip :content="t('settings.reservedPathListHint')" tone="warning" />
             </div>
             <Input
-              id="setting-customLoginPath"
-              :aria-invalid="Boolean(customLoginPathError) || undefined"
-              :class="customLoginPathError && 'border-red-500 focus:border-red-500'"
-              :model-value="settings.customLoginPath"
+              id="setting-panelBasePath"
+              :aria-invalid="Boolean(panelBasePathError) || undefined"
+              :class="panelBasePathError && 'border-red-500 focus:border-red-500'"
+              :model-value="settings.panelBasePath"
               :placeholder="t('settings.customAdminPathPlaceholder')"
               autocomplete="off"
               class="font-mono"
-              name="custom_admin_path_setting_no_autofill"
+              name="panel_base_path_setting_no_autofill"
               type="search"
-              @update:model-value="patchSettings({ customLoginPath: String($event ?? '') })"
+              @update:model-value="patchSettings({ panelBasePath: String($event ?? '') })"
             />
-            <p v-if="customLoginPathError" class="mt-1 text-xs text-status-danger">
-              {{ customLoginPathError }}
+            <p v-if="panelBasePathError" class="mt-1 text-xs text-status-danger">
+              {{ panelBasePathError }}
+            </p>
+            <p v-else class="mt-1.5 text-xs text-fg-muted font-mono">
+              {{ t('settings.panelPathPreview', { base: panelPreviewBase, login: panelPreviewLogin }) }}
             </p>
           </div>
         </div>

@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/button/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import type { ProbeCoreEntry, ProbeCoreRelease, ProbeCoresStatus } from '../types.js';
+import { buildPanelPath } from '@/utils/panel-path.js';
 
 const props = defineProps<{
   show: boolean;
@@ -109,10 +110,11 @@ async function loadReleases(engine: string, refresh = false) {
 
 function openGlobalGitHubSettings() {
   emit('update:show', false);
+  const target = `${buildPanelPath('/settings')}?focus=github`;
   if (router) {
-    void router.push('/dashboard/settings?focus=github');
+    void router.push(target);
   } else if (typeof window !== 'undefined') {
-    window.location.assign('/dashboard/settings?focus=github');
+    window.location.assign(target);
   }
 }
 

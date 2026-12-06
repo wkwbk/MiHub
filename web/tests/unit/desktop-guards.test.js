@@ -36,12 +36,12 @@ describe('desktop shell guards', () => {
       const settingsEvent = new KeyboardEvent('keydown', { key: ',', ctrlKey: true, cancelable: true });
       window.dispatchEvent(settingsEvent);
       expect(settingsEvent.defaultPrevented).toBe(true);
-      expect(push).toHaveBeenCalledWith('/dashboard/settings');
+      expect(push).toHaveBeenCalledWith('/panel/settings');
 
       const tabEvent = new KeyboardEvent('keydown', { key: '2', ctrlKey: true, cancelable: true });
       window.dispatchEvent(tabEvent);
       expect(tabEvent.defaultPrevented).toBe(true);
-      expect(push).toHaveBeenCalledWith('/dashboard/nodes');
+      expect(push).toHaveBeenCalledWith('/panel/nodes');
 
       const scrollSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
       const topEvent = new KeyboardEvent('keydown', { key: 'ArrowUp', ctrlKey: true, cancelable: true });

@@ -63,42 +63,102 @@ func isSameRedirectURL(r *http.Request, target string) bool {
 		tu.RawQuery == fu.RawQuery
 }
 
+// PanelAdminSubRoutes enumerates every authenticated admin route suffix relative to panelBasePath.
+// Must stay synchronized with frontend PANEL_ADMIN_SUB_ROUTES in web/src/utils/panel-path.ts.
+var PanelAdminSubRoutes = []string{"", "/nodes", "/groups", "/subscriptions", "/agents", "/logs", "/settings"}
+
+func normalizeRequestPathname(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || trimmed == "/" {
+		return "/"
+	}
+	if !strings.HasPrefix(trimmed, "/") {
+		trimmed = "/" + trimmed
+	}
+	cleaned := strings.TrimRight(trimmed, "/")
+	if cleaned == "" {
+		return "/"
+	}
+	return cleaned
+}
+
+func isWithinPanelBasePath(pathname, panelBase string) bool {
+	cleanPath := normalizeRequestPathname(pathname)
+	cleanBase := auth.NormalizePanelBasePath(panelBase)
+	return cleanPath == cleanBase || strings.HasPrefix(cleanPath, cleanBase+"/")
+}
+
+func isKnownPanelAdminRoute(pathname, panelBase string) bool {
+	cleanPath := normalizeRequestPathname(pathname)
+	cleanBase := auth.NormalizePanelBasePath(panelBase)
+	for _, sub := range PanelAdminSubRoutes {
+		if cleanPath == cleanBase+sub {
+			return true
+		}
+	}
+	return false
+}
+
+func resolveLegacyDashboardRedirect(pathname, rawQuery, panelBase string) (string, bool) {
+	cleanPath := normalizeRequestPathname(pathname)
+	cleanBase := auth.NormalizePanelBasePath(panelBase)
+	var target string
+	if cleanPath == "/dashboard" {
+		target = cleanBase
+	} else if strings.HasPrefix(cleanPath, "/dashboard/") {
+		suffix := strings.TrimPrefix(cleanPath, "/dashboard")
+		for _, sub := range PanelAdminSubRoutes {
+			if sub != "" && suffix == sub {
+				target = cleanBase + sub
+				break
+			}
+		}
+	}
+	if target == "" {
+		return "", false
+	}
+	if rawQuery != "" {
+		target += "?" + rawQuery
+	}
+	return target, true
+}
+
 // EvaluatePageAccess returns true if the SPA request is permitted, or false if the disguise 404/302 blocker should respond.
 func EvaluatePageAccess(r *http.Request, settingsMain map[string]any, authenticated bool) bool {
-	pathname := "/"
+	rawPath := "/"
 	if r != nil && r.URL != nil && r.URL.Path != "" {
-		pathname = r.URL.Path
+		rawPath = r.URL.Path
 	}
-	loginPath := auth.NormalizeLoginPath(nil)
-	if settingsMain != nil {
-		loginPath = auth.NormalizeLoginPath(settingsMain["customLoginPath"])
-	}
-	hasCustomLoginPath := loginPath != "/login"
+	cleanPath := normalizeRequestPathname(rawPath)
+	panelBase := auth.ResolvePanelBasePath(settingsMain)
+	hasCustomPanelPath := auth.IsCustomPanelBasePath(panelBase)
+	loginPath := auth.PanelLoginPath(panelBase)
 
 	// 1. Active login path is always allowed so the admin cannot lock themselves out.
-	if pathname == loginPath {
+	if cleanPath == loginPath {
 		return true
 	}
 
-	// 2. Old /login is immediately blocked once a custom login path is configured.
-	if hasCustomLoginPath && pathname == "/login" {
-		return false
+	// 2. When a custom stealth panel base path is active, visiting its root directly is allowed
+	// so old bookmarks work and the SPA can smoothly guide unauthenticated users to {panelBase}/login.
+	if hasCustomPanelPath && cleanPath == panelBase {
+		return true
 	}
 
 	// 3. Public landing pages: / and /explore.
-	if pathname == "/" || pathname == "/explore" {
+	if cleanPath == "/" || cleanPath == "/explore" {
 		if parseBoolOrDefault(settingsMain, "enablePublicPage", true) {
 			return true
 		}
 		return authenticated
 	}
 
-	// 4. Admin SPA routes: /dashboard and /dashboard/*.
-	if pathname == "/dashboard" || strings.HasPrefix(pathname, "/dashboard/") {
+	// 4. Known Admin SPA routes under {panelBase}.
+	if isKnownPanelAdminRoute(cleanPath, panelBase) {
 		return authenticated
 	}
 
-	// 5. All other unknown routes are blocked.
+	// 5. All other routes (including legacy /login, /dashboard/*, and default /panel/* when customized) are blocked.
 	return false
 }
 

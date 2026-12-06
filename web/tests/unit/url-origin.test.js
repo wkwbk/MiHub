@@ -3,7 +3,7 @@ import { isCriticalAssetPath, isLocalHost, isSameOriginUrl } from '@/utils/url-o
 
 describe('URL origin helpers', () => {
   const origin = 'https://example.com';
-  const baseUrl = `${origin}/dashboard`;
+  const baseUrl = `${origin}/panel`;
 
   it('accepts same-origin absolute and relative URLs', () => {
     expect(isSameOriginUrl(`${origin}/assets/app.js`, origin, baseUrl)).toBe(true);

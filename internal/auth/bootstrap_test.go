@@ -30,12 +30,12 @@ func TestGenerateRandomSecretsUnambiguousAndStrong(t *testing.T) {
 		t.Fatalf("password %q missing character classes", pw)
 	}
 
-	loginPath, err := auth.GenerateRandomLoginPath()
+	panelPath, err := auth.GenerateRandomPanelPath()
 	if err != nil {
-		t.Fatalf("GenerateRandomLoginPath: %v", err)
+		t.Fatalf("GenerateRandomPanelPath: %v", err)
 	}
-	if !regexp.MustCompile(`^/m-[a-z2-9]{8}$`).MatchString(loginPath) {
-		t.Fatalf("unexpected random login path %q", loginPath)
+	if !regexp.MustCompile(`^/m-[a-z2-9]{8}$`).MatchString(panelPath) {
+		t.Fatalf("unexpected random panel path %q", panelPath)
 	}
 
 	subTok, err := auth.GenerateRandomSubToken(16)
@@ -74,8 +74,8 @@ func TestInitDatabaseIdempotencyAndForce(t *testing.T) {
 	if len(res1.AdminPassword) != 16 || len(res1.SubToken) != 16 || len(res1.WorkerToken) != 64 {
 		t.Fatalf("unexpected init result lengths: %+v", res1)
 	}
-	if !strings.HasPrefix(res1.LoginPath, "/m-") {
-		t.Fatalf("expected stealth login path /m-*, got %q", res1.LoginPath)
+	if !strings.HasPrefix(res1.PanelPath, "/m-") || res1.LoginPath != res1.PanelPath+"/login" {
+		t.Fatalf("expected stealth panel path /m-* and /m-*/login, got panel=%q login=%q", res1.PanelPath, res1.LoginPath)
 	}
 
 	settingsRepo := repo.NewSettingsRepo(database)
@@ -95,8 +95,11 @@ func TestInitDatabaseIdempotencyAndForce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetMap main: %v", err)
 	}
-	if main1["customLoginPath"] != res1.LoginPath || main1["myToken"] != res1.SubToken {
+	if main1["panelBasePath"] != res1.PanelPath || main1["myToken"] != res1.SubToken {
 		t.Fatalf("unexpected stored main settings: %+v", main1)
+	}
+	if _, hasLegacy := main1["customLoginPath"]; hasLegacy {
+		t.Fatalf("expected customLoginPath not written by InitDatabase: %+v", main1)
 	}
 
 	// Second init without --force must NOT overwrite anything.
@@ -104,7 +107,7 @@ func TestInitDatabaseIdempotencyAndForce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("InitDatabase 2: %v", err)
 	}
-	if !res2.AlreadyInitialized || res2.AdminPassword != "" || res2.LoginPath != res1.LoginPath {
+	if !res2.AlreadyInitialized || res2.AdminPassword != "" || res2.PanelPath != res1.PanelPath || res2.LoginPath != res1.LoginPath {
 		t.Fatalf("expected idempotent init skip, got %+v", res2)
 	}
 	stored2, _ := authSvc.GetStoredAuth(ctx)
@@ -138,7 +141,7 @@ func TestResetPasswordPathDisable2FAAndReadInfo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadInstanceInfo empty: %v", err)
 	}
-	if emptyInfo.DBExists || emptyInfo.HasPassword || emptyInfo.TwoFactorEnabled || emptyInfo.LoginPath != "/login" {
+	if emptyInfo.DBExists || emptyInfo.HasPassword || emptyInfo.TwoFactorEnabled || emptyInfo.PanelPath != "/panel" || emptyInfo.LoginPath != "/panel/login" {
 		t.Fatalf("unexpected empty instance info: %+v", emptyInfo)
 	}
 	if _, statErr := os.Stat(db.ResolvePath(emptyDir)); !os.IsNotExist(statErr) {
@@ -182,19 +185,37 @@ func TestResetPasswordPathDisable2FAAndReadInfo(t *testing.T) {
 		t.Fatal("expected new password accepted after reset")
 	}
 
-	// ResetLoginPath validation & generation.
-	for _, badPath := range []string{"no-slash", "/login", "/api/test", "/dashboard", "/_desktop/bootstrap", "/bad?x=1", "/"} {
-		if _, err := auth.ResetLoginPath(ctx, database, badPath); err == nil {
-			t.Fatalf("expected ResetLoginPath(%q) to fail", badPath)
+	// ResetPanelPath validation, collision check, default /panel reset & random generation.
+	for _, badPath := range []string{"no-slash", "/login", "/api/test", "/dashboard", "/panel/sub", "/_desktop/bootstrap", "/bad?x=1", "/"} {
+		if _, err := auth.ResetPanelPath(ctx, database, badPath); err == nil {
+			t.Fatalf("expected ResetPanelPath(%q) to fail", badPath)
 		}
 	}
-	explicit, err := auth.ResetLoginPath(ctx, database, "/gate-alpha/")
-	if err != nil || explicit != "/gate-alpha" {
-		t.Fatalf("ResetLoginPath explicit: %q err=%v", explicit, err)
+	// Collision with profileToken fails.
+	mainColl, _, _ := settingsRepo.GetMap(ctx, repo.SettingsKeyMain)
+	mainColl["profileToken"] = "mysub"
+	_ = settingsRepo.PutJSON(ctx, repo.SettingsKeyMain, mainColl)
+	if _, err := auth.ResetPanelPath(ctx, database, "/mysub"); err == nil {
+		t.Fatal("expected ResetPanelPath(/mysub) to fail when profileToken=mysub")
 	}
-	generated, err := auth.ResetLoginPath(ctx, database, "")
+
+	// Reset to built-in default /panel persists "" in DB.
+	defReset, err := auth.ResetPanelPath(ctx, database, "/panel")
+	if err != nil || defReset != "/panel" {
+		t.Fatalf("ResetPanelPath(/panel): %q err=%v", defReset, err)
+	}
+	mainAfterDef, _, _ := settingsRepo.GetMap(ctx, repo.SettingsKeyMain)
+	if mainAfterDef["panelBasePath"] != "" {
+		t.Fatalf("expected panelBasePath='' in DB when reset to /panel, got %#v", mainAfterDef["panelBasePath"])
+	}
+
+	explicit, err := auth.ResetPanelPath(ctx, database, "/gate-alpha/")
+	if err != nil || explicit != "/gate-alpha" {
+		t.Fatalf("ResetPanelPath explicit: %q err=%v", explicit, err)
+	}
+	generated, err := auth.ResetPanelPath(ctx, database, "")
 	if err != nil || !strings.HasPrefix(generated, "/m-") {
-		t.Fatalf("ResetLoginPath random: %q err=%v", generated, err)
+		t.Fatalf("ResetPanelPath random: %q err=%v", generated, err)
 	}
 
 	// DisableTwoFactor clears enabled flag & secret.
@@ -208,7 +229,7 @@ func TestResetPasswordPathDisable2FAAndReadInfo(t *testing.T) {
 	_ = settingsRepo.PutJSON(ctx, repo.SettingsKeyMain, mainMap)
 
 	infoBefore, err := auth.ReadInstanceInfo(ctx, dir)
-	if err != nil || !infoBefore.DBExists || !infoBefore.HasPassword || !infoBefore.TwoFactorEnabled || infoBefore.LoginPath != generated {
+	if err != nil || !infoBefore.DBExists || !infoBefore.HasPassword || !infoBefore.TwoFactorEnabled || infoBefore.PanelPath != generated || infoBefore.LoginPath != generated+"/login" {
 		t.Fatalf("unexpected infoBefore: %+v err=%v", infoBefore, err)
 	}
 
@@ -237,5 +258,61 @@ func TestEnsureWorkerTokenPersistence(t *testing.T) {
 	tok2, err := svc.EnsureWorkerToken(ctx)
 	if err != nil || tok2 != tok1 {
 		t.Fatalf("expected persisted worker token stable: %q != %q", tok1, tok2)
+	}
+}
+
+func TestMigrateLegacyPanelBasePath(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	database, err := db.Open(ctx, db.ResolvePath(dir))
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer func() { _ = database.Close() }()
+	settingsRepo := repo.NewSettingsRepo(database)
+
+	// 1. Custom gate migrates cleanly & removes customLoginPath idempotently.
+	_ = settingsRepo.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
+		"customLoginPath": "/secret-ops/",
+		"fileName":        "KeepMe",
+	})
+	if err := auth.MigrateLegacyPanelBasePath(ctx, settingsRepo); err != nil {
+		t.Fatalf("MigrateLegacyPanelBasePath 1: %v", err)
+	}
+	m1, _, _ := settingsRepo.GetMap(ctx, repo.SettingsKeyMain)
+	if m1["panelBasePath"] != "/secret-ops" || m1["fileName"] != "KeepMe" {
+		t.Fatalf("unexpected migrated map: %+v", m1)
+	}
+	if _, hasOld := m1["customLoginPath"]; hasOld {
+		t.Fatalf("expected customLoginPath deleted after migration: %+v", m1)
+	}
+	// Idempotent second call is a no-op.
+	if auth.MigrateLegacyPanelBasePathInMap(m1) {
+		t.Fatalf("expected MigrateLegacyPanelBasePathInMap to return false on second pass")
+	}
+
+	// 2. Legacy /login normalizes to empty (default /panel).
+	_ = settingsRepo.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
+		"customLoginPath": "/login",
+	})
+	if err := auth.MigrateLegacyPanelBasePath(ctx, settingsRepo); err != nil {
+		t.Fatalf("MigrateLegacyPanelBasePath 2: %v", err)
+	}
+	m2, _, _ := settingsRepo.GetMap(ctx, repo.SettingsKeyMain)
+	if m2["panelBasePath"] != "" {
+		t.Fatalf("expected /login migrated to empty string, got %#v", m2["panelBasePath"])
+	}
+
+	// 3. Colliding customLoginPath with profileToken falls back to empty (default /panel) so login cannot be locked out.
+	_ = settingsRepo.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
+		"profileToken":    "sub",
+		"customLoginPath": "/sub",
+	})
+	if err := auth.MigrateLegacyPanelBasePath(ctx, settingsRepo); err != nil {
+		t.Fatalf("MigrateLegacyPanelBasePath 3: %v", err)
+	}
+	m3, _, _ := settingsRepo.GetMap(ctx, repo.SettingsKeyMain)
+	if m3["panelBasePath"] != "" {
+		t.Fatalf("expected colliding legacy path /sub to fall back to '', got %#v", m3["panelBasePath"])
 	}
 }

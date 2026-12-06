@@ -2,11 +2,12 @@
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { storeToRefs } from 'pinia';
-import { MAIN_NAV_ITEMS } from '@/constants/navigation.js';
+import { mainNavItems } from '@/constants/navigation.js';
 import { prefetchRoute } from '@/router/index.js';
 import { useI18n } from '@/i18n/index.js';
 import { useVersionStore } from '@/stores/useVersionStore.js';
 import { APP_VERSION } from '@/config/version.js';
+import { panelBasePathRef } from '@/utils/panel-path.js';
 
 const props = withDefaults(
   defineProps<{
@@ -22,14 +23,14 @@ const { t } = useI18n();
 const versionStore = useVersionStore();
 const { hasUpdate, latestRelease } = storeToRefs(versionStore);
 
-const navItems = MAIN_NAV_ITEMS;
+const navItems = mainNavItems;
 const currentVersion = APP_VERSION;
 const isMac = computed(() => typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent));
 
 function isActive(path: string): boolean {
   if (path === '/') return route.path === '/';
-  if (path === '/dashboard') return route.path === '/dashboard';
-  return route.path.startsWith(path);
+  if (path === panelBasePathRef.value) return route.path === panelBasePathRef.value;
+  return route.path === path || route.path.startsWith(`${path}/`);
 }
 
 function handleNavClick(event: MouseEvent, path: string): void {

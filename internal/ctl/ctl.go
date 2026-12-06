@@ -311,10 +311,10 @@ Usage:
   mihub worker [options]                 Install / upgrade MiHub Worker
   mihub https [options]                  Configure / update Caddy HTTPS (domain or IP shortlived)
   mihub upgrade [master|worker|all]      Upgrade installed component(s) in-place
-  mihub status                           Show service status & Master login path
+  mihub status                           Show service status & Master panel path
   mihub logs [master|worker] [-n N]      Follow live journalctl logs
   mihub reset-password [--password PW]   Reset admin password (rotates sessions)
-  mihub reset-path [--path /custom]      Reset admin login path
+  mihub reset-path [--path /custom]      Reset admin panel base path
   mihub disable-2fa                      Disable 2FA in emergency
   mihub disable-tls                      Disable native Panel HTTPS in emergency
   mihub start|stop|restart [target]      Control systemd service(s) (master|worker|all)

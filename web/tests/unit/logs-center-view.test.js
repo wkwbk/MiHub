@@ -123,11 +123,11 @@ const SAMPLE_ENTRIES = [
   },
 ];
 
-async function mountLogsView(initialRoute = '/dashboard/logs') {
+async function mountLogsView(initialRoute = '/panel/logs') {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: '/dashboard/logs', name: 'LogsCenter', component: LogsCenterView },
+      { path: '/panel/logs', name: 'LogsCenter', component: LogsCenterView },
     ],
   });
   await router.push(initialRoute);
@@ -189,7 +189,7 @@ beforeEach(() => {
       receivedAt: '2026-12-04T08:01:00Z',
       message: 'Uncaught ReferenceError: x is not defined',
       context: 'DashboardView',
-      url: 'https://panel.example.com/dashboard',
+      url: 'https://panel.example.com/panel',
       stack: 'at DashboardView.vue:42',
     },
   ]);

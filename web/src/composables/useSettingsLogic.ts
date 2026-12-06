@@ -1,8 +1,17 @@
 import { computed, ref } from 'vue';
 import { getActivePinia } from 'pinia';
+import router from '@/router';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { useSessionStore } from '@/stores/useSessionStore.js';
+import {
+  buildPanelPath,
+  DEFAULT_PANEL_BASE_PATH,
+  extractPanelSubPath,
+  getPanelBasePath,
+  isWithinPanelBasePath,
+  normalizePanelBasePath,
+} from '@/utils/panel-path.js';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
 import type { ExternalApiConfig, SmartPreset, TransformMode } from '@/core/types.js';
 import {
@@ -116,6 +125,7 @@ function normalizeSettingsObject(source: Partial<AppSettingsConfig> = {}): AppSe
   merged.subPortalRedirectUrl = typeof merged.subPortalRedirectUrl === 'string' ? merged.subPortalRedirectUrl : '';
   merged.subPortalTitle = typeof merged.subPortalTitle === 'string' ? merged.subPortalTitle : '';
   merged.subPortalNotice = typeof merged.subPortalNotice === 'string' ? merged.subPortalNotice : '';
+  merged.panelBasePath = typeof merged.panelBasePath === 'string' ? merged.panelBasePath : '';
   merged.defaultMultiSocksEnabled = Boolean(merged.defaultMultiSocksEnabled);
   merged.defaultMultiSocksLite = Boolean(merged.defaultMultiSocksLite);
   merged.dnsMode = merged.dnsMode === 'polluted' ? 'polluted' : 'clean';
@@ -272,11 +282,21 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
         prependSubName: _omitPrependSubName,
         publicLinks: _omitPublicLinks,
         publicCores: _omitPublicCores,
+        customLoginPath: _omitCustomLoginPath,
         ...restSettings
       } = settings.value;
 
+      const rawPanelBase = String(settings.value.panelBasePath || '').trim();
+      const normalizedPanelBaseInput = rawPanelBase
+        ? (() => {
+            const candidate = normalizePanelBasePath(rawPanelBase);
+            return candidate === DEFAULT_PANEL_BASE_PATH ? '' : candidate;
+          })()
+        : '';
+
       const settingsToSave: Partial<AppSettingsConfig> = {
         ...restSettings,
+        panelBasePath: normalizedPanelBaseInput,
         externalApi: {
           ...normalizedExtApi,
           tokens: normalizedExtApi.tokens.filter((item) => Boolean(item.token || item.hasToken)),
@@ -305,6 +325,7 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
         },
       };
 
+      const prevBasePath = getPanelBasePath();
       const result = (await saveSettings(settingsToSave)) as SaveSettingsResponse & ApiFailureShape;
       if (result.success) {
         const savedData = (
@@ -322,6 +343,26 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
             ...savedData,
           };
           syncSettingsSnapshotToCache(queryClient, savedData);
+          if (savedData.panelBasePath !== undefined) {
+            const nextBasePath = sessionStore.applyPanelBasePath
+              ? sessionStore.applyPanelBasePath(savedData.panelBasePath)
+              : normalizePanelBasePath(savedData.panelBasePath);
+            if (
+              nextBasePath !== prevBasePath &&
+              typeof router?.replace === 'function' &&
+              router.currentRoute?.value?.path &&
+              isWithinPanelBasePath(router.currentRoute.value.path, prevBasePath)
+            ) {
+              const subPath = extractPanelSubPath(router.currentRoute.value.path, prevBasePath);
+              await router
+                .replace({
+                  path: buildPanelPath(subPath, nextBasePath),
+                  query: router.currentRoute.value.query,
+                  hash: router.currentRoute.value.hash,
+                })
+                .catch(() => {});
+            }
+          }
         }
 
         showToast(t('store.settingsUpdated'), 'success');
@@ -367,7 +408,7 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
           clearAppDataQueryCache(queryClient);
         }
         showToast(t('settings.resetSuccess'), 'success');
-        setTimeout(() => window.location.reload(), 1500);
+        setTimeout(() => window.location.assign(DEFAULT_PANEL_BASE_PATH), 1500);
       } else {
         showToast(
           t('settings.resetFailedWithMessage', {

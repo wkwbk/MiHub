@@ -7,6 +7,7 @@ import NavActionGroup from '@/components/layout/NavActionGroup.vue';
 import { useSessionStore } from '@/stores/useSessionStore.js';
 import { useI18n } from '@/i18n/index.js';
 import { translateRouteTitle } from '@/router/index.js';
+import { panelBasePathRef } from '@/utils/panel-path.js';
 
 const props = withDefaults(
   defineProps<{
@@ -41,7 +42,7 @@ const currentPageTitle = computed(() => translateRouteTitle(route, t));
   >
     <div class="desktop-titlebar-inner h-12 flex items-center justify-between gap-3">
       <div class="flex items-center gap-3 min-w-0">
-        <BrandLogo :icon-size="24" text-size-class="text-base" to="/dashboard" />
+        <BrandLogo :icon-size="24" :to="panelBasePathRef" text-size-class="text-base" />
         <template v-if="currentPageTitle">
           <span aria-hidden="true" class="h-3.5 w-px bg-line shrink-0"></span>
           <span class="text-xs font-medium text-fg-muted truncate">

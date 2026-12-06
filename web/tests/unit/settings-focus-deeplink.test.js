@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import SettingsView from '@/views/SettingsView.vue';
 import { createI18n } from '@/i18n/index.js';
 
-const route = reactive({ query: {}, path: '/dashboard/settings' });
+const route = reactive({ query: {}, path: '/panel/settings' });
 
 vi.mock('vue-router', async () => {
   const actual = await vi.importActual('vue-router');
@@ -67,7 +67,7 @@ describe('SettingsView 深链 focus (?focus=mytoken / profileToken)', () => {
   beforeEach(() => {
     scrollSpy.mockClear();
     route.query = {};
-    route.path = '/dashboard/settings';
+    route.path = '/panel/settings';
     setActivePinia(createPinia());
     Element.prototype.scrollIntoView = scrollSpy;
   });

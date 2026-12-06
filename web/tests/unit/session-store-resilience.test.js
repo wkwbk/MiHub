@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
+import { DEFAULT_PANEL_BASE_PATH, setPanelBasePath } from '@/utils/panel-path.js';
 
 const apiMocks = vi.hoisted(() => ({
   fetchInitialData: vi.fn(),
@@ -26,6 +27,10 @@ describe('session store resilience', () => {
     vi.clearAllMocks();
   });
 
+  afterEach(() => {
+    setPanelBasePath(DEFAULT_PANEL_BASE_PATH);
+  });
+
   it('falls back to the default login entry when public config cannot be fetched', async () => {
     const { useSessionStore } = await import('@/stores/useSessionStore.js');
     const store = useSessionStore();
@@ -44,7 +49,7 @@ describe('session store resilience', () => {
     await store.checkSession();
 
     expect(store.sessionState).toBe('loggedOut');
-    expect(store.publicConfig.hasCustomLoginPath).toBe(false);
+    expect(store.publicConfig.hasCustomPanelPath).toBe(false);
     expect(store.publicConfig.enablePublicPage).toBe(false);
   });
 
@@ -69,7 +74,7 @@ describe('session store resilience', () => {
 
     expect(store.sessionState).toBe('loggedIn');
     expect(store.initialData).toEqual(data);
-    expect(store.publicConfig.hasCustomLoginPath).toBe(false);
+    expect(store.publicConfig.hasCustomPanelPath).toBe(false);
   });
 
   it('preserves the last known public config after a later fetch failure', async () => {
@@ -79,14 +84,14 @@ describe('session store resilience', () => {
     apiMocks.fetchInitialData.mockResolvedValue({ success: true, data });
     apiMocks.fetchPublicConfig.mockResolvedValueOnce({
       success: true,
-      data: { hasCustomLoginPath: true, isLoginPath: false, enablePublicPage: true },
+      data: { hasCustomPanelPath: true, isLoginPath: false, enablePublicPage: true },
     });
     await store.checkSession();
 
     apiMocks.fetchPublicConfig.mockResolvedValueOnce({ success: false, error: 'network down' });
     await store.checkSession();
 
-    expect(store.publicConfig.hasCustomLoginPath).toBe(true);
+    expect(store.publicConfig.hasCustomPanelPath).toBe(true);
     expect(store.publicConfig.enablePublicPage).toBe(true);
   });
 
@@ -140,7 +145,7 @@ describe('session store resilience', () => {
     expect(store.sessionState).toBe('loggedOut');
   });
 
-  it('keeps custom login path verified and flags isLoggingOut while logout navigates to home', async () => {
+  it('keeps custom panel path verified and flags isLoggingOut while logout navigates to home', async () => {
     const router = (await import('@/router')).default;
     const { useSessionStore } = await import('@/stores/useSessionStore.js');
     const store = useSessionStore();
@@ -149,10 +154,10 @@ describe('session store resilience', () => {
     store.publicConfig = {
       ...store.publicConfig,
       enablePublicPage: true,
-      hasCustomLoginPath: true,
+      hasCustomPanelPath: true,
       isLoginPath: false,
     };
-    store.subscriptionConfig = { customLoginPath: '/secret-admin' };
+    store.subscriptionConfig = { panelBasePath: '/secret-admin' };
     apiMocks.apiGet.mockResolvedValue({ success: true });
 
     let isLoggingOutDuringPush = false;
@@ -172,8 +177,10 @@ describe('session store resilience', () => {
     expect(isLoggingOutDuringPush).toBe(true);
     expect(store.isLoggingOut).toBe(true);
     expect(store.sessionState).toBe('loggedOut');
-    expect(store.verifiedLoginPath).toBe('/secret-admin');
+    expect(store.panelBasePath).toBe('/secret-admin');
+    expect(store.verifiedPanelBasePath).toBe('/secret-admin');
     expect(store.publicConfig.isLoginPath).toBe(true);
+    expect(store.loginPath).toBe('/secret-admin/login');
     expect(router.push).toHaveBeenCalledWith({ path: '/' });
 
     resolvePush();
@@ -181,7 +188,7 @@ describe('session store resilience', () => {
     expect(store.isLoggingOut).toBe(false);
   });
 
-  it('marks custom login path as verified on unauthorized session expiry', async () => {
+  it('marks custom panel path as verified on unauthorized session expiry', async () => {
     const { useSessionStore } = await import('@/stores/useSessionStore.js');
     const store = useSessionStore();
 
@@ -189,18 +196,19 @@ describe('session store resilience', () => {
     store.publicConfig = {
       ...store.publicConfig,
       enablePublicPage: true,
-      hasCustomLoginPath: true,
+      hasCustomPanelPath: true,
       isLoginPath: false,
     };
-    store.subscriptionConfig = { customLoginPath: 'secret-admin' };
+    store.subscriptionConfig = { panelBasePath: 'secret-admin' };
 
     const changed = await store.handleUnauthorized();
 
     expect(changed).toBe(true);
     expect(store.sessionState).toBe('loggedOut');
-    expect(store.verifiedLoginPath).toBe('/secret-admin');
+    expect(store.panelBasePath).toBe('/secret-admin');
+    expect(store.verifiedPanelBasePath).toBe('/secret-admin');
     expect(store.publicConfig.isLoginPath).toBe(true);
-    expect(store.loginPath).toBe('/secret-admin');
+    expect(store.loginPath).toBe('/secret-admin/login');
   });
 
   it('deduplicates concurrent logout calls while a logout request is in flight', async () => {

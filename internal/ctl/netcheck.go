@@ -224,7 +224,7 @@ func (a *App) PrintExternalProxyGuide(listenAddr, loginPath string) {
 		listenAddr = defaultListenAddr
 	}
 	if loginPath == "" {
-		loginPath = "/login"
+		loginPath = "/panel/login"
 	}
 	cardLines := []string{
 		a.styleBold("外部反向代理配置指引") + "  " + a.styleDim("反代至 "+listenAddr),
@@ -257,7 +257,7 @@ func (a *App) PrintAccessHints(listenAddr, loginPath string) {
 		listenAddr = defaultListenAddr
 	}
 	if loginPath == "" {
-		loginPath = "/login"
+		loginPath = "/panel/login"
 	}
 	vpsIP := "<VPS_IP>"
 	if detected, err := a.DetectPublicIPv4(context.Background()); err == nil && detected != "" {

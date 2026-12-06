@@ -300,8 +300,10 @@ func TestHasMihubUserSilentAndRenderInitCredentials(t *testing.T) {
 	for _, want := range []string{
 		"Data Dir",
 		"/var/lib/mihub",
-		"Login Path",
+		"Panel Path",
 		"/m-vu8a49q5",
+		"Login Path",
+		"/m-vu8a49q5/login",
 		"Admin Password",
 		"NesasayTB6x8Rk8A",
 		"Subscription Token",

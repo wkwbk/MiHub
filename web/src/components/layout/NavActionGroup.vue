@@ -9,6 +9,7 @@ import LanguageSwitcher from '@/components/layout/LanguageSwitcher.vue';
 import { useSessionStore } from '@/stores/useSessionStore.js';
 import { useI18n } from '@/i18n/index.js';
 import { isDesktopApp } from '@/utils/desktop.js';
+import { buildPanelPath } from '@/utils/panel-path.js';
 
 const props = withDefaults(
   defineProps<{
@@ -48,7 +49,8 @@ const showPublicFeedback = computed(
 );
 const canShowExplore = computed(() => props.showExplore);
 const isExploreActive = computed(() => route.path === '/explore');
-const isLogsActive = computed(() => route.path === '/dashboard/logs' || route.path.startsWith('/dashboard/logs/'));
+const logsPath = computed(() => buildPanelPath('/logs'));
+const isLogsActive = computed(() => route.path === logsPath.value || route.path.startsWith(`${logsPath.value}/`));
 const exploreBtnClass = computed(() => {
   if (isExploreActive.value) {
     const base = ['nav-action-btn', props.roundedClass, 'nav-action-btn-active'];
@@ -114,8 +116,8 @@ function buildBtnClass(type: 'neutral' | 'danger'): string[] {
       :aria-label="t('nav.logs')"
       :class="logsBtnClass"
       :title="t('nav.logs')"
+      :to="logsPath"
       data-testid="nav-logs-btn"
-      to="/dashboard/logs"
     >
       <ScrollText class="h-4 w-4" />
     </router-link>

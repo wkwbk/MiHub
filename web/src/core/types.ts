@@ -665,7 +665,7 @@ export interface SettingsConfig {
   hasEnvCronSecret?: boolean;
   clearCronSecret?: boolean;
   github?: GitHubConfig;
-  customLoginPath?: string;
+  panelBasePath?: string;
   transformMode?: TransformMode;
   smartPreset?: SmartPreset;
   templateConfig?: string;

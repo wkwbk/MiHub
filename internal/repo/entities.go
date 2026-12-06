@@ -37,8 +37,8 @@ var (
 	profileCustomIDPattern  = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 	reservedPathRootSet     = map[string]struct{}{
 		"settings": {}, "login": {}, "groups": {}, "nodes": {}, "subscriptions": {},
-		"dashboard": {}, "api": {}, "explore": {}, "sub": {}, "cron": {},
-		"assets": {}, "@vite": {}, "public": {}, "profile": {}, "offline": {},
+		"dashboard": {}, "panel": {}, "agents": {}, "logs": {}, "api": {}, "explore": {}, "sub": {}, "cron": {},
+		"assets": {}, "icons": {}, "@vite": {}, "_desktop": {}, "public": {}, "profile": {}, "offline": {},
 		"logout": {}, "data": {}, "clients": {},
 		"system": {}, "github": {}, "telegram": {}, "test_notification": {},
 		"mihub": {}, "node_count": {}, "fetch_external_url": {},
@@ -85,6 +85,15 @@ func IsReservedSubPath(raw string) bool {
 	}
 	_, exists := reservedPathRootSet[seg]
 	return exists
+}
+
+// IsReservedPanelPath rejects reserved path roots for panelBasePath, while allowing empty or explicit default "panel".
+func IsReservedPanelPath(raw string) bool {
+	trimmed := strings.Trim(strings.TrimSpace(raw), "/")
+	if trimmed == "" || strings.EqualFold(trimmed, "panel") {
+		return false
+	}
+	return IsReservedPathRoot(trimmed)
 }
 
 // IsValidHTTPURL reports whether raw is a valid http:// or https:// URL with a non-empty host.
