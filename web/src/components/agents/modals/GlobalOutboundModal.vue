@@ -18,7 +18,8 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import {
   OUTBOUND_IP_STRATEGY_OPTIONS,
   OUTBOUND_PROTOCOL_OPTIONS,
-  formatPublicHost,
+  BLURRED_IP_CLASS,
+  getPublicHostText,
   splitCommaList,
 } from '../constants.js';
 import type { GlobalOutboundSpec, WorkerInfo } from '../types.js';
@@ -436,8 +437,8 @@ async function submitOutbound() {
                   />
                   <span class="font-medium text-fg truncate">{{ wk.name }}</span>
                 </div>
-                <span class="font-mono text-[11px] text-fg-muted shrink-0">
-                  {{ formatPublicHost(wk.publicHost, Boolean(hideIp)) }}
+                <span class="font-mono text-[11px] text-fg-muted shrink-0" :class="hideIp && wk.publicHost?.trim() ? BLURRED_IP_CLASS : ''">
+                  {{ getPublicHostText(wk.publicHost) }}
                 </span>
               </label>
             </div>

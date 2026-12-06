@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
-import { formatPublicHost } from '../constants.js';
+import { BLURRED_IP_CLASS, getPublicHostText } from '../constants.js';
 import type { CertInfo, WorkerInfo } from '../types.js';
 
 interface TemplatePresetMeta {
@@ -333,8 +333,8 @@ async function deployTemplates() {
                       : t('agents.modals.inboundTemplate.noCertBadge')
                   }}
                 </span>
-                <span class="font-mono text-[11px] text-fg-muted">
-                  {{ formatPublicHost(wk.publicHost, Boolean(hideIp)) }}
+                <span class="font-mono text-[11px] text-fg-muted" :class="hideIp && wk.publicHost?.trim() ? BLURRED_IP_CLASS : ''">
+                  {{ getPublicHostText(wk.publicHost) }}
                 </span>
               </div>
             </label>

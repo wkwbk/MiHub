@@ -13,11 +13,12 @@ import { formatBytes, formatDuration } from '@/core/utils/format-utils.js';
 import { useI18n } from '@/i18n/index.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
 import {
+  BLURRED_IP_CLASS,
   formatCoreVersion,
-  formatPublicHost,
   formatRate,
   getDiskPercent,
   getMemPercent,
+  getPublicHostText,
   getSwapPercent,
 } from './constants.js';
 import type { WorkerInfo } from './types.js';
@@ -223,7 +224,7 @@ function singboxStatusText(worker: WorkerInfo): string {
 
       <!-- Row 2: Calm dot-separated metadata & core status -->
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-muted font-mono">
-        <span>{{ formatPublicHost(worker.publicHost, hideIp) }}</span>
+        <span :class="hideIp && worker.publicHost?.trim() ? BLURRED_IP_CLASS : ''">{{ getPublicHostText(worker.publicHost) }}</span>
         <span class="text-fg-subtle">·</span>
         <span>{{ worker.os }}/{{ worker.arch }}</span>
         <template v-if="worker.version">

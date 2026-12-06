@@ -74,7 +74,7 @@ import WorkerLogsModal from '@/components/agents/modals/WorkerLogsModal.vue';
 import MasterOpsModals from '@/components/agents/modals/MasterOpsModals.vue';
 import CloudflareDnsModal from '@/components/agents/modals/CloudflareDnsModal.vue';
 import NetDiagModal from '@/components/agents/modals/NetDiagModal.vue';
-import { HIDE_IP_STORAGE_KEY, formatPublicHost } from '@/components/agents/constants.js';
+import { BLURRED_IP_CLASS, HIDE_IP_STORAGE_KEY, getPublicHostText } from '@/components/agents/constants.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { useScrollableTabs } from '@/composables/useScrollableTabs.js';
 import { readRawPreference, writeRawPreference } from '@/utils/local-preference.js';
@@ -1046,7 +1046,7 @@ onUnmounted(() => {
             :key="tab.id"
             :value="tab.id"
             variant="surface"
-            class="group shrink-0 px-3 gap-1.5 sm:gap-2"
+            class="group grow shrink-0 px-3 gap-1.5 sm:gap-2"
           >
             <component :is="tab.icon" class="hidden sm:block h-4 w-4 shrink-0" stroke-width="1.75" />
             <span class="truncate">{{ tab.label }}</span>
@@ -1285,7 +1285,7 @@ onUnmounted(() => {
               {{ t('agents.hub.removeWorkerConfirmPrefix') }}
               <strong class="font-semibold">{{ deleteTargetWorker?.name }}</strong>
               <span class="font-mono text-fg-muted">
-                ({{ formatPublicHost(deleteTargetWorker?.publicHost, hidePublicIp) }})
+                (<span class="inline-block" :class="hidePublicIp && deleteTargetWorker?.publicHost?.trim() ? BLURRED_IP_CLASS : ''">{{ getPublicHostText(deleteTargetWorker?.publicHost) }}</span>)
               </span>
               {{ t('agents.hub.removeWorkerConfirmSuffix') }}
             </p>

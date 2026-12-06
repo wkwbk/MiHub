@@ -18,7 +18,8 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import {
   ROUTING_QUICK_DOMAINS,
   ROUTING_QUICK_IPS,
-  formatPublicHost,
+  BLURRED_IP_CLASS,
+  getPublicHostText,
   splitCommaList,
 } from '../constants.js';
 import type { BalancerSpec, GlobalOutboundSpec, RoutingProfileSpec, RoutingRuleSpec, WorkerInfo } from '../types.js';
@@ -355,8 +356,8 @@ async function submitProfile() {
                     />
                     <span class="font-medium text-fg truncate">{{ wk.name }}</span>
                   </div>
-                  <span class="font-mono text-[11px] text-fg-muted shrink-0">
-                    {{ formatPublicHost(wk.publicHost, Boolean(hideIp)) }}
+                  <span class="font-mono text-[11px] text-fg-muted shrink-0" :class="hideIp && wk.publicHost?.trim() ? BLURRED_IP_CLASS : ''">
+                    {{ getPublicHostText(wk.publicHost) }}
                   </span>
                 </label>
               </div>

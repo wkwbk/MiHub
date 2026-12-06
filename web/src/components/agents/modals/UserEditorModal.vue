@@ -19,7 +19,8 @@ import {
   BYTES_PER_GB,
   FLOW_OPTIONS,
   INBOUND_PROTOCOL_OPTIONS,
-  formatPublicHost,
+  BLURRED_IP_CLASS,
+  getPublicHostText,
   fromDatetimeLocal,
   toDatetimeLocal,
 } from '../constants.js';
@@ -103,7 +104,7 @@ const groupedInbounds = computed(() => {
       groups.push({
         workerId: wk.id,
         workerName: wk.name,
-        host: formatPublicHost(wk.publicHost, Boolean(props.hideIp)),
+        host: getPublicHostText(wk.publicHost),
         inbounds: [...list].sort((a, b) => a.port - b.port),
       });
       byWorker.delete(wk.id);
@@ -623,7 +624,7 @@ async function submitUser() {
               <div class="px-3.5 py-2 border-b border-line/70 bg-inset/40 flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">
                   <span class="font-semibold text-fg truncate">{{ group.workerName }}</span>
-                  <span class="font-mono text-[11px] text-fg-muted">{{ group.host }}</span>
+                  <span class="font-mono text-[11px] text-fg-muted" :class="hideIp && group.host !== '-' ? BLURRED_IP_CLASS : ''">{{ group.host }}</span>
                 </div>
                 <button
                   type="button"

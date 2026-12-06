@@ -98,4 +98,18 @@ describe('HostSidebar compact list, sorting, and region filtering/grouping', () 
     await wrapper.find('[data-testid="host-sidebar-group-toggle"]').trigger('click');
     expect(wrapper.findAll('[data-testid="host-sidebar-item"]')).toHaveLength(3);
   });
+
+  it('blurs public IP with CSS instead of replacing it with asterisks when hideIp is enabled', () => {
+    const wrapper = mount(HostSidebar, {
+      props: {
+        workers: sampleWorkers,
+        selectedWorkerId: 'w-us-ok',
+        hideIp: true,
+      },
+    });
+
+    const firstItem = wrapper.find('[data-testid="host-sidebar-item"]');
+    expect(firstItem.text()).not.toContain('***');
+    expect(firstItem.html()).toContain('blur-[4px]');
+  });
 });

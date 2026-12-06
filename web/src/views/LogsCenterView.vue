@@ -122,23 +122,23 @@ async function handleExportDiagnostics(): Promise<void> {
           class="flex w-full flex-nowrap justify-start overflow-x-auto no-scrollbar sm:grid sm:grid-cols-5"
           variant="surface"
         >
-          <TabsTrigger class="shrink-0 px-3 gap-1.5 sm:gap-2" data-testid="logs-tab-system" value="system" variant="surface">
+          <TabsTrigger class="grow shrink-0 px-3 gap-1.5 sm:gap-2" data-testid="logs-tab-system" value="system" variant="surface">
             <Activity class="h-4 w-4 shrink-0" stroke-width="1.75" />
             <span class="truncate">{{ t('logsCenter.tabs.system') }}</span>
           </TabsTrigger>
-          <TabsTrigger class="shrink-0 px-3 gap-1.5 sm:gap-2" data-testid="logs-tab-workers" value="workers" variant="surface">
+          <TabsTrigger class="grow shrink-0 px-3 gap-1.5 sm:gap-2" data-testid="logs-tab-workers" value="workers" variant="surface">
             <Server class="h-4 w-4 shrink-0" stroke-width="1.75" />
             <span class="truncate">{{ t('logsCenter.tabs.workers') }}</span>
           </TabsTrigger>
-          <TabsTrigger class="shrink-0 px-3 gap-1.5 sm:gap-2" data-testid="logs-tab-access" value="access" variant="surface">
+          <TabsTrigger class="grow shrink-0 px-3 gap-1.5 sm:gap-2" data-testid="logs-tab-access" value="access" variant="surface">
             <ClipboardList class="h-4 w-4 shrink-0" stroke-width="1.75" />
             <span class="truncate">{{ t('logsCenter.tabs.access') }}</span>
           </TabsTrigger>
-          <TabsTrigger class="shrink-0 px-3 gap-1.5 sm:gap-2" data-testid="logs-tab-audit" value="audit" variant="surface">
+          <TabsTrigger class="grow shrink-0 px-3 gap-1.5 sm:gap-2" data-testid="logs-tab-audit" value="audit" variant="surface">
             <ShieldCheck class="h-4 w-4 shrink-0" stroke-width="1.75" />
             <span class="truncate">{{ t('logsCenter.tabs.audit') }}</span>
           </TabsTrigger>
-          <TabsTrigger class="shrink-0 px-3 gap-1.5 sm:gap-2" data-testid="logs-tab-errors" value="errors" variant="surface">
+          <TabsTrigger class="grow shrink-0 px-3 gap-1.5 sm:gap-2" data-testid="logs-tab-errors" value="errors" variant="surface">
             <AlertTriangle class="h-4 w-4 shrink-0" stroke-width="1.75" />
             <span class="truncate">{{ t('logsCenter.tabs.errors') }}</span>
           </TabsTrigger>

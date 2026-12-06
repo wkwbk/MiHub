@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
-import { BALANCER_STRATEGY_OPTIONS, formatPublicHost, splitCommaList } from '../constants.js';
+import { BALANCER_STRATEGY_OPTIONS, BLURRED_IP_CLASS, getPublicHostText, splitCommaList } from '../constants.js';
 import type { BalancerSpec, GlobalOutboundSpec, WorkerInfo } from '../types.js';
 
 const props = defineProps<{
@@ -295,8 +295,8 @@ async function submitBalancer() {
                 />
                 <span class="font-medium text-fg truncate">{{ wk.name }}</span>
               </div>
-              <span class="font-mono text-[11px] text-fg-muted shrink-0">
-                {{ formatPublicHost(wk.publicHost, Boolean(hideIp)) }}
+              <span class="font-mono text-[11px] text-fg-muted shrink-0" :class="hideIp && wk.publicHost?.trim() ? BLURRED_IP_CLASS : ''">
+                {{ getPublicHostText(wk.publicHost) }}
               </span>
             </label>
           </div>

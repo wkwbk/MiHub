@@ -360,6 +360,13 @@ export function getDiskPercent(m?: WorkerMetrics): number {
   return Math.min(100, Math.round(((m.diskUsedBytes || 0) / m.diskTotalBytes) * 100));
 }
 
+export const BLURRED_IP_CLASS = 'blur-[4px] select-none transition-[filter] duration-150';
+
+export function getPublicHostText(host: string | undefined): string {
+  const trimmed = (host || '').trim();
+  return trimmed || '-';
+}
+
 export function formatPublicHost(host: string | undefined, hideIp: boolean): string {
   const trimmed = (host || '').trim();
   if (!trimmed) return '-';

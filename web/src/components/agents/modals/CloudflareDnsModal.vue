@@ -25,7 +25,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
-import { MASKED_IP_TEXT, formatPublicHost } from '../constants.js';
+import { BLURRED_IP_CLASS, formatPublicHost } from '../constants.js';
 import type { CloudflareDnsRecord, CloudflareZone, ManagedCertInfo, WorkerInfo } from '../types.js';
 
 const props = withDefaults(
@@ -116,11 +116,8 @@ const workerOptions = computed(() =>
 
 const onlineWorkers = computed(() => props.workers.filter((w) => w.online));
 
-function formatRecordContent(rec: CloudflareDnsRecord): string {
-  if (props.hideIp && (rec.type === 'A' || rec.type === 'AAAA')) {
-    return MASKED_IP_TEXT;
-  }
-  return rec.content;
+function isIpRecord(rec: CloudflareDnsRecord): boolean {
+  return rec.type === 'A' || rec.type === 'AAAA';
 }
 
 function inferDnsRecordType(host: string): 'A' | 'AAAA' | 'CNAME' {
@@ -801,8 +798,8 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
                         </span>
                       </td>
                       <td class="py-2.5 px-3 font-mono text-fg">{{ rec.name }}</td>
-                      <td class="py-2.5 px-3 font-mono text-fg-muted max-w-[220px] truncate" :title="hideIp && (rec.type === 'A' || rec.type === 'AAAA') ? t('agents.modals.cloudflare.maskedIpTitle') : rec.content">
-                        {{ formatRecordContent(rec) }}
+                      <td class="py-2.5 px-3 font-mono text-fg-muted max-w-[220px] truncate" :title="hideIp && isIpRecord(rec) ? t('agents.modals.cloudflare.maskedIpTitle') : rec.content">
+                        <span class="inline-block" :class="hideIp && isIpRecord(rec) ? BLURRED_IP_CLASS : ''">{{ rec.content }}</span>
                       </td>
                       <td class="py-2.5 px-3 font-mono text-fg-muted">
                         {{ rec.ttl === 1 ? 'Auto' : rec.ttl }}

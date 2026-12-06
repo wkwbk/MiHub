@@ -13,7 +13,7 @@ import {
   X,
 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
-import { formatPublicHost, getMemPercent } from './constants.js';
+import { BLURRED_IP_CLASS, getMemPercent, getPublicHostText } from './constants.js';
 import type { WorkerInfo } from './types.js';
 
 type HostSortBy = 'attention' | 'name' | 'region' | 'cpu' | 'mem';
@@ -386,7 +386,7 @@ function toggleRegionGroup(region: string) {
 
             <div class="flex items-center justify-between gap-2 text-[11px] font-mono text-fg-muted">
               <div class="flex items-center gap-1.5 min-w-0">
-                <span class="truncate">{{ formatPublicHost(wk.publicHost, hideIp) }}</span>
+                <span class="truncate" :class="hideIp && wk.publicHost?.trim() ? BLURRED_IP_CLASS : ''">{{ getPublicHostText(wk.publicHost) }}</span>
                 <span
                   class="shrink-0 text-[10px]"
                   :class="wk.appliedVersion !== wk.configVersion ? 'text-amber-500 font-semibold' : 'text-fg-subtle'"
@@ -468,7 +468,7 @@ function toggleRegionGroup(region: string) {
 
         <div class="flex items-center justify-between gap-2 text-[11px] font-mono text-fg-muted">
           <div class="flex items-center gap-1.5 min-w-0">
-            <span class="truncate">{{ formatPublicHost(wk.publicHost, hideIp) }}</span>
+            <span class="truncate" :class="hideIp && wk.publicHost?.trim() ? BLURRED_IP_CLASS : ''">{{ getPublicHostText(wk.publicHost) }}</span>
             <span
               class="shrink-0 text-[10px]"
               :class="wk.appliedVersion !== wk.configVersion ? 'text-amber-500 font-semibold' : 'text-fg-subtle'"

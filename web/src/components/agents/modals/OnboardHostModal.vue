@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
+import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import type { WorkerInfo } from '../types.js';
 
 const props = defineProps<{
@@ -291,6 +292,14 @@ const activeDialSnippet = computed(() =>
       : dialEnvSnippet.value,
 );
 
+const dialTlsHint = computed(() =>
+  dialTlsMode.value === 'self-signed'
+    ? t('agents.modals.onboard.dialSelfSignedHint', { port: extractedDialPort.value })
+    : dialTlsMode.value === 'acme'
+      ? t('agents.modals.onboard.dialAcmeHint', { host: extractedDialHost.value, port: extractedDialPort.value })
+      : t('agents.modals.onboard.dialReverseProxyHint', { path: extractedDialWSPath.value }),
+);
+
 async function copyCurrentSnippet() {
   const text = onboardMode.value === 'dial' ? activeDialSnippet.value : activePullSnippet.value;
   const ok = await copyTextToClipboard(text);
@@ -358,56 +367,89 @@ async function saveDialWorker() {
   <Dialog :open="show" @update:open="(val) => emit('update:show', val)">
     <DialogContent :aria-describedby="undefined" size="lg">
       <DialogHeader>
-        <DialogTitle>
-          {{ isEditingDial ? t('agents.modals.onboard.editDialTitle', { name: editingWorker?.name || '' }) : t('agents.modals.onboard.title') }}
+        <DialogTitle class="flex items-center gap-1.5">
+          <span>
+            {{ isEditingDial ? t('agents.modals.onboard.editDialTitle', { name: editingWorker?.name || '' }) : t('agents.modals.onboard.title') }}
+          </span>
+          <SettingHelpTip test-id="onboard-subtitle-tip">
+            {{ t('agents.modals.onboard.subtitlePrefix') }}
+            <code class="px-1 py-0.5 rounded bg-hover font-mono text-fg">deploy/README.md</code>
+            {{ t('agents.modals.onboard.subtitleSuffix') }}
+          </SettingHelpTip>
         </DialogTitle>
-        <p class="text-xs text-fg-muted mt-0.5">
-          {{ t('agents.modals.onboard.subtitlePrefix') }} <code class="px-1 py-0.5 rounded bg-hover font-mono text-fg">deploy/README.md</code> {{ t('agents.modals.onboard.subtitleSuffix') }}
-        </p>
       </DialogHeader>
 
       <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
         <div class="space-y-4 text-xs">
           <!-- Mode Switcher (hidden/locked in edit mode) -->
-          <div v-if="!isEditingDial" class="flex items-center justify-between gap-2">
-            <Tabs :model-value="onboardMode" @update:model-value="(val) => { onboardMode = val as 'pull' | 'dial'; }">
-              <TabsList variant="modal">
-                <TabsTrigger class="px-3" value="pull" variant="modal">{{ t('agents.modals.onboard.modePull') }}</TabsTrigger>
-                <TabsTrigger class="px-3" value="dial" variant="modal">{{ t('agents.modals.onboard.modeDial') }}</TabsTrigger>
-              </TabsList>
-            </Tabs>
-          </div>
+          <Tabs
+            v-if="!isEditingDial"
+            class="w-full"
+            :model-value="onboardMode"
+            @update:model-value="(val) => { onboardMode = val as 'pull' | 'dial'; }"
+          >
+            <TabsList class="flex w-full" variant="modal">
+              <TabsTrigger class="px-3" value="pull" variant="modal">{{ t('agents.modals.onboard.modePull') }}</TabsTrigger>
+              <TabsTrigger class="px-3" value="dial" variant="modal">{{ t('agents.modals.onboard.modeDial') }}</TabsTrigger>
+            </TabsList>
+          </Tabs>
 
           <!-- PULL MODE -->
           <template v-if="onboardMode === 'pull'">
-            <div class="modal-section-card rounded-md px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-              <div class="flex items-center gap-2 min-w-0">
-                <span class="text-fg-muted shrink-0">Master</span>
-                <span class="font-mono text-fg truncate" :title="endpoint || ''">{{ endpoint || t('agents.modals.onboard.notConfigured') }}</span>
+            <div class="space-y-1">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1 min-w-0">
+                  <span class="text-fg-muted">{{ t('agents.modals.onboard.masterEndpointLabel') }}</span>
+                  <SettingHelpTip :content="t('agents.modals.onboard.pullTransportNote')" test-id="onboard-pull-tip" />
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  <span
+                    class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] leading-none shrink-0"
+                    :class="
+                      (tempToken || '').trim()
+                        ? 'bg-status-success-bg text-status-success border-status-success-border'
+                        : hasToken
+                          ? 'bg-hover text-fg-muted border-line'
+                          : 'bg-status-warning-bg text-status-warning border-status-warning-border'
+                    "
+                  >
+                    <span
+                      class="h-1.5 w-1.5 rounded-full shrink-0"
+                      :class="
+                        (tempToken || '').trim()
+                          ? 'bg-emerald-500'
+                          : hasToken
+                            ? 'bg-fg-subtle'
+                            : 'bg-amber-500'
+                      "
+                    />
+                    {{
+                      (tempToken || '').trim()
+                        ? t('agents.modals.onboard.tokenAutoFilled')
+                        : hasToken
+                          ? t('agents.modals.onboard.tokenConfiguredManual')
+                          : t('agents.modals.onboard.tokenUnconfigured')
+                    }}
+                  </span>
+                  <SettingHelpTip
+                    v-if="!(tempToken || '').trim()"
+                    align="end"
+                    test-id="onboard-token-tip"
+                    tone="warning"
+                  >
+                    {{ t('agents.modals.onboard.tokenReplaceHintPrefix') }}
+                    <code class="px-1 py-0.5 rounded bg-hover font-mono text-fg">&lt;YOUR_WORKER_TOKEN&gt;</code>
+                    {{ t('agents.modals.onboard.tokenReplaceHintSuffix') }}
+                  </SettingHelpTip>
+                </div>
               </div>
-              <span
-                class="px-2 py-0.5 rounded-md border text-[11px] shrink-0"
-                :class="
-                  (tempToken || '').trim()
-                    ? 'bg-status-success-bg text-status-success border-status-success-border'
-                    : hasToken
-                      ? 'bg-hover text-fg-muted border-line'
-                      : 'bg-status-warning-bg text-status-warning border-status-warning-border'
-                "
+              <div
+                class="w-full h-8 px-3 rounded-md border border-line bg-inset/60 flex items-center font-mono text-xs text-fg-muted select-all overflow-hidden"
+                :title="endpoint || ''"
               >
-                {{
-                  (tempToken || '').trim()
-                    ? t('agents.modals.onboard.tokenAutoFilled')
-                    : hasToken
-                      ? t('agents.modals.onboard.tokenConfiguredManual')
-                      : t('agents.modals.onboard.tokenUnconfigured')
-                }}
-              </span>
+                <span class="truncate">{{ endpoint || t('agents.modals.onboard.notConfigured') }}</span>
+              </div>
             </div>
-
-            <p class="text-[11px] text-fg-muted">
-              {{ t('agents.modals.onboard.pullTransportNote') }}
-            </p>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label class="space-y-1">
@@ -453,37 +495,31 @@ async function saveDialWorker() {
               <span class="text-xs sm:text-sm font-medium text-fg-muted">{{ t('agents.modals.onboard.enableDualCore') }}</span>
             </label>
 
-            <div class="space-y-2">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <Tabs :model-value="activeOutputTab" @update:model-value="(val) => { activeOutputTab = val as 'install' | 'args' | 'env'; }">
-                  <TabsList variant="modal">
-                    <TabsTrigger class="px-2.5" value="install" variant="modal">{{ t('agents.modals.onboard.tabInstall') }}</TabsTrigger>
-                    <TabsTrigger class="px-2.5" value="args" variant="modal">{{ t('agents.modals.onboard.tabArgs') }}</TabsTrigger>
-                    <TabsTrigger class="px-2.5" value="env" variant="modal">worker.env</TabsTrigger>
-                  </TabsList>
-                </Tabs>
+            <div class="space-y-2 pt-1 border-t border-line/70">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-medium text-fg">{{ t('agents.modals.onboard.pullSnippetTitle') }}</span>
                 <button
                   type="button"
-                  class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+                  class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors shrink-0"
                   @click="copyCurrentSnippet"
                 >
                   <Copy class="h-3 w-3" />
                   {{ t('agents.modals.onboard.copy') }}
                 </button>
               </div>
+              <Tabs class="w-full" :model-value="activeOutputTab" @update:model-value="(val) => { activeOutputTab = val as 'install' | 'args' | 'env'; }">
+                <TabsList class="flex w-full" variant="modal">
+                  <TabsTrigger class="px-2.5" value="install" variant="modal">{{ t('agents.modals.onboard.tabInstall') }}</TabsTrigger>
+                  <TabsTrigger class="px-2.5" value="args" variant="modal">{{ t('agents.modals.onboard.tabArgs') }}</TabsTrigger>
+                  <TabsTrigger class="px-2.5" value="env" variant="modal">worker.env</TabsTrigger>
+                </TabsList>
+              </Tabs>
               <pre class="overflow-x-auto rounded-md modal-inset-surface text-fg p-3.5 font-mono text-xs leading-relaxed whitespace-pre">{{ activePullSnippet }}</pre>
-              <p v-if="!(tempToken || '').trim()" class="text-[11px] text-fg-muted">
-                {{ t('agents.modals.onboard.tokenReplaceHintPrefix') }} <code class="px-1 py-0.5 rounded bg-hover font-mono text-fg">&lt;YOUR_WORKER_TOKEN&gt;</code> {{ t('agents.modals.onboard.tokenReplaceHintSuffix') }}
-              </p>
             </div>
           </template>
 
           <!-- DIAL MODE -->
           <template v-else>
-            <div class="modal-section-card rounded-md px-3.5 py-2.5 text-[11px] text-fg-muted">
-              {{ t('agents.modals.onboard.dialIntro') }}
-            </div>
-
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label class="space-y-1">
                 <span class="block text-fg-muted">{{ t('agents.modals.onboard.workerName') }}</span>
@@ -523,7 +559,10 @@ async function saveDialWorker() {
               </label>
               <label class="space-y-1 sm:col-span-2">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="block text-fg-muted">{{ t('agents.modals.onboard.dialEndpoint') }}</span>
+                  <div class="flex items-center gap-1 min-w-0">
+                    <span class="block text-fg-muted">{{ t('agents.modals.onboard.dialEndpoint') }}</span>
+                    <SettingHelpTip :content="t('agents.modals.onboard.dialIntro')" test-id="onboard-dial-tip" />
+                  </div>
                   <button
                     type="button"
                     class="inline-flex items-center gap-1 text-[11px] text-fg-muted hover:text-fg transition-colors"
@@ -571,9 +610,12 @@ async function saveDialWorker() {
             </div>
 
             <div class="space-y-1.5">
-              <span class="block text-fg-muted">{{ t('agents.modals.onboard.dialTlsModeLabel') }}</span>
-              <Tabs :model-value="dialTlsMode" @update:model-value="(val) => selectDialTlsMode(val as 'self-signed' | 'acme' | 'proxy')">
-                <TabsList variant="modal" class="w-full grid grid-cols-3">
+              <div class="flex items-center gap-1">
+                <span class="block text-fg-muted">{{ t('agents.modals.onboard.dialTlsModeLabel') }}</span>
+                <SettingHelpTip :content="dialTlsHint" test-id="onboard-dial-tls-tip" />
+              </div>
+              <Tabs class="w-full" :model-value="dialTlsMode" @update:model-value="(val) => selectDialTlsMode(val as 'self-signed' | 'acme' | 'proxy')">
+                <TabsList class="flex w-full" variant="modal">
                   <TabsTrigger value="self-signed" variant="modal">{{ t('agents.modals.onboard.dialTlsSelfSigned') }}</TabsTrigger>
                   <TabsTrigger value="acme" variant="modal">{{ t('agents.modals.onboard.dialTlsAcme') }}</TabsTrigger>
                   <TabsTrigger value="proxy" variant="modal">{{ t('agents.modals.onboard.dialTlsProxy') }}</TabsTrigger>
@@ -593,36 +635,25 @@ async function saveDialWorker() {
             </div>
 
             <div class="space-y-2 pt-1 border-t border-line/70">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="flex items-center gap-2">
-                  <span class="font-medium text-fg">{{ t('agents.modals.onboard.dialListenSnippetTitle') }}</span>
-                  <Tabs :model-value="activeOutputTab" @update:model-value="(val) => { activeOutputTab = val as 'install' | 'args' | 'env'; }">
-                    <TabsList variant="modal">
-                      <TabsTrigger class="px-2" value="install" variant="modal">{{ t('agents.modals.onboard.tabInstall') }}</TabsTrigger>
-                      <TabsTrigger class="px-2" value="args" variant="modal">{{ t('agents.modals.onboard.tabArgs') }}</TabsTrigger>
-                      <TabsTrigger class="px-2" value="env" variant="modal">worker.env</TabsTrigger>
-                    </TabsList>
-                  </Tabs>
-                </div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-medium text-fg">{{ t('agents.modals.onboard.dialListenSnippetTitle') }}</span>
                 <button
                   type="button"
-                  class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+                  class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors shrink-0"
                   @click="copyCurrentSnippet"
                 >
                   <Copy class="h-3 w-3" />
                   {{ t('agents.modals.onboard.copy') }}
                 </button>
               </div>
+              <Tabs class="w-full" :model-value="activeOutputTab" @update:model-value="(val) => { activeOutputTab = val as 'install' | 'args' | 'env'; }">
+                <TabsList class="flex w-full" variant="modal">
+                  <TabsTrigger class="px-2.5" value="install" variant="modal">{{ t('agents.modals.onboard.tabInstall') }}</TabsTrigger>
+                  <TabsTrigger class="px-2.5" value="args" variant="modal">{{ t('agents.modals.onboard.tabArgs') }}</TabsTrigger>
+                  <TabsTrigger class="px-2.5" value="env" variant="modal">worker.env</TabsTrigger>
+                </TabsList>
+              </Tabs>
               <pre class="overflow-x-auto rounded-md modal-inset-surface text-fg p-3.5 font-mono text-xs leading-relaxed whitespace-pre">{{ activeDialSnippet }}</pre>
-              <p class="text-[11px] text-fg-muted">
-                {{
-                  dialTlsMode === 'self-signed'
-                    ? t('agents.modals.onboard.dialSelfSignedHint', { port: extractedDialPort })
-                    : dialTlsMode === 'acme'
-                      ? t('agents.modals.onboard.dialAcmeHint', { host: extractedDialHost, port: extractedDialPort })
-                      : t('agents.modals.onboard.dialReverseProxyHint', { path: extractedDialWSPath })
-                }}
-              </p>
             </div>
           </template>
         </div>
