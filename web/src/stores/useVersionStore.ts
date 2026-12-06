@@ -27,11 +27,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.3.2)
-  const localChangelog = `🧹 **移除旧路径兼容代码、精简保留路径清单与设置提示优化**
-- **移除历史兼容路径**：清理旧 \`customLoginPath\` 自动迁移与接口回退逻辑，移除已登录 \`/dashboard/*\` 重定向与旧 \`/login\` 特判，管理后台统一仅以 \`panelBasePath\`（默认 \`/panel\`）生效。
-- **精简系统保留路径清单**：移除历史遗留保留词，仅保留真实顶层系统前缀（\`/api\`、\`/cron\`、\`/explore\`、\`/panel\`、\`/sub\`、\`/assets\`、\`/icons\`、\`/_desktop\`、\`/@vite\`）。
-- **设置页提示精简**：合并「管理后台基路径」重复提示图标，精简「Web 访问控制」区域说明与校验错误文案，底部预览简化为 \`面板 {base} · 登录 {login}\`。`;
+  // 当前版本本地更新日志 (v1.3.3)
+  const localChangelog = `✨ **Agent 主机监控体验升级、工作区吸顶顶栏统一与路由精简**
+- **Agent 主机列表与实时遥测升级**：重构主机集群列表视图并补充 Worker 进程指标上报；新增实时遥测趋势折线图与指标历史环形缓冲；移除拉取模式主机时支持一键复制卸载命令。
+- **主机管理与设置页顶栏统一**：抽取共享吸顶顶栏 \`WorkspaceTopBar\`，在网页端与桌面客户端统一采用无外框单行下划线 Tab 栏；主机详情态自动切换为聚焦面包屑与主机快速下拉切换器，Master 状态与探测内核收拢为 Popover 胶囊并优化悬停对比度。
+- **路由入口与兼容代码精简**：仪表盘路径调整为 \`/dashboard\`、面板根路径作为登录入口并将 \`/explore\` 合并至 \`/\`；同步清理设置页旧版双布局与悬浮栏历史兼容代码。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
