@@ -239,6 +239,16 @@ func (s *Scheduler) snapshotHooks() (
 
 // RunSubscriptions refreshes enabled remote subscriptions with autoUpdate != false (unless force) and checks alerts/tokenAutoRotate.
 func (s *Scheduler) RunSubscriptions(ctx context.Context, force bool) (map[string]any, error) {
+	return s.runSubscriptions(ctx, force, true)
+}
+
+// RunSubscriptionsSilent refreshes subscriptions like RunSubscriptions without dispatching panel notifications
+// (used by interactive callers such as Telegram /refresh that already reply directly to the user).
+func (s *Scheduler) RunSubscriptionsSilent(ctx context.Context, force bool) (map[string]any, error) {
+	return s.runSubscriptions(ctx, force, false)
+}
+
+func (s *Scheduler) runSubscriptions(ctx context.Context, force bool, notify bool) (map[string]any, error) {
 	syncStart := time.Now()
 	if s.deps.Data == nil || s.deps.Settings == nil {
 		return nil, fmt.Errorf("cron dependencies not configured")
@@ -437,7 +447,7 @@ func (s *Scheduler) RunSubscriptions(ctx context.Context, force bool) (map[strin
 	}
 
 	elapsed := time.Since(syncStart).Round(time.Millisecond)
-	if panelNotifyFn != nil && len(targets) > 0 {
+	if notify && panelNotifyFn != nil && len(targets) > 0 {
 		htmlMsg := fmt.Sprintf("⏱️ <b>定时订阅同步完成</b>\n成功: <b>%d</b> / 失败: <b>%d</b> / 跳过: <b>%d</b>\n耗时: <code>%s</code>", refreshed, failed, skipped, elapsed.String())
 		plainMsg := fmt.Sprintf("成功: %d / 失败: %d / 跳过: %d\n耗时: %s", refreshed, failed, skipped, elapsed.String())
 		if len(nodeChanges) > 0 {

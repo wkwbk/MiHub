@@ -184,4 +184,54 @@ func TestTelegramInteractiveMenuAndCallbacks(t *testing.T) {
 	if !hasEdit {
 		t.Fatalf("expected editMessageText to be called for inline callback navigation, got methods=%v", methods)
 	}
+
+	// 5. Profile without customId uses linkId (p_***) + shortLink in /profiles and /sub, never raw UUID.
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/profiles", adminH, map[string]any{
+		"name":      "自动短链组",
+		"enabled":   true,
+		"shortLink": "https://s.example.com/auto",
+	})
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create linkId profile failed: %d %s", resp.StatusCode, string(body))
+	}
+	var p2Resp map[string]any
+	_ = json.Unmarshal(body, &p2Resp)
+	p2Data, _ := p2Resp["data"].(map[string]any)
+	p2UUID, _ := p2Data["id"].(string)
+	p2LinkID, _ := p2Data["linkId"].(string)
+	if !strings.HasPrefix(p2LinkID, "p_") {
+		t.Fatalf("expected p_ linkId, got %q", p2LinkID)
+	}
+
+	sendMsg("/profiles")
+	mu.Lock()
+	profMsg, _ := tgCalls[len(tgCalls)-1]["text"].(string)
+	mu.Unlock()
+	if !strings.Contains(profMsg, "/sub/"+p2LinkID) {
+		t.Fatalf("expected /profiles to include linkId URL /sub/%s, got %s", p2LinkID, profMsg)
+	}
+	if !strings.Contains(profMsg, "https://s.example.com/auto") {
+		t.Fatalf("expected /profiles to include shortLink, got %s", profMsg)
+	}
+	if p2UUID != "" && strings.Contains(profMsg, p2UUID) {
+		t.Fatalf("expected /profiles NOT to expose raw UUID %s, got %s", p2UUID, profMsg)
+	}
+
+	// /sub <name> resolves profile by name and shows both subscription link and shortLink.
+	sendMsg("/sub 自动短链组")
+	mu.Lock()
+	subMsg, _ := tgCalls[len(tgCalls)-1]["text"].(string)
+	mu.Unlock()
+	if !strings.Contains(subMsg, "/sub/"+p2LinkID) || !strings.Contains(subMsg, "https://s.example.com/auto") {
+		t.Fatalf("expected /sub by name to show linkId URL and shortLink, got %s", subMsg)
+	}
+
+	// cmd_profiles callback works via editMessageText.
+	sendCB("cmd_profiles")
+	mu.Lock()
+	cbProfMsg, _ := tgCalls[len(tgCalls)-1]["text"].(string)
+	mu.Unlock()
+	if !strings.Contains(cbProfMsg, "订阅组列表") || !strings.Contains(cbProfMsg, "/sub/"+p2LinkID) {
+		t.Fatalf("expected cmd_profiles callback to render profile links, got %s", cbProfMsg)
+	}
 }

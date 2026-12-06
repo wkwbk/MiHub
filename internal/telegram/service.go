@@ -762,17 +762,7 @@ func (s *Service) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 		case "/bind":
 			if len(args) > 0 {
 				profs, _ := s.data.ListProfiles(ctx)
-				var matched map[string]any
-				if idx, err := parsePositiveIndex(args[0]); err == nil && idx-1 < len(profs) {
-					matched = profs[idx-1]
-				} else {
-					for _, p := range profs {
-						if strings.EqualFold(trimmedStr(p, "id"), args[0]) || strings.EqualFold(trimmedStr(p, "customId"), args[0]) {
-							matched = p
-							break
-						}
-					}
-				}
+				matched := tgProfileMatchQuery(profs, strings.Join(args, " "))
 				if matched == nil {
 					reply("⚠️ 未找到指定的订阅组")
 					return
@@ -908,41 +898,38 @@ func (s *Service) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 			}
 			reply(fmt.Sprintf("📋 <b>节点链接 (%d)</b>\n\n<code>%s</code>", len(links), html.EscapeString(strings.Join(links, "\n"))))
 		case "/profiles":
-			profs, _ := s.data.ListProfiles(ctx)
-			if len(profs) == 0 {
-				reply("📁 暂无订阅组")
-				return
-			}
-			var lines []string
-			for _, p := range profs {
-				name := strVal(p, "name")
-				id := strVal(p, "customId")
-				if id == "" {
-					id = strVal(p, "id")
-				}
-				lines = append(lines, fmt.Sprintf("• %s (<code>%s</code>)", html.EscapeString(name), html.EscapeString(id)))
-			}
-			reply("📁 <b>订阅组列表</b>\n\n" + strings.Join(lines, "\n"))
+			s.tgRenderProfiles(r, botToken, chatID, 0, settingsMain, 0)
 		case "/sub", "/subscription":
-			origin := resolvePublicOrRequestOrigin(r, s.publicURL)
-			tok := trimmedStr(settingsMain, "myToken")
-			if len(args) == 0 && tok != "" {
-				reply(fmt.Sprintf("🔗 主订阅链接:\n<code>%s/%s</code>", html.EscapeString(origin), html.EscapeString(tok)))
+			if len(args) == 0 {
+				s.tgRenderSubLinks(r, botToken, chatID, 0, settingsMain)
 				return
 			}
+			origin := strings.TrimRight(resolvePublicOrRequestOrigin(r, s.publicURL), "/")
 			subPath := trimmedStr(settingsMain, "profileToken")
 			if subPath == "" {
 				subPath = "sub"
 			}
-			target := ""
-			if len(args) > 0 {
-				target = args[0]
+			query := strings.TrimSpace(strings.Join(args, " "))
+			profs, _ := s.data.ListProfiles(ctx)
+			if matched := tgProfileMatchQuery(profs, query); matched != nil {
+				name := trimmedStr(matched, "name")
+				if name == "" {
+					name = tgProfilePublicID(matched)
+				}
+				subURL := tgProfileSubURL(origin, subPath, matched)
+				shortLink := trimmedStr(matched, "shortLink")
+				var b strings.Builder
+				fmt.Fprintf(&b, "🔗 <b>%s</b>\n", html.EscapeString(name))
+				if subURL != "" {
+					fmt.Fprintf(&b, "<code>%s</code>", html.EscapeString(subURL))
+				}
+				if shortLink != "" {
+					fmt.Fprintf(&b, "\n📎 短链:\n<code>%s</code>", html.EscapeString(shortLink))
+				}
+				reply(b.String())
+				return
 			}
-			if target != "" {
-				reply(fmt.Sprintf("🔗 订阅组链接:\n<code>%s/%s/%s</code>", html.EscapeString(origin), html.EscapeString(subPath), html.EscapeString(target)))
-			} else {
-				reply("⚠️ 请在设置中配置订阅 Token，或传入订阅组 ID")
-			}
+			reply(fmt.Sprintf("🔗 订阅组链接:\n<code>%s/%s/%s</code>", html.EscapeString(origin), html.EscapeString(subPath), html.EscapeString(query)))
 		case "/search", "/find":
 			if len(args) == 0 {
 				reply("用法: /search &lt;关键词&gt;")
@@ -968,12 +955,13 @@ func (s *Service) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 			reply("🔍 <b>搜索结果</b>\n\n" + strings.Join(hits, "\n"))
 		case "/refresh":
 			if s.cron != nil {
-				summary, err := s.cron.RunSubscriptions(ctx, true)
+				summary, err := s.cron.RunSubscriptionsSilent(ctx, true)
 				if err != nil {
 					reply("❌ 刷新失败: " + html.EscapeString(err.Error()))
 					return
 				}
-				reply(fmt.Sprintf("🔄 <b>订阅刷新完成</b>\n成功 %v / 共 %v", summary["refreshed"], summary["total"]))
+				reply(fmt.Sprintf("🔄 <b>订阅刷新完成</b>\n成功: <b>%v</b> / 失败: <b>%v</b> / 跳过: <b>%v</b>（共 %v）",
+					summary["refreshed"], summary["failed"], summary["skipped"], summary["total"]))
 				return
 			}
 			invalidateNodeCaches(ctx, s.cache, s.data)
