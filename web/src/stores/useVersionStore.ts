@@ -27,11 +27,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.3.3)
-  const localChangelog = `✨ **Agent 主机监控体验升级、工作区吸顶顶栏统一与路由精简**
-- **Agent 主机列表与实时遥测升级**：重构主机集群列表视图并补充 Worker 进程指标上报；新增实时遥测趋势折线图与指标历史环形缓冲；移除拉取模式主机时支持一键复制卸载命令。
-- **主机管理与设置页顶栏统一**：抽取共享吸顶顶栏 \`WorkspaceTopBar\`，在网页端与桌面客户端统一采用无外框单行下划线 Tab 栏；主机详情态自动切换为聚焦面包屑与主机快速下拉切换器，Master 状态与探测内核收拢为 Popover 胶囊并优化悬停对比度。
-- **路由入口与兼容代码精简**：仪表盘路径调整为 \`/dashboard\`、面板根路径作为登录入口并将 \`/explore\` 合并至 \`/\`；同步清理设置页旧版双布局与悬浮栏历史兼容代码。`;
+  // 当前版本本地更新日志 (v1.3.4)
+  const localChangelog = `✨ **Telegram Bot 交互与通知全面优化、短链自动同步与界面打磨**
+- **Telegram Bot 菜单与通知修复**：\`/profiles\` 与 \`/sub\` 改用 \`customId\` / \`p_***\` 生成真实可用订阅链接并附带短链；修复 \`/refresh\` 重复推送与返回菜单失效回调；增强机场详情（节点数、流量、到期时间）及 \`/search\`、\`/rotate\` 展示，补齐高危回调管理员权限与导入限流。
+- **Sink 短链同步与右键快捷菜单**：订阅组与全局设置变更时自动同步更新 Sink 短链；订阅组卡片与主机卡片新增右键上下文菜单。
+- **面板路由规范与界面细节优化**：统一内部 API 路径与面板页面路由，修复基础设置页订阅配置输入框对齐与多行 Tooltip 排版问题。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
