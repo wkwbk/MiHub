@@ -106,7 +106,8 @@ const initialLoaded = ref(false);
 const health = ref<HealthInfo | null>(null);
 const workers = ref<WorkerInfo[]>([]);
 const selectedWorkerId = ref('');
-const mobileHostDetailOpen = ref(false);
+const hostDetailOpen = ref(false);
+const orderedWorkerIds = ref<string[]>([]);
 const activeMainTab = ref<'hosts' | 'inbounds' | 'users' | 'endpoints' | 'outbounds' | 'routing'>('hosts');
 const {
   wrapperRef: mainTabsWrapperRef,
@@ -244,13 +245,33 @@ const shouldStream = computed(
 
 const onlineWorkers = computed(() => workers.value.filter((w) => w.online));
 const selectedWorker = computed(() => workers.value.find((w) => w.id === selectedWorkerId.value) || workers.value[0] || null);
+const orderedNavWorkers = computed(() => {
+  if (orderedWorkerIds.value.length === 0) return workers.value;
+  const byId = new Map(workers.value.map((w) => [w.id, w]));
+  const resolved = orderedWorkerIds.value
+    .map((id) => byId.get(id))
+    .filter((w): w is WorkerInfo => Boolean(w));
+  if (
+    resolved.length === 0 ||
+    (selectedWorker.value && !resolved.some((w) => w.id === selectedWorker.value?.id))
+  ) {
+    return workers.value;
+  }
+  return resolved;
+});
 const selectedWorkerIndex = computed(() =>
-  selectedWorker.value ? workers.value.findIndex((w) => w.id === selectedWorker.value?.id) : -1,
+  selectedWorker.value ? orderedNavWorkers.value.findIndex((w) => w.id === selectedWorker.value?.id) : -1,
 );
+
+function handleMainTabClick(tabId: (typeof mainTabs.value)[number]['id']) {
+  if (tabId === 'hosts' && activeMainTab.value === 'hosts' && hostDetailOpen.value) {
+    hostDetailOpen.value = false;
+  }
+}
 
 watch(activeMainTab, (tab) => {
   if (tab !== 'hosts') {
-    mobileHostDetailOpen.value = false;
+    hostDetailOpen.value = false;
   }
 });
 const probeCoreSummary = computed(() => {
@@ -595,18 +616,19 @@ function handleVisibilityChange() {
   }
 }
 
-async function selectWorker(workerId: string, openMobileDetail = true) {
+async function selectWorker(workerId: string, openDetail = true) {
   selectedWorkerId.value = workerId;
-  if (openMobileDetail) {
-    mobileHostDetailOpen.value = true;
+  if (openDetail) {
+    hostDetailOpen.value = true;
   }
   await loadWorkerNetworkConfig(workerId);
 }
 
 function stepSelectedWorker(delta: -1 | 1) {
-  if (workers.value.length <= 1 || selectedWorkerIndex.value < 0) return;
-  const nextIdx = (selectedWorkerIndex.value + delta + workers.value.length) % workers.value.length;
-  const next = workers.value[nextIdx];
+  const list = orderedNavWorkers.value;
+  if (list.length <= 1 || selectedWorkerIndex.value < 0) return;
+  const nextIdx = (selectedWorkerIndex.value + delta + list.length) % list.length;
+  const next = list[nextIdx];
   if (next) {
     void selectWorker(next.id, true);
   }
@@ -861,7 +883,7 @@ async function confirmDeleteWorker() {
     deleteRevokeReconnect.value = false;
     if (selectedWorkerId.value === target.id) {
       selectedWorkerId.value = '';
-      mobileHostDetailOpen.value = false;
+      hostDetailOpen.value = false;
     }
     setFlash(
       t(res.revoked ? 'agents.hub.removeWorkerSuccessRevoked' : 'agents.hub.removeWorkerSuccess', {
@@ -1047,6 +1069,7 @@ onUnmounted(() => {
             :value="tab.id"
             variant="surface"
             class="group grow shrink-0 px-3 gap-1.5 sm:gap-2"
+            @click="handleMainTabClick(tab.id)"
           >
             <component :is="tab.icon" class="hidden sm:block h-4 w-4 shrink-0" stroke-width="1.75" />
             <span class="truncate">{{ tab.label }}</span>
@@ -1070,10 +1093,10 @@ onUnmounted(() => {
       />
     </div>
 
-    <!-- 1. Hosts Workspace -->
-    <div v-if="activeMainTab === 'hosts'" class="flex flex-col lg:flex-row gap-4 items-start">
+    <!-- 1. Hosts Workspace (Unified Master-Detail on All Viewports) -->
+    <div v-if="activeMainTab === 'hosts'" class="w-full">
       <HostSidebar
-        :class="mobileHostDetailOpen ? 'hidden lg:block' : 'block'"
+        :class="hostDetailOpen ? 'hidden' : 'block'"
         :workers="workers"
         :selected-worker-id="selectedWorker?.id || ''"
         :hide-ip="hidePublicIp"
@@ -1081,31 +1104,32 @@ onUnmounted(() => {
         @select="selectWorker"
         @onboard="openNewOnboardModal"
         @toggle-hide-ip="toggleHidePublicIp"
+        @update:ordered-ids="(ids) => { orderedWorkerIds = ids; }"
       />
 
       <main
-        class="flex-1 min-w-0 w-full space-y-4"
-        :class="mobileHostDetailOpen ? 'block' : 'hidden lg:block'"
+        class="w-full space-y-4"
+        :class="hostDetailOpen ? 'block' : 'hidden'"
       >
-        <!-- Mobile Master-Detail Back Bar -->
+        <!-- Unified Master-Detail Back & Host Switcher Bar -->
         <div
           v-if="selectedWorker"
-          data-testid="agent-hub-mobile-back-bar"
-          class="flex lg:hidden items-center justify-between gap-2 rounded-md border border-line bg-surface card-shadow px-3 py-2"
+          data-testid="agent-hub-detail-back-bar"
+          class="flex items-center justify-between gap-2 rounded-md border border-line bg-surface card-shadow px-3 py-2"
         >
           <button
             type="button"
-            data-testid="agent-hub-mobile-back-btn"
-            class="inline-flex items-center gap-1.5 text-xs font-medium text-fg hover:text-fg-muted transition-colors"
-            @click="mobileHostDetailOpen = false"
+            data-testid="agent-hub-detail-back-btn"
+            class="inline-flex items-center gap-1.5 text-xs font-medium text-fg hover:text-fg-muted transition-colors cursor-pointer"
+            @click="hostDetailOpen = false"
           >
             <ArrowLeft class="h-3.5 w-3.5 shrink-0" />
             <span>{{ t('agents.hub.backToHostList') }}</span>
           </button>
-          <div v-if="workers.length > 1" class="inline-flex items-center gap-1">
+          <div v-if="orderedNavWorkers.length > 1" class="inline-flex items-center gap-1">
             <button
               type="button"
-              class="inline-flex h-6 w-6 items-center justify-center rounded border border-line bg-inset text-fg-muted hover:text-fg hover:border-line-strong transition-colors"
+              class="inline-flex h-7 w-7 items-center justify-center rounded border border-line bg-inset text-fg-muted hover:text-fg hover:border-line-strong transition-colors cursor-pointer"
               :aria-label="t('agents.hub.prevHost')"
               :title="t('agents.hub.prevHost')"
               @click="stepSelectedWorker(-1)"
@@ -1113,11 +1137,11 @@ onUnmounted(() => {
               <ChevronLeft class="h-3.5 w-3.5" />
             </button>
             <span class="px-1.5 text-[11px] font-mono text-fg-muted">
-              {{ selectedWorkerIndex + 1 }}/{{ workers.length }}
+              {{ selectedWorkerIndex + 1 }} / {{ orderedNavWorkers.length }}
             </span>
             <button
               type="button"
-              class="inline-flex h-6 w-6 items-center justify-center rounded border border-line bg-inset text-fg-muted hover:text-fg hover:border-line-strong transition-colors"
+              class="inline-flex h-7 w-7 items-center justify-center rounded border border-line bg-inset text-fg-muted hover:text-fg hover:border-line-strong transition-colors cursor-pointer"
               :aria-label="t('agents.hub.nextHost')"
               :title="t('agents.hub.nextHost')"
               @click="stepSelectedWorker(1)"

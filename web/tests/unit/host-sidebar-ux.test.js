@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { afterEach, describe, expect, it } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import { nextTick } from 'vue';
+import { createI18n } from '@/i18n/index.js';
 import HostSidebar from '@/components/agents/HostSidebar.vue';
 
 const sampleWorkers = [
@@ -39,14 +41,50 @@ const sampleWorkers = [
 ];
 
 describe('HostSidebar compact list, sorting, and region filtering/grouping', () => {
-  it('sorts offline and high-load hosts first by default (attention sort) and supports switching sort modes', async () => {
-    const wrapper = mount(HostSidebar, {
-      props: {
-        workers: sampleWorkers,
-        selectedWorkerId: 'w-us-ok',
-        hideIp: false,
+  let wrapper = null;
+
+  afterEach(() => {
+    if (wrapper) {
+      wrapper.unmount();
+      wrapper = null;
+    }
+    document.body.innerHTML = '';
+  });
+
+  async function selectSortOption(labelText) {
+    const trigger = wrapper.find('[data-testid="host-sidebar-sort"]');
+    await trigger.trigger('pointerdown', { button: 0, ctrlKey: false });
+    await flushPromises();
+    await nextTick();
+
+    const options = Array.from(document.body.querySelectorAll('[role="option"]'));
+    const target = options.find((el) => el.textContent?.includes(labelText));
+    expect(target).toBeTruthy();
+    target.click();
+    await flushPromises();
+    await nextTick();
+  }
+
+  function mountSidebar(props) {
+    return mount(HostSidebar, {
+      attachTo: document.body,
+      props,
+      global: {
+        plugins: [createI18n({ initialLocale: 'zh-CN' })],
       },
     });
+  }
+
+  it('sorts offline and high-load hosts first by default, uses official Select dropdown, and emits ordered IDs', async () => {
+    wrapper = mountSidebar({
+      workers: sampleWorkers,
+      selectedWorkerId: 'w-us-ok',
+      hideIp: false,
+    });
+    await flushPromises();
+    await nextTick();
+
+    expect(wrapper.html()).toContain('grid-cols-1 md:grid-cols-2 xl:grid-cols-3');
 
     const getOrder = () => wrapper.findAll('[data-testid="host-sidebar-item"]').map((el) => el.text());
 
@@ -55,29 +93,36 @@ describe('HostSidebar compact list, sorting, and region filtering/grouping', () 
     expect(defaultOrder[0]).toContain('HK-Offline');
     expect(defaultOrder[1]).toContain('JP-HighCPU');
     expect(defaultOrder[2]).toContain('US-Normal');
+    expect(wrapper.emitted('update:ordered-ids')?.at(-1)).toEqual([
+      ['w-hk-off', 'w-jp-high', 'w-us-ok'],
+    ]);
 
-    // Switch to CPU sort
-    await wrapper.find('[data-testid="host-sidebar-sort"]').setValue('cpu');
+    // Switch to CPU sort via official Select component
+    await selectSortOption('按 CPU 占用');
     const cpuOrder = getOrder();
     expect(cpuOrder[0]).toContain('JP-HighCPU');
     expect(cpuOrder[1]).toContain('US-Normal');
     expect(cpuOrder[2]).toContain('HK-Offline');
+    expect(wrapper.emitted('update:ordered-ids')?.at(-1)).toEqual([
+      ['w-jp-high', 'w-us-ok', 'w-hk-off'],
+    ]);
 
-    // Switch to Name sort
-    await wrapper.find('[data-testid="host-sidebar-sort"]').setValue('name');
+    // Switch to Name sort via official Select component
+    await selectSortOption('按名称');
     const nameOrder = getOrder();
     expect(nameOrder[0]).toContain('HK-Offline');
     expect(nameOrder[1]).toContain('JP-HighCPU');
     expect(nameOrder[2]).toContain('US-Normal');
+    expect(wrapper.emitted('update:ordered-ids')?.at(-1)).toEqual([
+      ['w-hk-off', 'w-jp-high', 'w-us-ok'],
+    ]);
   });
 
   it('supports quick region filtering and collapsible region grouping', async () => {
-    const wrapper = mount(HostSidebar, {
-      props: {
-        workers: sampleWorkers,
-        selectedWorkerId: 'w-us-ok',
-        hideIp: false,
-      },
+    wrapper = mountSidebar({
+      workers: sampleWorkers,
+      selectedWorkerId: 'w-us-ok',
+      hideIp: false,
     });
 
     // Region chips are rendered when 2+ regions exist
@@ -100,12 +145,10 @@ describe('HostSidebar compact list, sorting, and region filtering/grouping', () 
   });
 
   it('blurs public IP with CSS instead of replacing it with asterisks when hideIp is enabled', () => {
-    const wrapper = mount(HostSidebar, {
-      props: {
-        workers: sampleWorkers,
-        selectedWorkerId: 'w-us-ok',
-        hideIp: true,
-      },
+    wrapper = mountSidebar({
+      workers: sampleWorkers,
+      selectedWorkerId: 'w-us-ok',
+      hideIp: true,
     });
 
     const firstItem = wrapper.find('[data-testid="host-sidebar-item"]');
