@@ -22,6 +22,7 @@ import { getDashboardHealthItems, resolveHealthItemCopy, shouldShowFullGuide } f
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
 import { prefetchLoader } from '@/utils/prefetch.js';
+import { useLazyModals } from '@/composables/useLazyModal.js';
 
 const loadImportModal = () => import('@/components/modals/ImportModal.vue');
 const loadProfileModal = () => import('@/components/modals/ProfileModal.vue');
@@ -253,6 +254,13 @@ const handleQRCode = (url: string, title: string) => {
   qrCodeTitle.value = title;
   showQRCodeModal.value = true;
 };
+
+const lazyModals = useLazyModals({
+  bulkImport: showBulkImportModal,
+  profile: showProfileModal,
+  log: showLogModal,
+  qr: showQRCodeModal,
+});
 </script>
 
 <template>
@@ -511,7 +519,7 @@ const handleQRCode = (url: string, title: string) => {
       </div>
 
       <ImportModal
-        v-if="showBulkImportModal"
+        v-if="lazyModals.bulkImport"
         :batch-rename-nodes="batchRenameNodes"
         :show="showBulkImportModal"
         mode="bulk"
@@ -521,7 +529,7 @@ const handleQRCode = (url: string, title: string) => {
       />
 
       <ProfileModal
-        v-if="showProfileModal"
+        v-if="lazyModals.profile"
         v-model:show="showProfileModal"
         :all-manual-nodes="manualNodes"
         :all-subscriptions="subscriptions"
@@ -534,9 +542,9 @@ const handleQRCode = (url: string, title: string) => {
         @save="handleSaveProfile"
       />
 
-      <LogModal v-if="showLogModal" :show="showLogModal" @update:show="showLogModal = $event" />
+      <LogModal v-if="lazyModals.log" :show="showLogModal" @update:show="showLogModal = $event" />
 
-      <QRCodeModal v-if="showQRCodeModal" v-model:show="showQRCodeModal" :title="qrCodeTitle" :url="qrCodeUrl" />
+      <QRCodeModal v-if="lazyModals.qr" v-model:show="showQRCodeModal" :title="qrCodeTitle" :url="qrCodeUrl" />
     </template>
   </div>
 </template>

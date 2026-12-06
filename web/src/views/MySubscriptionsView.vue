@@ -22,6 +22,7 @@ import { useI18n } from '@/i18n/index.js';
 import { resolveProfileFocus } from '@/utils/dashboard-deeplink.js';
 import { getProfileShareIdentifier } from '@/core/domain/profile-link.js';
 import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
+import { useLazyModals } from '@/composables/useLazyModal.js';
 
 const loadTagManagementModal = () => import('@/components/modals/TagManagementModal.vue');
 const loadNodePreviewModal = () => import('@/components/modals/NodePreview/NodePreviewModal.vue');
@@ -214,6 +215,15 @@ const handleQRCode = (profileId: string) => {
     showQRCodeModal.value = true;
   }
 };
+
+const lazyModals = useLazyModals({
+  tagManagement: showTagManagementModal,
+  log: showLogModal,
+  profile: showProfileModal,
+  nodePreview: showNodePreviewModal,
+  qr: showQRCodeModal,
+  copyLink: () => showCopyModal.value && Boolean(showCopyModalProfile.value),
+});
 </script>
 
 <template>
@@ -284,7 +294,7 @@ const handleQRCode = (profileId: string) => {
     </Dialog>
 
     <TagManagementModal
-      v-if="showTagManagementModal"
+      v-if="lazyModals.tagManagement"
       v-model:show="showTagManagementModal"
       :tags="profileTags"
       @delete="handleTagDelete"
@@ -293,7 +303,7 @@ const handleQRCode = (profileId: string) => {
     />
 
     <LogModal
-      v-if="showLogModal"
+      v-if="lazyModals.log"
       :filter-profile-id="logProfileId"
       :filter-profile-name="logProfileName"
       :show="showLogModal"
@@ -301,7 +311,7 @@ const handleQRCode = (profileId: string) => {
     />
 
     <ProfileModal
-      v-if="showProfileModal"
+      v-if="lazyModals.profile"
       v-model:show="showProfileModal"
       :all-manual-nodes="manualNodes"
       :all-subscriptions="subscriptions"
@@ -342,7 +352,7 @@ const handleQRCode = (profileId: string) => {
     </Dialog>
 
     <NodePreviewModal
-      v-if="showNodePreviewModal"
+      v-if="lazyModals.nodePreview"
       :profile-id="previewProfileId"
       :profile-name="previewProfileName"
       :show="showNodePreviewModal"
@@ -352,10 +362,10 @@ const handleQRCode = (profileId: string) => {
       @update:show="showNodePreviewModal = $event"
     />
 
-    <QRCodeModal v-if="showQRCodeModal" v-model:show="showQRCodeModal" :subscription="true" :title="qrCodeTitle" :url="qrCodeUrl" />
+    <QRCodeModal v-if="lazyModals.qr" v-model:show="showQRCodeModal" :subscription="true" :title="qrCodeTitle" :url="qrCodeUrl" />
 
     <CopyLinkModal
-      v-if="showCopyModal && showCopyModalProfile"
+      v-if="lazyModals.copyLink && showCopyModalProfile"
       v-model:show="showCopyModal"
       :profile="showCopyModalProfile"
       :token="settings?.profileToken"

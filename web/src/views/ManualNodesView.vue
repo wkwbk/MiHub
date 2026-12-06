@@ -17,6 +17,7 @@ import {
 import { Button } from '@/components/ui/button/index.js';
 import { useI18n } from '@/i18n/index.js';
 import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
+import { useLazyModals } from '@/composables/useLazyModal.js';
 
 const loadTagManagementModal = () => import('@/components/modals/TagManagementModal.vue');
 const loadManualNodeEditModal = () => import('@/components/modals/ManualNodeEditModal.vue');
@@ -216,6 +217,14 @@ const handleTagDelete = async (tagName: string) => {
 const handleTagReorder = (newOrder: string[]) => {
   reorderTags(newOrder);
 };
+
+const lazyModals = useLazyModals({
+  node: showNodeModal,
+  dedup: () => showDedupModal.value && Boolean(dedupPlan.value),
+  batchTag: showBatchTagModal,
+  tagManagement: showTagManagementModal,
+  import: showSubscriptionImportModal,
+});
 </script>
 
 <template>
@@ -274,7 +283,7 @@ const handleTagReorder = (newOrder: string[]) => {
     />
 
     <ManualNodeEditModal
-      v-if="showNodeModal"
+      v-if="lazyModals.node"
       v-model:editing-node="editingNode"
       v-model:show="showNodeModal"
       :conflict="nodeConflict"
@@ -287,7 +296,7 @@ const handleTagReorder = (newOrder: string[]) => {
       @reload-conflict="reloadNodeConflict"
     />
     <ManualNodeDedupModal
-      v-if="showDedupModal && dedupPlan"
+      v-if="lazyModals.dedup && dedupPlan"
       v-model:show="showDedupModal"
       :plan="dedupPlan"
       @confirm="
@@ -297,10 +306,10 @@ const handleTagReorder = (newOrder: string[]) => {
       "
     />
 
-    <BatchTagModal v-if="showBatchTagModal" v-model:show="showBatchTagModal" :tags="manualNodeTags" @confirm="handleBatchTagConfirm" />
+    <BatchTagModal v-if="lazyModals.batchTag" v-model:show="showBatchTagModal" :tags="manualNodeTags" @confirm="handleBatchTagConfirm" />
 
     <TagManagementModal
-      v-if="showTagManagementModal"
+      v-if="lazyModals.tagManagement"
       v-model:show="showTagManagementModal"
       :tags="manualNodeTags"
       @delete="handleTagDelete"
@@ -363,7 +372,7 @@ const handleTagReorder = (newOrder: string[]) => {
     </Dialog>
 
     <ImportModal
-      v-if="showSubscriptionImportModal"
+      v-if="lazyModals.import"
       :add-nodes-from-bulk="addNodesFromBulk"
       :batch-rename-nodes="batchRenameNodes"
       :show="showSubscriptionImportModal"

@@ -62,6 +62,7 @@ import RoutingProfilesTab from '@/components/agents/RoutingProfilesTab.vue';
 import { BLURRED_IP_CLASS, HIDE_IP_STORAGE_KEY, getPublicHostText } from '@/components/agents/constants.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { useScrollableTabs } from '@/composables/useScrollableTabs.js';
+import { useLazyModals } from '@/composables/useLazyModal.js';
 import { readRawPreference, writeRawPreference } from '@/utils/local-preference.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import type {
@@ -188,6 +189,24 @@ function openCloudflareModal(tab: 'dns' | 'certs' = 'dns') {
 }
 
 const hidePublicIp = ref(readRawPreference(HIDE_IP_STORAGE_KEY) === '1');
+
+const lazyModals = useLazyModals({
+  inbound: inboundModalOpen,
+  template: templateModalOpen,
+  user: userModalOpen,
+  hostOverride: hostOverrideModalOpen,
+  globalOutbound: globalOutboundModalOpen,
+  routingProfile: routingProfileModalOpen,
+  balancer: balancerModalOpen,
+  cloudflare: cloudflareModalOpen,
+  coreManager: coreManagerModalOpen,
+  diagnostics: diagnosticsModalOpen,
+  onboard: onboardModalOpen,
+  workerLogs: () => logsModalOpen.value || upgradeModalOpen.value,
+  netdiag: netdiagModalOpen,
+  configPreview: configPreviewModalOpen,
+  qr: qrModalOpen,
+});
 
 function toggleHidePublicIp() {
   hidePublicIp.value = !hidePublicIp.value;
@@ -1282,33 +1301,33 @@ onUnmounted(() => {
       />
     </section>
 
-    <InboundEditorModal v-if="inboundModalOpen" v-model:show="inboundModalOpen" :editing-inbound="editingInbound" :cloning-inbound="cloningInbound" :workers="workers" :default-worker-id="inboundFilterWorkerId || selectedWorker?.id || ''" :inbounds-count="inbounds.length" :hide-ip="hidePublicIp" @saved="handleInboundSaved" @refresh-workers="refreshAll" @open-cloudflare-certs="inboundModalOpen = false; openCloudflareModal('certs')" @flash="setFlash" />
-    <InboundTemplateModal v-if="templateModalOpen" v-model:show="templateModalOpen" :workers="workers" :default-worker-ids="templateDefaultWorkerIds" :hide-ip="hidePublicIp" @deployed="handleTemplateDeployed" @open-cloudflare-certs="templateModalOpen = false; openCloudflareModal('certs')" @flash="setFlash" />
-    <UserEditorModal v-if="userModalOpen" v-model:show="userModalOpen" :editing-user="editingUser" :initial-tab="userModalInitialTab" :workers="workers" :inbounds="inbounds" :default-inbound-ids="userFilterInboundId ? [userFilterInboundId] : []" :hide-ip="hidePublicIp" @saved="handleUserSaved" @flash="setFlash" />
-    <HostOverrideModal v-if="hostOverrideModalOpen" v-model:show="hostOverrideModalOpen" :editing-host="editingHostOverride" :inbounds="inbounds" :workers="workers" @saved="handleHostOverrideSaved" @flash="setFlash" />
-    <GlobalOutboundModal v-if="globalOutboundModalOpen" v-model:show="globalOutboundModalOpen" :editing-outbound="editingGlobalOutbound" :workers="workers" :hide-ip="hidePublicIp" @saved="handleGlobalOutboundSaved" @flash="setFlash" />
-    <RoutingProfileEditorModal v-if="routingProfileModalOpen" v-model:show="routingProfileModalOpen" :editing-profile="editingRoutingProfile" :cloning-profile="cloningRoutingProfile" :workers="workers" :global-outbounds="globalOutbounds" :balancers="balancers" :hide-ip="hidePublicIp" @saved="handleRoutingProfileSaved" @flash="setFlash" />
-    <BalancerEditorModal v-if="balancerModalOpen" v-model:show="balancerModalOpen" :editing-balancer="editingBalancer" :workers="workers" :global-outbounds="globalOutbounds" :hide-ip="hidePublicIp" @saved="handleBalancerSaved" @flash="setFlash" />
-    <CloudflareDnsModal v-if="cloudflareModalOpen" v-model:show="cloudflareModalOpen" :workers="workers" :hide-ip="hidePublicIp" :initial-tab="cloudflareModalTab" @refresh-workers="refreshAll" @flash="setFlash" />
-    <CoreManagerModal v-if="coreManagerModalOpen" v-model:show="coreManagerModalOpen" @changed="refreshHealthOnly" @flash="setFlash" />
+    <InboundEditorModal v-if="lazyModals.inbound" v-model:show="inboundModalOpen" :editing-inbound="editingInbound" :cloning-inbound="cloningInbound" :workers="workers" :default-worker-id="inboundFilterWorkerId || selectedWorker?.id || ''" :inbounds-count="inbounds.length" :hide-ip="hidePublicIp" @saved="handleInboundSaved" @refresh-workers="refreshAll" @open-cloudflare-certs="inboundModalOpen = false; openCloudflareModal('certs')" @flash="setFlash" />
+    <InboundTemplateModal v-if="lazyModals.template" v-model:show="templateModalOpen" :workers="workers" :default-worker-ids="templateDefaultWorkerIds" :hide-ip="hidePublicIp" @deployed="handleTemplateDeployed" @open-cloudflare-certs="templateModalOpen = false; openCloudflareModal('certs')" @flash="setFlash" />
+    <UserEditorModal v-if="lazyModals.user" v-model:show="userModalOpen" :editing-user="editingUser" :initial-tab="userModalInitialTab" :workers="workers" :inbounds="inbounds" :default-inbound-ids="userFilterInboundId ? [userFilterInboundId] : []" :hide-ip="hidePublicIp" @saved="handleUserSaved" @flash="setFlash" />
+    <HostOverrideModal v-if="lazyModals.hostOverride" v-model:show="hostOverrideModalOpen" :editing-host="editingHostOverride" :inbounds="inbounds" :workers="workers" @saved="handleHostOverrideSaved" @flash="setFlash" />
+    <GlobalOutboundModal v-if="lazyModals.globalOutbound" v-model:show="globalOutboundModalOpen" :editing-outbound="editingGlobalOutbound" :workers="workers" :hide-ip="hidePublicIp" @saved="handleGlobalOutboundSaved" @flash="setFlash" />
+    <RoutingProfileEditorModal v-if="lazyModals.routingProfile" v-model:show="routingProfileModalOpen" :editing-profile="editingRoutingProfile" :cloning-profile="cloningRoutingProfile" :workers="workers" :global-outbounds="globalOutbounds" :balancers="balancers" :hide-ip="hidePublicIp" @saved="handleRoutingProfileSaved" @flash="setFlash" />
+    <BalancerEditorModal v-if="lazyModals.balancer" v-model:show="balancerModalOpen" :editing-balancer="editingBalancer" :workers="workers" :global-outbounds="globalOutbounds" :hide-ip="hidePublicIp" @saved="handleBalancerSaved" @flash="setFlash" />
+    <CloudflareDnsModal v-if="lazyModals.cloudflare" v-model:show="cloudflareModalOpen" :workers="workers" :hide-ip="hidePublicIp" :initial-tab="cloudflareModalTab" @refresh-workers="refreshAll" @flash="setFlash" />
+    <CoreManagerModal v-if="lazyModals.coreManager" v-model:show="coreManagerModalOpen" @changed="refreshHealthOnly" @flash="setFlash" />
     <DiagnosticsModal
-      v-if="diagnosticsModalOpen"
+      v-if="lazyModals.diagnostics"
       v-model:show="diagnosticsModalOpen"
       :inbounds="inbounds"
       :default-probe-core="probeCoreSummary"
       @open-core-manager="diagnosticsModalOpen = false; coreManagerModalOpen = true"
       @flash="setFlash"
     />
-    <OnboardHostModal v-if="onboardModalOpen" v-model:show="onboardModalOpen" :endpoint="endpoint" :has-token="hasToken" :temp-token="workerToken" :editing-worker="editingDialWorker" @saved="handleOnboardSaved" @flash="setFlash" />
-    <WorkerLogsModal v-if="logsModalOpen || upgradeModalOpen" v-model:logs-show="logsModalOpen" v-model:upgrade-show="upgradeModalOpen" :logs-worker="logsModalWorker" :upgrade-worker="upgradeTargetWorker" :command-busy="Boolean(commandBusyWorker)" @confirm-upgrade="(wk, action, proxy, useMaster) => sendWorkerCommand(wk, action, proxy, useMaster)" @flash="setFlash" />
-    <NetDiagModal v-if="netdiagModalOpen" v-model:show="netdiagModalOpen" :worker="netdiagTargetWorker" @flash="setFlash" />
+    <OnboardHostModal v-if="lazyModals.onboard" v-model:show="onboardModalOpen" :endpoint="endpoint" :has-token="hasToken" :temp-token="workerToken" :editing-worker="editingDialWorker" @saved="handleOnboardSaved" @flash="setFlash" />
+    <WorkerLogsModal v-if="lazyModals.workerLogs" v-model:logs-show="logsModalOpen" v-model:upgrade-show="upgradeModalOpen" :logs-worker="logsModalWorker" :upgrade-worker="upgradeTargetWorker" :command-busy="Boolean(commandBusyWorker)" @confirm-upgrade="(wk, action, proxy, useMaster) => sendWorkerCommand(wk, action, proxy, useMaster)" @flash="setFlash" />
+    <NetDiagModal v-if="lazyModals.netdiag" v-model:show="netdiagModalOpen" :worker="netdiagTargetWorker" @flash="setFlash" />
     <MasterOpsModals
-      v-if="configPreviewModalOpen"
+      v-if="lazyModals.configPreview"
       v-model:preview-show="configPreviewModalOpen"
       :preview-worker="configPreviewWorker"
       @flash="setFlash"
     />
-    <QRCodeModal v-if="qrModalOpen" v-model:show="qrModalOpen" :url="qrModalUrl" :title="qrModalTitle" :subscription="false" />
+    <QRCodeModal v-if="lazyModals.qr" v-model:show="qrModalOpen" :url="qrModalUrl" :title="qrModalTitle" :subscription="false" />
     <Dialog v-model:open="deleteWorkerModalOpen">
       <DialogContent :aria-describedby="undefined" size="sm">
         <DialogHeader>

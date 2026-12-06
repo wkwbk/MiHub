@@ -24,6 +24,7 @@ import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
 import { matchesSubscriptionStatus, resolveSubscriptionStatusFilter } from '@/utils/dashboard-deeplink.js';
 import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
+import { useLazyModals } from '@/composables/useLazyModal.js';
 
 const loadTagManagementModal = () => import('@/components/modals/TagManagementModal.vue');
 const loadNodePreviewModal = () => import('@/components/modals/NodePreview/NodePreviewModal.vue');
@@ -198,6 +199,13 @@ const handleQRCode = (id: string) => {
   }
 };
 
+const lazyModals = useLazyModals({
+  tagManagement: showTagManagementModal,
+  bulkImport: showBulkImportModal,
+  nodePreview: showNodePreviewModal,
+  qr: showQRCodeModal,
+});
+
 const activeStatusFilter = ref('');
 const STATUS_FILTER_LABEL_KEYS: Record<string, string> = {
   disabled: 'subscriptions.filterStatusDisabled',
@@ -323,7 +331,7 @@ const visibleSubscriptions = computed(() =>
     </Dialog>
 
     <TagManagementModal
-      v-if="showTagManagementModal"
+      v-if="lazyModals.tagManagement"
       v-model:show="showTagManagementModal"
       :tags="subscriptionTags"
       @delete="handleTagDelete"
@@ -370,7 +378,7 @@ const visibleSubscriptions = computed(() =>
     </Dialog>
 
     <ImportModal
-      v-if="showBulkImportModal"
+      v-if="lazyModals.bulkImport"
       :show="showBulkImportModal"
       mode="subscriptions"
       @import="(txt, tags) => handleSubscriptionBulkImport(txt, tags)"
@@ -378,7 +386,7 @@ const visibleSubscriptions = computed(() =>
     />
 
     <NodePreviewModal
-      v-if="showNodePreviewModal"
+      v-if="lazyModals.nodePreview"
       :profile-id="null"
       :profile-name="''"
       :show="showNodePreviewModal"
@@ -388,6 +396,6 @@ const visibleSubscriptions = computed(() =>
       @update:show="showNodePreviewModal = $event"
     />
 
-    <QRCodeModal v-if="showQRCodeModal" v-model:show="showQRCodeModal" :title="qrCodeTitle" :url="qrCodeUrl" />
+    <QRCodeModal v-if="lazyModals.qr" v-model:show="showQRCodeModal" :title="qrCodeTitle" :url="qrCodeUrl" />
   </div>
 </template>

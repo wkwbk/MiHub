@@ -11,6 +11,7 @@ import ManualNodeBatchRenameModal from '@/components/modals/ManualNodeBatchRenam
 import ManualNodePingModal from '@/components/modals/ManualNodePingModal.vue';
 
 const CoreManagerModal = defineAsyncComponent(() => import('@/components/agents/modals/CoreManagerModal.vue'));
+import { useEverOpened } from '@/composables/useLazyModal.js';
 import { DEFAULT_LIST_PAGE_SIZE } from '@/constants/pagination.js';
 import { useManualNodeSearchPagination } from '@/composables/manual-nodes/useManualNodeSearchPagination.js';
 import { collectNodeAttributeOptions, type NodeInspectMap } from '@/composables/manual-nodes/filters.js';
@@ -213,6 +214,7 @@ const showBatchRenameModal = ref(false);
 const renameInitialScope = ref<NodeExportScope>('all');
 const showPingModal = ref(false);
 const showCoreManagerModal = ref(false);
+const mountCoreManagerModal = useEverOpened(showCoreManagerModal);
 const reopenPingModalAfterCoreManager = ref(false);
 
 const handleOpenCoreManager = () => {
@@ -406,7 +408,7 @@ const handleBatchRenameConfirm = (updates: NodeRenameUpdate[]) => {
     />
 
     <CoreManagerModal
-      v-if="showCoreManagerModal"
+      v-if="mountCoreManagerModal"
       :show="showCoreManagerModal"
       @update:show="handleCoreManagerVisibility"
       @changed="emit('refresh-probe-cores')"

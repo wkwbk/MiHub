@@ -19,6 +19,7 @@ import { useI18n } from '@/i18n/index.js';
 import { configureAuthGuard, translateRouteTitle } from '@/router/index.js';
 import { readBootstrappedPortalData } from '@/utils/portal-bootstrap.js';
 import { installDesktopAppGuards, isDesktopApp, scrollPrimaryContainerToTop } from '@/utils/desktop.js';
+import { useEverOpened } from '@/composables/useLazyModal.js';
 
 const DesktopTitleBar = defineAsyncComponent(() => import('@/components/layout/DesktopTitleBar.vue'));
 const DesktopSidebar = defineAsyncComponent(() => import('@/components/layout/DesktopSidebar.vue'));
@@ -55,6 +56,7 @@ const {
   latestRelease: versionReleaseInfo,
   currentVersion,
 } = storeToRefs(versionStore);
+const mountVersionChangelogModal = useEverOpened(showVersionChangelogModal);
 
 const isLoggedIn = computed(() => sessionState.value === 'loggedIn');
 const isPublicRoute = computed(() => route.meta.isPublic);
@@ -411,7 +413,7 @@ const isCustomPageFullWidth = computed(() => {
     <ConfirmDialog />
     <DesktopContextMenu />
     <VersionChangelogModal
-      v-if="showVersionChangelogModal"
+      v-if="mountVersionChangelogModal"
       :current-version="currentVersion"
       :release="versionReleaseInfo || undefined"
       :show="showVersionChangelogModal"

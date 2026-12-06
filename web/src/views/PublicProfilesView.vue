@@ -32,6 +32,7 @@ import { getProfileShareIdentifier } from '@/core/domain/profile-link.js';
 import { parseCustomPageSource } from '@/utils/custom-page-source.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { renderQrCodeToCanvas, sanitizeQrFilename } from '@/utils/qrcode.js';
+import { useLazyModals } from '@/composables/useLazyModal.js';
 
 const isDev = import.meta.env.DEV;
 
@@ -373,6 +374,12 @@ const handleQuickImport = (profile: PublicProfileItem) => {
   showQuickImportModal.value = true;
 };
 
+const lazyModals = useLazyModals({
+  preview: showPreviewModal,
+  guestbook: showGuestbookModal,
+  quickImport: showQuickImportModal,
+});
+
 const expandedQRCards = ref<Set<string>>(new Set());
 const qrCanvasRefs = ref<Record<string, HTMLCanvasElement>>({});
 
@@ -664,7 +671,7 @@ onUnmounted(() => {
     </template>
 
     <NodePreviewModal
-      v-if="showPreviewModal"
+      v-if="lazyModals.preview"
       :profile-id="previewProfileId"
       :profile-name="previewProfileName"
       :show="showPreviewModal"
@@ -672,10 +679,10 @@ onUnmounted(() => {
       @update:show="showPreviewModal = $event"
     />
 
-    <GuestbookModal v-if="showGuestbookModal" :config="guestbookConfig" :show="showGuestbookModal" @close="showGuestbookModal = false" />
+    <GuestbookModal v-if="lazyModals.guestbook" :config="guestbookConfig" :show="showGuestbookModal" @close="showGuestbookModal = false" />
 
     <QuickImportModal
-      v-if="showQuickImportModal"
+      v-if="lazyModals.quickImport"
       :clients="enabledClientsForImport"
       :profile="selectedProfileForImport"
       :profile-token="config.profileToken || 'sub'"
