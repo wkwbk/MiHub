@@ -303,7 +303,6 @@ func TestHasMihubUserSilentAndRenderInitCredentials(t *testing.T) {
 		"Panel Path",
 		"/m-vu8a49q5",
 		"Login Path",
-		"/m-vu8a49q5/login",
 		"Admin Password",
 		"NesasayTB6x8Rk8A",
 		"Subscription Token",

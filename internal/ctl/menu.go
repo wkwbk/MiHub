@@ -81,7 +81,7 @@ func (a *App) wizardConfigureHTTPS(listenAddr, loginPath string) error {
 		listenAddr = defaultListenAddr
 	}
 	if loginPath == "" {
-		loginPath = "/panel/login"
+		loginPath = "/panel"
 	}
 
 	r, cleanup := a.menuReader()

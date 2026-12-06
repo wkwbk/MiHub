@@ -87,7 +87,7 @@ describe('BasicSettings validation feedback', () => {
     await subWrapper.vm.$nextTick();
     expect(subWrapper.text()).not.toContain('系统保留路径不可用作订阅 URL 路径');
     expect(subWrapper.text()).not.toContain('不可用作后台路径');
-    expect(subWrapper.text()).toContain('面板 /panel · 登录 /panel/login');
+    expect(subWrapper.text()).toContain('入口 /panel · 仪表盘 /panel/dashboard');
   });
 
   it('flags collision between panelBasePath and profileToken root segments', async () => {
@@ -187,6 +187,6 @@ describe('BasicSettings validation feedback', () => {
     expect(input.classes()).not.toContain('pl-9');
     expect(input.attributes('placeholder')).toBe('默认: /panel');
     expect(input.element.parentElement?.querySelector('span')?.textContent?.trim()).not.toBe('/');
-    expect(wrapper.text()).toContain('面板 /LISIR · 登录 /LISIR/login');
+    expect(wrapper.text()).toContain('入口 /LISIR · 仪表盘 /LISIR/dashboard');
   });
 });

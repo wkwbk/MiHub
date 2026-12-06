@@ -6,7 +6,7 @@ export const MAIN_NAV_DEFINITIONS = [
   {
     key: 'nav.dashboard',
     name: '仪表盘',
-    subPath: '',
+    subPath: '/dashboard',
     icon: markRaw(LayoutDashboard),
   },
   {

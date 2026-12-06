@@ -36,7 +36,7 @@ var (
 	headerNamePattern       = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
 	profileCustomIDPattern  = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 	reservedPathRootSet     = map[string]struct{}{
-		"api": {}, "cron": {}, "explore": {}, "panel": {}, "sub": {},
+		"api": {}, "cron": {}, "panel": {}, "sub": {},
 		"assets": {}, "icons": {}, "_desktop": {}, "@vite": {},
 	}
 	extraReservedProfileAliases = map[string]struct{}{

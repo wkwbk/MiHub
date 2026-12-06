@@ -8,6 +8,7 @@ import { t } from '@/i18n/index.js';
 import {
   extractPanelSubPath,
   getPanelBasePath,
+  getPanelDashboardPath,
   getPanelLoginPath,
   isWithinPanelBasePath,
   normalizePanelBasePath,
@@ -51,7 +52,7 @@ const HomeView = () => import('@/views/HomeView.vue');
 const EntranceView = () => import('@/views/Entrance.vue');
 
 const ROUTE_PREFETCH_SUB_LOADERS: Record<string, PrefetchLoader> = {
-  '': DashboardView,
+  '/dashboard': DashboardView,
   '/groups': SubscriptionGroupsView,
   '/nodes': ManualNodesView,
   '/subscriptions': MySubscriptionsView,
@@ -61,7 +62,7 @@ const ROUTE_PREFETCH_SUB_LOADERS: Record<string, PrefetchLoader> = {
 };
 
 export function prefetchRoute(path: string): void {
-  if (path === '/' || path === '/explore') {
+  if (path === '/') {
     prefetchLoader(HomeView);
     return;
   }
@@ -87,6 +88,12 @@ export function buildPanelRoutes(basePath: string): RouteRecordRaw[] {
   return [
     {
       path: cleanBase,
+      name: 'PanelLogin',
+      component: EntranceView,
+      meta: { title: 'MiHub', isPublic: true },
+    },
+    {
+      path: `${cleanBase}/dashboard`,
       name: 'Dashboard',
       component: DashboardView,
       meta: { titleKey: 'pageTitles.dashboard', requiresAuth: true },
@@ -127,12 +134,6 @@ export function buildPanelRoutes(basePath: string): RouteRecordRaw[] {
       component: SettingsView,
       meta: { titleKey: 'pageTitles.settings', requiresAuth: true },
     },
-    {
-      path: `${cleanBase}/login`,
-      name: 'PanelLogin',
-      component: EntranceView,
-      meta: { title: 'MiHub', isPublic: true },
-    },
   ];
 }
 
@@ -161,12 +162,6 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/',
     name: 'Home',
-    component: HomeView,
-    meta: { titleKey: 'pageTitles.home', isPublic: true },
-  },
-  {
-    path: '/explore',
-    name: 'Explore',
     component: HomeView,
     meta: { titleKey: 'pageTitles.publicPage', isPublic: true },
   },
@@ -232,11 +227,12 @@ router.beforeEach((to) => {
   const context = authContextResolver() || {};
   const resolvedPanelBase = context.panelBasePath || getPanelBasePath();
   const resolvedLoginPath = context.loginPath || getPanelLoginPath(resolvedPanelBase);
+  const resolvedDashboardPath = getPanelDashboardPath(resolvedPanelBase);
 
   if (context.state === 'loggedIn' && (to.name === 'PanelLogin' || to.name === 'Entrance')) {
     const cleanToPath = to.path.replace(/\/+$/, '') || '/';
     if (cleanToPath === resolvedLoginPath) {
-      return { path: resolvedPanelBase, replace: true };
+      return { path: resolvedDashboardPath, replace: true };
     }
   }
 
@@ -247,7 +243,7 @@ router.beforeEach((to) => {
 
   return {
     path: resolvedLoginPath,
-    ...(to.fullPath && to.fullPath !== resolvedPanelBase ? { query: { redirect: to.fullPath } } : {}),
+    ...(to.fullPath && to.fullPath !== resolvedDashboardPath ? { query: { redirect: to.fullPath } } : {}),
   };
 });
 

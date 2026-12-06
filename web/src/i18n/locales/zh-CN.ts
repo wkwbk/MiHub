@@ -1204,8 +1204,8 @@ export default {
     customAdminPath: '管理后台基路径',
     customAdminPathPlaceholder: '默认: /panel',
     customAdminPathHint:
-      '默认 /panel；自定义后后台及登录页同步迁移。保留路径不可用：/api, /cron, /explore, /sub, /assets, /icons',
-    panelPathPreview: '面板 {base} · 登录 {login}',
+      '默认 /panel；访问该路径直接打开登录页，已登录自动跳转仪表盘。保留路径不可用：/api, /cron, /sub, /assets, /icons',
+    panelPathPreview: '入口 {base} · 仪表盘 {dashboard}',
     disguiseStrategy: '拦截时返回',
     disguiseDefault404: '404 页面',
     disguiseDefault404Desc: '返回标准 404 Not Found 页面',

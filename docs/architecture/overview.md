@@ -54,7 +54,7 @@ MiHub/
 ### 初始化与运维 CLI（`cmd/master`）
 
 `mihub-master` 内置离线运维子命令（均支持 `--data-dir` / `MIHUB_DATA_DIR`，执行完成后即退出，不启动 HTTP 服务）：
-- `init [--force]`：首次初始化随机 16 位管理员密码（仅存 Argon2id 哈希）、`cookieSecret`、隐身后台基路径 `panelBasePath`（含登录入口 `<panelBasePath>/login`）、默认 `myToken` 与 32 字节随机 `workerToken`，明文凭据仅打印一次到标准输出；
+- `init [--force]`：首次初始化随机 16 位管理员密码（仅存 Argon2id 哈希）、`cookieSecret`、隐身后台基路径 `panelBasePath`（访问该路径直出登录页，已登录自动跳转 `<panelBasePath>/dashboard`）、默认 `myToken` 与 32 字节随机 `workerToken`，明文凭据仅打印一次到标准输出；
 - `reset-password [--password <newpass>]`：重置管理员密码并轮换 `cookieSecret`，强制吊销所有旧会话；
 - `reset-path [--path </custom-path>]`：重设或随机重新生成隐身管理后台基路径；
 - `disable-2fa`：应急清空已启用的 TOTP 2FA 密钥；

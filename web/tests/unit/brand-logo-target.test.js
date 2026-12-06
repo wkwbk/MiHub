@@ -20,9 +20,8 @@ function makeRouter() {
     routes: [
       { path: '/', component: { render: () => null } },
       { path: '/panel', component: { render: () => null } },
+      { path: '/panel/dashboard', component: { render: () => null } },
       { path: '/panel/nodes', component: { render: () => null } },
-      { path: '/explore', component: { render: () => null } },
-      { path: '/panel/login', component: { render: () => null } },
     ],
   });
 }
@@ -61,17 +60,17 @@ describe('品牌 LOGO 跳转目标', () => {
     wrapper.unmount();
   });
 
-  it('NavBar（仅登录后可见）中 LOGO 指向 /panel', async () => {
+  it('NavBar（仅登录后可见）中 LOGO 指向 /panel/dashboard', async () => {
     const wrapper = await mountWithPlugins(NavBar, { props: { isLoggedIn: true } });
     const logo = wrapper.find('.nav-brand-wrap');
     expect(logo.exists()).toBe(true);
-    expect(logo.attributes('href')).toBe('/panel');
+    expect(logo.attributes('href')).toBe('/panel/dashboard');
     wrapper.unmount();
   });
 
-  it('Header 已登录时 LOGO 指向 /panel', async () => {
+  it('Header 已登录时 LOGO 指向 /panel/dashboard', async () => {
     const wrapper = await mountWithPlugins(Header, { props: { isLoggedIn: true } });
-    expect(wrapper.find('.nav-brand-wrap').attributes('href')).toBe('/panel');
+    expect(wrapper.find('.nav-brand-wrap').attributes('href')).toBe('/panel/dashboard');
     wrapper.unmount();
   });
 

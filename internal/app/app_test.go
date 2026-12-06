@@ -64,10 +64,10 @@ func TestAppStartRandomPortStaticAssetsAndGracefulShutdown(t *testing.T) {
 		t.Fatalf("expected non-zero ephemeral port, got %v", instance.Addr())
 	}
 
-	// Public SPA route (/explore) fallback returns index.html with no-store.
-	respSPA, err := http.Get(instance.BaseURL() + "/explore")
+	// Public SPA route (/) fallback returns index.html with no-store.
+	respSPA, err := http.Get(instance.BaseURL() + "/")
 	if err != nil {
-		t.Fatalf("GET /explore: %v", err)
+		t.Fatalf("GET /: %v", err)
 	}
 	bodySPA, _ := io.ReadAll(respSPA.Body)
 	respSPA.Body.Close()

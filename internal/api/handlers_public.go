@@ -35,7 +35,7 @@ func (rt *Router) handlePublicConfig(w http.ResponseWriter, r *http.Request) {
 	if sourcePath != "" {
 		if u, parseErr := url.Parse(sourcePath); parseErr == nil {
 			callerPath = normalizeRequestPathname(u.Path)
-			isLoginPath = callerPath == expectedLoginPath || (hasCustomPanelPath && callerPath == panelBase)
+			isLoginPath = callerPath == expectedLoginPath
 		}
 	}
 

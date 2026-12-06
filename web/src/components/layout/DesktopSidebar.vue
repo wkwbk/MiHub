@@ -7,7 +7,6 @@ import { prefetchRoute } from '@/router/index.js';
 import { useI18n } from '@/i18n/index.js';
 import { useVersionStore } from '@/stores/useVersionStore.js';
 import { APP_VERSION } from '@/config/version.js';
-import { panelBasePathRef } from '@/utils/panel-path.js';
 
 const props = withDefaults(
   defineProps<{
@@ -29,7 +28,6 @@ const isMac = computed(() => typeof navigator !== 'undefined' && /mac|iphone|ipa
 
 function isActive(path: string): boolean {
   if (path === '/') return route.path === '/';
-  if (path === panelBasePathRef.value) return route.path === panelBasePathRef.value;
   return route.path === path || route.path.startsWith(`${path}/`);
 }
 

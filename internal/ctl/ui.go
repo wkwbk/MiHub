@@ -334,7 +334,7 @@ func RenderInitCredentials(out io.Writer, dataDir, panelPath, adminPassword, sub
 	if cleanPanel == "/" {
 		cleanPanel = "/panel"
 	}
-	loginPath := cleanPanel + "/login"
+	loginPath := cleanPanel
 	okIcon := "+"
 	if app.UnicodeEnabled {
 		okIcon = "✓"

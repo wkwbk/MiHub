@@ -118,7 +118,7 @@ docker compose up -d --build
 
 ### 首次登录后台
 
-1. 访问安装输出卡片展示的管理后台登录路径 `https://<你的域名><Login Path>` 或 `https://<公网IP>:<端口><Login Path>`（例如面板基路径 `/m-xxxxxxxx` 时对应登录路径 `/m-xxxxxxxx/login`；若使用 `ADMIN_PASSWORD` 环境变量直接启动且未修改 `panelBasePath`，则面板为 `/panel`，登录路径为 `/panel/login`）。
+1. 访问安装输出卡片展示的管理后台入口路径 `https://<你的域名><Panel Path>` 或 `https://<公网IP>:<端口><Panel Path>`（例如面板基路径 `/m-xxxxxxxx` 时直接访问 `/m-xxxxxxxx` 打开登录页，登录后跳转 `/m-xxxxxxxx/dashboard`；若使用 `ADMIN_PASSWORD` 环境变量直接启动且未修改 `panelBasePath`，则默认入口为 `/panel`，仪表盘为 `/panel/dashboard`）。
 2. 输入初始化生成的管理员密码（或设置的 `ADMIN_PASSWORD`）登录。
 3. 建议登录后在 **系统设置** 修改管理员密码并开启 2FA，在 **基础设置** 按需分别配置两个独立自定义路径：管理后台基路径 `panelBasePath`（默认 `/panel`，设置如 `/m-xxxxxxxx` 后整个后台与登录页都会收敛到该路径下）以及订阅分发路径前缀 `profileToken`（默认 `sub`）与 `myToken`（已由 `init` 自动生成），两者禁止使用相同一级前缀以避免路由冲突。如需忘记密码或修改路径应急处理，可在服务器执行 `mihub` 选择对应菜单项或运行 `mihub status`。
 

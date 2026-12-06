@@ -398,16 +398,16 @@ func TestBatch2NativeTcpingInspectAndPageAccessControl(t *testing.T) {
 	noRedirClient := &http.Client{
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	// Unlisted and default /panel/* paths should now trigger 302 disguise redirect
-	for _, blocked := range []string{"/panel", "/panel/login", "/unknown"} {
+	// Unlisted, legacy /login, and default /panel/* paths should now trigger 302 disguise redirect
+	for _, blocked := range []string{"/panel", "/panel/login", "/secret-gate/login", "/unknown"} {
 		rBlocked, _ := noRedirClient.Get(base + blocked)
 		rBlocked.Body.Close()
 		if rBlocked.StatusCode != http.StatusFound || rBlocked.Header.Get("Location") != "https://example.org/" {
 			t.Fatalf("expected %s blocked with 302 redirect once custom panelBasePath active, got %d (%q)", blocked, rBlocked.StatusCode, rBlocked.Header.Get("Location"))
 		}
 	}
-	// /secret-gate and /secret-gate/login must return 200 SPA so admin is never locked out
-	for _, allowed := range []string{"/secret-gate", "/secret-gate/login"} {
+	// /secret-gate and /secret-gate/ must return 200 SPA so admin is never locked out
+	for _, allowed := range []string{"/secret-gate", "/secret-gate/"} {
 		rAllowed, _ := noRedirClient.Get(base + allowed)
 		rAllowed.Body.Close()
 		if rAllowed.StatusCode != http.StatusOK {

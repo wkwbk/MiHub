@@ -88,7 +88,7 @@ MiHub 将资源划分为**机场订阅（Subscriptions）**、**手动节点（M
 | `subscriptions` / `manualNodes` | 引用的远程订阅列表与手动节点 ID 列表 |
 | `subProfiles` | 嵌套引用的其他订阅组 ID 列表 |
 | `target` | 默认导出格式标识（默认 `clash`） |
-| `isPublic` | 是否允许在公开分享页（`/`、`/explore`）展示与匿名拉取 |
+| `isPublic` | 是否允许在公开分享页（`/`）展示与匿名拉取 |
 | `expiresAt` | 订阅组过期时间；过期后自动下发「您的订阅已到期」提示节点 |
 | `downloadCount` | 订阅下载计数（在开启 `enableAccessLog` 且非内部回调请求时异步自增） |
 | `prefixSettings` | 手动节点/订阅前缀及是否前置标签名（可覆盖全局 `defaultPrefixSettings`） |

@@ -45,10 +45,10 @@ const showPublicFeedback = computed(
   () =>
     !props.isLoggedIn &&
     sessionStore.publicConfig?.enablePublicPage !== false &&
-    (route.name === 'Home' || route.name === 'Explore'),
+    route.name === 'Home',
 );
 const canShowExplore = computed(() => props.showExplore);
-const isExploreActive = computed(() => route.path === '/explore');
+const isExploreActive = computed(() => route.path === '/');
 const logsPath = computed(() => buildPanelPath('/logs'));
 const isLogsActive = computed(() => route.path === logsPath.value || route.path.startsWith(`${logsPath.value}/`));
 const exploreBtnClass = computed(() => {
@@ -96,7 +96,7 @@ function buildBtnClass(type: 'neutral' | 'danger'): string[] {
       :aria-label="t('nav.explore')"
       :class="exploreBtnClass"
       :title="t('nav.explore')"
-      to="/explore"
+      to="/"
     >
       <Compass class="h-4 w-4" />
     </router-link>

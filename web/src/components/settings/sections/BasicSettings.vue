@@ -25,7 +25,7 @@ import {
   isReservedSubPath,
   normalizeSubPath,
 } from '@/core/domain/reserved-paths.js';
-import { getPanelLoginPath, normalizePanelBasePath } from '@/utils/panel-path.js';
+import { getPanelDashboardPath, normalizePanelBasePath } from '@/utils/panel-path.js';
 import type { DisguiseConfig } from '@/composables/useSettingsLogic.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
@@ -166,7 +166,7 @@ const panelBasePathError = computed(() => {
 });
 
 const panelPreviewBase = computed(() => effectivePanelBaseForCheck.value);
-const panelPreviewLogin = computed(() => getPanelLoginPath(panelPreviewBase.value));
+const panelPreviewDashboard = computed(() => getPanelDashboardPath(panelPreviewBase.value));
 
 const myTokenError = computed(() => {
   const value = props.settings.myToken;
@@ -958,7 +958,7 @@ const subPortalRedirectUrlError = computed(() => {
               {{ panelBasePathError }}
             </p>
             <p v-else class="mt-1.5 text-xs text-fg-muted font-mono">
-              {{ t('settings.panelPathPreview', { base: panelPreviewBase, login: panelPreviewLogin }) }}
+              {{ t('settings.panelPathPreview', { base: panelPreviewBase, dashboard: panelPreviewDashboard }) }}
             </p>
           </div>
         </div>

@@ -180,7 +180,7 @@ describe('session store resilience', () => {
     expect(store.panelBasePath).toBe('/secret-admin');
     expect(store.verifiedPanelBasePath).toBe('/secret-admin');
     expect(store.publicConfig.isLoginPath).toBe(true);
-    expect(store.loginPath).toBe('/secret-admin/login');
+    expect(store.loginPath).toBe('/secret-admin');
     expect(router.push).toHaveBeenCalledWith({ path: '/' });
 
     resolvePush();
@@ -208,7 +208,7 @@ describe('session store resilience', () => {
     expect(store.panelBasePath).toBe('/secret-admin');
     expect(store.verifiedPanelBasePath).toBe('/secret-admin');
     expect(store.publicConfig.isLoginPath).toBe(true);
-    expect(store.loginPath).toBe('/secret-admin/login');
+    expect(store.loginPath).toBe('/secret-admin');
   });
 
   it('deduplicates concurrent logout calls while a logout request is in flight', async () => {

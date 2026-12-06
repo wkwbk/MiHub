@@ -295,6 +295,17 @@ func NewRouter(opts RouterOptions) *Router {
 			WriteDisguiseBlockedResponse(w, r, disguise)
 			return
 		}
+		if authenticated && normalizeRequestPathname(r.URL.Path) == panelBase {
+			target := auth.PanelDashboardPath(panelBase)
+			if r.URL.RawQuery != "" {
+				target += "?" + r.URL.RawQuery
+			}
+			w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate")
+			w.Header().Set("Pragma", "no-cache")
+			w.Header().Set("Expires", "0")
+			http.Redirect(w, r, target, http.StatusFound)
+			return
+		}
 		if rt.webui != nil {
 			hasCustom := auth.IsCustomPanelBasePath(panelBase)
 			exposedPanelBase := ""

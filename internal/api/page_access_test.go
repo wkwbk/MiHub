@@ -67,24 +67,37 @@ func TestPanelBasePathAccessControlZeroLeakAndRedirects(t *testing.T) {
 		t.Fatalf("admin cookie login failed: %d", resp.StatusCode)
 	}
 
-	// 1. Default /panel mode: unauthenticated /panel/login -> 200 with injected default config.
-	rLogin, loginHTML := doGETRaw(t, noRedirClient, base+"/panel/login")
-	if rLogin.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200 on /panel/login, got %d", rLogin.StatusCode)
-	}
-	loginCfg := parseBootstrappedAppConfigFromHTML(t, loginHTML)
-	if loginCfg["panelBasePath"] != "/panel" || loginCfg["hasCustomPanelPath"] != false {
-		t.Fatalf("unexpected default __MIHUB_APP_CONFIG__: %+v", loginCfg)
+	// 1. Default /panel mode: unauthenticated /panel (and /panel/) -> 200 with injected default config.
+	for _, entryPath := range []string{"/panel", "/panel/"} {
+		rLogin, loginHTML := doGETRaw(t, noRedirClient, base+entryPath)
+		if rLogin.StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 on %s, got %d", entryPath, rLogin.StatusCode)
+		}
+		loginCfg := parseBootstrappedAppConfigFromHTML(t, loginHTML)
+		if loginCfg["panelBasePath"] != "/panel" || loginCfg["hasCustomPanelPath"] != false {
+			t.Fatalf("unexpected default __MIHUB_APP_CONFIG__ on %s: %+v", entryPath, loginCfg)
+		}
 	}
 
-	// Unauthenticated protected & unknown paths -> 404 disguise.
-	for _, blocked := range []string{"/panel", "/panel/agents", "/login", "/dashboard", "/dashboard/settings"} {
+	// Unauthenticated protected, legacy /login, /explore, & unknown paths -> 404 disguise.
+	for _, blocked := range []string{"/panel/dashboard", "/panel/agents", "/panel/login", "/login", "/explore", "/dashboard", "/dashboard/settings"} {
 		resp, _ := doGETRaw(t, noRedirClient, base+blocked)
 		if resp.StatusCode != http.StatusNotFound {
 			t.Fatalf("expected 404 disguise for unauth %s, got %d", blocked, resp.StatusCode)
 		}
 		if cc := resp.Header.Get("Cache-Control"); !strings.Contains(cc, "no-store") {
 			t.Fatalf("expected no-store on disguise response for %s, got %q", blocked, cc)
+		}
+	}
+
+	// Authenticated /panel and /panel/ -> 302 redirect to /panel/dashboard.
+	for _, entryPath := range []string{"/panel", "/panel/"} {
+		resp, _ := doGETRaw(t, authClient, base+entryPath)
+		if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "/panel/dashboard" {
+			t.Fatalf("expected 302 -> /panel/dashboard for auth %s, got %d (%q)", entryPath, resp.StatusCode, resp.Header.Get("Location"))
+		}
+		if cc := resp.Header.Get("Cache-Control"); !strings.Contains(cc, "no-store") {
+			t.Fatalf("expected no-store on auth entry redirect for %s, got %q", entryPath, cc)
 		}
 	}
 
@@ -113,8 +126,8 @@ func TestPanelBasePathAccessControlZeroLeakAndRedirects(t *testing.T) {
 		t.Fatalf("save custom panelBasePath failed: %d %+v", code, saveRes)
 	}
 
-	// Unauthenticated /m-secret and /m-secret/login allowed + inject /m-secret.
-	for _, allowed := range []string{"/m-secret", "/m-secret/login"} {
+	// Unauthenticated /m-secret and /m-secret/ allowed + inject /m-secret.
+	for _, allowed := range []string{"/m-secret", "/m-secret/"} {
 		resp, htmlBody := doGETRaw(t, noRedirClient, base+allowed)
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("expected 200 for unauth %s, got %d", allowed, resp.StatusCode)
@@ -125,16 +138,16 @@ func TestPanelBasePathAccessControlZeroLeakAndRedirects(t *testing.T) {
 		}
 	}
 
-	// Unauthenticated /m-secret/settings and all old/default paths -> 404 disguise.
-	for _, blocked := range []string{"/m-secret/settings", "/panel", "/panel/login", "/login", "/dashboard", "/dashboard/nodes"} {
+	// Unauthenticated /m-secret/dashboard, /m-secret/settings, legacy /login, and all old/default paths -> 404 disguise.
+	for _, blocked := range []string{"/m-secret/dashboard", "/m-secret/settings", "/m-secret/login", "/panel", "/panel/dashboard", "/panel/login", "/login", "/dashboard", "/dashboard/nodes"} {
 		resp, _ := doGETRaw(t, noRedirClient, base+blocked)
 		if resp.StatusCode != http.StatusNotFound {
 			t.Fatalf("expected 404 for unauth %s under custom base path, got %d", blocked, resp.StatusCode)
 		}
 	}
 
-	// Zero-leak guarantees on public routes & /api/public_config.
-	for _, pubPath := range []string{"/", "/explore"} {
+	// Zero-leak guarantees on public route / & /api/public_config.
+	for _, pubPath := range []string{"/"} {
 		resp, htmlBody := doGETRaw(t, noRedirClient, base+pubPath)
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("expected 200 on public %s, got %d", pubPath, resp.StatusCode)
@@ -169,7 +182,7 @@ func TestPanelBasePathAccessControlZeroLeakAndRedirects(t *testing.T) {
 		t.Fatalf("unexpected panelBasePath key on /api/public_config from /: %+v", pubCfg)
 	}
 
-	for _, caller := range []string{"/m-secret", "/m-secret/login"} {
+	for _, caller := range []string{"/m-secret", "/m-secret/"} {
 		rPC, pcRaw := doGETRaw(t, noRedirClient, base+"/api/public_config", [2]string{"X-MiHub-Path", caller})
 		if rPC.StatusCode != http.StatusOK {
 			t.Fatalf("GET /api/public_config (%s) failed: %d", caller, rPC.StatusCode)
@@ -178,6 +191,14 @@ func TestPanelBasePathAccessControlZeroLeakAndRedirects(t *testing.T) {
 		_ = json.Unmarshal([]byte(pcRaw), &pcMap)
 		if pcMap["hasCustomPanelPath"] != true || pcMap["isLoginPath"] != true || pcMap["panelBasePath"] != "/m-secret" {
 			t.Fatalf("unexpected /api/public_config for %s: %+v", caller, pcMap)
+		}
+	}
+
+	// Authenticated /m-secret and /m-secret/ -> 302 redirect to /m-secret/dashboard.
+	for _, entryPath := range []string{"/m-secret", "/m-secret/"} {
+		resp, _ := doGETRaw(t, authClient, base+entryPath)
+		if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "/m-secret/dashboard" {
+			t.Fatalf("expected 302 -> /m-secret/dashboard for auth %s, got %d (%q)", entryPath, resp.StatusCode, resp.Header.Get("Location"))
 		}
 	}
 

@@ -5,7 +5,7 @@ import { useSessionStore } from '@/stores/useSessionStore.js';
 import BrandLogo from '@/components/layout/BrandLogo.vue';
 import NavActionGroup from '@/components/layout/NavActionGroup.vue';
 import { useI18n } from '@/i18n/index.js';
-import { panelBasePathRef } from '@/utils/panel-path.js';
+import { getPanelDashboardPath, panelBasePathRef } from '@/utils/panel-path.js';
 
 const route = useRoute();
 const sessionStore = useSessionStore();
@@ -29,7 +29,7 @@ const props = withDefaults(
 );
 
 const brandTarget = computed(() => {
-  if (props.isLoggedIn) return panelBasePathRef.value;
+  if (props.isLoggedIn) return getPanelDashboardPath(panelBasePathRef.value);
   return sessionStore.publicConfig?.enablePublicPage !== false ? '/' : route.path;
 });
 

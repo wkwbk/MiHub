@@ -32,8 +32,7 @@ function makeRouter() {
     history: createMemoryHistory(),
     routes: [
       { path: '/', name: 'Home', component: { render: () => null }, meta: { isPublic: true } },
-      { path: '/explore', name: 'Explore', component: { render: () => null }, meta: { isPublic: true } },
-      { path: '/panel', name: 'Dashboard', component: { render: () => null }, meta: { requiresAuth: true } },
+      { path: '/panel/dashboard', name: 'Dashboard', component: { render: () => null }, meta: { requiresAuth: true } },
     ],
   });
 }
@@ -89,16 +88,16 @@ describe('App.vue custom page full-width container guard', () => {
     setActivePinia(createPinia());
   });
 
-  it('keeps centered max-w-7xl container when logged in on "/" even when customPage disables default layout', async () => {
-    const wrapper = await mountApp({ path: '/', sessionState: 'loggedIn' });
+  it('keeps centered max-w-7xl container when logged in on admin dashboard even when customPage disables default layout', async () => {
+    const wrapper = await mountApp({ path: '/panel/dashboard', sessionState: 'loggedIn' });
     const main = wrapper.find('main');
     expect(main.classes()).toContain('max-w-7xl');
     expect(main.classes()).toContain('mx-auto');
     wrapper.unmount();
   });
 
-  it('allows full-width container for logged-in layout previewing "/explore"', async () => {
-    const wrapper = await mountApp({ path: '/explore', sessionState: 'loggedIn' });
+  it('allows full-width container for logged-in layout previewing "/"', async () => {
+    const wrapper = await mountApp({ path: '/', sessionState: 'loggedIn' });
     const main = wrapper.find('main');
     expect(main.classes()).not.toContain('max-w-7xl');
     wrapper.unmount();

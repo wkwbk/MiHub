@@ -1213,8 +1213,8 @@ export default {
     customAdminPath: 'Admin panel base path',
     customAdminPathPlaceholder: 'Default: /panel',
     customAdminPathHint:
-      'Default /panel; custom path moves panel & login together. Reserved: /api, /cron, /explore, /sub, /assets, /icons',
-    panelPathPreview: 'Panel {base} · Login {login}',
+      'Default /panel; visiting it opens login directly (or redirects to dashboard when signed in). Reserved: /api, /cron, /sub, /assets, /icons',
+    panelPathPreview: 'Entry {base} · Dashboard {dashboard}',
     disguiseStrategy: 'Response when blocked',
     disguiseDefault404: '404 page',
     disguiseDefault404Desc: 'Return a standard 404 Not Found page',

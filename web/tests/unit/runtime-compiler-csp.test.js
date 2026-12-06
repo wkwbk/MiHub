@@ -73,19 +73,18 @@ describe('严格 CSP 下的首页渲染（runtime template regression）', () =>
     vi.resetModules();
   });
 
-  it('已登录用户访问 / 时不得触发运行时模板编译', async () => {
+  it('会话加载中访问 / 渲染占位组件时不得触发运行时模板编译', async () => {
     const pinia = createPinia();
     setActivePinia(pinia);
 
     const { useSessionStore } = await import('@/stores/useSessionStore.js');
     const session = useSessionStore();
-    session.sessionState = 'loggedIn';
+    session.sessionState = 'loading';
 
     const router = createRouter({
       history: createMemoryHistory(),
       routes: [
         { path: '/', component: { render: () => null } },
-        { path: '/panel', component: { render: () => null } },
       ],
     });
     await router.push('/');

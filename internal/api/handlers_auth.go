@@ -321,8 +321,11 @@ func (rt *Router) handleDesktopBootstrap(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	settingsMain, _, _ := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
+	panelBase := auth.ResolvePanelBasePath(settingsMain)
+
 	http.SetCookie(w, auth.BuildSessionCookie(sessionToken, auth.IsSecureRequest(r)))
-	http.Redirect(w, r, "/", http.StatusFound)
+	http.Redirect(w, r, auth.PanelDashboardPath(panelBase), http.StatusFound)
 }
 
 func (rt *Router) handleChangePassword(w http.ResponseWriter, r *http.Request) {

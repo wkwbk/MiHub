@@ -5,10 +5,10 @@ const E2E_MANUAL_NODE =
   'vless://99999999-9999-9999-9999-999999999999@manual.e2e.example:443?encryption=none&security=tls&sni=manual.e2e.example#Manual-HK-Edge';
 
 async function loginAsAdmin(page) {
-  await page.goto('/panel/login');
+  await page.goto('/panel');
   await page.locator('input[type="password"]').fill('e2e-admin-password');
   await page.locator('button[type="submit"]').click();
-  await page.waitForURL('**/panel');
+  await page.waitForURL('**/panel/dashboard');
   await expect(page.getByRole('button', { name: '批量导入' })).toBeVisible();
 }
 
@@ -58,31 +58,31 @@ test.describe('MiHub Core E2E Workflows', () => {
     );
   });
 
-  test('1. blocks unauthenticated /panel access, authenticates admin, and supports logout', async ({ page }) => {
-    const blockedRes = await page.goto('/panel');
+  test('1. blocks unauthenticated /panel/dashboard access, authenticates admin at /panel, and supports logout', async ({ page }) => {
+    const blockedRes = await page.goto('/panel/dashboard');
     expect(blockedRes?.status()).toBe(404);
 
-    await page.goto('/panel/login');
+    await page.goto('/panel');
 
-    // Invalid password displays error alert and stays on login
+    // Invalid password displays error alert and stays on login entry
     await page.locator('input[type="password"]').fill('wrong-password');
     await page.locator('button[type="submit"]').click();
     await expect(page.getByRole('alert')).toBeVisible();
-    await expect(page).toHaveURL(/\/panel\/login$/);
+    await expect(page).toHaveURL(/\/panel$/);
 
     // Valid password logs in and renders Dashboard
     await page.locator('input[type="password"]').fill('e2e-admin-password');
     await page.locator('button[type="submit"]').click();
-    await page.waitForURL('**/panel');
+    await page.waitForURL('**/panel/dashboard');
     await expect(page.getByRole('button', { name: '批量导入' })).toBeVisible();
 
-    // Logout clears session and blocks /panel again
+    // Logout clears session and blocks /panel/dashboard again
     const [logoutRes] = await Promise.all([
       page.waitForResponse((r) => r.url().includes('/api/logout') && r.request().method() === 'POST'),
       page.getByRole('button', { name: '退出登录' }).click(),
     ]);
     expect(logoutRes.status()).toBe(200);
-    const afterLogoutRes = await page.goto('/panel');
+    const afterLogoutRes = await page.goto('/panel/dashboard');
     expect(afterLogoutRes?.status()).toBe(404);
   });
 
@@ -218,7 +218,7 @@ test.describe('MiHub Core E2E Workflows', () => {
     expect(outboundTagsText).not.toContain('JP-Trial-官网');
   });
 
-  test('5. /explore batches release checks into 1 POST and serves WebP icons with cache headers & 404 on missing .png', async ({
+  test('5. / public page batches release checks into 1 POST and serves WebP icons with cache headers & 404 on missing .png', async ({
     page,
     request,
   }) => {
@@ -245,7 +245,7 @@ test.describe('MiHub Core E2E Workflows', () => {
       await route.continue();
     });
 
-    await page.goto('/explore');
+    await page.goto('/');
     await expect(page.getByText('v1.11.4').first()).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText('2.2.59').first()).toBeVisible();
 

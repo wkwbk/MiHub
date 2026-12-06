@@ -5,6 +5,7 @@ import {
   DEFAULT_PANEL_BASE_PATH,
   extractPanelSubPath,
   getPanelBasePath,
+  getPanelDashboardPath,
   getPanelLoginPath,
   isCustomPanelBasePath,
   isWithinPanelBasePath,
@@ -37,12 +38,14 @@ describe('panel-path helpers & router contract', () => {
     expect(isCustomPanelBasePath('/m-8f3a2c')).toBe(true);
   });
 
-  it('builds panel subpaths and login path accurately', () => {
+  it('builds panel subpaths, dashboard path, and login entry accurately', () => {
     expect(buildPanelPath('', '/panel')).toBe('/panel');
     expect(buildPanelPath('nodes', '/panel')).toBe('/panel/nodes');
     expect(buildPanelPath('/settings/', '/m-ops')).toBe('/m-ops/settings');
-    expect(getPanelLoginPath()).toBe('/panel/login');
-    expect(getPanelLoginPath('/m-ops')).toBe('/m-ops/login');
+    expect(getPanelLoginPath()).toBe('/panel');
+    expect(getPanelLoginPath('/m-ops')).toBe('/m-ops');
+    expect(getPanelDashboardPath()).toBe('/panel/dashboard');
+    expect(getPanelDashboardPath('/m-ops')).toBe('/m-ops/dashboard');
   });
 
   it('matches panel boundaries and extracts subpaths safely', () => {
@@ -80,28 +83,32 @@ describe('panel-path helpers & router contract', () => {
     expect(isReservedPanelPath('panel')).toBe(false);
     expect(isReservedPanelPath('/')).toBe(true);
     expect(isReservedPanelPath('/panel/sub')).toBe(true);
-    for (const blocked of ['/api', '/cron', '/explore', '/sub', '/assets', '/icons', '/_desktop']) {
+    for (const blocked of ['/api', '/cron', '/sub', '/assets', '/icons', '/_desktop']) {
       expect(isReservedPanelPath(blocked)).toBe(true);
     }
     expect(isReservedPanelPath('/m-8f3a2c')).toBe(false);
+    expect(isReservedPanelPath('/explore')).toBe(false);
 
     expect(isReservedSubPath('sub')).toBe(false);
     expect(isReservedSubPath('/panel')).toBe(true);
     expect(isReservedSubPath('/api')).toBe(true);
-    expect(isReservedSubPath('/explore')).toBe(true);
+    expect(isReservedSubPath('/cron')).toBe(true);
     expect(isReservedSubPath('myfeed')).toBe(false);
   });
 
   it('dynamically updates router paths when setPanelBasePath changes', () => {
     expect(getPanelBasePath()).toBe('/panel');
+    expect(router.resolve('/panel').name).toBe('PanelLogin');
+    expect(router.resolve('/panel/dashboard').name).toBe('Dashboard');
     expect(router.resolve('/panel/nodes').name).toBe('ManualNodes');
-    expect(router.resolve('/panel/login').name).toBe('PanelLogin');
+    expect(router.resolve('/panel/login').name).toBe('Entrance');
 
     setPanelBasePath('/m-secret');
     expect(getPanelBasePath()).toBe('/m-secret');
-    expect(router.resolve('/m-secret').name).toBe('Dashboard');
+    expect(router.resolve('/m-secret').name).toBe('PanelLogin');
+    expect(router.resolve('/m-secret/dashboard').name).toBe('Dashboard');
     expect(router.resolve('/m-secret/settings').name).toBe('Settings');
-    expect(router.resolve('/m-secret/login').name).toBe('PanelLogin');
+    expect(router.resolve('/m-secret/login').name).toBe('Entrance');
     expect(router.resolve('/panel/settings').name).toBe('Entrance');
 
     syncRouterPanelBasePath('/panel');

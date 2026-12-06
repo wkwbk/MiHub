@@ -6,7 +6,7 @@ export const DEFAULT_PANEL_BASE_PATH = '/panel';
  * 与后端 internal/api/page_access.go 的 PanelAdminSubRoutes 保持严格一致的管理后台子路径集合。
  */
 export const PANEL_ADMIN_SUB_ROUTES = Object.freeze([
-  '',
+  '/dashboard',
   '/nodes',
   '/groups',
   '/subscriptions',
@@ -88,7 +88,11 @@ export function buildPanelPath(subPath = '', basePath?: string): string {
 }
 
 export function getPanelLoginPath(basePath?: string): string {
-  return buildPanelPath('/login', basePath);
+  return normalizePanelBasePath(basePath ?? getPanelBasePath());
+}
+
+export function getPanelDashboardPath(basePath?: string): string {
+  return buildPanelPath('/dashboard', basePath);
 }
 
 export function isWithinPanelBasePath(pathname: string, basePath?: string): boolean {

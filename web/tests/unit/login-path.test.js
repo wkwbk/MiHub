@@ -11,10 +11,11 @@ describe('shared reserved path validation', () => {
 
   it('rejects system reserved roots and validates panel/sub paths', () => {
     expect(isReservedPathRoot('/api/v1')).toBe(true);
-    expect(isReservedPathRoot('explore')).toBe(true);
+    expect(isReservedPathRoot('cron')).toBe(true);
     expect(isReservedPathRoot('/panel')).toBe(true);
     expect(isReservedPathRoot('/sub')).toBe(true);
     expect(isReservedPathRoot('/_desktop')).toBe(true);
+    expect(isReservedPathRoot('/explore')).toBe(false);
     expect(isReservedPathRoot('/dashboard')).toBe(false);
     expect(isReservedPathRoot('/secret-panel')).toBe(false);
     expect(isReservedPathRoot('admin-gate')).toBe(false);
@@ -35,11 +36,11 @@ describe('resolveSafeLoginRedirect', () => {
   });
 
   it('rejects external, protocol-relative, and login paths', () => {
-    expect(resolveSafeLoginRedirect('https://evil.com')).toBe('/panel');
-    expect(resolveSafeLoginRedirect('//evil.com')).toBe('/panel');
-    expect(resolveSafeLoginRedirect('/panel/login')).toBe('/panel');
-    expect(resolveSafeLoginRedirect('/secret-gate/login', '/secret-gate')).toBe('/secret-gate');
-    expect(resolveSafeLoginRedirect('/secret-login', '/panel', ['/secret-login'])).toBe('/panel');
-    expect(resolveSafeLoginRedirect(undefined)).toBe('/panel');
+    expect(resolveSafeLoginRedirect('https://evil.com')).toBe('/panel/dashboard');
+    expect(resolveSafeLoginRedirect('//evil.com')).toBe('/panel/dashboard');
+    expect(resolveSafeLoginRedirect('/panel')).toBe('/panel/dashboard');
+    expect(resolveSafeLoginRedirect('/secret-gate', '/secret-gate/dashboard')).toBe('/secret-gate/dashboard');
+    expect(resolveSafeLoginRedirect('/secret-login', '/panel/dashboard', ['/secret-login'])).toBe('/panel/dashboard');
+    expect(resolveSafeLoginRedirect(undefined)).toBe('/panel/dashboard');
   });
 });

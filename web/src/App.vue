@@ -17,6 +17,7 @@ import NavBar from '@/components/layout/NavBar.vue';
 import DesktopContextMenu from '@/components/ui/DesktopContextMenu.vue';
 import { useI18n } from '@/i18n/index.js';
 import { configureAuthGuard, translateRouteTitle } from '@/router/index.js';
+import { getPanelDashboardPath } from '@/utils/panel-path.js';
 import { readBootstrappedPortalData } from '@/utils/portal-bootstrap.js';
 import { installDesktopAppGuards, isDesktopApp, scrollPrimaryContainerToTop } from '@/utils/desktop.js';
 import { useEverOpened } from '@/composables/useLazyModal.js';
@@ -60,7 +61,7 @@ const mountVersionChangelogModal = useEverOpened(showVersionChangelogModal);
 
 const isLoggedIn = computed(() => sessionState.value === 'loggedIn');
 const isPublicRoute = computed(() => route.meta.isPublic);
-const isCustomPublicPageRoute = computed(() => route.name === 'Home' || route.name === 'Explore');
+const isCustomPublicPageRoute = computed(() => route.name === 'Home');
 const isSessionLoading = computed(() => sessionState.value === 'loading');
 
 const isRedirectingFromProtectedRoute = computed(
@@ -215,7 +216,8 @@ const redirectUnauthenticatedRoute = () => {
   if (isLoggingOut.value) return;
   if (sessionState.value !== 'loggedOut' || !route.meta?.requiresAuth) return;
   if (route.path === loginPath.value) return;
-  const query = route.fullPath && route.fullPath !== panelBasePath.value ? { redirect: route.fullPath } : undefined;
+  const dashboardPath = getPanelDashboardPath(panelBasePath.value);
+  const query = route.fullPath && route.fullPath !== dashboardPath ? { redirect: route.fullPath } : undefined;
   router.replace({ path: loginPath.value, ...(query ? { query } : {}) }).catch(() => {});
 };
 
@@ -243,9 +245,6 @@ const isCustomPageFullWidth = computed(() => {
   if (sessionState.value === 'loading') return false;
   const cp = sessionStore.publicConfig?.customPage;
   if (cp?.enabled !== true || cp?.useDefaultLayout !== false) return false;
-  if (isLoggedIn.value) {
-    return route.name === 'Explore';
-  }
   return isCustomPublicPageRoute.value;
 });
 </script>

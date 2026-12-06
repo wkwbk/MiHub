@@ -62,8 +62,8 @@ func TestDesktopBootstrapValidAndInvalidRequests(t *testing.T) {
 	if resp.StatusCode != http.StatusFound {
 		t.Fatalf("expected 302 Found, got %d", resp.StatusCode)
 	}
-	if loc := resp.Header.Get("Location"); loc != "/" {
-		t.Fatalf("expected Location '/', got %q", loc)
+	if loc := resp.Header.Get("Location"); loc != "/panel/dashboard" {
+		t.Fatalf("expected Location '/panel/dashboard', got %q", loc)
 	}
 	if cc := resp.Header.Get("Cache-Control"); !strings.Contains(cc, "no-store") {
 		t.Fatalf("expected Cache-Control no-store, got %q", cc)

@@ -10,6 +10,7 @@ import { resolveSafeLoginRedirect } from '@/utils/login-path.js';
 import {
   DEFAULT_PANEL_BASE_PATH,
   getPanelBasePath,
+  getPanelDashboardPath,
   getPanelLoginPath,
   isCustomPanelBasePath,
   isWithinPanelBasePath,
@@ -53,10 +54,6 @@ export interface PublicConfig {
 function inferCustomBaseFromCurrentPath(pathname: string): string {
   const clean = String(pathname || '').trim().replace(/\/+$/, '');
   if (!clean || clean === '/') return '';
-  if (clean.endsWith('/login')) {
-    const base = clean.slice(0, -'/login'.length);
-    return base && isCustomPanelBasePath(base) ? normalizePanelBasePath(base) : '';
-  }
   return isCustomPanelBasePath(clean) ? normalizePanelBasePath(clean) : '';
 }
 
@@ -222,12 +219,13 @@ export const useSessionStore = defineStore('session', () => {
         throw new Error(t('settings.sessionCheckFailed'));
       }
       const targetBase = panelBasePath.value;
+      const targetDashboard = getPanelDashboardPath(targetBase);
       const currentPath = router.currentRoute?.value?.path;
       const disallow = [getPanelLoginPath(targetBase)];
-      if (currentPath && currentPath !== targetBase) {
+      if (currentPath && currentPath !== targetDashboard) {
         disallow.push(currentPath);
       }
-      const target = resolveSafeLoginRedirect(router.currentRoute?.value?.query?.redirect, targetBase, disallow);
+      const target = resolveSafeLoginRedirect(router.currentRoute?.value?.query?.redirect, targetDashboard, disallow);
       await router.push(target);
     } else {
       const err = new Error(result.error || t('settings.loginFailed')) as Error & {

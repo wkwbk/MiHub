@@ -74,8 +74,8 @@ func TestInitDatabaseIdempotencyAndForce(t *testing.T) {
 	if len(res1.AdminPassword) != 16 || len(res1.SubToken) != 16 || len(res1.WorkerToken) != 64 {
 		t.Fatalf("unexpected init result lengths: %+v", res1)
 	}
-	if !strings.HasPrefix(res1.PanelPath, "/m-") || res1.LoginPath != res1.PanelPath+"/login" {
-		t.Fatalf("expected stealth panel path /m-* and /m-*/login, got panel=%q login=%q", res1.PanelPath, res1.LoginPath)
+	if !strings.HasPrefix(res1.PanelPath, "/m-") || res1.LoginPath != res1.PanelPath {
+		t.Fatalf("expected stealth panel path /m-* and login=%s, got panel=%q login=%q", res1.PanelPath, res1.PanelPath, res1.LoginPath)
 	}
 
 	settingsRepo := repo.NewSettingsRepo(database)
@@ -138,7 +138,7 @@ func TestResetPasswordPathDisable2FAAndReadInfo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadInstanceInfo empty: %v", err)
 	}
-	if emptyInfo.DBExists || emptyInfo.HasPassword || emptyInfo.TwoFactorEnabled || emptyInfo.PanelPath != "/panel" || emptyInfo.LoginPath != "/panel/login" {
+	if emptyInfo.DBExists || emptyInfo.HasPassword || emptyInfo.TwoFactorEnabled || emptyInfo.PanelPath != "/panel" || emptyInfo.LoginPath != "/panel" {
 		t.Fatalf("unexpected empty instance info: %+v", emptyInfo)
 	}
 	if _, statErr := os.Stat(db.ResolvePath(emptyDir)); !os.IsNotExist(statErr) {
@@ -183,7 +183,7 @@ func TestResetPasswordPathDisable2FAAndReadInfo(t *testing.T) {
 	}
 
 	// ResetPanelPath validation, collision check, default /panel reset & random generation.
-	for _, badPath := range []string{"no-slash", "/api/test", "/panel/sub", "/sub", "/explore", "/_desktop/bootstrap", "/bad?x=1", "/"} {
+	for _, badPath := range []string{"no-slash", "/api/test", "/panel/sub", "/sub", "/_desktop/bootstrap", "/bad?x=1", "/"} {
 		if _, err := auth.ResetPanelPath(ctx, database, badPath); err == nil {
 			t.Fatalf("expected ResetPanelPath(%q) to fail", badPath)
 		}
@@ -226,7 +226,7 @@ func TestResetPasswordPathDisable2FAAndReadInfo(t *testing.T) {
 	_ = settingsRepo.PutJSON(ctx, repo.SettingsKeyMain, mainMap)
 
 	infoBefore, err := auth.ReadInstanceInfo(ctx, dir)
-	if err != nil || !infoBefore.DBExists || !infoBefore.HasPassword || !infoBefore.TwoFactorEnabled || infoBefore.PanelPath != generated || infoBefore.LoginPath != generated+"/login" {
+	if err != nil || !infoBefore.DBExists || !infoBefore.HasPassword || !infoBefore.TwoFactorEnabled || infoBefore.PanelPath != generated || infoBefore.LoginPath != generated {
 		t.Fatalf("unexpected infoBefore: %+v err=%v", infoBefore, err)
 	}
 

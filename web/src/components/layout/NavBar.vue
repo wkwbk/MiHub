@@ -8,7 +8,7 @@ import NavActionGroup from '@/components/layout/NavActionGroup.vue';
 import { mainNavItems } from '@/constants/navigation.js';
 import { prefetchRoute } from '@/router/index.js';
 import { useI18n } from '@/i18n/index.js';
-import { panelBasePathRef } from '@/utils/panel-path.js';
+import { getPanelDashboardPath, panelBasePathRef } from '@/utils/panel-path.js';
 
 const route = useRoute();
 const sessionStore = useSessionStore();
@@ -36,10 +36,10 @@ const emit = defineEmits<{
 }>();
 
 const navItems = mainNavItems;
+const dashboardPath = computed(() => getPanelDashboardPath(panelBasePathRef.value));
 
 function isActive(path: string): boolean {
   if (path === '/') return route.path === '/';
-  if (path === panelBasePathRef.value) return route.path === panelBasePathRef.value;
   return route.path === path || route.path.startsWith(`${path}/`);
 }
 
@@ -55,7 +55,7 @@ function handleNavClick(event: MouseEvent, path: string): void {
     :aria-label="t('nav.top')"
     class="app-nav-bar desktop-titlebar-inner md:hidden sticky top-0 z-50 flex items-center justify-between px-4 h-14 w-full bg-white/75 dark:bg-[#0e0e0e]/75 backdrop-blur-md border-b border-black/[0.08] dark:border-white/[0.09] transition-colors duration-200 shadow-none"
   >
-    <BrandLogo :icon-size="28" :to="panelBasePathRef" text-size-class="text-lg" />
+    <BrandLogo :icon-size="28" :to="dashboardPath" text-size-class="text-lg" />
 
     <NavActionGroup
       :hide-external-repo="hideBranding"
@@ -73,7 +73,7 @@ function handleNavClick(event: MouseEvent, path: string): void {
   >
     <div class="desktop-titlebar-inner max-w-7xl mx-auto px-4 md:px-5 lg:px-8 h-14 flex items-center justify-between">
       <div class="shrink-0 pr-2 lg:pr-5">
-        <BrandLogo :icon-size="28" :to="panelBasePathRef" text-size-class="text-lg" />
+        <BrandLogo :icon-size="28" :to="dashboardPath" text-size-class="text-lg" />
       </div>
 
       <nav

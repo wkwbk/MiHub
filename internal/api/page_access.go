@@ -65,7 +65,7 @@ func isSameRedirectURL(r *http.Request, target string) bool {
 
 // PanelAdminSubRoutes enumerates every authenticated admin route suffix relative to panelBasePath.
 // Must stay synchronized with frontend PANEL_ADMIN_SUB_ROUTES in web/src/utils/panel-path.ts.
-var PanelAdminSubRoutes = []string{"", "/nodes", "/groups", "/subscriptions", "/agents", "/logs", "/settings"}
+var PanelAdminSubRoutes = []string{"/dashboard", "/nodes", "/groups", "/subscriptions", "/agents", "/logs", "/settings"}
 
 func normalizeRequestPathname(raw string) string {
 	trimmed := strings.TrimSpace(raw)
@@ -107,34 +107,28 @@ func EvaluatePageAccess(r *http.Request, settingsMain map[string]any, authentica
 	}
 	cleanPath := normalizeRequestPathname(rawPath)
 	panelBase := auth.ResolvePanelBasePath(settingsMain)
-	hasCustomPanelPath := auth.IsCustomPanelBasePath(panelBase)
 	loginPath := auth.PanelLoginPath(panelBase)
 
-	// 1. Active login path is always allowed so the admin cannot lock themselves out.
+	// 1. Active panel entry / login path ({panelBase}) is always allowed so unauthenticated users
+	// see the login page directly and authenticated users are redirected to {panelBase}/dashboard.
 	if cleanPath == loginPath {
 		return true
 	}
 
-	// 2. When a custom stealth panel base path is active, visiting its root directly is allowed
-	// so old bookmarks work and the SPA can smoothly guide unauthenticated users to {panelBase}/login.
-	if hasCustomPanelPath && cleanPath == panelBase {
-		return true
-	}
-
-	// 3. Public landing pages: / and /explore.
-	if cleanPath == "/" || cleanPath == "/explore" {
+	// 2. Public landing page: /.
+	if cleanPath == "/" {
 		if parseBoolOrDefault(settingsMain, "enablePublicPage", true) {
 			return true
 		}
 		return authenticated
 	}
 
-	// 4. Known Admin SPA routes under {panelBase}.
+	// 3. Known Admin SPA routes under {panelBase}.
 	if isKnownPanelAdminRoute(cleanPath, panelBase) {
 		return authenticated
 	}
 
-	// 5. All other routes (including default /panel/* when customized) are blocked.
+	// 4. All other routes (including legacy {panelBase}/login and default /panel/* when customized) are blocked.
 	return false
 }
 

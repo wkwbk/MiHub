@@ -153,9 +153,14 @@ func ResolvePanelBasePath(settingsMain map[string]any) string {
 	return NormalizePanelBasePath(settingsMain["panelBasePath"])
 }
 
-// PanelLoginPath returns the canonical login route for the given panel base path.
+// PanelLoginPath returns the canonical login entry route for the given panel base path.
 func PanelLoginPath(panelBasePath string) string {
-	return NormalizePanelBasePath(panelBasePath) + "/login"
+	return NormalizePanelBasePath(panelBasePath)
+}
+
+// PanelDashboardPath returns the canonical dashboard route for the given panel base path.
+func PanelDashboardPath(panelBasePath string) string {
+	return NormalizePanelBasePath(panelBasePath) + "/dashboard"
 }
 
 // IsCustomPanelBasePath reports whether panelBasePath overrides the default /panel prefix.

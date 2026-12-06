@@ -6,7 +6,6 @@
 const RESERVED_PATH_ROOTS = Object.freeze([
   'api',
   'cron',
-  'explore',
   'panel',
   'sub',
   'assets',
