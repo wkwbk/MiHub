@@ -27,13 +27,12 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.3.0)
-  const localChangelog = `✨ **双模 WebSocket 实时协同、SSE 状态推送、主机管理全面焕新与全栈性能优化**
-- **Master–Worker 双模 WebSocket 长连接与安全 Listen TLS**：全面升级 Master 与 Worker 通信为双向 WebSocket 长连接（支持节点反连 Pull 与主控直连 Dial 模式），新增 Listen 模式零配置自签证书与 ACME 自动签发 TLS，默认 3 秒遥测频率并支持在线移除主机与吊销重连。
-- **Agent Hub SSE 实时推送与统一主从视图**：用 SSE 实时推送替代 5 秒轮询；重构主机管理为桌面与移动端统一的「响应式多列主机网格 + 详情切换视图（支持返回与前后切机）」，新增统一 \`Select\` 排序下拉、主机列表与日志中心横向滑动标签栏铺平体验。
-- **隐私脱敏与接入体验升级**：隐藏 IP 模式升级为高斯模糊脱敏（保留复制能力），接入主机弹窗精简文案并统一使用信息提示气泡，同步完善 Docker Compose 与 systemd 示例配置。
-- **后端并发安全与热路径性能强化**：修复 Master 优雅关机 SSE 阻塞、HTTPS 重载竞态、Worker Listen 会话切换竞态及内存映射清理边界；重构正则过滤/重命名预编译与 DoH 并发探测，系统日志下载改为流式传输。
-- **前端首屏分包与代码精简**：拆解 \`app-core\` 首屏依赖图（独立 \`cn\` 工具、按需加载 Agent Hub / 日志中心 / 门户 / 2FA 二维码等重型弹窗与面板），清理历史冗余代码、遗留属性与无效多语言词条。`;
+  // 当前版本本地更新日志 (v1.3.1)
+  const localChangelog = `✨ **统一管理后台基路径（panelBasePath）隐身升级与弹窗懒加载体验优化**
+- **管理后台统一基路径与双路径独立配置**：后台路由统一收口至 \`/panel/*\` 与 \`/panel/login\`（默认），支持在基础设置或离线 CLI 自定义隐身基路径（如 \`/m-xxxxxxxx\`）将整个管理面板及登录页一起隐匿；订阅分发路径 \`profileToken\` 与后台路径 \`panelBasePath\` 完全独立可配，前后端均自动校验禁止一级前缀冲突或使用系统保留词。
+- **零泄漏注入、旧书签兼容与自动迁移**：后端为放行的 SPA HTML（含 gzip 动态压缩）按需注入 \`#__MIHUB_APP_CONFIG__\`，未登录访问公开页 \`/\`、\`/explore\` 及 \`/api/public_config\` 绝不泄露自定义基路径；存量数据库与备份中的旧 \`customLoginPath\` 在启动及恢复时自动无损迁移；已登录管理员访问旧书签 \`/dashboard/*\` 自动 302 跳转并保留查询参数。
+- **后台路径免刷新热切换与前后端路由契约校验**：前端路由表改为按基路径动态注册，修改后台基路径保存后免刷新平滑迁移当前页面；同步更新 \`init\` / \`reset-path\` / \`info\` 输出与前后端管理子路由契约测试。
+- **懒加载弹窗关闭动画保留与空闲预热优化**：新增 \`useLazyModal\` 首次打开挂载机制，在避免首屏加载重型弹窗的同时完整保留关闭过渡动画，并在 \`AgentHubView\` 与 \`PublicProfilesView\` 空闲时预取弹窗分包以提升首次打开响应速度。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
