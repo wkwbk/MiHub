@@ -152,7 +152,7 @@ func (s *Service) tgImportMixedContent(ctx context.Context, rawText, userID, tag
 	nowStr := nowISO()
 	cst := time.FixedZone("UTC+8", 8*3600)
 	if tagName == "" {
-		tagName = "TG-导入-" + time.Now().In(cst).Format("2006-01-02 15:04")
+		tagName = "TG-导入-" + time.Now().In(cst).Format("2006-01-02_15:04")
 	}
 	newItems := make([]map[string]any, 0, len(nodes)+len(subURLs))
 	var addedNodeIDs, addedSubIDs []string
@@ -252,6 +252,10 @@ func (s *Service) tgHandleDocumentMessage(ctx context.Context, botToken, chatID,
 			_ = s.sendTelegramHTML(ctx, botToken, chatID, text)
 		}
 	}
+	if allowed, rateReason := s.checkTelegramRateLimit(ctx, userID, tgCfg); !allowed {
+		reply("⏳ " + html.EscapeString(rateReason))
+		return
+	}
 	doc, _ := msg["document"].(map[string]any)
 	if doc == nil {
 		return
@@ -301,7 +305,8 @@ func (s *Service) tgHandleDocumentMessage(ctx context.Context, botToken, chatID,
 	if fileName == "" {
 		fileName = "file"
 	}
-	tagName := fmt.Sprintf("TG-%s-%s", fileName, time.Now().In(cst).Format("2006-01-02"))
+	safeFileTag := strings.ReplaceAll(fileName, " ", "_")
+	tagName := fmt.Sprintf("TG-%s-%s", safeFileTag, time.Now().In(cst).Format("2006-01-02"))
 	addedNodes, addedSubs, skippedDups, err := s.tgImportMixedContent(ctx, string(bodyBytes), userID, tagName, true, tgCfg)
 	if err != nil {
 		reply("❌ 文件导入失败: " + html.EscapeString(err.Error()))
@@ -319,6 +324,10 @@ func (s *Service) tgHandleImportCmd(ctx context.Context, botToken, chatID, userI
 	}
 	if len(args) == 0 {
 		reply("用法: <code>/import &lt;订阅URL|Base64内容&gt;</code>")
+		return
+	}
+	if allowed, rateReason := s.checkTelegramRateLimit(ctx, userID, tgCfg); !allowed {
+		reply("⏳ " + html.EscapeString(rateReason))
 		return
 	}
 	raw := strings.TrimSpace(strings.Join(args, " "))

@@ -716,8 +716,14 @@ func (s *Service) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 			s.tgRenderStats(ctx, botToken, chatID, 0)
 		case "/info", "/detail":
 			if len(args) > 0 {
-				if idx, err := parsePositiveIndex(args[0]); err == nil {
-					s.tgRenderItemActions(ctx, botToken, chatID, userID, 0, "node", idx-1, tgCfg)
+				itemType := "node"
+				infoArgs := args
+				if len(infoArgs) >= 2 && strings.EqualFold(infoArgs[0], "sub") {
+					itemType = "sub"
+					infoArgs = infoArgs[1:]
+				}
+				if idx, err := parsePositiveIndex(infoArgs[0]); err == nil {
+					s.tgRenderItemActions(ctx, botToken, chatID, userID, 0, itemType, idx-1, tgCfg)
 					return
 				}
 			}
@@ -796,10 +802,14 @@ func (s *Service) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 		case "/enable", "/on", "/disable", "/off":
 			wantEnabled := cmd == "/enable" || cmd == "/on"
 			if len(args) == 0 {
-				reply(fmt.Sprintf("用法: <code>%s &lt;序号[,序号2]|all|全部|ID&gt;</code>", cmd))
+				reply(fmt.Sprintf("用法: <code>%s [sub] &lt;序号[,序号2]|all|全部|ID&gt;</code>", cmd))
 				return
 			}
 			if strings.EqualFold(args[0], "all") || args[0] == "全部" {
+				if !isTelegramAdminCommandAllowed(userID, chatID, settingsMain, tgCfg) {
+					reply("⛔ 仅管理员可执行全量启停操作")
+					return
+				}
 				n := s.tgSetAllEnabled(ctx, wantEnabled)
 				if wantEnabled {
 					reply(fmt.Sprintf("✅ 已全部启用（变更 %d 项）", n))
@@ -808,11 +818,23 @@ func (s *Service) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 				}
 				return
 			}
+			itemType := "node"
+			targetArgs := args
+			typeLabel := "节点"
+			if len(targetArgs) >= 2 && strings.EqualFold(targetArgs[0], "sub") {
+				itemType = "sub"
+				typeLabel = "订阅"
+				targetArgs = targetArgs[1:]
+			}
 			all, _ := s.data.ListResources(ctx)
-			nodes := tgFilterByType(all, "node")
-			targets, _ := tgParseTargetItems(args, nodes)
+			items := tgFilterByType(all, itemType)
+			targets, isAll := tgParseTargetItems(targetArgs, items)
+			if isAll && !isTelegramAdminCommandAllowed(userID, chatID, settingsMain, tgCfg) {
+				reply("⛔ 仅管理员可执行全量启停操作")
+				return
+			}
 			if len(targets) == 0 {
-				reply("⚠️ 未匹配到有效节点，请输入序号（如 1,3）、ID 或 all")
+				reply(fmt.Sprintf("⚠️ 未匹配到有效%s，请输入序号（如 1,3）、ID 或 all", typeLabel))
 				return
 			}
 			for _, it := range targets {
@@ -821,9 +843,9 @@ func (s *Service) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 			_ = s.data.PutManyResources(ctx, targets)
 			invalidateNodeCaches(ctx, s.cache, s.data)
 			if wantEnabled {
-				reply(fmt.Sprintf("✅ 已启用 <b>%d</b> 个节点", len(targets)))
+				reply(fmt.Sprintf("✅ 已启用 <b>%d</b> 个%s", len(targets), typeLabel))
 			} else {
-				reply(fmt.Sprintf("⛔ 已禁用 <b>%d</b> 个节点", len(targets)))
+				reply(fmt.Sprintf("⛔ 已禁用 <b>%d</b> 个%s", len(targets), typeLabel))
 			}
 		case "/rename":
 			itemType := "node"
@@ -858,14 +880,22 @@ func (s *Service) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 				return
 			}
 			if len(args) == 0 {
-				reply("用法: <code>/delete &lt;序号[,序号2]|all|全部|ID&gt;</code>")
+				reply("用法: <code>/delete [sub] &lt;序号[,序号2]|all|全部|ID&gt;</code>")
 				return
 			}
+			itemType := "node"
+			targetArgs := args
+			typeLabel := "节点"
+			if len(targetArgs) >= 2 && strings.EqualFold(targetArgs[0], "sub") {
+				itemType = "sub"
+				typeLabel = "订阅"
+				targetArgs = targetArgs[1:]
+			}
 			all, _ := s.data.ListResources(ctx)
-			nodes := tgFilterByType(all, "node")
-			targets, _ := tgParseTargetItems(args, nodes)
+			items := tgFilterByType(all, itemType)
+			targets, _ := tgParseTargetItems(targetArgs, items)
 			if len(targets) == 0 {
-				reply("⚠️ 未匹配到有效节点，请输入序号（如 1,3）、ID 或 all")
+				reply(fmt.Sprintf("⚠️ 未匹配到有效%s，请输入序号（如 1,3）、ID 或 all", typeLabel))
 				return
 			}
 			var ids []string
@@ -875,19 +905,31 @@ func (s *Service) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 				}
 			}
 			_ = s.data.DeleteResourcesByIDs(ctx, ids)
-			_, _ = s.data.PruneManualNodeRefsFromProfiles(ctx, ids)
+			if itemType == "sub" {
+				_, _ = s.data.PruneSubscriptionRefsFromProfiles(ctx, ids)
+			} else {
+				_, _ = s.data.PruneManualNodeRefsFromProfiles(ctx, ids)
+			}
 			invalidateNodeCaches(ctx, s.cache, s.data)
-			reply(fmt.Sprintf("🗑️ 已删除 <b>%d</b> 个节点", len(ids)))
+			reply(fmt.Sprintf("🗑️ 已删除 <b>%d</b> 个%s", len(ids), typeLabel))
 		case "/copy", "/cp":
 			if len(args) == 0 {
-				reply("用法: <code>/copy &lt;序号[,序号2]|all|全部|ID&gt;</code>")
+				reply("用法: <code>/copy [sub] &lt;序号[,序号2]|all|全部|ID&gt;</code>")
 				return
 			}
+			itemType := "node"
+			targetArgs := args
+			typeLabel := "节点"
+			if len(targetArgs) >= 2 && strings.EqualFold(targetArgs[0], "sub") {
+				itemType = "sub"
+				typeLabel = "订阅"
+				targetArgs = targetArgs[1:]
+			}
 			all, _ := s.data.ListResources(ctx)
-			nodes := tgFilterByType(all, "node")
-			targets, _ := tgParseTargetItems(args, nodes)
+			items := tgFilterByType(all, itemType)
+			targets, _ := tgParseTargetItems(targetArgs, items)
 			if len(targets) == 0 {
-				reply("⚠️ 未匹配到有效节点，请输入序号（如 1,3）、ID 或 all")
+				reply(fmt.Sprintf("⚠️ 未匹配到有效%s，请输入序号（如 1,3）、ID 或 all", typeLabel))
 				return
 			}
 			var links []string
@@ -896,7 +938,27 @@ func (s *Service) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 					links = append(links, u)
 				}
 			}
-			reply(fmt.Sprintf("📋 <b>节点链接 (%d)</b>\n\n<code>%s</code>", len(links), html.EscapeString(strings.Join(links, "\n"))))
+			if len(links) == 0 {
+				reply(fmt.Sprintf("⚠️ 匹配的%s没有可复制的链接", typeLabel))
+				return
+			}
+			joined := strings.Join(links, "\n")
+			runes := []rune(joined)
+			const chunkSize = 3000
+			if len(runes) <= chunkSize {
+				reply(fmt.Sprintf("📋 <b>%s链接 (%d)</b>\n\n<code>%s</code>", typeLabel, len(links), html.EscapeString(joined)))
+				return
+			}
+			totalChunks := (len(runes) + chunkSize - 1) / chunkSize
+			for ci := 0; ci < totalChunks; ci++ {
+				start := ci * chunkSize
+				end := start + chunkSize
+				if end > len(runes) {
+					end = len(runes)
+				}
+				reply(fmt.Sprintf("📋 <b>%s链接 (%d) [%d/%d]</b>\n\n<code>%s</code>",
+					typeLabel, len(links), ci+1, totalChunks, html.EscapeString(string(runes[start:end]))))
+			}
 		case "/profiles":
 			s.tgRenderProfiles(r, botToken, chatID, 0, settingsMain, 0)
 		case "/sub", "/subscription":
@@ -932,27 +994,50 @@ func (s *Service) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 			reply(fmt.Sprintf("🔗 订阅组链接:\n<code>%s/%s/%s</code>", html.EscapeString(origin), html.EscapeString(subPath), html.EscapeString(query)))
 		case "/search", "/find":
 			if len(args) == 0 {
-				reply("用法: /search &lt;关键词&gt;")
+				reply("用法: <code>/search &lt;关键词&gt;</code>")
 				return
 			}
 			kw := strings.ToLower(strings.Join(args, " "))
 			resources, _ := s.data.ListResources(ctx)
+			nodeIdx, subIdx := 0, 0
 			var hits []string
 			for _, it := range resources {
+				isSub := repo.IsRemoteSubscriptionRecord(it)
+				var idx int
+				typeIcon := "🚀"
+				if isSub {
+					subIdx++
+					idx = subIdx
+					typeIcon = "📡"
+				} else {
+					nodeIdx++
+					idx = nodeIdx
+				}
 				name := strVal(it, "name")
 				urlVal := strVal(it, "url")
 				if strings.Contains(strings.ToLower(name), kw) || strings.Contains(strings.ToLower(urlVal), kw) {
-					hits = append(hits, "• "+html.EscapeString(name))
+					statusIcon := "✅"
+					if !tgItemEnabled(it) {
+						statusIcon = "⛔"
+					}
+					if name == "" {
+						name = "未命名"
+					}
+					hits = append(hits, fmt.Sprintf("• %s %s <b>#%d</b> %s <code>%s</code>",
+						statusIcon, typeIcon, idx, html.EscapeString(name), html.EscapeString(tgItemProtocol(it))))
 				}
 			}
 			if len(hits) == 0 {
 				reply("🔍 未找到匹配条目")
 				return
 			}
-			if len(hits) > 20 {
+			totalHits := len(hits)
+			suffix := ""
+			if totalHits > 20 {
 				hits = hits[:20]
+				suffix = fmt.Sprintf("\n\n… 仅展示前 20 条（共 %d 条匹配）", totalHits)
 			}
-			reply("🔍 <b>搜索结果</b>\n\n" + strings.Join(hits, "\n"))
+			reply(fmt.Sprintf("🔍 <b>搜索结果 (%d)</b>\n\n%s%s", totalHits, strings.Join(hits, "\n"), suffix))
 		case "/refresh":
 			if s.cron != nil {
 				summary, err := s.cron.RunSubscriptionsSilent(ctx, true)
@@ -1000,12 +1085,7 @@ func (s *Service) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 				wdEnabled, _ := wdCfg["enabled"].(bool)
 				r2Enabled, _ := r2Cfg["enabled"].(bool)
 				if !wdEnabled && !r2Enabled {
-					res, err := s.backup.RunWebdavBackup(ctx, "telegram", "")
-					if err != nil {
-						reply("❌ 备份失败: " + html.EscapeString(err.Error()))
-						return
-					}
-					reply(fmt.Sprintf("💾 <b>备份完成</b>\n文件: <code>%s</code>", html.EscapeString(fmt.Sprint(res["file"]))))
+					reply("⚠️ 未启用任何云端备份（WebDAV / Cloudflare R2），请先在 Web 面板开启，或使用 <code>/backup webdav</code> / <code>/backup r2</code> 手动指定。")
 					return
 				}
 				var lines []string
@@ -1042,7 +1122,13 @@ func (s *Service) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 				reply("❌ 轮换 Token 失败: " + html.EscapeString(fmt.Sprint(res["error"])))
 				return
 			}
-			reply("✅ <b>订阅 Token 已轮换</b>")
+			msg := "✅ <b>订阅 Token 已轮换</b>"
+			if dataMap, ok := res["data"].(map[string]any); ok {
+				if subURL := trimmedStr(dataMap, "subUrl"); subURL != "" {
+					msg += "\n新主订阅:\n<code>" + html.EscapeString(subURL) + "</code>"
+				}
+			}
+			reply(msg)
 		case "/cancel":
 			reply("已取消当前操作")
 		default:

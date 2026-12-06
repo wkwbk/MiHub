@@ -234,4 +234,63 @@ func TestTelegramInteractiveMenuAndCallbacks(t *testing.T) {
 	if !strings.Contains(cbProfMsg, "订阅组列表") || !strings.Contains(cbProfMsg, "/sub/"+p2LinkID) {
 		t.Fatalf("expected cmd_profiles callback to render profile links, got %s", cbProfMsg)
 	}
+
+	// 6. /search includes status, type icon, index, and protocol; /help lists /import, /export, /sort, /dup.
+	sendMsg("/search 香港")
+	mu.Lock()
+	searchMsg, _ := tgCalls[len(tgCalls)-1]["text"].(string)
+	mu.Unlock()
+	if !strings.Contains(searchMsg, "#1") || !strings.Contains(searchMsg, "VLESS") {
+		t.Fatalf("expected /search to show index and protocol, got %s", searchMsg)
+	}
+
+	sendMsg("/help")
+	mu.Lock()
+	helpMsg, _ := tgCalls[len(tgCalls)-1]["text"].(string)
+	mu.Unlock()
+	for _, cmd := range []string{"/import", "/export", "/sort", "/dup"} {
+		if !strings.Contains(helpMsg, cmd) {
+			t.Fatalf("expected /help to list %s, got %s", cmd, helpMsg)
+		}
+	}
+
+	// 7. /backup with neither WebDAV nor R2 enabled returns friendly warning instead of failing WebDAV.
+	sendMsg("/backup")
+	mu.Lock()
+	bkpMsg, _ := tgCalls[len(tgCalls)-1]["text"].(string)
+	mu.Unlock()
+	if !strings.Contains(bkpMsg, "未启用任何云端备份") {
+		t.Fatalf("expected /backup unconfigured notice, got %s", bkpMsg)
+	}
+
+	// 8. Remote sub operations: /copy sub 1, /disable sub 1, /enable sub 1, /info sub 1.
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/subscriptions", adminH, map[string]any{
+		"name":    "测试机场",
+		"url":     "https://airport.example.com/sub",
+		"enabled": true,
+	})
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create sub failed: %d %s", resp.StatusCode, string(body))
+	}
+	sendMsg("/copy sub 1")
+	mu.Lock()
+	copySubMsg, _ := tgCalls[len(tgCalls)-1]["text"].(string)
+	mu.Unlock()
+	if !strings.Contains(copySubMsg, "https://airport.example.com/sub") {
+		t.Fatalf("expected /copy sub 1 to return subscription URL, got %s", copySubMsg)
+	}
+	sendMsg("/disable sub 1")
+	mu.Lock()
+	disSubMsg, _ := tgCalls[len(tgCalls)-1]["text"].(string)
+	mu.Unlock()
+	if !strings.Contains(disSubMsg, "已禁用") || !strings.Contains(disSubMsg, "订阅") {
+		t.Fatalf("expected /disable sub 1 confirmation, got %s", disSubMsg)
+	}
+	sendMsg("/info sub 1")
+	mu.Lock()
+	infoSubMsg, _ := tgCalls[len(tgCalls)-1]["text"].(string)
+	mu.Unlock()
+	if !strings.Contains(infoSubMsg, "测试机场") || !strings.Contains(infoSubMsg, "禁用") {
+		t.Fatalf("expected /info sub 1 to show disabled subscription detail, got %s", infoSubMsg)
+	}
 }

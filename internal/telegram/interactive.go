@@ -325,15 +325,19 @@ func (s *Service) tgRenderHelp(ctx context.Context, botToken, chatID string, mes
 		"/subs - 远程订阅列表\n" +
 		"/profiles - 订阅组列表与链接\n" +
 		"/status - 系统状态与统计信息\n" +
-		"/info &lt;序号&gt; - 查看节点详情\n" +
+		"/info [sub] &lt;序号&gt; - 查看节点/订阅详情\n" +
 		"/search &lt;关键词&gt; - 搜索节点或订阅\n\n" +
 		"<b>✏️ 编辑</b>\n" +
-		"/enable &lt;序号|all&gt; - 启用\n" +
-		"/disable &lt;序号|all&gt; - 禁用\n" +
-		"/rename &lt;序号&gt; &lt;新名称&gt; - 重命名节点\n" +
-		"/delete &lt;序号&gt; - 删除节点\n" +
-		"/copy &lt;序号&gt; - 复制节点链接\n\n" +
+		"/enable [sub] &lt;序号|all&gt; - 启用\n" +
+		"/disable [sub] &lt;序号|all&gt; - 禁用\n" +
+		"/rename [sub] &lt;序号&gt; &lt;新名称&gt; - 重命名\n" +
+		"/delete [sub] &lt;序号&gt; - 删除\n" +
+		"/copy [sub] &lt;序号|all&gt; - 复制链接\n\n" +
 		"<b>🔧 工具</b>\n" +
+		"/import &lt;URL|Base64&gt; - 导入节点或订阅\n" +
+		"/export [base64|raw] - 导出手动节点\n" +
+		"/sort &lt;name|protocol|time|status&gt; - 排序节点\n" +
+		"/dup [clean] - 检测或清理重复节点\n" +
 		"/tags [node|sub] - 标签管理\n" +
 		"/trename &lt;旧标签&gt; &lt;新标签&gt; - 重命名标签\n" +
 		"/bind / /unbind - 绑定或解绑订阅组\n" +
@@ -682,6 +686,31 @@ func (s *Service) tgRenderItemActions(ctx context.Context, botToken, chatID, use
 	fmt.Fprintf(&b, "名称: %s\n", html.EscapeString(name))
 	fmt.Fprintf(&b, "协议: <code>%s</code>\n", html.EscapeString(tgItemProtocol(it)))
 	fmt.Fprintf(&b, "状态: %s\n", statusText)
+	if itemType == "sub" {
+		if cnt, ok := repo.ToInt64(it["nodeCount"]); ok && cnt > 0 {
+			fmt.Fprintf(&b, "节点数: <b>%d</b>\n", cnt)
+		}
+		if ui, ok := it["userInfo"].(map[string]any); ok && len(ui) > 0 {
+			upload, _ := repo.ToInt64(ui["upload"])
+			download, _ := repo.ToInt64(ui["download"])
+			total, _ := repo.ToInt64(ui["total"])
+			if total > 0 {
+				used := upload + download
+				pct := float64(used) * 100.0 / float64(total)
+				fmt.Fprintf(&b, "流量: <code>%s / %s (%.1f%%)</code>\n", tgFormatBytes(used), tgFormatBytes(total), pct)
+			}
+			if expSec, _ := repo.ToInt64(ui["expire"]); expSec > 0 {
+				cst := time.FixedZone("UTC+8", 8*3600)
+				expStr := time.Unix(expSec, 0).In(cst).Format("2006-01-02")
+				remDays := int(time.Until(time.Unix(expSec, 0)).Hours() / 24)
+				if remDays >= 0 {
+					fmt.Fprintf(&b, "到期: <code>%s</code>（剩余 %d 天）\n", expStr, remDays)
+				} else {
+					fmt.Fprintf(&b, "到期: <code>%s</code>（已过期）\n", expStr)
+				}
+			}
+		}
+	}
 	if tags := tgItemTags(it); len(tags) > 0 {
 		fmt.Fprintf(&b, "标签: %s\n", html.EscapeString(strings.Join(tags, ", ")))
 	}
@@ -997,7 +1026,35 @@ func (s *Service) tgRenderProfiles(r *http.Request, botToken, chatID string, mes
 	tgSendOrEdit(s, ctx, botToken, chatID, messageID, b.String(), tgInlineKeyboard(rows))
 }
 
+func tgFormatBytes(b int64) string {
+	if b < 0 {
+		b = 0
+	}
+	const (
+		kb = 1024
+		mb = 1024 * kb
+		gb = 1024 * mb
+		tb = 1024 * gb
+	)
+	switch {
+	case b >= tb:
+		return fmt.Sprintf("%.2f TB", float64(b)/float64(tb))
+	case b >= gb:
+		return fmt.Sprintf("%.2f GB", float64(b)/float64(gb))
+	case b >= mb:
+		return fmt.Sprintf("%.1f MB", float64(b)/float64(mb))
+	case b >= kb:
+		return fmt.Sprintf("%.1f KB", float64(b)/float64(kb))
+	default:
+		return fmt.Sprintf("%d B", b)
+	}
+}
+
 func (s *Service) tgRenderSubLinks(r *http.Request, botToken, chatID string, messageID int64, settingsMain map[string]any) {
+	s.tgRenderSubLinksPage(r, botToken, chatID, messageID, settingsMain, 0)
+}
+
+func (s *Service) tgRenderSubLinksPage(r *http.Request, botToken, chatID string, messageID int64, settingsMain map[string]any, page int) {
 	ctx := r.Context()
 	origin := strings.TrimRight(resolvePublicOrRequestOrigin(r, s.publicURL), "/")
 	tok := trimmedStr(settingsMain, "myToken")
@@ -1007,14 +1064,36 @@ func (s *Service) tgRenderSubLinks(r *http.Request, botToken, chatID string, mes
 	}
 	profiles, _ := s.data.ListProfiles(ctx)
 
+	const pageSize = 10
+	totalPages := 1
+	if len(profiles) > 0 {
+		totalPages = (len(profiles) + pageSize - 1) / pageSize
+	}
+	if page < 0 {
+		page = 0
+	}
+	if page >= totalPages {
+		page = totalPages - 1
+	}
+
 	var b strings.Builder
-	b.WriteString("🔗 <b>订阅链接</b>\n\n")
-	if tok != "" {
+	b.WriteString("🔗 <b>订阅链接</b>")
+	if totalPages > 1 {
+		fmt.Fprintf(&b, " · 第 %d/%d 页", page+1, totalPages)
+	}
+	b.WriteString("\n\n")
+	if page == 0 && tok != "" {
 		fmt.Fprintf(&b, "<b>主订阅:</b>\n<code>%s/%s</code>\n\n", html.EscapeString(origin), html.EscapeString(tok))
 	}
 	if len(profiles) > 0 {
-		b.WriteString("<b>订阅组:</b>\n")
-		for _, p := range profiles {
+		startIdx := page * pageSize
+		endIdx := startIdx + pageSize
+		if endIdx > len(profiles) {
+			endIdx = len(profiles)
+		}
+		fmt.Fprintf(&b, "<b>订阅组 (%d):</b>\n", len(profiles))
+		for i := startIdx; i < endIdx; i++ {
+			p := profiles[i]
 			name := trimmedStr(p, "name")
 			if name == "" {
 				name = tgProfilePublicID(p)
@@ -1037,10 +1116,20 @@ func (s *Service) tgRenderSubLinks(r *http.Request, botToken, chatID string, mes
 		b.WriteString("⚠️ 暂未配置主订阅 Token 或订阅组。")
 	}
 
-	kb := tgInlineKeyboard([][]tgInlineButton{
-		{{Text: "🔙 返回菜单", CallbackData: "cmd_menu"}},
-	})
-	tgSendOrEdit(s, ctx, botToken, chatID, messageID, b.String(), kb)
+	var rows [][]tgInlineButton
+	if totalPages > 1 {
+		var nav []tgInlineButton
+		if page > 0 {
+			nav = append(nav, tgInlineButton{Text: "⬅️", CallbackData: fmt.Sprintf("sublinks_page_%d", page-1)})
+		}
+		nav = append(nav, tgInlineButton{Text: fmt.Sprintf("%d/%d", page+1, totalPages), CallbackData: "noop"})
+		if page < totalPages-1 {
+			nav = append(nav, tgInlineButton{Text: "➡️", CallbackData: fmt.Sprintf("sublinks_page_%d", page+1)})
+		}
+		rows = append(rows, nav)
+	}
+	rows = append(rows, []tgInlineButton{{Text: "🔙 返回菜单", CallbackData: "cmd_menu"}})
+	tgSendOrEdit(s, ctx, botToken, chatID, messageID, b.String(), tgInlineKeyboard(rows))
 }
 
 func (s *Service) tgSetAllEnabled(ctx context.Context, enabled bool) int {
@@ -1225,6 +1314,12 @@ func (s *Service) handleTelegramCallbackQuery(r *http.Request, cbID, chatID, use
 		page, _ := strconv.Atoi(strings.TrimPrefix(data, "profiles_page_"))
 		s.answerTelegramCallback(ctx, botToken, cbID, "", false)
 		s.tgRenderProfiles(r, botToken, chatID, messageID, settingsMain, page)
+		return
+	}
+	if strings.HasPrefix(data, "sublinks_page_") {
+		page, _ := strconv.Atoi(strings.TrimPrefix(data, "sublinks_page_"))
+		s.answerTelegramCallback(ctx, botToken, cbID, "", false)
+		s.tgRenderSubLinksPage(r, botToken, chatID, messageID, settingsMain, page)
 		return
 	}
 
@@ -1454,12 +1549,20 @@ func (s *Service) handleTelegramCallbackQuery(r *http.Request, cbID, chatID, use
 		s.answerTelegramCallback(ctx, botToken, cbID, "", false)
 		_ = s.sendTelegramHTML(ctx, botToken, chatID, "🔍 <b>搜索节点或订阅</b>\n\n请发送：<code>/search 关键词</code>\n例：<code>/search 香港</code>")
 	case "cmd_enable_all":
+		if !isTelegramAdminCommandAllowed(userID, chatID, settingsMain, tgCfg) {
+			s.answerTelegramCallback(ctx, botToken, cbID, "仅管理员可执行全量启停", true)
+			return
+		}
 		n := s.tgSetAllEnabled(ctx, true)
 		s.answerTelegramCallback(ctx, botToken, cbID, fmt.Sprintf("已启用 %d 项", n), false)
 		tgSendOrEdit(s, ctx, botToken, chatID, messageID,
 			fmt.Sprintf("✅ 已全部启用（本次变更 <b>%d</b> 项）", n),
 			tgInlineKeyboard([][]tgInlineButton{{{Text: "🔙 返回菜单", CallbackData: "cmd_menu"}}}))
 	case "cmd_disable_all":
+		if !isTelegramAdminCommandAllowed(userID, chatID, settingsMain, tgCfg) {
+			s.answerTelegramCallback(ctx, botToken, cbID, "仅管理员可执行全量启停", true)
+			return
+		}
 		n := s.tgSetAllEnabled(ctx, false)
 		s.answerTelegramCallback(ctx, botToken, cbID, fmt.Sprintf("已禁用 %d 项", n), false)
 		tgSendOrEdit(s, ctx, botToken, chatID, messageID,
