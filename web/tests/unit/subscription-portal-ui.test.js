@@ -171,6 +171,12 @@ describe('SubscriptionPortalView & Custom Portal Page Designer', () => {
     expect(wrapper.find('[data-testid="portal-header"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="portal-footer"]').exists()).toBe(false);
 
+    await vi.waitFor(() => {
+      expect(wrapper.find('.custom-html-container').exists()).toBe(true);
+    });
+    await flushPromises();
+    await nextTick();
+
     const html = wrapper.find('.custom-html-container').html();
     expect(html).toContain('VIP 专线门户 (3)');
     expect(html).not.toContain('<script');

@@ -153,7 +153,15 @@ export async function downloadProtectedFile(
   }
   const disposition = response.headers?.get?.('content-disposition') || '';
   const match = /filename\*?=(?:UTF-8''|")?([^";\r\n"]+)/i.exec(disposition);
-  const filename = match?.[1] ? decodeURIComponent(match[1].trim()) : fallbackName;
+  const rawFilename = match?.[1]?.trim();
+  let filename = fallbackName;
+  if (rawFilename) {
+    try {
+      filename = decodeURIComponent(rawFilename);
+    } catch {
+      filename = rawFilename;
+    }
+  }
   const blob = await response.blob();
   return { blob, filename };
 }

@@ -282,9 +282,10 @@ describe('LogsCenterView', () => {
     const { wrapper } = await mountLogsView();
 
     await wrapper.get('[data-testid="logs-tab-errors"]').trigger('click');
+    await vi.waitFor(() => {
+      expect(fetchErrorReportsMock).toHaveBeenCalledTimes(1);
+    });
     await flushPromises();
-
-    expect(fetchErrorReportsMock).toHaveBeenCalledTimes(1);
     expect(wrapper.findAll('[data-testid="error-report-row"]').length).toBe(1);
     expect(wrapper.text()).toContain('Uncaught ReferenceError');
 
@@ -306,8 +307,10 @@ describe('LogsCenterView', () => {
     expect(downloadBlobFileMock).toHaveBeenCalledTimes(1);
 
     await wrapper.get('[data-testid="logs-tab-audit"]').trigger('click');
+    await vi.waitFor(() => {
+      expect(fetchAuditLogsMock).toHaveBeenCalledTimes(1);
+    });
     await flushPromises();
-    expect(fetchAuditLogsMock).toHaveBeenCalledTimes(1);
     expect(wrapper.findAll('[data-testid="audit-log-row"]').length).toBe(1);
     expect(wrapper.text()).toContain('auth.login_failed');
 
