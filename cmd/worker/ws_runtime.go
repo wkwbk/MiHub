@@ -102,7 +102,7 @@ func newWorkerRuntime(
 	onUpgradeRestart func(),
 ) *workerRuntime {
 	if cfg.TelemetryInterval <= 0 {
-		cfg.TelemetryInterval = 10 * time.Second
+		cfg.TelemetryInterval = 3 * time.Second
 	}
 	if cfg.StatsInterval < 3*time.Second {
 		cfg.StatsInterval = 10 * time.Second

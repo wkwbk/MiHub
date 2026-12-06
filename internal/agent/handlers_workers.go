@@ -197,6 +197,9 @@ func (s *MasterServer) handleWorkerCreateDial(w http.ResponseWriter, r *http.Req
 		DialInsecureTLS: req.DialInsecureTLS,
 		Token:           strings.TrimSpace(req.Token),
 	}
+	if s.state.RevokedWorkers != nil {
+		delete(s.state.RevokedWorkers, workerID)
+	}
 	s.state.Workers[workerID] = wk
 	if s.state.Versions[workerID] == 0 {
 		s.state.Versions[workerID] = 1
@@ -349,6 +352,9 @@ func (s *MasterServer) handleWorkerReconnect(w http.ResponseWriter, r *http.Requ
 }
 
 func (s *MasterServer) handleWorkerDelete(w http.ResponseWriter, r *http.Request, workerID string) {
+	revokeParam := strings.TrimSpace(r.URL.Query().Get("revoke"))
+	wantRevoke := revokeParam == "1" || strings.EqualFold(revokeParam, "true")
+
 	s.mu.Lock()
 	wk, exists := s.state.Workers[workerID]
 	if !exists {
@@ -356,6 +362,8 @@ func (s *MasterServer) handleWorkerDelete(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusNotFound, "worker not found")
 		return
 	}
+	isDial := strings.EqualFold(strings.TrimSpace(wk.ConnectionMode), "dial")
+	revoked := wantRevoke && !isDial
 
 	deletedInboundIDs := make([]string, 0)
 	for id, ib := range s.state.Inbounds {
@@ -399,6 +407,12 @@ func (s *MasterServer) handleWorkerDelete(w http.ResponseWriter, r *http.Request
 	delete(s.dialCancels, workerID)
 	delete(s.dialWake, workerID)
 	oldSess := s.closeWorkerSessionLocked(workerID)
+	if revoked {
+		if s.state.RevokedWorkers == nil {
+			s.state.RevokedWorkers = make(map[string]int64)
+		}
+		s.state.RevokedWorkers[workerID] = time.Now().UnixMilli()
+	}
 
 	workerName := wk.Name
 	if !s.persistOrAbortLocked(w, r) {
@@ -413,13 +427,34 @@ func (s *MasterServer) handleWorkerDelete(w http.ResponseWriter, r *http.Request
 		oldSess.closeNow()
 	}
 
-	log.Printf("[master] deleted worker %s (%s) and %d inbound(s)", workerID, workerName, len(deletedInboundIDs))
+	log.Printf("[master] deleted worker %s (%s) and %d inbound(s) (revoked=%v)", workerID, workerName, len(deletedInboundIDs), revoked)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":              true,
 		"workerId":             workerID,
 		"workerName":           workerName,
+		"revoked":              revoked,
 		"deletedInboundIds":    deletedInboundIDs,
 		"deletedInboundsCount": len(deletedInboundIDs),
+	})
+}
+
+func (s *MasterServer) handleWorkerRevoke(w http.ResponseWriter, r *http.Request, workerID string) {
+	if r.Method != http.MethodDelete {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	s.mu.Lock()
+	if s.state.RevokedWorkers != nil {
+		delete(s.state.RevokedWorkers, workerID)
+	}
+	if !s.persistOrAbortLocked(w, r) {
+		return
+	}
+	s.mu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success":  true,
+		"workerId": workerID,
+		"revoked":  false,
 	})
 }
 
@@ -465,6 +500,8 @@ func (s *MasterServer) handleWorkerSubroutes(w http.ResponseWriter, r *http.Requ
 		s.handleWorkerToken(w, r, workerID)
 	case "reconnect":
 		s.handleWorkerReconnect(w, r, workerID)
+	case "revoke":
+		s.handleWorkerRevoke(w, r, workerID)
 	case "certs":
 		if itemID == "issue" {
 			s.handleWorkerCertIssue(w, r, workerID)

@@ -26,6 +26,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Switch } from '@/components/ui/switch/index.js';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -148,6 +149,7 @@ const qrModalUrl = ref('');
 const qrModalTitle = ref('');
 const deleteWorkerModalOpen = ref(false);
 const deleteTargetWorker = ref<WorkerInfo | null>(null);
+const deleteRevokeReconnect = ref(false);
 const deletingWorker = ref(false);
 const cloudflareModalOpen = ref(false);
 const cloudflareModalTab = ref<'dns' | 'certs'>('dns');
@@ -788,6 +790,7 @@ async function handleReconnectWorker(wk: WorkerInfo) {
 
 function openDeleteWorkerModal(wk: WorkerInfo) {
   deleteTargetWorker.value = wk;
+  deleteRevokeReconnect.value = Boolean(wk.online && wk.connectionMode !== 'dial');
   deleteWorkerModalOpen.value = true;
 }
 
@@ -796,23 +799,26 @@ async function confirmDeleteWorker() {
   if (!target) return;
   deletingWorker.value = true;
   try {
+    const revoke = target.connectionMode !== 'dial' && deleteRevokeReconnect.value;
     const res = await deleteAgentWorker<{
       success: boolean;
+      revoked?: boolean;
       deletedInboundsCount?: number;
       removedNodesCount?: number;
       error?: string;
-    }>(target.id);
+    }>(target.id, { revoke });
     if (!res.success) {
       setFlash(res.error || t('agents.hub.removeWorkerFailed'), true);
       return;
     }
     deleteWorkerModalOpen.value = false;
     deleteTargetWorker.value = null;
+    deleteRevokeReconnect.value = false;
     if (selectedWorkerId.value === target.id) {
       selectedWorkerId.value = '';
     }
     setFlash(
-      t('agents.hub.removeWorkerSuccess', {
+      t(res.revoked ? 'agents.hub.removeWorkerSuccessRevoked' : 'agents.hub.removeWorkerSuccess', {
         name: target.name,
         inbounds: res.deletedInboundsCount ?? 0,
         nodes: res.removedNodesCount ?? 0,
@@ -1173,6 +1179,21 @@ onUnmounted(() => {
               </span>
               {{ t('agents.hub.removeWorkerConfirmSuffix') }}
             </p>
+            <div v-if="deleteTargetWorker?.online" class="callout-warning">
+              {{ t('agents.hub.removeWorkerOnlineWarning') }}
+            </div>
+            <div
+              v-if="deleteTargetWorker && deleteTargetWorker.connectionMode !== 'dial'"
+              class="rounded-md border border-line bg-inset p-2.5 space-y-1.5"
+            >
+              <label class="flex items-center justify-between gap-3 cursor-pointer">
+                <span class="text-xs font-medium text-fg">{{ t('agents.hub.removeWorkerRevokeLabel') }}</span>
+                <Switch v-model="deleteRevokeReconnect" />
+              </label>
+              <p class="text-[11px] text-fg-muted leading-relaxed">
+                {{ t('agents.hub.removeWorkerRevokeHint') }}
+              </p>
+            </div>
             <div class="callout-danger">
               {{ t('agents.hub.removeWorkerDangerBefore', { count: deleteTargetWorker?.inboundsCount ?? 0 }) }}<code class="px-1 py-0.5 rounded bg-hover">agent:*</code>{{ t('agents.hub.removeWorkerDangerAfter') }}
             </div>

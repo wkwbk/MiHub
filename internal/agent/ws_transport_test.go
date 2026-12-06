@@ -621,3 +621,160 @@ func TestDialWorkerWSEndToEndProxyTLSAndRestart(t *testing.T) {
 	// Consume bufio unused import check cleanly if needed
 	_ = bufio.ErrBufferFull
 }
+
+func TestDeleteOnlinePullWorkerWithRevokeBlocksReconnectAndPersists(t *testing.T) {
+	dataDir := t.TempDir()
+	srv, err := NewMasterServer("global-tok", "", dataDir)
+	if err != nil {
+		t.Fatalf("NewMasterServer: %v", err)
+	}
+
+	mux := http.NewServeMux()
+	srv.RegisterWorkerRoutes(mux)
+	srv.registerPanelHandlers(mux, nil)
+	ts := httptest.NewServer(mux)
+
+	wsURL, err := protocol.HTTPToWSURL(ts.URL, "/api/v1/worker/ws", true)
+	if err != nil {
+		t.Fatalf("HTTPToWSURL: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	// 1. Connect Pull worker "wk-rev" via WS.
+	conn, _, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{
+		HTTPHeader: http.Header{
+			"Authorization":     {"Bearer global-tok"},
+			"X-MiHub-Worker-ID": {"wk-rev"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("initial WS dial failed: %v", err)
+	}
+	if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgRegister, protocol.WorkerRegisterRequest{
+		ID:         "wk-rev",
+		Name:       "Revoke-Test-Node",
+		PublicHost: "198.51.100.99",
+		Version:    "1.3.0-rc.2",
+	}); err != nil {
+		t.Fatalf("write register: %v", err)
+	}
+	ackEnv, err := protocol.ReadWSMessage(ctx, conn)
+	if err != nil || ackEnv.Type != protocol.WSMsgRegisterAck {
+		t.Fatalf("expected register_ack, got %+v err=%v", ackEnv, err)
+	}
+
+	// 2. Delete online Pull worker with ?revoke=1 -> active WS session must be kicked immediately.
+	delReq, _ := http.NewRequest(http.MethodDelete, ts.URL+"/api/v1/workers/wk-rev?revoke=1", nil)
+	delResp, err := ts.Client().Do(delReq)
+	if err != nil {
+		t.Fatalf("DELETE /api/v1/workers/wk-rev?revoke=1: %v", err)
+	}
+	var delBody map[string]any
+	_ = json.NewDecoder(delResp.Body).Decode(&delBody)
+	_ = delResp.Body.Close()
+	if delResp.StatusCode != http.StatusOK || delBody["revoked"] != true {
+		t.Fatalf("expected 200 revoked=true, got %d %+v", delResp.StatusCode, delBody)
+	}
+
+	kicked := false
+	for !kicked {
+		env, err := protocol.ReadWSMessage(ctx, conn)
+		if err != nil {
+			kicked = true
+			break
+		}
+		if env.Type != protocol.WSMsgConfigPush {
+			t.Fatalf("unexpected frame before kick: %+v", env)
+		}
+	}
+	_ = conn.CloseNow()
+
+	// 3. Reconnecting with X-MiHub-Worker-ID: wk-rev must be rejected with 403 Forbidden.
+	badConn, badResp, dialErr := websocket.Dial(ctx, wsURL, &websocket.DialOptions{
+		HTTPHeader: http.Header{
+			"Authorization":     {"Bearer global-tok"},
+			"X-MiHub-Worker-ID": {"wk-rev"},
+		},
+	})
+	if dialErr == nil {
+		_ = badConn.CloseNow()
+		t.Fatalf("expected revoked worker WS dial with header to fail")
+	}
+	if badResp == nil || badResp.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 Forbidden for revoked worker header, got resp=%v err=%v", badResp, dialErr)
+	}
+
+	// 4. Reconnecting without X-MiHub-Worker-ID header must be rejected on register frame.
+	noHdrConn, _, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{
+		HTTPHeader: http.Header{
+			"Authorization": {"Bearer global-tok"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("dial without header unexpectedly failed: %v", err)
+	}
+	_ = protocol.WriteWSMessage(ctx, noHdrConn, protocol.WSMsgRegister, protocol.WorkerRegisterRequest{
+		ID:         "wk-rev",
+		Name:       "Revoke-Test-Node",
+		PublicHost: "198.51.100.99",
+	})
+	rejEnv, err := protocol.ReadWSMessage(ctx, noHdrConn)
+	if err != nil || rejEnv.Type != protocol.WSMsgRegisterAck {
+		t.Fatalf("expected rejection register_ack, got %+v err=%v", rejEnv, err)
+	}
+	var rejAck protocol.WorkerRegisterAck
+	_ = json.Unmarshal(rejEnv.Payload, &rejAck)
+	if rejAck.OK || !strings.Contains(rejAck.Error, "revoked") {
+		t.Fatalf("expected ok=false revoked error, got %+v", rejAck)
+	}
+	_ = noHdrConn.CloseNow()
+
+	// 5. Restart Master against same SQLite dataDir -> revocation persists across restarts!
+	ts.Close()
+	_ = srv.Close()
+
+	srv2, err := NewMasterServer("global-tok", "", dataDir)
+	if err != nil {
+		t.Fatalf("NewMasterServer 2: %v", err)
+	}
+	defer srv2.Close()
+	mux2 := http.NewServeMux()
+	srv2.RegisterWorkerRoutes(mux2)
+	srv2.registerPanelHandlers(mux2, nil)
+	ts2 := httptest.NewServer(mux2)
+	defer ts2.Close()
+
+	wsURL2, _ := protocol.HTTPToWSURL(ts2.URL, "/api/v1/worker/ws", true)
+	_, badResp2, dialErr2 := websocket.Dial(ctx, wsURL2, &websocket.DialOptions{
+		HTTPHeader: http.Header{
+			"Authorization":     {"Bearer global-tok"},
+			"X-MiHub-Worker-ID": {"wk-rev"},
+		},
+	})
+	if dialErr2 == nil || badResp2 == nil || badResp2.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected persisted 403 revocation after restart, got resp=%v err=%v", badResp2, dialErr2)
+	}
+
+	// 6. DELETE /api/v1/workers/wk-rev/revoke clears revocation and allows reconnection.
+	unrevReq, _ := http.NewRequest(http.MethodDelete, ts2.URL+"/api/v1/workers/wk-rev/revoke", nil)
+	unrevResp, err := ts2.Client().Do(unrevReq)
+	if err != nil {
+		t.Fatalf("DELETE /api/v1/workers/wk-rev/revoke: %v", err)
+	}
+	_ = unrevResp.Body.Close()
+	if unrevResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on unrevoke, got %d", unrevResp.StatusCode)
+	}
+
+	okConn, _, err := websocket.Dial(ctx, wsURL2, &websocket.DialOptions{
+		HTTPHeader: http.Header{
+			"Authorization":     {"Bearer global-tok"},
+			"X-MiHub-Worker-ID": {"wk-rev"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("expected unrevoked worker to dial again, got %v", err)
+	}
+	_ = okConn.CloseNow()
+}

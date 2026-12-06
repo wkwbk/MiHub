@@ -57,6 +57,7 @@ type persistedState struct {
 	Notify                *notify.Config                            `json:"notify,omitempty"`
 	TrafficHistory        map[string][]protocol.TrafficBucket       `json:"trafficHistory,omitempty"`
 	NetDiagHistory        map[string][]protocol.NetDiagHistoryPoint `json:"netDiagHistory,omitempty"`
+	RevokedWorkers        map[string]int64                          `json:"revokedWorkers,omitempty"`
 }
 
 // MasterServer holds the single source of truth for Workers, Inbounds, Users, Outbounds, Routing, and telemetry.
@@ -198,6 +199,7 @@ func NewMasterServerWithDB(database *db.DB, workerToken, probeCoreBin, dataDir s
 			Notify:                &defNotify,
 			TrafficHistory:        make(map[string][]protocol.TrafficBucket),
 			NetDiagHistory:        make(map[string][]protocol.NetDiagHistoryPoint),
+			RevokedWorkers:        make(map[string]int64),
 		},
 	}
 	s.loadState()
@@ -1216,6 +1218,9 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 	}
 	if imported.NetDiagHistory == nil {
 		imported.NetDiagHistory = make(map[string][]protocol.NetDiagHistoryPoint)
+	}
+	if imported.RevokedWorkers == nil {
+		imported.RevokedWorkers = make(map[string]int64)
 	}
 	s.state = imported
 	for _, ib := range s.state.Inbounds {

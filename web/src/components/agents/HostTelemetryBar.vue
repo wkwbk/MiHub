@@ -203,21 +203,19 @@ function singboxStatusText(worker: WorkerInfo): string {
                   {{ t('agents.telemetry.editConnection') }}
                 </button>
               </template>
-              <template v-if="!worker.online">
-                <div class="more-menu-separator" />
-                <button
-                  type="button"
-                  class="more-menu-item more-menu-item-destructive"
-                  :disabled="commandBusy"
-                  @click="
-                    close();
-                    emit('delete');
-                  "
-                >
-                  <Trash2 />
-                  {{ t('agents.telemetry.removeHost') }}
-                </button>
-              </template>
+              <div class="more-menu-separator" />
+              <button
+                type="button"
+                class="more-menu-item more-menu-item-destructive"
+                :disabled="commandBusy"
+                @click="
+                  close();
+                  emit('delete');
+                "
+              >
+                <Trash2 />
+                {{ t('agents.telemetry.removeHost') }}
+              </button>
             </template>
           </MoreActionsMenu>
         </div>

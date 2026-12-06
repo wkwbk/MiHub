@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -27,6 +28,15 @@ var workerVersion = "0.0.0-dev"
 func envOrDefault(key, fallback string) string {
 	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
 		return v
+	}
+	return fallback
+}
+
+func envIntOrDefault(key string, fallback int) int {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			return n
+		}
 	}
 	return fallback
 }
@@ -61,8 +71,8 @@ func main() {
 	githubProxy := flag.String("github-proxy", envOrDefault("MIHUB_GITHUB_PROXY", ""), "Optional GitHub proxy URL prefix for Xray auto-upgrade")
 	certsDir := flag.String("certs-dir", envOrDefault("MIHUB_CERTS_DIR", "./certs"), "Directory to store ACME TLS certificates")
 	acmeHTTPAddr := flag.String("acme-http-addr", envOrDefault("MIHUB_ACME_HTTP_ADDR", ":80"), "Listen address for standalone ACME HTTP-01 challenges")
-	intervalSec := flag.Int("interval", 10, "Telemetry reporting interval in seconds over WebSocket")
-	statsIntervalSec := flag.Int("stats-interval", 10, "Traffic & online user stats collection interval in seconds")
+	intervalSec := flag.Int("interval", envIntOrDefault("MIHUB_TELEMETRY_INTERVAL", 3), "Telemetry reporting interval in seconds over WebSocket")
+	statsIntervalSec := flag.Int("stats-interval", envIntOrDefault("MIHUB_STATS_INTERVAL", 10), "Traffic & online user stats collection interval in seconds")
 	logLevel := flag.String("log-level", envOrDefault("MIHUB_LOG_LEVEL", "info"), "Minimum log level: debug, info, warn, error")
 	logFormat := flag.String("log-format", envOrDefault("MIHUB_LOG_FORMAT", "text"), "Log format: text or json")
 	logDir := flag.String("log-dir", envOrDefault("MIHUB_LOG_DIR", ""), "Optional directory for rotating worker log files")
@@ -151,7 +161,7 @@ func main() {
 
 	telemetryInterval := time.Duration(*intervalSec) * time.Second
 	if telemetryInterval <= 0 {
-		telemetryInterval = 10 * time.Second
+		telemetryInterval = 3 * time.Second
 	}
 	statsInterval := time.Duration(*statsIntervalSec) * time.Second
 	if statsInterval < 3*time.Second {

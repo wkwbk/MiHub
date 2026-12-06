@@ -221,6 +221,12 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 				s.state.Notify = &nf
 				setDigest("agent_kv_config", k, digestString(v))
 			}
+		case "revoked_workers":
+			var revoked map[string]int64
+			if err := json.Unmarshal([]byte(v), &revoked); err == nil && revoked != nil {
+				s.state.RevokedWorkers = revoked
+				setDigest("agent_kv_config", k, digestString(v))
+			}
 		}
 	}
 	if err := kvRows.Err(); err != nil {
@@ -782,6 +788,11 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 	}
 	if s.state.Notify != nil {
 		if err := addKV("notify", s.state.Notify); err != nil {
+			return 0, 0, err
+		}
+	}
+	if len(s.state.RevokedWorkers) > 0 {
+		if err := addKV("revoked_workers", s.state.RevokedWorkers); err != nil {
 			return 0, 0, err
 		}
 	}

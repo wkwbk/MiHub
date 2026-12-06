@@ -101,6 +101,17 @@ func (s *MasterServer) closeWorkerSessionLocked(workerID string) *workerSession 
 	return sess
 }
 
+func (s *MasterServer) isWorkerRevoked(workerID string) bool {
+	cleanID := strings.TrimSpace(workerID)
+	if cleanID == "" {
+		return false
+	}
+	s.mu.RLock()
+	_, revoked := s.state.RevokedWorkers[cleanID]
+	s.mu.RUnlock()
+	return revoked
+}
+
 func (s *MasterServer) handleWorkerWS(w http.ResponseWriter, r *http.Request) {
 	setCORS(w)
 	if r.Method == http.MethodOptions {
@@ -122,6 +133,10 @@ func (s *MasterServer) handleWorkerWS(w http.ResponseWriter, r *http.Request) {
 	}
 	if !authed {
 		writeError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	if headerWorkerID != "" && s.isWorkerRevoked(headerWorkerID) {
+		writeError(w, http.StatusForbidden, "worker id has been revoked")
 		return
 	}
 
@@ -208,6 +223,14 @@ func (s *MasterServer) serveWorkerWSConn(
 				Error: "unauthorized",
 			})
 			_ = conn.Close(websocket.StatusPolicyViolation, "unauthorized")
+			return
+		}
+		if s.isWorkerRevoked(reg.ID) {
+			_ = protocol.WriteWSMessage(parentCtx, conn, protocol.WSMsgRegisterAck, protocol.WorkerRegisterAck{
+				OK:    false,
+				Error: "worker id has been revoked",
+			})
+			_ = conn.Close(websocket.StatusPolicyViolation, "worker id has been revoked")
 			return
 		}
 	}
