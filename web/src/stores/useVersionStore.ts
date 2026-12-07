@@ -27,11 +27,13 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.4.0-rc.4)
-  const localChangelog = `🔧 **入站协议下拉改造与动态下拉空值崩溃修复（预览版）**
-- **修复 \`sing-box\` 部分协议选中崩溃**：修复 \`DynamicSchemaFields\` 将空字符串选项直接传入 \`reka-ui\` \`<SelectItem>\` 导致 \`NaiveProxy\` 与 \`Direct 端口转发\` 报错的问题，并按内核与协议为动态表单绑定 \`key\`，避免跨协议共享字段名时的文案残留。
-- **入站协议改为分组下拉菜单**：将入站编辑弹窗的协议按钮改造为按类别分组的下拉选择框（QUIC 高速协议 / 代理协议 / 隧道与转发 / 本地代理），大幅优化移动端纵向空间；同步升级用户「按协议授权」列表以动态读取全量内核协议矩阵。
-- **全仓动态下拉空值防崩溃加固**：统一排查并加固节点预览筛选、订阅分享选择、主机出站/路由规则、路由测试器、日志中心与内核版本选择等处的动态 \`<SelectItem>\` 空值过滤与联动清理。`;
+  // 当前版本本地更新日志 (v1.4.0-rc.5)
+  const localChangelog = `🚀 **独立订阅分享链接、标识体系简化与订阅安全防护（预览版）**
+- **新增独立 1 对 N 订阅分享链接**：支持为同一订阅组按人签发独立分享短链，提供阅后即焚、总次数上限与防客户端连发宽限窗、首次拉取激活/固定时长/指定截止时间过期、提取码及门户页交互解锁与防爆破锁定、独立 IP 滑窗、客户端家族策略、隐藏上游流量/到期头、锁定目标格式、超限提示节点以及完整备份导出/导入支持。
+- **增强订阅访问安全防护**：新增全局「仅允许主流代理客户端拉取」（\`subClientWhitelistOnly\`）与「拦截中国大陆云厂商/IDC IP 拉取」（\`blockCnCloudSubAccess\`）开关，强化公开订阅接口防爬虫与防滥用能力。
+- **订阅组公开标识深度简化**：将原有的 \`customId\` / \`linkId\` / \`shareId\` 统一收口为单一可编辑 \`linkId\`（含数据库迁移 \`0006\` 移除冗余 \`custom_id\` 列），关闭公开订阅与预览接口的内部 UUID 回退，公开订阅页接口不再暴露内部 UUID。
+- **Agent Hub 与入站配置优化**：新增 \`VLESS\` 加密密钥对生成与 \`XDrive\` 加密配置校验；将 Agent Hub 各标签页工具栏与列表卡片分离，并将路由子标签合并至卡片顶栏、Observatory 设置迁移至弹窗。
+- **精简构建产物与内嵌 WebUI**：将仓库追踪的 \`web/dist/index.html\` 替换为 \`.gitkeep\` 占位并改为运行时内联兜底页，减少无关构建产物噪音。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
