@@ -30,12 +30,14 @@ const { t } = useI18n();
 const loading = ref(Boolean(props.show));
 const query = ref('');
 const results = ref<RealityScanResult[]>([]);
+const filteredCloudflare = ref(0);
 let scanSeq = 0;
 
 async function runDiscover(customInput?: string) {
   const seq = ++scanSeq;
   loading.value = true;
   results.value = [];
+  filteredCloudflare.value = 0;
   try {
     const tokens = (customInput ?? query.value)
       .split(/[\s,;]+/)
@@ -44,6 +46,7 @@ async function runDiscover(customInput?: string) {
     const res = await scanAgentRealityTargets<{
       success: boolean;
       results?: RealityScanResult[];
+      filteredCloudflare?: number;
       error?: string;
     }>({
       mode: 'discover',
@@ -51,7 +54,11 @@ async function runDiscover(customInput?: string) {
     });
     if (seq !== scanSeq) return;
     if (res.success) {
-      results.value = res.results || [];
+      const rawResults = res.results || [];
+      const nonCloudflare = rawResults.filter((row) => !row.cloudflare);
+      results.value = nonCloudflare;
+      filteredCloudflare.value =
+        (Number(res.filteredCloudflare) || 0) + (rawResults.length - nonCloudflare.length);
     } else {
       emit('flash', res.error || t('agents.modals.realityScanner.scanFailed'), true);
     }
@@ -75,6 +82,7 @@ watch(
       scanSeq += 1;
       loading.value = false;
       results.value = [];
+      filteredCloudflare.value = 0;
     }
   },
   { immediate: true },
@@ -115,6 +123,13 @@ watch(
           </button>
         </div>
 
+        <div
+          v-if="!loading && filteredCloudflare > 0 && results.length > 0"
+          class="rounded-md border border-line bg-inset px-3 py-1.5 text-[11px] text-fg-muted"
+        >
+          {{ t('agents.modals.realityScanner.filteredCloudflareHint', { count: filteredCloudflare }) }}
+        </div>
+
         <div class="rounded-md border border-line bg-elevated-card overflow-hidden">
           <div class="max-h-95 overflow-auto">
             <table class="w-full text-left text-xs border-collapse">
@@ -134,7 +149,13 @@ watch(
                   <td colspan="7" class="py-8 text-center text-fg-muted">{{ t('agents.modals.realityScanner.probingHint') }}</td>
                 </tr>
                 <tr v-else-if="results.length === 0">
-                  <td colspan="7" class="py-8 text-center text-fg-muted">{{ t('agents.modals.realityScanner.emptyHint') }}</td>
+                  <td colspan="7" class="py-8 text-center text-fg-muted">
+                    {{
+                      filteredCloudflare > 0
+                        ? t('agents.modals.realityScanner.allFilteredCloudflareHint', { count: filteredCloudflare })
+                        : t('agents.modals.realityScanner.emptyHint')
+                    }}
+                  </td>
                 </tr>
                 <tr v-for="row in results" :key="row.target" class="hover:bg-hover/40">
                   <td class="py-2 px-3 font-mono">

@@ -798,6 +798,7 @@ type RealityScanResult struct {
 	Port           int      `json:"port"`
 	Feasible       bool     `json:"feasible"`
 	PrivateTarget  bool     `json:"privateTarget,omitempty"`
+	Cloudflare     bool     `json:"cloudflare,omitempty"`
 	TLS13          bool     `json:"tls13"`
 	TLSVersion     string   `json:"tlsVersion,omitempty"`
 	H2             bool     `json:"h2"`

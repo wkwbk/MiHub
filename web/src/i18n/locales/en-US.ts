@@ -3581,10 +3581,13 @@ export default {
       realityScanner: {
         scanFailed: 'Failed to scan REALITY targets',
         title: 'REALITY Target Scanner',
-        subtitle: 'Probe TLS 1.3, HTTP/2 (h2), X25519, and trusted cert chains for candidates (domains, IPs, or CIDRs separated by comma/space)',
-        queryPlaceholder: 'Leave empty for default pool, or enter e.g. www.apple.com, 1.1.1.0/30',
+        subtitle:
+          'Probe TLS 1.3, HTTP/2 (h2), X25519, and trusted cert chains while automatically excluding Cloudflare and Cloudflare-hosted sites (domains, IPs, or CIDRs separated by comma/space)',
+        queryPlaceholder: 'Leave empty for default pool, or enter e.g. www.apple.com, 198.51.100.0/30',
         scanning: 'Scanning...',
         startScan: 'Start / Rescan',
+        filteredCloudflareHint: 'Automatically excluded {count} Cloudflare or Cloudflare-hosted target(s)',
+        allFilteredCloudflareHint: 'All {count} target(s) were Cloudflare or Cloudflare-hosted and automatically excluded',
         colTarget: 'Target / IP',
         colStatus: 'Status',
         colCurve: 'Curve',
@@ -4038,6 +4041,7 @@ export default {
         discoverTargetsBtn: 'Discover Targets',
         realityScanOk: '✅ Meets REALITY handshake requirements',
         realityScanNotRecommendedFallback: 'Not recommended as decoy target',
+        realityScanCloudflareExcluded: 'Excluded: Cloudflare and Cloudflare-hosted targets are not suitable for REALITY',
         realityCertChainLabel: 'Cert Chain: {bytes} B',
         realityServerNamesPlaceholder: 'www.microsoft.com (comma-separated)',
         keypairActionLabel: 'Keypair',

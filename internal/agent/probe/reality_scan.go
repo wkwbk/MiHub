@@ -8,10 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
+	"net/netip"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
@@ -21,6 +24,7 @@ import (
 const (
 	realityScanSingleTimeout   = 7 * time.Second
 	realityScanDiscoverTimeout = 4 * time.Second
+	realityHTTPProbeTimeout    = 1500 * time.Millisecond
 	realityScanMaxTargets      = 64
 	realityScanMaxConcurrency  = 16
 	realityDiscoverCIDRLimit   = 32
@@ -28,7 +32,6 @@ const (
 
 // DefaultRealityScanCandidates lists curated high-availability TLS 1.3 + H2 domains suitable for REALITY.
 var DefaultRealityScanCandidates = []string{
-	"www.cloudflare.com:443",
 	"www.microsoft.com:443",
 	"www.amazon.com:443",
 	"aws.amazon.com:443",
@@ -42,7 +45,204 @@ var DefaultRealityScanCandidates = []string{
 	"www.apple.com:443",
 }
 
-var errPrivateTargetBlocked = errors.New("target resolves to a private or loopback IP address (set allowPrivate to override)")
+var (
+	errPrivateTargetBlocked     = errors.New("target resolves to a private or loopback IP address (set allowPrivate to override)")
+	errCloudflareTargetExcluded = errors.New("Cloudflare and Cloudflare-hosted targets are excluded for REALITY")
+)
+
+var cloudflareIPPrefixes = mustParsePrefixes([]string{
+	// Official Cloudflare IPv4 ranges (https://www.cloudflare.com/ips-v4)
+	"173.245.48.0/20",
+	"103.21.244.0/22",
+	"103.22.200.0/22",
+	"103.31.4.0/22",
+	"141.101.64.0/18",
+	"108.162.192.0/18",
+	"190.93.240.0/20",
+	"188.114.96.0/20",
+	"197.234.240.0/22",
+	"198.41.128.0/17",
+	"162.158.0.0/15",
+	"104.16.0.0/13",
+	"104.24.0.0/14",
+	"172.64.0.0/13",
+	"131.0.72.0/22",
+	// Cloudflare public DNS / Anycast IPv4 ranges
+	"1.1.1.0/24",
+	"1.0.0.0/24",
+	// Official Cloudflare IPv6 ranges (https://www.cloudflare.com/ips-v6)
+	"2400:cb00::/32",
+	"2606:4700::/32",
+	"2803:f800::/32",
+	"2405:b500::/32",
+	"2405:8100::/32",
+	"2a06:98c0::/29",
+	"2c0f:f248::/32",
+})
+
+var cloudflareHostSuffixes = []string{
+	"cloudflare.com",
+	"cloudflare.net",
+	"cloudflare.org",
+	"cloudflare-dns.com",
+	"cloudflare-ech.com",
+	"cloudflare-esni.com",
+	"cloudflare-gateway.com",
+	"cloudflare-ipfs.com",
+	"cloudflareaccess.com",
+	"cloudflareclient.com",
+	"cloudflareinsights.com",
+	"cloudflareok.com",
+	"cloudflareportal.com",
+	"cloudflarepreview.com",
+	"cloudflaressl.com",
+	"cloudflarestatus.com",
+	"cloudflarestorage.com",
+	"cloudflarestream.com",
+	"cloudflareworkers.com",
+	"cfargotunnel.com",
+	"cf-ipfs.com",
+	"workers.dev",
+	"pages.dev",
+	"r2.dev",
+	"trycloudflare.com",
+	"one.one.one.one",
+	"warp.plus",
+}
+
+func mustParsePrefixes(cidrs []string) []netip.Prefix {
+	out := make([]netip.Prefix, 0, len(cidrs))
+	for _, raw := range cidrs {
+		out = append(out, netip.MustParsePrefix(raw))
+	}
+	return out
+}
+
+func isCloudflareIP(ip net.IP) bool {
+	if ip == nil {
+		return false
+	}
+	addr, ok := netip.AddrFromSlice(ip)
+	if !ok {
+		return false
+	}
+	addr = addr.Unmap()
+	for _, p := range cloudflareIPPrefixes {
+		if p.Contains(addr) {
+			return true
+		}
+	}
+	return false
+}
+
+func isCloudflareHostname(host string) bool {
+	h := strings.ToLower(strings.TrimSpace(host))
+	h = strings.TrimPrefix(h, "*.")
+	h = strings.TrimSuffix(h, ".")
+	if h == "" {
+		return false
+	}
+	for _, suffix := range cloudflareHostSuffixes {
+		if h == suffix || strings.HasSuffix(h, "."+suffix) {
+			return true
+		}
+	}
+	return false
+}
+
+func isCloudflareCertificates(certs []*x509.Certificate) bool {
+	for i, cert := range certs {
+		if cert == nil {
+			continue
+		}
+		if i == 0 {
+			cn := strings.TrimSpace(cert.Subject.CommonName)
+			if isCloudflareHostname(cn) || strings.Contains(strings.ToLower(cn), "cloudflare") {
+				return true
+			}
+			for _, san := range cert.DNSNames {
+				if isCloudflareHostname(san) || strings.Contains(strings.ToLower(san), "cloudflare") {
+					return true
+				}
+			}
+			for _, org := range cert.Subject.Organization {
+				if strings.Contains(strings.ToLower(org), "cloudflare") {
+					return true
+				}
+			}
+		}
+		if strings.Contains(strings.ToLower(cert.Issuer.CommonName), "cloudflare") {
+			return true
+		}
+		for _, org := range cert.Issuer.Organization {
+			if strings.Contains(strings.ToLower(org), "cloudflare") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func isCloudflareHTTPHeaders(h http.Header) bool {
+	if h == nil {
+		return false
+	}
+	if strings.Contains(strings.ToLower(h.Get("Server")), "cloudflare") {
+		return true
+	}
+	for _, key := range []string{"Cf-Ray", "Cf-Cache-Status", "Cf-Mitigated", "Cf-Bgj", "Cf-Polished"} {
+		if strings.TrimSpace(h.Get(key)) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func probeCloudflareHTTPHeaders(ctx context.Context, tlsConn *tls.Conn, host string, port int) bool {
+	if tlsConn == nil {
+		return false
+	}
+	reqCtx, cancel := context.WithTimeout(ctx, realityHTTPProbeTimeout)
+	defer cancel()
+	if deadline, ok := reqCtx.Deadline(); ok {
+		_ = tlsConn.SetDeadline(deadline)
+	}
+
+	var used atomic.Bool
+	protocols := new(http.Protocols)
+	protocols.SetHTTP1(true)
+	protocols.SetHTTP2(true)
+
+	tr := &http.Transport{
+		Protocols:         protocols,
+		DisableKeepAlives: true,
+		DialTLSContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			if used.Swap(true) {
+				return nil, errors.New("connection already consumed")
+			}
+			return tlsConn, nil
+		},
+	}
+	defer tr.CloseIdleConnections()
+
+	targetHost := strings.TrimSpace(host)
+	if targetHost == "" {
+		targetHost = "localhost"
+	}
+	reqURL := "https://" + net.JoinHostPort(targetHost, strconv.Itoa(port)) + "/"
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodHead, reqURL, nil)
+	if err != nil {
+		return false
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0")
+
+	resp, err := tr.RoundTrip(req)
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	return isCloudflareHTTPHeaders(resp.Header)
+}
 
 func isPrivateOrReservedIP(ip net.IP) bool {
 	return netutil.IsPrivateOrReservedIP(ip)
@@ -166,6 +366,9 @@ func writeProxyProtocolHeader(conn net.Conn, xver int) error {
 
 func safeDialReality(ctx context.Context, host string, port int, allowPrivate bool) (net.Conn, string, bool, error) {
 	if ip := net.ParseIP(host); ip != nil {
+		if isCloudflareIP(ip) {
+			return nil, ip.String(), false, errCloudflareTargetExcluded
+		}
 		priv := isPrivateOrReservedIP(ip)
 		if priv && !allowPrivate {
 			return nil, ip.String(), true, errPrivateTargetBlocked
@@ -183,6 +386,12 @@ func safeDialReality(ctx context.Context, host string, port int, allowPrivate bo
 		return nil, "", false, fmt.Errorf("DNS lookup returned no addresses for %s", host)
 	}
 
+	for _, addr := range ips {
+		if isCloudflareIP(addr.IP) {
+			return nil, addr.IP.String(), false, errCloudflareTargetExcluded
+		}
+	}
+
 	var chosenIP string
 	var chosenPrivate bool
 	for _, addr := range ips {
@@ -196,6 +405,11 @@ func safeDialReality(ctx context.Context, host string, port int, allowPrivate bo
 	}
 	if chosenIP == "" {
 		return nil, ips[0].IP.String(), true, errPrivateTargetBlocked
+	}
+	if !chosenPrivate {
+		if cname, err := net.DefaultResolver.LookupCNAME(ctx, host); err == nil && isCloudflareHostname(cname) {
+			return nil, chosenIP, false, errCloudflareTargetExcluded
+		}
 	}
 
 	d := &net.Dialer{}
@@ -214,6 +428,12 @@ func probeSingleReality(ctx context.Context, dialHost string, port int, sni stri
 		res.Host = sni
 	}
 
+	if isCloudflareHostname(dialHost) || isCloudflareHostname(sni) {
+		res.Cloudflare = true
+		res.Reason = errCloudflareTargetExcluded.Error()
+		return res
+	}
+
 	probeCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
@@ -222,6 +442,9 @@ func probeSingleReality(ctx context.Context, dialHost string, port int, sni stri
 	res.IP = resolvedIP
 	res.PrivateTarget = isPriv
 	if err != nil {
+		if errors.Is(err, errCloudflareTargetExcluded) {
+			res.Cloudflare = true
+		}
 		res.Reason = err.Error()
 		return res
 	}
@@ -305,6 +528,24 @@ func probeSingleReality(ctx context.Context, dialHost string, port int, sni stri
 		}
 	} else {
 		res.Reason = "no peer certificate presented"
+	}
+
+	if isCloudflareHostname(verifyHost) || isCloudflareCertificates(st.PeerCertificates) {
+		res.Cloudflare = true
+	} else {
+		httpHost := verifyHost
+		if httpHost == "" {
+			httpHost = dialHost
+		}
+		if probeCloudflareHTTPHeaders(probeCtx, tlsConn, httpHost, port) {
+			res.Cloudflare = true
+		}
+	}
+
+	if res.Cloudflare {
+		res.Feasible = false
+		res.Reason = errCloudflareTargetExcluded.Error()
+		return res
 	}
 
 	res.Feasible = res.TLS13 && res.H2 && res.X25519 && res.CertValid
@@ -407,10 +648,16 @@ func ParseRealityCandidateInputs(inputs []string) []string {
 	return out
 }
 
-// ScanRealityCandidates concurrently probes candidate domains/IPs/CIDRs and sorts feasible & fastest targets first.
+// ScanRealityCandidates concurrently probes candidate domains/IPs/CIDRs, excludes Cloudflare and Cloudflare-hosted targets, and sorts feasible & fastest targets first.
 func ScanRealityCandidates(ctx context.Context, inputs []string, allowPrivate bool) []protocol.RealityScanResult {
+	results, _ := ScanRealityCandidatesWithStats(ctx, inputs, allowPrivate)
+	return results
+}
+
+// ScanRealityCandidatesWithStats behaves like ScanRealityCandidates and also returns how many Cloudflare/Cloudflare-hosted targets were excluded.
+func ScanRealityCandidatesWithStats(ctx context.Context, inputs []string, allowPrivate bool) ([]protocol.RealityScanResult, int) {
 	targets := ParseRealityCandidateInputs(inputs)
-	results := make([]protocol.RealityScanResult, len(targets))
+	rawResults := make([]protocol.RealityScanResult, len(targets))
 
 	sem := make(chan struct{}, realityScanMaxConcurrency)
 	var wg sync.WaitGroup
@@ -422,22 +669,32 @@ func ScanRealityCandidates(ctx context.Context, inputs []string, allowPrivate bo
 			case sem <- struct{}{}:
 				defer func() { <-sem }()
 			case <-ctx.Done():
-				results[i] = protocol.RealityScanResult{Target: rawTarget, Reason: ctx.Err().Error()}
+				rawResults[i] = protocol.RealityScanResult{Target: rawTarget, Reason: ctx.Err().Error()}
 				return
 			}
 			host, port, err := splitRealityTarget(rawTarget)
 			if err != nil {
-				results[i] = protocol.RealityScanResult{Target: rawTarget, Reason: err.Error()}
+				rawResults[i] = protocol.RealityScanResult{Target: rawTarget, Reason: err.Error()}
 				return
 			}
 			sni := ""
 			if net.ParseIP(host) == nil {
 				sni = host
 			}
-			results[i] = probeSingleReality(ctx, host, port, sni, 0, allowPrivate, realityScanDiscoverTimeout)
+			rawResults[i] = probeSingleReality(ctx, host, port, sni, 0, allowPrivate, realityScanDiscoverTimeout)
 		}(idx, target)
 	}
 	wg.Wait()
+
+	results := make([]protocol.RealityScanResult, 0, len(rawResults))
+	filteredCloudflare := 0
+	for _, item := range rawResults {
+		if item.Cloudflare {
+			filteredCloudflare++
+			continue
+		}
+		results = append(results, item)
+	}
 
 	sort.SliceStable(results, func(i, j int) bool {
 		if results[i].Feasible != results[j].Feasible {
@@ -458,5 +715,5 @@ func ScanRealityCandidates(ctx context.Context, inputs []string, allowPrivate bo
 		}
 		return results[i].Target < results[j].Target
 	})
-	return results
+	return results, filteredCloudflare
 }

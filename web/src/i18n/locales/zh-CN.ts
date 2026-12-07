@@ -3519,10 +3519,13 @@ export default {
       realityScanner: {
         scanFailed: '扫描 REALITY 目标失败',
         title: 'REALITY 伪装目标扫描器',
-        subtitle: '测试候选域名的 TLS 1.3、HTTP/2 (h2)、X25519 及公开可信证书链（可输入自定义域名、IP 或 CIDR，逗号/空格分隔）',
-        queryPlaceholder: '留空扫描默认候选池，或输入如 www.apple.com, 1.1.1.0/30',
+        subtitle:
+          '测试候选域名的 TLS 1.3、HTTP/2 (h2)、X25519 及公开可信证书链，自动排除 Cloudflare 及托管在 Cloudflare 上的站点（可输入自定义域名、IP 或 CIDR，逗号/空格分隔）',
+        queryPlaceholder: '留空扫描默认候选池，或输入如 www.apple.com, 198.51.100.0/30',
         scanning: '扫描中...',
         startScan: '开始 / 重新扫描',
+        filteredCloudflareHint: '已自动排除 {count} 个 Cloudflare 网站或托管在 Cloudflare 上的目标',
+        allFilteredCloudflareHint: '已自动排除全部 {count} 个 Cloudflare 网站或托管在 Cloudflare 上的目标',
         colTarget: '目标 / IP',
         colStatus: '状态',
         colCurve: '曲线',
@@ -3976,6 +3979,7 @@ export default {
         discoverTargetsBtn: '发现目标',
         realityScanOk: '✅ 符合 REALITY 握手要求',
         realityScanNotRecommendedFallback: '不推荐作为伪装目标',
+        realityScanCloudflareExcluded: '已排除：Cloudflare 网站及托管在 Cloudflare 上的站点不适合作为 REALITY 伪装目标',
         realityCertChainLabel: '证书链: {bytes} B',
         realityServerNamesPlaceholder: 'www.microsoft.com（逗号分隔）',
         keypairActionLabel: '密钥对操作',

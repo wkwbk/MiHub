@@ -515,11 +515,12 @@ func (s *MasterServer) handleRealityScan(w http.ResponseWriter, r *http.Request)
 	if len(inputs) == 0 && strings.TrimSpace(req.Target) != "" {
 		inputs = []string{req.Target}
 	}
-	results := probe.ScanRealityCandidates(r.Context(), inputs, req.AllowPrivate)
+	results, filteredCloudflare := probe.ScanRealityCandidatesWithStats(r.Context(), inputs, req.AllowPrivate)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"success": true,
-		"mode":    "discover",
-		"results": results,
+		"success":            true,
+		"mode":               "discover",
+		"results":            results,
+		"filteredCloudflare": filteredCloudflare,
 	})
 }
 

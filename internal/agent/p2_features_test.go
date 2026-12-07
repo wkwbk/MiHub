@@ -107,4 +107,23 @@ func TestP2MasterInboundProtocolsScanAndAutoReset(t *testing.T) {
 	if recScan.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 for empty single target, got %d", recScan.Code)
 	}
+
+	// 6. REALITY scan discover mode excludes Cloudflare and Cloudflare-hosted targets
+	scanCFBody := bytes.NewBufferString(`{"mode":"discover","targets":["www.cloudflare.com:443","104.16.132.229:443"]}`)
+	recScanCF := httptest.NewRecorder()
+	srv.handleRealityScan(recScanCF, httptest.NewRequest(http.MethodPost, "/api/v1/xray/reality-scan", scanCFBody))
+	if recScanCF.Code != http.StatusOK {
+		t.Fatalf("expected 200 for discover scan, got %d (%s)", recScanCF.Code, recScanCF.Body.String())
+	}
+	var scanCFResp struct {
+		Success            bool                         `json:"success"`
+		Results            []protocol.RealityScanResult `json:"results"`
+		FilteredCloudflare int                          `json:"filteredCloudflare"`
+	}
+	if err := json.Unmarshal(recScanCF.Body.Bytes(), &scanCFResp); err != nil {
+		t.Fatalf("unmarshal reality scan response: %v", err)
+	}
+	if !scanCFResp.Success || len(scanCFResp.Results) != 0 || scanCFResp.FilteredCloudflare != 2 {
+		t.Fatalf("expected 0 results and filteredCloudflare=2, got %+v", scanCFResp)
+	}
 }

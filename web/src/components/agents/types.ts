@@ -437,6 +437,7 @@ export interface RealityScanResult {
   port: number;
   feasible: boolean;
   privateTarget?: boolean;
+  cloudflare?: boolean;
   tls13: boolean;
   tlsVersion?: string;
   h2: boolean;

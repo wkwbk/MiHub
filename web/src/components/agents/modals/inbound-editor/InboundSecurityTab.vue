@@ -411,7 +411,11 @@ const { t } = useI18n();
             <span>{{
               realityScanResult.feasible
                 ? t('agents.modals.inboundEditor.realityScanOk')
-                : `⚠️ ${realityScanResult.reason || t('agents.modals.inboundEditor.realityScanNotRecommendedFallback')}`
+                : `⚠️ ${
+                    realityScanResult.cloudflare
+                      ? t('agents.modals.inboundEditor.realityScanCloudflareExcluded')
+                      : realityScanResult.reason || t('agents.modals.inboundEditor.realityScanNotRecommendedFallback')
+                  }`
             }}</span>
             <span class="font-mono">{{ realityScanResult.latencyMs }} ms</span>
           </div>
