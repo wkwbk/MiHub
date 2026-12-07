@@ -7,11 +7,11 @@ import (
 )
 
 var (
-	knownProxyClientRe = regexp.MustCompile(`(?i)clash|flclash|flyclash|butterfly|verge|v2ray|surge|loon|shadowrocket|quantumult|stash|shadowsocks|mihomo|mihomo\.party|meta|nekobox|nekoray|sfi|sfa|sfra|sing-box|singbox|surfboard|hiddify|karing|egern|sparkle|nyanpasu|yuetu|月兔|cfw|clashforwindows`)
-	imOrCrawlerRe      = regexp.MustCompile(`(?i)MicroMessenger|MQQBrowser|QQ/|WeCom|wxwork|DingTalk|Feishu|Lark|AliApp|AlipayClient|baiduboxapp|Baiduspider|Bytespider|BytedanceWebview|Weibo|TBS/|xiaohongshu|\bxhs\b|TelegramBot|WhatsApp|Discordbot|Slackbot|Twitterbot|facebookexternalhit|Facebot|LinkedInBot|SkypeUriPreview`)
+	knownProxyClientRe = regexp.MustCompile(`(?i)clash|flclash|flyclash|butterfly|verge|v2ray|v2box|surge|loon|shadowrocket|quantumult|stash|shadowsocks|mihomo|mihomo\.party|meta|nekobox|nekoray|sfi|sfa|sfm|sft|sfra|sing-box|singbox|surfboard|hiddify|karing|egern|sparkle|nyanpasu|yuetu|月兔|cfw|clashforwindows|streisand|passwall|nikki|kitsunebi|potatso`)
+	imOrCrawlerRe      = regexp.MustCompile(`(?i)MicroMessenger|MQQBrowser|QQ/|WeCom|wxwork|DingTalk|Feishu|Lark|AliApp|AlipayClient|baiduboxapp|Baiduspider|Bytespider|BytedanceWebview|Weibo|TBS/|xiaohongshu|\bxhs\b|TelegramBot|WhatsApp|Discordbot|Slackbot|Twitterbot|facebookexternalhit|Facebot|LinkedInBot|SkypeUriPreview|HeadlessChrome|PhantomJS|Puppeteer|Playwright|Selenium`)
 	browserMozillaRe   = regexp.MustCompile(`(?i)Mozilla`)
 	browserEngineRe    = regexp.MustCompile(`(?i)Chrome|Safari|Edge|Opera|Firefox|Via|UCBrowser|Quark|MQQBrowser|Konqueror`)
-	browserProxyBotRe  = regexp.MustCompile(`(?i)clash|flclash|flyclash|butterfly|v2ray|surge|loon|shadowrocket|quantumult|stash|shadowsocks|mihomo|mihomo\.party|meta|nekobox|nekoray|sfi|sfa|sfra|sing-box|surfboard|hiddify|karing|egern|sparkle|nyanpasu|yuetu|月兔|dio|dart|flutter|http-client|okhttp|axios|postman|curl|wget|go-http-client|python|java`)
+	scriptOrHTTPLibRe  = regexp.MustCompile(`(?i)dio|dart|flutter|http-client|okhttp|axios|postman|curl|wget|go-http-client|python|java`)
 	surgeVerRe         = regexp.MustCompile(`(?i)surge(?:\s*-?\s*mac)?/(\d+)`)
 	digitsOnlyRe       = regexp.MustCompile(`^\d+$`)
 	isMetaKeywordRe    = regexp.MustCompile(`(?i)mihomo|mihomo\.party|meta|verge|flclash|flyclash|butterfly|stash|nekoray|nekobox|party|surfboard|sparkle|nyanpasu|karing`)
@@ -44,7 +44,10 @@ func IsBrowserAgent(userAgent string) bool {
 	if userAgent == "" {
 		return false
 	}
-	return browserMozillaRe.MatchString(userAgent) && browserEngineRe.MatchString(userAgent) && !browserProxyBotRe.MatchString(userAgent)
+	return browserMozillaRe.MatchString(userAgent) &&
+		browserEngineRe.MatchString(userAgent) &&
+		!IsKnownProxyClientAgent(userAgent) &&
+		!scriptOrHTTPLibRe.MatchString(userAgent)
 }
 
 var explicitFormatParamKeys = []string{
@@ -75,7 +78,7 @@ func ShouldRouteToBrowserPortal(acceptHeader, userAgent string, searchParams map
 		return true
 	}
 	return strings.Contains(strings.ToLower(acceptHeader), "text/html") &&
-		!browserProxyBotRe.MatchString(userAgent)
+		!scriptOrHTTPLibRe.MatchString(userAgent)
 }
 
 // IsHiddifyAgent returns true if User-Agent contains "hiddify" case-insensitively.

@@ -687,6 +687,8 @@ export interface SettingsConfig {
   enablePublicPage?: boolean;
   allowBrowserSubAccess?: boolean;
   blockCrawlerSubAccess?: boolean;
+  subClientWhitelistOnly?: boolean;
+  blockCnCloudSubAccess?: boolean;
   subPortalMode?: 'portal' | 'redirect' | 'raw';
   subPortalRedirectUrl?: string;
   subPortalTitle?: string;

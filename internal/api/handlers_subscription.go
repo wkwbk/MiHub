@@ -110,42 +110,51 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 		}
 	}
 	hasCallbackToken := strings.TrimSpace(searchParams["callback_token"]) != ""
+	disguise, _ := settingsMain["disguise"].(map[string]any)
+	allowBrowser := parseBoolOrDefault(settingsMain, "allowBrowserSubAccess", true)
 
-	blockCrawlers := parseBoolOrDefault(settingsMain, "blockCrawlerSubAccess", true)
-	if blockCrawlers && !hasCallbackToken && subscription.IsCrawlerOrImAgent(ua) {
-		disguise, _ := settingsMain["disguise"].(map[string]any)
-		WriteDisguiseBlockedResponse(w, r, disguise)
-		return
+	if !hasCallbackToken {
+		if parseBoolOrDefault(settingsMain, "blockCrawlerSubAccess", true) && subscription.IsCrawlerOrImAgent(ua) {
+			WriteDisguiseBlockedResponse(w, r, disguise)
+			return
+		}
+
+		isBrowserUA := subscription.IsBrowserAgent(ua)
+		if !allowBrowser && isBrowserUA {
+			WriteDisguiseBlockedResponse(w, r, disguise)
+			return
+		}
+
+		if parseBoolOrDefault(settingsMain, "subClientWhitelistOnly", false) {
+			if !subscription.IsKnownProxyClientAgent(ua) && !(allowBrowser && isBrowserUA) {
+				WriteDisguiseBlockedResponse(w, r, disguise)
+				return
+			}
+		}
+
+		if parseBoolOrDefault(settingsMain, "blockCnCloudSubAccess", false) && rt.isBlockedDomesticCloudIP(r.Context(), clientIPSimple(r)) {
+			WriteDisguiseBlockedResponse(w, r, disguise)
+			return
+		}
 	}
 
 	var profile map[string]any
 	if match.isProfile {
 		p, found, err := rt.data.GetPublicProfileByIdentifier(r.Context(), match.identifier)
 		if err != nil || !found || p == nil {
-			disguise, _ := settingsMain["disguise"].(map[string]any)
 			WriteDisguiseBlockedResponse(w, r, disguise)
 			return
 		}
 		if b, ok := p["enabled"].(bool); ok && !b {
-			disguise, _ := settingsMain["disguise"].(map[string]any)
 			WriteDisguiseBlockedResponse(w, r, disguise)
 			return
 		}
 		profile = p
 	}
 
-	allowBrowser := parseBoolOrDefault(settingsMain, "allowBrowserSubAccess", true)
-	isBrowserUA := subscription.IsBrowserAgent(ua)
-	if !allowBrowser && !hasCallbackToken && isBrowserUA {
-		disguise, _ := settingsMain["disguise"].(map[string]any)
-		WriteDisguiseBlockedResponse(w, r, disguise)
-		return
-	}
-
 	// Browser access policy & Portal resolution
 	if subscription.ShouldRouteToBrowserPortal(r.Header.Get("Accept"), ua, searchParams) {
 		if !allowBrowser {
-			disguise, _ := settingsMain["disguise"].(map[string]any)
 			WriteDisguiseBlockedResponse(w, r, disguise)
 			return
 		}

@@ -1212,6 +1212,10 @@ export default {
     disguisePageDesc: 'Blocks browser access to subscription links without affecting proxy clients.',
     blockCrawlerSubTitle: 'Block IM & link preview crawlers',
     blockCrawlerSubDesc: 'Silently blocks chat webviews and preview crawlers without affecting proxy clients.',
+    subClientWhitelistOnlyTitle: 'Subscription client allowlist mode',
+    subClientWhitelistOnlyDesc: 'Allow only known proxy clients (plus normal browsers when enabled above); silently block scripts, CLI tools, and unknown UAs.',
+    blockCnCloudSubTitle: 'Block China cloud & datacenter IPs',
+    blockCnCloudSubDesc: 'Uses built-in GeoIP/ASN lookup to block mainland China cloud and datacenter IPs while keeping residential ISPs and overseas IPs unaffected.',
     customAdminPath: 'Admin panel base path',
     customAdminPathPlaceholder: 'Default: /panel',
     customAdminPathHint:

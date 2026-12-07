@@ -115,6 +115,8 @@ export const DEFAULT_SHARED_SETTINGS = {
   enablePublicPage: true,
   allowBrowserSubAccess: true,
   blockCrawlerSubAccess: true,
+  subClientWhitelistOnly: false,
+  blockCnCloudSubAccess: false,
   subPortalMode: 'portal' as 'portal' | 'redirect' | 'raw',
   subPortalRedirectUrl: '',
   subPortalTitle: '',

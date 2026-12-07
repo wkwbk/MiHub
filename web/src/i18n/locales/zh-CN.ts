@@ -1203,6 +1203,10 @@ export default {
     disguisePageDesc: '关闭后拦截浏览器打开订阅，代理客户端不受影响。',
     blockCrawlerSubTitle: '拦截 IM 与链接预览爬虫',
     blockCrawlerSubDesc: '拦截聊天软件内置浏览与预览爬虫并静默伪装，代理客户端不受影响。',
+    subClientWhitelistOnlyTitle: '订阅客户端白名单模式',
+    subClientWhitelistOnlyDesc: '仅放行已知代理客户端（以及已允许的正常浏览器），拦截脚本、工具与未知 UA 并返回伪装响应。',
+    blockCnCloudSubTitle: '拦截国内云厂商与机房 IP 访问订阅',
+    blockCnCloudSubDesc: '基于内置 GeoIP/ASN 拦截国内云服务商与数据中心 IP，常规运营商网络与海外 IP 不受影响。',
     customAdminPath: '管理后台基路径',
     customAdminPathPlaceholder: '默认: /panel',
     customAdminPathHint:

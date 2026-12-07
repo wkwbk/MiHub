@@ -83,6 +83,8 @@ func DefaultSettings() map[string]any {
 		"enablePublicPage":         true,
 		"allowBrowserSubAccess":    true,
 		"blockCrawlerSubAccess":    true,
+		"subClientWhitelistOnly":   false,
+		"blockCnCloudSubAccess":    false,
 		"subPortalMode":            "portal",
 		"subPortalRedirectUrl":     "",
 		"subPortalTitle":           "",
@@ -504,7 +506,7 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	if _, exists := incoming["subPortalNotice"]; exists {
 		incoming["subPortalNotice"] = strings.TrimSpace(strVal(incoming, "subPortalNotice"))
 	}
-	for _, bk := range []string{"defaultMultiSocksEnabled", "defaultMultiSocksLite", "enableUdp", "skipCertVerify", "enableRelay", "enableFlagEmoji"} {
+	for _, bk := range []string{"defaultMultiSocksEnabled", "defaultMultiSocksLite", "enableUdp", "skipCertVerify", "enableRelay", "enableFlagEmoji", "allowBrowserSubAccess", "blockCrawlerSubAccess", "subClientWhitelistOnly", "blockCnCloudSubAccess"} {
 		if v, exists := incoming[bk]; exists {
 			incoming[bk] = toBoolFlag(v)
 		}

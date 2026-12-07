@@ -359,7 +359,12 @@ const intervalControls = [
 ];
 
 const webAccessSwitchRows: Array<{
-  key: 'enablePublicPage' | 'allowBrowserSubAccess' | 'blockCrawlerSubAccess';
+  key:
+    | 'enablePublicPage'
+    | 'allowBrowserSubAccess'
+    | 'blockCrawlerSubAccess'
+    | 'subClientWhitelistOnly'
+    | 'blockCnCloudSubAccess';
   titleKey: string;
   descKey: string;
 }> = [
@@ -369,6 +374,16 @@ const webAccessSwitchRows: Array<{
     key: 'blockCrawlerSubAccess',
     titleKey: 'settings.blockCrawlerSubTitle',
     descKey: 'settings.blockCrawlerSubDesc',
+  },
+  {
+    key: 'subClientWhitelistOnly',
+    titleKey: 'settings.subClientWhitelistOnlyTitle',
+    descKey: 'settings.subClientWhitelistOnlyDesc',
+  },
+  {
+    key: 'blockCnCloudSubAccess',
+    titleKey: 'settings.blockCnCloudSubTitle',
+    descKey: 'settings.blockCnCloudSubDesc',
   },
 ];
 
