@@ -78,7 +78,7 @@ const hasProtocolAdvanced = computed(
             v-model="form.shareHost"
             type="text"
             :placeholder="t('agents.modals.inboundEditor.shareHostPlaceholder')"
-            class="flex-1 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+            class="w-full sm:flex-1 sm:min-w-0 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
           />
           <input
             v-model.number="form.sharePort"
