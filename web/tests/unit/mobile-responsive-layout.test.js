@@ -202,12 +202,20 @@ describe('mobile responsive layout regressions', () => {
     expect(hostTelemetryBar).toContain('divide-y divide-line/60');
   });
 
-  it('keeps html overflow visible so modal body scroll-lock does not detach the sticky top nav bar', async () => {
-    const mainCss = (await readFile('src/assets/main.css', 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
+  it('pins the top nav bar to the viewport and keeps html overflow visible during modal scroll-lock', async () => {
+    const [mainCssRaw, navBar] = await Promise.all([
+      readFile('src/assets/main.css', 'utf8'),
+      readFile('src/components/layout/NavBar.vue', 'utf8'),
+    ]);
+    const mainCss = mainCssRaw.replace(/\/\*[\s\S]*?\*\//g, '');
     const htmlBlock = mainCss.match(/\bhtml\s*\{[\s\S]*?\}/)?.[0] ?? '';
     const bodyBlock = mainCss.match(/\bbody\s*\{[\s\S]*?\}/)?.[0] ?? '';
 
     expect(htmlBlock).not.toMatch(/overflow(?:-x|-y)?\s*:/);
     expect(bodyBlock).toMatch(/overflow-x\s*:\s*clip/);
+    expect(navBar).not.toContain('sticky top-0');
+    expect(navBar).toContain('md:hidden fixed top-0 inset-x-0');
+    expect(navBar).toContain('hidden md:block fixed top-0 inset-x-0');
+    expect(navBar).toContain('<div aria-hidden="true" class="h-14 shrink-0" />');
   });
 });

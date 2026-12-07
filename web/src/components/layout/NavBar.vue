@@ -53,7 +53,7 @@ function handleNavClick(event: MouseEvent, path: string): void {
 <template>
   <header
     :aria-label="t('nav.top')"
-    class="app-nav-bar app-chrome-bar desktop-titlebar-inner md:hidden sticky top-0 z-50 flex items-center justify-between px-4 sm:px-6 h-14 w-full shadow-none"
+    class="app-nav-bar app-chrome-bar desktop-titlebar-inner md:hidden fixed top-0 inset-x-0 z-50 flex items-center justify-between px-4 sm:px-6 h-14 w-full shadow-none"
   >
     <BrandLogo :icon-size="28" :to="dashboardPath" text-size-class="text-lg" />
 
@@ -69,7 +69,7 @@ function handleNavClick(event: MouseEvent, path: string): void {
 
   <header
     :aria-label="t('nav.main')"
-    class="app-nav-bar app-chrome-bar hidden md:block sticky top-0 z-50 h-14 w-full shadow-none"
+    class="app-nav-bar app-chrome-bar hidden md:block fixed top-0 inset-x-0 z-50 h-14 w-full shadow-none pr-[var(--scrollbar-width,0px)]"
   >
     <div class="desktop-titlebar-inner app-page-container h-full flex items-center justify-between">
       <div class="shrink-0 pr-2 lg:pr-5">
@@ -112,6 +112,8 @@ function handleNavClick(event: MouseEvent, path: string): void {
       </div>
     </div>
   </header>
+
+  <div aria-hidden="true" class="h-14 shrink-0" />
 
   <nav v-if="isLoggedIn" :aria-label="t('nav.bottom')" class="md:hidden mobile-nav-glass">
     <div class="mobile-nav-inner">
