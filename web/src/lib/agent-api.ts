@@ -344,3 +344,8 @@ export function scanAgentRealityTargets<T = unknown>(payload: unknown): Promise<
 export function generateAgentWireguardKeypair<T = unknown>(): Promise<T> {
   return postJSON<T>(API_ENDPOINTS.AGENT_XRAY_WIREGUARD_KEYPAIR);
 }
+
+export function generateAgentVlessEncryptionKeypair<T = unknown>(auth?: 'x25519' | 'mlkem768'): Promise<T> {
+  const qs = auth ? `?auth=${encodeURIComponent(auth)}` : '';
+  return postJSON<T>(`${API_ENDPOINTS.AGENT_XRAY_VLESS_ENCRYPTION_KEYPAIR}${qs}`);
+}

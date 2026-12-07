@@ -16,6 +16,7 @@ func TestCoreCapabilitiesEndpointAndMultiCoreInboundValidation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewMasterServer: %v", err)
 	}
+	t.Cleanup(func() { _ = srv.Close() })
 	srv.state.Workers["wk-1"] = &protocol.WorkerInfo{
 		ID:               "wk-1",
 		Name:             "SG-01",
@@ -97,6 +98,7 @@ func TestXDriveTransportValidationRenderingAndShareLink(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewMasterServer: %v", err)
 	}
+	t.Cleanup(func() { _ = srv.Close() })
 	srv.state.Workers["wk-1"] = &protocol.WorkerInfo{
 		ID:            "wk-1",
 		Name:          "US-01",
@@ -146,6 +148,44 @@ func TestXDriveTransportValidationRenderingAndShareLink(t *testing.T) {
 	}`)))
 	if badSecretRec.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 for invalid google-drive secrets, got %d: %s", badSecretRec.Code, badSecretRec.Body.String())
+	}
+
+	// 3b. Reject xdrive without VLESS decryption/encryption (Xray-core requires non-"none").
+	badEncRec := httptest.NewRecorder()
+	srv.handleInbounds(badEncRec, httptest.NewRequest(http.MethodPost, "/api/v1/inbounds", strings.NewReader(`{
+		"workerId": "wk-1",
+		"core": "xray",
+		"protocol": "vless",
+		"port": 24447,
+		"decryption": "none",
+		"encryption": "none",
+		"streamSettings": {
+			"network": "xdrive",
+			"security": "none",
+			"xdriveSettings": { "service": "local", "remoteFolder": "/tmp/xd" }
+		}
+	}`)))
+	if badEncRec.Code != http.StatusBadRequest || !strings.Contains(badEncRec.Body.String(), "VLESS decryption") {
+		t.Fatalf("expected 400 for xdrive with decryption=none, got %d: %s", badEncRec.Code, badEncRec.Body.String())
+	}
+
+	// 3c. Built-in VLESS encryption keypair generator endpoint returns valid decryption/encryption pair.
+	vlessEncRec := httptest.NewRecorder()
+	srv.handleVLESSEncryptionKeyPair(vlessEncRec, httptest.NewRequest(http.MethodPost, "/api/v1/xray/vless-encryption-keypair", nil))
+	if vlessEncRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for vless-encryption-keypair, got %d: %s", vlessEncRec.Code, vlessEncRec.Body.String())
+	}
+	var vlessEncResp struct {
+		Success    bool   `json:"success"`
+		Auth       string `json:"auth"`
+		Decryption string `json:"decryption"`
+		Encryption string `json:"encryption"`
+	}
+	if err := json.Unmarshal(vlessEncRec.Body.Bytes(), &vlessEncResp); err != nil {
+		t.Fatalf("unmarshal vless-encryption-keypair: %v", err)
+	}
+	if !vlessEncResp.Success || !strings.HasPrefix(vlessEncResp.Decryption, "mlkem768x25519plus.native.600s.") || !strings.HasPrefix(vlessEncResp.Encryption, "mlkem768x25519plus.native.0rtt.") {
+		t.Fatalf("unexpected vless-encryption-keypair payload: %+v", vlessEncResp)
 	}
 
 	// 4. Create valid Xray VLESS + XDrive (S3) inbound with rawStreamPatch (finalmask).
@@ -242,6 +282,7 @@ func TestNewXrayAndSingboxProtocolsRenderingAndShareLinks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewMasterServer: %v", err)
 	}
+	t.Cleanup(func() { _ = srv.Close() })
 	srv.state.Workers["wk-1"] = &protocol.WorkerInfo{
 		ID:               "wk-1",
 		Name:             "EU-01",

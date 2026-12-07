@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useI18n } from '@/i18n/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
@@ -8,18 +9,27 @@ import type { TransportDescriptor } from '../../types.js';
 import DynamicSchemaFields from './DynamicSchemaFields.vue';
 import type { InboundEditorFormState } from './useInboundEditorForm.js';
 
-defineProps<{
+const props = defineProps<{
   form: InboundEditorFormState;
   allowedNetworkOptions: Array<{ value: string; label: string }>;
   transportDesc?: TransportDescriptor | null;
   transportSchemaValues?: Record<string, unknown>;
+  generatingVlessEnc?: boolean;
 }>();
 
 const emit = defineEmits<{
   'update-schema-field': [key: string, value: unknown];
+  'generate-vless-enc-keys': [];
 }>();
 
 const { t } = useI18n();
+
+const xdriveNeedsVlessEnc = computed(() => {
+  if (props.form.protocol !== 'vless' || props.form.network !== 'xdrive') return false;
+  const dec = (props.form.decryption || '').trim().toLowerCase();
+  const enc = (props.form.encryption || '').trim().toLowerCase();
+  return !dec || dec === 'none' || !enc || enc === 'none';
+});
 </script>
 
 <template>
@@ -65,6 +75,46 @@ const { t } = useI18n();
       <p v-if="transportDesc.guide" class="text-[11px] text-fg leading-relaxed border-t border-sky-500/15 pt-1.5">
         {{ transportDesc.guide }}
       </p>
+    </div>
+
+    <!-- XDrive requires VLESS Encryption (decryption/encryption != none) -->
+    <div
+      v-if="form.protocol === 'vless' && form.network === 'xdrive'"
+      data-testid="xdrive-vless-enc-banner"
+      class="rounded-md border p-2.5 flex flex-wrap items-center justify-between gap-2"
+      :class="
+        xdriveNeedsVlessEnc
+          ? 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200'
+          : 'border-emerald-500/30 bg-emerald-500/5 text-emerald-800 dark:text-emerald-200'
+      "
+    >
+      <span class="text-[11px] leading-relaxed">
+        {{
+          xdriveNeedsVlessEnc
+            ? t('agents.modals.inboundEditor.xdriveVlessEncMissing')
+            : t('agents.modals.inboundEditor.xdriveVlessEncReady')
+        }}
+      </span>
+      <button
+        type="button"
+        data-testid="xdrive-generate-vless-enc-btn"
+        class="inline-flex h-7 px-2.5 items-center rounded-md border text-xs font-medium transition-colors disabled:opacity-50"
+        :class="
+          xdriveNeedsVlessEnc
+            ? 'border-amber-500/50 bg-amber-500/15 hover:bg-amber-500/25 text-amber-900 dark:text-amber-100'
+            : 'border-line bg-transparent text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg'
+        "
+        :disabled="generatingVlessEnc"
+        @click="emit('generate-vless-enc-keys')"
+      >
+        {{
+          generatingVlessEnc
+            ? t('agents.modals.inboundEditor.generatingKeys')
+            : xdriveNeedsVlessEnc
+              ? t('agents.modals.inboundEditor.generateVlessEncKeypair')
+              : t('agents.modals.inboundEditor.regenerateVlessEncKeypair')
+        }}
+      </button>
     </div>
 
     <!-- Declarative Schema-Driven Transport Fields (zero bespoke Vue pages for new transports) -->

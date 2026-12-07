@@ -48,6 +48,7 @@ const {
   savingInbound,
   generatingKeys,
   generatingWgKeys,
+  generatingVlessEnc,
   selectedTlsCertDomain,
   issueCertDomain,
   issueCertEmail,
@@ -82,6 +83,7 @@ const {
   generateRealityKeys,
   generateRandomShortId,
   generateWireguardKeys,
+  generateVlessEncryptionKeys,
   addWireguardPeer,
   scanSingleRealityTarget,
   applyPickedRealityTarget,
@@ -181,9 +183,11 @@ const {
               <InboundTransportTab
                 :allowed-network-options="allowedNetworkOptions"
                 :form="form"
+                :generating-vless-enc="generatingVlessEnc"
                 :transport-desc="currentTransportDesc"
                 :transport-schema-values="transportSchemaValues"
                 @update-schema-field="updateTransportSchemaField"
+                @generate-vless-enc-keys="generateVlessEncryptionKeys"
               />
             </div>
 
@@ -220,11 +224,13 @@ const {
             v-else-if="activeModalTab === 'advanced'"
             :cap="currentCap"
             :form="form"
+            :generating-vless-enc="generatingVlessEnc"
             :preview-payload-json="previewPayloadJson"
             :relay-target-options="relayTargetOptions"
             :show-json-preview="showJsonPreview"
             @toggle-sniff-dest="toggleSniffDest"
             @update:show-json-preview="showJsonPreview = $event"
+            @generate-vless-enc-keys="generateVlessEncryptionKeys"
           />
         </div>
       </div>

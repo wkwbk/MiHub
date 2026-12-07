@@ -510,6 +510,29 @@ func (s *MasterServer) handleWireguardKeyPair(w http.ResponseWriter, r *http.Req
 	})
 }
 
+func (s *MasterServer) handleVLESSEncryptionKeyPair(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost && r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	auth := strings.TrimSpace(r.URL.Query().Get("auth"))
+	decryption, encryption, resolvedAuth, err := xraycfg.GenerateVLESSEncryptionKeyPair(auth)
+	if err != nil {
+		if strings.Contains(err.Error(), "unsupported vless encryption auth") {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeInternalError(w, http.StatusInternalServerError, "xray.vless_encryption_keypair", err, "failed to generate vless encryption keypair")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success":    true,
+		"auth":       resolvedAuth,
+		"decryption": decryption,
+		"encryption": encryption,
+	})
+}
+
 func (s *MasterServer) handleRealityScan(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")

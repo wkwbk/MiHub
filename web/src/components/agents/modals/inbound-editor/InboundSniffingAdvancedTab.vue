@@ -16,11 +16,13 @@ const props = defineProps<{
   relayTargetOptions: Array<{ value: string; label: string }>;
   showJsonPreview: boolean;
   previewPayloadJson: string;
+  generatingVlessEnc?: boolean;
 }>();
 
 const emit = defineEmits<{
   'toggle-sniff-dest': [dest: string];
   'update:show-json-preview': [value: boolean];
+  'generate-vless-enc-keys': [];
 }>();
 
 const { t } = useI18n();
@@ -98,7 +100,13 @@ const hasProtocolAdvanced = computed(
       <div class="text-[11px] font-semibold text-fg-muted uppercase tracking-wide">
         {{ cap.label }} · {{ t('agents.modals.inboundEditor.protocolAdvancedSectionTitle') }}
       </div>
-      <InboundProtocolTab mode="advanced" :cap="cap" :form="form" />
+      <InboundProtocolTab
+        mode="advanced"
+        :cap="cap"
+        :form="form"
+        :generating-vless-enc="generatingVlessEnc"
+        @generate-vless-enc-keys="emit('generate-vless-enc-keys')"
+      />
     </div>
 
     <!-- Sniffing (only rendered if core + protocol supports sniffing) -->

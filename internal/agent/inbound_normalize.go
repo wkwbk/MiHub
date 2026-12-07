@@ -674,6 +674,14 @@ func normalizeInboundSpec(req protocol.UpsertInboundRequest, existing *protocol.
 	if base.protoName == "vless" && encryption == "" {
 		encryption = "none"
 	}
+	if base.protoName == "vless" && stream.Network == "xdrive" {
+		if strings.EqualFold(decryption, "none") || decryption == "" {
+			return nil, fmt.Errorf("xdrive transport requires VLESS decryption (cannot be \"none\"); generate a pair via xray vlessenc or the panel generator")
+		}
+		if strings.EqualFold(encryption, "none") || encryption == "" {
+			return nil, fmt.Errorf("xdrive transport requires VLESS encryption (cannot be \"none\"); generate a pair via xray vlessenc or the panel generator")
+		}
+	}
 
 	var testseed []int
 	if base.cap.SupportsTestseed {

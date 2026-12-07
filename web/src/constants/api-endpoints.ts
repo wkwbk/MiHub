@@ -135,6 +135,7 @@ export const API_ENDPOINTS = {
   AGENT_XRAY_REALITY_KEYPAIR: '/api/agent/xray/reality-keypair',
   AGENT_XRAY_REALITY_SCAN: '/api/agent/xray/reality-scan',
   AGENT_XRAY_WIREGUARD_KEYPAIR: '/api/agent/xray/wireguard-keypair',
+  AGENT_XRAY_VLESS_ENCRYPTION_KEYPAIR: '/api/agent/xray/vless-encryption-keypair',
   AGENT_STATE_EXPORT: '/api/agent/state/export',
   AGENT_STATE_IMPORT: '/api/agent/state/import',
 } as const;

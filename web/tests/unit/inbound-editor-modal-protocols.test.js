@@ -406,7 +406,17 @@ describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', 
   });
 
   it('Xray VLESS 选择 XDrive 时自动渲染引导卡片与 Schema 表单、禁用 REALITY 并序列化 xdriveSettings 与 rawStreamPatch', async () => {
-    requestMock.mockResolvedValue({ success: true, inbound: { id: 'ib-xdrive' }, syncedCount: 1 });
+    requestMock.mockImplementation(async (url) => {
+      if (url === '/api/agent/xray/vless-encryption-keypair?auth=x25519') {
+        return {
+          success: true,
+          auth: 'x25519',
+          decryption: 'mlkem768x25519plus.native.600s.server-key-demo',
+          encryption: 'mlkem768x25519plus.native.0rtt.client-key-demo',
+        };
+      }
+      return { success: true, inbound: { id: 'ib-xdrive' }, syncedCount: 1 };
+    });
 
     const wrapper = mountInboundModal({
       show: true,
@@ -427,9 +437,14 @@ describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', 
     await networkSelect.vm.$emit('update:modelValue', 'xdrive');
     await nextTick();
 
-    // 渲染引导卡片和动态 Schema 表单
+    // 渲染引导卡片、VLESS 加密提醒横幅和动态 Schema 表单
     expect(wrapper.find('[data-testid="transport-guide-banner"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="xdrive-vless-enc-banner"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="dynamic-schema-fields"]').exists()).toBe(true);
+
+    // 点击一键生成 VLESS 加密密钥对
+    await wrapper.get('[data-testid="xdrive-generate-vless-enc-btn"]').trigger('click');
+    await flushPromises();
 
     // XDrive 自动禁用 REALITY 安全层，仅保留 none / tls
     const securitySelect = wrapper.findAllComponents(SelectStub).at(-1);
@@ -445,6 +460,7 @@ describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', 
     // 切到「高级」填写 Raw Stream JSON Patch (finalmask)
     await tabs.vm.$emit('update:modelValue', 'advanced');
     await nextTick();
+    expect(wrapper.find('[data-testid="generate-vless-enc-btn"]').exists()).toBe(true);
     const patchTextarea = wrapper.find('textarea[placeholder*="finalmask"]');
     expect(patchTextarea.exists()).toBe(true);
     await patchTextarea.setValue('{"finalmask":{"udp":[{"type":"noise"}]}}');
@@ -456,6 +472,8 @@ describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', 
     const submitted = JSON.parse(postCall[1].body);
     expect(submitted.core).toBe('xray');
     expect(submitted.protocol).toBe('vless');
+    expect(submitted.decryption).toBe('mlkem768x25519plus.native.600s.server-key-demo');
+    expect(submitted.encryption).toBe('mlkem768x25519plus.native.0rtt.client-key-demo');
     expect(submitted.streamSettings.network).toBe('xdrive');
     expect(submitted.streamSettings.security).toBe('none');
     expect(submitted.streamSettings.xdriveSettings).toEqual({

@@ -2,6 +2,7 @@ package xraycfg
 
 import (
 	"crypto/ecdh"
+	"crypto/mlkem"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
@@ -51,6 +52,51 @@ func GenerateWireguardKeyPair() (privateKey string, publicKey string, err error)
 	privateKey = base64.StdEncoding.EncodeToString(priv.Bytes())
 	publicKey = base64.StdEncoding.EncodeToString(priv.PublicKey().Bytes())
 	return privateKey, publicKey, nil
+}
+
+// GenerateVLESSEncryptionKeyPair generates a server decryption / client encryption pair matching
+// `xray vlessenc` (mlkem768x25519plus.native.600s.<serverKey> / mlkem768x25519plus.native.0rtt.<clientKey>).
+// auth supports "x25519" (default, compact share links) and "mlkem768" (post-quantum authentication).
+func GenerateVLESSEncryptionKeyPair(auth string) (decryption string, encryption string, resolvedAuth string, err error) {
+	mode := strings.ToLower(strings.TrimSpace(auth))
+	switch mode {
+	case "", "x25519":
+		raw := make([]byte, 32)
+		if _, err := rand.Read(raw); err != nil {
+			return "", "", "", err
+		}
+		// Match Xray-core's genCurve25519 clamping so the encoded private key matches canonical form.
+		raw[0] &= 248
+		raw[31] &= 127
+		raw[31] |= 64
+		priv, err := ecdh.X25519().NewPrivateKey(raw)
+		if err != nil {
+			return "", "", "", err
+		}
+		serverKey := base64.RawURLEncoding.EncodeToString(raw)
+		clientKey := base64.RawURLEncoding.EncodeToString(priv.PublicKey().Bytes())
+		return "mlkem768x25519plus.native.600s." + serverKey,
+			"mlkem768x25519plus.native.0rtt." + clientKey,
+			"x25519", nil
+
+	case "mlkem768":
+		var seed [mlkem.SeedSize]byte
+		if _, err := rand.Read(seed[:]); err != nil {
+			return "", "", "", err
+		}
+		dk, err := mlkem.NewDecapsulationKey768(seed[:])
+		if err != nil {
+			return "", "", "", err
+		}
+		serverKey := base64.RawURLEncoding.EncodeToString(seed[:])
+		clientKey := base64.RawURLEncoding.EncodeToString(dk.EncapsulationKey().Bytes())
+		return "mlkem768x25519plus.native.600s." + serverKey,
+			"mlkem768x25519plus.native.0rtt." + clientKey,
+			"mlkem768", nil
+
+	default:
+		return "", "", "", fmt.Errorf("unsupported vless encryption auth %q (use x25519 or mlkem768)", auth)
+	}
 }
 
 // DeriveWireguardPublicKey computes the standard base64 public key for a WireGuard private key.

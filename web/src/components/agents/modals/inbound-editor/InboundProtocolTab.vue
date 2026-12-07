@@ -20,11 +20,13 @@ defineProps<{
   cap: CoreProtocolCapability;
   form: InboundEditorFormState;
   generatingWgKeys?: boolean;
+  generatingVlessEnc?: boolean;
 }>();
 
 const emit = defineEmits<{
   'generate-wg-keys': [];
   'add-wg-peer': [];
+  'generate-vless-enc-keys': [];
 }>();
 
 const { t } = useI18n();
@@ -55,6 +57,25 @@ const mixedAuthOptions = computed(() =>
 <template>
   <div class="space-y-3">
     <template v-if="mode === 'advanced' && form.protocol === 'vless'">
+      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.vlessEncActionLabel') }}</span>
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-testid="generate-vless-enc-btn"
+            class="inline-flex h-7 px-2.5 items-center rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg disabled:opacity-50"
+            :disabled="generatingVlessEnc"
+            @click="emit('generate-vless-enc-keys')"
+          >
+            {{
+              generatingVlessEnc
+                ? t('agents.modals.inboundEditor.generatingKeys')
+                : t('agents.modals.inboundEditor.generateVlessEncKeypair')
+            }}
+          </button>
+          <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.vlessEncActionHint') }}</span>
+        </div>
+      </div>
       <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
         <span class="text-fg-muted sm:text-right">Decryption</span>
         <input

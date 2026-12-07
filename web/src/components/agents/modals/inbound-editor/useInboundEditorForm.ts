@@ -3,6 +3,7 @@ import { useI18n } from '@/i18n/index.js';
 import {
   fetchAgentXrayUuid,
   generateAgentRealityKeypair,
+  generateAgentVlessEncryptionKeypair,
   generateAgentWireguardKeypair,
   issueAgentWorkerCert,
   saveAgentInbound,
@@ -269,6 +270,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
   const savingInbound = ref(false);
   const generatingKeys = ref(false);
   const generatingWgKeys = ref(false);
+  const generatingVlessEnc = ref(false);
   const selectedTlsCertDomain = ref('');
   const issueCertDomain = ref('');
   const issueCertEmail = ref('');
@@ -821,6 +823,27 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
     }
   }
 
+  async function generateVlessEncryptionKeys(auth: 'x25519' | 'mlkem768' = 'x25519') {
+    generatingVlessEnc.value = true;
+    try {
+      const res = await generateAgentVlessEncryptionKeypair<{
+        success: boolean;
+        auth?: string;
+        decryption: string;
+        encryption: string;
+      }>(auth);
+      if (res.success && res.decryption && res.encryption) {
+        form.decryption = res.decryption;
+        form.encryption = res.encryption;
+        callbacks.onFlash(t('agents.modals.inboundEditor.vlessEncKeysGenerated'));
+      }
+    } catch (err) {
+      callbacks.onFlash(err instanceof Error ? err.message : String(err), true);
+    } finally {
+      generatingVlessEnc.value = false;
+    }
+  }
+
   async function addWireguardPeer() {
     const nextIndex = form.wgPeers.length + 2;
     try {
@@ -920,6 +943,12 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
 
     if (preset.security === 'reality' && (!form.realityPrivateKey.trim() || !form.realityPublicKey.trim())) {
       await generateRealityKeys();
+    }
+    if (
+      preset.network === 'xdrive' &&
+      (!form.decryption.trim() || form.decryption.trim().toLowerCase() === 'none' || !form.encryption.trim() || form.encryption.trim().toLowerCase() === 'none')
+    ) {
+      await generateVlessEncryptionKeys();
     }
 
     const flashKey = PRESET_FLASH_KEY_MAP[preset.id];
@@ -1174,6 +1203,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
     savingInbound,
     generatingKeys,
     generatingWgKeys,
+    generatingVlessEnc,
     selectedTlsCertDomain,
     issueCertDomain,
     issueCertEmail,
@@ -1209,6 +1239,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
     generateRealityKeys,
     generateRandomShortId,
     generateWireguardKeys,
+    generateVlessEncryptionKeys,
     addWireguardPeer,
     scanSingleRealityTarget,
     applyPickedRealityTarget,

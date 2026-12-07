@@ -256,7 +256,7 @@ func newXrayDriver() *xrayDriver {
 				ID:                "xdrive",
 				Label:             "XDrive (云存储应急通道)",
 				Summary:           "通过云存储 API（Google Drive / S3 / 自定义 HTTP 模板）读写分片文件传输流量，客户端与服务端不直连，适合 IP 被彻底封锁时的应急救援。",
-				Guide:             "1. 确认节点 Xray-core ≥ v26.10；2. 选择存储服务（推荐 S3/R2 或 Google Drive）并填入对应远程目录与凭证；3. Xray 要求 XDrive 启用 VLESS 加密（请于「高级」页配置 VLESS Decryption/Encryption，且不要使用 Flow 或 REALITY）；4. 保存后直接复制分享链接导入新版 v2rayNG / v2rayN 即可。",
+				Guide:             "1. 确认节点 Xray-core ≥ v26.10；2. 选择存储服务（推荐 S3/R2 或 Google Drive）并填入对应远程目录与凭证；3. Xray 要求 XDrive 启用 VLESS 加密（可直接点击下方或「高级」页的一键生成按钮配置 Decryption/Encryption，无需手动执行 xray vlessenc，且不要使用 REALITY）；4. 保存后直接复制分享链接导入新版 v2rayNG / v2rayN 即可。",
 				ClientsSupported:  []string{"Xray-core ≥ v26.10", "v2rayNG ≥ 1.10", "v2rayN ≥ 7.x"},
 				AllowedSecurities: []string{"none", "tls"},
 				Fields: []FieldSchema{

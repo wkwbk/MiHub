@@ -9,6 +9,50 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
+func TestGenerateVLESSEncryptionKeyPair(t *testing.T) {
+	dec, enc, auth, err := GenerateVLESSEncryptionKeyPair("")
+	if err != nil {
+		t.Fatalf("GenerateVLESSEncryptionKeyPair default failed: %v", err)
+	}
+	if auth != "x25519" {
+		t.Fatalf("expected default auth x25519, got %q", auth)
+	}
+	if !strings.HasPrefix(dec, "mlkem768x25519plus.native.600s.") {
+		t.Fatalf("unexpected decryption prefix: %s", dec)
+	}
+	if !strings.HasPrefix(enc, "mlkem768x25519plus.native.0rtt.") {
+		t.Fatalf("unexpected encryption prefix: %s", enc)
+	}
+	decKey, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(dec, "mlkem768x25519plus.native.600s."))
+	if err != nil || len(decKey) != 32 {
+		t.Fatalf("expected 32-byte x25519 private key, got len=%d err=%v", len(decKey), err)
+	}
+	encKey, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(enc, "mlkem768x25519plus.native.0rtt."))
+	if err != nil || len(encKey) != 32 {
+		t.Fatalf("expected 32-byte x25519 public key, got len=%d err=%v", len(encKey), err)
+	}
+
+	decPQ, encPQ, authPQ, err := GenerateVLESSEncryptionKeyPair("mlkem768")
+	if err != nil {
+		t.Fatalf("GenerateVLESSEncryptionKeyPair mlkem768 failed: %v", err)
+	}
+	if authPQ != "mlkem768" {
+		t.Fatalf("expected auth mlkem768, got %q", authPQ)
+	}
+	seedBytes, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(decPQ, "mlkem768x25519plus.native.600s."))
+	if err != nil || len(seedBytes) != 64 {
+		t.Fatalf("expected 64-byte mlkem768 seed, got len=%d err=%v", len(seedBytes), err)
+	}
+	ekBytes, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(encPQ, "mlkem768x25519plus.native.0rtt."))
+	if err != nil || len(ekBytes) != 1184 {
+		t.Fatalf("expected 1184-byte mlkem768 encapsulation key, got len=%d err=%v", len(ekBytes), err)
+	}
+
+	if _, _, _, err := GenerateVLESSEncryptionKeyPair("invalid"); err == nil {
+		t.Fatalf("expected error for unsupported auth mode")
+	}
+}
+
 func TestRenderXHTTPRealityAndClientFiltering(t *testing.T) {
 	uuidActive, _ := GenerateUUIDv4()
 	uuidDisabled, _ := GenerateUUIDv4()
