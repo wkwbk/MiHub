@@ -175,7 +175,7 @@ test.describe('MiHub Core E2E Workflows', () => {
     const profileModal = page.getByRole('dialog', { name: /新增订阅组/ });
     await expect(profileModal).toBeVisible();
     await profileModal.locator('#profile-name').fill('E2E主力订阅');
-    await profileModal.locator('#profile-custom-id').fill('e2e-main');
+    await profileModal.locator('#profile-link-id').fill('e2e-main');
 
     // Select manual nodes (active tab defaults to manualNodes) and subscriptions
     await profileModal.getByRole('button', { name: '全选', exact: true }).click();
