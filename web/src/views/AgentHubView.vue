@@ -1037,74 +1037,76 @@ onUnmounted(() => {
   <div class="w-full space-y-4">
     <!-- Unified Single-Row Workspace Top Bar -->
     <TooltipProvider :delay-duration="250">
-      <WorkspaceTopBar>
+      <WorkspaceTopBar stack-actions-on-mobile>
         <!-- Left Zone: Detail Focus Breadcrumb OR 6-Domain Underline Tabs -->
         <div
           v-if="isHostDetailMode && selectedWorker"
           data-testid="agent-hub-detail-back-bar"
-          class="flex min-w-0 flex-1 items-center gap-1.5 py-1.5"
+          class="flex basis-full md:basis-auto md:flex-1 min-w-0 items-center justify-between md:justify-start gap-2 py-1.5"
         >
-          <button
-            type="button"
-            data-testid="agent-hub-detail-back-btn"
-            class="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs sm:text-sm font-medium text-fg-muted hover:bg-active hover:text-fg transition-colors cursor-pointer"
-            @click="hostDetailOpen = false"
-          >
-            <ArrowLeft class="h-3.5 w-3.5 shrink-0" />
-            <span>{{ t('agents.hub.hostListBreadcrumb') }}</span>
-          </button>
-          <span aria-hidden="true" class="text-fg-subtle/60 select-none text-sm">/</span>
+          <div class="flex min-w-0 items-center gap-1">
+            <button
+              type="button"
+              data-testid="agent-hub-detail-back-btn"
+              class="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 sm:px-2 py-1 text-xs sm:text-sm font-medium text-fg-muted hover:bg-active hover:text-fg transition-colors cursor-pointer"
+              @click="hostDetailOpen = false"
+            >
+              <ArrowLeft class="h-3.5 w-3.5 shrink-0" />
+              <span>{{ t('agents.hub.hostListBreadcrumb') }}</span>
+            </button>
+            <span aria-hidden="true" class="text-fg-subtle/60 select-none text-sm shrink-0">/</span>
 
-          <!-- Host Switcher Dropdown -->
-          <DropdownMenu v-if="orderedNavWorkers.length > 1">
-            <DropdownMenuTrigger as-child>
-              <button
-                type="button"
-                :aria-label="t('agents.hub.switchHost')"
-                class="inline-flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs sm:text-sm font-semibold text-fg hover:bg-active data-[state=open]:bg-active transition-colors cursor-pointer"
-              >
-                <span
-                  class="h-2 w-2 rounded-full shrink-0"
-                  :class="selectedWorker.online ? 'bg-emerald-500' : 'bg-fg-subtle'"
-                />
-                <span class="truncate max-w-[160px] sm:max-w-[240px]">{{ selectedWorker.name }}</span>
-                <ChevronDown class="h-3.5 w-3.5 shrink-0 text-fg-muted" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" class="w-56 max-h-72 overflow-y-auto">
-              <DropdownMenuItem
-                v-for="wk in orderedNavWorkers"
-                :key="wk.id"
-                class="flex items-center justify-between gap-2"
-                @select="selectWorker(wk.id, true)"
-              >
-                <span class="flex min-w-0 items-center gap-2">
+            <!-- Host Switcher Dropdown -->
+            <DropdownMenu v-if="orderedNavWorkers.length > 1">
+              <DropdownMenuTrigger as-child>
+                <button
+                  type="button"
+                  :aria-label="t('agents.hub.switchHost')"
+                  class="inline-flex min-w-0 items-center gap-1.5 rounded-md px-1.5 sm:px-2 py-1 text-xs sm:text-sm font-semibold text-fg hover:bg-active data-[state=open]:bg-active transition-colors cursor-pointer"
+                >
                   <span
-                    class="h-1.5 w-1.5 rounded-full shrink-0"
-                    :class="wk.online ? 'bg-emerald-500' : 'bg-fg-subtle'"
+                    class="h-2 w-2 rounded-full shrink-0"
+                    :class="selectedWorker.online ? 'bg-emerald-500' : 'bg-fg-subtle'"
                   />
-                  <span class="truncate">{{ wk.name }}</span>
-                  <span
-                    v-if="wk.region"
-                    class="shrink-0 rounded bg-hover px-1 py-0.5 text-[10px] font-mono text-fg-muted uppercase"
-                  >
-                    {{ wk.region }}
+                  <span class="truncate max-w-[140px] sm:max-w-[240px]">{{ selectedWorker.name }}</span>
+                  <ChevronDown class="h-3.5 w-3.5 shrink-0 text-fg-muted" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" class="w-56 max-h-72 overflow-y-auto">
+                <DropdownMenuItem
+                  v-for="wk in orderedNavWorkers"
+                  :key="wk.id"
+                  class="flex items-center justify-between gap-2"
+                  @select="selectWorker(wk.id, true)"
+                >
+                  <span class="flex min-w-0 items-center gap-2">
+                    <span
+                      class="h-1.5 w-1.5 rounded-full shrink-0"
+                      :class="wk.online ? 'bg-emerald-500' : 'bg-fg-subtle'"
+                    />
+                    <span class="truncate">{{ wk.name }}</span>
+                    <span
+                      v-if="wk.region"
+                      class="shrink-0 rounded bg-hover px-1 py-0.5 text-[10px] font-mono text-fg-muted uppercase"
+                    >
+                      {{ wk.region }}
+                    </span>
                   </span>
-                </span>
-                <Check v-if="wk.id === selectedWorker.id" class="h-3.5 w-3.5 shrink-0 text-fg" />
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <div v-else class="inline-flex min-w-0 items-center gap-1.5 px-2 py-1 text-xs sm:text-sm font-semibold text-fg">
-            <span
-              class="h-2 w-2 rounded-full shrink-0"
-              :class="selectedWorker.online ? 'bg-emerald-500' : 'bg-fg-subtle'"
-            />
-            <span class="truncate max-w-[180px] sm:max-w-[260px]">{{ selectedWorker.name }}</span>
+                  <Check v-if="wk.id === selectedWorker.id" class="h-3.5 w-3.5 shrink-0 text-fg" />
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <div v-else class="inline-flex min-w-0 items-center gap-1.5 px-1.5 sm:px-2 py-1 text-xs sm:text-sm font-semibold text-fg">
+              <span
+                class="h-2 w-2 rounded-full shrink-0"
+                :class="selectedWorker.online ? 'bg-emerald-500' : 'bg-fg-subtle'"
+              />
+              <span class="truncate max-w-[160px] sm:max-w-[260px]">{{ selectedWorker.name }}</span>
+            </div>
           </div>
 
           <!-- Quick Prev / Next Pager -->
-          <div v-if="orderedNavWorkers.length > 1" class="ml-1 inline-flex shrink-0 items-center gap-0.5">
+          <div v-if="orderedNavWorkers.length > 1" class="md:ml-1 inline-flex shrink-0 items-center gap-0.5">
             <button
               type="button"
               class="inline-flex h-6 w-6 items-center justify-center rounded text-fg-muted hover:bg-active hover:text-fg transition-colors cursor-pointer"
@@ -1129,7 +1131,7 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <div v-else ref="mainTabsWrapperRef" class="relative min-w-0 max-w-full flex-1 -mb-px">
+        <div v-else ref="mainTabsWrapperRef" class="relative basis-full md:basis-auto min-w-0 max-w-full md:flex-1 -mb-px">
           <Tabs v-model="activeMainTab">
             <TabsList variant="underline" class="flex flex-nowrap justify-start">
               <TabsTrigger
@@ -1158,12 +1160,12 @@ onUnmounted(() => {
           <div
             v-if="tabsCanScrollLeft"
             aria-hidden="true"
-            class="pointer-events-none sm:hidden absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-canvas to-transparent"
+            class="pointer-events-none lg:hidden absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-canvas to-transparent"
           />
           <div
             v-if="tabsCanScrollRight"
             aria-hidden="true"
-            class="pointer-events-none sm:hidden absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-canvas to-transparent"
+            class="pointer-events-none lg:hidden absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-canvas to-transparent"
           />
         </div>
 
@@ -1239,8 +1241,9 @@ onUnmounted(() => {
             </PopoverContent>
           </Popover>
 
-          <!-- Combined Live SSE Push + Refresh Pill -->
-          <div class="inline-flex h-7 items-center rounded-md border border-line bg-surface/80 p-0.5 gap-0.5">
+          <!-- Combined Live SSE Push + Refresh Pill & Secondary Ops -->
+          <div class="flex items-center gap-2 shrink-0">
+            <div class="inline-flex h-7 items-center rounded-md border border-line bg-surface/80 p-0.5 gap-0.5">
             <Tooltip>
               <TooltipTrigger as-child>
                 <button
@@ -1328,6 +1331,7 @@ onUnmounted(() => {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          </div>
         </template>
       </WorkspaceTopBar>
     </TooltipProvider>

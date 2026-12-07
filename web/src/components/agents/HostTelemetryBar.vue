@@ -343,7 +343,7 @@ function singboxStatusText(worker: WorkerInfo): string {
         </div>
 
         <!-- Compact Action Bar -->
-        <div class="flex items-center gap-1.5 shrink-0">
+        <div class="flex w-full sm:w-auto items-center justify-between sm:justify-end gap-1.5 shrink-0">
           <!-- Time Window Segmented Control -->
           <div
             v-if="worker.metrics"
@@ -366,19 +366,20 @@ function singboxStatusText(worker: WorkerInfo): string {
             </button>
           </div>
 
-          <button
-            type="button"
-            class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
-            @click="emit('logs')"
-          >
-            <Terminal class="h-3.5 w-3.5" />
-            {{ t('agents.telemetry.viewLogs') }}
-          </button>
-          <MoreActionsMenu
-            trigger-class="h-8 w-8 border-line"
-            menu-width-class="w-44"
-            :aria-label="t('agents.telemetry.moreActionsAria')"
-          >
+          <div class="flex items-center gap-1.5 ml-auto sm:ml-0">
+            <button
+              type="button"
+              class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+              @click="emit('logs')"
+            >
+              <Terminal class="h-3.5 w-3.5" />
+              {{ t('agents.telemetry.viewLogs') }}
+            </button>
+            <MoreActionsMenu
+              trigger-class="h-8 w-8 border-line"
+              menu-width-class="w-44"
+              :aria-label="t('agents.telemetry.moreActionsAria')"
+            >
             <template #menu="{ close }">
               <button
                 type="button"
@@ -469,41 +470,62 @@ function singboxStatusText(worker: WorkerInfo): string {
                 {{ t('agents.telemetry.removeHost') }}
               </button>
             </template>
-          </MoreActionsMenu>
+            </MoreActionsMenu>
+          </div>
         </div>
       </div>
 
-      <!-- Row 2: Calm dot-separated metadata & core status -->
-      <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-muted font-mono">
-        <span :class="hideIp && worker.publicHost?.trim() ? BLURRED_IP_CLASS : ''">
-          {{ getPublicHostText(worker.publicHost) }}
-        </span>
-        <span class="text-fg-subtle">·</span>
-        <span>{{ worker.os }}/{{ worker.arch }}</span>
-        <template v-if="worker.version">
-          <span class="text-fg-subtle">·</span>
-          <span>Agent v{{ worker.version.replace(/^v/i, '') }}</span>
-        </template>
-        <span class="text-fg-subtle">·</span>
-        <span :title="t('agents.telemetry.versionTitle', { applied: worker.appliedVersion, target: worker.configVersion })">
-          {{ t('agents.telemetry.configVersion', { applied: worker.appliedVersion }) }}
-        </span>
-        <span class="text-fg-subtle">·</span>
-        <span class="inline-flex items-center gap-1" :title="worker.xrayVersion || ''">
+      <!-- Row 2: Structured mobile chips / calm desktop dot-separated metadata & core status -->
+      <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 sm:gap-x-2 sm:gap-y-1 text-[11px] sm:text-xs text-fg-muted font-mono">
+        <div class="flex flex-wrap items-center gap-1.5 sm:gap-x-2 sm:gap-y-1">
           <span
-            class="h-1.5 w-1.5 rounded-full"
-            :class="worker.xrayRunning && !worker.dryRun ? 'bg-emerald-500' : 'bg-fg-subtle'"
-          />
-          <span>Xray {{ xrayStatusText(worker) }}</span>
-        </span>
-        <span class="text-fg-subtle">·</span>
-        <span class="inline-flex items-center gap-1" :title="worker.singboxVersion || ''">
+            class="rounded bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0"
+            :class="hideIp && worker.publicHost?.trim() ? BLURRED_IP_CLASS : ''"
+          >
+            {{ getPublicHostText(worker.publicHost) }}
+          </span>
+          <span class="hidden sm:inline text-fg-subtle">·</span>
+          <span class="rounded bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0">
+            {{ worker.os }}/{{ worker.arch }}
+          </span>
+          <template v-if="worker.version">
+            <span class="hidden sm:inline text-fg-subtle">·</span>
+            <span class="rounded bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0">
+              Agent v{{ worker.version.replace(/^v/i, '') }}
+            </span>
+          </template>
+          <span class="hidden sm:inline text-fg-subtle">·</span>
           <span
-            class="h-1.5 w-1.5 rounded-full"
-            :class="worker.singboxRunning && !worker.dryRun ? 'bg-emerald-500' : 'bg-fg-subtle'"
-          />
-          <span>sing-box {{ singboxStatusText(worker) }}</span>
-        </span>
+            class="rounded bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0"
+            :title="t('agents.telemetry.versionTitle', { applied: worker.appliedVersion, target: worker.configVersion })"
+          >
+            {{ t('agents.telemetry.configVersion', { applied: worker.appliedVersion }) }}
+          </span>
+        </div>
+        <span class="hidden sm:inline text-fg-subtle">·</span>
+        <div class="flex flex-wrap items-center gap-1.5 sm:gap-x-2 sm:gap-y-1">
+          <span
+            class="inline-flex items-center gap-1 rounded bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0"
+            :title="worker.xrayVersion || ''"
+          >
+            <span
+              class="h-1.5 w-1.5 rounded-full shrink-0"
+              :class="worker.xrayRunning && !worker.dryRun ? 'bg-emerald-500' : 'bg-fg-subtle'"
+            />
+            <span>Xray {{ xrayStatusText(worker) }}</span>
+          </span>
+          <span class="hidden sm:inline text-fg-subtle">·</span>
+          <span
+            class="inline-flex items-center gap-1 rounded bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0"
+            :title="worker.singboxVersion || ''"
+          >
+            <span
+              class="h-1.5 w-1.5 rounded-full shrink-0"
+              :class="worker.singboxRunning && !worker.dryRun ? 'bg-emerald-500' : 'bg-fg-subtle'"
+            />
+            <span>sing-box {{ singboxStatusText(worker) }}</span>
+          </span>
+        </div>
       </div>
     </div>
 
@@ -848,37 +870,84 @@ function singboxStatusText(worker: WorkerInfo): string {
     <!-- Unified Clickable 3-Carrier Route & 24h Traffic Bar -->
     <button
       type="button"
-      class="w-full rounded-md border border-line bg-inset/40 hover:bg-hover/50 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs transition-colors text-left"
+      class="w-full rounded-md border border-line bg-inset/40 hover:bg-hover/50 px-3.5 py-2.5 sm:py-2 text-xs transition-colors text-left"
       @click="emit('netdiag')"
     >
-      <div
-        v-if="worker.netDiag?.results && worker.netDiag.results.length > 0"
-        class="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] min-w-0"
-      >
-        <span class="font-sans text-fg-muted shrink-0">{{ t('agents.telemetry.threeNetRoute') }}</span>
-        <span
-          v-for="item in worker.netDiag.results"
-          :key="item.carrier + item.name"
-          class="inline-flex items-center gap-1"
-          :title="`${t('agents.telemetry.lossTitle', { name: item.name, target: item.target, loss: item.lossPct })}${item.error ? ` · ${item.error}` : ''}`"
-        >
-          <span class="font-semibold text-fg uppercase">{{ item.carrier }}</span>
-          <template v-if="!item.error && item.avgMs > 0">
-            <span class="text-fg">{{ Math.round(item.avgMs) }}ms</span>
-            <span v-if="item.route" class="text-fg-muted">({{ item.route }})</span>
-          </template>
-          <span v-else class="text-status-danger">{{ t('agents.telemetry.timeout') }}</span>
+      <template v-if="worker.netDiag?.results && worker.netDiag.results.length > 0">
+        <!-- Mobile: Card-style header + aligned carrier rows -->
+        <div class="sm:hidden space-y-2">
+          <div class="flex items-center justify-between gap-2 text-[11px] text-fg-muted">
+            <span class="font-medium">{{ t('agents.telemetry.threeNetRoute') }}</span>
+            <span class="inline-flex items-center gap-0.5 shrink-0">
+              {{ t('agents.telemetry.routeAndTrafficAction') }}
+              <ChevronRight class="h-3.5 w-3.5" />
+            </span>
+          </div>
+          <div class="divide-y divide-line/60 font-mono text-[11px]">
+            <div
+              v-for="item in worker.netDiag.results"
+              :key="`m-${item.carrier}-${item.name}`"
+              class="flex items-center justify-between gap-2 py-1 first:pt-0 last:pb-0"
+              :title="`${t('agents.telemetry.lossTitle', { name: item.name, target: item.target, loss: item.lossPct })}${item.error ? ` · ${item.error}` : ''}`"
+            >
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-6 shrink-0 font-semibold text-fg uppercase">{{ item.carrier }}</span>
+                <span v-if="!item.error && item.avgMs > 0 && item.route" class="truncate text-fg-muted font-sans">
+                  {{ item.route }}
+                </span>
+                <span v-else-if="item.error || !(item.avgMs > 0)" class="truncate text-fg-subtle font-sans">
+                  —
+                </span>
+              </div>
+              <span
+                v-if="!item.error && item.avgMs > 0"
+                class="shrink-0 font-medium text-fg tabular-nums"
+              >
+                {{ Math.round(item.avgMs) }}ms
+              </span>
+              <span v-else class="shrink-0 text-status-danger font-sans">
+                {{ t('agents.telemetry.timeout') }}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Desktop (sm+): Compact single-row horizontal strip -->
+        <div class="hidden sm:flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] min-w-0">
+            <span class="font-sans text-fg-muted shrink-0">{{ t('agents.telemetry.threeNetRoute') }}</span>
+            <span
+              v-for="item in worker.netDiag.results"
+              :key="item.carrier + item.name"
+              class="inline-flex items-center gap-1"
+              :title="`${t('agents.telemetry.lossTitle', { name: item.name, target: item.target, loss: item.lossPct })}${item.error ? ` · ${item.error}` : ''}`"
+            >
+              <span class="font-semibold text-fg uppercase">{{ item.carrier }}</span>
+              <template v-if="!item.error && item.avgMs > 0">
+                <span class="text-fg">{{ Math.round(item.avgMs) }}ms</span>
+                <span v-if="item.route" class="text-fg-muted">({{ item.route }})</span>
+              </template>
+              <span v-else class="text-status-danger">{{ t('agents.telemetry.timeout') }}</span>
+            </span>
+          </div>
+          <span class="inline-flex items-center gap-0.5 text-[11px] text-fg-muted shrink-0">
+            {{ t('agents.telemetry.routeAndTrafficAction') }}
+            <ChevronRight class="h-3.5 w-3.5" />
+          </span>
+        </div>
+      </template>
+
+      <div v-else class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 text-[11px] text-fg-muted min-w-0">
+          <span class="truncate">{{ t('agents.telemetry.routeAndTrafficTitle') }}</span>
+          <span class="text-fg-subtle shrink-0">·</span>
+          <span class="text-fg-subtle shrink-0">{{ t('agents.telemetry.notTested') }}</span>
+        </div>
+        <span class="inline-flex items-center gap-0.5 text-[11px] text-fg-muted shrink-0">
+          {{ t('agents.telemetry.testNow') }}
+          <ChevronRight class="h-3.5 w-3.5" />
         </span>
       </div>
-      <div v-else class="flex items-center gap-2 text-[11px] text-fg-muted min-w-0">
-        <span>{{ t('agents.telemetry.routeAndTrafficTitle') }}</span>
-        <span class="text-fg-subtle">·</span>
-        <span class="text-fg-subtle">{{ t('agents.telemetry.notTested') }}</span>
-      </div>
-      <span class="inline-flex items-center gap-0.5 text-[11px] text-fg-muted shrink-0">
-        {{ worker.netDiag?.results && worker.netDiag.results.length > 0 ? t('agents.telemetry.routeAndTrafficAction') : t('agents.telemetry.testNow') }}
-        <ChevronRight class="h-3.5 w-3.5" />
-      </span>
     </button>
 
     <!-- Error / Failed Command Callouts Only -->

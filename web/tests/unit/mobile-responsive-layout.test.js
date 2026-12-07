@@ -184,4 +184,21 @@ describe('mobile responsive layout regressions', () => {
     expect(basicSettings).toContain('w-full xl:w-56 shrink-0');
     expect(advancedOptions).toContain('flex-col sm:flex-row sm:items-center gap-2');
   });
+
+  it('stacks AgentHubView top bar and optimizes HostTelemetryBar metadata & carrier routes on mobile', async () => {
+    const [workspaceTopBar, agentHubView, hostTelemetryBar] = await Promise.all([
+      readFile('src/components/layout/WorkspaceTopBar.vue', 'utf8'),
+      readFile('src/views/AgentHubView.vue', 'utf8'),
+      readFile('src/components/agents/HostTelemetryBar.vue', 'utf8'),
+    ]);
+
+    expect(workspaceTopBar).toContain('stackActionsOnMobile');
+    expect(workspaceTopBar).toContain('w-full md:w-auto justify-between md:justify-end');
+    expect(agentHubView).toContain('<WorkspaceTopBar stack-actions-on-mobile>');
+    expect(agentHubView).toContain('basis-full md:basis-auto md:flex-1 min-w-0 items-center justify-between md:justify-start');
+    expect(agentHubView).toContain('relative basis-full md:basis-auto min-w-0 max-w-full md:flex-1 -mb-px');
+    expect(hostTelemetryBar).toContain('flex w-full sm:w-auto items-center justify-between sm:justify-end');
+    expect(hostTelemetryBar).toContain('hidden sm:inline text-fg-subtle');
+    expect(hostTelemetryBar).toContain('divide-y divide-line/60');
+  });
 });
