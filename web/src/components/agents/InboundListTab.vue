@@ -62,12 +62,12 @@ const ALL_FILTER_VALUE = '__all__';
 
 const hostFilterOptions = computed(() => [
   { value: '', label: t('agents.inbounds.allHosts') },
-  ...props.workers.map((w) => ({ value: w.id, label: w.name })),
+  ...props.workers.filter((w) => Boolean(w.id?.trim())).map((w) => ({ value: w.id, label: w.name })),
 ]);
 
 const coreFilterOptions = computed(() => [
   { value: '', label: t('agents.inbounds.allCores') },
-  ...coreCatalog.value.cores.map((c) => ({ value: c.id, label: c.name })),
+  ...coreCatalog.value.cores.filter((c) => Boolean(c.id?.trim())).map((c) => ({ value: c.id, label: c.name })),
 ]);
 
 const protocolFilterOptions = computed(() => {
@@ -79,7 +79,7 @@ const protocolFilterOptions = computed(() => {
     : coreCatalog.value.cores;
   for (const core of sourceCores) {
     for (const p of core.protocols) {
-      if (!seen.has(p.id)) {
+      if (p.id?.trim() && !seen.has(p.id)) {
         seen.add(p.id);
         list.push({ value: p.id, label: p.id.toUpperCase() });
       }
@@ -91,6 +91,12 @@ const protocolFilterOptions = computed(() => {
     }
   }
   return list;
+});
+
+watch(protocolFilterOptions, (opts) => {
+  if (protocolFilter.value && !opts.some((o) => o.value === protocolFilter.value)) {
+    protocolFilter.value = '';
+  }
 });
 
 function effectiveCoreId(ib: InboundSpec): string {

@@ -215,13 +215,18 @@ const selectOptions = computed<SelectOptionNode[]>(() => {
   ];
 
   for (const [groupName, items] of Object.entries(groupedConfigs.value || {})) {
-    opts.push({
-      label: groupName,
-      options: items.map((item) => ({
+    const options = items
+      .filter((item) => Boolean(item.url?.trim()))
+      .map((item) => ({
         value: item.url,
         label: item.name,
-      })),
-    });
+      }));
+    if (options.length > 0) {
+      opts.push({
+        label: groupName,
+        options,
+      });
+    }
   }
 
   opts.push({

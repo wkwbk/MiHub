@@ -35,6 +35,8 @@ function mountInboundModal(props) {
         TabsList: PassThroughStub,
         TabsTrigger: PassThroughStub,
         Select: PassThroughStub,
+        SelectGroup: PassThroughStub,
+        SelectLabel: PassThroughStub,
         SelectTrigger: PassThroughStub,
         SelectValue: PassThroughStub,
         SelectContent: PassThroughStub,

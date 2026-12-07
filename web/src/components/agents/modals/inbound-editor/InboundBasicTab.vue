@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from '@/i18n/index.js';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import type { CoreDescriptor, CoreProtocolCapability, CoreRuntimeStatus } from '../../types.js';
 import DynamicSchemaFields from './DynamicSchemaFields.vue';
@@ -27,6 +27,34 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+
+const CATEGORY_LABEL_KEYS: Record<string, string> = {
+  proxy: 'agents.modals.inboundEditor.protocolCategoryProxy',
+  quic: 'agents.modals.inboundEditor.protocolCategoryQuic',
+  tunnel: 'agents.modals.inboundEditor.protocolCategoryTunnel',
+  local: 'agents.modals.inboundEditor.protocolCategoryLocal',
+};
+
+const groupedProtocols = computed(() => {
+  const groups = new Map<string, CoreProtocolCapability[]>();
+  for (const proto of props.availableProtocols) {
+    const category = (proto.category || 'other').trim().toLowerCase() || 'other';
+    const list = groups.get(category);
+    if (list) {
+      list.push(proto);
+    } else {
+      groups.set(category, [proto]);
+    }
+  }
+  return Array.from(groups.entries()).map(([category, items]) => {
+    const labelKey = CATEGORY_LABEL_KEYS[category];
+    return {
+      category,
+      label: labelKey ? t(labelKey) : category,
+      items,
+    };
+  });
+});
 
 const hasInlineProtocolSection = computed(() =>
   ['shadowsocks', 'hysteria2', 'tuic', 'wireguard', 'mixed', 'http', 'dokodemo-door'].includes(
@@ -123,24 +151,45 @@ function coreStatusBadge(core: CoreDescriptor): { label: string; dotClass: strin
       </div>
 
       <!-- Protocol Selector (filtered strictly by selected Core) -->
-      <div class="grid grid-cols-1 sm:grid-cols-[110px_1fr] items-start gap-x-3 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right sm:pt-1.5">{{ t('agents.modals.inboundEditor.protocolLabel') }}</span>
-        <div class="flex flex-wrap gap-1.5" data-testid="protocol-selector">
-          <button
-            v-for="proto in availableProtocols"
-            :key="proto.id"
-            type="button"
-            :data-protocol="proto.id"
-            class="px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors"
-            :class="
-              form.protocol === proto.id
-                ? 'border-accent bg-accent/15 text-fg'
-                : 'border-line bg-inset text-fg-muted hover:border-line-strong hover:text-fg'
-            "
-            @click="emit('select-protocol', proto.id)"
+      <div class="grid grid-cols-1 sm:grid-cols-[110px_1fr] items-center gap-x-3 gap-y-1.5">
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.protocolLabel') }}</span>
+        <div class="min-w-0" data-testid="protocol-selector">
+          <Select
+            :key="form.core"
+            :model-value="form.protocol"
+            @update:model-value="(val) => emit('select-protocol', String(val ?? ''))"
           >
-            {{ proto.label }}
-          </button>
+            <SelectTrigger :aria-label="t('agents.modals.inboundEditor.protocolLabel')" size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <template v-if="groupedProtocols.length > 1">
+                <SelectGroup v-for="group in groupedProtocols" :key="group.category">
+                  <SelectLabel class="text-[11px] font-medium text-fg-subtle">
+                    {{ group.label }}
+                  </SelectLabel>
+                  <SelectItem
+                    v-for="proto in group.items"
+                    :key="proto.id"
+                    :data-protocol="proto.id"
+                    :value="proto.id"
+                  >
+                    {{ proto.label }}
+                  </SelectItem>
+                </SelectGroup>
+              </template>
+              <template v-else>
+                <SelectItem
+                  v-for="proto in availableProtocols"
+                  :key="proto.id"
+                  :data-protocol="proto.id"
+                  :value="proto.id"
+                >
+                  {{ proto.label }}
+                </SelectItem>
+              </template>
+            </SelectContent>
+          </Select>
         </div>
       </div>
     </div>
@@ -233,6 +282,7 @@ function coreStatusBadge(core: CoreDescriptor): { label: string; dotClass: strin
       />
       <DynamicSchemaFields
         v-if="hasProtocolSchemaFields"
+        :key="`${form.core}:${form.protocol}`"
         :fields="currentCap.fields || []"
         :values="form.protocolSettings"
         @update-value="(key, val) => emit('update-protocol-field', key, val)"

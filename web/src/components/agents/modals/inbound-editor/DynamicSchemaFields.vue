@@ -14,6 +14,15 @@ const emit = defineEmits<{
   'update-value': [key: string, value: unknown];
 }>();
 
+const EMPTY_SELECT_SENTINEL = '__empty__';
+
+function toSelectOptionValue(val: unknown): string {
+  if (val === null || val === undefined || String(val) === '') {
+    return EMPTY_SELECT_SENTINEL;
+  }
+  return String(val);
+}
+
 function isFieldVisible(field: FieldSchema): boolean {
   if (!field.visibleWhen) return true;
   const current = String(props.values[field.visibleWhen.key] ?? '');
@@ -25,6 +34,20 @@ const visibleFields = computed(() => props.fields.filter(isFieldVisible));
 function stringVal(key: string): string {
   const v = props.values[key];
   return v === undefined || v === null ? '' : String(v);
+}
+
+function selectModelValue(field: FieldSchema): string {
+  const raw = stringVal(field.key);
+  if (raw === '' && (field.options || []).some((opt) => (opt.value ?? '') === '')) {
+    return EMPTY_SELECT_SENTINEL;
+  }
+  return raw;
+}
+
+function handleSelectUpdate(field: FieldSchema, val: unknown): void {
+  const mapped =
+    val === null || val === undefined || String(val) === EMPTY_SELECT_SENTINEL ? '' : String(val);
+  emit('update-value', field.key, mapped);
 }
 
 function boolVal(key: string, fallback = false): boolean {
@@ -61,14 +84,18 @@ function jsonInvalid(field: FieldSchema): boolean {
         <!-- Select -->
         <Select
           v-if="field.type === 'select'"
-          :model-value="stringVal(field.key)"
-          @update:model-value="(val) => emit('update-value', field.key, String(val ?? ''))"
+          :model-value="selectModelValue(field)"
+          @update:model-value="(val) => handleSelectUpdate(field, val)"
         >
           <SelectTrigger :data-schema-field="field.key" size="sm">
-            <SelectValue />
+            <SelectValue :placeholder="field.placeholder" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem v-for="opt in field.options || []" :key="opt.value" :value="opt.value">
+            <SelectItem
+              v-for="opt in field.options || []"
+              :key="toSelectOptionValue(opt.value)"
+              :value="toSelectOptionValue(opt.value)"
+            >
               {{ opt.label }}
             </SelectItem>
           </SelectContent>

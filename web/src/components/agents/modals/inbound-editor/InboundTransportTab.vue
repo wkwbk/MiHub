@@ -70,6 +70,7 @@ const { t } = useI18n();
     <!-- Declarative Schema-Driven Transport Fields (zero bespoke Vue pages for new transports) -->
     <DynamicSchemaFields
       v-if="transportDesc?.fields?.length"
+      :key="form.network"
       :fields="transportDesc.fields"
       :values="transportSchemaValues || {}"
       @update-value="(key, val) => emit('update-schema-field', key, val)"

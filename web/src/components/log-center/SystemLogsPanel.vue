@@ -94,10 +94,13 @@ let unmounted = false;
 const moduleOptions = computed(() => {
   const seen = new Set<string>(COMMON_MODULES);
   for (const item of entries.value) {
-    if (item.module) seen.add(item.module);
+    const mod = item.module?.trim();
+    if (mod) seen.add(mod);
   }
   return Array.from(seen);
 });
+
+const selectableFiles = computed(() => files.value.filter((f) => Boolean(f.name?.trim())));
 
 const filteredEntries = computed(() => {
   const minRank = filterLevel.value !== 'all' ? (LEVEL_RANK[filterLevel.value.toUpperCase()] ?? 0) : -1;
@@ -461,12 +464,12 @@ onUnmounted(() => {
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-          <Select v-if="files.length > 1" v-model="selectedFile">
+          <Select v-if="selectableFiles.length > 1" v-model="selectedFile">
             <SelectTrigger class="h-8 w-42.5 text-xs font-mono">
               <SelectValue :placeholder="t('logsCenter.system.fileLabel')" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem v-for="f in files" :key="f.name" :value="f.name">
+              <SelectItem v-for="f in selectableFiles" :key="f.name" :value="f.name">
                 {{ f.name }}
               </SelectItem>
             </SelectContent>

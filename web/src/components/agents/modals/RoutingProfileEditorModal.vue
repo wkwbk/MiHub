@@ -71,12 +71,14 @@ const outboundTagOptions = computed(() => {
     { value: 'blocked', label: t('agents.modals.routingProfile.targetBlocked') },
   ];
   for (const b of props.balancers || []) {
+    if (!b.tag?.trim()) continue;
     opts.push({
       value: `balancer:${b.tag}`,
       label: `⚖ balancer:${b.tag} (${b.strategy}${b.remark ? ` · ${b.remark}` : ''})`,
     });
   }
   for (const gob of props.globalOutbounds) {
+    if (!gob.tag?.trim()) continue;
     opts.push({
       value: gob.tag,
       label: `→ ${gob.tag} (${gob.protocol}${gob.remark ? ` · ${gob.remark}` : ''})`,

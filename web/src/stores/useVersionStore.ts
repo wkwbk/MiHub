@@ -27,11 +27,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.4.0-rc.3)
-  const localChangelog = `✨ **全量补齐 Xray 与 sing-box 服务端协议矩阵（预览版）**
-- **Xray-core 新增原生协议（现共 10 种）**：新增原生 \`hysteria\`（Hysteria2，支持 Salamander/Brutal 自动转 \`finalmask\`、端口跳跃与 \`hysteria2://\` 分享链接）与 \`masque\`（HTTP/3 IP 隧道）。
-- **sing-box 新增 7 种服务端协议/端点（现共 16 种）**：新增 \`naive\`（NaiveProxy H2/H3）、\`shadowtls\`（v3/v2/v1 握手伪装与 \`detour\` 串联）、\`snell\`（v5/v6 自动生成 PSK）、\`direct\`（端口转发）以及渲染至 \`endpoints\` 数组的 \`wireguard\`、\`tailscale\`（支持 Exit Node 与 Headscale）和 \`masque\`。
-- **协议级声明式 Schema 表单与引导**：所有新协议均由后端 \`ProtocolCapability\` 自动下发中文指引、客户端兼容徽章与表单字段，通过 \`protocolSettings\` 统一存储。`;
+  // 当前版本本地更新日志 (v1.4.0-rc.4)
+  const localChangelog = `🔧 **入站协议下拉改造与动态下拉空值崩溃修复（预览版）**
+- **修复 \`sing-box\` 部分协议选中崩溃**：修复 \`DynamicSchemaFields\` 将空字符串选项直接传入 \`reka-ui\` \`<SelectItem>\` 导致 \`NaiveProxy\` 与 \`Direct 端口转发\` 报错的问题，并按内核与协议为动态表单绑定 \`key\`，避免跨协议共享字段名时的文案残留。
+- **入站协议改为分组下拉菜单**：将入站编辑弹窗的协议按钮改造为按类别分组的下拉选择框（QUIC 高速协议 / 代理协议 / 隧道与转发 / 本地代理），大幅优化移动端纵向空间；同步升级用户「按协议授权」列表以动态读取全量内核协议矩阵。
+- **全仓动态下拉空值防崩溃加固**：统一排查并加固节点预览筛选、订阅分享选择、主机出站/路由规则、路由测试器、日志中心与内核版本选择等处的动态 \`<SelectItem>\` 空值过滤与联动清理。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')

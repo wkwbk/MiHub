@@ -51,7 +51,7 @@ const workerOptions = computed(() =>
 const workerInboundOptions = computed(() => {
   const opts = [{ value: '', label: t('agents.routeTester.anyInbound') }];
   for (const ib of props.inbounds) {
-    if (ib.workerId === form.workerId) {
+    if (ib.workerId === form.workerId && ib.tag?.trim()) {
       opts.push({ value: ib.tag, label: `${ib.tag} (${ib.remark})` });
     }
   }

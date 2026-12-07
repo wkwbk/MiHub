@@ -89,6 +89,8 @@ function mountInboundModal(props) {
         TabsList: PassThroughStub,
         TabsTrigger: TabsTriggerStub,
         Select: SelectStub,
+        SelectGroup: PassThroughStub,
+        SelectLabel: PassThroughStub,
         SelectTrigger: SelectTriggerStub,
         SelectValue: PassThroughStub,
         SelectContent: PassThroughStub,
@@ -108,6 +110,15 @@ async function clickSave(wrapper) {
   expect(saveBtn).toBeTruthy();
   await saveBtn.trigger('click');
   await flushPromises();
+}
+
+async function selectProtocol(wrapper, protocolId) {
+  const protocolSelector = wrapper.get('[data-testid="protocol-selector"]');
+  expect(protocolSelector.find(`[data-protocol="${protocolId}"]`).exists()).toBe(true);
+  const select = protocolSelector.findComponent(SelectStub);
+  expect(select.exists()).toBe(true);
+  await select.vm.$emit('update:modelValue', protocolId);
+  await nextTick();
 }
 
 describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', () => {
@@ -199,8 +210,7 @@ describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', 
     });
     await flushPromises();
 
-    await wrapper.get('[data-protocol="shadowsocks"]').trigger('click');
-    await nextTick();
+    await selectProtocol(wrapper, 'shadowsocks');
 
     const passwordInput = wrapper.find('input[placeholder*="Base64 PSK"]');
     await passwordInput.setValue('ss-secret');
@@ -235,8 +245,7 @@ describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', 
     expect(wrapper.find('[data-protocol="dokodemo-door"]').exists()).toBe(false);
     expect(wrapper.find('[data-protocol="hysteria2"]').exists()).toBe(true);
 
-    await wrapper.get('[data-protocol="hysteria2"]').trigger('click');
-    await nextTick();
+    await selectProtocol(wrapper, 'hysteria2');
 
     const portHoppingInput = wrapper.find('input[placeholder*="20000-30000"]');
     await portHoppingInput.setValue('20000-20500');
@@ -269,8 +278,7 @@ describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', 
 
     await wrapper.get('[data-core="sing-box"]').trigger('click');
     await nextTick();
-    await wrapper.get('[data-protocol="vless"]').trigger('click');
-    await nextTick();
+    await selectProtocol(wrapper, 'vless');
 
     const tabs = wrapper.findComponent(TabsStub);
     await tabs.vm.$emit('update:modelValue', 'network');
@@ -312,8 +320,7 @@ describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', 
     });
     await flushPromises();
 
-    await wrapper.get('[data-protocol="wireguard"]').trigger('click');
-    await nextTick();
+    await selectProtocol(wrapper, 'wireguard');
 
     const genBtn = wrapper.findAll('button').find((b) => b.text().includes('生成密钥'));
     await genBtn.trigger('click');
@@ -481,8 +488,7 @@ describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', 
 
     await wrapper.get('[data-core="sing-box"]').trigger('click');
     await nextTick();
-    await wrapper.get('[data-protocol="shadowtls"]').trigger('click');
-    await nextTick();
+    await selectProtocol(wrapper, 'shadowtls');
 
     expect(wrapper.find('[data-testid="protocol-guide-banner"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="dynamic-schema-fields"]').exists()).toBe(true);
@@ -516,8 +522,7 @@ describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', 
     });
     await flushPromises();
 
-    await wrapper.get('[data-protocol="hysteria"]').trigger('click');
-    await nextTick();
+    await selectProtocol(wrapper, 'hysteria');
 
     expect(wrapper.find('[data-testid="protocol-guide-banner"]').exists()).toBe(true);
     await wrapper.get('input[placeholder*="20000-30000"]').setValue('30000-30500');
@@ -530,5 +535,89 @@ describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', 
     expect(submitted.protocol).toBe('hysteria');
     expect(submitted.hysteria2Settings).toMatchObject({ portHopping: '30000-30500' });
     expect(submitted.protocolSettings).toMatchObject({ udpIdleTimeout: 90 });
+  });
+
+  it('sing-box 下选择 NaiveProxy 与 Direct 端口转发可将空字符串网络选项映射为哨兵值并还原提交', async () => {
+    requestMock.mockResolvedValue({ success: true, inbound: { id: 'ib-sb-empty-opt' }, syncedCount: 1 });
+
+    const wrapper = mountInboundModal({
+      show: true,
+      editingInbound: null,
+      workers: BASE_WORKERS,
+      defaultWorkerId: 'wk-1',
+      inboundsCount: 0,
+    });
+    await flushPromises();
+
+    await wrapper.get('[data-core="sing-box"]').trigger('click');
+    await nextTick();
+
+    // 1. NaiveProxy: 默认 network=tcp，切换至 TCP+UDP ('') 时映射哨兵值并显露 quicCongestionControl
+    await selectProtocol(wrapper, 'naive');
+    let dynamicFields = wrapper.get('[data-testid="dynamic-schema-fields"]');
+    expect(dynamicFields.findAllComponents(SelectItemStub).every((item) => item.props('value') !== '')).toBe(true);
+    expect(wrapper.find('[data-schema-field="quicCongestionControl"]').exists()).toBe(false);
+
+    let networkSelect = dynamicFields
+      .findAllComponents(SelectStub)
+      .find((s) => s.find('[data-schema-field="network"]').exists());
+    expect(networkSelect).toBeTruthy();
+    await networkSelect.vm.$emit('update:modelValue', '__empty__');
+    await nextTick();
+
+    expect(wrapper.find('[data-schema-field="quicCongestionControl"]').exists()).toBe(true);
+
+    await clickSave(wrapper);
+
+    const naiveSubmitted = JSON.parse(requestMock.mock.calls[0][1].body);
+    expect(naiveSubmitted.core).toBe('sing-box');
+    expect(naiveSubmitted.protocol).toBe('naive');
+    expect(naiveSubmitted.port).toBe(443);
+    expect(naiveSubmitted.protocolSettings).toMatchObject({
+      network: '',
+      quicCongestionControl: 'bbr',
+    });
+
+    // 2. Direct 端口转发: 默认 network=''，回填地址与端口后在切换并选回空值时仍正常序列化
+    requestMock.mockClear();
+    const wrapper2 = mountInboundModal({
+      show: true,
+      editingInbound: null,
+      workers: BASE_WORKERS,
+      defaultWorkerId: 'wk-1',
+      inboundsCount: 0,
+    });
+    await flushPromises();
+
+    await wrapper2.get('[data-core="sing-box"]').trigger('click');
+    await nextTick();
+    await selectProtocol(wrapper2, 'direct');
+
+    dynamicFields = wrapper2.get('[data-testid="dynamic-schema-fields"]');
+    expect(dynamicFields.findAllComponents(SelectItemStub).every((item) => item.props('value') !== '')).toBe(true);
+
+    networkSelect = dynamicFields
+      .findAllComponents(SelectStub)
+      .find((s) => s.find('[data-schema-field="network"]').exists());
+    expect(networkSelect.props('modelValue')).toBe('__empty__');
+
+    await wrapper2.get('[data-schema-field="overrideAddress"]').setValue('1.1.1.1');
+    await wrapper2.get('[data-schema-field="overridePort"]').setValue('8443');
+    await networkSelect.vm.$emit('update:modelValue', 'udp');
+    await nextTick();
+    await networkSelect.vm.$emit('update:modelValue', '__empty__');
+    await nextTick();
+
+    await clickSave(wrapper2);
+
+    const directSubmitted = JSON.parse(requestMock.mock.calls[0][1].body);
+    expect(directSubmitted.core).toBe('sing-box');
+    expect(directSubmitted.protocol).toBe('direct');
+    expect(directSubmitted.port).toBe(12345);
+    expect(directSubmitted.protocolSettings).toMatchObject({
+      overrideAddress: '1.1.1.1',
+      overridePort: 8443,
+      network: '',
+    });
   });
 });

@@ -170,9 +170,13 @@ const copyToClipboard = async () => {
   }, 2000);
 };
 
+const selectableProfiles = computed(() =>
+  (props.profiles || []).filter((p) => Boolean(getProfileShareIdentifier(p))),
+);
+
 const selectedProfile = computed<ProfileConfig | null>(() => {
   if (selectedId.value === 'default') return null;
-  return (props.profiles || []).find((p) => getProfileShareIdentifier(p) === selectedId.value) || null;
+  return selectableProfiles.value.find((p) => getProfileShareIdentifier(p) === selectedId.value) || null;
 });
 
 const shortLinkEnabled = computed(() =>
@@ -304,7 +308,7 @@ onUnmounted(() => {
           <SelectContent>
             <SelectItem value="default">{{ t('dashboard.linkCard.defaultSubscription') }}</SelectItem>
             <SelectItem
-              v-for="profile in profiles || []"
+              v-for="profile in selectableProfiles"
               :key="profile.id"
               :value="getProfileShareIdentifier(profile)"
             >

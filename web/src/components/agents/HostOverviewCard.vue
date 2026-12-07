@@ -29,10 +29,12 @@ const busy = ref(false);
 const { t } = useI18n();
 
 const outboundTagOptions = computed(() =>
-  props.outbounds.map((ob) => ({
-    value: ob.tag,
-    label: `${ob.tag} (${ob.protocol})${ob.remark ? ` · ${ob.remark}` : ''}`,
-  })),
+  props.outbounds
+    .filter((ob) => Boolean(ob.tag?.trim()))
+    .map((ob) => ({
+      value: ob.tag,
+      label: `${ob.tag} (${ob.protocol})${ob.remark ? ` · ${ob.remark}` : ''}`,
+    })),
 );
 
 const defaultOutboundTag = computed(

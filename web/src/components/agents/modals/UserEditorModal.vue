@@ -24,6 +24,7 @@ import {
   fromDatetimeLocal,
   toDatetimeLocal,
 } from '../constants.js';
+import { coreCatalog } from './inbound-editor/coreCapabilities.js';
 import type { InboundSpec, UserInboundScope, UserSpec, WorkerInfo } from '../types.js';
 
 const props = defineProps<{
@@ -72,6 +73,35 @@ const scopeOptions = computed<Array<{ id: UserInboundScope; label: string }>>(()
   { id: 'workers', label: t('agents.modals.userEditor.scopeWorkers') },
   { id: 'protocols', label: t('agents.modals.userEditor.scopeProtocols') },
 ]);
+
+const protocolScopeOptions = computed(() => {
+  const byProto = new Map<string, { value: string; label: string; cores: string[] }>();
+  for (const core of coreCatalog.value.cores) {
+    for (const proto of core.protocols) {
+      const id = proto.id?.trim();
+      if (!id) continue;
+      const existing = byProto.get(id);
+      if (existing) {
+        if (!existing.cores.includes(core.name)) {
+          existing.cores.push(core.name);
+        }
+      } else {
+        byProto.set(id, {
+          value: id,
+          label: proto.label,
+          cores: [core.name],
+        });
+      }
+    }
+  }
+  if (byProto.size === 0) {
+    return INBOUND_PROTOCOL_OPTIONS;
+  }
+  return Array.from(byProto.values()).map((item) => ({
+    value: item.value,
+    label: `${item.label} (${item.cores.join(' / ')})`,
+  }));
+});
 
 const assignableInbounds = computed(() =>
   props.inbounds.filter((ib) => !ib.tag?.startsWith('relay-in-')),
@@ -548,7 +578,7 @@ async function submitUser() {
                 <button
                   type="button"
                   class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
-                  @click="form.allowedProtocols = INBOUND_PROTOCOL_OPTIONS.map((p) => p.value)"
+                  @click="form.allowedProtocols = protocolScopeOptions.map((p) => p.value)"
                 >
                   {{ t('agents.modals.userEditor.selectAllProtocols') }}
                 </button>
@@ -561,9 +591,9 @@ async function submitUser() {
                 </button>
               </div>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[45vh] overflow-y-auto">
               <label
-                v-for="opt in INBOUND_PROTOCOL_OPTIONS"
+                v-for="opt in protocolScopeOptions"
                 :key="opt.value"
                 class="flex items-center justify-between gap-2 rounded-md border px-3 py-2.5 cursor-pointer transition-colors"
                 :class="

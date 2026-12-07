@@ -688,7 +688,9 @@ const loadNodes = async () => {
     // 更新可用筛选选项
     // 协议类型按常见程度排序
     const protocolOrder = ['vmess', 'vless', 'trojan', 'ss', 'ssr', 'hysteria2', 'tuic', 'socks5', 'anytls', 'unknown'];
-    availableProtocols.value = Object.keys(protocolStats.value).sort((a, b) => {
+    availableProtocols.value = Object.keys(protocolStats.value)
+      .filter((key) => key.trim() !== '')
+      .sort((a, b) => {
       const aIndex = protocolOrder.indexOf(a.toLowerCase());
       const bIndex = protocolOrder.indexOf(b.toLowerCase());
       if (aIndex === -1 && bIndex === -1) return a.localeCompare(b);
@@ -712,7 +714,9 @@ const loadNodes = async () => {
       '澳大利亚',
       '其他',
     ];
-    availableRegions.value = Object.keys(regionStats.value).sort((a, b) => {
+    availableRegions.value = Object.keys(regionStats.value)
+      .filter((key) => key.trim() !== '')
+      .sort((a, b) => {
       const aIndex = regionOrder.indexOf(a);
       const bIndex = regionOrder.indexOf(b);
       if (aIndex === -1 && bIndex === -1) return a.localeCompare(b);

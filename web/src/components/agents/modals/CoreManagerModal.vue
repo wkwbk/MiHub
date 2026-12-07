@@ -51,7 +51,9 @@ const selectedVersion = ref<Record<string, string>>({});
 const busyAction = ref('');
 
 const currentEntry = computed<ProbeCoreEntry | null>(() => engines.value[activeTab.value] || null);
-const currentReleases = computed<ProbeCoreRelease[]>(() => releasesByEngine.value[activeTab.value] || []);
+const currentReleases = computed<ProbeCoreRelease[]>(() =>
+  (releasesByEngine.value[activeTab.value] || []).filter((r) => Boolean(r.tag?.trim())),
+);
 
 function applyStatusPayload(res: ProbeCoresStatus) {
   if (res.engines) {
