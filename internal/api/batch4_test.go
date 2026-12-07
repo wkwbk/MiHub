@@ -807,6 +807,84 @@ func TestBatch4SubscriptionAccessNotification(t *testing.T) {
 		t.Fatalf("unexpected access log details: %+v", detailsMap)
 	}
 
+	// Per-profile notifyOnAccess=false should mute pull notifications even when global subscriptionAccess is enabled.
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/profiles", adminH, map[string]any{
+		"name":           "MutedProfile",
+		"customId":       "muted-prof",
+		"enabled":        true,
+		"isPublic":       false,
+		"notifyOnAccess": false,
+		"subscriptions":  []any{},
+		"manualNodes":    []any{},
+	})
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create muted profile failed: %d %s", resp.StatusCode, string(body))
+	}
+	var createdProf struct {
+		Data map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(body, &createdProf); err != nil || createdProf.Data == nil {
+		t.Fatalf("unmarshal created profile failed: %s", string(body))
+	}
+	if v, ok := createdProf.Data["notifyOnAccess"].(bool); !ok || v {
+		t.Fatalf("expected created profile notifyOnAccess=false, got %#v", createdProf.Data["notifyOnAccess"])
+	}
+	mutedID, _ := createdProf.Data["id"].(string)
+
+	reqMuted, _ := http.NewRequest(http.MethodGet, base+"/sub/muted-prof?target=clash", nil)
+	reqMuted.Header.Set("User-Agent", "ClashMeta/1.18.0")
+	mutedResp, err := http.DefaultClient.Do(reqMuted)
+	if err != nil {
+		t.Fatalf("fetch muted profile failed: %v", err)
+	}
+	mutedResp.Body.Close()
+	if mutedResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on muted profile fetch, got %d", mutedResp.StatusCode)
+	}
+	time.Sleep(150 * time.Millisecond)
+	mu.Lock()
+	if len(tgTexts) != 0 || len(whEvents) != 0 {
+		mu.Unlock()
+		t.Fatalf("expected no notification when profile notifyOnAccess=false, got tg=%d wh=%d", len(tgTexts), len(whEvents))
+	}
+	mu.Unlock()
+
+	// Re-enabling notifyOnAccess=true on the profile should resume notifications.
+	resp, body = doReqWithHeaders(t, http.MethodPatch, base+"/api/profiles/"+mutedID, adminH, map[string]any{
+		"notifyOnAccess": true,
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("patch profile notifyOnAccess=true failed: %d %s", resp.StatusCode, string(body))
+	}
+	reqUnmuted, _ := http.NewRequest(http.MethodGet, base+"/sub/muted-prof?target=clash", nil)
+	reqUnmuted.Header.Set("User-Agent", "ClashMeta/1.18.0")
+	unmutedResp, err := http.DefaultClient.Do(reqUnmuted)
+	if err != nil {
+		t.Fatalf("fetch unmuted profile failed: %v", err)
+	}
+	unmutedResp.Body.Close()
+	if unmutedResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on unmuted profile fetch, got %d", unmutedResp.StatusCode)
+	}
+	deadline = time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		mu.Lock()
+		done := len(tgTexts) >= 1 && len(whEvents) >= 1
+		mu.Unlock()
+		if done {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	mu.Lock()
+	if len(tgTexts) != 1 || !strings.Contains(tgTexts[0], "MutedProfile") || len(whEvents) != 1 {
+		mu.Unlock()
+		t.Fatalf("expected 1 notification after notifyOnAccess=true, got tg=%+v wh=%+v", tgTexts, whEvents)
+	}
+	tgTexts = nil
+	whEvents = nil
+	mu.Unlock()
+
 	// Disable subscriptionAccess -> fetching subscription should not notify.
 	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/settings", adminH, map[string]any{
 		"notifications": map[string]any{

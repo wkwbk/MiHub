@@ -197,6 +197,8 @@ export default {
     fetchLimitModeLabel: '超频处理方式',
     fetchLimitCache: '温和缓存（返回缓存）',
     fetchLimitStrict: '严格拦截（返回 429）',
+    notifyOnAccessLabel: '被拉取时发送通知',
+    notifyOnAccessHint: '开启时跟随全局「订阅被拉取通知」设置；关闭后该订阅组被拉取时不发送推送提醒',
     nodeNameVisibility: '节点名称与可见性',
     manualPrefixText: '手动节点前缀文本',
     followGlobalEmpty: '留空则跟随全局',

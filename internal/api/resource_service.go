@@ -616,17 +616,22 @@ func (rt *Router) createProfile(ctx context.Context, body map[string]any, opts p
 		if b, ok := body["enabled"].(bool); ok {
 			enabled = b
 		}
+		notifyOnAccess := true
+		if b, ok := body["notifyOnAccess"].(bool); ok {
+			notifyOnAccess = b
+		}
 		target := trimmedStr(body, "target")
 		if target == "" {
 			target = "clash"
 		}
 		next = map[string]any{
-			"id":            id,
-			"name":          trimmedStr(body, "name"),
-			"description":   strVal(body, "description"),
-			"tags":          repo.NormalizeTagArray(body["tags"]),
-			"enabled":       enabled,
-			"isPublic":      toBoolFlag(body["isPublic"]),
+			"id":             id,
+			"name":           trimmedStr(body, "name"),
+			"description":    strVal(body, "description"),
+			"tags":           repo.NormalizeTagArray(body["tags"]),
+			"enabled":        enabled,
+			"isPublic":       toBoolFlag(body["isPublic"]),
+			"notifyOnAccess": notifyOnAccess,
 			"customId":      trimmedStr(body, "customId"),
 			"subscriptions": subIDs,
 			"manualNodes":   mnIDs,
@@ -704,6 +709,9 @@ func (rt *Router) patchProfile(ctx context.Context, id string, body map[string]a
 		}
 		if b, ok := body["isPublic"].(bool); ok {
 			next["isPublic"] = b
+		}
+		if b, ok := body["notifyOnAccess"].(bool); ok {
+			next["notifyOnAccess"] = b
 		}
 		if _, has := body["target"]; has {
 			if t := trimmedStr(body, "target"); t != "" {

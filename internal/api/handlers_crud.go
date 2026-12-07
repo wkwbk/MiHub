@@ -53,7 +53,7 @@ var (
 	}
 	profileEditableFields = []string{
 		"name", "description", "desc", "remark", "customId", "linkId", "shortLink",
-		"enabled", "isPublic", "subscriptions", "manualNodes", "subProfiles",
+		"enabled", "isPublic", "notifyOnAccess", "subscriptions", "manualNodes", "subProfiles",
 		"tags", "transformMode", "smartPreset", "customVisualRules", "templateConfig",
 		"externalBackend", "enableUdp", "skipCertVerify", "enableRelay", "target",
 		"prefixSettings", "operators",
@@ -595,6 +595,11 @@ func sanitizeProfileFields(raw map[string]any, base map[string]any) (map[string]
 		isPub = b
 	}
 	out["isPublic"] = isPub
+	notifyOnAccess := true
+	if b, ok := out["notifyOnAccess"].(bool); ok {
+		notifyOnAccess = b
+	}
+	out["notifyOnAccess"] = notifyOnAccess
 
 	if dc, ok := repo.ToInt64(base["downloadCount"]); ok {
 		out["downloadCount"] = dc

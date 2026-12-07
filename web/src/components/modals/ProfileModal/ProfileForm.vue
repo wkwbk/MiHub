@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label/index.js';
 import ConfirmPopover from '@/components/ui/ConfirmPopover.vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
+import { Switch } from '@/components/ui/switch/index.js';
 import TagInput from '@/components/ui/TagInput.vue';
 import { Textarea } from '@/components/ui/textarea/index.js';
 import OperatorChain from '@/components/operators/OperatorChain.vue';
@@ -361,6 +362,25 @@ const subscriptionOverridePreviewUrl = computed(() => {
     <div v-else class="text-xs text-fg-subtle">
       {{ t('profiles.publicDisplayHint') }}
     </div>
+  </div>
+
+  <div class="flex items-center justify-between gap-3 rounded-md border border-line bg-transparent px-4 py-3 mt-3">
+    <div class="min-w-0">
+      <label class="block text-xs font-medium text-fg cursor-pointer" for="profile-notify-on-access">
+        {{ t('profileModal.notifyOnAccessLabel') }}
+      </label>
+      <p class="mt-0.5 text-xs text-fg-subtle">
+        {{ t('profileModal.notifyOnAccessHint') }}
+      </p>
+    </div>
+    <Switch
+      id="profile-notify-on-access"
+      :aria-label="t('profileModal.notifyOnAccessLabel')"
+      :model-value="localProfile.notifyOnAccess !== false"
+      class="shrink-0"
+      data-testid="profile-notify-on-access-switch"
+      @update:model-value="updateLocalProfile({ notifyOnAccess: Boolean($event) })"
+    />
   </div>
 
   <div class="rounded-md border border-line bg-transparent mt-4 overflow-hidden">

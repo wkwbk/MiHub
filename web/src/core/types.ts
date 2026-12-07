@@ -363,6 +363,7 @@ export interface ProfileConfig {
   shortLink?: string;
   enabled: boolean;
   isPublic: boolean;
+  notifyOnAccess?: boolean;
   downloadCount: number;
   subscriptions: ProfileSubscriptionRef[];
   manualNodes: string[];

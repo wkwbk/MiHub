@@ -260,6 +260,7 @@ watch(
       profileCopy.operators = Array.isArray(profileCopy.operators) ? profileCopy.operators : [];
 
       profileCopy.subProfiles = Array.isArray(profileCopy.subProfiles) ? profileCopy.subProfiles : [];
+      profileCopy.notifyOnAccess = profileCopy.notifyOnAccess !== false;
       profileCopy.shortLink = typeof profileCopy.shortLink === 'string' ? profileCopy.shortLink : '';
       profileCopy.fetchMinInterval =
         profileCopy.fetchMinInterval === undefined || profileCopy.fetchMinInterval === null
@@ -297,6 +298,7 @@ watch(
         multiSocksPassword: '',
         multiSocksMaxPorts: '',
         isPublic: true,
+        notifyOnAccess: true,
         description: '',
         transformMode: null,
         smartPreset: null,

@@ -404,7 +404,13 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 		}
 	}
 	enableAccessLog := toBoolFlag(settingsMain["enableAccessLog"]) && rt.accessLogs != nil && !shouldSkipInternalAccessUA(ua)
-	shouldNotifyAccess := r.Method != http.MethodHead && searchParams["callback_token"] == "" && !shouldSkipInternalAccessUA(ua)
+	profileNotifyEnabled := true
+	if profile != nil {
+		if b, ok := profile["notifyOnAccess"].(bool); ok {
+			profileNotifyEnabled = b
+		}
+	}
+	shouldNotifyAccess := profileNotifyEnabled && r.Method != http.MethodHead && searchParams["callback_token"] == "" && !shouldSkipInternalAccessUA(ua)
 	if enableAccessLog || shouldNotifyAccess {
 		rt.recordSubscriptionAccessAsync(r, settingsMain, profile, match.identifier, subName, targetFormat, ua, pipeline, time.Since(start).Milliseconds(), enableAccessLog, shouldNotifyAccess)
 	}

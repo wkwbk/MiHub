@@ -198,6 +198,8 @@ export default {
     fetchLimitModeLabel: 'Rate-limit mode',
     fetchLimitCache: 'Soft cache (serve cached)',
     fetchLimitStrict: 'Strict block (HTTP 429)',
+    notifyOnAccessLabel: 'Notify when fetched',
+    notifyOnAccessHint: 'Follows global "Subscription access" notification setting when enabled; disable to mute pull alerts for this profile',
     nodeNameVisibility: 'Node names & visibility',
     manualPrefixText: 'Manual node prefix text',
     followGlobalEmpty: 'Empty = follow global',

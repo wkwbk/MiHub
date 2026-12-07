@@ -382,6 +382,10 @@ func toExtProfileDTO(item map[string]any) map[string]any {
 	if b, ok := item["enabled"].(bool); ok {
 		enabled = b
 	}
+	notifyOnAccess := true
+	if b, ok := item["notifyOnAccess"].(bool); ok {
+		notifyOnAccess = b
+	}
 	target := strVal(item, "target")
 	if target == "" {
 		target = "clash"
@@ -402,6 +406,7 @@ func toExtProfileDTO(item map[string]any) map[string]any {
 		"tags":            repo.NormalizeTagArray(item["tags"]),
 		"enabled":         enabled,
 		"isPublic":        toBoolFlag(item["isPublic"]),
+		"notifyOnAccess":  notifyOnAccess,
 		"customId":        strVal(item, "customId"),
 		"linkId":          strVal(item, "linkId"),
 		"shareId":         repo.ProfilePublicIdentifier(item),
