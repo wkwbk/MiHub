@@ -214,11 +214,37 @@ function workerNameById(workerId?: string): string {
 }
 
 function formatTransportSummary(ib: InboundSpec): string {
-  if (ib.protocol === 'hysteria2' || ib.protocol === 'tuic') {
+  if (ib.protocol === 'hysteria2' || ib.protocol === 'hysteria' || ib.protocol === 'tuic') {
     return `QUIC · TLS${ib.streamSettings?.tlsSettings?.allowInsecure ? ` (${t('agents.inbounds.selfSigned')})` : ''}`;
   }
-  if (ib.protocol === 'anytls') {
-    return 'TCP · TLS';
+  if (ib.protocol === 'anytls' || ib.protocol === 'naive') {
+    const netLabel =
+      ib.protocol === 'naive' && ib.protocolSettings?.network === 'udp'
+        ? 'QUIC'
+        : ib.protocol === 'naive' && !ib.protocolSettings?.network
+          ? 'H2+H3'
+          : 'TCP';
+    return `${netLabel} · TLS`;
+  }
+  if (ib.protocol === 'masque') {
+    return `HTTP/3 · TLS${ib.protocolSettings?.address ? ` · ${String(ib.protocolSettings.address)}` : ''}`;
+  }
+  if (ib.protocol === 'shadowtls') {
+    const ver = ib.protocolSettings?.version || '3';
+    const hs = ib.protocolSettings?.handshakeServer ? ` · ${String(ib.protocolSettings.handshakeServer)}` : '';
+    return `v${ver}${hs}`;
+  }
+  if (ib.protocol === 'snell') {
+    const ver = ib.protocolSettings?.version || '5';
+    return `v${ver}`;
+  }
+  if (ib.protocol === 'tailscale') {
+    return String(ib.protocolSettings?.hostname || 'Tailnet');
+  }
+  if (ib.protocol === 'direct') {
+    const addr = ib.protocolSettings?.overrideAddress;
+    const port = ib.protocolSettings?.overridePort;
+    return addr ? `${String(addr)}:${String(port || '')}` : 'DIRECT';
   }
   if (ib.protocol === 'shadowsocks') {
     return ib.method || 'shadowsocks';

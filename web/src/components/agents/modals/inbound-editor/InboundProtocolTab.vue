@@ -296,7 +296,7 @@ const mixedAuthOptions = computed(() =>
       </div>
     </template>
 
-    <template v-else-if="mode !== 'advanced' && form.protocol === 'hysteria2'">
+    <template v-else-if="mode !== 'advanced' && (form.protocol === 'hysteria2' || form.protocol === 'hysteria')">
       <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
         <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.hy2UpLabel') }}</span>
         <div class="flex items-center gap-2">

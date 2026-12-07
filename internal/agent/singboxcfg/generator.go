@@ -27,10 +27,10 @@ const (
 	DefaultClashAPIAddr = "127.0.0.1:10086"
 )
 
-// IsSingboxProtocol reports whether an inbound protocol is handled by sing-box.
+// IsSingboxProtocol reports whether an inbound protocol is handled by sing-box by default.
 func IsSingboxProtocol(proto string) bool {
 	switch strings.ToLower(strings.TrimSpace(proto)) {
-	case "hysteria2", "tuic", "anytls":
+	case "hysteria2", "tuic", "anytls", "naive", "shadowtls", "snell", "direct", "tailscale":
 		return true
 	default:
 		return false
@@ -269,6 +269,7 @@ func RenderSingboxConfigFullAt(
 	nowMs int64,
 ) (string, error) {
 	sbInbounds := make([]map[string]any, 0)
+	sbEndpoints := make([]map[string]any, 0)
 	sbInboundTags := make(map[string]bool)
 	for _, ib := range inbounds {
 		if !IsSingboxInbound(ib) {
@@ -539,17 +540,280 @@ func RenderSingboxConfigFullAt(
 					entry["users"] = users
 				}
 			}
+			applySingboxRawPatch(entry, ib.StreamSettings.RawStreamPatch)
 			sbInbounds = append(sbInbounds, entry)
+			sbInboundTags[tag] = true
+
+		case "naive":
+			tlsCfg := buildSingboxTLSForProto(ib.StreamSettings.TLSSettings, proto)
+			users := make([]map[string]any, 0, len(active))
+			for _, c := range active {
+				users = append(users, map[string]any{
+					"username": c.Email,
+					"password": c.Password,
+				})
+			}
+			entry := map[string]any{
+				"type":        "naive",
+				"tag":         tag,
+				"listen":      listen,
+				"listen_port": ib.Port,
+				"users":       users,
+				"tls":         tlsCfg,
+			}
+			if netMode := mapString(ib.ProtocolSettings, "network"); netMode == "tcp" || netMode == "udp" {
+				entry["network"] = netMode
+			}
+			if cc := mapString(ib.ProtocolSettings, "quicCongestionControl"); cc != "" {
+				entry["quic_congestion_control"] = cc
+			}
+			applySingboxRawPatch(entry, ib.StreamSettings.RawStreamPatch)
+			sbInbounds = append(sbInbounds, entry)
+			sbInboundTags[tag] = true
+
+		case "shadowtls":
+			ver := mapInt(ib.ProtocolSettings, "version")
+			if ver < 1 || ver > 3 {
+				ver = 3
+			}
+			hsServer := mapString(ib.ProtocolSettings, "handshakeServer")
+			if hsServer == "" {
+				hsServer = "www.microsoft.com"
+			}
+			hsPort := mapInt(ib.ProtocolSettings, "handshakePort")
+			if hsPort <= 0 {
+				hsPort = 443
+			}
+			entry := map[string]any{
+				"type":        "shadowtls",
+				"tag":         tag,
+				"listen":      listen,
+				"listen_port": ib.Port,
+				"version":     ver,
+				"handshake": map[string]any{
+					"server":      hsServer,
+					"server_port": hsPort,
+				},
+			}
+			if ver == 3 {
+				users := make([]map[string]any, 0, len(active))
+				for _, c := range active {
+					users = append(users, map[string]any{
+						"name":     c.Email,
+						"password": c.Password,
+					})
+				}
+				entry["users"] = users
+				if mapBool(ib.ProtocolSettings, "strictMode", true) {
+					entry["strict_mode"] = true
+				}
+			} else if len(active) > 0 {
+				entry["password"] = active[0].Password
+			}
+			if ver >= 2 {
+				if wsni := mapString(ib.ProtocolSettings, "wildcardSni"); wsni != "" && wsni != "off" {
+					entry["wildcard_sni"] = wsni
+				}
+			}
+			if detour := mapString(ib.ProtocolSettings, "detour"); detour != "" {
+				entry["detour"] = detour
+			}
+			applySingboxRawPatch(entry, ib.StreamSettings.RawStreamPatch)
+			sbInbounds = append(sbInbounds, entry)
+			sbInboundTags[tag] = true
+
+		case "snell":
+			ver := mapInt(ib.ProtocolSettings, "version")
+			if ver != 5 && ver != 6 {
+				ver = 5
+			}
+			psk := mapString(ib.ProtocolSettings, "psk")
+			if psk == "" && len(active) > 0 {
+				psk = active[0].Password
+			}
+			entry := map[string]any{
+				"type":        "snell",
+				"tag":         tag,
+				"listen":      listen,
+				"listen_port": ib.Port,
+				"version":     ver,
+				"psk":         psk,
+			}
+			if len(active) > 0 {
+				users := make([]map[string]any, 0, len(active))
+				for _, c := range active {
+					users = append(users, map[string]any{
+						"name":    c.Email,
+						"userkey": c.Password,
+					})
+				}
+				entry["users"] = users
+			}
+			if ver == 5 {
+				if obfs := mapString(ib.ProtocolSettings, "obfsMode"); obfs != "" && obfs != "none" {
+					entry["obfs_mode"] = obfs
+				}
+			} else {
+				if mode := mapString(ib.ProtocolSettings, "v6Mode"); mode != "" && mode != "default" {
+					entry["mode"] = mode
+				}
+			}
+			applySingboxRawPatch(entry, ib.StreamSettings.RawStreamPatch)
+			sbInbounds = append(sbInbounds, entry)
+			sbInboundTags[tag] = true
+
+		case "direct":
+			entry := map[string]any{
+				"type":        "direct",
+				"tag":         tag,
+				"listen":      listen,
+				"listen_port": ib.Port,
+			}
+			if netMode := mapString(ib.ProtocolSettings, "network"); netMode == "tcp" || netMode == "udp" {
+				entry["network"] = netMode
+			}
+			if addr := mapString(ib.ProtocolSettings, "overrideAddress"); addr != "" {
+				entry["override_address"] = addr
+			}
+			if port := mapInt(ib.ProtocolSettings, "overridePort"); port > 0 {
+				entry["override_port"] = port
+			}
+			applySingboxRawPatch(entry, ib.StreamSettings.RawStreamPatch)
+			sbInbounds = append(sbInbounds, entry)
+			sbInboundTags[tag] = true
+
+		case "wireguard":
+			wg := ib.WireguardSettings
+			if wg == nil || strings.TrimSpace(wg.SecretKey) == "" {
+				continue
+			}
+			subnetIP := strings.TrimSpace(wg.SubnetIP)
+			if subnetIP == "" {
+				subnetIP = "10.0.0.0"
+			}
+			serverIP := subnetIP
+			if parsed := net.ParseIP(subnetIP).To4(); parsed != nil && parsed[3] == 0 {
+				parsed[3] = 1
+				serverIP = parsed.String()
+			}
+			cidr := wg.SubnetCIDR
+			if cidr <= 0 {
+				cidr = 24
+			}
+			peers := make([]map[string]any, 0, len(wg.Peers))
+			for _, p := range wg.Peers {
+				if strings.TrimSpace(p.PublicKey) == "" {
+					continue
+				}
+				peerObj := map[string]any{
+					"public_key":  strings.TrimSpace(p.PublicKey),
+					"allowed_ips": p.AllowedIPs,
+				}
+				if strings.TrimSpace(p.PreSharedKey) != "" {
+					peerObj["pre_shared_key"] = strings.TrimSpace(p.PreSharedKey)
+				}
+				if p.KeepAlive > 0 {
+					peerObj["persistent_keepalive_interval"] = p.KeepAlive
+				}
+				peers = append(peers, peerObj)
+			}
+			ep := map[string]any{
+				"type":        "wireguard",
+				"tag":         tag,
+				"address":     []string{fmt.Sprintf("%s/%d", serverIP, cidr)},
+				"private_key": strings.TrimSpace(wg.SecretKey),
+				"listen_port": ib.Port,
+				"peers":       peers,
+			}
+			if wg.MTU > 0 {
+				ep["mtu"] = wg.MTU
+			}
+			applySingboxRawPatch(ep, ib.StreamSettings.RawStreamPatch)
+			sbEndpoints = append(sbEndpoints, ep)
+			sbInboundTags[tag] = true
+
+		case "tailscale":
+			stateDir := mapString(ib.ProtocolSettings, "stateDirectory")
+			if stateDir == "" {
+				stateDir = "./tailscale/" + sanitizeDomain(tag)
+			}
+			hostname := mapString(ib.ProtocolSettings, "hostname")
+			if hostname == "" {
+				hostname = tag
+			}
+			ep := map[string]any{
+				"type":            "tailscale",
+				"tag":             tag,
+				"state_directory": stateDir,
+				"hostname":        hostname,
+			}
+			if ak := mapString(ib.ProtocolSettings, "authKey"); ak != "" {
+				ep["auth_key"] = ak
+			}
+			if cu := mapString(ib.ProtocolSettings, "controlUrl"); cu != "" {
+				ep["control_url"] = cu
+			}
+			if ib.Port > 0 {
+				ep["listen_port"] = ib.Port
+			}
+			if mapBool(ib.ProtocolSettings, "advertiseExitNode", true) {
+				ep["advertise_exit_node"] = true
+			}
+			if routes := splitCSVMapString(ib.ProtocolSettings, "advertiseRoutes"); len(routes) > 0 {
+				ep["advertise_routes"] = routes
+			}
+			if mapBool(ib.ProtocolSettings, "acceptRoutes", false) {
+				ep["accept_routes"] = true
+			}
+			if mapBool(ib.ProtocolSettings, "ephemeral", false) {
+				ep["ephemeral"] = true
+			}
+			applySingboxRawPatch(ep, ib.StreamSettings.RawStreamPatch)
+			sbEndpoints = append(sbEndpoints, ep)
+			sbInboundTags[tag] = true
+
+		case "masque":
+			tlsCfg := buildSingboxTLSForProto(ib.StreamSettings.TLSSettings, proto)
+			users := make([]map[string]any, 0, len(active))
+			for _, c := range active {
+				users = append(users, map[string]any{
+					"username": c.Email,
+					"password": c.Password,
+				})
+			}
+			addrs := splitCSVMapString(ib.ProtocolSettings, "address")
+			if len(addrs) == 0 {
+				addrs = []string{"10.0.0.1/24"}
+			}
+			ep := map[string]any{
+				"type":        "masque",
+				"tag":         tag,
+				"listen":      listen,
+				"listen_port": ib.Port,
+				"users":       users,
+				"address":     addrs,
+				"tls":         tlsCfg,
+			}
+			if p := mapString(ib.ProtocolSettings, "path"); p != "" {
+				ep["path"] = p
+			}
+			if vers := parseCSVInts(mapString(ib.ProtocolSettings, "versions")); len(vers) > 0 {
+				ep["version"] = vers
+			}
+			if routes := splitCSVMapString(ib.ProtocolSettings, "advertiseRoutes"); len(routes) > 0 {
+				ep["advertise_routes"] = routes
+			}
+			applySingboxRawPatch(ep, ib.StreamSettings.RawStreamPatch)
+			sbEndpoints = append(sbEndpoints, ep)
 			sbInboundTags[tag] = true
 		}
 	}
 
-	if len(sbInbounds) == 0 {
+	if len(sbInbounds) == 0 && len(sbEndpoints) == 0 {
 		return "", nil
 	}
 
 	sbOutbounds := make([]map[string]any, 0, len(outbounds)+1)
-	sbEndpoints := make([]map[string]any, 0)
 	validTargets := make(map[string]bool)
 	blockedTags := map[string]bool{"blocked": true}
 	hasDirect := false
@@ -1506,7 +1770,105 @@ func BuildClientShareLink(ib protocol.InboundSpec, client protocol.ClientSpec, p
 			Fragment: remark,
 		}
 		return u.String()
+
+	case "naive":
+		scheme := "naive+https"
+		if strings.EqualFold(mapString(ib.ProtocolSettings, "network"), "udp") {
+			scheme = "naive+quic"
+		}
+		u := url.URL{
+			Scheme:   scheme,
+			User:     url.UserPassword(client.Email, client.Password),
+			Host:     hostPort,
+			Fragment: remark,
+		}
+		return u.String()
+
+	case "snell":
+		psk := mapString(ib.ProtocolSettings, "psk")
+		if psk == "" {
+			psk = client.Password
+		}
+		ver := mapInt(ib.ProtocolSettings, "version")
+		if ver != 5 && ver != 6 {
+			ver = 5
+		}
+		q := url.Values{}
+		q.Set("version", strconv.Itoa(ver))
+		if ver == 5 {
+			if obfs := mapString(ib.ProtocolSettings, "obfsMode"); obfs != "" && obfs != "none" {
+				q.Set("obfs", obfs)
+			}
+		} else if mode := mapString(ib.ProtocolSettings, "v6Mode"); mode != "" && mode != "default" {
+			q.Set("mode", mode)
+		}
+		u := url.URL{
+			Scheme:   "snell",
+			User:     url.User(psk),
+			Host:     hostPort,
+			RawQuery: q.Encode(),
+			Fragment: remark,
+		}
+		return u.String()
+
+	case "shadowtls":
+		q := url.Values{}
+		if hs := mapString(ib.ProtocolSettings, "handshakeServer"); hs != "" {
+			q.Set("sni", hs)
+		}
+		if ver := mapInt(ib.ProtocolSettings, "version"); ver > 0 {
+			q.Set("version", strconv.Itoa(ver))
+		}
+		u := url.URL{
+			Scheme:   "shadowtls",
+			User:     url.User(client.Password),
+			Host:     hostPort,
+			RawQuery: q.Encode(),
+			Fragment: remark,
+		}
+		return u.String()
 	default:
 		return ""
 	}
+}
+
+func mapBool(m map[string]any, key string, fallback bool) bool {
+	if m == nil {
+		return fallback
+	}
+	v, ok := m[key]
+	if !ok || v == nil {
+		return fallback
+	}
+	if b, ok := v.(bool); ok {
+		return b
+	}
+	return fallback
+}
+
+func splitCSVMapString(m map[string]any, key string) []string {
+	raw := mapString(m, key)
+	if raw == "" {
+		return nil
+	}
+	var out []string
+	for _, part := range strings.Split(raw, ",") {
+		if s := strings.TrimSpace(part); s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func parseCSVInts(raw string) []int {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	var out []int
+	for _, part := range strings.Split(raw, ",") {
+		if n, err := strconv.Atoi(strings.TrimSpace(part)); err == nil && n > 0 {
+			out = append(out, n)
+		}
+	}
+	return out
 }

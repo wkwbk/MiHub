@@ -27,11 +27,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.4.0-rc.2)
-  const localChangelog = `✨ **声明式 Schema 传输表单、Xray XDrive 云存储传输与原始 JSON 逃生舱（预览版）**
-- **声明式 Schema 表单与搭建引导**：\`CoreDriver\` 能力目录新增 \`TransportDescriptor\` 与 \`FieldSchema\`，前端内置通用 \`<DynamicSchemaFields />\` 渲染器、场景引导卡片与客户端兼容徽章，后续跟进新传输/新协议零门槛且无需手写专用页面。
-- **新增 Xray XDrive 云存储传输支持**：完整支持 Xray-core（≥ v26.10）VLESS + \`xdrive\`（S3/R2、Google Drive、自定义 HTTP 模板、local），严格按官方规范校验凭证并禁用 REALITY/Flow，生成与 v2rayNG / v2rayN 兼容的分享链接，并同步补齐订阅解析与不兼容客户端过滤。
-- **原始传输 JSON 扩展覆盖（逃生舱）**：入站高级选项新增可选 \`rawStreamPatch\` JSON 深度合并覆盖（支持 Xray \`finalmask\` 等最新内核特性即刻可用）。`;
+  // 当前版本本地更新日志 (v1.4.0-rc.3)
+  const localChangelog = `✨ **全量补齐 Xray 与 sing-box 服务端协议矩阵（预览版）**
+- **Xray-core 新增原生协议（现共 10 种）**：新增原生 \`hysteria\`（Hysteria2，支持 Salamander/Brutal 自动转 \`finalmask\`、端口跳跃与 \`hysteria2://\` 分享链接）与 \`masque\`（HTTP/3 IP 隧道）。
+- **sing-box 新增 7 种服务端协议/端点（现共 16 种）**：新增 \`naive\`（NaiveProxy H2/H3）、\`shadowtls\`（v3/v2/v1 握手伪装与 \`detour\` 串联）、\`snell\`（v5/v6 自动生成 PSK）、\`direct\`（端口转发）以及渲染至 \`endpoints\` 数组的 \`wireguard\`、\`tailscale\`（支持 Exit Node 与 Headscale）和 \`masque\`。
+- **协议级声明式 Schema 表单与引导**：所有新协议均由后端 \`ProtocolCapability\` 自动下发中文指引、客户端兼容徽章与表单字段，通过 \`protocolSettings\` 统一存储。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')

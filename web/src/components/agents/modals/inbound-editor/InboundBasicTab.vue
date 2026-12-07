@@ -4,6 +4,7 @@ import { useI18n } from '@/i18n/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import type { CoreDescriptor, CoreProtocolCapability, CoreRuntimeStatus } from '../../types.js';
+import DynamicSchemaFields from './DynamicSchemaFields.vue';
 import InboundProtocolTab from './InboundProtocolTab.vue';
 import type { InboundEditorFormState } from './useInboundEditorForm.js';
 
@@ -20,6 +21,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'select-core': [coreId: string];
   'select-protocol': [protocolId: string];
+  'update-protocol-field': [key: string, value: unknown];
   'generate-wg-keys': [];
   'add-wg-peer': [];
 }>();
@@ -31,6 +33,12 @@ const hasInlineProtocolSection = computed(() =>
     props.currentCap.protocolSection || '',
   ),
 );
+
+const hasProtocolGuide = computed(() =>
+  Boolean(props.currentCap.summary || props.currentCap.guide || props.currentCap.clientsSupported?.length),
+);
+
+const hasProtocolSchemaFields = computed(() => Boolean(props.currentCap.fields?.length));
 
 function coreStatusBadge(core: CoreDescriptor): { label: string; dotClass: string; textClass: string } {
   const st = props.workerCoreStatusMap[core.id];
@@ -183,18 +191,51 @@ function coreStatusBadge(core: CoreDescriptor): { label: string; dotClass: strin
       </div>
     </div>
 
-    <!-- Inline Protocol-Specific Settings (only shown when current (core, protocol) has primary fields) -->
-    <div v-if="hasInlineProtocolSection" class="rounded-md border border-line bg-inset/40 p-3 space-y-3">
+    <!-- Protocol Guide & Client Support Badges -->
+    <div
+      v-if="hasProtocolGuide"
+      class="rounded-md border border-sky-500/25 bg-sky-500/5 p-3 space-y-2"
+      data-testid="protocol-guide-banner"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="font-medium text-fg">{{ currentCap.label }}</span>
+        <div v-if="currentCap.clientsSupported?.length" class="flex flex-wrap gap-1">
+          <span
+            v-for="client in currentCap.clientsSupported"
+            :key="client"
+            class="px-1.5 py-0.5 rounded border border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300 font-mono text-[10px]"
+          >
+            {{ client }}
+          </span>
+        </div>
+      </div>
+      <p v-if="currentCap.summary" class="text-[11px] text-fg-muted leading-relaxed">
+        {{ currentCap.summary }}
+      </p>
+      <p v-if="currentCap.guide" class="text-[11px] text-fg leading-relaxed border-t border-sky-500/15 pt-1.5">
+        {{ currentCap.guide }}
+      </p>
+    </div>
+
+    <!-- Inline Protocol-Specific Settings (custom section and/or declarative schema fields) -->
+    <div v-if="hasInlineProtocolSection || hasProtocolSchemaFields" class="rounded-md border border-line bg-inset/40 p-3 space-y-3">
       <div class="text-[11px] font-semibold text-fg-muted uppercase tracking-wide">
         {{ currentCap.label }} · {{ t('agents.modals.inboundEditor.protocolSettingsTitle') }}
       </div>
       <InboundProtocolTab
+        v-if="hasInlineProtocolSection"
         mode="inline"
         :cap="currentCap"
         :form="form"
         :generating-wg-keys="generatingWgKeys"
         @generate-wg-keys="emit('generate-wg-keys')"
         @add-wg-peer="emit('add-wg-peer')"
+      />
+      <DynamicSchemaFields
+        v-if="hasProtocolSchemaFields"
+        :fields="currentCap.fields || []"
+        :values="form.protocolSettings"
+        @update-value="(key, val) => emit('update-protocol-field', key, val)"
       />
     </div>
   </div>

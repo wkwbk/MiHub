@@ -238,6 +238,7 @@ export function createDefaultInboundFormState() {
     hy2PortHopping: '',
     tuicCongestionControl: 'bbr' as 'bbr' | 'cubic' | 'new_reno',
     tuicZeroRttHandshake: false,
+    protocolSettings: {} as Record<string, unknown>,
     relayTargetWorkerId: '',
   };
 }
@@ -437,6 +438,33 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
         form.port = cap.defaultPort;
       }
     }
+
+    if (previousProto && previousProto !== form.protocol) {
+      form.protocolSettings = buildDefaultProtocolSettings(cap);
+    } else if (cap.fields?.length) {
+      for (const f of cap.fields) {
+        if (form.protocolSettings[f.key] === undefined && f.default !== undefined) {
+          form.protocolSettings[f.key] = f.default;
+        }
+      }
+    }
+  }
+
+  function buildDefaultProtocolSettings(cap: typeof currentCap.value): Record<string, unknown> {
+    const out: Record<string, unknown> = {};
+    for (const f of cap.fields || []) {
+      if (f.default !== undefined) {
+        out[f.key] = f.default;
+      }
+    }
+    return out;
+  }
+
+  function updateProtocolSchemaField(key: string, value: unknown) {
+    form.protocolSettings = {
+      ...form.protocolSettings,
+      [key]: value,
+    };
   }
 
   watch(
@@ -524,6 +552,17 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
 
       hydrateProtocolFields(form, ib, isClone);
 
+      const cap = getProtocolCapability(resolvedCore, ib.protocol);
+      const seeded = buildDefaultProtocolSettings(cap);
+      if (ib.protocolSettings) {
+        Object.assign(seeded, ib.protocolSettings);
+      }
+      if (isClone) {
+        if ('psk' in seeded) seeded.psk = '';
+        if ('authKey' in seeded) seeded.authKey = '';
+      }
+      form.protocolSettings = seeded;
+
       form.sniffingEnabled = ib.sniffing?.enabled !== false;
       form.sniffDestOverride = ib.sniffing?.destOverride?.length
         ? [...ib.sniffing.destOverride]
@@ -532,7 +571,6 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
       form.sniffRouteOnly = Boolean(ib.sniffing?.routeOnly);
       form.sniffDomainsExcluded = (ib.sniffing?.domainsExcluded || []).join(',');
 
-      const cap = getProtocolCapability(resolvedCore, ib.protocol);
       const ss = ib.streamSettings || { network: cap.defaultNetwork || 'tcp', security: cap.defaultSecurity || 'none' };
       form.network = (ss.network || cap.defaultNetwork || 'tcp') as typeof form.network;
       form.security = (ss.security || cap.defaultSecurity || 'none') as typeof form.security;
@@ -1039,6 +1077,10 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
     }
 
     const protocolFields = serializeProtocolFields(form, cap);
+    const serializedProtoSettings =
+      cap.fields && cap.fields.length > 0 && Object.keys(form.protocolSettings).length > 0
+        ? { protocolSettings: { ...form.protocolSettings } }
+        : {};
 
     return {
       workerId: form.workerId,
@@ -1056,6 +1098,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
       expiryTime: fromDatetimeLocal(form.expiryLocal),
       trafficReset: form.trafficReset || 'never',
       ...protocolFields,
+      ...serializedProtoSettings,
       streamSettings,
       sniffing: {
         enabled: cap.canSniffing ? form.sniffingEnabled : false,
@@ -1158,6 +1201,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
     previewPayloadJson,
     selectCore,
     selectProtocol,
+    updateProtocolSchemaField,
     updateTransportSchemaField,
     toggleSniffDest,
     handleTlsCertSelect,

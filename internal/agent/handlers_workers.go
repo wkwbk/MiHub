@@ -1940,7 +1940,7 @@ func renderWorkerHeartbeatConfigs(
 	}
 
 	for _, ib := range snap.inbounds {
-		if ib.Enabled && strings.EqualFold(ib.Protocol, "hysteria2") && ib.Hysteria2Settings != nil && strings.TrimSpace(ib.Hysteria2Settings.PortHopping) != "" {
+		if ib.Enabled && (strings.EqualFold(ib.Protocol, "hysteria2") || strings.EqualFold(ib.Protocol, "hysteria")) && ib.Hysteria2Settings != nil && strings.TrimSpace(ib.Hysteria2Settings.PortHopping) != "" {
 			portHoppingRules = append(portHoppingRules, protocol.PortHopRule{
 				Port:   ib.Port,
 				Ranges: strings.TrimSpace(ib.Hysteria2Settings.PortHopping),

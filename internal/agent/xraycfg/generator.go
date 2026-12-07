@@ -69,7 +69,7 @@ func DeriveWireguardPublicKey(privateKey string) (string, error) {
 // IsClientlessProtocol reports whether an inbound protocol operates without per-user Clients entries.
 func IsClientlessProtocol(proto string) bool {
 	switch strings.ToLower(strings.TrimSpace(proto)) {
-	case "wireguard", "mixed", "http", "dokodemo-door":
+	case "wireguard", "mixed", "http", "dokodemo-door", "direct", "tailscale":
 		return true
 	default:
 		return false
@@ -211,6 +211,42 @@ func BuildClientShareLink(ib protocol.InboundSpec, client protocol.ClientSpec, p
 		appendSecurityQuery(q, sec, ib.StreamSettings)
 		return fmt.Sprintf("trojan://%s@%s?%s#%s",
 			url.PathEscape(client.Password), hostPort, q.Encode(), url.PathEscape(remark))
+
+	case "hysteria":
+		sni := host
+		allowInsecure := false
+		if tls := ib.StreamSettings.TLSSettings; tls != nil {
+			if strings.TrimSpace(tls.ServerName) != "" {
+				sni = strings.TrimSpace(tls.ServerName)
+			}
+			allowInsecure = tls.AllowInsecure
+		}
+		q := url.Values{}
+		if sni != "" {
+			q.Set("sni", sni)
+		}
+		if allowInsecure {
+			q.Set("insecure", "1")
+		} else {
+			q.Set("insecure", "0")
+		}
+		if hy2 := ib.Hysteria2Settings; hy2 != nil {
+			if strings.EqualFold(hy2.ObfsType, "salamander") && strings.TrimSpace(hy2.ObfsPassword) != "" {
+				q.Set("obfs", "salamander")
+				q.Set("obfs-password", hy2.ObfsPassword)
+			}
+			if mport := strings.TrimSpace(hy2.PortHopping); mport != "" {
+				q.Set("mport", mport)
+			}
+		}
+		u := url.URL{
+			Scheme:   "hysteria2",
+			User:     url.User(client.Password),
+			Host:     hostPort,
+			RawQuery: q.Encode(),
+			Fragment: remark,
+		}
+		return u.String()
 
 	case "vmess":
 		payload := map[string]any{
@@ -561,7 +597,7 @@ func RenderXrayConfigFull(
 		if core != "" && core != "xray" && core != "xray-core" {
 			continue
 		}
-		if core == "" && (proto == "hysteria2" || proto == "tuic" || proto == "anytls") {
+		if core == "" && (proto == "hysteria2" || proto == "tuic" || proto == "anytls" || proto == "naive" || proto == "shadowtls" || proto == "snell" || proto == "direct" || proto == "tailscale") {
 			continue
 		}
 		clientless := IsClientlessProtocol(proto)
@@ -592,7 +628,7 @@ func RenderXrayConfigFull(
 		}
 
 		if proto != "shadowsocks" && !clientless {
-			entry["streamSettings"] = buildStreamSettings(ib.StreamSettings)
+			entry["streamSettings"] = buildStreamSettingsForInbound(ib)
 		} else if ib.StreamSettings.Sockopt != nil && ib.StreamSettings.Sockopt.Enabled {
 			entry["streamSettings"] = map[string]any{
 				"sockopt": buildSockoptMap(ib.StreamSettings.Sockopt),
@@ -991,6 +1027,40 @@ func buildInboundSettings(proto string, ib protocol.InboundSpec, active []protoc
 		}
 		if strings.TrimSpace(ib.Password) != "" {
 			settings["password"] = strings.TrimSpace(ib.Password)
+		}
+		return settings
+
+	case "hysteria":
+		clients := make([]map[string]any, 0, len(active))
+		for _, c := range active {
+			clients = append(clients, map[string]any{
+				"email": c.Email,
+				"auth":  c.Password,
+			})
+		}
+		return map[string]any{
+			"version": 2,
+			"clients": clients,
+		}
+
+	case "masque":
+		clients := make([]map[string]any, 0, len(active))
+		for _, c := range active {
+			clients = append(clients, map[string]any{
+				"email": c.Email,
+				"pass":  c.Password,
+			})
+		}
+		addrs := splitCSVSetting(ib.ProtocolSettings, "address")
+		if len(addrs) == 0 {
+			addrs = []string{"10.0.0.1/24"}
+		}
+		settings := map[string]any{
+			"clients": clients,
+			"address": addrs,
+		}
+		if mtu := protoSettingInt(ib.ProtocolSettings, "mtu"); mtu > 0 {
+			settings["mtu"] = mtu
 		}
 		return settings
 
@@ -1484,6 +1554,126 @@ func buildXDriveSettingsMap(x *protocol.XDriveSettings) map[string]any {
 		}
 		if len(s3Obj) > 0 {
 			out["s3"] = s3Obj
+		}
+	}
+	return out
+}
+
+func buildStreamSettingsForInbound(ib protocol.InboundSpec) map[string]any {
+	stream := ib.StreamSettings
+	proto := strings.ToLower(strings.TrimSpace(ib.Protocol))
+	if proto == "hysteria" {
+		stream.Network = "hysteria"
+	} else if proto == "masque" {
+		stream.Network = "masque"
+	}
+	out := buildStreamSettings(stream)
+
+	switch proto {
+	case "hysteria":
+		hyCfg := map[string]any{
+			"version": 2,
+		}
+		if idle := protoSettingInt(ib.ProtocolSettings, "udpIdleTimeout"); idle >= 2 && idle <= 600 {
+			hyCfg["udpIdleTimeout"] = idle
+		} else {
+			hyCfg["udpIdleTimeout"] = 60
+		}
+		out["hysteriaSettings"] = hyCfg
+
+		// Translate Hysteria2 obfs (salamander) & brutal bandwidth limits into Xray finalmask when present.
+		if hy2 := ib.Hysteria2Settings; hy2 != nil {
+			fm, _ := out["finalmask"].(map[string]any)
+			ensureFM := func() map[string]any {
+				if fm == nil {
+					fm = map[string]any{}
+					out["finalmask"] = fm
+				}
+				return fm
+			}
+			if strings.EqualFold(hy2.ObfsType, "salamander") && strings.TrimSpace(hy2.ObfsPassword) != "" {
+				f := ensureFM()
+				if _, exists := f["udp"]; !exists {
+					f["udp"] = []map[string]any{{
+						"type": "salamander",
+						"settings": map[string]any{
+							"password": strings.TrimSpace(hy2.ObfsPassword),
+						},
+					}}
+				}
+			}
+			if hy2.UpMbps > 0 || hy2.DownMbps > 0 {
+				f := ensureFM()
+				if _, exists := f["quicParams"]; !exists {
+					qp := map[string]any{"congestion": "brutal"}
+					if hy2.UpMbps > 0 {
+						qp["brutalUp"] = fmt.Sprintf("%d mbps", hy2.UpMbps)
+					}
+					if hy2.DownMbps > 0 {
+						qp["brutalDown"] = fmt.Sprintf("%d mbps", hy2.DownMbps)
+					}
+					f["quicParams"] = qp
+				}
+			}
+		}
+
+	case "masque":
+		mq := map[string]any{}
+		if p := protoSettingString(ib.ProtocolSettings, "path"); p != "" {
+			mq["path"] = p
+		} else {
+			mq["path"] = "/.well-known/masque/ip/{target}/{ipproto}/"
+		}
+		if h := protoSettingString(ib.ProtocolSettings, "host"); h != "" {
+			mq["host"] = h
+		}
+		out["masqueSettings"] = mq
+	}
+
+	if len(stream.RawStreamPatch) > 0 {
+		deepMergeMap(out, stream.RawStreamPatch)
+	}
+	return out
+}
+
+func protoSettingString(m map[string]any, key string) string {
+	if m == nil {
+		return ""
+	}
+	if s, ok := m[key].(string); ok {
+		return strings.TrimSpace(s)
+	}
+	return ""
+}
+
+func protoSettingInt(m map[string]any, key string) int {
+	if m == nil {
+		return 0
+	}
+	switch v := m[key].(type) {
+	case int:
+		return v
+	case int64:
+		return int(v)
+	case float64:
+		return int(v)
+	case string:
+		n, _ := strconv.Atoi(strings.TrimSpace(v))
+		return n
+	default:
+		return 0
+	}
+}
+
+func splitCSVSetting(m map[string]any, key string) []string {
+	raw := protoSettingString(m, key)
+	if raw == "" {
+		return nil
+	}
+	var out []string
+	for _, part := range strings.Split(raw, ",") {
+		if s := strings.TrimSpace(part); s != "" {
+			out = append(out, s)
 		}
 	}
 	return out

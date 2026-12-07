@@ -597,11 +597,16 @@ func normalizeInboundSpec(req protocol.UpsertInboundRequest, existing *protocol.
 	}
 
 	var hy2Settings *protocol.Hysteria2Settings
-	if base.protoName == "hysteria2" {
+	if base.protoName == "hysteria2" || base.protoName == "hysteria" {
 		hy2Settings, err = normalizeHysteria2InboundSettings(req, existing)
 		if err != nil {
 			return nil, err
 		}
+	}
+
+	protoSettings, err := normalizeProtocolSettings(base.protoName, base.cap, req, existing)
+	if err != nil {
+		return nil, err
 	}
 
 	var tuicSettings *protocol.TuicSettings
@@ -728,6 +733,7 @@ func normalizeInboundSpec(req protocol.UpsertInboundRequest, existing *protocol.
 		MixedSettings:         mixedSettings,
 		HTTPSettings:          httpSettings,
 		TunnelSettings:        tunnelSettings,
+		ProtocolSettings:      protoSettings,
 		Clients:               normalizedClients,
 		Up:                    prevUp,
 		Down:                  prevDown,
@@ -778,7 +784,7 @@ func normalizeClientSpec(
 		if protoName == "vless" && stream.Network == "tcp" && stream.Security == "reality" && strings.TrimSpace(c.Flow) == "" {
 			c.Flow = "xtls-rprx-vision"
 		}
-	case "trojan", "hysteria2", "anytls":
+	case "trojan", "hysteria2", "hysteria", "anytls", "masque", "naive", "shadowtls", "snell":
 		if strings.TrimSpace(c.Password) == "" {
 			p, err := xraycfg.GenerateUUIDv4()
 			if err != nil {
@@ -811,4 +817,104 @@ func normalizeClientSpec(
 		}
 	}
 	return c, nil
+}
+
+func normalizeProtocolSettings(protoName string, cap cores.ProtocolCapability, req protocol.UpsertInboundRequest, existing *protocol.InboundSpec) (map[string]any, error) {
+	out := make(map[string]any)
+	if existing != nil && existing.ProtocolSettings != nil && strings.EqualFold(existing.Protocol, protoName) {
+		for k, v := range existing.ProtocolSettings {
+			out[k] = v
+		}
+	}
+	if req.ProtocolSettings != nil {
+		for k, v := range req.ProtocolSettings {
+			out[k] = v
+		}
+	}
+	for _, f := range cap.Fields {
+		if _, exists := out[f.Key]; !exists && f.Default != nil {
+			out[f.Key] = f.Default
+		}
+	}
+	switch protoName {
+	case "hysteria":
+		if raw, ok := out["udpIdleTimeout"]; ok {
+			if n := toInt(raw); n != 0 && (n < 2 || n > 600) {
+				return nil, fmt.Errorf("hysteria udpIdleTimeout must be between 2 and 600")
+			}
+		}
+	case "masque":
+		if strings.TrimSpace(toString(out["address"])) == "" {
+			out["address"] = "10.0.0.1/24"
+		}
+		if strings.TrimSpace(toString(out["path"])) == "" {
+			out["path"] = "/.well-known/masque/ip/{target}/{ipproto}/"
+		}
+	case "shadowtls":
+		v := strings.TrimSpace(toString(out["version"]))
+		if v == "" {
+			v = "3"
+		}
+		if v != "1" && v != "2" && v != "3" {
+			return nil, fmt.Errorf("shadowtls version must be 1, 2, or 3")
+		}
+		out["version"] = v
+		if strings.TrimSpace(toString(out["handshakeServer"])) == "" {
+			out["handshakeServer"] = "www.microsoft.com"
+		}
+		if toInt(out["handshakePort"]) <= 0 {
+			out["handshakePort"] = 443
+		}
+	case "snell":
+		v := strings.TrimSpace(toString(out["version"]))
+		if v == "" {
+			v = "5"
+		}
+		if v != "5" && v != "6" {
+			return nil, fmt.Errorf("snell version must be 5 or 6")
+		}
+		out["version"] = v
+		if strings.TrimSpace(toString(out["psk"])) == "" {
+			psk, err := xraycfg.GenerateUUIDv4()
+			if err != nil {
+				return nil, err
+			}
+			out["psk"] = strings.ReplaceAll(psk, "-", "")
+		}
+	case "direct":
+		if addr := strings.TrimSpace(toString(out["overrideAddress"])); addr != "" {
+			out["overrideAddress"] = addr
+		}
+	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return out, nil
+}
+
+func toString(v any) string {
+	if v == nil {
+		return ""
+	}
+	if s, ok := v.(string); ok {
+		return s
+	}
+	return fmt.Sprintf("%v", v)
+}
+
+func toInt(v any) int {
+	switch n := v.(type) {
+	case int:
+		return n
+	case int64:
+		return int(n)
+	case float64:
+		return int(n)
+	case string:
+		var parsed int
+		_, _ = fmt.Sscanf(strings.TrimSpace(n), "%d", &parsed)
+		return parsed
+	default:
+		return 0
+	}
 }

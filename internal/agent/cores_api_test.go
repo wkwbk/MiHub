@@ -236,3 +236,133 @@ func TestXDriveTransportValidationRenderingAndShareLink(t *testing.T) {
 		t.Fatalf("xdrive share link must not contain flow=: %s", link)
 	}
 }
+
+func TestNewXrayAndSingboxProtocolsRenderingAndShareLinks(t *testing.T) {
+	srv, err := NewMasterServer("worker-tok", "", t.TempDir())
+	if err != nil {
+		t.Fatalf("NewMasterServer: %v", err)
+	}
+	srv.state.Workers["wk-1"] = &protocol.WorkerInfo{
+		ID:               "wk-1",
+		Name:             "EU-01",
+		PublicHost:       "198.51.100.55",
+		XrayInstalled:    true,
+		XrayRunning:      true,
+		SingboxInstalled: true,
+		SingboxRunning:   true,
+	}
+
+	createIB := func(body string) protocol.InboundSpec {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		srv.handleInbounds(rec, httptest.NewRequest(http.MethodPost, "/api/v1/inbounds", strings.NewReader(body)))
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("create inbound failed (%d): %s", rec.Code, rec.Body.String())
+		}
+		var out struct {
+			Inbound protocol.InboundSpec `json:"inbound"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		return out.Inbound
+	}
+
+	// Xray native hysteria (Hysteria2) + masque
+	xrHy := createIB(`{
+		"workerId":"wk-1","core":"xray","protocol":"hysteria","port":8443,"remark":"XR-HY2",
+		"streamSettings":{"network":"hysteria","security":"tls","tlsSettings":{"serverName":"hy.example.com","certFile":"/c.pem","keyFile":"/k.pem"}},
+		"hysteria2Settings":{"upMbps":100,"downMbps":200,"obfsType":"salamander","obfsPassword":"obfs-secret","portHopping":"20000-20100"},
+		"protocolSettings":{"udpIdleTimeout":90}
+	}`)
+	xrHy.Clients = []protocol.ClientSpec{{ID: "c1", Email: "u1", Password: "pw1", Enable: true}}
+
+	xrMasque := createIB(`{
+		"workerId":"wk-1","core":"xray","protocol":"masque","port":8444,"remark":"XR-MASQUE",
+		"streamSettings":{"network":"masque","security":"tls","tlsSettings":{"serverName":"mq.example.com","certFile":"/c.pem","keyFile":"/k.pem"}},
+		"protocolSettings":{"address":"10.10.0.1/24","mtu":1280,"path":"/.well-known/masque/ip/{target}/{ipproto}/","host":"mq.example.com"}
+	}`)
+	xrMasque.Clients = []protocol.ClientSpec{{ID: "c2", Email: "u2", Password: "pw2", Enable: true}}
+
+	xrDrv, _ := cores.Get(cores.CoreXray)
+	xrRaw, err := xrDrv.RenderConfig(cores.RenderContext{Inbounds: []protocol.InboundSpec{xrHy, xrMasque}, NowMs: 1000})
+	if err != nil {
+		t.Fatalf("xray render: %v", err)
+	}
+	for _, want := range []string{
+		`"protocol": "hysteria"`,
+		`"hysteriaSettings"`,
+		`"udpIdleTimeout": 90`,
+		`"type": "salamander"`,
+		`"brutalUp": "100 mbps"`,
+		`"protocol": "masque"`,
+		`"masqueSettings"`,
+		`"10.10.0.1/24"`,
+	} {
+		if !strings.Contains(xrRaw, want) {
+			t.Fatalf("xray config missing %s:\n%s", want, xrRaw)
+		}
+	}
+	hyLink := cores.BuildClientShareLink(xrHy, xrHy.Clients[0], "198.51.100.55")
+	if !strings.HasPrefix(hyLink, "hysteria2://pw1@") || !strings.Contains(hyLink, "obfs=salamander") || !strings.Contains(hyLink, "mport=20000-20100") {
+		t.Fatalf("unexpected xray hysteria share link: %s", hyLink)
+	}
+
+	// sing-box: naive, shadowtls, snell, direct, wireguard, tailscale, masque
+	sbNaive := createIB(`{"workerId":"wk-1","core":"sing-box","protocol":"naive","port":1443,"remark":"SB-Naive","protocolSettings":{"network":"","quicCongestionControl":"bbr"}}`)
+	sbNaive.Clients = []protocol.ClientSpec{{ID: "c1", Email: "alice", Password: "npw", Enable: true}}
+
+	sbSTLS := createIB(`{"workerId":"wk-1","core":"sing-box","protocol":"shadowtls","port":1444,"remark":"SB-STLS","protocolSettings":{"version":"3","handshakeServer":"www.apple.com","handshakePort":443,"strictMode":true,"detour":"ss-in"}}`)
+	sbSTLS.Clients = []protocol.ClientSpec{{ID: "c2", Email: "bob", Password: "stpw", Enable: true}}
+
+	sbSnell := createIB(`{"workerId":"wk-1","core":"sing-box","protocol":"snell","port":24455,"remark":"SB-Snell","protocolSettings":{"version":"5","psk":"snell-secret-psk","obfsMode":"http"}}`)
+	sbSnell.Clients = []protocol.ClientSpec{{ID: "c3", Email: "carol", Password: "uk1", Enable: true}}
+
+	sbDirect := createIB(`{"workerId":"wk-1","core":"sing-box","protocol":"direct","port":12345,"remark":"SB-Direct","protocolSettings":{"overrideAddress":"1.1.1.1","overridePort":443,"network":"tcp"}}`)
+	sbWG := createIB(`{"workerId":"wk-1","core":"sing-box","protocol":"wireguard","port":51820,"remark":"SB-WG"}`)
+	sbTS := createIB(`{"workerId":"wk-1","core":"sing-box","protocol":"tailscale","port":41641,"remark":"SB-TS","protocolSettings":{"authKey":"tskey-auth-demo","hostname":"eu-exit","advertiseExitNode":true,"advertiseRoutes":"10.0.0.0/24"}}`)
+	sbMasque := createIB(`{"workerId":"wk-1","core":"sing-box","protocol":"masque","port":1445,"remark":"SB-Masque","protocolSettings":{"address":"10.20.0.1/24","versions":"2,3"}}`)
+	sbMasque.Clients = []protocol.ClientSpec{{ID: "c4", Email: "dave", Password: "mpw", Enable: true}}
+
+	sbDrv, _ := cores.Get(cores.CoreSingbox)
+	sbRaw, err := sbDrv.RenderConfig(cores.RenderContext{
+		Inbounds: []protocol.InboundSpec{sbNaive, sbSTLS, sbSnell, sbDirect, sbWG, sbTS, sbMasque},
+		NowMs:    1000,
+	})
+	if err != nil {
+		t.Fatalf("sing-box render: %v", err)
+	}
+	var sbDoc map[string]any
+	if err := json.Unmarshal([]byte(sbRaw), &sbDoc); err != nil {
+		t.Fatalf("unmarshal sing-box json: %v", err)
+	}
+	inbs, _ := sbDoc["inbounds"].([]any)
+	eps, _ := sbDoc["endpoints"].([]any)
+	if len(inbs) != 4 || len(eps) != 3 {
+		t.Fatalf("expected 4 sing-box inbounds (naive/shadowtls/snell/direct) and 3 endpoints (wireguard/tailscale/masque), got inbounds=%d endpoints=%d\n%s", len(inbs), len(eps), sbRaw)
+	}
+	for _, want := range []string{
+		`"type": "naive"`,
+		`"type": "shadowtls"`,
+		`"detour": "ss-in"`,
+		`"type": "snell"`,
+		`"psk": "snell-secret-psk"`,
+		`"type": "direct"`,
+		`"override_address": "1.1.1.1"`,
+		`"type": "wireguard"`,
+		`"type": "tailscale"`,
+		`"auth_key": "tskey-auth-demo"`,
+		`"type": "masque"`,
+		`"10.20.0.1/24"`,
+	} {
+		if !strings.Contains(sbRaw, want) {
+			t.Fatalf("sing-box config missing %s:\n%s", want, sbRaw)
+		}
+	}
+	if link := cores.BuildClientShareLink(sbNaive, sbNaive.Clients[0], "198.51.100.55"); !strings.HasPrefix(link, "naive+https://alice:npw@") {
+		t.Fatalf("unexpected naive share link: %s", link)
+	}
+	if link := cores.BuildClientShareLink(sbSnell, sbSnell.Clients[0], "198.51.100.55"); !strings.HasPrefix(link, "snell://snell-secret-psk@") || !strings.Contains(link, "version=5") {
+		t.Fatalf("unexpected snell share link: %s", link)
+	}
+}

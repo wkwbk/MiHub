@@ -513,6 +513,7 @@ type InboundSpec struct {
 	MixedSettings         *MixedInboundSettings     `json:"mixedSettings,omitempty"`
 	HTTPSettings          *HTTPInboundSettings      `json:"httpSettings,omitempty"`
 	TunnelSettings        *TunnelInboundSettings    `json:"tunnelSettings,omitempty"`
+	ProtocolSettings      map[string]any            `json:"protocolSettings,omitempty"` // Generic schema-driven settings (masque, naive, shadowtls, direct, snell, tailscale, ...)
 	Clients               []ClientSpec              `json:"clients"`
 	Up                    int64                     `json:"up"`   // Accumulated inbound uplink bytes
 	Down                  int64                     `json:"down"` // Accumulated inbound downlink bytes
@@ -794,6 +795,7 @@ type UpsertInboundRequest struct {
 	MixedSettings       *MixedInboundSettings     `json:"mixedSettings,omitempty"`
 	HTTPSettings        *HTTPInboundSettings      `json:"httpSettings,omitempty"`
 	TunnelSettings      *TunnelInboundSettings    `json:"tunnelSettings,omitempty"`
+	ProtocolSettings    map[string]any            `json:"protocolSettings,omitempty"`
 	Clients             []ClientSpec              `json:"clients,omitempty"`
 	RelayTargetWorkerID string                    `json:"relayTargetWorkerId,omitempty"`
 }

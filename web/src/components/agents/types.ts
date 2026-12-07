@@ -158,7 +158,11 @@ export interface CoreProtocolCapability {
   id: string;
   label: string;
   category: 'proxy' | 'quic' | 'tunnel' | 'local' | string;
+  summary?: string;
+  guide?: string;
+  clientsSupported?: string[];
   protocolSection?: string;
+  fields?: FieldSchema[];
   canTransport: boolean;
   allowedNetworks: Array<'tcp' | 'kcp' | 'ws' | 'grpc' | 'xhttp' | 'httpupgrade' | 'udp' | string>;
   defaultNetwork: 'tcp' | 'kcp' | 'ws' | 'grpc' | 'xhttp' | 'httpupgrade' | 'udp' | string;
@@ -760,6 +764,7 @@ export interface InboundSpec {
   mixedSettings?: MixedInboundSettings;
   httpSettings?: HTTPInboundSettings;
   tunnelSettings?: TunnelInboundSettings;
+  protocolSettings?: Record<string, unknown>;
   clients: ClientSpec[];
   up?: number;
   down?: number;

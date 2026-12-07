@@ -466,4 +466,69 @@ describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', 
       finalmask: { udp: [{ type: 'noise' }] },
     });
   });
+
+  it('sing-box 下选择 ShadowTLS 自动渲染协议引导与 Schema 表单并序列化 protocolSettings', async () => {
+    requestMock.mockResolvedValue({ success: true, inbound: { id: 'ib-stls' }, syncedCount: 1 });
+
+    const wrapper = mountInboundModal({
+      show: true,
+      editingInbound: null,
+      workers: BASE_WORKERS,
+      defaultWorkerId: 'wk-1',
+      inboundsCount: 0,
+    });
+    await flushPromises();
+
+    await wrapper.get('[data-core="sing-box"]').trigger('click');
+    await nextTick();
+    await wrapper.get('[data-protocol="shadowtls"]').trigger('click');
+    await nextTick();
+
+    expect(wrapper.find('[data-testid="protocol-guide-banner"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="dynamic-schema-fields"]').exists()).toBe(true);
+
+    await wrapper.get('[data-schema-field="handshakeServer"]').setValue('www.apple.com');
+    await wrapper.get('[data-schema-field="detour"]').setValue('shadowsocks-24447');
+
+    await clickSave(wrapper);
+
+    const submitted = JSON.parse(requestMock.mock.calls[0][1].body);
+    expect(submitted.core).toBe('sing-box');
+    expect(submitted.protocol).toBe('shadowtls');
+    expect(submitted.protocolSettings).toMatchObject({
+      version: '3',
+      handshakeServer: 'www.apple.com',
+      handshakePort: 443,
+      strictMode: true,
+      detour: 'shadowsocks-24447',
+    });
+  });
+
+  it('Xray 下选择原生 hysteria 同时渲染 Hysteria2 混淆参数与 udpIdleTimeout 并提交 core=xray', async () => {
+    requestMock.mockResolvedValue({ success: true, inbound: { id: 'ib-xr-hy' }, syncedCount: 1 });
+
+    const wrapper = mountInboundModal({
+      show: true,
+      editingInbound: null,
+      workers: BASE_WORKERS,
+      defaultWorkerId: 'wk-1',
+      inboundsCount: 0,
+    });
+    await flushPromises();
+
+    await wrapper.get('[data-protocol="hysteria"]').trigger('click');
+    await nextTick();
+
+    expect(wrapper.find('[data-testid="protocol-guide-banner"]').exists()).toBe(true);
+    await wrapper.get('input[placeholder*="20000-30000"]').setValue('30000-30500');
+    await wrapper.get('[data-schema-field="udpIdleTimeout"]').setValue('90');
+
+    await clickSave(wrapper);
+
+    const submitted = JSON.parse(requestMock.mock.calls[0][1].body);
+    expect(submitted.core).toBe('xray');
+    expect(submitted.protocol).toBe('hysteria');
+    expect(submitted.hysteria2Settings).toMatchObject({ portHopping: '30000-30500' });
+    expect(submitted.protocolSettings).toMatchObject({ udpIdleTimeout: 90 });
+  });
 });

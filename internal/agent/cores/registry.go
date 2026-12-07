@@ -17,29 +17,33 @@ const (
 // ProtocolCapability describes the exact capabilities of a protocol under a specific core.
 // This acts as the Single Source of Truth for both backend validation and frontend UI rendering.
 type ProtocolCapability struct {
-	ID                    string   `json:"id"`
-	Label                 string   `json:"label"`
-	Category              string   `json:"category"` // proxy | quic | tunnel | local
-	ProtocolSection       string   `json:"protocolSection,omitempty"`
-	CanTransport          bool     `json:"canTransport"`
-	AllowedNetworks       []string `json:"allowedNetworks"`
-	DefaultNetwork        string   `json:"defaultNetwork"`
-	CanSecurity           bool     `json:"canSecurity"`
-	AllowedSecurities     []string `json:"allowedSecurities"`
-	DefaultSecurity       string   `json:"defaultSecurity"`
-	CanSniffing           bool     `json:"canSniffing"`
-	CanSockopt            bool     `json:"canSockopt"`
-	SupportsFallbacks     bool     `json:"supportsFallbacks"`
-	SupportsFlow          bool     `json:"supportsFlow"`
-	SupportsTestseed      bool     `json:"supportsTestseed"`
-	SupportsSniMux        bool     `json:"supportsSniMux"`
-	SupportsSelfSignedTls bool     `json:"supportsSelfSignedTls"`
-	SupportsPortHopping   bool     `json:"supportsPortHopping"`
-	UsesUUID              bool     `json:"usesUUID"`
-	UsesPassword          bool     `json:"usesPassword"`
-	Clientless            bool     `json:"clientless"`
-	DefaultPort           int      `json:"defaultPort"`
-	DefaultAlpn           []string `json:"defaultAlpn,omitempty"`
+	ID                    string        `json:"id"`
+	Label                 string        `json:"label"`
+	Category              string        `json:"category"` // proxy | quic | tunnel | local
+	Summary               string        `json:"summary,omitempty"`
+	Guide                 string        `json:"guide,omitempty"`
+	ClientsSupported      []string      `json:"clientsSupported,omitempty"`
+	ProtocolSection       string        `json:"protocolSection,omitempty"`
+	Fields                []FieldSchema `json:"fields,omitempty"`
+	CanTransport          bool          `json:"canTransport"`
+	AllowedNetworks       []string      `json:"allowedNetworks"`
+	DefaultNetwork        string        `json:"defaultNetwork"`
+	CanSecurity           bool          `json:"canSecurity"`
+	AllowedSecurities     []string      `json:"allowedSecurities"`
+	DefaultSecurity       string        `json:"defaultSecurity"`
+	CanSniffing           bool          `json:"canSniffing"`
+	CanSockopt            bool          `json:"canSockopt"`
+	SupportsFallbacks     bool          `json:"supportsFallbacks"`
+	SupportsFlow          bool          `json:"supportsFlow"`
+	SupportsTestseed      bool          `json:"supportsTestseed"`
+	SupportsSniMux        bool          `json:"supportsSniMux"`
+	SupportsSelfSignedTls bool          `json:"supportsSelfSignedTls"`
+	SupportsPortHopping   bool          `json:"supportsPortHopping"`
+	UsesUUID              bool          `json:"usesUUID"`
+	UsesPassword          bool          `json:"usesPassword"`
+	Clientless            bool          `json:"clientless"`
+	DefaultPort           int           `json:"defaultPort"`
+	DefaultAlpn           []string      `json:"defaultAlpn,omitempty"`
 }
 
 // CoreDescriptor describes a proxy core engine and its supported protocol matrix.

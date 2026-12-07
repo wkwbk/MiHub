@@ -201,6 +201,9 @@ export const PROTOCOL_FORM_ADAPTERS: Record<string, ProtocolFormAdapter> = {
   },
 };
 
+// Xray native `hysteria` (Hysteria2) shares the exact same bandwidth/obfs/portHopping structure as `hysteria2`.
+PROTOCOL_FORM_ADAPTERS.hysteria = PROTOCOL_FORM_ADAPTERS.hysteria2;
+
 export function hydrateProtocolFields(form: InboundEditorFormState, ib: InboundSpec, isClone: boolean): void {
   const adapter = PROTOCOL_FORM_ADAPTERS[ib.protocol];
   if (adapter) {

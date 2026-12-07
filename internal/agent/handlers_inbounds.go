@@ -86,8 +86,41 @@ func inboundUsesTCPUDP(ib protocol.InboundSpec) (tcp bool, udp bool) {
 	proto := strings.ToLower(strings.TrimSpace(ib.Protocol))
 	netType := strings.ToLower(strings.TrimSpace(ib.StreamSettings.Network))
 	switch proto {
-	case "hysteria2", "tuic", "wireguard":
+	case "hysteria2", "hysteria", "tuic", "wireguard", "tailscale":
 		return false, true
+	case "masque":
+		if strings.EqualFold(ib.Core, "sing-box") {
+			return true, true
+		}
+		return false, true
+	case "naive":
+		n := ""
+		if ib.ProtocolSettings != nil {
+			if s, ok := ib.ProtocolSettings["network"].(string); ok {
+				n = strings.ToLower(strings.TrimSpace(s))
+			}
+		}
+		if n == "tcp" {
+			return true, false
+		}
+		if n == "udp" {
+			return false, true
+		}
+		return true, true
+	case "direct":
+		n := ""
+		if ib.ProtocolSettings != nil {
+			if s, ok := ib.ProtocolSettings["network"].(string); ok {
+				n = strings.ToLower(strings.TrimSpace(s))
+			}
+		}
+		if n == "tcp" {
+			return true, false
+		}
+		if n == "udp" {
+			return false, true
+		}
+		return true, true
 	case "shadowsocks":
 		n := strings.ToLower(strings.TrimSpace(ib.SSNetwork))
 		if n == "tcp" {

@@ -74,6 +74,7 @@ const {
   previewPayloadJson,
   selectCore,
   selectProtocol,
+  updateProtocolSchemaField,
   updateTransportSchemaField,
   toggleSniffDest,
   handleTlsCertSelect,
@@ -164,6 +165,7 @@ const {
             :worker-options="workerOptions"
             @select-core="selectCore"
             @select-protocol="selectProtocol"
+            @update-protocol-field="updateProtocolSchemaField"
             @generate-wg-keys="generateWireguardKeys"
             @add-wg-peer="addWireguardPeer"
           />
