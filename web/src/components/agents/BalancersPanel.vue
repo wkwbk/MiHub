@@ -113,7 +113,7 @@ async function deleteBalancer(b: BalancerSpec) {
 <template>
   <div class="space-y-4 text-xs">
     <!-- Observatory Settings Card -->
-    <div class="rounded-md border border-line bg-elevated-card p-3.5 space-y-3">
+    <div class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4 space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-start sm:items-center gap-2 min-w-0">
           <Activity class="h-4 w-4 text-fg-muted shrink-0 mt-0.5 sm:mt-0" />
@@ -162,24 +162,26 @@ async function deleteBalancer(b: BalancerSpec) {
       </div>
     </div>
 
-    <!-- Balancers Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-      <div class="text-fg-muted">
-        {{ t('agents.balancers.headerTipPrefix') }}<code class="px-1 rounded bg-hover">balancer:&lt;tag&gt;</code>{{ t('agents.balancers.headerTipSuffix') }}
+    <!-- Balancers Header Card -->
+    <div class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+        <div class="text-fg-muted">
+          {{ t('agents.balancers.headerTipPrefix') }}<code class="px-1 rounded bg-hover">balancer:&lt;tag&gt;</code>{{ t('agents.balancers.headerTipSuffix') }}
+        </div>
+        <button
+          type="button"
+          class="inline-flex h-8 px-3 w-full sm:w-auto justify-center shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
+          @click="emit('create')"
+        >
+          <Plus class="h-3.5 w-3.5" />
+          {{ t('agents.balancers.createBalancer') }}
+        </button>
       </div>
-      <button
-        type="button"
-        class="inline-flex h-8 px-3 w-full sm:w-auto justify-center shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
-        @click="emit('create')"
-      >
-        <Plus class="h-3.5 w-3.5" />
-        {{ t('agents.balancers.createBalancer') }}
-      </button>
     </div>
 
     <div
       v-if="balancers.length === 0"
-      class="py-10 px-4 flex flex-col items-center justify-center text-center gap-3 rounded-md border border-line bg-elevated-card"
+      class="py-10 px-4 flex flex-col items-center justify-center text-center gap-3 rounded-md border border-line bg-surface card-shadow"
     >
       <div class="h-10 w-10 rounded-full border border-line bg-inset flex items-center justify-center text-fg-muted">
         <GitFork class="h-5 w-5" />
@@ -192,7 +194,7 @@ async function deleteBalancer(b: BalancerSpec) {
       </div>
     </div>
 
-    <div v-else class="rounded-md border border-line bg-elevated-card overflow-hidden">
+    <div v-else class="rounded-md border border-line bg-surface card-shadow overflow-hidden">
       <div class="overflow-x-auto">
         <table class="w-full text-left text-xs border-collapse">
           <thead>

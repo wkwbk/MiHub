@@ -125,7 +125,7 @@ async function runRouteTest() {
 
 <template>
   <div class="space-y-4 text-xs">
-    <div class="rounded-md border border-line bg-elevated-card p-3.5 space-y-3">
+    <div class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4 space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2">
           <Compass class="h-4 w-4 text-fg-muted" />
@@ -252,11 +252,11 @@ async function runRouteTest() {
     <div v-if="result" class="space-y-3">
       <!-- Decision Banner -->
       <div
-        class="rounded-md border p-3.5 space-y-2"
+        class="rounded-md border card-shadow p-3.5 space-y-2"
         :class="
           result.matched
             ? 'border-status-success-border bg-status-success-bg/40'
-            : 'border-line bg-elevated-card'
+            : 'border-line bg-surface'
         "
       >
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -304,7 +304,7 @@ async function runRouteTest() {
       </div>
 
       <!-- Evaluation Trace -->
-      <div v-if="result.trace?.length" class="rounded-md border border-line bg-elevated-card overflow-hidden">
+      <div v-if="result.trace?.length" class="rounded-md border border-line bg-surface card-shadow overflow-hidden">
         <div class="overflow-x-auto">
           <table class="w-full text-left text-xs border-collapse">
             <thead>

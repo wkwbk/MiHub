@@ -320,9 +320,10 @@ async function deleteInbound(id: string) {
 </script>
 
 <template>
-  <div class="space-y-3">
-    <!-- Top Global Filter + Action Bar -->
-    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5" data-testid="inbound-toolbar">
+  <div class="space-y-4">
+    <!-- Top Global Filter + Action Bar Card -->
+    <div class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5" data-testid="inbound-toolbar">
       <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 lg:flex-1 lg:min-w-0">
         <div class="relative w-full sm:w-56">
           <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -414,11 +415,12 @@ async function deleteInbound(id: string) {
           {{ t('agents.inbounds.createInbound') }}
         </button>
       </div>
+      </div>
     </div>
 
     <div
       v-if="filteredInbounds.length === 0"
-      class="py-12 px-4 flex flex-col items-center justify-center text-center gap-3 rounded-md border border-line bg-elevated-card"
+      class="py-12 px-4 flex flex-col items-center justify-center text-center gap-3 rounded-md border border-line bg-surface card-shadow"
     >
       <div class="h-10 w-10 rounded-full border border-line bg-inset flex items-center justify-center text-fg-muted">
         <Layers class="h-5 w-5" />
@@ -453,11 +455,11 @@ async function deleteInbound(id: string) {
       </div>
     </div>
 
-    <div v-else class="space-y-2.5">
+    <div v-else class="rounded-md border border-line bg-surface card-shadow overflow-hidden">
       <!-- Contextual Batch Selection Toolbar -->
       <div
         v-if="selectedIds.length > 0"
-        class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line-strong bg-inset/70 px-3 py-2 text-xs"
+        class="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-inset/70 px-3.5 py-2 text-xs"
       >
         <span class="font-medium text-fg">
           {{ t('agents.inbounds.selectedCount', { count: selectedIds.length }) }}
@@ -498,13 +500,12 @@ async function deleteInbound(id: string) {
       </div>
 
       <!-- Clean Inbounds Table -->
-      <div class="rounded-md border border-line bg-elevated-card overflow-hidden">
-        <div
-          ref="containerRef"
-          :class="isVirtualized ? 'max-h-160 overflow-auto contain-[layout_paint]' : 'overflow-x-auto'"
-          data-testid="inbound-table-scroll-container"
-          @scroll="handleScroll"
-        >
+      <div
+        ref="containerRef"
+        :class="isVirtualized ? 'max-h-160 overflow-auto contain-[layout_paint]' : 'overflow-x-auto'"
+        data-testid="inbound-table-scroll-container"
+        @scroll="handleScroll"
+      >
           <table class="w-full text-left text-xs border-collapse">
             <thead :class="isVirtualized ? 'sticky top-0 z-10 bg-inset shadow-[inset_0_-1px_0_var(--line)]' : ''">
               <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
@@ -738,7 +739,6 @@ async function deleteInbound(id: string) {
               </tr>
             </tbody>
           </table>
-        </div>
       </div>
     </div>
   </div>

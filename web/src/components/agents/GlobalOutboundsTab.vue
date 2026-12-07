@@ -112,9 +112,10 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
 </script>
 
 <template>
-  <div class="space-y-3 text-xs">
-    <!-- Top Bar -->
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+  <div class="space-y-4 text-xs">
+    <!-- Top Bar Card -->
+    <div class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
       <div class="relative w-full sm:w-64">
         <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         <input
@@ -144,12 +145,13 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
           {{ t('agents.outbounds.createOutbound') }}
         </button>
       </div>
+      </div>
     </div>
 
     <!-- Empty State -->
     <div
       v-if="filteredOutbounds.length === 0"
-      class="py-12 px-4 flex flex-col items-center justify-center text-center gap-3 rounded-md border border-line bg-elevated-card"
+      class="py-12 px-4 flex flex-col items-center justify-center text-center gap-3 rounded-md border border-line bg-surface card-shadow"
     >
       <div class="h-10 w-10 rounded-full border border-line bg-inset flex items-center justify-center text-fg-muted">
         <Globe2 class="h-5 w-5" />
@@ -174,7 +176,7 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
     </div>
 
     <!-- Table -->
-    <div v-else class="rounded-md border border-line bg-elevated-card overflow-hidden">
+    <div v-else class="rounded-md border border-line bg-surface card-shadow overflow-hidden">
       <div class="overflow-x-auto">
         <table class="w-full text-left text-xs border-collapse">
           <thead>

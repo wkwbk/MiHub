@@ -1416,7 +1416,7 @@ onUnmounted(() => {
     </div>
 
     <!-- 2. Global Inbounds Table -->
-    <section v-else-if="activeMainTab === 'inbounds'" class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4 space-y-4">
+    <section v-else-if="activeMainTab === 'inbounds'" class="w-full">
       <InboundListTab
         :inbounds="inbounds"
         :workers="workers"
@@ -1433,7 +1433,7 @@ onUnmounted(() => {
     </section>
 
     <!-- 3. Global Multi-Host Users Workspace -->
-    <section v-else-if="activeMainTab === 'users'" class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4 space-y-4">
+    <section v-else-if="activeMainTab === 'users'" class="w-full">
       <UserListTab
         :users="users"
         :inbounds="inbounds"
@@ -1450,7 +1450,7 @@ onUnmounted(() => {
     </section>
 
     <!-- 4. External Host Overrides (Endpoints) -->
-    <section v-else-if="activeMainTab === 'endpoints'" class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4 space-y-4">
+    <section v-else-if="activeMainTab === 'endpoints'" class="w-full">
       <HostOverridesTab
         :hosts="hostOverrides"
         :inbounds="inbounds"
@@ -1463,7 +1463,7 @@ onUnmounted(() => {
     </section>
 
     <!-- 5. Global Reusable Outbounds Library -->
-    <section v-else-if="activeMainTab === 'outbounds'" class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4 space-y-4">
+    <section v-else-if="activeMainTab === 'outbounds'" class="w-full">
       <GlobalOutboundsTab
         :outbounds="globalOutbounds"
         :workers="workers"
@@ -1475,7 +1475,7 @@ onUnmounted(() => {
     </section>
 
     <!-- 6. Global Routing Profiles, Balancers & Route Tester -->
-    <section v-else class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4 space-y-4">
+    <section v-else class="w-full">
       <RoutingProfilesTab
         :profiles="routingProfiles"
         :workers="workers"
