@@ -88,6 +88,8 @@ import type {
   WorkerInfo,
 } from '@/components/agents/types.js';
 
+import { ensureCoreCapabilitiesLoaded } from '@/components/agents/modals/inbound-editor/coreCapabilities.js';
+
 const toastStore = useToastStore();
 const { t } = useI18n();
 
@@ -987,7 +989,10 @@ onMounted(async () => {
   document.addEventListener('visibilitychange', handleVisibilityChange);
   try {
     await loadConfig();
-    if (endpoint.value) await refreshAll();
+    if (endpoint.value) {
+      void ensureCoreCapabilitiesLoaded();
+      await refreshAll();
+    }
   } finally {
     initialLoaded.value = true;
     loadingData.value = false;

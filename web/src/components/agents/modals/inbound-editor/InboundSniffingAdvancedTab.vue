@@ -1,15 +1,17 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useI18n } from '@/i18n/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
-import { SNIFFING_DEST_OPTIONS } from '../../constants.js';
+import { SNIFFING_DEST_OPTIONS, TRAFFIC_RESET_OPTIONS } from '../../constants.js';
+import type { CoreProtocolCapability } from '../../types.js';
 import InboundSockoptSection from '../InboundSockoptSection.vue';
+import InboundProtocolTab from './InboundProtocolTab.vue';
 import { DEFAULT_RELAY_SENTINEL, type InboundEditorFormState } from './useInboundEditorForm.js';
 
-defineProps<{
-  tab: 'sniffing' | 'advanced';
+const props = defineProps<{
+  cap: CoreProtocolCapability;
   form: InboundEditorFormState;
-  canTransport: boolean;
   relayTargetOptions: Array<{ value: string; label: string }>;
   showJsonPreview: boolean;
   previewPayloadJson: string;
@@ -21,97 +23,176 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+
+const hasProtocolAdvanced = computed(
+  () => props.form.protocol === 'vless' || (props.form.protocol === 'trojan' && props.cap.supportsFallbacks),
+);
 </script>
 
 <template>
-  <div v-if="tab === 'sniffing'" class="space-y-3">
-    <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-      <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.enableSniffingLabel') }}</span>
-      <Switch v-model="form.sniffingEnabled" :aria-label="t('agents.modals.inboundEditor.enableSniffingAria')" />
-    </div>
-    <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-      <span class="text-fg-muted sm:text-right">destOverride</span>
-      <div class="flex flex-wrap gap-2">
-        <button
-          v-for="dest in SNIFFING_DEST_OPTIONS"
-          :key="dest"
-          type="button"
-          class="px-2.5 py-1 rounded border text-[11px] font-mono transition-colors"
-          :class="
-            form.sniffDestOverride.includes(dest)
-              ? 'border-accent bg-accent/15 text-fg font-medium'
-              : 'border-line bg-inset text-fg-muted'
-          "
-          @click="emit('toggle-sniff-dest', dest)"
-        >
-          {{ dest }}
-        </button>
+  <div class="space-y-4">
+    <!-- Quota, Expiry & Share Override -->
+    <div class="rounded-md border border-line bg-inset/40 p-3 space-y-3">
+      <div class="text-[11px] font-semibold text-fg-muted uppercase tracking-wide">
+        {{ t('agents.modals.inboundEditor.quotaShareSectionTitle') }}
       </div>
-    </div>
-    <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-      <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.sniffingModeLabel') }}</span>
-      <div class="flex flex-wrap items-center gap-4">
-        <label class="inline-flex items-center gap-2 text-fg-muted cursor-pointer">
-          <Switch v-model="form.sniffMetadataOnly" />
-          <span>metadataOnly</span>
-        </label>
-        <label class="inline-flex items-center gap-2 text-fg-muted cursor-pointer">
-          <Switch v-model="form.sniffRouteOnly" />
-          <span>routeOnly</span>
-        </label>
+      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.totalTrafficResetLabel') }}</span>
+        <div class="flex flex-wrap items-center gap-2">
+          <input
+            v-model.number="form.totalGBInput"
+            type="number"
+            min="0"
+            step="1"
+            class="w-28 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg font-mono focus:border-line-strong focus:outline-none"
+          />
+          <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.totalGbUnit') }}</span>
+          <div class="w-full sm:w-40">
+            <Select v-model="form.trafficReset">
+              <SelectTrigger size="sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem v-for="opt in TRAFFIC_RESET_OPTIONS" :key="opt.value" :value="opt.value">
+                  {{ opt.label }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
       </div>
-    </div>
-    <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-      <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.excludedDomainsLabel') }}</span>
-      <input
-        v-model="form.sniffDomainsExcluded"
-        type="text"
-        :placeholder="t('agents.modals.inboundEditor.excludedDomainsPlaceholder')"
-        class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
-      />
-    </label>
-  </div>
 
-  <div v-else class="space-y-3">
-    <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-      <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.relayTargetLabel') }}</span>
-      <Select
-        :model-value="form.relayTargetWorkerId || DEFAULT_RELAY_SENTINEL"
-        @update:model-value="
-          (val) => {
-            form.relayTargetWorkerId = val === DEFAULT_RELAY_SENTINEL ? '' : String(val ?? '');
-          }
-        "
-      >
-        <SelectTrigger size="sm">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem
-            v-for="opt in relayTargetOptions"
-            :key="opt.value || DEFAULT_RELAY_SENTINEL"
-            :value="opt.value || DEFAULT_RELAY_SENTINEL"
+      <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.expiryLabel') }}</span>
+        <input
+          v-model="form.expiryLocal"
+          type="datetime-local"
+          class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg focus:border-line-strong focus:outline-none"
+        />
+      </label>
+
+      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.shareOverrideLabel') }}</span>
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input
+            v-model="form.shareHost"
+            type="text"
+            :placeholder="t('agents.modals.inboundEditor.shareHostPlaceholder')"
+            class="flex-1 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+          />
+          <input
+            v-model.number="form.sharePort"
+            type="number"
+            min="0"
+            max="65535"
+            :placeholder="t('agents.modals.inboundEditor.sharePortPlaceholder')"
+            class="w-full sm:w-32 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg font-mono focus:border-line-strong focus:outline-none"
+          />
+        </div>
+      </div>
+    </div>
+
+    <!-- Protocol Advanced Options (e.g. VLESS decryption/encryption/testseed/fallbacks, Trojan fallbacks) -->
+    <div v-if="hasProtocolAdvanced" class="rounded-md border border-line bg-inset/40 p-3 space-y-3">
+      <div class="text-[11px] font-semibold text-fg-muted uppercase tracking-wide">
+        {{ cap.label }} · {{ t('agents.modals.inboundEditor.protocolAdvancedSectionTitle') }}
+      </div>
+      <InboundProtocolTab mode="advanced" :cap="cap" :form="form" />
+    </div>
+
+    <!-- Sniffing (only rendered if core + protocol supports sniffing) -->
+    <div v-if="cap.canSniffing" class="rounded-md border border-line bg-inset/40 p-3 space-y-3">
+      <div class="text-[11px] font-semibold text-fg-muted uppercase tracking-wide">
+        {{ t('agents.modals.inboundEditor.sniffingSectionTitle') }}
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.enableSniffingLabel') }}</span>
+        <Switch v-model="form.sniffingEnabled" :aria-label="t('agents.modals.inboundEditor.enableSniffingAria')" />
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+        <span class="text-fg-muted sm:text-right">destOverride</span>
+        <div class="flex flex-wrap gap-2">
+          <button
+            v-for="dest in SNIFFING_DEST_OPTIONS"
+            :key="dest"
+            type="button"
+            class="px-2.5 py-1 rounded border text-[11px] font-mono transition-colors"
+            :class="
+              form.sniffDestOverride.includes(dest)
+                ? 'border-accent bg-accent/15 text-fg font-medium'
+                : 'border-line bg-inset text-fg-muted'
+            "
+            @click="emit('toggle-sniff-dest', dest)"
           >
-            {{ opt.label }}
-          </SelectItem>
-        </SelectContent>
-      </Select>
-    </div>
-    <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-x-4 gap-y-1.5">
-      <span class="text-fg-muted sm:text-right pt-0.5">{{ t('agents.modals.inboundEditor.relayDescLabel') }}</span>
-      <p v-if="form.relayTargetWorkerId" class="text-[11px] text-sky-600 dark:text-sky-400 leading-relaxed">
-        {{ t('agents.modals.inboundEditor.relayActiveDesc') }}
-      </p>
-      <p v-else class="text-[11px] text-fg-muted leading-relaxed">
-        {{ t('agents.modals.inboundEditor.relayDefaultDesc') }}
-      </p>
+            {{ dest }}
+          </button>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.sniffingModeLabel') }}</span>
+        <div class="flex flex-wrap items-center gap-4">
+          <label class="inline-flex items-center gap-2 text-fg-muted cursor-pointer">
+            <Switch v-model="form.sniffMetadataOnly" />
+            <span>metadataOnly</span>
+          </label>
+          <label class="inline-flex items-center gap-2 text-fg-muted cursor-pointer">
+            <Switch v-model="form.sniffRouteOnly" />
+            <span>routeOnly</span>
+          </label>
+        </div>
+      </div>
+      <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.excludedDomainsLabel') }}</span>
+        <input
+          v-model="form.sniffDomainsExcluded"
+          type="text"
+          :placeholder="t('agents.modals.inboundEditor.excludedDomainsPlaceholder')"
+          class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+        />
+      </label>
     </div>
 
-    <InboundSockoptSection
-      v-if="!canTransport && (form.protocol === 'dokodemo-door' || form.protocol === 'wireguard')"
-      v-model="form.sockopt"
-    />
+    <!-- Sockopt (only rendered if core + protocol supports sockopt) -->
+    <InboundSockoptSection v-if="cap.canSockopt" v-model="form.sockopt" />
 
+    <!-- Multi-machine Relay -->
+    <div class="rounded-md border border-line bg-inset/40 p-3 space-y-3">
+      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.relayTargetLabel') }}</span>
+        <Select
+          :model-value="form.relayTargetWorkerId || DEFAULT_RELAY_SENTINEL"
+          @update:model-value="
+            (val) => {
+              form.relayTargetWorkerId = val === DEFAULT_RELAY_SENTINEL ? '' : String(val ?? '');
+            }
+          "
+        >
+          <SelectTrigger size="sm">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem
+              v-for="opt in relayTargetOptions"
+              :key="opt.value || DEFAULT_RELAY_SENTINEL"
+              :value="opt.value || DEFAULT_RELAY_SENTINEL"
+            >
+              {{ opt.label }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-x-4 gap-y-1.5">
+        <span class="text-fg-muted sm:text-right pt-0.5">{{ t('agents.modals.inboundEditor.relayDescLabel') }}</span>
+        <p v-if="form.relayTargetWorkerId" class="text-[11px] text-sky-600 dark:text-sky-400 leading-relaxed">
+          {{ t('agents.modals.inboundEditor.relayActiveDesc') }}
+        </p>
+        <p v-else class="text-[11px] text-fg-muted leading-relaxed">
+          {{ t('agents.modals.inboundEditor.relayDefaultDesc') }}
+        </p>
+      </div>
+    </div>
+
+    <!-- JSON Payload Preview -->
     <div class="border-t border-line pt-3 space-y-2">
       <div class="flex items-center justify-between">
         <span class="font-medium text-fg">{{ t('agents.modals.inboundEditor.payloadJsonPreviewTitle') }}</span>

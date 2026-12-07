@@ -3,12 +3,12 @@ import { useI18n } from '@/i18n/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
-import { KCP_HEADER_OPTIONS, NETWORK_OPTIONS, XHTTP_MODE_OPTIONS } from '../../constants.js';
-import InboundSockoptSection from '../InboundSockoptSection.vue';
+import { KCP_HEADER_OPTIONS, XHTTP_MODE_OPTIONS } from '../../constants.js';
 import type { InboundEditorFormState } from './useInboundEditorForm.js';
 
 defineProps<{
   form: InboundEditorFormState;
+  allowedNetworkOptions: Array<{ value: string; label: string }>;
 }>();
 
 const { t } = useI18n();
@@ -26,7 +26,7 @@ const { t } = useI18n();
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem v-for="opt in NETWORK_OPTIONS" :key="opt.value" :value="opt.value">
+          <SelectItem v-for="opt in allowedNetworkOptions" :key="opt.value" :value="opt.value">
             {{ opt.label }}
           </SelectItem>
         </SelectContent>
@@ -316,7 +316,5 @@ const { t } = useI18n();
         />
       </label>
     </template>
-
-    <InboundSockoptSection v-model="form.sockopt" />
   </div>
 </template>

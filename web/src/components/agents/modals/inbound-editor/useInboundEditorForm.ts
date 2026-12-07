@@ -10,7 +10,7 @@ import {
 } from '@/lib/agent-api.js';
 import {
   BYTES_PER_GB,
-  PROTOCOL_CAPABILITIES,
+  NETWORK_OPTIONS,
   SECURITY_OPTIONS,
   formatPublicHost,
   fromDatetimeLocal,
@@ -29,22 +29,20 @@ import type {
   WireguardPeerSpec,
   WorkerInfo,
 } from '../../types.js';
+import {
+  coreCatalog,
+  getCoreDescriptor,
+  getProtocolCapability,
+  getWorkerCoreStatus,
+  normalizeCoreId,
+  resolveDefaultCoreForProtocol,
+} from './coreCapabilities.js';
+import { hydrateProtocolFields, serializeProtocolFields } from './protocolRegistry.js';
 
 export const NONE_SENTINEL = '__none__';
 export const MANUAL_CERT_SENTINEL = '__manual__';
 export const AUTO_TLS_SENTINEL = '__auto__';
 export const DEFAULT_RELAY_SENTINEL = '__default__';
-
-export const PRESET_OPTIONS = [
-  { value: '', label: 'presetPlaceholder' },
-  { value: 'reality-vision', label: 'VLESS + REALITY' },
-  { value: 'xhttp-reality', label: 'VLESS + XHTTP + REALITY' },
-  { value: 'ws-tls-cf', label: 'VLESS + WS + TLS (CDN)' },
-  { value: 'httpupgrade-tls-cf', label: 'VLESS + HTTPUpgrade + TLS' },
-  { value: 'hysteria2', label: 'Hysteria2 (sing-box)' },
-  { value: 'tuic', label: 'TUIC v5 (sing-box)' },
-  { value: 'anytls', label: 'AnyTLS (sing-box)' },
-] as const;
 
 export const SS_NETWORK_OPTIONS = [
   { value: 'tcp,udp', label: 'TCP + UDP' },
@@ -56,15 +54,6 @@ export const MIXED_AUTH_OPTIONS = [
   { value: 'noauth', label: 'mixedNoAuth' },
   { value: 'password', label: 'mixedPassword' },
 ] as const;
-
-export type InboundPresetName =
-  | 'reality-vision'
-  | 'xhttp-reality'
-  | 'ws-tls-cf'
-  | 'httpupgrade-tls-cf'
-  | 'hysteria2'
-  | 'tuic'
-  | 'anytls';
 
 export interface InboundEditorProps {
   show: boolean;
@@ -118,6 +107,7 @@ export function parseHeaderMap(raw: string): Record<string, string> | undefined 
 export function createDefaultInboundFormState() {
   return {
     workerId: '',
+    core: 'xray' as string,
     tag: '',
     remark: '',
     protocol: 'vless' as ProtocolName,
@@ -251,6 +241,16 @@ export interface InboundEditorCallbacks {
   onFlash: (message: string, isError?: boolean) => void;
 }
 
+const PRESET_FLASH_KEY_MAP: Record<string, string> = {
+  'reality-vision': 'agents.modals.inboundEditor.presetAppliedRealityVision',
+  'xhttp-reality': 'agents.modals.inboundEditor.presetAppliedXhttpReality',
+  'ws-tls-cf': 'agents.modals.inboundEditor.presetAppliedWsTlsCf',
+  'httpupgrade-tls-cf': 'agents.modals.inboundEditor.presetAppliedHttpupgradeTlsCf',
+  hysteria2: 'agents.modals.inboundEditor.presetAppliedHysteria2',
+  anytls: 'agents.modals.inboundEditor.presetAppliedAnytls',
+  tuic: 'agents.modals.inboundEditor.presetAppliedTuic',
+};
+
 export function useInboundEditorForm(props: InboundEditorProps, callbacks: InboundEditorCallbacks) {
   const { t } = useI18n();
   const activeModalTab = ref<InboundModalTab>('basic');
@@ -269,54 +269,39 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
 
   const form = reactive(createDefaultInboundFormState());
 
-  const currentCap = computed(() => PROTOCOL_CAPABILITIES[form.protocol] || PROTOCOL_CAPABILITIES.vless);
-  const allowedSecurityOptions = computed(() =>
-    SECURITY_OPTIONS.filter((opt) =>
-      currentCap.value.allowedSecurities.includes(opt.value as 'none' | 'tls' | 'reality'),
-    ),
-  );
+  // Capability-driven computed state
+  const availableCores = computed(() => coreCatalog.value.cores);
+  const currentCoreDesc = computed(() => getCoreDescriptor(form.core));
+  const availableProtocols = computed(() => currentCoreDesc.value.protocols);
+  const currentCap = computed(() => getProtocolCapability(form.core, form.protocol));
 
-  const hasProtocolTab = computed(() =>
-    ['vless', 'trojan', 'shadowsocks', 'hysteria2', 'tuic', 'wireguard', 'mixed', 'http', 'dokodemo-door'].includes(
-      form.protocol,
-    ),
+  const allowedNetworkOptions = computed(() =>
+    NETWORK_OPTIONS.filter((opt) => currentCap.value.allowedNetworks.includes(opt.value)),
   );
+  const allowedSecurityOptions = computed(() =>
+    SECURITY_OPTIONS.filter((opt) => currentCap.value.allowedSecurities.includes(opt.value)),
+  );
+  const presetOptions = computed(() => [
+    { value: '', label: t('agents.modals.inboundEditor.presetPlaceholder'), core: '' },
+    ...coreCatalog.value.presets.map((p) => ({
+      value: p.id,
+      label: `[${getCoreDescriptor(p.core).name}] ${p.label}`,
+      core: p.core,
+    })),
+  ]);
 
   const modalTabs = computed<Array<{ id: InboundModalTab; label: string }>>(() => {
     const tabs: Array<{ id: InboundModalTab; label: string }> = [
       { id: 'basic', label: t('agents.modals.inboundEditor.tabBasic') },
     ];
-    if (hasProtocolTab.value) {
-      const labelMap: Record<string, string> = {
-        vless: t('agents.modals.inboundEditor.tabVless'),
-        trojan: t('agents.modals.inboundEditor.tabTrojan'),
-        shadowsocks: 'Shadowsocks',
-        hysteria2: 'Hysteria2',
-        tuic: 'TUIC',
-        wireguard: 'WireGuard',
-        mixed: t('agents.modals.inboundEditor.tabMixed'),
-        http: t('agents.modals.inboundEditor.tabHttp'),
-        'dokodemo-door': t('agents.modals.inboundEditor.tabTunnel'),
-      };
-      tabs.push({
-        id: 'protocol',
-        label: labelMap[form.protocol] || t('agents.modals.inboundEditor.tabProtocolFallback'),
-      });
-    }
-    if (currentCap.value.canTransport) {
-      tabs.push({ id: 'transport', label: t('agents.modals.inboundEditor.tabTransport') });
-    }
-    if (currentCap.value.canSecurity) {
-      tabs.push({ id: 'security', label: t('agents.modals.inboundEditor.tabSecurity') });
-    }
-    if (currentCap.value.canSniffing) {
-      tabs.push({ id: 'sniffing', label: t('agents.modals.inboundEditor.tabSniffing') });
+    if (currentCap.value.canTransport || currentCap.value.canSecurity) {
+      tabs.push({ id: 'network', label: t('agents.modals.inboundEditor.tabNetwork') });
     }
     tabs.push({ id: 'advanced', label: t('agents.modals.inboundEditor.tabAdvanced') });
     return tabs;
   });
 
-  // 回填已有入站时关闭协议联动默认值覆写，待本轮微任务刷完再恢复
+  // 回填已有入站或套用预设时关闭联动默认值覆写，待本轮微任务刷完再恢复
   let isHydrating = false;
   let hydrateToken = 0;
 
@@ -334,46 +319,74 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
     }
   }
 
+  function syncFormToCapability(previousProto?: string) {
+    const coreDesc = getCoreDescriptor(form.core);
+    if (!coreDesc.protocols.some((p) => p.id === form.protocol)) {
+      form.protocol = (coreDesc.protocols[0]?.id || 'vless') as ProtocolName;
+    }
+    const cap = getProtocolCapability(form.core, form.protocol);
+
+    if (!modalTabs.value.some((tab) => tab.id === activeModalTab.value)) {
+      activeModalTab.value = 'basic';
+    }
+
+    if (!cap.canTransport) {
+      form.network = (cap.defaultNetwork || 'tcp') as typeof form.network;
+    } else if (!cap.allowedNetworks.includes(form.network)) {
+      form.network = (cap.defaultNetwork || cap.allowedNetworks[0] || 'tcp') as typeof form.network;
+    }
+
+    if (!cap.canSecurity) {
+      form.security = 'none';
+    } else if (!cap.allowedSecurities.includes(form.security)) {
+      form.security = (cap.defaultSecurity || cap.allowedSecurities[0] || 'none') as typeof form.security;
+    }
+
+    if (!cap.supportsSniMux) {
+      form.sniMux = false;
+    }
+    if (!cap.canSockopt) {
+      form.sockopt.enabled = false;
+    }
+
+    if (cap.canSecurity && form.security === 'tls') {
+      const targetAlpn = (cap.defaultAlpn && cap.defaultAlpn.length > 0 ? cap.defaultAlpn : ['h2', 'http/1.1']).join(',');
+      if (!form.tlsAlpn.trim() || form.tlsAlpn === 'h3' || form.tlsAlpn === 'h2,http/1.1') {
+        form.tlsAlpn = targetAlpn;
+      }
+      if (cap.supportsSelfSignedTls && !form.tlsCertFile.trim() && !form.tlsKeyFile.trim() && !form.tlsCertPem.trim()) {
+        form.tlsAllowInsecure = true;
+      }
+    }
+
+    if (!props.editingInbound && previousProto && previousProto !== form.protocol && cap.defaultPort > 0) {
+      const prevKnownPorts = new Set(
+        coreCatalog.value.cores.flatMap((c) => c.protocols.map((p) => p.defaultPort)),
+      );
+      if (prevKnownPorts.has(form.port) || form.port === 24443 + props.inboundsCount) {
+        form.port = cap.defaultPort;
+      }
+    }
+  }
+
   watch(
-    () => form.protocol,
-    (proto) => {
+    () => [form.core, form.protocol] as const,
+    ([, newProto], [, oldProto]) => {
       if (isHydrating) return;
-      const cap = PROTOCOL_CAPABILITIES[proto] || PROTOCOL_CAPABILITIES.vless;
-      if (!modalTabs.value.some((t) => t.id === activeModalTab.value)) {
-        activeModalTab.value = 'basic';
-      }
-      if (!cap.allowedSecurities.includes(form.security)) {
-        form.security = cap.defaultSecurity;
-      }
-      if (proto === 'hysteria2' || proto === 'tuic') {
-        form.network = 'udp';
-        form.security = 'tls';
-        if (!form.tlsAlpn.trim() || form.tlsAlpn === 'h2,http/1.1') {
-          form.tlsAlpn = 'h3';
-        }
-        if (!form.tlsCertFile.trim() && !form.tlsKeyFile.trim()) {
-          form.tlsAllowInsecure = true;
-        }
-      } else if (proto === 'anytls') {
-        form.network = 'tcp';
-        form.security = 'tls';
-        if (!form.tlsAlpn.trim() || form.tlsAlpn === 'h3') {
-          form.tlsAlpn = 'h2,http/1.1';
-        }
-        if (!form.tlsCertFile.trim() && !form.tlsKeyFile.trim()) {
-          form.tlsAllowInsecure = true;
-        }
-      } else if (proto === 'wireguard') {
-        form.network = 'udp';
-        form.security = 'none';
-        if (!props.editingInbound && form.port >= 24443) {
-          form.port = 51820;
-        }
-      } else if (form.network === 'udp') {
-        form.network = 'tcp';
-      }
+      syncFormToCapability(oldProto !== newProto ? oldProto : undefined);
     },
   );
+
+  function selectCore(coreId: string) {
+    const norm = normalizeCoreId(coreId);
+    if (!norm || form.core === norm) return;
+    form.core = norm;
+  }
+
+  function selectProtocol(protoId: string) {
+    if (!protoId || form.protocol === protoId) return;
+    form.protocol = protoId as ProtocolName;
+  }
 
   const workerOptions = computed(() =>
     props.workers.map((wk) => ({
@@ -382,6 +395,13 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
     })),
   );
   const formWorker = computed(() => props.workers.find((wk) => wk.id === form.workerId) || null);
+  const workerCoreStatusMap = computed(() => {
+    const out: Record<string, ReturnType<typeof getWorkerCoreStatus>> = {};
+    for (const core of availableCores.value) {
+      out[core.id] = getWorkerCoreStatus(formWorker.value, core.id);
+    }
+    return out;
+  });
   const formWorkerCertOptions = computed(() => [
     { value: '', label: t('agents.modals.inboundEditor.manualCertOption') },
     ...(formWorker.value?.certs || []).map((c) => ({
@@ -415,7 +435,10 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
 
   function populateFormFromInbound(ib: InboundSpec, isClone: boolean) {
     runWhileHydrating(() => {
+      Object.assign(form, createDefaultInboundFormState());
+      const resolvedCore = normalizeCoreId(ib.core) || resolveDefaultCoreForProtocol(ib.protocol);
       form.workerId = isClone ? props.defaultWorkerId || ib.workerId || props.workers[0]?.id || '' : ib.workerId;
+      form.core = resolvedCore;
       form.tag = isClone ? '' : ib.tag || '';
       form.remark = isClone ? (ib.remark ? `${ib.remark}-copy` : '') : ib.remark;
       form.protocol = ib.protocol;
@@ -428,38 +451,8 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
       form.totalGBInput = ib.totalGB ? Number((ib.totalGB / BYTES_PER_GB).toFixed(2)) : 0;
       form.expiryLocal = toDatetimeLocal(ib.expiryTime || 0);
       form.trafficReset = ib.trafficReset || 'never';
-      form.method = ib.method || '2022-blake3-aes-128-gcm';
-      form.password = isClone ? '' : ib.password || '';
-      form.ssNetwork = ib.ssNetwork || 'tcp,udp';
-      form.ivCheck = Boolean(ib.ivCheck);
-      form.decryption = ib.decryption || 'none';
-      form.encryption = ib.encryption || 'none';
-      form.testseedText = (ib.testseed || []).join(',');
-      form.fallbacks = (ib.fallbacks || []).map((fb) => ({ ...fb }));
 
-      form.wgSecretKey = isClone ? '' : ib.wireguardSettings?.secretKey || '';
-      form.wgPublicKey = isClone ? '' : ib.wireguardSettings?.publicKey || '';
-      form.wgMtu = ib.wireguardSettings?.mtu || 1420;
-      form.wgSubnetIp = ib.wireguardSettings?.subnetIp || '10.0.0.0';
-      form.wgSubnetCidr = ib.wireguardSettings?.subnetCidr || 24;
-      form.wgDns = ib.wireguardSettings?.dns || '1.1.1.1, 1.0.0.1';
-      form.wgNoKernelTun = Boolean(ib.wireguardSettings?.noKernelTun);
-      form.wgPeers = isClone
-        ? []
-        : (ib.wireguardSettings?.peers || []).map((p) => ({ ...p, allowedIPs: [...(p.allowedIPs || [])] }));
-
-      form.mixedAuth = ib.mixedSettings?.auth || 'noauth';
-      form.mixedUdp = Boolean(ib.mixedSettings?.udp);
-      form.mixedIp = ib.mixedSettings?.ip || '127.0.0.1';
-      form.mixedAccounts = (ib.mixedSettings?.accounts || []).map((a) => ({ ...a }));
-
-      form.httpAllowTransparent = Boolean(ib.httpSettings?.allowTransparent);
-      form.httpAccounts = (ib.httpSettings?.accounts || []).map((a) => ({ ...a }));
-
-      form.tunnelAddress = ib.tunnelSettings?.address || '';
-      form.tunnelPort = ib.tunnelSettings?.port || 443;
-      form.tunnelNetwork = ib.tunnelSettings?.network || 'tcp,udp';
-      form.tunnelFollowRedirect = Boolean(ib.tunnelSettings?.followRedirect);
+      hydrateProtocolFields(form, ib, isClone);
 
       form.sniffingEnabled = ib.sniffing?.enabled !== false;
       form.sniffDestOverride = ib.sniffing?.destOverride?.length
@@ -469,9 +462,10 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
       form.sniffRouteOnly = Boolean(ib.sniffing?.routeOnly);
       form.sniffDomainsExcluded = (ib.sniffing?.domainsExcluded || []).join(',');
 
-      const ss = ib.streamSettings || { network: 'tcp', security: 'none' };
-      form.network = ss.network || 'tcp';
-      form.security = ss.security || 'none';
+      const cap = getProtocolCapability(resolvedCore, ib.protocol);
+      const ss = ib.streamSettings || { network: cap.defaultNetwork || 'tcp', security: cap.defaultSecurity || 'none' };
+      form.network = (ss.network || cap.defaultNetwork || 'tcp') as typeof form.network;
+      form.security = (ss.security || cap.defaultSecurity || 'none') as typeof form.security;
 
       form.tcpAcceptProxyProtocol = Boolean(ss.tcpSettings?.acceptProxyProtocol);
       form.tcpHttpHeader = ss.tcpSettings?.headerType === 'http';
@@ -517,7 +511,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
 
       form.tlsServerName = ss.tlsSettings?.serverName || '';
       form.tlsAlpn = (
-        ss.tlsSettings?.alpn || (ib.protocol === 'hysteria2' || ib.protocol === 'tuic' ? ['h3'] : ['h2', 'http/1.1'])
+        ss.tlsSettings?.alpn || (cap.defaultAlpn && cap.defaultAlpn.length > 0 ? cap.defaultAlpn : ['h2', 'http/1.1'])
       ).join(',');
       form.tlsFingerprint = ss.tlsSettings?.fingerprint || 'chrome';
       form.tlsCertMode = ss.tlsSettings?.certPem ? 'content' : 'file';
@@ -557,15 +551,6 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
         ? { ...defaultSockopt(), ...ss.sockopt, trustedXForwardedFor: [...(ss.sockopt.trustedXForwardedFor || [])] }
         : defaultSockopt();
 
-      form.hy2UpMbps = ib.hysteria2Settings?.upMbps || 0;
-      form.hy2DownMbps = ib.hysteria2Settings?.downMbps || 0;
-      form.hy2ObfsType = ib.hysteria2Settings?.obfsType || '';
-      form.hy2ObfsPassword = ib.hysteria2Settings?.obfsPassword || '';
-      form.hy2IgnoreClientBandwidth = Boolean(ib.hysteria2Settings?.ignoreClientBandwidth);
-      form.hy2PortHopping = ib.hysteria2Settings?.portHopping || '';
-
-      form.tuicCongestionControl = ib.tuicSettings?.congestionControl || 'bbr';
-      form.tuicZeroRttHandshake = Boolean(ib.tuicSettings?.zeroRttHandshake);
       form.relayTargetWorkerId = isClone ? '' : ib.relayTargetWorkerId || '';
       realityScanResult.value = null;
     });
@@ -588,6 +573,8 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
     runWhileHydrating(() => {
       Object.assign(form, createDefaultInboundFormState(), {
         workerId: props.defaultWorkerId || props.workers[0]?.id || '',
+        core: availableCores.value[0]?.id || 'xray',
+        protocol: (availableCores.value[0]?.protocols[0]?.id || 'vless') as ProtocolName,
         port: 24443 + props.inboundsCount,
       });
       selectedTlsCertDomain.value = '';
@@ -782,115 +769,71 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
     );
   }
 
-  async function applyInboundPreset(preset: InboundPresetName) {
+  async function applyInboundPreset(presetId: string) {
+    const preset = coreCatalog.value.presets.find((p) => p.id === presetId);
+    if (!preset) return;
+
     const isEdit = Boolean(props.editingInbound);
-    if (preset === 'reality-vision') {
-      form.protocol = 'vless';
-      form.network = 'tcp';
-      form.security = 'reality';
-      if (!isEdit) form.port = 24443;
-      form.realityDest = 'www.microsoft.com:443';
-      form.realityServerNames = 'www.microsoft.com';
-      form.realityFingerprint = 'chrome';
-      form.realitySpiderX = '/';
-      if (!form.realityPrivateKey.trim() || !form.realityPublicKey.trim()) {
-        await generateRealityKeys();
+    runWhileHydrating(() => {
+      form.core = normalizeCoreId(preset.core);
+      form.protocol = preset.protocol as ProtocolName;
+      form.network = (preset.network || 'tcp') as typeof form.network;
+      form.security = (preset.security || 'none') as typeof form.security;
+      if (!isEdit && preset.defaultPort > 0) {
+        form.port = preset.defaultPort;
       }
-      callbacks.onFlash(t('agents.modals.inboundEditor.presetAppliedRealityVision'));
-    } else if (preset === 'xhttp-reality') {
-      form.protocol = 'vless';
-      form.network = 'xhttp';
-      form.security = 'reality';
-      if (!isEdit) form.port = 24444;
-      form.xhttpPath = '/xhttp';
-      form.xhttpMode = 'auto';
-      form.realityDest = 'www.microsoft.com:443';
-      form.realityServerNames = 'www.microsoft.com';
-      form.realityFingerprint = 'chrome';
-      form.realitySpiderX = '/';
-      if (!form.realityPrivateKey.trim() || !form.realityPublicKey.trim()) {
-        await generateRealityKeys();
+      if (preset.defaults) {
+        for (const [key, val] of Object.entries(preset.defaults)) {
+          if (key in form) {
+            if (key === 'tlsAllowInsecure' && preset.certMode === 'selfsigned' && form.tlsCertFile.trim()) {
+              continue;
+            }
+            if (key === 'tlsServerName' && form.tlsServerName.trim()) {
+              continue;
+            }
+            (form as Record<string, unknown>)[key] = val;
+          }
+        }
       }
-      callbacks.onFlash(t('agents.modals.inboundEditor.presetAppliedXhttpReality'));
-    } else if (preset === 'ws-tls-cf') {
-      form.protocol = 'vless';
-      form.network = 'ws';
-      form.security = 'tls';
-      if (!isEdit) form.port = 443;
-      form.wsPath = '/ws';
-      form.tlsAlpn = 'http/1.1';
-      form.tlsAllowInsecure = false;
-      callbacks.onFlash(t('agents.modals.inboundEditor.presetAppliedWsTlsCf'));
-    } else if (preset === 'httpupgrade-tls-cf') {
-      form.protocol = 'vless';
-      form.network = 'httpupgrade';
-      form.security = 'tls';
-      if (!isEdit) form.port = 443;
-      form.httpupgradePath = '/hu';
-      form.tlsAlpn = 'http/1.1';
-      form.tlsAllowInsecure = false;
-      callbacks.onFlash(t('agents.modals.inboundEditor.presetAppliedHttpupgradeTlsCf'));
-    } else if (preset === 'hysteria2') {
-      form.protocol = 'hysteria2';
-      form.network = 'udp';
-      form.security = 'tls';
-      if (!isEdit) form.port = 8443;
-      form.tlsServerName = form.tlsServerName || 'bing.com';
-      form.tlsAlpn = 'h3';
-      form.tlsAllowInsecure = !form.tlsCertFile.trim();
-      form.hy2ObfsType = '';
-      form.hy2ObfsPassword = '';
-      callbacks.onFlash(t('agents.modals.inboundEditor.presetAppliedHysteria2'));
-    } else if (preset === 'anytls') {
-      form.protocol = 'anytls';
-      form.network = 'tcp';
-      form.security = 'tls';
-      if (!isEdit) form.port = 10443;
-      form.tlsServerName = form.tlsServerName || 'bing.com';
-      form.tlsAlpn = 'h2,http/1.1';
-      form.tlsAllowInsecure = !form.tlsCertFile.trim();
-      callbacks.onFlash(t('agents.modals.inboundEditor.presetAppliedAnytls'));
+    });
+
+    if (preset.security === 'reality' && (!form.realityPrivateKey.trim() || !form.realityPublicKey.trim())) {
+      await generateRealityKeys();
+    }
+
+    const flashKey = PRESET_FLASH_KEY_MAP[preset.id];
+    if (flashKey) {
+      callbacks.onFlash(t(flashKey));
     } else {
-      form.protocol = 'tuic';
-      form.network = 'udp';
-      form.security = 'tls';
-      if (!isEdit) form.port = 9443;
-      form.tlsServerName = form.tlsServerName || 'bing.com';
-      form.tlsAlpn = 'h3';
-      form.tlsAllowInsecure = !form.tlsCertFile.trim();
-      form.tuicCongestionControl = 'bbr';
-      form.tuicZeroRttHandshake = false;
-      callbacks.onFlash(t('agents.modals.inboundEditor.presetAppliedTuic'));
+      callbacks.onFlash(t('agents.modals.inboundEditor.presetAppliedGeneric', { label: preset.label }));
     }
   }
 
   function handlePresetChange(value: string) {
     if (!value) return;
-    void applyInboundPreset(value as InboundPresetName);
+    void applyInboundPreset(value);
     selectedPreset.value = '';
   }
 
   function buildPayload(): Record<string, unknown> {
-    const isQuic = form.protocol === 'hysteria2' || form.protocol === 'tuic' || form.protocol === 'wireguard';
+    const cap = currentCap.value;
+    const effectiveNetwork = (cap.canTransport ? form.network : cap.defaultNetwork || 'tcp') as StreamSettings['network'];
+    const effectiveSecurity = (cap.canSecurity ? form.security : 'none') as StreamSettings['security'];
+
     const streamSettings: StreamSettings = {
-      network: isQuic
-        ? 'udp'
-        : form.protocol === 'anytls'
-          ? 'tcp'
-          : currentCap.value.canTransport
-            ? form.network
-            : 'tcp',
-      security: currentCap.value.canSecurity ? form.security : 'none',
+      network: effectiveNetwork,
+      security: effectiveSecurity,
     };
-    if (currentCap.value.canTransport) {
-      if (form.network === 'tcp' && (form.tcpAcceptProxyProtocol || form.tcpHttpHeader)) {
+
+    if (cap.canTransport) {
+      if (effectiveNetwork === 'tcp' && (form.tcpAcceptProxyProtocol || form.tcpHttpHeader)) {
         streamSettings.tcpSettings = {
           acceptProxyProtocol: form.tcpAcceptProxyProtocol,
           headerType: form.tcpHttpHeader ? 'http' : 'none',
           httpPath: form.tcpHttpHeader ? splitCommaList(form.tcpHttpPath) : undefined,
           httpHost: form.tcpHttpHeader ? splitCommaList(form.tcpHttpHost) : undefined,
         };
-      } else if (form.network === 'kcp') {
+      } else if (effectiveNetwork === 'kcp') {
         streamSettings.kcpSettings = {
           mtu: Number(form.kcpMtu) || 1350,
           tti: Number(form.kcpTti) || 50,
@@ -902,7 +845,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
           headerType: form.kcpHeaderType || 'none',
           seed: form.kcpSeed.trim(),
         };
-      } else if (form.network === 'ws') {
+      } else if (effectiveNetwork === 'ws') {
         streamSettings.wsSettings = {
           path: form.wsPath.trim() || '/',
           host: form.wsHost.trim(),
@@ -910,7 +853,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
           heartbeatPeriod: Number(form.wsHeartbeatPeriod) || 0,
           headers: parseHeaderMap(form.wsHeadersText),
         };
-      } else if (form.network === 'grpc') {
+      } else if (effectiveNetwork === 'grpc') {
         streamSettings.grpcSettings = {
           serviceName: form.grpcServiceName.trim() || 'grpc',
           authority: form.grpcAuthority.trim(),
@@ -918,7 +861,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
           idleTimeout: Number(form.grpcIdleTimeout) || 0,
           healthCheckTimeout: Number(form.grpcHealthCheckTimeout) || 0,
         };
-      } else if (form.network === 'xhttp') {
+      } else if (effectiveNetwork === 'xhttp') {
         streamSettings.xhttpSettings = {
           path: form.xhttpPath.trim() || '/',
           host: form.xhttpHost.trim(),
@@ -930,7 +873,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
           noGRPCHeader: form.xhttpNoGrpcHeader || undefined,
           headers: parseHeaderMap(form.xhttpHeadersText),
         };
-      } else if (form.network === 'httpupgrade') {
+      } else if (effectiveNetwork === 'httpupgrade') {
         streamSettings.httpupgradeSettings = {
           path: form.httpupgradePath.trim() || '/',
           host: form.httpupgradeHost.trim(),
@@ -939,8 +882,9 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
         };
       }
     }
-    if (currentCap.value.canSecurity) {
-      if (streamSettings.security === 'tls') {
+
+    if (cap.canSecurity) {
+      if (effectiveSecurity === 'tls') {
         streamSettings.tlsSettings = {
           serverName: form.tlsServerName.trim(),
           alpn: splitCommaList(form.tlsAlpn),
@@ -958,7 +902,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
           echServerKeys: form.tlsEchServerKeys.trim() || undefined,
           echConfigList: form.tlsEchConfigList.trim() || undefined,
         };
-      } else if (streamSettings.security === 'reality') {
+      } else if (effectiveSecurity === 'reality') {
         streamSettings.realitySettings = {
           show: form.realityShow || undefined,
           dest: form.realityDest.trim(),
@@ -978,16 +922,15 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
       }
     }
 
-    if (form.sockopt.enabled) {
+    if (cap.canSockopt && form.sockopt.enabled) {
       streamSettings.sockopt = { ...form.sockopt };
     }
 
-    const parsedTestseed = splitCommaList(form.testseedText)
-      .map((n) => parseInt(n, 10))
-      .filter((n) => Number.isFinite(n) && n > 0);
+    const protocolFields = serializeProtocolFields(form, cap);
 
-    const payload: Record<string, unknown> = {
+    return {
       workerId: form.workerId,
+      core: form.core,
       tag: form.tag.trim() || undefined,
       remark: form.remark.trim(),
       protocol: form.protocol,
@@ -996,24 +939,14 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
       shareHost: form.shareHost.trim(),
       sharePort: Number(form.sharePort) > 0 ? Number(form.sharePort) : 0,
       enabled: form.enabled,
-      sniMux: Boolean(form.sniMux),
+      sniMux: Boolean(cap.supportsSniMux && form.sniMux),
       totalGB: form.totalGBInput > 0 ? Math.round(form.totalGBInput * BYTES_PER_GB) : 0,
       expiryTime: fromDatetimeLocal(form.expiryLocal),
       trafficReset: form.trafficReset || 'never',
-      method: form.protocol === 'shadowsocks' ? form.method : undefined,
-      password: form.protocol === 'shadowsocks' ? form.password.trim() : undefined,
-      ssNetwork: form.protocol === 'shadowsocks' ? form.ssNetwork : undefined,
-      ivCheck: form.protocol === 'shadowsocks' ? form.ivCheck : undefined,
-      decryption: form.protocol === 'vless' ? form.decryption.trim() || 'none' : undefined,
-      encryption: form.protocol === 'vless' ? form.encryption.trim() || 'none' : undefined,
-      testseed: form.protocol === 'vless' && parsedTestseed.length === 4 ? parsedTestseed : undefined,
-      fallbacks:
-        (form.protocol === 'vless' || form.protocol === 'trojan') && form.fallbacks.length > 0
-          ? form.fallbacks.filter((fb) => fb.dest && fb.dest.trim())
-          : undefined,
+      ...protocolFields,
       streamSettings,
       sniffing: {
-        enabled: currentCap.value.canSniffing ? form.sniffingEnabled : false,
+        enabled: cap.canSniffing ? form.sniffingEnabled : false,
         destOverride: form.sniffDestOverride.length > 0 ? form.sniffDestOverride : ['http', 'tls', 'quic', 'fakedns'],
         metadataOnly: form.sniffMetadataOnly || undefined,
         routeOnly: form.sniffRouteOnly || undefined,
@@ -1021,53 +954,6 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
       },
       relayTargetWorkerId: form.relayTargetWorkerId || '',
     };
-
-    if (form.protocol === 'hysteria2') {
-      payload.hysteria2Settings = {
-        upMbps: Number(form.hy2UpMbps) || 0,
-        downMbps: Number(form.hy2DownMbps) || 0,
-        obfsType: form.hy2ObfsType || '',
-        obfsPassword: form.hy2ObfsType === 'salamander' ? form.hy2ObfsPassword.trim() : '',
-        ignoreClientBandwidth: form.hy2IgnoreClientBandwidth,
-        portHopping: form.hy2PortHopping.trim(),
-      };
-    } else if (form.protocol === 'tuic') {
-      payload.tuicSettings = {
-        congestionControl: form.tuicCongestionControl || 'bbr',
-        zeroRttHandshake: form.tuicZeroRttHandshake,
-      };
-    } else if (form.protocol === 'wireguard') {
-      payload.wireguardSettings = {
-        secretKey: form.wgSecretKey.trim(),
-        publicKey: form.wgPublicKey.trim(),
-        mtu: Number(form.wgMtu) || 1420,
-        subnetIp: form.wgSubnetIp.trim() || '10.0.0.0',
-        subnetCidr: Number(form.wgSubnetCidr) || 24,
-        dns: form.wgDns.trim(),
-        noKernelTun: form.wgNoKernelTun,
-        peers: form.wgPeers,
-      };
-    } else if (form.protocol === 'mixed') {
-      payload.mixedSettings = {
-        auth: form.mixedAuth || 'noauth',
-        udp: form.mixedUdp,
-        ip: form.mixedIp.trim() || '127.0.0.1',
-        accounts: form.mixedAccounts.filter((a) => a.user.trim()),
-      };
-    } else if (form.protocol === 'http') {
-      payload.httpSettings = {
-        allowTransparent: form.httpAllowTransparent,
-        accounts: form.httpAccounts.filter((a) => a.user.trim()),
-      };
-    } else if (form.protocol === 'dokodemo-door') {
-      payload.tunnelSettings = {
-        address: form.tunnelAddress.trim(),
-        port: Number(form.tunnelPort) || 0,
-        network: form.tunnelNetwork || 'tcp,udp',
-        followRedirect: form.tunnelFollowRedirect,
-      };
-    }
-    return payload;
   }
 
   const previewPayloadJson = computed(() => JSON.stringify(buildPayload(), null, 2));
@@ -1130,14 +1016,22 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
     realityScanResult,
     showJsonPreview,
     form,
+    availableCores,
+    currentCoreDesc,
+    availableProtocols,
     currentCap,
+    allowedNetworkOptions,
     allowedSecurityOptions,
+    presetOptions,
     modalTabs,
     workerOptions,
     formWorker,
+    workerCoreStatusMap,
     formWorkerCertOptions,
     relayTargetOptions,
     previewPayloadJson,
+    selectCore,
+    selectProtocol,
     toggleSniffDest,
     handleTlsCertSelect,
     issueWorkerCert,

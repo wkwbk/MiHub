@@ -199,12 +199,7 @@ describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', 
     });
     await flushPromises();
 
-    const protocolSelect = wrapper.findAllComponents(SelectStub)[2];
-    await protocolSelect.vm.$emit('update:modelValue', 'shadowsocks');
-    await nextTick();
-
-    const tabs = wrapper.findComponent(TabsStub);
-    await tabs.vm.$emit('update:modelValue', 'protocol');
+    await wrapper.get('[data-protocol="shadowsocks"]').trigger('click');
     await nextTick();
 
     const passwordInput = wrapper.find('input[placeholder*="Base64 PSK"]');
@@ -213,6 +208,7 @@ describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', 
     await clickSave(wrapper);
 
     const submitted = JSON.parse(requestMock.mock.calls[0][1].body);
+    expect(submitted.core).toBe('xray');
     expect(submitted.protocol).toBe('shadowsocks');
     expect(submitted.method).toBe('2022-blake3-aes-128-gcm');
     expect(submitted.password).toBe('ss-secret');
@@ -220,7 +216,7 @@ describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', 
     expect(submitted.streamSettings).toEqual({ network: 'tcp', security: 'none' });
   });
 
-  it('Hysteria2 协议自动切换为 UDP + TLS h3 并序列化 hysteria2Settings', async () => {
+  it('切换至 sing-box 内核后仅展示支持协议，Hysteria2 自动切换为 UDP + TLS h3 并序列化 hysteria2Settings', async () => {
     requestMock.mockResolvedValue({ success: true, inbound: { id: 'ib-hy2' }, syncedCount: 1 });
 
     const wrapper = mountInboundModal({
@@ -232,12 +228,14 @@ describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', 
     });
     await flushPromises();
 
-    const protocolSelect = wrapper.findAllComponents(SelectStub)[2];
-    await protocolSelect.vm.$emit('update:modelValue', 'hysteria2');
+    await wrapper.get('[data-core="sing-box"]').trigger('click');
     await nextTick();
 
-    const tabs = wrapper.findComponent(TabsStub);
-    await tabs.vm.$emit('update:modelValue', 'protocol');
+    // sing-box 内核下不显示 Xray 独有协议（如 dokodemo-door / wireguard）
+    expect(wrapper.find('[data-protocol="dokodemo-door"]').exists()).toBe(false);
+    expect(wrapper.find('[data-protocol="hysteria2"]').exists()).toBe(true);
+
+    await wrapper.get('[data-protocol="hysteria2"]').trigger('click');
     await nextTick();
 
     const portHoppingInput = wrapper.find('input[placeholder*="20000-30000"]');
@@ -246,6 +244,7 @@ describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', 
     await clickSave(wrapper);
 
     const submitted = JSON.parse(requestMock.mock.calls[0][1].body);
+    expect(submitted.core).toBe('sing-box');
     expect(submitted.protocol).toBe('hysteria2');
     expect(submitted.streamSettings.network).toBe('udp');
     expect(submitted.streamSettings.security).toBe('tls');
@@ -254,6 +253,46 @@ describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', 
     expect(submitted.hysteria2Settings).toMatchObject({
       portHopping: '20000-20500',
     });
+  });
+
+  it('sing-box 下选择 VLESS 时自动裁剪掉 Xray 独有传输方式 (xhttp/kcp) 并提交 core=sing-box', async () => {
+    requestMock.mockResolvedValue({ success: true, inbound: { id: 'ib-sb-vless' }, syncedCount: 1 });
+
+    const wrapper = mountInboundModal({
+      show: true,
+      editingInbound: null,
+      workers: BASE_WORKERS,
+      defaultWorkerId: 'wk-1',
+      inboundsCount: 0,
+    });
+    await flushPromises();
+
+    await wrapper.get('[data-core="sing-box"]').trigger('click');
+    await nextTick();
+    await wrapper.get('[data-protocol="vless"]').trigger('click');
+    await nextTick();
+
+    const tabs = wrapper.findComponent(TabsStub);
+    await tabs.vm.$emit('update:modelValue', 'network');
+    await nextTick();
+
+    const networkValues = wrapper
+      .findAllComponents(SelectItemStub)
+      .map((item) => item.props('value'));
+    expect(networkValues).toContain('tcp');
+    expect(networkValues).toContain('ws');
+    expect(networkValues).toContain('grpc');
+    expect(networkValues).toContain('httpupgrade');
+    expect(networkValues).not.toContain('xhttp');
+    expect(networkValues).not.toContain('kcp');
+
+    await clickSave(wrapper);
+
+    const submitted = JSON.parse(requestMock.mock.calls[0][1].body);
+    expect(submitted.core).toBe('sing-box');
+    expect(submitted.protocol).toBe('vless');
+    expect(submitted.streamSettings.network).toBe('tcp');
+    expect(submitted.streamSettings.security).toBe('reality');
   });
 
   it('WireGuard 协议设置默认端口 51820、支持生成密钥与添加 Peer 并提交 wireguardSettings', async () => {
@@ -273,12 +312,7 @@ describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', 
     });
     await flushPromises();
 
-    const protocolSelect = wrapper.findAllComponents(SelectStub)[2];
-    await protocolSelect.vm.$emit('update:modelValue', 'wireguard');
-    await nextTick();
-
-    const tabs = wrapper.findComponent(TabsStub);
-    await tabs.vm.$emit('update:modelValue', 'protocol');
+    await wrapper.get('[data-protocol="wireguard"]').trigger('click');
     await nextTick();
 
     const genBtn = wrapper.findAll('button').find((b) => b.text().includes('生成密钥'));
@@ -294,6 +328,7 @@ describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', 
     const postCall = requestMock.mock.calls.find(([url]) => url === '/api/agent/inbounds');
     expect(postCall).toBeTruthy();
     const submitted = JSON.parse(postCall[1].body);
+    expect(submitted.core).toBe('xray');
     expect(submitted.protocol).toBe('wireguard');
     expect(submitted.port).toBe(51820);
     expect(submitted.streamSettings).toEqual({ network: 'udp', security: 'none' });

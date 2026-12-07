@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/agent/cores"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
-	"github.com/wkwbk/MiHub/internal/agent/singboxcfg"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
 )
 
@@ -180,12 +180,7 @@ func buildOverriddenClientShareLink(ib protocol.InboundSpec, client protocol.Cli
 	} else {
 		overriddenClient.Email = remarkLabel
 	}
-	var link string
-	if singboxcfg.IsSingboxProtocol(overriddenIb.Protocol) {
-		link = singboxcfg.BuildClientShareLink(overriddenIb, overriddenClient, publicHost)
-	} else {
-		link = xraycfg.BuildClientShareLink(overriddenIb, overriddenClient, publicHost)
-	}
+	link := cores.BuildClientShareLink(overriddenIb, overriddenClient, publicHost)
 	effPort := overriddenIb.SharePort
 	if effPort <= 0 {
 		effPort = overriddenIb.Port

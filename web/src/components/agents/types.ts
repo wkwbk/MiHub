@@ -148,6 +148,65 @@ export interface TrafficBucket {
   down: number;
 }
 
+export interface CoreRuntimeStatus {
+  installed: boolean;
+  running: boolean;
+  version?: string;
+}
+
+export interface CoreProtocolCapability {
+  id: string;
+  label: string;
+  category: 'proxy' | 'quic' | 'tunnel' | 'local' | string;
+  protocolSection?: string;
+  canTransport: boolean;
+  allowedNetworks: Array<'tcp' | 'kcp' | 'ws' | 'grpc' | 'xhttp' | 'httpupgrade' | 'udp' | string>;
+  defaultNetwork: 'tcp' | 'kcp' | 'ws' | 'grpc' | 'xhttp' | 'httpupgrade' | 'udp' | string;
+  canSecurity: boolean;
+  allowedSecurities: Array<'none' | 'tls' | 'reality' | string>;
+  defaultSecurity: 'none' | 'tls' | 'reality' | string;
+  canSniffing: boolean;
+  canSockopt: boolean;
+  supportsFallbacks: boolean;
+  supportsFlow: boolean;
+  supportsTestseed: boolean;
+  supportsSniMux: boolean;
+  supportsSelfSignedTls: boolean;
+  supportsPortHopping: boolean;
+  usesUUID: boolean;
+  usesPassword: boolean;
+  clientless: boolean;
+  defaultPort: number;
+  defaultAlpn?: string[];
+}
+
+export interface CoreDescriptor {
+  id: string;
+  name: string;
+  description?: string;
+  onDemand?: boolean;
+  reservedPorts?: number[];
+  protocols: CoreProtocolCapability[];
+}
+
+export interface InboundPresetDescriptor {
+  id: string;
+  label: string;
+  core: string;
+  protocol: string;
+  network: string;
+  security: string;
+  defaultPort: number;
+  certMode: 'none' | 'selfsigned' | 'required' | string;
+  defaults?: Record<string, unknown>;
+}
+
+export interface CoreCatalogResponse {
+  success: boolean;
+  cores: CoreDescriptor[];
+  presets: InboundPresetDescriptor[];
+}
+
 export interface WorkerInfo {
   id: string;
   name: string;
@@ -162,6 +221,7 @@ export interface WorkerInfo {
   singboxInstalled?: boolean;
   singboxRunning?: boolean;
   singboxVersion?: string;
+  cores?: Record<string, CoreRuntimeStatus>;
   dryRun: boolean;
   configVersion: number;
   appliedVersion: number;
@@ -419,15 +479,17 @@ export type ProtocolName =
   | 'wireguard'
   | 'mixed'
   | 'http'
-  | 'dokodemo-door';
-export type InboundModalTab = 'basic' | 'protocol' | 'transport' | 'security' | 'sniffing' | 'advanced';
+  | 'dokodemo-door'
+  | string;
+export type InboundModalTab = 'basic' | 'network' | 'advanced';
 
 export interface UserInboundLink {
   inboundId: string;
   workerId: string;
   workerName: string;
   remark: string;
-  protocol: ProtocolName | string;
+  core?: string;
+  protocol: ProtocolName;
   port: number;
   enabled: boolean;
   hostOverrideId?: string;
@@ -609,6 +671,7 @@ export interface ProtocolCapability {
 export interface InboundSpec {
   id: string;
   workerId: string;
+  core?: string;
   tag: string;
   remark: string;
   protocol: ProtocolName;

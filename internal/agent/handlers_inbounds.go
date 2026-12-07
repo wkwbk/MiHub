@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/agent/cores"
 	"github.com/wkwbk/MiHub/internal/agent/probe"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
@@ -115,10 +116,12 @@ func inboundUsesTCPUDP(ib protocol.InboundSpec) (tcp bool, udp bool) {
 
 func (s *MasterServer) validatePortConflictLocked(workerID, excludeInboundID string, cand protocol.InboundSpec) (int, string) {
 	tcp, udp := inboundUsesTCPUDP(cand)
-	if tcp && (cand.Port == 10085 || cand.Port == 10086) {
-		return http.StatusConflict, fmt.Sprintf("端口 %d 为内核本地 API 保留端口（Xray 10085 / sing-box 10086），请改用其他端口", cand.Port)
+	if tcp {
+		if coreName, reserved := cores.ReservedPorts()[cand.Port]; reserved {
+			return http.StatusConflict, fmt.Sprintf("端口 %d 为内核本地 API 保留端口（%s），请改用其他端口", cand.Port, coreName)
+		}
 	}
-	candMux := cand.SniMux && tcp && supportsSniMux(cand.Protocol, cand.StreamSettings.Security)
+	candMux := cand.SniMux && tcp && supportsSniMux(cand.Core, cand.Protocol, cand.StreamSettings.Security)
 	candSNIs := extractInboundSNIs(cand)
 	candTag := strings.TrimSpace(cand.Tag)
 
@@ -141,7 +144,7 @@ func (s *MasterServer) validatePortConflictLocked(workerID, excludeInboundID str
 		}
 		oTCP, oUDP := inboundUsesTCPUDP(*other)
 		if tcp && oTCP {
-			otherMux := other.SniMux && supportsSniMux(other.Protocol, other.StreamSettings.Security)
+			otherMux := other.SniMux && supportsSniMux(other.Core, other.Protocol, other.StreamSettings.Security)
 			if candMux && otherMux {
 				otherSNIs := extractInboundSNIs(*other)
 				if len(candSNIs) == 0 || len(otherSNIs) == 0 {

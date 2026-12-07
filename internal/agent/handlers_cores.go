@@ -6,8 +6,17 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/agent/cores"
 	"github.com/wkwbk/MiHub/internal/agent/probe"
 )
+
+func (s *MasterServer) handleCoreCapabilities(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	writeJSON(w, http.StatusOK, cores.Catalog())
+}
 
 func (s *MasterServer) handleProbeCores(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {

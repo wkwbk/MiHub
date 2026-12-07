@@ -2,21 +2,29 @@ package protocol
 
 import "time"
 
+// CoreRuntimeStatus reports installation and runtime status for a single proxy core on a Worker.
+type CoreRuntimeStatus struct {
+	Installed bool   `json:"installed"`
+	Running   bool   `json:"running"`
+	Version   string `json:"version,omitempty"`
+}
+
 // WorkerInfo describes a connected headless worker agent.
 type WorkerInfo struct {
-	ID                string         `json:"id"`
-	Name              string         `json:"name"`
-	Region            string         `json:"region,omitempty"`
-	PublicHost        string         `json:"publicHost"`
-	OS                string         `json:"os"`
-	Arch              string         `json:"arch"`
-	Version           string         `json:"version"`
-	XrayInstalled     bool           `json:"xrayInstalled"`
-	XrayRunning       bool           `json:"xrayRunning"`
-	XrayVersion       string         `json:"xrayVersion,omitempty"`
-	SingboxInstalled  bool           `json:"singboxInstalled"`
-	SingboxRunning    bool           `json:"singboxRunning"`
-	SingboxVersion    string         `json:"singboxVersion,omitempty"`
+	ID                string                       `json:"id"`
+	Name              string                       `json:"name"`
+	Region            string                       `json:"region,omitempty"`
+	PublicHost        string                       `json:"publicHost"`
+	OS                string                       `json:"os"`
+	Arch              string                       `json:"arch"`
+	Version           string                       `json:"version"`
+	XrayInstalled     bool                         `json:"xrayInstalled"`
+	XrayRunning       bool                         `json:"xrayRunning"`
+	XrayVersion       string                       `json:"xrayVersion,omitempty"`
+	SingboxInstalled  bool                         `json:"singboxInstalled"`
+	SingboxRunning    bool                         `json:"singboxRunning"`
+	SingboxVersion    string                       `json:"singboxVersion,omitempty"`
+	Cores             map[string]CoreRuntimeStatus `json:"cores,omitempty"`
 	DryRun            bool           `json:"dryRun"`
 	ConfigVersion     int64          `json:"configVersion"`
 	AppliedVersion    int64          `json:"appliedVersion"`
@@ -182,6 +190,7 @@ type UserInboundLink struct {
 	WorkerID       string   `json:"workerId"`
 	WorkerName     string   `json:"workerName"`
 	Remark         string   `json:"remark"`
+	Core           string   `json:"core,omitempty"`
 	Protocol       string   `json:"protocol"`
 	Port           int      `json:"port"`
 	Enabled        bool     `json:"enabled"`
@@ -455,6 +464,7 @@ type TunnelInboundSettings struct {
 type InboundSpec struct {
 	ID                    string                    `json:"id"`
 	WorkerID              string                    `json:"workerId"`
+	Core                  string                    `json:"core,omitempty"` // xray | sing-box | ...
 	Tag                   string                    `json:"tag"`
 	Remark                string                    `json:"remark"`
 	Protocol              string                    `json:"protocol"` // vless | vmess | trojan | shadowsocks | hysteria2 | tuic | anytls | wireguard | mixed | http | dokodemo-door
@@ -736,6 +746,7 @@ type DeployInboundTemplateRequest struct {
 // UpsertInboundRequest is sent by MiHub Panel to Master Agent for create/update.
 type UpsertInboundRequest struct {
 	WorkerID            string                    `json:"workerId"`
+	Core                string                    `json:"core,omitempty"` // xray | sing-box | ...
 	Tag                 string                    `json:"tag,omitempty"`
 	Remark              string                    `json:"remark"`
 	Protocol            string                    `json:"protocol"` // vless | vmess | trojan | shadowsocks | hysteria2 | tuic | anytls | wireguard | mixed | http | dokodemo-door

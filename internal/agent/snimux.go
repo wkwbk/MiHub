@@ -7,21 +7,12 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/wkwbk/MiHub/internal/agent/cores"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
-func supportsSniMux(proto, security string) bool {
-	p := strings.ToLower(strings.TrimSpace(proto))
-	sec := strings.ToLower(strings.TrimSpace(security))
-	if sec != "tls" && sec != "reality" {
-		return false
-	}
-	switch p {
-	case "vless", "vmess", "trojan", "anytls":
-		return true
-	default:
-		return false
-	}
+func supportsSniMux(coreID, proto, security string) bool {
+	return cores.SupportsSniMux(coreID, proto, security)
 }
 
 func extractInboundSNIs(ib protocol.InboundSpec) []string {
@@ -65,7 +56,7 @@ func planWorkerSniMux(inbounds []protocol.InboundSpec) ([]protocol.InboundSpec, 
 		if !ib.Enabled || !ib.SniMux {
 			continue
 		}
-		if !supportsSniMux(ib.Protocol, ib.StreamSettings.Security) {
+		if !supportsSniMux(ib.Core, ib.Protocol, ib.StreamSettings.Security) {
 			continue
 		}
 		byPort[ib.Port] = append(byPort[ib.Port], i)

@@ -38,6 +38,10 @@ export function fetchAgentHealth<T = unknown>(): Promise<T> {
   return request<T>(API_ENDPOINTS.AGENT_HEALTH);
 }
 
+export function fetchAgentCoreCapabilities<T = unknown>(signal?: AbortSignal): Promise<T> {
+  return getWithOptionalSignal<T>(API_ENDPOINTS.AGENT_CORES_CAPABILITIES, signal);
+}
+
 // Workers
 export function fetchAgentWorkers<T = unknown>(signal?: AbortSignal): Promise<T> {
   return getWithOptionalSignal<T>(API_ENDPOINTS.AGENT_WORKERS, signal);

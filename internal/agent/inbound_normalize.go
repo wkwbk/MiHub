@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/agent/cores"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/singboxcfg"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
@@ -13,7 +14,9 @@ import (
 type inboundBaseParams struct {
 	id           string
 	createdAt    string
+	core         string
 	protoName    string
+	cap          cores.ProtocolCapability
 	tag          string
 	trafficReset string
 	listen       string
@@ -29,11 +32,15 @@ func normalizeInboundBase(req protocol.UpsertInboundRequest, existing *protocol.
 	if protoName == "" {
 		protoName = "vless"
 	}
-	switch protoName {
-	case "vless", "vmess", "trojan", "shadowsocks", "hysteria2", "tuic", "anytls", "wireguard", "mixed", "http", "dokodemo-door":
-	default:
-		return inboundBaseParams{}, fmt.Errorf("unsupported protocol %q (use vless, vmess, trojan, shadowsocks, hysteria2, tuic, anytls, wireguard, mixed, http, dokodemo-door)", protoName)
+	requestedCore := strings.TrimSpace(req.Core)
+	if requestedCore == "" && existing != nil && strings.EqualFold(existing.Protocol, protoName) {
+		requestedCore = existing.Core
 	}
+	driver, cap, err := cores.Resolve(requestedCore, protoName)
+	if err != nil {
+		return inboundBaseParams{}, err
+	}
+	coreID := driver.ID()
 
 	tag := strings.TrimSpace(req.Tag)
 	if strings.EqualFold(tag, "api") {
@@ -97,7 +104,9 @@ func normalizeInboundBase(req protocol.UpsertInboundRequest, existing *protocol.
 	return inboundBaseParams{
 		id:           id,
 		createdAt:    createdAt,
+		core:         coreID,
 		protoName:    protoName,
+		cap:          cap,
 		tag:          tag,
 		trafficReset: trafficReset,
 		listen:       listen,
@@ -138,67 +147,77 @@ func normalizeInboundRealitySettings(stream *protocol.StreamSettings) error {
 	return nil
 }
 
-func normalizeInboundTLSSettings(protoName string, stream *protocol.StreamSettings) {
+func normalizeInboundTLSSettings(cap cores.ProtocolCapability, stream *protocol.StreamSettings) {
+	defaultAlpn := append([]string(nil), cap.DefaultAlpn...)
+	if len(defaultAlpn) == 0 {
+		defaultAlpn = []string{"h2", "http/1.1"}
+	}
 	if stream.TLSSettings == nil {
-		alpn := []string{"h2", "http/1.1"}
-		allowInsecure := false
-		if singboxcfg.IsSingboxProtocol(protoName) {
-			if protoName != "anytls" {
-				alpn = []string{"h3"}
-			}
-			allowInsecure = true
-		}
 		stream.TLSSettings = &protocol.TLSSettings{
 			ServerName:    "bing.com",
-			ALPN:          alpn,
-			AllowInsecure: allowInsecure,
+			ALPN:          defaultAlpn,
+			AllowInsecure: cap.SupportsSelfSignedTls,
 		}
 		return
 	}
-	if singboxcfg.IsSingboxProtocol(protoName) {
+	if cap.SupportsSelfSignedTls {
 		if len(stream.TLSSettings.ALPN) == 0 {
-			if protoName == "anytls" {
-				stream.TLSSettings.ALPN = []string{"h2", "http/1.1"}
-			} else {
-				stream.TLSSettings.ALPN = []string{"h3"}
-			}
+			stream.TLSSettings.ALPN = defaultAlpn
 		}
 		if (strings.TrimSpace(stream.TLSSettings.CertFile) == "" || strings.TrimSpace(stream.TLSSettings.KeyFile) == "") &&
+			strings.TrimSpace(stream.TLSSettings.CertPEM) == "" &&
 			strings.TrimSpace(stream.TLSSettings.ServerName) == "" {
 			stream.TLSSettings.ServerName = "bing.com"
 		}
 	}
 }
 
-func normalizeInboundStreamSettings(protoName string, req protocol.UpsertInboundRequest, existing *protocol.InboundSpec) (protocol.StreamSettings, error) {
+func normalizeInboundStreamSettings(coreID string, cap cores.ProtocolCapability, req protocol.UpsertInboundRequest, existing *protocol.InboundSpec) (protocol.StreamSettings, error) {
 	var stream protocol.StreamSettings
 	if req.StreamSettings != nil {
 		stream = *req.StreamSettings
 	} else if existing != nil {
 		stream = existing.StreamSettings
 	}
-	if stream.Network == "" {
-		stream.Network = "tcp"
-	}
 	stream.Network = strings.ToLower(strings.TrimSpace(stream.Network))
-	if stream.Security == "" {
-		if protoName == "vless" && req.StreamSettings == nil {
-			stream.Security = "reality"
-		} else {
-			stream.Security = "none"
+	if !cap.CanTransport {
+		stream.Network = cap.DefaultNetwork
+		if stream.Network == "" {
+			stream.Network = "tcp"
+		}
+	} else {
+		if stream.Network == "" {
+			stream.Network = cap.DefaultNetwork
+		}
+		if len(cap.AllowedNetworks) > 0 && !cores.ContainsString(cap.AllowedNetworks, stream.Network) {
+			return protocol.StreamSettings{}, fmt.Errorf("core %q protocol %q does not support transport network %q (allowed: %s)", coreID, cap.ID, stream.Network, strings.Join(cap.AllowedNetworks, ", "))
 		}
 	}
-	stream.Security = strings.ToLower(strings.TrimSpace(stream.Security))
 
-	if protoName == "shadowsocks" {
-		stream.Network = "tcp"
+	stream.Security = strings.ToLower(strings.TrimSpace(stream.Security))
+	if !cap.CanSecurity {
 		stream.Security = "none"
-	} else if protoName == "anytls" {
-		stream.Network = "tcp"
-		stream.Security = "tls"
-	} else if singboxcfg.IsSingboxProtocol(protoName) {
-		stream.Network = "udp"
-		stream.Security = "tls"
+	} else {
+		if stream.Security == "" {
+			if req.StreamSettings == nil {
+				stream.Security = cap.DefaultSecurity
+			} else if cores.ContainsString(cap.AllowedSecurities, "none") {
+				stream.Security = "none"
+			} else {
+				stream.Security = cap.DefaultSecurity
+			}
+		}
+		if len(cap.AllowedSecurities) > 0 && !cores.ContainsString(cap.AllowedSecurities, stream.Security) {
+			if req.StreamSettings == nil || stream.Security == "" {
+				stream.Security = cap.DefaultSecurity
+			} else {
+				return protocol.StreamSettings{}, fmt.Errorf("core %q protocol %q does not support security %q (allowed: %s)", coreID, cap.ID, stream.Security, strings.Join(cap.AllowedSecurities, ", "))
+			}
+		}
+	}
+
+	if !cap.CanSockopt {
+		stream.Sockopt = nil
 	}
 
 	switch stream.Network {
@@ -238,7 +257,7 @@ func normalizeInboundStreamSettings(protoName string, req protocol.UpsertInbound
 			return protocol.StreamSettings{}, err
 		}
 	case "tls":
-		normalizeInboundTLSSettings(protoName, &stream)
+		normalizeInboundTLSSettings(cap, &stream)
 	}
 
 	return stream, nil
@@ -489,7 +508,7 @@ func normalizeInboundSpec(req protocol.UpsertInboundRequest, existing *protocol.
 		return nil, err
 	}
 
-	stream, err := normalizeInboundStreamSettings(base.protoName, req, existing)
+	stream, err := normalizeInboundStreamSettings(base.core, base.cap, req, existing)
 	if err != nil {
 		return nil, err
 	}
@@ -508,6 +527,9 @@ func normalizeInboundSpec(req protocol.UpsertInboundRequest, existing *protocol.
 	}
 
 	sniffing := normalizeInboundSniffing(req)
+	if !base.cap.CanSniffing {
+		sniffing.Enabled = false
+	}
 
 	method, serverPass, err := normalizeShadowsocksInboundCreds(base.protoName, req, existing)
 	if err != nil {
@@ -565,12 +587,18 @@ func normalizeInboundSpec(req protocol.UpsertInboundRequest, existing *protocol.
 		encryption = "none"
 	}
 
-	testseed := append([]int(nil), req.Testseed...)
-	if len(testseed) == 0 && existing != nil && len(existing.Testseed) == 4 && req.StreamSettings == nil {
-		testseed = append([]int(nil), existing.Testseed...)
+	var testseed []int
+	if base.cap.SupportsTestseed {
+		testseed = append([]int(nil), req.Testseed...)
+		if len(testseed) == 0 && existing != nil && len(existing.Testseed) == 4 && req.StreamSettings == nil {
+			testseed = append([]int(nil), existing.Testseed...)
+		}
 	}
 
-	fallbacks := append([]protocol.FallbackSpec(nil), req.Fallbacks...)
+	var fallbacks []protocol.FallbackSpec
+	if base.cap.SupportsFallbacks {
+		fallbacks = append([]protocol.FallbackSpec(nil), req.Fallbacks...)
+	}
 
 	var prevUp, prevDown, prevResetAt int64
 	var prevRelayLandingID string
@@ -587,6 +615,7 @@ func normalizeInboundSpec(req protocol.UpsertInboundRequest, existing *protocol.
 	return &protocol.InboundSpec{
 		ID:                    base.id,
 		WorkerID:              req.WorkerID,
+		Core:                  base.core,
 		Tag:                   base.tag,
 		Remark:                base.remark,
 		Protocol:              base.protoName,
@@ -595,7 +624,7 @@ func normalizeInboundSpec(req protocol.UpsertInboundRequest, existing *protocol.
 		ShareHost:             strings.TrimSpace(req.ShareHost),
 		SharePort:             req.SharePort,
 		Enabled:               base.enabled,
-		SniMux:                req.SniMux && supportsSniMux(base.protoName, stream.Security),
+		SniMux:                req.SniMux && cores.SupportsSniMux(base.core, base.protoName, stream.Security),
 		Method:                method,
 		Password:              serverPass,
 		SSNetwork:             ssNetwork,

@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/certmgr"
+	"github.com/wkwbk/MiHub/internal/agent/cores"
 	"github.com/wkwbk/MiHub/internal/agent/probe"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
-	"github.com/wkwbk/MiHub/internal/agent/singboxcfg"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
 	"github.com/wkwbk/MiHub/internal/logging"
 )
@@ -112,6 +112,18 @@ func sanitizeWorkerResponse(wk *protocol.WorkerInfo, configVer int64, inboundsCo
 	cp.WSConnected = wsConnected
 	cp.ConfigVersion = configVer
 	cp.InboundsCount = inboundsCount
+	cp.Cores = map[string]protocol.CoreRuntimeStatus{
+		cores.CoreXray: {
+			Installed: cp.XrayInstalled,
+			Running:   cp.XrayRunning,
+			Version:   cp.XrayVersion,
+		},
+		cores.CoreSingbox: {
+			Installed: cp.SingboxInstalled,
+			Running:   cp.SingboxRunning,
+			Version:   cp.SingboxVersion,
+		},
+	}
 	if cp.Online {
 		onlineCount := 0
 		for _, cnt := range onlineUsers {
@@ -852,15 +864,24 @@ func (s *MasterServer) handleWorkerConfigPreview(w http.ResponseWriter, r *http.
 	s.mu.Unlock()
 
 	effectiveInbounds, _ := planWorkerSniMux(inbounds)
-	xrayCfg, err := xraycfg.RenderXrayConfigFull(effectiveInbounds, outbounds, rules, balancers, obsCopy, now.UnixMilli())
-	if err != nil {
-		writeInternalError(w, http.StatusInternalServerError, "workers.render_xray", err, "failed to render xray config")
-		return
+	renderCtx := cores.RenderContext{
+		Inbounds:    effectiveInbounds,
+		Outbounds:   outbounds,
+		Rules:       rules,
+		Balancers:   balancers,
+		Observatory: obsCopy,
+		NowMs:       now.UnixMilli(),
 	}
-	sbCfg, err := singboxcfg.RenderSingboxConfigFull(effectiveInbounds, outbounds, rules, balancers, obsCopy)
-	if err != nil {
-		writeInternalError(w, http.StatusInternalServerError, "workers.render_singbox", err, "failed to render singbox config")
-		return
+	coreConfigs := make(map[string]string)
+	for _, drv := range cores.List() {
+		rendered, err := drv.RenderConfig(renderCtx)
+		if err != nil {
+			writeInternalError(w, http.StatusInternalServerError, "workers.render_"+drv.ID(), err, "failed to render "+drv.ID()+" config")
+			return
+		}
+		if rendered != "" {
+			coreConfigs[drv.ID()] = rendered
+		}
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -868,8 +889,9 @@ func (s *MasterServer) handleWorkerConfigPreview(w http.ResponseWriter, r *http.
 		"workerId":      workerID,
 		"workerName":    workerName,
 		"configVersion": ver,
-		"xrayConfig":    xrayCfg,
-		"singboxConfig": sbCfg,
+		"xrayConfig":    coreConfigs[cores.CoreXray],
+		"singboxConfig": coreConfigs[cores.CoreSingbox],
+		"coreConfigs":   coreConfigs,
 	})
 }
 
@@ -1892,19 +1914,30 @@ func renderWorkerHeartbeatConfigs(
 	effectiveInbounds, muxConfigs := planWorkerSniMux(snap.inbounds)
 	sniMuxConfigs = muxConfigs
 
-	cfg, err := xraycfg.RenderXrayConfigFull(effectiveInbounds, snap.outbounds, snap.rules, snap.balancers, snap.observatory, nowMs)
-	if err != nil {
-		log.Printf("[agent] workers.heartbeat.render_xray failed: %v", err)
-		return "", "", nil, nil, err
+	renderCtx := cores.RenderContext{
+		Inbounds:    effectiveInbounds,
+		Outbounds:   snap.outbounds,
+		Rules:       snap.rules,
+		Balancers:   snap.balancers,
+		Observatory: snap.observatory,
+		NowMs:       nowMs,
 	}
-	renderedConfig = cfg
-
-	sbCfg, err := singboxcfg.RenderSingboxConfigFull(effectiveInbounds, snap.outbounds, snap.rules, snap.balancers, snap.observatory)
-	if err != nil {
-		log.Printf("[agent] workers.heartbeat.render_singbox failed: %v", err)
-		return "", "", nil, nil, err
+	if xrayDrv, ok := cores.Get(cores.CoreXray); ok {
+		cfg, err := xrayDrv.RenderConfig(renderCtx)
+		if err != nil {
+			log.Printf("[agent] workers.heartbeat.render_xray failed: %v", err)
+			return "", "", nil, nil, err
+		}
+		renderedConfig = cfg
 	}
-	renderedSingboxConfig = sbCfg
+	if sbDrv, ok := cores.Get(cores.CoreSingbox); ok {
+		sbCfg, err := sbDrv.RenderConfig(renderCtx)
+		if err != nil {
+			log.Printf("[agent] workers.heartbeat.render_singbox failed: %v", err)
+			return "", "", nil, nil, err
+		}
+		renderedSingboxConfig = sbCfg
+	}
 
 	for _, ib := range snap.inbounds {
 		if ib.Enabled && strings.EqualFold(ib.Protocol, "hysteria2") && ib.Hysteria2Settings != nil && strings.TrimSpace(ib.Hysteria2Settings.PortHopping) != "" {

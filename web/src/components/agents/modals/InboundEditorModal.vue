@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { computed } from 'vue';
 import { Loader2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -14,13 +13,11 @@ import { Button } from '@/components/ui/button/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import RealityScannerModal from './RealityScannerModal.vue';
 import InboundBasicTab from './inbound-editor/InboundBasicTab.vue';
-import InboundProtocolTab from './inbound-editor/InboundProtocolTab.vue';
 import InboundSecurityTab from './inbound-editor/InboundSecurityTab.vue';
 import InboundSniffingAdvancedTab from './inbound-editor/InboundSniffingAdvancedTab.vue';
 import InboundTransportTab from './inbound-editor/InboundTransportTab.vue';
 import {
   NONE_SENTINEL,
-  PRESET_OPTIONS,
   useInboundEditorForm,
 } from './inbound-editor/useInboundEditorForm.js';
 import type { InboundModalTab, InboundSpec, WorkerInfo } from '../types.js';
@@ -45,13 +42,6 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 
-const presetOptions = computed(() =>
-  PRESET_OPTIONS.map((opt) => ({
-    value: opt.value,
-    label: opt.value === '' ? t('agents.modals.inboundEditor.presetPlaceholder') : opt.label,
-  })),
-);
-
 const {
   activeModalTab,
   selectedPreset,
@@ -67,14 +57,21 @@ const {
   realityScanResult,
   showJsonPreview,
   form,
+  availableCores,
+  availableProtocols,
   currentCap,
+  allowedNetworkOptions,
   allowedSecurityOptions,
+  presetOptions,
   modalTabs,
   workerOptions,
   formWorker,
+  workerCoreStatusMap,
   formWorkerCertOptions,
   relayTargetOptions,
   previewPayloadJson,
+  selectCore,
+  selectProtocol,
   toggleSniffDest,
   handleTlsCertSelect,
   issueWorkerCert,
@@ -113,7 +110,7 @@ const {
               {{ t('agents.modals.inboundEditor.subtitle') }}
             </p>
           </div>
-          <div class="w-full sm:w-48 sm:shrink-0">
+          <div class="w-full sm:w-56 sm:shrink-0">
             <Select
               :model-value="selectedPreset || NONE_SENTINEL"
               :disabled="generatingKeys"
@@ -155,66 +152,66 @@ const {
 
           <InboundBasicTab
             v-if="activeModalTab === 'basic'"
-            :form="form"
-            :worker-options="workerOptions"
-          />
-
-          <InboundProtocolTab
-            v-else-if="activeModalTab === 'protocol'"
+            :available-cores="availableCores"
+            :available-protocols="availableProtocols"
+            :current-cap="currentCap"
             :form="form"
             :generating-wg-keys="generatingWgKeys"
+            :worker-core-status-map="workerCoreStatusMap"
+            :worker-options="workerOptions"
+            @select-core="selectCore"
+            @select-protocol="selectProtocol"
             @generate-wg-keys="generateWireguardKeys"
             @add-wg-peer="addWireguardPeer"
           />
 
-          <InboundTransportTab
-            v-else-if="activeModalTab === 'transport' && currentCap.canTransport"
-            :form="form"
-          />
+          <div
+            v-else-if="activeModalTab === 'network' && (currentCap.canTransport || currentCap.canSecurity)"
+            class="space-y-4"
+          >
+            <div v-if="currentCap.canTransport" class="rounded-md border border-line bg-inset/40 p-3 space-y-3">
+              <div class="text-[11px] font-semibold text-fg-muted uppercase tracking-wide">
+                {{ t('agents.modals.inboundEditor.transportSectionTitle') }}
+              </div>
+              <InboundTransportTab :allowed-network-options="allowedNetworkOptions" :form="form" />
+            </div>
 
-          <InboundSecurityTab
-            v-else-if="activeModalTab === 'security' && currentCap.canSecurity"
-            v-model:issue-cert-domain="issueCertDomain"
-            v-model:issue-cert-email="issueCertEmail"
-            :allowed-security-options="allowedSecurityOptions"
-            :form="form"
-            :form-worker="formWorker"
-            :form-worker-cert-options="formWorkerCertOptions"
-            :generating-keys="generatingKeys"
-            :issuing-cert="issuingCert"
-            :reality-scan-result="realityScanResult"
-            :scanning-reality="scanningReality"
-            :selected-tls-cert-domain="selectedTlsCertDomain"
-            :supports-self-signed-tls="currentCap.supportsSelfSignedTls"
-            @select-tls-cert="handleTlsCertSelect"
-            @issue-worker-cert="issueWorkerCert"
-            @open-cloudflare-certs="emit('open-cloudflare-certs')"
-            @scan-reality-target="scanSingleRealityTarget"
-            @open-reality-scanner="showScannerModal = true"
-            @generate-reality-keys="generateRealityKeys"
-            @generate-random-short-id="generateRandomShortId"
-          />
-
-          <InboundSniffingAdvancedTab
-            v-else-if="activeModalTab === 'sniffing' && currentCap.canSniffing"
-            :can-transport="currentCap.canTransport"
-            :form="form"
-            :preview-payload-json="previewPayloadJson"
-            :relay-target-options="relayTargetOptions"
-            :show-json-preview="showJsonPreview"
-            tab="sniffing"
-            @toggle-sniff-dest="toggleSniffDest"
-            @update:show-json-preview="showJsonPreview = $event"
-          />
+            <div v-if="currentCap.canSecurity" class="rounded-md border border-line bg-inset/40 p-3 space-y-3">
+              <div class="text-[11px] font-semibold text-fg-muted uppercase tracking-wide">
+                {{ t('agents.modals.inboundEditor.securitySectionTitle') }}
+              </div>
+              <InboundSecurityTab
+                v-model:issue-cert-domain="issueCertDomain"
+                v-model:issue-cert-email="issueCertEmail"
+                :allowed-security-options="allowedSecurityOptions"
+                :form="form"
+                :form-worker="formWorker"
+                :form-worker-cert-options="formWorkerCertOptions"
+                :generating-keys="generatingKeys"
+                :issuing-cert="issuingCert"
+                :reality-scan-result="realityScanResult"
+                :scanning-reality="scanningReality"
+                :selected-tls-cert-domain="selectedTlsCertDomain"
+                :supports-self-signed-tls="currentCap.supportsSelfSignedTls"
+                :supports-sni-mux="currentCap.supportsSniMux"
+                @select-tls-cert="handleTlsCertSelect"
+                @issue-worker-cert="issueWorkerCert"
+                @open-cloudflare-certs="emit('open-cloudflare-certs')"
+                @scan-reality-target="scanSingleRealityTarget"
+                @open-reality-scanner="showScannerModal = true"
+                @generate-reality-keys="generateRealityKeys"
+                @generate-random-short-id="generateRandomShortId"
+              />
+            </div>
+          </div>
 
           <InboundSniffingAdvancedTab
             v-else-if="activeModalTab === 'advanced'"
-            :can-transport="currentCap.canTransport"
+            :cap="currentCap"
             :form="form"
             :preview-payload-json="previewPayloadJson"
             :relay-target-options="relayTargetOptions"
             :show-json-preview="showJsonPreview"
-            tab="advanced"
             @toggle-sniff-dest="toggleSniffDest"
             @update:show-json-preview="showJsonPreview = $event"
           />

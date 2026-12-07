@@ -185,6 +185,7 @@ func (s *MasterServer) registerPanelHandlers(mux *http.ServeMux, wrap func(http.
 	mux.HandleFunc("/api/v1/xray/reality-scan", wrap(s.handleRealityScan))
 	mux.HandleFunc("/api/v1/xray/wireguard-keypair", wrap(s.handleWireguardKeyPair))
 	mux.HandleFunc("/api/v1/xray/uuid", wrap(s.handleUUID))
+	mux.HandleFunc("/api/v1/cores/capabilities", wrap(s.handleCoreCapabilities))
 	mux.HandleFunc("/api/v1/probe", wrap(s.handleProbe))
 	mux.HandleFunc("/api/v1/probe/cores", wrap(s.handleProbeCores))
 	mux.HandleFunc("/api/v1/probe/cores/", wrap(s.handleProbeCoreSubroutes))

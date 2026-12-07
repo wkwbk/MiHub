@@ -5,6 +5,7 @@ import { useI18n } from '@/i18n/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { HY2_OBFS_OPTIONS, SS_METHOD_OPTIONS, TUIC_CC_OPTIONS } from '../../constants.js';
+import type { CoreProtocolCapability } from '../../types.js';
 import InboundFallbacksEditor from '../InboundFallbacksEditor.vue';
 import InboundWireguardSection from './InboundWireguardSection.vue';
 import {
@@ -15,8 +16,10 @@ import {
 } from './useInboundEditorForm.js';
 
 defineProps<{
+  mode?: 'inline' | 'advanced';
+  cap: CoreProtocolCapability;
   form: InboundEditorFormState;
-  generatingWgKeys: boolean;
+  generatingWgKeys?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -51,7 +54,7 @@ const mixedAuthOptions = computed(() =>
 
 <template>
   <div class="space-y-3">
-    <template v-if="form.protocol === 'vless'">
+    <template v-if="mode === 'advanced' && form.protocol === 'vless'">
       <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
         <span class="text-fg-muted sm:text-right">Decryption</span>
         <input
@@ -71,7 +74,7 @@ const mixedAuthOptions = computed(() =>
         />
       </label>
       <label
-        v-if="form.network === 'tcp' && (form.security === 'tls' || form.security === 'reality')"
+        v-if="cap.supportsTestseed && form.network === 'tcp' && (form.security === 'tls' || form.security === 'reality')"
         class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5"
       >
         <span class="text-fg-muted sm:text-right">Vision Testseed</span>
@@ -83,12 +86,12 @@ const mixedAuthOptions = computed(() =>
         />
       </label>
       <InboundFallbacksEditor
-        v-if="form.network === 'tcp' && (form.security === 'tls' || form.security === 'reality')"
+        v-if="cap.supportsFallbacks && form.network === 'tcp' && (form.security === 'tls' || form.security === 'reality')"
         v-model="form.fallbacks"
       />
     </template>
 
-    <template v-else-if="form.protocol === 'trojan'">
+    <template v-else-if="mode === 'advanced' && form.protocol === 'trojan' && cap.supportsFallbacks">
       <InboundFallbacksEditor
         v-if="form.network === 'tcp' && (form.security === 'tls' || form.security === 'reality')"
         v-model="form.fallbacks"
@@ -98,7 +101,7 @@ const mixedAuthOptions = computed(() =>
       </p>
     </template>
 
-    <template v-else-if="form.protocol === 'shadowsocks'">
+    <template v-else-if="mode !== 'advanced' && form.protocol === 'shadowsocks'">
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
         <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.ssMethodLabel') }}</span>
         <Select v-model="form.method">
@@ -140,16 +143,16 @@ const mixedAuthOptions = computed(() =>
       </div>
     </template>
 
-    <template v-else-if="form.protocol === 'wireguard'">
+    <template v-else-if="mode !== 'advanced' && form.protocol === 'wireguard'">
       <InboundWireguardSection
         :form="form"
-        :generating-wg-keys="generatingWgKeys"
+        :generating-wg-keys="Boolean(generatingWgKeys)"
         @generate-keys="emit('generate-wg-keys')"
         @add-peer="emit('add-wg-peer')"
       />
     </template>
 
-    <template v-else-if="form.protocol === 'mixed'">
+    <template v-else-if="mode !== 'advanced' && form.protocol === 'mixed'">
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
         <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.authModeLabel') }}</span>
         <Select v-model="form.mixedAuth">
@@ -211,7 +214,7 @@ const mixedAuthOptions = computed(() =>
       </div>
     </template>
 
-    <template v-else-if="form.protocol === 'http'">
+    <template v-else-if="mode !== 'advanced' && form.protocol === 'http'">
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
         <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.transparentModeLabel') }}</span>
         <Switch v-model="form.httpAllowTransparent" :aria-label="t('agents.modals.inboundEditor.allowTransparentAria')" />
@@ -251,7 +254,7 @@ const mixedAuthOptions = computed(() =>
       </div>
     </template>
 
-    <template v-else-if="form.protocol === 'dokodemo-door'">
+    <template v-else-if="mode !== 'advanced' && form.protocol === 'dokodemo-door'">
       <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
         <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.tunnelDestAddrLabel') }}</span>
         <input
@@ -293,7 +296,7 @@ const mixedAuthOptions = computed(() =>
       </div>
     </template>
 
-    <template v-else-if="form.protocol === 'hysteria2'">
+    <template v-else-if="mode !== 'advanced' && form.protocol === 'hysteria2'">
       <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
         <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.hy2UpLabel') }}</span>
         <div class="flex items-center gap-2">
@@ -368,7 +371,7 @@ const mixedAuthOptions = computed(() =>
       </div>
     </template>
 
-    <template v-else-if="form.protocol === 'tuic'">
+    <template v-else-if="mode !== 'advanced' && form.protocol === 'tuic'">
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
         <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.tuicCcLabel') }}</span>
         <Select

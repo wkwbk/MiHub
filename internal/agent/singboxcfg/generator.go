@@ -250,6 +250,15 @@ func RenderSingboxConfigFull(
 	return RenderSingboxConfigFullAt(inbounds, outbounds, rules, balancers, observatory, time.Now().UnixMilli())
 }
 
+// IsSingboxInbound reports whether an inbound should be rendered by sing-box.
+func IsSingboxInbound(ib protocol.InboundSpec) bool {
+	core := strings.ToLower(strings.TrimSpace(ib.Core))
+	if core != "" {
+		return core == "sing-box" || core == "singbox"
+	}
+	return IsSingboxProtocol(ib.Protocol)
+}
+
 // RenderSingboxConfigFullAt builds sing-box server JSON with balancers/routing evaluated at nowMs.
 func RenderSingboxConfigFullAt(
 	inbounds []protocol.InboundSpec,
@@ -262,15 +271,16 @@ func RenderSingboxConfigFullAt(
 	sbInbounds := make([]map[string]any, 0)
 	sbInboundTags := make(map[string]bool)
 	for _, ib := range inbounds {
-		proto := strings.ToLower(strings.TrimSpace(ib.Protocol))
-		if !IsSingboxProtocol(proto) {
+		if !IsSingboxInbound(ib) {
 			continue
 		}
 		if !InboundActive(ib, nowMs) {
 			continue
 		}
+		proto := strings.ToLower(strings.TrimSpace(ib.Protocol))
+		clientless := xraycfg.IsClientlessProtocol(proto)
 		active := xraycfg.ActiveClients(ib, nowMs)
-		if len(active) == 0 {
+		if !clientless && len(active) == 0 {
 			continue
 		}
 
@@ -278,10 +288,14 @@ func RenderSingboxConfigFullAt(
 		if listen == "" {
 			listen = "0.0.0.0"
 		}
+		tag := strings.TrimSpace(ib.Tag)
+		if tag == "" {
+			tag = fmt.Sprintf("%s-%d", proto, ib.Port)
+		}
 
-		tlsCfg := buildSingboxTLSForProto(ib.StreamSettings.TLSSettings, proto)
 		switch proto {
 		case "hysteria2":
+			tlsCfg := buildSingboxTLSForProto(ib.StreamSettings.TLSSettings, proto)
 			users := make([]map[string]any, 0, len(active))
 			for _, c := range active {
 				users = append(users, map[string]any{
@@ -291,7 +305,7 @@ func RenderSingboxConfigFullAt(
 			}
 			entry := map[string]any{
 				"type":        "hysteria2",
-				"tag":         ib.Tag,
+				"tag":         tag,
 				"listen":      listen,
 				"listen_port": ib.Port,
 				"users":       users,
@@ -315,9 +329,10 @@ func RenderSingboxConfigFullAt(
 				}
 			}
 			sbInbounds = append(sbInbounds, entry)
-			sbInboundTags[ib.Tag] = true
+			sbInboundTags[tag] = true
 
 		case "tuic":
+			tlsCfg := buildSingboxTLSForProto(ib.StreamSettings.TLSSettings, proto)
 			users := make([]map[string]any, 0, len(active))
 			for _, c := range active {
 				users = append(users, map[string]any{
@@ -336,7 +351,7 @@ func RenderSingboxConfigFullAt(
 			}
 			sbInbounds = append(sbInbounds, map[string]any{
 				"type":               "tuic",
-				"tag":                ib.Tag,
+				"tag":                tag,
 				"listen":             listen,
 				"listen_port":        ib.Port,
 				"users":              users,
@@ -344,9 +359,10 @@ func RenderSingboxConfigFullAt(
 				"zero_rtt_handshake": zeroRTT,
 				"tls":                tlsCfg,
 			})
-			sbInboundTags[ib.Tag] = true
+			sbInboundTags[tag] = true
 
 		case "anytls":
+			tlsCfg := buildSingboxTLSForProto(ib.StreamSettings.TLSSettings, proto)
 			users := make([]map[string]any, 0, len(active))
 			for _, c := range active {
 				users = append(users, map[string]any{
@@ -356,13 +372,172 @@ func RenderSingboxConfigFullAt(
 			}
 			sbInbounds = append(sbInbounds, map[string]any{
 				"type":        "anytls",
-				"tag":         ib.Tag,
+				"tag":         tag,
 				"listen":      listen,
 				"listen_port": ib.Port,
 				"users":       users,
 				"tls":         tlsCfg,
 			})
-			sbInboundTags[ib.Tag] = true
+			sbInboundTags[tag] = true
+
+		case "vless":
+			netType := strings.ToLower(strings.TrimSpace(ib.StreamSettings.Network))
+			secType := strings.ToLower(strings.TrimSpace(ib.StreamSettings.Security))
+			allowFlow := (netType == "" || netType == "tcp") && (secType == "tls" || secType == "reality")
+			users := make([]map[string]any, 0, len(active))
+			for _, c := range active {
+				u := map[string]any{
+					"name": c.Email,
+					"uuid": c.UUID,
+				}
+				if allowFlow && strings.TrimSpace(c.Flow) != "" {
+					u["flow"] = strings.TrimSpace(c.Flow)
+				}
+				users = append(users, u)
+			}
+			entry := map[string]any{
+				"type":        "vless",
+				"tag":         tag,
+				"listen":      listen,
+				"listen_port": ib.Port,
+				"users":       users,
+			}
+			if tlsCfg := buildSingboxInboundSecurity(ib.StreamSettings, proto); tlsCfg != nil {
+				entry["tls"] = tlsCfg
+			}
+			if tr := buildSingboxInboundTransport(ib.StreamSettings); tr != nil {
+				entry["transport"] = tr
+			}
+			sbInbounds = append(sbInbounds, entry)
+			sbInboundTags[tag] = true
+
+		case "vmess":
+			users := make([]map[string]any, 0, len(active))
+			for _, c := range active {
+				users = append(users, map[string]any{
+					"name":    c.Email,
+					"uuid":    c.UUID,
+					"alterId": 0,
+				})
+			}
+			entry := map[string]any{
+				"type":        "vmess",
+				"tag":         tag,
+				"listen":      listen,
+				"listen_port": ib.Port,
+				"users":       users,
+			}
+			if tlsCfg := buildSingboxInboundSecurity(ib.StreamSettings, proto); tlsCfg != nil {
+				entry["tls"] = tlsCfg
+			}
+			if tr := buildSingboxInboundTransport(ib.StreamSettings); tr != nil {
+				entry["transport"] = tr
+			}
+			sbInbounds = append(sbInbounds, entry)
+			sbInboundTags[tag] = true
+
+		case "trojan":
+			users := make([]map[string]any, 0, len(active))
+			for _, c := range active {
+				users = append(users, map[string]any{
+					"name":     c.Email,
+					"password": c.Password,
+				})
+			}
+			entry := map[string]any{
+				"type":        "trojan",
+				"tag":         tag,
+				"listen":      listen,
+				"listen_port": ib.Port,
+				"users":       users,
+			}
+			if tlsCfg := buildSingboxInboundSecurity(ib.StreamSettings, proto); tlsCfg != nil {
+				entry["tls"] = tlsCfg
+			}
+			if tr := buildSingboxInboundTransport(ib.StreamSettings); tr != nil {
+				entry["transport"] = tr
+			}
+			sbInbounds = append(sbInbounds, entry)
+			sbInboundTags[tag] = true
+
+		case "shadowsocks":
+			method := strings.TrimSpace(ib.Method)
+			if method == "" {
+				method = "2022-blake3-aes-128-gcm"
+			}
+			entry := map[string]any{
+				"type":        "shadowsocks",
+				"tag":         tag,
+				"listen":      listen,
+				"listen_port": ib.Port,
+				"method":      method,
+			}
+			if ssNet := strings.ToLower(strings.TrimSpace(ib.SSNetwork)); ssNet == "tcp" || ssNet == "udp" {
+				entry["network"] = ssNet
+			}
+			if strings.TrimSpace(ib.Password) != "" {
+				entry["password"] = strings.TrimSpace(ib.Password)
+			}
+			users := make([]map[string]any, 0, len(active))
+			for _, c := range active {
+				users = append(users, map[string]any{
+					"name":     c.Email,
+					"password": c.Password,
+				})
+			}
+			entry["users"] = users
+			sbInbounds = append(sbInbounds, entry)
+			sbInboundTags[tag] = true
+
+		case "mixed":
+			entry := map[string]any{
+				"type":        "mixed",
+				"tag":         tag,
+				"listen":      listen,
+				"listen_port": ib.Port,
+			}
+			if ib.MixedSettings != nil && ib.MixedSettings.Auth == "password" && len(ib.MixedSettings.Accounts) > 0 {
+				users := make([]map[string]any, 0, len(ib.MixedSettings.Accounts))
+				for _, acc := range ib.MixedSettings.Accounts {
+					if strings.TrimSpace(acc.User) == "" {
+						continue
+					}
+					users = append(users, map[string]any{
+						"username": acc.User,
+						"password": acc.Pass,
+					})
+				}
+				if len(users) > 0 {
+					entry["users"] = users
+				}
+			}
+			sbInbounds = append(sbInbounds, entry)
+			sbInboundTags[tag] = true
+
+		case "http":
+			entry := map[string]any{
+				"type":        "http",
+				"tag":         tag,
+				"listen":      listen,
+				"listen_port": ib.Port,
+			}
+			if ib.HTTPSettings != nil && len(ib.HTTPSettings.Accounts) > 0 {
+				users := make([]map[string]any, 0, len(ib.HTTPSettings.Accounts))
+				for _, acc := range ib.HTTPSettings.Accounts {
+					if strings.TrimSpace(acc.User) == "" {
+						continue
+					}
+					users = append(users, map[string]any{
+						"username": acc.User,
+						"password": acc.Pass,
+					})
+				}
+				if len(users) > 0 {
+					entry["users"] = users
+				}
+			}
+			sbInbounds = append(sbInbounds, entry)
+			sbInboundTags[tag] = true
 		}
 	}
 
@@ -1038,11 +1213,11 @@ func mapIntSlice(m map[string]any, key string) []int {
 
 func buildSingboxTLSForProto(tls *protocol.TLSSettings, proto string) map[string]any {
 	sni := "bing.com"
-	alpn := []string{"h3"}
-	if strings.EqualFold(proto, "anytls") {
-		alpn = []string{"h2", "http/1.1"}
+	alpn := []string{"h2", "http/1.1"}
+	if strings.EqualFold(proto, "hysteria2") || strings.EqualFold(proto, "tuic") {
+		alpn = []string{"h3"}
 	}
-	var certFile, keyFile string
+	var certFile, keyFile, certPEM, keyPEM string
 	if tls != nil {
 		if strings.TrimSpace(tls.ServerName) != "" {
 			sni = strings.TrimSpace(tls.ServerName)
@@ -1052,20 +1227,154 @@ func buildSingboxTLSForProto(tls *protocol.TLSSettings, proto string) map[string
 		}
 		certFile = strings.TrimSpace(tls.CertFile)
 		keyFile = strings.TrimSpace(tls.KeyFile)
-	}
-	if certFile == "" || keyFile == "" {
-		certFile, keyFile = SelfSignedPaths(sni)
+		certPEM = strings.TrimSpace(tls.CertPEM)
+		keyPEM = strings.TrimSpace(tls.KeyPEM)
 	}
 	out := map[string]any{
-		"enabled":          true,
-		"alpn":             alpn,
-		"certificate_path": certFile,
-		"key_path":         keyFile,
+		"enabled": true,
+		"alpn":    alpn,
+	}
+	if certPEM != "" && keyPEM != "" {
+		out["certificate"] = strings.Split(certPEM, "\n")
+		out["key"] = strings.Split(keyPEM, "\n")
+	} else {
+		if certFile == "" || keyFile == "" {
+			certFile, keyFile = SelfSignedPaths(sni)
+		}
+		out["certificate_path"] = certFile
+		out["key_path"] = keyFile
 	}
 	if sni != "" {
 		out["server_name"] = sni
 	}
+	if tls != nil {
+		if v := strings.TrimSpace(tls.MinVersion); v != "" {
+			out["min_version"] = v
+		}
+		if v := strings.TrimSpace(tls.MaxVersion); v != "" {
+			out["max_version"] = v
+		}
+	}
 	return out
+}
+
+func buildSingboxInboundSecurity(stream protocol.StreamSettings, proto string) map[string]any {
+	sec := strings.ToLower(strings.TrimSpace(stream.Security))
+	switch sec {
+	case "tls":
+		return buildSingboxTLSForProto(stream.TLSSettings, proto)
+	case "reality":
+		r := stream.RealitySettings
+		if r == nil {
+			return nil
+		}
+		serverName := ""
+		if len(r.ServerNames) > 0 {
+			serverName = strings.TrimSpace(r.ServerNames[0])
+		}
+		destHost := serverName
+		destPort := 443
+		if dest := strings.TrimSpace(r.Dest); dest != "" {
+			if h, pStr, err := net.SplitHostPort(dest); err == nil {
+				destHost = h
+				if p, err := strconv.Atoi(pStr); err == nil && p > 0 {
+					destPort = p
+				}
+			} else {
+				destHost = dest
+			}
+		}
+		if destHost == "" {
+			destHost = "www.microsoft.com"
+		}
+		if serverName == "" {
+			serverName = destHost
+		}
+		shortIDs := make([]string, 0, len(r.ShortIds))
+		for _, sid := range r.ShortIds {
+			if s := strings.TrimSpace(sid); s != "" {
+				shortIDs = append(shortIDs, s)
+			}
+		}
+		if len(shortIDs) == 0 {
+			shortIDs = []string{""}
+		}
+		realityObj := map[string]any{
+			"enabled": true,
+			"handshake": map[string]any{
+				"server":      destHost,
+				"server_port": destPort,
+			},
+			"private_key": strings.TrimSpace(r.PrivateKey),
+			"short_id":    shortIDs,
+		}
+		if r.MaxTimeDiff > 0 {
+			realityObj["max_time_difference"] = fmt.Sprintf("%dms", r.MaxTimeDiff)
+		}
+		return map[string]any{
+			"enabled":     true,
+			"server_name": serverName,
+			"reality":     realityObj,
+		}
+	default:
+		return nil
+	}
+}
+
+func buildSingboxInboundTransport(stream protocol.StreamSettings) map[string]any {
+	netType := strings.ToLower(strings.TrimSpace(stream.Network))
+	switch netType {
+	case "ws":
+		path := "/"
+		var headers map[string]any
+		if stream.WSSettings != nil {
+			if strings.TrimSpace(stream.WSSettings.Path) != "" {
+				path = strings.TrimSpace(stream.WSSettings.Path)
+			}
+			if len(stream.WSSettings.Headers) > 0 || strings.TrimSpace(stream.WSSettings.Host) != "" {
+				headers = make(map[string]any)
+				for k, v := range stream.WSSettings.Headers {
+					headers[k] = v
+				}
+				if strings.TrimSpace(stream.WSSettings.Host) != "" {
+					headers["Host"] = strings.TrimSpace(stream.WSSettings.Host)
+				}
+			}
+		}
+		t := map[string]any{"type": "ws", "path": path}
+		if len(headers) > 0 {
+			t["headers"] = headers
+		}
+		return t
+	case "grpc":
+		svc := "grpc"
+		if stream.GRPCSettings != nil && strings.TrimSpace(stream.GRPCSettings.ServiceName) != "" {
+			svc = strings.TrimSpace(stream.GRPCSettings.ServiceName)
+		}
+		return map[string]any{
+			"type":         "grpc",
+			"service_name": svc,
+		}
+	case "httpupgrade":
+		path := "/"
+		host := ""
+		if stream.HTTPUpgradeSettings != nil {
+			if strings.TrimSpace(stream.HTTPUpgradeSettings.Path) != "" {
+				path = strings.TrimSpace(stream.HTTPUpgradeSettings.Path)
+			}
+			host = strings.TrimSpace(stream.HTTPUpgradeSettings.Host)
+		}
+		t := map[string]any{
+			"type": "httpupgrade",
+			"path": path,
+		}
+		if host != "" {
+			t["host"] = host
+		}
+		return t
+	default:
+		return nil
+	}
 }
 
 // BuildClientShareLink formats a standard hysteria2://, tuic:// or anytls:// share URI.

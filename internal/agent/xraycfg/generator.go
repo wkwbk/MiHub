@@ -505,7 +505,11 @@ func RenderXrayConfigFull(
 			continue
 		}
 		proto := strings.ToLower(strings.TrimSpace(ib.Protocol))
-		if proto == "hysteria2" || proto == "tuic" || proto == "anytls" {
+		core := strings.ToLower(strings.TrimSpace(ib.Core))
+		if core != "" && core != "xray" && core != "xray-core" {
+			continue
+		}
+		if core == "" && (proto == "hysteria2" || proto == "tuic" || proto == "anytls") {
 			continue
 		}
 		clientless := IsClientlessProtocol(proto)

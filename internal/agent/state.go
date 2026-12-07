@@ -18,10 +18,10 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/certmgr"
+	"github.com/wkwbk/MiHub/internal/agent/cores"
 	"github.com/wkwbk/MiHub/internal/agent/notify"
 	"github.com/wkwbk/MiHub/internal/agent/probe"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
-	"github.com/wkwbk/MiHub/internal/agent/singboxcfg"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
 	"github.com/wkwbk/MiHub/internal/db"
 	"github.com/wkwbk/MiHub/internal/repo"
@@ -349,6 +349,7 @@ func (s *MasterServer) materializeInboundLocked(ib *protocol.InboundSpec, now ti
 		return protocol.InboundSpec{}
 	}
 	cp := *ib
+	cp.Core = cores.EffectiveCore(cp)
 	if isInternalRelayInbound(ib) {
 		cp.Clients = append([]protocol.ClientSpec(nil), ib.Clients...)
 	} else {
@@ -441,17 +442,14 @@ func (s *MasterServer) hydrateUserLocked(u *protocol.UserSpec, now time.Time) pr
 			}
 		}
 		cs := userToClientSpec(u, ib)
-		var link string
-		if singboxcfg.IsSingboxProtocol(ib.Protocol) {
-			link = singboxcfg.BuildClientShareLink(*ib, cs, publicHost)
-		} else {
-			link = xraycfg.BuildClientShareLink(*ib, cs, publicHost)
-		}
+		effCore := cores.EffectiveCore(*ib)
+		link := cores.BuildClientShareLink(*ib, cs, publicHost)
 		links = append(links, protocol.UserInboundLink{
 			InboundID:  ib.ID,
 			WorkerID:   ib.WorkerID,
 			WorkerName: workerName,
 			Remark:     ib.Remark,
+			Core:       effCore,
 			Protocol:   ib.Protocol,
 			Port:       ib.Port,
 			Enabled:    ib.Enabled,
@@ -469,6 +467,7 @@ func (s *MasterServer) hydrateUserLocked(u *protocol.UserSpec, now time.Time) pr
 					WorkerID:       ib.WorkerID,
 					WorkerName:     workerName,
 					Remark:         ib.Remark,
+					Core:           effCore,
 					Protocol:       ib.Protocol,
 					Port:           effPort,
 					Enabled:        ib.Enabled,
@@ -978,13 +977,8 @@ func (s *MasterServer) hydrateShareLinksLocked(ib *protocol.InboundSpec) {
 	}
 	hosts := s.matchingHostsForInboundLocked(ib.ID)
 	firstLink := ""
-	useSingbox := singboxcfg.IsSingboxProtocol(ib.Protocol)
 	for i := range ib.Clients {
-		if useSingbox {
-			ib.Clients[i].ShareLink = singboxcfg.BuildClientShareLink(*ib, ib.Clients[i], publicHost)
-		} else {
-			ib.Clients[i].ShareLink = xraycfg.BuildClientShareLink(*ib, ib.Clients[i], publicHost)
-		}
+		ib.Clients[i].ShareLink = cores.BuildClientShareLink(*ib, ib.Clients[i], publicHost)
 		if len(hosts) > 0 {
 			hostLinks := make([]protocol.ClientHostLink, 0, len(hosts))
 			for _, h := range hosts {
@@ -1015,8 +1009,8 @@ func (s *MasterServer) hydrateShareLinksLocked(ib *protocol.InboundSpec) {
 	if firstLink == "" && len(ib.Clients) > 0 {
 		firstLink = ib.Clients[0].ShareLink
 	}
-	if firstLink == "" && xraycfg.IsClientlessProtocol(ib.Protocol) {
-		firstLink = xraycfg.BuildStandaloneShareLink(*ib, publicHost)
+	if firstLink == "" && cores.IsClientless(ib.Core, ib.Protocol) {
+		firstLink = cores.BuildStandaloneShareLink(*ib, publicHost)
 	}
 	ib.ShareLink = firstLink
 }

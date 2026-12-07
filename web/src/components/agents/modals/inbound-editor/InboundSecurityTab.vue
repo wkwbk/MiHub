@@ -16,6 +16,7 @@ defineProps<{
   form: InboundEditorFormState;
   allowedSecurityOptions: Array<{ value: string; label: string }>;
   supportsSelfSignedTls: boolean;
+  supportsSniMux: boolean;
   formWorker: WorkerInfo | null;
   formWorkerCertOptions: Array<{ value: string; label: string }>;
   selectedTlsCertDomain: string;
@@ -62,7 +63,7 @@ const { t } = useI18n();
     </div>
 
     <div
-      v-if="(form.security === 'tls' || form.security === 'reality') && form.network === 'tcp'"
+      v-if="supportsSniMux && (form.security === 'tls' || form.security === 'reality') && form.network === 'tcp'"
       class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5"
     >
       <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.sniMuxLabel') }}</span>

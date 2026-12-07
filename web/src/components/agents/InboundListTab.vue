@@ -25,6 +25,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch/index.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
 import { INBOUND_PROTOCOL_OPTIONS, isClientExpired } from './constants.js';
+import {
+  coreCatalog,
+  formatCoreDisplayName,
+  normalizeCoreId,
+  resolveDefaultCoreForProtocol,
+} from './modals/inbound-editor/coreCapabilities.js';
 import type { InboundSpec, WorkerInfo } from './types.js';
 
 const props = defineProps<{
@@ -45,6 +51,7 @@ const emit = defineEmits<{
 }>();
 
 const searchQuery = ref('');
+const coreFilter = ref('');
 const protocolFilter = ref('');
 const togglingInboundId = ref('');
 const selectedIds = ref<string[]>([]);
@@ -58,20 +65,49 @@ const hostFilterOptions = computed(() => [
   ...props.workers.map((w) => ({ value: w.id, label: w.name })),
 ]);
 
-const protocolFilterOptions = computed(() => [
-  { value: '', label: t('agents.inbounds.allProtocols') },
-  ...INBOUND_PROTOCOL_OPTIONS.map((o) => ({ value: o.value, label: o.value.toUpperCase() })),
+const coreFilterOptions = computed(() => [
+  { value: '', label: t('agents.inbounds.allCores') },
+  ...coreCatalog.value.cores.map((c) => ({ value: c.id, label: c.name })),
 ]);
+
+const protocolFilterOptions = computed(() => {
+  const seen = new Set<string>();
+  const list: Array<{ value: string; label: string }> = [{ value: '', label: t('agents.inbounds.allProtocols') }];
+  const selectedCore = coreFilter.value.trim();
+  const sourceCores = selectedCore
+    ? coreCatalog.value.cores.filter((c) => c.id === selectedCore)
+    : coreCatalog.value.cores;
+  for (const core of sourceCores) {
+    for (const p of core.protocols) {
+      if (!seen.has(p.id)) {
+        seen.add(p.id);
+        list.push({ value: p.id, label: p.id.toUpperCase() });
+      }
+    }
+  }
+  if (list.length === 1) {
+    for (const o of INBOUND_PROTOCOL_OPTIONS) {
+      list.push({ value: o.value, label: o.value.toUpperCase() });
+    }
+  }
+  return list;
+});
+
+function effectiveCoreId(ib: InboundSpec): string {
+  return normalizeCoreId(ib.core) || resolveDefaultCoreForProtocol(ib.protocol);
+}
 
 const filteredInbounds = computed(() => {
   const q = searchQuery.value.trim().toLowerCase();
   const hostId = (props.filterWorkerId || '').trim();
+  const coreId = coreFilter.value.trim().toLowerCase();
   const proto = protocolFilter.value.trim().toLowerCase();
   return props.inbounds.filter((ib) => {
     if (hostId && ib.workerId !== hostId) return false;
+    if (coreId && effectiveCoreId(ib) !== coreId) return false;
     if (proto && ib.protocol.toLowerCase() !== proto) return false;
     if (q) {
-      const hay = `${ib.remark} ${ib.tag} ${ib.port} ${workerNameById(ib.workerId)}`.toLowerCase();
+      const hay = `${ib.remark} ${ib.tag} ${ib.port} ${effectiveCoreId(ib)} ${workerNameById(ib.workerId)}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -95,7 +131,7 @@ const {
   threshold: 50,
 });
 
-watch([searchQuery, protocolFilter, () => props.filterWorkerId], () => {
+watch([searchQuery, coreFilter, protocolFilter, () => props.filterWorkerId], () => {
   if (containerRef.value) {
     containerRef.value.scrollTop = 0;
   }
@@ -277,6 +313,25 @@ async function deleteInbound(id: string) {
               <SelectContent>
                 <SelectItem
                   v-for="opt in hostFilterOptions"
+                  :key="opt.value || ALL_FILTER_VALUE"
+                  :value="opt.value || ALL_FILTER_VALUE"
+                >
+                  {{ opt.label }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div class="min-w-0 sm:w-32 sm:shrink-0">
+            <Select
+              :model-value="coreFilter || ALL_FILTER_VALUE"
+              @update:model-value="(val) => { coreFilter = val === ALL_FILTER_VALUE ? '' : String(val ?? ''); }"
+            >
+              <SelectTrigger :aria-label="t('agents.inbounds.filterCoreAria')" size="sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem
+                  v-for="opt in coreFilterOptions"
                   :key="opt.value || ALL_FILTER_VALUE"
                   :value="opt.value || ALL_FILTER_VALUE"
                 >
@@ -533,6 +588,16 @@ async function deleteInbound(id: string) {
                 </td>
 
                 <td class="py-2.5 px-3 whitespace-nowrap">
+                  <span
+                    class="px-1.5 py-0.5 mr-1 rounded border text-[10px] font-mono font-medium"
+                    :class="
+                      effectiveCoreId(ib) === 'sing-box'
+                        ? 'border-violet-500/30 bg-violet-500/10 text-violet-600 dark:text-violet-400'
+                        : 'border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400'
+                    "
+                  >
+                    {{ formatCoreDisplayName(ib.core, ib.protocol) }}
+                  </span>
                   <span class="px-1.5 py-0.5 rounded border border-line bg-hover text-fg uppercase font-mono text-[11px] font-medium">
                     {{ ib.protocol }}
                   </span>

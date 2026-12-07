@@ -141,14 +141,19 @@ describe('InboundListTab 与 UserListTab 核心交互与操作测试', () => {
 
     expect(wrapper.findAll('tbody tr')).toHaveLength(2);
 
-    // 按协议筛选
+    // 按内核与协议筛选（Select 顺序: [0]=主机, [1]=内核, [2]=协议）
     const selects = wrapper.findAllComponents(SelectStub);
-    await selects[1].vm.$emit('update:modelValue', 'hysteria2');
+    await selects[1].vm.$emit('update:modelValue', 'sing-box');
+    expect(wrapper.findAll('tbody tr')).toHaveLength(1);
+    expect(wrapper.text()).toContain('SG-HY2');
+
+    await selects[1].vm.$emit('update:modelValue', '__all__');
+    await selects[2].vm.$emit('update:modelValue', 'hysteria2');
     expect(wrapper.findAll('tbody tr')).toHaveLength(1);
     expect(wrapper.text()).toContain('SG-HY2');
 
     // 恢复全部协议并按主机名关键词搜索
-    await selects[1].vm.$emit('update:modelValue', '__all__');
+    await selects[2].vm.$emit('update:modelValue', '__all__');
     await wrapper.get('input[type="text"]').setValue('Tokyo-01');
     expect(wrapper.findAll('tbody tr')).toHaveLength(1);
     expect(wrapper.text()).toContain('JP-VLESS');
