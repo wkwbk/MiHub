@@ -62,7 +62,7 @@ describe('ProfileSharesModal', () => {
       attachTo: document.body,
       props: {
         show: true,
-        profile: { id: 'prof-1', name: '主力订阅', customId: 'main' },
+        profile: { id: 'prof-1', name: '主力订阅', linkId: 'main' },
         profileToken: 'sub',
       },
       global: {

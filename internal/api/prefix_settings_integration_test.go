@@ -60,7 +60,7 @@ func TestProfileFollowGlobalPrefixSettings(t *testing.T) {
 	// matching ProfileModal.vue output.
 	code, profRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
 		"name":          "NoPrefixProfile",
-		"customId":      "noprefix",
+		"linkId":        "noprefix",
 		"enabled":       true,
 		"subscriptions": []string{subID},
 		"manualNodes":   []string{nodeID},

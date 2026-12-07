@@ -548,7 +548,6 @@ func rotateProfileLinkID(next, current map[string]any) {
 		newLink = repo.GenerateProfileLinkID()
 	}
 	next["linkId"] = newLink
-	next["customId"] = ""
 }
 
 func (rt *Router) validateExtProfileRefs(ctx context.Context, subIDs, nodeIDs []string) *serviceError {
@@ -632,8 +631,8 @@ func (rt *Router) createProfile(ctx context.Context, body map[string]any, opts p
 			"enabled":        enabled,
 			"isPublic":       toBoolFlag(body["isPublic"]),
 			"notifyOnAccess": notifyOnAccess,
-			"customId":      trimmedStr(body, "customId"),
-			"subscriptions": subIDs,
+			"linkId":         trimmedStr(body, "linkId"),
+			"subscriptions":  subIDs,
 			"manualNodes":   mnIDs,
 			"subProfiles":   []any{},
 			"target":        target,
@@ -660,22 +659,22 @@ func (rt *Router) createProfile(ctx context.Context, body map[string]any, opts p
 	}
 
 	next, _ = repo.EnsureProfileLinkID(next)
-	if code, msg := repo.ValidateProfileCustomID(strVal(next, "customId"), id, allProfiles); code != "" {
+	if code, msg := repo.ValidateProfileLinkID(strVal(next, "linkId"), id, allProfiles); code != "" {
 		errCode := code
 		if opts.invalidCustomIDCode != "" {
 			errCode = opts.invalidCustomIDCode
 		}
 		return nil, &serviceError{status: http.StatusBadRequest, code: errCode, message: msg}
 	}
-	if cid := strings.TrimSpace(strVal(next, "customId")); cid != "" {
-		if exists, sErr := rt.data.ShareTokenExists(ctx, cid, ""); sErr != nil {
+	if linkID := strings.TrimSpace(strVal(next, "linkId")); linkID != "" {
+		if exists, sErr := rt.data.ShareTokenExists(ctx, linkID, ""); sErr != nil {
 			return nil, internalServiceError(sErr)
 		} else if exists {
 			errCode := "duplicate"
 			if opts.invalidCustomIDCode != "" {
 				errCode = opts.invalidCustomIDCode
 			}
-			return nil, &serviceError{status: http.StatusBadRequest, code: errCode, message: "该自定义后缀已被分享链接占用"}
+			return nil, &serviceError{status: http.StatusBadRequest, code: errCode, message: "该订阅链接标识已被分享链接占用"}
 		}
 	}
 	if err := rt.data.PutProfile(ctx, next); err != nil {
@@ -759,7 +758,6 @@ func (rt *Router) patchProfile(ctx context.Context, id string, body map[string]a
 
 	realID := trimmedStr(current, "id")
 	next["id"] = realID
-	next, _ = repo.EnsureProfileLinkID(next)
 
 	shouldRotate := false
 	if opts.extDTOInputs {
@@ -770,10 +768,11 @@ func (rt *Router) patchProfile(ctx context.Context, id string, body map[string]a
 	if shouldRotate {
 		rotateProfileLinkID(next, current)
 	} else if opts.extDTOInputs {
-		if _, has := body["customId"]; has {
-			next["customId"] = trimmedStr(body, "customId")
+		if lid := trimmedStr(body, "linkId"); lid != "" {
+			next["linkId"] = lid
 		}
 	}
+	next, _ = repo.EnsureProfileLinkID(next)
 
 	if trimmedStr(next, "name") == "" {
 		return nil, nil, &serviceError{status: http.StatusBadRequest, code: opts.nameRequiredCode, message: opts.nameRequiredMsg}
@@ -783,23 +782,22 @@ func (rt *Router) patchProfile(ctx context.Context, id string, body map[string]a
 	if err != nil {
 		return nil, nil, internalServiceError(err)
 	}
-	legacyExempt := strings.EqualFold(trimmedStr(current, "customId"), strVal(next, "customId"))
-	if code, msg := repo.ValidateProfileCustomIDWithOptions(strVal(next, "customId"), realID, allProfiles, legacyExempt); code != "" {
+	if code, msg := repo.ValidateProfileLinkID(strVal(next, "linkId"), realID, allProfiles); code != "" {
 		errCode := code
 		if opts.invalidCustomIDCode != "" {
 			errCode = opts.invalidCustomIDCode
 		}
 		return nil, nil, &serviceError{status: http.StatusBadRequest, code: errCode, message: msg}
 	}
-	if cid := strings.TrimSpace(strVal(next, "customId")); cid != "" {
-		if exists, sErr := rt.data.ShareTokenExists(ctx, cid, ""); sErr != nil {
+	if linkID := strings.TrimSpace(strVal(next, "linkId")); linkID != "" {
+		if exists, sErr := rt.data.ShareTokenExists(ctx, linkID, ""); sErr != nil {
 			return nil, nil, internalServiceError(sErr)
 		} else if exists {
 			errCode := "duplicate"
 			if opts.invalidCustomIDCode != "" {
 				errCode = opts.invalidCustomIDCode
 			}
-			return nil, nil, &serviceError{status: http.StatusBadRequest, code: errCode, message: "该自定义后缀已被分享链接占用"}
+			return nil, nil, &serviceError{status: http.StatusBadRequest, code: errCode, message: "该订阅链接标识已被分享链接占用"}
 		}
 	}
 
@@ -849,7 +847,7 @@ func (rt *Router) deleteProfile(ctx context.Context, id string, opts profileMuta
 	if err := rt.data.DeleteProfilesByIDs(ctx, []map[string]any{current}); err != nil {
 		return "", nil, nil, internalServiceError(err)
 	}
-	tokens := []string{realID, strVal(current, "customId")}
+	tokens := []string{realID}
 	updatedProfiles, err := rt.data.PruneSubProfileRefsFromProfiles(ctx, tokens)
 	if err != nil && !opts.ignorePruneErr {
 		return "", nil, nil, internalServiceError(err)

@@ -34,7 +34,7 @@ var (
 	}
 	forbiddenHeaderPrefixes = []string{"proxy-", "sec-", "cf-"}
 	headerNamePattern       = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
-	profileCustomIDPattern  = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+	profileLinkIDPattern    = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 	reservedPathRootSet     = map[string]struct{}{
 		"api": {}, "cron": {}, "panel": {}, "sub": {},
 		"assets": {}, "icons": {}, "_desktop": {}, "@vite": {},
@@ -516,19 +516,24 @@ func GenerateProfileLinkID() string {
 	return "p_" + hex.EncodeToString(b[:])
 }
 
-// EnsureProfileLinkID guarantees profile["linkId"] is non-empty and distinct from profile["id"].
+// EnsureProfileLinkID guarantees profile["linkId"] is non-empty and distinct from profile["id"], removing legacy customId.
 func EnsureProfileLinkID(profile map[string]any) (map[string]any, bool) {
 	if profile == nil {
 		return nil, false
 	}
+	changed := false
+	if _, hasCustom := profile["customId"]; hasCustom {
+		delete(profile, "customId")
+		changed = true
+	}
 	existing, _ := profile["linkId"].(string)
-	existing = strings.TrimSpace(existing)
-	if existing != "" {
-		if profile["linkId"] != existing {
-			profile["linkId"] = existing
+	trimmed := strings.TrimSpace(existing)
+	if trimmed != "" {
+		if profile["linkId"] != trimmed {
+			profile["linkId"] = trimmed
 			return profile, true
 		}
-		return profile, false
+		return profile, changed
 	}
 	id, _ := profile["id"].(string)
 	next := GenerateProfileLinkID()
@@ -539,67 +544,40 @@ func EnsureProfileLinkID(profile map[string]any) (map[string]any, bool) {
 	return profile, true
 }
 
-// ProfilePublicIdentifier returns customId || linkId || id.
-func ProfilePublicIdentifier(p map[string]any) string {
-	for _, key := range []string{"customId", "linkId", "id"} {
-		if s, _ := p[key].(string); strings.TrimSpace(s) != "" {
-			return strings.TrimSpace(s)
-		}
+// ProfileLinkID returns the canonical public subscription identifier (linkId) for a profile.
+func ProfileLinkID(p map[string]any) string {
+	if p == nil {
+		return ""
+	}
+	if s, _ := p["linkId"].(string); strings.TrimSpace(s) != "" {
+		return strings.TrimSpace(s)
 	}
 	return ""
 }
 
-// MatchesPublicProfileIdentifier enforces customId > linkId > id isolation (case-insensitive).
-func MatchesPublicProfileIdentifier(p map[string]any, target string) bool {
-	target = strings.TrimSpace(target)
-	if p == nil || target == "" {
-		return false
-	}
-	if cid, _ := p["customId"].(string); strings.TrimSpace(cid) != "" {
-		return strings.EqualFold(strings.TrimSpace(cid), target)
-	}
-	if lid, _ := p["linkId"].(string); strings.TrimSpace(lid) != "" {
-		return strings.EqualFold(strings.TrimSpace(lid), target)
-	}
-	if id, _ := p["id"].(string); strings.TrimSpace(id) != "" {
-		return strings.EqualFold(strings.TrimSpace(id), target)
-	}
-	return false
-}
-
-// ValidateProfileCustomID checks length, allowed chars, reserved aliases, and uniqueness against peers.
-func ValidateProfileCustomID(customID string, currentID string, allProfiles []map[string]any) (string, string) {
-	return ValidateProfileCustomIDWithOptions(customID, currentID, allProfiles, false)
-}
-
-// ValidateProfileCustomIDWithOptions checks customId validity with optional legacy exemption when unchanged.
-func ValidateProfileCustomIDWithOptions(customID string, currentID string, allProfiles []map[string]any, legacyExempt bool) (string, string) {
-	trimmed := strings.TrimSpace(customID)
+// ValidateProfileLinkID checks length, allowed chars, reserved aliases, and uniqueness against peers.
+func ValidateProfileLinkID(linkID string, currentID string, allProfiles []map[string]any) (string, string) {
+	trimmed := strings.TrimSpace(linkID)
 	if trimmed == "" {
 		return "", ""
 	}
-	if !legacyExempt {
-		if len(trimmed) > 64 {
-			return "too_long", "自定义路径过长（最多 64 个字符）"
-		}
-		if !profileCustomIDPattern.MatchString(trimmed) {
-			return "invalid_chars", "自定义路径仅支持字母、数字、连字符(-)和下划线(_)"
-		}
-		lower := strings.ToLower(trimmed)
-		if _, bad := extraReservedProfileAliases[lower]; bad || IsReservedPathRoot(trimmed) {
-			return "reserved", fmt.Sprintf("%q 是系统保留路径，不能作为自定义订阅链接标识", trimmed)
-		}
+	if len(trimmed) > 64 {
+		return "too_long", "订阅链接标识过长（最多 64 个字符）"
+	}
+	if !profileLinkIDPattern.MatchString(trimmed) {
+		return "invalid_chars", "订阅链接标识仅支持字母、数字、连字符(-)和下划线(_)"
+	}
+	lower := strings.ToLower(trimmed)
+	if _, bad := extraReservedProfileAliases[lower]; bad || IsReservedPathRoot(trimmed) {
+		return "reserved", fmt.Sprintf("%q 是系统保留路径，不能作为订阅链接标识", trimmed)
 	}
 	for _, peer := range allProfiles {
 		peerID, _ := peer["id"].(string)
 		if strings.TrimSpace(peerID) == strings.TrimSpace(currentID) {
 			continue
 		}
-		peerCustom, _ := peer["customId"].(string)
-		peerPublic := ProfilePublicIdentifier(peer)
-		if (strings.TrimSpace(peerCustom) != "" && strings.EqualFold(strings.TrimSpace(peerCustom), trimmed)) ||
-			(peerPublic != "" && strings.EqualFold(peerPublic, trimmed)) {
-			return "duplicate", fmt.Sprintf("自定义路径 %q 已被其他订阅组占用", trimmed)
+		if peerLink := ProfileLinkID(peer); peerLink != "" && strings.EqualFold(peerLink, trimmed) {
+			return "duplicate", fmt.Sprintf("订阅链接标识 %q 已被其他订阅组占用", trimmed)
 		}
 	}
 	return "", ""
@@ -1082,7 +1060,7 @@ func (r *DataRepo) DeleteResourcesByIDsInTx(txCtx context.Context, tx *sql.Tx, i
 	return nil
 }
 
-// GetProfileByID looks up a profile by id, custom_id, or link_id.
+// GetProfileByID looks up a profile by internal id or link_id.
 func (r *DataRepo) GetProfileByID(ctx context.Context, id string) (map[string]any, bool, error) {
 	id = strings.TrimSpace(id)
 	if id == "" {
@@ -1092,8 +1070,8 @@ func (r *DataRepo) GetProfileByID(ctx context.Context, id string) (map[string]an
 	var cfgVer sql.NullInt64
 	err := r.db.Reader.QueryRowContext(
 		ctx,
-		`SELECT id, data, config_version FROM profiles WHERE id = ? OR custom_id = ? OR link_id = ? LIMIT 1`,
-		id, id, id,
+		`SELECT id, data, config_version FROM profiles WHERE id = ? OR link_id = ? COLLATE NOCASE LIMIT 1`,
+		id, id,
 	).Scan(&pk, &raw, &cfgVer)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, false, nil
@@ -1108,44 +1086,30 @@ func (r *DataRepo) GetProfileByID(ctx context.Context, id string) (map[string]an
 	return item, true, nil
 }
 
-// GetPublicProfileByIdentifier resolves a public profile enforcing customId > linkId > id isolation.
-func (r *DataRepo) GetPublicProfileByIdentifier(ctx context.Context, identifier string) (map[string]any, bool, error) {
-	target := strings.TrimSpace(identifier)
+// GetProfileByLinkID resolves a public profile strictly by link_id (never internal id).
+func (r *DataRepo) GetProfileByLinkID(ctx context.Context, linkID string) (map[string]any, bool, error) {
+	target := strings.TrimSpace(linkID)
 	if target == "" {
 		return nil, false, nil
 	}
-	rows, err := r.db.Reader.QueryContext(
+	var pk, raw string
+	var cfgVer sql.NullInt64
+	err := r.db.Reader.QueryRowContext(
 		ctx,
-		`SELECT id, data, config_version FROM profiles WHERE custom_id = ? COLLATE NOCASE
-		 UNION ALL
-		 SELECT id, data, config_version FROM profiles WHERE link_id = ? COLLATE NOCASE
-		 UNION ALL
-		 SELECT id, data, config_version FROM profiles WHERE id = ?`,
-		target, target, target,
-	)
+		`SELECT id, data, config_version FROM profiles WHERE link_id = ? COLLATE NOCASE LIMIT 1`,
+		target,
+	).Scan(&pk, &raw, &cfgVer)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
 	if err != nil {
 		return nil, false, fmt.Errorf("get public profile %q: %w", target, err)
 	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var pk, raw string
-		var cfgVer sql.NullInt64
-		if scanErr := rows.Scan(&pk, &raw, &cfgVer); scanErr != nil {
-			return nil, false, fmt.Errorf("scan public profile %q: %w", target, scanErr)
-		}
-		item, hydErr := HydrateEntity(pk, raw, cfgVer)
-		if hydErr != nil {
-			continue
-		}
-		if MatchesPublicProfileIdentifier(item, target) {
-			return item, true, nil
-		}
+	item, err := HydrateEntity(pk, raw, cfgVer)
+	if err != nil {
+		return nil, false, err
 	}
-	if err := rows.Err(); err != nil {
-		return nil, false, fmt.Errorf("iterate public profile %q: %w", target, err)
-	}
-	return nil, false, nil
+	return item, true, nil
 }
 
 func nullableTrimmed(v any) sql.NullString {
@@ -1186,16 +1150,14 @@ func (r *DataRepo) PutManyProfilesInTx(txCtx context.Context, tx *sql.Tx, items 
 		}
 		if _, err := tx.ExecContext(
 			txCtx,
-			`INSERT INTO profiles (id, custom_id, link_id, data, config_version, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+			`INSERT INTO profiles (id, link_id, data, config_version, created_at, updated_at)
+			 VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
 			 ON CONFLICT(id) DO UPDATE SET
-			   custom_id = excluded.custom_id,
 			   link_id = excluded.link_id,
 			   data = excluded.data,
 			   config_version = excluded.config_version,
 			   updated_at = CURRENT_TIMESTAMP`,
 			id,
-			nullableTrimmed(item["customId"]),
 			nullableTrimmed(item["linkId"]),
 			raw,
 			cfgVer,
@@ -1218,9 +1180,8 @@ func (r *DataRepo) CompareAndSwapProfile(ctx context.Context, id string, expecte
 		res, err := tx.ExecContext(
 			txCtx,
 			`UPDATE profiles
-			 SET custom_id = ?, link_id = ?, data = ?, config_version = COALESCE(config_version, 1) + 1, updated_at = CURRENT_TIMESTAMP
+			 SET link_id = ?, data = ?, config_version = COALESCE(config_version, 1) + 1, updated_at = CURRENT_TIMESTAMP
 			 WHERE id = ? AND COALESCE(config_version, 1) = ?`,
-			nullableTrimmed(item["customId"]),
 			nullableTrimmed(item["linkId"]),
 			raw,
 			id,
@@ -1274,7 +1235,7 @@ func (r *DataRepo) DeleteProfilesByIDsInTx(txCtx context.Context, tx *sql.Tx, pr
 			return err
 		}
 		if clearNodeCache {
-			for _, keyName := range []string{"id", "customId", "linkId"} {
+			for _, keyName := range []string{"id", "linkId"} {
 				if val, _ := p[keyName].(string); strings.TrimSpace(val) != "" {
 					_, _ = tx.ExecContext(txCtx, `DELETE FROM cache WHERE key = ?`, "node_cache_profile_"+strings.TrimSpace(val))
 				}
@@ -1285,7 +1246,7 @@ func (r *DataRepo) DeleteProfilesByIDsInTx(txCtx context.Context, tx *sql.Tx, pr
 }
 
 // IncrementProfileDownloadCount increments downloadCount without modifying config_version.
-func (r *DataRepo) IncrementProfileDownloadCount(ctx context.Context, idOrCustomID string) (int64, error) {
+func (r *DataRepo) IncrementProfileDownloadCount(ctx context.Context, idOrLinkID string) (int64, error) {
 	var nextCount sql.NullInt64
 	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
 		row := tx.QueryRowContext(
@@ -1293,9 +1254,9 @@ func (r *DataRepo) IncrementProfileDownloadCount(ctx context.Context, idOrCustom
 			`UPDATE profiles
 			 SET data = json_set(data, '$.downloadCount', COALESCE(CAST(json_extract(data, '$.downloadCount') AS INTEGER), 0) + 1),
 			     updated_at = CURRENT_TIMESTAMP
-			 WHERE id = ? OR custom_id = ? OR link_id = ?
+			 WHERE id = ? OR link_id = ? COLLATE NOCASE
 			 RETURNING json_extract(data, '$.downloadCount')`,
-			idOrCustomID, idOrCustomID, idOrCustomID,
+			idOrLinkID, idOrLinkID,
 		)
 		err := row.Scan(&nextCount)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -1328,16 +1289,16 @@ func (r *DataRepo) ResetProfileDownloadCounts(ctx context.Context, profileID str
 }
 
 // UpdateProfileShortLink updates shortLink without modifying config_version and reports whether a row was matched.
-func (r *DataRepo) UpdateProfileShortLink(ctx context.Context, idOrAlias, shortLink string) (bool, error) {
+func (r *DataRepo) UpdateProfileShortLink(ctx context.Context, idOrLinkID, shortLink string) (bool, error) {
 	var updated bool
 	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
 		res, err := tx.ExecContext(
 			txCtx,
 			`UPDATE profiles
 			 SET data = json_set(data, '$.shortLink', ?), updated_at = CURRENT_TIMESTAMP
-			 WHERE id = ? OR custom_id = ? OR link_id = ?`,
+			 WHERE id = ? OR link_id = ? COLLATE NOCASE`,
 			shortLink,
-			idOrAlias, idOrAlias, idOrAlias,
+			idOrLinkID, idOrLinkID,
 		)
 		if err != nil {
 			return err

@@ -56,9 +56,9 @@ func TestTelegramInteractiveMenuAndCallbacks(t *testing.T) {
 
 	// Create a profile + a tagged manual node + a remote subscription.
 	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/profiles", adminH, map[string]any{
-		"name":     "测试订阅组",
-		"customId": "test-prof",
-		"enabled":  true,
+		"name":    "测试订阅组",
+		"linkId":  "test-prof",
+		"enabled": true,
 	})
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
 		t.Fatalf("create profile failed: %d %s", resp.StatusCode, string(body))
@@ -185,7 +185,7 @@ func TestTelegramInteractiveMenuAndCallbacks(t *testing.T) {
 		t.Fatalf("expected editMessageText to be called for inline callback navigation, got methods=%v", methods)
 	}
 
-	// 5. Profile without customId uses linkId (p_***) + shortLink in /profiles and /sub, never raw UUID.
+	// 5. Profile without explicit linkId auto-generates linkId (p_***) + shortLink in /profiles and /sub, never raw UUID.
 	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/profiles", adminH, map[string]any{
 		"name":      "自动短链组",
 		"enabled":   true,

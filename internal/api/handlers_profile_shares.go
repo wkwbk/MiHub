@@ -336,10 +336,8 @@ func (rt *Router) validateShareTokenAvailable(ctx context.Context, token, exclud
 		return err
 	}
 	for _, p := range profiles {
-		for _, k := range []string{"id", "customId", "linkId"} {
-			if val := trimmedStr(p, k); val != "" && strings.EqualFold(val, trimmed) {
-				return fmt.Errorf("分享令牌与现有订阅组标识 %q 冲突", val)
-			}
+		if val := trimmedStr(p, "linkId"); val != "" && strings.EqualFold(val, trimmed) {
+			return fmt.Errorf("分享令牌与现有订阅组标识 %q 冲突", val)
 		}
 	}
 

@@ -322,9 +322,7 @@ func (rt *Router) handleShortlinkCreate(w http.ResponseWriter, r *http.Request) 
 	if toBoolFlag(body["saveToProfile"]) && profileID != "" {
 		if ok, err := rt.data.UpdateProfileShortLink(r.Context(), profileID, shortURL); err == nil && ok {
 			savedToProfile = true
-			if p, found, pErr := rt.data.GetPublicProfileByIdentifier(r.Context(), profileID); pErr == nil && found {
-				updatedProfile = p
-			} else if p, found, pErr := rt.data.GetProfileByID(r.Context(), profileID); pErr == nil && found {
+			if p, found, pErr := rt.data.GetProfileByID(r.Context(), profileID); pErr == nil && found {
 				updatedProfile = p
 			}
 		}

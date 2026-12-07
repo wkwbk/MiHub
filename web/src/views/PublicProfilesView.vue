@@ -28,7 +28,7 @@ import {
   mergeBatchReleaseResponse,
   type PublicReleasesMap,
 } from '@/core/domain/public-release.js';
-import { getProfileShareIdentifier } from '@/core/domain/profile-link.js';
+import { getProfileLinkId } from '@/core/domain/profile-link.js';
 import { parseCustomPageSource } from '@/utils/custom-page-source.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { renderQrCodeToCanvas, sanitizeQrFilename } from '@/utils/qrcode.js';
@@ -181,7 +181,7 @@ const handleGuestbookEvent = () => {
 
 const copyLink = async (profile: PublicProfileItem) => {
   const token = config.value.profileToken || 'sub';
-  const identifier = profile.shareId || getProfileShareIdentifier(profile);
+  const identifier = getProfileLinkId(profile);
   const link = `${window.location.origin}/${token}/${identifier}`;
 
   const copied = await copyTextToClipboard(link);
@@ -369,7 +369,7 @@ const previewProfileId = ref<string | null>(null);
 const previewProfileName = ref('');
 
 const handlePreview = (profile: PublicProfileItem) => {
-  previewProfileId.value = profile.shareId || getProfileShareIdentifier(profile);
+  previewProfileId.value = getProfileLinkId(profile);
   previewProfileName.value = profile.name;
   showPreviewModal.value = true;
 };
@@ -403,7 +403,7 @@ const toggleQRCode = async (profile: PublicProfileItem) => {
     const canvas = qrCanvasRefs.value[profileId];
     if (canvas) {
       const token = config.value.profileToken || 'sub';
-      const identifier = profile.shareId || getProfileShareIdentifier(profile);
+      const identifier = getProfileLinkId(profile);
       const link = `${window.location.origin}/${token}/${identifier}`;
       try {
         await renderQrCodeToCanvas(canvas, link, 200);

@@ -60,12 +60,11 @@ const orderedSelectedProfiles = computed({
     const profileMap = new Map<string, ProfileConfig>();
     props.allProfiles.forEach((p) => {
       if (p.id) profileMap.set(p.id, p);
-      if (p.customId) profileMap.set(p.customId, p);
     });
     return props.selectedIds.map((id) => profileMap.get(id)).filter((p): p is ProfileConfig => Boolean(p));
   },
   set(newList: ProfileConfig[]) {
-    const reorderedIds = newList.map((p) => p.id || p.customId || '').filter(Boolean);
+    const reorderedIds = newList.map((p) => p.id || '').filter(Boolean);
     emit('update:selectedIds', reorderedIds);
   },
 });

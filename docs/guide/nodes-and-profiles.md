@@ -94,23 +94,23 @@ MiHub 将资源划分为**机场订阅（Subscriptions）**、**手动节点（M
 | `prefixSettings` | 手动节点/订阅前缀及是否前置标签名（可覆盖全局 `defaultPrefixSettings`） |
 | `operators` / `nodeTransform` | 订阅组专属算子链或预设模板（`nodeTransformPresetId`） |
 
-### 3.2 自定义短路径（`customId`）与短链 ID（`linkId`）
+### 3.2 统一公开订阅标识（`linkId`）
 
-每个订阅组会自动生成唯一的 `linkId`，也可配置易记的自定义短路径 `customId`（通过 `/{subPath}/{customId}` 访问）。
+每个订阅组在创建时会自动生成唯一的随机 `linkId`（如 `p_1a2b3c4d5e6f`），也可直接在编辑界面中将其自定义为易记的短标识（均通过 `/{subPath}/{linkId}` 访问，内部主键 UUID `id` 永不作为订阅入口）。
 
-`web/src/core/domain/profile-alias.ts` 与后端 `internal/api/handlers_crud.go` 对 `customId` 强制执行以下约束：
+`web/src/core/domain/profile-link.ts` 与后端 `internal/repo/entities.go` 对 `linkId` 强制执行以下约束：
 
 - **字符集与长度**：仅允许英文字母、数字、连字符和下划线（`^[A-Za-z0-9_-]+$`），最大长度 **`64`** 个字符；
-- **全仓唯一**：跨所有订阅组的 `customId`、`linkId` 与 `id` 执行**大小写不敏感**唯一性校验；
+- **全仓唯一**：跨所有订阅组的 `linkId` 与分享链接 `token` 执行**大小写不敏感**唯一性校验；
 - **禁止保留词**：不能使用 `sub`、`profile`、`profiles`、`token`、`default`、`all` 以及系统保留根路径（如 `api`、`login`、`dashboard`、`cron` 等）。
 
-> 若需要作废旧订阅链接，可在编辑订阅组（或通过外部 API `PATCH /api/ext/v1/profiles/:id` 传 `rotateLinkId: true`）轮换 `linkId`。
+> 若需要作废旧订阅链接，可在编辑订阅组（或通过外部 API `PATCH /api/ext/v1/profiles/:id` 传 `rotateLinkId: true`）重置为全新的随机 `linkId`。
 
 ### 3.3 嵌套订阅组引用（`subProfiles`）
 
 订阅组支持在 `subProfiles` 中引用其他已创建的订阅组，实现模块化分层复用：
 
-- 订阅请求处理时（`internal/api/handlers_subscription.go`），系统过滤掉对自身的直接引用（`subProfileId !== profile.id && subProfileId !== profile.customId`）；
+- 订阅请求处理时（`internal/api/handlers_subscription.go`），系统过滤掉对自身的直接引用（`subProfileId !== profile.id`）；
 - 通过 `collectAndBuildSubscription` 递归解析嵌套订阅组，并传递 `visited` 集合防止多级循环嵌套导致死循环；
 - 解析出的节点自动打上所属子订阅组名称标签并合并至当前订阅组节点池。
 

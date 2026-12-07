@@ -50,8 +50,8 @@ func TestOpenMigrateIdempotentAndConcurrentReadWrite(t *testing.T) {
 	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&migCount); err != nil {
 		t.Fatalf("count schema_migrations: %v", err)
 	}
-	if migCount != 5 {
-		t.Fatalf("expected 5 migrations, got %d", migCount)
+	if migCount != 6 {
+		t.Fatalf("expected 6 migrations, got %d", migCount)
 	}
 
 	// Re-running Migrate must be idempotent.
@@ -159,16 +159,16 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 	if err := database.Reader.QueryRowContext(ctx, `PRAGMA user_version;`).Scan(&userVer); err != nil {
 		t.Fatalf("query user_version: %v", err)
 	}
-	if userVer != 5 {
-		t.Fatalf("expected user_version=5, got %d", userVer)
+	if userVer != 6 {
+		t.Fatalf("expected user_version=6, got %d", userVer)
 	}
 
 	var migCount int
 	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&migCount); err != nil {
 		t.Fatalf("count schema_migrations: %v", err)
 	}
-	if migCount != 5 {
-		t.Fatalf("expected 5 migrations, got %d", migCount)
+	if migCount != 6 {
+		t.Fatalf("expected 6 migrations, got %d", migCount)
 	}
 
 	assertIndexExists := func(name string, want bool) {
@@ -192,7 +192,9 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 	assertIndexExists("idx_agent_traffic_history_worker_id", false)
 	assertIndexExists("idx_agent_netdiag_history_worker_id", false)
 	assertIndexExists("idx_guestbook_created_at", true)
-	assertIndexExists("idx_profiles_custom_id_nocase", true)
+	assertIndexExists("idx_profiles_custom_id", false)
+	assertIndexExists("idx_profiles_custom_id_nocase", false)
+	assertIndexExists("idx_profiles_link_id", false)
 	assertIndexExists("idx_profiles_link_id_nocase", true)
 	assertIndexExists("idx_audit_logs_timestamp", true)
 	assertIndexExists("idx_audit_logs_category", true)
@@ -236,13 +238,6 @@ func TestFreshBaselineSchemaIdempotentAndExplainQueryPlan(t *testing.T) {
 		mustContain []string
 		mustNotHave []string
 	}{
-		{
-			name:        "ProfilesCustomIDNoCase",
-			query:       `SELECT id, data, config_version FROM profiles WHERE custom_id = ? COLLATE NOCASE`,
-			args:        []any{"main"},
-			mustContain: []string{"idx_profiles_custom_id_nocase"},
-			mustNotHave: []string{"SCAN profiles"},
-		},
 		{
 			name:        "ProfilesLinkIDNoCase",
 			query:       `SELECT id, data, config_version FROM profiles WHERE link_id = ? COLLATE NOCASE`,

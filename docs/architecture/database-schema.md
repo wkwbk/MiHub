@@ -55,8 +55,7 @@ MiHub 采用纯 Go 驱动 **`modernc.org/sqlite`** 操作本地单库 **`<data-d
 | 列名 | 类型 | 约束 / 说明 |
 | :--- | :--- | :--- |
 | `id` | `TEXT` | `PRIMARY KEY` |
-| `custom_id` | `TEXT` | 冗余提取自 `data.customId`，索引 `idx_profiles_custom_id`，加速短路径查找 |
-| `link_id` | `TEXT` | 冗余提取自 `data.linkId`，索引 `idx_profiles_link_id`，加速随机短链查找 |
+| `link_id` | `TEXT` | 冗余提取自 `data.linkId`，索引 `idx_profiles_link_id_nocase`，用于唯一公开订阅标识查找 |
 | `data` | `TEXT` | `NOT NULL`，JSON 字符串（下载计数通过 SQLite `json_set(data, '$.downloadCount', ...)` 原子自增） |
 | `config_version` | `INTEGER` | `NOT NULL DEFAULT 1`，乐观并发控制版本号 |
 | `created_at` | `DATETIME` | `DEFAULT CURRENT_TIMESTAMP` |

@@ -9,7 +9,6 @@ interface PublicProfileSummary extends PublicProfileItem {
   description: string;
   tags: string[];
   linkId: string;
-  shareId: string;
   shortLink: string;
   subscriptionCount: number;
   manualNodeCount: number;

@@ -19,7 +19,7 @@ describe('CopyLinkModal', () => {
       props: {
         show: true,
         token: 'share-token',
-        profile: { id: 'p1', customId: 'daily', name: '日常使用' },
+        profile: { id: 'p1', linkId: 'daily', name: '日常使用' },
       },
       global: {
         plugins: [createPinia()],
@@ -56,7 +56,7 @@ describe('CopyLinkModal', () => {
         token: 'share-token',
         profile: {
           id: 'p1',
-          customId: 'daily',
+          linkId: 'daily',
           name: '日常使用',
           shortLink: 'https://ijg.cc/eusa',
         },
@@ -96,7 +96,7 @@ describe('CopyLinkModal', () => {
       props: {
         show: true,
         token: 'share-token',
-        profile: { id: 'p1', customId: 'daily', name: '日常使用' },
+        profile: { id: 'p1', linkId: 'daily', name: '日常使用' },
       },
       global: {
         plugins: [createPinia()],
@@ -129,7 +129,7 @@ describe('CopyLinkModal', () => {
       props: {
         show: true,
         token: 'share-token',
-        profile: { id: 'p1', customId: 'daily', name: '日常使用' },
+        profile: { id: 'p1', linkId: 'daily', name: '日常使用' },
       },
       global: {
         plugins: [createPinia()],

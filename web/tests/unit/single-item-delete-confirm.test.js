@@ -153,7 +153,7 @@ describe('Single-item delete confirmation', () => {
     dataStore.overwriteProfiles([
       {
         id: 'prof-1',
-        customId: 'hk-share',
+        linkId: 'hk-share',
         name: 'HK Profile',
         enabled: true,
         subscriptions: [],
@@ -164,7 +164,7 @@ describe('Single-item delete confirmation', () => {
 
     const { handleDeleteProfile } = useProfiles();
 
-    const cancelPromise = handleDeleteProfile('hk-share');
+    const cancelPromise = handleDeleteProfile('prof-1');
     expect(useConfirmState().value).toMatchObject({
       title: '确认删除订阅组',
       message: '确定要删除订阅组「HK Profile」吗？此操作不可恢复。',

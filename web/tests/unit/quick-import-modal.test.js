@@ -47,7 +47,7 @@ describe('QuickImportModal', () => {
     const wrapper = mount(QuickImportModal, {
       props: {
         show: true,
-        profile: { id: 'p1', customId: '!luckyss', name: 'Lucky SS' },
+        profile: { id: 'p1', linkId: '!luckyss', name: 'Lucky SS' },
         clients: [{ id: 'clash-party', name: 'Clash Party', platforms: ['windows'] }],
         profileToken: '',
       },

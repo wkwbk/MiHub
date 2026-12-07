@@ -143,8 +143,7 @@ func TestOCCCompareAndSwapAndRuntimePreservation(t *testing.T) {
 	prof := map[string]any{
 		"id":            "prof-1",
 		"name":          "Main Profile",
-		"linkId":        "p_112233445566",
-		"customId":      "main",
+		"linkId":        "main",
 		"configVersion": 1,
 	}
 	if err := data.PutProfile(ctx, prof); err != nil {
@@ -165,15 +164,12 @@ func TestOCCCompareAndSwapAndRuntimePreservation(t *testing.T) {
 		t.Fatalf("expected profile configVersion=1 after runtime updates, got %d", ver)
 	}
 
-	// Strict public identifier isolation: customId > linkId > id
-	if _, ok, _ := data.GetPublicProfileByIdentifier(ctx, "main"); !ok {
-		t.Fatal("expected lookup by active customId to succeed")
+	// Strict public identifier lookup: only linkId succeeds, internal id must fail.
+	if _, ok, _ := data.GetProfileByLinkID(ctx, "main"); !ok {
+		t.Fatal("expected lookup by linkId to succeed")
 	}
-	if _, ok, _ := data.GetPublicProfileByIdentifier(ctx, "p_112233445566"); ok {
-		t.Fatal("expected lookup by linkId to fail when customId is set")
-	}
-	if _, ok, _ := data.GetPublicProfileByIdentifier(ctx, "prof-1"); ok {
-		t.Fatal("expected lookup by internal id to fail when customId is set")
+	if _, ok, _ := data.GetProfileByLinkID(ctx, "prof-1"); ok {
+		t.Fatal("expected lookup by internal id to fail")
 	}
 }
 
@@ -244,7 +240,7 @@ func TestCacheLockAndPruningRepos(t *testing.T) {
 	}
 }
 
-func TestGetPublicProfileByIdentifierDirectQuery(t *testing.T) {
+func TestGetProfileByLinkIDDirectQuery(t *testing.T) {
 	ctx := context.Background()
 	database := openTestDB(t)
 	data := repo.NewDataRepo(database)
@@ -252,29 +248,25 @@ func TestGetPublicProfileByIdentifierDirectQuery(t *testing.T) {
 	if err := data.PutManyProfiles(ctx, []map[string]any{
 		{
 			"id":            "alpha",
-			"name":          "Profile Alpha (overridden by customId)",
-			"customId":      "BetaSlug",
-			"linkId":        "p_alpha0000001",
+			"name":          "Profile Alpha",
+			"linkId":        "BetaSlug",
 			"configVersion": 1,
 		},
 		{
 			"id":            "prof-beta",
 			"name":          "Profile Custom Alpha",
-			"customId":      "Alpha",
-			"linkId":        "p_beta00000002",
+			"linkId":        "Alpha",
 			"configVersion": 1,
 		},
 		{
 			"id":            "prof-link-only",
 			"name":          "Profile Link Only",
-			"customId":      "",
 			"linkId":        "p_LinkOnly999",
 			"configVersion": 2,
 		},
 		{
 			"id":            "prof-id-only",
-			"name":          "Profile ID Only",
-			"customId":      "",
+			"name":          "Profile Without LinkID",
 			"linkId":        "",
 			"configVersion": 1,
 		},
@@ -283,38 +275,31 @@ func TestGetPublicProfileByIdentifierDirectQuery(t *testing.T) {
 	}
 
 	// Empty/whitespace returns not found.
-	if _, ok, err := data.GetPublicProfileByIdentifier(ctx, "   "); err != nil || ok {
-		t.Fatalf("expected empty identifier to miss, got ok=%v err=%v", ok, err)
+	if _, ok, err := data.GetProfileByLinkID(ctx, "   "); err != nil || ok {
+		t.Fatalf("expected empty linkId to miss, got ok=%v err=%v", ok, err)
 	}
 
-	// Case-insensitive customId match + collision resolution: "alpha" must match prof-beta (customId="Alpha"), NOT id="alpha".
-	got, ok, err := data.GetPublicProfileByIdentifier(ctx, "alpha")
+	// Case-insensitive linkId match + collision isolation: "alpha" must match prof-beta (linkId="Alpha"), NOT id="alpha".
+	got, ok, err := data.GetProfileByLinkID(ctx, "alpha")
 	if err != nil || !ok || got["id"] != "prof-beta" {
-		t.Fatalf("expected prof-beta for identifier 'alpha', got ok=%v err=%v item=%+v", ok, err, got)
+		t.Fatalf("expected prof-beta for linkId 'alpha', got ok=%v err=%v item=%+v", ok, err, got)
 	}
-	gotUpper, ok, err := data.GetPublicProfileByIdentifier(ctx, "  BETASLUG ")
+	gotUpper, ok, err := data.GetProfileByLinkID(ctx, "  BETASLUG ")
 	if err != nil || !ok || gotUpper["id"] != "alpha" {
-		t.Fatalf("expected 'alpha' for case-insensitive customId 'BETASLUG', got ok=%v err=%v item=%+v", ok, err, gotUpper)
+		t.Fatalf("expected 'alpha' for case-insensitive linkId 'BETASLUG', got ok=%v err=%v item=%+v", ok, err, gotUpper)
 	}
 
-	// Strict isolation: linkId must not resolve when customId is set.
-	if _, ok, err := data.GetPublicProfileByIdentifier(ctx, "p_alpha0000001"); err != nil || ok {
-		t.Fatalf("expected linkId to be blocked when customId is set, got ok=%v err=%v", ok, err)
-	}
-
-	// linkId resolves (case-insensitively) when customId is empty, while id is blocked.
-	gotLink, ok, err := data.GetPublicProfileByIdentifier(ctx, "p_linkonly999")
+	gotLink, ok, err := data.GetProfileByLinkID(ctx, "p_linkonly999")
 	if err != nil || !ok || gotLink["id"] != "prof-link-only" {
 		t.Fatalf("expected prof-link-only via case-insensitive linkId, got ok=%v err=%v item=%+v", ok, err, gotLink)
 	}
-	if _, ok, err := data.GetPublicProfileByIdentifier(ctx, "prof-link-only"); err != nil || ok {
-		t.Fatalf("expected id to be blocked when linkId is set, got ok=%v err=%v", ok, err)
+	if _, ok, err := data.GetProfileByLinkID(ctx, "prof-link-only"); err != nil || ok {
+		t.Fatalf("expected internal id to be blocked in GetProfileByLinkID, got ok=%v err=%v", ok, err)
 	}
 
-	// id resolves only when both customId and linkId are empty.
-	gotID, ok, err := data.GetPublicProfileByIdentifier(ctx, "prof-id-only")
-	if err != nil || !ok || gotID["id"] != "prof-id-only" {
-		t.Fatalf("expected prof-id-only when customId/linkId empty, got ok=%v err=%v item=%+v", ok, err, gotID)
+	// Even when linkId is empty, internal id must NEVER resolve in GetProfileByLinkID.
+	if _, ok, err := data.GetProfileByLinkID(ctx, "prof-id-only"); err != nil || ok {
+		t.Fatalf("expected internal id to never resolve even when linkId is empty, got ok=%v err=%v", ok, err)
 	}
 }
 
@@ -353,10 +338,10 @@ func TestExplainQueryPlanUsesIndexes(t *testing.T) {
 		mustNotHave []string
 	}{
 		{
-			name:        "GetPublicProfileByIdentifier",
-			query:       `SELECT id, data, config_version FROM profiles WHERE custom_id = ? COLLATE NOCASE UNION ALL SELECT id, data, config_version FROM profiles WHERE link_id = ? COLLATE NOCASE UNION ALL SELECT id, data, config_version FROM profiles WHERE id = ?`,
-			args:        []any{"main", "main", "main"},
-			mustContain: []string{"SEARCH profiles USING INDEX idx_profiles_custom_id_nocase", "SEARCH profiles USING INDEX idx_profiles_link_id_nocase", "SEARCH profiles USING INDEX sqlite_autoindex_profiles_1"},
+			name:        "GetProfileByLinkID",
+			query:       `SELECT id, data, config_version FROM profiles WHERE link_id = ? COLLATE NOCASE LIMIT 1`,
+			args:        []any{"main"},
+			mustContain: []string{"SEARCH profiles USING INDEX idx_profiles_link_id_nocase"},
 			mustNotHave: []string{"SCAN profiles"},
 		},
 		{

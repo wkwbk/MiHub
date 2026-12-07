@@ -170,14 +170,13 @@ func (rt *Router) handlePublicProfiles(w http.ResponseWriter, r *http.Request) {
 		if desc == "" {
 			desc = strVal(p, "desc")
 		}
+		linkID := repo.ProfileLinkID(p)
 		publicList = append(publicList, map[string]any{
-			"id":                p["id"],
+			"id":                linkID,
+			"linkId":            linkID,
 			"name":              p["name"],
 			"description":       desc,
 			"tags":              repo.NormalizeTagArray(p["tags"]),
-			"customId":          strVal(p, "customId"),
-			"linkId":            strVal(p, "linkId"),
-			"shareId":           repo.ProfilePublicIdentifier(p),
 			"shortLink":         strVal(p, "shortLink"),
 			"updatedAt":         p["updatedAt"],
 			"subscriptionCount": len(subs),

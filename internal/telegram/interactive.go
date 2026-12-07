@@ -214,13 +214,7 @@ func tgFindProfileByID(profiles []map[string]any, id string) map[string]any {
 }
 
 func tgProfilePublicID(profile map[string]any) string {
-	if cid := trimmedStr(profile, "customId"); cid != "" {
-		return cid
-	}
-	if lid := trimmedStr(profile, "linkId"); lid != "" {
-		return lid
-	}
-	return trimmedStr(profile, "id")
+	return trimmedStr(profile, "linkId")
 }
 
 func tgProfileSubURL(origin, subPath string, profile map[string]any) string {
@@ -244,8 +238,7 @@ func tgProfileMatchQuery(profiles []map[string]any, query string) map[string]any
 		return profiles[idx-1]
 	}
 	for _, p := range profiles {
-		if strings.EqualFold(trimmedStr(p, "customId"), q) ||
-			strings.EqualFold(trimmedStr(p, "linkId"), q) ||
+		if strings.EqualFold(trimmedStr(p, "linkId"), q) ||
 			strings.EqualFold(trimmedStr(p, "id"), q) ||
 			strings.EqualFold(trimmedStr(p, "name"), q) {
 			return p

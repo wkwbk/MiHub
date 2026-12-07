@@ -23,20 +23,17 @@ export function wouldCreateCycle(
   const profileMap = new Map<string, Partial<ProfileConfig>>();
   allProfiles.forEach((p) => {
     if (p && p.id) profileMap.set(p.id, p);
-    if (p && p.customId) profileMap.set(p.customId, p);
   });
 
   const targetProfile = profileMap.get(targetProfileId);
   const targetIds = new Set<string>([targetProfileId]);
-  if (targetProfile) {
-    if (targetProfile.id) targetIds.add(targetProfile.id);
-    if (targetProfile.customId) targetIds.add(targetProfile.customId);
+  if (targetProfile?.id) {
+    targetIds.add(targetProfile.id);
   }
 
   const candidateProfile = profileMap.get(candidateId);
-  if (candidateProfile) {
-    if (candidateProfile.id && targetIds.has(candidateProfile.id)) return true;
-    if (candidateProfile.customId && targetIds.has(candidateProfile.customId)) return true;
+  if (candidateProfile?.id && targetIds.has(candidateProfile.id)) {
+    return true;
   }
 
   // 从 candidate 出发进行 BFS/DFS 遍历，查看其依赖链路上是否包含 target Profile

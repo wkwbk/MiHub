@@ -53,11 +53,11 @@ describe('subscription list search', () => {
     expect(filteredSubscriptions.value.map((item) => item.id)).toHaveLength(12);
   });
 
-  it('filters my subscriptions by name, description, and custom ID', () => {
+  it('filters my subscriptions by name, description, and link ID', () => {
     const dataStore = useDataStore();
     dataStore.profiles = [
-      { id: 'p1', name: '家庭订阅', description: '电视和手机', customId: 'home' },
-      { id: 'p2', name: '游戏订阅', description: '低延迟线路', customId: 'gaming' },
+      { id: 'p1', name: '家庭订阅', description: '电视和手机', linkId: 'home' },
+      { id: 'p2', name: '游戏订阅', description: '低延迟线路', linkId: 'gaming' },
     ];
 
     const { filteredProfiles, searchQuery } = useProfiles();

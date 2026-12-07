@@ -292,7 +292,6 @@ export interface ResourceItem {
   description?: string;
   remark?: string;
   note?: string;
-  customId?: string;
   [key: string]: unknown;
 }
 
@@ -360,7 +359,6 @@ export interface ProfileConfig {
   description?: string;
   desc?: string;
   remark?: string;
-  customId?: string;
   linkId?: string;
   shortLink?: string;
   enabled: boolean;
@@ -466,9 +464,7 @@ export interface PublicProfileItem {
   name: string;
   description?: string;
   tags?: string[];
-  customId?: string;
   linkId?: string;
-  shareId?: string;
   shortLink?: string;
   updatedAt?: string | null;
   subscriptionCount?: number;

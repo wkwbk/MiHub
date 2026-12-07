@@ -121,7 +121,7 @@ func TestBatch2SubscriptionPipelinePortalToolsAndPreview(t *testing.T) {
 	// Create public profile linking the subscription
 	code, profRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
 		"name":          "MainVIP",
-		"customId":      "vip",
+		"linkId":        "vip",
 		"isPublic":      true,
 		"subscriptions": []string{subID},
 	})

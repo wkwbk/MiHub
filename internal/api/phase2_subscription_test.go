@@ -60,7 +60,7 @@ func TestPhase2SubscriptionPipelineAndPortalParity(t *testing.T) {
 	// Child active profile (applies its own exclude) and expired child profile (must be skipped)
 	code, cRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
 		"name":          "ChildProf",
-		"customId":      "childprof",
+		"linkId":        "childprof",
 		"subscriptions": []any{map[string]any{"id": subID, "exclude": "ChildDrop"}},
 		"operators":     []any{map[string]any{"type": "rename", "params": map[string]any{"regex": map[string]any{"enabled": true, "rules": []any{map[string]any{"pattern": "Sub1-", "replacement": "R1-", "flags": "g"}}}}}},
 	})
@@ -71,7 +71,7 @@ func TestPhase2SubscriptionPipelineAndPortalParity(t *testing.T) {
 
 	code, expRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
 		"name":      "ExpiredChild",
-		"customId":  "expchild",
+		"linkId":    "expchild",
 		"expiresAt": "2020-01-01T00:00:00Z",
 	})
 	if code != http.StatusCreated {
@@ -82,7 +82,7 @@ func TestPhase2SubscriptionPipelineAndPortalParity(t *testing.T) {
 	// Parent profile referencing manual node + child + expired child + interval: 0
 	code, pRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
 		"name":        "MainProf",
-		"customId":    "mainprof",
+		"linkId":      "mainprof",
 		"manualNodes": []string{manualID},
 		"subProfiles": []string{childID, expChildID},
 		"interval":    0,
@@ -203,7 +203,7 @@ func TestPhase2SubscriptionPipelineAndPortalParity(t *testing.T) {
 	// 4) Remote template caching headers (MISS -> HIT) + external 302 redirect & callback bypass
 	code, tplProfRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
 		"name":           "RemoteTplProf",
-		"customId":       "rtpl",
+		"linkId":         "rtpl",
 		"manualNodes":    []string{manualID},
 		"transformMode":  "template",
 		"templateConfig": upSrv.URL + "/tpl.yaml",
@@ -227,7 +227,7 @@ func TestPhase2SubscriptionPipelineAndPortalParity(t *testing.T) {
 	// External redirect + callback_token=external bypass
 	code, extProfRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
 		"name":          "ExtProf",
-		"customId":      "extprof",
+		"linkId":        "extprof",
 		"manualNodes":   []string{manualID},
 		"transformMode": "external",
 		"externalBackend": map[string]any{

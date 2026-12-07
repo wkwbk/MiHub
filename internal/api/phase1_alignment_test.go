@@ -51,7 +51,7 @@ func TestPhase1RoutingAccessControlAndDisguiseHardening(t *testing.T) {
 	// Create public profile
 	code, profRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
 		"name":     "VIP",
-		"customId": "vip1",
+		"linkId":   "vip1",
 		"isPublic": true,
 	})
 	if code != http.StatusCreated {
@@ -73,7 +73,7 @@ func TestPhase1RoutingAccessControlAndDisguiseHardening(t *testing.T) {
 		t.Fatalf("expected 200 & MieruNode on /{subPath}/{myToken}, got %d %s", respCanon.StatusCode, canonBody)
 	}
 
-	// 2. Old /sub/{customId} must NOT leak when profileToken != "sub"
+	// 2. Old /sub/{linkId} must NOT leak when profileToken != "sub", and UUID must NEVER resolve /{subPath}/{profID}
 	reqLeak, _ := http.NewRequest(http.MethodGet, base+"/sub/vip1?target=nodes", nil)
 	reqLeak.Header.Set("User-Agent", "v2rayN/7.23")
 	respLeak, err := http.DefaultClient.Do(reqLeak)
@@ -91,6 +91,44 @@ func TestPhase1RoutingAccessControlAndDisguiseHardening(t *testing.T) {
 	}
 	if respLeak.Header.Get("CDN-Cache-Control") != "no-store" {
 		t.Fatalf("expected CDN-Cache-Control: no-store on disguise response")
+	}
+
+	reqUUID, _ := http.NewRequest(http.MethodGet, base+"/secretpath/"+profID+"?target=nodes", nil)
+	reqUUID.Header.Set("User-Agent", "v2rayN/7.23")
+	respUUID, err := http.DefaultClient.Do(reqUUID)
+	if err != nil {
+		t.Fatalf("GET /{subPath}/{uuid}: %v", err)
+	}
+	respUUID.Body.Close()
+	if respUUID.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected 404 when requesting profile via internal UUID, got %d", respUUID.StatusCode)
+	}
+
+	// /api/public/profiles must NOT leak internal UUID and must NOT return customId/shareId
+	_, _ = doAdminJSON(t, base, http.MethodPatch, "/api/settings", map[string]any{"enablePublicPage": true})
+	respPub, err := http.Get(base + "/api/public/profiles")
+	if err != nil {
+		t.Fatalf("GET /api/public/profiles: %v", err)
+	}
+	var pubRes map[string]any
+	_ = json.NewDecoder(respPub.Body).Decode(&pubRes)
+	respPub.Body.Close()
+	pubItems, _ := pubRes["data"].([]any)
+	if len(pubItems) != 1 {
+		t.Fatalf("expected 1 public profile, got %d", len(pubItems))
+	}
+	pubItem := pubItems[0].(map[string]any)
+	if pubItem["id"] != origLinkID || pubItem["linkId"] != origLinkID {
+		t.Fatalf("expected public profile id/linkId=%q, got %+v", origLinkID, pubItem)
+	}
+	if pubItem["id"] == profID {
+		t.Fatalf("public profiles leaked internal UUID %q", profID)
+	}
+	if _, hasCustom := pubItem["customId"]; hasCustom {
+		t.Fatalf("did not expect customId in /api/public/profiles: %+v", pubItem)
+	}
+	if _, hasShare := pubItem["shareId"]; hasShare {
+		t.Fatalf("did not expect shareId in /api/public/profiles: %+v", pubItem)
 	}
 
 	// 3. allowBrowserSubAccess: false cannot be bypassed via ?target=clash or ?raw=1

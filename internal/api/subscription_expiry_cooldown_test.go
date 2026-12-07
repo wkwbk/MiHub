@@ -65,7 +65,7 @@ func TestProfileExpiresAtTrafficNodeAndPortal(t *testing.T) {
 
 	code, profRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
 		"name":        "EUSA",
-		"customId":    "eusa",
+		"linkId":      "eusa",
 		"isPublic":    true,
 		"manualNodes": []string{nodeID},
 		"expiresAt":   expSoonISO,
@@ -186,7 +186,7 @@ func TestServerMinFetchIntervalCacheStrictAndNotificationSuppression(t *testing.
 
 	code, profRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
 		"name":          "CooldownProf",
-		"customId":      "cdprof",
+		"linkId":        "cdprof",
 		"isPublic":      true,
 		"subscriptions": []string{subID},
 	})

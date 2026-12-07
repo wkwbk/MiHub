@@ -74,7 +74,7 @@ describe('dashboard UI components', () => {
   it('keeps generated link actions enabled when fixed token and profile exist', () => {
     const wrapper = mountRightPanel({
       config: { myToken: 'stable-token', profileToken: 'share-token' },
-      profiles: [{ id: 'p1', customId: 'daily', name: '日常使用' }],
+      profiles: [{ id: 'p1', linkId: 'daily', name: '日常使用' }],
     });
 
     expect(wrapper.text()).not.toContain('生成链接还需几步');
@@ -85,7 +85,7 @@ describe('dashboard UI components', () => {
   it('generates a native sing-box link instead of a base64 link', async () => {
     const wrapper = mountRightPanel({
       config: { myToken: 'stable-token', profileToken: 'share-token' },
-      profiles: [{ id: 'p1', customId: 'daily', name: '日常使用' }],
+      profiles: [{ id: 'p1', linkId: 'daily', name: '日常使用' }],
     });
 
     const singBoxButton = wrapper.findAll('button').find((button) => button.text() === 'Sing-Box');
@@ -99,7 +99,7 @@ describe('dashboard UI components', () => {
   it('does not generate copyable subscription links for invalid token characters', () => {
     const wrapper = mountRightPanel({
       config: { myToken: ':', profileToken: 'share-token' },
-      profiles: [{ id: 'p1', customId: 'daily', name: '日常使用' }],
+      profiles: [{ id: 'p1', linkId: 'daily', name: '日常使用' }],
     });
 
     const input = wrapper.find('input');
@@ -155,7 +155,7 @@ describe('dashboard UI components', () => {
   it('generates a ?nodes link when Plain Node URLs format is selected in RightPanel', async () => {
     const wrapper = mountRightPanel({
       config: { myToken: 'main-token', profileToken: 'share-token' },
-      profiles: [{ id: 'p1', customId: 'daily', name: '日常使用' }],
+      profiles: [{ id: 'p1', linkId: 'daily', name: '日常使用' }],
     });
 
     const nodesFormatBtn = wrapper.findAll('button').find((btn) => btn.text().trim() === '纯节点链接');

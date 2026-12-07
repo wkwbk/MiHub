@@ -407,9 +407,7 @@ func toExtProfileDTO(item map[string]any) map[string]any {
 		"enabled":         enabled,
 		"isPublic":        toBoolFlag(item["isPublic"]),
 		"notifyOnAccess":  notifyOnAccess,
-		"customId":        strVal(item, "customId"),
 		"linkId":          strVal(item, "linkId"),
-		"shareId":         repo.ProfilePublicIdentifier(item),
 		"subscriptionIds": subIDs,
 		"manualNodeIds":   mnIDs,
 		"target":          target,
@@ -881,7 +879,7 @@ func (rt *Router) extListProfiles(w http.ResponseWriter, r *http.Request) {
 
 	filtered := make([]map[string]any, 0, len(profiles))
 	for _, p := range profiles {
-		if matchesQueryFilters(p, enabledQ, tagQ, kwQ, []string{"name", "description", "customId"}) {
+		if matchesQueryFilters(p, enabledQ, tagQ, kwQ, []string{"name", "description", "linkId"}) {
 			filtered = append(filtered, toExtProfileDTO(p))
 		}
 	}

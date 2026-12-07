@@ -1,4 +1,4 @@
-import { getProfileShareIdentifier } from '@/core/domain/profile-link.js';
+import { getProfileLinkId } from '@/core/domain/profile-link.js';
 import type { StoreResourceItem, StoreProfileConfig } from '@/queries/useAppDataQueries.js';
 import { computeUtf8ByteSize, truncateExportPreview } from '@/composables/common/export-utils.js';
 import { getItemTags } from '@/utils/tags.js';
@@ -56,7 +56,7 @@ function escapeCsvField(value: unknown): string {
 function buildProfileShareUrl(profile: StoreProfileConfig, options: { origin?: string; profileToken?: string } = {}): string {
   const origin = (options.origin || (typeof window !== 'undefined' ? window.location.origin : '')).replace(/\/+$/, '');
   const token = String(options.profileToken || '').trim().replace(/^\/+|\/+$/g, '') || 'sub';
-  const idToUse = getProfileShareIdentifier(profile);
+  const idToUse = getProfileLinkId(profile);
   if (!origin) return `/${token}/${idToUse}`;
   return `${origin}/${token}/${idToUse}`;
 }
@@ -227,7 +227,7 @@ export function buildProfilesExportPayload(
     extension = 'json';
     const cleanItems = profiles.map((profile) => ({
       name: String(profile.name || '').trim(),
-      ...(profile.customId ? { customId: profile.customId } : {}),
+      ...(profile.linkId ? { linkId: profile.linkId } : {}),
       url: buildProfileShareUrl(profile, { origin, profileToken }),
       ...(profile.shortLink ? { shortLink: profile.shortLink } : {}),
       enabled: profile.enabled !== false,

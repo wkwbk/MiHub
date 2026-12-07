@@ -110,33 +110,17 @@ func profileIdentifiers(p map[string]any) []string {
 	if p == nil {
 		return nil
 	}
-	seen := make(map[string]struct{}, 3)
-	out := make([]string, 0, 3)
-	for _, key := range []string{"customId", "linkId", "id"} {
-		val := strings.TrimSpace(strVal(p, key))
-		if val == "" {
-			continue
-		}
-		lower := strings.ToLower(val)
-		if _, ok := seen[lower]; ok {
-			continue
-		}
-		seen[lower] = struct{}{}
-		out = append(out, val)
+	if linkID := trimmedStr(p, "linkId"); linkID != "" {
+		return []string{linkID}
 	}
-	return out
+	return nil
 }
 
 func effectiveProfileIdentifier(p map[string]any) string {
 	if p == nil {
 		return ""
 	}
-	for _, key := range []string{"customId", "linkId", "id"} {
-		if val := strings.TrimSpace(strVal(p, key)); val != "" {
-			return val
-		}
-	}
-	return ""
+	return trimmedStr(p, "linkId")
 }
 
 func parseSubscriptionURLSegments(rawURL string) (*url.URL, []string, bool) {
@@ -160,7 +144,7 @@ func parseSubscriptionURLSegments(rawURL string) (*url.URL, []string, bool) {
 			segs[i] = seg
 		}
 	}
-	if len(segs) == 3 && (segs[1] == "profiles" || !strings.HasSuffix(strings.ToLower(segs[2]), ".conf")) {
+	if len(segs) == 3 && !strings.HasSuffix(strings.ToLower(segs[2]), ".conf") {
 		return nil, nil, false
 	}
 	return u, segs, true
@@ -464,16 +448,14 @@ func (rt *Router) syncSinkOnProfilesDeleted(ctx context.Context, profiles []map[
 	return summary
 }
 
-// syncSinkOnProfileUpdated updates all Sink short links when a profile's customId or linkId changes.
+// syncSinkOnProfileUpdated updates all Sink short links when a profile's linkId changes.
 func (rt *Router) syncSinkOnProfileUpdated(ctx context.Context, before, after map[string]any) *shortLinkSyncSummary {
 	if before == nil || after == nil {
 		return nil
 	}
-	oldCustom := trimmedStr(before, "customId")
-	newCustom := trimmedStr(after, "customId")
 	oldLink := trimmedStr(before, "linkId")
 	newLink := trimmedStr(after, "linkId")
-	if strings.EqualFold(oldCustom, newCustom) && strings.EqualFold(oldLink, newLink) {
+	if strings.EqualFold(oldLink, newLink) {
 		return nil
 	}
 

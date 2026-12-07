@@ -182,7 +182,7 @@ func TestPhase4CooldownCacheToolsAndPublicPreview(t *testing.T) {
 	// 4. Create public profile and test gentle cooldown cached response + public preview MISS -> HIT + invalidation
 	code, pRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
 		"name":             "Pub4",
-		"customId":         "pub4",
+		"linkId":           "pub4",
 		"isPublic":         true,
 		"enabled":          true,
 		"subscriptions":    []string{subID},
@@ -193,6 +193,7 @@ func TestPhase4CooldownCacheToolsAndPublicPreview(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("create pub4: %d %+v", code, pRes)
 	}
+	profUUID, _ := pRes["data"].(map[string]any)["id"].(string)
 	_, _ = doAdminJSON(t, base, http.MethodPatch, "/api/settings", map[string]any{
 		"profileToken":     "sub4",
 		"enablePublicPage": true,
@@ -257,5 +258,17 @@ func TestPhase4CooldownCacheToolsAndPublicPreview(t *testing.T) {
 	_ = pr3.Body.Close()
 	if pr3.Header.Get("X-MiHub-Edge-Cache") != "MISS" {
 		t.Fatalf("expected preview cache invalidated to MISS after settings mutation, got %q", pr3.Header.Get("X-MiHub-Edge-Cache"))
+	}
+
+	// Public preview must NOT accept internal UUID
+	prevReqUUID, _ := http.NewRequest(http.MethodPost, base+"/api/public/preview", strings.NewReader(`{"profileId":"`+profUUID+`"}`))
+	prevReqUUID.Header.Set("Content-Type", "application/json")
+	prUUID, err := http.DefaultClient.Do(prevReqUUID)
+	if err != nil {
+		t.Fatalf("preview uuid: %v", err)
+	}
+	_ = prUUID.Body.Close()
+	if prUUID.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected 404 for public preview with internal UUID %q, got %d", profUUID, prUUID.StatusCode)
 	}
 }

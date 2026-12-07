@@ -58,7 +58,7 @@ func matchSubscriptionRoute(reqPath string, settingsMain map[string]any) subRout
 	myToken := trimmedStr(settingsMain, "myToken")
 
 	// Canonical global subscription: /{subPath}/{myToken} or /{subPath}/{myToken}/{name}.conf
-	if myToken != "" && myToken != "auto" {
+	if myToken != "" {
 		if len(segs) == 2 && segs[0] == subPath && segs[1] == myToken {
 			return subRouteMatch{matched: true, isProfile: false, identifier: myToken}
 		}
@@ -72,7 +72,7 @@ func matchSubscriptionRoute(reqPath string, settingsMain map[string]any) subRout
 		if len(segs) == 2 && segs[1] != "" {
 			return subRouteMatch{matched: true, isProfile: true, identifier: segs[1]}
 		}
-		if len(segs) == 3 && segs[1] != "" && segs[1] != "profiles" && strings.HasSuffix(strings.ToLower(segs[2]), ".conf") {
+		if len(segs) == 3 && segs[1] != "" && strings.HasSuffix(strings.ToLower(segs[2]), ".conf") {
 			return subRouteMatch{matched: true, isProfile: true, identifier: segs[1], filename: segs[2]}
 		}
 	}
@@ -148,7 +148,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 	var share *repo.ProfileShare
 	verifiedShareCallback := false
 	if match.isProfile {
-		p, found, err := rt.data.GetPublicProfileByIdentifier(r.Context(), match.identifier)
+		p, found, err := rt.data.GetProfileByLinkID(r.Context(), match.identifier)
 		if err != nil {
 			WriteDisguiseBlockedResponse(w, r, disguise)
 			return
@@ -1275,15 +1275,6 @@ func (rt *Router) collectAndBuildSubscription(
 							continue
 						}
 						child := profMap[spID]
-						if child == nil {
-							for _, candidate := range allProfiles {
-								if strings.EqualFold(trimmedStr(candidate, "customId"), spID) ||
-									strings.EqualFold(trimmedStr(candidate, "linkId"), spID) {
-									child = candidate
-									break
-								}
-							}
-						}
 						if child == nil || isProfileExpired(child) {
 							continue
 						}
@@ -1578,15 +1569,6 @@ func (rt *Router) collectAndBuildSubscription(
 							continue
 						}
 						child := profMap[spID]
-						if child == nil {
-							for _, candidate := range allProfiles {
-								if strings.EqualFold(trimmedStr(candidate, "customId"), spID) ||
-									strings.EqualFold(trimmedStr(candidate, "linkId"), spID) {
-									child = candidate
-									break
-								}
-							}
-						}
 						if child == nil || isProfileExpired(child) {
 							continue
 						}

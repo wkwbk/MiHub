@@ -547,7 +547,7 @@ export const useDataStore = defineStore('data', () => {
     normalize: normalizeProfileItem,
     serialize: serializeProfilePayload,
     findDeleteTarget: (id) => {
-      const index = profiles.value.findIndex((p) => p.id === id || p.customId === id);
+      const index = profiles.value.findIndex((p) => p.id === id);
       return { index, item: index !== -1 ? profiles.value[index] : null };
     },
     resolveBatchDeleteIds: (payload) =>
@@ -1057,11 +1057,12 @@ export const useDataStore = defineStore('data', () => {
   const addProfile = (profile: StoreProfileConfig): void => void profiles.value.unshift(profile);
   const overwriteProfiles = (items: StoreProfileConfig[]): void => void (profiles.value = items);
   const removeProfile = (id: string): void => {
-    const index = profiles.value.findIndex((p) => p.id === id || p.customId === id);
+    const index = profiles.value.findIndex((p) => p.id === id);
     if (index === -1) return;
     const removed = profiles.value.splice(index, 1)[0];
-    const ids = [removed.id, removed.customId].filter((value): value is string => Boolean(value));
-    removeProfileFromProfiles(ids);
+    if (removed?.id) {
+      removeProfileFromProfiles([removed.id]);
+    }
   };
 
   function applyProfilePrune(result: { profiles: StoreProfileConfig[]; modified: boolean }): void {

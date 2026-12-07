@@ -180,7 +180,7 @@ describe('modal mobile UX regressions', () => {
       props: {
         show: true,
         token: 'share-token',
-        profile: { id: 'p1', customId: 'daily', name: '日常使用' },
+        profile: { id: 'p1', linkId: 'daily', name: '日常使用' },
       },
       global: {
         plugins: [createPinia(), createI18n({ initialLocale: 'zh-CN' })],

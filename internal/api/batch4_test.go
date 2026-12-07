@@ -810,7 +810,7 @@ func TestBatch4SubscriptionAccessNotification(t *testing.T) {
 	// Per-profile notifyOnAccess=false should mute pull notifications even when global subscriptionAccess is enabled.
 	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/profiles", adminH, map[string]any{
 		"name":           "MutedProfile",
-		"customId":       "muted-prof",
+		"linkId":         "muted-prof",
 		"enabled":        true,
 		"isPublic":       false,
 		"notifyOnAccess": false,

@@ -16,7 +16,7 @@ description: 订阅 URL 路由规范、多客户端自动识别与查询参数�
 
 - **`subPath`**：取自全局设置中的 `profileToken`（经 `normalizeSubPath` 规范化，默认值为 `sub`）。
 - **全量订阅模式**：当 `identifier === config.myToken` 时，聚合所有已启用（`enabled: true`）的上游订阅。
-- **订阅组（Profile）模式**：按 `profile.id` 或 `profile.customId` 查找对应订阅组，按如下顺序聚合节点：
+- **订阅组（Profile）模式**：按 `profile.linkId` 或独立分享链接 `profile_shares.token` 查找对应订阅组，按如下顺序聚合节点：
   1. 订阅组引用的上游订阅（支持纯 ID 字符串或 `{ id, exclude, include, operators }` 订阅组级覆盖对象）；
   2. 订阅组引用的手动节点（`manualNodes`）；
   3. 嵌套组合订阅组（`subProfiles`），通过 `handleProfileMode` 并发解析并利用 `visited` 集合防止循环引用。

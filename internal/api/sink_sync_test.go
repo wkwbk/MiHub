@@ -142,8 +142,8 @@ func TestSinkSync_ProfileUpdateAndDelete(t *testing.T) {
 
 	// Create two profiles: "vip" and "vip2" (prefix-similar to verify no false match).
 	code, p1Resp := doAdminJSON(t, baseURL, http.MethodPost, "/api/profiles", map[string]any{
-		"name":     "VIP Profile",
-		"customId": "vip",
+		"name":   "VIP Profile",
+		"linkId": "vip",
 	})
 	if code != http.StatusCreated {
 		t.Fatalf("create profile 1 failed: %d %+v", code, p1Resp)
@@ -152,8 +152,8 @@ func TestSinkSync_ProfileUpdateAndDelete(t *testing.T) {
 	p1ID := p1Data["id"].(string)
 
 	code, p2Resp := doAdminJSON(t, baseURL, http.MethodPost, "/api/profiles", map[string]any{
-		"name":     "VIP2 Profile",
-		"customId": "vip2",
+		"name":   "VIP2 Profile",
+		"linkId": "vip2",
 	})
 	if code != http.StatusCreated {
 		t.Fatalf("create profile 2 failed: %d %+v", code, p2Resp)
@@ -198,12 +198,12 @@ func TestSinkSync_ProfileUpdateAndDelete(t *testing.T) {
 	}
 	sink.mu.Unlock()
 
-	// === Test A: Update customId from "vip" -> "vip-new" ===
+	// === Test A: Update linkId from "vip" -> "vip-new" ===
 	code, patchResp := doAdminJSON(t, baseURL, http.MethodPatch, "/api/profiles/"+p1ID, map[string]any{
-		"customId": "vip-new",
+		"linkId": "vip-new",
 	})
 	if code != http.StatusOK || patchResp["success"] != true {
-		t.Fatalf("patch profile customId failed: %d %+v", code, patchResp)
+		t.Fatalf("patch profile linkId failed: %d %+v", code, patchResp)
 	}
 	syncMap, _ := patchResp["shortLinkSync"].(map[string]any)
 	if syncMap == nil || int(syncMap["updated"].(float64)) != 3 {
@@ -233,24 +233,9 @@ func TestSinkSync_ProfileUpdateAndDelete(t *testing.T) {
 	}
 	sink.mu.Unlock()
 
-	// === Test B: Clear customId -> falls back to linkId ===
-	code, clearResp := doAdminJSON(t, baseURL, http.MethodPatch, "/api/profiles/"+p1ID, map[string]any{
-		"customId": "",
-	})
-	if code != http.StatusOK || clearResp["success"] != true {
-		t.Fatalf("clear customId failed: %d %+v", code, clearResp)
-	}
-	p1LinkID := clearResp["data"].(map[string]any)["linkId"].(string)
-	if p1LinkID == "" {
-		t.Fatalf("expected linkId on profile 1")
-	}
-	sink.mu.Lock()
-	if got := sink.links["vip-univ"].URL; got != "https://mihub.example.com/sub/"+p1LinkID {
-		t.Fatalf("expected fallback to linkId %q, got %q", p1LinkID, got)
-	}
-	sink.mu.Unlock()
+	p1LinkID := "vip-new"
 
-	// === Test B2: Rotate linkId -> updates Sink short links to new linkId ===
+	// === Test B: Rotate linkId -> updates Sink short links to new random p_ linkId ===
 	code, rotResp := doAdminJSON(t, baseURL, http.MethodPatch, "/api/profiles/"+p1ID, map[string]any{
 		"rotateLinkId": true,
 	})
@@ -258,8 +243,8 @@ func TestSinkSync_ProfileUpdateAndDelete(t *testing.T) {
 		t.Fatalf("rotateLinkId failed: %d %+v", code, rotResp)
 	}
 	rotatedLinkID := rotResp["data"].(map[string]any)["linkId"].(string)
-	if rotatedLinkID == "" || rotatedLinkID == p1LinkID {
-		t.Fatalf("expected rotated linkId distinct from %q, got %q", p1LinkID, rotatedLinkID)
+	if !strings.HasPrefix(rotatedLinkID, "p_") || rotatedLinkID == p1LinkID {
+		t.Fatalf("expected rotated p_ linkId distinct from %q, got %q", p1LinkID, rotatedLinkID)
 	}
 	p1LinkID = rotatedLinkID
 	sink.mu.Lock()

@@ -10,7 +10,7 @@ import { useI18n } from '@/i18n/index.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { createShortLink } from '@/lib/api.js';
 import { isReservedSubPath, normalizeSubPath } from '@/core/domain/reserved-paths.js';
-import { getProfileShareIdentifier } from '@/core/domain/profile-link.js';
+import { getProfileLinkId } from '@/core/domain/profile-link.js';
 import { shadowrocketConfigUrl } from '@/core/domain/shadowrocket-links.js';
 import { buildPanelPath } from '@/utils/panel-path.js';
 
@@ -171,12 +171,12 @@ const copyToClipboard = async () => {
 };
 
 const selectableProfiles = computed(() =>
-  (props.profiles || []).filter((p) => Boolean(getProfileShareIdentifier(p))),
+  (props.profiles || []).filter((p) => Boolean(getProfileLinkId(p))),
 );
 
 const selectedProfile = computed<ProfileConfig | null>(() => {
   if (selectedId.value === 'default') return null;
-  return selectableProfiles.value.find((p) => getProfileShareIdentifier(p) === selectedId.value) || null;
+  return selectableProfiles.value.find((p) => getProfileLinkId(p) === selectedId.value) || null;
 });
 
 const shortLinkEnabled = computed(() =>
@@ -310,7 +310,7 @@ onUnmounted(() => {
             <SelectItem
               v-for="profile in selectableProfiles"
               :key="profile.id"
-              :value="getProfileShareIdentifier(profile)"
+              :value="getProfileLinkId(profile)"
             >
               {{ profile.name }}
             </SelectItem>

@@ -103,7 +103,6 @@ func TestBatch1CRUD_OCC_Settings_Collections_Guestbook_Logs(t *testing.T) {
 	code, profRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
 		"name":          "Team Profile",
 		"isPublic":      true,
-		"customId":      "team",
 		"subscriptions": []string{subID},
 		"manualNodes":   []string{nodeID},
 	})
@@ -115,6 +114,9 @@ func TestBatch1CRUD_OCC_Settings_Collections_Guestbook_Logs(t *testing.T) {
 	oldLinkID := prof["linkId"].(string)
 	if !strings.HasPrefix(oldLinkID, "p_") {
 		t.Fatalf("expected auto-generated p_ linkId, got %q", oldLinkID)
+	}
+	if _, hasCustom := prof["customId"]; hasCustom {
+		t.Fatalf("did not expect customId in profile payload, got %+v", prof)
 	}
 
 	// Patch v1 -> v2
@@ -135,7 +137,7 @@ func TestBatch1CRUD_OCC_Settings_Collections_Guestbook_Logs(t *testing.T) {
 		t.Fatalf("expected 409 VERSION_CONFLICT with current, got %d %+v", code, conflict)
 	}
 
-	// Force overwrite + rotateLinkId clears customId and rotates linkId
+	// Force overwrite + rotateLinkId generates a fresh p_ linkId
 	code, rotated := doAdminJSON(t, base, http.MethodPatch, "/api/profiles/"+profID, map[string]any{
 		"configVersion": 1,
 		"force":         true,
@@ -145,8 +147,12 @@ func TestBatch1CRUD_OCC_Settings_Collections_Guestbook_Logs(t *testing.T) {
 		t.Fatalf("force rotate failed: %d %+v", code, rotated)
 	}
 	rotProf := rotated["data"].(map[string]any)
-	if rotProf["customId"] != "" || rotProf["linkId"] == oldLinkID {
-		t.Fatalf("expected cleared customId & rotated linkId, got %+v", rotProf)
+	rotLinkID, _ := rotProf["linkId"].(string)
+	if !strings.HasPrefix(rotLinkID, "p_") || rotLinkID == oldLinkID {
+		t.Fatalf("expected rotated p_ linkId != %q, got %+v", oldLinkID, rotProf)
+	}
+	if _, hasCustom := rotProf["customId"]; hasCustom {
+		t.Fatalf("did not expect customId after rotation, got %+v", rotProf)
 	}
 
 	// Delete subscription cascades into profile.subscriptions

@@ -27,7 +27,6 @@ export function filterSubscriptions<T extends Partial<StoreResourceItem>>(
       sub.notes,
       sub.website,
       sub.url,
-      sub.customId,
       ...getItemTags(sub),
     ].some((value) =>
       String(value || '')

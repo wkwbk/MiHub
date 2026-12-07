@@ -19,11 +19,12 @@ import { useDataStore } from '@/stores/useDataStore.js';
 import { useToastStore, type ToastType } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
 import {
-  getProfileShareIdentifier,
+  PROFILE_LINK_ID_MAX_LENGTH,
+  getProfileLinkId,
   normalizeProfileIdentifier,
   rotateProfileLinkId,
+  validateProfileLinkId,
 } from '@/core/domain/profile-link.js';
-import { PROFILE_ALIAS_MAX_LENGTH, validateSingleProfileAlias } from '@/core/domain/profile-alias.js';
 import { normalizeSubPath } from '@/core/domain/reserved-paths.js';
 import { isValidHttpUrlString } from '@/core/utils/url-validators.js';
 
@@ -109,41 +110,34 @@ const dataStore = activePinia ? useDataStore() : null;
 const toastStore = activePinia ? useToastStore() : null;
 const showToast = (msg: string, type: ToastType = 'info') => toastStore?.showToast?.(msg, type);
 
-const customIdError = computed(() => {
-  const currentAlias = normalizeProfileIdentifier(props.localProfile?.customId);
-  if (!currentAlias) return '';
-  const check = validateSingleProfileAlias(currentAlias, {
+const linkIdError = computed(() => {
+  const currentLinkId = normalizeProfileIdentifier(props.localProfile?.linkId);
+  if (!currentLinkId) return '';
+  const check = validateProfileLinkId(currentLinkId, {
     currentProfileId: props.localProfile?.id || '',
     profiles: dataStore?.profiles || [],
   });
   if (check.valid) return '';
-  if (check.code === 'duplicate') return t('profiles.customIdExists', { id: check.alias });
-  if (check.code === 'too_long') return t('profiles.customIdTooLong', { max: PROFILE_ALIAS_MAX_LENGTH });
-  if (check.code === 'invalid_chars') return t('profiles.customIdInvalidChars');
-  if (check.code === 'reserved') return t('profiles.customIdReserved', { id: check.alias });
+  if (check.code === 'duplicate') return t('profiles.linkIdExists', { id: check.linkId });
+  if (check.code === 'too_long') return t('profiles.linkIdTooLong', { max: PROFILE_LINK_ID_MAX_LENGTH });
+  if (check.code === 'invalid_chars') return t('profiles.linkIdInvalidChars');
+  if (check.code === 'reserved') return t('profiles.linkIdReserved', { id: check.linkId });
   return check.message || '';
 });
 
 const activeShareSuffix = computed(() => {
   const subPath = normalizeSubPath(props.globalSettings?.profileToken || '', 'sub');
-  const identifier =
-    getProfileShareIdentifier({
-      id: props.localProfile?.id,
-      customId: props.localProfile?.customId,
-      linkId: props.localProfile?.linkId,
-    }) || 'link-id';
+  const identifier = getProfileLinkId(props.localProfile) || 'p_...';
   return `/${subPath}/${identifier}`;
 });
 
 const handleResetProfileLink = () => {
   const rotated = rotateProfileLinkId({
     id: props.localProfile?.id,
-    customId: props.localProfile?.customId,
     linkId: props.localProfile?.linkId,
   });
   updateLocalProfile({
     linkId: rotated.linkId,
-    customId: '',
   });
   showToast(t('profiles.linkResetPendingSave'), 'info');
 };
@@ -261,16 +255,16 @@ const subscriptionOverridePreviewUrl = computed(() => {
       />
     </div>
     <div>
-      <Label class="mb-1.5" for="profile-custom-id">{{ t('profiles.customIdLabel') }}</Label>
+      <Label class="mb-1.5" for="profile-link-id">{{ t('profiles.linkIdLabel') }}</Label>
       <div class="relative group">
         <Input
-          id="profile-custom-id"
-          :aria-invalid="Boolean(customIdError) || undefined"
-          :class="customIdError && 'border-red-500 focus:border-red-500'"
-          :model-value="localProfile.customId"
-          :placeholder="t('profiles.customIdPlaceholder')"
+          id="profile-link-id"
+          :aria-invalid="Boolean(linkIdError) || undefined"
+          :class="linkIdError && 'border-red-500 focus:border-red-500'"
+          :model-value="localProfile.linkId"
+          :placeholder="t('profiles.linkIdPlaceholder')"
           class="pr-9"
-          @update:model-value="updateLocalProfile({ customId: String($event ?? '') })"
+          @update:model-value="updateLocalProfile({ linkId: String($event ?? '') })"
         />
         <div class="absolute inset-y-0 right-0 flex items-center pr-2">
           <ConfirmPopover
@@ -294,11 +288,11 @@ const subscriptionOverridePreviewUrl = computed(() => {
           </ConfirmPopover>
         </div>
       </div>
-      <p v-if="customIdError" class="mt-1 text-xs text-status-danger">
-        {{ customIdError }}
+      <p v-if="linkIdError" class="mt-1 text-xs text-status-danger">
+        {{ linkIdError }}
       </p>
       <p class="text-xs text-fg-subtle mt-1">
-        {{ t('profiles.customIdHint') }}
+        {{ t('profiles.linkIdHint') }}
         <span class="font-mono text-fg-muted ml-1">({{ activeShareSuffix }})</span>
       </p>
     </div>

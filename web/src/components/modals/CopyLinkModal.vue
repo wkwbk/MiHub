@@ -15,7 +15,7 @@ import { useDataStore } from '@/stores/useDataStore.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { createShortLink } from '@/lib/api.js';
 import { isReservedSubPath, normalizeSubPath } from '@/core/domain/reserved-paths.js';
-import { getProfileShareIdentifier } from '@/core/domain/profile-link.js';
+import { getProfileLinkId } from '@/core/domain/profile-link.js';
 import { shadowrocketConfigUrl } from '@/core/domain/shadowrocket-links.js';
 
 const { t } = useI18n();
@@ -64,7 +64,7 @@ const close = () => {
 
 const identifier = computed(() => {
   if (!props.profile) return '';
-  return getProfileShareIdentifier(props.profile);
+  return getProfileLinkId(props.profile);
 });
 
 const subPath = computed(() => normalizeSubPath(props.token || '', 'sub'));

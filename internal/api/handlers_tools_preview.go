@@ -135,10 +135,7 @@ func (rt *Router) handlePublicPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	profile, found, _ := rt.data.GetPublicProfileByIdentifier(r.Context(), profileID)
-	if !found || profile == nil {
-		profile, found, _ = rt.data.GetProfileByID(r.Context(), profileID)
-	}
+	profile, found, _ := rt.data.GetProfileByLinkID(r.Context(), profileID)
 	if !found || profile == nil || !toBoolFlag(profile["enabled"]) || !toBoolFlag(profile["isPublic"]) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "Profile not found or not public"})
 		return

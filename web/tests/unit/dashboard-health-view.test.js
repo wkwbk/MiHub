@@ -108,7 +108,7 @@ describe('DashboardView 待处理事项', () => {
     patchMock.mockReset();
     patchMock.mockResolvedValue({ success: true });
     const dataStore = useDataStore();
-    dataStore.profiles = [{ id: 'profile-1', name: '日常', enabled: true, customId: 'daily' }];
+    dataStore.profiles = [{ id: 'profile-1', name: '日常', enabled: true, linkId: 'daily' }];
     useSettingsStore().setConfig({ myToken: 'stable-token', profileToken: 'share-token' });
   });
 

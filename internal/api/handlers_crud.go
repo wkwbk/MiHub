@@ -36,7 +36,7 @@ var (
 			"customUserAgent", "customHeaders", "fetchProxy", "plusAsSpace",
 			"tags", "notes", "remarks", "remark", "note", "description", "website",
 			"operators", "disabledNodes", "enableNodeCache",
-			"excludeTraffic", "colorTag", "customId", "sortIndex",
+			"excludeTraffic", "colorTag", "sortIndex",
 		},
 		runtimeFields: []string{"nodeCount", "lastGoodNodeCount", "userInfo", "detectedName", "lastError", "lastUpdate"},
 	}
@@ -52,7 +52,7 @@ var (
 		runtimeFields: []string{"probe", "network", "latency", "status", "latencyMode", "lastTestedAt"},
 	}
 	profileEditableFields = []string{
-		"name", "description", "desc", "remark", "customId", "linkId", "shortLink",
+		"name", "description", "desc", "remark", "linkId", "shortLink",
 		"enabled", "isPublic", "notifyOnAccess", "subscriptions", "manualNodes", "subProfiles",
 		"tags", "transformMode", "smartPreset", "customVisualRules", "templateConfig",
 		"externalBackend", "enableUdp", "skipCertVerify", "enableRelay", "target",
@@ -576,7 +576,7 @@ func sanitizeProfileFields(raw map[string]any, base map[string]any) (map[string]
 	if _, has := raw["tags"]; has || out["tags"] != nil {
 		out["tags"] = repo.NormalizeTagArray(out["tags"])
 	}
-	out["customId"] = strings.TrimSpace(strVal(out, "customId"))
+	delete(out, "customId")
 	out["linkId"] = strings.TrimSpace(strVal(out, "linkId"))
 	if out["linkId"] == "" {
 		if prevLink := strings.TrimSpace(strVal(base, "linkId")); prevLink != "" {
@@ -834,11 +834,11 @@ func (rt *Router) handleProfileBatchDelete(w http.ResponseWriter, r *http.Reques
 		if targetAll {
 			toDelete = append(toDelete, p)
 			deletedIDs = append(deletedIDs, pid)
-			pruneTokens = append(pruneTokens, pid, strVal(p, "customId"))
+			pruneTokens = append(pruneTokens, pid)
 		} else if _, ok := idSet[pid]; ok {
 			toDelete = append(toDelete, p)
 			deletedIDs = append(deletedIDs, pid)
-			pruneTokens = append(pruneTokens, pid, strVal(p, "customId"))
+			pruneTokens = append(pruneTokens, pid)
 		}
 	}
 	trackedLinks, _ := rt.data.ListProfileShortLinksByProfileIDs(r.Context(), deletedIDs)

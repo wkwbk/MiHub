@@ -47,7 +47,7 @@ func doShareHTTP(t *testing.T, method, rawURL, ip, ua, accept string, headers ma
 	return resp, string(bodyBytes)
 }
 
-func seedShareTestProfile(t *testing.T, base string, isPublic bool, customID string) (nodeID, profileID string) {
+func seedShareTestProfile(t *testing.T, base string, isPublic bool, linkID string) (nodeID, profileID string) {
 	t.Helper()
 	code, nodeRes := doAdminJSON(t, base, http.MethodPost, "/api/nodes", map[string]any{
 		"name": "ShareTestNode",
@@ -60,7 +60,7 @@ func seedShareTestProfile(t *testing.T, base string, isPublic bool, customID str
 
 	code, profRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
 		"name":        "MainGroup",
-		"customId":    customID,
+		"linkId":      linkID,
 		"isPublic":    isPublic,
 		"manualNodes": []string{nodeID},
 	})
@@ -109,7 +109,7 @@ func TestProfileSharesCRUDValidationAndCollisions(t *testing.T) {
 		}
 	}
 
-	// 3. Updating a profile customId to collide with an existing share token must fail
+	// 3. Updating a profile linkId to collide with an existing share token must fail
 	code, _ = doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profID+"/shares", map[string]any{
 		"token": "customshare99",
 	})
@@ -117,11 +117,11 @@ func TestProfileSharesCRUDValidationAndCollisions(t *testing.T) {
 		t.Fatalf("create customshare99 failed: %d", code)
 	}
 	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/profiles/"+profID, map[string]any{
-		"name":     "MainGroup",
-		"customId": "CUSTOMSHARE99",
+		"name":   "MainGroup",
+		"linkId": "CUSTOMSHARE99",
 	})
 	if code != http.StatusBadRequest {
-		t.Fatalf("expected 400 when profile customId collides with share token, got %d", code)
+		t.Fatalf("expected 400 when profile linkId collides with share token, got %d", code)
 	}
 
 	// 4. List shares and verify /api/data reports shareCount=2

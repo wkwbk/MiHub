@@ -231,7 +231,7 @@ func TestBatch3ExternalAPIAllRoutesAndAuth(t *testing.T) {
 	// 6. Profile create, ref add/remove, preview, refresh, delete cascade checks.
 	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/ext/v1/profiles", extH, map[string]any{
 		"name":            "ExtProfile",
-		"customId":        "extprof",
+		"linkId":          "extprof",
 		"subscriptionIds": []string{subID},
 		"manualNodeIds":   []string{nodeID},
 		"target":          "clash",

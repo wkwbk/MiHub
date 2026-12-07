@@ -20,7 +20,7 @@ import { useManualNodes, type TagBatchMode } from '@/composables/useManualNodes.
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
 import { resolveProfileFocus } from '@/utils/dashboard-deeplink.js';
-import { getProfileShareIdentifier } from '@/core/domain/profile-link.js';
+import { getProfileLinkId } from '@/core/domain/profile-link.js';
 import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
 import { useLazyModals } from '@/composables/useLazyModal.js';
 
@@ -164,7 +164,7 @@ const previewProfileId = ref<string | null>(null);
 const previewProfileName = ref('');
 
 const handlePreviewProfile = (profileId: string) => {
-  const profile = profiles.value.find((p) => p.id === profileId || p.customId === profileId);
+  const profile = profiles.value.find((p) => p.id === profileId);
   if (profile) {
     previewProfileId.value = profileId;
     previewProfileName.value = profile.name;
@@ -188,7 +188,7 @@ const showSharesModal = ref(false);
 const sharesModalProfile = ref<ProfileConfig | null>(null);
 
 const handleOpenCopy = (profileId: string) => {
-  const profile = profiles.value.find((p) => p.id === profileId || p.customId === profileId || p.linkId === profileId);
+  const profile = profiles.value.find((p) => p.id === profileId);
   if (profile) {
     showCopyModalProfile.value = profile;
     showCopyModal.value = true;
@@ -196,7 +196,7 @@ const handleOpenCopy = (profileId: string) => {
 };
 
 const handleManageShares = (profileId: string) => {
-  const profile = profiles.value.find((p) => p.id === profileId || p.customId === profileId || p.linkId === profileId);
+  const profile = profiles.value.find((p) => p.id === profileId);
   if (profile) {
     sharesModalProfile.value = profile;
     showSharesModal.value = true;
@@ -219,7 +219,7 @@ const handleOpenShareQRCode = (payload: { title: string; url: string }) => {
 };
 
 const handleViewLogs = (profileId: string) => {
-  const profile = profiles.value.find((p) => p.id === profileId || p.customId === profileId || p.linkId === profileId);
+  const profile = profiles.value.find((p) => p.id === profileId);
   if (profile) {
     logProfileId.value = profile.id;
     logProfileName.value = profile.name;
@@ -234,11 +234,11 @@ const qrCodeTitle = ref('');
 const { settings } = storeToRefs(dataStore);
 
 const handleQRCode = (profileId: string) => {
-  const profile = profiles.value.find((p) => p.id === profileId || p.customId === profileId || p.linkId === profileId);
+  const profile = profiles.value.find((p) => p.id === profileId);
   if (profile) {
     const token = (settings.value.profileToken || '').trim().replace(/^\/+|\/+$/g, '') || 'sub';
     const baseUrl = window.location.origin;
-    const idToUse = getProfileShareIdentifier(profile);
+    const idToUse = getProfileLinkId(profile);
     qrCodeUrl.value = `${baseUrl}/${token}/${idToUse}`;
     qrCodeTitle.value = profile.name || t('profiles.qrCodeTitle');
     showQRCodeModal.value = true;

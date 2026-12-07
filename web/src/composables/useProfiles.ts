@@ -12,11 +12,12 @@ import type { StoreProfileConfig } from '@/queries/useAppDataQueries.js';
 import type { TagBatchMode, TagBatchUpdatePayload } from '@/composables/useManualNodes.js';
 import { generateProfileId } from '@/core/utils/id.js';
 import {
+  PROFILE_LINK_ID_MAX_LENGTH,
   ensureProfileLinkId,
   generateProfileLinkId,
   normalizeProfileIdentifier,
+  validateProfileLinkId,
 } from '@/core/domain/profile-link.js';
-import { PROFILE_ALIAS_MAX_LENGTH, validateSingleProfileAlias } from '@/core/domain/profile-alias.js';
 import { normalizeOptionalListenOverride, parseOptionalInteger } from '@/core/domain/multi-socks.js';
 import { useListPagination } from '@/composables/useListPagination.js';
 import {
@@ -40,7 +41,6 @@ export interface EditableProfile {
   description?: string;
   desc?: string;
   remark?: string;
-  customId?: string;
   linkId?: string;
   shortLink?: string;
   enabled?: boolean;
@@ -214,7 +214,7 @@ export function useProfiles() {
     if (!query) return tagMatched;
 
     return tagMatched.filter((profile) =>
-      [profile.name, profile.description, profile.desc, profile.remark, profile.customId, ...getItemTags(profile)].some(
+      [profile.name, profile.description, profile.desc, profile.remark, profile.linkId, ...getItemTags(profile)].some(
         (value) =>
           String(value || '')
             .toLowerCase()
@@ -270,7 +270,6 @@ export function useProfiles() {
       subscriptions: [],
       manualNodes: [],
       tags: [],
-      customId: '',
       linkId: generateProfileLinkId(),
       transformMode: undefined,
       smartPreset: undefined,
@@ -295,7 +294,7 @@ export function useProfiles() {
   };
 
   const handleEditProfile = (profileId: string): void => {
-    const profile = profiles.value.find((p) => p.id === profileId || p.customId === profileId);
+    const profile = profiles.value.find((p) => p.id === profileId);
     if (profile) {
       profileConflict.value = null;
       isNewProfile.value = false;
@@ -316,27 +315,28 @@ export function useProfiles() {
       return false;
     }
     const existingProfile = profileData.id ? profiles.value.find((p) => p.id === profileData.id) : null;
-    const nextAlias = normalizeProfileIdentifier(profileData.customId);
-    const aliasCheck = validateSingleProfileAlias(nextAlias, {
+    const rawLinkId = normalizeProfileIdentifier(profileData.linkId);
+    const linkIdCheck = validateProfileLinkId(rawLinkId, {
       currentProfileId: profileData.id || '',
       profiles: profiles.value,
     });
-    if (!aliasCheck.valid) {
-      let errorMsg = aliasCheck.message || t('profiles.customIdInvalidChars');
-      if (aliasCheck.code === 'duplicate') errorMsg = t('profiles.customIdExists', { id: aliasCheck.alias });
-      else if (aliasCheck.code === 'too_long')
-        errorMsg = t('profiles.customIdTooLong', { max: PROFILE_ALIAS_MAX_LENGTH });
-      else if (aliasCheck.code === 'invalid_chars') errorMsg = t('profiles.customIdInvalidChars');
-      else if (aliasCheck.code === 'reserved') errorMsg = t('profiles.customIdReserved', { id: aliasCheck.alias });
+    if (!linkIdCheck.valid) {
+      let errorMsg = linkIdCheck.message || t('profiles.linkIdInvalidChars');
+      if (linkIdCheck.code === 'duplicate') errorMsg = t('profiles.linkIdExists', { id: linkIdCheck.linkId });
+      else if (linkIdCheck.code === 'too_long')
+        errorMsg = t('profiles.linkIdTooLong', { max: PROFILE_LINK_ID_MAX_LENGTH });
+      else if (linkIdCheck.code === 'invalid_chars') errorMsg = t('profiles.linkIdInvalidChars');
+      else if (linkIdCheck.code === 'reserved') errorMsg = t('profiles.linkIdReserved', { id: linkIdCheck.linkId });
       showToast(errorMsg, 'error');
       return false;
     }
 
     const expectedConfigVersion = Math.max(1, Number(profileData.configVersion ?? existingProfile?.configVersion) || 1);
+    const effectiveLinkId = linkIdCheck.linkId || normalizeProfileIdentifier(existingProfile?.linkId);
 
     const normalizedProfile = ensureProfileLinkId({
       ...(profileData as Partial<StoreProfileConfig>),
-      customId: aliasCheck.alias,
+      linkId: effectiveLinkId,
       tags: normalizeTagList(profileData.tags),
       prefixSettings: profileData.prefixSettings as StoreProfileConfig['prefixSettings'],
       multiSocksStartPort:
@@ -440,7 +440,7 @@ export function useProfiles() {
   };
 
   const handleDeleteProfile = async (profileId: string): Promise<void> => {
-    const target = profiles.value.find((p) => p.id === profileId || p.customId === profileId);
+    const target = profiles.value.find((p) => p.id === profileId);
     const displayName = target?.name?.trim() || profileId;
     const confirmed = await confirmAction({
       title: t('profiles.deleteConfirmTitle'),
@@ -465,7 +465,7 @@ export function useProfiles() {
     const idsSet = new Set(profileIds);
     const tagUpdates: Array<{ id: string; tags: string[] }> = [];
     profiles.value.forEach((profile) => {
-      if (!idsSet.has(profile.id) && !(profile.customId && idsSet.has(profile.customId))) return;
+      if (!idsSet.has(profile.id)) return;
       const { nextTags, changed } = computeBatchUpdatedTags(getItemTags(profile), inputTags, mode);
       if (changed) {
         tagUpdates.push({ id: profile.id, tags: nextTags });

@@ -105,8 +105,8 @@ Authorization: Bearer <YOUR_EXTERNAL_API_TOKEN>
 | :--- | :--- |
 | `GET /api/ext/v1/profiles` | 分页获取订阅组列表。支持查询参数：`enabled`、`tag`、`keyword`、`page`、`pageSize`。 |
 | `GET /api/ext/v1/profiles/:id` | 获取单个订阅组详情。不存在返回 `404`（`profile_not_found`）。 |
-| `POST /api/ext/v1/profiles` | 创建订阅组。必填 `name`；可选 `description`、`tags`、`enabled`、`isPublic`、`customId`、`subscriptionIds`、`manualNodeIds`、`target`（默认 `clash`）、`sortIndex`。自动生成 `linkId` 与 `shareId`，成功返回 `201`。 |
-| `PATCH /api/ext/v1/profiles/:id` | 更新订阅组；传入 `rotateLinkId: true` 可轮换 `linkId` 并清空 `customId`。 |
+| `POST /api/ext/v1/profiles` | 创建订阅组。必填 `name`；可选 `description`、`tags`、`enabled`、`isPublic`、`linkId`、`subscriptionIds`、`manualNodeIds`、`target`（默认 `clash`）、`sortIndex`。留空 `linkId` 时自动生成随机标识，成功返回 `201`。 |
+| `PATCH /api/ext/v1/profiles/:id` | 更新订阅组；支持修改 `linkId` 或传入 `rotateLinkId: true` 轮换为全新的随机 `linkId`。 |
 | `DELETE /api/ext/v1/profiles/:id` | 删除订阅组。 |
 | `POST /api/ext/v1/profiles/:id/subscriptions` | 增量绑定远程订阅，请求体 `{ "subscriptionIds": ["..."] }`。 |
 | `DELETE /api/ext/v1/profiles/:id/subscriptions` | 增量解绑远程订阅，请求体 `{ "subscriptionIds": ["..."] }`。 |
@@ -186,9 +186,7 @@ curl -X POST "https://your-domain.example/api/ext/v1/profiles/prof_01j9/preview"
       "tags": ["默认"],
       "enabled": true,
       "isPublic": false,
-      "customId": "daily",
-      "linkId": "lnk_abc123",
-      "shareId": "daily",
+      "linkId": "daily",
       "subscriptionIds": ["sub_01j9..."],
       "manualNodeIds": ["node_01j9..."],
       "target": "clash",

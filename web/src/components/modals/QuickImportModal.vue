@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import type { PublicProfileItem } from '@/core/types.js';
 import { utf8ToBase64 } from '@/core/utils/base64.js';
-import { getProfileShareIdentifier } from '@/core/domain/profile-link.js';
+import { getProfileLinkId } from '@/core/domain/profile-link.js';
 import {
   shadowrocketConfigUrl as buildShadowrocketConfigUrl,
   shadowrocketQrPayload,
@@ -94,7 +94,7 @@ const urlSchemeMap: Record<string, string> = {
 const getSubscriptionUrl = () => {
   if (!props.profile) return '';
   const token = props.profileToken || 'sub';
-  const identifier = getProfileShareIdentifier(props.profile);
+  const identifier = getProfileLinkId(props.profile);
   return `${window.location.origin}/${token}/${identifier}`;
 };
 

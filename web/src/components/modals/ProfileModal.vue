@@ -149,7 +149,7 @@ const selectableSubProfiles = computed(() => {
   const currentId = localProfile.value?.id || props.profile?.id;
   return storeProfiles.value.filter((p) => {
     if (!p) return false;
-    if (currentId && (p.id === currentId || p.customId === currentId)) {
+    if (currentId && p.id === currentId) {
       return false;
     }
     return p.enabled !== false;
@@ -171,12 +171,12 @@ const filteredSubProfiles = computed(() => {
   return list.filter((p) => {
     const pNameLower = p.name ? p.name.toLowerCase() : '';
     const pDescLower = p.description ? p.description.toLowerCase() : '';
-    const pIdLower = p.customId ? p.customId.toLowerCase() : '';
+    const pLinkLower = p.linkId ? p.linkId.toLowerCase() : '';
 
     if (
       pNameLower.includes(lowerCaseSearchTerm) ||
       pDescLower.includes(lowerCaseSearchTerm) ||
-      pIdLower.includes(lowerCaseSearchTerm)
+      pLinkLower.includes(lowerCaseSearchTerm)
     ) {
       return true;
     }
@@ -281,7 +281,6 @@ watch(
         subProfiles: [],
         manualNodes: [],
         tags: [],
-        customId: '',
         linkId: generateProfileLinkId(),
         shortLink: '',
         expiresAt: '',

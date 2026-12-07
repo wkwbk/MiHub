@@ -107,7 +107,7 @@ func TestPhase5BackupCronAccessLogsAndTelegramBot(t *testing.T) {
 				"profiles": []any{
 					map[string]any{
 						"id":            "prof-cron-1",
-						"customId":      "cronp",
+						"linkId":        "cronp",
 						"name":          "CronProfile",
 						"enabled":       true,
 						"subscriptions": []any{"sub-cron-1"},
