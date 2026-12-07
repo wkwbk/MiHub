@@ -255,7 +255,7 @@ onUnmounted(() => {
               ? 'bg-active border-line text-fg-subtle cursor-not-allowed'
               : 'bg-surface border-line text-fg hover:bg-hover hover:border-line-strong shadow-[0_1px_2px_rgba(0,0,0,0.04)] cursor-pointer'
           "
-          class="h-7 px-3 rounded-md text-xs font-medium transition-colors inline-flex items-center justify-center gap-1.5 border whitespace-nowrap"
+          class="h-7 px-2.5 sm:px-3 rounded-md text-xs font-medium transition-colors inline-flex items-center justify-center gap-1.5 border whitespace-nowrap"
           :disabled="saveDisabled"
           :title="hasWhitespace ? t('settings.noWhitespace') : `${t('settings.saveChanges')} (${saveShortcutHint})`"
           type="button"
@@ -263,7 +263,8 @@ onUnmounted(() => {
         >
           <Loader2 v-if="isSaving" class="animate-spin h-3.5 w-3.5 text-fg-subtle" />
           <Save v-else class="h-3.5 w-3.5 text-fg-muted shrink-0" />
-          <span>{{ isSaving ? t('settings.saving') : t('settings.saveChanges') }}</span>
+          <span class="sm:hidden">{{ isSaving ? t('settings.saving') : t('actions.save') }}</span>
+          <span class="hidden sm:inline">{{ isSaving ? t('settings.saving') : t('settings.saveChanges') }}</span>
           <kbd
             v-if="!isSaving"
             class="hidden sm:inline ml-0.5 rounded bg-hover px-1 py-0.5 text-[10px] font-mono leading-none text-fg-muted"

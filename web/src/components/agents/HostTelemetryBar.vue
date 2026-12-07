@@ -529,8 +529,9 @@ function singboxStatusText(worker: WorkerInfo): string {
       </div>
     </div>
 
-    <!-- Visual Telemetry Dashboard -->
-    <div v-if="worker.metrics" class="space-y-3 pt-3.5 border-t border-line/70">
+    <!-- Visual Telemetry Dashboard & 3-Carrier Route Bar -->
+    <div class="space-y-3 pt-3.5 border-t border-line/70">
+      <template v-if="worker.metrics">
       <!-- Row 1: 4-Column Resource Sparkline Cards -->
       <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 text-xs">
         <!-- CPU Card -->
@@ -865,14 +866,14 @@ function singboxStatusText(worker: WorkerInfo): string {
           </div>
         </div>
       </div>
-    </div>
+      </template>
 
-    <!-- Unified Clickable 3-Carrier Route & 24h Traffic Bar -->
-    <button
-      type="button"
-      class="w-full rounded-md border border-line bg-inset/40 hover:bg-hover/50 px-3.5 py-2.5 sm:py-2 text-xs transition-colors text-left"
-      @click="emit('netdiag')"
-    >
+      <!-- Unified Clickable 3-Carrier Route & 24h Traffic Bar -->
+      <button
+        type="button"
+        class="block w-full rounded-md border border-line bg-inset/40 hover:bg-hover/50 px-3.5 py-2.5 sm:py-2 text-xs transition-colors text-left"
+        @click="emit('netdiag')"
+      >
       <template v-if="worker.netDiag?.results && worker.netDiag.results.length > 0">
         <!-- Mobile: Card-style header + aligned carrier rows -->
         <div class="sm:hidden space-y-2">
@@ -948,7 +949,8 @@ function singboxStatusText(worker: WorkerInfo): string {
           <ChevronRight class="h-3.5 w-3.5" />
         </span>
       </div>
-    </button>
+      </button>
+    </div>
 
     <!-- Error / Failed Command Callouts Only -->
     <div

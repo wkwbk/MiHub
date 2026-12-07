@@ -17,7 +17,7 @@ const isDesktop = isDesktopApp();
         : 'top-14 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8',
       stackActionsOnMobile ? 'gap-y-0 md:gap-y-2' : 'gap-y-2',
     ]"
-    class="sticky z-20 flex flex-wrap items-center justify-between gap-x-4 border-b border-line bg-canvas/95 backdrop-blur-sm"
+    class="sticky z-20 flex flex-wrap items-center justify-between gap-x-1.5 sm:gap-x-4 border-b border-line bg-canvas/95 backdrop-blur-sm"
   >
     <slot></slot>
     <div

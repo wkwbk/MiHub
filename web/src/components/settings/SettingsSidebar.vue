@@ -191,7 +191,7 @@ onUnmounted(() => {
 
 <template>
   <!-- 统一单行下划线标签栏（网页端与桌面客户端一致，移动端提供横向滚动与分类速查浮层） -->
-  <div ref="mobileBarRef" class="relative flex items-center gap-1.5">
+  <div ref="mobileBarRef" class="flex items-center gap-1.5">
     <div class="relative flex-1 min-w-0">
       <div
         v-show="canScrollLeft"
@@ -217,7 +217,7 @@ onUnmounted(() => {
             :title="t(tab.descKey)"
             :value="tab.id"
             variant="underline"
-            class="group shrink-0"
+            class="group shrink-0 px-2 sm:px-2.5"
           >
             <component
               :is="tab.icon"
@@ -232,19 +232,19 @@ onUnmounted(() => {
       <div
         v-show="canScrollRight"
         aria-hidden="true"
-        class="pointer-events-none absolute inset-y-0 right-0 z-10 w-7 bg-gradient-to-l from-canvas to-transparent"
+        class="pointer-events-none absolute inset-y-0 right-0 z-10 w-5 sm:w-7 bg-gradient-to-l from-canvas to-transparent"
       ></div>
     </div>
 
     <!-- 移动端全部分类速查按钮 -->
-    <div class="sm:hidden shrink-0 pl-1.5 border-l border-line">
+    <div class="sm:hidden shrink-0 pl-1.5 border-l border-line/70">
       <button
         :aria-expanded="isMobileMenuOpen"
         :aria-label="t('settings.allSections')"
         :class="
           isMobileMenuOpen
             ? 'bg-active text-fg border-line-strong'
-            : 'border-line bg-transparent text-fg-muted hover:bg-active hover:text-fg'
+            : 'border-line bg-surface text-fg-muted hover:bg-hover hover:text-fg hover:border-line-strong shadow-[0_1px_2px_rgba(0,0,0,0.04)]'
         "
         :title="t('settings.allSections')"
         class="inline-flex h-7 w-7 items-center justify-center rounded-md border transition-colors"
@@ -260,7 +260,7 @@ onUnmounted(() => {
     <Transition name="fade">
       <div
         v-if="isMobileMenuOpen"
-        class="popover-surface sm:hidden absolute left-0 right-0 top-full mt-2 z-40 rounded-lg p-2 max-h-[70vh] overflow-y-auto"
+        class="popover-surface sm:hidden absolute left-4 right-4 top-full mt-1.5 z-40 rounded-lg p-2 max-h-[70vh] overflow-y-auto"
         data-testid="settings-mobile-menu"
       >
         <div
