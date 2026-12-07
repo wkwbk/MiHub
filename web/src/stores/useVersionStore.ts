@@ -27,11 +27,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.3.4)
-  const localChangelog = `✨ **Telegram Bot 交互与通知全面优化、短链自动同步与界面打磨**
-- **Telegram Bot 菜单与通知修复**：\`/profiles\` 与 \`/sub\` 改用 \`customId\` / \`linkId\` 生成真实可用订阅链接并附带短链；修复 \`/refresh\` 重复推送与返回菜单失效回调；增强机场详情（节点数、流量、到期时间）及 \`/search\`、\`/rotate\` 展示，补齐高危回调管理员权限与导入限流。
-- **Sink 短链同步与右键快捷菜单**：订阅组与全局设置变更时自动同步更新 Sink 短链；订阅组卡片与主机卡片新增右键上下文菜单。
-- **面板路由规范与界面细节优化**：统一内部 API 路径与面板页面路由，修复基础设置页订阅配置输入框对齐与多行 Tooltip 排版问题。`;
+  // 当前版本本地更新日志 (v1.3.5)
+  const localChangelog = `✨ **订阅组拉取通知独立开关、Agent 上报修复与移动端主机布局优化**
+- **订阅组拉取通知开关**：订阅组新增「被拉取时发送通知」独立开关（\`notifyOnAccess\`，默认开启），关闭后可单独屏蔽该订阅组的拉取推送提醒而不影响访问日志与下载统计。
+- **Agent 拨号与遥测修复**：保留自定义拨号 Token、跳过重复 Worker 下载并补齐 Agent 自身 CPU 占用率上报。
+- **移动端主机页面布局优化**：优化主机中心顶部导航栏与遥测卡片在移动端小屏下的排版与适配。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
