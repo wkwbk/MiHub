@@ -90,7 +90,7 @@ function buildBtnClass(type: 'neutral' | 'danger'): string[] {
 </script>
 
 <template>
-  <div class="flex items-center gap-1 sm:gap-1.5">
+  <div class="flex items-center gap-0.5 sm:gap-1.5">
     <router-link
       v-if="canShowExplore"
       :aria-label="t('nav.explore')"

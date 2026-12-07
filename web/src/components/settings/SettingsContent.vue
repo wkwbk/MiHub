@@ -197,7 +197,7 @@ onUnmounted(() => {
       <SettingsSidebar v-model:activeTab="activeTabModel" />
     </template>
 
-    <div v-if="isLoading" class="text-center p-12 rounded-lg border border-line bg-surface card-shadow">
+    <div v-if="isLoading" class="text-center p-12 rounded-md border border-line bg-surface card-shadow">
       <Loader2 class="animate-spin h-6 w-6 text-fg-muted mx-auto mb-3" />
       <p class="text-xs text-fg-subtle">{{ t('settings.loading') }}</p>
     </div>

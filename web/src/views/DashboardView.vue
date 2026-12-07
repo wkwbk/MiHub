@@ -265,7 +265,7 @@ const lazyModals = useLazyModals({
 
 <template>
   <div class="space-y-4 text-fg">
-    <div v-if="isLoading" class="p-4">
+    <div v-if="isLoading">
       <DashboardSkeleton />
     </div>
 

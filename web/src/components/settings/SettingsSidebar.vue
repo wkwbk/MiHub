@@ -192,11 +192,11 @@ onUnmounted(() => {
 <template>
   <!-- 统一单行下划线标签栏（网页端与桌面客户端一致，移动端提供横向滚动与分类速查浮层） -->
   <div ref="mobileBarRef" class="flex items-center gap-1.5">
-    <div class="relative flex-1 min-w-0">
+    <div class="relative flex-1 min-w-0 -mb-px">
       <div
         v-show="canScrollLeft"
         aria-hidden="true"
-        class="pointer-events-none absolute inset-y-0 left-0 z-10 w-6 bg-gradient-to-r from-canvas to-transparent"
+        class="pointer-events-none absolute inset-y-0 left-0 z-10 w-6 app-chrome-fade-left"
       ></div>
 
       <Tabs :model-value="activeTab" orientation="horizontal" @update:model-value="(val) => selectTab(String(val))">
@@ -232,12 +232,13 @@ onUnmounted(() => {
       <div
         v-show="canScrollRight"
         aria-hidden="true"
-        class="pointer-events-none absolute inset-y-0 right-0 z-10 w-5 sm:w-7 bg-gradient-to-l from-canvas to-transparent"
+        class="pointer-events-none absolute inset-y-0 right-0 z-10 w-5 sm:w-7 app-chrome-fade-right"
       ></div>
     </div>
 
     <!-- 移动端全部分类速查按钮 -->
-    <div class="sm:hidden shrink-0 pl-1.5 border-l border-line/70">
+    <div class="sm:hidden shrink-0 flex items-center gap-1.5 py-1.5">
+      <span aria-hidden="true" class="h-4 w-px bg-line/70"></span>
       <button
         :aria-expanded="isMobileMenuOpen"
         :aria-label="t('settings.allSections')"

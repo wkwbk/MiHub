@@ -180,7 +180,7 @@ function handleDisguiseConfigUpdate(nextDisguise: DisguiseConfig): void {
 </script>
 
 <template>
-  <div class="pb-10 md:pb-0">
+  <div>
     <SettingsContent
       :active-tab="activeTab"
       :disguise-config="disguiseConfig"

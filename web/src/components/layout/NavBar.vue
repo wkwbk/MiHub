@@ -53,7 +53,7 @@ function handleNavClick(event: MouseEvent, path: string): void {
 <template>
   <header
     :aria-label="t('nav.top')"
-    class="app-nav-bar desktop-titlebar-inner md:hidden sticky top-0 z-50 flex items-center justify-between px-4 h-14 w-full bg-white/75 dark:bg-[#0e0e0e]/75 backdrop-blur-md border-b border-black/[0.08] dark:border-white/[0.09] transition-colors duration-200 shadow-none"
+    class="app-nav-bar app-chrome-bar desktop-titlebar-inner md:hidden sticky top-0 z-50 flex items-center justify-between px-4 sm:px-6 h-14 w-full shadow-none"
   >
     <BrandLogo :icon-size="28" :to="dashboardPath" text-size-class="text-lg" />
 
@@ -69,9 +69,9 @@ function handleNavClick(event: MouseEvent, path: string): void {
 
   <header
     :aria-label="t('nav.main')"
-    class="app-nav-bar hidden md:block sticky top-0 z-50 w-full bg-white/75 dark:bg-[#0e0e0e]/75 backdrop-blur-md border-b border-black/[0.08] dark:border-white/[0.09] transition-colors duration-200 shadow-none"
+    class="app-nav-bar app-chrome-bar hidden md:block sticky top-0 z-50 h-14 w-full shadow-none"
   >
-    <div class="desktop-titlebar-inner max-w-7xl mx-auto px-4 md:px-5 lg:px-8 h-14 flex items-center justify-between">
+    <div class="desktop-titlebar-inner app-page-container h-full flex items-center justify-between">
       <div class="shrink-0 pr-2 lg:pr-5">
         <BrandLogo :icon-size="28" :to="dashboardPath" text-size-class="text-lg" />
       </div>

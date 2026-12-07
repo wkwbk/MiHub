@@ -120,7 +120,7 @@ export function buildPanelRoutes(basePath: string): RouteRecordRaw[] {
       path: `${cleanBase}/hosts`,
       name: 'AgentHub',
       component: AgentHubView,
-      meta: { titleKey: 'pageTitles.agents', requiresAuth: true },
+      meta: { titleKey: 'pageTitles.agents', requiresAuth: true, hasWorkspaceSubnav: true },
     },
     {
       path: `${cleanBase}/logs`,
@@ -132,7 +132,7 @@ export function buildPanelRoutes(basePath: string): RouteRecordRaw[] {
       path: `${cleanBase}/settings`,
       name: 'Settings',
       component: SettingsView,
-      meta: { titleKey: 'pageTitles.settings', requiresAuth: true },
+      meta: { titleKey: 'pageTitles.settings', requiresAuth: true, hasWorkspaceSubnav: true },
     },
   ];
 }

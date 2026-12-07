@@ -124,6 +124,10 @@
 
     --surface-glass: rgba(255, 255, 255, 0.72);
     --surface-glass-nav: rgba(255, 255, 255, 0.8);
+    --surface-chrome: #ffffff;
+    --border-chrome: rgba(0, 0, 0, 0.08);
+    --chrome-nav-height: 3.5rem;
+    --mobile-bottom-nav-height: calc(4rem + max(env(safe-area-inset-bottom, 0px), 12px));
 
     --hover-danger-bg-light: #fee2e2;
     --hover-danger-border-light: #fca5a5;
@@ -226,6 +230,8 @@
 
     --surface-glass: rgba(14, 14, 14, 0.75);
     --surface-glass-nav: rgba(14, 14, 14, 0.85);
+    --surface-chrome: #0e0e0e;
+    --border-chrome: rgba(255, 255, 255, 0.09);
 
     --background: var(--canvas);
     --foreground: var(--fg);
@@ -556,7 +562,7 @@
     position: fixed;
     z-index: var(--z-nav);
     bottom: 0;
-    min-height: calc(4rem + max(env(safe-area-inset-bottom, 0px), 12px));
+    min-height: var(--mobile-bottom-nav-height);
     padding-bottom: max(env(safe-area-inset-bottom, 0px), 12px);
     background: var(--surface-glass-nav);
     backdrop-filter: blur(8px);
@@ -630,8 +636,8 @@
     }
 
     .nav-action-btn {
-        min-width: 2.75rem;
-        min-height: 2.75rem;
+        min-width: 2.25rem;
+        min-height: 2.25rem;
     }
 }
 
@@ -878,4 +884,71 @@ html.desktop-app .desktop-titlebar-inner {
     max-width: none;
     padding-left: calc(1rem + var(--mygo-titlebar-inset-left, 0px));
     padding-right: calc(0.75rem + var(--mygo-titlebar-inset-right, 0px));
+}
+
+/* ============================================================================
+ * 统一顶栏与页面布局容器（Chrome Bar & Page Container）
+ * ============================================================================ */
+.app-chrome-bar {
+    background-color: var(--surface-chrome);
+    border-bottom: 1px solid var(--border-chrome);
+    transition:
+        background-color 200ms ease,
+        border-color 200ms ease;
+}
+
+.app-chrome-fade-left {
+    background-image: linear-gradient(to right, var(--surface-chrome), transparent);
+}
+
+.app-chrome-fade-right {
+    background-image: linear-gradient(to left, var(--surface-chrome), transparent);
+}
+
+.app-page-container {
+    width: 100%;
+    max-width: 80rem;
+    margin-inline: auto;
+    padding-inline: 1rem;
+}
+
+@media (min-width: 640px) {
+    .app-page-container {
+        padding-inline: 1.5rem;
+    }
+}
+
+@media (min-width: 1024px) {
+    .app-page-container {
+        padding-inline: 2rem;
+    }
+}
+
+.app-page-top {
+    padding-top: 1rem;
+}
+
+@media (min-width: 640px) {
+    .app-page-top {
+        padding-top: 1.5rem;
+    }
+}
+
+.app-page-bottom-nav {
+    padding-bottom: calc(var(--mobile-bottom-nav-height) + 1rem);
+}
+
+@media (min-width: 768px) {
+    .app-page-bottom-nav {
+        padding-bottom: 1.5rem;
+    }
+}
+
+html.desktop-app .app-page-container {
+    max-width: none;
+    padding-inline: 1.5rem;
+}
+
+html.desktop-app .app-page-top {
+    padding-top: 1.25rem;
 }

@@ -40,11 +40,11 @@ const emit = defineEmits<{
 
 <template>
   <header
-    class="app-nav-bar ios-fixed-header sticky top-0 z-50 bg-white/75 dark:bg-[#0e0e0e]/75 backdrop-blur-md border-b border-black/[0.08] dark:border-white/[0.09] transition-colors duration-200 shadow-none"
+    class="app-nav-bar app-chrome-bar ios-fixed-header sticky top-0 z-50 shadow-none"
   >
     <div class="ios-status-overlay"></div>
 
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="app-page-container">
       <div class="safe-top-inset">
         <div class="flex justify-between items-center h-14">
           <BrandLogo v-if="!hideBranding" :icon-size="24" :to="brandTarget" text-size-class="text-base" />

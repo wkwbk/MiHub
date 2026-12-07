@@ -1034,7 +1034,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="w-full space-y-4">
+  <div class="w-full">
     <!-- Unified Single-Row Workspace Top Bar -->
     <TooltipProvider :delay-duration="250">
       <WorkspaceTopBar stack-actions-on-mobile>
@@ -1160,12 +1160,12 @@ onUnmounted(() => {
           <div
             v-if="tabsCanScrollLeft"
             aria-hidden="true"
-            class="pointer-events-none lg:hidden absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-canvas to-transparent"
+            class="pointer-events-none lg:hidden absolute inset-y-0 left-0 w-6 app-chrome-fade-left"
           />
           <div
             v-if="tabsCanScrollRight"
             aria-hidden="true"
-            class="pointer-events-none lg:hidden absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-canvas to-transparent"
+            class="pointer-events-none lg:hidden absolute inset-y-0 right-0 w-7 app-chrome-fade-right"
           />
         </div>
 
@@ -1336,6 +1336,7 @@ onUnmounted(() => {
       </WorkspaceTopBar>
     </TooltipProvider>
 
+    <div class="app-page-container app-page-top">
     <!-- 1. Hosts Workspace (Unified Master-Detail on All Viewports) -->
     <div v-if="activeMainTab === 'hosts'" class="w-full">
       <HostSidebar
@@ -1485,6 +1486,7 @@ onUnmounted(() => {
         @flash="setFlash"
       />
     </section>
+    </div>
 
     <InboundEditorModal v-if="lazyModals.inbound" v-model:show="inboundModalOpen" :editing-inbound="editingInbound" :cloning-inbound="cloningInbound" :workers="workers" :default-worker-id="inboundFilterWorkerId || selectedWorker?.id || ''" :inbounds-count="inbounds.length" :hide-ip="hidePublicIp" @saved="handleInboundSaved" @refresh-workers="refreshAll" @open-cloudflare-certs="inboundModalOpen = false; openCloudflareModal('certs')" @flash="setFlash" />
     <InboundTemplateModal v-if="lazyModals.template" v-model:show="templateModalOpen" :workers="workers" :default-worker-ids="templateDefaultWorkerIds" :hide-ip="hidePublicIp" @deployed="handleTemplateDeployed" @open-cloudflare-certs="templateModalOpen = false; openCloudflareModal('certs')" @flash="setFlash" />

@@ -290,20 +290,14 @@ const isCustomPageFullWidth = computed(() => {
       :class="[
         isCustomPageFullWidth
           ? 'grow w-full min-h-[100dvh]'
-          : useDesktopShell
-            ? [
-                'grow w-full px-6',
-                shouldCenterMain ? 'py-6 flex items-center justify-center min-h-full' : 'py-5',
-              ]
-          : [
-              'grow w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8',
-              shouldCenterMain
-                ? 'py-6 flex items-center justify-center'
-                : [
-                    'pt-6',
-                    showModernNavBar ? 'pb-[calc(6rem+max(env(safe-area-inset-bottom,0px),12px))] md:pb-6' : 'pb-6',
-                  ],
-            ],
+          : shouldCenterMain
+            ? ['grow app-page-container py-6 flex items-center justify-center', useDesktopShell ? 'min-h-full' : '']
+            : isLoggedIn
+              ? [
+                  'grow w-full',
+                  useDesktopShell ? 'pb-5' : showModernNavBar ? 'app-page-bottom-nav' : 'pb-6',
+                ]
+              : ['grow app-page-container app-page-top', useDesktopShell ? 'pb-5' : 'pb-6'],
         {
           'ios-header-padding': showLegacyHeader,
         },
@@ -331,56 +325,61 @@ const isCustomPageFullWidth = computed(() => {
       </div>
 
       <template v-else-if="isLoggedIn">
-        <div
-          v-if="showUpdateNotice && versionReleaseInfo"
-          class="mb-4 rounded-md border border-line bg-surface card-shadow px-4 py-3 text-fg"
-        >
-          <div class="flex items-start justify-between gap-4">
-            <div class="space-y-1">
-              <p class="text-sm font-semibold text-fg flex items-center gap-2 font-mono">
-                <span class="h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0"></span>
-                {{
-                  t('notices.updateAvailable', {
-                    version: versionReleaseInfo.tag_name,
-                  })
-                }}
-              </p>
-              <p class="text-xs sm:text-sm text-fg-muted font-mono">
-                {{ t('notices.currentVersion', { version: currentVersion }) }}
-              </p>
-              <div class="flex flex-wrap items-center gap-3 pt-0.5">
-                <button
-                  class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-mono font-medium text-fg underline decoration-line-strong underline-offset-4 hover:text-fg-muted transition-colors cursor-pointer"
-                  type="button"
-                  @click="versionStore.openModal"
-                >
-                  {{ t('actions.viewChangelog') }}
-                </button>
-                <a
-                  v-if="versionReleaseInfo.html_url"
-                  :href="versionReleaseInfo.html_url"
-                  class="inline-flex items-center gap-2 text-xs sm:text-sm font-mono font-medium text-fg-muted underline decoration-line underline-offset-4 hover:text-fg transition-colors"
-                  rel="noopener noreferrer"
-                  target="_blank"
-                >
-                  {{ t('actions.viewReleaseNotes') }}
-                </a>
+        <div v-if="showUpdateNotice && versionReleaseInfo" class="app-page-container pt-4">
+          <div class="rounded-md border border-line bg-surface card-shadow px-4 py-3 text-fg">
+            <div class="flex items-start justify-between gap-4">
+              <div class="space-y-1">
+                <p class="text-sm font-semibold text-fg flex items-center gap-2 font-mono">
+                  <span class="h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0"></span>
+                  {{
+                    t('notices.updateAvailable', {
+                      version: versionReleaseInfo.tag_name,
+                    })
+                  }}
+                </p>
+                <p class="text-xs sm:text-sm text-fg-muted font-mono">
+                  {{ t('notices.currentVersion', { version: currentVersion }) }}
+                </p>
+                <div class="flex flex-wrap items-center gap-3 pt-0.5">
+                  <button
+                    class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-mono font-medium text-fg underline decoration-line-strong underline-offset-4 hover:text-fg-muted transition-colors cursor-pointer"
+                    type="button"
+                    @click="versionStore.openModal"
+                  >
+                    {{ t('actions.viewChangelog') }}
+                  </button>
+                  <a
+                    v-if="versionReleaseInfo.html_url"
+                    :href="versionReleaseInfo.html_url"
+                    class="inline-flex items-center gap-2 text-xs sm:text-sm font-mono font-medium text-fg-muted underline decoration-line underline-offset-4 hover:text-fg transition-colors"
+                    rel="noopener noreferrer"
+                    target="_blank"
+                  >
+                    {{ t('actions.viewReleaseNotes') }}
+                  </a>
+                </div>
               </div>
+              <button
+                class="rounded-md border border-line bg-transparent px-2.5 py-1 text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors shrink-0 cursor-pointer"
+                type="button"
+                @click="versionStore.dismissUpdateNotice"
+              >
+                {{ t('actions.gotIt') }}
+              </button>
             </div>
-            <button
-              class="rounded-md border border-line bg-transparent px-2.5 py-1 text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors shrink-0 cursor-pointer"
-              type="button"
-              @click="versionStore.dismissUpdateNotice"
-            >
-              {{ t('actions.gotIt') }}
-            </button>
           </div>
         </div>
 
         <router-view v-slot="{ Component, route: currentRoute }">
           <RouteErrorBoundary :reset-key="currentRoute.fullPath">
             <transition mode="out-in" name="route-fade">
-              <component :is="Component" v-if="Component" :key="currentRoute.path" />
+              <div
+                v-if="Component"
+                :key="currentRoute.path"
+                :class="currentRoute.meta?.hasWorkspaceSubnav ? 'w-full' : 'app-page-container app-page-top'"
+              >
+                <component :is="Component" />
+              </div>
             </transition>
           </RouteErrorBoundary>
         </router-view>
@@ -438,25 +437,16 @@ const isCustomPageFullWidth = computed(() => {
 }
 
 .route-fade-enter-active {
-  transition:
-    opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 0.16s ease-out;
 }
 
 .route-fade-leave-active {
-  transition:
-    opacity 0.14s ease-in,
-    transform 0.14s ease-in;
+  transition: opacity 0.1s ease-in;
 }
 
-.route-fade-enter-from {
-  opacity: 0;
-  transform: translateY(6px);
-}
-
+.route-fade-enter-from,
 .route-fade-leave-to {
   opacity: 0;
-  transform: translateY(-4px);
 }
 
 .slide-fade-enter-active,
