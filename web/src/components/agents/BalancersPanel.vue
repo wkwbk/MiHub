@@ -3,6 +3,14 @@ import { reactive, ref, watch } from 'vue';
 import { Activity, GitFork, Pencil, Plus, Save, Trash2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { deleteAgentBalancer, saveAgentObservatory, toggleAgentBalancer } from '@/lib/agent-api.js';
+import { Button } from '@/components/ui/button/index.js';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { splitCommaList } from './constants.js';
 import type { BalancerSpec, ObservatoryConfig, WorkerInfo } from './types.js';
@@ -23,6 +31,7 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const togglingId = ref('');
 const savingObs = ref(false);
+const obsModalOpen = ref(false);
 
 const obsForm = reactive({
   enabled: false,
@@ -32,14 +41,23 @@ const obsForm = reactive({
   subjectSelectorText: '',
 });
 
+function syncObsForm(val?: ObservatoryConfig) {
+  obsForm.enabled = Boolean(val?.enabled);
+  obsForm.probeUrl = val?.probeUrl || 'https://www.gstatic.com/generate_204';
+  obsForm.probeInterval = val?.probeInterval || '1m';
+  obsForm.enableConcurrency = Boolean(val?.enableConcurrency);
+  obsForm.subjectSelectorText = (val?.subjectSelector || []).join(', ');
+}
+
+function openObsModal() {
+  syncObsForm(props.observatory);
+  obsModalOpen.value = true;
+}
+
 watch(
   () => props.observatory,
   (val) => {
-    obsForm.enabled = Boolean(val?.enabled);
-    obsForm.probeUrl = val?.probeUrl || 'https://www.gstatic.com/generate_204';
-    obsForm.probeInterval = val?.probeInterval || '1m';
-    obsForm.enableConcurrency = Boolean(val?.enableConcurrency);
-    obsForm.subjectSelectorText = (val?.subjectSelector || []).join(', ');
+    syncObsForm(val);
   },
   { immediate: true, deep: true },
 );
@@ -59,6 +77,7 @@ async function saveObservatory() {
       subjectSelector: splitCommaList(obsForm.subjectSelectorText),
     });
     if (res.success) {
+      obsModalOpen.value = false;
       emit('flash', t('agents.balancers.obsSaveSuccess'));
       emit('refresh');
     } else {
@@ -112,70 +131,39 @@ async function deleteBalancer(b: BalancerSpec) {
 
 <template>
   <div class="space-y-4 text-xs">
-    <!-- Observatory Settings Card -->
+    <!-- Top Bar Card (Sub-tabs + Balancers Toolbar) -->
     <div class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4 space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-start sm:items-center gap-2 min-w-0">
-          <Activity class="h-4 w-4 text-fg-muted shrink-0 mt-0.5 sm:mt-0" />
-          <div>
-            <div class="font-semibold text-fg">{{ t('agents.balancers.obsTitle') }}</div>
-            <div class="text-[11px] text-fg-muted">
-              {{ t('agents.balancers.obsDescPrefix') }}<code class="px-1 rounded bg-hover">leastPing</code>{{ t('agents.balancers.obsDescMid') }}<code class="px-1 rounded bg-hover">leastLoad</code>{{ t('agents.balancers.obsDescSuffix') }}
-            </div>
-          </div>
-        </div>
-        <div class="flex flex-wrap items-center justify-between sm:justify-end gap-3 w-full sm:w-auto">
-          <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
-            <Switch v-model="obsForm.enabled" />
-            <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">{{ t('agents.balancers.obsGlobalEnable') }}</span>
-          </label>
-          <button
-            type="button"
-            :disabled="savingObs"
-            class="inline-flex h-8 px-3 items-center gap-1.5 rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover disabled:opacity-50 transition-colors"
-            @click="saveObservatory"
-          >
-            <Save class="h-3.5 w-3.5" />
-            {{ savingObs ? t('agents.balancers.saving') : t('agents.balancers.saveObsConfig') }}
-          </button>
-        </div>
+      <div v-if="$slots.subtabs" class="border-b border-line pb-3">
+        <slot name="subtabs" />
       </div>
-      <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-center">
-        <input
-          v-model="obsForm.probeUrl"
-          type="text"
-          :placeholder="t('agents.balancers.probeUrlPlaceholder')"
-          class="sm:col-span-2 h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-        />
-        <input
-          v-model="obsForm.probeInterval"
-          type="text"
-          :placeholder="t('agents.balancers.probeIntervalPlaceholder')"
-          class="h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-        />
-        <div class="px-1">
-          <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
-            <Switch v-model="obsForm.enableConcurrency" />
-            <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">{{ t('agents.balancers.concurrentProbe') }}</span>
-          </label>
-        </div>
-      </div>
-    </div>
 
-    <!-- Balancers Header Card -->
-    <div class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4">
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
         <div class="text-fg-muted">
           {{ t('agents.balancers.headerTipPrefix') }}<code class="px-1 rounded bg-hover">balancer:&lt;tag&gt;</code>{{ t('agents.balancers.headerTipSuffix') }}
         </div>
-        <button
-          type="button"
-          class="inline-flex h-8 px-3 w-full sm:w-auto justify-center shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
-          @click="emit('create')"
-        >
-          <Plus class="h-3.5 w-3.5" />
-          {{ t('agents.balancers.createBalancer') }}
-        </button>
+        <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:shrink-0">
+          <button
+            type="button"
+            data-testid="open-observatory-modal-btn"
+            class="flex-1 sm:flex-none inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+            @click="openObsModal"
+          >
+            <Activity class="h-3.5 w-3.5 shrink-0" />
+            <span>{{ t('agents.balancers.obsConfigBtn') }}</span>
+            <span
+              class="h-1.5 w-1.5 rounded-full shrink-0"
+              :class="observatory?.enabled ? 'bg-emerald-500' : 'bg-fg-subtle'"
+            />
+          </button>
+          <button
+            type="button"
+            class="flex-1 sm:flex-none inline-flex h-8 px-3 justify-center shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors cursor-pointer"
+            @click="emit('create')"
+          >
+            <Plus class="h-3.5 w-3.5" />
+            {{ t('agents.balancers.createBalancer') }}
+          </button>
+        </div>
       </div>
     </div>
 
@@ -281,5 +269,63 @@ async function deleteBalancer(b: BalancerSpec) {
         </table>
       </div>
     </div>
+
+    <!-- Observatory Configuration Modal -->
+    <Dialog v-model:open="obsModalOpen">
+      <DialogContent :aria-describedby="undefined" size="md">
+        <DialogHeader>
+          <DialogTitle class="flex items-center gap-2 text-base font-semibold text-fg">
+            <Activity class="h-4 w-4 text-fg-muted shrink-0" />
+            <span>{{ t('agents.balancers.obsTitle') }}</span>
+          </DialogTitle>
+          <p class="text-xs text-fg-muted mt-1 leading-relaxed">
+            {{ t('agents.balancers.obsDescPrefix') }}<code class="px-1 rounded bg-hover">leastPing</code>{{ t('agents.balancers.obsDescMid') }}<code class="px-1 rounded bg-hover">leastLoad</code>{{ t('agents.balancers.obsDescSuffix') }}
+          </p>
+        </DialogHeader>
+
+        <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5 space-y-4 text-xs">
+          <div class="flex items-center justify-between gap-3 rounded-md border border-line bg-inset/60 px-3 py-2.5">
+            <span class="font-medium text-fg">{{ t('agents.balancers.obsGlobalEnable') }}</span>
+            <Switch v-model="obsForm.enabled" />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="sm:col-span-2 space-y-1.5">
+              <label class="block text-[11px] font-medium text-fg-muted">{{ t('agents.balancers.probeUrlPlaceholder') }}</label>
+              <input
+                v-model="obsForm.probeUrl"
+                type="text"
+                :placeholder="t('agents.balancers.probeUrlPlaceholder')"
+                class="w-full h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+              />
+            </div>
+            <div class="space-y-1.5">
+              <label class="block text-[11px] font-medium text-fg-muted">{{ t('agents.balancers.probeIntervalPlaceholder') }}</label>
+              <input
+                v-model="obsForm.probeInterval"
+                type="text"
+                :placeholder="t('agents.balancers.probeIntervalPlaceholder')"
+                class="w-full h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between gap-3 rounded-md border border-line bg-inset/60 px-3 py-2.5">
+            <span class="font-medium text-fg">{{ t('agents.balancers.concurrentProbe') }}</span>
+            <Switch v-model="obsForm.enableConcurrency" />
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button type="button" variant="secondary" @click="obsModalOpen = false">
+            {{ t('agents.balancers.obsCancel') }}
+          </Button>
+          <Button type="button" :disabled="savingObs" @click="saveObservatory">
+            <Save class="h-3.5 w-3.5" />
+            <span>{{ savingObs ? t('agents.balancers.saving') : t('agents.balancers.saveObsConfig') }}</span>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   </div>
 </template>

@@ -46,6 +46,10 @@ const emit = defineEmits<{
 }>();
 
 const subTab = ref<'profiles' | 'balancers' | 'tester'>('profiles');
+
+function subTabBtnClass(target: 'profiles' | 'balancers' | 'tester'): string {
+  return subTab.value === target ? 'bg-surface text-fg font-semibold shadow-xs' : 'text-fg-muted hover:text-fg';
+}
 const { t } = useI18n();
 const searchQuery = ref('');
 const rulesModalProfileId = ref('');
@@ -132,97 +136,6 @@ async function deleteProfile(rp: RoutingProfileSpec) {
 
 <template>
   <div class="space-y-4 text-xs">
-    <!-- Top Sub-tab Switcher + Filter/Preset Card -->
-    <div class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4 space-y-3">
-      <!-- Sub-tab Switcher: Profiles | Balancers & Observatory | Route Tester -->
-      <div :class="subTab === 'profiles' ? 'border-b border-line pb-3' : ''">
-        <div
-          class="flex w-full sm:inline-flex sm:w-auto max-w-full items-center gap-1 overflow-x-auto no-scrollbar rounded-md border border-line bg-inset p-0.5"
-          data-testid="routing-subtabs"
-        >
-          <button
-            type="button"
-            class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors"
-            :class="subTab === 'profiles' ? 'bg-surface text-fg font-semibold shadow-xs' : 'text-fg-muted hover:text-fg'"
-            @click="subTab = 'profiles'"
-          >
-            <Route class="h-3.5 w-3.5 shrink-0" /> {{ t('agents.routing.tabProfiles', { count: profiles.length }) }}
-          </button>
-          <button
-            type="button"
-            class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors"
-            :class="subTab === 'balancers' ? 'bg-surface text-fg font-semibold shadow-xs' : 'text-fg-muted hover:text-fg'"
-            @click="subTab = 'balancers'"
-          >
-            <GitFork class="h-3.5 w-3.5 shrink-0" /> {{ t('agents.routing.tabBalancers', { count: (balancers || []).length }) }}
-          </button>
-          <button
-            type="button"
-            class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors"
-            :class="subTab === 'tester' ? 'bg-surface text-fg font-semibold shadow-xs' : 'text-fg-muted hover:text-fg'"
-            @click="subTab = 'tester'"
-          >
-            <Compass class="h-3.5 w-3.5 shrink-0" /> {{ t('agents.routing.tabTester') }}
-          </button>
-        </div>
-      </div>
-
-      <!-- Top Filter + Preset Bar -->
-      <div
-        v-if="subTab === 'profiles'"
-        class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5"
-        data-testid="routing-toolbar"
-      >
-        <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 lg:flex-1 lg:min-w-0">
-          <div class="relative w-full sm:w-60">
-            <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              v-model="searchQuery"
-              type="text"
-              :placeholder="t('agents.routing.searchPlaceholder')"
-              class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-            />
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              class="inline-flex h-8 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
-              :disabled="presetBusy"
-              @click="createFromPreset('basic-guard')"
-            >
-              <Sparkles class="h-3.5 w-3.5" />
-              {{ t('agents.routing.presetBasicGuard') }}
-            </button>
-            <button
-              type="button"
-              class="inline-flex h-8 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
-              :disabled="presetBusy"
-              @click="createFromPreset('ai-streaming')"
-            >
-              {{ t('agents.routing.presetAiStreaming') }}
-            </button>
-            <button
-              type="button"
-              class="inline-flex h-8 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
-              :disabled="presetBusy"
-              @click="createFromPreset('block-cn')"
-            >
-              {{ t('agents.routing.presetBlockCn') }}
-            </button>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          class="inline-flex h-8 px-3 w-full sm:w-auto lg:shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
-          @click="emit('create')"
-        >
-          <Plus class="h-3.5 w-3.5" />
-          {{ t('agents.routing.createProfile') }}
-        </button>
-      </div>
-    </div>
-
     <BalancersPanel
       v-if="subTab === 'balancers'"
       :balancers="balancers || []"
@@ -239,21 +152,175 @@ async function deleteProfile(rp: RoutingProfileSpec) {
       @edit="(b: BalancerSpec) => emit('edit-balancer', b)"
       @refresh="emit('refresh')"
       @flash="(m: string, e?: boolean) => emit('flash', m, e)"
-    />
+    >
+      <template #subtabs>
+        <div
+          class="flex w-full sm:inline-flex sm:w-auto max-w-full items-center gap-1 overflow-x-auto no-scrollbar rounded-md border border-line bg-inset p-0.5"
+          data-testid="routing-subtabs"
+        >
+          <button
+            type="button"
+            class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
+            :class="subTabBtnClass('profiles')"
+            @click="subTab = 'profiles'"
+          >
+            <Route class="h-3.5 w-3.5 shrink-0" /> {{ t('agents.routing.tabProfiles', { count: profiles.length }) }}
+          </button>
+          <button
+            type="button"
+            class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
+            :class="subTabBtnClass('balancers')"
+            @click="subTab = 'balancers'"
+          >
+            <GitFork class="h-3.5 w-3.5 shrink-0" /> {{ t('agents.routing.tabBalancers', { count: (balancers || []).length }) }}
+          </button>
+          <button
+            type="button"
+            class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
+            :class="subTabBtnClass('tester')"
+            @click="subTab = 'tester'"
+          >
+            <Compass class="h-3.5 w-3.5 shrink-0" /> {{ t('agents.routing.tabTester') }}
+          </button>
+        </div>
+      </template>
+    </BalancersPanel>
 
     <RouteTesterPanel
       v-else-if="subTab === 'tester'"
       :workers="workers"
       :inbounds="inbounds || []"
       @flash="(m: string, e?: boolean) => emit('flash', m, e)"
-    />
+    >
+      <template #subtabs>
+        <div
+          class="flex w-full sm:inline-flex sm:w-auto max-w-full items-center gap-1 overflow-x-auto no-scrollbar rounded-md border border-line bg-inset p-0.5"
+          data-testid="routing-subtabs"
+        >
+          <button
+            type="button"
+            class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
+            :class="subTabBtnClass('profiles')"
+            @click="subTab = 'profiles'"
+          >
+            <Route class="h-3.5 w-3.5 shrink-0" /> {{ t('agents.routing.tabProfiles', { count: profiles.length }) }}
+          </button>
+          <button
+            type="button"
+            class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
+            :class="subTabBtnClass('balancers')"
+            @click="subTab = 'balancers'"
+          >
+            <GitFork class="h-3.5 w-3.5 shrink-0" /> {{ t('agents.routing.tabBalancers', { count: (balancers || []).length }) }}
+          </button>
+          <button
+            type="button"
+            class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
+            :class="subTabBtnClass('tester')"
+            @click="subTab = 'tester'"
+          >
+            <Compass class="h-3.5 w-3.5 shrink-0" /> {{ t('agents.routing.tabTester') }}
+          </button>
+        </div>
+      </template>
+    </RouteTesterPanel>
 
     <template v-else>
-    <!-- Empty State -->
-    <div
-      v-if="filteredProfiles.length === 0"
-      class="py-12 px-4 flex flex-col items-center justify-center text-center gap-3 rounded-md border border-line bg-surface card-shadow"
-    >
+      <!-- Top Sub-tab Switcher + Filter/Preset Card -->
+      <div class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4 space-y-3">
+        <!-- Sub-tab Switcher: Profiles | Balancers | Route Tester -->
+        <div class="border-b border-line pb-3">
+          <div
+            class="flex w-full sm:inline-flex sm:w-auto max-w-full items-center gap-1 overflow-x-auto no-scrollbar rounded-md border border-line bg-inset p-0.5"
+            data-testid="routing-subtabs"
+          >
+            <button
+              type="button"
+              class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
+              :class="subTabBtnClass('profiles')"
+              @click="subTab = 'profiles'"
+            >
+              <Route class="h-3.5 w-3.5 shrink-0" /> {{ t('agents.routing.tabProfiles', { count: profiles.length }) }}
+            </button>
+            <button
+              type="button"
+              class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
+              :class="subTabBtnClass('balancers')"
+              @click="subTab = 'balancers'"
+            >
+              <GitFork class="h-3.5 w-3.5 shrink-0" /> {{ t('agents.routing.tabBalancers', { count: (balancers || []).length }) }}
+            </button>
+            <button
+              type="button"
+              class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
+              :class="subTabBtnClass('tester')"
+              @click="subTab = 'tester'"
+            >
+              <Compass class="h-3.5 w-3.5 shrink-0" /> {{ t('agents.routing.tabTester') }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Top Filter + Preset Bar -->
+        <div
+          class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5"
+          data-testid="routing-toolbar"
+        >
+          <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 lg:flex-1 lg:min-w-0">
+            <div class="relative w-full sm:w-60">
+              <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                v-model="searchQuery"
+                type="text"
+                :placeholder="t('agents.routing.searchPlaceholder')"
+                class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+              />
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                class="inline-flex h-8 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+                :disabled="presetBusy"
+                @click="createFromPreset('basic-guard')"
+              >
+                <Sparkles class="h-3.5 w-3.5" />
+                {{ t('agents.routing.presetBasicGuard') }}
+              </button>
+              <button
+                type="button"
+                class="inline-flex h-8 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+                :disabled="presetBusy"
+                @click="createFromPreset('ai-streaming')"
+              >
+                {{ t('agents.routing.presetAiStreaming') }}
+              </button>
+              <button
+                type="button"
+                class="inline-flex h-8 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+                :disabled="presetBusy"
+                @click="createFromPreset('block-cn')"
+              >
+                {{ t('agents.routing.presetBlockCn') }}
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            class="inline-flex h-8 px-3 w-full sm:w-auto lg:shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
+            @click="emit('create')"
+          >
+            <Plus class="h-3.5 w-3.5" />
+            {{ t('agents.routing.createProfile') }}
+          </button>
+        </div>
+      </div>
+
+      <!-- Empty State -->
+      <div
+        v-if="filteredProfiles.length === 0"
+        class="py-12 px-4 flex flex-col items-center justify-center text-center gap-3 rounded-md border border-line bg-surface card-shadow"
+      >
       <div class="h-10 w-10 rounded-full border border-line bg-inset flex items-center justify-center text-fg-muted">
         <Route class="h-5 w-5" />
       </div>

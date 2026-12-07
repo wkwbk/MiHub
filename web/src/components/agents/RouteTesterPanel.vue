@@ -126,6 +126,10 @@ async function runRouteTest() {
 <template>
   <div class="space-y-4 text-xs">
     <div class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4 space-y-3">
+      <div v-if="$slots.subtabs" class="border-b border-line pb-3">
+        <slot name="subtabs" />
+      </div>
+
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2">
           <Compass class="h-4 w-4 text-fg-muted" />
@@ -249,15 +253,14 @@ async function runRouteTest() {
       </div>
     </div>
 
-    <div v-if="result" class="space-y-3">
+    <div v-if="result" class="rounded-md border border-line bg-surface card-shadow overflow-hidden">
       <!-- Decision Banner -->
       <div
-        class="rounded-md border card-shadow p-3.5 space-y-2"
-        :class="
-          result.matched
-            ? 'border-status-success-border bg-status-success-bg/40'
-            : 'border-line bg-surface'
-        "
+        class="p-3.5 sm:p-4 space-y-2"
+        :class="[
+          result.matched ? 'bg-status-success-bg/35' : '',
+          result.trace?.length ? 'border-b border-line' : '',
+        ]"
       >
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
@@ -304,9 +307,8 @@ async function runRouteTest() {
       </div>
 
       <!-- Evaluation Trace -->
-      <div v-if="result.trace?.length" class="rounded-md border border-line bg-surface card-shadow overflow-hidden">
-        <div class="overflow-x-auto">
-          <table class="w-full text-left text-xs border-collapse">
+      <div v-if="result.trace?.length" class="overflow-x-auto">
+        <table class="w-full text-left text-xs border-collapse">
             <thead>
               <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
                 <th class="py-2 px-3 font-medium">#</th>
@@ -338,7 +340,6 @@ async function runRouteTest() {
               </tr>
             </tbody>
           </table>
-        </div>
       </div>
     </div>
   </div>
