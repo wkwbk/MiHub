@@ -27,11 +27,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.3.5)
-  const localChangelog = `✨ **订阅组拉取通知独立开关、Agent 上报修复与移动端主机布局优化**
-- **订阅组拉取通知开关**：订阅组新增「被拉取时发送通知」独立开关（\`notifyOnAccess\`，默认开启），关闭后可单独屏蔽该订阅组的拉取推送提醒而不影响访问日志与下载统计。
-- **Agent 拨号与遥测修复**：保留自定义拨号 Token、跳过重复 Worker 下载并补齐 Agent 自身 CPU 占用率上报。
-- **移动端主机页面布局优化**：优化主机中心顶部导航栏与遥测卡片在移动端小屏下的排版与适配。`;
+  // 当前版本本地更新日志 (v1.3.6)
+  const localChangelog = `✨ **全站顶栏与页面边距统一优化、移动端细节打磨与 CSP 兼容修复**
+- **顶栏与二级 Tab 布局重构**：抽离统一顶栏设计 Token 与页面容器类，二级 Tab 栏改为纯色通栏一体化设计；消除切页过渡跳动，修复桌面端顶栏 1px 高度差导致的滚动抖动。
+- **移动端间距与按钮对齐优化**：统一移动端各页面上下左右边距为 16px，移除设置页多余底部留白；对齐设置页分类速查与保存按钮及短分割线，收紧顶栏图标按钮间距，优化主机遥测卡片间距。
+- **CSP 兼容修复**：允许 \`cloudflareinsights\` 脚本加载，避免 Cloudflare Web Analytics 被 CSP 拦截。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
