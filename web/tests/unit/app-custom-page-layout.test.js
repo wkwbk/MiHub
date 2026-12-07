@@ -76,6 +76,8 @@ async function mountApp({ path, sessionState }) {
       plugins: [pinia, router],
       stubs: {
         TooltipProvider: { template: '<div><slot /></div>' },
+        RouteErrorBoundary: { template: '<div><slot /></div>' },
+        RouterView: false,
       },
     },
   });
@@ -88,25 +90,27 @@ describe('App.vue custom page full-width container guard', () => {
     setActivePinia(createPinia());
   });
 
-  it('keeps centered max-w-7xl container when logged in on admin dashboard even when customPage disables default layout', async () => {
+  it('keeps centered app-page-container when logged in on admin dashboard even when customPage disables default layout', async () => {
     const wrapper = await mountApp({ path: '/panel/dashboard', sessionState: 'loggedIn' });
     const main = wrapper.find('main');
-    expect(main.classes()).toContain('max-w-7xl');
-    expect(main.classes()).toContain('mx-auto');
+    expect(main.classes()).not.toContain('min-h-dvh');
+    expect(main.find('.app-page-container').exists()).toBe(true);
     wrapper.unmount();
   });
 
   it('allows full-width container for logged-in layout previewing "/"', async () => {
     const wrapper = await mountApp({ path: '/', sessionState: 'loggedIn' });
     const main = wrapper.find('main');
-    expect(main.classes()).not.toContain('max-w-7xl');
+    expect(main.classes()).toContain('min-h-dvh');
+    expect(main.find('.app-page-container').exists()).toBe(false);
     wrapper.unmount();
   });
 
   it('allows full-width container for logged-out public visitors on "/"', async () => {
     const wrapper = await mountApp({ path: '/', sessionState: 'loggedOut' });
     const main = wrapper.find('main');
-    expect(main.classes()).not.toContain('max-w-7xl');
+    expect(main.classes()).toContain('min-h-dvh');
+    expect(main.classes()).not.toContain('app-page-container');
     wrapper.unmount();
   });
 });

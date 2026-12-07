@@ -282,7 +282,7 @@ const resolvedHelperText = computed(() => {
 
     <div v-else class="w-full">
       <div class="flex items-center gap-2">
-        <div class="relative flex-grow">
+        <div class="relative grow">
           <input
             :aria-label="resolvedCustomPlaceholder"
             :placeholder="resolvedCustomPlaceholder"
@@ -295,7 +295,7 @@ const resolvedHelperText = computed(() => {
         <button
           :aria-label="t('operators.backToList')"
           :title="t('operators.backToList')"
-          class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-md border border-line bg-transparent text-fg-muted transition-colors hover:bg-hover hover:text-fg"
+          class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-line bg-transparent text-fg-muted transition-colors hover:bg-hover hover:text-fg"
           type="button"
           @click="switchToSelect"
         >

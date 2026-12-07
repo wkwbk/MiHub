@@ -132,7 +132,7 @@ const goToPage = (page: number): void => {
       <div class="flex items-center justify-center space-x-3">
         <button
           :disabled="currentPage <= 1"
-          class="max-w-[100px] flex-1 rounded-md border border-line bg-transparent px-3 py-1.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50"
+          class="max-w-25 flex-1 rounded-md border border-line bg-transparent px-3 py-1.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50"
           @click="goToPage(currentPage - 1)"
         >
           {{ t('common.prevPage') }}
@@ -142,7 +142,7 @@ const goToPage = (page: number): void => {
         </span>
         <button
           :disabled="currentPage >= totalPages"
-          class="max-w-[100px] flex-1 rounded-md border border-line bg-transparent px-3 py-1.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50"
+          class="max-w-25 flex-1 rounded-md border border-line bg-transparent px-3 py-1.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50"
           @click="goToPage(currentPage + 1)"
         >
           {{ t('common.nextPage') }}

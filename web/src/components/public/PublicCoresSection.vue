@@ -237,7 +237,7 @@ onUnmounted(() => {
             <div class="flex items-center gap-2 min-w-0">
               <span
                 :title="getCoreVersionLabel(core)"
-                class="font-mono text-xs text-fg-muted bg-transparent border border-line px-2 py-0.5 rounded-md truncate max-w-[140px] shrink-0"
+                class="font-mono text-xs text-fg-muted bg-transparent border border-line px-2 py-0.5 rounded-md truncate max-w-35 shrink-0"
               >
                 {{ getCoreVersionLabel(core) }}
               </span>

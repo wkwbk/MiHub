@@ -65,7 +65,7 @@ const statusLabel = computed(() => {
   <div class="min-h-screen flex flex-col bg-canvas text-fg transition-colors duration-200">
     <header
       v-if="!hideHeader"
-      class="sticky top-0 z-40 bg-white/75 dark:bg-[#0e0e0e]/75 backdrop-blur-md border-b border-black/[0.08] dark:border-white/[0.09] transition-colors duration-200"
+      class="sticky top-0 z-40 bg-white/75 dark:bg-[#0e0e0e]/75 backdrop-blur-md border-b border-black/8 dark:border-white/9 transition-colors duration-200"
       data-testid="portal-header"
     >
       <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -141,7 +141,7 @@ const statusLabel = computed(() => {
       :class="
         useDefaultLayout
           ? 'grow w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-4'
-          : 'grow w-full min-h-[100dvh]'
+          : 'grow w-full min-h-dvh'
       "
     >
       <CustomPortalRenderer

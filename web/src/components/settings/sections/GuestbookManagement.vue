@@ -243,7 +243,7 @@ onMounted(() => {
             <span class="text-xs font-mono text-fg-subtle">{{ formatDate(msg.createdAt) }}</span>
           </div>
 
-          <div class="mb-3 text-sm text-fg-muted break-words leading-relaxed">
+          <div class="mb-3 text-sm text-fg-muted wrap-break-word leading-relaxed">
             {{ msg.content }}
           </div>
 

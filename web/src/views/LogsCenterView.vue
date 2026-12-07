@@ -148,12 +148,12 @@ async function handleExportDiagnostics(): Promise<void> {
       <div
         v-if="tabsCanScrollLeft"
         aria-hidden="true"
-        class="pointer-events-none sm:hidden absolute inset-y-px left-px w-6 rounded-l-md bg-gradient-to-r from-surface to-transparent"
+        class="pointer-events-none sm:hidden absolute inset-y-px left-px w-6 rounded-l-md bg-linear-to-r from-surface to-transparent"
       />
       <div
         v-if="tabsCanScrollRight"
         aria-hidden="true"
-        class="pointer-events-none sm:hidden absolute inset-y-px right-px w-7 rounded-r-md bg-gradient-to-l from-surface to-transparent"
+        class="pointer-events-none sm:hidden absolute inset-y-px right-px w-7 rounded-r-md bg-linear-to-l from-surface to-transparent"
       />
     </div>
 

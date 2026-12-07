@@ -81,7 +81,7 @@ const { t } = useI18n();
         v-model="form.wgDns"
         type="text"
         placeholder="1.1.1.1, 1.0.0.1"
-        class="flex-1 min-w-[180px] h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+        class="flex-1 min-w-45 h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg"
       />
       <label class="inline-flex items-center gap-2 text-fg-muted cursor-pointer">
         <Switch v-model="form.wgNoKernelTun" />

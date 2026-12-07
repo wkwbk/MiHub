@@ -63,7 +63,7 @@ const orderedSelectedNodes = computed({
 <template>
   <div
     v-if="nodes.length > 0"
-    :class="layout === 'split' ? 'grid grid-cols-1 lg:grid-cols-2 gap-4 lg:h-[460px]' : 'space-y-2'"
+    :class="layout === 'split' ? 'grid grid-cols-1 lg:grid-cols-2 gap-4 lg:h-115' : 'space-y-2'"
   >
     <div :class="layout === 'split' ? 'flex flex-col space-y-2 min-h-0' : 'space-y-2'">
       <div class="flex h-7 items-center justify-between gap-2 shrink-0">

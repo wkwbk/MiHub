@@ -210,7 +210,7 @@ describe('PublicProfilesView hero loading state', () => {
 
     const renderer = wrapper.find('.custom-renderer-stub');
     expect(renderer.exists()).toBe(true);
-    expect(renderer.classes()).toContain('min-h-[100dvh]');
+    expect(renderer.classes()).toContain('min-h-dvh');
     expect(renderer.classes()).toContain('w-full');
     expect(renderer.classes()).not.toContain('max-w-7xl');
   });

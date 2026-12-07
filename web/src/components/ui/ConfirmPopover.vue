@@ -61,7 +61,7 @@ const handleCancel = () => {
       </div>
     </PopoverAnchor>
 
-    <PopoverContent class="w-[280px] border-line-strong bg-surface p-3.5 shadow-xl" @click.stop>
+    <PopoverContent class="w-70 border-line-strong bg-surface p-3.5 shadow-xl" @click.stop>
       <p v-if="title" class="text-xs font-semibold text-fg">
         {{ title }}
       </p>

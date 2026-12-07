@@ -135,7 +135,7 @@ async function handleClear(): Promise<void> {
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
-        <div class="relative flex-1 min-w-[210px]">
+        <div class="relative flex-1 min-w-52.5">
           <Search class="h-3.5 w-3.5 text-fg-subtle absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <Input
             v-model="searchQuery"
@@ -144,7 +144,7 @@ async function handleClear(): Promise<void> {
           />
         </div>
         <Select v-model="statusFilter">
-          <SelectTrigger class="h-8 w-[140px] text-xs">
+          <SelectTrigger class="h-8 w-35 text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

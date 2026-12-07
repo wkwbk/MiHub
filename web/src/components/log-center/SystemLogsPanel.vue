@@ -434,7 +434,7 @@ onUnmounted(() => {
               :model-value="serverLevel"
               @update:model-value="handleServerLevelChange(String($event))"
             >
-              <SelectTrigger class="h-8 w-[104px] text-xs" data-testid="server-log-level-select">
+              <SelectTrigger class="h-8 w-26 text-xs" data-testid="server-log-level-select">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -462,7 +462,7 @@ onUnmounted(() => {
 
         <div class="flex flex-wrap items-center gap-2">
           <Select v-if="files.length > 1" v-model="selectedFile">
-            <SelectTrigger class="h-8 w-[170px] text-xs font-mono">
+            <SelectTrigger class="h-8 w-42.5 text-xs font-mono">
               <SelectValue :placeholder="t('logsCenter.system.fileLabel')" />
             </SelectTrigger>
             <SelectContent>
@@ -513,7 +513,7 @@ onUnmounted(() => {
 
       <!-- Filter row -->
       <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-line-subtle">
-        <div class="relative flex-1 min-w-[210px]">
+        <div class="relative flex-1 min-w-52.5">
           <Search class="h-3.5 w-3.5 text-fg-subtle absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <Input
             v-model="searchQuery"
@@ -524,7 +524,7 @@ onUnmounted(() => {
         </div>
 
         <Select v-model="filterLevel">
-          <SelectTrigger class="h-8 w-[124px] text-xs" data-testid="system-logs-level-filter">
+          <SelectTrigger class="h-8 w-31 text-xs" data-testid="system-logs-level-filter">
             <SelectValue :placeholder="t('logsCenter.system.levelFilter')" />
           </SelectTrigger>
           <SelectContent>
@@ -537,7 +537,7 @@ onUnmounted(() => {
         </Select>
 
         <Select v-model="filterModule">
-          <SelectTrigger class="h-8 w-[140px] text-xs" data-testid="system-logs-module-filter">
+          <SelectTrigger class="h-8 w-35 text-xs" data-testid="system-logs-module-filter">
             <SelectValue :placeholder="t('logsCenter.system.moduleFilter')" />
           </SelectTrigger>
           <SelectContent>

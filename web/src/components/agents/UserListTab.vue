@@ -426,7 +426,7 @@ async function copyAllLinks(user: UserSpec) {
       <div class="rounded-md border border-line bg-elevated-card overflow-hidden">
         <div
           ref="containerRef"
-          :class="isVirtualized ? 'max-h-[640px] overflow-auto [contain:layout_paint]' : 'overflow-x-auto'"
+          :class="isVirtualized ? 'max-h-160 overflow-auto contain-[layout_paint]' : 'overflow-x-auto'"
           data-testid="user-table-scroll-container"
           @scroll="handleScroll"
         >
@@ -439,7 +439,7 @@ async function copyAllLinks(user: UserSpec) {
                     role="checkbox"
                     :aria-checked="allSelected ? 'true' : someSelected ? 'mixed' : 'false'"
                     :aria-label="t('agents.users.selectAllAria')"
-                    class="inline-flex h-4 w-4 items-center justify-center rounded-[4px] border align-middle transition-colors"
+                    class="inline-flex h-4 w-4 items-center justify-center rounded-md border align-middle transition-colors"
                     :class="
                       allSelected || someSelected
                         ? 'border-accent bg-accent text-accent-fg'
@@ -453,7 +453,7 @@ async function copyAllLinks(user: UserSpec) {
                 </th>
                 <th class="py-2.5 px-3 font-medium">{{ t('agents.users.colUser') }}</th>
                 <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.users.colInbounds') }}</th>
-                <th class="py-2.5 px-3 font-medium min-w-[200px]">{{ t('agents.users.colQuota') }}</th>
+                <th class="py-2.5 px-3 font-medium min-w-50">{{ t('agents.users.colQuota') }}</th>
                 <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.users.colExpiry') }}</th>
                 <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.users.colSubSync') }}</th>
                 <th class="w-16 py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.users.colEnabled') }}</th>
@@ -476,7 +476,7 @@ async function copyAllLinks(user: UserSpec) {
                     role="checkbox"
                     :aria-checked="selectedIdSet.has(u.id) ? 'true' : 'false'"
                     :aria-label="t('agents.users.selectRowAria', { email: u.email })"
-                    class="inline-flex h-4 w-4 items-center justify-center rounded-[4px] border align-middle transition-colors"
+                    class="inline-flex h-4 w-4 items-center justify-center rounded-md border align-middle transition-colors"
                     :class="
                       selectedIdSet.has(u.id)
                         ? 'border-accent bg-accent text-accent-fg'
@@ -488,7 +488,7 @@ async function copyAllLinks(user: UserSpec) {
                   </button>
                 </td>
 
-                <td class="py-2.5 px-3 min-w-[160px]">
+                <td class="py-2.5 px-3 min-w-40">
                   <div class="flex flex-col gap-0.5">
                     <div class="inline-flex items-center gap-1.5 flex-wrap">
                       <button
@@ -521,7 +521,7 @@ async function copyAllLinks(user: UserSpec) {
                         ≤ {{ u.maxOnlineIps }} IP
                       </span>
                     </div>
-                    <span v-if="u.note" class="text-[11px] text-fg-muted truncate max-w-[240px]">
+                    <span v-if="u.note" class="text-[11px] text-fg-muted truncate max-w-60">
                       {{ u.note }}
                     </span>
                   </div>

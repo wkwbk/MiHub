@@ -153,7 +153,7 @@ const submitLogin = async () => {
 </script>
 
 <template>
-  <div class="w-full max-w-[420px] relative z-10 px-6">
+  <div class="w-full max-w-105 relative z-10 px-6">
     <div class="relative bg-surface card-shadow border border-line rounded-md p-8 overflow-hidden">
       <div class="flex flex-col items-center relative z-10">
         <div class="w-16 h-16 mb-6 relative group cursor-default">
@@ -252,7 +252,7 @@ const submitLogin = async () => {
           </div>
 
           <transition name="fade">
-            <p v-if="error" class="mt-2 text-center text-xs text-status-danger font-medium break-words" role="alert">
+            <p v-if="error" class="mt-2 text-center text-xs text-status-danger font-medium wrap-break-word" role="alert">
               {{ error }}
             </p>
           </transition>

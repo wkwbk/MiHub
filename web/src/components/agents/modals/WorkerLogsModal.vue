@@ -178,7 +178,7 @@ function submitUpgrade() {
       </DialogHeader>
       <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
         <div class="space-y-2.5 text-xs">
-          <div v-if="logsMeta.lastError" class="callout-danger font-mono break-words">
+          <div v-if="logsMeta.lastError" class="callout-danger font-mono wrap-break-word">
             {{ t('agents.modals.workerLogs.lastErrorPrefix') }} {{ logsMeta.lastError }}
           </div>
           <div

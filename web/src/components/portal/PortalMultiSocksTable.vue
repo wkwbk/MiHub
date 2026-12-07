@@ -239,7 +239,7 @@ defineExpose({
     <div
       v-if="filteredBindings.length > 0"
       ref="containerRef"
-      class="max-h-[480px] overflow-auto rounded-md border border-line [contain:layout_paint]"
+      class="max-h-120 overflow-auto rounded-md border border-line contain-[layout_paint]"
       data-testid="portal-socks-scroll-container"
       @scroll="handleScroll"
     >
@@ -261,7 +261,7 @@ defineExpose({
           <tr
             v-for="item in visibleBindings"
             :key="item.port"
-            class="h-[44px] border-b border-line hover:bg-hover/60"
+            class="h-11 border-b border-line hover:bg-hover/60"
             data-testid="portal-socks-row"
           >
             <td class="px-3 py-2 font-mono font-semibold text-fg whitespace-nowrap">{{ item.port }}</td>
@@ -271,7 +271,7 @@ defineExpose({
                 SOCKS5
               </span>
             </td>
-            <td :title="item.proxyName" class="px-3 py-2 text-fg max-w-[260px] sm:max-w-[360px] truncate">
+            <td :title="item.proxyName" class="px-3 py-2 text-fg max-w-65 sm:max-w-90 truncate">
               {{ item.proxyName }}
             </td>
             <td class="px-3 py-2 whitespace-nowrap">

@@ -214,7 +214,7 @@ function handleCardContextMenu(event: MouseEvent): void {
           v-for="tag in visibleTags"
           :key="tag"
           :title="tag"
-          class="inline-flex h-5 max-w-[110px] shrink-0 items-center rounded-md border border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
+          class="inline-flex h-5 max-w-27.5 shrink-0 items-center rounded-md border border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
           data-testid="profile-tag-badge"
           type="button"
           @click.stop="emit('filter-tag', tag)"

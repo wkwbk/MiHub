@@ -603,7 +603,7 @@ function updateIndexStart(val: number): void {
                   v-for="(item, idx) in previewItems"
                   :key="item.id"
                   :class="[
-                    item.changed ? 'bg-emerald-500/[0.04]' : '',
+                    item.changed ? 'bg-emerald-500/4' : '',
                     showIndexColumn
                       ? 'grid-cols-[2.25rem_minmax(0,1fr)_1.25rem_minmax(0,1fr)] px-3'
                       : 'grid-cols-[minmax(0,1fr)_20px_minmax(0,1fr)] px-3.5',

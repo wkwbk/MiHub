@@ -96,7 +96,7 @@ const statusLabel = computed(() => {
       data-testid="portal-notice-banner"
     >
       <BellRing class="h-4 w-4 text-primary-500 shrink-0 mt-0.5" />
-      <div class="min-w-0 break-words">{{ portalData.notice }}</div>
+      <div class="min-w-0 wrap-break-word">{{ portalData.notice }}</div>
     </div>
 
     <div class="grid grid-cols-1 md:grid-cols-3 gap-3">

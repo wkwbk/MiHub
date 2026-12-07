@@ -375,7 +375,7 @@ const { t } = useI18n();
               v-model="form.realityDest"
               type="text"
               placeholder="www.microsoft.com:443"
-              class="w-full sm:w-auto sm:flex-1 sm:min-w-[180px] h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+              class="w-full sm:w-auto sm:flex-1 sm:min-w-45 h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
             />
             <button
               type="button"
@@ -399,7 +399,7 @@ const { t } = useI18n();
 
         <div
           v-if="realityScanResult"
-          class="sm:ml-[136px] rounded-md border p-2.5 text-[11px] space-y-1"
+          class="sm:ml-34 rounded-md border p-2.5 text-[11px] space-y-1"
           :class="
             realityScanResult.feasible
               ? 'border-status-success-border bg-status-success-bg/50'

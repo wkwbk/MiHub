@@ -142,7 +142,7 @@ const getProtocolDot = (protocol?: string) => {
       >
         <!-- 左侧：图标与信息 -->
         <div class="flex items-center gap-2.5 flex-1 min-w-0">
-          <div v-if="selectionMode" class="flex-shrink-0">
+          <div v-if="selectionMode" class="shrink-0">
             <div
               :class="selectedUrls.has(row.node.url) ? 'bg-accent border-accent text-accent-fg' : 'border-line-strong'"
               class="w-4 h-4 rounded-sm border flex items-center justify-center transition-colors"
@@ -164,7 +164,7 @@ const getProtocolDot = (protocol?: string) => {
               </span>
               <span
                 v-if="row.info.region"
-                class="inline-flex h-5 max-w-[84px] shrink-0 items-center rounded-md border border-line bg-surface px-2 text-xs font-medium leading-none text-fg-muted"
+                class="inline-flex h-5 max-w-21 shrink-0 items-center rounded-md border border-line bg-surface px-2 text-xs font-medium leading-none text-fg-muted"
               >
                 <span class="truncate">{{ row.info.region }}</span>
               </span>
@@ -252,7 +252,7 @@ const getProtocolDot = (protocol?: string) => {
                 </span>
                 <span
                   :title="row.info.region || 'UNKNOWN'"
-                  class="inline-flex h-5 max-w-[120px] shrink-0 items-center rounded-md border border-line bg-surface px-2 text-xs font-medium leading-none text-fg-muted"
+                  class="inline-flex h-5 max-w-30 shrink-0 items-center rounded-md border border-line bg-surface px-2 text-xs font-medium leading-none text-fg-muted"
                 >
                   <span class="truncate">{{ row.info.region || 'UNKNOWN' }}</span>
                 </span>

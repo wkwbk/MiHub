@@ -35,7 +35,7 @@ const emit = defineEmits<{
   <div class="relative w-full">
     <div class="relative bg-surface card-shadow rounded-md p-6 lg:p-8 border border-line">
       <div class="flex flex-col lg:flex-row items-center gap-6 lg:gap-10">
-        <div class="flex-shrink-0 flex flex-col items-center lg:items-start text-center lg:text-left space-y-2.5">
+        <div class="shrink-0 flex flex-col items-center lg:items-start text-center lg:text-left space-y-2.5">
           <div
             class="inline-flex items-center gap-1.5 rounded-md border border-line bg-transparent px-2.5 py-0.5 text-xs font-medium uppercase tracking-wider text-fg-muted"
           >
@@ -56,7 +56,7 @@ const emit = defineEmits<{
                 v-for="tag in profileTags"
                 :key="tag"
                 :title="tag"
-                class="max-w-[140px] truncate rounded-md border border-line bg-elevated-card px-2 py-0.5 text-xs font-medium text-fg-muted"
+                class="max-w-35 truncate rounded-md border border-line bg-elevated-card px-2 py-0.5 text-xs font-medium text-fg-muted"
               >
                 {{ tag }}
               </span>
@@ -72,7 +72,7 @@ const emit = defineEmits<{
           </p>
         </div>
 
-        <div class="flex-shrink-0 w-full lg:w-auto flex flex-col gap-2.5 min-w-[200px]">
+        <div class="shrink-0 w-full lg:w-auto flex flex-col gap-2.5 min-w-50">
           <button
             class="group flex w-full items-center justify-center rounded-md bg-accent hover:opacity-90 px-5 py-2.5 text-xs font-medium text-accent-fg transition-colors shadow-none"
             @click="emit('quick-import', profile)"

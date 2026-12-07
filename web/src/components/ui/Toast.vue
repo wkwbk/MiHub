@@ -56,7 +56,7 @@ const handleClose = (id: string): void => {
               class="toast-close-btn absolute top-2 right-2 flex items-center justify-center rounded-md text-fg-subtle hover:text-fg hover:bg-hover transition-colors focus-visible:outline-none w-6 h-6 touch-target"
               @click="handleClose(toast.id)"
             >
-              <X class="w-3.5 h-3.5 flex-shrink-0" />
+              <X class="w-3.5 h-3.5 shrink-0" />
             </button>
 
             <!-- 圆点和消息 -->
@@ -65,14 +65,14 @@ const handleClose = (id: string): void => {
 
               <!-- 消息内容 -->
               <div class="flex-1 min-w-0">
-                <p class="text-xs font-medium text-fg leading-relaxed break-words">
+                <p class="text-xs font-medium text-fg leading-relaxed wrap-break-word">
                   {{ toast.message }}
                 </p>
               </div>
             </div>
 
             <!-- 进度条 -->
-            <div class="absolute bottom-0 left-0 right-0 h-[1px] bg-line">
+            <div class="absolute bottom-0 left-0 right-0 h-px bg-line">
               <div
                 :style="{ animationDuration: `${toast.duration}ms` }"
                 class="h-full bg-fg-subtle ease-linear progress-bar"

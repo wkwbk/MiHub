@@ -176,7 +176,7 @@ function clearActiveBaseConfig(): void {
       <Textarea
         v-model="activeBaseConfigText"
         :placeholder="t('settings.visualBaseConfigPlaceholder')"
-        class="min-h-[130px] p-3 font-mono text-xs"
+        class="min-h-32.5 p-3 font-mono text-xs"
       />
       <div v-if="baseConfigValidationError || activeBaseConfigText" class="flex items-center justify-between gap-2">
         <p v-if="baseConfigValidationError" class="text-xs text-status-danger">

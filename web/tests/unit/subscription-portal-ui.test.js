@@ -301,7 +301,7 @@ describe('SubscriptionPortalView & Custom Portal Page Designer', () => {
 
     const container = wrapper.find('[data-testid="portal-socks-scroll-container"]');
     expect(container.exists()).toBe(true);
-    expect(container.classes()).toContain('max-h-[480px]');
+    expect(container.classes()).toContain('max-h-120');
 
     // 初始仅挂载窗口期附近少量 DOM 行
     const initialRows = wrapper.findAll('[data-testid="portal-socks-row"]');

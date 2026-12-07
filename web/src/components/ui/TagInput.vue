@@ -224,7 +224,7 @@ const handlePopoverOpenChange = (nextOpen: boolean) => {
         <div
           ref="containerRef"
           :class="isOpen ? 'border-line-strong' : 'border-line hover:border-line-strong'"
-          class="flex min-h-[38px] w-full flex-wrap items-center gap-1.5 rounded-md border bg-inset pl-8 pr-8 py-1.5 text-sm transition-colors duration-200 cursor-text"
+          class="flex min-h-9.5 w-full flex-wrap items-center gap-1.5 rounded-md border bg-inset pl-8 pr-8 py-1.5 text-sm transition-colors duration-200 cursor-text"
           @click="focusInput"
         >
           <div class="pointer-events-none absolute left-2.5 top-2.5 text-fg-subtle">
@@ -236,7 +236,7 @@ const handlePopoverOpenChange = (nextOpen: boolean) => {
           <span
             v-for="tag in selectedTags"
             :key="tag"
-            class="inline-flex max-w-[180px] items-center gap-1 rounded border border-line bg-active px-2 py-0.5 text-xs font-medium text-fg"
+            class="inline-flex max-w-45 items-center gap-1 rounded border border-line bg-active px-2 py-0.5 text-xs font-medium text-fg"
             data-testid="tag-input-chip"
           >
             <span class="truncate">{{ tag }}</span>
@@ -257,7 +257,7 @@ const handlePopoverOpenChange = (nextOpen: boolean) => {
             :placeholder="selectedTags.length === 0 ? placeholder : ''"
             :value="inputText"
             aria-haspopup="listbox"
-            class="min-w-[80px] flex-1 bg-transparent text-xs text-fg placeholder:text-fg-subtle focus:outline-none py-0.5"
+            class="min-w-20 flex-1 bg-transparent text-xs text-fg placeholder:text-fg-subtle focus:outline-none py-0.5"
             role="combobox"
             type="text"
             @blur="handleBlur"
@@ -281,7 +281,7 @@ const handlePopoverOpenChange = (nextOpen: boolean) => {
         align="start"
         :collision-padding="8"
         :side-offset="6"
-        class="max-h-56 w-[var(--reka-popper-anchor-width)] overflow-y-auto p-1"
+        class="max-h-56 w-(--reka-popper-anchor-width) overflow-y-auto p-1"
         data-testid="tag-input-dropdown"
         role="listbox"
         @close-auto-focus.prevent

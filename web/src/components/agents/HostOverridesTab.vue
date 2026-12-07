@@ -156,7 +156,7 @@ async function deleteHost(h: HostOverrideSpec) {
               class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
               :class="h.enabled ? '' : 'opacity-65'"
             >
-              <td class="py-2.5 px-3 min-w-[160px]">
+              <td class="py-2.5 px-3 min-w-40">
                 <div class="font-semibold text-fg">{{ h.remark }}</div>
                 <div v-if="(h.tags || []).length > 0" class="flex flex-wrap gap-1 mt-1">
                   <span

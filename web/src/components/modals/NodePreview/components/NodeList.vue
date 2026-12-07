@@ -142,7 +142,7 @@ const getProtocolDot = (protocol?: string) => {
           <!-- 表头 -->
           <div class="sticky top-0 z-10 border-b border-line bg-surface">
             <div
-              class="grid min-h-[2.75rem] grid-cols-12 gap-2 px-4 py-2 items-center text-xs font-medium text-fg-subtle uppercase tracking-wider"
+              class="grid min-h-11 grid-cols-12 gap-2 px-4 py-2 items-center text-xs font-medium text-fg-subtle uppercase tracking-wider"
             >
               <div v-if="selectionMode" class="col-span-1 flex justify-center text-fg-subtle">
                 {{ t('nodePreview.columnPick') }}
@@ -179,14 +179,14 @@ const getProtocolDot = (protocol?: string) => {
               v-for="row in visibleItems"
               :key="`${row.node.url}_${row.index}`"
               :class="{
-                '!bg-active': selectionMode && selectedUrls.has(row.node.url),
+                'bg-active!': selectionMode && selectedUrls.has(row.node.url),
                 'cursor-pointer': selectionMode,
                 'opacity-55': showNodeSwitch && !row.enabled,
               }"
               class="group border-b last:border-b-0 border-line odd:bg-inset even:bg-surface/60 hover:bg-hover transition-colors"
               @click="handleRowClick(row.node)"
             >
-              <div class="grid min-h-[3rem] grid-cols-12 gap-2 px-4 py-2 items-center">
+              <div class="grid min-h-12 grid-cols-12 gap-2 px-4 py-2 items-center">
                 <div v-if="selectionMode" class="col-span-1 flex justify-center">
                   <div
                     :class="

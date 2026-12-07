@@ -617,7 +617,7 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
           <template v-else>
             <!-- Zone Selector Toolbar -->
             <div class="flex flex-wrap items-center justify-between gap-2.5">
-              <div class="flex items-center gap-2 w-full sm:flex-1 sm:min-w-[220px] sm:max-w-md">
+              <div class="flex items-center gap-2 w-full sm:flex-1 sm:min-w-55 sm:max-w-md">
                 <span class="text-fg-muted shrink-0">{{ t('agents.modals.cloudflare.zoneLabel') }}</span>
                 <Select
                   :model-value="selectedZoneId || undefined"
@@ -799,7 +799,7 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
                         </span>
                       </td>
                       <td class="py-2.5 px-3 font-mono text-fg">{{ rec.name }}</td>
-                      <td class="py-2.5 px-3 font-mono text-fg-muted max-w-[220px] truncate" :title="hideIp && isIpRecord(rec) ? t('agents.modals.cloudflare.maskedIpTitle') : rec.content">
+                      <td class="py-2.5 px-3 font-mono text-fg-muted max-w-55 truncate" :title="hideIp && isIpRecord(rec) ? t('agents.modals.cloudflare.maskedIpTitle') : rec.content">
                         <span class="inline-block" :class="hideIp && isIpRecord(rec) ? BLURRED_IP_CLASS : ''">{{ rec.content }}</span>
                       </td>
                       <td class="py-2.5 px-3 font-mono text-fg-muted">

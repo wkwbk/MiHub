@@ -13,7 +13,7 @@ defineOptions({
 });
 
 const dialogContentVariants = cva(
-  'modal-surface text-fg data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] z-[var(--z-modal)] flex w-full max-w-[calc(100%-1.5rem)] max-h-[85vh] lg:max-h-[90vh] translate-x-[-50%] translate-y-[-50%] flex-col gap-0 overflow-hidden rounded-lg p-0 text-left duration-200 focus-visible:outline-none',
+  'modal-surface text-fg data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] z-(--z-modal) flex w-full max-w-[calc(100%-1.5rem)] max-h-[85vh] lg:max-h-[90vh] translate-x-[-50%] translate-y-[-50%] flex-col gap-0 overflow-hidden rounded-lg p-0 text-left duration-200 focus-visible:outline-none',
   {
     variants: {
       size: {

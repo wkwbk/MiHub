@@ -414,7 +414,7 @@ async function deleteInbound(id: string) {
       <div class="rounded-md border border-line bg-elevated-card overflow-hidden">
         <div
           ref="containerRef"
-          :class="isVirtualized ? 'max-h-[640px] overflow-auto [contain:layout_paint]' : 'overflow-x-auto'"
+          :class="isVirtualized ? 'max-h-160 overflow-auto contain-[layout_paint]' : 'overflow-x-auto'"
           data-testid="inbound-table-scroll-container"
           @scroll="handleScroll"
         >
@@ -427,7 +427,7 @@ async function deleteInbound(id: string) {
                     role="checkbox"
                     :aria-checked="allSelected ? 'true' : someSelected ? 'mixed' : 'false'"
                     :aria-label="t('agents.inbounds.selectAllAria')"
-                    class="inline-flex h-4 w-4 items-center justify-center rounded-[4px] border align-middle transition-colors"
+                    class="inline-flex h-4 w-4 items-center justify-center rounded-md border align-middle transition-colors"
                     :class="
                       allSelected || someSelected
                         ? 'border-accent bg-accent text-accent-fg'
@@ -465,7 +465,7 @@ async function deleteInbound(id: string) {
                     role="checkbox"
                     :aria-checked="selectedIdSet.has(ib.id) ? 'true' : 'false'"
                     :aria-label="t('agents.inbounds.selectRowAria', { remark: ib.remark })"
-                    class="inline-flex h-4 w-4 items-center justify-center rounded-[4px] border align-middle transition-colors"
+                    class="inline-flex h-4 w-4 items-center justify-center rounded-md border align-middle transition-colors"
                     :class="
                       selectedIdSet.has(ib.id)
                         ? 'border-accent bg-accent text-accent-fg'
@@ -477,7 +477,7 @@ async function deleteInbound(id: string) {
                   </button>
                 </td>
 
-                <td class="py-2.5 px-3 min-w-[160px]">
+                <td class="py-2.5 px-3 min-w-40">
                   <div class="flex flex-col gap-1">
                     <button
                       type="button"

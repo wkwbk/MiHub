@@ -398,7 +398,7 @@ const handleConfirm = async () => {
               <span
                 v-if="fileNameHint"
                 :title="fileNameHint"
-                class="font-mono text-xs text-fg-subtle max-w-[10rem] truncate"
+                class="font-mono text-xs text-fg-subtle max-w-40 truncate"
               >
                 {{ fileNameHint }}
               </span>

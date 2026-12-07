@@ -78,7 +78,7 @@ onUnmounted(() => {
       v-if="state.open"
       ref="menuRef"
       :style="{ left: `${posX}px`, top: `${posY}px` }"
-      class="popover-surface fixed z-[1250000] min-w-[168px] rounded-md p-1 select-none"
+      class="popover-surface fixed z-1250000 min-w-42 rounded-md p-1 select-none"
       role="menu"
       @contextmenu.prevent
     >

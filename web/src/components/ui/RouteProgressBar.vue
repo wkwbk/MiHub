@@ -20,7 +20,7 @@ const { t } = useI18n();
 </script>
 
 <template>
-  <div v-if="isNavigating" aria-hidden="true" class="fixed top-0 left-0 right-0 z-[100] h-[2px] pointer-events-none">
+  <div v-if="isNavigating" aria-hidden="true" class="fixed top-0 left-0 right-0 z-100 h-0.5 pointer-events-none">
     <div
       :class="isFadingOut ? 'opacity-0' : 'opacity-100'"
       :style="{ width: `${progress}%` }"

@@ -269,7 +269,7 @@ const {
           <!-- 分屏编辑与实时预览 -->
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
             <!-- 左侧代码区 -->
-            <div class="h-[500px] rounded-md border border-line bg-inset flex flex-col overflow-hidden">
+            <div class="h-125 rounded-md border border-line bg-inset flex flex-col overflow-hidden">
               <div
                 v-if="activeCodeTab === 'html'"
                 class="flex items-center gap-1.5 px-2.5 py-2 border-b border-line bg-surface/60 overflow-x-auto no-scrollbar shrink-0"

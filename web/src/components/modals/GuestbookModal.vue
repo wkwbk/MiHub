@@ -257,7 +257,7 @@ const submitMessage = async () => {
           />
           <div v-else class="flex items-center gap-3">
             <div
-              class="min-w-[80px] select-none rounded-md border border-line bg-inset px-3 py-2 text-center font-mono text-sm font-semibold text-fg"
+              class="min-w-20 select-none rounded-md border border-line bg-inset px-3 py-2 text-center font-mono text-sm font-semibold text-fg"
             >
               {{ captcha.num1 }} {{ captcha.operator }} {{ captcha.num2 }} = ?
             </div>

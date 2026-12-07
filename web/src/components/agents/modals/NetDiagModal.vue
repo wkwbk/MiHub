@@ -363,7 +363,7 @@ function toggleHops(key: string) {
                 class="flex-1 min-w-0 h-full flex flex-col justify-end items-center gap-1 pb-1"
                 :title="t('agents.modals.netdiag.bucketTitle', { hour: b.hour, up: formatBytes(b.up || 0), down: formatBytes(b.down || 0) })"
               >
-                <div class="w-full max-w-[18px] flex flex-col justify-end rounded-sm overflow-hidden bg-hover/60" :style="{ height: `${Math.max(4, Math.round((((b.up || 0) + (b.down || 0)) / trafficStats.maxTotal) * 84))}px` }">
+                <div class="w-full max-w-4.5 flex flex-col justify-end rounded-sm overflow-hidden bg-hover/60" :style="{ height: `${Math.max(4, Math.round((((b.up || 0) + (b.down || 0)) / trafficStats.maxTotal) * 84))}px` }">
                   <div
                     class="w-full bg-emerald-500/80"
                     :style="{ height: `${(b.up || 0) + (b.down || 0) > 0 ? Math.round(((b.down || 0) / ((b.up || 0) + (b.down || 0))) * 100) : 50}%` }"

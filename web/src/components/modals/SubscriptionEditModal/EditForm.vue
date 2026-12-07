@@ -172,7 +172,7 @@ const testProxyConnectivity = async (): Promise<void> => {
         />
         <button
           :disabled="isTestingProxy || !editingSubscription.fetchProxy || !editingSubscription.url"
-          class="h-[38px] px-3.5 bg-transparent border border-line text-fg-muted rounded-md text-xs font-medium hover:bg-hover hover:text-fg disabled:opacity-50 transition-colors shrink-0 flex items-center justify-center whitespace-nowrap"
+          class="h-9.5 px-3.5 bg-transparent border border-line text-fg-muted rounded-md text-xs font-medium hover:bg-hover hover:text-fg disabled:opacity-50 transition-colors shrink-0 flex items-center justify-center whitespace-nowrap"
           type="button"
           @click="testProxyConnectivity"
         >

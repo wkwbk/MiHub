@@ -75,7 +75,7 @@ const isProcessedToggleVisible = computed(() => {
               v-model="searchModel"
               :aria-label="t('nodePreview.searchLabel')"
               :placeholder="t('nodePreview.searchPlaceholder')"
-              class="h-[38px] w-full rounded-md border border-line bg-inset px-3 py-2 pr-9 text-sm text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-hidden transition-colors shadow-none"
+              class="h-9.5 w-full rounded-md border border-line bg-inset px-3 py-2 pr-9 text-sm text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-hidden transition-colors shadow-none"
               type="text"
             />
             <div class="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none text-fg-subtle">
@@ -90,7 +90,7 @@ const isProcessedToggleVisible = computed(() => {
             :class="
               showProcessed ? 'bg-active text-fg border-line-strong' : 'bg-transparent text-fg-subtle border-line'
             "
-            class="flex h-[38px] w-[38px] flex-shrink-0 items-center justify-center rounded-md border transition-colors lg:hidden"
+            class="flex h-9.5 w-9.5 shrink-0 items-center justify-center rounded-md border transition-colors lg:hidden"
             @click="emit('update:showProcessed', !showProcessed)"
           >
             <Layers v-if="!showProcessed" class="w-4 h-4" />
@@ -189,7 +189,7 @@ const isProcessedToggleVisible = computed(() => {
                   : 'bg-transparent text-fg-subtle border-line hover:text-fg'
               "
               :title="t('nodePreview.toggleRawName')"
-              class="flex h-[38px] w-[38px] items-center justify-center rounded-md border text-sm font-medium transition-colors"
+              class="flex h-9.5 w-9.5 items-center justify-center rounded-md border text-sm font-medium transition-colors"
               @click="emit('update:showProcessed', !showProcessed)"
             >
               <Zap v-if="showProcessed" class="w-4 h-4" />

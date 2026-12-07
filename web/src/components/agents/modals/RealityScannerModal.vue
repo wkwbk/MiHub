@@ -94,7 +94,7 @@ watch(
       <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
         <div class="space-y-3 text-xs">
         <div class="flex flex-col sm:flex-row sm:items-center gap-2">
-          <div class="relative w-full sm:flex-1 sm:min-w-[220px]">
+          <div class="relative w-full sm:flex-1 sm:min-w-55">
             <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               v-model="query"
@@ -116,7 +116,7 @@ watch(
         </div>
 
         <div class="rounded-md border border-line bg-elevated-card overflow-hidden">
-          <div class="max-h-[380px] overflow-auto">
+          <div class="max-h-95 overflow-auto">
             <table class="w-full text-left text-xs border-collapse">
               <thead class="sticky top-0 bg-inset border-b border-line text-[11px] text-fg-muted">
                 <tr>
@@ -163,7 +163,7 @@ watch(
                     {{ row.curveID || '—' }}
                   </td>
                   <td class="py-2 px-2.5">
-                    <div class="truncate max-w-[200px] text-fg" :title="row.certSubject || row.reason">
+                    <div class="truncate max-w-50 text-fg" :title="row.certSubject || row.reason">
                       {{ row.certValid ? (row.certSubject || t('agents.modals.realityScanner.trustedCert')) : (row.reason || t('agents.modals.realityScanner.invalidCert')) }}
                     </div>
                     <div v-if="row.certChainBytes > 0" class="text-[11px] font-mono" :class="mldsa65Enabled && row.certChainBytes < MLDSA65_MIN_CERT_CHAIN_BYTES ? 'text-status-warning' : 'text-fg-muted'">

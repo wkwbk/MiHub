@@ -206,7 +206,7 @@ defineExpose({ reset });
 </script>
 
 <template>
-  <div class="turnstile-widget-wrapper min-h-[65px] flex items-center">
+  <div class="turnstile-widget-wrapper min-h-16.25 flex items-center">
     <div ref="containerRef" class="w-full" />
   </div>
 </template>

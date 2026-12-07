@@ -192,7 +192,7 @@ async function runProbe() {
               :key="idx"
               class="modal-section-card rounded-md px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3"
             >
-              <div class="min-w-0 flex-1 break-words">
+              <div class="min-w-0 flex-1 wrap-break-word">
                 <span class="font-medium text-fg">{{ item.name || item.host || item.url }}</span>
                 <span v-if="item.host && item.port" class="text-fg-muted ml-2">({{ item.host }}:{{ item.port }})</span>
                 <span v-if="item.exitIp" class="ml-2 px-1.5 py-0.5 rounded-md border border-line bg-hover text-fg font-mono text-[11px]">

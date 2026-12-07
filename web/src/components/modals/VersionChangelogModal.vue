@@ -108,7 +108,7 @@ const handleRecheck = async () => {
         </div>
 
         <div
-          class="max-h-[420px] overflow-y-auto rounded-md border border-line bg-inset p-4 text-xs leading-6 text-fg-muted"
+          class="max-h-105 overflow-y-auto rounded-md border border-line bg-inset p-4 text-xs leading-6 text-fg-muted"
         >
           <div v-if="renderedChangelogHtml" v-html="renderedChangelogHtml"></div>
           <template v-else>{{ t('changelog.noDetails') }}</template>

@@ -1068,7 +1068,7 @@ onUnmounted(() => {
                     class="h-2 w-2 rounded-full shrink-0"
                     :class="selectedWorker.online ? 'bg-emerald-500' : 'bg-fg-subtle'"
                   />
-                  <span class="truncate max-w-[140px] sm:max-w-[240px]">{{ selectedWorker.name }}</span>
+                  <span class="truncate max-w-35 sm:max-w-60">{{ selectedWorker.name }}</span>
                   <ChevronDown class="h-3.5 w-3.5 shrink-0 text-fg-muted" />
                 </button>
               </DropdownMenuTrigger>
@@ -1101,7 +1101,7 @@ onUnmounted(() => {
                 class="h-2 w-2 rounded-full shrink-0"
                 :class="selectedWorker.online ? 'bg-emerald-500' : 'bg-fg-subtle'"
               />
-              <span class="truncate max-w-[160px] sm:max-w-[260px]">{{ selectedWorker.name }}</span>
+              <span class="truncate max-w-40 sm:max-w-65">{{ selectedWorker.name }}</span>
             </div>
           </div>
 

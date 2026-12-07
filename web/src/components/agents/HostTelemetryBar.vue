@@ -354,7 +354,7 @@ function singboxStatusText(worker: WorkerInfo): string {
               v-for="opt in WINDOW_OPTIONS"
               :key="opt.value"
               type="button"
-              class="px-2 py-0.5 rounded-[4px] transition-colors"
+              class="px-2 py-0.5 rounded-md transition-colors"
               :class="
                 selectedWindow === opt.value
                   ? 'bg-active text-fg font-semibold'
@@ -706,7 +706,7 @@ function singboxStatusText(worker: WorkerInfo): string {
             </div>
             <div class="flex flex-wrap items-center gap-3 text-[11px] font-mono tabular-nums">
               <span class="inline-flex items-center gap-1.5 text-fg">
-                <span class="h-2 w-2 rounded-full bg-[#7170ff]" />
+                <span class="h-2 w-2 rounded-full bg-primary-500" />
                 <span class="text-fg-muted">↑ {{ t('agents.telemetry.upload') }}</span>
                 <span class="font-semibold">{{ formatRate(worker.metrics.txBytesPerSec) }}</span>
               </span>

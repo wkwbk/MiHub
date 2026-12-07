@@ -555,7 +555,7 @@ const executeReset = async () => {
               <div class="text-center space-y-3 w-full">
                 <label class="block text-xs font-medium text-fg-muted">{{ t('settings.clientIconPreview') }}</label>
                 <div
-                  class="aspect-square w-full max-w-[140px] mx-auto rounded-md flex items-center justify-center text-5xl bg-inset text-fg-muted border border-line overflow-hidden shadow-none"
+                  class="aspect-square w-full max-w-35 mx-auto rounded-md flex items-center justify-center text-5xl bg-inset text-fg-muted border border-line overflow-hidden shadow-none"
                 >
                   <img
                     v-if="isImageIcon(editingItem as TItem)"

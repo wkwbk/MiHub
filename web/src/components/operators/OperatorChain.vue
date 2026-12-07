@@ -246,9 +246,9 @@ const updateOperatorParams = (index: number, params: object) => {
         <transition
           enter-active-class="transition-[max-height,opacity] duration-300 ease-out"
           enter-from-class="max-h-0 opacity-0"
-          enter-to-class="max-h-[800px] opacity-100"
+          enter-to-class="max-h-200 opacity-100"
           leave-active-class="transition-[max-height,opacity] duration-200 ease-in"
-          leave-from-class="max-h-[800px] opacity-100"
+          leave-from-class="max-h-200 opacity-100"
           leave-to-class="max-h-0 opacity-0"
         >
           <div v-show="expandedIndex === index" class="border-t border-line">

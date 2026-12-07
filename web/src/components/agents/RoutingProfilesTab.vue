@@ -290,7 +290,7 @@ async function deleteProfile(rp: RoutingProfileSpec) {
               class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
               :class="rp.enabled ? '' : 'opacity-65'"
             >
-              <td class="py-2.5 px-3 min-w-[180px]">
+              <td class="py-2.5 px-3 min-w-45">
                 <div class="flex flex-col gap-0.5">
                   <button
                     type="button"

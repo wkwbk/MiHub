@@ -189,7 +189,7 @@ const desktopIframeStyle = computed<CSSProperties>(() => {
 
 <template>
   <div
-    :class="fullscreen ? 'h-full' : 'h-[500px] rounded-md border border-line'"
+    :class="fullscreen ? 'h-full' : 'h-125 rounded-md border border-line'"
     class="flex flex-col overflow-hidden bg-inset"
   >
     <div class="flex items-center justify-between gap-2 px-3 py-2 border-b border-line bg-transparent shrink-0">
@@ -290,7 +290,7 @@ const desktopIframeStyle = computed<CSSProperties>(() => {
 
       <div
         v-else-if="viewport === 'mobile'"
-        class="w-[390px] max-w-full h-full mx-auto rounded-lg border border-line overflow-hidden bg-canvas"
+        class="w-97.5 max-w-full h-full mx-auto rounded-lg border border-line overflow-hidden bg-canvas"
       >
         <iframe
           :srcdoc="previewSrcdoc"

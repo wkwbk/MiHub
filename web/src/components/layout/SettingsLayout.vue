@@ -14,7 +14,7 @@ import WorkspaceTopBar from '@/components/layout/WorkspaceTopBar.vue';
     </WorkspaceTopBar>
 
     <div class="app-page-container app-page-top min-w-0 relative">
-      <div class="[contain:layout_style]">
+      <div class="contain-[layout_style]">
         <slot></slot>
       </div>
     </div>

@@ -139,10 +139,10 @@ watch(() => props.portalData.subscriptionUrl, drawQrCode);
       </div>
 
       <div
-        class="mx-auto md:mx-0 flex w-full max-w-[168px] md:w-[156px] flex-col items-center justify-center gap-1.5 rounded-md border border-line bg-inset/60 p-2.5"
+        class="mx-auto md:mx-0 flex w-full max-w-42 md:w-39 flex-col items-center justify-center gap-1.5 rounded-md border border-line bg-inset/60 p-2.5"
       >
-        <div class="relative flex h-[120px] w-[120px] items-center justify-center overflow-hidden rounded bg-white p-1.5">
-          <canvas ref="qrCanvasRef" class="h-[108px] w-[108px] block"></canvas>
+        <div class="relative flex h-30 w-30 items-center justify-center overflow-hidden rounded bg-white p-1.5">
+          <canvas ref="qrCanvasRef" class="h-27 w-27 block"></canvas>
           <div v-if="!qrRendered" class="absolute inset-0 flex flex-col items-center justify-center gap-1 text-neutral-400">
             <QrCode class="h-7 w-7" />
           </div>

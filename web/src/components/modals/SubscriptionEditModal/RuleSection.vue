@@ -170,7 +170,7 @@ const handleRemoveExclude = (index: number) => {
             <button
               :aria-pressed="ruleModeModel === 'keep'"
               :class="[
-                'flex-1 sm:flex-none whitespace-nowrap inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs sm:text-sm font-medium rounded-md border transition-all !min-h-0 !min-w-0 cursor-pointer',
+                'flex-1 sm:flex-none whitespace-nowrap inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs sm:text-sm font-medium rounded-md border transition-all min-h-0! min-w-0! cursor-pointer',
                 ruleModeModel === 'keep'
                   ? 'bg-active text-fg border-line-strong font-semibold'
                   : 'bg-transparent text-fg-subtle border-line hover:bg-hover',
@@ -190,7 +190,7 @@ const handleRemoveExclude = (index: number) => {
             <button
               :aria-pressed="ruleModeModel === 'exclude'"
               :class="[
-                'flex-1 sm:flex-none whitespace-nowrap inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs sm:text-sm font-medium rounded-md border transition-all !min-h-0 !min-w-0 cursor-pointer',
+                'flex-1 sm:flex-none whitespace-nowrap inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs sm:text-sm font-medium rounded-md border transition-all min-h-0! min-w-0! cursor-pointer',
                 ruleModeModel === 'exclude'
                   ? 'bg-active text-fg border-line-strong font-semibold'
                   : 'bg-transparent text-fg-subtle border-line hover:bg-hover',
@@ -220,7 +220,7 @@ const handleRemoveExclude = (index: number) => {
                 :key="tag.pattern"
                 :aria-pressed="isSelected(tag.pattern)"
                 :class="[
-                  'px-2.5 py-1 text-xs font-medium rounded-md border transition-all !min-h-0 !min-w-0 cursor-pointer',
+                  'px-2.5 py-1 text-xs font-medium rounded-md border transition-all min-h-0! min-w-0! cursor-pointer',
                   isSelected(tag.pattern)
                     ? 'bg-active text-fg border-line-strong'
                     : isOtherSelected(tag.pattern)
@@ -246,7 +246,7 @@ const handleRemoveExclude = (index: number) => {
                 :key="tag.pattern"
                 :aria-pressed="isSelected(tag.pattern)"
                 :class="[
-                  'px-2.5 py-1 text-xs font-mono font-medium rounded-md border transition-all !min-h-0 !min-w-0 cursor-pointer',
+                  'px-2.5 py-1 text-xs font-mono font-medium rounded-md border transition-all min-h-0! min-w-0! cursor-pointer',
                   isSelected(tag.pattern)
                     ? 'bg-active text-fg border-line-strong'
                     : isOtherSelected(tag.pattern)
@@ -272,7 +272,7 @@ const handleRemoveExclude = (index: number) => {
                 :key="tag.pattern"
                 :aria-pressed="isSelected(tag.pattern)"
                 :class="[
-                  'px-2.5 py-1 text-xs font-medium rounded-md border transition-all !min-h-0 !min-w-0 cursor-pointer',
+                  'px-2.5 py-1 text-xs font-medium rounded-md border transition-all min-h-0! min-w-0! cursor-pointer',
                   isSelected(tag.pattern)
                     ? 'bg-active text-fg border-line-strong'
                     : isOtherSelected(tag.pattern)
@@ -302,7 +302,7 @@ const handleRemoveExclude = (index: number) => {
                 @keyup.enter="addCustomKeyword"
               />
               <button
-                class="w-full sm:w-auto flex-shrink-0 whitespace-nowrap px-3 py-1.5 text-xs font-medium bg-accent text-accent-fg hover:opacity-90 rounded-md transition-colors !min-h-0 !min-w-0 cursor-pointer"
+                class="w-full sm:w-auto shrink-0 whitespace-nowrap px-3 py-1.5 text-xs font-medium bg-accent text-accent-fg hover:opacity-90 rounded-md transition-colors min-h-0! min-w-0! cursor-pointer"
                 type="button"
                 @click="addCustomKeyword"
               >
@@ -327,12 +327,12 @@ const handleRemoveExclude = (index: number) => {
                 <span
                   v-for="(rule, index) in effectiveKeepRules"
                   :key="'keep-' + index"
-                  class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-md border border-line bg-surface text-fg !min-h-0 !min-w-0"
+                  class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-md border border-line bg-surface text-fg min-h-0! min-w-0!"
                 >
                   {{ rule.icon ? rule.icon + ' ' : '' }}{{ rule.label }}
                   <button
                     :aria-label="t('operators.removeRule')"
-                    class="hover:text-red-500 text-fg-muted transition-colors cursor-pointer !min-h-0 !min-w-0"
+                    class="hover:text-red-500 text-fg-muted transition-colors cursor-pointer min-h-0! min-w-0!"
                     type="button"
                     @click="handleRemoveKeep(index)"
                   >
@@ -355,12 +355,12 @@ const handleRemoveExclude = (index: number) => {
                 <span
                   v-for="(rule, index) in effectiveExcludeRules"
                   :key="'exclude-' + index"
-                  class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-md border border-line bg-surface text-fg !min-h-0 !min-w-0"
+                  class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-md border border-line bg-surface text-fg min-h-0! min-w-0!"
                 >
                   {{ rule.icon ? rule.icon + ' ' : '' }}{{ rule.label }}
                   <button
                     :aria-label="t('operators.removeRule')"
-                    class="hover:text-red-500 text-fg-muted transition-colors cursor-pointer !min-h-0 !min-w-0"
+                    class="hover:text-red-500 text-fg-muted transition-colors cursor-pointer min-h-0! min-w-0!"
                     type="button"
                     @click="handleRemoveExclude(index)"
                   >

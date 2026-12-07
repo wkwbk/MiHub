@@ -65,7 +65,7 @@ const emit = defineEmits<{
         v-for="tag in profileTags"
         :key="tag"
         :title="tag"
-        class="max-w-[140px] truncate rounded-md border border-line bg-elevated-card px-1.5 py-0.5 text-xs font-medium text-fg-muted"
+        class="max-w-35 truncate rounded-md border border-line bg-elevated-card px-1.5 py-0.5 text-xs font-medium text-fg-muted"
       >
         {{ tag }}
       </span>

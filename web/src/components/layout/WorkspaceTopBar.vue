@@ -11,7 +11,7 @@ const isDesktop = isDesktopApp();
 
 <template>
   <header
-    :class="isDesktop ? 'top-0' : 'top-[var(--chrome-nav-height)]'"
+    :class="isDesktop ? 'top-0' : 'top-(--chrome-nav-height)'"
     class="app-chrome-bar sticky z-20 w-full will-change-transform"
   >
     <div

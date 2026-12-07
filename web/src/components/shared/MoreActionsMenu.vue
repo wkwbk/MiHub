@@ -60,7 +60,7 @@ function closeMenu() {
         v-else
         :class="
           cn(
-            'popover-surface text-fg min-w-[8rem] max-h-(--reka-dropdown-menu-content-available-height) overflow-x-hidden overflow-y-auto rounded-md p-1 outline-none',
+            'popover-surface text-fg min-w-32 max-h-(--reka-dropdown-menu-content-available-height) overflow-x-hidden overflow-y-auto rounded-md p-1 outline-none',
             menuWidthClass,
           )
         "

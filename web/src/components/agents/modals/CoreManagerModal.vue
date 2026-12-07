@@ -406,7 +406,7 @@ watch(includePrerelease, () => {
                       : t('agents.modals.coreManager.globalTokenUnset')
                 }}
               </span>
-              <span v-if="githubProxy" class="font-mono text-fg truncate max-w-[240px]">
+              <span v-if="githubProxy" class="font-mono text-fg truncate max-w-60">
                 · {{ githubProxy }}
               </span>
             </div>

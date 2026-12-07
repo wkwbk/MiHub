@@ -261,7 +261,7 @@ onMounted(loadStatus);
               </div>
             </div>
             <div class="flex flex-wrap items-end gap-2 pt-1">
-              <div class="flex-1 min-w-[160px]">
+              <div class="flex-1 min-w-40">
                 <Label class="mb-1.5">{{ t('systemSettings.twoFactorVerifyCodeLabel') }}</Label>
                 <Input
                   v-model="verifyCode"

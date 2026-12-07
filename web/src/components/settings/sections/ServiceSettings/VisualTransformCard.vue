@@ -431,7 +431,7 @@ function handleCustomRuleJsonInput(event: Event) {
         <Textarea
           :model-value="customRuleJsonText"
           :placeholder="t('settings.visualCustomRulesJsonPlaceholder')"
-          class="min-h-[140px] p-3 font-mono text-sm sm:text-xs"
+          class="min-h-35 p-3 font-mono text-sm sm:text-xs"
           @input="handleCustomRuleJsonInput"
         />
         <p v-if="customRuleJsonError" class="text-xs text-status-danger">

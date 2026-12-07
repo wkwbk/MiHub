@@ -59,7 +59,7 @@ export function getClientInfo(userAgent: string): ClientInfo {
     return {
       name: 'Karing',
       className:
-        'bg-gradient-to-r from-pink-100 to-orange-100 text-pink-700 dark:from-pink-900/30 dark:to-orange-900/30 dark:text-pink-300',
+        'bg-linear-to-r from-pink-100 to-orange-100 text-pink-700 dark:from-pink-900/30 dark:to-orange-900/30 dark:text-pink-300',
     };
 
   // Mihomo - 可能包含 ClashMeta，需优先于 Meta 匹配

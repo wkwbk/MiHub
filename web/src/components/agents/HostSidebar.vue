@@ -449,7 +449,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
       <!-- Unified Filter & Sort Toolbar -->
       <div class="flex flex-col lg:flex-row lg:items-center gap-2">
         <!-- Host Search Box -->
-        <div class="relative w-full lg:flex-1 lg:min-w-[200px] lg:max-w-sm">
+        <div class="relative w-full lg:flex-1 lg:min-w-50 lg:max-w-sm">
           <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             v-model="hostSearchQuery"
@@ -634,7 +634,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
             @contextmenu="handleHostContextMenu($event, wk)"
           >
             <!-- Left Identity Block -->
-            <div class="@[520px]:w-[164px] shrink-0 min-w-0 space-y-1">
+            <div class="@[520px]:w-41 shrink-0 min-w-0 space-y-1">
               <div class="flex items-center gap-1.5 min-w-0">
                 <span
                   class="h-2 w-2 rounded-full shrink-0"

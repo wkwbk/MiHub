@@ -332,7 +332,7 @@ onMounted(() => {
       <DialogFooter>
         <div class="w-full rounded-md border border-line bg-transparent px-4 py-3 text-xs text-fg-subtle">
           <div class="flex items-start gap-2.5">
-            <span class="h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0 mt-[5px]"></span>
+            <span class="h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0 mt-1.25"></span>
             <div>
               <p class="font-medium text-fg">
                 {{ t('quickImport.tipsTitle') }}

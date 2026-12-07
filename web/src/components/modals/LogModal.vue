@@ -311,7 +311,7 @@ watch(
                   <div class="flex justify-between items-center">
                     <div class="flex items-center gap-1.5">
                       <span
-                        class="text-xs px-1 py-px rounded-sm border border-line text-fg-subtle min-w-[24px] text-center"
+                        class="text-xs px-1 py-px rounded-sm border border-line text-fg-subtle min-w-6 text-center"
                         >{{ t('logs.time') }}</span
                       >
                       <span class="font-mono text-xs text-fg-muted">{{ formatTime(log.timestamp) }}</span>
@@ -319,7 +319,7 @@ watch(
                   </div>
                   <div class="flex items-center gap-1.5">
                     <span
-                      class="text-xs px-1 py-px rounded-sm border border-line text-fg-subtle min-w-[24px] text-center"
+                      class="text-xs px-1 py-px rounded-sm border border-line text-fg-subtle min-w-6 text-center"
                       >{{ t('logs.location') }}</span
                     >
                     <span class="truncate text-fg-muted">
@@ -329,7 +329,7 @@ watch(
                   </div>
                   <div class="flex items-center gap-1.5">
                     <span
-                      class="font-mono text-xs px-1 py-px rounded-sm border border-line text-fg-subtle min-w-[24px] text-center"
+                      class="font-mono text-xs px-1 py-px rounded-sm border border-line text-fg-subtle min-w-6 text-center"
                       >IP</span
                     >
                     <span class="font-mono text-xs text-fg-muted">{{ log.clientIp || log.ip || '-' }}</span>

@@ -480,7 +480,7 @@ onUnmounted(() => {
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 pt-4">
-            <div v-for="i in 6" :key="i" class="h-[260px] rounded-md bg-surface card-shadow border border-line"></div>
+            <div v-for="i in 6" :key="i" class="h-65 rounded-md bg-surface card-shadow border border-line"></div>
           </div>
         </div>
       </div>
@@ -492,7 +492,7 @@ onUnmounted(() => {
       :class="
         customPageConfig.useDefaultLayout !== false
           ? 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 md:py-12'
-          : 'min-h-[100dvh] w-full'
+          : 'min-h-dvh w-full'
       "
       :config="config"
       :content="config.customPage.content"
@@ -502,10 +502,10 @@ onUnmounted(() => {
       <template #hero>
         <div class="relative pt-10 pb-10 lg:pt-16 lg:pb-14 z-10 overflow-visible">
           <div class="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12">
-            <h1 class="text-4xl sm:text-6xl lg:text-8xl font-black tracking-tight leading-[1.1] mb-8 break-words">
+            <h1 class="text-4xl sm:text-6xl lg:text-8xl font-black tracking-tight leading-[1.1] mb-8 wrap-break-word">
               <span class="block text-fg">{{ heroConfig.title1 }}</span>
               <span
-                class="block text-3xl sm:text-5xl lg:text-7xl bg-clip-text text-transparent bg-gradient-to-r from-primary-600 via-purple-500 to-indigo-500 dark:from-primary-400 dark:via-purple-400 dark:to-indigo-400 bg-[length:200%_auto] animate-gradient pb-2 mt-2"
+                class="block text-3xl sm:text-5xl lg:text-7xl bg-clip-text text-transparent bg-linear-to-r from-primary-600 via-purple-500 to-indigo-500 dark:from-primary-400 dark:via-purple-400 dark:to-indigo-400 bg-size-[200%_auto] animate-gradient pb-2 mt-2"
               >
                 {{ heroConfig.title2 }}
               </span>
@@ -585,7 +585,7 @@ onUnmounted(() => {
             </div>
 
             <template v-else>
-              <h1 class="text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight leading-[1.1] mb-6 break-words">
+              <h1 class="text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight leading-[1.1] mb-6 wrap-break-word">
                 <span class="block text-fg">
                   {{ heroConfig.title1 }}
                 </span>
@@ -594,7 +594,7 @@ onUnmounted(() => {
                 </span>
               </h1>
 
-              <p class="text-sm md:text-base text-fg-muted leading-relaxed max-w-4xl mb-4 break-words">
+              <p class="text-sm md:text-base text-fg-muted leading-relaxed max-w-4xl mb-4 wrap-break-word">
                 {{ heroConfig.description }}
               </p>
             </template>
@@ -610,7 +610,7 @@ onUnmounted(() => {
             <div
               v-for="i in 6"
               :key="i"
-              class="h-[260px] bg-surface card-shadow rounded-md p-6 border border-line animate-pulse"
+              class="h-65 bg-surface card-shadow rounded-md p-6 border border-line animate-pulse"
             >
               <div class="flex items-center gap-4 mb-6">
                 <div class="h-10 w-10 bg-elevated-card rounded-md"></div>

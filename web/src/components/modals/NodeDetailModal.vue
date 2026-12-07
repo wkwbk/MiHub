@@ -357,7 +357,7 @@ const closeModal = (): void => {
                   :key="item.key"
                   class="modal-row-hover flex items-start justify-between gap-3 px-3.5 py-2.5 text-xs transition-colors"
                 >
-                  <span class="shrink-0 font-medium leading-5 text-fg-muted min-w-[96px] sm:min-w-[140px]">
+                  <span class="shrink-0 font-medium leading-5 text-fg-muted min-w-24 sm:min-w-35">
                     {{ item.label }}
                   </span>
                   <div class="flex min-w-0 flex-1 items-start justify-end gap-1.5">
@@ -392,7 +392,7 @@ const closeModal = (): void => {
                   :key="item.key"
                   class="modal-row-hover flex items-start justify-between gap-3 px-3.5 py-2.5 text-xs transition-colors"
                 >
-                  <span class="shrink-0 font-medium leading-5 text-fg-muted min-w-[96px] sm:min-w-[140px]">
+                  <span class="shrink-0 font-medium leading-5 text-fg-muted min-w-24 sm:min-w-35">
                     {{ item.label }}
                   </span>
                   <div class="flex min-w-0 flex-1 items-start justify-end gap-1.5">
@@ -454,7 +454,7 @@ const closeModal = (): void => {
           </div>
           <div class="modal-inset-surface rounded-md overflow-hidden">
             <pre
-              class="modal-scrollbar max-h-[420px] overflow-auto px-3.5 py-3 font-mono text-xs leading-relaxed text-fg"
+              class="modal-scrollbar max-h-105 overflow-auto px-3.5 py-3 font-mono text-xs leading-relaxed text-fg"
               >{{ displayedYaml }}</pre>
           </div>
         </div>
@@ -474,7 +474,7 @@ const closeModal = (): void => {
           </div>
           <div class="modal-inset-surface rounded-md overflow-hidden">
             <pre
-              class="modal-scrollbar max-h-[420px] overflow-auto px-3.5 py-3 font-mono text-xs leading-relaxed text-fg"
+              class="modal-scrollbar max-h-105 overflow-auto px-3.5 py-3 font-mono text-xs leading-relaxed text-fg"
               >{{ detail.formattedJson }}</pre>
           </div>
         </div>

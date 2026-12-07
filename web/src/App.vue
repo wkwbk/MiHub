@@ -289,7 +289,7 @@ const isCustomPageFullWidth = computed(() => {
     <main
       :class="[
         isCustomPageFullWidth
-          ? 'grow w-full min-h-[100dvh]'
+          ? 'grow w-full min-h-dvh'
           : shouldCenterMain
             ? ['grow app-page-container py-6 flex items-center justify-center', useDesktopShell ? 'min-h-full' : '']
             : isLoggedIn
@@ -376,7 +376,11 @@ const isCustomPageFullWidth = computed(() => {
               <div
                 v-if="Component"
                 :key="currentRoute.path"
-                :class="currentRoute.meta?.hasWorkspaceSubnav ? 'w-full' : 'app-page-container app-page-top'"
+                :class="
+                  currentRoute.meta?.hasWorkspaceSubnav || isCustomPageFullWidth
+                    ? 'w-full'
+                    : 'app-page-container app-page-top'
+                "
               >
                 <component :is="Component" />
               </div>

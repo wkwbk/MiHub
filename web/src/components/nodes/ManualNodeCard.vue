@@ -444,7 +444,7 @@ const {
         'cursor-pointer': isSelectionMode,
       },
     ]"
-    class="group relative flex h-full flex-col justify-between rounded-md border card-shadow p-3 hover:-translate-y-0.5 hover:z-10 transition-all duration-200 min-h-[96px]"
+    class="group relative flex h-full flex-col justify-between rounded-md border card-shadow p-3 hover:-translate-y-0.5 hover:z-10 transition-all duration-200 min-h-24"
     @click="isSelectionMode ? emit('toggle-select') : null"
     @contextmenu="handleCardContextMenu"
   >
@@ -503,7 +503,7 @@ const {
             v-for="tag in visibleTags"
             :key="tag"
             :title="tag"
-            class="inline-flex h-5 max-w-[96px] sm:max-w-[110px] shrink-0 items-center truncate rounded-md border border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
+            class="inline-flex h-5 max-w-24 sm:max-w-27.5 shrink-0 items-center truncate rounded-md border border-line bg-transparent px-2 text-xs font-medium leading-none text-fg-muted transition-colors hover:bg-hover hover:text-fg cursor-pointer"
             data-testid="manual-node-tag-badge"
             @click.stop="emit('filter-tag', tag)"
           >
@@ -558,7 +558,7 @@ const {
     <NodeClientBadges :url="node.url" class="mb-2" compact />
 
     <div class="mt-auto flex items-center justify-between gap-2 border-t border-line pt-2">
-      <div class="flex min-h-[2.25rem] min-w-0 flex-1 flex-col justify-center">
+      <div class="flex min-h-9 min-w-0 flex-1 flex-col justify-center">
         <span
           v-if="hostAndPort.host"
           :title="hostTitle"

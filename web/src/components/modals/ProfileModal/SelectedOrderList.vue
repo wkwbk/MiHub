@@ -193,7 +193,7 @@ const setPositionInputRef = (el: unknown) => {
             v-else
             :disabled="modelValue.length <= 1"
             :title="modelValue.length > 1 ? t('profileModal.clickToJumpPosition') : undefined"
-            class="font-mono text-xs font-medium text-fg-muted min-w-[2rem] px-1 py-0.5 text-center rounded hover:bg-surface hover:text-fg transition-colors disabled:hover:bg-transparent disabled:hover:text-fg-muted cursor-pointer disabled:cursor-default shrink-0"
+            class="font-mono text-xs font-medium text-fg-muted min-w-8 px-1 py-0.5 text-center rounded hover:bg-surface hover:text-fg transition-colors disabled:hover:bg-transparent disabled:hover:text-fg-muted cursor-pointer disabled:cursor-default shrink-0"
             data-test="position-badge"
             type="button"
             @click="startEditingPosition(element, index)"

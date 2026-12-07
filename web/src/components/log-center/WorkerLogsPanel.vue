@@ -133,7 +133,7 @@ onMounted(async () => {
       <div class="flex flex-wrap items-center justify-between gap-2.5">
         <div class="flex flex-wrap items-center gap-2">
           <Select v-model="selectedWorkerId" :disabled="workers.length === 0">
-            <SelectTrigger class="h-8 w-[240px] text-xs" data-testid="worker-logs-select">
+            <SelectTrigger class="h-8 w-60 text-xs" data-testid="worker-logs-select">
               <SelectValue :placeholder="t('logsCenter.workers.selectWorker')" />
             </SelectTrigger>
             <SelectContent>

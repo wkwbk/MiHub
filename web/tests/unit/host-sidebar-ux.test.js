@@ -153,7 +153,7 @@ describe('HostSidebar compact list, sorting, and region filtering/grouping', () 
 
     const firstItem = wrapper.find('[data-testid="host-sidebar-item"]');
     expect(firstItem.text()).not.toContain('***');
-    expect(firstItem.html()).toContain('blur-[4px]');
+    expect(firstItem.html()).toContain('blur-xs');
   });
 
   it('switches between 2-column card grid and wide row list view', async () => {
