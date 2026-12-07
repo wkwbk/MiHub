@@ -1267,6 +1267,12 @@ func (r *DataRepo) DeleteProfilesByIDsInTx(txCtx context.Context, tx *sql.Tx, pr
 		if _, err := tx.ExecContext(txCtx, `DELETE FROM profile_short_links WHERE profile_id = ?`, id); err != nil {
 			return err
 		}
+		if _, err := tx.ExecContext(txCtx, `DELETE FROM profile_share_ips WHERE share_id IN (SELECT id FROM profile_shares WHERE profile_id = ?)`, id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(txCtx, `DELETE FROM profile_shares WHERE profile_id = ?`, id); err != nil {
+			return err
+		}
 		if clearNodeCache {
 			for _, keyName := range []string{"id", "customId", "linkId"} {
 				if val, _ := p[keyName].(string); strings.TrimSpace(val) != "" {

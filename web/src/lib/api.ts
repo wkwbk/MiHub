@@ -1,13 +1,15 @@
 import type {
   ParseSubscriptionResponse,
   ProfileConfig,
+  ProfileShareItem,
+  ProfileSharePayload,
   R2BackupConfig,
   RemoteBackupFile,
   SubscriptionItem,
   SubscriptionUserInfo,
   WebdavBackupConfig,
 } from '@/core/types.js';
-import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
+import { API_ENDPOINTS, PROFILE_SHARES_PATHS } from '@/constants/api-endpoints.js';
 import { api, APIError, downloadProtectedFile } from '@/lib/http.js';
 import { t } from '@/i18n/index.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
@@ -812,6 +814,52 @@ export async function fetchNodePreview<T = Record<string, unknown>>(
   payload: object,
 ): Promise<T> {
   return await api.post<T>(endpoint, payload);
+}
+
+export async function listProfileShares(profileId: string): Promise<ProfileShareItem[]> {
+  const res = await api.get<{ success?: boolean; data?: ProfileShareItem[] }>(PROFILE_SHARES_PATHS.list(profileId));
+  return Array.isArray(res?.data) ? res.data : [];
+}
+
+export async function createProfileShare(
+  profileId: string,
+  payload: ProfileSharePayload,
+): Promise<ProfileShareItem> {
+  const res = await api.post<{ success?: boolean; data?: ProfileShareItem }>(
+    PROFILE_SHARES_PATHS.list(profileId),
+    payload,
+  );
+  return res.data as ProfileShareItem;
+}
+
+export async function updateProfileShare(
+  profileId: string,
+  shareId: string,
+  payload: ProfileSharePayload,
+): Promise<ProfileShareItem> {
+  const res = await api.patch<{ success?: boolean; data?: ProfileShareItem }>(
+    PROFILE_SHARES_PATHS.item(profileId, shareId),
+    payload,
+  );
+  return res.data as ProfileShareItem;
+}
+
+export async function rotateProfileShareToken(profileId: string, shareId: string): Promise<ProfileShareItem> {
+  const res = await api.post<{ success?: boolean; data?: ProfileShareItem }>(
+    PROFILE_SHARES_PATHS.rotateToken(profileId, shareId),
+  );
+  return res.data as ProfileShareItem;
+}
+
+export async function resetProfileShareUsage(profileId: string, shareId: string): Promise<ProfileShareItem> {
+  const res = await api.post<{ success?: boolean; data?: ProfileShareItem }>(
+    PROFILE_SHARES_PATHS.resetUsage(profileId, shareId),
+  );
+  return res.data as ProfileShareItem;
+}
+
+export async function deleteProfileShare(profileId: string, shareId: string): Promise<void> {
+  await api.del(PROFILE_SHARES_PATHS.item(profileId, shareId));
 }
 
 export async function checkAdminSession(): Promise<void> {

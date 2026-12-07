@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref } from 'vue';
 import { getActivePinia } from 'pinia';
-import { Languages, Moon, Sun } from '@lucide/vue';
+import { Languages, Lock, Moon, Sun } from '@lucide/vue';
 import { useThemeStore } from '@/stores/useThemeStore.js';
 import { useI18n } from '@/i18n/index.js';
 import PortalOverviewCard from '@/components/portal/PortalOverviewCard.vue';
@@ -22,6 +22,7 @@ const themeStore = activePinia ? useThemeStore() : null;
 const { t, locale, setLocale } = useI18n();
 
 const logoFailed = ref(false);
+const passcodeInput = ref('');
 const currentTheme = computed(() => themeStore?.theme ?? 'light');
 const toggleTheme = (): void => {
   themeStore?.toggleTheme({ instant: true });
@@ -29,6 +30,14 @@ const toggleTheme = (): void => {
 const isZh = computed(() => locale.value === 'zh-CN');
 const toggleLocale = (): void => {
   setLocale(isZh.value ? 'en-US' : 'zh-CN');
+};
+
+const handlePasscodeSubmit = (): void => {
+  const code = passcodeInput.value.trim();
+  if (!code || typeof window === 'undefined') return;
+  const url = new URL(window.location.href);
+  url.searchParams.set('key', code);
+  window.location.assign(url.toString());
 };
 
 const customConfig = computed(() => props.portalData.portalCustomPage);
@@ -101,6 +110,7 @@ const statusLabel = computed(() => {
               {{ portalData.title }}
             </h1>
             <span
+              v-if="!portalData.passcodeRequired"
               :class="statusToneClass"
               class="shrink-0 inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium"
               data-testid="portal-status-badge"
@@ -144,8 +154,44 @@ const statusLabel = computed(() => {
           : 'grow w-full min-h-dvh'
       "
     >
+      <section
+        v-if="portalData.passcodeRequired"
+        class="mx-auto max-w-md rounded-lg border border-line bg-surface card-shadow p-6 space-y-4 mt-8"
+        data-testid="portal-passcode-gate"
+      >
+        <div class="flex items-center gap-2.5">
+          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg">
+            <Lock class="h-4 w-4" />
+          </div>
+          <div>
+            <h2 class="text-sm font-semibold text-fg">{{ t('portal.passcodeTitle') }}</h2>
+            <p class="text-xs text-fg-muted">{{ t('portal.passcodeDesc') }}</p>
+          </div>
+        </div>
+        <form class="space-y-3" @submit.prevent="handlePasscodeSubmit">
+          <input
+            v-model="passcodeInput"
+            :aria-label="t('portal.passcodePlaceholder')"
+            :placeholder="t('portal.passcodePlaceholder')"
+            class="w-full rounded-md border border-line bg-inset px-3 py-2 font-mono text-xs text-fg outline-none focus:border-line-strong"
+            data-testid="portal-passcode-input"
+            type="password"
+          />
+          <p v-if="portalData.passcodeError" class="text-xs text-status-danger" data-testid="portal-passcode-error">
+            {{ t('portal.passcodeError') }}
+          </p>
+          <button
+            class="w-full inline-flex items-center justify-center rounded-md border border-accent bg-accent px-4 py-2 text-xs font-semibold text-accent-fg hover:opacity-90 transition-opacity cursor-pointer"
+            data-testid="portal-passcode-submit"
+            type="submit"
+          >
+            {{ t('portal.passcodeUnlock') }}
+          </button>
+        </form>
+      </section>
+
       <CustomPortalRenderer
-        v-if="useCustomPortal"
+        v-else-if="useCustomPortal"
         :content="customConfig?.content"
         :css="customConfig?.css"
         :portal-data="portalData"

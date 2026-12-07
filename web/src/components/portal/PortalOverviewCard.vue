@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { Activity, BellRing, CalendarClock, Server } from '@lucide/vue';
+import { Activity, BellRing, CalendarClock, Flame, Server } from '@lucide/vue';
 import { formatBytes } from '@/core/utils/format-utils.js';
 import { useI18n } from '@/i18n/index.js';
 import type { SubscriptionPortalPayload } from '@/utils/portal-bootstrap.js';
@@ -22,20 +22,49 @@ const remainingPercent = computed(() =>
   totalBytes.value > 0 ? Math.max(0, Math.min(100, Math.round((remainingBytes.value / totalBytes.value) * 100))) : 0,
 );
 
-const trafficPrimaryText = computed(() =>
-  totalBytes.value > 0
-    ? `${formatBytes(remainingBytes.value)} / ${formatBytes(totalBytes.value)}`
-    : t('portal.trafficUnlimited'),
-);
+const shareInfo = computed(() => props.portalData.shareInfo);
+const isTrafficHidden = computed(() => Boolean(shareInfo.value?.hideTrafficInfo));
 
-const trafficSubText = computed(() =>
-  totalBytes.value > 0
+const formatShareDuration = (sec: number): string => {
+  if (!sec || sec <= 0) return '';
+  if (sec >= 86400 && sec % 86400 === 0) {
+    return t('profileShares.durationDays', { count: sec / 86400 });
+  }
+  return t('profileShares.durationHours', { count: Math.max(1, Math.round(sec / 3600)) });
+};
+
+const trafficPrimaryText = computed(() => {
+  if (isTrafficHidden.value) {
+    return t('portal.trafficHiddenByShare');
+  }
+  return totalBytes.value > 0
+    ? `${formatBytes(remainingBytes.value)} / ${formatBytes(totalBytes.value)}`
+    : t('portal.trafficUnlimited');
+});
+
+const trafficSubText = computed(() => {
+  if (isTrafficHidden.value) {
+    return t('portal.trafficHiddenHint');
+  }
+  return totalBytes.value > 0
     ? t('portal.trafficUsedPercent', {
         used: formatBytes(usedBytes.value),
         percent: remainingPercent.value,
       })
-    : t('portal.trafficUnlimitedHint'),
-);
+    : t('portal.trafficUnlimitedHint');
+});
+
+const expirePrimaryText = computed(() => {
+  if (props.portalData.expireText) {
+    return props.portalData.expireText;
+  }
+  if (shareInfo.value?.pendingActivation && shareInfo.value.expireDurationSec > 0) {
+    return t('portal.sharePendingActivationShort', {
+      duration: formatShareDuration(shareInfo.value.expireDurationSec),
+    });
+  }
+  return t('portal.expireNotSet');
+});
 
 const statusBadgeClass = computed(() => {
   if (props.portalData.isExpired || props.portalData.expireStatus === '已到期') {
@@ -72,22 +101,44 @@ const statusLabel = computed(() => {
           {{ t('portal.subNameLabel', { name: portalData.subName }) }}
         </p>
       </div>
-      <span
-        :class="statusBadgeClass"
-        class="inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-medium shrink-0"
-      >
+      <div class="flex flex-wrap items-center gap-1.5 shrink-0">
         <span
-          :class="
-            portalData.isExpired || portalData.expireStatus === '已到期'
-              ? 'bg-red-500'
-              : portalData.expireStatus === '即将到期'
-                ? 'bg-amber-500'
-                : 'bg-emerald-500'
-          "
-          class="h-1.5 w-1.5 rounded-full"
-        ></span>
-        <span>{{ statusLabel }}</span>
-      </span>
+          v-if="shareInfo?.isShare && shareInfo.burnAfterRead"
+          class="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-400"
+          data-testid="portal-share-burn-badge"
+        >
+          <Flame class="h-3 w-3" />
+          <span>{{ t('portal.shareBurnBadge') }}</span>
+        </span>
+        <span
+          v-if="shareInfo?.isShare && shareInfo.maxUses > 0"
+          class="inline-flex items-center rounded-md border border-line bg-inset/60 px-2 py-0.5 text-[11px] font-mono text-fg-muted"
+          data-testid="portal-share-uses-badge"
+        >
+          {{
+            t('portal.shareRemainingUses', {
+              remaining: shareInfo.remainingUses ?? 0,
+              max: shareInfo.maxUses,
+            })
+          }}
+        </span>
+        <span
+          :class="statusBadgeClass"
+          class="inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-medium shrink-0"
+        >
+          <span
+            :class="
+              portalData.isExpired || portalData.expireStatus === '已到期'
+                ? 'bg-red-500'
+                : portalData.expireStatus === '即将到期'
+                  ? 'bg-amber-500'
+                  : 'bg-emerald-500'
+            "
+            class="h-1.5 w-1.5 rounded-full"
+          ></span>
+          <span>{{ statusLabel }}</span>
+        </span>
+      </div>
     </div>
 
     <div
@@ -125,7 +176,7 @@ const statusLabel = computed(() => {
           <CalendarClock class="h-3.5 w-3.5 text-fg-subtle shrink-0" />
         </div>
         <div class="text-base font-semibold font-mono text-fg truncate">
-          {{ portalData.expireText || t('portal.expireNotSet') }}
+          {{ expirePrimaryText }}
         </div>
         <div class="text-[11px] text-fg-subtle">
           {{ t('portal.currentStatusLabel', { status: statusLabel }) }}

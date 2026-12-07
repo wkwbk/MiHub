@@ -395,9 +395,68 @@ export interface ProfileConfig {
   multiSocksMaxPorts?: number | null;
   sortIndex?: number;
   configVersion?: number;
+  shareCount?: number;
   createdAt?: string | null;
   updatedAt?: string | null;
   [key: string]: unknown;
+}
+
+export type ProfileShareExpireMode = 'never' | 'duration' | 'after_first_use' | 'fixed';
+export type ProfileShareClientPolicy = 'inherit' | 'proxy_only';
+export type ProfileShareFailAction = 'disguise' | 'notice_node';
+export type ProfileShareStatus = 'active' | 'pending' | 'disabled' | 'expired' | 'burned' | 'exhausted';
+
+export interface ProfileShareItem {
+  id: string;
+  profileId: string;
+  token: string;
+  remark: string;
+  displayName: string;
+  enabled: boolean;
+  burnAfterRead: boolean;
+  maxUses: number;
+  usedCount: number;
+  graceSeconds: number;
+  expireMode: ProfileShareExpireMode;
+  expireDurationSec: number;
+  expiresAt: number | null;
+  firstUsedAt: number | null;
+  passcode: string;
+  lockedTarget: string;
+  hideTrafficInfo: boolean;
+  clientPolicy: ProfileShareClientPolicy;
+  allowedClients: string[];
+  maxUniqueIps: number;
+  ipWindowHours: number;
+  failAction: ProfileShareFailAction;
+  lastUsedAt: number | null;
+  lastUsedIp: string;
+  lastUsedUa: string;
+  createdAt: number;
+  updatedAt: number;
+  activeIpCount: number;
+  status: ProfileShareStatus;
+}
+
+export interface ProfileSharePayload {
+  token?: string;
+  remark?: string;
+  displayName?: string;
+  enabled?: boolean;
+  burnAfterRead?: boolean;
+  maxUses?: number;
+  graceSeconds?: number;
+  expireMode?: ProfileShareExpireMode;
+  expireDurationSec?: number;
+  expiresAt?: number | string | null;
+  passcode?: string;
+  lockedTarget?: string;
+  hideTrafficInfo?: boolean;
+  clientPolicy?: ProfileShareClientPolicy;
+  allowedClients?: string[];
+  maxUniqueIps?: number;
+  ipWindowHours?: number;
+  failAction?: ProfileShareFailAction;
 }
 
 export type StoreProfileConfig = ProfileConfig;

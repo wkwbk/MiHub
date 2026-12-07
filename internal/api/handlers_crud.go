@@ -493,6 +493,12 @@ func (rt *Router) handleResourceReorder(w http.ResponseWriter, r *http.Request, 
 func (rt *Router) handleProfilesRouter(w http.ResponseWriter, r *http.Request) {
 	subPath := strings.TrimPrefix(r.URL.Path, "/api/profiles")
 	subPath = strings.TrimRight(subPath, "/")
+	if trimmed := strings.TrimPrefix(subPath, "/"); trimmed != "" {
+		if parts := strings.SplitN(trimmed, "/", 2); len(parts) == 2 && (parts[1] == "shares" || strings.HasPrefix(parts[1], "shares/")) {
+			rt.handleProfileSharesRouter(w, r, parts[0], strings.TrimPrefix(parts[1], "shares"))
+			return
+		}
+	}
 	if r.Method != http.MethodPost && r.Method != http.MethodPatch && r.Method != http.MethodDelete {
 		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 		return

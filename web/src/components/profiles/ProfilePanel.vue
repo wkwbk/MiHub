@@ -60,6 +60,7 @@ const emit = defineEmits<{
   deleteAll: [];
   toggle: [profile: ProfileConfig];
   openCopy: [profileId: string];
+  manageShares: [profileId: string];
   preview: [profileId: string];
   reorder: [profiles: ProfileConfig[]];
   changePage: [page: number];
@@ -419,6 +420,7 @@ const draggableProfiles = computed({
             @toggle-select="toggleProfileSelection(profile.id)"
             @view-logs="emit('viewLogs', profile.id)"
             @open-copy="handleOpenCopy(profile.id)"
+            @manage-shares="emit('manageShares', profile.id)"
             @filter-tag="toggleTag"
           />
         </div>

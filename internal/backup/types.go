@@ -1,6 +1,10 @@
 package backup
 
-import "net/http"
+import (
+	"net/http"
+
+	"github.com/wkwbk/MiHub/internal/repo"
+)
 
 // AgentStateSyncer decouples MasterServer snapshot export/import from internal/backup.
 type AgentStateSyncer interface {
@@ -47,9 +51,10 @@ type BackupPayload struct {
 
 // BackupDataBlock holds backup collections and optional settings/agent snapshot.
 type BackupDataBlock struct {
-	Subscriptions    []map[string]any `json:"subscriptions"`
-	Profiles         []map[string]any `json:"profiles"`
-	RuleTemplates    []map[string]any `json:"ruleTemplates"`
+	Subscriptions    []map[string]any    `json:"subscriptions"`
+	Profiles         []map[string]any    `json:"profiles"`
+	ProfileShares    []repo.ProfileShare `json:"profileShares,omitempty"`
+	RuleTemplates    []map[string]any    `json:"ruleTemplates"`
 	Settings         map[string]any   `json:"settings"`
 	Clients          any              `json:"clients,omitempty"`
 	PublicCores      any              `json:"publicCores,omitempty"`

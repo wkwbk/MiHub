@@ -2,7 +2,7 @@
 import { useI18n } from '@/i18n/index.js';
 import { computed, markRaw, ref, watch } from 'vue';
 import type { ProfileConfig } from '@/core/types.js';
-import { Box, Code2, Copy, Download, FileText, Link2, Loader2, Monitor, RefreshCw, Send, X, Zap } from '@lucide/vue';
+import { Box, Code2, Copy, Download, FileText, Flame, Link2, Loader2, Monitor, RefreshCw, Send, Share2, X, Zap } from '@lucide/vue';
 import {
   Dialog,
   DialogContent,
@@ -35,6 +35,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   'update:show': [value: boolean];
+  'open-shares': [];
 }>();
 const { showToast } = useToastStore();
 const settingsStore = useSettingsStore();
@@ -276,6 +277,25 @@ const handleCreateShortLink = async () => {
           <p class="text-xs text-fg-muted leading-relaxed mb-2.5">
             {{ t('copyLink.formatHint') }}
           </p>
+
+          <div
+            v-if="profile?.id"
+            class="mb-2.5 flex items-center justify-between gap-2 rounded-md border border-line bg-inset/40 px-3 py-2"
+          >
+            <div class="flex items-center gap-2 min-w-0 text-xs text-fg-muted">
+              <Flame class="h-3.5 w-3.5 text-amber-500 shrink-0" />
+              <span class="truncate">{{ t('copyLink.independentShareHint') }}</span>
+            </div>
+            <button
+              class="inline-flex shrink-0 items-center gap-1 rounded-md border border-line-strong bg-surface px-2.5 py-1 text-xs font-medium text-fg hover:bg-hover transition-colors whitespace-nowrap"
+              data-testid="copy-link-open-shares-btn"
+              type="button"
+              @click="emit('open-shares')"
+            >
+              <Share2 class="h-3 w-3 shrink-0" />
+              <span>{{ t('copyLink.openSharesBtn') }}</span>
+            </button>
+          </div>
 
           <div
             v-for="client in clients"

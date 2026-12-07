@@ -6,6 +6,7 @@ import SubscriptionPortalView from '@/views/SubscriptionPortalView.vue';
 import PortalMultiSocksTable from '@/components/portal/PortalMultiSocksTable.vue';
 import PortalCustomPageSettings from '@/components/settings/sections/PortalCustomPageSettings.vue';
 import { readBootstrappedPortalData } from '@/utils/portal-bootstrap.js';
+import { setLocale } from '@/i18n/index.js';
 
 const mountedWrappers = [];
 
@@ -335,5 +336,69 @@ describe('SubscriptionPortalView & Custom Portal Page Designer', () => {
     const filteredRows = wrapper.findAll('[data-testid="portal-socks-row"]');
     expect(filteredRows).toHaveLength(1);
     expect(filteredRows[0].text()).toContain('42200');
+  });
+
+  it('renders passcode gate when passcodeRequired is true and hides nodes/quick-import', () => {
+    const portalData = buildSamplePortalData({
+      subscriptionUrl: '',
+      nodeCount: 0,
+      passcodeRequired: true,
+      passcodeError: true,
+      multiSocks: {
+        enabled: false,
+        listen: '127.0.0.1',
+        startPort: 42001,
+        maxPorts: 300,
+        hasAuth: false,
+        totalRealNodes: 0,
+        bindings: [],
+      },
+    });
+
+    const wrapper = mount(SubscriptionPortalView, {
+      attachTo: document.body,
+      props: { portalData },
+    });
+    mountedWrappers.push(wrapper);
+
+    expect(wrapper.find('[data-testid="portal-passcode-gate"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="portal-passcode-input"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="portal-passcode-submit"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="portal-passcode-error"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="portal-status-badge"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="portal-node-count"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="portal-sub-url-input"]').exists()).toBe(false);
+  });
+
+  it('renders share badges and hides upstream traffic when shareInfo.hideTrafficInfo is true', () => {
+    setLocale('zh-CN');
+    const portalData = buildSamplePortalData({
+      traffic: { upload: 0, download: 0, total: 0, remaining: 0 },
+      shareInfo: {
+        isShare: true,
+        burnAfterRead: true,
+        maxUses: 1,
+        usedCount: 0,
+        remainingUses: 1,
+        expireMode: 'after_first_use',
+        expireDurationSec: 86400,
+        pendingActivation: true,
+        status: 'pending',
+        statusReason: '',
+        hideTrafficInfo: true,
+        lockedTarget: 'clash',
+        graceSeconds: 60,
+      },
+    });
+
+    const wrapper = mount(SubscriptionPortalView, {
+      attachTo: document.body,
+      props: { portalData },
+    });
+    mountedWrappers.push(wrapper);
+
+    expect(wrapper.find('[data-testid="portal-share-burn-badge"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="portal-share-uses-badge"]').text()).toContain('1 / 1');
+    expect(wrapper.text()).toContain('已隐藏');
   });
 });

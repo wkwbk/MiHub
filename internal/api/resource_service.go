@@ -667,6 +667,17 @@ func (rt *Router) createProfile(ctx context.Context, body map[string]any, opts p
 		}
 		return nil, &serviceError{status: http.StatusBadRequest, code: errCode, message: msg}
 	}
+	if cid := strings.TrimSpace(strVal(next, "customId")); cid != "" {
+		if exists, sErr := rt.data.ShareTokenExists(ctx, cid, ""); sErr != nil {
+			return nil, internalServiceError(sErr)
+		} else if exists {
+			errCode := "duplicate"
+			if opts.invalidCustomIDCode != "" {
+				errCode = opts.invalidCustomIDCode
+			}
+			return nil, &serviceError{status: http.StatusBadRequest, code: errCode, message: "该自定义后缀已被分享链接占用"}
+		}
+	}
 	if err := rt.data.PutProfile(ctx, next); err != nil {
 		return nil, internalServiceError(err)
 	}
@@ -779,6 +790,17 @@ func (rt *Router) patchProfile(ctx context.Context, id string, body map[string]a
 			errCode = opts.invalidCustomIDCode
 		}
 		return nil, nil, &serviceError{status: http.StatusBadRequest, code: errCode, message: msg}
+	}
+	if cid := strings.TrimSpace(strVal(next, "customId")); cid != "" {
+		if exists, sErr := rt.data.ShareTokenExists(ctx, cid, ""); sErr != nil {
+			return nil, nil, internalServiceError(sErr)
+		} else if exists {
+			errCode := "duplicate"
+			if opts.invalidCustomIDCode != "" {
+				errCode = opts.invalidCustomIDCode
+			}
+			return nil, nil, &serviceError{status: http.StatusBadRequest, code: errCode, message: "该自定义后缀已被分享链接占用"}
+		}
 	}
 
 	next["updatedAt"] = nowISO()

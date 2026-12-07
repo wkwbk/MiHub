@@ -50,8 +50,8 @@ func TestOpenMigrateIdempotentAndConcurrentReadWrite(t *testing.T) {
 	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&migCount); err != nil {
 		t.Fatalf("count schema_migrations: %v", err)
 	}
-	if migCount != 4 {
-		t.Fatalf("expected 4 migrations, got %d", migCount)
+	if migCount != 5 {
+		t.Fatalf("expected 5 migrations, got %d", migCount)
 	}
 
 	// Re-running Migrate must be idempotent.
@@ -159,16 +159,16 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 	if err := database.Reader.QueryRowContext(ctx, `PRAGMA user_version;`).Scan(&userVer); err != nil {
 		t.Fatalf("query user_version: %v", err)
 	}
-	if userVer != 4 {
-		t.Fatalf("expected user_version=4, got %d", userVer)
+	if userVer != 5 {
+		t.Fatalf("expected user_version=5, got %d", userVer)
 	}
 
 	var migCount int
 	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&migCount); err != nil {
 		t.Fatalf("count schema_migrations: %v", err)
 	}
-	if migCount != 4 {
-		t.Fatalf("expected 4 migrations, got %d", migCount)
+	if migCount != 5 {
+		t.Fatalf("expected 5 migrations, got %d", migCount)
 	}
 
 	assertIndexExists := func(name string, want bool) {
@@ -197,6 +197,9 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 	assertIndexExists("idx_audit_logs_timestamp", true)
 	assertIndexExists("idx_audit_logs_category", true)
 	assertIndexExists("idx_profile_short_links_profile_id", true)
+	assertIndexExists("idx_profile_shares_token_nocase", true)
+	assertIndexExists("idx_profile_shares_profile_id", true)
+	assertIndexExists("idx_profile_share_ips_last_seen", true)
 }
 
 func TestFreshBaselineSchemaIdempotentAndExplainQueryPlan(t *testing.T) {
@@ -273,6 +276,13 @@ func TestFreshBaselineSchemaIdempotentAndExplainQueryPlan(t *testing.T) {
 			args:        []any{"auth"},
 			mustContain: []string{"idx_audit_logs_category"},
 			mustNotHave: []string{"SCAN audit_logs", "USE TEMP B-TREE FOR ORDER BY"},
+		},
+		{
+			name:        "ProfileSharesTokenNoCase",
+			query:       `SELECT id, profile_id FROM profile_shares WHERE token = ? COLLATE NOCASE`,
+			args:        []any{"sh_test123"},
+			mustContain: []string{"idx_profile_shares_token_nocase"},
+			mustNotHave: []string{"SCAN profile_shares"},
 		},
 	}
 

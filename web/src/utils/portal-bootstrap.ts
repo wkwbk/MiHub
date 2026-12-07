@@ -1,6 +1,22 @@
 import type { MultiSocksBinding } from '@/core/domain/multi-socks.js';
 import type { PortalCustomPageConfig } from '@/core/types.js';
 
+export interface PortalShareInfo {
+  isShare: boolean;
+  burnAfterRead: boolean;
+  maxUses: number;
+  usedCount: number;
+  remainingUses: number | null;
+  expireMode: string;
+  expireDurationSec: number;
+  pendingActivation: boolean;
+  status: string;
+  statusReason: string;
+  hideTrafficInfo: boolean;
+  lockedTarget: string;
+  graceSeconds: number;
+}
+
 export interface SubscriptionPortalPayload {
   version: string;
   title: string;
@@ -10,6 +26,9 @@ export interface SubscriptionPortalPayload {
   subscriptionUrl: string;
   pathname: string;
   isExpired: boolean;
+  passcodeRequired?: boolean;
+  passcodeError?: boolean;
+  shareInfo?: PortalShareInfo;
   traffic: {
     upload: number;
     download: number;
@@ -70,6 +89,29 @@ export function readBootstrappedPortalData(): SubscriptionPortalPayload | null {
       subscriptionUrl: parsed.subscriptionUrl,
       pathname: String(parsed.pathname || ''),
       isExpired: Boolean(parsed.isExpired),
+      passcodeRequired: Boolean(parsed.passcodeRequired),
+      passcodeError: Boolean(parsed.passcodeError),
+      shareInfo:
+        parsed.shareInfo && typeof parsed.shareInfo === 'object'
+          ? {
+              isShare: Boolean(parsed.shareInfo.isShare),
+              burnAfterRead: Boolean(parsed.shareInfo.burnAfterRead),
+              maxUses: Math.max(0, Number(parsed.shareInfo.maxUses) || 0),
+              usedCount: Math.max(0, Number(parsed.shareInfo.usedCount) || 0),
+              remainingUses:
+                parsed.shareInfo.remainingUses === null || parsed.shareInfo.remainingUses === undefined
+                  ? null
+                  : Math.max(0, Number(parsed.shareInfo.remainingUses) || 0),
+              expireMode: String(parsed.shareInfo.expireMode || 'never'),
+              expireDurationSec: Math.max(0, Number(parsed.shareInfo.expireDurationSec) || 0),
+              pendingActivation: Boolean(parsed.shareInfo.pendingActivation),
+              status: String(parsed.shareInfo.status || 'active'),
+              statusReason: String(parsed.shareInfo.statusReason || ''),
+              hideTrafficInfo: Boolean(parsed.shareInfo.hideTrafficInfo),
+              lockedTarget: String(parsed.shareInfo.lockedTarget || ''),
+              graceSeconds: Math.max(0, Number(parsed.shareInfo.graceSeconds) || 0),
+            }
+          : undefined,
       traffic: {
         upload: Math.max(0, Number(parsed.traffic?.upload) || 0),
         download: Math.max(0, Number(parsed.traffic?.download) || 0),

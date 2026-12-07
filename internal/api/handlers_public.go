@@ -127,10 +127,17 @@ func (rt *Router) handleData(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	configOut := rt.redactSettings(r.Context(), settingsMain, "data")
+	shareCounts, _ := rt.data.CountProfileSharesByProfile(r.Context())
+	enrichedProfiles := make([]map[string]any, 0, len(profiles))
+	for _, p := range profiles {
+		cp := cloneMap(p)
+		cp["shareCount"] = shareCounts[trimmedStr(p, "id")]
+		enrichedProfiles = append(enrichedProfiles, cp)
+	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"resources": enrichedResources,
-		"profiles":  profiles,
+		"profiles":  enrichedProfiles,
 		"config":    configOut,
 	})
 }

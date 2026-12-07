@@ -1,0 +1,884 @@
+package repo
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+)
+
+// ProfileShare represents an independent share link bound to a profile with its own lifecycle and limits.
+type ProfileShare struct {
+	ID                string   `json:"id"`
+	ProfileID         string   `json:"profileId"`
+	Token             string   `json:"token"`
+	Remark            string   `json:"remark"`
+	DisplayName       string   `json:"displayName"`
+	Enabled           bool     `json:"enabled"`
+	BurnAfterRead     bool     `json:"burnAfterRead"`
+	MaxUses           int64    `json:"maxUses"`
+	UsedCount         int64    `json:"usedCount"`
+	GraceSeconds      int64    `json:"graceSeconds"`
+	ExpireMode        string   `json:"expireMode"`
+	ExpireDurationSec int64    `json:"expireDurationSec"`
+	ExpiresAt         *int64   `json:"expiresAt"`
+	FirstUsedAt       *int64   `json:"firstUsedAt"`
+	Passcode          string   `json:"passcode"`
+	LockedTarget      string   `json:"lockedTarget"`
+	HideTrafficInfo   bool     `json:"hideTrafficInfo"`
+	ClientPolicy      string   `json:"clientPolicy"`
+	AllowedClients    []string `json:"allowedClients"`
+	MaxUniqueIPs      int64    `json:"maxUniqueIps"`
+	IPWindowHours     int64    `json:"ipWindowHours"`
+	FailAction        string   `json:"failAction"`
+	LastUsedAt        *int64   `json:"lastUsedAt"`
+	LastUsedIP        string   `json:"lastUsedIp"`
+	LastUsedUA        string   `json:"lastUsedUa"`
+	CreatedAt         int64    `json:"createdAt"`
+	UpdatedAt         int64    `json:"updatedAt"`
+	ActiveIPCount     int      `json:"activeIpCount"`
+	Status            string   `json:"status"`
+}
+
+// ConsumeShareInput holds metadata for consuming a single share pull atomically.
+type ConsumeShareInput struct {
+	ShareID   string
+	ClientIP  string
+	UserAgent string
+	NowMs     int64
+}
+
+// ConsumeShareResult describes the atomic outcome of a share consumption attempt.
+type ConsumeShareResult struct {
+	Allowed bool
+	Reason  string
+	Share   *ProfileShare
+}
+
+// EffectiveMaxUses returns 1 when burn-after-reading is enabled, otherwise MaxUses.
+func (s *ProfileShare) EffectiveMaxUses() int64 {
+	if s == nil {
+		return 0
+	}
+	if s.BurnAfterRead {
+		return 1
+	}
+	if s.MaxUses < 0 {
+		return 0
+	}
+	return s.MaxUses
+}
+
+// ComputeProfileShareStatus evaluates the current lifecycle status for a share record at nowMs.
+func ComputeProfileShareStatus(s *ProfileShare, nowMs int64) string {
+	if s == nil || !s.Enabled {
+		return "disabled"
+	}
+	if s.ExpiresAt != nil && nowMs >= *s.ExpiresAt {
+		return "expired"
+	}
+	if eff := s.EffectiveMaxUses(); eff > 0 && s.UsedCount >= eff {
+		if s.BurnAfterRead {
+			return "burned"
+		}
+		return "exhausted"
+	}
+	if s.ExpireMode == "after_first_use" && s.FirstUsedAt == nil {
+		return "pending"
+	}
+	return "active"
+}
+
+// GenerateProfileShareToken returns a random sh_<16 hex> share token.
+func GenerateProfileShareToken() string {
+	var b [8]byte
+	_, _ = rand.Read(b[:])
+	return "sh_" + hex.EncodeToString(b[:])
+}
+
+// GenerateProfileShareID returns a random shr_<16 hex> identifier.
+func GenerateProfileShareID() string {
+	var b [8]byte
+	_, _ = rand.Read(b[:])
+	return "shr_" + hex.EncodeToString(b[:])
+}
+
+func boolToInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func nullableInt64Ptr(p *int64) any {
+	if p == nil {
+		return nil
+	}
+	return *p
+}
+
+func joinAllowedClients(clients []string) string {
+	if len(clients) == 0 {
+		return ""
+	}
+	seen := make(map[string]struct{}, len(clients))
+	out := make([]string, 0, len(clients))
+	for _, c := range clients {
+		norm := strings.ToLower(strings.TrimSpace(c))
+		if norm == "" {
+			continue
+		}
+		if _, dup := seen[norm]; dup {
+			continue
+		}
+		seen[norm] = struct{}{}
+		out = append(out, norm)
+	}
+	return strings.Join(out, ",")
+}
+
+func splitAllowedClients(raw string) []string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return []string{}
+	}
+	parts := strings.Split(trimmed, ",")
+	out := make([]string, 0, len(parts))
+	seen := make(map[string]struct{}, len(parts))
+	for _, p := range parts {
+		norm := strings.ToLower(strings.TrimSpace(p))
+		if norm == "" {
+			continue
+		}
+		if _, dup := seen[norm]; dup {
+			continue
+		}
+		seen[norm] = struct{}{}
+		out = append(out, norm)
+	}
+	return out
+}
+
+const profileShareColumns = `id, profile_id, token, remark, display_name, enabled, burn_after_read, max_uses, used_count,
+	grace_seconds, expire_mode, expire_duration_sec, expires_at, first_used_at, passcode, locked_target,
+	hide_traffic_info, client_policy, allowed_clients, max_unique_ips, ip_window_hours, fail_action,
+	last_used_at, last_used_ip, last_used_ua, created_at, updated_at`
+
+type rowScanner interface {
+	Scan(dest ...any) error
+}
+
+func scanProfileShare(sc rowScanner, nowMs int64) (*ProfileShare, error) {
+	var s ProfileShare
+	var enabledInt, burnInt, hideTrafficInt int
+	var expiresAt, firstUsedAt, lastUsedAt sql.NullInt64
+	var allowedRaw string
+	err := sc.Scan(
+		&s.ID,
+		&s.ProfileID,
+		&s.Token,
+		&s.Remark,
+		&s.DisplayName,
+		&enabledInt,
+		&burnInt,
+		&s.MaxUses,
+		&s.UsedCount,
+		&s.GraceSeconds,
+		&s.ExpireMode,
+		&s.ExpireDurationSec,
+		&expiresAt,
+		&firstUsedAt,
+		&s.Passcode,
+		&s.LockedTarget,
+		&hideTrafficInt,
+		&s.ClientPolicy,
+		&allowedRaw,
+		&s.MaxUniqueIPs,
+		&s.IPWindowHours,
+		&s.FailAction,
+		&lastUsedAt,
+		&s.LastUsedIP,
+		&s.LastUsedUA,
+		&s.CreatedAt,
+		&s.UpdatedAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	s.Enabled = enabledInt != 0
+	s.BurnAfterRead = burnInt != 0
+	s.HideTrafficInfo = hideTrafficInt != 0
+	if expiresAt.Valid {
+		v := expiresAt.Int64
+		s.ExpiresAt = &v
+	}
+	if firstUsedAt.Valid {
+		v := firstUsedAt.Int64
+		s.FirstUsedAt = &v
+	}
+	if lastUsedAt.Valid {
+		v := lastUsedAt.Int64
+		s.LastUsedAt = &v
+	}
+	s.AllowedClients = splitAllowedClients(allowedRaw)
+	if s.ExpireMode == "" {
+		s.ExpireMode = "never"
+	}
+	if s.ClientPolicy == "" {
+		s.ClientPolicy = "inherit"
+	}
+	if s.FailAction == "" {
+		s.FailAction = "disguise"
+	}
+	if s.IPWindowHours <= 0 {
+		s.IPWindowHours = 24
+	}
+	if nowMs <= 0 {
+		nowMs = time.Now().UnixMilli()
+	}
+	s.Status = ComputeProfileShareStatus(&s, nowMs)
+	return &s, nil
+}
+
+func normalizeShareForWrite(s *ProfileShare) {
+	if s.AllowedClients == nil {
+		s.AllowedClients = []string{}
+	}
+	if s.ExpireMode == "" {
+		s.ExpireMode = "never"
+	}
+	if s.ClientPolicy == "" {
+		s.ClientPolicy = "inherit"
+	}
+	if s.FailAction == "" {
+		s.FailAction = "disguise"
+	}
+	if s.IPWindowHours <= 0 {
+		s.IPWindowHours = 24
+	}
+	if s.BurnAfterRead {
+		s.MaxUses = 1
+	} else if s.MaxUses < 0 {
+		s.MaxUses = 0
+	}
+	if s.GraceSeconds < 0 {
+		s.GraceSeconds = 0
+	}
+}
+
+func insertProfileShareInTx(txCtx context.Context, tx *sql.Tx, s ProfileShare) error {
+	normalizeShareForWrite(&s)
+	_, err := tx.ExecContext(
+		txCtx,
+		`INSERT INTO profile_shares (`+profileShareColumns+`)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		s.ID,
+		s.ProfileID,
+		s.Token,
+		s.Remark,
+		s.DisplayName,
+		boolToInt(s.Enabled),
+		boolToInt(s.BurnAfterRead),
+		s.MaxUses,
+		s.UsedCount,
+		s.GraceSeconds,
+		s.ExpireMode,
+		s.ExpireDurationSec,
+		nullableInt64Ptr(s.ExpiresAt),
+		nullableInt64Ptr(s.FirstUsedAt),
+		s.Passcode,
+		s.LockedTarget,
+		boolToInt(s.HideTrafficInfo),
+		s.ClientPolicy,
+		joinAllowedClients(s.AllowedClients),
+		s.MaxUniqueIPs,
+		s.IPWindowHours,
+		s.FailAction,
+		nullableInt64Ptr(s.LastUsedAt),
+		s.LastUsedIP,
+		s.LastUsedUA,
+		s.CreatedAt,
+		s.UpdatedAt,
+	)
+	return err
+}
+
+// CreateProfileShare persists a new profile share row.
+func (r *DataRepo) CreateProfileShare(ctx context.Context, share ProfileShare) (*ProfileShare, error) {
+	nowMs := time.Now().UnixMilli()
+	if strings.TrimSpace(share.ID) == "" {
+		share.ID = GenerateProfileShareID()
+	}
+	if strings.TrimSpace(share.Token) == "" {
+		share.Token = GenerateProfileShareToken()
+	}
+	if share.CreatedAt <= 0 {
+		share.CreatedAt = nowMs
+	}
+	if share.UpdatedAt <= 0 {
+		share.UpdatedAt = nowMs
+	}
+	normalizeShareForWrite(&share)
+
+	if err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		return insertProfileShareInTx(txCtx, tx, share)
+	}); err != nil {
+		return nil, err
+	}
+	created, found, err := r.GetProfileShareByID(ctx, share.ID)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return &share, nil
+	}
+	return created, nil
+}
+
+// GetProfileShareByID loads a single profile share by its ID.
+func (r *DataRepo) GetProfileShareByID(ctx context.Context, id string) (*ProfileShare, bool, error) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return nil, false, nil
+	}
+	row := r.db.Reader.QueryRowContext(
+		ctx,
+		`SELECT `+profileShareColumns+` FROM profile_shares WHERE id = ? LIMIT 1`,
+		id,
+	)
+	s, err := scanProfileShare(row, time.Now().UnixMilli())
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("get profile share %q: %w", id, err)
+	}
+	return s, true, nil
+}
+
+// GetProfileShareByToken resolves a profile share by token (case-insensitive).
+func (r *DataRepo) GetProfileShareByToken(ctx context.Context, token string) (*ProfileShare, bool, error) {
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return nil, false, nil
+	}
+	row := r.db.Reader.QueryRowContext(
+		ctx,
+		`SELECT `+profileShareColumns+` FROM profile_shares WHERE token = ? COLLATE NOCASE LIMIT 1`,
+		token,
+	)
+	s, err := scanProfileShare(row, time.Now().UnixMilli())
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("get profile share by token %q: %w", token, err)
+	}
+	return s, true, nil
+}
+
+// ShareTokenExists reports whether token is already used by any profile share (excluding excludeShareID).
+func (r *DataRepo) ShareTokenExists(ctx context.Context, token, excludeShareID string) (bool, error) {
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return false, nil
+	}
+	var count int
+	err := r.db.Reader.QueryRowContext(
+		ctx,
+		`SELECT COUNT(*) FROM profile_shares WHERE token = ? COLLATE NOCASE AND id != ?`,
+		token, strings.TrimSpace(excludeShareID),
+	).Scan(&count)
+	if err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
+
+// ListProfileSharesByProfileID returns all shares belonging to profileID with active IP window counts and status.
+func (r *DataRepo) ListProfileSharesByProfileID(ctx context.Context, profileID string, nowMs int64) ([]ProfileShare, error) {
+	profileID = strings.TrimSpace(profileID)
+	if profileID == "" {
+		return []ProfileShare{}, nil
+	}
+	if nowMs <= 0 {
+		nowMs = time.Now().UnixMilli()
+	}
+	rows, err := r.db.Reader.QueryContext(
+		ctx,
+		`SELECT `+profileShareColumns+` FROM profile_shares WHERE profile_id = ? ORDER BY created_at DESC, id DESC`,
+		profileID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	shares := make([]ProfileShare, 0)
+	for rows.Next() {
+		s, err := scanProfileShare(rows, nowMs)
+		if err != nil {
+			return nil, err
+		}
+		shares = append(shares, *s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	for i := range shares {
+		winHours := shares[i].IPWindowHours
+		if winHours <= 0 {
+			winHours = 24
+		}
+		cutoff := nowMs - winHours*3600*1000
+		var cnt int
+		if err := r.db.Reader.QueryRowContext(
+			ctx,
+			`SELECT COUNT(*) FROM profile_share_ips WHERE share_id = ? AND last_seen_at >= ?`,
+			shares[i].ID, cutoff,
+		).Scan(&cnt); err == nil {
+			shares[i].ActiveIPCount = cnt
+		}
+	}
+	return shares, nil
+}
+
+// ListAllProfileShares exports all profile share records ordered deterministically.
+func (r *DataRepo) ListAllProfileShares(ctx context.Context) ([]ProfileShare, error) {
+	nowMs := time.Now().UnixMilli()
+	rows, err := r.db.Reader.QueryContext(
+		ctx,
+		`SELECT `+profileShareColumns+` FROM profile_shares ORDER BY created_at ASC, id ASC`,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	shares := make([]ProfileShare, 0)
+	for rows.Next() {
+		s, err := scanProfileShare(rows, nowMs)
+		if err != nil {
+			return nil, err
+		}
+		shares = append(shares, *s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return shares, nil
+}
+
+// CountProfileSharesByProfile returns share link counts keyed by profile_id.
+func (r *DataRepo) CountProfileSharesByProfile(ctx context.Context) (map[string]int, error) {
+	rows, err := r.db.Reader.QueryContext(
+		ctx,
+		`SELECT profile_id, COUNT(*) FROM profile_shares GROUP BY profile_id`,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	counts := make(map[string]int)
+	for rows.Next() {
+		var pid string
+		var cnt int
+		if err := rows.Scan(&pid, &cnt); err != nil {
+			return nil, err
+		}
+		counts[pid] = cnt
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return counts, nil
+}
+
+// UpdateProfileShare updates mutable fields of an existing profile share.
+func (r *DataRepo) UpdateProfileShare(ctx context.Context, share ProfileShare) (*ProfileShare, error) {
+	normalizeShareForWrite(&share)
+	if share.UpdatedAt <= 0 {
+		share.UpdatedAt = time.Now().UnixMilli()
+	}
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		_, execErr := tx.ExecContext(
+			txCtx,
+			`UPDATE profile_shares
+			 SET token = ?, remark = ?, display_name = ?, enabled = ?, burn_after_read = ?, max_uses = ?,
+			     grace_seconds = ?, expire_mode = ?, expire_duration_sec = ?, expires_at = ?, first_used_at = ?,
+			     passcode = ?, locked_target = ?, hide_traffic_info = ?, client_policy = ?, allowed_clients = ?,
+			     max_unique_ips = ?, ip_window_hours = ?, fail_action = ?, updated_at = ?
+			 WHERE id = ? AND profile_id = ?`,
+			share.Token,
+			share.Remark,
+			share.DisplayName,
+			boolToInt(share.Enabled),
+			boolToInt(share.BurnAfterRead),
+			share.MaxUses,
+			share.GraceSeconds,
+			share.ExpireMode,
+			share.ExpireDurationSec,
+			nullableInt64Ptr(share.ExpiresAt),
+			nullableInt64Ptr(share.FirstUsedAt),
+			share.Passcode,
+			share.LockedTarget,
+			boolToInt(share.HideTrafficInfo),
+			share.ClientPolicy,
+			joinAllowedClients(share.AllowedClients),
+			share.MaxUniqueIPs,
+			share.IPWindowHours,
+			share.FailAction,
+			share.UpdatedAt,
+			share.ID,
+			share.ProfileID,
+		)
+		return execErr
+	})
+	if err != nil {
+		return nil, err
+	}
+	updated, found, err := r.GetProfileShareByID(ctx, share.ID)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return &share, nil
+	}
+	return updated, nil
+}
+
+// RotateProfileShareToken replaces the token for a share belonging to profileID.
+func (r *DataRepo) RotateProfileShareToken(ctx context.Context, profileID, shareID, newToken string, nowMs int64) (*ProfileShare, bool, error) {
+	if nowMs <= 0 {
+		nowMs = time.Now().UnixMilli()
+	}
+	var updated bool
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		res, execErr := tx.ExecContext(
+			txCtx,
+			`UPDATE profile_shares SET token = ?, updated_at = ? WHERE id = ? AND profile_id = ?`,
+			strings.TrimSpace(newToken), nowMs, strings.TrimSpace(shareID), strings.TrimSpace(profileID),
+		)
+		if execErr != nil {
+			return execErr
+		}
+		n, _ := res.RowsAffected()
+		updated = n > 0
+		return nil
+	})
+	if err != nil || !updated {
+		return nil, updated, err
+	}
+	latest, found, err := r.GetProfileShareByID(ctx, shareID)
+	if err != nil {
+		return nil, found, err
+	}
+	return latest, found, nil
+}
+
+// ResetProfileShareUsage clears usage count, first-use activation, IP tracking rows, and resets relative expiry timers.
+func (r *DataRepo) ResetProfileShareUsage(ctx context.Context, profileID, shareID string, nowMs int64) (*ProfileShare, bool, error) {
+	if nowMs <= 0 {
+		nowMs = time.Now().UnixMilli()
+	}
+	profileID = strings.TrimSpace(profileID)
+	shareID = strings.TrimSpace(shareID)
+	var updated bool
+
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		row := tx.QueryRowContext(
+			txCtx,
+			`SELECT `+profileShareColumns+` FROM profile_shares WHERE id = ? AND profile_id = ? LIMIT 1`,
+			shareID, profileID,
+		)
+		share, scanErr := scanProfileShare(row, nowMs)
+		if errors.Is(scanErr, sql.ErrNoRows) {
+			return nil
+		}
+		if scanErr != nil {
+			return scanErr
+		}
+
+		nextExpires := share.ExpiresAt
+		switch share.ExpireMode {
+		case "after_first_use":
+			nextExpires = nil
+		case "duration":
+			if share.ExpireDurationSec > 0 {
+				exp := nowMs + share.ExpireDurationSec*1000
+				nextExpires = &exp
+			}
+		}
+
+		if _, execErr := tx.ExecContext(
+			txCtx,
+			`UPDATE profile_shares
+			 SET used_count = 0, first_used_at = NULL, expires_at = ?, last_used_at = NULL,
+			     last_used_ip = '', last_used_ua = '', updated_at = ?
+			 WHERE id = ? AND profile_id = ?`,
+			nullableInt64Ptr(nextExpires), nowMs, shareID, profileID,
+		); execErr != nil {
+			return execErr
+		}
+		if _, execErr := tx.ExecContext(txCtx, `DELETE FROM profile_share_ips WHERE share_id = ?`, shareID); execErr != nil {
+			return execErr
+		}
+		updated = true
+		return nil
+	})
+	if err != nil || !updated {
+		return nil, updated, err
+	}
+	latest, found, err := r.GetProfileShareByID(ctx, shareID)
+	if err != nil {
+		return nil, found, err
+	}
+	return latest, found, nil
+}
+
+// DeleteProfileShare removes a profile share and its IP tracking rows atomically.
+func (r *DataRepo) DeleteProfileShare(ctx context.Context, profileID, shareID string) (bool, error) {
+	profileID = strings.TrimSpace(profileID)
+	shareID = strings.TrimSpace(shareID)
+	var deleted bool
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		res, execErr := tx.ExecContext(
+			txCtx,
+			`DELETE FROM profile_shares WHERE id = ? AND profile_id = ?`,
+			shareID, profileID,
+		)
+		if execErr != nil {
+			return execErr
+		}
+		n, _ := res.RowsAffected()
+		if n > 0 {
+			deleted = true
+			_, execErr = tx.ExecContext(txCtx, `DELETE FROM profile_share_ips WHERE share_id = ?`, shareID)
+			return execErr
+		}
+		return nil
+	})
+	return deleted, err
+}
+
+// CheckShareIPWindowAllowed runs a read-only preflight check for whether ipKey is within the active IP window quota.
+func (r *DataRepo) CheckShareIPWindowAllowed(ctx context.Context, shareID, ipKey string, maxUniqueIPs, ipWindowHours, nowMs int64) (bool, int, error) {
+	if maxUniqueIPs <= 0 {
+		return true, 0, nil
+	}
+	ipKey = strings.TrimSpace(ipKey)
+	if ipKey == "" {
+		return true, 0, nil
+	}
+	if ipWindowHours <= 0 {
+		ipWindowHours = 24
+	}
+	if nowMs <= 0 {
+		nowMs = time.Now().UnixMilli()
+	}
+	cutoff := nowMs - ipWindowHours*3600*1000
+
+	var activeCount int
+	if err := r.db.Reader.QueryRowContext(
+		ctx,
+		`SELECT COUNT(*) FROM profile_share_ips WHERE share_id = ? AND last_seen_at >= ?`,
+		shareID, cutoff,
+	).Scan(&activeCount); err != nil {
+		return false, 0, err
+	}
+
+	var exists int
+	if err := r.db.Reader.QueryRowContext(
+		ctx,
+		`SELECT COUNT(*) FROM profile_share_ips WHERE share_id = ? AND ip_key = ? AND last_seen_at >= ?`,
+		shareID, ipKey, cutoff,
+	).Scan(&exists); err != nil {
+		return false, activeCount, err
+	}
+	if exists > 0 {
+		return true, activeCount, nil
+	}
+	return int64(activeCount) < maxUniqueIPs, activeCount, nil
+}
+
+// ConsumeProfileShareUse atomically validates quota, expiry, and IP window inside BEGIN IMMEDIATE and increments usage.
+func (r *DataRepo) ConsumeProfileShareUse(ctx context.Context, in ConsumeShareInput) (ConsumeShareResult, error) {
+	nowMs := in.NowMs
+	if nowMs <= 0 {
+		nowMs = time.Now().UnixMilli()
+	}
+	shareID := strings.TrimSpace(in.ShareID)
+	clientIP := strings.TrimSpace(in.ClientIP)
+	userAgent := strings.TrimSpace(in.UserAgent)
+	if len(userAgent) > 256 {
+		userAgent = userAgent[:256]
+	}
+
+	var result ConsumeShareResult
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		row := tx.QueryRowContext(
+			txCtx,
+			`SELECT `+profileShareColumns+` FROM profile_shares WHERE id = ? LIMIT 1`,
+			shareID,
+		)
+		share, scanErr := scanProfileShare(row, nowMs)
+		if errors.Is(scanErr, sql.ErrNoRows) {
+			result = ConsumeShareResult{Allowed: false, Reason: "not_found"}
+			return nil
+		}
+		if scanErr != nil {
+			return scanErr
+		}
+
+		if !share.Enabled {
+			result = ConsumeShareResult{Allowed: false, Reason: "disabled", Share: share}
+			return nil
+		}
+		if share.ExpiresAt != nil && nowMs >= *share.ExpiresAt {
+			result = ConsumeShareResult{Allowed: false, Reason: "expired", Share: share}
+			return nil
+		}
+		effMax := share.EffectiveMaxUses()
+		if effMax > 0 && share.UsedCount >= effMax {
+			reason := "exhausted"
+			if share.BurnAfterRead {
+				reason = "burned"
+			}
+			result = ConsumeShareResult{Allowed: false, Reason: reason, Share: share}
+			return nil
+		}
+
+		if share.MaxUniqueIPs > 0 && clientIP != "" {
+			winHours := share.IPWindowHours
+			if winHours <= 0 {
+				winHours = 24
+			}
+			cutoff := nowMs - winHours*3600*1000
+			if _, delErr := tx.ExecContext(
+				txCtx,
+				`DELETE FROM profile_share_ips WHERE share_id = ? AND last_seen_at < ?`,
+				shareID, cutoff,
+			); delErr != nil {
+				return delErr
+			}
+
+			var exists int
+			if qErr := tx.QueryRowContext(
+				txCtx,
+				`SELECT COUNT(*) FROM profile_share_ips WHERE share_id = ? AND ip_key = ?`,
+				shareID, clientIP,
+			).Scan(&exists); qErr != nil {
+				return qErr
+			}
+			if exists == 0 {
+				var cnt int
+				if cErr := tx.QueryRowContext(
+					txCtx,
+					`SELECT COUNT(*) FROM profile_share_ips WHERE share_id = ?`,
+					shareID,
+				).Scan(&cnt); cErr != nil {
+					return cErr
+				}
+				if int64(cnt) >= share.MaxUniqueIPs {
+					share.ActiveIPCount = cnt
+					result = ConsumeShareResult{Allowed: false, Reason: "ip_limit", Share: share}
+					return nil
+				}
+			}
+
+			if _, upErr := tx.ExecContext(
+				txCtx,
+				`INSERT INTO profile_share_ips (share_id, ip_key, first_seen_at, last_seen_at, hit_count)
+				 VALUES (?, ?, ?, ?, 1)
+				 ON CONFLICT(share_id, ip_key) DO UPDATE SET
+				   last_seen_at = excluded.last_seen_at,
+				   hit_count = hit_count + 1`,
+				shareID, clientIP, nowMs, nowMs,
+			); upErr != nil {
+				return upErr
+			}
+			var activeCnt int
+			if cErr := tx.QueryRowContext(
+				txCtx,
+				`SELECT COUNT(*) FROM profile_share_ips WHERE share_id = ?`,
+				shareID,
+			).Scan(&activeCnt); cErr == nil {
+				share.ActiveIPCount = activeCnt
+			}
+		}
+
+		nextFirstUsed := share.FirstUsedAt
+		nextExpiresAt := share.ExpiresAt
+		if nextFirstUsed == nil {
+			ts := nowMs
+			nextFirstUsed = &ts
+			if share.ExpireMode == "after_first_use" && share.ExpireDurationSec > 0 {
+				exp := nowMs + share.ExpireDurationSec*1000
+				nextExpiresAt = &exp
+			}
+		}
+
+		if _, updErr := tx.ExecContext(
+			txCtx,
+			`UPDATE profile_shares
+			 SET used_count = used_count + 1,
+			     first_used_at = ?,
+			     expires_at = ?,
+			     last_used_at = ?,
+			     last_used_ip = ?,
+			     last_used_ua = ?,
+			     updated_at = ?
+			 WHERE id = ?`,
+			nullableInt64Ptr(nextFirstUsed),
+			nullableInt64Ptr(nextExpiresAt),
+			nowMs,
+			clientIP,
+			userAgent,
+			nowMs,
+			shareID,
+		); updErr != nil {
+			return updErr
+		}
+
+		share.UsedCount++
+		share.FirstUsedAt = nextFirstUsed
+		share.ExpiresAt = nextExpiresAt
+		lastTs := nowMs
+		share.LastUsedAt = &lastTs
+		share.LastUsedIP = clientIP
+		share.LastUsedUA = userAgent
+		share.UpdatedAt = nowMs
+		share.Status = ComputeProfileShareStatus(share, nowMs)
+		result = ConsumeShareResult{Allowed: true, Share: share}
+		return nil
+	})
+	if err != nil {
+		return ConsumeShareResult{}, err
+	}
+	return result, nil
+}
+
+// ReplaceAllProfileSharesInTx clears and replaces all profile shares inside an existing transaction (used by backup restore).
+func (r *DataRepo) ReplaceAllProfileSharesInTx(txCtx context.Context, tx *sql.Tx, shares []ProfileShare) error {
+	if _, err := tx.ExecContext(txCtx, `DELETE FROM profile_share_ips`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(txCtx, `DELETE FROM profile_shares`); err != nil {
+		return err
+	}
+	for _, s := range shares {
+		if strings.TrimSpace(s.ID) == "" || strings.TrimSpace(s.ProfileID) == "" || strings.TrimSpace(s.Token) == "" {
+			continue
+		}
+		if err := insertProfileShareInTx(txCtx, tx, s); err != nil {
+			return err
+		}
+	}
+	return nil
+}

@@ -29,6 +29,7 @@ const loadNodePreviewModal = () => import('@/components/modals/NodePreview/NodeP
 const loadProfileModal = () => import('@/components/modals/ProfileModal.vue');
 const loadLogModal = () => import('@/components/modals/LogModal.vue');
 const loadCopyLinkModal = () => import('@/components/modals/CopyLinkModal.vue');
+const loadProfileSharesModal = () => import('@/components/modals/ProfileSharesModal.vue');
 const loadQRCodeModal = () => import('@/components/modals/QRCodeModal.vue');
 
 const TagManagementModal = defineAsyncComponent(loadTagManagementModal);
@@ -61,6 +62,7 @@ onMounted(() => {
   cancelModalPrefetch = scheduleIdlePrefetch([
     loadProfileModal,
     loadCopyLinkModal,
+    loadProfileSharesModal,
     loadQRCodeModal,
     loadLogModal,
     loadTagManagementModal,
@@ -173,6 +175,7 @@ const handlePreviewProfile = (profileId: string) => {
 const ProfileModal = defineAsyncComponent(loadProfileModal);
 const LogModal = defineAsyncComponent(loadLogModal);
 const CopyLinkModal = defineAsyncComponent(loadCopyLinkModal);
+const ProfileSharesModal = defineAsyncComponent(loadProfileSharesModal);
 
 const showLogModal = ref(false);
 const logProfileName = ref('');
@@ -181,12 +184,38 @@ const logProfileId = ref('');
 const showCopyModal = ref(false);
 const showCopyModalProfile = ref<ProfileConfig | null>(null);
 
+const showSharesModal = ref(false);
+const sharesModalProfile = ref<ProfileConfig | null>(null);
+
 const handleOpenCopy = (profileId: string) => {
   const profile = profiles.value.find((p) => p.id === profileId || p.customId === profileId || p.linkId === profileId);
   if (profile) {
     showCopyModalProfile.value = profile;
     showCopyModal.value = true;
   }
+};
+
+const handleManageShares = (profileId: string) => {
+  const profile = profiles.value.find((p) => p.id === profileId || p.customId === profileId || p.linkId === profileId);
+  if (profile) {
+    sharesModalProfile.value = profile;
+    showSharesModal.value = true;
+  }
+};
+
+const handleOpenSharesFromCopyModal = () => {
+  const target = showCopyModalProfile.value;
+  showCopyModal.value = false;
+  if (target) {
+    sharesModalProfile.value = target;
+    showSharesModal.value = true;
+  }
+};
+
+const handleOpenShareQRCode = (payload: { title: string; url: string }) => {
+  qrCodeTitle.value = payload.title || t('profiles.qrCodeTitle');
+  qrCodeUrl.value = payload.url;
+  showQRCodeModal.value = true;
 };
 
 const handleViewLogs = (profileId: string) => {
@@ -223,6 +252,7 @@ const lazyModals = useLazyModals({
   nodePreview: showNodePreviewModal,
   qr: showQRCodeModal,
   copyLink: () => showCopyModal.value && Boolean(showCopyModalProfile.value),
+  profileShares: () => showSharesModal.value && Boolean(sharesModalProfile.value),
 });
 </script>
 
@@ -247,6 +277,7 @@ const lazyModals = useLazyModals({
         @deleteAll="showDeleteProfilesModal = true"
         @edit="handleEditProfile"
         @openCopy="handleOpenCopy"
+        @manageShares="handleManageShares"
         @preview="handlePreviewProfile"
         @qrcode="handleQRCode"
         @reorder="reorderProfiles"
@@ -369,6 +400,15 @@ const lazyModals = useLazyModals({
       v-model:show="showCopyModal"
       :profile="showCopyModalProfile"
       :token="settings?.profileToken"
+      @open-shares="handleOpenSharesFromCopyModal"
+    />
+
+    <ProfileSharesModal
+      v-if="lazyModals.profileShares && sharesModalProfile"
+      v-model:show="showSharesModal"
+      :profile="sharesModalProfile"
+      :profile-token="settings?.profileToken"
+      @open-qrcode="handleOpenShareQRCode"
     />
   </div>
 </template>

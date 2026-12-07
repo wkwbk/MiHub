@@ -15,6 +15,7 @@ export const QUERY_KEYS = {
   settings: ['app', 'settings'] as const,
   ruleTemplates: ['app', 'ruleTemplates'] as const,
   publicProfiles: ['public', 'profiles'] as const,
+  profileShares: (profileId: string) => ['app', 'profileShares', profileId] as const,
   accessLogsRoot: ['app', 'accessLogs'] as const,
   accessLogs: (filter: AccessLogsFilter = {}) =>
     ['app', 'accessLogs', filter?.profileId || '', filter?.profileName || ''] as const,

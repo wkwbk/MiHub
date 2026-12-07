@@ -178,3 +178,13 @@ export const AGENT_PATHS = {
   cloudflareZoneDnsRecord: (zoneId: string, recordId: string) =>
     `${API_ENDPOINTS.AGENT_CLOUDFLARE_ZONES}/${encodeURIComponent(zoneId)}/dns/${encodeURIComponent(recordId)}`,
 } as const;
+
+export const PROFILE_SHARES_PATHS = {
+  list: (profileId: string) => `${API_ENDPOINTS.PROFILES}/${encodeURIComponent(profileId)}/shares`,
+  item: (profileId: string, shareId: string) =>
+    `${API_ENDPOINTS.PROFILES}/${encodeURIComponent(profileId)}/shares/${encodeURIComponent(shareId)}`,
+  rotateToken: (profileId: string, shareId: string) =>
+    `${API_ENDPOINTS.PROFILES}/${encodeURIComponent(profileId)}/shares/${encodeURIComponent(shareId)}/rotate-token`,
+  resetUsage: (profileId: string, shareId: string) =>
+    `${API_ENDPOINTS.PROFILES}/${encodeURIComponent(profileId)}/shares/${encodeURIComponent(shareId)}/reset-usage`,
+} as const;

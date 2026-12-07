@@ -146,6 +146,10 @@ func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayloa
 	if err != nil {
 		return nil, err
 	}
+	profileShares, err := s.data.ListAllProfileShares(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var ruleTemplates []map[string]any
 	if found, _ := s.settings.GetJSON(ctx, repo.SettingsKeyRuleTemplates, &ruleTemplates); !found || ruleTemplates == nil {
 		ruleTemplates = []map[string]any{}
@@ -164,6 +168,7 @@ func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayloa
 	dataBlock := BackupDataBlock{
 		Subscriptions: stripEntityVersions(subs),
 		Profiles:      stripEntityVersions(profiles),
+		ProfileShares: profileShares,
 		RuleTemplates: ruleTemplates,
 		Settings:      nil,
 	}
@@ -428,6 +433,22 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 		}
 		if err := s.data.PutManyProfilesInTx(txCtx, tx, incomingProfs); err != nil {
 			return err
+		}
+		if payload.Data.ProfileShares != nil {
+			validShares := make([]repo.ProfileShare, 0, len(payload.Data.ProfileShares))
+			for _, sh := range payload.Data.ProfileShares {
+				pid := strings.TrimSpace(sh.ProfileID)
+				if _, ok := incomingProfIDs[pid]; !ok {
+					continue
+				}
+				if strings.TrimSpace(sh.ID) == "" || strings.TrimSpace(sh.Token) == "" {
+					continue
+				}
+				validShares = append(validShares, sh)
+			}
+			if err := s.data.ReplaceAllProfileSharesInTx(txCtx, tx, validShares); err != nil {
+				return err
+			}
 		}
 		// 4. Overwrite rule_templates
 		if err := s.settings.PutJSONInTx(txCtx, tx, repo.SettingsKeyRuleTemplates, payload.Data.RuleTemplates); err != nil {

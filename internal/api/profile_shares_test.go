@@ -1,0 +1,547 @@
+package api_test
+
+import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func doShareHTTP(t *testing.T, method, rawURL, ip, ua, accept string, headers map[string]string) (*http.Response, string) {
+	t.Helper()
+	client := &http.Client{
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	req, err := http.NewRequest(method, rawURL, nil)
+	if err != nil {
+		t.Fatalf("NewRequest(%s %s): %v", method, rawURL, err)
+	}
+	if ua != "" {
+		req.Header.Set("User-Agent", ua)
+	}
+	if ip != "" {
+		req.Header.Set("X-Real-IP", ip)
+	}
+	if accept != "" {
+		req.Header.Set("Accept", accept)
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatalf("Do(%s %s): %v", method, rawURL, err)
+	}
+	bodyBytes, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	return resp, string(bodyBytes)
+}
+
+func seedShareTestProfile(t *testing.T, base string, isPublic bool, customID string) (nodeID, profileID string) {
+	t.Helper()
+	code, nodeRes := doAdminJSON(t, base, http.MethodPost, "/api/nodes", map[string]any{
+		"name": "ShareTestNode",
+		"url":  "vless://11111111-1111-1111-1111-111111111111@8.8.8.8:443?security=tls&type=tcp#ShareTestNode",
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create node failed: %d %+v", code, nodeRes)
+	}
+	nodeID = nodeRes["data"].(map[string]any)["id"].(string)
+
+	code, profRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
+		"name":        "MainGroup",
+		"customId":    customID,
+		"isPublic":    isPublic,
+		"manualNodes": []string{nodeID},
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create profile failed: %d %+v", code, profRes)
+	}
+	profileID = profRes["data"].(map[string]any)["id"].(string)
+	return nodeID, profileID
+}
+
+func TestProfileSharesCRUDValidationAndCollisions(t *testing.T) {
+	inst := startBatch2App(t)
+	base := inst.BaseURL()
+
+	code, _ := doAdminJSON(t, base, http.MethodPatch, "/api/settings", map[string]any{
+		"myToken":             "globaltok",
+		"subFetchMinInterval": 0,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("patch settings failed: %d", code)
+	}
+
+	_, profID := seedShareTestProfile(t, base, false, "vipmain")
+
+	// 1. Auto-generated token share
+	code, createRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profID+"/shares", map[string]any{
+		"remark": "Friend link",
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create share failed: %d %+v", code, createRes)
+	}
+	sh1 := createRes["data"].(map[string]any)
+	sh1ID := sh1["id"].(string)
+	sh1Tok := sh1["token"].(string)
+	if !strings.HasPrefix(sh1Tok, "sh_") {
+		t.Fatalf("expected auto token prefix sh_, got %q", sh1Tok)
+	}
+
+	// 2. Collision & reserved token checks
+	for _, badTok := range []string{"globaltok", "VIPMAIN", "api", "sub", strings.ToUpper(sh1Tok), "bad token!"} {
+		c, res := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profID+"/shares", map[string]any{
+			"token": badTok,
+		})
+		if c != http.StatusBadRequest {
+			t.Fatalf("expected 400 rejecting token %q, got %d %+v", badTok, c, res)
+		}
+	}
+
+	// 3. Updating a profile customId to collide with an existing share token must fail
+	code, _ = doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profID+"/shares", map[string]any{
+		"token": "customshare99",
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create customshare99 failed: %d", code)
+	}
+	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/profiles/"+profID, map[string]any{
+		"name":     "MainGroup",
+		"customId": "CUSTOMSHARE99",
+	})
+	if code != http.StatusBadRequest {
+		t.Fatalf("expected 400 when profile customId collides with share token, got %d", code)
+	}
+
+	// 4. List shares and verify /api/data reports shareCount=2
+	code, listRes := doAdminJSON(t, base, http.MethodGet, "/api/profiles/"+profID+"/shares", nil)
+	if code != http.StatusOK {
+		t.Fatalf("list shares failed: %d", code)
+	}
+	shares := listRes["data"].([]any)
+	if len(shares) != 2 {
+		t.Fatalf("expected 2 shares, got %d", len(shares))
+	}
+
+	code, dataRes := doAdminJSON(t, base, http.MethodGet, "/api/data", nil)
+	if code != http.StatusOK {
+		t.Fatalf("GET /api/data failed: %d", code)
+	}
+	profs := dataRes["profiles"].([]any)
+	if int(profs[0].(map[string]any)["shareCount"].(float64)) != 2 {
+		t.Fatalf("expected shareCount=2 in /api/data, got %v", profs[0].(map[string]any)["shareCount"])
+	}
+
+	// 5. Rotate token immediately invalidates old token and activates new token
+	code, rotRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profID+"/shares/"+sh1ID+"/rotate-token", nil)
+	if code != http.StatusOK {
+		t.Fatalf("rotate token failed: %d %+v", code, rotRes)
+	}
+	newTok := rotRes["data"].(map[string]any)["token"].(string)
+	if newTok == sh1Tok {
+		t.Fatalf("expected rotated token to differ from %q", sh1Tok)
+	}
+	oldResp, _ := doShareHTTP(t, http.MethodGet, base+"/sub/"+sh1Tok+"?target=nodes", "1.2.3.4", "clash-verge/v2.0.0", "", nil)
+	if oldResp.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected old token 404 after rotation, got %d", oldResp.StatusCode)
+	}
+	newResp, newBody := doShareHTTP(t, http.MethodGet, base+"/sub/"+newTok+"?target=nodes", "1.2.3.4", "clash-verge/v2.0.0", "", nil)
+	if newResp.StatusCode != http.StatusOK || !strings.Contains(newBody, "ShareTestNode") {
+		t.Fatalf("expected rotated token 200 with node, got %d %q", newResp.StatusCode, newBody)
+	}
+
+	// 6. Delete share stops access immediately
+	code, _ = doAdminJSON(t, base, http.MethodDelete, "/api/profiles/"+profID+"/shares/"+sh1ID, nil)
+	if code != http.StatusOK {
+		t.Fatalf("delete share failed: %d", code)
+	}
+	delResp, _ := doShareHTTP(t, http.MethodGet, base+"/sub/"+newTok+"?target=nodes", "1.2.3.4", "clash-verge/v2.0.0", "", nil)
+	if delResp.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected deleted share 404, got %d", delResp.StatusCode)
+	}
+}
+
+func TestProfileShareBurnAfterReadingConcurrencyAndGraceWindow(t *testing.T) {
+	inst := startBatch2App(t)
+	base := inst.BaseURL()
+
+	_, profID := seedShareTestProfile(t, base, false, "")
+
+	// Part A: 10 parallel requests to burnAfterRead share with graceSeconds=0 -> strictly 1 succeeds
+	code, burnRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profID+"/shares", map[string]any{
+		"token":         "burnrace1",
+		"burnAfterRead": true,
+		"graceSeconds":  0,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create burn share failed: %d %+v", code, burnRes)
+	}
+
+	var wg sync.WaitGroup
+	var okCount atomic.Int32
+	var denyCount atomic.Int32
+	for i := 0; i < 10; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			ip := fmt.Sprintf("10.1.0.%d", idx+1)
+			resp, body := doShareHTTP(t, http.MethodGet, base+"/sub/burnrace1?target=nodes", ip, "clash-verge/v2.0.0", "", nil)
+			if resp.StatusCode == http.StatusOK && strings.Contains(body, "ShareTestNode") {
+				okCount.Add(1)
+			} else if resp.StatusCode == http.StatusNotFound {
+				denyCount.Add(1)
+			}
+		}(i)
+	}
+	wg.Wait()
+	if okCount.Load() != 1 || denyCount.Load() != 9 {
+		t.Fatalf("expected strictly 1 OK and 9 denied under concurrency, got ok=%d deny=%d", okCount.Load(), denyCount.Load())
+	}
+
+	// Verify share status is burned
+	_, listRes := doAdminJSON(t, base, http.MethodGet, "/api/profiles/"+profID+"/shares", nil)
+	burnedItem := listRes["data"].([]any)[0].(map[string]any)
+	if burnedItem["status"] != "burned" || int(burnedItem["usedCount"].(float64)) != 1 {
+		t.Fatalf("expected burned status and usedCount=1, got %+v", burnedItem)
+	}
+
+	// Part B: Grace window anti-misfire + HEAD + Browser portal non-consumption
+	code, graceRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profID+"/shares", map[string]any{
+		"token":         "burngrace1",
+		"burnAfterRead": true,
+		"graceSeconds":  60,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create grace share failed: %d %+v", code, graceRes)
+	}
+	graceID := graceRes["data"].(map[string]any)["id"].(string)
+
+	// HEAD does not consume
+	headResp, _ := doShareHTTP(t, http.MethodHead, base+"/sub/burngrace1?target=nodes", "203.0.113.10", "clash-verge/v2.0.0", "", nil)
+	if headResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected HEAD 200, got %d", headResp.StatusCode)
+	}
+
+	// Browser portal does not consume and includes shareInfo
+	portalResp, portalHTML := doShareHTTP(
+		t,
+		http.MethodGet,
+		base+"/sub/burngrace1",
+		"203.0.113.10",
+		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
+		"text/html",
+		nil,
+	)
+	if portalResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected portal 200, got %d", portalResp.StatusCode)
+	}
+	portalPayload := extractPortalPayload(t, portalHTML)
+	shareInfo, _ := portalPayload["shareInfo"].(map[string]any)
+	if shareInfo == nil || shareInfo["burnAfterRead"] != true || int(shareInfo["usedCount"].(float64)) != 0 {
+		t.Fatalf("expected unconsumed burnAfterRead shareInfo in portal, got %+v", shareInfo)
+	}
+
+	// First real GET consumes (usedCount -> 1)
+	g1, b1 := doShareHTTP(t, http.MethodGet, base+"/sub/burngrace1?target=nodes", "203.0.113.10", "clash-verge/v2.0.0", "", nil)
+	if g1.StatusCode != http.StatusOK || !strings.Contains(b1, "ShareTestNode") {
+		t.Fatalf("expected first real GET 200, got %d %q", g1.StatusCode, b1)
+	}
+
+	// Second GET from same IP+UA within grace window succeeds with X-MiHub-Share-Grace: HIT
+	g2, b2 := doShareHTTP(t, http.MethodGet, base+"/sub/burngrace1?target=nodes", "203.0.113.10", "clash-verge/v2.0.0", "", nil)
+	if g2.StatusCode != http.StatusOK || g2.Header.Get("X-MiHub-Share-Grace") != "HIT" || !strings.Contains(b2, "ShareTestNode") {
+		t.Fatalf("expected grace HIT 200, got %d grace=%q", g2.StatusCode, g2.Header.Get("X-MiHub-Share-Grace"))
+	}
+
+	// Different IP or different UA is denied even during grace window
+	gDiffIP, _ := doShareHTTP(t, http.MethodGet, base+"/sub/burngrace1?target=nodes", "203.0.113.11", "clash-verge/v2.0.0", "", nil)
+	if gDiffIP.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected different IP 404, got %d", gDiffIP.StatusCode)
+	}
+	gDiffUA, _ := doShareHTTP(t, http.MethodGet, base+"/sub/burngrace1?target=nodes", "203.0.113.10", "Shadowrocket/2100", "", nil)
+	if gDiffUA.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected different UA 404, got %d", gDiffUA.StatusCode)
+	}
+
+	// Reset usage invalidates prior grace cache & re-activates share
+	code, resetRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profID+"/shares/"+graceID+"/reset-usage", nil)
+	if code != http.StatusOK || int(resetRes["data"].(map[string]any)["usedCount"].(float64)) != 0 {
+		t.Fatalf("expected reset-usage 200 with usedCount=0, got %d %+v", code, resetRes)
+	}
+	gAfterReset, _ := doShareHTTP(t, http.MethodGet, base+"/sub/burngrace1?target=nodes", "203.0.113.10", "clash-verge/v2.0.0", "", nil)
+	if gAfterReset.StatusCode != http.StatusOK || gAfterReset.Header.Get("X-MiHub-Share-Grace") != "" {
+		t.Fatalf("expected fresh non-grace pull after reset-usage, got %d grace=%q", gAfterReset.StatusCode, gAfterReset.Header.Get("X-MiHub-Share-Grace"))
+	}
+}
+
+func TestProfileShareExpiryModesAndAfterFirstUse(t *testing.T) {
+	inst := startBatch2App(t)
+	base := inst.BaseURL()
+
+	_, profID := seedShareTestProfile(t, base, false, "")
+
+	// 1. Fixed past date -> immediately expired
+	pastMs := time.Now().Add(-1 * time.Hour).UnixMilli()
+	code, pastRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profID+"/shares", map[string]any{
+		"token":      "expfixedpast",
+		"expireMode": "fixed",
+		"expiresAt":  pastMs,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create past share failed: %d %+v", code, pastRes)
+	}
+	if pastRes["data"].(map[string]any)["status"] != "expired" {
+		t.Fatalf("expected expired status, got %v", pastRes["data"].(map[string]any)["status"])
+	}
+	rPast, _ := doShareHTTP(t, http.MethodGet, base+"/sub/expfixedpast?target=nodes", "1.1.1.1", "clash-verge/v2.0.0", "", nil)
+	if rPast.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected expired share 404, got %d", rPast.StatusCode)
+	}
+
+	// 2. after_first_use -> starts as pending with expiresAt == nil, activates on first real GET
+	code, afuRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profID+"/shares", map[string]any{
+		"token":             "afterfirst1",
+		"expireMode":        "after_first_use",
+		"expireDurationSec": 3600,
+		"maxUses":           3,
+		"graceSeconds":      0,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create after_first_use share failed: %d %+v", code, afuRes)
+	}
+	afuItem := afuRes["data"].(map[string]any)
+	if afuItem["status"] != "pending" || afuItem["expiresAt"] != nil {
+		t.Fatalf("expected pending share with nil expiresAt, got %+v", afuItem)
+	}
+
+	rFirst, _ := doShareHTTP(t, http.MethodGet, base+"/sub/afterfirst1?target=nodes", "1.1.1.2", "clash-verge/v2.0.0", "", nil)
+	if rFirst.StatusCode != http.StatusOK {
+		t.Fatalf("expected first pull 200, got %d", rFirst.StatusCode)
+	}
+	if !strings.Contains(rFirst.Header.Get("Subscription-Userinfo"), "expire=") {
+		t.Fatalf("expected expire= in Subscription-Userinfo header, got %q", rFirst.Header.Get("Subscription-Userinfo"))
+	}
+
+	_, listAfter := doAdminJSON(t, base, http.MethodGet, "/api/profiles/"+profID+"/shares", nil)
+	var foundAfter map[string]any
+	for _, raw := range listAfter["data"].([]any) {
+		m := raw.(map[string]any)
+		if m["token"] == "afterfirst1" {
+			foundAfter = m
+		}
+	}
+	if foundAfter == nil || foundAfter["status"] != "active" || foundAfter["firstUsedAt"] == nil || foundAfter["expiresAt"] == nil {
+		t.Fatalf("expected active after_first_use share with timestamps, got %+v", foundAfter)
+	}
+}
+
+func TestProfileSharePasscodeOverridesIPWindowClientPolicyAndCallbackGuard(t *testing.T) {
+	inst := startBatch2App(t)
+	base := inst.BaseURL()
+
+	// Upstream server emitting Subscription-Userinfo traffic header
+	inst.Router().ConfigureNetworkTestHooks(true, false, nil, "", "")
+	upstreamSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Subscription-Userinfo", "upload=100; download=200; total=10000; expire=4102444800")
+		_, _ = w.Write([]byte(base64.StdEncoding.EncodeToString([]byte("vless://11111111-1111-1111-1111-111111111111@8.8.8.8:443?security=tls#RemoteNode"))))
+	}))
+	defer upstreamSrv.Close()
+
+	code, subRes := doAdminJSON(t, base, http.MethodPost, "/api/subscriptions", map[string]any{
+		"name": "UpSub",
+		"url":  upstreamSrv.URL + "/sub",
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create sub failed: %d %+v", code, subRes)
+	}
+	subID := subRes["data"].(map[string]any)["id"].(string)
+
+	code, profRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
+		"name":          "ParentProfile",
+		"isPublic":      false,
+		"subscriptions": []string{subID},
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create profile failed: %d %+v", code, profRes)
+	}
+	profID := profRes["data"].(map[string]any)["id"].(string)
+
+	// 1. Passcode + Overrides + notice_node failAction
+	code, shRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profID+"/shares", map[string]any{
+		"token":           "lockedshare1",
+		"passcode":        "sec123",
+		"displayName":     "FriendCustom",
+		"lockedTarget":    "clash",
+		"hideTrafficInfo": true,
+		"failAction":      "notice_node",
+		"graceSeconds":    0,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create lockedshare1 failed: %d %+v", code, shRes)
+	}
+
+	// Browser portal without key -> passcodeRequired=true, zero nodes, passcode NOT leaked
+	pGateResp, pGateHTML := doShareHTTP(
+		t, http.MethodGet, base+"/sub/lockedshare1", "9.9.9.1",
+		"Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36", "text/html", nil,
+	)
+	if pGateResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected portal passcode gate 200, got %d", pGateResp.StatusCode)
+	}
+	gatePayload := extractPortalPayload(t, pGateHTML)
+	if gatePayload["passcodeRequired"] != true || int(gatePayload["nodeCount"].(float64)) != 0 {
+		t.Fatalf("expected passcodeRequired=true with 0 nodes, got %+v", gatePayload)
+	}
+	if strings.Contains(pGateHTML, "sec123") || strings.Contains(pGateHTML, "RemoteNode") {
+		t.Fatalf("passcode or node leaked in locked portal HTML")
+	}
+
+	// Wrong key in portal -> passcodeError=true
+	_, pWrongHTML := doShareHTTP(
+		t, http.MethodGet, base+"/sub/lockedshare1?key=wrong", "9.9.9.1",
+		"Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36", "text/html", nil,
+	)
+	wrongPayload := extractPortalPayload(t, pWrongHTML)
+	if wrongPayload["passcodeRequired"] != true || wrongPayload["passcodeError"] != true {
+		t.Fatalf("expected passcodeError=true, got %+v", wrongPayload)
+	}
+
+	// Proxy client with wrong key & failAction=notice_node -> virtual notice node, no RemoteNode
+	cWrong, cWrongBody := doShareHTTP(t, http.MethodGet, base+"/sub/lockedshare1?key=bad&target=nodes", "9.9.9.2", "v2rayN/7.23", "", nil)
+	if cWrong.StatusCode != http.StatusOK || cWrong.Header.Get("X-MiHub-Share-Denied") != "passcode_invalid" || strings.Contains(cWrongBody, "RemoteNode") {
+		t.Fatalf("expected notice_node denial without real nodes, got status=%d hdr=%q body=%q", cWrong.StatusCode, cWrong.Header.Get("X-MiHub-Share-Denied"), cWrongBody)
+	}
+
+	// Forged ?callback_token=external MUST NOT bypass passcode!
+	cForged, _ := doShareHTTP(t, http.MethodGet, base+"/sub/lockedshare1?callback_token=external&share_cb=fake", "9.9.9.2", "v2rayN/7.23", "", nil)
+	if cForged.Header.Get("X-MiHub-Share-Denied") != "passcode_invalid" {
+		t.Fatalf("forged callback_token bypassed passcode check! status=%d hdr=%q", cForged.StatusCode, cForged.Header.Get("X-MiHub-Share-Denied"))
+	}
+
+	// Valid key -> overrides target to clash, filename to FriendCustom.yaml, omits Subscription-Userinfo
+	cOk, cOkBody := doShareHTTP(t, http.MethodGet, base+"/sub/lockedshare1?key=sec123&target=nodes", "9.9.9.3", "v2rayN/7.23", "", nil)
+	if cOk.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 with valid key, got %d", cOk.StatusCode)
+	}
+	if !strings.Contains(cOkBody, "proxies:") || !strings.Contains(cOkBody, "RemoteNode") {
+		t.Fatalf("expected Clash YAML due to lockedTarget=clash, got:\n%s", cOkBody)
+	}
+	if !strings.Contains(cOk.Header.Get("Content-Disposition"), "FriendCustom.yaml") {
+		t.Fatalf("expected FriendCustom.yaml Content-Disposition, got %q", cOk.Header.Get("Content-Disposition"))
+	}
+	if ui := cOk.Header.Get("Subscription-Userinfo"); ui != "" {
+		t.Fatalf("expected hidden Subscription-Userinfo header, got %q", ui)
+	}
+
+	// Brute-force lockout after 10 failed attempts on same IP
+	for i := 0; i < 10; i++ {
+		_, _ = doShareHTTP(t, http.MethodGet, base+"/sub/lockedshare1?key=guess", "9.9.9.99", "clash-verge/v2.0.0", "", nil)
+	}
+	lockedOut, _ := doShareHTTP(t, http.MethodGet, base+"/sub/lockedshare1?key=sec123", "9.9.9.99", "clash-verge/v2.0.0", "", nil)
+	if lockedOut.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected 404 brute-force lockout on 9.9.9.99, got %d", lockedOut.StatusCode)
+	}
+
+	// 2. IP window limit + clientPolicy proxy_only + allowedClients
+	code, ipRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profID+"/shares", map[string]any{
+		"token":          "iplimit1",
+		"maxUniqueIps":   2,
+		"ipWindowHours":  24,
+		"graceSeconds":   0,
+		"clientPolicy":   "proxy_only",
+		"allowedClients": []string{"clash"},
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create iplimit1 failed: %d %+v", code, ipRes)
+	}
+
+	// Browser blocked by proxy_only
+	bDeny, _ := doShareHTTP(t, http.MethodGet, base+"/sub/iplimit1", "8.8.8.1", "Mozilla/5.0 Chrome/124.0.0.0 Safari/537.36", "text/html", nil)
+	if bDeny.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected browser blocked under proxy_only, got %d", bDeny.StatusCode)
+	}
+	// Shadowrocket blocked by allowedClients=[clash]
+	srDeny, _ := doShareHTTP(t, http.MethodGet, base+"/sub/iplimit1", "8.8.8.1", "Shadowrocket/2100", "", nil)
+	if srDeny.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected Shadowrocket blocked under allowedClients=[clash], got %d", srDeny.StatusCode)
+	}
+	// IP1 & IP2 succeed, IP3 blocked, IP1 revisit succeeds
+	if r1, _ := doShareHTTP(t, http.MethodGet, base+"/sub/iplimit1", "8.8.8.1", "clash-verge/v2.0.0", "", nil); r1.StatusCode != http.StatusOK {
+		t.Fatalf("expected IP1 200, got %d", r1.StatusCode)
+	}
+	if r2, _ := doShareHTTP(t, http.MethodGet, base+"/sub/iplimit1", "8.8.8.2", "clash-verge/v2.0.0", "", nil); r2.StatusCode != http.StatusOK {
+		t.Fatalf("expected IP2 200, got %d", r2.StatusCode)
+	}
+	if r3, _ := doShareHTTP(t, http.MethodGet, base+"/sub/iplimit1", "8.8.8.3", "clash-verge/v2.0.0", "", nil); r3.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected IP3 404 (ip_limit), got %d", r3.StatusCode)
+	}
+	if r1Again, _ := doShareHTTP(t, http.MethodGet, base+"/sub/iplimit1", "8.8.8.1", "clash-verge/v2.0.0", "", nil); r1Again.StatusCode != http.StatusOK {
+		t.Fatalf("expected IP1 revisit 200, got %d", r1Again.StatusCode)
+	}
+}
+
+func TestProfileShareCascadeDeleteAndBackupRoundtrip(t *testing.T) {
+	inst := startBatch2App(t)
+	base := inst.BaseURL()
+
+	_, profID := seedShareTestProfile(t, base, false, "")
+	code, shRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profID+"/shares", map[string]any{
+		"token":  "backuptok1",
+		"remark": "PreserveMe",
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create share failed: %d %+v", code, shRes)
+	}
+
+	// Export backup JSON via /api/backup/export
+	code, exportRes := doAdminJSON(t, base, http.MethodPost, "/api/backup/export", map[string]any{
+		"scope": "dataOnly",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("export backup failed: %d %+v", code, exportRes)
+	}
+	exportData, _ := exportRes["exportData"].(map[string]any)
+	if exportData == nil {
+		exportData = exportRes
+	}
+	rawBackup, _ := json.Marshal(exportData)
+	if !bytes.Contains(rawBackup, []byte("backuptok1")) {
+		t.Fatalf("expected backuptok1 inside exported backup JSON, got: %s", string(rawBackup))
+	}
+
+	// Delete parent profile -> share cascades and stops serving
+	code, _ = doAdminJSON(t, base, http.MethodDelete, "/api/profiles/"+profID, nil)
+	if code != http.StatusOK {
+		t.Fatalf("delete profile failed: %d", code)
+	}
+	afterDel, _ := doShareHTTP(t, http.MethodGet, base+"/sub/backuptok1?target=nodes", "1.2.3.4", "clash-verge/v2.0.0", "", nil)
+	if afterDel.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected 404 after parent profile cascade delete, got %d", afterDel.StatusCode)
+	}
+
+	// Restore backup -> share is restored and serves again
+	var restorePayload map[string]any
+	_ = json.Unmarshal(rawBackup, &restorePayload)
+	code, restoreRes := doAdminJSON(t, base, http.MethodPost, "/api/backup/restore", map[string]any{
+		"payload": restorePayload,
+		"scope":   "dataOnly",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("restore backup failed: %d %+v", code, restoreRes)
+	}
+	afterRestore, bodyRestore := doShareHTTP(t, http.MethodGet, base+"/sub/backuptok1?target=nodes", "1.2.3.4", "clash-verge/v2.0.0", "", nil)
+	if afterRestore.StatusCode != http.StatusOK || !strings.Contains(bodyRestore, "ShareTestNode") {
+		t.Fatalf("expected restored share 200 with node, got %d %q", afterRestore.StatusCode, bodyRestore)
+	}
+}
