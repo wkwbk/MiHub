@@ -201,4 +201,13 @@ describe('mobile responsive layout regressions', () => {
     expect(hostTelemetryBar).toContain('hidden sm:inline text-fg-subtle');
     expect(hostTelemetryBar).toContain('divide-y divide-line/60');
   });
+
+  it('keeps html overflow visible so modal body scroll-lock does not detach the sticky top nav bar', async () => {
+    const mainCss = (await readFile('src/assets/main.css', 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
+    const htmlBlock = mainCss.match(/\bhtml\s*\{[\s\S]*?\}/)?.[0] ?? '';
+    const bodyBlock = mainCss.match(/\bbody\s*\{[\s\S]*?\}/)?.[0] ?? '';
+
+    expect(htmlBlock).not.toMatch(/overflow(?:-x|-y)?\s*:/);
+    expect(bodyBlock).toMatch(/overflow-x\s*:\s*clip/);
+  });
 });

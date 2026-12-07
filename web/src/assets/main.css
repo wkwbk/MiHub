@@ -268,7 +268,9 @@
 
         scroll-behavior: auto;
         overscroll-behavior: none;
-        overflow-x: clip;
+        /* Keep html overflow visible so body's overflow-x: clip and modal body scroll-lock
+           (overflow: hidden) propagate to the viewport instead of turning body into a
+           separate scroll container that detaches sticky headers. */
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
         color-scheme: light;
