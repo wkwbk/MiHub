@@ -25,7 +25,7 @@ deploy/docker/master/caddy/
 web/node_modules/
 web/dist/*
 !web/dist/
-!web/dist/index.html
+!web/dist/.gitkeep
 web/coverage/
 web/playwright-report/
 web/test-results/

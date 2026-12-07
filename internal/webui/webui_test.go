@@ -325,3 +325,31 @@ func TestWebUIAppBootstrapConfigInjectionPlainAndGzip(t *testing.T) {
 		t.Fatalf("expected untouched HTML without context config, got:\n%s", recNoCfg.Body.String())
 	}
 }
+
+func TestWebUIMissingIndexPlaceholderAndDotfileBlocked(t *testing.T) {
+	staticFS := fstest.MapFS{
+		".gitkeep": {Data: []byte("")},
+	}
+	handler := NewHandler(staticFS, "")
+
+	reqKeep := httptest.NewRequest(http.MethodGet, "/.gitkeep", nil)
+	recKeep := httptest.NewRecorder()
+	handler.ServeHTTP(recKeep, reqKeep)
+	if recKeep.Code != http.StatusNotFound {
+		t.Fatalf("GET /.gitkeep status = %d, want 404", recKeep.Code)
+	}
+
+	reqRoot := httptest.NewRequest(http.MethodGet, "/", nil)
+	recRoot := httptest.NewRecorder()
+	handler.ServeHTTP(recRoot, reqRoot)
+	if recRoot.Code != http.StatusOK {
+		t.Fatalf("GET / status = %d, want 200", recRoot.Code)
+	}
+	if !strings.Contains(recRoot.Body.String(), "MiHub WebUI Placeholder") {
+		t.Fatalf("GET / missing inline placeholder content, got:\n%s", recRoot.Body.String())
+	}
+	cc := recRoot.Header().Get("Cache-Control")
+	if !strings.Contains(cc, "no-store") {
+		t.Fatalf("GET / Cache-Control = %q, want no-store", cc)
+	}
+}

@@ -119,6 +119,10 @@ func NewHandler(staticFS fs.FS, devProxyURL string) http.Handler {
 		}
 
 		cleanPath := path.Clean("/" + r.URL.Path)
+		if strings.HasPrefix(path.Base(cleanPath), ".") {
+			http.NotFound(w, r)
+			return
+		}
 		relPath := strings.TrimPrefix(cleanPath, "/")
 		if relPath == "" {
 			relPath = "index.html"
@@ -137,8 +141,30 @@ func NewHandler(staticFS fs.FS, devProxyURL string) http.Handler {
 		if serveFileIfExists(w, r, staticFS, "index.html", "/", &gzipCache) {
 			return
 		}
-		http.NotFound(w, r)
+		servePlaceholderHTML(w, r)
 	})
+}
+
+const unbuiltPlaceholderHTML = `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MiHub</title>
+</head>
+<body>
+  <div id="app">MiHub WebUI Placeholder (run <code>cd web &amp;&amp; pnpm build</code> before building production binary)</div>
+</body>
+</html>
+`
+
+func servePlaceholderHTML(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	applyNoStoreHeaders(w.Header())
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		_, _ = io.WriteString(w, unbuiltPlaceholderHTML)
+	}
 }
 
 func serveFileIfExists(w http.ResponseWriter, r *http.Request, staticFS fs.FS, relPath, reqPath string, gzipCache *sync.Map) bool {

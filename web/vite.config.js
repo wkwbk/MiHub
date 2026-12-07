@@ -1,11 +1,27 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
 
 const masterTarget = process.env.MIHUB_DEV_MASTER_URL || 'http://127.0.0.1:18080';
 
+function preserveDistGitkeep() {
+  let outDir = 'dist';
+  return {
+    name: 'preserve-dist-gitkeep',
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir);
+    },
+    closeBundle() {
+      fs.mkdirSync(outDir, { recursive: true });
+      fs.writeFileSync(path.join(outDir, '.gitkeep'), '');
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [vue(), tailwindcss()],
+  plugins: [vue(), tailwindcss(), preserveDistGitkeep()],
   // 性能优化构建配置
   build: {
     // 合并 CSS 到单一主包，消除大量微型 CSS 请求
