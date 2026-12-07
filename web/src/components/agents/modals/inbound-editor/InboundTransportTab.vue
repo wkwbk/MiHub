@@ -4,11 +4,19 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
 import { KCP_HEADER_OPTIONS, XHTTP_MODE_OPTIONS } from '../../constants.js';
+import type { TransportDescriptor } from '../../types.js';
+import DynamicSchemaFields from './DynamicSchemaFields.vue';
 import type { InboundEditorFormState } from './useInboundEditorForm.js';
 
 defineProps<{
   form: InboundEditorFormState;
   allowedNetworkOptions: Array<{ value: string; label: string }>;
+  transportDesc?: TransportDescriptor | null;
+  transportSchemaValues?: Record<string, unknown>;
+}>();
+
+const emit = defineEmits<{
+  'update-schema-field': [key: string, value: unknown];
 }>();
 
 const { t } = useI18n();
@@ -33,7 +41,41 @@ const { t } = useI18n();
       </Select>
     </div>
 
-    <template v-if="form.network === 'tcp'">
+    <!-- Declarative Transport Guide & Client Support Badges (e.g. XDrive) -->
+    <div
+      v-if="transportDesc && (transportDesc.summary || transportDesc.guide || transportDesc.clientsSupported?.length)"
+      class="rounded-md border border-sky-500/25 bg-sky-500/5 p-3 space-y-2"
+      data-testid="transport-guide-banner"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="font-medium text-fg">{{ transportDesc.label }}</span>
+        <div v-if="transportDesc.clientsSupported?.length" class="flex flex-wrap gap-1">
+          <span
+            v-for="client in transportDesc.clientsSupported"
+            :key="client"
+            class="px-1.5 py-0.5 rounded border border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300 font-mono text-[10px]"
+          >
+            {{ client }}
+          </span>
+        </div>
+      </div>
+      <p v-if="transportDesc.summary" class="text-[11px] text-fg-muted leading-relaxed">
+        {{ transportDesc.summary }}
+      </p>
+      <p v-if="transportDesc.guide" class="text-[11px] text-fg leading-relaxed border-t border-sky-500/15 pt-1.5">
+        {{ transportDesc.guide }}
+      </p>
+    </div>
+
+    <!-- Declarative Schema-Driven Transport Fields (zero bespoke Vue pages for new transports) -->
+    <DynamicSchemaFields
+      v-if="transportDesc?.fields?.length"
+      :fields="transportDesc.fields"
+      :values="transportSchemaValues || {}"
+      @update-value="(key, val) => emit('update-schema-field', key, val)"
+    />
+
+    <template v-else-if="form.network === 'tcp'">
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
         <span class="text-fg-muted sm:text-right">ProxyProtocol</span>
         <Switch v-model="form.tcpAcceptProxyProtocol" aria-label="acceptProxyProtocol" />

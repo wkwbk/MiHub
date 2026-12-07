@@ -41,6 +41,7 @@ var NodeIRTransportTypes = []string{
 	"quic",
 	"httpupgrade",
 	"xhttp",
+	"xdrive",
 	"udp",
 }
 
@@ -91,6 +92,7 @@ type NodeIRTransport struct {
 	QuicKey      string         `json:"quicKey,omitempty"`
 	Authority    string         `json:"authority,omitempty"`
 	XhttpOpts    map[string]any `json:"xhttpOpts,omitempty"`
+	XdriveOpts   map[string]any `json:"xdriveOpts,omitempty"`
 }
 
 // NodeIRReality stores REALITY TLS parameters.

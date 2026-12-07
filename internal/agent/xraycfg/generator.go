@@ -353,7 +353,59 @@ func appendTransportQuery(q url.Values, netType string, stream protocol.StreamSe
 				q.Set("host", stream.HTTPUpgradeSettings.Host)
 			}
 		}
+	case "xdrive":
+		if stream.XDriveSettings != nil {
+			x := stream.XDriveSettings
+			if svc := strings.TrimSpace(x.Service); svc != "" {
+				q.Set("service", svc)
+			}
+			if folder := strings.TrimSpace(x.RemoteFolder); folder != "" {
+				q.Set("path", folder)
+			}
+			if len(x.Secrets) > 0 {
+				q.Set("secrets", strings.Join(x.Secrets, ","))
+			}
+			if extraJSON := buildXDriveShareExtraJSON(x); extraJSON != "" {
+				q.Set("extra", extraJSON)
+			}
+		}
 	}
+}
+
+func buildXDriveShareExtraJSON(x *protocol.XDriveSettings) string {
+	if x == nil {
+		return ""
+	}
+	merged := make(map[string]any)
+	if raw := strings.TrimSpace(x.Extra); raw != "" {
+		_ = json.Unmarshal([]byte(raw), &merged)
+	}
+	if x.Service == "s3" && x.S3 != nil && merged["s3"] == nil {
+		s3Obj := map[string]any{}
+		if v := strings.TrimSpace(x.S3.Endpoint); v != "" {
+			s3Obj["endpoint"] = v
+		}
+		if v := strings.TrimSpace(x.S3.Region); v != "" {
+			s3Obj["region"] = v
+		}
+		if v := strings.TrimSpace(x.S3.Bucket); v != "" {
+			s3Obj["bucket"] = v
+		}
+		if x.S3.PathStyle != nil {
+			s3Obj["pathStyle"] = *x.S3.PathStyle
+		}
+		if len(s3Obj) > 0 {
+			merged["s3"] = s3Obj
+		}
+	}
+	if len(merged) == 0 {
+		return ""
+	}
+	b, err := json.Marshal(merged)
+	if err != nil {
+		return ""
+	}
+	return string(b)
 }
 
 func appendSecurityQuery(q url.Values, sec string, stream protocol.StreamSettings) {
@@ -1290,6 +1342,9 @@ func buildStreamSettings(stream protocol.StreamSettings) map[string]any {
 			}
 		}
 		out["httpupgradeSettings"] = hu
+
+	case "xdrive":
+		out["xdriveSettings"] = buildXDriveSettingsMap(stream.XDriveSettings)
 	}
 
 	switch sec {
@@ -1383,5 +1438,65 @@ func buildStreamSettings(stream protocol.StreamSettings) map[string]any {
 		}
 	}
 
+	if len(stream.RawStreamPatch) > 0 {
+		deepMergeMap(out, stream.RawStreamPatch)
+	}
+
 	return out
+}
+
+func buildXDriveSettingsMap(x *protocol.XDriveSettings) map[string]any {
+	out := make(map[string]any)
+	if x != nil && strings.TrimSpace(x.Extra) != "" {
+		_ = json.Unmarshal([]byte(strings.TrimSpace(x.Extra)), &out)
+	}
+	if x == nil {
+		out["service"] = "local"
+		return out
+	}
+	if svc := strings.TrimSpace(x.Service); svc != "" {
+		out["service"] = svc
+	} else if _, ok := out["service"]; !ok {
+		out["service"] = "s3"
+	}
+	if folder := strings.TrimSpace(x.RemoteFolder); folder != "" {
+		out["remoteFolder"] = folder
+	}
+	if len(x.Secrets) > 0 {
+		out["secrets"] = x.Secrets
+	}
+	if x.Service == "s3" && x.S3 != nil {
+		s3Obj, _ := out["s3"].(map[string]any)
+		if s3Obj == nil {
+			s3Obj = map[string]any{}
+		}
+		if v := strings.TrimSpace(x.S3.Endpoint); v != "" {
+			s3Obj["endpoint"] = v
+		}
+		if v := strings.TrimSpace(x.S3.Region); v != "" {
+			s3Obj["region"] = v
+		}
+		if v := strings.TrimSpace(x.S3.Bucket); v != "" {
+			s3Obj["bucket"] = v
+		}
+		if x.S3.PathStyle != nil {
+			s3Obj["pathStyle"] = *x.S3.PathStyle
+		}
+		if len(s3Obj) > 0 {
+			out["s3"] = s3Obj
+		}
+	}
+	return out
+}
+
+func deepMergeMap(dst, src map[string]any) {
+	for k, v := range src {
+		if srcChild, ok := v.(map[string]any); ok {
+			if dstChild, ok := dst[k].(map[string]any); ok {
+				deepMergeMap(dstChild, srcChild)
+				continue
+			}
+		}
+		dst[k] = v
+	}
 }

@@ -308,6 +308,23 @@ type HTTPUpgradeSettings struct {
 	Headers             map[string]string `json:"headers,omitempty"`
 }
 
+// XDriveS3Settings configures S3-compatible object storage parameters for Xray XDRIVE transport.
+type XDriveS3Settings struct {
+	Endpoint  string `json:"endpoint,omitempty"`
+	Region    string `json:"region,omitempty"`
+	Bucket    string `json:"bucket,omitempty"`
+	PathStyle *bool  `json:"pathStyle,omitempty"`
+}
+
+// XDriveSettings configures Xray-core XDRIVE cloud-storage transport (Xray >= v26.10).
+type XDriveSettings struct {
+	Service      string            `json:"service,omitempty"`      // google-drive | s3 | template | local
+	RemoteFolder string            `json:"remoteFolder,omitempty"` // Folder ID / S3 prefix / local dir
+	Secrets      []string          `json:"secrets,omitempty"`      // Google Drive: [ClientID, ClientSecret, RefreshToken]; S3: [AccessKey, SecretKey[, SessionToken]]
+	S3           *XDriveS3Settings `json:"s3,omitempty"`
+	Extra        string            `json:"extra,omitempty"` // Raw JSON object merged into xdriveSettings (template, xmux, timings...)
+}
+
 // SockoptSettings configures transport-level socket options and real client IP extraction.
 type SockoptSettings struct {
 	Enabled              bool     `json:"enabled,omitempty"`
@@ -380,7 +397,7 @@ type RealitySettings struct {
 
 // StreamSettings configures transport network and security layer.
 type StreamSettings struct {
-	Network             string               `json:"network"`  // tcp | kcp | ws | grpc | xhttp | httpupgrade | udp
+	Network             string               `json:"network"`  // tcp | kcp | ws | grpc | xhttp | httpupgrade | xdrive | udp
 	Security            string               `json:"security"` // none | tls | reality
 	TCPSettings         *TCPSettings         `json:"tcpSettings,omitempty"`
 	KCPSettings         *KCPSettings         `json:"kcpSettings,omitempty"`
@@ -388,9 +405,11 @@ type StreamSettings struct {
 	GRPCSettings        *GRPCSettings        `json:"grpcSettings,omitempty"`
 	XHTTPSettings       *XHTTPSettings       `json:"xhttpSettings,omitempty"`
 	HTTPUpgradeSettings *HTTPUpgradeSettings `json:"httpupgradeSettings,omitempty"`
+	XDriveSettings      *XDriveSettings      `json:"xdriveSettings,omitempty"`
 	TLSSettings         *TLSSettings         `json:"tlsSettings,omitempty"`
 	RealitySettings     *RealitySettings     `json:"realitySettings,omitempty"`
 	Sockopt             *SockoptSettings     `json:"sockopt,omitempty"`
+	RawStreamPatch      map[string]any       `json:"rawStreamPatch,omitempty"` // Optional raw JSON escape hatch merged into core stream/transport settings (e.g. finalmask)
 }
 
 // SniffingSettings configures Xray sniffing.

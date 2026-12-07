@@ -245,6 +245,7 @@ export const NETWORK_OPTIONS = [
   { value: 'grpc', label: 'gRPC' },
   { value: 'xhttp', label: 'XHTTP' },
   { value: 'httpupgrade', label: 'HTTPUpgrade (轻量 CDN)' },
+  { value: 'xdrive', label: 'XDrive (云存储应急通道)' },
 ];
 
 export const TRAFFIC_RESET_OPTIONS = [

@@ -60,6 +60,8 @@ const {
   availableCores,
   availableProtocols,
   currentCap,
+  currentTransportDesc,
+  transportSchemaValues,
   allowedNetworkOptions,
   allowedSecurityOptions,
   presetOptions,
@@ -72,6 +74,7 @@ const {
   previewPayloadJson,
   selectCore,
   selectProtocol,
+  updateTransportSchemaField,
   toggleSniffDest,
   handleTlsCertSelect,
   issueWorkerCert,
@@ -173,7 +176,13 @@ const {
               <div class="text-[11px] font-semibold text-fg-muted uppercase tracking-wide">
                 {{ t('agents.modals.inboundEditor.transportSectionTitle') }}
               </div>
-              <InboundTransportTab :allowed-network-options="allowedNetworkOptions" :form="form" />
+              <InboundTransportTab
+                :allowed-network-options="allowedNetworkOptions"
+                :form="form"
+                :transport-desc="currentTransportDesc"
+                :transport-schema-values="transportSchemaValues"
+                @update-schema-field="updateTransportSchemaField"
+              />
             </div>
 
             <div v-if="currentCap.canSecurity" class="rounded-md border border-line bg-inset/40 p-3 space-y-3">

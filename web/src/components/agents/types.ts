@@ -201,10 +201,45 @@ export interface InboundPresetDescriptor {
   defaults?: Record<string, unknown>;
 }
 
+export interface FieldOption {
+  value: string;
+  label: string;
+}
+
+export interface FieldCondition {
+  key: string;
+  values: string[];
+}
+
+export interface FieldSchema {
+  key: string;
+  label: string;
+  type: 'text' | 'password' | 'number' | 'select' | 'switch' | 'textarea' | 'json' | string;
+  placeholder?: string;
+  help?: string;
+  required?: boolean;
+  advanced?: boolean;
+  monospace?: boolean;
+  default?: unknown;
+  options?: FieldOption[];
+  visibleWhen?: FieldCondition;
+}
+
+export interface TransportDescriptor {
+  id: string;
+  label: string;
+  summary?: string;
+  guide?: string;
+  clientsSupported?: string[];
+  allowedSecurities?: string[];
+  fields?: FieldSchema[];
+}
+
 export interface CoreCatalogResponse {
   success: boolean;
   cores: CoreDescriptor[];
   presets: InboundPresetDescriptor[];
+  transports?: Record<string, TransportDescriptor>;
 }
 
 export interface WorkerInfo {
@@ -307,8 +342,23 @@ export interface SockoptSettings {
   trustedXForwardedFor?: string[];
 }
 
+export interface XDriveS3Settings {
+  endpoint?: string;
+  region?: string;
+  bucket?: string;
+  pathStyle?: boolean;
+}
+
+export interface XDriveSettings {
+  service?: 's3' | 'google-drive' | 'template' | 'local' | string;
+  remoteFolder?: string;
+  secrets?: string[];
+  s3?: XDriveS3Settings;
+  extra?: string;
+}
+
 export interface StreamSettings {
-  network: 'tcp' | 'kcp' | 'ws' | 'grpc' | 'xhttp' | 'httpupgrade' | 'udp';
+  network: 'tcp' | 'kcp' | 'ws' | 'grpc' | 'xhttp' | 'httpupgrade' | 'xdrive' | 'udp';
   security: 'none' | 'tls' | 'reality';
   tcpSettings?: TCPSettings;
   kcpSettings?: KCPSettings;
@@ -343,6 +393,7 @@ export interface StreamSettings {
     acceptProxyProtocol?: boolean;
     headers?: Record<string, string>;
   };
+  xdriveSettings?: XDriveSettings;
   tlsSettings?: {
     serverName: string;
     alpn: string[];
@@ -377,6 +428,7 @@ export interface StreamSettings {
     mldsa65Verify?: string;
   };
   sockopt?: SockoptSettings;
+  rawStreamPatch?: Record<string, unknown>;
 }
 
 export interface FallbackSpec {

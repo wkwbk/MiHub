@@ -31,6 +31,7 @@ export type NodeIRTransportType =
   | 'quic'
   | 'httpupgrade'
   | 'xhttp'
+  | 'xdrive'
   | 'udp';
 
 export interface NodeIRAuth {
@@ -60,6 +61,7 @@ export interface NodeIRTransport {
   quicSecurity?: string;
   quicKey?: string;
   xhttpOpts?: Record<string, unknown>;
+  xdriveOpts?: Record<string, unknown>;
   [key: string]: unknown;
 }
 

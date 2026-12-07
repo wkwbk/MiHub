@@ -397,4 +397,73 @@ describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', 
     expect(submitted.streamSettings.realitySettings.publicKey).toBe('');
     expect(submitted.streamSettings.realitySettings.shortIds).toEqual([]);
   });
+
+  it('Xray VLESS 选择 XDrive 时自动渲染引导卡片与 Schema 表单、禁用 REALITY 并序列化 xdriveSettings 与 rawStreamPatch', async () => {
+    requestMock.mockResolvedValue({ success: true, inbound: { id: 'ib-xdrive' }, syncedCount: 1 });
+
+    const wrapper = mountInboundModal({
+      show: true,
+      editingInbound: null,
+      workers: BASE_WORKERS,
+      defaultWorkerId: 'wk-1',
+      inboundsCount: 0,
+    });
+    await flushPromises();
+
+    // 切到「传输与安全」页签，选择 xdrive
+    const tabs = wrapper.findComponent(TabsStub);
+    await tabs.vm.$emit('update:modelValue', 'network');
+    await nextTick();
+
+    // Xray VLESS 下允许 xdrive
+    const networkSelect = wrapper.findAllComponents(SelectStub)[1];
+    await networkSelect.vm.$emit('update:modelValue', 'xdrive');
+    await nextTick();
+
+    // 渲染引导卡片和动态 Schema 表单
+    expect(wrapper.find('[data-testid="transport-guide-banner"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="dynamic-schema-fields"]').exists()).toBe(true);
+
+    // XDrive 自动禁用 REALITY 安全层，仅保留 none / tls
+    const securitySelect = wrapper.findAllComponents(SelectStub).at(-1);
+    const secItems = securitySelect.findAllComponents(SelectItemStub).map((item) => item.props('value'));
+    expect(secItems).toEqual(['none', 'tls']);
+
+    // 填写动态 Schema 渲染出的 XDrive S3 字段
+    await wrapper.get('[data-schema-field="remoteFolder"]').setValue('xdrive/');
+    await wrapper.get('[data-schema-field="secrets"]').setValue('ak-1,sk-2');
+    await wrapper.get('[data-schema-field="s3Endpoint"]').setValue('https://demo.r2.cloudflarestorage.com');
+    await wrapper.get('[data-schema-field="s3Bucket"]').setValue('my-bucket');
+
+    // 切到「高级」填写 Raw Stream JSON Patch (finalmask)
+    await tabs.vm.$emit('update:modelValue', 'advanced');
+    await nextTick();
+    const patchTextarea = wrapper.find('textarea[placeholder*="finalmask"]');
+    expect(patchTextarea.exists()).toBe(true);
+    await patchTextarea.setValue('{"finalmask":{"udp":[{"type":"noise"}]}}');
+
+    await clickSave(wrapper);
+
+    const postCall = requestMock.mock.calls.find(([url]) => url === '/api/agent/inbounds');
+    expect(postCall).toBeTruthy();
+    const submitted = JSON.parse(postCall[1].body);
+    expect(submitted.core).toBe('xray');
+    expect(submitted.protocol).toBe('vless');
+    expect(submitted.streamSettings.network).toBe('xdrive');
+    expect(submitted.streamSettings.security).toBe('none');
+    expect(submitted.streamSettings.xdriveSettings).toEqual({
+      service: 's3',
+      remoteFolder: 'xdrive/',
+      secrets: ['ak-1', 'sk-2'],
+      s3: {
+        endpoint: 'https://demo.r2.cloudflarestorage.com',
+        region: 'auto',
+        bucket: 'my-bucket',
+        pathStyle: true,
+      },
+    });
+    expect(submitted.streamSettings.rawStreamPatch).toEqual({
+      finalmask: { udp: [{ type: 'noise' }] },
+    });
+  });
 });

@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { useI18n } from '@/i18n/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
+import { Textarea } from '@/components/ui/textarea/index.js';
 import { SNIFFING_DEST_OPTIONS, TRAFFIC_RESET_OPTIONS } from '../../constants.js';
 import type { CoreProtocolCapability } from '../../types.js';
 import InboundSockoptSection from '../InboundSockoptSection.vue';
@@ -190,6 +191,22 @@ const hasProtocolAdvanced = computed(
           {{ t('agents.modals.inboundEditor.relayDefaultDesc') }}
         </p>
       </div>
+    </div>
+
+    <!-- Tier 0 Raw Stream JSON Override Escape Hatch (e.g. finalmask or newly released core fields) -->
+    <div class="rounded-md border border-line bg-inset/40 p-3 space-y-2">
+      <div class="text-[11px] font-semibold text-fg-muted uppercase tracking-wide">
+        {{ t('agents.modals.inboundEditor.rawStreamPatchTitle') }}
+      </div>
+      <Textarea
+        v-model="form.rawStreamPatchText"
+        rows="3"
+        :placeholder="t('agents.modals.inboundEditor.rawStreamPatchPlaceholder')"
+        class="py-1.5 text-xs font-mono"
+      />
+      <p class="text-[11px] text-fg-muted leading-relaxed">
+        {{ t('agents.modals.inboundEditor.rawStreamPatchHint') }}
+      </p>
     </div>
 
     <!-- JSON Payload Preview -->

@@ -130,6 +130,22 @@ export function parseVlessUrlToNodeIR(url: string): NodeIR | null {
       const host = params.get('host');
       if (path) transport.path = path;
       if (host) transport.host = host;
+    } else if (rawNetwork === 'xdrive') {
+      const xdriveOpts: Record<string, unknown> = {};
+      const service = params.get('service');
+      const path = params.get('path');
+      const secrets = params.get('secrets');
+      const extra = params.get('extra');
+      if (service) xdriveOpts.service = service;
+      if (path) {
+        transport.path = path;
+        xdriveOpts.path = path;
+      }
+      if (secrets) xdriveOpts.secrets = secrets;
+      if (extra) xdriveOpts.extra = extra;
+      if (Object.keys(xdriveOpts).length > 0) {
+        transport.xdriveOpts = xdriveOpts;
+      }
     }
 
     const securityParam = params.get('security') || 'none';

@@ -740,6 +740,9 @@ func NodeIRToClashProxy(ir *NodeIR, opts ClashProxyOptions) map[string]any {
 
 	// Transport fields
 	net := tr.Type
+	if net == "xdrive" {
+		return nil
+	}
 	if net != "" && net != "tcp" && net != "udp" {
 		proxy["network"] = net
 		switch net {

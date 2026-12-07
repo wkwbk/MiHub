@@ -255,6 +255,7 @@ func (d *singboxDriver) ID() string                         { return CoreSingbox
 func (d *singboxDriver) Order() int                         { return 20 }
 func (d *singboxDriver) Descriptor() CoreDescriptor         { return d.desc }
 func (d *singboxDriver) Presets() []InboundPresetDescriptor { return d.presets }
+func (d *singboxDriver) Transports() []TransportDescriptor  { return nil }
 
 func (d *singboxDriver) SupportsProtocol(proto string) (ProtocolCapability, bool) {
 	c, ok := d.protoBy[strings.ToLower(strings.TrimSpace(proto))]

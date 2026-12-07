@@ -8,9 +8,10 @@ import (
 )
 
 type xrayDriver struct {
-	desc    CoreDescriptor
-	protoBy map[string]ProtocolCapability
-	presets []InboundPresetDescriptor
+	desc       CoreDescriptor
+	protoBy    map[string]ProtocolCapability
+	presets    []InboundPresetDescriptor
+	transports []TransportDescriptor
 }
 
 func newXrayDriver() *xrayDriver {
@@ -21,7 +22,7 @@ func newXrayDriver() *xrayDriver {
 			Category:          "proxy",
 			ProtocolSection:   "vless",
 			CanTransport:      true,
-			AllowedNetworks:   []string{"tcp", "ws", "grpc", "xhttp", "httpupgrade", "kcp"},
+			AllowedNetworks:   []string{"tcp", "ws", "grpc", "xhttp", "httpupgrade", "kcp", "xdrive"},
 			DefaultNetwork:    "tcp",
 			CanSecurity:       true,
 			AllowedSecurities: []string{"none", "tls", "reality"},
@@ -157,15 +158,101 @@ func newXrayDriver() *xrayDriver {
 		protoBy[p.ID] = p
 	}
 
+	pathStyleDefault := true
 	return &xrayDriver{
 		desc: CoreDescriptor{
 			ID:            CoreXray,
 			Name:          "Xray-core",
-			Description:   "XTLS / REALITY / XHTTP / gRPC / mKCP / WireGuard",
+			Description:   "XTLS / REALITY / XHTTP / XDrive / gRPC / mKCP / WireGuard",
 			ReservedPorts: []int{10085},
 			Protocols:     protos,
 		},
 		protoBy: protoBy,
+		transports: []TransportDescriptor{
+			{
+				ID:                "xdrive",
+				Label:             "XDrive (云存储应急通道)",
+				Summary:           "通过云存储 API（Google Drive / S3 / 自定义 HTTP 模板）读写分片文件传输流量，客户端与服务端不直连，适合 IP 被彻底封锁时的应急救援。",
+				Guide:             "1. 确认节点 Xray-core ≥ v26.10；2. 选择存储服务（推荐 S3/R2 或 Google Drive）并填入对应远程目录与凭证；3. Xray 要求 XDrive 启用 VLESS 加密（请于「高级」页配置 VLESS Decryption/Encryption，且不要使用 Flow 或 REALITY）；4. 保存后直接复制分享链接导入新版 v2rayNG / v2rayN 即可。",
+				ClientsSupported:  []string{"Xray-core ≥ v26.10", "v2rayNG ≥ 1.10", "v2rayN ≥ 7.x"},
+				AllowedSecurities: []string{"none", "tls"},
+				Fields: []FieldSchema{
+					{
+						Key:      "service",
+						Label:    "存储服务 (service)",
+						Type:     "select",
+						Required: true,
+						Default:  "s3",
+						Options: []FieldOption{
+							{Value: "s3", Label: "S3 / Cloudflare R2 对象存储 (s3)"},
+							{Value: "google-drive", Label: "Google Drive (google-drive)"},
+							{Value: "template", Label: "自定义 HTTP 模板 (template)"},
+							{Value: "local", Label: "本地共享目录 (local，调试用)"},
+						},
+					},
+					{
+						Key:         "remoteFolder",
+						Label:       "远程目录 / Folder ID",
+						Type:        "text",
+						Monospace:   true,
+						Placeholder: "Google Drive 填 Folder ID；S3 填前缀路径如 xdrive/；local 填本地目录",
+					},
+					{
+						Key:         "secrets",
+						Label:       "访问密钥 (secrets，逗号分隔)",
+						Type:        "password",
+						Monospace:   true,
+						Placeholder: "S3: AccessKey,SecretKey[,SessionToken]；Google Drive: ClientID,ClientSecret,RefreshToken",
+						Help:        "S3 需 2~3 项（AccessKey,SecretKey[,SessionToken]）；Google Drive 需 3 项（ClientID,ClientSecret,RefreshToken）",
+						VisibleWhen: &FieldCondition{Key: "service", Values: []string{"s3", "google-drive", "template"}},
+					},
+					{
+						Key:         "s3Endpoint",
+						Label:       "S3 Endpoint",
+						Type:        "text",
+						Required:    true,
+						Monospace:   true,
+						Placeholder: "https://<account-id>.r2.cloudflarestorage.com",
+						VisibleWhen: &FieldCondition{Key: "service", Values: []string{"s3"}},
+					},
+					{
+						Key:         "s3Bucket",
+						Label:       "S3 Bucket",
+						Type:        "text",
+						Required:    true,
+						Monospace:   true,
+						Placeholder: "my-xdrive-bucket",
+						VisibleWhen: &FieldCondition{Key: "service", Values: []string{"s3"}},
+					},
+					{
+						Key:         "s3Region",
+						Label:       "S3 Region",
+						Type:        "text",
+						Monospace:   true,
+						Default:     "auto",
+						Placeholder: "auto / us-east-1",
+						VisibleWhen: &FieldCondition{Key: "service", Values: []string{"s3"}},
+					},
+					{
+						Key:         "s3PathStyle",
+						Label:       "S3 PathStyle",
+						Type:        "switch",
+						Default:     pathStyleDefault,
+						Help:        "多数兼容 S3/R2/MinIO 服务端需要开启 PathStyle（默认开启）",
+						VisibleWhen: &FieldCondition{Key: "service", Values: []string{"s3"}},
+					},
+					{
+						Key:         "extra",
+						Label:       "XDrive Extra JSON",
+						Type:        "json",
+						Monospace:   true,
+						Advanced:    true,
+						Placeholder: `{"template":{...},"xmux":{...},"pollIntervalMs":500,"sessionTtlSeconds":30}`,
+						Help:        "可选原始 XDriveConfig JSON（当 service=template 时必填 template 对象；也可配置 xmux、segmentBytes、pollIntervalMs 等）",
+					},
+				},
+			},
+		},
 		presets: []InboundPresetDescriptor{
 			{
 				ID:          "reality-vision",
@@ -231,14 +318,31 @@ func newXrayDriver() *xrayDriver {
 					"tlsAllowInsecure": false,
 				},
 			},
+			{
+				ID:          "xdrive-s3",
+				Label:       "VLESS + XDrive (S3/R2 云存储)",
+				Core:        CoreXray,
+				Protocol:    "vless",
+				Network:     "xdrive",
+				Security:    "none",
+				DefaultPort: 24448,
+				CertMode:    "none",
+				Defaults: map[string]any{
+					"xdriveService":      "s3",
+					"xdriveRemoteFolder": "xdrive/",
+					"xdriveS3Region":     "auto",
+					"xdriveS3PathStyle":  true,
+				},
+			},
 		},
 	}
 }
 
-func (d *xrayDriver) ID() string                         { return CoreXray }
-func (d *xrayDriver) Order() int                         { return 10 }
-func (d *xrayDriver) Descriptor() CoreDescriptor         { return d.desc }
-func (d *xrayDriver) Presets() []InboundPresetDescriptor { return d.presets }
+func (d *xrayDriver) ID() string                          { return CoreXray }
+func (d *xrayDriver) Order() int                          { return 10 }
+func (d *xrayDriver) Descriptor() CoreDescriptor          { return d.desc }
+func (d *xrayDriver) Presets() []InboundPresetDescriptor  { return d.presets }
+func (d *xrayDriver) Transports() []TransportDescriptor   { return d.transports }
 
 func (d *xrayDriver) SupportsProtocol(proto string) (ProtocolCapability, bool) {
 	c, ok := d.protoBy[strings.ToLower(strings.TrimSpace(proto))]

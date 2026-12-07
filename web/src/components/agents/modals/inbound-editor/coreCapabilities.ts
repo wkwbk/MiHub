@@ -6,15 +6,20 @@ import type {
   CoreProtocolCapability,
   CoreRuntimeStatus,
   InboundPresetDescriptor,
+  TransportDescriptor,
   WorkerInfo,
 } from '../../types.js';
 
-export const BUILTIN_CORE_CATALOG: { cores: CoreDescriptor[]; presets: InboundPresetDescriptor[] } = {
+export const BUILTIN_CORE_CATALOG: {
+  cores: CoreDescriptor[];
+  presets: InboundPresetDescriptor[];
+  transports: Record<string, TransportDescriptor>;
+} = {
   cores: [
     {
       id: 'xray',
       name: 'Xray-core',
-      description: 'XTLS / REALITY / XHTTP / gRPC / mKCP / WireGuard',
+      description: 'XTLS / REALITY / XHTTP / XDrive / gRPC / mKCP / WireGuard',
       reservedPorts: [10085],
       protocols: [
         {
@@ -23,7 +28,7 @@ export const BUILTIN_CORE_CATALOG: { cores: CoreDescriptor[]; presets: InboundPr
           category: 'proxy',
           protocolSection: 'vless',
           canTransport: true,
-          allowedNetworks: ['tcp', 'ws', 'grpc', 'xhttp', 'httpupgrade', 'kcp'],
+          allowedNetworks: ['tcp', 'ws', 'grpc', 'xhttp', 'httpupgrade', 'kcp', 'xdrive'],
           defaultNetwork: 'tcp',
           canSecurity: true,
           allowedSecurities: ['none', 'tls', 'reality'],
@@ -507,6 +512,22 @@ export const BUILTIN_CORE_CATALOG: { cores: CoreDescriptor[]; presets: InboundPr
       },
     },
     {
+      id: 'xdrive-s3',
+      label: 'VLESS + XDrive (S3/R2 云存储)',
+      core: 'xray',
+      protocol: 'vless',
+      network: 'xdrive',
+      security: 'none',
+      defaultPort: 24448,
+      certMode: 'none',
+      defaults: {
+        xdriveService: 's3',
+        xdriveRemoteFolder: 'xdrive/',
+        xdriveS3Region: 'auto',
+        xdriveS3PathStyle: true,
+      },
+    },
+    {
       id: 'hysteria2',
       label: 'Hysteria2',
       core: 'sing-box',
@@ -570,9 +591,100 @@ export const BUILTIN_CORE_CATALOG: { cores: CoreDescriptor[]; presets: InboundPr
       },
     },
   ],
+  transports: {
+    xdrive: {
+      id: 'xdrive',
+      label: 'XDrive (云存储应急通道)',
+      summary:
+        '通过云存储 API（Google Drive / S3 / 自定义 HTTP 模板）读写分片文件传输流量，客户端与服务端不直连，适合 IP 被彻底封锁时的应急救援。',
+      guide:
+        '1. 确认节点 Xray-core ≥ v26.10；2. 选择存储服务（推荐 S3/R2 或 Google Drive）并填入对应远程目录与凭证；3. Xray 要求 XDrive 启用 VLESS 加密（请于「高级」页配置 VLESS Decryption/Encryption，且不要使用 Flow 或 REALITY）；4. 保存后直接复制分享链接导入新版 v2rayNG / v2rayN 即可。',
+      clientsSupported: ['Xray-core ≥ v26.10', 'v2rayNG ≥ 1.10', 'v2rayN ≥ 7.x'],
+      allowedSecurities: ['none', 'tls'],
+      fields: [
+        {
+          key: 'service',
+          label: '存储服务 (service)',
+          type: 'select',
+          required: true,
+          default: 's3',
+          options: [
+            { value: 's3', label: 'S3 / Cloudflare R2 对象存储 (s3)' },
+            { value: 'google-drive', label: 'Google Drive (google-drive)' },
+            { value: 'template', label: '自定义 HTTP 模板 (template)' },
+            { value: 'local', label: '本地共享目录 (local，调试用)' },
+          ],
+        },
+        {
+          key: 'remoteFolder',
+          label: '远程目录 / Folder ID',
+          type: 'text',
+          monospace: true,
+          placeholder: 'Google Drive 填 Folder ID；S3 填前缀路径如 xdrive/；local 填本地目录',
+        },
+        {
+          key: 'secrets',
+          label: '访问密钥 (secrets，逗号分隔)',
+          type: 'password',
+          monospace: true,
+          placeholder: 'S3: AccessKey,SecretKey[,SessionToken]；Google Drive: ClientID,ClientSecret,RefreshToken',
+          help: 'S3 需 2~3 项（AccessKey,SecretKey[,SessionToken]）；Google Drive 需 3 项（ClientID,ClientSecret,RefreshToken）',
+          visibleWhen: { key: 'service', values: ['s3', 'google-drive', 'template'] },
+        },
+        {
+          key: 's3Endpoint',
+          label: 'S3 Endpoint',
+          type: 'text',
+          required: true,
+          monospace: true,
+          placeholder: 'https://<account-id>.r2.cloudflarestorage.com',
+          visibleWhen: { key: 'service', values: ['s3'] },
+        },
+        {
+          key: 's3Bucket',
+          label: 'S3 Bucket',
+          type: 'text',
+          required: true,
+          monospace: true,
+          placeholder: 'my-xdrive-bucket',
+          visibleWhen: { key: 'service', values: ['s3'] },
+        },
+        {
+          key: 's3Region',
+          label: 'S3 Region',
+          type: 'text',
+          monospace: true,
+          default: 'auto',
+          placeholder: 'auto / us-east-1',
+          visibleWhen: { key: 'service', values: ['s3'] },
+        },
+        {
+          key: 's3PathStyle',
+          label: 'S3 PathStyle',
+          type: 'switch',
+          default: true,
+          help: '多数兼容 S3/R2/MinIO 服务端需要开启 PathStyle（默认开启）',
+          visibleWhen: { key: 'service', values: ['s3'] },
+        },
+        {
+          key: 'extra',
+          label: 'XDrive Extra JSON',
+          type: 'json',
+          monospace: true,
+          advanced: true,
+          placeholder: '{"template":{...},"xmux":{...},"pollIntervalMs":500,"sessionTtlSeconds":30}',
+          help: '可选原始 XDriveConfig JSON（当 service=template 时必填 template 对象；也可配置 xmux、segmentBytes、pollIntervalMs 等）',
+        },
+      ],
+    },
+  },
 };
 
-export const coreCatalog = ref<{ cores: CoreDescriptor[]; presets: InboundPresetDescriptor[] }>(BUILTIN_CORE_CATALOG);
+export const coreCatalog = ref<{
+  cores: CoreDescriptor[];
+  presets: InboundPresetDescriptor[];
+  transports: Record<string, TransportDescriptor>;
+}>(BUILTIN_CORE_CATALOG);
 
 let loadPromise: Promise<void> | null = null;
 
@@ -586,6 +698,9 @@ export function ensureCoreCapabilitiesLoaded(force = false): Promise<void> {
         coreCatalog.value = {
           cores: res.cores,
           presets: Array.isArray(res.presets) ? res.presets : BUILTIN_CORE_CATALOG.presets,
+          transports: res.transports && Object.keys(res.transports).length > 0
+            ? res.transports
+            : BUILTIN_CORE_CATALOG.transports,
         };
       }
     })
@@ -593,6 +708,11 @@ export function ensureCoreCapabilitiesLoaded(force = false): Promise<void> {
       // Keep built-in fallback catalog on network/test error.
     });
   return loadPromise;
+}
+
+export function getTransportDescriptor(network: string): TransportDescriptor | null {
+  const id = (network || '').trim().toLowerCase();
+  return coreCatalog.value.transports[id] || null;
 }
 
 export function normalizeCoreId(raw?: string): string {

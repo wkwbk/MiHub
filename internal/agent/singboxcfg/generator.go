@@ -408,6 +408,7 @@ func RenderSingboxConfigFullAt(
 			if tr := buildSingboxInboundTransport(ib.StreamSettings); tr != nil {
 				entry["transport"] = tr
 			}
+			applySingboxRawPatch(entry, ib.StreamSettings.RawStreamPatch)
 			sbInbounds = append(sbInbounds, entry)
 			sbInboundTags[tag] = true
 
@@ -433,6 +434,7 @@ func RenderSingboxConfigFullAt(
 			if tr := buildSingboxInboundTransport(ib.StreamSettings); tr != nil {
 				entry["transport"] = tr
 			}
+			applySingboxRawPatch(entry, ib.StreamSettings.RawStreamPatch)
 			sbInbounds = append(sbInbounds, entry)
 			sbInboundTags[tag] = true
 
@@ -457,6 +459,7 @@ func RenderSingboxConfigFullAt(
 			if tr := buildSingboxInboundTransport(ib.StreamSettings); tr != nil {
 				entry["transport"] = tr
 			}
+			applySingboxRawPatch(entry, ib.StreamSettings.RawStreamPatch)
 			sbInbounds = append(sbInbounds, entry)
 			sbInboundTags[tag] = true
 
@@ -1318,6 +1321,21 @@ func buildSingboxInboundSecurity(stream protocol.StreamSettings, proto string) m
 		}
 	default:
 		return nil
+	}
+}
+
+func applySingboxRawPatch(dst, patch map[string]any) {
+	if len(patch) == 0 {
+		return
+	}
+	for k, v := range patch {
+		if srcChild, ok := v.(map[string]any); ok {
+			if dstChild, ok := dst[k].(map[string]any); ok {
+				applySingboxRawPatch(dstChild, srcChild)
+				continue
+			}
+		}
+		dst[k] = v
 	}
 }
 

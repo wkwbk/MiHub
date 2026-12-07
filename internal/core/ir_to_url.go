@@ -518,6 +518,25 @@ func SerializeNodeIRToURL(ir *NodeIR) string {
 					params = append(params, "extra="+JSEncodeURIComponent(extraJSON))
 				}
 			}
+		case "xdrive":
+			if tr.XdriveOpts != nil {
+				if svc, ok := tr.XdriveOpts["service"].(string); ok && svc != "" {
+					params = append(params, "service="+JSEncodeURIComponent(svc))
+				}
+				if p, ok := tr.XdriveOpts["path"].(string); ok && p != "" {
+					params = append(params, "path="+JSEncodeURIComponent(p))
+				} else if tr.Path != "" {
+					params = append(params, "path="+JSEncodeURIComponent(tr.Path))
+				}
+				if sec, ok := tr.XdriveOpts["secrets"].(string); ok && sec != "" {
+					params = append(params, "secrets="+JSEncodeURIComponent(sec))
+				}
+				if extra, ok := tr.XdriveOpts["extra"].(string); ok && extra != "" {
+					params = append(params, "extra="+JSEncodeURIComponent(extra))
+				}
+			} else if tr.Path != "" {
+				params = append(params, "path="+JSEncodeURIComponent(tr.Path))
+			}
 		}
 
 		if tls.Reality != nil {

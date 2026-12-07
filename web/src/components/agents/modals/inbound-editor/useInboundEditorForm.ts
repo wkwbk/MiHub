@@ -33,6 +33,7 @@ import {
   coreCatalog,
   getCoreDescriptor,
   getProtocolCapability,
+  getTransportDescriptor,
   getWorkerCoreStatus,
   normalizeCoreId,
   resolveDefaultCoreForProtocol,
@@ -151,7 +152,7 @@ export function createDefaultInboundFormState() {
     sniffMetadataOnly: false,
     sniffRouteOnly: false,
     sniffDomainsExcluded: '',
-    network: 'tcp' as 'tcp' | 'kcp' | 'ws' | 'grpc' | 'xhttp' | 'httpupgrade' | 'udp',
+    network: 'tcp' as 'tcp' | 'kcp' | 'ws' | 'grpc' | 'xhttp' | 'httpupgrade' | 'xdrive' | 'udp',
     security: 'reality' as 'none' | 'tls' | 'reality',
     tcpAcceptProxyProtocol: false,
     tcpHttpHeader: false,
@@ -189,6 +190,15 @@ export function createDefaultInboundFormState() {
     httpupgradeHost: '',
     httpupgradeAcceptProxyProtocol: false,
     httpupgradeHeadersText: '',
+    xdriveService: 's3' as string,
+    xdriveRemoteFolder: '',
+    xdriveSecrets: '',
+    xdriveS3Endpoint: '',
+    xdriveS3Region: 'auto',
+    xdriveS3Bucket: '',
+    xdriveS3PathStyle: true,
+    xdriveExtra: '',
+    rawStreamPatchText: '',
     tlsServerName: '',
     tlsAlpn: 'h2,http/1.1',
     tlsFingerprint: 'chrome',
@@ -274,13 +284,70 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
   const currentCoreDesc = computed(() => getCoreDescriptor(form.core));
   const availableProtocols = computed(() => currentCoreDesc.value.protocols);
   const currentCap = computed(() => getProtocolCapability(form.core, form.protocol));
+  const currentTransportDesc = computed(() => getTransportDescriptor(form.network));
 
   const allowedNetworkOptions = computed(() =>
     NETWORK_OPTIONS.filter((opt) => currentCap.value.allowedNetworks.includes(opt.value)),
   );
+  const effectiveAllowedSecurities = computed(() => {
+    const base = currentCap.value.allowedSecurities;
+    const trAllowed = currentTransportDesc.value?.allowedSecurities;
+    if (trAllowed && trAllowed.length > 0) {
+      const narrowed = base.filter((sec) => trAllowed.includes(sec));
+      if (narrowed.length > 0) return narrowed;
+    }
+    return base;
+  });
   const allowedSecurityOptions = computed(() =>
-    SECURITY_OPTIONS.filter((opt) => currentCap.value.allowedSecurities.includes(opt.value)),
+    SECURITY_OPTIONS.filter((opt) => effectiveAllowedSecurities.value.includes(opt.value)),
   );
+
+  const transportSchemaValues = computed<Record<string, unknown>>(() => {
+    if (form.network === 'xdrive') {
+      return {
+        service: form.xdriveService,
+        remoteFolder: form.xdriveRemoteFolder,
+        secrets: form.xdriveSecrets,
+        s3Endpoint: form.xdriveS3Endpoint,
+        s3Region: form.xdriveS3Region,
+        s3Bucket: form.xdriveS3Bucket,
+        s3PathStyle: form.xdriveS3PathStyle,
+        extra: form.xdriveExtra,
+      };
+    }
+    return {};
+  });
+
+  function updateTransportSchemaField(key: string, value: unknown) {
+    if (form.network === 'xdrive') {
+      switch (key) {
+        case 'service':
+          form.xdriveService = String(value ?? 's3');
+          break;
+        case 'remoteFolder':
+          form.xdriveRemoteFolder = String(value ?? '');
+          break;
+        case 'secrets':
+          form.xdriveSecrets = String(value ?? '');
+          break;
+        case 's3Endpoint':
+          form.xdriveS3Endpoint = String(value ?? '');
+          break;
+        case 's3Region':
+          form.xdriveS3Region = String(value ?? '');
+          break;
+        case 's3Bucket':
+          form.xdriveS3Bucket = String(value ?? '');
+          break;
+        case 's3PathStyle':
+          form.xdriveS3PathStyle = Boolean(value);
+          break;
+        case 'extra':
+          form.xdriveExtra = String(value ?? '');
+          break;
+      }
+    }
+  }
   const presetOptions = computed(() => [
     { value: '', label: t('agents.modals.inboundEditor.presetPlaceholder'), core: '' },
     ...coreCatalog.value.presets.map((p) => ({
@@ -338,8 +405,11 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
 
     if (!cap.canSecurity) {
       form.security = 'none';
-    } else if (!cap.allowedSecurities.includes(form.security)) {
-      form.security = (cap.defaultSecurity || cap.allowedSecurities[0] || 'none') as typeof form.security;
+    } else if (!effectiveAllowedSecurities.value.includes(form.security)) {
+      const preferred = effectiveAllowedSecurities.value.includes(cap.defaultSecurity)
+        ? cap.defaultSecurity
+        : effectiveAllowedSecurities.value[0] || 'none';
+      form.security = preferred as typeof form.security;
     }
 
     if (!cap.supportsSniMux) {
@@ -370,7 +440,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
   }
 
   watch(
-    () => [form.core, form.protocol] as const,
+    () => [form.core, form.protocol, form.network] as const,
     ([, newProto], [, oldProto]) => {
       if (isHydrating) return;
       syncFormToCapability(oldProto !== newProto ? oldProto : undefined);
@@ -508,6 +578,19 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
       form.httpupgradeHost = ss.httpupgradeSettings?.host || '';
       form.httpupgradeAcceptProxyProtocol = Boolean(ss.httpupgradeSettings?.acceptProxyProtocol);
       form.httpupgradeHeadersText = serializeHeaderMap(ss.httpupgradeSettings?.headers);
+
+      form.xdriveService = ss.xdriveSettings?.service || 's3';
+      form.xdriveRemoteFolder = ss.xdriveSettings?.remoteFolder || '';
+      form.xdriveSecrets = isClone ? '' : (ss.xdriveSettings?.secrets || []).join(',');
+      form.xdriveS3Endpoint = ss.xdriveSettings?.s3?.endpoint || '';
+      form.xdriveS3Region = ss.xdriveSettings?.s3?.region || 'auto';
+      form.xdriveS3Bucket = ss.xdriveSettings?.s3?.bucket || '';
+      form.xdriveS3PathStyle = ss.xdriveSettings?.s3?.pathStyle ?? true;
+      form.xdriveExtra = ss.xdriveSettings?.extra || '';
+      form.rawStreamPatchText =
+        ss.rawStreamPatch && Object.keys(ss.rawStreamPatch).length > 0
+          ? JSON.stringify(ss.rawStreamPatch, null, 2)
+          : '';
 
       form.tlsServerName = ss.tlsSettings?.serverName || '';
       form.tlsAlpn = (
@@ -880,6 +963,23 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
           acceptProxyProtocol: form.httpupgradeAcceptProxyProtocol,
           headers: parseHeaderMap(form.httpupgradeHeadersText),
         };
+      } else if (effectiveNetwork === 'xdrive') {
+        const secrets = splitCommaList(form.xdriveSecrets);
+        streamSettings.xdriveSettings = {
+          service: form.xdriveService || 's3',
+          remoteFolder: form.xdriveRemoteFolder.trim() || undefined,
+          secrets: secrets.length > 0 ? secrets : undefined,
+          s3:
+            form.xdriveService === 's3'
+              ? {
+                  endpoint: form.xdriveS3Endpoint.trim() || undefined,
+                  region: form.xdriveS3Region.trim() || undefined,
+                  bucket: form.xdriveS3Bucket.trim() || undefined,
+                  pathStyle: form.xdriveS3PathStyle,
+                }
+              : undefined,
+          extra: form.xdriveExtra.trim() || undefined,
+        };
       }
     }
 
@@ -926,6 +1026,18 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
       streamSettings.sockopt = { ...form.sockopt };
     }
 
+    const rawPatchTrimmed = form.rawStreamPatchText.trim();
+    if (rawPatchTrimmed) {
+      try {
+        const parsed = JSON.parse(rawPatchTrimmed);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          streamSettings.rawStreamPatch = parsed as Record<string, unknown>;
+        }
+      } catch {
+        // Validated on submitInbound
+      }
+    }
+
     const protocolFields = serializeProtocolFields(form, cap);
 
     return {
@@ -962,6 +1074,18 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
     if (!form.workerId) {
       callbacks.onFlash(t('agents.modals.inboundEditor.workerAgentRequired'), true);
       return;
+    }
+    if (form.rawStreamPatchText.trim()) {
+      try {
+        const parsed = JSON.parse(form.rawStreamPatchText.trim());
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          callbacks.onFlash(t('agents.modals.inboundEditor.rawStreamPatchInvalid'), true);
+          return;
+        }
+      } catch {
+        callbacks.onFlash(t('agents.modals.inboundEditor.rawStreamPatchInvalid'), true);
+        return;
+      }
     }
     savingInbound.value = true;
     try {
@@ -1020,6 +1144,8 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
     currentCoreDesc,
     availableProtocols,
     currentCap,
+    currentTransportDesc,
+    transportSchemaValues,
     allowedNetworkOptions,
     allowedSecurityOptions,
     presetOptions,
@@ -1032,6 +1158,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
     previewPayloadJson,
     selectCore,
     selectProtocol,
+    updateTransportSchemaField,
     toggleSniffDest,
     handleTlsCertSelect,
     issueWorkerCert,

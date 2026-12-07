@@ -65,11 +65,51 @@ type InboundPresetDescriptor struct {
 	Defaults    map[string]any `json:"defaults,omitempty"`
 }
 
+// FieldOption represents one selectable choice in a declarative select FieldSchema.
+type FieldOption struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
+}
+
+// FieldCondition conditionally reveals a declarative FieldSchema when another field matches one of Values.
+type FieldCondition struct {
+	Key    string   `json:"key"`
+	Values []string `json:"values"`
+}
+
+// FieldSchema describes a single form input rendered automatically by the frontend DynamicSchemaFields renderer.
+type FieldSchema struct {
+	Key         string          `json:"key"`
+	Label       string          `json:"label"`
+	Type        string          `json:"type"` // text | password | number | select | switch | textarea | json
+	Placeholder string          `json:"placeholder,omitempty"`
+	Help        string          `json:"help,omitempty"`
+	Required    bool            `json:"required,omitempty"`
+	Advanced    bool            `json:"advanced,omitempty"`
+	Monospace   bool            `json:"monospace,omitempty"`
+	Default     any             `json:"default,omitempty"`
+	Options     []FieldOption   `json:"options,omitempty"`
+	VisibleWhen *FieldCondition `json:"visibleWhen,omitempty"`
+}
+
+// TransportDescriptor provides user-facing guidance, compatibility badges, constraints, and declarative fields
+// for a transport network (e.g. "xdrive"). Frontends render these automatically without bespoke Vue views.
+type TransportDescriptor struct {
+	ID                string        `json:"id"`
+	Label             string        `json:"label"`
+	Summary           string        `json:"summary,omitempty"`
+	Guide             string        `json:"guide,omitempty"`
+	ClientsSupported  []string      `json:"clientsSupported,omitempty"`
+	AllowedSecurities []string      `json:"allowedSecurities,omitempty"` // Optional tighter security restriction (e.g. xdrive forbids reality)
+	Fields            []FieldSchema `json:"fields,omitempty"`
+}
+
 // CoreCatalogResponse is returned by GET /api/v1/cores/capabilities for frontend capability-driven rendering.
 type CoreCatalogResponse struct {
-	Success bool                      `json:"success"`
-	Cores   []CoreDescriptor          `json:"cores"`
-	Presets []InboundPresetDescriptor `json:"presets"`
+	Success    bool                           `json:"success"`
+	Cores      []CoreDescriptor               `json:"cores"`
+	Presets    []InboundPresetDescriptor      `json:"presets"`
+	Transports map[string]TransportDescriptor `json:"transports,omitempty"`
 }
 
 // RenderContext carries all state needed by a CoreDriver to render a worker's runtime configuration.
@@ -89,6 +129,7 @@ type CoreDriver interface {
 	Order() int
 	Descriptor() CoreDescriptor
 	Presets() []InboundPresetDescriptor
+	Transports() []TransportDescriptor
 	SupportsProtocol(proto string) (ProtocolCapability, bool)
 	RenderConfig(ctx RenderContext) (string, error)
 	BuildClientShareLink(ib protocol.InboundSpec, client protocol.ClientSpec, publicHost string) string
@@ -251,15 +292,35 @@ func Catalog() CoreCatalogResponse {
 	list := List()
 	coreDescs := make([]CoreDescriptor, 0, len(list))
 	presets := make([]InboundPresetDescriptor, 0)
+	transports := make(map[string]TransportDescriptor)
 	for _, d := range list {
 		coreDescs = append(coreDescs, d.Descriptor())
 		presets = append(presets, d.Presets()...)
+		for _, td := range d.Transports() {
+			if strings.TrimSpace(td.ID) != "" {
+				transports[td.ID] = td
+			}
+		}
 	}
 	return CoreCatalogResponse{
-		Success: true,
-		Cores:   coreDescs,
-		Presets: presets,
+		Success:    true,
+		Cores:      coreDescs,
+		Presets:    presets,
+		Transports: transports,
 	}
+}
+
+// TransportDescriptorFor looks up the declarative TransportDescriptor for a transport ID.
+func TransportDescriptorFor(network string) (TransportDescriptor, bool) {
+	id := strings.ToLower(strings.TrimSpace(network))
+	for _, d := range List() {
+		for _, td := range d.Transports() {
+			if strings.EqualFold(td.ID, id) {
+				return td, true
+			}
+		}
+	}
+	return TransportDescriptor{}, false
 }
 
 // BuildClientShareLink dispatches client share link generation to the inbound's CoreDriver.

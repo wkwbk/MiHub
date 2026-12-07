@@ -73,6 +73,7 @@ function normalizeTransport(raw: unknown): string {
   if (t === 'h2' || t === 'http' || t === 'http2') return 'h2';
   if (t === 'httpupgrade') return 'httpupgrade';
   if (t === 'xhttp' || t === 'splithttp') return 'xhttp';
+  if (t === 'xdrive') return 'xdrive';
   if (t === 'kcp' || t === 'mkcp') return 'kcp';
   if (t === 'quic') return 'quic';
   return t;
@@ -280,7 +281,7 @@ function evaluateSingbox(f: NodeFeatures): CompatibilityDecision {
       if (f.encryption && f.encryption !== 'none') {
         return unsupported('clientCompat.reasons.unsupportedVlessEncryption');
       }
-      if (f.transport === 'xhttp' || f.transport === 'kcp') {
+      if (f.transport === 'xhttp' || f.transport === 'xdrive' || f.transport === 'kcp') {
         return unsupported('clientCompat.reasons.unsupportedTransport', {
           transport: f.transport,
         });
@@ -322,7 +323,7 @@ function evaluateMihomo(f: NodeFeatures): CompatibilityDecision {
     case 'vless':
     case 'vmess':
     case 'trojan':
-      if (f.transport === 'kcp') {
+      if (f.transport === 'kcp' || f.transport === 'xdrive') {
         return unsupported('clientCompat.reasons.unsupportedTransport', {
           transport: f.transport,
         });

@@ -127,6 +127,24 @@ func ParseVLESSURLToNodeIR(rawURL string) *NodeIR {
 		if h := params.GetOr("host"); h != "" {
 			tr.Host = h
 		}
+	case "xdrive":
+		xdriveOpts := make(map[string]any)
+		if svc := params.GetOr("service"); svc != "" {
+			xdriveOpts["service"] = svc
+		}
+		if p := params.GetOr("path"); p != "" {
+			tr.Path = p
+			xdriveOpts["path"] = p
+		}
+		if sec := params.GetOr("secrets"); sec != "" {
+			xdriveOpts["secrets"] = sec
+		}
+		if extra := params.GetOr("extra"); extra != "" {
+			xdriveOpts["extra"] = extra
+		}
+		if len(xdriveOpts) > 0 {
+			tr.XdriveOpts = xdriveOpts
+		}
 	}
 
 	secParam := params.GetOr("security")

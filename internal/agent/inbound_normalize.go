@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -194,24 +195,39 @@ func normalizeInboundStreamSettings(coreID string, cap cores.ProtocolCapability,
 		}
 	}
 
+	allowedSecurities := cap.AllowedSecurities
+	if td, ok := cores.TransportDescriptorFor(stream.Network); ok && len(td.AllowedSecurities) > 0 {
+		filtered := make([]string, 0, len(allowedSecurities))
+		for _, s := range allowedSecurities {
+			if cores.ContainsString(td.AllowedSecurities, s) {
+				filtered = append(filtered, s)
+			}
+		}
+		if len(filtered) > 0 {
+			allowedSecurities = filtered
+		}
+	}
+
 	stream.Security = strings.ToLower(strings.TrimSpace(stream.Security))
 	if !cap.CanSecurity {
 		stream.Security = "none"
 	} else {
 		if stream.Security == "" {
-			if req.StreamSettings == nil {
+			if req.StreamSettings == nil && cores.ContainsString(allowedSecurities, cap.DefaultSecurity) {
 				stream.Security = cap.DefaultSecurity
-			} else if cores.ContainsString(cap.AllowedSecurities, "none") {
+			} else if cores.ContainsString(allowedSecurities, "none") {
 				stream.Security = "none"
+			} else if len(allowedSecurities) > 0 {
+				stream.Security = allowedSecurities[0]
 			} else {
 				stream.Security = cap.DefaultSecurity
 			}
 		}
-		if len(cap.AllowedSecurities) > 0 && !cores.ContainsString(cap.AllowedSecurities, stream.Security) {
+		if len(allowedSecurities) > 0 && !cores.ContainsString(allowedSecurities, stream.Security) {
 			if req.StreamSettings == nil || stream.Security == "" {
-				stream.Security = cap.DefaultSecurity
+				stream.Security = allowedSecurities[0]
 			} else {
-				return protocol.StreamSettings{}, fmt.Errorf("core %q protocol %q does not support security %q (allowed: %s)", coreID, cap.ID, stream.Security, strings.Join(cap.AllowedSecurities, ", "))
+				return protocol.StreamSettings{}, fmt.Errorf("core %q protocol %q with transport %q does not support security %q (allowed: %s)", coreID, cap.ID, stream.Network, stream.Security, strings.Join(allowedSecurities, ", "))
 			}
 		}
 	}
@@ -249,6 +265,10 @@ func normalizeInboundStreamSettings(coreID string, cap cores.ProtocolCapability,
 		if stream.HTTPUpgradeSettings.Path == "" {
 			stream.HTTPUpgradeSettings.Path = "/"
 		}
+	case "xdrive":
+		if err := normalizeXDriveSettings(&stream); err != nil {
+			return protocol.StreamSettings{}, err
+		}
 	}
 
 	switch stream.Security {
@@ -261,6 +281,69 @@ func normalizeInboundStreamSettings(coreID string, cap cores.ProtocolCapability,
 	}
 
 	return stream, nil
+}
+
+func normalizeXDriveSettings(stream *protocol.StreamSettings) error {
+	if stream.XDriveSettings == nil {
+		stream.XDriveSettings = &protocol.XDriveSettings{Service: "s3"}
+	}
+	x := stream.XDriveSettings
+	svc := strings.TrimSpace(x.Service)
+	if svc == "" {
+		svc = "s3"
+	}
+	if strings.EqualFold(svc, "Google Drive") || strings.EqualFold(svc, "google_drive") {
+		svc = "google-drive"
+	} else {
+		svc = strings.ToLower(svc)
+	}
+	x.Service = svc
+	x.RemoteFolder = strings.TrimSpace(x.RemoteFolder)
+	x.Extra = strings.TrimSpace(x.Extra)
+
+	cleanedSecrets := make([]string, 0, len(x.Secrets))
+	for _, s := range x.Secrets {
+		if trimmed := strings.TrimSpace(s); trimmed != "" {
+			cleanedSecrets = append(cleanedSecrets, trimmed)
+		}
+	}
+	x.Secrets = cleanedSecrets
+
+	var extraMap map[string]any
+	if x.Extra != "" {
+		if err := json.Unmarshal([]byte(x.Extra), &extraMap); err != nil || extraMap == nil {
+			return fmt.Errorf("xdriveSettings.extra must be a valid JSON object")
+		}
+	}
+
+	switch x.Service {
+	case "local":
+	case "google-drive":
+		if len(x.Secrets) != 3 {
+			return fmt.Errorf("xdrive google-drive requires 3 secrets (ClientID, ClientSecret, RefreshToken)")
+		}
+	case "s3":
+		if len(x.Secrets) < 2 || len(x.Secrets) > 3 {
+			return fmt.Errorf("xdrive s3 requires 2 or 3 secrets (AccessKey, SecretKey[, SessionToken])")
+		}
+		hasStructuredS3 := x.S3 != nil && strings.TrimSpace(x.S3.Endpoint) != "" && strings.TrimSpace(x.S3.Bucket) != ""
+		hasExtraS3 := extraMap != nil && extraMap["s3"] != nil
+		if !hasStructuredS3 && !hasExtraS3 {
+			return fmt.Errorf("xdrive s3 requires s3.endpoint and s3.bucket (or an s3 object in extra JSON)")
+		}
+		if x.S3 != nil {
+			x.S3.Endpoint = strings.TrimSpace(x.S3.Endpoint)
+			x.S3.Region = strings.TrimSpace(x.S3.Region)
+			x.S3.Bucket = strings.TrimSpace(x.S3.Bucket)
+		}
+	case "template":
+		if extraMap == nil || extraMap["template"] == nil {
+			return fmt.Errorf("xdrive template service requires a \"template\" object in extra JSON")
+		}
+	default:
+		return fmt.Errorf("unsupported xdrive service %q (use s3, google-drive, template, local)", x.Service)
+	}
+	return nil
 }
 
 func normalizeHysteria2InboundSettings(req protocol.UpsertInboundRequest, existing *protocol.InboundSpec) (*protocol.Hysteria2Settings, error) {

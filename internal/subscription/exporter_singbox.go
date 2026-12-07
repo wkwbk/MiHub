@@ -298,7 +298,7 @@ func applySingboxVLESS(om *OrderedMap, server string, port int, auth *core.NodeI
 			om.Set("transport", buildSingboxTransportHTTP(tr))
 		case "httpupgrade":
 			om.Set("transport", buildSingboxTransportHTTPUpgrade(tr))
-		case "xhttp":
+		case "xhttp", "xdrive":
 			return false
 		}
 	}
