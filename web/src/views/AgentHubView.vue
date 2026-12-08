@@ -1570,7 +1570,7 @@ onUnmounted(() => {
       <!-- 1. Hosts Workspace (Unified Master-Detail on All Viewports) -->
       <div v-if="activeMainTab === 'hosts'" class="w-full">
         <HostSidebar
-          :class="hostDetailOpen ? 'hidden' : 'block'"
+          v-show="!hostDetailOpen"
           :command-busy-worker="commandBusyWorker"
           :hide-ip="hidePublicIp"
           :loading="!initialLoaded"
@@ -1614,7 +1614,7 @@ onUnmounted(() => {
           @edit-dial="openEditDialWorker"
         />
 
-        <main :class="hostDetailOpen ? 'block' : 'hidden'" class="w-full space-y-4">
+        <main v-if="hostDetailOpen" class="w-full space-y-4">
           <div
             v-if="!initialLoaded && !selectedWorker"
             class="rounded-md border border-line bg-surface card-shadow p-8 flex flex-col items-center justify-center gap-2 text-xs text-fg-muted"

@@ -574,6 +574,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
     <div
       v-if="loading && workers.length === 0"
       class="rounded-md border border-line bg-surface card-shadow py-10 px-4 flex items-center justify-center gap-2 text-xs text-fg-muted"
+      data-testid="host-sidebar-loading"
     >
       <Loader2 class="h-4 w-4 animate-spin shrink-0" />
       <span>{{ t('agents.sidebar.loading') }}</span>

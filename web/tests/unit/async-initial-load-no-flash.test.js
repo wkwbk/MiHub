@@ -273,7 +273,8 @@ describe('Async initial load no-flash guards', () => {
     });
 
     expect(wrapper.find('[data-testid="agent-hub-header-loading"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="agent-hub-loading"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="host-sidebar-loading"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="agent-hub-loading"]').exists()).toBe(false);
     expect(wrapper.text()).toContain('连接 Master 中');
     expect(wrapper.text()).toContain('正在加载主机列表');
     expect(wrapper.text()).not.toContain('Master 未就绪');
@@ -284,14 +285,16 @@ describe('Async initial load no-flash guards', () => {
     await flushPromises();
     expect(wrapper.find('[data-testid="agent-hub-header-loading"]').exists()).toBe(true);
     expect(wrapper.text()).not.toContain('尚未发现已接入节点');
+    expect(wrapper.text()).not.toContain('暂无注册的主机');
 
     workersDeferred.resolve({ success: true, workers: [] });
     await flushPromises();
     expect(wrapper.find('[data-testid="agent-hub-header-loading"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="host-sidebar-loading"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="agent-hub-loading"]').exists()).toBe(false);
     expect(wrapper.text()).toContain('Master');
     expect(wrapper.text()).not.toContain('Master 未就绪');
-    expect(wrapper.text()).toContain('尚未发现已接入节点');
+    expect(wrapper.text()).toContain('暂无注册的主机');
   });
 
   it('NetDiagModal clears stale worker data and shows loading on worker switch', async () => {

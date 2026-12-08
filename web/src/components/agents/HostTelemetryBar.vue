@@ -114,16 +114,20 @@ async function loadMetricsHistory() {
 }
 
 watch(
-  () => [props.worker.id, selectedWindow.value] as const,
-  () => {
+  [() => props.worker.id, selectedWindow],
+  ([wid], prev) => {
+    if (prev?.[0] && prev[0] !== wid) {
+      historySamples.value = [];
+    }
     void loadMetricsHistory();
   },
   { immediate: true },
 );
 
 watch(
-  () => [props.worker.id, props.worker.lastSeen, props.worker.metrics] as const,
-  ([wid, lastSeen, metrics], prev) => {
+  [() => props.worker.id, () => props.worker.lastSeen, () => Boolean(props.worker.metrics)],
+  ([wid, lastSeen], prev) => {
+    const metrics = props.worker.metrics;
     if (!wid || !metrics) return;
     if (prev && prev[0] !== wid) return;
     const ts = lastSeen ? Date.parse(lastSeen) || Date.now() : Date.now();

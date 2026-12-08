@@ -73,6 +73,12 @@ const TabsTriggerStub = {
   template: '<button type="button" :data-tab="value"><slot /></button>',
 };
 
+const HostSidebarStub = {
+  props: ['workers', 'selectedWorkerId', 'hideIp', 'loading', 'commandBusyWorker'],
+  emits: ['select', 'onboard', 'toggle-hide-ip', 'update:ordered-ids'],
+  template: '<div data-testid="host-sidebar-stub" />',
+};
+
 function createDeferred() {
   let resolve;
   let reject;
@@ -152,7 +158,7 @@ function mountAgentHub() {
         DialogFooter: PassThroughStub,
         Button: true,
         QRCodeModal: true,
-        HostSidebar: true,
+        HostSidebar: HostSidebarStub,
         HostTelemetryBar: true,
         HostOverviewCard: true,
         InboundListTab: true,
@@ -358,6 +364,53 @@ describe('AgentHubView SSE 实时推送与按需刷新逻辑', () => {
     await wrapper.find('[data-testid="agent-hub-live-toggle"]').trigger('click');
     await nextTick();
     expect(FakeEventSource.instances).toHaveLength(3);
+
+    wrapper.unmount();
+  });
+
+  it('主机列表视图不挂载 HostTelemetryBar，进入详情才挂载、返回列表后卸载', async () => {
+    const wrapper = mountAgentHub();
+    await flushPromises();
+
+    const es = FakeEventSource.instances[0];
+    es.emit('ready', {
+      seq: 1,
+      workersOnline: 1,
+      workersTotal: 1,
+      workers: [{ id: 'w-1', name: 'Node-1', publicHost: '1.1.1.1', online: true }],
+    });
+    await nextTick();
+
+    // 默认在列表视图（hostDetailOpen=false）：HostSidebar 可见，详情栏（HostTelemetryBar）未挂载
+    const sidebar = wrapper.find('[data-testid="host-sidebar-stub"]');
+    expect(sidebar.exists()).toBe(true);
+    expect(sidebar.attributes('style') ?? '').not.toContain('display: none');
+    expect(wrapper.find('host-telemetry-bar-stub').exists()).toBe(false);
+
+    // 即使收到 SSE 推送，列表页也不会挂载 HostTelemetryBar
+    es.emit('update', {
+      seq: 2,
+      workersOnline: 1,
+      workersTotal: 1,
+      resourcesChanged: false,
+      workers: [{ id: 'w-1', name: 'Node-1', publicHost: '1.1.1.1', online: true }],
+    });
+    await nextTick();
+    expect(wrapper.find('host-telemetry-bar-stub').exists()).toBe(false);
+
+    // 点击主机进入详情：HostSidebar 使用 v-show 隐藏，HostTelemetryBar 正式挂载
+    await wrapper.findComponent(HostSidebarStub).vm.$emit('select', 'w-1');
+    await flushPromises();
+
+    expect(sidebar.attributes('style') ?? '').toContain('display: none');
+    expect(wrapper.find('host-telemetry-bar-stub').exists()).toBe(true);
+
+    // 点击返回主机列表：HostTelemetryBar 卸载（触发 onUnmounted 中止请求），HostSidebar 恢复可见
+    await wrapper.find('[data-testid="agent-hub-detail-back-btn"]').trigger('click');
+    await nextTick();
+
+    expect(wrapper.find('host-telemetry-bar-stub').exists()).toBe(false);
+    expect(sidebar.attributes('style') ?? '').not.toContain('display: none');
 
     wrapper.unmount();
   });
