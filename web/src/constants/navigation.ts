@@ -23,8 +23,8 @@ export const MAIN_NAV_DEFINITIONS = [
   },
   {
     key: 'nav.subscriptions',
-    name: '分享管理',
-    subPath: '/shares',
+    name: '订阅组',
+    subPath: '/profiles',
     icon: markRaw(CloudDownload),
   },
   {

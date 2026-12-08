@@ -56,7 +56,7 @@ describe('dashboard UI components', () => {
     expect(wrapper.emitted('navigate')?.[2]).toEqual(['/panel/subscriptions', { status: 'zero-nodes' }]);
 
     await wrapper.find('[data-testid="stat-card-profiles"]').trigger('click');
-    expect(wrapper.emitted('navigate')?.[3]).toEqual(['/panel/shares', { focus: 'profiles' }]);
+    expect(wrapper.emitted('navigate')?.[3]).toEqual(['/panel/profiles', { focus: 'profiles' }]);
   });
 
   it('shows a setup checklist in right panel when tokens or profiles are missing', () => {

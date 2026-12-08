@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import { createI18n } from '@/i18n/index.js';
 import ProfileCard from '@/components/profiles/ProfileCard.vue';
@@ -49,6 +49,7 @@ describe('Card right-click context menus (ProfileCard & HostSidebar)', () => {
     const items = getActionItems(state);
     expect(items.map((i) => i.label)).toEqual([
       '复制订阅',
+      '分享管理',
       '预览节点',
       '显示二维码',
       '查看日志',
@@ -63,13 +64,57 @@ describe('Card right-click context menus (ProfileCard & HostSidebar)', () => {
     items[3].action();
     items[4].action();
     items[5].action();
+    items[6].action();
 
     expect(wrapper.emitted('open-copy')).toHaveLength(1);
+    expect(wrapper.emitted('manage-shares')).toHaveLength(1);
     expect(wrapper.emitted('preview')).toHaveLength(1);
     expect(wrapper.emitted('qrcode')).toHaveLength(1);
     expect(wrapper.emitted('view-logs')).toHaveLength(1);
     expect(wrapper.emitted('edit')).toHaveLength(1);
     expect(wrapper.emitted('delete')).toHaveLength(1);
+  });
+
+  it('shows shareCount in header badge & context menu and keeps MoreActionsMenu deduplicated', async () => {
+    const state = useContextMenuState();
+    wrapper = mount(ProfileCard, {
+      attachTo: document.body,
+      props: {
+        profile: {
+          id: 'prof-2',
+          name: 'Shared Profile',
+          enabled: true,
+          isPublic: false,
+          shareCount: 2,
+          subscriptions: [],
+          manualNodes: [],
+        },
+      },
+      global: {
+        plugins: [createI18n({ initialLocale: 'zh-CN' })],
+      },
+    });
+
+    const headerSharesBtn = wrapper.find('[data-testid="profile-card-shares-btn"]');
+    expect(headerSharesBtn.exists()).toBe(true);
+    expect(headerSharesBtn.find('[data-testid="profile-card-share-count"]').text()).toBe('2');
+
+    await wrapper.trigger('contextmenu', { clientX: 60, clientY: 90 });
+    const items = getActionItems(state);
+    expect(items[1].label).toBe('分享管理 (2)');
+    closeContextMenu();
+
+    const moreTrigger = wrapper.find('button[aria-label="更多操作"]');
+    expect(moreTrigger.exists()).toBe(true);
+    await moreTrigger.trigger('pointerdown', { button: 0, ctrlKey: false });
+    await moreTrigger.trigger('click');
+    await flushPromises();
+    await nextTick();
+
+    const menu = document.body.querySelector('[role="menu"]');
+    expect(menu).not.toBeNull();
+    expect(menu.querySelector('[data-testid="profile-menu-shares"]')).toBeNull();
+    expect(menu.querySelector('[data-testid="profile-menu-preview"]')).not.toBeNull();
   });
 
   it('does not open context menu on ProfileCard in selection or sorting mode', async () => {

@@ -73,7 +73,7 @@ describe('MySubscriptionsView 深链 focus (?focus=profiles)', () => {
   beforeEach(() => {
     scrollSpy.mockClear();
     route.query = {};
-    route.path = '/panel/shares';
+    route.path = '/panel/profiles';
     setActivePinia(createPinia());
     useDataStore().profiles = [];
     Element.prototype.scrollIntoView = scrollSpy;

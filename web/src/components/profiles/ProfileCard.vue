@@ -52,6 +52,12 @@ const manualNodeCount = computed(() =>
 );
 const isEnabled = computed(() => props.profile?.enabled !== false);
 const isPublic = computed(() => props.profile?.isPublic === true);
+const shareCount = computed(() => Math.max(0, Number(props.profile?.shareCount || 0)));
+const shareActionLabel = computed(() =>
+  shareCount.value > 0
+    ? `${t('profileShares.manageAction')} (${shareCount.value})`
+    : t('profileShares.manageAction'),
+);
 
 function handleCardContextMenu(event: MouseEvent): void {
   if (props.isSelectionMode || props.isSorting) return;
@@ -61,6 +67,12 @@ function handleCardContextMenu(event: MouseEvent): void {
       icon: Copy,
       action: () => emit('open-copy'),
     },
+    {
+      label: shareActionLabel.value,
+      icon: Share2,
+      action: () => emit('manage-shares'),
+    },
+    { type: 'separator' },
     {
       label: t('actions.previewNodes'),
       icon: Eye,
@@ -127,7 +139,7 @@ function handleCardContextMenu(event: MouseEvent): void {
       >
         <button
           :aria-label="t('profileShares.manageAction')"
-          :title="t('profileShares.manageAction')"
+          :title="shareActionLabel"
           class="relative flex h-7 items-center justify-center gap-1 rounded-md border border-transparent px-1.5 hover:border-line-strong hover:bg-hover text-fg-muted hover:text-fg transition-colors"
           data-testid="profile-card-shares-btn"
           type="button"
@@ -135,11 +147,11 @@ function handleCardContextMenu(event: MouseEvent): void {
         >
           <Share2 class="w-4 h-4" />
           <span
-            v-if="(profile.shareCount || 0) > 0"
+            v-if="shareCount > 0"
             class="text-[10px] font-mono leading-none text-fg-muted"
             data-testid="profile-card-share-count"
           >
-            {{ profile.shareCount }}
+            {{ shareCount }}
           </span>
         </button>
         <button
@@ -169,18 +181,6 @@ function handleCardContextMenu(event: MouseEvent): void {
             >
               <Eye />
               <span>{{ t('actions.previewNodes') }}</span>
-            </button>
-            <button
-              class="more-menu-item"
-              data-testid="profile-menu-shares"
-              type="button"
-              @click="
-                emit('manage-shares');
-                close();
-              "
-            >
-              <Share2 />
-              <span>{{ t('profileShares.manageAction') }}</span>
             </button>
             <button
               class="more-menu-item"

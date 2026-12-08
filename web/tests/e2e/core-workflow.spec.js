@@ -168,8 +168,8 @@ test.describe('MiHub Core E2E Workflows', () => {
     expect(patchRes.status()).toBe(200);
     await expect(editModal).toBeHidden();
 
-    // Create a new Profile on /panel/shares
-    await page.goto('/panel/shares');
+    // Create a new Profile on /panel/profiles
+    await page.goto('/panel/profiles');
     await page.getByRole('button', { name: '新增' }).click();
 
     const profileModal = page.getByRole('dialog', { name: /新增订阅组/ });
@@ -177,7 +177,8 @@ test.describe('MiHub Core E2E Workflows', () => {
     await profileModal.locator('#profile-name').fill('E2E主力订阅');
     await profileModal.locator('#profile-link-id').fill('e2e-main');
 
-    // Select manual nodes (active tab defaults to manualNodes) and subscriptions
+    // Switch to resources tab, then select manual nodes (active tab defaults to manualNodes) and subscriptions
+    await profileModal.getByTestId('profile-tab-resources').click();
     await profileModal.getByRole('button', { name: '全选', exact: true }).click();
     await profileModal.getByRole('navigation', { name: '资源标签页' }).locator('button').nth(1).click();
     await profileModal.getByRole('button', { name: '全选', exact: true }).click();

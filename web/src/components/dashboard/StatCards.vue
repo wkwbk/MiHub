@@ -245,7 +245,7 @@ const navigate = (path: string, query: Record<string, string> = {}): void => {
       data-testid="stat-card-profiles"
       style="--delay: 300ms"
       type="button"
-      @click="navigate(buildPanelPath('/shares'), hasProfileWarning ? { focus: 'profiles' } : {})"
+      @click="navigate(buildPanelPath('/profiles'), hasProfileWarning ? { focus: 'profiles' } : {})"
     >
       <div class="flex w-full items-center justify-between mb-3">
         <h3 class="text-xs font-medium text-fg-muted uppercase tracking-wider">

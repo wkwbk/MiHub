@@ -20,6 +20,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import RecordConflictBanner from '@/components/ui/RecordConflictBanner.vue';
 import type { RecordConflictBannerModel } from '@/stores/useDataStore.js';
 import ProfileForm from '@/components/modals/ProfileModal/ProfileForm.vue';
@@ -29,19 +30,26 @@ import NodeSelector from '@/components/modals/ProfileModal/NodeSelector.vue';
 import type { EditableProfile } from '@/composables/useProfiles.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
+import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
 import { collectTags, getItemTags, matchesTagFilter, normalizeTagList } from '@/utils/tags.js';
 import { filterManualNodes } from '@/composables/manual-nodes/filters.js';
 import { getCountrySearchAliases } from '@/constants/manual-node-country-aliases.js';
-import { ensureProfileLinkId, generateProfileLinkId } from '@/core/domain/profile-link.js';
+import {
+  ensureProfileLinkId,
+  generateProfileLinkId,
+  normalizeProfileIdentifier,
+  validateProfileLinkId,
+} from '@/core/domain/profile-link.js';
 import { getProfileSubscriptionId } from '@/core/domain/profile-subscription-ref.js';
 import { normalizeProfilePortalSocksOverrides } from '@/core/domain/multi-socks.js';
 import { normalizeCustomVisualRules } from '@/core/domain/visual-rules-catalog.js';
-import { isRemoteSubscriptionItem } from '@/core/utils/url-validators.js';
+import { isRemoteSubscriptionItem, isValidHttpUrlString } from '@/core/utils/url-validators.js';
 
 const { t } = useI18n();
 const dataStore = useDataStore();
 const settingsStore = useSettingsStore();
+const toastStore = useToastStore();
 
 const props = withDefaults(
   defineProps<{
@@ -71,17 +79,18 @@ const emit = defineEmits<{
   'force-save-conflict': [profile: EditableProfile];
 }>();
 
+type ProfileModalTab = 'basic' | 'resources' | 'transform' | 'extensions';
+
 const localProfile = ref<EditableProfile>({});
 const subscriptionSearchTerm = ref('');
 const subProfileSearchTerm = ref('');
 const nodeSearchTerm = ref('');
+const activeModalTab = ref<ProfileModalTab>('basic');
+const modalBodyRef = ref<HTMLElement | null>(null);
 const activeResourceTab = ref<'manualNodes' | 'subscriptions' | 'subProfiles' | 'all'>('manualNodes');
 const activeSubscriptionTagFilters = ref<string[]>([]);
 const activeManualNodeTagFilters = ref<string[]>([]);
 const activeSubProfileTagFilters = ref<string[]>([]);
-const showAdvanced = ref(false);
-const showPortal = ref(false);
-const showMultiSocks = ref(false);
 const uiText = computed(() => ({
   prefixTitle: t('profileModal.nodeNameVisibility'),
   manualPrefixLabel: t('profileModal.manualPrefixText'),
@@ -197,6 +206,107 @@ const filteredManualNodes = computed(() => {
   return filterManualNodes(props.allManualNodes || [], nodeSearchTerm.value, activeManualNodeTagFilters.value);
 });
 
+const totalSelectedResourcesCount = computed(
+  () =>
+    (localProfile.value.manualNodes?.length || 0) +
+    (localProfile.value.subscriptions?.length || 0) +
+    (localProfile.value.subProfiles?.length || 0),
+);
+
+const hasLinkIdError = computed(() => {
+  const currentLinkId = normalizeProfileIdentifier(localProfile.value?.linkId);
+  if (!currentLinkId) return false;
+  const check = validateProfileLinkId(currentLinkId, {
+    currentProfileId: localProfile.value?.id || '',
+    profiles: storeProfiles.value,
+  });
+  return !check.valid;
+});
+
+const portalRedirectUrlError = computed(() => {
+  const val = String(localProfile.value?.portalRedirectUrl || '').trim();
+  if (!val) return '';
+  return isValidHttpUrlString(val) ? '' : t('profileModal.invalidHttpUrl');
+});
+
+const multiSocksStartPortError = computed(() => {
+  const raw = localProfile.value?.multiSocksStartPort;
+  if (raw === '' || raw === null || raw === undefined || String(raw).trim() === '') return '';
+  const num = Number(raw);
+  return Number.isInteger(num) && num >= 1024 && num <= 60000 ? '' : t('profileModal.invalidPortRange');
+});
+
+const multiSocksMaxPortsError = computed(() => {
+  const raw = localProfile.value?.multiSocksMaxPorts;
+  if (raw === '' || raw === null || raw === undefined || String(raw).trim() === '') return '';
+  const num = Number(raw);
+  return Number.isInteger(num) && num >= 1 && num <= 65535 ? '' : t('profileModal.invalidMaxPortsRange');
+});
+
+const extensionsErrorMessage = computed(
+  () => portalRedirectUrlError.value || multiSocksStartPortError.value || multiSocksMaxPortsError.value || '',
+);
+
+const hasExtensionsError = computed(() => Boolean(extensionsErrorMessage.value));
+
+const hasTransformOverrides = computed(() => {
+  const p = localProfile.value;
+  if (!p) return false;
+  const ext = p.externalBackend;
+  const hasExtOverride = Boolean(
+    ext &&
+      (String(ext.url || '').trim() ||
+        String(ext.templateUrl || '').trim() ||
+        typeof ext.sort === 'boolean' ||
+        typeof ext.tfo === 'boolean' ||
+        typeof ext.list === 'boolean'),
+  );
+  const prefix = p.prefixSettings;
+  const hasPrefixOverride = Boolean(
+    prefix &&
+      (String(prefix.manualNodePrefix || '').trim() ||
+        typeof prefix.enableManualNodes === 'boolean' ||
+        typeof prefix.enableSubscriptions === 'boolean' ||
+        typeof prefix.prependTagName === 'boolean'),
+  );
+  return Boolean(
+    p.transformMode ||
+      p.smartPreset ||
+      String(p.templateConfig || '').trim() ||
+      p.customVisualRules ||
+      hasExtOverride ||
+      typeof p.enableUdp === 'boolean' ||
+      typeof p.skipCertVerify === 'boolean' ||
+      typeof p.enableRelay === 'boolean' ||
+      String(p.expiresAt || '').trim() ||
+      String(p.fetchMinInterval ?? '').trim() ||
+      p.fetchLimitMode ||
+      hasPrefixOverride ||
+      (Array.isArray(p.operators) && p.operators.length > 0),
+  );
+});
+
+const hasExtensionsOverrides = computed(() => {
+  const p = localProfile.value;
+  if (!p) return false;
+  return Boolean(
+    (p.portalMode && p.portalMode !== 'inherit') ||
+      String(p.portalRedirectUrl || '').trim() ||
+      String(p.portalNotice || '').trim() ||
+      typeof p.multiSocksEnabled === 'boolean' ||
+      typeof p.multiSocksLite === 'boolean' ||
+      Boolean(p.multiSocksListen) ||
+      String(p.multiSocksStartPort ?? '').trim() ||
+      String(p.multiSocksMaxPorts ?? '').trim() ||
+      String(p.multiSocksUsername || '').trim() ||
+      String(p.multiSocksPassword || '').trim(),
+  );
+});
+
+watch(activeModalTab, () => {
+  modalBodyRef.value?.scrollTo?.({ top: 0 });
+});
+
 watch(
   [() => props.show, () => props.profile],
   ([isShown, newProfile], prev) => {
@@ -204,6 +314,10 @@ watch(
     const profileRefChanged = !prev || newProfile !== prev[1];
     if (!justOpened && !profileRefChanged) {
       return;
+    }
+    if (justOpened) {
+      activeModalTab.value = 'basic';
+      activeResourceTab.value = 'manualNodes';
     }
     if (newProfile) {
       const profileCopy = JSON.parse(JSON.stringify(newProfile));
@@ -450,11 +564,26 @@ function buildPreparedProfile(): EditableProfile {
   return profileToSave as EditableProfile;
 }
 
+function validateBeforeSubmit(): boolean {
+  if (!String(localProfile.value?.name || '').trim() || hasLinkIdError.value) {
+    activeModalTab.value = 'basic';
+    return true;
+  }
+  if (extensionsErrorMessage.value) {
+    activeModalTab.value = 'extensions';
+    toastStore.showToast(extensionsErrorMessage.value, 'error');
+    return false;
+  }
+  return true;
+}
+
 const handleConfirm = () => {
+  if (!validateBeforeSubmit()) return;
   emit('save', buildPreparedProfile());
 };
 
 const handleForceSaveConflict = () => {
+  if (!validateBeforeSubmit()) return;
   emit('force-save-conflict', buildPreparedProfile());
 };
 
@@ -523,7 +652,7 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
 
 <template>
   <Dialog :open="show" @update:open="emit('update:show', $event)">
-    <DialogContent :aria-describedby="undefined" size="7xl">
+    <DialogContent :aria-describedby="undefined" class="md:min-h-[620px]" size="7xl">
       <DialogHeader>
         <div class="flex items-center gap-3">
           <Folder class="h-5 w-5 text-fg-muted shrink-0" />
@@ -537,8 +666,71 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
           </div>
         </div>
       </DialogHeader>
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
-      <div v-if="localProfile" class="space-y-6">
+
+      <div class="shrink-0 border-b border-line px-4 py-2.5 sm:px-6">
+        <Tabs
+          :model-value="activeModalTab"
+          @update:model-value="
+            (val) => {
+              activeModalTab = val as ProfileModalTab;
+            }
+          "
+        >
+          <TabsList
+            :aria-label="t('profileModal.sectionTabsAriaLabel')"
+            class="flex w-full"
+            data-testid="profile-modal-tabs"
+            variant="modal"
+          >
+            <TabsTrigger data-testid="profile-tab-basic" value="basic" variant="modal">
+              <span>{{ t('profileModal.sectionTabBasic') }}</span>
+              <span
+                v-if="hasLinkIdError"
+                aria-hidden="true"
+                class="h-1.5 w-1.5 rounded-full bg-red-500 shrink-0"
+                data-testid="profile-tab-basic-error"
+              ></span>
+            </TabsTrigger>
+            <TabsTrigger data-testid="profile-tab-resources" value="resources" variant="modal">
+              <span>{{ t('profileModal.sectionTabResources') }}</span>
+              <span
+                v-if="totalSelectedResourcesCount > 0"
+                class="px-1.5 py-0.5 rounded-full font-mono text-[11px] leading-none border border-line bg-transparent text-fg-muted font-semibold"
+                data-testid="profile-tab-resources-count"
+              >
+                {{ totalSelectedResourcesCount }}
+              </span>
+            </TabsTrigger>
+            <TabsTrigger data-testid="profile-tab-transform" value="transform" variant="modal">
+              <span>{{ t('profileModal.sectionTabTransform') }}</span>
+              <span
+                v-if="hasTransformOverrides"
+                aria-hidden="true"
+                class="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0"
+                data-testid="profile-tab-transform-indicator"
+              ></span>
+            </TabsTrigger>
+            <TabsTrigger data-testid="profile-tab-extensions" value="extensions" variant="modal">
+              <span>{{ t('profileModal.sectionTabExtensions') }}</span>
+              <span
+                v-if="hasExtensionsError"
+                aria-hidden="true"
+                class="h-1.5 w-1.5 rounded-full bg-red-500 shrink-0"
+                data-testid="profile-tab-extensions-error"
+              ></span>
+              <span
+                v-else-if="hasExtensionsOverrides"
+                aria-hidden="true"
+                class="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0"
+                data-testid="profile-tab-extensions-indicator"
+              ></span>
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </div>
+
+      <div ref="modalBodyRef" class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      <div v-if="localProfile" class="space-y-4">
         <RecordConflictBanner
           :conflict="conflict"
           :is-saving="isSaving"
@@ -547,21 +739,16 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
         />
         <ProfileForm
           v-model:local-profile="localProfile"
+          :active-section="activeModalTab"
           :global-settings="dataStore.settings"
           :prefix-toggle-options="prefixToggleOptions"
           :profile-tags="allProfileTags"
-          :show-advanced="showAdvanced"
-          :show-multi-socks="showMultiSocks"
-          :show-portal="showPortal"
           :tag-prefix-toggle-options="tagPrefixToggleOptions"
           :ui-text="uiText"
-          @toggle-advanced="showAdvanced = !showAdvanced"
-          @toggle-multi-socks="showMultiSocks = !showMultiSocks"
-          @toggle-portal="showPortal = !showPortal"
         />
 
         <!-- 资源选择区（节点 / 订阅 / 订阅组） -->
-        <div class="space-y-4">
+        <div v-show="activeModalTab === 'resources'" class="space-y-4" data-testid="profile-section-resources">
           <div class="border-b border-line">
             <nav
               :aria-label="t('profileModal.tabsAriaLabel')"

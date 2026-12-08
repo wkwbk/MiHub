@@ -104,7 +104,7 @@ export function getDashboardHealthItems({
       titleKey: 'dashboard.healthItems.missingProfiles.title',
       descriptionKey: 'dashboard.healthItems.missingProfiles.description',
       actionLabelKey: 'dashboard.healthItems.missingProfiles.action',
-      actionRoute: buildPanelPath('/shares'),
+      actionRoute: buildPanelPath('/profiles'),
       actionQuery: { focus: 'profiles' },
     });
   } else if (activeProfiles.length === 0) {
@@ -114,7 +114,7 @@ export function getDashboardHealthItems({
       titleKey: 'dashboard.healthItems.noActiveProfiles.title',
       descriptionKey: 'dashboard.healthItems.noActiveProfiles.description',
       actionLabelKey: 'dashboard.healthItems.noActiveProfiles.action',
-      actionRoute: buildPanelPath('/shares'),
+      actionRoute: buildPanelPath('/profiles'),
       actionQuery: { status: 'profiles-disabled' },
     });
   }

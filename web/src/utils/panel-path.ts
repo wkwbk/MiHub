@@ -9,7 +9,7 @@ export const PANEL_ADMIN_SUB_ROUTES = Object.freeze([
   '/dashboard',
   '/nodes',
   '/subscriptions',
-  '/shares',
+  '/profiles',
   '/hosts',
   '/logs',
   '/settings',

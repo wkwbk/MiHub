@@ -55,7 +55,7 @@ const ROUTE_PREFETCH_SUB_LOADERS: Record<string, PrefetchLoader> = {
   '/dashboard': DashboardView,
   '/subscriptions': SubscriptionGroupsView,
   '/nodes': ManualNodesView,
-  '/shares': MySubscriptionsView,
+  '/profiles': MySubscriptionsView,
   '/hosts': AgentHubView,
   '/logs': LogsCenterView,
   '/settings': SettingsView,
@@ -111,7 +111,7 @@ export function buildPanelRoutes(basePath: string): RouteRecordRaw[] {
       meta: { titleKey: 'pageTitles.nodes', requiresAuth: true },
     },
     {
-      path: `${cleanBase}/shares`,
+      path: `${cleanBase}/profiles`,
       name: 'MySubscriptions',
       component: MySubscriptionsView,
       meta: { titleKey: 'pageTitles.subscriptions', requiresAuth: true },
