@@ -2,7 +2,7 @@ package workerinstall
 
 import (
 	"fmt"
-	"path/filepath"
+	"path"
 	"strings"
 )
 
@@ -12,7 +12,7 @@ func PathUnderHomeDir(p string) bool {
 	if trimmed == "" {
 		return false
 	}
-	clean := filepath.Clean(trimmed)
+	clean := path.Clean(trimmed)
 	return clean == "/root" || strings.HasPrefix(clean, "/root/") ||
 		clean == "/home" || strings.HasPrefix(clean, "/home/") ||
 		clean == "/run/user" || strings.HasPrefix(clean, "/run/user/")
