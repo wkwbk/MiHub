@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Globe } from '@lucide/vue';
 import RouteErrorBoundary from '@/components/ui/RouteErrorBoundary.vue';
@@ -256,175 +256,177 @@ const isCustomPageFullWidth = computed(() => {
           : 'min-h-screen flex flex-col text-fg transition-colors duration-200 bg-canvas',
       ]"
     >
-    <template v-if="portalData">
-      <SubscriptionPortalView :portal-data="portalData" />
-      <Toast />
-      <ScrollToTop />
-    </template>
-
-    <template v-else>
-    <RouteProgressBar
-      :is-fading-out="isFadingOut"
-      :is-navigating="isNavigating"
-      :progress="progress"
-      :show-slow-indicator="showSlowIndicator"
-    />
-
-    <DesktopTitleBar v-if="useDesktopShell" :is-logged-in="isLoggedIn" @logout="logout" />
-    <NavBar v-else-if="showModernNavBar" :is-logged-in="true" :pending-path="pendingPath" @logout="logout" />
-    <Header
-      v-else-if="showLegacyHeader"
-      :hide-branding="shouldHidePublicBranding"
-      :is-logged-in="isLoggedIn"
-      @logout="logout"
-    />
-
-    <div :class="useDesktopShell ? 'flex flex-1 min-h-0 overflow-hidden' : 'contents'">
-      <DesktopSidebar v-if="useDesktopShell && isLoggedIn" :pending-path="pendingPath" />
-
-      <div
-        :data-desktop-scroll-container="useDesktopShell ? 'true' : undefined"
-        :class="useDesktopShell ? 'flex-1 min-w-0 min-h-0 overflow-y-auto overscroll-contain' : 'contents'"
-      >
-    <main
-      :class="[
-        isCustomPageFullWidth
-          ? 'grow w-full min-h-dvh'
-          : shouldCenterMain
-            ? ['grow app-page-container py-6 flex items-center justify-center', useDesktopShell ? 'min-h-full' : '']
-            : isLoggedIn
-              ? [
-                  'grow w-full',
-                  useDesktopShell ? 'pb-5' : showModernNavBar ? 'app-page-bottom-nav' : 'pb-6',
-                ]
-              : ['grow app-page-container app-page-top', useDesktopShell ? 'pb-5' : 'pb-6'],
-        {
-          'ios-header-padding': showLegacyHeader,
-        },
-      ]"
-    >
-      <div
-        v-if="sessionState === 'loading' || isRedirectingFromProtectedRoute"
-        aria-live="polite"
-        class="flex flex-col items-center justify-center p-8 min-h-[60vh] select-none"
-        role="status"
-      >
-        <div class="relative flex items-center justify-center mb-6">
-          <div class="w-12 h-12 rounded-full border border-line"></div>
-          <div class="absolute inset-0 w-12 h-12 rounded-full border border-transparent border-t-fg animate-spin"></div>
-          <div class="absolute inset-0 flex items-center justify-center text-fg-subtle">
-            <Globe class="w-5 h-5" stroke-width="1.75" />
-          </div>
-        </div>
-        <div class="flex flex-col items-center gap-1.5">
-          <span class="font-display font-semibold tracking-tight text-sm text-fg"> MiHub </span>
-          <span class="text-xs font-mono text-fg-subtle">
-            {{ t('common.loading') }}
-          </span>
-        </div>
-      </div>
-
-      <template v-else-if="isLoggedIn">
-        <div v-if="showUpdateNotice && versionReleaseInfo" class="app-page-container pt-4">
-          <div class="rounded-md border border-line bg-surface card-shadow px-4 py-3 text-fg">
-            <div class="flex items-start justify-between gap-4">
-              <div class="space-y-1">
-                <p class="text-sm font-semibold text-fg flex items-center gap-2 font-mono">
-                  <span class="h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0"></span>
-                  {{
-                    t('notices.updateAvailable', {
-                      version: versionReleaseInfo.tag_name,
-                    })
-                  }}
-                </p>
-                <p class="text-xs sm:text-sm text-fg-muted font-mono">
-                  {{ t('notices.currentVersion', { version: currentVersion }) }}
-                </p>
-                <div class="flex flex-wrap items-center gap-3 pt-0.5">
-                  <button
-                    class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-mono font-medium text-fg underline decoration-line-strong underline-offset-4 hover:text-fg-muted transition-colors cursor-pointer"
-                    type="button"
-                    @click="versionStore.openModal"
-                  >
-                    {{ t('actions.viewChangelog') }}
-                  </button>
-                  <a
-                    v-if="versionReleaseInfo.html_url"
-                    :href="versionReleaseInfo.html_url"
-                    class="inline-flex items-center gap-2 text-xs sm:text-sm font-mono font-medium text-fg-muted underline decoration-line underline-offset-4 hover:text-fg transition-colors"
-                    rel="noopener noreferrer"
-                    target="_blank"
-                  >
-                    {{ t('actions.viewReleaseNotes') }}
-                  </a>
-                </div>
-              </div>
-              <button
-                class="rounded-md border border-line bg-transparent px-2.5 py-1 text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors shrink-0 cursor-pointer"
-                type="button"
-                @click="versionStore.dismissUpdateNotice"
-              >
-                {{ t('actions.gotIt') }}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <router-view v-slot="{ Component, route: currentRoute }">
-          <RouteErrorBoundary :reset-key="currentRoute.fullPath">
-            <transition mode="out-in" name="route-fade">
-              <div
-                v-if="Component"
-                :key="currentRoute.path"
-                :class="
-                  currentRoute.meta?.hasWorkspaceSubnav || isCustomPageFullWidth
-                    ? 'w-full'
-                    : 'app-page-container app-page-top'
-                "
-              >
-                <component :is="Component" />
-              </div>
-            </transition>
-          </RouteErrorBoundary>
-        </router-view>
-      </template>
-
-      <template v-else-if="isPublicRoute">
-        <router-view v-slot="{ Component, route: currentRoute }">
-          <RouteErrorBoundary :reset-key="currentRoute.fullPath">
-            <transition mode="out-in" name="route-fade">
-              <component :is="Component" v-if="Component" :key="currentRoute.path" />
-            </transition>
-          </RouteErrorBoundary>
-        </router-view>
+      <template v-if="portalData">
+        <SubscriptionPortalView :portal-data="portalData" />
+        <Toast />
+        <ScrollToTop />
       </template>
 
       <template v-else>
-        <component
-          :is="loginComponent"
-          :login="login"
-          :show-back-home="sessionStore.publicConfig?.enablePublicPage !== false"
+        <RouteProgressBar
+          :is-fading-out="isFadingOut"
+          :is-navigating="isNavigating"
+          :progress="progress"
+          :show-slow-indicator="showSlowIndicator"
         />
-      </template>
-    </main>
-      </div>
-    </div>
 
-    <Toast />
-    <ConfirmDialog />
-    <DesktopContextMenu />
-    <VersionChangelogModal
-      v-if="mountVersionChangelogModal"
-      :current-version="currentVersion"
-      :release="versionReleaseInfo || undefined"
-      :show="showVersionChangelogModal"
-      @confirm="handleVersionModalConfirm"
-      @suppress="handleVersionModalSuppress"
-      @update:show="versionStore.closeModal"
-    />
-    <Footer v-if="shouldShowFooter" :has-mobile-nav="showModernNavBar" :hide-branding="shouldHidePublicBranding" />
-    <ScrollToTop v-if="!isDesktop && (isLoggedIn || isPublicRoute)" />
-    </template>
+        <DesktopTitleBar v-if="useDesktopShell" :is-logged-in="isLoggedIn" @logout="logout" />
+        <NavBar v-else-if="showModernNavBar" :is-logged-in="true" :pending-path="pendingPath" @logout="logout" />
+        <Header
+          v-else-if="showLegacyHeader"
+          :hide-branding="shouldHidePublicBranding"
+          :is-logged-in="isLoggedIn"
+          @logout="logout"
+        />
+
+        <div :class="useDesktopShell ? 'flex flex-1 min-h-0 overflow-hidden' : 'contents'">
+          <DesktopSidebar v-if="useDesktopShell && isLoggedIn" :pending-path="pendingPath" />
+
+          <div
+            :class="useDesktopShell ? 'flex-1 min-w-0 min-h-0 overflow-y-auto overscroll-contain' : 'contents'"
+            :data-desktop-scroll-container="useDesktopShell ? 'true' : undefined"
+          >
+            <main
+              :class="[
+                isCustomPageFullWidth
+                  ? 'grow w-full min-h-dvh'
+                  : shouldCenterMain
+                    ? [
+                        'grow app-page-container py-6 flex items-center justify-center',
+                        useDesktopShell ? 'min-h-full' : '',
+                      ]
+                    : isLoggedIn
+                      ? ['grow w-full', useDesktopShell ? 'pb-5' : showModernNavBar ? 'app-page-bottom-nav' : 'pb-6']
+                      : ['grow app-page-container app-page-top', useDesktopShell ? 'pb-5' : 'pb-6'],
+                {
+                  'ios-header-padding': showLegacyHeader,
+                },
+              ]"
+            >
+              <div
+                v-if="sessionState === 'loading' || isRedirectingFromProtectedRoute"
+                aria-live="polite"
+                class="flex flex-col items-center justify-center p-8 min-h-[60vh] select-none"
+                role="status"
+              >
+                <div class="relative flex items-center justify-center mb-6">
+                  <div class="w-12 h-12 rounded-full border border-line"></div>
+                  <div
+                    class="absolute inset-0 w-12 h-12 rounded-full border border-transparent border-t-fg animate-spin"
+                  ></div>
+                  <div class="absolute inset-0 flex items-center justify-center text-fg-subtle">
+                    <Globe class="w-5 h-5" stroke-width="1.75" />
+                  </div>
+                </div>
+                <div class="flex flex-col items-center gap-1.5">
+                  <span class="font-display font-semibold tracking-tight text-sm text-fg"> MiHub </span>
+                  <span class="text-xs font-mono text-fg-subtle">
+                    {{ t('common.loading') }}
+                  </span>
+                </div>
+              </div>
+
+              <template v-else-if="isLoggedIn">
+                <div v-if="showUpdateNotice && versionReleaseInfo" class="app-page-container pt-4">
+                  <div class="rounded-md border border-line bg-surface card-shadow px-4 py-3 text-fg">
+                    <div class="flex items-start justify-between gap-4">
+                      <div class="space-y-1">
+                        <p class="text-sm font-semibold text-fg flex items-center gap-2 font-mono">
+                          <span class="h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0"></span>
+                          {{
+                            t('notices.updateAvailable', {
+                              version: versionReleaseInfo.tag_name,
+                            })
+                          }}
+                        </p>
+                        <p class="text-xs sm:text-sm text-fg-muted font-mono">
+                          {{ t('notices.currentVersion', { version: currentVersion }) }}
+                        </p>
+                        <div class="flex flex-wrap items-center gap-3 pt-0.5">
+                          <button
+                            class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-mono font-medium text-fg underline decoration-line-strong underline-offset-4 hover:text-fg-muted transition-colors cursor-pointer"
+                            type="button"
+                            @click="versionStore.openModal"
+                          >
+                            {{ t('actions.viewChangelog') }}
+                          </button>
+                          <a
+                            v-if="versionReleaseInfo.html_url"
+                            :href="versionReleaseInfo.html_url"
+                            class="inline-flex items-center gap-2 text-xs sm:text-sm font-mono font-medium text-fg-muted underline decoration-line underline-offset-4 hover:text-fg transition-colors"
+                            rel="noopener noreferrer"
+                            target="_blank"
+                          >
+                            {{ t('actions.viewReleaseNotes') }}
+                          </a>
+                        </div>
+                      </div>
+                      <button
+                        class="rounded-md border border-line bg-transparent px-2.5 py-1 text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors shrink-0 cursor-pointer"
+                        type="button"
+                        @click="versionStore.dismissUpdateNotice"
+                      >
+                        {{ t('actions.gotIt') }}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <router-view v-slot="{ Component, route: currentRoute }">
+                  <RouteErrorBoundary :reset-key="currentRoute.fullPath">
+                    <transition mode="out-in" name="route-fade">
+                      <div
+                        v-if="Component"
+                        :key="currentRoute.path"
+                        :class="
+                          currentRoute.meta?.hasWorkspaceSubnav || isCustomPageFullWidth
+                            ? 'w-full'
+                            : 'app-page-container app-page-top'
+                        "
+                      >
+                        <component :is="Component" />
+                      </div>
+                    </transition>
+                  </RouteErrorBoundary>
+                </router-view>
+              </template>
+
+              <template v-else-if="isPublicRoute">
+                <router-view v-slot="{ Component, route: currentRoute }">
+                  <RouteErrorBoundary :reset-key="currentRoute.fullPath">
+                    <transition mode="out-in" name="route-fade">
+                      <component :is="Component" v-if="Component" :key="currentRoute.path" />
+                    </transition>
+                  </RouteErrorBoundary>
+                </router-view>
+              </template>
+
+              <template v-else>
+                <component
+                  :is="loginComponent"
+                  :login="login"
+                  :show-back-home="sessionStore.publicConfig?.enablePublicPage !== false"
+                />
+              </template>
+            </main>
+          </div>
+        </div>
+
+        <Toast />
+        <ConfirmDialog />
+        <DesktopContextMenu />
+        <VersionChangelogModal
+          v-if="mountVersionChangelogModal"
+          :current-version="currentVersion"
+          :release="versionReleaseInfo || undefined"
+          :show="showVersionChangelogModal"
+          @confirm="handleVersionModalConfirm"
+          @suppress="handleVersionModalSuppress"
+          @update:show="versionStore.closeModal"
+        />
+        <Footer v-if="shouldShowFooter" :has-mobile-nav="showModernNavBar" :hide-branding="shouldHidePublicBranding" />
+        <ScrollToTop v-if="!isDesktop && (isLoggedIn || isPublicRoute)" />
+      </template>
     </div>
   </TooltipProvider>
 </template>

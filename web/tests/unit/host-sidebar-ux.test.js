@@ -93,9 +93,7 @@ describe('HostSidebar compact list, sorting, and region filtering/grouping', () 
     expect(defaultOrder[0]).toContain('HK-Offline');
     expect(defaultOrder[1]).toContain('JP-HighCPU');
     expect(defaultOrder[2]).toContain('US-Normal');
-    expect(wrapper.emitted('update:ordered-ids')?.at(-1)).toEqual([
-      ['w-hk-off', 'w-jp-high', 'w-us-ok'],
-    ]);
+    expect(wrapper.emitted('update:ordered-ids')?.at(-1)).toEqual([['w-hk-off', 'w-jp-high', 'w-us-ok']]);
 
     // Switch to CPU sort via official Select component
     await selectSortOption('按 CPU 占用');
@@ -103,9 +101,7 @@ describe('HostSidebar compact list, sorting, and region filtering/grouping', () 
     expect(cpuOrder[0]).toContain('JP-HighCPU');
     expect(cpuOrder[1]).toContain('US-Normal');
     expect(cpuOrder[2]).toContain('HK-Offline');
-    expect(wrapper.emitted('update:ordered-ids')?.at(-1)).toEqual([
-      ['w-jp-high', 'w-us-ok', 'w-hk-off'],
-    ]);
+    expect(wrapper.emitted('update:ordered-ids')?.at(-1)).toEqual([['w-jp-high', 'w-us-ok', 'w-hk-off']]);
 
     // Switch to Name sort via official Select component
     await selectSortOption('按名称');
@@ -113,9 +109,7 @@ describe('HostSidebar compact list, sorting, and region filtering/grouping', () 
     expect(nameOrder[0]).toContain('HK-Offline');
     expect(nameOrder[1]).toContain('JP-HighCPU');
     expect(nameOrder[2]).toContain('US-Normal');
-    expect(wrapper.emitted('update:ordered-ids')?.at(-1)).toEqual([
-      ['w-hk-off', 'w-jp-high', 'w-us-ok'],
-    ]);
+    expect(wrapper.emitted('update:ordered-ids')?.at(-1)).toEqual([['w-hk-off', 'w-jp-high', 'w-us-ok']]);
   });
 
   it('supports quick region filtering and collapsible region grouping', async () => {

@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, onUnmounted, ref, watch } from 'vue';
 import type { ProfileConfig } from '@/core/types.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
@@ -170,9 +170,7 @@ const copyToClipboard = async () => {
   }, 2000);
 };
 
-const selectableProfiles = computed(() =>
-  (props.profiles || []).filter((p) => Boolean(getProfileLinkId(p))),
-);
+const selectableProfiles = computed(() => (props.profiles || []).filter((p) => Boolean(getProfileLinkId(p))));
 
 const selectedProfile = computed<ProfileConfig | null>(() => {
   if (selectedId.value === 'default') return null;
@@ -307,11 +305,7 @@ onUnmounted(() => {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="default">{{ t('dashboard.linkCard.defaultSubscription') }}</SelectItem>
-            <SelectItem
-              v-for="profile in selectableProfiles"
-              :key="profile.id"
-              :value="getProfileLinkId(profile)"
-            >
+            <SelectItem v-for="profile in selectableProfiles" :key="profile.id" :value="getProfileLinkId(profile)">
               {{ profile.name }}
             </SelectItem>
           </SelectContent>
@@ -484,6 +478,7 @@ onUnmounted(() => {
 .fade-leave-active {
   transition: opacity 0.2s ease;
 }
+
 .fade-enter-from,
 .fade-leave-to {
   opacity: 0;

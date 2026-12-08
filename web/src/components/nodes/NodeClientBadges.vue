@@ -1,6 +1,6 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
-import { getNodeClientCompatibility, type ClientCompatibilityItem } from '@/core/node/client-compatibility.js';
+import { type ClientCompatibilityItem, getNodeClientCompatibility } from '@/core/node/client-compatibility.js';
 import { useI18n } from '@/i18n/index.js';
 import { useHorizontalScrollFade } from '@/composables/useHorizontalScrollFade.js';
 

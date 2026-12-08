@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref } from 'vue';
 import { Eye, EyeOff } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
@@ -60,7 +60,11 @@ const resolvedStatusText = computed(() => {
       class="flex min-h-5 items-center justify-between gap-2 mb-1.5"
     >
       <div class="flex items-center gap-1 min-w-0">
-        <label v-if="label" :for="inputId" class="inline-flex items-center text-xs font-medium leading-none text-fg-muted">
+        <label
+          v-if="label"
+          :for="inputId"
+          class="inline-flex items-center text-xs font-medium leading-none text-fg-muted"
+        >
           {{ label }}
         </label>
         <SettingHelpTip v-if="hint" :content="hint" />

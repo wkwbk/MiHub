@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { getActivePinia } from 'pinia';
 import { Moon, Sun } from '@lucide/vue';
@@ -6,9 +6,9 @@ import { formatBytes } from '@/core/utils/format-utils.js';
 import { useThemeStore } from '@/stores/useThemeStore.js';
 import { useI18n } from '@/i18n/index.js';
 import {
+  parseCustomPageSource,
   PORTAL_PAGE_COMPONENT_PLACEHOLDERS,
   PORTAL_PAGE_SLOT_ALIASES,
-  parseCustomPageSource,
   renderCustomPageHtml,
   sanitizeCustomPageCss,
 } from '@/utils/custom-page-source.js';

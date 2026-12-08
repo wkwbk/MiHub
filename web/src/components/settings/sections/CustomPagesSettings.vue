@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref } from 'vue';
 import { Code2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';

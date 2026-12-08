@@ -113,7 +113,8 @@ describe('Real reka-ui Select regression for DynamicSchemaFields and InboundBasi
         };
         return { fields: directCap.fields, values, onUpdateValue };
       },
-      template: `<DynamicSchemaFields :fields="fields" :values="values" @update-value="onUpdateValue" />`,
+      template: `
+        <DynamicSchemaFields :fields="fields" :values="values" @update-value="onUpdateValue"/>`,
     });
 
     wrapper = mount(Host, { attachTo: document.body });
@@ -163,7 +164,8 @@ describe('Real reka-ui Select regression for DynamicSchemaFields and InboundBasi
         };
         return { fields: naiveCap.fields, values, onUpdateValue };
       },
-      template: `<DynamicSchemaFields :fields="fields" :values="values" @update-value="onUpdateValue" />`,
+      template: `
+        <DynamicSchemaFields :fields="fields" :values="values" @update-value="onUpdateValue"/>`,
     });
 
     wrapper = mount(Host, { attachTo: document.body });

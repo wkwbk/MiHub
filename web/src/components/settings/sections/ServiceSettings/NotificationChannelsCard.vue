@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref } from 'vue';
 import { Bell, Loader2, Send } from '@lucide/vue';
 import SecretInput from '@/components/settings/SecretInput.vue';
@@ -546,7 +546,9 @@ function testAgentOverrideChat(): Promise<void> {
 
           <!-- Subscription Alert Thresholds -->
           <div
-            :class="!notifications.panelEvents.enabled || !notifications.panelEvents.subscriptionSync ? 'opacity-60' : ''"
+            :class="
+              !notifications.panelEvents.enabled || !notifications.panelEvents.subscriptionSync ? 'opacity-60' : ''
+            "
             class="grid grid-cols-1 gap-3 rounded-md border border-line bg-inset/40 p-3.5 sm:grid-cols-2 transition-opacity"
           >
             <div class="space-y-1.5">
@@ -654,7 +656,9 @@ function testAgentOverrideChat(): Promise<void> {
               >
                 <Loader2 v-if="agentChatTesting" class="h-3.5 w-3.5 animate-spin" />
                 <Send v-else class="h-3.5 w-3.5" />
-                <span>{{ agentChatTesting ? t('settings.telegramTesting') : t('settings.notifyTestAgentTarget') }}</span>
+                <span>{{
+                  agentChatTesting ? t('settings.telegramTesting') : t('settings.notifyTestAgentTarget')
+                }}</span>
               </Button>
             </div>
             <div

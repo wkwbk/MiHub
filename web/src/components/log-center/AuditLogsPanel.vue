@@ -1,9 +1,9 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, onMounted, ref } from 'vue';
 import { Check, ChevronDown, Copy, Loader2, RefreshCw, Search, Trash2 } from '@lucide/vue';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { useI18n } from '@/i18n/index.js';
-import { clearAuditLogs, fetchAuditLogs, type AuditLogEntry } from '@/lib/system-logs-api.js';
+import { type AuditLogEntry, clearAuditLogs, fetchAuditLogs } from '@/lib/system-logs-api.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
@@ -65,10 +65,7 @@ async function loadAuditLogs(): Promise<void> {
     entries.value = Array.isArray(res.entries) ? res.entries : [];
     total.value = Number(res.total || entries.value.length);
   } catch (err) {
-    showToast(
-      t('logsCenter.audit.loadFailed', { message: extractErrorMessage(err, 'error') }),
-      'error',
-    );
+    showToast(t('logsCenter.audit.loadFailed', { message: extractErrorMessage(err, 'error') }), 'error');
   } finally {
     loading.value = false;
   }
@@ -89,10 +86,7 @@ async function handleClear(): Promise<void> {
     showToast(t('logsCenter.audit.cleared'), 'success');
     await loadAuditLogs();
   } catch (err) {
-    showToast(
-      t('logsCenter.audit.loadFailed', { message: extractErrorMessage(err, 'error') }),
-      'error',
-    );
+    showToast(t('logsCenter.audit.loadFailed', { message: extractErrorMessage(err, 'error') }), 'error');
   } finally {
     clearing.value = false;
   }
@@ -230,10 +224,7 @@ onMounted(() => {
             </div>
             <div class="flex items-center gap-1.5 text-[11px] text-fg-subtle font-mono shrink-0">
               <span>{{ formatTime(item.timestamp) }}</span>
-              <ChevronDown
-                :class="{ 'rotate-180': expandedId === item.id }"
-                class="h-3.5 w-3.5 transition-transform"
-              />
+              <ChevronDown :class="{ 'rotate-180': expandedId === item.id }" class="h-3.5 w-3.5 transition-transform" />
             </div>
           </div>
 

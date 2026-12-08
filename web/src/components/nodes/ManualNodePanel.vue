@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, defineAsyncComponent, nextTick, ref } from 'vue';
 import type { ManualNodeItem } from '@/core/types.js';
 import { useToastStore } from '@/stores/useToastStore.js';
@@ -9,8 +9,6 @@ import NodeDetailModal from '@/components/modals/NodeDetailModal.vue';
 import ManualNodeExportModal from '@/components/modals/ManualNodeExportModal.vue';
 import ManualNodeBatchRenameModal from '@/components/modals/ManualNodeBatchRenameModal.vue';
 import ManualNodePingModal from '@/components/modals/ManualNodePingModal.vue';
-
-const CoreManagerModal = defineAsyncComponent(() => import('@/components/agents/modals/CoreManagerModal.vue'));
 import { useEverOpened } from '@/composables/useLazyModal.js';
 import { DEFAULT_LIST_PAGE_SIZE } from '@/constants/pagination.js';
 import { useManualNodeSearchPagination } from '@/composables/manual-nodes/useManualNodeSearchPagination.js';
@@ -18,6 +16,8 @@ import { collectNodeAttributeOptions, type NodeInspectMap } from '@/composables/
 import type { NodeExportScope } from '@/composables/manual-nodes/export.js';
 import type { AgentProbeMode, AgentProbeSettings, PingResult } from '@/composables/useManualNodes.js';
 import type { NodeRenameUpdate } from '@/stores/useDataStore.js';
+
+const CoreManagerModal = defineAsyncComponent(() => import('@/components/agents/modals/CoreManagerModal.vue'));
 
 interface NodeAttrFilters {
   protocol: string;
@@ -285,10 +285,10 @@ const handleBatchRenameConfirm = (updates: NodeRenameUpdate[]) => {
       :ping-mode="pingMode"
       :search-term="localSearchTerm"
       @add="handleAdd"
-      @clear-attr-filters="emit('clear-attr-filters')"
       @deduplicate="handleDeduplicate"
-      @import="handleImport"
       @export="openExportModal()"
+      @import="handleImport"
+      @clear-attr-filters="emit('clear-attr-filters')"
       @batch-rename="openBatchRenameModal()"
       @update:search-term="handleSearchTermUpdate"
       @set-tag-filters="emit('set-tag-filters', $event)"
@@ -342,11 +342,11 @@ const handleBatchRenameConfirm = (updates: NodeRenameUpdate[]) => {
       :search-total-pages="totalSearchPages"
       :selected-node-ids="selectedNodeIds"
       :use-local-pagination="useLocalPagination"
-      @clear-attr-filters="emit('clear-attr-filters')"
       @delete="handleDelete"
       @detail="handleDetail"
       @edit="handleEdit"
       @ping="emit('ping', $event)"
+      @clear-attr-filters="emit('clear-attr-filters')"
       @update:items-per-page="emit('update:itemsPerPage', $event)"
       @toggle-select="toggleNodeSelection"
       @sort-end="handleSortEnd"
@@ -399,20 +399,20 @@ const handleBatchRenameConfirm = (updates: NodeRenameUpdate[]) => {
       :manual-nodes="manualNodes"
       :ping-mode="pingMode"
       :selected-node-ids="selectedNodeIds"
+      @confirm="(ids) => emit('ping-all', ids)"
       @update:ping-mode="emit('update:pingMode', $event)"
       @update:agent-probe-mode="emit('update:agentProbeMode', $event)"
       @update:agent-probe-settings="emit('update:agentProbeSettings', $event)"
       @refresh-probe-cores="emit('refresh-probe-cores')"
       @open-core-manager="handleOpenCoreManager"
-      @confirm="(ids) => emit('ping-all', ids)"
     />
 
     <CoreManagerModal
       v-if="mountCoreManagerModal"
       :show="showCoreManagerModal"
-      @update:show="handleCoreManagerVisibility"
       @changed="emit('refresh-probe-cores')"
       @flash="handleCoreManagerFlash"
+      @update:show="handleCoreManagerVisibility"
     />
   </div>
 </template>

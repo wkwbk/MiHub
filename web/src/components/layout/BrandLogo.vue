@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { ref } from 'vue';
 
 withDefaults(
@@ -29,8 +29,8 @@ const logoFailed = ref(false);
         :height="iconSize"
         :width="iconSize"
         alt="MiHub"
-        src="/logo.png"
         decoding="async"
+        src="/logo.png"
         @error="logoFailed = true"
       />
       <svg

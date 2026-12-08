@@ -16,11 +16,11 @@ import (
 )
 
 const (
-	recoveryAlphabet     = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-	recoveryCodePrefix   = "mihub-2fa-rc:"
-	DefaultTotpStepSec   = int64(30)
-	DefaultTotpDigits    = 6
-	DefaultTotpWindow    = 1
+	recoveryAlphabet   = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+	recoveryCodePrefix = "mihub-2fa-rc:"
+	DefaultTotpStepSec = int64(30)
+	DefaultTotpDigits  = 6
+	DefaultTotpWindow  = 1
 )
 
 var base32NoPad = base32.StdEncoding.WithPadding(base32.NoPadding)

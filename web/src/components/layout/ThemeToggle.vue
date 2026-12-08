@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { storeToRefs } from 'pinia';
 import { Moon, Sun } from '@lucide/vue';
 import { useThemeStore } from '@/stores/useThemeStore.js';

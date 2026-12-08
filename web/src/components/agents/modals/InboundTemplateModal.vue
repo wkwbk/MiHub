@@ -1,15 +1,9 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, reactive, ref, watch } from 'vue';
 import { AlertTriangle, CheckCircle2, Loader2, ShieldCheck } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { deployAgentInboundTemplate } from '@/lib/agent-api.js';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { BLURRED_IP_CLASS, getPublicHostText } from '../constants.js';
@@ -39,13 +33,48 @@ const emit = defineEmits<{
 const { t } = useI18n();
 
 const templatePresets = computed<TemplatePresetMeta[]>(() => [
-  { id: 'reality-vision', label: 'VLESS + REALITY (24443)', desc: t('agents.modals.inboundTemplate.presetRealityVisionDesc'), certMode: 'none' },
-  { id: 'xhttp-reality', label: 'VLESS + XHTTP + REALITY (24444)', desc: t('agents.modals.inboundTemplate.presetXhttpRealityDesc'), certMode: 'none' },
-  { id: 'hysteria2', label: 'Hysteria2 (8443 UDP)', desc: t('agents.modals.inboundTemplate.presetHysteria2Desc'), certMode: 'selfsigned' },
-  { id: 'tuic', label: 'TUIC v5 (9443 UDP)', desc: t('agents.modals.inboundTemplate.presetTuicDesc'), certMode: 'selfsigned' },
-  { id: 'anytls', label: 'AnyTLS (10443 TCP)', desc: t('agents.modals.inboundTemplate.presetAnytlsDesc'), certMode: 'selfsigned' },
-  { id: 'ws-tls-cf', label: 'VLESS + WS + TLS (443)', desc: t('agents.modals.inboundTemplate.presetWsTlsCfDesc'), certMode: 'required' },
-  { id: 'httpupgrade-tls-cf', label: 'VLESS + HTTPUpgrade + TLS (2053)', desc: t('agents.modals.inboundTemplate.presetHttpupgradeTlsCfDesc'), certMode: 'required' },
+  {
+    id: 'reality-vision',
+    label: 'VLESS + REALITY (24443)',
+    desc: t('agents.modals.inboundTemplate.presetRealityVisionDesc'),
+    certMode: 'none',
+  },
+  {
+    id: 'xhttp-reality',
+    label: 'VLESS + XHTTP + REALITY (24444)',
+    desc: t('agents.modals.inboundTemplate.presetXhttpRealityDesc'),
+    certMode: 'none',
+  },
+  {
+    id: 'hysteria2',
+    label: 'Hysteria2 (8443 UDP)',
+    desc: t('agents.modals.inboundTemplate.presetHysteria2Desc'),
+    certMode: 'selfsigned',
+  },
+  {
+    id: 'tuic',
+    label: 'TUIC v5 (9443 UDP)',
+    desc: t('agents.modals.inboundTemplate.presetTuicDesc'),
+    certMode: 'selfsigned',
+  },
+  {
+    id: 'anytls',
+    label: 'AnyTLS (10443 TCP)',
+    desc: t('agents.modals.inboundTemplate.presetAnytlsDesc'),
+    certMode: 'selfsigned',
+  },
+  {
+    id: 'ws-tls-cf',
+    label: 'VLESS + WS + TLS (443)',
+    desc: t('agents.modals.inboundTemplate.presetWsTlsCfDesc'),
+    certMode: 'required',
+  },
+  {
+    id: 'httpupgrade-tls-cf',
+    label: 'VLESS + HTTPUpgrade + TLS (2053)',
+    desc: t('agents.modals.inboundTemplate.presetHttpupgradeTlsCfDesc'),
+    certMode: 'required',
+  },
 ]);
 
 const deploying = ref(false);
@@ -271,220 +300,234 @@ async function deployTemplates() {
 
       <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
         <div class="space-y-4 text-xs">
-        <!-- Target Hosts -->
-        <div class="space-y-2">
-          <div class="flex items-center justify-between gap-2">
-            <span class="font-semibold text-fg">{{ t('agents.modals.inboundTemplate.step1Workers', { selected: form.workerIds.length, total: workers.length }) }}</span>
-            <div class="flex items-center gap-2">
-              <button
-                type="button"
-                class="text-[11px] text-fg-muted hover:text-fg hover:underline"
-                @click="form.workerIds = workers.map((w) => w.id)"
-              >
-                {{ t('agents.modals.inboundTemplate.selectAllWorkers') }}
-              </button>
-              <button
-                type="button"
-                class="text-[11px] text-fg-muted hover:text-fg hover:underline"
-                @click="form.workerIds = []"
-              >
-                {{ t('agents.modals.inboundTemplate.clear') }}
-              </button>
-            </div>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto">
-            <label
-              v-for="wk in workers"
-              :key="wk.id"
-              class="flex items-center justify-between gap-2 rounded-md border px-3 py-2 cursor-pointer transition-colors"
-              :class="
-                form.workerIds.includes(wk.id)
-                  ? 'border-line-strong bg-active/60'
-                  : 'border-line bg-inset/40 hover:border-line-strong'
-              "
-            >
-              <div class="flex items-center gap-2 min-w-0">
-                <Checkbox
-                  :model-value="form.workerIds.includes(wk.id)"
-                  @update:model-value="toggleWorker(wk.id)"
-                />
-                <span class="font-medium text-fg truncate">{{ wk.name }}</span>
-              </div>
-              <div class="flex items-center gap-1.5 shrink-0">
-                <span
-                  class="px-1.5 py-0.5 rounded border text-[10px] font-mono"
-                  :class="
-                    getUsableCerts(wk).length > 0
-                      ? 'border-status-success-border bg-status-success-bg text-status-success'
-                      : 'border-line bg-hover text-fg-muted'
-                  "
-                  :title="
-                    getUsableCerts(wk).length > 0
-                      ? t('agents.modals.inboundTemplate.usableCertsTitle', {
-                          list: getUsableCerts(wk)
-                            .map((c) => `${c.domain} (${t('agents.modals.inboundTemplate.daysLeftSuffix', { days: c.daysLeft })})`)
-                            .join(', '),
-                        })
-                      : t('agents.modals.inboundTemplate.noCertSyncedTitle')
-                  "
+          <!-- Target Hosts -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-semibold text-fg">{{
+                t('agents.modals.inboundTemplate.step1Workers', {
+                  selected: form.workerIds.length,
+                  total: workers.length,
+                })
+              }}</span>
+              <div class="flex items-center gap-2">
+                <button
+                  class="text-[11px] text-fg-muted hover:text-fg hover:underline"
+                  type="button"
+                  @click="form.workerIds = workers.map((w) => w.id)"
                 >
-                  {{
-                    getUsableCerts(wk).length > 0
-                      ? t('agents.modals.inboundTemplate.certCountBadge', { count: getUsableCerts(wk).length })
-                      : t('agents.modals.inboundTemplate.noCertBadge')
-                  }}
-                </span>
-                <span class="font-mono text-[11px] text-fg-muted" :class="hideIp && wk.publicHost?.trim() ? BLURRED_IP_CLASS : ''">
-                  {{ getPublicHostText(wk.publicHost) }}
-                </span>
+                  {{ t('agents.modals.inboundTemplate.selectAllWorkers') }}
+                </button>
+                <button
+                  class="text-[11px] text-fg-muted hover:text-fg hover:underline"
+                  type="button"
+                  @click="form.workerIds = []"
+                >
+                  {{ t('agents.modals.inboundTemplate.clear') }}
+                </button>
               </div>
-            </label>
-          </div>
-        </div>
-
-        <!-- Presets -->
-        <div class="space-y-2">
-          <span class="font-semibold text-fg block">{{ t('agents.modals.inboundTemplate.step2Presets', { count: form.presets.length }) }}</span>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <label
-              v-for="p in templatePresets"
-              :key="p.id"
-              class="flex items-start gap-2.5 rounded-md border px-3 py-2.5 cursor-pointer transition-colors"
-              :class="
-                form.presets.includes(p.id)
-                  ? 'border-line-strong bg-active/60'
-                  : 'border-line bg-inset/40 hover:border-line-strong'
-              "
-            >
-              <Checkbox
-                :model-value="form.presets.includes(p.id)"
-                class="mt-0.5"
-                @update:model-value="togglePreset(p.id)"
-              />
-              <div class="min-w-0 flex-1">
-                <div class="flex items-center justify-between gap-1.5 flex-wrap">
-                  <span class="font-medium text-fg">{{ p.label }}</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto">
+              <label
+                v-for="wk in workers"
+                :key="wk.id"
+                :class="
+                  form.workerIds.includes(wk.id)
+                    ? 'border-line-strong bg-active/60'
+                    : 'border-line bg-inset/40 hover:border-line-strong'
+                "
+                class="flex items-center justify-between gap-2 rounded-md border px-3 py-2 cursor-pointer transition-colors"
+              >
+                <div class="flex items-center gap-2 min-w-0">
+                  <Checkbox :model-value="form.workerIds.includes(wk.id)" @update:model-value="toggleWorker(wk.id)" />
+                  <span class="font-medium text-fg truncate">{{ wk.name }}</span>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
                   <span
-                    class="px-1.5 py-0.5 rounded border text-[10px] font-medium shrink-0"
                     :class="
-                      p.certMode === 'required'
-                        ? 'border-amber-500/35 bg-amber-500/10 text-amber-500 dark:text-amber-400'
-                        : p.certMode === 'selfsigned'
-                          ? 'border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400'
-                          : 'border-line bg-hover text-fg-muted'
+                      getUsableCerts(wk).length > 0
+                        ? 'border-status-success-border bg-status-success-bg text-status-success'
+                        : 'border-line bg-hover text-fg-muted'
                     "
+                    :title="
+                      getUsableCerts(wk).length > 0
+                        ? t('agents.modals.inboundTemplate.usableCertsTitle', {
+                            list: getUsableCerts(wk)
+                              .map(
+                                (c) =>
+                                  `${c.domain} (${t('agents.modals.inboundTemplate.daysLeftSuffix', { days: c.daysLeft })})`,
+                              )
+                              .join(', '),
+                          })
+                        : t('agents.modals.inboundTemplate.noCertSyncedTitle')
+                    "
+                    class="px-1.5 py-0.5 rounded border text-[10px] font-mono"
                   >
                     {{
-                      p.certMode === 'required'
-                        ? t('agents.modals.inboundTemplate.certModeRequired')
-                        : p.certMode === 'selfsigned'
-                          ? t('agents.modals.inboundTemplate.certModeSelfsigned')
-                          : t('agents.modals.inboundTemplate.certModeNone')
+                      getUsableCerts(wk).length > 0
+                        ? t('agents.modals.inboundTemplate.certCountBadge', { count: getUsableCerts(wk).length })
+                        : t('agents.modals.inboundTemplate.noCertBadge')
                     }}
                   </span>
+                  <span
+                    :class="hideIp && wk.publicHost?.trim() ? BLURRED_IP_CLASS : ''"
+                    class="font-mono text-[11px] text-fg-muted"
+                  >
+                    {{ getPublicHostText(wk.publicHost) }}
+                  </span>
                 </div>
-                <div class="text-[11px] text-fg-muted mt-0.5">{{ p.desc }}</div>
-              </div>
-            </label>
-          </div>
-        </div>
-
-        <!-- TLS Certificate Preflight Banner -->
-        <div
-          v-if="hasCertRequiredPreset && form.workerIds.length > 0 && certIssues.length > 0"
-          class="rounded-md border border-status-danger-border bg-status-danger-bg px-3 py-2.5 space-y-2"
-        >
-          <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5">
-            <div class="flex items-start gap-2">
-              <AlertTriangle class="h-4 w-4 text-status-danger shrink-0 mt-0.5" />
-              <div class="space-y-1">
-                <p class="font-semibold text-status-danger">
-                  {{ t('agents.modals.inboundTemplate.certBannerTitle') }}
-                </p>
-                <ul class="space-y-0.5 text-[11px] text-fg">
-                  <li v-for="issue in certIssues" :key="issue.workerId">
-                    <span class="font-medium">{{ issue.workerName }}</span>：{{ issue.reason }}
-                  </li>
-                </ul>
-              </div>
-            </div>
-            <button
-              type="button"
-              class="inline-flex h-7 px-2.5 items-center gap-1 whitespace-nowrap rounded-md border border-line-strong bg-surface text-[11px] font-medium text-fg hover:bg-hover transition-colors shrink-0"
-              @click="emit('open-cloudflare-certs')"
-            >
-              <ShieldCheck class="h-3.5 w-3.5" />
-              {{ t('agents.modals.inboundTemplate.goIssueCerts') }}
-            </button>
-          </div>
-        </div>
-
-        <div
-          v-else-if="hasCertRequiredPreset && form.workerIds.length > 0 && certIssues.length === 0"
-          class="rounded-md border border-status-success-border bg-status-success-bg px-3 py-2 flex items-start gap-2 text-[11px] text-status-success"
-        >
-          <CheckCircle2 class="h-4 w-4 shrink-0 mt-0.5" />
-          <div class="space-y-0.5">
-            <div class="font-semibold">{{ t('agents.modals.inboundTemplate.certPreflightPass') }}</div>
-            <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-fg">
-              <span v-for="res in certCheckResults" :key="res.workerId">
-                {{ res.workerName }} → <span class="font-mono">{{ res.certDomain }}</span>
-                <span v-if="res.resolvedSni && res.resolvedSni !== res.certDomain" class="text-fg-muted">
-                  (SNI: {{ res.resolvedSni }})
-                </span>
-              </span>
+              </label>
             </div>
           </div>
-        </div>
 
-        <!-- Optional Overrides -->
-        <div class="border-t border-line pt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div class="space-y-1.5">
-            <label class="block space-y-1">
-              <span class="block text-fg-muted">
-                {{ t('agents.modals.inboundTemplate.optionalSni') }}
-                <span v-if="hasCertRequiredPreset" class="text-fg-subtle">{{ t('agents.modals.inboundTemplate.wildcardRequiredHint') }}</span>
-              </span>
-              <input
-                v-model="form.tlsServerName"
-                type="text"
-                :placeholder="t('agents.modals.inboundTemplate.sniPlaceholder')"
-                class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-              />
-            </label>
-            <div v-if="quickCertDomains.length > 0" class="flex flex-wrap items-center gap-1 text-[11px]">
-              <span class="text-fg-subtle">{{ t('agents.modals.inboundTemplate.workerExistingCerts') }}</span>
-              <button
-                v-for="d in quickCertDomains"
-                :key="d"
-                type="button"
-                class="px-1.5 py-0.5 rounded border border-line bg-inset hover:border-line-strong hover:bg-hover font-mono text-fg-muted hover:text-fg transition-colors"
-                :title="
-                  d.startsWith('*.')
-                    ? t('agents.modals.inboundTemplate.clickFillWildcardTitle', { domain: d.slice(2) })
-                    : t('agents.modals.inboundTemplate.clickFillDomainTitle', { domain: d })
+          <!-- Presets -->
+          <div class="space-y-2">
+            <span class="font-semibold text-fg block">{{
+              t('agents.modals.inboundTemplate.step2Presets', { count: form.presets.length })
+            }}</span>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <label
+                v-for="p in templatePresets"
+                :key="p.id"
+                :class="
+                  form.presets.includes(p.id)
+                    ? 'border-line-strong bg-active/60'
+                    : 'border-line bg-inset/40 hover:border-line-strong'
                 "
-                @click="applyQuickDomain(d)"
+                class="flex items-start gap-2.5 rounded-md border px-3 py-2.5 cursor-pointer transition-colors"
               >
-                {{ d }}
+                <Checkbox
+                  :model-value="form.presets.includes(p.id)"
+                  class="mt-0.5"
+                  @update:model-value="togglePreset(p.id)"
+                />
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center justify-between gap-1.5 flex-wrap">
+                    <span class="font-medium text-fg">{{ p.label }}</span>
+                    <span
+                      :class="
+                        p.certMode === 'required'
+                          ? 'border-amber-500/35 bg-amber-500/10 text-amber-500 dark:text-amber-400'
+                          : p.certMode === 'selfsigned'
+                            ? 'border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400'
+                            : 'border-line bg-hover text-fg-muted'
+                      "
+                      class="px-1.5 py-0.5 rounded border text-[10px] font-medium shrink-0"
+                    >
+                      {{
+                        p.certMode === 'required'
+                          ? t('agents.modals.inboundTemplate.certModeRequired')
+                          : p.certMode === 'selfsigned'
+                            ? t('agents.modals.inboundTemplate.certModeSelfsigned')
+                            : t('agents.modals.inboundTemplate.certModeNone')
+                      }}
+                    </span>
+                  </div>
+                  <div class="text-[11px] text-fg-muted mt-0.5">{{ p.desc }}</div>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <!-- TLS Certificate Preflight Banner -->
+          <div
+            v-if="hasCertRequiredPreset && form.workerIds.length > 0 && certIssues.length > 0"
+            class="rounded-md border border-status-danger-border bg-status-danger-bg px-3 py-2.5 space-y-2"
+          >
+            <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5">
+              <div class="flex items-start gap-2">
+                <AlertTriangle class="h-4 w-4 text-status-danger shrink-0 mt-0.5" />
+                <div class="space-y-1">
+                  <p class="font-semibold text-status-danger">
+                    {{ t('agents.modals.inboundTemplate.certBannerTitle') }}
+                  </p>
+                  <ul class="space-y-0.5 text-[11px] text-fg">
+                    <li v-for="issue in certIssues" :key="issue.workerId">
+                      <span class="font-medium">{{ issue.workerName }}</span>：{{ issue.reason }}
+                    </li>
+                  </ul>
+                </div>
+              </div>
+              <button
+                class="inline-flex h-7 px-2.5 items-center gap-1 whitespace-nowrap rounded-md border border-line-strong bg-surface text-[11px] font-medium text-fg hover:bg-hover transition-colors shrink-0"
+                type="button"
+                @click="emit('open-cloudflare-certs')"
+              >
+                <ShieldCheck class="h-3.5 w-3.5" />
+                {{ t('agents.modals.inboundTemplate.goIssueCerts') }}
               </button>
             </div>
           </div>
-          <label class="space-y-1">
-            <span class="block text-fg-muted">{{ t('agents.modals.inboundTemplate.optionalShareHost') }}</span>
-            <input
-              v-model="form.shareHost"
-              type="text"
-              :placeholder="t('agents.modals.inboundTemplate.shareHostPlaceholder')"
-              class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-            />
-          </label>
-        </div>
+
+          <div
+            v-else-if="hasCertRequiredPreset && form.workerIds.length > 0 && certIssues.length === 0"
+            class="rounded-md border border-status-success-border bg-status-success-bg px-3 py-2 flex items-start gap-2 text-[11px] text-status-success"
+          >
+            <CheckCircle2 class="h-4 w-4 shrink-0 mt-0.5" />
+            <div class="space-y-0.5">
+              <div class="font-semibold">{{ t('agents.modals.inboundTemplate.certPreflightPass') }}</div>
+              <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-fg">
+                <span v-for="res in certCheckResults" :key="res.workerId">
+                  {{ res.workerName }} → <span class="font-mono">{{ res.certDomain }}</span>
+                  <span v-if="res.resolvedSni && res.resolvedSni !== res.certDomain" class="text-fg-muted">
+                    (SNI: {{ res.resolvedSni }})
+                  </span>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Optional Overrides -->
+          <div class="border-t border-line pt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="space-y-1.5">
+              <label class="block space-y-1">
+                <span class="block text-fg-muted">
+                  {{ t('agents.modals.inboundTemplate.optionalSni') }}
+                  <span v-if="hasCertRequiredPreset" class="text-fg-subtle">{{
+                    t('agents.modals.inboundTemplate.wildcardRequiredHint')
+                  }}</span>
+                </span>
+                <input
+                  v-model="form.tlsServerName"
+                  :placeholder="t('agents.modals.inboundTemplate.sniPlaceholder')"
+                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                  type="text"
+                />
+              </label>
+              <div v-if="quickCertDomains.length > 0" class="flex flex-wrap items-center gap-1 text-[11px]">
+                <span class="text-fg-subtle">{{ t('agents.modals.inboundTemplate.workerExistingCerts') }}</span>
+                <button
+                  v-for="d in quickCertDomains"
+                  :key="d"
+                  :title="
+                    d.startsWith('*.')
+                      ? t('agents.modals.inboundTemplate.clickFillWildcardTitle', { domain: d.slice(2) })
+                      : t('agents.modals.inboundTemplate.clickFillDomainTitle', { domain: d })
+                  "
+                  class="px-1.5 py-0.5 rounded border border-line bg-inset hover:border-line-strong hover:bg-hover font-mono text-fg-muted hover:text-fg transition-colors"
+                  type="button"
+                  @click="applyQuickDomain(d)"
+                >
+                  {{ d }}
+                </button>
+              </div>
+            </div>
+            <label class="space-y-1">
+              <span class="block text-fg-muted">{{ t('agents.modals.inboundTemplate.optionalShareHost') }}</span>
+              <input
+                v-model="form.shareHost"
+                :placeholder="t('agents.modals.inboundTemplate.shareHostPlaceholder')"
+                class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                type="text"
+              />
+            </label>
+          </div>
         </div>
       </div>
 
       <DialogFooter>
-        <Button type="button" variant="secondary" @click="emit('update:show', false)">{{ t('agents.modals.inboundTemplate.cancel') }}</Button>
+        <Button type="button" variant="secondary" @click="emit('update:show', false)">
+          {{ t('agents.modals.inboundTemplate.cancel') }}
+        </Button>
         <Button
           :disabled="deploying || form.workerIds.length === 0 || form.presets.length === 0 || certIssues.length > 0"
           type="button"
@@ -492,7 +535,9 @@ async function deployTemplates() {
           @click="deployTemplates"
         >
           <Loader2 v-if="deploying" class="h-3.5 w-3.5 animate-spin shrink-0" />
-          <span>{{ deploying ? t('agents.modals.inboundTemplate.deploying') : t('agents.modals.inboundTemplate.deployAction') }}</span>
+          <span>{{
+            deploying ? t('agents.modals.inboundTemplate.deploying') : t('agents.modals.inboundTemplate.deployAction')
+          }}</span>
         </Button>
       </DialogFooter>
     </DialogContent>

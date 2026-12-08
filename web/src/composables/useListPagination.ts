@@ -1,4 +1,4 @@
-import { computed, ref, watch, type Ref, type WatchSource } from 'vue';
+import { computed, ref, type Ref, watch, type WatchSource } from 'vue';
 import { DEFAULT_LIST_PAGE_SIZE, normalizeListPageSize } from '@/constants/pagination.js';
 import { readRawPreference, writeRawPreference } from '@/utils/local-preference.js';
 

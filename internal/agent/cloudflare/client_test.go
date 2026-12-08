@@ -15,7 +15,7 @@ func boolPtr(v bool) *bool { return &v }
 func TestCloudflareClientOperations(t *testing.T) {
 	var mu sync.Mutex
 	records := map[string]DNSRecord{
-		"rec-a": {ID: "rec-a", Type: "A", Name: "us1.example.com", Content: "198.51.100.10", TTL: 1, Proxied: boolPtr(true)},
+		"rec-a":  {ID: "rec-a", Type: "A", Name: "us1.example.com", Content: "198.51.100.10", TTL: 1, Proxied: boolPtr(true)},
 		"rec-mx": {ID: "rec-mx", Type: "MX", Name: "example.com", Content: "mail.example.com", TTL: 300},
 	}
 	nextID := 1

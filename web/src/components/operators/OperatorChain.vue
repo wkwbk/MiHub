@@ -1,6 +1,6 @@
-<script setup lang="ts">
-import { ref } from 'vue';
+<script lang="ts" setup>
 import type { Component } from 'vue';
+import { ref } from 'vue';
 import type { OperatorRule } from '@/core/types.js';
 import {
   ArrowUpDown,

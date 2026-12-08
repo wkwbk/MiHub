@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
-import { VueQueryPlugin, QueryClient } from '@tanstack/vue-query';
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { createI18n } from '@/i18n/index.js';
 import LogsCenterView from '@/views/LogsCenterView.vue';
@@ -46,6 +46,7 @@ vi.mock('@/stores/useToastStore.js', () => ({
 
 class MockEventSource {
   static instances = [];
+
   constructor(url) {
     this.url = url;
     this.listeners = new Map();
@@ -53,16 +54,19 @@ class MockEventSource {
     this.onerror = null;
     MockEventSource.instances.push(this);
   }
+
   addEventListener(type, fn) {
     if (!this.listeners.has(type)) this.listeners.set(type, []);
     this.listeners.get(type).push(fn);
   }
+
   emit(type, data) {
     const fns = this.listeners.get(type) || [];
     for (const fn of fns) {
       fn({ data: typeof data === 'string' ? data : JSON.stringify(data) });
     }
   }
+
   close() {
     this.closed = true;
   }
@@ -126,9 +130,7 @@ const SAMPLE_ENTRIES = [
 async function mountLogsView(initialRoute = '/panel/logs') {
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: [
-      { path: '/panel/logs', name: 'LogsCenter', component: LogsCenterView },
-    ],
+    routes: [{ path: '/panel/logs', name: 'LogsCenter', component: LogsCenterView }],
   });
   await router.push(initialRoute);
   await router.isReady();
@@ -139,12 +141,7 @@ async function mountLogsView(initialRoute = '/panel/logs') {
 
   const wrapper = mount(LogsCenterView, {
     global: {
-      plugins: [
-        createPinia(),
-        router,
-        createI18n({ initialLocale: 'zh-CN' }),
-        [VueQueryPlugin, { queryClient }],
-      ],
+      plugins: [createPinia(), router, createI18n({ initialLocale: 'zh-CN' }), [VueQueryPlugin, { queryClient }]],
       stubs: {
         Select: SelectStub,
         SelectContent: PassThroughStub,

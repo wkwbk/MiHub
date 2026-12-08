@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import type { SubscriptionItem } from '@/core/types.js';
 import {
@@ -37,7 +37,13 @@ import { openContextMenu } from '@/composables/useContextMenu.js';
 
 const props = withDefaults(
   defineProps<{
-    subscription: StoreResourceItem | (SubscriptionItem & { detectedName?: string; website?: string; excludeTraffic?: boolean });
+    subscription:
+      | StoreResourceItem
+      | (SubscriptionItem & {
+          detectedName?: string;
+          website?: string;
+          excludeTraffic?: boolean;
+        });
     isSelectionMode?: boolean;
     isSelected?: boolean;
   }>(),
@@ -552,11 +558,7 @@ const lastUpdateInfo = computed(() => {
           {{ protocolStyle.text }}
         </span>
 
-        <div
-          v-if="subTags.length > 0"
-          class="flex flex-wrap items-center gap-1.5"
-          data-testid="subscription-card-tags"
-        >
+        <div v-if="subTags.length > 0" class="flex flex-wrap items-center gap-1.5" data-testid="subscription-card-tags">
           <button
             v-for="tag in visibleTags"
             :key="tag"
@@ -666,10 +668,7 @@ const lastUpdateInfo = computed(() => {
           </span>
         </div>
 
-        <div
-          v-if="lastUpdateInfo || errorStatusInfo"
-          class="space-y-1.5 border-t border-line/60 pt-2 text-xs"
-        >
+        <div v-if="lastUpdateInfo || errorStatusInfo" class="space-y-1.5 border-t border-line/60 pt-2 text-xs">
           <div v-if="lastUpdateInfo" class="flex items-center justify-between gap-2">
             <span class="inline-flex items-center gap-1 text-fg-muted">
               <span>{{ t('subscriptions.lastUpdateLabel') }}</span>

@@ -19,19 +19,11 @@ export function filterSubscriptions<T extends Partial<StoreResourceItem>>(
   if (!query) return list;
 
   return list.filter((sub) =>
-    [
-      sub.name,
-      sub.description,
-      sub.remark,
-      sub.note,
-      sub.notes,
-      sub.website,
-      sub.url,
-      ...getItemTags(sub),
-    ].some((value) =>
-      String(value || '')
-        .toLowerCase()
-        .includes(query),
+    [sub.name, sub.description, sub.remark, sub.note, sub.notes, sub.website, sub.url, ...getItemTags(sub)].some(
+      (value) =>
+        String(value || '')
+          .toLowerCase()
+          .includes(query),
     ),
   );
 }

@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import type { NodeIR } from '@/core/types.js';
 import { Check, Gauge, Info, Loader2 } from '@lucide/vue';
@@ -15,6 +15,7 @@ interface PreviewNodeItem {
   port?: number | string;
   enabled?: boolean;
   ir?: NodeIR;
+
   [key: string]: unknown;
 }
 

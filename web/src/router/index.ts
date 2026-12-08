@@ -1,9 +1,9 @@
-import { createRouter, createWebHistory } from 'vue-router';
 import type { RouteLocationNormalizedLoaded, RouteRecordRaw } from 'vue-router';
+import { createRouter, createWebHistory } from 'vue-router';
 import { isChunkLoadError, shouldReloadForChunkError } from '@/utils/chunk-reload.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
-import { prefetchLoader } from '@/utils/prefetch.js';
 import type { PrefetchLoader } from '@/utils/prefetch.js';
+import { prefetchLoader } from '@/utils/prefetch.js';
 import { t } from '@/i18n/index.js';
 import {
   extractPanelSubPath,

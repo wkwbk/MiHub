@@ -81,9 +81,9 @@ func TestHostOverridesMultiAddressAndUserHydration(t *testing.T) {
 		t.Fatalf("create host failed (%d): %s", hostRec.Code, hostRec.Body.String())
 	}
 	var hostResp struct {
-		Success          bool                   `json:"success"`
+		Success          bool                      `json:"success"`
 		Host             protocol.HostOverrideSpec `json:"host"`
-		AffectedInbounds []protocol.InboundSpec `json:"affectedInbounds"`
+		AffectedInbounds []protocol.InboundSpec    `json:"affectedInbounds"`
 	}
 	_ = json.Unmarshal(hostRec.Body.Bytes(), &hostResp)
 	if len(hostResp.AffectedInbounds) != 1 || len(hostResp.AffectedInbounds[0].Clients) != 1 {

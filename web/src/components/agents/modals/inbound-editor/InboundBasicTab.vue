@@ -1,7 +1,15 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import { useI18n } from '@/i18n/index.js';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import type { CoreDescriptor, CoreProtocolCapability, CoreRuntimeStatus } from '../../types.js';
 import DynamicSchemaFields from './DynamicSchemaFields.vue';
@@ -125,20 +133,20 @@ function coreStatusBadge(core: CoreDescriptor): { label: string; dotClass: strin
           <button
             v-for="core in availableCores"
             :key="core.id"
-            type="button"
-            :data-core="core.id"
-            class="flex flex-col gap-1 rounded-md border px-3 py-2 text-left transition-colors"
             :class="
               form.core === core.id
                 ? 'border-accent bg-accent/10 text-fg shadow-xs'
                 : 'border-line bg-inset hover:border-line-strong text-fg-muted hover:text-fg'
             "
+            :data-core="core.id"
+            class="flex flex-col gap-1 rounded-md border px-3 py-2 text-left transition-colors"
+            type="button"
             @click="emit('select-core', core.id)"
           >
             <div class="flex items-center justify-between gap-2">
               <span class="font-semibold text-xs text-fg">{{ core.name }}</span>
-              <span class="inline-flex items-center gap-1 text-[10px]" :class="coreStatusBadge(core).textClass">
-                <span class="h-1.5 w-1.5 rounded-full" :class="coreStatusBadge(core).dotClass" />
+              <span :class="coreStatusBadge(core).textClass" class="inline-flex items-center gap-1 text-[10px]">
+                <span :class="coreStatusBadge(core).dotClass" class="h-1.5 w-1.5 rounded-full" />
                 {{ coreStatusBadge(core).label }}
               </span>
             </div>
@@ -168,12 +176,7 @@ function coreStatusBadge(core: CoreDescriptor): { label: string; dotClass: strin
                   <SelectLabel class="text-[11px] font-medium text-fg-subtle">
                     {{ group.label }}
                   </SelectLabel>
-                  <SelectItem
-                    v-for="proto in group.items"
-                    :key="proto.id"
-                    :data-protocol="proto.id"
-                    :value="proto.id"
-                  >
+                  <SelectItem v-for="proto in group.items" :key="proto.id" :data-protocol="proto.id" :value="proto.id">
                     {{ proto.label }}
                   </SelectItem>
                 </SelectGroup>
@@ -204,37 +207,37 @@ function coreStatusBadge(core: CoreDescriptor): { label: string; dotClass: strin
           <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.remarkLabel') }}</span>
           <input
             v-model="form.remark"
-            type="text"
             :placeholder="t('agents.modals.inboundEditor.remarkPlaceholder')"
             class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+            type="text"
           />
         </label>
         <label class="space-y-1">
           <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.portLabel') }}</span>
           <input
             v-model.number="form.port"
-            type="number"
-            min="1"
-            max="65535"
             class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg font-mono focus:border-line-strong focus:outline-none"
+            max="65535"
+            min="1"
+            type="number"
           />
         </label>
         <label class="space-y-1">
           <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.listenLabel') }}</span>
           <input
             v-model="form.listen"
-            type="text"
             :placeholder="t('agents.modals.inboundEditor.listenPlaceholder')"
             class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+            type="text"
           />
         </label>
         <label class="space-y-1">
           <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.tagLabel') }}</span>
           <input
             v-model="form.tag"
-            type="text"
             :placeholder="t('agents.modals.inboundEditor.tagPlaceholder')"
             class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+            type="text"
           />
         </label>
       </div>
@@ -267,16 +270,19 @@ function coreStatusBadge(core: CoreDescriptor): { label: string; dotClass: strin
     </div>
 
     <!-- Inline Protocol-Specific Settings (custom section and/or declarative schema fields) -->
-    <div v-if="hasInlineProtocolSection || hasProtocolSchemaFields" class="rounded-md border border-line bg-inset/40 p-3 space-y-3">
+    <div
+      v-if="hasInlineProtocolSection || hasProtocolSchemaFields"
+      class="rounded-md border border-line bg-inset/40 p-3 space-y-3"
+    >
       <div class="text-[11px] font-semibold text-fg-muted uppercase tracking-wide">
         {{ currentCap.label }} · {{ t('agents.modals.inboundEditor.protocolSettingsTitle') }}
       </div>
       <InboundProtocolTab
         v-if="hasInlineProtocolSection"
-        mode="inline"
         :cap="currentCap"
         :form="form"
         :generating-wg-keys="generatingWgKeys"
+        mode="inline"
         @generate-wg-keys="emit('generate-wg-keys')"
         @add-wg-peer="emit('add-wg-peer')"
       />

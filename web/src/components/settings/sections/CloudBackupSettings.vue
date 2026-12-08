@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import { CloudDownload } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';

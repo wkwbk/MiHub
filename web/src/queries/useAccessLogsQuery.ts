@@ -1,5 +1,5 @@
-import { computed, toValue, type MaybeRefOrGetter } from 'vue';
-import { useQuery, type QueryClient } from '@tanstack/vue-query';
+import { computed, type MaybeRefOrGetter, toValue } from 'vue';
+import { type QueryClient, useQuery } from '@tanstack/vue-query';
 import { api } from '@/lib/http.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { QUERY_KEYS, resolveComponentQueryClient } from '@/lib/query-client.js';
@@ -20,6 +20,7 @@ export interface AccessLogEntry {
   isp?: string;
   status?: string | number;
   timestamp?: string;
+
   [key: string]: unknown;
 }
 

@@ -1,23 +1,12 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import { ChevronDown, ChevronRight, Loader2, RefreshCw } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { fetchAgentWorkerNetdiag, sendAgentWorkerCommand } from '@/lib/agent-api.js';
 import { formatBytes } from '@/core/utils/format-utils.js';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
-import type {
-  NetDiagHistoryPoint,
-  NetDiagReport,
-  TrafficBucket,
-  WorkerInfo,
-} from '../types.js';
+import type { NetDiagHistoryPoint, NetDiagReport, TrafficBucket, WorkerInfo } from '../types.js';
 
 const props = defineProps<{
   show: boolean;
@@ -206,18 +195,18 @@ function toggleHops(key: string) {
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <button
-              type="button"
-              class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
               :disabled="loading"
+              class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+              type="button"
               @click="fetchNetDiag()"
             >
-              <RefreshCw class="h-3.5 w-3.5" :class="loading ? 'animate-spin' : ''" />
+              <RefreshCw :class="loading ? 'animate-spin' : ''" class="h-3.5 w-3.5" />
               {{ t('agents.modals.netdiag.refresh') }}
             </button>
             <button
-              type="button"
-              class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-50"
               :disabled="!worker?.online || runningTest"
+              class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-50"
+              type="button"
               @click="triggerNetDiag"
             >
               {{ t('agents.modals.netdiag.triggerNow') }}
@@ -228,167 +217,215 @@ function toggleHops(key: string) {
 
       <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
         <div class="space-y-4 text-xs">
-        <!-- Three-carrier route & latency diagnostics -->
-        <div class="modal-section-card rounded-md p-3.5 space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="font-semibold text-fg">{{ t('agents.modals.netdiag.carrierSectionTitle') }}</span>
-            <span v-if="latest?.testedAt" class="text-[11px] font-mono text-fg-muted">
-              {{ t('agents.modals.netdiag.testedAt', { time: new Date(latest.testedAt).toLocaleString() }) }}
-            </span>
-          </div>
+          <!-- Three-carrier route & latency diagnostics -->
+          <div class="modal-section-card rounded-md p-3.5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="font-semibold text-fg">{{ t('agents.modals.netdiag.carrierSectionTitle') }}</span>
+              <span v-if="latest?.testedAt" class="text-[11px] font-mono text-fg-muted">
+                {{ t('agents.modals.netdiag.testedAt', { time: new Date(latest.testedAt).toLocaleString() }) }}
+              </span>
+            </div>
 
-          <div
-            v-if="(loading || !hasLoaded) && (!latest || !latest.results || latest.results.length === 0)"
-            data-testid="netdiag-routes-loading"
-            class="rounded-md modal-inset-surface p-4 flex items-center justify-center gap-2 text-fg-muted"
-          >
-            <Loader2 class="h-3.5 w-3.5 animate-spin shrink-0" />
-            <span>{{ t('agents.modals.netdiag.loadingRoutes') }}</span>
-          </div>
-
-          <div v-else-if="!latest || !latest.results || latest.results.length === 0" class="rounded-md modal-inset-surface p-4 text-center text-fg-muted">
-            {{ t('agents.modals.netdiag.emptyRoutes') }}
-          </div>
-
-          <div v-else class="space-y-2">
             <div
-              v-for="item in latest.results"
-              :key="item.carrier + item.name"
-              class="rounded-md border border-line modal-inset-surface overflow-hidden"
+              v-if="(loading || !hasLoaded) && (!latest || !latest.results || latest.results.length === 0)"
+              class="rounded-md modal-inset-surface p-4 flex items-center justify-center gap-2 text-fg-muted"
+              data-testid="netdiag-routes-loading"
             >
-              <button
-                type="button"
-                class="w-full px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-left hover:bg-hover/40 transition-colors"
-                @click="toggleHops(item.carrier + item.name)"
-              >
-                <div class="flex items-center gap-2 min-w-0">
-                  <ChevronDown v-if="expandedCarrier[item.carrier + item.name]" class="h-3.5 w-3.5 text-fg-muted shrink-0" />
-                  <ChevronRight v-else class="h-3.5 w-3.5 text-fg-muted shrink-0" />
-                  <span class="px-1.5 py-0.5 rounded bg-hover font-mono font-semibold text-fg uppercase text-[10px]">
-                    {{ item.carrier }}
-                  </span>
-                  <span class="font-medium text-fg">{{ item.name }}</span>
-                  <span class="font-mono text-[11px] text-fg-muted truncate">{{ item.target }}</span>
-                </div>
+              <Loader2 class="h-3.5 w-3.5 animate-spin shrink-0" />
+              <span>{{ t('agents.modals.netdiag.loadingRoutes') }}</span>
+            </div>
 
-                <div class="flex items-center gap-2 font-mono text-[11px] shrink-0">
-                  <span
-                    v-if="item.route"
-                    class="px-2 py-0.5 rounded border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                  >
-                    {{ item.route }}
-                  </span>
-                  <span v-if="item.error" class="text-status-danger">{{ item.error }}</span>
-                  <template v-else>
-                    <span class="text-fg">{{ Math.round(item.avgMs) }} ms</span>
-                    <span class="text-fg-muted">{{ t('agents.modals.netdiag.lossPct', { pct: item.lossPct }) }}</span>
-                  </template>
-                </div>
-              </button>
+            <div
+              v-else-if="!latest || !latest.results || latest.results.length === 0"
+              class="rounded-md modal-inset-surface p-4 text-center text-fg-muted"
+            >
+              {{ t('agents.modals.netdiag.emptyRoutes') }}
+            </div>
 
+            <div v-else class="space-y-2">
               <div
-                v-if="expandedCarrier[item.carrier + item.name]"
-                class="border-t border-line/70 px-3 py-2.5 bg-inset/70 font-mono text-[11px] text-fg-muted space-y-1"
+                v-for="item in latest.results"
+                :key="item.carrier + item.name"
+                class="rounded-md border border-line modal-inset-surface overflow-hidden"
               >
-                <template v-if="item.hops && item.hops.length > 0">
-                  <div v-for="(hop, idx) in item.hops" :key="idx" class="truncate">
-                    {{ hop }}
+                <button
+                  class="w-full px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-left hover:bg-hover/40 transition-colors"
+                  type="button"
+                  @click="toggleHops(item.carrier + item.name)"
+                >
+                  <div class="flex items-center gap-2 min-w-0">
+                    <ChevronDown
+                      v-if="expandedCarrier[item.carrier + item.name]"
+                      class="h-3.5 w-3.5 text-fg-muted shrink-0"
+                    />
+                    <ChevronRight v-else class="h-3.5 w-3.5 text-fg-muted shrink-0" />
+                    <span class="px-1.5 py-0.5 rounded bg-hover font-mono font-semibold text-fg uppercase text-[10px]">
+                      {{ item.carrier }}
+                    </span>
+                    <span class="font-medium text-fg">{{ item.name }}</span>
+                    <span class="font-mono text-[11px] text-fg-muted truncate">{{ item.target }}</span>
                   </div>
-                </template>
-                <div v-else class="text-fg-subtle">
-                  {{ t('agents.modals.netdiag.noHops') }}
+
+                  <div class="flex items-center gap-2 font-mono text-[11px] shrink-0">
+                    <span
+                      v-if="item.route"
+                      class="px-2 py-0.5 rounded border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                    >
+                      {{ item.route }}
+                    </span>
+                    <span v-if="item.error" class="text-status-danger">{{ item.error }}</span>
+                    <template v-else>
+                      <span class="text-fg">{{ Math.round(item.avgMs) }} ms</span>
+                      <span class="text-fg-muted">{{ t('agents.modals.netdiag.lossPct', { pct: item.lossPct }) }}</span>
+                    </template>
+                  </div>
+                </button>
+
+                <div
+                  v-if="expandedCarrier[item.carrier + item.name]"
+                  class="border-t border-line/70 px-3 py-2.5 bg-inset/70 font-mono text-[11px] text-fg-muted space-y-1"
+                >
+                  <template v-if="item.hops && item.hops.length > 0">
+                    <div v-for="(hop, idx) in item.hops" :key="idx" class="truncate">
+                      {{ hop }}
+                    </div>
+                  </template>
+                  <div v-else class="text-fg-subtle">
+                    {{ t('agents.modals.netdiag.noHops') }}
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
 
-          <!-- Historical latency sparkline -->
-          <div v-if="carrierSeries" class="pt-2 space-y-1.5 border-t border-line/60">
-            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-fg-muted">
-              <span>{{ t('agents.modals.netdiag.trendTitle', { count: history.slice(-24).length, max: carrierSeries.maxMs }) }}</span>
-              <div class="flex items-center gap-3 font-mono">
-                <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-emerald-500" /> CT</span>
-                <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-blue-500" /> CU</span>
-                <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-amber-500" /> CM</span>
+            <!-- Historical latency sparkline -->
+            <div v-if="carrierSeries" class="pt-2 space-y-1.5 border-t border-line/60">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-fg-muted">
+                <span>{{
+                  t('agents.modals.netdiag.trendTitle', {
+                    count: history.slice(-24).length,
+                    max: carrierSeries.maxMs,
+                  })
+                }}</span>
+                <div class="flex items-center gap-3 font-mono">
+                  <span class="inline-flex items-center gap-1"
+                    ><span class="h-2 w-2 rounded-full bg-emerald-500" /> CT</span
+                  >
+                  <span class="inline-flex items-center gap-1"
+                    ><span class="h-2 w-2 rounded-full bg-blue-500" /> CU</span
+                  >
+                  <span class="inline-flex items-center gap-1"
+                    ><span class="h-2 w-2 rounded-full bg-amber-500" /> CM</span
+                  >
+                </div>
               </div>
-            </div>
-            <svg
-              :viewBox="`0 0 ${carrierSeries.width} ${carrierSeries.height}`"
-              class="w-full h-28 rounded-md modal-inset-surface border border-line/60"
-              preserveAspectRatio="none"
-            >
-              <polyline
-                v-for="line in carrierSeries.lines"
-                :key="line.carrier"
-                fill="none"
-                :stroke="line.color"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                :points="line.pointsAttr"
-              />
-            </svg>
-          </div>
-        </div>
-
-        <!-- 24-hour aggregated traffic bar chart -->
-        <div class="modal-section-card rounded-md p-3.5 space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="font-semibold text-fg">{{ t('agents.modals.netdiag.trafficTitle') }}</span>
-            <div v-if="hasLoaded" class="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-fg-muted">
-              <span>↑ {{ formatBytes(trafficStats.totalUp) }}</span>
-              <span>↓ {{ formatBytes(trafficStats.totalDown) }}</span>
-              <span class="text-fg font-semibold">{{ t('agents.modals.netdiag.trafficTotal', { total: formatBytes(trafficStats.totalUp + trafficStats.totalDown) }) }}</span>
-            </div>
-          </div>
-
-          <div
-            v-if="(loading || !hasLoaded) && trafficStats.buckets.length === 0"
-            data-testid="netdiag-traffic-loading"
-            class="rounded-md modal-inset-surface p-4 flex items-center justify-center gap-2 text-fg-muted"
-          >
-            <Loader2 class="h-3.5 w-3.5 animate-spin shrink-0" />
-            <span>{{ t('agents.modals.netdiag.loadingTraffic') }}</span>
-          </div>
-
-          <div v-else-if="trafficStats.buckets.length === 0" class="rounded-md modal-inset-surface p-4 text-center text-fg-muted">
-            {{ t('agents.modals.netdiag.emptyTraffic') }}
-          </div>
-
-          <div v-else class="space-y-2">
-            <div class="flex items-end gap-1.5 h-28 pt-2 px-1 rounded-md modal-inset-surface border border-line/60">
-              <div
-                v-for="b in trafficStats.buckets"
-                :key="b.hour"
-                class="flex-1 min-w-0 h-full flex flex-col justify-end items-center gap-1 pb-1"
-                :title="t('agents.modals.netdiag.bucketTitle', { hour: b.hour, up: formatBytes(b.up || 0), down: formatBytes(b.down || 0) })"
+              <svg
+                :viewBox="`0 0 ${carrierSeries.width} ${carrierSeries.height}`"
+                class="w-full h-28 rounded-md modal-inset-surface border border-line/60"
+                preserveAspectRatio="none"
               >
-                <div class="w-full max-w-4.5 flex flex-col justify-end rounded-sm overflow-hidden bg-hover/60" :style="{ height: `${Math.max(4, Math.round((((b.up || 0) + (b.down || 0)) / trafficStats.maxTotal) * 84))}px` }">
-                  <div
-                    class="w-full bg-emerald-500/80"
-                    :style="{ height: `${(b.up || 0) + (b.down || 0) > 0 ? Math.round(((b.down || 0) / ((b.up || 0) + (b.down || 0))) * 100) : 50}%` }"
-                  />
-                  <div
-                    class="w-full bg-sky-500/80"
-                    :style="{ height: `${(b.up || 0) + (b.down || 0) > 0 ? Math.round(((b.up || 0) / ((b.up || 0) + (b.down || 0))) * 100) : 50}%` }"
-                  />
-                </div>
-                <span class="text-[9px] font-mono text-fg-subtle truncate w-full text-center">
-                  {{ formatShortHour(b.hour) }}
-                </span>
-              </div>
-            </div>
-            <div class="flex items-center justify-end gap-4 text-[11px] text-fg-muted">
-              <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-sm bg-sky-500/80" /> {{ t('agents.modals.netdiag.uplink') }}</span>
-              <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-sm bg-emerald-500/80" /> {{ t('agents.modals.netdiag.downlink') }}</span>
+                <polyline
+                  v-for="line in carrierSeries.lines"
+                  :key="line.carrier"
+                  :points="line.pointsAttr"
+                  :stroke="line.color"
+                  fill="none"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                />
+              </svg>
             </div>
           </div>
-        </div>
+
+          <!-- 24-hour aggregated traffic bar chart -->
+          <div class="modal-section-card rounded-md p-3.5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="font-semibold text-fg">{{ t('agents.modals.netdiag.trafficTitle') }}</span>
+              <div
+                v-if="hasLoaded"
+                class="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-fg-muted"
+              >
+                <span>↑ {{ formatBytes(trafficStats.totalUp) }}</span>
+                <span>↓ {{ formatBytes(trafficStats.totalDown) }}</span>
+                <span class="text-fg font-semibold">{{
+                  t('agents.modals.netdiag.trafficTotal', {
+                    total: formatBytes(trafficStats.totalUp + trafficStats.totalDown),
+                  })
+                }}</span>
+              </div>
+            </div>
+
+            <div
+              v-if="(loading || !hasLoaded) && trafficStats.buckets.length === 0"
+              class="rounded-md modal-inset-surface p-4 flex items-center justify-center gap-2 text-fg-muted"
+              data-testid="netdiag-traffic-loading"
+            >
+              <Loader2 class="h-3.5 w-3.5 animate-spin shrink-0" />
+              <span>{{ t('agents.modals.netdiag.loadingTraffic') }}</span>
+            </div>
+
+            <div
+              v-else-if="trafficStats.buckets.length === 0"
+              class="rounded-md modal-inset-surface p-4 text-center text-fg-muted"
+            >
+              {{ t('agents.modals.netdiag.emptyTraffic') }}
+            </div>
+
+            <div v-else class="space-y-2">
+              <div class="flex items-end gap-1.5 h-28 pt-2 px-1 rounded-md modal-inset-surface border border-line/60">
+                <div
+                  v-for="b in trafficStats.buckets"
+                  :key="b.hour"
+                  :title="
+                    t('agents.modals.netdiag.bucketTitle', {
+                      hour: b.hour,
+                      up: formatBytes(b.up || 0),
+                      down: formatBytes(b.down || 0),
+                    })
+                  "
+                  class="flex-1 min-w-0 h-full flex flex-col justify-end items-center gap-1 pb-1"
+                >
+                  <div
+                    :style="{
+                      height: `${Math.max(4, Math.round((((b.up || 0) + (b.down || 0)) / trafficStats.maxTotal) * 84))}px`,
+                    }"
+                    class="w-full max-w-4.5 flex flex-col justify-end rounded-sm overflow-hidden bg-hover/60"
+                  >
+                    <div
+                      :style="{
+                        height: `${(b.up || 0) + (b.down || 0) > 0 ? Math.round(((b.down || 0) / ((b.up || 0) + (b.down || 0))) * 100) : 50}%`,
+                      }"
+                      class="w-full bg-emerald-500/80"
+                    />
+                    <div
+                      :style="{
+                        height: `${(b.up || 0) + (b.down || 0) > 0 ? Math.round(((b.up || 0) / ((b.up || 0) + (b.down || 0))) * 100) : 50}%`,
+                      }"
+                      class="w-full bg-sky-500/80"
+                    />
+                  </div>
+                  <span class="text-[9px] font-mono text-fg-subtle truncate w-full text-center">
+                    {{ formatShortHour(b.hour) }}
+                  </span>
+                </div>
+              </div>
+              <div class="flex items-center justify-end gap-4 text-[11px] text-fg-muted">
+                <span class="inline-flex items-center gap-1"
+                  ><span class="h-2 w-2 rounded-sm bg-sky-500/80" /> {{ t('agents.modals.netdiag.uplink') }}</span
+                >
+                <span class="inline-flex items-center gap-1"
+                  ><span class="h-2 w-2 rounded-sm bg-emerald-500/80" /> {{ t('agents.modals.netdiag.downlink') }}</span
+                >
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
       <DialogFooter>
-        <Button type="button" variant="secondary" @click="emit('update:show', false)">{{ t('agents.modals.netdiag.close') }}</Button>
+        <Button type="button" variant="secondary" @click="emit('update:show', false)">
+          {{ t('agents.modals.netdiag.close') }}
+        </Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

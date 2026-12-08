@@ -1,14 +1,8 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { useI18n } from '@/i18n/index.js';
 import { computed, nextTick, ref, watch } from 'vue';
 import { Download } from '@lucide/vue';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';

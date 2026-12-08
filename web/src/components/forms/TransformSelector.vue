@@ -1,6 +1,6 @@
-<script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+<script lang="ts" setup>
 import type { Ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { Braces, List } from '@lucide/vue';
 import { storeToRefs } from 'pinia';
 import {
@@ -72,10 +72,10 @@ const { ruleTemplates } = storeToRefs(dataStore) as { ruleTemplates: Ref<RuleTem
 const loadingRuleTemplates = ref(
   Boolean(
     props.type === 'config' &&
-      !props.excludeBuiltinAssets &&
-      dataStore.hasDataLoaded &&
-      !dataStore.hasLoadedRuleTemplates &&
-      dataStore.ruleTemplates.length === 0,
+    !props.excludeBuiltinAssets &&
+    dataStore.hasDataLoaded &&
+    !dataStore.hasLoadedRuleTemplates &&
+    dataStore.ruleTemplates.length === 0,
   ),
 );
 

@@ -13,10 +13,6 @@
       "@/*": ["src/*"]
     }
   },
-  "include": [
-    "types/**/*.d.ts",
-    "src/**/*.ts",
-    "src/**/*.vue"
-  ],
+  "include": ["types/**/*.d.ts", "src/**/*.ts", "src/**/*.vue"],
   "exclude": ["node_modules", "dist", "build"]
 }

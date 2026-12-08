@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import {
   Activity,
@@ -23,24 +23,12 @@ import {
   Trash2,
   X,
 } from '@lucide/vue';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select/index.js';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { formatBytes, formatDuration } from '@/core/utils/format-utils.js';
 import { useI18n } from '@/i18n/index.js';
-import { openContextMenu, type ContextMenuItem } from '@/composables/useContextMenu.js';
+import { type ContextMenuItem, openContextMenu } from '@/composables/useContextMenu.js';
 import { readPreference, writePreference } from '@/utils/local-preference.js';
-import {
-  BLURRED_IP_CLASS,
-  formatRate,
-  getDiskPercent,
-  getMemPercent,
-  getPublicHostText,
-} from './constants.js';
+import { BLURRED_IP_CLASS, formatRate, getDiskPercent, getMemPercent, getPublicHostText } from './constants.js';
 import type { WorkerInfo } from './types.js';
 
 type HostSortBy = 'attention' | 'name' | 'region' | 'cpu' | 'mem';
@@ -384,36 +372,25 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
           <!-- View Mode Toggle (Cards / List) -->
-          <div
-            class="inline-flex h-8 items-center rounded-md border border-line bg-inset p-0.5"
-            role="group"
-          >
+          <div class="inline-flex h-8 items-center rounded-md border border-line bg-inset p-0.5" role="group">
             <button
-              type="button"
-              data-testid="host-sidebar-view-cards"
-              class="inline-flex h-full w-7 items-center justify-center rounded-sm transition-colors cursor-pointer"
-              :class="
-                viewMode === 'cards'
-                  ? 'bg-active text-fg'
-                  : 'text-fg-muted hover:text-fg'
-              "
-              :title="t('agents.sidebar.viewCards')"
               :aria-label="t('agents.sidebar.viewCards')"
+              :class="viewMode === 'cards' ? 'bg-active text-fg' : 'text-fg-muted hover:text-fg'"
+              :title="t('agents.sidebar.viewCards')"
+              class="inline-flex h-full w-7 items-center justify-center rounded-sm transition-colors cursor-pointer"
+              data-testid="host-sidebar-view-cards"
+              type="button"
               @click="setViewMode('cards')"
             >
               <LayoutGrid class="h-3.5 w-3.5" />
             </button>
             <button
-              type="button"
-              data-testid="host-sidebar-view-list"
-              class="inline-flex h-full w-7 items-center justify-center rounded-sm transition-colors cursor-pointer"
-              :class="
-                viewMode === 'list'
-                  ? 'bg-active text-fg'
-                  : 'text-fg-muted hover:text-fg'
-              "
-              :title="t('agents.sidebar.viewList')"
               :aria-label="t('agents.sidebar.viewList')"
+              :class="viewMode === 'list' ? 'bg-active text-fg' : 'text-fg-muted hover:text-fg'"
+              :title="t('agents.sidebar.viewList')"
+              class="inline-flex h-full w-7 items-center justify-center rounded-sm transition-colors cursor-pointer"
+              data-testid="host-sidebar-view-list"
+              type="button"
               @click="setViewMode('list')"
             >
               <Rows3 class="h-3.5 w-3.5" />
@@ -421,23 +398,23 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
           </div>
 
           <button
-            type="button"
-            class="inline-flex h-8 w-8 items-center justify-center rounded-md border transition-colors cursor-pointer"
+            :aria-label="hideIp ? t('agents.sidebar.showIp') : t('agents.sidebar.hideIp')"
             :class="
               hideIp
                 ? 'border-line-strong bg-active text-fg'
                 : 'border-line bg-transparent text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg'
             "
             :title="hideIp ? t('agents.sidebar.showIp') : t('agents.sidebar.hideIp')"
-            :aria-label="hideIp ? t('agents.sidebar.showIp') : t('agents.sidebar.hideIp')"
+            class="inline-flex h-8 w-8 items-center justify-center rounded-md border transition-colors cursor-pointer"
+            type="button"
             @click="emit('toggle-hide-ip')"
           >
             <EyeOff v-if="hideIp" class="h-3.5 w-3.5" />
             <Eye v-else class="h-3.5 w-3.5" />
           </button>
           <button
-            type="button"
             class="inline-flex h-8 px-2.5 sm:px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+            type="button"
             @click="emit('onboard')"
           >
             <Plus class="h-3.5 w-3.5" />
@@ -453,15 +430,15 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
           <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             v-model="hostSearchQuery"
-            type="text"
             :placeholder="t('agents.sidebar.searchPlaceholder')"
             class="w-full h-8 pl-8 pr-7 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+            type="text"
           />
           <button
             v-if="hostSearchQuery"
-            type="button"
-            class="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
             :aria-label="t('agents.sidebar.clearSearch')"
+            class="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
+            type="button"
             @click="hostSearchQuery = ''"
           >
             <X class="h-3 w-3" />
@@ -469,39 +446,41 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
         </div>
 
         <!-- Status Filter Pills -->
-        <div class="grid grid-cols-3 lg:inline-grid lg:shrink-0 gap-0.5 h-8 items-center rounded-md border border-line bg-inset p-0.5 text-[11px] sm:text-xs">
+        <div
+          class="grid grid-cols-3 lg:inline-grid lg:shrink-0 gap-0.5 h-8 items-center rounded-md border border-line bg-inset p-0.5 text-[11px] sm:text-xs"
+        >
           <button
-            type="button"
-            class="px-2.5 h-full flex items-center justify-center rounded-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
             :class="
               hostStatusFilter === 'all'
                 ? 'bg-active text-fg font-semibold'
                 : 'text-fg-muted hover:text-fg hover:bg-hover/60'
             "
+            class="px-2.5 h-full flex items-center justify-center rounded-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
+            type="button"
             @click="hostStatusFilter = 'all'"
           >
             {{ t('agents.sidebar.filterAll', { count: workers.length }) }}
           </button>
           <button
-            type="button"
-            class="px-2.5 h-full flex items-center justify-center rounded-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
             :class="
               hostStatusFilter === 'online'
                 ? 'bg-active text-fg font-semibold'
                 : 'text-fg-muted hover:text-fg hover:bg-hover/60'
             "
+            class="px-2.5 h-full flex items-center justify-center rounded-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
+            type="button"
             @click="hostStatusFilter = 'online'"
           >
             {{ t('agents.sidebar.filterOnline', { count: onlineWorkers.length }) }}
           </button>
           <button
-            type="button"
-            class="px-2.5 h-full flex items-center justify-center rounded-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
             :class="
               hostStatusFilter === 'offline'
                 ? 'bg-active text-fg font-semibold'
                 : 'text-fg-muted hover:text-fg hover:bg-hover/60'
             "
+            class="px-2.5 h-full flex items-center justify-center rounded-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
+            type="button"
             @click="hostStatusFilter = 'offline'"
           >
             {{ t('agents.sidebar.filterOffline', { count: workers.length - onlineWorkers.length }) }}
@@ -513,13 +492,17 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
           <div class="flex-1 min-w-0 lg:flex-none lg:w-40">
             <Select
               :model-value="hostSortBy"
-              @update:model-value="(val) => { if (val) hostSortBy = String(val) as HostSortBy; }"
+              @update:model-value="
+                (val) => {
+                  if (val) hostSortBy = String(val) as HostSortBy;
+                }
+              "
             >
               <SelectTrigger
-                data-testid="host-sidebar-sort"
                 :aria-label="t('agents.sidebar.sortLabel')"
-                size="sm"
                 class="w-full cursor-pointer"
+                data-testid="host-sidebar-sort"
+                size="sm"
               >
                 <span class="inline-flex items-center gap-1.5 min-w-0 truncate">
                   <ArrowUpDown class="h-3.5 w-3.5 text-fg-muted shrink-0" />
@@ -536,15 +519,15 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
             </Select>
           </div>
           <button
-            type="button"
-            data-testid="host-sidebar-group-toggle"
-            class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border text-xs font-medium transition-colors shrink-0 cursor-pointer"
             :class="
               groupByRegion
                 ? 'border-line-strong bg-active text-fg'
                 : 'border-line bg-inset text-fg-muted hover:border-line-strong hover:text-fg'
             "
             :title="t('agents.sidebar.groupByRegion')"
+            class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border text-xs font-medium transition-colors shrink-0 cursor-pointer"
+            data-testid="host-sidebar-group-toggle"
+            type="button"
             @click="groupByRegion = !groupByRegion"
           >
             <Layers class="h-3.5 w-3.5 shrink-0" />
@@ -556,17 +539,17 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
       <!-- Quick Region Filter Chips (shown when 2+ regions exist) -->
       <div
         v-if="regionStats.length > 1"
-        data-testid="host-sidebar-region-chips"
         class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5"
+        data-testid="host-sidebar-region-chips"
       >
         <button
-          type="button"
-          class="shrink-0 px-2.5 py-0.5 rounded-md border text-[11px] font-medium transition-colors cursor-pointer"
           :class="
             hostRegionFilter === 'all'
               ? 'border-line-strong bg-active text-fg'
               : 'border-line bg-inset/60 text-fg-muted hover:text-fg hover:border-line-strong'
           "
+          class="shrink-0 px-2.5 py-0.5 rounded-md border text-[11px] font-medium transition-colors cursor-pointer"
+          type="button"
           @click="hostRegionFilter = 'all'"
         >
           {{ t('agents.sidebar.allRegions') }}
@@ -574,13 +557,13 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
         <button
           v-for="item in regionStats"
           :key="item.region"
-          type="button"
-          class="shrink-0 px-2.5 py-0.5 rounded-md border text-[11px] font-mono transition-colors cursor-pointer"
           :class="
             hostRegionFilter === item.region
               ? 'border-line-strong bg-active text-fg font-semibold'
               : 'border-line bg-inset/60 text-fg-muted hover:text-fg hover:border-line-strong'
           "
+          class="shrink-0 px-2.5 py-0.5 rounded-md border text-[11px] font-mono transition-colors cursor-pointer"
+          type="button"
           @click="hostRegionFilter = hostRegionFilter === item.region ? 'all' : item.region"
         >
           {{ item.region }} <span class="text-fg-subtle">{{ item.total }}</span>
@@ -599,7 +582,8 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
       v-else-if="workers.length === 0"
       class="rounded-md border border-line bg-surface card-shadow py-10 px-4 text-center text-xs text-fg-muted"
     >
-      {{ t('agents.sidebar.emptyPrefix') }}<code class="px-1 py-0.5 rounded bg-hover">mihub-worker</code>{{ t('agents.sidebar.emptySuffix') }}
+      {{ t('agents.sidebar.emptyPrefix') }}<code class="px-1 py-0.5 rounded bg-hover">mihub-worker</code
+      >{{ t('agents.sidebar.emptySuffix') }}
     </div>
     <div
       v-else-if="filteredWorkers.length === 0"
@@ -613,8 +597,8 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
       <div v-for="section in displaySections" :key="section.region || 'all'" class="space-y-2.5">
         <button
           v-if="groupByRegion"
-          type="button"
           class="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md border border-line bg-surface card-shadow text-xs font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+          type="button"
           @click="toggleRegionGroup(section.region)"
         >
           <span class="inline-flex items-center gap-1.5 min-w-0">
@@ -630,25 +614,22 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
         <!-- Mode A: 2-Column Nezha-Inspired Compact Metric Cards -->
         <div
           v-if="viewMode === 'cards' && (!groupByRegion || !collapsedRegions[section.region])"
-          data-testid="host-sidebar-cards-grid"
           class="grid grid-cols-1 @[880px]:grid-cols-2 gap-3 sm:gap-4"
+          data-testid="host-sidebar-cards-grid"
         >
           <button
             v-for="wk in section.workers"
             :key="wk.id"
-            type="button"
-            data-testid="host-sidebar-item"
             class="group w-full text-left rounded-md border border-line bg-surface card-shadow hover:-translate-y-0.5 hover:z-10 px-3.5 py-3 transition-all duration-200 cursor-pointer flex flex-col @[520px]:flex-row @[520px]:items-stretch gap-3 overflow-hidden"
+            data-testid="host-sidebar-item"
+            type="button"
             @click="emit('select', wk.id)"
             @contextmenu="handleHostContextMenu($event, wk)"
           >
             <!-- Left Identity Block -->
             <div class="@[520px]:w-41 shrink-0 min-w-0 flex flex-col justify-center space-y-1">
               <div class="flex items-center gap-1.5 min-w-0">
-                <span
-                  class="h-2 w-2 rounded-full shrink-0"
-                  :class="wk.online ? 'bg-emerald-500' : 'bg-fg-subtle'"
-                />
+                <span :class="wk.online ? 'bg-emerald-500' : 'bg-fg-subtle'" class="h-2 w-2 rounded-full shrink-0" />
                 <span
                   v-if="!groupByRegion"
                   class="text-[10px] px-1.5 py-px rounded border border-line bg-inset/70 text-fg-muted font-mono shrink-0"
@@ -658,10 +639,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                 <span class="text-xs font-semibold text-fg truncate">{{ wk.name }}</span>
               </div>
               <div class="flex items-center gap-1.5 text-[11px] font-mono text-fg-muted min-w-0">
-                <span
-                  class="truncate"
-                  :class="hideIp && wk.publicHost?.trim() ? BLURRED_IP_CLASS : ''"
-                >
+                <span :class="hideIp && wk.publicHost?.trim() ? BLURRED_IP_CLASS : ''" class="truncate">
                   {{ getPublicHostText(wk.publicHost) }}
                 </span>
                 <span
@@ -673,42 +651,34 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
               </div>
               <div class="flex items-center gap-2 text-[11px] font-mono text-fg-muted">
                 <span>{{ t('agents.sidebar.inboundsCount', { count: wk.inboundsCount }) }}</span>
-                <span
-                  v-if="wk.appliedVersion !== wk.configVersion"
-                  class="text-amber-500 font-semibold"
-                >
+                <span v-if="wk.appliedVersion !== wk.configVersion" class="text-amber-500 font-semibold">
                   v{{ wk.appliedVersion }}/v{{ wk.configVersion }}
                 </span>
-                <span
-                  v-else-if="wk.metrics?.uptimeSec"
-                  class="truncate"
-                  :title="formatDuration(wk.metrics.uptimeSec)"
-                >
+                <span v-else-if="wk.metrics?.uptimeSec" :title="formatDuration(wk.metrics.uptimeSec)" class="truncate">
                   {{ formatCompactUptime(wk.metrics.uptimeSec) }}
                 </span>
               </div>
             </div>
 
             <!-- Right Telemetry Grid + Cumulative Traffic Pill -->
-            <div class="flex-1 min-w-0 space-y-2 border-t border-line/70 pt-2.5 @[520px]:border-t-0 @[520px]:pt-0 @[520px]:border-l @[520px]:border-line/70 @[520px]:pl-3.5">
-              <div
-                v-if="wk.metrics"
-                class="grid grid-cols-5 gap-2 font-mono tabular-nums"
-              >
+            <div
+              class="flex-1 min-w-0 space-y-2 border-t border-line/70 pt-2.5 @[520px]:border-t-0 @[520px]:pt-0 @[520px]:border-l @[520px]:border-line/70 @[520px]:pl-3.5"
+            >
+              <div v-if="wk.metrics" class="grid grid-cols-5 gap-2 font-mono tabular-nums">
                 <!-- CPU -->
                 <div class="min-w-0 space-y-1">
                   <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colCpu') }}</div>
                   <div
-                    class="text-xs font-semibold truncate"
                     :class="wk.metrics.cpuPercent >= 85 ? 'text-rose-500' : 'text-fg'"
+                    class="text-xs font-semibold truncate"
                   >
                     {{ wk.metrics.cpuPercent.toFixed(1) }}%
                   </div>
                   <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
                     <div
-                      class="h-full rounded-full transition-all"
                       :class="cpuBarClass(wk.metrics.cpuPercent)"
                       :style="{ width: `${Math.min(100, wk.metrics.cpuPercent)}%` }"
+                      class="h-full rounded-full transition-all"
                     />
                   </div>
                 </div>
@@ -717,16 +687,16 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                 <div class="min-w-0 space-y-1">
                   <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colMem') }}</div>
                   <div
-                    class="text-xs font-semibold truncate"
                     :class="getMemPercent(wk.metrics) >= 85 ? 'text-rose-500' : 'text-fg'"
+                    class="text-xs font-semibold truncate"
                   >
                     {{ getMemPercent(wk.metrics) }}%
                   </div>
                   <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
                     <div
-                      class="h-full rounded-full transition-all"
                       :class="memBarClass(getMemPercent(wk.metrics))"
                       :style="{ width: `${getMemPercent(wk.metrics)}%` }"
+                      class="h-full rounded-full transition-all"
                     />
                   </div>
                 </div>
@@ -740,9 +710,9 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                   <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
                     <div
                       v-if="wk.metrics.diskTotalBytes"
-                      class="h-full rounded-full transition-all"
                       :class="diskBarClass(getDiskPercent(wk.metrics))"
                       :style="{ width: `${getDiskPercent(wk.metrics)}%` }"
+                      class="h-full rounded-full transition-all"
                     />
                   </div>
                 </div>
@@ -764,10 +734,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                 </div>
               </div>
 
-              <div
-                v-else
-                class="text-[11px] font-mono text-fg-muted py-1"
-              >
+              <div v-else class="text-[11px] font-mono text-fg-muted py-1">
                 {{ wk.online ? '-' : t('agents.sidebar.offlineStatus') }}
               </div>
 
@@ -783,7 +750,9 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                   </span>
                 </div>
                 <div class="flex items-center justify-between gap-1.5 min-w-0 border-l border-line/60 pl-2">
-                  <span class="font-sans text-[11px] text-fg-muted shrink-0">{{ t('agents.sidebar.colDownSpeed') }}</span>
+                  <span class="font-sans text-[11px] text-fg-muted shrink-0">{{
+                    t('agents.sidebar.colDownSpeed')
+                  }}</span>
                   <span class="font-medium text-fg truncate">
                     {{ wk.metrics.rxTotalBytes ? formatBytes(wk.metrics.rxTotalBytes, 2) : '-' }}
                   </span>
@@ -796,25 +765,22 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
         <!-- Mode B: 1-Column Nezha-Inspired Wide Row List (Container-Responsive) -->
         <div
           v-else-if="viewMode === 'list' && (!groupByRegion || !collapsedRegions[section.region])"
-          data-testid="host-sidebar-list-rows"
           class="space-y-2.5"
+          data-testid="host-sidebar-list-rows"
         >
           <button
             v-for="wk in section.workers"
             :key="wk.id"
-            type="button"
-            data-testid="host-sidebar-item"
             class="group w-full text-left rounded-md border border-line bg-surface card-shadow hover:-translate-y-0.5 hover:z-10 px-3.5 py-2.5 transition-all duration-200 cursor-pointer grid grid-cols-1 @[700px]:grid-cols-[minmax(140px,1.35fr)_minmax(72px,0.75fr)_repeat(3,minmax(58px,0.72fr))_repeat(2,minmax(68px,0.8fr))_16px] @[960px]:grid-cols-[minmax(160px,1.4fr)_minmax(56px,0.55fr)_minmax(74px,0.75fr)_repeat(3,minmax(62px,0.72fr))_repeat(4,minmax(70px,0.82fr))_16px] items-center gap-x-2.5 @[960px]:gap-x-3 gap-y-2 overflow-hidden"
+            data-testid="host-sidebar-item"
+            type="button"
             @click="emit('select', wk.id)"
             @contextmenu="handleHostContextMenu($event, wk)"
           >
             <!-- Identity -->
             <div class="min-w-0 space-y-0.5">
               <div class="flex items-center gap-1.5 min-w-0">
-                <span
-                  class="h-2 w-2 rounded-full shrink-0"
-                  :class="wk.online ? 'bg-emerald-500' : 'bg-fg-subtle'"
-                />
+                <span :class="wk.online ? 'bg-emerald-500' : 'bg-fg-subtle'" class="h-2 w-2 rounded-full shrink-0" />
                 <span
                   v-if="!groupByRegion"
                   class="text-[10px] px-1.5 py-px rounded border border-line bg-inset/70 text-fg-muted font-mono shrink-0"
@@ -830,10 +796,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                 </span>
               </div>
               <div class="flex items-center gap-1.5 text-[11px] font-mono text-fg-muted min-w-0">
-                <span
-                  class="truncate"
-                  :class="hideIp && wk.publicHost?.trim() ? BLURRED_IP_CLASS : ''"
-                >
+                <span :class="hideIp && wk.publicHost?.trim() ? BLURRED_IP_CLASS : ''" class="truncate">
                   {{ getPublicHostText(wk.publicHost) }}
                 </span>
                 <span class="text-fg-subtle">·</span>
@@ -851,8 +814,8 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
             <div class="hidden @[700px]:block min-w-0">
               <div class="text-[11px] text-fg-muted truncate">{{ t('agents.sidebar.colUptime') }}</div>
               <div
-                class="text-xs font-mono text-fg tabular-nums truncate"
                 :title="wk.metrics?.uptimeSec ? formatDuration(wk.metrics.uptimeSec) : ''"
+                class="text-xs font-mono text-fg tabular-nums truncate"
               >
                 {{ wk.metrics?.uptimeSec ? formatCompactUptime(wk.metrics.uptimeSec) : '-' }}
               </div>
@@ -864,16 +827,16 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
               <div class="hidden @[700px]:block min-w-0 space-y-1 font-mono tabular-nums">
                 <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colCpu') }}</div>
                 <div
-                  class="text-xs font-semibold truncate"
                   :class="wk.metrics.cpuPercent >= 85 ? 'text-rose-500' : 'text-fg'"
+                  class="text-xs font-semibold truncate"
                 >
                   {{ wk.metrics.cpuPercent.toFixed(1) }}%
                 </div>
                 <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
                   <div
-                    class="h-full rounded-full transition-all"
                     :class="cpuBarClass(wk.metrics.cpuPercent)"
                     :style="{ width: `${Math.min(100, wk.metrics.cpuPercent)}%` }"
+                    class="h-full rounded-full transition-all"
                   />
                 </div>
               </div>
@@ -882,16 +845,16 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
               <div class="hidden @[700px]:block min-w-0 space-y-1 font-mono tabular-nums">
                 <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colMem') }}</div>
                 <div
-                  class="text-xs font-semibold truncate"
                   :class="getMemPercent(wk.metrics) >= 85 ? 'text-rose-500' : 'text-fg'"
+                  class="text-xs font-semibold truncate"
                 >
                   {{ getMemPercent(wk.metrics) }}%
                 </div>
                 <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
                   <div
-                    class="h-full rounded-full transition-all"
                     :class="memBarClass(getMemPercent(wk.metrics))"
                     :style="{ width: `${getMemPercent(wk.metrics)}%` }"
+                    class="h-full rounded-full transition-all"
                   />
                 </div>
               </div>
@@ -905,9 +868,9 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                 <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
                   <div
                     v-if="wk.metrics.diskTotalBytes"
-                    class="h-full rounded-full transition-all"
                     :class="diskBarClass(getDiskPercent(wk.metrics))"
                     :style="{ width: `${getDiskPercent(wk.metrics)}%` }"
+                    class="h-full rounded-full transition-all"
                   />
                 </div>
               </div>
@@ -941,60 +904,73 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
               </div>
 
               <!-- Compact Narrow-Container Metrics Strip (< 700px container width) -->
-              <div class="grid grid-cols-5 gap-2 @[700px]:hidden font-mono tabular-nums text-[11px] pt-1.5 border-t border-line/50">
+              <div
+                class="grid grid-cols-5 gap-2 @[700px]:hidden font-mono tabular-nums text-[11px] pt-1.5 border-t border-line/50"
+              >
                 <div class="min-w-0 space-y-1">
-                  <span class="block text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colCpu') }}</span>
+                  <span class="block text-[11px] font-sans text-fg-muted truncate">{{
+                    t('agents.sidebar.colCpu')
+                  }}</span>
                   <span class="font-semibold text-fg block truncate">{{ wk.metrics.cpuPercent.toFixed(0) }}%</span>
                   <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
                     <div
-                      class="h-full rounded-full"
                       :class="cpuBarClass(wk.metrics.cpuPercent)"
                       :style="{ width: `${Math.min(100, wk.metrics.cpuPercent)}%` }"
+                      class="h-full rounded-full"
                     />
                   </div>
                 </div>
                 <div class="min-w-0 space-y-1">
-                  <span class="block text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colMem') }}</span>
+                  <span class="block text-[11px] font-sans text-fg-muted truncate">{{
+                    t('agents.sidebar.colMem')
+                  }}</span>
                   <span class="font-semibold text-fg block truncate">{{ getMemPercent(wk.metrics) }}%</span>
                   <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
                     <div
-                      class="h-full rounded-full"
                       :class="memBarClass(getMemPercent(wk.metrics))"
                       :style="{ width: `${getMemPercent(wk.metrics)}%` }"
+                      class="h-full rounded-full"
                     />
                   </div>
                 </div>
                 <div class="min-w-0 space-y-1">
-                  <span class="block text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colDisk') }}</span>
-                  <span class="font-semibold text-fg block truncate">{{ wk.metrics.diskTotalBytes ? `${getDiskPercent(wk.metrics)}%` : '-' }}</span>
+                  <span class="block text-[11px] font-sans text-fg-muted truncate">{{
+                    t('agents.sidebar.colDisk')
+                  }}</span>
+                  <span class="font-semibold text-fg block truncate">{{
+                    wk.metrics.diskTotalBytes ? `${getDiskPercent(wk.metrics)}%` : '-'
+                  }}</span>
                   <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
                     <div
                       v-if="wk.metrics.diskTotalBytes"
-                      class="h-full rounded-full"
                       :class="diskBarClass(getDiskPercent(wk.metrics))"
                       :style="{ width: `${getDiskPercent(wk.metrics)}%` }"
+                      class="h-full rounded-full"
                     />
                   </div>
                 </div>
                 <div class="min-w-0 space-y-1">
-                  <span class="block text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colUpSpeed') }}</span>
+                  <span class="block text-[11px] font-sans text-fg-muted truncate">{{
+                    t('agents.sidebar.colUpSpeed')
+                  }}</span>
                   <span class="text-fg truncate block">{{ formatRate(wk.metrics.txBytesPerSec) }}</span>
                 </div>
                 <div class="min-w-0 space-y-1">
-                  <span class="block text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colDownSpeed') }}</span>
+                  <span class="block text-[11px] font-sans text-fg-muted truncate">{{
+                    t('agents.sidebar.colDownSpeed')
+                  }}</span>
                   <span class="text-fg truncate block">{{ formatRate(wk.metrics.rxBytesPerSec) }}</span>
                 </div>
               </div>
             </template>
 
-            <div
-              v-else
-              class="@[700px]:col-span-5 @[960px]:col-span-7 text-[11px] font-mono text-fg-muted"
-            >
+            <div v-else class="@[700px]:col-span-5 @[960px]:col-span-7 text-[11px] font-mono text-fg-muted">
               {{ wk.online ? '-' : t('agents.sidebar.offlineStatus') }}
             </div>
 
-            <ChevronRight class="hidden @[700px]:block h-3.5 w-3.5 text-fg-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-fg justify-self-end" />
+            <ChevronRight
+              class="hidden @[700px]:block h-3.5 w-3.5 text-fg-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-fg justify-self-end"
+            />
           </button>
         </div>
       </div>

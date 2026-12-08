@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { TokenAutoRotateConfig } from '@/core/types.js';
 import { Globe, Info, RefreshCw, RotateCw, Settings, SlidersHorizontal } from '@lucide/vue';
 import SettingCard from '@/components/settings/SettingCard.vue';
@@ -16,6 +16,7 @@ import { getActivePinia } from 'pinia';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { resolveComponentQueryClient } from '@/lib/query-client.js';
+import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
 import { syncSettingsSnapshotToCache } from '@/queries/useAppDataQueries.js';
 import { rotateMyToken } from '@/lib/api.js';
 import { useI18n } from '@/i18n/index.js';
@@ -27,7 +28,6 @@ import {
 } from '@/core/domain/reserved-paths.js';
 import { getPanelDashboardPath, normalizePanelBasePath } from '@/utils/panel-path.js';
 import type { DisguiseConfig } from '@/composables/useSettingsLogic.js';
-import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 
 const props = defineProps<{
@@ -557,14 +557,8 @@ const subPortalRedirectUrlError = computed(() => {
         <div
           class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-md border border-line-subtle bg-inset/40 px-3.5 py-2.5"
         >
-          <div
-            :class="{ 'opacity-60': !tokenAutoRotate.enabled }"
-            class="flex items-center gap-2.5 transition-opacity"
-          >
-            <label
-              class="text-xs font-medium text-fg-muted whitespace-nowrap"
-              for="setting-token-rotate-interval"
-            >
+          <div :class="{ 'opacity-60': !tokenAutoRotate.enabled }" class="flex items-center gap-2.5 transition-opacity">
+            <label class="text-xs font-medium text-fg-muted whitespace-nowrap" for="setting-token-rotate-interval">
               {{ t('settings.tokenAutoRotateIntervalShort') }}
             </label>
             <div
@@ -842,7 +836,7 @@ const subPortalRedirectUrlError = computed(() => {
                 <Select
                   :model-value="settings.subPortalMode || 'portal'"
                   @update:model-value="
-                    patchSettings({ subPortalMode: (String($event || 'portal')) as 'portal' | 'redirect' | 'raw' })
+                    patchSettings({ subPortalMode: String($event || 'portal') as 'portal' | 'redirect' | 'raw' })
                   "
                 >
                   <SelectTrigger>
@@ -868,7 +862,9 @@ const subPortalRedirectUrlError = computed(() => {
             </div>
 
             <div v-if="settings.subPortalMode === 'redirect'" class="animate-fade-in-down">
-              <Label class="mb-1.5" for="setting-subPortalRedirectUrl">{{ t('settings.subPortalRedirectUrlLabel') }}</Label>
+              <Label class="mb-1.5" for="setting-subPortalRedirectUrl">{{
+                t('settings.subPortalRedirectUrlLabel')
+              }}</Label>
               <Input
                 id="setting-subPortalRedirectUrl"
                 :aria-invalid="Boolean(subPortalRedirectUrlError) || undefined"
@@ -913,11 +909,7 @@ const subPortalRedirectUrlError = computed(() => {
             class="flex flex-col sm:flex-row gap-4 sm:gap-6"
             @update:model-value="(val) => patchDisguiseConfig({ pageType: String(val) as DisguiseConfig['pageType'] })"
           >
-            <div
-              v-for="opt in disguisePageTypeOptions"
-              :key="opt.value"
-              class="flex items-center gap-1.5"
-            >
+            <div v-for="opt in disguisePageTypeOptions" :key="opt.value" class="flex items-center gap-1.5">
               <label :for="`disguise-${opt.value}`" class="flex items-center cursor-pointer group">
                 <RadioGroupItem :id="`disguise-${opt.value}`" :value="opt.value" />
                 <span class="ml-2.5 text-sm font-medium text-fg group-hover:text-fg">{{ t(opt.titleKey) }}</span>

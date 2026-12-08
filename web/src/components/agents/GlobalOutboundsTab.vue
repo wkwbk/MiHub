@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref } from 'vue';
 import { Activity, Globe2, Pencil, Plus, Search, Trash2, Zap } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
@@ -116,35 +116,35 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
     <!-- Top Bar Card -->
     <div class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4">
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-      <div class="relative w-full sm:w-64">
-        <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-        <input
-          v-model="searchQuery"
-          type="text"
-          :placeholder="t('agents.outbounds.searchPlaceholder')"
-          class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-        />
-      </div>
-      <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:shrink-0">
-        <button
-          v-if="outbounds.length > 0"
-          type="button"
-          :disabled="testingAll"
-          class="flex-1 sm:flex-none inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
-          @click="testGlobalOutbounds()"
-        >
-          <Activity class="h-3.5 w-3.5" :class="testingAll ? 'animate-pulse text-emerald-500' : ''" />
-          {{ testingAll ? t('agents.outbounds.testingAll') : t('agents.outbounds.testAllBtn') }}
-        </button>
-        <button
-          type="button"
-          class="flex-1 sm:flex-none inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
-          @click="emit('create')"
-        >
-          <Plus class="h-3.5 w-3.5" />
-          {{ t('agents.outbounds.createOutbound') }}
-        </button>
-      </div>
+        <div class="relative w-full sm:w-64">
+          <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            v-model="searchQuery"
+            :placeholder="t('agents.outbounds.searchPlaceholder')"
+            class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+            type="text"
+          />
+        </div>
+        <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:shrink-0">
+          <button
+            v-if="outbounds.length > 0"
+            :disabled="testingAll"
+            class="flex-1 sm:flex-none inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+            type="button"
+            @click="testGlobalOutbounds()"
+          >
+            <Activity :class="testingAll ? 'animate-pulse text-emerald-500' : ''" class="h-3.5 w-3.5" />
+            {{ testingAll ? t('agents.outbounds.testingAll') : t('agents.outbounds.testAllBtn') }}
+          </button>
+          <button
+            class="flex-1 sm:flex-none inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
+            type="button"
+            @click="emit('create')"
+          >
+            <Plus class="h-3.5 w-3.5" />
+            {{ t('agents.outbounds.createOutbound') }}
+          </button>
+        </div>
       </div>
     </div>
 
@@ -166,8 +166,8 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
       </div>
       <button
         v-if="outbounds.length === 0"
-        type="button"
         class="inline-flex h-8 px-3.5 items-center gap-1.5 rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
+        type="button"
         @click="emit('create')"
       >
         <Plus class="h-3.5 w-3.5" />
@@ -187,21 +187,25 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
               <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.outbounds.colLatencyCountry') }}</th>
               <th class="py-2.5 px-3 font-medium">{{ t('agents.outbounds.colWorkers') }}</th>
               <th class="w-16 py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.outbounds.colEnabled') }}</th>
-              <th class="py-2.5 px-3 font-medium text-right whitespace-nowrap">{{ t('agents.outbounds.colActions') }}</th>
+              <th class="py-2.5 px-3 font-medium text-right whitespace-nowrap">
+                {{ t('agents.outbounds.colActions') }}
+              </th>
             </tr>
           </thead>
           <tbody>
             <tr
               v-for="ob in filteredOutbounds"
               :key="ob.id"
-              class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
               :class="ob.enabled ? '' : 'opacity-65'"
+              class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
             >
               <td class="py-2.5 px-3 font-mono font-semibold text-fg whitespace-nowrap">
                 {{ ob.tag }}
               </td>
               <td class="py-2.5 px-3 whitespace-nowrap">
-                <span class="px-1.5 py-0.5 rounded border border-line bg-hover text-fg uppercase font-mono text-[11px] font-medium">
+                <span
+                  class="px-1.5 py-0.5 rounded border border-line bg-hover text-fg uppercase font-mono text-[11px] font-medium"
+                >
                   {{ ob.protocol }}
                 </span>
               </td>
@@ -217,7 +221,6 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
               <td class="py-2.5 px-3 whitespace-nowrap">
                 <template v-if="getTestResult(ob)">
                   <div
-                    class="inline-flex items-center gap-1.5"
                     :title="
                       [
                         getTestResult(ob)?.exitIp ? `IP: ${getTestResult(ob)?.exitIp}` : '',
@@ -228,10 +231,11 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
                         .filter(Boolean)
                         .join(' · ')
                     "
+                    class="inline-flex items-center gap-1.5"
                   >
                     <span
-                      class="inline-flex items-center px-1.5 py-0.5 rounded border font-mono text-[11px]"
                       :class="formatLatencyBadgeClass(getTestResult(ob)!.latencyMs, getTestResult(ob)!.ok)"
+                      class="inline-flex items-center px-1.5 py-0.5 rounded border font-mono text-[11px]"
                     >
                       {{
                         getTestResult(ob)!.probeMode === 'skipped'
@@ -273,35 +277,35 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
               <td class="py-2.5 px-3 whitespace-nowrap align-middle">
                 <div class="flex items-center h-7">
                   <Switch
-                    :model-value="ob.enabled"
-                    :disabled="togglingId === ob.id"
                     :aria-label="t('agents.outbounds.toggleAria', { tag: ob.tag })"
+                    :disabled="togglingId === ob.id"
+                    :model-value="ob.enabled"
                     @update:model-value="toggleOutbound(ob)"
                   />
                 </div>
               </td>
               <td class="py-2.5 px-3 text-right whitespace-nowrap space-x-1.5">
                 <button
-                  type="button"
                   :disabled="testingId === ob.id || testingAll"
-                  class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
                   :title="t('agents.outbounds.testRowTip')"
+                  class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+                  type="button"
                   @click="testGlobalOutbounds([ob.id])"
                 >
-                  <Zap class="h-3 w-3" :class="testingId === ob.id ? 'animate-pulse text-emerald-500' : ''" />
+                  <Zap :class="testingId === ob.id ? 'animate-pulse text-emerald-500' : ''" class="h-3 w-3" />
                   {{ testingId === ob.id ? t('agents.outbounds.testingOne') : t('agents.outbounds.testOne') }}
                 </button>
                 <button
-                  type="button"
                   class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+                  type="button"
                   @click="emit('edit', ob)"
                 >
                   <Pencil class="h-3 w-3" />
                   {{ t('agents.outbounds.edit') }}
                 </button>
                 <button
-                  type="button"
                   class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors"
+                  type="button"
                   @click="deleteOutbound(ob)"
                 >
                   <Trash2 class="h-3 w-3" />

@@ -1,19 +1,13 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useDataStore } from '@/stores/useDataStore.js';
-import { useManualNodes, type TagBatchMode } from '@/composables/useManualNodes.js';
+import { type TagBatchMode, useManualNodes } from '@/composables/useManualNodes.js';
 import type { DedupPlan } from '@/composables/manual-nodes/dedup.js';
 import { useSortingMode } from '@/composables/useSortingMode.js';
 import { useNodeForms } from '@/composables/useNodeForms.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import ManualNodePanel from '@/components/nodes/ManualNodePanel.vue';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { useI18n } from '@/i18n/index.js';
 import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
@@ -255,9 +249,9 @@ const lazyModals = useLazyModals({
       @delete="handleDeleteNodeWithCleanup"
       @edit="(id) => handleEditNode(manualNodes.find((n) => n.id === id))"
       @import="showSubscriptionImportModal = true"
-      @inspect-all="inspectNodes(manualNodes, { force: true })"
       @ping="pingNodeId"
       @reorder="reorderManualNodes"
+      @inspect-all="inspectNodes(manualNodes, { force: true })"
       @update:items-per-page="(val) => (manualNodesPerPage = val)"
       @update:ping-mode="setPingMode"
       @update:agent-probe-mode="setAgentProbeMode"
@@ -306,7 +300,12 @@ const lazyModals = useLazyModals({
       "
     />
 
-    <BatchTagModal v-if="lazyModals.batchTag" v-model:show="showBatchTagModal" :tags="manualNodeTags" @confirm="handleBatchTagConfirm" />
+    <BatchTagModal
+      v-if="lazyModals.batchTag"
+      v-model:show="showBatchTagModal"
+      :tags="manualNodeTags"
+      @confirm="handleBatchTagConfirm"
+    />
 
     <TagManagementModal
       v-if="lazyModals.tagManagement"
@@ -336,7 +335,12 @@ const lazyModals = useLazyModals({
           <Button
             type="button"
             variant="primary"
-            @click="async () => { await handleDeleteAllNodesWithCleanup(); showDeleteNodesModal = false; }"
+            @click="
+              async () => {
+                await handleDeleteAllNodesWithCleanup();
+                showDeleteNodesModal = false;
+              }
+            "
           >
             {{ t('actions.confirm') }}
           </Button>
@@ -363,7 +367,12 @@ const lazyModals = useLazyModals({
           <Button
             type="button"
             variant="primary"
-            @click="async () => { await confirmBatchDelete(); showBatchDeleteModal = false; }"
+            @click="
+              async () => {
+                await confirmBatchDelete();
+                showBatchDeleteModal = false;
+              }
+            "
           >
             {{ t('actions.confirm') }}
           </Button>

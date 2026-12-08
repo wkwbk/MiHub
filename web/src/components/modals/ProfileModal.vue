@@ -1,9 +1,8 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import type {
   CustomVisualRulesConfig,
   ManualNodeItem,
-  OperatorRule,
   ProfileConfig,
   ProfileExternalBackend,
   ProfileSubscriptionRef,
@@ -12,23 +11,17 @@ import type {
   TransformMode,
 } from '@/core/types.js';
 import { Folder, Loader2 } from '@lucide/vue';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import RecordConflictBanner from '@/components/ui/RecordConflictBanner.vue';
 import type { RecordConflictBannerModel } from '@/stores/useDataStore.js';
+import { useDataStore } from '@/stores/useDataStore.js';
 import ProfileForm from '@/components/modals/ProfileModal/ProfileForm.vue';
 import SubscriptionSelector from '@/components/modals/ProfileModal/SubscriptionSelector.vue';
 import SubProfileSelector from '@/components/modals/ProfileModal/SubProfileSelector.vue';
 import NodeSelector from '@/components/modals/ProfileModal/NodeSelector.vue';
 import type { EditableProfile } from '@/composables/useProfiles.js';
-import { useDataStore } from '@/stores/useDataStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
@@ -255,34 +248,34 @@ const hasTransformOverrides = computed(() => {
   const ext = p.externalBackend;
   const hasExtOverride = Boolean(
     ext &&
-      (String(ext.url || '').trim() ||
-        String(ext.templateUrl || '').trim() ||
-        typeof ext.sort === 'boolean' ||
-        typeof ext.tfo === 'boolean' ||
-        typeof ext.list === 'boolean'),
+    (String(ext.url || '').trim() ||
+      String(ext.templateUrl || '').trim() ||
+      typeof ext.sort === 'boolean' ||
+      typeof ext.tfo === 'boolean' ||
+      typeof ext.list === 'boolean'),
   );
   const prefix = p.prefixSettings;
   const hasPrefixOverride = Boolean(
     prefix &&
-      (String(prefix.manualNodePrefix || '').trim() ||
-        typeof prefix.enableManualNodes === 'boolean' ||
-        typeof prefix.enableSubscriptions === 'boolean' ||
-        typeof prefix.prependTagName === 'boolean'),
+    (String(prefix.manualNodePrefix || '').trim() ||
+      typeof prefix.enableManualNodes === 'boolean' ||
+      typeof prefix.enableSubscriptions === 'boolean' ||
+      typeof prefix.prependTagName === 'boolean'),
   );
   return Boolean(
     p.transformMode ||
-      p.smartPreset ||
-      String(p.templateConfig || '').trim() ||
-      p.customVisualRules ||
-      hasExtOverride ||
-      typeof p.enableUdp === 'boolean' ||
-      typeof p.skipCertVerify === 'boolean' ||
-      typeof p.enableRelay === 'boolean' ||
-      String(p.expiresAt || '').trim() ||
-      String(p.fetchMinInterval ?? '').trim() ||
-      p.fetchLimitMode ||
-      hasPrefixOverride ||
-      (Array.isArray(p.operators) && p.operators.length > 0),
+    p.smartPreset ||
+    String(p.templateConfig || '').trim() ||
+    p.customVisualRules ||
+    hasExtOverride ||
+    typeof p.enableUdp === 'boolean' ||
+    typeof p.skipCertVerify === 'boolean' ||
+    typeof p.enableRelay === 'boolean' ||
+    String(p.expiresAt || '').trim() ||
+    String(p.fetchMinInterval ?? '').trim() ||
+    p.fetchLimitMode ||
+    hasPrefixOverride ||
+    (Array.isArray(p.operators) && p.operators.length > 0),
   );
 });
 
@@ -291,15 +284,15 @@ const hasExtensionsOverrides = computed(() => {
   if (!p) return false;
   return Boolean(
     (p.portalMode && p.portalMode !== 'inherit') ||
-      String(p.portalRedirectUrl || '').trim() ||
-      String(p.portalNotice || '').trim() ||
-      typeof p.multiSocksEnabled === 'boolean' ||
-      typeof p.multiSocksLite === 'boolean' ||
-      Boolean(p.multiSocksListen) ||
-      String(p.multiSocksStartPort ?? '').trim() ||
-      String(p.multiSocksMaxPorts ?? '').trim() ||
-      String(p.multiSocksUsername || '').trim() ||
-      String(p.multiSocksPassword || '').trim(),
+    String(p.portalRedirectUrl || '').trim() ||
+    String(p.portalNotice || '').trim() ||
+    typeof p.multiSocksEnabled === 'boolean' ||
+    typeof p.multiSocksLite === 'boolean' ||
+    Boolean(p.multiSocksListen) ||
+    String(p.multiSocksStartPort ?? '').trim() ||
+    String(p.multiSocksMaxPorts ?? '').trim() ||
+    String(p.multiSocksUsername || '').trim() ||
+    String(p.multiSocksPassword || '').trim(),
   );
 });
 
@@ -729,182 +722,185 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
         </Tabs>
       </div>
 
-      <div ref="modalBodyRef" class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
-      <div v-if="localProfile" class="space-y-4">
-        <RecordConflictBanner
-          :conflict="conflict"
-          :is-saving="isSaving"
-          @force-save="handleForceSaveConflict"
-          @reload="emit('reload-conflict')"
-        />
-        <ProfileForm
-          v-model:local-profile="localProfile"
-          :active-section="activeModalTab"
-          :global-settings="dataStore.settings"
-          :prefix-toggle-options="prefixToggleOptions"
-          :profile-tags="allProfileTags"
-          :tag-prefix-toggle-options="tagPrefixToggleOptions"
-          :ui-text="uiText"
-        />
+      <div
+        ref="modalBodyRef"
+        class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5"
+      >
+        <div v-if="localProfile" class="space-y-4">
+          <RecordConflictBanner
+            :conflict="conflict"
+            :is-saving="isSaving"
+            @reload="emit('reload-conflict')"
+            @force-save="handleForceSaveConflict"
+          />
+          <ProfileForm
+            v-model:local-profile="localProfile"
+            :active-section="activeModalTab"
+            :global-settings="dataStore.settings"
+            :prefix-toggle-options="prefixToggleOptions"
+            :profile-tags="allProfileTags"
+            :tag-prefix-toggle-options="tagPrefixToggleOptions"
+            :ui-text="uiText"
+          />
 
-        <!-- 资源选择区（节点 / 订阅 / 订阅组） -->
-        <div v-show="activeModalTab === 'resources'" class="space-y-4" data-testid="profile-section-resources">
-          <div class="border-b border-line">
-            <nav
-              :aria-label="t('profileModal.tabsAriaLabel')"
-              class="-mb-px flex items-center gap-1 sm:gap-2 overflow-x-auto no-scrollbar"
-            >
-              <button
-                :class="[
-                  activeResourceTab === 'manualNodes'
-                    ? 'text-fg font-semibold'
-                    : 'text-fg-muted hover:text-fg font-medium',
-                  'relative shrink-0 whitespace-nowrap pb-2.5 pt-1.5 px-3 rounded-t-md! rounded-b-none! text-xs flex items-center gap-1.5 transition-colors cursor-pointer',
-                ]"
-                type="button"
-                @click="activeResourceTab = 'manualNodes'"
+          <!-- 资源选择区（节点 / 订阅 / 订阅组） -->
+          <div v-show="activeModalTab === 'resources'" class="space-y-4" data-testid="profile-section-resources">
+            <div class="border-b border-line">
+              <nav
+                :aria-label="t('profileModal.tabsAriaLabel')"
+                class="-mb-px flex items-center gap-1 sm:gap-2 overflow-x-auto no-scrollbar"
               >
-                <span>{{ t('profileModal.tabManualNodes') }}</span>
-                <span
-                  v-if="localProfile.manualNodes?.length"
-                  :class="
-                    activeResourceTab === 'manualNodes' ? 'border-line-strong text-fg' : 'border-line text-fg-muted'
-                  "
-                  class="px-1.5 py-0.5 rounded-full font-mono text-xs leading-none border bg-transparent font-semibold"
+                <button
+                  :class="[
+                    activeResourceTab === 'manualNodes'
+                      ? 'text-fg font-semibold'
+                      : 'text-fg-muted hover:text-fg font-medium',
+                    'relative shrink-0 whitespace-nowrap pb-2.5 pt-1.5 px-3 rounded-t-md! rounded-b-none! text-xs flex items-center gap-1.5 transition-colors cursor-pointer',
+                  ]"
+                  type="button"
+                  @click="activeResourceTab = 'manualNodes'"
                 >
-                  {{ localProfile.manualNodes.length }}
-                </span>
-                <span
-                  v-if="activeResourceTab === 'manualNodes'"
-                  class="absolute inset-x-0 bottom-0 h-0.5 bg-accent"
-                ></span>
-              </button>
+                  <span>{{ t('profileModal.tabManualNodes') }}</span>
+                  <span
+                    v-if="localProfile.manualNodes?.length"
+                    :class="
+                      activeResourceTab === 'manualNodes' ? 'border-line-strong text-fg' : 'border-line text-fg-muted'
+                    "
+                    class="px-1.5 py-0.5 rounded-full font-mono text-xs leading-none border bg-transparent font-semibold"
+                  >
+                    {{ localProfile.manualNodes.length }}
+                  </span>
+                  <span
+                    v-if="activeResourceTab === 'manualNodes'"
+                    class="absolute inset-x-0 bottom-0 h-0.5 bg-accent"
+                  ></span>
+                </button>
 
-              <button
-                :class="[
-                  activeResourceTab === 'subscriptions'
-                    ? 'text-fg font-semibold'
-                    : 'text-fg-muted hover:text-fg font-medium',
-                  'relative shrink-0 whitespace-nowrap pb-2.5 pt-1.5 px-3 rounded-t-md! rounded-b-none! text-xs flex items-center gap-1.5 transition-colors cursor-pointer',
-                ]"
-                type="button"
-                @click="activeResourceTab = 'subscriptions'"
-              >
-                <span>{{ t('profileModal.tabSubscriptions') }}</span>
-                <span
-                  v-if="localProfile.subscriptions?.length"
-                  :class="
-                    activeResourceTab === 'subscriptions' ? 'border-line-strong text-fg' : 'border-line text-fg-muted'
-                  "
-                  class="px-1.5 py-0.5 rounded-full font-mono text-xs leading-none border bg-transparent font-semibold"
+                <button
+                  :class="[
+                    activeResourceTab === 'subscriptions'
+                      ? 'text-fg font-semibold'
+                      : 'text-fg-muted hover:text-fg font-medium',
+                    'relative shrink-0 whitespace-nowrap pb-2.5 pt-1.5 px-3 rounded-t-md! rounded-b-none! text-xs flex items-center gap-1.5 transition-colors cursor-pointer',
+                  ]"
+                  type="button"
+                  @click="activeResourceTab = 'subscriptions'"
                 >
-                  {{ localProfile.subscriptions.length }}
-                </span>
-                <span
-                  v-if="activeResourceTab === 'subscriptions'"
-                  class="absolute inset-x-0 bottom-0 h-0.5 bg-accent"
-                ></span>
-              </button>
+                  <span>{{ t('profileModal.tabSubscriptions') }}</span>
+                  <span
+                    v-if="localProfile.subscriptions?.length"
+                    :class="
+                      activeResourceTab === 'subscriptions' ? 'border-line-strong text-fg' : 'border-line text-fg-muted'
+                    "
+                    class="px-1.5 py-0.5 rounded-full font-mono text-xs leading-none border bg-transparent font-semibold"
+                  >
+                    {{ localProfile.subscriptions.length }}
+                  </span>
+                  <span
+                    v-if="activeResourceTab === 'subscriptions'"
+                    class="absolute inset-x-0 bottom-0 h-0.5 bg-accent"
+                  ></span>
+                </button>
 
-              <button
-                :class="[
-                  activeResourceTab === 'subProfiles'
-                    ? 'text-fg font-semibold'
-                    : 'text-fg-muted hover:text-fg font-medium',
-                  'relative shrink-0 whitespace-nowrap pb-2.5 pt-1.5 px-3 rounded-t-md! rounded-b-none! text-xs flex items-center gap-1.5 transition-colors cursor-pointer',
-                ]"
-                type="button"
-                @click="activeResourceTab = 'subProfiles'"
-              >
-                <span>{{ t('profileModal.tabSubProfiles') }}</span>
-                <span
-                  v-if="localProfile.subProfiles?.length"
-                  :class="
-                    activeResourceTab === 'subProfiles' ? 'border-line-strong text-fg' : 'border-line text-fg-muted'
-                  "
-                  class="px-1.5 py-0.5 rounded-full font-mono text-xs leading-none border bg-transparent font-semibold"
+                <button
+                  :class="[
+                    activeResourceTab === 'subProfiles'
+                      ? 'text-fg font-semibold'
+                      : 'text-fg-muted hover:text-fg font-medium',
+                    'relative shrink-0 whitespace-nowrap pb-2.5 pt-1.5 px-3 rounded-t-md! rounded-b-none! text-xs flex items-center gap-1.5 transition-colors cursor-pointer',
+                  ]"
+                  type="button"
+                  @click="activeResourceTab = 'subProfiles'"
                 >
-                  {{ localProfile.subProfiles.length }}
-                </span>
-                <span
-                  v-if="activeResourceTab === 'subProfiles'"
-                  class="absolute inset-x-0 bottom-0 h-0.5 bg-accent"
-                ></span>
-              </button>
+                  <span>{{ t('profileModal.tabSubProfiles') }}</span>
+                  <span
+                    v-if="localProfile.subProfiles?.length"
+                    :class="
+                      activeResourceTab === 'subProfiles' ? 'border-line-strong text-fg' : 'border-line text-fg-muted'
+                    "
+                    class="px-1.5 py-0.5 rounded-full font-mono text-xs leading-none border bg-transparent font-semibold"
+                  >
+                    {{ localProfile.subProfiles.length }}
+                  </span>
+                  <span
+                    v-if="activeResourceTab === 'subProfiles'"
+                    class="absolute inset-x-0 bottom-0 h-0.5 bg-accent"
+                  ></span>
+                </button>
 
-              <button
-                :class="[
-                  activeResourceTab === 'all' ? 'text-fg font-semibold' : 'text-fg-muted hover:text-fg font-medium',
-                  'relative shrink-0 whitespace-nowrap pb-2.5 pt-1.5 px-3 rounded-t-md! rounded-b-none! text-xs flex items-center gap-1.5 transition-colors cursor-pointer',
-                ]"
-                type="button"
-                @click="activeResourceTab = 'all'"
-              >
-                <span>{{ t('profileModal.tabAll') }}</span>
-                <span v-if="activeResourceTab === 'all'" class="absolute inset-x-0 bottom-0 h-0.5 bg-accent"></span>
-              </button>
-            </nav>
-          </div>
-
-          <div :class="activeResourceTab === 'all' ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6' : ''">
-            <div v-show="activeResourceTab === 'manualNodes' || activeResourceTab === 'all'">
-              <NodeSelector
-                :active-tag-filters="activeManualNodeTagFilters"
-                :filtered-nodes="filteredManualNodes"
-                :layout="activeResourceTab === 'all' ? 'stacked' : 'split'"
-                :nodes="allManualNodes"
-                :search-term="nodeSearchTerm"
-                :selected-ids="localProfile.manualNodes || []"
-                :tags="manualNodeTags"
-                @update:search-term="nodeSearchTerm = $event"
-                @update:tag-filters="activeManualNodeTagFilters = $event"
-                @update:selected-ids="updateSelectedIds('manualNodes', $event)"
-                @toggle-selection="toggleSelection('manualNodes', $event)"
-                @select-all="handleSelectAll('manualNodes', filteredManualNodes)"
-                @deselect-all="handleDeselectAll('manualNodes', filteredManualNodes)"
-              />
+                <button
+                  :class="[
+                    activeResourceTab === 'all' ? 'text-fg font-semibold' : 'text-fg-muted hover:text-fg font-medium',
+                    'relative shrink-0 whitespace-nowrap pb-2.5 pt-1.5 px-3 rounded-t-md! rounded-b-none! text-xs flex items-center gap-1.5 transition-colors cursor-pointer',
+                  ]"
+                  type="button"
+                  @click="activeResourceTab = 'all'"
+                >
+                  <span>{{ t('profileModal.tabAll') }}</span>
+                  <span v-if="activeResourceTab === 'all'" class="absolute inset-x-0 bottom-0 h-0.5 bg-accent"></span>
+                </button>
+              </nav>
             </div>
 
-            <div v-show="activeResourceTab === 'subscriptions' || activeResourceTab === 'all'">
-              <SubscriptionSelector
-                :active-tag-filters="activeSubscriptionTagFilters"
-                :filtered-subscriptions="filteredSubscriptions"
-                :layout="activeResourceTab === 'all' ? 'stacked' : 'split'"
-                :search-term="subscriptionSearchTerm"
-                :selected-ids="localProfile.subscriptions || []"
-                :subscriptions="selectableSubscriptions"
-                :tags="subscriptionTags"
-                @update:search-term="subscriptionSearchTerm = $event"
-                @update:tag-filters="activeSubscriptionTagFilters = $event"
-                @update:selected-ids="updateSelectedIds('subscriptions', $event)"
-                @toggle-selection="toggleSelection('subscriptions', $event)"
-                @select-all="handleSelectAll('subscriptions', filteredSubscriptions)"
-                @deselect-all="handleDeselectAll('subscriptions', filteredSubscriptions)"
-              />
-            </div>
+            <div :class="activeResourceTab === 'all' ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6' : ''">
+              <div v-show="activeResourceTab === 'manualNodes' || activeResourceTab === 'all'">
+                <NodeSelector
+                  :active-tag-filters="activeManualNodeTagFilters"
+                  :filtered-nodes="filteredManualNodes"
+                  :layout="activeResourceTab === 'all' ? 'stacked' : 'split'"
+                  :nodes="allManualNodes"
+                  :search-term="nodeSearchTerm"
+                  :selected-ids="localProfile.manualNodes || []"
+                  :tags="manualNodeTags"
+                  @update:search-term="nodeSearchTerm = $event"
+                  @update:tag-filters="activeManualNodeTagFilters = $event"
+                  @update:selected-ids="updateSelectedIds('manualNodes', $event)"
+                  @toggle-selection="toggleSelection('manualNodes', $event)"
+                  @select-all="handleSelectAll('manualNodes', filteredManualNodes)"
+                  @deselect-all="handleDeselectAll('manualNodes', filteredManualNodes)"
+                />
+              </div>
 
-            <div v-show="activeResourceTab === 'subProfiles' || activeResourceTab === 'all'">
-              <SubProfileSelector
-                :active-tag-filters="activeSubProfileTagFilters"
-                :all-profiles="storeProfiles"
-                :filtered-profiles="filteredSubProfiles"
-                :layout="activeResourceTab === 'all' ? 'stacked' : 'split'"
-                :profiles="selectableSubProfiles"
-                :search-term="subProfileSearchTerm"
-                :selected-ids="localProfile.subProfiles || []"
-                :tags="subProfileTags"
-                :target-profile-id="localProfile.id || props.profile?.id || ''"
-                @update:search-term="subProfileSearchTerm = $event"
-                @update:tag-filters="activeSubProfileTagFilters = $event"
-                @update:selected-ids="updateSelectedIds('subProfiles', $event)"
-                @toggle-selection="toggleSelection('subProfiles', $event)"
-                @select-all="handleSelectAll('subProfiles', $event)"
-                @deselect-all="handleDeselectAll('subProfiles', filteredSubProfiles)"
-              />
+              <div v-show="activeResourceTab === 'subscriptions' || activeResourceTab === 'all'">
+                <SubscriptionSelector
+                  :active-tag-filters="activeSubscriptionTagFilters"
+                  :filtered-subscriptions="filteredSubscriptions"
+                  :layout="activeResourceTab === 'all' ? 'stacked' : 'split'"
+                  :search-term="subscriptionSearchTerm"
+                  :selected-ids="localProfile.subscriptions || []"
+                  :subscriptions="selectableSubscriptions"
+                  :tags="subscriptionTags"
+                  @update:search-term="subscriptionSearchTerm = $event"
+                  @update:tag-filters="activeSubscriptionTagFilters = $event"
+                  @update:selected-ids="updateSelectedIds('subscriptions', $event)"
+                  @toggle-selection="toggleSelection('subscriptions', $event)"
+                  @select-all="handleSelectAll('subscriptions', filteredSubscriptions)"
+                  @deselect-all="handleDeselectAll('subscriptions', filteredSubscriptions)"
+                />
+              </div>
+
+              <div v-show="activeResourceTab === 'subProfiles' || activeResourceTab === 'all'">
+                <SubProfileSelector
+                  :active-tag-filters="activeSubProfileTagFilters"
+                  :all-profiles="storeProfiles"
+                  :filtered-profiles="filteredSubProfiles"
+                  :layout="activeResourceTab === 'all' ? 'stacked' : 'split'"
+                  :profiles="selectableSubProfiles"
+                  :search-term="subProfileSearchTerm"
+                  :selected-ids="localProfile.subProfiles || []"
+                  :tags="subProfileTags"
+                  :target-profile-id="localProfile.id || props.profile?.id || ''"
+                  @update:search-term="subProfileSearchTerm = $event"
+                  @update:tag-filters="activeSubProfileTagFilters = $event"
+                  @update:selected-ids="updateSelectedIds('subProfiles', $event)"
+                  @toggle-selection="toggleSelection('subProfiles', $event)"
+                  @select-all="handleSelectAll('subProfiles', $event)"
+                  @deselect-all="handleDeselectAll('subProfiles', filteredSubProfiles)"
+                />
+              </div>
             </div>
           </div>
         </div>
-      </div>
       </div>
       <DialogFooter>
         <Button type="button" variant="secondary" @click="emit('update:show', false)">

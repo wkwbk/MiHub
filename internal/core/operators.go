@@ -132,7 +132,6 @@ func normalizeRules(rules any) []RegexRule {
 	return nil
 }
 
-
 func NodeURLsToRecords(nodeURLs []string, ensureRegion, enableEmoji bool) []*NodeRecord {
 	res := make([]*NodeRecord, 0, len(nodeURLs))
 	for _, raw := range nodeURLs {
@@ -176,7 +175,6 @@ func RecordsToNodeURLs(records []*NodeRecord) []string {
 func stripSingleLeadingEmoji(name string) string {
 	return strings.TrimSpace(leadFlagRe.ReplaceAllString(name, ""))
 }
-
 
 func parseSortKeys(raw any) []OperatorSortKey {
 	arr, ok := raw.([]any)

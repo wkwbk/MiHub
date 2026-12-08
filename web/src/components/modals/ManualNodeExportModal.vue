@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import type { ManualNodeItem } from '@/core/types.js';
 import { Info } from '@lucide/vue';
@@ -9,10 +9,10 @@ import { resolveInitialResourceScope } from '@/composables/common/export-utils.j
 import {
   buildExportFilename,
   buildNodesExportPayload,
-  resolveExportNodes,
   type NodeExportFormat,
   type NodeExportResult,
   type NodeExportScope,
+  resolveExportNodes,
 } from '@/composables/manual-nodes/export.js';
 
 const props = withDefaults(
@@ -135,7 +135,16 @@ const refreshPreview = async (): Promise<void> => {
 };
 
 watch(
-  [() => props.show, scope, format, onlyEnabled, syncNodeName, readableFragment, () => props.manualNodes, () => props.filteredNodes],
+  [
+    () => props.show,
+    scope,
+    format,
+    onlyEnabled,
+    syncNodeName,
+    readableFragment,
+    () => props.manualNodes,
+    () => props.filteredNodes,
+  ],
   ([visible]) => {
     if (visible) {
       void refreshPreview();
@@ -174,8 +183,16 @@ watch(
     dialog-size="4xl"
     prefer-filtered-when-idle
     trigger-class="px-3 py-1.5"
-    @update:format="(val) => { format = val as NodeExportFormat; }"
-    @update:scope="(val) => { scope = val; }"
+    @update:format="
+      (val) => {
+        format = val as NodeExportFormat;
+      }
+    "
+    @update:scope="
+      (val) => {
+        scope = val;
+      }
+    "
     @update:show="emit('update:show', $event)"
   >
     <template #options>

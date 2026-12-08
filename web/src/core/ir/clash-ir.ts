@@ -21,11 +21,7 @@ export function nodeIRToClashProxy(
 ): ClashProxy | null {
   if (!ir || typeof ir !== 'object') return null;
 
-  const {
-    stripMetadata = false,
-    stripEchFingerprintConflict = true,
-    validateClientFingerprint = true,
-  } = options;
+  const { stripMetadata = false, stripEchFingerprintConflict = true, validateClientFingerprint = true } = options;
 
   const protocol = String(ir.protocol || '').toLowerCase();
   const clashType =

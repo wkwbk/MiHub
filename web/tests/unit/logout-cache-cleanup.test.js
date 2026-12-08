@@ -53,9 +53,7 @@ describe('logout and 401 full memory and query cache cleanup', () => {
     apiMocks.fetchInitialData.mockResolvedValue({
       success: true,
       data: {
-        resources: [
-          { id: 'sub-1', name: 'Airport', url: 'https://sub.example/feed', enabled: true, tags: [] },
-        ],
+        resources: [{ id: 'sub-1', name: 'Airport', url: 'https://sub.example/feed', enabled: true, tags: [] }],
         profiles: [{ id: 'prof-1', name: 'Daily', enabled: true, tags: [] }],
         ruleTemplates: [{ id: 'tpl-1', name: 'Rule' }],
         config: { siteName: 'SecretPanel', panelBasePath: '/admin-secret' },

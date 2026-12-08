@@ -1,13 +1,7 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, nextTick, ref, watch } from 'vue';
 import { Check, Copy, Download, QrCode, X } from '@lucide/vue';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { formatNodeDetailYaml, parseNodeDetail } from '@/utils/node-detail.js';
@@ -20,9 +14,9 @@ import { formatInspectCountryDisplay } from '@/composables/manual-nodes/country-
 import {
   getIpFamily,
   isDualStackDirectInspect,
+  type NodeInspectInfo,
   normalizeCountryCode,
   normalizeIp,
-  type NodeInspectInfo,
 } from '@/composables/manual-nodes/filters.js';
 
 interface NetworkDisplayItem {
@@ -119,7 +113,9 @@ const networkItems = computed<NetworkDisplayItem[]>(() => {
   const exitIp = typeof info.exitIp === 'string' ? info.exitIp.trim() : '';
   const isRelay = Boolean(info.isRelay || info.networkType === 'relay');
   const isSameIpDirect =
-    !isRelay && info.networkType !== 'cdn' && Boolean(entryIp && exitIp && normalizeIp(entryIp) === normalizeIp(exitIp));
+    !isRelay &&
+    info.networkType !== 'cdn' &&
+    Boolean(entryIp && exitIp && normalizeIp(entryIp) === normalizeIp(exitIp));
   const entryFamily = getIpFamily(entryIp);
   const exitFamily = getIpFamily(exitIp);
   const isDualStackDirect = isDualStackDirectInspect(info);
@@ -319,183 +315,183 @@ const closeModal = (): void => {
       </DialogHeader>
 
       <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-3.5 sm:px-6 sm:py-4">
-      <div class="space-y-5">
-        <Tabs v-if="detail.parsed || detail.rawUrl" v-model="activeTab">
-          <TabsList variant="modal" data-testid="node-detail-tabs">
-            <TabsTrigger variant="modal" value="structured">
-              {{ t('nodeDetail.tabStructured') }}
-            </TabsTrigger>
-            <TabsTrigger v-if="detail.parsed" variant="modal" value="yaml">
-              {{ t('nodeDetail.tabYaml') }}
-            </TabsTrigger>
-            <TabsTrigger v-if="detail.parsed" variant="modal" value="json">
-              {{ t('nodeDetail.tabJson') }}
-            </TabsTrigger>
-            <TabsTrigger v-if="detail.rawUrl" variant="modal" data-testid="node-detail-qrcode-tab" value="qrcode">
-              <QrCode class="h-3.5 w-3.5 shrink-0" />
-              {{ t('nodeDetail.tabQrCode') }}
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <div class="space-y-5">
+          <Tabs v-if="detail.parsed || detail.rawUrl" v-model="activeTab">
+            <TabsList data-testid="node-detail-tabs" variant="modal">
+              <TabsTrigger value="structured" variant="modal">
+                {{ t('nodeDetail.tabStructured') }}
+              </TabsTrigger>
+              <TabsTrigger v-if="detail.parsed" value="yaml" variant="modal">
+                {{ t('nodeDetail.tabYaml') }}
+              </TabsTrigger>
+              <TabsTrigger v-if="detail.parsed" value="json" variant="modal">
+                {{ t('nodeDetail.tabJson') }}
+              </TabsTrigger>
+              <TabsTrigger v-if="detail.rawUrl" data-testid="node-detail-qrcode-tab" value="qrcode" variant="modal">
+                <QrCode class="h-3.5 w-3.5 shrink-0" />
+                {{ t('nodeDetail.tabQrCode') }}
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
 
-        <div
-          v-if="!detail.parsed"
-          class="rounded-md border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-300"
-        >
-          {{ t('nodeDetail.unsupportedNotice') }}
-        </div>
+          <div
+            v-if="!detail.parsed"
+            class="rounded-md border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-300"
+          >
+            {{ t('nodeDetail.unsupportedNotice') }}
+          </div>
 
-        <div v-if="activeTab === 'structured'" class="space-y-4">
-          <section v-if="networkItems.length > 0">
-            <h4 class="mb-1.5 px-1 text-xs font-medium uppercase tracking-wider text-fg-muted">
-              {{ t('nodeDetail.sectionNetwork') }}
-            </h4>
-            <div class="modal-section-card rounded-md overflow-hidden">
-              <div class="modal-row-list">
-                <div
-                  v-for="item in networkItems"
-                  :key="item.key"
-                  class="modal-row-hover flex items-start justify-between gap-3 px-3.5 py-2.5 text-xs transition-colors"
-                >
-                  <span class="shrink-0 font-medium leading-5 text-fg-muted min-w-24 sm:min-w-35">
-                    {{ item.label }}
-                  </span>
-                  <div class="flex min-w-0 flex-1 items-start justify-end gap-1.5">
-                    <span class="break-all text-right font-mono leading-5 text-fg">
-                      {{ item.display }}
+          <div v-if="activeTab === 'structured'" class="space-y-4">
+            <section v-if="networkItems.length > 0">
+              <h4 class="mb-1.5 px-1 text-xs font-medium uppercase tracking-wider text-fg-muted">
+                {{ t('nodeDetail.sectionNetwork') }}
+              </h4>
+              <div class="modal-section-card rounded-md overflow-hidden">
+                <div class="modal-row-list">
+                  <div
+                    v-for="item in networkItems"
+                    :key="item.key"
+                    class="modal-row-hover flex items-start justify-between gap-3 px-3.5 py-2.5 text-xs transition-colors"
+                  >
+                    <span class="shrink-0 font-medium leading-5 text-fg-muted min-w-24 sm:min-w-35">
+                      {{ item.label }}
                     </span>
-                    <button
-                      v-if="item.copyable"
-                      :aria-label="t('actions.copy')"
-                      :title="t('actions.copy')"
-                      class="flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-fg-subtle transition-colors hover:bg-hover hover:text-fg"
-                      type="button"
-                      @click="copyText(item.display, item.key)"
-                    >
-                      <Check v-if="copiedKey === item.key" class="h-3.5 w-3.5 text-status-success" />
-                      <Copy v-else class="h-3.5 w-3.5" />
-                    </button>
+                    <div class="flex min-w-0 flex-1 items-start justify-end gap-1.5">
+                      <span class="break-all text-right font-mono leading-5 text-fg">
+                        {{ item.display }}
+                      </span>
+                      <button
+                        v-if="item.copyable"
+                        :aria-label="t('actions.copy')"
+                        :title="t('actions.copy')"
+                        class="flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-fg-subtle transition-colors hover:bg-hover hover:text-fg"
+                        type="button"
+                        @click="copyText(item.display, item.key)"
+                      >
+                        <Check v-if="copiedKey === item.key" class="h-3.5 w-3.5 text-status-success" />
+                        <Copy v-else class="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
-          </section>
+            </section>
 
-          <section v-for="section in detail.sections" :key="section.id">
-            <h4 class="mb-1.5 px-1 text-xs font-medium uppercase tracking-wider text-fg-muted">
-              {{ t(sectionTitleMap[section.id] || section.id) }}
-            </h4>
-            <div class="modal-section-card rounded-md overflow-hidden">
-              <div class="modal-row-list">
-                <div
-                  v-for="item in section.items"
-                  :key="item.key"
-                  class="modal-row-hover flex items-start justify-between gap-3 px-3.5 py-2.5 text-xs transition-colors"
-                >
-                  <span class="shrink-0 font-medium leading-5 text-fg-muted min-w-24 sm:min-w-35">
-                    {{ item.label }}
-                  </span>
-                  <div class="flex min-w-0 flex-1 items-start justify-end gap-1.5">
-                    <span
-                      v-if="item.kind === 'boolean'"
-                      :class="
-                        item.value
-                          ? 'border-emerald-500/30 bg-emerald-500/10 text-status-success'
-                          : 'border-line-strong bg-active text-fg-muted'
-                      "
-                      class="inline-flex items-center rounded-sm border px-1.5 py-0.5 font-mono text-xs"
-                    >
-                      {{ item.display }}
+            <section v-for="section in detail.sections" :key="section.id">
+              <h4 class="mb-1.5 px-1 text-xs font-medium uppercase tracking-wider text-fg-muted">
+                {{ t(sectionTitleMap[section.id] || section.id) }}
+              </h4>
+              <div class="modal-section-card rounded-md overflow-hidden">
+                <div class="modal-row-list">
+                  <div
+                    v-for="item in section.items"
+                    :key="item.key"
+                    class="modal-row-hover flex items-start justify-between gap-3 px-3.5 py-2.5 text-xs transition-colors"
+                  >
+                    <span class="shrink-0 font-medium leading-5 text-fg-muted min-w-24 sm:min-w-35">
+                      {{ item.label }}
                     </span>
-                    <span v-else class="break-all text-right font-mono leading-5 text-fg">
-                      {{ item.display }}
-                    </span>
-                    <button
-                      v-if="item.copyable"
-                      :aria-label="t('actions.copy')"
-                      :title="t('actions.copy')"
-                      class="flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-fg-subtle transition-colors hover:bg-hover hover:text-fg"
-                      type="button"
-                      @click="copyText(item.display, item.key)"
-                    >
-                      <Check v-if="copiedKey === item.key" class="h-3.5 w-3.5 text-status-success" />
-                      <Copy v-else class="h-3.5 w-3.5" />
-                    </button>
+                    <div class="flex min-w-0 flex-1 items-start justify-end gap-1.5">
+                      <span
+                        v-if="item.kind === 'boolean'"
+                        :class="
+                          item.value
+                            ? 'border-emerald-500/30 bg-emerald-500/10 text-status-success'
+                            : 'border-line-strong bg-active text-fg-muted'
+                        "
+                        class="inline-flex items-center rounded-sm border px-1.5 py-0.5 font-mono text-xs"
+                      >
+                        {{ item.display }}
+                      </span>
+                      <span v-else class="break-all text-right font-mono leading-5 text-fg">
+                        {{ item.display }}
+                      </span>
+                      <button
+                        v-if="item.copyable"
+                        :aria-label="t('actions.copy')"
+                        :title="t('actions.copy')"
+                        class="flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-fg-subtle transition-colors hover:bg-hover hover:text-fg"
+                        type="button"
+                        @click="copyText(item.display, item.key)"
+                      >
+                        <Check v-if="copiedKey === item.key" class="h-3.5 w-3.5 text-status-success" />
+                        <Copy v-else class="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
-          </section>
+            </section>
 
-          <section v-if="detail.rawUrl">
-            <h4 class="mb-1.5 px-1 text-xs font-medium uppercase tracking-wider text-fg-muted">
-              {{ t('nodeDetail.rawUrl') }}
-            </h4>
+            <section v-if="detail.rawUrl">
+              <h4 class="mb-1.5 px-1 text-xs font-medium uppercase tracking-wider text-fg-muted">
+                {{ t('nodeDetail.rawUrl') }}
+              </h4>
+              <div class="modal-inset-surface rounded-md overflow-hidden">
+                <pre
+                  class="modal-scrollbar max-h-28 overflow-auto whitespace-pre-wrap break-all px-3.5 py-2.5 font-mono text-xs leading-relaxed text-fg-muted"
+                  >{{ detail.rawUrl }}</pre>
+              </div>
+            </section>
+          </div>
+
+          <div v-else-if="activeTab === 'yaml'">
+            <div class="mb-1.5 flex items-center justify-between px-1">
+              <h4 class="text-xs font-medium uppercase tracking-wider text-fg-muted">Clash Proxy YAML</h4>
+              <button
+                class="inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover hover:text-fg"
+                type="button"
+                @click="copyText(displayedYaml, '__yaml__')"
+              >
+                <Check v-if="copiedKey === '__yaml__'" class="h-3 w-3 text-status-success" />
+                <Copy v-else class="h-3 w-3" />
+                {{ t('nodeDetail.copyYaml') }}
+              </button>
+            </div>
             <div class="modal-inset-surface rounded-md overflow-hidden">
               <pre
-                class="modal-scrollbar max-h-28 overflow-auto whitespace-pre-wrap break-all px-3.5 py-2.5 font-mono text-xs leading-relaxed text-fg-muted"
-                >{{ detail.rawUrl }}</pre>
+                class="modal-scrollbar max-h-105 overflow-auto px-3.5 py-3 font-mono text-xs leading-relaxed text-fg"
+                >{{ displayedYaml }}</pre>
             </div>
-          </section>
-        </div>
+          </div>
 
-        <div v-else-if="activeTab === 'yaml'">
-          <div class="mb-1.5 flex items-center justify-between px-1">
-            <h4 class="text-xs font-medium uppercase tracking-wider text-fg-muted">Clash Proxy YAML</h4>
+          <div v-else-if="activeTab === 'json'">
+            <div class="mb-1.5 flex items-center justify-between px-1">
+              <h4 class="text-xs font-medium uppercase tracking-wider text-fg-muted">JSON</h4>
+              <button
+                class="inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover hover:text-fg"
+                type="button"
+                @click="copyText(detail.formattedJson, '__json__')"
+              >
+                <Check v-if="copiedKey === '__json__'" class="h-3 w-3 text-status-success" />
+                <Copy v-else class="h-3 w-3" />
+                {{ t('nodeDetail.copyJson') }}
+              </button>
+            </div>
+            <div class="modal-inset-surface rounded-md overflow-hidden">
+              <pre
+                class="modal-scrollbar max-h-105 overflow-auto px-3.5 py-3 font-mono text-xs leading-relaxed text-fg"
+                >{{ detail.formattedJson }}</pre>
+            </div>
+          </div>
+
+          <div v-else-if="activeTab === 'qrcode'" class="flex flex-col items-center gap-4 py-4">
+            <div class="rounded-md border border-line bg-white p-3">
+              <canvas ref="qrCanvasRef" class="h-64 w-64 rounded-sm"></canvas>
+            </div>
+            <p class="max-w-xs text-center text-xs leading-relaxed text-fg-subtle">
+              {{ t('qr.nodeScanHint') }}
+            </p>
             <button
-              class="inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover hover:text-fg"
+              class="inline-flex items-center gap-2 rounded-md bg-accent px-5 py-2 text-xs font-medium text-accent-fg transition-opacity hover:opacity-90"
               type="button"
-              @click="copyText(displayedYaml, '__yaml__')"
+              @click="downloadNodeQrCode"
             >
-              <Check v-if="copiedKey === '__yaml__'" class="h-3 w-3 text-status-success" />
-              <Copy v-else class="h-3 w-3" />
-              {{ t('nodeDetail.copyYaml') }}
+              <Download class="h-4 w-4" />
+              {{ t('qr.saveImage') }}
             </button>
           </div>
-          <div class="modal-inset-surface rounded-md overflow-hidden">
-            <pre
-              class="modal-scrollbar max-h-105 overflow-auto px-3.5 py-3 font-mono text-xs leading-relaxed text-fg"
-              >{{ displayedYaml }}</pre>
-          </div>
         </div>
-
-        <div v-else-if="activeTab === 'json'">
-          <div class="mb-1.5 flex items-center justify-between px-1">
-            <h4 class="text-xs font-medium uppercase tracking-wider text-fg-muted">JSON</h4>
-            <button
-              class="inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover hover:text-fg"
-              type="button"
-              @click="copyText(detail.formattedJson, '__json__')"
-            >
-              <Check v-if="copiedKey === '__json__'" class="h-3 w-3 text-status-success" />
-              <Copy v-else class="h-3 w-3" />
-              {{ t('nodeDetail.copyJson') }}
-            </button>
-          </div>
-          <div class="modal-inset-surface rounded-md overflow-hidden">
-            <pre
-              class="modal-scrollbar max-h-105 overflow-auto px-3.5 py-3 font-mono text-xs leading-relaxed text-fg"
-              >{{ detail.formattedJson }}</pre>
-          </div>
-        </div>
-
-        <div v-else-if="activeTab === 'qrcode'" class="flex flex-col items-center gap-4 py-4">
-          <div class="rounded-md border border-line bg-white p-3">
-            <canvas ref="qrCanvasRef" class="h-64 w-64 rounded-sm"></canvas>
-          </div>
-          <p class="max-w-xs text-center text-xs leading-relaxed text-fg-subtle">
-            {{ t('qr.nodeScanHint') }}
-          </p>
-          <button
-            class="inline-flex items-center gap-2 rounded-md bg-accent px-5 py-2 text-xs font-medium text-accent-fg transition-opacity hover:opacity-90"
-            type="button"
-            @click="downloadNodeQrCode"
-          >
-            <Download class="h-4 w-4" />
-            {{ t('qr.saveImage') }}
-          </button>
-        </div>
-      </div>
       </div>
 
       <DialogFooter v-if="detail.rawUrl">

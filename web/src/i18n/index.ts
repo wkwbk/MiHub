@@ -1,5 +1,5 @@
-import { computed, inject, readonly, ref, shallowRef } from 'vue';
 import type { App, InjectionKey, Ref } from 'vue';
+import { computed, inject, readonly, ref, shallowRef } from 'vue';
 import { readRawPreference, writeRawPreference } from '@/utils/local-preference.js';
 import zhCN from '@/i18n/locales/zh-CN.js';
 

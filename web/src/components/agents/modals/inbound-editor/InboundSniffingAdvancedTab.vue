@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import { useI18n } from '@/i18n/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -44,10 +44,10 @@ const hasProtocolAdvanced = computed(
         <div class="flex flex-wrap items-center gap-2">
           <input
             v-model.number="form.totalGBInput"
-            type="number"
+            class="w-28 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg font-mono focus:border-line-strong focus:outline-none"
             min="0"
             step="1"
-            class="w-28 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg font-mono focus:border-line-strong focus:outline-none"
+            type="number"
           />
           <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.totalGbUnit') }}</span>
           <div class="w-full sm:w-40">
@@ -69,8 +69,8 @@ const hasProtocolAdvanced = computed(
         <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.expiryLabel') }}</span>
         <input
           v-model="form.expiryLocal"
-          type="datetime-local"
           class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg focus:border-line-strong focus:outline-none"
+          type="datetime-local"
         />
       </label>
 
@@ -79,17 +79,17 @@ const hasProtocolAdvanced = computed(
         <div class="flex flex-col sm:flex-row gap-2">
           <input
             v-model="form.shareHost"
-            type="text"
             :placeholder="t('agents.modals.inboundEditor.shareHostPlaceholder')"
             class="w-full sm:flex-1 sm:min-w-0 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+            type="text"
           />
           <input
             v-model.number="form.sharePort"
-            type="number"
-            min="0"
-            max="65535"
             :placeholder="t('agents.modals.inboundEditor.sharePortPlaceholder')"
             class="w-full sm:w-32 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg font-mono focus:border-line-strong focus:outline-none"
+            max="65535"
+            min="0"
+            type="number"
           />
         </div>
       </div>
@@ -101,10 +101,10 @@ const hasProtocolAdvanced = computed(
         {{ cap.label }} · {{ t('agents.modals.inboundEditor.protocolAdvancedSectionTitle') }}
       </div>
       <InboundProtocolTab
-        mode="advanced"
         :cap="cap"
         :form="form"
         :generating-vless-enc="generatingVlessEnc"
+        mode="advanced"
         @generate-vless-enc-keys="emit('generate-vless-enc-keys')"
       />
     </div>
@@ -124,13 +124,13 @@ const hasProtocolAdvanced = computed(
           <button
             v-for="dest in SNIFFING_DEST_OPTIONS"
             :key="dest"
-            type="button"
-            class="px-2.5 py-1 rounded border text-[11px] font-mono transition-colors"
             :class="
               form.sniffDestOverride.includes(dest)
                 ? 'border-accent bg-accent/15 text-fg font-medium'
                 : 'border-line bg-inset text-fg-muted'
             "
+            class="px-2.5 py-1 rounded border text-[11px] font-mono transition-colors"
+            type="button"
             @click="emit('toggle-sniff-dest', dest)"
           >
             {{ dest }}
@@ -154,9 +154,9 @@ const hasProtocolAdvanced = computed(
         <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.excludedDomainsLabel') }}</span>
         <input
           v-model="form.sniffDomainsExcluded"
-          type="text"
           :placeholder="t('agents.modals.inboundEditor.excludedDomainsPlaceholder')"
           class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+          type="text"
         />
       </label>
     </div>
@@ -208,9 +208,9 @@ const hasProtocolAdvanced = computed(
       </div>
       <Textarea
         v-model="form.rawStreamPatchText"
-        rows="3"
         :placeholder="t('agents.modals.inboundEditor.rawStreamPatchPlaceholder')"
         class="py-1.5 text-xs font-mono"
+        rows="3"
       />
       <p class="text-[11px] text-fg-muted leading-relaxed">
         {{ t('agents.modals.inboundEditor.rawStreamPatchHint') }}
@@ -222,18 +222,21 @@ const hasProtocolAdvanced = computed(
       <div class="flex items-center justify-between">
         <span class="font-medium text-fg">{{ t('agents.modals.inboundEditor.payloadJsonPreviewTitle') }}</span>
         <button
-          type="button"
           class="text-[11px] text-sky-600 dark:text-sky-400 hover:underline"
+          type="button"
           @click="emit('update:show-json-preview', !showJsonPreview)"
         >
-          {{ showJsonPreview ? t('agents.modals.inboundEditor.collapseJson') : t('agents.modals.inboundEditor.expandJson') }}
+          {{
+            showJsonPreview
+              ? t('agents.modals.inboundEditor.collapseJson')
+              : t('agents.modals.inboundEditor.expandJson')
+          }}
         </button>
       </div>
       <pre
         v-if="showJsonPreview"
         class="max-h-60 overflow-auto rounded-md border border-line bg-inset p-3 text-[11px] font-mono text-fg-muted leading-relaxed"
-        >{{ previewPayloadJson }}</pre
-      >
+        >{{ previewPayloadJson }}</pre>
     </div>
   </div>
 </template>

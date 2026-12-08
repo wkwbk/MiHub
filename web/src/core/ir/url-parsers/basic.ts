@@ -135,7 +135,10 @@ export function parseSocks5UrlToNodeIR(url: string): NodeIR | null {
     const { username, password } = parseProxyUserPass(userInfo);
 
     const useTls =
-      scheme === 'socks5-tls' || params.get('tls') === '1' || params.get('tls') === 'true' || params.get('secure') === '1';
+      scheme === 'socks5-tls' ||
+      params.get('tls') === '1' ||
+      params.get('tls') === 'true' ||
+      params.get('secure') === '1';
     const tls: NodeIRTls = {
       enabled: useTls,
       security: useTls ? 'tls' : 'none',

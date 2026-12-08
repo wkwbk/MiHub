@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref, useId } from 'vue';
 
 export interface SparkChartSeries {
@@ -204,29 +204,21 @@ const hoverItems = computed(() => {
 
 <template>
   <div
-    class="relative w-full select-none"
     :style="{ height: `${height}px` }"
-    @pointermove="handlePointerMove"
+    class="relative w-full select-none"
     @pointerleave="handlePointerLeave"
+    @pointermove="handlePointerMove"
   >
     <svg
       ref="svgRef"
-      class="w-full h-full overflow-visible block"
       :viewBox="`0 0 ${VIEW_W} ${viewH}`"
+      class="w-full h-full overflow-visible block"
       preserveAspectRatio="none"
     >
       <defs>
-        <linearGradient
-          v-for="s in renderedSeries"
-          :id="s.gradId"
-          :key="s.gradId"
-          x1="0"
-          y1="0"
-          x2="0"
-          y2="1"
-        >
-          <stop offset="0%" :stop-color="s.color" stop-opacity="0.24" />
-          <stop offset="100%" :stop-color="s.color" stop-opacity="0.01" />
+        <linearGradient v-for="s in renderedSeries" :id="s.gradId" :key="s.gradId" x1="0" x2="0" y1="0" y2="1">
+          <stop :stop-color="s.color" offset="0%" stop-opacity="0.24" />
+          <stop :stop-color="s.color" offset="100%" stop-opacity="0.01" />
         </linearGradient>
       </defs>
 
@@ -234,48 +226,44 @@ const hoverItems = computed(() => {
       <line
         v-for="(gy, gIdx) in gridLinesY"
         :key="gIdx"
-        x1="0"
         :x2="VIEW_W"
         :y1="gy"
         :y2="gy"
         stroke="var(--line)"
-        stroke-width="1"
         stroke-dasharray="2 3"
+        stroke-width="1"
         vector-effect="non-scaling-stroke"
+        x1="0"
       />
 
       <!-- Baseline -->
       <line
-        x1="0"
         :x2="VIEW_W"
         :y1="PAD_TOP + plotH"
         :y2="PAD_TOP + plotH"
         stroke="var(--line-subtle)"
         stroke-width="1"
         vector-effect="non-scaling-stroke"
+        x1="0"
       />
 
       <!-- Dashed average line -->
       <line
         v-if="avgLineY !== null && pointCount > 0"
-        x1="0"
+        :stroke="avgColor || series[0]?.color || 'var(--fg-subtle)'"
         :x2="VIEW_W"
         :y1="avgLineY"
         :y2="avgLineY"
-        :stroke="avgColor || series[0]?.color || 'var(--fg-subtle)'"
+        stroke-dasharray="3 3"
         stroke-opacity="0.45"
         stroke-width="1"
-        stroke-dasharray="3 3"
         vector-effect="non-scaling-stroke"
+        x1="0"
       />
 
       <!-- Area fills -->
       <template v-for="s in renderedSeries" :key="`area-${s.id}`">
-        <path
-          v-if="s.fill !== false && s.area"
-          :d="s.area"
-          :fill="`url(#${s.gradId})`"
-        />
+        <path v-if="s.fill !== false && s.area" :d="s.area" :fill="`url(#${s.gradId})`" />
       </template>
 
       <!-- Lines -->
@@ -283,9 +271,9 @@ const hoverItems = computed(() => {
         <path
           v-if="s.line"
           :d="s.line"
-          fill="none"
           :stroke="s.color"
           :stroke-width="s.strokeWidth"
+          fill="none"
           stroke-linecap="round"
           stroke-linejoin="round"
           vector-effect="non-scaling-stroke"
@@ -300,8 +288,8 @@ const hoverItems = computed(() => {
         :y1="PAD_TOP"
         :y2="PAD_TOP + plotH"
         stroke="var(--line-strong)"
-        stroke-width="1"
         stroke-dasharray="2 2"
+        stroke-width="1"
         vector-effect="non-scaling-stroke"
       />
     </svg>
@@ -311,25 +299,25 @@ const hoverItems = computed(() => {
       <span
         v-for="s in renderedSeries"
         :key="`dot-${s.id}`"
-        class="pointer-events-none absolute h-2 w-2 rounded-full -translate-x-1/2 -translate-y-1/2 ring-2 ring-surface"
         :style="{
           left: `${hoverPercentX}%`,
           top: `${((s.points[hoverIndex]?.y ?? viewH) / viewH) * 100}%`,
           backgroundColor: s.color,
         }"
+        class="pointer-events-none absolute h-2 w-2 rounded-full -translate-x-1/2 -translate-y-1/2 ring-2 ring-surface"
       />
 
       <!-- Crisp floating tooltip -->
       <div
-        class="pointer-events-none absolute z-20 -top-1 -translate-y-full rounded border border-line-strong bg-popover px-2 py-1 text-[10px] font-mono text-fg shadow-md whitespace-nowrap"
         :style="{
           left: `${Math.min(82, Math.max(18, hoverPercentX))}%`,
           transform: 'translate(-50%, -100%)',
         }"
+        class="pointer-events-none absolute z-20 -top-1 -translate-y-full rounded border border-line-strong bg-popover px-2 py-1 text-[10px] font-mono text-fg shadow-md whitespace-nowrap"
       >
         <div v-if="hoverTimeLabel" class="text-fg-subtle mb-0.5">{{ hoverTimeLabel }}</div>
         <div v-for="item in hoverItems" :key="item.id" class="flex items-center gap-1.5 tabular-nums">
-          <span class="h-1.5 w-1.5 rounded-full shrink-0" :style="{ backgroundColor: item.color }" />
+          <span :style="{ backgroundColor: item.color }" class="h-1.5 w-1.5 rounded-full shrink-0" />
           <span class="text-fg-muted">{{ item.label }}</span>
           <span class="font-semibold text-fg ml-auto">{{ item.valueText }}</span>
         </div>

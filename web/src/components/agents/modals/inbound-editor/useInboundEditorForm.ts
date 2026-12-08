@@ -11,10 +11,10 @@ import {
 } from '@/lib/agent-api.js';
 import {
   BYTES_PER_GB,
-  NETWORK_OPTIONS,
-  SECURITY_OPTIONS,
   formatPublicHost,
   fromDatetimeLocal,
+  NETWORK_OPTIONS,
+  SECURITY_OPTIONS,
   splitCommaList,
   toDatetimeLocal,
 } from '../../constants.js';
@@ -351,6 +351,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
       }
     }
   }
+
   const presetOptions = computed(() => [
     { value: '', label: t('agents.modals.inboundEditor.presetPlaceholder'), core: '' },
     ...coreCatalog.value.presets.map((p) => ({
@@ -423,7 +424,9 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
     }
 
     if (cap.canSecurity && form.security === 'tls') {
-      const targetAlpn = (cap.defaultAlpn && cap.defaultAlpn.length > 0 ? cap.defaultAlpn : ['h2', 'http/1.1']).join(',');
+      const targetAlpn = (cap.defaultAlpn && cap.defaultAlpn.length > 0 ? cap.defaultAlpn : ['h2', 'http/1.1']).join(
+        ',',
+      );
       if (!form.tlsAlpn.trim() || form.tlsAlpn === 'h3' || form.tlsAlpn === 'h2,http/1.1') {
         form.tlsAlpn = targetAlpn;
       }
@@ -433,9 +436,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
     }
 
     if (!props.editingInbound && previousProto && previousProto !== form.protocol && cap.defaultPort > 0) {
-      const prevKnownPorts = new Set(
-        coreCatalog.value.cores.flatMap((c) => c.protocols.map((p) => p.defaultPort)),
-      );
+      const prevKnownPorts = new Set(coreCatalog.value.cores.flatMap((c) => c.protocols.map((p) => p.defaultPort)));
       if (prevKnownPorts.has(form.port) || form.port === 24443 + props.inboundsCount) {
         form.port = cap.defaultPort;
       }
@@ -759,9 +760,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
       form.tlsCertFile = `./certs/${targetDomain.toLowerCase()}/fullchain.pem`;
       form.tlsKeyFile = `./certs/${targetDomain.toLowerCase()}/privkey.pem`;
       const workerName = formWorker.value?.name || form.workerId;
-      callbacks.onFlash(
-        t('agents.modals.inboundEditor.issueCertSent', { worker: workerName, domain: targetDomain }),
-      );
+      callbacks.onFlash(t('agents.modals.inboundEditor.issueCertSent', { worker: workerName, domain: targetDomain }));
       setTimeout(() => {
         callbacks.onRefreshWorkers();
       }, 5000);
@@ -946,7 +945,10 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
     }
     if (
       preset.network === 'xdrive' &&
-      (!form.decryption.trim() || form.decryption.trim().toLowerCase() === 'none' || !form.encryption.trim() || form.encryption.trim().toLowerCase() === 'none')
+      (!form.decryption.trim() ||
+        form.decryption.trim().toLowerCase() === 'none' ||
+        !form.encryption.trim() ||
+        form.encryption.trim().toLowerCase() === 'none')
     ) {
       await generateVlessEncryptionKeys();
     }
@@ -967,7 +969,9 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
 
   function buildPayload(): Record<string, unknown> {
     const cap = currentCap.value;
-    const effectiveNetwork = (cap.canTransport ? form.network : cap.defaultNetwork || 'tcp') as StreamSettings['network'];
+    const effectiveNetwork = (
+      cap.canTransport ? form.network : cap.defaultNetwork || 'tcp'
+    ) as StreamSettings['network'];
     const effectiveSecurity = (cap.canSecurity ? form.security : 'none') as StreamSettings['security'];
 
     const streamSettings: StreamSettings = {

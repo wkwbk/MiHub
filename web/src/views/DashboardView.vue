@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, defineAsyncComponent, ref } from 'vue';
 import { FileText, Plus, Upload, Wrench, X } from '@lucide/vue';
 import { useDataStore } from '@/stores/useDataStore.js';
@@ -537,9 +537,9 @@ const lazyModals = useLazyModals({
         :is-new="isNewProfile"
         :is-saving="isSavingProfile"
         :profile="editingProfile"
+        @save="handleSaveProfile"
         @force-save-conflict="handleForceSaveProfile"
         @reload-conflict="reloadProfileFromConflict"
-        @save="handleSaveProfile"
       />
 
       <LogModal v-if="lazyModals.log" :show="showLogModal" @update:show="showLogModal = $event" />

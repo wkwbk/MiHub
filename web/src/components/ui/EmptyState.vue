@@ -1,5 +1,5 @@
-<script setup lang="ts">
-import { computed, type Component } from 'vue';
+<script lang="ts" setup>
+import { type Component, computed } from 'vue';
 import { Folder, Inbox, RefreshCw, Search, Zap } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 

@@ -1,13 +1,4 @@
-import {
-  computed,
-  nextTick,
-  onBeforeUnmount,
-  ref,
-  toValue,
-  watch,
-  type MaybeRefOrGetter,
-  type WatchSource,
-} from 'vue';
+import { computed, type MaybeRefOrGetter, nextTick, onBeforeUnmount, ref, toValue, watch, type WatchSource } from 'vue';
 
 export interface UseHorizontalScrollFadeOptions {
   enabled?: MaybeRefOrGetter<boolean>;

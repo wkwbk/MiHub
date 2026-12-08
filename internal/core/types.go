@@ -47,20 +47,20 @@ var NodeIRTransportTypes = []string{
 
 // NodeIR represents the unified intermediate representation for a proxy node.
 type NodeIR struct {
-	ID             string         `json:"id,omitempty"`
-	Name           string         `json:"name"`
-	Protocol       string         `json:"protocol"`
-	Server         string         `json:"server"`
-	Port           int            `json:"port"`
-	UDP            *bool          `json:"udp,omitempty"`
-	TFO            *bool          `json:"tfo,omitempty"`
-	DialerProxy    string         `json:"dialerProxy,omitempty"`
-	Auth           *NodeIRAuth    `json:"auth,omitempty"`
+	ID             string           `json:"id,omitempty"`
+	Name           string           `json:"name"`
+	Protocol       string           `json:"protocol"`
+	Server         string           `json:"server"`
+	Port           int              `json:"port"`
+	UDP            *bool            `json:"udp,omitempty"`
+	TFO            *bool            `json:"tfo,omitempty"`
+	DialerProxy    string           `json:"dialerProxy,omitempty"`
+	Auth           *NodeIRAuth      `json:"auth,omitempty"`
 	Transport      *NodeIRTransport `json:"transport,omitempty"`
-	TLS            *NodeIRTls     `json:"tls,omitempty"`
-	ProtocolParams map[string]any `json:"protocolParams,omitempty"`
-	Metadata       *NodeIRMetadata `json:"metadata,omitempty"`
-	SourceURL      string         `json:"sourceUrl,omitempty"`
+	TLS            *NodeIRTls       `json:"tls,omitempty"`
+	ProtocolParams map[string]any   `json:"protocolParams,omitempty"`
+	Metadata       *NodeIRMetadata  `json:"metadata,omitempty"`
+	SourceURL      string           `json:"sourceUrl,omitempty"`
 }
 
 // NodeIRAuth stores protocol authentication credentials.
@@ -113,18 +113,18 @@ type NodeIREch struct {
 
 // NodeIRTls stores TLS, Reality, and ECH parameters.
 type NodeIRTls struct {
-	Enabled                   bool           `json:"enabled"`
-	Security                  string         `json:"security"`
-	SNI                       *string        `json:"sni,omitempty"`
-	ALPN                      []string       `json:"alpn,omitempty"`
-	SkipCertVerify            *bool          `json:"skipCertVerify,omitempty"`
-	ClientFingerprint         string         `json:"clientFingerprint,omitempty"`
-	Fingerprint               string         `json:"fingerprint,omitempty"`
-	PinnedPeerCertSha256      string         `json:"pinnedPeerCertSha256,omitempty"`
-	ServerCertFingerprintSha256 string       `json:"serverCertFingerprintSha256,omitempty"`
-	DisableSNI                *bool          `json:"disableSni,omitempty"`
-	Reality                   *NodeIRReality `json:"reality,omitempty"`
-	ECH                       *NodeIREch     `json:"ech,omitempty"`
+	Enabled                     bool           `json:"enabled"`
+	Security                    string         `json:"security"`
+	SNI                         *string        `json:"sni,omitempty"`
+	ALPN                        []string       `json:"alpn,omitempty"`
+	SkipCertVerify              *bool          `json:"skipCertVerify,omitempty"`
+	ClientFingerprint           string         `json:"clientFingerprint,omitempty"`
+	Fingerprint                 string         `json:"fingerprint,omitempty"`
+	PinnedPeerCertSha256        string         `json:"pinnedPeerCertSha256,omitempty"`
+	ServerCertFingerprintSha256 string         `json:"serverCertFingerprintSha256,omitempty"`
+	DisableSNI                  *bool          `json:"disableSni,omitempty"`
+	Reality                     *NodeIRReality `json:"reality,omitempty"`
+	ECH                         *NodeIREch     `json:"ech,omitempty"`
 }
 
 // NodeIRMetadata holds parsed region, flag, multiplier, and tags.

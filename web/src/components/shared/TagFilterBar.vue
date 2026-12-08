@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import { useI18n } from '@/i18n/index.js';
 import { useHorizontalScrollFade } from '@/composables/useHorizontalScrollFade.js';
@@ -71,8 +71,8 @@ const { scrollRef, scrollFadeClass, updateScrollFade } = useHorizontalScrollFade
     :class="scrollFadeClass"
     :data-testid="`${testIdPrefix}-tabs`"
     class="flex w-full min-w-0 items-center gap-1.5 overflow-x-auto no-scrollbar"
-    @scroll.passive="updateScrollFade"
     @wheel="handleWheel"
+    @scroll.passive="updateScrollFade"
   >
     <button
       :class="

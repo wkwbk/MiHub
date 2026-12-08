@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { useI18n } from '@/i18n/index.js';
 /**
  * 文件上传导入：拖拽 / 点击选择本地文件，读取文本后走后端 /api/parse-subscription。

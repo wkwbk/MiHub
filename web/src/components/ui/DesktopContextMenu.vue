@@ -1,6 +1,6 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
-import { closeContextMenu, useContextMenuState, type ContextMenuItem } from '@/composables/useContextMenu.js';
+import { closeContextMenu, type ContextMenuItem, useContextMenuState } from '@/composables/useContextMenu.js';
 
 const state = useContextMenuState();
 const menuRef = ref<HTMLElement | null>(null);

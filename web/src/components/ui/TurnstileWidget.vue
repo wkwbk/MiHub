@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { getActivePinia } from 'pinia';
 import { useThemeStore } from '@/stores/useThemeStore.js';

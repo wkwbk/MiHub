@@ -80,7 +80,9 @@ export function setPanelBasePath(nextBasePath: unknown): string {
 
 export function buildPanelPath(subPath = '', basePath?: string): string {
   const cleanBase = normalizePanelBasePath(basePath ?? getPanelBasePath());
-  const trimmedSub = String(subPath || '').trim().replace(/^\/+|\/+$/g, '');
+  const trimmedSub = String(subPath || '')
+    .trim()
+    .replace(/^\/+|\/+$/g, '');
   if (!trimmedSub) {
     return cleanBase;
   }
@@ -96,13 +98,21 @@ export function getPanelDashboardPath(basePath?: string): string {
 }
 
 export function isWithinPanelBasePath(pathname: string, basePath?: string): boolean {
-  const pathOnly = String(pathname || '').split(/[?#]/)[0].trim().replace(/\/+$/, '') || '/';
+  const pathOnly =
+    String(pathname || '')
+      .split(/[?#]/)[0]
+      .trim()
+      .replace(/\/+$/, '') || '/';
   const cleanBase = normalizePanelBasePath(basePath ?? getPanelBasePath());
   return pathOnly === cleanBase || pathOnly.startsWith(`${cleanBase}/`);
 }
 
 export function extractPanelSubPath(pathname: string, basePath?: string): string {
-  const pathOnly = String(pathname || '').split(/[?#]/)[0].trim().replace(/\/+$/, '') || '/';
+  const pathOnly =
+    String(pathname || '')
+      .split(/[?#]/)[0]
+      .trim()
+      .replace(/\/+$/, '') || '/';
   const cleanBase = normalizePanelBasePath(basePath ?? getPanelBasePath());
   if (pathOnly === cleanBase) return '';
   if (pathOnly.startsWith(`${cleanBase}/`)) {

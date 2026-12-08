@@ -80,13 +80,10 @@ describe('useSubscriptions manual node refresh failures', () => {
       expect(mocks.subscriptionsRef.value[0].userInfo).toBeNull();
       expect(mocks.subscriptionsRef.value[0].lastError).toBe('HTTP 403: Forbidden');
       expect(errorSpy).toHaveBeenCalledWith('[handleUpdateNodeCount] Failed for Airport:', 'HTTP 403: Forbidden');
-      expect(mocks.fetchNodeCount).toHaveBeenCalledWith(
-        'https://airport.example/sub',
-        undefined,
-        false,
-        undefined,
-        { subscriptionId: 'sub-1', persist: true },
-      );
+      expect(mocks.fetchNodeCount).toHaveBeenCalledWith('https://airport.example/sub', undefined, false, undefined, {
+        subscriptionId: 'sub-1',
+        persist: true,
+      });
       expect(mocks.applySubscriptionRuntimeUpdate).toHaveBeenCalledWith('sub-1', {
         lastError: 'HTTP 403: Forbidden',
         nodeCount: 0,

@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { Check, Cpu, Download, ExternalLink, Loader2, RefreshCw, Trash2 } from '@lucide/vue';
@@ -10,13 +10,7 @@ import {
   installProbeCore,
   uninstallProbeCore,
 } from '@/lib/agent-api.js';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -216,32 +210,34 @@ watch(includePrerelease, () => {
             </DialogTitle>
             <p class="mt-1 text-xs text-fg-muted">{{ t('agents.modals.coreManager.subtitle') }}</p>
           </div>
-          <Button type="button" size="sm" variant="secondary" :disabled="loading" @click="loadStatus">
-            <RefreshCw class="h-3.5 w-3.5" :class="loading ? 'animate-spin' : ''" />
+          <Button :disabled="loading" size="sm" type="button" variant="secondary" @click="loadStatus">
+            <RefreshCw :class="loading ? 'animate-spin' : ''" class="h-3.5 w-3.5" />
             {{ t('agents.modals.coreManager.refresh') }}
           </Button>
         </div>
       </DialogHeader>
 
-      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5 space-y-4 text-xs">
+      <div
+        class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5 space-y-4 text-xs"
+      >
         <!-- Engine Switcher -->
         <div class="flex items-center gap-2 border-b border-line pb-3">
           <button
-            v-for="eng in (['sing-box', 'xray'] as const)"
+            v-for="eng in ['sing-box', 'xray'] as const"
             :key="eng"
-            type="button"
-            class="inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors"
             :class="
               activeTab === eng
                 ? 'border-line-strong bg-active text-fg'
                 : 'border-line bg-transparent text-fg-muted hover:bg-hover hover:text-fg'
             "
+            class="inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors"
+            type="button"
             @click="activeTab = eng"
           >
             <span class="font-mono">{{ eng }}</span>
             <span
-              class="h-1.5 w-1.5 rounded-full"
               :class="engines[eng]?.detected?.Path ? 'bg-emerald-500' : 'bg-fg-subtle'"
+              class="h-1.5 w-1.5 rounded-full"
             />
           </button>
         </div>
@@ -274,10 +270,10 @@ watch(includePrerelease, () => {
             </div>
             <Button
               v-if="currentEntry.activeVersion"
-              type="button"
-              size="sm"
-              variant="secondary"
               :disabled="Boolean(busyAction)"
+              size="sm"
+              type="button"
+              variant="secondary"
               @click="handleActivate(currentEntry.engine, '')"
             >
               {{ t('agents.modals.coreManager.useDefault') }}
@@ -311,19 +307,19 @@ watch(includePrerelease, () => {
                 <div class="flex items-center gap-1.5">
                   <Button
                     v-if="currentEntry.activeVersion !== ver"
-                    type="button"
-                    size="sm"
-                    variant="secondary"
                     :disabled="Boolean(busyAction)"
+                    size="sm"
+                    type="button"
+                    variant="secondary"
                     @click="handleActivate(currentEntry.engine, ver)"
                   >
                     {{ t('agents.modals.coreManager.activateBtn') }}
                   </Button>
                   <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
                     :disabled="Boolean(busyAction)"
+                    size="sm"
+                    type="button"
+                    variant="ghost"
                     @click="handleUninstall(currentEntry.engine, ver)"
                   >
                     <Trash2 class="h-3.5 w-3.5 text-status-danger" />
@@ -344,13 +340,13 @@ watch(includePrerelease, () => {
                   <span>{{ t('agents.modals.coreManager.includePrerelease') }}</span>
                 </label>
                 <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
                   :disabled="loadingReleases[currentEntry.engine]"
+                  size="sm"
+                  type="button"
+                  variant="secondary"
                   @click="loadReleases(currentEntry.engine, true)"
                 >
-                  <RefreshCw class="h-3.5 w-3.5" :class="loadingReleases[currentEntry.engine] ? 'animate-spin' : ''" />
+                  <RefreshCw :class="loadingReleases[currentEntry.engine] ? 'animate-spin' : ''" class="h-3.5 w-3.5" />
                   {{ t('agents.modals.coreManager.loadReleases') }}
                 </Button>
               </div>
@@ -359,9 +355,13 @@ watch(includePrerelease, () => {
             <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
               <div class="flex-1 min-w-0">
                 <Select
-                  :model-value="selectedVersion[currentEntry.engine] || ''"
                   :disabled="currentReleases.length === 0"
-                  @update:model-value="(val) => { selectedVersion = { ...selectedVersion, [currentEntry!.engine]: String(val) }; }"
+                  :model-value="selectedVersion[currentEntry.engine] || ''"
+                  @update:model-value="
+                    (val) => {
+                      selectedVersion = { ...selectedVersion, [currentEntry!.engine]: String(val) };
+                    }
+                  "
                 >
                   <SelectTrigger size="sm">
                     <SelectValue :placeholder="t('agents.modals.coreManager.loadReleases')" />
@@ -374,9 +374,9 @@ watch(includePrerelease, () => {
                 </Select>
               </div>
               <Button
-                type="button"
-                size="sm"
                 :disabled="!selectedVersion[currentEntry.engine] || Boolean(busyAction)"
+                size="sm"
+                type="button"
                 @click="handleInstall(currentEntry.engine)"
               >
                 <Loader2 v-if="busyAction === `install:${currentEntry.engine}`" class="h-3.5 w-3.5 animate-spin" />
@@ -408,17 +408,10 @@ watch(includePrerelease, () => {
                       : t('agents.modals.coreManager.globalTokenUnset')
                 }}
               </span>
-              <span v-if="githubProxy" class="font-mono text-fg truncate max-w-60">
-                · {{ githubProxy }}
-              </span>
+              <span v-if="githubProxy" class="font-mono text-fg truncate max-w-60"> · {{ githubProxy }} </span>
             </div>
           </div>
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            @click="openGlobalGitHubSettings"
-          >
+          <Button size="sm" type="button" variant="secondary" @click="openGlobalGitHubSettings">
             <ExternalLink class="h-3.5 w-3.5" />
             {{ t('agents.modals.coreManager.openGlobalSettings') }}
           </Button>

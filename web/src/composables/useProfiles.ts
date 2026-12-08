@@ -1,10 +1,10 @@
 import { computed, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import {
-  useDataStore,
   type MutationResult,
   type RecordConflictBannerModel,
   type ResourceRenameUpdate,
+  useDataStore,
 } from '@/stores/useDataStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
@@ -12,10 +12,10 @@ import type { StoreProfileConfig } from '@/queries/useAppDataQueries.js';
 import type { TagBatchMode, TagBatchUpdatePayload } from '@/composables/useManualNodes.js';
 import { generateProfileId } from '@/core/utils/id.js';
 import {
-  PROFILE_LINK_ID_MAX_LENGTH,
   ensureProfileLinkId,
   generateProfileLinkId,
   normalizeProfileIdentifier,
+  PROFILE_LINK_ID_MAX_LENGTH,
   validateProfileLinkId,
 } from '@/core/domain/profile-link.js';
 import { normalizeOptionalListenOverride, parseOptionalInteger } from '@/core/domain/multi-socks.js';
@@ -87,6 +87,7 @@ export interface EditableProfile {
   version?: number;
   createdAt?: string | null;
   updatedAt?: string | null;
+
   [key: string]: unknown;
 }
 

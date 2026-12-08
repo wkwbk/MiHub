@@ -319,9 +319,7 @@ export async function formatNodeDetailYaml(proxy: Omit<ClashProxy, 'metadata'> |
 /**
  * 解析节点详情配置，复用后端 urlToClashProxy 解析器
  */
-export function parseNodeDetail(
-  node: { url?: string; name?: string } | string | null | undefined,
-): NodeDetailResult {
+export function parseNodeDetail(node: { url?: string; name?: string } | string | null | undefined): NodeDetailResult {
   const rawUrl = typeof node === 'string' ? node.trim() : String(node?.url || '').trim();
   const fallbackName = typeof node === 'object' && node ? String(node.name || '').trim() : '';
 

@@ -3,7 +3,12 @@ import { ref, watch } from 'vue';
 import { isValidRemoteSubscriptionUrl } from '@/core/utils/url-validators.js';
 import { sanitizeCustomHeaders, sanitizeCustomUserAgent } from '@/core/utils/custom-headers.js';
 import { useToastStore } from '@/stores/useToastStore.js';
-import { useDataStore, type MutationResult, type RecordConflictBannerModel, type RecordPatchOptions } from '@/stores/useDataStore.js';
+import {
+  type MutationResult,
+  type RecordConflictBannerModel,
+  type RecordPatchOptions,
+  useDataStore,
+} from '@/stores/useDataStore.js';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { applyItemTags, getItemTags } from '@/utils/tags.js';
 import { generateSubscriptionId } from '@/core/utils/id.js';
@@ -192,12 +197,9 @@ export function useSubscriptionForms({ addSubscription, updateSubscription }: Us
       if (result.ok) {
         const createdId = result.data?.id;
         if (isNew.value && createdId && selectedProfileIds.length > 0 && dataStore) {
-          const assignRes = await appendResourcesToProfiles(
-            dataStore,
-            selectedProfileIds,
-            'subscriptions',
-            [createdId],
-          );
+          const assignRes = await appendResourcesToProfiles(dataStore, selectedProfileIds, 'subscriptions', [
+            createdId,
+          ]);
           if (assignRes.failedCount > 0) {
             showToast(t('subscriptions.assignProfilesPartialFailed'), 'warning');
           }

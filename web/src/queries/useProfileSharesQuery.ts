@@ -1,5 +1,5 @@
-import { computed, toValue, type MaybeRefOrGetter } from 'vue';
-import { useMutation, useQuery, type QueryClient } from '@tanstack/vue-query';
+import { computed, type MaybeRefOrGetter, toValue } from 'vue';
+import { type QueryClient, useMutation, useQuery } from '@tanstack/vue-query';
 import { getActivePinia } from 'pinia';
 import type { ProfileShareItem, ProfileSharePayload } from '@/core/types.js';
 import {
@@ -72,8 +72,7 @@ export function useProfileSharesQuery(
 
   const createMutation = useMutation(
     {
-      mutationFn: ({ pid, payload }: { pid: string; payload: ProfileSharePayload }) =>
-        createProfileShare(pid, payload),
+      mutationFn: ({ pid, payload }: { pid: string; payload: ProfileSharePayload }) => createProfileShare(pid, payload),
       onSuccess: (created, vars) => {
         void syncAfterChange(vars.pid, (prev) => [created, ...prev]);
       },

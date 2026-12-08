@@ -164,7 +164,14 @@ export interface BatchRenameEngineHooks<T extends { id: string; name?: string },
   clampPad?: boolean;
   trimLinesTrailingBlank?: 'single' | 'all';
   defaultTemplate?: string;
-  getTemplateVars: (item: T, oldName: string, pos: number) => { vars: Record<string, string | number>; indexNum: number };
+  getTemplateVars: (
+    item: T,
+    oldName: string,
+    pos: number,
+  ) => {
+    vars: Record<string, string | number>;
+    indexNum: number;
+  };
   mapItem: (item: T, oldName: string, newName: string, changed: boolean) => P;
 }
 

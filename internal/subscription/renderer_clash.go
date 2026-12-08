@@ -32,14 +32,14 @@ var acl4ssrRootListOnlyFiles = map[string]bool{
 }
 
 var (
-	clashRulesetPathRe     = regexp.MustCompile(`(?i)/Clash/.*\.(list|txt)$`)
-	clashRootListFileRe    = regexp.MustCompile(`(?i)/Clash/[^/]+\.(list|txt)$`)
-	clashRulesetDirRe      = regexp.MustCompile(`(?i)/Clash/Ruleset/`)
-	clashDirRe             = regexp.MustCompile(`(?i)/Clash/`)
-	listOrTxtExtRe         = regexp.MustCompile(`(?i)\.(list|txt)$`)
-	ruleSetExtRe           = regexp.MustCompile(`(?i)\.(yaml|yml|list|txt|conf|mrs)$`)
-	yamlListTxtConfExtRe   = regexp.MustCompile(`(?i)\.(yaml|yml|list|txt|conf)$`)
-	nonAlnumRe             = regexp.MustCompile(`[^a-zA-Z0-9]`)
+	clashRulesetPathRe   = regexp.MustCompile(`(?i)/Clash/.*\.(list|txt)$`)
+	clashRootListFileRe  = regexp.MustCompile(`(?i)/Clash/[^/]+\.(list|txt)$`)
+	clashRulesetDirRe    = regexp.MustCompile(`(?i)/Clash/Ruleset/`)
+	clashDirRe           = regexp.MustCompile(`(?i)/Clash/`)
+	listOrTxtExtRe       = regexp.MustCompile(`(?i)\.(list|txt)$`)
+	ruleSetExtRe         = regexp.MustCompile(`(?i)\.(yaml|yml|list|txt|conf|mrs)$`)
+	yamlListTxtConfExtRe = regexp.MustCompile(`(?i)\.(yaml|yml|list|txt|conf)$`)
+	nonAlnumRe           = regexp.MustCompile(`[^a-zA-Z0-9]`)
 )
 
 func stripGhProxyPrefix(sourceURL string) string {

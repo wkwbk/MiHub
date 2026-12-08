@@ -1,14 +1,6 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue';
-import {
-  CheckCircle2,
-  ExternalLink,
-  Loader2,
-  RefreshCw,
-  RotateCw,
-  ShieldCheck,
-  ShieldOff,
-} from '@lucide/vue';
+import { CheckCircle2, ExternalLink, Loader2, RefreshCw, RotateCw, ShieldCheck, ShieldOff } from '@lucide/vue';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { request } from '@/lib/http.js';
 import { useToastStore } from '@/stores/useToastStore.js';
@@ -16,13 +8,7 @@ import { useI18n } from '@/i18n/index.js';
 import SettingCard from '@/components/settings/SettingCard.vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { Button } from '@/components/ui/button/index.js';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
@@ -95,9 +81,7 @@ function clearRedirectTimer(): void {
   }
 }
 
-const isLocked = computed(
-  () => status.value.managedByEnv || status.value.disabledByEnv || status.value.desktopMode,
-);
+const isLocked = computed(() => status.value.managedByEnv || status.value.disabledByEnv || status.value.desktopMode);
 
 const displayedCertInfo = computed(() => previewCertInfo.value ?? status.value.certInfo ?? null);
 const isPreviewInfo = computed(() => previewCertInfo.value !== null);
@@ -290,10 +274,7 @@ onUnmounted(clearRedirectTimer);
 </script>
 
 <template>
-  <SettingCard
-    :description="t('systemSettings.panelTlsDesc')"
-    :title="t('systemSettings.panelTlsTitle')"
-  >
+  <SettingCard :description="t('systemSettings.panelTlsDesc')" :title="t('systemSettings.panelTlsTitle')">
     <template #icon>
       <ShieldCheck v-if="!loading && status.active" class="h-4 w-4 text-emerald-500" />
       <ShieldOff v-else class="h-4 w-4" />
@@ -308,27 +289,27 @@ onUnmounted(clearRedirectTimer);
       </span>
       <template v-else>
         <span
-          data-testid="panel-tls-active-badge"
-          class="inline-flex items-center px-2.5 py-0.5 rounded-md border text-[11px] font-medium"
           :class="
             status.active
               ? 'bg-status-success-bg text-status-success border-status-success-border'
               : 'bg-hover text-fg-muted border-line'
           "
+          class="inline-flex items-center px-2.5 py-0.5 rounded-md border text-[11px] font-medium"
+          data-testid="panel-tls-active-badge"
         >
           {{ status.active ? t('systemSettings.panelTlsBadgeHttps') : t('systemSettings.panelTlsBadgeHttp') }}
         </span>
         <span
           v-if="status.managedByEnv"
-          data-testid="panel-tls-env-badge"
           class="inline-flex items-center px-2.5 py-0.5 rounded-md border border-line bg-hover text-fg-muted text-[11px] font-medium"
+          data-testid="panel-tls-env-badge"
         >
           {{ t('systemSettings.panelTlsBadgeEnvManaged') }}
         </span>
         <span
           v-if="status.restartRequired"
-          data-testid="panel-tls-restart-badge"
           class="inline-flex items-center px-2.5 py-0.5 rounded-md border border-status-warning-border bg-status-warning-bg text-status-warning text-[11px] font-medium"
+          data-testid="panel-tls-restart-badge"
         >
           {{ t('systemSettings.panelTlsBadgeRestartRequired') }}
         </span>
@@ -336,30 +317,35 @@ onUnmounted(clearRedirectTimer);
     </template>
 
     <div v-if="!loading" class="space-y-4 text-xs">
-      <div v-if="status.desktopMode" data-testid="panel-tls-desktop-notice" class="callout-warning">
+      <div v-if="status.desktopMode" class="callout-warning" data-testid="panel-tls-desktop-notice">
         {{ t('systemSettings.panelTlsDesktopModeNotice') }}
       </div>
-      <div v-else-if="status.disabledByEnv" data-testid="panel-tls-disabled-env-notice" class="callout-warning">
+      <div v-else-if="status.disabledByEnv" class="callout-warning" data-testid="panel-tls-disabled-env-notice">
         {{ t('systemSettings.panelTlsDisabledByEnvNotice') }}
       </div>
-      <div v-else-if="status.managedByEnv" data-testid="panel-tls-env-notice" class="rounded-md border border-line bg-inset/60 px-3.5 py-2.5 text-fg-muted leading-relaxed">
+      <div
+        v-else-if="status.managedByEnv"
+        class="rounded-md border border-line bg-inset/60 px-3.5 py-2.5 text-fg-muted leading-relaxed"
+        data-testid="panel-tls-env-notice"
+      >
         {{ t('systemSettings.panelTlsEnvManagedNotice') }}
       </div>
 
-      <div v-if="status.restartRequired" data-testid="panel-tls-restart-notice" class="callout-warning">
+      <div v-if="status.restartRequired" class="callout-warning" data-testid="panel-tls-restart-notice">
         {{ t('systemSettings.panelTlsRestartRequiredNotice') }}
       </div>
 
-      <div v-if="status.lastError" data-testid="panel-tls-last-error" class="callout-danger">
+      <div v-if="status.lastError" class="callout-danger" data-testid="panel-tls-last-error">
         {{ t('systemSettings.panelTlsLastErrorLabel', { error: status.lastError }) }}
       </div>
 
-      <div v-if="redirectUrl" data-testid="panel-tls-redirect-banner" class="callout-success flex flex-wrap items-center justify-between gap-2">
+      <div
+        v-if="redirectUrl"
+        class="callout-success flex flex-wrap items-center justify-between gap-2"
+        data-testid="panel-tls-redirect-banner"
+      >
         <span>{{ t('systemSettings.panelTlsRestartRedirectBanner', { url: redirectUrl }) }}</span>
-        <a
-          :href="redirectUrl"
-          class="inline-flex items-center gap-1 font-semibold underline"
-        >
+        <a :href="redirectUrl" class="inline-flex items-center gap-1 font-semibold underline">
           <span>{{ t('systemSettings.panelTlsRestartOpenNow', { url: redirectUrl }) }}</span>
           <ExternalLink class="h-3.5 w-3.5" />
         </a>
@@ -374,9 +360,9 @@ onUnmounted(clearRedirectTimer);
           <p class="text-xs text-fg-muted leading-relaxed">{{ t('systemSettings.panelTlsEnableHint') }}</p>
         </div>
         <Switch
-          data-testid="panel-tls-enable-switch"
           :disabled="isLocked"
           :model-value="formEnabled"
+          data-testid="panel-tls-enable-switch"
           @update:model-value="formEnabled = Boolean($event)"
         />
       </div>
@@ -387,10 +373,10 @@ onUnmounted(clearRedirectTimer);
           <Input
             id="panel-tls-cert-file"
             v-model="formCertFile"
-            data-testid="panel-tls-cert-input"
             :disabled="isLocked"
             :placeholder="t('systemSettings.panelTlsCertFilePlaceholder')"
             class="font-mono text-xs"
+            data-testid="panel-tls-cert-input"
           />
         </div>
         <div>
@@ -398,33 +384,37 @@ onUnmounted(clearRedirectTimer);
           <Input
             id="panel-tls-key-file"
             v-model="formKeyFile"
-            data-testid="panel-tls-key-input"
             :disabled="isLocked"
             :placeholder="t('systemSettings.panelTlsKeyFilePlaceholder')"
             class="font-mono text-xs"
+            data-testid="panel-tls-key-input"
           />
         </div>
       </div>
 
       <div
         v-if="displayedCertInfo"
-        data-testid="panel-tls-cert-info"
         class="rounded-md border border-line bg-inset/40 p-3.5 space-y-2"
+        data-testid="panel-tls-cert-info"
       >
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="inline-flex items-center gap-1.5 font-medium text-fg">
             <CheckCircle2 class="h-3.5 w-3.5 text-emerald-500" />
             <span>
-              {{ isPreviewInfo ? t('systemSettings.panelTlsPreviewCertInfoTitle') : t('systemSettings.panelTlsCertInfoTitle') }}
+              {{
+                isPreviewInfo
+                  ? t('systemSettings.panelTlsPreviewCertInfoTitle')
+                  : t('systemSettings.panelTlsCertInfoTitle')
+              }}
             </span>
           </div>
           <span
-            class="inline-flex items-center px-2 py-0.5 rounded border text-[11px] font-medium"
             :class="
               displayedCertInfo.daysLeft >= 0
                 ? 'bg-status-success-bg text-status-success border-status-success-border'
                 : 'bg-status-danger-bg text-status-danger border-status-danger-border'
             "
+            class="inline-flex items-center px-2 py-0.5 rounded border text-[11px] font-medium"
           >
             {{
               displayedCertInfo.daysLeft >= 0
@@ -453,7 +443,11 @@ onUnmounted(clearRedirectTimer);
           </div>
           <div v-if="status.lastReloadAt && !isPreviewInfo" class="min-w-0">
             <span class="font-mono text-fg-muted">
-              {{ t('systemSettings.panelTlsLastReloadLabel', { time: status.lastReloadAt.slice(0, 19).replace('T', ' ') + ' UTC' }) }}
+              {{
+                t('systemSettings.panelTlsLastReloadLabel', {
+                  time: status.lastReloadAt.slice(0, 19).replace('T', ' ') + ' UTC',
+                })
+              }}
             </span>
           </div>
           <div class="min-w-0 sm:col-span-2">
@@ -478,15 +472,17 @@ onUnmounted(clearRedirectTimer);
             @click="handleVerifyPaths"
           >
             <Loader2 v-if="testing" class="h-3.5 w-3.5 animate-spin" />
-            <span>{{ testing ? t('systemSettings.panelTlsVerifyingBtn') : t('systemSettings.panelTlsVerifyBtn') }}</span>
+            <span>{{
+              testing ? t('systemSettings.panelTlsVerifyingBtn') : t('systemSettings.panelTlsVerifyBtn')
+            }}</span>
           </Button>
           <Button
             v-if="!isLocked"
             :disabled="saving"
+            :variant="status.restartRequired ? 'secondary' : 'primary'"
             data-testid="panel-tls-save-btn"
             size="sm"
             type="button"
-            :variant="status.restartRequired ? 'secondary' : 'primary'"
             @click="handleSaveTls"
           >
             <Loader2 v-if="saving" class="h-3.5 w-3.5 animate-spin" />
@@ -501,19 +497,21 @@ onUnmounted(clearRedirectTimer);
             variant="secondary"
             @click="handleReloadCert"
           >
-            <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': reloading }" />
-            <span>{{ reloading ? t('systemSettings.panelTlsReloadingBtn') : t('systemSettings.panelTlsReloadBtn') }}</span>
+            <RefreshCw :class="{ 'animate-spin': reloading }" class="h-3.5 w-3.5" />
+            <span>{{
+              reloading ? t('systemSettings.panelTlsReloadingBtn') : t('systemSettings.panelTlsReloadBtn')
+            }}</span>
           </Button>
           <Button
             v-if="!status.desktopMode"
             :disabled="restarting"
+            :variant="status.restartRequired ? 'primary' : 'secondary'"
             data-testid="panel-tls-restart-btn"
             size="sm"
             type="button"
-            :variant="status.restartRequired ? 'primary' : 'secondary'"
             @click="openRestartModal"
           >
-            <RotateCw class="h-3.5 w-3.5" :class="{ 'animate-spin': restarting }" />
+            <RotateCw :class="{ 'animate-spin': restarting }" class="h-3.5 w-3.5" />
             <span>
               {{
                 restarting
@@ -559,7 +557,9 @@ onUnmounted(clearRedirectTimer);
             @click="confirmRestartServer"
           >
             <Loader2 v-if="restarting" class="h-3.5 w-3.5 animate-spin shrink-0" />
-            <span>{{ restarting ? t('systemSettings.panelTlsRestartingBtn') : t('systemSettings.panelTlsRestartConfirmBtn') }}</span>
+            <span>{{
+              restarting ? t('systemSettings.panelTlsRestartingBtn') : t('systemSettings.panelTlsRestartConfirmBtn')
+            }}</span>
           </Button>
         </DialogFooter>
       </DialogContent>

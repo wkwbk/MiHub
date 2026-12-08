@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { useSessionStore } from '@/stores/useSessionStore.js';
@@ -39,9 +39,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <header
-    class="app-nav-bar app-chrome-bar ios-fixed-header sticky top-0 z-50 shadow-none"
-  >
+  <header class="app-nav-bar app-chrome-bar ios-fixed-header sticky top-0 z-50 shadow-none">
     <div class="ios-status-overlay"></div>
 
     <div class="app-page-container">
@@ -52,8 +50,8 @@ const emit = defineEmits<{
             v-else
             :to="brandTarget"
             class="font-mono text-xs font-semibold tracking-widest uppercase text-fg-subtle hover:text-fg"
-            >{{ t('app.home') }}</router-link
-          >
+            >{{ t('app.home') }}
+          </router-link>
 
           <NavActionGroup
             :hide-external-repo="hideBranding"

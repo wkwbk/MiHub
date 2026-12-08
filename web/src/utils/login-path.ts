@@ -1,7 +1,11 @@
 import { DEFAULT_PANEL_BASE_PATH, getPanelDashboardPath } from '@/utils/panel-path.js';
 
 function normalizePathOnly(raw: string): string {
-  return String(raw || '').split(/[?#]/)[0].replace(/\/+$/, '') || '/';
+  return (
+    String(raw || '')
+      .split(/[?#]/)[0]
+      .replace(/\/+$/, '') || '/'
+  );
 }
 
 /**

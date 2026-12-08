@@ -1,4 +1,4 @@
-import { nextTick, onMounted, onUnmounted, ref, watch, type Ref } from 'vue';
+import { nextTick, onMounted, onUnmounted, ref, type Ref, watch } from 'vue';
 
 export function useScrollableTabs(activeTab: Ref<string>) {
   const wrapperRef = ref<HTMLElement | null>(null);

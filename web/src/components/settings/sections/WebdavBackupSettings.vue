@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import type { WebdavBackupConfig } from '@/core/types.js';
 import { isValidHttpUrlString } from '@/core/utils/url-validators.js';
@@ -62,10 +62,8 @@ const validateTest = (): string | null => {
 <template>
   <RemoteBackupSettingsSection
     :config="webdavConfig"
-    cron-target="webdav"
     :delete-remote-mutation="deleteRemoteMutation"
     :download-remote-mutation="downloadRemoteMutation"
-    i18n-prefix="webdav"
     :is-testing="Boolean(testMutation.isPending.value)"
     :remote-files-query="remoteFilesQuery"
     :restore-remote-mutation="restoreRemoteMutation"
@@ -74,6 +72,8 @@ const validateTest = (): string | null => {
     :run-test-connection="() => testMutation.mutateAsync(webdavConfig)"
     :settings="settings"
     :validate-test="validateTest"
+    cron-target="webdav"
+    i18n-prefix="webdav"
     @update-config="updateWebdav"
   >
     <template #credentials>
@@ -107,7 +107,9 @@ const validateTest = (): string | null => {
           <Input
             :model-value="webdavConfig.password"
             :placeholder="
-              webdavConfig.hasPassword ? t('settings.webdavPasswordSavedPlaceholder') : t('settings.webdavPasswordPlaceholder')
+              webdavConfig.hasPassword
+                ? t('settings.webdavPasswordSavedPlaceholder')
+                : t('settings.webdavPasswordPlaceholder')
             "
             type="password"
             @update:model-value="updateWebdav({ password: String($event ?? '') })"

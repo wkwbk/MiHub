@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
-import { VueQueryPlugin, QueryClient } from '@tanstack/vue-query';
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { createPinia, setActivePinia } from 'pinia';
 import { createI18n, i18n, setLocale } from '@/i18n/index.js';
 import TabbedSettingCard from '@/components/settings/TabbedSettingCard.vue';
@@ -110,7 +110,9 @@ describe('TabbedSettingCard & unified card-embedded tabs', () => {
     expect(wrapper.find(`button[aria-label="${i18n.t('settings.r2Enable')}"]`).exists()).toBe(true);
 
     // Switch to WebDAV tab and verify enable switch updates indicator dot dynamically
-    await wrapper.find('[data-testid="cloud-backup-subtab-webdav"]').trigger('mousedown', { button: 0, ctrlKey: false });
+    await wrapper
+      .find('[data-testid="cloud-backup-subtab-webdav"]')
+      .trigger('mousedown', { button: 0, ctrlKey: false });
     await flushPromises();
     const wdSwitch = wrapper.find(`button[aria-label="${i18n.t('settings.webdavEnable')}"]`);
     expect(wdSwitch.exists()).toBe(true);

@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, onMounted, ref, watch } from 'vue';
 import { Check, Copy, Loader2, RefreshCw, Search } from '@lucide/vue';
 import type { WorkerCommandResult, WorkerInfo, WorkerLogsMeta } from '@/components/agents/types.js';
@@ -49,10 +49,7 @@ async function loadWorkers(): Promise<void> {
       selectedWorkerId.value = list[0].id;
     }
   } catch (err) {
-    showToast(
-      t('logsCenter.workers.loadFailed', { message: extractErrorMessage(err, 'error') }),
-      'error',
-    );
+    showToast(t('logsCenter.workers.loadFailed', { message: extractErrorMessage(err, 'error') }), 'error');
   } finally {
     loadingWorkers.value = false;
   }
@@ -91,16 +88,10 @@ async function loadSelectedWorkerLogs(refresh = false): Promise<void> {
         lastCommandResult: res.lastCommandResult,
       };
     } else {
-      showToast(
-        t('logsCenter.workers.loadFailed', { message: res?.error || 'error' }),
-        'error',
-      );
+      showToast(t('logsCenter.workers.loadFailed', { message: res?.error || 'error' }), 'error');
     }
   } catch (err) {
-    showToast(
-      t('logsCenter.workers.loadFailed', { message: extractErrorMessage(err, 'error') }),
-      'error',
-    );
+    showToast(t('logsCenter.workers.loadFailed', { message: extractErrorMessage(err, 'error') }), 'error');
   } finally {
     loadingLogs.value = false;
   }
@@ -138,7 +129,9 @@ onMounted(async () => {
             </SelectTrigger>
             <SelectContent>
               <SelectItem v-for="wk in workers" :key="wk.id" :value="wk.id">
-                {{ wk.name || wk.id }} ({{ wk.online ? t('logsCenter.workers.online') : t('logsCenter.workers.offline') }})
+                {{ wk.name || wk.id }} ({{
+                  wk.online ? t('logsCenter.workers.online') : t('logsCenter.workers.offline')
+                }})
               </SelectItem>
             </SelectContent>
           </Select>
@@ -192,7 +185,9 @@ onMounted(async () => {
         <span>{{ t('logsCenter.workers.onDemandHint') }}</span>
         <span v-if="lines.length > 0 || logsUpdatedAt" class="font-mono">
           {{ t('logsCenter.workers.linesCount', { count: lines.length }) }}
-          <template v-if="logsUpdatedAt"> · {{ t('logsCenter.workers.updatedAt', { time: formatUpdatedAt(logsUpdatedAt) }) }}</template>
+          <template v-if="logsUpdatedAt">
+            · {{ t('logsCenter.workers.updatedAt', { time: formatUpdatedAt(logsUpdatedAt) }) }}</template
+          >
         </span>
       </div>
 
@@ -238,7 +233,7 @@ onMounted(async () => {
       <pre
         v-else
         class="p-4 font-mono text-xs text-fg leading-relaxed whitespace-pre-wrap break-all max-h-[65vh] overflow-y-auto bg-inset"
-      >{{ filteredLines.join('\n') }}</pre>
+        >{{ filteredLines.join('\n') }}</pre>
     </div>
   </div>
 </template>

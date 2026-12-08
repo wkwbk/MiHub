@@ -56,7 +56,6 @@ func MatchesRegexRules(name string, rules []RegexRule) bool {
 	return matchesCompiledRegexRules(name, compileRegexRules(rules))
 }
 
-
 func opFilter(records []*NodeRecord, params map[string]any) []*NodeRecord {
 	if params == nil {
 		return records

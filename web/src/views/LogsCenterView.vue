@@ -1,13 +1,8 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { defineAsyncComponent, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Activity, AlertTriangle, ClipboardList, Download, Loader2, Server, ShieldCheck } from '@lucide/vue';
 import SystemLogsPanel from '@/components/log-center/SystemLogsPanel.vue';
-
-const WorkerLogsPanel = defineAsyncComponent(() => import('@/components/log-center/WorkerLogsPanel.vue'));
-const AccessLogsPanel = defineAsyncComponent(() => import('@/components/log-center/AccessLogsPanel.vue'));
-const AuditLogsPanel = defineAsyncComponent(() => import('@/components/log-center/AuditLogsPanel.vue'));
-const ErrorReportsPanel = defineAsyncComponent(() => import('@/components/log-center/ErrorReportsPanel.vue'));
 import { Button } from '@/components/ui/button/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { useScrollableTabs } from '@/composables/useScrollableTabs.js';
@@ -16,6 +11,11 @@ import { downloadDiagnosticsBundle } from '@/lib/system-logs-api.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import { downloadBlobFile } from '@/utils/import-file.js';
+
+const WorkerLogsPanel = defineAsyncComponent(() => import('@/components/log-center/WorkerLogsPanel.vue'));
+const AccessLogsPanel = defineAsyncComponent(() => import('@/components/log-center/AccessLogsPanel.vue'));
+const AuditLogsPanel = defineAsyncComponent(() => import('@/components/log-center/AuditLogsPanel.vue'));
+const ErrorReportsPanel = defineAsyncComponent(() => import('@/components/log-center/ErrorReportsPanel.vue'));
 
 type LogsTab = 'system' | 'workers' | 'access' | 'audit' | 'errors';
 
@@ -82,10 +82,7 @@ async function handleExportDiagnostics(): Promise<void> {
     downloadBlobFile(blob, filename);
     showToast(t('logsCenter.diagnostics.exportSuccess'), 'success');
   } catch (err) {
-    showToast(
-      t('logsCenter.diagnostics.exportFailed', { message: extractErrorMessage(err, 'error') }),
-      'error',
-    );
+    showToast(t('logsCenter.diagnostics.exportFailed', { message: extractErrorMessage(err, 'error') }), 'error');
   } finally {
     exportingBundle.value = false;
   }
@@ -113,7 +110,9 @@ async function handleExportDiagnostics(): Promise<void> {
       >
         <Loader2 v-if="exportingBundle" class="h-3.5 w-3.5 animate-spin" />
         <Download v-else class="h-3.5 w-3.5" />
-        <span>{{ exportingBundle ? t('logsCenter.diagnostics.exporting') : t('logsCenter.diagnostics.exportBtn') }}</span>
+        <span>{{
+          exportingBundle ? t('logsCenter.diagnostics.exporting') : t('logsCenter.diagnostics.exportBtn')
+        }}</span>
       </Button>
     </section>
 
@@ -123,23 +122,48 @@ async function handleExportDiagnostics(): Promise<void> {
           class="flex w-full flex-nowrap justify-start overflow-x-auto no-scrollbar sm:grid sm:grid-cols-5"
           variant="surface"
         >
-          <TabsTrigger class="grow shrink-0 px-3 gap-1.5 sm:gap-2" data-testid="logs-tab-system" value="system" variant="surface">
+          <TabsTrigger
+            class="grow shrink-0 px-3 gap-1.5 sm:gap-2"
+            data-testid="logs-tab-system"
+            value="system"
+            variant="surface"
+          >
             <Activity class="h-4 w-4 shrink-0" stroke-width="1.75" />
             <span class="truncate">{{ t('logsCenter.tabs.system') }}</span>
           </TabsTrigger>
-          <TabsTrigger class="grow shrink-0 px-3 gap-1.5 sm:gap-2" data-testid="logs-tab-workers" value="workers" variant="surface">
+          <TabsTrigger
+            class="grow shrink-0 px-3 gap-1.5 sm:gap-2"
+            data-testid="logs-tab-workers"
+            value="workers"
+            variant="surface"
+          >
             <Server class="h-4 w-4 shrink-0" stroke-width="1.75" />
             <span class="truncate">{{ t('logsCenter.tabs.workers') }}</span>
           </TabsTrigger>
-          <TabsTrigger class="grow shrink-0 px-3 gap-1.5 sm:gap-2" data-testid="logs-tab-access" value="access" variant="surface">
+          <TabsTrigger
+            class="grow shrink-0 px-3 gap-1.5 sm:gap-2"
+            data-testid="logs-tab-access"
+            value="access"
+            variant="surface"
+          >
             <ClipboardList class="h-4 w-4 shrink-0" stroke-width="1.75" />
             <span class="truncate">{{ t('logsCenter.tabs.access') }}</span>
           </TabsTrigger>
-          <TabsTrigger class="grow shrink-0 px-3 gap-1.5 sm:gap-2" data-testid="logs-tab-audit" value="audit" variant="surface">
+          <TabsTrigger
+            class="grow shrink-0 px-3 gap-1.5 sm:gap-2"
+            data-testid="logs-tab-audit"
+            value="audit"
+            variant="surface"
+          >
             <ShieldCheck class="h-4 w-4 shrink-0" stroke-width="1.75" />
             <span class="truncate">{{ t('logsCenter.tabs.audit') }}</span>
           </TabsTrigger>
-          <TabsTrigger class="grow shrink-0 px-3 gap-1.5 sm:gap-2" data-testid="logs-tab-errors" value="errors" variant="surface">
+          <TabsTrigger
+            class="grow shrink-0 px-3 gap-1.5 sm:gap-2"
+            data-testid="logs-tab-errors"
+            value="errors"
+            variant="surface"
+          >
             <AlertTriangle class="h-4 w-4 shrink-0" stroke-width="1.75" />
             <span class="truncate">{{ t('logsCenter.tabs.errors') }}</span>
           </TabsTrigger>

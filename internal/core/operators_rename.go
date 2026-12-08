@@ -229,7 +229,6 @@ func safeProtocolAlias(proto string) string {
 	return p
 }
 
-
 func opRename(records []*NodeRecord, params map[string]any, ctx *OperatorContext) []*NodeRecord {
 	if params == nil {
 		return records

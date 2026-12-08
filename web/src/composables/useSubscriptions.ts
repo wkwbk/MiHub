@@ -1,11 +1,11 @@
 import { computed, ref } from 'vue';
 import { storeToRefs } from 'pinia';
 import {
-  useDataStore,
   type MutationResult,
   type RecordPatchOptions,
   type ResourceRenameUpdate,
   type SubscriptionRuntimePatch,
+  useDataStore,
 } from '@/stores/useDataStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
@@ -351,7 +351,9 @@ export function useSubscriptions() {
           : {
               nodeCount: nextCount,
               userInfo: data.userInfo || null,
-              ...(typeof data.detectedName === 'string' && data.detectedName ? { detectedName: data.detectedName } : {}),
+              ...(typeof data.detectedName === 'string' && data.detectedName
+                ? { detectedName: data.detectedName }
+                : {}),
             }),
         lastUpdate: data.lastUpdate || new Date().toISOString(),
         lastError: null,
@@ -702,9 +704,7 @@ export function useSubscriptions() {
         ? currentSubs.map((sub) => (newOrderIds.has(sub.id) ? (reorderedVisible.shift() ?? sub) : sub))
         : reorderedVisible;
 
-    const currentManualNodes = (allSubscriptions.value || []).filter(
-      (item) => !isRemoteSubscriptionItem(item),
-    );
+    const currentManualNodes = (allSubscriptions.value || []).filter((item) => !isRemoteSubscriptionItem(item));
     const mergedList = [...orderedSubs, ...currentManualNodes];
     return await dataStore.reorderSubscriptionsRecord(
       orderedSubs.map((s) => s.id),

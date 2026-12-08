@@ -10,9 +10,9 @@ import (
 )
 
 const (
-	maxRuleTemplateCount  = 50
-	maxRuleTemplateBytes  = 128 * 1024
-	maxIconDataURLBytes   = 200 * 1024
+	maxRuleTemplateCount = 50
+	maxRuleTemplateBytes = 128 * 1024
+	maxIconDataURLBytes  = 200 * 1024
 )
 
 var (

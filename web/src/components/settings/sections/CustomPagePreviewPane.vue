@@ -1,5 +1,5 @@
-<script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue';
+<script lang="ts" setup>
+import { computed, type CSSProperties, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Eye, Monitor, Moon, Smartphone, Sun } from '@lucide/vue';
 import type { AnnouncementConfig } from '@/core/types.js';
 import { useI18n } from '@/i18n/index.js';

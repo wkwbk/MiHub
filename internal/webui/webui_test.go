@@ -22,12 +22,12 @@ func TestWebUIGzipCompressionAndFallback(t *testing.T) {
 	pngBody := []byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A}
 
 	staticFS := fstest.MapFS{
-		"index.html":              {Data: []byte(htmlBody), ModTime: now},
-		"assets/js/app-123.js":    {Data: []byte(jsBody), ModTime: now},
+		"index.html":               {Data: []byte(htmlBody), ModTime: now},
+		"assets/js/app-123.js":     {Data: []byte(jsBody), ModTime: now},
 		"assets/css/style-123.css": {Data: []byte(cssBody), ModTime: now},
-		"assets/img/icon-123.svg": {Data: []byte(svgBody), ModTime: now},
-		"manifest.json":           {Data: []byte(jsonBody), ModTime: now},
-		"logo.png":                {Data: pngBody, ModTime: now},
+		"assets/img/icon-123.svg":  {Data: []byte(svgBody), ModTime: now},
+		"manifest.json":            {Data: []byte(jsonBody), ModTime: now},
+		"logo.png":                 {Data: pngBody, ModTime: now},
 	}
 
 	handler := NewHandler(staticFS, "")

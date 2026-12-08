@@ -1,16 +1,10 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import { Check, RefreshCw } from '@lucide/vue';
 import type { GuestbookConfig, TurnstileConfig } from '@/core/types.js';
 import { submitPublicGuestbook } from '@/lib/api.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
@@ -200,92 +194,92 @@ const submitMessage = async () => {
 
       <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
         <div v-if="showSuccess" class="flex flex-col items-center justify-center py-8 text-center animate-fade-in">
-        <div class="mb-4 flex h-12 w-12 items-center justify-center rounded-md border border-line bg-transparent">
-          <Check class="w-6 h-6 text-emerald-500" />
-        </div>
-        <p class="max-w-xs text-xs text-fg-subtle">
-          {{ t('guestbook.thanksMessage') }}
-        </p>
-      </div>
-
-      <div v-else class="space-y-4">
-        <div>
-          <label class="mb-1 block text-xs font-medium text-fg-muted">{{ t('guestbook.feedbackType') }}</label>
-          <Select v-model="form.type">
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="general">{{ t('guestbook.typeGeneral') }}</SelectItem>
-              <SelectItem value="feature">{{ t('guestbook.typeFeature') }}</SelectItem>
-              <SelectItem value="bug">{{ t('guestbook.typeBug') }}</SelectItem>
-            </SelectContent>
-          </Select>
+          <div class="mb-4 flex h-12 w-12 items-center justify-center rounded-md border border-line bg-transparent">
+            <Check class="w-6 h-6 text-emerald-500" />
+          </div>
+          <p class="max-w-xs text-xs text-fg-subtle">
+            {{ t('guestbook.thanksMessage') }}
+          </p>
         </div>
 
-        <div>
-          <label class="mb-1 block text-xs font-medium text-fg-muted">{{ t('guestbook.nicknameOptional') }}</label>
-          <input
-            v-model="form.nickname"
-            :aria-label="t('settings.guestbookNickname')"
-            :placeholder="t('guestbook.nicknamePlaceholder')"
-            class="block w-full rounded-md border border-line shadow-none focus:border-line-strong focus:outline-hidden bg-inset text-fg py-2 px-3 text-sm"
-            type="text"
-          />
-        </div>
+        <div v-else class="space-y-4">
+          <div>
+            <label class="mb-1 block text-xs font-medium text-fg-muted">{{ t('guestbook.feedbackType') }}</label>
+            <Select v-model="form.type">
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="general">{{ t('guestbook.typeGeneral') }}</SelectItem>
+                <SelectItem value="feature">{{ t('guestbook.typeFeature') }}</SelectItem>
+                <SelectItem value="bug">{{ t('guestbook.typeBug') }}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
 
-        <div>
-          <label class="mb-1 block text-xs font-medium text-fg-muted">{{ t('guestbook.contentLabel') }}</label>
-          <Textarea
-            v-model="form.content"
-            :placeholder="t('guestbook.contentPlaceholder')"
-            class="text-fg py-2 px-3 text-sm resize-none"
-            rows="4"
-          />
-        </div>
-
-        <div>
-          <label class="mb-1 block text-xs font-medium text-fg-muted">{{ t('guestbook.captchaLabel') }}</label>
-          <TurnstileWidget
-            v-if="useTurnstile"
-            ref="turnstileRef"
-            :site-key="turnstileConfig?.siteKey || ''"
-            action="guestbook"
-            @error="handleTurnstileError"
-            @expire="handleTurnstileExpire"
-            @verify="handleTurnstileVerify"
-          />
-          <div v-else class="flex items-center gap-3">
-            <div
-              class="min-w-20 select-none rounded-md border border-line bg-inset px-3 py-2 text-center font-mono text-sm font-semibold text-fg"
-            >
-              {{ captcha.num1 }} {{ captcha.operator }} {{ captcha.num2 }} = ?
-            </div>
+          <div>
+            <label class="mb-1 block text-xs font-medium text-fg-muted">{{ t('guestbook.nicknameOptional') }}</label>
             <input
-              v-model="form.captcha"
-              :aria-label="t('settings.guestbookCaptchaAnswer')"
-              :placeholder="t('guestbook.captchaPlaceholder')"
-              class="block w-24 rounded-md border border-line shadow-none focus:border-line-strong focus:outline-hidden bg-inset text-fg font-mono py-2 px-3 text-sm"
-              type="number"
-              @keydown.enter="submitMessage"
+              v-model="form.nickname"
+              :aria-label="t('settings.guestbookNickname')"
+              :placeholder="t('guestbook.nicknamePlaceholder')"
+              class="block w-full rounded-md border border-line shadow-none focus:border-line-strong focus:outline-hidden bg-inset text-fg py-2 px-3 text-sm"
+              type="text"
             />
-            <button
-              :aria-label="t('common.refreshCaptcha')"
-              :title="t('common.refreshCaptcha')"
-              class="p-1.5 text-fg-subtle transition-colors hover:text-fg touch-target"
-              type="button"
-              @click="generateCaptcha"
-            >
-              <RefreshCw class="w-4 h-4" />
-            </button>
+          </div>
+
+          <div>
+            <label class="mb-1 block text-xs font-medium text-fg-muted">{{ t('guestbook.contentLabel') }}</label>
+            <Textarea
+              v-model="form.content"
+              :placeholder="t('guestbook.contentPlaceholder')"
+              class="text-fg py-2 px-3 text-sm resize-none"
+              rows="4"
+            />
+          </div>
+
+          <div>
+            <label class="mb-1 block text-xs font-medium text-fg-muted">{{ t('guestbook.captchaLabel') }}</label>
+            <TurnstileWidget
+              v-if="useTurnstile"
+              ref="turnstileRef"
+              :site-key="turnstileConfig?.siteKey || ''"
+              action="guestbook"
+              @error="handleTurnstileError"
+              @expire="handleTurnstileExpire"
+              @verify="handleTurnstileVerify"
+            />
+            <div v-else class="flex items-center gap-3">
+              <div
+                class="min-w-20 select-none rounded-md border border-line bg-inset px-3 py-2 text-center font-mono text-sm font-semibold text-fg"
+              >
+                {{ captcha.num1 }} {{ captcha.operator }} {{ captcha.num2 }} = ?
+              </div>
+              <input
+                v-model="form.captcha"
+                :aria-label="t('settings.guestbookCaptchaAnswer')"
+                :placeholder="t('guestbook.captchaPlaceholder')"
+                class="block w-24 rounded-md border border-line shadow-none focus:border-line-strong focus:outline-hidden bg-inset text-fg font-mono py-2 px-3 text-sm"
+                type="number"
+                @keydown.enter="submitMessage"
+              />
+              <button
+                :aria-label="t('common.refreshCaptcha')"
+                :title="t('common.refreshCaptcha')"
+                class="p-1.5 text-fg-subtle transition-colors hover:text-fg touch-target"
+                type="button"
+                @click="generateCaptcha"
+              >
+                <RefreshCw class="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div v-if="errorMsg" class="flex items-center gap-1.5 text-xs text-red-500">
+            <span class="h-1.5 w-1.5 rounded-full bg-red-500 shrink-0"></span>
+            {{ errorMsg }}
           </div>
         </div>
-
-        <div v-if="errorMsg" class="flex items-center gap-1.5 text-xs text-red-500">
-          <span class="h-1.5 w-1.5 rounded-full bg-red-500 shrink-0"></span>
-          {{ errorMsg }}
-        </div>
-      </div>
       </div>
 
       <DialogFooter>

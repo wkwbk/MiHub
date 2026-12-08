@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import type {
   ProfileConfig,
@@ -24,12 +24,7 @@ import {
   Trash2,
   X,
 } from '@lucide/vue';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
@@ -97,14 +92,8 @@ const originBase = computed(() =>
   typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'https://your-domain',
 );
 
-const {
-  sharesQuery,
-  createMutation,
-  updateMutation,
-  rotateTokenMutation,
-  resetUsageMutation,
-  deleteMutation,
-} = useProfileSharesQuery(profileId, { enabled: modalOpen });
+const { sharesQuery, createMutation, updateMutation, rotateTokenMutation, resetUsageMutation, deleteMutation } =
+  useProfileSharesQuery(profileId, { enabled: modalOpen });
 
 const shares = computed<ProfileShareItem[]>(() => sharesQuery.data.value || []);
 const isLoading = computed(() => sharesQuery.isLoading.value);
@@ -245,12 +234,12 @@ function openEditForm(item: ProfileShareItem) {
   };
   showFormAdvanced.value = Boolean(
     item.passcode ||
-      item.lockedTarget ||
-      item.hideTrafficInfo ||
-      item.clientPolicy === 'proxy_only' ||
-      (item.allowedClients && item.allowedClients.length > 0) ||
-      item.maxUniqueIps > 0 ||
-      item.failAction !== 'disguise',
+    item.lockedTarget ||
+    item.hideTrafficInfo ||
+    item.clientPolicy === 'proxy_only' ||
+    (item.allowedClients && item.allowedClients.length > 0) ||
+    item.maxUniqueIps > 0 ||
+    item.failAction !== 'disguise',
   );
   showForm.value = true;
 }
@@ -748,10 +737,7 @@ function describeShareExpiry(item: ProfileShareItem): string {
 
                 <div>
                   <Label class="mb-1">{{ t('profileShares.lockedTargetLabel') }}</Label>
-                  <Select
-                    :model-value="form.lockedTarget"
-                    @update:model-value="form.lockedTarget = String($event)"
-                  >
+                  <Select :model-value="form.lockedTarget" @update:model-value="form.lockedTarget = String($event)">
                     <SelectTrigger size="sm">
                       <SelectValue />
                     </SelectTrigger>
@@ -763,7 +749,9 @@ function describeShareExpiry(item: ProfileShareItem): string {
                   </Select>
                 </div>
 
-                <div class="flex items-center justify-between gap-2 rounded-md border border-line bg-inset/40 px-3 py-2">
+                <div
+                  class="flex items-center justify-between gap-2 rounded-md border border-line bg-inset/40 px-3 py-2"
+                >
                   <div class="min-w-0">
                     <div class="text-xs font-medium text-fg">{{ t('profileShares.hideTrafficLabel') }}</div>
                     <div class="text-[11px] text-fg-subtle truncate">{{ t('profileShares.hideTrafficHint') }}</div>
@@ -893,7 +881,9 @@ function describeShareExpiry(item: ProfileShareItem): string {
             <div class="flex flex-wrap items-start justify-between gap-2">
               <div class="min-w-0 flex-1 space-y-1">
                 <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="inline-flex h-5 items-center gap-1.5 rounded-md border border-line px-2 text-[11px] font-medium text-fg">
+                  <span
+                    class="inline-flex h-5 items-center gap-1.5 rounded-md border border-line px-2 text-[11px] font-medium text-fg"
+                  >
                     <span :class="statusDotClass(item.status)" class="h-1.5 w-1.5 rounded-full"></span>
                     <span>{{ statusBadgeLabel(item.status) }}</span>
                   </span>
@@ -943,16 +933,18 @@ function describeShareExpiry(item: ProfileShareItem): string {
 
             <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-fg-muted font-mono">
               <span>
-                {{ t('profileShares.usageCounter') }}:
-                {{ item.usedCount }} / {{ item.burnAfterRead ? 1 : item.maxUses > 0 ? item.maxUses : '∞' }}
+                {{ t('profileShares.usageCounter') }}: {{ item.usedCount }} /
+                {{ item.burnAfterRead ? 1 : item.maxUses > 0 ? item.maxUses : '∞' }}
               </span>
               <span v-if="item.maxUniqueIps > 0">
-                {{ t('profileShares.ipCounter') }}: {{ item.activeIpCount }} / {{ item.maxUniqueIps }}
-                ({{ item.ipWindowHours }}h)
+                {{ t('profileShares.ipCounter') }}: {{ item.activeIpCount }} / {{ item.maxUniqueIps }} ({{
+                  item.ipWindowHours
+                }}h)
               </span>
               <span>{{ t('profileShares.expiryLabel') }}: {{ describeShareExpiry(item) }}</span>
               <span v-if="item.lastUsedAt">
-                {{ t('profileShares.lastUsedLabel') }}: {{ item.lastUsedIp || '-' }} · {{ formatDateTime(item.lastUsedAt) }}
+                {{ t('profileShares.lastUsedLabel') }}: {{ item.lastUsedIp || '-' }} ·
+                {{ formatDateTime(item.lastUsedAt) }}
               </span>
             </div>
 

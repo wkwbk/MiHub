@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
   Activity,
@@ -37,13 +37,7 @@ import {
   reconnectAgentWorker,
   sendAgentWorkerCommand,
 } from '@/lib/agent-api.js';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { DEFAULT_PROBE_URL } from '@/core/domain/default-settings.js';
 import { Switch } from '@/components/ui/switch/index.js';
@@ -65,7 +59,7 @@ import UserListTab from '@/components/agents/UserListTab.vue';
 import HostOverridesTab from '@/components/agents/HostOverridesTab.vue';
 import GlobalOutboundsTab from '@/components/agents/GlobalOutboundsTab.vue';
 import RoutingProfilesTab from '@/components/agents/RoutingProfilesTab.vue';
-import { BLURRED_IP_CLASS, HIDE_IP_STORAGE_KEY, getPublicHostText } from '@/components/agents/constants.js';
+import { BLURRED_IP_CLASS, getPublicHostText, HIDE_IP_STORAGE_KEY } from '@/components/agents/constants.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { useScrollableTabs } from '@/composables/useScrollableTabs.js';
 import { useLazyModals } from '@/composables/useLazyModal.js';
@@ -310,17 +304,14 @@ const shouldStream = computed(
 );
 
 const onlineWorkers = computed(() => workers.value.filter((w) => w.online));
-const selectedWorker = computed(() => workers.value.find((w) => w.id === selectedWorkerId.value) || workers.value[0] || null);
+const selectedWorker = computed(
+  () => workers.value.find((w) => w.id === selectedWorkerId.value) || workers.value[0] || null,
+);
 const orderedNavWorkers = computed(() => {
   if (orderedWorkerIds.value.length === 0) return workers.value;
   const byId = new Map(workers.value.map((w) => [w.id, w]));
-  const resolved = orderedWorkerIds.value
-    .map((id) => byId.get(id))
-    .filter((w): w is WorkerInfo => Boolean(w));
-  if (
-    resolved.length === 0 ||
-    (selectedWorker.value && !resolved.some((w) => w.id === selectedWorker.value?.id))
-  ) {
+  const resolved = orderedWorkerIds.value.map((id) => byId.get(id)).filter((w): w is WorkerInfo => Boolean(w));
+  if (resolved.length === 0 || (selectedWorker.value && !resolved.some((w) => w.id === selectedWorker.value?.id))) {
     return workers.value;
   }
   return resolved;
@@ -355,6 +346,7 @@ const probeCoreSummary = computed(() => {
   }
   return health.value?.probeCore || '';
 });
+
 async function refreshHealthOnly() {
   try {
     const hRes = await fetchAgentHealth<HealthInfo>();
@@ -467,11 +459,8 @@ function applyStreamWorkers(payload: AgentPanelStreamEvent) {
   workers.value = payload.workers;
   if (health.value?.success) {
     health.value.workersOnline =
-      typeof payload.workersOnline === 'number'
-        ? payload.workersOnline
-        : workers.value.filter((w) => w.online).length;
-    health.value.workersTotal =
-      typeof payload.workersTotal === 'number' ? payload.workersTotal : workers.value.length;
+      typeof payload.workersOnline === 'number' ? payload.workersOnline : workers.value.filter((w) => w.online).length;
+    health.value.workersTotal = typeof payload.workersTotal === 'number' ? payload.workersTotal : workers.value.length;
   }
   if (!selectedWorkerId.value && workers.value.length > 0) {
     selectedWorkerId.value = workers.value[0].id;
@@ -751,7 +740,7 @@ function jumpToInboundsForWorker(workerId: string) {
 }
 
 function openDeployTemplate(workerId?: string) {
-  templateDefaultWorkerIds.value = workerId ? [workerId] : (selectedWorker.value ? [selectedWorker.value.id] : []);
+  templateDefaultWorkerIds.value = workerId ? [workerId] : selectedWorker.value ? [selectedWorker.value.id] : [];
   templateModalOpen.value = true;
 }
 
@@ -1047,14 +1036,14 @@ onUnmounted(() => {
         <!-- Left Zone: Detail Focus Breadcrumb OR 6-Domain Underline Tabs -->
         <div
           v-if="isHostDetailMode && selectedWorker"
-          data-testid="agent-hub-detail-back-bar"
           class="flex basis-full md:basis-auto md:flex-1 min-w-0 items-center justify-between md:justify-start gap-2 py-1.5"
+          data-testid="agent-hub-detail-back-bar"
         >
           <div class="flex min-w-0 items-center gap-1">
             <button
-              type="button"
-              data-testid="agent-hub-detail-back-btn"
               class="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 sm:px-2 py-1 text-xs sm:text-sm font-medium text-fg-muted hover:bg-active hover:text-fg transition-colors cursor-pointer"
+              data-testid="agent-hub-detail-back-btn"
+              type="button"
               @click="hostDetailOpen = false"
             >
               <ArrowLeft class="h-3.5 w-3.5 shrink-0" />
@@ -1066,13 +1055,13 @@ onUnmounted(() => {
             <DropdownMenu v-if="orderedNavWorkers.length > 1">
               <DropdownMenuTrigger as-child>
                 <button
-                  type="button"
                   :aria-label="t('agents.hub.switchHost')"
                   class="inline-flex min-w-0 items-center gap-1.5 rounded-md px-1.5 sm:px-2 py-1 text-xs sm:text-sm font-semibold text-fg hover:bg-active data-[state=open]:bg-active transition-colors cursor-pointer"
+                  type="button"
                 >
                   <span
-                    class="h-2 w-2 rounded-full shrink-0"
                     :class="selectedWorker.online ? 'bg-emerald-500' : 'bg-fg-subtle'"
+                    class="h-2 w-2 rounded-full shrink-0"
                   />
                   <span class="truncate max-w-35 sm:max-w-60">{{ selectedWorker.name }}</span>
                   <ChevronDown class="h-3.5 w-3.5 shrink-0 text-fg-muted" />
@@ -1087,8 +1076,8 @@ onUnmounted(() => {
                 >
                   <span class="flex min-w-0 items-center gap-2">
                     <span
-                      class="h-1.5 w-1.5 rounded-full shrink-0"
                       :class="wk.online ? 'bg-emerald-500' : 'bg-fg-subtle'"
+                      class="h-1.5 w-1.5 rounded-full shrink-0"
                     />
                     <span class="truncate">{{ wk.name }}</span>
                     <span
@@ -1102,10 +1091,13 @@ onUnmounted(() => {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            <div v-else class="inline-flex min-w-0 items-center gap-1.5 px-1.5 sm:px-2 py-1 text-xs sm:text-sm font-semibold text-fg">
+            <div
+              v-else
+              class="inline-flex min-w-0 items-center gap-1.5 px-1.5 sm:px-2 py-1 text-xs sm:text-sm font-semibold text-fg"
+            >
               <span
-                class="h-2 w-2 rounded-full shrink-0"
                 :class="selectedWorker.online ? 'bg-emerald-500' : 'bg-fg-subtle'"
+                class="h-2 w-2 rounded-full shrink-0"
               />
               <span class="truncate max-w-40 sm:max-w-65">{{ selectedWorker.name }}</span>
             </div>
@@ -1114,10 +1106,10 @@ onUnmounted(() => {
           <!-- Quick Prev / Next Pager -->
           <div v-if="orderedNavWorkers.length > 1" class="md:ml-1 inline-flex shrink-0 items-center gap-0.5">
             <button
-              type="button"
-              class="inline-flex h-6 w-6 items-center justify-center rounded text-fg-muted hover:bg-active hover:text-fg transition-colors cursor-pointer"
               :aria-label="t('agents.hub.prevHost')"
               :title="t('agents.hub.prevHost')"
+              class="inline-flex h-6 w-6 items-center justify-center rounded text-fg-muted hover:bg-active hover:text-fg transition-colors cursor-pointer"
+              type="button"
               @click="stepSelectedWorker(-1)"
             >
               <ChevronLeft class="h-3.5 w-3.5" />
@@ -1126,10 +1118,10 @@ onUnmounted(() => {
               {{ selectedWorkerIndex + 1 }} / {{ orderedNavWorkers.length }}
             </span>
             <button
-              type="button"
-              class="inline-flex h-6 w-6 items-center justify-center rounded text-fg-muted hover:bg-active hover:text-fg transition-colors cursor-pointer"
               :aria-label="t('agents.hub.nextHost')"
               :title="t('agents.hub.nextHost')"
+              class="inline-flex h-6 w-6 items-center justify-center rounded text-fg-muted hover:bg-active hover:text-fg transition-colors cursor-pointer"
+              type="button"
               @click="stepSelectedWorker(1)"
             >
               <ChevronRight class="h-3.5 w-3.5" />
@@ -1137,26 +1129,30 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <div v-else ref="mainTabsWrapperRef" class="relative basis-full md:basis-auto min-w-0 max-w-full md:flex-1 -mb-px">
+        <div
+          v-else
+          ref="mainTabsWrapperRef"
+          class="relative basis-full md:basis-auto min-w-0 max-w-full md:flex-1 -mb-px"
+        >
           <Tabs v-model="activeMainTab">
-            <TabsList variant="underline" class="flex flex-nowrap justify-start">
+            <TabsList class="flex flex-nowrap justify-start" variant="underline">
               <TabsTrigger
                 v-for="tab in mainTabs"
                 :key="tab.id"
                 :value="tab.id"
-                variant="underline"
                 class="group shrink-0"
+                variant="underline"
                 @click="handleMainTabClick(tab.id)"
               >
                 <component :is="tab.icon" class="hidden sm:block h-3.5 w-3.5 shrink-0" stroke-width="1.75" />
                 <span class="truncate">{{ tab.label }}</span>
                 <span
-                  class="shrink-0 text-[11px] font-mono tabular-nums leading-none"
                   :class="
                     tab.count > 0
                       ? 'rounded px-1.5 py-0.5 bg-active/80 text-fg-muted group-hover:bg-surface/90 group-data-[state=active]:bg-active group-data-[state=active]:text-fg'
                       : 'text-fg-subtle'
                   "
+                  class="shrink-0 text-[11px] font-mono tabular-nums leading-none"
                 >
                   {{ tab.count }}
                 </span>
@@ -1180,8 +1176,8 @@ onUnmounted(() => {
           <!-- Master Status Pill -->
           <span
             v-if="!initialLoaded"
-            data-testid="agent-hub-header-loading"
             class="inline-flex h-7 items-center gap-1.5 px-2 rounded-md border text-xs bg-surface text-fg-muted border-line"
+            data-testid="agent-hub-header-loading"
           >
             <Loader2 class="h-3 w-3 animate-spin shrink-0" />
             {{ t('agents.hub.connectingMaster') }}
@@ -1189,17 +1185,17 @@ onUnmounted(() => {
           <Popover v-else>
             <PopoverTrigger as-child>
               <button
-                type="button"
-                class="inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors cursor-pointer"
                 :class="
                   health?.success
                     ? 'border-line bg-surface/80 text-fg-muted hover:border-line-strong hover:text-fg'
                     : 'border-status-warning-border bg-status-warning-bg text-status-warning'
                 "
+                class="inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors cursor-pointer"
+                type="button"
               >
                 <span
-                  class="h-1.5 w-1.5 rounded-full shrink-0"
                   :class="health?.success ? 'bg-emerald-500' : 'bg-amber-500'"
+                  class="h-1.5 w-1.5 rounded-full shrink-0"
                 />
                 <span>{{ health?.success ? 'Master' : t('agents.hub.masterNotReady') }}</span>
                 <ChevronDown class="h-3 w-3 opacity-60 shrink-0" />
@@ -1209,18 +1205,18 @@ onUnmounted(() => {
               <div class="flex items-center justify-between gap-2">
                 <span class="inline-flex items-center gap-1.5 font-semibold text-fg">
                   <span
-                    class="h-2 w-2 rounded-full shrink-0"
                     :class="health?.success ? 'bg-emerald-500' : 'bg-amber-500'"
+                    class="h-2 w-2 rounded-full shrink-0"
                   />
                   Master
                 </span>
                 <span
-                  class="rounded px-1.5 py-0.5 text-[11px] font-medium"
                   :class="
                     health?.success
                       ? 'bg-status-success-bg text-status-success'
                       : 'bg-status-warning-bg text-status-warning'
                   "
+                  class="rounded px-1.5 py-0.5 text-[11px] font-medium"
                 >
                   {{
                     health?.success
@@ -1250,277 +1246,445 @@ onUnmounted(() => {
           <!-- Combined Live SSE Push + Refresh Pill & Secondary Ops -->
           <div class="flex items-center gap-2 shrink-0">
             <div class="inline-flex h-7 items-center rounded-md border border-line bg-surface/80 p-0.5 gap-0.5">
-            <Tooltip>
-              <TooltipTrigger as-child>
-                <button
-                  type="button"
-                  data-testid="agent-hub-live-toggle"
-                  class="inline-flex h-full items-center gap-1.5 rounded-sm px-2 text-xs font-medium transition-colors hover:bg-hover cursor-pointer"
-                  :class="sseStatus === 'connected' ? 'text-fg' : 'text-fg-muted'"
-                  @click="liveEnabled = !liveEnabled"
-                >
-                  <span
-                    class="h-1.5 w-1.5 rounded-full shrink-0"
-                    :class="
-                      sseStatus === 'connected'
-                        ? 'bg-emerald-500 animate-pulse'
-                        : sseStatus === 'reconnecting'
-                          ? 'bg-amber-500 animate-pulse'
-                          : 'bg-fg-subtle'
-                    "
-                  />
-                  <span>
-                    {{
-                      !liveEnabled
-                        ? t('agents.hub.livePaused')
-                        : sseStatus === 'connected'
-                          ? t('agents.hub.liveConnected')
+              <Tooltip>
+                <TooltipTrigger as-child>
+                  <button
+                    :class="sseStatus === 'connected' ? 'text-fg' : 'text-fg-muted'"
+                    class="inline-flex h-full items-center gap-1.5 rounded-sm px-2 text-xs font-medium transition-colors hover:bg-hover cursor-pointer"
+                    data-testid="agent-hub-live-toggle"
+                    type="button"
+                    @click="liveEnabled = !liveEnabled"
+                  >
+                    <span
+                      :class="
+                        sseStatus === 'connected'
+                          ? 'bg-emerald-500 animate-pulse'
                           : sseStatus === 'reconnecting'
-                            ? t('agents.hub.liveReconnecting')
-                            : t('agents.hub.livePaused')
-                    }}
-                  </span>
-                </button>
-              </TooltipTrigger>
-              <TooltipContent>
-                {{
-                  !liveEnabled
-                    ? t('agents.hub.livePausedTip')
-                    : !isPageVisible
-                      ? t('agents.hub.liveBgPausedTip')
-                      : sseStatus === 'reconnecting'
-                        ? t('agents.hub.liveReconnectingTip')
-                        : t('agents.hub.liveConnectedTip')
-                }}
-              </TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger as-child>
-                <button
-                  type="button"
-                  class="inline-flex h-full items-center justify-center rounded-sm px-1.5 text-fg-muted hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
-                  :disabled="loadingData"
-                  :aria-label="t('agents.hub.refreshNow')"
-                  @click="refreshAll"
-                >
-                  <RefreshCw class="h-3.5 w-3.5" :class="loadingData ? 'animate-spin' : ''" />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent>{{ t('agents.hub.refreshNow') }}</TooltipContent>
-            </Tooltip>
-          </div>
+                            ? 'bg-amber-500 animate-pulse'
+                            : 'bg-fg-subtle'
+                      "
+                      class="h-1.5 w-1.5 rounded-full shrink-0"
+                    />
+                    <span>
+                      {{
+                        !liveEnabled
+                          ? t('agents.hub.livePaused')
+                          : sseStatus === 'connected'
+                            ? t('agents.hub.liveConnected')
+                            : sseStatus === 'reconnecting'
+                              ? t('agents.hub.liveReconnecting')
+                              : t('agents.hub.livePaused')
+                      }}
+                    </span>
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {{
+                    !liveEnabled
+                      ? t('agents.hub.livePausedTip')
+                      : !isPageVisible
+                        ? t('agents.hub.liveBgPausedTip')
+                        : sseStatus === 'reconnecting'
+                          ? t('agents.hub.liveReconnectingTip')
+                          : t('agents.hub.liveConnectedTip')
+                  }}
+                </TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger as-child>
+                  <button
+                    :aria-label="t('agents.hub.refreshNow')"
+                    :disabled="loadingData"
+                    class="inline-flex h-full items-center justify-center rounded-sm px-1.5 text-fg-muted hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
+                    type="button"
+                    @click="refreshAll"
+                  >
+                    <RefreshCw :class="loadingData ? 'animate-spin' : ''" class="h-3.5 w-3.5" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>{{ t('agents.hub.refreshNow') }}</TooltipContent>
+              </Tooltip>
+            </div>
 
-          <!-- Secondary Ops Dropdown (shadcn-vue DropdownMenu) -->
-          <DropdownMenu>
-            <DropdownMenuTrigger as-child>
-              <button
-                type="button"
-                :aria-label="t('agents.hub.moreActions')"
-                :title="t('agents.hub.moreActions')"
-                class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line bg-surface/80 text-fg-muted hover:text-fg hover:bg-hover hover:border-line-strong transition-colors cursor-pointer"
-              >
-                <MoreHorizontal class="h-4 w-4" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" class="w-40">
-              <DropdownMenuItem @select="openCloudflareModal('dns')">
-                <Globe />
-                {{ t('agents.hub.domainCerts') }}
-              </DropdownMenuItem>
-              <DropdownMenuItem @select="diagnosticsModalOpen = true">
-                <Activity />
-                {{ t('agents.hub.diagnostics') }}
-              </DropdownMenuItem>
-              <DropdownMenuItem @select="coreManagerModalOpen = true">
-                <Cpu />
-                {{ t('agents.hub.coreManager') }}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+            <!-- Secondary Ops Dropdown (shadcn-vue DropdownMenu) -->
+            <DropdownMenu>
+              <DropdownMenuTrigger as-child>
+                <button
+                  :aria-label="t('agents.hub.moreActions')"
+                  :title="t('agents.hub.moreActions')"
+                  class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line bg-surface/80 text-fg-muted hover:text-fg hover:bg-hover hover:border-line-strong transition-colors cursor-pointer"
+                  type="button"
+                >
+                  <MoreHorizontal class="h-4 w-4" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" class="w-40">
+                <DropdownMenuItem @select="openCloudflareModal('dns')">
+                  <Globe />
+                  {{ t('agents.hub.domainCerts') }}
+                </DropdownMenuItem>
+                <DropdownMenuItem @select="diagnosticsModalOpen = true">
+                  <Activity />
+                  {{ t('agents.hub.diagnostics') }}
+                </DropdownMenuItem>
+                <DropdownMenuItem @select="coreManagerModalOpen = true">
+                  <Cpu />
+                  {{ t('agents.hub.coreManager') }}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </template>
       </WorkspaceTopBar>
     </TooltipProvider>
 
     <div class="app-page-container app-page-top">
-    <!-- 1. Hosts Workspace (Unified Master-Detail on All Viewports) -->
-    <div v-if="activeMainTab === 'hosts'" class="w-full">
-      <HostSidebar
-        :class="hostDetailOpen ? 'hidden' : 'block'"
-        :workers="workers"
-        :selected-worker-id="selectedWorker?.id || ''"
-        :hide-ip="hidePublicIp"
-        :loading="!initialLoaded"
-        :command-busy-worker="commandBusyWorker"
-        @select="selectWorker"
-        @onboard="openNewOnboardModal"
-        @toggle-hide-ip="toggleHidePublicIp"
-        @update:ordered-ids="(ids) => { orderedWorkerIds = ids; }"
-        @logs="(wk) => { logsModalWorker = wk; logsModalOpen = true; }"
-        @preview="(wk) => { configPreviewWorker = wk; configPreviewModalOpen = true; }"
-        @netdiag="(wk) => { netdiagTargetWorker = wk; netdiagModalOpen = true; }"
-        @restart="(wk, action) => sendWorkerCommand(wk, action)"
-        @upgrade="(wk) => { upgradeTargetWorker = wk; upgradeModalOpen = true; }"
-        @reconnect="handleReconnectWorker"
-        @edit-dial="openEditDialWorker"
-        @delete="openDeleteWorkerModal"
-      />
+      <!-- 1. Hosts Workspace (Unified Master-Detail on All Viewports) -->
+      <div v-if="activeMainTab === 'hosts'" class="w-full">
+        <HostSidebar
+          :class="hostDetailOpen ? 'hidden' : 'block'"
+          :command-busy-worker="commandBusyWorker"
+          :hide-ip="hidePublicIp"
+          :loading="!initialLoaded"
+          :selected-worker-id="selectedWorker?.id || ''"
+          :workers="workers"
+          @delete="openDeleteWorkerModal"
+          @logs="
+            (wk) => {
+              logsModalWorker = wk;
+              logsModalOpen = true;
+            }
+          "
+          @netdiag="
+            (wk) => {
+              netdiagTargetWorker = wk;
+              netdiagModalOpen = true;
+            }
+          "
+          @onboard="openNewOnboardModal"
+          @preview="
+            (wk) => {
+              configPreviewWorker = wk;
+              configPreviewModalOpen = true;
+            }
+          "
+          @reconnect="handleReconnectWorker"
+          @restart="(wk, action) => sendWorkerCommand(wk, action)"
+          @select="selectWorker"
+          @upgrade="
+            (wk) => {
+              upgradeTargetWorker = wk;
+              upgradeModalOpen = true;
+            }
+          "
+          @toggle-hide-ip="toggleHidePublicIp"
+          @update:ordered-ids="
+            (ids) => {
+              orderedWorkerIds = ids;
+            }
+          "
+          @edit-dial="openEditDialWorker"
+        />
 
-      <main
-        class="w-full space-y-4"
-        :class="hostDetailOpen ? 'block' : 'hidden'"
-      >
-        <div
-          v-if="!initialLoaded && !selectedWorker"
-          data-testid="agent-hub-loading"
-          class="rounded-md border border-line bg-surface card-shadow p-8 flex flex-col items-center justify-center gap-2 text-xs text-fg-muted"
-        >
-          <Loader2 class="h-5 w-5 animate-spin" />
-          <span>{{ t('agents.hub.loadingCluster') }}</span>
-        </div>
+        <main :class="hostDetailOpen ? 'block' : 'hidden'" class="w-full space-y-4">
+          <div
+            v-if="!initialLoaded && !selectedWorker"
+            class="rounded-md border border-line bg-surface card-shadow p-8 flex flex-col items-center justify-center gap-2 text-xs text-fg-muted"
+            data-testid="agent-hub-loading"
+          >
+            <Loader2 class="h-5 w-5 animate-spin" />
+            <span>{{ t('agents.hub.loadingCluster') }}</span>
+          </div>
 
-        <div v-else-if="!selectedWorker" class="rounded-md border border-line bg-surface card-shadow p-8 text-center text-xs text-fg-muted">
-          {{ t('agents.hub.emptyWorkersPrefix') }}<code class="px-1 py-0.5 rounded bg-hover">mihub-worker</code>{{ t('agents.hub.emptyWorkersSuffix') }}
-        </div>
+          <div
+            v-else-if="!selectedWorker"
+            class="rounded-md border border-line bg-surface card-shadow p-8 text-center text-xs text-fg-muted"
+          >
+            {{ t('agents.hub.emptyWorkersPrefix') }}<code class="px-1 py-0.5 rounded bg-hover">mihub-worker</code
+            >{{ t('agents.hub.emptyWorkersSuffix') }}
+          </div>
 
-        <template v-else>
-          <HostTelemetryBar
-            :worker="selectedWorker"
-            :command-busy="commandBusyWorker === selectedWorker.id"
-            :hide-ip="hidePublicIp"
-            @restart="(action) => sendWorkerCommand(selectedWorker, action)"
-            @upgrade="upgradeTargetWorker = selectedWorker; upgradeModalOpen = true"
-            @logs="logsModalWorker = selectedWorker; logsModalOpen = true"
-            @preview="configPreviewWorker = selectedWorker; configPreviewModalOpen = true"
-            @netdiag="netdiagTargetWorker = selectedWorker; netdiagModalOpen = true"
-            @reconnect="handleReconnectWorker(selectedWorker)"
-            @edit-dial="openEditDialWorker(selectedWorker)"
-            @delete="openDeleteWorkerModal(selectedWorker)"
-          />
+          <template v-else>
+            <HostTelemetryBar
+              :command-busy="commandBusyWorker === selectedWorker.id"
+              :hide-ip="hidePublicIp"
+              :worker="selectedWorker"
+              @delete="openDeleteWorkerModal(selectedWorker)"
+              @logs="
+                logsModalWorker = selectedWorker;
+                logsModalOpen = true;
+              "
+              @netdiag="
+                netdiagTargetWorker = selectedWorker;
+                netdiagModalOpen = true;
+              "
+              @preview="
+                configPreviewWorker = selectedWorker;
+                configPreviewModalOpen = true;
+              "
+              @reconnect="handleReconnectWorker(selectedWorker)"
+              @restart="(action) => sendWorkerCommand(selectedWorker, action)"
+              @upgrade="
+                upgradeTargetWorker = selectedWorker;
+                upgradeModalOpen = true;
+              "
+              @edit-dial="openEditDialWorker(selectedWorker)"
+            />
 
-          <HostOverviewCard
-            :worker="selectedWorker"
-            :inbounds="inbounds"
-            :outbounds="outbounds"
-            :routing-profiles="routingProfiles"
-            @update:outbounds="(list) => { outbounds = list; }"
-            @manage-inbounds="jumpToInboundsForWorker"
-            @deploy-template="openDeployTemplate"
-            @manage-outbounds="activeMainTab = 'outbounds'"
-            @manage-routing="activeMainTab = 'routing'"
-            @preview-config="configPreviewWorker = selectedWorker; configPreviewModalOpen = true"
-            @refresh="refreshAll"
-            @flash="setFlash"
-          />
-        </template>
-      </main>
+            <HostOverviewCard
+              :inbounds="inbounds"
+              :outbounds="outbounds"
+              :routing-profiles="routingProfiles"
+              :worker="selectedWorker"
+              @flash="setFlash"
+              @refresh="refreshAll"
+              @update:outbounds="
+                (list) => {
+                  outbounds = list;
+                }
+              "
+              @manage-inbounds="jumpToInboundsForWorker"
+              @deploy-template="openDeployTemplate"
+              @manage-outbounds="activeMainTab = 'outbounds'"
+              @manage-routing="activeMainTab = 'routing'"
+              @preview-config="
+                configPreviewWorker = selectedWorker;
+                configPreviewModalOpen = true;
+              "
+            />
+          </template>
+        </main>
+      </div>
+
+      <!-- 2. Global Inbounds Table -->
+      <section v-else-if="activeMainTab === 'inbounds'" class="w-full">
+        <InboundListTab
+          :filter-worker-id="inboundFilterWorkerId"
+          :inbounds="inbounds"
+          :workers="workers"
+          @clone="openCloneInbound"
+          @create="openCreateInbound"
+          @edit="openEditInbound"
+          @flash="setFlash"
+          @refresh="refreshAll"
+          @update:filter-worker-id="
+            (id) => {
+              inboundFilterWorkerId = id;
+            }
+          "
+          @deploy-template="openDeployTemplate(inboundFilterWorkerId || undefined)"
+          @view-users="jumpToUsersForInbound"
+        />
+      </section>
+
+      <!-- 3. Global Multi-Host Users Workspace -->
+      <section v-else-if="activeMainTab === 'users'" class="w-full">
+        <UserListTab
+          :filter-inbound-id="userFilterInboundId"
+          :inbounds="inbounds"
+          :users="users"
+          :workers="workers"
+          @create="openCreateUser"
+          @edit="(u) => openEditUser(u, 'basic')"
+          @flash="setFlash"
+          @refresh="refreshAll"
+          @edit-inbounds="(u) => openEditUser(u, 'inbounds')"
+          @user-qr="openUserQr"
+          @clear-inbound-filter="userFilterInboundId = ''"
+        />
+      </section>
+
+      <!-- 4. External Host Overrides (Endpoints) -->
+      <section v-else-if="activeMainTab === 'endpoints'" class="w-full">
+        <HostOverridesTab
+          :hosts="hostOverrides"
+          :inbounds="inbounds"
+          :workers="workers"
+          @create="openCreateHostOverride"
+          @edit="openEditHostOverride"
+          @flash="setFlash"
+          @refresh="refreshAll"
+        />
+      </section>
+
+      <!-- 5. Global Reusable Outbounds Library -->
+      <section v-else-if="activeMainTab === 'outbounds'" class="w-full">
+        <GlobalOutboundsTab
+          :outbounds="globalOutbounds"
+          :workers="workers"
+          @create="openCreateGlobalOutbound"
+          @edit="openEditGlobalOutbound"
+          @flash="setFlash"
+          @refresh="refreshAll"
+        />
+      </section>
+
+      <!-- 6. Global Routing Profiles, Balancers & Route Tester -->
+      <section v-else class="w-full">
+        <RoutingProfilesTab
+          :balancers="balancers"
+          :inbounds="inbounds"
+          :observatory="observatory"
+          :profiles="routingProfiles"
+          :workers="workers"
+          @clone="openCloneRoutingProfile"
+          @create="openCreateRoutingProfile"
+          @edit="openEditRoutingProfile"
+          @flash="setFlash"
+          @refresh="refreshAll"
+          @create-balancer="openCreateBalancer"
+          @edit-balancer="openEditBalancer"
+        />
+      </section>
     </div>
 
-    <!-- 2. Global Inbounds Table -->
-    <section v-else-if="activeMainTab === 'inbounds'" class="w-full">
-      <InboundListTab
-        :inbounds="inbounds"
-        :workers="workers"
-        :filter-worker-id="inboundFilterWorkerId"
-        @update:filter-worker-id="(id) => { inboundFilterWorkerId = id; }"
-        @create="openCreateInbound"
-        @deploy-template="openDeployTemplate(inboundFilterWorkerId || undefined)"
-        @edit="openEditInbound"
-        @clone="openCloneInbound"
-        @view-users="jumpToUsersForInbound"
-        @refresh="refreshAll"
-        @flash="setFlash"
-      />
-    </section>
-
-    <!-- 3. Global Multi-Host Users Workspace -->
-    <section v-else-if="activeMainTab === 'users'" class="w-full">
-      <UserListTab
-        :users="users"
-        :inbounds="inbounds"
-        :workers="workers"
-        :filter-inbound-id="userFilterInboundId"
-        @create="openCreateUser"
-        @edit="(u) => openEditUser(u, 'basic')"
-        @edit-inbounds="(u) => openEditUser(u, 'inbounds')"
-        @user-qr="openUserQr"
-        @clear-inbound-filter="userFilterInboundId = ''"
-        @refresh="refreshAll"
-        @flash="setFlash"
-      />
-    </section>
-
-    <!-- 4. External Host Overrides (Endpoints) -->
-    <section v-else-if="activeMainTab === 'endpoints'" class="w-full">
-      <HostOverridesTab
-        :hosts="hostOverrides"
-        :inbounds="inbounds"
-        :workers="workers"
-        @create="openCreateHostOverride"
-        @edit="openEditHostOverride"
-        @refresh="refreshAll"
-        @flash="setFlash"
-      />
-    </section>
-
-    <!-- 5. Global Reusable Outbounds Library -->
-    <section v-else-if="activeMainTab === 'outbounds'" class="w-full">
-      <GlobalOutboundsTab
-        :outbounds="globalOutbounds"
-        :workers="workers"
-        @create="openCreateGlobalOutbound"
-        @edit="openEditGlobalOutbound"
-        @refresh="refreshAll"
-        @flash="setFlash"
-      />
-    </section>
-
-    <!-- 6. Global Routing Profiles, Balancers & Route Tester -->
-    <section v-else class="w-full">
-      <RoutingProfilesTab
-        :profiles="routingProfiles"
-        :workers="workers"
-        :inbounds="inbounds"
-        :balancers="balancers"
-        :observatory="observatory"
-        @create="openCreateRoutingProfile"
-        @edit="openEditRoutingProfile"
-        @clone="openCloneRoutingProfile"
-        @create-balancer="openCreateBalancer"
-        @edit-balancer="openEditBalancer"
-        @refresh="refreshAll"
-        @flash="setFlash"
-      />
-    </section>
-    </div>
-
-    <InboundEditorModal v-if="lazyModals.inbound" v-model:show="inboundModalOpen" :editing-inbound="editingInbound" :cloning-inbound="cloningInbound" :workers="workers" :default-worker-id="inboundFilterWorkerId || selectedWorker?.id || ''" :inbounds-count="inbounds.length" :hide-ip="hidePublicIp" @saved="handleInboundSaved" @refresh-workers="refreshAll" @open-cloudflare-certs="inboundModalOpen = false; openCloudflareModal('certs')" @flash="setFlash" />
-    <InboundTemplateModal v-if="lazyModals.template" v-model:show="templateModalOpen" :workers="workers" :default-worker-ids="templateDefaultWorkerIds" :hide-ip="hidePublicIp" @deployed="handleTemplateDeployed" @open-cloudflare-certs="templateModalOpen = false; openCloudflareModal('certs')" @flash="setFlash" />
-    <UserEditorModal v-if="lazyModals.user" v-model:show="userModalOpen" :editing-user="editingUser" :initial-tab="userModalInitialTab" :workers="workers" :inbounds="inbounds" :default-inbound-ids="userFilterInboundId ? [userFilterInboundId] : []" :hide-ip="hidePublicIp" @saved="handleUserSaved" @flash="setFlash" />
-    <HostOverrideModal v-if="lazyModals.hostOverride" v-model:show="hostOverrideModalOpen" :editing-host="editingHostOverride" :inbounds="inbounds" :workers="workers" @saved="handleHostOverrideSaved" @flash="setFlash" />
-    <GlobalOutboundModal v-if="lazyModals.globalOutbound" v-model:show="globalOutboundModalOpen" :editing-outbound="editingGlobalOutbound" :workers="workers" :hide-ip="hidePublicIp" @saved="handleGlobalOutboundSaved" @flash="setFlash" />
-    <RoutingProfileEditorModal v-if="lazyModals.routingProfile" v-model:show="routingProfileModalOpen" :editing-profile="editingRoutingProfile" :cloning-profile="cloningRoutingProfile" :workers="workers" :global-outbounds="globalOutbounds" :balancers="balancers" :hide-ip="hidePublicIp" @saved="handleRoutingProfileSaved" @flash="setFlash" />
-    <BalancerEditorModal v-if="lazyModals.balancer" v-model:show="balancerModalOpen" :editing-balancer="editingBalancer" :workers="workers" :global-outbounds="globalOutbounds" :hide-ip="hidePublicIp" @saved="handleBalancerSaved" @flash="setFlash" />
-    <CloudflareDnsModal v-if="lazyModals.cloudflare" v-model:show="cloudflareModalOpen" :workers="workers" :hide-ip="hidePublicIp" :initial-tab="cloudflareModalTab" @refresh-workers="refreshAll" @flash="setFlash" />
-    <CoreManagerModal v-if="lazyModals.coreManager" v-model:show="coreManagerModalOpen" @changed="refreshHealthOnly" @flash="setFlash" />
+    <InboundEditorModal
+      v-if="lazyModals.inbound"
+      v-model:show="inboundModalOpen"
+      :cloning-inbound="cloningInbound"
+      :default-worker-id="inboundFilterWorkerId || selectedWorker?.id || ''"
+      :editing-inbound="editingInbound"
+      :hide-ip="hidePublicIp"
+      :inbounds-count="inbounds.length"
+      :workers="workers"
+      @flash="setFlash"
+      @saved="handleInboundSaved"
+      @refresh-workers="refreshAll"
+      @open-cloudflare-certs="
+        inboundModalOpen = false;
+        openCloudflareModal('certs');
+      "
+    />
+    <InboundTemplateModal
+      v-if="lazyModals.template"
+      v-model:show="templateModalOpen"
+      :default-worker-ids="templateDefaultWorkerIds"
+      :hide-ip="hidePublicIp"
+      :workers="workers"
+      @deployed="handleTemplateDeployed"
+      @flash="setFlash"
+      @open-cloudflare-certs="
+        templateModalOpen = false;
+        openCloudflareModal('certs');
+      "
+    />
+    <UserEditorModal
+      v-if="lazyModals.user"
+      v-model:show="userModalOpen"
+      :default-inbound-ids="userFilterInboundId ? [userFilterInboundId] : []"
+      :editing-user="editingUser"
+      :hide-ip="hidePublicIp"
+      :inbounds="inbounds"
+      :initial-tab="userModalInitialTab"
+      :workers="workers"
+      @flash="setFlash"
+      @saved="handleUserSaved"
+    />
+    <HostOverrideModal
+      v-if="lazyModals.hostOverride"
+      v-model:show="hostOverrideModalOpen"
+      :editing-host="editingHostOverride"
+      :inbounds="inbounds"
+      :workers="workers"
+      @flash="setFlash"
+      @saved="handleHostOverrideSaved"
+    />
+    <GlobalOutboundModal
+      v-if="lazyModals.globalOutbound"
+      v-model:show="globalOutboundModalOpen"
+      :editing-outbound="editingGlobalOutbound"
+      :hide-ip="hidePublicIp"
+      :workers="workers"
+      @flash="setFlash"
+      @saved="handleGlobalOutboundSaved"
+    />
+    <RoutingProfileEditorModal
+      v-if="lazyModals.routingProfile"
+      v-model:show="routingProfileModalOpen"
+      :balancers="balancers"
+      :cloning-profile="cloningRoutingProfile"
+      :editing-profile="editingRoutingProfile"
+      :global-outbounds="globalOutbounds"
+      :hide-ip="hidePublicIp"
+      :workers="workers"
+      @flash="setFlash"
+      @saved="handleRoutingProfileSaved"
+    />
+    <BalancerEditorModal
+      v-if="lazyModals.balancer"
+      v-model:show="balancerModalOpen"
+      :editing-balancer="editingBalancer"
+      :global-outbounds="globalOutbounds"
+      :hide-ip="hidePublicIp"
+      :workers="workers"
+      @flash="setFlash"
+      @saved="handleBalancerSaved"
+    />
+    <CloudflareDnsModal
+      v-if="lazyModals.cloudflare"
+      v-model:show="cloudflareModalOpen"
+      :hide-ip="hidePublicIp"
+      :initial-tab="cloudflareModalTab"
+      :workers="workers"
+      @flash="setFlash"
+      @refresh-workers="refreshAll"
+    />
+    <CoreManagerModal
+      v-if="lazyModals.coreManager"
+      v-model:show="coreManagerModalOpen"
+      @changed="refreshHealthOnly"
+      @flash="setFlash"
+    />
     <DiagnosticsModal
       v-if="lazyModals.diagnostics"
       v-model:show="diagnosticsModalOpen"
-      :inbounds="inbounds"
       :default-probe-core="probeCoreSummary"
-      @open-core-manager="diagnosticsModalOpen = false; coreManagerModalOpen = true"
+      :inbounds="inbounds"
+      @flash="setFlash"
+      @open-core-manager="
+        diagnosticsModalOpen = false;
+        coreManagerModalOpen = true;
+      "
+    />
+    <OnboardHostModal
+      v-if="lazyModals.onboard"
+      v-model:show="onboardModalOpen"
+      :editing-worker="editingDialWorker"
+      :endpoint="endpoint"
+      :has-token="hasToken"
+      :temp-token="workerToken"
+      @flash="setFlash"
+      @saved="handleOnboardSaved"
+    />
+    <WorkerLogsModal
+      v-if="lazyModals.workerLogs"
+      v-model:logs-show="logsModalOpen"
+      v-model:upgrade-show="upgradeModalOpen"
+      :command-busy="Boolean(commandBusyWorker)"
+      :logs-worker="logsModalWorker"
+      :upgrade-worker="upgradeTargetWorker"
+      @flash="setFlash"
+      @confirm-upgrade="(wk, action, proxy, useMaster) => sendWorkerCommand(wk, action, proxy, useMaster)"
+    />
+    <NetDiagModal
+      v-if="lazyModals.netdiag"
+      v-model:show="netdiagModalOpen"
+      :worker="netdiagTargetWorker"
       @flash="setFlash"
     />
-    <OnboardHostModal v-if="lazyModals.onboard" v-model:show="onboardModalOpen" :endpoint="endpoint" :has-token="hasToken" :temp-token="workerToken" :editing-worker="editingDialWorker" @saved="handleOnboardSaved" @flash="setFlash" />
-    <WorkerLogsModal v-if="lazyModals.workerLogs" v-model:logs-show="logsModalOpen" v-model:upgrade-show="upgradeModalOpen" :logs-worker="logsModalWorker" :upgrade-worker="upgradeTargetWorker" :command-busy="Boolean(commandBusyWorker)" @confirm-upgrade="(wk, action, proxy, useMaster) => sendWorkerCommand(wk, action, proxy, useMaster)" @flash="setFlash" />
-    <NetDiagModal v-if="lazyModals.netdiag" v-model:show="netdiagModalOpen" :worker="netdiagTargetWorker" @flash="setFlash" />
     <MasterOpsModals
       v-if="lazyModals.configPreview"
       v-model:preview-show="configPreviewModalOpen"
       :preview-worker="configPreviewWorker"
       @flash="setFlash"
     />
-    <QRCodeModal v-if="lazyModals.qr" v-model:show="qrModalOpen" :url="qrModalUrl" :title="qrModalTitle" :subscription="false" />
+    <QRCodeModal
+      v-if="lazyModals.qr"
+      v-model:show="qrModalOpen"
+      :subscription="false"
+      :title="qrModalTitle"
+      :url="qrModalUrl"
+    />
     <Dialog v-model:open="deleteWorkerModalOpen">
       <DialogContent :aria-describedby="undefined" size="sm">
         <DialogHeader>
@@ -1532,7 +1696,11 @@ onUnmounted(() => {
               {{ t('agents.hub.removeWorkerConfirmPrefix') }}
               <strong class="font-semibold">{{ deleteTargetWorker?.name }}</strong>
               <span class="font-mono text-fg-muted">
-                (<span class="inline-block" :class="hidePublicIp && deleteTargetWorker?.publicHost?.trim() ? BLURRED_IP_CLASS : ''">{{ getPublicHostText(deleteTargetWorker?.publicHost) }}</span>)
+                (<span
+                  :class="hidePublicIp && deleteTargetWorker?.publicHost?.trim() ? BLURRED_IP_CLASS : ''"
+                  class="inline-block"
+                  >{{ getPublicHostText(deleteTargetWorker?.publicHost) }}</span
+                >)
               </span>
               {{ t('agents.hub.removeWorkerConfirmSuffix') }}
             </p>
@@ -1556,9 +1724,9 @@ onUnmounted(() => {
                 <div class="flex items-center justify-between gap-2">
                   <span class="text-xs font-medium text-fg">{{ t('agents.hub.removeWorkerUninstallTitle') }}</span>
                   <button
-                    type="button"
-                    data-testid="copy-uninstall-cmd-btn"
                     class="inline-flex h-6 px-2 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-surface text-[11px] font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors shrink-0"
+                    data-testid="copy-uninstall-cmd-btn"
+                    type="button"
                     @click="copyDeleteUninstallCommand"
                   >
                     <Check v-if="uninstallCmdCopied" class="h-3 w-3 text-tone-success" />
@@ -1567,9 +1735,9 @@ onUnmounted(() => {
                   </button>
                 </div>
                 <pre
-                  data-testid="remove-worker-uninstall-cmd"
                   class="overflow-x-auto rounded-md border border-line bg-surface px-2.5 py-2 font-mono text-[11px] text-fg select-all whitespace-pre"
-                >{{ deleteUninstallCommand }}</pre>
+                  data-testid="remove-worker-uninstall-cmd"
+                  >{{ deleteUninstallCommand }}</pre>
                 <label class="flex items-center justify-between gap-3 cursor-pointer pt-0.5">
                   <span class="text-[11px] text-fg-muted">{{ t('agents.hub.removeWorkerUninstallPurgeLabel') }}</span>
                   <Switch v-model="deleteUninstallPurge" />
@@ -1577,18 +1745,16 @@ onUnmounted(() => {
               </div>
             </div>
             <div class="callout-danger">
-              {{ t('agents.hub.removeWorkerDangerBefore', { count: deleteTargetWorker?.inboundsCount ?? 0 }) }}<code class="px-1 py-0.5 rounded bg-hover">agent:*</code>{{ t('agents.hub.removeWorkerDangerAfter') }}
+              {{ t('agents.hub.removeWorkerDangerBefore', { count: deleteTargetWorker?.inboundsCount ?? 0 })
+              }}<code class="px-1 py-0.5 rounded bg-hover">agent:*</code>{{ t('agents.hub.removeWorkerDangerAfter') }}
             </div>
           </div>
         </div>
         <DialogFooter>
-          <Button type="button" variant="secondary" @click="deleteWorkerModalOpen = false">{{ t('agents.hub.cancel') }}</Button>
-          <Button
-            :disabled="deletingWorker"
-            type="button"
-            variant="danger"
-            @click="confirmDeleteWorker"
-          >
+          <Button type="button" variant="secondary" @click="deleteWorkerModalOpen = false"
+            >{{ t('agents.hub.cancel') }}
+          </Button>
+          <Button :disabled="deletingWorker" type="button" variant="danger" @click="confirmDeleteWorker">
             <Loader2 v-if="deletingWorker" class="h-3.5 w-3.5 animate-spin shrink-0" />
             <span>{{ t('agents.hub.confirmRemove') }}</span>
           </Button>

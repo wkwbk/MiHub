@@ -1,7 +1,14 @@
 /**
  * v2rayN 专有分享格式 (v2rayn://) 直接解析为标准 NodeIR
  */
-import type { NodeIR, NodeIRAuth, NodeIRProtocol, NodeIRTls, NodeIRTransport, NodeIRTransportType } from '../../types.js';
+import type {
+  NodeIR,
+  NodeIRAuth,
+  NodeIRProtocol,
+  NodeIRTls,
+  NodeIRTransport,
+  NodeIRTransportType,
+} from '../../types.js';
 import { decodeV2raynNodeUrl } from '../../protocols/v2rayn-utils.js';
 
 const V2RAYN_PROTOCOL_ALIAS: Record<string, NodeIRProtocol> = {

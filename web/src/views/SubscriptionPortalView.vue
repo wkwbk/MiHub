@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, defineAsyncComponent, ref } from 'vue';
 import { getActivePinia } from 'pinia';
 import { Languages, Lock, Moon, Sun } from '@lucide/vue';
@@ -9,9 +9,7 @@ import PortalQuickImportCard from '@/components/portal/PortalQuickImportCard.vue
 import PortalMultiSocksTable from '@/components/portal/PortalMultiSocksTable.vue';
 import type { SubscriptionPortalPayload } from '@/utils/portal-bootstrap.js';
 
-const CustomPortalRenderer = defineAsyncComponent(
-  () => import('@/components/portal/CustomPortalRenderer.vue'),
-);
+const CustomPortalRenderer = defineAsyncComponent(() => import('@/components/portal/CustomPortalRenderer.vue'));
 
 const props = defineProps<{
   portalData: SubscriptionPortalPayload;
@@ -80,7 +78,7 @@ const statusLabel = computed(() => {
       <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="flex h-14 items-center justify-between gap-3">
           <div class="flex items-center gap-2.5 min-w-0">
-            <div v-if="!hideBranding" class="nav-brand-badge nav-brand-badge-sm shrink-0" aria-hidden="true">
+            <div v-if="!hideBranding" aria-hidden="true" class="nav-brand-badge nav-brand-badge-sm shrink-0">
               <img
                 v-if="!logoFailed"
                 alt="MiHub"
@@ -149,9 +147,7 @@ const statusLabel = computed(() => {
 
     <main
       :class="
-        useDefaultLayout
-          ? 'grow w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-4'
-          : 'grow w-full min-h-dvh'
+        useDefaultLayout ? 'grow w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-4' : 'grow w-full min-h-dvh'
       "
     >
       <section

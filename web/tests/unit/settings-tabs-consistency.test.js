@@ -4,9 +4,7 @@ const readSource = async (path) => await import('node:fs/promises').then(({ read
 
 const SIDEBAR = 'src/components/settings/SettingsSidebar.vue';
 const CONTENT = 'src/components/settings/SettingsContent.vue';
-const CONTAINERS = [
-  { name: 'SettingsView.vue（设置页）', path: 'src/views/SettingsView.vue' },
-];
+const CONTAINERS = [{ name: 'SettingsView.vue（设置页）', path: 'src/views/SettingsView.vue' }];
 
 /** 侧边栏声明的 tab id（分组结构：{ id: 'xxx', labelKey: 'settings.tabs.*' }） */
 const extractSidebarTabs = (source) =>

@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref } from 'vue';
 import type { ShortLinkConfig } from '@/core/types.js';
 import { Link2, Loader2 } from '@lucide/vue';

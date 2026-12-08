@@ -1,14 +1,8 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import { formatBytes } from '@/core/utils/format-utils.js';
 import { Check, Copy, Download, Loader2, X } from '@lucide/vue';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { useI18n } from '@/i18n/index.js';
@@ -250,10 +244,7 @@ function handleDownload(): void {
               </div>
             </div>
 
-            <div
-              v-if="result.exportedCount === 0 && !isBuilding"
-              class="px-4 py-10 text-center text-xs text-fg-subtle"
-            >
+            <div v-if="result.exportedCount === 0 && !isBuilding" class="px-4 py-10 text-center text-xs text-fg-subtle">
               {{ emptyNoticeText }}
             </div>
 

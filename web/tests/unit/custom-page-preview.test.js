@@ -40,7 +40,7 @@ describe('buildCustomPagePreviewSrcdoc', () => {
     expect(srcdoc).toContain('data-slot="guestbook"');
     expect(srcdoc).toContain('data-slot="theme_toggle"');
     expect(srcdoc).toContain('mihub-mock-profiles-grid');
-    expect(srcdoc).not.toContain('alert(\'xss\')');
+    expect(srcdoc).not.toContain("alert('xss')");
     expect(srcdoc).not.toContain('onclick="alert(1)"');
     expect(srcdoc).not.toContain('onerror="alert(2)"');
     expect(srcdoc).not.toContain('style="background:red"');

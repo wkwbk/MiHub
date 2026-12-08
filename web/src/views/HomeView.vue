@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, defineAsyncComponent, h, watchEffect } from 'vue';
 import { useSessionStore } from '@/stores/useSessionStore.js';
 import { storeToRefs } from 'pinia';

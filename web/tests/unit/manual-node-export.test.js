@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createI18n } from '@/i18n/index.js';
-import { utf8ToBase64, base64ToUtf8 } from '@/core/utils/base64.js';
+import { base64ToUtf8, utf8ToBase64 } from '@/core/utils/base64.js';
 import { buildExportFilename, buildNodesExportPayload, resolveExportNodes } from '@/composables/manual-nodes/export.js';
 import ManualNodeExportModal from '@/components/modals/ManualNodeExportModal.vue';
 

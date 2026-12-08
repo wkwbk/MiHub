@@ -1,6 +1,6 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { X } from '@lucide/vue';
-import { useToastStore, type ToastType } from '@/stores/useToastStore.js';
+import { type ToastType, useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
 
 const toastStore = useToastStore();

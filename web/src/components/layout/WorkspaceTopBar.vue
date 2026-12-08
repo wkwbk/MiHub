@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { isDesktopApp } from '@/utils/desktop.js';
 
 defineProps<{
@@ -21,12 +21,12 @@ const isDesktop = isDesktopApp();
       <slot></slot>
       <div
         v-if="$slots.actions"
-        :data-testid="actionsTestId"
         :class="
           stackActionsOnMobile
             ? 'w-full md:w-auto justify-between md:justify-end border-t border-line/60 md:border-t-0'
             : ''
         "
+        :data-testid="actionsTestId"
         class="flex items-center gap-2 shrink-0 py-1.5"
       >
         <slot name="actions"></slot>

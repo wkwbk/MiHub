@@ -1,10 +1,10 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { SelectTriggerProps } from 'reka-ui';
+import { SelectIcon, SelectTrigger, useForwardProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { ChevronDown } from '@lucide/vue';
 import { reactiveOmit } from '@vueuse/core';
 import { cva, type VariantProps } from 'class-variance-authority';
-import { SelectIcon, SelectTrigger, useForwardProps } from 'reka-ui';
 import { cn } from '@/lib/cn.js';
 
 const selectTriggerVariants = cva(
@@ -42,10 +42,10 @@ const forwardedProps = useForwardProps(delegatedProps);
 
 <template>
   <SelectTrigger
-    data-slot="select-trigger"
-    :data-size="size"
-    v-bind="forwardedProps"
     :class="cn(selectTriggerVariants({ size }), props.class)"
+    :data-size="size"
+    data-slot="select-trigger"
+    v-bind="forwardedProps"
   >
     <slot />
     <SelectIcon as-child>

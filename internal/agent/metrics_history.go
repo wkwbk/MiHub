@@ -11,11 +11,11 @@ import (
 )
 
 const (
-	metricsRingCapacity       = 1200 // 1 hour at 3s telemetry cadence
-	metricsQueryMaxPoints     = 180  // cap returned points for crisp SVG rendering
-	metricsWindow2mDuration   = 2 * time.Minute
-	metricsWindow15mDuration  = 15 * time.Minute
-	metricsWindow1hDuration   = 60 * time.Minute
+	metricsRingCapacity      = 1200 // 1 hour at 3s telemetry cadence
+	metricsQueryMaxPoints    = 180  // cap returned points for crisp SVG rendering
+	metricsWindow2mDuration  = 2 * time.Minute
+	metricsWindow15mDuration = 15 * time.Minute
+	metricsWindow1hDuration  = 60 * time.Minute
 )
 
 type metricsRingBuffer struct {

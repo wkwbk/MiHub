@@ -211,8 +211,24 @@ describe('InboundListTab 与 UserListTab 核心交互与操作测试', () => {
         subSync: true,
         inboundIds: ['ib-1'],
         links: [
-          { inboundId: 'ib-1', workerName: 'Tokyo-01', remark: 'JP', protocol: 'vless', port: 24443, enabled: true, shareLink: 'vless://a' },
-          { inboundId: 'ib-2', workerName: 'SG-02', remark: 'SG', protocol: 'hy2', port: 8443, enabled: true, shareLink: 'hy2://b' },
+          {
+            inboundId: 'ib-1',
+            workerName: 'Tokyo-01',
+            remark: 'JP',
+            protocol: 'vless',
+            port: 24443,
+            enabled: true,
+            shareLink: 'vless://a',
+          },
+          {
+            inboundId: 'ib-2',
+            workerName: 'SG-02',
+            remark: 'SG',
+            protocol: 'hy2',
+            port: 8443,
+            enabled: true,
+            shareLink: 'hy2://b',
+          },
         ],
       },
       {

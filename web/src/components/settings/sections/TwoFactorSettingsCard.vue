@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { onMounted, ref } from 'vue';
 import { Check, Copy, KeyRound, Loader2, ShieldCheck, ShieldOff } from '@lucide/vue';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
@@ -187,10 +187,7 @@ onMounted(loadStatus);
 </script>
 
 <template>
-  <SettingCard
-    :description="t('systemSettings.twoFactorDesc')"
-    :title="t('systemSettings.twoFactorTitle')"
-  >
+  <SettingCard :description="t('systemSettings.twoFactorDesc')" :title="t('systemSettings.twoFactorTitle')">
     <template #icon>
       <ShieldCheck v-if="!loadingStatus && enabled" class="h-4 w-4 text-emerald-500" />
       <KeyRound v-else class="h-4 w-4" />
@@ -198,20 +195,20 @@ onMounted(loadStatus);
     <template #actions>
       <span
         v-if="loadingStatus"
-        data-testid="two-factor-loading"
         class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md border border-line bg-hover text-fg-muted text-[11px] font-medium"
+        data-testid="two-factor-loading"
       >
         <Loader2 class="h-3 w-3 animate-spin" />
         {{ t('common.loading') }}
       </span>
       <template v-else>
         <span
-          class="inline-flex items-center px-2.5 py-0.5 rounded-md border text-[11px] font-medium"
           :class="
             enabled
               ? 'bg-status-success-bg text-status-success border-status-success-border'
               : 'bg-hover text-fg-muted border-line'
           "
+          class="inline-flex items-center px-2.5 py-0.5 rounded-md border text-[11px] font-medium"
         >
           {{ enabled ? t('systemSettings.twoFactorStatusEnabled') : t('systemSettings.twoFactorStatusDisabled') }}
         </span>
@@ -240,7 +237,9 @@ onMounted(loadStatus);
       <!-- Setup Wizard -->
       <div v-if="setupOpen" class="rounded-md border border-line bg-inset/40 p-4 space-y-4">
         <div class="grid grid-cols-1 sm:grid-cols-[176px_1fr] gap-4 items-center">
-          <div class="flex items-center justify-center rounded-md border border-line bg-white p-2 w-44 h-44 mx-auto sm:mx-0">
+          <div
+            class="flex items-center justify-center rounded-md border border-line bg-white p-2 w-44 h-44 mx-auto sm:mx-0"
+          >
             <img v-if="qrDataUrl" :src="qrDataUrl" alt="2FA QR Code" class="w-40 h-40 object-contain" />
           </div>
           <div class="space-y-3 min-w-0">
@@ -250,7 +249,9 @@ onMounted(loadStatus);
             <div class="space-y-1">
               <span class="text-[11px] text-fg-muted">{{ t('systemSettings.twoFactorSecretLabel') }}</span>
               <div class="flex items-center gap-2">
-                <code class="flex-1 min-w-0 truncate rounded-md border border-line bg-surface px-2.5 py-1.5 font-mono text-xs text-fg select-all">
+                <code
+                  class="flex-1 min-w-0 truncate rounded-md border border-line bg-surface px-2.5 py-1.5 font-mono text-xs text-fg select-all"
+                >
                   {{ setupSecret }}
                 </code>
                 <Button class="h-8 shrink-0" size="sm" type="button" variant="secondary" @click="copySecret">
@@ -263,13 +264,16 @@ onMounted(loadStatus);
             <div class="flex flex-wrap items-end gap-2 pt-1">
               <div class="flex-1 min-w-40">
                 <Label class="mb-1.5">{{ t('systemSettings.twoFactorVerifyCodeLabel') }}</Label>
-                <Input
-                  v-model="verifyCode"
-                  placeholder="123456"
-                  maxlength="6"
-                />
+                <Input v-model="verifyCode" maxlength="6" placeholder="123456" />
               </div>
-              <Button :disabled="enabling" class="h-9 px-4" size="sm" type="button" variant="primary" @click="confirmEnable">
+              <Button
+                :disabled="enabling"
+                class="h-9 px-4"
+                size="sm"
+                type="button"
+                variant="primary"
+                @click="confirmEnable"
+              >
                 {{ enabling ? t('systemSettings.twoFactorVerifying') : t('systemSettings.twoFactorConfirmEnable') }}
               </Button>
               <Button class="h-9" size="sm" type="button" variant="secondary" @click="setupOpen = false">
@@ -281,7 +285,10 @@ onMounted(loadStatus);
       </div>
 
       <!-- One-time Recovery Codes Banner after Enabling -->
-      <div v-if="freshRecoveryCodes.length > 0" class="rounded-md border border-status-warning-border bg-status-warning-bg p-4 space-y-3">
+      <div
+        v-if="freshRecoveryCodes.length > 0"
+        class="rounded-md border border-status-warning-border bg-status-warning-bg p-4 space-y-3"
+      >
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="font-semibold text-status-warning">{{ t('systemSettings.twoFactorRecoveryTitle') }}</div>
           <Button
@@ -317,23 +324,19 @@ onMounted(loadStatus);
       </div>
 
       <!-- Disable Confirmation Form -->
-      <div v-if="enabled && disableOpen" class="rounded-md border border-status-danger-border bg-status-danger-bg/40 p-4 space-y-3">
+      <div
+        v-if="enabled && disableOpen"
+        class="rounded-md border border-status-danger-border bg-status-danger-bg/40 p-4 space-y-3"
+      >
         <div class="font-medium text-fg">{{ t('systemSettings.twoFactorDisableConfirmHint') }}</div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <Label class="mb-1.5">{{ t('systemSettings.twoFactorAdminPassword') }}</Label>
-            <Input
-              v-model="disablePassword"
-              type="password"
-              :placeholder="t('login.passwordPlaceholder')"
-            />
+            <Input v-model="disablePassword" :placeholder="t('login.passwordPlaceholder')" type="password" />
           </div>
           <div>
             <Label class="mb-1.5">{{ t('systemSettings.twoFactorCurrentOrRecovery') }}</Label>
-            <Input
-              v-model="disableCode"
-              placeholder="123456 / ABCD-EFGH"
-            />
+            <Input v-model="disableCode" placeholder="123456 / ABCD-EFGH" />
           </div>
         </div>
         <div class="flex items-center justify-end gap-2">

@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, onMounted, ref } from 'vue';
 import { Check, ChevronDown, Copy, Loader2, RefreshCw, Search, Trash2 } from '@lucide/vue';
 import { confirmAction } from '@/composables/useConfirm.js';
@@ -24,10 +24,7 @@ const filteredReports = computed(() => {
   const q = searchQuery.value.trim().toLowerCase();
   if (!q) return reports.value;
   return reports.value.filter((item) => {
-    const text = [item.message, item.context, item.url, item.ip, item.stack]
-      .filter(Boolean)
-      .join(' ')
-      .toLowerCase();
+    const text = [item.message, item.context, item.url, item.ip, item.stack].filter(Boolean).join(' ').toLowerCase();
     return text.includes(q);
   });
 });
@@ -45,10 +42,7 @@ async function loadReports(): Promise<void> {
   try {
     reports.value = await fetchErrorReports();
   } catch (err) {
-    showToast(
-      t('logsCenter.errors.loadFailed', { message: extractErrorMessage(err, 'error') }),
-      'error',
-    );
+    showToast(t('logsCenter.errors.loadFailed', { message: extractErrorMessage(err, 'error') }), 'error');
   } finally {
     loading.value = false;
   }
@@ -69,10 +63,7 @@ async function handleClear(): Promise<void> {
     reports.value = [];
     showToast(t('logsCenter.errors.cleared'), 'success');
   } catch (err) {
-    showToast(
-      t('logsCenter.errors.loadFailed', { message: extractErrorMessage(err, 'error') }),
-      'error',
-    );
+    showToast(t('logsCenter.errors.loadFailed', { message: extractErrorMessage(err, 'error') }), 'error');
   } finally {
     clearing.value = false;
   }
@@ -127,11 +118,7 @@ onMounted(() => {
 
       <div class="relative">
         <Search class="h-3.5 w-3.5 text-fg-subtle absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-        <Input
-          v-model="searchQuery"
-          :placeholder="t('logsCenter.errors.searchPlaceholder')"
-          class="h-8 pl-8 text-xs"
-        />
+        <Input v-model="searchQuery" :placeholder="t('logsCenter.errors.searchPlaceholder')" class="h-8 pl-8 text-xs" />
       </div>
     </div>
 
@@ -153,10 +140,15 @@ onMounted(() => {
         >
           <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div class="flex flex-wrap items-center gap-2 min-w-0">
-              <span class="rounded border border-status-danger-border bg-status-danger-bg px-1.5 py-0.2 text-[10px] font-semibold text-status-danger">
+              <span
+                class="rounded border border-status-danger-border bg-status-danger-bg px-1.5 py-0.2 text-[10px] font-semibold text-status-danger"
+              >
                 ERR
               </span>
-              <span v-if="report.context" class="rounded border border-line bg-inset px-1.5 py-0.2 font-mono text-[11px] text-fg-muted">
+              <span
+                v-if="report.context"
+                class="rounded border border-line bg-inset px-1.5 py-0.2 font-mono text-[11px] text-fg-muted"
+              >
                 {{ report.context }}
               </span>
               <span class="font-medium text-fg break-all">{{ report.message || 'Unknown error' }}</span>
@@ -196,7 +188,9 @@ onMounted(() => {
             </div>
             <div v-if="report.additionalData">
               <div class="text-[11px] font-medium text-fg-subtle mb-1">{{ t('logsCenter.errors.extraLabel') }}</div>
-              <pre class="font-mono text-[11px] text-fg-muted whitespace-pre-wrap break-all">{{ JSON.stringify(report.additionalData, null, 2) }}</pre>
+              <pre class="font-mono text-[11px] text-fg-muted whitespace-pre-wrap break-all">{{
+                JSON.stringify(report.additionalData, null, 2)
+              }}</pre>
             </div>
           </div>
         </div>

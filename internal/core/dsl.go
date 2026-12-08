@@ -8,16 +8,16 @@ import (
 )
 
 var (
-	dslIdentRe      = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
-	dslStringRe     = regexp.MustCompile(`^(?:'([^'\\]*(?:\\.[^'\\]*)*)'|"([^"\\]*(?:\\.[^"\\]*)*)")$`)
-	dslNumberRe     = regexp.MustCompile(`^-?\d+(?:\.\d+)?$`)
-	dslCallRe       = regexp.MustCompile(`(?s)^([a-zA-Z_][a-zA-Z0-9_]*)\((.*)\)$`)
-	dslOrSplitRe    = regexp.MustCompile(`\s+\|\|\s+`)
-	dslAndSplitRe   = regexp.MustCompile(`\s+&&\s+`)
-	dslCompRe       = regexp.MustCompile(`(?s)^(.+?)\s*(===|!==|>=|<=|>|<)\s*(.+)$`)
-	dslTemplateRe   = regexp.MustCompile(`\{([^{}]+)\}`)
-	dslUnescRe      = regexp.MustCompile(`\\(['"\\nrt])`)
-	blockedDslKeys  = map[string]bool{
+	dslIdentRe     = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
+	dslStringRe    = regexp.MustCompile(`^(?:'([^'\\]*(?:\\.[^'\\]*)*)'|"([^"\\]*(?:\\.[^"\\]*)*)")$`)
+	dslNumberRe    = regexp.MustCompile(`^-?\d+(?:\.\d+)?$`)
+	dslCallRe      = regexp.MustCompile(`(?s)^([a-zA-Z_][a-zA-Z0-9_]*)\((.*)\)$`)
+	dslOrSplitRe   = regexp.MustCompile(`\s+\|\|\s+`)
+	dslAndSplitRe  = regexp.MustCompile(`\s+&&\s+`)
+	dslCompRe      = regexp.MustCompile(`(?s)^(.+?)\s*(===|!==|>=|<=|>|<)\s*(.+)$`)
+	dslTemplateRe  = regexp.MustCompile(`\{([^{}]+)\}`)
+	dslUnescRe     = regexp.MustCompile(`\\(['"\\nrt])`)
+	blockedDslKeys = map[string]bool{
 		"constructor":    true,
 		"__proto__":      true,
 		"prototype":      true,

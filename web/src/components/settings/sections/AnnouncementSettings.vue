@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import type { AnnouncementConfig } from '@/core/types.js';
 import { Megaphone } from '@lucide/vue';

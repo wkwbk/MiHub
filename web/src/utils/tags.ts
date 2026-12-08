@@ -100,10 +100,7 @@ export function hydrateItemTags<T extends TaggableItem>(item: T): T & { tags: st
  * 从实体集合中收集所有去重后的标签列表。
  * 若提供 `customOrder`，优先按自定义顺序排列，新出现的标签按首次出现顺序追加在末尾。
  */
-export function collectTags(
-  items: Array<TaggableItem | null | undefined> = [],
-  customOrder: string[] = [],
-): string[] {
+export function collectTags(items: Array<TaggableItem | null | undefined> = [], customOrder: string[] = []): string[] {
   const seen = new Set<string>();
   const allTags: string[] = [];
 
@@ -162,10 +159,7 @@ export function normalizeActiveTagFilters(rawFilter: unknown): string[] {
  * - 点击 `UNTAGGED_KEY`（「无标签」）：若当前已是「无标签」则恢复「全部」，否则切换为 `[UNTAGGED_KEY]`
  * - 点击具体标签：自动互斥移除「无标签」，并在已选集合中切换该标签（全部取消后自动回到 `[]`）
  */
-export function toggleTagFilterValue(
-  currentFilters: unknown,
-  targetTag: string | null | undefined,
-): string[] {
+export function toggleTagFilterValue(currentFilters: unknown, targetTag: string | null | undefined): string[] {
   const current = normalizeActiveTagFilters(currentFilters);
 
   if (!targetTag) {
@@ -192,10 +186,7 @@ export function toggleTagFilterValue(
  * - `activeFilters` 为 `[UNTAGGED_KEY]`：仅命中无任何标签的实体
  * - `activeFilters` 为多个标签：实体必须同时包含所有选中标签（AND 交集）
  */
-export function matchesTagFilter(
-  item: TaggableItem | null | undefined,
-  activeFilters: unknown,
-): boolean {
+export function matchesTagFilter(item: TaggableItem | null | undefined, activeFilters: unknown): boolean {
   const filters = normalizeActiveTagFilters(activeFilters);
   if (filters.length === 0) return true;
 
@@ -211,11 +202,7 @@ export function matchesTagFilter(
 /**
  * 计算重命名某个标签后的新标签数组（若新名称已存在则自动合并去重）。
  */
-export function renameTagInList(
-  tags: unknown,
-  oldName: string,
-  newName: string,
-): TagListChangeResult {
+export function renameTagInList(tags: unknown, oldName: string, newName: string): TagListChangeResult {
   const normalizedOld = normalizeTagName(oldName);
   const normalizedNew = normalizeTagName(newName);
   const current = normalizeTagList(tags);

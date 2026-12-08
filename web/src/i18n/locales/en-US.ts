@@ -140,8 +140,7 @@ export default {
     linkIdReserved: '"{id}" is a system reserved name; please choose another link ID',
     resetLinkTitle: 'Reset subscription link (immediately invalidates the old link)',
     resetLinkConfirmTitle: 'Reset subscription link?',
-    resetLinkConfirmDesc:
-      'This generates a new random link ID. The old subscription link stops working once saved.',
+    resetLinkConfirmDesc: 'This generates a new random link ID. The old subscription link stops working once saved.',
     resetLinkConfirmAction: 'Reset Link',
     linkResetPendingSave: 'New link ID generated. Save the profile to apply.',
     addTitle: 'Add profile',
@@ -199,7 +198,8 @@ export default {
     fetchLimitCache: 'Soft cache (serve cached)',
     fetchLimitStrict: 'Strict block (HTTP 429)',
     notifyOnAccessLabel: 'Notify when fetched',
-    notifyOnAccessHint: 'Follows global "Subscription access" notification setting when enabled; disable to mute pull alerts for this profile',
+    notifyOnAccessHint:
+      'Follows global "Subscription access" notification setting when enabled; disable to mute pull alerts for this profile',
     nodeNameVisibility: 'Node names & visibility',
     manualPrefixText: 'Manual node prefix text',
     followGlobalEmpty: 'Empty = follow global',
@@ -745,7 +745,8 @@ export default {
     currentUa: 'Current UA: {ua}',
     customHeadersLabel: 'Custom request headers',
     customHeadersOptional: '(optional, sent on fetch)',
-    customHeadersHint: 'Optional client headers such as x-hwid, x-device-model, or x-ver-os. Protected HTTP headers are ignored.',
+    customHeadersHint:
+      'Optional client headers such as x-hwid, x-device-model, or x-ver-os. Protected HTTP headers are ignored.',
     customHeadersAdd: 'Add header',
     customHeadersNamePlaceholder: 'Header name (e.g. x-hwid)',
     customHeadersValuePlaceholder: 'Header value',
@@ -761,7 +762,8 @@ export default {
     nodeCacheTitle: 'Protect node cache',
     nodeCacheDesc: 'Use last cache if fetch fails or returns empty nodes.',
     skipInitialFetchTitle: 'Skip immediate fetch on save',
-    skipInitialFetchDesc: 'Save configuration only without immediately fetching upstream nodes after creating or changing the URL, avoiding burning one-time subscription links (recommended with node cache)',
+    skipInitialFetchDesc:
+      'Save configuration only without immediately fetching upstream nodes after creating or changing the URL, avoiding burning one-time subscription links (recommended with node cache)',
     autoUpdateTitle: 'Auto-refresh subscription',
     autoUpdateDesc:
       'When disabled, scheduled tasks, batch refresh, and client pulls will not update node count or traffic stats (manual refresh still works)',
@@ -1219,9 +1221,11 @@ export default {
     blockCrawlerSubTitle: 'Block IM & link preview crawlers',
     blockCrawlerSubDesc: 'Silently blocks chat webviews and preview crawlers without affecting proxy clients.',
     subClientWhitelistOnlyTitle: 'Subscription client allowlist mode',
-    subClientWhitelistOnlyDesc: 'Allow only known proxy clients (plus normal browsers when enabled above); silently block scripts, CLI tools, and unknown UAs.',
+    subClientWhitelistOnlyDesc:
+      'Allow only known proxy clients (plus normal browsers when enabled above); silently block scripts, CLI tools, and unknown UAs.',
     blockCnCloudSubTitle: 'Block China cloud & datacenter IPs',
-    blockCnCloudSubDesc: 'Uses built-in GeoIP/ASN lookup to block mainland China cloud and datacenter IPs while keeping residential ISPs and overseas IPs unaffected.',
+    blockCnCloudSubDesc:
+      'Uses built-in GeoIP/ASN lookup to block mainland China cloud and datacenter IPs while keeping residential ISPs and overseas IPs unaffected.',
     customAdminPath: 'Admin panel base path',
     customAdminPathPlaceholder: 'Default: /panel',
     customAdminPathHint:
@@ -1297,8 +1301,7 @@ export default {
     clientSaveFailedWithMessage: 'Save failed: {message}',
     clientDeleted: 'Deleted',
     clientEmptyPlatform: 'No clients for this platform yet. Click "Add client" to add one.',
-    webdavDesc:
-      'Supports manual backups, built-in scheduled auto-backups, and unified-format restore.',
+    webdavDesc: 'Supports manual backups, built-in scheduled auto-backups, and unified-format restore.',
     webdavEnable: 'Enable WebDAV backup',
     webdavEndpoint: 'WebDAV URL',
     webdavRemotePath: 'Remote directory',
@@ -1737,26 +1740,32 @@ export default {
     notifyPanelEnableHint:
       'Controls whether subscription sync, token rotation, guestbook, and settings events are sent to enabled channels above.',
     notifyPanelEventSubAccess: 'Subscription access alert',
-    notifyPanelEventSubAccessDesc: 'Notify with IP, geolocation, client UA, and node count when a shared subscription is fetched',
+    notifyPanelEventSubAccessDesc:
+      'Notify with IP, geolocation, client UA, and node count when a shared subscription is fetched',
     notifyPanelEventSubSync: 'Scheduled subscription sync',
     notifyPanelEventSubSyncDesc: 'Send a refresh summary when scheduled subscription updates finish',
     notifyPanelEventTokenRotate: 'Subscription token rotation',
-    notifyPanelEventTokenRotateDesc: 'Notify with the updated subscription URL after manual or automatic token rotation',
+    notifyPanelEventTokenRotateDesc:
+      'Notify with the updated subscription URL after manual or automatic token rotation',
     notifyPanelEventGuestbook: 'New guestbook message',
     notifyPanelEventGuestbookDesc: 'Notify admins when a visitor submits feedback on the public guestbook',
     notifyPanelEventSettingsUpdate: 'System settings updated',
-    notifyPanelEventSettingsUpdateDesc: 'Send a confirmation notice whenever global settings are saved (off by default)',
+    notifyPanelEventSettingsUpdateDesc:
+      'Send a confirmation notice whenever global settings are saved (off by default)',
     notifyThresholdDaysLabel: 'Subscription expiry alert threshold',
-    notifyThresholdDaysHint: 'Send an expiry warning when remaining subscription days are at or below this value after background sync (24h cooldown per subscription).',
+    notifyThresholdDaysHint:
+      'Send an expiry warning when remaining subscription days are at or below this value after background sync (24h cooldown per subscription).',
     notifyThresholdDaysUnit: 'days',
     notifyThresholdPercentLabel: 'Subscription traffic alert threshold',
-    notifyThresholdPercentHint: 'Send a traffic warning when used subscription quota reaches or exceeds this percentage after background sync (24h cooldown per subscription).',
+    notifyThresholdPercentHint:
+      'Send a traffic warning when used subscription quota reaches or exceeds this percentage after background sync (24h cooldown per subscription).',
     notifyAgentChatOverrideLabel: 'Alert override Chat ID (optional)',
     notifyAgentChatOverrideHint:
       'Leave blank to use the default Chat ID above, or enter a dedicated group ID (such as -100...) for Agent alerts.',
     notifyTestAgentTarget: 'Test target',
     telegramBotTitle: 'Telegram Interactive Bot',
-    telegramBotDesc: 'Receive slash commands and node/subscription links via Telegram Webhook for quick queries and imports.',
+    telegramBotDesc:
+      'Receive slash commands and node/subscription links via Telegram Webhook for quick queries and imports.',
     telegramBotEnableLabel: 'Enable Telegram Interactive Bot',
     telegramBotModeShared: 'Reuse channel bot',
     telegramBotModeDedicated: 'Use dedicated bot',
@@ -1991,7 +2000,8 @@ export default {
     agentNotifyEventMaxIpAlert: 'Concurrent IP limit exceeded',
     agentNotifyEventMaxIpAlertDesc: 'Active IP count exceeded limit across 2 consecutive heartbeats',
     githubTitle: 'GitHub API & Download Proxy',
-    githubDesc: 'Global settings shared across core downloads (sing-box / Xray), release checks, and Worker GitHub relay to avoid API rate limits and speed up downloads.',
+    githubDesc:
+      'Global settings shared across core downloads (sing-box / Xray), release checks, and Worker GitHub relay to avoid API rate limits and speed up downloads.',
     githubTokenLabel: 'GitHub Token (optional)',
     githubTokenPlaceholder: 'ghp_... or github_pat_...',
     githubTokenSavedPlaceholder: 'Token saved (enter a new value to replace, leave blank to keep)',
@@ -2003,10 +2013,12 @@ export default {
     secretEnvConfigured: 'Env active',
     secretClearAction: 'Clear',
     secretUndoClear: 'Undo clear',
-    githubTokenHint: 'Read-only access to public repositories is sufficient. Falls back to the GITHUB_TOKEN environment variable when empty.',
+    githubTokenHint:
+      'Read-only access to public repositories is sufficient. Falls back to the GITHUB_TOKEN environment variable when empty.',
     githubProxyLabel: 'GitHub Download Proxy Prefix (optional)',
     githubProxyPlaceholder: 'e.g. https://gh-proxy.org/',
-    githubProxyHint: 'Optional reverse-proxy prefix for downloading GitHub release assets. Leave blank to connect directly.',
+    githubProxyHint:
+      'Optional reverse-proxy prefix for downloading GitHub release assets. Leave blank to connect directly.',
     agentCloudflareTitle: 'Cloudflare API credentials',
     agentCloudflareDesc: 'Used on the Agent Hosts page for DNS binding and ACME DNS-01 certificate issuance.',
     agentCloudflareTokenLabel: 'Cloudflare API Token',
@@ -2106,18 +2118,22 @@ export default {
     sqliteBackupLabel: 'SQLite full hot backup',
     sqliteBackupDesc:
       'Creates a consistent gzipped database snapshot (.db.gz) via VACUUM INTO containing all tables, settings, secrets, 2FA, Agent Hub, and history. Restore offline by stopping the server and replacing mihub.db.',
-    sqliteBackupShortHint: 'Full binary snapshot (.db.gz) for server migration or disaster recovery; restore offline by replacing mihub.db',
+    sqliteBackupShortHint:
+      'Full binary snapshot (.db.gz) for server migration or disaster recovery; restore offline by replacing mihub.db',
     sqliteBackupDownloadBtn: 'Download snapshot',
     sqliteBackupDownloadingBtn: 'Packaging...',
     sqliteBackupSuccess: 'SQLite hot backup download started',
     sqliteBackupFailed: 'SQLite hot backup failed',
     sqliteBackupFailedWithMessage: 'SQLite hot backup failed: {message}',
     logsCenterTitle: 'Unified Log Center',
-    logsCenterDesc: 'Inspect Master runtime logs, HTTP/CSRF rejection reasons, Worker logs, subscription access logs, and frontend errors.',
-    logsCenterHint: 'Supports live SSE streaming, level/module/Request ID filtering, runtime DEBUG level switching, and log file downloads.',
+    logsCenterDesc:
+      'Inspect Master runtime logs, HTTP/CSRF rejection reasons, Worker logs, subscription access logs, and frontend errors.',
+    logsCenterHint:
+      'Supports live SSE streaming, level/module/Request ID filtering, runtime DEBUG level switching, and log file downloads.',
     logsCenterOpenBtn: 'Open Log Center',
     agentStateBackupLabel: 'Agent Hub hosts & inbounds state',
-    agentStateBackupDesc: 'Export or restore a snapshot of Master Agent workers, inbounds, users, outbounds, and routing.',
+    agentStateBackupDesc:
+      'Export or restore a snapshot of Master Agent workers, inbounds, users, outbounds, and routing.',
     agentStateExportBtn: 'Export state',
     agentStateExportingBtn: 'Exporting...',
     agentStateImportBtn: 'Import restore',
@@ -2147,21 +2163,24 @@ export default {
     externalApiTokenValuePlaceholder: 'Leave blank to generate a random token',
     externalApiTokenSaved: 'Saved',
     externalApiTokenSavedPlaceholder: 'Token saved (leave blank to keep, enter or regenerate to replace)',
-    externalApiTokenRedactedCopyHint: 'Saved tokens are not sent back in plain text. Click "Generate random token" and save to rotate.',
+    externalApiTokenRedactedCopyHint:
+      'Saved tokens are not sent back in plain text. Click "Generate random token" and save to rotate.',
     externalApiGenerateToken: 'Generate random token',
     externalApiCopyToken: 'Copy token',
     externalApiTokenGenerated: 'Generated a new external API token',
     externalApiTokenCopied: 'External API token copied',
     externalApiTokenEmpty: 'Generate or enter a token first',
     adminPasswordTitle: 'Change admin password',
-    adminPasswordDesc: 'Update the admin login password (stored as an Argon2id hash). Saving rotates the session secret and signs out other devices.',
+    adminPasswordDesc:
+      'Update the admin login password (stored as an Argon2id hash). Saving rotates the session secret and signs out other devices.',
     adminPasswordCurrentLabel: 'Current password',
     adminPasswordCurrentPlaceholder: 'Enter current admin password',
     adminPasswordNewLabel: 'New password',
     adminPasswordNewPlaceholder: 'At least 8 characters',
     adminPasswordConfirmLabel: 'Confirm new password',
     adminPasswordConfirmPlaceholder: 'Re-enter new password',
-    adminPasswordRevokeHint: 'Your current session stays active with a refreshed cookie; all other signed-in sessions are revoked immediately.',
+    adminPasswordRevokeHint:
+      'Your current session stays active with a refreshed cookie; all other signed-in sessions are revoked immediately.',
     adminPasswordSubmit: 'Update password',
     adminPasswordSubmitting: 'Updating...',
     adminPasswordFieldsRequired: 'Please fill in your current and new password',
@@ -2170,14 +2189,17 @@ export default {
     adminPasswordUpdatedToast: 'Admin password updated. Other sessions have been signed out.',
     adminPasswordUpdateFailed: 'Failed to update admin password',
     twoFactorTitle: 'Two-factor authentication (2FA TOTP)',
-    twoFactorDesc: 'Protect admin login with a time-based one-time password (Google Authenticator / 1Password / Bitwarden).',
+    twoFactorDesc:
+      'Protect admin login with a time-based one-time password (Google Authenticator / 1Password / Bitwarden).',
     twoFactorStatusEnabled: 'Enabled',
     twoFactorStatusDisabled: 'Disabled',
     twoFactorEnableBtn: 'Enable 2FA',
     twoFactorGenerating: 'Generating...',
     twoFactorDisableBtn: 'Disable 2FA',
-    twoFactorDisabledByEnvHint: 'DISABLE_LOGIN_2FA=true is set in environment variables; 2FA checks are bypassed during login.',
-    twoFactorScanHint: 'Scan the QR code with your authenticator app or copy the Base32 secret below, then enter the 6-digit code to activate.',
+    twoFactorDisabledByEnvHint:
+      'DISABLE_LOGIN_2FA=true is set in environment variables; 2FA checks are bypassed during login.',
+    twoFactorScanHint:
+      'Scan the QR code with your authenticator app or copy the Base32 secret below, then enter the 6-digit code to activate.',
     twoFactorSecretLabel: 'Base32 secret',
     twoFactorCopySecret: 'Copy secret',
     twoFactorVerifyCodeLabel: '6-digit verification code',
@@ -2188,7 +2210,8 @@ export default {
     twoFactorEnableFailed: 'Failed to enable 2FA',
     twoFactorEnabledToast: '2FA enabled. Save your recovery codes now.',
     twoFactorRecoveryTitle: 'Recovery codes (shown once — save them securely)',
-    twoFactorRecoveryDesc: 'Each recovery code can be used once to sign in if you lose access to your authenticator app.',
+    twoFactorRecoveryDesc:
+      'Each recovery code can be used once to sign in if you lose access to your authenticator app.',
     twoFactorCopyRecovery: 'Copy all codes',
     twoFactorRecoveryCopied: 'Recovery codes copied',
     twoFactorRecoveryRemaining: 'Remaining recovery codes: {count}',
@@ -2202,7 +2225,8 @@ export default {
     twoFactorDisableFailed: 'Failed to disable 2FA',
     twoFactorDisabledToast: '2FA has been disabled',
     panelTlsTitle: 'Panel HTTPS & custom certificates',
-    panelTlsDesc: 'Configure native TLS certificate and private key paths for mihub-master (supports automatic disk hot-reload and graceful in-process restart).',
+    panelTlsDesc:
+      'Configure native TLS certificate and private key paths for mihub-master (supports automatic disk hot-reload and graceful in-process restart).',
     panelTlsBadgeHttps: 'HTTPS active',
     panelTlsBadgeHttp: 'HTTP plain',
     panelTlsBadgeRestartRequired: 'Restart required',
@@ -2213,11 +2237,15 @@ export default {
     panelTlsCertFilePlaceholder: '/certs/fullchain.pem',
     panelTlsKeyFileLabel: 'Private key path (PEM)',
     panelTlsKeyFilePlaceholder: '/certs/privkey.pem',
-    panelTlsPathsHint: 'Renewed certificates are hot-reloaded within 5 seconds automatically; toggling HTTP <-> HTTPS requires restarting the listener.',
-    panelTlsEnvManagedNotice: 'Managed via MIHUB_TLS_CERT / MIHUB_TLS_KEY environment variables. Update your startup flags or container env to change paths.',
+    panelTlsPathsHint:
+      'Renewed certificates are hot-reloaded within 5 seconds automatically; toggling HTTP <-> HTTPS requires restarting the listener.',
+    panelTlsEnvManagedNotice:
+      'Managed via MIHUB_TLS_CERT / MIHUB_TLS_KEY environment variables. Update your startup flags or container env to change paths.',
     panelTlsDisabledByEnvNotice: 'MIHUB_DISABLE_TLS=true is active; native Panel TLS is force-disabled by environment.',
-    panelTlsDesktopModeNotice: 'Desktop mode serves exclusively over loopback HTTP; native TLS configuration is disabled.',
-    panelTlsRestartRequiredNotice: 'Settings are saved to SQLite, but the current listener is still running the previous mode. Restart the panel service below to apply HTTP / HTTPS switch.',
+    panelTlsDesktopModeNotice:
+      'Desktop mode serves exclusively over loopback HTTP; native TLS configuration is disabled.',
+    panelTlsRestartRequiredNotice:
+      'Settings are saved to SQLite, but the current listener is still running the previous mode. Restart the panel service below to apply HTTP / HTTPS switch.',
     panelTlsLastErrorLabel: 'Last certificate reload warning: {error}',
     panelTlsCertInfoTitle: 'Active certificate details',
     panelTlsPreviewCertInfoTitle: 'Path verification preview',
@@ -2246,9 +2274,11 @@ export default {
     panelTlsReloadSuccess: 'TLS certificate reloaded from disk',
     panelTlsReloadFailed: 'Failed to reload certificate',
     panelTlsRestartDialogTitle: 'Restart panel listener service?',
-    panelTlsRestartDialogDesc: 'MiHub will perform an in-process graceful restart to reload HTTP / HTTPS listeners without stopping the container.',
+    panelTlsRestartDialogDesc:
+      'MiHub will perform an in-process graceful restart to reload HTTP / HTTPS listeners without stopping the container.',
     panelTlsRestartTargetUrlLabel: 'Target URL after restart',
-    panelTlsRestartSelfSignedHint: 'If switching to HTTPS with a self-signed certificate, your browser may pause automatic redirection; click the link below to continue.',
+    panelTlsRestartSelfSignedHint:
+      'If switching to HTTPS with a self-signed certificate, your browser may pause automatic redirection; click the link below to continue.',
     panelTlsRestartConfirmBtn: 'Confirm restart',
     panelTlsRestartSuccessToast: 'Panel listener is restarting gracefully...',
     panelTlsRestartRedirectBanner: 'Switching to {url}. Click below if not redirected automatically:',
@@ -2902,11 +2932,13 @@ export default {
       reconnectFailed: 'Failed to trigger reconnect',
       removeWorkerFailed: 'Failed to remove host',
       removeWorkerSuccess: 'Removed host "{name}" (cleaned {inbounds} inbounds and {nodes} MiHub nodes)',
-      removeWorkerSuccessRevoked: 'Removed host "{name}" and revoked its worker ID (cleaned {inbounds} inbounds and {nodes} MiHub nodes)',
+      removeWorkerSuccessRevoked:
+        'Removed host "{name}" and revoked its worker ID (cleaned {inbounds} inbounds and {nodes} MiHub nodes)',
       removeWorkerTitle: 'Remove Host',
       removeWorkerConfirmPrefix: 'Remove host',
       removeWorkerConfirmSuffix: '?',
-      removeWorkerOnlineWarning: 'This host is currently online; removing it will immediately disconnect its active WSS session.',
+      removeWorkerOnlineWarning:
+        'This host is currently online; removing it will immediately disconnect its active WSS session.',
       removeWorkerRevokeLabel: 'Revoke worker ID (block auto-reconnect)',
       removeWorkerRevokeHint: 'Prevents a still-running Pull worker from re-registering with the same ID.',
       removeWorkerUninstallTitle: 'Remote VPS Uninstall Command',
@@ -2915,7 +2947,8 @@ export default {
       removeWorkerUninstallCopyFailed: 'Copy failed, please select and copy manually',
       copy: 'Copy',
       copied: 'Copied',
-      removeWorkerDangerBefore: 'This will permanently clean {count} inbounds, outbound/routing rules in Master Agent, and synced ',
+      removeWorkerDangerBefore:
+        'This will permanently clean {count} inbounds, outbound/routing rules in Master Agent, and synced ',
       removeWorkerDangerAfter: ' nodes in the database. This cannot be undone.',
       cancel: 'Cancel',
       confirmRemove: 'Confirm Removal',
@@ -3076,7 +3109,8 @@ export default {
       createInbound: 'New Inbound',
       emptyNoInbounds: 'No inbounds configured yet',
       emptyNoMatch: 'No inbounds match the current filter',
-      emptyDesc: 'Supports VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC v5 / AnyTLS / WireGuard / Mixed / HTTP / Dokodemo-door. Create individually or deploy standard presets in bulk.',
+      emptyDesc:
+        'Supports VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC v5 / AnyTLS / WireGuard / Mixed / HTTP / Dokodemo-door. Create individually or deploy standard presets in bulk.',
       oneClickApplyTemplate: 'One-Click Deploy Templates',
       createFirstInbound: 'Create First Inbound',
       selectedCount: '{count} selected',
@@ -3140,7 +3174,8 @@ export default {
       createUser: 'New User',
       emptyNoUsers: 'No global users created yet',
       emptyNoMatch: 'No users match the current filter',
-      emptyNoUsersDesc: 'Users are decoupled from inbounds: set shared traffic quota and expiry centrally, then authorize any inbounds across hosts.',
+      emptyNoUsersDesc:
+        'Users are decoupled from inbounds: set shared traffic quota and expiry centrally, then authorize any inbounds across hosts.',
       emptyNoMatchDesc: 'Try clearing the search term, status filter, or inbound filter.',
       createFirstUser: 'Create First User',
       selectedCount: '{count} selected',
@@ -3205,7 +3240,8 @@ export default {
       createHost: 'New Endpoint Override',
       emptyNoHosts: 'No external endpoint overrides (Hosts) configured',
       emptyNoMatch: 'No endpoint overrides match filter',
-      emptyDesc: 'Bind Cloudflare CDN optimized IPs, relay domains, custom ports, and SNI/Host/Path overrides to one or more inbounds without changing actual listening ports.',
+      emptyDesc:
+        'Bind Cloudflare CDN optimized IPs, relay domains, custom ports, and SNI/Host/Path overrides to one or more inbounds without changing actual listening ports.',
       createFirstHost: 'Create First Endpoint Override',
       colNameTags: 'Name / Tags',
       colBoundInbounds: 'Bound Inbounds',
@@ -3234,7 +3270,8 @@ export default {
       createOutbound: 'New / Import Outbound',
       emptyNoOutbounds: 'No reusable global outbounds added yet',
       emptyNoMatch: 'No outbounds match the filter',
-      emptyDesc: 'Import WARP (WireGuard), residential SOCKS5, or upstream proxies once and mount them across multiple hosts and routing profiles.',
+      emptyDesc:
+        'Import WARP (WireGuard), residential SOCKS5, or upstream proxies once and mount them across multiple hosts and routing profiles.',
       createFirstOutbound: 'Add First Global Outbound',
       colProtocol: 'Protocol',
       colRemarkStrategy: 'Remark / Strategy',
@@ -3273,7 +3310,8 @@ export default {
       createProfile: 'New Profile',
       emptyNoProfiles: 'No global routing profiles created yet',
       emptyNoMatch: 'No routing profiles match the filter',
-      emptyDesc: 'Organize split-tunnel and block rules into reusable profiles compiled by priority across hosts; unmounted outbound references are safely skipped by Master.',
+      emptyDesc:
+        'Organize split-tunnel and block rules into reusable profiles compiled by priority across hosts; unmounted outbound references are safely skipped by Master.',
       createFirstProfile: 'Create First Profile',
       colName: 'Profile Name',
       colRulesCount: 'Rules',
@@ -3425,7 +3463,8 @@ export default {
         modeGeo: 'Latency + Exit IP / Country',
         modeSpeed: 'Latency + Exit + Speed',
         loadUserNodes: 'Load User Nodes',
-        inputPlaceholder: 'One target per line: vless:// / vmess:// / trojan:// / ss:// / hysteria2:// / tuic:// / anytls:// / host:port / https://...',
+        inputPlaceholder:
+          'One target per line: vless:// / vmess:// / trojan:// / ss:// / hysteria2:// / tuic:// / anytls:// / host:port / https://...',
         probing: 'Probing...',
         startProbe: 'Start Probe',
         close: 'Close',
@@ -3525,14 +3564,16 @@ export default {
         saveFailed: 'Failed to save host override',
         editTitle: 'Edit Host Override · {remark}',
         createTitle: 'New External Host Override',
-        subtitle: 'Generate additional external entry endpoints for selected inbounds (e.g. Cloudflare CDN IPs or relay domains)',
+        subtitle:
+          'Generate additional external entry endpoints for selected inbounds (e.g. Cloudflare CDN IPs or relay domains)',
         enabledStatus: 'Status',
         enableThis: 'Enable this override and auto-sync to subscriptions',
         remark: 'Remark',
         remarkPlaceholder: 'e.g. CF Preferred Mobile / Relay Entry',
         addressList: 'External Addresses',
         addressPlaceholder: 'One per line or comma-separated, e.g.:\n104.16.123.1\n172.67.10.20\ncf-cdn.example.com',
-        addressHintPrefix: 'When multiple IPs/domains are provided, each address generates a separate node (#1, #2 ...) for clients with',
+        addressHintPrefix:
+          'When multiple IPs/domains are provided, each address generates a separate node (#1, #2 ...) for clients with',
         addressHintSuffix: 'enabled.',
         overridePort: 'Port Override',
         portPlaceholder: '0 inherits inbound port',
@@ -3573,7 +3614,8 @@ export default {
         skippedSuffix: ' ({count} skipped)',
         deploySuccess: 'Deployed {count} inbounds{skipNote} and synced {synced} MiHub nodes',
         title: 'Quick-Deploy Inbound Template Bundle',
-        subtitle: 'Auto-generates keys and avoids occupied ports to batch-deploy standard protocol stacks (auto-authorized users inherit)',
+        subtitle:
+          'Auto-generates keys and avoids occupied ports to batch-deploy standard protocol stacks (auto-authorized users inherit)',
         step1Workers: '1. Select Target Workers ({selected}/{total})',
         selectAllWorkers: 'Select All',
         clear: 'Clear',
@@ -3586,7 +3628,8 @@ export default {
         certModeRequired: 'Cert Required',
         certModeSelfsigned: 'Auto Self-Signed',
         certModeNone: 'No Cert Needed',
-        certBannerTitle: 'Selected templates include protocols requiring a real TLS cert (WS+TLS / HTTPUpgrade+TLS); the following workers are missing valid certs:',
+        certBannerTitle:
+          'Selected templates include protocols requiring a real TLS cert (WS+TLS / HTTPUpgrade+TLS); the following workers are missing valid certs:',
         goIssueCerts: 'Issue / Push Certs',
         certPreflightPass: 'Certificate preflight passed; matching certs and domains will bind automatically:',
         optionalSni: 'Optional TLS ServerName (SNI)',
@@ -3624,7 +3667,8 @@ export default {
         carrierSectionTitle: 'Carrier Latency & Return Route (CT / CU / CM)',
         testedAt: 'Tested {time}',
         loadingRoutes: 'Loading carrier latency & route data...',
-        emptyRoutes: 'No carrier diagnostics yet. Ensure worker is online and click "Probe Carrier Routes" (workers also auto-probe every 30m).',
+        emptyRoutes:
+          'No carrier diagnostics yet. Ensure worker is online and click "Probe Carrier Routes" (workers also auto-probe every 30m).',
         lossPct: 'Loss {pct}%',
         noHops: 'No detailed traceroute hops captured (traceroute unavailable or ICMP blocked).',
         trendTitle: 'Recent Carrier TCP Latency Trend (last {count} runs · max {max}ms)',
@@ -3644,15 +3688,18 @@ export default {
         editDialTitle: 'Edit Dial Worker · {name}',
         modePull: 'Worker Pull (WSS)',
         modeDial: 'Master Dial (WSS)',
-        pullTransportNote: 'Workers automatically establish persistent ws:// / wss:// WebSocket connections for instant config and command delivery without 5s polling.',
-        dialIntro: 'Use when Master has no public IP (e.g. behind domestic NAT or Desktop) and actively dials an overseas Worker over ws(s)://, with optional local HTTP/SOCKS5 proxy and random anti-probing path.',
+        pullTransportNote:
+          'Workers automatically establish persistent ws:// / wss:// WebSocket connections for instant config and command delivery without 5s polling.',
+        dialIntro:
+          'Use when Master has no public IP (e.g. behind domestic NAT or Desktop) and actively dials an overseas Worker over ws(s)://, with optional local HTTP/SOCKS5 proxy and random anti-probing path.',
         dialEndpoint: 'Worker WSS URL',
         dialEndpointPlaceholder: 'wss://node.example.com/ws/secret-path or ws://ip:port/ws/...',
         generatePath: 'Random Secret Path',
         dialToken: 'Worker Auth Token',
         dialTokenPlaceholder: 'Leave empty to use global Worker Token',
         dialTokenEditPlaceholder: 'Leave empty to keep current token',
-        dialCustomTokenHint: 'This node uses a custom token that is hidden for security. Before running the install command, enter the existing token or click Generate and save first.',
+        dialCustomTokenHint:
+          'This node uses a custom token that is hidden for security. Before running the install command, enter the existing token or click Generate and save first.',
         generateToken: 'Generate Token',
         dialProxy: 'Outbound Proxy (optional, dialed from Master)',
         dialProxyPlaceholder: 'socks5://127.0.0.1:7890 or http://127.0.0.1:7890',
@@ -3663,9 +3710,12 @@ export default {
         dialTlsProxy: 'Reverse Proxy',
         pullSnippetTitle: 'Target VPS Command',
         dialListenSnippetTitle: 'Target VPS Command (Listen Mode)',
-        dialSelfSignedHint: 'Zero-config wss://: Worker auto-generates an ECDSA self-signed cert on 0.0.0.0:{port} with no domain or Nginx/Caddy needed; open {port}/TCP and keep "Skip TLS verification" enabled.',
-        dialAcmeHint: 'Auto Let\'s Encrypt: Worker auto-issues and renews a trusted TLS cert for {host} via built-in ACME; ensure DNS points to this VPS and ports 80/TCP and {port}/TCP are open.',
-        dialReverseProxyHint: 'If using Nginx / Caddy / Cloudflare in front of the Worker, reverse-proxy path {path} to 127.0.0.1:18443 with WebSocket upgrade enabled.',
+        dialSelfSignedHint:
+          'Zero-config wss://: Worker auto-generates an ECDSA self-signed cert on 0.0.0.0:{port} with no domain or Nginx/Caddy needed; open {port}/TCP and keep "Skip TLS verification" enabled.',
+        dialAcmeHint:
+          "Auto Let's Encrypt: Worker auto-issues and renews a trusted TLS cert for {host} via built-in ACME; ensure DNS points to this VPS and ports 80/TCP and {port}/TCP are open.",
+        dialReverseProxyHint:
+          'If using Nginx / Caddy / Cloudflare in front of the Worker, reverse-proxy path {path} to 127.0.0.1:18443 with WebSocket upgrade enabled.',
         dialEndpointRequired: 'Worker WSS URL is required',
         dialSaved: 'Added Dial worker "{name}"; Master is connecting over WSS',
         dialUpdated: 'Updated Dial worker "{name}" and triggered reconnect',
@@ -3704,7 +3754,8 @@ export default {
         scanning: 'Scanning...',
         startScan: 'Start / Rescan',
         filteredCloudflareHint: 'Automatically excluded {count} Cloudflare or Cloudflare-hosted target(s)',
-        allFilteredCloudflareHint: 'All {count} target(s) were Cloudflare or Cloudflare-hosted and automatically excluded',
+        allFilteredCloudflareHint:
+          'All {count} target(s) were Cloudflare or Cloudflare-hosted and automatically excluded',
         colTarget: 'Target / IP',
         colStatus: 'Status',
         colCurve: 'Curve',
@@ -3725,7 +3776,8 @@ export default {
       routingProfile: {
         targetDirect: '→ direct (Direct)',
         targetBlocked: '→ blocked (Blackhole)',
-        conditionRequired: 'Please specify at least one match condition (Domain / IP / Port / Network / InboundTag / Protocol)',
+        conditionRequired:
+          'Please specify at least one match condition (Domain / IP / Port / Network / InboundTag / Protocol)',
         defaultRuleRemark: 'Rule #{index}',
         nameRequired: 'Please enter a profile name',
         updated: 'Updated routing profile and synced to associated workers',
@@ -3812,7 +3864,8 @@ export default {
         passwordPlaceholder: 'Leave empty to auto-generate (Trojan / HY2 / AnyTLS / TUIC / SS)',
         scopeLabel: 'Authorization Mode (worker/protocol scopes auto-inherit future inbounds)',
         allAuthorizedTitle: 'Authorized across all {count} inbounds',
-        allAuthorizedDesc: 'Automatically grants access to all existing and future deployed inbounds (excluding internal relay targets) and syncs nodes to MiHub.',
+        allAuthorizedDesc:
+          'Automatically grants access to all existing and future deployed inbounds (excluding internal relay targets) and syncs nodes to MiHub.',
         selectedWorkersCount: '{selected} workers selected ({hits} matching inbounds)',
         selectAllWorkers: 'Select All Workers',
         clear: 'Clear',
@@ -3926,7 +3979,8 @@ export default {
         issueEmailPlaceholder: 'ACME notification email (optional)',
         issuingCert: 'Issuing (~20s)...',
         issueCertBtn: 'Issue DNS-01 Cert',
-        missingTokenCertHint: 'Cloudflare API Token is not configured. Save a valid token in Settings → Service Integrations first.',
+        missingTokenCertHint:
+          'Cloudflare API Token is not configured. Save a valid token in Settings → Service Integrations first.',
         managedCertsTitle: 'Master Managed Certs (auto-renewed & re-distributed every 12h)',
         refreshCerts: 'Refresh',
         loadingCerts: 'Loading Master managed certificates...',
@@ -3967,7 +4021,8 @@ export default {
         presetAppliedGeneric: 'Preset applied: {label}',
         rawStreamPatchTitle: 'Raw Stream JSON Override (Advanced Escape Hatch)',
         rawStreamPatchPlaceholder: '{"finalmask":{"udp":[{"type":"noise"}]}}',
-        rawStreamPatchHint: 'Optional JSON object deep-merged into core streamSettings / inbound config (e.g. Xray finalmask or newly released core options)',
+        rawStreamPatchHint:
+          'Optional JSON object deep-merged into core streamSettings / inbound config (e.g. Xray finalmask or newly released core options)',
         rawStreamPatchInvalid: 'Raw stream JSON override is invalid; please enter a valid JSON object',
         cancel: 'Cancel',
         savingAndDispatching: 'Saving & syncing...',
@@ -3996,7 +4051,8 @@ export default {
         certFilledWildcard: 'Filled wildcard cert {domain}; ensure ServerName (SNI) below matches a concrete subdomain',
         certFilledExact: 'Filled worker certificate path for {domain}',
         selectWorkerFirst: 'Please select a target worker first',
-        issueCertDomainRequired: 'Please enter the domain to issue a cert for (must point to worker IP with port 80 reachable)',
+        issueCertDomainRequired:
+          'Please enter the domain to issue a cert for (must point to worker IP with port 80 reachable)',
         issueCertFailed: 'Failed to dispatch certificate request',
         issueCertSent: 'Dispatched ACME cert task ({domain}) to {worker}; refresh status in a few seconds',
         realityKeysGenerated: 'Generated X25519 REALITY keypair',
@@ -4007,7 +4063,8 @@ export default {
         presetAppliedRealityVision: 'Preset applied: VLESS + REALITY (Direct)',
         presetAppliedXhttpReality: 'Preset applied: VLESS + XHTTP + REALITY',
         presetAppliedWsTlsCf: 'Preset applied: VLESS + WS + TLS (Cloudflare CDN); set domain/cert in Security tab',
-        presetAppliedHttpupgradeTlsCf: 'Preset applied: VLESS + HTTPUpgrade + TLS (CDN); set domain/cert in Security tab',
+        presetAppliedHttpupgradeTlsCf:
+          'Preset applied: VLESS + HTTPUpgrade + TLS (CDN); set domain/cert in Security tab',
         presetAppliedHysteria2: 'Preset applied: Hysteria2 (sing-box UDP QUIC; blank cert auto-generates self-signed)',
         presetAppliedAnytls: 'Preset applied: AnyTLS (sing-box TLS-in-TLS mitigation, shares 443 SNI mux)',
         presetAppliedTuic: 'Preset applied: TUIC v5 (sing-box BBR + TLS h3; blank cert auto-generates self-signed)',
@@ -4166,7 +4223,8 @@ export default {
         discoverTargetsBtn: 'Discover Targets',
         realityScanOk: '✅ Meets REALITY handshake requirements',
         realityScanNotRecommendedFallback: 'Not recommended as decoy target',
-        realityScanCloudflareExcluded: 'Excluded: Cloudflare and Cloudflare-hosted targets are not suitable for REALITY',
+        realityScanCloudflareExcluded:
+          'Excluded: Cloudflare and Cloudflare-hosted targets are not suitable for REALITY',
         realityCertChainLabel: 'Cert Chain: {bytes} B',
         realityServerNamesPlaceholder: 'www.microsoft.com (comma-separated)',
         keypairActionLabel: 'Keypair',
@@ -4195,8 +4253,10 @@ export default {
         excludedDomainsPlaceholder: 'Comma-separated, e.g. courier.push.apple.com',
         relayTargetLabel: 'Cross-Host Relay',
         relayDescLabel: 'Orchestration',
-        relayActiveDesc: 'On save, automatically prepares an internal VLESS+REALITY exit inbound on the target worker and forwards all inbound traffic there.',
-        relayDefaultDesc: 'Pick another online worker to build a two-hop relay chain; keep default to use worker outbounds and routing.',
+        relayActiveDesc:
+          'On save, automatically prepares an internal VLESS+REALITY exit inbound on the target worker and forwards all inbound traffic there.',
+        relayDefaultDesc:
+          'Pick another online worker to build a two-hop relay chain; keep default to use worker outbounds and routing.',
         payloadJsonPreviewTitle: 'Dispatched Payload JSON Preview',
         collapseJson: 'Hide JSON',
         expandJson: 'Show Live JSON',
@@ -4214,7 +4274,8 @@ export default {
   },
   logsCenter: {
     title: 'Log Center',
-    subtitle: 'Centralized view of Master runtime logs, HTTP/security rejection reasons, Worker node logs, subscription access logs, and frontend error reports.',
+    subtitle:
+      'Centralized view of Master runtime logs, HTTP/security rejection reasons, Worker node logs, subscription access logs, and frontend error reports.',
     tabs: {
       system: 'System Logs',
       workers: 'Worker Logs',
@@ -4277,7 +4338,8 @@ export default {
       lastError: 'Last error: {msg}',
       lastCommand: 'Last command: {action} ({status})',
       loadFailed: 'Failed to load worker logs: {message}',
-      onDemandHint: 'On-demand log pull enabled: refreshing requests up to the latest 500 buffered lines from online workers.',
+      onDemandHint:
+        'On-demand log pull enabled: refreshing requests up to the latest 500 buffered lines from online workers.',
       linesCount: '{count} lines',
       updatedAt: 'Updated {time}',
     },
@@ -4290,7 +4352,8 @@ export default {
       refresh: 'Refresh',
       clearAll: 'Clear access logs',
       clearConfirmTitle: 'Clear subscription access logs?',
-      clearConfirmBody: 'This deletes all stored access logs and resets profile download counts. This cannot be undone.',
+      clearConfirmBody:
+        'This deletes all stored access logs and resets profile download counts. This cannot be undone.',
       cleared: 'Access logs cleared',
       empty: 'No subscription access logs',
       loading: 'Loading access logs...',
@@ -4329,7 +4392,8 @@ export default {
       refresh: 'Refresh',
       clearAll: 'Clear audit logs',
       clearConfirmTitle: 'Clear security audit logs?',
-      clearConfirmBody: 'This deletes all stored audit records and records a single audit.clear entry. This cannot be undone.',
+      clearConfirmBody:
+        'This deletes all stored audit records and records a single audit.clear entry. This cannot be undone.',
       cleared: 'Audit logs cleared',
       empty: 'No matching audit log entries',
       loading: 'Loading audit logs...',

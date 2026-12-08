@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { ComponentPublicInstance } from 'vue';
 import type { PublicProfileItem } from '@/core/types.js';
 import { Download, X } from '@lucide/vue';
@@ -25,7 +25,14 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <Dialog :open="isExpanded" @update:open="(open) => { if (!open) emit('close'); }">
+  <Dialog
+    :open="isExpanded"
+    @update:open="
+      (open) => {
+        if (!open) emit('close');
+      }
+    "
+  >
     <DialogContent class="relative max-w-sm p-6">
       <button
         :aria-label="t('common.close')"
@@ -48,9 +55,7 @@ const emit = defineEmits<{
           </p>
         </DialogDescription>
 
-        <div
-          class="bg-white p-3 rounded-md shadow-none border border-line w-64 h-64 flex items-center justify-center"
-        >
+        <div class="bg-white p-3 rounded-md shadow-none border border-line w-64 h-64 flex items-center justify-center">
           <canvas
             :ref="
               (el) => {

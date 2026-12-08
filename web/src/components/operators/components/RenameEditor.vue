@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { ChevronDown, X } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 

@@ -64,9 +64,9 @@ func (a *App) ansi(code string) string {
 	return code
 }
 
-func (a *App) bold() string   { return a.ansi("\033[1m") }
-func (a *App) dim() string    { return a.ansi("\033[2m") }
-func (a *App) nc() string     { return a.ansi("\033[0m") }
+func (a *App) bold() string { return a.ansi("\033[1m") }
+func (a *App) dim() string  { return a.ansi("\033[2m") }
+func (a *App) nc() string   { return a.ansi("\033[0m") }
 
 func (a *App) wrapStyle(code, s string) string {
 	if !a.ColorEnabled || s == "" || code == "" {

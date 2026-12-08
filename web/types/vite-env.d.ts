@@ -16,8 +16,11 @@ declare module '*.vue' {
 
 declare module 'qrcode' {
   export function toDataURL(text: string, options?: Record<string, unknown>): Promise<string>;
+
   export function toCanvas(...args: unknown[]): Promise<void>;
+
   export function toString(text: string, options?: Record<string, unknown>): Promise<string>;
+
   const QRCode: {
     toDataURL: typeof toDataURL;
     toCanvas: typeof toCanvas;

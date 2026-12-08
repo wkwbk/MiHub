@@ -1,7 +1,7 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { isRef, nextTick, onMounted, onUnmounted, ref, unref, watch } from 'vue';
-import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router';
-import { useSettingsLogic, type DisguiseConfig } from '@/composables/useSettingsLogic.js';
+import { type LocationQueryRaw, useRoute, useRouter } from 'vue-router';
+import { type DisguiseConfig, useSettingsLogic } from '@/composables/useSettingsLogic.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
 import SettingsContent from '@/components/settings/SettingsContent.vue';
 import {
@@ -162,6 +162,7 @@ watch(
 onUnmounted(() => {
   if (highlightTimer !== null) clearTimeout(highlightTimer);
 });
+
 function handleSettingsUpdate(nextSettings: AppSettingsConfig): void {
   if (isRef(settings)) {
     settings.value = nextSettings;

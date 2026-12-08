@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { ref } from 'vue';
 import { KeyRound } from '@lucide/vue';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
@@ -65,10 +65,7 @@ async function submitPasswordChange() {
 </script>
 
 <template>
-  <SettingCard
-    :description="t('systemSettings.adminPasswordDesc')"
-    :title="t('systemSettings.adminPasswordTitle')"
-  >
+  <SettingCard :description="t('systemSettings.adminPasswordDesc')" :title="t('systemSettings.adminPasswordTitle')">
     <template #icon>
       <KeyRound class="h-4 w-4" />
     </template>
@@ -80,9 +77,9 @@ async function submitPasswordChange() {
           <Input
             id="admin-password-current"
             v-model="currentPassword"
+            :placeholder="t('systemSettings.adminPasswordCurrentPlaceholder')"
             autocomplete="current-password"
             data-testid="admin-password-current"
-            :placeholder="t('systemSettings.adminPasswordCurrentPlaceholder')"
             type="password"
           />
         </div>
@@ -91,9 +88,9 @@ async function submitPasswordChange() {
           <Input
             id="admin-password-new"
             v-model="newPassword"
+            :placeholder="t('systemSettings.adminPasswordNewPlaceholder')"
             autocomplete="new-password"
             data-testid="admin-password-new"
-            :placeholder="t('systemSettings.adminPasswordNewPlaceholder')"
             type="password"
           />
         </div>
@@ -102,9 +99,9 @@ async function submitPasswordChange() {
           <Input
             id="admin-password-confirm"
             v-model="confirmPassword"
+            :placeholder="t('systemSettings.adminPasswordConfirmPlaceholder')"
             autocomplete="new-password"
             data-testid="admin-password-confirm"
-            :placeholder="t('systemSettings.adminPasswordConfirmPlaceholder')"
             type="password"
           />
         </div>

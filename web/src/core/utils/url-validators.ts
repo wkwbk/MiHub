@@ -19,7 +19,8 @@ function hasExplicitAuthorityPort(rawUrl: string): boolean {
   if (schemeIdx === -1) return false;
   const afterScheme = rawUrl.slice(schemeIdx + 3);
   const authorityEndMatch = afterScheme.match(/[/?#]/);
-  const authority = authorityEndMatch?.index !== undefined ? afterScheme.slice(0, authorityEndMatch.index) : afterScheme;
+  const authority =
+    authorityEndMatch?.index !== undefined ? afterScheme.slice(0, authorityEndMatch.index) : afterScheme;
   const atIdx = authority.lastIndexOf('@');
   const hostPort = atIdx !== -1 ? authority.slice(atIdx + 1) : authority;
   if (!hostPort) return false;

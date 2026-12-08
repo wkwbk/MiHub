@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { useDataStore } from '@/stores/useDataStore.js';
-import { isClientProxyConfigLine, useBulkImportLogic, needsServerParsing } from '@/composables/useBulkImportLogic.js';
+import { isClientProxyConfigLine, needsServerParsing, useBulkImportLogic } from '@/composables/useBulkImportLogic.js';
 
 const { post } = vi.hoisted(() => ({ post: vi.fn() }));
 
@@ -147,10 +147,7 @@ describe('批量导入：v2rayn:// 需要走后端解析', () => {
       },
     });
 
-    await mixedImport.handleBulkImport(
-      `${subUrl}\nHK-HTTP = http-proxy, 1.2.3.4, 8080, alice, secret`,
-      ['g2'],
-    );
+    await mixedImport.handleBulkImport(`${subUrl}\nHK-HTTP = http-proxy, 1.2.3.4, 8080, alice, secret`, ['g2']);
 
     expect(post).toHaveBeenCalledTimes(1);
     expect(addedSubs).toHaveLength(1);

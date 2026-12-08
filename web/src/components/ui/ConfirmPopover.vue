@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { ref } from 'vue';
 import { useI18n } from '@/i18n/index.js';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover/index.js';

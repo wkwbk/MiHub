@@ -1,13 +1,7 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, onUnmounted, ref } from 'vue';
 import { Braces, Check, Copy } from '@lucide/vue';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { useI18n } from '@/i18n/index.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
@@ -187,12 +181,7 @@ onUnmounted(() => {
       </div>
 
       <DialogFooter>
-        <Button
-          size="sm"
-          type="button"
-          variant="primary"
-          @click="emit('update:show', false)"
-        >
+        <Button size="sm" type="button" variant="primary" @click="emit('update:show', false)">
           {{ t('actions.close') }}
         </Button>
       </DialogFooter>

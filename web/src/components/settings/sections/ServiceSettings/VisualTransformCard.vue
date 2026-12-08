@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, nextTick, reactive, ref, watch } from 'vue';
 import type {
   CustomVisualRule,
@@ -226,10 +226,7 @@ function handleCustomRuleJsonInput(event: Event) {
           "
           class="flex min-h-10 cursor-pointer items-center gap-2 rounded-md border px-2.5 py-2 text-xs font-medium transition-colors select-none"
         >
-          <Checkbox
-            :model-value="isRuleSelected(cat.id)"
-            @update:model-value="toggleRule(cat.id)"
-          />
+          <Checkbox :model-value="isRuleSelected(cat.id)" @update:model-value="toggleRule(cat.id)" />
           <span class="text-sm leading-none">{{ cat.emoji }}</span>
           <span class="truncate">{{ getCategoryLabel(cat) }}</span>
         </label>

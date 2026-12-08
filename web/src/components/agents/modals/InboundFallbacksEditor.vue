@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { ArrowDown, ArrowUp, Plus, Trash2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import type { FallbackSpec } from '../types.js';
@@ -47,8 +47,8 @@ function updateRow(index: number, patch: Partial<FallbackSpec>) {
         <div class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.fallbacksDesc') }}</div>
       </div>
       <button
-        type="button"
         class="inline-flex h-7 px-2.5 items-center gap-1 whitespace-nowrap shrink-0 rounded-md border border-line bg-transparent text-xs font-medium text-fg hover:border-line-strong hover:bg-hover transition-colors"
+        type="button"
         @click="addRow"
       >
         <Plus class="h-3.5 w-3.5" />
@@ -67,30 +67,32 @@ function updateRow(index: number, patch: Partial<FallbackSpec>) {
         class="rounded-md border border-line bg-elevated-card p-2.5 space-y-2"
       >
         <div class="flex items-center justify-between gap-2">
-          <span class="text-[11px] font-medium text-fg-muted">{{ t('agents.modals.inboundEditor.fallbackRuleIndex', { index: idx + 1 }) }}</span>
+          <span class="text-[11px] font-medium text-fg-muted">{{
+            t('agents.modals.inboundEditor.fallbackRuleIndex', { index: idx + 1 })
+          }}</span>
           <div class="flex items-center gap-1">
             <button
-              type="button"
               :disabled="idx === 0"
-              class="p-1 rounded border border-line text-fg-muted hover:bg-hover disabled:opacity-40"
               :title="t('agents.modals.inboundEditor.moveUp')"
+              class="p-1 rounded border border-line text-fg-muted hover:bg-hover disabled:opacity-40"
+              type="button"
               @click="moveRow(idx, -1)"
             >
               <ArrowUp class="h-3 w-3" />
             </button>
             <button
-              type="button"
               :disabled="idx === modelValue.length - 1"
-              class="p-1 rounded border border-line text-fg-muted hover:bg-hover disabled:opacity-40"
               :title="t('agents.modals.inboundEditor.moveDown')"
+              class="p-1 rounded border border-line text-fg-muted hover:bg-hover disabled:opacity-40"
+              type="button"
               @click="moveRow(idx, 1)"
             >
               <ArrowDown class="h-3 w-3" />
             </button>
             <button
-              type="button"
-              class="p-1 rounded border border-line text-status-danger hover:bg-status-danger-bg"
               :title="t('agents.modals.inboundEditor.deleteAction')"
+              class="p-1 rounded border border-line text-status-danger hover:bg-status-danger-bg"
+              type="button"
               @click="removeRow(idx)"
             >
               <Trash2 class="h-3 w-3" />
@@ -99,40 +101,40 @@ function updateRow(index: number, patch: Partial<FallbackSpec>) {
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-5 gap-2">
           <input
-            :value="row.name || ''"
-            type="text"
             :placeholder="t('agents.modals.inboundEditor.fallbackSniPlaceholder')"
+            :value="row.name || ''"
             class="h-7 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            type="text"
             @input="updateRow(idx, { name: ($event.target as HTMLInputElement).value })"
           />
           <input
-            :value="row.alpn || ''"
-            type="text"
             :placeholder="t('agents.modals.inboundEditor.fallbackAlpnPlaceholder')"
+            :value="row.alpn || ''"
             class="h-7 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            type="text"
             @input="updateRow(idx, { alpn: ($event.target as HTMLInputElement).value })"
           />
           <input
-            :value="row.path || ''"
-            type="text"
             :placeholder="t('agents.modals.inboundEditor.fallbackPathPlaceholder')"
+            :value="row.path || ''"
             class="h-7 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            type="text"
             @input="updateRow(idx, { path: ($event.target as HTMLInputElement).value })"
           />
           <input
-            :value="row.dest"
-            type="text"
             :placeholder="t('agents.modals.inboundEditor.fallbackDestPlaceholder')"
+            :value="row.dest"
             class="h-7 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            type="text"
             @input="updateRow(idx, { dest: ($event.target as HTMLInputElement).value })"
           />
           <input
             :value="row.xver ?? 0"
-            type="number"
-            min="0"
-            max="2"
-            placeholder="xver (0-2)"
             class="h-7 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            max="2"
+            min="0"
+            placeholder="xver (0-2)"
+            type="number"
             @input="updateRow(idx, { xver: Number(($event.target as HTMLInputElement).value) || 0 })"
           />
         </div>

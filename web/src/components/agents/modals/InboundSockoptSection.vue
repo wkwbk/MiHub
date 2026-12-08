@@ -1,9 +1,9 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import { useI18n } from '@/i18n/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
-import { TCP_CONGESTION_OPTIONS, TPROXY_OPTIONS, splitCommaList } from '../constants.js';
+import { splitCommaList, TCP_CONGESTION_OPTIONS, TPROXY_OPTIONS } from '../constants.js';
 import type { SockoptSettings } from '../types.js';
 
 const props = defineProps<{
@@ -52,8 +52,8 @@ function applyRealClientIpPreset(preset: 'off' | 'cloudflare' | 'proxy') {
       <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.sockoptLabel') }}</span>
       <div class="flex flex-wrap items-center gap-2.5">
         <Switch
-          :model-value="Boolean(modelValue.enabled)"
           :aria-label="t('agents.modals.inboundEditor.sockoptEnableAria')"
+          :model-value="Boolean(modelValue.enabled)"
           @update:model-value="(v) => patch({ enabled: Boolean(v) })"
         />
         <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.sockoptHint') }}</span>
@@ -71,9 +71,9 @@ function applyRealClientIpPreset(preset: 'off' | 'cloudflare' | 'proxy') {
               { id: 'proxy', label: 'Proxy Protocol' },
             ]"
             :key="item.id"
-            type="button"
-            class="px-2.5 py-1 whitespace-nowrap shrink-0 rounded text-[11px] font-medium transition-colors"
             :class="realClientIpPreset === item.id ? 'bg-active text-fg shadow-xs' : 'text-fg-muted hover:text-fg'"
+            class="px-2.5 py-1 whitespace-nowrap shrink-0 rounded text-[11px] font-medium transition-colors"
+            type="button"
             @click="applyRealClientIpPreset(item.id as 'off' | 'cloudflare' | 'proxy')"
           >
             {{ item.label }}
@@ -86,9 +86,9 @@ function applyRealClientIpPreset(preset: 'off' | 'cloudflare' | 'proxy') {
           <span class="text-fg-muted sm:text-right">SO_MARK</span>
           <input
             :value="modelValue.mark ?? 0"
-            type="number"
-            min="0"
             class="h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+            min="0"
+            type="number"
             @input="patch({ mark: Number(($event.target as HTMLInputElement).value) || 0 })"
           />
         </label>
@@ -114,9 +114,9 @@ function applyRealClientIpPreset(preset: 'off' | 'cloudflare' | 'proxy') {
           <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.keepAliveIntervalLabel') }}</span>
           <input
             :value="modelValue.tcpKeepAliveInterval ?? 0"
-            type="number"
-            min="0"
             class="h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+            min="0"
+            type="number"
             @input="patch({ tcpKeepAliveInterval: Number(($event.target as HTMLInputElement).value) || 0 })"
           />
         </label>
@@ -125,9 +125,9 @@ function applyRealClientIpPreset(preset: 'off' | 'cloudflare' | 'proxy') {
           <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.keepAliveIdleLabel') }}</span>
           <input
             :value="modelValue.tcpKeepAliveIdle ?? 0"
-            type="number"
-            min="0"
             class="h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+            min="0"
+            type="number"
             @input="patch({ tcpKeepAliveIdle: Number(($event.target as HTMLInputElement).value) || 0 })"
           />
         </label>
@@ -136,9 +136,9 @@ function applyRealClientIpPreset(preset: 'off' | 'cloudflare' | 'proxy') {
           <span class="text-fg-muted sm:text-right">TCP MaxSeg</span>
           <input
             :value="modelValue.tcpMaxSeg ?? 0"
-            type="number"
-            min="0"
             class="h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+            min="0"
+            type="number"
             @input="patch({ tcpMaxSeg: Number(($event.target as HTMLInputElement).value) || 0 })"
           />
         </label>
@@ -147,9 +147,9 @@ function applyRealClientIpPreset(preset: 'off' | 'cloudflare' | 'proxy') {
           <span class="text-fg-muted sm:text-right">UserTimeout</span>
           <input
             :value="modelValue.tcpUserTimeout ?? 0"
-            type="number"
-            min="0"
             class="h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+            min="0"
+            type="number"
             @input="patch({ tcpUserTimeout: Number(($event.target as HTMLInputElement).value) || 0 })"
           />
         </label>
@@ -179,29 +179,41 @@ function applyRealClientIpPreset(preset: 'off' | 'cloudflare' | 'proxy') {
       <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
         <span class="text-fg-muted sm:text-right">TrustedXFF</span>
         <input
-          :value="(modelValue.trustedXForwardedFor || []).join(',')"
-          type="text"
           :placeholder="t('agents.modals.inboundEditor.trustedXffPlaceholder')"
+          :value="(modelValue.trustedXForwardedFor || []).join(',')"
           class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+          type="text"
           @input="patch({ trustedXForwardedFor: splitCommaList(($event.target as HTMLInputElement).value) })"
         />
       </label>
 
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
         <label class="inline-flex items-center gap-2 text-fg-muted cursor-pointer">
-          <Switch :model-value="Boolean(modelValue.acceptProxyProtocol)" @update:model-value="(v) => patch({ acceptProxyProtocol: Boolean(v) })" />
+          <Switch
+            :model-value="Boolean(modelValue.acceptProxyProtocol)"
+            @update:model-value="(v) => patch({ acceptProxyProtocol: Boolean(v) })"
+          />
           <span>ProxyProtocol</span>
         </label>
         <label class="inline-flex items-center gap-2 text-fg-muted cursor-pointer">
-          <Switch :model-value="Boolean(modelValue.tcpFastOpen)" @update:model-value="(v) => patch({ tcpFastOpen: Boolean(v) })" />
+          <Switch
+            :model-value="Boolean(modelValue.tcpFastOpen)"
+            @update:model-value="(v) => patch({ tcpFastOpen: Boolean(v) })"
+          />
           <span>TCP FastOpen</span>
         </label>
         <label class="inline-flex items-center gap-2 text-fg-muted cursor-pointer">
-          <Switch :model-value="Boolean(modelValue.penetrate)" @update:model-value="(v) => patch({ penetrate: Boolean(v) })" />
+          <Switch
+            :model-value="Boolean(modelValue.penetrate)"
+            @update:model-value="(v) => patch({ penetrate: Boolean(v) })"
+          />
           <span>Penetrate</span>
         </label>
         <label class="inline-flex items-center gap-2 text-fg-muted cursor-pointer">
-          <Switch :model-value="Boolean(modelValue.v6Only)" @update:model-value="(v) => patch({ v6Only: Boolean(v) })" />
+          <Switch
+            :model-value="Boolean(modelValue.v6Only)"
+            @update:model-value="(v) => patch({ v6Only: Boolean(v) })"
+          />
           <span>V6Only</span>
         </label>
       </div>

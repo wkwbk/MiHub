@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, nextTick, onMounted, ref } from 'vue';
 import { AlertCircle, ArrowLeft, Eye, EyeOff, Globe, KeyRound, Loader2, Lock } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
@@ -233,17 +233,17 @@ const submitLogin = async () => {
                 ]"
                 :disabled="isLoading"
                 :placeholder="t('login.totpPlaceholder')"
-                type="text"
-                inputmode="text"
                 autocomplete="one-time-code"
                 class="w-full bg-inset border rounded-md py-2.5 pl-10 pr-3.5 text-sm font-mono tracking-wider outline-none transition-colors disabled:opacity-50"
+                inputmode="text"
+                type="text"
                 @input="error = ''"
               />
             </div>
             <div class="flex justify-end">
               <button
-                type="button"
                 class="text-[11px] text-fg-muted hover:text-fg hover:underline"
+                type="button"
                 @click="resetTwoFactorStep"
               >
                 {{ t('login.totpBackToPassword') }}
@@ -252,7 +252,11 @@ const submitLogin = async () => {
           </div>
 
           <transition name="fade">
-            <p v-if="error" class="mt-2 text-center text-xs text-status-danger font-medium wrap-break-word" role="alert">
+            <p
+              v-if="error"
+              class="mt-2 text-center text-xs text-status-danger font-medium wrap-break-word"
+              role="alert"
+            >
               {{ error }}
             </p>
           </transition>

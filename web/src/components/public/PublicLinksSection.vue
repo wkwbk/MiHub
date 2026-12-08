@@ -1,12 +1,12 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref } from 'vue';
 import { ArrowRight } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import {
   normalizePublicLinksConfig,
   PUBLIC_LINK_CATEGORIES,
-  resolvePublicLinkIcon,
   type PublicLinksConfig,
+  resolvePublicLinkIcon,
 } from '@/core/domain/default-public-links.js';
 
 const props = withDefaults(
@@ -107,11 +107,11 @@ const getLinkHostname = (rawUrl: string): string => {
                 "
                 :alt="link.name"
                 :src="resolvePublicLinkIcon(link)"
-                width="40"
+                class="w-full h-full object-contain rounded-md p-1"
+                decoding="async"
                 height="40"
                 loading="lazy"
-                decoding="async"
-                class="w-full h-full object-contain rounded-md p-1"
+                width="40"
               />
               <span v-else>{{ link.icon || link.name?.slice(0, 1) || '🌐' }}</span>
             </div>

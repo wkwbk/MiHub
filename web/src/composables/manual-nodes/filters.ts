@@ -7,12 +7,7 @@ import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { getItemTags, matchesTagFilter } from '@/utils/tags.js';
 
 export type NodeNetworkType = 'direct' | 'cdn' | 'relay' | 'unknown';
-export type NodeRelayReason =
-  | 'cn_entry'
-  | 'country_mismatch'
-  | 'asn_mismatch'
-  | 'subnet_mismatch'
-  | 'verified_direct';
+export type NodeRelayReason = 'cn_entry' | 'country_mismatch' | 'asn_mismatch' | 'subnet_mismatch' | 'verified_direct';
 
 export interface EffectiveCountryInfo {
   countryCode: string;
@@ -28,7 +23,10 @@ export function normalizeCountryCode(code?: string): string {
 
 export function normalizeIp(ip?: string): string {
   if (typeof ip !== 'string') return '';
-  return ip.trim().replace(/^\[|\]$/g, '').toLowerCase();
+  return ip
+    .trim()
+    .replace(/^\[|\]$/g, '')
+    .toLowerCase();
 }
 
 export function getIpFamily(ip?: string): 4 | 6 | 0 {
@@ -99,6 +97,7 @@ export interface NodeInspectInfo {
   relayReason?: NodeRelayReason | string;
   effectiveCountryCode?: string;
   updatedAt?: string;
+
   [key: string]: unknown;
 }
 
@@ -318,10 +317,7 @@ export function filterManualNodes<T extends FilterableManualNode = StoreResource
     const { server: serverHost, port: serverPort } = extractManualNodeServerHostPort(node.url || undefined);
     const normalizedHostQuery = searchQuery.replace(/^\[|\]$/g, '');
     if (serverHost) {
-      if (
-        serverHost.includes(searchQuery) ||
-        (normalizedHostQuery && serverHost.includes(normalizedHostQuery))
-      ) {
+      if (serverHost.includes(searchQuery) || (normalizedHostQuery && serverHost.includes(normalizedHostQuery))) {
         return true;
       }
       if (serverPort) {

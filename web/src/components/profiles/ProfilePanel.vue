@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, nextTick, ref } from 'vue';
 import type { ProfileConfig } from '@/core/types.js';
 import { Loader2, Plus, Search, X } from '@lucide/vue';
@@ -14,7 +14,7 @@ import TagFilterBar from '@/components/shared/TagFilterBar.vue';
 import EmptyState from '@/components/ui/EmptyState.vue';
 import { DEFAULT_LIST_PAGE_SIZE } from '@/constants/pagination.js';
 import { useI18n } from '@/i18n/index.js';
-import { useDataStore, type ResourceRenameUpdate } from '@/stores/useDataStore.js';
+import { type ResourceRenameUpdate, useDataStore } from '@/stores/useDataStore.js';
 import type { ResourceScope } from '@/composables/common/resource-batch-rename.js';
 import { collectTags, normalizeActiveTagFilters, toggleTagFilterValue } from '@/utils/tags.js';
 import { scrollToPaginationStart } from '@/utils/scroll.js';
@@ -466,8 +466,8 @@ const draggableProfiles = computed({
     </div>
     <div
       v-else-if="dataStore.isLoading"
-      data-testid="profile-panel-initial-loading"
       class="rounded-md border border-line bg-surface card-shadow px-6 py-12 text-center text-xs text-fg-muted"
+      data-testid="profile-panel-initial-loading"
     >
       <Loader2 class="mx-auto mb-2 h-5 w-5 animate-spin text-fg-muted" />
       <span>{{ t('common.loading') }}</span>

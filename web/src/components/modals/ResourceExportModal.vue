@@ -1,9 +1,9 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref } from 'vue';
 import { Switch } from '@/components/ui/switch/index.js';
 import BaseExportModal, { type BaseExportTestIds } from '@/components/modals/BaseExportModal.vue';
 import { useI18n } from '@/i18n/index.js';
-import type { StoreResourceItem, StoreProfileConfig } from '@/queries/useAppDataQueries.js';
+import type { StoreProfileConfig, StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { resolveScopedResources, type ResourceScope } from '@/composables/common/resource-batch-rename.js';
 import { resolveInitialResourceScope } from '@/composables/common/export-utils.js';
 import {
@@ -170,15 +170,20 @@ const exportResult = computed(() => {
     :total-count="allCount"
     :truncated-badge-text="t('resourceExport.truncatedBadge')"
     dialog-size="2xl"
-    @update:format="(val) => { format = val as ResourceExportFormat; }"
-    @update:scope="(val) => { scope = val; }"
+    @update:format="
+      (val) => {
+        format = val as ResourceExportFormat;
+      }
+    "
+    @update:scope="
+      (val) => {
+        scope = val;
+      }
+    "
     @update:show="emit('update:show', $event)"
   >
     <template #options>
-      <div
-        v-if="hasDisabledInScope || hasShortLinkInScope"
-        class="grid grid-cols-1 gap-2 sm:grid-cols-2"
-      >
+      <div v-if="hasDisabledInScope || hasShortLinkInScope" class="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <div
           v-if="hasDisabledInScope"
           class="flex h-10 items-center justify-between gap-3 rounded-md border border-line bg-surface/80 px-3"

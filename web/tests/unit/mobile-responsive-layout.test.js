@@ -136,9 +136,9 @@ describe('mobile responsive layout regressions', () => {
 
     await flushPromises();
     const body = new DOMWrapper(document.body);
-    const probeButtons = body.findAll('button').filter((b) =>
-      ['仅真实延迟', '+ 落地国家 / IP', '+ 下载测速'].some((label) => b.text().includes(label)),
-    );
+    const probeButtons = body
+      .findAll('button')
+      .filter((b) => ['仅真实延迟', '+ 落地国家 / IP', '+ 下载测速'].some((label) => b.text().includes(label)));
     expect(probeButtons).toHaveLength(3);
 
     const gridEl = probeButtons[0].element.parentElement;
@@ -195,7 +195,9 @@ describe('mobile responsive layout regressions', () => {
     expect(workspaceTopBar).toContain('stackActionsOnMobile');
     expect(workspaceTopBar).toContain('w-full md:w-auto justify-between md:justify-end');
     expect(agentHubView).toContain('<WorkspaceTopBar stack-actions-on-mobile>');
-    expect(agentHubView).toContain('basis-full md:basis-auto md:flex-1 min-w-0 items-center justify-between md:justify-start');
+    expect(agentHubView).toContain(
+      'basis-full md:basis-auto md:flex-1 min-w-0 items-center justify-between md:justify-start',
+    );
     expect(agentHubView).toContain('relative basis-full md:basis-auto min-w-0 max-w-full md:flex-1 -mb-px');
     expect(hostTelemetryBar).toContain('flex w-full sm:w-auto items-center justify-between sm:justify-end');
     expect(hostTelemetryBar).toContain('hidden sm:inline text-fg-subtle');

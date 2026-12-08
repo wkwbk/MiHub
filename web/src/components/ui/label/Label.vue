@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { HTMLAttributes } from 'vue';
 import { Label as RekaLabel, type LabelProps, useForwardProps } from 'reka-ui';
 import { cn } from '@/lib/cn.js';
@@ -12,13 +12,13 @@ const delegatedProps = useForwardProps(() => {
 
 <template>
   <RekaLabel
-    v-bind="delegatedProps"
     :class="
       cn(
         'block text-xs font-medium text-fg-muted leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70',
         props.class,
       )
     "
+    v-bind="delegatedProps"
   >
     <slot />
   </RekaLabel>

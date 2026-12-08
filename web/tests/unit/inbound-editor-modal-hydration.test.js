@@ -17,7 +17,8 @@ const PassThroughStub = {
 const ButtonStub = {
   props: ['disabled', 'type', 'variant'],
   emits: ['click'],
-  template: '<button :type="type || \'button\'" :disabled="disabled" @click="$emit(\'click\', $event)"><slot /></button>',
+  template:
+    '<button :type="type || \'button\'" :disabled="disabled" @click="$emit(\'click\', $event)"><slot /></button>',
 };
 
 function mountInboundModal(props) {

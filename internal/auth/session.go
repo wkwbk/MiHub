@@ -18,12 +18,12 @@ import (
 )
 
 const (
-	CookieName               = "auth_session"
-	SessionDuration          = 30 * 24 * time.Hour
-	SessionRenewThreshold    = 7 * 24 * time.Hour
-	PreAuthTTL               = 5 * time.Minute
-	PreAuthPrefix            = "totp-pending:"
-	DesktopBootstrapNonceTTL = 30 * time.Second
+	CookieName                = "auth_session"
+	SessionDuration           = 30 * 24 * time.Hour
+	SessionRenewThreshold     = 7 * 24 * time.Hour
+	PreAuthTTL                = 5 * time.Minute
+	PreAuthPrefix             = "totp-pending:"
+	DesktopBootstrapNonceTTL  = 30 * time.Second
 	maxDesktopBootstrapNonces = 64
 )
 

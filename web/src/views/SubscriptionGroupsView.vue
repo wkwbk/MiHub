@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue';
 import { inferAirportRootDomain } from '@/core/domain/airport-domain.js';
 import { useRoute, useRouter } from 'vue-router';
@@ -10,13 +10,7 @@ import { useSubscriptionForms } from '@/composables/useSubscriptionForms.js';
 import type { TagBatchMode } from '@/composables/useManualNodes.js';
 import { useSubscriptionBulkImport } from '@/composables/useSubscriptionBulkImport.js';
 import SubscriptionPanel from '@/components/subscriptions/SubscriptionPanel.vue';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import SubscriptionEditModal from '@/components/modals/SubscriptionEditModal.vue';
 import BatchTagModal from '@/components/modals/BatchTagModal.vue';
@@ -279,7 +273,6 @@ const visibleSubscriptions = computed(() =>
       searchable
       @add="handleAddSubscription"
       @applyDetectedName="handleApplyDetectedName"
-      @change-page="changeSubscriptionsPage"
       @delete="handleDeleteSubscriptionWithCleanup"
       @edit="(id) => handleEditSubscription(subscriptions.find((s) => s.id === id))"
       @import="openBulkImportModal"
@@ -287,6 +280,7 @@ const visibleSubscriptions = computed(() =>
       @qrcode="handleQRCode"
       @reorder="reorderSubscriptions"
       @toggle="handleToggleSubscription"
+      @change-page="changeSubscriptionsPage"
       @update:items-per-page="(val) => (subscriptionsPerPage = val)"
       @clear-status-filter="clearStatusFilter"
       @set-tag-filters="setTagFilters"
@@ -322,7 +316,12 @@ const visibleSubscriptions = computed(() =>
           <Button
             type="button"
             variant="primary"
-            @click="async () => { await confirmBatchDelete(); showBatchDeleteModal = false; }"
+            @click="
+              async () => {
+                await confirmBatchDelete();
+                showBatchDeleteModal = false;
+              }
+            "
           >
             {{ t('actions.confirm') }}
           </Button>
@@ -369,7 +368,12 @@ const visibleSubscriptions = computed(() =>
           <Button
             type="button"
             variant="primary"
-            @click="async () => { await handleDeleteAllSubscriptionsWithCleanup(); showDeleteSubsModal = false; }"
+            @click="
+              async () => {
+                await handleDeleteAllSubscriptionsWithCleanup();
+                showDeleteSubsModal = false;
+              }
+            "
           >
             {{ t('actions.confirm') }}
           </Button>

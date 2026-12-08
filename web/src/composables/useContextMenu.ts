@@ -1,4 +1,4 @@
-import { reactive, type Component } from 'vue';
+import { type Component, reactive } from 'vue';
 
 export type ContextMenuItem =
   | {

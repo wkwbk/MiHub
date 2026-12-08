@@ -7,7 +7,14 @@ import AgentCloudflareCard from '@/components/settings/sections/ServiceSettings/
 import SystemSettings from '@/components/settings/sections/SystemSettings.vue';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
 
-const { mockRequest, mockApiPost, mockShowToast, mockDownloadJsonFile, mockDownloadBlobFile, mockDownloadLocalSqliteBackup } = vi.hoisted(() => ({
+const {
+  mockRequest,
+  mockApiPost,
+  mockShowToast,
+  mockDownloadJsonFile,
+  mockDownloadBlobFile,
+  mockDownloadLocalSqliteBackup,
+} = vi.hoisted(() => ({
   mockRequest: vi.fn(),
   mockApiPost: vi.fn(),
   mockShowToast: vi.fn(),
@@ -33,6 +40,7 @@ vi.mock('@/lib/http.js', () => {
       this.data = data;
     }
   }
+
   return {
     APIError,
     request: (...args) => mockRequest(...args),
@@ -207,7 +215,10 @@ describe('Agent Hub settings migration into Settings', () => {
     await flushPromises();
 
     expect(mockRequest).toHaveBeenCalledWith('/api/agent/state/export');
-    expect(mockDownloadJsonFile).toHaveBeenCalledWith(stateSnapshot, expect.stringMatching(/^master-state-\d{8}-\d{6}\.json$/));
+    expect(mockDownloadJsonFile).toHaveBeenCalledWith(
+      stateSnapshot,
+      expect.stringMatching(/^master-state-\d{8}-\d{6}\.json$/),
+    );
     expect(mockShowToast).toHaveBeenCalledWith('已导出 Master Agent 状态备份文件', 'success');
   });
 

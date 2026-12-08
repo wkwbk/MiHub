@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref } from 'vue';
 import { Loader2, Send } from '@lucide/vue';
 import CopyableInput from '@/components/settings/CopyableInput.vue';
@@ -10,10 +10,7 @@ import { Switch } from '@/components/ui/switch/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
-import {
-  normalizeNotificationsConfig,
-  normalizeTelegramPushConfig,
-} from '@/core/domain/default-settings.js';
+import { normalizeNotificationsConfig, normalizeTelegramPushConfig } from '@/core/domain/default-settings.js';
 import type { TelegramPushConfig } from '@/core/types.js';
 import { useI18n } from '@/i18n/index.js';
 import { setupTelegramPushBot } from '@/lib/api.js';
@@ -77,9 +74,7 @@ const hasEffectiveDedicatedBotToken = computed(() => {
 });
 
 const canSyncBot = computed(() => {
-  return telegramPushConfig.value.useSharedBot
-    ? hasEffectiveSharedBotToken.value
-    : hasEffectiveDedicatedBotToken.value;
+  return telegramPushConfig.value.useSharedBot ? hasEffectiveSharedBotToken.value : hasEffectiveDedicatedBotToken.value;
 });
 
 const effectivePlaintextToken = computed(() => {
@@ -343,9 +338,7 @@ async function syncPushBot(): Promise<void> {
         class="flex items-center justify-between gap-6 rounded-md border border-status-warning-border bg-status-warning-bg px-4 py-3"
       >
         <div class="flex items-center gap-1.5 min-w-0">
-          <label class="block text-sm font-medium text-status-warning">{{
-            t('settings.telegramPublicAccess')
-          }}</label>
+          <label class="block text-sm font-medium text-status-warning">{{ t('settings.telegramPublicAccess') }}</label>
           <SettingHelpTip :content="t('settings.telegramPublicAccessHint')" tone="warning" />
         </div>
         <Switch

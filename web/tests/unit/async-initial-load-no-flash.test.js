@@ -43,6 +43,7 @@ vi.mock('@/lib/http.js', () => {
       this.data = data;
     }
   }
+
   return {
     APIError,
     request: (...args) => mockRequest(...args),

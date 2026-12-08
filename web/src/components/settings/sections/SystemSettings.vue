@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import type { ExternalApiConfig, ExternalApiToken } from '@/core/types.js';
@@ -8,13 +8,7 @@ import { request } from '@/lib/http.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { Button } from '@/components/ui/button/index.js';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
@@ -231,15 +225,19 @@ async function handleImportAgentStateFile(event: Event): Promise<void> {
   try {
     const parsed = JSON.parse(await file.text()) as Record<string, unknown>;
     const candidate =
-      parsed && typeof parsed === 'object' && parsed.state && typeof parsed.state === 'object' && !Array.isArray(parsed.state)
+      parsed &&
+      typeof parsed === 'object' &&
+      parsed.state &&
+      typeof parsed.state === 'object' &&
+      !Array.isArray(parsed.state)
         ? (parsed.state as Record<string, unknown>)
         : null;
     const workersMap = candidate?.workers;
     const inboundsMap = candidate?.inbounds;
     if (
       !candidate ||
-      (!workersMap || typeof workersMap !== 'object' || Array.isArray(workersMap)) &&
-      (!inboundsMap || typeof inboundsMap !== 'object' || Array.isArray(inboundsMap))
+      ((!workersMap || typeof workersMap !== 'object' || Array.isArray(workersMap)) &&
+        (!inboundsMap || typeof inboundsMap !== 'object' || Array.isArray(inboundsMap)))
     ) {
       showToast(t('systemSettings.agentStateInvalidFile'), 'error');
       if (input) input.value = '';
@@ -340,7 +338,9 @@ async function confirmImportAgentState(): Promise<void> {
 
       <div class="space-y-4">
         <div class="flex items-center gap-1.5">
-          <code class="rounded border border-line bg-inset px-2 py-0.5 text-xs font-mono text-fg-muted">/api/ext/v1</code>
+          <code class="rounded border border-line bg-inset px-2 py-0.5 text-xs font-mono text-fg-muted"
+            >/api/ext/v1</code
+          >
           <SettingHelpTip :content="t('systemSettings.externalApiHint')" />
         </div>
 
@@ -393,10 +393,22 @@ async function confirmImportAgentState(): Promise<void> {
               <SettingHelpTip :content="t('systemSettings.backupRestoreDesc')" />
             </div>
             <div class="flex flex-wrap items-center gap-2 shrink-0">
-              <Button data-testid="export-panel-backup-btn" size="sm" type="button" variant="primary" @click="onExportBackup">
+              <Button
+                data-testid="export-panel-backup-btn"
+                size="sm"
+                type="button"
+                variant="primary"
+                @click="onExportBackup"
+              >
                 {{ t('systemSettings.exportBackup') }}
               </Button>
-              <Button data-testid="import-panel-backup-btn" size="sm" type="button" variant="secondary" @click="onImportBackup">
+              <Button
+                data-testid="import-panel-backup-btn"
+                size="sm"
+                type="button"
+                variant="secondary"
+                @click="onImportBackup"
+              >
                 {{ t('systemSettings.importBackup') }}
               </Button>
             </div>
@@ -428,7 +440,11 @@ async function confirmImportAgentState(): Promise<void> {
               variant="secondary"
               @click="exportMasterState"
             >
-              {{ exportingAgentState ? t('systemSettings.agentStateExportingBtn') : t('systemSettings.agentStateExportBtn') }}
+              {{
+                exportingAgentState
+                  ? t('systemSettings.agentStateExportingBtn')
+                  : t('systemSettings.agentStateExportBtn')
+              }}
             </Button>
             <Button
               :disabled="importingAgentState"
@@ -438,7 +454,11 @@ async function confirmImportAgentState(): Promise<void> {
               variant="secondary"
               @click="triggerAgentImport"
             >
-              {{ importingAgentState ? t('systemSettings.agentStateImportingBtn') : t('systemSettings.agentStateImportBtn') }}
+              {{
+                importingAgentState
+                  ? t('systemSettings.agentStateImportingBtn')
+                  : t('systemSettings.agentStateImportBtn')
+              }}
             </Button>
           </div>
         </div>
@@ -461,7 +481,11 @@ async function confirmImportAgentState(): Promise<void> {
               @click="handleDownloadSqliteBackup"
             >
               <Loader2 v-if="downloadingSqlite" class="h-3.5 w-3.5 animate-spin shrink-0" />
-              <span>{{ downloadingSqlite ? t('systemSettings.sqliteBackupDownloadingBtn') : t('systemSettings.sqliteBackupDownloadBtn') }}</span>
+              <span>{{
+                downloadingSqlite
+                  ? t('systemSettings.sqliteBackupDownloadingBtn')
+                  : t('systemSettings.sqliteBackupDownloadBtn')
+              }}</span>
             </Button>
           </div>
         </div>
@@ -508,12 +532,7 @@ async function confirmImportAgentState(): Promise<void> {
           <Button type="button" variant="secondary" @click="importConfirmModalOpen = false">
             {{ t('systemSettings.agentStateImportCancel') }}
           </Button>
-          <Button
-            :disabled="importingAgentState"
-            type="button"
-            variant="danger"
-            @click="confirmImportAgentState"
-          >
+          <Button :disabled="importingAgentState" type="button" variant="danger" @click="confirmImportAgentState">
             <Loader2 v-if="importingAgentState" class="h-3.5 w-3.5 animate-spin shrink-0" />
             <span>{{ t('systemSettings.agentStateImportConfirm') }}</span>
           </Button>

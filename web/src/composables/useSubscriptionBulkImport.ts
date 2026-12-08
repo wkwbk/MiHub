@@ -46,7 +46,10 @@ export function useSubscriptionBulkImport({ addSubscriptionsFromBulk }: UseSubsc
   const showModal = ref(false);
   const isImporting = ref(false);
 
-  const handleSubscriptionBulkImport = async (importText: string, tagsInput: string | string[] = []): Promise<boolean> => {
+  const handleSubscriptionBulkImport = async (
+    importText: string,
+    tagsInput: string | string[] = [],
+  ): Promise<boolean> => {
     if (!importText || !String(importText).trim() || isImporting.value) return false;
     isImporting.value = true;
     try {

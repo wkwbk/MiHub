@@ -1,25 +1,9 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref } from 'vue';
 import { useI18n } from '@/i18n/index.js';
-import {
-  Compass,
-  Copy,
-  GitFork,
-  Pencil,
-  Plus,
-  Route,
-  Search,
-  Sparkles,
-  Trash2,
-} from '@lucide/vue';
+import { Compass, Copy, GitFork, Pencil, Plus, Route, Search, Sparkles, Trash2 } from '@lucide/vue';
 import { deleteAgentRoutingProfile, saveAgentRoutingProfile, toggleAgentRoutingProfile } from '@/lib/agent-api.js';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
@@ -51,6 +35,7 @@ const subTab = ref<'profiles' | 'balancers' | 'tester'>('profiles');
 function subTabBtnClass(target: 'profiles' | 'balancers' | 'tester'): string {
   return subTab.value === target ? 'bg-surface text-fg font-semibold shadow-xs' : 'text-fg-muted hover:text-fg';
 }
+
 const { t } = useI18n();
 const searchQuery = ref('');
 const rulesModalProfileId = ref('');
@@ -79,7 +64,11 @@ function openRulesModal(rp: RoutingProfileSpec) {
 async function createFromPreset(preset: 'basic-guard' | 'ai-streaming' | 'block-cn') {
   presetBusy.value = true;
   try {
-    const res = await saveAgentRoutingProfile<{ success: boolean; profile?: RoutingProfileSpec; error?: string }>(null, {
+    const res = await saveAgentRoutingProfile<{
+      success: boolean;
+      profile?: RoutingProfileSpec;
+      error?: string;
+    }>(null, {
       preset,
       applyAllWorkers: true,
     });
@@ -151,8 +140,8 @@ async function deleteProfile(rp: RoutingProfileSpec) {
       :workers="workers"
       @create="emit('create-balancer')"
       @edit="(b: BalancerSpec) => emit('edit-balancer', b)"
-      @refresh="emit('refresh')"
       @flash="(m: string, e?: boolean) => emit('flash', m, e)"
+      @refresh="emit('refresh')"
     >
       <template #subtabs>
         <div
@@ -160,28 +149,31 @@ async function deleteProfile(rp: RoutingProfileSpec) {
           data-testid="routing-subtabs"
         >
           <button
-            type="button"
-            class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
             :class="subTabBtnClass('profiles')"
+            class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
+            type="button"
             @click="subTab = 'profiles'"
           >
-            <Route class="h-3.5 w-3.5 shrink-0" /> {{ t('agents.routing.tabProfiles', { count: profiles.length }) }}
+            <Route class="h-3.5 w-3.5 shrink-0" />
+            {{ t('agents.routing.tabProfiles', { count: profiles.length }) }}
           </button>
           <button
-            type="button"
-            class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
             :class="subTabBtnClass('balancers')"
+            class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
+            type="button"
             @click="subTab = 'balancers'"
           >
-            <GitFork class="h-3.5 w-3.5 shrink-0" /> {{ t('agents.routing.tabBalancers', { count: (balancers || []).length }) }}
+            <GitFork class="h-3.5 w-3.5 shrink-0" />
+            {{ t('agents.routing.tabBalancers', { count: (balancers || []).length }) }}
           </button>
           <button
-            type="button"
-            class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
             :class="subTabBtnClass('tester')"
+            class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
+            type="button"
             @click="subTab = 'tester'"
           >
-            <Compass class="h-3.5 w-3.5 shrink-0" /> {{ t('agents.routing.tabTester') }}
+            <Compass class="h-3.5 w-3.5 shrink-0" />
+            {{ t('agents.routing.tabTester') }}
           </button>
         </div>
       </template>
@@ -189,8 +181,8 @@ async function deleteProfile(rp: RoutingProfileSpec) {
 
     <RouteTesterPanel
       v-else-if="subTab === 'tester'"
-      :workers="workers"
       :inbounds="inbounds || []"
+      :workers="workers"
       @flash="(m: string, e?: boolean) => emit('flash', m, e)"
     >
       <template #subtabs>
@@ -199,28 +191,31 @@ async function deleteProfile(rp: RoutingProfileSpec) {
           data-testid="routing-subtabs"
         >
           <button
-            type="button"
-            class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
             :class="subTabBtnClass('profiles')"
+            class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
+            type="button"
             @click="subTab = 'profiles'"
           >
-            <Route class="h-3.5 w-3.5 shrink-0" /> {{ t('agents.routing.tabProfiles', { count: profiles.length }) }}
+            <Route class="h-3.5 w-3.5 shrink-0" />
+            {{ t('agents.routing.tabProfiles', { count: profiles.length }) }}
           </button>
           <button
-            type="button"
-            class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
             :class="subTabBtnClass('balancers')"
+            class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
+            type="button"
             @click="subTab = 'balancers'"
           >
-            <GitFork class="h-3.5 w-3.5 shrink-0" /> {{ t('agents.routing.tabBalancers', { count: (balancers || []).length }) }}
+            <GitFork class="h-3.5 w-3.5 shrink-0" />
+            {{ t('agents.routing.tabBalancers', { count: (balancers || []).length }) }}
           </button>
           <button
-            type="button"
-            class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
             :class="subTabBtnClass('tester')"
+            class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
+            type="button"
             @click="subTab = 'tester'"
           >
-            <Compass class="h-3.5 w-3.5 shrink-0" /> {{ t('agents.routing.tabTester') }}
+            <Compass class="h-3.5 w-3.5 shrink-0" />
+            {{ t('agents.routing.tabTester') }}
           </button>
         </div>
       </template>
@@ -236,69 +231,71 @@ async function deleteProfile(rp: RoutingProfileSpec) {
             data-testid="routing-subtabs"
           >
             <button
-              type="button"
-              class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
               :class="subTabBtnClass('profiles')"
+              class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
+              type="button"
               @click="subTab = 'profiles'"
             >
-              <Route class="h-3.5 w-3.5 shrink-0" /> {{ t('agents.routing.tabProfiles', { count: profiles.length }) }}
+              <Route class="h-3.5 w-3.5 shrink-0" />
+              {{ t('agents.routing.tabProfiles', { count: profiles.length }) }}
             </button>
             <button
-              type="button"
-              class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
               :class="subTabBtnClass('balancers')"
+              class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
+              type="button"
               @click="subTab = 'balancers'"
             >
-              <GitFork class="h-3.5 w-3.5 shrink-0" /> {{ t('agents.routing.tabBalancers', { count: (balancers || []).length }) }}
+              <GitFork class="h-3.5 w-3.5 shrink-0" />
+              {{ t('agents.routing.tabBalancers', { count: (balancers || []).length }) }}
             </button>
             <button
-              type="button"
-              class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
               :class="subTabBtnClass('tester')"
+              class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
+              type="button"
               @click="subTab = 'tester'"
             >
-              <Compass class="h-3.5 w-3.5 shrink-0" /> {{ t('agents.routing.tabTester') }}
+              <Compass class="h-3.5 w-3.5 shrink-0" />
+              {{ t('agents.routing.tabTester') }}
             </button>
           </div>
         </div>
 
         <!-- Top Filter + Preset Bar -->
-        <div
-          class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5"
-          data-testid="routing-toolbar"
-        >
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5" data-testid="routing-toolbar">
           <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 lg:flex-1 lg:min-w-0">
             <div class="relative w-full sm:w-60">
-              <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search
+                class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              />
               <input
                 v-model="searchQuery"
-                type="text"
                 :placeholder="t('agents.routing.searchPlaceholder')"
                 class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                type="text"
               />
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <button
-                type="button"
-                class="inline-flex h-8 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
                 :disabled="presetBusy"
+                class="inline-flex h-8 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+                type="button"
                 @click="createFromPreset('basic-guard')"
               >
                 <Sparkles class="h-3.5 w-3.5" />
                 {{ t('agents.routing.presetBasicGuard') }}
               </button>
               <button
-                type="button"
-                class="inline-flex h-8 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
                 :disabled="presetBusy"
+                class="inline-flex h-8 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+                type="button"
                 @click="createFromPreset('ai-streaming')"
               >
                 {{ t('agents.routing.presetAiStreaming') }}
               </button>
               <button
-                type="button"
-                class="inline-flex h-8 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
                 :disabled="presetBusy"
+                class="inline-flex h-8 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+                type="button"
                 @click="createFromPreset('block-cn')"
               >
                 {{ t('agents.routing.presetBlockCn') }}
@@ -307,8 +304,8 @@ async function deleteProfile(rp: RoutingProfileSpec) {
           </div>
 
           <button
-            type="button"
             class="inline-flex h-8 px-3 w-full sm:w-auto lg:shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
+            type="button"
             @click="emit('create')"
           >
             <Plus class="h-3.5 w-3.5" />
@@ -322,258 +319,273 @@ async function deleteProfile(rp: RoutingProfileSpec) {
         v-if="filteredProfiles.length === 0"
         class="py-12 px-4 flex flex-col items-center justify-center text-center gap-3 rounded-md border border-line bg-surface card-shadow"
       >
-      <div class="h-10 w-10 rounded-full border border-line bg-inset flex items-center justify-center text-fg-muted">
-        <Route class="h-5 w-5" />
+        <div class="h-10 w-10 rounded-full border border-line bg-inset flex items-center justify-center text-fg-muted">
+          <Route class="h-5 w-5" />
+        </div>
+        <div class="space-y-1 max-w-md">
+          <p class="text-sm font-medium text-fg">
+            {{ profiles.length === 0 ? t('agents.routing.emptyNoProfiles') : t('agents.routing.emptyNoMatch') }}
+          </p>
+          <p class="text-xs text-fg-muted leading-relaxed">
+            {{ t('agents.routing.emptyDesc') }}
+          </p>
+        </div>
+        <button
+          v-if="profiles.length === 0"
+          class="inline-flex h-8 px-3.5 items-center gap-1.5 rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
+          type="button"
+          @click="emit('create')"
+        >
+          <Plus class="h-3.5 w-3.5" />
+          {{ t('agents.routing.createFirstProfile') }}
+        </button>
       </div>
-      <div class="space-y-1 max-w-md">
-        <p class="text-sm font-medium text-fg">
-          {{ profiles.length === 0 ? t('agents.routing.emptyNoProfiles') : t('agents.routing.emptyNoMatch') }}
-        </p>
-        <p class="text-xs text-fg-muted leading-relaxed">
-          {{ t('agents.routing.emptyDesc') }}
-        </p>
-      </div>
-      <button
-        v-if="profiles.length === 0"
-        type="button"
-        class="inline-flex h-8 px-3.5 items-center gap-1.5 rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
-        @click="emit('create')"
-      >
-        <Plus class="h-3.5 w-3.5" />
-        {{ t('agents.routing.createFirstProfile') }}
-      </button>
-    </div>
 
-    <!-- Routing Profiles Table -->
-    <div v-else class="rounded-md border border-line bg-surface card-shadow overflow-hidden">
-      <div class="overflow-x-auto">
-        <table class="w-full text-left text-xs border-collapse">
-          <thead>
-            <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
-              <th class="py-2.5 px-3 font-medium">{{ t('agents.routing.colName') }}</th>
-              <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.routing.colRulesCount') }}</th>
-              <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.routing.colPriority') }}</th>
-              <th class="py-2.5 px-3 font-medium">{{ t('agents.routing.colWorkers') }}</th>
-              <th class="w-16 py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.routing.colEnabled') }}</th>
-              <th class="py-2.5 px-3 font-medium text-right whitespace-nowrap">{{ t('agents.routing.colActions') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="rp in filteredProfiles"
-              :key="rp.id"
-              class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
-              :class="rp.enabled ? '' : 'opacity-65'"
-            >
-              <td class="py-2.5 px-3 min-w-45">
-                <div class="flex flex-col gap-0.5">
+      <!-- Routing Profiles Table -->
+      <div v-else class="rounded-md border border-line bg-surface card-shadow overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
+                <th class="py-2.5 px-3 font-medium">{{ t('agents.routing.colName') }}</th>
+                <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.routing.colRulesCount') }}</th>
+                <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.routing.colPriority') }}</th>
+                <th class="py-2.5 px-3 font-medium">{{ t('agents.routing.colWorkers') }}</th>
+                <th class="w-16 py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.routing.colEnabled') }}</th>
+                <th class="py-2.5 px-3 font-medium text-right whitespace-nowrap">
+                  {{ t('agents.routing.colActions') }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="rp in filteredProfiles"
+                :key="rp.id"
+                :class="rp.enabled ? '' : 'opacity-65'"
+                class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
+              >
+                <td class="py-2.5 px-3 min-w-45">
+                  <div class="flex flex-col gap-0.5">
+                    <button
+                      :title="t('agents.routing.viewRulesTip')"
+                      class="font-semibold text-fg hover:underline text-left w-fit"
+                      type="button"
+                      @click="openRulesModal(rp)"
+                    >
+                      {{ rp.name }}
+                    </button>
+                    <span v-if="rp.description" class="text-[11px] text-fg-muted">
+                      {{ rp.description }}
+                    </span>
+                  </div>
+                </td>
+                <td class="py-2.5 px-3 whitespace-nowrap">
                   <button
+                    :title="t('agents.routing.viewRulesShortTip')"
+                    class="inline-flex items-center px-2 py-0.5 rounded-md border border-line bg-inset/60 font-mono text-fg hover:border-line-strong hover:bg-hover transition-colors"
                     type="button"
-                    class="font-semibold text-fg hover:underline text-left w-fit"
-                    :title="t('agents.routing.viewRulesTip')"
                     @click="openRulesModal(rp)"
                   >
-                    {{ rp.name }}
+                    {{ t('agents.routing.rulesCountBadge', { count: (rp.rules || []).length }) }}
                   </button>
-                  <span v-if="rp.description" class="text-[11px] text-fg-muted">
-                    {{ rp.description }}
-                  </span>
-                </div>
-              </td>
-              <td class="py-2.5 px-3 whitespace-nowrap">
-                <button
-                  type="button"
-                  class="inline-flex items-center px-2 py-0.5 rounded-md border border-line bg-inset/60 font-mono text-fg hover:border-line-strong hover:bg-hover transition-colors"
-                  :title="t('agents.routing.viewRulesShortTip')"
-                  @click="openRulesModal(rp)"
-                >
-                  {{ t('agents.routing.rulesCountBadge', { count: (rp.rules || []).length }) }}
-                </button>
-              </td>
-              <td class="py-2.5 px-3 font-mono text-fg-muted whitespace-nowrap">
-                {{ rp.priority }}
-              </td>
-              <td class="py-2.5 px-3">
-                <span
-                  v-if="rp.applyAllWorkers"
-                  class="inline-flex items-center px-2 py-0.5 rounded-md border border-status-success-border bg-status-success-bg text-status-success text-[11px]"
-                >
-                  {{ t('agents.routing.allWorkersCount', { count: workers.length }) }}
-                </span>
-                <div v-else-if="(rp.workerIds || []).length > 0" class="flex flex-wrap gap-1">
+                </td>
+                <td class="py-2.5 px-3 font-mono text-fg-muted whitespace-nowrap">
+                  {{ rp.priority }}
+                </td>
+                <td class="py-2.5 px-3">
                   <span
-                    v-for="wid in rp.workerIds || []"
-                    :key="wid"
-                    class="px-1.5 py-0.5 rounded border border-line bg-inset/60 text-fg text-[11px]"
+                    v-if="rp.applyAllWorkers"
+                    class="inline-flex items-center px-2 py-0.5 rounded-md border border-status-success-border bg-status-success-bg text-status-success text-[11px]"
                   >
-                    {{ workerNameById(wid) }}
+                    {{ t('agents.routing.allWorkersCount', { count: workers.length }) }}
                   </span>
-                </div>
-                <span v-else class="text-fg-muted">{{ t('agents.routing.unmounted') }}</span>
-              </td>
-              <td class="py-2.5 px-3 whitespace-nowrap align-middle">
-                <div class="flex items-center h-7">
-                  <Switch
-                    :model-value="rp.enabled"
-                    :disabled="togglingId === rp.id"
-                    :aria-label="t('agents.routing.toggleAria', { name: rp.name })"
-                    @update:model-value="toggleProfile(rp)"
-                  />
-                </div>
-              </td>
-              <td class="py-2.5 px-3 text-right whitespace-nowrap">
-                <div class="inline-flex items-center justify-end gap-1.5">
-                  <button
-                    type="button"
-                    class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
-                    @click="emit('edit', rp)"
-                  >
-                    <Pencil class="h-3 w-3" />
-                    {{ t('agents.routing.edit') }}
-                  </button>
-                  <MoreActionsMenu
-                    trigger-class="h-7 w-7 border-line"
-                    menu-width-class="w-40"
-                    :aria-label="t('agents.routing.moreActionsAria', { name: rp.name })"
-                  >
-                    <template #menu="{ close }">
-                      <button
-                        type="button"
-                        class="more-menu-item"
-                        @click="
-                          close();
-                          emit('clone', rp);
-                        "
-                      >
-                        <Copy />
-                        {{ t('agents.routing.cloneProfile') }}
-                      </button>
-                      <div class="more-menu-separator" />
-                      <button
-                        type="button"
-                        class="more-menu-item more-menu-item-destructive"
-                        @click="
-                          close();
-                          deleteProfile(rp);
-                        "
-                      >
-                        <Trash2 />
-                        {{ t('agents.routing.deleteProfile') }}
-                      </button>
-                    </template>
-                  </MoreActionsMenu>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- Routing Profile Rules Detail Modal -->
-    <Dialog
-      :open="Boolean(rulesModalProfile)"
-      @update:open="(val) => { if (!val) rulesModalProfileId = ''; }"
-    >
-      <DialogContent :aria-describedby="undefined" size="2xl">
-        <DialogHeader>
-          <div v-if="rulesModalProfile" class="flex flex-wrap items-center justify-between gap-2.5 pr-1">
-            <div class="min-w-0">
-              <div class="flex items-center gap-2 flex-wrap">
-                <DialogTitle class="truncate">{{ rulesModalProfile.name }}</DialogTitle>
-                <span
-                  class="inline-flex items-center px-2 py-0.5 rounded-md border text-[11px]"
-                  :class="
-                    rulesModalProfile.enabled
-                      ? 'bg-status-success-bg text-status-success border-status-success-border'
-                      : 'bg-hover text-fg-muted border-line'
-                  "
-                >
-                  {{ rulesModalProfile.enabled ? t('agents.routing.statusEnabled') : t('agents.routing.statusDisabled') }}
-                </span>
-              </div>
-              <p class="text-xs text-fg-muted mt-0.5">
-                {{ t('agents.routing.modalMetaSummary', { priority: rulesModalProfile.priority, count: (rulesModalProfile.rules || []).length }) }}
-                <span v-if="rulesModalProfile.description" class="ml-1.5">· {{ rulesModalProfile.description }}</span>
-              </p>
-            </div>
-            <button
-              type="button"
-              class="inline-flex h-7 px-2.5 items-center gap-1 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors shrink-0"
-              @click="
-                const target = rulesModalProfile;
-                rulesModalProfileId = '';
-                emit('edit', target);
-              "
-            >
-              <Pencil class="h-3 w-3" />
-              {{ t('agents.routing.editProfile') }}
-            </button>
-          </div>
-          <DialogTitle v-else class="sr-only">{{ t('agents.routing.modalFallbackTitle') }}</DialogTitle>
-        </DialogHeader>
-
-        <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
-          <div v-if="rulesModalProfile">
-            <div
-              v-if="(rulesModalProfile.rules || []).length === 0"
-              class="modal-inset-surface rounded-md p-6 text-center space-y-2.5 text-xs text-fg-muted"
-            >
-              <p>{{ t('agents.routing.modalEmptyRules') }}</p>
-            </div>
-            <div v-else class="rounded-md border border-line bg-elevated-card overflow-hidden">
-              <div class="overflow-x-auto">
-                <table class="w-full text-left text-xs border-collapse">
-                  <thead>
-                    <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
-                      <th class="py-2 px-3 font-medium">{{ t('agents.routing.modalColRemark') }}</th>
-                      <th class="py-2 px-3 font-medium">{{ t('agents.routing.modalColCondition') }}</th>
-                      <th class="py-2 px-3 font-medium">{{ t('agents.routing.modalColTarget') }}</th>
-                      <th class="py-2 px-3 font-medium">{{ t('agents.routing.modalColStatus') }}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr
-                      v-for="r in rulesModalProfile.rules || []"
-                      :key="r.id"
-                      class="border-b border-line/60 last:border-0 hover:bg-hover/40 transition-colors"
+                  <div v-else-if="(rp.workerIds || []).length > 0" class="flex flex-wrap gap-1">
+                    <span
+                      v-for="wid in rp.workerIds || []"
+                      :key="wid"
+                      class="px-1.5 py-0.5 rounded border border-line bg-inset/60 text-fg text-[11px]"
                     >
-                      <td class="py-2 px-3 font-medium text-fg">{{ r.remark || r.id }}</td>
-                      <td class="py-2 px-3 font-mono text-[11px] text-fg-muted space-x-1.5">
-                        <span v-if="r.inboundTag?.length">in:[{{ r.inboundTag.join(',') }}]</span>
-                        <span v-if="r.domain?.length">domain:[{{ r.domain.join(',') }}]</span>
-                        <span v-if="r.ip?.length">ip:[{{ r.ip.join(',') }}]</span>
-                        <span v-if="r.port">port:[{{ r.port }}]</span>
-                        <span v-if="r.network">net:[{{ r.network }}]</span>
-                        <span v-if="r.protocol?.length">proto:[{{ r.protocol.join(',') }}]</span>
-                      </td>
-                      <td class="py-2 px-3 font-mono font-medium text-fg">
-                        {{ r.balancerTag ? `balancer:${r.balancerTag}` : r.outboundTag }}
-                      </td>
-                      <td class="py-2 px-3 whitespace-nowrap">
-                        <span
-                          class="inline-flex items-center px-2 py-0.5 rounded-md border text-[11px]"
-                          :class="
-                            r.enabled
-                              ? 'bg-status-success-bg text-status-success border-status-success-border'
-                              : 'bg-hover text-fg-muted border-line'
+                      {{ workerNameById(wid) }}
+                    </span>
+                  </div>
+                  <span v-else class="text-fg-muted">{{ t('agents.routing.unmounted') }}</span>
+                </td>
+                <td class="py-2.5 px-3 whitespace-nowrap align-middle">
+                  <div class="flex items-center h-7">
+                    <Switch
+                      :aria-label="t('agents.routing.toggleAria', { name: rp.name })"
+                      :disabled="togglingId === rp.id"
+                      :model-value="rp.enabled"
+                      @update:model-value="toggleProfile(rp)"
+                    />
+                  </div>
+                </td>
+                <td class="py-2.5 px-3 text-right whitespace-nowrap">
+                  <div class="inline-flex items-center justify-end gap-1.5">
+                    <button
+                      class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+                      type="button"
+                      @click="emit('edit', rp)"
+                    >
+                      <Pencil class="h-3 w-3" />
+                      {{ t('agents.routing.edit') }}
+                    </button>
+                    <MoreActionsMenu
+                      :aria-label="t('agents.routing.moreActionsAria', { name: rp.name })"
+                      menu-width-class="w-40"
+                      trigger-class="h-7 w-7 border-line"
+                    >
+                      <template #menu="{ close }">
+                        <button
+                          class="more-menu-item"
+                          type="button"
+                          @click="
+                            close();
+                            emit('clone', rp);
                           "
                         >
-                          {{ r.enabled ? t('agents.routing.ruleEnabled') : t('agents.routing.ruleDisabled') }}
-                        </span>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
+                          <Copy />
+                          {{ t('agents.routing.cloneProfile') }}
+                        </button>
+                        <div class="more-menu-separator" />
+                        <button
+                          class="more-menu-item more-menu-item-destructive"
+                          type="button"
+                          @click="
+                            close();
+                            deleteProfile(rp);
+                          "
+                        >
+                          <Trash2 />
+                          {{ t('agents.routing.deleteProfile') }}
+                        </button>
+                      </template>
+                    </MoreActionsMenu>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Routing Profile Rules Detail Modal -->
+      <Dialog
+        :open="Boolean(rulesModalProfile)"
+        @update:open="
+          (val) => {
+            if (!val) rulesModalProfileId = '';
+          }
+        "
+      >
+        <DialogContent :aria-describedby="undefined" size="2xl">
+          <DialogHeader>
+            <div v-if="rulesModalProfile" class="flex flex-wrap items-center justify-between gap-2.5 pr-1">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <DialogTitle class="truncate">{{ rulesModalProfile.name }}</DialogTitle>
+                  <span
+                    :class="
+                      rulesModalProfile.enabled
+                        ? 'bg-status-success-bg text-status-success border-status-success-border'
+                        : 'bg-hover text-fg-muted border-line'
+                    "
+                    class="inline-flex items-center px-2 py-0.5 rounded-md border text-[11px]"
+                  >
+                    {{
+                      rulesModalProfile.enabled ? t('agents.routing.statusEnabled') : t('agents.routing.statusDisabled')
+                    }}
+                  </span>
+                </div>
+                <p class="text-xs text-fg-muted mt-0.5">
+                  {{
+                    t('agents.routing.modalMetaSummary', {
+                      priority: rulesModalProfile.priority,
+                      count: (rulesModalProfile.rules || []).length,
+                    })
+                  }}
+                  <span v-if="rulesModalProfile.description" class="ml-1.5">· {{ rulesModalProfile.description }}</span>
+                </p>
+              </div>
+              <button
+                class="inline-flex h-7 px-2.5 items-center gap-1 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors shrink-0"
+                type="button"
+                @click="
+                  const target = rulesModalProfile;
+                  rulesModalProfileId = '';
+                  emit('edit', target);
+                "
+              >
+                <Pencil class="h-3 w-3" />
+                {{ t('agents.routing.editProfile') }}
+              </button>
+            </div>
+            <DialogTitle v-else class="sr-only">{{ t('agents.routing.modalFallbackTitle') }}</DialogTitle>
+          </DialogHeader>
+
+          <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+            <div v-if="rulesModalProfile">
+              <div
+                v-if="(rulesModalProfile.rules || []).length === 0"
+                class="modal-inset-surface rounded-md p-6 text-center space-y-2.5 text-xs text-fg-muted"
+              >
+                <p>{{ t('agents.routing.modalEmptyRules') }}</p>
+              </div>
+              <div v-else class="rounded-md border border-line bg-elevated-card overflow-hidden">
+                <div class="overflow-x-auto">
+                  <table class="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
+                        <th class="py-2 px-3 font-medium">{{ t('agents.routing.modalColRemark') }}</th>
+                        <th class="py-2 px-3 font-medium">{{ t('agents.routing.modalColCondition') }}</th>
+                        <th class="py-2 px-3 font-medium">{{ t('agents.routing.modalColTarget') }}</th>
+                        <th class="py-2 px-3 font-medium">{{ t('agents.routing.modalColStatus') }}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr
+                        v-for="r in rulesModalProfile.rules || []"
+                        :key="r.id"
+                        class="border-b border-line/60 last:border-0 hover:bg-hover/40 transition-colors"
+                      >
+                        <td class="py-2 px-3 font-medium text-fg">{{ r.remark || r.id }}</td>
+                        <td class="py-2 px-3 font-mono text-[11px] text-fg-muted space-x-1.5">
+                          <span v-if="r.inboundTag?.length">in:[{{ r.inboundTag.join(',') }}]</span>
+                          <span v-if="r.domain?.length">domain:[{{ r.domain.join(',') }}]</span>
+                          <span v-if="r.ip?.length">ip:[{{ r.ip.join(',') }}]</span>
+                          <span v-if="r.port">port:[{{ r.port }}]</span>
+                          <span v-if="r.network">net:[{{ r.network }}]</span>
+                          <span v-if="r.protocol?.length">proto:[{{ r.protocol.join(',') }}]</span>
+                        </td>
+                        <td class="py-2 px-3 font-mono font-medium text-fg">
+                          {{ r.balancerTag ? `balancer:${r.balancerTag}` : r.outboundTag }}
+                        </td>
+                        <td class="py-2 px-3 whitespace-nowrap">
+                          <span
+                            :class="
+                              r.enabled
+                                ? 'bg-status-success-bg text-status-success border-status-success-border'
+                                : 'bg-hover text-fg-muted border-line'
+                            "
+                            class="inline-flex items-center px-2 py-0.5 rounded-md border text-[11px]"
+                          >
+                            {{ r.enabled ? t('agents.routing.ruleEnabled') : t('agents.routing.ruleDisabled') }}
+                          </span>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-        <DialogFooter>
-          <Button type="button" variant="secondary" @click="rulesModalProfileId = ''">{{ t('agents.routing.close') }}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          <DialogFooter>
+            <Button type="button" variant="secondary" @click="rulesModalProfileId = ''"
+              >{{ t('agents.routing.close') }}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </template>
   </div>
 </template>

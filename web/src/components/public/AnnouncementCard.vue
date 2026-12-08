@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import DOMPurify from 'dompurify';
 import { X } from '@lucide/vue';
@@ -12,6 +12,7 @@ export interface AnnouncementData {
   type?: string;
   dismissible?: boolean;
   updatedAt?: string | number | null;
+
   [key: string]: unknown;
 }
 

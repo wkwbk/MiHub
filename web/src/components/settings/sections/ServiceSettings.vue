@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import ShortLinkCard from '@/components/settings/sections/ServiceSettings/ShortLinkCard.vue';
 import TurnstileCard from '@/components/settings/sections/ServiceSettings/TurnstileCard.vue';

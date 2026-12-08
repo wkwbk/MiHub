@@ -38,10 +38,7 @@ function getTokenState(settings: Partial<SettingsConfig> = {}): 'stable' | 'miss
   return token ? 'stable' : 'missing';
 }
 
-function getTrafficState(
-  sub: Partial<SubscriptionItem>,
-  now: number,
-): 'expired' | 'low' | null {
+function getTrafficState(sub: Partial<SubscriptionItem>, now: number): 'expired' | 'low' | null {
   return getSubscriptionTrafficState(sub, now);
 }
 

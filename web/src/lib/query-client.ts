@@ -1,8 +1,8 @@
 import { QueryClient, useQueryClient } from '@tanstack/vue-query';
-import { getActivePinia } from 'pinia';
 import type { Pinia } from 'pinia';
-import { getCurrentInstance } from 'vue';
+import { getActivePinia } from 'pinia';
 import type { App } from 'vue';
+import { getCurrentInstance } from 'vue';
 import { TIMING } from '@/constants/timing.js';
 
 export interface AccessLogsFilter {
@@ -45,10 +45,7 @@ export const appQueryClient = createAppQueryClient();
 const piniaQueryClients = new WeakMap<Pinia, QueryClient>();
 const appInstanceQueryClients = new WeakMap<App, QueryClient>();
 
-export function bindPiniaQueryClient(
-  pinia: Pinia | null | undefined,
-  queryClient: QueryClient,
-): QueryClient {
+export function bindPiniaQueryClient(pinia: Pinia | null | undefined, queryClient: QueryClient): QueryClient {
   if (pinia && queryClient) {
     piniaQueryClients.set(pinia, queryClient);
   }

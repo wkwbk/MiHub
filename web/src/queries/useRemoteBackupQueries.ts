@@ -1,16 +1,12 @@
 import {
-  useMutation,
-  useQuery,
   type QueryClient,
+  useMutation,
   type UseMutationOptions,
+  useQuery,
   type UseQueryOptions,
 } from '@tanstack/vue-query';
 import type { RemoteBackupFile } from '@/core/types.js';
-import type {
-  RemoteBackupActionResponse,
-  RemoteBackupListResponse,
-  RemoteRunBackupParams,
-} from '@/lib/api.js';
+import type { RemoteBackupActionResponse, RemoteBackupListResponse, RemoteRunBackupParams } from '@/lib/api.js';
 import { resolveComponentQueryClient } from '@/lib/query-client.js';
 import { t } from '@/i18n/index.js';
 
@@ -21,8 +17,10 @@ export type UseRemoteFilesQueryOptions<TQueryKey extends readonly unknown[]> = O
   queryClient?: QueryClient;
 };
 
-export interface UseRemoteTestMutationOptions<TConfig>
-  extends Omit<UseMutationOptions<RemoteBackupActionResponse, Error, Partial<TConfig>>, 'mutationFn'> {
+export interface UseRemoteTestMutationOptions<TConfig> extends Omit<
+  UseMutationOptions<RemoteBackupActionResponse, Error, Partial<TConfig>>,
+  'mutationFn'
+> {
   queryClient?: QueryClient;
 }
 
@@ -41,8 +39,10 @@ export interface UseRemoteRunSqliteBackupMutationOptions {
   onError?: (error: Error) => unknown | Promise<unknown>;
 }
 
-export interface UseRemoteDownloadMutationOptions
-  extends Omit<UseMutationOptions<{ blob: Blob; filename: string }, Error, string>, 'mutationFn'> {
+export interface UseRemoteDownloadMutationOptions extends Omit<
+  UseMutationOptions<{ blob: Blob; filename: string }, Error, string>,
+  'mutationFn'
+> {
   queryClient?: QueryClient;
 }
 
@@ -52,8 +52,10 @@ export interface UseRemoteDeleteMutationOptions {
   onError?: (error: Error, variables: string) => unknown | Promise<unknown>;
 }
 
-export interface UseRemoteRestoreMutationOptions
-  extends Omit<UseMutationOptions<RemoteBackupActionResponse, Error, string>, 'mutationFn'> {
+export interface UseRemoteRestoreMutationOptions extends Omit<
+  UseMutationOptions<RemoteBackupActionResponse, Error, string>,
+  'mutationFn'
+> {
   queryClient?: QueryClient;
 }
 

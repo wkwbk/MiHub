@@ -1,12 +1,12 @@
 import type { ResourceRenameUpdate } from '@/stores/useDataStore.js';
 import { getItemTags } from '@/utils/tags.js';
 import {
-  buildGenericBatchRenamePlan,
-  resolveScopedResources,
   type BatchRenameMode,
   type BatchRenamePlanBase,
   type BatchRenamePreviewBase,
   type BatchRenameRulesConfig,
+  buildGenericBatchRenamePlan,
+  resolveScopedResources,
   type ResourceScope,
 } from '@/composables/common/batch-rename-core.js';
 

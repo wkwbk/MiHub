@@ -229,7 +229,9 @@ describe('SubscriptionPortalView & Custom Portal Page Designer', () => {
     expect(srcdoc).not.toContain('onclick="alert(1)"');
 
     // 切换布局开关
-    const layoutSwitches = wrapper.find('[data-testid="portal-custom-page-layout-options"]').findAll('button[role="switch"]');
+    const layoutSwitches = wrapper
+      .find('[data-testid="portal-custom-page-layout-options"]')
+      .findAll('button[role="switch"]');
     expect(layoutSwitches).toHaveLength(4);
     await layoutSwitches[1].trigger('click');
     expect(wrapper.props('settings').portalCustomPage.hideBranding).toBe(true);

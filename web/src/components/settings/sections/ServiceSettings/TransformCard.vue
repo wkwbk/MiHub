@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import { Cpu, FileText } from '@lucide/vue';
 import type { TransformMode } from '@/core/types.js';

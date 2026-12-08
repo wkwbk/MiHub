@@ -331,7 +331,8 @@ export default {
     pingModeTcpingTitle: '服务端 TCPing',
     pingModeTcpingDesc: '由服务端发起 TCP 握手探测（免安装内核）',
     pingModeAgentTitle: 'Master 真连接',
-    pingModeAgentDesc: '通过本地 sing-box / Xray 内核发起真连接测速，支持 HY2 / TUIC / XHTTP 等多协议，并可识别落地国家与中转',
+    pingModeAgentDesc:
+      '通过本地 sing-box / Xray 内核发起真连接测速，支持 HY2 / TUIC / XHTTP 等多协议，并可识别落地国家与中转',
     pingAgentCoreNotInstalled: '未安装内核',
     pingAgentCoreRequiredHint: '需先安装 sing-box 或 Xray 探测内核',
     pingAgentInstallCore: '安装内核',
@@ -757,7 +758,8 @@ export default {
     nodeCacheTitle: '保护性缓存节点',
     nodeCacheDesc: '拉取失败或空节点时使用上次缓存，避免节点清零',
     skipInitialFetchTitle: '保存时不立即拉取',
-    skipInitialFetchDesc: '仅保存配置，跳过新建或修改链接后的自动拉取，避免消耗一次性/阅后即焚订阅次数（建议配合保护性缓存使用）',
+    skipInitialFetchDesc:
+      '仅保存配置，跳过新建或修改链接后的自动拉取，避免消耗一次性/阅后即焚订阅次数（建议配合保护性缓存使用）',
     autoUpdateTitle: '自动刷新订阅',
     autoUpdateDesc: '关闭后，定时任务、一键刷新与订阅拉取将不再更新该订阅的节点数与流量信息（仍可手动单独刷新）',
     autoUpdatePausedBadge: '已停更',
@@ -1210,7 +1212,8 @@ export default {
     blockCrawlerSubTitle: '拦截 IM 与链接预览爬虫',
     blockCrawlerSubDesc: '拦截聊天软件内置浏览与预览爬虫并静默伪装，代理客户端不受影响。',
     subClientWhitelistOnlyTitle: '订阅客户端白名单模式',
-    subClientWhitelistOnlyDesc: '仅放行已知代理客户端（以及已允许的正常浏览器），拦截脚本、工具与未知 UA 并返回伪装响应。',
+    subClientWhitelistOnlyDesc:
+      '仅放行已知代理客户端（以及已允许的正常浏览器），拦截脚本、工具与未知 UA 并返回伪装响应。',
     blockCnCloudSubTitle: '拦截国内云厂商与机房 IP 访问订阅',
     blockCnCloudSubDesc: '基于内置 GeoIP/ASN 拦截国内云服务商与数据中心 IP，常规运营商网络与海外 IP 不受影响。',
     customAdminPath: '管理后台基路径',
@@ -1303,7 +1306,8 @@ export default {
     webdavIncludeSettingsDesc:
       '默认仅备份核心数据（机场订阅、手动节点、自定义订阅组、自定义规则模板与留言板）；开启后同时备份常规设置、客户端、公开页及短链/通知/Telegram/Turnstile/外部 API/Cron 等集成配置（仍不包含 WebDAV/R2/2FA/登录密码）。',
     webdavIncludeAgentState: '同步备份 Agent Hub 状态',
-    webdavIncludeAgentStateDesc: '备份时自动导出主机、入站、全局用户、端点覆写、出站与负载均衡配置；恢复时自动同步回写。',
+    webdavIncludeAgentStateDesc:
+      '备份时自动导出主机、入站、全局用户、端点覆写、出站与负载均衡配置；恢复时自动同步回写。',
     webdavIncludeSqliteBackup: '同步上传 SQLite 全库热备份',
     webdavIncludeSqliteBackupDesc:
       '执行 JSON 备份时同时生成并上传一份完整的 gzip 压缩 SQLite 快照（.db.gz），包含全部业务表与运行状态，便于整库迁移与灾难恢复。',
@@ -1446,7 +1450,8 @@ export default {
     r2TestSuccess: 'Cloudflare R2 连接测试成功',
     r2TestFailedWithMessage: 'R2 测试失败: {message}',
     r2RunBackupConfirm: '确定立即执行 Cloudflare R2 备份吗？将按当前开关选项备份并上传至已保存的 R2 存储桶。',
-    r2SqliteBackupConfirm: '确定立即生成 SQLite 全库热备份（.db.gz）并上传到 R2 吗？该快照包含完整数据库，请确保 R2 存储桶为私有。',
+    r2SqliteBackupConfirm:
+      '确定立即生成 SQLite 全库热备份（.db.gz）并上传到 R2 吗？该快照包含完整数据库，请确保 R2 存储桶为私有。',
     r2BackupFailed: '备份失败',
     r2BackupSuccess: 'Cloudflare R2 备份成功',
     r2BackupFailedWithMessage: 'R2 备份失败: {message}',
@@ -1717,20 +1722,25 @@ export default {
     notifyPanelEventSettingsUpdate: '系统设置变更',
     notifyPanelEventSettingsUpdateDesc: '每次保存全局设置时发送一条配置变更提醒（默认关闭）',
     notifyThresholdDaysLabel: '订阅到期提醒阈值',
-    notifyThresholdDaysHint: '后台定时刷新订阅后，剩余有效期低于或等于该天数时发送到期预警（每个订阅 24 小时内最多提醒一次）。',
+    notifyThresholdDaysHint:
+      '后台定时刷新订阅后，剩余有效期低于或等于该天数时发送到期预警（每个订阅 24 小时内最多提醒一次）。',
     notifyThresholdDaysUnit: '天',
     notifyThresholdPercentLabel: '订阅流量告警阈值',
-    notifyThresholdPercentHint: '后台定时刷新订阅后，已用流量占比达到或超过该百分比时发送流量预警（每个订阅 24 小时内最多提醒一次）。',
+    notifyThresholdPercentHint:
+      '后台定时刷新订阅后，已用流量占比达到或超过该百分比时发送流量预警（每个订阅 24 小时内最多提醒一次）。',
     notifyAgentChatOverrideLabel: '独立告警接收 Chat ID（选填）',
-    notifyAgentChatOverrideHint: '留空则发送至上方默认 Chat ID；如需将运维告警单独分流到值守群组（如 -100...），可在此覆写。',
+    notifyAgentChatOverrideHint:
+      '留空则发送至上方默认 Chat ID；如需将运维告警单独分流到值守群组（如 -100...），可在此覆写。',
     notifyTestAgentTarget: '测试此目标',
     telegramBotTitle: 'Telegram 交互式 Bot',
     telegramBotDesc: '通过 Telegram Webhook 接收斜杠命令与节点/订阅链接，支持快捷查询与导入。',
     telegramBotEnableLabel: '启用 Telegram 交互式 Bot',
     telegramBotModeShared: '复用通知渠道 Bot',
     telegramBotModeDedicated: '使用独立 Bot',
-    telegramBotSharedReadyHint: '将复用上方「通知渠道与事件」中配置的 Telegram Bot Token 接收与回复指令；白名单仍需下方显式授权。',
-    telegramBotSharedMissingHint: '上方尚未配置 Telegram Bot Token。请先在「通知渠道与事件」填写，或切换为「使用独立 Bot」。',
+    telegramBotSharedReadyHint:
+      '将复用上方「通知渠道与事件」中配置的 Telegram Bot Token 接收与回复指令；白名单仍需下方显式授权。',
+    telegramBotSharedMissingHint:
+      '上方尚未配置 Telegram Bot Token。请先在「通知渠道与事件」填写，或切换为「使用独立 Bot」。',
     telegramBotDedicatedTokenLabel: '独立 Bot Token',
     telegramFillDefaultChatId: '填入默认 Chat ID',
     telegramBotTokenLabel: 'Bot Token',
@@ -1759,7 +1769,8 @@ export default {
     telegramSetWebhookLink: 'setWebhook 链接',
     telegramSetWebhookHint:
       '点击「同步 Bot 菜单与 Webhook」可自动注册；如需手动设置，可复制此链接在浏览器中访问，返回 {ok:true} 即成功。',
-    telegramSetWebhookSavedHint: 'Bot Token 与 Webhook Secret 已安全保存在服务端，可直接点击下方「同步 Bot 菜单与 Webhook」完成注册。',
+    telegramSetWebhookSavedHint:
+      'Bot Token 与 Webhook Secret 已安全保存在服务端，可直接点击下方「同步 Bot 菜单与 Webhook」完成注册。',
     telegramSetWebhookEmpty: '填写有效的 Bot Token 和合法的 `Webhook Secret` 后会自动生成 setWebhook 链接。',
     telegramSyncBot: '同步 Bot 菜单与 Webhook',
     telegramSyncing: '同步中...',
@@ -1770,9 +1781,9 @@ export default {
     telegramUsageGuide: '使用说明',
     telegramSetupStep1: '选择「复用通知渠道 Bot」，或在「使用独立 Bot」中填入在 BotFather 创建的 Token。',
     telegramSetupStep2: '生成一段只包含字母、数字、下划线或连字符的随机字符串填入 `Webhook Secret`。',
-    telegramSetupStep3: '填写允许访问的 Telegram 用户 ID（可点右侧快速填入默认 Chat ID）；如果不填，后端会拒绝所有请求。',
-    telegramSetupStep4:
-      '点击底部「保存更改」持久化配置，然后点击上方「同步 Bot 菜单与 Webhook」完成注册。',
+    telegramSetupStep3:
+      '填写允许访问的 Telegram 用户 ID（可点右侧快速填入默认 Chat ID）；如果不填，后端会拒绝所有请求。',
+    telegramSetupStep4: '点击底部「保存更改」持久化配置，然后点击上方「同步 Bot 菜单与 Webhook」完成注册。',
     telegramUsageCommands:
       '常用命令：`/menu`、`/status`、`/subs`、`/nodes`、`/profiles`、`/sub`、`/search`、`/refresh`、`/backup`、`/rotate`、`/id`、`/help`。',
     telegramUsageImport: '也可以直接向 Bot 发送代理节点 URI 或 http(s):// 订阅链接快速导入。',
@@ -1943,7 +1954,8 @@ export default {
     agentNotifyEventMaxIpAlert: '并发在线 IP 超限',
     agentNotifyEventMaxIpAlertDesc: '活跃 IP 数连续 2 次心跳超出限制',
     githubTitle: 'GitHub API 与下载代理',
-    githubDesc: '全局通用配置，用于内核下载（sing-box / Xray）、版本检查与 Worker GitHub 中继，避免 API 限流并加速资源拉取。',
+    githubDesc:
+      '全局通用配置，用于内核下载（sing-box / Xray）、版本检查与 Worker GitHub 中继，避免 API 限流并加速资源拉取。',
     githubTokenLabel: 'GitHub Token（可选）',
     githubTokenPlaceholder: 'ghp_... 或 github_pat_...',
     githubTokenSavedPlaceholder: '已保存 Token（输入新值将覆盖，留空保持不变）',
@@ -2124,7 +2136,8 @@ export default {
     twoFactorGenerating: '生成中...',
     twoFactorDisableBtn: '关闭两步验证',
     twoFactorDisabledByEnvHint: '当前环境变量 DISABLE_LOGIN_2FA=true，登录时将跳过两步验证校验。',
-    twoFactorScanHint: '请使用身份验证器 App 扫描左侧二维码，或手动复制下方 Base32 密钥添加账户后输入 6 位动态验证码完成绑定。',
+    twoFactorScanHint:
+      '请使用身份验证器 App 扫描左侧二维码，或手动复制下方 Base32 密钥添加账户后输入 6 位动态验证码完成绑定。',
     twoFactorSecretLabel: 'Base32 密钥',
     twoFactorCopySecret: '复制密钥',
     twoFactorVerifyCodeLabel: '6 位动态验证码',
@@ -2161,10 +2174,12 @@ export default {
     panelTlsKeyFileLabel: '私钥文件路径 (PEM)',
     panelTlsKeyFilePlaceholder: '/certs/privkey.pem',
     panelTlsPathsHint: '证书自动续签后每 5 秒内自动热重载；若从 HTTP ↔ HTTPS 切换协议，需重启面板监听生效。',
-    panelTlsEnvManagedNotice: '当前证书由环境变量 MIHUB_TLS_CERT / MIHUB_TLS_KEY 托管，界面配置已锁定；如需修改请调整启动参数或容器环境变量。',
+    panelTlsEnvManagedNotice:
+      '当前证书由环境变量 MIHUB_TLS_CERT / MIHUB_TLS_KEY 托管，界面配置已锁定；如需修改请调整启动参数或容器环境变量。',
     panelTlsDisabledByEnvNotice: '当前环境变量 MIHUB_DISABLE_TLS=true 强制禁用了原生 TLS，面板以纯 HTTP 模式运行。',
     panelTlsDesktopModeNotice: '桌面客户端固定通过本地回环 HTTP 提供服务，无需配置面板 HTTPS 证书。',
-    panelTlsRestartRequiredNotice: '配置已保存至数据库，当前监听仍保持旧模式；请点击下方「重启面板服务」切换 HTTP / HTTPS 协议。',
+    panelTlsRestartRequiredNotice:
+      '配置已保存至数据库，当前监听仍保持旧模式；请点击下方「重启面板服务」切换 HTTP / HTTPS 协议。',
     panelTlsLastErrorLabel: '最近一次证书重载提示：{error}',
     panelTlsCertInfoTitle: '当前生效证书信息',
     panelTlsPreviewCertInfoTitle: '证书路径预校验结果',
@@ -2193,9 +2208,11 @@ export default {
     panelTlsReloadSuccess: 'TLS 证书已从磁盘重新加载',
     panelTlsReloadFailed: '热重载证书失败',
     panelTlsRestartDialogTitle: '确认重启面板监听服务？',
-    panelTlsRestartDialogDesc: 'MiHub 将执行进程内平滑重启以重载 HTTP / HTTPS 监听（无需退出 Docker 容器，现有连接会短暂断开后恢复）。',
+    panelTlsRestartDialogDesc:
+      'MiHub 将执行进程内平滑重启以重载 HTTP / HTTPS 监听（无需退出 Docker 容器，现有连接会短暂断开后恢复）。',
     panelTlsRestartTargetUrlLabel: '重启后访问入口',
-    panelTlsRestartSelfSignedHint: '若启用了自签证书或协议从 HTTP 切换为 HTTPS，浏览器可能拦截自动跳转，可点击下方链接手动访问并信任证书。',
+    panelTlsRestartSelfSignedHint:
+      '若启用了自签证书或协议从 HTTP 切换为 HTTPS，浏览器可能拦截自动跳转，可点击下方链接手动访问并信任证书。',
     panelTlsRestartConfirmBtn: '确认重启',
     panelTlsRestartSuccessToast: '面板监听正在平滑重启...',
     panelTlsRestartRedirectBanner: '正在切换至 {url}，若未自动跳转请点击下方链接：',
@@ -2840,7 +2857,8 @@ export default {
       reconnectFailed: '触发重连失败',
       removeWorkerFailed: '移除主机失败',
       removeWorkerSuccess: '已移除主机「{name}」（同步清理 {inbounds} 条入站与 {nodes} 个 MiHub 节点）',
-      removeWorkerSuccessRevoked: '已移除主机「{name}」并吊销其节点 ID（同步清理 {inbounds} 条入站与 {nodes} 个 MiHub 节点）',
+      removeWorkerSuccessRevoked:
+        '已移除主机「{name}」并吊销其节点 ID（同步清理 {inbounds} 条入站与 {nodes} 个 MiHub 节点）',
       removeWorkerTitle: '移除主机',
       removeWorkerConfirmPrefix: '确定要移除主机',
       removeWorkerConfirmSuffix: '吗？',
@@ -2853,7 +2871,8 @@ export default {
       removeWorkerUninstallCopyFailed: '复制失败，请手动选中命令复制',
       copy: '复制',
       copied: '已复制',
-      removeWorkerDangerBefore: '此操作将同时清理 Master Agent 中该主机的 {count} 条入站、出站/路由规则，以及数据库中同步的 ',
+      removeWorkerDangerBefore:
+        '此操作将同时清理 Master Agent 中该主机的 {count} 条入站、出站/路由规则，以及数据库中同步的 ',
       removeWorkerDangerAfter: ' 节点，且不可撤销。',
       cancel: '取消',
       confirmRemove: '确认移除',
@@ -3014,7 +3033,8 @@ export default {
       createInbound: '新建入站',
       emptyNoInbounds: '尚未配置任何入站',
       emptyNoMatch: '没有符合当前筛选条件的入站',
-      emptyDesc: '支持 VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC v5 / AnyTLS / WireGuard / Mixed / HTTP / Dokodemo-door，可单条新建或一键批量部署标准模板组。',
+      emptyDesc:
+        '支持 VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC v5 / AnyTLS / WireGuard / Mixed / HTTP / Dokodemo-door，可单条新建或一键批量部署标准模板组。',
       oneClickApplyTemplate: '一键套用模板组',
       createFirstInbound: '创建第一个入站',
       selectedCount: '已选 {count} 项入站',
@@ -3143,7 +3163,8 @@ export default {
       createHost: '新增端点覆写 (Host)',
       emptyNoHosts: '尚未配置外部端点覆写 (Hosts)',
       emptyNoMatch: '没有符合条件的端点覆写',
-      emptyDesc: '在不改动服务器实际监听端口的前提下，为一个或多个入站绑定 Cloudflare CDN 优选 IP 列表、中转入口域名、自定义端口与 SNI/Host/Path，自动生成多条节点并同步至 MiHub 订阅池。',
+      emptyDesc:
+        '在不改动服务器实际监听端口的前提下，为一个或多个入站绑定 Cloudflare CDN 优选 IP 列表、中转入口域名、自定义端口与 SNI/Host/Path，自动生成多条节点并同步至 MiHub 订阅池。',
       createFirstHost: '添加第一个端点覆写',
       colNameTags: '名称 / 标签',
       colBoundInbounds: '绑定入站',
@@ -3172,7 +3193,8 @@ export default {
       createOutbound: '新建 / 导入全局出站',
       emptyNoOutbounds: '尚未添加全局复用出站',
       emptyNoMatch: '没有符合条件的出站',
-      emptyDesc: '将 WARP (WireGuard)、住宅 SOCKS5 或上游节点导入全局出站库后，可一次性挂载到任意多台主机并供路由策略集统一引用。',
+      emptyDesc:
+        '将 WARP (WireGuard)、住宅 SOCKS5 或上游节点导入全局出站库后，可一次性挂载到任意多台主机并供路由策略集统一引用。',
       createFirstOutbound: '添加第一个全局出站',
       colProtocol: '协议',
       colRemarkStrategy: '备注 / 策略',
@@ -3211,7 +3233,8 @@ export default {
       createProfile: '新建策略集',
       emptyNoProfiles: '尚未创建全局路由策略集',
       emptyNoMatch: '没有符合条件的策略集',
-      emptyDesc: '将常用分流/屏蔽规则整理成可复用策略集，按优先级自动编译下发到全网或多台主机；若规则引用的全局出站未挂载到某台主机，Master 会自动安全跳过。',
+      emptyDesc:
+        '将常用分流/屏蔽规则整理成可复用策略集，按优先级自动编译下发到全网或多台主机；若规则引用的全局出站未挂载到某台主机，Master 会自动安全跳过。',
       createFirstProfile: '创建第一个策略集',
       colName: '策略集名称',
       colRulesCount: '规则数',
@@ -3363,7 +3386,8 @@ export default {
         modeGeo: '延迟 + 落地 IP / 国家',
         modeSpeed: '延迟 + 落地 + 下载测速',
         loadUserNodes: '载入已建用户节点',
-        inputPlaceholder: '每行一个目标：支持 vless:// / vmess:// / trojan:// / ss:// / hysteria2:// / tuic:// / anytls:// / host:port / https://...',
+        inputPlaceholder:
+          '每行一个目标：支持 vless:// / vmess:// / trojan:// / ss:// / hysteria2:// / tuic:// / anytls:// / host:port / https://...',
         probing: '探测中...',
         startProbe: '开始探测',
         close: '关闭',
@@ -3562,7 +3586,8 @@ export default {
         carrierSectionTitle: '三网延迟与回程识别（电信 CT / 联通 CU / 移动 CM）',
         testedAt: '检测于 {time}',
         loadingRoutes: '正在加载三网延迟与回程数据...',
-        emptyRoutes: '暂无三网检测记录。请确保主机在线后点击右上角「立即检测三网回程」（Worker 每 30 分钟也会自动探测一次）。',
+        emptyRoutes:
+          '暂无三网检测记录。请确保主机在线后点击右上角「立即检测三网回程」（Worker 每 30 分钟也会自动探测一次）。',
         lossPct: '丢包 {pct}%',
         noHops: '未捕获到详细 Traceroute 跳点（目标主机可能未安装 traceroute 或屏蔽 ICMP）。',
         trendTitle: '近期三网 TCP 延迟趋势（最近 {count} 次 · 上限 {max}ms）',
@@ -3583,14 +3608,16 @@ export default {
         modePull: '节点反连 (Pull · WSS)',
         modeDial: '主控直连 (Dial · WSS)',
         pullTransportNote: '节点将自动升级为 ws:// / wss:// WebSocket 双向长连接，实时同步配置与指令，无需 5 秒轮询。',
-        dialIntro: '适用于 Master 位于国内家用网络/桌面端无公网 IP，主动通过 ws(s):// 连接海外 VPS Worker。支持配置本地 HTTP/SOCKS5 代理与随机路径防探测。',
+        dialIntro:
+          '适用于 Master 位于国内家用网络/桌面端无公网 IP，主动通过 ws(s):// 连接海外 VPS Worker。支持配置本地 HTTP/SOCKS5 代理与随机路径防探测。',
         dialEndpoint: 'Worker WSS 地址',
         dialEndpointPlaceholder: 'wss://node.example.com/ws/随机密钥路径 或 ws://ip:port/ws/...',
         generatePath: '随机防探测路径',
         dialToken: '节点连接密钥 (Token)',
         dialTokenPlaceholder: '留空使用全局 Worker Token',
         dialTokenEditPlaceholder: '留空保持当前密钥不变',
-        dialCustomTokenHint: '当前节点使用独立密钥，出于安全原因不回显；如需重新执行安装命令，请填入原密钥或点击「随机生成」并保存后再复制。',
+        dialCustomTokenHint:
+          '当前节点使用独立密钥，出于安全原因不回显；如需重新执行安装命令，请填入原密钥或点击「随机生成」并保存后再复制。',
         generateToken: '生成随机密钥',
         dialProxy: '出站代理（可选，Master 侧拨号使用）',
         dialProxyPlaceholder: 'socks5://127.0.0.1:7890 或 http://127.0.0.1:7890',
@@ -3601,9 +3628,12 @@ export default {
         dialTlsProxy: '前置反代',
         pullSnippetTitle: '目标 VPS 部署命令',
         dialListenSnippetTitle: '目标 VPS 部署命令（Listen 模式）',
-        dialSelfSignedHint: '零配置加密：Worker 自动生成 ECDSA 自签证书并监听 0.0.0.0:{port}，无需域名、无需申请证书或配反代；放行 VPS 的 {port}/TCP 端口并保持「跳过 TLS 证书校验」开启即可。',
-        dialAcmeHint: '自动正式证书：Worker 启动时内置 ACME 自动为 {host} 签发并续期 Let\'s Encrypt 证书；请确保域名解析已指向该 VPS 且 80/TCP、{port}/TCP 可访问。',
-        dialReverseProxyHint: '若节点前置了 Nginx / Caddy / Cloudflare CDN，请将 HTTPS 路径 {path} 反代到本机 127.0.0.1:18443 并开启 WebSocket 转发。',
+        dialSelfSignedHint:
+          '零配置加密：Worker 自动生成 ECDSA 自签证书并监听 0.0.0.0:{port}，无需域名、无需申请证书或配反代；放行 VPS 的 {port}/TCP 端口并保持「跳过 TLS 证书校验」开启即可。',
+        dialAcmeHint:
+          "自动正式证书：Worker 启动时内置 ACME 自动为 {host} 签发并续期 Let's Encrypt 证书；请确保域名解析已指向该 VPS 且 80/TCP、{port}/TCP 可访问。",
+        dialReverseProxyHint:
+          '若节点前置了 Nginx / Caddy / Cloudflare CDN，请将 HTTPS 路径 {path} 反代到本机 127.0.0.1:18443 并开启 WebSocket 转发。',
         dialEndpointRequired: '请填写 Worker WSS 地址',
         dialSaved: '已添加直连主机「{name}」，Master 正在后台建立 WSS 连接',
         dialUpdated: '已更新直连主机「{name}」配置并触发重连',
@@ -3750,7 +3780,8 @@ export default {
         passwordPlaceholder: '留空自动生成（用于 Trojan / HY2 / AnyTLS / TUIC / SS）',
         scopeLabel: '授权方式（支持按主机或协议自动继承后续新建入站）',
         allAuthorizedTitle: '已授权全网全部 {count} 个入站',
-        allAuthorizedDesc: '该用户将自动拥有所有现有主机与未来新部署入站（不含内部中转落地入站）的访问权限，并自动同步对应节点至 MiHub。',
+        allAuthorizedDesc:
+          '该用户将自动拥有所有现有主机与未来新部署入站（不含内部中转落地入站）的访问权限，并自动同步对应节点至 MiHub。',
         selectedWorkersCount: '已选 {selected} 台主机（当前命中 {hits} 个入站）',
         selectAllWorkers: '全选主机',
         clear: '清空',
@@ -3864,7 +3895,8 @@ export default {
         issueEmailPlaceholder: 'ACME 通知邮箱（可选）',
         issuingCert: '签发中（约 20s）...',
         issueCertBtn: '一键签发 DNS-01 证书',
-        missingTokenCertHint: '尚未配置 Cloudflare API Token，请先在「设置 → 服务集成」中保存有效凭据，再签发 DNS-01 证书。',
+        missingTokenCertHint:
+          '尚未配置 Cloudflare API Token，请先在「设置 → 服务集成」中保存有效凭据，再签发 DNS-01 证书。',
         managedCertsTitle: 'Master 托管证书列表（自动每 12h 巡检续期并重新分发）',
         refreshCerts: '刷新',
         loadingCerts: '正在加载 Master 托管证书列表...',
@@ -3905,7 +3937,8 @@ export default {
         presetAppliedGeneric: '已套用预设：{label}',
         rawStreamPatchTitle: '原始传输 JSON 扩展覆盖（高级 / 逃生舱）',
         rawStreamPatchPlaceholder: '{"finalmask":{"udp":[{"type":"noise"}]}}',
-        rawStreamPatchHint: '可选 JSON 对象，将深度合并至目标内核的 streamSettings / 入站配置（如 Xray finalmask 或尚未内置的新内核字段）',
+        rawStreamPatchHint:
+          '可选 JSON 对象，将深度合并至目标内核的 streamSettings / 入站配置（如 Xray finalmask 或尚未内置的新内核字段）',
         rawStreamPatchInvalid: '原始传输 JSON 覆盖格式无效，请输入合法的 JSON 对象',
         cancel: '取消',
         savingAndDispatching: '保存并下发中...',
@@ -3945,7 +3978,8 @@ export default {
         presetAppliedRealityVision: '已套用预设：VLESS + REALITY (直连主力)',
         presetAppliedXhttpReality: '已套用预设：VLESS + XHTTP + REALITY',
         presetAppliedWsTlsCf: '已套用预设：VLESS + WS + TLS (过 CF CDN)，请在「安全 / TLS」页签填写域名或申请证书',
-        presetAppliedHttpupgradeTlsCf: '已套用预设：VLESS + HTTPUpgrade + TLS (轻量 CDN)，请在「安全 / TLS」页签填写域名或申请证书',
+        presetAppliedHttpupgradeTlsCf:
+          '已套用预设：VLESS + HTTPUpgrade + TLS (轻量 CDN)，请在「安全 / TLS」页签填写域名或申请证书',
         presetAppliedHysteria2: '已套用预设：Hysteria2 (sing-box UDP QUIC，留空证书将由 Worker 自动签发自签证书)',
         presetAppliedAnytls: '已套用预设：AnyTLS (sing-box 抗 TLS-in-TLS 指纹特征，支持与 VLESS 共用 443 SNI 复用)',
         presetAppliedTuic: '已套用预设：TUIC v5 (sing-box BBR + TLS h3，留空证书自动签发自签证书)',
@@ -4133,7 +4167,8 @@ export default {
         excludedDomainsPlaceholder: '逗号分隔，如 courier.push.apple.com',
         relayTargetLabel: '跨机中转出口',
         relayDescLabel: '编排说明',
-        relayActiveDesc: '保存后将为目标主机自动检查/创建内部 VLESS+REALITY 落地入站，并把当前入站所有流量定向中转至该主机。',
+        relayActiveDesc:
+          '保存后将为目标主机自动检查/创建内部 VLESS+REALITY 落地入站，并把当前入站所有流量定向中转至该主机。',
         relayDefaultDesc: '选择其他在线主机即可一键组建双机链式落地中转；保留默认则按该主机的出站及路由规则处理流量。',
         payloadJsonPreviewTitle: '下发负载 JSON 预览',
         collapseJson: '收起 JSON',

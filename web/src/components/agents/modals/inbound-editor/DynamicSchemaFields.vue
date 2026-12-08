@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
@@ -45,8 +45,7 @@ function selectModelValue(field: FieldSchema): string {
 }
 
 function handleSelectUpdate(field: FieldSchema, val: unknown): void {
-  const mapped =
-    val === null || val === undefined || String(val) === EMPTY_SELECT_SENTINEL ? '' : String(val);
+  const mapped = val === null || val === undefined || String(val) === EMPTY_SELECT_SENTINEL ? '' : String(val);
   emit('update-value', field.key, mapped);
 }
 
@@ -104,8 +103,8 @@ function jsonInvalid(field: FieldSchema): boolean {
         <!-- Switch -->
         <div v-else-if="field.type === 'switch'" class="flex items-center gap-2 pt-1">
           <Switch
-            :model-value="boolVal(field.key, Boolean(field.default))"
             :aria-label="field.label"
+            :model-value="boolVal(field.key, Boolean(field.default))"
             @update:model-value="(val) => emit('update-value', field.key, Boolean(val))"
           />
           <span v-if="field.help" class="text-[11px] text-fg-muted">{{ field.help }}</span>
@@ -114,15 +113,15 @@ function jsonInvalid(field: FieldSchema): boolean {
         <!-- Textarea / JSON -->
         <Textarea
           v-else-if="field.type === 'textarea' || field.type === 'json'"
-          :data-schema-field="field.key"
-          :model-value="stringVal(field.key)"
-          :placeholder="field.placeholder"
-          rows="3"
-          class="py-1.5 text-xs"
           :class="[
             field.monospace || field.type === 'json' ? 'font-mono' : '',
             jsonInvalid(field) ? 'border-status-danger' : '',
           ]"
+          :data-schema-field="field.key"
+          :model-value="stringVal(field.key)"
+          :placeholder="field.placeholder"
+          class="py-1.5 text-xs"
+          rows="3"
           @update:model-value="(val) => emit('update-value', field.key, String(val ?? ''))"
         />
 
@@ -130,22 +129,22 @@ function jsonInvalid(field: FieldSchema): boolean {
         <input
           v-else-if="field.type === 'number'"
           :data-schema-field="field.key"
-          :value="stringVal(field.key)"
-          type="number"
           :placeholder="field.placeholder"
+          :value="stringVal(field.key)"
           class="w-full sm:w-40 h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg focus:border-line-strong focus:outline-none"
+          type="number"
           @input="(e) => emit('update-value', field.key, Number((e.target as HTMLInputElement).value) || 0)"
         />
 
         <!-- Text / Password -->
         <input
           v-else
-          :data-schema-field="field.key"
-          :value="stringVal(field.key)"
-          :type="field.type === 'password' ? 'text' : 'text'"
-          :placeholder="field.placeholder"
-          class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
           :class="field.monospace ? 'font-mono' : ''"
+          :data-schema-field="field.key"
+          :placeholder="field.placeholder"
+          :type="field.type === 'password' ? 'text' : 'text'"
+          :value="stringVal(field.key)"
+          class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
           @input="(e) => emit('update-value', field.key, (e.target as HTMLInputElement).value)"
         />
 

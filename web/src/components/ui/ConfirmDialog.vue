@@ -1,6 +1,6 @@
-<script setup lang="ts">
-import { onMounted, onUnmounted } from 'vue';
+<script lang="ts" setup>
 import type { Ref } from 'vue';
+import { onMounted, onUnmounted } from 'vue';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -34,7 +34,14 @@ const handleDismiss = () => settleConfirm(false);
 </script>
 
 <template>
-  <AlertDialog :open="Boolean(pending)" @update:open="(open) => { if (!open) handleDismiss(); }">
+  <AlertDialog
+    :open="Boolean(pending)"
+    @update:open="
+      (open) => {
+        if (!open) handleDismiss();
+      }
+    "
+  >
     <AlertDialogContent>
       <AlertDialogHeader>
         <AlertDialogTitle>

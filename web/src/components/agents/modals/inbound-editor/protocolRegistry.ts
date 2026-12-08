@@ -4,10 +4,8 @@ import type { InboundEditorFormState } from './useInboundEditorForm.js';
 
 export interface ProtocolFormAdapter {
   hydrate(form: InboundEditorFormState, ib: InboundSpec, isClone: boolean): void;
-  serialize(
-    form: InboundEditorFormState,
-    cap: CoreProtocolCapability,
-  ): Record<string, unknown>;
+
+  serialize(form: InboundEditorFormState, cap: CoreProtocolCapability): Record<string, unknown>;
 }
 
 /**

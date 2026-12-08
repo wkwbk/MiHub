@@ -6,7 +6,7 @@ import {
   isValidRemoteSubscriptionUrl,
 } from '@/core/utils/url-validators.js';
 import { useToastStore } from '@/stores/useToastStore.js';
-import { useDataStore, type NodeRenameUpdate } from '@/stores/useDataStore.js';
+import { type NodeRenameUpdate, useDataStore } from '@/stores/useDataStore.js';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { cleanNodeUrl, extractNodeName } from '@/lib/utils.js';
 import { generateNodeId, generateSubscriptionId } from '@/core/utils/id.js';
@@ -15,8 +15,8 @@ import { parseSubscriptionContent } from '@/lib/api.js';
 import { isManualNodeEntry } from '@/composables/manual-nodes/filters.js';
 import {
   hasExplicitNodeName,
-  reconcileImportedManualNodes,
   type IncomingManualNodeEntry,
+  reconcileImportedManualNodes,
 } from '@/composables/manual-nodes/node-identity.js';
 import { appendResourcesToProfiles } from '@/utils/profile-assignment.js';
 import { t } from '@/i18n/index.js';

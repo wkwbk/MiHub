@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import { Clock } from '@lucide/vue';
 import CopyableInput from '@/components/settings/CopyableInput.vue';
@@ -204,7 +204,11 @@ async function copyText(value: string): Promise<void> {
         <p v-if="isUsingPlaceholder" class="text-xs text-fg-muted leading-relaxed" data-testid="cron-redacted-hint">
           {{ t('settings.cronSecretRedactedHint') }}
         </p>
-        <div v-for="task in cronTasks" :key="task.key" class="rounded-md border border-line bg-inset/40 p-3.5 space-y-2.5">
+        <div
+          v-for="task in cronTasks"
+          :key="task.key"
+          class="rounded-md border border-line bg-inset/40 p-3.5 space-y-2.5"
+        >
           <div class="flex items-center gap-1.5">
             <h4 class="text-xs font-semibold text-fg">{{ task.title }}</h4>
             <SettingHelpTip :content="task.desc" />

@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
@@ -58,10 +58,10 @@ watch(
     () =>
       Boolean(
         props.editingSubscription &&
-          !props.editingSubscription.id &&
-          !props.editingSubscription.name &&
-          !props.editingSubscription.url &&
-          !props.editingSubscription.fetchProxy,
+        !props.editingSubscription.id &&
+        !props.editingSubscription.name &&
+        !props.editingSubscription.url &&
+        !props.editingSubscription.fetchProxy,
       ),
   ],
   ([id, ver, hasProxy, isFreshEmpty], prev) => {
@@ -95,8 +95,7 @@ const testProxyConnectivity = async (): Promise<void> => {
       {
         subscriptionId: props.editingSubscription.id,
         persist: false,
-        ...(props.editingSubscription.customHeaders &&
-        Object.keys(props.editingSubscription.customHeaders).length > 0
+        ...(props.editingSubscription.customHeaders && Object.keys(props.editingSubscription.customHeaders).length > 0
           ? { customHeaders: props.editingSubscription.customHeaders }
           : {}),
       },
@@ -192,6 +191,7 @@ const testProxyConnectivity = async (): Promise<void> => {
 .animate-fade-in {
   animation: fadeIn 0.2s ease-out;
 }
+
 @keyframes fadeIn {
   from {
     opacity: 0;

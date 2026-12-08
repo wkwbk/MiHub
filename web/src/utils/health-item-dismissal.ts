@@ -64,7 +64,11 @@ export function addDismissedHealthItem(ids: unknown, id: string): string[] {
 /**
  * 过滤掉已被忽略的条目。
  */
-export function filterDismissedHealthItems<T extends { id?: string }>(items: T[] | null | undefined, ids: unknown): T[] {
+export function filterDismissedHealthItems<
+  T extends {
+    id?: string;
+  },
+>(items: T[] | null | undefined, ids: unknown): T[] {
   if (!Array.isArray(items)) return [];
   const dismissed = new Set(normalizeDismissedHealthItemIds(ids));
   return items.filter((item) => !item?.id || !dismissed.has(item.id));

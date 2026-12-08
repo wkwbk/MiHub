@@ -25,26 +25,26 @@ type WorkerInfo struct {
 	SingboxRunning    bool                         `json:"singboxRunning"`
 	SingboxVersion    string                       `json:"singboxVersion,omitempty"`
 	Cores             map[string]CoreRuntimeStatus `json:"cores,omitempty"`
-	DryRun            bool           `json:"dryRun"`
-	ConfigVersion     int64          `json:"configVersion"`
-	AppliedVersion    int64          `json:"appliedVersion"`
-	InboundsCount     int            `json:"inboundsCount"`
-	Online            bool           `json:"online"`
-	OnlineUsersCount  int            `json:"onlineUsersCount,omitempty"`
-	LastSeen          time.Time      `json:"lastSeen"`
-	LastError         string         `json:"lastError,omitempty"`
-	Metrics           *HostMetrics   `json:"metrics,omitempty"`
-	LastCommandResult *CommandResult `json:"lastCommandResult,omitempty"`
-	Certs             []CertInfo     `json:"certs,omitempty"`
-	NetDiag           *NetDiagReport `json:"netDiag,omitempty"`
-	Token             string         `json:"token,omitempty"`
-	HasToken          bool           `json:"hasToken,omitempty"`
-	ConnectionMode    string         `json:"connectionMode,omitempty"` // "" | "pull" | "dial"
-	DialEndpoint      string         `json:"dialEndpoint,omitempty"`
-	DialProxy         string         `json:"dialProxy,omitempty"`
-	DialInsecureTLS   bool           `json:"dialInsecureTls,omitempty"`
-	WSConnected       bool           `json:"wsConnected,omitempty"`
-	DialLastError     string         `json:"dialLastError,omitempty"`
+	DryRun            bool                         `json:"dryRun"`
+	ConfigVersion     int64                        `json:"configVersion"`
+	AppliedVersion    int64                        `json:"appliedVersion"`
+	InboundsCount     int                          `json:"inboundsCount"`
+	Online            bool                         `json:"online"`
+	OnlineUsersCount  int                          `json:"onlineUsersCount,omitempty"`
+	LastSeen          time.Time                    `json:"lastSeen"`
+	LastError         string                       `json:"lastError,omitempty"`
+	Metrics           *HostMetrics                 `json:"metrics,omitempty"`
+	LastCommandResult *CommandResult               `json:"lastCommandResult,omitempty"`
+	Certs             []CertInfo                   `json:"certs,omitempty"`
+	NetDiag           *NetDiagReport               `json:"netDiag,omitempty"`
+	Token             string                       `json:"token,omitempty"`
+	HasToken          bool                         `json:"hasToken,omitempty"`
+	ConnectionMode    string                       `json:"connectionMode,omitempty"` // "" | "pull" | "dial"
+	DialEndpoint      string                       `json:"dialEndpoint,omitempty"`
+	DialProxy         string                       `json:"dialProxy,omitempty"`
+	DialInsecureTLS   bool                         `json:"dialInsecureTls,omitempty"`
+	WSConnected       bool                         `json:"wsConnected,omitempty"`
+	DialLastError     string                       `json:"dialLastError,omitempty"`
 }
 
 // UpsertDialWorkerRequest creates or updates a Master-dialed Worker host.
@@ -84,29 +84,29 @@ type ManagedCertInfo struct {
 
 // HostMetrics carries real-time host resource and network throughput stats.
 type HostMetrics struct {
-	CPUPercent       float64 `json:"cpuPercent"`
-	CPUCores         int     `json:"cpuCores,omitempty"`
-	CPUFreqMHz       float64 `json:"cpuFreqMHz,omitempty"`
-	Load1            float64 `json:"load1,omitempty"`
-	MemUsedBytes     uint64  `json:"memUsedBytes"`
-	MemTotalBytes    uint64  `json:"memTotalBytes"`
-	SwapUsedBytes    uint64  `json:"swapUsedBytes"`
-	SwapTotalBytes   uint64  `json:"swapTotalBytes"`
-	DiskUsedBytes    uint64  `json:"diskUsedBytes"`
-	DiskTotalBytes   uint64  `json:"diskTotalBytes"`
-	TCPConnections   int     `json:"tcpConnections"`
-	UDPConnections   int     `json:"udpConnections"`
-	UptimeSec        uint64  `json:"uptimeSec"`
+	CPUPercent       float64  `json:"cpuPercent"`
+	CPUCores         int      `json:"cpuCores,omitempty"`
+	CPUFreqMHz       float64  `json:"cpuFreqMHz,omitempty"`
+	Load1            float64  `json:"load1,omitempty"`
+	MemUsedBytes     uint64   `json:"memUsedBytes"`
+	MemTotalBytes    uint64   `json:"memTotalBytes"`
+	SwapUsedBytes    uint64   `json:"swapUsedBytes"`
+	SwapTotalBytes   uint64   `json:"swapTotalBytes"`
+	DiskUsedBytes    uint64   `json:"diskUsedBytes"`
+	DiskTotalBytes   uint64   `json:"diskTotalBytes"`
+	TCPConnections   int      `json:"tcpConnections"`
+	UDPConnections   int      `json:"udpConnections"`
+	UptimeSec        uint64   `json:"uptimeSec"`
 	AgentUptimeSec   uint64   `json:"agentUptimeSec,omitempty"`
 	AgentCPUPercent  *float64 `json:"agentCpuPercent,omitempty"`
 	AgentMemBytes    uint64   `json:"agentMemBytes,omitempty"`
 	AgentGoroutines  int      `json:"agentGoroutines,omitempty"`
-	XrayUptimeSec    uint64  `json:"xrayUptimeSec,omitempty"`
-	SingboxUptimeSec uint64  `json:"singboxUptimeSec,omitempty"`
-	RxBytesPerSec    uint64  `json:"rxBytesPerSec"`
-	TxBytesPerSec    uint64  `json:"txBytesPerSec"`
-	RxTotalBytes     uint64  `json:"rxTotalBytes,omitempty"`
-	TxTotalBytes     uint64  `json:"txTotalBytes,omitempty"`
+	XrayUptimeSec    uint64   `json:"xrayUptimeSec,omitempty"`
+	SingboxUptimeSec uint64   `json:"singboxUptimeSec,omitempty"`
+	RxBytesPerSec    uint64   `json:"rxBytesPerSec"`
+	TxBytesPerSec    uint64   `json:"txBytesPerSec"`
+	RxTotalBytes     uint64   `json:"rxTotalBytes,omitempty"`
+	TxTotalBytes     uint64   `json:"txTotalBytes,omitempty"`
 }
 
 // MetricsSample represents a single point in a worker's real-time telemetry ring buffer.
@@ -154,17 +154,17 @@ type CommandResult struct {
 
 // ClientSpec represents a single user inside a multi-client inbound.
 type ClientSpec struct {
-	ID            string `json:"id"`
-	Email         string `json:"email"`
-	UUID          string `json:"uuid,omitempty"`
-	Password      string `json:"password,omitempty"`
-	Flow          string `json:"flow,omitempty"`
-	Enable        bool   `json:"enable"`
-	ExpiryTime    int64  `json:"expiryTime"` // Unix milliseconds, 0 = never expires
-	TotalGB       int64  `json:"totalGB"`    // Traffic limit in bytes, 0 = unlimited
-	ResetDay      int    `json:"resetDay,omitempty"`
-	LastResetAt   int64  `json:"lastResetAt,omitempty"`
-	QuotaDisabled bool   `json:"quotaDisabled,omitempty"`
+	ID            string           `json:"id"`
+	Email         string           `json:"email"`
+	UUID          string           `json:"uuid,omitempty"`
+	Password      string           `json:"password,omitempty"`
+	Flow          string           `json:"flow,omitempty"`
+	Enable        bool             `json:"enable"`
+	ExpiryTime    int64            `json:"expiryTime"` // Unix milliseconds, 0 = never expires
+	TotalGB       int64            `json:"totalGB"`    // Traffic limit in bytes, 0 = unlimited
+	ResetDay      int              `json:"resetDay,omitempty"`
+	LastResetAt   int64            `json:"lastResetAt,omitempty"`
+	QuotaDisabled bool             `json:"quotaDisabled,omitempty"`
 	MaxOnlineIPs  int              `json:"maxOnlineIps,omitempty"`
 	Online        bool             `json:"online,omitempty"`
 	Up            int64            `json:"up"`      // Accumulated uplink bytes
@@ -493,16 +493,16 @@ type InboundSpec struct {
 	SharePort             int                       `json:"sharePort,omitempty"`
 	Enabled               bool                      `json:"enabled"`
 	SniMux                bool                      `json:"sniMux,omitempty"`
-	Method                string                    `json:"method,omitempty"`      // Shadowsocks cipher method
-	Password              string                    `json:"password,omitempty"`    // Shadowsocks server password (required for SS2022 multi-user)
-	SSNetwork             string                    `json:"ssNetwork,omitempty"`   // tcp,udp | tcp | udp
-	IVCheck               bool                      `json:"ivCheck,omitempty"`     // Shadowsocks ivCheck
-	Decryption            string                    `json:"decryption,omitempty"`  // VLESS decryption
-	Encryption            string                    `json:"encryption,omitempty"`  // VLESS client share encryption
-	Testseed              []int                     `json:"testseed,omitempty"`    // VLESS xtls-rprx-vision testseed [u,p,d,c]
-	Fallbacks             []FallbackSpec            `json:"fallbacks,omitempty"`   // VLESS / Trojan fallbacks
-	TotalGB               int64                     `json:"totalGB,omitempty"`     // Inbound-level quota in bytes (0 = unlimited)
-	ExpiryTime            int64                     `json:"expiryTime,omitempty"`  // Inbound-level expiry Unix ms (0 = never)
+	Method                string                    `json:"method,omitempty"`       // Shadowsocks cipher method
+	Password              string                    `json:"password,omitempty"`     // Shadowsocks server password (required for SS2022 multi-user)
+	SSNetwork             string                    `json:"ssNetwork,omitempty"`    // tcp,udp | tcp | udp
+	IVCheck               bool                      `json:"ivCheck,omitempty"`      // Shadowsocks ivCheck
+	Decryption            string                    `json:"decryption,omitempty"`   // VLESS decryption
+	Encryption            string                    `json:"encryption,omitempty"`   // VLESS client share encryption
+	Testseed              []int                     `json:"testseed,omitempty"`     // VLESS xtls-rprx-vision testseed [u,p,d,c]
+	Fallbacks             []FallbackSpec            `json:"fallbacks,omitempty"`    // VLESS / Trojan fallbacks
+	TotalGB               int64                     `json:"totalGB,omitempty"`      // Inbound-level quota in bytes (0 = unlimited)
+	ExpiryTime            int64                     `json:"expiryTime,omitempty"`   // Inbound-level expiry Unix ms (0 = never)
 	TrafficReset          string                    `json:"trafficReset,omitempty"` // never | daily | weekly | monthly
 	LastTrafficResetAt    int64                     `json:"lastTrafficResetAt,omitempty"`
 	StreamSettings        StreamSettings            `json:"streamSettings"`

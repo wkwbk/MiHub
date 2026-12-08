@@ -8,11 +8,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createI18n } from '@/i18n/index.js';
 import { createAppQueryClient, QUERY_KEYS } from '@/lib/query-client.js';
-import {
-  syncAppDataSnapshotToCache,
-  useAppDataQuery,
-  useSaveSettingsMutation,
-} from '@/queries/useAppDataQueries.js';
+import { syncAppDataSnapshotToCache, useAppDataQuery, useSaveSettingsMutation } from '@/queries/useAppDataQueries.js';
 import ImportModal from '@/components/modals/ImportModal.vue';
 import LineNumberTextarea from '@/components/ui/LineNumberTextarea.vue';
 
@@ -24,6 +20,7 @@ const { apiGetMock, apiPostMock, apiPatchMock, MockAPIError } = vi.hoisted(() =>
       this.data = data;
     }
   }
+
   return {
     apiGetMock: vi.fn(),
     apiPostMock: vi.fn(),

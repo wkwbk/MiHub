@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { onMounted, ref } from 'vue';
 import { Cloud, Loader2 } from '@lucide/vue';
 import { request } from '@/lib/http.js';
@@ -105,8 +105,8 @@ onMounted(() => {
 
     <div
       v-if="loadingStatus"
-      data-testid="agent-cloudflare-loading"
       class="flex items-center justify-center gap-2 py-8 text-xs text-fg-muted"
+      data-testid="agent-cloudflare-loading"
     >
       <Loader2 class="h-4 w-4 animate-spin" />
       <span>{{ t('common.loading') }}</span>
@@ -120,7 +120,9 @@ onMounted(() => {
         :label="t('settings.agentCloudflareTokenLabel')"
         :model-value="cfTokenInput"
         :placeholder="
-          hasCfToken ? t('settings.agentCloudflareTokenSavedPlaceholder') : t('settings.agentCloudflareTokenPlaceholder')
+          hasCfToken
+            ? t('settings.agentCloudflareTokenSavedPlaceholder')
+            : t('settings.agentCloudflareTokenPlaceholder')
         "
         :saved="hasCfToken"
         clear-test-id="agent-cloudflare-clear-btn"

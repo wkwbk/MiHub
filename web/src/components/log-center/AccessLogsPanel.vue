@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref } from 'vue';
 import { ChevronDown, Loader2, RefreshCw, Search, Trash2 } from '@lucide/vue';
 import { confirmAction } from '@/composables/useConfirm.js';
@@ -29,6 +29,7 @@ interface AccessLogRecord {
     sourceCount?: number;
     successCount?: number;
   };
+
   [key: string]: unknown;
 }
 
@@ -56,7 +57,7 @@ const expandedId = ref<string | null>(null);
 const clearing = ref(false);
 
 const loading = computed(() => isPending.value || isFetching.value);
-const logs = computed(() => ((logsData.value || []) as AccessLogRecord[]));
+const logs = computed(() => (logsData.value || []) as AccessLogRecord[]);
 
 const filteredLogs = computed(() => {
   const q = searchQuery.value.trim().toLowerCase();
@@ -65,15 +66,7 @@ const filteredLogs = computed(() => {
       return false;
     }
     if (!q) return true;
-    const text = [
-      item.profileName,
-      item.profileId,
-      item.clientIp,
-      item.ip,
-      item.userAgent,
-      item.format,
-      item.domain,
-    ]
+    const text = [item.profileName, item.profileId, item.clientIp, item.ip, item.userAgent, item.format, item.domain]
       .filter(Boolean)
       .join(' ')
       .toLowerCase();
@@ -101,10 +94,7 @@ async function handleClear(): Promise<void> {
     showToast(t('logsCenter.access.cleared'), 'success');
     await refetch();
   } catch (err) {
-    showToast(
-      t('logsCenter.access.loadFailed', { message: extractErrorMessage(err, 'error') }),
-      'error',
-    );
+    showToast(t('logsCenter.access.loadFailed', { message: extractErrorMessage(err, 'error') }), 'error');
   } finally {
     clearing.value = false;
   }
@@ -169,7 +159,7 @@ async function handleClear(): Promise<void> {
           v-for="(item, idx) in filteredLogs"
           :key="item.id || idx"
           class="px-4 py-2.5 hover:bg-hover/60 transition-colors cursor-pointer"
-          @click="expandedId = expandedId === (item.id || String(idx)) ? null : (item.id || String(idx))"
+          @click="expandedId = expandedId === (item.id || String(idx)) ? null : item.id || String(idx)"
         >
           <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div class="flex flex-wrap items-center gap-2 min-w-0">
@@ -184,7 +174,10 @@ async function handleClear(): Promise<void> {
                 {{ item.status || 'success' }}
               </span>
               <span class="font-medium text-fg truncate">{{ item.profileName || item.profileId || '-' }}</span>
-              <span v-if="item.format" class="rounded border border-line bg-inset px-1.5 py-0.2 font-mono text-[11px] text-fg-muted">
+              <span
+                v-if="item.format"
+                class="rounded border border-line bg-inset px-1.5 py-0.2 font-mono text-[11px] text-fg-muted"
+              >
                 {{ item.format }}
               </span>
               <span class="text-fg-muted">{{ getClientInfo(item.userAgent || '').name }}</span>

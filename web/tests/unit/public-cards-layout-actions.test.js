@@ -9,6 +9,7 @@ import ResourceCollectionCard from '@/components/settings/ResourceCollectionCard
 import ProfileGrid from '@/components/public/ProfileGrid.vue';
 import PublicProfileCard from '@/components/public/ProfileCard.vue';
 import HeroProfileCard from '@/components/public/HeroProfileCard.vue';
+import { fetchPublicResource } from '@/lib/api.js';
 
 vi.mock('@/lib/api.js', () => ({
   fetchPublicResource: vi.fn(async () => ({
@@ -24,8 +25,6 @@ vi.mock('@/lib/api.js', () => ({
   fetchReleasesBatch: vi.fn(async () => ({ github: {}, appstore: {} })),
 }));
 
-import { fetchPublicResource } from '@/lib/api.js';
-
 describe('public and settings card layout & action consolidation', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
@@ -40,8 +39,23 @@ describe('public and settings card layout & action consolidation', () => {
         publicClients: {
           enabled: true,
           items: [
-            { id: 'c1', name: 'Client A', icon: '/icons/clients/surge.webp', description: 'Desc A', url: 'https://a.example', platforms: ['ios'], enabled: true },
-            { id: 'c2', name: 'Client B', description: 'Desc B', url: 'https://b.example', platforms: ['ios', 'android', 'windows', 'macos'], enabled: true },
+            {
+              id: 'c1',
+              name: 'Client A',
+              icon: '/icons/clients/surge.webp',
+              description: 'Desc A',
+              url: 'https://a.example',
+              platforms: ['ios'],
+              enabled: true,
+            },
+            {
+              id: 'c2',
+              name: 'Client B',
+              description: 'Desc B',
+              url: 'https://b.example',
+              platforms: ['ios', 'android', 'windows', 'macos'],
+              enabled: true,
+            },
           ],
         },
       },
@@ -62,7 +76,16 @@ describe('public and settings card layout & action consolidation', () => {
         publicCores: {
           enabled: true,
           items: [
-            { id: 'core1', name: 'Core A', icon: '/icons/cores/xray-core.webp', description: 'Desc A', url: 'https://github.com/a/a', category: 'mihomo', tags: ['a'], enabled: true },
+            {
+              id: 'core1',
+              name: 'Core A',
+              icon: '/icons/cores/xray-core.webp',
+              description: 'Desc A',
+              url: 'https://github.com/a/a',
+              category: 'mihomo',
+              tags: ['a'],
+              enabled: true,
+            },
           ],
         },
       },
@@ -83,7 +106,15 @@ describe('public and settings card layout & action consolidation', () => {
         publicLinks: {
           enabled: true,
           items: [
-            { id: 'l1', name: 'Link A', icon: '/icons/links/fast-com.webp', description: 'Desc A', url: 'https://l.example', category: 'tool', enabled: true },
+            {
+              id: 'l1',
+              name: 'Link A',
+              icon: '/icons/links/fast-com.webp',
+              description: 'Desc A',
+              url: 'https://l.example',
+              category: 'tool',
+              enabled: true,
+            },
           ],
         },
       },

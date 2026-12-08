@@ -68,12 +68,12 @@ const (
 	RevSingGeoip   = "66c864fcfe1535549e0658569cb514dbd35756ba"
 	RevBlackmatrix = "0b6897dc17e0c513d25449c935a9694818e32f0c"
 
-	GhProxyBase              = "https://gh-proxy.org/"
-	MetarulesBase            = "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release"
-	MetarulesMrsBase         = "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo"
-	MetarulesSingGeoipBase   = "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@sing/geo/geoip"
-	SingGeositeBase          = "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set"
-	SingGeoipBase            = "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set"
+	GhProxyBase            = "https://gh-proxy.org/"
+	MetarulesBase          = "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release"
+	MetarulesMrsBase       = "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo"
+	MetarulesSingGeoipBase = "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@sing/geo/geoip"
+	SingGeositeBase        = "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set"
+	SingGeoipBase          = "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set"
 
 	DefaultRelayGroup    = "🌍 总出口"
 	RelayChainGroup      = "🔗 链式代理"

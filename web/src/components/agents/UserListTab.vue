@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import { useI18n } from '@/i18n/index.js';
 import { useVirtualList } from '@/composables/useVirtualList.js';
@@ -20,13 +20,7 @@ import {
 import { formatBytes } from '@/core/utils/format-utils.js';
 import { batchAgentUsers, deleteAgentUser, resetAgentUserTraffic, toggleAgentUser } from '@/lib/agent-api.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
@@ -265,9 +259,7 @@ async function copyShareLink(link?: string) {
 }
 
 async function copyAllLinks(user: UserSpec) {
-  const links = (user.links || [])
-    .map((l) => l.shareLink?.trim())
-    .filter((s): s is string => Boolean(s));
+  const links = (user.links || []).map((l) => l.shareLink?.trim()).filter((s): s is string => Boolean(s));
   if (links.length === 0) {
     emit('flash', t('agents.users.noLinksToCopy'), true);
     return;
@@ -281,65 +273,72 @@ async function copyAllLinks(user: UserSpec) {
   <div class="space-y-4">
     <!-- Top Filter + Action Bar Card -->
     <div class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4">
-      <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5" data-testid="user-toolbar">
-      <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 sm:flex-1 sm:min-w-0">
-        <div class="relative w-full sm:w-60">
-          <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            v-model="searchQuery"
-            type="text"
-            :placeholder="t('agents.users.searchPlaceholder')"
-            class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-          />
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <div class="min-w-0 flex-1 sm:flex-none sm:w-32 sm:shrink-0">
-            <Select
-              :model-value="statusFilter"
-              @update:model-value="(val) => { statusFilter = String(val) as typeof statusFilter; }"
-            >
-              <SelectTrigger :aria-label="t('agents.users.filterStatusAria')" size="sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem v-for="opt in STATUS_FILTER_OPTIONS" :key="opt.value" :value="opt.value">
-                  {{ opt.label }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div
-            v-if="filterInboundId"
-            class="inline-flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-md border border-line-strong bg-inset px-2.5 text-xs text-fg"
-          >
-            <span class="text-fg-muted shrink-0">{{ t('agents.users.inboundFilterLabel') }}</span>
-            <span class="font-medium truncate">
-              {{
-                activeFilterInbound
-                  ? `${workerNameById(activeFilterInbound.workerId)} / ${activeFilterInbound.remark}`
-                  : filterInboundId
-              }}
-            </span>
-            <button
-              type="button"
-              class="text-fg-muted hover:text-fg transition-colors shrink-0"
-              :aria-label="t('agents.users.clearInboundFilterAria')"
-              @click="emit('clear-inbound-filter')"
-            >
-              <X class="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <button
-        type="button"
-        class="inline-flex h-8 px-3 w-full sm:w-auto sm:shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
-        @click="emit('create')"
+      <div
+        class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5"
+        data-testid="user-toolbar"
       >
-        <Plus class="h-3.5 w-3.5" />
-        {{ t('agents.users.createUser') }}
-      </button>
+        <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 sm:flex-1 sm:min-w-0">
+          <div class="relative w-full sm:w-60">
+            <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              v-model="searchQuery"
+              :placeholder="t('agents.users.searchPlaceholder')"
+              class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+              type="text"
+            />
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="min-w-0 flex-1 sm:flex-none sm:w-32 sm:shrink-0">
+              <Select
+                :model-value="statusFilter"
+                @update:model-value="
+                  (val) => {
+                    statusFilter = String(val) as typeof statusFilter;
+                  }
+                "
+              >
+                <SelectTrigger :aria-label="t('agents.users.filterStatusAria')" size="sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="opt in STATUS_FILTER_OPTIONS" :key="opt.value" :value="opt.value">
+                    {{ opt.label }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div
+              v-if="filterInboundId"
+              class="inline-flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-md border border-line-strong bg-inset px-2.5 text-xs text-fg"
+            >
+              <span class="text-fg-muted shrink-0">{{ t('agents.users.inboundFilterLabel') }}</span>
+              <span class="font-medium truncate">
+                {{
+                  activeFilterInbound
+                    ? `${workerNameById(activeFilterInbound.workerId)} / ${activeFilterInbound.remark}`
+                    : filterInboundId
+                }}
+              </span>
+              <button
+                :aria-label="t('agents.users.clearInboundFilterAria')"
+                class="text-fg-muted hover:text-fg transition-colors shrink-0"
+                type="button"
+                @click="emit('clear-inbound-filter')"
+              >
+                <X class="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <button
+          class="inline-flex h-8 px-3 w-full sm:w-auto sm:shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
+          type="button"
+          @click="emit('create')"
+        >
+          <Plus class="h-3.5 w-3.5" />
+          {{ t('agents.users.createUser') }}
+        </button>
       </div>
     </div>
 
@@ -356,17 +355,13 @@ async function copyAllLinks(user: UserSpec) {
           {{ users.length === 0 ? t('agents.users.emptyNoUsers') : t('agents.users.emptyNoMatch') }}
         </p>
         <p class="text-xs text-fg-muted leading-relaxed">
-          {{
-            users.length === 0
-              ? t('agents.users.emptyNoUsersDesc')
-              : t('agents.users.emptyNoMatchDesc')
-          }}
+          {{ users.length === 0 ? t('agents.users.emptyNoUsersDesc') : t('agents.users.emptyNoMatchDesc') }}
         </p>
       </div>
       <button
         v-if="users.length === 0"
-        type="button"
         class="inline-flex h-8 px-3.5 items-center gap-1.5 rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
+        type="button"
         @click="emit('create')"
       >
         <Plus class="h-3.5 w-3.5" />
@@ -383,40 +378,40 @@ async function copyAllLinks(user: UserSpec) {
         <span class="font-medium text-fg">{{ t('agents.users.selectedCount', { count: selectedIds.length }) }}</span>
         <div class="flex flex-wrap items-center gap-1.5">
           <button
-            type="button"
-            class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
             :disabled="batchBusy"
+            class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+            type="button"
             @click="runBatchAction('enable')"
           >
             {{ t('agents.users.batchEnable') }}
           </button>
           <button
-            type="button"
-            class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
             :disabled="batchBusy"
+            class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+            type="button"
             @click="runBatchAction('disable')"
           >
             {{ t('agents.users.batchDisable') }}
           </button>
           <button
-            type="button"
-            class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
             :disabled="batchBusy"
+            class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+            type="button"
             @click="runBatchAction('reset-traffic')"
           >
             {{ t('agents.users.batchResetTraffic') }}
           </button>
           <button
-            type="button"
-            class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors disabled:opacity-50"
             :disabled="batchBusy"
+            class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors disabled:opacity-50"
+            type="button"
             @click="runBatchAction('delete')"
           >
             {{ t('agents.users.batchDelete') }}
           </button>
           <button
-            type="button"
             class="inline-flex h-7 px-2 items-center justify-center rounded-md text-xs text-fg-muted hover:text-fg transition-colors"
+            type="button"
             @click="selectedIds = []"
           >
             {{ t('agents.users.clearSelection') }}
@@ -431,261 +426,270 @@ async function copyAllLinks(user: UserSpec) {
         data-testid="user-table-scroll-container"
         @scroll="handleScroll"
       >
-          <table class="w-full text-left text-xs border-collapse">
-            <thead :class="isVirtualized ? 'sticky top-0 z-10 bg-inset shadow-[inset_0_-1px_0_var(--line)]' : ''">
-              <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
-                <th class="w-10 py-2.5 px-3 font-medium whitespace-nowrap">
-                  <button
-                    type="button"
-                    role="checkbox"
-                    :aria-checked="allSelected ? 'true' : someSelected ? 'mixed' : 'false'"
-                    :aria-label="t('agents.users.selectAllAria')"
-                    class="inline-flex h-4 w-4 items-center justify-center rounded-md border align-middle transition-colors"
-                    :class="
-                      allSelected || someSelected
-                        ? 'border-accent bg-accent text-accent-fg'
-                        : 'border-line-strong bg-inset hover:border-fg-muted'
-                    "
-                    @click="toggleSelectAll"
-                  >
-                    <Check v-if="allSelected" class="h-3 w-3 stroke-[2.5]" />
-                    <Minus v-else-if="someSelected" class="h-3 w-3 stroke-[2.5]" />
-                  </button>
-                </th>
-                <th class="py-2.5 px-3 font-medium">{{ t('agents.users.colUser') }}</th>
-                <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.users.colInbounds') }}</th>
-                <th class="py-2.5 px-3 font-medium min-w-50">{{ t('agents.users.colQuota') }}</th>
-                <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.users.colExpiry') }}</th>
-                <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.users.colSubSync') }}</th>
-                <th class="w-16 py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.users.colEnabled') }}</th>
-                <th class="py-2.5 px-3 font-medium text-right whitespace-nowrap">{{ t('agents.users.colActions') }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-if="topSpacerHeight > 0" aria-hidden="true" class="border-0">
-                <td :style="{ height: `${topSpacerHeight}px` }" class="p-0 border-0" colspan="8"></td>
-              </tr>
-              <tr
-                v-for="u in visibleUsers"
-                :key="u.id"
-                class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
-                :class="u.enable ? '' : 'opacity-70'"
-              >
-                <td class="py-2.5 px-3 whitespace-nowrap">
-                  <button
-                    type="button"
-                    role="checkbox"
-                    :aria-checked="selectedIdSet.has(u.id) ? 'true' : 'false'"
-                    :aria-label="t('agents.users.selectRowAria', { email: u.email })"
-                    class="inline-flex h-4 w-4 items-center justify-center rounded-md border align-middle transition-colors"
-                    :class="
-                      selectedIdSet.has(u.id)
-                        ? 'border-accent bg-accent text-accent-fg'
-                        : 'border-line-strong bg-inset hover:border-fg-muted'
-                    "
-                    @click="toggleSelectId(u.id)"
-                  >
-                    <Check v-if="selectedIdSet.has(u.id)" class="h-3 w-3 stroke-[2.5]" />
-                  </button>
-                </td>
+        <table class="w-full text-left text-xs border-collapse">
+          <thead :class="isVirtualized ? 'sticky top-0 z-10 bg-inset shadow-[inset_0_-1px_0_var(--line)]' : ''">
+            <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
+              <th class="w-10 py-2.5 px-3 font-medium whitespace-nowrap">
+                <button
+                  :aria-checked="allSelected ? 'true' : someSelected ? 'mixed' : 'false'"
+                  :aria-label="t('agents.users.selectAllAria')"
+                  :class="
+                    allSelected || someSelected
+                      ? 'border-accent bg-accent text-accent-fg'
+                      : 'border-line-strong bg-inset hover:border-fg-muted'
+                  "
+                  class="inline-flex h-4 w-4 items-center justify-center rounded-md border align-middle transition-colors"
+                  role="checkbox"
+                  type="button"
+                  @click="toggleSelectAll"
+                >
+                  <Check v-if="allSelected" class="h-3 w-3 stroke-[2.5]" />
+                  <Minus v-else-if="someSelected" class="h-3 w-3 stroke-[2.5]" />
+                </button>
+              </th>
+              <th class="py-2.5 px-3 font-medium">{{ t('agents.users.colUser') }}</th>
+              <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.users.colInbounds') }}</th>
+              <th class="py-2.5 px-3 font-medium min-w-50">{{ t('agents.users.colQuota') }}</th>
+              <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.users.colExpiry') }}</th>
+              <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.users.colSubSync') }}</th>
+              <th class="w-16 py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.users.colEnabled') }}</th>
+              <th class="py-2.5 px-3 font-medium text-right whitespace-nowrap">{{ t('agents.users.colActions') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-if="topSpacerHeight > 0" aria-hidden="true" class="border-0">
+              <td :style="{ height: `${topSpacerHeight}px` }" class="p-0 border-0" colspan="8"></td>
+            </tr>
+            <tr
+              v-for="u in visibleUsers"
+              :key="u.id"
+              :class="u.enable ? '' : 'opacity-70'"
+              class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
+            >
+              <td class="py-2.5 px-3 whitespace-nowrap">
+                <button
+                  :aria-checked="selectedIdSet.has(u.id) ? 'true' : 'false'"
+                  :aria-label="t('agents.users.selectRowAria', { email: u.email })"
+                  :class="
+                    selectedIdSet.has(u.id)
+                      ? 'border-accent bg-accent text-accent-fg'
+                      : 'border-line-strong bg-inset hover:border-fg-muted'
+                  "
+                  class="inline-flex h-4 w-4 items-center justify-center rounded-md border align-middle transition-colors"
+                  role="checkbox"
+                  type="button"
+                  @click="toggleSelectId(u.id)"
+                >
+                  <Check v-if="selectedIdSet.has(u.id)" class="h-3 w-3 stroke-[2.5]" />
+                </button>
+              </td>
 
-                <td class="py-2.5 px-3 min-w-40">
-                  <div class="flex flex-col gap-0.5">
-                    <div class="inline-flex items-center gap-1.5 flex-wrap">
-                      <button
-                        type="button"
-                        class="font-semibold text-fg hover:underline text-left"
-                        :title="t('agents.users.viewLinksTip')"
-                        @click="openLinksModal(u)"
-                      >
-                        {{ u.email }}
-                      </button>
-                      <span
-                        v-if="isQuotaExceeded(u) || isClientExpired(u)"
-                        class="inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-medium bg-status-danger-bg text-status-danger border-status-danger-border"
-                      >
-                        {{ isQuotaExceeded(u) ? t('agents.users.statusQuota') : t('agents.users.statusExpired') }}
-                      </span>
-                      <span
-                        v-if="u.online"
-                        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-status-success-border bg-status-success-bg text-status-success text-[10px] font-medium"
-                        :title="(u.onlineWorkers || []).length > 0 ? t('agents.users.activeWorkersTip', { hosts: (u.onlineWorkers || []).join(', ') }) : t('agents.users.onlineNowTip')"
-                      >
-                        <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                        {{ t('agents.users.onlineBadge') }}{{ (u.onlineWorkers || []).length > 1 ? ` · ${u.onlineWorkers?.length}` : '' }}
-                      </span>
-                      <span
-                        v-if="(u.maxOnlineIps || 0) > 0"
-                        class="px-1.5 py-0.5 rounded border border-line bg-hover text-fg-muted font-mono text-[10px]"
-                        :title="t('agents.users.maxIpTip', { count: u.maxOnlineIps })"
-                      >
-                        ≤ {{ u.maxOnlineIps }} IP
-                      </span>
-                    </div>
-                    <span v-if="u.note" class="text-[11px] text-fg-muted truncate max-w-60">
-                      {{ u.note }}
-                    </span>
-                  </div>
-                </td>
-
-                <td class="py-2.5 px-3 whitespace-nowrap">
-                  <button
-                    type="button"
-                    class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-line bg-inset/60 text-xs font-mono text-fg hover:border-line-strong hover:bg-hover transition-colors"
-                    :title="t('agents.users.editScopeTip')"
-                    @click="emit('edit-inbounds', u)"
-                  >
-                    <Layers class="h-3 w-3 text-fg-muted" />
-                    <span>
-                      {{
-                        u.inboundScope === 'all'
-                          ? t('agents.users.scopeAll', { count: (u.links || []).length })
-                          : u.inboundScope === 'workers'
-                            ? t('agents.users.scopeWorkers', { count: (u.links || []).length })
-                            : u.inboundScope === 'protocols'
-                              ? t('agents.users.scopeProtocols', { count: (u.links || []).length })
-                              : t('agents.users.scopeManual', { count: (u.links || []).length })
-                      }}
-                    </span>
-                  </button>
-                </td>
-
-                <td class="py-2.5 px-3">
-                  <div class="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
-                    <span class="whitespace-nowrap">
-                      <span class="text-fg-muted mr-1">↑</span><span class="text-fg">{{ formatBytes(u.up || 0) }}</span>
-                      <span class="text-fg-subtle mx-1.5">/</span>
-                      <span class="text-fg-muted mr-1">↓</span><span class="text-fg">{{ formatBytes(u.down || 0) }}</span>
-                    </span>
-                    <span class="text-fg-muted">
-                      {{
-                        u.totalGB > 0
-                          ? `${formatBytes((u.up || 0) + (u.down || 0))} / ${formatBytes(u.totalGB)}`
-                          : t('agents.users.totalUnlimited', { bytes: formatBytes((u.up || 0) + (u.down || 0)) })
-                      }}
-                    </span>
-                  </div>
-                  <div v-if="u.totalGB > 0" class="mt-1 h-1.5 w-full rounded-full bg-line overflow-hidden">
-                    <div
-                      class="h-full rounded-full transition-all"
-                      :class="
-                        getUsagePercent(u) >= 100
-                          ? 'bg-rose-500'
-                          : getUsagePercent(u) >= 80
-                            ? 'bg-amber-500'
-                            : 'bg-emerald-500'
-                      "
-                      :style="{ width: `${getUsagePercent(u)}%` }"
-                    />
-                  </div>
-                  <div v-if="(u.resetDay || 0) > 0" class="mt-1 text-[10px] text-fg-muted font-mono">
-                    {{ t('agents.users.resetDayMonthly', { day: u.resetDay }) }}
-                  </div>
-                </td>
-
-                <td class="py-2.5 px-3 whitespace-nowrap">
-                  <span
-                    :class="getExpiryBadge(u.expiryTime).cls"
-                    class="px-2 py-0.5 rounded-md text-[11px]"
-                    :title="u.expiryTime > 0 ? new Date(u.expiryTime).toLocaleString() : t('agents.users.neverExpires')"
-                  >
-                    {{ getExpiryBadge(u.expiryTime).label }}
-                  </span>
-                </td>
-
-                <td class="py-2.5 px-3 whitespace-nowrap">
-                  <span :class="u.subSync ? 'text-fg font-medium' : 'text-fg-muted'">
-                    {{ u.subSync ? t('agents.users.subSyncOn') : t('agents.users.subSyncOff') }}
-                  </span>
-                </td>
-
-                <td class="py-2.5 px-3 whitespace-nowrap align-middle">
-                  <div class="flex items-center h-7">
-                    <Switch
-                      :model-value="u.enable"
-                      :disabled="togglingUserId === u.id"
-                      :aria-label="t('agents.users.toggleAria', { email: u.email })"
-                      @update:model-value="toggleUserEnable(u)"
-                    />
-                  </div>
-                </td>
-
-                <td class="py-2.5 px-3 text-right whitespace-nowrap">
-                  <div class="inline-flex items-center justify-end gap-1.5">
+              <td class="py-2.5 px-3 min-w-40">
+                <div class="flex flex-col gap-0.5">
+                  <div class="inline-flex items-center gap-1.5 flex-wrap">
                     <button
-                      type="button"
-                      class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
                       :title="t('agents.users.viewLinksTip')"
+                      class="font-semibold text-fg hover:underline text-left"
+                      type="button"
                       @click="openLinksModal(u)"
                     >
-                      <Link2 class="h-3 w-3" />
-                      {{ t('agents.users.linksBtn') }}
+                      {{ u.email }}
                     </button>
-                    <button
-                      type="button"
-                      class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
-                      @click="emit('edit', u)"
+                    <span
+                      v-if="isQuotaExceeded(u) || isClientExpired(u)"
+                      class="inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-medium bg-status-danger-bg text-status-danger border-status-danger-border"
                     >
-                      <Pencil class="h-3 w-3" />
-                      {{ t('agents.users.edit') }}
-                    </button>
-                    <MoreActionsMenu
-                      trigger-class="h-7 w-7 border-line"
-                      menu-width-class="w-44"
-                      :aria-label="t('agents.users.moreActionsAria', { email: u.email })"
+                      {{ isQuotaExceeded(u) ? t('agents.users.statusQuota') : t('agents.users.statusExpired') }}
+                    </span>
+                    <span
+                      v-if="u.online"
+                      :title="
+                        (u.onlineWorkers || []).length > 0
+                          ? t('agents.users.activeWorkersTip', { hosts: (u.onlineWorkers || []).join(', ') })
+                          : t('agents.users.onlineNowTip')
+                      "
+                      class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-status-success-border bg-status-success-bg text-status-success text-[10px] font-medium"
                     >
-                      <template #menu="{ close }">
-                        <button
-                          type="button"
-                          class="more-menu-item"
-                          @click="
-                            close();
-                            copyAllLinks(u);
-                          "
-                        >
-                          <Copy />
-                          {{ t('agents.users.copyAllLinks') }}
-                        </button>
-                        <button
-                          type="button"
-                          class="more-menu-item"
-                          @click="
-                            close();
-                            resetUserTraffic(u);
-                          "
-                        >
-                          <RotateCcw />
-                          {{ t('agents.users.resetUserTraffic') }}
-                        </button>
-                        <div class="more-menu-separator" />
-                        <button
-                          type="button"
-                          class="more-menu-item more-menu-item-destructive"
-                          @click="
-                            close();
-                            deleteUser(u);
-                          "
-                        >
-                          <Trash2 />
-                          {{ t('agents.users.deleteUser') }}
-                        </button>
-                      </template>
-                    </MoreActionsMenu>
+                      <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                      {{ t('agents.users.onlineBadge')
+                      }}{{ (u.onlineWorkers || []).length > 1 ? ` · ${u.onlineWorkers?.length}` : '' }}
+                    </span>
+                    <span
+                      v-if="(u.maxOnlineIps || 0) > 0"
+                      :title="t('agents.users.maxIpTip', { count: u.maxOnlineIps })"
+                      class="px-1.5 py-0.5 rounded border border-line bg-hover text-fg-muted font-mono text-[10px]"
+                    >
+                      ≤ {{ u.maxOnlineIps }} IP
+                    </span>
                   </div>
-                </td>
-              </tr>
-              <tr v-if="bottomSpacerHeight > 0" aria-hidden="true" class="border-0">
-                <td :style="{ height: `${bottomSpacerHeight}px` }" class="p-0 border-0" colspan="8"></td>
-              </tr>
-            </tbody>
-          </table>
+                  <span v-if="u.note" class="text-[11px] text-fg-muted truncate max-w-60">
+                    {{ u.note }}
+                  </span>
+                </div>
+              </td>
+
+              <td class="py-2.5 px-3 whitespace-nowrap">
+                <button
+                  :title="t('agents.users.editScopeTip')"
+                  class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-line bg-inset/60 text-xs font-mono text-fg hover:border-line-strong hover:bg-hover transition-colors"
+                  type="button"
+                  @click="emit('edit-inbounds', u)"
+                >
+                  <Layers class="h-3 w-3 text-fg-muted" />
+                  <span>
+                    {{
+                      u.inboundScope === 'all'
+                        ? t('agents.users.scopeAll', { count: (u.links || []).length })
+                        : u.inboundScope === 'workers'
+                          ? t('agents.users.scopeWorkers', { count: (u.links || []).length })
+                          : u.inboundScope === 'protocols'
+                            ? t('agents.users.scopeProtocols', { count: (u.links || []).length })
+                            : t('agents.users.scopeManual', { count: (u.links || []).length })
+                    }}
+                  </span>
+                </button>
+              </td>
+
+              <td class="py-2.5 px-3">
+                <div class="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
+                  <span class="whitespace-nowrap">
+                    <span class="text-fg-muted mr-1">↑</span><span class="text-fg">{{ formatBytes(u.up || 0) }}</span>
+                    <span class="text-fg-subtle mx-1.5">/</span>
+                    <span class="text-fg-muted mr-1">↓</span><span class="text-fg">{{ formatBytes(u.down || 0) }}</span>
+                  </span>
+                  <span class="text-fg-muted">
+                    {{
+                      u.totalGB > 0
+                        ? `${formatBytes((u.up || 0) + (u.down || 0))} / ${formatBytes(u.totalGB)}`
+                        : t('agents.users.totalUnlimited', { bytes: formatBytes((u.up || 0) + (u.down || 0)) })
+                    }}
+                  </span>
+                </div>
+                <div v-if="u.totalGB > 0" class="mt-1 h-1.5 w-full rounded-full bg-line overflow-hidden">
+                  <div
+                    :class="
+                      getUsagePercent(u) >= 100
+                        ? 'bg-rose-500'
+                        : getUsagePercent(u) >= 80
+                          ? 'bg-amber-500'
+                          : 'bg-emerald-500'
+                    "
+                    :style="{ width: `${getUsagePercent(u)}%` }"
+                    class="h-full rounded-full transition-all"
+                  />
+                </div>
+                <div v-if="(u.resetDay || 0) > 0" class="mt-1 text-[10px] text-fg-muted font-mono">
+                  {{ t('agents.users.resetDayMonthly', { day: u.resetDay }) }}
+                </div>
+              </td>
+
+              <td class="py-2.5 px-3 whitespace-nowrap">
+                <span
+                  :class="getExpiryBadge(u.expiryTime).cls"
+                  :title="u.expiryTime > 0 ? new Date(u.expiryTime).toLocaleString() : t('agents.users.neverExpires')"
+                  class="px-2 py-0.5 rounded-md text-[11px]"
+                >
+                  {{ getExpiryBadge(u.expiryTime).label }}
+                </span>
+              </td>
+
+              <td class="py-2.5 px-3 whitespace-nowrap">
+                <span :class="u.subSync ? 'text-fg font-medium' : 'text-fg-muted'">
+                  {{ u.subSync ? t('agents.users.subSyncOn') : t('agents.users.subSyncOff') }}
+                </span>
+              </td>
+
+              <td class="py-2.5 px-3 whitespace-nowrap align-middle">
+                <div class="flex items-center h-7">
+                  <Switch
+                    :aria-label="t('agents.users.toggleAria', { email: u.email })"
+                    :disabled="togglingUserId === u.id"
+                    :model-value="u.enable"
+                    @update:model-value="toggleUserEnable(u)"
+                  />
+                </div>
+              </td>
+
+              <td class="py-2.5 px-3 text-right whitespace-nowrap">
+                <div class="inline-flex items-center justify-end gap-1.5">
+                  <button
+                    :title="t('agents.users.viewLinksTip')"
+                    class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+                    type="button"
+                    @click="openLinksModal(u)"
+                  >
+                    <Link2 class="h-3 w-3" />
+                    {{ t('agents.users.linksBtn') }}
+                  </button>
+                  <button
+                    class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+                    type="button"
+                    @click="emit('edit', u)"
+                  >
+                    <Pencil class="h-3 w-3" />
+                    {{ t('agents.users.edit') }}
+                  </button>
+                  <MoreActionsMenu
+                    :aria-label="t('agents.users.moreActionsAria', { email: u.email })"
+                    menu-width-class="w-44"
+                    trigger-class="h-7 w-7 border-line"
+                  >
+                    <template #menu="{ close }">
+                      <button
+                        class="more-menu-item"
+                        type="button"
+                        @click="
+                          close();
+                          copyAllLinks(u);
+                        "
+                      >
+                        <Copy />
+                        {{ t('agents.users.copyAllLinks') }}
+                      </button>
+                      <button
+                        class="more-menu-item"
+                        type="button"
+                        @click="
+                          close();
+                          resetUserTraffic(u);
+                        "
+                      >
+                        <RotateCcw />
+                        {{ t('agents.users.resetUserTraffic') }}
+                      </button>
+                      <div class="more-menu-separator" />
+                      <button
+                        class="more-menu-item more-menu-item-destructive"
+                        type="button"
+                        @click="
+                          close();
+                          deleteUser(u);
+                        "
+                      >
+                        <Trash2 />
+                        {{ t('agents.users.deleteUser') }}
+                      </button>
+                    </template>
+                  </MoreActionsMenu>
+                </div>
+              </td>
+            </tr>
+            <tr v-if="bottomSpacerHeight > 0" aria-hidden="true" class="border-0">
+              <td :style="{ height: `${bottomSpacerHeight}px` }" class="p-0 border-0" colspan="8"></td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
 
     <!-- User Authorized Inbounds & Share Links Modal -->
     <Dialog
       :open="Boolean(linksModalUser)"
-      @update:open="(val) => { if (!val) linksModalUserId = ''; }"
+      @update:open="
+        (val) => {
+          if (!val) linksModalUserId = '';
+        }
+      "
     >
       <DialogContent :aria-describedby="undefined" size="2xl">
         <DialogHeader>
@@ -694,7 +698,6 @@ async function copyAllLinks(user: UserSpec) {
               <div class="flex items-center gap-2 flex-wrap">
                 <DialogTitle class="truncate">{{ linksModalUser.email }}</DialogTitle>
                 <span
-                  class="inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-medium"
                   :class="
                     isQuotaExceeded(linksModalUser) || isClientExpired(linksModalUser)
                       ? 'bg-status-danger-bg text-status-danger border-status-danger-border'
@@ -702,6 +705,7 @@ async function copyAllLinks(user: UserSpec) {
                         ? 'bg-status-success-bg text-status-success border-status-success-border'
                         : 'bg-hover text-fg-muted border-line'
                   "
+                  class="inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-medium"
                 >
                   {{
                     isQuotaExceeded(linksModalUser)
@@ -720,9 +724,9 @@ async function copyAllLinks(user: UserSpec) {
               </p>
             </div>
             <button
-              type="button"
-              class="inline-flex h-7 px-2.5 items-center gap-1 rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-40 shrink-0"
               :disabled="(linksModalUser.links || []).length === 0"
+              class="inline-flex h-7 px-2.5 items-center gap-1 rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-40 shrink-0"
+              type="button"
               @click="copyAllLinks(linksModalUser)"
             >
               <Copy class="h-3 w-3" />
@@ -740,8 +744,8 @@ async function copyAllLinks(user: UserSpec) {
             >
               <p>{{ t('agents.users.noAuthorizedInbounds') }}</p>
               <button
-                type="button"
                 class="inline-flex h-8 px-3 items-center gap-1.5 rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
+                type="button"
                 @click="
                   const target = linksModalUser;
                   linksModalUserId = '';
@@ -785,12 +789,12 @@ async function copyAllLinks(user: UserSpec) {
                       </td>
                       <td class="py-2 px-3 whitespace-nowrap">
                         <span
-                          class="inline-flex items-center px-2 py-0.5 rounded-md border text-[11px]"
                           :class="
                             link.enabled
                               ? 'bg-status-success-bg text-status-success border-status-success-border'
                               : 'bg-hover text-fg-muted border-line'
                           "
+                          class="inline-flex items-center px-2 py-0.5 rounded-md border text-[11px]"
                         >
                           {{ link.enabled ? t('agents.users.running') : t('agents.users.statusDisabled') }}
                         </span>
@@ -799,18 +803,18 @@ async function copyAllLinks(user: UserSpec) {
                         <div class="inline-flex items-center justify-end gap-1">
                           <button
                             v-if="link.shareLink"
-                            type="button"
-                            class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line bg-transparent text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
-                            :title="t('agents.users.viewQrTip')"
                             :aria-label="t('agents.users.viewQrTip')"
+                            :title="t('agents.users.viewQrTip')"
+                            class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line bg-transparent text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+                            type="button"
                             @click="emit('user-qr', linksModalUser, link)"
                           >
                             <QrCode class="h-3.5 w-3.5" />
                           </button>
                           <button
-                            type="button"
-                            class="inline-flex h-7 px-2.5 items-center justify-center gap-1 rounded-md border border-line bg-transparent text-xs text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-40"
                             :disabled="!link.shareLink"
+                            class="inline-flex h-7 px-2.5 items-center justify-center gap-1 rounded-md border border-line bg-transparent text-xs text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-40"
+                            type="button"
                             @click="copyShareLink(link.shareLink)"
                           >
                             <Copy class="h-3 w-3" />
@@ -826,7 +830,9 @@ async function copyAllLinks(user: UserSpec) {
           </div>
         </div>
         <DialogFooter>
-          <Button type="button" variant="secondary" @click="linksModalUserId = ''">{{ t('agents.users.close') }}</Button>
+          <Button type="button" variant="secondary" @click="linksModalUserId = ''"
+            >{{ t('agents.users.close') }}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

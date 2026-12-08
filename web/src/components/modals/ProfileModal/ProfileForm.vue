@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import type { EditableProfile } from '@/composables/useProfiles.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
@@ -16,12 +16,12 @@ import TagInput from '@/components/ui/TagInput.vue';
 import { Textarea } from '@/components/ui/textarea/index.js';
 import OperatorChain from '@/components/operators/OperatorChain.vue';
 import { useDataStore } from '@/stores/useDataStore.js';
-import { useToastStore, type ToastType } from '@/stores/useToastStore.js';
+import { type ToastType, useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
 import {
-  PROFILE_LINK_ID_MAX_LENGTH,
   getProfileLinkId,
   normalizeProfileIdentifier,
+  PROFILE_LINK_ID_MAX_LENGTH,
   rotateProfileLinkId,
   validateProfileLinkId,
 } from '@/core/domain/profile-link.js';
@@ -40,6 +40,7 @@ interface ProfileFormUiText {
   subscriptionPrefixToggle?: string;
   enable?: string;
   disable?: string;
+
   [key: string]: string | undefined;
 }
 
@@ -71,11 +72,13 @@ const emit = defineEmits<{
 }>();
 
 const FOLLOW_GLOBAL_SENTINEL = '__inherit__';
+
 function encodeTriState(val: boolean | null | undefined): string {
   if (val === true) return 'true';
   if (val === false) return 'false';
   return FOLLOW_GLOBAL_SENTINEL;
 }
+
 function decodeTriState(val: unknown): boolean | null {
   if (val === 'true') return true;
   if (val === 'false') return false;
@@ -404,8 +407,8 @@ const subscriptionOverridePreviewUrl = computed(() => {
         <div>
           <label class="block text-xs font-medium text-fg-muted mb-1.5">{{ t('profileModal.expiresLabel') }}</label>
           <DatePicker
-            :model-value="localProfile.expiresAt"
             :aria-label="t('profileModal.expiresLabel')"
+            :model-value="localProfile.expiresAt"
             :placeholder="t('profileModal.expiresPlaceholder')"
             :presets="expiryPresets"
             size="sm"
@@ -419,8 +422,8 @@ const subscriptionOverridePreviewUrl = computed(() => {
             t('profileModal.fetchMinIntervalLabel')
           }}</label>
           <input
-            :value="localProfile.fetchMinInterval ?? ''"
             :placeholder="t('profileModal.fetchMinIntervalPlaceholder')"
+            :value="localProfile.fetchMinInterval ?? ''"
             class="block h-8 w-full px-2.5 bg-inset border border-line rounded-md font-mono text-xs text-fg placeholder:text-fg-subtle hover:border-line-strong focus:border-line-strong focus-visible:outline-hidden transition-colors duration-200"
             max="1440"
             min="0"
@@ -438,7 +441,8 @@ const subscriptionOverridePreviewUrl = computed(() => {
             :model-value="localProfile.fetchLimitMode || FOLLOW_GLOBAL_SENTINEL"
             @update:model-value="
               updateLocalProfile({
-                fetchLimitMode: ($event === FOLLOW_GLOBAL_SENTINEL ? '' : String($event ?? '')) as '' | 'cache' | 'strict',
+                fetchLimitMode: ($event === FOLLOW_GLOBAL_SENTINEL ? '' : String($event ?? '')) as
+                  '' | 'cache' | 'strict',
               })
             "
           >
@@ -455,9 +459,9 @@ const subscriptionOverridePreviewUrl = computed(() => {
 
         <!-- 节点前缀设置 (合并) -->
         <div class="sm:col-span-2 space-y-3 pt-3 border-t border-line">
-          <h3 class="text-xs font-semibold uppercase tracking-wider text-fg">{{
-            t('profileModal.nodeNameVisibility')
-          }}</h3>
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-fg">
+            {{ t('profileModal.nodeNameVisibility') }}
+          </h3>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <!-- 手动节点文本前缀 -->
             <div>
@@ -494,9 +498,7 @@ const subscriptionOverridePreviewUrl = computed(() => {
 
             <!-- 机场订阅展示开关 (自动机场名) -->
             <div class="space-y-1">
-              <label class="block text-xs font-medium text-fg-muted">{{
-                t('profileModal.subscriptionPrefix')
-              }}</label>
+              <label class="block text-xs font-medium text-fg-muted">{{ t('profileModal.subscriptionPrefix') }}</label>
               <Select
                 :model-value="encodeTriState(localProfile.prefixSettings?.enableSubscriptions)"
                 @update:model-value="updatePrefixSettings({ enableSubscriptions: decodeTriState($event) })"
@@ -576,7 +578,7 @@ const subscriptionOverridePreviewUrl = computed(() => {
               :model-value="localProfile.portalMode ?? 'inherit'"
               @update:model-value="
                 updateLocalProfile({
-                  portalMode: (String($event || 'inherit')) as 'inherit' | 'portal' | 'redirect' | 'raw',
+                  portalMode: String($event || 'inherit') as 'inherit' | 'portal' | 'redirect' | 'raw',
                 })
               "
             >
@@ -648,7 +650,9 @@ const subscriptionOverridePreviewUrl = computed(() => {
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <!-- 多端口 SOCKS5 开关 -->
           <div class="space-y-1.5">
-            <label class="block text-xs font-medium text-fg-muted">{{ t('profileModal.multiSocksEnabledLabel') }}</label>
+            <label class="block text-xs font-medium text-fg-muted">{{
+              t('profileModal.multiSocksEnabledLabel')
+            }}</label>
             <Select
               :model-value="encodeTriState(localProfile.multiSocksEnabled)"
               @update:model-value="updateLocalProfile({ multiSocksEnabled: decodeTriState($event) })"
@@ -706,9 +710,7 @@ const subscriptionOverridePreviewUrl = computed(() => {
               @update:model-value="
                 updateLocalProfile({
                   multiSocksListen: ($event === FOLLOW_GLOBAL_SENTINEL ? '' : String($event ?? '')) as
-                    | ''
-                    | '127.0.0.1'
-                    | '0.0.0.0',
+                    '' | '127.0.0.1' | '0.0.0.0',
                 })
               "
             >
@@ -727,7 +729,9 @@ const subscriptionOverridePreviewUrl = computed(() => {
 
           <!-- 起始端口 -->
           <div>
-            <Label class="mb-1" for="profile-multisocks-start-port">{{ t('profileModal.multiSocksStartPortLabel') }}</Label>
+            <Label class="mb-1" for="profile-multisocks-start-port">{{
+              t('profileModal.multiSocksStartPortLabel')
+            }}</Label>
             <Input
               id="profile-multisocks-start-port"
               :aria-invalid="Boolean(multiSocksStartPortError) || undefined"
@@ -745,7 +749,9 @@ const subscriptionOverridePreviewUrl = computed(() => {
 
           <!-- 最大端口数 -->
           <div>
-            <Label class="mb-1" for="profile-multisocks-max-ports">{{ t('profileModal.multiSocksMaxPortsLabel') }}</Label>
+            <Label class="mb-1" for="profile-multisocks-max-ports">{{
+              t('profileModal.multiSocksMaxPortsLabel')
+            }}</Label>
             <Input
               id="profile-multisocks-max-ports"
               :aria-invalid="Boolean(multiSocksMaxPortsError) || undefined"
@@ -763,7 +769,9 @@ const subscriptionOverridePreviewUrl = computed(() => {
 
           <!-- 可选鉴权账号密码 -->
           <div>
-            <Label class="mb-1" for="profile-multisocks-username">{{ t('profileModal.multiSocksUsernameLabel') }}</Label>
+            <Label class="mb-1" for="profile-multisocks-username">{{
+              t('profileModal.multiSocksUsernameLabel')
+            }}</Label>
             <Input
               id="profile-multisocks-username"
               :model-value="localProfile.multiSocksUsername ?? ''"
@@ -773,7 +781,9 @@ const subscriptionOverridePreviewUrl = computed(() => {
             />
           </div>
           <div>
-            <Label class="mb-1" for="profile-multisocks-password">{{ t('profileModal.multiSocksPasswordLabel') }}</Label>
+            <Label class="mb-1" for="profile-multisocks-password">{{
+              t('profileModal.multiSocksPasswordLabel')
+            }}</Label>
             <Input
               id="profile-multisocks-password"
               :model-value="localProfile.multiSocksPassword ?? ''"

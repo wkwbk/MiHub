@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import type { TurnstileConfig } from '@/core/types.js';
 import { ShieldCheck } from '@lucide/vue';

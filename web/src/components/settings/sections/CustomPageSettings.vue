@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { CUSTOM_PAGE_TEMPLATES } from '@/constants/custom-page-templates.js';
 import { buildCustomPageAiPrompt } from '@/utils/custom-page-ai-prompt.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
@@ -33,7 +33,16 @@ const publicEditorConfig: CustomPageEditorConfig = {
   fullscreenTitleKey: 'settings.customPageFullscreenTitle',
   templates: CUSTOM_PAGE_TEMPLATES,
   showTemplateThumbnail: true,
-  placeholderChips: ['profiles', 'announcements', 'hero', 'guestbook', 'theme_toggle', 'node_count', 'profile_count', 'version'],
+  placeholderChips: [
+    'profiles',
+    'announcements',
+    'hero',
+    'guestbook',
+    'theme_toggle',
+    'node_count',
+    'profile_count',
+    'version',
+  ],
   placeholderDocGroups: [
     {
       titleKey: 'settings.customPageComponentPlaceholders',

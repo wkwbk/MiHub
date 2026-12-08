@@ -164,8 +164,10 @@ export const BUILTIN_CORE_CATALOG: {
           id: 'masque',
           label: 'MASQUE',
           category: 'tunnel',
-          summary: 'Xray-core 原生 HTTP/3 MASQUE (RFC 9484) IP 隧道入站，将 IP 报文封装在标准 HTTP/3 CONNECT-IP 流中传输。',
-          guide: '1. 确认节点 Xray-core 支持 MASQUE 入站；2. 填写虚拟隧道网段（如 10.0.0.1/24）并在「传输与安全」配置有效 TLS 证书；3. 保存后使用支持 Xray MASQUE 的客户端连接。',
+          summary:
+            'Xray-core 原生 HTTP/3 MASQUE (RFC 9484) IP 隧道入站，将 IP 报文封装在标准 HTTP/3 CONNECT-IP 流中传输。',
+          guide:
+            '1. 确认节点 Xray-core 支持 MASQUE 入站；2. 填写虚拟隧道网段（如 10.0.0.1/24）并在「传输与安全」配置有效 TLS 证书；3. 保存后使用支持 Xray MASQUE 的客户端连接。',
           clientsSupported: ['Xray-core (MASQUE)', 'v2rayN (新版)'],
           canTransport: false,
           allowedNetworks: ['masque'],
@@ -205,7 +207,13 @@ export const BUILTIN_CORE_CATALOG: {
               default: '/.well-known/masque/ip/{target}/{ipproto}/',
               placeholder: '/.well-known/masque/ip/{target}/{ipproto}/',
             },
-            { key: 'host', label: 'HTTP Host（可选）', type: 'text', monospace: true, placeholder: '留空默认跟随证书/SNI' },
+            {
+              key: 'host',
+              label: 'HTTP Host（可选）',
+              type: 'text',
+              monospace: true,
+              placeholder: '留空默认跟随证书/SNI',
+            },
           ],
         },
         {
@@ -392,7 +400,8 @@ export const BUILTIN_CORE_CATALOG: {
           label: 'NaiveProxy',
           category: 'proxy',
           summary: '基于 HTTP/2 与 HTTP/3 (QUIC) 的强抗封锁代理，复用浏览器级 TLS 流量特征，隐蔽性极佳。',
-          guide: '1. 建议配合已签发的真实域名 TLS 证书（在「传输与安全」页选择托管证书或填写证书路径）；2. 如需同时启用 HTTP/3 QUIC 加速，网络模式选择「TCP + UDP」；3. 保存后可直接复制 naive+https:// 链接导入支持 NaiveProxy 的客户端。',
+          guide:
+            '1. 建议配合已签发的真实域名 TLS 证书（在「传输与安全」页选择托管证书或填写证书路径）；2. 如需同时启用 HTTP/3 QUIC 加速，网络模式选择「TCP + UDP」；3. 保存后可直接复制 naive+https:// 链接导入支持 NaiveProxy 的客户端。',
           clientsSupported: ['sing-box', 'NaiveProxy', 'Shadowrocket', 'NekoBox', 'Mihomo'],
           canTransport: false,
           allowedNetworks: ['tcp'],
@@ -443,8 +452,10 @@ export const BUILTIN_CORE_CATALOG: {
           id: 'shadowtls',
           label: 'ShadowTLS v3',
           category: 'proxy',
-          summary: '免证书 TLS 握手伪装层，借助真实第三方网站完成 TLS 握手，常作为 Shadowsocks 等协议的前置抗封锁外壳。',
-          guide: '1. 无需域名与证书，填写一个支持 TLS 1.3 的伪装握手目标（如 www.microsoft.com:443）；2. 推荐保持版本 v3 并开启 Strict Mode；3. 如需与本地 Shadowsocks 入站串联，可在「下游转发 Tag (detour)」填入对应 SS 入站的 Tag。',
+          summary:
+            '免证书 TLS 握手伪装层，借助真实第三方网站完成 TLS 握手，常作为 Shadowsocks 等协议的前置抗封锁外壳。',
+          guide:
+            '1. 无需域名与证书，填写一个支持 TLS 1.3 的伪装握手目标（如 www.microsoft.com:443）；2. 推荐保持版本 v3 并开启 Strict Mode；3. 如需与本地 Shadowsocks 入站串联，可在「下游转发 Tag (detour)」填入对应 SS 入站的 Tag。',
           clientsSupported: ['sing-box', 'Mihomo', 'Surge', 'Shadowrocket', 'Loon'],
           canTransport: false,
           allowedNetworks: ['tcp'],
@@ -521,7 +532,8 @@ export const BUILTIN_CORE_CATALOG: {
           label: 'Snell (v5/v6)',
           category: 'proxy',
           summary: '轻量高速加密代理协议（Surge 生态经典协议），sing-box 支持作为 Snell v5 / v6 服务端运行。',
-          guide: '1. 选择协议版本（v5 或 v6）；2. 填写预共享密钥 PSK（留空将自动生成高强度随机密钥）；3. 保存后可直接复制 snell:// 链接或导出至 Surge 订阅。',
+          guide:
+            '1. 选择协议版本（v5 或 v6）；2. 填写预共享密钥 PSK（留空将自动生成高强度随机密钥）；3. 保存后可直接复制 snell:// 链接或导出至 Surge 订阅。',
           clientsSupported: ['Surge', 'sing-box', 'Mihomo'],
           canTransport: false,
           allowedNetworks: ['tcp'],
@@ -553,7 +565,13 @@ export const BUILTIN_CORE_CATALOG: {
                 { value: '6', label: 'Snell v6' },
               ],
             },
-            { key: 'psk', label: '预共享密钥 (PSK)', type: 'text', monospace: true, placeholder: '留空自动生成随机 PSK' },
+            {
+              key: 'psk',
+              label: '预共享密钥 (PSK)',
+              type: 'text',
+              monospace: true,
+              placeholder: '留空自动生成随机 PSK',
+            },
             {
               key: 'obfsMode',
               label: '混淆模式 (obfs_mode)',
@@ -729,7 +747,8 @@ export const BUILTIN_CORE_CATALOG: {
           label: 'WireGuard',
           category: 'tunnel',
           summary: 'sing-box 原生 WireGuard Endpoint 服务端，渲染至 endpoints 数组，支持多 Peer 密钥管理。',
-          guide: '1. 点击生成服务端密钥对并添加客户端 Peer（留空保存也会自动生成默认密钥与首个 Peer）；2. 保存后可复制 wireguard:// 配置链接导入客户端。',
+          guide:
+            '1. 点击生成服务端密钥对并添加客户端 Peer（留空保存也会自动生成默认密钥与首个 Peer）；2. 保存后可复制 wireguard:// 配置链接导入客户端。',
           clientsSupported: ['WireGuard 官方客户端', 'sing-box', 'Mihomo', 'Shadowrocket'],
           protocolSection: 'wireguard',
           canTransport: false,
@@ -755,7 +774,8 @@ export const BUILTIN_CORE_CATALOG: {
           id: 'direct',
           label: 'Direct 端口转发',
           category: 'tunnel',
-          summary: 'sing-box 原生端口转发入站（对标 Xray dokodemo-door），可将 TCP/UDP 流量直接中继到指定目标地址与端口。',
+          summary:
+            'sing-box 原生端口转发入站（对标 Xray dokodemo-door），可将 TCP/UDP 流量直接中继到指定目标地址与端口。',
           guide: '填写需要转发的目标主机与目标端口，按需选择 TCP/UDP 协议即可。',
           clientsSupported: ['任意 TCP/UDP 客户端'],
           canTransport: false,
@@ -777,8 +797,22 @@ export const BUILTIN_CORE_CATALOG: {
           clientless: true,
           defaultPort: 12345,
           fields: [
-            { key: 'overrideAddress', label: '目标地址 (override_address)', type: 'text', required: true, monospace: true, placeholder: '如 1.2.3.4 或 target.example.com' },
-            { key: 'overridePort', label: '目标端口 (override_port)', type: 'number', required: true, default: 443, placeholder: '443' },
+            {
+              key: 'overrideAddress',
+              label: '目标地址 (override_address)',
+              type: 'text',
+              required: true,
+              monospace: true,
+              placeholder: '如 1.2.3.4 或 target.example.com',
+            },
+            {
+              key: 'overridePort',
+              label: '目标端口 (override_port)',
+              type: 'number',
+              required: true,
+              default: 443,
+              placeholder: '443',
+            },
             {
               key: 'network',
               label: '转发协议 (network)',
@@ -796,8 +830,10 @@ export const BUILTIN_CORE_CATALOG: {
           id: 'tailscale',
           label: 'Tailscale',
           category: 'tunnel',
-          summary: 'sing-box 原生 Tailscale Endpoint，将当前节点无缝接入 Tailnet（或自建 Headscale），支持作为 Exit Node 与子网路由出口。',
-          guide: '1. 在 Tailscale 控制台（或 Headscale）生成一个 Auth Key 填入下方；2. 设置主机名并按需开启「广播 Exit Node」；3. 保存后节点将自动上线至你的 Tailnet。',
+          summary:
+            'sing-box 原生 Tailscale Endpoint，将当前节点无缝接入 Tailnet（或自建 Headscale），支持作为 Exit Node 与子网路由出口。',
+          guide:
+            '1. 在 Tailscale 控制台（或 Headscale）生成一个 Auth Key 填入下方；2. 设置主机名并按需开启「广播 Exit Node」；3. 保存后节点将自动上线至你的 Tailnet。',
           clientsSupported: ['Tailscale 官方客户端', 'Headscale', 'sing-box'],
           canTransport: false,
           allowedNetworks: ['udp'],
@@ -818,22 +854,67 @@ export const BUILTIN_CORE_CATALOG: {
           clientless: true,
           defaultPort: 41641,
           fields: [
-            { key: 'authKey', label: 'Auth Key', type: 'password', monospace: true, placeholder: 'tskey-auth-...', help: 'Tailscale / Headscale 预认证密钥，用于无人值守自动加入组网' },
-            { key: 'hostname', label: '节点主机名 (hostname)', type: 'text', monospace: true, placeholder: 'mihub-exit-01（留空使用 Tag）' },
-            { key: 'controlUrl', label: '控制面地址 (control_url)', type: 'text', monospace: true, placeholder: '留空使用官方 Tailscale；自建 Headscale 填 https://hs.example.com' },
-            { key: 'stateDirectory', label: '状态存储目录', type: 'text', monospace: true, placeholder: '留空默认 ./tailscale/<tag>' },
-            { key: 'advertiseExitNode', label: '广播为 Exit Node', type: 'switch', default: true, help: '允许 Tailnet 内其他设备把本节点作为全局出口' },
-            { key: 'advertiseRoutes', label: '广播子网路由 (CIDR)', type: 'text', monospace: true, placeholder: '可选，逗号分隔如 10.0.0.0/24,192.168.1.0/24' },
+            {
+              key: 'authKey',
+              label: 'Auth Key',
+              type: 'password',
+              monospace: true,
+              placeholder: 'tskey-auth-...',
+              help: 'Tailscale / Headscale 预认证密钥，用于无人值守自动加入组网',
+            },
+            {
+              key: 'hostname',
+              label: '节点主机名 (hostname)',
+              type: 'text',
+              monospace: true,
+              placeholder: 'mihub-exit-01（留空使用 Tag）',
+            },
+            {
+              key: 'controlUrl',
+              label: '控制面地址 (control_url)',
+              type: 'text',
+              monospace: true,
+              placeholder: '留空使用官方 Tailscale；自建 Headscale 填 https://hs.example.com',
+            },
+            {
+              key: 'stateDirectory',
+              label: '状态存储目录',
+              type: 'text',
+              monospace: true,
+              placeholder: '留空默认 ./tailscale/<tag>',
+            },
+            {
+              key: 'advertiseExitNode',
+              label: '广播为 Exit Node',
+              type: 'switch',
+              default: true,
+              help: '允许 Tailnet 内其他设备把本节点作为全局出口',
+            },
+            {
+              key: 'advertiseRoutes',
+              label: '广播子网路由 (CIDR)',
+              type: 'text',
+              monospace: true,
+              placeholder: '可选，逗号分隔如 10.0.0.0/24,192.168.1.0/24',
+            },
             { key: 'acceptRoutes', label: '接受对端子网路由', type: 'switch', default: false },
-            { key: 'ephemeral', label: '临时节点 (ephemeral)', type: 'switch', default: false, help: '节点离线后自动从 Tailnet 设备列表移除' },
+            {
+              key: 'ephemeral',
+              label: '临时节点 (ephemeral)',
+              type: 'switch',
+              default: false,
+              help: '节点离线后自动从 Tailnet 设备列表移除',
+            },
           ],
         },
         {
           id: 'masque',
           label: 'MASQUE',
           category: 'tunnel',
-          summary: 'sing-box 原生 MASQUE Server Endpoint（HTTP/1.1, HTTP/2, HTTP/3 CONNECT-IP 隧道），渲染至 endpoints 数组。',
-          guide: '1. 填写虚拟隧道网段（如 10.0.0.1/24）与监听路径；2. 在「传输与安全」页配置 TLS 证书（留空可由 Worker 自动签发自签证书）；3. 保存后即可供支持 MASQUE 的 sing-box 客户端接入。',
+          summary:
+            'sing-box 原生 MASQUE Server Endpoint（HTTP/1.1, HTTP/2, HTTP/3 CONNECT-IP 隧道），渲染至 endpoints 数组。',
+          guide:
+            '1. 填写虚拟隧道网段（如 10.0.0.1/24）与监听路径；2. 在「传输与安全」页配置 TLS 证书（留空可由 Worker 自动签发自签证书）；3. 保存后即可供支持 MASQUE 的 sing-box 客户端接入。',
           clientsSupported: ['sing-box (1.12+)'],
           canTransport: false,
           allowedNetworks: ['udp'],
@@ -855,10 +936,38 @@ export const BUILTIN_CORE_CATALOG: {
           defaultPort: 443,
           defaultAlpn: ['h3', 'h2'],
           fields: [
-            { key: 'address', label: '虚拟隧道网段 (CIDR)', type: 'text', required: true, monospace: true, default: '10.0.0.1/24', placeholder: '10.0.0.1/24（多段逗号分隔）' },
-            { key: 'path', label: 'MASQUE Path', type: 'text', monospace: true, default: '/.well-known/masque/ip/{target}/{ipproto}/', placeholder: '/.well-known/masque/ip/{target}/{ipproto}/' },
-            { key: 'versions', label: 'HTTP 版本 (version)', type: 'text', monospace: true, default: '1,2,3', placeholder: '1,2,3（可选 1, 2, 3 逗号分隔）' },
-            { key: 'advertiseRoutes', label: '广播路由 (CIDR)', type: 'text', monospace: true, placeholder: '可选，逗号分隔如 0.0.0.0/0,::/0' },
+            {
+              key: 'address',
+              label: '虚拟隧道网段 (CIDR)',
+              type: 'text',
+              required: true,
+              monospace: true,
+              default: '10.0.0.1/24',
+              placeholder: '10.0.0.1/24（多段逗号分隔）',
+            },
+            {
+              key: 'path',
+              label: 'MASQUE Path',
+              type: 'text',
+              monospace: true,
+              default: '/.well-known/masque/ip/{target}/{ipproto}/',
+              placeholder: '/.well-known/masque/ip/{target}/{ipproto}/',
+            },
+            {
+              key: 'versions',
+              label: 'HTTP 版本 (version)',
+              type: 'text',
+              monospace: true,
+              default: '1,2,3',
+              placeholder: '1,2,3（可选 1, 2, 3 逗号分隔）',
+            },
+            {
+              key: 'advertiseRoutes',
+              label: '广播路由 (CIDR)',
+              type: 'text',
+              monospace: true,
+              placeholder: '可选，逗号分隔如 0.0.0.0/0,::/0',
+            },
           ],
         },
       ],
@@ -1116,9 +1225,8 @@ export function ensureCoreCapabilitiesLoaded(force = false): Promise<void> {
         coreCatalog.value = {
           cores: res.cores,
           presets: Array.isArray(res.presets) ? res.presets : BUILTIN_CORE_CATALOG.presets,
-          transports: res.transports && Object.keys(res.transports).length > 0
-            ? res.transports
-            : BUILTIN_CORE_CATALOG.transports,
+          transports:
+            res.transports && Object.keys(res.transports).length > 0 ? res.transports : BUILTIN_CORE_CATALOG.transports,
         };
       }
     })

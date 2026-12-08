@@ -40,7 +40,7 @@ func TestExternalSubconverterPlanAndURL(t *testing.T) {
 		},
 	}
 	profile := map[string]any{
-		"transformMode": "external",
+		"transformMode":  "external",
 		"skipCertVerify": true,
 	}
 	plan := ResolveEffectiveTransformPlan(profile, settingsMain, map[string]string{

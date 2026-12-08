@@ -226,7 +226,9 @@ describe('manual node relay UI rendering', () => {
     expect(ipLine.find('[data-testid="manual-node-dual-stack-badge"]').text()).toBe('双栈');
     expect(ipLine.find('[data-testid="manual-node-ip-arrow"]').exists()).toBe(false);
     expect(ipLine.attributes('title')).toContain('IPv4: US 美国 (129.213.115.209 · AS31898 · Oracle Corporation)');
-    expect(ipLine.attributes('title')).toContain('IPv6: US 美国 (2603:c020:400a:1234::1 · AS31898 · Oracle Corporation)');
+    expect(ipLine.attributes('title')).toContain(
+      'IPv6: US 美国 (2603:c020:400a:1234::1 · AS31898 · Oracle Corporation)',
+    );
   });
 
   it('shows unified detailed IP tooltips for both domain-resolved and IP-literal direct nodes', () => {

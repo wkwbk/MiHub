@@ -267,9 +267,7 @@ export function normalizeNotificationsConfig(raw?: Partial<NotificationsConfig> 
         rawPanel?.tokenRotate !== undefined ? Boolean(rawPanel.tokenRotate) : defaults.panelEvents.tokenRotate,
       guestbook: rawPanel?.guestbook !== undefined ? Boolean(rawPanel.guestbook) : defaults.panelEvents.guestbook,
       settingsUpdate:
-        rawPanel?.settingsUpdate !== undefined
-          ? Boolean(rawPanel.settingsUpdate)
-          : defaults.panelEvents.settingsUpdate,
+        rawPanel?.settingsUpdate !== undefined ? Boolean(rawPanel.settingsUpdate) : defaults.panelEvents.settingsUpdate,
     },
     agentAlerts: {
       enabled: Boolean(rawAgent?.enabled),

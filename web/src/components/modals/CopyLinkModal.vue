@@ -1,14 +1,24 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { useI18n } from '@/i18n/index.js';
 import { computed, markRaw, ref, watch } from 'vue';
 import type { ProfileConfig } from '@/core/types.js';
-import { Box, Code2, Copy, Download, FileText, Flame, Link2, Loader2, Monitor, RefreshCw, Send, Share2, X, Zap } from '@lucide/vue';
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+  Box,
+  Code2,
+  Copy,
+  Download,
+  FileText,
+  Flame,
+  Link2,
+  Loader2,
+  Monitor,
+  RefreshCw,
+  Send,
+  Share2,
+  X,
+  Zap,
+} from '@lucide/vue';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { useDataStore } from '@/stores/useDataStore.js';
@@ -208,140 +218,142 @@ const handleCreateShortLink = async () => {
       </DialogHeader>
 
       <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
-      <div v-if="!baseUrl">
-        <div class="flex items-center gap-2 text-status-danger text-xs bg-transparent p-3 rounded-md border border-line">
-          <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-red-400"></span>
-          <span>{{ t('copyLink.tokenMissingHint') }}</span>
-        </div>
-      </div>
-      <div v-else class="space-y-4">
-        <div
-          v-if="shortLinkEnabled || localShortLink"
-          class="p-3.5 rounded-lg border border-line bg-inset/40 space-y-2.5"
-        >
-          <div class="flex items-center justify-between gap-2">
-            <span class="inline-flex items-center gap-1.5 text-xs font-medium text-fg">
-              <Link2 class="h-3.5 w-3.5 text-fg-muted shrink-0" />
-              {{ t('copyLink.shortLinkLabel') }}
-            </span>
-          </div>
-
-          <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-            <template v-if="localShortLink">
-              <div
-                :title="localShortLink"
-                class="flex items-center min-w-0 h-9 px-3 text-xs font-mono text-fg bg-inset border border-line rounded-md select-all overflow-hidden"
-                data-testid="short-link-value"
-              >
-                <span class="truncate">{{ localShortLink }}</span>
-              </div>
-              <button
-                class="w-full inline-flex items-center justify-center gap-1.5 h-9 px-3 text-xs font-medium whitespace-nowrap rounded-md bg-accent text-accent-fg hover:opacity-90 transition-opacity cursor-pointer"
-                type="button"
-                @click="copyShortLink"
-              >
-                <Copy class="h-3.5 w-3.5 shrink-0" />
-                <span>{{ t('actions.copy') }}</span>
-              </button>
-            </template>
-
-            <template v-if="shortLinkEnabled">
-              <input
-                v-model="customSlug"
-                :placeholder="t('copyLink.shortLinkSlugPlaceholder')"
-                class="min-w-0 w-full h-9 px-3 text-xs font-mono placeholder:font-sans placeholder:text-fg-subtle text-fg bg-inset border border-line rounded-md focus-visible:outline-hidden focus-visible:border-line-strong transition-colors"
-                type="text"
-                @keyup.enter="handleCreateShortLink"
-              />
-              <button
-                :disabled="isGeneratingShortLink"
-                class="w-full inline-flex items-center justify-center gap-1.5 h-9 px-3 text-xs font-medium whitespace-nowrap rounded-md border border-line bg-transparent text-fg hover:bg-hover hover:border-line-strong disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
-                type="button"
-                @click="handleCreateShortLink"
-              >
-                <Loader2 v-if="isGeneratingShortLink" class="h-3.5 w-3.5 shrink-0 animate-spin" />
-                <RefreshCw v-else-if="localShortLink" class="h-3.5 w-3.5 shrink-0" />
-                <span>{{
-                  isGeneratingShortLink
-                    ? t('copyLink.shortLinkGenerating')
-                    : localShortLink
-                      ? t('copyLink.shortLinkRegenerate')
-                      : t('copyLink.shortLinkGenerate')
-                }}</span>
-              </button>
-            </template>
+        <div v-if="!baseUrl">
+          <div
+            class="flex items-center gap-2 text-status-danger text-xs bg-transparent p-3 rounded-md border border-line"
+          >
+            <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-red-400"></span>
+            <span>{{ t('copyLink.tokenMissingHint') }}</span>
           </div>
         </div>
-
-        <div class="space-y-2">
-          <p class="text-xs text-fg-muted leading-relaxed mb-2.5">
-            {{ t('copyLink.formatHint') }}
-          </p>
-
+        <div v-else class="space-y-4">
           <div
-            v-if="profile?.id"
-            class="mb-2.5 flex items-center justify-between gap-2 rounded-md border border-line bg-inset/40 px-3 py-2"
+            v-if="shortLinkEnabled || localShortLink"
+            class="p-3.5 rounded-lg border border-line bg-inset/40 space-y-2.5"
           >
-            <div class="flex items-center gap-2 min-w-0 text-xs text-fg-muted">
-              <Flame class="h-3.5 w-3.5 text-amber-500 shrink-0" />
-              <span class="truncate">{{ t('copyLink.independentShareHint') }}</span>
-            </div>
-            <button
-              class="inline-flex shrink-0 items-center gap-1 rounded-md border border-line-strong bg-surface px-2.5 py-1 text-xs font-medium text-fg hover:bg-hover transition-colors whitespace-nowrap"
-              data-testid="copy-link-open-shares-btn"
-              type="button"
-              @click="emit('open-shares')"
-            >
-              <Share2 class="h-3 w-3 shrink-0" />
-              <span>{{ t('copyLink.openSharesBtn') }}</span>
-            </button>
-          </div>
-
-          <div
-            v-for="client in clients"
-            :key="client.type"
-            :class="client.hint ? 'items-start' : 'items-center'"
-            class="flex gap-3 p-3 border border-line rounded-md hover:bg-hover hover:border-line-strong cursor-pointer transition-colors group"
-            @click="copyToClipboard(client.format)"
-          >
-            <div
-              class="w-8 h-8 shrink-0 rounded-md border border-line bg-transparent flex items-center justify-center text-fg-muted group-hover:text-fg transition-colors"
-            >
-              <component :is="client.icon" class="h-4 w-4" />
+            <div class="flex items-center justify-between gap-2">
+              <span class="inline-flex items-center gap-1.5 text-xs font-medium text-fg">
+                <Link2 class="h-3.5 w-3.5 text-fg-muted shrink-0" />
+                {{ t('copyLink.shortLinkLabel') }}
+              </span>
             </div>
 
-            <div class="min-w-0 flex-1">
-              <div class="flex items-center justify-between gap-2 min-h-8">
-                <p class="text-sm font-medium text-fg leading-snug">
-                  {{ client.name }}
-                </p>
-                <button
-                  class="shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-accent-fg bg-accent rounded-md opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
-                  type="button"
+            <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+              <template v-if="localShortLink">
+                <div
+                  :title="localShortLink"
+                  class="flex items-center min-w-0 h-9 px-3 text-xs font-mono text-fg bg-inset border border-line rounded-md select-all overflow-hidden"
+                  data-testid="short-link-value"
                 >
-                  <Copy class="h-3 w-3 shrink-0" />
+                  <span class="truncate">{{ localShortLink }}</span>
+                </div>
+                <button
+                  class="w-full inline-flex items-center justify-center gap-1.5 h-9 px-3 text-xs font-medium whitespace-nowrap rounded-md bg-accent text-accent-fg hover:opacity-90 transition-opacity cursor-pointer"
+                  type="button"
+                  @click="copyShortLink"
+                >
+                  <Copy class="h-3.5 w-3.5 shrink-0" />
                   <span>{{ t('actions.copy') }}</span>
                 </button>
+              </template>
+
+              <template v-if="shortLinkEnabled">
+                <input
+                  v-model="customSlug"
+                  :placeholder="t('copyLink.shortLinkSlugPlaceholder')"
+                  class="min-w-0 w-full h-9 px-3 text-xs font-mono placeholder:font-sans placeholder:text-fg-subtle text-fg bg-inset border border-line rounded-md focus-visible:outline-hidden focus-visible:border-line-strong transition-colors"
+                  type="text"
+                  @keyup.enter="handleCreateShortLink"
+                />
+                <button
+                  :disabled="isGeneratingShortLink"
+                  class="w-full inline-flex items-center justify-center gap-1.5 h-9 px-3 text-xs font-medium whitespace-nowrap rounded-md border border-line bg-transparent text-fg hover:bg-hover hover:border-line-strong disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                  type="button"
+                  @click="handleCreateShortLink"
+                >
+                  <Loader2 v-if="isGeneratingShortLink" class="h-3.5 w-3.5 shrink-0 animate-spin" />
+                  <RefreshCw v-else-if="localShortLink" class="h-3.5 w-3.5 shrink-0" />
+                  <span>{{
+                    isGeneratingShortLink
+                      ? t('copyLink.shortLinkGenerating')
+                      : localShortLink
+                        ? t('copyLink.shortLinkRegenerate')
+                        : t('copyLink.shortLinkGenerate')
+                  }}</span>
+                </button>
+              </template>
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <p class="text-xs text-fg-muted leading-relaxed mb-2.5">
+              {{ t('copyLink.formatHint') }}
+            </p>
+
+            <div
+              v-if="profile?.id"
+              class="mb-2.5 flex items-center justify-between gap-2 rounded-md border border-line bg-inset/40 px-3 py-2"
+            >
+              <div class="flex items-center gap-2 min-w-0 text-xs text-fg-muted">
+                <Flame class="h-3.5 w-3.5 text-amber-500 shrink-0" />
+                <span class="truncate">{{ t('copyLink.independentShareHint') }}</span>
+              </div>
+              <button
+                class="inline-flex shrink-0 items-center gap-1 rounded-md border border-line-strong bg-surface px-2.5 py-1 text-xs font-medium text-fg hover:bg-hover transition-colors whitespace-nowrap"
+                data-testid="copy-link-open-shares-btn"
+                type="button"
+                @click="emit('open-shares')"
+              >
+                <Share2 class="h-3 w-3 shrink-0" />
+                <span>{{ t('copyLink.openSharesBtn') }}</span>
+              </button>
+            </div>
+
+            <div
+              v-for="client in clients"
+              :key="client.type"
+              :class="client.hint ? 'items-start' : 'items-center'"
+              class="flex gap-3 p-3 border border-line rounded-md hover:bg-hover hover:border-line-strong cursor-pointer transition-colors group"
+              @click="copyToClipboard(client.format)"
+            >
+              <div
+                class="w-8 h-8 shrink-0 rounded-md border border-line bg-transparent flex items-center justify-center text-fg-muted group-hover:text-fg transition-colors"
+              >
+                <component :is="client.icon" class="h-4 w-4" />
               </div>
 
-              <p v-if="client.hint" class="mt-0.5 text-xs text-fg-muted leading-relaxed">
-                {{ client.hint }}
-              </p>
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center justify-between gap-2 min-h-8">
+                  <p class="text-sm font-medium text-fg leading-snug">
+                    {{ client.name }}
+                  </p>
+                  <button
+                    class="shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-accent-fg bg-accent rounded-md opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
+                    type="button"
+                  >
+                    <Copy class="h-3 w-3 shrink-0" />
+                    <span>{{ t('actions.copy') }}</span>
+                  </button>
+                </div>
 
-              <a
-                v-if="client.type === 'shadowrocket-config'"
-                :href="shadowrocketConfigUrl(baseUrl, profile?.name)"
-                class="mt-2 inline-flex items-center gap-1.5 rounded-md border border-line bg-inset/60 px-2.5 py-1 text-xs font-medium text-fg-muted hover:text-fg hover:border-line-strong hover:bg-inset transition-colors"
-                download
-                @click.stop
-              >
-                <Download class="h-3.5 w-3.5 shrink-0" />
-                <span>{{ t('copyLink.downloadShadowrocketConfig') }}</span>
-              </a>
+                <p v-if="client.hint" class="mt-0.5 text-xs text-fg-muted leading-relaxed">
+                  {{ client.hint }}
+                </p>
+
+                <a
+                  v-if="client.type === 'shadowrocket-config'"
+                  :href="shadowrocketConfigUrl(baseUrl, profile?.name)"
+                  class="mt-2 inline-flex items-center gap-1.5 rounded-md border border-line bg-inset/60 px-2.5 py-1 text-xs font-medium text-fg-muted hover:text-fg hover:border-line-strong hover:bg-inset transition-colors"
+                  download
+                  @click.stop
+                >
+                  <Download class="h-3.5 w-3.5 shrink-0" />
+                  <span>{{ t('copyLink.downloadShadowrocketConfig') }}</span>
+                </a>
+              </div>
             </div>
           </div>
         </div>
-      </div>
       </div>
     </DialogContent>
   </Dialog>

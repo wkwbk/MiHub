@@ -1,15 +1,9 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { ref, watch } from 'vue';
 import { useI18n } from '@/i18n/index.js';
 import { fetchAgentWorkerConfigPreview } from '@/lib/agent-api.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import type { ConfigPreviewData, WorkerInfo } from '../types.js';
@@ -86,9 +80,7 @@ watch(
 async function copyPreviewConfig() {
   if (!configPreviewData.value) return;
   const text =
-    configPreviewTab.value === 'xray'
-      ? configPreviewData.value.xrayConfig
-      : configPreviewData.value.singboxConfig;
+    configPreviewTab.value === 'xray' ? configPreviewData.value.xrayConfig : configPreviewData.value.singboxConfig;
   if (!text) return;
   const ok = await copyTextToClipboard(text);
   emit('flash', ok ? t('agents.modals.masterOps.copied') : t('agents.modals.masterOps.copyFailed'), !ok);
@@ -103,22 +95,35 @@ async function copyPreviewConfig() {
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
             <DialogTitle>
-              {{ t('agents.modals.masterOps.title', { name: configPreviewData?.workerName || previewWorker?.name || '' }) }}
+              {{
+                t('agents.modals.masterOps.title', { name: configPreviewData?.workerName || previewWorker?.name || '' })
+              }}
             </DialogTitle>
             <p class="text-xs text-fg-muted mt-0.5 font-mono">
-              {{ t('agents.modals.masterOps.targetVersion', { version: configPreviewData?.configVersion ?? previewWorker?.configVersion ?? 0 }) }}
+              {{
+                t('agents.modals.masterOps.targetVersion', {
+                  version: configPreviewData?.configVersion ?? previewWorker?.configVersion ?? 0,
+                })
+              }}
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-2 max-w-full">
-            <Tabs :model-value="configPreviewTab" @update:model-value="(val) => { configPreviewTab = val as 'xray' | 'singbox'; }">
+            <Tabs
+              :model-value="configPreviewTab"
+              @update:model-value="
+                (val) => {
+                  configPreviewTab = val as 'xray' | 'singbox';
+                }
+              "
+            >
               <TabsList variant="modal">
                 <TabsTrigger class="px-2.5" value="xray" variant="modal">Xray Config</TabsTrigger>
                 <TabsTrigger class="px-2.5" value="singbox" variant="modal">sing-box Config</TabsTrigger>
               </TabsList>
             </Tabs>
             <button
-              type="button"
               class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+              type="button"
               @click="copyPreviewConfig"
             >
               {{ t('agents.modals.masterOps.copyJson') }}
@@ -129,16 +134,18 @@ async function copyPreviewConfig() {
       <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
         <pre
           class="max-h-[60vh] overflow-auto rounded-md modal-inset-surface text-fg p-3.5 font-mono text-xs leading-relaxed whitespace-pre"
-        >{{
-          configPreviewLoading
-            ? t('agents.modals.masterOps.rendering')
-            : configPreviewTab === 'xray'
-              ? configPreviewData?.xrayConfig || t('agents.modals.masterOps.noXrayConfig')
-              : configPreviewData?.singboxConfig || t('agents.modals.masterOps.noSingboxConfig')
-        }}</pre>
+          >{{
+            configPreviewLoading
+              ? t('agents.modals.masterOps.rendering')
+              : configPreviewTab === 'xray'
+                ? configPreviewData?.xrayConfig || t('agents.modals.masterOps.noXrayConfig')
+                : configPreviewData?.singboxConfig || t('agents.modals.masterOps.noSingboxConfig')
+          }}</pre>
       </div>
       <DialogFooter>
-        <Button type="button" variant="secondary" @click="emit('update:previewShow', false)">{{ t('agents.modals.masterOps.close') }}</Button>
+        <Button type="button" variant="secondary" @click="emit('update:previewShow', false)">
+          {{ t('agents.modals.masterOps.close') }}
+        </Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

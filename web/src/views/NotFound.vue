@@ -22,7 +22,7 @@
   </div>
 </template>
 
-<script setup lang="ts">
+<script lang="ts" setup>
 import { ArrowLeft } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 

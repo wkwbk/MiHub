@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, nextTick, ref, watch } from 'vue';
 import { Plus, Trash2 } from '@lucide/vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -7,8 +7,8 @@ import { Textarea } from '@/components/ui/textarea/index.js';
 import { useI18n } from '@/i18n/index.js';
 import {
   COMMON_CUSTOM_HEADER_NAMES,
-  SUBSCRIPTION_UA_PRESETS,
   sanitizeCustomHeaders,
+  SUBSCRIPTION_UA_PRESETS,
   validateCustomHeaderName,
   validateCustomHeaderValue,
 } from '@/core/utils/custom-headers.js';
@@ -63,7 +63,11 @@ const selectedUaPreset = computed(() => {
 });
 
 watch(
-  () => [props.editingSubscription.id, props.editingSubscription.configVersion, props.editingSubscription.customUserAgent],
+  () => [
+    props.editingSubscription.id,
+    props.editingSubscription.configVersion,
+    props.editingSubscription.customUserAgent,
+  ],
   ([_id, _ver, ua], prev) => {
     const currentUa = typeof ua === 'string' ? ua : '';
     const recordChanged = !prev || _id !== prev[0] || _ver !== prev[1];
@@ -102,7 +106,11 @@ const headerRows = ref<CustomHeaderRow[]>([]);
 const lastSyncedHeadersJson = ref('');
 
 watch(
-  () => [props.editingSubscription.id, props.editingSubscription.configVersion, props.editingSubscription.customHeaders],
+  () => [
+    props.editingSubscription.id,
+    props.editingSubscription.configVersion,
+    props.editingSubscription.customHeaders,
+  ],
   ([_id, _ver, rawHeaders], prev) => {
     const sanitized = sanitizeCustomHeaders(rawHeaders);
     const serialized = JSON.stringify(sanitized);

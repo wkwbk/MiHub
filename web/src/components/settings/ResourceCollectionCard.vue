@@ -33,18 +33,12 @@ interface CollectionLabels {
 }
 </script>
 
-<script setup lang="ts" generic="TItem extends CollectionItemBase = CollectionItemBase">
+<script generic="TItem extends CollectionItemBase = CollectionItemBase" lang="ts" setup>
 import { computed, ref } from 'vue';
 import { ChevronDown, ChevronUp, ExternalLink, Loader2, SquarePen, Trash2, Upload } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import SettingCard from '@/components/settings/SettingCard.vue';
@@ -382,7 +376,12 @@ const executeReset = async () => {
         <template v-if="isExpanded && hasLoaded">
           <Switch
             :model-value="Boolean(config.enabled)"
-            @update:model-value="(val) => { config.enabled = Boolean(val); handleEnabledToggle(); }"
+            @update:model-value="
+              (val) => {
+                config.enabled = Boolean(val);
+                handleEnabledToggle();
+              }
+            "
           />
           <template v-if="config.enabled">
             <button
@@ -409,10 +408,7 @@ const executeReset = async () => {
           @click="toggleExpanded"
         >
           <span>{{ isExpanded ? t('actions.collapse') : t('actions.expand') }}</span>
-          <ChevronDown
-            :class="{ 'rotate-180': isExpanded }"
-            class="w-3.5 h-3.5 transition-transform duration-200"
-          />
+          <ChevronDown :class="{ 'rotate-180': isExpanded }" class="w-3.5 h-3.5 transition-transform duration-200" />
         </button>
       </div>
     </template>
@@ -462,11 +458,11 @@ const executeReset = async () => {
                   v-if="isImageIcon(item)"
                   :alt="item.name"
                   :src="resolveIcon(item)"
-                  width="44"
+                  class="w-full h-full object-contain rounded-md p-1"
+                  decoding="async"
                   height="44"
                   loading="lazy"
-                  decoding="async"
-                  class="w-full h-full object-contain rounded-md p-1"
+                  width="44"
                 />
                 <span v-else>{{ item.icon || item.name?.slice(0, 1) || fallbackEmoji }}</span>
               </div>
@@ -550,75 +546,79 @@ const executeReset = async () => {
         </DialogHeader>
         <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
           <div class="grid grid-cols-1 md:grid-cols-12 gap-8">
-          <div class="md:col-span-5 lg:col-span-4">
-            <div class="bg-transparent rounded-md p-6 flex flex-col items-center gap-6 h-full border border-line">
-              <div class="text-center space-y-3 w-full">
-                <label class="block text-xs font-medium text-fg-muted">{{ t('settings.clientIconPreview') }}</label>
-                <div
-                  class="aspect-square w-full max-w-35 mx-auto rounded-md flex items-center justify-center text-5xl bg-inset text-fg-muted border border-line overflow-hidden shadow-none"
-                >
-                  <img
-                    v-if="isImageIcon(editingItem as TItem)"
-                    :alt="editingItem.name"
-                    :src="resolveIcon(editingItem as TItem)"
-                    class="w-full h-full object-contain rounded-md p-3"
-                  />
-                  <span v-else>{{ editingItem.icon || editingItem.name?.slice(0, 1) || fallbackEmoji }}</span>
-                </div>
-              </div>
-
-              <div class="w-full space-y-4">
-                <div class="space-y-2">
-                  <label class="block text-xs font-medium text-fg-muted">{{ t('settings.clientLocalIcon') }}</label>
-                  <input
-                    ref="iconFileInput"
-                    accept="image/svg+xml,image/png,image/jpeg,image/gif,image/webp,image/x-icon"
-                    class="hidden"
-                    type="file"
-                    @change="handleIconFileSelect"
-                  />
-                  <div class="flex gap-2 justify-center">
-                    <button
-                      :disabled="uploadingIcon"
-                      class="flex items-center gap-1.5 px-3 py-1.5 text-xs text-fg-muted bg-transparent border border-line rounded-md hover:bg-hover hover:text-fg transition-colors"
-                      type="button"
-                      @click="triggerIconFileSelect"
-                    >
-                      <Upload v-if="!uploadingIcon" class="w-3.5 h-3.5" />
-                      <Loader2 v-else class="w-3.5 h-3.5 animate-spin" />
-                      <span>{{ uploadingIcon ? t('settings.clientUploading') : t('settings.clientUploadImage') }}</span>
-                    </button>
-                    <button
-                      v-if="editingItem.icon"
-                      class="flex items-center gap-1.5 px-3 py-1.5 text-xs text-status-danger bg-transparent border border-line rounded-md hover:border-status-danger-border hover:bg-status-danger-bg transition-colors"
-                      type="button"
-                      @click="clearIcon"
-                    >
-                      <Trash2 class="w-3.5 h-3.5" />
-                      <span>{{ t('actions.clearAll') }}</span>
-                    </button>
+            <div class="md:col-span-5 lg:col-span-4">
+              <div class="bg-transparent rounded-md p-6 flex flex-col items-center gap-6 h-full border border-line">
+                <div class="text-center space-y-3 w-full">
+                  <label class="block text-xs font-medium text-fg-muted">{{ t('settings.clientIconPreview') }}</label>
+                  <div
+                    class="aspect-square w-full max-w-35 mx-auto rounded-md flex items-center justify-center text-5xl bg-inset text-fg-muted border border-line overflow-hidden shadow-none"
+                  >
+                    <img
+                      v-if="isImageIcon(editingItem as TItem)"
+                      :alt="editingItem.name"
+                      :src="resolveIcon(editingItem as TItem)"
+                      class="w-full h-full object-contain rounded-md p-3"
+                    />
+                    <span v-else>{{ editingItem.icon || editingItem.name?.slice(0, 1) || fallbackEmoji }}</span>
                   </div>
-                  <p v-if="isDataIcon" class="text-xs text-center text-fg-muted">
-                    {{ t('settings.clientUsingLocalIcon') }}
-                  </p>
                 </div>
 
-                <div class="space-y-2">
-                  <label class="block text-xs font-medium text-fg-muted">{{ t('settings.clientIconUrlOrEmoji') }}</label>
-                  <input
-                    v-model="iconInputValue"
-                    :placeholder="iconPlaceholder"
-                    class="block w-full px-3 py-2 rounded-md border border-line bg-inset text-fg font-mono focus:border-line-strong focus-visible:ring-1 focus-visible:ring-line-strong sm:text-xs"
-                    type="text"
-                  />
+                <div class="w-full space-y-4">
+                  <div class="space-y-2">
+                    <label class="block text-xs font-medium text-fg-muted">{{ t('settings.clientLocalIcon') }}</label>
+                    <input
+                      ref="iconFileInput"
+                      accept="image/svg+xml,image/png,image/jpeg,image/gif,image/webp,image/x-icon"
+                      class="hidden"
+                      type="file"
+                      @change="handleIconFileSelect"
+                    />
+                    <div class="flex gap-2 justify-center">
+                      <button
+                        :disabled="uploadingIcon"
+                        class="flex items-center gap-1.5 px-3 py-1.5 text-xs text-fg-muted bg-transparent border border-line rounded-md hover:bg-hover hover:text-fg transition-colors"
+                        type="button"
+                        @click="triggerIconFileSelect"
+                      >
+                        <Upload v-if="!uploadingIcon" class="w-3.5 h-3.5" />
+                        <Loader2 v-else class="w-3.5 h-3.5 animate-spin" />
+                        <span>{{
+                          uploadingIcon ? t('settings.clientUploading') : t('settings.clientUploadImage')
+                        }}</span>
+                      </button>
+                      <button
+                        v-if="editingItem.icon"
+                        class="flex items-center gap-1.5 px-3 py-1.5 text-xs text-status-danger bg-transparent border border-line rounded-md hover:border-status-danger-border hover:bg-status-danger-bg transition-colors"
+                        type="button"
+                        @click="clearIcon"
+                      >
+                        <Trash2 class="w-3.5 h-3.5" />
+                        <span>{{ t('actions.clearAll') }}</span>
+                      </button>
+                    </div>
+                    <p v-if="isDataIcon" class="text-xs text-center text-fg-muted">
+                      {{ t('settings.clientUsingLocalIcon') }}
+                    </p>
+                  </div>
+
+                  <div class="space-y-2">
+                    <label class="block text-xs font-medium text-fg-muted">{{
+                      t('settings.clientIconUrlOrEmoji')
+                    }}</label>
+                    <input
+                      v-model="iconInputValue"
+                      :placeholder="iconPlaceholder"
+                      class="block w-full px-3 py-2 rounded-md border border-line bg-inset text-fg font-mono focus:border-line-strong focus-visible:ring-1 focus-visible:ring-line-strong sm:text-xs"
+                      type="text"
+                    />
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
 
-          <div class="md:col-span-7 lg:col-span-8 flex flex-col gap-5">
-            <slot :editing-item="(editingItem as TItem)" :is-new="isNew" name="form" />
-          </div>
+            <div class="md:col-span-7 lg:col-span-8 flex flex-col gap-5">
+              <slot :editing-item="editingItem as TItem" :is-new="isNew" name="form" />
+            </div>
           </div>
         </div>
         <DialogFooter>
@@ -658,7 +658,12 @@ const executeReset = async () => {
           <Button
             type="button"
             variant="primary"
-            @click="async () => { await executeReset(); showResetConfirm = false; }"
+            @click="
+              async () => {
+                await executeReset();
+                showResetConfirm = false;
+              }
+            "
           >
             {{ t('settings.clientResetConfirmAction') }}
           </Button>
@@ -688,7 +693,12 @@ const executeReset = async () => {
           <Button
             type="button"
             variant="primary"
-            @click="async () => { await executeDelete(); showDeleteConfirm = false; }"
+            @click="
+              async () => {
+                await executeDelete();
+                showDeleteConfirm = false;
+              }
+            "
           >
             {{ t('settings.clientDeleteConfirmAction') }}
           </Button>

@@ -8,19 +8,19 @@ import { api } from '@/lib/http.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { resolvePiniaQueryClient } from '@/lib/query-client.js';
 import {
+  type AppDataSnapshot,
+  type AppSettingsConfig,
   clearAppDataQueryCache,
   fetchAppDataWithQueryClient,
   fetchRuleTemplatesWithQueryClient,
   hydrateAppDataInQueryClient,
-  saveRuleTemplatesWithQueryClient,
-  saveSettingsWithQueryClient,
-  syncAppDataSnapshotToCache,
-  type AppDataSnapshot,
-  type AppSettingsConfig,
   type RawAppDataPayload,
   type RuleTemplateItem,
-  type StoreResourceItem,
+  saveRuleTemplatesWithQueryClient,
+  saveSettingsWithQueryClient,
   type StoreProfileConfig,
+  type StoreResourceItem,
+  syncAppDataSnapshotToCache,
 } from '@/queries/useAppDataQueries.js';
 import {
   pruneInvalidProfileReferences,
@@ -620,8 +620,7 @@ export const useDataStore = defineStore('data', () => {
           notifyShortLinkSync(response, showToast, Boolean(options.silent));
           const updated = unwrapApiData<T>(response);
           const normalized = adapter.normalize(updated);
-          const isDeleted =
-            inFlightDeletes.has(key) || !adapter.listRef.value.some((entry) => entry.id === id);
+          const isDeleted = inFlightDeletes.has(key) || !adapter.listRef.value.some((entry) => entry.id === id);
           if (isDeleted) {
             baselineFieldsByKey.delete(key);
             return normalized;

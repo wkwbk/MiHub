@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { onMounted, onUnmounted, ref } from 'vue';
 import { ChevronUp } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';

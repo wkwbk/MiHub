@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { Compass, LogOut, MessageSquare, ScrollText } from '@lucide/vue';
@@ -42,10 +42,7 @@ const isDesktop = isDesktopApp();
 const showLogoutAction = computed(() => props.isLoggedIn && !isDesktop);
 const showActionDivider = computed(() => props.showDivider && (showLogoutAction.value || !props.isLoggedIn));
 const showPublicFeedback = computed(
-  () =>
-    !props.isLoggedIn &&
-    sessionStore.publicConfig?.enablePublicPage !== false &&
-    route.name === 'Home',
+  () => !props.isLoggedIn && sessionStore.publicConfig?.enablePublicPage !== false && route.name === 'Home',
 );
 const canShowExplore = computed(() => props.showExplore);
 const isExploreActive = computed(() => route.path === '/');

@@ -1,9 +1,9 @@
 import DOMPurify from 'dompurify';
 import {
-  PORTAL_PAGE_COMPONENT_PLACEHOLDERS,
-  PORTAL_PAGE_SLOT_ALIASES,
   escapeCustomPageText,
   parseCustomPageSource,
+  PORTAL_PAGE_COMPONENT_PLACEHOLDERS,
+  PORTAL_PAGE_SLOT_ALIASES,
   renderCustomPageHtml,
 } from '@/utils/custom-page-source.js';
 
@@ -166,11 +166,7 @@ function buildMockAnnouncementHtml(options: CustomPagePreviewOptions, isZh: bool
 </div>`;
 }
 
-function buildMockHeroHtml(
-  siteTitle: string,
-  heroTitle2: string,
-  siteDescription: string,
-): string {
+function buildMockHeroHtml(siteTitle: string, heroTitle2: string, siteDescription: string): string {
   return `<div class="mihub-mock-hero">
   <h1 class="mihub-mock-hero-title">
     <span class="mihub-mock-hero-t1 text-fg">${escapeCustomPageText(siteTitle)}</span>
@@ -360,7 +356,9 @@ function buildMockPortalMultiSocksHtml(startPort: number, listen: string, isZh: 
     <div style="min-width:0">
       <h2 class="mihub-portal-card-title">${escapeCustomPageText(isZh ? '多端口 SOCKS5 映射表' : 'Multi-Port SOCKS5 Mapping')}</h2>
       <p class="mihub-portal-card-sub">${escapeCustomPageText(
-        isZh ? '每个本地端口确定性绑定到一个出站节点，与 Mihomo listeners 配置一致。' : 'Deterministic local port bindings matching Mihomo listeners configuration.',
+        isZh
+          ? '每个本地端口确定性绑定到一个出站节点，与 Mihomo listeners 配置一致。'
+          : 'Deterministic local port bindings matching Mihomo listeners configuration.',
       )}</p>
     </div>
     <div class="mihub-portal-action-group">
@@ -392,7 +390,9 @@ function buildMockPortalMultiSocksHtml(startPort: number, listen: string, isZh: 
     <div class="mihub-portal-search-box">
       <span class="mihub-portal-search-icon">${searchIcon}</span>
       <input class="mihub-portal-search-input" type="search" readonly placeholder="${escapeCustomPageText(
-        isZh ? '按节点名称、地区、国家代码或端口号实时搜索过滤...' : 'Filter by node name, region, country code, or port...',
+        isZh
+          ? '按节点名称、地区、国家代码或端口号实时搜索过滤...'
+          : 'Filter by node name, region, country code, or port...',
       )}" />
     </div>
     <span class="mihub-portal-filter-count">3 / 3</span>

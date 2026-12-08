@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import type { NodeIR, SubscriptionItem } from '@/core/types.js';
 import { Gauge, Loader2, X } from '@lucide/vue';
@@ -14,13 +14,7 @@ import { scrollToPaginationStart } from '@/utils/scroll.js';
 import { isUdpOnlyProtocol, tcpingNodes } from '@/utils/ping.js';
 import { getDisabledNodeSet, normalizeDisabledNodes } from '@/core/domain/disabled-nodes.js';
 import { parseNodeInfo as parseCoreNodeInfo } from '@/core/node/geo-utils.js';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import NodeFilters from '@/components/modals/NodePreview/components/NodeFilters.vue';
 import NodeList from '@/components/modals/NodePreview/components/NodeList.vue';
@@ -37,6 +31,7 @@ interface PreviewNodeItem {
   port?: number | string;
   enabled?: boolean;
   ir?: NodeIR;
+
   [key: string]: unknown;
 }
 
@@ -205,11 +200,7 @@ const flushDisabledNodesSave = async () => {
   pendingDisabledSubId = null;
   pendingDisabledNodes = null;
   if (!subId || !nextDisabledNodes) return;
-  const res = await dataStore.patchSubscription?.(
-    subId,
-    { disabledNodes: nextDisabledNodes },
-    { silent: true },
-  );
+  const res = await dataStore.patchSubscription?.(subId, { disabledNodes: nextDisabledNodes }, { silent: true });
   if (res && !res.ok && props.show && props.subscriptionId === subId) {
     const disabledSet = getDisabledNodeSet(currentSubscriptionRecord.value);
     const restoredEnabledMap: Record<string, boolean> = {};
@@ -318,9 +309,7 @@ const testSingleNode = async (node: PreviewNodeItem) => {
   try {
     const { results } = await tcpingNodes([{ id: node.url, host, port }], 3000, false);
     const entry = results[node.url];
-    result = entry
-      ? { ...entry, status: entry.status || 'error' }
-      : { status: 'error', latency: -1, mode: 'tcping' };
+    result = entry ? { ...entry, status: entry.status || 'error' } : { status: 'error', latency: -1, mode: 'tcping' };
   } catch {
     result = { status: 'error', latency: -1, mode: 'tcping' };
   }
@@ -663,13 +652,9 @@ const loadNodes = async () => {
     nodeEnabledMap.value = nextEnabledMap;
     nodePingMap.value = {};
     const nextProtocolStats: Record<string, number> =
-      data.stats?.protocols && Object.keys(data.stats.protocols).length > 0
-        ? { ...data.stats.protocols }
-        : {};
+      data.stats?.protocols && Object.keys(data.stats.protocols).length > 0 ? { ...data.stats.protocols } : {};
     const nextRegionStats: Record<string, number> =
-      data.stats?.regions && Object.keys(data.stats.regions).length > 0
-        ? { ...data.stats.regions }
-        : {};
+      data.stats?.regions && Object.keys(data.stats.regions).length > 0 ? { ...data.stats.regions } : {};
     if (allNodes.value.length > 0 && Object.keys(nextProtocolStats).length === 0) {
       for (const node of allNodes.value) {
         const proto = String(node.protocol || 'unknown').trim() || 'unknown';
@@ -691,13 +676,13 @@ const loadNodes = async () => {
     availableProtocols.value = Object.keys(protocolStats.value)
       .filter((key) => key.trim() !== '')
       .sort((a, b) => {
-      const aIndex = protocolOrder.indexOf(a.toLowerCase());
-      const bIndex = protocolOrder.indexOf(b.toLowerCase());
-      if (aIndex === -1 && bIndex === -1) return a.localeCompare(b);
-      if (aIndex === -1) return 1;
-      if (bIndex === -1) return -1;
-      return aIndex - bIndex;
-    });
+        const aIndex = protocolOrder.indexOf(a.toLowerCase());
+        const bIndex = protocolOrder.indexOf(b.toLowerCase());
+        if (aIndex === -1 && bIndex === -1) return a.localeCompare(b);
+        if (aIndex === -1) return 1;
+        if (bIndex === -1) return -1;
+        return aIndex - bIndex;
+      });
 
     // 地区按常见地区优先排序
     const regionOrder = [
@@ -717,13 +702,13 @@ const loadNodes = async () => {
     availableRegions.value = Object.keys(regionStats.value)
       .filter((key) => key.trim() !== '')
       .sort((a, b) => {
-      const aIndex = regionOrder.indexOf(a);
-      const bIndex = regionOrder.indexOf(b);
-      if (aIndex === -1 && bIndex === -1) return a.localeCompare(b);
-      if (aIndex === -1) return 1;
-      if (bIndex === -1) return -1;
-      return aIndex - bIndex;
-    });
+        const aIndex = regionOrder.indexOf(a);
+        const bIndex = regionOrder.indexOf(b);
+        if (aIndex === -1 && bIndex === -1) return a.localeCompare(b);
+        if (aIndex === -1) return 1;
+        if (bIndex === -1) return -1;
+        return aIndex - bIndex;
+      });
 
     // 重置页码
     currentPage.value = 1;
@@ -853,200 +838,202 @@ const goToPage = (page: number) => {
       </DialogHeader>
 
       <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
-      <!-- 统计信息 (Exposed Hairline Grid Style) -->
-      <div
-        v-if="!loading && !error && Object.keys(protocolStats).length > 0"
-        class="grid grid-cols-2 lg:grid-cols-4 gap-px bg-line border border-line rounded-md overflow-hidden mb-4"
-      >
-        <div class="bg-inset px-3.5 py-3 sm:p-4">
-          <div class="text-xs font-medium text-fg-subtle uppercase tracking-wider">
-            {{ t('nodePreview.nodesTotal') }}
-          </div>
-          <div class="mt-1 text-xl font-semibold font-mono text-fg">
-            {{ allNodes.length }}
-          </div>
-        </div>
-        <div class="bg-inset px-3.5 py-3 sm:p-4">
-          <div class="text-xs font-medium text-fg-subtle uppercase tracking-wider">
-            {{ t('nodePreview.protocolTypes') }}
-          </div>
-          <div class="mt-1 text-xl font-semibold font-mono text-fg">
-            {{ Object.keys(protocolStats).length }}
-          </div>
-        </div>
-        <div class="bg-inset px-3.5 py-3 sm:p-4">
-          <div class="text-xs font-medium text-fg-subtle uppercase tracking-wider">
-            {{ t('nodePreview.regionsCount') }}
-          </div>
-          <div class="mt-1 text-xl font-semibold font-mono text-fg">
-            {{ Object.keys(regionStats).length }}
-          </div>
-        </div>
-        <div class="bg-inset px-3.5 py-3 sm:p-4">
-          <div class="text-xs font-medium text-fg-subtle uppercase tracking-wider">
-            {{ t('nodePreview.totalPages') }}
-          </div>
-          <div class="mt-1 text-xl font-semibold font-mono text-fg">
-            {{ totalPages }}
-          </div>
-        </div>
-      </div>
-
-      <!-- 筛选控件 - 统一响应式布局 -->
-      <NodeFilters
-        v-if="!loading && !error && Object.keys(protocolStats).length > 0"
-        :api-endpoint="apiEndpoint"
-        :available-protocols="availableProtocols"
-        :available-regions="availableRegions"
-        :profile-id="profileId"
-        :protocol-filter="protocolFilter"
-        :region-filter="regionFilter"
-        :search-query="searchQuery"
-        :show-processed="showProcessed"
-        :view-mode="viewMode"
-        class="mb-4"
-        @update:search-query="searchQuery = $event"
-        @update:protocol-filter="protocolFilter = $event"
-        @update:region-filter="regionFilter = $event"
-        @update:view-mode="viewMode = $event"
-        @update:show-processed="showProcessed = $event"
-      />
-
-      <!-- 测速与节点启用控制栏（仅后台预览显示） -->
-      <div
-        v-if="!loading && !error && allNodes.length > 0 && allowPing"
-        class="mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-md border border-line bg-inset/60 px-3.5 py-2.5 text-xs"
-      >
-        <div class="flex flex-wrap items-center gap-2">
-          <button
-            :disabled="isTestingLatency || filteredNodes.length === 0"
-            class="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-elevated-card px-2.5 font-medium text-fg hover:bg-hover disabled:opacity-50 transition-colors"
-            data-testid="preview-test-latency-btn"
-            type="button"
-            @click="testFilteredNodes"
-          >
-            <Loader2 v-if="isTestingLatency" class="h-3.5 w-3.5 animate-spin" />
-            <Gauge v-else class="h-3.5 w-3.5" />
-            <span>{{ isTestingLatency ? t('nodePreview.testingLatency') : t('nodePreview.testFilteredLatency') }}</span>
-          </button>
-
-          <button
-            v-if="canManageSubscriptionNodes && failedFilteredUrls.length > 0"
-            class="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-md border border-red-500/40 bg-red-500/10 px-2.5 text-status-danger hover:bg-red-500/20 transition-colors"
-            type="button"
-            @click="disableFailedNodes"
-          >
-            {{ t('nodePreview.disableFailedAction', { count: failedFilteredUrls.length }) }}
-          </button>
-
-          <button
-            v-if="canManageSubscriptionNodes && disabledCount > 0"
-            class="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent px-2.5 text-fg-muted hover:border-line-strong hover:text-fg transition-colors"
-            type="button"
-            @click="enableAllNodes"
-          >
-            {{ t('nodePreview.enableAllAction') }}
-          </button>
-        </div>
-
-        <div v-if="canManageSubscriptionNodes" class="flex flex-wrap items-center gap-3">
-          <span class="font-mono text-fg-muted">
-            {{ t('nodePreview.enabledSummary', { enabled: enabledCount, total: allNodes.length }) }}
-          </span>
-          <label class="inline-flex h-8 items-center gap-2 text-fg-muted cursor-pointer">
-            <span>{{ t('nodePreview.autoDisableFailedLabel') }}</span>
-            <Switch v-model="autoDisableFailed" />
-          </label>
-        </div>
-      </div>
-
-      <!-- 节点列表 -->
-      <div ref="nodeListStartRef" class="flex-1 overflow-hidden bg-transparent" style="min-height: 0">
-        <div ref="nodeListScrollRef" class="h-full overflow-y-auto">
-          <!-- 加载状态 -->
-          <div v-if="loading" class="flex h-64 items-center justify-center">
-            <div class="rounded-md border border-line bg-inset px-8 py-8 text-center shadow-none">
-              <div class="inline-block animate-spin rounded-full h-6 w-6 border-b-2 border-line-strong"></div>
-              <p class="mt-3 text-xs text-fg-subtle">
-                {{ t('nodePreview.loadingNodes') }}
-              </p>
+        <!-- 统计信息 (Exposed Hairline Grid Style) -->
+        <div
+          v-if="!loading && !error && Object.keys(protocolStats).length > 0"
+          class="grid grid-cols-2 lg:grid-cols-4 gap-px bg-line border border-line rounded-md overflow-hidden mb-4"
+        >
+          <div class="bg-inset px-3.5 py-3 sm:p-4">
+            <div class="text-xs font-medium text-fg-subtle uppercase tracking-wider">
+              {{ t('nodePreview.nodesTotal') }}
+            </div>
+            <div class="mt-1 text-xl font-semibold font-mono text-fg">
+              {{ allNodes.length }}
             </div>
           </div>
+          <div class="bg-inset px-3.5 py-3 sm:p-4">
+            <div class="text-xs font-medium text-fg-subtle uppercase tracking-wider">
+              {{ t('nodePreview.protocolTypes') }}
+            </div>
+            <div class="mt-1 text-xl font-semibold font-mono text-fg">
+              {{ Object.keys(protocolStats).length }}
+            </div>
+          </div>
+          <div class="bg-inset px-3.5 py-3 sm:p-4">
+            <div class="text-xs font-medium text-fg-subtle uppercase tracking-wider">
+              {{ t('nodePreview.regionsCount') }}
+            </div>
+            <div class="mt-1 text-xl font-semibold font-mono text-fg">
+              {{ Object.keys(regionStats).length }}
+            </div>
+          </div>
+          <div class="bg-inset px-3.5 py-3 sm:p-4">
+            <div class="text-xs font-medium text-fg-subtle uppercase tracking-wider">
+              {{ t('nodePreview.totalPages') }}
+            </div>
+            <div class="mt-1 text-xl font-semibold font-mono text-fg">
+              {{ totalPages }}
+            </div>
+          </div>
+        </div>
 
-          <!-- 错误状态 -->
-          <div v-else-if="error" class="flex h-64 items-center justify-center">
-            <div class="rounded-md border border-line bg-inset px-8 py-8 text-center shadow-none">
-              <div class="flex items-center justify-center gap-2 text-sm text-red-500">
-                <span class="h-1.5 w-1.5 rounded-full bg-red-500"></span>
-                <span>{{ error }}</span>
+        <!-- 筛选控件 - 统一响应式布局 -->
+        <NodeFilters
+          v-if="!loading && !error && Object.keys(protocolStats).length > 0"
+          :api-endpoint="apiEndpoint"
+          :available-protocols="availableProtocols"
+          :available-regions="availableRegions"
+          :profile-id="profileId"
+          :protocol-filter="protocolFilter"
+          :region-filter="regionFilter"
+          :search-query="searchQuery"
+          :show-processed="showProcessed"
+          :view-mode="viewMode"
+          class="mb-4"
+          @update:search-query="searchQuery = $event"
+          @update:protocol-filter="protocolFilter = $event"
+          @update:region-filter="regionFilter = $event"
+          @update:view-mode="viewMode = $event"
+          @update:show-processed="showProcessed = $event"
+        />
+
+        <!-- 测速与节点启用控制栏（仅后台预览显示） -->
+        <div
+          v-if="!loading && !error && allNodes.length > 0 && allowPing"
+          class="mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-md border border-line bg-inset/60 px-3.5 py-2.5 text-xs"
+        >
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              :disabled="isTestingLatency || filteredNodes.length === 0"
+              class="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-elevated-card px-2.5 font-medium text-fg hover:bg-hover disabled:opacity-50 transition-colors"
+              data-testid="preview-test-latency-btn"
+              type="button"
+              @click="testFilteredNodes"
+            >
+              <Loader2 v-if="isTestingLatency" class="h-3.5 w-3.5 animate-spin" />
+              <Gauge v-else class="h-3.5 w-3.5" />
+              <span>{{
+                isTestingLatency ? t('nodePreview.testingLatency') : t('nodePreview.testFilteredLatency')
+              }}</span>
+            </button>
+
+            <button
+              v-if="canManageSubscriptionNodes && failedFilteredUrls.length > 0"
+              class="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-md border border-red-500/40 bg-red-500/10 px-2.5 text-status-danger hover:bg-red-500/20 transition-colors"
+              type="button"
+              @click="disableFailedNodes"
+            >
+              {{ t('nodePreview.disableFailedAction', { count: failedFilteredUrls.length }) }}
+            </button>
+
+            <button
+              v-if="canManageSubscriptionNodes && disabledCount > 0"
+              class="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent px-2.5 text-fg-muted hover:border-line-strong hover:text-fg transition-colors"
+              type="button"
+              @click="enableAllNodes"
+            >
+              {{ t('nodePreview.enableAllAction') }}
+            </button>
+          </div>
+
+          <div v-if="canManageSubscriptionNodes" class="flex flex-wrap items-center gap-3">
+            <span class="font-mono text-fg-muted">
+              {{ t('nodePreview.enabledSummary', { enabled: enabledCount, total: allNodes.length }) }}
+            </span>
+            <label class="inline-flex h-8 items-center gap-2 text-fg-muted cursor-pointer">
+              <span>{{ t('nodePreview.autoDisableFailedLabel') }}</span>
+              <Switch v-model="autoDisableFailed" />
+            </label>
+          </div>
+        </div>
+
+        <!-- 节点列表 -->
+        <div ref="nodeListStartRef" class="flex-1 overflow-hidden bg-transparent" style="min-height: 0">
+          <div ref="nodeListScrollRef" class="h-full overflow-y-auto">
+            <!-- 加载状态 -->
+            <div v-if="loading" class="flex h-64 items-center justify-center">
+              <div class="rounded-md border border-line bg-inset px-8 py-8 text-center shadow-none">
+                <div class="inline-block animate-spin rounded-full h-6 w-6 border-b-2 border-line-strong"></div>
+                <p class="mt-3 text-xs text-fg-subtle">
+                  {{ t('nodePreview.loadingNodes') }}
+                </p>
               </div>
-              <button
-                class="mt-4 rounded-md bg-accent px-4 py-1.5 text-xs font-medium text-accent-fg transition-colors hover:opacity-90"
-                @click="loadNodes"
-              >
-                {{ t('common.retry') }}
-              </button>
             </div>
-          </div>
 
-          <!-- 无数据状态 -->
-          <div v-else-if="paginatedNodes.length === 0" class="flex h-64 items-center justify-center">
-            <div class="rounded-md border border-dashed border-line bg-transparent px-8 py-8 text-center">
-              <p class="text-xs text-fg-subtle">
-                {{ t('nodePreview.noMatchingNodes') }}
-              </p>
+            <!-- 错误状态 -->
+            <div v-else-if="error" class="flex h-64 items-center justify-center">
+              <div class="rounded-md border border-line bg-inset px-8 py-8 text-center shadow-none">
+                <div class="flex items-center justify-center gap-2 text-sm text-red-500">
+                  <span class="h-1.5 w-1.5 rounded-full bg-red-500"></span>
+                  <span>{{ error }}</span>
+                </div>
+                <button
+                  class="mt-4 rounded-md bg-accent px-4 py-1.5 text-xs font-medium text-accent-fg transition-colors hover:opacity-90"
+                  @click="loadNodes"
+                >
+                  {{ t('common.retry') }}
+                </button>
+              </div>
             </div>
-          </div>
 
-          <!-- 节点列表/卡片视图 -->
-          <div v-else class="flex h-full flex-col">
-            <!-- 简洁列表视图 (仅大屏桌面端) -->
-            <NodeList
-              v-if="effectiveViewMode === 'list'"
-              :allow-ping="allowPing"
-              :get-protocol-style="getProtocolStyle"
-              :node-enabled-map="nodeEnabledMap"
-              :node-ping-map="nodePingMap"
-              :nodes="paginatedNodes"
-              :parse-node-info="parseNodeInfo"
-              :selected-urls="selectedUrls"
-              :selection-mode="pickingMode"
-              :show-node-switch="canManageSubscriptionNodes"
-              @detail="openNodeDetail"
-              @ping="testSingleNode"
-              @toggle-enabled="handleToggleNodeEnabled"
-              @toggle-select="toggleNodeSelection"
-            />
+            <!-- 无数据状态 -->
+            <div v-else-if="paginatedNodes.length === 0" class="flex h-64 items-center justify-center">
+              <div class="rounded-md border border-dashed border-line bg-transparent px-8 py-8 text-center">
+                <p class="text-xs text-fg-subtle">
+                  {{ t('nodePreview.noMatchingNodes') }}
+                </p>
+              </div>
+            </div>
 
-            <!-- 卡片视图 container -->
-            <NodeCard
-              v-else
-              :allow-ping="allowPing"
-              :get-protocol-style="getProtocolStyle"
-              :node-enabled-map="nodeEnabledMap"
-              :node-ping-map="nodePingMap"
-              :nodes="paginatedNodes"
-              :parse-node-info="parseNodeInfo"
-              :selected-urls="selectedUrls"
-              :selection-mode="pickingMode"
-              :show-node-switch="canManageSubscriptionNodes"
-              @detail="openNodeDetail"
-              @ping="testSingleNode"
-              @toggle-enabled="handleToggleNodeEnabled"
-              @toggle-select="toggleNodeSelection"
-            />
+            <!-- 节点列表/卡片视图 -->
+            <div v-else class="flex h-full flex-col">
+              <!-- 简洁列表视图 (仅大屏桌面端) -->
+              <NodeList
+                v-if="effectiveViewMode === 'list'"
+                :allow-ping="allowPing"
+                :get-protocol-style="getProtocolStyle"
+                :node-enabled-map="nodeEnabledMap"
+                :node-ping-map="nodePingMap"
+                :nodes="paginatedNodes"
+                :parse-node-info="parseNodeInfo"
+                :selected-urls="selectedUrls"
+                :selection-mode="pickingMode"
+                :show-node-switch="canManageSubscriptionNodes"
+                @detail="openNodeDetail"
+                @ping="testSingleNode"
+                @toggle-enabled="handleToggleNodeEnabled"
+                @toggle-select="toggleNodeSelection"
+              />
+
+              <!-- 卡片视图 container -->
+              <NodeCard
+                v-else
+                :allow-ping="allowPing"
+                :get-protocol-style="getProtocolStyle"
+                :node-enabled-map="nodeEnabledMap"
+                :node-ping-map="nodePingMap"
+                :nodes="paginatedNodes"
+                :parse-node-info="parseNodeInfo"
+                :selected-urls="selectedUrls"
+                :selection-mode="pickingMode"
+                :show-node-switch="canManageSubscriptionNodes"
+                @detail="openNodeDetail"
+                @ping="testSingleNode"
+                @toggle-enabled="handleToggleNodeEnabled"
+                @toggle-select="toggleNodeSelection"
+              />
+            </div>
           </div>
         </div>
-      </div>
 
-      <NodePagination
-        v-if="!loading && !error"
-        :current-page="currentPage"
-        :page-size="pageSize"
-        :total-items="filteredTotalCount"
-        :total-pages="totalPages"
-        @go-to-page="goToPage"
-      />
+        <NodePagination
+          v-if="!loading && !error"
+          :current-page="currentPage"
+          :page-size="pageSize"
+          :total-items="filteredTotalCount"
+          :total-pages="totalPages"
+          @go-to-page="goToPage"
+        />
       </div>
 
       <DialogFooter v-if="pickingMode">

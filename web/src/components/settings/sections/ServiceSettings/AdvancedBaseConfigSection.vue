@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import type { AdvancedBaseConfig } from '@/core/types.js';
 import { Trash2 } from '@lucide/vue';

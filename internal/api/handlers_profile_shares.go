@@ -117,17 +117,17 @@ func (rt *Router) handleProfileShareCreate(w http.ResponseWriter, r *http.Reques
 
 	nowMs := time.Now().UnixMilli()
 	share := repo.ProfileShare{
-		ID:            repo.GenerateProfileShareID(),
-		ProfileID:     profileID,
-		Enabled:       true,
-		GraceSeconds:  60,
-		ExpireMode:    "never",
-		ClientPolicy:  "inherit",
-		IPWindowHours: 24,
-		FailAction:    "disguise",
+		ID:             repo.GenerateProfileShareID(),
+		ProfileID:      profileID,
+		Enabled:        true,
+		GraceSeconds:   60,
+		ExpireMode:     "never",
+		ClientPolicy:   "inherit",
+		IPWindowHours:  24,
+		FailAction:     "disguise",
 		AllowedClients: []string{},
-		CreatedAt:     nowMs,
-		UpdatedAt:     nowMs,
+		CreatedAt:      nowMs,
+		UpdatedAt:      nowMs,
 	}
 
 	if err := rt.applyAndValidateSharePayload(r.Context(), &share, body, true, nowMs); err != nil {

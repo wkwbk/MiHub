@@ -3,16 +3,7 @@
  * 这些路径与公开页、订阅路由或静态资源/API 冲突，
  * 不允许用作自定义管理后台路径（默认 /panel 除外）或订阅 URL 路径（默认 /sub 除外）。
  */
-const RESERVED_PATH_ROOTS = Object.freeze([
-  'api',
-  'cron',
-  'panel',
-  'sub',
-  'assets',
-  'icons',
-  '_desktop',
-  '@vite',
-]);
+const RESERVED_PATH_ROOTS = Object.freeze(['api', 'cron', 'panel', 'sub', 'assets', 'icons', '_desktop', '@vite']);
 
 const RESERVED_PATH_ROOT_SET: ReadonlySet<string> = new Set(RESERVED_PATH_ROOTS);
 

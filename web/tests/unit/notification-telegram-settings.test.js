@@ -173,7 +173,9 @@ describe('Unified NotificationChannelsCard & TelegramBotCard', () => {
     });
 
     // Switch to dedicated bot mode -> sync disabled until dedicated token entered
-    await wrapper.get('[data-testid="telegram-bot-mode-dedicated"]').trigger('mousedown', { button: 0, ctrlKey: false });
+    await wrapper
+      .get('[data-testid="telegram-bot-mode-dedicated"]')
+      .trigger('mousedown', { button: 0, ctrlKey: false });
     await flushPromises();
     expect(wrapper.props('settings').telegramPushConfig.useSharedBot).toBe(false);
     expect(wrapper.get('[data-testid="telegram-bot-sync-btn"]').attributes('disabled')).toBeDefined();

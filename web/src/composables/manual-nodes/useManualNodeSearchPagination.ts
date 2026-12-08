@@ -1,8 +1,8 @@
-import { computed, ref, watch, type Ref } from 'vue';
+import { computed, ref, type Ref, watch } from 'vue';
 import { DEFAULT_LIST_PAGE_SIZE, normalizeListPageSize } from '@/constants/pagination.js';
 import {
-  filterManualNodes,
   type FilterableManualNode,
+  filterManualNodes,
   type NodeAttributeFilters,
   type NodeInspectMap,
 } from '@/composables/manual-nodes/filters.js';

@@ -152,7 +152,10 @@ describe('single node actions and QR code', () => {
       },
     });
 
-    await unsupportedWrapper.get('[data-testid="node-detail-qrcode-tab"]').trigger('mousedown', { button: 0, ctrlKey: false });
+    await unsupportedWrapper.get('[data-testid="node-detail-qrcode-tab"]').trigger('mousedown', {
+      button: 0,
+      ctrlKey: false,
+    });
     await flushPromises();
     expect(unsupportedWrapper.find('canvas').exists()).toBe(true);
   });

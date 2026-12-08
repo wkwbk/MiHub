@@ -59,10 +59,7 @@ export function reconnectAgentWorker<T = unknown>(id: string): Promise<T> {
   return postJSON<T>(AGENT_PATHS.workerReconnect(id));
 }
 
-export function deleteAgentWorker<T = unknown>(
-  id: string,
-  options?: { revoke?: boolean },
-): Promise<T> {
+export function deleteAgentWorker<T = unknown>(id: string, options?: { revoke?: boolean }): Promise<T> {
   const base = AGENT_PATHS.worker(id);
   const url = options?.revoke ? `${base}?revoke=1` : base;
   return request<T>(url, { method: 'DELETE' });
@@ -72,10 +69,7 @@ export function sendAgentWorkerCommand<T = unknown>(id: string, payload: unknown
   return postJSON<T>(AGENT_PATHS.workerCommand(id), payload);
 }
 
-export function fetchAgentWorkerLogs<T = unknown>(
-  id: string,
-  options?: { refresh?: boolean },
-): Promise<T> {
+export function fetchAgentWorkerLogs<T = unknown>(id: string, options?: { refresh?: boolean }): Promise<T> {
   const base = AGENT_PATHS.workerLogs(id);
   return request<T>(options?.refresh ? `${base}?refresh=1` : base);
 }

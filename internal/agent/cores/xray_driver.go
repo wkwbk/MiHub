@@ -90,25 +90,25 @@ func newXrayDriver() *xrayDriver {
 			DefaultPort:       24447,
 		},
 		{
-			ID:                "hysteria",
-			Label:             "Hysteria2 (原生)",
-			Category:          "quic",
-			Summary:           "Xray-core 原生内置的 Hysteria2 协议（基于 QUIC + Brutal 拥塞控制），单跑 Xray 节点即可提供高速 UDP 代理，无需额外部署 sing-box。",
-			Guide:             "1. 确认节点 Xray-core 版本支持原生 hysteria（v25.10+）；2. 在「传输与安全」页填写真实 TLS 证书路径或选已有托管证书；3. 如需抗封锁混淆，下方开启 Salamander 并填写混淆密码（底层自动生成 Xray finalmask）；4. 保存后直接复制 hysteria2:// 链接导入任意 Hysteria2 客户端即可。",
-			ClientsSupported:  []string{"v2rayNG", "v2rayN", "Shadowrocket", "Mihomo", "sing-box"},
-			ProtocolSection:   "hysteria2",
-			CanTransport:      false,
-			AllowedNetworks:   []string{"hysteria"},
-			DefaultNetwork:    "hysteria",
-			CanSecurity:       true,
-			AllowedSecurities: []string{"tls"},
-			DefaultSecurity:   "tls",
-			CanSniffing:       true,
-			CanSockopt:        true,
+			ID:                  "hysteria",
+			Label:               "Hysteria2 (原生)",
+			Category:            "quic",
+			Summary:             "Xray-core 原生内置的 Hysteria2 协议（基于 QUIC + Brutal 拥塞控制），单跑 Xray 节点即可提供高速 UDP 代理，无需额外部署 sing-box。",
+			Guide:               "1. 确认节点 Xray-core 版本支持原生 hysteria（v25.10+）；2. 在「传输与安全」页填写真实 TLS 证书路径或选已有托管证书；3. 如需抗封锁混淆，下方开启 Salamander 并填写混淆密码（底层自动生成 Xray finalmask）；4. 保存后直接复制 hysteria2:// 链接导入任意 Hysteria2 客户端即可。",
+			ClientsSupported:    []string{"v2rayNG", "v2rayN", "Shadowrocket", "Mihomo", "sing-box"},
+			ProtocolSection:     "hysteria2",
+			CanTransport:        false,
+			AllowedNetworks:     []string{"hysteria"},
+			DefaultNetwork:      "hysteria",
+			CanSecurity:         true,
+			AllowedSecurities:   []string{"tls"},
+			DefaultSecurity:     "tls",
+			CanSniffing:         true,
+			CanSockopt:          true,
 			SupportsPortHopping: true,
-			UsesPassword:      true,
-			DefaultPort:       8443,
-			DefaultAlpn:       []string{"h3"},
+			UsesPassword:        true,
+			DefaultPort:         8443,
+			DefaultAlpn:         []string{"h3"},
 			Fields: []FieldSchema{
 				{
 					Key:         "udpIdleTimeout",
@@ -421,11 +421,11 @@ func newXrayDriver() *xrayDriver {
 	}
 }
 
-func (d *xrayDriver) ID() string                          { return CoreXray }
-func (d *xrayDriver) Order() int                          { return 10 }
-func (d *xrayDriver) Descriptor() CoreDescriptor          { return d.desc }
-func (d *xrayDriver) Presets() []InboundPresetDescriptor  { return d.presets }
-func (d *xrayDriver) Transports() []TransportDescriptor   { return d.transports }
+func (d *xrayDriver) ID() string                         { return CoreXray }
+func (d *xrayDriver) Order() int                         { return 10 }
+func (d *xrayDriver) Descriptor() CoreDescriptor         { return d.desc }
+func (d *xrayDriver) Presets() []InboundPresetDescriptor { return d.presets }
+func (d *xrayDriver) Transports() []TransportDescriptor  { return d.transports }
 
 func (d *xrayDriver) SupportsProtocol(proto string) (ProtocolCapability, bool) {
 	c, ok := d.protoBy[strings.ToLower(strings.TrimSpace(proto))]

@@ -1,5 +1,14 @@
-<script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch, type ComponentPublicInstance } from 'vue';
+<script lang="ts" setup>
+import {
+  type ComponentPublicInstance,
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onMounted,
+  onUnmounted,
+  ref,
+  watch,
+} from 'vue';
 import type {
   AnnouncementConfig,
   CustomPageConfig,
@@ -7,8 +16,10 @@ import type {
   HeroConfig,
   PublicProfileItem,
 } from '@/core/types.js';
-import type { PublicClientsConfig, PublicClientItem } from '@/core/domain/default-public-clients.js';
+import type { PublicClientItem, PublicClientsConfig } from '@/core/domain/default-public-clients.js';
+import { normalizePublicClientsConfig } from '@/core/domain/default-public-clients.js';
 import type { PublicCoresConfig } from '@/core/domain/default-public-cores.js';
+import { normalizePublicCoresConfig } from '@/core/domain/default-public-cores.js';
 import type { PublicLinksConfig } from '@/core/domain/default-public-links.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { hasStoredLocale, useI18n } from '@/i18n/index.js';
@@ -21,8 +32,6 @@ import PublicClientsSection from '@/components/public/PublicClientsSection.vue';
 import PublicCoresSection from '@/components/public/PublicCoresSection.vue';
 import PublicLinksSection from '@/components/public/PublicLinksSection.vue';
 import { AlertTriangle } from '@lucide/vue';
-import { normalizePublicClientsConfig } from '@/core/domain/default-public-clients.js';
-import { normalizePublicCoresConfig } from '@/core/domain/default-public-cores.js';
 import {
   collectPublicReleaseQueries,
   mergeBatchReleaseResponse,
@@ -54,6 +63,7 @@ interface PublicPageConfig {
   guestbook?: Partial<GuestbookConfig>;
   customPage?: Partial<CustomPageConfig>;
   defaultLocale?: string;
+
   [key: string]: unknown;
 }
 
@@ -74,9 +84,7 @@ const publicProfiles = computed<PublicProfileItem[]>(() =>
   publicProfilesQueryData.value?.success ? publicProfilesQueryData.value.data || [] : [],
 );
 const config = computed<PublicPageConfig>(() =>
-  publicProfilesQueryData.value?.success
-    ? ((publicProfilesQueryData.value.config || {}) as PublicPageConfig)
-    : {},
+  publicProfilesQueryData.value?.success ? ((publicProfilesQueryData.value.config || {}) as PublicPageConfig) : {},
 );
 const loading = computed(() => isPublicProfilesPending.value || isPublicProfilesFetching.value);
 const error = computed<string | null>(() => {
@@ -222,12 +230,8 @@ const cancelPendingReleasesBatch = () => {
 const fetchCombinedPublicReleases = async () => {
   const clientsCfg = normalizePublicClientsConfig(publicClients.value);
   const coresCfg = normalizePublicCoresConfig(publicCores.value);
-  const enabledClients = clientsCfg.enabled
-    ? (clientsCfg.items || []).filter((item) => item.enabled !== false)
-    : [];
-  const enabledCores = coresCfg.enabled
-    ? (coresCfg.items || []).filter((item) => item.enabled !== false)
-    : [];
+  const enabledClients = clientsCfg.enabled ? (clientsCfg.items || []).filter((item) => item.enabled !== false) : [];
+  const enabledCores = coresCfg.enabled ? (coresCfg.items || []).filter((item) => item.enabled !== false) : [];
 
   const { repos, appStoreIds, keys } = collectPublicReleaseQueries(enabledClients, enabledCores, fetchedReleaseKeys);
   if (repos.length === 0 && appStoreIds.length === 0) return;
@@ -437,11 +441,7 @@ onMounted(() => {
   fetchClients();
   fetchPublicCores();
   fetchPublicLinks();
-  cancelModalPrefetch = scheduleIdlePrefetch([
-    loadNodePreviewModal,
-    loadGuestbookModal,
-    loadQuickImportModal,
-  ]);
+  cancelModalPrefetch = scheduleIdlePrefetch([loadNodePreviewModal, loadGuestbookModal, loadQuickImportModal]);
 });
 
 watch(
@@ -685,14 +685,19 @@ onUnmounted(() => {
 
     <NodePreviewModal
       v-if="lazyModals.preview"
+      :api-endpoint="API_ENDPOINTS.PUBLIC_PREVIEW"
       :profile-id="previewProfileId"
       :profile-name="previewProfileName"
       :show="showPreviewModal"
-      :api-endpoint="API_ENDPOINTS.PUBLIC_PREVIEW"
       @update:show="showPreviewModal = $event"
     />
 
-    <GuestbookModal v-if="lazyModals.guestbook" :config="guestbookConfig" :show="showGuestbookModal" @close="showGuestbookModal = false" />
+    <GuestbookModal
+      v-if="lazyModals.guestbook"
+      :config="guestbookConfig"
+      :show="showGuestbookModal"
+      @close="showGuestbookModal = false"
+    />
 
     <QuickImportModal
       v-if="lazyModals.quickImport"

@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import { GitBranch } from '@lucide/vue';
 import SecretInput from '@/components/settings/SecretInput.vue';

@@ -76,13 +76,13 @@ func encodeGBKForTest(t *testing.T, s string) []byte {
 
 func TestNormalizeASNAndPublicIP(t *testing.T) {
 	asnCases := map[string]string{
-		"":              "",
-		"   ":           "",
-		"4837":          "AS4837",
-		"as45090":       "AS45090",
-		"AS 13335":      "AS13335",
+		"":                "",
+		"   ":             "",
+		"4837":            "AS4837",
+		"as45090":         "AS45090",
+		"AS 13335":        "AS13335",
 		"AS4134 CHINANET": "AS4134",
-		"Cloudflare":    "",
+		"Cloudflare":      "",
 	}
 	for in, want := range asnCases {
 		if got := NormalizeASN(in); got != want {

@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, nextTick, ref } from 'vue';
 import { Loader2 } from '@lucide/vue';
 import type { ManualNodeItem } from '@/core/types.js';
@@ -9,7 +9,7 @@ import SortingBanner from '@/components/shared/SortingBanner.vue';
 import EmptyState from '@/components/ui/EmptyState.vue';
 import { useI18n } from '@/i18n/index.js';
 import { useDataStore } from '@/stores/useDataStore.js';
-import { hasDragOrderChanged, type DragEndEvent } from '@/composables/useSortingMode.js';
+import { type DragEndEvent, hasDragOrderChanged } from '@/composables/useSortingMode.js';
 import { DEFAULT_LIST_PAGE_SIZE } from '@/constants/pagination.js';
 import { scrollToPaginationStart } from '@/utils/scroll.js';
 import type { NodeInspectMap } from '@/composables/manual-nodes/filters.js';
@@ -237,8 +237,8 @@ const handleDragEnd = (evt: DragEndEvent) => {
   </div>
   <div
     v-else-if="dataStore.isLoading"
-    data-testid="node-table-initial-loading"
     class="rounded-md border border-line bg-surface card-shadow px-6 py-12 text-center text-xs text-fg-muted"
+    data-testid="node-table-initial-loading"
   >
     <Loader2 class="mx-auto mb-2 h-5 w-5 animate-spin text-fg-muted" />
     <span>{{ t('common.loading') }}</span>

@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import { useI18n } from '@/i18n/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -38,7 +38,11 @@ const xdriveNeedsVlessEnc = computed(() => {
       <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.transportProtocolLabel') }}</span>
       <Select
         :model-value="form.network"
-        @update:model-value="(val) => { form.network = String(val) as typeof form.network; }"
+        @update:model-value="
+          (val) => {
+            form.network = String(val) as typeof form.network;
+          }
+        "
       >
         <SelectTrigger size="sm">
           <SelectValue />
@@ -80,13 +84,13 @@ const xdriveNeedsVlessEnc = computed(() => {
     <!-- XDrive requires VLESS Encryption (decryption/encryption != none) -->
     <div
       v-if="form.protocol === 'vless' && form.network === 'xdrive'"
-      data-testid="xdrive-vless-enc-banner"
-      class="rounded-md border p-2.5 flex flex-wrap items-center justify-between gap-2"
       :class="
         xdriveNeedsVlessEnc
           ? 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200'
           : 'border-emerald-500/30 bg-emerald-500/5 text-emerald-800 dark:text-emerald-200'
       "
+      class="rounded-md border p-2.5 flex flex-wrap items-center justify-between gap-2"
+      data-testid="xdrive-vless-enc-banner"
     >
       <span class="text-[11px] leading-relaxed">
         {{
@@ -96,15 +100,15 @@ const xdriveNeedsVlessEnc = computed(() => {
         }}
       </span>
       <button
-        type="button"
-        data-testid="xdrive-generate-vless-enc-btn"
-        class="inline-flex h-7 px-2.5 items-center rounded-md border text-xs font-medium transition-colors disabled:opacity-50"
         :class="
           xdriveNeedsVlessEnc
             ? 'border-amber-500/50 bg-amber-500/15 hover:bg-amber-500/25 text-amber-900 dark:text-amber-100'
             : 'border-line bg-transparent text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg'
         "
         :disabled="generatingVlessEnc"
+        class="inline-flex h-7 px-2.5 items-center rounded-md border text-xs font-medium transition-colors disabled:opacity-50"
+        data-testid="xdrive-generate-vless-enc-btn"
+        type="button"
         @click="emit('generate-vless-enc-keys')"
       >
         {{
@@ -140,18 +144,18 @@ const xdriveNeedsVlessEnc = computed(() => {
           <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.reqPathLabel') }}</span>
           <input
             v-model="form.tcpHttpPath"
-            type="text"
-            placeholder="/,/api"
             class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+            placeholder="/,/api"
+            type="text"
           />
         </label>
         <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
           <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.reqHostLabel') }}</span>
           <input
             v-model="form.tcpHttpHost"
-            type="text"
             :placeholder="t('agents.modals.inboundEditor.reqHostPlaceholder')"
             class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+            type="text"
           />
         </label>
       </template>
@@ -175,9 +179,9 @@ const xdriveNeedsVlessEnc = computed(() => {
         <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.kcpSeedLabel') }}</span>
         <input
           v-model="form.kcpSeed"
-          type="text"
           :placeholder="t('agents.modals.inboundEditor.kcpSeedPlaceholder')"
           class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+          type="text"
         />
       </label>
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -185,32 +189,32 @@ const xdriveNeedsVlessEnc = computed(() => {
           <span class="text-[11px] text-fg-muted">MTU</span>
           <input
             v-model.number="form.kcpMtu"
-            type="number"
             class="w-full h-8 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            type="number"
           />
         </label>
         <label class="space-y-1">
           <span class="text-[11px] text-fg-muted">TTI (ms)</span>
           <input
             v-model.number="form.kcpTti"
-            type="number"
             class="w-full h-8 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            type="number"
           />
         </label>
         <label class="space-y-1">
           <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.kcpUplinkMbps') }}</span>
           <input
             v-model.number="form.kcpUplinkCapacity"
-            type="number"
             class="w-full h-8 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            type="number"
           />
         </label>
         <label class="space-y-1">
           <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.kcpDownlinkMbps') }}</span>
           <input
             v-model.number="form.kcpDownlinkCapacity"
-            type="number"
             class="w-full h-8 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            type="number"
           />
         </label>
       </div>
@@ -225,17 +229,17 @@ const xdriveNeedsVlessEnc = computed(() => {
         <span class="text-fg-muted sm:text-right">WS Path</span>
         <input
           v-model="form.wsPath"
-          type="text"
           class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+          type="text"
         />
       </label>
       <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
         <span class="text-fg-muted sm:text-right">WS Host</span>
         <input
           v-model="form.wsHost"
-          type="text"
           :placeholder="t('agents.modals.inboundEditor.optionalPlaceholder')"
           class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg"
+          type="text"
         />
       </label>
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
@@ -245,19 +249,21 @@ const xdriveNeedsVlessEnc = computed(() => {
           <span class="text-fg-muted">heartbeatPeriod(s):</span>
           <input
             v-model.number="form.wsHeartbeatPeriod"
-            type="number"
-            min="0"
             class="w-24 h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+            min="0"
+            type="number"
           />
         </div>
       </div>
       <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right pt-1.5">{{ t('agents.modals.inboundEditor.customHeadersLabel') }}</span>
+        <span class="text-fg-muted sm:text-right pt-1.5">{{
+          t('agents.modals.inboundEditor.customHeadersLabel')
+        }}</span>
         <Textarea
           v-model="form.wsHeadersText"
-          rows="2"
           :placeholder="t('agents.modals.inboundEditor.customHeadersPlaceholder')"
           class="py-1.5 text-xs font-mono"
+          rows="2"
         />
       </label>
     </template>
@@ -267,17 +273,17 @@ const xdriveNeedsVlessEnc = computed(() => {
         <span class="text-fg-muted sm:text-right">ServiceName</span>
         <input
           v-model="form.grpcServiceName"
-          type="text"
           class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+          type="text"
         />
       </label>
       <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
         <span class="text-fg-muted sm:text-right">Authority</span>
         <input
           v-model="form.grpcAuthority"
-          type="text"
           :placeholder="t('agents.modals.inboundEditor.grpcAuthorityPlaceholder')"
           class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+          type="text"
         />
       </label>
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
@@ -286,17 +292,17 @@ const xdriveNeedsVlessEnc = computed(() => {
           <Switch v-model="form.grpcMultiMode" />
           <input
             v-model.number="form.grpcIdleTimeout"
-            type="number"
+            class="w-24 h-8 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
             min="0"
             placeholder="idle(s)"
-            class="w-24 h-8 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            type="number"
           />
           <input
             v-model.number="form.grpcHealthCheckTimeout"
-            type="number"
+            class="w-24 h-8 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
             min="0"
             placeholder="health(s)"
-            class="w-24 h-8 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            type="number"
           />
         </div>
       </div>
@@ -307,17 +313,17 @@ const xdriveNeedsVlessEnc = computed(() => {
         <span class="text-fg-muted sm:text-right">XHTTP Path</span>
         <input
           v-model="form.xhttpPath"
-          type="text"
           class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+          type="text"
         />
       </label>
       <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
         <span class="text-fg-muted sm:text-right">XHTTP Host</span>
         <input
           v-model="form.xhttpHost"
-          type="text"
           :placeholder="t('agents.modals.inboundEditor.optionalPlaceholder')"
           class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg"
+          type="text"
         />
       </label>
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
@@ -338,27 +344,27 @@ const xdriveNeedsVlessEnc = computed(() => {
           <span class="text-[11px] text-fg-muted">scMaxEachPostBytes</span>
           <input
             v-model="form.xhttpScMaxEachPostBytes"
-            type="text"
             :placeholder="t('agents.modals.inboundEditor.xhttpScMaxPlaceholder')"
             class="w-full h-8 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            type="text"
           />
         </label>
         <label class="space-y-1">
           <span class="text-[11px] text-fg-muted">scMinPostsIntervalMs</span>
           <input
             v-model="form.xhttpScMinPostsIntervalMs"
-            type="text"
             :placeholder="t('agents.modals.inboundEditor.xhttpScMinPlaceholder')"
             class="w-full h-8 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            type="text"
           />
         </label>
         <label class="space-y-1">
           <span class="text-[11px] text-fg-muted">xPaddingBytes</span>
           <input
             v-model="form.xhttpPaddingBytes"
-            type="text"
             :placeholder="t('agents.modals.inboundEditor.xhttpPaddingPlaceholder')"
             class="w-full h-8 px-2 rounded border border-line bg-inset text-xs font-mono text-fg"
+            type="text"
           />
         </label>
       </div>
@@ -367,12 +373,14 @@ const xdriveNeedsVlessEnc = computed(() => {
         <Switch v-model="form.xhttpNoGrpcHeader" />
       </div>
       <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right pt-1.5">{{ t('agents.modals.inboundEditor.customHeadersLabel') }}</span>
+        <span class="text-fg-muted sm:text-right pt-1.5">{{
+          t('agents.modals.inboundEditor.customHeadersLabel')
+        }}</span>
         <Textarea
           v-model="form.xhttpHeadersText"
-          rows="2"
           :placeholder="t('agents.modals.inboundEditor.customHeadersPlaceholder')"
           class="py-1.5 text-xs font-mono"
+          rows="2"
         />
       </label>
     </template>
@@ -382,17 +390,17 @@ const xdriveNeedsVlessEnc = computed(() => {
         <span class="text-fg-muted sm:text-right">Path</span>
         <input
           v-model="form.httpupgradePath"
-          type="text"
           class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+          type="text"
         />
       </label>
       <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
         <span class="text-fg-muted sm:text-right">Host</span>
         <input
           v-model="form.httpupgradeHost"
-          type="text"
           :placeholder="t('agents.modals.inboundEditor.httpupgradeHostPlaceholder')"
           class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg"
+          type="text"
         />
       </label>
       <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
@@ -400,12 +408,14 @@ const xdriveNeedsVlessEnc = computed(() => {
         <Switch v-model="form.httpupgradeAcceptProxyProtocol" />
       </div>
       <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right pt-1.5">{{ t('agents.modals.inboundEditor.customHeadersLabel') }}</span>
+        <span class="text-fg-muted sm:text-right pt-1.5">{{
+          t('agents.modals.inboundEditor.customHeadersLabel')
+        }}</span>
         <Textarea
           v-model="form.httpupgradeHeadersText"
-          rows="2"
           :placeholder="t('agents.modals.inboundEditor.customHeadersPlaceholder')"
           class="py-1.5 text-xs font-mono"
+          rows="2"
         />
       </label>
     </template>

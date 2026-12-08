@@ -3,6 +3,7 @@ import { ref, type Ref } from 'vue';
 export interface DragEndEvent {
   oldIndex?: number;
   newIndex?: number;
+
   [key: string]: unknown;
 }
 

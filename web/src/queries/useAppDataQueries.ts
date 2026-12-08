@@ -1,8 +1,8 @@
 import {
-  useMutation,
-  useQuery,
   type QueryClient,
+  useMutation,
   type UseMutationOptions,
+  useQuery,
   type UseQueryOptions,
 } from '@tanstack/vue-query';
 import type {
@@ -18,7 +18,7 @@ import type {
   TransformMode,
 } from '@/core/types.js';
 import { api } from '@/lib/http.js';
-import { fetchSettings, type ApiResult } from '@/lib/api.js';
+import { type ApiResult, fetchSettings } from '@/lib/api.js';
 import { QUERY_KEYS, resolveComponentQueryClient } from '@/lib/query-client.js';
 import { TIMING } from '@/constants/timing.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
@@ -33,6 +33,7 @@ export interface RuleTemplateItem {
   description?: string;
   enabled?: boolean;
   content?: string;
+
   [key: string]: unknown;
 }
 
@@ -120,6 +121,7 @@ export interface RawAppDataPayload {
   ruleTemplates?: RuleTemplateItem[];
   config?: Partial<AppSettingsConfig> | null;
   error?: string;
+
   [key: string]: unknown;
 }
 
@@ -264,9 +266,7 @@ export async function fetchAppDataWithQueryClient(
 export async function saveSettingsWithQueryClient(
   queryClient: QueryClient,
   newSettings: Partial<AppSettingsConfig>,
-  {
-    preferencesOnly = false,
-  }: { preferencesOnly?: boolean; currentConfig?: Partial<AppSettingsConfig> } = {},
+  { preferencesOnly = false }: { preferencesOnly?: boolean; currentConfig?: Partial<AppSettingsConfig> } = {},
 ): Promise<SaveSettingsResponse> {
   await queryClient.cancelQueries({ queryKey: QUERY_KEYS.appData });
   const previousSnapshot = queryClient.getQueryData<AppDataSnapshot>(QUERY_KEYS.appData);

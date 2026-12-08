@@ -1,5 +1,5 @@
-<script setup lang="ts">
-import { computed, type ComponentPublicInstance } from 'vue';
+<script lang="ts" setup>
+import { type ComponentPublicInstance, computed } from 'vue';
 import type { PublicProfileItem } from '@/core/types.js';
 import { Download, Eye, Link2, QrCode } from '@lucide/vue';
 import QRCodeOverlay from '@/components/public/QRCodeOverlay.vue';

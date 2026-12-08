@@ -1,5 +1,5 @@
 import { getProfileLinkId } from '@/core/domain/profile-link.js';
-import type { StoreResourceItem, StoreProfileConfig } from '@/queries/useAppDataQueries.js';
+import type { StoreProfileConfig, StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { computeUtf8ByteSize, truncateExportPreview } from '@/composables/common/export-utils.js';
 import { getItemTags } from '@/utils/tags.js';
 
@@ -53,9 +53,18 @@ function escapeCsvField(value: unknown): string {
   return str;
 }
 
-function buildProfileShareUrl(profile: StoreProfileConfig, options: { origin?: string; profileToken?: string } = {}): string {
+function buildProfileShareUrl(
+  profile: StoreProfileConfig,
+  options: {
+    origin?: string;
+    profileToken?: string;
+  } = {},
+): string {
   const origin = (options.origin || (typeof window !== 'undefined' ? window.location.origin : '')).replace(/\/+$/, '');
-  const token = String(options.profileToken || '').trim().replace(/^\/+|\/+$/g, '') || 'sub';
+  const token =
+    String(options.profileToken || '')
+      .trim()
+      .replace(/^\/+|\/+$/g, '') || 'sub';
   const idToUse = getProfileLinkId(profile);
   if (!origin) return `/${token}/${idToUse}`;
   return `${origin}/${token}/${idToUse}`;

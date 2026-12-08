@@ -91,12 +91,10 @@ for (const core of BUILTIN_CORE_CATALOG.cores) {
   }
 }
 
-export const INBOUND_PROTOCOL_OPTIONS = Array.from(inboundProtocolMap.entries()).map(
-  ([value, info]) => ({
-    value,
-    label: `${info.label} (${info.cores.join(' / ')})`,
-  }),
-);
+export const INBOUND_PROTOCOL_OPTIONS = Array.from(inboundProtocolMap.entries()).map(([value, info]) => ({
+  value,
+  label: `${info.label} (${info.cores.join(' / ')})`,
+}));
 
 export const SS_METHOD_OPTIONS = SS_METHODS.map((m) => ({ value: m, label: m }));
 
@@ -272,9 +270,15 @@ export function getExpiryBadge(ms: number): { label: string; cls: string } {
   }
   const days = Math.ceil(diffMs / (24 * 60 * 60 * 1000));
   if (days <= 3) {
-    return { label: `剩 ${days} 天`, cls: 'bg-status-warning-bg text-status-warning border border-status-warning-border' };
+    return {
+      label: `剩 ${days} 天`,
+      cls: 'bg-status-warning-bg text-status-warning border border-status-warning-border',
+    };
   }
-  return { label: `剩 ${days} 天`, cls: 'bg-status-success-bg text-status-success border border-status-success-border' };
+  return {
+    label: `剩 ${days} 天`,
+    cls: 'bg-status-success-bg text-status-success border border-status-success-border',
+  };
 }
 
 export function isClientExpired(c: Pick<ClientSpec, 'expiryTime'>): boolean {

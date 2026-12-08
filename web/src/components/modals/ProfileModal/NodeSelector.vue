@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import type { ManualNodeItem } from '@/core/types.js';
 import { Search } from '@lucide/vue';
@@ -71,7 +71,9 @@ const orderedSelectedNodes = computed({
           <h4 class="text-xs font-semibold text-fg truncate">
             {{ t('profileModal.selectNodes') }}
           </h4>
-          <span class="shrink-0 rounded border border-line bg-inset px-1.5 py-0.5 font-mono text-[11px] leading-none text-fg-muted">
+          <span
+            class="shrink-0 rounded border border-line bg-inset px-1.5 py-0.5 font-mono text-[11px] leading-none text-fg-muted"
+          >
             {{ selectedIdSet.size }}/{{ nodes.length }}
           </span>
         </div>

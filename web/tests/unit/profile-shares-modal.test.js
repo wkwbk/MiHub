@@ -178,7 +178,11 @@ describe('ProfileSharesModal', () => {
 
     const sharesState = { items: [sampleShare] };
     patchMock.mockImplementation(async (_url, payload) => {
-      const updated = { ...sharesState.items[0], ...payload, status: payload?.enabled === false ? 'disabled' : 'active' };
+      const updated = {
+        ...sharesState.items[0],
+        ...payload,
+        status: payload?.enabled === false ? 'disabled' : 'active',
+      };
       sharesState.items = [updated];
       return { success: true, data: updated };
     });

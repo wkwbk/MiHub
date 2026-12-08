@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref } from 'vue';
 import { ChevronDown, SlidersHorizontal } from '@lucide/vue';
 import TransformCard from '@/components/settings/sections/ServiceSettings/TransformCard.vue';

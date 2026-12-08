@@ -28,13 +28,13 @@ type ShadowrocketClashSource struct {
 }
 
 var (
-	srYoutubeAPIHosts  = map[string]bool{"youtube.googleapis.com": true, "youtubeembeddedplayer.googleapis.com": true, "youtubei.googleapis.com": true}
-	srProtectedPolicyRe = regexp.MustCompile(`(?i)(?:-|_|\s)US$|人工智能|(?:^|[^a-z])(ai|claude|openai|gemini|grok|mistral|deepseek|perplexity|copilot)(?:$|[^a-z])`)
-	srReservedGroupRe   = regexp.MustCompile(`(?i)^(?:PROXY|DIRECT|REJECT|REJECT-DROP|PASS|COMPATIBLE)$`)
-	srYoutubeRe         = regexp.MustCompile(`(?i)youtube`)
-	srGoogleRe          = regexp.MustCompile(`(?i)google`)
+	srYoutubeAPIHosts    = map[string]bool{"youtube.googleapis.com": true, "youtubeembeddedplayer.googleapis.com": true, "youtubei.googleapis.com": true}
+	srProtectedPolicyRe  = regexp.MustCompile(`(?i)(?:-|_|\s)US$|人工智能|(?:^|[^a-z])(ai|claude|openai|gemini|grok|mistral|deepseek|perplexity|copilot)(?:$|[^a-z])`)
+	srReservedGroupRe    = regexp.MustCompile(`(?i)^(?:PROXY|DIRECT|REJECT|REJECT-DROP|PASS|COMPATIBLE)$`)
+	srYoutubeRe          = regexp.MustCompile(`(?i)youtube`)
+	srGoogleRe           = regexp.MustCompile(`(?i)google`)
 	srDnsValidResolverRe = regexp.MustCompile(`(?i)^(?:https://|tls://|quic://|\d+\.\d+\.\d+\.\d+(?::\d+)?$)`)
-	srDnsGroupRe        = regexp.MustCompile(`(?i)DNS.*出口`)
+	srDnsGroupRe         = regexp.MustCompile(`(?i)DNS.*出口`)
 )
 
 func isProtectedSRPolicy(name string) bool {

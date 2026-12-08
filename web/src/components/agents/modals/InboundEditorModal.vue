@@ -1,14 +1,8 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { Loader2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import RealityScannerModal from './RealityScannerModal.vue';
@@ -16,10 +10,7 @@ import InboundBasicTab from './inbound-editor/InboundBasicTab.vue';
 import InboundSecurityTab from './inbound-editor/InboundSecurityTab.vue';
 import InboundSniffingAdvancedTab from './inbound-editor/InboundSniffingAdvancedTab.vue';
 import InboundTransportTab from './inbound-editor/InboundTransportTab.vue';
-import {
-  NONE_SENTINEL,
-  useInboundEditorForm,
-} from './inbound-editor/useInboundEditorForm.js';
+import { NONE_SENTINEL, useInboundEditorForm } from './inbound-editor/useInboundEditorForm.js';
 import type { InboundModalTab, InboundSpec, WorkerInfo } from '../types.js';
 
 const props = defineProps<{
@@ -118,8 +109,8 @@ const {
           </div>
           <div class="w-full sm:w-56 sm:shrink-0">
             <Select
-              :model-value="selectedPreset || NONE_SENTINEL"
               :disabled="generatingKeys"
+              :model-value="selectedPreset || NONE_SENTINEL"
               @update:model-value="(val) => handlePresetChange(val === NONE_SENTINEL ? '' : String(val ?? ''))"
             >
               <SelectTrigger :aria-label="t('agents.modals.inboundEditor.presetAria')" size="sm">
@@ -236,24 +227,30 @@ const {
       </div>
 
       <DialogFooter>
-        <Button type="button" variant="secondary" @click="emit('update:show', false)">{{ t('agents.modals.inboundEditor.cancel') }}</Button>
+        <Button type="button" variant="secondary" @click="emit('update:show', false)">
+          {{ t('agents.modals.inboundEditor.cancel') }}
+        </Button>
         <Button :disabled="savingInbound" type="button" variant="primary" @click="submitInbound">
           <Loader2 v-if="savingInbound" class="h-3.5 w-3.5 animate-spin shrink-0" />
-          <span>{{ savingInbound ? t('agents.modals.inboundEditor.savingAndDispatching') : t('agents.modals.inboundEditor.saveAndSync') }}</span>
+          <span>{{
+            savingInbound
+              ? t('agents.modals.inboundEditor.savingAndDispatching')
+              : t('agents.modals.inboundEditor.saveAndSync')
+          }}</span>
         </Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>
 
   <RealityScannerModal
-    :show="showScannerModal"
     :mldsa65-enabled="Boolean(form.realityMldsa65Seed.trim() || form.realityMldsa65Verify.trim())"
+    :show="showScannerModal"
+    @flash="(m, e) => emit('flash', m, e)"
+    @pick="applyPickedRealityTarget"
     @update:show="
       (v) => {
         showScannerModal = v;
       }
     "
-    @pick="applyPickedRealityTarget"
-    @flash="(m, e) => emit('flash', m, e)"
   />
 </template>

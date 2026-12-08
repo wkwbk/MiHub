@@ -1,13 +1,7 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import { ArrowRight, Check, Copy, RotateCcw, X } from '@lucide/vue';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import LineNumberTextarea from '@/components/ui/LineNumberTextarea.vue';
 import { Switch } from '@/components/ui/switch/index.js';
@@ -277,9 +271,12 @@ async function handleCopyLines(): Promise<void> {
   if (ok) {
     copiedLines.value = true;
     showToast(t('notices.copied'), 'success');
-    setTimeout(() => {
-      copiedLines.value = false;
-    }, props.showCopyFailedToast ? 1500 : 1800);
+    setTimeout(
+      () => {
+        copiedLines.value = false;
+      },
+      props.showCopyFailedToast ? 1500 : 1800,
+    );
   } else if (props.showCopyFailedToast) {
     showToast(t('notices.copyFailed'), 'error');
   }
@@ -323,7 +320,14 @@ function updateIndexStart(val: number): void {
         <div class="space-y-4">
           <!-- 顶部统一工具栏：左侧重命名模式 Tabs，右侧目标范围胶囊 -->
           <div class="flex flex-wrap items-center justify-between gap-2.5">
-            <Tabs :model-value="mode" @update:model-value="(val) => { mode = val as BatchRenameMode; }">
+            <Tabs
+              :model-value="mode"
+              @update:model-value="
+                (val) => {
+                  mode = val as BatchRenameMode;
+                }
+              "
+            >
               <TabsList :data-testid="testIds.modeTabs" variant="modal">
                 <TabsTrigger
                   v-for="tab in modeTabs"
@@ -369,7 +373,9 @@ function updateIndexStart(val: number): void {
                 />
               </div>
               <div>
-                <label class="mb-1.5 block text-xs font-medium text-fg-muted">{{ t('batchRename.replaceLabel') }}</label>
+                <label class="mb-1.5 block text-xs font-medium text-fg-muted">{{
+                  t('batchRename.replaceLabel')
+                }}</label>
                 <input
                   v-model="replaceText"
                   :data-testid="testIds.replaceInput"
@@ -401,15 +407,21 @@ function updateIndexStart(val: number): void {
             </div>
 
             <div class="grid grid-cols-1 gap-2 border-t border-line pt-3 sm:grid-cols-3">
-              <div class="flex h-10 items-center justify-between gap-3 rounded-md border border-line bg-surface/80 px-3">
+              <div
+                class="flex h-10 items-center justify-between gap-3 rounded-md border border-line bg-surface/80 px-3"
+              >
                 <span class="truncate text-xs font-medium text-fg">{{ t('batchRename.useRegex') }}</span>
                 <Switch v-model="useRegex" />
               </div>
-              <div class="flex h-10 items-center justify-between gap-3 rounded-md border border-line bg-surface/80 px-3">
+              <div
+                class="flex h-10 items-center justify-between gap-3 rounded-md border border-line bg-surface/80 px-3"
+              >
                 <span class="truncate text-xs font-medium text-fg">{{ t('batchRename.caseSensitive') }}</span>
                 <Switch v-model="caseSensitive" />
               </div>
-              <div class="flex h-10 items-center justify-between gap-3 rounded-md border border-line bg-surface/80 px-3">
+              <div
+                class="flex h-10 items-center justify-between gap-3 rounded-md border border-line bg-surface/80 px-3"
+              >
                 <span class="truncate text-xs font-medium text-fg">{{ t('batchRename.stripEmoji') }}</span>
                 <Switch v-model="stripEmoji" />
               </div>
@@ -417,10 +429,15 @@ function updateIndexStart(val: number): void {
           </div>
 
           <!-- 模式 2: 模板重命名 -->
-          <div v-else-if="mode === 'template'" class="space-y-3.5 rounded-md border border-line bg-inset/30 p-3.5 sm:p-4">
+          <div
+            v-else-if="mode === 'template'"
+            class="space-y-3.5 rounded-md border border-line bg-inset/30 p-3.5 sm:p-4"
+          >
             <div v-if="inlineIndexStart" class="grid grid-cols-1 gap-3 sm:grid-cols-4">
               <div class="sm:col-span-3">
-                <label class="mb-1.5 block text-xs font-medium text-fg-muted">{{ t('batchRename.templateLabel') }}</label>
+                <label class="mb-1.5 block text-xs font-medium text-fg-muted">{{
+                  t('batchRename.templateLabel')
+                }}</label>
                 <input
                   v-model="templateStr"
                   :data-testid="testIds.templateInput"
@@ -430,7 +447,9 @@ function updateIndexStart(val: number): void {
                 />
               </div>
               <div>
-                <label class="mb-1.5 block text-xs font-medium text-fg-muted">{{ t('batchRename.indexStartLabel') }}</label>
+                <label class="mb-1.5 block text-xs font-medium text-fg-muted">{{
+                  t('batchRename.indexStartLabel')
+                }}</label>
                 <input
                   v-model.number="indexStart"
                   class="h-9 w-full rounded-md border border-line bg-surface px-3 font-mono text-xs text-fg outline-none transition-colors focus:border-line-strong"
@@ -492,11 +511,7 @@ function updateIndexStart(val: number): void {
               </div>
             </div>
 
-            <slot
-              :index-start="indexStart"
-              :update-index-start="updateIndexStart"
-              name="template-extra"
-            />
+            <slot :index-start="indexStart" :update-index-start="updateIndexStart" name="template-extra" />
           </div>
 
           <!-- 模式 3: 逐行编辑 -->

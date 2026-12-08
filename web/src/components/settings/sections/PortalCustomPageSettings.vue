@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { PORTAL_PAGE_TEMPLATES } from '@/constants/portal-page-templates.js';
 import { buildPortalCustomPageAiPrompt } from '@/utils/portal-page-ai-prompt.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';

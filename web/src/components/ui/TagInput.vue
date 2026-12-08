@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref } from 'vue';
 import { Check, ChevronDown, Plus, Tag, X } from '@lucide/vue';
 import { t } from '@/i18n/index.js';
@@ -272,15 +272,18 @@ const handlePopoverOpenChange = (nextOpen: boolean) => {
             type="button"
             @mousedown.prevent="toggleDropdown"
           >
-            <ChevronDown :class="{ 'rotate-180': isDropdownVisible }" class="h-4 w-4 transition-transform duration-200" />
+            <ChevronDown
+              :class="{ 'rotate-180': isDropdownVisible }"
+              class="h-4 w-4 transition-transform duration-200"
+            />
           </button>
         </div>
       </PopoverAnchor>
 
       <PopoverContent
-        align="start"
         :collision-padding="8"
         :side-offset="6"
+        align="start"
         class="max-h-56 w-(--reka-popper-anchor-width) overflow-y-auto p-1"
         data-testid="tag-input-dropdown"
         role="listbox"

@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import { Home } from '@lucide/vue';
 import { Input } from '@/components/ui/input/index.js';
@@ -59,24 +59,15 @@ const heroDescription = computed({
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div>
           <Label class="mb-1.5">{{ t('settings.homeHeroTitle1') }}</Label>
-          <Input
-            v-model="heroTitle1"
-            :placeholder="t('settings.homeHeroTitle1Placeholder')"
-          />
+          <Input v-model="heroTitle1" :placeholder="t('settings.homeHeroTitle1Placeholder')" />
         </div>
         <div>
           <Label class="mb-1.5">{{ t('settings.homeHeroTitle2') }}</Label>
-          <Input
-            v-model="heroTitle2"
-            :placeholder="t('settings.homeHeroTitle2Placeholder')"
-          />
+          <Input v-model="heroTitle2" :placeholder="t('settings.homeHeroTitle2Placeholder')" />
         </div>
         <div class="md:col-span-2">
           <Label class="mb-1.5">{{ t('settings.homeHeroDescription') }}</Label>
-          <Input
-            v-model="heroDescription"
-            :placeholder="t('settings.homeHeroDescriptionPlaceholder')"
-          />
+          <Input v-model="heroDescription" :placeholder="t('settings.homeHeroDescriptionPlaceholder')" />
         </div>
       </div>
     </SettingCard>

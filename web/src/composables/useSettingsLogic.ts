@@ -14,16 +14,13 @@ import {
 } from '@/utils/panel-path.js';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
 import type { ExternalApiConfig, SmartPreset, TransformMode } from '@/core/types.js';
+import { normalizeNotificationsConfig, normalizeTelegramPushConfig } from '@/core/domain/default-settings.js';
 import {
-  normalizeNotificationsConfig,
-  normalizeTelegramPushConfig,
-} from '@/core/domain/default-settings.js';
-import {
+  type AppSettingsConfig,
   clearAppDataQueryCache,
   fetchSettingsWithQueryClient,
-  syncSettingsSnapshotToCache,
-  type AppSettingsConfig,
   type SaveSettingsResponse,
+  syncSettingsSnapshotToCache,
 } from '@/queries/useAppDataQueries.js';
 import { QUERY_KEYS, resolveComponentQueryClient } from '@/lib/query-client.js';
 import { fetchSettings, resetSettings, saveSettings } from '@/lib/api.js';
@@ -164,9 +161,7 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
   const initialCachedSettings = getActiveQueryClient()?.getQueryData<Partial<AppSettingsConfig>>(QUERY_KEYS.settings);
   const hasInitialCache = Boolean(initialCachedSettings && typeof initialCachedSettings === 'object');
   const settings = ref<AppSettingsConfig>(
-    normalizeSettingsObject(
-      hasInitialCache ? initialCachedSettings : (DEFAULT_SETTINGS as Partial<AppSettingsConfig>),
-    ),
+    normalizeSettingsObject(hasInitialCache ? initialCachedSettings : (DEFAULT_SETTINGS as Partial<AppSettingsConfig>)),
   );
   const isLoading = ref(Boolean(options.initialLoading) && !hasInitialCache);
   const isSaving = ref(false);

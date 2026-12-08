@@ -12,11 +12,7 @@ export interface ShortLinkSyncSummary {
 type ToastType = 'info' | 'success' | 'warning' | 'error';
 type ShowToastFn = (message: string, type?: ToastType) => void;
 
-export function notifyShortLinkSync(
-  response: unknown,
-  showToast: ShowToastFn,
-  silent = false,
-): void {
+export function notifyShortLinkSync(response: unknown, showToast: ShowToastFn, silent = false): void {
   if (silent || !response || typeof response !== 'object') return;
   const sync = (response as { shortLinkSync?: ShortLinkSyncSummary }).shortLinkSync;
   if (!sync || !sync.enabled) return;

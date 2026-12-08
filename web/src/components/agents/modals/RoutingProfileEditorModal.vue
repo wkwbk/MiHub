@@ -1,25 +1,19 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, reactive, ref, watch } from 'vue';
 import { ArrowDown, ArrowUp, Loader2, Plus, Trash2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { saveAgentRoutingProfile } from '@/lib/agent-api.js';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import {
-  ROUTING_QUICK_DOMAINS,
-  ROUTING_QUICK_IPS,
   BLURRED_IP_CLASS,
   getPublicHostText,
+  ROUTING_QUICK_DOMAINS,
+  ROUTING_QUICK_IPS,
   splitCommaList,
 } from '../constants.js';
 import type { BalancerSpec, GlobalOutboundSpec, RoutingProfileSpec, RoutingRuleSpec, WorkerInfo } from '../types.js';
@@ -183,7 +177,8 @@ function addDraftRule() {
   const isBalancer = rawTarget.startsWith('balancer:');
   form.rules.push({
     id: `rt-${Date.now().toString(36)}-${form.rules.length + 1}`,
-    remark: draftRule.remark.trim() || t('agents.modals.routingProfile.defaultRuleRemark', { index: form.rules.length + 1 }),
+    remark:
+      draftRule.remark.trim() || t('agents.modals.routingProfile.defaultRuleRemark', { index: form.rules.length + 1 }),
     enabled: true,
     type: 'field',
     inboundTag: inboundTags,
@@ -238,10 +233,7 @@ async function submitProfile() {
     const res = await saveAgentRoutingProfile<{ success: boolean; error?: string }>(editId, payload);
     if (res.success) {
       emit('update:show', false);
-      emit(
-        'saved',
-        editId ? t('agents.modals.routingProfile.updated') : t('agents.modals.routingProfile.created'),
-      );
+      emit('saved', editId ? t('agents.modals.routingProfile.updated') : t('agents.modals.routingProfile.created'));
     } else {
       emit('flash', res.error || t('agents.modals.routingProfile.saveFailed'), true);
     }
@@ -273,252 +265,329 @@ async function submitProfile() {
 
       <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
         <div class="space-y-4 text-xs">
-        <!-- Site-wide segmented modal tabs -->
-        <Tabs :model-value="activeTab" @update:model-value="(val) => { activeTab = val as 'basic' | 'rules'; }">
-          <TabsList variant="modal">
-            <TabsTrigger value="basic" variant="modal">{{ t('agents.modals.routingProfile.tabBasic') }}</TabsTrigger>
-            <TabsTrigger value="rules" variant="modal">{{ t('agents.modals.routingProfile.tabRules', { count: form.rules.length }) }}</TabsTrigger>
-          </TabsList>
-        </Tabs>
+          <!-- Site-wide segmented modal tabs -->
+          <Tabs
+            :model-value="activeTab"
+            @update:model-value="
+              (val) => {
+                activeTab = val as 'basic' | 'rules';
+              }
+            "
+          >
+            <TabsList variant="modal">
+              <TabsTrigger value="basic" variant="modal">{{ t('agents.modals.routingProfile.tabBasic') }}</TabsTrigger>
+              <TabsTrigger value="rules" variant="modal">
+                {{ t('agents.modals.routingProfile.tabRules', { count: form.rules.length }) }}
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
 
-        <!-- TAB: basic -->
-        <div v-if="activeTab === 'basic'" class="space-y-3">
-          <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.routingProfile.enabledStatus') }}</span>
-            <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
-              <Switch v-model="form.enabled" />
-              <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">{{ t('agents.modals.routingProfile.enableThis') }}</span>
-            </label>
-          </div>
+          <!-- TAB: basic -->
+          <div v-if="activeTab === 'basic'" class="space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.routingProfile.enabledStatus') }}</span>
+              <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                <Switch v-model="form.enabled" />
+                <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">{{
+                  t('agents.modals.routingProfile.enableThis')
+                }}</span>
+              </label>
+            </div>
 
-          <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.routingProfile.nameLabel') }}</span>
-            <input
-              v-model="form.name"
-              type="text"
-              :placeholder="t('agents.modals.routingProfile.namePlaceholder')"
-              class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-            />
-          </label>
-
-          <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.routingProfile.descriptionLabel') }}</span>
-            <input
-              v-model="form.description"
-              type="text"
-              :placeholder="t('agents.modals.routingProfile.descriptionPlaceholder')"
-              class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-            />
-          </label>
-
-          <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.routingProfile.priorityLabel') }}</span>
-            <div class="flex items-center gap-2">
+            <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.routingProfile.nameLabel') }}</span>
               <input
-                v-model.number="form.priority"
-                type="number"
-                step="1"
-                class="w-28 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg font-mono focus:border-line-strong focus:outline-none"
+                v-model="form.name"
+                :placeholder="t('agents.modals.routingProfile.namePlaceholder')"
+                class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                type="text"
               />
-              <span class="text-[11px] text-fg-muted">{{ t('agents.modals.routingProfile.priorityHint') }}</span>
-            </div>
-          </label>
+            </label>
 
-          <div class="border-t border-line pt-3 space-y-3">
-            <div class="rounded-md border border-line bg-inset/40 p-3 flex items-center justify-between gap-3">
-              <div>
-                <div class="font-medium text-fg">{{ t('agents.modals.routingProfile.applyAllWorkers') }}</div>
-                <div class="text-[11px] text-fg-muted mt-0.5">{{ t('agents.modals.routingProfile.applyAllHint') }}</div>
+            <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.routingProfile.descriptionLabel') }}</span>
+              <input
+                v-model="form.description"
+                :placeholder="t('agents.modals.routingProfile.descriptionPlaceholder')"
+                class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                type="text"
+              />
+            </label>
+
+            <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.routingProfile.priorityLabel') }}</span>
+              <div class="flex items-center gap-2">
+                <input
+                  v-model.number="form.priority"
+                  class="w-28 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg font-mono focus:border-line-strong focus:outline-none"
+                  step="1"
+                  type="number"
+                />
+                <span class="text-[11px] text-fg-muted">{{ t('agents.modals.routingProfile.priorityHint') }}</span>
               </div>
-              <Switch v-model="form.applyAllWorkers" :aria-label="t('agents.modals.routingProfile.applyAllAria')" />
-            </div>
+            </label>
 
-            <div v-if="!form.applyAllWorkers" class="space-y-2">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="text-fg-muted">{{ t('agents.modals.routingProfile.selectWorkers', { selected: form.workerIds.length, total: workers.length }) }}</span>
-                <div class="flex items-center gap-2">
-                  <button type="button" class="text-[11px] text-fg-muted hover:text-fg hover:underline" @click="form.workerIds = workers.map((w) => w.id)">{{ t('agents.modals.routingProfile.selectAll') }}</button>
-                  <button type="button" class="text-[11px] text-fg-muted hover:text-fg hover:underline" @click="form.workerIds = []">{{ t('agents.modals.routingProfile.clear') }}</button>
+            <div class="border-t border-line pt-3 space-y-3">
+              <div class="rounded-md border border-line bg-inset/40 p-3 flex items-center justify-between gap-3">
+                <div>
+                  <div class="font-medium text-fg">{{ t('agents.modals.routingProfile.applyAllWorkers') }}</div>
+                  <div class="text-[11px] text-fg-muted mt-0.5">
+                    {{ t('agents.modals.routingProfile.applyAllHint') }}
+                  </div>
+                </div>
+                <Switch v-model="form.applyAllWorkers" :aria-label="t('agents.modals.routingProfile.applyAllAria')" />
+              </div>
+
+              <div v-if="!form.applyAllWorkers" class="space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-fg-muted">{{
+                    t('agents.modals.routingProfile.selectWorkers', {
+                      selected: form.workerIds.length,
+                      total: workers.length,
+                    })
+                  }}</span>
+                  <div class="flex items-center gap-2">
+                    <button
+                      class="text-[11px] text-fg-muted hover:text-fg hover:underline"
+                      type="button"
+                      @click="form.workerIds = workers.map((w) => w.id)"
+                    >
+                      {{ t('agents.modals.routingProfile.selectAll') }}
+                    </button>
+                    <button
+                      class="text-[11px] text-fg-muted hover:text-fg hover:underline"
+                      type="button"
+                      @click="form.workerIds = []"
+                    >
+                      {{ t('agents.modals.routingProfile.clear') }}
+                    </button>
+                  </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto">
+                  <label
+                    v-for="wk in workers"
+                    :key="wk.id"
+                    :class="
+                      form.workerIds.includes(wk.id)
+                        ? 'border-line-strong bg-active/60'
+                        : 'border-line bg-inset/40 hover:border-line-strong'
+                    "
+                    class="flex items-center justify-between gap-2 rounded-md border px-3 py-2 cursor-pointer transition-colors"
+                  >
+                    <div class="flex items-center gap-2 min-w-0">
+                      <Checkbox
+                        :model-value="form.workerIds.includes(wk.id)"
+                        @update:model-value="toggleWorker(wk.id)"
+                      />
+                      <span class="font-medium text-fg truncate">{{ wk.name }}</span>
+                    </div>
+                    <span
+                      :class="hideIp && wk.publicHost?.trim() ? BLURRED_IP_CLASS : ''"
+                      class="font-mono text-[11px] text-fg-muted shrink-0"
+                    >
+                      {{ getPublicHostText(wk.publicHost) }}
+                    </span>
+                  </label>
                 </div>
               </div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto">
-                <label
-                  v-for="wk in workers"
-                  :key="wk.id"
-                  class="flex items-center justify-between gap-2 rounded-md border px-3 py-2 cursor-pointer transition-colors"
-                  :class="
-                    form.workerIds.includes(wk.id)
-                      ? 'border-line-strong bg-active/60'
-                      : 'border-line bg-inset/40 hover:border-line-strong'
-                  "
-                >
-                  <div class="flex items-center gap-2 min-w-0">
-                    <Checkbox
-                      :model-value="form.workerIds.includes(wk.id)"
-                      @update:model-value="toggleWorker(wk.id)"
-                    />
-                    <span class="font-medium text-fg truncate">{{ wk.name }}</span>
-                  </div>
-                  <span class="font-mono text-[11px] text-fg-muted shrink-0" :class="hideIp && wk.publicHost?.trim() ? BLURRED_IP_CLASS : ''">
-                    {{ getPublicHostText(wk.publicHost) }}
-                  </span>
-                </label>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- TAB: rules -->
-        <div v-else class="space-y-3">
-          <!-- Add Rule Box -->
-          <div class="modal-section-card rounded-md p-3.5 space-y-2.5">
-            <div class="font-semibold text-fg">{{ t('agents.modals.routingProfile.addRuleTitle') }}</div>
-            <div class="grid grid-cols-1 sm:grid-cols-6 gap-2">
-              <input v-model="draftRule.remark" type="text" :placeholder="t('agents.modals.routingProfile.ruleRemarkPlaceholder')" class="h-8 px-2.5 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none" />
-              <input v-model="draftRule.domain" type="text" :placeholder="t('agents.modals.routingProfile.domainPlaceholder')" class="h-8 px-2.5 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none" />
-              <input v-model="draftRule.ip" type="text" :placeholder="t('agents.modals.routingProfile.ipPlaceholder')" class="h-8 px-2.5 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none" />
-              <input v-model="draftRule.protocol" type="text" :placeholder="t('agents.modals.routingProfile.protoPlaceholder')" class="h-8 px-2.5 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none" />
-              <Select v-model="draftRule.target">
-                <SelectTrigger size="sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem v-for="opt in outboundTagOptions" :key="opt.value" :value="opt.value">
-                    {{ opt.label }}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-              <button
-                type="button"
-                class="inline-flex h-8 px-3 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
-                @click="addDraftRule"
-              >
-                <Plus class="h-3.5 w-3.5" />
-                {{ t('agents.modals.routingProfile.addRuleAction') }}
-              </button>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <input v-model="draftRule.port" type="text" :placeholder="t('agents.modals.routingProfile.portPlaceholder')" class="h-8 px-2.5 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none" />
-              <input v-model="draftRule.network" type="text" :placeholder="t('agents.modals.routingProfile.networkPlaceholder')" class="h-8 px-2.5 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none" />
-              <input v-model="draftRule.inboundTag" type="text" :placeholder="t('agents.modals.routingProfile.inboundTagPlaceholder')" class="h-8 px-2.5 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none" />
-            </div>
-            <div class="space-y-1.5 pt-1">
-              <div class="flex flex-wrap items-center gap-1">
-                <span class="text-[11px] text-fg-muted shrink-0">{{ t('agents.modals.routingProfile.quickDomainPrefix') }}</span>
-                <button
-                  v-for="tag in ROUTING_QUICK_DOMAINS"
-                  :key="tag"
-                  type="button"
-                  class="inline-flex h-6 px-2 items-center rounded-md border font-mono text-[11px] transition-colors"
-                  :class="
-                    hasQuickTag('domain', tag)
-                      ? 'border-line-strong bg-active text-fg font-semibold'
-                      : 'border-line bg-inset text-fg-muted hover:border-line-strong hover:text-fg'
-                  "
-                  @click="toggleQuickTag('domain', tag)"
-                >
-                  {{ tag }}
-                </button>
-              </div>
-              <div class="flex flex-wrap items-center gap-1">
-                <span class="text-[11px] text-fg-muted shrink-0">{{ t('agents.modals.routingProfile.quickIpPrefix') }}</span>
-                <button
-                  v-for="tag in ROUTING_QUICK_IPS"
-                  :key="tag"
-                  type="button"
-                  class="inline-flex h-6 px-2 items-center rounded-md border font-mono text-[11px] transition-colors"
-                  :class="
-                    hasQuickTag('ip', tag)
-                      ? 'border-line-strong bg-active text-fg font-semibold'
-                      : 'border-line bg-inset text-fg-muted hover:border-line-strong hover:text-fg'
-                  "
-                  @click="toggleQuickTag('ip', tag)"
-                >
-                  {{ tag }}
-                </button>
-              </div>
             </div>
           </div>
 
-          <!-- Existing Rules Table -->
-          <div v-if="form.rules.length === 0" class="modal-section-card rounded-md p-6 text-center text-fg-muted">
-            {{ t('agents.modals.routingProfile.emptyRules') }}
-          </div>
-          <div v-else class="modal-section-card rounded-md overflow-hidden">
-            <div class="max-h-64 overflow-auto">
-            <table class="w-full text-left text-xs border-collapse">
-              <thead>
-                <tr class="border-b border-line bg-inset/50 text-[11px] text-fg-muted">
-                  <th class="py-2 px-3 font-medium">{{ t('agents.modals.routingProfile.colEnabled') }}</th>
-                  <th class="py-2 px-3 font-medium">{{ t('agents.modals.routingProfile.colRemark') }}</th>
-                  <th class="py-2 px-3 font-medium">{{ t('agents.modals.routingProfile.colMatch') }}</th>
-                  <th class="py-2 px-3 font-medium">{{ t('agents.modals.routingProfile.colTarget') }}</th>
-                  <th class="py-2 px-3 font-medium text-right">{{ t('agents.modals.routingProfile.colActions') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="(r, idx) in form.rules"
-                  :key="r.id || idx"
-                  class="border-b border-line/40 last:border-0"
+          <!-- TAB: rules -->
+          <div v-else class="space-y-3">
+            <!-- Add Rule Box -->
+            <div class="modal-section-card rounded-md p-3.5 space-y-2.5">
+              <div class="font-semibold text-fg">{{ t('agents.modals.routingProfile.addRuleTitle') }}</div>
+              <div class="grid grid-cols-1 sm:grid-cols-6 gap-2">
+                <input
+                  v-model="draftRule.remark"
+                  :placeholder="t('agents.modals.routingProfile.ruleRemarkPlaceholder')"
+                  class="h-8 px-2.5 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                  type="text"
+                />
+                <input
+                  v-model="draftRule.domain"
+                  :placeholder="t('agents.modals.routingProfile.domainPlaceholder')"
+                  class="h-8 px-2.5 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                  type="text"
+                />
+                <input
+                  v-model="draftRule.ip"
+                  :placeholder="t('agents.modals.routingProfile.ipPlaceholder')"
+                  class="h-8 px-2.5 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                  type="text"
+                />
+                <input
+                  v-model="draftRule.protocol"
+                  :placeholder="t('agents.modals.routingProfile.protoPlaceholder')"
+                  class="h-8 px-2.5 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                  type="text"
+                />
+                <Select v-model="draftRule.target">
+                  <SelectTrigger size="sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem v-for="opt in outboundTagOptions" :key="opt.value" :value="opt.value">
+                      {{ opt.label }}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+                <button
+                  class="inline-flex h-8 px-3 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
+                  type="button"
+                  @click="addDraftRule"
                 >
-                  <td class="py-2 px-3">
-                    <Switch v-model="r.enabled" :aria-label="t('agents.modals.routingProfile.enableRuleAria', { remark: r.remark || '' })" />
-                  </td>
-                  <td class="py-2 px-3 font-medium text-fg">{{ r.remark || r.id }}</td>
-                  <td class="py-2 px-3 font-mono text-[11px] text-fg-muted space-x-1">
-                    <span v-if="r.inboundTag?.length">in:[{{ r.inboundTag.join(',') }}]</span>
-                    <span v-if="r.domain?.length">domain:[{{ r.domain.join(',') }}]</span>
-                    <span v-if="r.ip?.length">ip:[{{ r.ip.join(',') }}]</span>
-                    <span v-if="r.port">port:[{{ r.port }}]</span>
-                    <span v-if="r.network">net:[{{ r.network }}]</span>
-                    <span v-if="r.protocol?.length">proto:[{{ r.protocol.join(',') }}]</span>
-                  </td>
-                  <td class="py-2 px-3 font-mono font-medium text-fg">
-                    {{ r.balancerTag ? `balancer:${r.balancerTag}` : r.outboundTag }}
-                  </td>
-                  <td class="py-2 px-3 text-right whitespace-nowrap space-x-1">
-                    <button
-                      type="button"
-                      class="inline-flex h-6 w-6 items-center justify-center rounded border border-line text-fg-muted hover:text-fg disabled:opacity-40"
-                      :disabled="idx === 0"
-                      :title="t('agents.modals.routingProfile.moveUp')"
-                      @click="moveRule(idx, -1)"
-                    >
-                      <ArrowUp class="h-3 w-3" />
-                    </button>
-                    <button
-                      type="button"
-                      class="inline-flex h-6 w-6 items-center justify-center rounded border border-line text-fg-muted hover:text-fg disabled:opacity-40"
-                      :disabled="idx === form.rules.length - 1"
-                      :title="t('agents.modals.routingProfile.moveDown')"
-                      @click="moveRule(idx, 1)"
-                    >
-                      <ArrowDown class="h-3 w-3" />
-                    </button>
-                    <button
-                      type="button"
-                      class="inline-flex h-6 w-6 items-center justify-center rounded border border-line text-status-danger hover:bg-status-danger-bg"
-                      :title="t('agents.modals.routingProfile.removeRule')"
-                      @click="removeRule(idx)"
-                    >
-                      <Trash2 class="h-3 w-3" />
-                    </button>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+                  <Plus class="h-3.5 w-3.5" />
+                  {{ t('agents.modals.routingProfile.addRuleAction') }}
+                </button>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <input
+                  v-model="draftRule.port"
+                  :placeholder="t('agents.modals.routingProfile.portPlaceholder')"
+                  class="h-8 px-2.5 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                  type="text"
+                />
+                <input
+                  v-model="draftRule.network"
+                  :placeholder="t('agents.modals.routingProfile.networkPlaceholder')"
+                  class="h-8 px-2.5 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                  type="text"
+                />
+                <input
+                  v-model="draftRule.inboundTag"
+                  :placeholder="t('agents.modals.routingProfile.inboundTagPlaceholder')"
+                  class="h-8 px-2.5 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                  type="text"
+                />
+              </div>
+              <div class="space-y-1.5 pt-1">
+                <div class="flex flex-wrap items-center gap-1">
+                  <span class="text-[11px] text-fg-muted shrink-0">{{
+                    t('agents.modals.routingProfile.quickDomainPrefix')
+                  }}</span>
+                  <button
+                    v-for="tag in ROUTING_QUICK_DOMAINS"
+                    :key="tag"
+                    :class="
+                      hasQuickTag('domain', tag)
+                        ? 'border-line-strong bg-active text-fg font-semibold'
+                        : 'border-line bg-inset text-fg-muted hover:border-line-strong hover:text-fg'
+                    "
+                    class="inline-flex h-6 px-2 items-center rounded-md border font-mono text-[11px] transition-colors"
+                    type="button"
+                    @click="toggleQuickTag('domain', tag)"
+                  >
+                    {{ tag }}
+                  </button>
+                </div>
+                <div class="flex flex-wrap items-center gap-1">
+                  <span class="text-[11px] text-fg-muted shrink-0">{{
+                    t('agents.modals.routingProfile.quickIpPrefix')
+                  }}</span>
+                  <button
+                    v-for="tag in ROUTING_QUICK_IPS"
+                    :key="tag"
+                    :class="
+                      hasQuickTag('ip', tag)
+                        ? 'border-line-strong bg-active text-fg font-semibold'
+                        : 'border-line bg-inset text-fg-muted hover:border-line-strong hover:text-fg'
+                    "
+                    class="inline-flex h-6 px-2 items-center rounded-md border font-mono text-[11px] transition-colors"
+                    type="button"
+                    @click="toggleQuickTag('ip', tag)"
+                  >
+                    {{ tag }}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Existing Rules Table -->
+            <div v-if="form.rules.length === 0" class="modal-section-card rounded-md p-6 text-center text-fg-muted">
+              {{ t('agents.modals.routingProfile.emptyRules') }}
+            </div>
+            <div v-else class="modal-section-card rounded-md overflow-hidden">
+              <div class="max-h-64 overflow-auto">
+                <table class="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr class="border-b border-line bg-inset/50 text-[11px] text-fg-muted">
+                      <th class="py-2 px-3 font-medium">{{ t('agents.modals.routingProfile.colEnabled') }}</th>
+                      <th class="py-2 px-3 font-medium">{{ t('agents.modals.routingProfile.colRemark') }}</th>
+                      <th class="py-2 px-3 font-medium">{{ t('agents.modals.routingProfile.colMatch') }}</th>
+                      <th class="py-2 px-3 font-medium">{{ t('agents.modals.routingProfile.colTarget') }}</th>
+                      <th class="py-2 px-3 font-medium text-right">
+                        {{ t('agents.modals.routingProfile.colActions') }}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="(r, idx) in form.rules" :key="r.id || idx" class="border-b border-line/40 last:border-0">
+                      <td class="py-2 px-3">
+                        <Switch
+                          v-model="r.enabled"
+                          :aria-label="t('agents.modals.routingProfile.enableRuleAria', { remark: r.remark || '' })"
+                        />
+                      </td>
+                      <td class="py-2 px-3 font-medium text-fg">{{ r.remark || r.id }}</td>
+                      <td class="py-2 px-3 font-mono text-[11px] text-fg-muted space-x-1">
+                        <span v-if="r.inboundTag?.length">in:[{{ r.inboundTag.join(',') }}]</span>
+                        <span v-if="r.domain?.length">domain:[{{ r.domain.join(',') }}]</span>
+                        <span v-if="r.ip?.length">ip:[{{ r.ip.join(',') }}]</span>
+                        <span v-if="r.port">port:[{{ r.port }}]</span>
+                        <span v-if="r.network">net:[{{ r.network }}]</span>
+                        <span v-if="r.protocol?.length">proto:[{{ r.protocol.join(',') }}]</span>
+                      </td>
+                      <td class="py-2 px-3 font-mono font-medium text-fg">
+                        {{ r.balancerTag ? `balancer:${r.balancerTag}` : r.outboundTag }}
+                      </td>
+                      <td class="py-2 px-3 text-right whitespace-nowrap space-x-1">
+                        <button
+                          :disabled="idx === 0"
+                          :title="t('agents.modals.routingProfile.moveUp')"
+                          class="inline-flex h-6 w-6 items-center justify-center rounded border border-line text-fg-muted hover:text-fg disabled:opacity-40"
+                          type="button"
+                          @click="moveRule(idx, -1)"
+                        >
+                          <ArrowUp class="h-3 w-3" />
+                        </button>
+                        <button
+                          :disabled="idx === form.rules.length - 1"
+                          :title="t('agents.modals.routingProfile.moveDown')"
+                          class="inline-flex h-6 w-6 items-center justify-center rounded border border-line text-fg-muted hover:text-fg disabled:opacity-40"
+                          type="button"
+                          @click="moveRule(idx, 1)"
+                        >
+                          <ArrowDown class="h-3 w-3" />
+                        </button>
+                        <button
+                          :title="t('agents.modals.routingProfile.removeRule')"
+                          class="inline-flex h-6 w-6 items-center justify-center rounded border border-line text-status-danger hover:bg-status-danger-bg"
+                          type="button"
+                          @click="removeRule(idx)"
+                        >
+                          <Trash2 class="h-3 w-3" />
+                        </button>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
-        </div>
         </div>
       </div>
 
       <DialogFooter>
-        <Button type="button" variant="secondary" @click="emit('update:show', false)">{{ t('agents.modals.routingProfile.cancel') }}</Button>
+        <Button type="button" variant="secondary" @click="emit('update:show', false)">
+          {{ t('agents.modals.routingProfile.cancel') }}
+        </Button>
         <Button :disabled="saving" type="button" variant="primary" @click="submitProfile">
           <Loader2 v-if="saving" class="h-3.5 w-3.5 animate-spin shrink-0" />
-          <span>{{ saving ? t('agents.modals.routingProfile.saving') : t('agents.modals.routingProfile.saveAndSync') }}</span>
+          <span>{{
+            saving ? t('agents.modals.routingProfile.saving') : t('agents.modals.routingProfile.saveAndSync')
+          }}</span>
         </Button>
       </DialogFooter>
     </DialogContent>

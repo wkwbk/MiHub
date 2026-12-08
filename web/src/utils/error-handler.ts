@@ -144,11 +144,7 @@ class ErrorHandler {
   /**
    * 处理并记录错误
    */
-  handleError(
-    error: unknown,
-    context = '',
-    additionalData: Record<string, unknown> = {},
-  ): ErrorInfo {
+  handleError(error: unknown, context = '', additionalData: Record<string, unknown> = {}): ErrorInfo {
     const normalized = normalizeErrorPayload(error);
     const errorKey = this.getErrorKey(normalized, context);
 
@@ -377,11 +373,7 @@ const globalErrorHandler = new ErrorHandler();
 
 export { ErrorHandler };
 
-export const handleError = (
-  error: unknown,
-  context?: string,
-  data?: Record<string, unknown>,
-): ErrorInfo => {
+export const handleError = (error: unknown, context?: string, data?: Record<string, unknown>): ErrorInfo => {
   return globalErrorHandler.handleError(error, context, data);
 };
 

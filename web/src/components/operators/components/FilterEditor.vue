@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import { X } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
@@ -190,7 +190,7 @@ const toggleValue = (type: ValueSectionKey, value: string): void => {
       </div>
     </div>
 
-    <div v-for="type in (['include', 'exclude'] as const)" :key="type" class="space-y-2">
+    <div v-for="type in ['include', 'exclude'] as const" :key="type" class="space-y-2">
       <div class="flex items-center justify-between">
         <label class="text-xs font-semibold text-fg-muted uppercase tracking-tight">
           {{ t(type === 'include' ? 'operators.includeRegex' : 'operators.excludeRegex') }}

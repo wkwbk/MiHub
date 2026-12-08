@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import type { ProfileConfig } from '@/core/types.js';
 import { useRoute } from 'vue-router';
@@ -6,17 +6,11 @@ import { useDataStore } from '@/stores/useDataStore.js';
 import { useProfiles } from '@/composables/useProfiles.js';
 import { useSortingMode } from '@/composables/useSortingMode.js';
 import ProfilePanel from '@/components/profiles/ProfilePanel.vue';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import BatchTagModal from '@/components/modals/BatchTagModal.vue';
 import { storeToRefs } from 'pinia';
-import { useManualNodes, type TagBatchMode } from '@/composables/useManualNodes.js';
+import { type TagBatchMode, useManualNodes } from '@/composables/useManualNodes.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
 import { resolveProfileFocus } from '@/utils/dashboard-deeplink.js';
@@ -276,8 +270,8 @@ const lazyModals = useLazyModals({
         @delete="handleDeleteProfile"
         @deleteAll="showDeleteProfilesModal = true"
         @edit="handleEditProfile"
-        @openCopy="handleOpenCopy"
         @manageShares="handleManageShares"
+        @openCopy="handleOpenCopy"
         @preview="handlePreviewProfile"
         @qrcode="handleQRCode"
         @reorder="reorderProfiles"
@@ -316,7 +310,12 @@ const lazyModals = useLazyModals({
           <Button
             type="button"
             variant="primary"
-            @click="async () => { await confirmBatchDelete(); showBatchDeleteModal = false; }"
+            @click="
+              async () => {
+                await confirmBatchDelete();
+                showBatchDeleteModal = false;
+              }
+            "
           >
             {{ t('actions.confirm') }}
           </Button>
@@ -350,9 +349,9 @@ const lazyModals = useLazyModals({
       :is-new="isNewProfile"
       :is-saving="isSavingProfile"
       :profile="editingProfile"
+      @save="handleSaveProfile"
       @force-save-conflict="handleForceSaveProfile"
       @reload-conflict="reloadProfileFromConflict"
-      @save="handleSaveProfile"
     />
 
     <Dialog v-model:open="showDeleteProfilesModal">
@@ -374,7 +373,12 @@ const lazyModals = useLazyModals({
           <Button
             type="button"
             variant="primary"
-            @click="async () => { await handleDeleteAllProfiles(); showDeleteProfilesModal = false; }"
+            @click="
+              async () => {
+                await handleDeleteAllProfiles();
+                showDeleteProfilesModal = false;
+              }
+            "
           >
             {{ t('actions.confirm') }}
           </Button>
@@ -393,7 +397,13 @@ const lazyModals = useLazyModals({
       @update:show="showNodePreviewModal = $event"
     />
 
-    <QRCodeModal v-if="lazyModals.qr" v-model:show="showQRCodeModal" :subscription="true" :title="qrCodeTitle" :url="qrCodeUrl" />
+    <QRCodeModal
+      v-if="lazyModals.qr"
+      v-model:show="showQRCodeModal"
+      :subscription="true"
+      :title="qrCodeTitle"
+      :url="qrCodeUrl"
+    />
 
     <CopyLinkModal
       v-if="lazyModals.copyLink && showCopyModalProfile"

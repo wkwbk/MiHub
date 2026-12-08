@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
-import { VueQueryPlugin, QueryClient } from '@tanstack/vue-query';
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { createI18n, i18n, setLocale } from '@/i18n/index.js';
 import R2BackupSettings from '@/components/settings/sections/R2BackupSettings.vue';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
@@ -241,7 +241,9 @@ describe('R2BackupSettings governance & TanStack Query integration', () => {
       expect(wrapper.text()).toContain('4.0 KB');
       // Only JSON file has Restore button; SQLite file has Download + Delete only.
       const restoreButtons = wrapper.findAll('button').filter((b) => b.text().trim() === i18n.t('settings.r2Restore'));
-      const downloadButtons = wrapper.findAll('button').filter((b) => b.text().trim() === i18n.t('settings.r2Download'));
+      const downloadButtons = wrapper
+        .findAll('button')
+        .filter((b) => b.text().trim() === i18n.t('settings.r2Download'));
       expect(restoreButtons).toHaveLength(1);
       expect(downloadButtons).toHaveLength(2);
 

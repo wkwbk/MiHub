@@ -1,5 +1,5 @@
 import type { MaybeRefOrGetter } from 'vue';
-import { useQuery, type QueryClient } from '@tanstack/vue-query';
+import { type QueryClient, useQuery } from '@tanstack/vue-query';
 import type { PublicProfileItem } from '@/core/types.js';
 import { api } from '@/lib/http.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
@@ -28,6 +28,7 @@ interface PublicProfilesResponse {
   };
   error?: string;
   message?: string;
+
   [key: string]: unknown;
 }
 

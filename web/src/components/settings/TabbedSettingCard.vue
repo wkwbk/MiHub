@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import SettingCard from '@/components/settings/SettingCard.vue';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';

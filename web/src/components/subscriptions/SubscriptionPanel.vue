@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, nextTick, ref, watch } from 'vue';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { Loader2, Plus, Search, Upload, X } from '@lucide/vue';
@@ -14,16 +14,12 @@ import TagFilterBar from '@/components/shared/TagFilterBar.vue';
 import EmptyState from '@/components/ui/EmptyState.vue';
 import { DEFAULT_LIST_PAGE_SIZE, normalizeListPageSize } from '@/constants/pagination.js';
 import { useI18n } from '@/i18n/index.js';
-import { useDataStore, type ResourceRenameUpdate } from '@/stores/useDataStore.js';
+import { type ResourceRenameUpdate, useDataStore } from '@/stores/useDataStore.js';
 import type { ResourceScope } from '@/composables/common/resource-batch-rename.js';
-import { hasDragOrderChanged, type DragEndEvent } from '@/composables/useSortingMode.js';
+import { type DragEndEvent } from '@/composables/useSortingMode.js';
 import { scrollToPaginationStart } from '@/utils/scroll.js';
 import { filterSubscriptions } from '@/utils/subscription-filter.js';
-import {
-  collectTags,
-  normalizeActiveTagFilters,
-  toggleTagFilterValue,
-} from '@/utils/tags.js';
+import { collectTags, normalizeActiveTagFilters, toggleTagFilterValue } from '@/utils/tags.js';
 
 type PanelSubscription = StoreResourceItem;
 
@@ -125,7 +121,9 @@ const batchRenameInitialScope = ref<ResourceScope>('selected');
 const showExportModal = ref(false);
 const exportInitialScope = ref<ResourceScope>('selected');
 
-const hasActiveFilters = computed(() => Boolean(String(props.searchQuery || '').trim()) || currentTagFilters.value.length > 0);
+const hasActiveFilters = computed(
+  () => Boolean(String(props.searchQuery || '').trim()) || currentTagFilters.value.length > 0,
+);
 
 const resolveInitialModalScope = (preferredScope?: ResourceScope): ResourceScope => {
   if (preferredScope) return preferredScope;
@@ -615,8 +613,8 @@ watch(totalPages, (nextTotal) => {
     </div>
     <div
       v-else-if="subscriptions.length === 0 && dataStore.isLoading"
-      data-testid="subscription-panel-initial-loading"
       class="rounded-md border border-line bg-surface card-shadow px-6 py-12 text-center text-xs text-fg-muted"
+      data-testid="subscription-panel-initial-loading"
     >
       <Loader2 class="mx-auto mb-2 h-5 w-5 animate-spin text-fg-muted" />
       <span>{{ t('common.loading') }}</span>

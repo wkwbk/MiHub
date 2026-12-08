@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import type { SubscriptionItem } from '@/core/types.js';
 import type { EditableSubscriptionForm } from '@/composables/useSubscriptionForms.js';
@@ -154,7 +154,11 @@ const handleRemoveExclude = (index: number) => {
         >
           {{ t('subscriptions.advancedMode') }}
         </button>
-        <button v-else class="whitespace-nowrap text-xs text-fg-muted hover:text-fg hover:underline" @click="switchToVisual">
+        <button
+          v-else
+          class="whitespace-nowrap text-xs text-fg-muted hover:text-fg hover:underline"
+          @click="switchToVisual"
+        >
           {{ t('subscriptions.visualMode') }}
         </button>
       </div>
@@ -386,7 +390,6 @@ const handleRemoveExclude = (index: number) => {
           </div>
           <Textarea
             id="sub-edit-exclude"
-            :model-value="editingSubscription.exclude ?? ''"
             :aria-describedby="excludeRuleState.errors.length ? 'sub-edit-exclude-error' : undefined"
             :aria-invalid="excludeRuleState.errors.length > 0 ? 'true' : 'false'"
             :class="[
@@ -395,6 +398,7 @@ const handleRemoveExclude = (index: number) => {
                 ? 'border-red-500 focus:border-red-500'
                 : 'border-line focus:border-line-strong',
             ]"
+            :model-value="editingSubscription.exclude ?? ''"
             :placeholder="t('subscriptions.excludePlaceholder')"
             rows="8"
             @update:model-value="updateExcludeText(String($event ?? ''))"

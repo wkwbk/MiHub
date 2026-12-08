@@ -1,7 +1,7 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { getActivePinia } from 'pinia';
-import { Check, Copy, Download, Search, AlertTriangle } from '@lucide/vue';
+import { AlertTriangle, Check, Copy, Download, Search } from '@lucide/vue';
 import { useVirtualList } from '@/composables/useVirtualList.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { useI18n } from '@/i18n/index.js';
@@ -186,7 +186,8 @@ defineExpose({
       <div class="flex items-center justify-between gap-2 px-3 py-2">
         <span class="text-[11px] text-fg-muted">{{ t('portal.mappedPortsCount') }}</span>
         <span class="font-mono text-xs font-semibold text-fg">
-          {{ bindings.length }}<span v-if="truncatedByLimit" class="text-fg-muted font-normal"> / {{ multiSocks.totalRealNodes }}</span>
+          {{ bindings.length
+          }}<span v-if="truncatedByLimit" class="text-fg-muted font-normal"> / {{ multiSocks.totalRealNodes }}</span>
         </span>
       </div>
       <div class="flex items-center justify-between gap-2 px-3 py-2">
@@ -199,7 +200,9 @@ defineExpose({
       </div>
       <div class="flex items-center justify-between gap-2 px-3 py-2">
         <span class="text-[11px] text-fg-muted">{{ t('portal.authStatusLabel') }}</span>
-        <span class="text-xs font-semibold text-fg">{{ multiSocks.hasAuth ? t('portal.authConfigured') : t('portal.authNone') }}</span>
+        <span class="text-xs font-semibold text-fg">{{
+          multiSocks.hasAuth ? t('portal.authConfigured') : t('portal.authNone')
+        }}</span>
       </div>
     </div>
 
@@ -267,7 +270,9 @@ defineExpose({
             <td class="px-3 py-2 font-mono font-semibold text-fg whitespace-nowrap">{{ item.port }}</td>
             <td class="px-3 py-2 font-mono text-fg-muted whitespace-nowrap">{{ item.listen }}</td>
             <td class="px-3 py-2 whitespace-nowrap">
-              <span class="inline-block rounded border border-line bg-inset px-1.5 py-0.5 font-mono text-[11px] text-fg-muted">
+              <span
+                class="inline-block rounded border border-line bg-inset px-1.5 py-0.5 font-mono text-[11px] text-fg-muted"
+              >
                 SOCKS5
               </span>
             </td>

@@ -1,12 +1,6 @@
 import type { SubscriptionItem } from '@/core/types.js';
 
-export type SubscriptionStatusFilter =
-  | 'all'
-  | 'disabled'
-  | 'error'
-  | 'expired'
-  | 'low-traffic'
-  | 'zero-nodes';
+export type SubscriptionStatusFilter = 'all' | 'disabled' | 'error' | 'expired' | 'low-traffic' | 'zero-nodes';
 
 const SUBSCRIPTION_STATUS_FILTERS: Record<string, SubscriptionStatusFilter> = {
   missing: 'all',

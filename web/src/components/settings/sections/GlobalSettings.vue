@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import type { OperatorRule, ProfilePrefixSettings, RegionOverrideRule } from '@/core/types.js';
 import { List, Map, SlidersHorizontal } from '@lucide/vue';
@@ -129,10 +129,7 @@ function removeRegionOverride(index: number): void {
 
         <div v-for="item in globalSwitchSelects" :key="item.labelKey">
           <label class="block text-xs font-medium text-fg-muted mb-1.5">{{ t(item.labelKey) }}</label>
-          <Select
-            :model-value="item.value ? 'true' : 'false'"
-            @update:model-value="item.update($event === 'true')"
-          >
+          <Select :model-value="item.value ? 'true' : 'false'" @update:model-value="item.update($event === 'true')">
             <SelectTrigger>
               <SelectValue />
             </SelectTrigger>

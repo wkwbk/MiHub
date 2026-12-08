@@ -188,12 +188,7 @@ async function startFreshMaster() {
 
   const child = spawn(
     masterBin,
-    [
-      `--listen=${listenAddr}`,
-      `--data-dir=${dataDir}`,
-      '--allow-private-fetch',
-      '--auth-mode=cookie',
-    ],
+    [`--listen=${listenAddr}`, `--data-dir=${dataDir}`, '--allow-private-fetch', '--auth-mode=cookie'],
     {
       cwd: REPO_ROOT,
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -307,6 +302,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 let shuttingDown = false;
+
 async function cleanupAndExit(code = 0) {
   if (shuttingDown) return;
   shuttingDown = true;

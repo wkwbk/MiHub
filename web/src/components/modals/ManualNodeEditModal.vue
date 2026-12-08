@@ -1,22 +1,16 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref } from 'vue';
 import type { ManualNodeItem } from '@/core/types.js';
 import { ArrowRightCircle, ClipboardList, CloudUpload, Link2, Loader2, Tag } from '@lucide/vue';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import RecordConflictBanner from '@/components/ui/RecordConflictBanner.vue';
 import ProfileAssignSelector from '@/components/shared/ProfileAssignSelector.vue';
 import type { RecordConflictBannerModel } from '@/stores/useDataStore.js';
+import { useDataStore } from '@/stores/useDataStore.js';
 import { Input } from '@/components/ui/input/index.js';
 import TagInput from '@/components/ui/TagInput.vue';
 import LineNumberTextarea from '@/components/ui/LineNumberTextarea.vue';
-import { useDataStore } from '@/stores/useDataStore.js';
 import { useSubscriptions } from '@/composables/useSubscriptions.js';
 import { isClientProxyConfigLine, needsServerParsing, useBulkImportLogic } from '@/composables/useBulkImportLogic.js';
 import { useManualNodes } from '@/composables/useManualNodes.js';
@@ -313,184 +307,184 @@ const handleConfirm = async () => {
       </DialogHeader>
 
       <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
-      <div class="space-y-5">
-        <RecordConflictBanner
-          :conflict="conflict"
-          :is-saving="isSaving"
-          @force-save="emit('force-save-conflict')"
-          @reload="emit('reload-conflict')"
-        />
-        <!-- 名称和颜色标签 - 两栏布局 -->
-        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <!-- 节点名称 -->
-          <div class="relative">
-            <div class="flex flex-col">
-              <label class="text-xs font-semibold text-fg-muted mb-1.5" for="node-name">
-                {{ t('manualNodes.nameOptional') }}
-              </label>
-              <div class="relative group">
-                <div
-                  class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-fg-subtle transition-colors group-focus-within:text-fg-muted"
-                >
-                  <Tag class="h-4 w-4" />
+        <div class="space-y-5">
+          <RecordConflictBanner
+            :conflict="conflict"
+            :is-saving="isSaving"
+            @reload="emit('reload-conflict')"
+            @force-save="emit('force-save-conflict')"
+          />
+          <!-- 名称和颜色标签 - 两栏布局 -->
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <!-- 节点名称 -->
+            <div class="relative">
+              <div class="flex flex-col">
+                <label class="text-xs font-semibold text-fg-muted mb-1.5" for="node-name">
+                  {{ t('manualNodes.nameOptional') }}
+                </label>
+                <div class="relative group">
+                  <div
+                    class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-fg-subtle transition-colors group-focus-within:text-fg-muted"
+                  >
+                    <Tag class="h-4 w-4" />
+                  </div>
+                  <Input
+                    id="node-name"
+                    :model-value="editingNode.name"
+                    :placeholder="t('manualNodes.namePlaceholderOptional')"
+                    class="pl-9"
+                    @blur="nameFocused = false"
+                    @focus="nameFocused = true"
+                    @update:model-value="updateEditingNode({ name: String($event ?? '') })"
+                  />
                 </div>
-                <Input
-                  id="node-name"
-                  :model-value="editingNode.name"
-                  :placeholder="t('manualNodes.namePlaceholderOptional')"
-                  class="pl-9"
-                  @blur="nameFocused = false"
-                  @focus="nameFocused = true"
-                  @update:model-value="updateEditingNode({ name: String($event ?? '') })"
+
+                <!-- 名称建议 -->
+                <div v-if="suggestedName && !editingNode.name" class="mt-1.5 flex items-center gap-1.5">
+                  <span class="text-xs text-fg-subtle">{{ t('manualNodes.suggestion') }}</span>
+                  <button
+                    class="text-xs text-fg-muted hover:text-fg font-medium flex items-center gap-1 hover:underline transition-colors"
+                    @click="applySuggestedName"
+                  >
+                    {{ suggestedName }}
+                    <ArrowRightCircle class="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 标签选择 -->
+            <div class="relative">
+              <div class="flex flex-col">
+                <label class="text-xs font-semibold text-fg-muted mb-1.5" for="node-tags">
+                  {{ t('manualNodes.tagsOptional') }}
+                </label>
+                <TagInput
+                  :model-value="editingNode.tags"
+                  :placeholder="t('manualNodes.tagsPlaceholder')"
+                  :suggestions="tags"
+                  @update:model-value="updateEditingNode({ tags: $event })"
                 />
               </div>
-
-              <!-- 名称建议 -->
-              <div v-if="suggestedName && !editingNode.name" class="mt-1.5 flex items-center gap-1.5">
-                <span class="text-xs text-fg-subtle">{{ t('manualNodes.suggestion') }}</span>
-                <button
-                  class="text-xs text-fg-muted hover:text-fg font-medium flex items-center gap-1 hover:underline transition-colors"
-                  @click="applySuggestedName"
-                >
-                  {{ suggestedName }}
-                  <ArrowRightCircle class="h-3.5 w-3.5" />
-                </button>
-              </div>
             </div>
           </div>
 
-          <!-- 标签选择 -->
-          <div class="relative">
-            <div class="flex flex-col">
-              <label class="text-xs font-semibold text-fg-muted mb-1.5" for="node-tags">
-                {{ t('manualNodes.tagsOptional') }}
-              </label>
-              <TagInput
-                :model-value="editingNode.tags"
-                :placeholder="t('manualNodes.tagsPlaceholder')"
-                :suggestions="tags"
-                @update:model-value="updateEditingNode({ tags: $event })"
-              />
-            </div>
-          </div>
-        </div>
-
-        <ProfileAssignSelector
-          v-if="isNew"
-          v-model="editingNodeTargetProfileIds"
-          :hint="t('manualNodes.assignProfilesHint')"
-          :label="t('manualNodes.assignProfilesLabel')"
-        />
-
-        <!-- 节点链接 -->
-        <div class="relative group">
-          <!-- [文件导入推荐] 新增节点时，优先引导用户直接上传文件自动识别。
-                         选中的文件会写入编辑框，复用既有的多行预览 + 批量导入流程。 -->
-          <div
+          <ProfileAssignSelector
             v-if="isNew"
-            class="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-md border border-line bg-transparent px-3 py-2.5"
-          >
-            <div class="flex items-center gap-2 text-xs text-fg-muted">
-              <CloudUpload class="h-4 w-4 shrink-0 text-fg-muted" />
-              <span>{{ t('manualNodes.fileImportHint') }}</span>
-            </div>
-            <div class="flex items-center gap-3 shrink-0">
-              <input
-                ref="fileInputRef"
-                :accept="fileAccept"
-                aria-hidden="true"
-                class="hidden"
-                multiple
-                type="file"
-                @change="onFilePicked"
-              />
-              <button class="text-xs font-semibold text-fg hover:underline" type="button" @click="openFilePicker">
-                {{ t('manualNodes.fileImportPick') }}
-              </button>
-              <span
-                v-if="fileNameHint"
-                :title="fileNameHint"
-                class="font-mono text-xs text-fg-subtle max-w-40 truncate"
-              >
-                {{ fileNameHint }}
-              </span>
-            </div>
-          </div>
+            v-model="editingNodeTargetProfileIds"
+            :hint="t('manualNodes.assignProfilesHint')"
+            :label="t('manualNodes.assignProfilesLabel')"
+          />
 
-          <LineNumberTextarea
-            id="node-url"
-            :model-value="editingNode.url"
-            :placeholder="t('manualNodes.urlPlaceholder')"
-            :rows="8"
-            textarea-class="pr-20"
-            @input="$emit('input-url', $event)"
-            @update:model-value="updateEditingNode({ url: $event })"
-          >
-            <template #overlay>
-              <!-- 协议检测徽章 - 显示在右上角 -->
-              <div
-                v-if="singleProtocol && !isMultiLine"
-                class="absolute right-3 top-3 z-10 px-2 py-0.5 rounded-md bg-surface border border-line"
-              >
-                <span class="font-mono text-xs font-semibold text-fg uppercase">
-                  {{ singleProtocol.name }}
+          <!-- 节点链接 -->
+          <div class="relative group">
+            <!-- [文件导入推荐] 新增节点时，优先引导用户直接上传文件自动识别。
+                           选中的文件会写入编辑框，复用既有的多行预览 + 批量导入流程。 -->
+            <div
+              v-if="isNew"
+              class="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-md border border-line bg-transparent px-3 py-2.5"
+            >
+              <div class="flex items-center gap-2 text-xs text-fg-muted">
+                <CloudUpload class="h-4 w-4 shrink-0 text-fg-muted" />
+                <span>{{ t('manualNodes.fileImportHint') }}</span>
+              </div>
+              <div class="flex items-center gap-3 shrink-0">
+                <input
+                  ref="fileInputRef"
+                  :accept="fileAccept"
+                  aria-hidden="true"
+                  class="hidden"
+                  multiple
+                  type="file"
+                  @change="onFilePicked"
+                />
+                <button class="text-xs font-semibold text-fg hover:underline" type="button" @click="openFilePicker">
+                  {{ t('manualNodes.fileImportPick') }}
+                </button>
+                <span
+                  v-if="fileNameHint"
+                  :title="fileNameHint"
+                  class="font-mono text-xs text-fg-subtle max-w-40 truncate"
+                >
+                  {{ fileNameHint }}
                 </span>
               </div>
-            </template>
-          </LineNumberTextarea>
-        </div>
+            </div>
 
-        <!-- 批量导入预览 -->
-        <div v-if="isMultiLine && parsedNodes.length > 0" class="space-y-2">
-          <div class="flex items-center justify-between">
-            <h4 class="text-xs font-semibold text-fg-muted flex items-center gap-2">
-              <ClipboardList class="h-4 w-4 text-fg-muted" />
-              {{ t('manualNodes.importPreview') }}
-            </h4>
-            <span class="font-mono text-xs text-fg-muted">
-              {{ t('manualNodes.nodeCountPreview', { count: parsedNodes.length }) }}
-            </span>
+            <LineNumberTextarea
+              id="node-url"
+              :model-value="editingNode.url"
+              :placeholder="t('manualNodes.urlPlaceholder')"
+              :rows="8"
+              textarea-class="pr-20"
+              @input="$emit('input-url', $event)"
+              @update:model-value="updateEditingNode({ url: $event })"
+            >
+              <template #overlay>
+                <!-- 协议检测徽章 - 显示在右上角 -->
+                <div
+                  v-if="singleProtocol && !isMultiLine"
+                  class="absolute right-3 top-3 z-10 px-2 py-0.5 rounded-md bg-surface border border-line"
+                >
+                  <span class="font-mono text-xs font-semibold text-fg uppercase">
+                    {{ singleProtocol.name }}
+                  </span>
+                </div>
+              </template>
+            </LineNumberTextarea>
           </div>
-          <div class="max-h-48 overflow-y-auto rounded-md border border-line bg-inset divide-y divide-line-subtle">
-            <div v-for="(node, idx) in parsedNodes.slice(0, 10)" :key="idx" class="flex items-center gap-3 px-3 py-2">
-              <span class="font-mono text-xs text-fg-subtle w-5 text-right">{{ Number(idx) + 1 }}</span>
-              <span
-                v-if="node.protocol"
-                class="font-mono text-xs font-semibold uppercase px-1.5 py-0.5 rounded-md border border-line bg-transparent text-fg-muted shrink-0"
-              >
-                {{ node.protocol.name }}
-              </span>
-              <span
-                v-else
-                class="font-mono text-xs text-fg-subtle px-1.5 py-0.5 rounded-md border border-line bg-transparent shrink-0"
-              >
-                {{ t('manualNodes.unknownProtocol') }}
-              </span>
-              <span class="text-xs text-fg truncate flex-1">
-                {{ node.name }}
-              </span>
-              <span
-                v-if="node.status === 'rename'"
-                class="font-mono text-xs px-1.5 py-0.5 rounded-md border border-sky-500/40 bg-sky-500/10 text-status-info shrink-0"
-              >
-                {{ t('manualNodes.importStatusRename') }}
-              </span>
-              <span
-                v-else-if="node.status === 'exists'"
-                class="font-mono text-xs px-1.5 py-0.5 rounded-md border border-line bg-transparent text-fg-subtle shrink-0"
-              >
-                {{ t('manualNodes.importStatusExists') }}
+
+          <!-- 批量导入预览 -->
+          <div v-if="isMultiLine && parsedNodes.length > 0" class="space-y-2">
+            <div class="flex items-center justify-between">
+              <h4 class="text-xs font-semibold text-fg-muted flex items-center gap-2">
+                <ClipboardList class="h-4 w-4 text-fg-muted" />
+                {{ t('manualNodes.importPreview') }}
+              </h4>
+              <span class="font-mono text-xs text-fg-muted">
+                {{ t('manualNodes.nodeCountPreview', { count: parsedNodes.length }) }}
               </span>
             </div>
-            <div
-              v-if="parsedNodes.length > 10"
-              class="px-3 py-2 text-center font-mono text-xs text-fg-subtle bg-transparent"
-            >
-              {{ t('manualNodes.moreNodes', { count: parsedNodes.length - 10 }) }}
+            <div class="max-h-48 overflow-y-auto rounded-md border border-line bg-inset divide-y divide-line-subtle">
+              <div v-for="(node, idx) in parsedNodes.slice(0, 10)" :key="idx" class="flex items-center gap-3 px-3 py-2">
+                <span class="font-mono text-xs text-fg-subtle w-5 text-right">{{ Number(idx) + 1 }}</span>
+                <span
+                  v-if="node.protocol"
+                  class="font-mono text-xs font-semibold uppercase px-1.5 py-0.5 rounded-md border border-line bg-transparent text-fg-muted shrink-0"
+                >
+                  {{ node.protocol.name }}
+                </span>
+                <span
+                  v-else
+                  class="font-mono text-xs text-fg-subtle px-1.5 py-0.5 rounded-md border border-line bg-transparent shrink-0"
+                >
+                  {{ t('manualNodes.unknownProtocol') }}
+                </span>
+                <span class="text-xs text-fg truncate flex-1">
+                  {{ node.name }}
+                </span>
+                <span
+                  v-if="node.status === 'rename'"
+                  class="font-mono text-xs px-1.5 py-0.5 rounded-md border border-sky-500/40 bg-sky-500/10 text-status-info shrink-0"
+                >
+                  {{ t('manualNodes.importStatusRename') }}
+                </span>
+                <span
+                  v-else-if="node.status === 'exists'"
+                  class="font-mono text-xs px-1.5 py-0.5 rounded-md border border-line bg-transparent text-fg-subtle shrink-0"
+                >
+                  {{ t('manualNodes.importStatusExists') }}
+                </span>
+              </div>
+              <div
+                v-if="parsedNodes.length > 10"
+                class="px-3 py-2 text-center font-mono text-xs text-fg-subtle bg-transparent"
+              >
+                {{ t('manualNodes.moreNodes', { count: parsedNodes.length - 10 }) }}
+              </div>
             </div>
           </div>
         </div>
-      </div>
       </div>
 
       <DialogFooter>

@@ -26,6 +26,7 @@ interface TurnstilePublicConfig {
   siteKey: string;
   enableForGuestbook: boolean;
   enableForLogin: boolean;
+
   [key: string]: unknown;
 }
 
@@ -37,6 +38,7 @@ interface CustomPagePublicConfig {
   hideBranding: boolean;
   hideHeader: boolean;
   hideFooter: boolean;
+
   [key: string]: unknown;
 }
 
@@ -48,11 +50,14 @@ export interface PublicConfig {
   defaultLocale?: string;
   turnstile: TurnstilePublicConfig;
   customPage: CustomPagePublicConfig;
+
   [key: string]: unknown;
 }
 
 function inferCustomBaseFromCurrentPath(pathname: string): string {
-  const clean = String(pathname || '').trim().replace(/\/+$/, '');
+  const clean = String(pathname || '')
+    .trim()
+    .replace(/\/+$/, '');
   if (!clean || clean === '/') return '';
   return isCustomPanelBasePath(clean) ? normalizePanelBasePath(clean) : '';
 }
@@ -233,8 +238,7 @@ export const useSessionStore = defineStore('session', () => {
         requires2FA?: boolean;
         preAuthToken?: string;
       };
-      const rawData =
-        result.data && typeof result.data === 'object' ? (result.data as Record<string, unknown>) : {};
+      const rawData = result.data && typeof result.data === 'object' ? (result.data as Record<string, unknown>) : {};
       if (result.code) err.code = result.code;
       if (rawData.requires2FA) err.requires2FA = true;
       if (typeof rawData.preAuthToken === 'string') err.preAuthToken = rawData.preAuthToken;

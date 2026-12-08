@@ -8,11 +8,11 @@ import { extractHostAndPort } from '@/lib/utils.js';
 import { getItemTags } from '@/utils/tags.js';
 import { getEffectiveCountryInfo, getManualNodeProtocol, type NodeInspectMap } from './filters.js';
 import {
-  buildGenericBatchRenamePlan,
   type BatchRenameMode,
   type BatchRenamePlanBase,
   type BatchRenamePreviewBase,
   type BatchRenameRulesConfig,
+  buildGenericBatchRenamePlan,
 } from '@/composables/common/batch-rename-core.js';
 
 export type { BatchRenameMode, BatchRenameRulesConfig };
@@ -114,12 +114,8 @@ export function buildBatchRenamePlan(
         if (effectiveCountry?.countryCode) {
           regionCode = effectiveCountry.countryCode;
           regionZh =
-            COUNTRY_CODE_TO_ZH[regionCode] ||
-            (effectiveCountry.country ? effectiveCountry.country : regionCode);
-          emojiRaw =
-            effectiveCountry.flag ||
-            getRegionEmoji(regionZh) ||
-            countryCodeToFlagEmoji(regionCode);
+            COUNTRY_CODE_TO_ZH[regionCode] || (effectiveCountry.country ? effectiveCountry.country : regionCode);
+          emojiRaw = effectiveCountry.flag || getRegionEmoji(regionZh) || countryCodeToFlagEmoji(regionCode);
         } else {
           regionZh = extractNodeRegion(oldName);
           regionCode = REGION_ZH_TO_CODE[regionZh] || 'OTHER';

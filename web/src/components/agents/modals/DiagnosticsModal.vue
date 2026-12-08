@@ -1,16 +1,10 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref } from 'vue';
 import { useI18n } from '@/i18n/index.js';
 import { formatSpeedMBs } from '@/utils/ping.js';
 import { probeAgentTargets } from '@/lib/agent-api.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
 import { DEFAULT_PROBE_URL } from '@/core/domain/default-settings.js';
@@ -83,7 +77,12 @@ async function runProbe() {
   }
   probing.value = true;
   try {
-    const res = await probeAgentTargets<{ success: boolean; probeCore?: string; results?: ProbeResult[]; error?: string }>({
+    const res = await probeAgentTargets<{
+      success: boolean;
+      probeCore?: string;
+      results?: ProbeResult[];
+      error?: string;
+    }>({
       targets: lines.map((url, idx) => ({ id: `t-${idx}`, url })),
       timeoutMs: probeMode.value === 'speed' ? 10000 : 5000,
       mode: probeMode.value,
@@ -124,7 +123,11 @@ async function runProbe() {
             <div class="w-full sm:w-40">
               <Select
                 :model-value="probeEngine"
-                @update:model-value="(val) => { probeEngine = String(val) as typeof probeEngine; }"
+                @update:model-value="
+                  (val) => {
+                    probeEngine = String(val) as typeof probeEngine;
+                  }
+                "
               >
                 <SelectTrigger :aria-label="t('agents.modals.diagnostics.engineAria')" size="sm">
                   <SelectValue />
@@ -139,7 +142,11 @@ async function runProbe() {
             <div class="w-full sm:w-48">
               <Select
                 :model-value="probeMode"
-                @update:model-value="(val) => { probeMode = String(val) as typeof probeMode; }"
+                @update:model-value="
+                  (val) => {
+                    probeMode = String(val) as typeof probeMode;
+                  }
+                "
               >
                 <SelectTrigger :aria-label="t('agents.modals.diagnostics.modeAria')" size="sm">
                   <SelectValue />
@@ -152,15 +159,15 @@ async function runProbe() {
               </Select>
             </div>
             <button
-              type="button"
               class="inline-flex h-8 px-3 w-full sm:w-auto items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+              type="button"
               @click="emit('open-core-manager')"
             >
               {{ t('agents.modals.diagnostics.manageCores') }}
             </button>
             <button
-              type="button"
               class="inline-flex h-8 px-3 w-full sm:w-auto items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+              type="button"
               @click="loadAgentInboundsToProbe"
             >
               {{ t('agents.modals.diagnostics.loadUserNodes') }}
@@ -173,15 +180,15 @@ async function runProbe() {
         <div class="space-y-3 text-xs">
           <Textarea
             v-model="probeInput"
-            rows="4"
             :placeholder="t('agents.modals.diagnostics.inputPlaceholder')"
             class="text-xs font-mono whitespace-pre overflow-x-auto"
+            rows="4"
           />
           <div class="flex justify-end">
             <button
-              type="button"
-              class="inline-flex h-8 px-4 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-50"
               :disabled="probing"
+              class="inline-flex h-8 px-4 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-50"
+              type="button"
               @click="runProbe"
             >
               {{ probing ? t('agents.modals.diagnostics.probing') : t('agents.modals.diagnostics.startProbe') }}
@@ -196,24 +203,30 @@ async function runProbe() {
               <div class="min-w-0 flex-1 wrap-break-word">
                 <span class="font-medium text-fg">{{ item.name || item.host || item.url }}</span>
                 <span v-if="item.host && item.port" class="text-fg-muted ml-2">({{ item.host }}:{{ item.port }})</span>
-                <span v-if="item.exitIp" class="ml-2 px-1.5 py-0.5 rounded-md border border-line bg-hover text-fg font-mono text-[11px]">
+                <span
+                  v-if="item.exitIp"
+                  class="ml-2 px-1.5 py-0.5 rounded-md border border-line bg-hover text-fg font-mono text-[11px]"
+                >
                   {{ item.country || '?' }} · {{ item.exitIp }} {{ item.asn ? `· ${item.asn}` : '' }}
                 </span>
               </div>
               <div class="shrink-0 flex items-center gap-2">
                 <span
+                  :class="
+                    item.probeMode === 'core'
+                      ? 'border-line-strong bg-active text-fg'
+                      : 'border-line bg-transparent text-fg-muted'
+                  "
                   class="px-1.5 py-0.5 rounded-md border text-[10px] uppercase"
-                  :class="item.probeMode === 'core' ? 'border-line-strong bg-active text-fg' : 'border-line bg-transparent text-fg-muted'"
                 >
-                  {{ item.probeMode === 'core' ? item.coreEngine || 'CORE' : t('agents.modals.diagnostics.tcpFallback') }}
+                  {{
+                    item.probeMode === 'core' ? item.coreEngine || 'CORE' : t('agents.modals.diagnostics.tcpFallback')
+                  }}
                 </span>
                 <span v-if="item.speedMbps" class="font-mono text-sky-600 dark:text-sky-400 font-semibold">
                   {{ formatSpeedMBs(item.speedMbps) }}
                 </span>
-                <span
-                  :class="item.ok ? 'text-status-success' : 'text-status-danger'"
-                  class="font-mono font-semibold"
-                >
+                <span :class="item.ok ? 'text-status-success' : 'text-status-danger'" class="font-mono font-semibold">
                   {{ item.ok ? `${item.latencyMs} ms` : item.error || 'FAIL' }}
                 </span>
               </div>
@@ -223,7 +236,9 @@ async function runProbe() {
       </div>
 
       <DialogFooter>
-        <Button type="button" variant="secondary" @click="emit('update:show', false)">{{ t('agents.modals.diagnostics.close') }}</Button>
+        <Button type="button" variant="secondary" @click="emit('update:show', false)">
+          {{ t('agents.modals.diagnostics.close') }}
+        </Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

@@ -2,8 +2,8 @@ import { useToastStore } from '@/stores/useToastStore.js';
 import {
   downloadLocalSqliteBackup,
   exportLocalBackup,
-  restoreLocalBackup,
   type LocalBackupExportParams,
+  restoreLocalBackup,
 } from '@/lib/api.js';
 import { t } from '@/i18n/index.js';
 import { confirmAction } from '@/composables/useConfirm.js';
@@ -14,6 +14,7 @@ export type BackupScope = 'dataOnly' | 'dataAndSettings';
 
 interface BackupFilePayload {
   scope?: string;
+
   [key: string]: unknown;
 }
 

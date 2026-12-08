@@ -1,17 +1,14 @@
-<script setup lang="ts">
-import type { SelectLabelProps } from "reka-ui"
-import type { HTMLAttributes } from "vue"
-import { cn } from "@/lib/cn.js"
-import { SelectLabel } from "reka-ui"
+<script lang="ts" setup>
+import type { SelectLabelProps } from 'reka-ui';
+import { SelectLabel } from 'reka-ui';
+import type { HTMLAttributes } from 'vue';
+import { cn } from '@/lib/cn.js';
 
-const props = defineProps<SelectLabelProps & { class?: HTMLAttributes["class"] }>()
+const props = defineProps<SelectLabelProps & { class?: HTMLAttributes['class'] }>();
 </script>
 
 <template>
-  <SelectLabel
-    data-slot="select-label"
-    :class="cn('text-muted-foreground px-2 py-1.5 text-xs', props.class)"
-  >
+  <SelectLabel :class="cn('text-muted-foreground px-2 py-1.5 text-xs', props.class)" data-slot="select-label">
     <slot />
   </SelectLabel>
 </template>

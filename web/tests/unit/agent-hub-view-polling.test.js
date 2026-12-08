@@ -85,7 +85,10 @@ function createDeferred() {
 
 function defaultRequestRouter(url) {
   if (url === '/api/agent/config') {
-    return Promise.resolve({ success: true, config: { enabled: true, endpoint: 'http://127.0.0.1:18080', hasToken: true } });
+    return Promise.resolve({
+      success: true,
+      config: { enabled: true, endpoint: 'http://127.0.0.1:18080', hasToken: true },
+    });
   }
   if (url === '/api/agent/workers') {
     return Promise.resolve({
@@ -293,10 +296,7 @@ describe('AgentHubView SSE 实时推送与按需刷新逻辑', () => {
     await tabs.vm.$emit('update:modelValue', 'routing');
     await nextTick();
     expect(staleSignal.aborted).toBe(true);
-    expect(requestMock.mock.calls.map(([url]) => url)).toEqual([
-      '/api/agent/routing-profiles',
-      '/api/agent/balancers',
-    ]);
+    expect(requestMock.mock.calls.map(([url]) => url)).toEqual(['/api/agent/routing-profiles', '/api/agent/balancers']);
 
     firstUsersDeferred.resolve({ success: true, users: [{ id: 'stale-u', email: 'stale@example.com' }] });
     await flushPromises();

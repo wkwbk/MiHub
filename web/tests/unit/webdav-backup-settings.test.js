@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
-import { VueQueryPlugin, QueryClient } from '@tanstack/vue-query';
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { createI18n, i18n, setLocale } from '@/i18n/index.js';
 import WebdavBackupSettings from '@/components/settings/sections/WebdavBackupSettings.vue';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
@@ -227,8 +227,12 @@ describe('WebdavBackupSettings governance & TanStack Query integration', () => {
         expect(wrapper.text()).toContain('mihub-backup-2026-12-03.db.gz');
       });
 
-      const restoreButtons = wrapper.findAll('button').filter((b) => b.text().trim() === i18n.t('settings.webdavRestore'));
-      const downloadButtons = wrapper.findAll('button').filter((b) => b.text().trim() === i18n.t('settings.webdavDownload'));
+      const restoreButtons = wrapper
+        .findAll('button')
+        .filter((b) => b.text().trim() === i18n.t('settings.webdavRestore'));
+      const downloadButtons = wrapper
+        .findAll('button')
+        .filter((b) => b.text().trim() === i18n.t('settings.webdavDownload'));
       expect(restoreButtons).toHaveLength(1);
       expect(downloadButtons).toHaveLength(2);
 

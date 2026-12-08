@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { useSettingsLogic } from '@/composables/useSettingsLogic.js';
-import { createAppQueryClient, QUERY_KEYS, bindPiniaQueryClient } from '@/lib/query-client.js';
+import { bindPiniaQueryClient, createAppQueryClient, QUERY_KEYS } from '@/lib/query-client.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { useSessionStore } from '@/stores/useSessionStore.js';
 import { DEFAULT_PANEL_BASE_PATH, setPanelBasePath } from '@/utils/panel-path.js';

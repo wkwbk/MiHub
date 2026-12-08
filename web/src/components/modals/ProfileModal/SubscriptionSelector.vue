@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import type { ProfileSubscriptionRef, SubscriptionItem } from '@/core/types.js';
 import { Search } from '@lucide/vue';
@@ -95,7 +95,9 @@ const orderedSelectedSubs = computed({
           <h4 class="text-xs font-semibold text-fg truncate">
             {{ t('profileModal.selectSubscriptions') }}
           </h4>
-          <span class="shrink-0 rounded border border-line bg-inset px-1.5 py-0.5 font-mono text-[11px] leading-none text-fg-muted">
+          <span
+            class="shrink-0 rounded border border-line bg-inset px-1.5 py-0.5 font-mono text-[11px] leading-none text-fg-muted"
+          >
             {{ selectedIdSet.size }}/{{ subscriptions.length }}
           </span>
         </div>
@@ -146,10 +148,7 @@ const orderedSelectedSubs = computed({
       >
         <div v-for="sub in filteredSubscriptions" :key="sub.id">
           <label class="flex items-center space-x-3 cursor-pointer">
-            <Checkbox
-              :model-value="selectedIdSet.has(sub.id)"
-              @update:model-value="emit('toggle-selection', sub.id)"
-            />
+            <Checkbox :model-value="selectedIdSet.has(sub.id)" @update:model-value="emit('toggle-selection', sub.id)" />
             <span :title="sub.name" class="text-xs text-fg truncate">{{ sub.name || t('subscriptions.unnamed') }}</span>
           </label>
         </div>

@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import { ArrowRight, Check, Copy, CornerDownRight, Info, Pencil, Trash2, Zap } from '@lucide/vue';
 import { extractHostAndPort } from '@/lib/utils.js';
@@ -8,8 +8,8 @@ import {
   getIpFamily,
   getManualNodeProtocol,
   isDualStackDirectInspect,
-  normalizeIp,
   type NodeInspectInfo,
+  normalizeIp,
 } from '@/composables/manual-nodes/filters.js';
 import { formatInspectCountryDisplay } from '@/composables/manual-nodes/country-display.js';
 import type { PingResult } from '@/composables/useManualNodes.js';
@@ -119,8 +119,16 @@ function formatEndpointSummary(
 const entrySummary = computed(() => {
   const info = props.inspectInfo;
   if (!info) return '';
-  const code = String(info.countryCode || '').trim().toUpperCase();
-  const { name } = code ? formatInspectCountryDisplay({ countryCode: code, country: info.country, flag: info.flag }) : { name: '' };
+  const code = String(info.countryCode || '')
+    .trim()
+    .toUpperCase();
+  const { name } = code
+    ? formatInspectCountryDisplay({
+        countryCode: code,
+        country: info.country,
+        flag: info.flag,
+      })
+    : { name: '' };
   const ip = typeof info.ip === 'string' ? info.ip.trim() : '';
   const asn = typeof info.asn === 'string' ? info.asn : '';
   const org = typeof info.org === 'string' ? info.org : '';
@@ -130,7 +138,9 @@ const entrySummary = computed(() => {
 const exitSummary = computed(() => {
   const info = props.inspectInfo;
   if (!info) return '';
-  const code = String(info.exitCountryCode || '').trim().toUpperCase();
+  const code = String(info.exitCountryCode || '')
+    .trim()
+    .toUpperCase();
   const { name } = code
     ? formatInspectCountryDisplay({ countryCode: code, country: info.exitCountry, flag: info.exitFlag })
     : { name: '' };
@@ -209,9 +219,7 @@ const networkBadge = computed(() => {
   return null;
 });
 
-const isDualStackDirect = computed(() =>
-  isDualStackDirectInspect(props.inspectInfo, hostAndPort.value.host || ''),
-);
+const isDualStackDirect = computed(() => isDualStackDirectInspect(props.inspectInfo, hostAndPort.value.host || ''));
 
 const unifiedIpTooltip = computed(() => {
   const info = props.inspectInfo;
@@ -224,7 +232,9 @@ const unifiedIpTooltip = computed(() => {
   const isRelay = Boolean(info.isRelay || info.networkType === 'relay');
   const cdnProvider = typeof info.cdnProvider === 'string' ? info.cdnProvider : '';
 
-  const entryCode = String(info.countryCode || '').trim().toUpperCase();
+  const entryCode = String(info.countryCode || '')
+    .trim()
+    .toUpperCase();
   const entryName = entryCode
     ? formatInspectCountryDisplay({ countryCode: entryCode, country: info.country, flag: info.flag }).name
     : '';
@@ -232,7 +242,9 @@ const unifiedIpTooltip = computed(() => {
   const entryOrg = typeof info.org === 'string' ? info.org : '';
 
   if (isDualStackDirect.value) {
-    const exitCode = String(info.exitCountryCode || entryCode).trim().toUpperCase();
+    const exitCode = String(info.exitCountryCode || entryCode)
+      .trim()
+      .toUpperCase();
     const exitName = exitCode
       ? formatInspectCountryDisplay({
           countryCode: exitCode,
@@ -257,7 +269,9 @@ const unifiedIpTooltip = computed(() => {
   }
 
   if (hasDifferentExit) {
-    return [entrySummary.value, exitSummary.value].filter(Boolean).join('\n') || `${t('manualNodes.exitIp')}: ${exitIp}`;
+    return (
+      [entrySummary.value, exitSummary.value].filter(Boolean).join('\n') || `${t('manualNodes.exitIp')}: ${exitIp}`
+    );
   }
 
   let prefix = t('manualNodes.resolvedIp');
@@ -350,11 +364,7 @@ const pingTooltip = computed(() => {
       return [r.message || t('manualNodes.pingAgentUnsupported'), timeLabel].filter(Boolean).join(' · ');
     }
     const engineLabel =
-      r.probeMode === 'tcp-fallback'
-        ? '真连接 (TCP降级)'
-        : r.coreEngine
-          ? `真连接 (${r.coreEngine})`
-          : '真连接测速';
+      r.probeMode === 'tcp-fallback' ? '真连接 (TCP降级)' : r.coreEngine ? `真连接 (${r.coreEngine})` : '真连接测速';
     if (r.status === 'ok') {
       return [
         `${engineLabel}: ${r.latency}ms`,
@@ -366,7 +376,9 @@ const pingTooltip = computed(() => {
         .filter(Boolean)
         .join(' · ');
     }
-    return [`${engineLabel}: ${r.message || t('manualNodes.connectivityFailed')}`, timeLabel].filter(Boolean).join(' · ');
+    return [`${engineLabel}: ${r.message || t('manualNodes.connectivityFailed')}`, timeLabel]
+      .filter(Boolean)
+      .join(' · ');
   }
   const baseMsg =
     r.message ||
@@ -559,11 +571,7 @@ const {
 
     <div class="mt-auto flex items-center justify-between gap-2 border-t border-line pt-2">
       <div class="flex min-h-9 min-w-0 flex-1 flex-col justify-center">
-        <span
-          v-if="hostAndPort.host"
-          :title="hostTitle"
-          class="block truncate font-mono text-xs text-fg-subtle"
-        >
+        <span v-if="hostAndPort.host" :title="hostTitle" class="block truncate font-mono text-xs text-fg-subtle">
           {{ hostAndPort.host }}:{{ hostAndPort.port || 'N/A' }}
         </span>
         <span v-else class="text-xs font-mono text-fg-subtle">-</span>
@@ -596,11 +604,19 @@ const {
           <template v-else-if="ipLine.kind === 'route'">
             <CornerDownRight aria-hidden="true" class="h-3 w-3 shrink-0 text-fg-subtle/60" />
             <span class="shrink-0">{{ ipLine.entryIp }}</span>
-            <ArrowRight aria-hidden="true" class="h-3 w-3 shrink-0 text-fg-subtle/60" data-testid="manual-node-ip-arrow" />
+            <ArrowRight
+              aria-hidden="true"
+              class="h-3 w-3 shrink-0 text-fg-subtle/60"
+              data-testid="manual-node-ip-arrow"
+            />
             <span class="min-w-0 truncate">{{ ipLine.exitIp }}</span>
           </template>
           <template v-else-if="ipLine.kind === 'exit-only'">
-            <ArrowRight aria-hidden="true" class="h-3 w-3 shrink-0 text-fg-subtle/60" data-testid="manual-node-ip-arrow" />
+            <ArrowRight
+              aria-hidden="true"
+              class="h-3 w-3 shrink-0 text-fg-subtle/60"
+              data-testid="manual-node-ip-arrow"
+            />
             <span class="min-w-0 truncate">{{ ipLine.exitIp }}</span>
           </template>
           <template v-else>

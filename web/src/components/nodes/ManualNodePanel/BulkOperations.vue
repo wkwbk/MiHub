@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { CheckSquare, Download, PencilLine, Square, Tag, Trash2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 
@@ -60,7 +60,9 @@ const emit = defineEmits<{
       <div class="h-px w-full sm:w-px sm:h-5 bg-line shrink-0 hidden sm:block"></div>
 
       <div class="grid grid-cols-2 sm:flex sm:items-center w-full sm:w-auto gap-2">
-        <div class="col-span-2 sm:col-span-1 flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:w-auto shrink-0">
+        <div
+          class="col-span-2 sm:col-span-1 flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:w-auto shrink-0"
+        >
           <button
             :disabled="selectedCount === 0"
             class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-md border border-line bg-transparent text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap cursor-pointer"
@@ -124,6 +126,7 @@ const emit = defineEmits<{
 .slide-fade-sm-leave-active {
   transition: all 0.2s ease-out;
 }
+
 .slide-fade-sm-enter-from,
 .slide-fade-sm-leave-to {
   transform: translateY(-10px);

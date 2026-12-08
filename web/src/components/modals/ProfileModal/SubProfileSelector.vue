@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import type { ProfileConfig } from '@/core/types.js';
 import { Search } from '@lucide/vue';
@@ -87,7 +87,9 @@ const handleSelectAllValid = () => {
           <h4 class="text-xs font-semibold text-fg truncate">
             {{ t('profileModal.selectSubProfiles') }}
           </h4>
-          <span class="shrink-0 rounded border border-line bg-inset px-1.5 py-0.5 font-mono text-[11px] leading-none text-fg-muted">
+          <span
+            class="shrink-0 rounded border border-line bg-inset px-1.5 py-0.5 font-mono text-[11px] leading-none text-fg-muted"
+          >
             {{ selectedIdSet.size }}/{{ profiles.length }}
           </span>
         </div>

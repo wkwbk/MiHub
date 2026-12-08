@@ -69,9 +69,7 @@ describe('SortEditor', () => {
     await nextTick();
 
     await openCombobox(wrapper, 0);
-    const options = Array.from(document.body.querySelectorAll('[role="option"]')).map((el) =>
-      el.textContent?.trim(),
-    );
+    const options = Array.from(document.body.querySelectorAll('[role="option"]')).map((el) => el.textContent?.trim());
 
     expect(options).toEqual(['地区', '协议', '节点名称', '正则置顶', '首个标签', '服务器', '端口']);
   });

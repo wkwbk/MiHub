@@ -1,17 +1,6 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import {
-  Check,
-  Copy,
-  Download,
-  Loader2,
-  Pause,
-  Play,
-  RefreshCw,
-  Search,
-  Trash2,
-  X,
-} from '@lucide/vue';
+import { Check, Copy, Download, Loader2, Pause, Play, RefreshCw, Search, Trash2, X } from '@lucide/vue';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { useI18n } from '@/i18n/index.js';
@@ -34,7 +23,21 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch/index.js';
 
 const MAX_DISPLAY_ENTRIES = 2000;
-const COMMON_MODULES = ['http', 'csrf', 'cors', 'auth', 'api', 'audit', 'master', 'cron', 'agent', 'telegram', 'tls', 'backup', 'logging'];
+const COMMON_MODULES = [
+  'http',
+  'csrf',
+  'cors',
+  'auth',
+  'api',
+  'audit',
+  'master',
+  'cron',
+  'agent',
+  'telegram',
+  'tls',
+  'backup',
+  'logging',
+];
 const LEVEL_RANK: Record<string, number> = {
   DEBUG: 0,
   INFO: 1,
@@ -196,10 +199,7 @@ async function loadLogs(): Promise<void> {
     }
     logHttpAll.value = Boolean(data.logHttpAll);
   } catch (err) {
-    showToast(
-      t('logsCenter.system.loadFailed', { message: extractErrorMessage(err, 'error') }),
-      'error',
-    );
+    showToast(t('logsCenter.system.loadFailed', { message: extractErrorMessage(err, 'error') }), 'error');
   } finally {
     loading.value = false;
   }
@@ -282,10 +282,7 @@ async function handleServerLevelChange(nextLevel: string): Promise<void> {
     serverLevel.value = (res.level as SystemLogLevel) || typed;
     showToast(t('logsCenter.system.settingsUpdated', { level: serverLevel.value.toUpperCase() }), 'success');
   } catch (err) {
-    showToast(
-      t('logsCenter.system.updateFailed', { message: extractErrorMessage(err, 'error') }),
-      'error',
-    );
+    showToast(t('logsCenter.system.updateFailed', { message: extractErrorMessage(err, 'error') }), 'error');
   } finally {
     updatingSettings.value = false;
   }
@@ -299,10 +296,7 @@ async function handleToggleHttpAll(nextValue: boolean): Promise<void> {
     logHttpAll.value = Boolean(res.logHttpAll);
     showToast(t('logsCenter.system.settingsUpdated', { level: serverLevel.value.toUpperCase() }), 'success');
   } catch (err) {
-    showToast(
-      t('logsCenter.system.updateFailed', { message: extractErrorMessage(err, 'error') }),
-      'error',
-    );
+    showToast(t('logsCenter.system.updateFailed', { message: extractErrorMessage(err, 'error') }), 'error');
   } finally {
     updatingSettings.value = false;
   }
@@ -323,10 +317,7 @@ async function handleClearBuffer(): Promise<void> {
     showToast(t('logsCenter.system.cleared'), 'success');
     await loadLogs();
   } catch (err) {
-    showToast(
-      t('logsCenter.system.loadFailed', { message: extractErrorMessage(err, 'error') }),
-      'error',
-    );
+    showToast(t('logsCenter.system.loadFailed', { message: extractErrorMessage(err, 'error') }), 'error');
   } finally {
     clearing.value = false;
   }
@@ -340,10 +331,7 @@ async function handleDownload(): Promise<void> {
     downloadBlobFile(blob, filename);
     showToast(t('logsCenter.system.downloadSuccess'), 'success');
   } catch (err) {
-    showToast(
-      t('logsCenter.system.downloadFailed', { message: extractErrorMessage(err, 'error') }),
-      'error',
-    );
+    showToast(t('logsCenter.system.downloadFailed', { message: extractErrorMessage(err, 'error') }), 'error');
   } finally {
     downloading.value = false;
   }
@@ -635,7 +623,9 @@ onUnmounted(() => {
                 <span>{{ t('logsCenter.system.copyEntry') }}</span>
               </Button>
             </div>
-            <pre class="overflow-x-auto whitespace-pre-wrap break-all text-fg-muted">{{ JSON.stringify(item, null, 2) }}</pre>
+            <pre class="overflow-x-auto whitespace-pre-wrap break-all text-fg-muted">{{
+              JSON.stringify(item, null, 2)
+            }}</pre>
           </div>
         </div>
       </div>

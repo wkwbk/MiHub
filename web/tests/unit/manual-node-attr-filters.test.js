@@ -111,7 +111,13 @@ describe('manual node dynamic attribute filtering', () => {
     };
     const extendedNodes = [
       ...nodes,
-      { id: 'n5', name: 'ID-BZ3|HK中转', url: 'tuic://u:p@no.ahka.ijg.cc:14596#ID-BZ3', tags: ['Biznet'], enabled: true },
+      {
+        id: 'n5',
+        name: 'ID-BZ3|HK中转',
+        url: 'tuic://u:p@no.ahka.ijg.cc:14596#ID-BZ3',
+        tags: ['Biznet'],
+        enabled: true,
+      },
     ];
 
     const opts = collectNodeAttributeOptions(extendedNodes, relayProbedMap);
@@ -122,9 +128,7 @@ describe('manual node dynamic attribute filtering', () => {
     expect(
       filterManualNodes(extendedNodes, '', [], { network: 'relay', country: 'ID' }, relayProbedMap).map((n) => n.id),
     ).toEqual(['n5']);
-    expect(filterManualNodes(extendedNodes, '139.190.108.69', [], {}, relayProbedMap).map((n) => n.id)).toEqual([
-      'n5',
-    ]);
+    expect(filterManualNodes(extendedNodes, '139.190.108.69', [], {}, relayProbedMap).map((n) => n.id)).toEqual(['n5']);
   });
 
   it('derives nodeInspectMap & pingResults from dataStore, drops legacy localStorage caches, and patches agent probes', async () => {

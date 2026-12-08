@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import { Globe, Loader2, MoreHorizontal, Plus, Search, X, Zap } from '@lucide/vue';
 import {
@@ -164,7 +164,11 @@ const {
                 type="button"
                 @click="emit('ping-all')"
               >
-                <Loader2 v-if="isPingingAll" aria-hidden="true" class="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-500" />
+                <Loader2
+                  v-if="isPingingAll"
+                  aria-hidden="true"
+                  class="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-500"
+                />
                 <Zap v-else aria-hidden="true" class="h-3.5 w-3.5 shrink-0 text-emerald-500" stroke-width="1.75" />
                 {{ t('actions.pingAll') }}
               </button>
@@ -305,8 +309,8 @@ const {
       :class="attrScrollFadeClass"
       class="mt-2.5 flex w-full min-w-0 items-center gap-1.5 overflow-x-auto no-scrollbar"
       data-testid="manual-node-attr-filters"
-      @scroll.passive="updateAttrScrollFade"
       @wheel="handleAttrWheel"
+      @scroll.passive="updateAttrScrollFade"
     >
       <button
         v-for="item in attributeOptions.protocols"

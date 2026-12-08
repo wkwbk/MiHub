@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import type { NodeIR } from '@/core/types.js';
 import { Check, Gauge, Info, Loader2 } from '@lucide/vue';
@@ -15,6 +15,7 @@ interface PreviewNodeItem {
   port?: number | string;
   enabled?: boolean;
   ir?: NodeIR;
+
   [key: string]: unknown;
 }
 
@@ -207,10 +208,7 @@ const getProtocolDot = (protocol?: string) => {
             <Info class="w-3.5 h-3.5" />
           </button>
           <div v-if="showNodeSwitch" class="flex h-7 shrink-0 items-center" @click.stop>
-            <Switch
-              :model-value="row.enabled"
-              @update:model-value="(val) => emit('toggle-enabled', row.node, val)"
-            />
+            <Switch :model-value="row.enabled" @update:model-value="(val) => emit('toggle-enabled', row.node, val)" />
           </div>
         </div>
       </div>

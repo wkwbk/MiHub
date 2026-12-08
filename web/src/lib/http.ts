@@ -2,6 +2,7 @@ export interface ApiErrorData {
   message?: string;
   error?: string;
   code?: string;
+
   [key: string]: unknown;
 }
 
@@ -56,9 +57,7 @@ const parseJson = async (response: Response): Promise<{ data: unknown; invalidJs
 };
 
 function asErrorData(value: unknown): ApiErrorData | null {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as ApiErrorData)
-    : null;
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as ApiErrorData) : null;
 }
 
 function notifyUnauthorized(status: number, url: string, data: unknown): void {
@@ -79,10 +78,7 @@ function buildHttpError(status: number, data: unknown): APIError {
   return new APIError(message, status, errorData);
 }
 
-export async function request<T = Record<string, unknown>>(
-  url: string,
-  options: HttpRequestOptions = {},
-): Promise<T> {
+export async function request<T = Record<string, unknown>>(url: string, options: HttpRequestOptions = {}): Promise<T> {
   const { headers, body, timeoutMs, signal: callerSignal, ...rest } = options;
   let controller: AbortController | undefined;
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
@@ -144,27 +140,17 @@ export async function request<T = Record<string, unknown>>(
   return data as T;
 }
 
-const stringifyBody = (data: unknown): string | undefined =>
-  data === undefined ? undefined : JSON.stringify(data);
+const stringifyBody = (data: unknown): string | undefined => (data === undefined ? undefined : JSON.stringify(data));
 
 export const api = {
   get: <T = Record<string, unknown>>(url: string, options: HttpRequestOptions = {}): Promise<T> =>
     request<T>(url, { ...options, method: 'GET' }),
-  post: <T = Record<string, unknown>>(
-    url: string,
-    data?: unknown,
-    options: HttpRequestOptions = {},
-  ): Promise<T> => request<T>(url, { ...options, method: 'POST', body: stringifyBody(data) }),
-  put: <T = Record<string, unknown>>(
-    url: string,
-    data?: unknown,
-    options: HttpRequestOptions = {},
-  ): Promise<T> => request<T>(url, { ...options, method: 'PUT', body: stringifyBody(data) }),
-  patch: <T = Record<string, unknown>>(
-    url: string,
-    data?: unknown,
-    options: HttpRequestOptions = {},
-  ): Promise<T> => request<T>(url, { ...options, method: 'PATCH', body: stringifyBody(data) }),
+  post: <T = Record<string, unknown>>(url: string, data?: unknown, options: HttpRequestOptions = {}): Promise<T> =>
+    request<T>(url, { ...options, method: 'POST', body: stringifyBody(data) }),
+  put: <T = Record<string, unknown>>(url: string, data?: unknown, options: HttpRequestOptions = {}): Promise<T> =>
+    request<T>(url, { ...options, method: 'PUT', body: stringifyBody(data) }),
+  patch: <T = Record<string, unknown>>(url: string, data?: unknown, options: HttpRequestOptions = {}): Promise<T> =>
+    request<T>(url, { ...options, method: 'PATCH', body: stringifyBody(data) }),
   del: <T = Record<string, unknown>>(url: string, options: HttpRequestOptions = {}): Promise<T> =>
     request<T>(url, { ...options, method: 'DELETE' }),
 };

@@ -53,7 +53,14 @@ describe('ProfileModal 4-tab editor', () => {
           subProfiles: [],
           enabled: true,
         },
-        allManualNodes: [{ id: 'n1', name: 'Node 1', url: 'ss://YWVzLTEyOC1nY206cGFzc0AxLjIuMy40OjQ0Mw==#Node1', enabled: true }],
+        allManualNodes: [
+          {
+            id: 'n1',
+            name: 'Node 1',
+            url: 'ss://YWVzLTEyOC1nY206cGFzc0AxLjIuMy40OjQ0Mw==#Node1',
+            enabled: true,
+          },
+        ],
         allSubscriptions: [{ id: 's1', name: 'Sub 1', url: 'https://example.com/sub', enabled: true }],
         ...propsOverride,
       },

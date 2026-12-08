@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import type { UseMutationReturnType, UseQueryReturnType } from '@tanstack/vue-query';
 import type { RemoteBackupFile } from '@/core/types.js';
@@ -7,7 +7,7 @@ import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { resolveComponentQueryClient } from '@/lib/query-client.js';
-import { clearAppDataQueryCache, type AppSettingsConfig } from '@/queries/useAppDataQueries.js';
+import { type AppSettingsConfig, clearAppDataQueryCache } from '@/queries/useAppDataQueries.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
@@ -364,13 +364,7 @@ const copyCronHint = async (): Promise<void> => {
             <Button :disabled="isBackingUp" size="sm" type="button" variant="primary" @click="runBackup">
               {{ isBackingUp ? tk('BackingUp') : tk('RunBackup') }}
             </Button>
-            <Button
-              :disabled="isBackingUpSqlite"
-              size="sm"
-              type="button"
-              variant="secondary"
-              @click="runSqliteBackup"
-            >
+            <Button :disabled="isBackingUpSqlite" size="sm" type="button" variant="secondary" @click="runSqliteBackup">
               {{ isBackingUpSqlite ? tk('BackingUpSqlite') : tk('BackupSqliteNow') }}
             </Button>
             <Button
@@ -413,10 +407,7 @@ const copyCronHint = async (): Promise<void> => {
           </div>
           <div class="rounded-md border border-line bg-inset/40 px-3.5 py-2.5 space-y-1">
             <span class="block text-xs text-fg-muted">{{ tk('LastFile') }}</span>
-            <span
-              :title="config.lastBackupFile || tk('None')"
-              class="block font-mono text-xs text-fg truncate"
-            >
+            <span :title="config.lastBackupFile || tk('None')" class="block font-mono text-xs text-fg truncate">
               {{ config.lastBackupFile || tk('None') }}
             </span>
           </div>

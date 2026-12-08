@@ -1,7 +1,12 @@
 import { getActivePinia } from 'pinia';
 import { ref, watch } from 'vue';
 import { useToastStore } from '@/stores/useToastStore.js';
-import { useDataStore, type MutationResult, type RecordConflictBannerModel, type RecordPatchOptions } from '@/stores/useDataStore.js';
+import {
+  type MutationResult,
+  type RecordConflictBannerModel,
+  type RecordPatchOptions,
+  useDataStore,
+} from '@/stores/useDataStore.js';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { cleanNodeUrl, extractNodeName } from '@/lib/utils.js';
 import { generateNodeId } from '@/core/utils/id.js';
@@ -158,12 +163,7 @@ export function useNodeForms({ addNode, updateNode }: UseNodeFormsOptions) {
       if (result.ok) {
         const createdId = result.data?.id || nodePayload.id;
         if (isNew.value && createdId && selectedProfileIds.length > 0 && dataStore) {
-          const assignRes = await appendResourcesToProfiles(
-            dataStore,
-            selectedProfileIds,
-            'manualNodes',
-            [createdId],
-          );
+          const assignRes = await appendResourcesToProfiles(dataStore, selectedProfileIds, 'manualNodes', [createdId]);
           if (assignRes.failedCount > 0) {
             showToast(t('manualNodes.assignProfilesPartialFailed'), 'warning');
           }

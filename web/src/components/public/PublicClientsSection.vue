@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { ArrowRight } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
@@ -13,9 +13,9 @@ import {
   CLIENT_PLATFORM_ORDER,
   CLIENT_PLATFORMS,
   normalizePublicClientsConfig,
-  resolvePublicClientIcon,
   type PublicClientItem,
   type PublicClientsConfig,
+  resolvePublicClientIcon,
 } from '@/core/domain/default-public-clients.js';
 
 interface PublicClientEntry extends PublicClientItem {
@@ -136,10 +136,13 @@ watch(
     if (props.releases !== undefined || clients.length === 0) return;
     cancelPendingReleaseFetch();
     if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
-      pendingIdleId = window.requestIdleCallback(() => {
-        pendingIdleId = null;
-        void fetchClientReleases(clients);
-      }, { timeout: 1500 });
+      pendingIdleId = window.requestIdleCallback(
+        () => {
+          pendingIdleId = null;
+          void fetchClientReleases(clients);
+        },
+        { timeout: 1500 },
+      );
     } else {
       pendingTimerId = setTimeout(() => {
         pendingTimerId = null;
@@ -208,11 +211,11 @@ onUnmounted(() => {
                 "
                 :alt="client.name"
                 :src="resolvePublicClientIcon(client)"
-                width="40"
+                class="w-full h-full object-contain rounded-md p-1"
+                decoding="async"
                 height="40"
                 loading="lazy"
-                decoding="async"
-                class="w-full h-full object-contain rounded-md p-1"
+                width="40"
               />
               <span v-else>{{ client.icon || client.name?.slice(0, 1) || '💻' }}</span>
             </div>

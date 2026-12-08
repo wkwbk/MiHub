@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import BaseBatchRenameModal, {
   type BatchRenameBuildContext,
@@ -7,12 +7,12 @@ import BaseBatchRenameModal, {
 import { useI18n } from '@/i18n/index.js';
 import type { ResourceRenameUpdate } from '@/stores/useDataStore.js';
 import {
-  RESOURCE_RENAME_TEMPLATE_PRESETS,
-  RESOURCE_RENAME_TEMPLATE_VARS,
   buildResourceBatchRenamePlan,
   extractResourceRenameUpdates,
-  resolveScopedResources,
   type RenameableResource,
+  resolveScopedResources,
+  RESOURCE_RENAME_TEMPLATE_PRESETS,
+  RESOURCE_RENAME_TEMPLATE_VARS,
   type ResourceBatchRenamePlan,
   type ResourceScope,
 } from '@/composables/common/resource-batch-rename.js';

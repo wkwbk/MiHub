@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { ArrowRight } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
@@ -12,9 +12,9 @@ import {
 import {
   normalizePublicCoresConfig,
   PUBLIC_CORE_CATEGORIES,
-  resolvePublicCoreIcon,
   type PublicCoreItem,
   type PublicCoresConfig,
+  resolvePublicCoreIcon,
 } from '@/core/domain/default-public-cores.js';
 
 interface PublicCoreEntry extends PublicCoreItem {
@@ -126,10 +126,13 @@ watch(
     if (props.releases !== undefined || cores.length === 0) return;
     cancelPendingReleaseFetch();
     if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
-      pendingIdleId = window.requestIdleCallback(() => {
-        pendingIdleId = null;
-        void fetchCoreReleases(cores);
-      }, { timeout: 2000 });
+      pendingIdleId = window.requestIdleCallback(
+        () => {
+          pendingIdleId = null;
+          void fetchCoreReleases(cores);
+        },
+        { timeout: 2000 },
+      );
     } else {
       pendingTimerId = setTimeout(() => {
         pendingTimerId = null;
@@ -198,11 +201,11 @@ onUnmounted(() => {
                 "
                 :alt="core.name"
                 :src="resolvePublicCoreIcon(core)"
-                width="40"
+                class="w-full h-full object-contain rounded-md p-1"
+                decoding="async"
                 height="40"
                 loading="lazy"
-                decoding="async"
-                class="w-full h-full object-contain rounded-md p-1"
+                width="40"
               />
               <span v-else>{{ core.icon || core.name?.slice(0, 1) || '⚙️' }}</span>
             </div>

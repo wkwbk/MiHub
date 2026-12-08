@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import type { CustomPageConfig, HeroConfig, PublicProfileItem } from '@/core/types.js';
 import { useRoute } from 'vue-router';

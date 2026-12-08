@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref } from 'vue';
 import { ChevronDown, ChevronUp, X } from '@lucide/vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -31,7 +31,7 @@ const regexErrors = ref<Record<number, string>>({});
 const stashedCustomOrders = ref<Record<number, Record<string, string[]>>>({});
 const CUSTOM_ORDER_KEYS = new Set(['region', 'protocol', 'regex']);
 
-const swapIndexedMap = <T>(mapObj: Record<number, T>, idxA: number, idxB: number): Record<number, T> => {
+const swapIndexedMap = <T,>(mapObj: Record<number, T>, idxA: number, idxB: number): Record<number, T> => {
   const next = { ...mapObj };
   const valA = next[idxA];
   const valB = next[idxB];
@@ -42,7 +42,7 @@ const swapIndexedMap = <T>(mapObj: Record<number, T>, idxA: number, idxB: number
   return next;
 };
 
-const removeIndexedEntry = <T>(mapObj: Record<number, T>, removedIdx: number): Record<number, T> => {
+const removeIndexedEntry = <T,>(mapObj: Record<number, T>, removedIdx: number): Record<number, T> => {
   const next: Record<number, T> = {};
   for (const [k, v] of Object.entries(mapObj)) {
     const num = Number(k);
@@ -52,7 +52,7 @@ const removeIndexedEntry = <T>(mapObj: Record<number, T>, removedIdx: number): R
   return next;
 };
 
-const omitIndexedEntry = <T>(mapObj: Record<number, T>, idx: number): Record<number, T> => {
+const omitIndexedEntry = <T,>(mapObj: Record<number, T>, idx: number): Record<number, T> => {
   if (!(idx in mapObj)) return mapObj;
   const next = { ...mapObj };
   delete next[idx];

@@ -64,11 +64,10 @@ export async function appendResourcesToProfiles(
     const nextList = [...currentList, ...toAdd];
     const expectedConfigVersion = Math.max(1, Number(profile.configVersion) || 1);
     tasks.push(
-      dataStore.updateProfileRecord(
-        profile.id,
-        { [field]: nextList } as Partial<StoreProfileConfig>,
-        { expectedConfigVersion, silent: true },
-      ),
+      dataStore.updateProfileRecord(profile.id, { [field]: nextList } as Partial<StoreProfileConfig>, {
+        expectedConfigVersion,
+        silent: true,
+      }),
     );
   }
 

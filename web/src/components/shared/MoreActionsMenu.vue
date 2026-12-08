@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { ref } from 'vue';
 import { MoreHorizontal } from '@lucide/vue';
 import { DropdownMenuContent as RekaDropdownMenuContent } from 'reka-ui';

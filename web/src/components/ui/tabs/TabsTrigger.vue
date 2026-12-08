@@ -1,9 +1,9 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { TabsTriggerProps } from 'reka-ui';
+import { TabsTrigger, useForwardProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
 import { cva, type VariantProps } from 'class-variance-authority';
-import { TabsTrigger, useForwardProps } from 'reka-ui';
 import { cn } from '@/lib/cn.js';
 
 const tabsTriggerVariants = cva(
@@ -48,9 +48,9 @@ const forwardedProps = useForwardProps(delegatedProps);
 
 <template>
   <TabsTrigger
+    :class="cn(tabsTriggerVariants({ variant }), props.class)"
     data-slot="tabs-trigger"
     v-bind="forwardedProps"
-    :class="cn(tabsTriggerVariants({ variant }), props.class)"
   >
     <slot />
   </TabsTrigger>

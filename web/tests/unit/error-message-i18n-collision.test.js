@@ -26,10 +26,10 @@ import { describe, expect, it } from 'vitest';
 import zhCN from '@/i18n/locales/zh-CN.js';
 import enUS from '@/i18n/locales/en-US.js';
 import { setLocale, t } from '@/i18n/index.js';
-
-const messages = { 'zh-CN': zhCN, 'en-US': enUS };
 import { isNetworkErrorMessage } from '@/utils/network-error.js';
 import { ErrorHandler } from '@/utils/error-handler.js';
+
+const messages = { 'zh-CN': zhCN, 'en-US': enUS };
 
 const handler = new ErrorHandler();
 

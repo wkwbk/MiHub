@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { storeToRefs } from 'pinia';
@@ -24,7 +24,9 @@ const { hasUpdate, latestRelease } = storeToRefs(versionStore);
 
 const navItems = mainNavItems;
 const currentVersion = APP_VERSION;
-const isMac = computed(() => typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent));
+const isMac = computed(
+  () => typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent),
+);
 
 function isActive(path: string): boolean {
   if (path === '/') return route.path === '/';
@@ -66,9 +68,7 @@ function shortcutLabel(index: number): string {
           <component :is="item.icon" class="h-4 w-4 shrink-0" />
           <span class="truncate">{{ t(item.key) }}</span>
         </span>
-        <span
-          class="text-[10px] font-mono text-fg-subtle opacity-0 group-hover:opacity-75 transition-opacity shrink-0"
-        >
+        <span class="text-[10px] font-mono text-fg-subtle opacity-0 group-hover:opacity-75 transition-opacity shrink-0">
           {{ shortcutLabel(index) }}
         </span>
       </router-link>
@@ -86,14 +86,13 @@ function shortcutLabel(index: number): string {
         @click="versionStore.openModal"
       >
         <span class="flex items-center gap-2 min-w-0">
-          <span
-            v-if="hasUpdate"
-            aria-hidden="true"
-            class="h-2 w-2 rounded-full bg-amber-500 shrink-0"
-          ></span>
+          <span v-if="hasUpdate" aria-hidden="true" class="h-2 w-2 rounded-full bg-amber-500 shrink-0"></span>
           <span class="truncate">v{{ currentVersion }}</span>
         </span>
-        <span v-if="hasUpdate && latestRelease?.tag_name" class="text-[11px] text-amber-600 dark:text-amber-400 shrink-0">
+        <span
+          v-if="hasUpdate && latestRelease?.tag_name"
+          class="text-[11px] text-amber-600 dark:text-amber-400 shrink-0"
+        >
           {{ latestRelease.tag_name }}
         </span>
       </button>

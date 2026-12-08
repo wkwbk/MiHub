@@ -27,11 +27,15 @@ async function submitBulkImportAndWaitSave(page, content) {
 
   const waits = [];
   if (expectsNodes) {
-    waits.push(page.waitForResponse((res) => res.url().includes('/api/nodes/batch') && res.request().method() === 'POST'));
+    waits.push(
+      page.waitForResponse((res) => res.url().includes('/api/nodes/batch') && res.request().method() === 'POST'),
+    );
   }
   if (expectsSubs) {
     waits.push(
-      page.waitForResponse((res) => res.url().includes('/api/subscriptions/batch') && res.request().method() === 'POST'),
+      page.waitForResponse(
+        (res) => res.url().includes('/api/subscriptions/batch') && res.request().method() === 'POST',
+      ),
     );
   }
 
@@ -58,7 +62,9 @@ test.describe('MiHub Core E2E Workflows', () => {
     );
   });
 
-  test('1. blocks unauthenticated /panel/dashboard access, authenticates admin at /panel, and supports logout', async ({ page }) => {
+  test('1. blocks unauthenticated /panel/dashboard access, authenticates admin at /panel, and supports logout', async ({
+    page,
+  }) => {
     const blockedRes = await page.goto('/panel/dashboard');
     expect(blockedRes?.status()).toBe(404);
 
@@ -120,9 +126,7 @@ test.describe('MiHub Core E2E Workflows', () => {
     await editModal.getByRole('button', { name: /包含\/排除节点/ }).click();
     await editModal.getByRole('button', { name: '官网', exact: true }).click();
     const [patchRes] = await Promise.all([
-      page.waitForResponse(
-        (res) => res.url().includes('/api/subscriptions/') && res.request().method() === 'PATCH',
-      ),
+      page.waitForResponse((res) => res.url().includes('/api/subscriptions/') && res.request().method() === 'PATCH'),
       editModal.getByRole('button', { name: '确认' }).click(),
     ]);
     expect(patchRes.status()).toBe(200);
@@ -160,9 +164,7 @@ test.describe('MiHub Core E2E Workflows', () => {
     await editModal.getByRole('button', { name: /包含\/排除节点/ }).click();
     await editModal.getByRole('button', { name: '官网', exact: true }).click();
     const [patchRes] = await Promise.all([
-      page.waitForResponse(
-        (res) => res.url().includes('/api/subscriptions/') && res.request().method() === 'PATCH',
-      ),
+      page.waitForResponse((res) => res.url().includes('/api/subscriptions/') && res.request().method() === 'PATCH'),
       editModal.getByRole('button', { name: '确认' }).click(),
     ]);
     expect(patchRes.status()).toBe(200);

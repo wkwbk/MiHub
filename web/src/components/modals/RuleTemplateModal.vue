@@ -1,12 +1,6 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref } from 'vue';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import RuleTemplateManager from '@/components/settings/sections/ServiceSettings/RuleTemplateManager.vue';
 import { useI18n } from '@/i18n/index.js';
@@ -92,12 +86,7 @@ async function handleConfirmSave() {
         <Button type="button" variant="secondary" @click="emit('update:show', false)">
           {{ t('actions.cancel') }}
         </Button>
-        <Button
-          :disabled="isSaving"
-          type="button"
-          variant="primary"
-          @click="handleConfirmSave"
-        >
+        <Button :disabled="isSaving" type="button" variant="primary" @click="handleConfirmSave">
           {{ isSaving ? t('settings.ruleTemplatesSaving') : t('settings.ruleTemplatesSave') }}
         </Button>
       </DialogFooter>

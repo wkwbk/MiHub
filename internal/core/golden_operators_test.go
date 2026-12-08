@@ -11,11 +11,11 @@ import (
 )
 
 type operatorsFixture struct {
-	SchemaVersion        int                  `json:"schemaVersion"`
-	OperatorChainCases   []operatorChainCase  `json:"operatorChainCases"`
-	LegacyFilterCases    []legacyFilterCase   `json:"legacyFilterCases"`
-	LegacyTransformCases []legacyTransform    `json:"legacyTransformCases"`
-	DslExpressionCases   []dslExpressionCase  `json:"dslExpressionCases"`
+	SchemaVersion        int                 `json:"schemaVersion"`
+	OperatorChainCases   []operatorChainCase `json:"operatorChainCases"`
+	LegacyFilterCases    []legacyFilterCase  `json:"legacyFilterCases"`
+	LegacyTransformCases []legacyTransform   `json:"legacyTransformCases"`
+	DslExpressionCases   []dslExpressionCase `json:"dslExpressionCases"`
 }
 
 type operatorChainCase struct {

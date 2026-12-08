@@ -1,19 +1,8 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import { useI18n } from '@/i18n/index.js';
 import { useVirtualList } from '@/composables/useVirtualList.js';
-import {
-  Check,
-  Copy,
-  Layers,
-  Minus,
-  Pencil,
-  Plus,
-  RotateCcw,
-  Search,
-  Sparkles,
-  Trash2,
-} from '@lucide/vue';
+import { Check, Copy, Layers, Minus, Pencil, Plus, RotateCcw, Search, Sparkles, Trash2 } from '@lucide/vue';
 import { formatBytes } from '@/core/utils/format-utils.js';
 import {
   batchAgentInbounds,
@@ -113,7 +102,8 @@ const filteredInbounds = computed(() => {
     if (coreId && effectiveCoreId(ib) !== coreId) return false;
     if (proto && ib.protocol.toLowerCase() !== proto) return false;
     if (q) {
-      const hay = `${ib.remark} ${ib.tag} ${ib.port} ${effectiveCoreId(ib)} ${workerNameById(ib.workerId)}`.toLowerCase();
+      const hay =
+        `${ib.remark} ${ib.tag} ${ib.port} ${effectiveCoreId(ib)} ${workerNameById(ib.workerId)}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -201,7 +191,15 @@ async function runBatchAction(action: 'enable' | 'disable' | 'delete') {
           ? t('agents.inbounds.actionDisable')
           : t('agents.inbounds.actionDelete');
     if (res.errors && res.errors.length > 0) {
-      emit('flash', t('agents.inbounds.batchPartial', { action: label, count: okCount, errors: res.errors.join('；') }), true);
+      emit(
+        'flash',
+        t('agents.inbounds.batchPartial', {
+          action: label,
+          count: okCount,
+          errors: res.errors.join('；'),
+        }),
+        true,
+      );
     } else {
       emit('flash', t('agents.inbounds.batchSuccess', { action: label, count: okCount }));
     }
@@ -262,7 +260,9 @@ function formatTransportSummary(ib: InboundSpec): string {
     return ib.protocol.toUpperCase();
   }
   if (ib.protocol === 'dokodemo-door') {
-    const dest = ib.tunnelSettings?.address ? `${ib.tunnelSettings.address}:${ib.tunnelSettings.port || ''}` : t('agents.inbounds.tproxyForward');
+    const dest = ib.tunnelSettings?.address
+      ? `${ib.tunnelSettings.address}:${ib.tunnelSettings.port || ''}`
+      : t('agents.inbounds.tproxyForward');
     return dest;
   }
   const network = (ib.streamSettings?.network || 'tcp').toUpperCase();
@@ -324,97 +324,107 @@ async function deleteInbound(id: string) {
     <!-- Top Global Filter + Action Bar Card -->
     <div class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4">
       <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5" data-testid="inbound-toolbar">
-      <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 lg:flex-1 lg:min-w-0">
-        <div class="relative w-full sm:w-56">
-          <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            v-model="searchQuery"
-            type="text"
-            :placeholder="t('agents.inbounds.searchPlaceholder')"
-            class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-          />
+        <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 lg:flex-1 lg:min-w-0">
+          <div class="relative w-full sm:w-56">
+            <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              v-model="searchQuery"
+              :placeholder="t('agents.inbounds.searchPlaceholder')"
+              class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+              type="text"
+            />
+          </div>
+          <div class="grid grid-cols-2 sm:flex sm:items-center gap-2">
+            <div class="min-w-0 sm:w-40 sm:shrink-0">
+              <Select
+                :model-value="filterWorkerId || ALL_FILTER_VALUE"
+                @update:model-value="
+                  (val) => emit('update:filter-worker-id', val === ALL_FILTER_VALUE ? '' : String(val ?? ''))
+                "
+              >
+                <SelectTrigger :aria-label="t('agents.inbounds.filterHostAria')" size="sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem
+                    v-for="opt in hostFilterOptions"
+                    :key="opt.value || ALL_FILTER_VALUE"
+                    :value="opt.value || ALL_FILTER_VALUE"
+                  >
+                    {{ opt.label }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div class="min-w-0 sm:w-32 sm:shrink-0">
+              <Select
+                :model-value="coreFilter || ALL_FILTER_VALUE"
+                @update:model-value="
+                  (val) => {
+                    coreFilter = val === ALL_FILTER_VALUE ? '' : String(val ?? '');
+                  }
+                "
+              >
+                <SelectTrigger :aria-label="t('agents.inbounds.filterCoreAria')" size="sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem
+                    v-for="opt in coreFilterOptions"
+                    :key="opt.value || ALL_FILTER_VALUE"
+                    :value="opt.value || ALL_FILTER_VALUE"
+                  >
+                    {{ opt.label }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div class="min-w-0 sm:w-36 sm:shrink-0">
+              <Select
+                :model-value="protocolFilter || ALL_FILTER_VALUE"
+                @update:model-value="
+                  (val) => {
+                    protocolFilter = val === ALL_FILTER_VALUE ? '' : String(val ?? '');
+                  }
+                "
+              >
+                <SelectTrigger :aria-label="t('agents.inbounds.filterProtocolAria')" size="sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem
+                    v-for="opt in protocolFilterOptions"
+                    :key="opt.value || ALL_FILTER_VALUE"
+                    :value="opt.value || ALL_FILTER_VALUE"
+                  >
+                    {{ opt.label }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
         </div>
-        <div class="grid grid-cols-2 sm:flex sm:items-center gap-2">
-          <div class="min-w-0 sm:w-40 sm:shrink-0">
-            <Select
-              :model-value="filterWorkerId || ALL_FILTER_VALUE"
-              @update:model-value="(val) => emit('update:filter-worker-id', val === ALL_FILTER_VALUE ? '' : String(val ?? ''))"
-            >
-              <SelectTrigger :aria-label="t('agents.inbounds.filterHostAria')" size="sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem
-                  v-for="opt in hostFilterOptions"
-                  :key="opt.value || ALL_FILTER_VALUE"
-                  :value="opt.value || ALL_FILTER_VALUE"
-                >
-                  {{ opt.label }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div class="min-w-0 sm:w-32 sm:shrink-0">
-            <Select
-              :model-value="coreFilter || ALL_FILTER_VALUE"
-              @update:model-value="(val) => { coreFilter = val === ALL_FILTER_VALUE ? '' : String(val ?? ''); }"
-            >
-              <SelectTrigger :aria-label="t('agents.inbounds.filterCoreAria')" size="sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem
-                  v-for="opt in coreFilterOptions"
-                  :key="opt.value || ALL_FILTER_VALUE"
-                  :value="opt.value || ALL_FILTER_VALUE"
-                >
-                  {{ opt.label }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div class="min-w-0 sm:w-36 sm:shrink-0">
-            <Select
-              :model-value="protocolFilter || ALL_FILTER_VALUE"
-              @update:model-value="(val) => { protocolFilter = val === ALL_FILTER_VALUE ? '' : String(val ?? ''); }"
-            >
-              <SelectTrigger :aria-label="t('agents.inbounds.filterProtocolAria')" size="sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem
-                  v-for="opt in protocolFilterOptions"
-                  :key="opt.value || ALL_FILTER_VALUE"
-                  :value="opt.value || ALL_FILTER_VALUE"
-                >
-                  {{ opt.label }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-      </div>
 
-      <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 lg:shrink-0">
-        <button
-          type="button"
-          class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
-          :disabled="workers.length === 0"
-          @click="emit('deploy-template')"
-        >
-          <Sparkles class="h-3.5 w-3.5" />
-          {{ t('agents.inbounds.applyTemplateGroup') }}
-        </button>
-        <button
-          type="button"
-          class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-50"
-          :disabled="workers.length === 0"
-          @click="emit('create')"
-        >
-          <Plus class="h-3.5 w-3.5" />
-          {{ t('agents.inbounds.createInbound') }}
-        </button>
-      </div>
+        <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 lg:shrink-0">
+          <button
+            :disabled="workers.length === 0"
+            class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+            type="button"
+            @click="emit('deploy-template')"
+          >
+            <Sparkles class="h-3.5 w-3.5" />
+            {{ t('agents.inbounds.applyTemplateGroup') }}
+          </button>
+          <button
+            :disabled="workers.length === 0"
+            class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-50"
+            type="button"
+            @click="emit('create')"
+          >
+            <Plus class="h-3.5 w-3.5" />
+            {{ t('agents.inbounds.createInbound') }}
+          </button>
+        </div>
       </div>
     </div>
 
@@ -435,18 +445,18 @@ async function deleteInbound(id: string) {
       </div>
       <div v-if="inbounds.length === 0" class="flex flex-wrap items-center gap-2">
         <button
-          type="button"
-          class="inline-flex h-8 px-3.5 items-center gap-1.5 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
           :disabled="workers.length === 0"
+          class="inline-flex h-8 px-3.5 items-center gap-1.5 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+          type="button"
           @click="emit('deploy-template')"
         >
           <Sparkles class="h-3.5 w-3.5" />
           {{ t('agents.inbounds.oneClickApplyTemplate') }}
         </button>
         <button
-          type="button"
-          class="inline-flex h-8 px-3.5 items-center gap-1.5 rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-50"
           :disabled="workers.length === 0"
+          class="inline-flex h-8 px-3.5 items-center gap-1.5 rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-50"
+          type="button"
           @click="emit('create')"
         >
           <Plus class="h-3.5 w-3.5" />
@@ -466,32 +476,32 @@ async function deleteInbound(id: string) {
         </span>
         <div class="flex flex-wrap items-center gap-1.5">
           <button
-            type="button"
-            class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
             :disabled="batchBusy"
+            class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+            type="button"
             @click="runBatchAction('enable')"
           >
             {{ t('agents.inbounds.batchEnable') }}
           </button>
           <button
-            type="button"
-            class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
             :disabled="batchBusy"
+            class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+            type="button"
             @click="runBatchAction('disable')"
           >
             {{ t('agents.inbounds.batchDisable') }}
           </button>
           <button
-            type="button"
-            class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors disabled:opacity-50"
             :disabled="batchBusy"
+            class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors disabled:opacity-50"
+            type="button"
             @click="runBatchAction('delete')"
           >
             {{ t('agents.inbounds.batchDelete') }}
           </button>
           <button
-            type="button"
             class="inline-flex h-7 px-2 items-center justify-center rounded-md text-xs text-fg-muted hover:text-fg transition-colors"
+            type="button"
             @click="selectedIds = []"
           >
             {{ t('agents.inbounds.clearSelection') }}
@@ -506,239 +516,248 @@ async function deleteInbound(id: string) {
         data-testid="inbound-table-scroll-container"
         @scroll="handleScroll"
       >
-          <table class="w-full text-left text-xs border-collapse">
-            <thead :class="isVirtualized ? 'sticky top-0 z-10 bg-inset shadow-[inset_0_-1px_0_var(--line)]' : ''">
-              <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
-                <th class="w-10 py-2.5 px-3 font-medium whitespace-nowrap">
+        <table class="w-full text-left text-xs border-collapse">
+          <thead :class="isVirtualized ? 'sticky top-0 z-10 bg-inset shadow-[inset_0_-1px_0_var(--line)]' : ''">
+            <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
+              <th class="w-10 py-2.5 px-3 font-medium whitespace-nowrap">
+                <button
+                  :aria-checked="allSelected ? 'true' : someSelected ? 'mixed' : 'false'"
+                  :aria-label="t('agents.inbounds.selectAllAria')"
+                  :class="
+                    allSelected || someSelected
+                      ? 'border-accent bg-accent text-accent-fg'
+                      : 'border-line-strong bg-inset hover:border-fg-muted'
+                  "
+                  class="inline-flex h-4 w-4 items-center justify-center rounded-md border align-middle transition-colors"
+                  role="checkbox"
+                  type="button"
+                  @click="toggleSelectAll"
+                >
+                  <Check v-if="allSelected" class="h-3 w-3 stroke-[2.5]" />
+                  <Minus v-else-if="someSelected" class="h-3 w-3 stroke-[2.5]" />
+                </button>
+              </th>
+              <th class="py-2.5 px-3 font-medium">{{ t('agents.inbounds.colName') }}</th>
+              <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colHost') }}</th>
+              <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colProtocol') }}</th>
+              <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colPort') }}</th>
+              <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colUsers') }}</th>
+              <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colTraffic') }}</th>
+              <th class="w-16 py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colEnabled') }}</th>
+              <th class="py-2.5 px-3 font-medium text-right whitespace-nowrap">
+                {{ t('agents.inbounds.colActions') }}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-if="topSpacerHeight > 0" aria-hidden="true" class="border-0">
+              <td :style="{ height: `${topSpacerHeight}px` }" class="p-0 border-0" colspan="9"></td>
+            </tr>
+            <tr
+              v-for="ib in visibleInbounds"
+              :key="ib.id"
+              :class="ib.enabled ? '' : 'opacity-65'"
+              class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
+            >
+              <td class="py-2.5 px-3 whitespace-nowrap">
+                <button
+                  :aria-checked="selectedIdSet.has(ib.id) ? 'true' : 'false'"
+                  :aria-label="t('agents.inbounds.selectRowAria', { remark: ib.remark })"
+                  :class="
+                    selectedIdSet.has(ib.id)
+                      ? 'border-accent bg-accent text-accent-fg'
+                      : 'border-line-strong bg-inset hover:border-fg-muted'
+                  "
+                  class="inline-flex h-4 w-4 items-center justify-center rounded-md border align-middle transition-colors"
+                  role="checkbox"
+                  type="button"
+                  @click="toggleSelectId(ib.id)"
+                >
+                  <Check v-if="selectedIdSet.has(ib.id)" class="h-3 w-3 stroke-[2.5]" />
+                </button>
+              </td>
+
+              <td class="py-2.5 px-3 min-w-40">
+                <div class="flex flex-col gap-1">
                   <button
+                    class="font-semibold text-fg hover:underline text-left w-fit"
                     type="button"
-                    role="checkbox"
-                    :aria-checked="allSelected ? 'true' : someSelected ? 'mixed' : 'false'"
-                    :aria-label="t('agents.inbounds.selectAllAria')"
-                    class="inline-flex h-4 w-4 items-center justify-center rounded-md border align-middle transition-colors"
-                    :class="
-                      allSelected || someSelected
-                        ? 'border-accent bg-accent text-accent-fg'
-                        : 'border-line-strong bg-inset hover:border-fg-muted'
-                    "
-                    @click="toggleSelectAll"
+                    @click="emit('edit', ib)"
                   >
-                    <Check v-if="allSelected" class="h-3 w-3 stroke-[2.5]" />
-                    <Minus v-else-if="someSelected" class="h-3 w-3 stroke-[2.5]" />
+                    {{ ib.remark }}
                   </button>
-                </th>
-                <th class="py-2.5 px-3 font-medium">{{ t('agents.inbounds.colName') }}</th>
-                <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colHost') }}</th>
-                <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colProtocol') }}</th>
-                <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colPort') }}</th>
-                <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colUsers') }}</th>
-                <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colTraffic') }}</th>
-                <th class="w-16 py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colEnabled') }}</th>
-                <th class="py-2.5 px-3 font-medium text-right whitespace-nowrap">{{ t('agents.inbounds.colActions') }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-if="topSpacerHeight > 0" aria-hidden="true" class="border-0">
-                <td :style="{ height: `${topSpacerHeight}px` }" class="p-0 border-0" colspan="9"></td>
-              </tr>
-              <tr
-                v-for="ib in visibleInbounds"
-                :key="ib.id"
-                class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
-                :class="ib.enabled ? '' : 'opacity-65'"
-              >
-                <td class="py-2.5 px-3 whitespace-nowrap">
-                  <button
-                    type="button"
-                    role="checkbox"
-                    :aria-checked="selectedIdSet.has(ib.id) ? 'true' : 'false'"
-                    :aria-label="t('agents.inbounds.selectRowAria', { remark: ib.remark })"
-                    class="inline-flex h-4 w-4 items-center justify-center rounded-md border align-middle transition-colors"
-                    :class="
-                      selectedIdSet.has(ib.id)
-                        ? 'border-accent bg-accent text-accent-fg'
-                        : 'border-line-strong bg-inset hover:border-fg-muted'
+                  <div
+                    v-if="
+                      ib.sniMux ||
+                      (ib.protocol === 'hysteria2' && ib.hysteria2Settings?.portHopping) ||
+                      ib.relayTargetWorkerId ||
+                      ib.shareHost ||
+                      (ib.sharePort && ib.sharePort > 0)
                     "
-                    @click="toggleSelectId(ib.id)"
+                    class="flex flex-wrap items-center gap-1"
                   >
-                    <Check v-if="selectedIdSet.has(ib.id)" class="h-3 w-3 stroke-[2.5]" />
-                  </button>
-                </td>
-
-                <td class="py-2.5 px-3 min-w-40">
-                  <div class="flex flex-col gap-1">
-                    <button
-                      type="button"
-                      class="font-semibold text-fg hover:underline text-left w-fit"
-                      @click="emit('edit', ib)"
-                    >
-                      {{ ib.remark }}
-                    </button>
-                    <div
-                      v-if="
-                        ib.sniMux ||
-                        (ib.protocol === 'hysteria2' && ib.hysteria2Settings?.portHopping) ||
-                        ib.relayTargetWorkerId ||
-                        ib.shareHost ||
-                        (ib.sharePort && ib.sharePort > 0)
-                      "
-                      class="flex flex-wrap items-center gap-1"
-                    >
-                      <span
-                        v-if="ib.sniMux"
-                        class="px-1.5 py-0.5 rounded border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-mono text-[10px]"
-                        :title="t('agents.inbounds.sniMuxTip')"
-                      >
-                        {{ t('agents.inbounds.sniMuxLabel') }}
-                      </span>
-                      <span
-                        v-if="ib.protocol === 'hysteria2' && ib.hysteria2Settings?.portHopping"
-                        class="px-1.5 py-0.5 rounded border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 font-mono text-[10px]"
-                        :title="t('agents.inbounds.portHoppingTip')"
-                      >
-                        {{ t('agents.inbounds.portHoppingLabel', { ports: ib.hysteria2Settings.portHopping }) }}
-                      </span>
-                      <span
-                        v-if="ib.relayTargetWorkerId"
-                        class="px-1.5 py-0.5 rounded border border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400 font-mono text-[10px]"
-                      >
-                        {{ t('agents.inbounds.relayTo', { name: workerNameById(ib.relayTargetWorkerId) }) }}
-                      </span>
-                      <span
-                        v-if="ib.shareHost || (ib.sharePort && ib.sharePort > 0)"
-                        class="px-1.5 py-0.5 rounded border border-line bg-hover text-fg-muted font-mono text-[10px]"
-                      >
-                        {{ t('agents.inbounds.shareTo', { host: ib.shareHost || t('agents.inbounds.hostAddrFallback'), port: ib.sharePort || ib.port }) }}
-                      </span>
-                    </div>
-                  </div>
-                </td>
-
-                <td class="py-2.5 px-3 whitespace-nowrap">
-                  <span class="px-2 py-0.5 rounded-md border border-line bg-inset/60 text-fg text-[11px] font-medium">
-                    {{ workerNameById(ib.workerId) || '-' }}
-                  </span>
-                </td>
-
-                <td class="py-2.5 px-3 whitespace-nowrap">
-                  <span
-                    class="px-1.5 py-0.5 mr-1 rounded border text-[10px] font-mono font-medium"
-                    :class="
-                      effectiveCoreId(ib) === 'sing-box'
-                        ? 'border-violet-500/30 bg-violet-500/10 text-violet-600 dark:text-violet-400'
-                        : 'border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400'
-                    "
-                  >
-                    {{ formatCoreDisplayName(ib.core, ib.protocol) }}
-                  </span>
-                  <span class="px-1.5 py-0.5 rounded border border-line bg-hover text-fg uppercase font-mono text-[11px] font-medium">
-                    {{ ib.protocol }}
-                  </span>
-                  <span class="ml-1.5 font-mono text-[11px] text-fg-muted">
-                    {{ formatTransportSummary(ib) }}
-                  </span>
-                </td>
-
-                <td class="py-2.5 px-3 whitespace-nowrap font-mono text-fg tabular-nums">
-                  {{ ib.port }}
-                </td>
-
-                <td class="py-2.5 px-3 whitespace-nowrap">
-                  <button
-                    type="button"
-                    class="inline-flex items-center gap-1.5 font-mono text-fg hover:underline"
-                    :title="t('agents.inbounds.viewUsersTip')"
-                    @click="emit('view-users', ib.id)"
-                  >
-                    <span>{{ activeClientCount(ib) }}/{{ (ib.clients || []).length }}</span>
                     <span
-                      v-if="(ib.onlineCount || 0) > 0"
-                      class="inline-flex items-center gap-1 text-[11px] text-status-success"
-                      :title="t('agents.inbounds.onlineCountTip')"
+                      v-if="ib.sniMux"
+                      :title="t('agents.inbounds.sniMuxTip')"
+                      class="px-1.5 py-0.5 rounded border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-mono text-[10px]"
                     >
-                      <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                      {{ ib.onlineCount }}
+                      {{ t('agents.inbounds.sniMuxLabel') }}
                     </span>
-                  </button>
-                </td>
-
-                <td class="py-2.5 px-3 whitespace-nowrap font-mono text-[11px] tabular-nums">
-                  <span class="text-fg-muted mr-1">↑</span><span class="text-fg">{{ formatBytes(ib.up || 0) }}</span>
-                  <span class="text-fg-subtle mx-1.5">/</span>
-                  <span class="text-fg-muted mr-1">↓</span><span class="text-fg">{{ formatBytes(ib.down || 0) }}</span>
-                </td>
-
-                <td class="py-2.5 px-3 whitespace-nowrap align-middle">
-                  <div class="flex items-center h-7">
-                    <Switch
-                      :model-value="ib.enabled"
-                      :disabled="togglingInboundId === ib.id"
-                      :aria-label="t('agents.inbounds.toggleAria', { remark: ib.remark })"
-                      @update:model-value="toggleInboundEnable(ib)"
-                    />
+                    <span
+                      v-if="ib.protocol === 'hysteria2' && ib.hysteria2Settings?.portHopping"
+                      :title="t('agents.inbounds.portHoppingTip')"
+                      class="px-1.5 py-0.5 rounded border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 font-mono text-[10px]"
+                    >
+                      {{ t('agents.inbounds.portHoppingLabel', { ports: ib.hysteria2Settings.portHopping }) }}
+                    </span>
+                    <span
+                      v-if="ib.relayTargetWorkerId"
+                      class="px-1.5 py-0.5 rounded border border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400 font-mono text-[10px]"
+                    >
+                      {{ t('agents.inbounds.relayTo', { name: workerNameById(ib.relayTargetWorkerId) }) }}
+                    </span>
+                    <span
+                      v-if="ib.shareHost || (ib.sharePort && ib.sharePort > 0)"
+                      class="px-1.5 py-0.5 rounded border border-line bg-hover text-fg-muted font-mono text-[10px]"
+                    >
+                      {{
+                        t('agents.inbounds.shareTo', {
+                          host: ib.shareHost || t('agents.inbounds.hostAddrFallback'),
+                          port: ib.sharePort || ib.port,
+                        })
+                      }}
+                    </span>
                   </div>
-                </td>
+                </div>
+              </td>
 
-                  <td class="py-2.5 px-3 text-right whitespace-nowrap">
-                    <div class="inline-flex items-center justify-end gap-1.5">
+              <td class="py-2.5 px-3 whitespace-nowrap">
+                <span class="px-2 py-0.5 rounded-md border border-line bg-inset/60 text-fg text-[11px] font-medium">
+                  {{ workerNameById(ib.workerId) || '-' }}
+                </span>
+              </td>
+
+              <td class="py-2.5 px-3 whitespace-nowrap">
+                <span
+                  :class="
+                    effectiveCoreId(ib) === 'sing-box'
+                      ? 'border-violet-500/30 bg-violet-500/10 text-violet-600 dark:text-violet-400'
+                      : 'border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400'
+                  "
+                  class="px-1.5 py-0.5 mr-1 rounded border text-[10px] font-mono font-medium"
+                >
+                  {{ formatCoreDisplayName(ib.core, ib.protocol) }}
+                </span>
+                <span
+                  class="px-1.5 py-0.5 rounded border border-line bg-hover text-fg uppercase font-mono text-[11px] font-medium"
+                >
+                  {{ ib.protocol }}
+                </span>
+                <span class="ml-1.5 font-mono text-[11px] text-fg-muted">
+                  {{ formatTransportSummary(ib) }}
+                </span>
+              </td>
+
+              <td class="py-2.5 px-3 whitespace-nowrap font-mono text-fg tabular-nums">
+                {{ ib.port }}
+              </td>
+
+              <td class="py-2.5 px-3 whitespace-nowrap">
+                <button
+                  :title="t('agents.inbounds.viewUsersTip')"
+                  class="inline-flex items-center gap-1.5 font-mono text-fg hover:underline"
+                  type="button"
+                  @click="emit('view-users', ib.id)"
+                >
+                  <span>{{ activeClientCount(ib) }}/{{ (ib.clients || []).length }}</span>
+                  <span
+                    v-if="(ib.onlineCount || 0) > 0"
+                    :title="t('agents.inbounds.onlineCountTip')"
+                    class="inline-flex items-center gap-1 text-[11px] text-status-success"
+                  >
+                    <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    {{ ib.onlineCount }}
+                  </span>
+                </button>
+              </td>
+
+              <td class="py-2.5 px-3 whitespace-nowrap font-mono text-[11px] tabular-nums">
+                <span class="text-fg-muted mr-1">↑</span><span class="text-fg">{{ formatBytes(ib.up || 0) }}</span>
+                <span class="text-fg-subtle mx-1.5">/</span>
+                <span class="text-fg-muted mr-1">↓</span><span class="text-fg">{{ formatBytes(ib.down || 0) }}</span>
+              </td>
+
+              <td class="py-2.5 px-3 whitespace-nowrap align-middle">
+                <div class="flex items-center h-7">
+                  <Switch
+                    :aria-label="t('agents.inbounds.toggleAria', { remark: ib.remark })"
+                    :disabled="togglingInboundId === ib.id"
+                    :model-value="ib.enabled"
+                    @update:model-value="toggleInboundEnable(ib)"
+                  />
+                </div>
+              </td>
+
+              <td class="py-2.5 px-3 text-right whitespace-nowrap">
+                <div class="inline-flex items-center justify-end gap-1.5">
+                  <button
+                    class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+                    type="button"
+                    @click="emit('edit', ib)"
+                  >
+                    <Pencil class="h-3 w-3" />
+                    {{ t('agents.inbounds.edit') }}
+                  </button>
+                  <MoreActionsMenu
+                    :aria-label="t('agents.inbounds.moreActionsAria', { remark: ib.remark })"
+                    menu-width-class="w-40"
+                    trigger-class="h-7 w-7 border-line"
+                  >
+                    <template #menu="{ close }">
                       <button
+                        class="more-menu-item"
                         type="button"
-                        class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
-                        @click="emit('edit', ib)"
+                        @click="
+                          close();
+                          emit('clone', ib);
+                        "
                       >
-                        <Pencil class="h-3 w-3" />
-                        {{ t('agents.inbounds.edit') }}
+                        <Copy />
+                        {{ t('agents.inbounds.cloneInbound') }}
                       </button>
-                      <MoreActionsMenu
-                        trigger-class="h-7 w-7 border-line"
-                        menu-width-class="w-40"
-                        :aria-label="t('agents.inbounds.moreActionsAria', { remark: ib.remark })"
+                      <button
+                        class="more-menu-item"
+                        type="button"
+                        @click="
+                          close();
+                          resetInboundTraffic(ib);
+                        "
                       >
-                        <template #menu="{ close }">
-                          <button
-                            type="button"
-                            class="more-menu-item"
-                            @click="
-                              close();
-                              emit('clone', ib);
-                            "
-                          >
-                            <Copy />
-                            {{ t('agents.inbounds.cloneInbound') }}
-                          </button>
-                          <button
-                            type="button"
-                            class="more-menu-item"
-                            @click="
-                              close();
-                              resetInboundTraffic(ib);
-                            "
-                          >
-                            <RotateCcw />
-                            {{ t('agents.inbounds.resetTraffic') }}
-                          </button>
-                          <div class="more-menu-separator" />
-                          <button
-                            type="button"
-                            class="more-menu-item more-menu-item-destructive"
-                            @click="
-                              close();
-                              deleteInbound(ib.id);
-                            "
-                          >
-                            <Trash2 />
-                            {{ t('agents.inbounds.deleteInbound') }}
-                          </button>
-                        </template>
-                      </MoreActionsMenu>
-                    </div>
-                  </td>
-                </tr>
-              <tr v-if="bottomSpacerHeight > 0" aria-hidden="true" class="border-0">
-                <td :style="{ height: `${bottomSpacerHeight}px` }" class="p-0 border-0" colspan="9"></td>
-              </tr>
-            </tbody>
-          </table>
+                        <RotateCcw />
+                        {{ t('agents.inbounds.resetTraffic') }}
+                      </button>
+                      <div class="more-menu-separator" />
+                      <button
+                        class="more-menu-item more-menu-item-destructive"
+                        type="button"
+                        @click="
+                          close();
+                          deleteInbound(ib.id);
+                        "
+                      >
+                        <Trash2 />
+                        {{ t('agents.inbounds.deleteInbound') }}
+                      </button>
+                    </template>
+                  </MoreActionsMenu>
+                </div>
+              </td>
+            </tr>
+            <tr v-if="bottomSpacerHeight > 0" aria-hidden="true" class="border-0">
+              <td :style="{ height: `${bottomSpacerHeight}px` }" class="p-0 border-0" colspan="9"></td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
   </div>

@@ -81,7 +81,10 @@ describe('CopyLinkModal', () => {
       expect(button.className).toContain('whitespace-nowrap');
     }
 
-    await wrapper.findAll('button').find((btn) => gridButtons.includes(btn.element))?.trigger('click');
+    await wrapper
+      .findAll('button')
+      .find((btn) => gridButtons.includes(btn.element))
+      ?.trigger('click');
     expect(writeText).toHaveBeenCalledWith('https://ijg.cc/eusa');
   });
 

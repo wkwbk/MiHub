@@ -27,6 +27,7 @@ export interface TcpingEntry {
   latency?: number;
   message?: string;
   testedAt?: string;
+
   [key: string]: unknown;
 }
 
@@ -38,11 +39,7 @@ export interface TcpingResult {
 /**
  * 由服务端直接发起批量 TCPing 探测
  */
-export async function tcpingNodes(
-  targets: TcpingTarget[],
-  timeoutMs = 3000,
-  persist = true,
-): Promise<TcpingResult> {
+export async function tcpingNodes(targets: TcpingTarget[], timeoutMs = 3000, persist = true): Promise<TcpingResult> {
   if (!Array.isArray(targets) || targets.length === 0) {
     return { results: {} };
   }

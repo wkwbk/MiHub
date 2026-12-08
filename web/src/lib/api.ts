@@ -36,6 +36,7 @@ export type ApiResult<T = Record<string, unknown>> = ApiSuccessResult<T> | ApiFa
 export interface NodeCountPayload {
   count?: number;
   userInfo?: SubscriptionUserInfo;
+
   [key: string]: unknown;
 }
 
@@ -53,6 +54,7 @@ export interface ShortLinkResult {
   profile?: ProfileConfig;
   message?: string;
   error?: string;
+
   [key: string]: unknown;
 }
 
@@ -63,6 +65,7 @@ export interface ConnectionTestResult {
   error?: string;
   endpoint?: string;
   elapsedMs?: number;
+
   [key: string]: unknown;
 }
 
@@ -127,6 +130,7 @@ export interface TelegramActionApiResponse {
     skipped?: boolean;
     [key: string]: unknown;
   };
+
   [key: string]: unknown;
 }
 
@@ -150,6 +154,7 @@ export interface GuestbookManageItem {
   type?: string;
   isVisible?: boolean;
   createdAt?: string;
+
   [key: string]: unknown;
 }
 
@@ -178,6 +183,7 @@ export interface ReleaseMetaResponse {
   name?: string;
   rate_limited?: boolean;
   not_found?: boolean;
+
   [key: string]: unknown;
 }
 
@@ -277,14 +283,11 @@ function normalizeApiFailure(
   const rawError = data?.error;
   const rawMessage = data?.message;
   const error =
-    (typeof rawError === 'string' && rawError) ||
-    (typeof rawMessage === 'string' && rawMessage) ||
-    fallbackMessage;
+    (typeof rawError === 'string' && rawError) || (typeof rawMessage === 'string' && rawMessage) || fallbackMessage;
   const rawStatus = data?.status;
   const status = typeof rawStatus === 'number' ? rawStatus : extractHttpStatus(error);
   const rawErrorType = data?.errorType;
-  const errorType =
-    typeof rawErrorType === 'string' && rawErrorType ? rawErrorType : status ? 'server' : 'unknown';
+  const errorType = typeof rawErrorType === 'string' && rawErrorType ? rawErrorType : status ? 'server' : 'unknown';
 
   return {
     success: false,
@@ -499,9 +502,7 @@ export async function fetchGithubLatestRelease(
 ): Promise<ReleaseMetaResponse | ApiFailureResult> {
   try {
     const force = options?.force === true;
-    const query = force
-      ? `?repo=${encodeURIComponent(repo)}&refresh=1`
-      : `?repo=${encodeURIComponent(repo)}`;
+    const query = force ? `?repo=${encodeURIComponent(repo)}&refresh=1` : `?repo=${encodeURIComponent(repo)}`;
     return await api.get<ReleaseMetaResponse>(
       `${API_ENDPOINTS.GITHUB_RELEASE}${query}`,
       force ? { cache: 'no-store' } : {},
@@ -541,11 +542,7 @@ export async function testShortLinkConnection(
   shortLink: Record<string, unknown>,
 ): Promise<ShortLinkResult | ApiFailureResult> {
   try {
-    const data = await api.post<ShortLinkResult>(
-      API_ENDPOINTS.SHORTLINK_TEST,
-      { shortLink },
-      { timeoutMs: 12000 },
-    );
+    const data = await api.post<ShortLinkResult>(API_ENDPOINTS.SHORTLINK_TEST, { shortLink }, { timeoutMs: 12000 });
     return data;
   } catch (error) {
     return handleApiError(error, 'testShortLinkConnection');
@@ -649,7 +646,9 @@ export const {
   deleteBackup: deleteR2Backup,
 } = r2Api;
 
-export async function exportLocalBackup(params: string | LocalBackupExportParams): Promise<BackupExportResponse | null> {
+export async function exportLocalBackup(
+  params: string | LocalBackupExportParams,
+): Promise<BackupExportResponse | null> {
   const payload = typeof params === 'string' ? { scope: params } : params;
   return await api.post<BackupExportResponse | null>(API_ENDPOINTS.BACKUP_EXPORT, payload);
 }
@@ -733,11 +732,7 @@ export async function fetchExternalSubscriptionUrl(
   timeout = 15000,
   options: RequestInit = {},
 ): Promise<FetchExternalApiResponse> {
-  return await api.post<FetchExternalApiResponse>(
-    API_ENDPOINTS.FETCH_EXTERNAL,
-    { url, timeout },
-    options,
-  );
+  return await api.post<FetchExternalApiResponse>(API_ENDPOINTS.FETCH_EXTERNAL, { url, timeout }, options);
 }
 
 export async function detectAirportName(
@@ -749,7 +744,9 @@ export async function detectAirportName(
   );
 }
 
-export async function fetchPublicResource<T = unknown>(endpoint: string): Promise<{
+export async function fetchPublicResource<T = unknown>(
+  endpoint: string,
+): Promise<{
   success?: boolean;
   data?: T;
   message?: string;
@@ -768,7 +765,9 @@ export async function savePublicResource<T = unknown>(
   return await api.post<{ success?: boolean; data?: T; message?: string }>(endpoint, payload);
 }
 
-export async function initPublicResource<T = unknown>(endpoint: string): Promise<{
+export async function initPublicResource<T = unknown>(
+  endpoint: string,
+): Promise<{
   success?: boolean;
   data?: T;
   message?: string;
@@ -776,10 +775,7 @@ export async function initPublicResource<T = unknown>(endpoint: string): Promise
   return await api.post<{ success?: boolean; data?: T; message?: string }>(`${endpoint}/init`);
 }
 
-export async function fetchNodePreview<T = Record<string, unknown>>(
-  endpoint: string,
-  payload: object,
-): Promise<T> {
+export async function fetchNodePreview<T = Record<string, unknown>>(endpoint: string, payload: object): Promise<T> {
   return await api.post<T>(endpoint, payload);
 }
 
@@ -788,10 +784,7 @@ export async function listProfileShares(profileId: string): Promise<ProfileShare
   return Array.isArray(res?.data) ? res.data : [];
 }
 
-export async function createProfileShare(
-  profileId: string,
-  payload: ProfileSharePayload,
-): Promise<ProfileShareItem> {
+export async function createProfileShare(profileId: string, payload: ProfileSharePayload): Promise<ProfileShareItem> {
   const res = await api.post<{ success?: boolean; data?: ProfileShareItem }>(
     PROFILE_SHARES_PATHS.list(profileId),
     payload,

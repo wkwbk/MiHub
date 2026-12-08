@@ -1,13 +1,7 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import { Check, GripVertical, Pencil, Tag, Trash2, X } from '@lucide/vue';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import draggable from 'vuedraggable';
 import { useI18n } from '@/i18n/index.js';
@@ -131,99 +125,99 @@ const isDraggable = computed(() => props.allowReorder && localTags.value.length 
       </DialogHeader>
 
       <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
-      <div class="space-y-3">
-        <div v-if="localTags.length === 0" class="text-center py-8 text-fg-subtle">
-          <Tag class="h-8 w-8 mx-auto mb-2 text-fg-subtle" />
-          <p class="text-sm">{{ t('tags.noTags') }}</p>
-        </div>
+        <div class="space-y-3">
+          <div v-if="localTags.length === 0" class="text-center py-8 text-fg-subtle">
+            <Tag class="h-8 w-8 mx-auto mb-2 text-fg-subtle" />
+            <p class="text-sm">{{ t('tags.noTags') }}</p>
+          </div>
 
-        <draggable
-          v-else
-          v-model="localTags"
-          :disabled="!isDraggable"
-          animation="200"
-          class="space-y-2"
-          handle=".drag-handle"
-          item-key="name"
-          @end="handleDragEnd"
-        >
-          <template #item="{ element, index }">
-            <div
-              :class="editingIndex === index ? 'border-line-strong' : 'hover:border-line-strong'"
-              class="flex items-center gap-3 p-3 rounded-md border border-line bg-inset transition-colors"
-            >
-              <button
-                v-if="isDraggable"
-                :aria-label="t('common.dragToSort')"
-                :title="t('common.dragToSort')"
-                class="drag-handle cursor-move text-fg-muted hover:text-fg"
-                type="button"
+          <draggable
+            v-else
+            v-model="localTags"
+            :disabled="!isDraggable"
+            animation="200"
+            class="space-y-2"
+            handle=".drag-handle"
+            item-key="name"
+            @end="handleDragEnd"
+          >
+            <template #item="{ element, index }">
+              <div
+                :class="editingIndex === index ? 'border-line-strong' : 'hover:border-line-strong'"
+                class="flex items-center gap-3 p-3 rounded-md border border-line bg-inset transition-colors"
               >
-                <GripVertical class="h-4 w-4" />
-              </button>
+                <button
+                  v-if="isDraggable"
+                  :aria-label="t('common.dragToSort')"
+                  :title="t('common.dragToSort')"
+                  class="drag-handle cursor-move text-fg-muted hover:text-fg"
+                  type="button"
+                >
+                  <GripVertical class="h-4 w-4" />
+                </button>
 
-              <div class="flex-1 min-w-0">
-                <input
-                  v-if="editingIndex === index"
-                  v-model="editingName"
-                  :aria-label="t('tags.renameTag')"
-                  autofocus
-                  class="w-full px-3 py-1.5 text-sm border border-line-strong rounded-md focus-visible:outline-none bg-surface text-fg"
-                  type="text"
-                  @keyup.enter="confirmEdit"
-                  @keyup.esc="cancelEdit"
-                />
-                <div v-else class="flex items-center gap-2 min-w-0">
-                  <span class="truncate text-sm font-medium text-fg">{{ element.name }}</span>
+                <div class="flex-1 min-w-0">
+                  <input
+                    v-if="editingIndex === index"
+                    v-model="editingName"
+                    :aria-label="t('tags.renameTag')"
+                    autofocus
+                    class="w-full px-3 py-1.5 text-sm border border-line-strong rounded-md focus-visible:outline-none bg-surface text-fg"
+                    type="text"
+                    @keyup.enter="confirmEdit"
+                    @keyup.esc="cancelEdit"
+                  />
+                  <div v-else class="flex items-center gap-2 min-w-0">
+                    <span class="truncate text-sm font-medium text-fg">{{ element.name }}</span>
+                  </div>
+                </div>
+
+                <div class="flex items-center gap-1 shrink-0">
+                  <template v-if="editingIndex === index">
+                    <button
+                      :aria-label="t('actions.confirm')"
+                      :title="t('actions.confirm')"
+                      class="p-1.5 text-emerald-500 hover:bg-hover rounded-md transition-colors touch-target cursor-pointer"
+                      type="button"
+                      @click="confirmEdit"
+                    >
+                      <Check class="h-4 w-4" />
+                    </button>
+                    <button
+                      :aria-label="t('actions.cancel')"
+                      :title="t('actions.cancel')"
+                      class="p-1.5 text-fg-subtle hover:bg-hover rounded-md transition-colors touch-target cursor-pointer"
+                      type="button"
+                      @click="cancelEdit"
+                    >
+                      <X class="h-4 w-4" />
+                    </button>
+                  </template>
+                  <template v-else>
+                    <button
+                      :aria-label="t('tags.renameTag')"
+                      :title="t('tags.renameTag')"
+                      class="p-1.5 text-fg-subtle hover:text-fg hover:bg-hover rounded-md transition-colors touch-target cursor-pointer"
+                      type="button"
+                      @click="startEdit(index)"
+                    >
+                      <Pencil class="h-4 w-4" />
+                    </button>
+                    <button
+                      :aria-label="t('actions.delete')"
+                      :title="t('actions.delete')"
+                      class="p-1.5 text-fg-subtle hover:text-red-500 hover:bg-hover rounded-md transition-colors touch-target cursor-pointer"
+                      type="button"
+                      @click="handleDelete(element.name)"
+                    >
+                      <Trash2 class="h-4 w-4" />
+                    </button>
+                  </template>
                 </div>
               </div>
-
-              <div class="flex items-center gap-1 shrink-0">
-                <template v-if="editingIndex === index">
-                  <button
-                    :aria-label="t('actions.confirm')"
-                    :title="t('actions.confirm')"
-                    class="p-1.5 text-emerald-500 hover:bg-hover rounded-md transition-colors touch-target cursor-pointer"
-                    type="button"
-                    @click="confirmEdit"
-                  >
-                    <Check class="h-4 w-4" />
-                  </button>
-                  <button
-                    :aria-label="t('actions.cancel')"
-                    :title="t('actions.cancel')"
-                    class="p-1.5 text-fg-subtle hover:bg-hover rounded-md transition-colors touch-target cursor-pointer"
-                    type="button"
-                    @click="cancelEdit"
-                  >
-                    <X class="h-4 w-4" />
-                  </button>
-                </template>
-                <template v-else>
-                  <button
-                    :aria-label="t('tags.renameTag')"
-                    :title="t('tags.renameTag')"
-                    class="p-1.5 text-fg-subtle hover:text-fg hover:bg-hover rounded-md transition-colors touch-target cursor-pointer"
-                    type="button"
-                    @click="startEdit(index)"
-                  >
-                    <Pencil class="h-4 w-4" />
-                  </button>
-                  <button
-                    :aria-label="t('actions.delete')"
-                    :title="t('actions.delete')"
-                    class="p-1.5 text-fg-subtle hover:text-red-500 hover:bg-hover rounded-md transition-colors touch-target cursor-pointer"
-                    type="button"
-                    @click="handleDelete(element.name)"
-                  >
-                    <Trash2 class="h-4 w-4" />
-                  </button>
-                </template>
-              </div>
-            </div>
-          </template>
-        </draggable>
-      </div>
+            </template>
+          </draggable>
+        </div>
       </div>
 
       <DialogFooter>

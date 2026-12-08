@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref } from 'vue';
 import type { ManualNodeItem } from '@/core/types.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -10,14 +10,14 @@ import BaseBatchRenameModal, {
 import { useI18n } from '@/i18n/index.js';
 import type { NodeRenameUpdate } from '@/stores/useDataStore.js';
 import type { NodeInspectMap } from '@/composables/manual-nodes/filters.js';
-import { resolveExportNodes, type NodeExportScope } from '@/composables/manual-nodes/export.js';
+import { type NodeExportScope, resolveExportNodes } from '@/composables/manual-nodes/export.js';
 import {
   BATCH_RENAME_TEMPLATE_PRESETS,
   BATCH_RENAME_TEMPLATE_VARS,
-  buildBatchRenamePlan,
-  extractRenameUpdates,
   type BatchRenameIndexScope,
   type BatchRenamePlan,
+  buildBatchRenamePlan,
+  extractRenameUpdates,
 } from '@/composables/manual-nodes/batch-rename.js';
 
 const props = withDefaults(

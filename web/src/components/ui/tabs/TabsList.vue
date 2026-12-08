@@ -1,9 +1,9 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import type { TabsListProps } from 'reka-ui';
+import { TabsList } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
 import { cva, type VariantProps } from 'class-variance-authority';
-import { TabsList } from 'reka-ui';
 import { cn } from '@/lib/cn.js';
 
 const tabsListVariants = cva('inline-flex items-center', {
@@ -39,7 +39,7 @@ const delegatedProps = reactiveOmit(props, 'class', 'variant');
 </script>
 
 <template>
-  <TabsList data-slot="tabs-list" v-bind="delegatedProps" :class="cn(tabsListVariants({ variant }), props.class)">
+  <TabsList :class="cn(tabsListVariants({ variant }), props.class)" data-slot="tabs-list" v-bind="delegatedProps">
     <slot />
   </TabsList>
 </template>

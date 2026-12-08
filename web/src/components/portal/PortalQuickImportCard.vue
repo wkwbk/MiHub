@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { getActivePinia } from 'pinia';
 import { Check, Copy, ExternalLink, QrCode } from '@lucide/vue';
@@ -143,7 +143,10 @@ watch(() => props.portalData.subscriptionUrl, drawQrCode);
       >
         <div class="relative flex h-30 w-30 items-center justify-center overflow-hidden rounded bg-white p-1.5">
           <canvas ref="qrCanvasRef" class="h-27 w-27 block"></canvas>
-          <div v-if="!qrRendered" class="absolute inset-0 flex flex-col items-center justify-center gap-1 text-neutral-400">
+          <div
+            v-if="!qrRendered"
+            class="absolute inset-0 flex flex-col items-center justify-center gap-1 text-neutral-400"
+          >
             <QrCode class="h-7 w-7" />
           </div>
         </div>

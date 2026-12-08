@@ -1,16 +1,10 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import { Loader2, RefreshCw } from '@lucide/vue';
 import { fetchAgentWorkerLogs } from '@/lib/agent-api.js';
 import { useI18n } from '@/i18n/index.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
@@ -115,11 +109,7 @@ watch(
 async function copyWorkerLogs() {
   if (logsLines.value.length === 0) return;
   const ok = await copyTextToClipboard(logsLines.value.join('\n'));
-  emit(
-    'flash',
-    ok ? t('agents.modals.workerLogs.logsCopied') : t('agents.modals.workerLogs.logsCopyFailed'),
-    !ok,
-  );
+  emit('flash', ok ? t('agents.modals.workerLogs.logsCopied') : t('agents.modals.workerLogs.logsCopyFailed'), !ok);
 }
 
 function submitUpgrade() {
@@ -142,13 +132,21 @@ function submitUpgrade() {
               <span v-if="logsLoading && !logsLoaded">{{ t('agents.modals.workerLogs.detectingStatus') }}</span>
               <template v-else>
                 <span :title="logsMeta.xrayVersion || ''">
-                  Xray: {{ logsMeta.xrayRunning ? t('agents.modals.workerLogs.running') : t('agents.modals.workerLogs.stopped')
+                  Xray:
+                  {{
+                    logsMeta.xrayRunning
+                      ? t('agents.modals.workerLogs.running')
+                      : t('agents.modals.workerLogs.stopped')
                   }}<span v-if="formatCoreVersion(logsMeta.xrayVersion)">
                     ({{ formatCoreVersion(logsMeta.xrayVersion) }})
                   </span>
                 </span>
                 <span :title="logsMeta.singboxVersion || ''">
-                  · sing-box: {{ logsMeta.singboxRunning ? t('agents.modals.workerLogs.running') : t('agents.modals.workerLogs.standby')
+                  · sing-box:
+                  {{
+                    logsMeta.singboxRunning
+                      ? t('agents.modals.workerLogs.running')
+                      : t('agents.modals.workerLogs.standby')
                   }}<span v-if="formatCoreVersion(logsMeta.singboxVersion)">
                     ({{ formatCoreVersion(logsMeta.singboxVersion) }})
                   </span>
@@ -158,19 +156,19 @@ function submitUpgrade() {
           </div>
           <div class="flex items-center gap-2 shrink-0">
             <button
-              type="button"
               class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+              type="button"
               @click="copyWorkerLogs"
             >
               {{ t('agents.modals.workerLogs.copyLogs') }}
             </button>
             <button
-              type="button"
-              class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
               :disabled="logsLoading"
+              class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50"
+              type="button"
               @click="refreshWorkerLogs(undefined, true)"
             >
-              <RefreshCw class="h-3 w-3" :class="logsLoading ? 'animate-spin' : ''" />
+              <RefreshCw :class="logsLoading ? 'animate-spin' : ''" class="h-3 w-3" />
               {{ t('agents.modals.workerLogs.refresh') }}
             </button>
           </div>
@@ -185,15 +183,29 @@ function submitUpgrade() {
             v-if="logsMeta.lastCommandResult"
             :class="logsMeta.lastCommandResult.ok ? 'callout-success font-mono' : 'callout-danger font-mono'"
           >
-            {{ t('agents.modals.workerLogs.lastCommandResultPrefix') }} [{{ logsMeta.lastCommandResult.action }}]: {{ logsMeta.lastCommandResult.message || (logsMeta.lastCommandResult.ok ? t('agents.modals.workerLogs.commandOk') : t('agents.modals.workerLogs.commandFail')) }}
+            {{ t('agents.modals.workerLogs.lastCommandResultPrefix') }} [{{ logsMeta.lastCommandResult.action }}]:
+            {{
+              logsMeta.lastCommandResult.message ||
+              (logsMeta.lastCommandResult.ok
+                ? t('agents.modals.workerLogs.commandOk')
+                : t('agents.modals.workerLogs.commandFail'))
+            }}
           </div>
           <pre
             class="max-h-[60vh] overflow-auto rounded-md modal-inset-surface text-fg p-3.5 font-mono text-xs leading-relaxed whitespace-pre"
-          >{{ (logsLoading || !logsLoaded) && logsLines.length === 0 ? t('agents.modals.workerLogs.loadingLogs') : logsLines.length > 0 ? logsLines.join('\n') : t('agents.modals.workerLogs.emptyLogs') }}</pre>
+            >{{
+              (logsLoading || !logsLoaded) && logsLines.length === 0
+                ? t('agents.modals.workerLogs.loadingLogs')
+                : logsLines.length > 0
+                  ? logsLines.join('\n')
+                  : t('agents.modals.workerLogs.emptyLogs')
+            }}</pre>
         </div>
       </div>
       <DialogFooter>
-        <Button type="button" variant="secondary" @click="emit('update:logsShow', false)">{{ t('agents.modals.workerLogs.close') }}</Button>
+        <Button type="button" variant="secondary" @click="emit('update:logsShow', false)">
+          {{ t('agents.modals.workerLogs.close') }}
+        </Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>
@@ -215,7 +227,11 @@ function submitUpgrade() {
             <span class="block text-fg-muted">{{ t('agents.modals.workerLogs.selectTargetLabel') }}</span>
             <Select
               :model-value="upgradeTarget"
-              @update:model-value="(val) => { upgradeTarget = String(val) as typeof upgradeTarget; }"
+              @update:model-value="
+                (val) => {
+                  upgradeTarget = String(val) as typeof upgradeTarget;
+                }
+              "
             >
               <SelectTrigger size="sm">
                 <SelectValue />
@@ -240,9 +256,9 @@ function submitUpgrade() {
             <span class="text-fg-muted">{{ t('agents.modals.workerLogs.ghProxyLabel') }}</span>
             <input
               v-model="upgradeProxyPrefix"
-              type="text"
               :placeholder="t('agents.modals.workerLogs.ghProxyPlaceholder')"
               class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+              type="text"
             />
           </label>
         </div>

@@ -1,16 +1,10 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { reactive, ref, watch } from 'vue';
 import { Activity, GitFork, Pencil, Plus, Save, Trash2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { deleteAgentBalancer, saveAgentObservatory, toggleAgentBalancer } from '@/lib/agent-api.js';
 import { Button } from '@/components/ui/button/index.js';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { DEFAULT_PROBE_URL } from '@/core/domain/default-settings.js';
 import { splitCommaList } from './constants.js';
@@ -140,25 +134,26 @@ async function deleteBalancer(b: BalancerSpec) {
 
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
         <div class="text-fg-muted">
-          {{ t('agents.balancers.headerTipPrefix') }}<code class="px-1 rounded bg-hover">balancer:&lt;tag&gt;</code>{{ t('agents.balancers.headerTipSuffix') }}
+          {{ t('agents.balancers.headerTipPrefix') }}<code class="px-1 rounded bg-hover">balancer:&lt;tag&gt;</code
+          >{{ t('agents.balancers.headerTipSuffix') }}
         </div>
         <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:shrink-0">
           <button
-            type="button"
-            data-testid="open-observatory-modal-btn"
             class="flex-1 sm:flex-none inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+            data-testid="open-observatory-modal-btn"
+            type="button"
             @click="openObsModal"
           >
             <Activity class="h-3.5 w-3.5 shrink-0" />
             <span>{{ t('agents.balancers.obsConfigBtn') }}</span>
             <span
-              class="h-1.5 w-1.5 rounded-full shrink-0"
               :class="observatory?.enabled ? 'bg-emerald-500' : 'bg-fg-subtle'"
+              class="h-1.5 w-1.5 rounded-full shrink-0"
             />
           </button>
           <button
-            type="button"
             class="flex-1 sm:flex-none inline-flex h-8 px-3 justify-center shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors cursor-pointer"
+            type="button"
             @click="emit('create')"
           >
             <Plus class="h-3.5 w-3.5" />
@@ -178,7 +173,8 @@ async function deleteBalancer(b: BalancerSpec) {
       <div class="space-y-1 max-w-md">
         <p class="text-sm font-medium text-fg">{{ t('agents.balancers.emptyTitle') }}</p>
         <p class="text-xs text-fg-muted">
-          {{ t('agents.balancers.emptyDescPrefix') }}<code class="px-1 rounded bg-hover">hk-</code>{{ t('agents.balancers.emptyDescSuffix') }}
+          {{ t('agents.balancers.emptyDescPrefix') }}<code class="px-1 rounded bg-hover">hk-</code
+          >{{ t('agents.balancers.emptyDescSuffix') }}
         </p>
       </div>
     </div>
@@ -201,8 +197,8 @@ async function deleteBalancer(b: BalancerSpec) {
             <tr
               v-for="b in balancers"
               :key="b.id"
-              class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
               :class="b.enabled ? '' : 'opacity-65'"
+              class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
             >
               <td class="py-2.5 px-3">
                 <div class="font-mono font-semibold text-fg">{{ b.tag }}</div>
@@ -243,26 +239,28 @@ async function deleteBalancer(b: BalancerSpec) {
               </td>
               <td class="py-2.5 px-3 whitespace-nowrap align-middle">
                 <Switch
-                  :model-value="b.enabled"
-                  :disabled="togglingId === b.id"
                   :aria-label="t('agents.balancers.toggleAria', { tag: b.tag })"
+                  :disabled="togglingId === b.id"
+                  :model-value="b.enabled"
                   @update:model-value="toggleBalancer(b)"
                 />
               </td>
               <td class="py-2.5 px-3 text-right whitespace-nowrap space-x-1.5">
                 <button
-                  type="button"
                   class="inline-flex h-7 px-2.5 items-center gap-1 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+                  type="button"
                   @click="emit('edit', b)"
                 >
-                  <Pencil class="h-3 w-3" /> {{ t('agents.balancers.edit') }}
+                  <Pencil class="h-3 w-3" />
+                  {{ t('agents.balancers.edit') }}
                 </button>
                 <button
-                  type="button"
                   class="inline-flex h-7 px-2.5 items-center gap-1 rounded-md border border-line bg-transparent text-xs font-medium text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors"
+                  type="button"
                   @click="deleteBalancer(b)"
                 >
-                  <Trash2 class="h-3 w-3" /> {{ t('agents.balancers.delete') }}
+                  <Trash2 class="h-3 w-3" />
+                  {{ t('agents.balancers.delete') }}
                 </button>
               </td>
             </tr>
@@ -280,11 +278,15 @@ async function deleteBalancer(b: BalancerSpec) {
             <span>{{ t('agents.balancers.obsTitle') }}</span>
           </DialogTitle>
           <p class="text-xs text-fg-muted mt-1 leading-relaxed">
-            {{ t('agents.balancers.obsDescPrefix') }}<code class="px-1 rounded bg-hover">leastPing</code>{{ t('agents.balancers.obsDescMid') }}<code class="px-1 rounded bg-hover">leastLoad</code>{{ t('agents.balancers.obsDescSuffix') }}
+            {{ t('agents.balancers.obsDescPrefix') }}<code class="px-1 rounded bg-hover">leastPing</code
+            >{{ t('agents.balancers.obsDescMid') }}<code class="px-1 rounded bg-hover">leastLoad</code
+            >{{ t('agents.balancers.obsDescSuffix') }}
           </p>
         </DialogHeader>
 
-        <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5 space-y-4 text-xs">
+        <div
+          class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5 space-y-4 text-xs"
+        >
           <div class="flex items-center justify-between gap-3 rounded-md border border-line bg-inset/60 px-3 py-2.5">
             <span class="font-medium text-fg">{{ t('agents.balancers.obsGlobalEnable') }}</span>
             <Switch v-model="obsForm.enabled" />
@@ -292,21 +294,25 @@ async function deleteBalancer(b: BalancerSpec) {
 
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div class="sm:col-span-2 space-y-1.5">
-              <label class="block text-[11px] font-medium text-fg-muted">{{ t('agents.balancers.probeUrlPlaceholder') }}</label>
+              <label class="block text-[11px] font-medium text-fg-muted">{{
+                t('agents.balancers.probeUrlPlaceholder')
+              }}</label>
               <input
                 v-model="obsForm.probeUrl"
-                type="text"
                 :placeholder="t('agents.balancers.probeUrlPlaceholder')"
                 class="w-full h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                type="text"
               />
             </div>
             <div class="space-y-1.5">
-              <label class="block text-[11px] font-medium text-fg-muted">{{ t('agents.balancers.probeIntervalPlaceholder') }}</label>
+              <label class="block text-[11px] font-medium text-fg-muted">{{
+                t('agents.balancers.probeIntervalPlaceholder')
+              }}</label>
               <input
                 v-model="obsForm.probeInterval"
-                type="text"
                 :placeholder="t('agents.balancers.probeIntervalPlaceholder')"
                 class="w-full h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                type="text"
               />
             </div>
           </div>
@@ -321,7 +327,7 @@ async function deleteBalancer(b: BalancerSpec) {
           <Button type="button" variant="secondary" @click="obsModalOpen = false">
             {{ t('agents.balancers.obsCancel') }}
           </Button>
-          <Button type="button" :disabled="savingObs" @click="saveObservatory">
+          <Button :disabled="savingObs" type="button" @click="saveObservatory">
             <Save class="h-3.5 w-3.5" />
             <span>{{ savingObs ? t('agents.balancers.saving') : t('agents.balancers.saveObsConfig') }}</span>
           </Button>

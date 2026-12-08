@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { Skeleton } from '@/components/ui/skeleton/index.js';
 </script>
 
@@ -27,11 +27,7 @@ import { Skeleton } from '@/components/ui/skeleton/index.js';
 
     <!-- 内容区域 -->
     <div class="space-y-3">
-      <Skeleton
-        v-for="i in 4"
-        :key="i"
-        class="h-16 bg-surface card-shadow border border-line rounded-md"
-      />
+      <Skeleton v-for="i in 4" :key="i" class="h-16 bg-surface card-shadow border border-line rounded-md" />
     </div>
   </div>
 </template>

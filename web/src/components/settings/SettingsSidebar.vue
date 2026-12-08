@@ -1,6 +1,6 @@
-<script setup lang="ts">
-import { computed, markRaw, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+<script lang="ts" setup>
 import type { Component } from 'vue';
+import { computed, markRaw, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Check, FileText, Globe, Home, LayoutGrid, Server, Settings, SlidersHorizontal, Zap } from '@lucide/vue';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { useI18n } from '@/i18n/index.js';
@@ -204,9 +204,9 @@ onUnmounted(() => {
           ref="mobileScrollRef"
           :aria-label="t('settings.navLabel')"
           as="nav"
-          variant="underline"
           class="flex flex-nowrap justify-start"
           data-testid="settings-tablist"
+          variant="underline"
           @scroll.passive="updateScrollIndicators"
         >
           <TabsTrigger
@@ -216,14 +216,10 @@ onUnmounted(() => {
             :data-mobile-tab="tab.id"
             :title="t(tab.descKey)"
             :value="tab.id"
-            variant="underline"
             class="group shrink-0 px-2 sm:px-2.5"
+            variant="underline"
           >
-            <component
-              :is="tab.icon"
-              class="hidden sm:block h-3.5 w-3.5 shrink-0"
-              stroke-width="1.75"
-            />
+            <component :is="tab.icon" class="hidden sm:block h-3.5 w-3.5 shrink-0" stroke-width="1.75" />
             <span class="truncate">{{ t(tab.labelKey) }}</span>
           </TabsTrigger>
         </TabsList>

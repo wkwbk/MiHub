@@ -49,9 +49,9 @@ func startTestApp(t *testing.T, opts app.Options) *app.MasterApp {
 
 func TestAppStartRandomPortStaticAssetsAndGracefulShutdown(t *testing.T) {
 	staticFS := fstest.MapFS{
-		"index.html":          {Data: []byte("<html><body>SPA</body></html>")},
-		"assets/js/app-1.js":  {Data: []byte("console.log('ok');")},
-		"icons/logo.svg":      {Data: []byte("<svg></svg>")},
+		"index.html":         {Data: []byte("<html><body>SPA</body></html>")},
+		"assets/js/app-1.js": {Data: []byte("console.log('ok');")},
+		"icons/logo.svg":     {Data: []byte("<svg></svg>")},
 	}
 
 	instance := startTestApp(t, app.Options{

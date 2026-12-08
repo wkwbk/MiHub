@@ -1,4 +1,4 @@
-import { reactive, ref, watch, type Ref, type WatchSource } from 'vue';
+import { reactive, ref, type Ref, watch, type WatchSource } from 'vue';
 
 /**
  * Tracks whether a modal trigger has ever become truthy.

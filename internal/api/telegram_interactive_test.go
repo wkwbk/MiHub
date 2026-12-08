@@ -11,9 +11,9 @@ import (
 
 func TestTelegramInteractiveMenuAndCallbacks(t *testing.T) {
 	var (
-		mu       sync.Mutex
-		tgCalls  []map[string]any
-		methods  []string
+		mu      sync.Mutex
+		tgCalls []map[string]any
+		methods []string
 	)
 	mockTG := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var payload map[string]any

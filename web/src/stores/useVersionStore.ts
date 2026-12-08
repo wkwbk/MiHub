@@ -13,6 +13,7 @@ export interface GithubReleaseInfo {
   body?: string;
   name?: string;
   published_at?: string;
+
   [key: string]: unknown;
 }
 

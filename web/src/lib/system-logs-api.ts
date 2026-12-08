@@ -144,9 +144,7 @@ export async function updateSystemLogSettings(
   return res.data;
 }
 
-export async function downloadSystemLogFile(
-  file?: string,
-): Promise<{ blob: Blob; filename: string }> {
+export async function downloadSystemLogFile(file?: string): Promise<{ blob: Blob; filename: string }> {
   const trimmed = file?.trim() || '';
   const qs = trimmed ? `?file=${encodeURIComponent(trimmed)}` : '';
   return downloadProtectedFile(
@@ -156,9 +154,7 @@ export async function downloadSystemLogFile(
 }
 
 export async function fetchErrorReports(): Promise<FrontendErrorReport[]> {
-  const res = await request<{ success?: boolean; data?: FrontendErrorReport[] }>(
-    API_ENDPOINTS.SYSTEM_ERROR_REPORTS,
-  );
+  const res = await request<{ success?: boolean; data?: FrontendErrorReport[] }>(API_ENDPOINTS.SYSTEM_ERROR_REPORTS);
   return Array.isArray(res.data) ? res.data : [];
 }
 
@@ -177,9 +173,7 @@ export async function fetchAuditLogs(params: AuditLogsQueryParams = {}): Promise
   if (typeof params.limit === 'number' && params.limit > 0) qs.set('limit', String(params.limit));
   if (typeof params.offset === 'number' && params.offset > 0) qs.set('offset', String(params.offset));
   const suffix = qs.toString() ? `?${qs.toString()}` : '';
-  const res = await request<{ success?: boolean; data?: AuditLogsData }>(
-    `${API_ENDPOINTS.SYSTEM_AUDIT_LOGS}${suffix}`,
-  );
+  const res = await request<{ success?: boolean; data?: AuditLogsData }>(`${API_ENDPOINTS.SYSTEM_AUDIT_LOGS}${suffix}`);
   return res.data || { entries: [], total: 0 };
 }
 

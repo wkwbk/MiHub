@@ -153,8 +153,12 @@ describe('button reentry guards', () => {
       global: commonGlobal,
     });
 
-    const idleDisabledCount = idleWrapper.findAll('button').filter((b) => b.attributes('disabled') !== undefined).length;
-    const savingDisabledCount = savingWrapper.findAll('button').filter((b) => b.attributes('disabled') !== undefined).length;
+    const idleDisabledCount = idleWrapper
+      .findAll('button')
+      .filter((b) => b.attributes('disabled') !== undefined).length;
+    const savingDisabledCount = savingWrapper
+      .findAll('button')
+      .filter((b) => b.attributes('disabled') !== undefined).length;
     expect(savingDisabledCount).toBe(idleDisabledCount + 1);
   });
 });

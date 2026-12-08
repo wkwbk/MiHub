@@ -1,10 +1,10 @@
 import { computed, ref } from 'vue';
 import { storeToRefs } from 'pinia';
 import {
-  useDataStore,
   type MutationResult,
   type NodeRenameUpdate,
   type RecordPatchOptions,
+  useDataStore,
 } from '@/stores/useDataStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
@@ -12,13 +12,19 @@ import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import type { NodeNetworkRuntime, NodeProbeRuntime } from '@/core/types.js';
 import { cleanNodeUrl, extractHostAndPort, extractNodeName } from '@/lib/utils.js';
 import { isRemoteSubscriptionItem } from '@/core/utils/url-validators.js';
-import { isUdpOnlyProtocol, tcpingNodes, type TcpingEntry } from '@/utils/ping.js';
+import { isUdpOnlyProtocol, type TcpingEntry, tcpingNodes } from '@/utils/ping.js';
 import { api, request } from '@/lib/http.js';
 import { fetchProbeCores } from '@/lib/agent-api.js';
 import type { ProbeCoresStatus } from '@/components/agents/types.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
-import { readPreference, readRawPreference, removePreference, writePreference, writeRawPreference } from '@/utils/local-preference.js';
+import {
+  readPreference,
+  readRawPreference,
+  removePreference,
+  writePreference,
+  writeRawPreference,
+} from '@/utils/local-preference.js';
 import {
   filterManualNodes,
   isManualNodeEntry,
@@ -63,12 +69,12 @@ export const DEFAULT_AGENT_PROBE_SETTINGS: AgentProbeSettings = {
 };
 
 export function normalizeAgentProbeSettings(raw?: Partial<AgentProbeSettings> | null): AgentProbeSettings {
-  const testUrl = typeof raw?.testUrl === 'string' && raw.testUrl.trim()
-    ? raw.testUrl.trim()
-    : DEFAULT_AGENT_PROBE_SETTINGS.testUrl;
-  const downloadUrl = typeof raw?.downloadUrl === 'string' && raw.downloadUrl.trim()
-    ? raw.downloadUrl.trim()
-    : DEFAULT_AGENT_PROBE_SETTINGS.downloadUrl;
+  const testUrl =
+    typeof raw?.testUrl === 'string' && raw.testUrl.trim() ? raw.testUrl.trim() : DEFAULT_AGENT_PROBE_SETTINGS.testUrl;
+  const downloadUrl =
+    typeof raw?.downloadUrl === 'string' && raw.downloadUrl.trim()
+      ? raw.downloadUrl.trim()
+      : DEFAULT_AGENT_PROBE_SETTINGS.downloadUrl;
   const conc = Number(raw?.speedConcurrency);
   const speedConcurrency = Number.isFinite(conc)
     ? Math.min(10, Math.max(1, Math.round(conc)))
@@ -110,10 +116,7 @@ function normalizeTcpingToRuntime(entry: TcpingEntry | undefined, fallbackTested
     return { status: 'error', latency: -1, mode: 'tcping' };
   }
   const status: NodeProbeRuntime['status'] =
-    entry.status === 'ok' ||
-    entry.status === 'timeout' ||
-    entry.status === 'error' ||
-    entry.status === 'unsupported'
+    entry.status === 'ok' || entry.status === 'timeout' || entry.status === 'error' || entry.status === 'unsupported'
       ? entry.status
       : 'error';
   const testedAt = typeof entry.testedAt === 'string' && entry.testedAt ? entry.testedAt : fallbackTestedAt;
@@ -167,7 +170,10 @@ export function useManualNodes() {
   const agentProbeSettings = ref<AgentProbeSettings>(
     readPreference<AgentProbeSettings>(
       AGENT_PROBE_SETTINGS_PREF_KEY,
-      (val) => (val && typeof val === 'object' && !Array.isArray(val) ? normalizeAgentProbeSettings(val as Partial<AgentProbeSettings>) : undefined),
+      (val) =>
+        val && typeof val === 'object' && !Array.isArray(val)
+          ? normalizeAgentProbeSettings(val as Partial<AgentProbeSettings>)
+          : undefined,
       { ...DEFAULT_AGENT_PROBE_SETTINGS },
     ),
   );

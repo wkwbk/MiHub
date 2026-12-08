@@ -1,25 +1,19 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, reactive, ref, watch } from 'vue';
 import { Loader2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { saveAgentOutbound } from '@/lib/agent-api.js';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import {
-  OUTBOUND_IP_STRATEGY_OPTIONS,
-  OUTBOUND_PROTOCOL_OPTIONS,
   BLURRED_IP_CLASS,
   getPublicHostText,
+  OUTBOUND_IP_STRATEGY_OPTIONS,
+  OUTBOUND_PROTOCOL_OPTIONS,
   splitCommaList,
 } from '../constants.js';
 import type { GlobalOutboundSpec, WorkerInfo } from '../types.js';
@@ -114,9 +108,7 @@ function initForm() {
       inputMode.value = 'manual';
       const proto = ob.protocol;
       form.protocol =
-        proto === 'socks' || proto === 'wireguard' || proto === 'freedom' || proto === 'blackhole'
-          ? proto
-          : 'socks';
+        proto === 'socks' || proto === 'wireguard' || proto === 'freedom' || proto === 'blackhole' ? proto : 'socks';
       const settings = (ob.settings || {}) as Record<string, unknown>;
       if (proto === 'socks' && Array.isArray(settings.servers) && settings.servers.length > 0) {
         const srv = settings.servers[0] as Record<string, unknown>;
@@ -205,9 +197,7 @@ async function submitOutbound() {
             {
               address: form.socksHost.trim(),
               port: Number(form.socksPort) || 1080,
-              ...(form.socksUser.trim()
-                ? { users: [{ user: form.socksUser.trim(), pass: form.socksPass }] }
-                : {}),
+              ...(form.socksUser.trim() ? { users: [{ user: form.socksUser.trim(), pass: form.socksPass }] } : {}),
             },
           ],
         };
@@ -229,10 +219,7 @@ async function submitOutbound() {
     const res = await saveAgentOutbound<{ success: boolean; error?: string }>(editId, body);
     if (res.success) {
       emit('update:show', false);
-      emit(
-        'saved',
-        editId ? t('agents.modals.globalOutbound.updated') : t('agents.modals.globalOutbound.created'),
-      );
+      emit('saved', editId ? t('agents.modals.globalOutbound.updated') : t('agents.modals.globalOutbound.created'));
     } else {
       emit('flash', res.error || t('agents.modals.globalOutbound.saveFailed'), true);
     }
@@ -262,197 +249,295 @@ async function submitOutbound() {
 
       <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
         <div class="space-y-4 text-xs">
-        <!-- Site-wide segmented modal tabs -->
-        <Tabs :model-value="activeTab" @update:model-value="(val) => { activeTab = val as 'config' | 'scope'; }">
-          <TabsList variant="modal">
-            <TabsTrigger value="config" variant="modal">{{ t('agents.modals.globalOutbound.tabConfig') }}</TabsTrigger>
-            <TabsTrigger value="scope" variant="modal">
-              {{
-                t('agents.modals.globalOutbound.tabScope', {
-                  scope: form.applyAllWorkers ? t('agents.modals.globalOutbound.scopeAll') : form.workerIds.length,
-                })
-              }}
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
+          <!-- Site-wide segmented modal tabs -->
+          <Tabs
+            :model-value="activeTab"
+            @update:model-value="
+              (val) => {
+                activeTab = val as 'config' | 'scope';
+              }
+            "
+          >
+            <TabsList variant="modal">
+              <TabsTrigger value="config" variant="modal"
+                >{{ t('agents.modals.globalOutbound.tabConfig') }}
+              </TabsTrigger>
+              <TabsTrigger value="scope" variant="modal">
+                {{
+                  t('agents.modals.globalOutbound.tabScope', {
+                    scope: form.applyAllWorkers ? t('agents.modals.globalOutbound.scopeAll') : form.workerIds.length,
+                  })
+                }}
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
 
-        <!-- TAB: config -->
-        <div v-if="activeTab === 'config'" class="space-y-3">
-          <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.globalOutbound.enabledStatus') }}</span>
-            <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
-              <Switch v-model="form.enabled" />
-              <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">{{ t('agents.modals.globalOutbound.enableThis') }}</span>
-            </label>
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.globalOutbound.inputMode') }}</span>
-            <Tabs :model-value="inputMode" @update:model-value="(val) => { inputMode = val as 'uri' | 'manual'; }">
-              <TabsList class="w-fit" variant="modal">
-                <TabsTrigger class="px-2.5" value="uri" variant="modal">{{ t('agents.modals.globalOutbound.modeUri') }}</TabsTrigger>
-                <TabsTrigger class="px-2.5" value="manual" variant="modal">{{ t('agents.modals.globalOutbound.modeManual') }}</TabsTrigger>
-              </TabsList>
-            </Tabs>
-          </div>
-
-          <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.globalOutbound.outboundTag') }}</span>
-            <input
-              v-model="form.tag"
-              type="text"
-              :placeholder="t('agents.modals.globalOutbound.tagPlaceholder')"
-              class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
-            />
-          </label>
-
-          <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-            <span class="text-fg-muted sm:text-right">{{ t('agents.modals.globalOutbound.remark') }}</span>
-            <input
-              v-model="form.remark"
-              type="text"
-              :placeholder="t('agents.modals.globalOutbound.remarkPlaceholder')"
-              class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-            />
-          </label>
-
-          <template v-if="inputMode === 'uri'">
-            <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-x-4 gap-y-1.5">
-              <span class="text-fg-muted sm:text-right pt-1.5">{{ t('agents.modals.globalOutbound.shareLink') }}</span>
-              <textarea
-                v-model="form.sourceUri"
-                rows="3"
-                :placeholder="t('agents.modals.globalOutbound.shareLinkPlaceholder')"
-                class="w-full p-2.5 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
-              />
-            </label>
-          </template>
-
-          <template v-else>
+          <!-- TAB: config -->
+          <div v-if="activeTab === 'config'" class="space-y-3">
             <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.globalOutbound.protocol') }}</span>
-              <Select
-                :model-value="form.protocol"
-                @update:model-value="(val) => { form.protocol = String(val) as typeof form.protocol; }"
-              >
-                <SelectTrigger size="sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem v-for="opt in outboundProtocolOptions" :key="opt.value" :value="opt.value">
-                    {{ opt.label }}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
+              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.globalOutbound.enabledStatus') }}</span>
+              <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                <Switch v-model="form.enabled" />
+                <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">{{
+                  t('agents.modals.globalOutbound.enableThis')
+                }}</span>
+              </label>
             </div>
 
-            <div v-if="form.protocol === 'freedom'" class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.globalOutbound.ipStrategy') }}</span>
-              <Select v-model="form.domainStrategy">
-                <SelectTrigger size="sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem v-for="opt in outboundIpStrategyOptions" :key="opt.value" :value="opt.value">
-                    {{ opt.label }}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <template v-else-if="form.protocol === 'socks'">
-              <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-                <span class="text-fg-muted sm:text-right">{{ t('agents.modals.globalOutbound.socksAddr') }}</span>
-                <div class="flex flex-col sm:flex-row gap-2">
-                  <input v-model="form.socksHost" type="text" :placeholder="t('agents.modals.globalOutbound.socksHostPlaceholder')" class="flex-1 min-w-0 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none" />
-                  <input v-model.number="form.socksPort" type="number" :placeholder="t('agents.modals.globalOutbound.socksPortPlaceholder')" class="w-full sm:w-28 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none" />
-                </div>
-              </div>
-              <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-                <span class="text-fg-muted sm:text-right">{{ t('agents.modals.globalOutbound.socksAuth') }}</span>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <input v-model="form.socksUser" type="text" :placeholder="t('agents.modals.globalOutbound.socksUserPlaceholder')" class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none" />
-                  <input v-model="form.socksPass" type="password" :placeholder="t('agents.modals.globalOutbound.socksPassPlaceholder')" class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none" />
-                </div>
-              </div>
-            </template>
-
-            <template v-else-if="form.protocol === 'wireguard'">
-              <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-                <span class="text-fg-muted sm:text-right">PrivateKey</span>
-                <input v-model="form.wgSecretKey" type="text" :placeholder="t('agents.modals.globalOutbound.wgPrivateKeyPlaceholder')" class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none" />
-              </label>
-              <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-                <span class="text-fg-muted sm:text-right">Peer PublicKey</span>
-                <input v-model="form.wgPeerPublicKey" type="text" class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none" />
-              </label>
-              <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-                <span class="text-fg-muted sm:text-right">{{ t('agents.modals.globalOutbound.wgLocalAddress') }}</span>
-                <input v-model="form.wgLocalAddress" type="text" placeholder="172.16.0.2/32" class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none" />
-              </label>
-              <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-                <span class="text-fg-muted sm:text-right">Endpoint</span>
-                <input v-model="form.wgEndpoint" type="text" placeholder="engage.cloudflareclient.com:2408" class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none" />
-              </label>
-              <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-                <span class="text-fg-muted sm:text-right">Reserved</span>
-                <input v-model="form.wgReserved" type="text" :placeholder="t('agents.modals.globalOutbound.wgReservedPlaceholder')" class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none" />
-              </label>
-            </template>
-          </template>
-        </div>
-
-        <!-- TAB: scope -->
-        <div v-else class="space-y-3">
-          <div class="rounded-md border border-line bg-inset/40 p-3 flex items-center justify-between gap-3">
-            <div>
-              <div class="font-medium text-fg">{{ t('agents.modals.globalOutbound.applyAllWorkers') }}</div>
-              <div class="text-[11px] text-fg-muted mt-0.5">{{ t('agents.modals.globalOutbound.applyAllHint') }}</div>
-            </div>
-            <Switch v-model="form.applyAllWorkers" :aria-label="t('agents.modals.globalOutbound.applyAllAria')" />
-          </div>
-
-          <div v-if="!form.applyAllWorkers" class="space-y-2">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-fg-muted">{{ t('agents.modals.globalOutbound.selectWorkers', { selected: form.workerIds.length, total: workers.length }) }}</span>
-              <div class="flex items-center gap-2">
-                <button type="button" class="text-[11px] text-fg-muted hover:text-fg hover:underline" @click="form.workerIds = workers.map((w) => w.id)">{{ t('agents.modals.globalOutbound.selectAll') }}</button>
-                <button type="button" class="text-[11px] text-fg-muted hover:text-fg hover:underline" @click="form.workerIds = []">{{ t('agents.modals.globalOutbound.clear') }}</button>
-              </div>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto">
-              <label
-                v-for="wk in workers"
-                :key="wk.id"
-                class="flex items-center justify-between gap-2 rounded-md border px-3 py-2 cursor-pointer transition-colors"
-                :class="
-                  form.workerIds.includes(wk.id)
-                    ? 'border-line-strong bg-active/60'
-                    : 'border-line bg-inset/40 hover:border-line-strong'
+            <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.globalOutbound.inputMode') }}</span>
+              <Tabs
+                :model-value="inputMode"
+                @update:model-value="
+                  (val) => {
+                    inputMode = val as 'uri' | 'manual';
+                  }
                 "
               >
-                <div class="flex items-center gap-2 min-w-0">
-                  <Checkbox
-                    :model-value="form.workerIds.includes(wk.id)"
-                    @update:model-value="toggleWorker(wk.id)"
-                  />
-                  <span class="font-medium text-fg truncate">{{ wk.name }}</span>
-                </div>
-                <span class="font-mono text-[11px] text-fg-muted shrink-0" :class="hideIp && wk.publicHost?.trim() ? BLURRED_IP_CLASS : ''">
-                  {{ getPublicHostText(wk.publicHost) }}
-                </span>
+                <TabsList class="w-fit" variant="modal">
+                  <TabsTrigger class="px-2.5" value="uri" variant="modal"
+                    >{{ t('agents.modals.globalOutbound.modeUri') }}
+                  </TabsTrigger>
+                  <TabsTrigger class="px-2.5" value="manual" variant="modal">
+                    {{ t('agents.modals.globalOutbound.modeManual') }}
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+            </div>
+
+            <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.globalOutbound.outboundTag') }}</span>
+              <input
+                v-model="form.tag"
+                :placeholder="t('agents.modals.globalOutbound.tagPlaceholder')"
+                class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                type="text"
+              />
+            </label>
+
+            <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+              <span class="text-fg-muted sm:text-right">{{ t('agents.modals.globalOutbound.remark') }}</span>
+              <input
+                v-model="form.remark"
+                :placeholder="t('agents.modals.globalOutbound.remarkPlaceholder')"
+                class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                type="text"
+              />
+            </label>
+
+            <template v-if="inputMode === 'uri'">
+              <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-x-4 gap-y-1.5">
+                <span class="text-fg-muted sm:text-right pt-1.5">{{
+                  t('agents.modals.globalOutbound.shareLink')
+                }}</span>
+                <textarea
+                  v-model="form.sourceUri"
+                  :placeholder="t('agents.modals.globalOutbound.shareLinkPlaceholder')"
+                  class="w-full p-2.5 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                  rows="3"
+                />
               </label>
+            </template>
+
+            <template v-else>
+              <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+                <span class="text-fg-muted sm:text-right">{{ t('agents.modals.globalOutbound.protocol') }}</span>
+                <Select
+                  :model-value="form.protocol"
+                  @update:model-value="
+                    (val) => {
+                      form.protocol = String(val) as typeof form.protocol;
+                    }
+                  "
+                >
+                  <SelectTrigger size="sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem v-for="opt in outboundProtocolOptions" :key="opt.value" :value="opt.value">
+                      {{ opt.label }}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div
+                v-if="form.protocol === 'freedom'"
+                class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5"
+              >
+                <span class="text-fg-muted sm:text-right">{{ t('agents.modals.globalOutbound.ipStrategy') }}</span>
+                <Select v-model="form.domainStrategy">
+                  <SelectTrigger size="sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem v-for="opt in outboundIpStrategyOptions" :key="opt.value" :value="opt.value">
+                      {{ opt.label }}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <template v-else-if="form.protocol === 'socks'">
+                <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+                  <span class="text-fg-muted sm:text-right">{{ t('agents.modals.globalOutbound.socksAddr') }}</span>
+                  <div class="flex flex-col sm:flex-row gap-2">
+                    <input
+                      v-model="form.socksHost"
+                      :placeholder="t('agents.modals.globalOutbound.socksHostPlaceholder')"
+                      class="flex-1 min-w-0 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                      type="text"
+                    />
+                    <input
+                      v-model.number="form.socksPort"
+                      :placeholder="t('agents.modals.globalOutbound.socksPortPlaceholder')"
+                      class="w-full sm:w-28 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                      type="number"
+                    />
+                  </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+                  <span class="text-fg-muted sm:text-right">{{ t('agents.modals.globalOutbound.socksAuth') }}</span>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      v-model="form.socksUser"
+                      :placeholder="t('agents.modals.globalOutbound.socksUserPlaceholder')"
+                      class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                      type="text"
+                    />
+                    <input
+                      v-model="form.socksPass"
+                      :placeholder="t('agents.modals.globalOutbound.socksPassPlaceholder')"
+                      class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                      type="password"
+                    />
+                  </div>
+                </div>
+              </template>
+
+              <template v-else-if="form.protocol === 'wireguard'">
+                <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+                  <span class="text-fg-muted sm:text-right">PrivateKey</span>
+                  <input
+                    v-model="form.wgSecretKey"
+                    :placeholder="t('agents.modals.globalOutbound.wgPrivateKeyPlaceholder')"
+                    class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                    type="text"
+                  />
+                </label>
+                <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+                  <span class="text-fg-muted sm:text-right">Peer PublicKey</span>
+                  <input
+                    v-model="form.wgPeerPublicKey"
+                    class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                    type="text"
+                  />
+                </label>
+                <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+                  <span class="text-fg-muted sm:text-right">{{
+                    t('agents.modals.globalOutbound.wgLocalAddress')
+                  }}</span>
+                  <input
+                    v-model="form.wgLocalAddress"
+                    class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                    placeholder="172.16.0.2/32"
+                    type="text"
+                  />
+                </label>
+                <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+                  <span class="text-fg-muted sm:text-right">Endpoint</span>
+                  <input
+                    v-model="form.wgEndpoint"
+                    class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                    placeholder="engage.cloudflareclient.com:2408"
+                    type="text"
+                  />
+                </label>
+                <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
+                  <span class="text-fg-muted sm:text-right">Reserved</span>
+                  <input
+                    v-model="form.wgReserved"
+                    :placeholder="t('agents.modals.globalOutbound.wgReservedPlaceholder')"
+                    class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                    type="text"
+                  />
+                </label>
+              </template>
+            </template>
+          </div>
+
+          <!-- TAB: scope -->
+          <div v-else class="space-y-3">
+            <div class="rounded-md border border-line bg-inset/40 p-3 flex items-center justify-between gap-3">
+              <div>
+                <div class="font-medium text-fg">{{ t('agents.modals.globalOutbound.applyAllWorkers') }}</div>
+                <div class="text-[11px] text-fg-muted mt-0.5">{{ t('agents.modals.globalOutbound.applyAllHint') }}</div>
+              </div>
+              <Switch v-model="form.applyAllWorkers" :aria-label="t('agents.modals.globalOutbound.applyAllAria')" />
+            </div>
+
+            <div v-if="!form.applyAllWorkers" class="space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-fg-muted">{{
+                  t('agents.modals.globalOutbound.selectWorkers', {
+                    selected: form.workerIds.length,
+                    total: workers.length,
+                  })
+                }}</span>
+                <div class="flex items-center gap-2">
+                  <button
+                    class="text-[11px] text-fg-muted hover:text-fg hover:underline"
+                    type="button"
+                    @click="form.workerIds = workers.map((w) => w.id)"
+                  >
+                    {{ t('agents.modals.globalOutbound.selectAll') }}
+                  </button>
+                  <button
+                    class="text-[11px] text-fg-muted hover:text-fg hover:underline"
+                    type="button"
+                    @click="form.workerIds = []"
+                  >
+                    {{ t('agents.modals.globalOutbound.clear') }}
+                  </button>
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto">
+                <label
+                  v-for="wk in workers"
+                  :key="wk.id"
+                  :class="
+                    form.workerIds.includes(wk.id)
+                      ? 'border-line-strong bg-active/60'
+                      : 'border-line bg-inset/40 hover:border-line-strong'
+                  "
+                  class="flex items-center justify-between gap-2 rounded-md border px-3 py-2 cursor-pointer transition-colors"
+                >
+                  <div class="flex items-center gap-2 min-w-0">
+                    <Checkbox :model-value="form.workerIds.includes(wk.id)" @update:model-value="toggleWorker(wk.id)" />
+                    <span class="font-medium text-fg truncate">{{ wk.name }}</span>
+                  </div>
+                  <span
+                    :class="hideIp && wk.publicHost?.trim() ? BLURRED_IP_CLASS : ''"
+                    class="font-mono text-[11px] text-fg-muted shrink-0"
+                  >
+                    {{ getPublicHostText(wk.publicHost) }}
+                  </span>
+                </label>
+              </div>
             </div>
           </div>
-        </div>
         </div>
       </div>
 
       <DialogFooter>
-        <Button type="button" variant="secondary" @click="emit('update:show', false)">{{ t('agents.modals.globalOutbound.cancel') }}</Button>
+        <Button type="button" variant="secondary" @click="emit('update:show', false)">
+          {{ t('agents.modals.globalOutbound.cancel') }}
+        </Button>
         <Button :disabled="saving" type="button" variant="primary" @click="submitOutbound">
           <Loader2 v-if="saving" class="h-3.5 w-3.5 animate-spin shrink-0" />
-          <span>{{ saving ? t('agents.modals.globalOutbound.saving') : t('agents.modals.globalOutbound.saveAndSync') }}</span>
+          <span>{{
+            saving ? t('agents.modals.globalOutbound.saving') : t('agents.modals.globalOutbound.saveAndSync')
+          }}</span>
         </Button>
       </DialogFooter>
     </DialogContent>

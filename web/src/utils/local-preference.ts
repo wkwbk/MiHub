@@ -23,11 +23,7 @@ export function canUseLocalStorage(): boolean {
 /**
  * 读取并 JSON 解析一个偏好值。
  */
-export function readPreference<T>(
-  key: string,
-  validate: (value: unknown) => T | undefined,
-  fallback: T,
-): T {
+export function readPreference<T>(key: string, validate: (value: unknown) => T | undefined, fallback: T): T {
   try {
     if (!canUseLocalStorage()) return fallback;
     const raw = localStorage.getItem(key);

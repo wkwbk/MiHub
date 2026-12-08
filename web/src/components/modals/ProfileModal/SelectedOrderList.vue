@@ -1,14 +1,6 @@
-<script setup lang="ts" generic="T extends { id: string; name?: string }">
+<script generic="T extends { id: string; name?: string }" lang="ts" setup>
 import { computed, nextTick, ref } from 'vue';
-import {
-  ArrowDownAZ,
-  ArrowDownToLine,
-  ArrowUpDown,
-  ArrowUpToLine,
-  ArrowUpZA,
-  GripHorizontal,
-  X,
-} from '@lucide/vue';
+import { ArrowDownAZ, ArrowDownToLine, ArrowUpDown, ArrowUpToLine, ArrowUpZA, GripHorizontal, X } from '@lucide/vue';
 import draggable from 'vuedraggable';
 import { useI18n } from '@/i18n/index.js';
 

@@ -23,16 +23,7 @@ export type NodeIRProtocol =
   | 'mierus';
 
 export type NodeIRTransportType =
-  | 'tcp'
-  | 'ws'
-  | 'grpc'
-  | 'http'
-  | 'h2'
-  | 'quic'
-  | 'httpupgrade'
-  | 'xhttp'
-  | 'xdrive'
-  | 'udp';
+  'tcp' | 'ws' | 'grpc' | 'http' | 'h2' | 'quic' | 'httpupgrade' | 'xhttp' | 'xdrive' | 'udp';
 
 export interface NodeIRAuth {
   uuid?: string;
@@ -47,6 +38,7 @@ export interface NodeIRAuth {
   presharedKey?: string;
   flow?: string;
   encryption?: string;
+
   [key: string]: unknown;
 }
 
@@ -62,6 +54,7 @@ export interface NodeIRTransport {
   quicKey?: string;
   xhttpOpts?: Record<string, unknown>;
   xdriveOpts?: Record<string, unknown>;
+
   [key: string]: unknown;
 }
 
@@ -71,6 +64,7 @@ export interface NodeIRReality {
   spiderX?: string;
   supportX25519mlkem768?: boolean;
   mldsa65Verify?: string;
+
   [key: string]: unknown;
 }
 
@@ -78,6 +72,7 @@ export interface NodeIREch {
   enabled?: boolean;
   config?: string;
   queryServerName?: string;
+
   [key: string]: unknown;
 }
 
@@ -94,6 +89,7 @@ export interface NodeIRTls {
   disableSni?: boolean;
   reality?: NodeIRReality;
   ech?: NodeIREch;
+
   [key: string]: unknown;
 }
 
@@ -104,6 +100,7 @@ export interface NodeIRMetadata {
   flag?: string;
   cleanName?: string;
   tags?: string[];
+
   [key: string]: unknown;
 }
 
@@ -122,6 +119,7 @@ export interface NodeIR {
   protocolParams?: Record<string, unknown>;
   metadata?: NodeIRMetadata;
   sourceUrl?: string;
+
   [key: string]: unknown;
 }
 
@@ -129,6 +127,7 @@ export interface RegexRuleObject {
   pattern: string;
   replacement?: string;
   flags?: string;
+
   [key: string]: unknown;
 }
 
@@ -155,6 +154,7 @@ export interface OperatorFilterParams {
     values?: string[];
     [key: string]: unknown;
   };
+
   [key: string]: unknown;
 }
 
@@ -162,11 +162,13 @@ export interface OperatorSortKey {
   key: string;
   order?: 'asc' | 'desc';
   customOrder?: string[];
+
   [key: string]: unknown;
 }
 
 export interface OperatorSortParams {
   keys: OperatorSortKey[];
+
   [key: string]: unknown;
 }
 
@@ -177,6 +179,7 @@ export interface OperatorDedupParams {
     protocolOrder?: string[];
     [key: string]: unknown;
   };
+
   [key: string]: unknown;
 }
 
@@ -185,6 +188,7 @@ export interface OperatorRule {
   type: 'filter' | 'rename' | 'sort' | 'dedup' | 'script';
   enabled: boolean;
   params: Record<string, unknown>;
+
   [key: string]: unknown;
 }
 
@@ -200,6 +204,7 @@ export interface CustomVisualRule {
   ipCidr: string[];
   srcIpCidr: string[];
   ruleSet: string[];
+
   [key: string]: unknown;
 }
 
@@ -208,6 +213,7 @@ export interface CustomVisualRulesConfig {
   customRules: CustomVisualRule[];
   groupByCountry?: boolean;
   includeAutoSelect?: boolean;
+
   [key: string]: unknown;
 }
 
@@ -221,6 +227,7 @@ export interface AdvancedBaseConfig {
     surge: string;
     [key: string]: unknown;
   };
+
   [key: string]: unknown;
 }
 
@@ -230,6 +237,7 @@ export interface ExternalBackendConfig {
   sort: boolean;
   tfo: boolean;
   list: boolean;
+
   [key: string]: unknown;
 }
 
@@ -239,6 +247,7 @@ export interface ProfileExternalBackend {
   sort?: boolean | null;
   tfo?: boolean | null;
   list?: boolean | null;
+
   [key: string]: unknown;
 }
 
@@ -292,6 +301,7 @@ export interface ResourceItem {
   description?: string;
   remark?: string;
   note?: string;
+
   [key: string]: unknown;
 }
 
@@ -327,6 +337,7 @@ export interface NodeNetworkRuntime {
   relayReason?: 'cn_entry' | 'country_mismatch' | 'asn_mismatch' | 'subnet_mismatch' | 'verified_direct' | string;
   effectiveCountryCode?: string;
   updatedAt?: string;
+
   [key: string]: unknown;
 }
 
@@ -350,6 +361,7 @@ export interface ProfilePrefixSettings {
   manualNodePrefix?: string;
   subscriptionPrefix?: string;
   prependTagName?: boolean | null;
+
   [key: string]: unknown;
 }
 
@@ -396,6 +408,7 @@ export interface ProfileConfig {
   shareCount?: number;
   createdAt?: string | null;
   updatedAt?: string | null;
+
   [key: string]: unknown;
 }
 
@@ -469,6 +482,7 @@ export interface PublicProfileItem {
   updatedAt?: string | null;
   subscriptionCount?: number;
   manualNodeCount?: number;
+
   [key: string]: unknown;
 }
 
@@ -476,12 +490,14 @@ export interface TokenAutoRotateConfig {
   enabled: boolean;
   intervalDays: number;
   lastRotatedAt?: string | null;
+
   [key: string]: unknown;
 }
 
 interface DisguiseConfig {
   pageType: 'default' | 'redirect';
   redirectUrl: string;
+
   [key: string]: unknown;
 }
 
@@ -492,6 +508,7 @@ export interface AnnouncementConfig {
   type: 'info' | 'warning' | 'success' | 'error';
   dismissible: boolean;
   updatedAt?: string | null;
+
   [key: string]: unknown;
 }
 
@@ -499,12 +516,14 @@ export interface HeroConfig {
   title1?: string;
   title2?: string;
   description?: string;
+
   [key: string]: unknown;
 }
 
 export interface GuestbookConfig {
   enabled: boolean;
   allowAnonymous: boolean;
+
   [key: string]: unknown;
 }
 
@@ -527,6 +546,7 @@ export interface WebdavBackupConfig {
   lastBackupStatus?: string | null;
   lastBackupMessage?: string;
   lastBackupFile?: string;
+
   [key: string]: unknown;
 }
 
@@ -552,6 +572,7 @@ export interface R2BackupConfig {
   lastBackupStatus?: string | null;
   lastBackupMessage?: string;
   lastBackupFile?: string;
+
   [key: string]: unknown;
 }
 
@@ -561,12 +582,14 @@ export interface ExternalApiToken {
   token: string;
   hasToken?: boolean;
   tokenPreview?: string;
+
   [key: string]: unknown;
 }
 
 export interface ExternalApiConfig {
   enabled: boolean;
   tokens: ExternalApiToken[];
+
   [key: string]: unknown;
 }
 
@@ -584,6 +607,7 @@ export interface ShortLinkConfig {
   apiUrl: string;
   apiToken: string;
   hasToken?: boolean;
+
   [key: string]: unknown;
 }
 
@@ -596,6 +620,7 @@ export interface TurnstileConfig {
   hasSecretKey?: boolean;
   hasEnvKeys?: boolean;
   loginDisabledByEnv?: boolean;
+
   [key: string]: unknown;
 }
 
@@ -656,6 +681,7 @@ export interface TelegramPushConfig {
   hasWebhookSecret?: boolean;
   clearBotToken?: boolean;
   clearWebhookSecret?: boolean;
+
   [key: string]: unknown;
 }
 
@@ -677,6 +703,7 @@ export interface CustomPageConfig {
   hideBranding: boolean;
   hideHeader: boolean;
   hideFooter: boolean;
+
   [key: string]: unknown;
 }
 
@@ -689,6 +716,7 @@ export interface PortalCustomPageConfig {
   hideBranding: boolean;
   hideHeader: boolean;
   hideFooter: boolean;
+
   [key: string]: unknown;
 }
 
@@ -696,6 +724,7 @@ export interface RegionOverrideRule {
   pattern: string;
   region: string;
   flags: string;
+
   [key: string]: unknown;
 }
 
@@ -708,6 +737,7 @@ export interface RuleTemplate {
   type?: string;
   createdAt?: string;
   updatedAt?: string;
+
   [key: string]: unknown;
 }
 
@@ -782,6 +812,7 @@ export interface SettingsConfig {
   heroTitle1?: string;
   heroTitle2?: string;
   heroDescription?: string;
+
   [key: string]: unknown;
 }
 
@@ -808,6 +839,7 @@ export interface ParseSubscriptionResponse {
     totalCount: number;
   };
   error?: string;
+
   [key: string]: unknown;
 }
 
@@ -844,6 +876,7 @@ export interface ClashProxy {
   servername?: string;
   sni?: string;
   metadata?: NodeMetadata | NodeIRMetadata;
+
   [key: string]: unknown;
 }
 
@@ -852,5 +885,6 @@ export interface NormalizedCustomVisualRules {
   customRules: CustomVisualRule[];
   groupByCountry: boolean;
   includeAutoSelect: boolean;
+
   [key: string]: unknown;
 }

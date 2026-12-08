@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import { Monitor } from '@lucide/vue';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';

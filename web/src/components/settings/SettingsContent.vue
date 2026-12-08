@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Loader2, Save } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
@@ -255,9 +255,9 @@ onUnmounted(() => {
               ? 'bg-active border-line text-fg-subtle cursor-not-allowed'
               : 'bg-surface border-line text-fg hover:bg-hover hover:border-line-strong shadow-[0_1px_2px_rgba(0,0,0,0.04)] cursor-pointer'
           "
-          class="h-7 px-2.5 sm:px-3 rounded-md text-xs font-medium transition-colors inline-flex items-center justify-center gap-1.5 border whitespace-nowrap"
           :disabled="saveDisabled"
           :title="hasWhitespace ? t('settings.noWhitespace') : `${t('settings.saveChanges')} (${saveShortcutHint})`"
+          class="h-7 px-2.5 sm:px-3 rounded-md text-xs font-medium transition-colors inline-flex items-center justify-center gap-1.5 border whitespace-nowrap"
           type="button"
           @click="handleSaveClick"
         >

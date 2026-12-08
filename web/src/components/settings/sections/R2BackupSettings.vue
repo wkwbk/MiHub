@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import type { R2BackupConfig } from '@/core/types.js';
 import { isValidHttpUrlString } from '@/core/utils/url-validators.js';
@@ -70,10 +70,8 @@ const validateTest = (): string | null => {
 <template>
   <RemoteBackupSettingsSection
     :config="r2Config"
-    cron-target="r2"
     :delete-remote-mutation="deleteRemoteMutation"
     :download-remote-mutation="downloadRemoteMutation"
-    i18n-prefix="r2"
     :is-testing="Boolean(testMutation.isPending.value)"
     :remote-files-query="remoteFilesQuery"
     :restore-remote-mutation="restoreRemoteMutation"
@@ -82,6 +80,8 @@ const validateTest = (): string | null => {
     :run-test-connection="() => testMutation.mutateAsync(r2Config)"
     :settings="settings"
     :validate-test="validateTest"
+    cron-target="r2"
+    i18n-prefix="r2"
     @update-config="updateR2"
   >
     <template #credentials>
@@ -132,7 +132,9 @@ const validateTest = (): string | null => {
             <Input
               :model-value="r2Config.secretAccessKey"
               :placeholder="
-                r2Config.hasSecretAccessKey ? t('settings.r2SecretSavedPlaceholder') : t('settings.r2SecretAccessKeyPlaceholder')
+                r2Config.hasSecretAccessKey
+                  ? t('settings.r2SecretSavedPlaceholder')
+                  : t('settings.r2SecretAccessKeyPlaceholder')
               "
               type="password"
               @update:model-value="updateR2({ secretAccessKey: String($event ?? '') })"

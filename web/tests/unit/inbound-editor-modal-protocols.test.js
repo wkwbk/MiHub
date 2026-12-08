@@ -18,7 +18,8 @@ const PassThroughStub = {
 const ButtonStub = {
   props: ['disabled', 'type', 'variant'],
   emits: ['click'],
-  template: '<button :type="type || \'button\'" :disabled="disabled" @click="$emit(\'click\', $event)"><slot /></button>',
+  template:
+    '<button :type="type || \'button\'" :disabled="disabled" @click="$emit(\'click\', $event)"><slot /></button>',
 };
 
 const SelectStub = {
@@ -284,9 +285,7 @@ describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', 
     await tabs.vm.$emit('update:modelValue', 'network');
     await nextTick();
 
-    const networkValues = wrapper
-      .findAllComponents(SelectItemStub)
-      .map((item) => item.props('value'));
+    const networkValues = wrapper.findAllComponents(SelectItemStub).map((item) => item.props('value'));
     expect(networkValues).toContain('tcp');
     expect(networkValues).toContain('ws');
     expect(networkValues).toContain('grpc');

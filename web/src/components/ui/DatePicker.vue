@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref } from 'vue';
 import { Calendar, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, X } from '@lucide/vue';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover/index.js';
@@ -383,11 +383,11 @@ const getDayCellClasses = (cell: DayCell) => {
       </PopoverTrigger>
 
       <PopoverContent
-        align="start"
         :aria-label="ariaLabel || t('datePicker.dialogLabel')"
         :class="cn('w-[min(280px,calc(100vw-16px))] rounded-lg p-3 select-none', popoverClass)"
         :collision-padding="8"
         :side-offset="6"
+        align="start"
         role="dialog"
       >
         <!-- Header -->

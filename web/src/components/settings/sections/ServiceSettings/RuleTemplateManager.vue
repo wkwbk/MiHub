@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, onMounted, ref, watch } from 'vue';
 import { Braces, Loader2, Plus } from '@lucide/vue';
 import { useDataStore } from '@/stores/useDataStore.js';
@@ -189,14 +189,17 @@ defineExpose({
   <div class="w-full">
     <div
       v-if="(initialLoadingTemplates || isLoading || dataStore.isLoadingRuleTemplates) && !hasTemplates"
-      data-testid="rule-templates-loading"
       class="flex items-center justify-center gap-2 rounded-md border border-line bg-inset/70 px-6 py-12 text-xs text-fg-muted"
+      data-testid="rule-templates-loading"
     >
       <Loader2 class="h-4 w-4 animate-spin" />
       <span>{{ t('common.loading') }}</span>
     </div>
 
-    <div v-else-if="!hasTemplates" class="rounded-md border border-dashed border-line bg-inset/70 px-6 py-12 text-center">
+    <div
+      v-else-if="!hasTemplates"
+      class="rounded-md border border-dashed border-line bg-inset/70 px-6 py-12 text-center"
+    >
       <p class="text-xs font-medium text-fg-muted">
         {{ t('settings.ruleTemplatesEmpty') }}
       </p>

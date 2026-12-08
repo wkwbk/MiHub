@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import { getActivePinia } from 'pinia';
 import { Check, Layers } from '@lucide/vue';

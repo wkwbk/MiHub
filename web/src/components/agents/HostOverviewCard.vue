@@ -1,10 +1,10 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref } from 'vue';
 import { ArrowRight, Code2, Layers, Route, Sparkles } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { saveAgentRoutingProfile, updateAgentWorkerOutbound } from '@/lib/agent-api.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
-import { OUTBOUND_IP_STRATEGY_OPTIONS, formatIPStrategyLabel } from './constants.js';
+import { formatIPStrategyLabel, OUTBOUND_IP_STRATEGY_OPTIONS } from './constants.js';
 import type { InboundSpec, OutboundSpec, RoutingProfileSpec, WorkerInfo } from './types.js';
 
 const props = defineProps<{
@@ -43,9 +43,7 @@ const defaultOutboundTag = computed(
 
 const directFreedomOutbound = computed(
   () =>
-    props.outbounds.find((o) => o.tag === 'direct') ||
-    props.outbounds.find((o) => o.protocol === 'freedom') ||
-    null,
+    props.outbounds.find((o) => o.tag === 'direct') || props.outbounds.find((o) => o.protocol === 'freedom') || null,
 );
 
 const directIPStrategy = computed(() => directFreedomOutbound.value?.domainStrategy || 'auto');
@@ -163,24 +161,24 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
       </div>
       <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
         <button
-          type="button"
           class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+          type="button"
           @click="emit('preview-config')"
         >
           <Code2 class="h-3.5 w-3.5" />
           {{ t('agents.overview.previewJson') }}
         </button>
         <button
-          type="button"
           class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+          type="button"
           @click="emit('deploy-template', worker.id)"
         >
           <Sparkles class="h-3.5 w-3.5" />
           {{ t('agents.overview.deployTemplate') }}
         </button>
         <button
-          type="button"
           class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
+          type="button"
           @click="emit('manage-inbounds', worker.id)"
         >
           <Layers class="h-3.5 w-3.5" />
@@ -195,8 +193,8 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
       <div class="space-y-1.5">
         <span class="block text-fg-muted font-medium">{{ t('agents.overview.defaultOutbound') }}</span>
         <Select
-          :model-value="defaultOutboundTag || undefined"
           :disabled="busy || outboundTagOptions.length === 0"
+          :model-value="defaultOutboundTag || undefined"
           @update:model-value="(val) => handleDefaultOutboundSelect(String(val ?? ''))"
         >
           <SelectTrigger size="sm">
@@ -212,8 +210,8 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
       <div class="space-y-1.5">
         <span class="block text-fg-muted font-medium">{{ t('agents.overview.directIpStrategy') }}</span>
         <Select
-          :model-value="directIPStrategy || undefined"
           :disabled="busy || !directFreedomOutbound"
+          :model-value="directIPStrategy || undefined"
           @update:model-value="(val) => handleDirectIPStrategySelect(String(val ?? ''))"
         >
           <SelectTrigger size="sm">
@@ -233,10 +231,12 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
       <!-- Compiled Outbounds Summary -->
       <div class="rounded-md border border-line bg-elevated-card p-3.5 space-y-2.5">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="font-semibold text-fg">{{ t('agents.overview.activeOutbounds', { count: outbounds.length }) }}</span>
+          <span class="font-semibold text-fg">{{
+            t('agents.overview.activeOutbounds', { count: outbounds.length })
+          }}</span>
           <button
-            type="button"
             class="text-[11px] text-fg-muted hover:text-fg hover:underline whitespace-nowrap shrink-0"
+            type="button"
             @click="emit('manage-outbounds')"
           >
             {{ t('agents.overview.manageOutbounds') }}
@@ -246,12 +246,12 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
           <span
             v-for="ob in outbounds"
             :key="ob.id || ob.tag"
-            class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-[11px] font-mono"
             :class="
               ob.isDefault
                 ? 'border-status-success-border bg-status-success-bg text-status-success font-medium'
                 : 'border-line bg-inset/60 text-fg'
             "
+            class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-[11px] font-mono"
           >
             <span>{{ ob.tag }}</span>
             <span class="text-[10px] opacity-75 uppercase">{{ ob.protocol }}</span>
@@ -264,11 +264,13 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
         <div class="flex flex-wrap items-center justify-between gap-2">
           <span class="font-semibold text-fg inline-flex items-center gap-1.5">
             <Route class="h-3.5 w-3.5 text-fg-muted" />
-            {{ t('agents.overview.routingProfiles', { mounted: mountedProfiles.length, total: routingProfiles.length }) }}
+            {{
+              t('agents.overview.routingProfiles', { mounted: mountedProfiles.length, total: routingProfiles.length })
+            }}
           </span>
           <button
-            type="button"
             class="text-[11px] text-fg-muted hover:text-fg hover:underline whitespace-nowrap shrink-0"
+            type="button"
             @click="emit('manage-routing')"
           >
             {{ t('agents.overview.manageRouting') }}
@@ -286,7 +288,9 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
           >
             <div class="flex items-center gap-2 min-w-0">
               <span class="font-medium text-fg truncate">{{ rp.name }}</span>
-              <span class="font-mono text-[10px] text-fg-muted shrink-0">{{ t('agents.overview.rulesCount', { count: (rp.rules || []).length }) }}</span>
+              <span class="font-mono text-[10px] text-fg-muted shrink-0">{{
+                t('agents.overview.rulesCount', { count: (rp.rules || []).length })
+              }}</span>
               <span
                 v-if="!rp.enabled"
                 class="px-1.5 py-0.5 rounded border border-line bg-hover text-[10px] text-fg-muted"
@@ -302,17 +306,21 @@ async function toggleProfileMount(rp: RoutingProfileSpec) {
             </span>
             <button
               v-else
-              type="button"
-              class="px-2 py-0.5 rounded border text-[10px] transition-colors shrink-0 disabled:opacity-50"
-              :disabled="busy"
               :class="
                 (rp.workerIds || []).includes(worker.id)
                   ? 'border-status-success-border bg-status-success-bg text-status-success hover:opacity-80'
                   : 'border-line bg-transparent text-fg-muted hover:border-line-strong hover:text-fg'
               "
+              :disabled="busy"
+              class="px-2 py-0.5 rounded border text-[10px] transition-colors shrink-0 disabled:opacity-50"
+              type="button"
               @click="toggleProfileMount(rp)"
             >
-              {{ (rp.workerIds || []).includes(worker.id) ? t('agents.overview.mountedClickUnmount') : t('agents.overview.unmountedClickMount') }}
+              {{
+                (rp.workerIds || []).includes(worker.id)
+                  ? t('agents.overview.mountedClickUnmount')
+                  : t('agents.overview.unmountedClickMount')
+              }}
             </button>
           </div>
         </div>

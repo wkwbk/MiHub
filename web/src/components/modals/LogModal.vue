@@ -1,16 +1,11 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, nextTick, ref, watch } from 'vue';
 import type { ProfileConfig } from '@/core/types.js';
 import { getActivePinia } from 'pinia';
 import { ChevronDown, ClipboardList, Loader2 } from '@lucide/vue';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import type { ToastType } from '@/stores/useToastStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { getClientInfo } from '@/lib/utils';
@@ -62,7 +57,6 @@ const emit = defineEmits<{
   'update:show': [value: boolean];
 }>();
 
-import type { ToastType } from '@/stores/useToastStore.js';
 const activePinia = getActivePinia();
 const toastStore = activePinia ? useToastStore() : null;
 const showToast = (msg: string, type: ToastType = 'info') => toastStore?.showToast?.(msg, type);
@@ -267,154 +261,156 @@ watch(
 
       <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
         <div class="flex flex-col h-[60vh]">
-        <div ref="logListScrollRef" class="flex-1 overflow-y-auto pr-2 min-h-0">
-          <div v-if="isLoading" class="py-12 text-center text-fg-subtle">
-            <Loader2 class="animate-spin h-6 w-6 mx-auto mb-2 text-fg-muted" />
-            {{ t('common.loading') }}
-          </div>
-          <div v-else-if="filteredLogs.length === 0" class="py-16 text-center">
-            <ClipboardList class="mx-auto h-10 w-10 text-fg-subtle" />
-            <p class="mt-2 text-xs text-fg-subtle">
-              {{ filterProfileName ? t('logs.emptyForProfile') : t('logs.empty') }}
-            </p>
-          </div>
-          <ul v-else class="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <li
-              v-for="log in paginatedLogs"
-              :key="log.id || log.timestamp"
-              class="bg-transparent rounded-md p-3 text-xs border border-line relative overflow-hidden group hover:border-line-strong transition-colors cursor-pointer"
-              @click="toggleExpand(log.id)"
-            >
-              <div>
-                <div class="flex justify-between items-start mb-1.5 gap-2">
-                  <div class="flex items-center gap-2 min-w-0">
+          <div ref="logListScrollRef" class="flex-1 overflow-y-auto pr-2 min-h-0">
+            <div v-if="isLoading" class="py-12 text-center text-fg-subtle">
+              <Loader2 class="animate-spin h-6 w-6 mx-auto mb-2 text-fg-muted" />
+              {{ t('common.loading') }}
+            </div>
+            <div v-else-if="filteredLogs.length === 0" class="py-16 text-center">
+              <ClipboardList class="mx-auto h-10 w-10 text-fg-subtle" />
+              <p class="mt-2 text-xs text-fg-subtle">
+                {{ filterProfileName ? t('logs.emptyForProfile') : t('logs.empty') }}
+              </p>
+            </div>
+            <ul v-else class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <li
+                v-for="log in paginatedLogs"
+                :key="log.id || log.timestamp"
+                class="bg-transparent rounded-md p-3 text-xs border border-line relative overflow-hidden group hover:border-line-strong transition-colors cursor-pointer"
+                @click="toggleExpand(log.id)"
+              >
+                <div>
+                  <div class="flex justify-between items-start mb-1.5 gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                      <span
+                        :class="{
+                          'bg-emerald-400': log.status === 'success',
+                          'bg-amber-400': log.status === 'partial',
+                          'bg-red-400': log.status === 'error',
+                        }"
+                        class="h-1.5 w-1.5 shrink-0 rounded-full"
+                      ></span>
+                      <span class="font-semibold text-fg truncate text-xs">
+                        {{ log.profileName || 'Unknown Profile' }}
+                      </span>
+                    </div>
                     <span
-                      :class="{
-                        'bg-emerald-400': log.status === 'success',
-                        'bg-amber-400': log.status === 'partial',
-                        'bg-red-400': log.status === 'error',
-                      }"
-                      class="h-1.5 w-1.5 shrink-0 rounded-full"
-                    ></span>
-                    <span class="font-semibold text-fg truncate text-xs">
-                      {{ log.profileName || 'Unknown Profile' }}
+                      class="shrink-0 px-1.5 py-0.5 rounded-md border border-line bg-transparent font-mono text-xs font-medium text-fg-muted whitespace-nowrap"
+                    >
+                      {{ getClientInfo(log.userAgent || '').name }}
                     </span>
                   </div>
-                  <span
-                    class="shrink-0 px-1.5 py-0.5 rounded-md border border-line bg-transparent font-mono text-xs font-medium text-fg-muted whitespace-nowrap"
-                  >
-                    {{ getClientInfo(log.userAgent || '').name }}
-                  </span>
-                </div>
 
-                <div class="flex flex-col gap-1 text-xs text-fg-muted">
-                  <div class="flex justify-between items-center">
+                  <div class="flex flex-col gap-1 text-xs text-fg-muted">
+                    <div class="flex justify-between items-center">
+                      <div class="flex items-center gap-1.5">
+                        <span
+                          class="text-xs px-1 py-px rounded-sm border border-line text-fg-subtle min-w-6 text-center"
+                          >{{ t('logs.time') }}</span
+                        >
+                        <span class="font-mono text-xs text-fg-muted">{{ formatTime(log.timestamp) }}</span>
+                      </div>
+                    </div>
                     <div class="flex items-center gap-1.5">
                       <span
                         class="text-xs px-1 py-px rounded-sm border border-line text-fg-subtle min-w-6 text-center"
-                        >{{ t('logs.time') }}</span
+                        >{{ t('logs.location') }}</span
                       >
-                      <span class="font-mono text-xs text-fg-muted">{{ formatTime(log.timestamp) }}</span>
-                    </div>
-                  </div>
-                  <div class="flex items-center gap-1.5">
-                    <span
-                      class="text-xs px-1 py-px rounded-sm border border-line text-fg-subtle min-w-6 text-center"
-                      >{{ t('logs.location') }}</span
-                    >
-                    <span class="truncate text-fg-muted">
-                      {{ log.geoInfo?.country || 'Unknown' }}
-                      <span v-if="log.geoInfo?.city" class="text-fg-subtle text-xs"> / {{ log.geoInfo.city }}</span>
-                    </span>
-                  </div>
-                  <div class="flex items-center gap-1.5">
-                    <span
-                      class="font-mono text-xs px-1 py-px rounded-sm border border-line text-fg-subtle min-w-6 text-center"
-                      >IP</span
-                    >
-                    <span class="font-mono text-xs text-fg-muted">{{ log.clientIp || log.ip || '-' }}</span>
-                  </div>
-                </div>
-
-                <div
-                  v-show="expandedLogId === log.id"
-                  class="mt-3 pt-3 border-t border-line text-xs space-y-1.5 animate-fadeIn"
-                >
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <div class="flex">
-                      <span class="font-mono text-fg-subtle w-16 shrink-0">ISP:</span>
-                      <span class="font-mono text-fg-muted truncate"
-                        >{{ log.geoInfo?.isp || '-' }} ({{
-                          log.geoInfo?.asn
-                            ? String(log.geoInfo.asn).toUpperCase().startsWith('AS')
-                              ? log.geoInfo.asn
-                              : 'AS' + log.geoInfo.asn
-                            : '-'
-                        }})</span
-                      >
-                    </div>
-                    <div class="flex">
-                      <span class="text-fg-subtle w-16 shrink-0">{{ t('logs.duration') }}:</span>
-                      <span class="font-mono text-fg-muted">{{ log.details?.duration ?? log.durationMs ?? 0 }} ms</span>
-                    </div>
-                    <div class="flex col-span-1 sm:col-span-2">
-                      <span class="text-fg-subtle w-16 shrink-0">{{ t('logs.nodes') }}:</span>
-                      <span class="font-mono text-fg-muted truncate">
-                        {{
-                          t('logs.nodeSummary', {
-                            total: log.details?.totalNodes ?? log.nodeCount ?? 0,
-                            sources: log.details?.sourceCount ?? 0,
-                            success: log.details?.successCount ?? log.nodeCount ?? 0,
-                          })
-                        }}
+                      <span class="truncate text-fg-muted">
+                        {{ log.geoInfo?.country || 'Unknown' }}
+                        <span v-if="log.geoInfo?.city" class="text-fg-subtle text-xs"> / {{ log.geoInfo.city }}</span>
                       </span>
                     </div>
-                    <div class="flex col-span-1 sm:col-span-2">
-                      <span class="font-mono text-fg-subtle w-16 shrink-0">UA:</span>
-                      <span :title="log.userAgent" class="font-mono text-fg-muted truncate">{{ log.userAgent }}</span>
+                    <div class="flex items-center gap-1.5">
+                      <span
+                        class="font-mono text-xs px-1 py-px rounded-sm border border-line text-fg-subtle min-w-6 text-center"
+                        >IP</span
+                      >
+                      <span class="font-mono text-xs text-fg-muted">{{ log.clientIp || log.ip || '-' }}</span>
                     </div>
                   </div>
-                </div>
 
-                <div v-show="expandedLogId !== log.id" class="mt-2 text-center">
-                  <ChevronDown class="h-3.5 w-3.5 mx-auto text-fg-subtle" />
-                </div>
-              </div>
-            </li>
-          </ul>
-        </div>
+                  <div
+                    v-show="expandedLogId === log.id"
+                    class="mt-3 pt-3 border-t border-line text-xs space-y-1.5 animate-fadeIn"
+                  >
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div class="flex">
+                        <span class="font-mono text-fg-subtle w-16 shrink-0">ISP:</span>
+                        <span class="font-mono text-fg-muted truncate"
+                          >{{ log.geoInfo?.isp || '-' }} ({{
+                            log.geoInfo?.asn
+                              ? String(log.geoInfo.asn).toUpperCase().startsWith('AS')
+                                ? log.geoInfo.asn
+                                : 'AS' + log.geoInfo.asn
+                              : '-'
+                          }})</span
+                        >
+                      </div>
+                      <div class="flex">
+                        <span class="text-fg-subtle w-16 shrink-0">{{ t('logs.duration') }}:</span>
+                        <span class="font-mono text-fg-muted"
+                          >{{ log.details?.duration ?? log.durationMs ?? 0 }} ms</span
+                        >
+                      </div>
+                      <div class="flex col-span-1 sm:col-span-2">
+                        <span class="text-fg-subtle w-16 shrink-0">{{ t('logs.nodes') }}:</span>
+                        <span class="font-mono text-fg-muted truncate">
+                          {{
+                            t('logs.nodeSummary', {
+                              total: log.details?.totalNodes ?? log.nodeCount ?? 0,
+                              sources: log.details?.sourceCount ?? 0,
+                              success: log.details?.successCount ?? log.nodeCount ?? 0,
+                            })
+                          }}
+                        </span>
+                      </div>
+                      <div class="flex col-span-1 sm:col-span-2">
+                        <span class="font-mono text-fg-subtle w-16 shrink-0">UA:</span>
+                        <span :title="log.userAgent" class="font-mono text-fg-muted truncate">{{ log.userAgent }}</span>
+                      </div>
+                    </div>
+                  </div>
 
-        <div
-          v-if="!isLoading && filteredLogs.length > 0"
-          class="pt-4 mt-2 border-t border-line flex flex-wrap justify-between items-center gap-2 shrink-0"
-        >
-          <span class="font-mono text-xs text-fg-muted">
-            {{
-              t('logs.pageSummary', {
-                current: currentPage,
-                total: totalPages,
-                count: filteredLogs.length,
-              })
-            }}
-          </span>
-          <div class="flex gap-2">
-            <button
-              :disabled="currentPage === 1"
-              class="whitespace-nowrap px-3 py-1 text-xs border border-line rounded-md bg-transparent text-fg-muted hover:bg-hover hover:text-fg disabled:opacity-50 disabled:cursor-not-allowed"
-              @click="prevPage"
-            >
-              {{ t('common.previousPage') }}
-            </button>
-            <button
-              :disabled="currentPage === totalPages"
-              class="whitespace-nowrap px-3 py-1 text-xs border border-line rounded-md bg-transparent text-fg-muted hover:bg-hover hover:text-fg disabled:opacity-50 disabled:cursor-not-allowed"
-              @click="nextPage"
-            >
-              {{ t('common.nextPage') }}
-            </button>
+                  <div v-show="expandedLogId !== log.id" class="mt-2 text-center">
+                    <ChevronDown class="h-3.5 w-3.5 mx-auto text-fg-subtle" />
+                  </div>
+                </div>
+              </li>
+            </ul>
+          </div>
+
+          <div
+            v-if="!isLoading && filteredLogs.length > 0"
+            class="pt-4 mt-2 border-t border-line flex flex-wrap justify-between items-center gap-2 shrink-0"
+          >
+            <span class="font-mono text-xs text-fg-muted">
+              {{
+                t('logs.pageSummary', {
+                  current: currentPage,
+                  total: totalPages,
+                  count: filteredLogs.length,
+                })
+              }}
+            </span>
+            <div class="flex gap-2">
+              <button
+                :disabled="currentPage === 1"
+                class="whitespace-nowrap px-3 py-1 text-xs border border-line rounded-md bg-transparent text-fg-muted hover:bg-hover hover:text-fg disabled:opacity-50 disabled:cursor-not-allowed"
+                @click="prevPage"
+              >
+                {{ t('common.previousPage') }}
+              </button>
+              <button
+                :disabled="currentPage === totalPages"
+                class="whitespace-nowrap px-3 py-1 text-xs border border-line rounded-md bg-transparent text-fg-muted hover:bg-hover hover:text-fg disabled:opacity-50 disabled:cursor-not-allowed"
+                @click="nextPage"
+              >
+                {{ t('common.nextPage') }}
+              </button>
+            </div>
           </div>
         </div>
-      </div>
       </div>
 
       <DialogFooter>
@@ -430,6 +426,7 @@ watch(
 .animate-fadeIn {
   animation: fadeIn 0.2s ease-out;
 }
+
 @keyframes fadeIn {
   from {
     opacity: 0;

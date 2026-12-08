@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import type { SubscriptionItem } from '@/core/types.js';
 import type { EditableSubscriptionForm } from '@/composables/useSubscriptionForms.js';
@@ -6,13 +6,7 @@ import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { Link2, Loader2 } from '@lucide/vue';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog/index.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import RecordConflictBanner from '@/components/ui/RecordConflictBanner.vue';
 import type { RecordConflictBannerModel } from '@/stores/useDataStore.js';
@@ -254,7 +248,11 @@ const resolvePreset = (pattern: string): RuleItem => {
   const allPresets = [...presetRegions.value, ...presetProtocols, ...presetKeywords.value];
   const preset = allPresets.find((p) => p.pattern === pattern);
   if (preset) {
-    const type = presetRegions.value.includes(preset) ? 'region' : presetProtocols.includes(preset) ? 'protocol' : 'keyword';
+    const type = presetRegions.value.includes(preset)
+      ? 'region'
+      : presetProtocols.includes(preset)
+        ? 'protocol'
+        : 'keyword';
     return { ...preset, type };
   }
 
@@ -457,50 +455,50 @@ const switchToVisual = () => {
 
       <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
         <div v-if="editingSubscriptionModel" class="space-y-4">
-        <RecordConflictBanner
-          :conflict="conflict"
-          :is-saving="isSaving"
-          @force-save="emit('force-save-conflict')"
-          @reload="emit('reload-conflict')"
-        />
-        <EditForm v-model:editing-subscription="editingSubscriptionModel" />
+          <RecordConflictBanner
+            :conflict="conflict"
+            :is-saving="isSaving"
+            @reload="emit('reload-conflict')"
+            @force-save="emit('force-save-conflict')"
+          />
+          <EditForm v-model:editing-subscription="editingSubscriptionModel" />
 
-        <ProfileAssignSelector
-          v-if="isNew"
-          :hint="t('subscriptions.assignProfilesHint')"
-          :label="t('subscriptions.assignProfilesLabel')"
-          :model-value="editingSubscriptionModel.targetProfileIds"
-          @update:model-value="updateEditingSubscription({ targetProfileIds: $event })"
-        />
+          <ProfileAssignSelector
+            v-if="isNew"
+            :hint="t('subscriptions.assignProfilesHint')"
+            :label="t('subscriptions.assignProfilesLabel')"
+            :model-value="editingSubscriptionModel.targetProfileIds"
+            @update:model-value="updateEditingSubscription({ targetProfileIds: $event })"
+          />
 
-        <RuleSection
-          v-model:editing-subscription="editingSubscriptionModel"
-          :add-custom-keyword="addCustomKeyword"
-          :custom-keyword="customKeyword"
-          :exclude-rule-state="excludeRuleState"
-          :exclude-rules="excludeRules"
-          :is-advanced-mode="isAdvancedMode"
-          :is-other-selected="isOtherSelected"
-          :is-rule-expanded="isRuleExpanded"
-          :is-selected="isSelected"
-          :keep-rules="keepRules"
-          :preset-keywords="presetKeywords"
-          :preset-protocols="presetProtocols"
-          :preset-regions="presetRegions"
-          :remove-exclude-rule="removeExcludeRule"
-          :remove-keep-rule="removeKeepRule"
-          :remove-rule="removeRule"
-          :rule-mode="ruleMode"
-          :selected-rules="selectedRules"
-          :switch-to-advanced="switchToAdvanced"
-          :switch-to-visual="switchToVisual"
-          :toggle-tag="toggleTag"
-          @toggle-expand="isRuleExpanded = !isRuleExpanded"
-          @update:rule-mode="ruleMode = $event"
-          @update:custom-keyword="customKeyword = $event"
-        />
+          <RuleSection
+            v-model:editing-subscription="editingSubscriptionModel"
+            :add-custom-keyword="addCustomKeyword"
+            :custom-keyword="customKeyword"
+            :exclude-rule-state="excludeRuleState"
+            :exclude-rules="excludeRules"
+            :is-advanced-mode="isAdvancedMode"
+            :is-other-selected="isOtherSelected"
+            :is-rule-expanded="isRuleExpanded"
+            :is-selected="isSelected"
+            :keep-rules="keepRules"
+            :preset-keywords="presetKeywords"
+            :preset-protocols="presetProtocols"
+            :preset-regions="presetRegions"
+            :remove-exclude-rule="removeExcludeRule"
+            :remove-keep-rule="removeKeepRule"
+            :remove-rule="removeRule"
+            :rule-mode="ruleMode"
+            :selected-rules="selectedRules"
+            :switch-to-advanced="switchToAdvanced"
+            :switch-to-visual="switchToVisual"
+            :toggle-tag="toggleTag"
+            @toggle-expand="isRuleExpanded = !isRuleExpanded"
+            @update:rule-mode="ruleMode = $event"
+            @update:custom-keyword="customKeyword = $event"
+          />
 
-        <AdvancedOptions v-model:editing-subscription="editingSubscriptionModel" />
+          <AdvancedOptions v-model:editing-subscription="editingSubscriptionModel" />
         </div>
       </div>
 
@@ -510,7 +508,11 @@ const switchToVisual = () => {
         </Button>
         <Button
           :disabled="Boolean(isSaving) || (isAdvancedMode && excludeRuleState.errors.length > 0)"
-          :title="Boolean(isSaving) || (isAdvancedMode && excludeRuleState.errors.length > 0) ? t('subscriptions.fixRulesFirst') : t('actions.confirm')"
+          :title="
+            Boolean(isSaving) || (isAdvancedMode && excludeRuleState.errors.length > 0)
+              ? t('subscriptions.fixRulesFirst')
+              : t('actions.confirm')
+          "
           type="button"
           variant="primary"
           @click="handleConfirm"

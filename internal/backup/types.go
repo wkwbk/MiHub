@@ -55,12 +55,12 @@ type BackupDataBlock struct {
 	Profiles         []map[string]any    `json:"profiles"`
 	ProfileShares    []repo.ProfileShare `json:"profileShares,omitempty"`
 	RuleTemplates    []map[string]any    `json:"ruleTemplates"`
-	Settings         map[string]any   `json:"settings"`
-	Clients          any              `json:"clients,omitempty"`
-	PublicCores      any              `json:"publicCores,omitempty"`
-	PublicLinks      any              `json:"publicLinks,omitempty"`
-	Guestbook        []map[string]any `json:"guestbook,omitempty"`
-	AgentMasterState map[string]any   `json:"agentMasterState,omitempty"`
+	Settings         map[string]any      `json:"settings"`
+	Clients          any                 `json:"clients,omitempty"`
+	PublicCores      any                 `json:"publicCores,omitempty"`
+	PublicLinks      any                 `json:"publicLinks,omitempty"`
+	Guestbook        []map[string]any    `json:"guestbook,omitempty"`
+	AgentMasterState map[string]any      `json:"agentMasterState,omitempty"`
 }
 
 // WebdavConfig stores WebDAV client parameters.

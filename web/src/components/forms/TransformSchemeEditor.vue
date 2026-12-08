@@ -1,6 +1,6 @@
-<script setup lang="ts" generic="T extends Record<string, unknown>">
-import { computed, onMounted, ref, watch } from 'vue';
+<script generic="T extends Record<string, unknown>" lang="ts" setup>
 import type { Ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import type {
   CustomVisualRulesConfig,
   NormalizedCustomVisualRules,
@@ -8,7 +8,7 @@ import type {
   SmartPreset,
   TransformMode,
 } from '@/core/types.js';
-import { Braces, Info, SlidersHorizontal, RotateCcw } from '@lucide/vue';
+import { Braces, Info, RotateCcw, SlidersHorizontal } from '@lucide/vue';
 import { getActivePinia, storeToRefs } from 'pinia';
 import TemplateVariablesModal from '@/components/forms/TemplateVariablesModal.vue';
 import TransformSelector from '@/components/forms/TransformSelector.vue';
@@ -236,11 +236,13 @@ const smartPresetOptions = computed(() => [
 ]);
 
 const TRI_INHERIT = '__inherit__';
+
 function encodeTriState(val: unknown): string {
   if (val === true) return 'true';
   if (val === false) return 'false';
   return TRI_INHERIT;
 }
+
 function decodeTriState(val: unknown): boolean | null {
   if (val === 'true') return true;
   if (val === 'false') return false;
@@ -283,6 +285,7 @@ function syncVisualRulesFromGlobal(): void {
 // 模板管理与变量说明弹框
 const showRuleTemplateModal = ref(false);
 const showTemplateVariables = ref(false);
+
 function handleRuleTemplatesSaved(savedTemplateId: string): void {
   if (activeMode.value !== 'template' || !savedTemplateId) return;
   const current = String(props.model?.templateConfig || '').trim();
@@ -414,10 +417,20 @@ const globalSummaryLabel = computed(() => {
 <template>
   <div class="space-y-4">
     <!-- 顶层单排互斥模式选择 -->
-    <Tabs v-if="!hideModeTabs" :model-value="activeMode" @update:model-value="(val) => { activeMode = val as TransformMode; }">
+    <Tabs
+      v-if="!hideModeTabs"
+      :model-value="activeMode"
+      @update:model-value="
+        (val) => {
+          activeMode = val as TransformMode;
+        }
+      "
+    >
       <TabsList
         :class="[
-          isGlobalScope ? 'grid w-full grid-cols-3 sm:inline-flex sm:w-auto' : 'grid w-full grid-cols-2 sm:inline-flex sm:w-auto',
+          isGlobalScope
+            ? 'grid w-full grid-cols-3 sm:inline-flex sm:w-auto'
+            : 'grid w-full grid-cols-2 sm:inline-flex sm:w-auto',
         ]"
         data-testid="transform-mode-tabs"
       >
@@ -457,7 +470,11 @@ const globalSummaryLabel = computed(() => {
         <div class="w-full md:w-64">
           <Select
             :model-value="smartPreset"
-            @update:model-value="(val) => { smartPreset = String(val ?? 'balanced'); }"
+            @update:model-value="
+              (val) => {
+                smartPreset = String(val ?? 'balanced');
+              }
+            "
           >
             <SelectTrigger :size="isGlobalScope ? 'md' : 'sm'" data-testid="smart-preset-select">
               <SelectValue />

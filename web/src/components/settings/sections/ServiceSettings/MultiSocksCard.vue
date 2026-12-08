@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import { useI18n } from '@/i18n/index.js';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
@@ -50,7 +50,9 @@ const defaultMultiSocksStartPortError = computed(() => {
     <div v-if="settings.defaultMultiSocksEnabled" class="space-y-4 pt-4 border-t border-line-subtle">
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
-          <Label class="mb-1.5" for="setting-defaultMultiSocksStartPort">{{ t('settings.defaultMultiSocksStartPortLabel') }}</Label>
+          <Label class="mb-1.5" for="setting-defaultMultiSocksStartPort">{{
+            t('settings.defaultMultiSocksStartPortLabel')
+          }}</Label>
           <Input
             id="setting-defaultMultiSocksStartPort"
             :aria-invalid="Boolean(defaultMultiSocksStartPortError) || undefined"
@@ -76,7 +78,7 @@ const defaultMultiSocksStartPortError = computed(() => {
           <Select
             :model-value="settings.defaultMultiSocksListen || '127.0.0.1'"
             @update:model-value="
-              patchSettings({ defaultMultiSocksListen: (String($event || '127.0.0.1')) as '127.0.0.1' | '0.0.0.0' })
+              patchSettings({ defaultMultiSocksListen: String($event || '127.0.0.1') as '127.0.0.1' | '0.0.0.0' })
             "
           >
             <SelectTrigger>

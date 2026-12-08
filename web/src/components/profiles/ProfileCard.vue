@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import type { ProfileConfig } from '@/core/types.js';
 import { Check, Copy, Eye, FileText, Pencil, QrCode, Share2, Trash2 } from '@lucide/vue';

@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import { Activity, BellRing, CalendarClock, Flame, Server } from '@lucide/vue';
 import { formatBytes } from '@/core/utils/format-utils.js';
@@ -13,7 +13,9 @@ const { t } = useI18n();
 
 const totalBytes = computed(() => Math.max(0, Number(props.portalData.traffic.total) || 0));
 const usedBytes = computed(
-  () => Math.max(0, Number(props.portalData.traffic.upload) || 0) + Math.max(0, Number(props.portalData.traffic.download) || 0),
+  () =>
+    Math.max(0, Number(props.portalData.traffic.upload) || 0) +
+    Math.max(0, Number(props.portalData.traffic.download) || 0),
 );
 const remainingBytes = computed(() =>
   totalBytes.value > 0 ? Math.max(0, Number(props.portalData.traffic.remaining) || 0) : 0,
