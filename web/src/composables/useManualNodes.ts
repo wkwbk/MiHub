@@ -6,6 +6,7 @@ import {
   type RecordPatchOptions,
   useDataStore,
 } from '@/stores/useDataStore.js';
+import { useAgentStore } from '@/stores/useAgentStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
@@ -14,8 +15,6 @@ import { cleanNodeUrl, extractHostAndPort, extractNodeName } from '@/lib/utils.j
 import { isRemoteSubscriptionItem } from '@/core/utils/url-validators.js';
 import { isUdpOnlyProtocol, type TcpingEntry, tcpingNodes } from '@/utils/ping.js';
 import { api, request } from '@/lib/http.js';
-import { fetchProbeCores } from '@/lib/agent-api.js';
-import type { ProbeCoresStatus } from '@/components/agents/types.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import {
@@ -132,8 +131,10 @@ function normalizeTcpingToRuntime(entry: TcpingEntry | undefined, fallbackTested
 export function useManualNodes() {
   const { showToast } = useToastStore();
   const dataStore = useDataStore();
+  const agentStore = useAgentStore();
   const settingsStore = useSettingsStore();
   const { subscriptions: allSubscriptions } = storeToRefs(dataStore);
+  const { availableProbeCores, isLoadingProbeCores } = storeToRefs(agentStore);
 
   const manualNodes = computed<StoreResourceItem[]>(() => {
     return (allSubscriptions.value || []).filter(isManualNodeEntry);
@@ -177,8 +178,6 @@ export function useManualNodes() {
       { ...DEFAULT_AGENT_PROBE_SETTINGS },
     ),
   );
-  const availableProbeCores = ref<string[] | null>(null);
-  const isLoadingProbeCores = ref(false);
 
   function toggleProtocolFilter(protocol: string): void {
     const normalized = String(protocol || '')
@@ -599,34 +598,16 @@ export function useManualNodes() {
     writeRawPreference(PING_MODE_PREF_KEY, next);
   }
 
-  async function refreshProbeCores(): Promise<string[] | null> {
-    isLoadingProbeCores.value = true;
-    try {
-      const res = await fetchProbeCores<ProbeCoresStatus>();
-      if (res?.success && res.engines && typeof res.engines === 'object') {
-        const detected = (['sing-box', 'xray'] as const).filter((eng) =>
-          Boolean(res.engines?.[eng]?.detected?.Engine || res.engines?.[eng]?.detected?.Path),
-        );
-        availableProbeCores.value = detected;
-        if (detected.length === 0 && pingMode.value === 'agent') {
-          setPingMode('tcping');
-        }
-        return detected;
-      }
-      availableProbeCores.value = [];
-      if (pingMode.value === 'agent') {
-        setPingMode('tcping');
-      }
-      return [];
-    } catch {
-      availableProbeCores.value = [];
-      if (pingMode.value === 'agent') {
-        setPingMode('tcping');
-      }
-      return [];
-    } finally {
-      isLoadingProbeCores.value = false;
+  async function refreshProbeCores(force = true): Promise<string[] | null> {
+    const detected = await agentStore.refreshProbeCores(force);
+    if (Array.isArray(detected) && detected.length === 0 && pingMode.value === 'agent') {
+      setPingMode('tcping');
     }
+    return detected;
+  }
+
+  function ensureProbeCoresLoaded(): Promise<string[] | null> {
+    return refreshProbeCores(false);
   }
 
   function setAgentProbeMode(mode: string): void {
@@ -1073,6 +1054,7 @@ export function useManualNodes() {
     updateAgentProbeSettings,
     availableProbeCores,
     isLoadingProbeCores,
+    ensureProbeCoresLoaded,
     refreshProbeCores,
     inspectNodes,
     pingResults,

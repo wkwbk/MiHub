@@ -54,6 +54,7 @@ export default {
     edit: '编辑',
     delete: '删除',
     refresh: '刷新',
+    syncData: '同步数据',
     copy: '复制',
     cancel: '取消',
     confirm: '确认',
@@ -840,6 +841,7 @@ export default {
   },
   store: {
     fetchDataFailed: '获取数据失败: {message}',
+    dataRefreshed: '数据已同步最新状态',
     saveFailed: '保存失败',
     dataConflict: '数据已在其他终端或标签页更新，请刷新最新数据后再保存',
     recordConflictTitle: '记录已在其他终端更新',

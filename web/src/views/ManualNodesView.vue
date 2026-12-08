@@ -34,7 +34,7 @@ onMounted(() => {
     loadImportModal,
     loadBatchTagModal,
   ]);
-  void refreshProbeCores();
+  void ensureProbeCoresLoaded();
 });
 onUnmounted(() => {
   cancelModalPrefetch();
@@ -97,6 +97,7 @@ const {
   updateAgentProbeSettings,
   availableProbeCores,
   isLoadingProbeCores,
+  ensureProbeCoresLoaded,
   refreshProbeCores,
   inspectNodes,
   pingResults,
@@ -120,6 +121,13 @@ watch(
 
 const handleSearchTermUpdate = (val: string) => {
   searchTerm.value = val;
+};
+
+const handleRefreshData = async () => {
+  const ok = await dataStore.fetchData(true);
+  if (ok) {
+    showToast(t('store.dataRefreshed'), 'success');
+  }
 };
 
 const {
@@ -233,6 +241,7 @@ const lazyModals = useLazyModals({
       :is-inspecting-nodes="isInspectingNodes"
       :is-loading-probe-cores="isLoadingProbeCores"
       :is-pinging-all="isPingingAll"
+      :is-refreshing-data="dataStore.isRefreshing"
       :is-sorting="isSortingNodes"
       :items-per-page="manualNodesPerPage"
       :manual-nodes="manualNodes"
@@ -272,7 +281,8 @@ const lazyModals = useLazyModals({
       @open-batch-tag-modal="handleOpenBatchTagModal"
       @manage-tags="handleOpenTagManagement"
       @ping-all="pingAllNodes"
-      @refresh-probe-cores="refreshProbeCores"
+      @refresh="handleRefreshData"
+      @refresh-probe-cores="refreshProbeCores(true)"
       @sort-by-latency="handleSortByLatency"
     />
 

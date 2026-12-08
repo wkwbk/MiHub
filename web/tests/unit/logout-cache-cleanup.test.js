@@ -33,10 +33,12 @@ describe('logout and 401 full memory and query cache cleanup', () => {
   async function seedAuthenticatedState() {
     const { useSessionStore } = await import('@/stores/useSessionStore.js');
     const { useDataStore } = await import('@/stores/useDataStore.js');
+    const { useAgentStore } = await import('@/stores/useAgentStore.js');
     const { useSettingsStore } = await import('@/stores/useSettingsStore.js');
 
     const sessionStore = useSessionStore();
     const dataStore = useDataStore();
+    const agentStore = useAgentStore();
     const settingsStore = useSettingsStore();
     const queryClient = resolvePiniaQueryClient();
 
@@ -62,6 +64,14 @@ describe('logout and 401 full memory and query cache cleanup', () => {
 
     await sessionStore.checkSession();
 
+    agentStore.endpoint = 'https://master.example.com:18080';
+    agentStore.configLoaded = true;
+    agentStore.hasLoaded = true;
+    agentStore.activeMainTab = 'users';
+    agentStore.workers = [{ id: 'w-1', name: 'Node-1', online: true }];
+    agentStore.availableProbeCores = ['sing-box'];
+    agentStore.hasLoadedProbeCores = true;
+
     // Populate secondary queries outside appData/settings/ruleTemplates
     queryClient.setQueryData(QUERY_KEYS.accessLogs({ profileId: 'prof-1' }), [{ id: 'log-1' }]);
     queryClient.setQueryData(QUERY_KEYS.webdavRemoteFiles, [{ name: 'backup.json', path: '/MiHub/backup.json' }]);
@@ -79,11 +89,11 @@ describe('logout and 401 full memory and query cache cleanup', () => {
     expect(queryClient.getQueryData(QUERY_KEYS.webdavRemoteFiles)).toBeDefined();
     expect(queryClient.getQueryData(QUERY_KEYS.r2RemoteFiles)).toBeDefined();
 
-    return { sessionStore, dataStore, settingsStore, queryClient };
+    return { sessionStore, dataStore, agentStore, settingsStore, queryClient };
   }
 
   it('wipes all stores, flags, sessionStorage, and unrelated TanStack Query caches on logout()', async () => {
-    const { sessionStore, dataStore, settingsStore, queryClient } = await seedAuthenticatedState();
+    const { sessionStore, dataStore, agentStore, settingsStore, queryClient } = await seedAuthenticatedState();
     apiMocks.logoutSession.mockResolvedValue({ success: true });
 
     await sessionStore.logout();
@@ -96,6 +106,12 @@ describe('logout and 401 full memory and query cache cleanup', () => {
     expect(dataStore.ruleTemplates).toEqual([]);
     expect(dataStore.lastUpdated).toBeNull();
     expect(dataStore.hasDataLoaded).toBe(false);
+    expect(agentStore.hasLoaded).toBe(false);
+    expect(agentStore.configLoaded).toBe(false);
+    expect(agentStore.workers).toEqual([]);
+    expect(agentStore.activeMainTab).toBe('hosts');
+    expect(agentStore.availableProbeCores).toBeNull();
+    expect(agentStore.hasLoadedProbeCores).toBe(false);
     expect(settingsStore.config).toEqual({});
     expect(sessionStorage.getItem('mihub_data_cache')).toBeNull();
     expect(queryClient.getQueryData(QUERY_KEYS.appData)).toBeUndefined();
@@ -105,7 +121,7 @@ describe('logout and 401 full memory and query cache cleanup', () => {
   });
 
   it('wipes all stores and TanStack Query caches on handleUnauthorized()', async () => {
-    const { sessionStore, dataStore, settingsStore, queryClient } = await seedAuthenticatedState();
+    const { sessionStore, dataStore, agentStore, settingsStore, queryClient } = await seedAuthenticatedState();
 
     const handled = await sessionStore.handleUnauthorized();
 
@@ -117,6 +133,11 @@ describe('logout and 401 full memory and query cache cleanup', () => {
     expect(dataStore.profiles).toEqual([]);
     expect(dataStore.lastUpdated).toBeNull();
     expect(dataStore.hasDataLoaded).toBe(false);
+    expect(agentStore.hasLoaded).toBe(false);
+    expect(agentStore.configLoaded).toBe(false);
+    expect(agentStore.workers).toEqual([]);
+    expect(agentStore.availableProbeCores).toBeNull();
+    expect(agentStore.hasLoadedProbeCores).toBe(false);
     expect(settingsStore.config).toEqual({});
     expect(sessionStorage.getItem('mihub_data_cache')).toBeNull();
     expect(queryClient.getQueryData(QUERY_KEYS.accessLogs({ profileId: 'prof-1' }))).toBeUndefined();

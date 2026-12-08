@@ -28,6 +28,7 @@ const props = withDefaults(
     isSelectionMode?: boolean;
     isPingingAll?: boolean;
     isInspectingNodes?: boolean;
+    isRefreshingData?: boolean;
     pingMode?: PingMode | string;
     attrFilters?: NodeAttributeFilters;
     attributeOptions?: NodeAttributeOptions;
@@ -42,6 +43,7 @@ const props = withDefaults(
     isSelectionMode: false,
     isPingingAll: false,
     isInspectingNodes: false,
+    isRefreshingData: false,
     pingMode: 'local',
     attrFilters: () => ({ protocol: '', country: '', network: '' }),
     attributeOptions: () => ({ protocols: [], countries: [], networks: [] }),
@@ -68,6 +70,7 @@ const emit = defineEmits<{
   'inspect-all': [];
   'sort-by-latency': [];
   'manage-tags': [];
+  refresh: [];
 }>();
 
 const pingModeLabel = computed(() => {
@@ -240,6 +243,13 @@ const {
             </DropdownMenuItem>
             <DropdownMenuItem @select="emit('toggle-sort')">
               {{ isSorting ? t('actions.finishSort') : t('actions.manualSort') }}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              :disabled="isRefreshingData"
+              data-testid="sync-manual-nodes-btn"
+              @select="emit('refresh')"
+            >
+              {{ t('actions.syncData') }}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" @select="emit('delete-all')">

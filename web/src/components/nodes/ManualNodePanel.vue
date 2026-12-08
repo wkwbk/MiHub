@@ -41,6 +41,7 @@ const props = withDefaults(
     isPingingAll?: boolean;
     nodeInspectMap?: NodeInspectMap;
     isInspectingNodes?: boolean;
+    isRefreshingData?: boolean;
     pingMode?: string;
     agentProbeMode?: AgentProbeMode;
     agentProbeSettings?: Partial<AgentProbeSettings>;
@@ -64,6 +65,7 @@ const props = withDefaults(
     isPingingAll: false,
     nodeInspectMap: () => ({}),
     isInspectingNodes: false,
+    isRefreshingData: false,
     pingMode: 'local',
     agentProbeMode: 'geo',
     agentProbeSettings: undefined,
@@ -105,6 +107,7 @@ const emit = defineEmits<{
   'refresh-probe-cores': [];
   'sort-by-latency': [];
   'manage-tags': [];
+  refresh: [];
 }>();
 
 const isSelectionMode = ref(false);
@@ -278,6 +281,7 @@ const handleBatchRenameConfirm = (updates: NodeRenameUpdate[]) => {
       :filtered-nodes-count="filteredNodes.length"
       :is-inspecting-nodes="isInspectingNodes"
       :is-pinging-all="isPingingAll"
+      :is-refreshing-data="isRefreshingData"
       :is-selection-mode="isSelectionMode"
       :is-sorting="isSorting"
       :manual-node-tags="tags"
@@ -303,6 +307,7 @@ const handleBatchRenameConfirm = (updates: NodeRenameUpdate[]) => {
       @inspect-all="emit('inspect-all')"
       @sort-by-latency="emit('sort-by-latency')"
       @manage-tags="emit('manage-tags')"
+      @refresh="emit('refresh')"
     />
 
     <BulkOperations

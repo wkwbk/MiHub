@@ -193,6 +193,16 @@ async function fetchNormalizedAppData(): Promise<AppDataSnapshot | null> {
 
 async function fetchAppDataPayload(): Promise<RawAppDataPayload> {
   const data: unknown = await api.get(API_ENDPOINTS.DATA);
+  if (isPlainRecord(data) && data.authenticated === false) {
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      window.dispatchEvent(new CustomEvent('mihub:unauthorized', { detail: { url: API_ENDPOINTS.DATA } }));
+    }
+    const authError = new Error(
+      typeof data.message === 'string' && data.message ? data.message : 'Not logged in',
+    ) as Error & { status?: number };
+    authError.status = 401;
+    throw authError;
+  }
   if (isPlainRecord(data) && typeof data.error === 'string' && data.error) {
     throw new Error(data.error);
   }

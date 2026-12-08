@@ -15,12 +15,21 @@ import EmptyState from '@/components/ui/EmptyState.vue';
 import { DEFAULT_LIST_PAGE_SIZE } from '@/constants/pagination.js';
 import { useI18n } from '@/i18n/index.js';
 import { type ResourceRenameUpdate, useDataStore } from '@/stores/useDataStore.js';
+import { useToastStore } from '@/stores/useToastStore.js';
 import type { ResourceScope } from '@/composables/common/resource-batch-rename.js';
 import { collectTags, normalizeActiveTagFilters, toggleTagFilterValue } from '@/utils/tags.js';
 import { scrollToPaginationStart } from '@/utils/scroll.js';
 
 const { t } = useI18n();
 const dataStore = useDataStore();
+const { showToast } = useToastStore();
+
+const handleRefreshData = async () => {
+  const ok = await dataStore.fetchData(true);
+  if (ok) {
+    showToast(t('store.dataRefreshed'), 'success');
+  }
+};
 
 const props = withDefaults(
   defineProps<{
@@ -306,6 +315,18 @@ const draggableProfiles = computed({
                   "
                 >
                   {{ t('actions.manageTags') }}
+                </button>
+                <button
+                  :disabled="dataStore.isRefreshing"
+                  class="more-menu-item"
+                  data-testid="sync-profiles-btn"
+                  type="button"
+                  @click="
+                    handleRefreshData();
+                    close();
+                  "
+                >
+                  {{ t('actions.syncData') }}
                 </button>
                 <div class="more-menu-separator"></div>
                 <button

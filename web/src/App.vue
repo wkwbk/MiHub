@@ -126,6 +126,21 @@ const loginComponent = computed(() => {
   return sessionStore.publicConfig?.hasCustomPanelPath ? NotFound : Login;
 });
 
+const APP_DATA_ROUTE_NAMES = new Set(['Dashboard', 'SubscriptionGroups', 'ManualNodes', 'MySubscriptions']);
+
+const refreshAppDataIfNeeded = () => {
+  if (!isLoggedIn.value) return;
+  if (typeof route.name === 'string' && APP_DATA_ROUTE_NAMES.has(route.name)) {
+    void dataStore.refreshIfStale();
+  }
+};
+
+const handleAppVisibilityChange = () => {
+  if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+    refreshAppDataIfNeeded();
+  }
+};
+
 let cleanupDesktopGuards: (() => void) | null = null;
 
 onMounted(async () => {
@@ -135,6 +150,7 @@ onMounted(async () => {
     return;
   }
   window.addEventListener('mihub:unauthorized', handleUnauthorized);
+  document.addEventListener('visibilitychange', handleAppVisibilityChange);
   await checkSession();
 });
 
@@ -177,6 +193,9 @@ function clearVersionCheckTimer() {
 
 onUnmounted(() => {
   window.removeEventListener('mihub:unauthorized', handleUnauthorized);
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('visibilitychange', handleAppVisibilityChange);
+  }
   clearVersionCheckTimer();
   cleanupDesktopGuards?.();
   cleanupDesktopGuards = null;
@@ -228,6 +247,13 @@ const handleUnauthorized = async () => {
 watch([sessionState, isLoggingOut, () => route.fullPath, loginPath, panelBasePath], redirectUnauthenticatedRoute, {
   immediate: true,
 });
+
+watch(
+  () => route.name,
+  () => {
+    refreshAppDataIfNeeded();
+  },
+);
 
 watch(
   () => route.path,

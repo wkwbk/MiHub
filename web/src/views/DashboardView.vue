@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { computed, defineAsyncComponent, ref } from 'vue';
-import { FileText, Plus, Upload, Wrench, X } from '@lucide/vue';
+import { FileText, Plus, RefreshCw, Upload, Wrench, X } from '@lucide/vue';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { useBulkImportLogic } from '@/composables/useBulkImportLogic.js';
 import { storeToRefs } from 'pinia';
@@ -33,7 +33,14 @@ const { t } = useI18n();
 const { showToast } = useToastStore();
 
 const dataStore = useDataStore();
-const { settings, profiles, activeProfiles, isLoading, lastUpdated } = storeToRefs(dataStore);
+const { settings, profiles, activeProfiles, isLoading, isRefreshing, lastUpdated } = storeToRefs(dataStore);
+
+const handleManualRefresh = async () => {
+  const ok = await dataStore.fetchData(true);
+  if (ok) {
+    showToast(t('store.dataRefreshed'), 'success');
+  }
+};
 
 const {
   totalRemainingTraffic: trafficVal,
@@ -290,10 +297,21 @@ const lazyModals = useLazyModals({
             <p class="mt-2 text-xs sm:text-sm text-fg-muted flex flex-wrap items-center gap-x-2 gap-y-1">
               <span>{{ t('dashboard.subtitle') }}</span>
               <span class="hidden sm:inline text-fg-subtle">|</span>
-              <span class="w-full sm:w-auto text-xs sm:text-sm"
+              <span class="w-full sm:w-auto inline-flex items-center gap-1.5 text-xs sm:text-sm"
                 >{{ t('dashboard.lastUpdate') }}:
-                <span class="font-mono text-fg-muted">{{ lastUpdatedTime }}</span></span
-              >
+                <span class="font-mono text-fg-muted">{{ lastUpdatedTime }}</span>
+                <button
+                  :aria-label="t('actions.syncData')"
+                  :disabled="isRefreshing"
+                  :title="t('actions.syncData')"
+                  class="inline-flex h-6 w-6 items-center justify-center rounded border border-transparent text-fg-muted hover:border-line hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                  data-testid="dashboard-refresh-btn"
+                  type="button"
+                  @click="handleManualRefresh"
+                >
+                  <RefreshCw :class="isRefreshing ? 'animate-spin' : ''" class="h-3.5 w-3.5" />
+                </button>
+              </span>
             </p>
           </div>
 

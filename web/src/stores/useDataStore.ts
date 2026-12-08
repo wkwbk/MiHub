@@ -6,7 +6,9 @@ import { useToastStore } from '@/stores/useToastStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { api } from '@/lib/http.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
+import { TIMING } from '@/constants/timing.js';
 import { resolvePiniaQueryClient } from '@/lib/query-client.js';
+import { getAppDataStaleVersion, notifySessionCleared } from '@/utils/data-stale-bus.js';
 import {
   type AppDataSnapshot,
   type AppSettingsConfig,
@@ -286,8 +288,14 @@ export const useDataStore = defineStore('data', () => {
   const settings = computed(() => settingsStore.config);
 
   const isLoading = ref(false);
+  const isRefreshing = ref(false);
   const lastUpdated = ref<Date | null>(null);
+  const lastFetchedAt = ref(0);
+  const manualDirty = ref(false);
+  const syncedStaleVersion = ref(getAppDataStaleVersion());
   const hasDataLoaded = computed(() => !!lastUpdated.value);
+  const isStale = computed(() => manualDirty.value || getAppDataStaleVersion() !== syncedStaleVersion.value);
+  let backgroundRefreshPromise: Promise<boolean> | null = null;
   const hasLoadedRuleTemplates = ref(false);
   const isLoadingRuleTemplates = ref(false);
   let ruleTemplatesInFlight: Promise<RuleTemplateItem[]> | null = null;
@@ -332,7 +340,14 @@ export const useDataStore = defineStore('data', () => {
     });
   }
 
-  function applyNormalizedSnapshot(snapshot: AppDataSnapshot | null | undefined): boolean {
+  function markStale(): void {
+    manualDirty.value = true;
+  }
+
+  function applyNormalizedSnapshot(
+    snapshot: AppDataSnapshot | null | undefined,
+    staleVersionAtStart = getAppDataStaleVersion(),
+  ): boolean {
     if (!snapshot) return false;
     subscriptions.value = snapshot.resources;
     profiles.value = snapshot.profiles;
@@ -342,39 +357,95 @@ export const useDataStore = defineStore('data', () => {
     }
     settingsStore.setConfig(snapshot.config);
     lastUpdated.value = new Date();
+    lastFetchedAt.value = Date.now();
+    manualDirty.value = false;
+    syncedStaleVersion.value = staleVersionAtStart;
     return true;
   }
 
   function hydrateFromData(data: RawAppDataPayload | null | undefined): boolean {
     if (!data) return false;
     try {
+      const staleVersionAtStart = getAppDataStaleVersion();
       const snapshot = hydrateAppDataInQueryClient(resolvePiniaQueryClient(), data, settingsStore.config);
-      return applyNormalizedSnapshot(snapshot);
+      return applyNormalizedSnapshot(snapshot, staleVersionAtStart);
     } catch (error: unknown) {
       console.error('hydrateFromData failed:', error);
       return false;
     }
   }
 
-  async function fetchData(forceRefresh = false): Promise<boolean> {
+  async function fetchData(
+    forceRefresh = false,
+    options: { silent?: boolean; background?: boolean } = {},
+  ): Promise<boolean> {
     if (hasDataLoaded.value && !forceRefresh) return true;
+    if (options.silent && isMutating.value) return false;
 
-    isLoading.value = true;
-    try {
-      const queryClient = resolvePiniaQueryClient();
-      const { data: snapshot, fromCache } = await fetchAppDataWithQueryClient(queryClient, { forceRefresh });
-      applyNormalizedSnapshot(snapshot);
-      if (!fromCache) {
-        pruneInvalidReferences();
-      }
-      return true;
-    } catch (error: unknown) {
-      console.error('Failed to fetch data:', error);
-      showToast(t('store.fetchDataFailed', { message: extractErrorMessage(error) }), 'error');
-      return false;
-    } finally {
-      isLoading.value = false;
+    const isBackground = Boolean(options.background) || (forceRefresh && hasDataLoaded.value);
+    if (isBackground && backgroundRefreshPromise) {
+      return await backgroundRefreshPromise;
     }
+
+    const runFetch = async (): Promise<boolean> => {
+      const staleVersionAtStart = getAppDataStaleVersion();
+      if (isBackground) {
+        isRefreshing.value = true;
+      } else {
+        isLoading.value = true;
+      }
+      try {
+        const queryClient = resolvePiniaQueryClient();
+        const { data: snapshot, fromCache } = await fetchAppDataWithQueryClient(queryClient, { forceRefresh });
+        if (options.silent && isMutating.value) {
+          return false;
+        }
+        applyNormalizedSnapshot(snapshot, staleVersionAtStart);
+        if (!fromCache) {
+          pruneInvalidReferences();
+        }
+        return true;
+      } catch (error: unknown) {
+        const status = (error as { status?: unknown } | null)?.status;
+        if (!options.silent && status !== 401) {
+          console.error('Failed to fetch data:', error);
+          showToast(t('store.fetchDataFailed', { message: extractErrorMessage(error) }), 'error');
+        } else {
+          console.warn('Background data refresh skipped/failed:', error);
+        }
+        return false;
+      } finally {
+        if (isBackground) {
+          isRefreshing.value = false;
+        } else {
+          isLoading.value = false;
+        }
+      }
+    };
+
+    if (isBackground) {
+      const promise = runFetch().finally(() => {
+        if (backgroundRefreshPromise === promise) {
+          backgroundRefreshPromise = null;
+        }
+      });
+      backgroundRefreshPromise = promise;
+      return await promise;
+    }
+
+    return await runFetch();
+  }
+
+  async function refreshIfStale(options: { maxAgeMs?: number; force?: boolean } = {}): Promise<boolean> {
+    if (!hasDataLoaded.value || isMutating.value || isLoading.value || isRefreshing.value) {
+      return false;
+    }
+    const maxAge = options.maxAgeMs ?? TIMING.APP_DATA_SWR_MS;
+    const ageMs = lastFetchedAt.value > 0 ? Date.now() - lastFetchedAt.value : Infinity;
+    if (!options.force && !isStale.value && ageMs < maxAge) {
+      return false;
+    }
+    return await fetchData(true, { silent: true, background: true });
   }
 
   async function runMutation<T>(
@@ -1038,7 +1109,12 @@ export const useDataStore = defineStore('data', () => {
     hasLoadedRuleTemplates.value = false;
     isLoadingRuleTemplates.value = false;
     ruleTemplatesInFlight = null;
+    isRefreshing.value = false;
     lastUpdated.value = null;
+    lastFetchedAt.value = 0;
+    manualDirty.value = false;
+    syncedStaleVersion.value = getAppDataStaleVersion();
+    backgroundRefreshPromise = null;
     settingsStore.config = {} as AppSettingsConfig;
     mutationChains.clear();
     mutationSeq.clear();
@@ -1047,6 +1123,7 @@ export const useDataStore = defineStore('data', () => {
     inFlightDeletes.clear();
     inFlightDeletePromises.clear();
     clearAppDataQueryCache(resolvePiniaQueryClient());
+    notifySessionCleared();
   }
 
   // --- Local Helpers (kept for synchronous cache seeding and internal optimistic updates) ---
@@ -1110,9 +1187,11 @@ export const useDataStore = defineStore('data', () => {
     ruleTemplates,
     settings,
     isLoading,
+    isRefreshing,
     isMutating,
     lastUpdated,
     hasDataLoaded,
+    isStale,
     hasLoadedRuleTemplates,
     isLoadingRuleTemplates,
 
@@ -1120,6 +1199,8 @@ export const useDataStore = defineStore('data', () => {
     activeProfiles,
 
     fetchData,
+    markStale,
+    refreshIfStale,
     saveSettings,
     fetchRuleTemplates,
     ensureRuleTemplatesLoaded,

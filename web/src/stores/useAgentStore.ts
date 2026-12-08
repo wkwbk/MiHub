@@ -1,0 +1,246 @@
+import { defineStore } from 'pinia';
+import { ref, watch } from 'vue';
+import { DEFAULT_PROBE_URL } from '@/core/domain/default-settings.js';
+import { fetchAgentConfig, fetchProbeCores } from '@/lib/agent-api.js';
+import { useSessionClearVersion } from '@/utils/data-stale-bus.js';
+import type {
+  AgentConfig,
+  BalancerSpec,
+  GlobalOutboundSpec,
+  HealthInfo,
+  HostOverrideSpec,
+  InboundSpec,
+  ObservatoryConfig,
+  OutboundSpec,
+  ProbeCoresStatus,
+  RoutingProfileSpec,
+  UserSpec,
+  WorkerInfo,
+} from '@/components/agents/types.js';
+
+export type AgentMainTab = 'hosts' | 'inbounds' | 'users' | 'endpoints' | 'outbounds' | 'routing';
+
+export interface AgentPanelStreamEvent {
+  seq?: number;
+  workers?: WorkerInfo[];
+  workersOnline?: number;
+  workersTotal?: number;
+  resourcesChanged?: boolean;
+}
+
+function createDefaultObservatory(): ObservatoryConfig {
+  return {
+    enabled: false,
+    probeUrl: DEFAULT_PROBE_URL,
+    probeInterval: '1m',
+    enableConcurrency: false,
+  };
+}
+
+export const useAgentStore = defineStore('agent', () => {
+  const endpoint = ref('http://127.0.0.1:18080');
+  const workerToken = ref('');
+  const hasToken = ref(false);
+  const configLoaded = ref(false);
+
+  const health = ref<HealthInfo | null>(null);
+  const workers = ref<WorkerInfo[]>([]);
+  const inbounds = ref<InboundSpec[]>([]);
+  const users = ref<UserSpec[]>([]);
+  const hostOverrides = ref<HostOverrideSpec[]>([]);
+  const globalOutbounds = ref<GlobalOutboundSpec[]>([]);
+  const routingProfiles = ref<RoutingProfileSpec[]>([]);
+  const balancers = ref<BalancerSpec[]>([]);
+  const observatory = ref<ObservatoryConfig>(createDefaultObservatory());
+  const outboundsByWorker = ref<Record<string, OutboundSpec[]>>({});
+
+  const activeMainTab = ref<AgentMainTab>('hosts');
+  const selectedWorkerId = ref('');
+  const hostDetailOpen = ref(false);
+  const liveEnabled = ref(true);
+
+  const hasLoaded = ref(false);
+  const secondaryLoaded = ref(false);
+  const loadingData = ref(false);
+  const isRevalidating = ref(false);
+
+  const availableProbeCores = ref<string[] | null>(null);
+  const hasLoadedProbeCores = ref(false);
+  const isLoadingProbeCores = ref(false);
+
+  let configInFlight: Promise<void> | null = null;
+  let probeCoresInFlight: Promise<string[] | null> | null = null;
+
+  function syncSelectedWorker(list: WorkerInfo[] = workers.value): void {
+    if (!selectedWorkerId.value && list.length > 0) {
+      selectedWorkerId.value = list[0].id;
+      return;
+    }
+    if (selectedWorkerId.value && !list.some((w) => w.id === selectedWorkerId.value)) {
+      selectedWorkerId.value = list[0]?.id || '';
+      if (!selectedWorkerId.value) {
+        hostDetailOpen.value = false;
+      }
+    }
+  }
+
+  function applyStreamWorkers(payload: AgentPanelStreamEvent): void {
+    if (!Array.isArray(payload.workers)) {
+      return;
+    }
+    workers.value = payload.workers;
+    if (health.value?.success) {
+      health.value.workersOnline =
+        typeof payload.workersOnline === 'number'
+          ? payload.workersOnline
+          : workers.value.filter((w) => w.online).length;
+      health.value.workersTotal =
+        typeof payload.workersTotal === 'number' ? payload.workersTotal : workers.value.length;
+    }
+    syncSelectedWorker(workers.value);
+  }
+
+  function setWorkerOutbounds(workerId: string, list: OutboundSpec[]): void {
+    if (!workerId) return;
+    outboundsByWorker.value = {
+      ...outboundsByWorker.value,
+      [workerId]: list,
+    };
+  }
+
+  async function loadConfig(force = false): Promise<void> {
+    if (configLoaded.value && !force) return;
+    if (configInFlight) {
+      await configInFlight;
+      return;
+    }
+    configInFlight = (async () => {
+      const res = await fetchAgentConfig<{ success: boolean; config?: AgentConfig }>();
+      if (res.config) {
+        if (res.config.endpoint) endpoint.value = res.config.endpoint;
+        hasToken.value = Boolean(res.config.hasToken);
+        if (res.config.workerToken !== undefined) workerToken.value = res.config.workerToken;
+      }
+      configLoaded.value = true;
+    })().finally(() => {
+      configInFlight = null;
+    });
+    await configInFlight;
+  }
+
+  async function refreshProbeCores(force = true): Promise<string[] | null> {
+    if (!force && hasLoadedProbeCores.value) {
+      return availableProbeCores.value;
+    }
+    if (probeCoresInFlight) {
+      return await probeCoresInFlight;
+    }
+    isLoadingProbeCores.value = true;
+    probeCoresInFlight = (async (): Promise<string[] | null> => {
+      try {
+        const res = await fetchProbeCores<ProbeCoresStatus>();
+        if (res?.success && res.engines && typeof res.engines === 'object') {
+          const detected = (['sing-box', 'xray'] as const).filter((eng) =>
+            Boolean(res.engines?.[eng]?.detected?.Engine || res.engines?.[eng]?.detected?.Path),
+          );
+          availableProbeCores.value = detected;
+          hasLoadedProbeCores.value = true;
+          return detected;
+        }
+        availableProbeCores.value = [];
+        hasLoadedProbeCores.value = false;
+        return [];
+      } catch {
+        availableProbeCores.value = [];
+        hasLoadedProbeCores.value = false;
+        return [];
+      } finally {
+        isLoadingProbeCores.value = false;
+        probeCoresInFlight = null;
+      }
+    })();
+    return await probeCoresInFlight;
+  }
+
+  function invalidateProbeCores(): void {
+    hasLoadedProbeCores.value = false;
+  }
+
+  function clearCachedData(): void {
+    endpoint.value = 'http://127.0.0.1:18080';
+    workerToken.value = '';
+    hasToken.value = false;
+    configLoaded.value = false;
+
+    health.value = null;
+    workers.value = [];
+    inbounds.value = [];
+    users.value = [];
+    hostOverrides.value = [];
+    globalOutbounds.value = [];
+    routingProfiles.value = [];
+    balancers.value = [];
+    observatory.value = createDefaultObservatory();
+    outboundsByWorker.value = {};
+
+    activeMainTab.value = 'hosts';
+    selectedWorkerId.value = '';
+    hostDetailOpen.value = false;
+    liveEnabled.value = true;
+
+    hasLoaded.value = false;
+    secondaryLoaded.value = false;
+    loadingData.value = false;
+    isRevalidating.value = false;
+
+    availableProbeCores.value = null;
+    hasLoadedProbeCores.value = false;
+    isLoadingProbeCores.value = false;
+
+    configInFlight = null;
+    probeCoresInFlight = null;
+  }
+
+  watch(
+    useSessionClearVersion(),
+    () => {
+      clearCachedData();
+    },
+    { flush: 'sync' },
+  );
+
+  return {
+    endpoint,
+    workerToken,
+    hasToken,
+    configLoaded,
+    health,
+    workers,
+    inbounds,
+    users,
+    hostOverrides,
+    globalOutbounds,
+    routingProfiles,
+    balancers,
+    observatory,
+    outboundsByWorker,
+    activeMainTab,
+    selectedWorkerId,
+    hostDetailOpen,
+    liveEnabled,
+    hasLoaded,
+    secondaryLoaded,
+    loadingData,
+    isRevalidating,
+    availableProbeCores,
+    hasLoadedProbeCores,
+    isLoadingProbeCores,
+    syncSelectedWorker,
+    applyStreamWorkers,
+    setWorkerOutbounds,
+    loadConfig,
+    refreshProbeCores,
+    invalidateProbeCores,
+    clearCachedData,
+  };
+});

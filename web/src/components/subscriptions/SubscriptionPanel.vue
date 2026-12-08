@@ -15,6 +15,7 @@ import EmptyState from '@/components/ui/EmptyState.vue';
 import { DEFAULT_LIST_PAGE_SIZE, normalizeListPageSize } from '@/constants/pagination.js';
 import { useI18n } from '@/i18n/index.js';
 import { type ResourceRenameUpdate, useDataStore } from '@/stores/useDataStore.js';
+import { useToastStore } from '@/stores/useToastStore.js';
 import type { ResourceScope } from '@/composables/common/resource-batch-rename.js';
 import { type DragEndEvent } from '@/composables/useSortingMode.js';
 import { scrollToPaginationStart } from '@/utils/scroll.js';
@@ -25,6 +26,14 @@ type PanelSubscription = StoreResourceItem;
 
 const { t } = useI18n();
 const dataStore = useDataStore();
+const { showToast } = useToastStore();
+
+const handleSyncPanelData = async () => {
+  const ok = await dataStore.fetchData(true);
+  if (ok) {
+    showToast(t('store.dataRefreshed'), 'success');
+  }
+};
 
 const props = withDefaults(
   defineProps<{
@@ -398,6 +407,18 @@ watch(totalPages, (nextTotal) => {
                 "
               >
                 {{ t('actions.refreshAll') }}
+              </button>
+              <button
+                :disabled="dataStore.isRefreshing"
+                class="more-menu-item"
+                data-testid="sync-subscriptions-btn"
+                type="button"
+                @click="
+                  handleSyncPanelData();
+                  close?.();
+                "
+              >
+                {{ t('actions.syncData') }}
               </button>
               <button
                 class="more-menu-item"

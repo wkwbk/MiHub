@@ -54,6 +54,7 @@ export default {
     edit: 'Edit',
     delete: 'Delete',
     refresh: 'Refresh',
+    syncData: 'Sync data',
     copy: 'Copy',
     cancel: 'Cancel',
     confirm: 'Confirm',
@@ -847,6 +848,7 @@ export default {
   },
   store: {
     fetchDataFailed: 'Failed to load data: {message}',
+    dataRefreshed: 'Data synced',
     saveFailed: 'Save failed',
     dataConflict: 'Data was updated in another tab or device. Please refresh before saving.',
     recordConflictTitle: 'Record Updated Elsewhere',
