@@ -4,16 +4,15 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
-	"time"
 
 	"github.com/dlclark/regexp2"
 	"github.com/wkwbk/MiHub/internal/core"
 )
 
 const (
-	DefaultTestUrl  = "http://www.gstatic.com/generate_204"
-	QureIconRepo    = "https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color"
-	DNSProxyGroup   = "🌐 DNS 出口"
+	DefaultTestUrl   = "http://www.gstatic.com/generate_204"
+	QureIconRepo     = "https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color"
+	DNSProxyGroup    = "🌐 DNS 出口"
 	SingboxCNRuleSet = "geosite-cn"
 
 	defaultMultiSocksStartPort = 42001
@@ -60,29 +59,29 @@ var PolicyGroupIcons = map[string]string{
 	RelayChainGroup:    QureIconRepo + "/Proxy.png",
 	RelayEntryGroup:    QureIconRepo + "/Airport.png",
 	"♻️ 自动选择":          QureIconRepo + "/Speedtest.png",
-	"🔯 故障转移":          QureIconRepo + "/Relay.png",
-	"🎬 视频广告":          QureIconRepo + "/Reject.png",
-	"🎥 流媒体":           QureIconRepo + "/Video.png",
-	"🍎 Apple":         QureIconRepo + "/Apple.png",
+	"🔯 故障转移":           QureIconRepo + "/Relay.png",
+	"🎬 视频广告":           QureIconRepo + "/Reject.png",
+	"🎥 流媒体":            QureIconRepo + "/Video.png",
+	"🍎 Apple":          QureIconRepo + "/Apple.png",
 	"Ⓜ️ Microsoft":     QureIconRepo + "/Microsoft.png",
-	"📲 Telegram":      QureIconRepo + "/Telegram.png",
-	"🎧 Spotify":       QureIconRepo + "/Spotify.png",
-	"🇭🇰 香港节点":        QureIconRepo + "/Hong_Kong.png",
-	"🇹🇼 台湾节点":        QureIconRepo + "/Taiwan.png",
-	"🇯🇵 日本节点":        QureIconRepo + "/Japan.png",
-	"🇸🇬 狮城节点":        QureIconRepo + "/Singapore.png",
-	"🇺🇸 美国节点":        QureIconRepo + "/United_States.png",
-	"🇰🇷 韩国节点":        QureIconRepo + "/South_Korea.png",
-	"🇬🇧 英国节点":        QureIconRepo + "/United_Kingdom.png",
+	"📲 Telegram":       QureIconRepo + "/Telegram.png",
+	"🎧 Spotify":        QureIconRepo + "/Spotify.png",
+	"🇭🇰 香港节点":          QureIconRepo + "/Hong_Kong.png",
+	"🇹🇼 台湾节点":          QureIconRepo + "/Taiwan.png",
+	"🇯🇵 日本节点":          QureIconRepo + "/Japan.png",
+	"🇸🇬 狮城节点":          QureIconRepo + "/Singapore.png",
+	"🇺🇸 美国节点":          QureIconRepo + "/United_States.png",
+	"🇰🇷 韩国节点":          QureIconRepo + "/South_Korea.png",
+	"🇬🇧 英国节点":          QureIconRepo + "/United_Kingdom.png",
 }
 
 var (
-	controlCharsRe    = regexp.MustCompile(`[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]`)
-	infoNodeNameRe    = regexp.MustCompile(`(?i)剩余流量|流量剩余|套餐到期|到期时间|过期时间|下次重置|距离重置|流量重置|官网地址|最新域名|最新官网|您的订阅已到期`)
-	iniNeedsQuoteRe   = regexp.MustCompile(`[,\s"=]`)
-	dnsSchemeRe       = regexp.MustCompile(`^(?:https|tls|quic|udp|tcp)://`)
-	ipv4LiteralRe     = regexp.MustCompile(`^(?:\d{1,3}\.){3}\d{1,3}$`)
-	ipv6BracketRe     = regexp.MustCompile(`(?i)^\[[0-9a-f:]+\]$`)
+	controlCharsRe  = regexp.MustCompile(`[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]`)
+	infoNodeNameRe  = regexp.MustCompile(`(?i)剩余流量|流量剩余|套餐到期|到期时间|过期时间|下次重置|距离重置|流量重置|官网地址|最新域名|最新官网|您的订阅已到期`)
+	iniNeedsQuoteRe = regexp.MustCompile(`[,\s"=]`)
+	dnsSchemeRe     = regexp.MustCompile(`^(?:https|tls|quic|udp|tcp)://`)
+	ipv4LiteralRe   = regexp.MustCompile(`^(?:\d{1,3}\.){3}\d{1,3}$`)
+	ipv6BracketRe   = regexp.MustCompile(`(?i)^\[[0-9a-f:]+\]$`)
 )
 
 func boolVal(p *bool) bool {
@@ -272,6 +271,27 @@ type normalizedRegionOverride struct {
 	region string
 }
 
+func compileSafeTemplateRegex(pattern, flags string) *regexp2.Regexp {
+	trimmed := strings.TrimSpace(pattern)
+	if trimmed == "" {
+		return nil
+	}
+	if strings.HasPrefix(strings.ToLower(trimmed), "(?i)") {
+		trimmed = strings.TrimSpace(trimmed[len("(?i)"):])
+		if !strings.ContainsAny(flags, "iI") {
+			flags += "i"
+		}
+	}
+	if !core.IsSafeUserRegexPattern(trimmed, 512) {
+		return nil
+	}
+	re, err := core.CompileUserRegex(trimmed, flags)
+	if err != nil {
+		return nil
+	}
+	return re
+}
+
 func normalizeRegionOverrides(overrides []RegionOverrideRule) []normalizedRegionOverride {
 	if len(overrides) == 0 {
 		return nil
@@ -281,15 +301,14 @@ func normalizeRegionOverrides(overrides []RegionOverrideRule) []normalizedRegion
 		if r.Pattern == "" || r.Region == "" {
 			continue
 		}
-		opts := regexp2.RegexOptions(regexp2.IgnoreCase)
-		if r.Flags != "" && !strings.Contains(r.Flags, "i") {
-			opts = regexp2.None
+		flags := r.Flags
+		if flags == "" {
+			flags = "i"
 		}
-		re, err := regexp2.Compile(r.Pattern, opts)
-		if err != nil {
+		re := compileSafeTemplateRegex(r.Pattern, flags)
+		if re == nil {
 			continue
 		}
-		re.MatchTimeout = 200 * time.Millisecond
 		out = append(out, normalizedRegionOverride{re: re, region: strings.TrimSpace(r.Region)})
 	}
 	return out
@@ -309,7 +328,7 @@ func GroupNodeLinesByRegion(nodes []RegionGroupNode, overrides []RegionOverrideR
 		region := "其他"
 		matchedOverride := false
 		for _, ov := range normOverrides {
-			if m, err := ov.re.MatchString(tagName); err == nil && m {
+			if core.UserRegexMatch(ov.re, tagName) {
 				region = ov.region
 				matchedOverride = true
 				break
@@ -321,11 +340,7 @@ func GroupNodeLinesByRegion(nodes []RegionGroupNode, overrides []RegionOverrideR
 			} else {
 				for _, pat := range regionGroupPatterns {
 					if pat.pattern.MatchString(tagName) {
-						// Extract Han characters from preset name without the trailing "节点".
-						m := hanRunesRe.FindString(pat.name)
-						if m != "" {
-							region = strings.ReplaceAll(m, "节点", "")
-						}
+						region = pat.region
 						break
 					}
 				}

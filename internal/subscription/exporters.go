@@ -56,6 +56,50 @@ func headerHost(headers map[string]any) string {
 	return ""
 }
 
+func transportHostString(host any) string {
+	switch hv := host.(type) {
+	case string:
+		return hv
+	case []string:
+		if len(hv) > 0 {
+			return hv[0]
+		}
+	case []any:
+		if len(hv) > 0 {
+			return fmt.Sprintf("%v", hv[0])
+		}
+	}
+	return ""
+}
+
+func resolveTransportHost(tr *core.NodeIRTransport, preferHostField bool) string {
+	if tr == nil {
+		return ""
+	}
+	if preferHostField {
+		if h := transportHostString(tr.Host); h != "" {
+			return h
+		}
+		return headerHost(tr.Headers)
+	}
+	if h := headerHost(tr.Headers); h != "" {
+		return h
+	}
+	return transportHostString(tr.Host)
+}
+
+func parseSSPluginInfo(pp map[string]any) (plugin string, opts map[string]any, optsMode string, wsTLS bool) {
+	plugin = ppString(pp, "plugin")
+	opts, _ = pp["pluginOpts"].(map[string]any)
+	if opts != nil {
+		if opts["mode"] != nil {
+			optsMode = fmt.Sprintf("%v", opts["mode"])
+		}
+		wsTLS = opts["tls"] == true || optsMode == "websocket-tls"
+	}
+	return plugin, opts, optsMode, wsTLS
+}
+
 // GetSurgeWireGuardSectionName builds a WG_<name> section name matching JS UTF-16 regex semantics:
 // every UTF-16 code unit not matching [a-zA-Z0-9_\u4e00-\u9fa5] (or hyphen when allowHyphen) becomes '_'.
 func GetSurgeWireGuardSectionName(name string, allowHyphen bool) string {

@@ -8,12 +8,13 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 const virtualInfoNodePassword = "00000000-0000-0000-0000-000000000000"
 
 var (
-	NodeProtocolRegex = regexp.MustCompile(`(?i)^(?:ss|ssr|vmess|vless|trojan|hysteria|hysteria2|hy|hy2|tuic|anytls|socks5|socks|snell|naive\+https|naive\+quic|naive\+http|http|https|wireguard|wg|mierus|mieru|v2rayn)://`)
+	NodeProtocolRegex = regexp.MustCompile(`(?i)^(?:ss|ssr|ssd|vmess|vless|trojan|hysteria|hysteria2|hy|hy2|tuic|anytls|socks5|socks5-tls|socks|snell|naive\+https|naive\+quic|naive\+http|http|https|wireguard|wg|mierus|mieru|v2rayn)://`)
 
 	validMihomoClientFingerprints = map[string]bool{
 		"chrome":     true,
@@ -197,59 +198,10 @@ func DecodeURIComponentStrict(s string) (string, error) {
 		}
 	}
 	// JS decodeURIComponent rejects invalid UTF-8 sequences.
-	if !isValidUTF8Bytes(out) {
+	if !utf8.Valid(out) {
 		return s, fmt.Errorf("URI malformed")
 	}
 	return string(out), nil
-}
-
-func isValidUTF8Bytes(b []byte) bool {
-	// utf8.Valid returns true for valid UTF-8 sequences.
-	for i := 0; i < len(b); {
-		if b[i] < 0x80 {
-			i++
-			continue
-		}
-		var n int
-		switch {
-		case b[i]&0xE0 == 0xC0:
-			if b[i] < 0xC2 {
-				return false
-			}
-			n = 2
-		case b[i]&0xF0 == 0xE0:
-			n = 3
-		case b[i]&0xF8 == 0xF0:
-			if b[i] > 0xF4 {
-				return false
-			}
-			n = 4
-		default:
-			return false
-		}
-		if i+n > len(b) {
-			return false
-		}
-		for j := 1; j < n; j++ {
-			if b[i+j]&0xC0 != 0x80 {
-				return false
-			}
-		}
-		switch n {
-		case 3:
-			cp := uint32(b[i]&0x0F)<<12 | uint32(b[i+1]&0x3F)<<6 | uint32(b[i+2]&0x3F)
-			if cp < 0x800 || (cp >= 0xD800 && cp <= 0xDFFF) {
-				return false
-			}
-		case 4:
-			cp := uint32(b[i]&0x07)<<18 | uint32(b[i+1]&0x3F)<<12 | uint32(b[i+2]&0x3F)<<6 | uint32(b[i+3]&0x3F)
-			if cp < 0x10000 || cp > 0x10FFFF {
-				return false
-			}
-		}
-		i += n
-	}
-	return true
 }
 
 // JSDecodeURIComponent decodes percent sequences, returning original string if malformed.

@@ -140,13 +140,7 @@ func buildEgernTrojan(ir *core.NodeIR, name, server, password string, tr *core.N
 			p = "/"
 		}
 		ws := NewOrderedMap(OrderedKV{"enabled", true}, OrderedKV{"path", egernS(p)})
-		host := egernS(headerHost(tr.Headers))
-		if host == "" {
-			if h, ok := tr.Host.(string); ok {
-				host = egernS(h)
-			}
-		}
-		if host != "" {
+		if host := egernS(resolveTransportHost(tr, false)); host != "" {
 			ws.Set("host", host)
 		}
 		obj.Set("websocket", ws)
@@ -202,12 +196,7 @@ func buildEgernSS(ir *core.NodeIR, name, server, password string, auth *core.Nod
 		OrderedKV{"method", egernS(auth.Cipher)},
 		OrderedKV{"password", password},
 	)
-	plugin := ppString(pp, "plugin")
-	opts, _ := pp["pluginOpts"].(map[string]any)
-	optsMode := ""
-	if opts != nil && opts["mode"] != nil {
-		optsMode = fmt.Sprintf("%v", opts["mode"])
-	}
+	plugin, opts, optsMode, isTls := parseSSPluginInfo(pp)
 	if plugin == "obfs" {
 		m := optsMode
 		if m == "" {
@@ -220,7 +209,6 @@ func buildEgernSS(ir *core.NodeIR, name, server, password string, auth *core.Nod
 		obj.Set("obfs", egernS(m))
 		obj.Set("obfs_host", h)
 	} else if plugin == "v2ray-plugin" || optsMode == "websocket" {
-		isTls := opts != nil && (opts["tls"] == true || optsMode == "websocket-tls")
 		p := "/"
 		if opts != nil && opts["path"] != nil && fmt.Sprintf("%v", opts["path"]) != "" {
 			p = egernS(opts["path"])

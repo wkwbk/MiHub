@@ -158,13 +158,7 @@ func buildSingboxTransportWS(tr *core.NodeIRTransport, withEmptyHeaders bool) *O
 	if tr.Path != "" {
 		tOM.Set("path", tr.Path)
 	}
-	host := headerHost(tr.Headers)
-	if host == "" {
-		if h, ok := tr.Host.(string); ok {
-			host = h
-		}
-	}
-	if host != "" {
+	if host := resolveTransportHost(tr, false); host != "" {
 		tOM.Set("headers", NewOrderedMap(OrderedKV{"Host", host}))
 	}
 	return tOM
@@ -222,9 +216,8 @@ func applySingboxSS(om *OrderedMap, ir *core.NodeIR, server string, port int, au
 	if ir.UDP != nil && *ir.UDP {
 		om.Set("udp_over_tcp", false)
 	}
-	plugin := ppString(pp, "plugin")
-	opts, _ := pp["pluginOpts"].(map[string]any)
-	if plugin == "v2ray-plugin" || (opts != nil && opts["mode"] == "websocket") {
+	plugin, opts, optsMode, wsTLS := parseSSPluginInfo(pp)
+	if plugin == "v2ray-plugin" || optsMode == "websocket" {
 		om.Set("plugin", "v2ray-plugin")
 		pluginOpts := []string{"mode=websocket"}
 		if opts != nil {
@@ -234,7 +227,7 @@ func applySingboxSS(om *OrderedMap, ir *core.NodeIR, server string, port int, au
 			if p, ok := opts["path"].(string); ok && p != "" {
 				pluginOpts = append(pluginOpts, "path="+p)
 			}
-			if opts["tls"] == true || opts["mode"] == "websocket-tls" {
+			if wsTLS {
 				pluginOpts = append(pluginOpts, "tls")
 			}
 		}

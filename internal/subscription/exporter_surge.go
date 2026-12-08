@@ -69,12 +69,7 @@ func buildSurgeSS(ir *core.NodeIR, name, server, port string, isBuiltin bool, au
 		method = "aes-128-gcm"
 	}
 	parts := []string{name + " = ss", server, port, "encrypt-method=" + method, "password=" + surgeQuoteVal(isBuiltin, auth.Password)}
-	plugin := ppString(pp, "plugin")
-	opts, _ := pp["pluginOpts"].(map[string]any)
-	optsMode := ""
-	if opts != nil && opts["mode"] != nil {
-		optsMode = fmt.Sprintf("%v", opts["mode"])
-	}
+	plugin, opts, optsMode, wsTLS := parseSSPluginInfo(pp)
 	if plugin == "obfs-local" || optsMode == "http" || optsMode == "tls" || ppString(pp, "obfs") != "" {
 		obfsMode := optsMode
 		if obfsMode == "" {
@@ -114,7 +109,7 @@ func buildSurgeSS(ir *core.NodeIR, name, server, port string, isBuiltin bool, au
 			if opts != nil && opts["host"] != nil && fmt.Sprintf("%v", opts["host"]) != "" {
 				parts = append(parts, "ws-headers=Host:"+fmt.Sprintf("%v", opts["host"]))
 			}
-			if opts != nil && (opts["tls"] == true || optsMode == "websocket-tls") {
+			if wsTLS {
 				parts = append(parts, "tls=true")
 			}
 		}
@@ -141,13 +136,7 @@ func buildSurgeVMess(ir *core.NodeIR, name, server, port string, isBuiltin bool,
 		if tr.Path != "" {
 			parts = append(parts, "ws-path="+tr.Path)
 		}
-		host := headerHost(tr.Headers)
-		if host == "" {
-			if h, ok := tr.Host.(string); ok {
-				host = h
-			}
-		}
-		if host != "" {
+		if host := resolveTransportHost(tr, false); host != "" {
 			parts = append(parts, "ws-headers=Host:"+host)
 		}
 	} else if !isBuiltin && tr.Type == "grpc" {
@@ -160,19 +149,8 @@ func buildSurgeVMess(ir *core.NodeIR, name, server, port string, isBuiltin bool,
 		if tr.Path != "" {
 			parts = append(parts, "h2-path="+tr.Path)
 		}
-		if tr.Host != nil {
-			h := ""
-			switch hv := tr.Host.(type) {
-			case []string:
-				if len(hv) > 0 {
-					h = hv[0]
-				}
-			case string:
-				h = hv
-			}
-			if h != "" {
-				parts = append(parts, "h2-host="+h)
-			}
+		if h := transportHostString(tr.Host); h != "" {
+			parts = append(parts, "h2-host="+h)
 		}
 	}
 	if auth.AlterID == nil || *auth.AlterID == 0 {
@@ -195,13 +173,7 @@ func buildSurgeTrojan(ir *core.NodeIR, name, server, port string, isBuiltin bool
 		if tr.Path != "" {
 			parts = append(parts, "ws-path="+tr.Path)
 		}
-		host := headerHost(tr.Headers)
-		if host == "" {
-			if h, ok := tr.Host.(string); ok {
-				host = h
-			}
-		}
-		if host != "" {
+		if host := resolveTransportHost(tr, false); host != "" {
 			parts = append(parts, "ws-headers=Host:"+host)
 		}
 	}
@@ -449,13 +421,7 @@ func buildSurgeVLESS(ir *core.NodeIR, name, server, port string, auth *core.Node
 		if tr.Path != "" {
 			parts = append(parts, "ws-path="+tr.Path)
 		}
-		host := headerHost(tr.Headers)
-		if host == "" {
-			if h, ok := tr.Host.(string); ok {
-				host = h
-			}
-		}
-		if host != "" {
+		if host := resolveTransportHost(tr, false); host != "" {
 			parts = append(parts, "ws-headers=Host:"+host)
 		}
 	case "httpupgrade":
@@ -463,13 +429,7 @@ func buildSurgeVLESS(ir *core.NodeIR, name, server, port string, auth *core.Node
 		if tr.Path != "" {
 			parts = append(parts, "ws-path="+tr.Path)
 		}
-		host := headerHost(tr.Headers)
-		if host == "" {
-			if h, ok := tr.Host.(string); ok {
-				host = h
-			}
-		}
-		if host != "" {
+		if host := resolveTransportHost(tr, false); host != "" {
 			parts = append(parts, "ws-headers=Host:"+host)
 		}
 	case "grpc":
@@ -497,10 +457,8 @@ func buildSurgeVLESS(ir *core.NodeIR, name, server, port string, auth *core.Node
 		if xOpts != nil {
 			xHdrs, _ = xOpts["headers"].(map[string]any)
 		}
-		xHost := ""
-		if h, ok := tr.Host.(string); ok && h != "" {
-			xHost = h
-		} else if xOpts != nil {
+		xHost := transportHostString(tr.Host)
+		if xHost == "" && xOpts != nil {
 			if h, ok := xOpts["host"].(string); ok && h != "" {
 				xHost = h
 			}

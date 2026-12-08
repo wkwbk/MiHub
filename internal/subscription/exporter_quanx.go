@@ -19,12 +19,7 @@ func formatQuanxExtras(extras []string) string {
 
 func buildQuanxSS(ir *core.NodeIR, name, server, port string, includeFastOpen bool, auth *core.NodeIRAuth, pp map[string]any) string {
 	var extras []string
-	plugin := ppString(pp, "plugin")
-	opts, _ := pp["pluginOpts"].(map[string]any)
-	optsMode := ""
-	if opts != nil && opts["mode"] != nil {
-		optsMode = fmt.Sprintf("%v", opts["mode"])
-	}
+	plugin, opts, optsMode, wsTLS := parseSSPluginInfo(pp)
 	if plugin == "obfs-local" || ppString(pp, "obfs") != "" {
 		ob := ppString(pp, "obfs")
 		if ob == "" {
@@ -39,7 +34,7 @@ func buildQuanxSS(ir *core.NodeIR, name, server, port string, includeFastOpen bo
 			extras = append(extras, "obfs-host="+oh)
 		}
 	} else if plugin == "v2ray-plugin" || optsMode == "websocket" {
-		if opts != nil && (opts["tls"] == true || optsMode == "websocket-tls") {
+		if wsTLS {
 			extras = append(extras, "obfs=wss")
 		} else {
 			extras = append(extras, "obfs=ws")
@@ -76,13 +71,7 @@ func buildQuanxVMess(ir *core.NodeIR, name, server, port string, sanitizeTag, in
 		if tr.Path != "" {
 			extras = append(extras, "obfs-uri="+tr.Path)
 		}
-		host := headerHost(tr.Headers)
-		if host == "" {
-			if h, ok := tr.Host.(string); ok {
-				host = h
-			}
-		}
-		if host != "" {
+		if host := resolveTransportHost(tr, false); host != "" {
 			extras = append(extras, "obfs-host="+host)
 		} else if tls.SNI != nil && (!sanitizeTag || *tls.SNI != "") {
 			extras = append(extras, "obfs-host="+*tls.SNI)
@@ -115,13 +104,7 @@ func buildQuanxTrojan(ir *core.NodeIR, name, server, port string, sanitizeTag, i
 		if tr.Path != "" {
 			extras = append(extras, "obfs-uri="+tr.Path)
 		}
-		host := headerHost(tr.Headers)
-		if host == "" {
-			if h, ok := tr.Host.(string); ok {
-				host = h
-			}
-		}
-		if host != "" {
+		if host := resolveTransportHost(tr, false); host != "" {
 			extras = append(extras, "obfs-host="+host)
 		}
 	} else {
@@ -157,13 +140,7 @@ func buildQuanxVLESS(name, server, port string, sanitizeTag, skipCert bool, auth
 		} else {
 			extras = append(extras, "obfs=ws")
 		}
-		host := headerHost(tr.Headers)
-		if host == "" {
-			if h, ok := tr.Host.(string); ok {
-				host = h
-			}
-		}
-		if host != "" {
+		if host := resolveTransportHost(tr, false); host != "" {
 			extras = append(extras, "obfs-host="+host)
 		} else if tls.SNI != nil && (!sanitizeTag || *tls.SNI != "") {
 			extras = append(extras, "obfs-host="+*tls.SNI)
@@ -189,11 +166,7 @@ func buildQuanxVLESS(name, server, port string, sanitizeTag, skipCert bool, auth
 		} else {
 			extras = append(extras, "obfs=http")
 		}
-		xHost := headerHost(tr.Headers)
-		if h, ok := tr.Host.(string); ok && h != "" {
-			xHost = h
-		}
-		if xHost != "" {
+		if xHost := resolveTransportHost(tr, true); xHost != "" {
 			extras = append(extras, "obfs-host="+xHost)
 		} else if tls.SNI != nil && (!sanitizeTag || *tls.SNI != "") {
 			extras = append(extras, "obfs-host="+*tls.SNI)

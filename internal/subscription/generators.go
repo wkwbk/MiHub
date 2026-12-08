@@ -62,6 +62,42 @@ func parseClashNodeIRs(nodeList string, opts BuiltinGeneratorOptions) []*core.No
 	return irs
 }
 
+func parseBuiltinNodeIRs(nodeList string, opts BuiltinGeneratorOptions) []*core.NodeIR {
+	nodeUrls := ParseNodeURLLines(nodeList, true)
+	return core.ParseURLsToNodeIRs(nodeUrls, core.BatchParseOptions{
+		AddFlagEmoji:   opts.AddFlagEmoji,
+		EnableUDP:      opts.EnableUdp,
+		EnableTFO:      opts.EnableTfo,
+		SkipCertVerify: boolVal(opts.SkipCertVerify),
+	})
+}
+
+func filterUnusedDNSProxyGroup(groups []RegionPolicyGroup, opts BuiltinGeneratorOptions) []RegionPolicyGroup {
+	if strings.TrimSpace(opts.CustomDnsOverride) == "" || strings.Contains(opts.CustomDnsOverride, DNSProxyGroup) {
+		return groups
+	}
+	filtered := make([]RegionPolicyGroup, 0, len(groups))
+	for _, g := range groups {
+		if g.Name != DNSProxyGroup {
+			filtered = append(filtered, g)
+		}
+	}
+	return filtered
+}
+
+func resolveIniProxyGroupLines(nodes []RegionGroupNode, opts BuiltinGeneratorOptions, icons map[string]string) (ResolveBuiltinPolicyGroupsResult, []string) {
+	resolved := ResolveBuiltinPolicyGroups(nodes, opts)
+	groups := resolved.ProxyGroups
+	if resolved.IsRelay {
+		groups = ApplyIniRelayGroupPair(groups, nodes)
+	}
+	lines := make([]string, 0, len(groups))
+	for _, g := range groups {
+		lines = append(lines, FormatIniProxyGroupLine(g, icons, false, false, g.Proxies))
+	}
+	return resolved, lines
+}
+
 func toRegionGroupNodesFromIRs(irs []*core.NodeIR) []RegionGroupNode {
 	out := make([]RegionGroupNode, 0, len(irs))
 	for _, ir := range irs {
@@ -212,15 +248,7 @@ func GenerateBuiltinClashConfig(nodeList string, opts BuiltinGeneratorOptions) s
 		}
 	}
 
-	if strings.TrimSpace(opts.CustomDnsOverride) != "" && !strings.Contains(opts.CustomDnsOverride, DNSProxyGroup) {
-		var filtered []RegionPolicyGroup
-		for _, g := range proxyGroups {
-			if g.Name != DNSProxyGroup {
-				filtered = append(filtered, g)
-			}
-		}
-		proxyGroups = filtered
-	}
+	proxyGroups = filterUnusedDNSProxyGroup(proxyGroups, opts)
 
 	dnsConfig := ResolveSafeDnsConfig(opts.CustomDnsOverride, opts.DnsMode, DNSProxyGroup, opts.SubscriptionDnsPolicies)
 	geoxOM := NewOrderedMap()
@@ -265,16 +293,9 @@ func GenerateProxiesOnly(nodeList string, opts BuiltinGeneratorOptions) string {
 
 // GenerateBuiltinSingboxConfig generates complete Sing-Box 1.12/1.14+ JSON configuration.
 func GenerateBuiltinSingboxConfig(nodeList string, opts BuiltinGeneratorOptions) string {
-	nodeUrls := ParseNodeURLLines(nodeList, true)
 	useHttpClients := IsSingbox114OrLater(opts.UserAgent, opts.SearchParams)
 	allowSnell := !IsSingboxBefore114(opts.UserAgent, opts.SearchParams)
-
-	nodeIRs := core.ParseURLsToNodeIRs(nodeUrls, core.BatchParseOptions{
-		AddFlagEmoji:   opts.AddFlagEmoji,
-		EnableUDP:      opts.EnableUdp,
-		EnableTFO:      opts.EnableTfo,
-		SkipCertVerify: boolVal(opts.SkipCertVerify),
-	})
+	nodeIRs := parseBuiltinNodeIRs(nodeList, opts)
 
 	var outbounds, endpoints, nodeItems []*OrderedMap
 	var allRegionNodes []RegionGroupNode
@@ -484,15 +505,7 @@ func GenerateBuiltinShadowrocketConfig(nodeList string, opts BuiltinGeneratorOpt
 		}
 	}
 
-	if strings.TrimSpace(opts.CustomDnsOverride) != "" && !strings.Contains(opts.CustomDnsOverride, DNSProxyGroup) {
-		var next []RegionPolicyGroup
-		for _, g := range proxyGroups {
-			if g.Name != DNSProxyGroup {
-				next = append(next, g)
-			}
-		}
-		proxyGroups = next
-	}
+	proxyGroups = filterUnusedDNSProxyGroup(proxyGroups, opts)
 
 	_, domesticDNS, _, _ := ResolveDnsPolicy(opts.CustomDnsOverride, opts.DnsMode)
 	normalizedGroups := make([]RegionPolicyGroup, len(proxyGroups))
@@ -549,13 +562,7 @@ func GenerateBuiltinSurgeConfig(nodeList string, opts BuiltinGeneratorOptions) s
 	if interval <= 0 {
 		interval = 86400
 	}
-	nodeUrls := ParseNodeURLLines(nodeList, true)
-	nodeIRs := core.ParseURLsToNodeIRs(nodeUrls, core.BatchParseOptions{
-		AddFlagEmoji:   opts.AddFlagEmoji,
-		EnableUDP:      opts.EnableUdp,
-		EnableTFO:      opts.EnableTfo,
-		SkipCertVerify: boolVal(opts.SkipCertVerify),
-	})
+	nodeIRs := parseBuiltinNodeIRs(nodeList, opts)
 
 	type surgeRes struct {
 		res *SurgeProxyExportResult
@@ -607,15 +614,7 @@ func GenerateBuiltinSurgeConfig(nodeList string, opts BuiltinGeneratorOptions) s
 		"[Proxy]\nDIRECT = direct\n" + strings.Join(finalLines, "\n"),
 	}
 
-	resolved := ResolveBuiltinPolicyGroups(groupingNodes, opts)
-	groups := resolved.ProxyGroups
-	if resolved.IsRelay {
-		groups = ApplyIniRelayGroupPair(groups, groupingNodes)
-	}
-	groupLines := make([]string, 0, len(groups))
-	for _, g := range groups {
-		groupLines = append(groupLines, FormatIniProxyGroupLine(g, nil, false, false, g.Proxies))
-	}
+	resolved, groupLines := resolveIniProxyGroupLines(groupingNodes, opts, nil)
 	sections = append(sections, "[Proxy Group]\n"+strings.Join(groupLines, "\n"))
 
 	visOpts := opts
@@ -651,13 +650,7 @@ func GenerateBuiltinLoonConfig(nodeList string, opts BuiltinGeneratorOptions) st
 	if interval <= 0 {
 		interval = 86400
 	}
-	nodeUrls := ParseNodeURLLines(nodeList, true)
-	nodeIRs := core.ParseURLsToNodeIRs(nodeUrls, core.BatchParseOptions{
-		AddFlagEmoji:   opts.AddFlagEmoji,
-		EnableUDP:      opts.EnableUdp,
-		EnableTFO:      opts.EnableTfo,
-		SkipCertVerify: boolVal(opts.SkipCertVerify),
-	})
+	nodeIRs := parseBuiltinNodeIRs(nodeList, opts)
 
 	var proxyLines []string
 	var nodesWithMeta []RegionGroupNode
@@ -689,15 +682,7 @@ func GenerateBuiltinLoonConfig(nodeList string, opts BuiltinGeneratorOptions) st
 		"[Proxy]\nDIRECT = direct\n"+strings.Join(proxyLines, "\n"),
 	)
 
-	resolved := ResolveBuiltinPolicyGroups(nodesWithMeta, opts)
-	groups := resolved.ProxyGroups
-	if resolved.IsRelay {
-		groups = ApplyIniRelayGroupPair(groups, nodesWithMeta)
-	}
-	groupLines := make([]string, 0, len(groups))
-	for _, g := range groups {
-		groupLines = append(groupLines, FormatIniProxyGroupLine(g, PolicyGroupIcons, false, false, g.Proxies))
-	}
+	resolved, groupLines := resolveIniProxyGroupLines(nodesWithMeta, opts, PolicyGroupIcons)
 	sections = append(sections, "[Proxy Group]\n"+strings.Join(groupLines, "\n"))
 
 	visOpts := opts
@@ -736,13 +721,7 @@ func GenerateBuiltinQuanxConfig(nodeList string, opts BuiltinGeneratorOptions) s
 	if interval <= 0 {
 		interval = 86400
 	}
-	nodeUrls := ParseNodeURLLines(nodeList, true)
-	nodeIRs := core.ParseURLsToNodeIRs(nodeUrls, core.BatchParseOptions{
-		AddFlagEmoji:   opts.AddFlagEmoji,
-		EnableUDP:      opts.EnableUdp,
-		EnableTFO:      opts.EnableTfo,
-		SkipCertVerify: boolVal(opts.SkipCertVerify),
-	})
+	nodeIRs := parseBuiltinNodeIRs(nodeList, opts)
 
 	var proxyLines []string
 	var nodesWithMeta []RegionGroupNode

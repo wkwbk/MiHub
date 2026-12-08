@@ -60,13 +60,7 @@ func appendShadowrocketTransport(parts *[]string, tr *core.NodeIRTransport) {
 			p = "/"
 		}
 		*parts = append(*parts, "obfs=websocket", "obfs-uri="+srScalar(p))
-		host := headerHost(tr.Headers)
-		if host == "" {
-			if h, ok := tr.Host.(string); ok {
-				host = h
-			}
-		}
-		if host != "" {
+		if host := resolveTransportHost(tr, false); host != "" {
 			*parts = append(*parts, "obfs-host="+srScalar(host))
 		}
 	case "grpc":
@@ -79,12 +73,7 @@ func buildShadowrocketSS(server, port string, auth *core.NodeIRAuth, pp map[stri
 		return nil, false
 	}
 	parts := []string{"ss", server, port, "method=" + srScalar(auth.Cipher), "password=" + auth.Password}
-	plugin := ppString(pp, "plugin")
-	opts, _ := pp["pluginOpts"].(map[string]any)
-	optsMode := ""
-	if opts != nil && opts["mode"] != nil {
-		optsMode = fmt.Sprintf("%v", opts["mode"])
-	}
+	plugin, opts, optsMode, wsTLS := parseSSPluginInfo(pp)
 	if plugin == "obfs-local" || optsMode == "http" || optsMode == "tls" || ppString(pp, "obfs") != "" {
 		m := optsMode
 		if m == "" {
@@ -119,7 +108,7 @@ func buildShadowrocketSS(server, port string, auth *core.NodeIRAuth, pp map[stri
 		if opts != nil && opts["host"] != nil && fmt.Sprintf("%v", opts["host"]) != "" {
 			parts = append(parts, "obfs-host="+srScalar(opts["host"]))
 		}
-		if opts != nil && (opts["tls"] == true || optsMode == "websocket-tls") {
+		if wsTLS {
 			parts = append(parts, "tls=true")
 		}
 	}

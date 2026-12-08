@@ -70,82 +70,62 @@ func appendBuiltinLoonTlsParams(parts *[]string, ir *core.NodeIR) {
 	}
 }
 
+func appendLoonSSPluginExtras(dst *[]string, quote bool, pp map[string]any) {
+	plugin, opts, optsMode, wsTLS := parseSSPluginInfo(pp)
+	fmtVal := func(v any) string {
+		if quote {
+			return QuoteIniValue(v, false)
+		}
+		return fmt.Sprintf("%v", v)
+	}
+	if plugin == "obfs-local" || ppString(pp, "obfs") != "" {
+		ob := ppString(pp, "obfs")
+		if ob == "" {
+			ob = optsMode
+		}
+		*dst = append(*dst, "obfs-name="+ob)
+		if h := ppString(pp, "obfsHost"); h != "" {
+			*dst = append(*dst, "obfs-host="+fmtVal(h))
+		} else if opts != nil && opts["host"] != nil && fmt.Sprintf("%v", opts["host"]) != "" {
+			*dst = append(*dst, "obfs-host="+fmtVal(opts["host"]))
+		}
+		if u := ppString(pp, "obfsUri"); u != "" {
+			*dst = append(*dst, "obfs-uri="+fmtVal(u))
+		} else if opts != nil && opts["uri"] != nil && fmt.Sprintf("%v", opts["uri"]) != "" {
+			*dst = append(*dst, "obfs-uri="+fmtVal(opts["uri"]))
+		}
+		return
+	}
+	if plugin == "v2ray-plugin" || optsMode == "websocket" {
+		*dst = append(*dst, "transport=ws")
+		if opts != nil && opts["path"] != nil && fmt.Sprintf("%v", opts["path"]) != "" {
+			*dst = append(*dst, "path="+fmtVal(opts["path"]))
+		}
+		if opts != nil && opts["host"] != nil && fmt.Sprintf("%v", opts["host"]) != "" {
+			*dst = append(*dst, "host="+fmtVal(opts["host"]))
+		}
+		if wsTLS {
+			*dst = append(*dst, "over-tls=true")
+		}
+	}
+}
+
 func buildLoonSS(ir *core.NodeIR, name, server, port string, isBuiltin bool, auth *core.NodeIRAuth, pp map[string]any) ([]string, string, bool) {
 	cipher := auth.Cipher
 	if cipher == "" {
 		cipher = "aes-128-gcm"
-	}
-	plugin := ppString(pp, "plugin")
-	opts, _ := pp["pluginOpts"].(map[string]any)
-	optsMode := ""
-	if opts != nil && opts["mode"] != nil {
-		optsMode = fmt.Sprintf("%v", opts["mode"])
 	}
 	if isBuiltin {
 		parts := []string{name + " = Shadowsocks", server, port, cipher, QuoteIniValue(auth.Password, false)}
 		if ir.UDP != nil && *ir.UDP {
 			parts = append(parts, "udp-relay=true")
 		}
-		if plugin == "obfs-local" || ppString(pp, "obfs") != "" {
-			ob := ppString(pp, "obfs")
-			if ob == "" {
-				ob = optsMode
-			}
-			parts = append(parts, "obfs-name="+ob)
-			if h := ppString(pp, "obfsHost"); h != "" {
-				parts = append(parts, "obfs-host="+QuoteIniValue(h, false))
-			} else if opts != nil && opts["host"] != nil && fmt.Sprintf("%v", opts["host"]) != "" {
-				parts = append(parts, "obfs-host="+QuoteIniValue(opts["host"], false))
-			}
-			if u := ppString(pp, "obfsUri"); u != "" {
-				parts = append(parts, "obfs-uri="+QuoteIniValue(u, false))
-			} else if opts != nil && opts["uri"] != nil && fmt.Sprintf("%v", opts["uri"]) != "" {
-				parts = append(parts, "obfs-uri="+QuoteIniValue(opts["uri"], false))
-			}
-		} else if plugin == "v2ray-plugin" || optsMode == "websocket" {
-			parts = append(parts, "transport=ws")
-			if opts != nil && opts["path"] != nil && fmt.Sprintf("%v", opts["path"]) != "" {
-				parts = append(parts, "path="+QuoteIniValue(opts["path"], false))
-			}
-			if opts != nil && opts["host"] != nil && fmt.Sprintf("%v", opts["host"]) != "" {
-				parts = append(parts, "host="+QuoteIniValue(opts["host"], false))
-			}
-			if opts != nil && (opts["tls"] == true || optsMode == "websocket-tls") {
-				parts = append(parts, "over-tls=true")
-			}
-		}
+		appendLoonSSPluginExtras(&parts, true, pp)
 		return parts, "", false
 	}
 
 	var extras []string
-	if plugin == "obfs-local" || ppString(pp, "obfs") != "" {
-		ob := ppString(pp, "obfs")
-		if ob == "" {
-			ob = optsMode
-		}
-		extras = append(extras, "obfs-name="+ob)
-		if h := ppString(pp, "obfsHost"); h != "" {
-			extras = append(extras, "obfs-host="+h)
-		} else if opts != nil && opts["host"] != nil && fmt.Sprintf("%v", opts["host"]) != "" {
-			extras = append(extras, "obfs-host="+fmt.Sprintf("%v", opts["host"]))
-		}
-		if u := ppString(pp, "obfsUri"); u != "" {
-			extras = append(extras, "obfs-uri="+u)
-		} else if opts != nil && opts["uri"] != nil && fmt.Sprintf("%v", opts["uri"]) != "" {
-			extras = append(extras, "obfs-uri="+fmt.Sprintf("%v", opts["uri"]))
-		}
-	} else if plugin == "v2ray-plugin" || optsMode == "websocket" {
-		extras = append(extras, "transport=ws")
-		if opts != nil && opts["path"] != nil && fmt.Sprintf("%v", opts["path"]) != "" {
-			extras = append(extras, "path="+fmt.Sprintf("%v", opts["path"]))
-		}
-		if opts != nil && opts["host"] != nil && fmt.Sprintf("%v", opts["host"]) != "" {
-			extras = append(extras, "host="+fmt.Sprintf("%v", opts["host"]))
-		}
-		if opts != nil && (opts["tls"] == true || optsMode == "websocket-tls") {
-			extras = append(extras, "over-tls=true")
-		}
-	}
+	appendLoonSSPluginExtras(&extras, false, pp)
 	if ir.UDP != nil && *ir.UDP {
 		extras = append(extras, "udp-relay=true")
 	}
@@ -171,13 +151,7 @@ func buildLoonVMess(ir *core.NodeIR, name, server, port string, isBuiltin bool, 
 			if tr.Path != "" {
 				parts = append(parts, "path="+QuoteIniValue(tr.Path, false))
 			}
-			host := headerHost(tr.Headers)
-			if host == "" {
-				if h, ok := tr.Host.(string); ok {
-					host = h
-				}
-			}
-			if host != "" {
+			if host := resolveTransportHost(tr, false); host != "" {
 				parts = append(parts, "host="+QuoteIniValue(host, false))
 			}
 		}
@@ -198,13 +172,7 @@ func buildLoonVMess(ir *core.NodeIR, name, server, port string, isBuiltin bool, 
 		if tr.Path != "" {
 			extras = append(extras, "path="+tr.Path)
 		}
-		host := headerHost(tr.Headers)
-		if host == "" {
-			if h, ok := tr.Host.(string); ok {
-				host = h
-			}
-		}
-		if host != "" {
+		if host := resolveTransportHost(tr, false); host != "" {
 			extras = append(extras, "host="+host)
 		}
 	}
@@ -238,13 +206,7 @@ func buildLoonVLESS(ir *core.NodeIR, name, server, port string, isBuiltin bool, 
 				if tr.Path != "" {
 					parts = append(parts, "path="+QuoteIniValue(tr.Path, false))
 				}
-				host := headerHost(tr.Headers)
-				if host == "" {
-					if h, ok := tr.Host.(string); ok {
-						host = h
-					}
-				}
-				if host != "" {
+				if host := resolveTransportHost(tr, false); host != "" {
 					parts = append(parts, "host="+QuoteIniValue(host, false))
 				}
 			case "grpc":
@@ -255,13 +217,7 @@ func buildLoonVLESS(ir *core.NodeIR, name, server, port string, isBuiltin bool, 
 				if tr.Path != "" {
 					parts = append(parts, "path="+QuoteIniValue(tr.Path, false))
 				}
-				host := ""
-				if h, ok := tr.Host.(string); ok && h != "" {
-					host = h
-				} else {
-					host = headerHost(tr.Headers)
-				}
-				if host != "" {
+				if host := resolveTransportHost(tr, true); host != "" {
 					parts = append(parts, "host="+QuoteIniValue(host, false))
 				}
 				if tr.Mode != "" {
@@ -295,13 +251,7 @@ func buildLoonVLESS(ir *core.NodeIR, name, server, port string, isBuiltin bool, 
 			if tr.Path != "" {
 				extras = append(extras, "path="+tr.Path)
 			}
-			host := headerHost(tr.Headers)
-			if host == "" {
-				if h, ok := tr.Host.(string); ok {
-					host = h
-				}
-			}
-			if host != "" {
+			if host := resolveTransportHost(tr, false); host != "" {
 				extras = append(extras, "host="+host)
 			}
 		case "grpc":
@@ -312,13 +262,7 @@ func buildLoonVLESS(ir *core.NodeIR, name, server, port string, isBuiltin bool, 
 			if tr.Path != "" {
 				extras = append(extras, "path="+tr.Path)
 			}
-			host := ""
-			if h, ok := tr.Host.(string); ok && h != "" {
-				host = h
-			} else {
-				host = headerHost(tr.Headers)
-			}
-			if host != "" {
+			if host := resolveTransportHost(tr, true); host != "" {
 				extras = append(extras, "host="+host)
 			}
 			if tr.Mode != "" {
@@ -358,13 +302,7 @@ func buildLoonTrojan(ir *core.NodeIR, name, server, port string, isBuiltin bool,
 			if tr.Path != "" {
 				parts = append(parts, "path="+QuoteIniValue(tr.Path, false))
 			}
-			host := headerHost(tr.Headers)
-			if host == "" {
-				if h, ok := tr.Host.(string); ok {
-					host = h
-				}
-			}
-			if host != "" {
+			if host := resolveTransportHost(tr, false); host != "" {
 				parts = append(parts, "host="+QuoteIniValue(host, false))
 			}
 		}
@@ -378,13 +316,7 @@ func buildLoonTrojan(ir *core.NodeIR, name, server, port string, isBuiltin bool,
 		if tr.Path != "" {
 			extras = append(extras, "path="+tr.Path)
 		}
-		host := headerHost(tr.Headers)
-		if host == "" {
-			if h, ok := tr.Host.(string); ok {
-				host = h
-			}
-		}
-		if host != "" {
+		if host := resolveTransportHost(tr, false); host != "" {
 			extras = append(extras, "host="+host)
 		}
 	}

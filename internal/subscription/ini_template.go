@@ -4,9 +4,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 
-	"github.com/dlclark/regexp2"
 	"github.com/wkwbk/MiHub/internal/core"
 )
 
@@ -18,7 +16,6 @@ var (
 	iniMainGroupRe      = regexp.MustCompile(`(?i)选择|proxy|default|global|main`)
 	iniMainSelectRe     = regexp.MustCompile(`(?i)选择|Proxy|Default|Global|Main|select`)
 	iniAiGroupNameRe    = regexp.MustCompile(`(?i)人工智能|智能\s*ai|(?:^|[^a-z])(ai|claude|openai|gemini|grok|mistral|deepseek|perplexity|copilot)(?:$|[^a-z])`)
-	hanRunesRe          = regexp.MustCompile(`[\x{4e00}-\x{9fa5}]+`)
 	nonSemanticStartRe  = regexp.MustCompile(`^[^\x{4e00}-\x{9fa5}A-Za-z0-9]+`)
 	semanticSepRe       = regexp.MustCompile(`[\s_-]+`)
 )
@@ -414,14 +411,12 @@ func resolveGroupFilters(model *UnifiedTemplateModel) {
 				}
 				continue
 			}
-			re, err := regexp2.Compile(filter, regexp2.IgnoreCase)
-			if err != nil {
+			re := compileSafeTemplateRegex(filter, "i")
+			if re == nil {
 				continue
 			}
-			re.MatchTimeout = 200 * time.Millisecond
 			for _, name := range proxyNames {
-				matched, err := re.MatchString(name)
-				if err == nil && matched && !seen[name] {
+				if core.UserRegexMatch(re, name) && !seen[name] {
 					seen[name] = true
 					members = append(members, name)
 				}

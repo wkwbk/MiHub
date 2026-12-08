@@ -3,7 +3,6 @@ package subscription
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -24,11 +23,11 @@ import (
 )
 
 const (
-	DefaultFetchTimeout      = 15 * time.Second
-	DefaultMaxSubBodyBytes   = 10 * 1024 * 1024
-	DefaultFetchConcurrency  = 6
-	ShortCacheTTL            = 5 * time.Minute
-	SuspiciousDropRatio      = 0.30
+	DefaultFetchTimeout     = 15 * time.Second
+	DefaultMaxSubBodyBytes  = 10 * 1024 * 1024
+	DefaultFetchConcurrency = 6
+	ShortCacheTTL           = 5 * time.Minute
+	SuspiciousDropRatio     = 0.30
 )
 
 var (
@@ -88,14 +87,10 @@ type FetchSubscriptionResult struct {
 }
 
 // GetProcessedUserAgent resolves the User-Agent string for fetching an upstream subscription.
-func GetProcessedUserAgent(baseUA, targetURL string) string {
+func GetProcessedUserAgent(baseUA, _ string) string {
 	ua := strings.TrimSpace(baseUA)
 	if ua == "" {
-		ua = "v2rayN/7.23"
-	}
-	lower := strings.ToLower(targetURL)
-	if strings.Contains(lower, "sub") && !strings.Contains(strings.ToLower(ua), "clash") && !strings.Contains(strings.ToLower(ua), "v2ray") {
-		return ua
+		return "v2rayN/7.23"
 	}
 	return ua
 }
@@ -233,10 +228,7 @@ func ParseProfileTitleHeader(raw string) string {
 	if strings.HasPrefix(strings.ToLower(trimmed), "base64:") {
 		b64 := strings.TrimSpace(trimmed[len("base64:"):])
 		if b64 != "" {
-			if rawBytes, err := base64.StdEncoding.DecodeString(b64); err == nil && len(rawBytes) > 0 {
-				return strings.TrimSpace(string(rawBytes))
-			}
-			if rawBytes, err := base64.RawStdEncoding.DecodeString(b64); err == nil && len(rawBytes) > 0 {
+			if rawBytes, err := core.Base64ToBytes(b64); err == nil && len(rawBytes) > 0 {
 				return strings.TrimSpace(string(rawBytes))
 			}
 		}
@@ -633,14 +625,14 @@ func resolveSubscriptionWithCacheInner(
 		name, _ := sub["name"].(string)
 		rawURL, _ := sub["url"].(string)
 		return FetchSubscriptionResult{
-			ID:           id,
-			Name:         name,
-			URL:          rawURL,
-			Success:      true,
-			Nodes:        cached.Nodes,
+			ID:            id,
+			Name:          name,
+			URL:           rawURL,
+			Success:       true,
+			Nodes:         cached.Nodes,
 			RealNodeCount: cached.RealNodeCount,
-			UserInfo:     cached.UserInfo,
-			DetectedName: cached.DetectedName,
+			UserInfo:      cached.UserInfo,
+			DetectedName:  cached.DetectedName,
 			FromCache:     true,
 			UpdatedAt:     cached.UpdatedAt,
 			AttemptedAt:   cached.UpdatedAt,

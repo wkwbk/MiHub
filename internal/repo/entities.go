@@ -14,10 +14,11 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/wkwbk/MiHub/internal/core"
 )
 
 var (
-	nodeProtocolRegex = regexp.MustCompile(`(?i)^(vmess|vless|trojan|ss|ssr|ssd|hysteria|hysteria2|hy|hy2|tuic|wireguard|wg|snell|anytls|mieru|mierus|v2rayn|naive\+https|naive\+http|naive\+quic|socks5|socks5-tls|socks):\/\/`)
 	httpURLRegex      = regexp.MustCompile(`(?i)^https?:\/\/.+`)
 	httpProxyQueryKey = map[string]struct{}{
 		"sni": {}, "peer": {}, "allowinsecure": {}, "insecure": {},
@@ -210,7 +211,7 @@ func IsValidManualNodeURL(rawURL string) bool {
 	if strings.HasPrefix(strings.ToLower(trimmed), "http://") || strings.HasPrefix(strings.ToLower(trimmed), "https://") {
 		return IsExplicitManualHTTPProxyURL(trimmed)
 	}
-	return nodeProtocolRegex.MatchString(trimmed)
+	return core.NodeProtocolRegex.MatchString(trimmed)
 }
 
 // IsManualNodeRecord determines whether an entity belongs in the `nodes` table instead of `subscriptions`.
