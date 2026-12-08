@@ -66,12 +66,15 @@ var (
 )
 
 type probeService struct {
-	cache              *repo.CacheRepo
-	allowPrivateFetch  bool
-	allowPrivateTcping bool
-	httpTransport      http.RoundTripper
-	dohEndpoint        string
-	ipAPIEndpoint      string
+	cache                  *repo.CacheRepo
+	allowPrivateFetch      bool
+	allowPrivateTcping     bool
+	httpTransport          http.RoundTripper
+	dohEndpoint            string
+	ipAPIEndpoint          string
+	cnPconlineEndpoint     string
+	cnIPCNEndpoint         string
+	cnLocationTestOverride bool
 }
 
 type tcpingTarget struct {
@@ -88,6 +91,7 @@ type inspectNodeInput struct {
 type ipGeoInfo struct {
 	CountryCode string `json:"countryCode"`
 	Country     string `json:"country"`
+	Region      string `json:"region,omitempty"`
 	City        string `json:"city,omitempty"`
 	ASN         string `json:"asn"`
 	Org         string `json:"org"`
@@ -104,6 +108,9 @@ func (s *probeService) ConfigureTestHooks(allowPrivateFetch, allowPrivateTcping 
 	s.httpTransport = tr
 	s.dohEndpoint = dohEp
 	s.ipAPIEndpoint = ipApiEp
+	if ipApiEp != "" || tr != nil {
+		s.cnLocationTestOverride = true
+	}
 }
 
 // Tcping runs concurrent TCP dial probes (concurrency 10) with SSRF/private-IP guards.
@@ -343,7 +350,7 @@ func (s *probeService) lookupIPGeoBatch(ctx context.Context, ipsSet map[string]s
 		}
 		chunk := missingIPs[i:end]
 		batchReqBytes, _ := json.Marshal(chunk)
-		ipAPIEndpoint := "http://ip-api.com/batch?fields=status,message,query,countryCode,country,city,as,org,isp"
+		ipAPIEndpoint := "http://ip-api.com/batch?fields=status,message,query,countryCode,country,regionName,city,as,org,isp"
 		if s.ipAPIEndpoint != "" {
 			ipAPIEndpoint = s.ipAPIEndpoint
 		}
@@ -365,6 +372,7 @@ func (s *probeService) lookupIPGeoBatch(ctx context.Context, ipsSet map[string]s
 			Query       string `json:"query"`
 			CountryCode string `json:"countryCode"`
 			Country     string `json:"country"`
+			RegionName  string `json:"regionName"`
 			City        string `json:"city"`
 			As          string `json:"as"`
 			Org         string `json:"org"`
@@ -387,6 +395,7 @@ func (s *probeService) lookupIPGeoBatch(ctx context.Context, ipsSet map[string]s
 				g := ipGeoInfo{
 					CountryCode: row.CountryCode,
 					Country:     row.Country,
+					Region:      row.RegionName,
 					City:        row.City,
 					ASN:         strings.ToUpper(asn),
 					Org:         org,

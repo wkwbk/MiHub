@@ -1001,18 +1001,15 @@ func (rt *Router) recordSubscriptionAccessAsync(
 		var geo ipGeoInfo
 		var hasGeo bool
 		if rt.probe != nil && clientIP != "N/A" {
-			geoCtx, geoCancel := context.WithTimeout(ctx, 3*time.Second)
-			geoMap := rt.probe.lookupIPGeoBatch(geoCtx, map[string]struct{}{clientIP: {}}, false)
+			geoCtx, geoCancel := context.WithTimeout(ctx, 6*time.Second)
+			geo, hasGeo = rt.probe.lookupClientIPGeo(geoCtx, clientIP, cfCountry)
 			geoCancel()
-			if g, ok := geoMap[clientIP]; ok && (g.Country != "" || g.CountryCode != "" || g.City != "" || g.ISP != "" || g.Org != "" || g.ASN != "") {
-				geo = g
-				hasGeo = true
-			}
 		}
 		if !hasGeo && cfCountry != "" {
 			geo.CountryCode = cfCountry
 			hasGeo = true
 		}
+		displayCity := formatGeoCityDisplay(geo)
 
 		if writeAccessLog && rt.accessLogs != nil {
 			persistMode := strings.ToLower(trimmedStr(settingsCopy, "accessLogPersistenceMode"))
@@ -1076,7 +1073,7 @@ func (rt *Router) recordSubscriptionAccessAsync(
 				if hasGeo {
 					entry["geoInfo"] = map[string]any{
 						"country": geoCountry,
-						"city":    strings.TrimSpace(geo.City),
+						"city":    displayCity,
 						"isp":     geoISP,
 						"asn":     geoASN,
 					}
@@ -1107,9 +1104,9 @@ func (rt *Router) recordSubscriptionAccessAsync(
 				htmlBuf.WriteString("\n<b>国家:</b> <code>" + html.EscapeString(country) + "</code>")
 				plainBuf.WriteString("\n国家: " + country)
 			}
-			if city := strings.TrimSpace(geo.City); city != "" {
-				htmlBuf.WriteString("\n<b>城市:</b> <code>" + html.EscapeString(city) + "</code>")
-				plainBuf.WriteString("\n城市: " + city)
+			if displayCity != "" {
+				htmlBuf.WriteString("\n<b>城市:</b> <code>" + html.EscapeString(displayCity) + "</code>")
+				plainBuf.WriteString("\n城市: " + displayCity)
 			}
 			isp := strings.TrimSpace(geo.ISP)
 			if isp == "" {
