@@ -1,32 +1,90 @@
+<script lang="ts">
+import { markRaw, shallowReactive, type Component } from 'vue';
+import { isChunkLoadError, shouldReloadForChunkError } from '@/utils/chunk-reload.js';
+
+type SectionKey = 'basic' | 'home' | 'global' | 'transform' | 'service' | 'custom-page' | 'cloud-backup' | 'system';
+
+type SectionModule = { default?: Component } | Component;
+type SectionLoader = () => Promise<SectionModule>;
+
+const sectionLoaders: Record<SectionKey, SectionLoader> = {
+  basic: () => import('@/components/settings/sections/BasicSettings.vue'),
+  home: () => import('@/components/settings/sections/HomeSettings.vue'),
+  global: () => import('@/components/settings/sections/GlobalSettings.vue'),
+  transform: () => import('@/components/settings/sections/TransformSettings.vue'),
+  service: () => import('@/components/settings/sections/ServiceSettings.vue'),
+  'custom-page': () => import('@/components/settings/sections/CustomPagesSettings.vue'),
+  'cloud-backup': () => import('@/components/settings/sections/CloudBackupSettings.vue'),
+  system: () => import('@/components/settings/sections/SystemSettings.vue'),
+};
+
+const sectionKeysByTab: Record<string, readonly SectionKey[]> = {
+  basic: ['basic'],
+  home: ['home'],
+  global: ['global'],
+  transform: ['transform'],
+  service: ['service'],
+  'custom-page': ['custom-page'],
+  system: ['cloud-backup', 'system'],
+};
+
+const resolvedSections = shallowReactive<Partial<Record<SectionKey, Component>>>({});
+const failedSections = shallowReactive<Partial<Record<SectionKey, boolean>>>({});
+const pendingSectionLoads = new Map<SectionKey, Promise<Component | null>>();
+
+function unwrapSectionModule(mod: SectionModule): Component | null {
+  if (!mod) return null;
+  if (typeof mod === 'object' && 'default' in mod && mod.default) {
+    return markRaw(mod.default);
+  }
+  return markRaw(mod as Component);
+}
+
+function loadSection(key: SectionKey): Promise<Component | null> {
+  if (resolvedSections[key]) {
+    return Promise.resolve(resolvedSections[key]!);
+  }
+  const existing = pendingSectionLoads.get(key);
+  if (existing) return existing;
+
+  failedSections[key] = false;
+  const promise = Promise.resolve()
+    .then(() => sectionLoaders[key]())
+    .then((mod) => {
+      const comp = unwrapSectionModule(mod);
+      if (comp) {
+        resolvedSections[key] = comp;
+      }
+      return comp;
+    })
+    .catch((error) => {
+      if (isChunkLoadError(error) && shouldReloadForChunkError()) {
+        window.location.reload();
+        return null;
+      }
+      failedSections[key] = true;
+      return null;
+    })
+    .finally(() => {
+      pendingSectionLoads.delete(key);
+    });
+
+  pendingSectionLoads.set(key, promise);
+  return promise;
+}
+</script>
+
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Loader2, Save } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import SettingsLayout from '@/components/layout/SettingsLayout.vue';
 import SettingsSidebar from '@/components/settings/SettingsSidebar.vue';
-import { prefetchLoader, scheduleIdlePrefetch } from '@/utils/prefetch.js';
+import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
 import type { BackupScope } from '@/composables/useBackupLogic.js';
 import type { LocalBackupExportParams } from '@/lib/api.js';
 import type { DisguiseConfig } from '@/composables/useSettingsLogic.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
-
-const loadBasicSettings = () => import('@/components/settings/sections/BasicSettings.vue');
-const loadHomeSettings = () => import('@/components/settings/sections/HomeSettings.vue');
-const loadGlobalSettings = () => import('@/components/settings/sections/GlobalSettings.vue');
-const loadTransformSettings = () => import('@/components/settings/sections/TransformSettings.vue');
-const loadServiceSettings = () => import('@/components/settings/sections/ServiceSettings.vue');
-const loadCustomPagesSettings = () => import('@/components/settings/sections/CustomPagesSettings.vue');
-const loadCloudBackupSettings = () => import('@/components/settings/sections/CloudBackupSettings.vue');
-const loadSystemSettings = () => import('@/components/settings/sections/SystemSettings.vue');
-
-const BasicSettings = defineAsyncComponent(loadBasicSettings);
-const HomeSettings = defineAsyncComponent(loadHomeSettings);
-const GlobalSettings = defineAsyncComponent(loadGlobalSettings);
-const TransformSettings = defineAsyncComponent(loadTransformSettings);
-const ServiceSettings = defineAsyncComponent(loadServiceSettings);
-const CustomPagesSettings = defineAsyncComponent(loadCustomPagesSettings);
-const CloudBackupSettings = defineAsyncComponent(loadCloudBackupSettings);
-const SystemSettings = defineAsyncComponent(loadSystemSettings);
 
 /**
  * 设置界面的共享内容区。
@@ -73,6 +131,7 @@ const emit = defineEmits<{
   'update:activeTab': [value: string];
   'update:settings': [value: AppSettingsConfig];
   'update:disguiseConfig': [value: DisguiseConfig];
+  'content-ready': [tab: string];
   save: [];
 }>();
 
@@ -91,32 +150,23 @@ const disguiseConfigModel = computed<DisguiseConfig>({
   set: (value: DisguiseConfig) => emit('update:disguiseConfig', value),
 });
 
-const sectionLoadersByTab: Record<string, Array<() => unknown>> = {
-  basic: [loadBasicSettings],
-  home: [loadHomeSettings],
-  global: [loadGlobalSettings],
-  transform: [loadTransformSettings],
-  service: [loadServiceSettings],
-  'custom-page': [loadCustomPagesSettings],
-  system: [loadCloudBackupSettings, loadSystemSettings],
-};
-
-function prefetchTabSections(tab: string): void {
-  const loaders = sectionLoadersByTab[tab];
-  if (!loaders) return;
-  for (const loader of loaders) {
-    prefetchLoader(loader);
+function ensureTabSectionsLoaded(tab: string): void {
+  const keys = sectionKeysByTab[tab];
+  if (!keys) return;
+  for (const key of keys) {
+    void loadSection(key);
   }
 }
 
 // 仅在首次访问对应 tab 时才挂载该分区组件，后续切换通过 v-show 保留内部状态；
-// 同时立即预加载当前激活 tab 的异步 chunk，与 /api/settings 请求并行，避免串行瀑布等待
+// 同时立即预加载当前激活 tab 的异步 chunk，与 /api/settings 请求并行，
+// 且保持加载态卡片直到数据与当前分区组件都就绪后再原子切换，避免中间闪现空白背景
 const visitedTabs = ref<Set<string>>(new Set(props.activeTab ? [props.activeTab] : []));
 watch(
   () => props.activeTab,
   (tab) => {
     if (!tab) return;
-    prefetchTabSections(tab);
+    ensureTabSectionsLoaded(tab);
     if (!visitedTabs.value.has(tab)) {
       const next = new Set(visitedTabs.value);
       next.add(tab);
@@ -125,6 +175,27 @@ watch(
   },
   { immediate: true },
 );
+
+const activeTabSectionKeys = computed<readonly SectionKey[]>(() => sectionKeysByTab[props.activeTab] ?? []);
+const isActiveTabReady = computed(() => activeTabSectionKeys.value.every((key) => Boolean(resolvedSections[key])));
+const hasActiveTabLoadError = computed(
+  () => !isActiveTabReady.value && activeTabSectionKeys.value.some((key) => Boolean(failedSections[key])),
+);
+const showLoadingCard = computed(() => props.isLoading || (!isActiveTabReady.value && !hasActiveTabLoadError.value));
+
+watch(showLoadingCard, (loading, wasLoading) => {
+  if (wasLoading && !loading && !hasActiveTabLoadError.value) {
+    emit('content-ready', props.activeTab);
+  }
+});
+
+function retryActiveTabSections(): void {
+  for (const key of activeTabSectionKeys.value) {
+    if (!resolvedSections[key]) {
+      void loadSection(key);
+    }
+  }
+}
 
 const currentTabLabel = computed(() => {
   switch (props.activeTab) {
@@ -168,16 +239,9 @@ function handleSaveShortcut(event: KeyboardEvent): void {
 let cancelSectionsPrefetch: () => void = () => {};
 
 onMounted(() => {
-  cancelSectionsPrefetch = scheduleIdlePrefetch([
-    loadBasicSettings,
-    loadHomeSettings,
-    loadGlobalSettings,
-    loadTransformSettings,
-    loadServiceSettings,
-    loadCustomPagesSettings,
-    loadCloudBackupSettings,
-    loadSystemSettings,
-  ]);
+  cancelSectionsPrefetch = scheduleIdlePrefetch(
+    (Object.keys(sectionLoaders) as SectionKey[]).map((key) => () => loadSection(key)),
+  );
   if (typeof window !== 'undefined') {
     window.addEventListener('keydown', handleSaveShortcut);
   }
@@ -197,38 +261,73 @@ onUnmounted(() => {
       <SettingsSidebar v-model:activeTab="activeTabModel" />
     </template>
 
-    <div v-if="isLoading" class="text-center p-12 rounded-md border border-line bg-surface card-shadow">
+    <div
+      v-if="showLoadingCard"
+      class="text-center p-12 rounded-md border border-line bg-surface card-shadow"
+      data-testid="settings-loading-card"
+    >
       <Loader2 class="animate-spin h-6 w-6 text-fg-muted mx-auto mb-3" />
       <p class="text-xs text-fg-subtle">{{ t('settings.loading') }}</p>
     </div>
 
-    <div v-else :aria-label="currentTabLabel" class="flex flex-col gap-4 w-full" role="tabpanel">
-      <BasicSettings
-        v-if="visitedTabs.has('basic')"
+    <div
+      v-else-if="hasActiveTabLoadError"
+      class="text-center p-12 rounded-md border border-line bg-surface card-shadow"
+      data-testid="settings-load-error-card"
+    >
+      <p class="text-xs text-fg-subtle mb-3">{{ t('settings.loadFailed') }}</p>
+      <button
+        class="h-7 px-3 rounded-md text-xs font-medium border border-line bg-surface text-fg hover:bg-hover hover:border-line-strong transition-colors cursor-pointer"
+        type="button"
+        @click="retryActiveTabSections"
+      >
+        {{ t('common.retry') }}
+      </button>
+    </div>
+
+    <div
+      v-if="!isLoading"
+      v-show="!showLoadingCard && !hasActiveTabLoadError"
+      :aria-label="currentTabLabel"
+      class="flex flex-col gap-4 w-full"
+      role="tabpanel"
+    >
+      <component
+        :is="resolvedSections.basic"
+        v-if="visitedTabs.has('basic') && resolvedSections.basic"
         v-show="activeTab === 'basic'"
         v-model:disguise-config="disguiseConfigModel"
         v-model:settings="settingsModel"
         :highlighted-focus-id="highlightedFocusId"
       />
-      <HomeSettings v-if="visitedTabs.has('home')" v-show="activeTab === 'home'" v-model:settings="settingsModel" />
-      <GlobalSettings
-        v-if="visitedTabs.has('global')"
+      <component
+        :is="resolvedSections.home"
+        v-if="visitedTabs.has('home') && resolvedSections.home"
+        v-show="activeTab === 'home'"
+        v-model:settings="settingsModel"
+      />
+      <component
+        :is="resolvedSections.global"
+        v-if="visitedTabs.has('global') && resolvedSections.global"
         v-show="activeTab === 'global'"
         v-model:settings="settingsModel"
       />
-      <TransformSettings
-        v-if="visitedTabs.has('transform')"
+      <component
+        :is="resolvedSections.transform"
+        v-if="visitedTabs.has('transform') && resolvedSections.transform"
         v-show="activeTab === 'transform'"
         v-model:settings="settingsModel"
       />
-      <ServiceSettings
-        v-if="visitedTabs.has('service')"
+      <component
+        :is="resolvedSections.service"
+        v-if="visitedTabs.has('service') && resolvedSections.service"
         v-show="activeTab === 'service'"
         v-model:settings="settingsModel"
         :highlighted-focus-id="highlightedFocusId"
       />
-      <CustomPagesSettings
-        v-if="visitedTabs.has('custom-page')"
+      <component
+        :is="resolvedSections['custom-page']"
+        v-if="visitedTabs.has('custom-page') && resolvedSections['custom-page']"
         v-show="activeTab === 'custom-page'"
         v-model:settings="settingsModel"
         :is-active="activeTab === 'custom-page'"
@@ -236,9 +335,14 @@ onUnmounted(() => {
         :save-disabled="saveDisabled"
         @save="handleSaveClick"
       />
-      <div v-if="visitedTabs.has('system')" v-show="activeTab === 'system'" class="space-y-4">
-        <CloudBackupSettings v-model:settings="settingsModel" />
-        <SystemSettings
+      <div
+        v-if="visitedTabs.has('system') && resolvedSections['cloud-backup'] && resolvedSections.system"
+        v-show="activeTab === 'system'"
+        class="space-y-4"
+      >
+        <component :is="resolvedSections['cloud-backup']" v-model:settings="settingsModel" />
+        <component
+          :is="resolvedSections.system"
           v-model:settings="settingsModel"
           :exportBackup="exportBackup ?? undefined"
           :handleReset="handleReset ?? undefined"

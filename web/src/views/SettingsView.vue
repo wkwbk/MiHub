@@ -163,6 +163,12 @@ onUnmounted(() => {
   if (highlightTimer !== null) clearTimeout(highlightTimer);
 });
 
+function handleContentReady(): void {
+  if (resolveSettingsFocusTab(route.query?.focus)) {
+    applyFocusFromQuery();
+  }
+}
+
 function handleSettingsUpdate(nextSettings: AppSettingsConfig): void {
   if (isRef(settings)) {
     settings.value = nextSettings;
@@ -194,6 +200,7 @@ function handleDisguiseConfigUpdate(nextDisguise: DisguiseConfig): void {
       :is-saving="isSaving"
       :settings="settings"
       layout-class="h-full"
+      @content-ready="handleContentReady"
       @save="handleSave"
       @update:active-tab="handleActiveTabUpdate"
       @update:disguise-config="handleDisguiseConfigUpdate"
