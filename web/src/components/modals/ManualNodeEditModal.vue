@@ -18,12 +18,12 @@ import TagInput from '@/components/ui/TagInput.vue';
 import LineNumberTextarea from '@/components/ui/LineNumberTextarea.vue';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { useSubscriptions } from '@/composables/useSubscriptions.js';
-import { needsServerParsing, useBulkImportLogic } from '@/composables/useBulkImportLogic.js';
+import { isClientProxyConfigLine, needsServerParsing, useBulkImportLogic } from '@/composables/useBulkImportLogic.js';
 import { useManualNodes } from '@/composables/useManualNodes.js';
 import { getManualNodeProtocol, isManualNodeEntry } from '@/composables/manual-nodes/filters.js';
 import { hasExplicitNodeName, reconcileImportedManualNodes } from '@/composables/manual-nodes/node-identity.js';
 import { useI18n } from '@/i18n/index.js';
-import { parseQuantumultXConfig, parseSurgeConfig } from '@/core/protocols/index.js';
+import { parseSubscriptionContent } from '@/lib/api.js';
 import { IMPORT_FILE_ACCEPT, readFilesAsText } from '@/utils/import-file.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import { buildAutoTagName } from '@/utils/auto-tag-name.js';
@@ -233,7 +233,8 @@ const handleConfirm = async () => {
   // v2rayn:// 私有分享格式、Clash YAML、sing-box JSON 前端解析不了，
   // 单行粘贴时也要交给后端转成标准 URI，否则会被原样存成一个坏节点
   const rawUrl = (props.editingNode?.url || '').trim();
-  const requiresServerParsing = props.isNew && rawUrl && needsServerParsing(rawUrl);
+  const isSingleClientConfig = props.isNew && !isMultiLine.value && isClientProxyConfigLine(rawUrl);
+  const requiresServerParsing = props.isNew && rawUrl && !isSingleClientConfig && needsServerParsing(rawUrl);
 
   if (props.isNew && props.editingNode && (isMultiLine.value || requiresServerParsing)) {
     // 多行批量导入 / 需后端转换：未填写标签时自动生成一个批次标签
@@ -259,19 +260,27 @@ const handleConfirm = async () => {
     return;
   }
 
-  // 单行模式下检测 Surge/Quantumult X 配置格式并自动转换，并对节点链接做导入前清洗
+  // 单行模式下检测 Surge/Quantumult X 配置格式并交由后端转换，再对节点链接做导入前清洗
   if (!isMultiLine.value && props.editingNode?.url) {
     const patch: Partial<ManualNodeItem> = {
       url: props.editingNode.url,
     };
-    if (props.isNew) {
-      const surgeNodes = parseSurgeConfig(props.editingNode.url);
-      const clientNodes = surgeNodes.length > 0 ? surgeNodes : parseQuantumultXConfig(props.editingNode.url);
-      if (clientNodes && clientNodes.length === 1) {
-        patch.url = clientNodes[0].url;
-        if (!props.editingNode.name && clientNodes[0].name) {
-          patch.name = clientNodes[0].name;
+    if (isSingleClientConfig) {
+      if (isImportingBulk.value) return;
+      isImportingBulk.value = true;
+      try {
+        const parsed = await parseSubscriptionContent(rawUrl);
+        const nodes = parsed?.data?.nodes;
+        if (parsed?.success && Array.isArray(nodes) && nodes.length === 1 && nodes[0]?.url) {
+          patch.url = nodes[0].url;
+          if (!props.editingNode.name && nodes[0].name) {
+            patch.name = nodes[0].name;
+          }
         }
+      } catch (err: unknown) {
+        console.error('[manual node edit] 客户端配置后端解析失败，保留原输入:', err);
+      } finally {
+        isImportingBulk.value = false;
       }
     }
     patch.url = cleanNodeUrl(patch.url || '');

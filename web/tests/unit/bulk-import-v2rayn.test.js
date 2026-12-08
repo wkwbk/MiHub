@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { useDataStore } from '@/stores/useDataStore.js';
-import { useBulkImportLogic, needsServerParsing } from '@/composables/useBulkImportLogic.js';
+import { isClientProxyConfigLine, useBulkImportLogic, needsServerParsing } from '@/composables/useBulkImportLogic.js';
 
 const { post } = vi.hoisted(() => ({ post: vi.fn() }));
 
@@ -91,5 +91,72 @@ describe('批量导入：v2rayn:// 需要走后端解析', () => {
 
     expect(post).toHaveBeenCalledTimes(1);
     expect(addedNodes[0].url).toBe(CONVERTED_URI);
+  });
+
+  it('Surge / Quantumult X 配置行触发服务端解析，标准 URI 与订阅 URL 不误判', () => {
+    const positiveLines = [
+      'HK-SS = ss, 1.2.3.4, 8388, encrypt-method=aes-256-gcm, password=pass',
+      'HK-VMess = vmess, 1.2.3.4, 443, username=uuid-1, ws=true, tls=true',
+      'HK-HTTP = http-proxy, 1.2.3.4, 8080, user, pass',
+      'HK-AnyTLS = anytls, 1.2.3.4, 443, password=pass',
+      'shadowsocks=1.2.3.4:8388, method=aes-256-gcm, password=pass, tag=QX-SS',
+      'vmess=1.2.3.4:443, method=none, password=uuid-1, obfs=wss, tag=QX-VMess',
+      'anytls=1.2.3.4:443, password=pass, tag=QX-AnyTLS',
+      'tuic=1.2.3.4:9443, uuid=uuid-1, password=pass, tag=QX-TUIC',
+    ];
+    for (const line of positiveLines) {
+      expect(isClientProxyConfigLine(line)).toBe(true);
+      expect(needsServerParsing(line)).toBe(true);
+    }
+
+    const negativeLines = [
+      'ss://YWVzLTI1Ni1nY206cGFzcw==@1.2.3.4:8388#SSNode',
+      'vless://11111111-1111-1111-1111-111111111111@1.2.3.4:443?alpn=h2,http/1.1#VlessNode',
+      'https://airport.example.com/sub?token=abc==&types=ss,vmess',
+      '# HK-SS = ss, 1.2.3.4, 8388, encrypt-method=aes-256-gcm, password=pass',
+      '[Proxy]',
+    ];
+    for (const line of negativeLines) {
+      expect(isClientProxyConfigLine(line)).toBe(false);
+      expect(needsServerParsing(line)).toBe(false);
+    }
+  });
+
+  it('混合导入远程订阅 URL 与 Surge 配置行时，后端已返回的订阅 URL 不重复入库', async () => {
+    const addedSubs = [];
+    const subUrl = 'https://airport.example.com/sub?token=1';
+    const surgeHttpUrl = 'http://alice:secret@1.2.3.4:8080#HK-HTTP';
+    const mixedImport = useBulkImportLogic({
+      addSubscriptionsFromBulk: (subs) => {
+        addedSubs.push(...subs);
+        subs.forEach((s) => dataStore.addSubscription(s));
+      },
+      addNodesFromBulk: (nodes) => {
+        addedNodes.push(...nodes);
+        nodes.forEach((n) => dataStore.addSubscription(n));
+      },
+    });
+
+    post.mockResolvedValueOnce({
+      success: true,
+      data: {
+        nodes: [
+          { name: 'sub', url: subUrl },
+          { name: 'HK-HTTP', url: surgeHttpUrl, protocol: 'http' },
+        ],
+      },
+    });
+
+    await mixedImport.handleBulkImport(
+      `${subUrl}\nHK-HTTP = http-proxy, 1.2.3.4, 8080, alice, secret`,
+      ['g2'],
+    );
+
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(addedSubs).toHaveLength(1);
+    expect(addedSubs[0].url).toBe(subUrl);
+    expect(addedNodes).toHaveLength(1);
+    expect(addedNodes[0].url).toBe(surgeHttpUrl);
+    expect(dataStore.subscriptions).toHaveLength(2);
   });
 });

@@ -11,7 +11,6 @@ import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { cleanNodeUrl, extractNodeName } from '@/lib/utils.js';
 import { generateNodeId, generateSubscriptionId } from '@/core/utils/id.js';
 import { applyItemTags, normalizeTagList } from '@/utils/tags.js';
-import { parseQuantumultXConfig, parseSurgeConfig } from '@/core/protocols/index.js';
 import { parseSubscriptionContent } from '@/lib/api.js';
 import { isManualNodeEntry } from '@/composables/manual-nodes/filters.js';
 import {
@@ -36,6 +35,71 @@ function isBatchOutcomeOk(result: unknown): boolean {
   return true;
 }
 
+const SURGE_LINE_PROTOCOLS = new Set([
+  'vmess',
+  'ss',
+  'shadowsocks',
+  'trojan',
+  'http',
+  'https',
+  'http-proxy',
+  'https-proxy',
+  'snell',
+  'hysteria2',
+  'hy2',
+  'tuic',
+  'tuic-v5',
+  'vless',
+  'anytls',
+  'wireguard',
+  'socks5',
+]);
+
+const QX_LINE_PROTOCOLS = new Set([
+  'vmess',
+  'vless',
+  'shadowsocks',
+  'ss',
+  'trojan',
+  'hysteria2',
+  'hy2',
+  'tuic',
+  'anytls',
+  'socks5',
+  'http',
+  'https',
+]);
+
+/**
+ * 判断单行文本是否为 Surge 或 Quantumult X 代理配置行（用于按需交由后端解析）。
+ * 排除代理 URI / 订阅 URL（含 `://`）与注释/节头行。
+ */
+export function isClientProxyConfigLine(rawLine: string): boolean {
+  if (!rawLine || typeof rawLine !== 'string') return false;
+  const line = rawLine.trim();
+  if (!line || line.startsWith('#') || line.startsWith(';') || line.startsWith('//') || line.startsWith('[')) {
+    return false;
+  }
+  const eqIndex = line.indexOf('=');
+  if (eqIndex <= 0) return false;
+
+  const lhs = line.slice(0, eqIndex).trim();
+  if (!lhs || lhs.includes('://')) return false;
+
+  const rhs = line.slice(eqIndex + 1).trim();
+  if (!rhs) return false;
+
+  const rhsParts = rhs.split(',');
+  if (rhsParts.length >= 3 && SURGE_LINE_PROTOCOLS.has(rhsParts[0].trim().toLowerCase())) {
+    return true;
+  }
+  return QX_LINE_PROTOCOLS.has(lhs.toLowerCase()) && rhs.includes(',');
+}
+
+function hasClientProxyConfig(text: string): boolean {
+  return text.split(/\r?\n/).some((line) => isClientProxyConfigLine(line));
+}
+
 export function needsServerParsing(text: string): boolean {
   if (/^v2rayn:\/\//im.test(text)) return true;
   if (/^\s*(?:proxies|proxy-providers)\s*:/im.test(text)) return true;
@@ -50,7 +114,7 @@ export function needsServerParsing(text: string): boolean {
     return true;
   }
   if (trimmed.startsWith('[') && /"url"\s*:/.test(trimmed)) return true;
-  return false;
+  return hasClientProxyConfig(text);
 }
 
 export function useBulkImportLogic({
@@ -69,10 +133,11 @@ export function useBulkImportLogic({
       const converted = (parsed?.data?.nodes || []).map((node) => node?.url).filter(Boolean);
       if (!parsed?.success || converted.length === 0) return importText;
 
+      const convertedSet = new Set(converted);
       const keptLines = importText
         .split('\n')
         .map((line) => line.trim())
-        .filter((line) => isValidHttpUrlString(line));
+        .filter((line) => isValidHttpUrlString(line) && !convertedSet.has(line));
 
       return [...converted, ...keptLines].join('\n');
     } catch (error: unknown) {
@@ -105,8 +170,6 @@ export function useBulkImportLogic({
       );
       const existingManualNodes = allExisting.filter(isManualNodeEntry);
 
-      const parsedClientNodes = [...parseSurgeConfig(text), ...parseQuantumultXConfig(text)];
-
       const lines = text
         .split('\n')
         .map((line) => cleanNodeUrl(line.trim()))
@@ -114,33 +177,6 @@ export function useBulkImportLogic({
       const validSubs: StoreResourceItem[] = [];
       const candidateNodeEntries: Array<IncomingManualNodeEntry<StoreResourceItem>> = [];
       let subDuplicateCount = 0;
-
-      if (parsedClientNodes.length > 0) {
-        parsedClientNodes.forEach((node) => {
-          const cleanedUrl = cleanNodeUrl(node.url);
-          const item = applyItemTags<StoreResourceItem>(
-            {
-              id: generateNodeId(),
-              name: node.name || t('bulkImport.unnamed'),
-              url: cleanedUrl,
-              enabled: true,
-              status: 'unchecked',
-              colorTag: null,
-              exclude: '',
-              customUserAgent: '',
-              notes: '',
-              tags: [],
-            },
-            normalizedTags,
-          );
-          candidateNodeEntries.push({
-            url: cleanedUrl,
-            name: node.name || undefined,
-            hasExplicitName: Boolean(node.name && node.name.trim()),
-            item,
-          });
-        });
-      }
 
       lines.forEach((line) => {
         const baseItem = applyItemTags(

@@ -178,3 +178,70 @@ func TestParseSOCKS5URLToNodeIRBase64Credentials(t *testing.T) {
 		t.Fatalf("expected plain credentials preserved, got %+v", plain)
 	}
 }
+
+func TestSurgeAndQXExtendedProtocolExtraction(t *testing.T) {
+	input := strings.Join([]string{
+		`Surge-VMess = vmess, vmess.example.com, 443, username=11111111-1111-1111-1111-111111111111, ws=true, ws-path=/ws, ws-headers=Host:cdn.example.com, tls=true, sni=cdn.example.com`,
+		`Surge-HTTP = http-proxy, http.example.com, 8080, alice, secret`,
+		`vmess=qxvm.example.com:443, method=chacha20-poly1305, password=22222222-2222-2222-2222-222222222222, obfs=wss, obfs-host=qx.example.com, obfs-uri=/qws, tag=QX-VMess`,
+		`vmess=QX-VMess-Legacy, qxvm2.example.com, 8443, aes-128-gcm, 33333333-3333-3333-3333-333333333333, 0, over-tls=true, obfs=ws, obfs-host=legacy.example.com, obfs-uri=/lws`,
+		`tuic=tuic.example.com:9443, uuid=44444444-4444-4444-4444-444444444444, password=tuicpass, sni=tuic.example.com, congestion-controller=bbr, udp-relay=native, tag=QX-TUIC`,
+		`tuic=QX-TUIC-Legacy, tuic2.example.com, 9444, 55555555-5555-5555-5555-555555555555, legacyPass, sni=tuic2.example.com, tls-verification=false`,
+	}, "\n")
+
+	urls := ExtractValidNodes(input)
+	if len(urls) != 6 {
+		t.Fatalf("expected 6 extracted URLs, got %d: %v", len(urls), urls)
+	}
+
+	irSurgeVMess := ParseURLToNodeIR(urls[0], ParseNodeIROptions{})
+	if irSurgeVMess == nil || irSurgeVMess.Protocol != "vmess" || irSurgeVMess.Name != "Surge-VMess" {
+		t.Fatalf("unexpected Surge VMess IR: %+v", irSurgeVMess)
+	}
+	if irSurgeVMess.Transport == nil || irSurgeVMess.Transport.Type != "ws" || irSurgeVMess.Transport.Path != "/ws" || irSurgeVMess.Transport.Host != "cdn.example.com" {
+		t.Fatalf("unexpected Surge VMess transport: %+v", irSurgeVMess.Transport)
+	}
+	if irSurgeVMess.TLS == nil || !irSurgeVMess.TLS.Enabled || irSurgeVMess.TLS.SNI == nil || *irSurgeVMess.TLS.SNI != "cdn.example.com" {
+		t.Fatalf("unexpected Surge VMess TLS: %+v", irSurgeVMess.TLS)
+	}
+
+	irSurgeHTTP := ParseURLToNodeIR(urls[1], ParseNodeIROptions{})
+	if irSurgeHTTP == nil || irSurgeHTTP.Protocol != "http" || irSurgeHTTP.Port != 8080 || irSurgeHTTP.Name != "Surge-HTTP" {
+		t.Fatalf("unexpected Surge http-proxy IR: %+v", irSurgeHTTP)
+	}
+	if irSurgeHTTP.Auth == nil || irSurgeHTTP.Auth.Username != "alice" || irSurgeHTTP.Auth.Password != "secret" {
+		t.Fatalf("unexpected Surge http-proxy Auth: %+v", irSurgeHTTP.Auth)
+	}
+
+	irQXVMess := ParseURLToNodeIR(urls[2], ParseNodeIROptions{})
+	if irQXVMess == nil || irQXVMess.Protocol != "vmess" || irQXVMess.Name != "QX-VMess" {
+		t.Fatalf("unexpected QX VMess IR: %+v", irQXVMess)
+	}
+	if irQXVMess.TLS == nil || !irQXVMess.TLS.Enabled || irQXVMess.Transport == nil || irQXVMess.Transport.Type != "ws" || irQXVMess.Transport.Host != "qx.example.com" || irQXVMess.Transport.Path != "/qws" {
+		t.Fatalf("unexpected QX VMess TLS/transport: tls=%+v tr=%+v", irQXVMess.TLS, irQXVMess.Transport)
+	}
+
+	irQXVMessLegacy := ParseURLToNodeIR(urls[3], ParseNodeIROptions{})
+	if irQXVMessLegacy == nil || irQXVMessLegacy.Protocol != "vmess" || irQXVMessLegacy.Name != "QX-VMess-Legacy" || irQXVMessLegacy.TLS == nil || !irQXVMessLegacy.TLS.Enabled {
+		t.Fatalf("unexpected QX legacy VMess IR: %+v", irQXVMessLegacy)
+	}
+
+	irQXTuic := ParseURLToNodeIR(urls[4], ParseNodeIROptions{})
+	if irQXTuic == nil || irQXTuic.Protocol != "tuic" || irQXTuic.Name != "QX-TUIC" {
+		t.Fatalf("unexpected QX TUIC IR: %+v", irQXTuic)
+	}
+	if irQXTuic.Auth == nil || irQXTuic.Auth.UUID != "44444444-4444-4444-4444-444444444444" || irQXTuic.Auth.Password != "tuicpass" {
+		t.Fatalf("unexpected QX TUIC Auth: %+v", irQXTuic.Auth)
+	}
+	if irQXTuic.ProtocolParams["congestionController"] != "bbr" || irQXTuic.ProtocolParams["udpRelayMode"] != "native" {
+		t.Fatalf("unexpected QX TUIC protocol params: %+v", irQXTuic.ProtocolParams)
+	}
+
+	irQXTuicLegacy := ParseURLToNodeIR(urls[5], ParseNodeIROptions{})
+	if irQXTuicLegacy == nil || irQXTuicLegacy.Protocol != "tuic" || irQXTuicLegacy.Name != "QX-TUIC-Legacy" {
+		t.Fatalf("unexpected QX legacy TUIC IR: %+v", irQXTuicLegacy)
+	}
+	if irQXTuicLegacy.TLS == nil || irQXTuicLegacy.TLS.SkipCertVerify == nil || !*irQXTuicLegacy.TLS.SkipCertVerify {
+		t.Fatalf("expected SkipCertVerify=true on QX legacy TUIC, got %+v", irQXTuicLegacy.TLS)
+	}
+}

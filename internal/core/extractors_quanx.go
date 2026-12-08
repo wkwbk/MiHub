@@ -1,8 +1,10 @@
 package core
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -432,6 +434,173 @@ func parseQXHTTPOrSocks(lhs string, params []string, allowUntitled bool) string 
 	return fmt.Sprintf("%s://%s%s:%s#%s", scheme, ui, strings.TrimSpace(server), strings.TrimSpace(port), JSEncodeURIComponent(cleanIniName(name)))
 }
 
+func parseQXVMess(params []string, allowUntitled bool) string {
+	var name, server, rawPort, id, aidRaw string
+	var extra []string
+	if srv, prt, ok := parseQXServerPort(params[0]); ok {
+		kv := parseQXKV(params[1:])
+		name = JSDecodeURIComponent(kv["tag"])
+		if name == "" && allowUntitled {
+			name = "Untitled"
+		}
+		server, rawPort = srv, prt
+		id = JSDecodeURIComponent(kv["password"])
+		if id == "" {
+			id = JSDecodeURIComponent(kv["uuid"])
+		}
+		aidRaw = JSDecodeURIComponent(kv["alterid"])
+		extra = params[1:]
+	} else if len(params) >= 6 {
+		name = JSDecodeURIComponent(params[0])
+		server = JSDecodeURIComponent(params[1])
+		rawPort = JSDecodeURIComponent(params[2])
+		id = JSDecodeURIComponent(params[4])
+		aidRaw = JSDecodeURIComponent(params[5])
+		extra = params[6:]
+	} else {
+		return ""
+	}
+	name = cleanIniName(name)
+	server = strings.TrimSpace(server)
+	id = strings.TrimSpace(id)
+	portNum, err := strconv.Atoi(strings.TrimSpace(rawPort))
+	if name == "" || server == "" || id == "" || err != nil || portNum < 1 || portNum > 65535 {
+		return ""
+	}
+	aid := 0
+	if aidRaw != "" {
+		if parsedAid, aidErr := strconv.Atoi(strings.TrimSpace(aidRaw)); aidErr == nil && parsedAid >= 0 {
+			aid = parsedAid
+		}
+	}
+	payload := iniVMessPayload{
+		V:    "2",
+		PS:   name,
+		Add:  server,
+		Port: portNum,
+		ID:   id,
+		Aid:  aid,
+		Net:  "tcp",
+		Type: "none",
+	}
+	for _, p := range extra {
+		eq := strings.IndexByte(p, '=')
+		if eq == -1 {
+			continue
+		}
+		k := strings.ToLower(strings.TrimSpace(p[:eq]))
+		v := trimQuotes(p[eq+1:])
+		if k == "" || v == "" {
+			continue
+		}
+		switch k {
+		case "net", "type":
+			payload.Net = JSDecodeURIComponent(v)
+		case "host":
+			payload.Host = JSDecodeURIComponent(v)
+		case "path":
+			payload.Path = JSDecodeURIComponent(v)
+		case "tls", "over-tls":
+			if strings.EqualFold(v, "true") {
+				payload.TLS = "tls"
+			}
+		case "obfs":
+			switch strings.ToLower(v) {
+			case "ws":
+				payload.Net = "ws"
+			case "wss":
+				payload.Net = "ws"
+				payload.TLS = "tls"
+			case "over-tls":
+				payload.TLS = "tls"
+			}
+		case "obfs-host", "tls-host":
+			payload.Host = JSDecodeURIComponent(v)
+		case "obfs-uri":
+			payload.Path = JSDecodeURIComponent(v)
+		}
+	}
+	raw, marshalErr := json.Marshal(payload)
+	if marshalErr != nil {
+		return ""
+	}
+	return "vmess://" + UTF8ToBase64(string(raw))
+}
+
+func parseQXTuic(params []string, allowUntitled bool) string {
+	var name, server, port, uuid, password string
+	var extra []string
+	if srv, prt, ok := parseQXServerPort(params[0]); ok {
+		kv := parseQXKV(params[1:])
+		name = JSDecodeURIComponent(kv["tag"])
+		if name == "" && allowUntitled {
+			name = "Untitled"
+		}
+		server, port = srv, prt
+		uuid = JSDecodeURIComponent(kv["uuid"])
+		if uuid == "" && len(params) > 1 && !strings.Contains(params[1], "=") {
+			uuid = JSDecodeURIComponent(params[1])
+		}
+		password = JSDecodeURIComponent(kv["password"])
+		if password == "" {
+			password = JSDecodeURIComponent(kv["token"])
+		}
+		if password == "" && len(params) > 2 && !strings.Contains(params[2], "=") {
+			password = JSDecodeURIComponent(params[2])
+		}
+		extra = params[1:]
+	} else if len(params) >= 4 {
+		name = JSDecodeURIComponent(params[0])
+		server = JSDecodeURIComponent(params[1])
+		port = JSDecodeURIComponent(params[2])
+		uuid = JSDecodeURIComponent(params[3])
+		if len(params) >= 5 && !strings.Contains(params[4], "=") {
+			password = JSDecodeURIComponent(params[4])
+			extra = params[5:]
+		} else {
+			extra = params[4:]
+		}
+	} else {
+		return ""
+	}
+	fn := cleanIniName(name)
+	server = strings.TrimSpace(server)
+	port = strings.TrimSpace(port)
+	uuid = strings.TrimSpace(uuid)
+	password = strings.TrimSpace(password)
+	if fn == "" || server == "" || port == "" || uuid == "" {
+		return ""
+	}
+	auth := JSEncodeURIComponent(uuid)
+	if password != "" {
+		auth += ":" + JSEncodeURIComponent(password)
+	}
+	kv := parseQXKV(extra)
+	var urlParams []string
+	if sni := kv["sni"]; sni != "" {
+		urlParams = append(urlParams, "sni="+JSEncodeURIComponent(sni))
+	} else if peer := kv["peer"]; peer != "" {
+		urlParams = append(urlParams, "sni="+JSEncodeURIComponent(peer))
+	}
+	if cc := kv["congestion-controller"]; cc != "" {
+		urlParams = append(urlParams, "congestion_control="+JSEncodeURIComponent(cc))
+	}
+	if udp := kv["udp-relay"]; udp != "" {
+		urlParams = append(urlParams, "udp_relay_mode="+JSEncodeURIComponent(udp))
+	}
+	if alpn := kv["alpn"]; alpn != "" {
+		urlParams = append(urlParams, "alpn="+JSEncodeURIComponent(alpn))
+	}
+	if strings.EqualFold(kv["tls-verification"], "false") || strings.EqualFold(kv["skip-cert-verify"], "true") {
+		urlParams = append(urlParams, "allow_insecure=1")
+	}
+	qs := ""
+	if len(urlParams) > 0 {
+		qs = "?" + strings.Join(urlParams, "&")
+	}
+	return fmt.Sprintf("tuic://%s@%s:%s%s#%s", auth, server, port, qs, JSEncodeURIComponent(fn))
+}
+
 // ParseQuantumultXLine parses a Quantumult X proxy line into a canonical share URI.
 func ParseQuantumultXLine(line string, allowUntitled bool) string {
 	t := strings.TrimSpace(line)
@@ -450,6 +619,8 @@ func ParseQuantumultXLine(line string, allowUntitled bool) string {
 	}
 
 	switch lhs {
+	case "vmess":
+		return parseQXVMess(params, allowUntitled)
 	case "shadowsocks", "ss":
 		return parseQXShadowsocks(params, allowUntitled)
 	case "anytls":
@@ -460,6 +631,8 @@ func ParseQuantumultXLine(line string, allowUntitled bool) string {
 		return parseQXVLESS(params, allowUntitled)
 	case "hysteria2", "hy2":
 		return parseQXHysteria2(params, allowUntitled)
+	case "tuic":
+		return parseQXTuic(params, allowUntitled)
 	case "socks5", "http", "https":
 		return parseQXHTTPOrSocks(lhs, params, allowUntitled)
 	}

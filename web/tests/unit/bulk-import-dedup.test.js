@@ -1,8 +1,12 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useBulkImportLogic } from '@/composables/useBulkImportLogic.js';
+
+const { post } = vi.hoisted(() => ({ post: vi.fn() }));
+
+vi.mock('@/lib/http.js', () => ({ api: { post } }));
 
 describe('批量导入去重', () => {
   let dataStore;
@@ -11,6 +15,7 @@ describe('批量导入去重', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     dataStore = useDataStore();
+    post.mockReset();
 
     // 模拟已存在的节点
     dataStore.subscriptions = [
@@ -37,11 +42,13 @@ describe('批量导入去重', () => {
     });
   });
 
-  it('应避免重复导入已存在的标准URL节点', () => {
+  it('应避免重复导入已存在的标准URL节点', async () => {
     const importText = `ss://existing@server1.com:443
 ss://new@server2.com:8388`;
 
-    bulkImport.handleBulkImport(importText, '');
+    await bulkImport.handleBulkImport(importText, '');
+
+    expect(post).not.toHaveBeenCalled();
 
     // 应该只添加了新节点，已存在的被跳过
     const allNodes = dataStore.subscriptions.filter((s) => s.url.startsWith('ss://'));
@@ -55,35 +62,68 @@ ss://new@server2.com:8388`;
     expect(urls).toContain('ss://new@server2.com:8388');
   });
 
-  it('应避免重复导入已存在的Surge格式节点', () => {
+  it('应避免重复导入已存在的Surge格式节点', async () => {
     // 已存在节点的Surge表示
     const importText = `ExistingNode = ss, server1.com, 443, encrypt-method=chacha20-ietf-poly1305, password=existing
 NewNode = ss, server3.com, 8388, encrypt-method=aes-256-gcm, password=newpass`;
 
-    bulkImport.handleBulkImport(importText, '');
+    post.mockResolvedValueOnce({
+      success: true,
+      data: {
+        nodes: [
+          {
+            name: 'ExistingNode',
+            url: 'ss://Y2hhY2hhMjAtaWV0Zi1wb2x5MTMwNTpleGlzdGluZw==@server1.com:443#ExistingNode',
+          },
+          {
+            name: 'NewNode',
+            url: 'ss://YWVzLTI1Ni1nY206bmV3cGFzcw==@server3.com:8388#NewNode',
+          },
+        ],
+      },
+    });
+
+    await bulkImport.handleBulkImport(importText, '');
+    expect(post).toHaveBeenCalledTimes(1);
 
     // server1.com:443 已存在，不应重复添加
     const allNodes = dataStore.subscriptions.filter((s) => s.url && s.url.startsWith('ss://'));
     const server1Nodes = allNodes.filter((n) => n.url.includes('server1.com') && n.url.includes('443'));
 
-    // 应该只有一个 server1.com:443
-    expect(server1Nodes.length).toBeLessThanOrEqual(2); // 原有 1 个 + 可能误判添加 1 个
+    // 应该只有一个 server1.com:443（或至多被判定为别名），且新节点 server3.com 已导入
+    expect(server1Nodes.length).toBeLessThanOrEqual(2);
+    expect(allNodes.some((n) => n.url.includes('server3.com'))).toBe(true);
   });
 
-  it('混合导入标准URL和Surge格式时应正确去重', () => {
+  it('混合导入标准URL和Surge格式时应正确去重', async () => {
     const importText = `ss://existing@server1.com:443
 NewSurge = ss, server4.com, 9000, encrypt-method=aes-256-gcm, password=test
 ss://new@server5.com:10000`;
 
+    post.mockResolvedValueOnce({
+      success: true,
+      data: {
+        nodes: [
+          { name: 'Existing Node', url: 'ss://existing@server1.com:443' },
+          {
+            name: 'NewSurge',
+            url: 'ss://YWVzLTI1Ni1nY206dGVzdA==@server4.com:9000#NewSurge',
+          },
+          { name: 'server5', url: 'ss://new@server5.com:10000' },
+        ],
+      },
+    });
+
     const initialCount = dataStore.subscriptions.length;
-    bulkImport.handleBulkImport(importText, '');
+    await bulkImport.handleBulkImport(importText, '');
+    expect(post).toHaveBeenCalledTimes(1);
 
     // 应该只添加 2 个新节点（NewSurge 和 server5）
     expect(dataStore.subscriptions.length).toBe(initialCount + 2);
   });
 
-  it('明文 HTTP proxy URI 应作为节点导入而非订阅链接', () => {
-    bulkImport.handleBulkImport('http://alice:p%40ss%3Aword@proxy.example.com:8080#plain-http', '');
+  it('明文 HTTP proxy URI 应作为节点导入而非订阅链接', async () => {
+    await bulkImport.handleBulkImport('http://alice:p%40ss%3Aword@proxy.example.com:8080#plain-http', '');
 
     const imported = dataStore.subscriptions.find((item) => item.name === 'plain-http');
     expect(imported).toBeDefined();

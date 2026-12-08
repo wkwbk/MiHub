@@ -1,10 +1,27 @@
 package core
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 )
+
+type iniVMessPayload struct {
+	V    string `json:"v"`
+	PS   string `json:"ps"`
+	Add  string `json:"add"`
+	Port int    `json:"port"`
+	ID   string `json:"id"`
+	Aid  int    `json:"aid"`
+	Net  string `json:"net"`
+	Type string `json:"type"`
+	Host string `json:"host"`
+	Path string `json:"path"`
+	TLS  string `json:"tls"`
+	SNI  string `json:"sni,omitempty"`
+}
 
 var (
 	surgeKVRe      = regexp.MustCompile(`^([\w-]+)\s*=\s*(.+)$`)
@@ -547,6 +564,73 @@ func parseSurgeAnyTLS(leftKey string, params []string) string {
 	return fmt.Sprintf("anytls://%s@%s:%s%s#%s", JSEncodeURIComponent(pwd), server, port, qs, JSEncodeURIComponent(leftKey))
 }
 
+func parseSurgeVMess(leftKey string, params []string) string {
+	if len(params) < 4 {
+		return ""
+	}
+	server := strings.TrimSpace(params[1])
+	portNum, err := strconv.Atoi(strings.TrimSpace(params[2]))
+	if server == "" || err != nil || portNum < 1 || portNum > 65535 {
+		return ""
+	}
+	payload := iniVMessPayload{
+		V:    "2",
+		PS:   cleanIniName(leftKey),
+		Add:  server,
+		Port: portNum,
+		Net:  "tcp",
+		Type: "none",
+	}
+	for _, opt := range params[3:] {
+		if kv := surgeKVRe.FindStringSubmatch(opt); kv != nil {
+			k := strings.ToLower(kv[1])
+			v := trimQuotes(kv[2])
+			switch k {
+			case "username", "uuid", "id":
+				payload.ID = v
+			case "alterid", "aid":
+				if aid, aidErr := strconv.Atoi(v); aidErr == nil && aid >= 0 {
+					payload.Aid = aid
+				}
+			case "network", "net":
+				if v != "" {
+					payload.Net = v
+				}
+			case "ws":
+				if strings.EqualFold(v, "true") {
+					payload.Net = "ws"
+				}
+			case "ws-path", "path":
+				payload.Path = v
+			case "ws-headers":
+				if m := wsHostHeaderRe.FindStringSubmatch(v); m != nil {
+					payload.Host = strings.TrimSpace(m[1])
+				} else if v != "" {
+					payload.Host = v
+				}
+			case "host":
+				payload.Host = v
+			case "tls":
+				if strings.EqualFold(v, "true") {
+					payload.TLS = "tls"
+				}
+			case "sni":
+				payload.SNI = v
+			}
+		} else if payload.ID == "" && opt != "" && !strings.Contains(opt, "=") {
+			payload.ID = trimQuotes(opt)
+		}
+	}
+	if payload.ID == "" {
+		return ""
+	}
+	raw, marshalErr := json.Marshal(payload)
+	if marshalErr != nil {
+		return ""
+	}
+	return "vmess://" + UTF8ToBase64(string(raw))
+}
+
 // ParseSurgeLine parses a Surge INI proxy line into a canonical share URI,
 // validating the right-hand protocol token so Quantumult X lines are not misparsed as Surge.
 func ParseSurgeLine(line string) string {
@@ -570,13 +654,15 @@ func ParseSurgeLine(line string) string {
 	// Quantumult X uses `protocol=server:port, ...` or `protocol=Name, server, port, ...`!
 	// When `firstLower` is a known Surge protocol keyword, parse as Surge; otherwise let QX parser handle it.
 	switch firstLower {
+	case "vmess":
+		return parseSurgeVMess(leftKey, params)
 	case "trojan":
 		return parseSurgeTrojan(leftKey, params)
 	case "snell":
 		return parseSurgeSnell(leftKey, params)
 	case "ss", "shadowsocks":
 		return parseSurgeSS(leftKey, params)
-	case "http", "https", "https-proxy":
+	case "http", "https", "http-proxy", "https-proxy":
 		return parseSurgeHTTP(t, leftKey, firstLower, params)
 	case "socks5":
 		return parseSurgeSOCKS5(leftKey, params)
