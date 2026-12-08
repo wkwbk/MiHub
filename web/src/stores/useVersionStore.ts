@@ -28,12 +28,13 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.4.0-rc.8)
-  const localChangelog = `🚀 **Master / Worker 全链路 CPU 与内存深度优化、前端 SWR 缓存与安全加固（预览版）**
-- **Master 与 Worker 三阶段性能与内存调优**：优化 SQLite 连接池与 PRAGMA 配置、改用无 STW 的 \`runtime/metrics\` 监控采集、O(1) 环形日志缓冲、SNI Mux 恢复 Linux \`splice(2)\` 零拷贝、Xray 统计切换纯 Go \`h2c\` gRPC、WebUI 构建预压缩与 \`gzip\` 复用池、订阅渲染与正则缓存、状态差分持久化、SSE 载荷共享缓存及消除 N+1 SQLite 查询。
-- **前端 SWR 缓存与手动刷新**：引入 \`TanStack Query\` SWR 缓存策略、跨模块过期失效联动与手动刷新操作。
-- **审计修复与并发加固**：完善重定向头处理、解析器边界校验、状态徽标与 Worker 异步配置应用锁分离。
-- **运行时与部署层调优**：为 systemd 与 Docker 默认配置 \`GOGC=50\`、\`GOMEMLIMIT\` 软上限与可选 \`--pprof-listen\` 诊断开关，并在 Worker 镜像中补齐 \`nftables\` 与 \`iputils-tracepath\`。`;
+  // 当前版本本地更新日志 (v1.4.0)
+  const localChangelog = `🚀 **多内核入站驱动扩展、独立订阅分享链接、全链路性能优化与架构安全加固**
+- **多内核可插拔入站驱动与协议矩阵扩展**：引入多内核入站驱动注册表与能力驱动编辑器，支持声明式传输层表单、Xray \`XDrive\` 传输与原始 \`streamSettings\` JSON 补丁、VLESS 加密密钥对生成与校验；扩展 Xray（\`hysteria\`、\`masque\`）与 sing-box（\`naive\`、\`shadowtls\`、\`snell\`、\`direct\`、\`wireguard\`、\`tailscale\`、\`masque\`）入站协议，REALITY 扫描器自动排除 Cloudflare 及托管站点。
+- **独立 1 对 N 订阅分享链接、访问防护与标识收口**：支持为订阅组签发独立分享短链（阅后即焚、总次数上限、首次拉取激活/限时/截止过期、提取码解锁与防爆破锁定、独立 IP 滑窗、客户端策略、隐藏流量头、锁定格式与备份恢复）；新增全局「仅允许主流代理客户端拉取」（\`subClientWhitelistOnly\`）与「拦截中国大陆云厂商/IDC IP 拉取」（\`blockCnCloudSubAccess\`）；订阅组公开标识统一收口至单一可编辑 \`linkId\`（迁移 \`0006\` 移除 \`custom_id\` 列并关闭 UUID 回退）。
+- **订阅组交互重构与工作区体验统一**：主导航与路由规范化为「订阅组」（\`/profiles\`），编辑弹窗重构为 4 页签布局并统一卡片与右键菜单分享入口；同步优化日志中心顶部工作区栏、主机详情 \`v-if\` 按需挂载、移动端主机网格间距、Agent Hub 工具栏分卡、模态框滚动锁定顶栏固定与订阅卡片缓存状态。
+- **Master / Worker 全链路性能调优与前端 SWR 缓存**：落地三阶段 CPU 与内存优化（SQLite 连接池与 PRAGMA、无 STW 的 \`runtime/metrics\` 采集、O(1) 环形日志缓冲、SNI Mux Linux \`splice(2)\` 零拷贝、Xray 统计纯 Go \`h2c\` gRPC、WebUI 预压缩与 \`gzip\` 复用池、订阅渲染/正则/SSE 载荷缓存、差分持久化与消除 N+1 查询）；前端引入 \`TanStack Query\` SWR 缓存与跨模块失效联动；systemd / Docker 默认启用 \`GOGC=50\`、\`GOMEMLIMIT\` 与可选 \`--pprof-listen\`，Worker 镜像补齐 \`nftables\` 与 \`iputils-tracepath\`。
+- **全栈架构统一与安全并发加固**：将 Surge / Quantumult X 解析统一收口至 Go 后端并移除旧 TS 解析器；引入 \`netutil.OutboundPolicy\` 消除全局可变状态，统一 \`geoip\`、\`SafeDialContext\`、\`releaseutil\` 与 \`workerinstall\` 公共原语；修复多跳重定向敏感头剥离（含 \`X-MiHub-Secret\`）、ZIP 符号链接拦截、Windows 清理路径校验、并发锁保护及中国大陆 IP 归属地国内回退查询。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
