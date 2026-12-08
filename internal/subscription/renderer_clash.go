@@ -406,10 +406,6 @@ func normalizeYamlChainConfigs(parsed map[string]any) []ChainProxyConfig {
 
 // RenderClashYamlProfileTemplate renders a full Clash YAML profile template with proxies, chain-proxy, & safe DNS.
 func RenderClashYamlProfileTemplate(templateText, nodeList string, opts BuiltinGeneratorOptions) string {
-	var doc yaml.Node
-	if err := yaml.Unmarshal([]byte(templateText), &doc); err != nil {
-		return ""
-	}
 	var parsed map[string]any
 	if err := yaml.Unmarshal([]byte(templateText), &parsed); err != nil || parsed == nil {
 		return ""

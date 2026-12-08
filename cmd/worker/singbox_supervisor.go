@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -70,14 +71,16 @@ func (s *SingboxSupervisor) Installed() (bool, string) {
 // ApplyConfig writes sing-box config (resolving local self-signed certs if needed), validates it,
 // rolls back to last-known-good on startup crash, or stops sing-box cleanly if configJSON is empty.
 func (s *SingboxSupervisor) ApplyConfig(configJSON string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.applyMu.Lock()
+	defer s.applyMu.Unlock()
 
 	b := s.procBinding()
 	trimmed := strings.TrimSpace(configJSON)
 	if trimmed == "" {
+		s.mu.Lock()
 		s.stopLocked(b)
 		s.lastError = ""
+		s.mu.Unlock()
 		_ = os.Remove(s.configPath)
 		_ = os.Remove(s.lastGoodPath())
 		return nil
@@ -85,12 +88,24 @@ func (s *SingboxSupervisor) ApplyConfig(configJSON string) error {
 
 	resolved, err := singboxcfg.ResolveSelfSignedInConfig(configJSON, s.certsDir)
 	if err != nil {
+		s.mu.Lock()
 		s.lastError = err.Error()
+		s.mu.Unlock()
 		appendLogLine(s.logs, "[worker] sing-box self-signed cert setup failed: "+err.Error())
 		return err
 	}
 
-	return s.applyValidatedConfigLocked(b, resolved)
+	isRunning, _ := s.Status()
+	if isRunning && !s.dryRun {
+		if oldBytes, readErr := os.ReadFile(s.configPath); readErr == nil && bytes.Equal(oldBytes, []byte(resolved)) {
+			s.mu.Lock()
+			s.lastError = ""
+			s.mu.Unlock()
+			return nil
+		}
+	}
+
+	return s.applyValidatedConfig(b, resolved)
 }
 
 func (s *SingboxSupervisor) Restart() error {

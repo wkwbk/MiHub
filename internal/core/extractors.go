@@ -11,10 +11,50 @@ import (
 
 var (
 	clashYAMLHeaderRe = regexp.MustCompile(`(?i)\b(?:proxies|proxy-providers)\s*:`)
-	allWhitespaceRe   = regexp.MustCompile(`\s`)
-	base64TestRe      = regexp.MustCompile(`^[A-Za-z0-9+/=]+$`)
 	v2raynPrefixRe    = regexp.MustCompile(`(?i)^v2rayn://`)
 )
+
+func extractBase64Candidate(text string) (string, bool) {
+	if strings.Contains(text, "://") {
+		return "", false
+	}
+	nonWS := 0
+	for i := 0; i < len(text); i++ {
+		b := text[i]
+		if b == ' ' || b == '\t' || b == '\r' || b == '\n' || b == '\f' || b == '\v' {
+			continue
+		}
+		if (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '+' || b == '/' || b == '=' || b == '-' || b == '_' {
+			nonWS++
+			continue
+		}
+		return "", false
+	}
+	if nonWS <= 20 {
+		return "", false
+	}
+	var bld strings.Builder
+	bld.Grow(nonWS + 4)
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		switch c {
+		case ' ', '\t', '\r', '\n', '\f', '\v':
+			continue
+		case '-':
+			bld.WriteByte('+')
+		case '_':
+			bld.WriteByte('/')
+		default:
+			bld.WriteByte(c)
+		}
+	}
+	if mod := bld.Len() % 4; mod != 0 {
+		for k := 0; k < 4-mod; k++ {
+			bld.WriteByte('=')
+		}
+	}
+	return bld.String(), true
+}
 
 func extractClashProxiesFromObject(obj map[string]any) []string {
 	var res []string
@@ -118,10 +158,8 @@ func ExtractValidNodes(text string) []string {
 	}
 
 	processed := text
-	cleanedText := allWhitespaceRe.ReplaceAllString(text, "")
-	norm := NormalizeBase64String(cleanedText)
-	if base64TestRe.MatchString(norm) && len(norm) > 20 {
-		if dec, err := Base64ToUTF8(norm); err == nil {
+	if cleanedNorm, ok := extractBase64Candidate(text); ok {
+		if dec, err := Base64ToUTF8(cleanedNorm); err == nil {
 			processed = dec
 		}
 	}

@@ -161,7 +161,6 @@ func attachProtectiveCacheMeta(ctx context.Context, cache *repo.CacheRepo, items
 				if entry, found, err := cache.GetEntry(ctx, key); err == nil && found && entry != nil {
 					var cached struct {
 						UpdatedAt string `json:"updatedAt"`
-						Nodes     []any  `json:"nodes"`
 						NodeCount *int   `json:"nodeCount"`
 					}
 					if json.Unmarshal([]byte(entry.RawValue), &cached) == nil {
@@ -172,8 +171,13 @@ func attachProtectiveCacheMeta(ctx context.Context, cache *repo.CacheRepo, items
 						}
 						if cached.NodeCount != nil {
 							nodeCount = *cached.NodeCount
-						} else if cached.Nodes != nil {
-							nodeCount = len(cached.Nodes)
+						} else {
+							var legacy struct {
+								Nodes []json.RawMessage `json:"nodes"`
+							}
+							if json.Unmarshal([]byte(entry.RawValue), &legacy) == nil && legacy.Nodes != nil {
+								nodeCount = len(legacy.Nodes)
+							}
 						}
 					}
 				}

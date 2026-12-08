@@ -1061,6 +1061,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 	})
 	if err == nil {
 		s.persistedDigests = nextDigests
+		s.persistedTrafficBuckets = nil
 		if needNodeSync {
 			s.agentNodesSynced = true
 		}
@@ -1525,17 +1526,58 @@ func (s *MasterServer) flushDirtyWorkers() error {
 			}
 		}
 		for _, item := range trafficItems {
-			if _, err := tx.ExecContext(txCtx, `DELETE FROM agent_traffic_history WHERE worker_id = ?`, item.workerID); err != nil {
-				return err
-			}
-			for _, b := range item.buckets {
-				if _, err := tx.ExecContext(
-					txCtx,
-					`INSERT INTO agent_traffic_history (worker_id, hour, up, down, updated_at)
-					 VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)`,
-					item.workerID, b.Hour, b.Up, b.Down,
-				); err != nil {
+			if len(item.buckets) == 0 {
+				if _, err := tx.ExecContext(txCtx, `DELETE FROM agent_traffic_history WHERE worker_id = ?`, item.workerID); err != nil {
 					return err
+				}
+				continue
+			}
+			prevBuckets := s.persistedTrafficBuckets[item.workerID]
+			if prevBuckets == nil {
+				if _, err := tx.ExecContext(txCtx, `DELETE FROM agent_traffic_history WHERE worker_id = ?`, item.workerID); err != nil {
+					return err
+				}
+				for _, b := range item.buckets {
+					if _, err := tx.ExecContext(
+						txCtx,
+						`INSERT INTO agent_traffic_history (worker_id, hour, up, down, updated_at)
+						 VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)`,
+						item.workerID, b.Hour, b.Up, b.Down,
+					); err != nil {
+						return err
+					}
+				}
+				continue
+			}
+
+			desiredHours := make(map[string]struct{}, len(item.buckets))
+			for _, b := range item.buckets {
+				desiredHours[b.Hour] = struct{}{}
+				prev, existed := prevBuckets[b.Hour]
+				if !existed || prev.Up != b.Up || prev.Down != b.Down {
+					if _, err := tx.ExecContext(
+						txCtx,
+						`INSERT INTO agent_traffic_history (worker_id, hour, up, down, updated_at)
+						 VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+						 ON CONFLICT(worker_id, hour) DO UPDATE SET
+						   up = excluded.up,
+						   down = excluded.down,
+						   updated_at = CURRENT_TIMESTAMP`,
+						item.workerID, b.Hour, b.Up, b.Down,
+					); err != nil {
+						return err
+					}
+				}
+			}
+			for oldHour := range prevBuckets {
+				if _, keep := desiredHours[oldHour]; !keep {
+					if _, err := tx.ExecContext(
+						txCtx,
+						`DELETE FROM agent_traffic_history WHERE worker_id = ? AND hour = ?`,
+						item.workerID, oldHour,
+					); err != nil {
+						return err
+					}
 				}
 			}
 		}
@@ -1589,11 +1631,20 @@ func (s *MasterServer) flushDirtyWorkers() error {
 		}
 		if len(trafficItems) > 0 {
 			m := ensureTbl("agent_traffic_history")
+			if s.persistedTrafficBuckets == nil {
+				s.persistedTrafficBuckets = make(map[string]map[string]protocol.TrafficCounter)
+			}
 			for _, item := range trafficItems {
 				if len(item.buckets) == 0 {
 					delete(m, item.workerID)
+					delete(s.persistedTrafficBuckets, item.workerID)
 				} else {
 					m[item.workerID] = digestTrafficHistory(item.buckets)
+					bm := make(map[string]protocol.TrafficCounter, len(item.buckets))
+					for _, b := range item.buckets {
+						bm[b.Hour] = protocol.TrafficCounter{Up: b.Up, Down: b.Down}
+					}
+					s.persistedTrafficBuckets[item.workerID] = bm
 				}
 			}
 		}

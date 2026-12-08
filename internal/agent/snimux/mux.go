@@ -1,7 +1,6 @@
 package snimux
 
 import (
-	"bytes"
 	"fmt"
 	"io"
 	"net"
@@ -14,13 +13,16 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/sysmon"
 )
 
-type prefixConn struct {
-	net.Conn
-	r io.Reader
-}
+const (
+	defaultHalfCloseTimeout = 30 * time.Second
+	defaultMaxConns         = 4096
+)
 
-func (c *prefixConn) Read(p []byte) (int, error) {
-	return c.r.Read(p)
+var sniPeekBufPool = sync.Pool{
+	New: func() any {
+		b := make([]byte, 5+maxTLSRecordLen)
+		return &b
+	},
 }
 
 type routeTable struct {
@@ -65,16 +67,27 @@ func (m *muxListener) close() {
 // Manager supervises local TCP SNI multiplexer listeners keyed by listenAddr:port.
 // Route tables are swapped atomically without closing active listeners or connections.
 type Manager struct {
-	mu        sync.Mutex
-	logs      *sysmon.RingLog
-	listeners map[string]*muxListener
+	mu               sync.Mutex
+	logs             *sysmon.RingLog
+	listeners        map[string]*muxListener
+	halfCloseTimeout time.Duration
+	connSem          chan struct{}
 }
 
 func NewManager(logs *sysmon.RingLog) *Manager {
 	return &Manager{
-		logs:      logs,
-		listeners: make(map[string]*muxListener),
+		logs:             logs,
+		listeners:        make(map[string]*muxListener),
+		halfCloseTimeout: defaultHalfCloseTimeout,
+		connSem:          make(chan struct{}, defaultMaxConns),
 	}
+}
+
+func (m *Manager) effectiveHalfCloseTimeout() time.Duration {
+	if m.halfCloseTimeout > 0 {
+		return m.halfCloseTimeout
+	}
+	return defaultHalfCloseTimeout
 }
 
 func (m *Manager) logf(format string, args ...any) {
@@ -195,6 +208,7 @@ func (m *Manager) Stop() {
 }
 
 func (m *Manager) serve(ml *muxListener) {
+	sem := m.connSem
 	for {
 		conn, err := ml.ln.Accept()
 		if err != nil {
@@ -206,7 +220,15 @@ func (m *Manager) serve(ml *muxListener) {
 				continue
 			}
 		}
-		go m.handleConn(conn, ml.table)
+		if sem != nil {
+			select {
+			case sem <- struct{}{}:
+			default:
+				_ = conn.Close()
+				continue
+			}
+		}
+		go m.handleConn(conn, ml.table, sem)
 	}
 }
 
@@ -220,12 +242,42 @@ func closeWrite(c net.Conn) {
 	}
 }
 
-func (m *Manager) handleConn(client net.Conn, table *routeTable) {
+func writeAll(w net.Conn, data []byte) error {
+	for len(data) > 0 {
+		n, err := w.Write(data)
+		data = data[n:]
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return io.ErrShortWrite
+		}
+	}
+	return nil
+}
+
+func (m *Manager) handleConn(client net.Conn, table *routeTable, sem chan struct{}) {
 	defer client.Close()
+	if sem != nil {
+		defer func() { <-sem }()
+	}
+
+	bufPtr := sniPeekBufPool.Get().(*[]byte)
+	var releaseOnce sync.Once
+	releasePeekBuf := func() {
+		releaseOnce.Do(func() {
+			sniPeekBufPool.Put(bufPtr)
+		})
+	}
+	defer releasePeekBuf()
 
 	_ = client.SetReadDeadline(time.Now().Add(2 * time.Second))
-	sni, peeked, _ := ExtractClientHelloSNI(client)
+	sni, peeked, peekErr := extractClientHelloSNIBuf(client, *bufPtr)
 	_ = client.SetReadDeadline(time.Time{})
+
+	if len(peeked) == 0 && peekErr != nil {
+		return
+	}
 
 	target := table.resolve(sni)
 	if target == "" {
@@ -238,23 +290,28 @@ func (m *Manager) handleConn(client net.Conn, table *routeTable) {
 	}
 	defer upstream.Close()
 
-	var reader net.Conn = client
 	if len(peeked) > 0 {
-		reader = &prefixConn{
-			Conn: client,
-			r:    io.MultiReader(bytes.NewReader(peeked), client),
+		_ = upstream.SetWriteDeadline(time.Now().Add(5 * time.Second))
+		writeErr := writeAll(upstream, peeked)
+		_ = upstream.SetWriteDeadline(time.Time{})
+		if writeErr != nil {
+			return
 		}
 	}
+	releasePeekBuf()
 
+	hcTimeout := m.effectiveHalfCloseTimeout()
 	done := make(chan struct{}, 2)
 	go func() {
-		_, _ = io.Copy(upstream, reader)
+		_, _ = io.Copy(upstream, client)
 		closeWrite(upstream)
+		_ = upstream.SetReadDeadline(time.Now().Add(hcTimeout))
 		done <- struct{}{}
 	}()
 	go func() {
 		_, _ = io.Copy(client, upstream)
 		closeWrite(client)
+		_ = client.SetReadDeadline(time.Now().Add(hcTimeout))
 		done <- struct{}{}
 	}()
 	<-done

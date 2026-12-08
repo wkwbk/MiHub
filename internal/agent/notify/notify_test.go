@@ -60,6 +60,17 @@ func TestNotifierTelegramWebhookAndCooldown(t *testing.T) {
 		t.Fatalf("expected Send with empty eventKey to deliver immediately: tg=%d wh=%d", tgCount.Load(), whCount.Load())
 	}
 
+	// CanSend reflects cooldown window without mutating state.
+	if !n.CanSend(&cfg, "quota:u-check", "quota_warning") {
+		t.Fatal("expected CanSend=true before first Send")
+	}
+	if err := n.Send(ctx, &cfg, "quota:u-check", "quota_warning", "Quota", "90%"); err != nil {
+		t.Fatalf("Send quota_warning failed: %v", err)
+	}
+	if n.CanSend(&cfg, "quota:u-check", "quota_warning") {
+		t.Fatal("expected CanSend=false inside cooldown after Send")
+	}
+
 	// Default Notifier (allowPrivateForTest=false) must reject private/loopback webhook targets.
 	strictNotifier := NewNotifier()
 	strictCfg := DefaultConfig()

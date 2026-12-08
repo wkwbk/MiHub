@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
@@ -20,8 +21,48 @@ function preserveDistGitkeep() {
   };
 }
 
+function precompressDistGzip() {
+  let outDir = 'dist';
+  const targetExts = new Set(['.js', '.css', '.svg', '.json']);
+  const walk = (dir) => {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, ent.name);
+      if (ent.isDirectory()) {
+        walk(fullPath);
+        continue;
+      }
+      if (!ent.isFile()) {
+        continue;
+      }
+      const ext = path.extname(ent.name).toLowerCase();
+      if (!targetExts.has(ext) || ent.name === 'index.html' || ent.name.endsWith('.gz')) {
+        continue;
+      }
+      const raw = fs.readFileSync(fullPath);
+      if (raw.length < 1024) {
+        continue;
+      }
+      const gz = zlib.gzipSync(raw, { level: 9 });
+      if (gz.length < raw.length) {
+        fs.writeFileSync(fullPath + '.gz', gz);
+      }
+    }
+  };
+  return {
+    name: 'precompress-dist-gzip',
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir);
+    },
+    closeBundle() {
+      if (fs.existsSync(outDir)) {
+        walk(outDir);
+      }
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [vue(), tailwindcss(), preserveDistGitkeep()],
+  plugins: [vue(), tailwindcss(), preserveDistGitkeep(), precompressDistGzip()],
   // 性能优化构建配置
   build: {
     // 合并 CSS 到单一主包，消除大量微型 CSS 请求

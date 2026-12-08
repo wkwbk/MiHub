@@ -437,3 +437,51 @@ func TestXraySupervisorUpgradeVerifiesDgst(t *testing.T) {
 		t.Fatalf("unexpected geosite.dat: %q", string(got))
 	}
 }
+
+func TestApplyConfigValidationDoesNotBlockStatus(t *testing.T) {
+	dir := t.TempDir()
+	binName := "xray"
+	if runtime.GOOS == "windows" {
+		binName += ".exe"
+	}
+	fakeBin := filepath.Join(dir, binName)
+	if err := os.WriteFile(fakeBin, []byte("stub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	inVal := make(chan struct{})
+	releaseVal := make(chan struct{})
+	sup := &XraySupervisor{
+		xrayBin:    fakeBin,
+		configPath: filepath.Join(dir, "xray.json"),
+		logs:       sysmon.NewRingLog(20),
+		validateFn: func(binPath, cfgPath string) error {
+			close(inVal)
+			<-releaseVal
+			return fmt.Errorf("validation rejected")
+		},
+	}
+
+	applyDone := make(chan error, 1)
+	go func() {
+		applyDone <- sup.ApplyConfig(`{"inbounds":[]}`)
+	}()
+
+	<-inVal
+	statusDone := make(chan struct{})
+	go func() {
+		_, _ = sup.Status()
+		close(statusDone)
+	}()
+
+	select {
+	case <-statusDone:
+	case <-time.After(200 * time.Millisecond):
+		close(releaseVal)
+		t.Fatal("Status() blocked while ApplyConfig was running validation")
+	}
+
+	close(releaseVal)
+	if err := <-applyDone; err == nil {
+		t.Fatal("expected validation error")
+	}
+}

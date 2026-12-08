@@ -10,6 +10,7 @@ import (
 
 var (
 	iniSectionRe        = regexp.MustCompile(`^\[(.+)\]$`)
+	iniNewlineRe        = regexp.MustCompile(`\r?\n`)
 	iniStripPrefixRe    = regexp.MustCompile(`(?i)^(?:clash-classic|surge|quanx|loon|sing-box|singbox):`)
 	iniAclNumsRe        = regexp.MustCompile(`^\d+(?:,\s*\d*)*$`)
 	iniAclFilterCharsRe = regexp.MustCompile(`[*+\[\]?|]`)
@@ -21,7 +22,7 @@ var (
 )
 
 func parseIniSections(templateText string) (sectionOrder []string, sections map[string][]string) {
-	lines := regexp.MustCompile(`\r?\n`).Split(templateText, -1)
+	lines := iniNewlineRe.Split(templateText, -1)
 	sections = make(map[string][]string)
 	current := "custom"
 

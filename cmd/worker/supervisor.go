@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -70,21 +71,32 @@ func (s *XraySupervisor) Installed() (bool, string) {
 }
 
 func (s *XraySupervisor) ApplyConfig(configJSON string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.applyMu.Lock()
+	defer s.applyMu.Unlock()
 
 	if err := os.MkdirAll(filepath.Dir(s.configPath), 0o755); err != nil {
+		s.mu.Lock()
 		s.lastError = err.Error()
+		s.mu.Unlock()
 		return err
 	}
 
 	b := s.procBinding()
+	isRunning, _ := s.Status()
 	// Zero-downtime hot diff path: when Xray is already running and only inbound clients changed,
 	// apply incremental mutations via Xray HandlerService without restarting the core process.
-	if s.running && !s.dryRun {
+	if isRunning && !s.dryRun {
 		if oldBytes, readErr := os.ReadFile(s.configPath); readErr == nil {
+			if bytes.Equal(oldBytes, []byte(configJSON)) {
+				s.mu.Lock()
+				s.lastError = ""
+				s.mu.Unlock()
+				return nil
+			}
 			if ops, canHot := ComputeXrayClientDiff(string(oldBytes), configJSON); canHot {
-				if binPath, binErr := s.resolveBinaryLocked(b); binErr == nil {
+				s.mu.Lock()
+				binPath, binErr := s.resolveBinaryLocked(b)
+				if binErr == nil {
 					if len(ops) == 0 {
 						tmpSame := candidateTempPath(s.configPath)
 						if wErr := os.WriteFile(tmpSame, []byte(configJSON), 0o600); wErr == nil {
@@ -92,33 +104,40 @@ func (s *XraySupervisor) ApplyConfig(configJSON string) error {
 							_ = copyFileAtomic(s.configPath, s.lastGoodPath(), 0o600)
 						}
 						s.lastError = ""
+						s.mu.Unlock()
 						return nil
 					}
 					if diffErr := s.applyHotDiffLocked(binPath, ops); diffErr == nil {
 						tmpHot := candidateTempPath(s.configPath)
 						if wErr := os.WriteFile(tmpHot, []byte(configJSON), 0o600); wErr != nil {
 							s.lastError = wErr.Error()
+							s.mu.Unlock()
 							return wErr
 						}
 						if rErr := os.Rename(tmpHot, s.configPath); rErr != nil {
 							_ = os.Remove(tmpHot)
 							s.lastError = rErr.Error()
+							s.mu.Unlock()
 							return rErr
 						}
 						_ = copyFileAtomic(s.configPath, s.lastGoodPath(), 0o600)
 						s.lastError = ""
+						s.mu.Unlock()
 						msg := fmt.Sprintf("hot-updated %d client change(s) without restarting xray-core", len(ops))
 						logWorkerLine(s.logs, "[worker] "+msg)
 						return nil
 					} else {
+						s.mu.Unlock()
 						appendLogLine(s.logs, fmt.Sprintf("[worker] xray hot-diff fallback to full reload: %v", diffErr))
 					}
+				} else {
+					s.mu.Unlock()
 				}
 			}
 		}
 	}
 
-	return s.applyValidatedConfigLocked(b, configJSON)
+	return s.applyValidatedConfig(b, configJSON)
 }
 
 func (s *XraySupervisor) Restart() error {

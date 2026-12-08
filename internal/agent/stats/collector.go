@@ -1,9 +1,17 @@
 package stats
 
 import (
+	"bytes"
 	"context"
+	"crypto/tls"
+	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
 	"os/exec"
 	"regexp"
 	"strconv"
@@ -12,15 +20,281 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"golang.org/x/net/http2"
 )
 
-// QueryXrayStats invokes `xray api statsquery --server=<addr> -pattern "" -reset`
-// to atomically pull and reset incremental traffic counters without external gRPC dependencies.
-func QueryXrayStats(ctx context.Context, xrayBin, apiServer string) (*protocol.TrafficReport, error) {
-	if strings.TrimSpace(apiServer) == "" {
-		apiServer = "127.0.0.1:10085"
+const (
+	defaultXrayAPIAddr   = "127.0.0.1:10085"
+	xrayQueryStatsPath   = "/xray.app.stats.command.StatsService/QueryStats"
+	maxGRPCResponseBytes = 16 << 20
+)
+
+// gRPC frame: compressed=0, length=2, protobuf QueryStatsRequest{reset: true} (field 2, varint 1).
+var grpcQueryStatsResetReq = []byte{0x00, 0x00, 0x00, 0x00, 0x02, 0x10, 0x01}
+
+var xrayGRPCClient = &http.Client{
+	Transport: &http2.Transport{
+		AllowHTTP: true,
+		DialTLSContext: func(ctx context.Context, network, addr string, _ *tls.Config) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, network, addr)
+		},
+		ReadIdleTimeout: 30 * time.Second,
+		PingTimeout:     5 * time.Second,
+	},
+}
+
+var (
+	xrayLookPathMu    sync.Mutex
+	xrayLookPathInput string
+	xrayLookPathRes   string
+)
+
+type grpcStatusError struct {
+	code    string
+	message string
+}
+
+func (e *grpcStatusError) Error() string {
+	if e.message != "" {
+		return fmt.Sprintf("grpc status %s: %s", e.code, e.message)
 	}
-	binPath, err := exec.LookPath(xrayBin)
+	return fmt.Sprintf("grpc status %s", e.code)
+}
+
+var errUnsupportedGRPCCompression = errors.New("unsupported grpc compressed response")
+
+func cachedLookPath(bin string) (string, error) {
+	xrayLookPathMu.Lock()
+	if bin == xrayLookPathInput && xrayLookPathRes != "" {
+		res := xrayLookPathRes
+		xrayLookPathMu.Unlock()
+		return res, nil
+	}
+	xrayLookPathMu.Unlock()
+
+	resolved, err := exec.LookPath(bin)
+	if err != nil {
+		return "", err
+	}
+	xrayLookPathMu.Lock()
+	xrayLookPathInput = bin
+	xrayLookPathRes = resolved
+	xrayLookPathMu.Unlock()
+	return resolved, nil
+}
+
+func normalizeXrayAPIAddr(apiServer string) string {
+	trimmed := strings.TrimSpace(apiServer)
+	if trimmed == "" {
+		return defaultXrayAPIAddr
+	}
+	trimmed = strings.TrimPrefix(trimmed, "http://")
+	trimmed = strings.TrimPrefix(trimmed, "https://")
+	trimmed = strings.TrimSuffix(trimmed, "/")
+	if trimmed == "" {
+		return defaultXrayAPIAddr
+	}
+	return trimmed
+}
+
+// QueryXrayStats queries Xray's StatsService/QueryStats (with reset=true) over a pooled
+// HTTP/2 (h2c) gRPC connection, avoiding periodic child-process fork/exec overhead.
+// It falls back to invoking `xray api statsquery` only when the endpoint does not support gRPC.
+func QueryXrayStats(ctx context.Context, xrayBin, apiServer string) (*protocol.TrafficReport, error) {
+	rep, err := QueryXrayStatsGRPC(ctx, apiServer)
+	if err == nil {
+		return rep, nil
+	}
+	var stErr *grpcStatusError
+	if (errors.As(err, &stErr) && stErr.code == "12") || errors.Is(err, errUnsupportedGRPCCompression) {
+		return queryXrayStatsCLI(ctx, xrayBin, apiServer)
+	}
+	return nil, err
+}
+
+// QueryXrayStatsGRPC queries Xray's gRPC StatsService/QueryStats directly over HTTP/2 h2c.
+func QueryXrayStatsGRPC(ctx context.Context, apiServer string) (*protocol.TrafficReport, error) {
+	addr := normalizeXrayAPIAddr(apiServer)
+	qCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	endpoint := "http://" + addr + xrayQueryStatsPath
+	req, err := http.NewRequestWithContext(qCtx, http.MethodPost, endpoint, bytes.NewReader(grpcQueryStatsResetReq))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/grpc")
+	req.Header.Set("TE", "trailers")
+
+	resp, err := xrayGRPCClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("xray grpc statsquery failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	raw, readErr := io.ReadAll(io.LimitReader(resp.Body, maxGRPCResponseBytes+1))
+	if readErr != nil {
+		return nil, fmt.Errorf("xray grpc statsquery read: %w", readErr)
+	}
+	if len(raw) > maxGRPCResponseBytes {
+		return nil, fmt.Errorf("xray grpc statsquery response exceeds %d bytes", maxGRPCResponseBytes)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("xray grpc statsquery HTTP %d", resp.StatusCode)
+	}
+
+	grpcStatus := strings.TrimSpace(resp.Trailer.Get("Grpc-Status"))
+	if grpcStatus == "" {
+		grpcStatus = strings.TrimSpace(resp.Header.Get("Grpc-Status"))
+	}
+	if grpcStatus != "" && grpcStatus != "0" {
+		grpcMsg := strings.TrimSpace(resp.Trailer.Get("Grpc-Message"))
+		if grpcMsg == "" {
+			grpcMsg = strings.TrimSpace(resp.Header.Get("Grpc-Message"))
+		}
+		if decoded, decErr := url.PathUnescape(grpcMsg); decErr == nil && decoded != "" {
+			grpcMsg = decoded
+		}
+		return nil, &grpcStatusError{code: grpcStatus, message: grpcMsg}
+	}
+
+	report := &protocol.TrafficReport{
+		Users:    make(map[string]protocol.TrafficCounter),
+		Inbounds: make(map[string]protocol.TrafficCounter),
+	}
+	if len(raw) == 0 {
+		return report, nil
+	}
+
+	// Parse one or more gRPC length-prefixed frames in the response stream.
+	rem := raw
+	for len(rem) > 0 {
+		if len(rem) < 5 {
+			return nil, fmt.Errorf("xray grpc truncated frame header (%d bytes)", len(rem))
+		}
+		compressed := rem[0]
+		frameLen := int(binary.BigEndian.Uint32(rem[1:5]))
+		rem = rem[5:]
+		if compressed != 0 {
+			return nil, errUnsupportedGRPCCompression
+		}
+		if frameLen < 0 || frameLen > len(rem) {
+			return nil, fmt.Errorf("xray grpc truncated frame body (want=%d have=%d)", frameLen, len(rem))
+		}
+		if err := decodeQueryStatsResponse(rem[:frameLen], report); err != nil {
+			return nil, err
+		}
+		rem = rem[frameLen:]
+	}
+	return report, nil
+}
+
+func decodeQueryStatsResponse(data []byte, report *protocol.TrafficReport) error {
+	for len(data) > 0 {
+		tag, n := binary.Uvarint(data)
+		if n <= 0 {
+			return fmt.Errorf("xray grpc invalid protobuf tag")
+		}
+		data = data[n:]
+		fieldNum := tag >> 3
+		wireType := tag & 0x7
+
+		if fieldNum == 1 && wireType == 2 {
+			msgLen, ln := binary.Uvarint(data)
+			if ln <= 0 || msgLen > uint64(len(data)-ln) {
+				return fmt.Errorf("xray grpc invalid Stat length")
+			}
+			data = data[ln:]
+			statBytes := data[:int(msgLen)]
+			data = data[int(msgLen):]
+
+			name, val, err := decodeStatMessage(statBytes)
+			if err != nil {
+				return err
+			}
+			if val > 0 && name != "" {
+				applyStatEntry(report, name, val)
+			}
+			continue
+		}
+		var err error
+		data, err = skipProtobufField(data, wireType)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func decodeStatMessage(data []byte) (name string, value int64, err error) {
+	for len(data) > 0 {
+		tag, n := binary.Uvarint(data)
+		if n <= 0 {
+			return "", 0, fmt.Errorf("xray grpc invalid Stat tag")
+		}
+		data = data[n:]
+		fieldNum := tag >> 3
+		wireType := tag & 0x7
+
+		switch {
+		case fieldNum == 1 && wireType == 2:
+			sLen, ln := binary.Uvarint(data)
+			if ln <= 0 || sLen > uint64(len(data)-ln) {
+				return "", 0, fmt.Errorf("xray grpc invalid Stat.name length")
+			}
+			data = data[ln:]
+			name = string(data[:int(sLen)])
+			data = data[int(sLen):]
+		case fieldNum == 2 && wireType == 0:
+			uv, vn := binary.Uvarint(data)
+			if vn <= 0 {
+				return "", 0, fmt.Errorf("xray grpc invalid Stat.value varint")
+			}
+			data = data[vn:]
+			value = int64(uv)
+		default:
+			data, err = skipProtobufField(data, wireType)
+			if err != nil {
+				return "", 0, err
+			}
+		}
+	}
+	return name, value, nil
+}
+
+func skipProtobufField(data []byte, wireType uint64) ([]byte, error) {
+	switch wireType {
+	case 0: // varint
+		_, n := binary.Uvarint(data)
+		if n <= 0 {
+			return nil, fmt.Errorf("xray grpc invalid varint")
+		}
+		return data[n:], nil
+	case 1: // 64-bit
+		if len(data) < 8 {
+			return nil, fmt.Errorf("xray grpc truncated fixed64")
+		}
+		return data[8:], nil
+	case 2: // length-delimited
+		l, n := binary.Uvarint(data)
+		if n <= 0 || l > uint64(len(data)-n) {
+			return nil, fmt.Errorf("xray grpc invalid length-delimited field")
+		}
+		return data[n+int(l):], nil
+	case 5: // 32-bit
+		if len(data) < 4 {
+			return nil, fmt.Errorf("xray grpc truncated fixed32")
+		}
+		return data[4:], nil
+	default:
+		return nil, fmt.Errorf("xray grpc unsupported wire type %d", wireType)
+	}
+}
+
+func queryXrayStatsCLI(ctx context.Context, xrayBin, apiServer string) (*protocol.TrafficReport, error) {
+	addr := normalizeXrayAPIAddr(apiServer)
+	binPath, err := cachedLookPath(xrayBin)
 	if err != nil {
 		return nil, err
 	}
@@ -28,7 +302,7 @@ func QueryXrayStats(ctx context.Context, xrayBin, apiServer string) (*protocol.T
 	qCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
-	cmd := exec.CommandContext(qCtx, binPath, "api", "statsquery", "--server="+apiServer, "-pattern", "", "-reset")
+	cmd := exec.CommandContext(qCtx, binPath, "api", "statsquery", "--server="+addr, "-pattern", "", "-reset")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return nil, fmt.Errorf("xray api statsquery failed: %w (%s)", err, strings.TrimSpace(string(out)))
@@ -54,15 +328,15 @@ func ParseStatsOutput(raw []byte) (*protocol.TrafficReport, error) {
 		Inbounds: make(map[string]protocol.TrafficCounter),
 	}
 
-	trimmed := strings.TrimSpace(string(raw))
-	if trimmed == "" || trimmed == "{}" {
+	trimmedBytes := bytes.TrimSpace(raw)
+	if len(trimmedBytes) == 0 || bytes.Equal(trimmedBytes, []byte("{}")) {
 		return report, nil
 	}
 
 	// 1. Try JSON format (Xray-core v1.8+ / v25+ / v26+)
-	if strings.HasPrefix(trimmed, "{") {
+	if trimmedBytes[0] == '{' {
 		var payload jsonStatsPayload
-		if err := json.Unmarshal([]byte(trimmed), &payload); err == nil {
+		if err := json.Unmarshal(trimmedBytes, &payload); err == nil {
 			for _, item := range payload.Stat {
 				val, ok := parseInt64Any(item.Value)
 				if !ok || val <= 0 {
@@ -75,7 +349,7 @@ func ParseStatsOutput(raw []byte) (*protocol.TrafficReport, error) {
 	}
 
 	// 2. Fallback: legacy protobuf text format (`stat: < name: "..." value: 123 >`)
-	matches := legacyStatBlockRe.FindAllStringSubmatch(trimmed, -1)
+	matches := legacyStatBlockRe.FindAllStringSubmatch(string(trimmedBytes), -1)
 	for _, m := range matches {
 		if len(m) != 3 {
 			continue
@@ -111,14 +385,30 @@ func applyStatEntry(report *protocol.TrafficReport, name string, value int64) {
 	// Format:
 	//   user>>>{email}>>>traffic>>>uplink|downlink
 	//   inbound>>>{tag}>>>traffic>>>uplink|downlink
-	parts := strings.Split(name, ">>>")
-	if len(parts) != 4 || parts[2] != "traffic" {
+	const sep = ">>>"
+	i1 := strings.Index(name, sep)
+	if i1 <= 0 {
 		return
 	}
-	kind, key, dir := parts[0], parts[1], parts[3]
-	if key == "" {
+	kind := name[:i1]
+	rest := name[i1+len(sep):]
+
+	i2 := strings.Index(rest, sep)
+	if i2 <= 0 {
 		return
 	}
+	key := rest[:i2]
+	rest = rest[i2+len(sep):]
+
+	i3 := strings.Index(rest, sep)
+	if i3 <= 0 || rest[:i3] != "traffic" {
+		return
+	}
+	dir := rest[i3+len(sep):]
+	if strings.Contains(dir, sep) {
+		return
+	}
+
 	switch kind {
 	case "user":
 		cur := report.Users[key]

@@ -1,7 +1,17 @@
 package stats
 
 import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
+
+	"golang.org/x/net/http2"
+	"golang.org/x/net/http2/h2c"
 )
 
 func TestParseStatsOutputJSONAndLegacy(t *testing.T) {
@@ -66,5 +76,106 @@ func TestDeltaBufferMergeBackOnFailure(t *testing.T) {
 	}
 	if buf.Take() != nil {
 		t.Fatal("expected empty buffer after Take()")
+	}
+}
+
+func encodeTestStatMsg(name string, value int64) []byte {
+	var msg []byte
+	msg = append(msg, 0x0a)
+	msg = binary.AppendUvarint(msg, uint64(len(name)))
+	msg = append(msg, name...)
+	msg = append(msg, 0x10)
+	msg = binary.AppendUvarint(msg, uint64(value))
+	return msg
+}
+
+func encodeTestQueryStatsResponse(items []struct {
+	name  string
+	value int64
+}) []byte {
+	var body []byte
+	for _, it := range items {
+		stat := encodeTestStatMsg(it.name, it.value)
+		body = append(body, 0x0a)
+		body = binary.AppendUvarint(body, uint64(len(stat)))
+		body = append(body, stat...)
+	}
+	frame := make([]byte, 5+len(body))
+	frame[0] = 0
+	binary.BigEndian.PutUint32(frame[1:5], uint32(len(body)))
+	copy(frame[5:], body)
+	return frame
+}
+
+func TestQueryXrayStatsGRPC(t *testing.T) {
+	mode := "ok"
+	h2Srv := httptest.NewUnstartedServer(h2c.NewHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != xrayQueryStatsPath {
+			http.NotFound(w, r)
+			return
+		}
+		if r.Header.Get("Content-Type") != "application/grpc" {
+			http.Error(w, "bad content-type", http.StatusUnsupportedMediaType)
+			return
+		}
+		reqBody, _ := io.ReadAll(r.Body)
+		if !bytes.Equal(reqBody, grpcQueryStatsResetReq) {
+			http.Error(w, "unexpected request frame", http.StatusBadRequest)
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/grpc")
+		w.Header().Add("Trailer", "Grpc-Status")
+		w.Header().Add("Trailer", "Grpc-Message")
+
+		switch mode {
+		case "empty":
+			w.WriteHeader(http.StatusOK)
+			w.Header().Set("Grpc-Status", "0")
+		case "err":
+			w.WriteHeader(http.StatusOK)
+			w.Header().Set("Grpc-Status", "14")
+			w.Header().Set("Grpc-Message", "unavailable")
+		default:
+			w.WriteHeader(http.StatusOK)
+			frame := encodeTestQueryStatsResponse([]struct {
+				name  string
+				value int64
+			}{
+				{name: "user>>>alice>>>traffic>>>uplink", value: 1234},
+				{name: "user>>>alice>>>traffic>>>downlink", value: 5678},
+				{name: "inbound>>>vless-443>>>traffic>>>uplink", value: 1000},
+				{name: "inbound>>>vless-443>>>traffic>>>downlink", value: 2000},
+				{name: "outbound>>>direct>>>traffic>>>uplink", value: 9999},
+			})
+			_, _ = w.Write(frame)
+			w.Header().Set("Grpc-Status", "0")
+		}
+	}), &http2.Server{}))
+	h2Srv.Start()
+	defer h2Srv.Close()
+
+	addr := strings.TrimPrefix(h2Srv.URL, "http://")
+
+	rep, err := QueryXrayStats(context.Background(), "nonexistent-xray-bin", addr)
+	if err != nil {
+		t.Fatalf("QueryXrayStats gRPC failed: %v", err)
+	}
+	if rep.Users["alice"].Up != 1234 || rep.Users["alice"].Down != 5678 {
+		t.Fatalf("unexpected user stats: %+v", rep.Users["alice"])
+	}
+	if rep.Inbounds["vless-443"].Up != 1000 || rep.Inbounds["vless-443"].Down != 2000 {
+		t.Fatalf("unexpected inbound stats: %+v", rep.Inbounds["vless-443"])
+	}
+
+	mode = "empty"
+	repEmpty, err := QueryXrayStats(context.Background(), "nonexistent-xray-bin", addr)
+	if err != nil || !IsEmpty(repEmpty) {
+		t.Fatalf("expected empty report without error, got rep=%+v err=%v", repEmpty, err)
+	}
+
+	mode = "err"
+	if _, err := QueryXrayStats(context.Background(), "nonexistent-xray-bin", addr); err == nil || !strings.Contains(err.Error(), "grpc status 14") {
+		t.Fatalf("expected grpc status 14 error, got %v", err)
 	}
 }

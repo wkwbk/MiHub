@@ -1,6 +1,7 @@
 package httpx
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -85,7 +86,7 @@ func ReadJSONWithLimit(w http.ResponseWriter, r *http.Request, maxBytes int64) (
 		}
 		return nil, err
 	}
-	if len(strings.TrimSpace(string(raw))) == 0 {
+	if len(bytes.TrimSpace(raw)) == 0 {
 		return map[string]any{}, nil
 	}
 	var out map[string]any
@@ -110,7 +111,7 @@ func ReadJSONAnyWithLimit(w http.ResponseWriter, r *http.Request, maxBytes int64
 		}
 		return nil, err
 	}
-	if len(strings.TrimSpace(string(raw))) == 0 {
+	if len(bytes.TrimSpace(raw)) == 0 {
 		return map[string]any{}, nil
 	}
 	var out any

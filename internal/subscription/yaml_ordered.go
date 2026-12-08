@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // OrderedKV is a single key-value entry in an OrderedMap.
@@ -83,39 +84,183 @@ func (m *OrderedMap) MarshalJSON() ([]byte, error) {
 		return []byte("null"), nil
 	}
 	var buf bytes.Buffer
+	if err := writeOrderedJSONMap(&buf, m); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func writeOrderedJSONMap(buf *bytes.Buffer, m *OrderedMap) error {
+	if m == nil {
+		buf.WriteString("null")
+		return nil
+	}
 	buf.WriteByte('{')
 	for i, kv := range m.Entries {
 		if i > 0 {
 			buf.WriteByte(',')
 		}
-		kEnc, err := encodeJSONNoEscape(kv.Key)
-		if err != nil {
-			return nil, err
-		}
-		vEnc, err := encodeJSONNoEscape(kv.Value)
-		if err != nil {
-			return nil, err
-		}
-		buf.Write(kEnc)
+		writeJSONStringNoEscape(buf, kv.Key)
 		buf.WriteByte(':')
-		buf.Write(vEnc)
+		if err := writeOrderedJSONValue(buf, kv.Value); err != nil {
+			return err
+		}
 	}
 	buf.WriteByte('}')
-	return buf.Bytes(), nil
+	return nil
 }
 
-func encodeJSONNoEscape(v any) ([]byte, error) {
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
+func writeOrderedJSONValue(buf *bytes.Buffer, v any) error {
+	if v == nil {
+		buf.WriteString("null")
+		return nil
+	}
+	switch x := v.(type) {
+	case *OrderedMap:
+		return writeOrderedJSONMap(buf, x)
+	case OrderedMap:
+		return writeOrderedJSONMap(buf, &x)
+	case []*OrderedMap:
+		if x == nil {
+			buf.WriteString("null")
+			return nil
+		}
+		buf.WriteByte('[')
+		for i, item := range x {
+			if i > 0 {
+				buf.WriteByte(',')
+			}
+			if err := writeOrderedJSONMap(buf, item); err != nil {
+				return err
+			}
+		}
+		buf.WriteByte(']')
+		return nil
+	case []string:
+		if x == nil {
+			buf.WriteString("null")
+			return nil
+		}
+		buf.WriteByte('[')
+		for i, s := range x {
+			if i > 0 {
+				buf.WriteByte(',')
+			}
+			writeJSONStringNoEscape(buf, s)
+		}
+		buf.WriteByte(']')
+		return nil
+	case []any:
+		if x == nil {
+			buf.WriteString("null")
+			return nil
+		}
+		buf.WriteByte('[')
+		for i, item := range x {
+			if i > 0 {
+				buf.WriteByte(',')
+			}
+			if err := writeOrderedJSONValue(buf, item); err != nil {
+				return err
+			}
+		}
+		buf.WriteByte(']')
+		return nil
+	case string:
+		writeJSONStringNoEscape(buf, x)
+		return nil
+	case bool:
+		if x {
+			buf.WriteString("true")
+		} else {
+			buf.WriteString("false")
+		}
+		return nil
+	case int:
+		buf.WriteString(strconv.Itoa(x))
+		return nil
+	case int64:
+		buf.WriteString(strconv.FormatInt(x, 10))
+		return nil
+	default:
+		return encodeJSONNoEscapeTo(buf, v)
+	}
+}
+
+const jsonHex = "0123456789abcdef"
+
+func writeJSONStringNoEscape(buf *bytes.Buffer, s string) {
+	buf.WriteByte('"')
+	start := 0
+	for i := 0; i < len(s); {
+		if b := s[i]; b < utf8.RuneSelf {
+			if b >= 0x20 && b != '\\' && b != '"' {
+				i++
+				continue
+			}
+			if start < i {
+				buf.WriteString(s[start:i])
+			}
+			switch b {
+			case '\\', '"':
+				buf.WriteByte('\\')
+				buf.WriteByte(b)
+			case '\n':
+				buf.WriteString(`\n`)
+			case '\r':
+				buf.WriteString(`\r`)
+			case '\t':
+				buf.WriteString(`\t`)
+			default:
+				buf.WriteString(`\u00`)
+				buf.WriteByte(jsonHex[b>>4])
+				buf.WriteByte(jsonHex[b&0x0f])
+			}
+			i++
+			start = i
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if r == utf8.RuneError && size == 1 {
+			if start < i {
+				buf.WriteString(s[start:i])
+			}
+			buf.WriteString(`\ufffd`)
+			i += size
+			start = i
+			continue
+		}
+		if r == '\u2028' || r == '\u2029' {
+			if start < i {
+				buf.WriteString(s[start:i])
+			}
+			buf.WriteString(`\u202`)
+			buf.WriteByte(jsonHex[r&0x0f])
+			i += size
+			start = i
+			continue
+		}
+		i += size
+	}
+	if start < len(s) {
+		buf.WriteString(s[start:])
+	}
+	buf.WriteByte('"')
+}
+
+func encodeJSONNoEscapeTo(buf *bytes.Buffer, v any) error {
+	var tmp bytes.Buffer
+	enc := json.NewEncoder(&tmp)
 	enc.SetEscapeHTML(false)
 	if err := enc.Encode(v); err != nil {
-		return nil, err
+		return err
 	}
-	b := buf.Bytes()
+	b := tmp.Bytes()
 	if len(b) > 0 && b[len(b)-1] == '\n' {
 		b = b[:len(b)-1]
 	}
-	return b, nil
+	buf.Write(b)
+	return nil
 }
 
 // MarshalJSONOrdered serializes v to indented JSON (2 spaces) without HTML escaping and preserves OrderedMap key order.
@@ -202,6 +347,8 @@ func isYAMLCollection(v any) (isMap bool, isSlice bool, length int) {
 		return false, false, 0
 	}
 	switch x := v.(type) {
+	case string, bool, int, int64, float64:
+		return false, false, 0
 	case *OrderedMap:
 		if x == nil {
 			return false, false, 0
@@ -213,6 +360,12 @@ func isYAMLCollection(v any) (isMap bool, isSlice bool, length int) {
 		return true, false, len(x)
 	case map[string]string:
 		return true, false, len(x)
+	case []string:
+		return false, true, len(x)
+	case []*OrderedMap:
+		return false, true, len(x)
+	case []any:
+		return false, true, len(x)
 	}
 	rv := reflect.ValueOf(v)
 	if rv.Kind() == reflect.Slice || rv.Kind() == reflect.Array {
@@ -305,6 +458,51 @@ func writeYAMLValue(buf *bytes.Buffer, v any, indent int, fromSeq bool, opts YAM
 			buf.WriteString(strconv.FormatFloat(x, 'g', -1, 64))
 		}
 		return
+	case []string:
+		if len(x) == 0 {
+			buf.WriteString("[]")
+			return
+		}
+		for i, elem := range x {
+			if i > 0 {
+				buf.WriteByte('\n')
+				writeSpaces(buf, indent)
+			}
+			buf.WriteString("- ")
+			buf.WriteString(formatYAMLScalarString(elem, false, opts))
+		}
+		return
+	case []*OrderedMap:
+		if len(x) == 0 {
+			buf.WriteString("[]")
+			return
+		}
+		for i, elem := range x {
+			if i > 0 {
+				buf.WriteByte('\n')
+				writeSpaces(buf, indent)
+			}
+			if elem != nil && len(elem.Entries) > 0 {
+				buf.WriteString("- ")
+				writeYAMLMapping(buf, elem.Entries, indent+2, true, opts)
+			} else {
+				buf.WriteString("- {}")
+			}
+		}
+		return
+	case []any:
+		if len(x) == 0 {
+			buf.WriteString("[]")
+			return
+		}
+		for i, elem := range x {
+			if i > 0 {
+				buf.WriteByte('\n')
+				writeSpaces(buf, indent)
+			}
+			writeYAMLSequenceElem(buf, elem, indent, opts)
+		}
+		return
 	}
 
 	rv := reflect.ValueOf(v)
@@ -318,24 +516,27 @@ func writeYAMLValue(buf *bytes.Buffer, v any, indent int, fromSeq bool, opts YAM
 				buf.WriteByte('\n')
 				writeSpaces(buf, indent)
 			}
-			elem := rv.Index(i).Interface()
-			isM, isS, ln := isYAMLCollection(elem)
-			if isS && ln > 0 {
-				buf.WriteString("-\n")
-				writeSpaces(buf, indent+2)
-				writeYAMLValue(buf, elem, indent+2, true, opts)
-			} else if isM && ln > 0 {
-				buf.WriteString("- ")
-				writeYAMLValue(buf, elem, indent+2, true, opts)
-			} else {
-				buf.WriteString("- ")
-				writeYAMLValue(buf, elem, indent+2, false, opts)
-			}
+			writeYAMLSequenceElem(buf, rv.Index(i).Interface(), indent, opts)
 		}
 		return
 	}
 
 	buf.WriteString(formatYAMLScalarString(fmt.Sprintf("%v", v), false, opts))
+}
+
+func writeYAMLSequenceElem(buf *bytes.Buffer, elem any, indent int, opts YAMLMarshalOpts) {
+	isM, isS, ln := isYAMLCollection(elem)
+	if isS && ln > 0 {
+		buf.WriteString("-\n")
+		writeSpaces(buf, indent+2)
+		writeYAMLValue(buf, elem, indent+2, true, opts)
+	} else if isM && ln > 0 {
+		buf.WriteString("- ")
+		writeYAMLValue(buf, elem, indent+2, true, opts)
+	} else {
+		buf.WriteString("- ")
+		writeYAMLValue(buf, elem, indent+2, false, opts)
+	}
 }
 
 func writeSpaces(buf *bytes.Buffer, n int) {

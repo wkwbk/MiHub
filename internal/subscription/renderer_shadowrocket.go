@@ -107,12 +107,15 @@ func orderYouTubeApiRules(rules []TemplateRule) []TemplateRule {
 	return out
 }
 
+var (
+	srResolverHashRe = regexp.MustCompile(`#.*$`)
+	srResolverUDPRe  = regexp.MustCompile(`(?i)^udp://`)
+)
+
 func resolveSRDirectResolvers(rawList []string) []string {
 	var cleaned []string
-	hashRe := regexp.MustCompile(`#.*$`)
-	udpPrefixRe := regexp.MustCompile(`(?i)^udp://`)
 	for _, v := range rawList {
-		c := strings.TrimSpace(udpPrefixRe.ReplaceAllString(hashRe.ReplaceAllString(v, ""), ""))
+		c := strings.TrimSpace(srResolverUDPRe.ReplaceAllString(srResolverHashRe.ReplaceAllString(v, ""), ""))
 		if srDnsValidResolverRe.MatchString(c) {
 			cleaned = append(cleaned, c)
 		}

@@ -23,6 +23,7 @@ const (
 )
 
 type processRuntime struct {
+	applyMu          sync.Mutex
 	mu               sync.Mutex
 	cmd              *exec.Cmd
 	waitDone         chan struct{}
@@ -141,7 +142,7 @@ func (r *processRuntime) newCommand(b processBinding, ctx context.Context, binPa
 	return exec.Command(binPath, args...)
 }
 
-func (r *processRuntime) validateConfigLocked(b processBinding, binPath, cfgPath string) error {
+func (r *processRuntime) validateConfig(b processBinding, binPath, cfgPath string) error {
 	if b.validateFn != nil {
 		return b.validateFn(binPath, cfgPath)
 	}
@@ -345,27 +346,39 @@ func (r *processRuntime) startLocked(b processBinding, waitStartup bool) error {
 	return nil
 }
 
-func (r *processRuntime) applyValidatedConfigLocked(b processBinding, configContent string) error {
+func (r *processRuntime) applyValidatedConfig(b processBinding, configContent string) error {
 	if err := os.MkdirAll(filepath.Dir(b.configPath), 0o755); err != nil {
+		r.mu.Lock()
 		r.lastError = err.Error()
+		r.mu.Unlock()
 		return err
 	}
 	tmp := candidateTempPath(b.configPath)
 	if err := os.WriteFile(tmp, []byte(configContent), 0o600); err != nil {
+		r.mu.Lock()
 		r.lastError = err.Error()
+		r.mu.Unlock()
 		return err
 	}
 
-	if !b.dryRun && strings.TrimSpace(*b.bin) != "" {
-		if binPath, err := exec.LookPath(*b.bin); err == nil {
-			if valErr := r.validateConfigLocked(b, binPath, tmp); valErr != nil {
+	// Run preflight validation subprocess outside r.mu so telemetry/Status()/Ping never stall.
+	binName := r.currentBin(b)
+	if !b.dryRun && strings.TrimSpace(binName) != "" {
+		if binPath, err := exec.LookPath(binName); err == nil {
+			if valErr := r.validateConfig(b, binPath, tmp); valErr != nil {
 				_ = os.Remove(tmp)
-				r.lastError = fmt.Sprintf("%s config validation failed (kept previous config): %v", b.coreName, valErr)
-				logWorkerLine(b.logs, "[worker] "+r.lastError)
+				errMsg := fmt.Sprintf("%s config validation failed (kept previous config): %v", b.coreName, valErr)
+				r.mu.Lock()
+				r.lastError = errMsg
+				r.mu.Unlock()
+				logWorkerLine(b.logs, "[worker] "+errMsg)
 				return valErr
 			}
 		}
 	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
 
 	hadPrev := false
 	if _, err := os.Stat(b.configPath); err == nil {

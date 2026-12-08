@@ -67,6 +67,7 @@ type workerRuntime struct {
 	verMu             sync.Mutex
 	appliedVersion    int64
 	lastFailedVersion int64
+	applyMu           sync.Mutex
 
 	onlineIPsMu     sync.Mutex
 	latestOnlineIPs map[string][]string
@@ -550,6 +551,9 @@ func (w *workerRuntime) buildTelemetryPayload() (
 }
 
 func (w *workerRuntime) applyConfigPush(push protocol.WorkerConfigPush) protocol.WorkerConfigAck {
+	w.applyMu.Lock()
+	defer w.applyMu.Unlock()
+
 	w.verMu.Lock()
 	curApplied := w.appliedVersion
 	curFailed := w.lastFailedVersion
@@ -715,8 +719,38 @@ func (w *workerRuntime) runSession(ctx context.Context, conn *websocket.Conn, on
 		return nil
 	}
 
+	var cfgMu sync.Mutex
+	var pendingPush *protocol.WorkerConfigPush
+	cfgWake := make(chan struct{}, 1)
+
 	var loopsWG sync.WaitGroup
-	loopsWG.Add(2)
+	loopsWG.Add(3)
+
+	// Async coalesced config push loop so slow core validation/restarts never stall WS Read/Pong.
+	go func() {
+		defer loopsWG.Done()
+		for {
+			select {
+			case <-sessCtx.Done():
+				return
+			case <-cfgWake:
+				for {
+					cfgMu.Lock()
+					next := pendingPush
+					pendingPush = nil
+					cfgMu.Unlock()
+					if next == nil {
+						break
+					}
+					cfgAck := w.applyConfigPush(*next)
+					if err := sendMsg(protocol.WSMsgConfigAck, cfgAck); err != nil {
+						sessCancel()
+						return
+					}
+				}
+			}
+		}
+	}()
 
 	// Keepalive Ping loop
 	go func() {
@@ -804,10 +838,12 @@ func (w *workerRuntime) runSession(ctx context.Context, conn *websocket.Conn, on
 				w.logf("[worker] invalid config_push payload: %v", err)
 				continue
 			}
-			cfgAck := w.applyConfigPush(push)
-			if err := sendMsg(protocol.WSMsgConfigAck, cfgAck); err != nil {
-				readErr = err
-				goto done
+			cfgMu.Lock()
+			pendingPush = &push
+			cfgMu.Unlock()
+			select {
+			case cfgWake <- struct{}{}:
+			default:
 			}
 		case protocol.WSMsgCommand:
 			var cmd protocol.WorkerCommand
@@ -839,7 +875,6 @@ func (w *workerRuntime) runSession(ctx context.Context, conn *websocket.Conn, on
 		}
 	}
 
-done:
 	sessCancel()
 	_ = conn.CloseNow()
 	loopsWG.Wait()

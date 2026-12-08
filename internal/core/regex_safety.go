@@ -4,13 +4,27 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
 	"github.com/dlclark/regexp2"
 )
 
-const userRegexMatchTimeout = 200 * time.Millisecond
+const (
+	userRegexMatchTimeout = 200 * time.Millisecond
+	maxUserRegexCacheSize = 256
+)
+
+type userRegexCacheKey struct {
+	pattern string
+	opts    regexp2.RegexOptions
+}
+
+var (
+	userRegexCacheMu sync.RWMutex
+	userRegexCache   = make(map[userRegexCacheKey]*regexp2.Regexp)
+)
 
 var repeatBracedRe = regexp.MustCompile(`^\{(\d+)(?:,(\d*))?\}\??`)
 
@@ -119,7 +133,8 @@ func IsSafeUserRegexPattern(pattern string, maxLength int) bool {
 	return err == nil
 }
 
-// CompileUserRegex compiles a JS-compatible regex with mandatory MatchTimeout protection.
+// CompileUserRegex compiles a JS-compatible regex with mandatory MatchTimeout protection,
+// caching compiled *regexp2.Regexp instances across validation, filters, renames, and DSL rules.
 func CompileUserRegex(pattern, flags string) (*regexp2.Regexp, error) {
 	opts := regexp2.RegexOptions(regexp2.ECMAScript)
 	for _, r := range flags {
@@ -132,11 +147,31 @@ func CompileUserRegex(pattern, flags string) (*regexp2.Regexp, error) {
 			opts |= regexp2.Singleline
 		}
 	}
+	key := userRegexCacheKey{pattern: pattern, opts: opts}
+
+	userRegexCacheMu.RLock()
+	if cached, ok := userRegexCache[key]; ok {
+		userRegexCacheMu.RUnlock()
+		return cached, nil
+	}
+	userRegexCacheMu.RUnlock()
+
 	re, err := regexp2.Compile(pattern, opts)
 	if err != nil {
 		return nil, err
 	}
 	re.MatchTimeout = userRegexMatchTimeout
+
+	userRegexCacheMu.Lock()
+	if existing, ok := userRegexCache[key]; ok {
+		userRegexCacheMu.Unlock()
+		return existing, nil
+	}
+	if len(userRegexCache) >= maxUserRegexCacheSize {
+		clear(userRegexCache)
+	}
+	userRegexCache[key] = re
+	userRegexCacheMu.Unlock()
 	return re, nil
 }
 

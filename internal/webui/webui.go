@@ -63,10 +63,64 @@ func injectAppBootstrapHTML(htmlBytes []byte, cfg AppBootstrapConfig) []byte {
 	return []byte(injection + "\n" + htmlStr)
 }
 
+const maxGzipCacheEntries = 128
+
+var gzipWriterPool = sync.Pool{
+	New: func() any {
+		gw, _ := gzip.NewWriterLevel(io.Discard, gzip.DefaultCompression)
+		return gw
+	},
+}
+
+func compressGzipPooled(raw []byte) ([]byte, bool) {
+	var buf bytes.Buffer
+	gw, _ := gzipWriterPool.Get().(*gzip.Writer)
+	if gw == nil {
+		var err error
+		gw, err = gzip.NewWriterLevel(&buf, gzip.DefaultCompression)
+		if err != nil {
+			return nil, false
+		}
+	} else {
+		gw.Reset(&buf)
+	}
+	_, wErr := gw.Write(raw)
+	cErr := gw.Close()
+	gw.Reset(io.Discard)
+	gzipWriterPool.Put(gw)
+	if wErr != nil || cErr != nil {
+		return nil, false
+	}
+	return bytes.Clone(buf.Bytes()), true
+}
+
 type cachedGzipEntry struct {
 	size    int64
 	modTime time.Time
 	data    []byte
+}
+
+type gzipCacheStore struct {
+	mu      sync.RWMutex
+	entries map[string]cachedGzipEntry
+	inflight map[string]*gzipFlight
+}
+
+type gzipFlight struct {
+	done chan struct{}
+	data []byte
+	ok   bool
+}
+
+type injectedIndexCache struct {
+	mu      sync.RWMutex
+	valid   bool
+	relPath string
+	size    int64
+	modTime time.Time
+	cfg     AppBootstrapConfig
+	plain   []byte
+	gz      []byte
 }
 
 // DistFS returns the embedded Vue frontend dist filesystem rooted at dist/.
@@ -110,7 +164,11 @@ func NewHandler(staticFS fs.FS, devProxyURL string) http.Handler {
 		staticFS = DistFS()
 	}
 
-	var gzipCache sync.Map
+	gzStore := &gzipCacheStore{
+		entries:  make(map[string]cachedGzipEntry),
+		inflight: make(map[string]*gzipFlight),
+	}
+	idxCache := &injectedIndexCache{}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -128,7 +186,7 @@ func NewHandler(staticFS fs.FS, devProxyURL string) http.Handler {
 			relPath = "index.html"
 		}
 
-		if serveFileIfExists(w, r, staticFS, relPath, cleanPath, &gzipCache) {
+		if serveFileIfExists(w, r, staticFS, relPath, cleanPath, gzStore, idxCache) {
 			return
 		}
 
@@ -138,7 +196,7 @@ func NewHandler(staticFS fs.FS, devProxyURL string) http.Handler {
 			return
 		}
 
-		if serveFileIfExists(w, r, staticFS, "index.html", "/", &gzipCache) {
+		if serveFileIfExists(w, r, staticFS, "index.html", "/", gzStore, idxCache) {
 			return
 		}
 		servePlaceholderHTML(w, r)
@@ -167,7 +225,7 @@ func servePlaceholderHTML(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func serveFileIfExists(w http.ResponseWriter, r *http.Request, staticFS fs.FS, relPath, reqPath string, gzipCache *sync.Map) bool {
+func serveFileIfExists(w http.ResponseWriter, r *http.Request, staticFS fs.FS, relPath, reqPath string, gzStore *gzipCacheStore, idxCache *injectedIndexCache) bool {
 	info, err := fs.Stat(staticFS, relPath)
 	if err != nil {
 		return false
@@ -182,7 +240,7 @@ func serveFileIfExists(w http.ResponseWriter, r *http.Request, staticFS fs.FS, r
 
 	if relPath == "index.html" {
 		if cfg, ok := AppBootstrapConfigFromContext(r.Context()); ok {
-			return serveInjectedIndexHTML(w, r, staticFS, relPath, cfg)
+			return serveInjectedIndexHTML(w, r, staticFS, relPath, info, cfg, idxCache)
 		}
 	}
 
@@ -206,7 +264,7 @@ func serveFileIfExists(w http.ResponseWriter, r *http.Request, staticFS fs.FS, r
 		if servePrecompressedGzip(w, r, staticFS, relPath) {
 			return true
 		}
-		if gzBytes, ok := getOrCompressGzip(staticFS, relPath, info, gzipCache); ok {
+		if gzBytes, ok := getOrCompressGzip(staticFS, relPath, info, gzStore); ok {
 			w.Header().Set("Content-Encoding", "gzip")
 			w.Header().Del("Content-Length")
 			http.ServeContent(w, r, path.Base(relPath), info.ModTime(), bytes.NewReader(gzBytes))
@@ -236,41 +294,67 @@ func serveFileIfExists(w http.ResponseWriter, r *http.Request, staticFS fs.FS, r
 	return true
 }
 
-func serveInjectedIndexHTML(w http.ResponseWriter, r *http.Request, staticFS fs.FS, relPath string, cfg AppBootstrapConfig) bool {
-	f, err := staticFS.Open(relPath)
-	if err != nil {
-		return false
-	}
-	raw, readErr := io.ReadAll(f)
-	_ = f.Close()
-	if readErr != nil {
-		return false
+func serveInjectedIndexHTML(w http.ResponseWriter, r *http.Request, staticFS fs.FS, relPath string, info fs.FileInfo, cfg AppBootstrapConfig, idxCache *injectedIndexCache) bool {
+	var injected, gzBytes []byte
+	wantGzip := acceptsGzip(r) && r.Header.Get("Range") == ""
+
+	if idxCache != nil {
+		idxCache.mu.RLock()
+		if idxCache.valid && idxCache.relPath == relPath && idxCache.size == info.Size() && idxCache.modTime.Equal(info.ModTime()) && idxCache.cfg == cfg {
+			injected = idxCache.plain
+			gzBytes = idxCache.gz
+		}
+		idxCache.mu.RUnlock()
 	}
 
-	injected := injectAppBootstrapHTML(raw, cfg)
+	if injected == nil {
+		f, err := staticFS.Open(relPath)
+		if err != nil {
+			return false
+		}
+		raw, readErr := io.ReadAll(f)
+		_ = f.Close()
+		if readErr != nil {
+			return false
+		}
+		injected = injectAppBootstrapHTML(raw, cfg)
+		if wantGzip {
+			gzBytes, _ = compressGzipPooled(injected)
+		}
+		if idxCache != nil {
+			idxCache.mu.Lock()
+			idxCache.valid = true
+			idxCache.relPath = relPath
+			idxCache.size = info.Size()
+			idxCache.modTime = info.ModTime()
+			idxCache.cfg = cfg
+			idxCache.plain = injected
+			idxCache.gz = gzBytes
+			idxCache.mu.Unlock()
+		}
+	} else if wantGzip && gzBytes == nil {
+		gzBytes, _ = compressGzipPooled(injected)
+		if idxCache != nil && gzBytes != nil {
+			idxCache.mu.Lock()
+			if idxCache.valid && idxCache.relPath == relPath && idxCache.size == info.Size() && idxCache.modTime.Equal(info.ModTime()) && idxCache.cfg == cfg && idxCache.gz == nil {
+				idxCache.gz = gzBytes
+			}
+			idxCache.mu.Unlock()
+		}
+	}
+
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	applyNoStoreHeaders(w.Header())
 	ensureVaryAcceptEncoding(w.Header())
 
-	if acceptsGzip(r) && r.Header.Get("Range") == "" {
-		var buf bytes.Buffer
-		gw, gzErr := gzip.NewWriterLevel(&buf, gzip.BestCompression)
-		if gzErr == nil {
-			if _, wErr := gw.Write(injected); wErr == nil {
-				if cErr := gw.Close(); cErr == nil {
-					gzBytes := buf.Bytes()
-					w.Header().Set("Content-Encoding", "gzip")
-					w.Header().Set("Content-Length", strconv.Itoa(len(gzBytes)))
-					w.WriteHeader(http.StatusOK)
-					if r.Method != http.MethodHead {
-						_, _ = w.Write(gzBytes)
-					}
-					return true
-				}
-			} else {
-				_ = gw.Close()
-			}
+	if wantGzip && len(gzBytes) > 0 {
+		w.Header().Set("Content-Encoding", "gzip")
+		w.Header().Set("Content-Length", strconv.Itoa(len(gzBytes)))
+		w.WriteHeader(http.StatusOK)
+		if r.Method != http.MethodHead {
+			_, _ = w.Write(gzBytes)
 		}
+		return true
 	}
 
 	w.Header().Set("Content-Length", strconv.Itoa(len(injected)))
@@ -307,13 +391,62 @@ func servePrecompressedGzip(w http.ResponseWriter, r *http.Request, staticFS fs.
 	return true
 }
 
-func getOrCompressGzip(staticFS fs.FS, relPath string, info fs.FileInfo, gzipCache *sync.Map) ([]byte, bool) {
-	if gzipCache != nil {
-		if cached, ok := gzipCache.Load(relPath); ok {
-			if entry, ok := cached.(cachedGzipEntry); ok && entry.size == info.Size() && entry.modTime.Equal(info.ModTime()) {
-				return entry.data, true
+func getOrCompressGzip(staticFS fs.FS, relPath string, info fs.FileInfo, gzStore *gzipCacheStore) ([]byte, bool) {
+	if gzStore != nil {
+		gzStore.mu.RLock()
+		if entry, ok := gzStore.entries[relPath]; ok && entry.size == info.Size() && entry.modTime.Equal(info.ModTime()) {
+			gzStore.mu.RUnlock()
+			return entry.data, true
+		}
+		gzStore.mu.RUnlock()
+
+		gzStore.mu.Lock()
+		if entry, ok := gzStore.entries[relPath]; ok && entry.size == info.Size() && entry.modTime.Equal(info.ModTime()) {
+			gzStore.mu.Unlock()
+			return entry.data, true
+		}
+		if fl, busy := gzStore.inflight[relPath]; busy {
+			gzStore.mu.Unlock()
+			<-fl.done
+			return fl.data, fl.ok
+		}
+		fl := &gzipFlight{done: make(chan struct{})}
+		gzStore.inflight[relPath] = fl
+		gzStore.mu.Unlock()
+
+		defer func() {
+			gzStore.mu.Lock()
+			delete(gzStore.inflight, relPath)
+			gzStore.mu.Unlock()
+			close(fl.done)
+		}()
+
+		f, err := staticFS.Open(relPath)
+		if err != nil {
+			return nil, false
+		}
+		raw, err := io.ReadAll(f)
+		_ = f.Close()
+		if err != nil {
+			return nil, false
+		}
+		gzBytes, ok := compressGzipPooled(raw)
+		if !ok {
+			return nil, false
+		}
+		fl.data = gzBytes
+		fl.ok = true
+
+		gzStore.mu.Lock()
+		if len(gzStore.entries) < maxGzipCacheEntries {
+			gzStore.entries[relPath] = cachedGzipEntry{
+				size:    info.Size(),
+				modTime: info.ModTime(),
+				data:    gzBytes,
 			}
 		}
+		gzStore.mu.Unlock()
+		return gzBytes, true
 	}
 
 	f, err := staticFS.Open(relPath)
@@ -326,29 +459,7 @@ func getOrCompressGzip(staticFS fs.FS, relPath string, info fs.FileInfo, gzipCac
 	if err != nil {
 		return nil, false
 	}
-
-	var buf bytes.Buffer
-	gw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
-	if err != nil {
-		return nil, false
-	}
-	if _, err := gw.Write(raw); err != nil {
-		_ = gw.Close()
-		return nil, false
-	}
-	if err := gw.Close(); err != nil {
-		return nil, false
-	}
-
-	gzBytes := buf.Bytes()
-	if gzipCache != nil {
-		gzipCache.Store(relPath, cachedGzipEntry{
-			size:    info.Size(),
-			modTime: info.ModTime(),
-			data:    gzBytes,
-		})
-	}
-	return gzBytes, true
+	return compressGzipPooled(raw)
 }
 
 func contentTypeForExt(ext string) string {

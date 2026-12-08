@@ -1001,7 +1001,7 @@ func (rt *Router) recordSubscriptionAccessAsync(
 	settingsCopy := cloneMap(settingsMain)
 	tsMs := time.Now().UnixMilli()
 
-	go func() {
+	rt.submitAccessLogTask(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 
@@ -1155,7 +1155,7 @@ func (rt *Router) recordSubscriptionAccessAsync(
 		plainBuf.WriteString("\n时间: " + nowStr + " (UTC+8)")
 
 		_ = rt.DispatchPanelNotification(ctx, settingsCopy, "subscription_access", "订阅被访问", htmlBuf.String(), plainBuf.String())
-	}()
+	})
 }
 
 type builtSubscriptionPipeline struct {

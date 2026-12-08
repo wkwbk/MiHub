@@ -1,10 +1,10 @@
 package subscription
 
 import (
-	"encoding/json"
 	"fmt"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -437,13 +437,34 @@ var zhHansRegions = map[string]string{
 	"NZ": "新西兰", "ZA": "南非", "AE": "阿联酋", "IL": "以色列",
 }
 
+var zhHansRegionStripRe = func() map[string]*regexp.Regexp {
+	m := make(map[string]*regexp.Regexp, len(zhHansRegions))
+	for _, country := range zhHansRegions {
+		if country == "" {
+			continue
+		}
+		if _, exists := m[country]; !exists {
+			m[country] = regexp.MustCompile(`(^|[-\s])` + regexp.QuoteMeta(country) + `(?:地区)?($|[-\s]|[0-9]|家宽)`)
+		}
+	}
+	return m
+}()
+
+var srRegionRank = func() map[string]int {
+	m := make(map[string]int, len(srRegions))
+	for i, r := range srRegions {
+		m[r] = i
+	}
+	return m
+}()
+
 func compactShadowrocketNodeName(original string) string {
 	text := strings.TrimSpace(original)
 	if text == "" {
 		return "节点"
 	}
 	if srInfoNameRe.MatchString(text) {
-		s := regexp.MustCompile(`[,="\\]`).ReplaceAllString(text, " ")
+		s := srBadNameChars.ReplaceAllString(text, " ")
 		return strings.TrimSpace(srSpaceRe.ReplaceAllString(s, " "))
 	}
 	flag := ""
@@ -480,10 +501,11 @@ func compactShadowrocketNodeName(original string) string {
 		}
 		if len(code) == 2 {
 			if country, ok := zhHansRegions[string(code)]; ok && country != "" {
-				re := regexp.MustCompile(`(^|[-\s])` + regexp.QuoteMeta(country) + `(?:地区)?($|[-\s]|[0-9]|家宽)`)
-				name = re.ReplaceAllString(labels, "${1}${2}")
-				name = srMultiDashRe.ReplaceAllString(name, "-")
-				name = srTrimDashRe.ReplaceAllString(name, "")
+				if re := zhHansRegionStripRe[country]; re != nil {
+					name = re.ReplaceAllString(labels, "${1}${2}")
+					name = srMultiDashRe.ReplaceAllString(name, "-")
+					name = srTrimDashRe.ReplaceAllString(name, "")
+				}
 			}
 		}
 	}
@@ -511,7 +533,7 @@ func compactShadowrocketNodeName(original string) string {
 
 func safeShadowrocketName(raw string) string {
 	clean := strings.ReplaceAll(strings.ReplaceAll(raw, "\r", " "), "\n", " ")
-	clean = regexp.MustCompile(`[,="\\]`).ReplaceAllString(clean, " ")
+	clean = srBadNameChars.ReplaceAllString(clean, " ")
 	clean = strings.TrimSpace(srSpaceRe.ReplaceAllString(clean, " "))
 	if clean == "" {
 		return "Untitled"
@@ -575,13 +597,18 @@ func shadowrocketIdentity(ir *core.NodeIR) string {
 		}
 		user = ir.Auth.Username
 	}
-	b, _ := json.Marshal([]string{
-		strings.ToLower(ir.Protocol),
-		strings.ToLower(ir.Server),
-		secret,
-		user,
-	})
-	return string(b)
+	var b strings.Builder
+	b.Grow(len(ir.Protocol) + len(ir.Server) + len(secret) + len(user) + 16)
+	b.WriteByte('[')
+	b.WriteString(strconv.Quote(strings.ToLower(ir.Protocol)))
+	b.WriteByte(',')
+	b.WriteString(strconv.Quote(strings.ToLower(ir.Server)))
+	b.WriteByte(',')
+	b.WriteString(strconv.Quote(secret))
+	b.WriteByte(',')
+	b.WriteString(strconv.Quote(user))
+	b.WriteByte(']')
+	return b.String()
 }
 
 // ManualProxySourceItem describes a subscription/manual node source entry for ManualProxyKeys.
@@ -645,109 +672,106 @@ func ManualProxyKeys(sources []ManualProxySourceItem) []string {
 	return keys
 }
 
+func shadowrocketRankAndRegion(ir *core.NodeIR, ranks map[string]int, preferredLen int) (int, string) {
+	key := shadowrocketIdentity(ir)
+	if key != "" {
+		if rIdx, ok := ranks[key]; ok {
+			return rIdx - preferredLen - 1, ""
+		}
+	}
+	if ir != nil && srInfoExpiryRe.MatchString(ir.Name) {
+		p := strings.ToLower(ir.Protocol)
+		if p == "http" || p == "trojan" {
+			return 1000, ""
+		}
+	}
+	region := ""
+	if ir != nil {
+		region = core.ExtractNodeRegion(ir.Name)
+	}
+	if idx, ok := srRegionRank[region]; ok {
+		return idx, region
+	}
+	return 100, region
+}
+
 // SortShadowrocketProxies sorts NodeIRs: preferred manual keys first, regions by srRegions order, info nodes last.
 func SortShadowrocketProxies(proxies []*core.NodeIR, preferredKeys []string) []*core.NodeIR {
 	ranks := make(map[string]int, len(preferredKeys))
 	for i, k := range preferredKeys {
 		ranks[k] = i
 	}
-	rankOf := func(ir *core.NodeIR) int {
-		key := shadowrocketIdentity(ir)
-		if rIdx, ok := ranks[key]; key != "" && ok {
-			return rIdx - len(preferredKeys) - 1
-		}
-		if ir != nil && srInfoExpiryRe.MatchString(ir.Name) {
-			p := strings.ToLower(ir.Protocol)
-			if p == "http" || p == "trojan" {
-				return 1000
-			}
-		}
-		region := ""
-		if ir != nil {
-			region = core.ExtractNodeRegion(ir.Name)
-		}
-		for idx, r := range srRegions {
-			if r == region {
-				return idx
-			}
-		}
-		return 100
+	type sortItem struct {
+		ir     *core.NodeIR
+		rank   int
+		region string
 	}
-	out := append([]*core.NodeIR(nil), proxies...)
+	items := make([]sortItem, len(proxies))
+	for i, ir := range proxies {
+		r, reg := shadowrocketRankAndRegion(ir, ranks, len(preferredKeys))
+		items[i] = sortItem{ir: ir, rank: r, region: reg}
+	}
 	zhCollator := collate.New(language.MustParse("zh-CN"))
-	sort.SliceStable(out, func(i, j int) bool {
-		ri := rankOf(out[i])
-		rj := rankOf(out[j])
-		if ri != rj {
-			return ri < rj
+	sort.SliceStable(items, func(i, j int) bool {
+		if items[i].rank != items[j].rank {
+			return items[i].rank < items[j].rank
 		}
-		if ri == 100 {
-			regI := core.ExtractNodeRegion(out[i].Name)
-			regJ := core.ExtractNodeRegion(out[j].Name)
-			return zhCollator.CompareString(regI, regJ) < 0
+		if items[i].rank == 100 {
+			return zhCollator.CompareString(items[i].region, items[j].region) < 0
 		}
 		return false
 	})
+	out := make([]*core.NodeIR, len(items))
+	for i, it := range items {
+		out[i] = it.ir
+	}
 	return out
 }
 
 // SortShadowrocketNodeList sorts raw node URL lines for Shadowrocket base64 subscription output.
 func SortShadowrocketNodeList(nodeList string, preferredKeys []string, compactNames bool) string {
 	rawLines := strings.Split(strings.ReplaceAll(nodeList, "\r\n", "\n"), "\n")
-	type entry struct {
-		line string
-		ir   *core.NodeIR
-	}
-	var entries []entry
-	f := false
+	nonEmpty := make([]string, 0, len(rawLines))
 	for _, l := range rawLines {
-		if strings.TrimSpace(l) == "" {
-			continue
+		if strings.TrimSpace(l) != "" {
+			nonEmpty = append(nonEmpty, l)
 		}
-		irs := core.ParseURLsToNodeIRs([]string{l}, core.BatchParseOptions{AddFlagEmoji: &f})
-		var ir *core.NodeIR
-		if len(irs) > 0 {
-			ir = irs[0]
-		} else {
-			ir = &core.NodeIR{Name: "", Protocol: "unknown"}
-		}
-		entries = append(entries, entry{line: l, ir: ir})
 	}
-	if len(entries) == 0 {
+	if len(nonEmpty) == 0 {
 		return ""
 	}
+	f := false
+	parsedIRs := core.ParseURLsToNodeIRs(nonEmpty, core.BatchParseOptions{AddFlagEmoji: &f})
+
 	ranks := make(map[string]int, len(preferredKeys))
 	for i, k := range preferredKeys {
 		ranks[k] = i
 	}
-	rankOf := func(ir *core.NodeIR) int {
-		key := shadowrocketIdentity(ir)
-		if rIdx, ok := ranks[key]; key != "" && ok {
-			return rIdx - len(preferredKeys) - 1
-		}
-		if srInfoExpiryRe.MatchString(ir.Name) {
-			p := strings.ToLower(ir.Protocol)
-			if p == "http" || p == "trojan" {
-				return 1000
-			}
-		}
-		region := core.ExtractNodeRegion(ir.Name)
-		for idx, r := range srRegions {
-			if r == region {
-				return idx
-			}
-		}
-		return 100
+	type entry struct {
+		line   string
+		ir     *core.NodeIR
+		rank   int
+		region string
 	}
+	entries := make([]entry, len(nonEmpty))
+	for i, l := range nonEmpty {
+		var ir *core.NodeIR
+		if i < len(parsedIRs) && parsedIRs[i] != nil {
+			ir = parsedIRs[i]
+		} else {
+			ir = &core.NodeIR{Name: "", Protocol: "unknown"}
+		}
+		r, reg := shadowrocketRankAndRegion(ir, ranks, len(preferredKeys))
+		entries[i] = entry{line: l, ir: ir, rank: r, region: reg}
+	}
+
 	zhCollator := collate.New(language.MustParse("zh-CN"))
 	sort.SliceStable(entries, func(i, j int) bool {
-		ri := rankOf(entries[i].ir)
-		rj := rankOf(entries[j].ir)
-		if ri != rj {
-			return ri < rj
+		if entries[i].rank != entries[j].rank {
+			return entries[i].rank < entries[j].rank
 		}
-		if ri == 100 {
-			return zhCollator.CompareString(core.ExtractNodeRegion(entries[i].ir.Name), core.ExtractNodeRegion(entries[j].ir.Name)) < 0
+		if entries[i].rank == 100 {
+			return zhCollator.CompareString(entries[i].region, entries[j].region) < 0
 		}
 		return false
 	})

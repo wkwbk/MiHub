@@ -582,3 +582,32 @@ func TestIsReservedPanelPath(t *testing.T) {
 		}
 	}
 }
+
+func TestCacheDeleteByPrefixRangeScanBoundaries(t *testing.T) {
+	ctx := context.Background()
+	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "mihub.db"))
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer database.Close()
+
+	cache := repo.NewCacheRepo(database)
+	for _, k := range []string{"sub_resp_cache:a", "sub_resp_cache:b", "sub_resp_cache_other:c", "unrelated:key"} {
+		if err := cache.PutJSON(ctx, k, map[string]any{"k": k}, nil); err != nil {
+			t.Fatalf("PutJSON %s: %v", k, err)
+		}
+	}
+	deleted, err := cache.DeleteByPrefix(ctx, repo.CachePrefixSubResp)
+	if err != nil || deleted != 2 {
+		t.Fatalf("expected 2 deleted for %q, got deleted=%d err=%v", repo.CachePrefixSubResp, deleted, err)
+	}
+	if _, found, _ := cache.GetEntry(ctx, "sub_resp_cache:a"); found {
+		t.Fatal("expected sub_resp_cache:a deleted")
+	}
+	if _, found, _ := cache.GetEntry(ctx, "sub_resp_cache_other:c"); !found {
+		t.Fatal("expected sub_resp_cache_other:c preserved (outside prefix range)")
+	}
+	if _, found, _ := cache.GetEntry(ctx, "unrelated:key"); !found {
+		t.Fatal("expected unrelated:key preserved")
+	}
+}

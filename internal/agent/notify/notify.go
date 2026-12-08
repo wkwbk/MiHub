@@ -147,6 +147,22 @@ func (n *Notifier) shouldDeliverEvent(cfg *Config, eventType string) bool {
 	}
 }
 
+// CanSend reports whether an alert would currently be delivered (enabled, subscribed, and outside cooldown)
+// without updating cooldown state.
+func (n *Notifier) CanSend(cfg *Config, eventKey, eventType string) bool {
+	if !n.shouldDeliverEvent(cfg, eventType) {
+		return false
+	}
+	if eventKey == "" {
+		return true
+	}
+	now := time.Now()
+	n.mu.Lock()
+	prev, ok := n.lastSent[eventKey]
+	n.mu.Unlock()
+	return !ok || now.Sub(prev) >= n.cooldown
+}
+
 // Send dispatches an alert if enabled, subscribed, and outside the cooldown window for eventKey.
 func (n *Notifier) Send(ctx context.Context, cfg *Config, eventKey, eventType, title, body string) error {
 	if !n.shouldDeliverEvent(cfg, eventType) {

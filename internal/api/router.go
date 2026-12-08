@@ -84,7 +84,29 @@ type Router struct {
 	telegram         *telegram.Service
 	outboundMu       sync.RWMutex
 	outboundPolicy   netutil.OutboundPolicy
+	accessLogOnce    sync.Once
+	accessLogTasks   chan func()
 	handler          http.Handler
+}
+
+func (rt *Router) submitAccessLogTask(fn func()) {
+	if fn == nil {
+		return
+	}
+	rt.accessLogOnce.Do(func() {
+		rt.accessLogTasks = make(chan func(), 128)
+		for i := 0; i < 2; i++ {
+			go func() {
+				for task := range rt.accessLogTasks {
+					task()
+				}
+			}()
+		}
+	})
+	select {
+	case rt.accessLogTasks <- fn:
+	default:
+	}
 }
 
 func (rt *Router) getOutboundPolicy() netutil.OutboundPolicy {

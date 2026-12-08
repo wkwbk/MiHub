@@ -129,59 +129,81 @@ func (r *CacheRepo) Delete(ctx context.Context, key string) error {
 	})
 }
 
-// DeleteByPrefix removes all cache entries whose key starts with prefix.
+func deleteByPrefixInTx(txCtx context.Context, tx *sql.Tx, prefix string) (int64, error) {
+	if prefix == "" {
+		return 0, nil
+	}
+	var res sql.Result
+	var err error
+	if upper, ok := prefixUpperBound(prefix); ok {
+		res, err = tx.ExecContext(
+			txCtx,
+			`DELETE FROM cache WHERE key >= ? AND key < ?`,
+			prefix,
+			upper,
+		)
+	} else {
+		res, err = tx.ExecContext(
+			txCtx,
+			`DELETE FROM cache WHERE key >= ?`,
+			prefix,
+		)
+	}
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	return n, nil
+}
+
+// DeleteByPrefix removes all cache entries whose key starts with prefix using a primary-key range scan.
 func (r *CacheRepo) DeleteByPrefix(ctx context.Context, prefix string) (int64, error) {
 	if prefix == "" {
 		return 0, nil
 	}
 	var affected int64
 	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		res, err := tx.ExecContext(
-			txCtx,
-			`DELETE FROM cache WHERE substr(key, 1, ?) = ?`,
-			len(prefix),
-			prefix,
-		)
-		if err != nil {
-			return err
-		}
-		n, _ := res.RowsAffected()
+		n, err := deleteByPrefixInTx(txCtx, tx, prefix)
 		affected = n
-		return nil
+		return err
 	})
 	return affected, err
+}
+
+func deleteNodeCachesInTx(txCtx context.Context, tx *sql.Tx, preserveKeys map[string]struct{}) (int64, error) {
+	if len(preserveKeys) == 0 {
+		res, err := tx.ExecContext(txCtx, `DELETE FROM cache WHERE key GLOB 'node_cache_*'`)
+		if err != nil {
+			return 0, err
+		}
+		n, _ := res.RowsAffected()
+		return n, nil
+	}
+	placeholders := make([]string, 0, len(preserveKeys))
+	args := make([]any, 0, len(preserveKeys))
+	for k := range preserveKeys {
+		placeholders = append(placeholders, "?")
+		args = append(args, k)
+	}
+	q := fmt.Sprintf(
+		`DELETE FROM cache WHERE key GLOB 'node_cache_*' AND key NOT IN (%s)`,
+		strings.Join(placeholders, ","),
+	)
+	res, err := tx.ExecContext(txCtx, q, args...)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	return n, nil
 }
 
 // DeleteNodeCaches clears all node_cache_* entries except any keys explicitly listed in preserveKeys.
 func (r *CacheRepo) DeleteNodeCaches(ctx context.Context, preserveKeys map[string]struct{}) (int64, error) {
 	var affected int64
 	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		if len(preserveKeys) == 0 {
-			res, err := tx.ExecContext(txCtx, `DELETE FROM cache WHERE key GLOB 'node_cache_*'`)
-			if err != nil {
-				return err
-			}
-			n, _ := res.RowsAffected()
-			affected = n
-			return nil
-		}
-		placeholders := make([]string, 0, len(preserveKeys))
-		args := make([]any, 0, len(preserveKeys))
-		for k := range preserveKeys {
-			placeholders = append(placeholders, "?")
-			args = append(args, k)
-		}
-		q := fmt.Sprintf(
-			`DELETE FROM cache WHERE key GLOB 'node_cache_*' AND key NOT IN (%s)`,
-			strings.Join(placeholders, ","),
-		)
-		res, err := tx.ExecContext(txCtx, q, args...)
-		if err != nil {
-			return err
-		}
-		n, _ := res.RowsAffected()
+		n, err := deleteNodeCachesInTx(txCtx, tx, preserveKeys)
 		affected = n
-		return nil
+		return err
 	})
 	return affected, err
 }
@@ -385,8 +407,19 @@ func InvalidateNodeCaches(ctx context.Context, cache *CacheRepo, data *DataRepo,
 			}
 		}
 	}
-	_, _ = cache.DeleteNodeCaches(ctx, preserve)
-	_, _ = cache.DeleteByPrefix(ctx, CachePrefixSubFetchGuard)
-	_, _ = cache.DeleteByPrefix(ctx, CachePrefixSubResp)
-	_, _ = cache.DeleteByPrefix(ctx, CachePrefixPublicPreview)
+	_ = cache.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		if _, err := deleteNodeCachesInTx(txCtx, tx, preserve); err != nil {
+			return err
+		}
+		if _, err := deleteByPrefixInTx(txCtx, tx, CachePrefixSubFetchGuard); err != nil {
+			return err
+		}
+		if _, err := deleteByPrefixInTx(txCtx, tx, CachePrefixSubResp); err != nil {
+			return err
+		}
+		if _, err := deleteByPrefixInTx(txCtx, tx, CachePrefixPublicPreview); err != nil {
+			return err
+		}
+		return nil
+	})
 }

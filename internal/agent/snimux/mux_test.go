@@ -10,7 +10,9 @@ import (
 	"io"
 	"math/big"
 	"net"
+	"runtime"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -220,4 +222,99 @@ func TestManagerHalfClosePreservesDownlink(t *testing.T) {
 	if err := <-backendErr; err != nil {
 		t.Fatalf("backend error: %v", err)
 	}
+}
+
+func TestManagerEmptyEOFDoesNotDialFallbackAndHalfCloseTimesOut(t *testing.T) {
+	// 1. Immediate EOF (0 bytes) must NOT dial fallback.
+	var dialed atomic.Int32
+	fbLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("net.Listen fallback: %v", err)
+	}
+	defer fbLn.Close()
+	go func() {
+		for {
+			c, err := fbLn.Accept()
+			if err != nil {
+				return
+			}
+			dialed.Add(1)
+			_ = c.Close()
+		}
+	}()
+
+	port := pickFreePort(t)
+	mgr := NewManager(nil)
+	mgr.halfCloseTimeout = 150 * time.Millisecond
+	defer mgr.Stop()
+	if err := mgr.Apply([]protocol.SniMuxConfig{{
+		ListenAddr:   "127.0.0.1",
+		ListenPort:   port,
+		FallbackAddr: fbLn.Addr().String(),
+	}}); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+
+	muxAddr := mgr.AddrForPort("127.0.0.1", port)
+	c1, err := net.DialTimeout("tcp", muxAddr, time.Second)
+	if err != nil {
+		t.Fatalf("Dial EOF conn: %v", err)
+	}
+	_ = c1.Close()
+	time.Sleep(60 * time.Millisecond)
+	if got := dialed.Load(); got != 0 {
+		t.Fatalf("expected 0 fallback dials on empty EOF, got %d", got)
+	}
+
+	// 2. Stalled half-closed peer must release goroutines within halfCloseTimeout.
+	stalledLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("net.Listen stalled: %v", err)
+	}
+	defer stalledLn.Close()
+	holdCh := make(chan net.Conn, 1)
+	go func() {
+		c, err := stalledLn.Accept()
+		if err != nil {
+			return
+		}
+		holdCh <- c
+	}()
+
+	port2 := pickFreePort(t)
+	if err := mgr.Apply([]protocol.SniMuxConfig{{
+		ListenAddr:   "127.0.0.1",
+		ListenPort:   port2,
+		FallbackAddr: stalledLn.Addr().String(),
+	}}); err != nil {
+		t.Fatalf("Apply 2: %v", err)
+	}
+
+	baseGoroutines := runtime.NumGoroutine()
+	c2, err := net.DialTimeout("tcp", mgr.AddrForPort("127.0.0.1", port2), time.Second)
+	if err != nil {
+		t.Fatalf("Dial stalled conn: %v", err)
+	}
+	defer c2.Close()
+	_, _ = io.WriteString(c2, "PING")
+	if tcp, ok := c2.(*net.TCPConn); ok {
+		_ = tcp.CloseWrite()
+	}
+	// Backend keeps connection open without closing or sending, simulating stalled half-close.
+	held := <-holdCh
+	defer held.Close()
+
+	// Wait past halfCloseTimeout (150ms) and confirm mux connection read closes/terminates.
+	_ = c2.SetReadDeadline(time.Now().Add(time.Second))
+	var tmp [16]byte
+	_, _ = c2.Read(tmp[:])
+
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		if runtime.NumGoroutine() <= baseGoroutines+1 {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("expected half-closed mux goroutines to exit after timeout, base=%d now=%d", baseGoroutines, runtime.NumGoroutine())
 }

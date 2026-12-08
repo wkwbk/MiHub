@@ -60,6 +60,10 @@ func (s *MasterServer) dispatchAlertAsync(eventKey, eventType, title, body strin
 	cfgCopy := *s.state.Notify
 	s.mu.RUnlock()
 
+	if !s.notifier.CanSend(&cfgCopy, eventKey, eventType) {
+		return
+	}
+
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 		defer cancel()

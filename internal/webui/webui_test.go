@@ -324,6 +324,32 @@ func TestWebUIAppBootstrapConfigInjectionPlainAndGzip(t *testing.T) {
 	if recNoCfg.Body.String() != baseHTML {
 		t.Fatalf("expected untouched HTML without context config, got:\n%s", recNoCfg.Body.String())
 	}
+
+	// Updating AppBootstrapConfig must invalidate injected index cache immediately.
+	cfg2 := AppBootstrapConfig{
+		PanelBasePath:      "/m-beta",
+		HasCustomPanelPath: true,
+	}
+	reqGzip2 := httptest.NewRequest(http.MethodGet, "/m-beta/login", nil)
+	reqGzip2.Header.Set("Accept-Encoding", "gzip")
+	reqGzip2 = reqGzip2.WithContext(WithAppBootstrapConfig(reqGzip2.Context(), cfg2))
+	recGzip2 := httptest.NewRecorder()
+	handler.ServeHTTP(recGzip2, reqGzip2)
+	if recGzip2.Code != http.StatusOK || recGzip2.Header().Get("Content-Encoding") != "gzip" {
+		t.Fatalf("gzip2 status=%d ce=%q", recGzip2.Code, recGzip2.Header().Get("Content-Encoding"))
+	}
+	gr2, err := gzip.NewReader(bytes.NewReader(recGzip2.Body.Bytes()))
+	if err != nil {
+		t.Fatalf("gzip2.NewReader: %v", err)
+	}
+	gunzipped2, err := io.ReadAll(gr2)
+	_ = gr2.Close()
+	if err != nil {
+		t.Fatalf("read gunzipped2 body: %v", err)
+	}
+	if !strings.Contains(string(gunzipped2), `"/m-beta"`) {
+		t.Fatalf("expected updated config /m-beta in cached injected HTML:\n%s", string(gunzipped2))
+	}
 }
 
 func TestWebUIMissingIndexPlaceholderAndDotfileBlocked(t *testing.T) {
