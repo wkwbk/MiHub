@@ -366,6 +366,7 @@ func (m *Manager) finalizeAndSaveCert(ctx context.Context, ac *acmeClient, order
 	if err := atomicWriteFile(certFile, certBytes, 0o644); err != nil {
 		return err
 	}
+	m.InvalidateCache()
 	logFn(fmt.Sprintf("[certmgr] issued certificate saved to %s", certFile))
 	return nil
 }

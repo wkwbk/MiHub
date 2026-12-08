@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"os"
 	"os/exec"
@@ -109,8 +108,7 @@ func (s *XraySupervisor) ApplyConfig(configJSON string) error {
 						_ = copyFileAtomic(s.configPath, s.lastGoodPath(), 0o600)
 						s.lastError = ""
 						msg := fmt.Sprintf("hot-updated %d client change(s) without restarting xray-core", len(ops))
-						log.Printf("[worker] %s", msg)
-						appendLogLine(s.logs, "[worker] "+msg)
+						logWorkerLine(s.logs, "[worker] "+msg)
 						return nil
 					} else {
 						appendLogLine(s.logs, fmt.Sprintf("[worker] xray hot-diff fallback to full reload: %v", diffErr))

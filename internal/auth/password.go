@@ -117,10 +117,15 @@ type Service struct {
 	desktopToken       string
 	bootstrapMu        sync.Mutex
 	bootstrapNonces    map[string]time.Time
-	turnstileEnv       TurnstileEnv
-	disableLogin2FA    bool
-	httpClient         *http.Client
-	turnstileVerifyURL string
+	turnstileEnv         TurnstileEnv
+	disableLogin2FA      bool
+	httpClient           *http.Client
+	turnstileVerifyURL   string
+	authCacheMu          sync.RWMutex
+	authCacheLoaded      bool
+	authCacheCfg         StoredAuthConfig
+	signingKeyCacheValid bool
+	signingKeyCache      string
 }
 
 // ServiceOptions configures the auth Service.
@@ -166,20 +171,61 @@ func NewService(opts ServiceOptions) *Service {
 	}
 }
 
-func (s *Service) loadStoredAuth(ctx context.Context) (StoredAuthConfig, error) {
+// InvalidateAuthCache clears the cached settings['auth'] record and derived session signing key.
+func (s *Service) InvalidateAuthCache() {
+	s.authCacheMu.Lock()
+	s.authCacheLoaded = false
+	s.authCacheCfg = StoredAuthConfig{}
+	s.signingKeyCacheValid = false
+	s.signingKeyCache = ""
+	s.authCacheMu.Unlock()
+}
+
+func (s *Service) loadStoredAuthFresh(ctx context.Context) (StoredAuthConfig, error) {
 	if s.settingsRepo == nil {
 		return StoredAuthConfig{}, nil
 	}
 	var cfg StoredAuthConfig
 	_, err := s.settingsRepo.GetJSON(ctx, repo.SettingsKeyAuth, &cfg)
-	return cfg, err
+	if err != nil {
+		return cfg, err
+	}
+	s.authCacheMu.Lock()
+	if !s.authCacheLoaded || s.authCacheCfg != cfg {
+		s.authCacheCfg = cfg
+		s.authCacheLoaded = true
+		s.signingKeyCacheValid = false
+		s.signingKeyCache = ""
+	}
+	s.authCacheMu.Unlock()
+	return cfg, nil
+}
+
+func (s *Service) loadStoredAuth(ctx context.Context) (StoredAuthConfig, error) {
+	s.authCacheMu.RLock()
+	if s.authCacheLoaded {
+		cfg := s.authCacheCfg
+		s.authCacheMu.RUnlock()
+		return cfg, nil
+	}
+	s.authCacheMu.RUnlock()
+
+	return s.loadStoredAuthFresh(ctx)
 }
 
 func (s *Service) saveStoredAuth(ctx context.Context, cfg StoredAuthConfig) error {
-	if s.settingsRepo == nil {
-		return nil
+	if s.settingsRepo != nil {
+		if err := s.settingsRepo.PutJSON(ctx, repo.SettingsKeyAuth, cfg); err != nil {
+			return err
+		}
 	}
-	return s.settingsRepo.PutJSON(ctx, repo.SettingsKeyAuth, cfg)
+	s.authCacheMu.Lock()
+	s.authCacheCfg = cfg
+	s.authCacheLoaded = true
+	s.signingKeyCacheValid = false
+	s.signingKeyCache = ""
+	s.authCacheMu.Unlock()
+	return nil
 }
 
 // SetAdminPasswordHash persists an Argon2id password hash to settings['auth'].
@@ -188,7 +234,7 @@ func (s *Service) SetAdminPasswordHash(ctx context.Context, plaintext string) er
 	if err != nil {
 		return err
 	}
-	cfg, err := s.loadStoredAuth(ctx)
+	cfg, err := s.loadStoredAuthFresh(ctx)
 	if err != nil {
 		return err
 	}
@@ -198,12 +244,12 @@ func (s *Service) SetAdminPasswordHash(ctx context.Context, plaintext string) er
 
 // GetStoredAuth loads settings['auth'] from SQLite.
 func (s *Service) GetStoredAuth(ctx context.Context) (StoredAuthConfig, error) {
-	return s.loadStoredAuth(ctx)
+	return s.loadStoredAuthFresh(ctx)
 }
 
 // HasStoredPassword reports whether an Argon2id password hash is persisted in SQLite.
 func (s *Service) HasStoredPassword(ctx context.Context) (bool, error) {
-	cfg, err := s.loadStoredAuth(ctx)
+	cfg, err := s.loadStoredAuthFresh(ctx)
 	if err != nil {
 		return false, err
 	}
@@ -224,7 +270,7 @@ func (s *Service) HasEffectivePassword(ctx context.Context) (bool, error) {
 
 // EnsureWorkerToken returns the persisted Worker token in settings['auth'], or generates and persists a random 32-byte hex token.
 func (s *Service) EnsureWorkerToken(ctx context.Context) (string, error) {
-	cfg, err := s.loadStoredAuth(ctx)
+	cfg, err := s.loadStoredAuthFresh(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -259,7 +305,7 @@ func (s *Service) UpdatePasswordAndRotateCookieSecret(ctx context.Context, newPl
 	if err != nil {
 		return fmt.Errorf("rotate cookie secret: %w", err)
 	}
-	cfg, err := s.loadStoredAuth(ctx)
+	cfg, err := s.loadStoredAuthFresh(ctx)
 	if err != nil {
 		return err
 	}
@@ -270,7 +316,7 @@ func (s *Service) UpdatePasswordAndRotateCookieSecret(ctx context.Context, newPl
 
 // VerifyAdminPassword checks SQLite Argon2id passwordHash first and falls back to ADMIN_PASSWORD env.
 func (s *Service) VerifyAdminPassword(ctx context.Context, input string) (bool, error) {
-	cfg, err := s.loadStoredAuth(ctx)
+	cfg, err := s.loadStoredAuthFresh(ctx)
 	if err != nil {
 		return false, err
 	}

@@ -46,6 +46,26 @@ func TestOpenMigrateIdempotentAndConcurrentReadWrite(t *testing.T) {
 		t.Fatalf("expected WAL journal_mode, got %q", journalMode)
 	}
 
+	var writerCacheSize, writerJournalLimit, readerCacheSize int
+	if err := database.Writer.QueryRowContext(ctx, `PRAGMA cache_size;`).Scan(&writerCacheSize); err != nil {
+		t.Fatalf("query writer cache_size: %v", err)
+	}
+	if writerCacheSize != -4000 {
+		t.Fatalf("expected writer cache_size=-4000, got %d", writerCacheSize)
+	}
+	if err := database.Writer.QueryRowContext(ctx, `PRAGMA journal_size_limit;`).Scan(&writerJournalLimit); err != nil {
+		t.Fatalf("query writer journal_size_limit: %v", err)
+	}
+	if writerJournalLimit != 8*1024*1024 {
+		t.Fatalf("expected writer journal_size_limit=8388608, got %d", writerJournalLimit)
+	}
+	if err := database.Reader.QueryRowContext(ctx, `PRAGMA cache_size;`).Scan(&readerCacheSize); err != nil {
+		t.Fatalf("query reader cache_size: %v", err)
+	}
+	if readerCacheSize != -2000 {
+		t.Fatalf("expected reader cache_size=-2000, got %d", readerCacheSize)
+	}
+
 	var migCount int
 	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&migCount); err != nil {
 		t.Fatalf("count schema_migrations: %v", err)

@@ -235,3 +235,58 @@ func TestStdBridgeWriterTagAndLevelParsing(t *testing.T) {
 		t.Fatalf("unexpected entry[2]: %+v", res.Entries[2])
 	}
 }
+
+func TestCircularRingBufferClearAndDisableRingBuffer(t *testing.T) {
+	var buf bytes.Buffer
+	mgr, err := NewManager(Config{
+		Level:       "info",
+		BufferCap:   3,
+		DisableFile: true,
+		Output:      &buf,
+	})
+	if err != nil {
+		t.Fatalf("NewManager: %v", err)
+	}
+	defer mgr.Close()
+
+	for i := 1; i <= 7; i++ {
+		mgr.Module("test").Info("msg", "idx", i)
+	}
+	res := mgr.Query(QueryOptions{Limit: 10})
+	if res.BufferSize != 3 || len(res.Entries) != 3 {
+		t.Fatalf("expected 3 entries after wrap-around, got size=%d len=%d", res.BufferSize, len(res.Entries))
+	}
+	if res.Entries[0].Seq != 7 || res.Entries[1].Seq != 6 || res.Entries[2].Seq != 5 {
+		t.Fatalf("unexpected newest-first wrap order: %+v", res.Entries)
+	}
+	txt := string(mgr.FormatBufferText())
+	if !strings.Contains(txt, "idx=5") || !strings.Contains(txt, "idx=7") || strings.Contains(txt, "idx=4") {
+		t.Fatalf("unexpected chronological FormatBufferText:\n%s", txt)
+	}
+
+	mgr.ClearBuffer()
+	afterClear := mgr.Query(QueryOptions{Limit: 10})
+	if afterClear.BufferSize != 0 || len(afterClear.Entries) != 0 {
+		t.Fatalf("expected empty buffer after ClearBuffer, got %+v", afterClear)
+	}
+
+	// DisableRingBuffer keeps console output active while skipping ring retention.
+	var noRingBuf bytes.Buffer
+	noRingMgr, err := NewManager(Config{
+		Level:             "info",
+		DisableRingBuffer: true,
+		DisableFile:       true,
+		Output:            &noRingBuf,
+	})
+	if err != nil {
+		t.Fatalf("NewManager DisableRingBuffer: %v", err)
+	}
+	defer noRingMgr.Close()
+	noRingMgr.Module("worker").Info("hello worker")
+	if !strings.Contains(noRingBuf.String(), "hello worker") {
+		t.Fatalf("expected console output when DisableRingBuffer=true, got %q", noRingBuf.String())
+	}
+	if q := noRingMgr.Query(QueryOptions{Limit: 10}); q.BufferSize != 0 || q.BufferCap != 0 || len(q.Entries) != 0 {
+		t.Fatalf("expected empty ring when DisableRingBuffer=true, got %+v", q)
+	}
+}

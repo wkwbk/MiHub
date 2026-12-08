@@ -431,6 +431,16 @@ func SessionRenewalMiddleware(authSvc *auth.Service, next http.Handler) http.Han
 			return
 		}
 
+		hasBearer := strings.TrimSpace(r.Header.Get("Authorization")) != ""
+		hasCookie := false
+		if c, err := r.Cookie(auth.CookieName); err == nil && c.Value != "" {
+			hasCookie = true
+		}
+		if !hasBearer && !hasCookie {
+			next.ServeHTTP(w, r)
+			return
+		}
+
 		res := authSvc.AuthenticateRequest(r.Context(), r)
 		if res.Authenticated && res.Method == "cookie" && res.ShouldRenew {
 			if key, err := authSvc.SessionSigningKey(r.Context()); err == nil {

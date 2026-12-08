@@ -602,6 +602,7 @@ func (c *workerCLI) cmdInstall(args []string) error {
 	}
 
 	envContent := renderWorkerEnvFile(opts, workerID, publicHost, c.Paths)
+	envContent = workerinstall.MergePreservedWorkerEnv(filepath.Join(c.Paths.WorkerEtcDir, "worker.env"), envContent)
 	if err := writeWorkerEnvFileAtomic(c.Paths.WorkerEtcDir, envContent); err != nil {
 		return err
 	}

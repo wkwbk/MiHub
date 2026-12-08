@@ -21,6 +21,8 @@ const (
 // RotatingFileWriter writes log lines to an active file and rotates/compresses older files.
 type RotatingFileWriter struct {
 	mu         sync.Mutex
+	compressMu sync.Mutex
+	compressWG sync.WaitGroup
 	dir        string
 	filename   string
 	stem       string
@@ -154,9 +156,15 @@ func (w *RotatingFileWriter) rotateLocked() error {
 	}
 
 	if _, err := os.Stat(rotatedPath); err == nil {
-		_ = compressFileGzip(rotatedPath)
+		w.compressWG.Add(1)
+		go func(path string) {
+			defer w.compressWG.Done()
+			w.compressMu.Lock()
+			defer w.compressMu.Unlock()
+			_ = compressFileGzip(path)
+			w.pruneBackups()
+		}(rotatedPath)
 	}
-	w.pruneBackupsLocked()
 	return w.openActiveLocked()
 }
 
@@ -204,7 +212,7 @@ func (w *RotatingFileWriter) isBackupFilename(name string) bool {
 	return strings.HasSuffix(name, w.ext) || strings.HasSuffix(name, w.ext+".gz")
 }
 
-func (w *RotatingFileWriter) pruneBackupsLocked() {
+func (w *RotatingFileWriter) pruneBackups() {
 	entries, err := os.ReadDir(w.dir)
 	if err != nil {
 		return
@@ -304,15 +312,16 @@ func (w *RotatingFileWriter) ResolveFilePath(name string) (string, bool) {
 	return "", false
 }
 
-// Close closes the underlying file handle.
+// Close closes the underlying file handle and waits for pending background rotation compressions.
 func (w *RotatingFileWriter) Close() error {
 	w.mu.Lock()
-	defer w.mu.Unlock()
 	w.closed = true
-	if w.file == nil {
-		return nil
+	var err error
+	if w.file != nil {
+		err = w.file.Close()
+		w.file = nil
 	}
-	err := w.file.Close()
-	w.file = nil
+	w.mu.Unlock()
+	w.compressWG.Wait()
 	return err
 }

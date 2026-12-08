@@ -35,10 +35,13 @@ type Manager struct {
 	consoleOut io.Writer
 	fileWriter *RotatingFileWriter
 
-	ringMu  sync.RWMutex
-	ring    []Entry
-	ringCap int
-	seq     uint64
+	ringMu      sync.RWMutex
+	disableRing bool
+	ring        []Entry
+	ringHead    int
+	ringLen     int
+	ringCap     int
+	seq         uint64
 
 	subMu  sync.Mutex
 	subSeq uint64
@@ -64,7 +67,9 @@ func NewManager(cfg Config) (*Manager, error) {
 	}
 
 	ringCap := cfg.BufferCap
-	if ringCap <= 0 {
+	if cfg.DisableRingBuffer {
+		ringCap = 0
+	} else if ringCap <= 0 {
 		ringCap = defaultRingCapacity
 	}
 
@@ -82,14 +87,20 @@ func NewManager(cfg Config) (*Manager, error) {
 		}
 	}
 
+	var ringInit []Entry
+	if !cfg.DisableRingBuffer {
+		ringInit = make([]Entry, 0, min(ringCap, 256))
+	}
+
 	m := &Manager{
-		levelVar:   lv,
-		format:     format,
-		consoleOut: out,
-		fileWriter: fw,
-		ring:       make([]Entry, 0, min(ringCap, 256)),
-		ringCap:    ringCap,
-		subs:       make(map[uint64]chan Entry),
+		levelVar:    lv,
+		format:      format,
+		consoleOut:  out,
+		fileWriter:  fw,
+		disableRing: cfg.DisableRingBuffer,
+		ring:        ringInit,
+		ringCap:     ringCap,
+		subs:        make(map[uint64]chan Entry),
 	}
 	m.logHTTPAll.Store(cfg.LogHTTPAll)
 	m.slogLogger = slog.New(&managerHandler{mgr: m})
@@ -175,10 +186,20 @@ func (m *Manager) Close() error {
 	return nil
 }
 
-// ClearBuffer empties the in-memory ring buffer.
+func (m *Manager) ringAtLocked(i int) Entry {
+	if len(m.ring) < m.ringCap {
+		return m.ring[i]
+	}
+	return m.ring[(m.ringHead+i)%m.ringCap]
+}
+
+// ClearBuffer empties the in-memory ring buffer and releases entry references.
 func (m *Manager) ClearBuffer() {
 	m.ringMu.Lock()
+	clear(m.ring)
 	m.ring = m.ring[:0]
+	m.ringHead = 0
+	m.ringLen = 0
 	m.ringMu.Unlock()
 }
 
@@ -229,8 +250,10 @@ func (m *Manager) HasFileOutput() bool {
 // FormatBufferText renders the current in-memory ring buffer chronologically as plain text.
 func (m *Manager) FormatBufferText() []byte {
 	m.ringMu.RLock()
-	snapshot := make([]Entry, len(m.ring))
-	copy(snapshot, m.ring)
+	snapshot := make([]Entry, m.ringLen)
+	for i := 0; i < m.ringLen; i++ {
+		snapshot[i] = m.ringAtLocked(i)
+	}
 	m.ringMu.RUnlock()
 
 	var buf bytes.Buffer
@@ -297,11 +320,11 @@ func (m *Manager) Query(opts QueryOptions) QueryResult {
 	}
 
 	m.ringMu.RLock()
-	bufLen := len(m.ring)
+	bufLen := m.ringLen
 	matched := make([]Entry, 0, min(bufLen, limit))
 	total := 0
 	for i := bufLen - 1; i >= 0; i-- {
-		e := m.ring[i]
+		e := m.ringAtLocked(i)
 		if !MatchesFilter(e, opts.Level, opts.Module, opts.ReqID, opts.Search) {
 			continue
 		}
@@ -321,8 +344,8 @@ func (m *Manager) Query(opts QueryOptions) QueryResult {
 		if len(matched) == limit {
 			lastSeq := matched[len(matched)-1].Seq
 			m.ringMu.RLock()
-			for i := len(m.ring) - 1; i >= 0; i-- {
-				e := m.ring[i]
+			for i := m.ringLen - 1; i >= 0; i-- {
+				e := m.ringAtLocked(i)
 				if e.Seq < lastSeq && MatchesFilter(e, opts.Level, opts.Module, opts.ReqID, opts.Search) {
 					hasMore = true
 					break
@@ -384,11 +407,15 @@ func (m *Manager) emit(ts time.Time, level slog.Level, module, msg, reqID string
 		ReqID:   strings.TrimSpace(reqID),
 		Attrs:   cleanAttrs,
 	}
-	if len(m.ring) >= m.ringCap {
-		copy(m.ring, m.ring[1:])
-		m.ring[len(m.ring)-1] = entry
-	} else {
-		m.ring = append(m.ring, entry)
+	if !m.disableRing {
+		if len(m.ring) < m.ringCap {
+			m.ring = append(m.ring, entry)
+			m.ringLen = len(m.ring)
+		} else if m.ringCap > 0 {
+			m.ring[m.ringHead] = entry
+			m.ringHead = (m.ringHead + 1) % m.ringCap
+			m.ringLen = m.ringCap
+		}
 	}
 	m.ringMu.Unlock()
 

@@ -17,6 +17,10 @@ services:
       MIHUB_DATA_DIR: "/data"
       MIHUB_CERTS_DIR: "/data/certs"
       TZ: "Asia/Shanghai"
+      GOGC: "${GOGC:-50}"
+      GOMEMLIMIT: "${GOMEMLIMIT:-192MiB}"
+      # 可选：回环端口 pprof 性能分析（仅排障时开启）
+      # MIHUB_PPROF_LISTEN: "127.0.0.1:6060"
       # 可选：首次启动跳过随机初始化密码，直接指定管理员密码
       # ADMIN_PASSWORD: "replace-with-strong-password"
       # 可选：固定会话签名密钥（留空则自动生成并持久化在 /data/mihub.db）

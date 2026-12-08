@@ -302,6 +302,30 @@ func TestSupervisorInstalledVersionCaching(t *testing.T) {
 	if sbV1 != "v26.11.9" || sbV2 != "v26.11.9" || sbCalls != 1 {
 		t.Fatalf("expected SingboxSupervisor version cached after 1 fork, got calls=%d v1=%q v2=%q", sbCalls, sbV1, sbV2)
 	}
+
+	// Unknown/failed version output must also be cached per (path, modTime) to avoid 3s exec storms.
+	unknownCalls := 0
+	unknownSup := &XraySupervisor{
+		xrayBin: tmpBin,
+		commandFn: func(ctx context.Context, _ string, args ...string) *exec.Cmd {
+			unknownCalls++
+			return exec.CommandContext(ctx, os.Args[0], "-nonexistent-flag-for-unknown-version")
+		},
+	}
+	uOk1, uV1 := unknownSup.Installed()
+	uOk2, uV2 := unknownSup.Installed()
+	if !uOk1 || !uOk2 || uV1 != "unknown" || uV2 != "unknown" || unknownCalls != 1 {
+		t.Fatalf("expected unknown version cached after 1 fork, got ok=(%v,%v) ver=(%q,%q) calls=%d", uOk1, uOk2, uV1, uV2, unknownCalls)
+	}
+
+	// Missing binary hits negative cache cleanly without error.
+	missingSup := &XraySupervisor{xrayBin: filepath.Join(t.TempDir(), "nonexistent-core")}
+	if mOk, mV := missingSup.Installed(); mOk || mV != "" {
+		t.Fatalf("expected missing binary false, got (%v,%q)", mOk, mV)
+	}
+	if mOk, mV := missingSup.Installed(); mOk || mV != "" {
+		t.Fatalf("expected cached missing binary false, got (%v,%q)", mOk, mV)
+	}
 }
 
 func TestXraySupervisorUpgradeVerifiesDgst(t *testing.T) {

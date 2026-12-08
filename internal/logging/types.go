@@ -59,9 +59,10 @@ type Config struct {
 	MaxFileSizeMB int
 	MaxBackups    int
 	MaxAgeDays    int
-	BufferCap     int
-	Output        io.Writer
-	DisableFile   bool
+	BufferCap         int
+	DisableRingBuffer bool
+	Output            io.Writer
+	DisableFile       bool
 }
 
 // ParseLevel converts a level string (debug, info, warn/warning, error) into slog.Level.

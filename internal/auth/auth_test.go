@@ -287,3 +287,47 @@ func TestRequestOriginHelpers(t *testing.T) {
 		t.Fatalf("expected empty origin for nil request and empty publicURL, got %q", got)
 	}
 }
+
+func TestAuthConfigAndSigningKeyCaching(t *testing.T) {
+	ctx := context.Background()
+	svc, settingsRepo, _ := newTestAuthService(t, auth.ServiceOptions{
+		EnvAdminPassword: "initial-password-123",
+	})
+
+	key1, err := svc.SessionSigningKey(ctx)
+	if err != nil || key1 == "" {
+		t.Fatalf("SessionSigningKey 1 failed: %v", err)
+	}
+	key2, err := svc.SessionSigningKey(ctx)
+	if err != nil || key2 != key1 {
+		t.Fatalf("expected identical cached SessionSigningKey, got %q != %q", key1, key2)
+	}
+
+	// Mutating settings['auth'] directly behind Service is invisible until InvalidateAuthCache(),
+	// proving loadStoredAuth & SessionSigningKey hit the in-memory cache.
+	if err := settingsRepo.PutJSON(ctx, repo.SettingsKeyAuth, auth.StoredAuthConfig{
+		PasswordHash: "external-hash-change",
+		CookieSecret: "external-cookie-secret",
+	}); err != nil {
+		t.Fatalf("PutJSON external: %v", err)
+	}
+	keyCached, err := svc.SessionSigningKey(ctx)
+	if err != nil || keyCached != key1 {
+		t.Fatalf("expected cached signing key before invalidation, got %q vs %q", keyCached, key1)
+	}
+
+	svc.InvalidateAuthCache()
+	keyAfterInvalidate, err := svc.SessionSigningKey(ctx)
+	if err != nil || keyAfterInvalidate == key1 {
+		t.Fatalf("expected rotated key after InvalidateAuthCache, got %q (err=%v)", keyAfterInvalidate, err)
+	}
+
+	// UpdatePasswordAndRotateCookieSecret must invalidate & refresh signing key automatically.
+	if err := svc.UpdatePasswordAndRotateCookieSecret(ctx, "brand-new-pass-456"); err != nil {
+		t.Fatalf("UpdatePasswordAndRotateCookieSecret: %v", err)
+	}
+	keyRotated, err := svc.SessionSigningKey(ctx)
+	if err != nil || keyRotated == keyAfterInvalidate {
+		t.Fatalf("expected rotated signing key after password update, got %q (err=%v)", keyRotated, err)
+	}
+}

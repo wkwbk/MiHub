@@ -56,6 +56,8 @@ Group=mihub
 WorkingDirectory=%s
 Environment=MIHUB_LISTEN=%s
 Environment=MIHUB_DATA_DIR=%s
+Environment=GOGC=50
+Environment=GOMEMLIMIT=192MiB
 EnvironmentFile=-%s/master.env
 ExecStart=%s
 Restart=on-failure
@@ -485,6 +487,7 @@ func (a *App) cmdWorker(args []string) error {
 		XrayAssetDir: a.Cfg.XrayAssetDir,
 		SingboxBin:   a.Cfg.SingboxBin,
 	})
+	envContent = workerinstall.MergePreservedWorkerEnv(a.Cfg.WorkerEnvPath(), envContent)
 	if err := WriteWorkerEnvAtomic(a.Cfg.WorkerEtcDir, envContent); err != nil {
 		return err
 	}

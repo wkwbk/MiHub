@@ -19,6 +19,8 @@ type RingLog struct {
 	mu          sync.Mutex
 	capacity    int
 	lines       []string
+	head        int
+	count       int
 	partial     bytes.Buffer
 	forwardFunc func(string)
 }
@@ -38,7 +40,45 @@ func NewRingLog(capacity int) *RingLog {
 	}
 	return &RingLog{
 		capacity: capacity,
-		lines:    make([]string, 0, capacity),
+		lines:    make([]string, 0, min(capacity, 64)),
+	}
+}
+
+func (r *RingLog) appendChunkLocked(chunk []byte) {
+	if len(chunk) == 0 {
+		return
+	}
+	if bytes.IndexByte(chunk, '\r') < 0 {
+		for len(chunk) > 0 {
+			space := maxPartialLineBytes - r.partial.Len()
+			if space <= 0 {
+				line := r.partial.String()
+				r.partial.Reset()
+				r.pushLocked(line)
+				space = maxPartialLineBytes
+			}
+			if len(chunk) < space {
+				r.partial.Write(chunk)
+				return
+			}
+			r.partial.Write(chunk[:space])
+			line := r.partial.String()
+			r.partial.Reset()
+			r.pushLocked(line)
+			chunk = chunk[space:]
+		}
+		return
+	}
+	for _, b := range chunk {
+		if b == '\r' {
+			continue
+		}
+		r.partial.WriteByte(b)
+		if r.partial.Len() >= maxPartialLineBytes {
+			line := r.partial.String()
+			r.partial.Reset()
+			r.pushLocked(line)
+		}
 	}
 }
 
@@ -50,22 +90,18 @@ func (r *RingLog) Write(p []byte) (int, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	for _, b := range p {
-		if b == '\r' {
-			continue
+	rem := p
+	for len(rem) > 0 {
+		nl := bytes.IndexByte(rem, '\n')
+		if nl < 0 {
+			r.appendChunkLocked(rem)
+			break
 		}
-		if b == '\n' {
-			line := r.partial.String()
-			r.partial.Reset()
-			r.pushLocked(line)
-			continue
-		}
-		r.partial.WriteByte(b)
-		if r.partial.Len() >= maxPartialLineBytes {
-			line := r.partial.String()
-			r.partial.Reset()
-			r.pushLocked(line)
-		}
+		r.appendChunkLocked(rem[:nl])
+		line := r.partial.String()
+		r.partial.Reset()
+		r.pushLocked(line)
+		rem = rem[nl+1:]
 	}
 	return len(p), nil
 }
@@ -93,12 +129,14 @@ func (r *RingLog) pushLocked(line string) {
 	if line == "" {
 		return
 	}
-	if len(r.lines) >= r.capacity {
-		copy(r.lines, r.lines[1:])
-		r.lines[len(r.lines)-1] = line
+	if len(r.lines) < r.capacity {
+		r.lines = append(r.lines, line)
+		r.count = len(r.lines)
 		return
 	}
-	r.lines = append(r.lines, line)
+	r.lines[r.head] = line
+	r.head = (r.head + 1) % r.capacity
+	r.count = r.capacity
 }
 
 // Lines returns a snapshot copy of the buffered lines in chronological order.
@@ -106,8 +144,15 @@ func (r *RingLog) Lines() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	out := make([]string, len(r.lines), len(r.lines)+1)
-	copy(out, r.lines)
+	out := make([]string, r.count, r.count+1)
+	if r.count > 0 {
+		if len(r.lines) < r.capacity {
+			copy(out, r.lines)
+		} else {
+			n := copy(out, r.lines[r.head:])
+			copy(out[n:], r.lines[:r.head])
+		}
+	}
 	if rem := strings.TrimSpace(r.partial.String()); rem != "" {
 		if len(out) >= r.capacity {
 			out = append(out[1:], rem)

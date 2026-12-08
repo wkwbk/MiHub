@@ -69,8 +69,38 @@ func TestSystemdIDPurgeAndCLIHelpers(t *testing.T) {
 	if !strings.Contains(RenderWorkerServiceUnit("/etc/mihub-worker", "/usr/local/bin/mihub-worker", false), "ProtectHome=true") {
 		t.Fatal("expected ProtectHome=true")
 	}
-	if !strings.Contains(RenderWorkerServiceUnit("/etc/mihub-worker", "/usr/local/bin/mihub-worker", true), "ProtectHome=read-only") {
-		t.Fatal("expected ProtectHome=read-only")
+	unitRO := RenderWorkerServiceUnit("/etc/mihub-worker", "/usr/local/bin/mihub-worker", true)
+	for _, want := range []string{"ProtectHome=read-only", "Environment=GOGC=50", "Environment=GOMEMLIMIT=48MiB", "TimeoutStopSec=15s"} {
+		if !strings.Contains(unitRO, want) {
+			t.Fatalf("expected %q in worker unit:\n%s", want, unitRO)
+		}
+	}
+
+	// MergePreservedWorkerEnv preserves allowlisted tuning vars across reinstall without duplicating existing keys.
+	mergeDir := t.TempDir()
+	existingEnvPath := filepath.Join(mergeDir, "worker.env")
+	existingEnv := strings.Join([]string{
+		"# comment",
+		"MIHUB_WORKER_TOKEN=old-token",
+		"GOMEMLIMIT=64MiB",
+		"MIHUB_STATS_INTERVAL=30s",
+		"# MIHUB_PPROF_LISTEN=127.0.0.1:6061",
+		"UNRELATED_CUSTOM=ignored",
+		"",
+	}, "\n")
+	if err := os.WriteFile(existingEnvPath, []byte(existingEnv), 0o600); err != nil {
+		t.Fatalf("write existing worker.env: %v", err)
+	}
+	rendered := "MIHUB_WORKER_TOKEN=new-token\nMIHUB_STATS_INTERVAL=15s\n"
+	merged := MergePreservedWorkerEnv(existingEnvPath, rendered)
+	if !strings.Contains(merged, "GOMEMLIMIT=64MiB") {
+		t.Fatalf("expected GOMEMLIMIT preserved, got:\n%s", merged)
+	}
+	if strings.Count(merged, "MIHUB_STATS_INTERVAL=") != 1 || !strings.Contains(merged, "MIHUB_STATS_INTERVAL=15s") {
+		t.Fatalf("expected existing rendered MIHUB_STATS_INTERVAL not duplicated or overwritten, got:\n%s", merged)
+	}
+	if strings.Contains(merged, "UNRELATED_CUSTOM") || strings.Contains(merged, "MIHUB_PPROF_LISTEN") || strings.Contains(merged, "old-token") {
+		t.Fatalf("unexpected non-allowlisted or commented key merged:\n%s", merged)
 	}
 
 	id1 := BuildDefaultWorkerIDWithMachineID("Tokyo Node #1!", "h1", "1.2.3.4", "m1")

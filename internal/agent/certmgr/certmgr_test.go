@@ -405,3 +405,60 @@ func TestBuiltinACMEDNS01WildcardAndCleanup(t *testing.T) {
 			dnsProv.createdCount, dnsProv.cleanedCount, dnsProv.records)
 	}
 }
+
+func TestListCertsCachingAndInvalidation(t *testing.T) {
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(200),
+		Subject:      pkix.Name{CommonName: "cached.example.com"},
+		DNSNames:     []string{"cached.example.com"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(30 * 24 * time.Hour),
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatalf("create self-signed cert: %v", err)
+	}
+	keyDER, _ := x509.MarshalECPrivateKey(key)
+	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
+
+	mgr := NewManager(t.TempDir(), "")
+	if _, err := mgr.InstallCertPEM("cached.example.com", certPEM, keyPEM); err != nil {
+		t.Fatalf("InstallCertPEM: %v", err)
+	}
+	first := mgr.ListCerts()
+	if len(first) != 1 || first[0].Domain != "cached.example.com" {
+		t.Fatalf("expected 1 cert on first ListCerts, got %+v", first)
+	}
+
+	// Remove cert file on disk: cached ListCerts still returns cached entry until InvalidateCache().
+	certFile, _ := mgr.CertPaths("cached.example.com")
+	if err := os.Remove(certFile); err != nil {
+		t.Fatalf("remove certFile: %v", err)
+	}
+	second := mgr.ListCerts()
+	if len(second) != 1 || second[0].Domain != "cached.example.com" {
+		t.Fatalf("expected cached ListCerts hit without disk rescan, got %+v", second)
+	}
+
+	// Mutating returned slice must not corrupt cache.
+	second[0].Domain = "mutated.example.com"
+	third := mgr.ListCerts()
+	if len(third) != 1 || third[0].Domain != "cached.example.com" {
+		t.Fatalf("expected cache isolation on returned slice, got %+v", third)
+	}
+
+	mgr.InvalidateCache()
+	if after := mgr.ListCerts(); len(after) != 0 {
+		t.Fatalf("expected empty list after InvalidateCache and disk removal, got %+v", after)
+	}
+
+	// InstallCertPEM must invalidate cache immediately.
+	if _, err := mgr.InstallCertPEM("fresh.example.com", certPEM, keyPEM); err != nil {
+		t.Fatalf("InstallCertPEM fresh: %v", err)
+	}
+	if fresh := mgr.ListCerts(); len(fresh) != 1 || fresh[0].Domain != "fresh.example.com" {
+		t.Fatalf("expected InstallCertPEM to invalidate cache, got %+v", fresh)
+	}
+}

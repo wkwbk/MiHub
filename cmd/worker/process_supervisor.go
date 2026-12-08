@@ -17,7 +17,10 @@ import (
 	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
 
-const defaultStartupGrace = 1200 * time.Millisecond
+const (
+	defaultStartupGrace  = 1200 * time.Millisecond
+	installedNegCacheTTL = 30 * time.Second
+)
 
 type processRuntime struct {
 	mu               sync.Mutex
@@ -25,6 +28,9 @@ type processRuntime struct {
 	waitDone         chan struct{}
 	startedAt        time.Time
 	lastError        string
+	cachedBin        string
+	cachedInstalled  bool
+	cachedNegAt      time.Time
 	cachedVerPath    string
 	cachedVerModTime time.Time
 	cachedVersion    string
@@ -51,6 +57,14 @@ func appendLogLine(logs *sysmon.RingLog, line string) {
 	if logs != nil {
 		logs.AppendLine(line)
 	}
+}
+
+func logWorkerLine(logs *sysmon.RingLog, line string) {
+	if logs != nil {
+		logs.AppendLine(line)
+		return
+	}
+	log.Printf("%s", line)
 }
 
 func logOutputWriter(std io.Writer, logs *sysmon.RingLog) io.Writer {
@@ -160,19 +174,50 @@ func (r *processRuntime) resolveBinaryLocked(b processBinding) (string, error) {
 }
 
 func (r *processRuntime) installed(b processBinding) (bool, string) {
-	bin := r.currentBin(b)
-	if strings.TrimSpace(bin) == "" {
+	bin := strings.TrimSpace(r.currentBin(b))
+	if bin == "" {
 		return false, ""
 	}
+
+	r.mu.Lock()
+	if r.cachedBin == bin {
+		if !r.cachedInstalled && time.Since(r.cachedNegAt) < installedNegCacheTTL {
+			r.mu.Unlock()
+			return false, ""
+		}
+		if r.cachedInstalled && r.cachedVerPath != "" && r.cachedVersion != "" {
+			cachedPath := r.cachedVerPath
+			cachedModTime := r.cachedVerModTime
+			cachedVer := r.cachedVersion
+			r.mu.Unlock()
+			if fi, statErr := os.Stat(cachedPath); statErr == nil && fi.ModTime().Equal(cachedModTime) {
+				return true, cachedVer
+			}
+		} else {
+			r.mu.Unlock()
+		}
+	} else {
+		r.mu.Unlock()
+	}
+
 	path, err := exec.LookPath(bin)
 	if err != nil {
+		r.mu.Lock()
+		r.cachedBin = bin
+		r.cachedInstalled = false
+		r.cachedNegAt = time.Now()
+		r.cachedVerPath = ""
+		r.cachedVerModTime = time.Time{}
+		r.cachedVersion = ""
+		r.mu.Unlock()
 		return false, ""
 	}
 	fi, statErr := os.Stat(path)
 	if statErr == nil {
 		r.mu.Lock()
-		if r.cachedVerPath == path && r.cachedVerModTime.Equal(fi.ModTime()) && r.cachedVersion != "" {
+		if r.cachedInstalled && r.cachedVerPath == path && r.cachedVerModTime.Equal(fi.ModTime()) && r.cachedVersion != "" {
 			cached := r.cachedVersion
+			r.cachedBin = bin
 			r.mu.Unlock()
 			return true, cached
 		}
@@ -182,15 +227,17 @@ func (r *processRuntime) installed(b processBinding) (bool, string) {
 	verCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	out, err := r.newCommand(b, verCtx, path, "version").Output()
-	if err != nil {
-		return true, "unknown"
-	}
-	ver := parseCoreVersion(string(out))
-	if ver == "" {
-		return true, "unknown"
+	ver := "unknown"
+	if err == nil {
+		if parsed := parseCoreVersion(string(out)); parsed != "" {
+			ver = parsed
+		}
 	}
 	if statErr == nil {
 		r.mu.Lock()
+		r.cachedBin = bin
+		r.cachedInstalled = true
+		r.cachedNegAt = time.Time{}
 		r.cachedVerPath = path
 		r.cachedVerModTime = fi.ModTime()
 		r.cachedVersion = ver
@@ -258,8 +305,7 @@ func (r *processRuntime) startLocked(b processBinding, waitStartup bool) error {
 	*b.running = true
 	r.lastError = ""
 	startMsg := fmt.Sprintf("started %s (pid=%d)", b.processLabel, cmd.Process.Pid)
-	log.Printf("[worker] %s", startMsg)
-	appendLogLine(b.logs, "[worker] "+startMsg)
+	logWorkerLine(b.logs, "[worker] "+startMsg)
 
 	go func(c *exec.Cmd, done chan struct{}) {
 		err := c.Wait()
@@ -315,8 +361,7 @@ func (r *processRuntime) applyValidatedConfigLocked(b processBinding, configCont
 			if valErr := r.validateConfigLocked(b, binPath, tmp); valErr != nil {
 				_ = os.Remove(tmp)
 				r.lastError = fmt.Sprintf("%s config validation failed (kept previous config): %v", b.coreName, valErr)
-				log.Printf("[worker] %s", r.lastError)
-				appendLogLine(b.logs, "[worker] "+r.lastError)
+				logWorkerLine(b.logs, "[worker] "+r.lastError)
 				return valErr
 			}
 		}
@@ -335,8 +380,7 @@ func (r *processRuntime) applyValidatedConfigLocked(b processBinding, configCont
 		return err
 	}
 	msg := fmt.Sprintf("wrote %s config to %s (%d bytes)", b.writeLabel, b.configPath, len(configContent))
-	log.Printf("[worker] %s", msg)
-	appendLogLine(b.logs, "[worker] "+msg)
+	logWorkerLine(b.logs, "[worker] "+msg)
 
 	startErr := r.startLocked(b, true)
 	if startErr != nil {
@@ -352,8 +396,7 @@ func (r *processRuntime) applyValidatedConfigLocked(b processBinding, configCont
 			} else {
 				r.lastError = fmt.Sprintf("%s config failed startup (%v); rollback also failed (%v)", b.coreName, startErr, rbErr)
 			}
-			log.Printf("[worker] %s", r.lastError)
-			appendLogLine(b.logs, "[worker] "+r.lastError)
+			logWorkerLine(b.logs, "[worker] "+r.lastError)
 		}
 		return startErr
 	}
@@ -371,6 +414,9 @@ func (r *processRuntime) swapBinaryAndRestart(b processBinding, tmpBin, targetPa
 		return fmt.Errorf("%s: %w", replaceErrPrefix, err)
 	}
 	*b.bin = targetPath
+	r.cachedBin = ""
+	r.cachedInstalled = false
+	r.cachedNegAt = time.Time{}
 	r.cachedVerPath = ""
 	r.cachedVerModTime = time.Time{}
 	r.cachedVersion = ""

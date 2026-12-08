@@ -667,18 +667,29 @@ func (s *MasterServer) compileWorkerRoutingRulesWithSourceLocked(
 
 func (s *MasterServer) workerActiveSignatureLocked(workerID string, nowMs int64) string {
 	parts := make([]string, 0)
-	now := time.UnixMilli(nowMs)
 	for _, ib := range s.state.Inbounds {
-		if ib.WorkerID != workerID || !ib.Enabled {
+		if ib == nil || ib.WorkerID != workerID || !ib.Enabled {
 			continue
 		}
 		if xraycfg.IsClientlessProtocol(ib.Protocol) {
 			parts = append(parts, ib.ID+":standalone")
 			continue
 		}
-		mat := s.materializeInboundLocked(ib, now)
-		for _, c := range xraycfg.ActiveClients(mat, nowMs) {
-			parts = append(parts, ib.ID+":"+c.ID)
+		if isInternalRelayInbound(ib) {
+			for _, c := range ib.Clients {
+				if xraycfg.IsClientActive(c, nowMs) {
+					parts = append(parts, ib.ID+":"+c.ID)
+				}
+			}
+			continue
+		}
+		for _, u := range s.state.Users {
+			if u == nil || !u.Enable || (u.ExpiryTime > 0 && u.ExpiryTime <= nowMs) {
+				continue
+			}
+			if userMatchesInbound(u, ib) {
+				parts = append(parts, ib.ID+":"+u.ID)
+			}
 		}
 	}
 	sort.Strings(parts)

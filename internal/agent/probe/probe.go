@@ -571,9 +571,11 @@ func runCoreBatch(
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	procDone := make(chan error, 1)
+	procDone := make(chan struct{})
+	var procErr error
 	go func() {
-		procDone <- cmd.Wait()
+		procErr = cmd.Wait()
+		close(procDone)
 	}()
 	defer func() {
 		if cmd.Process != nil {
@@ -586,7 +588,10 @@ func runCoreBatch(
 	if len(validItems) > 1 {
 		checkAddrs = append(checkAddrs, fmt.Sprintf("127.0.0.1:%d", validItems[len(validItems)-1].LocalPort))
 	}
-	if ready, waitErr := waitForCoreReady(ctx, checkAddrs, procDone, 4*time.Second); !ready {
+	if ready, exited, waitErr := waitForCoreReady(ctx, checkAddrs, procDone, 4*time.Second); !ready {
+		if exited {
+			waitErr = procErr
+		}
 		errMsg := stderrBuf.String()
 		if waitErr != nil && errMsg != "" {
 			return fmt.Errorf("%s exited early (%v): %s", core.Engine, waitErr, errMsg)
@@ -619,15 +624,15 @@ func runCoreBatch(
 	return nil
 }
 
-func waitForCoreReady(ctx context.Context, addrs []string, procDone <-chan error, maxWait time.Duration) (bool, error) {
+func waitForCoreReady(ctx context.Context, addrs []string, procDone <-chan struct{}, maxWait time.Duration) (bool, bool, error) {
 	deadline := time.Now().Add(maxWait)
 	for time.Now().Before(deadline) {
 		if ctx.Err() != nil {
-			return false, ctx.Err()
+			return false, false, ctx.Err()
 		}
 		select {
-		case err := <-procDone:
-			return false, err
+		case <-procDone:
+			return false, true, nil
 		default:
 		}
 		allReady := true
@@ -640,21 +645,24 @@ func waitForCoreReady(ctx context.Context, addrs []string, procDone <-chan error
 			_ = conn.Close()
 		}
 		if allReady {
-			return true, nil
+			return true, false, nil
 		}
+		timer := time.NewTimer(100 * time.Millisecond)
 		select {
 		case <-ctx.Done():
-			return false, ctx.Err()
-		case err := <-procDone:
-			return false, err
-		case <-time.After(100 * time.Millisecond):
+			timer.Stop()
+			return false, false, ctx.Err()
+		case <-procDone:
+			timer.Stop()
+			return false, true, nil
+		case <-timer.C:
 		}
 	}
-	return false, nil
+	return false, false, nil
 }
 
 func waitForPort(ctx context.Context, addr string, maxWait time.Duration) bool {
-	ready, _ := waitForCoreReady(ctx, []string{addr}, nil, maxWait)
+	ready, _, _ := waitForCoreReady(ctx, []string{addr}, nil, maxWait)
 	return ready
 }
 

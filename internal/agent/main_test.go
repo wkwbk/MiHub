@@ -13,12 +13,14 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"sort"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/notify"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
 )
 
 func TestLoadStatePersistsAndRestoresInbounds(t *testing.T) {
@@ -1509,5 +1511,114 @@ func TestDeployInboundTemplateCertValidation(t *testing.T) {
 	_ = json.Unmarshal(mixedRec.Body.Bytes(), &mixedResp)
 	if len(mixedResp.CreatedInbounds) != 1 || mixedResp.CreatedInbounds[0].Protocol != "vless" || len(mixedResp.Skipped) != 1 {
 		t.Fatalf("expected 1 created and 1 skipped, got created=%+v skipped=%+v", mixedResp.CreatedInbounds, mixedResp.Skipped)
+	}
+}
+
+func TestWorkerActiveSignatureParityWithMaterialization(t *testing.T) {
+	srv, err := NewMasterServer("sig-parity-tok", "", t.TempDir())
+	if err != nil {
+		t.Fatalf("NewMasterServer: %v", err)
+	}
+	t.Cleanup(func() { _ = srv.Close() })
+
+	now := time.Now()
+	nowMs := now.UnixMilli()
+
+	srv.mu.Lock()
+	srv.state.Workers["wk-1"] = &protocol.WorkerInfo{ID: "wk-1", Name: "W1"}
+	srv.state.Inbounds["ib-vless"] = &protocol.InboundSpec{
+		ID:       "ib-vless",
+		WorkerID: "wk-1",
+		Protocol: "vless",
+		Port:     443,
+		Enabled:  true,
+	}
+	srv.state.Inbounds["ib-clientless"] = &protocol.InboundSpec{
+		ID:       "ib-clientless",
+		WorkerID: "wk-1",
+		Protocol: "mixed",
+		Port:     1080,
+		Enabled:  true,
+	}
+	srv.state.Inbounds["ib-disabled"] = &protocol.InboundSpec{
+		ID:       "ib-disabled",
+		WorkerID: "wk-1",
+		Protocol: "vless",
+		Port:     8443,
+		Enabled:  false,
+	}
+	srv.state.Inbounds["relay-in-1"] = &protocol.InboundSpec{
+		ID:       "relay-in-1",
+		Tag:      "relay-in-1",
+		WorkerID: "wk-1",
+		Protocol: "vless",
+		Port:     9443,
+		Enabled:  true,
+		Clients: []protocol.ClientSpec{
+			{ID: "rc-active", Enable: true},
+			{ID: "rc-disabled", Enable: false},
+			{ID: "rc-expired", Enable: true, ExpiryTime: nowMs - 1000},
+		},
+	}
+	srv.state.Users["u-active"] = &protocol.UserSpec{
+		ID:           "u-active",
+		Email:        "a@test",
+		Enable:       true,
+		InboundScope: "all",
+	}
+	srv.state.Users["u-scoped"] = &protocol.UserSpec{
+		ID:           "u-scoped",
+		Email:        "b@test",
+		Enable:       true,
+		InboundScope: "manual",
+		InboundIDs:   []string{"ib-vless"},
+	}
+	srv.state.Users["u-disabled"] = &protocol.UserSpec{
+		ID:           "u-disabled",
+		Email:        "c@test",
+		Enable:       false,
+		InboundScope: "all",
+	}
+	srv.state.Users["u-expired"] = &protocol.UserSpec{
+		ID:           "u-expired",
+		Email:        "d@test",
+		Enable:       true,
+		ExpiryTime:   nowMs - 5000,
+		InboundScope: "all",
+	}
+
+	got := srv.workerActiveSignatureLocked("wk-1", nowMs)
+
+	// Reference calculation via full materializeInboundLocked
+	var expectedParts []string
+	for _, ib := range srv.state.Inbounds {
+		if ib.WorkerID != "wk-1" || !ib.Enabled {
+			continue
+		}
+		if xraycfg.IsClientlessProtocol(ib.Protocol) {
+			expectedParts = append(expectedParts, ib.ID+":standalone")
+			continue
+		}
+		mat := srv.materializeInboundLocked(ib, now)
+		for _, c := range xraycfg.ActiveClients(mat, nowMs) {
+			expectedParts = append(expectedParts, ib.ID+":"+c.ID)
+		}
+	}
+	sort.Strings(expectedParts)
+	want := strings.Join(expectedParts, ",")
+	srv.mu.Unlock()
+
+	if got != want {
+		t.Fatalf("workerActiveSignatureLocked mismatch:\n got: %q\nwant: %q", got, want)
+	}
+	if !strings.Contains(got, "ib-clientless:standalone") ||
+		!strings.Contains(got, "ib-vless:u-active") ||
+		!strings.Contains(got, "ib-vless:u-scoped") ||
+		!strings.Contains(got, "relay-in-1:rc-active") ||
+		strings.Contains(got, "u-disabled") ||
+		strings.Contains(got, "u-expired") ||
+		strings.Contains(got, "rc-disabled") ||
+		strings.Contains(got, "rc-expired") {
+		t.Fatalf("unexpected signature contents: %q", got)
 	}
 }

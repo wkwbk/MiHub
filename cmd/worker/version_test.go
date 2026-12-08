@@ -48,3 +48,27 @@ func TestParseCoreVersion(t *testing.T) {
 		})
 	}
 }
+
+func TestEnvDurationSecondsOrDefault(t *testing.T) {
+	cases := []struct {
+		raw  string
+		want int
+	}{
+		{raw: "", want: 7},
+		{raw: "3", want: 3},
+		{raw: "3s", want: 3},
+		{raw: "10s", want: 10},
+		{raw: "1m", want: 60},
+		{raw: "invalid", want: 7},
+		{raw: "0s", want: 7},
+		{raw: "500ms", want: 7},
+	}
+	for _, tc := range cases {
+		t.Run("val_"+tc.raw, func(t *testing.T) {
+			t.Setenv("MIHUB_TEST_DURATION_SEC", tc.raw)
+			if got := envDurationSecondsOrDefault("MIHUB_TEST_DURATION_SEC", 7); got != tc.want {
+				t.Fatalf("envDurationSecondsOrDefault(%q) = %d, want %d", tc.raw, got, tc.want)
+			}
+		})
+	}
+}

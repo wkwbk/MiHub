@@ -8,8 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -17,6 +19,12 @@ import (
 // DefaultFilename is the SQLite database filename inside a data directory.
 const (
 	DefaultFilename = "mihub.db"
+
+	defaultWriterCacheKB         = -4000
+	defaultReaderCacheKB         = -2000
+	defaultJournalSizeLimit      = 8 * 1024 * 1024
+	defaultReaderMaxIdleConns    = 2
+	defaultReaderConnMaxIdleTime = 2 * time.Minute
 )
 
 // ResolvePath resolves the SQLite database file path under dataDir.
@@ -46,14 +54,16 @@ func buildFileURI(absPath string, readOnly bool) string {
 	q := url.Values{}
 	q.Add("_pragma", "busy_timeout(5000)")
 	q.Add("_pragma", "temp_store(MEMORY)")
-	q.Add("_pragma", "cache_size(-16000)")
 	if readOnly {
 		q.Set("mode", "ro")
+		q.Add("_pragma", fmt.Sprintf("cache_size(%d)", defaultReaderCacheKB))
 		q.Add("_pragma", "query_only(ON)")
 	} else {
+		q.Add("_pragma", fmt.Sprintf("cache_size(%d)", defaultWriterCacheKB))
 		q.Add("_pragma", "journal_mode(WAL)")
 		q.Add("_pragma", "synchronous(NORMAL)")
 		q.Add("_pragma", "foreign_keys(ON)")
+		q.Add("_pragma", fmt.Sprintf("journal_size_limit(%d)", defaultJournalSizeLimit))
 		q.Set("_txlock", "immediate")
 	}
 	u.RawQuery = q.Encode()
@@ -93,7 +103,8 @@ func Open(ctx context.Context, dbPath string) (*DB, error) {
 		"PRAGMA synchronous = NORMAL;",
 		"PRAGMA foreign_keys = ON;",
 		"PRAGMA temp_store = MEMORY;",
-		"PRAGMA cache_size = -16000;",
+		"PRAGMA cache_size = " + strconv.Itoa(defaultWriterCacheKB) + ";",
+		"PRAGMA journal_size_limit = " + strconv.Itoa(defaultJournalSizeLimit) + ";",
 	}
 	for _, stmt := range writerPragmas {
 		if _, err := writer.ExecContext(ctx, stmt); err != nil {
@@ -118,11 +129,15 @@ func Open(ctx context.Context, dbPath string) (*DB, error) {
 		return nil, fmt.Errorf("open reader pool: %w", err)
 	}
 	maxReaders := runtime.NumCPU()
-	if maxReaders < 4 {
+	if maxReaders < 2 {
+		maxReaders = 2
+	}
+	if maxReaders > 4 {
 		maxReaders = 4
 	}
 	reader.SetMaxOpenConns(maxReaders)
-	reader.SetMaxIdleConns(4)
+	reader.SetMaxIdleConns(defaultReaderMaxIdleConns)
+	reader.SetConnMaxIdleTime(defaultReaderConnMaxIdleTime)
 	reader.SetConnMaxLifetime(0)
 
 	if err := reader.PingContext(ctx); err != nil {

@@ -61,6 +61,14 @@ func (s *Service) EnsureCookieSecret(ctx context.Context) (string, error) {
 
 // SessionSigningKey derives the HMAC-SHA256 hex signing key used for auth_session and preAuth tokens.
 func (s *Service) SessionSigningKey(ctx context.Context) (string, error) {
+	s.authCacheMu.RLock()
+	if s.signingKeyCacheValid {
+		cached := s.signingKeyCache
+		s.authCacheMu.RUnlock()
+		return cached, nil
+	}
+	s.authCacheMu.RUnlock()
+
 	cookieSecret, err := s.EnsureCookieSecret(ctx)
 	if err != nil {
 		return "", err
@@ -88,7 +96,13 @@ func (s *Service) SessionSigningKey(ctx context.Context) (string, error) {
 	}
 	mac := hmac.New(sha256.New, []byte(hmacKey))
 	mac.Write([]byte(derivationMsg))
-	return hex.EncodeToString(mac.Sum(nil)), nil
+	derived := hex.EncodeToString(mac.Sum(nil))
+
+	s.authCacheMu.Lock()
+	s.signingKeyCache = derived
+	s.signingKeyCacheValid = true
+	s.authCacheMu.Unlock()
+	return derived, nil
 }
 
 // CreateSignedToken formats `<data>.<hmacHex>`.

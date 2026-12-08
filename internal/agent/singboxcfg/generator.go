@@ -919,7 +919,7 @@ func RenderSingboxConfigFullAt(
 
 	doc := map[string]any{
 		"log": map[string]any{
-			"level":     "info",
+			"level":     "warn",
 			"timestamp": true,
 		},
 		"experimental": map[string]any{

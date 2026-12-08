@@ -12,12 +12,21 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
-const DefaultLetsEncryptDirectory = "https://acme-v02.api.letsencrypt.org/directory"
+const (
+	DefaultLetsEncryptDirectory = "https://acme-v02.api.letsencrypt.org/directory"
+	certListCacheTTL            = 60 * time.Second
+)
+
+type cachedCertEntry struct {
+	info     protocol.CertInfo
+	notAfter time.Time
+}
 
 // Manager manages TLS certificates on a Worker node or Master Agent under CertsDir/{safeDomain}/(fullchain.pem|privkey.pem).
 type Manager struct {
@@ -27,6 +36,11 @@ type Manager struct {
 	HTTPAddr           string
 	DNSPropagationWait time.Duration
 	HTTPClient         *http.Client
+
+	cacheMu     sync.Mutex
+	cacheValid  bool
+	cacheExpiry time.Time
+	cachedCerts []cachedCertEntry
 }
 
 // NewManager creates a Manager with normalized paths and defaults.
@@ -118,13 +132,42 @@ func (m *Manager) CertPaths(domain string) (certFile, keyFile string) {
 	return filepath.Join(domainDir, "fullchain.pem"), filepath.Join(domainDir, "privkey.pem")
 }
 
+// InvalidateCache clears the cached ListCerts metadata so the next ListCerts call rescans CertsDir.
+func (m *Manager) InvalidateCache() {
+	m.cacheMu.Lock()
+	m.cacheValid = false
+	m.cacheExpiry = time.Time{}
+	m.cachedCerts = nil
+	m.cacheMu.Unlock()
+}
+
 // ListCerts scans CertsDir and parses X.509 metadata for all managed domain certificates.
+// Results are cached briefly (60s) and invalidated on certificate mutations.
 func (m *Manager) ListCerts() []protocol.CertInfo {
+	now := time.Now()
+	m.cacheMu.Lock()
+	if m.cacheValid && now.Before(m.cacheExpiry) {
+		out := make([]protocol.CertInfo, len(m.cachedCerts))
+		for i, entry := range m.cachedCerts {
+			info := entry.info
+			info.DaysLeft = int(entry.notAfter.Sub(now).Hours() / 24)
+			out[i] = info
+		}
+		m.cacheMu.Unlock()
+		return out
+	}
+	m.cacheMu.Unlock()
+
 	entries, err := os.ReadDir(m.CertsDir)
 	if err != nil {
+		m.cacheMu.Lock()
+		m.cacheValid = true
+		m.cacheExpiry = time.Now().Add(certListCacheTTL)
+		m.cachedCerts = nil
+		m.cacheMu.Unlock()
 		return nil
 	}
-	out := make([]protocol.CertInfo, 0, len(entries))
+	cached := make([]cachedCertEntry, 0, len(entries))
 	for _, e := range entries {
 		if !e.IsDir() {
 			continue
@@ -133,32 +176,50 @@ func (m *Manager) ListCerts() []protocol.CertInfo {
 		if err := ValidateCertDomain(domain); err != nil {
 			continue
 		}
-		info, err := m.ReadCertInfo(domain)
+		info, notAfter, err := m.readCertInfoWithExpiry(domain)
 		if err != nil {
 			continue
 		}
-		out = append(out, *info)
+		cached = append(cached, cachedCertEntry{
+			info:     *info,
+			notAfter: notAfter,
+		})
 	}
-	sort.Slice(out, func(i, j int) bool {
-		return out[i].Domain < out[j].Domain
+	sort.Slice(cached, func(i, j int) bool {
+		return cached[i].info.Domain < cached[j].info.Domain
 	})
+
+	m.cacheMu.Lock()
+	m.cacheValid = true
+	m.cacheExpiry = time.Now().Add(certListCacheTTL)
+	m.cachedCerts = cached
+	out := make([]protocol.CertInfo, len(cached))
+	for i, entry := range cached {
+		out[i] = entry.info
+	}
+	m.cacheMu.Unlock()
 	return out
 }
 
 // ReadCertInfo reads and parses X.509 certificate metadata for domain.
 func (m *Manager) ReadCertInfo(domain string) (*protocol.CertInfo, error) {
+	info, _, err := m.readCertInfoWithExpiry(domain)
+	return info, err
+}
+
+func (m *Manager) readCertInfoWithExpiry(domain string) (*protocol.CertInfo, time.Time, error) {
 	d := strings.ToLower(strings.TrimSpace(domain))
 	if err := ValidateCertDomain(d); err != nil {
-		return nil, err
+		return nil, time.Time{}, err
 	}
 	certFile, keyFile := m.CertPaths(d)
 	st, err := os.Stat(keyFile)
 	if err != nil || st.Size() == 0 {
-		return nil, fmt.Errorf("private key missing for %s", d)
+		return nil, time.Time{}, fmt.Errorf("private key missing for %s", d)
 	}
 	pemBytes, err := os.ReadFile(certFile)
 	if err != nil {
-		return nil, err
+		return nil, time.Time{}, err
 	}
 	var block *pem.Block
 	rest := pemBytes
@@ -172,11 +233,11 @@ func (m *Manager) ReadCertInfo(domain string) (*protocol.CertInfo, error) {
 		}
 	}
 	if block == nil {
-		return nil, fmt.Errorf("no CERTIFICATE PEM block found in %s", certFile)
+		return nil, time.Time{}, fmt.Errorf("no CERTIFICATE PEM block found in %s", certFile)
 	}
 	cert, err := x509.ParseCertificate(block.Bytes)
 	if err != nil {
-		return nil, err
+		return nil, time.Time{}, err
 	}
 
 	issuer := strings.TrimSpace(cert.Issuer.CommonName)
@@ -198,7 +259,7 @@ func (m *Manager) ReadCertInfo(domain string) (*protocol.CertInfo, error) {
 		NotAfter:  cert.NotAfter.UTC().Format(time.RFC3339),
 		DaysLeft:  daysLeft,
 		UpdatedAt: updatedAt,
-	}, nil
+	}, cert.NotAfter, nil
 }
 
 // InstallCertPEM validates and atomically writes PEM certificate & private key files for domain.
@@ -236,6 +297,7 @@ func (m *Manager) InstallCertPEM(domain string, certPEM, keyPEM []byte) (*protoc
 	if err := atomicWriteFile(certFile, certPEM, 0o600); err != nil {
 		return nil, err
 	}
+	m.InvalidateCache()
 	return m.ReadCertInfo(d)
 }
 
@@ -293,6 +355,7 @@ func (m *Manager) Issue(ctx context.Context, domain, email string, logFn func(st
 	if acmeBin := m.findAcmeSh(); acmeBin != "" {
 		logFn(fmt.Sprintf("[certmgr] issuing %s via acme.sh (%s)", d, acmeBin))
 		if err := m.issueWithAcmeSh(ctx, acmeBin, d, strings.TrimSpace(email), certFile, keyFile, logFn); err == nil {
+			m.InvalidateCache()
 			return m.ReadCertInfo(d)
 		} else {
 			logFn(fmt.Sprintf("[certmgr] acme.sh failed (%v); falling back to built-in ACME HTTP-01 client", err))
@@ -303,6 +366,7 @@ func (m *Manager) Issue(ctx context.Context, domain, email string, logFn func(st
 	if err := m.issueBuiltinACME(ctx, d, strings.TrimSpace(email), logFn); err != nil {
 		return nil, err
 	}
+	m.InvalidateCache()
 	return m.ReadCertInfo(d)
 }
 
@@ -350,6 +414,7 @@ func (m *Manager) RenewDueCerts(ctx context.Context, thresholdDays int, logFn fu
 	if thresholdDays <= 0 {
 		thresholdDays = 30
 	}
+	m.InvalidateCache()
 	certs := m.ListCerts()
 	renewed := 0
 	var errs []error
@@ -362,6 +427,9 @@ func (m *Manager) RenewDueCerts(ctx context.Context, thresholdDays int, logFn fu
 			continue
 		}
 		renewed++
+	}
+	if renewed > 0 {
+		m.InvalidateCache()
 	}
 	return renewed, errs
 }

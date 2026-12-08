@@ -7,7 +7,10 @@ import (
 	"errors"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -460,5 +463,69 @@ func TestParseProxyURIAdapterParityAndBugfixes(t *testing.T) {
 	}
 	if pHU.Network != "httpupgrade" || pHU.Host != "ws.example.com" || pHU.Path != "/up" || pHU.SNI != "ws.example.com" {
 		t.Fatalf("unexpected vmess httpupgrade fields: %+v", pHU)
+	}
+}
+
+func TestWaitForCoreReadyAndRunCoreBatchEarlyExitNoDeadlock(t *testing.T) {
+	// 1. Direct regression check on waitForCoreReady + repeated <-procDone wait (defer pattern).
+	procDone := make(chan struct{})
+	close(procDone)
+
+	ready, exited, err := waitForCoreReady(context.Background(), []string{"127.0.0.1:1"}, procDone, time.Second)
+	if ready || !exited || err != nil {
+		t.Fatalf("unexpected waitForCoreReady result: ready=%v exited=%v err=%v", ready, exited, err)
+	}
+	select {
+	case <-procDone:
+	case <-time.After(100 * time.Millisecond):
+		t.Fatal("expected <-procDone to remain non-blocking after waitForCoreReady returned exited=true")
+	}
+
+	// 2. End-to-end runCoreBatch with an immediately exiting dummy core binary.
+	goBin, lookErr := exec.LookPath("go")
+	if lookErr != nil {
+		t.Skip("go toolchain not in PATH; skipping subprocess early-exit test")
+	}
+	srcDir := t.TempDir()
+	srcFile := filepath.Join(srcDir, "main.go")
+	binName := "dummy-core"
+	if runtime.GOOS == "windows" {
+		binName += ".exe"
+	}
+	binPath := filepath.Join(srcDir, binName)
+	src := "package main\nimport \"os\"\nfunc main() { os.Stderr.WriteString(\"early exit boom\\n\"); os.Exit(2) }\n"
+	if err := os.WriteFile(srcFile, []byte(src), 0o600); err != nil {
+		t.Fatalf("write dummy core src: %v", err)
+	}
+	buildCmd := exec.Command(goBin, "build", "-o", binPath, srcFile)
+	if out, err := buildCmd.CombinedOutput(); err != nil {
+		t.Fatalf("build dummy core: %v (%s)", err, string(out))
+	}
+
+	parsed, err := ParseProxyURI("vless://11111111-1111-1111-1111-111111111111@1.2.3.4:443?type=tcp&security=none#Dummy")
+	if err != nil {
+		t.Fatalf("ParseProxyURI: %v", err)
+	}
+	items := []coreProbeItem{{Index: 0, Parsed: parsed, LocalPort: 39876}}
+	results := make([]protocol.ProbeResult, 1)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	done := make(chan error, 1)
+	go func() {
+		done <- runCoreBatch(ctx, CoreInfo{Engine: EngineXray, Path: binPath}, items, coreBatchConfig{mode: "latency", timeout: time.Second, concurrency: 1}, results)
+	}()
+
+	select {
+	case batchErr := <-done:
+		if batchErr == nil {
+			t.Fatal("expected runCoreBatch to return early-exit error")
+		}
+		if !strings.Contains(batchErr.Error(), "exited early") && !strings.Contains(batchErr.Error(), "early exit boom") {
+			t.Fatalf("unexpected runCoreBatch error: %v", batchErr)
+		}
+	case <-time.After(2500 * time.Millisecond):
+		t.Fatal("runCoreBatch deadlocked when child core exited early")
 	}
 }

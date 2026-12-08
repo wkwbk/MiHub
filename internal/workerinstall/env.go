@@ -199,3 +199,67 @@ func ReadEnvValue(filePath, key string) string {
 func ReadEnvValueTrimmed(filePath, key string) string {
 	return strings.TrimSpace(ReadEnvValue(filePath, key))
 }
+
+var preservedWorkerEnvKeys = map[string]bool{
+	"GOGC":                     true,
+	"GOMEMLIMIT":               true,
+	"MIHUB_TELEMETRY_INTERVAL": true,
+	"MIHUB_STATS_INTERVAL":     true,
+	"MIHUB_LOG_LEVEL":          true,
+	"MIHUB_LOG_FORMAT":         true,
+	"MIHUB_LOG_DIR":            true,
+	"MIHUB_PPROF_LISTEN":       true,
+}
+
+// MergePreservedWorkerEnv reads an existing worker.env file (if present) and appends any
+// allowlisted runtime-tuning variables that are not already present in rendered.
+func MergePreservedWorkerEnv(existingEnvPath, rendered string) string {
+	if strings.TrimSpace(existingEnvPath) == "" {
+		return rendered
+	}
+	f, err := os.Open(existingEnvPath)
+	if err != nil {
+		return rendered
+	}
+	defer func() { _ = f.Close() }()
+
+	present := make(map[string]bool)
+	for _, line := range strings.Split(rendered, "\n") {
+		trimmed := strings.TrimSpace(strings.TrimRight(line, "\r"))
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		if eq := strings.IndexByte(trimmed, '='); eq > 0 {
+			present[strings.TrimSpace(trimmed[:eq])] = true
+		}
+	}
+
+	var extra []string
+	scanner := bufio.NewScanner(f)
+	for scanner.Scan() {
+		line := strings.TrimRight(scanner.Text(), "\r")
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		eq := strings.IndexByte(trimmed, '=')
+		if eq <= 0 {
+			continue
+		}
+		key := strings.TrimSpace(trimmed[:eq])
+		val := strings.TrimSpace(trimmed[eq+1:])
+		if !preservedWorkerEnvKeys[key] || val == "" || present[key] {
+			continue
+		}
+		present[key] = true
+		extra = append(extra, key+"="+val)
+	}
+	if len(extra) == 0 {
+		return rendered
+	}
+	out := rendered
+	if out != "" && !strings.HasSuffix(out, "\n") {
+		out += "\n"
+	}
+	return out + strings.Join(extra, "\n") + "\n"
+}

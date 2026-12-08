@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
+	"net/http"
+	"net/http/pprof"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -43,6 +46,7 @@ func main() {
 	logFormat := flag.String("log-format", cfg.LogFormat, "Log output format: text or json")
 	logDir := flag.String("log-dir", cfg.LogDir, "Directory for rotating master log files (default <data-dir>/logs)")
 	logHTTPAll := flag.Bool("log-http-all", cfg.LogHTTPAll, "Log all HTTP requests including 2xx/3xx responses")
+	pprofListen := flag.String("pprof-listen", cfg.PprofListen, "Optional pprof HTTP listen address (e.g. 127.0.0.1:6060; disabled when empty)")
 	showVersion := flag.Bool("version", false, "Print version and exit")
 	flag.Parse()
 
@@ -108,6 +112,10 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	pprofCtx, cancelPprof := context.WithCancel(ctx)
+	defer cancelPprof()
+	startOptionalPprofServer(pprofCtx, *pprofListen)
+
 	if err := instance.Start(ctx); err != nil {
 		log.Fatalf("[master] init failed: %v", err)
 	}
@@ -127,4 +135,35 @@ func main() {
 	if err := instance.Shutdown(shutdownCtx); err != nil {
 		log.Printf("[master] shutdown completed with warning: %v", err)
 	}
+}
+
+func startOptionalPprofServer(ctx context.Context, addr string) {
+	listenAddr := strings.TrimSpace(addr)
+	if listenAddr == "" {
+		return
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/debug/pprof/", pprof.Index)
+	mux.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
+	mux.HandleFunc("/debug/pprof/profile", pprof.Profile)
+	mux.HandleFunc("/debug/pprof/symbol", pprof.Symbol)
+	mux.HandleFunc("/debug/pprof/trace", pprof.Trace)
+
+	srv := &http.Server{
+		Addr:              listenAddr,
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+	go func() {
+		<-ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(shutdownCtx)
+	}()
+	go func() {
+		log.Printf("[master] pprof server listening on http://%s/debug/pprof/", listenAddr)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Printf("[master] pprof server error: %v", err)
+		}
+	}()
 }

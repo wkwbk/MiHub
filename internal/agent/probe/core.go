@@ -1,6 +1,7 @@
 package probe
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -10,6 +11,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
@@ -195,7 +197,9 @@ func identifyEngine(binPath string) string {
 	if strings.Contains(base, "xray") {
 		return EngineXray
 	}
-	cmd := exec.Command(binPath, "version")
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, binPath, "version")
 	applySysProcAttr(cmd)
 	if out, err := cmd.CombinedOutput(); err == nil {
 		lower := strings.ToLower(string(out))

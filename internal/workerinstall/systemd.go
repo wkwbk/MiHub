@@ -32,10 +32,13 @@ Wants=network-online.target
 [Service]
 Type=simple
 WorkingDirectory=%s
+Environment=GOGC=50
+Environment=GOMEMLIMIT=48MiB
 EnvironmentFile=%s/worker.env
 ExecStart=%s
 Restart=always
 RestartSec=3
+TimeoutStopSec=15s
 LimitNOFILE=65536
 PrivateTmp=true
 ProtectHome=%s

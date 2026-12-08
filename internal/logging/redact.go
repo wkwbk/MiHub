@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 const redactedMask = "[REDACTED]"
@@ -73,9 +74,9 @@ func ScrubText(s string, allowNewlines bool, maxRunes int) string {
 		out = strings.ReplaceAll(out, "\r\n", "\n")
 		out = strings.ReplaceAll(out, "\r", "\n")
 	}
-	if maxRunes > 0 {
-		runes := []rune(out)
-		if len(runes) > maxRunes {
+	if maxRunes > 0 && len(out) > maxRunes {
+		if utf8.RuneCountInString(out) > maxRunes {
+			runes := []rune(out)
 			out = string(runes[:maxRunes]) + "...[truncated]"
 		}
 	}

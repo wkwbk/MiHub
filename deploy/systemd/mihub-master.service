@@ -10,6 +10,8 @@ Group=mihub
 WorkingDirectory=/var/lib/mihub
 Environment=MIHUB_LISTEN=127.0.0.1:18080
 Environment=MIHUB_DATA_DIR=/var/lib/mihub
+Environment=GOGC=50
+Environment=GOMEMLIMIT=192MiB
 EnvironmentFile=-/etc/mihub/master.env
 ExecStart=/usr/local/bin/mihub-master
 Restart=on-failure

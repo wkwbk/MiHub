@@ -111,6 +111,27 @@ func TestSamplerFallbackNoError(t *testing.T) {
 	if m == nil {
 		t.Fatalf("expected non-nil HostMetrics")
 	}
+	if m.AgentMemBytes == 0 {
+		t.Fatalf("expected non-zero AgentMemBytes from runtime/metrics")
+	}
+}
+
+func TestParseProcNetSockstat(t *testing.T) {
+	raw4 := "sockets: used 210\nTCP: inuse 18 orphan 0 tw 7 alloc 25 mem 3\nUDP: inuse 5 mem 1\nUDPLITE: inuse 2\nRAW: inuse 0\n"
+	tcp, udp := ParseProcNetSockstat(raw4)
+	if tcp != 25 || udp != 7 {
+		t.Fatalf("expected tcp=25 udp=7, got tcp=%d udp=%d", tcp, udp)
+	}
+
+	raw6 := "TCP6: inuse 6\nUDP6: inuse 3\nUDPLITE6: inuse 1\nRAW6: inuse 0\n"
+	tcp6, udp6 := ParseProcNetSockstat6(raw6)
+	if tcp6 != 6 || udp6 != 4 {
+		t.Fatalf("expected tcp6=6 udp6=4, got tcp6=%d udp6=%d", tcp6, udp6)
+	}
+
+	if t0, u0 := ParseProcNetSockstat(""); t0 != 0 || u0 != 0 {
+		t.Fatalf("expected 0/0 on empty sockstat, got %d/%d", t0, u0)
+	}
 }
 
 func TestParseProcNetDev(t *testing.T) {

@@ -40,6 +40,7 @@ type Config struct {
 	LogMaxSizeMB          int
 	LogMaxBackups         int
 	LogMaxAgeDays         int
+	PprofListen           string
 }
 
 // EnvOrDefault returns trimmed environment variable value or fallback when empty.
@@ -112,5 +113,6 @@ func LoadFromEnv() Config {
 		LogMaxSizeMB:          envIntOrDefault("MIHUB_LOG_MAX_SIZE_MB", 20),
 		LogMaxBackups:         envIntOrDefault("MIHUB_LOG_MAX_BACKUPS", 5),
 		LogMaxAgeDays:         envIntOrDefault("MIHUB_LOG_MAX_AGE_DAYS", 14),
+		PprofListen:           EnvOrDefault("MIHUB_PPROF_LISTEN", ""),
 	}
 }
