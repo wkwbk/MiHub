@@ -226,11 +226,10 @@ func (rt *Router) sinkDoJSON(ctx context.Context, cfg sinkConfig, method, endpoi
 	if payload != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := netutil.SafeFetch(ctx, req, netutil.FetchOptions{
-		Timeout:             sinkSyncRequestTimeout,
-		AllowPrivateForTest: rt.outboundPolicy.AllowPrivate,
-		Transport:           rt.outboundPolicy.Transport,
-	})
+	policy := rt.getOutboundPolicy()
+	resp, err := netutil.SafeFetch(ctx, req, policy.ApplyToFetch(netutil.FetchOptions{
+		Timeout: sinkSyncRequestTimeout,
+	}))
 	if err != nil {
 		return 0, nil, err
 	}

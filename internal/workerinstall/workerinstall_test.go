@@ -82,10 +82,29 @@ func TestSystemdIDPurgeAndCLIHelpers(t *testing.T) {
 		t.Fatalf("slug exceeds 24 bytes: %q (%d)", slug, len(slug))
 	}
 
-	for _, bad := range []string{"", "relative", "/", "/etc", "/etc/..", "/var/lib", "/usr/local/bin"} {
+	for _, bad := range []string{
+		"",
+		"relative",
+		"/",
+		"/etc",
+		"/etc/..",
+		`/etc\..\Windows`,
+		"/var/lib",
+		"/usr/local/bin",
+		`C:\`,
+		`C:\Windows`,
+		`c:\windows\`,
+		`C:\Users`,
+		`C:\Program Files`,
+		`C:\Program Files (x86)`,
+		`C:\ProgramData`,
+	} {
 		if _, err := ValidateSafePurgePath(bad, ""); err == nil {
 			t.Fatalf("expected %q to be rejected", bad)
 		}
+	}
+	if got, err := ValidateSafePurgePath(`C:\mihub-worker`, ""); err != nil || !strings.HasSuffix(strings.ReplaceAll(got, `\`, "/"), ":/mihub-worker") {
+		t.Fatalf(`expected C:\mihub-worker to be accepted, got %q (%v)`, got, err)
 	}
 	tmp := t.TempDir()
 	linkToEtc := filepath.Join(tmp, "etc-link")

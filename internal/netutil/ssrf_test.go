@@ -356,3 +356,115 @@ func TestOutboundPolicyApplyToFetch(t *testing.T) {
 		t.Fatalf("expected explicit Transport to take precedence over policy Transport")
 	}
 }
+
+func TestSafeFetchMultiHopRedirectHeaderStripping(t *testing.T) {
+	// 1. Cross-host redirect followed by same-host redirect must NOT resurrect stripped sensitive headers.
+	hopHeaders := make([]http.Header, 0, 3)
+	multiHopTr := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		hopHeaders = append(hopHeaders, r.Header.Clone())
+		switch r.URL.String() {
+		case "https://a.example/1":
+			return &http.Response{
+				StatusCode: http.StatusFound,
+				Header:     http.Header{"Location": []string{"https://evil.example/2"}},
+				Body:       io.NopCloser(strings.NewReader("")),
+				Request:    r,
+			}, nil
+		case "https://evil.example/2":
+			return &http.Response{
+				StatusCode: http.StatusFound,
+				Header:     http.Header{"Location": []string{"https://evil.example/3"}},
+				Body:       io.NopCloser(strings.NewReader("")),
+				Request:    r,
+			}, nil
+		default:
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Body:       io.NopCloser(strings.NewReader("ok")),
+				Request:    r,
+			}, nil
+		}
+	})
+
+	req, _ := http.NewRequest(http.MethodGet, "https://a.example/1", nil)
+	req.Header.Set("Authorization", "Bearer top-secret")
+	req.Header.Set("Proxy-Authorization", "Basic abc")
+	req.Header.Set("Cookie", "sid=xyz")
+	req.Header.Set("X-MiHub-Secret", "wh-secret")
+	req.Header.Set("X-Custom", "keep-me")
+	resp, err := SafeFetch(context.Background(), req, FetchOptions{
+		AllowPrivateForTest: false,
+		Transport:           multiHopTr,
+	})
+	if err != nil {
+		t.Fatalf("multi-hop cross-host redirect failed: %v", err)
+	}
+	resp.Body.Close()
+	if len(hopHeaders) != 3 {
+		t.Fatalf("expected 3 hops, got %d", len(hopHeaders))
+	}
+	for i := 1; i < len(hopHeaders); i++ {
+		h := hopHeaders[i]
+		for _, k := range []string{"Authorization", "Proxy-Authorization", "Cookie", "X-MiHub-Secret"} {
+			if got := h.Get(k); got != "" {
+				t.Fatalf("hop %d leaked %s=%q", i+1, k, got)
+			}
+		}
+		if h.Get("X-Custom") != "keep-me" {
+			t.Fatalf("hop %d dropped non-sensitive header X-Custom: %q", i+1, h.Get("X-Custom"))
+		}
+	}
+
+	// 2. HTTPS -> HTTP -> HTTP downgrade chain must NOT resurrect credentials on hop 3.
+	downgradeHops := make([]http.Header, 0, 3)
+	downgradeChainTr := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		downgradeHops = append(downgradeHops, r.Header.Clone())
+		switch r.URL.String() {
+		case "https://a.example/1":
+			return &http.Response{
+				StatusCode: http.StatusFound,
+				Header:     http.Header{"Location": []string{"http://a.example/2"}},
+				Body:       io.NopCloser(strings.NewReader("")),
+				Request:    r,
+			}, nil
+		case "http://a.example/2":
+			return &http.Response{
+				StatusCode: http.StatusFound,
+				Header:     http.Header{"Location": []string{"http://a.example/3"}},
+				Body:       io.NopCloser(strings.NewReader("")),
+				Request:    r,
+			}, nil
+		default:
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Body:       io.NopCloser(strings.NewReader("ok")),
+				Request:    r,
+			}, nil
+		}
+	})
+
+	req2, _ := http.NewRequest(http.MethodGet, "https://a.example/1", nil)
+	req2.Header.Set("Authorization", "Bearer top-secret")
+	req2.Header.Set("Proxy-Authorization", "Basic abc")
+	req2.Header.Set("Cookie", "sid=xyz")
+	req2.Header.Set("X-MiHub-Secret", "wh-secret")
+	resp2, err := SafeFetch(context.Background(), req2, FetchOptions{
+		AllowPrivateForTest: false,
+		Transport:           downgradeChainTr,
+	})
+	if err != nil {
+		t.Fatalf("multi-hop downgrade redirect failed: %v", err)
+	}
+	resp2.Body.Close()
+	if len(downgradeHops) != 3 {
+		t.Fatalf("expected 3 downgrade hops, got %d", len(downgradeHops))
+	}
+	for i := 1; i < len(downgradeHops); i++ {
+		h := downgradeHops[i]
+		for _, k := range []string{"Authorization", "Proxy-Authorization", "Cookie", "X-MiHub-Secret"} {
+			if got := h.Get(k); got != "" {
+				t.Fatalf("downgrade hop %d leaked %s=%q", i+1, k, got)
+			}
+		}
+	}
+}

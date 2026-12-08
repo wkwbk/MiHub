@@ -107,4 +107,40 @@ describe('modal English translations', () => {
     expect(wrapper.find('textarea').attributes('placeholder')).toContain('Enter one link');
     expectEnglishOnly(wrapper.text());
   });
+
+  it('displays HTTPS, SSD, and Mieru protocol badges accurately in ManualNodeEditModal', () => {
+    const mountWithUrl = (url) => {
+      const pinia = createPinia();
+      setActivePinia(pinia);
+      return mount(ManualNodeEditModal, {
+        props: {
+          show: true,
+          isNew: true,
+          editingNode: { name: '', tags: [], url },
+          tags: [],
+        },
+        global: {
+          plugins: [createI18n({ initialLocale: 'en-US' }), pinia],
+          stubs: {
+            Teleport: true,
+          },
+        },
+      });
+    };
+
+    const httpsWrapper = mountWithUrl('https://user:pass@proxy.example.com:8443#HTTPS-Proxy');
+    expect(httpsWrapper.text()).toContain('HTTPS');
+
+    const ssdWrapper = mountWithUrl('ssd://eyJzZXJ2ZXJzIjpbXX0=#SSD-Node');
+    expect(ssdWrapper.text()).toContain('SSD');
+
+    const mierusWrapper = mountWithUrl('mierus://user:pass@host.example.com?port=19488#Mieru');
+    expect(mierusWrapper.text()).toContain('Mieru');
+
+    const multiWrapper = mountWithUrl(
+      'https://user:pass@proxy.example.com:8443#HTTPS-Proxy\nssd://eyJzZXJ2ZXJzIjpbXX0=#SSD-Node\nmierus://user:pass@host.example.com?port=19488#Mieru',
+    );
+    const previewBadges = multiWrapper.findAll('span.uppercase').map((el) => el.text().trim());
+    expect(previewBadges).toEqual(['HTTPS', 'SSD', 'Mieru']);
+  });
 });

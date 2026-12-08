@@ -82,13 +82,23 @@ type Router struct {
 	previewFlights   map[string]*publicPreviewFlight
 	probe            *probeService
 	telegram         *telegram.Service
+	outboundMu       sync.RWMutex
 	outboundPolicy   netutil.OutboundPolicy
 	handler          http.Handler
 }
 
+func (rt *Router) getOutboundPolicy() netutil.OutboundPolicy {
+	rt.outboundMu.RLock()
+	policy := rt.outboundPolicy
+	rt.outboundMu.RUnlock()
+	return policy
+}
+
 // ConfigureTestNetwork applies structured outbound network and endpoint overrides in unit tests.
 func (rt *Router) ConfigureTestNetwork(cfg NetworkTestConfig) {
+	rt.outboundMu.Lock()
 	rt.outboundPolicy = cfg.Outbound
+	rt.outboundMu.Unlock()
 	if rt.probe != nil {
 		rt.probe.ConfigureTestNetwork(cfg)
 	}

@@ -315,8 +315,14 @@ describe('manual node dynamic attribute filtering', () => {
     });
   });
 
-  it('identifies mierus:// as mieru protocol', () => {
+  it('identifies mierus:// as mieru and ssd:// as ssd protocol', () => {
     expect(getManualNodeProtocol('mierus://user:pass@host.example.com?port=19488#m')).toBe('mieru');
+    expect(getManualNodeProtocol('ssd://eyJzZXJ2ZXJzIjpbXX0=#ssd-node')).toBe('ssd');
+    const opts = collectNodeAttributeOptions(
+      [{ id: 's1', name: 'SSD-Node', url: 'ssd://eyJzZXJ2ZXJzIjpbXX0=#ssd-node', enabled: true }],
+      {},
+    );
+    expect(opts.protocols).toEqual([{ value: 'ssd', label: 'SSD', count: 1 }]);
   });
 
   it('matches server domain, IPv4, IPv6, and VMess host while ignoring query-parameter noise', () => {

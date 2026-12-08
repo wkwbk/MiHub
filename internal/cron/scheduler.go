@@ -31,20 +31,18 @@ const (
 
 // Deps supplies repositories, services, and injected runtime hooks for scheduled tasks.
 type Deps struct {
-	DB                       *db.DB
-	Settings                 *repo.SettingsRepo
-	Cache                    *repo.CacheRepo
-	Data                     *repo.DataRepo
-	AccessLogs               *repo.AccessLogRepo
-	AuditLogs                *repo.AuditLogRepo
-	ErrorReports             *repo.ErrorReportRepo
-	Backup                   *backup.Service
-	RotateToken              func(ctx context.Context, force bool, source string) (map[string]any, int)
-	PanelNotify              func(ctx context.Context, settingsMain map[string]any, eventType, title, htmlBody, plainBody string) bool
-	Logger                   *log.Logger
-	OutboundPolicy           netutil.OutboundPolicy
-	AllowPrivateFetchForTest bool
-	TestHTTPTransport        http.RoundTripper
+	DB             *db.DB
+	Settings       *repo.SettingsRepo
+	Cache          *repo.CacheRepo
+	Data           *repo.DataRepo
+	AccessLogs     *repo.AccessLogRepo
+	AuditLogs      *repo.AuditLogRepo
+	ErrorReports   *repo.ErrorReportRepo
+	Backup         *backup.Service
+	RotateToken    func(ctx context.Context, force bool, source string) (map[string]any, int)
+	PanelNotify    func(ctx context.Context, settingsMain map[string]any, eventType, title, htmlBody, plainBody string) bool
+	Logger         *log.Logger
+	OutboundPolicy netutil.OutboundPolicy
 }
 
 // Scheduler executes periodic subscription refreshes, WebDAV backups, and SQLite maintenance.
@@ -244,12 +242,7 @@ func (s *Scheduler) snapshotHooks() (
 ) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	allowPrivate := s.deps.OutboundPolicy.AllowPrivate || s.deps.AllowPrivateFetchForTest
-	tr := s.deps.OutboundPolicy.Transport
-	if tr == nil {
-		tr = s.deps.TestHTTPTransport
-	}
-	return s.deps.RotateToken, s.deps.PanelNotify, allowPrivate, tr
+	return s.deps.RotateToken, s.deps.PanelNotify, s.deps.OutboundPolicy.AllowPrivate, s.deps.OutboundPolicy.Transport
 }
 
 // RunSubscriptions refreshes enabled remote subscriptions with autoUpdate != false (unless force) and checks alerts/tokenAutoRotate.

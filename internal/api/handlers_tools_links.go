@@ -66,11 +66,10 @@ func (rt *Router) handleSubconverterTest(w http.ResponseWriter, r *http.Request)
 	}
 	req.Header.Set("User-Agent", "MiHub/Backend-Test")
 	started := time.Now()
-	resp, err := netutil.SafeFetch(r.Context(), req, netutil.FetchOptions{
-		Timeout:             time.Duration(timeoutMs) * time.Millisecond,
-		AllowPrivateForTest: rt.outboundPolicy.AllowPrivate,
-		Transport:           rt.outboundPolicy.Transport,
-	})
+	policy := rt.getOutboundPolicy()
+	resp, err := netutil.SafeFetch(r.Context(), req, policy.ApplyToFetch(netutil.FetchOptions{
+		Timeout: time.Duration(timeoutMs) * time.Millisecond,
+	}))
 	elapsed := time.Since(started).Milliseconds()
 	baseEp := endpoint.Scheme + "://" + endpoint.Host + endpoint.Path
 	if err != nil {

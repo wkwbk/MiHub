@@ -181,11 +181,10 @@ func (rt *Router) fetchGithubReleaseMeta(ctx context.Context, repoSlug string, f
 	if tok := rt.resolveGitHubToken(ctx); tok != "" {
 		req.Header.Set("Authorization", "Bearer "+tok)
 	}
-	resp, err := netutil.SafeFetch(ctx, req, netutil.FetchOptions{
-		Timeout:             10 * time.Second,
-		AllowPrivateForTest: rt.outboundPolicy.AllowPrivate,
-		Transport:           rt.outboundPolicy.Transport,
-	})
+	policy := rt.getOutboundPolicy()
+	resp, err := netutil.SafeFetch(ctx, req, policy.ApplyToFetch(netutil.FetchOptions{
+		Timeout: 10 * time.Second,
+	}))
 	if err != nil {
 		if cached.Data != nil {
 			return cached.Data, "STALE", "", http.StatusOK, ""
@@ -245,11 +244,10 @@ func (rt *Router) fetchAppStoreReleaseMeta(ctx context.Context, id, country stri
 		return nil, "", "", http.StatusBadRequest, "Invalid App Store lookup URL"
 	}
 	req.Header.Set("User-Agent", "MiHub-Proxy/1.0")
-	resp, err := netutil.SafeFetch(ctx, req, netutil.FetchOptions{
-		Timeout:             10 * time.Second,
-		AllowPrivateForTest: rt.outboundPolicy.AllowPrivate,
-		Transport:           rt.outboundPolicy.Transport,
-	})
+	policy := rt.getOutboundPolicy()
+	resp, err := netutil.SafeFetch(ctx, req, policy.ApplyToFetch(netutil.FetchOptions{
+		Timeout: 10 * time.Second,
+	}))
 	if err != nil {
 		if cached.Data != nil {
 			return cached.Data, "STALE", "", http.StatusOK, ""

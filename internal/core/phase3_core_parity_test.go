@@ -217,6 +217,9 @@ func TestSurgeAndQXExtendedProtocolExtraction(t *testing.T) {
 	if irQXVMess == nil || irQXVMess.Protocol != "vmess" || irQXVMess.Name != "QX-VMess" {
 		t.Fatalf("unexpected QX VMess IR: %+v", irQXVMess)
 	}
+	if irQXVMess.Auth == nil || irQXVMess.Auth.Cipher != "chacha20-poly1305" {
+		t.Fatalf("unexpected QX VMess cipher: %+v", irQXVMess.Auth)
+	}
 	if irQXVMess.TLS == nil || !irQXVMess.TLS.Enabled || irQXVMess.Transport == nil || irQXVMess.Transport.Type != "ws" || irQXVMess.Transport.Host != "qx.example.com" || irQXVMess.Transport.Path != "/qws" {
 		t.Fatalf("unexpected QX VMess TLS/transport: tls=%+v tr=%+v", irQXVMess.TLS, irQXVMess.Transport)
 	}
@@ -224,6 +227,9 @@ func TestSurgeAndQXExtendedProtocolExtraction(t *testing.T) {
 	irQXVMessLegacy := ParseURLToNodeIR(urls[3], ParseNodeIROptions{})
 	if irQXVMessLegacy == nil || irQXVMessLegacy.Protocol != "vmess" || irQXVMessLegacy.Name != "QX-VMess-Legacy" || irQXVMessLegacy.TLS == nil || !irQXVMessLegacy.TLS.Enabled {
 		t.Fatalf("unexpected QX legacy VMess IR: %+v", irQXVMessLegacy)
+	}
+	if irQXVMessLegacy.Auth == nil || irQXVMessLegacy.Auth.Cipher != "aes-128-gcm" {
+		t.Fatalf("unexpected QX legacy VMess cipher: %+v", irQXVMessLegacy.Auth)
 	}
 
 	irQXTuic := ParseURLToNodeIR(urls[4], ParseNodeIROptions{})
@@ -243,5 +249,38 @@ func TestSurgeAndQXExtendedProtocolExtraction(t *testing.T) {
 	}
 	if irQXTuicLegacy.TLS == nil || irQXTuicLegacy.TLS.SkipCertVerify == nil || !*irQXTuicLegacy.TLS.SkipCertVerify {
 		t.Fatalf("expected SkipCertVerify=true on QX legacy TUIC, got %+v", irQXTuicLegacy.TLS)
+	}
+
+	edgeInput := strings.Join([]string{
+		`vmess=qxtls.example.com:443, method=none, password=66666666-6666-6666-6666-666666666666, over-tls=true, tls-host=tls.example.com, tag=QX-TCP-TLS`,
+		`tuic=[2001:db8::1]:9443, uuid=77777777-7777-7777-7777-777777777777, password=v6pass, sni=v6.example.com, tag=QX-TUIC-V6`,
+		`tuic=tuicv4.example.com:9443, token=v4-secret-token, sni=v4.example.com, tag=QX-TUIC-V4`,
+		`https-proxy-hk = http-proxy, 1.2.3.4, 8080`,
+	}, "\n")
+	edgeURLs := ExtractValidNodes(edgeInput)
+	if len(edgeURLs) != 4 {
+		t.Fatalf("expected 4 edge URLs, got %d: %v", len(edgeURLs), edgeURLs)
+	}
+
+	irQXTlsHost := ParseURLToNodeIR(edgeURLs[0], ParseNodeIROptions{})
+	if irQXTlsHost == nil || irQXTlsHost.TLS == nil || !irQXTlsHost.TLS.Enabled || irQXTlsHost.TLS.SNI == nil || *irQXTlsHost.TLS.SNI != "tls.example.com" {
+		t.Fatalf("expected QX VMess tls-host mapped to SNI, got %+v", irQXTlsHost)
+	}
+	if !strings.Contains(edgeURLs[1], "@[2001:db8::1]:9443") {
+		t.Fatalf("expected bracketed IPv6 host:port in QX TUIC URI, got %q", edgeURLs[1])
+	}
+	irQXV6 := ParseURLToNodeIR(edgeURLs[1], ParseNodeIROptions{})
+	if irQXV6 == nil || irQXV6.Server != "2001:db8::1" || irQXV6.Port != 9443 {
+		t.Fatalf("expected parsed IPv6 TUIC server/port, got %+v", irQXV6)
+	}
+	if !strings.HasPrefix(edgeURLs[2], "tuic://v4-secret-token@tuicv4.example.com:9443") {
+		t.Fatalf("expected QX TUIC v4 token-only URI, got %q", edgeURLs[2])
+	}
+	irQXV4 := ParseURLToNodeIR(edgeURLs[2], ParseNodeIROptions{})
+	if irQXV4 == nil || irQXV4.Protocol != "tuic" || irQXV4.Auth == nil || irQXV4.Auth.UUID != "v4-secret-token" || irQXV4.Auth.Password != "" {
+		t.Fatalf("expected QX TUIC v4 token-only parsed, got %+v", irQXV4)
+	}
+	if !strings.HasPrefix(edgeURLs[3], "http://1.2.3.4:8080#") {
+		t.Fatalf("expected Surge http-proxy with https-proxy-* name to stay http://, got %q", edgeURLs[3])
 	}
 }

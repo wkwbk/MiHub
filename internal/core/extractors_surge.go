@@ -3,6 +3,7 @@ package core
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"regexp"
 	"strconv"
 	"strings"
@@ -15,12 +16,20 @@ type iniVMessPayload struct {
 	Port int    `json:"port"`
 	ID   string `json:"id"`
 	Aid  int    `json:"aid"`
+	Scy  string `json:"scy,omitempty"`
 	Net  string `json:"net"`
 	Type string `json:"type"`
 	Host string `json:"host"`
 	Path string `json:"path"`
 	TLS  string `json:"tls"`
 	SNI  string `json:"sni,omitempty"`
+}
+
+func formatHostPort(server, port string) string {
+	s := strings.TrimSpace(server)
+	s = strings.TrimPrefix(s, "[")
+	s = strings.TrimSuffix(s, "]")
+	return net.JoinHostPort(s, strings.TrimSpace(port))
 }
 
 var (
@@ -82,7 +91,7 @@ func parseSurgeTrojan(leftKey string, params []string) string {
 	if len(urlParams) > 0 {
 		qs = "?" + strings.Join(urlParams, "&")
 	}
-	return fmt.Sprintf("trojan://%s@%s:%s%s#%s", JSEncodeURIComponent(pwd), server, port, qs, JSEncodeURIComponent(fn))
+	return fmt.Sprintf("trojan://%s@%s%s#%s", JSEncodeURIComponent(pwd), formatHostPort(server, port), qs, JSEncodeURIComponent(fn))
 }
 
 func parseSurgeSnell(leftKey string, params []string) string {
@@ -136,7 +145,7 @@ func parseSurgeSnell(leftKey string, params []string) string {
 	if obfsHost != "" {
 		urlParams = append(urlParams, "obfs-host="+JSEncodeURIComponent(obfsHost))
 	}
-	return fmt.Sprintf("snell://%s@%s:%s?%s#%s", JSEncodeURIComponent(psk), server, port, strings.Join(urlParams, "&"), JSEncodeURIComponent(leftKey))
+	return fmt.Sprintf("snell://%s@%s?%s#%s", JSEncodeURIComponent(psk), formatHostPort(server, port), strings.Join(urlParams, "&"), JSEncodeURIComponent(leftKey))
 }
 
 func parseSurgeSS(leftKey string, params []string) string {
@@ -183,15 +192,15 @@ func parseSurgeSS(leftKey string, params []string) string {
 	if len(urlParams) > 0 {
 		qs = "?" + strings.Join(urlParams, "&")
 	}
-	return fmt.Sprintf("ss://%s@%s:%s%s#%s", ui, server, port, qs, JSEncodeURIComponent(fn))
+	return fmt.Sprintf("ss://%s@%s%s#%s", ui, formatHostPort(server, port), qs, JSEncodeURIComponent(fn))
 }
 
-func parseSurgeHTTP(t, leftKey, firstLower string, params []string) string {
+func parseSurgeHTTP(leftKey, firstLower string, params []string) string {
 	server, port := params[1], params[2]
 	if server == "" || port == "" {
 		return ""
 	}
-	isHTTPS := strings.HasPrefix(strings.ToLower(t), "https-proxy") || firstLower == "https" || firstLower == "https-proxy"
+	isHTTPS := firstLower == "https" || firstLower == "https-proxy"
 	scheme := "http"
 	if isHTTPS {
 		scheme = "https"
@@ -226,7 +235,7 @@ func parseSurgeHTTP(t, leftKey, firstLower string, params []string) string {
 		auth += "@"
 	}
 	fn := cleanIniName(leftKey)
-	return fmt.Sprintf("%s://%s%s:%s#%s", scheme, auth, server, port, JSEncodeURIComponent(fn))
+	return fmt.Sprintf("%s://%s%s#%s", scheme, auth, formatHostPort(server, port), JSEncodeURIComponent(fn))
 }
 
 func parseSurgeSOCKS5(leftKey string, params []string) string {
@@ -280,7 +289,7 @@ func parseSurgeSOCKS5(leftKey string, params []string) string {
 		qs = "?" + strings.Join(urlParams, "&")
 	}
 	fn := cleanIniName(leftKey)
-	return fmt.Sprintf("socks5://%s%s:%s%s#%s", auth, server, port, qs, JSEncodeURIComponent(fn))
+	return fmt.Sprintf("socks5://%s%s%s#%s", auth, formatHostPort(server, port), qs, JSEncodeURIComponent(fn))
 }
 
 func parseSurgeHysteria2(leftKey string, params []string) string {
@@ -317,7 +326,7 @@ func parseSurgeHysteria2(leftKey string, params []string) string {
 	if len(urlParams) > 0 {
 		qs = "?" + strings.Join(urlParams, "&")
 	}
-	return fmt.Sprintf("hysteria2://%s@%s:%s%s#%s", JSEncodeURIComponent(pwd), server, port, qs, JSEncodeURIComponent(leftKey))
+	return fmt.Sprintf("hysteria2://%s@%s%s#%s", JSEncodeURIComponent(pwd), formatHostPort(server, port), qs, JSEncodeURIComponent(leftKey))
 }
 
 func parseSurgeTUIC(leftKey string, params []string) string {
@@ -366,7 +375,7 @@ func parseSurgeTUIC(leftKey string, params []string) string {
 	if len(urlParams) > 0 {
 		qs = "?" + strings.Join(urlParams, "&")
 	}
-	return fmt.Sprintf("tuic://%s@%s:%s%s#%s", auth, server, port, qs, JSEncodeURIComponent(leftKey))
+	return fmt.Sprintf("tuic://%s@%s%s#%s", auth, formatHostPort(server, port), qs, JSEncodeURIComponent(leftKey))
 }
 
 func parseSurgeVLESS(leftKey string, params []string) string {
@@ -485,7 +494,7 @@ func parseSurgeVLESS(leftKey string, params []string) string {
 		finalParams = append(finalParams, "security="+security)
 	}
 	finalParams = append(finalParams, urlParams...)
-	return fmt.Sprintf("vless://%s@%s:%s?%s#%s", uuid, server, port, strings.Join(finalParams, "&"), JSEncodeURIComponent(leftKey))
+	return fmt.Sprintf("vless://%s@%s?%s#%s", uuid, formatHostPort(server, port), strings.Join(finalParams, "&"), JSEncodeURIComponent(leftKey))
 }
 
 func parseSurgeWireGuard(leftKey string, params []string) string {
@@ -522,7 +531,7 @@ func parseSurgeWireGuard(leftKey string, params []string) string {
 	if len(urlParams) > 0 {
 		qs = "?" + strings.Join(urlParams, "&")
 	}
-	return fmt.Sprintf("wireguard://%s@%s:%s%s#%s", JSEncodeURIComponent(privKey), server, port, qs, JSEncodeURIComponent(leftKey))
+	return fmt.Sprintf("wireguard://%s@%s%s#%s", JSEncodeURIComponent(privKey), formatHostPort(server, port), qs, JSEncodeURIComponent(leftKey))
 }
 
 func parseSurgeAnyTLS(leftKey string, params []string) string {
@@ -561,7 +570,7 @@ func parseSurgeAnyTLS(leftKey string, params []string) string {
 	if len(urlParams) > 0 {
 		qs = "?" + strings.Join(urlParams, "&")
 	}
-	return fmt.Sprintf("anytls://%s@%s:%s%s#%s", JSEncodeURIComponent(pwd), server, port, qs, JSEncodeURIComponent(leftKey))
+	return fmt.Sprintf("anytls://%s@%s%s#%s", JSEncodeURIComponent(pwd), formatHostPort(server, port), qs, JSEncodeURIComponent(leftKey))
 }
 
 func parseSurgeVMess(leftKey string, params []string) string {
@@ -588,6 +597,10 @@ func parseSurgeVMess(leftKey string, params []string) string {
 			switch k {
 			case "username", "uuid", "id":
 				payload.ID = v
+			case "encrypt-method", "method", "scy":
+				if v != "" {
+					payload.Scy = v
+				}
 			case "alterid", "aid":
 				if aid, aidErr := strconv.Atoi(v); aidErr == nil && aid >= 0 {
 					payload.Aid = aid
@@ -663,7 +676,7 @@ func ParseSurgeLine(line string) string {
 	case "ss", "shadowsocks":
 		return parseSurgeSS(leftKey, params)
 	case "http", "https", "http-proxy", "https-proxy":
-		return parseSurgeHTTP(t, leftKey, firstLower, params)
+		return parseSurgeHTTP(leftKey, firstLower, params)
 	case "socks5":
 		return parseSurgeSOCKS5(leftKey, params)
 	case "hysteria2", "hy2":

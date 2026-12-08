@@ -377,7 +377,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 				ua,
 				searchParams,
 				subName,
-				rt.outboundPolicy.AllowPrivate,
+				rt.getOutboundPolicy().AllowPrivate,
 			); err == nil {
 				if !explicitZero {
 					w.Header().Set("Profile-Update-Interval", strconv.Itoa(headerHours))
@@ -412,7 +412,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 			ua,
 			searchParams,
 			subName,
-			rt.outboundPolicy.AllowPrivate,
+			rt.getOutboundPolicy().AllowPrivate,
 		)
 		if err == nil {
 			if share != nil && r.Method != http.MethodHead && !verifiedShareCallback {
@@ -1311,13 +1311,14 @@ func (rt *Router) collectAndBuildSubscription(
 			cacheTTL = d
 		}
 	}
+	policy := rt.getOutboundPolicy()
 	fetchResults := subscription.FetchSubscriptionsConcurrent(ctx, rt.cache, rt.data, remoteSubs, subscription.FetchSubscriptionOptions{
 		CacheTTL:            cacheTTL,
 		InsecureSkipVerify:  toBoolFlag(settingsMain["skipCertVerify"]),
 		ForceRefresh:        forceRefresh,
 		PersistRuntime:      true,
-		AllowPrivateForTest: rt.outboundPolicy.AllowPrivate,
-		Transport:           rt.outboundPolicy.Transport,
+		AllowPrivateForTest: policy.AllowPrivate,
+		Transport:           policy.Transport,
 	})
 	fetchBySubID := make(map[string]subscription.FetchSubscriptionResult, len(remoteSubs))
 	for idx, sub := range remoteSubs {
@@ -1822,7 +1823,8 @@ func (rt *Router) buildGeneratorOptions(
 		targetNorm = strings.ToLower(strings.TrimSpace(searchParams["client"]))
 	}
 	if targetNorm == "shadowrocket" && tplSrc.Kind == "custom" && subscription.UsesShadowrocketRuleBundle(tplText) {
-		ruleBundle = subscription.LoadShadowrocketRuleBundle(ctx, rt.cache, isChinaClient, rt.outboundPolicy.AllowPrivate, rt.outboundPolicy.Transport, "")
+		policy := rt.getOutboundPolicy()
+		ruleBundle = subscription.LoadShadowrocketRuleBundle(ctx, rt.cache, isChinaClient, policy.AllowPrivate, policy.Transport, "")
 	}
 
 	return subscription.BuiltinGeneratorOptions{
@@ -1878,7 +1880,8 @@ func (rt *Router) resolveTemplateSource(ctx context.Context, plan subscription.T
 		headers["X-MiHub-Template-Warning"] = "custom template not found: " + desc.Value
 		return subscription.TemplateSourceDescriptor{Kind: "none"}, "", headers
 	case "remote":
-		res, err := subscription.FetchRemoteTemplateWithCache(ctx, rt.cache, desc.Value, rt.outboundPolicy.AllowPrivate, rt.outboundPolicy.Transport)
+		policy := rt.getOutboundPolicy()
+		res, err := subscription.FetchRemoteTemplateWithCache(ctx, rt.cache, desc.Value, policy.AllowPrivate, policy.Transport)
 		if err != nil {
 			headers["X-MiHub-Template-Warning"] = err.Error()
 			return subscription.TemplateSourceDescriptor{Kind: "none"}, "", headers

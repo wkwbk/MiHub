@@ -193,6 +193,55 @@ func TestArchiveExtractionAndSizeLimit(t *testing.T) {
 	if err := ExtractFileFromTarGz(tarGzPath, "sing-box", sbTooBig, 0o755, 4); err == nil || !strings.Contains(err.Error(), "exceeds max allowed size") {
 		t.Fatalf("expected tar.gz limit error, got %v", err)
 	}
+
+	// Zip symlink entries must be skipped so they cannot shadow real binaries.
+	symZipPath := filepath.Join(tmp, "symlink-shadow.zip")
+	var symZipBuf bytes.Buffer
+	szw := zip.NewWriter(&symZipBuf)
+	symHdr := &zip.FileHeader{
+		Name:   "xray",
+		Method: zip.Store,
+	}
+	symHdr.SetMode(os.ModeSymlink | 0o777)
+	sw, err := szw.CreateHeader(symHdr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = sw.Write([]byte("/etc/passwd"))
+	rw, err := szw.Create("nested/xray")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = rw.Write([]byte("real-xray-binary"))
+	if err := szw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(symZipPath, symZipBuf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	symSingleDst := filepath.Join(tmp, "bin", "xray-nosym")
+	if err := os.MkdirAll(filepath.Dir(symSingleDst), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := ExtractFileFromZip(symZipPath, "xray", symSingleDst, 0o755, 0); err != nil {
+		t.Fatalf("ExtractFileFromZip with leading symlink failed: %v", err)
+	}
+	if b, err := os.ReadFile(symSingleDst); err != nil || string(b) != "real-xray-binary" {
+		t.Fatalf("expected real-xray-binary from ExtractFileFromZip, got %q (%v)", string(b), err)
+	}
+
+	symDir := filepath.Join(tmp, "sym-dir")
+	if err := os.MkdirAll(symDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	extractedMap, err := ExtractFilesFromZipToDir(symZipPath, symDir, []string{"xray"}, 0)
+	if err != nil {
+		t.Fatalf("ExtractFilesFromZipToDir with leading symlink failed: %v", err)
+	}
+	if b, err := os.ReadFile(extractedMap["xray"]); err != nil || string(b) != "real-xray-binary" {
+		t.Fatalf("expected real-xray-binary from ExtractFilesFromZipToDir, got %q (%v)", string(b), err)
+	}
 }
 
 func TestAtomicInstallAndWindowsReplaceRollback(t *testing.T) {

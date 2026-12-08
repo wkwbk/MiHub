@@ -2,6 +2,7 @@ package probe
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net"
@@ -440,5 +441,24 @@ func TestParseProxyURIAdapterParityAndBugfixes(t *testing.T) {
 		if _, err := ParseProxyURI(webURL); err == nil {
 			t.Fatalf("expected plain web URL %q to be rejected", webURL)
 		}
+	}
+
+	// 7. VMess TCP + TLS + host fallback for SNI, uppercase "TLS", and httpupgrade transport fields
+	vmessTCPHost := "vmess://" + base64.StdEncoding.EncodeToString([]byte(`{"v":"2","ps":"TCP-Host-SNI","add":"tcp.example.com","port":443,"id":"33333333-3333-3333-3333-333333333333","net":"tcp","host":"cdn.example.com","tls":"TLS","fp":"chrome","alpn":"h2"}`))
+	pTCP, err := ParseProxyURI(vmessTCPHost)
+	if err != nil {
+		t.Fatalf("ParseProxyURI vmess tcp+host+TLS failed: %v", err)
+	}
+	if pTCP.Security != "tls" || pTCP.SNI != "cdn.example.com" || pTCP.Host != "cdn.example.com" || pTCP.Fingerprint != "chrome" || len(pTCP.ALPN) != 1 || pTCP.ALPN[0] != "h2" {
+		t.Fatalf("unexpected vmess tcp+host+TLS fields: %+v", pTCP)
+	}
+
+	vmessHU := "vmess://" + base64.StdEncoding.EncodeToString([]byte(`{"v":"2","ps":"HU-VMess","add":"hu.example.com","port":443,"id":"33333333-3333-3333-3333-333333333333","net":"httpupgrade","host":"ws.example.com","path":"/up","tls":"tls"}`))
+	pHU, err := ParseProxyURI(vmessHU)
+	if err != nil {
+		t.Fatalf("ParseProxyURI vmess httpupgrade failed: %v", err)
+	}
+	if pHU.Network != "httpupgrade" || pHU.Host != "ws.example.com" || pHU.Path != "/up" || pHU.SNI != "ws.example.com" {
+		t.Fatalf("unexpected vmess httpupgrade fields: %+v", pHU)
 	}
 }

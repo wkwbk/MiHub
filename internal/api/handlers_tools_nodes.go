@@ -65,10 +65,11 @@ func (rt *Router) handleNodeCount(w http.ResponseWriter, r *http.Request) {
 		subItem["customUserAgent"] = ua
 	}
 
+	policy := rt.getOutboundPolicy()
 	fetchOpts := subscription.FetchSubscriptionOptions{
 		InsecureSkipVerify:  toBoolFlag(settingsMain["skipCertVerify"]),
-		AllowPrivateForTest: rt.outboundPolicy.AllowPrivate,
-		Transport:           rt.outboundPolicy.Transport,
+		AllowPrivateForTest: policy.AllowPrivate,
+		Transport:           policy.Transport,
 	}
 	var res subscription.FetchSubscriptionResult
 	if existingSub != nil {
@@ -454,8 +455,9 @@ func (rt *Router) handleDetectAirportName(w http.ResponseWriter, r *http.Request
 		return
 	}
 	rawURL := trimmedStr(body, "url")
+	policy := rt.getOutboundPolicy()
 	var u *url.URL
-	if rt.outboundPolicy.AllowPrivate {
+	if policy.AllowPrivate {
 		u, err = url.Parse(rawURL)
 	} else {
 		u, err = netutil.ValidatePublicNetworkURL(rawURL)
@@ -478,11 +480,9 @@ func (rt *Router) handleDetectAirportName(w http.ResponseWriter, r *http.Request
 		if req, reqErr := http.NewRequestWithContext(r.Context(), http.MethodGet, target, nil); reqErr == nil {
 			req.Header.Set("User-Agent", "Mozilla/5.0")
 			req.Header.Set("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8")
-			if resp, fetchErr := netutil.SafeFetch(r.Context(), req, netutil.FetchOptions{
-				Timeout:             5 * time.Second,
-				AllowPrivateForTest: rt.outboundPolicy.AllowPrivate,
-				Transport:           rt.outboundPolicy.Transport,
-			}); fetchErr == nil {
+			if resp, fetchErr := netutil.SafeFetch(r.Context(), req, policy.ApplyToFetch(netutil.FetchOptions{
+				Timeout: 5 * time.Second,
+			})); fetchErr == nil {
 				if resp.StatusCode < 200 || resp.StatusCode >= 400 {
 					_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 					_ = resp.Body.Close()
@@ -527,7 +527,8 @@ func (rt *Router) handleFetchExternalURL(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	validator := netutil.ValidatePublicFetchURL
-	if !rt.outboundPolicy.AllowPrivate {
+	policy := rt.getOutboundPolicy()
+	if !policy.AllowPrivate {
 		if _, err := validator(externalURL); err != nil {
 			writeStandardError(w, http.StatusBadRequest, err.Error(), "INTERNAL_ERROR")
 			return
@@ -551,13 +552,11 @@ func (rt *Router) handleFetchExternalURL(w http.ResponseWriter, r *http.Request)
 	req.Header.Set("User-Agent", "v2rayN/7.23")
 	req.Header.Set("Accept", "*/*")
 	req.Header.Set("Cache-Control", "no-cache")
-	resp, err := netutil.SafeFetch(r.Context(), req, netutil.FetchOptions{
-		Validator:           validator,
-		MaxRedirects:        3,
-		Timeout:             time.Duration(timeoutMs) * time.Millisecond,
-		AllowPrivateForTest: rt.outboundPolicy.AllowPrivate,
-		Transport:           rt.outboundPolicy.Transport,
-	})
+	resp, err := netutil.SafeFetch(r.Context(), req, policy.ApplyToFetch(netutil.FetchOptions{
+		Validator:    validator,
+		MaxRedirects: 3,
+		Timeout:      time.Duration(timeoutMs) * time.Millisecond,
+	}))
 	if err != nil {
 		rt.writeInternalStandardError(w, http.StatusBadGateway, "tools.fetch_external_url", err, "Failed to fetch external URL", "INTERNAL_ERROR")
 		return
@@ -666,14 +665,15 @@ func (rt *Router) handleBatchUpdateNodes(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	policy := rt.getOutboundPolicy()
 	fetchRes := subscription.FetchSubscriptionsConcurrent(r.Context(), rt.cache, rt.data, targets, subscription.FetchSubscriptionOptions{
 		UserAgent:           ua,
 		Concurrency:         4,
 		ForceRefresh:        true,
 		PersistRuntime:      true,
 		InsecureSkipVerify:  toBoolFlag(settingsMain["skipCertVerify"]),
-		AllowPrivateForTest: rt.outboundPolicy.AllowPrivate,
-		Transport:           rt.outboundPolicy.Transport,
+		AllowPrivateForTest: policy.AllowPrivate,
+		Transport:           policy.Transport,
 	})
 
 	targetByID := indexByID(targets)
@@ -820,12 +820,13 @@ func (rt *Router) handleSubscriptionNodes(w http.ResponseWriter, r *http.Request
 		}
 	}
 
+	policy := rt.getOutboundPolicy()
 	res := subscription.ResolveSubscriptionWithCache(r.Context(), rt.cache, rt.data, sub, subscription.FetchSubscriptionOptions{
 		UserAgent:           ua,
 		InsecureSkipVerify:  toBoolFlag(settingsMain["skipCertVerify"]) || toBoolFlag(body["skipCertVerify"]),
 		PersistRuntime:      subID != "",
-		AllowPrivateForTest: rt.outboundPolicy.AllowPrivate,
-		Transport:           rt.outboundPolicy.Transport,
+		AllowPrivateForTest: policy.AllowPrivate,
+		Transport:           policy.Transport,
 	})
 	if !res.Success {
 		writeJSON(w, http.StatusOK, map[string]any{

@@ -1,6 +1,7 @@
 package probe
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"os"
@@ -314,11 +315,13 @@ func nodeIRToParsedProxy(ir *core.NodeIR, raw string) *ParsedProxy {
 	isVMess := proto == "vmess"
 	name := ir.Name
 	var params *core.QueryParams
+	var vmessMeta vmessRawMeta
 	if !isVMess {
 		name = core.ExtractName(raw)
 		params = core.ParseQueryParams(raw)
 	} else {
 		params = &core.QueryParams{}
+		vmessMeta = parseVMessRawMeta(raw)
 	}
 
 	auth := ir.Auth
@@ -340,12 +343,20 @@ func nodeIRToParsedProxy(ir *core.NodeIR, raw string) *ParsedProxy {
 		netType = "xhttp"
 	}
 	host := extractIRTransportHost(tr.Host)
-	if host == "" && !isVMess {
-		host = params.GetOr("host")
+	if host == "" {
+		if isVMess {
+			host = vmessMeta.Host
+		} else {
+			host = params.GetOr("host")
+		}
 	}
 	path := tr.Path
-	if path == "" && !isVMess {
-		path = params.GetOr("path")
+	if path == "" {
+		if isVMess {
+			path = vmessMeta.Path
+		} else {
+			path = params.GetOr("path")
+		}
 	}
 	serviceName := tr.ServiceName
 	if serviceName == "" {
@@ -373,20 +384,35 @@ func nodeIRToParsedProxy(ir *core.NodeIR, raw string) *ParsedProxy {
 	if sec == "" {
 		sec = "none"
 	}
+	if isVMess && sec == "none" && strings.EqualFold(strings.TrimSpace(vmessMeta.TLS), "tls") {
+		sec = "tls"
+	}
 	sni := ""
 	if tls.SNI != nil {
 		sni = *tls.SNI
 	}
 	if sni == "" {
 		if isVMess {
-			sni = host
+			sni = firstNonEmpty(vmessMeta.SNI, host)
 		} else {
 			sni = firstNonEmpty(params.GetOr("sni"), params.GetOr("peer"))
 		}
 	}
+	fp := tls.ClientFingerprint
+	if fp == "" && isVMess && sec == "tls" {
+		fp = vmessMeta.FP
+	}
 	alpn := append([]string(nil), tls.ALPN...)
-	if len(alpn) == 0 && !isVMess {
-		if rawALPN := strings.TrimSpace(params.GetOr("alpn")); rawALPN != "" {
+	if len(alpn) == 0 {
+		var rawALPN string
+		if isVMess {
+			if sec == "tls" {
+				rawALPN = strings.TrimSpace(vmessMeta.ALPN)
+			}
+		} else {
+			rawALPN = strings.TrimSpace(params.GetOr("alpn"))
+		}
+		if rawALPN != "" {
 			for _, a := range strings.Split(rawALPN, ",") {
 				if t := strings.TrimSpace(a); t != "" {
 					alpn = append(alpn, t)
@@ -423,7 +449,7 @@ func nodeIRToParsedProxy(ir *core.NodeIR, raw string) *ParsedProxy {
 		Security:    sec,
 		SNI:         sni,
 		ALPN:        alpn,
-		Fingerprint: tls.ClientFingerprint,
+		Fingerprint: fp,
 		PublicKey:   pbk,
 		ShortID:     sid,
 		SpiderX:     spx,
@@ -440,6 +466,41 @@ func nodeIRToParsedProxy(ir *core.NodeIR, raw string) *ParsedProxy {
 		ObfsPass:    protocol.MapStr(pp, "obfsPassword"),
 		Congestion:  firstNonEmpty(protocol.MapStr(pp, "congestionController"), params.GetOr("congestion_control"), "bbr"),
 	}
+}
+
+type vmessRawMeta struct {
+	Host string `json:"host"`
+	Path string `json:"path"`
+	TLS  string `json:"tls"`
+	SNI  string `json:"sni"`
+	FP   string `json:"fp"`
+	ALPN string `json:"alpn"`
+}
+
+func parseVMessRawMeta(raw string) vmessRawMeta {
+	var meta vmessRawMeta
+	trimmed := strings.TrimSpace(raw)
+	if !strings.HasPrefix(strings.ToLower(trimmed), "vmess://") {
+		return meta
+	}
+	payload := trimmed[len("vmess://"):]
+	if idx := strings.IndexByte(payload, '#'); idx != -1 {
+		payload = payload[:idx]
+	}
+	decoded, err := core.DecodeBase64StrictAtob(core.NormalizeBase64String(payload))
+	if err != nil {
+		return meta
+	}
+	if json.Unmarshal(decoded, &meta) != nil {
+		return vmessRawMeta{}
+	}
+	meta.Host = strings.TrimSpace(meta.Host)
+	meta.Path = strings.TrimSpace(meta.Path)
+	meta.TLS = strings.TrimSpace(meta.TLS)
+	meta.SNI = strings.TrimSpace(meta.SNI)
+	meta.FP = strings.TrimSpace(meta.FP)
+	meta.ALPN = strings.TrimSpace(meta.ALPN)
+	return meta
 }
 
 func extractIRTransportHost(raw any) string {

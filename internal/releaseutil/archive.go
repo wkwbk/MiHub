@@ -61,7 +61,7 @@ func ExtractFileFromZip(zipPath, wantBaseName, dstPath string, perm os.FileMode,
 	defer func() { _ = zr.Close() }()
 
 	for _, f := range zr.File {
-		if f.FileInfo().IsDir() || !strings.EqualFold(archiveBaseName(f.Name), wantBaseName) {
+		if !f.Mode().IsRegular() || !strings.EqualFold(archiveBaseName(f.Name), wantBaseName) {
 			continue
 		}
 		rc, err := f.Open()
@@ -85,14 +85,15 @@ func ExtractFilesFromZipToDir(zipPath, destDir string, wantBaseNames []string, m
 
 	wantMap := make(map[string]string, len(wantBaseNames))
 	for _, name := range wantBaseNames {
-		if strings.TrimSpace(name) != "" {
-			wantMap[strings.ToLower(name)] = name
+		cleanName := archiveBaseName(strings.TrimSpace(name))
+		if cleanName != "" && cleanName != "." && cleanName != ".." {
+			wantMap[strings.ToLower(cleanName)] = cleanName
 		}
 	}
 
 	extracted := make(map[string]string, len(wantMap))
 	for _, f := range zr.File {
-		if f.FileInfo().IsDir() {
+		if !f.Mode().IsRegular() {
 			continue
 		}
 		base := archiveBaseName(f.Name)

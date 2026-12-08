@@ -31,13 +31,51 @@ var protectedSystemDirs = map[string]struct{}{
 	"/var/lib":       {},
 }
 
+func isWindowsDriveAbs(p string) bool {
+	if len(p) < 3 {
+		return false
+	}
+	drive := p[0]
+	isAlpha := (drive >= 'A' && drive <= 'Z') || (drive >= 'a' && drive <= 'z')
+	return isAlpha && p[1] == ':' && (p[2] == '\\' || p[2] == '/')
+}
+
+func cleanPurgePath(raw string) (string, bool) {
+	if strings.HasPrefix(raw, "/") {
+		if strings.Contains(raw, `\`) {
+			return "", false
+		}
+		return path.Clean(raw), true
+	}
+	if isWindowsDriveAbs(raw) {
+		rest := path.Clean(strings.ReplaceAll(raw[2:], `\`, "/"))
+		return filepath.FromSlash(raw[:2] + rest), true
+	}
+	if filepath.IsAbs(raw) {
+		return filepath.Clean(raw), true
+	}
+	return "", false
+}
+
 func isProtectedDir(cleaned string) bool {
 	if _, ok := protectedSystemDirs[cleaned]; ok {
 		return true
 	}
+	if isWindowsDriveAbs(cleaned) {
+		rest := strings.ToLower(path.Clean(strings.ReplaceAll(cleaned[2:], `\`, "/")))
+		switch rest {
+		case "/", "/windows", "/users", "/program files", "/program files (x86)", "/programdata":
+			return true
+		}
+	}
 	if vol := filepath.VolumeName(cleaned); vol != "" {
 		rest := strings.TrimPrefix(cleaned, vol)
-		if rest == "" || rest == `\` || rest == "/" {
+		norm := strings.ToLower(strings.ReplaceAll(rest, `\`, "/"))
+		if norm == "" || norm == "/" {
+			return true
+		}
+		switch path.Clean(norm) {
+		case "/", "/windows", "/users", "/program files", "/program files (x86)", "/programdata":
 			return true
 		}
 	}
@@ -54,12 +92,8 @@ func ValidateSafePurgePath(rawPath, label string) (string, error) {
 		return "", fmt.Errorf("拒绝删除非绝对或为空的%s: <empty>", label)
 	}
 
-	var canonical string
-	if strings.HasPrefix(trimmed, "/") {
-		canonical = path.Clean(trimmed)
-	} else if filepath.IsAbs(trimmed) {
-		canonical = filepath.Clean(trimmed)
-	} else {
+	canonical, ok := cleanPurgePath(trimmed)
+	if !ok {
 		return "", fmt.Errorf("拒绝删除非绝对或为空的%s: %s", label, trimmed)
 	}
 
@@ -68,13 +102,7 @@ func ValidateSafePurgePath(rawPath, label string) (string, error) {
 	}
 
 	if resolved, err := filepath.EvalSymlinks(canonical); err == nil {
-		cleanResolved := resolved
-		if strings.HasPrefix(cleanResolved, "/") {
-			cleanResolved = path.Clean(cleanResolved)
-		} else {
-			cleanResolved = filepath.Clean(cleanResolved)
-		}
-		if isProtectedDir(cleanResolved) {
+		if cleanResolved, ok := cleanPurgePath(resolved); ok && isProtectedDir(cleanResolved) {
 			return "", fmt.Errorf("拒绝删除受保护的系统目录 (%s): %s -> %s", label, canonical, cleanResolved)
 		}
 	}

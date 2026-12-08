@@ -15,7 +15,7 @@ function preserveDistGitkeep() {
     },
     closeBundle() {
       fs.mkdirSync(outDir, { recursive: true });
-      fs.writeFileSync(path.join(outDir, '.gitkeep'), '');
+      fs.writeFileSync(path.join(outDir, '.gitkeep'), '\n');
     },
   };
 }

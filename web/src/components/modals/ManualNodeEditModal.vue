@@ -14,7 +14,8 @@ import LineNumberTextarea from '@/components/ui/LineNumberTextarea.vue';
 import { useSubscriptions } from '@/composables/useSubscriptions.js';
 import { isClientProxyConfigLine, needsServerParsing, useBulkImportLogic } from '@/composables/useBulkImportLogic.js';
 import { useManualNodes } from '@/composables/useManualNodes.js';
-import { getManualNodeProtocol, isManualNodeEntry } from '@/composables/manual-nodes/filters.js';
+import { isManualNodeEntry } from '@/composables/manual-nodes/filters.js';
+import { detectNodeProtocol } from '@/core/protocols/constants.js';
 import { hasExplicitNodeName, reconcileImportedManualNodes } from '@/composables/manual-nodes/node-identity.js';
 import { useI18n } from '@/i18n/index.js';
 import { parseSubscriptionContent } from '@/lib/api.js';
@@ -154,7 +155,7 @@ const getProtocol = (url?: string) => {
   const trimmed = url.trim();
   if (!trimmed) return null;
   if (/^v2rayn:\/\//i.test(trimmed)) return { name: 'v2rayN', color: 'blue' };
-  const protocol = getManualNodeProtocol(trimmed);
+  const protocol = detectNodeProtocol(trimmed);
   return PROTOCOL_BADGE_MAP[protocol] || null;
 };
 

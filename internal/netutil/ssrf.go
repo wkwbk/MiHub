@@ -448,7 +448,7 @@ func SafeFetch(ctx context.Context, req *http.Request, opts FetchOptions) (*http
 		}
 		crossHost := !strings.EqualFold(targetURL.Host, currReq.URL.Host)
 		schemeDowngrade := strings.EqualFold(currReq.URL.Scheme, "https") && !strings.EqualFold(targetURL.Scheme, "https")
-		for k, vals := range req.Header {
+		for k, vals := range currReq.Header {
 			if strings.EqualFold(k, "Host") {
 				continue
 			}
@@ -466,7 +466,8 @@ func SafeFetch(ctx context.Context, req *http.Request, opts FetchOptions) (*http
 func isSensitiveRedirectHeader(key string) bool {
 	return strings.EqualFold(key, "Authorization") ||
 		strings.EqualFold(key, "Proxy-Authorization") ||
-		strings.EqualFold(key, "Cookie")
+		strings.EqualFold(key, "Cookie") ||
+		strings.EqualFold(key, "X-MiHub-Secret")
 }
 
 func isRedirectStatus(code int) bool {

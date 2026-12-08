@@ -67,6 +67,7 @@ var (
 )
 
 type probeService struct {
+	mu                 sync.RWMutex
 	cache              *repo.CacheRepo
 	geo                *geoip.Client
 	outbound           netutil.OutboundPolicy
@@ -111,6 +112,8 @@ func (s *probeService) rebuildGeoClient(fetchCfg geoip.FetchConfig, ipApiEp stri
 }
 
 func (s *probeService) ConfigureTestNetwork(cfg NetworkTestConfig) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.outbound = cfg.Outbound
 	s.allowPrivateTcping = cfg.AllowPrivateTcping
 	s.dohEndpoint = cfg.DoHEndpoint
@@ -149,8 +152,11 @@ func (s *probeService) probeSingleTCP(ctx context.Context, task tcpingTarget, ti
 	if task.Host == "" || task.Port < 1 || task.Port > 65535 {
 		return map[string]any{"status": "error", "latency": -1, "mode": "tcping", "message": "Invalid host or port"}
 	}
+	s.mu.RLock()
+	allowPrivateTcping := s.allowPrivateTcping
+	s.mu.RUnlock()
 	targetAddr := net.JoinHostPort(task.Host, strconv.Itoa(task.Port))
-	if !s.allowPrivateTcping {
+	if !allowPrivateTcping {
 		safeIP, err := netutil.ResolveSafeIP(ctx, "tcp", task.Host, netutil.DialOptions{})
 		if err != nil {
 			if errors.Is(err, netutil.ErrBlockedDestination) || errors.Is(err, netutil.ErrPrivateIP) {
@@ -326,16 +332,23 @@ func (s *probeService) resolveDomainDoH(ctx context.Context, domain string, forc
 }
 
 func (s *probeService) lookupIPGeoBatch(ctx context.Context, ipsSet map[string]struct{}, forceRefresh bool) map[string]geoip.Info {
-	if s.geo == nil {
+	s.mu.RLock()
+	geo := s.geo
+	s.mu.RUnlock()
+	if geo == nil {
 		return map[string]geoip.Info{}
 	}
-	return s.geo.LookupBatch(ctx, ipsSet, forceRefresh)
+	return geo.LookupBatch(ctx, ipsSet, forceRefresh)
 }
 
 func (s *probeService) queryCloudflareDoH(ctx context.Context, domain string) string {
+	s.mu.RLock()
+	dohEndpoint := s.dohEndpoint
+	outbound := s.outbound
+	s.mu.RUnlock()
 	base := "https://cloudflare-dns.com/dns-query"
-	if s.dohEndpoint != "" {
-		base = s.dohEndpoint
+	if dohEndpoint != "" {
+		base = dohEndpoint
 	}
 	u := base + "?name=" + url.QueryEscape(domain) + "&type=A"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
@@ -343,7 +356,7 @@ func (s *probeService) queryCloudflareDoH(ctx context.Context, domain string) st
 		return ""
 	}
 	req.Header.Set("Accept", "application/dns-json")
-	resp, err := netutil.SafeFetch(ctx, req, s.outbound.ApplyToFetch(netutil.FetchOptions{
+	resp, err := netutil.SafeFetch(ctx, req, outbound.ApplyToFetch(netutil.FetchOptions{
 		Timeout: 5 * time.Second,
 	}))
 	if err != nil {

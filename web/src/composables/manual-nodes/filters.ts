@@ -141,6 +141,7 @@ const PROTOCOL_LABELS: Record<string, string> = {
   http: 'HTTP',
   snell: 'SNELL',
   naive: 'NAIVE',
+  ssd: 'SSD',
 };
 
 export function getManualNodeProtocol(url: string | null | undefined): string {

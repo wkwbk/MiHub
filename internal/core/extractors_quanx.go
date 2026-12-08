@@ -97,7 +97,7 @@ func parseQXShadowsocks(params []string, allowUntitled bool) string {
 	if len(urlParams) > 0 {
 		qs = "?" + strings.Join(urlParams, "&")
 	}
-	return fmt.Sprintf("ss://%s@%s:%s%s#%s", ui, strings.TrimSpace(server), strings.TrimSpace(port), qs, JSEncodeURIComponent(fn))
+	return fmt.Sprintf("ss://%s@%s%s#%s", ui, formatHostPort(server, port), qs, JSEncodeURIComponent(fn))
 }
 
 func parseQXAnyTLS(params []string, allowUntitled bool) string {
@@ -162,7 +162,7 @@ func parseQXAnyTLS(params []string, allowUntitled bool) string {
 		qs = "?" + strings.Join(urlParams, "&")
 	}
 	fn := cleanIniName(name)
-	return fmt.Sprintf("anytls://%s@%s:%s%s#%s", JSEncodeURIComponent(strings.TrimSpace(pwd)), strings.TrimSpace(server), strings.TrimSpace(port), qs, JSEncodeURIComponent(fn))
+	return fmt.Sprintf("anytls://%s@%s%s#%s", JSEncodeURIComponent(strings.TrimSpace(pwd)), formatHostPort(server, port), qs, JSEncodeURIComponent(fn))
 }
 
 func parseQXTrojan(params []string, allowUntitled bool) string {
@@ -231,7 +231,7 @@ func parseQXTrojan(params []string, allowUntitled bool) string {
 		qs = "?" + strings.Join(urlParams, "&")
 	}
 	fn := cleanIniName(name)
-	return fmt.Sprintf("trojan://%s@%s:%s%s#%s", JSEncodeURIComponent(strings.TrimSpace(pwd)), strings.TrimSpace(server), strings.TrimSpace(port), qs, JSEncodeURIComponent(fn))
+	return fmt.Sprintf("trojan://%s@%s%s#%s", JSEncodeURIComponent(strings.TrimSpace(pwd)), formatHostPort(server, port), qs, JSEncodeURIComponent(fn))
 }
 
 func parseQXVLESS(params []string, allowUntitled bool) string {
@@ -338,7 +338,7 @@ func parseQXVLESS(params []string, allowUntitled bool) string {
 		qs = "?" + strings.Join(urlParams, "&")
 	}
 	fn := cleanIniName(name)
-	return fmt.Sprintf("vless://%s@%s:%s%s#%s", strings.TrimSpace(uuid), strings.TrimSpace(server), strings.TrimSpace(port), qs, JSEncodeURIComponent(fn))
+	return fmt.Sprintf("vless://%s@%s%s#%s", strings.TrimSpace(uuid), formatHostPort(server, port), qs, JSEncodeURIComponent(fn))
 }
 
 func parseQXHysteria2(params []string, allowUntitled bool) string {
@@ -390,7 +390,7 @@ func parseQXHysteria2(params []string, allowUntitled bool) string {
 	if len(urlParams) > 0 {
 		qs = "?" + strings.Join(urlParams, "&")
 	}
-	return fmt.Sprintf("hysteria2://%s@%s:%s%s#%s", JSEncodeURIComponent(strings.TrimSpace(pwd)), strings.TrimSpace(server), strings.TrimSpace(port), qs, JSEncodeURIComponent(cleanIniName(name)))
+	return fmt.Sprintf("hysteria2://%s@%s%s#%s", JSEncodeURIComponent(strings.TrimSpace(pwd)), formatHostPort(server, port), qs, JSEncodeURIComponent(cleanIniName(name)))
 }
 
 func parseQXHTTPOrSocks(lhs string, params []string, allowUntitled bool) string {
@@ -431,11 +431,11 @@ func parseQXHTTPOrSocks(lhs string, params []string, allowUntitled bool) string 
 	if user != "" && pwd != "" {
 		ui = JSEncodeURIComponent(strings.TrimSpace(user)) + ":" + JSEncodeURIComponent(strings.TrimSpace(pwd)) + "@"
 	}
-	return fmt.Sprintf("%s://%s%s:%s#%s", scheme, ui, strings.TrimSpace(server), strings.TrimSpace(port), JSEncodeURIComponent(cleanIniName(name)))
+	return fmt.Sprintf("%s://%s%s#%s", scheme, ui, formatHostPort(server, port), JSEncodeURIComponent(cleanIniName(name)))
 }
 
 func parseQXVMess(params []string, allowUntitled bool) string {
-	var name, server, rawPort, id, aidRaw string
+	var name, server, rawPort, method, id, aidRaw string
 	var extra []string
 	if srv, prt, ok := parseQXServerPort(params[0]); ok {
 		kv := parseQXKV(params[1:])
@@ -444,6 +444,7 @@ func parseQXVMess(params []string, allowUntitled bool) string {
 			name = "Untitled"
 		}
 		server, rawPort = srv, prt
+		method = JSDecodeURIComponent(firstNonEmptyString(kv["method"], kv["encrypt-method"]))
 		id = JSDecodeURIComponent(kv["password"])
 		if id == "" {
 			id = JSDecodeURIComponent(kv["uuid"])
@@ -454,6 +455,7 @@ func parseQXVMess(params []string, allowUntitled bool) string {
 		name = JSDecodeURIComponent(params[0])
 		server = JSDecodeURIComponent(params[1])
 		rawPort = JSDecodeURIComponent(params[2])
+		method = JSDecodeURIComponent(params[3])
 		id = JSDecodeURIComponent(params[4])
 		aidRaw = JSDecodeURIComponent(params[5])
 		extra = params[6:]
@@ -480,6 +482,7 @@ func parseQXVMess(params []string, allowUntitled bool) string {
 		Port: portNum,
 		ID:   id,
 		Aid:  aid,
+		Scy:  strings.TrimSpace(method),
 		Net:  "tcp",
 		Type: "none",
 	}
@@ -514,8 +517,10 @@ func parseQXVMess(params []string, allowUntitled bool) string {
 			case "over-tls":
 				payload.TLS = "tls"
 			}
-		case "obfs-host", "tls-host":
+		case "obfs-host":
 			payload.Host = JSDecodeURIComponent(v)
+		case "tls-host", "sni":
+			payload.SNI = JSDecodeURIComponent(v)
 		case "obfs-uri":
 			payload.Path = JSDecodeURIComponent(v)
 		}
@@ -528,7 +533,7 @@ func parseQXVMess(params []string, allowUntitled bool) string {
 }
 
 func parseQXTuic(params []string, allowUntitled bool) string {
-	var name, server, port, uuid, password string
+	var name, server, port, uuid, password, token string
 	var extra []string
 	if srv, prt, ok := parseQXServerPort(params[0]); ok {
 		kv := parseQXKV(params[1:])
@@ -542,10 +547,8 @@ func parseQXTuic(params []string, allowUntitled bool) string {
 			uuid = JSDecodeURIComponent(params[1])
 		}
 		password = JSDecodeURIComponent(kv["password"])
-		if password == "" {
-			password = JSDecodeURIComponent(kv["token"])
-		}
-		if password == "" && len(params) > 2 && !strings.Contains(params[2], "=") {
+		token = JSDecodeURIComponent(kv["token"])
+		if password == "" && token == "" && len(params) > 2 && !strings.Contains(params[2], "=") {
 			password = JSDecodeURIComponent(params[2])
 		}
 		extra = params[1:]
@@ -553,13 +556,25 @@ func parseQXTuic(params []string, allowUntitled bool) string {
 		name = JSDecodeURIComponent(params[0])
 		server = JSDecodeURIComponent(params[1])
 		port = JSDecodeURIComponent(params[2])
-		uuid = JSDecodeURIComponent(params[3])
-		if len(params) >= 5 && !strings.Contains(params[4], "=") {
-			password = JSDecodeURIComponent(params[4])
-			extra = params[5:]
+		if !strings.Contains(params[3], "=") {
+			uuid = JSDecodeURIComponent(params[3])
+			if len(params) >= 5 && !strings.Contains(params[4], "=") {
+				password = JSDecodeURIComponent(params[4])
+				extra = params[5:]
+			} else {
+				extra = params[4:]
+			}
 		} else {
-			extra = params[4:]
+			extra = params[3:]
 		}
+		kv := parseQXKV(extra)
+		if uuid == "" {
+			uuid = JSDecodeURIComponent(kv["uuid"])
+		}
+		if password == "" {
+			password = JSDecodeURIComponent(kv["password"])
+		}
+		token = JSDecodeURIComponent(kv["token"])
 	} else {
 		return ""
 	}
@@ -568,12 +583,19 @@ func parseQXTuic(params []string, allowUntitled bool) string {
 	port = strings.TrimSpace(port)
 	uuid = strings.TrimSpace(uuid)
 	password = strings.TrimSpace(password)
-	if fn == "" || server == "" || port == "" || uuid == "" {
-		return ""
+	token = strings.TrimSpace(token)
+	var auth string
+	if uuid != "" && password != "" {
+		auth = JSEncodeURIComponent(uuid) + ":" + JSEncodeURIComponent(password)
+	} else if uuid != "" && token != "" {
+		auth = JSEncodeURIComponent(uuid) + ":" + JSEncodeURIComponent(token)
+	} else if token != "" {
+		auth = JSEncodeURIComponent(token)
+	} else if uuid != "" {
+		auth = JSEncodeURIComponent(uuid)
 	}
-	auth := JSEncodeURIComponent(uuid)
-	if password != "" {
-		auth += ":" + JSEncodeURIComponent(password)
+	if fn == "" || server == "" || port == "" || auth == "" {
+		return ""
 	}
 	kv := parseQXKV(extra)
 	var urlParams []string
@@ -598,7 +620,7 @@ func parseQXTuic(params []string, allowUntitled bool) string {
 	if len(urlParams) > 0 {
 		qs = "?" + strings.Join(urlParams, "&")
 	}
-	return fmt.Sprintf("tuic://%s@%s:%s%s#%s", auth, server, port, qs, JSEncodeURIComponent(fn))
+	return fmt.Sprintf("tuic://%s@%s%s#%s", auth, formatHostPort(server, port), qs, JSEncodeURIComponent(fn))
 }
 
 // ParseQuantumultXLine parses a Quantumult X proxy line into a canonical share URI.
