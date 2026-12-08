@@ -614,7 +614,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
         <!-- Mode A: 2-Column Nezha-Inspired Compact Metric Cards -->
         <div
           v-if="viewMode === 'cards' && (!groupByRegion || !collapsedRegions[section.region])"
-          class="grid grid-cols-1 @[880px]:grid-cols-2 gap-3 sm:gap-4"
+          class="grid grid-cols-1 @[880px]:grid-cols-2 gap-4"
           data-testid="host-sidebar-cards-grid"
         >
           <button

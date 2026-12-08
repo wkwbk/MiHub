@@ -169,4 +169,19 @@ describe('HostSidebar compact list, sorting, and region filtering/grouping', () 
     await nextTick();
     expect(wrapper.find('[data-testid="host-sidebar-cards-grid"]').exists()).toBe(true);
   });
+
+  it('uses uniform space-y-4 / gap-4 spacing across toolbar and host cards on all viewports', async () => {
+    wrapper = mountSidebar({
+      workers: sampleWorkers,
+      selectedWorkerId: 'w-us-ok',
+      hideIp: false,
+    });
+    await flushPromises();
+
+    expect(wrapper.find('section').classes()).toContain('space-y-4');
+    const gridClasses = wrapper.find('[data-testid="host-sidebar-cards-grid"]').classes();
+    expect(gridClasses).toContain('gap-4');
+    expect(gridClasses).not.toContain('gap-3');
+    expect(gridClasses).not.toContain('sm:gap-4');
+  });
 });
