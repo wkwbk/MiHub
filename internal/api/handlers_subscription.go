@@ -1827,6 +1827,11 @@ func (rt *Router) buildGeneratorOptions(
 		ruleBundle = subscription.LoadShadowrocketRuleBundle(ctx, rt.cache, isChinaClient, policy.AllowPrivate, policy.Transport, "")
 	}
 
+	var preferredProxyKeys []string
+	if targetNorm == "shadowrocket" || strings.EqualFold(searchParams["node-order"], "manual-region") {
+		preferredProxyKeys = subscription.ManualProxyKeys(pipeline.ManualSources)
+	}
+
 	return subscription.BuiltinGeneratorOptions{
 		InjectSmartGroups:  &injectSmart,
 		SmartPreset:        plan.SmartPreset,
@@ -1843,7 +1848,7 @@ func (rt *Router) buildGeneratorOptions(
 		FileName:           subName,
 		IsChinaClient:      isChinaClient,
 		RegionOverrides:    resolveRegionOverrides(profile, settingsMain),
-		PreferredProxyKeys: subscription.ManualProxyKeys(pipeline.ManualSources),
+		PreferredProxyKeys: preferredProxyKeys,
 		CompactNames:       &compactNames,
 		RuleBundle:         ruleBundle,
 		MultiSocks:         multiSocks,

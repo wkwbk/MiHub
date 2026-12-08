@@ -232,3 +232,43 @@ func TestPanelEventsSSEStreamRealtimeUpdates(t *testing.T) {
 
 	sseCancel()
 }
+
+func TestPanelEventPayloadCacheHitAndInvalidation(t *testing.T) {
+	srv, err := NewMasterServer("cache-tok", "", t.TempDir())
+	if err != nil {
+		t.Fatalf("NewMasterServer: %v", err)
+	}
+	defer srv.Close()
+
+	b1, err := srv.buildPanelEventPayloadCached(false)
+	if err != nil {
+		t.Fatalf("first buildPanelEventPayloadCached: %v", err)
+	}
+	b2, err := srv.buildPanelEventPayloadCached(false)
+	if err != nil {
+		t.Fatalf("second buildPanelEventPayloadCached: %v", err)
+	}
+	if !bytes.Equal(b1, b2) || &b1[0] != &b2[0] {
+		t.Fatalf("expected cache hit returning shared slice for same event seq")
+	}
+
+	srv.mu.Lock()
+	srv.state.Workers["w-cache"] = &protocol.WorkerInfo{ID: "w-cache", Name: "CachedNode"}
+	srv.mu.Unlock()
+	srv.publishPanelEvent(panelTopicWorkers)
+
+	b3, err := srv.buildPanelEventPayloadCached(false)
+	if err != nil {
+		t.Fatalf("post-publish buildPanelEventPayloadCached: %v", err)
+	}
+	if bytes.Equal(b1, b3) {
+		t.Fatalf("expected cache invalidation after publishPanelEvent")
+	}
+	var decoded panelEventPayload
+	if err := json.Unmarshal(b3, &decoded); err != nil {
+		t.Fatalf("unmarshal invalidated payload: %v", err)
+	}
+	if decoded.WorkersTotal != 1 || decoded.Workers[0].ID != "w-cache" {
+		t.Fatalf("unexpected decoded workers after invalidation: %+v", decoded)
+	}
+}

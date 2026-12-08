@@ -4,6 +4,7 @@ import (
 	"math"
 	"net/http"
 	"runtime"
+	"runtime/metrics"
 	"strings"
 	"time"
 
@@ -47,17 +48,31 @@ func (r *metricsRingBuffer) push(sample protocol.MetricsSample) {
 	r.head = (r.head + 1) % len(r.buf)
 }
 
-func (r *metricsRingBuffer) querySince(cutoffMs int64, maxPoints int) []protocol.MetricsSample {
+func (r *metricsRingBuffer) snapshotSince(cutoffMs int64) []protocol.MetricsSample {
 	if r == nil || r.count == 0 {
 		return []protocol.MetricsSample{}
 	}
-	matched := make([]protocol.MetricsSample, 0, r.count)
+	matchCount := 0
+	for i := 0; i < r.count; i++ {
+		if r.buf[(r.head+i)%len(r.buf)].Timestamp >= cutoffMs {
+			matchCount++
+		}
+	}
+	if matchCount == 0 {
+		return []protocol.MetricsSample{}
+	}
+	matched := make([]protocol.MetricsSample, 0, matchCount)
 	for i := 0; i < r.count; i++ {
 		pt := r.buf[(r.head+i)%len(r.buf)]
 		if pt.Timestamp >= cutoffMs {
 			matched = append(matched, pt)
 		}
 	}
+	return matched
+}
+
+func (r *metricsRingBuffer) querySince(cutoffMs int64, maxPoints int) []protocol.MetricsSample {
+	matched := r.snapshotSince(cutoffMs)
 	if maxPoints <= 0 || len(matched) <= maxPoints {
 		return matched
 	}
@@ -178,8 +193,20 @@ func (s *MasterServer) recordWorkerMetricsSampleLocked(workerID string, now time
 }
 
 func (s *MasterServer) readPanelRuntimeStats() protocol.PanelRuntimeStats {
-	var ms runtime.MemStats
-	runtime.ReadMemStats(&ms)
+	samples := [2]metrics.Sample{
+		{Name: "/memory/classes/heap/objects:bytes"},
+		{Name: "/memory/classes/total:bytes"},
+	}
+	metrics.Read(samples[:])
+
+	var allocBytes, sysBytes uint64
+	if samples[0].Value.Kind() == metrics.KindUint64 {
+		allocBytes = samples[0].Value.Uint64()
+	}
+	if samples[1].Value.Kind() == metrics.KindUint64 {
+		sysBytes = samples[1].Value.Uint64()
+	}
+
 	var uptime uint64
 	if !s.startedAt.IsZero() {
 		if d := time.Since(s.startedAt); d > 0 {
@@ -187,8 +214,8 @@ func (s *MasterServer) readPanelRuntimeStats() protocol.PanelRuntimeStats {
 		}
 	}
 	return protocol.PanelRuntimeStats{
-		MemAllocBytes: ms.Alloc,
-		MemSysBytes:   ms.Sys,
+		MemAllocBytes: allocBytes,
+		MemSysBytes:   sysBytes,
 		Goroutines:    runtime.NumGoroutine(),
 		UptimeSec:     uptime,
 	}
@@ -209,8 +236,13 @@ func (s *MasterServer) handleWorkerMetricsHistory(w http.ResponseWriter, r *http
 		writeError(w, http.StatusNotFound, "worker not found")
 		return
 	}
-	samples := s.metricsHistory[workerID].querySince(cutoffMs, metricsQueryMaxPoints)
+	rawSamples := s.metricsHistory[workerID].snapshotSince(cutoffMs)
 	s.mu.RUnlock()
+
+	samples := rawSamples
+	if len(samples) > metricsQueryMaxPoints {
+		samples = downsampleMetricsSamples(samples, metricsQueryMaxPoints)
+	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":  true,

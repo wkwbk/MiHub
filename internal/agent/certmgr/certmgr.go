@@ -371,11 +371,14 @@ func (m *Manager) Issue(ctx context.Context, domain, email string, logFn func(st
 }
 
 func (m *Manager) issueWithAcmeSh(ctx context.Context, acmeBin, domain, email, certFile, keyFile string, logFn func(string)) error {
+	issueCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+
 	args := []string{"--issue", "-d", domain, "--standalone", "--server", "letsencrypt"}
 	if email != "" {
 		args = append(args, "--accountemail", email)
 	}
-	cmd := exec.CommandContext(ctx, acmeBin, args...)
+	cmd := exec.CommandContext(issueCtx, acmeBin, args...)
 	out, err := cmd.CombinedOutput()
 	if len(out) > 0 {
 		for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
@@ -391,7 +394,7 @@ func (m *Manager) issueWithAcmeSh(ctx context.Context, acmeBin, domain, email, c
 		}
 	}
 
-	installCmd := exec.CommandContext(ctx, acmeBin, "--install-cert", "-d", domain,
+	installCmd := exec.CommandContext(issueCtx, acmeBin, "--install-cert", "-d", domain,
 		"--fullchain-file", certFile,
 		"--key-file", keyFile,
 	)

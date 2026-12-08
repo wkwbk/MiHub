@@ -52,7 +52,7 @@ func (rt *Router) handlePublicGuestbook(w http.ResponseWriter, r *http.Request) 
 			})
 			return
 		}
-		msgs, err := rt.guestbook.List(r.Context())
+		msgs, err := rt.guestbook.ListRecent(r.Context(), 500)
 		if err != nil {
 			rt.writeInternalFailMessage(w, "guestbook.public_list", err, "加载留言失败")
 			return
@@ -179,7 +179,7 @@ func (rt *Router) handlePublicGuestbook(w http.ResponseWriter, r *http.Request) 
 func (rt *Router) handleGuestbookManage(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		msgs, err := rt.guestbook.List(r.Context())
+		msgs, err := rt.guestbook.ListRecent(r.Context(), 500)
 		if err != nil {
 			rt.writeInternalFailMessage(w, "guestbook.manage_list", err, "加载留言失败")
 			return

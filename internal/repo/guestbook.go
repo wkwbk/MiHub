@@ -23,7 +23,19 @@ func NewGuestbookRepo(database *db.DB) *GuestbookRepo {
 
 // List returns all guestbook messages sorted by createdAt descending.
 func (r *GuestbookRepo) List(ctx context.Context) ([]map[string]any, error) {
-	rows, err := r.db.Reader.QueryContext(ctx, `SELECT id, data FROM guestbook ORDER BY created_at DESC, rowid DESC`)
+	return r.listWithQuery(ctx, `SELECT id, data FROM guestbook ORDER BY created_at DESC, rowid DESC`)
+}
+
+// ListRecent returns up to limit most recent guestbook messages sorted by createdAt descending.
+func (r *GuestbookRepo) ListRecent(ctx context.Context, limit int) ([]map[string]any, error) {
+	if limit <= 0 {
+		limit = 500
+	}
+	return r.listWithQuery(ctx, `SELECT id, data FROM guestbook ORDER BY created_at DESC, rowid DESC LIMIT ?`, limit)
+}
+
+func (r *GuestbookRepo) listWithQuery(ctx context.Context, query string, args ...any) ([]map[string]any, error) {
+	rows, err := r.db.Reader.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list guestbook: %w", err)
 	}

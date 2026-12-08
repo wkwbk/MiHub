@@ -63,7 +63,7 @@ RUN mkdir -p /out/bin /out/xray-assets && \
 
 FROM alpine:3.21
 
-RUN apk add --no-cache ca-certificates tzdata iptables ip6tables && \
+RUN apk add --no-cache ca-certificates tzdata iptables ip6tables nftables iputils-tracepath && \
     mkdir -p /data /certs /usr/local/share/xray && \
     chmod 0755 /data /certs /usr/local/share/xray
 

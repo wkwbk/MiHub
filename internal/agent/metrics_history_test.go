@@ -108,4 +108,9 @@ func TestHandleWorkerMetricsHistory(t *testing.T) {
 	if len(resp15m.Samples) != 2 {
 		t.Fatalf("expected 2 samples in 15m window, got %d", len(resp15m.Samples))
 	}
+
+	stats := srv.readPanelRuntimeStats()
+	if stats.MemAllocBytes == 0 || stats.MemSysBytes == 0 || stats.Goroutines <= 0 {
+		t.Fatalf("expected positive runtime/metrics stats, got %+v", stats)
+	}
 }

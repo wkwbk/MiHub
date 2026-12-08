@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"strings"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
+
+var ipv6Mask64 = net.CIDRMask(64, 128)
 
 // NormalizeClientIP canonicalizes a remote source address (stripping port and grouping IPv6 into /64).
 func NormalizeClientIP(raw string) string {
@@ -30,9 +33,8 @@ func NormalizeClientIP(raw string) string {
 	if v4 := ip.To4(); v4 != nil {
 		return v4.String()
 	}
-	mask := net.CIDRMask(64, 128)
-	masked := ip.Mask(mask)
-	return (&net.IPNet{IP: masked, Mask: mask}).String()
+	masked := ip.Mask(ipv6Mask64)
+	return (&net.IPNet{IP: masked, Mask: ipv6Mask64}).String()
 }
 
 // SingboxTracker polls sing-box's Clash API /connections endpoint to derive incremental
@@ -95,12 +97,23 @@ func (s *SingboxTracker) PollWithIPs(ctx context.Context) (*protocol.TrafficRepo
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
 		return nil, nil, nil, fmt.Errorf("sing-box clash_api /connections HTTP %d", resp.StatusCode)
 	}
 
 	var payload clashConnectionsResp
-	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&payload); err != nil {
 		return nil, nil, nil, fmt.Errorf("decode sing-box connections: %w", err)
+	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
+
+	if len(payload.Connections) == 0 {
+		s.mu.Lock()
+		if len(s.prev) > 0 {
+			clear(s.prev)
+		}
+		s.mu.Unlock()
+		return &protocol.TrafficReport{}, nil, nil, nil
 	}
 
 	report := &protocol.TrafficReport{

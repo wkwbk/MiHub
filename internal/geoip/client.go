@@ -94,6 +94,17 @@ func (c *Client) LookupBatch(ctx context.Context, ipsSet map[string]struct{}, fo
 
 	fetched := c.batchProvider.LookupBatch(ctx, missingIPs)
 	expMs := time.Now().Add(c.cacheTTL).UnixMilli()
+	if c.cache != nil && len(fetched) > 0 {
+		if bc, ok := c.cache.(batchCache); ok {
+			batchItems := make(map[string]any, len(fetched))
+			for ip, info := range fetched {
+				geoByIP[ip] = info
+				batchItems[batchCachePrefix+ip] = info
+			}
+			_ = bc.PutJSONBatch(ctx, batchItems, &expMs)
+			return geoByIP
+		}
+	}
 	for ip, info := range fetched {
 		geoByIP[ip] = info
 		if c.cache != nil {

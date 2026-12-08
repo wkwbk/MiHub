@@ -262,3 +262,76 @@ func TestIncrementalStateStoreDiffPersistence(t *testing.T) {
 		t.Fatalf("expected 0 writes on freshly loaded unchanged state, got %d", cnt)
 	}
 }
+
+func TestPersistAllStateTrafficBucketDiffAndNetDiagSkip(t *testing.T) {
+	dir := t.TempDir()
+	srv, err := NewMasterServer("wk-diff", "", dir)
+	if err != nil {
+		t.Fatalf("NewMasterServer: %v", err)
+	}
+	defer srv.Close()
+
+	ctx := context.Background()
+	srv.mu.Lock()
+	srv.state.Workers["w1"] = &protocol.WorkerInfo{ID: "w1", Name: "Node-1"}
+	srv.state.TrafficHistory["w1"] = []protocol.TrafficBucket{
+		{Hour: "2026-12-08T10:00:00Z", Up: 100, Down: 200},
+		{Hour: "2026-12-08T11:00:00Z", Up: 300, Down: 400},
+		{Hour: "2026-12-08T12:00:00Z", Up: 500, Down: 600},
+	}
+	srv.state.NetDiagHistory["w1"] = []protocol.NetDiagHistoryPoint{
+		{TestedAt: "2026-12-08T10:00:00Z", Latencies: map[string]int64{"t1": 25, "t2": 40}},
+		{TestedAt: "2026-12-08T10:05:00Z", Latencies: map[string]int64{"t1": 30, "t2": 45}},
+	}
+	srv.agentNodesSynced = true
+	if err := srv.saveStateLocked(); err != nil {
+		srv.mu.Unlock()
+		t.Fatalf("initial saveStateLocked: %v", err)
+	}
+	srv.mu.Unlock()
+
+	if _, err := srv.store.Writer.ExecContext(ctx, `
+		CREATE TABLE IF NOT EXISTS audit_p3 (tbl TEXT NOT NULL, op TEXT NOT NULL);
+		CREATE TRIGGER trg_p3_th_ins AFTER INSERT ON agent_traffic_history BEGIN INSERT INTO audit_p3 VALUES ('th', 'INS'); END;
+		CREATE TRIGGER trg_p3_th_upd AFTER UPDATE ON agent_traffic_history BEGIN INSERT INTO audit_p3 VALUES ('th', 'UPD'); END;
+		CREATE TRIGGER trg_p3_th_del AFTER DELETE ON agent_traffic_history BEGIN INSERT INTO audit_p3 VALUES ('th', 'DEL'); END;
+		CREATE TRIGGER trg_p3_nd_ins AFTER INSERT ON agent_netdiag_history BEGIN INSERT INTO audit_p3 VALUES ('nd', 'INS'); END;
+		CREATE TRIGGER trg_p3_nd_upd AFTER UPDATE ON agent_netdiag_history BEGIN INSERT INTO audit_p3 VALUES ('nd', 'UPD'); END;
+		CREATE TRIGGER trg_p3_nd_del AFTER DELETE ON agent_netdiag_history BEGIN INSERT INTO audit_p3 VALUES ('nd', 'DEL'); END;
+	`); err != nil {
+		t.Fatalf("create p3 triggers: %v", err)
+	}
+
+	readCounts := func() map[string]int {
+		rows, err := srv.store.Reader.QueryContext(ctx, `SELECT tbl, op, COUNT(*) FROM audit_p3 GROUP BY tbl, op`)
+		if err != nil {
+			t.Fatalf("query audit_p3: %v", err)
+		}
+		defer rows.Close()
+		out := make(map[string]int)
+		for rows.Next() {
+			var tbl, op string
+			var c int
+			_ = rows.Scan(&tbl, &op, &c)
+			out[tbl+":"+op] = c
+		}
+		return out
+	}
+
+	// Modify only one traffic bucket while leaving NetDiagHistory unchanged.
+	srv.mu.Lock()
+	srv.state.TrafficHistory["w1"][1].Up += 50
+	if err := srv.saveStateLocked(); err != nil {
+		srv.mu.Unlock()
+		t.Fatalf("saveStateLocked after single bucket update: %v", err)
+	}
+	srv.mu.Unlock()
+
+	got := readCounts()
+	if got["th:UPD"] != 1 || got["th:INS"] != 0 || got["th:DEL"] != 0 {
+		t.Fatalf("expected exactly 1 per-bucket UPDATE on agent_traffic_history, got %+v", got)
+	}
+	if got["nd:INS"] != 0 || got["nd:UPD"] != 0 || got["nd:DEL"] != 0 {
+		t.Fatalf("expected 0 writes on unchanged agent_netdiag_history, got %+v", got)
+	}
+}

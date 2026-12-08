@@ -51,6 +51,12 @@ func (o *OnlineTracker) RecordTrafficUsers(rep *protocol.TrafficReport, now time
 func (o *OnlineTracker) SetLiveCounts(counts map[string]int, now time.Time) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	if len(counts) == 0 {
+		if len(o.liveCounts) > 0 {
+			clear(o.liveCounts)
+		}
+		return
+	}
 	next := make(map[string]int, len(counts))
 	for user, count := range counts {
 		name := strings.TrimSpace(user)

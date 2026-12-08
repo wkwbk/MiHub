@@ -139,12 +139,29 @@ func (s *Scheduler) Start(ctx context.Context) {
 				}
 			}()
 			subs, bkp, maint := ShouldRunSlot(tickTime)
-			if s.shouldRunSubscriptions(runCtx, tickTime, subs) {
+			var settingsMain map[string]any
+			var settingsLoaded bool
+			loadSettingsMain := func() (map[string]any, bool) {
+				if settingsLoaded {
+					return settingsMain, settingsMain != nil
+				}
+				settingsLoaded = true
+				if s.deps.Settings == nil {
+					return nil, false
+				}
+				m, _, err := s.deps.Settings.GetMap(runCtx, repo.SettingsKeyMain)
+				if err != nil {
+					return nil, false
+				}
+				settingsMain = m
+				return settingsMain, true
+			}
+			if shouldRunSubscriptionsWithLoader(tickTime, subs, loadSettingsMain) {
 				if _, err := s.RunSubscriptions(runCtx, false); err != nil && runCtx.Err() == nil && s.deps.Logger != nil {
 					s.deps.Logger.Printf("[cron] subscriptions slot error: %v", err)
 				}
 			}
-			if bkp || (tickTime.UTC().Minute() == 0 && s.isHourlyBackupEnabled(runCtx)) {
+			if bkp || (tickTime.UTC().Minute() == 0 && isHourlyBackupEnabledWithLoader(loadSettingsMain)) {
 				if _, err := s.RunBackup(runCtx, false); err != nil && runCtx.Err() == nil && s.deps.Logger != nil {
 					s.deps.Logger.Printf("[cron] backup slot error: %v", err)
 				}
@@ -180,11 +197,21 @@ func (s *Scheduler) Start(ctx context.Context) {
 }
 
 func (s *Scheduler) shouldRunSubscriptions(ctx context.Context, tickTime time.Time, defaultSlot bool) bool {
-	if s.deps.Settings == nil {
-		return defaultSlot
-	}
-	settingsMain, _, err := s.deps.Settings.GetMap(ctx, repo.SettingsKeyMain)
-	if err != nil {
+	return shouldRunSubscriptionsWithLoader(tickTime, defaultSlot, func() (map[string]any, bool) {
+		if s.deps.Settings == nil {
+			return nil, false
+		}
+		m, _, err := s.deps.Settings.GetMap(ctx, repo.SettingsKeyMain)
+		if err != nil {
+			return nil, false
+		}
+		return m, true
+	})
+}
+
+func shouldRunSubscriptionsWithLoader(tickTime time.Time, defaultSlot bool, loadSettings func() (map[string]any, bool)) bool {
+	settingsMain, ok := loadSettings()
+	if !ok {
 		return defaultSlot
 	}
 	raw, exists := settingsMain["autoUpdateInterval"]
@@ -210,11 +237,21 @@ func isHourlyTargetEnabled(cfg map[string]any) bool {
 }
 
 func (s *Scheduler) isHourlyBackupEnabled(ctx context.Context) bool {
-	if s.deps.Settings == nil {
-		return false
-	}
-	settingsMain, _, err := s.deps.Settings.GetMap(ctx, repo.SettingsKeyMain)
-	if err != nil {
+	return isHourlyBackupEnabledWithLoader(func() (map[string]any, bool) {
+		if s.deps.Settings == nil {
+			return nil, false
+		}
+		m, _, err := s.deps.Settings.GetMap(ctx, repo.SettingsKeyMain)
+		if err != nil {
+			return nil, false
+		}
+		return m, true
+	})
+}
+
+func isHourlyBackupEnabledWithLoader(loadSettings func() (map[string]any, bool)) bool {
+	settingsMain, ok := loadSettings()
+	if !ok {
 		return false
 	}
 	wd, _ := settingsMain["webdavBackup"].(map[string]any)

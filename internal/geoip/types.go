@@ -44,6 +44,10 @@ type Cache interface {
 	PutJSON(ctx context.Context, key string, val any, expiresAtMs *int64) error
 }
 
+type batchCache interface {
+	PutJSONBatch(ctx context.Context, items map[string]any, expiresAtMs *int64) error
+}
+
 // FetchConfig configures SSRF-safe HTTP requests for GeoIP providers.
 type FetchConfig struct {
 	AllowPrivateForTest bool

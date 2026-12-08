@@ -453,6 +453,7 @@ func (a *MasterApp) startHTTPGenerationLocked(tlsCfg *tls.Config) {
 		ReadHeaderTimeout: 15 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    64 << 10,
 	}
 	a.chanLn = chanLn
 	a.server = srv

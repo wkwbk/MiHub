@@ -430,20 +430,85 @@ func (r *DataRepo) ListProfileSharesByProfileID(ctx context.Context, profileID s
 		return nil, err
 	}
 
+	if len(shares) == 0 {
+		return shares, nil
+	}
+
+	cutoffs := make(map[string]int64, len(shares))
+	var firstCutoff int64
+	uniformCutoff := true
+	minCutoff := int64(0)
 	for i := range shares {
 		winHours := shares[i].IPWindowHours
 		if winHours <= 0 {
 			winHours = 24
 		}
 		cutoff := nowMs - winHours*3600*1000
-		var cnt int
-		if err := r.db.Reader.QueryRowContext(
-			ctx,
-			`SELECT COUNT(*) FROM profile_share_ips WHERE share_id = ? AND last_seen_at >= ?`,
-			shares[i].ID, cutoff,
-		).Scan(&cnt); err == nil {
-			shares[i].ActiveIPCount = cnt
+		cutoffs[shares[i].ID] = cutoff
+		if i == 0 {
+			firstCutoff = cutoff
+			minCutoff = cutoff
+		} else {
+			if cutoff != firstCutoff {
+				uniformCutoff = false
+			}
+			if cutoff < minCutoff {
+				minCutoff = cutoff
+			}
 		}
+	}
+
+	countsByShareID := make(map[string]int, len(shares))
+	const chunkSize = 200
+	for start := 0; start < len(shares); start += chunkSize {
+		end := start + chunkSize
+		if end > len(shares) {
+			end = len(shares)
+		}
+		chunk := shares[start:end]
+		placeholders := strings.Repeat("?,", len(chunk)-1) + "?"
+		args := make([]any, 0, len(chunk)+1)
+		for i := range chunk {
+			args = append(args, chunk[i].ID)
+		}
+		if uniformCutoff {
+			args = append(args, firstCutoff)
+			cntRows, err := r.db.Reader.QueryContext(
+				ctx,
+				fmt.Sprintf(`SELECT share_id, COUNT(*) FROM profile_share_ips WHERE share_id IN (%s) AND last_seen_at >= ? GROUP BY share_id`, placeholders),
+				args...,
+			)
+			if err == nil {
+				for cntRows.Next() {
+					var shareID string
+					var cnt int
+					if scanErr := cntRows.Scan(&shareID, &cnt); scanErr == nil {
+						countsByShareID[shareID] += cnt
+					}
+				}
+				cntRows.Close()
+			}
+		} else {
+			args = append(args, minCutoff)
+			ipRows, err := r.db.Reader.QueryContext(
+				ctx,
+				fmt.Sprintf(`SELECT share_id, last_seen_at FROM profile_share_ips WHERE share_id IN (%s) AND last_seen_at >= ?`, placeholders),
+				args...,
+			)
+			if err == nil {
+				for ipRows.Next() {
+					var shareID string
+					var lastSeen int64
+					if scanErr := ipRows.Scan(&shareID, &lastSeen); scanErr == nil && lastSeen >= cutoffs[shareID] {
+						countsByShareID[shareID]++
+					}
+				}
+				ipRows.Close()
+			}
+		}
+	}
+	for i := range shares {
+		shares[i].ActiveIPCount = countsByShareID[shares[i].ID]
 	}
 	return shares, nil
 }

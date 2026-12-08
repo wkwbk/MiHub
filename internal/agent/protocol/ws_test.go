@@ -148,3 +148,35 @@ func TestWSEnvelopeRoundTrip(t *testing.T) {
 		t.Fatalf("unexpected ack payload: %+v err=%v", ack, err)
 	}
 }
+
+func TestWriteWSMessageNilPayloadOmitsPayload(t *testing.T) {
+	done := make(chan WSEnvelope, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
+		if err != nil {
+			return
+		}
+		defer c.CloseNow()
+		env, err := ReadWSMessage(r.Context(), c)
+		if err == nil {
+			done <- env
+		}
+	}))
+	defer srv.Close()
+
+	wsURL, _ := HTTPToWSURL(srv.URL, "/ws", false)
+	hc, _ := BuildWSHTTPClient("", false)
+	conn, _, err := websocket.Dial(context.Background(), wsURL, &websocket.DialOptions{HTTPClient: hc})
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+	defer conn.CloseNow()
+
+	if err := WriteWSMessage(context.Background(), conn, WSMsgRequestLogs, nil); err != nil {
+		t.Fatalf("WriteWSMessage(nil): %v", err)
+	}
+	got := <-done
+	if got.Type != WSMsgRequestLogs || len(got.Payload) != 0 {
+		t.Fatalf("expected empty payload on nil input, got type=%s payload=%q", got.Type, string(got.Payload))
+	}
+}

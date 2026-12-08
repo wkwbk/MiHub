@@ -96,6 +96,7 @@ func (s *MasterServer) handleProbeCoreSubroutes(w http.ResponseWriter, r *http.R
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
+		s.invalidateProbeCoresCache()
 		st := s.coreMgr.Status()
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success":        true,
@@ -122,6 +123,7 @@ func (s *MasterServer) handleProbeCoreSubroutes(w http.ResponseWriter, r *http.R
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
+		s.invalidateProbeCoresCache()
 		st := s.coreMgr.Status()
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success":        true,
@@ -147,6 +149,7 @@ func (s *MasterServer) handleProbeCoreSubroutes(w http.ResponseWriter, r *http.R
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
+		s.invalidateProbeCoresCache()
 		st := s.coreMgr.Status()
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success":        true,

@@ -121,6 +121,53 @@ func (r *CacheRepo) PutJSON(ctx context.Context, key string, val any, expiresAtM
 	})
 }
 
+// PutJSONBatch marshals and upserts multiple cache entries with the same expiration inside a single SQLite transaction.
+func (r *CacheRepo) PutJSONBatch(ctx context.Context, items map[string]any, expiresAtMs *int64) error {
+	if len(items) == 0 {
+		return nil
+	}
+	var exp sql.NullInt64
+	if expiresAtMs != nil && *expiresAtMs > 0 {
+		exp = sql.NullInt64{Int64: *expiresAtMs, Valid: true}
+	}
+	type preparedRow struct {
+		key string
+		val string
+	}
+	rows := make([]preparedRow, 0, len(items))
+	for k, v := range items {
+		encoded, err := json.Marshal(v)
+		if err != nil {
+			return fmt.Errorf("cache marshal %q: %w", k, err)
+		}
+		rows = append(rows, preparedRow{
+			key: k,
+			val: string(encoded),
+		})
+	}
+	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		stmt, err := tx.PrepareContext(
+			txCtx,
+			`INSERT INTO cache (key, value, expires_at, created_at, updated_at)
+			 VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+			 ON CONFLICT(key) DO UPDATE SET
+			   value = excluded.value,
+			   expires_at = excluded.expires_at,
+			   updated_at = CURRENT_TIMESTAMP`,
+		)
+		if err != nil {
+			return err
+		}
+		defer stmt.Close()
+		for _, row := range rows {
+			if _, err := stmt.ExecContext(txCtx, row.key, row.val, exp); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // Delete removes a cache entry.
 func (r *CacheRepo) Delete(ctx context.Context, key string) error {
 	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {

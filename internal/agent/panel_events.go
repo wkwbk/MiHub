@@ -63,6 +63,9 @@ func (s *MasterServer) publishPanelEvent(mask uint32) {
 		return
 	}
 	s.panelEventsMu.Lock()
+	gen := s.panelEventSeq.Add(1)
+	s.panelCacheSeq = gen
+	s.panelCachePayload = [2][]byte{}
 	for sub := range s.panelSubs {
 		sub.dirty.Or(mask)
 		select {
@@ -96,6 +99,49 @@ func (s *MasterServer) buildWorkersSnapshot() (list []protocol.WorkerInfo, onlin
 	return list, onlineCount, len(list)
 }
 
+func (s *MasterServer) buildPanelEventPayloadCached(resourcesChanged bool) ([]byte, error) {
+	slot := 0
+	if resourcesChanged {
+		slot = 1
+	}
+	gen := s.panelEventSeq.Load()
+	s.panelEventsMu.Lock()
+	if s.panelCacheSeq == gen && s.panelCachePayload[slot] != nil {
+		cached := s.panelCachePayload[slot]
+		s.panelEventsMu.Unlock()
+		return cached, nil
+	}
+	s.panelEventsMu.Unlock()
+
+	workersList, onlineCount, totalCount := s.buildWorkersSnapshot()
+	seq := gen
+	if seq == 0 {
+		seq = 1
+	}
+	raw, err := json.Marshal(panelEventPayload{
+		Seq:              seq,
+		Workers:          workersList,
+		WorkersOnline:    onlineCount,
+		WorkersTotal:     totalCount,
+		ResourcesChanged: resourcesChanged,
+		Timestamp:        time.Now().UTC().Format(time.RFC3339),
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	s.panelEventsMu.Lock()
+	if s.panelEventSeq.Load() == gen {
+		if s.panelCacheSeq != gen {
+			s.panelCacheSeq = gen
+			s.panelCachePayload = [2][]byte{}
+		}
+		s.panelCachePayload[slot] = raw
+	}
+	s.panelEventsMu.Unlock()
+	return raw, nil
+}
+
 func (s *MasterServer) handleEvents(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -123,16 +169,7 @@ func (s *MasterServer) handleEvents(w http.ResponseWriter, r *http.Request) {
 	defer unsub()
 
 	writeEvent := func(eventName string, resourcesChanged bool) bool {
-		workersList, onlineCount, totalCount := s.buildWorkersSnapshot()
-		payload := panelEventPayload{
-			Seq:              s.panelEventSeq.Add(1),
-			Workers:          workersList,
-			WorkersOnline:    onlineCount,
-			WorkersTotal:     totalCount,
-			ResourcesChanged: resourcesChanged,
-			Timestamp:        time.Now().UTC().Format(time.RFC3339),
-		}
-		raw, err := json.Marshal(payload)
+		raw, err := s.buildPanelEventPayloadCached(resourcesChanged)
 		if err != nil {
 			return true
 		}

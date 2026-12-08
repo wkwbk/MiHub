@@ -23,10 +23,12 @@ import (
 )
 
 const (
-	maxWorkerLogLines       = 500
-	workerLogDemandWindow   = 30 * time.Second
-	workerLogOnDemandWait   = 2500 * time.Millisecond
-	workerLogFreshThreshold = 5 * time.Second
+	maxWorkerLogLines        = 500
+	maxPendingWorkerCommands = 64
+	probeCoresCacheTTL       = 30 * time.Second
+	workerLogDemandWindow    = 30 * time.Second
+	workerLogOnDemandWait    = 2500 * time.Millisecond
+	workerLogFreshThreshold  = 5 * time.Second
 )
 
 // WorkerDiagnosticSnapshot holds redacted Worker status and cached logs for diagnostic bundles.
@@ -73,11 +75,7 @@ func (s *MasterServer) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	totalBalancers := len(s.state.Balancers)
 	s.mu.RUnlock()
 
-	cores := probe.DetectAllCores(probe.DetectOptions{
-		ExplicitBin:     s.probeCoreBin,
-		ExplicitXrayBin: s.probeXrayBin,
-		DataDir:         s.dataDir,
-	})
+	cores := s.detectProbeCoresCached()
 	primaryCore := cores[probe.EngineSingBox]
 	if primaryCore.Engine == "" {
 		primaryCore = cores[probe.EngineXray]
@@ -536,6 +534,42 @@ func (s *MasterServer) handleWorkerSubroutes(w http.ResponseWriter, r *http.Requ
 	}
 }
 
+func (s *MasterServer) detectProbeCoresCached() map[string]probe.CoreInfo {
+	now := time.Now()
+	s.probeCoresMu.Lock()
+	if s.probeCoresCache != nil && now.Before(s.probeCoresExpiry) {
+		cached := s.probeCoresCache
+		s.probeCoresMu.Unlock()
+		return cached
+	}
+	s.probeCoresMu.Unlock()
+
+	s.mu.RLock()
+	coreBin := s.probeCoreBin
+	xrayBin := s.probeXrayBin
+	dataDir := s.dataDir
+	s.mu.RUnlock()
+
+	detected := probe.DetectAllCores(probe.DetectOptions{
+		ExplicitBin:     coreBin,
+		ExplicitXrayBin: xrayBin,
+		DataDir:         dataDir,
+	})
+
+	s.probeCoresMu.Lock()
+	s.probeCoresCache = detected
+	s.probeCoresExpiry = time.Now().Add(probeCoresCacheTTL)
+	s.probeCoresMu.Unlock()
+	return detected
+}
+
+func (s *MasterServer) invalidateProbeCoresCache() {
+	s.probeCoresMu.Lock()
+	s.probeCoresCache = nil
+	s.probeCoresExpiry = time.Time{}
+	s.probeCoresMu.Unlock()
+}
+
 func (s *MasterServer) enqueueWorkerCommand(w http.ResponseWriter, workerID string, cmd protocol.WorkerCommand) {
 	s.mu.Lock()
 	if _, exists := s.state.Workers[workerID]; !exists {
@@ -543,8 +577,14 @@ func (s *MasterServer) enqueueWorkerCommand(w http.ResponseWriter, workerID stri
 		writeError(w, http.StatusNotFound, "worker not found")
 		return
 	}
-	s.pendingCommands[workerID] = append(s.pendingCommands[workerID], cmd)
-	queuedCount := len(s.pendingCommands[workerID])
+	queue := append(s.pendingCommands[workerID], cmd)
+	if len(queue) > maxPendingWorkerCommands {
+		drop := len(queue) - maxPendingWorkerCommands
+		copy(queue, queue[drop:])
+		queue = queue[:maxPendingWorkerCommands]
+	}
+	s.pendingCommands[workerID] = queue
+	queuedCount := len(queue)
 	s.signalWorkerSessionLocked(workerID)
 	s.mu.Unlock()
 
@@ -1831,14 +1871,7 @@ func (s *MasterServer) evaluateWorkerOnlineIPLimitsLocked(
 		if u == nil || !u.Enable || u.MaxOnlineIPs <= 0 {
 			continue
 		}
-		hasActiveInboundOnWorker := false
-		for _, ibID := range s.userAuthorizedInboundIDsLocked(u) {
-			if ib := s.state.Inbounds[ibID]; ib != nil && ib.WorkerID == req.ID && ib.Enabled {
-				hasActiveInboundOnWorker = true
-				break
-			}
-		}
-		if !hasActiveInboundOnWorker {
+		if !s.userHasActiveInboundOnWorkerLocked(u, req.ID) {
 			continue
 		}
 		ipSet := make(map[string]struct{})

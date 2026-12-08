@@ -118,6 +118,11 @@ type MasterServer struct {
 	panelEventsMu         sync.Mutex
 	panelEventSeq         atomic.Uint64
 	panelSubs             map[*panelEventSub]struct{}
+	panelCacheSeq         uint64
+	panelCachePayload     [2][]byte
+	probeCoresMu          sync.Mutex
+	probeCoresCache       map[string]probe.CoreInfo
+	probeCoresExpiry      time.Time
 }
 
 // NodeSyncResult records the number of synced and removed panel nodes produced during a request.
@@ -340,6 +345,18 @@ func userMatchesInbound(u *protocol.UserSpec, ib *protocol.InboundSpec) bool {
 		}
 		return false
 	}
+}
+
+func (s *MasterServer) userHasActiveInboundOnWorkerLocked(u *protocol.UserSpec, workerID string) bool {
+	if u == nil || workerID == "" {
+		return false
+	}
+	for _, ib := range s.state.Inbounds {
+		if ib != nil && ib.WorkerID == workerID && ib.Enabled && userMatchesInbound(u, ib) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *MasterServer) userAuthorizedInboundIDsLocked(u *protocol.UserSpec) []string {
@@ -1050,22 +1067,8 @@ func (s *MasterServer) ensureDefaultOutboundsLocked(workerID string) []protocol.
 	return list
 }
 
-// ExportStateSnapshot returns the full redacted Master Agent state snapshot for backup export.
-func (s *MasterServer) ExportStateSnapshot() (map[string]any, error) {
-	s.mu.RLock()
-	rawState, err := json.Marshal(s.state)
-	s.mu.RUnlock()
-	if err != nil {
-		return nil, err
-	}
-
-	var snapshot persistedState
-	if err := json.Unmarshal(rawState, &snapshot); err != nil {
-		return nil, err
-	}
-	if snapshot.Workers == nil {
-		snapshot.Workers = make(map[string]*protocol.WorkerInfo)
-	}
+func (s *MasterServer) buildRedactedExportSnapshotLocked() persistedState {
+	snapshot := s.state
 	if snapshot.Inbounds == nil {
 		snapshot.Inbounds = make(map[string]*protocol.InboundSpec)
 	}
@@ -1099,31 +1102,51 @@ func (s *MasterServer) ExportStateSnapshot() (map[string]any, error) {
 	if snapshot.ManagedCerts == nil {
 		snapshot.ManagedCerts = make(map[string]*managedCertRecord)
 	}
-	// Never export plaintext Cloudflare API, notification, per-worker tokens, or proxy passwords outside Master local state.
-	for _, wk := range snapshot.Workers {
-		if wk != nil {
-			wk.Token = ""
-			wk.HasToken = false
-			wk.WSConnected = false
-			wk.DialLastError = ""
-			wk.DialProxy = protocol.RedactProxyURL(wk.DialProxy)
+
+	// Clone and redact workers without mutating live in-memory state.
+	redactedWorkers := make(map[string]*protocol.WorkerInfo, len(s.state.Workers))
+	for id, wk := range s.state.Workers {
+		if wk == nil {
+			continue
 		}
+		cp := *wk
+		cp.Token = ""
+		cp.HasToken = false
+		cp.WSConnected = false
+		cp.DialLastError = ""
+		cp.DialProxy = protocol.RedactProxyURL(wk.DialProxy)
+		redactedWorkers[id] = &cp
 	}
+	snapshot.Workers = redactedWorkers
+
+	// Never export plaintext Cloudflare API, notification, per-worker tokens, or proxy passwords outside Master local state.
 	snapshot.Cloudflare = nil
 	if snapshot.Notify != nil {
-		redacted := *snapshot.Notify
-		redacted.TelegramBotToken = ""
-		redacted.WebhookSecret = ""
-		snapshot.Notify = &redacted
+		redactedNotify := *snapshot.Notify
+		redactedNotify.TelegramBotToken = ""
+		redactedNotify.WebhookSecret = ""
+		snapshot.Notify = &redactedNotify
 	}
+	return snapshot
+}
 
+func (s *MasterServer) exportStateSnapshotBytes() ([]byte, error) {
+	s.mu.RLock()
+	snapshot := s.buildRedactedExportSnapshotLocked()
 	out := map[string]any{
 		"success":    true,
 		"version":    GetMasterVersion(),
 		"exportedAt": time.Now().UTC().Format(time.RFC3339),
 		"state":      snapshot,
 	}
-	rawOut, err := json.Marshal(out)
+	raw, err := json.Marshal(out)
+	s.mu.RUnlock()
+	return raw, err
+}
+
+// ExportStateSnapshot returns the full redacted Master Agent state snapshot for backup export.
+func (s *MasterServer) ExportStateSnapshot() (map[string]any, error) {
+	rawOut, err := s.exportStateSnapshotBytes()
 	if err != nil {
 		return nil, err
 	}
@@ -1259,6 +1282,94 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 		s.state.Versions[id]++
 	}
 	s.refreshAllSnapshotsLocked(time.Now().UnixMilli())
+	var staleDialCancels []context.CancelFunc
+	var staleSessions []*workerSession
+	for wid := range s.activeSnapshot {
+		if _, exists := s.state.Workers[wid]; !exists {
+			delete(s.activeSnapshot, wid)
+		}
+	}
+	for wid := range s.workerEverWS {
+		if _, exists := s.state.Workers[wid]; !exists {
+			delete(s.workerEverWS, wid)
+		}
+	}
+	for wid := range s.workerLogs {
+		if _, exists := s.state.Workers[wid]; !exists {
+			delete(s.workerLogs, wid)
+		}
+	}
+	for wid := range s.workerLogsUpdatedAt {
+		if _, exists := s.state.Workers[wid]; !exists {
+			delete(s.workerLogsUpdatedAt, wid)
+		}
+	}
+	for wid := range s.workerLogsWantedUntil {
+		if _, exists := s.state.Workers[wid]; !exists {
+			delete(s.workerLogsWantedUntil, wid)
+		}
+	}
+	for wid := range s.workerLogsWaiters {
+		if _, exists := s.state.Workers[wid]; !exists {
+			delete(s.workerLogsWaiters, wid)
+		}
+	}
+	for wid := range s.pendingCommands {
+		if _, exists := s.state.Workers[wid]; !exists {
+			delete(s.pendingCommands, wid)
+		}
+	}
+	for wid := range s.workerOnlineUsers {
+		if _, exists := s.state.Workers[wid]; !exists {
+			delete(s.workerOnlineUsers, wid)
+		}
+	}
+	for wid := range s.workerOnlineUserIPs {
+		if _, exists := s.state.Workers[wid]; !exists {
+			delete(s.workerOnlineUserIPs, wid)
+		}
+	}
+	for wid := range s.workerWasOnline {
+		if _, exists := s.state.Workers[wid]; !exists {
+			delete(s.workerWasOnline, wid)
+		}
+	}
+	for wid := range s.metricsHistory {
+		if _, exists := s.state.Workers[wid]; !exists {
+			delete(s.metricsHistory, wid)
+		}
+	}
+	for wid, cancel := range s.dialCancels {
+		if _, exists := s.state.Workers[wid]; !exists {
+			if cancel != nil {
+				staleDialCancels = append(staleDialCancels, cancel)
+			}
+			delete(s.dialCancels, wid)
+			delete(s.dialWake, wid)
+		}
+	}
+	for wid := range s.sessions {
+		if _, exists := s.state.Workers[wid]; !exists {
+			if sess := s.closeWorkerSessionLocked(wid); sess != nil {
+				staleSessions = append(staleSessions, sess)
+			}
+		}
+	}
+	for k := range s.outboundTests {
+		if rest, ok := strings.CutPrefix(k, "worker:"); ok {
+			wid, _, hasColon := strings.Cut(rest, ":")
+			if hasColon {
+				if _, exists := s.state.Workers[wid]; !exists {
+					delete(s.outboundTests, k)
+				}
+			}
+		}
+	}
+	for uid := range s.ipLimitStrikes {
+		if _, exists := s.state.Users[uid]; !exists {
+			delete(s.ipLimitStrikes, uid)
+		}
+	}
 	if err := s.saveStateLocked(); err != nil {
 		s.mu.Unlock()
 		return nil, err
@@ -1267,6 +1378,13 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 	inboundsCount := len(s.state.Inbounds)
 	usersCount := len(s.state.Users)
 	s.mu.Unlock()
+
+	for _, cancel := range staleDialCancels {
+		cancel()
+	}
+	for _, sess := range staleSessions {
+		sess.closeNow()
+	}
 
 	s.reconcileDialWorkers()
 
@@ -1283,12 +1401,14 @@ func (s *MasterServer) handleStateExport(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	snap, err := s.ExportStateSnapshot()
+	raw, err := s.exportStateSnapshotBytes()
 	if err != nil {
 		writeInternalError(w, http.StatusInternalServerError, "state.export", err, "failed to export state")
 		return
 	}
-	writeJSON(w, http.StatusOK, snap)
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(raw)
 }
 
 func (s *MasterServer) handleStateImport(w http.ResponseWriter, r *http.Request) {

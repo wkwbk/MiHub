@@ -611,3 +611,108 @@ func TestCacheDeleteByPrefixRangeScanBoundaries(t *testing.T) {
 		t.Fatal("expected unrelated:key preserved")
 	}
 }
+
+func TestPutJSONBatchGuestbookListRecentAndProfileShareCounts(t *testing.T) {
+	ctx := context.Background()
+	database := openTestDB(t)
+
+	// 1. CacheRepo.PutJSONBatch
+	cache := repo.NewCacheRepo(database)
+	exp := time.Now().Add(time.Hour).UnixMilli()
+	if err := cache.PutJSONBatch(ctx, map[string]any{
+		"batch:k1": map[string]string{"v": "one"},
+		"batch:k2": map[string]string{"v": "two"},
+	}, &exp); err != nil {
+		t.Fatalf("PutJSONBatch: %v", err)
+	}
+	var out map[string]string
+	if found, err := cache.GetJSON(ctx, "batch:k2", &out); err != nil || !found || out["v"] != "two" {
+		t.Fatalf("expected batch:k2={v:two}, found=%v err=%v out=%+v", found, err, out)
+	}
+
+	// 2. GuestbookRepo.ListRecent respects limit while List returns all
+	gb := repo.NewGuestbookRepo(database)
+	for i := 1; i <= 4; i++ {
+		if err := gb.Upsert(ctx, map[string]any{
+			"id":        fmt.Sprintf("gb-%d", i),
+			"content":   fmt.Sprintf("msg-%d", i),
+			"createdAt": fmt.Sprintf("2026-12-08T10:0%d:00Z", i),
+		}); err != nil {
+			t.Fatalf("Upsert guestbook %d: %v", i, err)
+		}
+	}
+	recent, err := gb.ListRecent(ctx, 2)
+	if err != nil || len(recent) != 2 {
+		t.Fatalf("expected 2 recent guestbook messages, got len=%d err=%v", len(recent), err)
+	}
+	allGB, err := gb.List(ctx)
+	if err != nil || len(allGB) != 4 {
+		t.Fatalf("expected all 4 guestbook messages in List, got len=%d err=%v", len(allGB), err)
+	}
+
+	// 3. DataRepo.ListProfileSharesByProfileID active IP count for both uniform and mixed windows
+	dr := repo.NewDataRepo(database)
+	nowMs := time.Now().UnixMilli()
+	_, err = dr.CreateProfileShare(ctx, repo.ProfileShare{
+		ID:            "sh-1",
+		ProfileID:     "prof-1",
+		Token:         "tok-sh-1",
+		Enabled:       true,
+		IPWindowHours: 24,
+	})
+	if err != nil {
+		t.Fatalf("CreateProfileShare sh-1: %v", err)
+	}
+	_, err = dr.CreateProfileShare(ctx, repo.ProfileShare{
+		ID:            "sh-2",
+		ProfileID:     "prof-1",
+		Token:         "tok-sh-2",
+		Enabled:       true,
+		IPWindowHours: 24,
+	})
+	if err != nil {
+		t.Fatalf("CreateProfileShare sh-2: %v", err)
+	}
+	if _, err := database.Writer.ExecContext(ctx, `
+		INSERT INTO profile_share_ips (share_id, ip_key, first_seen_at, last_seen_at, hit_count) VALUES
+		('sh-1', '1.1.1.1', ?, ?, 1),
+		('sh-1', '1.1.1.2', ?, ?, 1),
+		('sh-2', '2.2.2.2', ?, ?, 1),
+		('sh-2', '2.2.2.3', ?, ?, 1)
+	`,
+		nowMs-1000, nowMs-1000,
+		nowMs-2*3600*1000, nowMs-2*3600*1000,
+		nowMs-3600*1000, nowMs-3600*1000,
+		nowMs-48*3600*1000, nowMs-48*3600*1000,
+	); err != nil {
+		t.Fatalf("seed profile_share_ips: %v", err)
+	}
+
+	uniformShares, err := dr.ListProfileSharesByProfileID(ctx, "prof-1", nowMs)
+	if err != nil || len(uniformShares) != 2 {
+		t.Fatalf("ListProfileSharesByProfileID uniform: len=%d err=%v", len(uniformShares), err)
+	}
+	gotUniform := map[string]int{}
+	for _, s := range uniformShares {
+		gotUniform[s.ID] = s.ActiveIPCount
+	}
+	if gotUniform["sh-1"] != 2 || gotUniform["sh-2"] != 1 {
+		t.Fatalf("unexpected uniform active IP counts: %+v", gotUniform)
+	}
+
+	// Switch sh-1 to 1h window so mixed cutoff query path runs
+	if _, err := database.Writer.ExecContext(ctx, `UPDATE profile_shares SET ip_window_hours = 1 WHERE id = 'sh-1'`); err != nil {
+		t.Fatalf("update sh-1 window: %v", err)
+	}
+	mixedShares, err := dr.ListProfileSharesByProfileID(ctx, "prof-1", nowMs)
+	if err != nil || len(mixedShares) != 2 {
+		t.Fatalf("ListProfileSharesByProfileID mixed: len=%d err=%v", len(mixedShares), err)
+	}
+	gotMixed := map[string]int{}
+	for _, s := range mixedShares {
+		gotMixed[s.ID] = s.ActiveIPCount
+	}
+	if gotMixed["sh-1"] != 1 || gotMixed["sh-2"] != 1 {
+		t.Fatalf("unexpected mixed active IP counts (1h sh-1=1, 24h sh-2=1): %+v", gotMixed)
+	}
+}

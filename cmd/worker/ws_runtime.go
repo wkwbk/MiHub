@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"runtime"
@@ -890,18 +891,22 @@ func (w *workerRuntime) runPullLoop(ctx context.Context) error {
 		return fmt.Errorf("invalid proxy URL %q: %w", w.cfg.ProxyURL, err)
 	}
 
+	hc, err := protocol.BuildWSHTTPClient(w.cfg.ProxyURL, w.cfg.TLSInsecure)
+	if err != nil {
+		return err
+	}
+	if tr, ok := hc.Transport.(*http.Transport); ok {
+		defer tr.CloseIdleConnections()
+	}
+
 	backoff := time.Second
-	const maxBackoff = 15 * time.Second
+	const maxBackoff = 60 * time.Second
 
 	for {
 		if ctx.Err() != nil {
 			return nil
 		}
 
-		hc, err := protocol.BuildWSHTTPClient(w.cfg.ProxyURL, w.cfg.TLSInsecure)
-		if err != nil {
-			return err
-		}
 		hdr := http.Header{
 			"X-MiHub-Worker-ID": {w.cfg.WorkerID},
 		}
@@ -935,7 +940,11 @@ func (w *workerRuntime) runPullLoop(ctx context.Context) error {
 			}
 		}
 
-		timer := time.NewTimer(backoff)
+		wait := backoff + time.Duration(float64(backoff)*(rand.Float64()*0.4-0.2))
+		if wait < 500*time.Millisecond {
+			wait = 500 * time.Millisecond
+		}
+		timer := time.NewTimer(wait)
 		select {
 		case <-ctx.Done():
 			timer.Stop()

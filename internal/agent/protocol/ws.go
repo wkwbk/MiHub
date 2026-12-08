@@ -81,22 +81,19 @@ type WorkerLogsRequest struct {
 	Limit int `json:"limit,omitempty"`
 }
 
+type wsWriteEnvelope struct {
+	Type    WSMessageType `json:"type"`
+	Payload any           `json:"payload,omitempty"`
+}
+
 // WriteWSMessage marshals payload into a WSEnvelope and writes it as a text WebSocket frame.
 func WriteWSMessage(ctx context.Context, conn *websocket.Conn, msgType WSMessageType, payload any) error {
 	if conn == nil {
 		return fmt.Errorf("websocket connection is nil")
 	}
-	var rawPayload json.RawMessage
-	if payload != nil {
-		b, err := json.Marshal(payload)
-		if err != nil {
-			return err
-		}
-		rawPayload = b
-	}
-	frame, err := json.Marshal(WSEnvelope{
+	frame, err := json.Marshal(wsWriteEnvelope{
 		Type:    msgType,
-		Payload: rawPayload,
+		Payload: payload,
 	})
 	if err != nil {
 		return err

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"hash"
 	"log"
 	"net/http"
 	"sort"
@@ -258,26 +259,30 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 		return err
 	}
 	thRows.Close()
+	trafficBuckets := make(map[string]map[string]protocol.TrafficCounter, len(s.state.TrafficHistory))
 	for wid, buckets := range s.state.TrafficHistory {
 		setDigest("agent_traffic_history", wid, digestTrafficHistory(buckets))
+		bm := make(map[string]protocol.TrafficCounter, len(buckets))
+		for _, b := range buckets {
+			bm[b.Hour] = protocol.TrafficCounter{Up: b.Up, Down: b.Down}
+		}
+		trafficBuckets[wid] = bm
 	}
 
 	// agent_netdiag_history
-	nhRows, err := r.QueryContext(ctx, `SELECT worker_id, tested_at, data_json FROM agent_netdiag_history ORDER BY worker_id, tested_at ASC`)
+	nhRows, err := r.QueryContext(ctx, `SELECT worker_id, data_json FROM agent_netdiag_history ORDER BY worker_id, tested_at ASC`)
 	if err != nil {
 		return err
 	}
-	nhRaw := make(map[string][]netDiagFlushPoint)
 	for nhRows.Next() {
-		var wid, testedAt, dataJSON string
-		if err := nhRows.Scan(&wid, &testedAt, &dataJSON); err != nil {
+		var wid, dataJSON string
+		if err := nhRows.Scan(&wid, &dataJSON); err != nil {
 			nhRows.Close()
 			return err
 		}
 		var pt protocol.NetDiagHistoryPoint
 		if err := json.Unmarshal([]byte(dataJSON), &pt); err == nil {
 			s.state.NetDiagHistory[wid] = append(s.state.NetDiagHistory[wid], pt)
-			nhRaw[wid] = append(nhRaw[wid], netDiagFlushPoint{testedAt: testedAt, data: dataJSON})
 		}
 	}
 	if err := nhRows.Err(); err != nil {
@@ -285,12 +290,13 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 		return err
 	}
 	nhRows.Close()
-	for wid, pts := range nhRaw {
-		setDigest("agent_netdiag_history", wid, digestNetDiagHistory(pts))
+	for wid, pts := range s.state.NetDiagHistory {
+		setDigest("agent_netdiag_history", wid, digestNetDiagPoints(pts))
 	}
 
 	s.persistMu.Lock()
 	s.persistedDigests = digests
+	s.persistedTrafficBuckets = trafficBuckets
 	s.persistMu.Unlock()
 
 	return nil
@@ -391,23 +397,39 @@ func workerLastSeenStr(t time.Time) string {
 	return t.UTC().Format(time.RFC3339Nano)
 }
 
-func digestString(parts ...string) string {
-	h := sha256.New()
-	var lenBuf [8]byte
+type digestHasher struct {
+	h      hash.Hash
+	sum    [sha256.Size]byte
+	hexBuf [sha256.Size * 2]byte
+	lenBuf [8]byte
+}
+
+func newDigestHasher() *digestHasher {
+	return &digestHasher{h: sha256.New()}
+}
+
+func (d *digestHasher) digestStrings(parts ...string) string {
+	d.h.Reset()
 	for _, p := range parts {
 		l := uint64(len(p))
-		lenBuf[0] = byte(l)
-		lenBuf[1] = byte(l >> 8)
-		lenBuf[2] = byte(l >> 16)
-		lenBuf[3] = byte(l >> 24)
-		lenBuf[4] = byte(l >> 32)
-		lenBuf[5] = byte(l >> 40)
-		lenBuf[6] = byte(l >> 48)
-		lenBuf[7] = byte(l >> 56)
-		_, _ = h.Write(lenBuf[:])
-		_, _ = h.Write([]byte(p))
+		d.lenBuf[0] = byte(l)
+		d.lenBuf[1] = byte(l >> 8)
+		d.lenBuf[2] = byte(l >> 16)
+		d.lenBuf[3] = byte(l >> 24)
+		d.lenBuf[4] = byte(l >> 32)
+		d.lenBuf[5] = byte(l >> 40)
+		d.lenBuf[6] = byte(l >> 48)
+		d.lenBuf[7] = byte(l >> 56)
+		_, _ = d.h.Write(d.lenBuf[:])
+		_, _ = d.h.Write([]byte(p))
 	}
-	return hex.EncodeToString(h.Sum(nil))
+	sum := d.h.Sum(d.sum[:0])
+	hex.Encode(d.hexBuf[:], sum)
+	return string(d.hexBuf[:])
+}
+
+func digestString(parts ...string) string {
+	return newDigestHasher().digestStrings(parts...)
 }
 
 func digestWorkerRow(name, region, publicHost string, online int, lastSeen, data string) string {
@@ -432,18 +454,64 @@ func digestManagedCertRow(email, method, targetsJSON, updatedAt string) string {
 
 func digestTrafficHistory(buckets []protocol.TrafficBucket) string {
 	h := sha256.New()
+	var buf [64]byte
+	var sum [sha256.Size]byte
+	var hexBuf [sha256.Size * 2]byte
+	sep := []byte{0}
+	nl := []byte{'\n'}
 	for _, b := range buckets {
-		_, _ = fmt.Fprintf(h, "%s\x00%d\x00%d\n", b.Hour, b.Up, b.Down)
+		_, _ = h.Write([]byte(b.Hour))
+		_, _ = h.Write(sep)
+		bUp := strconv.AppendInt(buf[:0], b.Up, 10)
+		_, _ = h.Write(bUp)
+		_, _ = h.Write(sep)
+		bDown := strconv.AppendInt(buf[:0], b.Down, 10)
+		_, _ = h.Write(bDown)
+		_, _ = h.Write(nl)
 	}
-	return hex.EncodeToString(h.Sum(nil))
+	hex.Encode(hexBuf[:], h.Sum(sum[:0]))
+	return string(hexBuf[:])
 }
 
-func digestNetDiagHistory(points []netDiagFlushPoint) string {
-	parts := make([]string, 0, len(points)*2)
-	for _, pt := range points {
-		parts = append(parts, pt.testedAt, pt.data)
+func digestNetDiagPoints(points []protocol.NetDiagHistoryPoint) string {
+	h := sha256.New()
+	var buf [64]byte
+	var lenBuf [8]byte
+	var sum [sha256.Size]byte
+	var hexBuf [sha256.Size * 2]byte
+	writePart := func(s string) {
+		l := uint64(len(s))
+		lenBuf[0] = byte(l)
+		lenBuf[1] = byte(l >> 8)
+		lenBuf[2] = byte(l >> 16)
+		lenBuf[3] = byte(l >> 24)
+		lenBuf[4] = byte(l >> 32)
+		lenBuf[5] = byte(l >> 40)
+		lenBuf[6] = byte(l >> 48)
+		lenBuf[7] = byte(l >> 56)
+		_, _ = h.Write(lenBuf[:])
+		_, _ = h.Write([]byte(s))
 	}
-	return digestString(parts...)
+	var keys []string
+	for _, pt := range points {
+		writePart(pt.TestedAt)
+		if len(pt.Latencies) == 0 {
+			writePart("0")
+			continue
+		}
+		keys = keys[:0]
+		for k := range pt.Latencies {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		writePart(string(strconv.AppendInt(buf[:0], int64(len(keys)), 10)))
+		for _, k := range keys {
+			writePart(k)
+			writePart(string(strconv.AppendInt(buf[:0], pt.Latencies[k], 10)))
+		}
+	}
+	hex.Encode(hexBuf[:], h.Sum(sum[:0]))
+	return string(hexBuf[:])
 }
 
 func sortedRemovedKeys(prev, next map[string]string) []string {
@@ -501,6 +569,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 		"agent_netdiag_history":  make(map[string]string),
 	}
 
+	dh := newDigestHasher()
 	prevDigests := s.persistedDigests
 	prevDigest := func(table, key string) string {
 		if prevDigests == nil || prevDigests[table] == nil {
@@ -529,7 +598,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 			lastSeen = lastSeenStr
 		}
 		onlineInt := boolToInt(wk.Online)
-		d := digestWorkerRow(wk.Name, wk.Region, wk.PublicHost, onlineInt, lastSeenStr, string(raw))
+		d := dh.digestStrings(wk.Name, wk.Region, wk.PublicHost, strconv.Itoa(onlineInt), lastSeenStr, string(raw))
 		nextDigests["agent_workers"][id] = d
 		if prevDigest("agent_workers", id) != d {
 			upsertedWorkers = append(upsertedWorkers, workerFlushItem{
@@ -555,7 +624,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 			return 0, 0, err
 		}
 		enabledInt := boolToInt(ib.Enabled)
-		d := digestInboundRow(ib.WorkerID, ib.Protocol, ib.Port, enabledInt, string(raw))
+		d := dh.digestStrings(ib.WorkerID, ib.Protocol, strconv.Itoa(ib.Port), strconv.Itoa(enabledInt), string(raw))
 		nextDigests["agent_inbounds"][id] = d
 		if prevDigest("agent_inbounds", id) != d {
 			upsertedInbounds = append(upsertedInbounds, inboundFlushItem{
@@ -581,7 +650,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 			return 0, 0, err
 		}
 		enabledInt := boolToInt(u.Enable)
-		d := digestFlagJSONRow(enabledInt, string(raw))
+		d := dh.digestStrings(strconv.Itoa(enabledInt), string(raw))
 		nextDigests["agent_users"][id] = d
 		if prevDigest("agent_users", id) != d {
 			upsertedUsers = append(upsertedUsers, userFlushItem{id: id, enabled: enabledInt, data: string(raw)})
@@ -607,7 +676,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 				return nil, nil, err
 			}
 			en := enabledFn(items[id])
-			d := digestFlagJSONRow(en, string(raw))
+			d := dh.digestStrings(strconv.Itoa(en), string(raw))
 			nextDigests[table][id] = d
 			if prevDigest(table, id) != d {
 				upserts = append(upserts, flagJSONRow{id: id, enabled: en, data: string(raw)})
@@ -713,7 +782,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 		}
 		ver := s.state.Versions[wid]
 		defOut := s.state.WorkerDefaultOutbound[wid]
-		d := digestWorkerStateRow(ver, defOut, string(outJSON), string(rulesJSON))
+		d := dh.digestStrings(strconv.FormatInt(ver, 10), defOut, string(outJSON), string(rulesJSON))
 		nextDigests["agent_worker_state"][wid] = d
 		if prevDigest("agent_worker_state", wid) != d {
 			upsertedWorkerStates = append(upsertedWorkerStates, workerStateRow{
@@ -748,7 +817,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 		if err != nil {
 			return 0, 0, err
 		}
-		d := digestManagedCertRow(rec.Email, rec.Method, string(targetsJSON), rec.UpdatedAt)
+		d := dh.digestStrings(rec.Email, rec.Method, string(targetsJSON), rec.UpdatedAt)
 		nextDigests["agent_managed_certs"][domain] = d
 		if prevDigest("agent_managed_certs", domain) != d {
 			upsertedCerts = append(upsertedCerts, managedCertRow{
@@ -769,7 +838,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 			return err
 		}
 		valStr := string(raw)
-		d := digestString(valStr)
+		d := dh.digestStrings(valStr)
 		nextDigests["agent_kv_config"][key] = d
 		if prevDigest("agent_kv_config", key) != d {
 			upsertedKV = append(upsertedKV, kvRow{key: key, val: valStr})
@@ -826,18 +895,18 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 	sort.Strings(diagWIDs)
 	for _, wid := range diagWIDs {
 		pts := s.state.NetDiagHistory[wid]
-		encoded := make([]netDiagFlushPoint, 0, len(pts))
-		for _, pt := range pts {
-			raw, err := json.Marshal(pt)
-			if err != nil {
-				return 0, 0, err
-			}
-			encoded = append(encoded, netDiagFlushPoint{testedAt: pt.TestedAt, data: string(raw)})
-		}
-		d := digestNetDiagHistory(encoded)
+		d := digestNetDiagPoints(pts)
 		nextDigests["agent_netdiag_history"][wid] = d
 		if prevDigest("agent_netdiag_history", wid) != d {
-			upsertedDiag = append(upsertedDiag, netDiagHistoryFlushItem{workerID: wid, points: encoded})
+			encoded := make([]netDiagFlushPoint, 0, len(pts))
+			for _, pt := range pts {
+				raw, err := json.Marshal(pt)
+				if err != nil {
+					return 0, 0, err
+				}
+				encoded = append(encoded, netDiagFlushPoint{testedAt: pt.TestedAt, data: string(raw)})
+			}
+			upsertedDiag = append(upsertedDiag, netDiagHistoryFlushItem{workerID: wid, points: encoded, digest: d})
 		}
 	}
 	deletedDiag := sortedRemovedKeys(prevDigests["agent_netdiag_history"], nextDigests["agent_netdiag_history"])
@@ -1013,18 +1082,8 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 			return err
 		}
 		for _, item := range upsertedTraffic {
-			if _, err := tx.ExecContext(txCtx, `DELETE FROM agent_traffic_history WHERE worker_id = ?`, item.workerID); err != nil {
+			if err := syncTrafficHistoryInTx(txCtx, tx, item, s.persistedTrafficBuckets[item.workerID]); err != nil {
 				return err
-			}
-			for _, b := range item.buckets {
-				if _, err := tx.ExecContext(
-					txCtx,
-					`INSERT INTO agent_traffic_history (worker_id, hour, up, down, updated_at)
-					 VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)`,
-					item.workerID, b.Hour, b.Up, b.Down,
-				); err != nil {
-					return err
-				}
 			}
 		}
 
@@ -1061,7 +1120,15 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 	})
 	if err == nil {
 		s.persistedDigests = nextDigests
-		s.persistedTrafficBuckets = nil
+		if s.persistedTrafficBuckets == nil {
+			s.persistedTrafficBuckets = make(map[string]map[string]protocol.TrafficCounter)
+		}
+		for _, wid := range deletedTraffic {
+			delete(s.persistedTrafficBuckets, wid)
+		}
+		for _, item := range upsertedTraffic {
+			updatePersistedTrafficBucketEntry(s.persistedTrafficBuckets, item)
+		}
 		if needNodeSync {
 			s.agentNodesSynced = true
 		}
@@ -1320,11 +1387,87 @@ type trafficHistoryFlushItem struct {
 type netDiagHistoryFlushItem struct {
 	workerID string
 	points   []netDiagFlushPoint
+	digest   string
 }
 
 type netDiagFlushPoint struct {
 	testedAt string
 	data     string
+}
+
+func syncTrafficHistoryInTx(
+	txCtx context.Context,
+	tx *sql.Tx,
+	item trafficHistoryFlushItem,
+	prevBuckets map[string]protocol.TrafficCounter,
+) error {
+	if len(item.buckets) == 0 {
+		_, err := tx.ExecContext(txCtx, `DELETE FROM agent_traffic_history WHERE worker_id = ?`, item.workerID)
+		return err
+	}
+	if prevBuckets == nil {
+		if _, err := tx.ExecContext(txCtx, `DELETE FROM agent_traffic_history WHERE worker_id = ?`, item.workerID); err != nil {
+			return err
+		}
+		for _, b := range item.buckets {
+			if _, err := tx.ExecContext(
+				txCtx,
+				`INSERT INTO agent_traffic_history (worker_id, hour, up, down, updated_at)
+				 VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)`,
+				item.workerID, b.Hour, b.Up, b.Down,
+			); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	desiredHours := make(map[string]struct{}, len(item.buckets))
+	for _, b := range item.buckets {
+		desiredHours[b.Hour] = struct{}{}
+		prev, existed := prevBuckets[b.Hour]
+		if !existed || prev.Up != b.Up || prev.Down != b.Down {
+			if _, err := tx.ExecContext(
+				txCtx,
+				`INSERT INTO agent_traffic_history (worker_id, hour, up, down, updated_at)
+				 VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+				 ON CONFLICT(worker_id, hour) DO UPDATE SET
+				   up = excluded.up,
+				   down = excluded.down,
+				   updated_at = CURRENT_TIMESTAMP`,
+				item.workerID, b.Hour, b.Up, b.Down,
+			); err != nil {
+				return err
+			}
+		}
+	}
+	for oldHour := range prevBuckets {
+		if _, keep := desiredHours[oldHour]; !keep {
+			if _, err := tx.ExecContext(
+				txCtx,
+				`DELETE FROM agent_traffic_history WHERE worker_id = ? AND hour = ?`,
+				item.workerID, oldHour,
+			); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func updatePersistedTrafficBucketEntry(dst map[string]map[string]protocol.TrafficCounter, item trafficHistoryFlushItem) {
+	if dst == nil {
+		return
+	}
+	if len(item.buckets) == 0 {
+		delete(dst, item.workerID)
+		return
+	}
+	bm := make(map[string]protocol.TrafficCounter, len(item.buckets))
+	for _, b := range item.buckets {
+		bm[b.Hour] = protocol.TrafficCounter{Up: b.Up, Down: b.Down}
+	}
+	dst[item.workerID] = bm
 }
 
 // flushDirtyWorkers persists throttled in-memory worker telemetry & traffic updates to SQLite incrementally.
@@ -1461,6 +1604,7 @@ func (s *MasterServer) flushDirtyWorkers() error {
 		diagItems = append(diagItems, netDiagHistoryFlushItem{
 			workerID: wid,
 			points:   encoded,
+			digest:   digestNetDiagPoints(pts),
 		})
 	}
 
@@ -1526,59 +1670,8 @@ func (s *MasterServer) flushDirtyWorkers() error {
 			}
 		}
 		for _, item := range trafficItems {
-			if len(item.buckets) == 0 {
-				if _, err := tx.ExecContext(txCtx, `DELETE FROM agent_traffic_history WHERE worker_id = ?`, item.workerID); err != nil {
-					return err
-				}
-				continue
-			}
-			prevBuckets := s.persistedTrafficBuckets[item.workerID]
-			if prevBuckets == nil {
-				if _, err := tx.ExecContext(txCtx, `DELETE FROM agent_traffic_history WHERE worker_id = ?`, item.workerID); err != nil {
-					return err
-				}
-				for _, b := range item.buckets {
-					if _, err := tx.ExecContext(
-						txCtx,
-						`INSERT INTO agent_traffic_history (worker_id, hour, up, down, updated_at)
-						 VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)`,
-						item.workerID, b.Hour, b.Up, b.Down,
-					); err != nil {
-						return err
-					}
-				}
-				continue
-			}
-
-			desiredHours := make(map[string]struct{}, len(item.buckets))
-			for _, b := range item.buckets {
-				desiredHours[b.Hour] = struct{}{}
-				prev, existed := prevBuckets[b.Hour]
-				if !existed || prev.Up != b.Up || prev.Down != b.Down {
-					if _, err := tx.ExecContext(
-						txCtx,
-						`INSERT INTO agent_traffic_history (worker_id, hour, up, down, updated_at)
-						 VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
-						 ON CONFLICT(worker_id, hour) DO UPDATE SET
-						   up = excluded.up,
-						   down = excluded.down,
-						   updated_at = CURRENT_TIMESTAMP`,
-						item.workerID, b.Hour, b.Up, b.Down,
-					); err != nil {
-						return err
-					}
-				}
-			}
-			for oldHour := range prevBuckets {
-				if _, keep := desiredHours[oldHour]; !keep {
-					if _, err := tx.ExecContext(
-						txCtx,
-						`DELETE FROM agent_traffic_history WHERE worker_id = ? AND hour = ?`,
-						item.workerID, oldHour,
-					); err != nil {
-						return err
-					}
-				}
+			if err := syncTrafficHistoryInTx(txCtx, tx, item, s.persistedTrafficBuckets[item.workerID]); err != nil {
+				return err
 			}
 		}
 		for _, item := range diagItems {
@@ -1637,15 +1730,10 @@ func (s *MasterServer) flushDirtyWorkers() error {
 			for _, item := range trafficItems {
 				if len(item.buckets) == 0 {
 					delete(m, item.workerID)
-					delete(s.persistedTrafficBuckets, item.workerID)
 				} else {
 					m[item.workerID] = digestTrafficHistory(item.buckets)
-					bm := make(map[string]protocol.TrafficCounter, len(item.buckets))
-					for _, b := range item.buckets {
-						bm[b.Hour] = protocol.TrafficCounter{Up: b.Up, Down: b.Down}
-					}
-					s.persistedTrafficBuckets[item.workerID] = bm
 				}
+				updatePersistedTrafficBucketEntry(s.persistedTrafficBuckets, item)
 			}
 		}
 		if len(diagItems) > 0 {
@@ -1654,7 +1742,7 @@ func (s *MasterServer) flushDirtyWorkers() error {
 				if len(item.points) == 0 {
 					delete(m, item.workerID)
 				} else {
-					m[item.workerID] = digestNetDiagHistory(item.points)
+					m[item.workerID] = item.digest
 				}
 			}
 		}
@@ -1691,4 +1779,5 @@ func (s *MasterServer) SetProbeXrayBin(binPath string) {
 	if mgr != nil {
 		mgr.SetExplicitBin(probe.EngineXray, trimmed)
 	}
+	s.invalidateProbeCoresCache()
 }
