@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -15,6 +17,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/subscription"
+	"golang.org/x/net/publicsuffix"
 )
 
 // 4. POST /api/node-count (admin)
@@ -119,34 +122,324 @@ func (rt *Router) handleNodeCount(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+var (
+	htmlMetaTagRe = regexp.MustCompile(`(?is)<meta\b[^>]*>`)
+	htmlAttrRe    = regexp.MustCompile(`(?is)([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)')`)
+)
+
+var nonAirportHostSuffixes = []string{
+	"pages.dev",
+	"workers.dev",
+	"vercel.app",
+	"netlify.app",
+	"githubusercontent.com",
+	"github.io",
+	"gitlab.io",
+	"r2.dev",
+	"trafficmanager.net",
+	"cloudfront.net",
+	"herokuapp.com",
+	"onrender.com",
+	"trycloudflare.com",
+	"cfargotunnel.com",
+	"hf.space",
+	"deno.dev",
+	"fly.dev",
+	"zeabur.app",
+	"koyeb.app",
+	"railway.app",
+	"web.app",
+	"firebaseapp.com",
+	"azurewebsites.net",
+}
+
+var extraMultiLabelPublicSuffixes = map[string]bool{
+	"eu.org":      true,
+	"us.kg":       true,
+	"dpdns.org":   true,
+	"pp.ua":       true,
+	"js.org":      true,
+	"ddns.net":    true,
+	"dynv6.net":   true,
+	"cloudns.org": true,
+	"cloudns.cc":  true,
+	"cloudns.ch":  true,
+	"cloudns.cl":  true,
+	"cloudns.eu":  true,
+	"cloudns.nz":  true,
+	"cloudns.pro": true,
+}
+
+var noisyAirportExactTitles = map[string]bool{
+	// SPA / framework boilerplate
+	"react app":          true,
+	"react-app":          true,
+	"create react app":   true,
+	"vite":               true,
+	"vite app":           true,
+	"vite-app":           true,
+	"vite + react":       true,
+	"vite + react + ts":  true,
+	"vite + vue":         true,
+	"vite + vue + ts":    true,
+	"vite + svelte":      true,
+	"vite + svelte + ts": true,
+	"vite + ts":          true,
+	"vite + preact":      true,
+	"vite + lit":         true,
+	"vite + solid":       true,
+	"vue app":            true,
+	"vue-app":            true,
+	"vuejs":              true,
+	"vue.js":             true,
+	"next.js":            true,
+	"nextjs":             true,
+	"create next app":    true,
+	"nuxt":               true,
+	"nuxt.js":            true,
+	"nuxtjs":             true,
+	"nuxt app":           true,
+	"svelte app":         true,
+	"sveltekit":          true,
+	"angular":            true,
+	"angular app":        true,
+	"webpack app":        true,
+	"umi":                true,
+	"umijs":              true,
+	"ant design pro":     true,
+	"astro":              true,
+	"remix":              true,
+	"solid app":          true,
+	// Generic / placeholder titles
+	"document":              true,
+	"untitled":              true,
+	"untitled document":     true,
+	"untitled page":         true,
+	"new page":              true,
+	"blank":                 true,
+	"about:blank":           true,
+	"index":                 true,
+	"home":                  true,
+	"homepage":              true,
+	"home page":             true,
+	"main":                  true,
+	"default":               true,
+	"default page":          true,
+	"test":                  true,
+	"test page":             true,
+	"welcome":               true,
+	"hello world":           true,
+	"coming soon":           true,
+	"under construction":    true,
+	"maintenance":           true,
+	"login":                 true,
+	"log in":                true,
+	"sign in":               true,
+	"signin":                true,
+	"register":              true,
+	"sign up":               true,
+	"dashboard":             true,
+	"admin":                 true,
+	"panel":                 true,
+	"console":               true,
+	"portal":                true,
+	"loading":               true,
+	"please wait":           true,
+	"redirecting":           true,
+	"redirect":              true,
+	"error":                 true,
+	"forbidden":             true,
+	"not found":             true,
+	"unauthorized":          true,
+	"bad gateway":           true,
+	"service unavailable":   true,
+	"gateway timeout":       true,
+	"internal server error": true,
+	"400":                   true,
+	"401":                   true,
+	"403":                   true,
+	"404":                   true,
+	"500":                   true,
+	"502":                   true,
+	"503":                   true,
+	"504":                   true,
+	"首页":                    true,
+	"主页":                    true,
+	"登录":                    true,
+	"注册":                    true,
+	"加载中":                   true,
+	"正在加载":                  true,
+	"跳转中":                   true,
+	"正在跳转":                  true,
+	"请稍候":                   true,
+	"请稍等":                   true,
+	"系统维护":                  true,
+	"维护中":                   true,
+	"错误":                    true,
+	"页面不存在":                 true,
+	"未找到页面":                 true,
+	"访问被拒绝":                 true,
+	"禁止访问":                  true,
+	"无标题":                   true,
+	"默认页":                   true,
+	"测试页":                   true,
+}
+
+var noisyAirportSubstrings = []string{
+	"just a moment",
+	"attention required",
+	"checking your browser",
+	"one moment, please",
+	"verify you are human",
+	"ddos-guard",
+	"cloudflare",
+	"security check",
+	"access denied",
+	"request blocked",
+	"captcha",
+	"400 bad request",
+	"401 unauthorized",
+	"403 forbidden",
+	"404 not found",
+	"404 page not found",
+	"page not found",
+	"site not found",
+	"500 internal server error",
+	"502 bad gateway",
+	"503 service",
+	"504 gateway",
+	"bad gateway",
+	"service unavailable",
+	"gateway time-out",
+	"gateway timeout",
+	"welcome to nginx",
+	"nginx",
+	"apache2",
+	"apache http server",
+	"openresty",
+	"welcome to openresty",
+	"iis windows server",
+	"caddy",
+	"traefik",
+	"plesk",
+	"cpanel",
+	"bt-panel",
+	"宝塔",
+	"站点创建成功",
+	"default web site page",
+	"loading...",
+	"redirecting...",
+	"error",
+}
+
 func inferAirportRootDomain(host string) string {
-	parts := strings.Split(strings.ToLower(strings.TrimSpace(host)), ".")
-	if len(parts) < 3 {
-		return host
+	h := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
+	if h == "" || !strings.Contains(h, ".") || strings.Contains(h, ":") || net.ParseIP(h) != nil {
+		return ""
 	}
-	switch parts[0] {
-	case "sub", "subs", "api", "dl", "download", "link", "links", "node", "nodes", "feed", "cdn", "www":
-		return strings.Join(parts[1:], ".")
-	default:
-		return host
+	for _, s := range nonAirportHostSuffixes {
+		if h == s || strings.HasSuffix(h, "."+s) {
+			return ""
+		}
 	}
+	if extraMultiLabelPublicSuffixes[h] {
+		return ""
+	}
+	parts := strings.Split(h, ".")
+	if len(parts) >= 2 && extraMultiLabelPublicSuffixes[parts[len(parts)-2]+"."+parts[len(parts)-1]] {
+		if len(parts) >= 3 {
+			return strings.Join(parts[len(parts)-3:], ".")
+		}
+		return ""
+	}
+	if root, err := publicsuffix.EffectiveTLDPlusOne(h); err == nil && root != "" {
+		return root
+	}
+	return ""
 }
 
 func isNoisyAirportTitle(title string) bool {
-	if title == "" || utf8.RuneCountInString(title) > 60 {
+	t := strings.TrimSpace(title)
+	if t == "" || utf8.RuneCountInString(t) > 60 {
 		return true
 	}
-	lower := strings.ToLower(title)
-	for _, noisy := range []string{
-		"just a moment", "attention required", "access denied",
-		"403 forbidden", "404 not found", "502 bad gateway", "503 service",
-		"cloudflare", "nginx", "apache2", "welcome to nginx", "error", "loading...",
-	} {
+	lower := strings.ToLower(t)
+	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "vite + ") {
+		return true
+	}
+	exact := strings.TrimSpace(strings.TrimRight(lower, ".…!"))
+	if exact == "" || noisyAirportExactTitles[exact] {
+		return true
+	}
+	for _, noisy := range noisyAirportSubstrings {
 		if strings.Contains(lower, noisy) {
 			return true
 		}
 	}
 	return false
+}
+
+func cleanHTMLText(raw string) string {
+	return strings.Join(strings.Fields(html.UnescapeString(strings.TrimSpace(raw))), " ")
+}
+
+func extractAirportNameFromHTML(body string) string {
+	if m := htmlTitleRe.FindStringSubmatch(body); len(m) == 2 {
+		cand := cleanHTMLText(m[1])
+		if !isNoisyAirportTitle(cand) {
+			return cand
+		}
+	}
+
+	head := body
+	if len(head) > 64*1024 {
+		head = head[:64*1024]
+	}
+
+	metaCandidates := make(map[string]string, 3)
+	for _, tag := range htmlMetaTagRe.FindAllString(head, -1) {
+		var propKey, nameKey, content string
+		for _, match := range htmlAttrRe.FindAllStringSubmatch(tag, -1) {
+			attrName := strings.ToLower(match[1])
+			attrVal := match[2]
+			if attrVal == "" {
+				attrVal = match[3]
+			}
+			switch attrName {
+			case "property":
+				if propKey == "" {
+					propKey = strings.ToLower(strings.TrimSpace(attrVal))
+				}
+			case "name":
+				if nameKey == "" {
+					nameKey = strings.ToLower(strings.TrimSpace(attrVal))
+				}
+			case "content":
+				if content == "" {
+					content = attrVal
+				}
+			}
+		}
+		cleaned := cleanHTMLText(content)
+		if cleaned == "" {
+			continue
+		}
+		for _, key := range []string{propKey, nameKey} {
+			switch key {
+			case "og:site_name", "application-name", "og:title":
+				if _, exists := metaCandidates[key]; !exists {
+					metaCandidates[key] = cleaned
+				}
+			}
+		}
+	}
+
+	for _, key := range []string{"og:site_name", "application-name", "og:title"} {
+		if cand := metaCandidates[key]; cand != "" && !isNoisyAirportTitle(cand) {
+			return cand
+		}
+	}
+	return ""
 }
 
 // 5. POST /api/detect-airport-name (admin)
@@ -177,26 +470,35 @@ func (rt *Router) handleDetectAirportName(w http.ResponseWriter, r *http.Request
 	if u.Port() != "" {
 		candidates[0] = u.Scheme + "://" + host + ":" + u.Port()
 	}
-	if rootDomain != host {
+	if rootDomain != "" && rootDomain != strings.ToLower(host) {
 		candidates = append(candidates, u.Scheme+"://"+rootDomain)
 	}
 	name := ""
 	for _, target := range candidates {
 		if req, reqErr := http.NewRequestWithContext(r.Context(), http.MethodGet, target, nil); reqErr == nil {
 			req.Header.Set("User-Agent", "Mozilla/5.0")
+			req.Header.Set("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8")
 			if resp, fetchErr := netutil.SafeFetch(r.Context(), req, netutil.FetchOptions{
 				Timeout:             5 * time.Second,
 				AllowPrivateForTest: rt.allowPrivateFetchForTest,
 				Transport:           rt.testHTTPTransport,
 			}); fetchErr == nil {
+				if resp.StatusCode < 200 || resp.StatusCode >= 400 {
+					_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+					_ = resp.Body.Close()
+					continue
+				}
+				ct := strings.ToLower(strings.TrimSpace(resp.Header.Get("Content-Type")))
+				if ct != "" && !strings.Contains(ct, "text/html") && !strings.Contains(ct, "application/xhtml") {
+					_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+					_ = resp.Body.Close()
+					continue
+				}
 				b, _ := io.ReadAll(io.LimitReader(resp.Body, 256*1024))
 				_ = resp.Body.Close()
-				if m := htmlTitleRe.FindStringSubmatch(string(b)); len(m) == 2 {
-					cand := strings.Join(strings.Fields(html.UnescapeString(strings.TrimSpace(m[1]))), " ")
-					if !isNoisyAirportTitle(cand) {
-						name = cand
-						break
-					}
+				if cand := extractAirportNameFromHTML(string(b)); cand != "" {
+					name = cand
+					break
 				}
 			}
 		}

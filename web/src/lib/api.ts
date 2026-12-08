@@ -778,8 +778,13 @@ export async function fetchExternalSubscriptionUrl(
   );
 }
 
-export async function detectAirportName(url: string): Promise<{ name?: string; [key: string]: unknown }> {
-  return await api.post<{ name?: string; [key: string]: unknown }>(API_ENDPOINTS.DETECT_AIRPORT_NAME, { url });
+export async function detectAirportName(
+  url: string,
+): Promise<{ name?: string; rootDomain?: string; [key: string]: unknown }> {
+  return await api.post<{ name?: string; rootDomain?: string; [key: string]: unknown }>(
+    API_ENDPOINTS.DETECT_AIRPORT_NAME,
+    { url },
+  );
 }
 
 export async function fetchPublicResource<T = unknown>(endpoint: string): Promise<{

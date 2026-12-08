@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { SubscriptionItem } from '@/core/types.js';
 import {
   AlertCircle,
@@ -153,6 +153,17 @@ const rememberedName = computed(() => (rootDomain.value ? lookupDomainName(rootD
 
 // 展示优先级：用户记住的名称 > 响应头自报名称 > 本次识别结果
 const effectiveDetectedName = computed(() => rememberedName.value || detectedName.value || localDetectedName.value);
+const normalizedSubscriptionName = computed(() => String(props.subscription?.name || '').trim());
+const hasDifferentDetectedName = computed(
+  () => Boolean(effectiveDetectedName.value) && effectiveDetectedName.value !== normalizedSubscriptionName.value,
+);
+
+watch(
+  () => props.subscription?.url,
+  () => {
+    localDetectedName.value = '';
+  },
+);
 
 const handleDetect = async () => {
   if (detecting.value || !rootDomain.value) return;
@@ -169,7 +180,8 @@ const handleDetect = async () => {
         showToast(t('subscriptions.detectNameFound', { name }), 'info');
       }
     } else {
-      showToast(t('subscriptions.detectNameNotFound', { domain: rootDomain.value }), 'warning');
+      const domain = String(result?.rootDomain || '').trim() || rootDomain.value;
+      showToast(t('subscriptions.detectNameNotFound', { domain }), 'warning');
     }
   } catch {
     showToast(t('subscriptions.detectNameFailed'), 'error');
@@ -418,7 +430,7 @@ const lastUpdateInfo = computed(() => {
           </h3>
 
           <div
-            v-if="rootDomain || (effectiveDetectedName && effectiveDetectedName !== subscription.name)"
+            v-if="rootDomain || hasDifferentDetectedName"
             class="flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-fg-muted"
           >
             <!-- 机场主域名：可点击访问官网 -->
@@ -435,7 +447,7 @@ const lastUpdateInfo = computed(() => {
               <span class="truncate">{{ rootDomain }}</span>
             </a>
             <!-- 机场识别结果：优先响应头自报名称，其次官网标题。仅作提示，不覆盖用户命名。 -->
-            <template v-if="effectiveDetectedName && effectiveDetectedName !== subscription.name">
+            <template v-if="hasDifferentDetectedName">
               <span v-if="rootDomain" aria-hidden="true" class="text-fg-subtle">·</span>
               <div
                 :title="t('subscriptions.detectedNameHint')"
@@ -454,7 +466,7 @@ const lastUpdateInfo = computed(() => {
               </div>
             </template>
             <!-- 未识别到名称时：提供手动触发识别（抓官网标题），按需请求 -->
-            <template v-else-if="rootDomain && !localDetectedName">
+            <template v-else-if="!effectiveDetectedName && rootDomain && !localDetectedName">
               <span aria-hidden="true" class="text-fg-subtle">·</span>
               <button
                 :disabled="detecting"
