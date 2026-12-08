@@ -412,6 +412,36 @@ describe('modal mobile UX regressions', () => {
     }
   });
 
+  it('places ProfileCard enabled and public switches side-by-side in one row using setting-switch-card', async () => {
+    const profile = {
+      id: 'p1',
+      name: 'BIDC',
+      enabled: true,
+      isPublic: false,
+      subscriptions: [],
+      manualNodes: [],
+      subProfiles: [],
+    };
+    const wrapper = mount(ProfileCard, {
+      props: { profile },
+      global: {
+        plugins: [createI18n({ initialLocale: 'zh-CN' })],
+      },
+    });
+
+    const switchRow = wrapper.get('[data-testid="profile-card-switches"]');
+    expect(switchRow.classes()).toEqual(expect.arrayContaining(['grid', 'grid-cols-2']));
+
+    const switchCards = switchRow.findAll('label.setting-switch-card');
+    expect(switchCards).toHaveLength(2);
+    expect(switchCards.map((card) => card.text().trim())).toEqual(['启用状态', '公开访问']);
+
+    await wrapper.get('[data-testid="profile-enabled-switch"]').trigger('click');
+    await wrapper.get('[data-testid="profile-public-switch"]').trigger('click');
+
+    expect(wrapper.emitted('change')).toEqual([[{ ...profile, enabled: false }], [{ ...profile, isPublic: true }]]);
+  });
+
   it('unifies toolbar button heights and horizontal padding across NodeActions, SubscriptionPanel, and ProfilePanel', () => {
     const i18n = createI18n({ initialLocale: 'zh-CN' });
 

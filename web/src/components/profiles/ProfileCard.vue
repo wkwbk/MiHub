@@ -54,9 +54,7 @@ const isEnabled = computed(() => props.profile?.enabled !== false);
 const isPublic = computed(() => props.profile?.isPublic === true);
 const shareCount = computed(() => Math.max(0, Number(props.profile?.shareCount || 0)));
 const shareActionLabel = computed(() =>
-  shareCount.value > 0
-    ? `${t('profileShares.manageAction')} (${shareCount.value})`
-    : t('profileShares.manageAction'),
+  shareCount.value > 0 ? `${t('profileShares.manageAction')} (${shareCount.value})` : t('profileShares.manageAction'),
 );
 
 function handleCardContextMenu(event: MouseEvent): void {
@@ -235,11 +233,7 @@ function handleCardContextMenu(event: MouseEvent): void {
         {{ t('profiles.private') }}
       </span>
 
-      <div
-        v-if="profileTags.length > 0"
-        class="flex flex-wrap items-center gap-1.5"
-        data-testid="profile-card-tags"
-      >
+      <div v-if="profileTags.length > 0" class="flex flex-wrap items-center gap-1.5" data-testid="profile-card-tags">
         <button
           v-for="tag in visibleTags"
           :key="tag"
@@ -287,28 +281,33 @@ function handleCardContextMenu(event: MouseEvent): void {
 
     <div
       :class="{ 'pointer-events-none': isSelectionMode }"
-      class="mb-2.5 grid gap-2 rounded-md border border-line bg-transparent px-3 py-2.5 text-xs"
+      class="mb-2.5 grid grid-cols-2 gap-2"
+      data-testid="profile-card-switches"
     >
-      <div class="flex items-center justify-between gap-3 text-fg-muted">
-        <span class="shrink-0">{{ t('profiles.enabledStatus') }}</span>
-        <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
-          <Switch
-            :model-value="isEnabled"
-            @update:model-value="(val) => $emit('change', { ...profile, enabled: val })"
-          />
-          <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">{{ t('profiles.enable') }}</span>
-        </label>
-      </div>
-      <div class="flex items-center justify-between gap-3 text-fg-muted">
-        <span class="shrink-0">{{ t('profiles.publicAccess') }}</span>
-        <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
-          <Switch
-            :model-value="isPublic"
-            @update:model-value="(val) => $emit('change', { ...profile, isPublic: val })"
-          />
-          <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">{{ t('profiles.publicSwitch') }}</span>
-        </label>
-      </div>
+      <label
+        class="setting-switch-card min-w-0 cursor-pointer select-none gap-2 px-3 transition-colors hover:border-line-strong"
+      >
+        <span class="truncate text-xs font-medium text-fg-muted">{{ t('profiles.enabledStatus') }}</span>
+        <Switch
+          :aria-label="t('profiles.enabledStatus')"
+          :model-value="isEnabled"
+          class="shrink-0"
+          data-testid="profile-enabled-switch"
+          @update:model-value="(val) => emit('change', { ...profile, enabled: Boolean(val) })"
+        />
+      </label>
+      <label
+        class="setting-switch-card min-w-0 cursor-pointer select-none gap-2 px-3 transition-colors hover:border-line-strong"
+      >
+        <span class="truncate text-xs font-medium text-fg-muted">{{ t('profiles.publicAccess') }}</span>
+        <Switch
+          :aria-label="t('profiles.publicAccess')"
+          :model-value="isPublic"
+          class="shrink-0"
+          data-testid="profile-public-switch"
+          @update:model-value="(val) => emit('change', { ...profile, isPublic: Boolean(val) })"
+        />
+      </label>
     </div>
 
     <div
