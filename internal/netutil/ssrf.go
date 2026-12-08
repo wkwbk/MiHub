@@ -3,6 +3,7 @@ package netutil
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -13,6 +14,104 @@ import (
 	"sync"
 	"time"
 )
+
+var (
+	// ErrBlockedDestination indicates a localhost or internal/reserved hostname was rejected.
+	ErrBlockedDestination = errors.New("blocked internal destination")
+	// ErrPrivateIP indicates a private, loopback, link-local, or reserved IP was rejected.
+	ErrPrivateIP = errors.New("blocked private or reserved IP")
+	// ErrDNSResolutionFailed indicates DNS resolution failed or returned no usable IP addresses.
+	ErrDNSResolutionFailed = errors.New("DNS resolution failed")
+)
+
+// DialOptions configures SSRF-safe IP resolution and TCP dialing.
+type DialOptions struct {
+	Timeout             time.Duration
+	KeepAlive           time.Duration
+	AllowPrivateForTest bool
+	// ExtraIPCheck runs on every literal or DNS-resolved IP before dialing.
+	// Returning a non-nil error aborts resolution/dialing immediately with that error.
+	ExtraIPCheck func(ip net.IP) error
+}
+
+func ipNetworkForDial(network string) string {
+	switch strings.ToLower(strings.TrimSpace(network)) {
+	case "tcp4", "ip4":
+		return "ip4"
+	case "tcp6", "ip6":
+		return "ip6"
+	default:
+		return "ip"
+	}
+}
+
+// ResolveSafeIP validates host against SSRF rules (and optional ExtraIPCheck), resolving DNS if needed.
+func ResolveSafeIP(ctx context.Context, network, host string, opts DialOptions) (net.IP, error) {
+	cleanHost := strings.Trim(strings.TrimSpace(host), "[]")
+	if !opts.AllowPrivateForTest && IsUnsafeHostname(cleanHost) {
+		return nil, fmt.Errorf("%w: %s", ErrBlockedDestination, cleanHost)
+	}
+	if ip := net.ParseIP(cleanHost); ip != nil {
+		if opts.ExtraIPCheck != nil {
+			if err := opts.ExtraIPCheck(ip); err != nil {
+				return ip, err
+			}
+		}
+		if !opts.AllowPrivateForTest && IsPrivateOrReservedIP(ip) {
+			return ip, fmt.Errorf("%w: %s", ErrPrivateIP, cleanHost)
+		}
+		return ip, nil
+	}
+	ips, err := net.DefaultResolver.LookupIP(ctx, ipNetworkForDial(network), cleanHost)
+	if err != nil {
+		return nil, fmt.Errorf("%w for %s: %w", ErrDNSResolutionFailed, cleanHost, err)
+	}
+	if len(ips) == 0 {
+		return nil, fmt.Errorf("%w: DNS resolution returned no IPs for %s", ErrDNSResolutionFailed, cleanHost)
+	}
+	for _, ip := range ips {
+		if opts.ExtraIPCheck != nil {
+			if err := opts.ExtraIPCheck(ip); err != nil {
+				return ip, err
+			}
+		}
+		if !opts.AllowPrivateForTest && IsPrivateOrReservedIP(ip) {
+			return ip, fmt.Errorf("%w: DNS resolved %s to %s", ErrPrivateIP, cleanHost, ip.String())
+		}
+	}
+	return ips[0], nil
+}
+
+// SafeDialContext resolves addr with SSRF protection and connects using the validated IP.
+func SafeDialContext(ctx context.Context, network, addr string, opts DialOptions) (net.Conn, error) {
+	if strings.TrimSpace(network) == "" {
+		network = "tcp"
+	}
+	timeout := opts.Timeout
+	if timeout <= 0 {
+		timeout = 15 * time.Second
+	}
+	keepAlive := opts.KeepAlive
+	if keepAlive == 0 {
+		keepAlive = 30 * time.Second
+	}
+	dialer := &net.Dialer{
+		Timeout:   timeout,
+		KeepAlive: keepAlive,
+	}
+	if opts.AllowPrivateForTest && opts.ExtraIPCheck == nil {
+		return dialer.DialContext(ctx, network, addr)
+	}
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	ip, err := ResolveSafeIP(ctx, network, host, opts)
+	if err != nil {
+		return nil, err
+	}
+	return dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+}
 
 var (
 	sharedTransportsOnce     sync.Once
@@ -28,37 +127,10 @@ func initSharedTransports() {
 		KeepAlive: 30 * time.Second,
 	}
 	safeDial := func(dialCtx context.Context, network, addr string) (net.Conn, error) {
-		host, port, err := net.SplitHostPort(addr)
-		if err != nil {
-			return nil, err
-		}
-		cleanHost := strings.Trim(strings.TrimSpace(host), "[]")
-		if IsUnsafeHostname(cleanHost) {
-			return nil, fmt.Errorf("blocked internal destination: %s", cleanHost)
-		}
-		if ip := net.ParseIP(cleanHost); ip != nil {
-			if IsPrivateOrReservedIP(ip) {
-				return nil, fmt.Errorf("blocked private or reserved IP: %s", cleanHost)
-			}
-			return baseDialer.DialContext(dialCtx, network, addr)
-		}
-		ips, err := net.DefaultResolver.LookupIP(dialCtx, "ip", cleanHost)
-		if err != nil || len(ips) == 0 {
-			if err != nil {
-				return nil, err
-			}
-			return nil, fmt.Errorf("DNS resolution returned no IPs for %s", cleanHost)
-		}
-		var chosen net.IP
-		for _, ip := range ips {
-			if IsPrivateOrReservedIP(ip) {
-				return nil, fmt.Errorf("DNS resolved %s to private/reserved IP %s", cleanHost, ip.String())
-			}
-			if chosen == nil {
-				chosen = ip
-			}
-		}
-		return baseDialer.DialContext(dialCtx, network, net.JoinHostPort(chosen.String(), port))
+		return SafeDialContext(dialCtx, network, addr, DialOptions{
+			Timeout:   15 * time.Second,
+			KeepAlive: 30 * time.Second,
+		})
 	}
 	newTransport := func(insecure, allowPrivate bool) *http.Transport {
 		dialFn := safeDial

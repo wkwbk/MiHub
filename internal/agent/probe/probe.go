@@ -844,35 +844,12 @@ func probeFallbackOne(ctx context.Context, t protocol.ProbeTarget, timeout time.
 
 	dialHost := host
 	if !allowPrivate {
-		cleanHost := strings.Trim(strings.TrimSpace(host), "[]")
-		if netutil.IsUnsafeHostname(cleanHost) {
-			res.Error = "blocked internal destination"
+		safeIP, resolveErr := netutil.ResolveSafeIP(ctx, "tcp", host, netutil.DialOptions{})
+		if resolveErr != nil {
+			res.Error = resolveErr.Error()
 			return res
 		}
-		if ip := net.ParseIP(cleanHost); ip != nil {
-			if netutil.IsPrivateOrReservedIP(ip) {
-				res.Error = "blocked private or reserved IP"
-				return res
-			}
-			dialHost = ip.String()
-		} else {
-			ips, lookupErr := net.DefaultResolver.LookupIP(ctx, "ip", cleanHost)
-			if lookupErr != nil || len(ips) == 0 {
-				if lookupErr != nil {
-					res.Error = lookupErr.Error()
-				} else {
-					res.Error = "DNS resolution returned no IPs"
-				}
-				return res
-			}
-			for _, ip := range ips {
-				if netutil.IsPrivateOrReservedIP(ip) {
-					res.Error = "blocked private or reserved IP"
-					return res
-				}
-			}
-			dialHost = ips[0].String()
-		}
+		dialHost = safeIP.String()
 	}
 
 	dialer := &net.Dialer{Timeout: timeout}

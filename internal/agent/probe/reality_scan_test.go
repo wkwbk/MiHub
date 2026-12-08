@@ -82,13 +82,21 @@ func TestScanRealityTargetPrivateGuardAndHandshake(t *testing.T) {
 	addr, cleanup := startLocalTestTLSServer(t, []string{"h2", "http/1.1"}, tls.VersionTLS13, tls.VersionTLS13)
 	defer cleanup()
 
-	// SSRF guard blocks loopback without allowPrivate
+	// SSRF guard blocks loopback IP and unsafe hostnames without allowPrivate
 	blocked, err := ScanRealityTarget(context.Background(), addr, "localhost", 0, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if !blocked.PrivateTarget || blocked.Feasible {
 		t.Fatalf("expected privateTarget=true and feasible=false when allowPrivate=false, got %+v", blocked)
+	}
+
+	blockedHost, err := ScanRealityTarget(context.Background(), "localhost:443", "localhost", 0, false)
+	if err != nil {
+		t.Fatalf("unexpected error for localhost: %v", err)
+	}
+	if !blockedHost.PrivateTarget || blockedHost.Feasible {
+		t.Fatalf("expected localhost to be blocked as private/unsafe when allowPrivate=false, got %+v", blockedHost)
 	}
 
 	// With allowPrivate=true, captures TLS 1.3, h2, X25519, SANs, cert chain bytes

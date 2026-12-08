@@ -184,10 +184,12 @@ func TestEvaluateRouteMatching(t *testing.T) {
 		},
 	}
 
-	// 1. Private IP -> blocked
-	res1 := EvaluateRoute(protocol.RouteTestRequest{WorkerID: "w1", IP: "192.168.10.5"}, rules, outbounds, balancers)
-	if !res1.Matched || res1.FinalOutboundTag != "blocked" || res1.ActionType != "outbound" {
-		t.Fatalf("expected private IP to hit blocked, got %+v", res1)
+	// 1. Private IP -> blocked (including CGNAT and IPv6 loopback)
+	for _, privIP := range []string{"192.168.10.5", "100.64.0.1", "::1"} {
+		res1 := EvaluateRoute(protocol.RouteTestRequest{WorkerID: "w1", IP: privIP}, rules, outbounds, balancers)
+		if !res1.Matched || res1.FinalOutboundTag != "blocked" || res1.ActionType != "outbound" {
+			t.Fatalf("expected private IP %s to hit blocked, got %+v", privIP, res1)
+		}
 	}
 
 	// 2. OpenAI domain + port 443 + tcp -> balancer us-auto with candidates [us-1, us-2]

@@ -244,10 +244,6 @@ func probeCloudflareHTTPHeaders(ctx context.Context, tlsConn *tls.Conn, host str
 	return isCloudflareHTTPHeaders(resp.Header)
 }
 
-func isPrivateOrReservedIP(ip net.IP) bool {
-	return netutil.IsPrivateOrReservedIP(ip)
-}
-
 func splitRealityTarget(raw string) (string, int, error) {
 	target := strings.TrimSpace(raw)
 	if target == "" {
@@ -365,56 +361,38 @@ func writeProxyProtocolHeader(conn net.Conn, xver int) error {
 }
 
 func safeDialReality(ctx context.Context, host string, port int, allowPrivate bool) (net.Conn, string, bool, error) {
-	if ip := net.ParseIP(host); ip != nil {
-		if isCloudflareIP(ip) {
+	ip, err := netutil.ResolveSafeIP(ctx, "tcp", host, netutil.DialOptions{
+		AllowPrivateForTest: allowPrivate,
+		ExtraIPCheck: func(candidate net.IP) error {
+			if isCloudflareIP(candidate) {
+				return errCloudflareTargetExcluded
+			}
+			return nil
+		},
+	})
+	if err != nil {
+		ipStr := ""
+		if ip != nil {
+			ipStr = ip.String()
+		}
+		if errors.Is(err, errCloudflareTargetExcluded) {
+			return nil, ipStr, false, errCloudflareTargetExcluded
+		}
+		if errors.Is(err, netutil.ErrBlockedDestination) || errors.Is(err, netutil.ErrPrivateIP) {
+			return nil, ipStr, true, errPrivateTargetBlocked
+		}
+		return nil, ipStr, false, err
+	}
+	isPriv := netutil.IsPrivateOrReservedIP(ip)
+	cleanHost := strings.Trim(strings.TrimSpace(host), "[]")
+	if !isPriv && net.ParseIP(cleanHost) == nil {
+		if cname, cErr := net.DefaultResolver.LookupCNAME(ctx, cleanHost); cErr == nil && isCloudflareHostname(cname) {
 			return nil, ip.String(), false, errCloudflareTargetExcluded
 		}
-		priv := isPrivateOrReservedIP(ip)
-		if priv && !allowPrivate {
-			return nil, ip.String(), true, errPrivateTargetBlocked
-		}
-		d := &net.Dialer{}
-		conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(ip.String(), strconv.Itoa(port)))
-		return conn, ip.String(), priv, err
 	}
-
-	ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
-	if err != nil {
-		return nil, "", false, err
-	}
-	if len(ips) == 0 {
-		return nil, "", false, fmt.Errorf("DNS lookup returned no addresses for %s", host)
-	}
-
-	for _, addr := range ips {
-		if isCloudflareIP(addr.IP) {
-			return nil, addr.IP.String(), false, errCloudflareTargetExcluded
-		}
-	}
-
-	var chosenIP string
-	var chosenPrivate bool
-	for _, addr := range ips {
-		priv := isPrivateOrReservedIP(addr.IP)
-		if priv && !allowPrivate {
-			continue
-		}
-		chosenIP = addr.IP.String()
-		chosenPrivate = priv
-		break
-	}
-	if chosenIP == "" {
-		return nil, ips[0].IP.String(), true, errPrivateTargetBlocked
-	}
-	if !chosenPrivate {
-		if cname, err := net.DefaultResolver.LookupCNAME(ctx, host); err == nil && isCloudflareHostname(cname) {
-			return nil, chosenIP, false, errCloudflareTargetExcluded
-		}
-	}
-
 	d := &net.Dialer{}
-	conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(chosenIP, strconv.Itoa(port)))
-	return conn, chosenIP, chosenPrivate, err
+	conn, dialErr := d.DialContext(ctx, "tcp", net.JoinHostPort(ip.String(), strconv.Itoa(port)))
+	return conn, ip.String(), isPriv, dialErr
 }
 
 func probeSingleReality(ctx context.Context, dialHost string, port int, sni string, xver int, allowPrivate bool, timeout time.Duration) protocol.RealityScanResult {

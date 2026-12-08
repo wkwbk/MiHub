@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/netutil"
 )
 
 // RouteRuleWithSource pairs a RoutingRuleSpec with its human-readable origin (e.g. local or profile name).
@@ -31,32 +32,6 @@ var builtinGeositeSuffixes = map[string][]string{
 		"doubleclick.net", "googlesyndication.com", "googleadservices.com", "adservice.google.com",
 		"ads.pubmatic.com", "adnxs.com", "applovin.com", "umeng.com",
 	},
-}
-
-var privateIPv4CIDRs = mustParseCIDRs([]string{
-	"10.0.0.0/8",
-	"127.0.0.0/8",
-	"169.254.0.0/16",
-	"172.16.0.0/12",
-	"192.168.0.0/16",
-	"100.64.0.0/10",
-	"0.0.0.0/8",
-})
-
-var privateIPv6CIDRs = mustParseCIDRs([]string{
-	"::1/128",
-	"fc00::/7",
-	"fe80::/10",
-})
-
-func mustParseCIDRs(list []string) []*net.IPNet {
-	out := make([]*net.IPNet, 0, len(list))
-	for _, s := range list {
-		if _, cidr, err := net.ParseCIDR(s); err == nil {
-			out = append(out, cidr)
-		}
-	}
-	return out
 }
 
 func resolveDefaultOutboundTag(outbounds []protocol.OutboundSpec) string {
@@ -404,26 +379,6 @@ func matchDomainPattern(raw, host string) (bool, string) {
 	}
 }
 
-func isPrivateIP(ip net.IP) bool {
-	if ip == nil {
-		return false
-	}
-	if ip4 := ip.To4(); ip4 != nil {
-		for _, c := range privateIPv4CIDRs {
-			if c.Contains(ip4) {
-				return true
-			}
-		}
-		return false
-	}
-	for _, c := range privateIPv6CIDRs {
-		if c.Contains(ip) {
-			return true
-		}
-	}
-	return false
-}
-
 func matchIPPattern(raw string, ip net.IP) (bool, string) {
 	pat := strings.TrimSpace(raw)
 	if pat == "" {
@@ -431,7 +386,7 @@ func matchIPPattern(raw string, ip net.IP) (bool, string) {
 	}
 	lower := strings.ToLower(pat)
 	if lower == "geoip:private" {
-		return isPrivateIP(ip), ""
+		return netutil.IsPrivateOrReservedIP(ip), ""
 	}
 	if strings.HasPrefix(lower, "geoip:") || strings.HasPrefix(lower, "ext:") {
 		return false, fmt.Sprintf("离线模拟未加载 GeoIP 数据库，未展开 %q（仅内置 geoip:private 与 CIDR 精确匹配）", pat)

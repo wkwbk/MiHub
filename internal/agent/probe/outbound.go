@@ -280,54 +280,24 @@ func probeDirectOutbound(ctx context.Context, ob protocol.OutboundSpec, testURL 
 	}
 
 	dialNet := "tcp"
-	ipNet := "ip"
 	switch strings.ToLower(strings.TrimSpace(ob.DomainStrategy)) {
 	case "ipv4_only":
 		dialNet = "tcp4"
-		ipNet = "ip4"
 	case "ipv6_only":
 		dialNet = "tcp6"
-		ipNet = "ip6"
 	}
 
 	var customTr http.RoundTripper
 	if dialNet != "tcp" {
-		dialer := &net.Dialer{Timeout: timeout}
 		tr := &http.Transport{
 			Proxy:               nil,
 			DisableKeepAlives:   true,
 			TLSHandshakeTimeout: timeout,
 			DialContext: func(dCtx context.Context, _, addr string) (net.Conn, error) {
-				if allowPrivate {
-					return dialer.DialContext(dCtx, dialNet, addr)
-				}
-				host, port, err := net.SplitHostPort(addr)
-				if err != nil {
-					return nil, err
-				}
-				cleanHost := strings.Trim(strings.TrimSpace(host), "[]")
-				if netutil.IsUnsafeHostname(cleanHost) {
-					return nil, fmt.Errorf("blocked internal destination: %s", cleanHost)
-				}
-				if ip := net.ParseIP(cleanHost); ip != nil {
-					if netutil.IsPrivateOrReservedIP(ip) {
-						return nil, fmt.Errorf("blocked private or reserved IP: %s", cleanHost)
-					}
-					return dialer.DialContext(dCtx, dialNet, addr)
-				}
-				ips, err := net.DefaultResolver.LookupIP(dCtx, ipNet, cleanHost)
-				if err != nil || len(ips) == 0 {
-					if err != nil {
-						return nil, err
-					}
-					return nil, fmt.Errorf("DNS resolution returned no IPs for %s", cleanHost)
-				}
-				for _, ip := range ips {
-					if netutil.IsPrivateOrReservedIP(ip) {
-						return nil, fmt.Errorf("DNS resolved %s to private/reserved IP %s", cleanHost, ip.String())
-					}
-				}
-				return dialer.DialContext(dCtx, dialNet, net.JoinHostPort(ips[0].String(), port))
+				return netutil.SafeDialContext(dCtx, dialNet, addr, netutil.DialOptions{
+					Timeout:             timeout,
+					AllowPrivateForTest: allowPrivate,
+				})
 			},
 		}
 		defer tr.CloseIdleConnections()

@@ -2,6 +2,7 @@ package netutil
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -270,4 +271,58 @@ func TestSafeFetchStrictRedirectBlockingAndCredentialStripping(t *testing.T) {
 	if redirectedBody != `{"hello":"world"}` {
 		t.Fatalf("expected 307 redirect to preserve POST body, got %q", redirectedBody)
 	}
+}
+
+func TestResolveSafeIPAndSafeDialContext(t *testing.T) {
+	ctx := context.Background()
+
+	for _, host := range []string{"localhost", "svc.local", "metadata.google.internal"} {
+		if _, err := ResolveSafeIP(ctx, "tcp", host, DialOptions{}); !errors.Is(err, ErrBlockedDestination) {
+			t.Fatalf("expected ErrBlockedDestination for %q, got %v", host, err)
+		}
+	}
+
+	for _, host := range []string{"127.0.0.1", "10.0.0.1", "[::1]"} {
+		if _, err := ResolveSafeIP(ctx, "tcp", host, DialOptions{}); !errors.Is(err, ErrPrivateIP) {
+			t.Fatalf("expected ErrPrivateIP for %q, got %v", host, err)
+		}
+	}
+
+	sentinel := errors.New("custom ip rejection")
+	gotIP, err := ResolveSafeIP(ctx, "tcp", "8.8.8.8", DialOptions{
+		ExtraIPCheck: func(ip net.IP) error {
+			if ip.Equal(net.ParseIP("8.8.8.8")) {
+				return sentinel
+			}
+			return nil
+		},
+	})
+	if !errors.Is(err, sentinel) || gotIP == nil || !gotIP.Equal(net.ParseIP("8.8.8.8")) {
+		t.Fatalf("expected sentinel error and returned IP 8.8.8.8, got ip=%v err=%v", gotIP, err)
+	}
+
+	if _, err := SafeDialContext(ctx, "tcp", "127.0.0.1:1", DialOptions{}); !errors.Is(err, ErrPrivateIP) {
+		t.Fatalf("expected SafeDialContext to reject loopback without AllowPrivateForTest, got %v", err)
+	}
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("net.Listen: %v", err)
+	}
+	defer ln.Close()
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if c, acceptErr := ln.Accept(); acceptErr == nil {
+			_ = c.Close()
+		}
+	}()
+
+	conn, err := SafeDialContext(ctx, "tcp", ln.Addr().String(), DialOptions{AllowPrivateForTest: true})
+	if err != nil {
+		t.Fatalf("expected AllowPrivateForTest SafeDialContext to succeed, got %v", err)
+	}
+	_ = conn.Close()
+	<-done
 }

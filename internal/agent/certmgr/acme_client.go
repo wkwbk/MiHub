@@ -212,7 +212,7 @@ func (c *acmeClient) postJWS(ctx context.Context, targetURL string, payload any,
 		if err != nil {
 			return nil, 0, err
 		}
-		body, readErr := io.ReadAll(resp.Body)
+		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
 		_ = resp.Body.Close()
 		if nextNonce := strings.TrimSpace(resp.Header.Get("Replay-Nonce")); nextNonce != "" {
 			c.nonce = nextNonce
@@ -258,7 +258,7 @@ func (m *Manager) startACMEOrder(ctx context.Context, domain, email string) (*ac
 		return nil, acmeOrder{}, "", "", fmt.Errorf("fetch ACME directory %s: %w", dirURL, err)
 	}
 	var dir acmeDirectory
-	err = json.NewDecoder(respDir.Body).Decode(&dir)
+	err = json.NewDecoder(io.LimitReader(respDir.Body, 1<<20)).Decode(&dir)
 	_ = respDir.Body.Close()
 	if err != nil || dir.NewNonce == "" || dir.NewAccount == "" || dir.NewOrder == "" {
 		return nil, acmeOrder{}, "", "", fmt.Errorf("invalid ACME directory from %s: %v", dirURL, err)
@@ -591,7 +591,7 @@ func (c *acmeClient) postRawJWS(ctx context.Context, targetURL string) (http.Hea
 		return nil, 0, nil, err
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
 	if nextNonce := strings.TrimSpace(resp.Header.Get("Replay-Nonce")); nextNonce != "" {
 		c.nonce = nextNonce
 	}

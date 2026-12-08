@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -142,27 +143,19 @@ func (s *probeService) probeSingleTCP(ctx context.Context, task tcpingTarget, ti
 	if task.Host == "" || task.Port < 1 || task.Port > 65535 {
 		return map[string]any{"status": "error", "latency": -1, "mode": "tcping", "message": "Invalid host or port"}
 	}
-	if !s.allowPrivateTcping && isUnsafeProbeHost(task.Host) {
-		return map[string]any{"status": "error", "latency": -1, "mode": "tcping", "message": "Private or restricted address"}
-	}
 	targetAddr := net.JoinHostPort(task.Host, strconv.Itoa(task.Port))
-	if !s.allowPrivateTcping && net.ParseIP(task.Host) == nil {
-		ips, dnsErr := net.DefaultResolver.LookupIP(ctx, "ip", task.Host)
-		if dnsErr != nil || len(ips) == 0 {
-			return map[string]any{"status": "error", "latency": -1, "mode": "tcping", "message": "DNS resolution failed"}
-		}
-		var safeIP net.IP
-		for _, ip := range ips {
-			if netutil.IsPrivateOrReservedIP(ip) {
+	if !s.allowPrivateTcping {
+		safeIP, err := netutil.ResolveSafeIP(ctx, "tcp", task.Host, netutil.DialOptions{})
+		if err != nil {
+			if errors.Is(err, netutil.ErrBlockedDestination) || errors.Is(err, netutil.ErrPrivateIP) {
 				return map[string]any{"status": "error", "latency": -1, "mode": "tcping", "message": "Private or restricted address"}
 			}
-			if safeIP == nil {
-				safeIP = ip
+			if errors.Is(err, netutil.ErrDNSResolutionFailed) {
+				return map[string]any{"status": "error", "latency": -1, "mode": "tcping", "message": "DNS resolution failed"}
 			}
+			return map[string]any{"status": "error", "latency": -1, "mode": "tcping", "message": err.Error()}
 		}
-		if safeIP != nil {
-			targetAddr = net.JoinHostPort(safeIP.String(), strconv.Itoa(task.Port))
-		}
+		targetAddr = net.JoinHostPort(safeIP.String(), strconv.Itoa(task.Port))
 	}
 
 	started := time.Now()
@@ -368,16 +361,6 @@ func (s *probeService) queryCloudflareDoH(ctx context.Context, domain string) st
 		}
 	}
 	return ""
-}
-
-func isUnsafeProbeHost(host string) bool {
-	if netutil.IsUnsafeHostname(host) {
-		return true
-	}
-	if ip := net.ParseIP(host); ip != nil && netutil.IsPrivateOrReservedIP(ip) {
-		return true
-	}
-	return false
 }
 
 func detectCDNProvider(ip, asn, org, isp string) string {

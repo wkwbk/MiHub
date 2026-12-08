@@ -111,7 +111,7 @@ func doJSON[T any](ctx context.Context, c *Client, method, reqPath string, paylo
 	}
 	defer resp.Body.Close()
 
-	rawResp, err := io.ReadAll(resp.Body)
+	rawResp, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
 		return zero, fmt.Errorf("read cloudflare response %s %s: %w", method, reqPath, err)
 	}
