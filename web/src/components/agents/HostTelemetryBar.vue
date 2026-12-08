@@ -340,14 +340,14 @@ function singboxStatusText(worker: WorkerInfo): string {
           <!-- Time Window Segmented Control -->
           <div
             v-if="worker.metrics"
-            class="inline-flex items-center rounded-md border border-line bg-inset p-0.5 text-[11px] font-mono"
+            class="inline-flex h-8 items-center rounded-md border border-line bg-inset p-0.5 text-[11px] font-mono"
             role="group"
           >
             <button
               v-for="opt in WINDOW_OPTIONS"
               :key="opt.value"
               :class="selectedWindow === opt.value ? 'bg-active text-fg font-semibold' : 'text-fg-muted hover:text-fg'"
-              class="px-2 py-0.5 rounded-md transition-colors"
+              class="inline-flex h-full items-center justify-center px-2 rounded-sm transition-colors cursor-pointer"
               type="button"
               @click="selectedWindow = opt.value"
             >
