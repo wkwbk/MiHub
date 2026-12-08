@@ -24,6 +24,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
 	"github.com/wkwbk/MiHub/internal/db"
+	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/releaseutil"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
@@ -215,6 +216,14 @@ func (s *MasterServer) WorkerToken() string {
 		return ""
 	}
 	return s.workerToken
+}
+
+// SetOutboundPolicy configures outbound HTTP policy on MasterServer's alert notifier.
+func (s *MasterServer) SetOutboundPolicy(policy netutil.OutboundPolicy) {
+	if s == nil || s.notifier == nil {
+		return
+	}
+	s.notifier.SetOutboundPolicy(policy)
 }
 
 // SetGitHubConfigProvider registers the global GitHub token and proxy resolver for MasterServer and CoreManager.

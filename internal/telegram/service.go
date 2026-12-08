@@ -19,6 +19,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/backup"
 	"github.com/wkwbk/MiHub/internal/cron"
 	"github.com/wkwbk/MiHub/internal/httpx"
+	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
@@ -64,6 +65,7 @@ type Deps struct {
 	Cron                     *cron.Scheduler
 	PublicURL                string
 	Logger                   *log.Logger
+	OutboundPolicy           netutil.OutboundPolicy
 	AllowPrivateFetchForTest bool
 	TestHTTPTransport        http.RoundTripper
 	TestBaseURL              string
@@ -72,33 +74,38 @@ type Deps struct {
 
 // Service implements outbound panel notifications and interactive Telegram Bot webhook/command handling.
 type Service struct {
-	settings                 *repo.SettingsRepo
-	data                     *repo.DataRepo
-	cache                    *repo.CacheRepo
-	backup                   *backup.Service
-	cron                     *cron.Scheduler
-	publicURL                string
-	logger                   *log.Logger
-	allowPrivateFetchForTest bool
-	testHTTPTransport        http.RoundTripper
-	testTelegramBaseURL      string
-	rotateSubscriptionToken  func(ctx context.Context, baseOrigin string, force bool, source string) (map[string]any, int)
+	settings                *repo.SettingsRepo
+	data                    *repo.DataRepo
+	cache                   *repo.CacheRepo
+	backup                  *backup.Service
+	cron                    *cron.Scheduler
+	publicURL               string
+	logger                  *log.Logger
+	outboundPolicy          netutil.OutboundPolicy
+	testTelegramBaseURL     string
+	rotateSubscriptionToken func(ctx context.Context, baseOrigin string, force bool, source string) (map[string]any, int)
 }
 
 // NewService constructs a Telegram notification and bot service.
 func NewService(deps Deps) *Service {
+	policy := deps.OutboundPolicy
+	if deps.AllowPrivateFetchForTest {
+		policy.AllowPrivate = true
+	}
+	if policy.Transport == nil && deps.TestHTTPTransport != nil {
+		policy.Transport = deps.TestHTTPTransport
+	}
 	return &Service{
-		settings:                 deps.Settings,
-		data:                     deps.Data,
-		cache:                    deps.Cache,
-		backup:                   deps.Backup,
-		cron:                     deps.Cron,
-		publicURL:                deps.PublicURL,
-		logger:                   deps.Logger,
-		allowPrivateFetchForTest: deps.AllowPrivateFetchForTest,
-		testHTTPTransport:        deps.TestHTTPTransport,
-		testTelegramBaseURL:      strings.TrimRight(strings.TrimSpace(deps.TestBaseURL), "/"),
-		rotateSubscriptionToken:  deps.RotateSubscriptionToken,
+		settings:                deps.Settings,
+		data:                    deps.Data,
+		cache:                   deps.Cache,
+		backup:                  deps.Backup,
+		cron:                    deps.Cron,
+		publicURL:               deps.PublicURL,
+		logger:                  deps.Logger,
+		outboundPolicy:          policy,
+		testTelegramBaseURL:     strings.TrimRight(strings.TrimSpace(deps.TestBaseURL), "/"),
+		rotateSubscriptionToken: deps.RotateSubscriptionToken,
 	}
 }
 
@@ -107,10 +114,17 @@ func (s *Service) SetBaseURL(baseURL string) {
 	s.testTelegramBaseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
 }
 
+// SetOutboundPolicy updates the outbound HTTP policy (private-network allowance and custom transport).
+func (s *Service) SetOutboundPolicy(policy netutil.OutboundPolicy) {
+	s.outboundPolicy = policy
+}
+
 // ConfigureNetworkTestHooks configures private network allowance and custom HTTP transport for unit tests.
 func (s *Service) ConfigureNetworkTestHooks(allowPrivateFetch bool, tr http.RoundTripper) {
-	s.allowPrivateFetchForTest = allowPrivateFetch
-	s.testHTTPTransport = tr
+	s.SetOutboundPolicy(netutil.OutboundPolicy{
+		AllowPrivate: allowPrivateFetch,
+		Transport:    tr,
+	})
 }
 
 func (s *Service) writeInternalError(w http.ResponseWriter, op string, err error, clientMsg string) {
@@ -172,7 +186,7 @@ func (s *Service) DispatchPanelNotification(ctx context.Context, settingsMain ma
 		if body == "" {
 			body = title
 		}
-		if notify.SendWebhook(ctx, cfg.Webhook.URL, cfg.Webhook.Secret, "mihub-panel", eventType, title, body, s.allowPrivateFetchForTest) == nil {
+		if notify.SendWebhook(ctx, cfg.Webhook.URL, cfg.Webhook.Secret, "mihub-panel", eventType, title, body, s.outboundPolicy) == nil {
 			delivered = true
 		}
 	}
@@ -188,8 +202,8 @@ func (s *Service) telegramBaseURL() string {
 
 func (s *Service) telegramHTTPClient(timeout time.Duration) *http.Client {
 	c := &http.Client{Timeout: timeout}
-	if s.testHTTPTransport != nil {
-		c.Transport = s.testHTTPTransport
+	if s.outboundPolicy.Transport != nil {
+		c.Transport = s.outboundPolicy.Transport
 	}
 	return c
 }
@@ -350,7 +364,7 @@ func (s *Service) HandleTestNotification(w http.ResponseWriter, r *http.Request)
 			})
 			return
 		}
-		if err := notify.SendWebhook(r.Context(), webhookURL, webhookSecret, "mihub-panel", "test", "MiHub 通知测试", whBody, s.allowPrivateFetchForTest); err != nil {
+		if err := notify.SendWebhook(r.Context(), webhookURL, webhookSecret, "mihub-panel", "test", "MiHub 通知测试", whBody, s.outboundPolicy); err != nil {
 			httpx.WriteJSON(w, http.StatusBadRequest, map[string]any{
 				"success": false,
 				"error":   err.Error(),
@@ -382,7 +396,7 @@ func (s *Service) HandleTestNotification(w http.ResponseWriter, r *http.Request)
 			}
 		}
 		if hasWH {
-			if err := notify.SendWebhook(r.Context(), webhookURL, webhookSecret, "mihub-panel", "test", "MiHub 通知测试", whBody, s.allowPrivateFetchForTest); err != nil {
+			if err := notify.SendWebhook(r.Context(), webhookURL, webhookSecret, "mihub-panel", "test", "MiHub 通知测试", whBody, s.outboundPolicy); err != nil {
 				detail["webhook"] = err.Error()
 				errs = append(errs, "Webhook: "+err.Error())
 			} else {

@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestValidatePublicNetworkAndFetchURL(t *testing.T) {
@@ -325,4 +326,33 @@ func TestResolveSafeIPAndSafeDialContext(t *testing.T) {
 	}
 	_ = conn.Close()
 	<-done
+}
+
+func TestOutboundPolicyApplyToFetch(t *testing.T) {
+	trPolicy := roundTripFunc(func(r *http.Request) (*http.Response, error) { return nil, nil })
+	explicitCalled := false
+	trExplicit := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		explicitCalled = true
+		return nil, nil
+	})
+
+	// Zero policy preserves opts unchanged
+	zero := (OutboundPolicy{}).ApplyToFetch(FetchOptions{Timeout: 5 * time.Second})
+	if zero.AllowPrivateForTest || zero.Transport != nil || zero.Timeout != 5*time.Second {
+		t.Fatalf("unexpected zero policy application: %+v", zero)
+	}
+
+	// Policy populates AllowPrivateForTest and nil Transport
+	applied := (OutboundPolicy{AllowPrivate: true, Transport: trPolicy}).ApplyToFetch(FetchOptions{Timeout: 5 * time.Second})
+	if !applied.AllowPrivateForTest || applied.Transport == nil {
+		t.Fatalf("expected policy to populate AllowPrivateForTest and Transport, got %+v", applied)
+	}
+
+	// Existing explicit Transport on FetchOptions takes precedence
+	preserved := (OutboundPolicy{AllowPrivate: true, Transport: trPolicy}).ApplyToFetch(FetchOptions{Transport: trExplicit})
+	req, _ := http.NewRequest(http.MethodGet, "https://example.com", nil)
+	_, _ = preserved.Transport.RoundTrip(req)
+	if !explicitCalled {
+		t.Fatalf("expected explicit Transport to take precedence over policy Transport")
+	}
 }

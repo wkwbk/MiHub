@@ -18,6 +18,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/db"
 	"github.com/wkwbk/MiHub/internal/geoip"
+	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/repo"
 	"golang.org/x/text/encoding/simplifiedchinese"
 )
@@ -95,8 +96,11 @@ func TestSubscriptionNotificationCNGeoRefinement(t *testing.T) {
 	}))
 	defer pconlineSrv.Close()
 
-	rt.ConfigureTelegramTestBaseURL(tgSrv.URL)
-	rt.ConfigureNetworkTestHooks(true, false, nil, "", ipAPISrv.URL)
+	rt.ConfigureTestNetwork(NetworkTestConfig{
+		Outbound:        netutil.OutboundPolicy{AllowPrivate: true},
+		IPAPIEndpoint:   ipAPISrv.URL,
+		TelegramBaseURL: tgSrv.URL,
+	})
 	fetchCfg := geoip.FetchConfig{AllowPrivateForTest: true}
 	rt.probe.geo = geoip.NewClient(geoip.ClientOptions{
 		Cache:           cacheRepo,

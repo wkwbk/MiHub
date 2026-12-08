@@ -228,8 +228,8 @@ func (rt *Router) sinkDoJSON(ctx context.Context, cfg sinkConfig, method, endpoi
 	}
 	resp, err := netutil.SafeFetch(ctx, req, netutil.FetchOptions{
 		Timeout:             sinkSyncRequestTimeout,
-		AllowPrivateForTest: rt.allowPrivateFetchForTest,
-		Transport:           rt.testHTTPTransport,
+		AllowPrivateForTest: rt.outboundPolicy.AllowPrivate,
+		Transport:           rt.outboundPolicy.Transport,
 	})
 	if err != nil {
 		return 0, nil, err

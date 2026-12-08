@@ -607,8 +607,8 @@ func (rt *Router) extValidateSubscription(w http.ResponseWriter, r *http.Request
 	res := subscription.FetchSubscription(r.Context(), sub, subscription.FetchSubscriptionOptions{
 		UserAgent:           ua,
 		InsecureSkipVerify:  toBoolFlag(settingsMain["skipCertVerify"]),
-		AllowPrivateForTest: rt.allowPrivateFetchForTest,
-		Transport:           rt.testHTTPTransport,
+		AllowPrivateForTest: rt.outboundPolicy.AllowPrivate,
+		Transport:           rt.outboundPolicy.Transport,
 	})
 	if !res.Success {
 		status := http.StatusBadGateway
@@ -642,8 +642,8 @@ func (rt *Router) extRefreshSubscriptionItem(ctx context.Context, sub map[string
 		InsecureSkipVerify:  toBoolFlag(settingsMain["skipCertVerify"]),
 		ForceRefresh:        true,
 		PersistRuntime:      true,
-		AllowPrivateForTest: rt.allowPrivateFetchForTest,
-		Transport:           rt.testHTTPTransport,
+		AllowPrivateForTest: rt.outboundPolicy.AllowPrivate,
+		Transport:           rt.outboundPolicy.Transport,
 	})
 	if !res.Success && useProtectiveFallback && toBoolFlag(sub["enableNodeCache"]) {
 		if prevCount, ok := repo.ToInt64(sub["nodeCount"]); ok && prevCount > 0 {

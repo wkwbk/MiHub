@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/wkwbk/MiHub/internal/netutil"
 )
 
 func TestInferAirportRootDomain(t *testing.T) {
@@ -125,7 +127,7 @@ func TestExtractAirportNameFromHTML(t *testing.T) {
 }
 
 func TestHandleDetectAirportNameValidation(t *testing.T) {
-	rt := &Router{allowPrivateFetchForTest: true}
+	rt := &Router{outboundPolicy: netutil.OutboundPolicy{AllowPrivate: true}}
 
 	postDetect := func(targetURL string) (int, map[string]any) {
 		t.Helper()

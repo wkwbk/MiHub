@@ -65,15 +65,6 @@ func TestParseMultiProtocolURIsAndGenerateCoreConfigs(t *testing.T) {
 }
 
 func TestDetectCoreWithOptionsPrecedence(t *testing.T) {
-	origExe := executablePathFunc
-	origLookPath := lookPathFunc
-	origGOOS := targetGOOS
-	t.Cleanup(func() {
-		executablePathFunc = origExe
-		lookPathFunc = origLookPath
-		targetGOOS = origGOOS
-	})
-
 	createFakeBin := func(t *testing.T, path string) string {
 		t.Helper()
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -86,7 +77,6 @@ func TestDetectCoreWithOptionsPrecedence(t *testing.T) {
 	}
 
 	root := t.TempDir()
-	targetGOOS = "linux"
 
 	explicitBin := createFakeBin(t, filepath.Join(root, "explicit", "sing-box"))
 	exePath := filepath.Join(root, "app", "mihub-desktop")
@@ -95,28 +85,36 @@ func TestDetectCoreWithOptionsPrecedence(t *testing.T) {
 	dataDirBin := createFakeBin(t, filepath.Join(dataDir, "bin", "sing-box"))
 	pathBin := createFakeBin(t, filepath.Join(root, "sys", "sing-box"))
 
-	executablePathFunc = func() (string, error) { return exePath, nil }
-	lookPathFunc = func(file string) (string, error) {
-		if file == "sing-box" {
-			return pathBin, nil
-		}
-		return "", errors.New("not found")
+	linuxEnv := DetectOptions{
+		DataDir:        dataDir,
+		TargetGOOS:     "linux",
+		ExecutablePath: func() (string, error) { return exePath, nil },
+		LookPath: func(file string) (string, error) {
+			if file == "sing-box" {
+				return pathBin, nil
+			}
+			return "", errors.New("not found")
+		},
 	}
 
 	// 1. Explicit override wins over bundled, data_dir, and PATH
-	got := DetectCoreWithOptions(DetectOptions{ExplicitBin: explicitBin, DataDir: dataDir})
+	opts := linuxEnv
+	opts.ExplicitBin = explicitBin
+	got := DetectCoreWithOptions(opts)
 	if got.Engine != "sing-box" || got.Path != explicitBin || got.Source != "explicit" {
 		t.Fatalf("expected explicit bin, got %+v", got)
 	}
 
 	// Invalid explicit override must not fall through to bundled/PATH
-	gotInvalid := DetectCoreWithOptions(DetectOptions{ExplicitBin: filepath.Join(root, "missing-bin"), DataDir: dataDir})
+	optsInvalid := linuxEnv
+	optsInvalid.ExplicitBin = filepath.Join(root, "missing-bin")
+	gotInvalid := DetectCoreWithOptions(optsInvalid)
 	if gotInvalid.Engine != "" || gotInvalid.Path != "" || gotInvalid.Source != "" {
 		t.Fatalf("expected empty CoreInfo for invalid explicit bin, got %+v", gotInvalid)
 	}
 
 	// 2. Bundled <exeDir>/bin/sing-box wins over data_dir and PATH
-	got = DetectCoreWithOptions(DetectOptions{DataDir: dataDir})
+	got = DetectCoreWithOptions(linuxEnv)
 	if got.Engine != "sing-box" || got.Path != bundledBin || got.Source != "bundled" {
 		t.Fatalf("expected bundled bin, got %+v", got)
 	}
@@ -125,7 +123,7 @@ func TestDetectCoreWithOptionsPrecedence(t *testing.T) {
 	if err := os.Remove(bundledBin); err != nil {
 		t.Fatalf("remove bundled bin: %v", err)
 	}
-	got = DetectCoreWithOptions(DetectOptions{DataDir: dataDir})
+	got = DetectCoreWithOptions(linuxEnv)
 	if got.Engine != "sing-box" || got.Path != dataDirBin || got.Source != "data_dir" {
 		t.Fatalf("expected data_dir bin, got %+v", got)
 	}
@@ -134,24 +132,27 @@ func TestDetectCoreWithOptionsPrecedence(t *testing.T) {
 	if err := os.Remove(dataDirBin); err != nil {
 		t.Fatalf("remove data_dir bin: %v", err)
 	}
-	got = DetectCoreWithOptions(DetectOptions{DataDir: dataDir})
+	got = DetectCoreWithOptions(linuxEnv)
 	if got.Engine != "sing-box" || got.Path != pathBin || got.Source != "path" {
 		t.Fatalf("expected path bin, got %+v", got)
 	}
 
 	// 5. Fallback when nothing found
-	lookPathFunc = func(string) (string, error) { return "", errors.New("not found") }
-	got = DetectCoreWithOptions(DetectOptions{DataDir: dataDir})
+	optsNotFound := linuxEnv
+	optsNotFound.LookPath = func(string) (string, error) { return "", errors.New("not found") }
+	got = DetectCoreWithOptions(optsNotFound)
 	if got.Engine != "" || got.Path != "" || got.Source != "" {
 		t.Fatalf("expected empty CoreInfo, got %+v", got)
 	}
 
 	// 6. Windows target appends .exe automatically
-	targetGOOS = "windows"
 	winExe := filepath.Join(root, "winapp", "mihub-desktop.exe")
 	winBundled := createFakeBin(t, filepath.Join(root, "winapp", "bin", "sing-box.exe"))
-	executablePathFunc = func() (string, error) { return winExe, nil }
-	got = DetectCoreWithOptions(DetectOptions{})
+	got = DetectCoreWithOptions(DetectOptions{
+		TargetGOOS:     "windows",
+		ExecutablePath: func() (string, error) { return winExe, nil },
+		LookPath:       func(string) (string, error) { return "", errors.New("not found") },
+	})
 	if got.Engine != "sing-box" || got.Path != winBundled || got.Source != "bundled" {
 		t.Fatalf("expected windows bundled .exe bin, got %+v", got)
 	}
@@ -226,14 +227,10 @@ func TestParseExitGeoPayloadNormalization(t *testing.T) {
 }
 
 func TestRunWithOptionsDoesNotTcpFallbackUDPProtocols(t *testing.T) {
-	origExe := executablePathFunc
-	origLookPath := lookPathFunc
-	t.Cleanup(func() {
-		executablePathFunc = origExe
-		lookPathFunc = origLookPath
-	})
-	executablePathFunc = func() (string, error) { return "", errors.New("isolated") }
-	lookPathFunc = func(string) (string, error) { return "", errors.New("not found") }
+	isolatedDetect := &DetectOptions{
+		ExecutablePath: func() (string, error) { return "", errors.New("isolated") },
+		LookPath:       func(string) (string, error) { return "", errors.New("not found") },
+	}
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -265,6 +262,7 @@ func TestRunWithOptionsDoesNotTcpFallbackUDPProtocols(t *testing.T) {
 		Mode:                "latency",
 		Timeout:             2 * time.Second,
 		AllowPrivateForTest: true,
+		DetectOverrides:     isolatedDetect,
 	})
 
 	if len(results) != 3 {
@@ -290,6 +288,7 @@ func TestRunWithOptionsDoesNotTcpFallbackUDPProtocols(t *testing.T) {
 		Mode:                "latency",
 		Timeout:             2 * time.Second,
 		AllowPrivateForTest: true,
+		DetectOverrides:     isolatedDetect,
 	})
 	if len(xrayOnlyResults) != 1 || xrayOnlyResults[0].OK || xrayOnlyResults[0].ProbeMode != "unsupported" {
 		t.Fatalf("expected unsupported for tuic with xray-only, got %+v", xrayOnlyResults)
@@ -309,6 +308,7 @@ func TestRunWithOptionsDoesNotTcpFallbackUDPProtocols(t *testing.T) {
 		Mode:                "latency",
 		Timeout:             2 * time.Second,
 		AllowPrivateForTest: true,
+		DetectOverrides:     isolatedDetect,
 	})
 	if len(runtimeFailResults) != 1 || runtimeFailResults[0].OK {
 		t.Fatalf("expected failed probe result, got %+v", runtimeFailResults)

@@ -68,8 +68,8 @@ func (rt *Router) handleSubconverterTest(w http.ResponseWriter, r *http.Request)
 	started := time.Now()
 	resp, err := netutil.SafeFetch(r.Context(), req, netutil.FetchOptions{
 		Timeout:             time.Duration(timeoutMs) * time.Millisecond,
-		AllowPrivateForTest: rt.allowPrivateFetchForTest,
-		Transport:           rt.testHTTPTransport,
+		AllowPrivateForTest: rt.outboundPolicy.AllowPrivate,
+		Transport:           rt.outboundPolicy.Transport,
 	})
 	elapsed := time.Since(started).Milliseconds()
 	baseEp := endpoint.Scheme + "://" + endpoint.Host + endpoint.Path

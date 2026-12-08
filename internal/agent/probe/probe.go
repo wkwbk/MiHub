@@ -41,6 +41,7 @@ type Options struct {
 	SpeedTimeout        time.Duration
 	Concurrency         int
 	AllowPrivateForTest bool
+	DetectOverrides     *DetectOptions
 }
 
 type coreProbeItem struct {
@@ -97,11 +98,17 @@ func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Op
 	}
 
 	results := make([]protocol.ProbeResult, len(targets))
-	cores := DetectAllCores(DetectOptions{
+	detectOpts := DetectOptions{
 		ExplicitBin:     opts.CoreBin,
 		ExplicitXrayBin: opts.XrayBin,
 		DataDir:         opts.DataDir,
-	})
+	}
+	if opts.DetectOverrides != nil {
+		detectOpts.ExecutablePath = opts.DetectOverrides.ExecutablePath
+		detectOpts.LookPath = opts.DetectOverrides.LookPath
+		detectOpts.TargetGOOS = opts.DetectOverrides.TargetGOOS
+	}
+	cores := DetectAllCores(detectOpts)
 
 	singboxItems := make([]coreProbeItem, 0, len(targets))
 	xrayItems := make([]coreProbeItem, 0, len(targets))

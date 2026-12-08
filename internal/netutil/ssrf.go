@@ -214,6 +214,23 @@ type FetchOptions struct {
 	Transport           http.RoundTripper
 }
 
+// OutboundPolicy configures outbound HTTP/network policy (private-network allowance and optional custom transport).
+type OutboundPolicy struct {
+	AllowPrivate bool
+	Transport    http.RoundTripper
+}
+
+// ApplyToFetch returns a copy of opts with AllowPrivateForTest and Transport populated from p.
+func (p OutboundPolicy) ApplyToFetch(opts FetchOptions) FetchOptions {
+	if p.AllowPrivate {
+		opts.AllowPrivateForTest = true
+	}
+	if p.Transport != nil && opts.Transport == nil {
+		opts.Transport = p.Transport
+	}
+	return opts
+}
+
 // IsUnsafeHostname reports whether host is localhost, internal/local domain, or metadata host.
 func IsUnsafeHostname(host string) bool {
 	cleaned := strings.ToLower(strings.TrimSuffix(strings.Trim(strings.TrimSpace(host), "[]"), "."))

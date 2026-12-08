@@ -20,12 +20,6 @@ const (
 	EngineXray    = "xray"
 )
 
-var (
-	executablePathFunc = os.Executable
-	lookPathFunc       = exec.LookPath
-	targetGOOS         = runtime.GOOS
-)
-
 // CoreInfo describes an available local proxy core binary for real end-to-end probing.
 type CoreInfo struct {
 	Engine  string // "sing-box" | "xray" | ""
@@ -40,6 +34,25 @@ type DetectOptions struct {
 	ExplicitXrayBin string
 	DataDir         string
 	ActiveVersion   string
+	ExecutablePath  func() (string, error)
+	LookPath        func(string) (string, error)
+	TargetGOOS      string
+}
+
+func (o DetectOptions) resolvedEnv() (func() (string, error), func(string) (string, error), string) {
+	execFn := o.ExecutablePath
+	if execFn == nil {
+		execFn = os.Executable
+	}
+	lookFn := o.LookPath
+	if lookFn == nil {
+		lookFn = exec.LookPath
+	}
+	goos := strings.TrimSpace(o.TargetGOOS)
+	if goos == "" {
+		goos = runtime.GOOS
+	}
+	return execFn, lookFn, goos
 }
 
 // DetectCore locates sing-box using explicit override and standard fallback paths.
@@ -76,18 +89,20 @@ func DetectEngineWithOptions(engine string, opts DetectOptions) CoreInfo {
 		return CoreInfo{}
 	}
 
+	execPathFn, lookPathFn, goos := opts.resolvedEnv()
+
 	explicit := opts.ExplicitBin
 	if engine == EngineXray {
 		explicit = opts.ExplicitXrayBin
 	}
 	if trimmed := strings.TrimSpace(explicit); trimmed != "" {
-		if resolved := resolveBinaryCandidate(trimmed); resolved != "" && identifyEngine(resolved) == engine {
+		if resolved := resolveBinaryCandidate(trimmed, goos, lookPathFn); resolved != "" && identifyEngine(resolved) == engine {
 			return CoreInfo{Engine: engine, Path: resolved, Source: "explicit"}
 		}
 		return CoreInfo{}
 	}
 
-	binName := engineBinaryName(engine)
+	binName := engineBinaryName(engine, goos)
 	dataDir := strings.TrimSpace(opts.DataDir)
 
 	activeVer := strings.TrimSpace(opts.ActiveVersion)
@@ -101,7 +116,7 @@ func DetectEngineWithOptions(engine string, opts DetectOptions) CoreInfo {
 		}
 	}
 
-	if exePath, err := executablePathFunc(); err == nil && strings.TrimSpace(exePath) != "" {
+	if exePath, err := execPathFn(); err == nil && strings.TrimSpace(exePath) != "" {
 		if resolvedExe, err := filepath.EvalSymlinks(exePath); err == nil && strings.TrimSpace(resolvedExe) != "" {
 			exePath = resolvedExe
 		}
@@ -119,7 +134,7 @@ func DetectEngineWithOptions(engine string, opts DetectOptions) CoreInfo {
 	}
 
 	for _, name := range []string{engine, binName} {
-		if pathBin, err := lookPathFunc(name); err == nil && isExistingRegularFile(pathBin) && identifyEngine(pathBin) == engine {
+		if pathBin, err := lookPathFn(name); err == nil && isExistingRegularFile(pathBin) && identifyEngine(pathBin) == engine {
 			return CoreInfo{Engine: engine, Path: pathBin, Source: "path"}
 		}
 	}
@@ -138,8 +153,8 @@ func normalizeEngineName(engine string) string {
 	}
 }
 
-func engineBinaryName(engine string) string {
-	if targetGOOS == "windows" {
+func engineBinaryName(engine, goos string) string {
+	if goos == "windows" {
 		return engine + ".exe"
 	}
 	return engine
@@ -150,7 +165,7 @@ func isExistingRegularFile(path string) bool {
 	return err == nil && !info.IsDir()
 }
 
-func resolveBinaryCandidate(candidate string) string {
+func resolveBinaryCandidate(candidate, goos string, lookPathFn func(string) (string, error)) string {
 	trimmed := strings.TrimSpace(candidate)
 	if trimmed == "" {
 		return ""
@@ -158,13 +173,15 @@ func resolveBinaryCandidate(candidate string) string {
 	if isExistingRegularFile(trimmed) {
 		return trimmed
 	}
-	if targetGOOS == "windows" && !strings.HasSuffix(strings.ToLower(trimmed), ".exe") {
+	if goos == "windows" && !strings.HasSuffix(strings.ToLower(trimmed), ".exe") {
 		if isExistingRegularFile(trimmed + ".exe") {
 			return trimmed + ".exe"
 		}
 	}
-	if resolved, err := lookPathFunc(trimmed); err == nil && isExistingRegularFile(resolved) {
-		return resolved
+	if lookPathFn != nil {
+		if resolved, err := lookPathFn(trimmed); err == nil && isExistingRegularFile(resolved) {
+			return resolved
+		}
 	}
 	return ""
 }

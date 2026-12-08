@@ -17,8 +17,9 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/api"
 	"github.com/wkwbk/MiHub/internal/app"
-	"github.com/wkwbk/MiHub/internal/backup"
+	"github.com/wkwbk/MiHub/internal/netutil"
 )
 
 func startBatch3App(t *testing.T) *app.MasterApp {
@@ -38,8 +39,9 @@ func startBatch3App(t *testing.T) *app.MasterApp {
 	if err := instance.Start(context.Background()); err != nil {
 		t.Fatalf("app.Start: %v", err)
 	}
-	instance.Router().ConfigureNetworkTestHooks(true, false, nil, "", "")
-	instance.BackupService().SetWebdavTestOptions(backup.WebdavTestOptions{AllowPrivateForTest: true})
+	instance.Router().ConfigureTestNetwork(api.NetworkTestConfig{
+		Outbound: netutil.OutboundPolicy{AllowPrivate: true},
+	})
 	t.Cleanup(func() {
 		http.DefaultClient.CloseIdleConnections()
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

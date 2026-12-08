@@ -377,7 +377,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 				ua,
 				searchParams,
 				subName,
-				rt.allowPrivateFetchForTest,
+				rt.outboundPolicy.AllowPrivate,
 			); err == nil {
 				if !explicitZero {
 					w.Header().Set("Profile-Update-Interval", strconv.Itoa(headerHours))
@@ -412,7 +412,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 			ua,
 			searchParams,
 			subName,
-			rt.allowPrivateFetchForTest,
+			rt.outboundPolicy.AllowPrivate,
 		)
 		if err == nil {
 			if share != nil && r.Method != http.MethodHead && !verifiedShareCallback {
@@ -856,14 +856,20 @@ func anonymizeLogToken(raw string) string {
 	return fmt.Sprintf("tok_%08x", h)
 }
 
-var (
-	accessLogLightMu      sync.Mutex
-	accessLogLightSeen    = make(map[string]time.Time)
-	accessLogLightMinHits []time.Time
-)
+type accessLogLightLimiter struct {
+	mu      sync.Mutex
+	seen    map[string]time.Time
+	minHits []time.Time
+}
 
-func allowAccessLogWrite(mode, fingerprint string, isError bool) bool {
-	if strings.ToLower(strings.TrimSpace(mode)) == "full" {
+func newAccessLogLightLimiter() *accessLogLightLimiter {
+	return &accessLogLightLimiter{
+		seen: make(map[string]time.Time),
+	}
+}
+
+func (l *accessLogLightLimiter) Allow(mode, fingerprint string, isError bool) bool {
+	if l == nil || strings.ToLower(strings.TrimSpace(mode)) == "full" {
 		return true
 	}
 	now := time.Now()
@@ -871,35 +877,35 @@ func allowAccessLogWrite(mode, fingerprint string, isError bool) bool {
 	if isError {
 		cooldown = 1 * time.Minute
 	}
-	accessLogLightMu.Lock()
-	defer accessLogLightMu.Unlock()
+	l.mu.Lock()
+	defer l.mu.Unlock()
 
-	if prev, ok := accessLogLightSeen[fingerprint]; ok && now.Sub(prev) < cooldown {
+	if prev, ok := l.seen[fingerprint]; ok && now.Sub(prev) < cooldown {
 		return false
 	}
-	if len(accessLogLightSeen) > 256 {
-		for k, ts := range accessLogLightSeen {
+	if len(l.seen) > 256 {
+		for k, ts := range l.seen {
 			if now.Sub(ts) >= 5*time.Minute {
-				delete(accessLogLightSeen, k)
+				delete(l.seen, k)
 			}
 		}
-		if len(accessLogLightSeen) >= 4096 {
-			clear(accessLogLightSeen)
+		if len(l.seen) >= 4096 {
+			clear(l.seen)
 		}
 	}
 	cutoff := now.Add(-1 * time.Minute)
-	kept := accessLogLightMinHits[:0]
-	for _, ts := range accessLogLightMinHits {
+	kept := l.minHits[:0]
+	for _, ts := range l.minHits {
 		if ts.After(cutoff) {
 			kept = append(kept, ts)
 		}
 	}
-	accessLogLightMinHits = kept
-	if len(accessLogLightMinHits) >= 12 {
+	l.minHits = kept
+	if len(l.minHits) >= 12 {
 		return false
 	}
-	accessLogLightSeen[fingerprint] = now
-	accessLogLightMinHits = append(accessLogLightMinHits, now)
+	l.seen[fingerprint] = now
+	l.minHits = append(l.minHits, now)
 	return true
 }
 
@@ -1018,7 +1024,7 @@ func (rt *Router) recordSubscriptionAccessAsync(
 				persistMode = "light"
 			}
 			fpKey := fmt.Sprintf("%s|%s|%s|%s", clientIP, profileID, targetFormat, accessStatus)
-			if allowAccessLogWrite(persistMode, fpKey, accessStatus == "error") {
+			if rt.accessLogLimiter.Allow(persistMode, fpKey, accessStatus == "error") {
 				geoCountry := strings.TrimSpace(geo.CountryCode)
 				if geoCountry == "" {
 					geoCountry = strings.TrimSpace(geo.Country)
@@ -1310,8 +1316,8 @@ func (rt *Router) collectAndBuildSubscription(
 		InsecureSkipVerify:  toBoolFlag(settingsMain["skipCertVerify"]),
 		ForceRefresh:        forceRefresh,
 		PersistRuntime:      true,
-		AllowPrivateForTest: rt.allowPrivateFetchForTest,
-		Transport:           rt.testHTTPTransport,
+		AllowPrivateForTest: rt.outboundPolicy.AllowPrivate,
+		Transport:           rt.outboundPolicy.Transport,
 	})
 	fetchBySubID := make(map[string]subscription.FetchSubscriptionResult, len(remoteSubs))
 	for idx, sub := range remoteSubs {
@@ -1816,7 +1822,7 @@ func (rt *Router) buildGeneratorOptions(
 		targetNorm = strings.ToLower(strings.TrimSpace(searchParams["client"]))
 	}
 	if targetNorm == "shadowrocket" && tplSrc.Kind == "custom" && subscription.UsesShadowrocketRuleBundle(tplText) {
-		ruleBundle = subscription.LoadShadowrocketRuleBundle(ctx, rt.cache, isChinaClient, rt.allowPrivateFetchForTest, rt.testHTTPTransport, "")
+		ruleBundle = subscription.LoadShadowrocketRuleBundle(ctx, rt.cache, isChinaClient, rt.outboundPolicy.AllowPrivate, rt.outboundPolicy.Transport, "")
 	}
 
 	return subscription.BuiltinGeneratorOptions{
@@ -1872,7 +1878,7 @@ func (rt *Router) resolveTemplateSource(ctx context.Context, plan subscription.T
 		headers["X-MiHub-Template-Warning"] = "custom template not found: " + desc.Value
 		return subscription.TemplateSourceDescriptor{Kind: "none"}, "", headers
 	case "remote":
-		res, err := subscription.FetchRemoteTemplateWithCache(ctx, rt.cache, desc.Value, rt.allowPrivateFetchForTest, rt.testHTTPTransport)
+		res, err := subscription.FetchRemoteTemplateWithCache(ctx, rt.cache, desc.Value, rt.outboundPolicy.AllowPrivate, rt.outboundPolicy.Transport)
 		if err != nil {
 			headers["X-MiHub-Template-Warning"] = err.Error()
 			return subscription.TemplateSourceDescriptor{Kind: "none"}, "", headers

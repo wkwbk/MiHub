@@ -69,9 +69,8 @@ var (
 type probeService struct {
 	cache              *repo.CacheRepo
 	geo                *geoip.Client
-	allowPrivateFetch  bool
+	outbound           netutil.OutboundPolicy
 	allowPrivateTcping bool
-	httpTransport      http.RoundTripper
 	dohEndpoint        string
 }
 
@@ -86,32 +85,39 @@ type inspectNodeInput struct {
 	URL string
 }
 
-func newProbeService(cache *repo.CacheRepo) *probeService {
-	return &probeService{
-		cache: cache,
-		geo:   geoip.NewClient(geoip.ClientOptions{Cache: cache}),
+func newProbeService(cache *repo.CacheRepo, outbound netutil.OutboundPolicy) *probeService {
+	s := &probeService{
+		cache:    cache,
+		outbound: outbound,
 	}
+	s.rebuildGeoClient(geoip.FetchConfig{
+		AllowPrivateForTest: outbound.AllowPrivate,
+		Transport:           outbound.Transport,
+	}, "")
+	return s
 }
 
-func (s *probeService) ConfigureTestHooks(allowPrivateFetch, allowPrivateTcping bool, tr http.RoundTripper, dohEp, ipApiEp string) {
-	s.allowPrivateFetch = allowPrivateFetch
-	s.allowPrivateTcping = allowPrivateTcping
-	s.httpTransport = tr
-	s.dohEndpoint = dohEp
-	fetchCfg := geoip.FetchConfig{
-		AllowPrivateForTest: allowPrivateFetch,
-		Transport:           tr,
-	}
+func (s *probeService) rebuildGeoClient(fetchCfg geoip.FetchConfig, ipApiEp string) {
 	opts := geoip.ClientOptions{
 		Cache: s.cache,
 		Fetch: fetchCfg,
 	}
-	if ipApiEp != "" || tr != nil {
+	if ipApiEp != "" || fetchCfg.Transport != nil {
 		opts.BatchProvider = &geoip.IPAPIBatchProvider{Endpoint: ipApiEp, Fetch: fetchCfg}
 		opts.SingleFallbacks = []geoip.SingleProvider{}
 		opts.CNProviders = []geoip.CNLocationProvider{}
 	}
 	s.geo = geoip.NewClient(opts)
+}
+
+func (s *probeService) ConfigureTestNetwork(cfg NetworkTestConfig) {
+	s.outbound = cfg.Outbound
+	s.allowPrivateTcping = cfg.AllowPrivateTcping
+	s.dohEndpoint = cfg.DoHEndpoint
+	s.rebuildGeoClient(geoip.FetchConfig{
+		AllowPrivateForTest: cfg.Outbound.AllowPrivate,
+		Transport:           cfg.Outbound.Transport,
+	}, cfg.IPAPIEndpoint)
 }
 
 // Tcping runs concurrent TCP dial probes (concurrency 10) with SSRF/private-IP guards.
@@ -337,11 +343,9 @@ func (s *probeService) queryCloudflareDoH(ctx context.Context, domain string) st
 		return ""
 	}
 	req.Header.Set("Accept", "application/dns-json")
-	resp, err := netutil.SafeFetch(ctx, req, netutil.FetchOptions{
-		Timeout:             5 * time.Second,
-		AllowPrivateForTest: s.allowPrivateFetch,
-		Transport:           s.httpTransport,
-	})
+	resp, err := netutil.SafeFetch(ctx, req, s.outbound.ApplyToFetch(netutil.FetchOptions{
+		Timeout: 5 * time.Second,
+	}))
 	if err != nil {
 		return ""
 	}

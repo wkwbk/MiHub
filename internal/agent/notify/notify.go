@@ -71,12 +71,12 @@ func DefaultConfig() Config {
 
 // Notifier dispatches rate-limited operational alerts to Telegram and Webhook endpoints.
 type Notifier struct {
-	mu                  sync.Mutex
-	cooldown            time.Duration
-	lastSent            map[string]time.Time
-	client              *http.Client
-	telegramBaseURL     string
-	allowPrivateForTest bool
+	mu              sync.Mutex
+	cooldown        time.Duration
+	lastSent        map[string]time.Time
+	client          *http.Client
+	telegramBaseURL string
+	policy          netutil.OutboundPolicy
 }
 
 // NewNotifier creates a Notifier with 30-minute per-event cooldown deduplication.
@@ -89,12 +89,40 @@ func NewNotifier() *Notifier {
 	}
 }
 
+// SetOutboundPolicy updates the outbound HTTP policy (private-network allowance and custom transport).
+func (n *Notifier) SetOutboundPolicy(policy netutil.OutboundPolicy) {
+	if n == nil {
+		return
+	}
+	n.mu.Lock()
+	n.policy = policy
+	n.mu.Unlock()
+}
+
+// SetTelegramBaseURL overrides the Telegram Bot API base URL for unit tests.
+func (n *Notifier) SetTelegramBaseURL(baseURL string) {
+	if n == nil {
+		return
+	}
+	n.mu.Lock()
+	n.telegramBaseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	n.mu.Unlock()
+}
+
 // SetAllowPrivateForTest toggles SSRF private/loopback relaxation strictly for unit tests.
 func (n *Notifier) SetAllowPrivateForTest(allow bool) {
 	if n == nil {
 		return
 	}
-	n.allowPrivateForTest = allow
+	n.mu.Lock()
+	n.policy.AllowPrivate = allow
+	n.mu.Unlock()
+}
+
+func (n *Notifier) snapshotOutbound() (string, netutil.OutboundPolicy) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.telegramBaseURL, n.policy
 }
 
 func (n *Notifier) shouldDeliverEvent(cfg *Config, eventType string) bool {
@@ -170,7 +198,8 @@ func (n *Notifier) deliver(ctx context.Context, cfg *Config, eventType, title, b
 }
 
 func (n *Notifier) sendTelegram(ctx context.Context, token, chatID, title, body string) error {
-	base := strings.TrimRight(strings.TrimSpace(n.telegramBaseURL), "/")
+	base, policy := n.snapshotOutbound()
+	base = strings.TrimRight(strings.TrimSpace(base), "/")
 	if base == "" {
 		base = "https://api.telegram.org"
 	}
@@ -185,7 +214,11 @@ func (n *Notifier) sendTelegram(ctx context.Context, token, chatID, title, body 
 		return sanitizeTelegramError(err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := n.client.Do(req)
+	client := n.client
+	if policy.Transport != nil {
+		client = &http.Client{Timeout: n.client.Timeout, Transport: policy.Transport}
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return sanitizeTelegramError(err)
 	}
@@ -200,11 +233,12 @@ func (n *Notifier) sendTelegram(ctx context.Context, token, chatID, title, body 
 }
 
 func (n *Notifier) sendWebhook(ctx context.Context, rawURL, secret, eventType, title, body string) error {
-	return SendWebhook(ctx, rawURL, secret, "mihub-master-agent", eventType, title, body, n.allowPrivateForTest)
+	_, policy := n.snapshotOutbound()
+	return SendWebhook(ctx, rawURL, secret, "mihub-master-agent", eventType, title, body, policy)
 }
 
 // SendWebhook dispatches a signed JSON webhook POST with SSRF protection.
-func SendWebhook(ctx context.Context, rawURL, secret, source, eventType, title, body string, allowPrivateForTest bool) error {
+func SendWebhook(ctx context.Context, rawURL, secret, source, eventType, title, body string, policy netutil.OutboundPolicy) error {
 	trimmedSource := strings.TrimSpace(source)
 	if trimmedSource == "" {
 		trimmedSource = "mihub-master-agent"
@@ -217,7 +251,7 @@ func SendWebhook(ctx context.Context, rawURL, secret, source, eventType, title, 
 		"timestamp": time.Now().UTC().Format(time.RFC3339),
 	})
 	trimmedURL := strings.TrimSpace(rawURL)
-	if !allowPrivateForTest {
+	if !policy.AllowPrivate {
 		if _, err := netutil.ValidatePublicNetworkURL(trimmedURL); err != nil {
 			return fmt.Errorf("webhook URL rejected: %w", err)
 		}
@@ -230,10 +264,9 @@ func SendWebhook(ctx context.Context, rawURL, secret, source, eventType, title, 
 	if strings.TrimSpace(secret) != "" {
 		req.Header.Set("X-MiHub-Secret", strings.TrimSpace(secret))
 	}
-	resp, err := netutil.SafeFetch(ctx, req, netutil.FetchOptions{
-		Timeout:             10 * time.Second,
-		AllowPrivateForTest: allowPrivateForTest,
-	})
+	resp, err := netutil.SafeFetch(ctx, req, policy.ApplyToFetch(netutil.FetchOptions{
+		Timeout: 10 * time.Second,
+	}))
 	if err != nil {
 		return err
 	}

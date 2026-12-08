@@ -29,9 +29,9 @@ func TestNotifierTelegramWebhookAndCooldown(t *testing.T) {
 	defer whSrv.Close()
 
 	n := NewNotifier()
-	n.telegramBaseURL = tgSrv.URL
+	n.SetTelegramBaseURL(tgSrv.URL)
 	n.cooldown = time.Minute
-	n.allowPrivateForTest = true
+	n.SetAllowPrivateForTest(true)
 
 	cfg := DefaultConfig()
 	cfg.Enabled = true

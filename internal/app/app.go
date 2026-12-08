@@ -22,6 +22,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/cron"
 	"github.com/wkwbk/MiHub/internal/db"
 	"github.com/wkwbk/MiHub/internal/logging"
+	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/webui"
 )
@@ -155,8 +156,8 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	}
 
 	var (
-		logMgr      = a.opts.LogManager
-		ownedLogMgr bool
+		logMgr          = a.opts.LogManager
+		ownedLogMgr     bool
 		effectiveLogger = a.opts.Logger
 	)
 	if logMgr == nil {
@@ -342,41 +343,48 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		}
 	}
 
+	outboundPolicy := netutil.OutboundPolicy{
+		AllowPrivate: a.opts.AllowPrivateFetch,
+	}
+	master.SetOutboundPolicy(outboundPolicy)
 	backupSvc := backup.NewService(database, settingsRepo, cacheRepo, dataRepo, guestbookRepo, master)
+	backupSvc.SetOutboundPolicy(outboundPolicy)
 	cronScheduler := cron.NewScheduler(cron.Deps{
-		DB:           database,
-		Settings:     settingsRepo,
-		Cache:        cacheRepo,
-		Data:         dataRepo,
-		AccessLogs:   accessLogRepo,
-		AuditLogs:    auditLogRepo,
-		ErrorReports: errorReportRepo,
-		Backup:       backupSvc,
-		Logger:       a.opts.Logger,
+		DB:             database,
+		Settings:       settingsRepo,
+		Cache:          cacheRepo,
+		Data:           dataRepo,
+		AccessLogs:     accessLogRepo,
+		AuditLogs:      auditLogRepo,
+		ErrorReports:   errorReportRepo,
+		Backup:         backupSvc,
+		Logger:         a.opts.Logger,
+		OutboundPolicy: outboundPolicy,
 	})
 
 	webHandler := webui.NewHandler(a.opts.StaticFS, a.opts.DevProxyURL)
 	router := api.NewRouter(api.RouterOptions{
-		Auth:         authSvc,
-		Settings:     settingsRepo,
-		Cache:        cacheRepo,
-		Data:         dataRepo,
-		Guestbook:    guestbookRepo,
-		AccessLogs:   accessLogRepo,
-		AuditLogs:    auditLogRepo,
-		ErrorReports: errorReportRepo,
-		Backup:       backupSvc,
-		Cron:         cronScheduler,
-		Master:       master,
-		System:       a,
-		WebUI:        webHandler,
-		StaticFS:     a.opts.StaticFS,
-		CORSOrigins:  a.opts.CORSOrigins,
-		DevProxyURL:  a.opts.DevProxyURL,
-		PublicURL:    a.opts.PublicURL,
-		CronSecret:   a.opts.CronSecret,
-		Logger:       a.opts.Logger,
-		LogManager:   a.logMgr,
+		Auth:           authSvc,
+		Settings:       settingsRepo,
+		Cache:          cacheRepo,
+		Data:           dataRepo,
+		Guestbook:      guestbookRepo,
+		AccessLogs:     accessLogRepo,
+		AuditLogs:      auditLogRepo,
+		ErrorReports:   errorReportRepo,
+		Backup:         backupSvc,
+		Cron:           cronScheduler,
+		Master:         master,
+		System:         a,
+		WebUI:          webHandler,
+		StaticFS:       a.opts.StaticFS,
+		CORSOrigins:    a.opts.CORSOrigins,
+		DevProxyURL:    a.opts.DevProxyURL,
+		PublicURL:      a.opts.PublicURL,
+		CronSecret:     a.opts.CronSecret,
+		Logger:         a.opts.Logger,
+		LogManager:     a.logMgr,
+		OutboundPolicy: outboundPolicy,
 	})
 	cronScheduler.ConfigureHooks(
 		func(ctx context.Context, force bool, source string) (map[string]any, int) {
@@ -384,9 +392,6 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		},
 		router.DispatchPanelNotification,
 	)
-	if a.opts.AllowPrivateFetch {
-		router.ConfigureNetworkTestHooks(true, false, nil, "", "")
-	}
 
 	baseLn, err := net.Listen("tcp", a.opts.ListenAddr)
 	if err != nil {

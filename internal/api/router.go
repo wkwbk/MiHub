@@ -7,12 +7,14 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/wkwbk/MiHub/internal/agent"
 	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/backup"
 	"github.com/wkwbk/MiHub/internal/cron"
 	"github.com/wkwbk/MiHub/internal/logging"
+	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/telegram"
 	"github.com/wkwbk/MiHub/internal/webui"
@@ -20,71 +22,101 @@ import (
 
 // RouterOptions configures the HTTP router.
 type RouterOptions struct {
-	Auth         *auth.Service
-	Settings     *repo.SettingsRepo
-	Cache        *repo.CacheRepo
-	Data         *repo.DataRepo
-	Guestbook    *repo.GuestbookRepo
-	AccessLogs   *repo.AccessLogRepo
-	AuditLogs    *repo.AuditLogRepo
-	ErrorReports *repo.ErrorReportRepo
-	Backup       *backup.Service
-	Cron         *cron.Scheduler
-	Master       *agent.MasterServer
-	System       SystemControl
-	WebUI        http.Handler
-	StaticFS     fs.FS
-	CORSOrigins  []string
-	DevProxyURL  string
-	PublicURL    string
-	CronSecret   string
-	Logger       *log.Logger
-	LogManager   *logging.Manager
+	Auth           *auth.Service
+	Settings       *repo.SettingsRepo
+	Cache          *repo.CacheRepo
+	Data           *repo.DataRepo
+	Guestbook      *repo.GuestbookRepo
+	AccessLogs     *repo.AccessLogRepo
+	AuditLogs      *repo.AuditLogRepo
+	ErrorReports   *repo.ErrorReportRepo
+	Backup         *backup.Service
+	Cron           *cron.Scheduler
+	Master         *agent.MasterServer
+	System         SystemControl
+	WebUI          http.Handler
+	StaticFS       fs.FS
+	CORSOrigins    []string
+	DevProxyURL    string
+	PublicURL      string
+	CronSecret     string
+	Logger         *log.Logger
+	LogManager     *logging.Manager
+	OutboundPolicy netutil.OutboundPolicy
+}
+
+// NetworkTestConfig configures outbound network overrides for unit tests.
+type NetworkTestConfig struct {
+	Outbound           netutil.OutboundPolicy
+	AllowPrivateTcping bool
+	DoHEndpoint        string
+	IPAPIEndpoint      string
+	TelegramBaseURL    string
 }
 
 // Router dispatches MiHub HTTP endpoints, Worker RPC, in-process Agent APIs, and embedded WebUI.
 type Router struct {
-	auth                      *auth.Service
-	settings                  *repo.SettingsRepo
-	cache                     *repo.CacheRepo
-	data                      *repo.DataRepo
-	guestbook                 *repo.GuestbookRepo
-	accessLogs                *repo.AccessLogRepo
-	auditLogs                 *repo.AuditLogRepo
-	errorReports              *repo.ErrorReportRepo
-	backup                    *backup.Service
-	cron                      *cron.Scheduler
-	master                    *agent.MasterServer
-	system                    SystemControl
-	webui                     http.Handler
-	staticFS                  fs.FS
-	publicURL                 string
-	cronSecret                string
-	logger                    *log.Logger
-	logMgr                    *logging.Manager
-	errLimiter                *errorReportLimiter
-	previewLimiter            *publicPreviewRateLimiter
-	releaseLimiter            *publicPreviewRateLimiter
-	probe                    *probeService
-	telegram                 *telegram.Service
-	allowPrivateFetchForTest bool
-	testHTTPTransport        http.RoundTripper
-	handler                  http.Handler
+	auth             *auth.Service
+	settings         *repo.SettingsRepo
+	cache            *repo.CacheRepo
+	data             *repo.DataRepo
+	guestbook        *repo.GuestbookRepo
+	accessLogs       *repo.AccessLogRepo
+	auditLogs        *repo.AuditLogRepo
+	errorReports     *repo.ErrorReportRepo
+	backup           *backup.Service
+	cron             *cron.Scheduler
+	master           *agent.MasterServer
+	system           SystemControl
+	webui            http.Handler
+	staticFS         fs.FS
+	publicURL        string
+	cronSecret       string
+	logger           *log.Logger
+	logMgr           *logging.Manager
+	errLimiter       *errorReportLimiter
+	previewLimiter   *publicPreviewRateLimiter
+	releaseLimiter   *publicPreviewRateLimiter
+	accessLogLimiter *accessLogLightLimiter
+	previewFlightsMu sync.Mutex
+	previewFlights   map[string]*publicPreviewFlight
+	probe            *probeService
+	telegram         *telegram.Service
+	outboundPolicy   netutil.OutboundPolicy
+	handler          http.Handler
+}
+
+// ConfigureTestNetwork applies structured outbound network and endpoint overrides in unit tests.
+func (rt *Router) ConfigureTestNetwork(cfg NetworkTestConfig) {
+	rt.outboundPolicy = cfg.Outbound
+	if rt.probe != nil {
+		rt.probe.ConfigureTestNetwork(cfg)
+	}
+	if rt.cron != nil {
+		rt.cron.SetOutboundPolicy(cfg.Outbound)
+	}
+	if rt.telegram != nil {
+		rt.telegram.SetOutboundPolicy(cfg.Outbound)
+		if strings.TrimSpace(cfg.TelegramBaseURL) != "" {
+			rt.telegram.SetBaseURL(cfg.TelegramBaseURL)
+		}
+	}
+	if rt.backup != nil {
+		rt.backup.SetOutboundPolicy(cfg.Outbound)
+	}
 }
 
 // ConfigureNetworkTestHooks enables local test servers / TCP listeners exclusively in unit tests.
 func (rt *Router) ConfigureNetworkTestHooks(allowPrivateFetch, allowPrivateTcping bool, tr http.RoundTripper, dohEp, ipApiEp string) {
-	rt.allowPrivateFetchForTest = allowPrivateFetch
-	rt.testHTTPTransport = tr
-	if rt.probe != nil {
-		rt.probe.ConfigureTestHooks(allowPrivateFetch, allowPrivateTcping, tr, dohEp, ipApiEp)
-	}
-	if rt.cron != nil {
-		rt.cron.ConfigureNetworkTestHooks(allowPrivateFetch, tr)
-	}
-	if rt.telegram != nil {
-		rt.telegram.ConfigureNetworkTestHooks(allowPrivateFetch, tr)
-	}
+	rt.ConfigureTestNetwork(NetworkTestConfig{
+		Outbound: netutil.OutboundPolicy{
+			AllowPrivate: allowPrivateFetch,
+			Transport:    tr,
+		},
+		AllowPrivateTcping: allowPrivateTcping,
+		DoHEndpoint:        dohEp,
+		IPAPIEndpoint:      ipApiEp,
+	})
 }
 
 // ConfigureTelegramTestBaseURL overrides the Telegram Bot API base URL for unit tests.
@@ -123,28 +155,31 @@ func NewRouter(opts RouterOptions) *Router {
 	}
 
 	rt := &Router{
-		auth:           opts.Auth,
-		settings:       opts.Settings,
-		cache:          opts.Cache,
-		data:           opts.Data,
-		guestbook:      opts.Guestbook,
-		accessLogs:     opts.AccessLogs,
-		auditLogs:      opts.AuditLogs,
-		errorReports:   opts.ErrorReports,
-		backup:         opts.Backup,
-		cron:           opts.Cron,
-		master:         opts.Master,
-		system:         opts.System,
-		webui:          opts.WebUI,
-		staticFS:       opts.StaticFS,
-		publicURL:      opts.PublicURL,
-		cronSecret:     opts.CronSecret,
-		logger:         effectiveLogger,
-		logMgr:         logMgr,
-		errLimiter:     newErrorReportLimiter(),
-		previewLimiter: newPublicPreviewRateLimiter(),
-		releaseLimiter: newPublicPreviewRateLimiterWithLimit(60),
-		probe:          newProbeService(opts.Cache),
+		auth:             opts.Auth,
+		settings:         opts.Settings,
+		cache:            opts.Cache,
+		data:             opts.Data,
+		guestbook:        opts.Guestbook,
+		accessLogs:       opts.AccessLogs,
+		auditLogs:        opts.AuditLogs,
+		errorReports:     opts.ErrorReports,
+		backup:           opts.Backup,
+		cron:             opts.Cron,
+		master:           opts.Master,
+		system:           opts.System,
+		webui:            opts.WebUI,
+		staticFS:         opts.StaticFS,
+		publicURL:        opts.PublicURL,
+		cronSecret:       opts.CronSecret,
+		logger:           effectiveLogger,
+		logMgr:           logMgr,
+		errLimiter:       newErrorReportLimiter(),
+		previewLimiter:   newPublicPreviewRateLimiter(),
+		releaseLimiter:   newPublicPreviewRateLimiterWithLimit(60),
+		accessLogLimiter: newAccessLogLightLimiter(),
+		previewFlights:   make(map[string]*publicPreviewFlight),
+		probe:            newProbeService(opts.Cache, opts.OutboundPolicy),
+		outboundPolicy:   opts.OutboundPolicy,
 	}
 	rt.telegram = telegram.NewService(telegram.Deps{
 		Settings:                opts.Settings,
@@ -154,6 +189,7 @@ func NewRouter(opts RouterOptions) *Router {
 		Cron:                    opts.Cron,
 		PublicURL:               opts.PublicURL,
 		Logger:                  effectiveLogger,
+		OutboundPolicy:          opts.OutboundPolicy,
 		RotateSubscriptionToken: rt.RotateSubscriptionToken,
 	})
 

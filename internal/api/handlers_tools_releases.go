@@ -183,8 +183,8 @@ func (rt *Router) fetchGithubReleaseMeta(ctx context.Context, repoSlug string, f
 	}
 	resp, err := netutil.SafeFetch(ctx, req, netutil.FetchOptions{
 		Timeout:             10 * time.Second,
-		AllowPrivateForTest: rt.allowPrivateFetchForTest,
-		Transport:           rt.testHTTPTransport,
+		AllowPrivateForTest: rt.outboundPolicy.AllowPrivate,
+		Transport:           rt.outboundPolicy.Transport,
 	})
 	if err != nil {
 		if cached.Data != nil {
@@ -247,8 +247,8 @@ func (rt *Router) fetchAppStoreReleaseMeta(ctx context.Context, id, country stri
 	req.Header.Set("User-Agent", "MiHub-Proxy/1.0")
 	resp, err := netutil.SafeFetch(ctx, req, netutil.FetchOptions{
 		Timeout:             10 * time.Second,
-		AllowPrivateForTest: rt.allowPrivateFetchForTest,
-		Transport:           rt.testHTTPTransport,
+		AllowPrivateForTest: rt.outboundPolicy.AllowPrivate,
+		Transport:           rt.outboundPolicy.Transport,
 	})
 	if err != nil {
 		if cached.Data != nil {

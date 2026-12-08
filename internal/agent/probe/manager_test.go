@@ -13,16 +13,6 @@ import (
 )
 
 func TestCoreManagerManagedPrecedenceAndLifecycle(t *testing.T) {
-	origExe := executablePathFunc
-	origLookPath := lookPathFunc
-	origGOOS := targetGOOS
-	t.Cleanup(func() {
-		executablePathFunc = origExe
-		lookPathFunc = origLookPath
-		targetGOOS = origGOOS
-	})
-
-	targetGOOS = "linux"
 	root := t.TempDir()
 	dataDir := filepath.Join(root, "data")
 	exePath := filepath.Join(root, "app", "mihub-desktop")
@@ -38,10 +28,12 @@ func TestCoreManagerManagedPrecedenceAndLifecycle(t *testing.T) {
 		}
 	}
 
-	executablePathFunc = func() (string, error) { return exePath, nil }
-	lookPathFunc = func(string) (string, error) { return "", errors.New("not found") }
-
 	mgr := NewCoreManager(dataDir, "", "")
+	mgr.detectOpts = DetectOptions{
+		TargetGOOS:     "linux",
+		ExecutablePath: func() (string, error) { return exePath, nil },
+		LookPath:       func(string) (string, error) { return "", errors.New("not found") },
+	}
 
 	// Default (no active managed version) picks bundled
 	if got := mgr.DetectEngine(EngineXray); got.Source != "bundled" || got.Path != bundledXray {

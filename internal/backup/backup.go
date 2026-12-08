@@ -14,6 +14,7 @@ import (
 
 	"github.com/wkwbk/MiHub/internal/db"
 	"github.com/wkwbk/MiHub/internal/httpx"
+	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
@@ -49,14 +50,15 @@ var integrationSecretKeys = []string{
 
 // Service implements v2 backup export, atomic SQLite restore, dry-run diff, WebDAV sync, and SQLite hot backup.
 type Service struct {
-	db        *db.DB
-	settings  *repo.SettingsRepo
-	cache     *repo.CacheRepo
-	data      *repo.DataRepo
-	guestbook *repo.GuestbookRepo
-	agent     AgentStateSyncer
-	webdavOpt WebdavTestOptions
-	r2Opt     WebdavTestOptions
+	db             *db.DB
+	settings       *repo.SettingsRepo
+	cache          *repo.CacheRepo
+	data           *repo.DataRepo
+	guestbook      *repo.GuestbookRepo
+	agent          AgentStateSyncer
+	outboundPolicy netutil.OutboundPolicy
+	webdavOpt      WebdavTestOptions
+	r2Opt          WebdavTestOptions
 }
 
 // NewService constructs a backup service backed by SQLite repositories.
@@ -78,6 +80,14 @@ func NewService(
 	}
 }
 
+// SetOutboundPolicy updates the outbound HTTP policy for remote backup backends (WebDAV / R2).
+func (s *Service) SetOutboundPolicy(policy netutil.OutboundPolicy) {
+	if s == nil {
+		return
+	}
+	s.outboundPolicy = policy
+}
+
 // SetWebdavTestOptions injects test HTTP transport / local test allowance cleanly for unit tests.
 func (s *Service) SetWebdavTestOptions(opts WebdavTestOptions) {
 	s.webdavOpt = opts
@@ -88,11 +98,29 @@ func (s *Service) SetR2TestOptions(opts WebdavTestOptions) {
 	s.r2Opt = opts
 }
 
+func (s *Service) effectiveWebdavOptions() WebdavTestOptions {
+	out := s.webdavOpt
+	if s.outboundPolicy.AllowPrivate {
+		out.AllowPrivateForTest = true
+	}
+	if out.Transport == nil && s.outboundPolicy.Transport != nil {
+		out.Transport = s.outboundPolicy.Transport
+	}
+	return out
+}
+
 func (s *Service) effectiveR2TestOptions() WebdavTestOptions {
 	if s.r2Opt.AllowPrivateForTest || s.r2Opt.Transport != nil {
-		return s.r2Opt
+		out := s.r2Opt
+		if s.outboundPolicy.AllowPrivate {
+			out.AllowPrivateForTest = true
+		}
+		if out.Transport == nil && s.outboundPolicy.Transport != nil {
+			out.Transport = s.outboundPolicy.Transport
+		}
+		return out
 	}
-	return s.webdavOpt
+	return s.effectiveWebdavOptions()
 }
 
 // SanitizeSettings deep-clones settings and strips instance-bound credentials and runtime metadata,

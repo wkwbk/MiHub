@@ -15,8 +15,9 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/api"
 	"github.com/wkwbk/MiHub/internal/app"
-	"github.com/wkwbk/MiHub/internal/backup"
+	"github.com/wkwbk/MiHub/internal/netutil"
 )
 
 func startBatch4App(t *testing.T, cronSecret string) *app.MasterApp {
@@ -37,8 +38,9 @@ func startBatch4App(t *testing.T, cronSecret string) *app.MasterApp {
 	if err := instance.Start(context.Background()); err != nil {
 		t.Fatalf("app.Start: %v", err)
 	}
-	instance.Router().ConfigureNetworkTestHooks(true, false, nil, "", "")
-	instance.BackupService().SetWebdavTestOptions(backup.WebdavTestOptions{AllowPrivateForTest: true})
+	instance.Router().ConfigureTestNetwork(api.NetworkTestConfig{
+		Outbound: netutil.OutboundPolicy{AllowPrivate: true},
+	})
 	t.Cleanup(func() {
 		http.DefaultClient.CloseIdleConnections()
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -704,14 +706,18 @@ func TestBatch4SubscriptionAccessNotification(t *testing.T) {
 	}))
 	defer whSrv.Close()
 
-	inst.Router().ConfigureTelegramTestBaseURL(tgSrv.URL)
-
 	geoSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`[{"status":"success","query":"106.61.241.138","countryCode":"CN","country":"China","city":"Kunming","as":"AS4134 CHINANET-BACKBONE","org":"CHINANET YunNan","isp":"China Telecom"}]`))
 	}))
 	defer geoSrv.Close()
-	inst.Router().ConfigureNetworkTestHooks(true, true, nil, "", geoSrv.URL)
+
+	inst.Router().ConfigureTestNetwork(api.NetworkTestConfig{
+		Outbound:           netutil.OutboundPolicy{AllowPrivate: true},
+		AllowPrivateTcping: true,
+		IPAPIEndpoint:      geoSrv.URL,
+		TelegramBaseURL:    tgSrv.URL,
+	})
 
 	// Configure myToken + enableAccessLog + Telegram + Webhook with subscriptionAccess enabled.
 	resp, body := doReqWithHeaders(t, http.MethodPost, base+"/api/settings", adminH, map[string]any{

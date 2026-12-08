@@ -335,8 +335,8 @@ func (s *Service) tgHandleImportCmd(ctx context.Context, botToken, chatID, userI
 	if repo.IsValidRemoteSubscriptionURL(raw) {
 		res := subscription.FetchSubscription(ctx, map[string]any{"url": raw}, subscription.FetchSubscriptionOptions{
 			InsecureSkipVerify:  httpx.ToBoolFlag(settingsMain["skipCertVerify"]),
-			AllowPrivateForTest: s.allowPrivateFetchForTest,
-			Transport:           s.testHTTPTransport,
+			AllowPrivateForTest: s.outboundPolicy.AllowPrivate,
+			Transport:           s.outboundPolicy.Transport,
 		})
 		if !res.Success {
 			reply("❌ 拉取远程导入源失败: " + html.EscapeString(res.Error))

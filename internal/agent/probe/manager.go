@@ -75,6 +75,7 @@ type CoreManager struct {
 	githubWebURL         string
 	httpClient           *http.Client
 	githubConfigProvider func() (token, proxy string)
+	detectOpts           DetectOptions
 }
 
 // NewCoreManager creates a CoreManager rooted at dataDir.
@@ -206,6 +207,22 @@ func engineRepo(engine string) string {
 	}
 }
 
+func (m *CoreManager) targetGOOSLocked() string {
+	if m != nil && strings.TrimSpace(m.detectOpts.TargetGOOS) != "" {
+		return strings.TrimSpace(m.detectOpts.TargetGOOS)
+	}
+	return runtime.GOOS
+}
+
+func (m *CoreManager) effectiveTargetGOOS() string {
+	if m == nil {
+		return runtime.GOOS
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.targetGOOSLocked()
+}
+
 func (m *CoreManager) listInstalledVersionsLocked(engine string) []string {
 	if m.dataDir == "" {
 		return []string{}
@@ -215,7 +232,7 @@ func (m *CoreManager) listInstalledVersionsLocked(engine string) []string {
 	if err != nil {
 		return []string{}
 	}
-	binName := engineBinaryName(engine)
+	binName := engineBinaryName(engine, m.targetGOOSLocked())
 	versions := make([]string, 0, len(entries))
 	for _, entry := range entries {
 		if !entry.IsDir() || !isSafeVersionName(entry.Name()) {
@@ -241,6 +258,7 @@ func (m *CoreManager) DetectEngine(engine string) CoreInfo {
 	cfg := m.loadConfigLocked()
 	explicitSingbox := m.explicitBins[EngineSingBox]
 	explicitXray := m.explicitBins[EngineXray]
+	detectEnv := m.detectOpts
 	m.mu.RUnlock()
 
 	return DetectEngineWithOptions(eng, DetectOptions{
@@ -248,6 +266,9 @@ func (m *CoreManager) DetectEngine(engine string) CoreInfo {
 		ExplicitXrayBin: explicitXray,
 		DataDir:         m.dataDir,
 		ActiveVersion:   cfg.Active[eng],
+		ExecutablePath:  detectEnv.ExecutablePath,
+		LookPath:        detectEnv.LookPath,
+		TargetGOOS:      detectEnv.TargetGOOS,
 	})
 }
 
@@ -257,6 +278,7 @@ func (m *CoreManager) Status() CoresStatusResponse {
 	cfg := m.loadConfigLocked()
 	explicitSingbox := m.explicitBins[EngineSingBox]
 	explicitXray := m.explicitBins[EngineXray]
+	detectEnv := m.detectOpts
 	m.mu.RUnlock()
 
 	engines := make(map[string]EngineStatus, 2)
@@ -266,6 +288,9 @@ func (m *CoreManager) Status() CoresStatusResponse {
 			ExplicitXrayBin: explicitXray,
 			DataDir:         m.dataDir,
 			ActiveVersion:   cfg.Active[eng],
+			ExecutablePath:  detectEnv.ExecutablePath,
+			LookPath:        detectEnv.LookPath,
+			TargetGOOS:      detectEnv.TargetGOOS,
 		})
 		if detected.Path != "" && detected.Version == "" {
 			detected.Version = readBinaryVersion(detected.Path, eng)
@@ -565,7 +590,8 @@ func (m *CoreManager) InstallVersion(ctx context.Context, engine, version string
 
 	_, token, githubProxy := m.resolveGitHubConfig()
 
-	assetName, isZip, err := coreReleaseAsset(eng, tag, targetGOOS, runtime.GOARCH)
+	goos := m.effectiveTargetGOOS()
+	assetName, isZip, err := coreReleaseAsset(eng, tag, goos, runtime.GOARCH)
 	if err != nil {
 		return "", err
 	}
@@ -592,7 +618,7 @@ func (m *CoreManager) InstallVersion(ctx context.Context, engine, version string
 		}
 	}
 
-	wantBin := engineBinaryName(eng)
+	wantBin := engineBinaryName(eng, goos)
 	tmpBin := filepath.Join(tmpDir, wantBin)
 	if isZip {
 		if err := releaseutil.ExtractFileFromZip(archivePath, wantBin, tmpBin, 0o755, maxCoreArchiveLen); err != nil {
@@ -643,7 +669,7 @@ func (m *CoreManager) ActivateVersion(engine, version string) error {
 		if !isSafeVersionName(ver) {
 			return fmt.Errorf("invalid version %q", version)
 		}
-		target := filepath.Join(m.dataDir, "bin", eng, ver, engineBinaryName(eng))
+		target := filepath.Join(m.dataDir, "bin", eng, ver, engineBinaryName(eng, m.effectiveTargetGOOS()))
 		if !isExistingRegularFile(target) {
 			return fmt.Errorf("%s version %s is not installed", eng, ver)
 		}

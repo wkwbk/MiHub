@@ -78,11 +78,6 @@ func (l *publicPreviewRateLimiter) Allow(ip string, now time.Time) (bool, int) {
 	return true, 0
 }
 
-var (
-	publicPreviewFlightMu  sync.Mutex
-	publicPreviewFlightMap = make(map[string]*publicPreviewFlight)
-)
-
 type publicPreviewFlight struct {
 	done    chan struct{}
 	payload map[string]any
@@ -154,9 +149,12 @@ func (rt *Router) handlePublicPreview(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	publicPreviewFlightMu.Lock()
-	if flight, active := publicPreviewFlightMap[cacheKey]; active {
-		publicPreviewFlightMu.Unlock()
+	rt.previewFlightsMu.Lock()
+	if rt.previewFlights == nil {
+		rt.previewFlights = make(map[string]*publicPreviewFlight)
+	}
+	if flight, active := rt.previewFlights[cacheKey]; active {
+		rt.previewFlightsMu.Unlock()
 		select {
 		case <-flight.done:
 			w.Header().Set("X-MiHub-Edge-Cache", "HIT")
@@ -167,13 +165,13 @@ func (rt *Router) handlePublicPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	flight := &publicPreviewFlight{done: make(chan struct{})}
-	publicPreviewFlightMap[cacheKey] = flight
-	publicPreviewFlightMu.Unlock()
+	rt.previewFlights[cacheKey] = flight
+	rt.previewFlightsMu.Unlock()
 
 	defer func() {
-		publicPreviewFlightMu.Lock()
-		delete(publicPreviewFlightMap, cacheKey)
-		publicPreviewFlightMu.Unlock()
+		rt.previewFlightsMu.Lock()
+		delete(rt.previewFlights, cacheKey)
+		rt.previewFlightsMu.Unlock()
 		close(flight.done)
 	}()
 

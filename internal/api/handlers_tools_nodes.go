@@ -67,8 +67,8 @@ func (rt *Router) handleNodeCount(w http.ResponseWriter, r *http.Request) {
 
 	fetchOpts := subscription.FetchSubscriptionOptions{
 		InsecureSkipVerify:  toBoolFlag(settingsMain["skipCertVerify"]),
-		AllowPrivateForTest: rt.allowPrivateFetchForTest,
-		Transport:           rt.testHTTPTransport,
+		AllowPrivateForTest: rt.outboundPolicy.AllowPrivate,
+		Transport:           rt.outboundPolicy.Transport,
 	}
 	var res subscription.FetchSubscriptionResult
 	if existingSub != nil {
@@ -455,7 +455,7 @@ func (rt *Router) handleDetectAirportName(w http.ResponseWriter, r *http.Request
 	}
 	rawURL := trimmedStr(body, "url")
 	var u *url.URL
-	if rt.allowPrivateFetchForTest {
+	if rt.outboundPolicy.AllowPrivate {
 		u, err = url.Parse(rawURL)
 	} else {
 		u, err = netutil.ValidatePublicNetworkURL(rawURL)
@@ -480,8 +480,8 @@ func (rt *Router) handleDetectAirportName(w http.ResponseWriter, r *http.Request
 			req.Header.Set("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8")
 			if resp, fetchErr := netutil.SafeFetch(r.Context(), req, netutil.FetchOptions{
 				Timeout:             5 * time.Second,
-				AllowPrivateForTest: rt.allowPrivateFetchForTest,
-				Transport:           rt.testHTTPTransport,
+				AllowPrivateForTest: rt.outboundPolicy.AllowPrivate,
+				Transport:           rt.outboundPolicy.Transport,
 			}); fetchErr == nil {
 				if resp.StatusCode < 200 || resp.StatusCode >= 400 {
 					_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
@@ -527,7 +527,7 @@ func (rt *Router) handleFetchExternalURL(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	validator := netutil.ValidatePublicFetchURL
-	if !rt.allowPrivateFetchForTest {
+	if !rt.outboundPolicy.AllowPrivate {
 		if _, err := validator(externalURL); err != nil {
 			writeStandardError(w, http.StatusBadRequest, err.Error(), "INTERNAL_ERROR")
 			return
@@ -555,8 +555,8 @@ func (rt *Router) handleFetchExternalURL(w http.ResponseWriter, r *http.Request)
 		Validator:           validator,
 		MaxRedirects:        3,
 		Timeout:             time.Duration(timeoutMs) * time.Millisecond,
-		AllowPrivateForTest: rt.allowPrivateFetchForTest,
-		Transport:           rt.testHTTPTransport,
+		AllowPrivateForTest: rt.outboundPolicy.AllowPrivate,
+		Transport:           rt.outboundPolicy.Transport,
 	})
 	if err != nil {
 		rt.writeInternalStandardError(w, http.StatusBadGateway, "tools.fetch_external_url", err, "Failed to fetch external URL", "INTERNAL_ERROR")
@@ -672,8 +672,8 @@ func (rt *Router) handleBatchUpdateNodes(w http.ResponseWriter, r *http.Request)
 		ForceRefresh:        true,
 		PersistRuntime:      true,
 		InsecureSkipVerify:  toBoolFlag(settingsMain["skipCertVerify"]),
-		AllowPrivateForTest: rt.allowPrivateFetchForTest,
-		Transport:           rt.testHTTPTransport,
+		AllowPrivateForTest: rt.outboundPolicy.AllowPrivate,
+		Transport:           rt.outboundPolicy.Transport,
 	})
 
 	targetByID := indexByID(targets)
@@ -824,8 +824,8 @@ func (rt *Router) handleSubscriptionNodes(w http.ResponseWriter, r *http.Request
 		UserAgent:           ua,
 		InsecureSkipVerify:  toBoolFlag(settingsMain["skipCertVerify"]) || toBoolFlag(body["skipCertVerify"]),
 		PersistRuntime:      subID != "",
-		AllowPrivateForTest: rt.allowPrivateFetchForTest,
-		Transport:           rt.testHTTPTransport,
+		AllowPrivateForTest: rt.outboundPolicy.AllowPrivate,
+		Transport:           rt.outboundPolicy.Transport,
 	})
 	if !res.Success {
 		writeJSON(w, http.StatusOK, map[string]any{

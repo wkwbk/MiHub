@@ -14,6 +14,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/backup"
 	"github.com/wkwbk/MiHub/internal/db"
 	"github.com/wkwbk/MiHub/internal/httpx"
+	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/subscription"
 )
@@ -41,6 +42,7 @@ type Deps struct {
 	RotateToken              func(ctx context.Context, force bool, source string) (map[string]any, int)
 	PanelNotify              func(ctx context.Context, settingsMain map[string]any, eventType, title, htmlBody, plainBody string) bool
 	Logger                   *log.Logger
+	OutboundPolicy           netutil.OutboundPolicy
 	AllowPrivateFetchForTest bool
 	TestHTTPTransport        http.RoundTripper
 }
@@ -76,12 +78,19 @@ func (s *Scheduler) ConfigureHooks(
 	}
 }
 
-// ConfigureNetworkTestHooks overrides outbound HTTP settings for unit tests.
-func (s *Scheduler) ConfigureNetworkTestHooks(allowPrivate bool, tr http.RoundTripper) {
+// SetOutboundPolicy updates the outbound HTTP policy (private-network allowance and custom transport).
+func (s *Scheduler) SetOutboundPolicy(policy netutil.OutboundPolicy) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.deps.AllowPrivateFetchForTest = allowPrivate
-	s.deps.TestHTTPTransport = tr
+	s.deps.OutboundPolicy = policy
+}
+
+// ConfigureNetworkTestHooks overrides outbound HTTP settings for unit tests.
+func (s *Scheduler) ConfigureNetworkTestHooks(allowPrivate bool, tr http.RoundTripper) {
+	s.SetOutboundPolicy(netutil.OutboundPolicy{
+		AllowPrivate: allowPrivate,
+		Transport:    tr,
+	})
 }
 
 // ShouldRunSlot returns which cron schedules match the UTC timestamp t:
@@ -235,7 +244,12 @@ func (s *Scheduler) snapshotHooks() (
 ) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.deps.RotateToken, s.deps.PanelNotify, s.deps.AllowPrivateFetchForTest, s.deps.TestHTTPTransport
+	allowPrivate := s.deps.OutboundPolicy.AllowPrivate || s.deps.AllowPrivateFetchForTest
+	tr := s.deps.OutboundPolicy.Transport
+	if tr == nil {
+		tr = s.deps.TestHTTPTransport
+	}
+	return s.deps.RotateToken, s.deps.PanelNotify, allowPrivate, tr
 }
 
 // RunSubscriptions refreshes enabled remote subscriptions with autoUpdate != false (unless force) and checks alerts/tokenAutoRotate.
