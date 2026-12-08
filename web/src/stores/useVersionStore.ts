@@ -28,12 +28,12 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.4.0-rc.6)
-  const localChangelog = `✨ **订阅组导航重构、编辑弹窗分页签与分享管理入口优化（预览版）**
-- **主导航与路由规范化**：将主导航与页面标题由「分享管理」更名为「订阅组」（英文为 \`Profiles\`），后台管理子路由同步由 \`/shares\` 迁移为 \`/profiles\`，消除页面名与单个订阅组内「分享管理」的命名冲突。
-- **订阅组编辑弹窗改为 4 页签布局**：将原先冗长的纵向表单与 3 个折叠面板重构为顶部固定分页签（基础信息 / 节点与订阅 / 转换与处理 / 门户与扩展），支持已选资源计数徽标、自定义配置提示点、跨页签校验错误自动定位，并稳定桌面端弹窗高度。
-- **订阅组卡片入口去重与右键菜单补全**：保留卡片右上角外露的「分享管理」图标按钮与有效分享数量，移除「更多操作」菜单中的重复项，并在卡片右键菜单中补齐「分享管理」入口（有分享链接时同步展示数量）。
-- **测试完善**：补充订阅组弹窗页签切换与跨页签校验单元测试，同步更新卡片右键菜单、深链路由与核心 E2E 用例。`;
+  // 当前版本本地更新日志 (v1.4.0-rc.8)
+  const localChangelog = `🚀 **Master / Worker 全链路 CPU 与内存深度优化、前端 SWR 缓存与安全加固（预览版）**
+- **Master 与 Worker 三阶段性能与内存调优**：优化 SQLite 连接池与 PRAGMA 配置、改用无 STW 的 \`runtime/metrics\` 监控采集、O(1) 环形日志缓冲、SNI Mux 恢复 Linux \`splice(2)\` 零拷贝、Xray 统计切换纯 Go \`h2c\` gRPC、WebUI 构建预压缩与 \`gzip\` 复用池、订阅渲染与正则缓存、状态差分持久化、SSE 载荷共享缓存及消除 N+1 SQLite 查询。
+- **前端 SWR 缓存与手动刷新**：引入 \`TanStack Query\` SWR 缓存策略、跨模块过期失效联动与手动刷新操作。
+- **审计修复与并发加固**：完善重定向头处理、解析器边界校验、状态徽标与 Worker 异步配置应用锁分离。
+- **运行时与部署层调优**：为 systemd 与 Docker 默认配置 \`GOGC=50\`、\`GOMEMLIMIT\` 软上限与可选 \`--pprof-listen\` 诊断开关，并在 Worker 镜像中补齐 \`nftables\` 与 \`iputils-tracepath\`。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
