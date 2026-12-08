@@ -4,16 +4,14 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
-	"io"
 	"math/big"
 	"net"
-	"net/http"
 	"net/netip"
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 
+	"github.com/wkwbk/MiHub/internal/geoip"
 	"github.com/wkwbk/MiHub/internal/netutil"
 )
 
@@ -83,50 +81,7 @@ func ValidateHTTPSPort(portStr string) (int, error) {
 
 // DetectPublicIPv4 probes external echo endpoints over IPv4 to discover the server's public IPv4.
 func (a *App) DetectPublicIPv4(ctx context.Context) (string, error) {
-	dialer := &net.Dialer{Timeout: 5 * time.Second}
-	tr := &http.Transport{
-		DialContext: func(dCtx context.Context, _ string, addr string) (net.Conn, error) {
-			return dialer.DialContext(dCtx, "tcp4", addr)
-		},
-	}
-	defer tr.CloseIdleConnections()
-	client := &http.Client{
-		Timeout:   5 * time.Second,
-		Transport: tr,
-	}
-
-	endpoints := []string{
-		"https://api.ipify.org",
-		"https://ifconfig.me",
-		"https://ipv4.icanhazip.com",
-	}
-	for _, endpoint := range endpoints {
-		reqCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, endpoint, nil)
-		if err != nil {
-			cancel()
-			continue
-		}
-		req.Header.Set("User-Agent", "curl/8.0")
-		resp, err := client.Do(req)
-		if err != nil {
-			cancel()
-			continue
-		}
-		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 128))
-		_ = resp.Body.Close()
-		cancel()
-		if readErr != nil || resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			continue
-		}
-		ip := strings.TrimSpace(string(body))
-		if ipv4LiteralRe.MatchString(ip) {
-			if canonical, valErr := ValidatePublicIP(ip); valErr == nil {
-				return canonical, nil
-			}
-		}
-	}
-	return "", fmt.Errorf("自动探测公网 IPv4 失败")
+	return geoip.DetectPublicIPv4(ctx)
 }
 
 func isLocalPortAvailable(port int) bool {

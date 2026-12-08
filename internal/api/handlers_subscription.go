@@ -17,6 +17,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent"
 	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/core"
+	"github.com/wkwbk/MiHub/internal/geoip"
 	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/subscription"
 	"github.com/wkwbk/MiHub/internal/telegram"
@@ -998,18 +999,18 @@ func (rt *Router) recordSubscriptionAccessAsync(
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 
-		var geo ipGeoInfo
+		var geo geoip.Info
 		var hasGeo bool
-		if rt.probe != nil && clientIP != "N/A" {
-			geoCtx, geoCancel := context.WithTimeout(ctx, 6*time.Second)
-			geo, hasGeo = rt.probe.lookupClientIPGeo(geoCtx, clientIP, cfCountry)
+		if rt.probe != nil && rt.probe.geo != nil && clientIP != "N/A" {
+			geoCtx, geoCancel := context.WithTimeout(ctx, 8*time.Second)
+			geo, hasGeo = rt.probe.geo.LookupClient(geoCtx, clientIP, cfCountry)
 			geoCancel()
 		}
 		if !hasGeo && cfCountry != "" {
 			geo.CountryCode = cfCountry
 			hasGeo = true
 		}
-		displayCity := formatGeoCityDisplay(geo)
+		displayCity := geoip.FormatCityDisplay(geo)
 
 		if writeAccessLog && rt.accessLogs != nil {
 			persistMode := strings.ToLower(trimmedStr(settingsCopy, "accessLogPersistenceMode"))

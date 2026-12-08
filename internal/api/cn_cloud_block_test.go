@@ -1,16 +1,20 @@
 package api
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/wkwbk/MiHub/internal/geoip"
+)
 
 func TestIsDomesticCloudGeo(t *testing.T) {
 	cases := []struct {
 		name string
-		geo  ipGeoInfo
+		geo  geoip.Info
 		want bool
 	}{
 		{
 			name: "Tencent Cloud Shenzhen CN AS45090",
-			geo: ipGeoInfo{
+			geo: geoip.Info{
 				CountryCode: "CN",
 				Country:     "China",
 				City:        "Shenzhen",
@@ -21,7 +25,7 @@ func TestIsDomesticCloudGeo(t *testing.T) {
 		},
 		{
 			name: "Alibaba Cloud CN AS37963",
-			geo: ipGeoInfo{
+			geo: geoip.Info{
 				CountryCode: "CN",
 				ASN:         "AS37963",
 				ISP:         "Hangzhou Alibaba Advertising Co.,Ltd.",
@@ -30,7 +34,7 @@ func TestIsDomesticCloudGeo(t *testing.T) {
 		},
 		{
 			name: "Huawei Cloud CN AS136907",
-			geo: ipGeoInfo{
+			geo: geoip.Info{
 				CountryCode: "CN",
 				ASN:         "AS136907",
 				ISP:         "Huawei Cloud",
@@ -39,7 +43,7 @@ func TestIsDomesticCloudGeo(t *testing.T) {
 		},
 		{
 			name: "Unknown CN ASN with cloud ISP keyword",
-			geo: ipGeoInfo{
+			geo: geoip.Info{
 				CountryCode: "CN",
 				ASN:         "AS999999",
 				ISP:         "Some Tencent Cloud Computing Co.",
@@ -48,7 +52,7 @@ func TestIsDomesticCloudGeo(t *testing.T) {
 		},
 		{
 			name: "China Telecom residential AS4134 must NOT be blocked",
-			geo: ipGeoInfo{
+			geo: geoip.Info{
 				CountryCode: "CN",
 				ASN:         "AS4134",
 				ISP:         "China Telecom",
@@ -58,7 +62,7 @@ func TestIsDomesticCloudGeo(t *testing.T) {
 		},
 		{
 			name: "China Unicom residential AS4837 must NOT be blocked",
-			geo: ipGeoInfo{
+			geo: geoip.Info{
 				CountryCode: "CN",
 				ASN:         "AS4837",
 				ISP:         "China Unicom",
@@ -67,7 +71,7 @@ func TestIsDomesticCloudGeo(t *testing.T) {
 		},
 		{
 			name: "China Mobile residential AS9808 must NOT be blocked",
-			geo: ipGeoInfo{
+			geo: geoip.Info{
 				CountryCode: "CN",
 				ASN:         "AS9808",
 				ISP:         "China Mobile",
@@ -76,7 +80,7 @@ func TestIsDomesticCloudGeo(t *testing.T) {
 		},
 		{
 			name: "Overseas Tencent Cloud HK AS132203 must NOT be blocked",
-			geo: ipGeoInfo{
+			geo: geoip.Info{
 				CountryCode: "HK",
 				ASN:         "AS132203",
 				ISP:         "Tencent Building, Kejizhongyi Avenue",
@@ -85,7 +89,7 @@ func TestIsDomesticCloudGeo(t *testing.T) {
 		},
 		{
 			name: "Overseas Alibaba Cloud SG AS45102 must NOT be blocked",
-			geo: ipGeoInfo{
+			geo: geoip.Info{
 				CountryCode: "SG",
 				ASN:         "AS45102",
 				ISP:         "Alibaba (US) Technology Co., Ltd.",
@@ -94,7 +98,7 @@ func TestIsDomesticCloudGeo(t *testing.T) {
 		},
 		{
 			name: "US Cloudflare/AWS must NOT be blocked",
-			geo: ipGeoInfo{
+			geo: geoip.Info{
 				CountryCode: "US",
 				ASN:         "AS13335",
 				ISP:         "Cloudflare, Inc.",

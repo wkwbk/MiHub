@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -19,6 +18,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/geoip"
 	"github.com/wkwbk/MiHub/internal/netutil"
 )
 
@@ -738,99 +738,35 @@ func probeViaLocalProxy(
 }
 
 func fetchExitGeo(ctx context.Context, client *http.Client, res *protocol.ProbeResult) {
-	// Prefer non-Cloudflare endpoints first so nodes routing CF CDN traffic elsewhere do not report the CF-routed exit IP.
-	endpoints := []string{
-		"https://ipinfo.io/json",
-		"http://ip-api.com/json/?fields=status,query,countryCode,as,org,isp",
-		"https://api.ip.sb/geoip",
-	}
-	for _, ep := range endpoints {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, ep, nil)
-		if err != nil {
-			continue
-		}
-		req.Header.Set("User-Agent", "curl/8.0")
-		resp, err := client.Do(req)
-		if err != nil {
-			continue
-		}
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 16*1024))
-		_ = resp.Body.Close()
-		if resp.StatusCode != 200 || len(body) == 0 {
-			continue
-		}
-		if parseExitGeoPayload(body, res) && res.ExitIP != "" {
-			return
-		}
+	if info, ok := geoip.DetectExitGeo(ctx, client); ok {
+		applyExitGeo(info, res)
 	}
 }
 
 func parseExitGeoPayload(body []byte, res *protocol.ProbeResult) bool {
-	if res == nil || len(body) == 0 {
+	if res == nil {
 		return false
 	}
-	var data map[string]any
-	if err := json.Unmarshal(body, &data); err != nil {
+	info, ok := geoip.ParseGeoJSON(body)
+	if !ok || info.IP == "" {
 		return false
 	}
-	if status, ok := data["status"].(string); ok && strings.EqualFold(strings.TrimSpace(status), "fail") {
-		return false
+	applyExitGeo(info, res)
+	return true
+}
+
+func applyExitGeo(info geoip.Info, res *protocol.ProbeResult) {
+	if res == nil {
+		return
 	}
-	if ip, ok := data["ip"].(string); ok && strings.TrimSpace(ip) != "" {
-		res.ExitIP = strings.TrimSpace(ip)
-	} else if q, ok := data["query"].(string); ok && strings.TrimSpace(q) != "" {
-		res.ExitIP = strings.TrimSpace(q)
+	res.ExitIP = info.IP
+	if info.CountryCode != "" {
+		res.Country = info.CountryCode
+	} else if info.Country != "" {
+		res.Country = strings.ToUpper(info.Country)
 	}
-	if cc, ok := data["country_code"].(string); ok && strings.TrimSpace(cc) != "" {
-		res.Country = strings.ToUpper(strings.TrimSpace(cc))
-	} else if cc, ok := data["countryCode"].(string); ok && strings.TrimSpace(cc) != "" {
-		res.Country = strings.ToUpper(strings.TrimSpace(cc))
-	} else if cc, ok := data["country"].(string); ok && strings.TrimSpace(cc) != "" {
-		res.Country = strings.ToUpper(strings.TrimSpace(cc))
-	}
-	asRaw, _ := data["as"].(string)
-	asRaw = strings.TrimSpace(asRaw)
-	if asnNum, ok := data["asn"].(float64); ok && asnNum > 0 {
-		res.ASN = fmt.Sprintf("AS%d", int(asnNum))
-	} else if asnStr, ok := data["asn"].(string); ok && strings.TrimSpace(asnStr) != "" {
-		trimmed := strings.ToUpper(strings.TrimSpace(asnStr))
-		if strings.HasPrefix(trimmed, "AS") {
-			res.ASN = trimmed
-		} else {
-			res.ASN = "AS" + trimmed
-		}
-	} else if asRaw != "" {
-		if fields := strings.Fields(asRaw); len(fields) > 0 && strings.HasPrefix(strings.ToUpper(fields[0]), "AS") {
-			res.ASN = strings.ToUpper(fields[0])
-		}
-	}
-	if org, ok := data["asn_organization"].(string); ok && strings.TrimSpace(org) != "" {
-		res.Org = strings.TrimSpace(org)
-	} else if org, ok := data["org"].(string); ok && strings.TrimSpace(org) != "" {
-		trimmedOrg := strings.TrimSpace(org)
-		fields := strings.Fields(trimmedOrg)
-		if len(fields) > 0 && strings.HasPrefix(strings.ToUpper(fields[0]), "AS") {
-			if res.ASN == "" {
-				res.ASN = strings.ToUpper(fields[0])
-			}
-			stripped := strings.TrimSpace(strings.TrimPrefix(trimmedOrg, fields[0]))
-			if stripped != "" {
-				res.Org = stripped
-			} else {
-				res.Org = trimmedOrg
-			}
-		} else {
-			res.Org = trimmedOrg
-		}
-	} else if isp, ok := data["isp"].(string); ok && strings.TrimSpace(isp) != "" {
-		res.Org = strings.TrimSpace(isp)
-	} else if asRaw != "" {
-		fields := strings.Fields(asRaw)
-		if len(fields) > 1 && strings.HasPrefix(strings.ToUpper(fields[0]), "AS") {
-			res.Org = strings.TrimSpace(strings.TrimPrefix(asRaw, fields[0]))
-		}
-	}
-	return res.ExitIP != ""
+	res.ASN = info.ASN
+	res.Org = info.Org
 }
 
 func probeFallbackOne(ctx context.Context, t protocol.ProbeTarget, timeout time.Duration, allowPrivate bool) protocol.ProbeResult {

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/geoip"
 	"github.com/wkwbk/MiHub/internal/netutil"
 )
 
@@ -91,27 +92,13 @@ var cnCloudProviderKeywords = []string{
 	"data center",
 }
 
-func normalizeASNToken(asn string) string {
-	s := strings.ToUpper(strings.TrimSpace(asn))
-	if s == "" {
-		return ""
-	}
-	if fields := strings.Fields(s); len(fields) > 0 {
-		s = fields[0]
-	}
-	if !strings.HasPrefix(s, "AS") {
-		s = "AS" + s
-	}
-	return s
-}
-
 // isDomesticCloudGeo reports whether a GeoIP record belongs to a mainland China
 // cloud provider or IDC (while exempting non-CN IPs and CN residential/academic ISPs).
-func isDomesticCloudGeo(geo ipGeoInfo) bool {
+func isDomesticCloudGeo(geo geoip.Info) bool {
 	if !strings.EqualFold(strings.TrimSpace(geo.CountryCode), "CN") {
 		return false
 	}
-	asn := normalizeASNToken(geo.ASN)
+	asn := geoip.NormalizeASN(geo.ASN)
 	if asn != "" {
 		if _, isResidential := cnResidentialISPAsns[asn]; isResidential {
 			return false

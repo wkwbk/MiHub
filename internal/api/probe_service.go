@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -16,6 +15,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/core"
+	"github.com/wkwbk/MiHub/internal/geoip"
 	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
@@ -66,15 +66,12 @@ var (
 )
 
 type probeService struct {
-	cache                  *repo.CacheRepo
-	allowPrivateFetch      bool
-	allowPrivateTcping     bool
-	httpTransport          http.RoundTripper
-	dohEndpoint            string
-	ipAPIEndpoint          string
-	cnPconlineEndpoint     string
-	cnIPCNEndpoint         string
-	cnLocationTestOverride bool
+	cache              *repo.CacheRepo
+	geo                *geoip.Client
+	allowPrivateFetch  bool
+	allowPrivateTcping bool
+	httpTransport      http.RoundTripper
+	dohEndpoint        string
 }
 
 type tcpingTarget struct {
@@ -88,18 +85,11 @@ type inspectNodeInput struct {
 	URL string
 }
 
-type ipGeoInfo struct {
-	CountryCode string `json:"countryCode"`
-	Country     string `json:"country"`
-	Region      string `json:"region,omitempty"`
-	City        string `json:"city,omitempty"`
-	ASN         string `json:"asn"`
-	Org         string `json:"org"`
-	ISP         string `json:"isp"`
-}
-
 func newProbeService(cache *repo.CacheRepo) *probeService {
-	return &probeService{cache: cache}
+	return &probeService{
+		cache: cache,
+		geo:   geoip.NewClient(geoip.ClientOptions{Cache: cache}),
+	}
 }
 
 func (s *probeService) ConfigureTestHooks(allowPrivateFetch, allowPrivateTcping bool, tr http.RoundTripper, dohEp, ipApiEp string) {
@@ -107,10 +97,20 @@ func (s *probeService) ConfigureTestHooks(allowPrivateFetch, allowPrivateTcping 
 	s.allowPrivateTcping = allowPrivateTcping
 	s.httpTransport = tr
 	s.dohEndpoint = dohEp
-	s.ipAPIEndpoint = ipApiEp
-	if ipApiEp != "" || tr != nil {
-		s.cnLocationTestOverride = true
+	fetchCfg := geoip.FetchConfig{
+		AllowPrivateForTest: allowPrivateFetch,
+		Transport:           tr,
 	}
+	opts := geoip.ClientOptions{
+		Cache: s.cache,
+		Fetch: fetchCfg,
+	}
+	if ipApiEp != "" || tr != nil {
+		opts.BatchProvider = &geoip.IPAPIBatchProvider{Endpoint: ipApiEp, Fetch: fetchCfg}
+		opts.SingleFallbacks = []geoip.SingleProvider{}
+		opts.CNProviders = []geoip.CNLocationProvider{}
+	}
+	s.geo = geoip.NewClient(opts)
 }
 
 // Tcping runs concurrent TCP dial probes (concurrency 10) with SSRF/private-IP guards.
@@ -326,90 +326,11 @@ func (s *probeService) resolveDomainDoH(ctx context.Context, domain string, forc
 	return resolvedIP
 }
 
-func (s *probeService) lookupIPGeoBatch(ctx context.Context, ipsSet map[string]struct{}, forceRefresh bool) map[string]ipGeoInfo {
-	geoByIP := make(map[string]ipGeoInfo, len(ipsSet))
-	missingIPs := make([]string, 0)
-	for ip := range ipsSet {
-		if parsed := net.ParseIP(ip); parsed != nil && netutil.IsPrivateOrReservedIP(parsed) {
-			continue
-		}
-		cacheKey := "node_inspect_ip:" + ip
-		if !forceRefresh && s.cache != nil {
-			var cached ipGeoInfo
-			if found, _ := s.cache.GetJSON(ctx, cacheKey, &cached); found && (cached.CountryCode != "" || cached.ASN != "") {
-				geoByIP[ip] = cached
-				continue
-			}
-		}
-		missingIPs = append(missingIPs, ip)
+func (s *probeService) lookupIPGeoBatch(ctx context.Context, ipsSet map[string]struct{}, forceRefresh bool) map[string]geoip.Info {
+	if s.geo == nil {
+		return map[string]geoip.Info{}
 	}
-	for i := 0; i < len(missingIPs); i += 100 {
-		end := i + 100
-		if end > len(missingIPs) {
-			end = len(missingIPs)
-		}
-		chunk := missingIPs[i:end]
-		batchReqBytes, _ := json.Marshal(chunk)
-		ipAPIEndpoint := "http://ip-api.com/batch?fields=status,message,query,countryCode,country,regionName,city,as,org,isp"
-		if s.ipAPIEndpoint != "" {
-			ipAPIEndpoint = s.ipAPIEndpoint
-		}
-		req, reqErr := http.NewRequestWithContext(ctx, http.MethodPost, ipAPIEndpoint, bytes.NewReader(batchReqBytes))
-		if reqErr != nil {
-			continue
-		}
-		req.Header.Set("Content-Type", "application/json")
-		resp, err := netutil.SafeFetch(ctx, req, netutil.FetchOptions{
-			Timeout:             8 * time.Second,
-			AllowPrivateForTest: s.allowPrivateFetch,
-			Transport:           s.httpTransport,
-		})
-		if err != nil {
-			continue
-		}
-		var rows []struct {
-			Status      string `json:"status"`
-			Query       string `json:"query"`
-			CountryCode string `json:"countryCode"`
-			Country     string `json:"country"`
-			RegionName  string `json:"regionName"`
-			City        string `json:"city"`
-			As          string `json:"as"`
-			Org         string `json:"org"`
-			ISP         string `json:"isp"`
-		}
-		if json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&rows) == nil {
-			expMs := time.Now().Add(24 * time.Hour).UnixMilli()
-			for _, row := range rows {
-				if row.Status != "success" || row.Query == "" {
-					continue
-				}
-				asn := row.As
-				if fields := strings.Fields(row.As); len(fields) > 0 {
-					asn = fields[0]
-				}
-				org := row.Org
-				if org == "" {
-					org = row.ISP
-				}
-				g := ipGeoInfo{
-					CountryCode: row.CountryCode,
-					Country:     row.Country,
-					Region:      row.RegionName,
-					City:        row.City,
-					ASN:         strings.ToUpper(asn),
-					Org:         org,
-					ISP:         row.ISP,
-				}
-				geoByIP[row.Query] = g
-				if s.cache != nil {
-					_ = s.cache.PutJSON(ctx, "node_inspect_ip:"+row.Query, g, &expMs)
-				}
-			}
-		}
-		resp.Body.Close()
-	}
-	return geoByIP
+	return s.geo.LookupBatch(ctx, ipsSet, forceRefresh)
 }
 
 func (s *probeService) queryCloudflareDoH(ctx context.Context, domain string) string {

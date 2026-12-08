@@ -11,9 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"net/netip"
 	"os"
 	"os/exec"
 	"path"
@@ -23,6 +21,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/wkwbk/MiHub/internal/geoip"
 )
 
 type workerCmdRunner interface {
@@ -468,39 +468,7 @@ func buildDefaultWorkerID(workerName, hostName, publicHost, machineID string) st
 }
 
 func (c *workerCLI) detectPublicIPv4(ctx context.Context) (string, error) {
-	dialer := &net.Dialer{Timeout: 5 * time.Second}
-	tr := &http.Transport{
-		DialContext: func(dCtx context.Context, _ string, addr string) (net.Conn, error) {
-			return dialer.DialContext(dCtx, "tcp4", addr)
-		},
-	}
-	defer tr.CloseIdleConnections()
-	client := &http.Client{Timeout: 5 * time.Second, Transport: tr}
-
-	for _, endpoint := range []string{"https://api.ipify.org", "https://ifconfig.me", "https://ipv4.icanhazip.com"} {
-		reqCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, endpoint, nil)
-		if err != nil {
-			cancel()
-			continue
-		}
-		req.Header.Set("User-Agent", "curl/8.0")
-		resp, err := client.Do(req)
-		if err != nil {
-			cancel()
-			continue
-		}
-		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 128))
-		_ = resp.Body.Close()
-		cancel()
-		if readErr != nil || resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			continue
-		}
-		if addr, err := netip.ParseAddr(strings.TrimSpace(string(body))); err == nil && addr.Is4() {
-			return addr.String(), nil
-		}
-	}
-	return "", fmt.Errorf("自动探测公网 IPv4 失败")
+	return geoip.DetectPublicIPv4(ctx)
 }
 
 func (c *workerCLI) httpGetBytes(ctx context.Context, rawURL string, headers map[string]string, retries int) ([]byte, error) {

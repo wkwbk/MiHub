@@ -3,29 +3,17 @@ package api
 import (
 	"maps"
 	"net/netip"
-	"regexp"
 	"strings"
-)
 
-var asnDigitsRe = regexp.MustCompile(`(?i)as\s*(\d+)`)
-var pureDigitsRe = regexp.MustCompile(`^\d+$`)
+	"github.com/wkwbk/MiHub/internal/geoip"
+)
 
 func normalizeCountryCode(code string) string {
 	return strings.ToUpper(strings.TrimSpace(code))
 }
 
 func normalizeASN(asn string) string {
-	trimmed := strings.TrimSpace(asn)
-	if trimmed == "" {
-		return ""
-	}
-	if m := asnDigitsRe.FindStringSubmatch(trimmed); len(m) == 2 && m[1] != "" {
-		return "AS" + m[1]
-	}
-	if pureDigitsRe.MatchString(trimmed) {
-		return "AS" + trimmed
-	}
-	return ""
+	return geoip.NormalizeASN(asn)
 }
 
 func normalizeIP(ip string) string {
