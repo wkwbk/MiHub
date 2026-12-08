@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { computed, onMounted, ref, watch } from 'vue';
-import { Check, Copy, Loader2, RefreshCw, Search } from '@lucide/vue';
+import { Check, Copy, Loader2, RefreshCw, Search, X } from '@lucide/vue';
 import type { WorkerCommandResult, WorkerInfo, WorkerLogsMeta } from '@/components/agents/types.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Input } from '@/components/ui/input/index.js';
@@ -120,74 +120,103 @@ onMounted(async () => {
 
 <template>
   <div class="space-y-4">
-    <div class="rounded-md border border-line bg-surface card-shadow p-4 space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-2.5">
-        <div class="flex flex-wrap items-center gap-2">
-          <Select v-model="selectedWorkerId" :disabled="workers.length === 0">
-            <SelectTrigger class="h-8 w-60 text-xs" data-testid="worker-logs-select">
-              <SelectValue :placeholder="t('logsCenter.workers.selectWorker')" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem v-for="wk in workers" :key="wk.id" :value="wk.id">
-                {{ wk.name || wk.id }} ({{
-                  wk.online ? t('logsCenter.workers.online') : t('logsCenter.workers.offline')
-                }})
-              </SelectItem>
-            </SelectContent>
-          </Select>
+    <div class="rounded-md border border-line bg-surface card-shadow p-3 sm:p-3.5 space-y-2.5">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex flex-1 min-w-0 items-center gap-2">
+          <div class="flex-1 min-w-0 sm:w-60 sm:flex-none">
+            <Select v-model="selectedWorkerId" :disabled="workers.length === 0">
+              <SelectTrigger data-testid="worker-logs-select" size="sm">
+                <SelectValue :placeholder="t('logsCenter.workers.selectWorker')" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem v-for="wk in workers" :key="wk.id" :value="wk.id">
+                  {{ wk.name || wk.id }} ({{
+                    wk.online ? t('logsCenter.workers.online') : t('logsCenter.workers.offline')
+                  }})
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
 
-          <div v-if="selectedWorker" class="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+          <div v-if="selectedWorker" class="hidden md:flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
             <span
               :class="
                 selectedWorker.online
                   ? 'bg-status-success-bg text-status-success border-status-success-border'
                   : 'bg-inset text-fg-subtle border-line'
               "
-              class="rounded border px-2 py-0.5"
+              class="rounded border px-2 py-0.5 leading-none"
             >
               {{ selectedWorker.online ? t('logsCenter.workers.online') : t('logsCenter.workers.offline') }}
             </span>
-            <span v-if="meta.xrayVersion" class="rounded border border-line bg-inset px-2 py-0.5 text-fg-muted">
+            <span
+              v-if="meta.xrayVersion"
+              class="rounded border border-line bg-inset px-2 py-0.5 leading-none text-fg-muted"
+            >
               Xray {{ meta.xrayVersion }} · {{ meta.xrayRunning ? 'UP' : 'DOWN' }}
             </span>
-            <span v-if="meta.singboxVersion" class="rounded border border-line bg-inset px-2 py-0.5 text-fg-muted">
+            <span
+              v-if="meta.singboxVersion"
+              class="rounded border border-line bg-inset px-2 py-0.5 leading-none text-fg-muted"
+            >
               sing-box {{ meta.singboxVersion }} · {{ meta.singboxRunning ? 'UP' : 'DOWN' }}
             </span>
           </div>
         </div>
 
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-1.5 shrink-0">
           <Button
+            :aria-label="t('logsCenter.workers.copyAll')"
             :disabled="filteredLines.length === 0"
+            :title="t('logsCenter.workers.copyAll')"
+            class="h-8 w-8 px-0 sm:w-auto sm:px-2.5"
             size="sm"
             type="button"
             variant="secondary"
             @click="handleCopyAll"
           >
-            <Check v-if="copied" class="h-3.5 w-3.5" />
-            <Copy v-else class="h-3.5 w-3.5" />
-            <span>{{ t('logsCenter.workers.copyAll') }}</span>
+            <Check v-if="copied" class="h-3.5 w-3.5 shrink-0" />
+            <Copy v-else class="h-3.5 w-3.5 shrink-0" />
+            <span class="hidden sm:inline">{{ t('logsCenter.workers.copyAll') }}</span>
           </Button>
           <Button
+            :aria-label="t('logsCenter.workers.refresh')"
             :disabled="loadingLogs || !selectedWorkerId"
+            :title="t('logsCenter.workers.refresh')"
+            class="h-8 w-8 px-0 sm:w-auto sm:px-2.5"
             size="sm"
             type="button"
             variant="secondary"
             @click="loadSelectedWorkerLogs(true)"
           >
-            <RefreshCw :class="{ 'animate-spin': loadingLogs }" class="h-3.5 w-3.5" />
-            <span>{{ t('logsCenter.workers.refresh') }}</span>
+            <RefreshCw :class="{ 'animate-spin': loadingLogs }" class="h-3.5 w-3.5 shrink-0" />
+            <span class="hidden sm:inline">{{ t('logsCenter.workers.refresh') }}</span>
           </Button>
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-fg-subtle">
-        <span>{{ t('logsCenter.workers.onDemandHint') }}</span>
-        <span v-if="lines.length > 0 || logsUpdatedAt" class="font-mono">
-          {{ t('logsCenter.workers.linesCount', { count: lines.length }) }}
-          <template v-if="logsUpdatedAt">
-            · {{ t('logsCenter.workers.updatedAt', { time: formatUpdatedAt(logsUpdatedAt) }) }}</template
-          >
+      <div v-if="selectedWorker" class="flex md:hidden flex-wrap items-center gap-1.5 text-[11px] font-mono">
+        <span
+          :class="
+            selectedWorker.online
+              ? 'bg-status-success-bg text-status-success border-status-success-border'
+              : 'bg-inset text-fg-subtle border-line'
+          "
+          class="rounded border px-2 py-0.5 leading-none"
+        >
+          {{ selectedWorker.online ? t('logsCenter.workers.online') : t('logsCenter.workers.offline') }}
+        </span>
+        <span
+          v-if="meta.xrayVersion"
+          class="rounded border border-line bg-inset px-2 py-0.5 leading-none text-fg-muted"
+        >
+          Xray {{ meta.xrayVersion }} · {{ meta.xrayRunning ? 'UP' : 'DOWN' }}
+        </span>
+        <span
+          v-if="meta.singboxVersion"
+          class="rounded border border-line bg-inset px-2 py-0.5 leading-none text-fg-muted"
+        >
+          sing-box {{ meta.singboxVersion }} · {{ meta.singboxRunning ? 'UP' : 'DOWN' }}
         </span>
       </div>
 
@@ -196,19 +225,39 @@ onMounted(async () => {
         <Input
           v-model="searchQuery"
           :placeholder="t('logsCenter.workers.searchPlaceholder')"
-          class="h-8 pl-8 text-xs"
+          class="h-8 pl-8 pr-7 text-xs"
         />
+        <button
+          v-if="searchQuery"
+          :aria-label="t('logsCenter.system.clearSearch')"
+          :title="t('logsCenter.system.clearSearch')"
+          class="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
+          type="button"
+          @click="searchQuery = ''"
+        >
+          <X class="h-3 w-3" />
+        </button>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-fg-subtle">
+        <span>{{ t('logsCenter.workers.onDemandHint') }}</span>
+        <span v-if="lines.length > 0 || logsUpdatedAt" class="font-mono tabular-nums">
+          {{ t('logsCenter.workers.linesCount', { count: lines.length }) }}
+          <template v-if="logsUpdatedAt">
+            · {{ t('logsCenter.workers.updatedAt', { time: formatUpdatedAt(logsUpdatedAt) }) }}</template
+          >
+        </span>
       </div>
 
       <div
         v-if="meta.lastError"
-        class="rounded-md border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs text-status-danger font-mono"
+        class="rounded-md border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs text-status-danger font-mono wrap-break-word"
       >
         {{ t('logsCenter.workers.lastError', { msg: meta.lastError }) }}
       </div>
       <div
         v-else-if="meta.lastCommandResult"
-        class="rounded-md border border-line bg-inset px-3 py-1.5 text-xs text-fg-muted font-mono"
+        class="rounded-md border border-line bg-inset px-3 py-1.5 text-xs text-fg-muted font-mono wrap-break-word"
       >
         {{
           t('logsCenter.workers.lastCommand', {

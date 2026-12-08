@@ -1,25 +1,73 @@
 <script lang="ts" setup>
-import { defineAsyncComponent, ref, watch } from 'vue';
+import type { Component } from 'vue';
+import { defineAsyncComponent, markRaw, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Activity, AlertTriangle, ClipboardList, Download, Loader2, Server, ShieldCheck } from '@lucide/vue';
+import WorkspaceTopBar from '@/components/layout/WorkspaceTopBar.vue';
 import SystemLogsPanel from '@/components/log-center/SystemLogsPanel.vue';
-import { Button } from '@/components/ui/button/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { useScrollableTabs } from '@/composables/useScrollableTabs.js';
 import { useI18n } from '@/i18n/index.js';
 import { downloadDiagnosticsBundle } from '@/lib/system-logs-api.js';
 import { useToastStore } from '@/stores/useToastStore.js';
+import { scrollPrimaryContainerToTop } from '@/utils/desktop.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import { downloadBlobFile } from '@/utils/import-file.js';
+import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
 
-const WorkerLogsPanel = defineAsyncComponent(() => import('@/components/log-center/WorkerLogsPanel.vue'));
-const AccessLogsPanel = defineAsyncComponent(() => import('@/components/log-center/AccessLogsPanel.vue'));
-const AuditLogsPanel = defineAsyncComponent(() => import('@/components/log-center/AuditLogsPanel.vue'));
-const ErrorReportsPanel = defineAsyncComponent(() => import('@/components/log-center/ErrorReportsPanel.vue'));
+const loadWorkerLogsPanel = () => import('@/components/log-center/WorkerLogsPanel.vue');
+const loadAccessLogsPanel = () => import('@/components/log-center/AccessLogsPanel.vue');
+const loadAuditLogsPanel = () => import('@/components/log-center/AuditLogsPanel.vue');
+const loadErrorReportsPanel = () => import('@/components/log-center/ErrorReportsPanel.vue');
+
+const WorkerLogsPanel = defineAsyncComponent(loadWorkerLogsPanel);
+const AccessLogsPanel = defineAsyncComponent(loadAccessLogsPanel);
+const AuditLogsPanel = defineAsyncComponent(loadAuditLogsPanel);
+const ErrorReportsPanel = defineAsyncComponent(loadErrorReportsPanel);
 
 type LogsTab = 'system' | 'workers' | 'access' | 'audit' | 'errors';
 
+interface LogTabItem {
+  id: LogsTab;
+  labelKey: string;
+  shortLabelKey: string;
+  icon: Component;
+}
+
 const VALID_TABS: readonly LogsTab[] = ['system', 'workers', 'access', 'audit', 'errors'];
+
+const logTabs: readonly LogTabItem[] = [
+  {
+    id: 'system',
+    labelKey: 'logsCenter.tabs.system',
+    shortLabelKey: 'logsCenter.tabsShort.system',
+    icon: markRaw(Activity),
+  },
+  {
+    id: 'workers',
+    labelKey: 'logsCenter.tabs.workers',
+    shortLabelKey: 'logsCenter.tabsShort.workers',
+    icon: markRaw(Server),
+  },
+  {
+    id: 'access',
+    labelKey: 'logsCenter.tabs.access',
+    shortLabelKey: 'logsCenter.tabsShort.access',
+    icon: markRaw(ClipboardList),
+  },
+  {
+    id: 'audit',
+    labelKey: 'logsCenter.tabs.audit',
+    shortLabelKey: 'logsCenter.tabsShort.audit',
+    icon: markRaw(ShieldCheck),
+  },
+  {
+    id: 'errors',
+    labelKey: 'logsCenter.tabs.errors',
+    shortLabelKey: 'logsCenter.tabsShort.errors',
+    icon: markRaw(AlertTriangle),
+  },
+];
 
 function normalizeTab(raw: unknown): LogsTab {
   if (typeof raw === 'string') {
@@ -67,6 +115,14 @@ function handleTabChange(next: string | number): void {
     }
     void router.replace({ query: nextQuery }).catch(() => {});
   }
+
+  const desktopContainer =
+    typeof document !== 'undefined' ? document.querySelector<HTMLElement>('[data-desktop-scroll-container]') : null;
+  if (desktopContainer && desktopContainer.scrollTop > 120) {
+    scrollPrimaryContainerToTop('auto');
+  } else if (typeof window !== 'undefined' && window.scrollY > 120) {
+    window.scrollTo?.({ top: 0, behavior: 'auto' });
+  }
 }
 
 function handleTraceReqId(reqId: string): void {
@@ -87,104 +143,90 @@ async function handleExportDiagnostics(): Promise<void> {
     exportingBundle.value = false;
   }
 }
+
+let cancelPanelsPrefetch: () => void = () => {};
+
+onMounted(() => {
+  cancelPanelsPrefetch = scheduleIdlePrefetch([
+    loadWorkerLogsPanel,
+    loadAccessLogsPanel,
+    loadAuditLogsPanel,
+    loadErrorReportsPanel,
+  ]);
+});
+
+onUnmounted(() => {
+  cancelPanelsPrefetch();
+});
 </script>
 
 <template>
-  <div class="w-full space-y-4">
-    <section
-      class="rounded-md border border-line bg-surface card-shadow p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
-    >
-      <div class="min-w-0 space-y-1">
-        <h1 class="text-lg font-semibold text-fg tracking-tight">{{ t('logsCenter.title') }}</h1>
-        <p class="text-xs text-fg-muted">{{ t('logsCenter.subtitle') }}</p>
+  <div class="w-full">
+    <WorkspaceTopBar actions-test-id="logs-topbar-actions" data-testid="logs-topbar">
+      <div ref="tabsWrapperRef" class="relative min-w-0 max-w-full flex-1 -mb-px">
+        <Tabs :model-value="activeTab" orientation="horizontal" @update:model-value="handleTabChange">
+          <TabsList
+            :aria-label="t('logsCenter.navLabel')"
+            as="nav"
+            class="flex flex-nowrap justify-start"
+            data-testid="logs-tablist"
+            variant="underline"
+          >
+            <TabsTrigger
+              v-for="tab in logTabs"
+              :key="tab.id"
+              :data-testid="`logs-tab-${tab.id}`"
+              :title="t(tab.labelKey)"
+              :value="tab.id"
+              class="group shrink-0 px-2 sm:px-2.5"
+              variant="underline"
+            >
+              <component :is="tab.icon" class="hidden sm:block h-3.5 w-3.5 shrink-0" stroke-width="1.75" />
+              <span class="sm:hidden truncate">{{ t(tab.shortLabelKey) }}</span>
+              <span class="hidden sm:inline truncate">{{ t(tab.labelKey) }}</span>
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+
+        <div
+          v-if="tabsCanScrollLeft"
+          aria-hidden="true"
+          class="pointer-events-none lg:hidden absolute inset-y-0 left-0 w-6 app-chrome-fade-left"
+        />
+        <div
+          v-if="tabsCanScrollRight"
+          aria-hidden="true"
+          class="pointer-events-none lg:hidden absolute inset-y-0 right-0 w-7 app-chrome-fade-right"
+        />
       </div>
-      <Button
-        :disabled="exportingBundle"
-        :title="t('logsCenter.diagnostics.exportHint')"
-        class="shrink-0 self-start sm:self-auto"
-        data-testid="export-diagnostics-bundle-btn"
-        size="sm"
-        type="button"
-        variant="secondary"
-        @click="handleExportDiagnostics"
-      >
-        <Loader2 v-if="exportingBundle" class="h-3.5 w-3.5 animate-spin" />
-        <Download v-else class="h-3.5 w-3.5" />
-        <span>{{
-          exportingBundle ? t('logsCenter.diagnostics.exporting') : t('logsCenter.diagnostics.exportBtn')
-        }}</span>
-      </Button>
-    </section>
 
-    <div ref="tabsWrapperRef" class="relative">
-      <Tabs :model-value="activeTab" @update:model-value="handleTabChange">
-        <TabsList
-          class="flex w-full flex-nowrap justify-start overflow-x-auto no-scrollbar sm:grid sm:grid-cols-5"
-          variant="surface"
+      <template #actions>
+        <button
+          :disabled="exportingBundle"
+          :title="t('logsCenter.diagnostics.exportHint')"
+          class="h-7 px-2.5 sm:px-3 rounded-md text-xs font-medium transition-colors inline-flex items-center justify-center gap-1.5 border whitespace-nowrap bg-surface border-line text-fg hover:bg-hover hover:border-line-strong shadow-[0_1px_2px_rgba(0,0,0,0.04)] disabled:bg-active disabled:text-fg-subtle disabled:cursor-not-allowed cursor-pointer"
+          data-testid="export-diagnostics-bundle-btn"
+          type="button"
+          @click="handleExportDiagnostics"
         >
-          <TabsTrigger
-            class="grow shrink-0 px-3 gap-1.5 sm:gap-2"
-            data-testid="logs-tab-system"
-            value="system"
-            variant="surface"
-          >
-            <Activity class="h-4 w-4 shrink-0" stroke-width="1.75" />
-            <span class="truncate">{{ t('logsCenter.tabs.system') }}</span>
-          </TabsTrigger>
-          <TabsTrigger
-            class="grow shrink-0 px-3 gap-1.5 sm:gap-2"
-            data-testid="logs-tab-workers"
-            value="workers"
-            variant="surface"
-          >
-            <Server class="h-4 w-4 shrink-0" stroke-width="1.75" />
-            <span class="truncate">{{ t('logsCenter.tabs.workers') }}</span>
-          </TabsTrigger>
-          <TabsTrigger
-            class="grow shrink-0 px-3 gap-1.5 sm:gap-2"
-            data-testid="logs-tab-access"
-            value="access"
-            variant="surface"
-          >
-            <ClipboardList class="h-4 w-4 shrink-0" stroke-width="1.75" />
-            <span class="truncate">{{ t('logsCenter.tabs.access') }}</span>
-          </TabsTrigger>
-          <TabsTrigger
-            class="grow shrink-0 px-3 gap-1.5 sm:gap-2"
-            data-testid="logs-tab-audit"
-            value="audit"
-            variant="surface"
-          >
-            <ShieldCheck class="h-4 w-4 shrink-0" stroke-width="1.75" />
-            <span class="truncate">{{ t('logsCenter.tabs.audit') }}</span>
-          </TabsTrigger>
-          <TabsTrigger
-            class="grow shrink-0 px-3 gap-1.5 sm:gap-2"
-            data-testid="logs-tab-errors"
-            value="errors"
-            variant="surface"
-          >
-            <AlertTriangle class="h-4 w-4 shrink-0" stroke-width="1.75" />
-            <span class="truncate">{{ t('logsCenter.tabs.errors') }}</span>
-          </TabsTrigger>
-        </TabsList>
-      </Tabs>
-      <div
-        v-if="tabsCanScrollLeft"
-        aria-hidden="true"
-        class="pointer-events-none sm:hidden absolute inset-y-px left-px w-6 rounded-l-md bg-linear-to-r from-surface to-transparent"
-      />
-      <div
-        v-if="tabsCanScrollRight"
-        aria-hidden="true"
-        class="pointer-events-none sm:hidden absolute inset-y-px right-px w-7 rounded-r-md bg-linear-to-l from-surface to-transparent"
-      />
-    </div>
+          <Loader2 v-if="exportingBundle" class="h-3.5 w-3.5 animate-spin shrink-0" />
+          <Download v-else class="h-3.5 w-3.5 text-fg-muted shrink-0" />
+          <span class="sm:hidden">{{
+            exportingBundle ? t('logsCenter.diagnostics.exporting') : t('logsCenter.diagnostics.exportBtnShort')
+          }}</span>
+          <span class="hidden sm:inline">{{
+            exportingBundle ? t('logsCenter.diagnostics.exporting') : t('logsCenter.diagnostics.exportBtn')
+          }}</span>
+        </button>
+      </template>
+    </WorkspaceTopBar>
 
-    <SystemLogsPanel v-if="activeTab === 'system'" :initial-req-id="traceReqId" />
-    <WorkerLogsPanel v-else-if="activeTab === 'workers'" />
-    <AccessLogsPanel v-else-if="activeTab === 'access'" />
-    <AuditLogsPanel v-else-if="activeTab === 'audit'" @trace-req-id="handleTraceReqId" />
-    <ErrorReportsPanel v-else />
+    <div class="app-page-container app-page-top">
+      <SystemLogsPanel v-if="activeTab === 'system'" :initial-req-id="traceReqId" />
+      <WorkerLogsPanel v-else-if="activeTab === 'workers'" />
+      <AccessLogsPanel v-else-if="activeTab === 'access'" />
+      <AuditLogsPanel v-else-if="activeTab === 'audit'" @trace-req-id="handleTraceReqId" />
+      <ErrorReportsPanel v-else />
+    </div>
   </div>
 </template>

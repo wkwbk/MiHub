@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { computed, onMounted, ref } from 'vue';
-import { Check, ChevronDown, Copy, Loader2, RefreshCw, Search, Trash2 } from '@lucide/vue';
+import { Check, ChevronDown, Copy, Loader2, RefreshCw, Search, Trash2, X } from '@lucide/vue';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { useI18n } from '@/i18n/index.js';
 import { type AuditLogEntry, clearAuditLogs, fetchAuditLogs } from '@/lib/system-logs-api.js';
@@ -110,71 +110,94 @@ onMounted(() => {
 
 <template>
   <div class="space-y-4">
-    <div class="rounded-md border border-line bg-surface card-shadow p-4 space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <p class="text-xs text-fg-muted">{{ t('logsCenter.audit.hint') }}</p>
-        <div class="flex items-center gap-2 shrink-0">
-          <Button
-            :disabled="loading"
-            data-testid="audit-logs-refresh-btn"
-            size="sm"
-            type="button"
-            variant="secondary"
-            @click="loadAuditLogs"
-          >
-            <RefreshCw :class="{ 'animate-spin': loading }" class="h-3.5 w-3.5" />
-            <span>{{ t('logsCenter.audit.refresh') }}</span>
-          </Button>
-          <Button
-            :disabled="clearing || entries.length === 0"
-            data-testid="audit-logs-clear-btn"
-            size="sm"
-            type="button"
-            variant="danger"
-            @click="handleClear"
-          >
-            <Trash2 class="h-3.5 w-3.5" />
-            <span>{{ t('logsCenter.audit.clearAll') }}</span>
-          </Button>
-        </div>
-      </div>
-
-      <div class="flex flex-wrap items-center gap-2">
-        <div class="relative flex-1 min-w-52.5">
+    <div class="rounded-md border border-line bg-surface card-shadow p-3 sm:p-3.5 space-y-2.5">
+      <div class="flex flex-col lg:flex-row lg:items-center gap-2">
+        <div class="relative w-full lg:flex-1 lg:min-w-48">
           <Search class="h-3.5 w-3.5 text-fg-subtle absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <Input
             v-model="searchQuery"
             :placeholder="t('logsCenter.audit.searchPlaceholder')"
-            class="h-8 pl-8 text-xs"
+            class="h-8 pl-8 pr-7 text-xs"
             data-testid="audit-logs-search-input"
           />
+          <button
+            v-if="searchQuery"
+            :aria-label="t('logsCenter.system.clearSearch')"
+            :title="t('logsCenter.system.clearSearch')"
+            class="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
+            type="button"
+            @click="searchQuery = ''"
+          >
+            <X class="h-3 w-3" />
+          </button>
         </div>
 
-        <Select v-model="categoryFilter">
-          <SelectTrigger class="h-8 w-35 text-xs" data-testid="audit-logs-category-filter">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{{ t('logsCenter.audit.categoryAll') }}</SelectItem>
-            <SelectItem value="auth">{{ t('logsCenter.audit.categoryAuth') }}</SelectItem>
-            <SelectItem value="settings">{{ t('logsCenter.audit.categorySettings') }}</SelectItem>
-            <SelectItem value="backup">{{ t('logsCenter.audit.categoryBackup') }}</SelectItem>
-            <SelectItem value="system">{{ t('logsCenter.audit.categorySystem') }}</SelectItem>
-            <SelectItem value="agent">{{ t('logsCenter.audit.categoryAgent') }}</SelectItem>
-          </SelectContent>
-        </Select>
+        <div class="flex items-center gap-2">
+          <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 flex-1 min-w-0 lg:flex-none">
+            <div class="min-w-0 sm:w-36 sm:shrink-0">
+              <Select v-model="categoryFilter">
+                <SelectTrigger data-testid="audit-logs-category-filter" size="sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{{ t('logsCenter.audit.categoryAll') }}</SelectItem>
+                  <SelectItem value="auth">{{ t('logsCenter.audit.categoryAuth') }}</SelectItem>
+                  <SelectItem value="settings">{{ t('logsCenter.audit.categorySettings') }}</SelectItem>
+                  <SelectItem value="backup">{{ t('logsCenter.audit.categoryBackup') }}</SelectItem>
+                  <SelectItem value="system">{{ t('logsCenter.audit.categorySystem') }}</SelectItem>
+                  <SelectItem value="agent">{{ t('logsCenter.audit.categoryAgent') }}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
 
-        <Select v-model="statusFilter">
-          <SelectTrigger class="h-8 w-31 text-xs" data-testid="audit-logs-status-filter">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{{ t('logsCenter.audit.statusAll') }}</SelectItem>
-            <SelectItem value="success">{{ t('logsCenter.audit.statusSuccess') }}</SelectItem>
-            <SelectItem value="failure">{{ t('logsCenter.audit.statusFailure') }}</SelectItem>
-          </SelectContent>
-        </Select>
+            <div class="min-w-0 sm:w-32 sm:shrink-0">
+              <Select v-model="statusFilter">
+                <SelectTrigger data-testid="audit-logs-status-filter" size="sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{{ t('logsCenter.audit.statusAll') }}</SelectItem>
+                  <SelectItem value="success">{{ t('logsCenter.audit.statusSuccess') }}</SelectItem>
+                  <SelectItem value="failure">{{ t('logsCenter.audit.statusFailure') }}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1.5 shrink-0">
+            <Button
+              :aria-label="t('logsCenter.audit.refresh')"
+              :disabled="loading"
+              :title="t('logsCenter.audit.refresh')"
+              class="h-8 w-8 px-0 sm:w-auto sm:px-2.5"
+              data-testid="audit-logs-refresh-btn"
+              size="sm"
+              type="button"
+              variant="secondary"
+              @click="loadAuditLogs"
+            >
+              <RefreshCw :class="{ 'animate-spin': loading }" class="h-3.5 w-3.5 shrink-0" />
+              <span class="hidden sm:inline">{{ t('logsCenter.audit.refresh') }}</span>
+            </Button>
+            <Button
+              :aria-label="t('logsCenter.audit.clearAll')"
+              :disabled="clearing || entries.length === 0"
+              :title="t('logsCenter.audit.clearAll')"
+              class="h-8 w-8 px-0 sm:w-auto sm:px-2.5"
+              data-testid="audit-logs-clear-btn"
+              size="sm"
+              type="button"
+              variant="danger"
+              @click="handleClear"
+            >
+              <Trash2 class="h-3.5 w-3.5 shrink-0" />
+              <span class="hidden sm:inline">{{ t('logsCenter.audit.clearAll') }}</span>
+            </Button>
+          </div>
+        </div>
       </div>
+
+      <p class="text-[11px] text-fg-subtle">{{ t('logsCenter.audit.hint') }}</p>
     </div>
 
     <div class="rounded-md border border-line bg-surface card-shadow overflow-hidden">
@@ -189,7 +212,7 @@ onMounted(() => {
         <div
           v-for="item in filteredEntries"
           :key="item.id"
-          class="px-4 py-2.5 hover:bg-hover/60 transition-colors cursor-pointer"
+          class="px-3 sm:px-4 py-2.5 hover:bg-hover/60 transition-colors cursor-pointer"
           data-testid="audit-log-row"
           @click="expandedId = expandedId === item.id ? null : item.id"
         >
@@ -201,20 +224,20 @@ onMounted(() => {
                     ? 'bg-status-danger-bg text-status-danger border-status-danger-border'
                     : 'bg-status-success-bg text-status-success border-status-success-border'
                 "
-                class="rounded border px-1.5 py-0.2 text-[10px] font-semibold uppercase"
+                class="rounded border px-1.5 py-0.5 leading-none text-[10px] font-semibold uppercase"
               >
                 {{ item.status }}
               </span>
-              <span class="rounded border border-line bg-inset px-1.5 py-0.2 text-[11px] text-fg-muted">
+              <span class="rounded border border-line bg-inset px-1.5 py-0.5 leading-none text-[11px] text-fg-muted">
                 {{ item.category }}
               </span>
-              <span class="font-semibold text-fg">{{ item.action }}</span>
-              <span v-if="item.target" class="text-fg-muted">{{ item.target }}</span>
+              <span class="font-semibold text-fg wrap-break-word">{{ item.action }}</span>
+              <span v-if="item.target" class="text-fg-muted wrap-break-word">{{ item.target }}</span>
               <span class="text-fg-subtle">{{ item.actor }}@{{ item.ip || '-' }}</span>
               <button
                 v-if="item.reqId"
                 :title="t('logsCenter.audit.traceReqId', { id: item.reqId })"
-                class="rounded border border-line bg-inset px-1.5 py-0.2 text-[11px] text-status-info hover:border-line-strong"
+                class="rounded border border-line bg-inset px-1.5 py-0.5 leading-none text-[11px] text-status-info hover:border-line-strong cursor-pointer"
                 data-testid="audit-reqid-btn"
                 type="button"
                 @click.stop="emit('trace-req-id', item.reqId || '')"
@@ -222,7 +245,7 @@ onMounted(() => {
                 {{ item.reqId }}
               </button>
             </div>
-            <div class="flex items-center gap-1.5 text-[11px] text-fg-subtle font-mono shrink-0">
+            <div class="flex items-center gap-1.5 text-[11px] text-fg-subtle font-mono tabular-nums shrink-0">
               <span>{{ formatTime(item.timestamp) }}</span>
               <ChevronDown :class="{ 'rotate-180': expandedId === item.id }" class="h-3.5 w-3.5 transition-transform" />
             </div>

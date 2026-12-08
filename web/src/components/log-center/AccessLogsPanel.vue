@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { computed, ref } from 'vue';
-import { ChevronDown, Loader2, RefreshCw, Search, Trash2 } from '@lucide/vue';
+import { ChevronDown, Loader2, RefreshCw, Search, Trash2, X } from '@lucide/vue';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { useI18n } from '@/i18n/index.js';
 import { getClientInfo } from '@/lib/utils.js';
@@ -103,47 +103,71 @@ async function handleClear(): Promise<void> {
 
 <template>
   <div class="space-y-4">
-    <div class="rounded-md border border-line bg-surface card-shadow p-4 space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <p class="text-xs text-fg-muted">{{ t('logsCenter.access.enableHint') }}</p>
+    <div class="rounded-md border border-line bg-surface card-shadow p-3 sm:p-3.5 space-y-2.5">
+      <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+        <div class="relative w-full sm:flex-1 sm:min-w-0">
+          <Search class="h-3.5 w-3.5 text-fg-subtle absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Input
+            v-model="searchQuery"
+            :placeholder="t('logsCenter.access.searchPlaceholder')"
+            class="h-8 pl-8 pr-7 text-xs"
+          />
+          <button
+            v-if="searchQuery"
+            :aria-label="t('logsCenter.system.clearSearch')"
+            :title="t('logsCenter.system.clearSearch')"
+            class="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
+            type="button"
+            @click="searchQuery = ''"
+          >
+            <X class="h-3 w-3" />
+          </button>
+        </div>
+
         <div class="flex items-center gap-2 shrink-0">
-          <Button :disabled="loading" size="sm" type="button" variant="secondary" @click="refetch()">
-            <RefreshCw :class="{ 'animate-spin': loading }" class="h-3.5 w-3.5" />
-            <span>{{ t('logsCenter.access.refresh') }}</span>
+          <div class="flex-1 min-w-0 sm:w-36 sm:flex-none">
+            <Select v-model="statusFilter">
+              <SelectTrigger size="sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{{ t('logsCenter.access.allStatus') }}</SelectItem>
+                <SelectItem value="success">{{ t('logsCenter.access.statusSuccess') }}</SelectItem>
+                <SelectItem value="error">{{ t('logsCenter.access.statusError') }}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <Button
+            :aria-label="t('logsCenter.access.refresh')"
+            :disabled="loading"
+            :title="t('logsCenter.access.refresh')"
+            class="h-8 w-8 px-0 sm:w-auto sm:px-2.5"
+            size="sm"
+            type="button"
+            variant="secondary"
+            @click="refetch()"
+          >
+            <RefreshCw :class="{ 'animate-spin': loading }" class="h-3.5 w-3.5 shrink-0" />
+            <span class="hidden sm:inline">{{ t('logsCenter.access.refresh') }}</span>
           </Button>
           <Button
+            :aria-label="t('logsCenter.access.clearAll')"
             :disabled="clearing || logs.length === 0"
+            :title="t('logsCenter.access.clearAll')"
+            class="h-8 w-8 px-0 sm:w-auto sm:px-2.5"
             size="sm"
             type="button"
             variant="danger"
             @click="handleClear"
           >
-            <Trash2 class="h-3.5 w-3.5" />
-            <span>{{ t('logsCenter.access.clearAll') }}</span>
+            <Trash2 class="h-3.5 w-3.5 shrink-0" />
+            <span class="hidden sm:inline">{{ t('logsCenter.access.clearAll') }}</span>
           </Button>
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2">
-        <div class="relative flex-1 min-w-52.5">
-          <Search class="h-3.5 w-3.5 text-fg-subtle absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <Input
-            v-model="searchQuery"
-            :placeholder="t('logsCenter.access.searchPlaceholder')"
-            class="h-8 pl-8 text-xs"
-          />
-        </div>
-        <Select v-model="statusFilter">
-          <SelectTrigger class="h-8 w-35 text-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{{ t('logsCenter.access.allStatus') }}</SelectItem>
-            <SelectItem value="success">{{ t('logsCenter.access.statusSuccess') }}</SelectItem>
-            <SelectItem value="error">{{ t('logsCenter.access.statusError') }}</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
+      <p class="text-[11px] text-fg-subtle">{{ t('logsCenter.access.enableHint') }}</p>
     </div>
 
     <div class="rounded-md border border-line bg-surface card-shadow overflow-hidden">
@@ -158,7 +182,7 @@ async function handleClear(): Promise<void> {
         <div
           v-for="(item, idx) in filteredLogs"
           :key="item.id || idx"
-          class="px-4 py-2.5 hover:bg-hover/60 transition-colors cursor-pointer"
+          class="px-3 sm:px-4 py-2.5 hover:bg-hover/60 transition-colors cursor-pointer"
           @click="expandedId = expandedId === (item.id || String(idx)) ? null : item.id || String(idx)"
         >
           <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -169,14 +193,14 @@ async function handleClear(): Promise<void> {
                     ? 'bg-status-danger-bg text-status-danger border-status-danger-border'
                     : 'bg-status-success-bg text-status-success border-status-success-border'
                 "
-                class="rounded border px-1.5 py-0.2 text-[10px] font-semibold uppercase"
+                class="rounded border px-1.5 py-0.5 leading-none text-[10px] font-semibold uppercase"
               >
                 {{ item.status || 'success' }}
               </span>
               <span class="font-medium text-fg truncate">{{ item.profileName || item.profileId || '-' }}</span>
               <span
                 v-if="item.format"
-                class="rounded border border-line bg-inset px-1.5 py-0.2 font-mono text-[11px] text-fg-muted"
+                class="rounded border border-line bg-inset px-1.5 py-0.5 leading-none font-mono text-[11px] text-fg-muted"
               >
                 {{ item.format }}
               </span>
@@ -186,7 +210,7 @@ async function handleClear(): Promise<void> {
                 {{ t('logsCenter.access.nodesCount', { count: item.details.totalNodes }) }}
               </span>
             </div>
-            <div class="flex items-center gap-1.5 text-[11px] text-fg-subtle font-mono">
+            <div class="flex items-center gap-1.5 text-[11px] text-fg-subtle font-mono tabular-nums">
               <span>{{ formatTime(item.timestamp) }}</span>
               <ChevronDown
                 :class="{ 'rotate-180': expandedId === (item.id || String(idx)) }"

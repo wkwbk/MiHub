@@ -126,7 +126,7 @@ export function buildPanelRoutes(basePath: string): RouteRecordRaw[] {
       path: `${cleanBase}/logs`,
       name: 'LogsCenter',
       component: LogsCenterView,
-      meta: { titleKey: 'pageTitles.logs', requiresAuth: true },
+      meta: { titleKey: 'pageTitles.logs', requiresAuth: true, hasWorkspaceSubnav: true },
     },
     {
       path: `${cleanBase}/settings`,

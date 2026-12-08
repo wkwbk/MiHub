@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { Check, Copy, Download, Loader2, Pause, Play, RefreshCw, Search, Trash2, X } from '@lucide/vue';
+import { Check, ChevronDown, Copy, Download, Loader2, RefreshCw, Search, Trash2, X } from '@lucide/vue';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { useI18n } from '@/i18n/index.js';
@@ -371,61 +371,196 @@ onUnmounted(() => {
 <template>
   <div class="space-y-4">
     <!-- Top controls bar -->
-    <div class="rounded-md border border-line bg-surface card-shadow p-4 space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-2.5">
-        <div class="flex flex-wrap items-center gap-2">
+    <div class="rounded-md border border-line bg-surface card-shadow p-3 sm:p-3.5 space-y-2.5">
+      <!-- Row 1: Live Stream + Refresh Pill, Buffer Status, Quick Actions -->
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="inline-flex h-8 items-center rounded-md border border-line bg-inset p-0.5 gap-0.5 shrink-0">
+            <button
+              :class="liveEnabled ? 'text-fg' : 'text-fg-muted'"
+              :title="
+                !liveEnabled
+                  ? t('logsCenter.system.livePausedTip')
+                  : sseStatus === 'reconnecting'
+                    ? t('logsCenter.system.liveReconnectingTip')
+                    : t('logsCenter.system.liveConnectedTip')
+              "
+              class="inline-flex h-full items-center gap-1.5 rounded-sm px-2 text-xs font-medium transition-colors hover:bg-hover cursor-pointer"
+              data-testid="system-logs-live-toggle"
+              type="button"
+              @click="toggleLive"
+            >
+              <span
+                :class="
+                  !liveEnabled
+                    ? 'bg-fg-subtle'
+                    : sseStatus === 'connected'
+                      ? 'bg-emerald-500 animate-pulse'
+                      : sseStatus === 'reconnecting'
+                        ? 'bg-amber-500 animate-pulse'
+                        : 'bg-fg-subtle'
+                "
+                class="h-1.5 w-1.5 rounded-full shrink-0"
+              />
+              <span data-testid="system-logs-sse-status">
+                {{
+                  !liveEnabled
+                    ? t('logsCenter.system.livePaused')
+                    : sseStatus === 'connected'
+                      ? t('logsCenter.system.liveConnected')
+                      : sseStatus === 'reconnecting'
+                        ? t('logsCenter.system.liveReconnecting')
+                        : t('logsCenter.system.livePaused')
+                }}
+              </span>
+            </button>
+            <span aria-hidden="true" class="h-3.5 w-px bg-line/70" />
+            <button
+              :aria-label="t('logsCenter.system.refresh')"
+              :disabled="loading"
+              :title="t('logsCenter.system.refresh')"
+              class="inline-flex h-full items-center justify-center rounded-sm px-1.5 text-fg-muted hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
+              data-testid="system-logs-refresh-btn"
+              type="button"
+              @click="loadLogs"
+            >
+              <RefreshCw :class="{ 'animate-spin': loading }" class="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <span class="hidden md:inline text-[11px] font-mono tabular-nums text-fg-subtle truncate">
+            {{ t('logsCenter.system.bufferStatus', { size: bufferSize, cap: bufferCap, format: logFormat }) }}
+          </span>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <div v-if="selectableFiles.length > 1" class="hidden sm:block w-40">
+            <Select v-model="selectedFile">
+              <SelectTrigger class="font-mono" size="sm">
+                <SelectValue :placeholder="t('logsCenter.system.fileLabel')" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem v-for="f in selectableFiles" :key="f.name" :value="f.name">
+                  {{ f.name }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
           <Button
-            :variant="liveEnabled ? 'primary' : 'secondary'"
-            data-testid="system-logs-live-toggle"
+            :aria-label="t('logsCenter.system.downloadBtn')"
+            :disabled="downloading"
+            :title="t('logsCenter.system.downloadBtn')"
+            class="h-8 w-8 px-0 sm:w-auto sm:px-2.5"
+            data-testid="system-logs-download-btn"
             size="sm"
             type="button"
-            @click="toggleLive"
+            variant="secondary"
+            @click="handleDownload"
           >
-            <Pause v-if="liveEnabled" class="h-3.5 w-3.5" />
-            <Play v-else class="h-3.5 w-3.5" />
-            <span>{{ t('logsCenter.system.liveStream') }}</span>
+            <Loader2 v-if="downloading" class="h-3.5 w-3.5 animate-spin shrink-0" />
+            <Download v-else class="h-3.5 w-3.5 shrink-0" />
+            <span class="hidden sm:inline">{{
+              downloading ? t('logsCenter.system.downloading') : t('logsCenter.system.downloadBtn')
+            }}</span>
           </Button>
 
-          <span
-            :class="
-              sseStatus === 'connected'
-                ? 'bg-status-success-bg text-status-success border-status-success-border'
-                : sseStatus === 'reconnecting'
-                  ? 'bg-status-warning-bg text-status-warning border-status-warning-border'
-                  : 'bg-inset text-fg-subtle border-line'
-            "
-            class="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium"
-            data-testid="system-logs-sse-status"
+          <Button
+            :aria-label="t('logsCenter.system.clearBuffer')"
+            :disabled="clearing"
+            :title="t('logsCenter.system.clearBuffer')"
+            class="h-8 w-8 px-0 sm:w-auto sm:px-2.5"
+            data-testid="system-logs-clear-btn"
+            size="sm"
+            type="button"
+            variant="danger"
+            @click="handleClearBuffer"
           >
-            <span
-              :class="
-                sseStatus === 'connected'
-                  ? 'bg-status-success animate-pulse'
-                  : sseStatus === 'reconnecting'
-                    ? 'bg-status-warning'
-                    : 'bg-fg-subtle'
-              "
-              class="h-1.5 w-1.5 rounded-full"
-            />
-            <span>
-              {{
-                sseStatus === 'connected'
-                  ? t('logsCenter.system.liveConnected')
-                  : sseStatus === 'reconnecting'
-                    ? t('logsCenter.system.liveReconnecting')
-                    : t('logsCenter.system.livePaused')
-              }}
-            </span>
-          </span>
+            <Trash2 class="h-3.5 w-3.5 shrink-0" />
+            <span class="hidden sm:inline">{{ t('logsCenter.system.clearBuffer') }}</span>
+          </Button>
+        </div>
+      </div>
 
+      <!-- Row 2: Search + Filter Selects -->
+      <div class="flex flex-col lg:flex-row lg:items-center gap-2" data-testid="system-logs-filter-bar">
+        <div class="relative w-full lg:flex-1 lg:min-w-48">
+          <Search class="h-3.5 w-3.5 text-fg-subtle absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Input
+            v-model="searchQuery"
+            :placeholder="t('logsCenter.system.searchPlaceholder')"
+            class="h-8 pl-8 pr-7 text-xs"
+            data-testid="system-logs-search-input"
+          />
+          <button
+            v-if="searchQuery"
+            :aria-label="t('logsCenter.system.clearSearch')"
+            :title="t('logsCenter.system.clearSearch')"
+            class="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
+            type="button"
+            @click="searchQuery = ''"
+          >
+            <X class="h-3 w-3" />
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 sm:flex sm:items-center gap-2">
+          <div class="min-w-0 sm:w-32 sm:shrink-0">
+            <Select v-model="filterLevel">
+              <SelectTrigger data-testid="system-logs-level-filter" size="sm">
+                <SelectValue :placeholder="t('logsCenter.system.levelFilter')" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{{ t('logsCenter.system.levelAll') }}</SelectItem>
+                <SelectItem value="debug">DEBUG+</SelectItem>
+                <SelectItem value="info">INFO+</SelectItem>
+                <SelectItem value="warn">WARN+</SelectItem>
+                <SelectItem value="error">ERROR</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div class="min-w-0 sm:w-36 sm:shrink-0">
+            <Select v-model="filterModule">
+              <SelectTrigger data-testid="system-logs-module-filter" size="sm">
+                <SelectValue :placeholder="t('logsCenter.system.moduleFilter')" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{{ t('logsCenter.system.moduleAll') }}</SelectItem>
+                <SelectItem v-for="mod in moduleOptions" :key="mod" :value="mod">
+                  {{ mod }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        <div v-if="selectableFiles.length > 1" class="sm:hidden">
+          <Select v-model="selectedFile">
+            <SelectTrigger class="font-mono" size="sm">
+              <SelectValue :placeholder="t('logsCenter.system.fileLabel')" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="f in selectableFiles" :key="f.name" :value="f.name">
+                {{ f.name }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      <!-- Row 3: Server Runtime Settings + Trace Chip + Compact Mobile Buffer -->
+      <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 pt-2 border-t border-line-subtle">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <div class="flex items-center gap-1.5 text-xs text-fg-muted">
-            <span class="whitespace-nowrap">{{ t('logsCenter.system.serverLevel') }}:</span>
+            <span class="sm:hidden whitespace-nowrap">{{ t('logsCenter.system.serverLevelShort') }}:</span>
+            <span class="hidden sm:inline whitespace-nowrap">{{ t('logsCenter.system.serverLevel') }}:</span>
             <Select
               :disabled="updatingSettings"
               :model-value="serverLevel"
               @update:model-value="handleServerLevelChange(String($event))"
             >
-              <SelectTrigger class="h-8 w-26 text-xs" data-testid="server-log-level-select">
+              <SelectTrigger class="w-22 font-mono" data-testid="server-log-level-select" size="xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -447,113 +582,26 @@ onUnmounted(() => {
               data-testid="log-http-all-switch"
               @update:model-value="handleToggleHttpAll(Boolean($event))"
             />
-            <span>{{ t('logsCenter.system.logHttpAll') }}</span>
+            <span class="sm:hidden">{{ t('logsCenter.system.logHttpAllShort') }}</span>
+            <span class="hidden sm:inline">{{ t('logsCenter.system.logHttpAll') }}</span>
           </label>
+
+          <button
+            v-if="activeReqId"
+            :aria-label="t('logsCenter.system.clearReqId')"
+            :title="t('logsCenter.system.clearReqId')"
+            class="inline-flex items-center gap-1 rounded-md border border-line-strong bg-active px-2 py-0.5 text-xs font-mono text-fg hover:bg-hover cursor-pointer"
+            data-testid="active-reqid-chip"
+            type="button"
+            @click="activeReqId = ''"
+          >
+            <span>{{ t('logsCenter.system.reqIdBadge', { id: activeReqId }) }}</span>
+            <X class="h-3 w-3" />
+          </button>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2">
-          <Select v-if="selectableFiles.length > 1" v-model="selectedFile">
-            <SelectTrigger class="h-8 w-42.5 text-xs font-mono">
-              <SelectValue :placeholder="t('logsCenter.system.fileLabel')" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem v-for="f in selectableFiles" :key="f.name" :value="f.name">
-                {{ f.name }}
-              </SelectItem>
-            </SelectContent>
-          </Select>
-
-          <Button
-            :disabled="downloading"
-            data-testid="system-logs-download-btn"
-            size="sm"
-            type="button"
-            variant="secondary"
-            @click="handleDownload"
-          >
-            <Loader2 v-if="downloading" class="h-3.5 w-3.5 animate-spin" />
-            <Download v-else class="h-3.5 w-3.5" />
-            <span>{{ downloading ? t('logsCenter.system.downloading') : t('logsCenter.system.downloadBtn') }}</span>
-          </Button>
-
-          <Button
-            :disabled="loading"
-            data-testid="system-logs-refresh-btn"
-            size="sm"
-            type="button"
-            variant="secondary"
-            @click="loadLogs"
-          >
-            <RefreshCw :class="{ 'animate-spin': loading }" class="h-3.5 w-3.5" />
-            <span>{{ t('logsCenter.system.refresh') }}</span>
-          </Button>
-
-          <Button
-            :disabled="clearing"
-            data-testid="system-logs-clear-btn"
-            size="sm"
-            type="button"
-            variant="danger"
-            @click="handleClearBuffer"
-          >
-            <Trash2 class="h-3.5 w-3.5" />
-            <span>{{ t('logsCenter.system.clearBuffer') }}</span>
-          </Button>
-        </div>
-      </div>
-
-      <!-- Filter row -->
-      <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-line-subtle">
-        <div class="relative flex-1 min-w-52.5">
-          <Search class="h-3.5 w-3.5 text-fg-subtle absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <Input
-            v-model="searchQuery"
-            :placeholder="t('logsCenter.system.searchPlaceholder')"
-            class="h-8 pl-8 text-xs"
-            data-testid="system-logs-search-input"
-          />
-        </div>
-
-        <Select v-model="filterLevel">
-          <SelectTrigger class="h-8 w-31 text-xs" data-testid="system-logs-level-filter">
-            <SelectValue :placeholder="t('logsCenter.system.levelFilter')" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{{ t('logsCenter.system.levelAll') }}</SelectItem>
-            <SelectItem value="debug">DEBUG+</SelectItem>
-            <SelectItem value="info">INFO+</SelectItem>
-            <SelectItem value="warn">WARN+</SelectItem>
-            <SelectItem value="error">ERROR</SelectItem>
-          </SelectContent>
-        </Select>
-
-        <Select v-model="filterModule">
-          <SelectTrigger class="h-8 w-35 text-xs" data-testid="system-logs-module-filter">
-            <SelectValue :placeholder="t('logsCenter.system.moduleFilter')" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{{ t('logsCenter.system.moduleAll') }}</SelectItem>
-            <SelectItem v-for="mod in moduleOptions" :key="mod" :value="mod">
-              {{ mod }}
-            </SelectItem>
-          </SelectContent>
-        </Select>
-
-        <button
-          v-if="activeReqId"
-          :aria-label="t('logsCenter.system.clearReqId')"
-          :title="t('logsCenter.system.clearReqId')"
-          class="inline-flex items-center gap-1 rounded-md border border-line-strong bg-active px-2 py-1 text-xs font-mono text-fg hover:bg-hover"
-          data-testid="active-reqid-chip"
-          type="button"
-          @click="activeReqId = ''"
-        >
-          <span>{{ t('logsCenter.system.reqIdBadge', { id: activeReqId }) }}</span>
-          <X class="h-3 w-3" />
-        </button>
-
-        <span class="text-[11px] text-fg-subtle ml-auto">
-          {{ t('logsCenter.system.bufferStatus', { size: bufferSize, cap: bufferCap, format: logFormat }) }}
+        <span class="md:hidden text-[11px] font-mono tabular-nums text-fg-subtle ml-auto">
+          {{ bufferSize }}/{{ bufferCap }} · {{ logFormat }}
         </span>
       </div>
     </div>
@@ -573,32 +621,40 @@ onUnmounted(() => {
         <div
           v-for="item in filteredEntries"
           :key="item.seq"
-          class="px-4 py-2.5 hover:bg-hover/60 transition-colors cursor-pointer"
+          class="px-3 sm:px-4 py-2.5 hover:bg-hover/60 transition-colors cursor-pointer"
           data-testid="system-log-row"
           @click="expandedSeq = expandedSeq === item.seq ? null : item.seq"
         >
-          <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1 font-mono text-xs">
-            <span class="text-fg-subtle shrink-0">{{ formatTime(item.time) }}</span>
-            <span
-              :class="levelBadgeClass(item.level)"
-              class="inline-flex items-center rounded border px-1.5 py-0.2 text-[10px] font-semibold uppercase shrink-0"
-            >
-              {{ item.level }}
-            </span>
-            <span class="rounded bg-inset border border-line px-1.5 py-0.2 text-[11px] text-fg-muted shrink-0">
-              {{ item.module }}
-            </span>
-            <button
-              v-if="item.reqId"
-              :title="t('logsCenter.system.reqIdBadge', { id: item.reqId })"
-              class="rounded border border-line bg-inset px-1.5 py-0.2 text-[11px] text-status-info hover:border-line-strong shrink-0"
-              data-testid="log-reqid-btn"
-              type="button"
-              @click.stop="activeReqId = activeReqId === item.reqId ? '' : item.reqId || ''"
-            >
-              {{ item.reqId }}
-            </button>
-            <span class="text-fg break-all font-sans font-medium">{{ item.message }}</span>
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1 font-mono text-xs min-w-0 flex-1">
+              <span class="text-fg-subtle shrink-0 tabular-nums">{{ formatTime(item.time) }}</span>
+              <span
+                :class="levelBadgeClass(item.level)"
+                class="inline-flex items-center rounded border px-1.5 py-0.5 leading-none text-[10px] font-semibold uppercase shrink-0"
+              >
+                {{ item.level }}
+              </span>
+              <span
+                class="rounded bg-inset border border-line px-1.5 py-0.5 leading-none text-[11px] text-fg-muted shrink-0"
+              >
+                {{ item.module }}
+              </span>
+              <button
+                v-if="item.reqId"
+                :title="t('logsCenter.system.reqIdBadge', { id: item.reqId })"
+                class="rounded border border-line bg-inset px-1.5 py-0.5 leading-none text-[11px] text-status-info hover:border-line-strong shrink-0 cursor-pointer"
+                data-testid="log-reqid-btn"
+                type="button"
+                @click.stop="activeReqId = activeReqId === item.reqId ? '' : item.reqId || ''"
+              >
+                {{ item.reqId }}
+              </button>
+              <span class="text-fg wrap-break-word font-sans font-medium">{{ item.message }}</span>
+            </div>
+            <ChevronDown
+              :class="{ 'rotate-180': expandedSeq === item.seq }"
+              class="h-3.5 w-3.5 text-fg-subtle shrink-0 mt-0.5 transition-transform"
+            />
           </div>
 
           <div

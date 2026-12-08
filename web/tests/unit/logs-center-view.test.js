@@ -5,6 +5,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { createI18n } from '@/i18n/index.js';
+import { buildPanelRoutes } from '@/router/index.js';
 import LogsCenterView from '@/views/LogsCenterView.vue';
 
 const fetchSystemLogsMock = vi.hoisted(() => vi.fn());
@@ -324,6 +325,42 @@ describe('LogsCenterView', () => {
     await wrapper.get('[data-testid="audit-logs-clear-btn"]').trigger('click');
     await flushPromises();
     expect(clearAuditLogsMock).toHaveBeenCalledTimes(1);
+
+    wrapper.unmount();
+  });
+
+  it('enables workspace subnav shell on the LogsCenter route and renders unified topbar & mobile filter grid', async () => {
+    const logsRoute = buildPanelRoutes('/panel').find((r) => r.name === 'LogsCenter');
+    expect(logsRoute?.meta?.hasWorkspaceSubnav).toBe(true);
+
+    const { wrapper } = await mountLogsView();
+
+    const topbar = wrapper.get('[data-testid="logs-topbar"]');
+    const tablist = wrapper.get('[data-testid="logs-tablist"]');
+    const actions = wrapper.get('[data-testid="logs-topbar-actions"]');
+    const exportBtn = wrapper.get('[data-testid="export-diagnostics-bundle-btn"]');
+    expect(topbar.element.contains(tablist.element)).toBe(true);
+    expect(topbar.element.contains(actions.element)).toBe(true);
+    expect(actions.element.contains(exportBtn.element)).toBe(true);
+
+    const filterBar = wrapper.get('[data-testid="system-logs-filter-bar"]');
+    const selectGrid = filterBar.find('.grid.grid-cols-2');
+    expect(selectGrid.exists()).toBe(true);
+    expect(selectGrid.find('[data-testid="system-logs-level-filter"]').exists()).toBe(true);
+    expect(selectGrid.find('[data-testid="system-logs-module-filter"]').exists()).toBe(true);
+
+    const es = MockEventSource.instances[0];
+    es.emit('ready', { level: 'info' });
+    await flushPromises();
+    expect(wrapper.get('[data-testid="system-logs-sse-status"]').text()).toContain('实时连接中');
+
+    await wrapper.get('[data-testid="system-logs-live-toggle"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-testid="system-logs-sse-status"]').text()).toContain('已暂停');
+
+    await wrapper.get('[data-testid="system-logs-refresh-btn"]').trigger('click');
+    await flushPromises();
+    expect(fetchSystemLogsMock).toHaveBeenCalledTimes(2);
 
     wrapper.unmount();
   });

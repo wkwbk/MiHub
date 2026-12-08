@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { computed, onMounted, ref } from 'vue';
-import { Check, ChevronDown, Copy, Loader2, RefreshCw, Search, Trash2 } from '@lucide/vue';
+import { Check, ChevronDown, Copy, Loader2, RefreshCw, Search, Trash2, X } from '@lucide/vue';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { useI18n } from '@/i18n/index.js';
 import { clearErrorReports, fetchErrorReports, type FrontendErrorReport } from '@/lib/system-logs-api.js';
@@ -87,39 +87,60 @@ onMounted(() => {
 
 <template>
   <div class="space-y-4">
-    <div class="rounded-md border border-line bg-surface card-shadow p-4 space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <p class="text-xs text-fg-muted">{{ t('logsCenter.errors.hint') }}</p>
-        <div class="flex items-center gap-2 shrink-0">
+    <div class="rounded-md border border-line bg-surface card-shadow p-3 sm:p-3.5 space-y-2.5">
+      <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+        <div class="relative w-full sm:flex-1 sm:min-w-0">
+          <Search class="h-3.5 w-3.5 text-fg-subtle absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Input
+            v-model="searchQuery"
+            :placeholder="t('logsCenter.errors.searchPlaceholder')"
+            class="h-8 pl-8 pr-7 text-xs"
+          />
+          <button
+            v-if="searchQuery"
+            :aria-label="t('logsCenter.system.clearSearch')"
+            :title="t('logsCenter.system.clearSearch')"
+            class="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
+            type="button"
+            @click="searchQuery = ''"
+          >
+            <X class="h-3 w-3" />
+          </button>
+        </div>
+
+        <div class="flex items-center justify-end gap-1.5 shrink-0">
           <Button
+            :aria-label="t('logsCenter.errors.refresh')"
             :disabled="loading"
+            :title="t('logsCenter.errors.refresh')"
+            class="h-8 w-8 px-0 sm:w-auto sm:px-2.5"
             data-testid="error-reports-refresh-btn"
             size="sm"
             type="button"
             variant="secondary"
             @click="loadReports"
           >
-            <RefreshCw :class="{ 'animate-spin': loading }" class="h-3.5 w-3.5" />
-            <span>{{ t('logsCenter.errors.refresh') }}</span>
+            <RefreshCw :class="{ 'animate-spin': loading }" class="h-3.5 w-3.5 shrink-0" />
+            <span class="hidden sm:inline">{{ t('logsCenter.errors.refresh') }}</span>
           </Button>
           <Button
+            :aria-label="t('logsCenter.errors.clearAll')"
             :disabled="clearing || reports.length === 0"
+            :title="t('logsCenter.errors.clearAll')"
+            class="h-8 w-8 px-0 sm:w-auto sm:px-2.5"
             data-testid="error-reports-clear-btn"
             size="sm"
             type="button"
             variant="danger"
             @click="handleClear"
           >
-            <Trash2 class="h-3.5 w-3.5" />
-            <span>{{ t('logsCenter.errors.clearAll') }}</span>
+            <Trash2 class="h-3.5 w-3.5 shrink-0" />
+            <span class="hidden sm:inline">{{ t('logsCenter.errors.clearAll') }}</span>
           </Button>
         </div>
       </div>
 
-      <div class="relative">
-        <Search class="h-3.5 w-3.5 text-fg-subtle absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-        <Input v-model="searchQuery" :placeholder="t('logsCenter.errors.searchPlaceholder')" class="h-8 pl-8 text-xs" />
-      </div>
+      <p class="text-[11px] text-fg-subtle">{{ t('logsCenter.errors.hint') }}</p>
     </div>
 
     <div class="rounded-md border border-line bg-surface card-shadow overflow-hidden">
@@ -134,26 +155,26 @@ onMounted(() => {
         <div
           v-for="report in filteredReports"
           :key="report.id"
-          class="px-4 py-2.5 hover:bg-hover/60 transition-colors cursor-pointer"
+          class="px-3 sm:px-4 py-2.5 hover:bg-hover/60 transition-colors cursor-pointer"
           data-testid="error-report-row"
           @click="expandedId = expandedId === report.id ? null : report.id"
         >
           <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div class="flex flex-wrap items-center gap-2 min-w-0">
               <span
-                class="rounded border border-status-danger-border bg-status-danger-bg px-1.5 py-0.2 text-[10px] font-semibold text-status-danger"
+                class="rounded border border-status-danger-border bg-status-danger-bg px-1.5 py-0.5 leading-none text-[10px] font-semibold text-status-danger"
               >
                 ERR
               </span>
               <span
                 v-if="report.context"
-                class="rounded border border-line bg-inset px-1.5 py-0.2 font-mono text-[11px] text-fg-muted"
+                class="rounded border border-line bg-inset px-1.5 py-0.5 leading-none font-mono text-[11px] text-fg-muted"
               >
                 {{ report.context }}
               </span>
-              <span class="font-medium text-fg break-all">{{ report.message || 'Unknown error' }}</span>
+              <span class="font-medium text-fg wrap-break-word">{{ report.message || 'Unknown error' }}</span>
             </div>
-            <div class="flex items-center gap-1.5 text-[11px] text-fg-subtle font-mono shrink-0">
+            <div class="flex items-center gap-1.5 text-[11px] text-fg-subtle font-mono tabular-nums shrink-0">
               <span>{{ formatTime(report) }}</span>
               <ChevronDown
                 :class="{ 'rotate-180': expandedId === report.id }"
