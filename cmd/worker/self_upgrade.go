@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -15,58 +13,23 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/sysmon"
+	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
 
 func workerBinaryAssetName(goos, goarch string) (string, error) {
-	switch goos {
-	case "linux":
-		switch goarch {
-		case "amd64":
-			return "mihub-worker-linux-amd64", nil
-		case "arm64":
-			return "mihub-worker-linux-arm64", nil
-		}
-	case "windows":
-		switch goarch {
-		case "amd64":
-			return "mihub-worker-windows-amd64.exe", nil
-		}
-	}
-	return "", fmt.Errorf("unsupported platform %s/%s for worker self-upgrade", goos, goarch)
+	return releaseutil.WorkerBinaryAssetName(goos, goarch)
 }
 
 func parseChecksumForAsset(checksumsText, assetName string) string {
-	for _, line := range strings.Split(checksumsText, "\n") {
-		fields := strings.Fields(strings.TrimSpace(line))
-		if len(fields) < 2 {
-			continue
-		}
-		hash := strings.ToLower(strings.TrimSpace(fields[0]))
-		name := strings.TrimPrefix(strings.TrimSpace(fields[1]), "*")
-		if filepath.Base(name) == assetName && len(hash) == 64 {
-			return hash
-		}
+	h, err := releaseutil.ParseChecksumsTxt(checksumsText, assetName)
+	if err != nil {
+		return ""
 	}
-	return ""
+	return h
 }
 
 func verifyFileSHA256(path, expectedHex string) error {
-	f, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return err
-	}
-	got := hex.EncodeToString(h.Sum(nil))
-	want := strings.ToLower(strings.TrimSpace(expectedHex))
-	if got != want {
-		return fmt.Errorf("sha256 mismatch: got %s, want %s", got, want)
-	}
-	return nil
+	return releaseutil.VerifyFileSHA256(path, expectedHex)
 }
 
 type ghReleaseAsset struct {
@@ -102,31 +65,11 @@ func selectWorkerRelease(releases []ghReleaseEntry, assetName string) (tagName, 
 }
 
 func normalizeReleaseVer(v string) string {
-	return strings.TrimPrefix(strings.TrimSpace(v), "v")
+	return releaseutil.NormalizeVersion(v)
 }
 
 func replaceExecutableFile(tmpPath, exePath, goos string) error {
-	if goos == "windows" {
-		oldPath := exePath + ".old"
-		_ = os.Remove(oldPath)
-		if err := os.Rename(exePath, oldPath); err != nil {
-			_ = os.Remove(tmpPath)
-			return fmt.Errorf("rotate running executable failed: %w", err)
-		}
-		if err := os.Rename(tmpPath, exePath); err != nil {
-			_ = os.Remove(tmpPath)
-			if rbErr := os.Rename(oldPath, exePath); rbErr != nil {
-				return fmt.Errorf("replace worker executable failed: %w (rollback also failed: %v)", err, rbErr)
-			}
-			return fmt.Errorf("replace worker executable failed (rolled back): %w", err)
-		}
-		return nil
-	}
-	if err := os.Rename(tmpPath, exePath); err != nil {
-		_ = os.Remove(tmpPath)
-		return fmt.Errorf("replace worker executable failed: %w", err)
-	}
-	return nil
+	return releaseutil.ReplaceExecutableFile(tmpPath, exePath, goos)
 }
 
 // UpgradeWorker downloads the latest stable v* release binary matching the host OS/arch,
@@ -134,7 +77,7 @@ func replaceExecutableFile(tmpPath, exePath, goos string) error {
 func UpgradeWorker(ctx context.Context, repo, proxyPrefix, masterBase, workerToken string, logs *sysmon.RingLog) (string, bool, error) {
 	cleanRepo := strings.Trim(strings.TrimSpace(repo), "/")
 	if cleanRepo == "" {
-		cleanRepo = "wkwbk/MiHub"
+		cleanRepo = releaseutil.RepoMiHub
 	}
 	assetName, err := workerBinaryAssetName(runtime.GOOS, runtime.GOARCH)
 	if err != nil {

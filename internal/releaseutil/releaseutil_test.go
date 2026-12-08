@@ -1,0 +1,287 @@
+package releaseutil
+
+import (
+	"archive/tar"
+	"archive/zip"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func shaHex(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+func TestRepoAndAssetHelpers(t *testing.T) {
+	if got := ApplyGitHubProxyPrefix("https://github.com/a/b", ""); got != "https://github.com/a/b" {
+		t.Fatalf("empty proxy changed URL: %q", got)
+	}
+	if got := ApplyGitHubProxyPrefix("https://github.com/a/b", " https://mirror.example "); got != "https://mirror.example/https://github.com/a/b" {
+		t.Fatalf("ApplyGitHubProxyPrefix = %q", got)
+	}
+	if got := ApplyGitHubProxyPrefix("https://github.com/a/b", "https://mirror.example/"); got != "https://mirror.example/https://github.com/a/b" {
+		t.Fatalf("ApplyGitHubProxyPrefix with slash = %q", got)
+	}
+
+	if !VersionsMatch("v1.2.3", "1.2.3") || VersionsMatch("v1.2.3-dev", "v1.2.3-dev") || VersionsMatch("", "v1.2.3") {
+		t.Fatal("VersionsMatch contract mismatch")
+	}
+
+	if a, err := WorkerBinaryAssetName("linux", "amd64"); err != nil || a != "mihub-worker-linux-amd64" {
+		t.Fatalf("WorkerBinaryAssetName = %q, %v", a, err)
+	}
+	if _, err := WorkerBinaryAssetName("darwin", "amd64"); err == nil {
+		t.Fatal("expected unsupported worker platform error")
+	}
+
+	if a, err := XrayZipAssetName("linux", "arm64"); err != nil || a != "Xray-linux-arm64-v8a.zip" {
+		t.Fatalf("XrayZipAssetName = %q, %v", a, err)
+	}
+	if _, err := XrayZipAssetName("freebsd", "amd64"); err == nil {
+		t.Fatal("expected unsupported xray platform error")
+	}
+
+	if a, isZip, err := SingboxReleaseAssetName("v1.11.0", "linux", "amd64", SingboxAssetOptions{UseMusl: false}); err != nil || isZip || a != "sing-box-1.11.0-linux-amd64.tar.gz" {
+		t.Fatalf("SingboxReleaseAssetName glibc = %q, %v, %v", a, isZip, err)
+	}
+	if a, isZip, err := SingboxReleaseAssetName("v1.11.0", "linux", "arm64", SingboxAssetOptions{UseMusl: true}); err != nil || isZip || a != "sing-box-1.11.0-linux-arm64-musl.tar.gz" {
+		t.Fatalf("SingboxReleaseAssetName musl = %q, %v, %v", a, isZip, err)
+	}
+	if a, isZip, err := SingboxReleaseAssetName("1.11.0", "windows", "amd64", SingboxAssetOptions{}); err != nil || !isZip || a != "sing-box-1.11.0-windows-amd64.zip" {
+		t.Fatalf("SingboxReleaseAssetName windows = %q, %v, %v", a, isZip, err)
+	}
+}
+
+func TestChecksumAndDgstVerification(t *testing.T) {
+	payload := []byte("release-payload")
+	sum := shaHex(payload)
+	badHex := strings.Repeat("z", 64)
+	checksums := fmt.Sprintf("%s  dist\\mihub-worker-windows-amd64.exe\n%s  dist/mihub-worker-linux-amd64\n",
+		badHex, strings.ToUpper(sum))
+
+	if _, err := ParseChecksumsTxt(checksums, "mihub-worker-windows-amd64.exe"); err == nil {
+		t.Fatal("expected invalid non-hex 64-char hash to be rejected")
+	}
+	got, err := ParseChecksumsTxt(checksums, "mihub-worker-linux-amd64")
+	if err != nil || got != sum {
+		t.Fatalf("ParseChecksumsTxt = %q, %v (want %q)", got, err, sum)
+	}
+
+	// Xray dgst formats: equals with space, equals without space, invalid length.
+	for _, sample := range []string{
+		"MD5= 1234\nSHA2-256= " + strings.ToUpper(sum) + "\n",
+		"SHA256=" + sum + "\n",
+		"SHA2-256= " + sum + "  Xray-linux-64.zip\n",
+	} {
+		parsed, err := ParseDgstSHA256(sample)
+		if err != nil || parsed != sum {
+			t.Fatalf("ParseDgstSHA256(%q) = %q, %v", sample, parsed, err)
+		}
+	}
+	if _, err := ParseDgstSHA256("SHA2-256= not-hex\n"); err == nil {
+		t.Fatal("expected invalid .dgst digest error")
+	}
+
+	tmp := filepath.Join(t.TempDir(), "payload.bin")
+	if err := os.WriteFile(tmp, payload, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := VerifyFileSHA256(tmp, strings.ToUpper(sum)); err != nil {
+		t.Fatalf("VerifyFileSHA256 valid failed: %v", err)
+	}
+	if err := VerifyFileSHA256(tmp, strings.Repeat("0", 64)); err == nil {
+		t.Fatal("expected mismatch error")
+	}
+	if err := VerifyFileSHA256(tmp, "short"); err == nil {
+		t.Fatal("expected malformed hash error")
+	}
+}
+
+func TestArchiveExtractionAndSizeLimit(t *testing.T) {
+	tmp := t.TempDir()
+
+	// Zip extraction (with mixed case + backslash path + size limit check).
+	zipPath := filepath.Join(tmp, "bundle.zip")
+	var zipBuf bytes.Buffer
+	zw := zip.NewWriter(&zipBuf)
+	for name, content := range map[string]string{
+		`nested\Xray`: "xray-binary",
+		"geoip.dat":   "geoip-data",
+		"geosite.dat": "geosite-data",
+	} {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = w.Write([]byte(content))
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(zipPath, zipBuf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	xrayBin := filepath.Join(tmp, "bin", "xray")
+	assetDir := filepath.Join(tmp, "assets")
+	if err := ExtractXrayZip(zipPath, xrayBin, assetDir, true); err != nil {
+		t.Fatalf("ExtractXrayZip failed: %v", err)
+	}
+	if b, err := os.ReadFile(xrayBin); err != nil || string(b) != "xray-binary" {
+		t.Fatalf("xray mismatch: %q, %v", string(b), err)
+	}
+	if b, err := os.ReadFile(filepath.Join(assetDir, "geoip.dat")); err != nil || string(b) != "geoip-data" {
+		t.Fatalf("geoip.dat mismatch: %q, %v", string(b), err)
+	}
+
+	// Oversized zip entry must fail maxFileBytes limit.
+	limitDst := filepath.Join(tmp, "too-big-xray")
+	if err := ExtractFileFromZip(zipPath, "xray", limitDst, 0o755, 4); err == nil || !strings.Contains(err.Error(), "exceeds max allowed size") {
+		t.Fatalf("expected zip limit error, got %v", err)
+	}
+	if _, err := os.Stat(limitDst); !os.IsNotExist(err) {
+		t.Fatal("expected oversized output file to be removed")
+	}
+
+	// Tar.gz extraction supporting tar.TypeRegA and size limit check.
+	tarGzPath := filepath.Join(tmp, "singbox.tar.gz")
+	var tarBuf bytes.Buffer
+	gw := gzip.NewWriter(&tarBuf)
+	tw := tar.NewWriter(gw)
+	sbContent := []byte("sing-box-bin")
+	if err := tw.WriteHeader(&tar.Header{
+		Name:     "sing-box-1.11.0-linux-amd64/sing-box",
+		Mode:     0o755,
+		Size:     int64(len(sbContent)),
+		Typeflag: tar.TypeRegA,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tw.Write(sbContent); err != nil {
+		t.Fatal(err)
+	}
+	_ = tw.Close()
+	_ = gw.Close()
+	if err := os.WriteFile(tarGzPath, tarBuf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	sbBin := filepath.Join(tmp, "bin", "sing-box")
+	if err := ExtractFileFromTarGzAtomic(tarGzPath, "sing-box", sbBin, 0o755, 0); err != nil {
+		t.Fatalf("ExtractFileFromTarGzAtomic failed: %v", err)
+	}
+	if b, err := os.ReadFile(sbBin); err != nil || string(b) != "sing-box-bin" {
+		t.Fatalf("sing-box mismatch: %q, %v", string(b), err)
+	}
+	sbTooBig := filepath.Join(tmp, "bin", "sing-box-big")
+	if err := ExtractFileFromTarGz(tarGzPath, "sing-box", sbTooBig, 0o755, 4); err == nil || !strings.Contains(err.Error(), "exceeds max allowed size") {
+		t.Fatalf("expected tar.gz limit error, got %v", err)
+	}
+}
+
+func TestAtomicInstallAndWindowsReplaceRollback(t *testing.T) {
+	tmp := t.TempDir()
+	src := filepath.Join(tmp, "src.bin")
+	dst := filepath.Join(tmp, "sub", "dst.bin")
+	if err := os.WriteFile(src, []byte("atomic-content"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := AtomicInstallFile(src, dst, 0o755); err != nil {
+		t.Fatalf("AtomicInstallFile failed: %v", err)
+	}
+	got, err := os.ReadFile(dst)
+	if err != nil || string(got) != "atomic-content" {
+		t.Fatalf("dst mismatch: %q, %v", string(got), err)
+	}
+
+	exePath := filepath.Join(tmp, "worker.exe")
+	if err := os.WriteFile(exePath, []byte("orig"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := ReplaceExecutableFile(filepath.Join(tmp, "missing.new"), exePath, "windows"); err == nil {
+		t.Fatal("expected error when tmp missing")
+	}
+	rolled, err := os.ReadFile(exePath)
+	if err != nil || string(rolled) != "orig" {
+		t.Fatalf("expected rollback to restore orig, got %q (%v)", string(rolled), err)
+	}
+}
+
+func TestHTTPHelpersAndSingboxResolution(t *testing.T) {
+	var hits atomic.Int32
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/flaky":
+			if hits.Add(1) == 1 {
+				w.WriteHeader(http.StatusBadGateway)
+				return
+			}
+			_, _ = w.Write([]byte("recovered"))
+		case "/big":
+			_, _ = w.Write([]byte("0123456789abcdef"))
+		case "/https://github.com/SagerNet/sing-box/releases/latest":
+			http.Redirect(w, r, srv.URL+"/SagerNet/sing-box/releases/tag/v1.12.0", http.StatusFound)
+		case "/SagerNet/sing-box/releases/tag/v1.12.0":
+			w.WriteHeader(http.StatusOK)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	body, err := GetBytes(context.Background(), srv.Client(), srv.URL+"/flaky", nil, 2, 1024)
+	if err != nil || string(body) != "recovered" {
+		t.Fatalf("GetBytes retry failed: %q, %v", string(body), err)
+	}
+
+	// Cancellation during retry backoff aborts promptly.
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		cancel()
+	}()
+	if _, err := GetBytes(ctx, srv.Client(), srv.URL+"/missing", nil, 3, 1024); err == nil {
+		t.Fatal("expected canceled error")
+	}
+
+	// Download size cap enforcement.
+	dlDst := filepath.Join(t.TempDir(), "dl.bin")
+	if err := DownloadFile(context.Background(), srv.Client(), srv.URL+"/big", dlDst, nil, 1, 5); err == nil {
+		t.Fatal("expected download maxBytes error")
+	}
+
+	// API proxy miss falls back to 302 redirect tag resolution.
+	client := &http.Client{
+		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if req.URL.Host == "api.github.com" {
+				return nil, fmt.Errorf("offline")
+			}
+			return http.DefaultTransport.RoundTrip(req)
+		}),
+	}
+	url, err := ResolveLatestSingboxLinuxTarURL(context.Background(), client, "arm64", srv.URL, "test-ua")
+	if err != nil {
+		t.Fatalf("ResolveLatestSingboxLinuxTarURL failed: %v", err)
+	}
+	want := "https://github.com/SagerNet/sing-box/releases/download/v1.12.0/sing-box-1.12.0-linux-arm64.tar.gz"
+	if url != want {
+		t.Fatalf("got %q, want %q", url, want)
+	}
+}

@@ -21,6 +21,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/stats"
 	"github.com/wkwbk/MiHub/internal/agent/sysmon"
 	"github.com/wkwbk/MiHub/internal/logging"
+	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
 
 var workerVersion = "0.0.0-dev"
@@ -68,7 +69,7 @@ func main() {
 	singboxBin := flag.String("singbox-bin", envOrDefault("MIHUB_SINGBOX_BIN", "sing-box"), "Path or name of sing-box binary (started on demand for HY2/TUIC)")
 	xrayAPI := flag.String("xray-api", envOrDefault("MIHUB_XRAY_API", "127.0.0.1:10085"), "Local Xray API address for statsquery")
 	singboxAPI := flag.String("singbox-api", envOrDefault("MIHUB_SINGBOX_API", "127.0.0.1:10086"), "Local sing-box Clash API address for connections/traffic stats")
-	repo := flag.String("repo", envOrDefault("MIHUB_REPO", "wkwbk/MiHub"), "GitHub owner/repo for agent self-upgrade")
+	repo := flag.String("repo", envOrDefault("MIHUB_REPO", releaseutil.RepoMiHub), "GitHub owner/repo for agent self-upgrade")
 	dryRun := flag.Bool("dry-run", envOrDefault("MIHUB_WORKER_DRY_RUN", "") == "true", "Write config.json without starting xray-core")
 	githubProxy := flag.String("github-proxy", envOrDefault("MIHUB_GITHUB_PROXY", ""), "Optional GitHub proxy URL prefix for Xray auto-upgrade")
 	certsDir := flag.String("certs-dir", envOrDefault("MIHUB_CERTS_DIR", "./certs"), "Directory to store ACME TLS certificates")

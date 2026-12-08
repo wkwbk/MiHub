@@ -4,6 +4,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
 
 // Config holds runtime configuration parsed from flags and environment variables.
@@ -89,7 +91,7 @@ func LoadFromEnv() Config {
 		TLSCertFile:           EnvOrDefault("MIHUB_TLS_CERT", ""),
 		TLSKeyFile:            EnvOrDefault("MIHUB_TLS_KEY", ""),
 		DisableTLS:            IsTruthy(os.Getenv("MIHUB_DISABLE_TLS")),
-		RepoSlug:              EnvOrDefault("MIHUB_REPO", "wkwbk/MiHub"),
+		RepoSlug:              EnvOrDefault("MIHUB_REPO", releaseutil.RepoMiHub),
 		AdminPassword:         strings.TrimSpace(os.Getenv("ADMIN_PASSWORD")),
 		CookieSecret:          strings.TrimSpace(os.Getenv("COOKIE_SECRET")),
 		CORSOrigins:           SplitCSV(os.Getenv("CORS_ORIGINS")),

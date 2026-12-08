@@ -15,6 +15,7 @@ COPY internal/agent ./internal/agent
 COPY internal/geoip ./internal/geoip
 COPY internal/logging ./internal/logging
 COPY internal/netutil ./internal/netutil
+COPY internal/releaseutil ./internal/releaseutil
 
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
     go build -trimpath -ldflags="-s -w -X main.workerVersion=${VERSION}" \

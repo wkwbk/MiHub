@@ -1,10 +1,7 @@
 package main
 
 import (
-	"archive/tar"
-	"archive/zip"
 	"bufio"
-	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -18,11 +15,11 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/geoip"
+	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
 
 type workerCmdRunner interface {
@@ -76,28 +73,28 @@ func loadWorkerInstallPaths(lookupEnv func(string) (string, bool)) workerInstall
 }
 
 type workerInstallOptions struct {
-	MasterURL   string
-	Token       string
-	Mode        string
-	ListenAddr  string
-	WSPath      string
+	MasterURL     string
+	Token         string
+	Mode          string
+	ListenAddr    string
+	WSPath        string
 	TLSCert       string
 	TLSKey        string
 	TLSDomain     string
 	TLSSelfSigned bool
 	ProxyURL      string
-	TLSInsecure bool
-	WorkerID    string
-	Name        string
-	Region      string
-	PublicHost  string
-	WithSingbox bool
-	SkipXray    bool
-	DryRun      bool
-	GitHubProxy string
-	LocalBin    bool
-	Repo        string
-	Version     string
+	TLSInsecure   bool
+	WorkerID      string
+	Name          string
+	Region        string
+	PublicHost    string
+	WithSingbox   bool
+	SkipXray      bool
+	DryRun        bool
+	GitHubProxy   string
+	LocalBin      bool
+	Repo          string
+	Version       string
 }
 
 type workerCLI struct {
@@ -114,12 +111,8 @@ type workerCLI struct {
 
 var (
 	errWorkerHelpRequested = errors.New("help requested")
-	workerSHA256Re         = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
 	workerNonSlugRe        = regexp.MustCompile(`[^a-z0-9-]+`)
 	workerMultiDashRe      = regexp.MustCompile(`-+`)
-	workerSingboxURLRe     = regexp.MustCompile(`https://github\.com/SagerNet/sing-box/releases/download/[^"]+linux-(amd64|arm64)\.tar\.gz`)
-	workerSingboxExcludeRe = regexp.MustCompile(`fips|musl|legacy|with-lwip`)
-	workerRedirectTagRe    = regexp.MustCompile(`/releases/tag/([^/?#]+)`)
 )
 
 func newDefaultWorkerCLI() *workerCLI {
@@ -258,25 +251,25 @@ func parseWorkerInstallOptions(args []string, lookupEnv func(string) (string, bo
 	}
 
 	opts := workerInstallOptions{
-		MasterURL:   envGet("MIHUB_MASTER_URL", ""),
-		Token:       envGet("MIHUB_WORKER_TOKEN", ""),
-		Mode:        envGet("MIHUB_WORKER_MODE", ""),
-		ListenAddr:  envGet("MIHUB_WORKER_LISTEN", ""),
-		WSPath:      envGet("MIHUB_WORKER_WS_PATH", "/ws"),
+		MasterURL:     envGet("MIHUB_MASTER_URL", ""),
+		Token:         envGet("MIHUB_WORKER_TOKEN", ""),
+		Mode:          envGet("MIHUB_WORKER_MODE", ""),
+		ListenAddr:    envGet("MIHUB_WORKER_LISTEN", ""),
+		WSPath:        envGet("MIHUB_WORKER_WS_PATH", "/ws"),
 		TLSCert:       envGet("MIHUB_WORKER_TLS_CERT", ""),
 		TLSKey:        envGet("MIHUB_WORKER_TLS_KEY", ""),
 		TLSDomain:     envGet("MIHUB_WORKER_TLS_DOMAIN", ""),
 		TLSSelfSigned: envGet("MIHUB_WORKER_TLS_SELF_SIGNED", "") == "true",
 		ProxyURL:      envGet("MIHUB_PROXY", ""),
-		TLSInsecure: envGet("MIHUB_TLS_INSECURE", "") == "true",
-		WorkerID:    envGet("MIHUB_WORKER_ID", ""),
-		Name:        envGet("MIHUB_WORKER_NAME", defaultName),
-		Region:      envGet("MIHUB_WORKER_REGION", "AUTO"),
-		PublicHost:  envGet("MIHUB_PUBLIC_HOST", ""),
-		DryRun:      envGet("MIHUB_WORKER_DRY_RUN", "") == "true",
-		GitHubProxy: envGet("MIHUB_GITHUB_PROXY", ""),
-		Repo:        envGet("MIHUB_REPO", "wkwbk/MiHub"),
-		Version:     envGet("MIHUB_VERSION", "latest"),
+		TLSInsecure:   envGet("MIHUB_TLS_INSECURE", "") == "true",
+		WorkerID:      envGet("MIHUB_WORKER_ID", ""),
+		Name:          envGet("MIHUB_WORKER_NAME", defaultName),
+		Region:        envGet("MIHUB_WORKER_REGION", "AUTO"),
+		PublicHost:    envGet("MIHUB_PUBLIC_HOST", ""),
+		DryRun:        envGet("MIHUB_WORKER_DRY_RUN", "") == "true",
+		GitHubProxy:   envGet("MIHUB_GITHUB_PROXY", ""),
+		Repo:          envGet("MIHUB_REPO", releaseutil.RepoMiHub),
+		Version:       envGet("MIHUB_VERSION", "latest"),
 	}
 
 	for i := 0; i < len(args); i++ {
@@ -472,208 +465,11 @@ func (c *workerCLI) detectPublicIPv4(ctx context.Context) (string, error) {
 }
 
 func (c *workerCLI) httpGetBytes(ctx context.Context, rawURL string, headers map[string]string, retries int) ([]byte, error) {
-	if retries < 1 {
-		retries = 1
-	}
-	var lastErr error
-	for attempt := 0; attempt < retries; attempt++ {
-		if attempt > 0 {
-			time.Sleep(time.Duration(attempt) * time.Second)
-		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
-		if err != nil {
-			return nil, err
-		}
-		for k, v := range headers {
-			req.Header.Set(k, v)
-		}
-		resp, err := c.HTTPClient.Do(req)
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-		_ = resp.Body.Close()
-		if resp.StatusCode >= 200 && resp.StatusCode < 300 && readErr == nil {
-			return body, nil
-		}
-		if readErr != nil {
-			lastErr = readErr
-		} else {
-			lastErr = fmt.Errorf("HTTP %d", resp.StatusCode)
-		}
-	}
-	return nil, lastErr
+	return releaseutil.GetBytes(ctx, c.HTTPClient, rawURL, headers, retries, releaseutil.DefaultMaxGetBytes)
 }
 
 func (c *workerCLI) httpDownloadFile(ctx context.Context, rawURL, destPath string, retries int) error {
-	if retries < 1 {
-		retries = 1
-	}
-	var lastErr error
-	for attempt := 0; attempt < retries; attempt++ {
-		if attempt > 0 {
-			time.Sleep(time.Duration(attempt) * time.Second)
-		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
-		if err != nil {
-			return err
-		}
-		req.Header.Set("User-Agent", "mihub-worker-installer")
-		resp, err := c.HTTPClient.Do(req)
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			_, _ = io.Copy(io.Discard, resp.Body)
-			_ = resp.Body.Close()
-			lastErr = fmt.Errorf("HTTP %d", resp.StatusCode)
-			continue
-		}
-		f, err := os.OpenFile(destPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-		if err != nil {
-			_ = resp.Body.Close()
-			return err
-		}
-		_, copyErr := io.Copy(f, resp.Body)
-		closeErr := f.Close()
-		_ = resp.Body.Close()
-		if copyErr != nil {
-			lastErr = copyErr
-			continue
-		}
-		if closeErr != nil {
-			lastErr = closeErr
-			continue
-		}
-		return nil
-	}
-	return lastErr
-}
-
-func atomicInstallWorkerFile(srcPath, destPath string, perm os.FileMode) error {
-	if err := os.MkdirAll(filepath.Dir(destPath), 0o755); err != nil {
-		return err
-	}
-	in, err := os.Open(srcPath)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = in.Close() }()
-
-	tmpDest := destPath + ".new." + strconv.Itoa(os.Getpid())
-	out, err := os.OpenFile(tmpDest, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, perm)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(out, in); err != nil {
-		_ = out.Close()
-		_ = os.Remove(tmpDest)
-		return err
-	}
-	if err := out.Close(); err != nil {
-		_ = os.Remove(tmpDest)
-		return err
-	}
-	if err := os.Chmod(tmpDest, perm); err != nil {
-		_ = os.Remove(tmpDest)
-		return err
-	}
-	if err := os.Rename(tmpDest, destPath); err != nil {
-		_ = os.Remove(tmpDest)
-		return err
-	}
-	return nil
-}
-
-func parseXrayDgstSHA256(content string) (string, error) {
-	scanner := bufio.NewScanner(strings.NewReader(content))
-	for scanner.Scan() {
-		line := scanner.Text()
-		lower := strings.ToLower(line)
-		if !strings.Contains(lower, "sha2-256") && !strings.Contains(lower, "sha256") {
-			continue
-		}
-		for _, field := range strings.Fields(line) {
-			if idx := strings.LastIndexByte(field, '='); idx >= 0 {
-				field = field[idx+1:]
-			}
-			if workerSHA256Re.MatchString(field) {
-				return strings.ToLower(field), nil
-			}
-		}
-	}
-	return "", fmt.Errorf(".dgst 中未找到有效的 SHA2-256 摘要")
-}
-
-func extractXrayZipFiles(zipPath, binDest, assetDir string, installBin bool) error {
-	zr, err := zip.OpenReader(zipPath)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = zr.Close() }()
-
-	tmpDir, err := os.MkdirTemp("", "mihub-xray-ext-*")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.RemoveAll(tmpDir) }()
-
-	extracted := make(map[string]string)
-	for _, f := range zr.File {
-		if f.FileInfo().IsDir() {
-			continue
-		}
-		base := path.Base(f.Name)
-		if base != "xray" && base != "geoip.dat" && base != "geosite.dat" {
-			continue
-		}
-		if _, exists := extracted[base]; exists {
-			continue
-		}
-		rc, err := f.Open()
-		if err != nil {
-			return err
-		}
-		outPath := filepath.Join(tmpDir, base)
-		outFile, err := os.OpenFile(outPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-		if err != nil {
-			_ = rc.Close()
-			return err
-		}
-		_, copyErr := io.Copy(outFile, rc)
-		closeErr := outFile.Close()
-		_ = rc.Close()
-		if copyErr != nil {
-			return copyErr
-		}
-		if closeErr != nil {
-			return closeErr
-		}
-		extracted[base] = outPath
-	}
-
-	if installBin {
-		binSrc, ok := extracted["xray"]
-		if !ok {
-			return fmt.Errorf("压缩包中未找到 xray 二进制文件")
-		}
-		if err := atomicInstallWorkerFile(binSrc, binDest, 0o755); err != nil {
-			return err
-		}
-	}
-	if err := os.MkdirAll(assetDir, 0o755); err != nil {
-		return err
-	}
-	for _, datName := range []string{"geoip.dat", "geosite.dat"} {
-		if datSrc, ok := extracted[datName]; ok {
-			if err := atomicInstallWorkerFile(datSrc, filepath.Join(assetDir, datName), 0o644); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
+	return releaseutil.DownloadFile(ctx, c.HTTPClient, rawURL, destPath, map[string]string{"User-Agent": "mihub-worker-installer"}, retries, 0)
 }
 
 func (c *workerCLI) hasExecutable(cmdName, fallbackPath string) bool {
@@ -701,13 +497,8 @@ func (c *workerCLI) installWorkerXray(ctx context.Context, arch, proxyPrefix str
 		return nil
 	}
 
-	var asset string
-	switch arch {
-	case "amd64":
-		asset = "Xray-linux-64.zip"
-	case "arm64":
-		asset = "Xray-linux-arm64-v8a.zip"
-	default:
+	asset, err := releaseutil.XrayZipAssetName("linux", arch)
+	if err != nil {
 		return fmt.Errorf("不支持的 Xray 架构: %s", arch)
 	}
 
@@ -717,8 +508,8 @@ func (c *workerCLI) installWorkerXray(ctx context.Context, arch, proxyPrefix str
 	}
 	defer func() { _ = os.RemoveAll(tmpDir) }()
 
-	zipURL := applyGitHubProxyPrefix("https://github.com/XTLS/Xray-core/releases/latest/download/"+asset, proxyPrefix)
-	dgstURL := applyGitHubProxyPrefix("https://github.com/XTLS/Xray-core/releases/latest/download/"+asset+".dgst", proxyPrefix)
+	zipURL := releaseutil.ApplyGitHubProxyPrefix("https://github.com/"+releaseutil.RepoXray+"/releases/latest/download/"+asset, proxyPrefix)
+	dgstURL := releaseutil.ApplyGitHubProxyPrefix("https://github.com/"+releaseutil.RepoXray+"/releases/latest/download/"+asset+".dgst", proxyPrefix)
 
 	c.logInfo("正在下载并安装 xray-core (%s)...", asset)
 	zipPath := filepath.Join(tmpDir, asset)
@@ -731,16 +522,16 @@ func (c *workerCLI) installWorkerXray(ctx context.Context, arch, proxyPrefix str
 	if err != nil {
 		return fmt.Errorf("下载 %s.dgst 失败: %w", asset, err)
 	}
-	expectedSHA, err := parseXrayDgstSHA256(string(dgstBytes))
+	expectedSHA, err := releaseutil.ParseDgstSHA256(string(dgstBytes))
 	if err != nil {
 		return fmt.Errorf("%s.dgst 解析失败: %w", asset, err)
 	}
-	if err := verifyFileSHA256(zipPath, expectedSHA); err != nil {
+	if err := releaseutil.VerifyFileSHA256(zipPath, expectedSHA); err != nil {
 		return fmt.Errorf("SHA2-256 校验失败 (%s)，拒绝安装未验证的 Xray 压缩包: %w", asset, err)
 	}
 	c.logInfo("SHA2-256 校验通过: %s", asset)
 
-	if err := extractXrayZipFiles(zipPath, c.Paths.XrayBin, assetDir, !hasBin); err != nil {
+	if err := releaseutil.ExtractXrayZip(zipPath, c.Paths.XrayBin, assetDir, !hasBin); err != nil {
 		return err
 	}
 	if !hasBin {
@@ -751,97 +542,11 @@ func (c *workerCLI) installWorkerXray(ctx context.Context, arch, proxyPrefix str
 }
 
 func extractSingboxTarGzAtomic(tarGzPath, binDest string) error {
-	f, err := os.Open(tarGzPath)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = f.Close() }()
-
-	gz, err := gzip.NewReader(f)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = gz.Close() }()
-
-	tmpDir, err := os.MkdirTemp("", "mihub-sb-ext-*")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.RemoveAll(tmpDir) }()
-
-	tr := tar.NewReader(gz)
-	for {
-		hdr, err := tr.Next()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return err
-		}
-		if hdr.Typeflag != tar.TypeReg && hdr.Typeflag != tar.TypeRegA {
-			continue
-		}
-		if path.Base(hdr.Name) != "sing-box" {
-			continue
-		}
-		outPath := filepath.Join(tmpDir, "sing-box")
-		outFile, err := os.OpenFile(outPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-		if err != nil {
-			return err
-		}
-		_, copyErr := io.Copy(outFile, tr)
-		closeErr := outFile.Close()
-		if copyErr != nil {
-			return copyErr
-		}
-		if closeErr != nil {
-			return closeErr
-		}
-		return atomicInstallWorkerFile(outPath, binDest, 0o755)
-	}
-	return fmt.Errorf("压缩包中未找到 sing-box 二进制文件")
+	return releaseutil.ExtractFileFromTarGzAtomic(tarGzPath, "sing-box", binDest, 0o755, 0)
 }
 
 func (c *workerCLI) resolveSingboxDownloadURL(ctx context.Context, arch, proxyPrefix string) (string, error) {
-	apiURL := "https://api.github.com/repos/SagerNet/sing-box/releases/latest"
-	candidates := []string{apiURL}
-	if proxied := applyGitHubProxyPrefix(apiURL, proxyPrefix); proxied != apiURL {
-		candidates = append(candidates, proxied)
-	}
-	headers := map[string]string{
-		"Accept":     "application/vnd.github+json",
-		"User-Agent": "mihub-worker-installer",
-	}
-
-	for _, candidate := range candidates {
-		body, err := c.httpGetBytes(ctx, candidate, headers, 1)
-		if err != nil {
-			continue
-		}
-		for _, m := range workerSingboxURLRe.FindAllStringSubmatch(string(body), -1) {
-			if len(m) >= 2 && m[1] == arch && !workerSingboxExcludeRe.MatchString(m[0]) {
-				return m[0], nil
-			}
-		}
-	}
-
-	latestURL := applyGitHubProxyPrefix("https://github.com/SagerNet/sing-box/releases/latest", proxyPrefix)
-	req, err := http.NewRequestWithContext(ctx, http.MethodHead, latestURL, nil)
-	if err == nil {
-		req.Header.Set("User-Agent", "mihub-worker-installer")
-		if resp, doErr := c.HTTPClient.Do(req); doErr == nil {
-			_, _ = io.Copy(io.Discard, resp.Body)
-			_ = resp.Body.Close()
-			if resp.Request != nil && resp.Request.URL != nil {
-				if m := workerRedirectTagRe.FindStringSubmatch(resp.Request.URL.Path); len(m) == 2 {
-					tag := m[1]
-					ver := strings.TrimPrefix(tag, "v")
-					return fmt.Sprintf("https://github.com/SagerNet/sing-box/releases/download/%s/sing-box-%s-linux-%s.tar.gz", tag, ver, arch), nil
-				}
-			}
-		}
-	}
-	return "", fmt.Errorf("未能解析 sing-box linux-%s.tar.gz 下载地址", arch)
+	return releaseutil.ResolveLatestSingboxLinuxTarURL(ctx, c.HTTPClient, arch, proxyPrefix, "mihub-worker-installer")
 }
 
 func (c *workerCLI) installWorkerSingbox(ctx context.Context, arch, proxyPrefix string) error {
@@ -863,7 +568,7 @@ func (c *workerCLI) installWorkerSingbox(ctx context.Context, arch, proxyPrefix 
 
 	c.logInfo("正在下载并安装 sing-box (%s)...", arch)
 	tarPath := filepath.Join(tmpDir, "sing-box.tar.gz")
-	if err := c.httpDownloadFile(ctx, applyGitHubProxyPrefix(dlURL, proxyPrefix), tarPath, 3); err != nil {
+	if err := c.httpDownloadFile(ctx, releaseutil.ApplyGitHubProxyPrefix(dlURL, proxyPrefix), tarPath, 3); err != nil {
 		return fmt.Errorf("下载 sing-box 失败: %w", err)
 	}
 	if err := extractSingboxTarGzAtomic(tarPath, c.Paths.SingboxBin); err != nil {

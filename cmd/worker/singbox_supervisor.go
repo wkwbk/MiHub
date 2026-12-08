@@ -1,9 +1,6 @@
 package main
 
 import (
-	"archive/tar"
-	"archive/zip"
-	"compress/gzip"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -18,6 +15,7 @@ import (
 
 	"github.com/wkwbk/MiHub/internal/agent/singboxcfg"
 	"github.com/wkwbk/MiHub/internal/agent/sysmon"
+	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
 
 // SingboxSupervisor manages on-demand lifecycle of the sing-box process (started only when Hysteria2/TUIC inbounds exist).
@@ -126,30 +124,11 @@ func (s *SingboxSupervisor) UptimeSec() uint64 {
 }
 
 func singboxAssetSuffix(goos, goarch string) (suffix string, isZip bool, err error) {
-	switch goos {
-	case "linux":
-		switch goarch {
-		case "amd64":
-			return "linux-amd64.tar.gz", false, nil
-		case "arm64":
-			return "linux-arm64.tar.gz", false, nil
-		}
-	case "windows":
-		switch goarch {
-		case "amd64":
-			return "windows-amd64.zip", true, nil
-		case "arm64":
-			return "windows-arm64.zip", true, nil
-		}
-	case "darwin":
-		switch goarch {
-		case "amd64":
-			return "darwin-amd64.tar.gz", false, nil
-		case "arm64":
-			return "darwin-arm64.tar.gz", false, nil
-		}
+	suffix, isZip, err = releaseutil.SingboxAssetSuffix(goos, goarch, releaseutil.SingboxAssetOptions{})
+	if err != nil {
+		return "", false, fmt.Errorf("unsupported platform %s/%s for sing-box auto-upgrade", goos, goarch)
 	}
-	return "", false, fmt.Errorf("unsupported platform %s/%s for sing-box auto-upgrade", goos, goarch)
+	return suffix, isZip, nil
 }
 
 func (s *SingboxSupervisor) UpgradeSingbox(ctx context.Context, proxyPrefix string) (string, error) {
@@ -159,7 +138,7 @@ func (s *SingboxSupervisor) UpgradeSingbox(ctx context.Context, proxyPrefix stri
 	}
 
 	downloadClient := &http.Client{Timeout: 90 * time.Second}
-	releaseURL := "https://api.github.com/repos/SagerNet/sing-box/releases/latest"
+	releaseURL := "https://api.github.com/repos/" + releaseutil.RepoSingBox + "/releases/latest"
 	req, err := newDownloadRequest(ctx, releaseURL, proxyPrefix, s.masterBase, s.workerToken)
 	if err != nil {
 		return "", err
@@ -267,12 +246,12 @@ func (s *SingboxSupervisor) UpgradeSingbox(ctx context.Context, proxyPrefix stri
 
 	tmpBin := targetPath + ".new"
 	if isZip {
-		if err := extractBinFromZip(tmpArchPath, wantBin, tmpBin, size); err != nil {
+		if err := releaseutil.ExtractFileFromZip(tmpArchPath, wantBin, tmpBin, 0o755, 0); err != nil {
 			_ = os.Remove(tmpBin)
-			return "", err
+			return "", fmt.Errorf("extract zip (%d bytes): %w", size, err)
 		}
 	} else {
-		if err := extractBinFromTarGz(tmpArchPath, wantBin, tmpBin); err != nil {
+		if err := releaseutil.ExtractFileFromTarGz(tmpArchPath, wantBin, tmpBin, 0o755, 0); err != nil {
 			_ = os.Remove(tmpBin)
 			return "", err
 		}
@@ -288,71 +267,4 @@ func (s *SingboxSupervisor) UpgradeSingbox(ctx context.Context, proxyPrefix stri
 	}
 	appendLogLine(s.logs, fmt.Sprintf("[worker] upgraded sing-box to %s (%s)", ver, targetPath))
 	return ver, nil
-}
-
-func extractBinFromZip(archivePath, wantBin, dstPath string, size int64) error {
-	zr, err := zip.OpenReader(archivePath)
-	if err != nil {
-		return fmt.Errorf("open zip (%d bytes) failed: %w", size, err)
-	}
-	defer zr.Close()
-
-	for _, f := range zr.File {
-		if f.FileInfo().IsDir() || !strings.EqualFold(filepath.Base(f.Name), wantBin) {
-			continue
-		}
-		rc, err := f.Open()
-		if err != nil {
-			return err
-		}
-		outFile, err := os.OpenFile(dstPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
-		if err != nil {
-			_ = rc.Close()
-			return err
-		}
-		_, copyErr := io.Copy(outFile, io.LimitReader(rc, 256<<20))
-		_ = rc.Close()
-		_ = outFile.Close()
-		return copyErr
-	}
-	return fmt.Errorf("%s not found in zip archive", wantBin)
-}
-
-func extractBinFromTarGz(archivePath, wantBin, dstPath string) error {
-	f, err := os.Open(archivePath)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-
-	gzr, err := gzip.NewReader(f)
-	if err != nil {
-		return fmt.Errorf("open gzip failed: %w", err)
-	}
-	defer gzr.Close()
-
-	tr := tar.NewReader(gzr)
-	for {
-		hdr, err := tr.Next()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return fmt.Errorf("read tar entry failed: %w", err)
-		}
-		if hdr.Typeflag != tar.TypeReg {
-			continue
-		}
-		if !strings.EqualFold(filepath.Base(hdr.Name), wantBin) {
-			continue
-		}
-		outFile, err := os.OpenFile(dstPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
-		if err != nil {
-			return err
-		}
-		_, copyErr := io.Copy(outFile, io.LimitReader(tr, 256<<20))
-		_ = outFile.Close()
-		return copyErr
-	}
-	return fmt.Errorf("%s not found in tar.gz archive", wantBin)
 }

@@ -5,10 +5,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
 
 const (
-	defaultRepo       = "wkwbk/MiHub"
+	defaultRepo       = releaseutil.RepoMiHub
 	defaultVersion    = "latest"
 	defaultListenAddr = "127.0.0.1:18080"
 	defaultDataDir    = "/var/lib/mihub"
@@ -208,12 +210,5 @@ func (c *Config) ResolveMasterListenAddr() string {
 
 // GitHubURL prefixes raw with GitHubProxy when configured.
 func (c *Config) GitHubURL(raw string) string {
-	prefix := strings.TrimSpace(c.GitHubProxy)
-	if prefix == "" {
-		return raw
-	}
-	if !strings.HasSuffix(prefix, "/") {
-		prefix += "/"
-	}
-	return prefix + raw
+	return releaseutil.ApplyGitHubProxyPrefix(raw, c.GitHubProxy)
 }

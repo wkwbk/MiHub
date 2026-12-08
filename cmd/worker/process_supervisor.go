@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/sysmon"
+	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
 
 const defaultStartupGrace = 1200 * time.Millisecond
@@ -60,22 +61,7 @@ func logOutputWriter(std io.Writer, logs *sysmon.RingLog) io.Writer {
 }
 
 func copyFileAtomic(src, dst string, perm os.FileMode) error {
-	data, err := os.ReadFile(src)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return err
-	}
-	tmp := dst + ".tmp"
-	if err := os.WriteFile(tmp, data, perm); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, dst); err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	return nil
+	return releaseutil.AtomicInstallFile(src, dst, perm)
 }
 
 func trimCmdOutput(out []byte) string {
@@ -103,14 +89,7 @@ func candidateTempPath(configPath string) string {
 }
 
 func applyGitHubProxyPrefix(rawURL, proxyPrefix string) string {
-	prefix := strings.TrimSpace(proxyPrefix)
-	if prefix == "" {
-		return rawURL
-	}
-	if !strings.HasSuffix(prefix, "/") {
-		prefix += "/"
-	}
-	return prefix + rawURL
+	return releaseutil.ApplyGitHubProxyPrefix(rawURL, proxyPrefix)
 }
 
 func newDownloadRequest(ctx context.Context, rawURL, proxyPrefix, masterBase, workerToken string) (*http.Request, error) {

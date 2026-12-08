@@ -1,12 +1,7 @@
 package probe
 
 import (
-	"archive/tar"
-	"archive/zip"
-	"compress/gzip"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -21,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
 
 const (
@@ -69,11 +66,11 @@ type cachedReleaseList struct {
 
 // CoreManager handles multi-version installation, switching, and release discovery for sing-box and xray.
 type CoreManager struct {
-	dataDir      string
-	mu           sync.RWMutex
-	explicitBins map[string]string
-	installLocks map[string]*sync.Mutex
-	releaseCache map[string]cachedReleaseList
+	dataDir              string
+	mu                   sync.RWMutex
+	explicitBins         map[string]string
+	installLocks         map[string]*sync.Mutex
+	releaseCache         map[string]cachedReleaseList
 	apiBaseURL           string
 	githubWebURL         string
 	httpClient           *http.Client
@@ -201,9 +198,9 @@ func isSafeVersionName(v string) bool {
 func engineRepo(engine string) string {
 	switch engine {
 	case EngineSingBox:
-		return "SagerNet/sing-box"
+		return releaseutil.RepoSingBox
 	case EngineXray:
-		return "XTLS/Xray-core"
+		return releaseutil.RepoXray
 	default:
 		return ""
 	}
@@ -574,7 +571,7 @@ func (m *CoreManager) InstallVersion(ctx context.Context, engine, version string
 	}
 	repo := engineRepo(eng)
 	rawURL := fmt.Sprintf("%s/%s/releases/download/%s/%s", strings.TrimRight(m.githubWebURL, "/"), repo, url.PathEscape(tag), assetName)
-	dlURL := applyGHProxyPrefix(rawURL, githubProxy)
+	dlURL := releaseutil.ApplyGitHubProxyPrefix(rawURL, githubProxy)
 
 	tmpDir, err := os.MkdirTemp("", "mihub-core-dl-*")
 	if err != nil {
@@ -589,7 +586,7 @@ func (m *CoreManager) InstallVersion(ctx context.Context, engine, version string
 	}
 
 	if eng == EngineXray {
-		dgstURL := applyGHProxyPrefix(rawURL+".dgst", githubProxy)
+		dgstURL := releaseutil.ApplyGitHubProxyPrefix(rawURL+".dgst", githubProxy)
 		if err := m.verifyXrayDigestIfAvailable(ctx, dgstURL, archivePath, token, githubProxy == ""); err != nil {
 			return "", err
 		}
@@ -598,11 +595,11 @@ func (m *CoreManager) InstallVersion(ctx context.Context, engine, version string
 	wantBin := engineBinaryName(eng)
 	tmpBin := filepath.Join(tmpDir, wantBin)
 	if isZip {
-		if err := extractCoreFromZip(archivePath, archiveSize, wantBin, tmpBin); err != nil {
-			return "", err
+		if err := releaseutil.ExtractFileFromZip(archivePath, wantBin, tmpBin, 0o755, maxCoreArchiveLen); err != nil {
+			return "", fmt.Errorf("extract zip (%d bytes): %w", archiveSize, err)
 		}
 	} else {
-		if err := extractCoreFromTarGz(archivePath, wantBin, tmpBin); err != nil {
+		if err := releaseutil.ExtractFileFromTarGz(archivePath, wantBin, tmpBin, 0o755, maxCoreArchiveLen); err != nil {
 			return "", err
 		}
 	}
@@ -620,7 +617,7 @@ func (m *CoreManager) InstallVersion(ctx context.Context, engine, version string
 		return "", err
 	}
 	dstBin := filepath.Join(dstDir, wantBin)
-	if err := moveOrCopyFile(tmpBin, dstBin); err != nil {
+	if err := releaseutil.AtomicInstallFile(tmpBin, dstBin, 0o755); err != nil {
 		return "", err
 	}
 
@@ -796,187 +793,39 @@ func (m *CoreManager) verifyXrayDigestIfAvailable(ctx context.Context, dgstURL, 
 	if err != nil {
 		return nil
 	}
-	expected := ""
-	for _, line := range strings.Split(string(raw), "\n") {
-		lower := strings.ToLower(strings.TrimSpace(line))
-		if strings.HasPrefix(lower, "sha256=") || strings.HasPrefix(lower, "sha2-256=") {
-			parts := strings.SplitN(lower, "=", 2)
-			if len(parts) == 2 {
-				cand := strings.TrimSpace(parts[1])
-				if len(cand) == 64 {
-					expected = cand
-					break
-				}
-			}
-		}
-	}
-	if expected == "" {
+	expected, parseErr := releaseutil.ParseDgstSHA256(string(raw))
+	if parseErr != nil {
 		return nil
 	}
-	f, err := os.Open(archivePath)
-	if err != nil {
+	if err := releaseutil.VerifyFileSHA256(archivePath, expected); err != nil {
 		return err
-	}
-	defer f.Close()
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return err
-	}
-	actual := hex.EncodeToString(h.Sum(nil))
-	if actual != expected {
-		return fmt.Errorf("xray archive sha256 mismatch (expected %s, got %s)", expected, actual)
 	}
 	return nil
-}
-
-func applyGHProxyPrefix(rawURL, proxyPrefix string) string {
-	prefix := strings.TrimSpace(proxyPrefix)
-	if prefix == "" {
-		return rawURL
-	}
-	if !strings.HasSuffix(prefix, "/") {
-		prefix += "/"
-	}
-	return prefix + rawURL
 }
 
 func coreReleaseAsset(engine, version, goos, goarch string) (asset string, isZip bool, err error) {
 	switch engine {
 	case EngineSingBox:
-		ver := strings.TrimPrefix(strings.TrimSpace(version), "v")
-		switch goos {
-		case "linux":
-			if goarch != "amd64" && goarch != "arm64" {
-				return "", false, fmt.Errorf("unsupported sing-box arch %s/%s", goos, goarch)
-			}
+		useMusl := false
+		if goos == "linux" {
 			if _, statErr := os.Stat("/etc/alpine-release"); statErr == nil {
-				return fmt.Sprintf("sing-box-%s-linux-%s-musl.tar.gz", ver, goarch), false, nil
+				useMusl = true
 			}
-			return fmt.Sprintf("sing-box-%s-linux-%s.tar.gz", ver, goarch), false, nil
-		case "windows":
-			if goarch != "amd64" && goarch != "arm64" {
-				return "", false, fmt.Errorf("unsupported sing-box arch %s/%s", goos, goarch)
-			}
-			return fmt.Sprintf("sing-box-%s-windows-%s.zip", ver, goarch), true, nil
-		case "darwin":
-			if goarch != "amd64" && goarch != "arm64" {
-				return "", false, fmt.Errorf("unsupported sing-box arch %s/%s", goos, goarch)
-			}
-			return fmt.Sprintf("sing-box-%s-darwin-%s.tar.gz", ver, goarch), false, nil
 		}
+		asset, isZip, err = releaseutil.SingboxReleaseAssetName(version, goos, goarch, releaseutil.SingboxAssetOptions{UseMusl: useMusl})
+		if err != nil {
+			return "", false, fmt.Errorf("unsupported sing-box arch %s/%s", goos, goarch)
+		}
+		return asset, isZip, nil
 	case EngineXray:
-		switch goos {
-		case "linux":
-			switch goarch {
-			case "amd64":
-				return "Xray-linux-64.zip", true, nil
-			case "arm64":
-				return "Xray-linux-arm64-v8a.zip", true, nil
-			}
-		case "windows":
-			switch goarch {
-			case "amd64":
-				return "Xray-windows-64.zip", true, nil
-			case "arm64":
-				return "Xray-windows-arm64-v8a.zip", true, nil
-			}
-		case "darwin":
-			switch goarch {
-			case "amd64":
-				return "Xray-macos-64.zip", true, nil
-			case "arm64":
-				return "Xray-macos-arm64-v8a.zip", true, nil
-			}
+		if goarch != "amd64" && goarch != "arm64" {
+			return "", false, fmt.Errorf("unsupported platform %s/%s for %s", goos, goarch, engine)
 		}
+		asset, err = releaseutil.XrayZipAssetName(goos, goarch)
+		if err != nil {
+			return "", false, fmt.Errorf("unsupported platform %s/%s for %s", goos, goarch, engine)
+		}
+		return asset, true, nil
 	}
 	return "", false, fmt.Errorf("unsupported platform %s/%s for %s", goos, goarch, engine)
-}
-
-func extractCoreFromZip(archivePath string, size int64, wantBin, dstPath string) error {
-	zr, err := zip.OpenReader(archivePath)
-	if err != nil {
-		return fmt.Errorf("open zip (%d bytes): %w", size, err)
-	}
-	defer zr.Close()
-	for _, f := range zr.File {
-		if f.FileInfo().IsDir() || !strings.EqualFold(filepath.Base(f.Name), wantBin) {
-			continue
-		}
-		rc, err := f.Open()
-		if err != nil {
-			return err
-		}
-		out, err := os.OpenFile(dstPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
-		if err != nil {
-			_ = rc.Close()
-			return err
-		}
-		_, copyErr := io.Copy(out, io.LimitReader(rc, maxCoreArchiveLen))
-		_ = rc.Close()
-		closeErr := out.Close()
-		if copyErr != nil {
-			return copyErr
-		}
-		return closeErr
-	}
-	return fmt.Errorf("%s not found in zip archive", wantBin)
-}
-
-func extractCoreFromTarGz(archivePath, wantBin, dstPath string) error {
-	f, err := os.Open(archivePath)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	gr, err := gzip.NewReader(f)
-	if err != nil {
-		return err
-	}
-	defer gr.Close()
-	tr := tar.NewReader(gr)
-	for {
-		hdr, err := tr.Next()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return err
-		}
-		if hdr.Typeflag != tar.TypeReg || !strings.EqualFold(filepath.Base(hdr.Name), wantBin) {
-			continue
-		}
-		out, err := os.OpenFile(dstPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
-		if err != nil {
-			return err
-		}
-		_, copyErr := io.Copy(out, io.LimitReader(tr, maxCoreArchiveLen))
-		closeErr := out.Close()
-		if copyErr != nil {
-			return copyErr
-		}
-		return closeErr
-	}
-	return fmt.Errorf("%s not found in tar.gz archive", wantBin)
-}
-
-func moveOrCopyFile(srcPath, dstPath string) error {
-	_ = os.Remove(dstPath)
-	if err := os.Rename(srcPath, dstPath); err == nil {
-		_ = os.Chmod(dstPath, 0o755)
-		return nil
-	}
-	in, err := os.Open(srcPath)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	out, err := os.OpenFile(dstPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(out, in); err != nil {
-		_ = out.Close()
-		return err
-	}
-	return out.Close()
 }

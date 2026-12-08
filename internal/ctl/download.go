@@ -1,133 +1,29 @@
 package ctl
 
 import (
-	"archive/tar"
-	"archive/zip"
-	"bufio"
-	"compress/gzip"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
-	"time"
+
+	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
 
-var (
-	sha256HexRe       = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
-	releaseTagVerRe   = regexp.MustCompile(`^v[0-9]`)
-	singboxReleaseRe  = regexp.MustCompile(`https://github\.com/SagerNet/sing-box/releases/download/[^"]+linux-(amd64|arm64)\.tar\.gz`)
-	singboxExcludeRe  = regexp.MustCompile(`fips|musl|legacy|with-lwip`)
-	releaseRedirectRe = regexp.MustCompile(`/releases/tag/([^/?#]+)`)
-)
+var releaseTagVerRe = regexp.MustCompile(`^v[0-9]`)
 
 func (a *App) httpGetBytes(ctx context.Context, rawURL string, headers map[string]string, retries int) ([]byte, error) {
-	if retries < 1 {
-		retries = 1
-	}
-	var lastErr error
-	for attempt := 0; attempt < retries; attempt++ {
-		if attempt > 0 {
-			time.Sleep(time.Duration(attempt) * time.Second)
-		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
-		if err != nil {
-			return nil, err
-		}
-		for k, v := range headers {
-			req.Header.Set(k, v)
-		}
-		resp, err := a.HTTPClient.Do(req)
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-		_ = resp.Body.Close()
-		if resp.StatusCode >= 200 && resp.StatusCode < 300 && readErr == nil {
-			return body, nil
-		}
-		if readErr != nil {
-			lastErr = readErr
-		} else {
-			lastErr = fmt.Errorf("HTTP %d", resp.StatusCode)
-		}
-	}
-	return nil, lastErr
+	return releaseutil.GetBytes(ctx, a.HTTPClient, rawURL, headers, retries, releaseutil.DefaultMaxGetBytes)
 }
 
 func (a *App) httpDownloadFile(ctx context.Context, rawURL, destPath string, retries int) error {
-	if retries < 1 {
-		retries = 1
-	}
-	var lastErr error
-	for attempt := 0; attempt < retries; attempt++ {
-		if attempt > 0 {
-			time.Sleep(time.Duration(attempt) * time.Second)
-		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
-		if err != nil {
-			return err
-		}
-		req.Header.Set("User-Agent", "mihub-ctl")
-		resp, err := a.HTTPClient.Do(req)
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			_, _ = io.Copy(io.Discard, resp.Body)
-			_ = resp.Body.Close()
-			lastErr = fmt.Errorf("HTTP %d", resp.StatusCode)
-			continue
-		}
-		f, err := os.OpenFile(destPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-		if err != nil {
-			_ = resp.Body.Close()
-			return err
-		}
-		_, copyErr := io.Copy(f, resp.Body)
-		closeErr := f.Close()
-		_ = resp.Body.Close()
-		if copyErr != nil {
-			lastErr = copyErr
-			continue
-		}
-		if closeErr != nil {
-			lastErr = closeErr
-			continue
-		}
-		return nil
-	}
-	return lastErr
+	return releaseutil.DownloadFile(ctx, a.HTTPClient, rawURL, destPath, map[string]string{"User-Agent": "mihub-ctl"}, retries, 0)
 }
 
 func (a *App) resolveRedirectTag(ctx context.Context, targetURL string) string {
-	req, err := http.NewRequestWithContext(ctx, http.MethodHead, targetURL, nil)
-	if err != nil {
-		return ""
-	}
-	req.Header.Set("User-Agent", "mihub-ctl")
-	resp, err := a.HTTPClient.Do(req)
-	if err != nil {
-		return ""
-	}
-	_, _ = io.Copy(io.Discard, resp.Body)
-	_ = resp.Body.Close()
-	if resp.Request != nil && resp.Request.URL != nil {
-		if m := releaseRedirectRe.FindStringSubmatch(resp.Request.URL.Path); len(m) == 2 {
-			return m[1]
-		}
-	}
-	return ""
+	return releaseutil.ResolveRedirectTag(ctx, a.HTTPClient, targetURL, "mihub-ctl")
 }
 
 // ResolveReleaseTag resolves the target release tag from Version or GitHub Releases.
@@ -175,77 +71,17 @@ func (a *App) ResolveReleaseTag(ctx context.Context) (string, error) {
 
 // ParseChecksum extracts the expected 64-char SHA-256 hex digest for assetName from checksums.txt.
 func ParseChecksum(content, assetName string) (string, error) {
-	scanner := bufio.NewScanner(strings.NewReader(content))
-	for scanner.Scan() {
-		fields := strings.Fields(scanner.Text())
-		if len(fields) < 2 {
-			continue
-		}
-		sum := strings.TrimSpace(fields[0])
-		file := strings.TrimPrefix(fields[1], "*")
-		if path.Base(file) == assetName && sha256HexRe.MatchString(sum) {
-			return strings.ToLower(sum), nil
-		}
-	}
-	return "", fmt.Errorf("checksums.txt 中未找到 %s 的 SHA-256 摘要", assetName)
+	return releaseutil.ParseChecksumsTxt(content, assetName)
 }
 
 // VerifyFileSHA256 verifies that filePath matches expectedHex.
 func VerifyFileSHA256(filePath, expectedHex string) error {
-	if !sha256HexRe.MatchString(expectedHex) {
-		return fmt.Errorf("无效的 SHA-256 摘要格式: %q", expectedHex)
-	}
-	f, err := os.Open(filePath)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = f.Close() }()
-
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return err
-	}
-	actual := hex.EncodeToString(h.Sum(nil))
-	if !strings.EqualFold(actual, expectedHex) {
-		return fmt.Errorf("SHA-256 校验失败: got %s, want %s", actual, strings.ToLower(expectedHex))
-	}
-	return nil
+	return releaseutil.VerifyFileSHA256(filePath, expectedHex)
 }
 
 // AtomicInstallFile copies srcPath to a staging file next to destPath and renames it atomically.
 func AtomicInstallFile(srcPath, destPath string, perm os.FileMode) error {
-	if err := os.MkdirAll(filepath.Dir(destPath), 0o755); err != nil {
-		return err
-	}
-	in, err := os.Open(srcPath)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = in.Close() }()
-
-	tmpDest := destPath + ".new." + strconv.Itoa(os.Getpid())
-	out, err := os.OpenFile(tmpDest, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, perm)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(out, in); err != nil {
-		_ = out.Close()
-		_ = os.Remove(tmpDest)
-		return err
-	}
-	if err := out.Close(); err != nil {
-		_ = os.Remove(tmpDest)
-		return err
-	}
-	if err := os.Chmod(tmpDest, perm); err != nil {
-		_ = os.Remove(tmpDest)
-		return err
-	}
-	if err := os.Rename(tmpDest, destPath); err != nil {
-		_ = os.Remove(tmpDest)
-		return err
-	}
-	return nil
+	return releaseutil.AtomicInstallFile(srcPath, destPath, perm)
 }
 
 // DownloadAndVerify downloads assetName and checksums.txt, validates SHA-256, and installs atomically.
@@ -284,12 +120,7 @@ func (a *App) DownloadAndVerify(ctx context.Context, tag, assetName, destPath st
 
 // VersionsMatch compares an installed binary version string against a release tag.
 func VersionsMatch(installed, targetTag string) bool {
-	i := strings.TrimPrefix(strings.TrimSpace(installed), "v")
-	t := strings.TrimPrefix(strings.TrimSpace(targetTag), "v")
-	if i == "" || t == "" || strings.Contains(i, "-dev") {
-		return false
-	}
-	return i == t
+	return releaseutil.VersionsMatch(installed, targetTag)
 }
 
 func (a *App) installedBinaryVersion(binPath string) string {
@@ -306,93 +137,12 @@ func (a *App) installedBinaryVersion(binPath string) string {
 
 // ParseDgstSHA256 extracts the SHA2-256 digest from an Xray .dgst file.
 func ParseDgstSHA256(content string) (string, error) {
-	scanner := bufio.NewScanner(strings.NewReader(content))
-	for scanner.Scan() {
-		line := scanner.Text()
-		lower := strings.ToLower(line)
-		if !strings.Contains(lower, "sha2-256") && !strings.Contains(lower, "sha256") {
-			continue
-		}
-		for _, field := range strings.Fields(line) {
-			if idx := strings.LastIndexByte(field, '='); idx >= 0 {
-				field = field[idx+1:]
-			}
-			if sha256HexRe.MatchString(field) {
-				return strings.ToLower(field), nil
-			}
-		}
-	}
-	return "", fmt.Errorf(".dgst 中未找到有效的 SHA2-256 摘要")
+	return releaseutil.ParseDgstSHA256(content)
 }
 
 // ExtractXrayZip extracts xray (optional) and geoip.dat/geosite.dat from zipPath atomically.
 func ExtractXrayZip(zipPath, binDest, assetDir string, installBin bool) error {
-	zr, err := zip.OpenReader(zipPath)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = zr.Close() }()
-
-	tmpDir, err := os.MkdirTemp("", "mihub-xray-*")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.RemoveAll(tmpDir) }()
-
-	extracted := make(map[string]string)
-	for _, f := range zr.File {
-		if f.FileInfo().IsDir() {
-			continue
-		}
-		base := path.Base(f.Name)
-		if base != "xray" && base != "geoip.dat" && base != "geosite.dat" {
-			continue
-		}
-		if _, exists := extracted[base]; exists {
-			continue
-		}
-		rc, err := f.Open()
-		if err != nil {
-			return err
-		}
-		outPath := filepath.Join(tmpDir, base)
-		outFile, err := os.OpenFile(outPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-		if err != nil {
-			_ = rc.Close()
-			return err
-		}
-		_, copyErr := io.Copy(outFile, rc)
-		closeErr := outFile.Close()
-		_ = rc.Close()
-		if copyErr != nil {
-			return copyErr
-		}
-		if closeErr != nil {
-			return closeErr
-		}
-		extracted[base] = outPath
-	}
-
-	if installBin {
-		binSrc, ok := extracted["xray"]
-		if !ok {
-			return fmt.Errorf("压缩包中未找到 xray 二进制文件")
-		}
-		if err := AtomicInstallFile(binSrc, binDest, 0o755); err != nil {
-			return err
-		}
-	}
-	if err := os.MkdirAll(assetDir, 0o755); err != nil {
-		return err
-	}
-	for _, datName := range []string{"geoip.dat", "geosite.dat"} {
-		if datSrc, ok := extracted[datName]; ok {
-			if err := AtomicInstallFile(datSrc, filepath.Join(assetDir, datName), 0o644); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
+	return releaseutil.ExtractXrayZip(zipPath, binDest, assetDir, installBin)
 }
 
 // InstallXray downloads, verifies, and installs xray-core and geodata if missing.
@@ -409,13 +159,8 @@ func (a *App) InstallXray(ctx context.Context, arch string) error {
 		return nil
 	}
 
-	var asset string
-	switch arch {
-	case "amd64":
-		asset = "Xray-linux-64.zip"
-	case "arm64":
-		asset = "Xray-linux-arm64-v8a.zip"
-	default:
+	asset, err := releaseutil.XrayZipAssetName("linux", arch)
+	if err != nil {
 		return fmt.Errorf("不支持的 Xray 架构: %s", arch)
 	}
 
@@ -425,8 +170,8 @@ func (a *App) InstallXray(ctx context.Context, arch string) error {
 	}
 	defer func() { _ = os.RemoveAll(tmpDir) }()
 
-	zipURL := a.Cfg.GitHubURL("https://github.com/XTLS/Xray-core/releases/latest/download/" + asset)
-	dgstURL := a.Cfg.GitHubURL("https://github.com/XTLS/Xray-core/releases/latest/download/" + asset + ".dgst")
+	zipURL := a.Cfg.GitHubURL("https://github.com/" + releaseutil.RepoXray + "/releases/latest/download/" + asset)
+	dgstURL := a.Cfg.GitHubURL("https://github.com/" + releaseutil.RepoXray + "/releases/latest/download/" + asset + ".dgst")
 
 	a.logInfo("正在下载并安装 xray-core 与 geodata (%s)...", asset)
 	zipPath := filepath.Join(tmpDir, asset)
@@ -460,55 +205,7 @@ func (a *App) InstallXray(ctx context.Context, arch string) error {
 
 // ExtractSingboxTarGz extracts the sing-box binary from tarGzPath atomically.
 func ExtractSingboxTarGz(tarGzPath, binDest string) error {
-	f, err := os.Open(tarGzPath)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = f.Close() }()
-
-	gz, err := gzip.NewReader(f)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = gz.Close() }()
-
-	tmpDir, err := os.MkdirTemp("", "mihub-sb-*")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.RemoveAll(tmpDir) }()
-
-	tr := tar.NewReader(gz)
-	for {
-		hdr, err := tr.Next()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return err
-		}
-		if hdr.Typeflag != tar.TypeReg && hdr.Typeflag != tar.TypeRegA {
-			continue
-		}
-		if path.Base(hdr.Name) != "sing-box" {
-			continue
-		}
-		outPath := filepath.Join(tmpDir, "sing-box")
-		outFile, err := os.OpenFile(outPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-		if err != nil {
-			return err
-		}
-		_, copyErr := io.Copy(outFile, tr)
-		closeErr := outFile.Close()
-		if copyErr != nil {
-			return copyErr
-		}
-		if closeErr != nil {
-			return closeErr
-		}
-		return AtomicInstallFile(outPath, binDest, 0o755)
-	}
-	return fmt.Errorf("压缩包中未找到 sing-box 二进制文件")
+	return releaseutil.ExtractFileFromTarGzAtomic(tarGzPath, "sing-box", binDest, 0o755, 0)
 }
 
 // InstallSingbox downloads and installs sing-box if not already present.
@@ -518,42 +215,9 @@ func (a *App) InstallSingbox(ctx context.Context, arch string) error {
 		return nil
 	}
 
-	apiURL := "https://api.github.com/repos/SagerNet/sing-box/releases/latest"
-	candidates := []string{apiURL}
-	if proxied := a.Cfg.GitHubURL(apiURL); proxied != apiURL {
-		candidates = append(candidates, proxied)
-	}
-	headers := map[string]string{
-		"Accept":     "application/vnd.github+json",
-		"User-Agent": "mihub-installer",
-	}
-
-	var dlURL string
-	for _, candidate := range candidates {
-		body, err := a.httpGetBytes(ctx, candidate, headers, 1)
-		if err != nil {
-			continue
-		}
-		matches := singboxReleaseRe.FindAllStringSubmatch(string(body), -1)
-		for _, m := range matches {
-			if len(m) >= 2 && m[1] == arch && !singboxExcludeRe.MatchString(m[0]) {
-				dlURL = m[0]
-				break
-			}
-		}
-		if dlURL != "" {
-			break
-		}
-	}
-
-	if dlURL == "" {
-		if tag := a.resolveRedirectTag(ctx, a.Cfg.GitHubURL("https://github.com/SagerNet/sing-box/releases/latest")); tag != "" {
-			ver := strings.TrimPrefix(tag, "v")
-			dlURL = fmt.Sprintf("https://github.com/SagerNet/sing-box/releases/download/%s/sing-box-%s-linux-%s.tar.gz", tag, ver, arch)
-		}
-	}
-	if dlURL == "" {
-		return fmt.Errorf("未能解析 sing-box linux-%s.tar.gz 下载地址", arch)
+	dlURL, err := releaseutil.ResolveLatestSingboxLinuxTarURL(ctx, a.HTTPClient, arch, a.Cfg.GitHubProxy, "mihub-installer")
+	if err != nil {
+		return err
 	}
 
 	tmpDir, err := os.MkdirTemp("", "mihub-sb-dl-*")

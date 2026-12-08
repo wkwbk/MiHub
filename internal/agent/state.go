@@ -24,6 +24,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
 	"github.com/wkwbk/MiHub/internal/db"
+	"github.com/wkwbk/MiHub/internal/releaseutil"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
@@ -62,59 +63,59 @@ type persistedState struct {
 
 // MasterServer holds the single source of truth for Workers, Inbounds, Users, Outbounds, Routing, and telemetry.
 type MasterServer struct {
-	mu                  sync.RWMutex
-	persistMu           sync.Mutex
-	startedAt           time.Time
-	workerToken         string
-	probeCoreBin        string
-	probeXrayBin        string
-	dataDir             string
-	coreMgr              *probe.CoreManager
-	githubConfigProvider func() (token, proxy string)
-	cfBaseURL           string
-	repoSlug            string
-	ghCacheDir          string
-	store               *db.DB
-	dataRepo            *repo.DataRepo
-	ownsDB              bool
-	dirtyWorkers        map[string]bool
-	dirtyInbounds       map[string]bool
-	dirtyUsers          map[string]bool
-	dirtyTrafficWorkers map[string]bool
-	dirtyNetDiagWorkers map[string]bool
-	persistedDigests    map[string]map[string]string // protected by persistMu
-	agentNodesSynced    bool                         // protected by persistMu
-	watcherCancel       context.CancelFunc
-	watcherWG           sync.WaitGroup
-	closed              bool
-	closeOnce           sync.Once
-	inProcessOnce       sync.Once
-	inProcessMux        *http.ServeMux
-	certMgr             *certmgr.Manager
-	notifier            *notify.Notifier
-	state               persistedState
-	sessionCtx          context.Context
-	sessionCancel       context.CancelFunc
-	sessionWG           sync.WaitGroup
-	sessions            map[string]*workerSession            // workerID -> active WS session
-	workerEverWS        map[string]bool                      // workerID -> ever connected via WS
-	dialCancels         map[string]context.CancelFunc        // workerID -> active Dial loop cancel
-	dialWake            map[string]chan struct{}             // workerID -> Dial immediate reconnect trigger
-	activeSnapshot        map[string]string                      // workerID -> active client signature for expiry detection
-	workerLogs            map[string][]string                    // workerID -> latest up to 500 log lines
-	workerLogsUpdatedAt   map[string]time.Time                   // workerID -> timestamp of last log upload
-	workerLogsWantedUntil map[string]time.Time                   // workerID -> deadline until which on-demand WS log pushes remain active
-	workerLogsWaiters     map[string][]chan struct{}             // workerID -> active panel requests awaiting fresh logs
-	pendingCommands       map[string][]protocol.WorkerCommand    // workerID -> queued remote commands
-	workerOnlineUsers   map[string]map[string]int              // workerID -> user email -> active conn count
-	workerOnlineUserIPs map[string]map[string][]string         // workerID -> user email -> active source IPs
-	workerWasOnline     map[string]bool
-	metricsHistory      map[string]*metricsRingBuffer          // workerID -> in-memory 1h real-time metrics ring buffer
-	ipLimitStrikes      map[string]int
-	outboundTests       map[string]protocol.OutboundTestResult // "global:<id>" or "worker:<wid>:<tag>"
-	panelEventsMu       sync.Mutex
-	panelEventSeq       atomic.Uint64
-	panelSubs           map[*panelEventSub]struct{}
+	mu                    sync.RWMutex
+	persistMu             sync.Mutex
+	startedAt             time.Time
+	workerToken           string
+	probeCoreBin          string
+	probeXrayBin          string
+	dataDir               string
+	coreMgr               *probe.CoreManager
+	githubConfigProvider  func() (token, proxy string)
+	cfBaseURL             string
+	repoSlug              string
+	ghCacheDir            string
+	store                 *db.DB
+	dataRepo              *repo.DataRepo
+	ownsDB                bool
+	dirtyWorkers          map[string]bool
+	dirtyInbounds         map[string]bool
+	dirtyUsers            map[string]bool
+	dirtyTrafficWorkers   map[string]bool
+	dirtyNetDiagWorkers   map[string]bool
+	persistedDigests      map[string]map[string]string // protected by persistMu
+	agentNodesSynced      bool                         // protected by persistMu
+	watcherCancel         context.CancelFunc
+	watcherWG             sync.WaitGroup
+	closed                bool
+	closeOnce             sync.Once
+	inProcessOnce         sync.Once
+	inProcessMux          *http.ServeMux
+	certMgr               *certmgr.Manager
+	notifier              *notify.Notifier
+	state                 persistedState
+	sessionCtx            context.Context
+	sessionCancel         context.CancelFunc
+	sessionWG             sync.WaitGroup
+	sessions              map[string]*workerSession           // workerID -> active WS session
+	workerEverWS          map[string]bool                     // workerID -> ever connected via WS
+	dialCancels           map[string]context.CancelFunc       // workerID -> active Dial loop cancel
+	dialWake              map[string]chan struct{}            // workerID -> Dial immediate reconnect trigger
+	activeSnapshot        map[string]string                   // workerID -> active client signature for expiry detection
+	workerLogs            map[string][]string                 // workerID -> latest up to 500 log lines
+	workerLogsUpdatedAt   map[string]time.Time                // workerID -> timestamp of last log upload
+	workerLogsWantedUntil map[string]time.Time                // workerID -> deadline until which on-demand WS log pushes remain active
+	workerLogsWaiters     map[string][]chan struct{}          // workerID -> active panel requests awaiting fresh logs
+	pendingCommands       map[string][]protocol.WorkerCommand // workerID -> queued remote commands
+	workerOnlineUsers     map[string]map[string]int           // workerID -> user email -> active conn count
+	workerOnlineUserIPs   map[string]map[string][]string      // workerID -> user email -> active source IPs
+	workerWasOnline       map[string]bool
+	metricsHistory        map[string]*metricsRingBuffer // workerID -> in-memory 1h real-time metrics ring buffer
+	ipLimitStrikes        map[string]int
+	outboundTests         map[string]protocol.OutboundTestResult // "global:<id>" or "worker:<wid>:<tag>"
+	panelEventsMu         sync.Mutex
+	panelEventSeq         atomic.Uint64
+	panelSubs             map[*panelEventSub]struct{}
 }
 
 // NodeSyncResult records the number of synced and removed panel nodes produced during a request.
@@ -150,40 +151,40 @@ func NewMasterServerWithDB(database *db.DB, workerToken, probeCoreBin, dataDir s
 	defNotify := notify.DefaultConfig()
 	sessCtx, sessCancel := context.WithCancel(context.Background())
 	s := &MasterServer{
-		startedAt:           time.Now(),
-		workerToken:         workerToken,
-		probeCoreBin:        strings.TrimSpace(probeCoreBin),
-		dataDir:             strings.TrimSpace(dataDir),
-		coreMgr:             probe.NewCoreManager(strings.TrimSpace(dataDir), strings.TrimSpace(probeCoreBin), ""),
-		repoSlug:            "wkwbk/MiHub",
-		ghCacheDir:          filepath.Join(dataDir, "gh-cache"),
-		store:               database,
-		dataRepo:            repo.NewDataRepo(database),
-		dirtyWorkers:        make(map[string]bool),
-		dirtyInbounds:       make(map[string]bool),
-		dirtyUsers:          make(map[string]bool),
-		dirtyTrafficWorkers: make(map[string]bool),
-		dirtyNetDiagWorkers: make(map[string]bool),
-		persistedDigests:    make(map[string]map[string]string),
-		certMgr:             certmgr.NewManager(filepath.Join(dataDir, "certs"), ""),
-		notifier:            notify.NewNotifier(),
-		sessionCtx:          sessCtx,
-		sessionCancel:       sessCancel,
-		sessions:            make(map[string]*workerSession),
-		workerEverWS:        make(map[string]bool),
-		dialCancels:         make(map[string]context.CancelFunc),
-		dialWake:            make(map[string]chan struct{}),
-		activeSnapshot:      make(map[string]string),
+		startedAt:             time.Now(),
+		workerToken:           workerToken,
+		probeCoreBin:          strings.TrimSpace(probeCoreBin),
+		dataDir:               strings.TrimSpace(dataDir),
+		coreMgr:               probe.NewCoreManager(strings.TrimSpace(dataDir), strings.TrimSpace(probeCoreBin), ""),
+		repoSlug:              releaseutil.RepoMiHub,
+		ghCacheDir:            filepath.Join(dataDir, "gh-cache"),
+		store:                 database,
+		dataRepo:              repo.NewDataRepo(database),
+		dirtyWorkers:          make(map[string]bool),
+		dirtyInbounds:         make(map[string]bool),
+		dirtyUsers:            make(map[string]bool),
+		dirtyTrafficWorkers:   make(map[string]bool),
+		dirtyNetDiagWorkers:   make(map[string]bool),
+		persistedDigests:      make(map[string]map[string]string),
+		certMgr:               certmgr.NewManager(filepath.Join(dataDir, "certs"), ""),
+		notifier:              notify.NewNotifier(),
+		sessionCtx:            sessCtx,
+		sessionCancel:         sessCancel,
+		sessions:              make(map[string]*workerSession),
+		workerEverWS:          make(map[string]bool),
+		dialCancels:           make(map[string]context.CancelFunc),
+		dialWake:              make(map[string]chan struct{}),
+		activeSnapshot:        make(map[string]string),
 		workerLogs:            make(map[string][]string),
 		workerLogsUpdatedAt:   make(map[string]time.Time),
 		workerLogsWantedUntil: make(map[string]time.Time),
 		workerLogsWaiters:     make(map[string][]chan struct{}),
 		pendingCommands:       make(map[string][]protocol.WorkerCommand),
-		workerOnlineUsers:   make(map[string]map[string]int),
-		workerOnlineUserIPs: make(map[string]map[string][]string),
-		workerWasOnline:     make(map[string]bool),
-		ipLimitStrikes:      make(map[string]int),
-		outboundTests:       make(map[string]protocol.OutboundTestResult),
+		workerOnlineUsers:     make(map[string]map[string]int),
+		workerOnlineUserIPs:   make(map[string]map[string][]string),
+		workerWasOnline:       make(map[string]bool),
+		ipLimitStrikes:        make(map[string]int),
+		outboundTests:         make(map[string]protocol.OutboundTestResult),
 		state: persistedState{
 			Workers:               make(map[string]*protocol.WorkerInfo),
 			Inbounds:              make(map[string]*protocol.InboundSpec),

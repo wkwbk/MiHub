@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/netutil"
+	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
 
 const (
@@ -48,12 +49,12 @@ func IsAllowedGitHubProxyURL(rawURL, customRepo string) bool {
 	host := strings.ToLower(u.Hostname())
 	cleanRepo := strings.Trim(strings.TrimSpace(customRepo), "/")
 	if cleanRepo == "" {
-		cleanRepo = "wkwbk/MiHub"
+		cleanRepo = releaseutil.RepoMiHub
 	}
 	allowedRepos := []string{
-		"XTLS/Xray-core",
-		"SagerNet/sing-box",
-		"Loyalsoldier/v2ray-rules-dat",
+		releaseutil.RepoXray,
+		releaseutil.RepoSingBox,
+		releaseutil.RepoV2RayRulesDat,
 		cleanRepo,
 	}
 

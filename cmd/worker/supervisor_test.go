@@ -1,9 +1,15 @@
 package main
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +19,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/sysmon"
+	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
 
 // TestHelperCoreProcess acts as a deterministic mock xray/sing-box subprocess during unit tests.
@@ -294,5 +301,115 @@ func TestSupervisorInstalledVersionCaching(t *testing.T) {
 	_, sbV2 := sbSup.Installed()
 	if sbV1 != "v26.11.9" || sbV2 != "v26.11.9" || sbCalls != 1 {
 		t.Fatalf("expected SingboxSupervisor version cached after 1 fork, got calls=%d v1=%q v2=%q", sbCalls, sbV1, sbV2)
+	}
+}
+
+func TestXraySupervisorUpgradeVerifiesDgst(t *testing.T) {
+	assetName, err := releaseutil.XrayZipAssetName(runtime.GOOS, runtime.GOARCH)
+	if err != nil {
+		t.Skipf("unsupported host platform %s/%s: %v", runtime.GOOS, runtime.GOARCH, err)
+	}
+	wantBin := "xray"
+	if runtime.GOOS == "windows" {
+		wantBin = "xray.exe"
+	}
+
+	var zipBuf bytes.Buffer
+	zw := zip.NewWriter(&zipBuf)
+	for name, body := range map[string]string{
+		wantBin:       "upgraded-xray-bin",
+		"geoip.dat":   "geoip-new",
+		"geosite.dat": "geosite-new",
+	} {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = w.Write([]byte(body))
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	zipBytes := zipBuf.Bytes()
+	sum := sha256.Sum256(zipBytes)
+	validHash := hex.EncodeToString(sum[:])
+
+	dgstMode := "missing"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.Contains(r.URL.Path, "/repos/XTLS/Xray-core/releases/latest"):
+			fmt.Fprintf(w, `{"tag_name":"v26.1.1","assets":[{"name":%q,"browser_download_url":"https://github.com/XTLS/Xray-core/releases/download/v26.1.1/%s"},{"name":%q,"browser_download_url":"https://github.com/XTLS/Xray-core/releases/download/v26.1.1/%s.dgst"}]}`,
+				assetName, assetName, assetName+".dgst", assetName)
+		case strings.HasSuffix(r.URL.Path, "/"+assetName):
+			_, _ = w.Write(zipBytes)
+		case strings.HasSuffix(r.URL.Path, "/"+assetName+".dgst"):
+			switch dgstMode {
+			case "missing":
+				w.WriteHeader(http.StatusNotFound)
+			case "mismatch":
+				fmt.Fprintf(w, "SHA2-256= %s\n", strings.Repeat("0", 64))
+			case "valid":
+				fmt.Fprintf(w, "MD5= 1234\nSHA2-256= %s\n", validHash)
+			}
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	binPath := filepath.Join(dir, "bin", wantBin)
+	if err := os.MkdirAll(filepath.Dir(binPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(binPath, []byte("old-xray"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	assetDir := filepath.Join(dir, "assets")
+	t.Setenv("XRAY_LOCATION_ASSET", assetDir)
+
+	sup := &XraySupervisor{
+		xrayBin:    binPath,
+		configPath: filepath.Join(dir, "xray.json"),
+		dryRun:     true,
+		logs:       sysmon.NewRingLog(50),
+		commandFn:  makeHelperCommandFn(t),
+	}
+
+	// 1. Missing .dgst must abort and preserve old binary.
+	dgstMode = "missing"
+	if _, err := sup.UpgradeXray(context.Background(), srv.URL); err == nil {
+		t.Fatal("expected error when .dgst is missing")
+	}
+	if got, _ := os.ReadFile(binPath); string(got) != "old-xray" {
+		t.Fatalf("binary modified on missing .dgst: %q", string(got))
+	}
+
+	// 2. Mismatched SHA2-256 in .dgst must abort and preserve old binary.
+	dgstMode = "mismatch"
+	if _, err := sup.UpgradeXray(context.Background(), srv.URL); err == nil {
+		t.Fatal("expected error when .dgst SHA2-256 mismatches")
+	}
+	if got, _ := os.ReadFile(binPath); string(got) != "old-xray" {
+		t.Fatalf("binary modified on mismatched .dgst: %q", string(got))
+	}
+
+	// 3. Valid .dgst installs binary and geodata.
+	dgstMode = "valid"
+	ver, err := sup.UpgradeXray(context.Background(), srv.URL)
+	if err != nil {
+		t.Fatalf("UpgradeXray with valid .dgst failed: %v", err)
+	}
+	if ver == "" {
+		t.Fatal("expected non-empty upgraded version")
+	}
+	if got, _ := os.ReadFile(binPath); string(got) != "upgraded-xray-bin" {
+		t.Fatalf("unexpected upgraded binary: %q", string(got))
+	}
+	if got, _ := os.ReadFile(filepath.Join(assetDir, "geoip.dat")); string(got) != "geoip-new" {
+		t.Fatalf("unexpected geoip.dat: %q", string(got))
+	}
+	if got, _ := os.ReadFile(filepath.Join(assetDir, "geosite.dat")); string(got) != "geosite-new" {
+		t.Fatalf("unexpected geosite.dat: %q", string(got))
 	}
 }
