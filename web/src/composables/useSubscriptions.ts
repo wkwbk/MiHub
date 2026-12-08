@@ -5,6 +5,7 @@ import {
   type MutationResult,
   type RecordPatchOptions,
   type ResourceRenameUpdate,
+  type SubscriptionRuntimePatch,
 } from '@/stores/useDataStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
@@ -33,14 +34,11 @@ import {
 interface NodeCountPayload {
   count?: number;
   userInfo?: StoreResourceItem['userInfo'];
+  detectedName?: string;
   lastUpdate?: string | null;
-  lastUpdated?: string | null;
-  data?: {
-    count?: number;
-    userInfo?: StoreResourceItem['userInfo'];
-    lastUpdate?: string | null;
-    lastUpdated?: string | null;
-  };
+  nodeCacheUpdatedAt?: string | null;
+  nodeCacheCount?: number | null;
+  protectiveCache?: boolean;
 }
 
 interface FetchNodeCountResult {
@@ -53,11 +51,13 @@ interface FetchNodeCountResult {
 
 interface BatchUpdateResultItem {
   subscriptionId?: string;
-  id?: string;
   success?: boolean;
+  protectiveCache?: boolean;
   nodeCount?: number;
   userInfo?: StoreResourceItem['userInfo'];
   lastUpdated?: string | null;
+  nodeCacheUpdatedAt?: string | null;
+  nodeCacheCount?: number | null;
   error?: string;
 }
 
@@ -279,45 +279,69 @@ export function useSubscriptions() {
 
       if (!result.success) {
         const subscriptionName = subToUpdate.name || t('subscriptions.fallbackName');
-        let userMessage = t('subscriptions.updateFailed', { name: subscriptionName });
+        const failureData =
+          result.data && typeof result.data === 'object' ? (result.data as Record<string, unknown>) : null;
+        const usedProtectiveCache = failureData?.protectiveCache === true;
 
-        switch (result.errorType) {
-          case 'timeout':
-            userMessage = t('subscriptions.updateTimeoutRetry', {
-              name: subscriptionName,
-            });
-            break;
-          case 'network':
-            userMessage = t('subscriptions.networkFailed', { name: subscriptionName });
-            break;
-          case 'server':
-            userMessage = t('subscriptions.serverError', { name: subscriptionName });
-            break;
-          default:
+        if (usedProtectiveCache) {
+          const fallbackMessage = t('subscriptions.updateFailedUsingCache', {
+            name: subscriptionName,
+            message: result.error || t('subscriptions.unknownError'),
+          });
+          if (!isInitialLoad) showToast(fallbackMessage, 'warning');
+        } else {
+          let userMessage = t('subscriptions.updateFailed', { name: subscriptionName });
+
+          switch (result.errorType) {
+            case 'timeout':
+              userMessage = t('subscriptions.updateTimeoutRetry', {
+                name: subscriptionName,
+              });
+              break;
+            case 'network':
+              userMessage = t('subscriptions.networkFailed', { name: subscriptionName });
+              break;
+            case 'server':
+              userMessage = t('subscriptions.serverError', { name: subscriptionName });
+              break;
+            default:
+              userMessage = t('subscriptions.updateFailedWithMessage', {
+                name: subscriptionName,
+                message: result.error || t('subscriptions.unknownError'),
+              });
+          }
+
+          if (result.errorType === 'server' && (result.error || result.status)) {
             userMessage = t('subscriptions.updateFailedWithMessage', {
               name: subscriptionName,
-              message: result.error || t('subscriptions.unknownError'),
+              message: result.error || `HTTP ${result.status}`,
             });
-        }
+          }
 
-        if (result.errorType === 'server' && (result.error || result.status)) {
-          userMessage = t('subscriptions.updateFailedWithMessage', {
-            name: subscriptionName,
-            message: result.error || `HTTP ${result.status}`,
-          });
+          if (!isInitialLoad) showToast(userMessage, 'error');
         }
-
-        if (!isInitialLoad) showToast(userMessage, 'error');
         console.error(`[handleUpdateNodeCount] Failed for ${subToUpdate.name}:`, result.error);
 
-        dataStore.applySubscriptionRuntimeUpdate(subToUpdate.id, {
+        const failurePatch: SubscriptionRuntimePatch = {
           lastError: result.error,
           ...(subToUpdate.enableNodeCache !== true ? { nodeCount: 0, userInfo: null } : {}),
-        });
+        };
+        if (failureData) {
+          if (typeof failureData.lastUpdate === 'string' && failureData.lastUpdate) {
+            failurePatch.lastUpdate = failureData.lastUpdate;
+          }
+          if (failureData.nodeCacheUpdatedAt !== undefined) {
+            failurePatch.nodeCacheUpdatedAt = failureData.nodeCacheUpdatedAt as string | null;
+          }
+          if (failureData.nodeCacheCount !== undefined) {
+            failurePatch.nodeCacheCount = failureData.nodeCacheCount as number | null;
+          }
+        }
+        dataStore.applySubscriptionRuntimeUpdate(subToUpdate.id, failurePatch);
         return false;
       }
 
-      const data = result.data?.data || result.data || {};
+      const data = result.data || {};
       const nextCount = data.count || 0;
       const shouldPreserveCached =
         subToUpdate.enableNodeCache === true && nextCount <= 0 && (subToUpdate.nodeCount ?? 0) > 0;
@@ -327,9 +351,12 @@ export function useSubscriptions() {
           : {
               nodeCount: nextCount,
               userInfo: data.userInfo || null,
+              ...(typeof data.detectedName === 'string' && data.detectedName ? { detectedName: data.detectedName } : {}),
             }),
-        lastUpdate: data.lastUpdate || data.lastUpdated || new Date().toISOString(),
+        lastUpdate: data.lastUpdate || new Date().toISOString(),
         lastError: null,
+        ...(data.nodeCacheUpdatedAt !== undefined ? { nodeCacheUpdatedAt: data.nodeCacheUpdatedAt } : {}),
+        ...(data.nodeCacheCount !== undefined ? { nodeCacheCount: data.nodeCacheCount } : {}),
       });
 
       if (!isInitialLoad) {
@@ -611,7 +638,7 @@ export function useSubscriptions() {
         const resultList = Array.isArray(result.results) ? result.results : [];
         const resultMap = new Map<string, BatchUpdateResultItem>(
           resultList
-            .map((item): [string, BatchUpdateResultItem] => [item.subscriptionId || item.id || '', item])
+            .map((item): [string, BatchUpdateResultItem] => [item.subscriptionId || '', item])
             .filter(([id]) => Boolean(id)),
         );
 
@@ -629,11 +656,20 @@ export function useSubscriptions() {
                   }),
               lastUpdate: updateResult.lastUpdated || new Date().toISOString(),
               lastError: null,
+              ...(updateResult.nodeCacheUpdatedAt !== undefined
+                ? { nodeCacheUpdatedAt: updateResult.nodeCacheUpdatedAt }
+                : {}),
+              ...(updateResult.nodeCacheCount !== undefined ? { nodeCacheCount: updateResult.nodeCacheCount } : {}),
             });
             successCount++;
           } else {
             dataStore.applySubscriptionRuntimeUpdate(sub.id, {
               lastError: updateResult?.error || t('subscriptions.unknownError'),
+              ...(updateResult?.lastUpdated ? { lastUpdate: updateResult.lastUpdated } : {}),
+              ...(updateResult?.nodeCacheUpdatedAt !== undefined
+                ? { nodeCacheUpdatedAt: updateResult.nodeCacheUpdatedAt }
+                : {}),
+              ...(updateResult?.nodeCacheCount !== undefined ? { nodeCacheCount: updateResult.nodeCacheCount } : {}),
               ...(sub.enableNodeCache !== true ? { nodeCount: 0, userInfo: null } : {}),
             });
           }

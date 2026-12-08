@@ -272,3 +272,134 @@ func TestPhase4CooldownCacheToolsAndPublicPreview(t *testing.T) {
 		t.Fatalf("expected 404 for public preview with internal UUID %q, got %d", profUUID, prUUID.StatusCode)
 	}
 }
+
+func TestNodeCountAndBatchUpdateSyncProtectiveCache(t *testing.T) {
+	inst := startBatch2App(t)
+	inst.Router().ConfigureNetworkTestHooks(true, false, nil, "", "")
+	base := inst.BaseURL()
+
+	var failUpstream atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if failUpstream.Load() {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		raw := strings.Join([]string{
+			"ss://YWVzLTI1Ni1nY206cGFzcw@1.1.1.1:8388#HK-1",
+			"ss://YWVzLTI1Ni1nY206cGFzcw@2.2.2.2:8388#US-2",
+		}, "\n")
+		_, _ = w.Write([]byte(base64.StdEncoding.EncodeToString([]byte(raw))))
+	}))
+	defer srv.Close()
+
+	code, sRes := doAdminJSON(t, base, http.MethodPost, "/api/subscriptions", map[string]any{
+		"name":            "ProtectedSub",
+		"url":             srv.URL + "/sub",
+		"enableNodeCache": true,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create sub: %d %+v", code, sRes)
+	}
+	subID := sRes["data"].(map[string]any)["id"].(string)
+
+	findSubInData := func() map[string]any {
+		t.Helper()
+		c, dataRes := doAdminJSON(t, base, http.MethodGet, "/api/data", nil)
+		if c != http.StatusOK {
+			t.Fatalf("get data: %d %+v", c, dataRes)
+		}
+		for _, raw := range dataRes["resources"].([]any) {
+			m := raw.(map[string]any)
+			if m["id"] == subID {
+				return m
+			}
+		}
+		t.Fatalf("subscription %q not found in /api/data", subID)
+		return nil
+	}
+
+	// 1. Single-card /api/node-count with persist:true populates protective cache and returns cache metadata
+	code, ncOK := doAdminJSON(t, base, http.MethodPost, "/api/node-count", map[string]any{
+		"url":            srv.URL + "/sub",
+		"subscriptionId": subID,
+		"persist":        true,
+	})
+	if code != http.StatusOK || ncOK["success"] != true {
+		t.Fatalf("node-count ok failed: %d %+v", code, ncOK)
+	}
+	ncData := ncOK["data"].(map[string]any)
+	cacheUpdatedAt, _ := ncData["nodeCacheUpdatedAt"].(string)
+	initialLastUpdate, _ := ncData["lastUpdate"].(string)
+	if ncData["nodeCount"].(float64) != 2 || cacheUpdatedAt == "" || initialLastUpdate == "" || ncData["nodeCacheCount"].(float64) != 2 {
+		t.Fatalf("unexpected node-count success data: %+v", ncData)
+	}
+
+	subAfterOK := findSubInData()
+	if subAfterOK["configVersion"].(float64) != 1 ||
+		subAfterOK["nodeCacheUpdatedAt"] != cacheUpdatedAt ||
+		subAfterOK["nodeCacheCount"].(float64) != 2 ||
+		subAfterOK["lastUpdate"] != initialLastUpdate {
+		t.Fatalf("unexpected /api/data state after node-count ok: %+v", subAfterOK)
+	}
+
+	// 2. Subsequent upstream 502 triggers protective cache fallback on /api/node-count
+	time.Sleep(15 * time.Millisecond)
+	failUpstream.Store(true)
+	code, ncFail := doAdminJSON(t, base, http.MethodPost, "/api/node-count", map[string]any{
+		"url":            srv.URL + "/sub",
+		"subscriptionId": subID,
+		"persist":        true,
+	})
+	if code != http.StatusOK || ncFail["success"] != false || ncFail["protectiveCache"] != true {
+		t.Fatalf("expected protectiveCache failure response, got %d %+v", code, ncFail)
+	}
+	failLastUpdate, _ := ncFail["lastUpdate"].(string)
+	if failLastUpdate == "" || failLastUpdate == cacheUpdatedAt {
+		t.Fatalf("expected newer attempt lastUpdate != cacheUpdatedAt, got lastUpdate=%q cacheUpdatedAt=%q", failLastUpdate, cacheUpdatedAt)
+	}
+	if ncFail["nodeCacheUpdatedAt"] != cacheUpdatedAt || ncFail["nodeCacheCount"].(float64) != 2 {
+		t.Fatalf("expected preserved cache metadata on fallback, got %+v", ncFail)
+	}
+
+	subAfterFail := findSubInData()
+	if subAfterFail["nodeCount"].(float64) != 2 ||
+		subAfterFail["nodeCacheUpdatedAt"] != cacheUpdatedAt ||
+		subAfterFail["nodeCacheCount"].(float64) != 2 ||
+		subAfterFail["lastUpdate"] != failLastUpdate ||
+		strings.TrimSpace(subAfterFail["lastError"].(string)) == "" {
+		t.Fatalf("unexpected /api/data state after protective fallback: %+v", subAfterFail)
+	}
+
+	// 3. /api/batch-update-nodes marks protective fallback as failedUpdates while returning cache metadata
+	time.Sleep(15 * time.Millisecond)
+	code, batchRes := doAdminJSON(t, base, http.MethodPost, "/api/batch-update-nodes", map[string]any{
+		"subscriptionIds": []string{subID},
+	})
+	if code != http.StatusOK {
+		t.Fatalf("batch-update-nodes failed: %d %+v", code, batchRes)
+	}
+	summary := batchRes["summary"].(map[string]any)
+	if summary["successfulUpdates"].(float64) != 0 || summary["failedUpdates"].(float64) != 1 {
+		t.Fatalf("unexpected batch summary on protective fallback: %+v", summary)
+	}
+	results := batchRes["results"].([]any)
+	if len(results) != 1 {
+		t.Fatalf("expected 1 batch result, got %+v", results)
+	}
+	item := results[0].(map[string]any)
+	batchLastUpdated, _ := item["lastUpdated"].(string)
+	if item["success"] != false ||
+		item["protectiveCache"] != true ||
+		strings.TrimSpace(item["error"].(string)) == "" ||
+		batchLastUpdated == "" ||
+		batchLastUpdated == cacheUpdatedAt ||
+		item["nodeCacheUpdatedAt"] != cacheUpdatedAt ||
+		item["nodeCacheCount"].(float64) != 2 {
+		t.Fatalf("unexpected batch item on protective fallback: %+v", item)
+	}
+
+	subAfterBatch := findSubInData()
+	if subAfterBatch["configVersion"].(float64) != 1 {
+		t.Fatalf("expected configVersion unchanged at 1, got %+v", subAfterBatch)
+	}
+}

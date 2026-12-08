@@ -87,6 +87,8 @@ export interface SubscriptionRuntimePatch {
   detectedName?: string;
   lastError?: string | null;
   lastUpdate?: string | null;
+  nodeCacheUpdatedAt?: string | null;
+  nodeCacheCount?: number | null;
   isUpdating?: boolean;
 }
 
@@ -437,6 +439,8 @@ export const useDataStore = defineStore('data', () => {
       'detectedName',
       'lastError',
       'lastUpdate',
+      'nodeCacheUpdatedAt',
+      'nodeCacheCount',
       'isUpdating',
     ];
     for (const key of runtimeKeys) {

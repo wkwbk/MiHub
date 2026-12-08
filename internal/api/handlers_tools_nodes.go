@@ -33,58 +33,89 @@ func (rt *Router) handleNodeCount(w http.ResponseWriter, r *http.Request) {
 		writeStandardError(w, http.StatusBadRequest, "Invalid or missing subscription URL", "INTERNAL_ERROR")
 		return
 	}
-	settingsMain, _, _ := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
-	subItem := map[string]any{
-		"id":              trimmedStr(body, "subscriptionId"),
-		"url":             rawURL,
-		"customUserAgent": body["customUserAgent"],
-		"customHeaders":   body["customHeaders"],
-		"fetchProxy":      body["fetchProxy"],
-		"plusAsSpace":     body["plusAsSpace"],
-	}
-	if ua := trimmedStr(body, "userAgent"); ua != "" && trimmedStr(body, "customUserAgent") == "" {
-		subItem["customUserAgent"] = ua
-	}
-	res := subscription.FetchSubscription(r.Context(), subItem, subscription.FetchSubscriptionOptions{
-		InsecureSkipVerify:  toBoolFlag(settingsMain["skipCertVerify"]),
-		AllowPrivateForTest: rt.allowPrivateFetchForTest,
-		Transport:           rt.testHTTPTransport,
-	})
-	if !res.Success {
-		writeJSON(w, http.StatusOK, map[string]any{
-			"success":   false,
-			"error":     res.Error,
-			"errorType": "processing_error",
-		})
-		return
-	}
 	shouldPersist := true
 	if rawPersist, exists := body["persist"]; exists {
 		shouldPersist = toBoolFlag(rawPersist)
 	}
-	if subID := trimmedStr(body, "subscriptionId"); subID != "" && shouldPersist {
-		patch := map[string]any{
-			"nodeCount":  res.RealNodeCount,
-			"userInfo":   res.UserInfo,
-			"lastError":  nil,
-			"lastUpdate": res.UpdatedAt,
+	subID := trimmedStr(body, "subscriptionId")
+	settingsMain, _, _ := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
+
+	var existingSub map[string]any
+	if subID != "" && shouldPersist && rt.data != nil {
+		if existing, table, getErr := rt.data.GetResourceByID(r.Context(), subID); getErr == nil && existing != nil && table == "subscriptions" {
+			existingSub = existing
 		}
-		if res.RealNodeCount >= 10 {
-			patch["lastGoodNodeCount"] = res.RealNodeCount
+	}
+
+	subItem := map[string]any{}
+	if existingSub != nil {
+		subItem = cloneMap(existingSub)
+	}
+	subItem["id"] = subID
+	subItem["url"] = rawURL
+	for _, field := range []string{"customUserAgent", "customHeaders", "fetchProxy", "plusAsSpace"} {
+		if v, ok := body[field]; ok {
+			subItem[field] = v
 		}
-		if res.DetectedName != "" {
-			patch["detectedName"] = res.DetectedName
+	}
+	if ua := trimmedStr(body, "userAgent"); ua != "" && trimmedStr(subItem, "customUserAgent") == "" {
+		subItem["customUserAgent"] = ua
+	}
+
+	fetchOpts := subscription.FetchSubscriptionOptions{
+		InsecureSkipVerify:  toBoolFlag(settingsMain["skipCertVerify"]),
+		AllowPrivateForTest: rt.allowPrivateFetchForTest,
+		Transport:           rt.testHTTPTransport,
+	}
+	var res subscription.FetchSubscriptionResult
+	if existingSub != nil {
+		fetchOpts.ForceRefresh = true
+		fetchOpts.PersistRuntime = true
+		res = subscription.ResolveSubscriptionWithCache(r.Context(), rt.cache, rt.data, subItem, fetchOpts)
+	} else {
+		res = subscription.FetchSubscription(r.Context(), subItem, fetchOpts)
+	}
+
+	lastUpdate := res.AttemptedAt
+	if lastUpdate == "" {
+		lastUpdate = res.UpdatedAt
+	}
+
+	if !res.Success || res.ProtectiveCache {
+		failOut := map[string]any{
+			"success":   false,
+			"error":     res.Error,
+			"errorType": "processing_error",
 		}
-		_ = rt.data.UpdateResourceRuntimeFields(r.Context(), subID, patch)
+		if existingSub != nil {
+			failOut["protectiveCache"] = res.ProtectiveCache
+			failOut["lastUpdate"] = lastUpdate
+			if res.HTTPStatus > 0 {
+				failOut["status"] = res.HTTPStatus
+			}
+			if res.ProtectiveCache {
+				failOut["nodeCacheUpdatedAt"] = res.UpdatedAt
+				failOut["nodeCacheCount"] = len(res.Nodes)
+			}
+		}
+		writeJSON(w, http.StatusOK, failOut)
+		return
+	}
+
+	dataOut := map[string]any{
+		"count":        res.RealNodeCount,
+		"nodeCount":    res.RealNodeCount,
+		"userInfo":     res.UserInfo,
+		"detectedName": res.DetectedName,
+		"lastUpdate":   lastUpdate,
+	}
+	if existingSub != nil && toBoolFlag(subItem["enableNodeCache"]) {
+		dataOut["nodeCacheUpdatedAt"] = res.UpdatedAt
+		dataOut["nodeCacheCount"] = len(res.Nodes)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
-		"data": map[string]any{
-			"count":        res.RealNodeCount,
-			"nodeCount":    res.RealNodeCount,
-			"userInfo":     res.UserInfo,
-			"detectedName": res.DetectedName,
-		},
+		"data":    dataOut,
 	})
 }
 
@@ -343,27 +374,40 @@ func (rt *Router) handleBatchUpdateNodes(w http.ResponseWriter, r *http.Request)
 		Transport:           rt.testHTTPTransport,
 	})
 
+	targetByID := indexByID(targets)
 	outResults := make([]map[string]any, 0, len(fetchRes))
 	okCount := 0
 	totalNodes := 0
 	for _, fr := range fetchRes {
-		if fr.Success {
+		itemSuccess := fr.Success && !fr.ProtectiveCache
+		attemptAt := fr.AttemptedAt
+		if attemptAt == "" {
+			attemptAt = fr.UpdatedAt
+		}
+		enableNodeCache := toBoolFlag(targetByID[fr.ID]["enableNodeCache"])
+		if itemSuccess {
 			okCount++
 			totalNodes += fr.RealNodeCount
 		}
 		var errField any = nil
-		if !fr.Success {
+		if !itemSuccess {
 			errField = fr.Error
 		}
-		outResults = append(outResults, map[string]any{
+		itemOut := map[string]any{
 			"subscriptionId":   fr.ID,
 			"subscriptionName": fr.Name,
-			"success":          fr.Success,
+			"success":          itemSuccess,
+			"protectiveCache":  fr.ProtectiveCache,
 			"nodeCount":        fr.RealNodeCount,
 			"userInfo":         fr.UserInfo,
 			"error":            errField,
-			"lastUpdated":      fr.UpdatedAt,
-		})
+			"lastUpdated":      attemptAt,
+		}
+		if enableNodeCache && (itemSuccess || fr.ProtectiveCache) {
+			itemOut["nodeCacheUpdatedAt"] = fr.UpdatedAt
+			itemOut["nodeCacheCount"] = len(fr.Nodes)
+		}
+		outResults = append(outResults, itemOut)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,

@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import type { SubscriptionItem } from '@/core/types.js';
 import {
+  AlertCircle,
   Check,
   Clock,
   Copy,
@@ -289,7 +290,7 @@ function padTwoDigits(num: number): string {
   return String(num).padStart(2, '0');
 }
 
-function formatCardTimestamp(rawValue: unknown): { label: string; fullDateTime: string; ageMs: number } | null {
+function formatCardTimestamp(rawValue: unknown): { label: string; fullDateTime: string } | null {
   const parsedMs =
     typeof rawValue === 'number'
       ? rawValue
@@ -300,7 +301,6 @@ function formatCardTimestamp(rawValue: unknown): { label: string; fullDateTime: 
 
   const now = new Date();
   const targetDate = new Date(parsedMs);
-  const ageMs = now.getTime() - parsedMs;
   const timePart = `${padTwoDigits(targetDate.getHours())}:${padTwoDigits(targetDate.getMinutes())}`;
 
   const todayStart = new Date(now);
@@ -322,41 +322,55 @@ function formatCardTimestamp(rawValue: unknown): { label: string; fullDateTime: 
   }
 
   const fullDateTime = `${targetDate.getFullYear()}-${padTwoDigits(targetDate.getMonth() + 1)}-${padTwoDigits(targetDate.getDate())} ${timePart}:${padTwoDigits(targetDate.getSeconds())}`;
-  return { label, fullDateTime, ageMs };
+  return { label, fullDateTime };
 }
 
-const nodeCacheInfo = computed(() => {
-  if (props.subscription.enableNodeCache !== true) return null;
+const lastErrorText = computed(() => {
+  const raw = props.subscription.lastError;
+  return typeof raw === 'string' ? raw.trim() : '';
+});
+
+const protectiveCacheIndicator = computed(() => {
+  if (props.subscription.enableNodeCache !== true || lastErrorText.value) return null;
 
   const formatted = formatCardTimestamp(props.subscription.nodeCacheUpdatedAt);
   if (!formatted) {
     return {
       hasCache: false as const,
-      label: t('subscriptions.nodeCacheEmpty'),
-      isStale: false,
-      textClass: 'text-fg-subtle',
       tooltip: t('subscriptions.nodeCacheEmptyTooltip'),
     };
   }
 
-  const isStale = formatted.ageMs >= ONE_DAY_MS;
-  const statusLabel = isStale ? t('subscriptions.nodeCacheStaleStatus') : t('subscriptions.nodeCacheFreshStatus');
   const count = props.subscription.nodeCacheCount;
   const countLabel =
     typeof count === 'number' && Number.isFinite(count) && count > 0
       ? t('subscriptions.nodeCacheTooltipCount', { count })
       : '';
-  const tooltip = [t('subscriptions.nodeCacheTimeLabel'), formatted.fullDateTime, statusLabel, countLabel]
-    .filter(Boolean)
-    .join(' · ');
-
   return {
     hasCache: true as const,
-    label: formatted.label,
-    isStale,
-    textClass: isStale
-      ? 'font-medium text-amber-600 dark:text-amber-400'
-      : 'font-medium text-emerald-600 dark:text-emerald-400',
+    tooltip: [t('subscriptions.nodeCacheEnabledTooltip'), formatted.fullDateTime, countLabel]
+      .filter(Boolean)
+      .join(' · '),
+  };
+});
+
+const errorStatusInfo = computed(() => {
+  if (!lastErrorText.value) return null;
+
+  const enableCache = props.subscription.enableNodeCache === true;
+  const formattedCache = enableCache ? formatCardTimestamp(props.subscription.nodeCacheUpdatedAt) : null;
+  const isFallback = enableCache && (Boolean(formattedCache) || (props.subscription.nodeCount ?? 0) > 0);
+  const headline = isFallback
+    ? formattedCache
+      ? t('subscriptions.updateFailedFallbackWithTime', { time: formattedCache.label })
+      : t('subscriptions.updateFailedFallbackCached')
+    : t('subscriptions.updateFailedBadge');
+  const tooltip = [headline, formattedCache?.fullDateTime, lastErrorText.value].filter(Boolean).join(' · ');
+
+  return {
+    isFallback,
+    headline,
+    detail: lastErrorText.value,
     tooltip,
   };
 });
@@ -641,11 +655,24 @@ const lastUpdateInfo = computed(() => {
         </div>
 
         <div
-          v-if="lastUpdateInfo || nodeCacheInfo"
+          v-if="lastUpdateInfo || errorStatusInfo"
           class="space-y-1.5 border-t border-line/60 pt-2 text-xs"
         >
           <div v-if="lastUpdateInfo" class="flex items-center justify-between gap-2">
-            <span class="text-fg-muted">{{ t('subscriptions.lastUpdateLabel') }}</span>
+            <span class="inline-flex items-center gap-1 text-fg-muted">
+              <span>{{ t('subscriptions.lastUpdateLabel') }}</span>
+              <span
+                v-if="protectiveCacheIndicator"
+                :aria-label="protectiveCacheIndicator.tooltip"
+                :class="protectiveCacheIndicator.hasCache ? 'text-status-success' : 'text-fg-subtle'"
+                :title="protectiveCacheIndicator.tooltip"
+                class="inline-flex items-center"
+                data-testid="subscription-node-cache-indicator"
+              >
+                <ShieldCheck v-if="protectiveCacheIndicator.hasCache" class="h-3 w-3 shrink-0" />
+                <Shield v-else class="h-3 w-3 shrink-0" />
+              </span>
+            </span>
             <span
               :title="lastUpdateInfo.tooltip"
               class="inline-flex items-center gap-1 shrink-0 font-mono text-xs leading-none text-fg-muted"
@@ -656,19 +683,25 @@ const lastUpdateInfo = computed(() => {
             </span>
           </div>
 
-          <div v-if="nodeCacheInfo" class="flex items-center justify-between gap-2">
-            <span class="text-fg-muted">{{ t('subscriptions.nodeCacheTimeLabel') }}</span>
-            <span
-              :class="nodeCacheInfo.textClass"
-              :title="nodeCacheInfo.tooltip"
-              class="inline-flex items-center gap-1 shrink-0 font-mono text-xs leading-none"
-              data-testid="subscription-node-cache-badge"
-            >
-              <ShieldAlert v-if="nodeCacheInfo.hasCache && nodeCacheInfo.isStale" class="h-3 w-3 shrink-0" />
-              <ShieldCheck v-else-if="nodeCacheInfo.hasCache" class="h-3 w-3 shrink-0" />
-              <Shield v-else class="h-3 w-3 shrink-0" />
-              <span>{{ nodeCacheInfo.label }}</span>
-            </span>
+          <div
+            v-if="errorStatusInfo"
+            :class="
+              errorStatusInfo.isFallback
+                ? 'border-status-warning-border bg-status-warning-bg text-status-warning'
+                : 'border-status-danger-border bg-status-danger-bg text-status-danger'
+            "
+            :title="errorStatusInfo.tooltip"
+            class="space-y-0.5 rounded-md border px-2 py-1.5"
+            data-testid="subscription-error-banner"
+          >
+            <div class="flex items-center gap-1.5 font-medium leading-tight">
+              <ShieldAlert v-if="errorStatusInfo.isFallback" class="h-3.5 w-3.5 shrink-0" />
+              <AlertCircle v-else class="h-3.5 w-3.5 shrink-0" />
+              <span class="truncate">{{ errorStatusInfo.headline }}</span>
+            </div>
+            <p class="truncate pl-5 text-[11px] leading-tight opacity-85">
+              {{ errorStatusInfo.detail }}
+            </p>
           </div>
         </div>
       </div>

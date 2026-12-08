@@ -28,7 +28,6 @@ const (
 	DefaultMaxSubBodyBytes   = 10 * 1024 * 1024
 	DefaultFetchConcurrency  = 6
 	ShortCacheTTL            = 5 * time.Minute
-	ProtectiveCacheTTL       = 24 * time.Hour
 	SuspiciousDropRatio      = 0.30
 )
 
@@ -85,6 +84,7 @@ type FetchSubscriptionResult struct {
 	FromCache       bool
 	ProtectiveCache bool
 	UpdatedAt       string
+	AttemptedAt     string
 }
 
 // GetProcessedUserAgent resolves the User-Agent string for fetching an upstream subscription.
@@ -312,11 +312,13 @@ func FetchSubscription(ctx context.Context, sub map[string]any, opts FetchSubscr
 	rawURL, _ := sub["url"].(string)
 	rawURL = strings.TrimSpace(rawURL)
 
+	nowTS := time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
 	res := FetchSubscriptionResult{
-		ID:        id,
-		Name:      name,
-		URL:       rawURL,
-		UpdatedAt: time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
+		ID:          id,
+		Name:        name,
+		URL:         rawURL,
+		UpdatedAt:   nowTS,
+		AttemptedAt: nowTS,
 	}
 	if !opts.AllowPrivateForTest {
 		if _, err := netutil.ValidatePublicNetworkURL(rawURL); err != nil {
@@ -639,8 +641,9 @@ func resolveSubscriptionWithCacheInner(
 			RealNodeCount: cached.RealNodeCount,
 			UserInfo:     cached.UserInfo,
 			DetectedName: cached.DetectedName,
-			FromCache:    true,
-			UpdatedAt:    cached.UpdatedAt,
+			FromCache:     true,
+			UpdatedAt:     cached.UpdatedAt,
+			AttemptedAt:   cached.UpdatedAt,
 		}
 	}
 
@@ -692,11 +695,12 @@ func resolveSubscriptionWithCacheInner(
 		if res.Success && errMsg == "" {
 			errMsg = fmt.Sprintf("node count dropped suspiciously (%d), served protective cache", res.RealNodeCount)
 		}
+		attemptAt := time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
 		log.Printf("[subscription] warn: using protective cache for id=%s (%s): %s", id, scrubURLForLog(rawURL), errMsg)
 		if opts.PersistRuntime && dataRepo != nil && id != "" {
 			_ = dataRepo.UpdateResourceRuntimeFields(ctx, id, map[string]any{
 				"lastError":  errMsg,
-				"lastUpdate": time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
+				"lastUpdate": attemptAt,
 			})
 		}
 		return FetchSubscriptionResult{
@@ -712,6 +716,7 @@ func resolveSubscriptionWithCacheInner(
 			ProtectiveCache: true,
 			Error:           errMsg,
 			UpdatedAt:       cached.UpdatedAt,
+			AttemptedAt:     attemptAt,
 		}
 	}
 
