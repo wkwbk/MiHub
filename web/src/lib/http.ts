@@ -17,6 +17,10 @@ export class APIError extends Error {
   }
 }
 
+export interface HttpRequestOptions extends RequestInit {
+  timeoutMs?: number;
+}
+
 interface UnauthorizedContext {
   url: string;
   data: unknown;
@@ -57,33 +61,70 @@ function asErrorData(value: unknown): ApiErrorData | null {
     : null;
 }
 
+function notifyUnauthorized(status: number, url: string, data: unknown): void {
+  if (status !== 401) return;
+  try {
+    unauthorizedHandler?.({ url, data });
+  } catch (error) {
+    console.warn('[HTTP] Unauthorized handler failed:', error);
+  }
+}
+
+function buildHttpError(status: number, data: unknown): APIError {
+  const errorData = asErrorData(data);
+  const message =
+    (typeof errorData?.message === 'string' && errorData.message) ||
+    (typeof errorData?.error === 'string' && errorData.error) ||
+    `HTTP ${status}`;
+  return new APIError(message, status, errorData);
+}
+
 export async function request<T = Record<string, unknown>>(
   url: string,
-  options: RequestInit = {},
+  options: HttpRequestOptions = {},
 ): Promise<T> {
-  const { headers, body, ...rest } = options;
-  const response = await fetch(url, {
-    credentials: 'include',
-    ...rest,
-    body,
-    headers: buildHeaders(headers, body),
-  });
+  const { headers, body, timeoutMs, signal: callerSignal, ...rest } = options;
+  let controller: AbortController | undefined;
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  let onCallerAbort: (() => void) | undefined;
+  let effectiveSignal = callerSignal;
 
-  const { data, invalidJson } = await parseJson(response);
-  if (!response.ok) {
-    if (response.status === 401) {
-      try {
-        unauthorizedHandler?.({ url, data });
-      } catch (error) {
-        console.warn('[HTTP] Unauthorized handler failed:', error);
+  if (typeof timeoutMs === 'number' && timeoutMs > 0) {
+    controller = new AbortController();
+    effectiveSignal = controller.signal;
+    if (callerSignal) {
+      if (callerSignal.aborted) {
+        controller.abort(callerSignal.reason);
+      } else {
+        onCallerAbort = () => controller?.abort(callerSignal.reason);
+        callerSignal.addEventListener('abort', onCallerAbort, { once: true });
       }
     }
-    const errorData = asErrorData(data);
-    const message =
-      (typeof errorData?.message === 'string' && errorData.message) ||
-      (typeof errorData?.error === 'string' && errorData.error) ||
-      `HTTP ${response.status}`;
-    throw new APIError(message, response.status, errorData);
+    timeoutId = setTimeout(() => controller?.abort(), timeoutMs);
+  }
+
+  let response: Response;
+  let data: unknown;
+  let invalidJson: boolean;
+  try {
+    response = await fetch(url, {
+      credentials: 'include',
+      ...rest,
+      signal: effectiveSignal,
+      body,
+      headers: buildHeaders(headers, body),
+    });
+    ({ data, invalidJson } = await parseJson(response));
+  } finally {
+    clearTimeout(timeoutId);
+    if (callerSignal && onCallerAbort) {
+      callerSignal.removeEventListener('abort', onCallerAbort);
+    }
+  }
+
+  if (!response.ok) {
+    notifyUnauthorized(response.status, url, data);
+    throw buildHttpError(response.status, data);
   }
 
   if (invalidJson) {
@@ -107,24 +148,24 @@ const stringifyBody = (data: unknown): string | undefined =>
   data === undefined ? undefined : JSON.stringify(data);
 
 export const api = {
-  get: <T = Record<string, unknown>>(url: string, options: RequestInit = {}): Promise<T> =>
+  get: <T = Record<string, unknown>>(url: string, options: HttpRequestOptions = {}): Promise<T> =>
     request<T>(url, { ...options, method: 'GET' }),
   post: <T = Record<string, unknown>>(
     url: string,
     data?: unknown,
-    options: RequestInit = {},
+    options: HttpRequestOptions = {},
   ): Promise<T> => request<T>(url, { ...options, method: 'POST', body: stringifyBody(data) }),
   put: <T = Record<string, unknown>>(
     url: string,
     data?: unknown,
-    options: RequestInit = {},
+    options: HttpRequestOptions = {},
   ): Promise<T> => request<T>(url, { ...options, method: 'PUT', body: stringifyBody(data) }),
   patch: <T = Record<string, unknown>>(
     url: string,
     data?: unknown,
-    options: RequestInit = {},
+    options: HttpRequestOptions = {},
   ): Promise<T> => request<T>(url, { ...options, method: 'PATCH', body: stringifyBody(data) }),
-  del: <T = Record<string, unknown>>(url: string, options: RequestInit = {}): Promise<T> =>
+  del: <T = Record<string, unknown>>(url: string, options: HttpRequestOptions = {}): Promise<T> =>
     request<T>(url, { ...options, method: 'DELETE' }),
 };
 
@@ -137,19 +178,9 @@ export async function downloadProtectedFile(
     credentials: 'include',
   });
   if (!response.ok) {
-    let errMsg = `HTTP ${response.status}`;
-    let errData: Record<string, unknown> | null = null;
-    try {
-      const parsed = (await response.json()) as Record<string, unknown>;
-      if (parsed && typeof parsed === 'object') {
-        errData = parsed;
-        if (typeof parsed.message === 'string' && parsed.message) errMsg = parsed.message;
-        else if (typeof parsed.error === 'string' && parsed.error) errMsg = parsed.error;
-      }
-    } catch {
-      // ignore non-JSON error body
-    }
-    throw new APIError(errMsg, response.status, errData);
+    const { data } = await parseJson(response);
+    notifyUnauthorized(response.status, url, data);
+    throw buildHttpError(response.status, data);
   }
   const disposition = response.headers?.get?.('content-disposition') || '';
   const match = /filename\*?=(?:UTF-8''|")?([^";\r\n"]+)/i.exec(disposition);

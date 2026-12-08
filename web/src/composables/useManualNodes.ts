@@ -42,6 +42,7 @@ import {
   toggleTagFilterValue,
 } from '@/utils/tags.js';
 import { confirmAction } from '@/composables/useConfirm.js';
+import { DEFAULT_PROBE_URL } from '@/core/domain/default-settings.js';
 import { t } from '@/i18n/index.js';
 
 export type PingMode = 'tcping' | 'agent';
@@ -55,7 +56,7 @@ export interface AgentProbeSettings {
 }
 
 export const DEFAULT_AGENT_PROBE_SETTINGS: AgentProbeSettings = {
-  testUrl: 'https://www.gstatic.com/generate_204',
+  testUrl: DEFAULT_PROBE_URL,
   downloadUrl: 'https://speed.cloudflare.com/__down?bytes=25000000',
   speedConcurrency: 2,
   speedTimeoutSec: 10,

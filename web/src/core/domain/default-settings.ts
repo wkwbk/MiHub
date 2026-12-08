@@ -29,6 +29,8 @@ export const DEFAULT_ADVANCED_BASE_CONFIG: Readonly<AdvancedBaseConfig> = Object
 
 export const DEFAULT_SUBCONVERTER_BACKEND = 'subapi.cmliussss.net';
 
+export const DEFAULT_PROBE_URL = 'https://www.gstatic.com/generate_204';
+
 export const DEFAULT_SHARED_SETTINGS = {
   fileName: 'MiHub',
   myToken: '',

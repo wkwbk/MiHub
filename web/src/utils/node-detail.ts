@@ -3,6 +3,8 @@ import { urlToClashProxy } from '@/core/protocols/url-to-clash.js';
 import { detectNodeProtocol } from '@/core/protocols/constants.js';
 import { extractHostAndPort } from '@/lib/utils.js';
 
+import { isRecord } from '@/core/utils/guards.js';
+
 type NodeDetailItemKind = 'boolean' | 'array' | 'json' | 'string';
 
 interface NodeDetailItem {
@@ -198,10 +200,6 @@ function resolveDetailProtocol(url: unknown): string {
   return detected;
 }
 
-function isPlainObject(val: unknown): val is Record<string, unknown> {
-  return typeof val === 'object' && val !== null && !Array.isArray(val);
-}
-
 function formatLeafValue(val: unknown): {
   value: boolean | string;
   display: string;
@@ -211,11 +209,11 @@ function formatLeafValue(val: unknown): {
     return { value: val, display: val ? 'true' : 'false', kind: 'boolean' };
   }
   if (Array.isArray(val)) {
-    const allPrimitive = val.every((item) => !isPlainObject(item) && !Array.isArray(item));
+    const allPrimitive = val.every((item) => !isRecord(item) && !Array.isArray(item));
     const text = allPrimitive ? val.join(', ') : JSON.stringify(val);
     return { value: text, display: text, kind: allPrimitive ? 'array' : 'json' };
   }
-  if (isPlainObject(val)) {
+  if (isRecord(val)) {
     const text = JSON.stringify(val);
     return { value: text, display: text, kind: 'json' };
   }
@@ -226,12 +224,12 @@ function formatLeafValue(val: unknown): {
 function flattenEntries(prefix: string, value: unknown, target: NodeDetailItem[]): void {
   if (value === undefined || value === null || value === '') return;
 
-  if (isPlainObject(value)) {
+  if (isRecord(value)) {
     const entries = Object.entries(value);
     if (entries.length === 0) return;
     for (const [childKey, childVal] of entries) {
       const fullKey = prefix ? `${prefix}.${childKey}` : childKey;
-      if (isPlainObject(childVal)) {
+      if (isRecord(childVal)) {
         flattenEntries(fullKey, childVal, target);
       } else if (childVal !== undefined && childVal !== null && childVal !== '') {
         const formatted = formatLeafValue(childVal);
@@ -277,7 +275,7 @@ function formatSimpleYaml(value: unknown, indent = 0): string {
     if (value.length === 0) return '[]';
     return value
       .map((item) => {
-        if (isPlainObject(item) || Array.isArray(item)) {
+        if (isRecord(item) || Array.isArray(item)) {
           const nested = formatSimpleYaml(item, indent + 2);
           return `${prefix}-\n${nested}`;
         }
@@ -285,15 +283,15 @@ function formatSimpleYaml(value: unknown, indent = 0): string {
       })
       .join('\n');
   }
-  if (isPlainObject(value)) {
+  if (isRecord(value)) {
     const entries = Object.entries(value).filter(([, v]) => v !== undefined);
     if (entries.length === 0) return '{}';
     return entries
       .map(([k, v]) => {
         const keyStr = formatYamlScalar(k);
-        if (isPlainObject(v) || Array.isArray(v)) {
+        if (isRecord(v) || Array.isArray(v)) {
           const nested = formatSimpleYaml(v, indent + 2);
-          if ((Array.isArray(v) && v.length === 0) || (isPlainObject(v) && Object.keys(v).length === 0)) {
+          if ((Array.isArray(v) && v.length === 0) || (isRecord(v) && Object.keys(v).length === 0)) {
             return `${prefix}${keyStr}: ${nested}`;
           }
           return `${prefix}${keyStr}:\n${nested}`;

@@ -712,19 +712,6 @@ export interface RoutingProfileSpec {
   updatedAt?: string;
 }
 
-export interface ProtocolCapability {
-  canTransport: boolean;
-  canSecurity: boolean;
-  allowedSecurities: Array<'none' | 'tls' | 'reality'>;
-  canSniffing: boolean;
-  usesUUID: boolean;
-  usesPassword: boolean;
-  supportsFlow: boolean;
-  supportsSelfSignedTls: boolean;
-  defaultPort: number;
-  defaultSecurity: 'none' | 'tls' | 'reality';
-}
-
 export interface InboundSpec {
   id: string;
   workerId: string;

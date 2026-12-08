@@ -15,6 +15,7 @@ const COMMON_NODE_PROTOCOLS = [
   'tuic',
   'anytls',
   'socks5',
+  'socks5-tls',
   'socks',
   'snell',
   'naive+https',
@@ -26,6 +27,7 @@ const COMMON_NODE_PROTOCOLS = [
   'wg',
   'mierus',
   'mieru',
+  'ssd',
   'v2rayn',
 ];
 

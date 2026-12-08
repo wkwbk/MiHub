@@ -148,7 +148,10 @@ const PROTOCOL_BADGE_MAP: Record<string, { name: string; color: string }> = {
   snell: { name: 'Snell', color: 'indigo' },
   naive: { name: 'Naive', color: 'pink' },
   mieru: { name: 'Mieru', color: 'teal' },
+  mierus: { name: 'Mieru', color: 'teal' },
+  ssd: { name: 'SSD', color: 'sky' },
   http: { name: 'HTTP', color: 'green' },
+  https: { name: 'HTTPS', color: 'emerald' },
 };
 
 // 协议检测

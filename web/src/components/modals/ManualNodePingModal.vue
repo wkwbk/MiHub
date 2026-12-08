@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { DEFAULT_PROBE_URL } from '@/core/domain/default-settings.js';
 import {
   DEFAULT_AGENT_PROBE_SETTINGS,
   normalizeAgentProbeSettings,
@@ -64,7 +65,7 @@ const emit = defineEmits<{
 const resolvedSettings = computed(() => normalizeAgentProbeSettings(props.agentProbeSettings));
 
 const TEST_URL_PRESETS = [
-  { label: 'gstatic 204', url: 'https://www.gstatic.com/generate_204' },
+  { label: 'gstatic 204', url: DEFAULT_PROBE_URL },
   { label: 'CF 204', url: 'https://cp.cloudflare.com/generate_204' },
 ];
 
@@ -319,7 +320,7 @@ function handleConfirm() {
               data-testid="ping-agent-test-url-input"
               :value="resolvedSettings.testUrl"
               type="url"
-              placeholder="https://www.gstatic.com/generate_204"
+              :placeholder="DEFAULT_PROBE_URL"
               class="w-full h-8 rounded-md border border-line bg-inset/60 px-2.5 font-mono text-[11px] text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
               @change="emit('update:agentProbeSettings', { testUrl: ($event.target as HTMLInputElement).value })"
             />

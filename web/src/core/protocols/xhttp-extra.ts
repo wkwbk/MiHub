@@ -6,9 +6,7 @@
  * 避免转换逻辑和 HTTP 细节互相牵扯。
  */
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
+import { isRecord } from '../utils/guards.js';
 
 // mihomo 中这些字段最终按字符串读取，空串等同于“未配置”；
 // 直接丢弃空值，避免生成会覆盖默认值的空配置。
@@ -103,7 +101,7 @@ function parseDownloadSettings(settings: Record<string, unknown>): Record<string
   const security = typeof settings.security === 'string' ? settings.security.toLowerCase() : '';
   if (security === 'tls') {
     ds.tls = true;
-    const tls = isPlainObject(settings.tlsSettings) ? settings.tlsSettings : null;
+    const tls = isRecord(settings.tlsSettings) ? settings.tlsSettings : null;
     if (tls) {
       setNonEmptyString(tls, 'serverName', ds, 'servername');
       setNonEmptyString(tls, 'fingerprint', ds, 'client-fingerprint');
@@ -116,7 +114,7 @@ function parseDownloadSettings(settings: Record<string, unknown>): Record<string
   } else if (security === 'reality') {
     ds.tls = true;
     // REALITY 下 Xray 只读 realitySettings；tlsSettings 即使存在也不参与握手。
-    const reality = isPlainObject(settings.realitySettings) ? settings.realitySettings : {};
+    const reality = isRecord(settings.realitySettings) ? settings.realitySettings : {};
     setNonEmptyString(reality, 'serverName', ds, 'servername');
     setNonEmptyString(reality, 'fingerprint', ds, 'client-fingerprint');
     const publicKey = typeof reality.publicKey === 'string' ? reality.publicKey : '';
@@ -132,11 +130,11 @@ function parseDownloadSettings(settings: Record<string, unknown>): Record<string
     }
   }
 
-  const xhttp = isPlainObject(settings.xhttpSettings) ? settings.xhttpSettings : null;
+  const xhttp = isRecord(settings.xhttpSettings) ? settings.xhttpSettings : null;
   if (xhttp) {
     setNonEmptyString(xhttp, 'path', ds, 'path');
     setNonEmptyString(xhttp, 'host', ds, 'host');
-    if (isPlainObject(xhttp.headers)) {
+    if (isRecord(xhttp.headers)) {
       const headers = copyStringHeaders(xhttp.headers);
       if (Object.keys(headers).length > 0) {
         ds.headers = headers;
@@ -144,8 +142,8 @@ function parseDownloadSettings(settings: Record<string, unknown>): Record<string
     }
     // 下行 extra 中只有 xmux 能独立于上行：padding/session/seq 是协议要求两端一致的字段，
     // mihomo 继承上行正好满足；其余字段属于客户端上行或服务端，没有下行语义。
-    const xmux = isPlainObject(xhttp.extra) ? xhttp.extra.xmux : null;
-    if (isPlainObject(xmux) && Object.keys(xmux).length > 0) {
+    const xmux = isRecord(xhttp.extra) ? xhttp.extra.xmux : null;
+    if (isRecord(xmux) && Object.keys(xmux).length > 0) {
       const reuse = xmuxToReuseSettings(xmux);
       if (Object.keys(reuse).length > 0) {
         ds['reuse-settings'] = reuse;
@@ -161,7 +159,7 @@ function parseDownloadSettings(settings: Record<string, unknown>): Record<string
  */
 export function parseXhttpExtra(extra: unknown): Record<string, unknown> {
   const opts: Record<string, unknown> = {};
-  if (!isPlainObject(extra)) return opts;
+  if (!isRecord(extra)) return opts;
 
   if (extra.noGRPCHeader === true) {
     opts['no-grpc-header'] = true;
@@ -204,21 +202,21 @@ export function parseXhttpExtra(extra: unknown): Record<string, unknown> {
   setRangeField(extra, 'scMaxEachPostBytes', opts, 'sc-max-each-post-bytes');
   setRangeField(extra, 'scMinPostsIntervalMs', opts, 'sc-min-posts-interval-ms');
 
-  if (isPlainObject(extra.headers)) {
+  if (isRecord(extra.headers)) {
     const headers = copyStringHeaders(extra.headers);
     if (Object.keys(headers).length > 0) {
       opts.headers = headers;
     }
   }
 
-  if (isPlainObject(extra.xmux) && Object.keys(extra.xmux).length > 0) {
+  if (isRecord(extra.xmux) && Object.keys(extra.xmux).length > 0) {
     const reuse = xmuxToReuseSettings(extra.xmux);
     if (Object.keys(reuse).length > 0) {
       opts['reuse-settings'] = reuse;
     }
   }
 
-  if (isPlainObject(extra.downloadSettings)) {
+  if (isRecord(extra.downloadSettings)) {
     const ds = parseDownloadSettings(extra.downloadSettings);
     if (Object.keys(ds).length > 0) {
       opts['download-settings'] = ds;
@@ -239,12 +237,12 @@ export function applyDownloadInheritanceGuard(
   { upstreamReality }: { upstreamReality?: boolean } = {},
 ): Record<string, unknown> {
   const ds = xhttpOpts && xhttpOpts['download-settings'];
-  if (!isPlainObject(ds)) return xhttpOpts;
+  if (!isRecord(ds)) return xhttpOpts;
 
   ds.tls = ds.tls === true;
 
   const realityOpts = ds['reality-opts'];
-  const publicKey = isPlainObject(realityOpts) ? realityOpts['public-key'] : undefined;
+  const publicKey = isRecord(realityOpts) ? realityOpts['public-key'] : undefined;
   const downlinkReality = typeof publicKey === 'string' && publicKey !== '';
   if (!downlinkReality && upstreamReality) {
     // mihomo 只在 reality-opts 缺省时整份继承上行；空 public-key 会解析成 nil，

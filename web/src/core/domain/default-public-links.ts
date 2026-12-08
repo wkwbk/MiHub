@@ -3,6 +3,8 @@
  * 共享单一数据源，供前端 src/ 与后端共同复用。
  */
 
+import { isRecord } from '../utils/guards.js';
+
 export const PUBLIC_LINK_CATEGORIES = [
   { value: 'speedtest', labelKey: 'publicLinks.categories.speedtest' },
   { value: 'ip', labelKey: 'publicLinks.categories.ip' },
@@ -262,10 +264,6 @@ export const DEFAULT_PUBLIC_LINKS_CONFIG: PublicLinksConfig = {
   enabled: true,
   items: DEFAULT_PUBLIC_LINKS,
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
-}
 
 export function resolvePublicLinkIcon(link: Partial<PublicLinkItem> | null | undefined): string {
   const rawIcon = String(link?.icon || '').trim();

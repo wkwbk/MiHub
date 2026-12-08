@@ -3,6 +3,8 @@
  * 共享单一数据源，供前端 src/ 与后端共同复用。
  */
 
+import { isRecord } from '../utils/guards.js';
+
 export const PUBLIC_CORE_CATEGORIES = [
   { value: 'multipurpose', labelKey: 'publicCores.categories.multipurpose' },
   { value: 'rule', labelKey: 'publicCores.categories.rule' },
@@ -113,10 +115,6 @@ export const DEFAULT_PUBLIC_CORES_CONFIG: PublicCoresConfig = {
   enabled: true,
   items: DEFAULT_PUBLIC_CORES,
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
-}
 
 export function normalizeCoreTags(tags: unknown): string[] {
   if (Array.isArray(tags)) {

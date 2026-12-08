@@ -10,6 +10,7 @@ import { ensureLocaleLoaded, i18n } from '@/i18n/index.js';
 import { appQueryClient, bindPiniaQueryClient } from '@/lib/query-client.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { configureUnauthorizedHandler } from '@/lib/http.js';
+import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { isCriticalAssetPath, isLocalHost, isSameOriginUrl } from '@/utils/url-origin.js';
 import { isChunkLoadError, shouldReloadForChunkError } from '@/utils/chunk-reload.js';
 import { readSessionPreference, writeSessionPreference } from '@/utils/session-preference.js';
@@ -187,7 +188,12 @@ app.use(VueQueryPlugin, { queryClient: appQueryClient });
 app.use(i18n);
 const toastStore = useToastStore(pinia);
 setToastHandler(toastStore.showToast);
-configureErrorMonitoring({ endpoint: import.meta.env.VITE_ERROR_REPORT_URL });
+configureErrorMonitoring({
+  endpoint:
+    (typeof window !== 'undefined' && window.__MIHUB_ERROR_REPORT_URL__) ||
+    import.meta.env.VITE_ERROR_REPORT_URL ||
+    API_ENDPOINTS.SYSTEM_ERROR_REPORT,
+});
 app.use(router);
 ensureLocaleLoaded(i18n.locale.value)
   .catch(() => undefined)

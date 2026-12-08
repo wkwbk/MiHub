@@ -45,6 +45,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { DEFAULT_PROBE_URL } from '@/core/domain/default-settings.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import {
   DropdownMenu,
@@ -150,7 +151,7 @@ const routingProfiles = ref<RoutingProfileSpec[]>([]);
 const balancers = ref<BalancerSpec[]>([]);
 const observatory = ref<ObservatoryConfig>({
   enabled: false,
-  probeUrl: 'https://www.gstatic.com/generate_204',
+  probeUrl: DEFAULT_PROBE_URL,
   probeInterval: '1m',
   enableConcurrency: false,
 });

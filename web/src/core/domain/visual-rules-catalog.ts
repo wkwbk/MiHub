@@ -4,6 +4,7 @@
 
 import type { AdvancedBaseConfig, CustomVisualRule, NormalizedCustomVisualRules } from '../types.js';
 import { DEFAULT_ADVANCED_BASE_CONFIG, DEFAULT_CUSTOM_VISUAL_RULES } from './default-settings.js';
+import { isRecord } from '../utils/guards.js';
 
 export { DEFAULT_ADVANCED_BASE_CONFIG, DEFAULT_CUSTOM_VISUAL_RULES };
 
@@ -254,10 +255,6 @@ export function getSmartPresetRuleIds(preset?: string): string[] {
   if (normalized === 'minimal') return [...VISUAL_RULE_PRESETS.minimal];
   if (normalized === 'full') return [...VISUAL_RULE_PRESETS.full];
   return [...VISUAL_RULE_PRESETS.balanced];
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
 }
 
 export function detectVisualRulePreset(selectedRules: unknown[] = []): 'minimal' | 'balanced' | 'full' | 'custom' {

@@ -23,6 +23,7 @@ import {
 import { Button } from '@/components/ui/button/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
+import { DEFAULT_PROBE_URL } from '@/core/domain/default-settings.js';
 import BalancersPanel from './BalancersPanel.vue';
 import RouteTesterPanel from './RouteTesterPanel.vue';
 import type { BalancerSpec, InboundSpec, ObservatoryConfig, RoutingProfileSpec, WorkerInfo } from './types.js';
@@ -142,7 +143,7 @@ async function deleteProfile(rp: RoutingProfileSpec) {
       :observatory="
         observatory || {
           enabled: false,
-          probeUrl: 'https://www.gstatic.com/generate_204',
+          probeUrl: DEFAULT_PROBE_URL,
           probeInterval: '1m',
           enableConcurrency: false,
         }

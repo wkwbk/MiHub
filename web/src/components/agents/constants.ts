@@ -1,5 +1,6 @@
 import { formatBytes } from '@/core/utils/format-utils.js';
-import type { ClientSpec, ProtocolCapability, ProtocolName, WorkerMetrics } from './types.js';
+import { BUILTIN_CORE_CATALOG } from './modals/inbound-editor/coreCapabilities.js';
+import type { ClientSpec, WorkerMetrics } from './types.js';
 
 export const BYTES_PER_GB = 1024 * 1024 * 1024;
 const MASKED_IP_TEXT = '•••.•••.•••.•••';
@@ -76,154 +77,26 @@ export function formatIPStrategyLabel(strategy?: string): string {
   return matched ? matched.label : '自动 (双栈默认)';
 }
 
-export const PROTOCOL_CAPABILITIES: Record<ProtocolName, ProtocolCapability> = {
-  vless: {
-    canTransport: true,
-    canSecurity: true,
-    allowedSecurities: ['none', 'tls', 'reality'],
-    canSniffing: true,
-    usesUUID: true,
-    usesPassword: false,
-    supportsFlow: true,
-    supportsSelfSignedTls: false,
-    defaultPort: 24443,
-    defaultSecurity: 'reality',
-  },
-  vmess: {
-    canTransport: true,
-    canSecurity: true,
-    allowedSecurities: ['none', 'tls'],
-    canSniffing: true,
-    usesUUID: true,
-    usesPassword: false,
-    supportsFlow: false,
-    supportsSelfSignedTls: false,
-    defaultPort: 24445,
-    defaultSecurity: 'none',
-  },
-  trojan: {
-    canTransport: true,
-    canSecurity: true,
-    allowedSecurities: ['none', 'tls', 'reality'],
-    canSniffing: true,
-    usesUUID: false,
-    usesPassword: true,
-    supportsFlow: false,
-    supportsSelfSignedTls: false,
-    defaultPort: 24446,
-    defaultSecurity: 'tls',
-  },
-  shadowsocks: {
-    canTransport: false,
-    canSecurity: false,
-    allowedSecurities: ['none'],
-    canSniffing: true,
-    usesUUID: false,
-    usesPassword: true,
-    supportsFlow: false,
-    supportsSelfSignedTls: false,
-    defaultPort: 24447,
-    defaultSecurity: 'none',
-  },
-  hysteria2: {
-    canTransport: false,
-    canSecurity: true,
-    allowedSecurities: ['tls'],
-    canSniffing: false,
-    usesUUID: false,
-    usesPassword: true,
-    supportsFlow: false,
-    supportsSelfSignedTls: true,
-    defaultPort: 8443,
-    defaultSecurity: 'tls',
-  },
-  tuic: {
-    canTransport: false,
-    canSecurity: true,
-    allowedSecurities: ['tls'],
-    canSniffing: false,
-    usesUUID: true,
-    usesPassword: true,
-    supportsFlow: false,
-    supportsSelfSignedTls: true,
-    defaultPort: 9443,
-    defaultSecurity: 'tls',
-  },
-  anytls: {
-    canTransport: false,
-    canSecurity: true,
-    allowedSecurities: ['tls'],
-    canSniffing: false,
-    usesUUID: false,
-    usesPassword: true,
-    supportsFlow: false,
-    supportsSelfSignedTls: true,
-    defaultPort: 10443,
-    defaultSecurity: 'tls',
-  },
-  wireguard: {
-    canTransport: false,
-    canSecurity: false,
-    allowedSecurities: ['none'],
-    canSniffing: false,
-    usesUUID: false,
-    usesPassword: false,
-    supportsFlow: false,
-    supportsSelfSignedTls: false,
-    defaultPort: 51820,
-    defaultSecurity: 'none',
-  },
-  mixed: {
-    canTransport: false,
-    canSecurity: false,
-    allowedSecurities: ['none'],
-    canSniffing: true,
-    usesUUID: false,
-    usesPassword: false,
-    supportsFlow: false,
-    supportsSelfSignedTls: false,
-    defaultPort: 1080,
-    defaultSecurity: 'none',
-  },
-  http: {
-    canTransport: false,
-    canSecurity: false,
-    allowedSecurities: ['none'],
-    canSniffing: true,
-    usesUUID: false,
-    usesPassword: false,
-    supportsFlow: false,
-    supportsSelfSignedTls: false,
-    defaultPort: 8080,
-    defaultSecurity: 'none',
-  },
-  'dokodemo-door': {
-    canTransport: false,
-    canSecurity: false,
-    allowedSecurities: ['none'],
-    canSniffing: true,
-    usesUUID: false,
-    usesPassword: false,
-    supportsFlow: false,
-    supportsSelfSignedTls: false,
-    defaultPort: 12345,
-    defaultSecurity: 'none',
-  },
-};
+const inboundProtocolMap = new Map<string, { label: string; cores: string[] }>();
+for (const core of BUILTIN_CORE_CATALOG.cores) {
+  for (const proto of core.protocols) {
+    const existing = inboundProtocolMap.get(proto.id);
+    if (existing) {
+      if (!existing.cores.includes(core.name)) {
+        existing.cores.push(core.name);
+      }
+    } else {
+      inboundProtocolMap.set(proto.id, { label: proto.label, cores: [core.name] });
+    }
+  }
+}
 
-export const INBOUND_PROTOCOL_OPTIONS = [
-  { value: 'vless', label: 'VLESS (Xray)' },
-  { value: 'vmess', label: 'VMess (Xray)' },
-  { value: 'trojan', label: 'Trojan (Xray)' },
-  { value: 'shadowsocks', label: 'Shadowsocks / SS2022 (Xray)' },
-  { value: 'hysteria2', label: 'Hysteria2 (sing-box QUIC)' },
-  { value: 'tuic', label: 'TUIC v5 (sing-box QUIC)' },
-  { value: 'anytls', label: 'AnyTLS (sing-box Anti-Fingerprint)' },
-  { value: 'wireguard', label: 'WireGuard (Xray)' },
-  { value: 'mixed', label: 'Mixed SOCKS+HTTP (Xray)' },
-  { value: 'http', label: 'HTTP Proxy (Xray)' },
-  { value: 'dokodemo-door', label: 'Dokodemo-door 端口转发 / TProxy (Xray)' },
-];
+export const INBOUND_PROTOCOL_OPTIONS = Array.from(inboundProtocolMap.entries()).map(
+  ([value, info]) => ({
+    value,
+    label: `${info.label} (${info.cores.join(' / ')})`,
+  }),
+);
 
 export const SS_METHOD_OPTIONS = SS_METHODS.map((m) => ({ value: m, label: m }));
 

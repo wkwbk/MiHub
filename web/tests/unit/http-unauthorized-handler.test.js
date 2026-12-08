@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { configureUnauthorizedHandler, request } from '@/lib/http.js';
+import { configureUnauthorizedHandler, downloadProtectedFile, request } from '@/lib/http.js';
 
 describe('HTTP unauthorized handler', () => {
   beforeEach(() => {
@@ -16,6 +16,7 @@ describe('HTTP unauthorized handler', () => {
 
   afterEach(() => {
     configureUnauthorizedHandler(null);
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -65,5 +66,47 @@ describe('HTTP unauthorized handler', () => {
     fetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
 
     await expect(request('/api/logout')).resolves.toBeNull();
+  });
+
+  it('notifies unauthorized handler and throws APIError on 401 in downloadProtectedFile', async () => {
+    const handler = vi.fn();
+    configureUnauthorizedHandler(handler);
+
+    await expect(downloadProtectedFile('/api/backup/export', 'backup.zip')).rejects.toMatchObject({
+      name: 'APIError',
+      status: 401,
+    });
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(handler).toHaveBeenCalledWith({
+      url: '/api/backup/export',
+      data: { error: 'Unauthorized' },
+    });
+  });
+
+  it('aborts request when timeoutMs elapses and cleans up timers on settlement', async () => {
+    vi.useFakeTimers();
+
+    fetch.mockImplementationOnce(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('Aborted', 'AbortError'));
+          });
+        }),
+    );
+
+    const pending = request('/api/slow', { timeoutMs: 500 });
+    const caught = expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.advanceTimersByTimeAsync(500);
+    await caught;
+    expect(vi.getTimerCount()).toBe(0);
+
+    fetch.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    await expect(request('/api/fast', { timeoutMs: 5000 })).resolves.toEqual({ ok: true });
+    expect(vi.getTimerCount()).toBe(0);
+
+    fetch.mockRejectedValueOnce(new Error('network failure'));
+    await expect(request('/api/fail', { timeoutMs: 5000 })).rejects.toThrow('network failure');
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

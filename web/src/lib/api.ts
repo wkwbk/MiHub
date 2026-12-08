@@ -296,12 +296,8 @@ function normalizeApiFailure(
 }
 
 export async function fetchInitialData(): Promise<ApiResult<Record<string, unknown>>> {
-  let timeoutId: ReturnType<typeof setTimeout> | undefined;
   try {
-    const controller = new AbortController();
-    timeoutId = setTimeout(() => controller.abort(), 8000); // 8秒超时
-
-    const data = await api.get<Record<string, unknown>>(API_ENDPOINTS.DATA, { signal: controller.signal });
+    const data = await api.get<Record<string, unknown>>(API_ENDPOINTS.DATA, { timeoutMs: 8000 });
 
     // 检查新的认证状态响应 (200 OK with authenticated: false)
     if (data && data.authenticated === false) {
@@ -311,8 +307,6 @@ export async function fetchInitialData(): Promise<ApiResult<Record<string, unkno
     return { success: true, data };
   } catch (error) {
     return handleApiError(error, 'fetchInitialData');
-  } finally {
-    clearTimeout(timeoutId);
   }
 }
 
@@ -370,11 +364,7 @@ export async function fetchNodeCount(
   userAgent = '',
   options: { subscriptionId?: string; persist?: boolean; customHeaders?: Record<string, string> } = {},
 ): Promise<ApiResult<NodeCountPayload>> {
-  let timeoutId: ReturnType<typeof setTimeout> | undefined;
   try {
-    const controller = new AbortController();
-    timeoutId = setTimeout(() => controller.abort(), 60000); // 60秒超时
-
     const payload: {
       url: string;
       fetchProxy?: string;
@@ -404,7 +394,7 @@ export async function fetchNodeCount(
     }
 
     const data = await api.post<Record<string, unknown>>(API_ENDPOINTS.NODE_COUNT, payload, {
-      signal: controller.signal,
+      timeoutMs: 60000,
     });
 
     if (data?.success === false) {
@@ -416,8 +406,6 @@ export async function fetchNodeCount(
     return { success: true, data: unwrapped }; // data 包含 { count, userInfo }
   } catch (error) {
     return handleApiError(error, 'fetchNodeCount');
-  } finally {
-    clearTimeout(timeoutId);
   }
 }
 
@@ -431,23 +419,18 @@ export async function fetchSettings(): Promise<ApiResult<Record<string, unknown>
 }
 
 export async function fetchPublicConfig(): Promise<ApiResult<Record<string, unknown>>> {
-  let timeoutId: ReturnType<typeof setTimeout> | undefined;
   try {
-    const controller = new AbortController();
-    timeoutId = setTimeout(() => controller.abort(), 8000);
     const headers =
       typeof window !== 'undefined' && window.location?.pathname
         ? { 'X-MiHub-Path': window.location.pathname }
         : undefined;
     const data = await api.get<Record<string, unknown>>(API_ENDPOINTS.PUBLIC_CONFIG, {
-      signal: controller.signal,
+      timeoutMs: 8000,
       headers,
     });
     return { success: true, data };
   } catch (error) {
     return handleApiError(error, 'fetchPublicConfig');
-  } finally {
-    clearTimeout(timeoutId);
   }
 }
 
@@ -487,11 +470,7 @@ export async function batchUpdateNodes(
   subscriptionIds: string[],
   subscriptions: SubscriptionItem[] | Record<string, unknown>[] | null = null,
 ): Promise<Record<string, unknown> | ApiFailureResult> {
-  let timeoutId: ReturnType<typeof setTimeout> | undefined;
   try {
-    const controller = new AbortController();
-    timeoutId = setTimeout(() => controller.abort(), 120000); // 120秒超时
-
     const payload: {
       subscriptionIds: string[];
       subscriptions?: SubscriptionItem[] | Record<string, unknown>[];
@@ -501,7 +480,7 @@ export async function batchUpdateNodes(
     }
 
     const result = await api.post<Record<string, unknown>>(API_ENDPOINTS.BATCH_UPDATE, payload, {
-      signal: controller.signal,
+      timeoutMs: 120000,
     });
 
     if (result?.success === false) {
@@ -511,8 +490,6 @@ export async function batchUpdateNodes(
     return result;
   } catch (error) {
     return handleApiError(error, 'batchUpdateNodes');
-  } finally {
-    clearTimeout(timeoutId);
   }
 }
 
@@ -548,40 +525,30 @@ export async function testSubconverterBackend(
   backend: string,
   target = 'clash',
 ): Promise<ConnectionTestResult | ApiFailureResult> {
-  let timeoutId: ReturnType<typeof setTimeout> | undefined;
   try {
-    const controller = new AbortController();
-    timeoutId = setTimeout(() => controller.abort(), 30000);
     const data = await api.post<ConnectionTestResult>(
       API_ENDPOINTS.SUBCONVERTER_TEST,
       { backend, target },
-      { signal: controller.signal },
+      { timeoutMs: 30000 },
     );
     return data;
   } catch (error) {
     return handleApiError(error, 'testSubconverterBackend');
-  } finally {
-    clearTimeout(timeoutId);
   }
 }
 
 export async function testShortLinkConnection(
   shortLink: Record<string, unknown>,
 ): Promise<ShortLinkResult | ApiFailureResult> {
-  let timeoutId: ReturnType<typeof setTimeout> | undefined;
   try {
-    const controller = new AbortController();
-    timeoutId = setTimeout(() => controller.abort(), 12000);
     const data = await api.post<ShortLinkResult>(
       API_ENDPOINTS.SHORTLINK_TEST,
       { shortLink },
-      { signal: controller.signal },
+      { timeoutMs: 12000 },
     );
     return data;
   } catch (error) {
     return handleApiError(error, 'testShortLinkConnection');
-  } finally {
-    clearTimeout(timeoutId);
   }
 }
 
@@ -591,20 +558,15 @@ export async function createShortLink({
   profileId = '',
   saveToProfile = false,
 }: CreateShortLinkParams): Promise<ShortLinkResult | ApiFailureResult> {
-  let timeoutId: ReturnType<typeof setTimeout> | undefined;
   try {
-    const controller = new AbortController();
-    timeoutId = setTimeout(() => controller.abort(), 12000);
     const data = await api.post<ShortLinkResult>(
       API_ENDPOINTS.SHORTLINK_CREATE,
       { url, slug, profileId, saveToProfile },
-      { signal: controller.signal },
+      { timeoutMs: 12000 },
     );
     return data;
   } catch (error) {
     return handleApiError(error, 'createShortLink');
-  } finally {
-    clearTimeout(timeoutId);
   }
 }
 

@@ -30,6 +30,7 @@ import {
   normalizeCustomVisualRules,
 } from '@/core/domain/visual-rules-catalog.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
+import { isRecord } from '@/core/utils/guards.js';
 
 type EditorTransformMode = 'global' | TransformMode;
 type ExternalFlagKey = 'sort' | 'tfo' | 'list';
@@ -39,10 +40,6 @@ interface BackendTestStatus {
   message: string;
   endpoint: string;
   elapsedMs?: number;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
 }
 
 function resolveValidSmartPreset(value: unknown): SmartPreset {

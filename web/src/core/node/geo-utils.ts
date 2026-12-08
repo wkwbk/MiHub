@@ -3,7 +3,7 @@
  * 提供节点地区识别和相关功能
  */
 import type { ParsedNodeInfo } from '../types.js';
-import { normalizeBase64String } from '../utils/base64.js';
+import { base64ToUtf8, normalizeBase64String } from '../utils/base64.js';
 import { REGION_EMOJI } from './region-emoji.js';
 import { decodeV2raynNodeUrl } from '../protocols/v2rayn-utils.js';
 
@@ -504,18 +504,7 @@ export function parseNodeInfo(nodeUrl: string): ParsedNodeInfo {
         port = parsed.port;
       } else if (base64Part) {
         try {
-          // 处理 URL-safe Base64 字符
-          let safeBody = base64Part.replace(/-/g, '+').replace(/_/g, '/');
-          // 补全 Padding
-          while (safeBody.length % 4) {
-            safeBody += '=';
-          }
-          const binaryString = atob(safeBody);
-          const bytes = new Uint8Array(binaryString.length);
-          for (let i = 0; i < binaryString.length; i++) {
-            bytes[i] = binaryString.charCodeAt(i);
-          }
-          const decodedStr = new TextDecoder('utf-8').decode(bytes);
+          const decodedStr = base64ToUtf8(base64Part);
 
           const config = JSON.parse(decodedStr);
           server = config.add || config.host || '';
@@ -601,13 +590,7 @@ export function parseNodeInfo(nodeUrl: string): ParsedNodeInfo {
               const remarksB64 = remarksMatch[1].replace(/\s+/g, '');
               // remarks 通常包含中文，需要 UTF-8 安全解码
               try {
-                const normalized = normalizeBase64String(remarksB64);
-                const binaryString = atob(normalized);
-                const bytes = new Uint8Array(binaryString.length);
-                for (let i = 0; i < binaryString.length; i++) {
-                  bytes[i] = binaryString.charCodeAt(i);
-                }
-                const remarksDecoded = new TextDecoder('utf-8').decode(bytes);
+                const remarksDecoded = base64ToUtf8(remarksB64);
                 if (remarksDecoded) {
                   nodeName = remarksDecoded.trim();
                 }
@@ -684,15 +667,7 @@ export function parseNodeInfo(nodeUrl: string): ParsedNodeInfo {
       // 格式：vless://Base64(auto:uuid@host:port)?params
       if (atIndex === -1 && protocol === 'vless' && body.length > 20) {
         try {
-          // 尝试 Base64 解码
-          let b64 = body.replace(/-/g, '+').replace(/_/g, '/');
-          while (b64.length % 4) b64 += '=';
-          const binaryString = atob(b64);
-          const bytes = new Uint8Array(binaryString.length);
-          for (let i = 0; i < binaryString.length; i++) {
-            bytes[i] = binaryString.charCodeAt(i);
-          }
-          const decoded = new TextDecoder('utf-8').decode(bytes);
+          const decoded = base64ToUtf8(body);
           // 检查解码结果是否包含 @ 符号（形如 auto:uuid@host:port）
           if (decoded.includes('@')) {
             const decodedAtIndex = decoded.lastIndexOf('@');

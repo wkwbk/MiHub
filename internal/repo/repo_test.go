@@ -547,3 +547,38 @@ func TestInvalidateNodeCachesAndMaxSortIndex(t *testing.T) {
 		}
 	}
 }
+
+func TestIsReservedPanelPath(t *testing.T) {
+	cases := []struct {
+		raw      string
+		reserved bool
+	}{
+		{"", false},
+		{"   ", false},
+		{"panel", false},
+		{"/panel", false},
+		{"/panel/", false},
+		{"PANEL", false},
+		{"admin", false},
+		{"/my-panel/v2", false},
+		{"/", true},
+		{" / ", true},
+		{"///", true},
+		{"api", true},
+		{"/api/v1", true},
+		{"sub", true},
+		{"/sub", true},
+		{"cron", true},
+		{"assets", true},
+		{"icons", true},
+		{"_desktop", true},
+		{"@vite", true},
+		{"/panel/sub", true},
+	}
+
+	for _, tc := range cases {
+		if got := repo.IsReservedPanelPath(tc.raw); got != tc.reserved {
+			t.Fatalf("IsReservedPanelPath(%q) = %v, want %v", tc.raw, got, tc.reserved)
+		}
+	}
+}

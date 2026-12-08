@@ -53,11 +53,13 @@ func DefaultSettings() map[string]any {
 			"includeAutoSelect": true,
 		},
 		"advancedBaseConfig": map[string]any{
-			"enabled": false,
+			"enableClashApi":        false,
+			"externalController":    "0.0.0.0:9090",
+			"externalUiDownloadUrl": "",
 			"baseConfig": map[string]any{
-				"clash":   map[string]any{},
-				"singbox": map[string]any{},
-				"surge":   map[string]any{},
+				"singbox": "",
+				"clash":   "",
+				"surge":   "",
 			},
 		},
 		"enableUdp":       true,

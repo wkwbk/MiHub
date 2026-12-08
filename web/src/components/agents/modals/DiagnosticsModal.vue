@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
+import { DEFAULT_PROBE_URL } from '@/core/domain/default-settings.js';
 import { PROBE_MODE_OPTIONS } from '../constants.js';
 import type { InboundSpec, ProbeResult } from '../types.js';
 
@@ -50,7 +51,7 @@ const probeModeOptions = computed(() =>
   })),
 );
 
-const probeInput = ref('https://www.gstatic.com/generate_204\n1.1.1.1:443');
+const probeInput = ref(`${DEFAULT_PROBE_URL}\n1.1.1.1:443`);
 const probeEngine = ref<'auto' | 'sing-box' | 'xray'>('auto');
 const probeMode = ref<'latency' | 'geo' | 'speed'>('latency');
 const probeCoreEngine = ref('');

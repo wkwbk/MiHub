@@ -1,13 +1,10 @@
 import type { ClashProxy, NodeIR, NodeIRAuth, NodeIRTls, NodeIRTransport } from '../types.js';
+import { isRecord } from '../utils/guards.js';
 import {
   extractWireguardBareIpPair,
   isValidMihomoClientFingerprint,
   resolveNodeIRWireguardAddresses,
 } from './wireguard-utils.js';
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
-}
 
 interface NodeIRToClashOptions {
   stripMetadata?: boolean;

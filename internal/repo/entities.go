@@ -83,10 +83,14 @@ func IsReservedSubPath(raw string) bool {
 	return exists
 }
 
-// IsReservedPanelPath rejects reserved path roots for panelBasePath, while allowing empty or explicit default "panel".
+// IsReservedPanelPath rejects root "/" and reserved path roots for panelBasePath, while allowing empty or explicit default "panel".
 func IsReservedPanelPath(raw string) bool {
-	trimmed := strings.Trim(strings.TrimSpace(raw), "/")
-	if trimmed == "" || strings.EqualFold(trimmed, "panel") {
+	spaceTrimmed := strings.TrimSpace(raw)
+	trimmed := strings.Trim(spaceTrimmed, "/")
+	if trimmed == "" {
+		return strings.Contains(spaceTrimmed, "/")
+	}
+	if strings.EqualFold(trimmed, "panel") {
 		return false
 	}
 	return IsReservedPathRoot(trimmed)

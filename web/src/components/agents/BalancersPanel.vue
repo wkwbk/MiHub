@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
+import { DEFAULT_PROBE_URL } from '@/core/domain/default-settings.js';
 import { splitCommaList } from './constants.js';
 import type { BalancerSpec, ObservatoryConfig, WorkerInfo } from './types.js';
 
@@ -35,7 +36,7 @@ const obsModalOpen = ref(false);
 
 const obsForm = reactive({
   enabled: false,
-  probeUrl: 'https://www.gstatic.com/generate_204',
+  probeUrl: DEFAULT_PROBE_URL,
   probeInterval: '1m',
   enableConcurrency: false,
   subjectSelectorText: '',
@@ -43,7 +44,7 @@ const obsForm = reactive({
 
 function syncObsForm(val?: ObservatoryConfig) {
   obsForm.enabled = Boolean(val?.enabled);
-  obsForm.probeUrl = val?.probeUrl || 'https://www.gstatic.com/generate_204';
+  obsForm.probeUrl = val?.probeUrl || DEFAULT_PROBE_URL;
   obsForm.probeInterval = val?.probeInterval || '1m';
   obsForm.enableConcurrency = Boolean(val?.enableConcurrency);
   obsForm.subjectSelectorText = (val?.subjectSelector || []).join(', ');
@@ -71,7 +72,7 @@ async function saveObservatory() {
   try {
     const res = await saveAgentObservatory<{ success: boolean; error?: string }>({
       enabled: obsForm.enabled,
-      probeUrl: obsForm.probeUrl.trim() || 'https://www.gstatic.com/generate_204',
+      probeUrl: obsForm.probeUrl.trim() || DEFAULT_PROBE_URL,
       probeInterval: obsForm.probeInterval.trim() || '1m',
       enableConcurrency: obsForm.enableConcurrency,
       subjectSelector: splitCommaList(obsForm.subjectSelectorText),

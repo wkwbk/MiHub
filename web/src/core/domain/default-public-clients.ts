@@ -3,6 +3,8 @@
  * 共享单一数据源，供前端 src/ 与后端共同复用。
  */
 
+import { isRecord } from '../utils/guards.js';
+
 export const CLIENT_PLATFORMS = [
   { value: 'windows', label: 'Windows' },
   { value: 'macos', label: 'macOS' },
@@ -236,10 +238,6 @@ export const DEFAULT_PUBLIC_CLIENTS_CONFIG: PublicClientsConfig = {
   enabled: true,
   items: DEFAULT_PUBLIC_CLIENTS,
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
-}
 
 export function resolvePublicClientIcon(client: Partial<PublicClientItem> | null | undefined): string {
   const rawIcon = String(client?.icon || '').trim();
