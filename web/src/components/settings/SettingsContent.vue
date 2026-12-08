@@ -104,6 +104,7 @@ const props = withDefaults(
     isLoading?: boolean;
     isSaving?: boolean;
     hasWhitespace?: boolean;
+    hasChanges?: boolean;
     /** 独立页面用 ?focus= 深链定位字段时高亮 */
     highlightedFocusId?: string;
     layoutClass?: string;
@@ -119,6 +120,7 @@ const props = withDefaults(
     isLoading: false,
     isSaving: false,
     hasWhitespace: false,
+    hasChanges: false,
     highlightedFocusId: '',
     layoutClass: 'h-full',
     exportBackup: null,
@@ -218,11 +220,16 @@ const currentTabLabel = computed(() => {
   }
 });
 
-const saveDisabled = computed(() => props.isSaving || props.hasWhitespace);
+const saveDisabled = computed(() => props.isSaving || props.hasWhitespace || props.isLoading || !props.hasChanges);
 const isMac = computed(
   () => typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent),
 );
 const saveShortcutHint = computed(() => (isMac.value ? '⌘S' : 'Ctrl+S'));
+const saveButtonTitle = computed(() => {
+  if (props.hasWhitespace) return t('settings.noWhitespace');
+  if (!props.hasChanges) return t('settings.noChanges');
+  return `${t('settings.saveChanges')} (${saveShortcutHint.value})`;
+});
 
 function handleSaveClick(): void {
   if (props.isLoading || saveDisabled.value) return;
@@ -356,12 +363,13 @@ onUnmounted(() => {
         <button
           :class="
             saveDisabled
-              ? 'bg-active border-line text-fg-subtle cursor-not-allowed'
+              ? 'bg-active border-line text-fg-subtle cursor-not-allowed opacity-60'
               : 'bg-surface border-line text-fg hover:bg-hover hover:border-line-strong shadow-[0_1px_2px_rgba(0,0,0,0.04)] cursor-pointer'
           "
           :disabled="saveDisabled"
-          :title="hasWhitespace ? t('settings.noWhitespace') : `${t('settings.saveChanges')} (${saveShortcutHint})`"
+          :title="saveButtonTitle"
           class="h-7 px-2.5 sm:px-3 rounded-md text-xs font-medium transition-colors inline-flex items-center justify-center gap-1.5 border whitespace-nowrap"
+          data-testid="settings-save-button"
           type="button"
           @click="handleSaveClick"
         >

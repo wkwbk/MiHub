@@ -1114,6 +1114,7 @@ export default {
     loading: 'Loading...',
     saving: 'Saving...',
     saveChanges: 'Save',
+    noChanges: 'No unsaved changes',
     loadFailed: 'Failed to load settings',
     loadFailedWithMessage: 'Failed to load settings: {message}',
     noWhitespace: 'Fields cannot contain spaces',

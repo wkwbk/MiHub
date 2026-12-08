@@ -163,4 +163,53 @@ describe('useSettingsLogic externalApi normalization', () => {
       { id: 'tok-1', name: 'automation', token: '', hasToken: true, tokenPreview: 'abcd****wxyz' },
     ]);
   });
+
+  it('tracks hasChanges accurately across edits, reverts, disguise updates, and saves', async () => {
+    fetchSettings.mockResolvedValue({
+      success: true,
+      data: {
+        storageType: 'sqlite',
+        fileName: 'MiHub',
+        disguise: { pageType: 'default', redirectUrl: '' },
+      },
+    });
+    saveSettings.mockResolvedValue({
+      success: true,
+      data: {
+        storageType: 'sqlite',
+        fileName: 'MiHub-Next',
+        disguise: { pageType: 'redirect', redirectUrl: 'https://example.com' },
+      },
+    });
+
+    const { settings, disguiseConfig, hasChanges, loadSettings, handleSave } = useSettingsLogic();
+    await loadSettings({ force: true });
+
+    // Clean immediately after load; handleSave should no-op
+    expect(hasChanges.value).toBe(false);
+    expect(await handleSave()).toBe(false);
+    expect(saveSettings).not.toHaveBeenCalled();
+
+    // Editing a setting marks dirty
+    settings.value = { ...settings.value, fileName: 'MiHub-Edited' };
+    expect(hasChanges.value).toBe(true);
+
+    // Reverting back to the original value clears dirty state
+    settings.value = { ...settings.value, fileName: 'MiHub' };
+    expect(hasChanges.value).toBe(false);
+
+    // Editing disguiseConfig marks dirty, reverting clears it
+    disguiseConfig.value = { pageType: 'redirect', redirectUrl: 'https://example.com' };
+    expect(hasChanges.value).toBe(true);
+    disguiseConfig.value = { pageType: 'default', redirectUrl: '' };
+    expect(hasChanges.value).toBe(false);
+
+    // Editing and saving resets dirty state back to false
+    settings.value = { ...settings.value, fileName: 'MiHub-Next' };
+    disguiseConfig.value = { pageType: 'redirect', redirectUrl: 'https://example.com' };
+    expect(hasChanges.value).toBe(true);
+    expect(await handleSave()).toBe(true);
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+    expect(hasChanges.value).toBe(false);
+  });
 });

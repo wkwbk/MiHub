@@ -97,4 +97,29 @@ describe('SettingsContent loading transition', () => {
 
     wrapper.unmount();
   });
+
+  it('disables the save button and blocks save shortcut when there are no changes', async () => {
+    const wrapper = mountSettingsContent({ activeTab: 'basic', isLoading: false, hasChanges: false });
+    await flushPromises();
+
+    const saveBtn = wrapper.find('[data-testid="settings-save-button"]');
+    expect(saveBtn.attributes('disabled')).toBeDefined();
+
+    await saveBtn.trigger('click');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true }));
+    expect(wrapper.emitted('save')).toBeUndefined();
+
+    // Enabling changes unlocks the save button
+    await wrapper.setProps({ hasChanges: true });
+    expect(saveBtn.attributes('disabled')).toBeUndefined();
+
+    await saveBtn.trigger('click');
+    expect(wrapper.emitted('save')).toHaveLength(1);
+
+    // Reverting changes disables the save button again
+    await wrapper.setProps({ hasChanges: false });
+    expect(saveBtn.attributes('disabled')).toBeDefined();
+
+    wrapper.unmount();
+  });
 });

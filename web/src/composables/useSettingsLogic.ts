@@ -143,6 +143,42 @@ function normalizeSettingsObject(source: Partial<AppSettingsConfig> = {}): AppSe
   return merged as AppSettingsConfig;
 }
 
+function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== 'object') {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => (item === undefined ? 'null' : stableStringify(item))).join(',')}]`;
+  }
+  const record = value as Record<string, unknown>;
+  const keys = Object.keys(record).sort();
+  const entries: string[] = [];
+  for (const key of keys) {
+    const entryValue = record[key];
+    if (entryValue === undefined) continue;
+    entries.push(`${JSON.stringify(key)}:${stableStringify(entryValue)}`);
+  }
+  return `{${entries.join(',')}}`;
+}
+
+function buildSettingsSnapshot(currentSettings: AppSettingsConfig, currentDisguise: DisguiseConfig): string {
+  const {
+    prefixConfig: _omitPrefixConfig,
+    prependSubName: _omitPrependSubName,
+    publicLinks: _omitPublicLinks,
+    publicCores: _omitPublicCores,
+    disguise: _omitDisguise,
+    ...restSettings
+  } = currentSettings;
+  return stableStringify({
+    settings: restSettings,
+    disguise: {
+      pageType: currentDisguise?.pageType === 'redirect' ? 'redirect' : 'default',
+      redirectUrl: typeof currentDisguise?.redirectUrl === 'string' ? currentDisguise.redirectUrl : '',
+    },
+  });
+}
+
 /**
  * 设置页面的核心逻辑 composable，供 SettingsView.vue 使用
  */
@@ -172,6 +208,7 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
     pageType: initialDisguise?.pageType === 'redirect' ? 'redirect' : 'default',
     redirectUrl: typeof initialDisguise?.redirectUrl === 'string' ? initialDisguise.redirectUrl : '',
   });
+  const savedSnapshot = ref<string>(buildSettingsSnapshot(settings.value, disguiseConfig.value));
 
   const applyLoadedSettings = (incoming: Partial<AppSettingsConfig> = {}): void => {
     settings.value = normalizeSettingsObject(incoming);
@@ -181,6 +218,7 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
       pageType: incomingDisguise?.pageType === 'redirect' ? 'redirect' : 'default',
       redirectUrl: typeof incomingDisguise?.redirectUrl === 'string' ? incomingDisguise.redirectUrl : '',
     };
+    savedSnapshot.value = buildSettingsSnapshot(settings.value, disguiseConfig.value);
 
     // 应用默认显示语言设置
     if (settings.value.defaultLocale) {
@@ -189,6 +227,10 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
   };
 
   // ========== 计算属性 ==========
+  const hasChanges = computed(() => {
+    if (isLoading.value) return false;
+    return buildSettingsSnapshot(settings.value, disguiseConfig.value) !== savedSnapshot.value;
+  });
   const hasWhitespace = computed(() => {
     const fieldsCheck = ['fileName', 'myToken', 'profileToken', 'templateConfig'] as const;
     for (const key of fieldsCheck) {
@@ -238,11 +280,11 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
           t('settings.loadFailedWithMessage', { message: result.error || result.message || t('settings.loadFailed') }),
           'error',
         );
-        settings.value = normalizeSettingsObject(DEFAULT_SETTINGS as Partial<AppSettingsConfig>);
+        applyLoadedSettings(DEFAULT_SETTINGS as Partial<AppSettingsConfig>);
       }
     } catch {
       showToast(t('settings.loadFailed'), 'error');
-      settings.value = normalizeSettingsObject(DEFAULT_SETTINGS as Partial<AppSettingsConfig>);
+      applyLoadedSettings(DEFAULT_SETTINGS as Partial<AppSettingsConfig>);
     } finally {
       isLoading.value = false;
     }
@@ -252,7 +294,7 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
    * 保存设置到 API
    */
   const handleSave = async (): Promise<boolean> => {
-    if (isSaving.value) return false;
+    if (isSaving.value || !hasChanges.value) return false;
     if (hasWhitespace.value) {
       showToast(t('settings.noWhitespace'), 'error');
       return false;
@@ -426,6 +468,7 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
     isLoading,
     isSaving,
     hasWhitespace,
+    hasChanges,
     loadSettings,
     handleSave,
     handleReset,

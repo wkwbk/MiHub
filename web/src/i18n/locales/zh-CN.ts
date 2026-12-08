@@ -1106,6 +1106,7 @@ export default {
     loading: '正在加载设置...',
     saving: '保存中...',
     saveChanges: '保存修改',
+    noChanges: '当前没有未保存的修改',
     loadFailed: '加载设置失败',
     loadFailedWithMessage: '加载设置失败: {message}',
     noWhitespace: '输入项中不能包含空格',

@@ -19,6 +19,7 @@ const {
   isLoading,
   isSaving,
   hasWhitespace,
+  hasChanges,
   loadSettings,
   handleSave,
   handleReset,
@@ -193,6 +194,7 @@ function handleDisguiseConfigUpdate(nextDisguise: DisguiseConfig): void {
       :disguise-config="disguiseConfig"
       :export-backup="exportBackup"
       :handle-reset="handleReset"
+      :has-changes="hasChanges"
       :has-whitespace="hasWhitespace"
       :highlighted-focus-id="highlightedFocusId"
       :import-backup="importBackup"
