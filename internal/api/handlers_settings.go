@@ -15,11 +15,6 @@ import (
 	"github.com/wkwbk/MiHub/internal/telegram"
 )
 
-const (
-	webdavLastCheckedCacheKey = "mihub_webdav_backup_last_checked"
-	r2LastCheckedCacheKey     = "mihub_r2_backup_last_checked"
-)
-
 // DefaultSettings returns a fresh copy of the full MiHub default settings.
 func DefaultSettings() map[string]any {
 	return map[string]any{
@@ -75,24 +70,24 @@ func DefaultSettings() map[string]any {
 			"tfo":         false,
 			"list":        false,
 		},
-		"enableAccessLog":          false,
-		"accessLogPersistenceMode": "light",
-		"notifyThresholdDays":      3,
-		"notifyThresholdPercent":   90,
-		"enableTrafficNode":        false,
-		"enablePublicPage":         true,
-		"allowBrowserSubAccess":    true,
-		"blockCrawlerSubAccess":    true,
-		"subClientWhitelistOnly":   false,
-		"blockCnCloudSubAccess":    false,
-		"subPortalMode":            "portal",
-		"subPortalRedirectUrl":     "",
-		"subPortalTitle":           "",
-		"subPortalNotice":          "",
-		"defaultMultiSocksEnabled": false,
-		"defaultMultiSocksLite":    false,
+		"enableAccessLog":            false,
+		"accessLogPersistenceMode":   "light",
+		"notifyThresholdDays":        3,
+		"notifyThresholdPercent":     90,
+		"enableTrafficNode":          false,
+		"enablePublicPage":           true,
+		"allowBrowserSubAccess":      true,
+		"blockCrawlerSubAccess":      true,
+		"subClientWhitelistOnly":     false,
+		"blockCnCloudSubAccess":      false,
+		"subPortalMode":              "portal",
+		"subPortalRedirectUrl":       "",
+		"subPortalTitle":             "",
+		"subPortalNotice":            "",
+		"defaultMultiSocksEnabled":   false,
+		"defaultMultiSocksLite":      false,
 		"defaultMultiSocksStartPort": 42001,
-		"defaultMultiSocksListen":  "127.0.0.1",
+		"defaultMultiSocksListen":    "127.0.0.1",
 		"portalCustomPage": map[string]any{
 			"enabled":          false,
 			"type":             "html",
@@ -390,7 +385,7 @@ func (rt *Router) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if rt.cache != nil {
 			var lastChecked string
-			if found, err := rt.cache.GetJSON(r.Context(), webdavLastCheckedCacheKey, &lastChecked); err == nil && found && lastChecked != "" {
+			if found, err := rt.cache.GetJSON(r.Context(), repo.CacheKeyWebdavLastChecked, &lastChecked); err == nil && found && lastChecked != "" {
 				wd, _ := settingsMain["webdavBackup"].(map[string]any)
 				if wd == nil {
 					wd = cloneMap(DefaultSettings()["webdavBackup"].(map[string]any))
@@ -403,7 +398,7 @@ func (rt *Router) handleSettings(w http.ResponseWriter, r *http.Request) {
 				settingsMain["webdavBackup"] = wd
 			}
 			var r2LastChecked string
-			if found, err := rt.cache.GetJSON(r.Context(), r2LastCheckedCacheKey, &r2LastChecked); err == nil && found && r2LastChecked != "" {
+			if found, err := rt.cache.GetJSON(r.Context(), repo.CacheKeyR2LastChecked, &r2LastChecked); err == nil && found && r2LastChecked != "" {
 				r2Cfg, _ := settingsMain["r2Backup"].(map[string]any)
 				if r2Cfg == nil {
 					r2Cfg = cloneMap(DefaultSettings()["r2Backup"].(map[string]any))

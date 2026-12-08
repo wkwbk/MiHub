@@ -1,8 +1,10 @@
 package agent
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -2011,37 +2013,46 @@ func generatePerWorkerToken() (string, error) {
 	return hex.EncodeToString(buf), nil
 }
 
-// SetWorkerToken sets or clears (when empty) a dedicated per-worker authentication token.
-func (s *MasterServer) SetWorkerToken(workerID, token string) error {
-	cleanID := strings.TrimSpace(workerID)
-	cleanTok := strings.TrimSpace(token)
-	if cleanID == "" {
-		return fmt.Errorf("worker id is required")
+var errWorkerNotFound = errors.New("worker not found")
+
+func (s *MasterServer) setWorkerTokenCtx(ctx context.Context, workerID, token string) error {
+	if ctx == nil {
+		ctx = context.Background()
 	}
+	cleanTok := strings.TrimSpace(token)
 	s.mu.Lock()
-	wk, exists := s.state.Workers[cleanID]
+	wk, exists := s.state.Workers[workerID]
 	if !exists {
 		s.mu.Unlock()
-		return fmt.Errorf("worker not found")
+		return errWorkerNotFound
 	}
 	prev := wk.Token
 	wk.Token = cleanTok
-	if err := s.saveStateLocked(); err != nil {
+	if _, _, err := s.saveStateWithContextLocked(ctx); err != nil {
 		wk.Token = prev
 		s.mu.Unlock()
 		return err
 	}
 	isDial := strings.EqualFold(strings.TrimSpace(wk.ConnectionMode), "dial")
-	oldSess := s.closeWorkerSessionLocked(cleanID)
+	oldSess := s.closeWorkerSessionLocked(workerID)
 	s.mu.Unlock()
 
 	if oldSess != nil {
 		oldSess.closeNow()
 	}
 	if isDial {
-		s.syncDialWorker(cleanID)
+		s.syncDialWorker(workerID)
 	}
 	return nil
+}
+
+// SetWorkerToken sets or clears (when empty) a dedicated per-worker authentication token.
+func (s *MasterServer) SetWorkerToken(workerID, token string) error {
+	cleanID := strings.TrimSpace(workerID)
+	if cleanID == "" {
+		return fmt.Errorf("worker id is required")
+	}
+	return s.setWorkerTokenCtx(context.Background(), cleanID, token)
 }
 
 func (s *MasterServer) handleWorkerToken(w http.ResponseWriter, r *http.Request, workerID string) {
@@ -2060,30 +2071,13 @@ func (s *MasterServer) handleWorkerToken(w http.ResponseWriter, r *http.Request,
 			}
 			tok = generated
 		}
-		s.mu.Lock()
-		wk, exists := s.state.Workers[workerID]
-		if !exists {
-			s.mu.Unlock()
-			writeError(w, http.StatusNotFound, "worker not found")
-			return
-		}
-		prev := wk.Token
-		wk.Token = tok
-		if _, _, err := s.saveStateWithContextLocked(r.Context()); err != nil {
-			wk.Token = prev
-			s.mu.Unlock()
+		if err := s.setWorkerTokenCtx(r.Context(), workerID, tok); err != nil {
+			if errors.Is(err, errWorkerNotFound) {
+				writeError(w, http.StatusNotFound, "worker not found")
+				return
+			}
 			writeError(w, http.StatusInternalServerError, "failed to persist state")
 			return
-		}
-		isDial := strings.EqualFold(strings.TrimSpace(wk.ConnectionMode), "dial")
-		oldSess := s.closeWorkerSessionLocked(workerID)
-		s.mu.Unlock()
-
-		if oldSess != nil {
-			oldSess.closeNow()
-		}
-		if isDial {
-			s.syncDialWorker(workerID)
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success":  true,
@@ -2093,30 +2087,13 @@ func (s *MasterServer) handleWorkerToken(w http.ResponseWriter, r *http.Request,
 		})
 
 	case http.MethodDelete:
-		s.mu.Lock()
-		wk, exists := s.state.Workers[workerID]
-		if !exists {
-			s.mu.Unlock()
-			writeError(w, http.StatusNotFound, "worker not found")
-			return
-		}
-		prev := wk.Token
-		wk.Token = ""
-		if _, _, err := s.saveStateWithContextLocked(r.Context()); err != nil {
-			wk.Token = prev
-			s.mu.Unlock()
+		if err := s.setWorkerTokenCtx(r.Context(), workerID, ""); err != nil {
+			if errors.Is(err, errWorkerNotFound) {
+				writeError(w, http.StatusNotFound, "worker not found")
+				return
+			}
 			writeError(w, http.StatusInternalServerError, "failed to persist state")
 			return
-		}
-		isDial := strings.EqualFold(strings.TrimSpace(wk.ConnectionMode), "dial")
-		oldSess := s.closeWorkerSessionLocked(workerID)
-		s.mu.Unlock()
-
-		if oldSess != nil {
-			oldSess.closeNow()
-		}
-		if isDial {
-			s.syncDialWorker(workerID)
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success":  true,

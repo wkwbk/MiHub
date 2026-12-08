@@ -13,6 +13,7 @@ import (
 
 	"github.com/wkwbk/MiHub/internal/backup"
 	"github.com/wkwbk/MiHub/internal/db"
+	"github.com/wkwbk/MiHub/internal/httpx"
 	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/subscription"
 )
@@ -198,7 +199,7 @@ func (s *Scheduler) shouldRunSubscriptions(ctx context.Context, tickTime time.Ti
 func isHourlyTargetEnabled(cfg map[string]any) bool {
 	enabled, _ := cfg["enabled"].(bool)
 	autoBackup, _ := cfg["autoBackup"].(bool)
-	return enabled && autoBackup && strings.EqualFold(strVal(cfg, "interval"), "hourly")
+	return enabled && autoBackup && strings.EqualFold(httpx.TrimmedStr(cfg, "interval"), "hourly")
 }
 
 func (s *Scheduler) isHourlyBackupEnabled(ctx context.Context) bool {
@@ -680,11 +681,11 @@ func (s *Scheduler) RunMaintenance(ctx context.Context, force bool) (map[string]
 			if lastT, parseErr := time.Parse(time.RFC3339Nano, strings.TrimSpace(tsStr)); parseErr == nil {
 				if time.Since(lastT) < maintenanceThrottle {
 					return map[string]any{
-						"success":       true,
-						"task":          "maintenance",
-						"skipped":       true,
-						"reason":        "throttled",
-						"lastRunAt":     lastT.UTC().Format(time.RFC3339),
+						"success":   true,
+						"task":      "maintenance",
+						"skipped":   true,
+						"reason":    "throttled",
+						"lastRunAt": lastT.UTC().Format(time.RFC3339),
 					}, nil
 				}
 			}
@@ -820,7 +821,7 @@ func isTokenRotationDue(settingsMain map[string]any) bool {
 	if d, ok := repo.ToInt64(autoCfg["intervalDays"]); ok && d > 0 {
 		intervalDays = d
 	}
-	lastStr := strVal(autoCfg, "lastRotatedAt")
+	lastStr := httpx.TrimmedStr(autoCfg, "lastRotatedAt")
 	if lastStr == "" {
 		return true
 	}
@@ -832,7 +833,7 @@ func isTokenRotationDue(settingsMain map[string]any) bool {
 }
 
 func isBackupTargetDue(cfg map[string]any, now time.Time) bool {
-	lastStr := strVal(cfg, "lastBackupAt")
+	lastStr := httpx.TrimmedStr(cfg, "lastBackupAt")
 	if lastStr == "" {
 		return true
 	}
@@ -840,7 +841,7 @@ func isBackupTargetDue(cfg map[string]any, now time.Time) bool {
 	if err != nil {
 		return true
 	}
-	interval := strings.ToLower(strVal(cfg, "interval"))
+	interval := strings.ToLower(httpx.TrimmedStr(cfg, "interval"))
 	var minGap time.Duration
 	switch interval {
 	case "hourly":
@@ -863,16 +864,6 @@ func parseFlexibleTime(raw string) (time.Time, error) {
 		}
 	}
 	return time.Time{}, fmt.Errorf("invalid timestamp %q", raw)
-}
-
-func strVal(m map[string]any, key string) string {
-	if m == nil {
-		return ""
-	}
-	if s, ok := m[key].(string); ok {
-		return strings.TrimSpace(s)
-	}
-	return ""
 }
 
 func jsonUnmarshalString(raw string, out *string) error {

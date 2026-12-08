@@ -17,8 +17,6 @@ import (
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
-const r2LastCheckedCacheKey = "mihub_r2_backup_last_checked"
-
 var (
 	r2BucketNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
 	r2AccountIDRe  = regexp.MustCompile(`^[a-zA-Z0-9_-]{6,64}$`)
@@ -392,7 +390,7 @@ func (b r2Backend) meta() remoteMeta {
 		displayLabel:        "R2",
 		targetPrefix:        "R2: ",
 		settingsKey:         "r2Backup",
-		cacheKey:            r2LastCheckedCacheKey,
+		cacheKey:            repo.CacheKeyR2LastChecked,
 		backupScope:         b.cfg.BackupScope,
 		filenameTemplate:    b.cfg.FilenameTemplate,
 		includeAgentState:   b.cfg.IncludeAgentState,

@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/wkwbk/MiHub/internal/agent/notify"
+	"github.com/wkwbk/MiHub/internal/httpx"
 )
 
 // TelegramChannelConfig configures the outbound Telegram bot channel.
@@ -147,32 +148,32 @@ func ResolveNotificationSettings(settingsMain map[string]any) NotificationSettin
 	rawNotif, hasNotif := settingsMain["notifications"].(map[string]any)
 	if hasNotif && rawNotif != nil {
 		if rawTG, ok := rawNotif["telegram"].(map[string]any); ok && rawTG != nil {
-			cfg.Telegram.Enabled = toBoolFlag(rawTG["enabled"])
-			cfg.Telegram.BotToken = trimmedStr(rawTG, "botToken")
+			cfg.Telegram.Enabled = httpx.ToBoolFlag(rawTG["enabled"])
+			cfg.Telegram.BotToken = httpx.TrimmedStr(rawTG, "botToken")
 			cfg.Telegram.ChatID = AnyIDToString(rawTG["chatId"])
 		}
 		if rawWH, ok := rawNotif["webhook"].(map[string]any); ok && rawWH != nil {
-			cfg.Webhook.Enabled = toBoolFlag(rawWH["enabled"])
-			cfg.Webhook.URL = trimmedStr(rawWH, "url")
-			cfg.Webhook.Secret = trimmedStr(rawWH, "secret")
+			cfg.Webhook.Enabled = httpx.ToBoolFlag(rawWH["enabled"])
+			cfg.Webhook.URL = httpx.TrimmedStr(rawWH, "url")
+			cfg.Webhook.Secret = httpx.TrimmedStr(rawWH, "secret")
 		}
 		if rawPE, ok := rawNotif["panelEvents"].(map[string]any); ok && rawPE != nil {
-			cfg.PanelEvents.Enabled = parseBoolOrDefault(rawPE, "enabled", cfg.PanelEvents.Enabled)
-			cfg.PanelEvents.SubscriptionAccess = parseBoolOrDefault(rawPE, "subscriptionAccess", cfg.PanelEvents.SubscriptionAccess)
-			cfg.PanelEvents.SubscriptionSync = parseBoolOrDefault(rawPE, "subscriptionSync", cfg.PanelEvents.SubscriptionSync)
-			cfg.PanelEvents.TokenRotate = parseBoolOrDefault(rawPE, "tokenRotate", cfg.PanelEvents.TokenRotate)
-			cfg.PanelEvents.Guestbook = parseBoolOrDefault(rawPE, "guestbook", cfg.PanelEvents.Guestbook)
-			cfg.PanelEvents.SettingsUpdate = parseBoolOrDefault(rawPE, "settingsUpdate", cfg.PanelEvents.SettingsUpdate)
+			cfg.PanelEvents.Enabled = httpx.ParseBoolOrDefault(rawPE, "enabled", cfg.PanelEvents.Enabled)
+			cfg.PanelEvents.SubscriptionAccess = httpx.ParseBoolOrDefault(rawPE, "subscriptionAccess", cfg.PanelEvents.SubscriptionAccess)
+			cfg.PanelEvents.SubscriptionSync = httpx.ParseBoolOrDefault(rawPE, "subscriptionSync", cfg.PanelEvents.SubscriptionSync)
+			cfg.PanelEvents.TokenRotate = httpx.ParseBoolOrDefault(rawPE, "tokenRotate", cfg.PanelEvents.TokenRotate)
+			cfg.PanelEvents.Guestbook = httpx.ParseBoolOrDefault(rawPE, "guestbook", cfg.PanelEvents.Guestbook)
+			cfg.PanelEvents.SettingsUpdate = httpx.ParseBoolOrDefault(rawPE, "settingsUpdate", cfg.PanelEvents.SettingsUpdate)
 		}
 		if rawAA, ok := rawNotif["agentAlerts"].(map[string]any); ok && rawAA != nil {
-			cfg.AgentAlerts.Enabled = parseBoolOrDefault(rawAA, "enabled", cfg.AgentAlerts.Enabled)
+			cfg.AgentAlerts.Enabled = httpx.ParseBoolOrDefault(rawAA, "enabled", cfg.AgentAlerts.Enabled)
 			cfg.AgentAlerts.TelegramChatIDOverride = AnyIDToString(rawAA["telegramChatIdOverride"])
 			if rawEv, ok := rawAA["events"].(map[string]any); ok && rawEv != nil {
-				cfg.AgentAlerts.Events.WorkerOffline = parseBoolOrDefault(rawEv, "workerOffline", cfg.AgentAlerts.Events.WorkerOffline)
-				cfg.AgentAlerts.Events.CoreError = parseBoolOrDefault(rawEv, "coreError", cfg.AgentAlerts.Events.CoreError)
-				cfg.AgentAlerts.Events.CertExpiring = parseBoolOrDefault(rawEv, "certExpiring", cfg.AgentAlerts.Events.CertExpiring)
-				cfg.AgentAlerts.Events.QuotaWarning = parseBoolOrDefault(rawEv, "quotaWarning", cfg.AgentAlerts.Events.QuotaWarning)
-				cfg.AgentAlerts.Events.MaxIPAlert = parseBoolOrDefault(rawEv, "maxIpAlert", cfg.AgentAlerts.Events.MaxIPAlert)
+				cfg.AgentAlerts.Events.WorkerOffline = httpx.ParseBoolOrDefault(rawEv, "workerOffline", cfg.AgentAlerts.Events.WorkerOffline)
+				cfg.AgentAlerts.Events.CoreError = httpx.ParseBoolOrDefault(rawEv, "coreError", cfg.AgentAlerts.Events.CoreError)
+				cfg.AgentAlerts.Events.CertExpiring = httpx.ParseBoolOrDefault(rawEv, "certExpiring", cfg.AgentAlerts.Events.CertExpiring)
+				cfg.AgentAlerts.Events.QuotaWarning = httpx.ParseBoolOrDefault(rawEv, "quotaWarning", cfg.AgentAlerts.Events.QuotaWarning)
+				cfg.AgentAlerts.Events.MaxIPAlert = httpx.ParseBoolOrDefault(rawEv, "maxIpAlert", cfg.AgentAlerts.Events.MaxIPAlert)
 			}
 		}
 	}

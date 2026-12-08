@@ -1,8 +1,6 @@
 package api
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -161,30 +159,17 @@ func (rt *Router) handleShortlinkTest(w http.ResponseWriter, r *http.Request) {
 		writeFailMessage(w, http.StatusBadRequest, "请填写 Sink API Token")
 		return
 	}
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, apiURL+"/api/link/list?limit=1", nil)
-	if err != nil {
-		writeFailMessage(w, http.StatusBadRequest, "Sink 服务地址无效")
-		return
-	}
-	req.Header.Set("Authorization", "Bearer "+apiToken)
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "MiHub/ShortLink")
-	resp, err := netutil.SafeFetch(r.Context(), req, netutil.FetchOptions{
-		Timeout:             10 * time.Second,
-		AllowPrivateForTest: rt.allowPrivateFetchForTest,
-		Transport:           rt.testHTTPTransport,
-	})
+	status, _, err := rt.sinkDoJSON(r.Context(), sinkConfig{APIURL: apiURL, APIToken: apiToken}, http.MethodGet, apiURL+"/api/link/list?limit=1", nil)
 	if err != nil {
 		writeFailMessage(w, http.StatusBadRequest, "连接 Sink 服务失败: "+err.Error())
 		return
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode == 401 || resp.StatusCode == 403 {
+	if status == 401 || status == 403 {
 		writeFailMessage(w, http.StatusBadRequest, "Sink Token 验证失败，请检查 NUXT_SITE_TOKEN 是否正确")
 		return
 	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		writeFailMessage(w, http.StatusBadGateway, fmt.Sprintf("Sink 服务返回异常: HTTP %d", resp.StatusCode))
+	if status < 200 || status >= 300 {
+		writeFailMessage(w, http.StatusBadGateway, fmt.Sprintf("Sink 服务返回异常: HTTP %d", status))
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"success": true, "message": fmt.Sprintf("连接成功 (%s)", apiURL), "apiUrl": apiURL})
@@ -246,37 +231,20 @@ func (rt *Router) handleShortlinkCreate(w http.ResponseWriter, r *http.Request) 
 	if comment := profileShortLinkComment(resolvedProfileID); comment != "" {
 		payloadMap["comment"] = comment
 	}
-	payloadBytes, _ := json.Marshal(payloadMap)
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, apiURL+"/api/link/create", bytes.NewReader(payloadBytes))
-	if err != nil {
-		writeFailMessage(w, http.StatusBadRequest, "Sink 服务地址无效")
-		return
-	}
-	req.Header.Set("Authorization", "Bearer "+apiToken)
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
-	resp, err := netutil.SafeFetch(r.Context(), req, netutil.FetchOptions{
-		Timeout:             10 * time.Second,
-		AllowPrivateForTest: rt.allowPrivateFetchForTest,
-		Transport:           rt.testHTTPTransport,
-	})
+	status, respData, err := rt.sinkDoJSON(r.Context(), sinkConfig{APIURL: apiURL, APIToken: apiToken}, http.MethodPost, apiURL+"/api/link/create", payloadMap)
 	if err != nil {
 		writeFailMessage(w, http.StatusBadRequest, "连接 Sink 服务失败: "+err.Error())
 		return
 	}
-	defer resp.Body.Close()
-
-	var respData map[string]any
-	_ = json.NewDecoder(io.LimitReader(resp.Body, 256<<10)).Decode(&respData)
-	if resp.StatusCode == 401 || resp.StatusCode == 403 {
+	if status == 401 || status == 403 {
 		writeFailMessage(w, http.StatusBadRequest, "Sink Token 无效或已过期")
 		return
 	}
-	if resp.StatusCode == 409 {
+	if status == 409 {
 		writeFailMessage(w, http.StatusConflict, fmt.Sprintf("自定义后缀 %q 已被占用", slug))
 		return
 	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+	if status < 200 || status >= 300 {
 		detail := trimmedStr(respData, "message")
 		if detail == "" {
 			detail = trimmedStr(respData, "error")
@@ -289,7 +257,7 @@ func (rt *Router) handleShortlinkCreate(w http.ResponseWriter, r *http.Request) 
 			writeFailMessage(w, http.StatusConflict, fmt.Sprintf("自定义后缀 %q 已被占用", slug))
 			return
 		}
-		msg := fmt.Sprintf("Sink 服务返回错误 (HTTP %d)", resp.StatusCode)
+		msg := fmt.Sprintf("Sink 服务返回错误 (HTTP %d)", status)
 		if detail != "" {
 			msg += ": " + detail
 		}

@@ -249,3 +249,41 @@ func TestTurnstileAndRateLimit(t *testing.T) {
 		t.Fatalf("expected trusted loopback proxy header IP 203.0.113.99, got %q", got)
 	}
 }
+
+func TestRequestOriginHelpers(t *testing.T) {
+	// Untrusted peer cannot spoof X-Forwarded-Host / X-Forwarded-Proto.
+	untrusted := httptest.NewRequest(http.MethodGet, "http://panel.local/test", nil)
+	untrusted.RemoteAddr = "198.51.100.10:1234"
+	untrusted.Host = "panel.local:8080"
+	untrusted.Header.Set("X-Forwarded-Host", "evil.example.com")
+	untrusted.Header.Set("X-Forwarded-Proto", "https")
+	if got := auth.RequestOrigin(untrusted); got != "http://panel.local:8080" {
+		t.Fatalf("expected untrusted origin http://panel.local:8080, got %q", got)
+	}
+
+	// Trusted loopback proxy honors X-Forwarded-Host / X-Forwarded-Proto.
+	trusted := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:18080/test", nil)
+	trusted.RemoteAddr = "127.0.0.1:55555"
+	trusted.Host = "127.0.0.1:18080"
+	trusted.Header.Set("X-Forwarded-Host", "sub.example.com, proxy.internal")
+	trusted.Header.Set("X-Forwarded-Proto", "https")
+	if got := auth.RequestOrigin(trusted); got != "https://sub.example.com" {
+		t.Fatalf("expected trusted origin https://sub.example.com, got %q", got)
+	}
+
+	// Empty host in HostPort (":8080") is rejected cleanly.
+	portOnly := httptest.NewRequest(http.MethodGet, "http://localhost/test", nil)
+	portOnly.RemoteAddr = "198.51.100.10:1234"
+	portOnly.Host = ":8080"
+	if got := auth.RequestOrigin(portOnly); got != "" {
+		t.Fatalf("expected empty origin for host ':8080', got %q", got)
+	}
+
+	// ResolvePublicOrRequestOrigin prefers configured publicURL.
+	if got := auth.ResolvePublicOrRequestOrigin(trusted, "https://public.mihub.test/"); got != "https://public.mihub.test" {
+		t.Fatalf("expected publicURL override, got %q", got)
+	}
+	if got := auth.ResolvePublicOrRequestOrigin(nil, ""); got != "" {
+		t.Fatalf("expected empty origin for nil request and empty publicURL, got %q", got)
+	}
+}

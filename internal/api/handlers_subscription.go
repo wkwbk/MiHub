@@ -497,9 +497,9 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 			scopeID = trimmedStr(profile, "id")
 		}
 		ipHashBytes := sha256.Sum256([]byte(clientIPSimple(r)))
-		guardKey := fmt.Sprintf("sub_fetch_guard:%s:%s:%s", scopeID, hex.EncodeToString(ipHashBytes[:8]), targetFormat)
+		guardKey := fmt.Sprintf("%s%s:%s:%s", repo.CachePrefixSubFetchGuard, scopeID, hex.EncodeToString(ipHashBytes[:8]), targetFormat)
 		rqSum := sha256.Sum256([]byte(r.URL.RawQuery))
-		respCacheKey = fmt.Sprintf("sub_resp_cache:%s:%s:%s", scopeID, targetFormat, hex.EncodeToString(rqSum[:8]))
+		respCacheKey = fmt.Sprintf("%s%s:%s:%s", repo.CachePrefixSubResp, scopeID, targetFormat, hex.EncodeToString(rqSum[:8]))
 		cooldownDur = time.Duration(minIntervalMinutes) * time.Minute
 		if !forceRefresh {
 			if entry, active, err := rt.cache.GetEntry(r.Context(), guardKey); err == nil && active {

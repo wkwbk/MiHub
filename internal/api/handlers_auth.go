@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/auth"
+	"github.com/wkwbk/MiHub/internal/httpx"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
@@ -43,7 +44,7 @@ func (rt *Router) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 	body, err := readJSONWithLimit(w, r, maxAuthBodyBytes)
 	if err != nil {
-		if _, ok := err.(bodyTooLargeError); ok {
+		if errors.Is(err, httpx.ErrBodyTooLarge) {
 			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": err.Error()})
 			return
 		}
@@ -337,7 +338,7 @@ func (rt *Router) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 
 	body, err := readJSONWithLimit(w, r, maxAuthBodyBytes)
 	if err != nil {
-		if _, ok := err.(bodyTooLargeError); ok {
+		if errors.Is(err, httpx.ErrBodyTooLarge) {
 			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"success": false, "error": err.Error()})
 			return
 		}
@@ -469,7 +470,7 @@ func (rt *Router) handleTwoFactorEnable(w http.ResponseWriter, r *http.Request) 
 	}
 	body, err := readJSONWithLimit(w, r, maxAuthBodyBytes)
 	if err != nil {
-		if _, ok := err.(bodyTooLargeError); ok {
+		if errors.Is(err, httpx.ErrBodyTooLarge) {
 			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": err.Error()})
 			return
 		}
@@ -549,7 +550,7 @@ func (rt *Router) handleTwoFactorDisable(w http.ResponseWriter, r *http.Request)
 	}
 	body, err := readJSONWithLimit(w, r, maxAuthBodyBytes)
 	if err != nil {
-		if _, ok := err.(bodyTooLargeError); ok {
+		if errors.Is(err, httpx.ErrBodyTooLarge) {
 			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": err.Error()})
 			return
 		}

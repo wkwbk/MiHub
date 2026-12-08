@@ -11,9 +11,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/wkwbk/MiHub/internal/db"
+	"github.com/wkwbk/MiHub/internal/httpx"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
@@ -93,10 +93,6 @@ func (s *Service) effectiveR2TestOptions() WebdavTestOptions {
 		return s.r2Opt
 	}
 	return s.webdavOpt
-}
-
-func nowISO() string {
-	return time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
 }
 
 // SanitizeSettings deep-clones settings and strips instance-bound credentials and runtime metadata,
@@ -209,7 +205,7 @@ func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayloa
 		App:               "MiHub",
 		Type:              "mihub-backup",
 		Scope:             scope,
-		ExportedAt:        nowISO(),
+		ExportedAt:        httpx.NowISO(),
 		Source:            map[string]any{"storageType": "sqlite", "trigger": trigger},
 		AgentBackupStatus: agentStatus,
 		Data:              dataBlock,

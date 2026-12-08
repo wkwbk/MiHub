@@ -12,6 +12,14 @@ import (
 	"github.com/wkwbk/MiHub/internal/db"
 )
 
+const (
+	CachePrefixSubFetchGuard  = "sub_fetch_guard:"
+	CachePrefixSubResp        = "sub_resp_cache:"
+	CachePrefixPublicPreview  = "public_preview_"
+	CacheKeyWebdavLastChecked = "mihub_webdav_backup_last_checked"
+	CacheKeyR2LastChecked     = "mihub_r2_backup_last_checked"
+)
+
 // CacheEntry holds a cache value together with storage metadata.
 type CacheEntry struct {
 	Key       string
@@ -343,4 +351,42 @@ func (r *CacheRepo) UpdateJSONAtomic(
 		}
 		return nil
 	})
+}
+
+// InvalidateNodeCaches clears derived node, response, guard, and preview caches while preserving
+// protective node_cache_* entries for enabled remote subscriptions (except excludeSubIDs).
+func InvalidateNodeCaches(ctx context.Context, cache *CacheRepo, data *DataRepo, excludeSubIDs ...string) {
+	if cache == nil {
+		return
+	}
+	excluded := make(map[string]struct{}, len(excludeSubIDs))
+	for _, id := range excludeSubIDs {
+		if t := strings.TrimSpace(id); t != "" {
+			excluded[t] = struct{}{}
+		}
+	}
+	preserve := make(map[string]struct{})
+	if data != nil {
+		if subs, err := data.ListRemoteSubscriptions(ctx); err == nil {
+			for _, sub := range subs {
+				enc, _ := sub["enableNodeCache"].(bool)
+				if !enc {
+					continue
+				}
+				id, _ := sub["id"].(string)
+				id = strings.TrimSpace(id)
+				if id == "" {
+					continue
+				}
+				if _, skip := excluded[id]; skip {
+					continue
+				}
+				preserve[BuildSubscriptionNodeCacheKey(id)] = struct{}{}
+			}
+		}
+	}
+	_, _ = cache.DeleteNodeCaches(ctx, preserve)
+	_, _ = cache.DeleteByPrefix(ctx, CachePrefixSubFetchGuard)
+	_, _ = cache.DeleteByPrefix(ctx, CachePrefixSubResp)
+	_, _ = cache.DeleteByPrefix(ctx, CachePrefixPublicPreview)
 }

@@ -509,6 +509,17 @@ func SortItemsBySortIndex(items []map[string]any) {
 	})
 }
 
+// MaxSortIndex returns the maximum finite non-negative sortIndex across items (0 if none).
+func MaxSortIndex(items []map[string]any) float64 {
+	maxVal := 0.0
+	for _, item := range items {
+		if si, ok := ToFloat64(item["sortIndex"]); ok && si > maxVal {
+			maxVal = si
+		}
+	}
+	return maxVal
+}
+
 // GenerateProfileLinkID generates a random p_<12 hex> identifier.
 func GenerateProfileLinkID() string {
 	var b [6]byte

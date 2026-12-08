@@ -497,3 +497,53 @@ func TestListRemoteSubscriptionsAndManualNodesSingleTable(t *testing.T) {
 		t.Fatalf("unexpected ListRemoteManualNodes result: %+v", nodes)
 	}
 }
+
+func TestInvalidateNodeCachesAndMaxSortIndex(t *testing.T) {
+	ctx := context.Background()
+	database := openTestDB(t)
+	cache := repo.NewCacheRepo(database)
+	data := repo.NewDataRepo(database)
+
+	if err := data.PutManyResources(ctx, []map[string]any{
+		{"id": "sub-keep", "name": "Keep", "url": "https://example.com/keep", "enableNodeCache": true, "sortIndex": 3},
+		{"id": "sub-excl", "name": "Excl", "url": "https://example.com/excl", "enableNodeCache": true, "sortIndex": "7.5"},
+		{"id": "sub-plain", "name": "Plain", "url": "https://example.com/plain", "enableNodeCache": false, "sortIndex": 2},
+	}); err != nil {
+		t.Fatalf("PutManyResources: %v", err)
+	}
+
+	subs, err := data.ListRemoteSubscriptions(ctx)
+	if err != nil {
+		t.Fatalf("ListRemoteSubscriptions: %v", err)
+	}
+	if maxSI := repo.MaxSortIndex(subs); maxSI != 7.5 {
+		t.Fatalf("expected MaxSortIndex=7.5, got %v", maxSI)
+	}
+	if maxEmpty := repo.MaxSortIndex(nil); maxEmpty != 0 {
+		t.Fatalf("expected MaxSortIndex(nil)=0, got %v", maxEmpty)
+	}
+
+	keepKey := repo.BuildSubscriptionNodeCacheKey("sub-keep")
+	exclKey := repo.BuildSubscriptionNodeCacheKey("sub-excl")
+	plainKey := repo.BuildSubscriptionNodeCacheKey("sub-plain")
+	guardKey := repo.CachePrefixSubFetchGuard + "g1"
+	respKey := repo.CachePrefixSubResp + "r1"
+	prevKey := repo.CachePrefixPublicPreview + "p1"
+
+	for _, k := range []string{keepKey, exclKey, plainKey, guardKey, respKey, prevKey} {
+		if err := cache.PutJSON(ctx, k, map[string]any{"ok": true}, nil); err != nil {
+			t.Fatalf("PutJSON(%s): %v", k, err)
+		}
+	}
+
+	repo.InvalidateNodeCaches(ctx, cache, data, "sub-excl")
+
+	if _, found, _ := cache.GetEntry(ctx, keepKey); !found {
+		t.Fatalf("expected %s to be preserved", keepKey)
+	}
+	for _, cleared := range []string{exclKey, plainKey, guardKey, respKey, prevKey} {
+		if _, found, _ := cache.GetEntry(ctx, cleared); found {
+			t.Fatalf("expected %s to be cleared", cleared)
+		}
+	}
+}

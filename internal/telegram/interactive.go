@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/auth"
+	"github.com/wkwbk/MiHub/internal/httpx"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
@@ -119,7 +121,7 @@ func tgDecodeCallbackArg(s string) string {
 
 func tgItemEnabled(item map[string]any) bool {
 	if v, ok := item["enabled"]; ok {
-		return toBoolFlag(v)
+		return httpx.ToBoolFlag(v)
 	}
 	return true
 }
@@ -128,7 +130,7 @@ func tgItemProtocol(item map[string]any) string {
 	if repo.IsRemoteSubscriptionRecord(item) {
 		return "订阅"
 	}
-	u := strings.TrimSpace(strVal(item, "url"))
+	u := strings.TrimSpace(httpx.StrVal(item, "url"))
 	if idx := strings.Index(u, "://"); idx > 0 {
 		return strings.ToUpper(u[:idx])
 	}
@@ -173,11 +175,11 @@ func tgGetBoundProfileID(tgCfg map[string]any, userID string) string {
 		return ""
 	}
 	if bp, ok := tgCfg["boundProfiles"].(map[string]any); ok && bp != nil {
-		if v := trimmedStr(bp, userID); v != "" {
+		if v := httpx.TrimmedStr(bp, userID); v != "" {
 			return v
 		}
 	}
-	return trimmedStr(tgCfg, "boundProfileId")
+	return httpx.TrimmedStr(tgCfg, "boundProfileId")
 }
 
 func tgSetBoundProfileID(settingsMain, tgCfg map[string]any, userID, profileID string) {
@@ -190,7 +192,7 @@ func tgSetBoundProfileID(settingsMain, tgCfg map[string]any, userID, profileID s
 	}
 	if profileID == "" {
 		delete(bp, userID)
-		if trimmedStr(tgCfg, "boundProfileId") != "" {
+		if httpx.TrimmedStr(tgCfg, "boundProfileId") != "" {
 			delete(tgCfg, "boundProfileId")
 		}
 	} else {
@@ -206,7 +208,7 @@ func tgFindProfileByID(profiles []map[string]any, id string) map[string]any {
 		return nil
 	}
 	for _, p := range profiles {
-		if strVal(p, "id") == id {
+		if httpx.StrVal(p, "id") == id {
 			return p
 		}
 	}
@@ -214,7 +216,7 @@ func tgFindProfileByID(profiles []map[string]any, id string) map[string]any {
 }
 
 func tgProfilePublicID(profile map[string]any) string {
-	return trimmedStr(profile, "linkId")
+	return httpx.TrimmedStr(profile, "linkId")
 }
 
 func tgProfileSubURL(origin, subPath string, profile map[string]any) string {
@@ -238,9 +240,9 @@ func tgProfileMatchQuery(profiles []map[string]any, query string) map[string]any
 		return profiles[idx-1]
 	}
 	for _, p := range profiles {
-		if strings.EqualFold(trimmedStr(p, "linkId"), q) ||
-			strings.EqualFold(trimmedStr(p, "id"), q) ||
-			strings.EqualFold(trimmedStr(p, "name"), q) {
+		if strings.EqualFold(httpx.TrimmedStr(p, "linkId"), q) ||
+			strings.EqualFold(httpx.TrimmedStr(p, "id"), q) ||
+			strings.EqualFold(httpx.TrimmedStr(p, "name"), q) {
 			return p
 		}
 	}
@@ -251,7 +253,7 @@ func tgProfileContainsID(profile map[string]any, field, itemID string) bool {
 	if profile == nil || itemID == "" {
 		return false
 	}
-	for _, id := range toStringSlice(profile[field]) {
+	for _, id := range httpx.ToStringSlice(profile[field]) {
 		if id == itemID {
 			return true
 		}
@@ -562,7 +564,7 @@ func (s *Service) tgRenderList(ctx context.Context, botToken, chatID, userID str
 	var b strings.Builder
 	fmt.Fprintf(&b, "📋 <b>%s</b> (%d 个)\n第 %d/%d 页", html.EscapeString(title), len(filtered), page+1, totalPages)
 	if boundProfile != nil {
-		fmt.Fprintf(&b, " | 绑定: %s", html.EscapeString(strVal(boundProfile, "name")))
+		fmt.Fprintf(&b, " | 绑定: %s", html.EscapeString(httpx.StrVal(boundProfile, "name")))
 	}
 	b.WriteString("\n\n")
 
@@ -570,7 +572,7 @@ func (s *Service) tgRenderList(ctx context.Context, botToken, chatID, userID str
 	for i := startIdx; i < endIdx; i++ {
 		entry := filtered[i]
 		it := entry.item
-		name := strVal(it, "name")
+		name := httpx.StrVal(it, "name")
 		if name == "" {
 			name = "未命名"
 		}
@@ -579,7 +581,7 @@ func (s *Service) tgRenderList(ctx context.Context, botToken, chatID, userID str
 			statusIcon = "⛔"
 		}
 		linkIcon := ""
-		if boundProfile != nil && tgProfileContainsID(boundProfile, boundField, strVal(it, "id")) {
+		if boundProfile != nil && tgProfileContainsID(boundProfile, boundField, httpx.StrVal(it, "id")) {
 			linkIcon = "🔗"
 		}
 		typeIcon := "🚀 "
@@ -663,9 +665,9 @@ func (s *Service) tgRenderItemActions(ctx context.Context, botToken, chatID, use
 		typeLabel = "订阅"
 	}
 	enabled := tgItemEnabled(it)
-	inProfile := boundProfile != nil && tgProfileContainsID(boundProfile, boundField, strVal(it, "id"))
+	inProfile := boundProfile != nil && tgProfileContainsID(boundProfile, boundField, httpx.StrVal(it, "id"))
 
-	name := strVal(it, "name")
+	name := httpx.StrVal(it, "name")
 	if name == "" {
 		name = "未命名"
 	}
@@ -709,9 +711,9 @@ func (s *Service) tgRenderItemActions(ctx context.Context, botToken, chatID, use
 	}
 	if boundProfile != nil {
 		if inProfile {
-			fmt.Fprintf(&b, "订阅组 (%s): 🔗 已关联\n", html.EscapeString(strVal(boundProfile, "name")))
+			fmt.Fprintf(&b, "订阅组 (%s): 🔗 已关联\n", html.EscapeString(httpx.StrVal(boundProfile, "name")))
 		} else {
-			fmt.Fprintf(&b, "订阅组 (%s): 未关联\n", html.EscapeString(strVal(boundProfile, "name")))
+			fmt.Fprintf(&b, "订阅组 (%s): 未关联\n", html.EscapeString(httpx.StrVal(boundProfile, "name")))
 		}
 	}
 
@@ -839,7 +841,7 @@ func (s *Service) tgApplyTagOperation(ctx context.Context, itemType, tagName, op
 		var ids []string
 		for _, it := range items {
 			if tgItemHasTag(it, tagName) {
-				if id := strVal(it, "id"); id != "" {
+				if id := httpx.StrVal(it, "id"); id != "" {
 					ids = append(ids, id)
 				}
 			}
@@ -855,7 +857,7 @@ func (s *Service) tgApplyTagOperation(ctx context.Context, itemType, tagName, op
 		} else {
 			_, _ = s.data.PruneManualNodeRefsFromProfiles(ctx, ids)
 		}
-		invalidateNodeCaches(ctx, s.cache, s.data)
+		repo.InvalidateNodeCaches(ctx, s.cache, s.data)
 		return len(ids)
 	}
 
@@ -892,7 +894,7 @@ func (s *Service) tgApplyTagOperation(ctx context.Context, itemType, tagName, op
 	if err := s.data.PutManyResources(ctx, changed); err != nil {
 		return 0
 	}
-	invalidateNodeCaches(ctx, s.cache, s.data)
+	repo.InvalidateNodeCaches(ctx, s.cache, s.data)
 	return len(changed)
 }
 
@@ -910,7 +912,7 @@ func (s *Service) tgRenderBindPanel(ctx context.Context, botToken, chatID, userI
 	var b strings.Builder
 	b.WriteString("🔗 <b>绑定订阅组</b>\n\n")
 	if bp := tgFindProfileByID(profiles, boundID); bp != nil {
-		fmt.Fprintf(&b, "当前绑定: <b>%s</b>\n", html.EscapeString(strVal(bp, "name")))
+		fmt.Fprintf(&b, "当前绑定: <b>%s</b>\n", html.EscapeString(httpx.StrVal(bp, "name")))
 	} else {
 		b.WriteString("当前未绑定订阅组\n")
 	}
@@ -918,8 +920,8 @@ func (s *Service) tgRenderBindPanel(ctx context.Context, botToken, chatID, userI
 
 	var rows [][]tgInlineButton
 	for _, p := range profiles {
-		pid := strVal(p, "id")
-		pname := strVal(p, "name")
+		pid := httpx.StrVal(p, "id")
+		pname := httpx.StrVal(p, "name")
 		if pname == "" {
 			pname = pid
 		}
@@ -942,8 +944,8 @@ func (s *Service) tgRenderBindPanel(ctx context.Context, botToken, chatID, userI
 
 func (s *Service) tgRenderProfiles(r *http.Request, botToken, chatID string, messageID int64, settingsMain map[string]any, page int) {
 	ctx := r.Context()
-	origin := strings.TrimRight(resolvePublicOrRequestOrigin(r, s.publicURL), "/")
-	subPath := trimmedStr(settingsMain, "profileToken")
+	origin := strings.TrimRight(auth.ResolvePublicOrRequestOrigin(r, s.publicURL), "/")
+	subPath := httpx.TrimmedStr(settingsMain, "profileToken")
 	if subPath == "" {
 		subPath = "sub"
 	}
@@ -978,7 +980,7 @@ func (s *Service) tgRenderProfiles(r *http.Request, botToken, chatID string, mes
 
 	for i := startIdx; i < endIdx; i++ {
 		p := profiles[i]
-		name := trimmedStr(p, "name")
+		name := httpx.TrimmedStr(p, "name")
 		if name == "" {
 			name = tgProfilePublicID(p)
 		}
@@ -987,7 +989,7 @@ func (s *Service) tgRenderProfiles(r *http.Request, botToken, chatID string, mes
 			prefix = "• ⛔ "
 		}
 		subURL := tgProfileSubURL(origin, subPath, p)
-		shortLink := trimmedStr(p, "shortLink")
+		shortLink := httpx.TrimmedStr(p, "shortLink")
 		fmt.Fprintf(&b, "%s<b>%s</b>\n", prefix, html.EscapeString(name))
 		if subURL != "" {
 			fmt.Fprintf(&b, "🔗 <code>%s</code>\n", html.EscapeString(subURL))
@@ -1049,9 +1051,9 @@ func (s *Service) tgRenderSubLinks(r *http.Request, botToken, chatID string, mes
 
 func (s *Service) tgRenderSubLinksPage(r *http.Request, botToken, chatID string, messageID int64, settingsMain map[string]any, page int) {
 	ctx := r.Context()
-	origin := strings.TrimRight(resolvePublicOrRequestOrigin(r, s.publicURL), "/")
-	tok := trimmedStr(settingsMain, "myToken")
-	subPath := trimmedStr(settingsMain, "profileToken")
+	origin := strings.TrimRight(auth.ResolvePublicOrRequestOrigin(r, s.publicURL), "/")
+	tok := httpx.TrimmedStr(settingsMain, "myToken")
+	subPath := httpx.TrimmedStr(settingsMain, "profileToken")
 	if subPath == "" {
 		subPath = "sub"
 	}
@@ -1087,7 +1089,7 @@ func (s *Service) tgRenderSubLinksPage(r *http.Request, botToken, chatID string,
 		fmt.Fprintf(&b, "<b>订阅组 (%d):</b>\n", len(profiles))
 		for i := startIdx; i < endIdx; i++ {
 			p := profiles[i]
-			name := trimmedStr(p, "name")
+			name := httpx.TrimmedStr(p, "name")
 			if name == "" {
 				name = tgProfilePublicID(p)
 			}
@@ -1096,7 +1098,7 @@ func (s *Service) tgRenderSubLinksPage(r *http.Request, botToken, chatID string,
 				prefix = "• ⛔ "
 			}
 			subURL := tgProfileSubURL(origin, subPath, p)
-			shortLink := trimmedStr(p, "shortLink")
+			shortLink := httpx.TrimmedStr(p, "shortLink")
 			fmt.Fprintf(&b, "%s<b>%s</b>\n", prefix, html.EscapeString(name))
 			if subURL != "" {
 				fmt.Fprintf(&b, "<code>%s</code>\n", html.EscapeString(subURL))
@@ -1140,7 +1142,7 @@ func (s *Service) tgSetAllEnabled(ctx context.Context, enabled bool) int {
 	if err := s.data.PutManyResources(ctx, changed); err != nil {
 		return 0
 	}
-	invalidateNodeCaches(ctx, s.cache, s.data)
+	repo.InvalidateNodeCaches(ctx, s.cache, s.data)
 	return len(changed)
 }
 
@@ -1148,7 +1150,7 @@ func (s *Service) tgDeleteAllResources(ctx context.Context) int {
 	all, _ := s.data.ListResources(ctx)
 	var subIDs, nodeIDs, allIDs []string
 	for _, it := range all {
-		id := strVal(it, "id")
+		id := httpx.StrVal(it, "id")
 		if id == "" {
 			continue
 		}
@@ -1171,7 +1173,7 @@ func (s *Service) tgDeleteAllResources(ctx context.Context) int {
 	if len(nodeIDs) > 0 {
 		_, _ = s.data.PruneManualNodeRefsFromProfiles(ctx, nodeIDs)
 	}
-	invalidateNodeCaches(ctx, s.cache, s.data)
+	repo.InvalidateNodeCaches(ctx, s.cache, s.data)
 	return len(allIDs)
 }
 
@@ -1188,7 +1190,7 @@ func (s *Service) tgAutoLinkToBoundProfile(ctx context.Context, userID string, t
 	if profile == nil {
 		return
 	}
-	existing := toStringSlice(profile[field])
+	existing := httpx.ToStringSlice(profile[field])
 	seen := map[string]struct{}{}
 	for _, id := range existing {
 		seen[id] = struct{}{}
@@ -1343,7 +1345,7 @@ func (s *Service) handleTelegramCallbackQuery(r *http.Request, cbID, chatID, use
 		nextEnabled := !tgItemEnabled(it)
 		it["enabled"] = nextEnabled
 		_ = s.data.PutResource(ctx, it)
-		invalidateNodeCaches(ctx, s.cache, s.data)
+		repo.InvalidateNodeCaches(ctx, s.cache, s.data)
 		toast := "已启用"
 		if !nextEnabled {
 			toast = "已禁用"
@@ -1368,7 +1370,7 @@ func (s *Service) handleTelegramCallbackQuery(r *http.Request, cbID, chatID, use
 		if itemType == "sub" {
 			label = "订阅链接"
 		}
-		_ = s.sendTelegramHTML(ctx, botToken, chatID, fmt.Sprintf("📋 <b>%s</b>\n\n<code>%s</code>", label, html.EscapeString(strVal(items[idx], "url"))))
+		_ = s.sendTelegramHTML(ctx, botToken, chatID, fmt.Sprintf("📋 <b>%s</b>\n\n<code>%s</code>", label, html.EscapeString(httpx.StrVal(items[idx], "url"))))
 		return
 	}
 
@@ -1393,8 +1395,8 @@ func (s *Service) handleTelegramCallbackQuery(r *http.Request, cbID, chatID, use
 		if itemType == "sub" {
 			field = "subscriptions"
 		}
-		itemID := strVal(items[idx], "id")
-		cur := toStringSlice(profile[field])
+		itemID := httpx.StrVal(items[idx], "id")
+		cur := httpx.ToStringSlice(profile[field])
 		if isUnlink {
 			next := make([]string, 0, len(cur))
 			for _, id := range cur {
@@ -1404,14 +1406,14 @@ func (s *Service) handleTelegramCallbackQuery(r *http.Request, cbID, chatID, use
 			}
 			profile[field] = next
 			_ = s.data.PutProfile(ctx, profile)
-			s.answerTelegramCallback(ctx, botToken, cbID, "已从 "+strVal(profile, "name")+" 移除", false)
+			s.answerTelegramCallback(ctx, botToken, cbID, "已从 "+httpx.StrVal(profile, "name")+" 移除", false)
 		} else {
 			if !tgProfileContainsID(profile, field, itemID) {
 				cur = append(cur, itemID)
 				profile[field] = cur
 				_ = s.data.PutProfile(ctx, profile)
 			}
-			s.answerTelegramCallback(ctx, botToken, cbID, "已添加到 "+strVal(profile, "name"), false)
+			s.answerTelegramCallback(ctx, botToken, cbID, "已添加到 "+httpx.StrVal(profile, "name"), false)
 		}
 		s.tgRenderItemActions(ctx, botToken, chatID, userID, messageID, itemType, idx, tgCfg)
 		return
@@ -1457,14 +1459,14 @@ func (s *Service) handleTelegramCallbackQuery(r *http.Request, cbID, chatID, use
 			s.answerTelegramCallback(ctx, botToken, cbID, "对象不存在", true)
 			return
 		}
-		itemID := strVal(items[idx], "id")
+		itemID := httpx.StrVal(items[idx], "id")
 		_ = s.data.DeleteResourcesByIDs(ctx, []string{itemID})
 		if itemType == "sub" {
 			_, _ = s.data.PruneSubscriptionRefsFromProfiles(ctx, []string{itemID})
 		} else {
 			_, _ = s.data.PruneManualNodeRefsFromProfiles(ctx, []string{itemID})
 		}
-		invalidateNodeCaches(ctx, s.cache, s.data)
+		repo.InvalidateNodeCaches(ctx, s.cache, s.data)
 		s.answerTelegramCallback(ctx, botToken, cbID, "已删除", false)
 		s.tgRenderList(ctx, botToken, chatID, userID, messageID, itemType, 0, "", tgCfg)
 		return
@@ -1481,9 +1483,9 @@ func (s *Service) handleTelegramCallbackQuery(r *http.Request, cbID, chatID, use
 		}
 		tgSetBoundProfileID(settingsMain, tgCfg, userID, pid)
 		_ = s.settings.PutJSON(ctx, repo.SettingsKeyMain, settingsMain)
-		s.answerTelegramCallback(ctx, botToken, cbID, "已绑定: "+strVal(profile, "name"), false)
+		s.answerTelegramCallback(ctx, botToken, cbID, "已绑定: "+httpx.StrVal(profile, "name"), false)
 		tgSendOrEdit(s, ctx, botToken, chatID, messageID,
-			fmt.Sprintf("✅ <b>绑定成功</b>\n\n已绑定到: <b>%s</b>", html.EscapeString(strVal(profile, "name"))),
+			fmt.Sprintf("✅ <b>绑定成功</b>\n\n已绑定到: <b>%s</b>", html.EscapeString(httpx.StrVal(profile, "name"))),
 			tgInlineKeyboard([][]tgInlineButton{{{Text: "🔙 返回菜单", CallbackData: "cmd_menu"}}}))
 		return
 	}

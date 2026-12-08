@@ -14,6 +14,7 @@ import (
 
 	"github.com/wkwbk/MiHub/internal/agent/notify"
 	"github.com/wkwbk/MiHub/internal/core"
+	"github.com/wkwbk/MiHub/internal/httpx"
 	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/subscription"
 )
@@ -23,10 +24,10 @@ const tgMaxFileBytes = 5 * 1024 * 1024
 var tgURLMatchRe = regexp.MustCompile(`https?://[^\s<>"'\x60]+`)
 
 func isTelegramAdminCommandAllowed(userID, chatID string, settingsMain, tgCfg map[string]any) bool {
-	if !toBoolFlag(tgCfg["allowAllUsers"]) {
+	if !httpx.ToBoolFlag(tgCfg["allowAllUsers"]) {
 		return true
 	}
-	allowedIDs := toStringSlice(tgCfg["allowedUserIds"])
+	allowedIDs := httpx.ToStringSlice(tgCfg["allowedUserIds"])
 	for _, id := range allowedIDs {
 		if strings.TrimSpace(id) == userID {
 			return true
@@ -71,7 +72,7 @@ func tgParseTargetItems(args []string, items []map[string]any) ([]map[string]any
 	seenID := make(map[string]struct{})
 	var out []map[string]any
 	addItem := func(it map[string]any) {
-		id := trimmedStr(it, "id")
+		id := httpx.TrimmedStr(it, "id")
 		if id != "" {
 			if _, dup := seenID[id]; dup {
 				return
@@ -90,7 +91,7 @@ func tgParseTargetItems(args []string, items []map[string]any) ([]map[string]any
 			continue
 		}
 		for _, it := range items {
-			if strings.EqualFold(trimmedStr(it, "id"), tok) {
+			if strings.EqualFold(httpx.TrimmedStr(it, "id"), tok) {
 				addItem(it)
 				break
 			}
@@ -131,11 +132,11 @@ func (s *Service) tgImportMixedContent(ctx context.Context, rawText, userID, tag
 	}
 	seenURLs := make(map[string]struct{}, len(existing))
 	for _, it := range existing {
-		if u := trimmedStr(it, "url"); u != "" {
+		if u := httpx.TrimmedStr(it, "url"); u != "" {
 			seenURLs[u] = struct{}{}
 		}
 	}
-	maxSort := tgMaxSortIndex(existing)
+	maxSort := repo.MaxSortIndex(existing)
 
 	nodes := core.ExtractValidNodes(rawText)
 	if len(nodes) == 0 {
@@ -149,7 +150,7 @@ func (s *Service) tgImportMixedContent(ctx context.Context, rawText, userID, tag
 		subURLs = tgExtractSubURLs(rawText)
 	}
 
-	nowStr := nowISO()
+	nowStr := httpx.NowISO()
 	cst := time.FixedZone("UTC+8", 8*3600)
 	if tagName == "" {
 		tagName = "TG-导入-" + time.Now().In(cst).Format("2006-01-02_15:04")
@@ -171,7 +172,7 @@ func (s *Service) tgImportMixedContent(ctx context.Context, rawText, userID, tag
 		if name == "" {
 			name = fmt.Sprintf("TG-%d", addedNodes+1)
 		}
-		id := randomUUID()
+		id := httpx.RandomUUID()
 		newItems = append(newItems, map[string]any{
 			"id":               id,
 			"name":             name,
@@ -193,7 +194,7 @@ func (s *Service) tgImportMixedContent(ctx context.Context, rawText, userID, tag
 			continue
 		}
 		seenURLs[su] = struct{}{}
-		id := randomUUID()
+		id := httpx.RandomUUID()
 		newItems = append(newItems, map[string]any{
 			"id":               id,
 			"name":             "TG 订阅 " + time.Now().In(cst).Format("01-02 15:04"),
@@ -219,7 +220,7 @@ func (s *Service) tgImportMixedContent(ctx context.Context, rawText, userID, tag
 		if len(addedSubIDs) > 0 && tgCfg != nil {
 			s.tgAutoLinkToBoundProfile(ctx, userID, tgCfg, "subscriptions", addedSubIDs)
 		}
-		invalidateNodeCaches(ctx, s.cache, s.data)
+		repo.InvalidateNodeCaches(ctx, s.cache, s.data)
 	}
 	return addedNodes, addedSubs, skippedDups, nil
 }
@@ -264,7 +265,7 @@ func (s *Service) tgHandleDocumentMessage(ctx context.Context, botToken, chatID,
 		reply("⚠️ 文件超过 5MB 大小限制")
 		return
 	}
-	fileID := trimmedStr(doc, "file_id")
+	fileID := httpx.TrimmedStr(doc, "file_id")
 	if fileID == "" {
 		return
 	}
@@ -277,7 +278,7 @@ func (s *Service) tgHandleDocumentMessage(ctx context.Context, botToken, chatID,
 	}
 	rawMap, _ := res.Raw.(map[string]any)
 	resultMap, _ := rawMap["result"].(map[string]any)
-	filePath := trimmedStr(resultMap, "file_path")
+	filePath := httpx.TrimmedStr(resultMap, "file_path")
 	if filePath == "" {
 		reply("❌ 无法获取 Telegram 文件路径")
 		return
@@ -301,7 +302,7 @@ func (s *Service) tgHandleDocumentMessage(ctx context.Context, botToken, chatID,
 		return
 	}
 	cst := time.FixedZone("UTC+8", 8*3600)
-	fileName := trimmedStr(doc, "file_name")
+	fileName := httpx.TrimmedStr(doc, "file_name")
 	if fileName == "" {
 		fileName = "file"
 	}
@@ -333,7 +334,7 @@ func (s *Service) tgHandleImportCmd(ctx context.Context, botToken, chatID, userI
 	raw := strings.TrimSpace(strings.Join(args, " "))
 	if repo.IsValidRemoteSubscriptionURL(raw) {
 		res := subscription.FetchSubscription(ctx, map[string]any{"url": raw}, subscription.FetchSubscriptionOptions{
-			InsecureSkipVerify:  toBoolFlag(settingsMain["skipCertVerify"]),
+			InsecureSkipVerify:  httpx.ToBoolFlag(settingsMain["skipCertVerify"]),
 			AllowPrivateForTest: s.allowPrivateFetchForTest,
 			Transport:           s.testHTTPTransport,
 		})
@@ -377,7 +378,7 @@ func (s *Service) tgHandleExportCmd(ctx context.Context, botToken, chatID string
 		if !repo.IsManualNodeRecord(it) || !tgItemEnabled(it) {
 			continue
 		}
-		if u := trimmedStr(it, "url"); u != "" {
+		if u := httpx.TrimmedStr(it, "url"); u != "" {
 			urls = append(urls, u)
 		}
 	}
@@ -421,20 +422,20 @@ func (s *Service) tgHandleSortCmd(ctx context.Context, botToken, chatID string, 
 	switch sortKey {
 	case "name":
 		sort.SliceStable(nodes, func(i, j int) bool {
-			return strings.ToLower(trimmedStr(nodes[i], "name")) < strings.ToLower(trimmedStr(nodes[j], "name"))
+			return strings.ToLower(httpx.TrimmedStr(nodes[i], "name")) < strings.ToLower(httpx.TrimmedStr(nodes[j], "name"))
 		})
 	case "protocol":
 		sort.SliceStable(nodes, func(i, j int) bool {
-			pi := core.ParseNodeInfo(trimmedStr(nodes[i], "url")).Protocol
-			pj := core.ParseNodeInfo(trimmedStr(nodes[j], "url")).Protocol
+			pi := core.ParseNodeInfo(httpx.TrimmedStr(nodes[i], "url")).Protocol
+			pj := core.ParseNodeInfo(httpx.TrimmedStr(nodes[j], "url")).Protocol
 			if pi == pj {
-				return strings.ToLower(trimmedStr(nodes[i], "name")) < strings.ToLower(trimmedStr(nodes[j], "name"))
+				return strings.ToLower(httpx.TrimmedStr(nodes[i], "name")) < strings.ToLower(httpx.TrimmedStr(nodes[j], "name"))
 			}
 			return pi < pj
 		})
 	case "time":
 		sort.SliceStable(nodes, func(i, j int) bool {
-			return trimmedStr(nodes[i], "createdAt") > trimmedStr(nodes[j], "createdAt")
+			return httpx.TrimmedStr(nodes[i], "createdAt") > httpx.TrimmedStr(nodes[j], "createdAt")
 		})
 	case "status":
 		sort.SliceStable(nodes, func(i, j int) bool {
@@ -442,7 +443,7 @@ func (s *Service) tgHandleSortCmd(ctx context.Context, botToken, chatID string, 
 			if ei != ej {
 				return ei
 			}
-			return strings.ToLower(trimmedStr(nodes[i], "name")) < strings.ToLower(trimmedStr(nodes[j], "name"))
+			return strings.ToLower(httpx.TrimmedStr(nodes[i], "name")) < strings.ToLower(httpx.TrimmedStr(nodes[j], "name"))
 		})
 	default:
 		reply("⚠️ 未知排序维度，可选：<code>name</code>、<code>protocol</code>、<code>time</code>、<code>status</code>")
@@ -455,7 +456,7 @@ func (s *Service) tgHandleSortCmd(ctx context.Context, botToken, chatID string, 
 		reply("❌ 排序保存失败: " + html.EscapeString(err.Error()))
 		return
 	}
-	invalidateNodeCaches(ctx, s.cache, s.data)
+	repo.InvalidateNodeCaches(ctx, s.cache, s.data)
 	reply(fmt.Sprintf("✅ 已按 <code>%s</code> 重排 <b>%d</b> 个手动节点", html.EscapeString(sortKey), len(nodes)))
 }
 
@@ -465,7 +466,7 @@ func (s *Service) tgFindDuplicateGroups(ctx context.Context) [][]map[string]any 
 	groupsMap := make(map[string][]map[string]any)
 	var order []string
 	for _, n := range nodes {
-		fp := tgNodeDedupFingerprint(trimmedStr(n, "url"))
+		fp := tgNodeDedupFingerprint(httpx.TrimmedStr(n, "url"))
 		if fp == "" {
 			continue
 		}
@@ -488,7 +489,7 @@ func (s *Service) tgCleanDuplicates(ctx context.Context) int {
 	var delIDs []string
 	for _, g := range groups {
 		for _, dup := range g[1:] {
-			if id := trimmedStr(dup, "id"); id != "" {
+			if id := httpx.TrimmedStr(dup, "id"); id != "" {
 				delIDs = append(delIDs, id)
 			}
 		}
@@ -498,7 +499,7 @@ func (s *Service) tgCleanDuplicates(ctx context.Context) int {
 	}
 	_ = s.data.DeleteResourcesByIDs(ctx, delIDs)
 	_, _ = s.data.PruneManualNodeRefsFromProfiles(ctx, delIDs)
-	invalidateNodeCaches(ctx, s.cache, s.data)
+	repo.InvalidateNodeCaches(ctx, s.cache, s.data)
 	return len(delIDs)
 }
 
@@ -523,7 +524,7 @@ func (s *Service) tgHandleDupCmd(ctx context.Context, botToken, chatID string, a
 			sb.WriteString(fmt.Sprintf("\n... 以及另外 %d 组", len(groups)-10))
 			break
 		}
-		sb.WriteString(fmt.Sprintf("%d. <b>%s</b> × %d\n", i+1, html.EscapeString(trimmedStr(g[0], "name")), len(g)))
+		sb.WriteString(fmt.Sprintf("%d. <b>%s</b> × %d\n", i+1, html.EscapeString(httpx.TrimmedStr(g[0], "name")), len(g)))
 	}
 	kb := tgInlineKeyboard([][]tgInlineButton{{
 		{Text: "🧹 一键清理重复", CallbackData: "cmd_dup_clean"},

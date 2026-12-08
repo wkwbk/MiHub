@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/wkwbk/MiHub/internal/core"
+	"github.com/wkwbk/MiHub/internal/httpx"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
@@ -971,28 +972,7 @@ func (rt *Router) handleProfileReorder(w http.ResponseWriter, r *http.Request, p
 // =========================================================================
 
 func toStringSlice(v any) []string {
-	switch arr := v.(type) {
-	case []string:
-		out := make([]string, 0, len(arr))
-		for _, s := range arr {
-			if t := strings.TrimSpace(s); t != "" {
-				out = append(out, t)
-			}
-		}
-		return out
-	case []any:
-		out := make([]string, 0, len(arr))
-		for _, el := range arr {
-			if s, ok := el.(string); ok {
-				if t := strings.TrimSpace(s); t != "" {
-					out = append(out, t)
-				}
-			}
-		}
-		return out
-	default:
-		return nil
-	}
+	return httpx.ToStringSlice(v)
 }
 
 func toStringSet(v any) map[string]struct{} {

@@ -5,9 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net"
 	"net/http"
@@ -19,6 +17,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/auth"
+	"github.com/wkwbk/MiHub/internal/httpx"
 	"github.com/wkwbk/MiHub/internal/logging"
 	"github.com/wkwbk/MiHub/internal/webui"
 )
@@ -27,72 +26,28 @@ const (
 	maxAuthBodyBytes = 16 * 1024
 )
 
-type bodyTooLargeError struct{}
-
-func (bodyTooLargeError) Error() string { return "Request body too large" }
-
 func writeJSON(w http.ResponseWriter, status int, payload any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(payload)
+	httpx.WriteJSON(w, status, payload)
 }
 
 func writeError(w http.ResponseWriter, status int, msg string) {
-	writeJSON(w, status, map[string]any{"error": msg})
+	httpx.WriteError(w, status, msg)
 }
 
 func readJSONWithLimit(w http.ResponseWriter, r *http.Request, maxBytes int64) (map[string]any, error) {
-	reader := http.MaxBytesReader(w, r.Body, maxBytes)
-	defer reader.Close()
-	raw, err := io.ReadAll(reader)
-	if err != nil {
-		var maxErr *http.MaxBytesError
-		if errors.As(err, &maxErr) {
-			return nil, bodyTooLargeError{}
-		}
-		return nil, err
-	}
-	if len(strings.TrimSpace(string(raw))) == 0 {
-		return map[string]any{}, nil
-	}
-	var out map[string]any
-	if err := json.Unmarshal(raw, &out); err != nil {
-		return nil, err
-	}
-	if out == nil {
-		out = map[string]any{}
-	}
-	return out, nil
+	return httpx.ReadJSONWithLimit(w, r, maxBytes)
 }
 
 func requestScheme(r *http.Request) string {
-	if r.TLS != nil || (auth.IsTrustedProxyRequest(r) && strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https")) {
-		return "https"
-	}
-	return "http"
+	return auth.RequestScheme(r)
 }
 
 func requestOrigin(r *http.Request) string {
-	host := strings.TrimSpace(r.Host)
-	if auth.IsTrustedProxyRequest(r) {
-		if xfHost := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Host"), ",")[0]); xfHost != "" {
-			host = xfHost
-		}
-	}
-	if host == "" {
-		return ""
-	}
-	return requestScheme(r) + "://" + host
+	return auth.RequestOrigin(r)
 }
 
 func resolvePublicOrRequestOrigin(r *http.Request, publicURL string) string {
-	if trimmed := strings.TrimRight(strings.TrimSpace(publicURL), "/"); trimmed != "" {
-		return trimmed
-	}
-	if r == nil {
-		return ""
-	}
-	return requestOrigin(r)
+	return auth.ResolvePublicOrRequestOrigin(r, publicURL)
 }
 
 func isLoopbackHostname(hostport string) bool {
@@ -203,11 +158,6 @@ func extractErrorReason(contentType string, body []byte) string {
 	return logging.ScrubText(strings.TrimSpace(firstLine), false, 240)
 }
 
-// RequestLogMiddleware logs failed (>=400) or slow (>=2s) HTTP requests without leaking query params or tokens.
-func RequestLogMiddleware(logger *log.Logger, next http.Handler) http.Handler {
-	return requestLogMiddlewareWithManager(nil, logger, next)
-}
-
 func requestLogMiddlewareWithManager(logMgr *logging.Manager, logger *log.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		reqID := resolveOrGenerateReqID(r)
@@ -279,11 +229,6 @@ func requestLogMiddlewareWithManager(logMgr *logging.Manager, logger *log.Logger
 			logger.Printf("[http] method=%s path=%s status=%d duration_ms=%d req_id=%s", r.Method, r.URL.Path, status, dur.Milliseconds(), reqID)
 		}
 	})
-}
-
-// RecoverMiddleware catches panics and returns a 500 JSON error.
-func RecoverMiddleware(logger *log.Logger, next http.Handler) http.Handler {
-	return recoverMiddlewareWithManager(nil, logger, next)
 }
 
 func recoverMiddlewareWithManager(logMgr *logging.Manager, logger *log.Logger, next http.Handler) http.Handler {

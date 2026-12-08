@@ -19,8 +19,6 @@ import (
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
-const webdavLastCheckedCacheKey = "mihub_webdav_backup_last_checked"
-
 var hrefElementRe = regexp.MustCompile(`(?is)<[^:>]*:?href[^>]*>([^<]+)</[^:>]*:?href>`)
 
 func parseWebdavConfig(raw map[string]any) WebdavConfig {
@@ -335,7 +333,7 @@ func (b webdavBackend) meta() remoteMeta {
 		logLabel:            "webdav",
 		displayLabel:        "WebDAV",
 		settingsKey:         "webdavBackup",
-		cacheKey:            webdavLastCheckedCacheKey,
+		cacheKey:            repo.CacheKeyWebdavLastChecked,
 		backupScope:         b.cfg.BackupScope,
 		filenameTemplate:    b.cfg.FilenameTemplate,
 		includeAgentState:   b.cfg.IncludeAgentState,

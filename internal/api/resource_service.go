@@ -88,16 +88,6 @@ func minPeerSortIndex(peers []map[string]any) int {
 	return minVal
 }
 
-func maxPeerSortIndex(peers []map[string]any) float64 {
-	maxVal := 0.0
-	for _, p := range peers {
-		if si, ok := repo.ToFloat64(p["sortIndex"]); ok && si > maxVal {
-			maxVal = si
-		}
-	}
-	return maxVal
-}
-
 func computeNewSortIndex(items []map[string]any, body map[string]any, mode sortInsertMode) any {
 	if si, ok := repo.ToFloat64(body["sortIndex"]); ok && !math.IsNaN(si) && !math.IsInf(si, 0) {
 		return si
@@ -106,7 +96,7 @@ func computeNewSortIndex(items []map[string]any, body map[string]any, mode sortI
 		if len(items) == 0 {
 			return float64(1)
 		}
-		return maxPeerSortIndex(items) + 1
+		return repo.MaxSortIndex(items) + 1
 	}
 	if len(items) > 0 {
 		return minPeerSortIndex(items) - 1
@@ -633,14 +623,14 @@ func (rt *Router) createProfile(ctx context.Context, body map[string]any, opts p
 			"notifyOnAccess": notifyOnAccess,
 			"linkId":         trimmedStr(body, "linkId"),
 			"subscriptions":  subIDs,
-			"manualNodes":   mnIDs,
-			"subProfiles":   []any{},
-			"target":        target,
-			"sortIndex":     computeNewSortIndex(allProfiles, body, opts.sortMode),
-			"downloadCount": int64(0),
-			"configVersion": int64(1),
-			"createdAt":     now,
-			"updatedAt":     now,
+			"manualNodes":    mnIDs,
+			"subProfiles":    []any{},
+			"target":         target,
+			"sortIndex":      computeNewSortIndex(allProfiles, body, opts.sortMode),
+			"downloadCount":  int64(0),
+			"configVersion":  int64(1),
+			"createdAt":      now,
+			"updatedAt":      now,
 		}
 	} else {
 		base := map[string]any{

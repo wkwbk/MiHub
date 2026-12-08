@@ -130,6 +130,42 @@ func ClientIP(r *http.Request) string {
 	return "unknown"
 }
 
+// RequestScheme returns "https" when the connection uses TLS or a trusted proxy asserts X-Forwarded-Proto: https.
+func RequestScheme(r *http.Request) string {
+	if r != nil && (r.TLS != nil || (IsTrustedProxyRequest(r) && strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https"))) {
+		return "https"
+	}
+	return "http"
+}
+
+// RequestOrigin derives scheme://host for r, honoring X-Forwarded-Host only from trusted proxy peers.
+func RequestOrigin(r *http.Request) string {
+	if r == nil {
+		return ""
+	}
+	host := strings.TrimSpace(r.Host)
+	if IsTrustedProxyRequest(r) {
+		if xfHost := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Host"), ",")[0]); xfHost != "" {
+			host = xfHost
+		}
+	}
+	if host == "" {
+		return ""
+	}
+	if h, _, err := net.SplitHostPort(host); err == nil && h == "" {
+		return ""
+	}
+	return RequestScheme(r) + "://" + host
+}
+
+// ResolvePublicOrRequestOrigin returns configured publicURL when set, falling back to RequestOrigin(r).
+func ResolvePublicOrRequestOrigin(r *http.Request, publicURL string) string {
+	if trimmed := strings.TrimRight(strings.TrimSpace(publicURL), "/"); trimmed != "" {
+		return trimmed
+	}
+	return RequestOrigin(r)
+}
+
 func buildLoginRateKey(r *http.Request) string {
 	ip := ClientIP(r)
 	sum := sha256.Sum256([]byte("login-ip:" + ip))

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/httpx"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
@@ -163,7 +164,7 @@ func (s *Service) updateRemoteBackupStatus(ctx context.Context, settingsKey, cac
 	if cur == nil {
 		cur = map[string]any{}
 	}
-	now := nowISO()
+	now := httpx.NowISO()
 	cur["lastBackupAt"] = now
 	cur["lastCheckedAt"] = now
 	cur["lastBackupStatus"] = status

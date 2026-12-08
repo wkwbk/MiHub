@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/core"
+	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/subscription"
 )
 
@@ -143,7 +144,7 @@ func (rt *Router) handlePublicPreview(w http.ResponseWriter, r *http.Request) {
 
 	realID := trimmedStr(profile, "id")
 	updAt := strVal(profile, "updatedAt")
-	cacheKey := "public_preview_" + realID + "_" + updAt
+	cacheKey := repo.CachePrefixPublicPreview + realID + "_" + updAt
 	if rt.cache != nil {
 		var cached map[string]any
 		if foundCache, err := rt.cache.GetJSON(r.Context(), cacheKey, &cached); err == nil && foundCache && cached != nil {
