@@ -629,13 +629,7 @@ func RenderXrayConfigFull(
 	})
 
 	for _, ib := range inbounds {
-		if !ib.Enabled {
-			continue
-		}
-		if ib.ExpiryTime > 0 && ib.ExpiryTime <= nowMs {
-			continue
-		}
-		if ib.TotalGB > 0 && (ib.Up+ib.Down) >= ib.TotalGB {
+		if !protocol.InboundActive(ib, nowMs) {
 			continue
 		}
 		proto := strings.ToLower(strings.TrimSpace(ib.Protocol))
@@ -643,7 +637,7 @@ func RenderXrayConfigFull(
 		if core != "" && core != "xray" && core != "xray-core" {
 			continue
 		}
-		if core == "" && (proto == "hysteria2" || proto == "tuic" || proto == "anytls" || proto == "naive" || proto == "shadowtls" || proto == "snell" || proto == "direct" || proto == "tailscale") {
+		if core == "" && protocol.IsSingboxProtocol(proto) {
 			continue
 		}
 		clientless := IsClientlessProtocol(proto)
@@ -1105,7 +1099,7 @@ func buildInboundSettings(proto string, ib protocol.InboundSpec, active []protoc
 			"clients": clients,
 			"address": addrs,
 		}
-		if mtu := protoSettingInt(ib.ProtocolSettings, "mtu"); mtu > 0 {
+		if mtu := protocol.MapInt(ib.ProtocolSettings, "mtu"); mtu > 0 {
 			settings["mtu"] = mtu
 		}
 		return settings
@@ -1555,7 +1549,7 @@ func buildStreamSettings(stream protocol.StreamSettings) map[string]any {
 	}
 
 	if len(stream.RawStreamPatch) > 0 {
-		deepMergeMap(out, stream.RawStreamPatch)
+		protocol.DeepMergeMap(out, stream.RawStreamPatch)
 	}
 
 	return out
@@ -1620,7 +1614,7 @@ func buildStreamSettingsForInbound(ib protocol.InboundSpec) map[string]any {
 		hyCfg := map[string]any{
 			"version": 2,
 		}
-		if idle := protoSettingInt(ib.ProtocolSettings, "udpIdleTimeout"); idle >= 2 && idle <= 600 {
+		if idle := protocol.MapInt(ib.ProtocolSettings, "udpIdleTimeout"); idle >= 2 && idle <= 600 {
 			hyCfg["udpIdleTimeout"] = idle
 		} else {
 			hyCfg["udpIdleTimeout"] = 60
@@ -1665,54 +1659,25 @@ func buildStreamSettingsForInbound(ib protocol.InboundSpec) map[string]any {
 
 	case "masque":
 		mq := map[string]any{}
-		if p := protoSettingString(ib.ProtocolSettings, "path"); p != "" {
+		if p := protocol.MapStr(ib.ProtocolSettings, "path"); p != "" {
 			mq["path"] = p
 		} else {
 			mq["path"] = "/.well-known/masque/ip/{target}/{ipproto}/"
 		}
-		if h := protoSettingString(ib.ProtocolSettings, "host"); h != "" {
+		if h := protocol.MapStr(ib.ProtocolSettings, "host"); h != "" {
 			mq["host"] = h
 		}
 		out["masqueSettings"] = mq
 	}
 
 	if len(stream.RawStreamPatch) > 0 {
-		deepMergeMap(out, stream.RawStreamPatch)
+		protocol.DeepMergeMap(out, stream.RawStreamPatch)
 	}
 	return out
 }
 
-func protoSettingString(m map[string]any, key string) string {
-	if m == nil {
-		return ""
-	}
-	if s, ok := m[key].(string); ok {
-		return strings.TrimSpace(s)
-	}
-	return ""
-}
-
-func protoSettingInt(m map[string]any, key string) int {
-	if m == nil {
-		return 0
-	}
-	switch v := m[key].(type) {
-	case int:
-		return v
-	case int64:
-		return int(v)
-	case float64:
-		return int(v)
-	case string:
-		n, _ := strconv.Atoi(strings.TrimSpace(v))
-		return n
-	default:
-		return 0
-	}
-}
-
 func splitCSVSetting(m map[string]any, key string) []string {
-	raw := protoSettingString(m, key)
+	raw := protocol.MapStr(m, key)
 	if raw == "" {
 		return nil
 	}
@@ -1723,16 +1688,4 @@ func splitCSVSetting(m map[string]any, key string) []string {
 		}
 	}
 	return out
-}
-
-func deepMergeMap(dst, src map[string]any) {
-	for k, v := range src {
-		if srcChild, ok := v.(map[string]any); ok {
-			if dstChild, ok := dst[k].(map[string]any); ok {
-				deepMergeMap(dstChild, srcChild)
-				continue
-			}
-		}
-		dst[k] = v
-	}
 }

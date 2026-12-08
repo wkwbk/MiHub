@@ -1,7 +1,6 @@
 package probe
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/url"
 	"os"
@@ -11,6 +10,9 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/core"
 )
 
 const (
@@ -226,26 +228,22 @@ type ParsedProxy struct {
 // ParseProxyURI parses vless, vmess, trojan, ss, socks5, http/https proxy, hysteria2/hy2, tuic, and anytls URIs.
 func ParseProxyURI(raw string) (*ParsedProxy, error) {
 	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" || !strings.Contains(trimmed, "://") {
+	sepIdx := strings.Index(trimmed, "://")
+	if sepIdx <= 0 {
 		return nil, fmt.Errorf("not a proxy URI")
 	}
 
-	lower := strings.ToLower(trimmed)
-	if strings.HasPrefix(lower, "vmess://") {
-		return parseVMessURI(trimmed)
-	}
-
-	u, err := url.Parse(trimmed)
-	if err != nil {
-		return nil, err
-	}
-	scheme := strings.ToLower(u.Scheme)
-	remark, _ := url.PathUnescape(u.Fragment)
-
+	scheme := strings.ToLower(trimmed[:sepIdx])
 	switch scheme {
-	case "vless", "trojan", "hysteria2", "hy2", "tuic", "anytls", "socks", "socks5":
-		if (scheme == "socks" || scheme == "socks5") && u.Port() == "" && u.User == nil && u.Host != "" {
-			if dec, decErr := decodeBase64Flexible(u.Host); decErr == nil && utf8.Valid(dec) {
+	case "vless", "vmess", "trojan", "ss", "socks", "socks5", "socks5-tls", "http", "https", "hysteria2", "hy2", "tuic", "anytls":
+	default:
+		return nil, fmt.Errorf("unsupported proxy scheme %q", scheme)
+	}
+
+	// Unwrap legacy full-base64 socks://BASE64(user:pass@host:port)#remark URIs before core parsing.
+	if scheme == "socks" || scheme == "socks5" {
+		if u, err := url.Parse(trimmed); err == nil && u.Port() == "" && u.User == nil && u.Host != "" {
+			if dec, decErr := core.Base64ToBytes(u.Host); decErr == nil && utf8.Valid(dec) {
 				inner := strings.TrimSpace(string(dec))
 				if strings.Contains(inner, ":") {
 					rebuilt := "socks5://" + inner
@@ -253,7 +251,7 @@ func ParseProxyURI(raw string) (*ParsedProxy, error) {
 						rebuilt += "?" + u.RawQuery
 					}
 					if parsedInner, innerErr := ParseProxyURI(rebuilt); innerErr == nil {
-						if remark != "" {
+						if remark, _ := url.PathUnescape(u.Fragment); remark != "" {
 							parsedInner.Name = remark
 						}
 						return parsedInner, nil
@@ -261,465 +259,201 @@ func ParseProxyURI(raw string) (*ParsedProxy, error) {
 				}
 			}
 		}
-		host := u.Hostname()
-		port, err := strconv.Atoi(u.Port())
-		if err != nil || host == "" || port <= 0 {
-			return nil, fmt.Errorf("invalid host or port")
-		}
-		q := u.Query()
-		netType := strings.ToLower(firstNonEmpty(q.Get("type"), "tcp"))
-		if netType == "splithttp" {
-			netType = "xhttp"
-		}
-		p := &ParsedProxy{
-			Scheme:      normalizeScheme(scheme),
-			Name:        remark,
-			Server:      host,
-			Port:        port,
-			Network:     netType,
-			Security:    strings.ToLower(q.Get("security")),
-			SNI:         firstNonEmpty(q.Get("sni"), q.Get("peer")),
-			Fingerprint: q.Get("fp"),
-			PublicKey:   q.Get("pbk"),
-			ShortID:     q.Get("sid"),
-			SpiderX:     q.Get("spx"),
-			Path:        q.Get("path"),
-			Host:        q.Get("host"),
-			ServiceName: firstNonEmpty(q.Get("serviceName"), q.Get("servicename")),
-			Mode:        q.Get("mode"),
-			Extra:       q.Get("extra"),
-			ECH:         q.Get("ech"),
-			HeaderType:  q.Get("headerType"),
-			Seed:        q.Get("seed"),
-			Encryption:  firstNonEmpty(q.Get("encryption"), "none"),
-			Flow:        q.Get("flow"),
-			Insecure:    q.Get("insecure") == "1" || strings.EqualFold(q.Get("allowInsecure"), "true") || q.Get("allowInsecure") == "1",
-			Obfs:        q.Get("obfs"),
-			ObfsPass:    q.Get("obfs-password"),
-			Congestion:  firstNonEmpty(q.Get("congestion_control"), "bbr"),
-		}
-		if alpn := strings.TrimSpace(q.Get("alpn")); alpn != "" {
-			for _, a := range strings.Split(alpn, ",") {
-				if t := strings.TrimSpace(a); t != "" {
-					p.ALPN = append(p.ALPN, t)
-				}
-			}
-		}
-		if u.User != nil {
-			user := u.User.Username()
-			pass, hasPass := u.User.Password()
-			switch p.Scheme {
-			case "vless":
-				p.UUID = user
-			case "tuic":
-				p.UUID = user
-				if hasPass {
-					p.Password = pass
-				}
-			case "socks5":
-				if !hasPass && user != "" {
-					if decUser, decPass, ok := decodeSocksBase64UserPass(user); ok {
-						p.Username = decUser
-						p.Password = decPass
-						break
-					}
-				}
-				p.Username = user
-				if hasPass {
-					p.Password = pass
-				}
-			default:
-				p.Password = user
-				if hasPass {
-					p.Password = user + ":" + pass
-				}
-			}
-		}
-		if p.Security == "" {
-			switch p.Scheme {
-			case "trojan", "hysteria2", "tuic", "anytls":
-				p.Security = "tls"
-			default:
-				p.Security = "none"
-			}
-		}
-		return p, nil
-
-	case "ss":
-		return parseSSURI(u, remark)
-
-	case "http", "https":
-		host := u.Hostname()
-		if host == "" || (u.Path != "" && u.Path != "/") {
-			return nil, fmt.Errorf("not an http proxy URI")
-		}
-		var port int
-		if pStr := u.Port(); pStr != "" {
-			p, err := strconv.Atoi(pStr)
-			if err != nil || p <= 0 || p > 65535 {
-				return nil, fmt.Errorf("invalid http proxy port")
-			}
-			port = p
-		} else if u.User != nil {
-			if scheme == "https" {
-				port = 443
-			} else {
-				port = 80
-			}
-		} else {
-			return nil, fmt.Errorf("not an http proxy URI")
-		}
-		q := u.Query()
-		sec := "none"
-		if scheme == "https" {
-			sec = "tls"
-		}
-		p := &ParsedProxy{
-			Scheme:   "http",
-			Name:     remark,
-			Server:   host,
-			Port:     port,
-			Network:  "tcp",
-			Security: sec,
-			SNI:      firstNonEmpty(q.Get("sni"), q.Get("peer")),
-			Insecure: q.Get("insecure") == "1" || strings.EqualFold(q.Get("allowInsecure"), "true") || q.Get("allowInsecure") == "1",
-		}
-		if u.User != nil {
-			p.Username = u.User.Username()
-			if pass, hasPass := u.User.Password(); hasPass {
-				p.Password = pass
-			}
-		}
-		return p, nil
-
-	default:
-		return nil, fmt.Errorf("unsupported proxy scheme %q", scheme)
-	}
-}
-
-func normalizeScheme(s string) string {
-	switch s {
-	case "hy2":
-		return "hysteria2"
-	case "socks":
-		return "socks5"
-	default:
-		return s
-	}
-}
-
-func parseVMessURI(raw string) (*ParsedProxy, error) {
-	encoded := strings.TrimSpace(raw[len("vmess://"):])
-	decoded, err := decodeBase64Flexible(encoded)
-	if err != nil {
-		return nil, fmt.Errorf("invalid vmess base64: %w", err)
-	}
-	var obj struct {
-		PS   string `json:"ps"`
-		Add  string `json:"add"`
-		Port any    `json:"port"`
-		ID   string `json:"id"`
-		Net  string `json:"net"`
-		Type string `json:"type"`
-		Host string `json:"host"`
-		Path string `json:"path"`
-		TLS  string `json:"tls"`
-		SNI  string `json:"sni"`
-		ALPN string `json:"alpn"`
-		FP   string `json:"fp"`
-	}
-	if err := json.Unmarshal(decoded, &obj); err != nil {
-		return nil, fmt.Errorf("invalid vmess json: %w", err)
-	}
-	port, err := parseAnyPort(obj.Port)
-	if err != nil || obj.Add == "" {
-		return nil, fmt.Errorf("vmess missing host or port")
-	}
-	sec := "none"
-	if strings.EqualFold(obj.TLS, "tls") {
-		sec = "tls"
-	}
-	p := &ParsedProxy{
-		Scheme:      "vmess",
-		Name:        obj.PS,
-		Server:      obj.Add,
-		Port:        port,
-		UUID:        obj.ID,
-		Network:     strings.ToLower(firstNonEmpty(obj.Net, "tcp")),
-		Security:    sec,
-		SNI:         firstNonEmpty(obj.SNI, obj.Host),
-		Path:        obj.Path,
-		Host:        obj.Host,
-		ServiceName: obj.Path,
-		Fingerprint: obj.FP,
-	}
-	if obj.ALPN != "" {
-		for _, a := range strings.Split(obj.ALPN, ",") {
-			if t := strings.TrimSpace(a); t != "" {
-				p.ALPN = append(p.ALPN, t)
-			}
-		}
-	}
-	return p, nil
-}
-
-func parseSSURI(u *url.URL, remark string) (*ParsedProxy, error) {
-	var method, password, host string
-	var port int
-
-	if u.Hostname() != "" && u.Port() != "" {
-		host = u.Hostname()
-		p, err := strconv.Atoi(u.Port())
-		if err != nil {
-			return nil, fmt.Errorf("invalid ss port")
-		}
-		port = p
-		if u.User != nil {
-			if pwd, ok := u.User.Password(); ok {
-				method = u.User.Username()
-				password = pwd
-			} else {
-				rawCred := u.User.Username()
-				if dec, err := decodeBase64Flexible(rawCred); err == nil {
-					parts := strings.SplitN(string(dec), ":", 2)
-					if len(parts) == 2 {
-						method = parts[0]
-						password = parts[1]
-					}
-				}
-			}
-		}
-	} else {
-		dec, err := decodeBase64Flexible(u.Host)
-		if err != nil {
-			return nil, fmt.Errorf("invalid legacy ss URI")
-		}
-		at := strings.LastIndex(string(dec), "@")
-		if at < 0 {
-			return nil, fmt.Errorf("invalid legacy ss payload")
-		}
-		cred := strings.SplitN(string(dec)[:at], ":", 2)
-		hp := strings.SplitN(string(dec)[at+1:], ":", 2)
-		if len(cred) != 2 || len(hp) != 2 {
-			return nil, fmt.Errorf("invalid legacy ss fields")
-		}
-		method = cred[0]
-		password = cred[1]
-		host = hp[0]
-		p, err := strconv.Atoi(hp[1])
-		if err != nil {
-			return nil, fmt.Errorf("invalid legacy ss port")
-		}
-		port = p
 	}
 
-	if host == "" || port <= 0 || method == "" {
-		return nil, fmt.Errorf("incomplete ss URI")
-	}
-	return &ParsedProxy{
-		Scheme:   "ss",
-		Name:     remark,
-		Server:   host,
-		Port:     port,
-		Method:   method,
-		Password: password,
-		Network:  "tcp",
-		Security: "none",
-	}, nil
-}
-
-// BuildSingBoxProbeConfig generates a multi-port local HTTP inbound config for sing-box.
-func BuildSingBoxProbeConfig(items []coreProbeItem) ([]byte, error) {
-	inbounds := make([]map[string]any, 0, len(items))
-	outbounds := make([]map[string]any, 0, len(items)+1)
-	rules := make([]map[string]any, 0, len(items))
-
-	for _, it := range items {
-		inTag := fmt.Sprintf("in-%d", it.Index)
-		outTag := fmt.Sprintf("out-%d", it.Index)
-		inbounds = append(inbounds, map[string]any{
-			"type":        "http",
-			"tag":         inTag,
-			"listen":      "127.0.0.1",
-			"listen_port": it.LocalPort,
-		})
-		ob, err := buildSingBoxOutbound(outTag, it.Parsed)
+	// Guard HTTP/HTTPS URIs so ordinary webpage URLs (e.g. https://example.com/path) are never treated as proxy nodes.
+	if scheme == "http" || scheme == "https" {
+		u, err := url.Parse(trimmed)
 		if err != nil {
 			return nil, err
 		}
-		outbounds = append(outbounds, ob)
-		rules = append(rules, map[string]any{
-			"inbound":  []string{inTag},
-			"outbound": outTag,
-		})
+		if u.Hostname() == "" || (u.Path != "" && u.Path != "/") {
+			return nil, fmt.Errorf("not an http proxy URI")
+		}
+		if pStr := u.Port(); pStr != "" {
+			p, perr := strconv.Atoi(pStr)
+			if perr != nil || p <= 0 || p > 65535 {
+				return nil, fmt.Errorf("invalid http proxy port")
+			}
+		} else if u.User == nil {
+			return nil, fmt.Errorf("not an http proxy URI")
+		}
 	}
-	outbounds = append(outbounds, map[string]any{"type": "direct", "tag": "direct"})
 
-	cfg := map[string]any{
-		"log":       map[string]any{"level": "error"},
-		"inbounds":  inbounds,
-		"outbounds": outbounds,
-		"route": map[string]any{
-			"rules": rules,
-			"final": "direct",
-		},
+	ir := core.ParseURLToNodeIRRaw(trimmed)
+	if ir == nil {
+		return nil, fmt.Errorf("invalid %s proxy URI", scheme)
 	}
-	return json.MarshalIndent(cfg, "", "  ")
+	return nodeIRToParsedProxy(ir, trimmed), nil
 }
 
-func buildSingBoxOutbound(tag string, p *ParsedProxy) (map[string]any, error) {
-	ob := map[string]any{
-		"tag":         tag,
-		"server":      p.Server,
-		"server_port": p.Port,
+func nodeIRToParsedProxy(ir *core.NodeIR, raw string) *ParsedProxy {
+	proto := strings.ToLower(strings.TrimSpace(ir.Protocol))
+	scheme := proto
+	if scheme == "https" {
+		scheme = "http"
 	}
 
-	switch p.Scheme {
-	case "vless":
-		ob["type"] = "vless"
-		ob["uuid"] = p.UUID
-		if p.Flow != "" && p.Network == "tcp" {
-			ob["flow"] = p.Flow
-		}
-	case "vmess":
-		ob["type"] = "vmess"
-		ob["uuid"] = p.UUID
-		ob["security"] = "auto"
-		ob["alter_id"] = 0
-	case "trojan":
-		ob["type"] = "trojan"
-		ob["password"] = p.Password
-	case "ss":
-		ob["type"] = "shadowsocks"
-		ob["method"] = p.Method
-		ob["password"] = p.Password
-		return ob, nil
-	case "socks5":
-		ob["type"] = "socks"
-		ob["version"] = "5"
-		if p.Username != "" {
-			ob["username"] = p.Username
-		}
-		if p.Password != "" {
-			ob["password"] = p.Password
-		}
-		return ob, nil
-	case "http":
-		ob["type"] = "http"
-		if p.Username != "" {
-			ob["username"] = p.Username
-		}
-		if p.Password != "" {
-			ob["password"] = p.Password
-		}
-		if p.Security == "tls" {
-			tlsObj := map[string]any{
-				"enabled":  true,
-				"insecure": p.Insecure,
-			}
-			if p.SNI != "" {
-				tlsObj["server_name"] = p.SNI
-			}
-			ob["tls"] = tlsObj
-		}
-		return ob, nil
-	case "hysteria2":
-		ob["type"] = "hysteria2"
-		ob["password"] = p.Password
-		if p.Obfs != "" {
-			ob["obfs"] = map[string]any{
-				"type":     p.Obfs,
-				"password": p.ObfsPass,
-			}
-		}
-	case "tuic":
-		ob["type"] = "tuic"
-		ob["uuid"] = p.UUID
-		ob["password"] = p.Password
-		ob["congestion_control"] = firstNonEmpty(p.Congestion, "bbr")
-	case "anytls":
-		ob["type"] = "anytls"
-		ob["password"] = p.Password
-	default:
-		return nil, fmt.Errorf("unsupported sing-box protocol %q", p.Scheme)
+	isVMess := proto == "vmess"
+	name := ir.Name
+	var params *core.QueryParams
+	if !isVMess {
+		name = core.ExtractName(raw)
+		params = core.ParseQueryParams(raw)
+	} else {
+		params = &core.QueryParams{}
 	}
 
-	if p.Security == "tls" || p.Security == "reality" {
-		tlsObj := map[string]any{
-			"enabled":  true,
-			"insecure": p.Insecure,
+	auth := ir.Auth
+	if auth == nil {
+		auth = &core.NodeIRAuth{}
+	}
+	tr := ir.Transport
+	if tr == nil {
+		tr = &core.NodeIRTransport{}
+	}
+	tls := ir.TLS
+	if tls == nil {
+		tls = &core.NodeIRTls{}
+	}
+	pp := ir.ProtocolParams
+
+	netType := strings.ToLower(firstNonEmpty(tr.Type, "tcp"))
+	if netType == "splithttp" {
+		netType = "xhttp"
+	}
+	host := extractIRTransportHost(tr.Host)
+	if host == "" && !isVMess {
+		host = params.GetOr("host")
+	}
+	path := tr.Path
+	if path == "" && !isVMess {
+		path = params.GetOr("path")
+	}
+	serviceName := tr.ServiceName
+	if serviceName == "" {
+		if isVMess {
+			serviceName = path
+		} else {
+			serviceName = firstNonEmpty(params.GetOr("serviceName"), params.GetOr("servicename"))
 		}
-		if p.SNI != "" {
-			tlsObj["server_name"] = p.SNI
-		}
-		if len(p.ALPN) > 0 {
-			tlsObj["alpn"] = p.ALPN
-		}
-		if p.Fingerprint != "" || p.Security == "reality" {
-			tlsObj["utls"] = map[string]any{
-				"enabled":     true,
-				"fingerprint": firstNonEmpty(p.Fingerprint, "chrome"),
-			}
-		}
-		if p.Security == "reality" {
-			tlsObj["reality"] = map[string]any{
-				"enabled":    true,
-				"public_key": p.PublicKey,
-				"short_id":   p.ShortID,
-			}
-		}
-		ob["tls"] = tlsObj
+	}
+	mode := tr.Mode
+	if mode == "" && !isVMess {
+		mode = params.GetOr("mode")
+	}
+	headerType := tr.HeaderType
+	if headerType == "" && !isVMess {
+		headerType = params.GetOr("headerType")
+	}
+	var seed, extra string
+	if !isVMess {
+		seed = params.GetOr("seed")
+		extra = params.GetOr("extra")
 	}
 
-	switch p.Network {
-	case "ws":
-		tr := map[string]any{
-			"type": "ws",
-			"path": firstNonEmpty(p.Path, "/"),
+	sec := strings.ToLower(strings.TrimSpace(tls.Security))
+	if sec == "" {
+		sec = "none"
+	}
+	sni := ""
+	if tls.SNI != nil {
+		sni = *tls.SNI
+	}
+	if sni == "" {
+		if isVMess {
+			sni = host
+		} else {
+			sni = firstNonEmpty(params.GetOr("sni"), params.GetOr("peer"))
 		}
-		if p.Host != "" {
-			tr["headers"] = map[string]any{"Host": p.Host}
+	}
+	alpn := append([]string(nil), tls.ALPN...)
+	if len(alpn) == 0 && !isVMess {
+		if rawALPN := strings.TrimSpace(params.GetOr("alpn")); rawALPN != "" {
+			for _, a := range strings.Split(rawALPN, ",") {
+				if t := strings.TrimSpace(a); t != "" {
+					alpn = append(alpn, t)
+				}
+			}
 		}
-		ob["transport"] = tr
-	case "grpc":
-		ob["transport"] = map[string]any{
-			"type":         "grpc",
-			"service_name": p.ServiceName,
-		}
-	case "http", "h2":
-		tr := map[string]any{
-			"type": "http",
-			"path": firstNonEmpty(p.Path, "/"),
-		}
-		if p.Host != "" {
-			tr["host"] = []string{p.Host}
-		}
-		ob["transport"] = tr
+	}
+	ech := ""
+	if !isVMess {
+		ech = params.GetOr("ech")
+	}
+	if ech == "" && tls.ECH != nil {
+		ech = firstNonEmpty(tls.ECH.QueryServerName, tls.ECH.Config)
+	}
+	var pbk, sid, spx string
+	if tls.Reality != nil {
+		pbk = tls.Reality.PublicKey
+		sid = tls.Reality.ShortID
+		spx = tls.Reality.SpiderX
 	}
 
-	return ob, nil
+	return &ParsedProxy{
+		Scheme:      scheme,
+		Name:        name,
+		Server:      ir.Server,
+		Port:        ir.Port,
+		UUID:        auth.UUID,
+		Username:    auth.Username,
+		Password:    auth.Password,
+		Method:      auth.Cipher,
+		Flow:        auth.Flow,
+		Encryption:  firstNonEmpty(auth.Encryption, "none"),
+		Network:     netType,
+		Security:    sec,
+		SNI:         sni,
+		ALPN:        alpn,
+		Fingerprint: tls.ClientFingerprint,
+		PublicKey:   pbk,
+		ShortID:     sid,
+		SpiderX:     spx,
+		Path:        path,
+		Host:        host,
+		ServiceName: serviceName,
+		Mode:        mode,
+		Extra:       extra,
+		ECH:         ech,
+		HeaderType:  headerType,
+		Seed:        seed,
+		Insecure:    (tls.SkipCertVerify != nil && *tls.SkipCertVerify) || isQueryTruthy(params, "insecure", "allowInsecure", "allow_insecure"),
+		Obfs:        protocol.MapStr(pp, "obfs"),
+		ObfsPass:    protocol.MapStr(pp, "obfsPassword"),
+		Congestion:  firstNonEmpty(protocol.MapStr(pp, "congestionController"), params.GetOr("congestion_control"), "bbr"),
+	}
 }
 
-func decodeSocksBase64UserPass(raw string) (string, string, bool) {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" || strings.Contains(trimmed, ":") {
-		return "", "", false
-	}
-	dec, err := decodeBase64Flexible(trimmed)
-	if err != nil || len(dec) == 0 || !utf8.Valid(dec) {
-		return "", "", false
-	}
-	s := string(dec)
-	colon := strings.IndexByte(s, ':')
-	if colon <= 0 {
-		return "", "", false
-	}
-	for _, r := range s {
-		if r < 0x20 || r == 0x7f {
-			return "", "", false
+func extractIRTransportHost(raw any) string {
+	switch hv := raw.(type) {
+	case string:
+		return hv
+	case []string:
+		if len(hv) > 0 {
+			return hv[0]
+		}
+	case []any:
+		if len(hv) > 0 {
+			if s, ok := hv[0].(string); ok {
+				return s
+			}
 		}
 	}
-	return s[:colon], s[colon+1:], true
+	return ""
+}
+
+func isQueryTruthy(params *core.QueryParams, keys ...string) bool {
+	if params == nil {
+		return false
+	}
+	for _, k := range keys {
+		v := strings.TrimSpace(params.GetOr(k))
+		if v == "1" || strings.EqualFold(v, "true") {
+			return true
+		}
+	}
+	return false
 }
 
 func firstNonEmpty(values ...string) string {

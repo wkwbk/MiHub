@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -87,5 +88,33 @@ func TestTestOutboundsBlackholeAndFreedom(t *testing.T) {
 	}
 	if results[2].OK || results[2].Error == "" {
 		t.Fatalf("expected incomplete wireguard failure, got %+v", results[2])
+	}
+}
+
+func TestBuildWireGuardProbeConfigReservedVariants(t *testing.T) {
+	want := []int{12, 34, 56}
+	for name, raw := range map[string]any{
+		"[]int":     []int{12, 34, 56},
+		"[]any-int": []any{12, int64(34), 56},
+		"[]any-f64": []any{float64(12), float64(34), float64(56)},
+	} {
+		cfg := buildWireGuardProbeConfig(
+			protocol.OutboundSpec{Settings: map[string]any{"reserved": raw, "mtu": 1280}},
+			"privkey",
+			[]string{"10.0.0.2/32"},
+			"pubkey",
+			"1.2.3.4",
+			51820,
+			31000,
+		)
+		eps := cfg["endpoints"].([]map[string]any)
+		peers := eps[0]["peers"].([]map[string]any)
+		got, _ := peers[0]["reserved"].([]int)
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s: expected reserved %v, got %v", name, want, peers[0]["reserved"])
+		}
+		if eps[0]["mtu"] != 1280 {
+			t.Fatalf("%s: expected mtu=1280, got %v", name, eps[0]["mtu"])
+		}
 	}
 }

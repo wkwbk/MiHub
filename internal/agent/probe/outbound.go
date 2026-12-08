@@ -28,12 +28,12 @@ func BuildOutboundProbeURI(ob protocol.OutboundSpec) (string, error) {
 	proto := strings.ToLower(strings.TrimSpace(ob.Protocol))
 	switch proto {
 	case "socks", "socks5":
-		srv := mapSliceFirst(ob.Settings, "servers")
+		srv := protocol.MapSliceFirst(ob.Settings, "servers")
 		if srv == nil {
 			return "", fmt.Errorf("socks outbound missing servers")
 		}
-		host := mapStr(srv, "address")
-		port := mapIntVal(srv, "port")
+		host := protocol.MapStr(srv, "address")
+		port := protocol.MapInt(srv, "port")
 		if host == "" || port <= 0 {
 			return "", fmt.Errorf("socks outbound missing host or port")
 		}
@@ -42,9 +42,9 @@ func BuildOutboundProbeURI(ob protocol.OutboundSpec) (string, error) {
 			Host:     net.JoinHostPort(host, strconv.Itoa(port)),
 			Fragment: ob.Tag,
 		}
-		if usr := mapSliceFirst(srv, "users"); usr != nil {
-			uname := mapStr(usr, "user")
-			pass := mapStr(usr, "pass")
+		if usr := protocol.MapSliceFirst(srv, "users"); usr != nil {
+			uname := protocol.MapStr(usr, "user")
+			pass := protocol.MapStr(usr, "pass")
 			if uname != "" {
 				u.User = url.UserPassword(uname, pass)
 			}
@@ -52,33 +52,33 @@ func BuildOutboundProbeURI(ob protocol.OutboundSpec) (string, error) {
 		return u.String(), nil
 
 	case "vless":
-		vnext := mapSliceFirst(ob.Settings, "vnext")
+		vnext := protocol.MapSliceFirst(ob.Settings, "vnext")
 		if vnext == nil {
 			return "", fmt.Errorf("vless outbound missing vnext")
 		}
-		host := mapStr(vnext, "address")
-		port := mapIntVal(vnext, "port")
-		usr := mapSliceFirst(vnext, "users")
-		uuid := mapStr(usr, "id")
+		host := protocol.MapStr(vnext, "address")
+		port := protocol.MapInt(vnext, "port")
+		usr := protocol.MapSliceFirst(vnext, "users")
+		uuid := protocol.MapStr(usr, "id")
 		if host == "" || port <= 0 || uuid == "" {
 			return "", fmt.Errorf("vless outbound incomplete")
 		}
 		q := url.Values{}
 		applyOutboundStreamQuery(q, ob.StreamSettings)
-		if flow := mapStr(usr, "flow"); flow != "" {
+		if flow := protocol.MapStr(usr, "flow"); flow != "" {
 			q.Set("flow", flow)
 		}
 		return fmt.Sprintf("vless://%s@%s?%s#%s", uuid, net.JoinHostPort(host, strconv.Itoa(port)), q.Encode(), url.PathEscape(ob.Tag)), nil
 
 	case "vmess":
-		vnext := mapSliceFirst(ob.Settings, "vnext")
+		vnext := protocol.MapSliceFirst(ob.Settings, "vnext")
 		if vnext == nil {
 			return "", fmt.Errorf("vmess outbound missing vnext")
 		}
-		host := mapStr(vnext, "address")
-		port := mapIntVal(vnext, "port")
-		usr := mapSliceFirst(vnext, "users")
-		uuid := mapStr(usr, "id")
+		host := protocol.MapStr(vnext, "address")
+		port := protocol.MapInt(vnext, "port")
+		usr := protocol.MapSliceFirst(vnext, "users")
+		uuid := protocol.MapStr(usr, "id")
 		if host == "" || port <= 0 || uuid == "" {
 			return "", fmt.Errorf("vmess outbound incomplete")
 		}
@@ -111,13 +111,13 @@ func BuildOutboundProbeURI(ob protocol.OutboundSpec) (string, error) {
 		return "vmess://" + base64.StdEncoding.EncodeToString(raw), nil
 
 	case "trojan":
-		srv := mapSliceFirst(ob.Settings, "servers")
+		srv := protocol.MapSliceFirst(ob.Settings, "servers")
 		if srv == nil {
 			return "", fmt.Errorf("trojan outbound missing servers")
 		}
-		host := mapStr(srv, "address")
-		port := mapIntVal(srv, "port")
-		pwd := mapStr(srv, "password")
+		host := protocol.MapStr(srv, "address")
+		port := protocol.MapInt(srv, "port")
+		pwd := protocol.MapStr(srv, "password")
 		if host == "" || port <= 0 || pwd == "" {
 			return "", fmt.Errorf("trojan outbound incomplete")
 		}
@@ -356,11 +356,11 @@ func probeWireGuardOutbound(
 		TestedAt: nowStr,
 	}
 
-	secretKey := mapStr(ob.Settings, "secretKey")
-	addrs := mapStrSlice(ob.Settings, "address")
-	peer := mapSliceFirst(ob.Settings, "peers")
-	peerPub := mapStr(peer, "publicKey")
-	endpoint := mapStr(peer, "endpoint")
+	secretKey := protocol.MapStr(ob.Settings, "secretKey")
+	addrs := protocol.MapStrSlice(ob.Settings, "address")
+	peer := protocol.MapSliceFirst(ob.Settings, "peers")
+	peerPub := protocol.MapStr(peer, "publicKey")
+	endpoint := protocol.MapStr(peer, "endpoint")
 	if secretKey == "" || len(addrs) == 0 || peerPub == "" || endpoint == "" {
 		res.ProbeMode = "skipped"
 		res.Error = "wireguard 配置不完整"
@@ -392,6 +392,49 @@ func probeWireGuardOutbound(
 	_ = conn.Close()
 	res.OK = true
 	return res
+}
+
+func buildWireGuardProbeConfig(ob protocol.OutboundSpec, secretKey string, addrs []string, peerPub, peerHost string, peerPort, localPort int) map[string]any {
+	peerObj := map[string]any{
+		"address":     peerHost,
+		"port":        peerPort,
+		"public_key":  peerPub,
+		"allowed_ips": []string{"0.0.0.0/0", "::/0"},
+	}
+	if res := protocol.MapIntSlice(ob.Settings, "reserved"); len(res) == 3 {
+		peerObj["reserved"] = res
+	}
+	ep := map[string]any{
+		"type":        "wireguard",
+		"tag":         "wg-out",
+		"address":     addrs,
+		"private_key": secretKey,
+		"peers":       []map[string]any{peerObj},
+	}
+	if mtu := protocol.MapInt(ob.Settings, "mtu"); mtu > 0 {
+		ep["mtu"] = mtu
+	}
+	return map[string]any{
+		"log": map[string]any{"level": "error"},
+		"inbounds": []map[string]any{
+			{
+				"type":        "http",
+				"tag":         "in-wg",
+				"listen":      "127.0.0.1",
+				"listen_port": localPort,
+			},
+		},
+		"endpoints": []map[string]any{ep},
+		"outbounds": []map[string]any{
+			{"type": "direct", "tag": "direct"},
+		},
+		"route": map[string]any{
+			"rules": []map[string]any{
+				{"inbound": []string{"in-wg"}, "outbound": "wg-out"},
+			},
+			"final": "wg-out",
+		},
+	}
 }
 
 func runSingboxWireGuardProbe(
@@ -429,56 +472,7 @@ func runSingboxWireGuardProbe(
 	}
 	defer os.RemoveAll(tmpDir)
 
-	peerObj := map[string]any{
-		"address":     peerHost,
-		"port":        peerPort,
-		"public_key":  peerPub,
-		"allowed_ips": []string{"0.0.0.0/0", "::/0"},
-	}
-	if rawRes, ok := ob.Settings["reserved"].([]any); ok && len(rawRes) == 3 {
-		var ints []int
-		for _, v := range rawRes {
-			if f, ok := v.(float64); ok {
-				ints = append(ints, int(f))
-			}
-		}
-		if len(ints) == 3 {
-			peerObj["reserved"] = ints
-		}
-	} else if intRes, ok := ob.Settings["reserved"].([]int); ok && len(intRes) == 3 {
-		peerObj["reserved"] = intRes
-	}
-	ep := map[string]any{
-		"type":        "wireguard",
-		"tag":         "wg-out",
-		"address":     addrs,
-		"private_key": secretKey,
-		"peers":       []map[string]any{peerObj},
-	}
-	if mtu := mapIntVal(ob.Settings, "mtu"); mtu > 0 {
-		ep["mtu"] = mtu
-	}
-	cfg := map[string]any{
-		"log": map[string]any{"level": "error"},
-		"inbounds": []map[string]any{
-			{
-				"type":        "http",
-				"tag":         "in-wg",
-				"listen":      "127.0.0.1",
-				"listen_port": localPort,
-			},
-		},
-		"endpoints": []map[string]any{ep},
-		"outbounds": []map[string]any{
-			{"type": "direct", "tag": "direct"},
-		},
-		"route": map[string]any{
-			"rules": []map[string]any{
-				{"inbound": []string{"in-wg"}, "outbound": "wg-out"},
-			},
-			"final": "wg-out",
-		},
-	}
+	cfg := buildWireGuardProbeConfig(ob, secretKey, addrs, peerPub, peerHost, peerPort, localPort)
 	cfgBytes, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return res, false
@@ -536,72 +530,4 @@ func runSingboxWireGuardProbe(
 	res.ASN = geoRes.ASN
 	res.Org = geoRes.Org
 	return res, true
-}
-
-func mapSliceFirst(m map[string]any, key string) map[string]any {
-	if m == nil {
-		return nil
-	}
-	switch list := m[key].(type) {
-	case []map[string]any:
-		if len(list) > 0 {
-			return list[0]
-		}
-	case []any:
-		if len(list) > 0 {
-			if item, ok := list[0].(map[string]any); ok {
-				return item
-			}
-		}
-	}
-	return nil
-}
-
-func mapStr(m map[string]any, key string) string {
-	if m == nil {
-		return ""
-	}
-	if s, ok := m[key].(string); ok {
-		return strings.TrimSpace(s)
-	}
-	return ""
-}
-
-func mapIntVal(m map[string]any, key string) int {
-	if m == nil {
-		return 0
-	}
-	switch v := m[key].(type) {
-	case int:
-		return v
-	case int64:
-		return int(v)
-	case float64:
-		return int(v)
-	case string:
-		n, _ := strconv.Atoi(strings.TrimSpace(v))
-		return n
-	default:
-		return 0
-	}
-}
-
-func mapStrSlice(m map[string]any, key string) []string {
-	if m == nil {
-		return nil
-	}
-	switch list := m[key].(type) {
-	case []string:
-		return list
-	case []any:
-		out := make([]string, 0, len(list))
-		for _, v := range list {
-			if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
-				out = append(out, strings.TrimSpace(s))
-			}
-		}
-		return out
-	default:
-		return nil
-	}
 }

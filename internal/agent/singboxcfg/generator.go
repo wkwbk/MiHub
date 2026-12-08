@@ -29,12 +29,7 @@ const (
 
 // IsSingboxProtocol reports whether an inbound protocol is handled by sing-box by default.
 func IsSingboxProtocol(proto string) bool {
-	switch strings.ToLower(strings.TrimSpace(proto)) {
-	case "hysteria2", "tuic", "anytls", "naive", "shadowtls", "snell", "direct", "tailscale":
-		return true
-	default:
-		return false
-	}
+	return protocol.IsSingboxProtocol(proto)
 }
 
 // ValidatePortHopping normalizes comma-separated UDP port ranges such as "20000-30000,40000-45000".
@@ -69,16 +64,7 @@ func ValidatePortHopping(raw string) (string, error) {
 
 // InboundActive reports whether an inbound itself is enabled, unexpired, and within quota.
 func InboundActive(ib protocol.InboundSpec, nowMs int64) bool {
-	if !ib.Enabled {
-		return false
-	}
-	if ib.ExpiryTime > 0 && ib.ExpiryTime <= nowMs {
-		return false
-	}
-	if ib.TotalGB > 0 && (ib.Up+ib.Down) >= ib.TotalGB {
-		return false
-	}
-	return true
+	return protocol.InboundActive(ib, nowMs)
 }
 
 func sanitizeDomain(domain string) string {
@@ -409,7 +395,7 @@ func RenderSingboxConfigFullAt(
 			if tr := buildSingboxInboundTransport(ib.StreamSettings); tr != nil {
 				entry["transport"] = tr
 			}
-			applySingboxRawPatch(entry, ib.StreamSettings.RawStreamPatch)
+			protocol.DeepMergeMap(entry, ib.StreamSettings.RawStreamPatch)
 			sbInbounds = append(sbInbounds, entry)
 			sbInboundTags[tag] = true
 
@@ -435,7 +421,7 @@ func RenderSingboxConfigFullAt(
 			if tr := buildSingboxInboundTransport(ib.StreamSettings); tr != nil {
 				entry["transport"] = tr
 			}
-			applySingboxRawPatch(entry, ib.StreamSettings.RawStreamPatch)
+			protocol.DeepMergeMap(entry, ib.StreamSettings.RawStreamPatch)
 			sbInbounds = append(sbInbounds, entry)
 			sbInboundTags[tag] = true
 
@@ -460,7 +446,7 @@ func RenderSingboxConfigFullAt(
 			if tr := buildSingboxInboundTransport(ib.StreamSettings); tr != nil {
 				entry["transport"] = tr
 			}
-			applySingboxRawPatch(entry, ib.StreamSettings.RawStreamPatch)
+			protocol.DeepMergeMap(entry, ib.StreamSettings.RawStreamPatch)
 			sbInbounds = append(sbInbounds, entry)
 			sbInboundTags[tag] = true
 
@@ -540,7 +526,7 @@ func RenderSingboxConfigFullAt(
 					entry["users"] = users
 				}
 			}
-			applySingboxRawPatch(entry, ib.StreamSettings.RawStreamPatch)
+			protocol.DeepMergeMap(entry, ib.StreamSettings.RawStreamPatch)
 			sbInbounds = append(sbInbounds, entry)
 			sbInboundTags[tag] = true
 
@@ -561,26 +547,26 @@ func RenderSingboxConfigFullAt(
 				"users":       users,
 				"tls":         tlsCfg,
 			}
-			if netMode := mapString(ib.ProtocolSettings, "network"); netMode == "tcp" || netMode == "udp" {
+			if netMode := protocol.MapStr(ib.ProtocolSettings, "network"); netMode == "tcp" || netMode == "udp" {
 				entry["network"] = netMode
 			}
-			if cc := mapString(ib.ProtocolSettings, "quicCongestionControl"); cc != "" {
+			if cc := protocol.MapStr(ib.ProtocolSettings, "quicCongestionControl"); cc != "" {
 				entry["quic_congestion_control"] = cc
 			}
-			applySingboxRawPatch(entry, ib.StreamSettings.RawStreamPatch)
+			protocol.DeepMergeMap(entry, ib.StreamSettings.RawStreamPatch)
 			sbInbounds = append(sbInbounds, entry)
 			sbInboundTags[tag] = true
 
 		case "shadowtls":
-			ver := mapInt(ib.ProtocolSettings, "version")
+			ver := protocol.MapInt(ib.ProtocolSettings, "version")
 			if ver < 1 || ver > 3 {
 				ver = 3
 			}
-			hsServer := mapString(ib.ProtocolSettings, "handshakeServer")
+			hsServer := protocol.MapStr(ib.ProtocolSettings, "handshakeServer")
 			if hsServer == "" {
 				hsServer = "www.microsoft.com"
 			}
-			hsPort := mapInt(ib.ProtocolSettings, "handshakePort")
+			hsPort := protocol.MapInt(ib.ProtocolSettings, "handshakePort")
 			if hsPort <= 0 {
 				hsPort = 443
 			}
@@ -611,23 +597,23 @@ func RenderSingboxConfigFullAt(
 				entry["password"] = active[0].Password
 			}
 			if ver >= 2 {
-				if wsni := mapString(ib.ProtocolSettings, "wildcardSni"); wsni != "" && wsni != "off" {
+				if wsni := protocol.MapStr(ib.ProtocolSettings, "wildcardSni"); wsni != "" && wsni != "off" {
 					entry["wildcard_sni"] = wsni
 				}
 			}
-			if detour := mapString(ib.ProtocolSettings, "detour"); detour != "" {
+			if detour := protocol.MapStr(ib.ProtocolSettings, "detour"); detour != "" {
 				entry["detour"] = detour
 			}
-			applySingboxRawPatch(entry, ib.StreamSettings.RawStreamPatch)
+			protocol.DeepMergeMap(entry, ib.StreamSettings.RawStreamPatch)
 			sbInbounds = append(sbInbounds, entry)
 			sbInboundTags[tag] = true
 
 		case "snell":
-			ver := mapInt(ib.ProtocolSettings, "version")
+			ver := protocol.MapInt(ib.ProtocolSettings, "version")
 			if ver != 5 && ver != 6 {
 				ver = 5
 			}
-			psk := mapString(ib.ProtocolSettings, "psk")
+			psk := protocol.MapStr(ib.ProtocolSettings, "psk")
 			if psk == "" && len(active) > 0 {
 				psk = active[0].Password
 			}
@@ -650,15 +636,15 @@ func RenderSingboxConfigFullAt(
 				entry["users"] = users
 			}
 			if ver == 5 {
-				if obfs := mapString(ib.ProtocolSettings, "obfsMode"); obfs != "" && obfs != "none" {
+				if obfs := protocol.MapStr(ib.ProtocolSettings, "obfsMode"); obfs != "" && obfs != "none" {
 					entry["obfs_mode"] = obfs
 				}
 			} else {
-				if mode := mapString(ib.ProtocolSettings, "v6Mode"); mode != "" && mode != "default" {
+				if mode := protocol.MapStr(ib.ProtocolSettings, "v6Mode"); mode != "" && mode != "default" {
 					entry["mode"] = mode
 				}
 			}
-			applySingboxRawPatch(entry, ib.StreamSettings.RawStreamPatch)
+			protocol.DeepMergeMap(entry, ib.StreamSettings.RawStreamPatch)
 			sbInbounds = append(sbInbounds, entry)
 			sbInboundTags[tag] = true
 
@@ -669,16 +655,16 @@ func RenderSingboxConfigFullAt(
 				"listen":      listen,
 				"listen_port": ib.Port,
 			}
-			if netMode := mapString(ib.ProtocolSettings, "network"); netMode == "tcp" || netMode == "udp" {
+			if netMode := protocol.MapStr(ib.ProtocolSettings, "network"); netMode == "tcp" || netMode == "udp" {
 				entry["network"] = netMode
 			}
-			if addr := mapString(ib.ProtocolSettings, "overrideAddress"); addr != "" {
+			if addr := protocol.MapStr(ib.ProtocolSettings, "overrideAddress"); addr != "" {
 				entry["override_address"] = addr
 			}
-			if port := mapInt(ib.ProtocolSettings, "overridePort"); port > 0 {
+			if port := protocol.MapInt(ib.ProtocolSettings, "overridePort"); port > 0 {
 				entry["override_port"] = port
 			}
-			applySingboxRawPatch(entry, ib.StreamSettings.RawStreamPatch)
+			protocol.DeepMergeMap(entry, ib.StreamSettings.RawStreamPatch)
 			sbInbounds = append(sbInbounds, entry)
 			sbInboundTags[tag] = true
 
@@ -728,16 +714,16 @@ func RenderSingboxConfigFullAt(
 			if wg.MTU > 0 {
 				ep["mtu"] = wg.MTU
 			}
-			applySingboxRawPatch(ep, ib.StreamSettings.RawStreamPatch)
+			protocol.DeepMergeMap(ep, ib.StreamSettings.RawStreamPatch)
 			sbEndpoints = append(sbEndpoints, ep)
 			sbInboundTags[tag] = true
 
 		case "tailscale":
-			stateDir := mapString(ib.ProtocolSettings, "stateDirectory")
+			stateDir := protocol.MapStr(ib.ProtocolSettings, "stateDirectory")
 			if stateDir == "" {
 				stateDir = "./tailscale/" + sanitizeDomain(tag)
 			}
-			hostname := mapString(ib.ProtocolSettings, "hostname")
+			hostname := protocol.MapStr(ib.ProtocolSettings, "hostname")
 			if hostname == "" {
 				hostname = tag
 			}
@@ -747,10 +733,10 @@ func RenderSingboxConfigFullAt(
 				"state_directory": stateDir,
 				"hostname":        hostname,
 			}
-			if ak := mapString(ib.ProtocolSettings, "authKey"); ak != "" {
+			if ak := protocol.MapStr(ib.ProtocolSettings, "authKey"); ak != "" {
 				ep["auth_key"] = ak
 			}
-			if cu := mapString(ib.ProtocolSettings, "controlUrl"); cu != "" {
+			if cu := protocol.MapStr(ib.ProtocolSettings, "controlUrl"); cu != "" {
 				ep["control_url"] = cu
 			}
 			if ib.Port > 0 {
@@ -768,7 +754,7 @@ func RenderSingboxConfigFullAt(
 			if mapBool(ib.ProtocolSettings, "ephemeral", false) {
 				ep["ephemeral"] = true
 			}
-			applySingboxRawPatch(ep, ib.StreamSettings.RawStreamPatch)
+			protocol.DeepMergeMap(ep, ib.StreamSettings.RawStreamPatch)
 			sbEndpoints = append(sbEndpoints, ep)
 			sbInboundTags[tag] = true
 
@@ -794,16 +780,16 @@ func RenderSingboxConfigFullAt(
 				"address":     addrs,
 				"tls":         tlsCfg,
 			}
-			if p := mapString(ib.ProtocolSettings, "path"); p != "" {
+			if p := protocol.MapStr(ib.ProtocolSettings, "path"); p != "" {
 				ep["path"] = p
 			}
-			if vers := parseCSVInts(mapString(ib.ProtocolSettings, "versions")); len(vers) > 0 {
+			if vers := parseCSVInts(protocol.MapStr(ib.ProtocolSettings, "versions")); len(vers) > 0 {
 				ep["version"] = vers
 			}
 			if routes := splitCSVMapString(ib.ProtocolSettings, "advertiseRoutes"); len(routes) > 0 {
 				ep["advertise_routes"] = routes
 			}
-			applySingboxRawPatch(ep, ib.StreamSettings.RawStreamPatch)
+			protocol.DeepMergeMap(ep, ib.StreamSettings.RawStreamPatch)
 			sbEndpoints = append(sbEndpoints, ep)
 			sbInboundTags[tag] = true
 		}
@@ -874,17 +860,9 @@ func RenderSingboxConfigFullAt(
 			continue
 		}
 		var memberTags []string
-		for _, ob := range outbounds {
-			tag := strings.TrimSpace(ob.Tag)
-			if !validTargets[tag] {
-				continue
-			}
-			for _, rawSel := range b.Selector {
-				sel := strings.TrimSpace(rawSel)
-				if sel != "" && strings.HasPrefix(tag, sel) {
-					memberTags = append(memberTags, tag)
-					break
-				}
+		for _, tag := range xraycfg.MatchSelectorOutboundTags(b.Selector, outbounds) {
+			if validTargets[tag] {
+				memberTags = append(memberTags, tag)
 			}
 		}
 		if len(memberTags) == 0 {
@@ -997,14 +975,14 @@ func translateSingboxOutbound(ob protocol.OutboundSpec, needsLocalDNS *bool) (it
 		}
 		return entry, false, false
 	case "vless":
-		vnext := firstMapSliceItem(ob.Settings, "vnext")
+		vnext := protocol.MapSliceFirst(ob.Settings, "vnext")
 		if vnext == nil {
 			return nil, false, false
 		}
-		host := mapString(vnext, "address")
-		port := mapInt(vnext, "port")
-		user := firstMapSliceItem(vnext, "users")
-		uuid := mapString(user, "id")
+		host := protocol.MapStr(vnext, "address")
+		port := protocol.MapInt(vnext, "port")
+		user := protocol.MapSliceFirst(vnext, "users")
+		uuid := protocol.MapStr(user, "id")
 		if host == "" || port <= 0 || uuid == "" {
 			return nil, false, false
 		}
@@ -1015,24 +993,24 @@ func translateSingboxOutbound(ob protocol.OutboundSpec, needsLocalDNS *bool) (it
 			"server_port": port,
 			"uuid":        uuid,
 		}
-		if flow := mapString(user, "flow"); flow != "" {
+		if flow := protocol.MapStr(user, "flow"); flow != "" {
 			entry["flow"] = flow
 		}
 		applySingboxOutboundStream(entry, ob.StreamSettings)
 		return entry, false, false
 	case "vmess":
-		vnext := firstMapSliceItem(ob.Settings, "vnext")
+		vnext := protocol.MapSliceFirst(ob.Settings, "vnext")
 		if vnext == nil {
 			return nil, false, false
 		}
-		host := mapString(vnext, "address")
-		port := mapInt(vnext, "port")
-		user := firstMapSliceItem(vnext, "users")
-		uuid := mapString(user, "id")
+		host := protocol.MapStr(vnext, "address")
+		port := protocol.MapInt(vnext, "port")
+		user := protocol.MapSliceFirst(vnext, "users")
+		uuid := protocol.MapStr(user, "id")
 		if host == "" || port <= 0 || uuid == "" {
 			return nil, false, false
 		}
-		sec := mapString(user, "security")
+		sec := protocol.MapStr(user, "security")
 		if sec == "" {
 			sec = "auto"
 		}
@@ -1048,13 +1026,13 @@ func translateSingboxOutbound(ob protocol.OutboundSpec, needsLocalDNS *bool) (it
 		applySingboxOutboundStream(entry, ob.StreamSettings)
 		return entry, false, false
 	case "trojan":
-		srv := firstMapSliceItem(ob.Settings, "servers")
+		srv := protocol.MapSliceFirst(ob.Settings, "servers")
 		if srv == nil {
 			return nil, false, false
 		}
-		host := mapString(srv, "address")
-		port := mapInt(srv, "port")
-		pwd := mapString(srv, "password")
+		host := protocol.MapStr(srv, "address")
+		port := protocol.MapInt(srv, "port")
+		pwd := protocol.MapStr(srv, "password")
 		if host == "" || port <= 0 || pwd == "" {
 			return nil, false, false
 		}
@@ -1068,12 +1046,12 @@ func translateSingboxOutbound(ob protocol.OutboundSpec, needsLocalDNS *bool) (it
 		applySingboxOutboundStream(entry, ob.StreamSettings)
 		return entry, false, false
 	case "socks":
-		srv := firstMapSliceItem(ob.Settings, "servers")
+		srv := protocol.MapSliceFirst(ob.Settings, "servers")
 		if srv == nil {
 			return nil, false, false
 		}
-		host := mapString(srv, "address")
-		port := mapInt(srv, "port")
+		host := protocol.MapStr(srv, "address")
+		port := protocol.MapInt(srv, "port")
 		if host == "" || port <= 0 {
 			return nil, false, false
 		}
@@ -1083,21 +1061,21 @@ func translateSingboxOutbound(ob protocol.OutboundSpec, needsLocalDNS *bool) (it
 			"server":      host,
 			"server_port": port,
 		}
-		if user := firstMapSliceItem(srv, "users"); user != nil {
-			if uname := mapString(user, "user"); uname != "" {
+		if user := protocol.MapSliceFirst(srv, "users"); user != nil {
+			if uname := protocol.MapStr(user, "user"); uname != "" {
 				entry["username"] = uname
 			}
-			if pwd := mapString(user, "pass"); pwd != "" {
+			if pwd := protocol.MapStr(user, "pass"); pwd != "" {
 				entry["password"] = pwd
 			}
 		}
 		return entry, false, false
 	case "wireguard":
-		secretKey := mapString(ob.Settings, "secretKey")
-		addrs := mapStringSlice(ob.Settings, "address")
-		peer := firstMapSliceItem(ob.Settings, "peers")
-		peerPub := mapString(peer, "publicKey")
-		endpoint := mapString(peer, "endpoint")
+		secretKey := protocol.MapStr(ob.Settings, "secretKey")
+		addrs := protocol.MapStrSlice(ob.Settings, "address")
+		peer := protocol.MapSliceFirst(ob.Settings, "peers")
+		peerPub := protocol.MapStr(peer, "publicKey")
+		endpoint := protocol.MapStr(peer, "endpoint")
 		if secretKey == "" || len(addrs) == 0 || peerPub == "" || endpoint == "" {
 			return nil, false, false
 		}
@@ -1112,7 +1090,7 @@ func translateSingboxOutbound(ob protocol.OutboundSpec, needsLocalDNS *bool) (it
 			"public_key":  peerPub,
 			"allowed_ips": []string{"0.0.0.0/0", "::/0"},
 		}
-		if res := mapIntSlice(ob.Settings, "reserved"); len(res) == 3 {
+		if res := protocol.MapIntSlice(ob.Settings, "reserved"); len(res) == 3 {
 			peerObj["reserved"] = res
 		}
 		ep := map[string]any{
@@ -1122,7 +1100,7 @@ func translateSingboxOutbound(ob protocol.OutboundSpec, needsLocalDNS *bool) (it
 			"private_key": secretKey,
 			"peers":       []map[string]any{peerObj},
 		}
-		if mtu := mapInt(ob.Settings, "mtu"); mtu > 0 {
+		if mtu := protocol.MapInt(ob.Settings, "mtu"); mtu > 0 {
 			ep["mtu"] = mtu
 		}
 		return ep, true, false
@@ -1383,101 +1361,6 @@ func translateSingboxRule(
 	return ruleObj, true
 }
 
-func firstMapSliceItem(m map[string]any, key string) map[string]any {
-	if m == nil {
-		return nil
-	}
-	raw, ok := m[key]
-	if !ok || raw == nil {
-		return nil
-	}
-	switch list := raw.(type) {
-	case []map[string]any:
-		if len(list) > 0 {
-			return list[0]
-		}
-	case []any:
-		if len(list) > 0 {
-			if item, ok := list[0].(map[string]any); ok {
-				return item
-			}
-		}
-	}
-	return nil
-}
-
-func mapString(m map[string]any, key string) string {
-	if m == nil {
-		return ""
-	}
-	if s, ok := m[key].(string); ok {
-		return strings.TrimSpace(s)
-	}
-	return ""
-}
-
-func mapInt(m map[string]any, key string) int {
-	if m == nil {
-		return 0
-	}
-	switch v := m[key].(type) {
-	case int:
-		return v
-	case int64:
-		return int(v)
-	case float64:
-		return int(v)
-	case string:
-		n, _ := strconv.Atoi(strings.TrimSpace(v))
-		return n
-	default:
-		return 0
-	}
-}
-
-func mapStringSlice(m map[string]any, key string) []string {
-	if m == nil {
-		return nil
-	}
-	switch list := m[key].(type) {
-	case []string:
-		return list
-	case []any:
-		out := make([]string, 0, len(list))
-		for _, v := range list {
-			if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
-				out = append(out, strings.TrimSpace(s))
-			}
-		}
-		return out
-	default:
-		return nil
-	}
-}
-
-func mapIntSlice(m map[string]any, key string) []int {
-	if m == nil {
-		return nil
-	}
-	switch list := m[key].(type) {
-	case []int:
-		return list
-	case []any:
-		out := make([]int, 0, len(list))
-		for _, v := range list {
-			switch n := v.(type) {
-			case float64:
-				out = append(out, int(n))
-			case int:
-				out = append(out, n)
-			}
-		}
-		return out
-	default:
-		return nil
-	}
-}
-
 func buildSingboxTLSForProto(tls *protocol.TLSSettings, proto string) map[string]any {
 	sni := "bing.com"
 	alpn := []string{"h2", "http/1.1"}
@@ -1585,21 +1468,6 @@ func buildSingboxInboundSecurity(stream protocol.StreamSettings, proto string) m
 		}
 	default:
 		return nil
-	}
-}
-
-func applySingboxRawPatch(dst, patch map[string]any) {
-	if len(patch) == 0 {
-		return
-	}
-	for k, v := range patch {
-		if srcChild, ok := v.(map[string]any); ok {
-			if dstChild, ok := dst[k].(map[string]any); ok {
-				applySingboxRawPatch(dstChild, srcChild)
-				continue
-			}
-		}
-		dst[k] = v
 	}
 }
 
@@ -1773,7 +1641,7 @@ func BuildClientShareLink(ib protocol.InboundSpec, client protocol.ClientSpec, p
 
 	case "naive":
 		scheme := "naive+https"
-		if strings.EqualFold(mapString(ib.ProtocolSettings, "network"), "udp") {
+		if strings.EqualFold(protocol.MapStr(ib.ProtocolSettings, "network"), "udp") {
 			scheme = "naive+quic"
 		}
 		u := url.URL{
@@ -1785,21 +1653,21 @@ func BuildClientShareLink(ib protocol.InboundSpec, client protocol.ClientSpec, p
 		return u.String()
 
 	case "snell":
-		psk := mapString(ib.ProtocolSettings, "psk")
+		psk := protocol.MapStr(ib.ProtocolSettings, "psk")
 		if psk == "" {
 			psk = client.Password
 		}
-		ver := mapInt(ib.ProtocolSettings, "version")
+		ver := protocol.MapInt(ib.ProtocolSettings, "version")
 		if ver != 5 && ver != 6 {
 			ver = 5
 		}
 		q := url.Values{}
 		q.Set("version", strconv.Itoa(ver))
 		if ver == 5 {
-			if obfs := mapString(ib.ProtocolSettings, "obfsMode"); obfs != "" && obfs != "none" {
+			if obfs := protocol.MapStr(ib.ProtocolSettings, "obfsMode"); obfs != "" && obfs != "none" {
 				q.Set("obfs", obfs)
 			}
-		} else if mode := mapString(ib.ProtocolSettings, "v6Mode"); mode != "" && mode != "default" {
+		} else if mode := protocol.MapStr(ib.ProtocolSettings, "v6Mode"); mode != "" && mode != "default" {
 			q.Set("mode", mode)
 		}
 		u := url.URL{
@@ -1813,10 +1681,10 @@ func BuildClientShareLink(ib protocol.InboundSpec, client protocol.ClientSpec, p
 
 	case "shadowtls":
 		q := url.Values{}
-		if hs := mapString(ib.ProtocolSettings, "handshakeServer"); hs != "" {
+		if hs := protocol.MapStr(ib.ProtocolSettings, "handshakeServer"); hs != "" {
 			q.Set("sni", hs)
 		}
-		if ver := mapInt(ib.ProtocolSettings, "version"); ver > 0 {
+		if ver := protocol.MapInt(ib.ProtocolSettings, "version"); ver > 0 {
 			q.Set("version", strconv.Itoa(ver))
 		}
 		u := url.URL{
@@ -1847,7 +1715,7 @@ func mapBool(m map[string]any, key string, fallback bool) bool {
 }
 
 func splitCSVMapString(m map[string]any, key string) []string {
-	raw := mapString(m, key)
+	raw := protocol.MapStr(m, key)
 	if raw == "" {
 		return nil
 	}

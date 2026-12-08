@@ -3,7 +3,6 @@ package probe
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"fmt"
 	"io"
 	"net"
@@ -898,29 +897,4 @@ func extractEndpoint(raw string) (host string, port int, remark string, err erro
 		return "", 0, "", fmt.Errorf("invalid port %q", pStr)
 	}
 	return h, p, "", nil
-}
-
-func decodeBase64Flexible(s string) ([]byte, error) {
-	s = strings.TrimSpace(s)
-	if b, err := base64.StdEncoding.DecodeString(s); err == nil {
-		return b, nil
-	}
-	if b, err := base64.RawStdEncoding.DecodeString(s); err == nil {
-		return b, nil
-	}
-	if b, err := base64.RawURLEncoding.DecodeString(s); err == nil {
-		return b, nil
-	}
-	return base64.URLEncoding.DecodeString(s)
-}
-
-func parseAnyPort(v any) (int, error) {
-	switch val := v.(type) {
-	case float64:
-		return int(val), nil
-	case string:
-		return strconv.Atoi(strings.TrimSpace(val))
-	default:
-		return 0, fmt.Errorf("unsupported port type")
-	}
 }

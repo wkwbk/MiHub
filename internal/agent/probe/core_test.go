@@ -372,3 +372,73 @@ func TestParseProxyURISocks5Base64Credentials(t *testing.T) {
 		t.Fatalf("expected decoded socks outbound credentials, got %+v", ob)
 	}
 }
+
+func TestParseProxyURIAdapterParityAndBugfixes(t *testing.T) {
+	// 1. TUIC allow_insecure=1 bugfix (previously missed by probe/core.go)
+	tuicURI := "tuic://22222222-2222-2222-2222-222222222222:tuicpw@hk.example.com:443?sni=hk.example.com&alpn=h3&congestion_control=bbr&allow_insecure=1#HK-TUIC"
+	pTUIC, err := ParseProxyURI(tuicURI)
+	if err != nil {
+		t.Fatalf("ParseProxyURI tuic allow_insecure=1 failed: %v", err)
+	}
+	if !pTUIC.Insecure || pTUIC.SNI != "hk.example.com" || len(pTUIC.ALPN) != 1 || pTUIC.ALPN[0] != "h3" {
+		t.Fatalf("unexpected TUIC parsed fields: %+v", pTUIC)
+	}
+	sbBytes, err := BuildSingBoxProbeConfig([]coreProbeItem{{Index: 0, Parsed: pTUIC, LocalPort: 32010}})
+	if err != nil {
+		t.Fatalf("BuildSingBoxProbeConfig tuic failed: %v", err)
+	}
+	var sbCfg map[string]any
+	if err := json.Unmarshal(sbBytes, &sbCfg); err != nil {
+		t.Fatalf("invalid sing-box JSON: %v", err)
+	}
+	ob := sbCfg["outbounds"].([]any)[0].(map[string]any)
+	tlsObj := ob["tls"].(map[string]any)
+	if tlsObj["insecure"] != true {
+		t.Fatalf("expected sing-box tuic tls.insecure=true, got %+v", tlsObj)
+	}
+
+	// 2. VMess base64 JSON with numeric port, ws, tls, sni, alpn
+	vmessURI := "vmess://eyJ2IjoiMiIsInBzIjoiU0ctVk1lc3MiLCJhZGQiOiJzZy5leGFtcGxlLmNvbSIsInBvcnQiOjQ0MywiaWQiOiIzMzMzMzMzMy0zMzMzLTMzMzMtMzMzMy0zMzMzMzMzMzMzMzMiLCJuZXQiOiJ3cyIsImhvc3QiOiJjZG4uc2cuY29tIiwicGF0aCI6Ii92bWVzcyIsInRscyI6InRscyIsInNuaSI6InNuaS5zZy5jb20iLCJhbHBuIjoiaDIsaHR0cC8xLjEiLCJmcCI6ImNocm9tZSJ9"
+	pVMess, err := ParseProxyURI(vmessURI)
+	if err != nil {
+		t.Fatalf("ParseProxyURI vmess failed: %v", err)
+	}
+	if pVMess.Scheme != "vmess" || pVMess.Name != "SG-VMess" || pVMess.Port != 443 || pVMess.Network != "ws" || pVMess.Security != "tls" || pVMess.SNI != "sni.sg.com" || pVMess.Host != "cdn.sg.com" || pVMess.Path != "/vmess" || len(pVMess.ALPN) != 2 {
+		t.Fatalf("unexpected vmess parsed fields: %+v", pVMess)
+	}
+
+	// 3. Legacy full-base64 SS URI: ss://base64("aes-256-gcm:secret@ss.example.com:8388")#LegacySS
+	pSSLegacy, err := ParseProxyURI("ss://YWVzLTI1Ni1nY206c2VjcmV0QHNzLmV4YW1wbGUuY29tOjgzODg=#LegacySS")
+	if err != nil {
+		t.Fatalf("ParseProxyURI legacy ss failed: %v", err)
+	}
+	if pSSLegacy.Scheme != "ss" || pSSLegacy.Method != "aes-256-gcm" || pSSLegacy.Password != "secret" || pSSLegacy.Server != "ss.example.com" || pSSLegacy.Port != 8388 || pSSLegacy.Name != "LegacySS" {
+		t.Fatalf("unexpected legacy ss parsed fields: %+v", pSSLegacy)
+	}
+
+	// 4. Trojan with alpn and allowInsecure=true
+	pTrojan, err := ParseProxyURI("trojan://trpw@jp.example.com:443?sni=jp.example.com&alpn=h2,http/1.1&allowInsecure=true#JP-Trojan")
+	if err != nil {
+		t.Fatalf("ParseProxyURI trojan failed: %v", err)
+	}
+	if !pTrojan.Insecure || len(pTrojan.ALPN) != 2 || pTrojan.ALPN[0] != "h2" {
+		t.Fatalf("unexpected trojan parsed fields: %+v", pTrojan)
+	}
+
+	// 5. VLESS XHTTP with extra & KCP headerType + seed
+	pXHTTP, err := ParseProxyURI(`vless://11111111-1111-1111-1111-111111111111@x.example.com:443?type=xhttp&security=tls&extra=%7B%22scMaxEachPostBytes%22%3A1000000%7D#XHTTP-Extra`)
+	if err != nil || pXHTTP.Extra == "" {
+		t.Fatalf("expected VLESS XHTTP extra preserved, err=%v, got=%+v", err, pXHTTP)
+	}
+	pKCP, err := ParseProxyURI("vless://11111111-1111-1111-1111-111111111111@k.example.com:443?type=kcp&headerType=wechat-video&seed=myseed#KCP")
+	if err != nil || pKCP.HeaderType != "wechat-video" || pKCP.Seed != "myseed" {
+		t.Fatalf("expected VLESS KCP headerType/seed preserved, err=%v, got=%+v", err, pKCP)
+	}
+
+	// 6. Plain web URLs must continue to be rejected
+	for _, webURL := range []string{"http://example.com", "https://example.com/path", "http://example.com/sub?token=abc"} {
+		if _, err := ParseProxyURI(webURL); err == nil {
+			t.Fatalf("expected plain web URL %q to be rejected", webURL)
+		}
+	}
+}
