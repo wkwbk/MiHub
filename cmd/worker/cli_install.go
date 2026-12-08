@@ -1,25 +1,21 @@
 package main
 
 import (
-	"bufio"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"os/exec"
-	"path"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"strings"
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/geoip"
 	"github.com/wkwbk/MiHub/internal/releaseutil"
+	"github.com/wkwbk/MiHub/internal/workerinstall"
 )
 
 type workerCmdRunner interface {
@@ -43,33 +39,10 @@ func (r *workerExecRunner) LookPath(file string) (string, error) {
 	return exec.LookPath(file)
 }
 
-type workerInstallPaths struct {
-	WorkerBin    string
-	WorkerEtcDir string
-	SystemdDir   string
-	XrayBin      string
-	XrayAssetDir string
-	SingboxBin   string
-}
+type workerInstallPaths = workerinstall.Paths
 
 func loadWorkerInstallPaths(lookupEnv func(string) (string, bool)) workerInstallPaths {
-	if lookupEnv == nil {
-		lookupEnv = os.LookupEnv
-	}
-	get := func(key, fallback string) string {
-		if v, ok := lookupEnv(key); ok && strings.TrimSpace(v) != "" {
-			return strings.TrimSpace(v)
-		}
-		return fallback
-	}
-	return workerInstallPaths{
-		WorkerBin:    get("MIHUB_WORKER_BIN", "/usr/local/bin/mihub-worker"),
-		WorkerEtcDir: get("MIHUB_WORKER_ETC_DIR", "/etc/mihub-worker"),
-		SystemdDir:   get("MIHUB_SYSTEMD_DIR", "/etc/systemd/system"),
-		XrayBin:      get("MIHUB_XRAY_BIN", "/usr/local/bin/xray"),
-		XrayAssetDir: get("MIHUB_XRAY_ASSET_DIR", "/usr/local/share/xray"),
-		SingboxBin:   get("MIHUB_SINGBOX_BIN", "/usr/local/bin/sing-box"),
-	}
+	return workerinstall.LoadPaths(lookupEnv)
 }
 
 type workerInstallOptions struct {
@@ -109,11 +82,7 @@ type workerCLI struct {
 	Paths      workerInstallPaths
 }
 
-var (
-	errWorkerHelpRequested = errors.New("help requested")
-	workerNonSlugRe        = regexp.MustCompile(`[^a-z0-9-]+`)
-	workerMultiDashRe      = regexp.MustCompile(`-+`)
-)
+var errWorkerHelpRequested = errors.New("help requested")
 
 func newDefaultWorkerCLI() *workerCLI {
 	return &workerCLI{
@@ -212,31 +181,15 @@ func (c *workerCLI) requireLinuxRootAndSystemd() error {
 }
 
 func (c *workerCLI) detectArch() (string, error) {
-	switch c.GOARCH {
-	case "amd64", "x86_64":
-		return "amd64", nil
-	case "arm64", "aarch64":
-		return "arm64", nil
-	default:
-		return "", fmt.Errorf("不支持的 CPU 架构: %s（仅支持 amd64 / arm64）", c.GOARCH)
-	}
+	return workerinstall.DetectLinuxArch(c.GOARCH)
 }
 
 func splitWorkerFlag(arg string) (name, val string, hasInline bool) {
-	if idx := strings.IndexByte(arg, '='); idx > 0 {
-		return arg[:idx], arg[idx+1:], true
-	}
-	return arg, "", false
+	return workerinstall.SplitFlagArg(arg)
 }
 
 func consumeWorkerFlagVal(args []string, idx int, inline string, hasInline bool) (string, int, error) {
-	if hasInline {
-		return inline, idx, nil
-	}
-	if idx+1 >= len(args) {
-		return "", idx, fmt.Errorf("参数 %s 缺少取值", args[idx])
-	}
-	return args[idx+1], idx + 1, nil
+	return workerinstall.ConsumeFlagValue(args, idx, inline, hasInline)
 }
 
 func parseWorkerInstallOptions(args []string, lookupEnv func(string) (string, bool), defaultName string) (workerInstallOptions, error) {
@@ -409,55 +362,11 @@ func parseWorkerInstallOptions(args []string, lookupEnv func(string) (string, bo
 }
 
 func readWorkerEnvValue(filePath, key string) string {
-	f, err := os.Open(filePath)
-	if err != nil {
-		return ""
-	}
-	defer func() { _ = f.Close() }()
-
-	prefix := key + "="
-	scanner := bufio.NewScanner(f)
-	for scanner.Scan() {
-		line := strings.TrimRight(scanner.Text(), "\r")
-		if strings.HasPrefix(line, prefix) {
-			return strings.TrimSpace(strings.TrimPrefix(line, prefix))
-		}
-	}
-	return ""
-}
-
-func sanitizeWorkerIDSlug(raw string) string {
-	s := strings.ToLower(raw)
-	s = workerNonSlugRe.ReplaceAllString(s, "-")
-	s = workerMultiDashRe.ReplaceAllString(s, "-")
-	s = strings.Trim(s, "-")
-	if len(s) > 24 {
-		s = s[:24]
-	}
-	return s
-}
-
-func readWorkerMachineID() string {
-	for _, p := range []string{"/etc/machine-id", "/var/lib/dbus/machine-id"} {
-		if b, err := os.ReadFile(p); err == nil {
-			if id := strings.TrimSpace(string(b)); id != "" {
-				return id
-			}
-		}
-	}
-	return ""
+	return workerinstall.ReadEnvValueTrimmed(filePath, key)
 }
 
 func buildDefaultWorkerID(workerName, hostName, publicHost, machineID string) string {
-	slug := sanitizeWorkerIDSlug(workerName)
-	if slug == "" {
-		slug = sanitizeWorkerIDSlug(hostName)
-	}
-	if slug == "" {
-		slug = "node"
-	}
-	sum := sha256.Sum256([]byte(machineID + "|" + publicHost + "|" + workerName))
-	return fmt.Sprintf("worker-%s-%s", slug, hex.EncodeToString(sum[:])[:6])
+	return workerinstall.BuildDefaultWorkerIDWithMachineID(workerName, hostName, publicHost, machineID)
 }
 
 func (c *workerCLI) detectPublicIPv4(ctx context.Context) (string, error) {
@@ -579,116 +488,38 @@ func (c *workerCLI) installWorkerSingbox(ctx context.Context, arch, proxyPrefix 
 }
 
 func renderWorkerEnvFile(opts workerInstallOptions, workerID, publicHost string, p workerInstallPaths) string {
-	wsPath := strings.TrimSpace(opts.WSPath)
-	if wsPath == "" {
-		wsPath = "/ws"
-	}
-	return fmt.Sprintf(`MIHUB_MASTER_URL=%s
-MIHUB_WORKER_TOKEN=%s
-MIHUB_WORKER_MODE=%s
-MIHUB_WORKER_LISTEN=%s
-MIHUB_WORKER_WS_PATH=%s
-MIHUB_WORKER_TLS_CERT=%s
-MIHUB_WORKER_TLS_KEY=%s
-MIHUB_WORKER_TLS_DOMAIN=%s
-MIHUB_WORKER_TLS_SELF_SIGNED=%t
-MIHUB_PROXY=%s
-MIHUB_TLS_INSECURE=%t
-MIHUB_WORKER_ID=%s
-MIHUB_WORKER_NAME=%s
-MIHUB_WORKER_REGION=%s
-MIHUB_PUBLIC_HOST=%s
-MIHUB_XRAY_CONFIG=%s/xray-config.json
-MIHUB_XRAY_BIN=%s
-XRAY_LOCATION_ASSET=%s
-MIHUB_SINGBOX_CONFIG=%s/singbox-config.json
-MIHUB_SINGBOX_BIN=%s
-MIHUB_CERTS_DIR=%s/certs
-MIHUB_GITHUB_PROXY=%s
-MIHUB_WORKER_DRY_RUN=%t
-`, opts.MasterURL, opts.Token, opts.Mode, opts.ListenAddr, wsPath, opts.TLSCert, opts.TLSKey, opts.TLSDomain, opts.TLSSelfSigned, opts.ProxyURL, opts.TLSInsecure,
-		workerID, opts.Name, opts.Region, publicHost,
-		p.WorkerEtcDir, p.XrayBin, p.XrayAssetDir, p.WorkerEtcDir, p.SingboxBin, p.WorkerEtcDir,
-		opts.GitHubProxy, opts.DryRun)
+	return workerinstall.RenderWorkerEnv(workerinstall.EnvSpec{
+		MasterURL:     opts.MasterURL,
+		Token:         opts.Token,
+		Mode:          opts.Mode,
+		ListenAddr:    opts.ListenAddr,
+		WSPath:        opts.WSPath,
+		TLSCert:       opts.TLSCert,
+		TLSKey:        opts.TLSKey,
+		TLSDomain:     opts.TLSDomain,
+		TLSSelfSigned: opts.TLSSelfSigned,
+		ProxyURL:      opts.ProxyURL,
+		TLSInsecure:   opts.TLSInsecure,
+		WorkerID:      workerID,
+		WorkerName:    opts.Name,
+		Region:        opts.Region,
+		PublicHost:    publicHost,
+		GitHubProxy:   opts.GitHubProxy,
+		DryRun:        opts.DryRun,
+		Paths:         p,
+	})
 }
 
 func writeWorkerEnvFileAtomic(workerEtcDir, content string) error {
-	if err := os.MkdirAll(workerEtcDir, 0o700); err != nil {
-		return err
-	}
-	if err := os.Chmod(workerEtcDir, 0o700); err != nil {
-		return err
-	}
-	certsDir := filepath.Join(workerEtcDir, "certs")
-	if err := os.MkdirAll(certsDir, 0o700); err != nil {
-		return err
-	}
-	if err := os.Chmod(certsDir, 0o700); err != nil {
-		return err
-	}
-
-	envPath := filepath.Join(workerEtcDir, "worker.env")
-	tmpPath := fmt.Sprintf("%s.tmp.%d", envPath, os.Getpid())
-	f, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-	if err != nil {
-		return err
-	}
-	if _, err := f.WriteString(content); err != nil {
-		_ = f.Close()
-		_ = os.Remove(tmpPath)
-		return err
-	}
-	if err := f.Close(); err != nil {
-		_ = os.Remove(tmpPath)
-		return err
-	}
-	if err := os.Chmod(tmpPath, 0o600); err != nil {
-		_ = os.Remove(tmpPath)
-		return err
-	}
-	if err := os.Rename(tmpPath, envPath); err != nil {
-		_ = os.Remove(tmpPath)
-		return err
-	}
-	return nil
+	return workerinstall.WriteWorkerEnvAtomic(workerEtcDir, content)
 }
 
 func pathUnderHomeDir(p string) bool {
-	trimmed := strings.TrimSpace(p)
-	if trimmed == "" {
-		return false
-	}
-	clean := filepath.Clean(trimmed)
-	return clean == "/root" || strings.HasPrefix(clean, "/root/") ||
-		clean == "/home" || strings.HasPrefix(clean, "/home/") ||
-		clean == "/run/user" || strings.HasPrefix(clean, "/run/user/")
+	return workerinstall.PathUnderHomeDir(p)
 }
 
 func renderWorkerUnitFile(workerEtcDir, workerBin string, readOnlyHome bool) string {
-	protectHome := "true"
-	if readOnlyHome {
-		protectHome = "read-only"
-	}
-	return fmt.Sprintf(`[Unit]
-Description=MiHub Headless Worker Agent
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-Type=simple
-WorkingDirectory=%s
-EnvironmentFile=%s/worker.env
-ExecStart=%s
-Restart=always
-RestartSec=3
-LimitNOFILE=65536
-PrivateTmp=true
-ProtectHome=%s
-RestrictSUIDSGID=true
-
-[Install]
-WantedBy=multi-user.target
-`, workerEtcDir, workerEtcDir, workerBin, protectHome)
+	return workerinstall.RenderWorkerServiceUnit(workerEtcDir, workerBin, readOnlyHome)
 }
 
 func (c *workerCLI) cmdInstall(args []string) error {
@@ -755,7 +586,7 @@ func (c *workerCLI) cmdInstall(args []string) error {
 		if existingID := readWorkerEnvValue(filepath.Join(c.Paths.WorkerEtcDir, "worker.env"), "MIHUB_WORKER_ID"); existingID != "" {
 			workerID = existingID
 		} else {
-			workerID = buildDefaultWorkerID(opts.Name, hostName, publicHost, readWorkerMachineID())
+			workerID = buildDefaultWorkerID(opts.Name, hostName, publicHost, workerinstall.ReadMachineID())
 		}
 	}
 
@@ -802,54 +633,8 @@ func (c *workerCLI) cmdInstall(args []string) error {
 	return nil
 }
 
-var workerProtectedDirs = map[string]struct{}{
-	"/": {}, "/bin": {}, "/boot": {}, "/dev": {}, "/etc": {}, "/home": {},
-	"/lib": {}, "/lib64": {}, "/opt": {}, "/proc": {}, "/root": {}, "/run": {},
-	"/sbin": {}, "/sys": {}, "/tmp": {}, "/usr": {}, "/usr/local": {},
-	"/usr/local/bin": {}, "/var": {}, "/var/lib": {},
-}
-
-func isWorkerProtectedDir(cleaned string) bool {
-	if _, ok := workerProtectedDirs[cleaned]; ok {
-		return true
-	}
-	if vol := filepath.VolumeName(cleaned); vol != "" {
-		rest := strings.TrimPrefix(cleaned, vol)
-		if rest == "" || rest == `\` || rest == "/" {
-			return true
-		}
-	}
-	return false
-}
-
 func validateWorkerSafePurgePath(rawPath, label string) (string, error) {
-	trimmed := strings.TrimSpace(rawPath)
-	if trimmed == "" {
-		return "", fmt.Errorf("拒绝删除非绝对或为空的%s: <empty>", label)
-	}
-	var canonical string
-	if strings.HasPrefix(trimmed, "/") {
-		canonical = path.Clean(trimmed)
-	} else if filepath.IsAbs(trimmed) {
-		canonical = filepath.Clean(trimmed)
-	} else {
-		return "", fmt.Errorf("拒绝删除非绝对或为空的%s: %s", label, trimmed)
-	}
-	if isWorkerProtectedDir(canonical) {
-		return "", fmt.Errorf("拒绝删除受保护的系统目录 (%s): %s", label, canonical)
-	}
-	if resolved, err := filepath.EvalSymlinks(canonical); err == nil {
-		cleanResolved := resolved
-		if strings.HasPrefix(cleanResolved, "/") {
-			cleanResolved = path.Clean(cleanResolved)
-		} else {
-			cleanResolved = filepath.Clean(cleanResolved)
-		}
-		if isWorkerProtectedDir(cleanResolved) {
-			return "", fmt.Errorf("拒绝删除受保护的系统目录 (%s): %s -> %s", label, canonical, cleanResolved)
-		}
-	}
-	return canonical, nil
+	return workerinstall.ValidateSafePurgePath(rawPath, label)
 }
 
 func (c *workerCLI) cmdUninstall(args []string) error {
@@ -872,17 +657,9 @@ func (c *workerCLI) cmdUninstall(args []string) error {
 	_ = c.Runner.Run("systemctl", "disable", "mihub-worker.service")
 	_ = os.Remove(filepath.Join(c.Paths.SystemdDir, "mihub-worker.service"))
 
-	if matches, err := filepath.Glob(filepath.Join(c.Paths.WorkerEtcDir, "worker.env.tmp.*")); err == nil {
-		for _, m := range matches {
-			_ = os.Remove(m)
-		}
-	}
+	workerinstall.RemoveGlob(filepath.Join(c.Paths.WorkerEtcDir, "worker.env.tmp.*"))
 	_ = os.Remove(c.Paths.WorkerBin)
-	if matches, err := filepath.Glob(c.Paths.WorkerBin + ".new.*"); err == nil {
-		for _, m := range matches {
-			_ = os.Remove(m)
-		}
-	}
+	workerinstall.RemoveGlob(c.Paths.WorkerBin + ".new.*")
 
 	_ = c.Runner.Run("systemctl", "daemon-reload")
 	_ = c.Runner.Run("systemctl", "reset-failed", "mihub-worker.service")

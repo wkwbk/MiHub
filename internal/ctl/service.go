@@ -2,33 +2,44 @@ package ctl
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/wkwbk/MiHub/internal/workerinstall"
 )
 
 var (
-	nonSlugRe   = regexp.MustCompile(`[^a-z0-9-]+`)
-	multiDashRe = regexp.MustCompile(`-+`)
 	pwSetRe     = regexp.MustCompile(`(?m)^Password Set\s*:\s*yes$`)
 	loginPathRe = regexp.MustCompile(`(?m)^Login Path\s*:\s*(\S+)`)
 )
 
 // WorkerEnvConfig describes fields written to /etc/mihub-worker/worker.env.
 type WorkerEnvConfig struct {
-	MasterURL   string
-	Token       string
-	WorkerID    string
-	WorkerName  string
-	Region      string
-	PublicHost  string
-	GitHubProxy string
-	DryRun      bool
+	MasterURL     string
+	Token         string
+	Mode          string
+	ListenAddr    string
+	WSPath        string
+	TLSCert       string
+	TLSKey        string
+	TLSDomain     string
+	TLSSelfSigned bool
+	ProxyURL      string
+	TLSInsecure   bool
+	WorkerID      string
+	WorkerName    string
+	Region        string
+	PublicHost    string
+	GitHubProxy   string
+	DryRun        bool
+	WorkerEtcDir  string
+	XrayBin       string
+	XrayAssetDir  string
+	SingboxBin    string
 }
 
 // RenderMasterServiceUnit renders the systemd unit file for mihub-master.
@@ -65,129 +76,59 @@ WantedBy=multi-user.target
 
 // RenderWorkerServiceUnit renders the systemd unit file for mihub-worker.
 func RenderWorkerServiceUnit(workerEtcDir, workerBin string) string {
-	return fmt.Sprintf(`[Unit]
-Description=MiHub Headless Worker Agent
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-Type=simple
-WorkingDirectory=%s
-EnvironmentFile=%s/worker.env
-ExecStart=%s
-Restart=always
-RestartSec=3
-LimitNOFILE=65536
-PrivateTmp=true
-ProtectHome=true
-RestrictSUIDSGID=true
-
-[Install]
-WantedBy=multi-user.target
-`, workerEtcDir, workerEtcDir, workerBin)
+	return workerinstall.RenderWorkerServiceUnit(workerEtcDir, workerBin, false)
 }
 
 // RenderWorkerEnv renders /etc/mihub-worker/worker.env contents.
 func RenderWorkerEnv(cfg WorkerEnvConfig) string {
-	return fmt.Sprintf(`MIHUB_MASTER_URL=%s
-MIHUB_WORKER_TOKEN=%s
-MIHUB_WORKER_ID=%s
-MIHUB_WORKER_NAME=%s
-MIHUB_WORKER_REGION=%s
-MIHUB_PUBLIC_HOST=%s
-MIHUB_XRAY_CONFIG=/etc/mihub-worker/xray-config.json
-MIHUB_XRAY_BIN=/usr/local/bin/xray
-XRAY_LOCATION_ASSET=/usr/local/share/xray
-MIHUB_SINGBOX_CONFIG=/etc/mihub-worker/singbox-config.json
-MIHUB_SINGBOX_BIN=/usr/local/bin/sing-box
-MIHUB_CERTS_DIR=/etc/mihub-worker/certs
-MIHUB_GITHUB_PROXY=%s
-MIHUB_WORKER_DRY_RUN=%t
-`, cfg.MasterURL, cfg.Token, cfg.WorkerID, cfg.WorkerName, cfg.Region, cfg.PublicHost, cfg.GitHubProxy, cfg.DryRun)
+	mode := strings.TrimSpace(cfg.Mode)
+	if mode == "" {
+		mode = "pull"
+	}
+	return workerinstall.RenderWorkerEnv(workerinstall.EnvSpec{
+		MasterURL:     cfg.MasterURL,
+		Token:         cfg.Token,
+		Mode:          mode,
+		ListenAddr:    cfg.ListenAddr,
+		WSPath:        cfg.WSPath,
+		TLSCert:       cfg.TLSCert,
+		TLSKey:        cfg.TLSKey,
+		TLSDomain:     cfg.TLSDomain,
+		TLSSelfSigned: cfg.TLSSelfSigned,
+		ProxyURL:      cfg.ProxyURL,
+		TLSInsecure:   cfg.TLSInsecure,
+		WorkerID:      cfg.WorkerID,
+		WorkerName:    cfg.WorkerName,
+		Region:        cfg.Region,
+		PublicHost:    cfg.PublicHost,
+		GitHubProxy:   cfg.GitHubProxy,
+		DryRun:        cfg.DryRun,
+		Paths: workerinstall.Paths{
+			WorkerEtcDir: cfg.WorkerEtcDir,
+			XrayBin:      cfg.XrayBin,
+			XrayAssetDir: cfg.XrayAssetDir,
+			SingboxBin:   cfg.SingboxBin,
+		},
+	})
 }
 
 // WriteWorkerEnvAtomic creates worker config directories (0700) and atomically writes worker.env (0600).
 func WriteWorkerEnvAtomic(workerEtcDir, content string) error {
-	if err := os.MkdirAll(workerEtcDir, 0o700); err != nil {
-		return err
-	}
-	if err := os.Chmod(workerEtcDir, 0o700); err != nil {
-		return err
-	}
-	certsDir := filepath.Join(workerEtcDir, "certs")
-	if err := os.MkdirAll(certsDir, 0o700); err != nil {
-		return err
-	}
-	if err := os.Chmod(certsDir, 0o700); err != nil {
-		return err
-	}
-
-	envPath := filepath.Join(workerEtcDir, "worker.env")
-	tmpPath := fmt.Sprintf("%s.tmp.%d", envPath, os.Getpid())
-	f, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-	if err != nil {
-		return err
-	}
-	if _, err := f.WriteString(content); err != nil {
-		_ = f.Close()
-		_ = os.Remove(tmpPath)
-		return err
-	}
-	if err := f.Close(); err != nil {
-		_ = os.Remove(tmpPath)
-		return err
-	}
-	if err := os.Chmod(tmpPath, 0o600); err != nil {
-		_ = os.Remove(tmpPath)
-		return err
-	}
-	if err := os.Rename(tmpPath, envPath); err != nil {
-		_ = os.Remove(tmpPath)
-		return err
-	}
-	return nil
+	return workerinstall.WriteWorkerEnvAtomic(workerEtcDir, content)
 }
 
 // SanitizeIDSlug normalizes raw into a lowercase hyphenated slug up to 24 bytes.
 func SanitizeIDSlug(raw string) string {
-	s := strings.ToLower(raw)
-	s = nonSlugRe.ReplaceAllString(s, "-")
-	s = multiDashRe.ReplaceAllString(s, "-")
-	s = strings.Trim(s, "-")
-	if len(s) > 24 {
-		s = s[:24]
-	}
-	return s
-}
-
-func readMachineID() string {
-	for _, p := range []string{"/etc/machine-id", "/var/lib/dbus/machine-id"} {
-		if b, err := os.ReadFile(p); err == nil {
-			if id := strings.TrimSpace(string(b)); id != "" {
-				return id
-			}
-		}
-	}
-	return ""
+	return workerinstall.SanitizeIDSlug(raw)
 }
 
 // BuildDefaultWorkerID generates a stable worker-<slug>-<hash6> identifier.
 func BuildDefaultWorkerID(workerName, hostName, publicHost string) string {
-	return buildDefaultWorkerIDWithMachineID(workerName, hostName, publicHost, readMachineID())
+	return workerinstall.BuildDefaultWorkerID(workerName, hostName, publicHost)
 }
 
 func buildDefaultWorkerIDWithMachineID(workerName, hostName, publicHost, machineID string) string {
-	slug := SanitizeIDSlug(workerName)
-	if slug == "" {
-		slug = SanitizeIDSlug(hostName)
-	}
-	if slug == "" {
-		slug = "node"
-	}
-	seed := machineID + "|" + publicHost + "|" + workerName
-	sum := sha256.Sum256([]byte(seed))
-	suffix := hex.EncodeToString(sum[:])[:6]
-	return fmt.Sprintf("worker-%s-%s", slug, suffix)
+	return workerinstall.BuildDefaultWorkerIDWithMachineID(workerName, hostName, publicHost, machineID)
 }
 
 func (a *App) hasMihubUser() bool {
@@ -530,14 +471,19 @@ func (a *App) cmdWorker(args []string) error {
 	}
 
 	envContent := RenderWorkerEnv(WorkerEnvConfig{
-		MasterURL:   opts.MasterURL,
-		Token:       opts.Token,
-		WorkerID:    workerID,
-		WorkerName:  opts.Name,
-		Region:      opts.Region,
-		PublicHost:  publicHost,
-		GitHubProxy: a.Cfg.GitHubProxy,
-		DryRun:      opts.DryRun,
+		MasterURL:    opts.MasterURL,
+		Token:        opts.Token,
+		Mode:         "pull",
+		WorkerID:     workerID,
+		WorkerName:   opts.Name,
+		Region:       opts.Region,
+		PublicHost:   publicHost,
+		GitHubProxy:  a.Cfg.GitHubProxy,
+		DryRun:       opts.DryRun,
+		WorkerEtcDir: a.Cfg.WorkerEtcDir,
+		XrayBin:      a.Cfg.XrayBin,
+		XrayAssetDir: a.Cfg.XrayAssetDir,
+		SingboxBin:   a.Cfg.SingboxBin,
 	})
 	if err := WriteWorkerEnvAtomic(a.Cfg.WorkerEtcDir, envContent); err != nil {
 		return err
@@ -567,7 +513,7 @@ func (a *App) cmdWorker(args []string) error {
 		okIcon = "✓"
 	}
 	workerCard := []string{
-		a.styleGreen(okIcon+" MiHub Worker 已安装并启动"),
+		a.styleGreen(okIcon + " MiHub Worker 已安装并启动"),
 		boxDivider,
 		fmt.Sprintf("%s  %s", padRight(a.styleDim("Worker ID"), 10), workerID),
 		fmt.Sprintf("%s  %s %s", padRight(a.styleDim("名称/地区"), 10), opts.Name, a.styleDim("("+opts.Region+")")),

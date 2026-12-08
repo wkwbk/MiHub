@@ -1,0 +1,201 @@
+package workerinstall
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// Paths holds filesystem paths used when installing or uninstalling a headless Worker node.
+type Paths struct {
+	WorkerBin    string
+	WorkerEtcDir string
+	SystemdDir   string
+	XrayBin      string
+	XrayAssetDir string
+	SingboxBin   string
+}
+
+// DefaultPaths returns the standard Linux filesystem paths for MiHub Worker installations.
+func DefaultPaths() Paths {
+	return Paths{
+		WorkerBin:    "/usr/local/bin/mihub-worker",
+		WorkerEtcDir: "/etc/mihub-worker",
+		SystemdDir:   "/etc/systemd/system",
+		XrayBin:      "/usr/local/bin/xray",
+		XrayAssetDir: "/usr/local/share/xray",
+		SingboxBin:   "/usr/local/bin/sing-box",
+	}
+}
+
+// LoadPaths populates Paths from lookupEnv overrides (defaulting nil to os.LookupEnv) with standard Linux defaults.
+func LoadPaths(lookupEnv func(string) (string, bool)) Paths {
+	if lookupEnv == nil {
+		lookupEnv = os.LookupEnv
+	}
+	def := DefaultPaths()
+	get := func(key, fallback string) string {
+		if v, ok := lookupEnv(key); ok && strings.TrimSpace(v) != "" {
+			return strings.TrimSpace(v)
+		}
+		return fallback
+	}
+	return Paths{
+		WorkerBin:    get("MIHUB_WORKER_BIN", def.WorkerBin),
+		WorkerEtcDir: get("MIHUB_WORKER_ETC_DIR", def.WorkerEtcDir),
+		SystemdDir:   get("MIHUB_SYSTEMD_DIR", def.SystemdDir),
+		XrayBin:      get("MIHUB_XRAY_BIN", def.XrayBin),
+		XrayAssetDir: get("MIHUB_XRAY_ASSET_DIR", def.XrayAssetDir),
+		SingboxBin:   get("MIHUB_SINGBOX_BIN", def.SingboxBin),
+	}
+}
+
+// WithDefaults fills any unset fields in p with DefaultPaths().
+func (p Paths) WithDefaults() Paths {
+	def := DefaultPaths()
+	if strings.TrimSpace(p.WorkerBin) == "" {
+		p.WorkerBin = def.WorkerBin
+	}
+	if strings.TrimSpace(p.WorkerEtcDir) == "" {
+		p.WorkerEtcDir = def.WorkerEtcDir
+	}
+	if strings.TrimSpace(p.SystemdDir) == "" {
+		p.SystemdDir = def.SystemdDir
+	}
+	if strings.TrimSpace(p.XrayBin) == "" {
+		p.XrayBin = def.XrayBin
+	}
+	if strings.TrimSpace(p.XrayAssetDir) == "" {
+		p.XrayAssetDir = def.XrayAssetDir
+	}
+	if strings.TrimSpace(p.SingboxBin) == "" {
+		p.SingboxBin = def.SingboxBin
+	}
+	return p
+}
+
+// EnvSpec describes fields rendered into worker.env for mihub-worker.service.
+type EnvSpec struct {
+	MasterURL     string
+	Token         string
+	Mode          string
+	ListenAddr    string
+	WSPath        string
+	TLSCert       string
+	TLSKey        string
+	TLSDomain     string
+	TLSSelfSigned bool
+	ProxyURL      string
+	TLSInsecure   bool
+	WorkerID      string
+	WorkerName    string
+	Region        string
+	PublicHost    string
+	GitHubProxy   string
+	DryRun        bool
+	Paths         Paths
+}
+
+// RenderWorkerEnv formats the full worker.env contents for mihub-worker.
+func RenderWorkerEnv(spec EnvSpec) string {
+	p := spec.Paths.WithDefaults()
+	wsPath := strings.TrimSpace(spec.WSPath)
+	if wsPath == "" {
+		wsPath = "/ws"
+	}
+	return fmt.Sprintf(`MIHUB_MASTER_URL=%s
+MIHUB_WORKER_TOKEN=%s
+MIHUB_WORKER_MODE=%s
+MIHUB_WORKER_LISTEN=%s
+MIHUB_WORKER_WS_PATH=%s
+MIHUB_WORKER_TLS_CERT=%s
+MIHUB_WORKER_TLS_KEY=%s
+MIHUB_WORKER_TLS_DOMAIN=%s
+MIHUB_WORKER_TLS_SELF_SIGNED=%t
+MIHUB_PROXY=%s
+MIHUB_TLS_INSECURE=%t
+MIHUB_WORKER_ID=%s
+MIHUB_WORKER_NAME=%s
+MIHUB_WORKER_REGION=%s
+MIHUB_PUBLIC_HOST=%s
+MIHUB_XRAY_CONFIG=%s/xray-config.json
+MIHUB_XRAY_BIN=%s
+XRAY_LOCATION_ASSET=%s
+MIHUB_SINGBOX_CONFIG=%s/singbox-config.json
+MIHUB_SINGBOX_BIN=%s
+MIHUB_CERTS_DIR=%s/certs
+MIHUB_GITHUB_PROXY=%s
+MIHUB_WORKER_DRY_RUN=%t
+`, spec.MasterURL, spec.Token, spec.Mode, spec.ListenAddr, wsPath, spec.TLSCert, spec.TLSKey, spec.TLSDomain, spec.TLSSelfSigned, spec.ProxyURL, spec.TLSInsecure,
+		spec.WorkerID, spec.WorkerName, spec.Region, spec.PublicHost,
+		p.WorkerEtcDir, p.XrayBin, p.XrayAssetDir, p.WorkerEtcDir, p.SingboxBin, p.WorkerEtcDir,
+		spec.GitHubProxy, spec.DryRun)
+}
+
+// WriteWorkerEnvAtomic creates worker config directories (0700) and atomically writes worker.env (0600).
+func WriteWorkerEnvAtomic(workerEtcDir, content string) error {
+	if err := os.MkdirAll(workerEtcDir, 0o700); err != nil {
+		return err
+	}
+	if err := os.Chmod(workerEtcDir, 0o700); err != nil {
+		return err
+	}
+	certsDir := filepath.Join(workerEtcDir, "certs")
+	if err := os.MkdirAll(certsDir, 0o700); err != nil {
+		return err
+	}
+	if err := os.Chmod(certsDir, 0o700); err != nil {
+		return err
+	}
+
+	envPath := filepath.Join(workerEtcDir, "worker.env")
+	tmpPath := fmt.Sprintf("%s.tmp.%d", envPath, os.Getpid())
+	f, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := f.WriteString(content); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	if err := os.Chmod(tmpPath, 0o600); err != nil {
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	if err := os.Rename(tmpPath, envPath); err != nil {
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	return nil
+}
+
+// ReadEnvValue returns the raw value of key in an env-style file, with trailing \r stripped.
+func ReadEnvValue(filePath, key string) string {
+	f, err := os.Open(filePath)
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = f.Close() }()
+
+	prefix := key + "="
+	scanner := bufio.NewScanner(f)
+	for scanner.Scan() {
+		line := strings.TrimRight(scanner.Text(), "\r")
+		if strings.HasPrefix(line, prefix) {
+			return strings.TrimPrefix(line, prefix)
+		}
+	}
+	return ""
+}
+
+// ReadEnvValueTrimmed reads key from filePath and trims surrounding whitespace.
+func ReadEnvValueTrimmed(filePath, key string) string {
+	return strings.TrimSpace(ReadEnvValue(filePath, key))
+}

@@ -1,12 +1,12 @@
 package ctl
 
 import (
-	"bufio"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/wkwbk/MiHub/internal/releaseutil"
+	"github.com/wkwbk/MiHub/internal/workerinstall"
 )
 
 const (
@@ -154,21 +154,7 @@ func (c *Config) SaveCLIEnv(isRoot bool) error {
 
 // ReadEnvValue reads the first value matching key=value in filePath.
 func ReadEnvValue(filePath, key string) string {
-	f, err := os.Open(filePath)
-	if err != nil {
-		return ""
-	}
-	defer func() { _ = f.Close() }()
-
-	prefix := key + "="
-	scanner := bufio.NewScanner(f)
-	for scanner.Scan() {
-		line := strings.TrimRight(scanner.Text(), "\r")
-		if strings.HasPrefix(line, prefix) {
-			return strings.TrimPrefix(line, prefix)
-		}
-	}
-	return ""
+	return workerinstall.ReadEnvValue(filePath, key)
 }
 
 // ReadUnitEnvValue reads Environment=KEY=VAL from a systemd unit file.
