@@ -151,7 +151,7 @@ onMounted(() => {
       <div v-else-if="filteredReports.length === 0" class="p-10 text-center text-xs text-fg-subtle">
         {{ t('logsCenter.errors.empty') }}
       </div>
-      <div v-else class="divide-y divide-line-subtle max-h-[65vh] overflow-y-auto overflow-x-hidden overscroll-contain">
+      <div v-else class="divide-y divide-line-subtle max-h-[65vh] overflow-y-auto overflow-x-hidden">
         <div
           v-for="report in filteredReports"
           :key="report.id"

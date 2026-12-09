@@ -641,7 +641,7 @@ onUnmounted(() => {
         {{ t('logsCenter.system.empty') }}
       </div>
 
-      <div v-else class="divide-y divide-line-subtle max-h-[65vh] overflow-y-auto overflow-x-hidden overscroll-contain">
+      <div v-else class="divide-y divide-line-subtle max-h-[65vh] overflow-y-auto overflow-x-hidden">
         <div
           v-for="item in filteredEntries"
           :key="item.seq"

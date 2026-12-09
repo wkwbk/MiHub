@@ -184,7 +184,7 @@ async function handleClear(): Promise<void> {
       <div v-else-if="filteredLogs.length === 0" class="p-10 text-center text-xs text-fg-subtle">
         {{ t('logsCenter.access.empty') }}
       </div>
-      <div v-else class="divide-y divide-line-subtle max-h-[65vh] overflow-y-auto overflow-x-hidden overscroll-contain">
+      <div v-else class="divide-y divide-line-subtle max-h-[65vh] overflow-y-auto overflow-x-hidden">
         <div
           v-for="(item, idx) in filteredLogs"
           :key="item.id || idx"

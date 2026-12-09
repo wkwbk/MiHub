@@ -17,6 +17,10 @@ const fetchErrorReportsMock = vi.hoisted(() => vi.fn());
 const clearErrorReportsMock = vi.hoisted(() => vi.fn());
 const fetchAuditLogsMock = vi.hoisted(() => vi.fn());
 const clearAuditLogsMock = vi.hoisted(() => vi.fn());
+const fetchAgentWorkersMock = vi.hoisted(() => vi.fn());
+const fetchAgentWorkerLogsMock = vi.hoisted(() => vi.fn());
+const httpGetMock = vi.hoisted(() => vi.fn());
+const httpDelMock = vi.hoisted(() => vi.fn());
 const downloadDiagnosticsBundleMock = vi.hoisted(() => vi.fn());
 const downloadBlobFileMock = vi.hoisted(() => vi.fn());
 const confirmActionMock = vi.hoisted(() => vi.fn());
@@ -32,6 +36,18 @@ vi.mock('@/lib/system-logs-api.js', () => ({
   fetchAuditLogs: (...args) => fetchAuditLogsMock(...args),
   clearAuditLogs: (...args) => clearAuditLogsMock(...args),
   downloadDiagnosticsBundle: (...args) => downloadDiagnosticsBundleMock(...args),
+}));
+
+vi.mock('@/lib/agent-api.js', () => ({
+  fetchAgentWorkers: (...args) => fetchAgentWorkersMock(...args),
+  fetchAgentWorkerLogs: (...args) => fetchAgentWorkerLogsMock(...args),
+}));
+
+vi.mock('@/lib/http.js', () => ({
+  api: {
+    get: (...args) => httpGetMock(...args),
+    del: (...args) => httpDelMock(...args),
+  },
 }));
 
 vi.mock('@/utils/import-file.js', () => ({
@@ -219,6 +235,28 @@ beforeEach(() => {
     blob: new Blob(['zip'], { type: 'application/zip' }),
     filename: 'mihub-diagnostics-test.zip',
   });
+  fetchAgentWorkersMock.mockResolvedValue({
+    success: true,
+    workers: [{ id: 'wk-1', name: 'Tokyo-1', online: true }],
+  });
+  fetchAgentWorkerLogsMock.mockResolvedValue({
+    success: true,
+    lines: ['2026-12-04T08:00:00Z worker started'],
+    logsUpdatedAt: '2026-12-04T08:00:00Z',
+  });
+  httpGetMock.mockResolvedValue({
+    data: [
+      {
+        id: 'acc-1',
+        profileName: 'Main',
+        status: 'success',
+        clientIp: '203.0.113.10',
+        userAgent: 'Exclave/0.17.80',
+        timestamp: '2026-12-04T08:00:00Z',
+      },
+    ],
+  });
+  httpDelMock.mockResolvedValue({ success: true });
   confirmActionMock.mockResolvedValue(true);
 });
 
@@ -371,9 +409,31 @@ describe('LogsCenterView', () => {
     const scrollBox = wrapper.find('.overflow-y-auto');
     expect(scrollBox.exists()).toBe(true);
     expect(scrollBox.classes()).toContain('overflow-x-hidden');
+    expect(scrollBox.classes()).not.toContain('overscroll-contain');
     expect(wrapper.text()).toContain('ua=');
     expect(wrapper.text()).toContain('v2rayNG/2.4.5');
     expect(wrapper.findAll('.break-all').length).toBeGreaterThan(0);
+
+    wrapper.unmount();
+  });
+
+  it('allows vertical scroll chaining on all five log center list containers while keeping horizontal clipping', async () => {
+    const { wrapper } = await mountLogsView();
+
+    const tabs = ['system', 'workers', 'access', 'audit', 'errors'];
+    for (const tab of tabs) {
+      await wrapper.get(`[data-testid="logs-tab-${tab}"]`).trigger('click');
+      await vi.waitFor(() => {
+        const box = wrapper.find('.overflow-y-auto');
+        expect(box.exists()).toBe(true);
+      });
+      await flushPromises();
+
+      const scrollBox = wrapper.find('.overflow-y-auto');
+      expect(scrollBox.exists()).toBe(true);
+      expect(scrollBox.classes()).toContain('overflow-x-hidden');
+      expect(scrollBox.classes()).not.toContain('overscroll-contain');
+    }
 
     wrapper.unmount();
   });
