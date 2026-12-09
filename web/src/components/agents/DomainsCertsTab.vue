@@ -18,11 +18,13 @@ import {
   Search,
   Send,
   ShieldCheck,
+  SlidersHorizontal,
   Trash2,
   Upload,
 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { confirmAction } from '@/composables/useConfirm.js';
+import { readPreference, writePreference } from '@/utils/local-preference.js';
 import {
   batchAgentCloudflareDns,
   deleteAgentCert,
@@ -43,6 +45,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu/index.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
@@ -59,7 +62,9 @@ type CertKind = 'dns' | 'custom' | 'worker';
 type CertFilter = 'all' | CertKind;
 type DnsTypeFilter = 'all' | 'A' | 'AAAA' | 'CNAME' | 'TXT';
 type DnsProxyFilter = 'all' | 'proxied' | 'dns-only';
-type DnsSortKey = 'name' | 'type' | 'content' | 'proxied' | 'ttl';
+type DnsSortKey = 'name' | 'type' | 'content' | 'proxied' | 'ttl' | 'comment' | 'createdOn' | 'modifiedOn';
+type DnsOptionalColumn = 'tags' | 'comment' | 'createdOn' | 'modifiedOn';
+type DnsVisibleColumns = Record<DnsOptionalColumn, boolean>;
 
 interface UnifiedCertRow {
   id: string;
@@ -146,6 +151,28 @@ const exportingDns = ref(false);
 
 const PROXYABLE_DNS_TYPES = new Set(['A', 'AAAA', 'CNAME']);
 const DNS_NATURAL_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+const DNS_COLUMNS_PREF_KEY = 'mihub_cf_dns_visible_columns';
+const DEFAULT_DNS_VISIBLE_COLUMNS: DnsVisibleColumns = {
+  tags: false,
+  comment: true,
+  createdOn: false,
+  modifiedOn: false,
+};
+
+function parseDnsVisibleColumns(raw: unknown): DnsVisibleColumns | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  return {
+    tags: typeof obj.tags === 'boolean' ? obj.tags : DEFAULT_DNS_VISIBLE_COLUMNS.tags,
+    comment: typeof obj.comment === 'boolean' ? obj.comment : DEFAULT_DNS_VISIBLE_COLUMNS.comment,
+    createdOn: typeof obj.createdOn === 'boolean' ? obj.createdOn : DEFAULT_DNS_VISIBLE_COLUMNS.createdOn,
+    modifiedOn: typeof obj.modifiedOn === 'boolean' ? obj.modifiedOn : DEFAULT_DNS_VISIBLE_COLUMNS.modifiedOn,
+  };
+}
+
+const dnsVisibleColumns = ref<DnsVisibleColumns>(
+  readPreference(DNS_COLUMNS_PREF_KEY, parseDnsVisibleColumns, { ...DEFAULT_DNS_VISIBLE_COLUMNS }),
+);
 
 // Certificate state & filters
 const certs = ref<ManagedCertInfo[]>([]);
@@ -238,6 +265,15 @@ function compareDnsRecords(
     case 'ttl':
       cmp = (a.ttl || 1) - (b.ttl || 1);
       break;
+    case 'comment':
+      cmp = DNS_NATURAL_COLLATOR.compare(a.comment || '', b.comment || '');
+      break;
+    case 'createdOn':
+      cmp = (Date.parse(a.created_on || '') || 0) - (Date.parse(b.created_on || '') || 0);
+      break;
+    case 'modifiedOn':
+      cmp = (Date.parse(a.modified_on || '') || 0) - (Date.parse(b.modified_on || '') || 0);
+      break;
   }
   return dir === 'desc' ? -cmp : cmp;
 }
@@ -256,7 +292,9 @@ const filteredDnsRecords = computed(() => {
       const hit =
         (rec.name || '').toLowerCase().includes(q) ||
         (rec.content || '').toLowerCase().includes(q) ||
-        recType.toLowerCase().includes(q);
+        recType.toLowerCase().includes(q) ||
+        (rec.comment || '').toLowerCase().includes(q) ||
+        (rec.tags || []).some((tag) => tag.toLowerCase().includes(q));
       if (!hit) return false;
     }
     return true;
@@ -783,11 +821,13 @@ async function toggleRecordProxied(rec: CloudflareDnsRecord, nextProxied: boolea
         content: rec.content,
         ttl: rec.ttl || 1,
         proxied: nextProxied,
+        ...(rec.comment !== undefined ? { comment: rec.comment } : {}),
       },
       activeProviderId.value,
     );
     if (res.success) {
       rec.proxied = res.record?.proxied ?? nextProxied;
+      rec.modified_on = res.record?.modified_on ?? rec.modified_on;
       emit(
         'flash',
         t('agents.modals.cloudflare.proxyToggled', {
@@ -850,6 +890,38 @@ function toggleDnsSort(key: DnsSortKey) {
 function getDnsAriaSort(key: DnsSortKey): 'ascending' | 'descending' | 'none' {
   if (dnsSortKey.value !== key) return 'none';
   return dnsSortDir.value === 'asc' ? 'ascending' : 'descending';
+}
+
+function toggleDnsColumn(col: DnsOptionalColumn) {
+  const next: DnsVisibleColumns = {
+    ...dnsVisibleColumns.value,
+    [col]: !dnsVisibleColumns.value[col],
+  };
+  dnsVisibleColumns.value = next;
+  writePreference(DNS_COLUMNS_PREF_KEY, next);
+  if (!next[col] && dnsSortKey.value === col) {
+    dnsSortKey.value = null;
+  }
+}
+
+function resetDnsColumns() {
+  dnsVisibleColumns.value = { ...DEFAULT_DNS_VISIBLE_COLUMNS };
+  writePreference(DNS_COLUMNS_PREF_KEY, dnsVisibleColumns.value);
+  if (dnsSortKey.value === 'createdOn' || dnsSortKey.value === 'modifiedOn') {
+    dnsSortKey.value = null;
+  }
+}
+
+function formatDnsTimestamp(iso?: string): string {
+  if (!iso) return '-';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '-';
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mi = String(d.getMinutes()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd} ${hh}:${mi}`;
 }
 
 function pruneDnsSelection() {
@@ -1405,6 +1477,60 @@ function handleTopRefresh() {
                   {{ t('agents.modals.cloudflare.dnsFilterReset') }}
                 </button>
               </div>
+
+              <DropdownMenu>
+                <DropdownMenuTrigger as-child>
+                  <button
+                    class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-[11px] font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+                    data-testid="dns-columns-trigger"
+                    type="button"
+                  >
+                    <SlidersHorizontal class="h-3 w-3" />
+                    {{ t('agents.modals.cloudflare.dnsColumnsBtn') }}
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" class="w-48" data-testid="dns-columns-menu">
+                  <DropdownMenuItem data-testid="dns-col-toggle-tags" @select.prevent="toggleDnsColumn('tags')">
+                    <Check
+                      :class="dnsVisibleColumns.tags ? 'opacity-100 text-accent' : 'opacity-0'"
+                      class="h-3.5 w-3.5 shrink-0"
+                    />
+                    <span class="flex-1">{{ t('agents.modals.cloudflare.colTags') }}</span>
+                    <span class="text-[10px] text-fg-subtle">{{ t('agents.modals.cloudflare.dnsTagsPaidHint') }}</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem data-testid="dns-col-toggle-comment" @select.prevent="toggleDnsColumn('comment')">
+                    <Check
+                      :class="dnsVisibleColumns.comment ? 'opacity-100 text-accent' : 'opacity-0'"
+                      class="h-3.5 w-3.5 shrink-0"
+                    />
+                    <span>{{ t('agents.modals.cloudflare.colComment') }}</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    data-testid="dns-col-toggle-createdOn"
+                    @select.prevent="toggleDnsColumn('createdOn')"
+                  >
+                    <Check
+                      :class="dnsVisibleColumns.createdOn ? 'opacity-100 text-accent' : 'opacity-0'"
+                      class="h-3.5 w-3.5 shrink-0"
+                    />
+                    <span>{{ t('agents.modals.cloudflare.colCreatedOn') }}</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    data-testid="dns-col-toggle-modifiedOn"
+                    @select.prevent="toggleDnsColumn('modifiedOn')"
+                  >
+                    <Check
+                      :class="dnsVisibleColumns.modifiedOn ? 'opacity-100 text-accent' : 'opacity-0'"
+                      class="h-3.5 w-3.5 shrink-0"
+                    />
+                    <span>{{ t('agents.modals.cloudflare.colModifiedOn') }}</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem data-testid="dns-col-reset" @select="resetDnsColumns">
+                    <span>{{ t('agents.modals.cloudflare.dnsColumnsReset') }}</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </div>
         </template>
@@ -1957,6 +2083,84 @@ function handleTopRefresh() {
                       <ArrowUpDown v-else class="h-3 w-3 opacity-50" />
                     </button>
                   </th>
+                  <th v-if="dnsVisibleColumns.tags" class="py-2 px-3 font-medium whitespace-nowrap">
+                    {{ t('agents.modals.cloudflare.colTags') }}
+                  </th>
+                  <th
+                    v-if="dnsVisibleColumns.comment"
+                    :aria-sort="getDnsAriaSort('comment')"
+                    class="py-2 px-3 font-medium whitespace-nowrap"
+                  >
+                    <button
+                      :aria-label="
+                        t('agents.modals.cloudflare.sortColumnAria', {
+                          column: t('agents.modals.cloudflare.colComment'),
+                        })
+                      "
+                      class="inline-flex items-center gap-1 hover:text-fg transition-colors cursor-pointer"
+                      data-testid="dns-sort-comment"
+                      type="button"
+                      @click="toggleDnsSort('comment')"
+                    >
+                      <span>{{ t('agents.modals.cloudflare.colComment') }}</span>
+                      <ArrowUp v-if="dnsSortKey === 'comment' && dnsSortDir === 'asc'" class="h-3 w-3 text-fg" />
+                      <ArrowDown
+                        v-else-if="dnsSortKey === 'comment' && dnsSortDir === 'desc'"
+                        class="h-3 w-3 text-fg"
+                      />
+                      <ArrowUpDown v-else class="h-3 w-3 opacity-50" />
+                    </button>
+                  </th>
+                  <th
+                    v-if="dnsVisibleColumns.createdOn"
+                    :aria-sort="getDnsAriaSort('createdOn')"
+                    class="py-2 px-3 font-medium whitespace-nowrap"
+                  >
+                    <button
+                      :aria-label="
+                        t('agents.modals.cloudflare.sortColumnAria', {
+                          column: t('agents.modals.cloudflare.colCreatedOn'),
+                        })
+                      "
+                      class="inline-flex items-center gap-1 hover:text-fg transition-colors cursor-pointer"
+                      data-testid="dns-sort-createdOn"
+                      type="button"
+                      @click="toggleDnsSort('createdOn')"
+                    >
+                      <span>{{ t('agents.modals.cloudflare.colCreatedOn') }}</span>
+                      <ArrowUp v-if="dnsSortKey === 'createdOn' && dnsSortDir === 'asc'" class="h-3 w-3 text-fg" />
+                      <ArrowDown
+                        v-else-if="dnsSortKey === 'createdOn' && dnsSortDir === 'desc'"
+                        class="h-3 w-3 text-fg"
+                      />
+                      <ArrowUpDown v-else class="h-3 w-3 opacity-50" />
+                    </button>
+                  </th>
+                  <th
+                    v-if="dnsVisibleColumns.modifiedOn"
+                    :aria-sort="getDnsAriaSort('modifiedOn')"
+                    class="py-2 px-3 font-medium whitespace-nowrap"
+                  >
+                    <button
+                      :aria-label="
+                        t('agents.modals.cloudflare.sortColumnAria', {
+                          column: t('agents.modals.cloudflare.colModifiedOn'),
+                        })
+                      "
+                      class="inline-flex items-center gap-1 hover:text-fg transition-colors cursor-pointer"
+                      data-testid="dns-sort-modifiedOn"
+                      type="button"
+                      @click="toggleDnsSort('modifiedOn')"
+                    >
+                      <span>{{ t('agents.modals.cloudflare.colModifiedOn') }}</span>
+                      <ArrowUp v-if="dnsSortKey === 'modifiedOn' && dnsSortDir === 'asc'" class="h-3 w-3 text-fg" />
+                      <ArrowDown
+                        v-else-if="dnsSortKey === 'modifiedOn' && dnsSortDir === 'desc'"
+                        class="h-3 w-3 text-fg"
+                      />
+                      <ArrowUpDown v-else class="h-3 w-3 opacity-50" />
+                    </button>
+                  </th>
                   <th class="py-2 px-3 font-medium text-right whitespace-nowrap">
                     {{ t('agents.modals.cloudflare.colActions') }}
                   </th>
@@ -2022,6 +2226,39 @@ function handleTopRefresh() {
                   </td>
                   <td class="py-2 px-3 font-mono text-fg-muted whitespace-nowrap">
                     {{ rec.ttl === 1 ? 'Auto' : rec.ttl }}
+                  </td>
+                  <td v-if="dnsVisibleColumns.tags" class="py-2 px-3 whitespace-nowrap">
+                    <div v-if="rec.tags && rec.tags.length > 0" class="flex flex-wrap gap-1">
+                      <span
+                        v-for="tag in rec.tags"
+                        :key="tag"
+                        class="px-1.5 py-0.5 rounded border border-line bg-inset/60 font-mono text-[10px] text-fg-muted"
+                      >
+                        {{ tag }}
+                      </span>
+                    </div>
+                    <span v-else class="text-fg-muted">-</span>
+                  </td>
+                  <td
+                    v-if="dnsVisibleColumns.comment"
+                    :title="rec.comment || ''"
+                    class="py-2 px-3 text-fg-muted max-w-48 truncate whitespace-nowrap"
+                  >
+                    {{ rec.comment || '-' }}
+                  </td>
+                  <td
+                    v-if="dnsVisibleColumns.createdOn"
+                    :title="rec.created_on || ''"
+                    class="py-2 px-3 font-mono text-fg-muted whitespace-nowrap"
+                  >
+                    {{ formatDnsTimestamp(rec.created_on) }}
+                  </td>
+                  <td
+                    v-if="dnsVisibleColumns.modifiedOn"
+                    :title="rec.modified_on || ''"
+                    class="py-2 px-3 font-mono text-fg-muted whitespace-nowrap"
+                  >
+                    {{ formatDnsTimestamp(rec.modified_on) }}
                   </td>
                   <td class="py-2 px-3 text-right whitespace-nowrap space-x-1.5">
                     <button

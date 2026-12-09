@@ -438,3 +438,126 @@ func TestCloudflareClientPaginationAndImportExport(t *testing.T) {
 		t.Fatalf("unexpected import result: %+v", impRes)
 	}
 }
+
+func TestCloudflareClientMetadataFields(t *testing.T) {
+	var createdRaw map[string]any
+	var updatedRaw map[string]any
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/zones/z-meta/dns_records":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"success": true,
+				"result": []map[string]any{
+					{
+						"id":          "r-meta-1",
+						"type":        "A",
+						"name":        "app.example.com",
+						"content":     "1.2.3.4",
+						"ttl":         1,
+						"proxied":     true,
+						"comment":     "Origin ingress",
+						"tags":        []string{"env:prod", "team:core"},
+						"created_on":  "2026-01-10T08:00:00Z",
+						"modified_on": "2026-02-15T09:30:00Z",
+					},
+				},
+			})
+
+		case r.Method == http.MethodPost && r.URL.Path == "/zones/z-meta/dns_records":
+			if err := json.NewDecoder(r.Body).Decode(&createdRaw); err != nil {
+				t.Fatalf("decode create: %v", err)
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"success": true,
+				"result": map[string]any{
+					"id":      "r-created",
+					"type":    createdRaw["type"],
+					"name":    createdRaw["name"],
+					"content": createdRaw["content"],
+					"ttl":     createdRaw["ttl"],
+					"comment": createdRaw["comment"],
+				},
+			})
+
+		case r.Method == http.MethodPut && r.URL.Path == "/zones/z-meta/dns_records/r-meta-1":
+			if err := json.NewDecoder(r.Body).Decode(&updatedRaw); err != nil {
+				t.Fatalf("decode update: %v", err)
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"success": true,
+				"result": map[string]any{
+					"id":      "r-meta-1",
+					"type":    updatedRaw["type"],
+					"name":    updatedRaw["name"],
+					"content": updatedRaw["content"],
+					"ttl":     updatedRaw["ttl"],
+					"comment": updatedRaw["comment"],
+				},
+			})
+
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	ctx := context.Background()
+	c := NewClient("cf-secret-token")
+	c.BaseURL = srv.URL
+
+	listed, err := c.ListDNSRecords(ctx, "z-meta")
+	if err != nil || len(listed) != 1 {
+		t.Fatalf("ListDNSRecords metadata failed: %v (%+v)", err, listed)
+	}
+	rec := listed[0]
+	if rec.Comment == nil || *rec.Comment != "Origin ingress" {
+		t.Fatalf("expected decoded comment, got %+v", rec.Comment)
+	}
+	if len(rec.Tags) != 2 || rec.Tags[0] != "env:prod" || rec.CreatedOn != "2026-01-10T08:00:00Z" || rec.ModifiedOn != "2026-02-15T09:30:00Z" {
+		t.Fatalf("expected decoded tags and timestamps, got %+v", rec)
+	}
+
+	rawComment := "  primary\r\nedge node  "
+	created, err := c.CreateDNSRecord(ctx, "z-meta", DNSRecord{
+		Type:       "A",
+		Name:       "new.example.com",
+		Content:    "5.6.7.8",
+		Proxied:    boolPtr(false),
+		Comment:    &rawComment,
+		Tags:       []string{"should-be-stripped"},
+		CreatedOn:  "2026-01-01T00:00:00Z",
+		ModifiedOn: "2026-01-01T00:00:00Z",
+	})
+	if err != nil {
+		t.Fatalf("CreateDNSRecord failed: %v", err)
+	}
+	if _, hasTags := createdRaw["tags"]; hasTags {
+		t.Fatalf("expected CreateDNSRecord to strip tags, got %+v", createdRaw)
+	}
+	if _, hasCreated := createdRaw["created_on"]; hasCreated {
+		t.Fatalf("expected CreateDNSRecord to strip created_on, got %+v", createdRaw)
+	}
+	if created.Comment == nil || *created.Comment != "primary  edge node" {
+		t.Fatalf("expected sanitized single-line comment, got %+v", created.Comment)
+	}
+
+	emptyComment := "   "
+	if _, err := c.UpdateDNSRecord(ctx, "z-meta", "r-meta-1", DNSRecord{
+		Type:    "A",
+		Name:    "app.example.com",
+		Content: "1.2.3.4",
+		Proxied: boolPtr(true),
+		Comment: &emptyComment,
+		Tags:    []string{"should-be-stripped"},
+	}); err != nil {
+		t.Fatalf("UpdateDNSRecord clear comment failed: %v", err)
+	}
+	val, hasComment := updatedRaw["comment"]
+	if !hasComment || val != "" {
+		t.Fatalf("expected UpdateDNSRecord to explicitly send empty comment \"\", got %+v", updatedRaw)
+	}
+	if _, hasTags := updatedRaw["tags"]; hasTags {
+		t.Fatalf("expected UpdateDNSRecord to strip tags, got %+v", updatedRaw)
+	}
+}

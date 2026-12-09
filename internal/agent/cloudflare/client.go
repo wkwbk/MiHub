@@ -48,12 +48,16 @@ type Zone struct {
 
 // DNSRecord represents a Cloudflare DNS record.
 type DNSRecord struct {
-	ID      string `json:"id,omitempty"`
-	Type    string `json:"type"`
-	Name    string `json:"name"`
-	Content string `json:"content"`
-	TTL     int    `json:"ttl"`
-	Proxied *bool  `json:"proxied,omitempty"`
+	ID         string   `json:"id,omitempty"`
+	Type       string   `json:"type"`
+	Name       string   `json:"name"`
+	Content    string   `json:"content"`
+	TTL        int      `json:"ttl"`
+	Proxied    *bool    `json:"proxied,omitempty"`
+	Comment    *string  `json:"comment,omitempty"`
+	Tags       []string `json:"tags,omitempty"`
+	CreatedOn  string   `json:"created_on,omitempty"`
+	ModifiedOn string   `json:"modified_on,omitempty"`
 }
 
 type apiError struct {
@@ -318,7 +322,7 @@ func (c *Client) ImportDNSRecords(ctx context.Context, zoneID, filename, content
 	return &env.Result, nil
 }
 
-func normalizeRecordInput(rec DNSRecord) (DNSRecord, error) {
+func normalizeRecordInput(rec DNSRecord, omitEmptyComment bool) (DNSRecord, error) {
 	rec.Type = strings.ToUpper(strings.TrimSpace(rec.Type))
 	rec.Name = strings.TrimSpace(rec.Name)
 	rec.Content = strings.TrimSpace(rec.Content)
@@ -331,6 +335,20 @@ func normalizeRecordInput(rec DNSRecord) (DNSRecord, error) {
 	if rec.Type == "TXT" {
 		rec.Proxied = nil
 	}
+	// Tags require a paid plan on Cloudflare; timestamps are system-managed read-only fields.
+	rec.Tags = nil
+	rec.CreatedOn = ""
+	rec.ModifiedOn = ""
+	if rec.Comment != nil {
+		cleaned := strings.ReplaceAll(*rec.Comment, "\r", " ")
+		cleaned = strings.ReplaceAll(cleaned, "\n", " ")
+		cleaned = strings.TrimSpace(cleaned)
+		if omitEmptyComment && cleaned == "" {
+			rec.Comment = nil
+		} else {
+			rec.Comment = &cleaned
+		}
+	}
 	return rec, nil
 }
 
@@ -340,7 +358,7 @@ func (c *Client) CreateDNSRecord(ctx context.Context, zoneID string, rec DNSReco
 	if zid == "" {
 		return nil, fmt.Errorf("zoneID is required")
 	}
-	norm, err := normalizeRecordInput(rec)
+	norm, err := normalizeRecordInput(rec, true)
 	if err != nil {
 		return nil, err
 	}
@@ -358,7 +376,7 @@ func (c *Client) UpdateDNSRecord(ctx context.Context, zoneID, recordID string, r
 	if zid == "" || rid == "" {
 		return nil, fmt.Errorf("zoneID and recordID are required")
 	}
-	norm, err := normalizeRecordInput(rec)
+	norm, err := normalizeRecordInput(rec, false)
 	if err != nil {
 		return nil, err
 	}

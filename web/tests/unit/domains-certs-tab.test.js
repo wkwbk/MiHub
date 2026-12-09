@@ -276,6 +276,21 @@ function createDefaultRouter({ hasCfToken = true, providers, certs = SAMPLE_CERT
           : [{ id: 'rec-1', type: 'A', name: 'node1.example.com', content: '1.2.3.4', ttl: 1, proxied: false }];
         return Promise.resolve({ success: true, records });
       }
+      if (init.method === 'PUT') {
+        const body = JSON.parse(init.body || '{}');
+        const idPart = url.split('/dns/')[1]?.split('?')[0] || '';
+        const target = dnsRecordList?.find((r) => r.id === idPart);
+        if (target) {
+          Object.assign(target, body);
+        }
+        return Promise.resolve({ success: true, record: target ? { ...target } : body });
+      }
+      if (init.method === 'POST') {
+        const body = JSON.parse(init.body || '{}');
+        const created = { id: `rec-${(dnsRecordList?.length ?? 0) + 10}`, ...body };
+        dnsRecordList?.push(created);
+        return Promise.resolve({ success: true, record: created });
+      }
       return Promise.resolve({ success: true });
     }
     if (url.startsWith('/api/agent/cloudflare/zones')) {
@@ -315,6 +330,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     mockShowToast.mockReset();
     mockConfirmAction.mockReset();
     mockConfirmAction.mockResolvedValue(true);
+    localStorage.removeItem('mihub_cf_dns_visible_columns');
   });
 
   afterEach(() => {
@@ -950,12 +966,12 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
 
     await activateTab(wrapper.findAll('[data-testid="domains-subtabs"] [role="tab"]')[1]);
 
-    // 1. 验证表头列顺序和名称与 Cloudflare 官方对齐：名称 | 类型 | 内容 | 代理状态 | TTL | 操作
+    // 1. 验证表头列顺序和名称与 Cloudflare 官方对齐：名称 | 类型 | 内容 | 代理状态 | TTL | 注释 | 操作
     const headerTexts = wrapper
       .findAll('[data-testid="dns-records-table"] thead th')
       .slice(1)
       .map((th) => th.text().trim());
-    expect(headerTexts).toEqual(['名称', '类型', '内容', '代理状态', 'TTL', '操作']);
+    expect(headerTexts).toEqual(['名称', '类型', '内容', '代理状态', 'TTL', '注释', '操作']);
 
     const visibleRowIds = () =>
       wrapper
@@ -1043,5 +1059,150 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
       }),
     });
     expect(wrapper.get('[data-testid="dns-records-table"]').text()).toContain('www.example.com');
+  });
+
+  it('支持 DNS 注释读写、标签与时间戳展示及显示列开关持久化', async () => {
+    const sampleDnsRecords = [
+      {
+        id: 'rec-1',
+        type: 'A',
+        name: 'app.example.com',
+        content: '1.1.1.1',
+        ttl: 1,
+        proxied: true,
+        comment: 'Origin ingress',
+        tags: ['env:prod'],
+        created_on: '2026-02-10T08:00:00Z',
+        modified_on: '2026-03-01T12:30:00Z',
+      },
+      {
+        id: 'rec-2',
+        type: 'A',
+        name: 'backup.example.com',
+        content: '2.2.2.2',
+        ttl: 300,
+        proxied: false,
+        comment: 'Edge standby',
+        created_on: '2026-01-05T08:00:00Z',
+        modified_on: '2026-01-10T09:00:00Z',
+      },
+    ];
+    mockRequest.mockImplementation(createDefaultRouter({ dnsRecords: sampleDnsRecords }));
+
+    const wrapper = mount(DomainsCertsTab, {
+      props: { workers: SAMPLE_WORKERS },
+      attachTo: document.body,
+      global: {
+        plugins: [createI18n({ initialLocale: 'zh-CN' })],
+      },
+    });
+    mountedWrappers.push(wrapper);
+
+    await flushPromises();
+    await nextTick();
+    await activateTab(wrapper.findAll('[data-testid="domains-subtabs"] [role="tab"]')[1]);
+
+    const getHeaderTexts = () =>
+      wrapper
+        .findAll('[data-testid="dns-records-table"] thead th')
+        .slice(1)
+        .map((th) => th.text().trim());
+
+    // 1. 默认开启注释列，隐藏标签与时间戳列
+    expect(getHeaderTexts()).toEqual(['名称', '类型', '内容', '代理状态', 'TTL', '注释', '操作']);
+    expect(wrapper.get('[data-testid="dns-records-table"]').text()).toContain('Origin ingress');
+    expect(wrapper.get('[data-testid="dns-records-table"]').text()).not.toContain('env:prod');
+
+    // 2. 搜索可匹配注释与标签
+    await wrapper.get('[data-testid="dns-search-input"]').setValue('env:prod');
+    expect(wrapper.findAll('[data-testid^="dns-record-row-"]')).toHaveLength(1);
+    expect(wrapper.find('[data-testid="dns-record-row-rec-1"]').exists()).toBe(true);
+    await wrapper.get('[data-testid="dns-filter-reset"]').trigger('click');
+
+    // 3. 通过「显示列」下拉开启标签、已创建、已修改，并持久化到 localStorage
+    const colTrigger = wrapper.get('[data-testid="dns-columns-trigger"]');
+    await colTrigger.trigger('pointerdown', { button: 0, ctrlKey: false });
+    await colTrigger.trigger('click');
+    await flushPromises();
+    await nextTick();
+
+    for (const key of ['tags', 'createdOn', 'modifiedOn']) {
+      const item = document.body.querySelector(`[data-testid="dns-col-toggle-${key}"]`);
+      expect(item).not.toBeNull();
+      await new DOMWrapper(item).trigger('click');
+      await flushPromises();
+      await nextTick();
+    }
+
+    expect(getHeaderTexts()).toEqual([
+      '名称',
+      '类型',
+      '内容',
+      '代理状态',
+      'TTL',
+      '标签',
+      '注释',
+      '已创建',
+      '已修改',
+      '操作',
+    ]);
+    expect(wrapper.get('[data-testid="dns-records-table"]').text()).toContain('env:prod');
+    expect(JSON.parse(localStorage.getItem('mihub_cf_dns_visible_columns') || '{}')).toEqual({
+      tags: true,
+      comment: true,
+      createdOn: true,
+      modifiedOn: true,
+    });
+
+    // 4. 按已创建排序：较早时间的 rec-2 排到 rec-1 之前
+    await wrapper.get('[data-testid="dns-sort-createdOn"]').trigger('click');
+    const sortedIds = wrapper
+      .findAll('[data-testid^="dns-record-row-"]')
+      .map((tr) => tr.attributes('data-testid')?.replace('dns-record-row-', ''));
+    expect(sortedIds).toEqual(['rec-2', 'rec-1']);
+
+    // 5. 切换单行代理开关时保留注释字段不丢失
+    await wrapper.get('[data-testid="dns-record-row-rec-1"] [role="switch"]').trigger('click');
+    await flushPromises();
+    expect(mockRequest).toHaveBeenCalledWith('/api/agent/cloudflare/zones/zone-1/dns/rec-1?providerId=cf-1', {
+      method: 'PUT',
+      body: JSON.stringify({
+        type: 'A',
+        name: 'app.example.com',
+        content: '1.1.1.1',
+        ttl: 1,
+        proxied: false,
+        comment: 'Origin ingress',
+      }),
+    });
+
+    // 6. 打开编辑弹窗：回显注释、修改注释并提交保存
+    const rec1Buttons = wrapper.findAll('[data-testid="dns-record-row-rec-1"] button');
+    const editBtn = rec1Buttons.find((btn) => btn.text().trim() === '编辑');
+    expect(editBtn).toBeDefined();
+    await editBtn.trigger('click');
+    await flushPromises();
+    await nextTick();
+
+    const commentInput = document.body.querySelector('[data-testid="dns-record-comment-input"]');
+    expect(commentInput).not.toBeNull();
+    expect(commentInput.value).toBe('Origin ingress');
+    await new DOMWrapper(commentInput).setValue('Updated note');
+    await document.body.querySelector('[data-testid="dns-modal-submit"]').click();
+    await flushPromises();
+    await nextTick();
+
+    expect(mockRequest).toHaveBeenCalledWith('/api/agent/cloudflare/zones/zone-1/dns/rec-1?providerId=cf-1', {
+      method: 'PUT',
+      body: JSON.stringify({
+        type: 'A',
+        name: 'app.example.com',
+        content: '1.1.1.1',
+        ttl: 1,
+        proxied: false,
+        comment: 'Updated note',
+      }),
+    });
+    expect(wrapper.get('[data-testid="dns-records-table"]').text()).toContain('Updated note');
   });
 });

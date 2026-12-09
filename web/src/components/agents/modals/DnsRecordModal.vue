@@ -47,6 +47,7 @@ const recordForm = reactive({
   content: '',
   ttl: 1,
   proxied: false,
+  comment: '',
 });
 
 const dnsTypeOptions = computed(() => [
@@ -87,12 +88,14 @@ watch(
       recordForm.content = rec.content;
       recordForm.ttl = rec.ttl || 1;
       recordForm.proxied = Boolean(rec.proxied);
+      recordForm.comment = rec.comment || '';
     } else {
       recordForm.type = 'A';
       recordForm.name = props.zone ? props.zone.name : '';
       recordForm.content = '';
       recordForm.ttl = 1;
       recordForm.proxied = false;
+      recordForm.comment = '';
     }
   },
   { immediate: true },
@@ -151,14 +154,16 @@ async function submitRecord() {
   }
   saving.value = true;
   try {
+    const cleanComment = recordForm.comment.replace(/[\r\n]+/g, ' ').trim();
+    const isEdit = Boolean(props.editingRecord?.id);
     const payload: CloudflareDnsRecord = {
       type: recordForm.type,
       name: recordForm.name.trim(),
       content: recordForm.content.trim(),
       ttl: Number(recordForm.ttl) || 1,
       ...(recordForm.type !== 'TXT' ? { proxied: recordForm.proxied } : {}),
+      ...(isEdit ? { comment: cleanComment } : cleanComment ? { comment: cleanComment } : {}),
     };
-    const isEdit = Boolean(props.editingRecord?.id);
     const res = await saveAgentCloudflareDns<{ success: boolean; error?: string }>(
       zone.id,
       isEdit ? props.editingRecord?.id : null,
@@ -302,6 +307,18 @@ function handleSubmit() {
               v-model="recordForm.content"
               :placeholder="t('agents.modals.cloudflare.recordContentPlaceholder')"
               class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+              type="text"
+            />
+          </label>
+
+          <label class="block space-y-1.5">
+            <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.recordCommentLabel') }}</span>
+            <input
+              v-model="recordForm.comment"
+              :placeholder="t('agents.modals.cloudflare.recordCommentPlaceholder')"
+              class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+              data-testid="dns-record-comment-input"
+              maxlength="500"
               type="text"
             />
           </label>

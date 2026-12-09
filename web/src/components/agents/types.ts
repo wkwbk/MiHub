@@ -870,6 +870,10 @@ export interface CloudflareDnsRecord {
   content: string;
   ttl: number;
   proxied?: boolean;
+  comment?: string;
+  tags?: string[];
+  created_on?: string;
+  modified_on?: string;
 }
 
 export interface DnsProviderInfo {
