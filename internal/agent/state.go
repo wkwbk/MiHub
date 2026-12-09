@@ -29,16 +29,49 @@ import (
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
+const (
+	dnsProviderTypeCloudflare  = "cloudflare"
+	legacyCloudflareProviderID = "cf-default"
+)
+
 type cloudflareState struct {
 	APIToken string `json:"apiToken,omitempty"`
 }
 
+type dnsProviderConfig struct {
+	APIToken string `json:"apiToken,omitempty"`
+}
+
+type dnsProviderRecord struct {
+	ID        string            `json:"id"`
+	Name      string            `json:"name"`
+	Type      string            `json:"type"`
+	Config    dnsProviderConfig `json:"config"`
+	IsDefault bool              `json:"isDefault,omitempty"`
+	CreatedAt string            `json:"createdAt,omitempty"`
+	UpdatedAt string            `json:"updatedAt,omitempty"`
+}
+
 type managedCertRecord struct {
 	Domain          string   `json:"domain"`
+	Domains         []string `json:"domains,omitempty"`
 	Email           string   `json:"email,omitempty"`
 	Method          string   `json:"method,omitempty"`
+	DNSProviderID   string   `json:"dnsProviderId,omitempty"`
+	AutoRenew       *bool    `json:"autoRenew,omitempty"`
+	LastError       string   `json:"lastError,omitempty"`
 	UpdatedAt       string   `json:"updatedAt,omitempty"`
 	TargetWorkerIDs []string `json:"targetWorkerIds,omitempty"`
+}
+
+func (r *managedCertRecord) autoRenewEnabled() bool {
+	if r == nil {
+		return false
+	}
+	if r.AutoRenew != nil {
+		return *r.AutoRenew
+	}
+	return r.Method != "custom"
 }
 
 type persistedState struct {
@@ -55,6 +88,7 @@ type persistedState struct {
 	Outbounds             map[string][]protocol.OutboundSpec        `json:"outbounds,omitempty"`
 	Rules                 map[string][]protocol.RoutingRuleSpec     `json:"rules,omitempty"`
 	Cloudflare            *cloudflareState                          `json:"cloudflare,omitempty"`
+	DNSProviders          map[string]*dnsProviderRecord             `json:"dnsProviders,omitempty"`
 	ManagedCerts          map[string]*managedCertRecord             `json:"managedCerts,omitempty"`
 	Notify                *notify.Config                            `json:"notify,omitempty"`
 	TrafficHistory        map[string][]protocol.TrafficBucket       `json:"trafficHistory,omitempty"`
@@ -64,65 +98,65 @@ type persistedState struct {
 
 // MasterServer holds the single source of truth for Workers, Inbounds, Users, Outbounds, Routing, and telemetry.
 type MasterServer struct {
-	mu                    sync.RWMutex
-	persistMu             sync.Mutex
-	startedAt             time.Time
-	workerToken           string
-	probeCoreBin          string
-	probeXrayBin          string
-	dataDir               string
-	coreMgr               *probe.CoreManager
-	githubConfigProvider  func() (token, proxy string)
-	cfBaseURL             string
-	repoSlug              string
-	ghCacheDir            string
-	store                 *db.DB
-	dataRepo              *repo.DataRepo
-	ownsDB                bool
-	dirtyWorkers          map[string]bool
-	dirtyInbounds         map[string]bool
-	dirtyUsers            map[string]bool
-	dirtyTrafficWorkers   map[string]bool
-	dirtyNetDiagWorkers   map[string]bool
+	mu                      sync.RWMutex
+	persistMu               sync.Mutex
+	startedAt               time.Time
+	workerToken             string
+	probeCoreBin            string
+	probeXrayBin            string
+	dataDir                 string
+	coreMgr                 *probe.CoreManager
+	githubConfigProvider    func() (token, proxy string)
+	cfBaseURL               string
+	repoSlug                string
+	ghCacheDir              string
+	store                   *db.DB
+	dataRepo                *repo.DataRepo
+	ownsDB                  bool
+	dirtyWorkers            map[string]bool
+	dirtyInbounds           map[string]bool
+	dirtyUsers              map[string]bool
+	dirtyTrafficWorkers     map[string]bool
+	dirtyNetDiagWorkers     map[string]bool
 	persistedDigests        map[string]map[string]string // protected by persistMu
 	persistedTrafficBuckets map[string]map[string]protocol.TrafficCounter
-	agentNodesSynced      bool                         // protected by persistMu
-	watcherCancel         context.CancelFunc
-	watcherWG             sync.WaitGroup
-	closed                bool
-	closeOnce             sync.Once
-	inProcessOnce         sync.Once
-	inProcessMux          *http.ServeMux
-	certMgr               *certmgr.Manager
-	notifier              *notify.Notifier
-	state                 persistedState
-	sessionCtx            context.Context
-	sessionCancel         context.CancelFunc
-	sessionWG             sync.WaitGroup
-	sessions              map[string]*workerSession           // workerID -> active WS session
-	workerEverWS          map[string]bool                     // workerID -> ever connected via WS
-	dialCancels           map[string]context.CancelFunc       // workerID -> active Dial loop cancel
-	dialWake              map[string]chan struct{}            // workerID -> Dial immediate reconnect trigger
-	activeSnapshot        map[string]string                   // workerID -> active client signature for expiry detection
-	workerLogs            map[string][]string                 // workerID -> latest up to 500 log lines
-	workerLogsUpdatedAt   map[string]time.Time                // workerID -> timestamp of last log upload
-	workerLogsWantedUntil map[string]time.Time                // workerID -> deadline until which on-demand WS log pushes remain active
-	workerLogsWaiters     map[string][]chan struct{}          // workerID -> active panel requests awaiting fresh logs
-	pendingCommands       map[string][]protocol.WorkerCommand // workerID -> queued remote commands
-	workerOnlineUsers     map[string]map[string]int           // workerID -> user email -> active conn count
-	workerOnlineUserIPs   map[string]map[string][]string      // workerID -> user email -> active source IPs
-	workerWasOnline       map[string]bool
-	metricsHistory        map[string]*metricsRingBuffer // workerID -> in-memory 1h real-time metrics ring buffer
-	ipLimitStrikes        map[string]int
-	outboundTests         map[string]protocol.OutboundTestResult // "global:<id>" or "worker:<wid>:<tag>"
-	panelEventsMu         sync.Mutex
-	panelEventSeq         atomic.Uint64
-	panelSubs             map[*panelEventSub]struct{}
-	panelCacheSeq         uint64
-	panelCachePayload     [2][]byte
-	probeCoresMu          sync.Mutex
-	probeCoresCache       map[string]probe.CoreInfo
-	probeCoresExpiry      time.Time
+	agentNodesSynced        bool // protected by persistMu
+	watcherCancel           context.CancelFunc
+	watcherWG               sync.WaitGroup
+	closed                  bool
+	closeOnce               sync.Once
+	inProcessOnce           sync.Once
+	inProcessMux            *http.ServeMux
+	certMgr                 *certmgr.Manager
+	notifier                *notify.Notifier
+	state                   persistedState
+	sessionCtx              context.Context
+	sessionCancel           context.CancelFunc
+	sessionWG               sync.WaitGroup
+	sessions                map[string]*workerSession           // workerID -> active WS session
+	workerEverWS            map[string]bool                     // workerID -> ever connected via WS
+	dialCancels             map[string]context.CancelFunc       // workerID -> active Dial loop cancel
+	dialWake                map[string]chan struct{}            // workerID -> Dial immediate reconnect trigger
+	activeSnapshot          map[string]string                   // workerID -> active client signature for expiry detection
+	workerLogs              map[string][]string                 // workerID -> latest up to 500 log lines
+	workerLogsUpdatedAt     map[string]time.Time                // workerID -> timestamp of last log upload
+	workerLogsWantedUntil   map[string]time.Time                // workerID -> deadline until which on-demand WS log pushes remain active
+	workerLogsWaiters       map[string][]chan struct{}          // workerID -> active panel requests awaiting fresh logs
+	pendingCommands         map[string][]protocol.WorkerCommand // workerID -> queued remote commands
+	workerOnlineUsers       map[string]map[string]int           // workerID -> user email -> active conn count
+	workerOnlineUserIPs     map[string]map[string][]string      // workerID -> user email -> active source IPs
+	workerWasOnline         map[string]bool
+	metricsHistory          map[string]*metricsRingBuffer // workerID -> in-memory 1h real-time metrics ring buffer
+	ipLimitStrikes          map[string]int
+	outboundTests           map[string]protocol.OutboundTestResult // "global:<id>" or "worker:<wid>:<tag>"
+	panelEventsMu           sync.Mutex
+	panelEventSeq           atomic.Uint64
+	panelSubs               map[*panelEventSub]struct{}
+	panelCacheSeq           uint64
+	panelCachePayload       [2][]byte
+	probeCoresMu            sync.Mutex
+	probeCoresCache         map[string]probe.CoreInfo
+	probeCoresExpiry        time.Time
 }
 
 // NodeSyncResult records the number of synced and removed panel nodes produced during a request.
@@ -158,41 +192,41 @@ func NewMasterServerWithDB(database *db.DB, workerToken, probeCoreBin, dataDir s
 	defNotify := notify.DefaultConfig()
 	sessCtx, sessCancel := context.WithCancel(context.Background())
 	s := &MasterServer{
-		startedAt:             time.Now(),
-		workerToken:           workerToken,
-		probeCoreBin:          strings.TrimSpace(probeCoreBin),
-		dataDir:               strings.TrimSpace(dataDir),
-		coreMgr:               probe.NewCoreManager(strings.TrimSpace(dataDir), strings.TrimSpace(probeCoreBin), ""),
-		repoSlug:              releaseutil.RepoMiHub,
-		ghCacheDir:            filepath.Join(dataDir, "gh-cache"),
-		store:                 database,
-		dataRepo:              repo.NewDataRepo(database),
-		dirtyWorkers:          make(map[string]bool),
-		dirtyInbounds:         make(map[string]bool),
-		dirtyUsers:            make(map[string]bool),
-		dirtyTrafficWorkers:   make(map[string]bool),
-		dirtyNetDiagWorkers:   make(map[string]bool),
+		startedAt:               time.Now(),
+		workerToken:             workerToken,
+		probeCoreBin:            strings.TrimSpace(probeCoreBin),
+		dataDir:                 strings.TrimSpace(dataDir),
+		coreMgr:                 probe.NewCoreManager(strings.TrimSpace(dataDir), strings.TrimSpace(probeCoreBin), ""),
+		repoSlug:                releaseutil.RepoMiHub,
+		ghCacheDir:              filepath.Join(dataDir, "gh-cache"),
+		store:                   database,
+		dataRepo:                repo.NewDataRepo(database),
+		dirtyWorkers:            make(map[string]bool),
+		dirtyInbounds:           make(map[string]bool),
+		dirtyUsers:              make(map[string]bool),
+		dirtyTrafficWorkers:     make(map[string]bool),
+		dirtyNetDiagWorkers:     make(map[string]bool),
 		persistedDigests:        make(map[string]map[string]string),
 		persistedTrafficBuckets: make(map[string]map[string]protocol.TrafficCounter),
-		certMgr:               certmgr.NewManager(filepath.Join(dataDir, "certs"), ""),
-		notifier:              notify.NewNotifier(),
-		sessionCtx:            sessCtx,
-		sessionCancel:         sessCancel,
-		sessions:              make(map[string]*workerSession),
-		workerEverWS:          make(map[string]bool),
-		dialCancels:           make(map[string]context.CancelFunc),
-		dialWake:              make(map[string]chan struct{}),
-		activeSnapshot:        make(map[string]string),
-		workerLogs:            make(map[string][]string),
-		workerLogsUpdatedAt:   make(map[string]time.Time),
-		workerLogsWantedUntil: make(map[string]time.Time),
-		workerLogsWaiters:     make(map[string][]chan struct{}),
-		pendingCommands:       make(map[string][]protocol.WorkerCommand),
-		workerOnlineUsers:     make(map[string]map[string]int),
-		workerOnlineUserIPs:   make(map[string]map[string][]string),
-		workerWasOnline:       make(map[string]bool),
-		ipLimitStrikes:        make(map[string]int),
-		outboundTests:         make(map[string]protocol.OutboundTestResult),
+		certMgr:                 certmgr.NewManager(filepath.Join(dataDir, "certs"), ""),
+		notifier:                notify.NewNotifier(),
+		sessionCtx:              sessCtx,
+		sessionCancel:           sessCancel,
+		sessions:                make(map[string]*workerSession),
+		workerEverWS:            make(map[string]bool),
+		dialCancels:             make(map[string]context.CancelFunc),
+		dialWake:                make(map[string]chan struct{}),
+		activeSnapshot:          make(map[string]string),
+		workerLogs:              make(map[string][]string),
+		workerLogsUpdatedAt:     make(map[string]time.Time),
+		workerLogsWantedUntil:   make(map[string]time.Time),
+		workerLogsWaiters:       make(map[string][]chan struct{}),
+		pendingCommands:         make(map[string][]protocol.WorkerCommand),
+		workerOnlineUsers:       make(map[string]map[string]int),
+		workerOnlineUserIPs:     make(map[string]map[string][]string),
+		workerWasOnline:         make(map[string]bool),
+		ipLimitStrikes:          make(map[string]int),
+		outboundTests:           make(map[string]protocol.OutboundTestResult),
 		state: persistedState{
 			Workers:               make(map[string]*protocol.WorkerInfo),
 			Inbounds:              make(map[string]*protocol.InboundSpec),
@@ -205,6 +239,7 @@ func NewMasterServerWithDB(database *db.DB, workerToken, probeCoreBin, dataDir s
 			Versions:              make(map[string]int64),
 			Outbounds:             make(map[string][]protocol.OutboundSpec),
 			Rules:                 make(map[string][]protocol.RoutingRuleSpec),
+			DNSProviders:          make(map[string]*dnsProviderRecord),
 			ManagedCerts:          make(map[string]*managedCertRecord),
 			Notify:                &defNotify,
 			TrafficHistory:        make(map[string][]protocol.TrafficBucket),
@@ -1099,6 +1134,9 @@ func (s *MasterServer) buildRedactedExportSnapshotLocked() persistedState {
 	if snapshot.Rules == nil {
 		snapshot.Rules = make(map[string][]protocol.RoutingRuleSpec)
 	}
+	if snapshot.DNSProviders == nil {
+		snapshot.DNSProviders = make(map[string]*dnsProviderRecord)
+	}
 	if snapshot.ManagedCerts == nil {
 		snapshot.ManagedCerts = make(map[string]*managedCertRecord)
 	}
@@ -1119,8 +1157,9 @@ func (s *MasterServer) buildRedactedExportSnapshotLocked() persistedState {
 	}
 	snapshot.Workers = redactedWorkers
 
-	// Never export plaintext Cloudflare API, notification, per-worker tokens, or proxy passwords outside Master local state.
+	// Never export plaintext Cloudflare API, DNS provider, notification, per-worker tokens, or proxy passwords outside Master local state.
 	snapshot.Cloudflare = nil
+	snapshot.DNSProviders = nil
 	if snapshot.Notify != nil {
 		redactedNotify := *snapshot.Notify
 		redactedNotify.TelegramBotToken = ""
@@ -1217,6 +1256,9 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 	if imported.Rules == nil {
 		imported.Rules = make(map[string][]protocol.RoutingRuleSpec)
 	}
+	if imported.DNSProviders == nil {
+		imported.DNSProviders = make(map[string]*dnsProviderRecord)
+	}
 	if imported.ManagedCerts == nil {
 		imported.ManagedCerts = make(map[string]*managedCertRecord)
 	}
@@ -1244,6 +1286,18 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 	if imported.Cloudflare == nil {
 		imported.Cloudflare = s.state.Cloudflare
 	}
+	if len(imported.DNSProviders) == 0 {
+		imported.DNSProviders = s.state.DNSProviders
+	} else {
+		for id, p := range imported.DNSProviders {
+			if p == nil || strings.TrimSpace(p.Config.APIToken) != "" {
+				continue
+			}
+			if prev := s.state.DNSProviders[id]; prev != nil && strings.TrimSpace(prev.Config.APIToken) != "" {
+				p.Config.APIToken = prev.Config.APIToken
+			}
+		}
+	}
 	if imported.Notify == nil {
 		imported.Notify = s.state.Notify
 	} else if s.state.Notify != nil {
@@ -1264,6 +1318,7 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 		imported.RevokedWorkers = make(map[string]int64)
 	}
 	s.state = imported
+	s.migrateLegacyCloudflareProviderLocked()
 	for _, ib := range s.state.Inbounds {
 		if ib != nil && isInternalRelayInbound(ib) {
 			s.hydrateShareLinksLocked(ib)

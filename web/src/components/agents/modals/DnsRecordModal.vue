@@ -1,0 +1,338 @@
+<script lang="ts" setup>
+import { computed, reactive, ref, watch } from 'vue';
+import { Cloud, Link2, Loader2 } from '@lucide/vue';
+import { useI18n } from '@/i18n/index.js';
+import { saveAgentCloudflareDns } from '@/lib/agent-api.js';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import { Button } from '@/components/ui/button/index.js';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
+import { Switch } from '@/components/ui/switch/index.js';
+import { formatPublicHost } from '../constants.js';
+import type { CloudflareDnsRecord, CloudflareZone, WorkerInfo } from '../types.js';
+
+const props = withDefaults(
+  defineProps<{
+    show: boolean;
+    mode?: 'quick-bind' | 'record';
+    zone: CloudflareZone | null;
+    providerId?: string;
+    workers: WorkerInfo[];
+    hideIp?: boolean;
+    editingRecord?: CloudflareDnsRecord | null;
+  }>(),
+  {
+    mode: 'record',
+    providerId: '',
+    hideIp: false,
+    editingRecord: null,
+  },
+);
+
+const emit = defineEmits<{
+  'update:show': [value: boolean];
+  saved: [];
+  flash: [message: string, isError?: boolean];
+}>();
+
+const { t } = useI18n();
+
+const bindWorkerId = ref('');
+const bindSubdomain = ref('');
+const bindProxied = ref(false);
+const saving = ref(false);
+
+const recordForm = reactive({
+  type: 'A' as 'A' | 'AAAA' | 'CNAME' | 'TXT',
+  name: '',
+  content: '',
+  ttl: 1,
+  proxied: false,
+});
+
+const dnsTypeOptions = computed(() => [
+  { value: 'A', label: 'A (IPv4)' },
+  { value: 'AAAA', label: 'AAAA (IPv6)' },
+  { value: 'CNAME', label: t('agents.modals.cloudflare.typeCname') },
+  { value: 'TXT', label: t('agents.modals.cloudflare.typeTxt') },
+]);
+
+const workerOptions = computed(() =>
+  props.workers.map((wk) => ({
+    value: wk.id,
+    label: `${wk.name} (${formatPublicHost(wk.publicHost, props.hideIp)})`,
+  })),
+);
+
+function inferDnsRecordType(host: string): 'A' | 'AAAA' | 'CNAME' {
+  const trimmed = host.trim();
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(trimmed)) return 'A';
+  if (trimmed.includes(':')) return 'AAAA';
+  return 'CNAME';
+}
+
+watch(
+  () => [props.show, props.mode, props.editingRecord] as const,
+  ([open, mode, rec]) => {
+    if (!open) return;
+    if (mode === 'quick-bind') {
+      bindWorkerId.value = props.workers[0]?.id || '';
+      bindSubdomain.value = '';
+      bindProxied.value = false;
+      return;
+    }
+    if (rec) {
+      recordForm.type = (['A', 'AAAA', 'CNAME', 'TXT'].includes(rec.type) ? rec.type : 'A') as
+        'A' | 'AAAA' | 'CNAME' | 'TXT';
+      recordForm.name = rec.name;
+      recordForm.content = rec.content;
+      recordForm.ttl = rec.ttl || 1;
+      recordForm.proxied = Boolean(rec.proxied);
+    } else {
+      recordForm.type = 'A';
+      recordForm.name = props.zone ? props.zone.name : '';
+      recordForm.content = '';
+      recordForm.ttl = 1;
+      recordForm.proxied = false;
+    }
+  },
+  { immediate: true },
+);
+
+async function submitQuickBind() {
+  const zone = props.zone;
+  const wk = props.workers.find((w) => w.id === bindWorkerId.value);
+  if (!zone) {
+    emit('flash', t('agents.modals.cloudflare.zoneRequired'), true);
+    return;
+  }
+  if (!wk || !wk.publicHost.trim()) {
+    emit('flash', t('agents.modals.cloudflare.workerHostMissing'), true);
+    return;
+  }
+  const prefix = bindSubdomain.value.trim().replace(/\.+$/, '');
+  const fullName =
+    !prefix || prefix === '@' ? zone.name : prefix.endsWith(`.${zone.name}`) ? prefix : `${prefix}.${zone.name}`;
+  const recType = inferDnsRecordType(wk.publicHost);
+
+  saving.value = true;
+  try {
+    const res = await saveAgentCloudflareDns<{ success: boolean; error?: string }>(
+      zone.id,
+      null,
+      {
+        type: recType,
+        name: fullName,
+        content: wk.publicHost.trim(),
+        ttl: 1,
+        proxied: bindProxied.value,
+      },
+      props.providerId || undefined,
+    );
+    if (!res.success) {
+      emit('flash', res.error || t('agents.modals.cloudflare.bindFailed'), true);
+      return;
+    }
+    emit('flash', t('agents.modals.cloudflare.bindSuccess', { name: fullName, type: recType, worker: wk.name }));
+    emit('saved');
+    emit('update:show', false);
+  } catch (err) {
+    emit('flash', err instanceof Error ? err.message : String(err), true);
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function submitRecord() {
+  const zone = props.zone;
+  if (!zone) return;
+  if (!recordForm.name.trim() || !recordForm.content.trim()) {
+    emit('flash', t('agents.modals.cloudflare.recordFieldsRequired'), true);
+    return;
+  }
+  saving.value = true;
+  try {
+    const payload: CloudflareDnsRecord = {
+      type: recordForm.type,
+      name: recordForm.name.trim(),
+      content: recordForm.content.trim(),
+      ttl: Number(recordForm.ttl) || 1,
+      ...(recordForm.type !== 'TXT' ? { proxied: recordForm.proxied } : {}),
+    };
+    const isEdit = Boolean(props.editingRecord?.id);
+    const res = await saveAgentCloudflareDns<{ success: boolean; error?: string }>(
+      zone.id,
+      isEdit ? props.editingRecord?.id : null,
+      payload,
+      props.providerId || undefined,
+    );
+    if (!res.success) {
+      emit('flash', res.error || t('agents.modals.cloudflare.recordSaveFailed'), true);
+      return;
+    }
+    emit('flash', isEdit ? t('agents.modals.cloudflare.recordUpdated') : t('agents.modals.cloudflare.recordCreated'));
+    emit('saved');
+    emit('update:show', false);
+  } catch (err) {
+    emit('flash', err instanceof Error ? err.message : String(err), true);
+  } finally {
+    saving.value = false;
+  }
+}
+
+function handleSubmit() {
+  if (props.mode === 'quick-bind') {
+    void submitQuickBind();
+    return;
+  }
+  void submitRecord();
+}
+</script>
+
+<template>
+  <Dialog :open="show" @update:open="(val) => emit('update:show', val)">
+    <DialogContent :aria-describedby="undefined" size="md">
+      <DialogHeader>
+        <div class="flex items-center gap-2">
+          <Link2 v-if="mode === 'quick-bind'" class="h-4 w-4 text-fg" />
+          <Cloud v-else class="h-4 w-4 text-fg" />
+          <DialogTitle>
+            {{
+              mode === 'quick-bind'
+                ? t('agents.modals.cloudflare.quickBindModalTitle')
+                : editingRecord?.id
+                  ? t('agents.modals.cloudflare.editRecordTitle')
+                  : t('agents.modals.cloudflare.createRecordTitle')
+            }}
+          </DialogTitle>
+        </div>
+      </DialogHeader>
+
+      <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+        <div v-if="mode === 'quick-bind'" class="space-y-3.5 text-xs">
+          <p class="text-[11px] text-fg-muted">{{ t('agents.modals.cloudflare.quickBindHint') }}</p>
+
+          <label class="block space-y-1.5">
+            <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.bindWorkerLabel') }}</span>
+            <Select
+              :model-value="bindWorkerId || undefined"
+              @update:model-value="(val) => (bindWorkerId = String(val ?? ''))"
+            >
+              <SelectTrigger size="sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem v-for="opt in workerOptions" :key="opt.value" :value="opt.value">
+                  {{ opt.label }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </label>
+
+          <label class="block space-y-1.5">
+            <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.bindSubdomainLabel') }}</span>
+            <div class="flex items-center gap-1.5">
+              <input
+                v-model="bindSubdomain"
+                :placeholder="t('agents.modals.cloudflare.bindSubdomainPlaceholder')"
+                class="flex-1 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                type="text"
+              />
+              <span v-if="zone" class="text-[11px] font-mono text-fg-muted max-w-[40%] truncate shrink-0">
+                .{{ zone.name }}
+              </span>
+            </div>
+          </label>
+
+          <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+            <Switch v-model="bindProxied" />
+            <span class="text-xs font-medium text-fg-muted">{{
+              t('agents.modals.cloudflare.enableProxiedLabel')
+            }}</span>
+          </label>
+        </div>
+
+        <div v-else class="space-y-3.5 text-xs">
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+            <label class="sm:col-span-5 block space-y-1.5">
+              <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.recordTypeLabel') }}</span>
+              <Select
+                :model-value="recordForm.type"
+                @update:model-value="
+                  (val) => {
+                    recordForm.type = String(val) as typeof recordForm.type;
+                  }
+                "
+              >
+                <SelectTrigger size="sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="opt in dnsTypeOptions" :key="opt.value" :value="opt.value">
+                    {{ opt.label }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </label>
+
+            <label class="sm:col-span-7 block space-y-1.5">
+              <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.recordTtlLabel') }}</span>
+              <input
+                v-model.number="recordForm.ttl"
+                :placeholder="t('agents.modals.cloudflare.ttlPlaceholder')"
+                class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                min="1"
+                type="number"
+              />
+            </label>
+          </div>
+
+          <label class="block space-y-1.5">
+            <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.recordNameLabel') }}</span>
+            <input
+              v-model="recordForm.name"
+              :placeholder="t('agents.modals.cloudflare.recordNamePlaceholder')"
+              class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+              type="text"
+            />
+          </label>
+
+          <label class="block space-y-1.5">
+            <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.recordContentLabel') }}</span>
+            <input
+              v-model="recordForm.content"
+              :placeholder="t('agents.modals.cloudflare.recordContentPlaceholder')"
+              class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+              type="text"
+            />
+          </label>
+
+          <label v-if="recordForm.type !== 'TXT'" class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+            <Switch v-model="recordForm.proxied" />
+            <span class="text-xs font-medium text-fg-muted">{{
+              t('agents.modals.cloudflare.enableProxiedLabel')
+            }}</span>
+          </label>
+          <p v-else class="text-fg-muted">{{ t('agents.modals.cloudflare.txtNoProxyHint') }}</p>
+        </div>
+      </div>
+
+      <DialogFooter>
+        <Button type="button" variant="secondary" @click="emit('update:show', false)">
+          {{ t('agents.modals.cloudflare.cancel') }}
+        </Button>
+        <Button :disabled="saving" data-testid="dns-modal-submit" type="button" @click="handleSubmit">
+          <Loader2 v-if="saving" class="h-3.5 w-3.5 animate-spin mr-1.5" />
+          {{
+            mode === 'quick-bind'
+              ? saving
+                ? t('agents.modals.cloudflare.binding')
+                : t('agents.modals.cloudflare.bindNow')
+              : saving
+                ? t('agents.modals.cloudflare.savingRecord')
+                : t('agents.modals.cloudflare.saveRecord')
+          }}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
+</template>

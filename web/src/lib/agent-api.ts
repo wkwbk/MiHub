@@ -274,32 +274,62 @@ export function saveAgentObservatory<T = unknown>(payload: unknown): Promise<T> 
 }
 
 // Cloudflare & Managed Certs
+function withProviderQuery(path: string, providerId?: string): string {
+  const pid = providerId?.trim();
+  if (!pid) return path;
+  const sep = path.includes('?') ? '&' : '?';
+  return `${path}${sep}providerId=${encodeURIComponent(pid)}`;
+}
+
+export function fetchAgentDnsProviders<T = unknown>(): Promise<T> {
+  return request<T>(API_ENDPOINTS.AGENT_DNS_PROVIDERS);
+}
+
+export function saveAgentDnsProvider<T = unknown>(id: string | undefined | null, payload: unknown): Promise<T> {
+  return saveResource<T>(API_ENDPOINTS.AGENT_DNS_PROVIDERS, id ? AGENT_PATHS.dnsProvider(id) : null, payload);
+}
+
+export function deleteAgentDnsProvider<T = unknown>(id: string): Promise<T> {
+  return request<T>(AGENT_PATHS.dnsProvider(id), { method: 'DELETE' });
+}
+
+export function testAgentDnsProvider<T = unknown>(id: string): Promise<T> {
+  return postJSON<T>(AGENT_PATHS.dnsProviderTest(id), {});
+}
+
 export function fetchAgentCloudflareConfig<T = unknown>(): Promise<T> {
   return request<T>(API_ENDPOINTS.AGENT_CLOUDFLARE_CONFIG);
 }
 
-export function fetchAgentCloudflareZones<T = unknown>(): Promise<T> {
-  return request<T>(API_ENDPOINTS.AGENT_CLOUDFLARE_ZONES);
+export function fetchAgentCloudflareZones<T = unknown>(providerId?: string): Promise<T> {
+  return request<T>(withProviderQuery(API_ENDPOINTS.AGENT_CLOUDFLARE_ZONES, providerId));
 }
 
-export function fetchAgentCloudflareDns<T = unknown>(zoneId: string): Promise<T> {
-  return request<T>(AGENT_PATHS.cloudflareZoneDns(zoneId));
+export function fetchAgentCloudflareDns<T = unknown>(zoneId: string, providerId?: string): Promise<T> {
+  return request<T>(withProviderQuery(AGENT_PATHS.cloudflareZoneDns(zoneId), providerId));
 }
 
 export function saveAgentCloudflareDns<T = unknown>(
   zoneId: string,
   recordId: string | undefined | null,
   payload: unknown,
+  providerId?: string,
 ): Promise<T> {
   return saveResource<T>(
-    AGENT_PATHS.cloudflareZoneDns(zoneId),
-    recordId ? AGENT_PATHS.cloudflareZoneDnsRecord(zoneId, recordId) : null,
+    withProviderQuery(AGENT_PATHS.cloudflareZoneDns(zoneId), providerId),
+    recordId ? withProviderQuery(AGENT_PATHS.cloudflareZoneDnsRecord(zoneId, recordId), providerId) : null,
     payload,
   );
 }
 
-export function deleteAgentCloudflareDns<T = unknown>(zoneId: string, recordId: string): Promise<T> {
-  return request<T>(AGENT_PATHS.cloudflareZoneDnsRecord(zoneId, recordId), { method: 'DELETE' });
+export function deleteAgentCloudflareDns<T = unknown>(
+  zoneId: string,
+  recordId: string,
+  providerId?: string,
+): Promise<T> {
+  return request<T>(withProviderQuery(AGENT_PATHS.cloudflareZoneDnsRecord(zoneId, recordId), providerId), {
+    method: 'DELETE',
+  });
 }
 
 export function fetchAgentCerts<T = unknown>(): Promise<T> {
@@ -310,8 +340,24 @@ export function issueAgentCert<T = unknown>(payload: unknown): Promise<T> {
   return postJSON<T>(API_ENDPOINTS.AGENT_CERTS, payload);
 }
 
+export function uploadAgentCert<T = unknown>(payload: unknown): Promise<T> {
+  return postJSON<T>(API_ENDPOINTS.AGENT_CERTS_UPLOAD, payload);
+}
+
 export function pushAgentCert<T = unknown>(domain: string, payload: unknown): Promise<T> {
   return postJSON<T>(AGENT_PATHS.certPush(domain), payload);
+}
+
+export function renewAgentCert<T = unknown>(domain: string): Promise<T> {
+  return postJSON<T>(AGENT_PATHS.certRenew(domain), {});
+}
+
+export function deleteAgentCert<T = unknown>(domain: string): Promise<T> {
+  return request<T>(AGENT_PATHS.cert(domain), { method: 'DELETE' });
+}
+
+export function issueWorkerCert<T = unknown>(workerId: string, payload: unknown): Promise<T> {
+  return postJSON<T>(AGENT_PATHS.workerCertsIssue(workerId), payload);
 }
 
 // Probe & Xray Tools

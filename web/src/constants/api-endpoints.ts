@@ -127,7 +127,9 @@ export const API_ENDPOINTS = {
   AGENT_OBSERVATORY: '/api/agent/observatory',
   AGENT_CLOUDFLARE_CONFIG: '/api/agent/cloudflare/config',
   AGENT_CLOUDFLARE_ZONES: '/api/agent/cloudflare/zones',
+  AGENT_DNS_PROVIDERS: '/api/agent/dns-providers',
   AGENT_CERTS: '/api/agent/certs',
+  AGENT_CERTS_UPLOAD: '/api/agent/certs/upload',
   AGENT_CORES_CAPABILITIES: '/api/agent/cores/capabilities',
   AGENT_PROBE: '/api/agent/probe',
   AGENT_PROBE_CORES: '/api/agent/probe/cores',
@@ -173,11 +175,15 @@ export const AGENT_PATHS = {
   balancer: (id: string) => `${API_ENDPOINTS.AGENT_BALANCERS}/${encodeURIComponent(id)}`,
   balancerToggle: (id: string) => `${API_ENDPOINTS.AGENT_BALANCERS}/${encodeURIComponent(id)}/toggle`,
 
+  cert: (domain: string) => `${API_ENDPOINTS.AGENT_CERTS}/${encodeURIComponent(domain)}`,
   certPush: (domain: string) => `${API_ENDPOINTS.AGENT_CERTS}/${encodeURIComponent(domain)}/push`,
+  certRenew: (domain: string) => `${API_ENDPOINTS.AGENT_CERTS}/${encodeURIComponent(domain)}/renew`,
 
   cloudflareZoneDns: (zoneId: string) => `${API_ENDPOINTS.AGENT_CLOUDFLARE_ZONES}/${encodeURIComponent(zoneId)}/dns`,
   cloudflareZoneDnsRecord: (zoneId: string, recordId: string) =>
     `${API_ENDPOINTS.AGENT_CLOUDFLARE_ZONES}/${encodeURIComponent(zoneId)}/dns/${encodeURIComponent(recordId)}`,
+  dnsProvider: (id: string) => `${API_ENDPOINTS.AGENT_DNS_PROVIDERS}/${encodeURIComponent(id)}`,
+  dnsProviderTest: (id: string) => `${API_ENDPOINTS.AGENT_DNS_PROVIDERS}/${encodeURIComponent(id)}/test`,
 } as const;
 
 export const PROFILE_SHARES_PATHS = {

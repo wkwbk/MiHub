@@ -133,10 +133,10 @@ describe('Async initial load no-flash guards', () => {
     const dnsDeferred = createDeferred();
 
     mockRequest.mockImplementation((url) => {
-      if (url === '/api/agent/cloudflare/config') return configDeferred.promise;
+      if (url === '/api/agent/dns-providers') return configDeferred.promise;
       if (url === '/api/agent/certs') return certsDeferred.promise;
-      if (url === '/api/agent/cloudflare/zones') return zonesDeferred.promise;
-      if (url.startsWith('/api/agent/cloudflare/zones/')) return dnsDeferred.promise;
+      if (url.startsWith('/api/agent/cloudflare/zones/') && url.includes('/dns')) return dnsDeferred.promise;
+      if (url.startsWith('/api/agent/cloudflare/zones')) return zonesDeferred.promise;
       return Promise.resolve({ success: true });
     });
 
@@ -147,33 +147,37 @@ describe('Async initial load no-flash guards', () => {
     });
     await flushPromises();
 
-    // Pending initial load: must NOT flash configured form, unconfigured prompt, or "CF 凭据未配置"
+    // Pending initial load: must NOT flash empty cert UI, unconfigured token prompt, or count "(0)"
     expect(wrapper.find('[data-testid="domains-certs-loading"]').exists()).toBe(true);
     expect(wrapper.text()).toContain('检测凭据中');
     expect(wrapper.text()).not.toContain('CF 凭据未配置');
-    expect(wrapper.text()).not.toContain('一键绑定主机 DNS 解析');
     expect(wrapper.text()).not.toContain('尚未配置 Cloudflare API Token');
-    expect(wrapper.text()).not.toContain('DNS-01 证书 (0)');
+    expect(wrapper.text()).not.toContain('暂无 TLS 证书');
+    expect(wrapper.text()).not.toContain('TLS 证书 (0)');
 
-    // Resolve unconfigured token + empty certs
-    configDeferred.resolve({ success: true, hasToken: false });
+    // Resolve unconfigured token + empty certs (lands on TLS 证书 list cleanly)
+    configDeferred.resolve({ success: true, providers: [] });
     certsDeferred.resolve({ success: true, certs: [] });
     await flushPromises();
 
     expect(wrapper.find('[data-testid="domains-certs-loading"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain('TLS 证书 (0)');
+    expect(wrapper.text()).toContain('暂无 TLS 证书');
+
+    // Switch to DNS 解析 sub-tab while token is still unconfigured
+    await wrapper.findAll('[data-testid="domains-subtabs"] button')[1].trigger('click');
+    await flushPromises();
     expect(wrapper.text()).toContain('CF 凭据未配置');
     expect(wrapper.text()).toContain('尚未配置 Cloudflare API Token');
-    expect(wrapper.text()).not.toContain('一键绑定主机 DNS 解析');
-    expect(wrapper.text()).toContain('DNS-01 证书 (0)');
 
     // Refresh with configured token while zones fetch is still pending
     const config2 = createDeferred();
     const certs2 = createDeferred();
     mockRequest.mockImplementation((url) => {
-      if (url === '/api/agent/cloudflare/config') return config2.promise;
+      if (url === '/api/agent/dns-providers') return config2.promise;
       if (url === '/api/agent/certs') return certs2.promise;
-      if (url === '/api/agent/cloudflare/zones') return zonesDeferred.promise;
-      if (url.startsWith('/api/agent/cloudflare/zones/')) return dnsDeferred.promise;
+      if (url.startsWith('/api/agent/cloudflare/zones/') && url.includes('/dns')) return dnsDeferred.promise;
+      if (url.startsWith('/api/agent/cloudflare/zones')) return zonesDeferred.promise;
       return Promise.resolve({ success: true });
     });
 
@@ -181,7 +185,12 @@ describe('Async initial load no-flash guards', () => {
     await wrapper.vm.$nextTick();
     expect(wrapper.find('[data-testid="domains-certs-loading"]').exists()).toBe(true);
 
-    config2.resolve({ success: true, hasToken: true });
+    config2.resolve({
+      success: true,
+      providers: [
+        { id: 'cf-default', name: 'Cloudflare', type: 'cloudflare', isDefault: true, hasToken: true, tokenHint: '••1' },
+      ],
+    });
     certs2.resolve({ success: true, certs: [] });
     await flushPromises();
 

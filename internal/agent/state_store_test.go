@@ -84,6 +84,15 @@ func TestIncrementalStateStoreDiffPersistence(t *testing.T) {
 	srv.state.ManagedCerts["a.example.com"] = &managedCertRecord{Domain: "a.example.com", Email: "admin@example.com", Method: "dns", TargetWorkerIDs: []string{"w1"}, UpdatedAt: "2026-01-01T00:00:00Z"}
 	srv.state.Observatory = &protocol.ObservatoryConfig{SubjectSelector: []string{"proxy"}}
 	srv.state.Cloudflare = &cloudflareState{APIToken: "cf-tok-1"}
+	srv.state.DNSProviders["cf-default"] = &dnsProviderRecord{
+		ID:        "cf-default",
+		Name:      "Cloudflare",
+		Type:      dnsProviderTypeCloudflare,
+		Config:    dnsProviderConfig{APIToken: "cf-tok-1"},
+		IsDefault: true,
+		CreatedAt: "2026-01-01T00:00:00Z",
+		UpdatedAt: "2026-01-01T00:00:00Z",
+	}
 	srv.state.TrafficHistory["w1"] = []protocol.TrafficBucket{{Hour: "2026-01-01T00", Up: 100, Down: 200}}
 	srv.state.NetDiagHistory["w1"] = []protocol.NetDiagHistoryPoint{{TestedAt: "2026-01-01T00:00:00Z"}}
 	if err := srv.saveStateLocked(); err != nil {
@@ -96,7 +105,7 @@ func TestIncrementalStateStoreDiffPersistence(t *testing.T) {
 	tables := []string{
 		"agent_workers", "agent_inbounds", "agent_users", "agent_hosts",
 		"agent_global_outbounds", "agent_routing_profiles", "agent_balancers",
-		"agent_worker_state", "agent_managed_certs", "agent_kv_config",
+		"agent_worker_state", "agent_dns_providers", "agent_managed_certs", "agent_kv_config",
 		"agent_traffic_history", "agent_netdiag_history",
 	}
 	err = srv.store.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {

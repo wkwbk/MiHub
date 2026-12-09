@@ -1,26 +1,66 @@
 <script lang="ts" setup>
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { Cloud, Loader2, Plus, RefreshCw, Send, ShieldCheck } from '@lucide/vue';
-import { useI18n } from '@/i18n/index.js';
 import {
+  AlertTriangle,
+  Cloud,
+  KeyRound,
+  Link2,
+  Loader2,
+  Plus,
+  RefreshCw,
+  Search,
+  Send,
+  ShieldCheck,
+  Trash2,
+  Upload,
+} from '@lucide/vue';
+import { useI18n } from '@/i18n/index.js';
+import { confirmAction } from '@/composables/useConfirm.js';
+import {
+  deleteAgentCert,
   deleteAgentCloudflareDns,
   fetchAgentCerts,
-  fetchAgentCloudflareConfig,
   fetchAgentCloudflareDns,
   fetchAgentCloudflareZones,
-  issueAgentCert,
-  pushAgentCert,
+  fetchAgentDnsProviders,
+  issueWorkerCert,
+  renewAgentCert,
   saveAgentCloudflareDns,
 } from '@/lib/agent-api.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
-import { Checkbox } from '@/components/ui/checkbox/index.js';
-import { BLURRED_IP_CLASS, formatPublicHost } from './constants.js';
-import type { CloudflareDnsRecord, CloudflareZone, ManagedCertInfo, WorkerInfo } from './types.js';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu/index.js';
+import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
+import CertEditorModal from './modals/CertEditorModal.vue';
+import CertPushModal from './modals/CertPushModal.vue';
+import DnsProvidersModal from './modals/DnsProvidersModal.vue';
+import DnsRecordModal from './modals/DnsRecordModal.vue';
+import { BLURRED_IP_CLASS } from './constants.js';
+import type { CloudflareDnsRecord, CloudflareZone, DnsProviderInfo, ManagedCertInfo, WorkerInfo } from './types.js';
 import { buildPanelPath } from '@/utils/panel-path.js';
 
 type DomainsSubTab = 'dns' | 'certs';
+type CertKind = 'dns' | 'custom' | 'worker';
+type CertFilter = 'all' | CertKind;
+
+interface UnifiedCertRow {
+  id: string;
+  kind: CertKind;
+  domain: string;
+  domains: string[];
+  issuer: string;
+  notAfter?: string;
+  daysLeft: number;
+  autoRenew: boolean;
+  dnsProviderId?: string;
+  dnsProviderName?: string;
+  lastError?: string;
+  targetWorkerIds: string[];
+  workerOnlyWorkerId?: string;
+  workerOnlyEmail?: string;
+  rawManagedCert?: ManagedCertInfo;
+}
 
 const props = withDefaults(
   defineProps<{
@@ -30,7 +70,7 @@ const props = withDefaults(
   }>(),
   {
     hideIp: false,
-    subTab: 'dns',
+    subTab: 'certs',
   },
 );
 
@@ -63,15 +103,18 @@ function subTabBtnClass(target: DomainsSubTab): string {
   return activeTab.value === target ? 'bg-surface text-fg font-semibold shadow-xs' : 'text-fg-muted hover:text-fg';
 }
 
-const hasCfToken = ref(false);
+const dnsProviders = ref<DnsProviderInfo[]>([]);
+const selectedProviderId = ref('');
+const hasCfToken = computed(() => dnsProviders.value.length > 0);
 const loadingInitial = ref(true);
 const statusLoaded = ref(false);
 const certsLoaded = ref(false);
 let loadSeq = 0;
 let recordsLoadSeq = 0;
 let unmounted = false;
-let pushRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+let delayedWorkerRefreshTimer: ReturnType<typeof setTimeout> | null = null;
 
+// DNS records state
 const zones = ref<CloudflareZone[]>([]);
 const selectedZoneId = ref('');
 const loadingZones = ref(false);
@@ -79,81 +122,134 @@ const records = ref<CloudflareDnsRecord[]>([]);
 const loadingRecords = ref(false);
 const busyRecordId = ref('');
 
-// Quick host bind bar
-const bindWorkerId = ref('');
-const bindSubdomain = ref('');
-const bindProxied = ref(false);
-const bindingHost = ref(false);
-
-watch(
-  () => props.workers,
-  (list) => {
-    if (list.length === 0) {
-      bindWorkerId.value = '';
-      return;
-    }
-    if (!bindWorkerId.value || !list.some((w) => w.id === bindWorkerId.value)) {
-      bindWorkerId.value = list[0].id;
-    }
-  },
-  { immediate: true },
-);
-
-// Manual add / edit DNS record form
-const showRecordForm = ref(false);
-const editingRecordId = ref('');
-const savingRecord = ref(false);
-const recordForm = reactive({
-  type: 'A' as 'A' | 'AAAA' | 'CNAME' | 'TXT',
-  name: '',
-  content: '',
-  ttl: 1,
-  proxied: false,
-});
-
-// DNS-01 central certificates
+// Certificate state & filters
 const certs = ref<ManagedCertInfo[]>([]);
 const loadingCerts = ref(false);
-const issueDomain = ref('');
-const issueEmail = ref('');
-const issuingCert = ref(false);
-const pushingCertDomain = ref('');
-const pushTargetDomain = ref('');
-const selectedPushWorkerIds = ref<string[]>([]);
+const searchQuery = ref('');
+const certFilter = ref<CertFilter>('all');
+const busyCertDomain = ref('');
 
-const dnsTypeOptions = computed(() => [
-  { value: 'A', label: 'A (IPv4)' },
-  { value: 'AAAA', label: 'AAAA (IPv6)' },
-  { value: 'CNAME', label: t('agents.modals.cloudflare.typeCname') },
-  { value: 'TXT', label: t('agents.modals.cloudflare.typeTxt') },
-]);
+// Modal state
+const certEditorOpen = ref(false);
+const certEditorMode = ref<'auto' | 'custom'>('auto');
+const certReplaceDomain = ref('');
+
+const certPushOpen = ref(false);
+const certPushTarget = ref<ManagedCertInfo | null>(null);
+
+const dnsModalOpen = ref(false);
+const dnsModalMode = ref<'quick-bind' | 'record'>('record');
+const editingDnsRecord = ref<CloudflareDnsRecord | null>(null);
+
+const dnsProvidersModalOpen = ref(false);
+
+const providerOptions = computed(() =>
+  dnsProviders.value.map((p) => ({
+    value: p.id,
+    label: `${p.name}${p.isDefault ? ` (${t('agents.modals.cloudflare.providerDefaultBadge')})` : ''}`,
+  })),
+);
+
+const activeProviderId = computed(() => selectedProviderId.value || undefined);
 
 const zoneOptions = computed(() => zones.value.map((z) => ({ value: z.id, label: `${z.name} (${z.status})` })));
 
 const selectedZone = computed(() => zones.value.find((z) => z.id === selectedZoneId.value) || null);
 
-const workerOptions = computed(() =>
-  props.workers.map((wk) => ({
-    value: wk.id,
-    label: `${wk.name} (${formatPublicHost(wk.publicHost, props.hideIp)})`,
-  })),
-);
+const unifiedCerts = computed<UnifiedCertRow[]>(() => {
+  const rows: UnifiedCertRow[] = [];
+  const masterCoveredDomains = new Set<string>();
 
-const onlineWorkers = computed(() => props.workers.filter((w) => w.online));
+  for (const c of certs.value) {
+    const kind: CertKind = c.method === 'custom' ? 'custom' : 'dns';
+    const domainList = c.domains && c.domains.length > 0 ? c.domains : [c.domain];
+    masterCoveredDomains.add(c.domain);
+    for (const d of domainList) {
+      masterCoveredDomains.add(d);
+    }
+    rows.push({
+      id: `master:${c.domain}`,
+      kind,
+      domain: c.domain,
+      domains: domainList,
+      issuer: c.issuer || '',
+      notAfter: c.notAfter,
+      daysLeft: c.daysLeft,
+      autoRenew: typeof c.autoRenew === 'boolean' ? c.autoRenew : kind !== 'custom',
+      dnsProviderId: c.dnsProviderId,
+      dnsProviderName: c.dnsProviderName,
+      lastError: c.lastError,
+      targetWorkerIds: c.targetWorkerIds ? [...c.targetWorkerIds] : [],
+      rawManagedCert: c,
+    });
+  }
+
+  const workerCertMap = new Map<string, UnifiedCertRow>();
+  for (const wk of props.workers) {
+    for (const wc of wk.certs || []) {
+      if (masterCoveredDomains.has(wc.domain)) {
+        continue;
+      }
+      const existing = workerCertMap.get(wc.domain);
+      if (existing) {
+        if (!existing.targetWorkerIds.includes(wk.id)) {
+          existing.targetWorkerIds.push(wk.id);
+        }
+        continue;
+      }
+      const domainList = wc.dnsNames && wc.dnsNames.length > 0 ? wc.dnsNames : [wc.domain];
+      workerCertMap.set(wc.domain, {
+        id: `worker:${wc.domain}`,
+        kind: 'worker',
+        domain: wc.domain,
+        domains: domainList,
+        issuer: wc.issuer || '',
+        notAfter: wc.notAfter,
+        daysLeft: wc.daysLeft,
+        autoRenew: true,
+        targetWorkerIds: [wk.id],
+        workerOnlyWorkerId: wk.id,
+      });
+    }
+  }
+
+  const workerRows = Array.from(workerCertMap.values()).sort((a, b) => a.domain.localeCompare(b.domain));
+  return [...rows, ...workerRows];
+});
+
+const filteredCerts = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase();
+  return unifiedCerts.value.filter((row) => {
+    if (certFilter.value !== 'all' && row.kind !== certFilter.value) {
+      return false;
+    }
+    if (!q) return true;
+    const workerNames = row.targetWorkerIds.map(workerNameById).join(' ');
+    const hay =
+      `${row.domain} ${row.domains.join(' ')} ${row.issuer} ${row.dnsProviderName || ''} ${workerNames}`.toLowerCase();
+    return hay.includes(q);
+  });
+});
+
+const certFilterCounts = computed(() => ({
+  all: unifiedCerts.value.length,
+  dns: unifiedCerts.value.filter((r) => r.kind === 'dns').length,
+  custom: unifiedCerts.value.filter((r) => r.kind === 'custom').length,
+  worker: unifiedCerts.value.filter((r) => r.kind === 'worker').length,
+}));
 
 function isIpRecord(rec: CloudflareDnsRecord): boolean {
   return rec.type === 'A' || rec.type === 'AAAA';
 }
 
-function inferDnsRecordType(host: string): 'A' | 'AAAA' | 'CNAME' {
-  const trimmed = host.trim();
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(trimmed)) return 'A';
-  if (trimmed.includes(':')) return 'AAAA';
-  return 'CNAME';
-}
-
 function workerNameById(id: string): string {
   return props.workers.find((w) => w.id === id)?.name || id;
+}
+
+function formatExpiryDate(iso?: string): string {
+  if (!iso) return '';
+  const idx = iso.indexOf('T');
+  return idx > 0 ? iso.slice(0, idx) : iso;
 }
 
 function getDaysBadgeClass(daysLeft: number): string {
@@ -166,15 +262,58 @@ function getDaysBadgeClass(daysLeft: number): string {
   return 'bg-status-success-bg text-status-success border border-status-success-border';
 }
 
-async function loadCloudflareStatus(seq: number = loadSeq): Promise<boolean> {
+function getKindBadgeClass(kind: CertKind): string {
+  if (kind === 'dns') {
+    return 'bg-status-success-bg/70 text-status-success border border-status-success-border';
+  }
+  if (kind === 'custom') {
+    return 'bg-active text-fg border border-line-strong';
+  }
+  return 'bg-hover text-fg-muted border border-line';
+}
+
+function getKindLabel(kind: CertKind): string {
+  if (kind === 'dns') return t('agents.modals.cloudflare.methodDns');
+  if (kind === 'custom') return t('agents.modals.cloudflare.methodCustom');
+  return t('agents.modals.cloudflare.methodWorkerLocal');
+}
+
+function scheduleDelayedWorkerRefresh() {
+  if (delayedWorkerRefreshTimer) {
+    clearTimeout(delayedWorkerRefreshTimer);
+  }
+  delayedWorkerRefreshTimer = setTimeout(() => {
+    delayedWorkerRefreshTimer = null;
+    if (!unmounted) {
+      emit('refresh-workers');
+    }
+  }, 3000);
+}
+
+function reconcileSelectedProvider() {
+  const list = dnsProviders.value;
+  if (list.length === 0) {
+    selectedProviderId.value = '';
+    return;
+  }
+  if (selectedProviderId.value && list.some((p) => p.id === selectedProviderId.value)) {
+    return;
+  }
+  const def = list.find((p) => p.isDefault) || list[0];
+  selectedProviderId.value = def.id;
+}
+
+async function loadDnsProviders(seq: number = loadSeq): Promise<boolean> {
   try {
-    const res = await fetchAgentCloudflareConfig<{ success: boolean; hasToken: boolean }>();
+    const res = await fetchAgentDnsProviders<{ success: boolean; providers?: DnsProviderInfo[] }>();
     if (seq !== loadSeq || unmounted) return false;
-    hasCfToken.value = Boolean(res.hasToken);
-    return hasCfToken.value;
+    dnsProviders.value = Array.isArray(res.providers) ? res.providers : [];
+    reconcileSelectedProvider();
+    return dnsProviders.value.length > 0;
   } catch {
     if (seq !== loadSeq || unmounted) return false;
-    hasCfToken.value = false;
+    dnsProviders.value = [];
+    selectedProviderId.value = '';
     return false;
   }
 }
@@ -188,10 +327,13 @@ async function loadZones(seq?: number) {
     }
     return;
   }
+  const providerId = activeProviderId.value;
   loadingZones.value = true;
   try {
-    const res = await fetchAgentCloudflareZones<{ success: boolean; zones?: CloudflareZone[]; error?: string }>();
-    if (targetSeq !== loadSeq || unmounted) return;
+    const res = await fetchAgentCloudflareZones<{ success: boolean; zones?: CloudflareZone[]; error?: string }>(
+      providerId,
+    );
+    if (targetSeq !== loadSeq || unmounted || providerId !== activeProviderId.value) return;
     zones.value = Array.isArray(res.zones) ? res.zones : [];
     if (zones.value.length > 0 && !zones.value.some((z) => z.id === selectedZoneId.value)) {
       selectedZoneId.value = zones.value[0].id;
@@ -202,7 +344,7 @@ async function loadZones(seq?: number) {
       records.value = [];
     }
   } catch (err) {
-    if (targetSeq === loadSeq && !unmounted) {
+    if (targetSeq === loadSeq && !unmounted && providerId === activeProviderId.value) {
       emit('flash', err instanceof Error ? err.message : String(err), true);
     }
   } finally {
@@ -215,6 +357,7 @@ async function loadZones(seq?: number) {
 async function loadRecords(zoneId: string, seq?: number) {
   const targetSeq = typeof seq === 'number' ? seq : loadSeq;
   const reqSeq = ++recordsLoadSeq;
+  const providerId = activeProviderId.value;
   if (!zoneId || !hasCfToken.value) {
     if (targetSeq === loadSeq && reqSeq === recordsLoadSeq && !unmounted && selectedZoneId.value === zoneId) {
       records.value = [];
@@ -228,11 +371,26 @@ async function loadRecords(zoneId: string, seq?: number) {
   try {
     const res = await fetchAgentCloudflareDns<{ success: boolean; records?: CloudflareDnsRecord[]; error?: string }>(
       zoneId,
+      providerId,
     );
-    if (targetSeq !== loadSeq || reqSeq !== recordsLoadSeq || unmounted || selectedZoneId.value !== zoneId) return;
+    if (
+      targetSeq !== loadSeq ||
+      reqSeq !== recordsLoadSeq ||
+      unmounted ||
+      selectedZoneId.value !== zoneId ||
+      providerId !== activeProviderId.value
+    ) {
+      return;
+    }
     records.value = Array.isArray(res.records) ? res.records : [];
   } catch (err) {
-    if (targetSeq === loadSeq && reqSeq === recordsLoadSeq && !unmounted && selectedZoneId.value === zoneId) {
+    if (
+      targetSeq === loadSeq &&
+      reqSeq === recordsLoadSeq &&
+      !unmounted &&
+      selectedZoneId.value === zoneId &&
+      providerId === activeProviderId.value
+    ) {
       emit('flash', err instanceof Error ? err.message : String(err), true);
     }
   } finally {
@@ -264,13 +422,11 @@ async function loadMasterCerts(seq?: number) {
 async function initTab() {
   const seq = ++loadSeq;
   recordsLoadSeq += 1;
-  if (!bindWorkerId.value && props.workers.length > 0) {
-    bindWorkerId.value = props.workers[0].id;
-  }
   loadingInitial.value = true;
   statusLoaded.value = false;
   certsLoaded.value = false;
-  hasCfToken.value = false;
+  dnsProviders.value = [];
+  selectedProviderId.value = '';
   loadingZones.value = false;
   loadingRecords.value = false;
   zones.value = [];
@@ -278,7 +434,7 @@ async function initTab() {
   selectedZoneId.value = '';
   certs.value = [];
   try {
-    const [configured] = await Promise.all([loadCloudflareStatus(seq), loadMasterCerts(seq)]);
+    const [configured] = await Promise.all([loadDnsProviders(seq), loadMasterCerts(seq)]);
     if (seq !== loadSeq || unmounted) return;
     statusLoaded.value = true;
     if (configured) {
@@ -300,15 +456,25 @@ onUnmounted(() => {
   unmounted = true;
   loadSeq += 1;
   recordsLoadSeq += 1;
-  if (pushRefreshTimer) {
-    clearTimeout(pushRefreshTimer);
-    pushRefreshTimer = null;
+  if (delayedWorkerRefreshTimer) {
+    clearTimeout(delayedWorkerRefreshTimer);
+    delayedWorkerRefreshTimer = null;
   }
 });
 
 defineExpose({
   refresh: initTab,
 });
+
+function handleProviderSelect(providerId: string) {
+  if (!providerId || providerId === selectedProviderId.value) return;
+  recordsLoadSeq += 1;
+  selectedProviderId.value = providerId;
+  selectedZoneId.value = '';
+  zones.value = [];
+  records.value = [];
+  void loadZones();
+}
 
 function handleZoneSelect(zoneId: string) {
   if (!zoneId || zoneId === selectedZoneId.value) return;
@@ -318,104 +484,149 @@ function handleZoneSelect(zoneId: string) {
   void loadRecords(zoneId);
 }
 
+async function handleProvidersChanged() {
+  const seq = loadSeq;
+  const prevProviderId = selectedProviderId.value;
+  const ok = await loadDnsProviders(seq);
+  if (seq !== loadSeq || unmounted) return;
+  void loadMasterCerts(seq);
+  if (!ok) {
+    zones.value = [];
+    records.value = [];
+    selectedZoneId.value = '';
+    return;
+  }
+  if (selectedProviderId.value !== prevProviderId || zones.value.length === 0) {
+    selectedZoneId.value = '';
+    zones.value = [];
+    records.value = [];
+    void loadZones(seq);
+  }
+}
+
 function goToCloudflareSettings() {
   void router.push({ path: buildPanelPath('/settings'), query: { tab: 'service', focus: 'cloudflare' } });
 }
 
-async function quickBindWorkerDns() {
-  const zone = selectedZone.value;
-  const wk = props.workers.find((w) => w.id === bindWorkerId.value);
-  if (!zone) {
-    emit('flash', t('agents.modals.cloudflare.zoneRequired'), true);
-    return;
-  }
-  if (!wk || !wk.publicHost.trim()) {
-    emit('flash', t('agents.modals.cloudflare.workerHostMissing'), true);
-    return;
-  }
-  const prefix = bindSubdomain.value.trim().replace(/\.+$/, '');
-  const fullName =
-    !prefix || prefix === '@' ? zone.name : prefix.endsWith(`.${zone.name}`) ? prefix : `${prefix}.${zone.name}`;
-  const recType = inferDnsRecordType(wk.publicHost);
+function openAddCertModal(mode: 'auto' | 'custom' = 'auto') {
+  certReplaceDomain.value = '';
+  certEditorMode.value = mode;
+  certEditorOpen.value = true;
+}
 
-  bindingHost.value = true;
+function openReplaceCertModal(domain: string) {
+  certReplaceDomain.value = domain;
+  certEditorMode.value = 'custom';
+  certEditorOpen.value = true;
+}
+
+function openPushModal(cert?: ManagedCertInfo) {
+  if (!cert) return;
+  certPushTarget.value = cert;
+  certPushOpen.value = true;
+}
+
+function openQuickBindModal() {
+  editingDnsRecord.value = null;
+  dnsModalMode.value = 'quick-bind';
+  dnsModalOpen.value = true;
+}
+
+function openCreateRecordModal() {
+  editingDnsRecord.value = null;
+  dnsModalMode.value = 'record';
+  dnsModalOpen.value = true;
+}
+
+function openEditRecordModal(rec: CloudflareDnsRecord) {
+  editingDnsRecord.value = rec;
+  dnsModalMode.value = 'record';
+  dnsModalOpen.value = true;
+}
+
+async function handleCertSaved(savedCert?: ManagedCertInfo | null) {
+  await loadMasterCerts();
+  if ((savedCert?.targetWorkerIds?.length ?? 0) > 0) {
+    scheduleDelayedWorkerRefresh();
+  }
+}
+
+function handleCertPushed() {
+  void loadMasterCerts();
+  scheduleDelayedWorkerRefresh();
+}
+
+function handleWorkerCertIssued() {
+  scheduleDelayedWorkerRefresh();
+}
+
+async function handleRenewCert(domain: string) {
+  busyCertDomain.value = domain;
   try {
-    const res = await saveAgentCloudflareDns<{ success: boolean; error?: string }>(zone.id, null, {
-      type: recType,
-      name: fullName,
-      content: wk.publicHost.trim(),
-      ttl: 1,
-      proxied: bindProxied.value,
+    const res = await renewAgentCert<{ success: boolean; queuedCount?: number; error?: string }>(domain);
+    if (!res.success) {
+      emit('flash', res.error || t('agents.modals.cloudflare.renewFailed'), true);
+      await loadMasterCerts();
+      return;
+    }
+    emit('flash', t('agents.modals.cloudflare.renewSuccess', { domain }));
+    await loadMasterCerts();
+    if ((res.queuedCount ?? 0) > 0) {
+      scheduleDelayedWorkerRefresh();
+    }
+  } catch (err) {
+    emit('flash', err instanceof Error ? err.message : String(err), true);
+    await loadMasterCerts();
+  } finally {
+    busyCertDomain.value = '';
+  }
+}
+
+async function handleDeleteCert(domain: string) {
+  const confirmed = await confirmAction({
+    title: t('agents.modals.cloudflare.deleteConfirmTitle'),
+    message: t('agents.modals.cloudflare.deleteConfirmMessage', { domain }),
+    confirmText: t('agents.modals.cloudflare.deleteAction'),
+    cancelText: t('agents.modals.cloudflare.cancel'),
+    variant: 'danger',
+  });
+  if (!confirmed) return;
+
+  busyCertDomain.value = domain;
+  try {
+    await deleteAgentCert(domain);
+    emit('flash', t('agents.modals.cloudflare.deleteCertSuccess', { domain }));
+    await loadMasterCerts();
+  } catch (err) {
+    emit('flash', err instanceof Error ? err.message : t('agents.modals.cloudflare.deleteCertFailed'), true);
+  } finally {
+    busyCertDomain.value = '';
+  }
+}
+
+async function handleReissueWorkerCert(row: UnifiedCertRow) {
+  if (!row.workerOnlyWorkerId) return;
+  busyCertDomain.value = row.domain;
+  try {
+    const res = await issueWorkerCert<{ success: boolean; error?: string }>(row.workerOnlyWorkerId, {
+      domain: row.domain,
     });
-    if (res.success) {
-      bindSubdomain.value = '';
-      emit('flash', t('agents.modals.cloudflare.bindSuccess', { name: fullName, type: recType, worker: wk.name }));
-      await loadRecords(zone.id);
-    } else {
-      emit('flash', res.error || t('agents.modals.cloudflare.bindFailed'), true);
+    if (!res.success) {
+      emit('flash', res.error || t('agents.modals.cloudflare.httpIssueFailed'), true);
+      return;
     }
-  } catch (err) {
-    emit('flash', err instanceof Error ? err.message : String(err), true);
-  } finally {
-    bindingHost.value = false;
-  }
-}
-
-function openCreateRecordForm() {
-  editingRecordId.value = '';
-  recordForm.type = 'A';
-  recordForm.name = selectedZone.value ? selectedZone.value.name : '';
-  recordForm.content = '';
-  recordForm.ttl = 1;
-  recordForm.proxied = false;
-  showRecordForm.value = true;
-}
-
-function openEditRecordForm(rec: CloudflareDnsRecord) {
-  editingRecordId.value = rec.id || '';
-  recordForm.type = (['A', 'AAAA', 'CNAME', 'TXT'].includes(rec.type) ? rec.type : 'A') as
-    'A' | 'AAAA' | 'CNAME' | 'TXT';
-  recordForm.name = rec.name;
-  recordForm.content = rec.content;
-  recordForm.ttl = rec.ttl || 1;
-  recordForm.proxied = Boolean(rec.proxied);
-  showRecordForm.value = true;
-}
-
-async function saveDnsRecord() {
-  const zoneId = selectedZoneId.value;
-  if (!zoneId) return;
-  if (!recordForm.name.trim() || !recordForm.content.trim()) {
-    emit('flash', t('agents.modals.cloudflare.recordFieldsRequired'), true);
-    return;
-  }
-  savingRecord.value = true;
-  try {
-    const payload: CloudflareDnsRecord = {
-      type: recordForm.type,
-      name: recordForm.name.trim(),
-      content: recordForm.content.trim(),
-      ttl: Number(recordForm.ttl) || 1,
-      ...(recordForm.type !== 'TXT' ? { proxied: recordForm.proxied } : {}),
-    };
-    const isEdit = Boolean(editingRecordId.value);
-    const res = await saveAgentCloudflareDns<{ success: boolean; error?: string }>(
-      zoneId,
-      isEdit ? editingRecordId.value : null,
-      payload,
+    emit(
+      'flash',
+      t('agents.modals.cloudflare.httpIssueQueued', {
+        worker: workerNameById(row.workerOnlyWorkerId),
+        domain: row.domain,
+      }),
     );
-    if (res.success) {
-      showRecordForm.value = false;
-      editingRecordId.value = '';
-      emit('flash', isEdit ? t('agents.modals.cloudflare.recordUpdated') : t('agents.modals.cloudflare.recordCreated'));
-      await loadRecords(zoneId);
-    } else {
-      emit('flash', res.error || t('agents.modals.cloudflare.recordSaveFailed'), true);
-    }
+    scheduleDelayedWorkerRefresh();
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
   } finally {
-    savingRecord.value = false;
+    busyCertDomain.value = '';
   }
 }
 
@@ -434,6 +645,7 @@ async function toggleRecordProxied(rec: CloudflareDnsRecord, nextProxied: boolea
         ttl: rec.ttl || 1,
         proxied: nextProxied,
       },
+      activeProviderId.value,
     );
     if (res.success) {
       rec.proxied = res.record?.proxied ?? nextProxied;
@@ -461,7 +673,7 @@ async function deleteDnsRecord(rec: CloudflareDnsRecord) {
   if (!zoneId || !rec.id) return;
   busyRecordId.value = rec.id;
   try {
-    await deleteAgentCloudflareDns(zoneId, rec.id);
+    await deleteAgentCloudflareDns(zoneId, rec.id, activeProviderId.value);
     emit('flash', t('agents.modals.cloudflare.recordDeleted', { name: rec.name }));
     await loadRecords(zoneId);
   } catch (err) {
@@ -471,91 +683,23 @@ async function deleteDnsRecord(rec: CloudflareDnsRecord) {
   }
 }
 
-async function issueDns01Cert() {
-  const domain = issueDomain.value.trim().toLowerCase();
-  if (!domain) {
-    emit('flash', t('agents.modals.cloudflare.certDomainRequired'), true);
+function handleTopRefresh() {
+  if (activeTab.value === 'certs') {
+    void loadMasterCerts();
+    emit('refresh-workers');
     return;
   }
-  issuingCert.value = true;
-  try {
-    const res = await issueAgentCert<{ success: boolean; cert?: ManagedCertInfo; error?: string }>({
-      domain,
-      email: issueEmail.value.trim() || undefined,
-    });
-    if (!res.success) {
-      emit('flash', res.error || t('agents.modals.cloudflare.certIssueFailed'), true);
-      return;
-    }
-    issueDomain.value = '';
-    emit('flash', t('agents.modals.cloudflare.certIssueSuccess', { domain: res.cert?.domain || domain }));
-    await loadMasterCerts();
-  } catch (err) {
-    emit('flash', err instanceof Error ? err.message : String(err), true);
-  } finally {
-    issuingCert.value = false;
-  }
-}
-
-function togglePushPanel(cert: ManagedCertInfo) {
-  if (pushTargetDomain.value === cert.domain) {
-    pushTargetDomain.value = '';
-    return;
-  }
-  pushTargetDomain.value = cert.domain;
-  if (cert.targetWorkerIds && cert.targetWorkerIds.length > 0) {
-    selectedPushWorkerIds.value = [...cert.targetWorkerIds];
+  if (hasCfToken.value) {
+    void loadZones();
   } else {
-    selectedPushWorkerIds.value = onlineWorkers.value.map((w) => w.id);
-  }
-}
-
-function toggleWorkerSelection(workerId: string) {
-  if (selectedPushWorkerIds.value.includes(workerId)) {
-    selectedPushWorkerIds.value = selectedPushWorkerIds.value.filter((id) => id !== workerId);
-  } else {
-    selectedPushWorkerIds.value = [...selectedPushWorkerIds.value, workerId];
-  }
-}
-
-async function pushCertToWorkers(domain: string, allOnline: boolean) {
-  if (!allOnline && selectedPushWorkerIds.value.length === 0) {
-    emit('flash', t('agents.modals.cloudflare.pushWorkerRequired'), true);
-    return;
-  }
-  pushingCertDomain.value = domain;
-  try {
-    const res = await pushAgentCert<{ success: boolean; queuedCount?: number; error?: string }>(
-      domain,
-      allOnline ? { all: true } : { workerIds: selectedPushWorkerIds.value },
-    );
-    if (!res.success) {
-      emit('flash', res.error || t('agents.modals.cloudflare.certPushFailed'), true);
-      return;
-    }
-    pushTargetDomain.value = '';
-    emit('flash', t('agents.modals.cloudflare.certPushSuccess', { count: res.queuedCount ?? 0, domain }));
-    await loadMasterCerts();
-    if (pushRefreshTimer) {
-      clearTimeout(pushRefreshTimer);
-    }
-    pushRefreshTimer = setTimeout(() => {
-      pushRefreshTimer = null;
-      if (!unmounted) {
-        emit('refresh-workers');
-      }
-    }, 3000);
-  } catch (err) {
-    emit('flash', err instanceof Error ? err.message : String(err), true);
-  } finally {
-    pushingCertDomain.value = '';
+    void initTab();
   }
 }
 </script>
 
 <template>
   <div class="space-y-4 text-xs">
-    <!-- Top Sub-tab Switcher & Contextual Control Card -->
+    <!-- Top Sub-tab Switcher & Contextual Toolbar -->
     <div class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4 space-y-3">
       <div
         :class="!(loadingInitial || !statusLoaded) ? 'border-b border-line pb-3' : ''"
@@ -566,92 +710,220 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
           data-testid="domains-subtabs"
         >
           <button
+            :class="subTabBtnClass('certs')"
+            class="inline-flex h-7 flex-1 sm:flex-none px-3 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
+            type="button"
+            @click="setActiveTab('certs')"
+          >
+            <ShieldCheck class="h-3.5 w-3.5 shrink-0" />
+            {{
+              t('agents.modals.cloudflare.tabCerts', { countSuffix: certsLoaded ? ` (${unifiedCerts.length})` : '' })
+            }}
+          </button>
+          <button
             :class="subTabBtnClass('dns')"
-            class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
+            class="inline-flex h-7 flex-1 sm:flex-none px-3 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
             type="button"
             @click="setActiveTab('dns')"
           >
             <Cloud class="h-3.5 w-3.5 shrink-0" />
             {{ t('agents.modals.cloudflare.tabDns') }}
           </button>
-          <button
-            :class="subTabBtnClass('certs')"
-            class="inline-flex h-7 px-3 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
-            type="button"
-            @click="setActiveTab('certs')"
-          >
-            <ShieldCheck class="h-3.5 w-3.5 shrink-0" />
-            {{ t('agents.modals.cloudflare.tabCerts', { countSuffix: certsLoaded ? ` (${certs.length})` : '' }) }}
-          </button>
         </div>
 
-        <span
-          v-if="loadingInitial || !statusLoaded"
-          class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] border bg-hover text-fg-muted border-line"
-        >
-          <Loader2 class="h-3 w-3 animate-spin" />
-          {{ t('agents.modals.cloudflare.checkingToken') }}
-        </span>
-        <span
-          v-else
-          :class="
-            hasCfToken
-              ? 'bg-status-success-bg text-status-success border-status-success-border'
-              : 'bg-hover text-fg-muted border-line'
-          "
-          class="px-2 py-0.5 rounded-md text-[11px] border"
-        >
-          {{ hasCfToken ? t('agents.modals.cloudflare.tokenReady') : t('agents.modals.cloudflare.tokenMissing') }}
-        </span>
+        <div class="flex items-center gap-2 ml-auto">
+          <span
+            v-if="loadingInitial || !statusLoaded"
+            class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] border bg-hover text-fg-muted border-line"
+          >
+            <Loader2 class="h-3 w-3 animate-spin" />
+            {{ t('agents.modals.cloudflare.checkingToken') }}
+          </span>
+          <span
+            v-else-if="activeTab === 'dns'"
+            :class="
+              hasCfToken
+                ? 'bg-status-success-bg text-status-success border-status-success-border'
+                : 'bg-hover text-fg-muted border-line'
+            "
+            class="px-2 py-0.5 rounded-md text-[11px] border"
+          >
+            {{ hasCfToken ? t('agents.modals.cloudflare.tokenReady') : t('agents.modals.cloudflare.tokenMissing') }}
+          </span>
+
+          <button
+            v-if="!(loadingInitial || !statusLoaded)"
+            class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+            data-testid="manage-dns-providers-btn"
+            type="button"
+            @click="dnsProvidersModalOpen = true"
+          >
+            <KeyRound class="h-3.5 w-3.5" />
+            <span class="hidden sm:inline">{{
+              dnsProviders.length > 0
+                ? t('agents.modals.cloudflare.providersCountBtn', { count: dnsProviders.length })
+                : t('agents.modals.cloudflare.manageProvidersBtn')
+            }}</span>
+          </button>
+
+          <button
+            v-if="!(loadingInitial || !statusLoaded)"
+            :aria-label="t('agents.modals.cloudflare.refreshCerts')"
+            :disabled="loadingCerts || loadingZones || loadingRecords"
+            class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
+            type="button"
+            @click="handleTopRefresh"
+          >
+            <RefreshCw
+              :class="loadingCerts || loadingZones || loadingRecords ? 'animate-spin' : ''"
+              class="h-3.5 w-3.5"
+            />
+            <span class="hidden sm:inline">{{ t('agents.modals.cloudflare.refreshCerts') }}</span>
+          </button>
+
+          <button
+            v-if="!(loadingInitial || !statusLoaded) && activeTab === 'certs'"
+            class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors cursor-pointer"
+            data-testid="add-cert-btn"
+            type="button"
+            @click="openAddCertModal('auto')"
+          >
+            <Plus class="h-3.5 w-3.5" />
+            {{ t('agents.modals.cloudflare.addCertBtn') }}
+          </button>
+        </div>
       </div>
 
       <template v-if="!(loadingInitial || !statusLoaded)">
-        <!-- DNS Zone Selector Toolbar or Missing Token Guidance -->
-        <template v-if="activeTab === 'dns'">
-          <div v-if="!hasCfToken" class="flex flex-wrap items-center justify-between gap-3">
-            <span class="text-fg-muted">{{ t('agents.modals.cloudflare.missingTokenDnsHint') }}</span>
-            <button
-              class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors cursor-pointer"
-              type="button"
-              @click="goToCloudflareSettings"
-            >
-              {{ t('agents.modals.cloudflare.goConfigureToken') }}
-            </button>
+        <!-- SUB-TAB TOOLBAR: TLS Certificates -->
+        <div v-if="activeTab === 'certs'" class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+          <div class="relative w-full sm:w-64">
+            <Search class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              v-model="searchQuery"
+              :placeholder="t('agents.modals.cloudflare.searchCertPlaceholder')"
+              class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+              type="text"
+            />
           </div>
 
-          <div v-else class="flex flex-wrap items-center justify-between gap-2.5">
-            <div class="flex items-center gap-2 w-full sm:flex-1 sm:min-w-55 sm:max-w-md">
-              <span class="text-fg-muted shrink-0">{{ t('agents.modals.cloudflare.zoneLabel') }}</span>
-              <Select
-                :disabled="loadingZones || zones.length === 0"
-                :model-value="selectedZoneId || undefined"
-                @update:model-value="(val) => handleZoneSelect(String(val ?? ''))"
-              >
-                <SelectTrigger size="sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem v-for="opt in zoneOptions" :key="opt.value" :value="opt.value">
-                    {{ opt.label }}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div class="flex items-center gap-2">
+          <div
+            v-if="unifiedCerts.length > 0"
+            class="flex items-center gap-1 overflow-x-auto no-scrollbar"
+            data-testid="cert-source-filters"
+          >
+            <button
+              v-for="item in [
+                { key: 'all' as const, label: t('agents.modals.cloudflare.filterAll'), count: certFilterCounts.all },
+                { key: 'dns' as const, label: t('agents.modals.cloudflare.methodDns'), count: certFilterCounts.dns },
+                {
+                  key: 'custom' as const,
+                  label: t('agents.modals.cloudflare.methodCustom'),
+                  count: certFilterCounts.custom,
+                },
+                ...(certFilterCounts.worker > 0
+                  ? [
+                      {
+                        key: 'worker' as const,
+                        label: t('agents.modals.cloudflare.methodWorkerLocal'),
+                        count: certFilterCounts.worker,
+                      },
+                    ]
+                  : []),
+              ]"
+              :key="item.key"
+              :class="
+                certFilter === item.key
+                  ? 'border-line-strong bg-active text-fg font-semibold'
+                  : 'border-line bg-transparent text-fg-muted hover:text-fg hover:bg-hover'
+              "
+              class="inline-flex h-7 px-2.5 items-center gap-1 whitespace-nowrap rounded-md border text-[11px] transition-colors cursor-pointer"
+              type="button"
+              @click="certFilter = item.key"
+            >
+              <span>{{ item.label }}</span>
+              <span class="font-mono text-fg-subtle">{{ item.count }}</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- SUB-TAB TOOLBAR: DNS Records -->
+        <template v-else>
+          <div v-if="!hasCfToken" class="flex flex-wrap items-center justify-between gap-3">
+            <span class="text-fg-muted">{{ t('agents.modals.cloudflare.missingTokenDnsHint') }}</span>
+            <div class="flex flex-wrap items-center gap-2">
               <button
-                :disabled="loadingZones || loadingRecords"
-                class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
+                class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors cursor-pointer"
                 type="button"
-                @click="loadZones()"
+                @click="dnsProvidersModalOpen = true"
               >
-                <RefreshCw :class="loadingZones || loadingRecords ? 'animate-spin' : ''" class="h-3.5 w-3.5" />
-                {{ t('agents.modals.cloudflare.refreshRecords') }}
+                <KeyRound class="h-3.5 w-3.5" />
+                {{ t('agents.modals.cloudflare.addProviderBtn') }}
+              </button>
+              <button
+                class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+                type="button"
+                @click="goToCloudflareSettings"
+              >
+                {{ t('agents.modals.cloudflare.goConfigureToken') }}
+              </button>
+            </div>
+          </div>
+
+          <div v-else class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+            <div class="flex flex-wrap items-center gap-2.5 w-full sm:flex-1">
+              <div v-if="dnsProviders.length > 1" class="flex items-center gap-2 w-full sm:w-52">
+                <span class="text-fg-muted shrink-0">{{ t('agents.modals.cloudflare.providerLabel') }}</span>
+                <Select
+                  :model-value="selectedProviderId || undefined"
+                  @update:model-value="(val) => handleProviderSelect(String(val ?? ''))"
+                >
+                  <SelectTrigger data-testid="dns-provider-select" size="sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem v-for="opt in providerOptions" :key="opt.value" :value="opt.value">
+                      {{ opt.label }}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div class="flex items-center gap-2 w-full sm:flex-1 sm:min-w-52 sm:max-w-md">
+                <span class="text-fg-muted shrink-0">{{ t('agents.modals.cloudflare.zoneLabel') }}</span>
+                <Select
+                  :disabled="loadingZones || zones.length === 0"
+                  :model-value="selectedZoneId || undefined"
+                  @update:model-value="(val) => handleZoneSelect(String(val ?? ''))"
+                >
+                  <SelectTrigger size="sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem v-for="opt in zoneOptions" :key="opt.value" :value="opt.value">
+                      {{ opt.label }}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                :disabled="!selectedZoneId || workers.length === 0"
+                class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
+                data-testid="dns-quick-bind-btn"
+                type="button"
+                @click="openQuickBindModal"
+              >
+                <Link2 class="h-3.5 w-3.5" />
+                {{ t('agents.modals.cloudflare.quickBindBtn') }}
               </button>
               <button
                 :disabled="!selectedZoneId"
                 class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-50 cursor-pointer"
+                data-testid="dns-add-record-btn"
                 type="button"
-                @click="openCreateRecordForm"
+                @click="openCreateRecordModal"
               >
                 <Plus class="h-3.5 w-3.5" />
                 {{ t('agents.modals.cloudflare.addRecord') }}
@@ -659,46 +931,6 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
             </div>
           </div>
         </template>
-
-        <!-- DNS-01 Certificate Issue Bar -->
-        <div v-else class="space-y-2.5">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="font-semibold text-fg">{{ t('agents.modals.cloudflare.issueCertTitle') }}</span>
-            <span class="text-[11px] text-fg-muted">{{ t('agents.modals.cloudflare.issueCertHint') }}</span>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-            <input
-              v-model="issueDomain"
-              :placeholder="t('agents.modals.cloudflare.issueDomainPlaceholder')"
-              class="sm:col-span-5 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
-              type="text"
-            />
-            <input
-              v-model="issueEmail"
-              :placeholder="t('agents.modals.cloudflare.issueEmailPlaceholder')"
-              class="sm:col-span-4 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-              type="email"
-            />
-            <button
-              :disabled="issuingCert || !hasCfToken"
-              class="sm:col-span-3 inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-50 cursor-pointer"
-              type="button"
-              @click="issueDns01Cert"
-            >
-              {{ issuingCert ? t('agents.modals.cloudflare.issuingCert') : t('agents.modals.cloudflare.issueCertBtn') }}
-            </button>
-          </div>
-          <div v-if="!hasCfToken" class="callout-warning flex flex-wrap items-center justify-between gap-2">
-            <span>{{ t('agents.modals.cloudflare.missingTokenCertHint') }}</span>
-            <button
-              class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line-strong bg-surface text-xs font-semibold text-fg hover:bg-hover transition-colors cursor-pointer"
-              type="button"
-              @click="goToCloudflareSettings"
-            >
-              {{ t('agents.modals.cloudflare.goConfigureToken') }}
-            </button>
-          </div>
-        </div>
       </template>
     </div>
 
@@ -712,210 +944,201 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
       <span>{{ t('agents.modals.cloudflare.loadingInitial') }}</span>
     </div>
 
-    <!-- SUB-TAB 1: DNS Management -->
-    <template v-else-if="activeTab === 'dns'">
-      <template v-if="hasCfToken">
-        <!-- Quick Bind Host Bar -->
-        <div class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4 space-y-2.5">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="font-semibold text-fg">{{ t('agents.modals.cloudflare.quickBindTitle') }}</span>
-            <span class="text-[11px] text-fg-muted">{{ t('agents.modals.cloudflare.quickBindHint') }}</span>
-          </div>
-          <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
-            <div class="md:col-span-4">
-              <Select
-                :model-value="bindWorkerId || undefined"
-                @update:model-value="
-                  (val) => {
-                    bindWorkerId = String(val ?? '');
-                  }
-                "
-              >
-                <SelectTrigger size="sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem v-for="opt in workerOptions" :key="opt.value" :value="opt.value">
-                    {{ opt.label }}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div class="md:col-span-4 flex items-center gap-1">
-              <input
-                v-model="bindSubdomain"
-                :placeholder="t('agents.modals.cloudflare.bindSubdomainPlaceholder')"
-                class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
-                type="text"
-              />
-              <span v-if="selectedZone" class="text-[11px] font-mono text-fg-muted max-w-[45%] truncate shrink-0">
-                .{{ selectedZone.name }}
-              </span>
-            </div>
-            <div class="md:col-span-2">
-              <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
-                <Switch v-model="bindProxied" />
-                <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">{{
-                  t('agents.modals.cloudflare.proxiedLabel')
-                }}</span>
-              </label>
-            </div>
-            <button
-              :disabled="bindingHost || !selectedZoneId || workers.length === 0"
-              class="md:col-span-2 inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-50 cursor-pointer"
-              type="button"
-              @click="quickBindWorkerDns"
-            >
-              {{ bindingHost ? t('agents.modals.cloudflare.binding') : t('agents.modals.cloudflare.bindNow') }}
-            </button>
-          </div>
-        </div>
+    <!-- SUB-TAB 1: TLS Certificates (List-First NPM Layout) -->
+    <div v-else-if="activeTab === 'certs'" class="space-y-3">
+      <div
+        v-if="(loadingCerts || !certsLoaded) && unifiedCerts.length === 0"
+        class="rounded-md border border-line bg-surface card-shadow p-6 text-center text-fg-muted"
+      >
+        {{ t('agents.modals.cloudflare.loadingCerts') }}
+      </div>
 
-        <!-- Add / Edit Record Form -->
-        <div v-if="showRecordForm" class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4 space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="font-semibold text-fg">{{
-              editingRecordId
-                ? t('agents.modals.cloudflare.editRecordTitle')
-                : t('agents.modals.cloudflare.createRecordTitle')
-            }}</span>
-            <button
-              class="inline-flex h-7 px-2.5 items-center justify-center whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
-              type="button"
-              @click="
-                showRecordForm = false;
-                editingRecordId = '';
-              "
-            >
-              {{ t('agents.modals.cloudflare.cancel') }}
-            </button>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
-            <div class="sm:col-span-2">
-              <Select
-                :model-value="recordForm.type"
-                @update:model-value="
-                  (val) => {
-                    recordForm.type = String(val) as typeof recordForm.type;
-                  }
-                "
-              >
-                <SelectTrigger size="sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem v-for="opt in dnsTypeOptions" :key="opt.value" :value="opt.value">
-                    {{ opt.label }}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <input
-              v-model="recordForm.name"
-              :placeholder="t('agents.modals.cloudflare.recordNamePlaceholder')"
-              class="sm:col-span-4 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
-              type="text"
-            />
-            <input
-              v-model="recordForm.content"
-              :placeholder="t('agents.modals.cloudflare.recordContentPlaceholder')"
-              class="sm:col-span-4 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
-              type="text"
-            />
-            <input
-              v-model.number="recordForm.ttl"
-              :placeholder="t('agents.modals.cloudflare.ttlPlaceholder')"
-              class="sm:col-span-2 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
-              min="1"
-              type="number"
-            />
-          </div>
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <label v-if="recordForm.type !== 'TXT'" class="inline-flex items-center gap-2.5 cursor-pointer select-none">
-              <Switch v-model="recordForm.proxied" />
-              <span class="text-xs sm:text-sm font-medium text-fg-muted whitespace-nowrap shrink-0">{{
-                t('agents.modals.cloudflare.enableProxiedLabel')
-              }}</span>
-            </label>
-            <span v-else class="text-fg-muted">{{ t('agents.modals.cloudflare.txtNoProxyHint') }}</span>
-            <button
-              :disabled="savingRecord"
-              class="inline-flex h-8 px-4 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-50 cursor-pointer"
-              type="button"
-              @click="saveDnsRecord"
-            >
-              {{ savingRecord ? t('agents.modals.cloudflare.savingRecord') : t('agents.modals.cloudflare.saveRecord') }}
-            </button>
-          </div>
+      <!-- Empty State -->
+      <div
+        v-else-if="unifiedCerts.length === 0"
+        class="rounded-md border border-line bg-surface card-shadow py-12 px-4 flex flex-col items-center justify-center text-center gap-3"
+      >
+        <div class="h-10 w-10 rounded-full border border-line bg-inset flex items-center justify-center text-fg-muted">
+          <ShieldCheck class="h-5 w-5" />
         </div>
+        <p class="max-w-lg text-xs text-fg-muted leading-relaxed">
+          {{ t('agents.modals.cloudflare.emptyCertsPrefix') }}<code class="px-1 py-0.5 rounded bg-hover">./certs/</code
+          >{{ t('agents.modals.cloudflare.emptyCertsSuffix') }}
+        </p>
+        <div class="flex flex-wrap items-center justify-center gap-2">
+          <button
+            class="inline-flex h-8 px-3.5 items-center gap-1.5 rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors cursor-pointer"
+            type="button"
+            @click="openAddCertModal('auto')"
+          >
+            <Plus class="h-3.5 w-3.5" />
+            {{ t('agents.modals.cloudflare.addCertBtn') }}
+          </button>
+          <button
+            class="inline-flex h-8 px-3 items-center gap-1.5 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+            type="button"
+            @click="openAddCertModal('custom')"
+          >
+            <Upload class="h-3.5 w-3.5" />
+            {{ t('agents.modals.cloudflare.modeCustom') }}
+          </button>
+        </div>
+      </div>
 
-        <!-- DNS Records Table -->
-        <div class="rounded-md border border-line bg-surface card-shadow overflow-hidden">
+      <!-- No Search Matches -->
+      <div
+        v-else-if="filteredCerts.length === 0"
+        class="rounded-md border border-line bg-surface card-shadow p-6 text-center text-fg-muted"
+      >
+        {{ t('agents.modals.cloudflare.emptySearchCerts') }}
+      </div>
+
+      <template v-else>
+        <!-- Desktop Table -->
+        <div class="hidden md:block rounded-md border border-line bg-surface card-shadow overflow-hidden">
           <div class="overflow-x-auto">
-            <div v-if="(loadingZones || loadingRecords) && records.length === 0" class="p-4 text-fg-muted">
-              {{ t('agents.modals.cloudflare.loadingRecords') }}
-            </div>
-            <div v-else-if="records.length === 0" class="p-4 text-fg-muted">
-              {{ t('agents.modals.cloudflare.emptyRecords') }}
-            </div>
-            <table v-else class="w-full text-left border-collapse">
+            <table class="w-full text-left border-collapse">
               <thead>
                 <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
-                  <th class="py-2.5 px-3 font-medium">{{ t('agents.modals.cloudflare.colType') }}</th>
-                  <th class="py-2.5 px-3 font-medium">{{ t('agents.modals.cloudflare.colName') }}</th>
-                  <th class="py-2.5 px-3 font-medium">{{ t('agents.modals.cloudflare.colContent') }}</th>
-                  <th class="py-2.5 px-3 font-medium">TTL</th>
-                  <th class="py-2.5 px-3 font-medium">{{ t('agents.modals.cloudflare.colProxied') }}</th>
-                  <th class="py-2.5 px-3 font-medium text-right">{{ t('agents.modals.cloudflare.colActions') }}</th>
+                  <th class="py-2.5 px-3 font-medium">{{ t('agents.modals.cloudflare.colDomain') }}</th>
+                  <th class="py-2.5 px-3 font-medium">{{ t('agents.modals.cloudflare.colSource') }}</th>
+                  <th class="py-2.5 px-3 font-medium whitespace-nowrap">
+                    {{ t('agents.modals.cloudflare.colExpiry') }}
+                  </th>
+                  <th class="py-2.5 px-3 font-medium">{{ t('agents.modals.cloudflare.colDeployed') }}</th>
+                  <th class="py-2.5 px-3 font-medium text-right whitespace-nowrap">
+                    {{ t('agents.modals.cloudflare.colActions') }}
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 <tr
-                  v-for="rec in records"
-                  :key="rec.id || `${rec.type}-${rec.name}`"
+                  v-for="row in filteredCerts"
+                  :key="row.id"
                   class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
                 >
-                  <td class="py-2.5 px-3">
-                    <span class="px-1.5 py-0.5 rounded-md border border-line bg-hover font-mono text-[11px] text-fg">
-                      {{ rec.type }}
-                    </span>
+                  <td class="py-2.5 px-3 align-top">
+                    <div class="flex flex-col gap-1">
+                      <span class="font-mono font-semibold text-fg">{{ row.domain }}</span>
+                      <div v-if="row.domains.length > 1" class="flex flex-wrap gap-1">
+                        <span
+                          v-for="san in row.domains.slice(1, 3)"
+                          :key="san"
+                          class="px-1.5 py-0.5 rounded border border-line bg-inset/60 font-mono text-[10px] text-fg-muted"
+                        >
+                          {{ san }}
+                        </span>
+                        <span
+                          v-if="row.domains.length > 3"
+                          class="px-1.5 py-0.5 rounded border border-line bg-inset/60 font-mono text-[10px] text-fg-subtle"
+                        >
+                          +{{ row.domains.length - 3 }}
+                        </span>
+                      </div>
+                      <p v-if="row.lastError" class="inline-flex items-center gap-1 text-[11px] text-status-danger">
+                        <AlertTriangle class="h-3 w-3 shrink-0" />
+                        <span>{{ t('agents.modals.cloudflare.lastErrorLabel') }}: {{ row.lastError }}</span>
+                      </p>
+                    </div>
                   </td>
-                  <td class="py-2.5 px-3 font-mono text-fg">{{ rec.name }}</td>
-                  <td
-                    :title="hideIp && isIpRecord(rec) ? t('agents.modals.cloudflare.maskedIpTitle') : rec.content"
-                    class="py-2.5 px-3 font-mono text-fg-muted max-w-55 truncate"
-                  >
-                    <span :class="hideIp && isIpRecord(rec) ? BLURRED_IP_CLASS : ''" class="inline-block">{{
-                      rec.content
-                    }}</span>
+
+                  <td class="py-2.5 px-3 align-top">
+                    <div class="flex flex-col gap-1">
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <span :class="getKindBadgeClass(row.kind)" class="px-2 py-0.5 rounded-md text-[11px] w-fit">
+                          {{ getKindLabel(row.kind) }}
+                        </span>
+                        <span
+                          v-if="row.dnsProviderName"
+                          class="px-1.5 py-0.5 rounded border border-line bg-inset/60 text-[10px] text-fg-muted"
+                        >
+                          {{ row.dnsProviderName }}
+                        </span>
+                        <span class="text-[10px] text-fg-subtle">
+                          {{
+                            row.autoRenew
+                              ? t('agents.modals.cloudflare.autoRenewOn')
+                              : t('agents.modals.cloudflare.autoRenewOff')
+                          }}
+                        </span>
+                      </div>
+                      <span class="font-mono text-[11px] text-fg-muted">
+                        {{ row.issuer || t('agents.modals.cloudflare.unknownIssuer') }}
+                      </span>
+                    </div>
                   </td>
-                  <td class="py-2.5 px-3 font-mono text-fg-muted">
-                    {{ rec.ttl === 1 ? 'Auto' : rec.ttl }}
+
+                  <td class="py-2.5 px-3 align-top whitespace-nowrap">
+                    <div class="flex flex-col gap-1">
+                      <span :class="getDaysBadgeClass(row.daysLeft)" class="px-2 py-0.5 rounded-md text-[11px] w-fit">
+                        {{ t('agents.modals.cloudflare.daysLeftBadge', { days: row.daysLeft }) }}
+                      </span>
+                      <span v-if="row.notAfter" class="font-mono text-[11px] text-fg-muted">
+                        {{ formatExpiryDate(row.notAfter) }}
+                      </span>
+                    </div>
                   </td>
-                  <td class="py-2.5 px-3">
-                    <Switch
-                      v-if="rec.type !== 'TXT'"
-                      :disabled="busyRecordId === rec.id"
-                      :model-value="Boolean(rec.proxied)"
-                      @update:model-value="(val) => toggleRecordProxied(rec, Boolean(val))"
-                    />
-                    <span v-else class="text-fg-muted">-</span>
+
+                  <td class="py-2.5 px-3 align-top">
+                    <div v-if="row.targetWorkerIds.length > 0" class="flex flex-wrap gap-1">
+                      <span
+                        v-for="wid in row.targetWorkerIds"
+                        :key="wid"
+                        class="px-1.5 py-0.5 rounded border border-line bg-inset/60 text-fg text-[11px]"
+                      >
+                        {{ workerNameById(wid) }}
+                      </span>
+                    </div>
+                    <span v-else class="text-fg-subtle">{{ t('agents.modals.cloudflare.noWorkersBound') }}</span>
                   </td>
-                  <td class="py-2.5 px-3 text-right whitespace-nowrap space-x-1.5">
+
+                  <td class="py-2.5 px-3 align-top text-right whitespace-nowrap">
+                    <div v-if="row.kind !== 'worker'" class="inline-flex items-center gap-1.5">
+                      <button
+                        :disabled="busyCertDomain === row.domain"
+                        class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-50 cursor-pointer"
+                        type="button"
+                        @click="openPushModal(row.rawManagedCert)"
+                      >
+                        <Send class="h-3 w-3" />
+                        {{ t('agents.modals.cloudflare.pushToWorkers') }}
+                      </button>
+
+                      <MoreActionsMenu menu-width-class="w-36" trigger-class="h-7 w-7 border-line">
+                        <template #menu>
+                          <DropdownMenuItem
+                            v-if="row.kind === 'dns'"
+                            :disabled="busyCertDomain === row.domain"
+                            @select="handleRenewCert(row.domain)"
+                          >
+                            <RefreshCw class="h-3.5 w-3.5" />
+                            {{
+                              busyCertDomain === row.domain
+                                ? t('agents.modals.cloudflare.renewingCert')
+                                : t('agents.modals.cloudflare.renewAction')
+                            }}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem v-if="row.kind === 'custom'" @select="openReplaceCertModal(row.domain)">
+                            <Upload class="h-3.5 w-3.5" />
+                            {{ t('agents.modals.cloudflare.replaceAction') }}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem variant="destructive" @select="handleDeleteCert(row.domain)">
+                            <Trash2 class="h-3.5 w-3.5" />
+                            {{ t('agents.modals.cloudflare.deleteAction') }}
+                          </DropdownMenuItem>
+                        </template>
+                      </MoreActionsMenu>
+                    </div>
+
                     <button
-                      class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+                      v-else
+                      :disabled="busyCertDomain === row.domain"
+                      class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
                       type="button"
-                      @click="openEditRecordForm(rec)"
+                      @click="handleReissueWorkerCert(row)"
                     >
-                      {{ t('agents.modals.cloudflare.editAction') }}
-                    </button>
-                    <button
-                      :disabled="busyRecordId === rec.id"
-                      class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors disabled:opacity-50 cursor-pointer"
-                      type="button"
-                      @click="deleteDnsRecord(rec)"
-                    >
-                      {{ t('agents.modals.cloudflare.deleteAction') }}
+                      <RefreshCw :class="busyCertDomain === row.domain ? 'animate-spin' : ''" class="h-3 w-3" />
+                      {{ t('agents.modals.cloudflare.reissueHttpAction') }}
                     </button>
                   </td>
                 </tr>
@@ -923,123 +1146,296 @@ async function pushCertToWorkers(domain: string, allOnline: boolean) {
             </table>
           </div>
         </div>
-      </template>
-    </template>
 
-    <!-- SUB-TAB 2: DNS-01 Managed Certificates -->
-    <div v-else class="space-y-2.5">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h4 class="font-semibold text-fg">{{ t('agents.modals.cloudflare.managedCertsTitle') }}</h4>
-        <button
-          :disabled="loadingCerts"
-          class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
-          type="button"
-          @click="loadMasterCerts()"
-        >
-          <RefreshCw :class="loadingCerts ? 'animate-spin' : ''" class="h-3 w-3" />
-          {{ t('agents.modals.cloudflare.refreshCerts') }}
-        </button>
-      </div>
-
-      <div
-        v-if="(loadingCerts || !certsLoaded) && certs.length === 0"
-        class="rounded-md border border-line bg-surface card-shadow p-4 text-fg-muted"
-      >
-        {{ t('agents.modals.cloudflare.loadingCerts') }}
-      </div>
-
-      <div
-        v-else-if="certs.length === 0"
-        class="rounded-md border border-line bg-surface card-shadow p-4 text-fg-muted"
-      >
-        {{ t('agents.modals.cloudflare.emptyCertsPrefix') }}
-        <code class="px-1 py-0.5 rounded bg-hover">./certs/</code>
-        {{ t('agents.modals.cloudflare.emptyCertsSuffix') }}
-      </div>
-
-      <div v-else class="space-y-2.5">
-        <div
-          v-for="c in certs"
-          :key="c.domain"
-          class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4 space-y-2.5"
-        >
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="font-mono font-semibold text-fg">{{ c.domain }}</span>
-              <span :class="getDaysBadgeClass(c.daysLeft)" class="px-2 py-0.5 rounded-md text-[11px]">
-                {{ t('agents.modals.cloudflare.daysLeftBadge', { days: c.daysLeft }) }}
-              </span>
-              <span v-if="c.issuer" class="text-[11px] text-fg-muted font-mono">
-                {{ c.issuer }}
-              </span>
-              <span v-if="c.targetWorkerIds && c.targetWorkerIds.length > 0" class="text-[11px] text-fg-muted">
-                {{
-                  t('agents.modals.cloudflare.boundWorkers', {
-                    names: c.targetWorkerIds.map(workerNameById).join(', '),
-                  })
-                }}
+        <!-- Mobile Cards -->
+        <div class="md:hidden space-y-2.5">
+          <div
+            v-for="row in filteredCerts"
+            :key="row.id"
+            class="rounded-md border border-line bg-surface card-shadow p-3.5 space-y-2.5"
+          >
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0 space-y-1">
+                <div class="font-mono font-semibold text-fg break-all">{{ row.domain }}</div>
+                <div v-if="row.domains.length > 1" class="flex flex-wrap gap-1">
+                  <span
+                    v-for="san in row.domains.slice(1)"
+                    :key="san"
+                    class="px-1.5 py-0.5 rounded border border-line bg-inset/60 font-mono text-[10px] text-fg-muted"
+                  >
+                    {{ san }}
+                  </span>
+                </div>
+              </div>
+              <span :class="getDaysBadgeClass(row.daysLeft)" class="px-2 py-0.5 rounded-md text-[11px] shrink-0">
+                {{ t('agents.modals.cloudflare.daysLeftBadge', { days: row.daysLeft }) }}
               </span>
             </div>
-            <button
-              class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors cursor-pointer"
-              type="button"
-              @click="togglePushPanel(c)"
-            >
-              <Send class="h-3 w-3" />
-              {{
-                pushTargetDomain === c.domain
-                  ? t('agents.modals.cloudflare.collapsePush')
-                  : t('agents.modals.cloudflare.pushToWorkers')
-              }}
-            </button>
-          </div>
 
-          <!-- Push Target Selector -->
-          <div v-if="pushTargetDomain === c.domain" class="rounded-md border border-line bg-inset/50 p-3.5 space-y-2.5">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-fg-muted">{{ t('agents.modals.cloudflare.pushTargetsHint') }}</span>
+            <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span :class="getKindBadgeClass(row.kind)" class="px-2 py-0.5 rounded-md">
+                {{ getKindLabel(row.kind) }}
+              </span>
+              <span
+                v-if="row.dnsProviderName"
+                class="px-1.5 py-0.5 rounded border border-line bg-inset/60 text-[10px] text-fg-muted"
+              >
+                {{ row.dnsProviderName }}
+              </span>
+              <span class="font-mono text-fg-muted">
+                {{ row.issuer || t('agents.modals.cloudflare.unknownIssuer') }}
+              </span>
+              <span v-if="row.notAfter" class="font-mono text-fg-subtle"> · {{ formatExpiryDate(row.notAfter) }} </span>
+            </div>
+
+            <div v-if="row.targetWorkerIds.length > 0" class="flex flex-wrap items-center gap-1">
+              <span
+                v-for="wid in row.targetWorkerIds"
+                :key="wid"
+                class="px-1.5 py-0.5 rounded border border-line bg-inset/60 text-fg text-[11px]"
+              >
+                {{ workerNameById(wid) }}
+              </span>
+            </div>
+
+            <div v-if="row.lastError" class="callout-warning text-[11px]">
+              {{ t('agents.modals.cloudflare.lastErrorLabel') }}: {{ row.lastError }}
+            </div>
+
+            <div class="flex flex-wrap items-center justify-end gap-2 pt-1 border-t border-line/60">
+              <template v-if="row.kind !== 'worker'">
+                <button
+                  :disabled="busyCertDomain === row.domain"
+                  class="inline-flex h-7 px-2.5 items-center justify-center gap-1 rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-50 cursor-pointer"
+                  type="button"
+                  @click="openPushModal(row.rawManagedCert)"
+                >
+                  <Send class="h-3 w-3" />
+                  {{ t('agents.modals.cloudflare.pushToWorkers') }}
+                </button>
+                <button
+                  v-if="row.kind === 'dns'"
+                  :disabled="busyCertDomain === row.domain"
+                  class="inline-flex h-7 px-2.5 items-center justify-center gap-1 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
+                  type="button"
+                  @click="handleRenewCert(row.domain)"
+                >
+                  {{ t('agents.modals.cloudflare.renewAction') }}
+                </button>
+                <button
+                  v-else
+                  class="inline-flex h-7 px-2.5 items-center justify-center gap-1 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+                  type="button"
+                  @click="openReplaceCertModal(row.domain)"
+                >
+                  {{ t('agents.modals.cloudflare.replaceAction') }}
+                </button>
+                <button
+                  :disabled="busyCertDomain === row.domain"
+                  class="inline-flex h-7 px-2.5 items-center justify-center gap-1 rounded-md border border-line bg-transparent text-xs font-medium text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors disabled:opacity-50 cursor-pointer"
+                  type="button"
+                  @click="handleDeleteCert(row.domain)"
+                >
+                  {{ t('agents.modals.cloudflare.deleteAction') }}
+                </button>
+              </template>
               <button
-                :disabled="pushingCertDomain === c.domain || onlineWorkers.length === 0"
-                class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-50 cursor-pointer"
+                v-else
+                :disabled="busyCertDomain === row.domain"
+                class="inline-flex h-7 px-2.5 items-center justify-center gap-1 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
                 type="button"
-                @click="pushCertToWorkers(c.domain, true)"
+                @click="handleReissueWorkerCert(row)"
               >
-                {{ t('agents.modals.cloudflare.pushAllOnline', { count: onlineWorkers.length }) }}
-              </button>
-            </div>
-            <div class="flex flex-wrap gap-2">
-              <label
-                v-for="wk in workers"
-                :key="wk.id"
-                class="inline-flex h-7 items-center gap-1.5 px-2.5 rounded-md border border-line bg-surface cursor-pointer select-none"
-              >
-                <Checkbox
-                  :model-value="selectedPushWorkerIds.includes(wk.id)"
-                  @update:model-value="toggleWorkerSelection(wk.id)"
-                />
-                <span class="text-fg">{{ wk.name }}</span>
-                <span :class="wk.online ? 'text-status-success' : 'text-fg-muted'" class="text-[10px]">
-                  ({{ wk.online ? t('agents.modals.cloudflare.online') : t('agents.modals.cloudflare.offline') }})
-                </span>
-              </label>
-            </div>
-            <div class="flex justify-end">
-              <button
-                :disabled="pushingCertDomain === c.domain || selectedPushWorkerIds.length === 0"
-                class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-50 cursor-pointer"
-                type="button"
-                @click="pushCertToWorkers(c.domain, false)"
-              >
-                {{
-                  pushingCertDomain === c.domain
-                    ? t('agents.modals.cloudflare.pushing')
-                    : t('agents.modals.cloudflare.pushSelected', { count: selectedPushWorkerIds.length })
-                }}
+                {{ t('agents.modals.cloudflare.reissueHttpAction') }}
               </button>
             </div>
           </div>
         </div>
-      </div>
+      </template>
     </div>
+
+    <!-- SUB-TAB 2: DNS Records (List-First Layout) -->
+    <template v-else>
+      <div v-if="hasCfToken" class="space-y-3">
+        <div
+          v-if="(loadingZones || loadingRecords) && records.length === 0"
+          class="rounded-md border border-line bg-surface card-shadow p-4 text-fg-muted"
+        >
+          {{ t('agents.modals.cloudflare.loadingRecords') }}
+        </div>
+        <div
+          v-else-if="records.length === 0"
+          class="rounded-md border border-line bg-surface card-shadow p-4 text-fg-muted"
+        >
+          {{ t('agents.modals.cloudflare.emptyRecords') }}
+        </div>
+        <template v-else>
+          <!-- Desktop DNS Table -->
+          <div class="hidden md:block rounded-md border border-line bg-surface card-shadow overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
+                    <th class="py-2.5 px-3 font-medium">{{ t('agents.modals.cloudflare.colType') }}</th>
+                    <th class="py-2.5 px-3 font-medium">{{ t('agents.modals.cloudflare.colName') }}</th>
+                    <th class="py-2.5 px-3 font-medium">{{ t('agents.modals.cloudflare.colContent') }}</th>
+                    <th class="py-2.5 px-3 font-medium">TTL</th>
+                    <th class="py-2.5 px-3 font-medium">{{ t('agents.modals.cloudflare.colProxied') }}</th>
+                    <th class="py-2.5 px-3 font-medium text-right">{{ t('agents.modals.cloudflare.colActions') }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="rec in records"
+                    :key="rec.id || `${rec.type}-${rec.name}`"
+                    class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
+                  >
+                    <td class="py-2.5 px-3">
+                      <span class="px-1.5 py-0.5 rounded-md border border-line bg-hover font-mono text-[11px] text-fg">
+                        {{ rec.type }}
+                      </span>
+                    </td>
+                    <td class="py-2.5 px-3 font-mono text-fg">{{ rec.name }}</td>
+                    <td
+                      :title="hideIp && isIpRecord(rec) ? t('agents.modals.cloudflare.maskedIpTitle') : rec.content"
+                      class="py-2.5 px-3 font-mono text-fg-muted max-w-55 truncate"
+                    >
+                      <span :class="hideIp && isIpRecord(rec) ? BLURRED_IP_CLASS : ''" class="inline-block">{{
+                        rec.content
+                      }}</span>
+                    </td>
+                    <td class="py-2.5 px-3 font-mono text-fg-muted">
+                      {{ rec.ttl === 1 ? 'Auto' : rec.ttl }}
+                    </td>
+                    <td class="py-2.5 px-3">
+                      <Switch
+                        v-if="rec.type !== 'TXT'"
+                        :disabled="busyRecordId === rec.id"
+                        :model-value="Boolean(rec.proxied)"
+                        @update:model-value="(val) => toggleRecordProxied(rec, Boolean(val))"
+                      />
+                      <span v-else class="text-fg-muted">-</span>
+                    </td>
+                    <td class="py-2.5 px-3 text-right whitespace-nowrap space-x-1.5">
+                      <button
+                        class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+                        type="button"
+                        @click="openEditRecordModal(rec)"
+                      >
+                        {{ t('agents.modals.cloudflare.editAction') }}
+                      </button>
+                      <button
+                        :disabled="busyRecordId === rec.id"
+                        class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors disabled:opacity-50 cursor-pointer"
+                        type="button"
+                        @click="deleteDnsRecord(rec)"
+                      >
+                        {{ t('agents.modals.cloudflare.deleteAction') }}
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Mobile DNS Cards -->
+          <div class="md:hidden space-y-2.5">
+            <div
+              v-for="rec in records"
+              :key="rec.id || `${rec.type}-${rec.name}`"
+              class="rounded-md border border-line bg-surface card-shadow p-3.5 space-y-2"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span
+                    class="px-1.5 py-0.5 rounded-md border border-line bg-hover font-mono text-[11px] text-fg shrink-0"
+                  >
+                    {{ rec.type }}
+                  </span>
+                  <span class="font-mono font-medium text-fg truncate">{{ rec.name }}</span>
+                </div>
+                <Switch
+                  v-if="rec.type !== 'TXT'"
+                  :disabled="busyRecordId === rec.id"
+                  :model-value="Boolean(rec.proxied)"
+                  @update:model-value="(val) => toggleRecordProxied(rec, Boolean(val))"
+                />
+              </div>
+
+              <div class="flex items-center justify-between gap-2 text-[11px]">
+                <span
+                  :class="hideIp && isIpRecord(rec) ? BLURRED_IP_CLASS : ''"
+                  class="font-mono text-fg-muted break-all"
+                >
+                  {{ rec.content }}
+                </span>
+                <span class="font-mono text-fg-subtle shrink-0">TTL: {{ rec.ttl === 1 ? 'Auto' : rec.ttl }}</span>
+              </div>
+
+              <div class="flex items-center justify-end gap-2 pt-1 border-t border-line/60">
+                <button
+                  class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+                  type="button"
+                  @click="openEditRecordModal(rec)"
+                >
+                  {{ t('agents.modals.cloudflare.editAction') }}
+                </button>
+                <button
+                  :disabled="busyRecordId === rec.id"
+                  class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors disabled:opacity-50 cursor-pointer"
+                  type="button"
+                  @click="deleteDnsRecord(rec)"
+                >
+                  {{ t('agents.modals.cloudflare.deleteAction') }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </template>
+      </div>
+    </template>
+
+    <CertEditorModal
+      v-model:show="certEditorOpen"
+      :dns-providers="dnsProviders"
+      :has-cf-token="hasCfToken"
+      :hide-ip="hideIp"
+      :mode="certEditorMode"
+      :replace-domain="certReplaceDomain"
+      :workers="workers"
+      @flash="(msg, isErr) => emit('flash', msg, isErr)"
+      @go-settings="goToCloudflareSettings"
+      @manage-providers="dnsProvidersModalOpen = true"
+      @saved="handleCertSaved"
+      @worker-issued="handleWorkerCertIssued"
+    />
+
+    <CertPushModal
+      v-model:show="certPushOpen"
+      :cert="certPushTarget"
+      :workers="workers"
+      @flash="(msg, isErr) => emit('flash', msg, isErr)"
+      @pushed="handleCertPushed"
+    />
+
+    <DnsRecordModal
+      v-model:show="dnsModalOpen"
+      :editing-record="editingDnsRecord"
+      :hide-ip="hideIp"
+      :mode="dnsModalMode"
+      :provider-id="activeProviderId"
+      :workers="workers"
+      :zone="selectedZone"
+      @flash="(msg, isErr) => emit('flash', msg, isErr)"
+      @saved="selectedZoneId && loadRecords(selectedZoneId)"
+    />
+
+    <DnsProvidersModal
+      v-model:show="dnsProvidersModalOpen"
+      :providers="dnsProviders"
+      @changed="handleProvidersChanged"
+      @flash="(msg, isErr) => emit('flash', msg, isErr)"
+    />
   </div>
 </template>

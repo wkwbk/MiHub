@@ -195,6 +195,8 @@ func (s *MasterServer) registerPanelHandlers(mux *http.ServeMux, wrap func(http.
 	mux.HandleFunc("/api/v1/cloudflare/config", wrap(s.handleCloudflareConfig))
 	mux.HandleFunc("/api/v1/cloudflare/zones", wrap(s.handleCloudflareZones))
 	mux.HandleFunc("/api/v1/cloudflare/zones/", wrap(s.handleCloudflareZoneSubroutes))
+	mux.HandleFunc("/api/v1/dns-providers", wrap(s.handleDNSProviders))
+	mux.HandleFunc("/api/v1/dns-providers/", wrap(s.handleDNSProviderSubroutes))
 	mux.HandleFunc("/api/v1/certs", wrap(s.handleMasterCerts))
 	mux.HandleFunc("/api/v1/certs/", wrap(s.handleMasterCertSubroutes))
 }

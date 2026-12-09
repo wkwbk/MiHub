@@ -35,7 +35,7 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 	}
 	r := s.store.Reader
 
-	digests := make(map[string]map[string]string, 12)
+	digests := make(map[string]map[string]string, 13)
 	setDigest := func(table, key, d string) {
 		m := digests[table]
 		if m == nil {
@@ -164,27 +164,69 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 	}
 	wsRows.Close()
 
+	// agent_dns_providers
+	dpRows, err := r.QueryContext(ctx, `SELECT id, name, type, config_json, is_default, created_at, updated_at FROM agent_dns_providers`)
+	if err != nil {
+		return err
+	}
+	for dpRows.Next() {
+		var id, name, pType, configJSON, createdAt, updatedAt string
+		var isDefaultInt int
+		if err := dpRows.Scan(&id, &name, &pType, &configJSON, &isDefaultInt, &createdAt, &updatedAt); err != nil {
+			dpRows.Close()
+			return err
+		}
+		var cfg dnsProviderConfig
+		_ = json.Unmarshal([]byte(configJSON), &cfg)
+		if pType == "" {
+			pType = dnsProviderTypeCloudflare
+		}
+		s.state.DNSProviders[id] = &dnsProviderRecord{
+			ID:        id,
+			Name:      name,
+			Type:      pType,
+			Config:    cfg,
+			IsDefault: isDefaultInt != 0,
+			CreatedAt: createdAt,
+			UpdatedAt: updatedAt,
+		}
+		setDigest("agent_dns_providers", id, digestDNSProviderRow(name, pType, configJSON, isDefaultInt, createdAt, updatedAt))
+	}
+	if err := dpRows.Err(); err != nil {
+		dpRows.Close()
+		return err
+	}
+	dpRows.Close()
+
 	// agent_managed_certs
-	certRows, err := r.QueryContext(ctx, `SELECT domain, email, method, target_worker_ids_json, updated_at FROM agent_managed_certs`)
+	certRows, err := r.QueryContext(ctx, `SELECT domain, email, method, target_worker_ids_json, updated_at, san_domains_json, auto_renew, last_error, dns_provider_id FROM agent_managed_certs`)
 	if err != nil {
 		return err
 	}
 	for certRows.Next() {
-		var domain, email, method, targetsJSON, updatedAt string
-		if err := certRows.Scan(&domain, &email, &method, &targetsJSON, &updatedAt); err != nil {
+		var domain, email, method, targetsJSON, updatedAt, sanJSON, lastError, dnsProviderID string
+		var autoRenewInt int
+		if err := certRows.Scan(&domain, &email, &method, &targetsJSON, &updatedAt, &sanJSON, &autoRenewInt, &lastError, &dnsProviderID); err != nil {
 			certRows.Close()
 			return err
 		}
 		var targets []string
 		_ = json.Unmarshal([]byte(targetsJSON), &targets)
+		var domains []string
+		_ = json.Unmarshal([]byte(sanJSON), &domains)
+		autoRenewVal := autoRenewInt != 0
 		s.state.ManagedCerts[domain] = &managedCertRecord{
 			Domain:          domain,
+			Domains:         domains,
 			Email:           email,
 			Method:          method,
+			DNSProviderID:   dnsProviderID,
+			AutoRenew:       &autoRenewVal,
+			LastError:       lastError,
 			UpdatedAt:       updatedAt,
 			TargetWorkerIDs: targets,
 		}
-		setDigest("agent_managed_certs", domain, digestManagedCertRow(email, method, targetsJSON, updatedAt))
+		setDigest("agent_managed_certs", domain, digestManagedCertRow(email, method, targetsJSON, updatedAt, sanJSON, autoRenewInt, lastError, dnsProviderID))
 	}
 	if err := certRows.Err(); err != nil {
 		certRows.Close()
@@ -327,6 +369,12 @@ func (s *MasterServer) loadState() {
 		return
 	}
 
+	if s.migrateLegacyCloudflareProviderLocked() {
+		if err := s.saveStateLocked(); err != nil {
+			log.Printf("[master] warn: persist migrated Cloudflare DNS provider failed: %v", err)
+		}
+	}
+
 	for _, ib := range s.state.Inbounds {
 		if ib != nil && isInternalRelayInbound(ib) {
 			s.hydrateShareLinksLocked(ib)
@@ -448,8 +496,12 @@ func digestWorkerStateRow(ver int64, defOut, outJSON, rulesJSON string) string {
 	return digestString(strconv.FormatInt(ver, 10), defOut, outJSON, rulesJSON)
 }
 
-func digestManagedCertRow(email, method, targetsJSON, updatedAt string) string {
-	return digestString(email, method, targetsJSON, updatedAt)
+func digestDNSProviderRow(name, providerType, configJSON string, isDefault int, createdAt, updatedAt string) string {
+	return digestString(name, providerType, configJSON, strconv.Itoa(isDefault), createdAt, updatedAt)
+}
+
+func digestManagedCertRow(email, method, targetsJSON, updatedAt, sanJSON string, autoRenewInt int, lastError, dnsProviderID string) string {
+	return digestString(email, method, targetsJSON, updatedAt, sanJSON, strconv.Itoa(autoRenewInt), lastError, dnsProviderID)
 }
 
 func digestTrafficHistory(buckets []protocol.TrafficBucket) string {
@@ -563,6 +615,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 		"agent_routing_profiles": make(map[string]string),
 		"agent_balancers":        make(map[string]string),
 		"agent_worker_state":     make(map[string]string),
+		"agent_dns_providers":    make(map[string]string),
 		"agent_managed_certs":    make(map[string]string),
 		"agent_kv_config":        make(map[string]string),
 		"agent_traffic_history":  make(map[string]string),
@@ -792,12 +845,55 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 	}
 	deletedWorkerStates := sortedRemovedKeys(prevDigests["agent_worker_state"], nextDigests["agent_worker_state"])
 
+	type dnsProviderRow struct {
+		id           string
+		name         string
+		providerType string
+		configJSON   string
+		isDefault    int
+		createdAt    string
+		updatedAt    string
+	}
+	providerIDs := make([]string, 0, len(s.state.DNSProviders))
+	for id, rec := range s.state.DNSProviders {
+		if rec != nil {
+			providerIDs = append(providerIDs, id)
+		}
+	}
+	sort.Strings(providerIDs)
+	var upsertedDNSProviders []dnsProviderRow
+	for _, id := range providerIDs {
+		rec := s.state.DNSProviders[id]
+		pType := rec.Type
+		if pType == "" {
+			pType = dnsProviderTypeCloudflare
+		}
+		cfgRaw, err := json.Marshal(rec.Config)
+		if err != nil {
+			return 0, 0, err
+		}
+		isDefaultInt := boolToInt(rec.IsDefault)
+		d := dh.digestStrings(rec.Name, pType, string(cfgRaw), strconv.Itoa(isDefaultInt), rec.CreatedAt, rec.UpdatedAt)
+		nextDigests["agent_dns_providers"][id] = d
+		if prevDigest("agent_dns_providers", id) != d {
+			upsertedDNSProviders = append(upsertedDNSProviders, dnsProviderRow{
+				id: id, name: rec.Name, providerType: pType, configJSON: string(cfgRaw),
+				isDefault: isDefaultInt, createdAt: rec.CreatedAt, updatedAt: rec.UpdatedAt,
+			})
+		}
+	}
+	deletedDNSProviders := sortedRemovedKeys(prevDigests["agent_dns_providers"], nextDigests["agent_dns_providers"])
+
 	type managedCertRow struct {
-		domain      string
-		email       string
-		method      string
-		targetsJSON string
-		updatedAt   string
+		domain        string
+		email         string
+		method        string
+		targetsJSON   string
+		updatedAt     string
+		sanJSON       string
+		autoRenew     int
+		lastError     string
+		dnsProviderID string
 	}
 	certDomains := make([]string, 0, len(s.state.ManagedCerts))
 	for domain, rec := range s.state.ManagedCerts {
@@ -817,11 +913,24 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 		if err != nil {
 			return 0, 0, err
 		}
-		d := dh.digestStrings(rec.Email, rec.Method, string(targetsJSON), rec.UpdatedAt)
+		domains := rec.Domains
+		if domains == nil {
+			domains = []string{}
+		}
+		sanJSON, err := json.Marshal(domains)
+		if err != nil {
+			return 0, 0, err
+		}
+		autoRenewInt := 0
+		if rec.autoRenewEnabled() {
+			autoRenewInt = 1
+		}
+		d := dh.digestStrings(rec.Email, rec.Method, string(targetsJSON), rec.UpdatedAt, string(sanJSON), strconv.Itoa(autoRenewInt), rec.LastError, rec.DNSProviderID)
 		nextDigests["agent_managed_certs"][domain] = d
 		if prevDigest("agent_managed_certs", domain) != d {
 			upsertedCerts = append(upsertedCerts, managedCertRow{
 				domain: domain, email: rec.Email, method: rec.Method, targetsJSON: string(targetsJSON), updatedAt: rec.UpdatedAt,
+				sanJSON: string(sanJSON), autoRenew: autoRenewInt, lastError: rec.LastError, dnsProviderID: rec.DNSProviderID,
 			})
 		}
 	}
@@ -1043,20 +1152,45 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 			}
 		}
 
+		if err := deleteRowsByKeyInTx(txCtx, tx, "agent_dns_providers", "id", deletedDNSProviders); err != nil {
+			return err
+		}
+		for _, item := range upsertedDNSProviders {
+			if _, err := tx.ExecContext(
+				txCtx,
+				`INSERT INTO agent_dns_providers (id, name, type, config_json, is_default, created_at, updated_at)
+				 VALUES (?, ?, ?, ?, ?, ?, ?)
+				 ON CONFLICT(id) DO UPDATE SET
+				   name = excluded.name,
+				   type = excluded.type,
+				   config_json = excluded.config_json,
+				   is_default = excluded.is_default,
+				   created_at = excluded.created_at,
+				   updated_at = excluded.updated_at`,
+				item.id, item.name, item.providerType, item.configJSON, item.isDefault, item.createdAt, item.updatedAt,
+			); err != nil {
+				return err
+			}
+		}
+
 		if err := deleteRowsByKeyInTx(txCtx, tx, "agent_managed_certs", "domain", deletedCerts); err != nil {
 			return err
 		}
 		for _, item := range upsertedCerts {
 			if _, err := tx.ExecContext(
 				txCtx,
-				`INSERT INTO agent_managed_certs (domain, email, method, target_worker_ids_json, updated_at)
-				 VALUES (?, ?, ?, ?, ?)
+				`INSERT INTO agent_managed_certs (domain, email, method, target_worker_ids_json, updated_at, san_domains_json, auto_renew, last_error, dns_provider_id)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 				 ON CONFLICT(domain) DO UPDATE SET
 				   email = excluded.email,
 				   method = excluded.method,
 				   target_worker_ids_json = excluded.target_worker_ids_json,
-				   updated_at = excluded.updated_at`,
-				item.domain, item.email, item.method, item.targetsJSON, item.updatedAt,
+				   updated_at = excluded.updated_at,
+				   san_domains_json = excluded.san_domains_json,
+				   auto_renew = excluded.auto_renew,
+				   last_error = excluded.last_error,
+				   dns_provider_id = excluded.dns_provider_id`,
+				item.domain, item.email, item.method, item.targetsJSON, item.updatedAt, item.sanJSON, item.autoRenew, item.lastError, item.dnsProviderID,
 			); err != nil {
 				return err
 			}

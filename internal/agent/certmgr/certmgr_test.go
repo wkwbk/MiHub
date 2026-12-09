@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"io"
 	"math/big"
 	"net/http"
@@ -460,5 +461,244 @@ func TestListCertsCachingAndInvalidation(t *testing.T) {
 	}
 	if fresh := mgr.ListCerts(); len(fresh) != 1 || fresh[0].Domain != "fresh.example.com" {
 		t.Fatalf("expected InstallCertPEM to invalidate cache, got %+v", fresh)
+	}
+}
+
+func TestCustomCertValidationParseDeleteAndSAN(t *testing.T) {
+	keyA, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	keyB, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(301),
+		Subject:      pkix.Name{CommonName: "example.com"},
+		DNSNames:     []string{"example.com", "*.example.com"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(60 * 24 * time.Hour),
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &keyA.PublicKey, keyA)
+	if err != nil {
+		t.Fatalf("create self-signed cert: %v", err)
+	}
+	keyADER, _ := x509.MarshalECPrivateKey(keyA)
+	keyBDER, _ := x509.MarshalECPrivateKey(keyB)
+	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	keyAPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyADER})
+	keyBPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyBDER})
+
+	primary, sans, err := ParsePrimaryDomainFromPEM(certPEM)
+	if err != nil {
+		t.Fatalf("ParsePrimaryDomainFromPEM failed: %v", err)
+	}
+	if primary != "example.com" || len(sans) != 2 || sans[0] != "example.com" || sans[1] != "*.example.com" {
+		t.Fatalf("unexpected parsed domains: primary=%q sans=%v", primary, sans)
+	}
+
+	mgr := NewManager(t.TempDir(), "")
+	if _, err := mgr.InstallCertPEM("example.com", certPEM, keyBPEM); err == nil {
+		t.Fatalf("expected keypair mismatch error, got nil")
+	}
+	installed, err := mgr.InstallCertPEM("example.com", certPEM, keyAPEM)
+	if err != nil {
+		t.Fatalf("InstallCertPEM matching key failed: %v", err)
+	}
+	if len(installed.DNSNames) != 2 || installed.DNSNames[1] != "*.example.com" {
+		t.Fatalf("expected DNSNames preserved in CertInfo, got %+v", installed.DNSNames)
+	}
+
+	if err := mgr.DeleteCert("example.com"); err != nil {
+		t.Fatalf("DeleteCert failed: %v", err)
+	}
+	if remaining := mgr.ListCerts(); len(remaining) != 0 {
+		t.Fatalf("expected empty certs after DeleteCert, got %+v", remaining)
+	}
+
+	// SAN issuance via DNS-01 across apex and wildcard identifiers
+	caKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	caTmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(3),
+		Subject:               pkix.Name{CommonName: "Mock SAN CA"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(365 * 24 * time.Hour),
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageCertSign,
+	}
+	caDER, _ := x509.CreateCertificate(rand.Reader, caTmpl, caTmpl, &caKey.PublicKey, caKey)
+	caCert, _ := x509.ParseCertificate(caDER)
+
+	dnsProv := &mockDNS01Provider{}
+	var mu sync.Mutex
+	authzStatus := map[string]string{
+		"/authz/1": "pending",
+		"/authz/2": "pending",
+	}
+	var issuedSANPEM []byte
+
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Replay-Nonce", "nonce-san-1")
+		switch r.URL.Path {
+		case "/directory":
+			_ = json.NewEncoder(w).Encode(map[string]string{
+				"newNonce":   srv.URL + "/new-nonce",
+				"newAccount": srv.URL + "/new-acct",
+				"newOrder":   srv.URL + "/new-order",
+			})
+		case "/new-nonce":
+			w.WriteHeader(http.StatusNoContent)
+		case "/new-acct":
+			w.Header().Set("Location", srv.URL+"/acct/1")
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(map[string]string{"status": "valid"})
+		case "/new-order":
+			w.Header().Set("Location", srv.URL+"/order/1")
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status":         "pending",
+				"authorizations": []string{srv.URL + "/authz/1", srv.URL + "/authz/2"},
+				"finalize":       srv.URL + "/order/1/finalize",
+			})
+		case "/authz/1", "/authz/2":
+			mu.Lock()
+			st := authzStatus[r.URL.Path]
+			mu.Unlock()
+			ident := "example.com"
+			chalPath := "/chal/1"
+			if r.URL.Path == "/authz/2" {
+				ident = "*.example.com"
+				chalPath = "/chal/2"
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status":     st,
+				"identifier": map[string]string{"type": "dns", "value": ident},
+				"challenges": []map[string]string{
+					{"type": "dns-01", "url": srv.URL + chalPath, "token": "tok-" + ident, "status": st},
+				},
+			})
+		case "/chal/1", "/chal/2":
+			dnsProv.mu.Lock()
+			val := dnsProv.records["_acme-challenge.example.com"]
+			dnsProv.mu.Unlock()
+			if val == "" {
+				http.Error(w, "missing TXT", http.StatusBadRequest)
+				return
+			}
+			mu.Lock()
+			if r.URL.Path == "/chal/1" {
+				authzStatus["/authz/1"] = "valid"
+			} else {
+				authzStatus["/authz/2"] = "valid"
+			}
+			mu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]string{"status": "valid"})
+		case "/order/1/finalize":
+			var reqJWS struct {
+				Payload string `json:"payload"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&reqJWS)
+			rawPay, _ := base64.RawURLEncoding.DecodeString(reqJWS.Payload)
+			var finReq struct {
+				CSR string `json:"csr"`
+			}
+			_ = json.Unmarshal(rawPay, &finReq)
+			csrDER, _ := base64.RawURLEncoding.DecodeString(finReq.CSR)
+			csr, _ := x509.ParseCertificateRequest(csrDER)
+			leafTmpl := &x509.Certificate{
+				SerialNumber: big.NewInt(100),
+				Subject:      csr.Subject,
+				DNSNames:     csr.DNSNames,
+				NotBefore:    time.Now().Add(-time.Minute),
+				NotAfter:     time.Now().Add(90 * 24 * time.Hour),
+				KeyUsage:     x509.KeyUsageDigitalSignature,
+			}
+			leafDER, _ := x509.CreateCertificate(rand.Reader, leafTmpl, caCert, csr.PublicKey, caKey)
+			issuedSANPEM = pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: leafDER})
+			_ = json.NewEncoder(w).Encode(map[string]string{
+				"status":      "valid",
+				"certificate": srv.URL + "/cert/1",
+			})
+		case "/cert/1":
+			_, _ = w.Write(issuedSANPEM)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	sanMgr := NewManager(t.TempDir(), "")
+	sanMgr.DirectoryURL = srv.URL + "/directory"
+	sanMgr.HTTPClient = srv.Client()
+	sanMgr.DNSPropagationWait = -1
+
+	sanInfo, err := sanMgr.IssueCertDNS01SAN(context.Background(), []string{"example.com", "*.example.com", "example.com"}, "ops@example.com", dnsProv, nil)
+	if err != nil {
+		t.Fatalf("IssueCertDNS01SAN failed: %v", err)
+	}
+	if sanInfo.Domain != "example.com" || len(sanInfo.DNSNames) != 2 || sanInfo.DNSNames[1] != "*.example.com" {
+		t.Fatalf("unexpected SAN cert info: %+v", sanInfo)
+	}
+	if dnsProv.createdCount != 2 || dnsProv.cleanedCount != 2 || len(dnsProv.records) != 0 {
+		t.Fatalf("expected 2 TXT cycles cleaned, got created=%d cleaned=%d records=%v", dnsProv.createdCount, dnsProv.cleanedCount, dnsProv.records)
+	}
+}
+
+func TestDNS01PropagationPolling(t *testing.T) {
+	// 1. Succeeds quickly once TXT value appears on attempt 3
+	mgr := NewManager(t.TempDir(), "")
+	mgr.DNSPropagationWait = 2 * time.Second
+	mgr.DNSPropagationInterval = 10 * time.Millisecond
+	attempts := 0
+	mgr.DNSLookupTXT = func(ctx context.Context, name string) ([]string, error) {
+		attempts++
+		if name != "_acme-challenge.example.com" {
+			t.Fatalf("unexpected fqdn: %s", name)
+		}
+		if attempts < 3 {
+			return []string{"stale-token"}, nil
+		}
+		return []string{"expected-txt-value"}, nil
+	}
+	var logs []string
+	if err := mgr.waitForDNSPropagation(context.Background(), "_acme-challenge.example.com", "expected-txt-value", func(line string) {
+		logs = append(logs, line)
+	}); err != nil {
+		t.Fatalf("expected propagation polling to succeed, got %v", err)
+	}
+	if attempts != 3 {
+		t.Fatalf("expected 3 attempts, got %d", attempts)
+	}
+	if !strings.Contains(strings.Join(logs, "\n"), "propagated in") {
+		t.Fatalf("expected propagated log, got %v", logs)
+	}
+
+	// 2. Logs warning and proceeds without hard-failing on timeout
+	timeoutMgr := NewManager(t.TempDir(), "")
+	timeoutMgr.DNSPropagationWait = 45 * time.Millisecond
+	timeoutMgr.DNSPropagationInterval = 10 * time.Millisecond
+	timeoutMgr.DNSLookupTXT = func(ctx context.Context, name string) ([]string, error) {
+		return nil, nil
+	}
+	var warnLogs []string
+	if err := timeoutMgr.waitForDNSPropagation(context.Background(), "_acme-challenge.timeout.example.com", "missing", func(line string) {
+		warnLogs = append(warnLogs, line)
+	}); err != nil {
+		t.Fatalf("expected timeout to proceed gracefully, got %v", err)
+	}
+	if !strings.Contains(strings.Join(warnLogs, "\n"), "not observed within") {
+		t.Fatalf("expected timeout warning log, got %v", warnLogs)
+	}
+
+	// 3. Respects context cancellation promptly
+	cancelMgr := NewManager(t.TempDir(), "")
+	cancelMgr.DNSPropagationWait = 5 * time.Second
+	cancelMgr.DNSPropagationInterval = 500 * time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	cancelMgr.DNSLookupTXT = func(ctx context.Context, name string) ([]string, error) {
+		cancel()
+		return nil, nil
+	}
+	err := cancelMgr.waitForDNSPropagation(ctx, "_acme-challenge.cancel.example.com", "never", func(string) {})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context.Canceled, got %v", err)
 	}
 }

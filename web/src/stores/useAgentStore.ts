@@ -56,7 +56,7 @@ export const useAgentStore = defineStore('agent', () => {
   const outboundsByWorker = ref<Record<string, OutboundSpec[]>>({});
 
   const activeMainTab = ref<AgentMainTab>('hosts');
-  const activeDomainsSubTab = ref<AgentDomainsSubTab>('dns');
+  const activeDomainsSubTab = ref<AgentDomainsSubTab>('certs');
   const selectedWorkerId = ref('');
   const hostDetailOpen = ref(false);
   const liveEnabled = ref(true);
@@ -186,7 +186,7 @@ export const useAgentStore = defineStore('agent', () => {
     outboundsByWorker.value = {};
 
     activeMainTab.value = 'hosts';
-    activeDomainsSubTab.value = 'dns';
+    activeDomainsSubTab.value = 'certs';
     selectedWorkerId.value = '';
     hostDetailOpen.value = false;
     liveEnabled.value = true;

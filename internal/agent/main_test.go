@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"math/big"
@@ -15,6 +16,7 @@ import (
 	"net/http/httptest"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -1620,5 +1622,446 @@ func TestWorkerActiveSignatureParityWithMaterialization(t *testing.T) {
 		strings.Contains(got, "rc-disabled") ||
 		strings.Contains(got, "rc-expired") {
 		t.Fatalf("unexpected signature contents: %q", got)
+	}
+}
+
+func TestMasterCertUploadRenewDeleteAndAutoRenewBehavior(t *testing.T) {
+	badCFSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "cf unreachable", http.StatusBadGateway)
+	}))
+	defer badCFSrv.Close()
+
+	srv, err := NewMasterServer("worker-tok", "", t.TempDir())
+	if err != nil {
+		t.Fatalf("NewMasterServer: %v", err)
+	}
+	t.Cleanup(func() { _ = srv.Close() })
+	srv.cfBaseURL = badCFSrv.URL
+
+	testRegisterWorker(t, srv, protocol.WorkerRegisterRequest{
+		ID:         "edge-1",
+		Name:       "Edge-1",
+		PublicHost: "198.51.100.2",
+	})
+
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(88),
+		Subject:      pkix.Name{CommonName: "*.example.com"},
+		DNSNames:     []string{"*.example.com", "example.com"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(10 * 24 * time.Hour),
+	}
+	der, _ := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	keyDER, _ := x509.MarshalECPrivateKey(key)
+	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
+
+	// 1. Custom PEM upload auto-detects primary domain & pushes to online workers
+	uploadPayload, _ := json.Marshal(map[string]any{
+		"certPem": string(certPEM),
+		"keyPem":  string(keyPEM),
+		"pushAll": true,
+	})
+	upRec := httptest.NewRecorder()
+	srv.handleMasterCertSubroutes(upRec, httptest.NewRequest(http.MethodPost, "/api/v1/certs/upload", bytes.NewReader(uploadPayload)))
+	if upRec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 on custom cert upload, got %d: %s", upRec.Code, upRec.Body.String())
+	}
+	var upResp struct {
+		Success     bool                     `json:"success"`
+		Cert        protocol.ManagedCertInfo `json:"cert"`
+		QueuedCount int                      `json:"queuedCount"`
+	}
+	if err := json.Unmarshal(upRec.Body.Bytes(), &upResp); err != nil {
+		t.Fatalf("decode upload response: %v", err)
+	}
+	if upResp.Cert.Domain != "*.example.com" || upResp.Cert.Method != "custom" || upResp.Cert.AutoRenew || upResp.QueuedCount != 1 {
+		t.Fatalf("unexpected upload response: %+v", upResp)
+	}
+	hbResp := testWorkerHeartbeatSnapshot(t, srv, protocol.WorkerHeartbeatRequest{ID: "edge-1"})
+	if len(hbResp.Commands) != 1 || hbResp.Commands[0].Action != "sync_cert" || hbResp.Commands[0].Domain != "*.example.com" {
+		t.Fatalf("expected sync_cert queued for edge-1, got %+v", hbResp.Commands)
+	}
+
+	// 2. Manual renew on custom cert must return 400
+	renewCustomRec := httptest.NewRecorder()
+	srv.handleMasterCertSubroutes(renewCustomRec, httptest.NewRequest(http.MethodPost, "/api/v1/certs/%2A.example.com/renew", nil))
+	if renewCustomRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 renewing custom cert, got %d: %s", renewCustomRec.Code, renewCustomRec.Body.String())
+	}
+
+	// 3. Auto-renew must skip custom cert even when DaysLeft <= 30
+	srv.mu.Lock()
+	srv.state.Cloudflare = &cloudflareState{APIToken: "bad-token"}
+	srv.mu.Unlock()
+	srv.renewDueMasterCerts(context.Background())
+	certsAfterSkip := srv.listManagedCerts()
+	if len(certsAfterSkip) != 1 || certsAfterSkip[0].LastError != "" {
+		t.Fatalf("expected custom cert skipped cleanly without error, got %+v", certsAfterSkip)
+	}
+
+	// 4. Failed manual renew on DNS-verified cert records LastError
+	if _, err := srv.certMgr.InstallCertPEM("sub.example.com", certPEM, keyPEM); err != nil {
+		t.Fatalf("InstallCertPEM sub: %v", err)
+	}
+	srv.mu.Lock()
+	srv.state.ManagedCerts["sub.example.com"] = &managedCertRecord{
+		Domain:    "sub.example.com",
+		Domains:   []string{"sub.example.com"},
+		Method:    "dns-01",
+		AutoRenew: boolPtr(true),
+	}
+	srv.mu.Unlock()
+	renewFailRec := httptest.NewRecorder()
+	srv.handleMasterCertSubroutes(renewFailRec, httptest.NewRequest(http.MethodPost, "/api/v1/certs/sub.example.com/renew", nil))
+	if renewFailRec.Code != http.StatusBadGateway {
+		t.Fatalf("expected 502 on failed renew, got %d: %s", renewFailRec.Code, renewFailRec.Body.String())
+	}
+	var foundErr string
+	for _, c := range srv.listManagedCerts() {
+		if c.Domain == "sub.example.com" {
+			foundErr = c.LastError
+		}
+	}
+	if foundErr == "" {
+		t.Fatalf("expected LastError recorded after failed renew")
+	}
+
+	// 5. DELETE removes managed cert from disk & state
+	delRec := httptest.NewRecorder()
+	srv.handleMasterCertSubroutes(delRec, httptest.NewRequest(http.MethodDelete, "/api/v1/certs/%2A.example.com", nil))
+	if delRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 on DELETE cert, got %d: %s", delRec.Code, delRec.Body.String())
+	}
+	delAgainRec := httptest.NewRecorder()
+	srv.handleMasterCertSubroutes(delAgainRec, httptest.NewRequest(http.MethodDelete, "/api/v1/certs/%2A.example.com", nil))
+	if delAgainRec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 deleting already-removed cert, got %d", delAgainRec.Code)
+	}
+}
+
+func TestDNSProvidersMultiCloudflareCRUDMigrationAndCertBinding(t *testing.T) {
+	const tokenA = "cf-secret-account-alpha-9999"
+	const tokenB = "cf-secret-account-beta-8888"
+
+	var cfMu sync.Mutex
+	var txtTokensSeen []string
+	var zonesTokensSeen []string
+	resetTxtTokens := func() {
+		cfMu.Lock()
+		txtTokensSeen = nil
+		cfMu.Unlock()
+	}
+	snapshotTxtTokens := func() []string {
+		cfMu.Lock()
+		defer cfMu.Unlock()
+		return append([]string(nil), txtTokensSeen...)
+	}
+	snapshotZoneTokens := func() []string {
+		cfMu.Lock()
+		defer cfMu.Unlock()
+		return append([]string(nil), zonesTokensSeen...)
+	}
+	cfSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auth := r.Header.Get("Authorization")
+		tok := strings.TrimPrefix(auth, "Bearer ")
+		if tok != tokenA && tok != tokenB {
+			w.WriteHeader(http.StatusUnauthorized)
+			_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "errors": []map[string]any{{"message": "unauthorized"}}})
+			return
+		}
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/user/tokens/verify":
+			_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "result": map[string]string{"id": "tok-ok", "status": "active"}})
+		case r.Method == http.MethodGet && r.URL.Path == "/zones":
+			if qName := r.URL.Query().Get("name"); qName != "" {
+				if tok == tokenB && strings.HasSuffix(qName, "team.example.org") {
+					_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "result": []map[string]string{{"id": "zone-b", "name": "team.example.org", "status": "active"}}})
+					return
+				}
+				if tok == tokenA && strings.HasSuffix(qName, "example.org") {
+					_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "result": []map[string]string{{"id": "zone-a", "name": "team.example.org", "status": "active"}}})
+					return
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "result": []any{}})
+				return
+			}
+			cfMu.Lock()
+			zonesTokensSeen = append(zonesTokensSeen, tok)
+			cfMu.Unlock()
+			if tok == tokenB {
+				_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "result": []map[string]string{{"id": "zone-b", "name": "team.example.org", "status": "active"}}})
+			} else {
+				_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "result": []map[string]string{
+					{"id": "zone-a", "name": "alpha.example.com", "status": "active"},
+					{"id": "zone-a-org", "name": "example.org", "status": "active"},
+				}})
+			}
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/dns_records"):
+			cfMu.Lock()
+			txtTokensSeen = append(txtTokensSeen, tok)
+			cfMu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "result": map[string]any{"id": "txt-1", "type": "TXT", "name": "_acme-challenge.app.team.example.org"}})
+		case r.Method == http.MethodDelete && strings.Contains(r.URL.Path, "/dns_records/"):
+			_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "result": map[string]string{"id": "txt-1"}})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer cfSrv.Close()
+
+	// Minimal mock ACME server that issues 20-day certs (so auto-renew also triggers immediately)
+	caKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	caTmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "Mock Test CA"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(365 * 24 * time.Hour),
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageCertSign,
+	}
+	caDER, _ := x509.CreateCertificate(rand.Reader, caTmpl, caTmpl, &caKey.PublicKey, caKey)
+	caCert, _ := x509.ParseCertificate(caDER)
+	var acmeMu sync.Mutex
+	authzStatus := "pending"
+	var issuedCertPEM []byte
+	var acmeSrv *httptest.Server
+	acmeSrv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Replay-Nonce", "nonce-next")
+		switch r.URL.Path {
+		case "/directory":
+			_ = json.NewEncoder(w).Encode(map[string]string{
+				"newNonce":   acmeSrv.URL + "/new-nonce",
+				"newAccount": acmeSrv.URL + "/new-acct",
+				"newOrder":   acmeSrv.URL + "/new-order",
+			})
+		case "/new-nonce":
+			w.WriteHeader(http.StatusNoContent)
+		case "/new-acct":
+			w.Header().Set("Location", acmeSrv.URL+"/acct/1")
+			w.WriteHeader(http.StatusCreated)
+		case "/new-order":
+			acmeMu.Lock()
+			authzStatus = "pending"
+			acmeMu.Unlock()
+			w.Header().Set("Location", acmeSrv.URL+"/order/1")
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status":         "pending",
+				"authorizations": []string{acmeSrv.URL + "/authz/1"},
+				"finalize":       acmeSrv.URL + "/order/1/finalize",
+			})
+		case "/authz/1":
+			acmeMu.Lock()
+			st := authzStatus
+			acmeMu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status":     st,
+				"identifier": map[string]string{"type": "dns", "value": "app.team.example.org"},
+				"challenges": []map[string]string{{"type": "dns-01", "url": acmeSrv.URL + "/chal/1", "token": "tok-1"}},
+			})
+		case "/chal/1":
+			acmeMu.Lock()
+			authzStatus = "valid"
+			acmeMu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]string{"status": "valid"})
+		case "/order/1/finalize":
+			var reqJWS struct {
+				Payload string `json:"payload"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&reqJWS)
+			rawPay, _ := base64.RawURLEncoding.DecodeString(reqJWS.Payload)
+			var finReq struct {
+				CSR string `json:"csr"`
+			}
+			_ = json.Unmarshal(rawPay, &finReq)
+			csrDER, _ := base64.RawURLEncoding.DecodeString(finReq.CSR)
+			csr, _ := x509.ParseCertificateRequest(csrDER)
+			leafTmpl := &x509.Certificate{
+				SerialNumber: big.NewInt(55),
+				Subject:      csr.Subject,
+				DNSNames:     csr.DNSNames,
+				NotBefore:    time.Now().Add(-time.Hour),
+				NotAfter:     time.Now().Add(20 * 24 * time.Hour),
+				KeyUsage:     x509.KeyUsageDigitalSignature,
+			}
+			leafDER, _ := x509.CreateCertificate(rand.Reader, leafTmpl, caCert, csr.PublicKey, caKey)
+			pemBytes := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: leafDER})
+			acmeMu.Lock()
+			issuedCertPEM = pemBytes
+			acmeMu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]string{"status": "valid", "certificate": acmeSrv.URL + "/cert/1"})
+		case "/order/1":
+			_ = json.NewEncoder(w).Encode(map[string]string{"status": "valid", "certificate": acmeSrv.URL + "/cert/1"})
+		case "/cert/1":
+			acmeMu.Lock()
+			pemOut := append([]byte(nil), issuedCertPEM...)
+			acmeMu.Unlock()
+			_, _ = w.Write(pemOut)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer acmeSrv.Close()
+
+	dir := t.TempDir()
+	srv1, err := NewMasterServer("worker-tok", "", dir)
+	if err != nil {
+		t.Fatalf("NewMasterServer 1: %v", err)
+	}
+	srv1.cfBaseURL = cfSrv.URL
+
+	// 1. Legacy CF config save creates default provider & migrates across restart without exposing plaintext
+	cfgRec := httptest.NewRecorder()
+	srv1.handleCloudflareConfig(cfgRec, httptest.NewRequest(http.MethodPost, "/api/v1/cloudflare/config", strings.NewReader(`{"token":"`+tokenA+`"}`)))
+	if cfgRec.Code != http.StatusOK {
+		t.Fatalf("legacy config save failed: %d %s", cfgRec.Code, cfgRec.Body.String())
+	}
+	_ = srv1.Close()
+
+	srv2, err := NewMasterServer("worker-tok", "", dir)
+	if err != nil {
+		t.Fatalf("NewMasterServer 2: %v", err)
+	}
+	srv2.cfBaseURL = cfSrv.URL
+
+	listRec1 := httptest.NewRecorder()
+	srv2.handleDNSProviders(listRec1, httptest.NewRequest(http.MethodGet, "/api/v1/dns-providers", nil))
+	if listRec1.Code != http.StatusOK || strings.Contains(listRec1.Body.String(), tokenA) {
+		t.Fatalf("GET dns-providers failed or leaked token (%d): %s", listRec1.Code, listRec1.Body.String())
+	}
+	var listRes1 struct {
+		Providers []protocol.DNSProviderInfo `json:"providers"`
+	}
+	_ = json.Unmarshal(listRec1.Body.Bytes(), &listRes1)
+	if len(listRes1.Providers) != 1 || listRes1.Providers[0].ID != "cf-default" || !listRes1.Providers[0].IsDefault {
+		t.Fatalf("expected migrated cf-default provider, got %+v", listRes1.Providers)
+	}
+
+	// 2. Reject non-Cloudflare provider type, add second Cloudflare credential & test it
+	badTypeRec := httptest.NewRecorder()
+	srv2.handleDNSProviders(badTypeRec, httptest.NewRequest(http.MethodPost, "/api/v1/dns-providers", strings.NewReader(`{"name":"Ali","type":"alidns","apiToken":"x"}`)))
+	if badTypeRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for non-cloudflare type, got %d", badTypeRec.Code)
+	}
+
+	addBRec := httptest.NewRecorder()
+	srv2.handleDNSProviders(addBRec, httptest.NewRequest(http.MethodPost, "/api/v1/dns-providers", strings.NewReader(`{"name":"Team CF","type":"cloudflare","apiToken":"`+tokenB+`","isDefault":true}`)))
+	if addBRec.Code != http.StatusCreated || strings.Contains(addBRec.Body.String(), tokenB) {
+		t.Fatalf("add second provider failed or leaked token (%d): %s", addBRec.Code, addBRec.Body.String())
+	}
+	var addBRes struct {
+		Provider protocol.DNSProviderInfo `json:"provider"`
+	}
+	_ = json.Unmarshal(addBRec.Body.Bytes(), &addBRes)
+	idB := addBRes.Provider.ID
+	if idB == "" || !addBRes.Provider.IsDefault {
+		t.Fatalf("expected second provider default with id, got %+v", addBRes.Provider)
+	}
+
+	testBRec := httptest.NewRecorder()
+	srv2.handleDNSProviderSubroutes(testBRec, httptest.NewRequest(http.MethodPost, "/api/v1/dns-providers/"+idB+"/test", nil))
+	if testBRec.Code != http.StatusOK || !strings.Contains(testBRec.Body.String(), `"zoneCount":1`) || !strings.Contains(testBRec.Body.String(), "team.example.org") {
+		t.Fatalf("test provider failed (%d): %s", testBRec.Code, testBRec.Body.String())
+	}
+
+	// 3. providerId routing on /api/v1/cloudflare/zones
+	zonesBRec := httptest.NewRecorder()
+	srv2.handleCloudflareZones(zonesBRec, httptest.NewRequest(http.MethodGet, "/api/v1/cloudflare/zones?providerId="+idB, nil))
+	if zonesBRec.Code != http.StatusOK || !strings.Contains(zonesBRec.Body.String(), "team.example.org") {
+		t.Fatalf("zones with providerId B failed (%d): %s", zonesBRec.Code, zonesBRec.Body.String())
+	}
+	zoneToks := snapshotZoneTokens()
+	if len(zoneToks) == 0 || zoneToks[len(zoneToks)-1] != tokenB {
+		t.Fatalf("expected /zones?providerId=%s to use tokenB, got %v", idB, zoneToks)
+	}
+	zonesMissingRec := httptest.NewRecorder()
+	srv2.handleCloudflareZones(zonesMissingRec, httptest.NewRequest(http.MethodGet, "/api/v1/cloudflare/zones?providerId=missing", nil))
+	if zonesMissingRec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for unknown providerId, got %d", zonesMissingRec.Code)
+	}
+
+	// 4. Issue cert bound to provider B, reload DB, verify export redaction & renew uses tokenB
+	srv2.certMgr.DirectoryURL = acmeSrv.URL + "/directory"
+	srv2.certMgr.HTTPClient = acmeSrv.Client()
+	srv2.certMgr.DNSPropagationWait = -1
+
+	issueRec := httptest.NewRecorder()
+	srv2.handleMasterCerts(issueRec, httptest.NewRequest(http.MethodPost, "/api/v1/certs", strings.NewReader(`{"domains":["app.team.example.org"],"dnsProviderId":"`+idB+`"}`)))
+	if issueRec.Code != http.StatusCreated {
+		t.Fatalf("issue cert with providerId B failed (%d): %s", issueRec.Code, issueRec.Body.String())
+	}
+	txtToks := snapshotTxtTokens()
+	if len(txtToks) == 0 || txtToks[len(txtToks)-1] != tokenB {
+		t.Fatalf("expected TXT challenge created using tokenB, got %v", txtToks)
+	}
+	_ = srv2.Close()
+
+	srv3, err := NewMasterServer("worker-tok", "", dir)
+	if err != nil {
+		t.Fatalf("NewMasterServer 3: %v", err)
+	}
+	t.Cleanup(func() { _ = srv3.Close() })
+	srv3.cfBaseURL = cfSrv.URL
+	srv3.certMgr.DirectoryURL = acmeSrv.URL + "/directory"
+	srv3.certMgr.HTTPClient = acmeSrv.Client()
+	srv3.certMgr.DNSPropagationWait = -1
+
+	expRec := httptest.NewRecorder()
+	srv3.handleStateExport(expRec, httptest.NewRequest(http.MethodGet, "/api/v1/state/export", nil))
+	if strings.Contains(expRec.Body.String(), tokenA) || strings.Contains(expRec.Body.String(), tokenB) {
+		t.Fatalf("state export leaked DNS provider token!")
+	}
+
+	certsRec := httptest.NewRecorder()
+	srv3.handleMasterCerts(certsRec, httptest.NewRequest(http.MethodGet, "/api/v1/certs", nil))
+	var certsRes struct {
+		Certs []protocol.ManagedCertInfo `json:"certs"`
+	}
+	_ = json.Unmarshal(certsRec.Body.Bytes(), &certsRes)
+	if len(certsRes.Certs) != 1 || certsRes.Certs[0].DNSProviderID != idB || certsRes.Certs[0].DNSProviderName != "Team CF" {
+		t.Fatalf("expected cert bound to Team CF after restart, got %+v", certsRes.Certs)
+	}
+
+	// Auto-renew due cert (<30d left) must use tokenB
+	resetTxtTokens()
+	srv3.renewDueMasterCerts(context.Background())
+	txtToks = snapshotTxtTokens()
+	if len(txtToks) == 0 || txtToks[0] != tokenB {
+		t.Fatalf("expected auto-renew to use bound provider tokenB, got %v", txtToks)
+	}
+
+	// 5. Deleting provider B detaches cert cleanly and promotes cf-default; manual renew falls back to tokenA
+	delBRec := httptest.NewRecorder()
+	srv3.handleDNSProviderSubroutes(delBRec, httptest.NewRequest(http.MethodDelete, "/api/v1/dns-providers/"+idB, nil))
+	if delBRec.Code != http.StatusOK || !strings.Contains(delBRec.Body.String(), `"detachedCerts":1`) {
+		t.Fatalf("delete provider B failed (%d): %s", delBRec.Code, delBRec.Body.String())
+	}
+
+	resetTxtTokens()
+	renewFallbackRec := httptest.NewRecorder()
+	srv3.handleMasterCertSubroutes(renewFallbackRec, httptest.NewRequest(http.MethodPost, "/api/v1/certs/app.team.example.org/renew", nil))
+	if renewFallbackRec.Code != http.StatusOK {
+		t.Fatalf("manual renew fallback failed (%d): %s", renewFallbackRec.Code, renewFallbackRec.Body.String())
+	}
+	txtToks = snapshotTxtTokens()
+	if len(txtToks) == 0 || txtToks[0] != tokenA {
+		t.Fatalf("expected fallback renew to use remaining default tokenA, got %v", txtToks)
+	}
+
+	// 6. Updating legacy /api/v1/cloudflare/config syncs back to the default DNS provider
+	updCfgRec := httptest.NewRecorder()
+	srv3.handleCloudflareConfig(updCfgRec, httptest.NewRequest(http.MethodPost, "/api/v1/cloudflare/config", strings.NewReader(`{"token":"`+tokenB+`"}`)))
+	if updCfgRec.Code != http.StatusOK {
+		t.Fatalf("legacy config update failed (%d): %s", updCfgRec.Code, updCfgRec.Body.String())
+	}
+	srv3.mu.RLock()
+	syncedTok := srv3.getCloudflareTokenLocked()
+	providersAfterSync := srv3.listDNSProvidersLocked()
+	srv3.mu.RUnlock()
+	if syncedTok != tokenB || len(providersAfterSync) != 1 || providersAfterSync[0].TokenHint != maskSecretToken(tokenB) {
+		t.Fatalf("expected cf config sync to update default provider tokenHint, got %+v", providersAfterSync)
 	}
 }

@@ -113,6 +113,7 @@ export interface WorkerCommandResult {
 
 export interface CertInfo {
   domain: string;
+  dnsNames?: string[];
   certFile: string;
   keyFile: string;
   issuer?: string;
@@ -871,13 +872,29 @@ export interface CloudflareDnsRecord {
   proxied?: boolean;
 }
 
+export interface DnsProviderInfo {
+  id: string;
+  name: string;
+  type: 'cloudflare' | string;
+  isDefault: boolean;
+  hasToken: boolean;
+  tokenHint?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface ManagedCertInfo {
   domain: string;
+  domains?: string[];
   email?: string;
   issuer?: string;
   notAfter?: string;
   daysLeft: number;
   updatedAt?: string;
   method?: string;
+  dnsProviderId?: string;
+  dnsProviderName?: string;
+  autoRenew?: boolean;
+  lastError?: string;
   targetWorkerIds?: string[];
 }

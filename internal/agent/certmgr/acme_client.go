@@ -239,7 +239,31 @@ func (c *acmeClient) postJWS(ctx context.Context, targetURL string, payload any,
 	return nil, 0, fmt.Errorf("ACME request to %s failed after badNonce retries", targetURL)
 }
 
-func (m *Manager) startACMEOrder(ctx context.Context, domain, email string) (*acmeClient, acmeOrder, string, string, error) {
+// NormalizeCertDomains trims, lowercases, deduplicates, and validates certificate SAN domains.
+func NormalizeCertDomains(raw []string) ([]string, error) {
+	out := make([]string, 0, len(raw))
+	seen := make(map[string]struct{}, len(raw))
+	for _, item := range raw {
+		d := strings.ToLower(strings.TrimSpace(item))
+		if d == "" {
+			continue
+		}
+		if err := ValidateCertDomain(d); err != nil {
+			return nil, err
+		}
+		if _, exists := seen[d]; exists {
+			continue
+		}
+		seen[d] = struct{}{}
+		out = append(out, d)
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("at least one valid domain is required")
+	}
+	return out, nil
+}
+
+func (m *Manager) startACMEOrder(ctx context.Context, domains []string, email string) (*acmeClient, acmeOrder, string, string, error) {
 	dirURL := strings.TrimSpace(m.DirectoryURL)
 	if dirURL == "" {
 		dirURL = DefaultLetsEncryptDirectory
@@ -289,8 +313,12 @@ func (m *Manager) startACMEOrder(ctx context.Context, domain, email string) (*ac
 		return nil, acmeOrder{}, "", "", fmt.Errorf("ACME newAccount missing Location header")
 	}
 
+	identifiers := make([]map[string]string, 0, len(domains))
+	for _, dom := range domains {
+		identifiers = append(identifiers, map[string]string{"type": "dns", "value": dom})
+	}
 	orderPayload := map[string]any{
-		"identifiers": []map[string]string{{"type": "dns", "value": domain}},
+		"identifiers": identifiers,
 	}
 	var order acmeOrder
 	orderHdr, _, err := ac.postJWS(ctx, dir.NewOrder, orderPayload, false, &order)
@@ -302,14 +330,17 @@ func (m *Manager) startACMEOrder(ctx context.Context, domain, email string) (*ac
 	return ac, order, orderURL, thumbprint, nil
 }
 
-func (m *Manager) finalizeAndSaveCert(ctx context.Context, ac *acmeClient, order acmeOrder, orderURL, domain string, logFn func(string)) error {
+func (m *Manager) finalizeAndSaveCert(ctx context.Context, ac *acmeClient, order acmeOrder, orderURL, primaryDomain string, domains []string, logFn func(string)) error {
+	if len(domains) == 0 {
+		domains = []string{primaryDomain}
+	}
 	leafKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return err
 	}
 	csrDER, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{
-		Subject:  pkix.Name{CommonName: domain},
-		DNSNames: []string{domain},
+		Subject:  pkix.Name{CommonName: primaryDomain},
+		DNSNames: domains,
 	}, leafKey)
 	if err != nil {
 		return err
@@ -359,7 +390,7 @@ func (m *Manager) finalizeAndSaveCert(ctx context.Context, ac *acmeClient, order
 	}
 	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: leafDER})
 
-	certFile, keyFile := m.CertPaths(domain)
+	certFile, keyFile := m.CertPaths(primaryDomain)
 	if err := atomicWriteFile(keyFile, keyPEM, 0o600); err != nil {
 		return err
 	}
@@ -372,7 +403,7 @@ func (m *Manager) finalizeAndSaveCert(ctx context.Context, ac *acmeClient, order
 }
 
 func (m *Manager) issueBuiltinACME(ctx context.Context, domain, email string, logFn func(string)) error {
-	ac, order, orderURL, thumbprint, err := m.startACMEOrder(ctx, domain, email)
+	ac, order, orderURL, thumbprint, err := m.startACMEOrder(ctx, []string{domain}, email)
 	if err != nil {
 		return err
 	}
@@ -437,31 +468,32 @@ func (m *Manager) issueBuiltinACME(ctx context.Context, domain, email string, lo
 		}
 	}
 
-	return m.finalizeAndSaveCert(ctx, ac, order, orderURL, domain, logFn)
+	return m.finalizeAndSaveCert(ctx, ac, order, orderURL, domain, []string{domain}, logFn)
 }
 
 // IssueCertDNS01 issues or renews a single or wildcard TLS certificate via ACME DNS-01.
 func (m *Manager) IssueCertDNS01(ctx context.Context, domain, email string, dnsProvider DNS01Provider, logFn func(string)) (*protocol.CertInfo, error) {
-	d := strings.ToLower(strings.TrimSpace(domain))
-	if err := ValidateCertDomain(d); err != nil {
+	return m.IssueCertDNS01SAN(ctx, []string{domain}, email, dnsProvider, logFn)
+}
+
+// IssueCertDNS01SAN issues or renews a single or multi-domain SAN TLS certificate via ACME DNS-01.
+func (m *Manager) IssueCertDNS01SAN(ctx context.Context, rawDomains []string, email string, dnsProvider DNS01Provider, logFn func(string)) (*protocol.CertInfo, error) {
+	domains, err := NormalizeCertDomains(rawDomains)
+	if err != nil {
 		return nil, err
 	}
+	primaryDomain := domains[0]
 	if dnsProvider == nil {
 		return nil, fmt.Errorf("dnsProvider is required for DNS-01 issuance")
 	}
 	if logFn == nil {
 		logFn = func(string) {}
 	}
-	logFn(fmt.Sprintf("[certmgr] issuing %s via ACME v2 DNS-01", d))
+	logFn(fmt.Sprintf("[certmgr] issuing %s via ACME v2 DNS-01", strings.Join(domains, ", ")))
 
-	ac, order, orderURL, thumbprint, err := m.startACMEOrder(ctx, d, strings.TrimSpace(email))
+	ac, order, orderURL, thumbprint, err := m.startACMEOrder(ctx, domains, strings.TrimSpace(email))
 	if err != nil {
 		return nil, err
-	}
-
-	waitDur := m.DNSPropagationWait
-	if waitDur == 0 {
-		waitDur = 15 * time.Second
 	}
 
 	for _, authzURL := range order.Authorizations {
@@ -485,7 +517,7 @@ func (m *Manager) IssueCertDNS01(ctx context.Context, domain, email string, dnsP
 
 		ident := strings.TrimSpace(az.Identifier.Value)
 		if ident == "" {
-			ident = d
+			ident = primaryDomain
 		}
 		fqdn := DNS01RecordName(ident)
 		txtVal := DNS01ChallengeValue(dnsChal.Token, thumbprint)
@@ -509,13 +541,8 @@ func (m *Manager) IssueCertDNS01(ctx context.Context, domain, email string, dnsP
 				}()
 			}
 
-			if waitDur > 0 {
-				logFn(fmt.Sprintf("[certmgr] waiting %s for DNS propagation...", waitDur))
-				select {
-				case <-ctx.Done():
-					return ctx.Err()
-				case <-time.After(waitDur):
-				}
+			if err := m.waitForDNSPropagation(ctx, fqdn, txtVal, logFn); err != nil {
+				return err
 			}
 
 			if _, _, err := ac.postJWS(ctx, dnsChal.URL, map[string]any{}, false, nil); err != nil {
@@ -528,10 +555,120 @@ func (m *Manager) IssueCertDNS01(ctx context.Context, domain, email string, dnsP
 		}
 	}
 
-	if err := m.finalizeAndSaveCert(ctx, ac, order, orderURL, d, logFn); err != nil {
+	if err := m.finalizeAndSaveCert(ctx, ac, order, orderURL, primaryDomain, domains, logFn); err != nil {
 		return nil, err
 	}
-	return m.ReadCertInfo(d)
+	return m.ReadCertInfo(primaryDomain)
+}
+
+const (
+	defaultDNSPropagationTimeout  = 60 * time.Second
+	defaultDNSPropagationInterval = 2 * time.Second
+	defaultDNSLookupTimeout       = 3 * time.Second
+	defaultDNSPropagationSettle   = 1500 * time.Millisecond
+)
+
+func (m *Manager) lookupTXTRecords(ctx context.Context, fqdn string) ([]string, error) {
+	if m.DNSLookupTXT != nil {
+		return m.DNSLookupTXT(ctx, fqdn)
+	}
+	var collected []string
+	var lastErr error
+	dialer := &net.Dialer{Timeout: defaultDNSLookupTimeout}
+	for _, resolverAddr := range []string{"1.1.1.1:53", "8.8.8.8:53"} {
+		addr := resolverAddr
+		res := &net.Resolver{
+			PreferGo: true,
+			Dial: func(dialCtx context.Context, network, _ string) (net.Conn, error) {
+				return dialer.DialContext(dialCtx, "udp", addr)
+			},
+		}
+		probeCtx, cancel := context.WithTimeout(ctx, defaultDNSLookupTimeout)
+		recs, err := res.LookupTXT(probeCtx, fqdn)
+		cancel()
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		collected = append(collected, recs...)
+	}
+	if len(collected) > 0 {
+		return collected, nil
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, defaultDNSLookupTimeout)
+	defer cancel()
+	recs, err := net.DefaultResolver.LookupTXT(probeCtx, fqdn)
+	if err != nil {
+		if lastErr != nil {
+			return nil, lastErr
+		}
+		return nil, err
+	}
+	return recs, nil
+}
+
+func (m *Manager) waitForDNSPropagation(ctx context.Context, fqdn, expectedVal string, logFn func(string)) error {
+	if m.DNSPropagationWait < 0 {
+		return nil
+	}
+	timeout := m.DNSPropagationWait
+	if timeout == 0 {
+		timeout = defaultDNSPropagationTimeout
+	}
+	interval := m.DNSPropagationInterval
+	if interval <= 0 {
+		interval = defaultDNSPropagationInterval
+	}
+
+	startedAt := time.Now()
+	deadline := startedAt.Add(timeout)
+	logFn(fmt.Sprintf("[certmgr] polling DNS-01 TXT %s (timeout=%s)...", fqdn, timeout))
+
+	for {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		recs, err := m.lookupTXTRecords(ctx, fqdn)
+		if err == nil {
+			for _, rec := range recs {
+				if strings.TrimSpace(rec) == expectedVal {
+					logFn(fmt.Sprintf("[certmgr] DNS-01 TXT %s propagated in %s", fqdn, time.Since(startedAt).Round(time.Millisecond)))
+					if m.DNSLookupTXT == nil {
+						settleTimer := time.NewTimer(defaultDNSPropagationSettle)
+						select {
+						case <-ctx.Done():
+							settleTimer.Stop()
+							return ctx.Err()
+						case <-settleTimer.C:
+						}
+					}
+					return nil
+				}
+			}
+		}
+
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			break
+		}
+		sleepDur := interval
+		if sleepDur > remaining {
+			sleepDur = remaining
+		}
+		timer := time.NewTimer(sleepDur)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	logFn(fmt.Sprintf("[certmgr] warn: DNS-01 TXT %s not observed within %s; proceeding with ACME validation", fqdn, timeout))
+	return nil
 }
 
 func (c *acmeClient) pollStatus(ctx context.Context, targetURL string, isDone func(string) bool, label string) error {

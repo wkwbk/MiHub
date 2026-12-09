@@ -2,6 +2,7 @@ package certmgr
 
 import (
 	"context"
+	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
@@ -30,12 +31,14 @@ type cachedCertEntry struct {
 
 // Manager manages TLS certificates on a Worker node or Master Agent under CertsDir/{safeDomain}/(fullchain.pem|privkey.pem).
 type Manager struct {
-	CertsDir           string
-	ACMEBin            string
-	DirectoryURL       string
-	HTTPAddr           string
-	DNSPropagationWait time.Duration
-	HTTPClient         *http.Client
+	CertsDir               string
+	ACMEBin                string
+	DirectoryURL           string
+	HTTPAddr               string
+	DNSPropagationWait     time.Duration
+	DNSPropagationInterval time.Duration
+	DNSLookupTXT           func(ctx context.Context, name string) ([]string, error)
+	HTTPClient             *http.Client
 
 	cacheMu     sync.Mutex
 	cacheValid  bool
@@ -253,6 +256,7 @@ func (m *Manager) readCertInfoWithExpiry(domain string) (*protocol.CertInfo, tim
 
 	return &protocol.CertInfo{
 		Domain:    d,
+		DNSNames:  extractNormalizedCertDNSNames(cert, d),
 		CertFile:  certFile,
 		KeyFile:   keyFile,
 		Issuer:    issuer,
@@ -260,6 +264,65 @@ func (m *Manager) readCertInfoWithExpiry(domain string) (*protocol.CertInfo, tim
 		DaysLeft:  daysLeft,
 		UpdatedAt: updatedAt,
 	}, cert.NotAfter, nil
+}
+
+func extractNormalizedCertDNSNames(cert *x509.Certificate, fallbackDomain string) []string {
+	if cert == nil {
+		if fallbackDomain != "" {
+			return []string{fallbackDomain}
+		}
+		return nil
+	}
+	seen := make(map[string]struct{}, len(cert.DNSNames)+1)
+	out := make([]string, 0, len(cert.DNSNames)+1)
+	appendCandidate := func(raw string) {
+		norm := strings.ToLower(strings.TrimSpace(raw))
+		if norm == "" {
+			return
+		}
+		if err := ValidateCertDomain(norm); err != nil {
+			return
+		}
+		if _, ok := seen[norm]; ok {
+			return
+		}
+		seen[norm] = struct{}{}
+		out = append(out, norm)
+	}
+	for _, name := range cert.DNSNames {
+		appendCandidate(name)
+	}
+	if len(out) == 0 {
+		appendCandidate(cert.Subject.CommonName)
+	}
+	if len(out) == 0 && fallbackDomain != "" {
+		appendCandidate(fallbackDomain)
+	}
+	return out
+}
+
+// ParsePrimaryDomainFromPEM parses the first X.509 certificate block in certPEM and extracts its primary domain and valid SAN DNS names.
+func ParsePrimaryDomainFromPEM(certPEM []byte) (string, []string, error) {
+	var certBlock *pem.Block
+	rest := certPEM
+	for {
+		certBlock, rest = pem.Decode(rest)
+		if certBlock == nil || certBlock.Type == "CERTIFICATE" {
+			break
+		}
+	}
+	if certBlock == nil {
+		return "", nil, fmt.Errorf("invalid certPem: missing CERTIFICATE block")
+	}
+	cert, err := x509.ParseCertificate(certBlock.Bytes)
+	if err != nil {
+		return "", nil, fmt.Errorf("invalid certPem X.509 certificate: %w", err)
+	}
+	domains := extractNormalizedCertDNSNames(cert, "")
+	if len(domains) == 0 {
+		return "", nil, fmt.Errorf("certificate contains no valid DNS SAN or CommonName")
+	}
+	return domains[0], domains, nil
 }
 
 // InstallCertPEM validates and atomically writes PEM certificate & private key files for domain.
@@ -289,16 +352,38 @@ func (m *Manager) InstallCertPEM(domain string, certPEM, keyPEM []byte) (*protoc
 	if keyBlock, _ := pem.Decode(keyPEM); keyBlock == nil {
 		return nil, fmt.Errorf("invalid keyPem: missing PEM block")
 	}
+	if _, err := tls.X509KeyPair(certPEM, keyPEM); err != nil {
+		return nil, fmt.Errorf("certificate and private key do not match: %w", err)
+	}
 
 	certFile, keyFile := m.CertPaths(d)
 	if err := atomicWriteFile(keyFile, keyPEM, 0o600); err != nil {
 		return nil, err
 	}
-	if err := atomicWriteFile(certFile, certPEM, 0o600); err != nil {
+	if err := atomicWriteFile(certFile, certPEM, 0o644); err != nil {
 		return nil, err
 	}
 	m.InvalidateCache()
 	return m.ReadCertInfo(d)
+}
+
+// DeleteCert removes the stored certificate files for domain and invalidates cached metadata.
+func (m *Manager) DeleteCert(domain string) error {
+	d := strings.ToLower(strings.TrimSpace(domain))
+	if err := ValidateCertDomain(d); err != nil {
+		return err
+	}
+	cleanBase := filepath.Clean(m.CertsDir)
+	domainDir := filepath.Clean(filepath.Join(cleanBase, SafeDomainDir(d)))
+	rel, err := filepath.Rel(cleanBase, domainDir)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("invalid certificate directory path for %s", domain)
+	}
+	if err := os.RemoveAll(domainDir); err != nil {
+		return err
+	}
+	m.InvalidateCache()
+	return nil
 }
 
 // ReadCertPEM reads fullchain.pem and privkey.pem bytes for domain.
