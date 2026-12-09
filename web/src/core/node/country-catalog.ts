@@ -1,4 +1,7 @@
 import { REGION_EMOJI } from './region-emoji.js';
+import { countryCodeToFlagEmoji } from '@/utils/country-flag.js';
+
+export { countryCodeToFlagEmoji };
 
 export interface CountryCatalogEntry {
   code: string;
@@ -96,16 +99,6 @@ export const COUNTRY_CATALOG: readonly CountryCatalogEntry[] = [
   { code: 'CY', zh: '塞浦路斯' },
   { code: 'MT', zh: '马耳他' },
 ] as const;
-
-export function countryCodeToFlagEmoji(code?: string | null): string {
-  const raw = String(code || '')
-    .trim()
-    .toUpperCase();
-  const normalized = raw === 'UK' ? 'GB' : raw;
-  if (!/^[A-Z]{2}$/.test(normalized)) return '';
-  const offset = 0x1f1e6 - 65;
-  return String.fromCodePoint(normalized.charCodeAt(0) + offset, normalized.charCodeAt(1) + offset);
-}
 
 const countryCodeToZh: Record<string, string> = {};
 const regionZhToCode: Record<string, string> = {

@@ -34,7 +34,7 @@ import {
   getPublicHostText,
   getSwapPercent,
 } from './constants.js';
-import CountryFlag from './CountryFlag.vue';
+import CountryFlag from '@/components/shared/CountryFlag.vue';
 import type { MetricsSample, MetricsTimeWindow, WorkerInfo, WorkerMetrics } from './types.js';
 
 const props = defineProps<{
@@ -676,7 +676,9 @@ function singboxStatusText(worker: WorkerInfo): string {
               </div>
               <div class="flex items-baseline gap-1 font-mono tabular-nums">
                 <span class="text-xl font-semibold text-fg leading-none">
-                  {{ worker.metrics.diskTotalBytes && worker.metrics.diskTotalBytes > 0 ? currentDiskPct.toFixed(2) : '-' }}
+                  {{
+                    worker.metrics.diskTotalBytes && worker.metrics.diskTotalBytes > 0 ? currentDiskPct.toFixed(2) : '-'
+                  }}
                 </span>
                 <span
                   v-if="worker.metrics.diskTotalBytes && worker.metrics.diskTotalBytes > 0"

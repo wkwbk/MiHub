@@ -14,6 +14,11 @@ declare module '*.vue' {
   export default component;
 }
 
+declare module 'country-flag-emoji-polyfill/dist/TwemojiCountryFlags.woff2' {
+  const src: string;
+  export default src;
+}
+
 declare module 'qrcode' {
   export function toDataURL(text: string, options?: Record<string, unknown>): Promise<string>;
 

@@ -41,7 +41,8 @@ export function formatInspectCountryDisplay(info: InspectCountryInput | null | u
   const code = String(info?.countryCode || '')
     .trim()
     .toUpperCase();
-  const flag = (typeof info?.flag === 'string' && info.flag.trim()) || countryCodeToFlagEmoji(code);
+  const rawFlag = typeof info?.flag === 'string' ? info.flag.trim() : '';
+  const flag = countryCodeToFlagEmoji(code) || countryCodeToFlagEmoji(rawFlag) || rawFlag.replace(/🇹🇼/g, '🇨🇳');
   const rawCountry = typeof info?.country === 'string' ? info.country.trim() : '';
   const name =
     COUNTRY_CODE_TO_ZH[code] ||

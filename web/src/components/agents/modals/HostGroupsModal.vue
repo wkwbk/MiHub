@@ -4,9 +4,16 @@ import { ArrowDown, ArrowUp, Check, Layers, Loader2, Pencil, Plus, Trash2, X } f
 import { useI18n } from '@/i18n/index.js';
 import { saveAgentWorkerGroups } from '@/lib/agent-api.js';
 import { Button } from '@/components/ui/button/index.js';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
-import CountryFlag from '../CountryFlag.vue';
+import CountryFlag from '@/components/shared/CountryFlag.vue';
 import type { WorkerInfo } from '../types.js';
 
 const UNGROUPED_SENTINEL = '__ungrouped__';
@@ -322,7 +329,9 @@ async function handleSave() {
               <template v-else>
                 <div class="flex items-center gap-2 min-w-0">
                   <span class="font-medium text-fg truncate">{{ groupName }}</span>
-                  <span class="px-1.5 py-px rounded bg-inset border border-line text-[10px] font-mono text-fg-muted shrink-0">
+                  <span
+                    class="px-1.5 py-px rounded bg-inset border border-line text-[10px] font-mono text-fg-muted shrink-0"
+                  >
                     {{ t('agents.hostGroupsModal.hostCount', { count: groupHostCounts.get(groupName) || 0 }) }}
                   </span>
                 </div>

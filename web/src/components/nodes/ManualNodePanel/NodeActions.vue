@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/dropdown-menu/index.js';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip/index.js';
 import TagFilterBar from '@/components/shared/TagFilterBar.vue';
+import CountryFlag from '@/components/shared/CountryFlag.vue';
 import { useHorizontalScrollFade } from '@/composables/useHorizontalScrollFade.js';
 import { useI18n } from '@/i18n/index.js';
 import type { NodeAttributeFilters, NodeAttributeOptions } from '@/composables/manual-nodes/filters.js';
@@ -392,6 +393,7 @@ const {
         type="button"
         @click="emit('toggle-country-filter', item.value)"
       >
+        <CountryFlag :code="item.value" decorative size="xs" />
         <span>{{ item.label }}</span>
         <span class="font-mono text-xs leading-none text-fg-subtle">{{ item.count }}</span>
       </button>

@@ -51,13 +51,6 @@ export const BALANCER_STRATEGY_OPTIONS = [
   { value: 'leastLoad', label: 'leastLoad（最低负载优先 · BurstObservatory）' },
 ];
 
-export function countryCodeToFlag(code?: string): string {
-  const raw = (code || '').trim().toUpperCase();
-  const cc = raw === 'UK' ? 'GB' : raw;
-  if (!/^[A-Z]{2}$/.test(cc) || cc === 'XX') return '🌐';
-  return String.fromCodePoint(...Array.from(cc).map((ch) => 127397 + ch.charCodeAt(0)));
-}
-
 export function formatLatencyBadgeClass(ms: number, ok: boolean): string {
   if (!ok) {
     return 'border-status-danger-border bg-status-danger-bg text-status-danger';

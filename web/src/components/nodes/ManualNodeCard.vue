@@ -18,6 +18,7 @@ import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { useI18n } from '@/i18n/index.js';
 import { formatSpeedMBs } from '@/utils/ping.js';
 import NodeClientBadges from '@/components/nodes/NodeClientBadges.vue';
+import CountryFlag from '@/components/shared/CountryFlag.vue';
 import { useHorizontalScrollFade } from '@/composables/useHorizontalScrollFade.js';
 import { openContextMenu } from '@/composables/useContextMenu.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
@@ -172,7 +173,7 @@ const countryBadge = computed(() => {
   const eff = getEffectiveCountryInfo(info);
   if (!eff) return null;
 
-  const { name, text } = formatInspectCountryDisplay(eff);
+  const { name } = formatInspectCountryDisplay(eff);
   const asn = eff.isExit
     ? typeof info?.exitAsn === 'string'
       ? info.exitAsn
@@ -190,7 +191,7 @@ const countryBadge = computed(() => {
   const prefix = eff.isExit ? `${t('manualNodes.exitLabel')}: ` : '';
   return {
     code: eff.countryCode,
-    text,
+    label: name || eff.countryCode,
     title: `${prefix}${name || eff.countryCode}${asn ? ` · ${asn}` : ''}${org ? ` (${org})` : ''}`,
     className: 'border-line bg-transparent text-fg-muted',
   };
@@ -454,7 +455,7 @@ const {
 } = useHorizontalScrollFade({
   deps: () => [
     protocol.value,
-    countryBadge.value?.text,
+    countryBadge.value?.label,
     networkBadge.value?.text,
     visibleTags.value.join(','),
     overflowCount.value,
@@ -520,12 +521,13 @@ const {
             v-if="countryBadge"
             :class="countryBadge.className"
             :title="countryBadge.title"
-            class="inline-flex h-5 shrink-0 items-center rounded-md border px-2 text-xs font-medium leading-none transition-colors hover:bg-hover hover:text-fg cursor-pointer"
+            class="inline-flex h-5 shrink-0 items-center gap-1 rounded-md border px-2 text-xs font-medium leading-none transition-colors hover:bg-hover hover:text-fg cursor-pointer"
             data-testid="manual-node-country-badge"
             type="button"
             @click.stop="emit('filter-country', countryBadge.code)"
           >
-            {{ countryBadge.text }}
+            <CountryFlag :code="countryBadge.code" decorative size="xs" />
+            <span>{{ countryBadge.label }}</span>
           </button>
 
           <button

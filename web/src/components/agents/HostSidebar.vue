@@ -35,7 +35,7 @@ import {
   getMemPercent,
   getPublicHostText,
 } from './constants.js';
-import CountryFlag from './CountryFlag.vue';
+import CountryFlag from '@/components/shared/CountryFlag.vue';
 import type { WorkerInfo } from './types.js';
 
 type HostSortBy = 'attention' | 'name' | 'region' | 'cpu' | 'mem';
@@ -511,7 +511,9 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
             type="button"
             @click="hostStatusFilter = 'offline'"
           >
-            {{ t('agents.sidebar.filterOffline', { count: groupScopedWorkers.length - groupScopedOnlineWorkers.length }) }}
+            {{
+              t('agents.sidebar.filterOffline', { count: groupScopedWorkers.length - groupScopedOnlineWorkers.length })
+            }}
           </button>
         </div>
 
@@ -638,194 +640,35 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                 {{ wk.group }}
               </span>
             </div>
-              <div class="flex items-center gap-1.5 text-[11px] font-mono text-fg-muted min-w-0">
-                <span :class="hideIp && wk.publicHost?.trim() ? BLURRED_IP_CLASS : ''" class="truncate">
-                  {{ getPublicHostText(wk.publicHost) }}
-                </span>
-                <span
-                  v-if="wk.connectionMode === 'dial'"
-                  class="text-[10px] px-1 py-px rounded border border-line bg-inset/70 text-fg-muted shrink-0"
-                >
-                  {{ t('agents.sidebar.modeDial') }}
-                </span>
-              </div>
-              <div class="flex items-center gap-2 text-[11px] font-mono text-fg-muted">
-                <span>{{ t('agents.sidebar.inboundsCount', { count: wk.inboundsCount }) }}</span>
-                <span v-if="wk.appliedVersion !== wk.configVersion" class="text-amber-500 font-semibold">
-                  v{{ wk.appliedVersion }}/v{{ wk.configVersion }}
-                </span>
-                <span v-else-if="wk.metrics?.uptimeSec" :title="formatDuration(wk.metrics.uptimeSec)" class="truncate">
-                  {{ formatCompactUptime(wk.metrics.uptimeSec) }}
-                </span>
-              </div>
-            </div>
-
-            <!-- Right Telemetry Grid + Cumulative Traffic Pill -->
-            <div
-              class="flex-1 min-w-0 space-y-2 border-t border-line/70 pt-2.5 @[520px]:border-t-0 @[520px]:pt-0 @[520px]:border-l @[520px]:border-line/70 @[520px]:pl-3.5"
-            >
-              <div v-if="wk.metrics" class="grid grid-cols-5 gap-2 font-mono tabular-nums">
-                <!-- CPU -->
-                <div class="min-w-0 space-y-1">
-                  <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colCpu') }}</div>
-                  <div
-                    :class="wk.metrics.cpuPercent >= 85 ? 'text-rose-500' : 'text-fg'"
-                    class="text-xs font-semibold truncate"
-                  >
-                    {{ wk.metrics.cpuPercent.toFixed(2) }}%
-                  </div>
-                  <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
-                    <div
-                      :class="cpuBarClass(wk.metrics.cpuPercent)"
-                      :style="{ width: `${Math.min(100, wk.metrics.cpuPercent)}%` }"
-                      class="h-full rounded-full transition-all"
-                    />
-                  </div>
-                </div>
-
-                <!-- Memory -->
-                <div class="min-w-0 space-y-1">
-                  <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colMem') }}</div>
-                  <div
-                    :class="getMemPercent(wk.metrics) >= 85 ? 'text-rose-500' : 'text-fg'"
-                    class="text-xs font-semibold truncate"
-                  >
-                    {{ getMemPercent(wk.metrics).toFixed(2) }}%
-                  </div>
-                  <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
-                    <div
-                      :class="memBarClass(getMemPercent(wk.metrics))"
-                      :style="{ width: `${getMemPercent(wk.metrics)}%` }"
-                      class="h-full rounded-full transition-all"
-                    />
-                  </div>
-                </div>
-
-                <!-- Disk -->
-                <div class="min-w-0 space-y-1">
-                  <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colDisk') }}</div>
-                  <div class="text-xs font-semibold text-fg truncate">
-                    {{ wk.metrics.diskTotalBytes ? `${getDiskPercent(wk.metrics).toFixed(2)}%` : '-' }}
-                  </div>
-                  <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
-                    <div
-                      v-if="wk.metrics.diskTotalBytes"
-                      :class="diskBarClass(getDiskPercent(wk.metrics))"
-                      :style="{ width: `${getDiskPercent(wk.metrics)}%` }"
-                      class="h-full rounded-full transition-all"
-                    />
-                  </div>
-                </div>
-
-                <!-- Upload Speed -->
-                <div class="min-w-0 space-y-1">
-                  <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colUpSpeed') }}</div>
-                  <div class="text-xs font-medium text-fg truncate">
-                    {{ formatRate(wk.metrics.txBytesPerSec) }}
-                  </div>
-                </div>
-
-                <!-- Download Speed -->
-                <div class="min-w-0 space-y-1">
-                  <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colDownSpeed') }}</div>
-                  <div class="text-xs font-medium text-fg truncate">
-                    {{ formatRate(wk.metrics.rxBytesPerSec) }}
-                  </div>
-                </div>
-              </div>
-
-              <div v-else class="text-[11px] font-mono text-fg-muted py-1">
-                {{ wk.online ? '-' : t('agents.sidebar.offlineStatus') }}
-              </div>
-
-              <!-- Bottom Cumulative Traffic Strip -->
-              <div
-                v-if="wk.metrics"
-                class="grid grid-cols-2 gap-2 rounded border border-line/60 bg-inset/60 px-2.5 py-1 text-[11px] font-mono tabular-nums"
+            <div class="flex items-center gap-1.5 text-[11px] font-mono text-fg-muted min-w-0">
+              <span :class="hideIp && wk.publicHost?.trim() ? BLURRED_IP_CLASS : ''" class="truncate">
+                {{ getPublicHostText(wk.publicHost) }}
+              </span>
+              <span
+                v-if="wk.connectionMode === 'dial'"
+                class="text-[10px] px-1 py-px rounded border border-line bg-inset/70 text-fg-muted shrink-0"
               >
-                <div class="flex items-center justify-between gap-1.5 min-w-0">
-                  <span class="font-sans text-[11px] text-fg-muted shrink-0">{{ t('agents.sidebar.colUpSpeed') }}</span>
-                  <span class="font-medium text-fg truncate">
-                    {{ wk.metrics.txTotalBytes ? formatFixedBytes(wk.metrics.txTotalBytes, 2) : '-' }}
-                  </span>
-                </div>
-                <div class="flex items-center justify-between gap-1.5 min-w-0 border-l border-line/60 pl-2">
-                  <span class="font-sans text-[11px] text-fg-muted shrink-0">{{
-                    t('agents.sidebar.colDownSpeed')
-                  }}</span>
-                  <span class="font-medium text-fg truncate">
-                    {{ wk.metrics.rxTotalBytes ? formatFixedBytes(wk.metrics.rxTotalBytes, 2) : '-' }}
-                  </span>
-                </div>
-              </div>
+                {{ t('agents.sidebar.modeDial') }}
+              </span>
             </div>
-          </button>
-        </div>
+            <div class="flex items-center gap-2 text-[11px] font-mono text-fg-muted">
+              <span>{{ t('agents.sidebar.inboundsCount', { count: wk.inboundsCount }) }}</span>
+              <span v-if="wk.appliedVersion !== wk.configVersion" class="text-amber-500 font-semibold">
+                v{{ wk.appliedVersion }}/v{{ wk.configVersion }}
+              </span>
+              <span v-else-if="wk.metrics?.uptimeSec" :title="formatDuration(wk.metrics.uptimeSec)" class="truncate">
+                {{ formatCompactUptime(wk.metrics.uptimeSec) }}
+              </span>
+            </div>
+          </div>
 
-        <!-- Mode B: 1-Column Nezha-Inspired Wide Row List (Container-Responsive) -->
-        <div
-          v-else-if="viewMode === 'list'"
-          class="space-y-2.5"
-          data-testid="host-sidebar-list-rows"
-        >
-          <button
-            v-for="wk in filteredWorkers"
-            :key="wk.id"
-            class="group w-full text-left rounded-md border border-line bg-surface card-shadow hover:-translate-y-0.5 hover:z-10 px-3.5 py-2.5 transition-all duration-200 cursor-pointer grid grid-cols-1 @[700px]:grid-cols-[minmax(140px,1.35fr)_minmax(72px,0.75fr)_repeat(3,minmax(58px,0.72fr))_repeat(2,minmax(68px,0.8fr))_16px] @[960px]:grid-cols-[minmax(160px,1.4fr)_minmax(56px,0.55fr)_minmax(74px,0.75fr)_repeat(3,minmax(62px,0.72fr))_repeat(4,minmax(70px,0.82fr))_16px] items-center gap-x-2.5 @[960px]:gap-x-3 gap-y-2 overflow-hidden"
-            data-testid="host-sidebar-item"
-            type="button"
-            @click="emit('select', wk.id)"
-            @contextmenu="handleHostContextMenu($event, wk)"
+          <!-- Right Telemetry Grid + Cumulative Traffic Pill -->
+          <div
+            class="flex-1 min-w-0 space-y-2 border-t border-line/70 pt-2.5 @[520px]:border-t-0 @[520px]:pt-0 @[520px]:border-l @[520px]:border-line/70 @[520px]:pl-3.5"
           >
-            <!-- Identity -->
-            <div class="min-w-0 space-y-0.5">
-              <div class="flex items-center gap-1.5 min-w-0">
-                <span :class="wk.online ? 'bg-emerald-500' : 'bg-fg-subtle'" class="h-2 w-2 rounded-full shrink-0" />
-                <CountryFlag :code="wk.region" />
-                <span class="text-xs font-semibold text-fg truncate">{{ wk.name }}</span>
-                <span
-                  v-if="hostGroupFilter === 'all' && wk.group?.trim()"
-                  class="text-[10px] px-1.5 py-px rounded border border-line bg-inset text-fg-muted truncate max-w-20 shrink-0"
-                >
-                  {{ wk.group }}
-                </span>
-                <span
-                  v-if="wk.connectionMode === 'dial'"
-                  class="text-[10px] px-1 py-px rounded border border-line bg-inset/70 text-fg-muted shrink-0"
-                >
-                  {{ t('agents.sidebar.modeDial') }}
-                </span>
-              </div>
-              <div class="flex items-center gap-1.5 text-[11px] font-mono text-fg-muted min-w-0">
-                <span :class="hideIp && wk.publicHost?.trim() ? BLURRED_IP_CLASS : ''" class="truncate">
-                  {{ getPublicHostText(wk.publicHost) }}
-                </span>
-                <span class="text-fg-subtle">·</span>
-                <span class="shrink-0">{{ t('agents.sidebar.inboundsCount', { count: wk.inboundsCount }) }}</span>
-              </div>
-            </div>
-
-            <!-- System (shown at >= 960px container width) -->
-            <div class="hidden @[960px]:block min-w-0">
-              <div class="text-[11px] text-fg-muted truncate">{{ t('agents.sidebar.colSystem') }}</div>
-              <div class="text-xs font-mono text-fg truncate">{{ formatOSLabel(wk) }}</div>
-            </div>
-
-            <!-- Uptime (shown at >= 700px container width) -->
-            <div class="hidden @[700px]:block min-w-0">
-              <div class="text-[11px] text-fg-muted truncate">{{ t('agents.sidebar.colUptime') }}</div>
-              <div
-                :title="wk.metrics?.uptimeSec ? formatDuration(wk.metrics.uptimeSec) : ''"
-                class="text-xs font-mono text-fg tabular-nums truncate"
-              >
-                {{ wk.metrics?.uptimeSec ? formatCompactUptime(wk.metrics.uptimeSec) : '-' }}
-              </div>
-            </div>
-
-            <!-- Metrics Columns -->
-            <template v-if="wk.metrics">
+            <div v-if="wk.metrics" class="grid grid-cols-5 gap-2 font-mono tabular-nums">
               <!-- CPU -->
-              <div class="hidden @[700px]:block min-w-0 space-y-1 font-mono tabular-nums">
+              <div class="min-w-0 space-y-1">
                 <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colCpu') }}</div>
                 <div
                   :class="wk.metrics.cpuPercent >= 85 ? 'text-rose-500' : 'text-fg'"
@@ -842,8 +685,8 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                 </div>
               </div>
 
-              <!-- Mem -->
-              <div class="hidden @[700px]:block min-w-0 space-y-1 font-mono tabular-nums">
+              <!-- Memory -->
+              <div class="min-w-0 space-y-1">
                 <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colMem') }}</div>
                 <div
                   :class="getMemPercent(wk.metrics) >= 85 ? 'text-rose-500' : 'text-fg'"
@@ -861,7 +704,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
               </div>
 
               <!-- Disk -->
-              <div class="hidden @[700px]:block min-w-0 space-y-1 font-mono tabular-nums">
+              <div class="min-w-0 space-y-1">
                 <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colDisk') }}</div>
                 <div class="text-xs font-semibold text-fg truncate">
                   {{ wk.metrics.diskTotalBytes ? `${getDiskPercent(wk.metrics).toFixed(2)}%` : '-' }}
@@ -876,104 +719,253 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                 </div>
               </div>
 
-              <!-- Up Speed -->
-              <div class="hidden @[700px]:block min-w-0 font-mono tabular-nums">
+              <!-- Upload Speed -->
+              <div class="min-w-0 space-y-1">
                 <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colUpSpeed') }}</div>
-                <div class="text-xs font-medium text-fg truncate">{{ formatRate(wk.metrics.txBytesPerSec) }}</div>
+                <div class="text-xs font-medium text-fg truncate">
+                  {{ formatRate(wk.metrics.txBytesPerSec) }}
+                </div>
               </div>
 
-              <!-- Down Speed -->
-              <div class="hidden @[700px]:block min-w-0 font-mono tabular-nums">
+              <!-- Download Speed -->
+              <div class="min-w-0 space-y-1">
                 <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colDownSpeed') }}</div>
-                <div class="text-xs font-medium text-fg truncate">{{ formatRate(wk.metrics.rxBytesPerSec) }}</div>
-              </div>
-
-              <!-- Total Up (shown at >= 960px container width) -->
-              <div class="hidden @[960px]:block min-w-0 font-mono tabular-nums">
-                <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colTotalUp') }}</div>
                 <div class="text-xs font-medium text-fg truncate">
-                  {{ wk.metrics.txTotalBytes ? formatFixedBytes(wk.metrics.txTotalBytes, 2) : '-' }}
+                  {{ formatRate(wk.metrics.rxBytesPerSec) }}
                 </div>
               </div>
+            </div>
 
-              <!-- Total Down (shown at >= 960px container width) -->
-              <div class="hidden @[960px]:block min-w-0 font-mono tabular-nums">
-                <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colTotalDown') }}</div>
-                <div class="text-xs font-medium text-fg truncate">
-                  {{ wk.metrics.rxTotalBytes ? formatFixedBytes(wk.metrics.rxTotalBytes, 2) : '-' }}
-                </div>
-              </div>
-
-              <!-- Compact Narrow-Container Metrics Strip (< 700px container width) -->
-              <div
-                class="grid grid-cols-5 gap-2 @[700px]:hidden font-mono tabular-nums text-[11px] pt-1.5 border-t border-line/50"
-              >
-                <div class="min-w-0 space-y-1">
-                  <span class="block text-[11px] font-sans text-fg-muted truncate">{{
-                    t('agents.sidebar.colCpu')
-                  }}</span>
-                  <span class="font-semibold text-fg block truncate">{{ wk.metrics.cpuPercent.toFixed(2) }}%</span>
-                  <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
-                    <div
-                      :class="cpuBarClass(wk.metrics.cpuPercent)"
-                      :style="{ width: `${Math.min(100, wk.metrics.cpuPercent)}%` }"
-                      class="h-full rounded-full"
-                    />
-                  </div>
-                </div>
-                <div class="min-w-0 space-y-1">
-                  <span class="block text-[11px] font-sans text-fg-muted truncate">{{
-                    t('agents.sidebar.colMem')
-                  }}</span>
-                  <span class="font-semibold text-fg block truncate">{{ getMemPercent(wk.metrics).toFixed(2) }}%</span>
-                  <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
-                    <div
-                      :class="memBarClass(getMemPercent(wk.metrics))"
-                      :style="{ width: `${getMemPercent(wk.metrics)}%` }"
-                      class="h-full rounded-full"
-                    />
-                  </div>
-                </div>
-                <div class="min-w-0 space-y-1">
-                  <span class="block text-[11px] font-sans text-fg-muted truncate">{{
-                    t('agents.sidebar.colDisk')
-                  }}</span>
-                  <span class="font-semibold text-fg block truncate">{{
-                    wk.metrics.diskTotalBytes ? `${getDiskPercent(wk.metrics).toFixed(2)}%` : '-'
-                  }}</span>
-                  <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
-                    <div
-                      v-if="wk.metrics.diskTotalBytes"
-                      :class="diskBarClass(getDiskPercent(wk.metrics))"
-                      :style="{ width: `${getDiskPercent(wk.metrics)}%` }"
-                      class="h-full rounded-full"
-                    />
-                  </div>
-                </div>
-                <div class="min-w-0 space-y-1">
-                  <span class="block text-[11px] font-sans text-fg-muted truncate">{{
-                    t('agents.sidebar.colUpSpeed')
-                  }}</span>
-                  <span class="text-fg truncate block">{{ formatRate(wk.metrics.txBytesPerSec) }}</span>
-                </div>
-                <div class="min-w-0 space-y-1">
-                  <span class="block text-[11px] font-sans text-fg-muted truncate">{{
-                    t('agents.sidebar.colDownSpeed')
-                  }}</span>
-                  <span class="text-fg truncate block">{{ formatRate(wk.metrics.rxBytesPerSec) }}</span>
-                </div>
-              </div>
-            </template>
-
-            <div v-else class="@[700px]:col-span-5 @[960px]:col-span-7 text-[11px] font-mono text-fg-muted">
+            <div v-else class="text-[11px] font-mono text-fg-muted py-1">
               {{ wk.online ? '-' : t('agents.sidebar.offlineStatus') }}
             </div>
 
-            <ChevronRight
-              class="hidden @[700px]:block h-3.5 w-3.5 text-fg-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-fg justify-self-end"
-            />
-          </button>
-        </div>
+            <!-- Bottom Cumulative Traffic Strip -->
+            <div
+              v-if="wk.metrics"
+              class="grid grid-cols-2 gap-2 rounded border border-line/60 bg-inset/60 px-2.5 py-1 text-[11px] font-mono tabular-nums"
+            >
+              <div class="flex items-center justify-between gap-1.5 min-w-0">
+                <span class="font-sans text-[11px] text-fg-muted shrink-0">{{ t('agents.sidebar.colUpSpeed') }}</span>
+                <span class="font-medium text-fg truncate">
+                  {{ wk.metrics.txTotalBytes ? formatFixedBytes(wk.metrics.txTotalBytes, 2) : '-' }}
+                </span>
+              </div>
+              <div class="flex items-center justify-between gap-1.5 min-w-0 border-l border-line/60 pl-2">
+                <span class="font-sans text-[11px] text-fg-muted shrink-0">{{ t('agents.sidebar.colDownSpeed') }}</span>
+                <span class="font-medium text-fg truncate">
+                  {{ wk.metrics.rxTotalBytes ? formatFixedBytes(wk.metrics.rxTotalBytes, 2) : '-' }}
+                </span>
+              </div>
+            </div>
+          </div>
+        </button>
+      </div>
+
+      <!-- Mode B: 1-Column Nezha-Inspired Wide Row List (Container-Responsive) -->
+      <div v-else-if="viewMode === 'list'" class="space-y-2.5" data-testid="host-sidebar-list-rows">
+        <button
+          v-for="wk in filteredWorkers"
+          :key="wk.id"
+          class="group w-full text-left rounded-md border border-line bg-surface card-shadow hover:-translate-y-0.5 hover:z-10 px-3.5 py-2.5 transition-all duration-200 cursor-pointer grid grid-cols-1 @[700px]:grid-cols-[minmax(140px,1.35fr)_minmax(72px,0.75fr)_repeat(3,minmax(58px,0.72fr))_repeat(2,minmax(68px,0.8fr))_16px] @[960px]:grid-cols-[minmax(160px,1.4fr)_minmax(56px,0.55fr)_minmax(74px,0.75fr)_repeat(3,minmax(62px,0.72fr))_repeat(4,minmax(70px,0.82fr))_16px] items-center gap-x-2.5 @[960px]:gap-x-3 gap-y-2 overflow-hidden"
+          data-testid="host-sidebar-item"
+          type="button"
+          @click="emit('select', wk.id)"
+          @contextmenu="handleHostContextMenu($event, wk)"
+        >
+          <!-- Identity -->
+          <div class="min-w-0 space-y-0.5">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span :class="wk.online ? 'bg-emerald-500' : 'bg-fg-subtle'" class="h-2 w-2 rounded-full shrink-0" />
+              <CountryFlag :code="wk.region" />
+              <span class="text-xs font-semibold text-fg truncate">{{ wk.name }}</span>
+              <span
+                v-if="hostGroupFilter === 'all' && wk.group?.trim()"
+                class="text-[10px] px-1.5 py-px rounded border border-line bg-inset text-fg-muted truncate max-w-20 shrink-0"
+              >
+                {{ wk.group }}
+              </span>
+              <span
+                v-if="wk.connectionMode === 'dial'"
+                class="text-[10px] px-1 py-px rounded border border-line bg-inset/70 text-fg-muted shrink-0"
+              >
+                {{ t('agents.sidebar.modeDial') }}
+              </span>
+            </div>
+            <div class="flex items-center gap-1.5 text-[11px] font-mono text-fg-muted min-w-0">
+              <span :class="hideIp && wk.publicHost?.trim() ? BLURRED_IP_CLASS : ''" class="truncate">
+                {{ getPublicHostText(wk.publicHost) }}
+              </span>
+              <span class="text-fg-subtle">·</span>
+              <span class="shrink-0">{{ t('agents.sidebar.inboundsCount', { count: wk.inboundsCount }) }}</span>
+            </div>
+          </div>
+
+          <!-- System (shown at >= 960px container width) -->
+          <div class="hidden @[960px]:block min-w-0">
+            <div class="text-[11px] text-fg-muted truncate">{{ t('agents.sidebar.colSystem') }}</div>
+            <div class="text-xs font-mono text-fg truncate">{{ formatOSLabel(wk) }}</div>
+          </div>
+
+          <!-- Uptime (shown at >= 700px container width) -->
+          <div class="hidden @[700px]:block min-w-0">
+            <div class="text-[11px] text-fg-muted truncate">{{ t('agents.sidebar.colUptime') }}</div>
+            <div
+              :title="wk.metrics?.uptimeSec ? formatDuration(wk.metrics.uptimeSec) : ''"
+              class="text-xs font-mono text-fg tabular-nums truncate"
+            >
+              {{ wk.metrics?.uptimeSec ? formatCompactUptime(wk.metrics.uptimeSec) : '-' }}
+            </div>
+          </div>
+
+          <!-- Metrics Columns -->
+          <template v-if="wk.metrics">
+            <!-- CPU -->
+            <div class="hidden @[700px]:block min-w-0 space-y-1 font-mono tabular-nums">
+              <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colCpu') }}</div>
+              <div
+                :class="wk.metrics.cpuPercent >= 85 ? 'text-rose-500' : 'text-fg'"
+                class="text-xs font-semibold truncate"
+              >
+                {{ wk.metrics.cpuPercent.toFixed(2) }}%
+              </div>
+              <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
+                <div
+                  :class="cpuBarClass(wk.metrics.cpuPercent)"
+                  :style="{ width: `${Math.min(100, wk.metrics.cpuPercent)}%` }"
+                  class="h-full rounded-full transition-all"
+                />
+              </div>
+            </div>
+
+            <!-- Mem -->
+            <div class="hidden @[700px]:block min-w-0 space-y-1 font-mono tabular-nums">
+              <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colMem') }}</div>
+              <div
+                :class="getMemPercent(wk.metrics) >= 85 ? 'text-rose-500' : 'text-fg'"
+                class="text-xs font-semibold truncate"
+              >
+                {{ getMemPercent(wk.metrics).toFixed(2) }}%
+              </div>
+              <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
+                <div
+                  :class="memBarClass(getMemPercent(wk.metrics))"
+                  :style="{ width: `${getMemPercent(wk.metrics)}%` }"
+                  class="h-full rounded-full transition-all"
+                />
+              </div>
+            </div>
+
+            <!-- Disk -->
+            <div class="hidden @[700px]:block min-w-0 space-y-1 font-mono tabular-nums">
+              <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colDisk') }}</div>
+              <div class="text-xs font-semibold text-fg truncate">
+                {{ wk.metrics.diskTotalBytes ? `${getDiskPercent(wk.metrics).toFixed(2)}%` : '-' }}
+              </div>
+              <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
+                <div
+                  v-if="wk.metrics.diskTotalBytes"
+                  :class="diskBarClass(getDiskPercent(wk.metrics))"
+                  :style="{ width: `${getDiskPercent(wk.metrics)}%` }"
+                  class="h-full rounded-full transition-all"
+                />
+              </div>
+            </div>
+
+            <!-- Up Speed -->
+            <div class="hidden @[700px]:block min-w-0 font-mono tabular-nums">
+              <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colUpSpeed') }}</div>
+              <div class="text-xs font-medium text-fg truncate">{{ formatRate(wk.metrics.txBytesPerSec) }}</div>
+            </div>
+
+            <!-- Down Speed -->
+            <div class="hidden @[700px]:block min-w-0 font-mono tabular-nums">
+              <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colDownSpeed') }}</div>
+              <div class="text-xs font-medium text-fg truncate">{{ formatRate(wk.metrics.rxBytesPerSec) }}</div>
+            </div>
+
+            <!-- Total Up (shown at >= 960px container width) -->
+            <div class="hidden @[960px]:block min-w-0 font-mono tabular-nums">
+              <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colTotalUp') }}</div>
+              <div class="text-xs font-medium text-fg truncate">
+                {{ wk.metrics.txTotalBytes ? formatFixedBytes(wk.metrics.txTotalBytes, 2) : '-' }}
+              </div>
+            </div>
+
+            <!-- Total Down (shown at >= 960px container width) -->
+            <div class="hidden @[960px]:block min-w-0 font-mono tabular-nums">
+              <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colTotalDown') }}</div>
+              <div class="text-xs font-medium text-fg truncate">
+                {{ wk.metrics.rxTotalBytes ? formatFixedBytes(wk.metrics.rxTotalBytes, 2) : '-' }}
+              </div>
+            </div>
+
+            <!-- Compact Narrow-Container Metrics Strip (< 700px container width) -->
+            <div
+              class="grid grid-cols-5 gap-2 @[700px]:hidden font-mono tabular-nums text-[11px] pt-1.5 border-t border-line/50"
+            >
+              <div class="min-w-0 space-y-1">
+                <span class="block text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colCpu') }}</span>
+                <span class="font-semibold text-fg block truncate">{{ wk.metrics.cpuPercent.toFixed(2) }}%</span>
+                <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
+                  <div
+                    :class="cpuBarClass(wk.metrics.cpuPercent)"
+                    :style="{ width: `${Math.min(100, wk.metrics.cpuPercent)}%` }"
+                    class="h-full rounded-full"
+                  />
+                </div>
+              </div>
+              <div class="min-w-0 space-y-1">
+                <span class="block text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colMem') }}</span>
+                <span class="font-semibold text-fg block truncate">{{ getMemPercent(wk.metrics).toFixed(2) }}%</span>
+                <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
+                  <div
+                    :class="memBarClass(getMemPercent(wk.metrics))"
+                    :style="{ width: `${getMemPercent(wk.metrics)}%` }"
+                    class="h-full rounded-full"
+                  />
+                </div>
+              </div>
+              <div class="min-w-0 space-y-1">
+                <span class="block text-[11px] font-sans text-fg-muted truncate">{{
+                  t('agents.sidebar.colDisk')
+                }}</span>
+                <span class="font-semibold text-fg block truncate">{{
+                  wk.metrics.diskTotalBytes ? `${getDiskPercent(wk.metrics).toFixed(2)}%` : '-'
+                }}</span>
+                <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
+                  <div
+                    v-if="wk.metrics.diskTotalBytes"
+                    :class="diskBarClass(getDiskPercent(wk.metrics))"
+                    :style="{ width: `${getDiskPercent(wk.metrics)}%` }"
+                    class="h-full rounded-full"
+                  />
+                </div>
+              </div>
+              <div class="min-w-0 space-y-1">
+                <span class="block text-[11px] font-sans text-fg-muted truncate">{{
+                  t('agents.sidebar.colUpSpeed')
+                }}</span>
+                <span class="text-fg truncate block">{{ formatRate(wk.metrics.txBytesPerSec) }}</span>
+              </div>
+              <div class="min-w-0 space-y-1">
+                <span class="block text-[11px] font-sans text-fg-muted truncate">{{
+                  t('agents.sidebar.colDownSpeed')
+                }}</span>
+                <span class="text-fg truncate block">{{ formatRate(wk.metrics.rxBytesPerSec) }}</span>
+              </div>
+            </div>
+          </template>
+
+          <div v-else class="@[700px]:col-span-5 @[960px]:col-span-7 text-[11px] font-mono text-fg-muted">
+            {{ wk.online ? '-' : t('agents.sidebar.offlineStatus') }}
+          </div>
+
+          <ChevronRight
+            class="hidden @[700px]:block h-3.5 w-3.5 text-fg-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-fg justify-self-end"
+          />
+        </button>
+      </div>
     </div>
   </section>
 </template>

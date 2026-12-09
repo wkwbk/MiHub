@@ -4,7 +4,8 @@ import { Activity, Globe2, Pencil, Plus, Search, Trash2, Zap } from '@lucide/vue
 import { useI18n } from '@/i18n/index.js';
 import { deleteAgentOutbound, testAgentOutbounds, toggleAgentOutbound } from '@/lib/agent-api.js';
 import { Switch } from '@/components/ui/switch/index.js';
-import { countryCodeToFlag, formatIPStrategyLabel, formatLatencyBadgeClass } from './constants.js';
+import CountryFlag from '@/components/shared/CountryFlag.vue';
+import { formatIPStrategyLabel, formatLatencyBadgeClass } from './constants.js';
 import type { GlobalOutboundSpec, OutboundTestResult, WorkerInfo } from './types.js';
 
 const props = defineProps<{
@@ -249,7 +250,7 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
                       v-if="getTestResult(ob)?.country"
                       class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-line bg-inset text-[11px] text-fg"
                     >
-                      <span>{{ countryCodeToFlag(getTestResult(ob)!.country) }}</span>
+                      <CountryFlag :code="getTestResult(ob)!.country" decorative size="xs" />
                       <span class="font-mono">{{ getTestResult(ob)!.country }}</span>
                     </span>
                   </div>

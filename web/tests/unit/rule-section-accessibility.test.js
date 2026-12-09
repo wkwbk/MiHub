@@ -23,19 +23,23 @@ describe('RuleSection accessibility', () => {
     expect(wrapper.find('#sub-edit-rule-content').exists()).toBe(true);
   });
 
-  it('exposes pressed state for mode and selectable tag buttons', () => {
+  it('exposes pressed state for mode and selectable tag buttons and renders CountryFlag for regions', () => {
     const wrapper = mount(RuleSection, {
       props: {
         ...props,
         isRuleExpanded: true,
         ruleMode: 'exclude',
-        presetRegions: [{ pattern: 'cn', label: '中国', icon: '🇨🇳' }],
+        presetRegions: [
+          { pattern: 'cn', label: '中国', flagCode: 'CN' },
+          { pattern: 'hk', label: '香港', icon: '🇭🇰' },
+        ],
         isSelected: (pattern) => pattern === 'cn',
       },
     });
     expect(wrapper.find('button').text()).toBeTruthy();
     expect(wrapper.findAll('button[aria-pressed="true"]')).toHaveLength(2);
-    expect(wrapper.findAll('button[aria-pressed="false"]')).toHaveLength(1);
+    expect(wrapper.findAll('button[aria-pressed="false"]')).toHaveLength(2);
+    expect(wrapper.findAll('[data-testid="country-flag"]').map((el) => el.text())).toEqual(['🇨🇳', '🇭🇰']);
   });
 
   it('associates invalid textarea with its error message', () => {

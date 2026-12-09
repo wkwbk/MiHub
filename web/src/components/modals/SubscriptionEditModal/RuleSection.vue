@@ -5,12 +5,15 @@ import type { EditableSubscriptionForm } from '@/composables/useSubscriptionForm
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { ChevronRight, X } from '@lucide/vue';
 import { Textarea } from '@/components/ui/textarea/index.js';
+import CountryFlag from '@/components/shared/CountryFlag.vue';
+import { countryCodeToFlagEmoji } from '@/utils/country-flag.js';
 import { useI18n } from '@/i18n/index.js';
 
 interface RuleTagOption {
   label: string;
   pattern: string;
   icon?: string;
+  flagCode?: string;
   type?: string;
 }
 
@@ -118,6 +121,8 @@ const handleRemoveExclude = (index: number) => {
     props.removeRule(index, 'exclude');
   }
 };
+
+const hasTagFlag = (tag: RuleTagOption): boolean => Boolean(countryCodeToFlagEmoji(tag.flagCode || tag.icon));
 </script>
 
 <template>
@@ -224,7 +229,7 @@ const handleRemoveExclude = (index: number) => {
                 :key="tag.pattern"
                 :aria-pressed="isSelected(tag.pattern)"
                 :class="[
-                  'px-2.5 py-1 text-xs font-medium rounded-md border transition-all min-h-0! min-w-0! cursor-pointer',
+                  'inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md border transition-all min-h-0! min-w-0! cursor-pointer',
                   isSelected(tag.pattern)
                     ? 'bg-active text-fg border-line-strong'
                     : isOtherSelected(tag.pattern)
@@ -234,7 +239,9 @@ const handleRemoveExclude = (index: number) => {
                 type="button"
                 @click="toggleTag(tag, 'region')"
               >
-                {{ tag.icon }} {{ tag.label }}
+                <CountryFlag v-if="hasTagFlag(tag)" :code="tag.flagCode || tag.icon" decorative size="xs" />
+                <span v-else-if="tag.icon">{{ tag.icon }}</span>
+                <span>{{ tag.label }}</span>
               </button>
             </div>
           </div>
@@ -333,7 +340,9 @@ const handleRemoveExclude = (index: number) => {
                   :key="'keep-' + index"
                   class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-md border border-line bg-surface text-fg min-h-0! min-w-0!"
                 >
-                  {{ rule.icon ? rule.icon + ' ' : '' }}{{ rule.label }}
+                  <CountryFlag v-if="hasTagFlag(rule)" :code="rule.flagCode || rule.icon" decorative size="xs" />
+                  <span v-else-if="rule.icon">{{ rule.icon }}</span>
+                  <span>{{ rule.label }}</span>
                   <button
                     :aria-label="t('operators.removeRule')"
                     class="hover:text-red-500 text-fg-muted transition-colors cursor-pointer min-h-0! min-w-0!"
@@ -361,7 +370,9 @@ const handleRemoveExclude = (index: number) => {
                   :key="'exclude-' + index"
                   class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-md border border-line bg-surface text-fg min-h-0! min-w-0!"
                 >
-                  {{ rule.icon ? rule.icon + ' ' : '' }}{{ rule.label }}
+                  <CountryFlag v-if="hasTagFlag(rule)" :code="rule.flagCode || rule.icon" decorative size="xs" />
+                  <span v-else-if="rule.icon">{{ rule.icon }}</span>
+                  <span>{{ rule.label }}</span>
                   <button
                     :aria-label="t('operators.removeRule')"
                     class="hover:text-red-500 text-fg-muted transition-colors cursor-pointer min-h-0! min-w-0!"

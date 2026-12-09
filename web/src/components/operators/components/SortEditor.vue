@@ -4,6 +4,7 @@ import { ChevronDown, ChevronUp, X } from '@lucide/vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { useI18n } from '@/i18n/index.js';
 import draggable from 'vuedraggable';
+import CountryFlag from '@/components/shared/CountryFlag.vue';
 import { REGION_EMOJI } from '@/core/node/region-emoji.js';
 import type { OperatorSortKey, OperatorSortParams } from '@/core/types.js';
 
@@ -155,9 +156,9 @@ const updateKeyField = (index: number, field: 'key' | 'order', value: string): v
   stashedCustomOrders.value = nextStashed;
 };
 
-const getRegionEmoji = (region: string): string => {
-  if (!region) return '🌐';
-  return (REGION_EMOJI as Record<string, string>)[region] || '🌍';
+const getRegionFlagInput = (region: string): string => {
+  if (!region) return '';
+  return (REGION_EMOJI as Record<string, string>)[region] || '';
 };
 
 const getTagsList = (item: OperatorSortKey): TagItem[] => {
@@ -274,7 +275,7 @@ const regionLabels: Record<string, string> = {
 };
 const displayTagName = (item: OperatorSortKey, name: string): string =>
   item.key === 'region'
-    ? `${getRegionEmoji(name)} ${t('operators.regionLabel', { region: locale.value === 'en-US' ? regionLabels[name] || name : name })}`
+    ? t('operators.regionLabel', { region: locale.value === 'en-US' ? regionLabels[name] || name : name })
     : name;
 </script>
 
@@ -428,6 +429,12 @@ const displayTagName = (item: OperatorSortKey, name: string): string =>
                 class="cursor-grab active:cursor-grabbing inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-transparent border border-line font-mono text-xs text-fg-muted font-semibold hover:bg-hover hover:text-fg transition-colors select-none"
               >
                 <span v-if="item.key === 'regex'" class="opacity-60 font-mono">{{ index + 1 }}.</span>
+                <CountryFlag
+                  v-if="item.key === 'region'"
+                  :code="getRegionFlagInput(element.name)"
+                  decorative
+                  size="xs"
+                />
                 <span>{{ displayTagName(item, element.name) }}</span>
                 <button
                   v-if="item.key === 'regex'"

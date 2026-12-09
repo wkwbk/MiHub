@@ -11,6 +11,7 @@ import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { downloadDataUrlFile } from '@/utils/import-file.js';
 import { renderQrCodeToCanvas, sanitizeQrFilename } from '@/utils/qrcode.js';
 import { formatInspectCountryDisplay } from '@/composables/manual-nodes/country-display.js';
+import CountryFlag from '@/components/shared/CountryFlag.vue';
 import {
   getIpFamily,
   isDualStackDirectInspect,
@@ -24,6 +25,7 @@ interface NetworkDisplayItem {
   label: string;
   display: string;
   copyable: boolean;
+  flagCode?: string;
 }
 
 const props = withDefaults(
@@ -166,8 +168,9 @@ const networkItems = computed<NetworkDisplayItem[]>(() => {
       items.push({
         key: 'network.entryRegion',
         label: t('manualNodes.entryRegion'),
-        display: `${formatted.flag ? `${formatted.flag} ` : ''}${formatted.name} (${formatted.code})`,
+        display: `${formatted.name} (${formatted.code})`,
         copyable: false,
+        flagCode: entryCode,
       });
     }
     if (asn) {
@@ -194,8 +197,9 @@ const networkItems = computed<NetworkDisplayItem[]>(() => {
       items.push({
         key: 'network.exitRegion',
         label: t('manualNodes.exitRegion'),
-        display: `${formatted.flag ? `${formatted.flag} ` : ''}${formatted.name} (${formatted.code})`,
+        display: `${formatted.name} (${formatted.code})`,
         copyable: false,
+        flagCode: exitCode,
       });
     }
     if (exitAsn) {
@@ -226,8 +230,9 @@ const networkItems = computed<NetworkDisplayItem[]>(() => {
     items.push({
       key: 'network.country',
       label: t('manualNodes.entryRegion'),
-      display: `${formatted.flag ? `${formatted.flag} ` : ''}${formatted.name} (${formatted.code})`,
+      display: `${formatted.name} (${formatted.code})`,
       copyable: false,
+      flagCode: entryCode,
     });
   }
   if (asn) {
@@ -357,8 +362,11 @@ const closeModal = (): void => {
                       {{ item.label }}
                     </span>
                     <div class="flex min-w-0 flex-1 items-start justify-end gap-1.5">
-                      <span class="break-all text-right font-mono leading-5 text-fg">
-                        {{ item.display }}
+                      <span
+                        class="inline-flex items-center justify-end gap-1.5 break-all text-right font-mono leading-5 text-fg"
+                      >
+                        <CountryFlag v-if="item.flagCode" :code="item.flagCode" decorative size="xs" />
+                        <span>{{ item.display }}</span>
                       </span>
                       <button
                         v-if="item.copyable"

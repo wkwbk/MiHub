@@ -57,7 +57,8 @@ describe('manual node relay UI rendering', () => {
     });
 
     const countryBadge = wrapper.get('[data-testid="manual-node-country-badge"]');
-    expect(countryBadge.text()).toContain('🇮🇩 印尼');
+    expect(countryBadge.get('[data-testid="country-flag"]').text()).toBe('🇮🇩');
+    expect(countryBadge.text()).toContain('印尼');
     expect(countryBadge.attributes('title')).toContain('落地: 印尼');
     await countryBadge.trigger('click');
     expect(wrapper.emitted('filter-country')?.[0]).toEqual(['ID']);
@@ -133,6 +134,10 @@ describe('manual node relay UI rendering', () => {
     expect(text).toContain('印尼 (ID)');
     expect(text).toContain('落地 ASN');
     expect(text).toContain('AS17451');
+
+    const flagTexts = wrapper.findAll('[data-testid="country-flag"]').map((el) => el.text());
+    expect(flagTexts).toContain('🇭🇰');
+    expect(flagTexts).toContain('🇮🇩');
   });
 
   it('renders missing-core short pill and exact error tooltip for agent unsupported results on ManualNodeCard', () => {

@@ -227,10 +227,10 @@ export function collectNodeAttributeOptions(
       if (existing) {
         existing.count += 1;
       } else {
-        const { text } = formatInspectCountryDisplay(effectiveCountry);
+        const { name } = formatInspectCountryDisplay(effectiveCountry);
         countryCounts.set(code, {
           value: code,
-          label: text,
+          label: name || code,
           count: 1,
         });
       }

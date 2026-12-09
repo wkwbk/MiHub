@@ -19,6 +19,7 @@ interface RuleTagOption {
   label: string;
   pattern: string;
   icon?: string;
+  flagCode?: string;
 }
 
 interface RuleItem extends RuleTagOption {
@@ -79,14 +80,14 @@ const customKeyword = ref('');
 
 // 预设标签
 const presetRegions = computed<RuleTagOption[]>(() => [
-  { label: t('subscriptions.presets.regions.hk'), pattern: '(香港|HK|Hong Kong)', icon: '🇭🇰' },
-  { label: t('subscriptions.presets.regions.tw'), pattern: '(台湾|TW|Taiwan)', icon: '🇨🇳' },
-  { label: t('subscriptions.presets.regions.jp'), pattern: '(日本|JP|Japan)', icon: '🇯🇵' },
-  { label: t('subscriptions.presets.regions.sg'), pattern: '(新加坡|SG|Singapore)', icon: '🇸🇬' },
-  { label: t('subscriptions.presets.regions.us'), pattern: '(美国|US|USA)', icon: '🇺🇸' },
-  { label: t('subscriptions.presets.regions.kr'), pattern: '(韩国|KR|Korea)', icon: '🇰🇷' },
-  { label: t('subscriptions.presets.regions.de'), pattern: '(德国|DE|Germany)', icon: '🇩🇪' },
-  { label: t('subscriptions.presets.regions.uk'), pattern: '(英国|UK|Britain)', icon: '🇬🇧' },
+  { label: t('subscriptions.presets.regions.hk'), pattern: '(香港|HK|Hong Kong)', flagCode: 'HK' },
+  { label: t('subscriptions.presets.regions.tw'), pattern: '(台湾|TW|Taiwan)', flagCode: 'TW' },
+  { label: t('subscriptions.presets.regions.jp'), pattern: '(日本|JP|Japan)', flagCode: 'JP' },
+  { label: t('subscriptions.presets.regions.sg'), pattern: '(新加坡|SG|Singapore)', flagCode: 'SG' },
+  { label: t('subscriptions.presets.regions.us'), pattern: '(美国|US|USA)', flagCode: 'US' },
+  { label: t('subscriptions.presets.regions.kr'), pattern: '(韩国|KR|Korea)', flagCode: 'KR' },
+  { label: t('subscriptions.presets.regions.de'), pattern: '(德国|DE|Germany)', flagCode: 'DE' },
+  { label: t('subscriptions.presets.regions.uk'), pattern: '(英国|UK|Britain)', flagCode: 'GB' },
 ]);
 
 const presetProtocols: RuleTagOption[] = [
