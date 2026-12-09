@@ -28,12 +28,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.5.0-rc.1)
-  const localChangelog = `🚀 **Agent 用户专属订阅闭环、主机/DNS/证书全链路自动化及门户多客户端模拟预检（预览版）**
-- **Agent 用户 ↔ 专属订阅组闭环与托管节点保护**：支持为 Agent 用户一键创建/跳转绑定专属订阅组（自动按用户生效入站动态生成节点并写入 \`Subscription-Userinfo\` 实时流量与到期头，即使关闭自动同步也可实时拉取）；对 Agent 自动同步的托管节点增加服务端保护与前端锁定标识，防止在手动节点列表误删或误改。
-- **主机一键接入、DNS 智能 Upsert 与主控证书自动下发**：新增一键安装脚本网络探测与镜像回退（支持自动获取公网 IP、自定义 \`PublicHost\` 与引导向导）；Cloudflare 快捷绑定升级为 \`/dns/upsert\` 并可选回写节点主机名；入站编辑器支持直接选用主控托管证书并自动下发与续期同步，面板 TLS 同步支持一键复用主控托管证书及删除占用保护。
-- **订阅门户 18 客户端导入、UA 模拟预检与现代响应头**：门户快捷导入卡片与管理端共享 18 款客户端目录，支持设备平台识别、展开全部客户端及分享策略置灰；新增 Dry-Run「模拟客户端拉取」工具（\`/api/tools/subscription-simulate\`）实时预览各客户端真实导出器兼容性与丢弃节点；扩展 \`OpenClash\` / \`ShellCrash\` / \`SFL\` / \`V2RayTun\` / \`Happ\` / \`FoXray\` / \`Husi\` 识别，并补充 \`Profile-Title\`、\`Profile-Web-Page-Url\`、\`Cache-Control\` 与弱 \`ETag\` / \`304\` 条件请求支持。
-- **底盘加固与细节优化**：加固分享宽限缓存与跨节点证书同步、统一 SAN/UA 校验、完善入站生命周期状态与 Cloudflare DNS 备注/列显示切换及日志中心移动端滚动体验。`;
+  // 当前版本本地更新日志 (v1.5.0-rc.2)
+  const localChangelog = `✨ **Agent 主机自定义分组管理、全站国旗 Emoji 统一与 Windows 自托管兼容及遥测精度优化（预览版）**
+- **Agent 主机自定义分组管理**：新增主控侧自定义分组存储与 API，Agent 主机列表支持按分组标签页筛选与「未分组」视图，新增「管理分组」弹窗（\`HostGroupsModal\`）支持增删改序及批量调整主机归属。
+- **全站国旗 Emoji 统一与 Windows 自托管兼容**：将全站国旗展示统一收口至共享 \`CountryFlag\` 组件与 \`countryCodeToFlagEmoji\` 工具（统一 \`UK -> GB\`、\`TW -> CN\` 规范化）；接入本地离线打包的 \`country-flag-emoji-polyfill\`（\`TwemojiCountryFlags.woff2\`），解决 Windows 浏览器无法显示国旗 Emoji 的问题，同时在手机端与 macOS 保持系统原生 Emoji。
+- **主机遥测数据精度优化**：将主机 CPU、内存、磁盘占用率、实时网速及累计流量统一格式化为两位小数展示，提升监控面板可读性。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
