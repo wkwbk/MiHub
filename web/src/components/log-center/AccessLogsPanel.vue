@@ -23,6 +23,12 @@ interface AccessLogRecord {
   ip?: string;
   format?: string;
   domain?: string;
+  geoInfo?: {
+    country?: string;
+    city?: string;
+    isp?: string;
+    asn?: string;
+  };
   details?: {
     duration?: number;
     totalNodes?: number;
@@ -178,39 +184,28 @@ async function handleClear(): Promise<void> {
       <div v-else-if="filteredLogs.length === 0" class="p-10 text-center text-xs text-fg-subtle">
         {{ t('logsCenter.access.empty') }}
       </div>
-      <div v-else class="divide-y divide-line-subtle max-h-[65vh] overflow-y-auto">
+      <div v-else class="divide-y divide-line-subtle max-h-[65vh] overflow-y-auto overflow-x-hidden overscroll-contain">
         <div
           v-for="(item, idx) in filteredLogs"
           :key="item.id || idx"
-          class="px-3 sm:px-4 py-2.5 hover:bg-hover/60 transition-colors cursor-pointer"
+          class="px-3 sm:px-4 py-2.5 hover:bg-hover/60 transition-colors cursor-pointer min-w-0"
           @click="expandedId = expandedId === (item.id || String(idx)) ? null : item.id || String(idx)"
         >
-          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div class="flex flex-wrap items-center gap-2 min-w-0">
+          <div class="flex items-center justify-between gap-2 min-w-0 text-xs">
+            <div class="flex items-center gap-2 min-w-0 flex-1">
               <span
                 :class="
                   item.status === 'error'
                     ? 'bg-status-danger-bg text-status-danger border-status-danger-border'
                     : 'bg-status-success-bg text-status-success border-status-success-border'
                 "
-                class="rounded border px-1.5 py-0.5 leading-none text-[10px] font-semibold uppercase"
+                class="rounded border px-1.5 py-0.5 leading-none text-[10px] font-semibold uppercase shrink-0"
               >
                 {{ item.status || 'success' }}
               </span>
-              <span class="font-medium text-fg truncate">{{ item.profileName || item.profileId || '-' }}</span>
-              <span
-                v-if="item.format"
-                class="rounded border border-line bg-inset px-1.5 py-0.5 leading-none font-mono text-[11px] text-fg-muted"
-              >
-                {{ item.format }}
-              </span>
-              <span class="text-fg-muted">{{ getClientInfo(item.userAgent || '').name }}</span>
-              <span class="font-mono text-fg-subtle">{{ item.clientIp || item.ip || '-' }}</span>
-              <span v-if="item.details?.totalNodes !== undefined" class="text-fg-subtle">
-                {{ t('logsCenter.access.nodesCount', { count: item.details.totalNodes }) }}
-              </span>
+              <span class="font-medium text-fg truncate min-w-0">{{ item.profileName || item.profileId || '-' }}</span>
             </div>
-            <div class="flex items-center gap-1.5 text-[11px] text-fg-subtle font-mono tabular-nums">
+            <div class="flex items-center gap-1.5 text-[11px] text-fg-subtle font-mono tabular-nums shrink-0">
               <span>{{ formatTime(item.timestamp) }}</span>
               <ChevronDown
                 :class="{ 'rotate-180': expandedId === (item.id || String(idx)) }"
@@ -219,9 +214,38 @@ async function handleClear(): Promise<void> {
             </div>
           </div>
 
+          <div class="mt-1.5 flex flex-wrap items-center gap-1.5 min-w-0 text-[11px]">
+            <span
+              v-if="item.format"
+              class="rounded border border-line bg-inset px-1.5 py-0.5 leading-none font-mono text-fg-muted shrink-0"
+            >
+              {{ item.format }}
+            </span>
+            <span
+              :class="getClientInfo(item.userAgent || '').className"
+              class="rounded px-1.5 py-0.5 leading-none font-medium shrink-0"
+            >
+              {{ getClientInfo(item.userAgent || '').name }}
+            </span>
+            <span
+              class="rounded border border-line-subtle bg-inset/70 px-1.5 py-0.5 leading-none font-mono text-fg-subtle max-w-full min-w-0 break-all"
+            >
+              {{ item.clientIp || item.ip || '-' }}
+            </span>
+            <span
+              v-if="item.geoInfo?.city || item.geoInfo?.country"
+              class="rounded border border-line-subtle bg-inset/70 px-1.5 py-0.5 leading-none text-fg-muted max-w-full min-w-0 break-all"
+            >
+              {{ item.geoInfo.city || item.geoInfo.country }}
+            </span>
+            <span v-if="item.details?.totalNodes !== undefined" class="text-fg-subtle shrink-0">
+              {{ t('logsCenter.access.nodesCount', { count: item.details.totalNodes }) }}
+            </span>
+          </div>
+
           <div
             v-if="expandedId === (item.id || String(idx))"
-            class="mt-2 rounded-md border border-line bg-inset p-2.5 font-mono text-[11px] text-fg-muted"
+            class="mt-2 rounded-md border border-line bg-inset p-2.5 font-mono text-[11px] text-fg-muted min-w-0"
             @click.stop
           >
             <pre class="overflow-x-auto whitespace-pre-wrap break-all">{{ JSON.stringify(item, null, 2) }}</pre>

@@ -1,11 +1,15 @@
 package api_test
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+
+	"github.com/wkwbk/MiHub/internal/logging"
 )
 
 func TestSubscriptionClientWhitelistAndCnCloudBlock(t *testing.T) {
@@ -142,5 +146,80 @@ func TestSubscriptionClientWhitelistAndCnCloudBlock(t *testing.T) {
 	// 8. Known proxy client from overseas Tencent Cloud HK IP -> allowed
 	if sc := fetch("clash-verge/v2.0.0", "43.132.10.20", ""); sc != http.StatusOK {
 		t.Fatalf("expected 200 for overseas HK cloud proxy IP, got %d", sc)
+	}
+
+	// 9. Exclave and v2rayNG (including v2rayNG with text/html Accept) under whitelist + allowBrowser=false -> 200 valid Base64
+	if code, res = doAdminJSON(t, base, http.MethodPatch, "/api/settings", map[string]any{
+		"allowBrowserSubAccess": false,
+	}); code != http.StatusOK {
+		t.Fatalf("patch allowBrowserSubAccess failed: %d %+v", code, res)
+	}
+
+	for _, tc := range []struct {
+		ua     string
+		accept string
+	}{
+		{ua: "Exclave/0.17.80", accept: ""},
+		{ua: "v2rayNG/2.4.5", accept: ""},
+		{ua: "v2rayNG/1.10.32", accept: "text/html, */*"},
+	} {
+		req, _ := http.NewRequest(http.MethodGet, base+"/sub/guardtok", nil)
+		req.Header.Set("User-Agent", tc.ua)
+		req.Header.Set("X-Real-IP", "106.61.241.138")
+		if tc.accept != "" {
+			req.Header.Set("Accept", tc.accept)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("%s request failed: %v", tc.ua, err)
+		}
+		raw, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 for %s, got %d", tc.ua, resp.StatusCode)
+		}
+		decoded, decErr := base64.StdEncoding.DecodeString(strings.TrimSpace(string(raw)))
+		if decErr != nil || !strings.Contains(string(decoded), "vless://") {
+			t.Fatalf("expected valid base64 vless node for %s, err=%v decoded=%q", tc.ua, decErr, string(decoded))
+		}
+	}
+
+	// 10. Rejected requests record structured reason and ua in HTTP logs without leaking headers
+	if sc := fetch("python-requests/2.27.1", "106.61.241.138", ""); sc != http.StatusNotFound {
+		t.Fatalf("expected 404 for python-requests, got %d", sc)
+	}
+	if sc := fetch("clash-verge/v2.0.0", "118.126.124.7", ""); sc != http.StatusNotFound {
+		t.Fatalf("expected 404 for CN cloud IP, got %d", sc)
+	}
+	reqMissing, _ := http.NewRequest(http.MethodGet, base+"/sub/p_missing_token_123", nil)
+	reqMissing.Header.Set("User-Agent", "v2rayNG/2.4.5")
+	reqMissing.Header.Set("X-Real-IP", "106.61.241.138")
+	respMissing, err := http.DefaultClient.Do(reqMissing)
+	if err != nil {
+		t.Fatalf("missing profile request failed: %v", err)
+	}
+	_, _ = io.ReadAll(respMissing.Body)
+	respMissing.Body.Close()
+	if respMissing.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected 404 for missing profile, got %d", respMissing.StatusCode)
+	}
+
+	logsRes := inst.LogManager().Query(logging.QueryOptions{Module: "http", Limit: 50})
+	findRejectLog := func(path, wantReason, wantUA string) bool {
+		for _, ent := range logsRes.Entries {
+			if ent.Attrs["path"] == path && ent.Attrs["reason"] == wantReason && ent.Attrs["ua"] == wantUA {
+				return true
+			}
+		}
+		return false
+	}
+	if !findRejectLog("/sub/guardtok", "client_whitelist_blocked", "python-requests/2.27.1") {
+		t.Fatalf("expected client_whitelist_blocked log with ua, entries=%+v", logsRes.Entries)
+	}
+	if !findRejectLog("/sub/guardtok", "cn_cloud_ip_blocked", "clash-verge/v2.0.0") {
+		t.Fatalf("expected cn_cloud_ip_blocked log with ua, entries=%+v", logsRes.Entries)
+	}
+	if !findRejectLog("/sub/p_missing_token_123", "profile_not_found", "v2rayNG/2.4.5") {
+		t.Fatalf("expected profile_not_found log with ua, entries=%+v", logsRes.Entries)
 	}
 }

@@ -97,6 +97,11 @@ func (rt *Router) tryHandleSubscriptionRequest(w http.ResponseWriter, r *http.Re
 	return true
 }
 
+func writeSubscriptionBlocked(w http.ResponseWriter, r *http.Request, disguise map[string]any, reason string) {
+	setRequestRejectReason(w, reason)
+	WriteDisguiseBlockedResponse(w, r, disguise)
+}
+
 func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, settingsMain map[string]any, match subRouteMatch) {
 	ua := r.Header.Get("User-Agent")
 	q := r.URL.Query()
@@ -115,25 +120,25 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 
 	runGlobalAccessGuards := func() bool {
 		if parseBoolOrDefault(settingsMain, "blockCrawlerSubAccess", true) && subscription.IsCrawlerOrImAgent(ua) {
-			WriteDisguiseBlockedResponse(w, r, disguise)
+			writeSubscriptionBlocked(w, r, disguise, "crawler_blocked")
 			return false
 		}
 
 		isBrowserUA := subscription.IsBrowserAgent(ua)
 		if !allowBrowser && isBrowserUA {
-			WriteDisguiseBlockedResponse(w, r, disguise)
+			writeSubscriptionBlocked(w, r, disguise, "browser_blocked")
 			return false
 		}
 
 		if parseBoolOrDefault(settingsMain, "subClientWhitelistOnly", false) {
 			if !subscription.IsKnownProxyClientAgent(ua) && !(allowBrowser && isBrowserUA) {
-				WriteDisguiseBlockedResponse(w, r, disguise)
+				writeSubscriptionBlocked(w, r, disguise, "client_whitelist_blocked")
 				return false
 			}
 		}
 
 		if parseBoolOrDefault(settingsMain, "blockCnCloudSubAccess", false) && rt.isBlockedDomesticCloudIP(r.Context(), clientIP) {
-			WriteDisguiseBlockedResponse(w, r, disguise)
+			writeSubscriptionBlocked(w, r, disguise, "cn_cloud_ip_blocked")
 			return false
 		}
 		return true
@@ -151,19 +156,19 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 	if match.isProfile {
 		p, found, err := rt.data.GetProfileByLinkID(r.Context(), match.identifier)
 		if err != nil {
-			WriteDisguiseBlockedResponse(w, r, disguise)
+			writeSubscriptionBlocked(w, r, disguise, "profile_lookup_error")
 			return
 		}
 		if found && p != nil {
 			if b, ok := p["enabled"].(bool); ok && !b {
-				WriteDisguiseBlockedResponse(w, r, disguise)
+				writeSubscriptionBlocked(w, r, disguise, "profile_disabled")
 				return
 			}
 			profile = p
 		} else {
 			sh, shFound, shErr := rt.data.GetProfileShareByToken(r.Context(), match.identifier)
 			if shErr != nil || !shFound || sh == nil {
-				WriteDisguiseBlockedResponse(w, r, disguise)
+				writeSubscriptionBlocked(w, r, disguise, "profile_not_found")
 				return
 			}
 			share = sh
@@ -180,11 +185,11 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 			}
 			parentProf, pFound, pErr := rt.data.GetProfileByID(r.Context(), share.ProfileID)
 			if pErr != nil || !pFound || parentProf == nil {
-				WriteDisguiseBlockedResponse(w, r, disguise)
+				writeSubscriptionBlocked(w, r, disguise, "share_parent_not_found")
 				return
 			}
 			if b, ok := parentProf["enabled"].(bool); ok && !b {
-				WriteDisguiseBlockedResponse(w, r, disguise)
+				writeSubscriptionBlocked(w, r, disguise, "share_parent_disabled")
 				return
 			}
 			profile = parentProf
@@ -221,11 +226,11 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 	if share != nil && !verifiedShareCallback {
 		nowMs := time.Now().UnixMilli()
 		if share.ClientPolicy == "proxy_only" && !subscription.IsKnownProxyClientAgent(ua) {
-			WriteDisguiseBlockedResponse(w, r, disguise)
+			writeSubscriptionBlocked(w, r, disguise, "share_proxy_only")
 			return
 		}
 		if len(share.AllowedClients) > 0 && !isPortalCandidate && !matchesAllowedShareClient(ua, share.AllowedClients) {
-			WriteDisguiseBlockedResponse(w, r, disguise)
+			writeSubscriptionBlocked(w, r, disguise, "share_client_not_allowed")
 			return
 		}
 		if share.Passcode != "" {
@@ -237,7 +242,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 				candidateKey = strings.TrimSpace(r.Header.Get("X-Share-Key"))
 			}
 			if rt.isSharePasscodeLocked(r.Context(), share.ID, clientIP) {
-				WriteDisguiseBlockedResponse(w, r, disguise)
+				writeSubscriptionBlocked(w, r, disguise, "share_passcode_locked")
 				return
 			}
 			if !checkSharePasscodeMatch(candidateKey, share.Passcode) {
@@ -292,7 +297,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 					rt.writePortalHTML(w, r, profile, settingsMain, searchParams, builtSubscriptionPipeline{IsExpired: true}, share, denyReason)
 					return
 				}
-				WriteDisguiseBlockedResponse(w, r, disguise)
+				writeSubscriptionBlocked(w, r, disguise, "share_denied:"+denyReason)
 				return
 			}
 			rt.writeShareDeniedResponse(w, r, settingsMain, share, denyReason, targetFormat, subName, match.filename)
@@ -309,7 +314,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 	// Browser access policy & Portal resolution
 	if isPortalCandidate {
 		if !allowBrowser {
-			WriteDisguiseBlockedResponse(w, r, disguise)
+			writeSubscriptionBlocked(w, r, disguise, "portal_browser_blocked")
 			return
 		}
 
@@ -344,7 +349,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 		}
 
 		if share != nil && len(share.AllowedClients) > 0 && !matchesAllowedShareClient(ua, share.AllowedClients) {
-			WriteDisguiseBlockedResponse(w, r, disguise)
+			writeSubscriptionBlocked(w, r, disguise, "share_client_not_allowed")
 			return
 		}
 	}

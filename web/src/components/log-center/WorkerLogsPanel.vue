@@ -281,7 +281,7 @@ onMounted(async () => {
       </div>
       <pre
         v-else
-        class="p-4 font-mono text-xs text-fg leading-relaxed whitespace-pre-wrap break-all max-h-[65vh] overflow-y-auto bg-inset"
+        class="p-4 font-mono text-xs text-fg leading-relaxed whitespace-pre-wrap break-all max-h-[65vh] overflow-y-auto overflow-x-hidden overscroll-contain bg-inset"
         >{{ filteredLines.join('\n') }}</pre>
     </div>
   </div>

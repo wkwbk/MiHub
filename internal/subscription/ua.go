@@ -7,7 +7,7 @@ import (
 )
 
 var (
-	knownProxyClientRe = regexp.MustCompile(`(?i)clash|flclash|flyclash|butterfly|verge|v2ray|v2box|surge|loon|shadowrocket|quantumult|stash|shadowsocks|mihomo|mihomo\.party|meta|nekobox|nekoray|sfi|sfa|sfm|sft|sfra|sing-box|singbox|surfboard|hiddify|karing|egern|sparkle|nyanpasu|yuetu|月兔|cfw|clashforwindows|streisand|passwall|nikki|kitsunebi|potatso`)
+	knownProxyClientRe = regexp.MustCompile(`(?i)clash|flclash|flyclash|butterfly|verge|v2ray|v2box|surge|loon|shadowrocket|quantumult|stash|shadowsocks|mihomo|mihomo\.party|meta|nekobox|nekoray|sfi|sfa|sfm|sft|sfra|sing-box|singbox|surfboard|hiddify|karing|egern|sparkle|nyanpasu|yuetu|月兔|cfw|clashforwindows|streisand|passwall|nikki|kitsunebi|potatso|exclave|sagernet|husi|matsuri|happ|foxray|throne|v2fly|xray`)
 	imOrCrawlerRe      = regexp.MustCompile(`(?i)MicroMessenger|MQQBrowser|QQ/|WeCom|wxwork|DingTalk|Feishu|Lark|AliApp|AlipayClient|baiduboxapp|Baiduspider|Bytespider|BytedanceWebview|Weibo|TBS/|xiaohongshu|\bxhs\b|TelegramBot|WhatsApp|Discordbot|Slackbot|Twitterbot|facebookexternalhit|Facebot|LinkedInBot|SkypeUriPreview|HeadlessChrome|PhantomJS|Puppeteer|Playwright|Selenium`)
 	browserMozillaRe   = regexp.MustCompile(`(?i)Mozilla`)
 	browserEngineRe    = regexp.MustCompile(`(?i)Chrome|Safari|Edge|Opera|Firefox|Via|UCBrowser|Quark|MQQBrowser|Konqueror`)
@@ -174,6 +174,7 @@ func DetermineTargetFormat(userAgent string, searchParams map[string]string) str
 		{"shadowrocket", "base64"},
 		{"v2rayn", "base64"},
 		{"v2rayng", "base64"},
+		{"exclave", "base64"},
 		{"loon", "loon"},
 		{"quantumult x", "quanx"},
 		{"quantumult%20x", "quanx"},

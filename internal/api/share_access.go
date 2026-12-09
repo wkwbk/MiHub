@@ -43,7 +43,7 @@ func matchesAllowedShareClient(ua string, allowed []string) bool {
 				return true
 			}
 		case "singbox", "sing-box":
-			if containsAny(lower, "sing-box", "singbox", "sfa/", "sfi/", "sfm/", "sft/", "sfra", "hiddify") {
+			if containsAny(lower, "sing-box", "singbox", "sfa/", "sfi/", "sfm/", "sft/", "sfra", "hiddify", "exclave", "sagernet", "husi") {
 				return true
 			}
 		case "shadowrocket":
@@ -67,7 +67,7 @@ func matchesAllowedShareClient(ua string, allowed []string) bool {
 				return true
 			}
 		case "v2ray":
-			if containsAny(lower, "v2ray", "v2box", "streisand", "nekobox", "nekoray", "passwall", "kitsunebi", "potatso") {
+			if containsAny(lower, "v2ray", "v2box", "streisand", "nekobox", "nekoray", "passwall", "kitsunebi", "potatso", "exclave", "sagernet", "husi", "matsuri", "happ", "foxray", "throne") {
 				return true
 			}
 		}
@@ -218,6 +218,9 @@ func (rt *Router) writeShareDeniedResponse(
 	reason, targetFormat, subName, matchFilename string,
 ) {
 	if share == nil || share.FailAction != "notice_node" {
+		if strings.TrimSpace(reason) != "" {
+			setRequestRejectReason(w, "share_denied:"+strings.TrimSpace(reason))
+		}
 		disguise, _ := settingsMain["disguise"].(map[string]any)
 		WriteDisguiseBlockedResponse(w, r, disguise)
 		return

@@ -165,7 +165,7 @@ function formatTime(iso?: string): string {
 
 function summarizeAttrs(attrs?: Record<string, unknown>): Array<[string, string]> {
   if (!attrs) return [];
-  const preferred = ['method', 'path', 'status', 'reason', 'duration_ms', 'ip', 'op', 'err', 'origin', 'host'];
+  const preferred = ['method', 'path', 'status', 'reason', 'ua', 'duration_ms', 'ip', 'op', 'err', 'origin', 'host'];
   const keys = Object.keys(attrs);
   keys.sort((a, b) => {
     const ia = preferred.indexOf(a);
@@ -180,6 +180,30 @@ function summarizeAttrs(attrs?: Record<string, unknown>): Array<[string, string]
     const str = typeof raw === 'string' ? raw : JSON.stringify(raw);
     return [k, str.length > 72 ? `${str.slice(0, 72)}...` : str];
   });
+}
+
+function attrChipClass(key: string, val: string): string {
+  if (key === 'status') {
+    const code = Number(val);
+    if (Number.isFinite(code)) {
+      if (code >= 500) {
+        return 'border-status-danger-border bg-status-danger-bg text-status-danger';
+      }
+      if (code >= 400) {
+        return 'border-status-warning-border bg-status-warning-bg text-status-warning';
+      }
+      if (code >= 200 && code < 300) {
+        return 'border-status-success-border bg-status-success-bg text-status-success';
+      }
+    }
+  }
+  if (key === 'err') {
+    return 'border-status-danger-border bg-status-danger-bg/60 text-status-danger';
+  }
+  if (key === 'reason') {
+    return 'border-status-warning-border bg-status-warning-bg/60 text-status-warning';
+  }
+  return 'border-line-subtle bg-inset/70 text-fg';
 }
 
 async function loadLogs(): Promise<void> {
@@ -617,17 +641,16 @@ onUnmounted(() => {
         {{ t('logsCenter.system.empty') }}
       </div>
 
-      <div v-else class="divide-y divide-line-subtle max-h-[65vh] overflow-y-auto">
+      <div v-else class="divide-y divide-line-subtle max-h-[65vh] overflow-y-auto overflow-x-hidden overscroll-contain">
         <div
           v-for="item in filteredEntries"
           :key="item.seq"
-          class="px-3 sm:px-4 py-2.5 hover:bg-hover/60 transition-colors cursor-pointer"
+          class="px-3 sm:px-4 py-2.5 hover:bg-hover/60 transition-colors cursor-pointer min-w-0"
           data-testid="system-log-row"
           @click="expandedSeq = expandedSeq === item.seq ? null : item.seq"
         >
-          <div class="flex items-start justify-between gap-2">
-            <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1 font-mono text-xs min-w-0 flex-1">
-              <span class="text-fg-subtle shrink-0 tabular-nums">{{ formatTime(item.time) }}</span>
+          <div class="flex items-center justify-between gap-2 min-w-0">
+            <div class="flex flex-wrap items-center gap-1.5 min-w-0 flex-1 font-mono text-xs">
               <span
                 :class="levelBadgeClass(item.level)"
                 class="inline-flex items-center rounded border px-1.5 py-0.5 leading-none text-[10px] font-semibold uppercase shrink-0"
@@ -642,37 +665,46 @@ onUnmounted(() => {
               <button
                 v-if="item.reqId"
                 :title="t('logsCenter.system.reqIdBadge', { id: item.reqId })"
-                class="rounded border border-line bg-inset px-1.5 py-0.5 leading-none text-[11px] text-status-info hover:border-line-strong shrink-0 cursor-pointer"
+                class="rounded border border-line bg-inset px-1.5 py-0.5 leading-none text-[11px] text-status-info hover:border-line-strong max-w-full truncate cursor-pointer"
                 data-testid="log-reqid-btn"
                 type="button"
                 @click.stop="activeReqId = activeReqId === item.reqId ? '' : item.reqId || ''"
               >
                 {{ item.reqId }}
               </button>
-              <span class="text-fg wrap-break-word font-sans font-medium">{{ item.message }}</span>
             </div>
-            <ChevronDown
-              :class="{ 'rotate-180': expandedSeq === item.seq }"
-              class="h-3.5 w-3.5 text-fg-subtle shrink-0 mt-0.5 transition-transform"
-            />
+            <div class="flex items-center gap-1.5 shrink-0 text-[11px] font-mono tabular-nums text-fg-subtle">
+              <span>{{ formatTime(item.time) }}</span>
+              <ChevronDown
+                :class="{ 'rotate-180': expandedSeq === item.seq }"
+                class="h-3.5 w-3.5 transition-transform"
+              />
+            </div>
           </div>
+
+          <p class="mt-1 text-xs font-medium text-fg leading-snug wrap-break-word min-w-0">{{ item.message }}</p>
 
           <div
             v-if="item.attrs && Object.keys(item.attrs).length > 0"
-            class="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[11px] text-fg-muted pl-1"
+            class="mt-1.5 flex flex-wrap items-center gap-1.5 min-w-0 font-mono text-[11px]"
           >
-            <span v-for="[k, v] in summarizeAttrs(item.attrs)" :key="k">
-              <span class="text-fg-subtle">{{ k }}=</span><span class="text-fg">{{ v }}</span>
+            <span
+              v-for="[k, v] in summarizeAttrs(item.attrs)"
+              :key="k"
+              :class="attrChipClass(k, v)"
+              class="inline-flex items-baseline gap-1 rounded border px-1.5 py-0.5 max-w-full min-w-0 break-all leading-tight"
+            >
+              <span class="opacity-75 shrink-0">{{ k }}=</span><span class="font-medium break-all">{{ v }}</span>
             </span>
           </div>
 
           <div
             v-if="expandedSeq === item.seq"
-            class="mt-2 rounded-md border border-line bg-inset p-2.5 font-mono text-[11px] text-fg space-y-2"
+            class="mt-2 rounded-md border border-line bg-inset p-2.5 font-mono text-[11px] text-fg space-y-2 min-w-0"
             @click.stop
           >
-            <div class="flex items-center justify-between">
-              <span class="text-fg-subtle">#{{ item.seq }} · {{ item.time }}</span>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-fg-subtle break-all">#{{ item.seq }} · {{ item.time }}</span>
               <Button size="sm" type="button" variant="secondary" @click="copyEntry(item)">
                 <Check v-if="copiedSeq === item.seq" class="h-3 w-3" />
                 <Copy v-else class="h-3 w-3" />

@@ -85,6 +85,11 @@ export function getClientInfo(userAgent: string): ClientInfo {
       name: 'Hiddify',
       className: 'bg-sky-50 text-sky-600 dark:bg-sky-900/20 dark:text-sky-300',
     };
+  if (ua.includes('exclave'))
+    return {
+      name: 'Exclave',
+      className: 'bg-teal-50 text-teal-700 dark:bg-teal-900/20 dark:text-teal-300',
+    };
 
   // === Clash 具体变种 (按特异性排序) ===
   if (ua.includes('clashx pro'))
@@ -165,15 +170,15 @@ export function getClientInfo(userAgent: string): ClientInfo {
     };
 
   // === Windows/安卓/其他 ===
-  if (ua.includes('v2rayn'))
-    return {
-      name: 'v2rayN',
-      className: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300',
-    };
   if (ua.includes('v2rayng'))
     return {
       name: 'v2rayNG',
       className: 'bg-green-50 text-green-600 dark:bg-green-900/20 dark:text-green-300',
+    };
+  if (ua.includes('v2rayn'))
+    return {
+      name: 'v2rayN',
+      className: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300',
     };
   if (ua.includes('surfboard'))
     return {

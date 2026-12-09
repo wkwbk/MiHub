@@ -208,36 +208,35 @@ onMounted(() => {
       <div v-else-if="filteredEntries.length === 0" class="p-10 text-center text-xs text-fg-subtle">
         {{ t('logsCenter.audit.empty') }}
       </div>
-      <div v-else class="divide-y divide-line-subtle max-h-[65vh] overflow-y-auto">
+      <div v-else class="divide-y divide-line-subtle max-h-[65vh] overflow-y-auto overflow-x-hidden overscroll-contain">
         <div
           v-for="item in filteredEntries"
           :key="item.id"
-          class="px-3 sm:px-4 py-2.5 hover:bg-hover/60 transition-colors cursor-pointer"
+          class="px-3 sm:px-4 py-2.5 hover:bg-hover/60 transition-colors cursor-pointer min-w-0"
           data-testid="audit-log-row"
           @click="expandedId = expandedId === item.id ? null : item.id"
         >
-          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div class="flex flex-wrap items-center gap-2 min-w-0 font-mono">
+          <div class="flex items-center justify-between gap-2 min-w-0 text-xs">
+            <div class="flex flex-wrap items-center gap-1.5 min-w-0 flex-1 font-mono">
               <span
                 :class="
                   item.status === 'failure'
                     ? 'bg-status-danger-bg text-status-danger border-status-danger-border'
                     : 'bg-status-success-bg text-status-success border-status-success-border'
                 "
-                class="rounded border px-1.5 py-0.5 leading-none text-[10px] font-semibold uppercase"
+                class="rounded border px-1.5 py-0.5 leading-none text-[10px] font-semibold uppercase shrink-0"
               >
                 {{ item.status }}
               </span>
-              <span class="rounded border border-line bg-inset px-1.5 py-0.5 leading-none text-[11px] text-fg-muted">
+              <span
+                class="rounded border border-line bg-inset px-1.5 py-0.5 leading-none text-[11px] text-fg-muted shrink-0"
+              >
                 {{ item.category }}
               </span>
-              <span class="font-semibold text-fg wrap-break-word">{{ item.action }}</span>
-              <span v-if="item.target" class="text-fg-muted wrap-break-word">{{ item.target }}</span>
-              <span class="text-fg-subtle">{{ item.actor }}@{{ item.ip || '-' }}</span>
               <button
                 v-if="item.reqId"
                 :title="t('logsCenter.audit.traceReqId', { id: item.reqId })"
-                class="rounded border border-line bg-inset px-1.5 py-0.5 leading-none text-[11px] text-status-info hover:border-line-strong cursor-pointer"
+                class="rounded border border-line bg-inset px-1.5 py-0.5 leading-none text-[11px] text-status-info hover:border-line-strong max-w-full truncate cursor-pointer"
                 data-testid="audit-reqid-btn"
                 type="button"
                 @click.stop="emit('trace-req-id', item.reqId || '')"
@@ -251,9 +250,15 @@ onMounted(() => {
             </div>
           </div>
 
+          <div class="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1 min-w-0 text-xs font-mono">
+            <span class="font-semibold text-fg wrap-break-word min-w-0">{{ item.action }}</span>
+            <span v-if="item.target" class="text-fg-muted break-all min-w-0">{{ item.target }}</span>
+            <span class="text-fg-subtle break-all min-w-0">{{ item.actor }}@{{ item.ip || '-' }}</span>
+          </div>
+
           <div
             v-if="expandedId === item.id"
-            class="mt-2 rounded-md border border-line bg-inset p-2.5 font-mono text-[11px] text-fg-muted space-y-2"
+            class="mt-2 rounded-md border border-line bg-inset p-2.5 font-mono text-[11px] text-fg-muted space-y-2 min-w-0"
             @click.stop
           >
             <div class="flex justify-end">

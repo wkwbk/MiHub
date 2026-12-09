@@ -489,6 +489,29 @@ func TestProfileSharePasscodeOverridesIPWindowClientPolicyAndCallbackGuard(t *te
 	if r1Again, _ := doShareHTTP(t, http.MethodGet, base+"/sub/iplimit1", "8.8.8.1", "clash-verge/v2.0.0", "", nil); r1Again.StatusCode != http.StatusOK {
 		t.Fatalf("expected IP1 revisit 200, got %d", r1Again.StatusCode)
 	}
+
+	// 3. Exclave permitted by allowedClients for both v2ray and singbox shares
+	code, exV2Res := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profID+"/shares", map[string]any{
+		"token":          "exclavev2",
+		"allowedClients": []string{"v2ray"},
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create exclavev2 failed: %d %+v", code, exV2Res)
+	}
+	if exResp, _ := doShareHTTP(t, http.MethodGet, base+"/sub/exclavev2", "8.8.8.4", "Exclave/0.17.80", "", nil); exResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected Exclave allowed under allowedClients=[v2ray], got %d", exResp.StatusCode)
+	}
+
+	code, exSbRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profID+"/shares", map[string]any{
+		"token":          "exclavesb",
+		"allowedClients": []string{"singbox"},
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create exclavesb failed: %d %+v", code, exSbRes)
+	}
+	if exResp, _ := doShareHTTP(t, http.MethodGet, base+"/sub/exclavesb", "8.8.8.5", "Exclave/0.17.80", "", nil); exResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected Exclave allowed under allowedClients=[singbox], got %d", exResp.StatusCode)
+	}
 }
 
 func TestProfileShareCascadeDeleteAndBackupRoundtrip(t *testing.T) {

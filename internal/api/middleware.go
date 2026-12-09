@@ -81,8 +81,28 @@ const maxCapturedErrBodyBytes = 512
 
 type statusResponseWriter struct {
 	http.ResponseWriter
-	status  int
-	errBody bytes.Buffer
+	status       int
+	errBody      bytes.Buffer
+	rejectReason string
+}
+
+func setRequestRejectReason(w http.ResponseWriter, reason string) {
+	trimmed := strings.TrimSpace(reason)
+	if trimmed == "" || w == nil {
+		return
+	}
+	curr := w
+	for curr != nil {
+		if srw, ok := curr.(*statusResponseWriter); ok {
+			srw.rejectReason = trimmed
+			return
+		}
+		unwrapper, ok := curr.(interface{ Unwrap() http.ResponseWriter })
+		if !ok {
+			break
+		}
+		curr = unwrapper.Unwrap()
+	}
 }
 
 func (w *statusResponseWriter) WriteHeader(code int) {
@@ -190,8 +210,14 @@ func requestLogMiddlewareWithManager(logMgr *logging.Manager, logger *log.Logger
 			httpLog := logMgr.Module("http")
 			ip := auth.ClientIP(reqWithCtx)
 			reason := ""
+			ua := ""
 			if status >= http.StatusBadRequest {
-				reason = extractErrorReason(srw.Header().Get("Content-Type"), srw.errBody.Bytes())
+				if srw.rejectReason != "" {
+					reason = srw.rejectReason
+				} else {
+					reason = extractErrorReason(srw.Header().Get("Content-Type"), srw.errBody.Bytes())
+				}
+				ua = logging.ScrubText(strings.TrimSpace(r.Header.Get("User-Agent")), false, 160)
 			}
 
 			switch {
@@ -200,11 +226,17 @@ func requestLogMiddlewareWithManager(logMgr *logging.Manager, logger *log.Logger
 				if reason != "" {
 					attrs = append(attrs, "reason", reason)
 				}
+				if ua != "" {
+					attrs = append(attrs, "ua", ua)
+				}
 				httpLog.ErrorContext(ctx, "http request failed", attrs...)
 			case status >= http.StatusBadRequest:
 				attrs := []any{"method", r.Method, "path", r.URL.Path, "status", status, "duration_ms", dur.Milliseconds(), "ip", ip}
 				if reason != "" {
 					attrs = append(attrs, "reason", reason)
+				}
+				if ua != "" {
+					attrs = append(attrs, "ua", ua)
 				}
 				if status == http.StatusForbidden {
 					if orig := strings.TrimSpace(r.Header.Get("Origin")); orig != "" {

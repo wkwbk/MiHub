@@ -218,6 +218,24 @@ func TestUserAgentAndVersionDetection(t *testing.T) {
 	if !IsKnownProxyClientAgent("Quantumult%20X/1.4.4") || IsKnownProxyClientAgent("Mozilla/5.0 Chrome/120") {
 		t.Fatalf("IsKnownProxyClientAgent mismatch")
 	}
+	if !IsKnownProxyClientAgent("Exclave/0.17.80") || !IsKnownProxyClientAgent("v2rayNG/2.4.5") {
+		t.Fatalf("expected Exclave/0.17.80 and v2rayNG/2.4.5 recognized as known proxy clients")
+	}
+	if IsCrawlerOrImAgent("Exclave/0.17.80") || IsCrawlerOrImAgent("v2rayNG/2.4.5") {
+		t.Fatalf("proxy clients must not be flagged as crawlers")
+	}
+	if IsBrowserAgent("Exclave/0.17.80") || IsBrowserAgent("v2rayNG/2.4.5") {
+		t.Fatalf("proxy clients must not be flagged as browsers")
+	}
+	if ShouldRouteToBrowserPortal("text/html, */*", "Exclave/0.17.80", nil) || ShouldRouteToBrowserPortal("text/html, */*", "v2rayNG/2.4.5", nil) {
+		t.Fatalf("proxy clients must not route to browser portal even with text/html Accept")
+	}
+	if got := DetermineTargetFormat("Exclave/0.17.80", nil); got != "base64" {
+		t.Fatalf("exclave target mismatch: got %q, want base64", got)
+	}
+	if got := DetermineTargetFormat("v2rayNG/2.4.5", nil); got != "base64" {
+		t.Fatalf("v2rayNG target mismatch: got %q, want base64", got)
+	}
 	if !IsBrowserAgent("Mozilla/5.0 Chrome/120.0.0.0 Safari/537.36") || IsBrowserAgent("Mozilla/5.0 Clash/1.18 Chrome/120") {
 		t.Fatalf("IsBrowserAgent mismatch")
 	}

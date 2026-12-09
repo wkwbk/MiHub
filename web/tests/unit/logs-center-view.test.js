@@ -6,6 +6,7 @@ import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { createI18n } from '@/i18n/index.js';
 import { buildPanelRoutes } from '@/router/index.js';
+import { getClientInfo } from '@/lib/utils.js';
 import LogsCenterView from '@/views/LogsCenterView.vue';
 
 const fetchSystemLogsMock = vi.hoisted(() => vi.fn());
@@ -115,7 +116,11 @@ const SAMPLE_ENTRIES = [
     module: 'csrf',
     message: 'csrf check rejected',
     reqId: 'req-403-abc',
-    attrs: { reason: 'origin_not_allowed', path: '/api/releases/batch' },
+    attrs: {
+      reason: 'origin_not_allowed',
+      ua: 'v2rayNG/2.4.5',
+      path: '/api/releases/batch',
+    },
   },
   {
     seq: 1,
@@ -362,6 +367,20 @@ describe('LogsCenterView', () => {
     await flushPromises();
     expect(fetchSystemLogsMock).toHaveBeenCalledTimes(2);
 
+    // Scroll container prevents horizontal overflow drift on mobile and attr chips wrap cleanly.
+    const scrollBox = wrapper.find('.overflow-y-auto');
+    expect(scrollBox.exists()).toBe(true);
+    expect(scrollBox.classes()).toContain('overflow-x-hidden');
+    expect(wrapper.text()).toContain('ua=');
+    expect(wrapper.text()).toContain('v2rayNG/2.4.5');
+    expect(wrapper.findAll('.break-all').length).toBeGreaterThan(0);
+
     wrapper.unmount();
+  });
+
+  it('detects Exclave and prioritizes v2rayNG over v2rayN in getClientInfo', () => {
+    expect(getClientInfo('Exclave/0.17.80').name).toBe('Exclave');
+    expect(getClientInfo('v2rayNG/2.4.5').name).toBe('v2rayNG');
+    expect(getClientInfo('v2rayN/7.23').name).toBe('v2rayN');
   });
 });

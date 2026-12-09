@@ -151,28 +151,27 @@ onMounted(() => {
       <div v-else-if="filteredReports.length === 0" class="p-10 text-center text-xs text-fg-subtle">
         {{ t('logsCenter.errors.empty') }}
       </div>
-      <div v-else class="divide-y divide-line-subtle max-h-[65vh] overflow-y-auto">
+      <div v-else class="divide-y divide-line-subtle max-h-[65vh] overflow-y-auto overflow-x-hidden overscroll-contain">
         <div
           v-for="report in filteredReports"
           :key="report.id"
-          class="px-3 sm:px-4 py-2.5 hover:bg-hover/60 transition-colors cursor-pointer"
+          class="px-3 sm:px-4 py-2.5 hover:bg-hover/60 transition-colors cursor-pointer min-w-0"
           data-testid="error-report-row"
           @click="expandedId = expandedId === report.id ? null : report.id"
         >
-          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div class="flex flex-wrap items-center gap-2 min-w-0">
+          <div class="flex items-center justify-between gap-2 min-w-0 text-xs">
+            <div class="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
               <span
-                class="rounded border border-status-danger-border bg-status-danger-bg px-1.5 py-0.5 leading-none text-[10px] font-semibold text-status-danger"
+                class="rounded border border-status-danger-border bg-status-danger-bg px-1.5 py-0.5 leading-none text-[10px] font-semibold text-status-danger shrink-0"
               >
                 ERR
               </span>
               <span
                 v-if="report.context"
-                class="rounded border border-line bg-inset px-1.5 py-0.5 leading-none font-mono text-[11px] text-fg-muted"
+                class="rounded border border-line bg-inset px-1.5 py-0.5 leading-none font-mono text-[11px] text-fg-muted max-w-full truncate"
               >
                 {{ report.context }}
               </span>
-              <span class="font-medium text-fg wrap-break-word">{{ report.message || 'Unknown error' }}</span>
             </div>
             <div class="flex items-center gap-1.5 text-[11px] text-fg-subtle font-mono tabular-nums shrink-0">
               <span>{{ formatTime(report) }}</span>
@@ -183,14 +182,21 @@ onMounted(() => {
             </div>
           </div>
 
-          <div v-if="report.url || report.ip" class="mt-1 flex flex-wrap gap-x-3 font-mono text-[11px] text-fg-subtle">
-            <span v-if="report.url">{{ report.url }}</span>
-            <span v-if="report.ip">{{ report.ip }}</span>
+          <p class="mt-1 text-xs font-medium text-fg leading-snug wrap-break-word min-w-0">
+            {{ report.message || 'Unknown error' }}
+          </p>
+
+          <div
+            v-if="report.url || report.ip"
+            class="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[11px] text-fg-subtle min-w-0"
+          >
+            <span v-if="report.url" class="break-all min-w-0">{{ report.url }}</span>
+            <span v-if="report.ip" class="break-all min-w-0">{{ report.ip }}</span>
           </div>
 
           <div
             v-if="expandedId === report.id"
-            class="mt-2 rounded-md border border-line bg-inset p-3 space-y-2 text-xs"
+            class="mt-2 rounded-md border border-line bg-inset p-3 space-y-2 text-xs min-w-0"
             @click.stop
           >
             <div class="flex justify-end">
