@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"io"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -2063,5 +2064,309 @@ func TestDNSProvidersMultiCloudflareCRUDMigrationAndCertBinding(t *testing.T) {
 	srv3.mu.RUnlock()
 	if syncedTok != tokenB || len(providersAfterSync) != 1 || providersAfterSync[0].TokenHint != maskSecretToken(tokenB) {
 		t.Fatalf("expected cf config sync to update default provider tokenHint, got %+v", providersAfterSync)
+	}
+}
+
+func TestCloudflareDNSBatchEndpoint(t *testing.T) {
+	dir := t.TempDir()
+	srv, err := NewMasterServer("worker-tok", "", dir)
+	if err != nil {
+		t.Fatalf("NewMasterServer: %v", err)
+	}
+	t.Cleanup(func() { _ = srv.Close() })
+
+	var lastToken string
+	var lastBody map[string]any
+	var failUpstream bool
+	cfSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		lastToken = strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if r.Method == http.MethodGet && r.URL.Path == "/user/tokens/verify" {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"success": true,
+				"result":  map[string]any{"status": "active"},
+			})
+			return
+		}
+		if r.Method != http.MethodPost || r.URL.Path != "/zones/z-1/dns_records/batch" {
+			http.NotFound(w, r)
+			return
+		}
+		if failUpstream {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "errors": []map[string]any{{"message": "cf batch error"}}})
+			return
+		}
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatalf("decode cf batch body: %v", err)
+		}
+		lastBody = body
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"success": true,
+			"result": map[string]any{
+				"deletes": []any{},
+				"patches": []any{},
+				"puts":    []any{},
+				"posts":   []any{},
+			},
+		})
+	}))
+	defer cfSrv.Close()
+	srv.cfBaseURL = cfSrv.URL
+
+	// Configure default provider A and second provider B
+	provARec := httptest.NewRecorder()
+	srv.handleDNSProviders(provARec, httptest.NewRequest(http.MethodPost, "/api/v1/dns-providers", strings.NewReader(`{"name":"Primary","type":"cloudflare","apiToken":"tok-primary","isDefault":true}`)))
+	if provARec.Code != http.StatusCreated {
+		t.Fatalf("create provider A failed (%d): %s", provARec.Code, provARec.Body.String())
+	}
+	provBRec := httptest.NewRecorder()
+	srv.handleDNSProviders(provBRec, httptest.NewRequest(http.MethodPost, "/api/v1/dns-providers", strings.NewReader(`{"name":"Team","type":"cloudflare","apiToken":"tok-team"}`)))
+	if provBRec.Code != http.StatusCreated {
+		t.Fatalf("create provider B failed (%d): %s", provBRec.Code, provBRec.Body.String())
+	}
+	var provBResp struct {
+		Provider struct {
+			ID string `json:"id"`
+		} `json:"provider"`
+	}
+	_ = json.Unmarshal(provBRec.Body.Bytes(), &provBResp)
+	idB := provBResp.Provider.ID
+
+	// 1. Wrong HTTP method -> 405
+	getRec := httptest.NewRecorder()
+	srv.handleCloudflareZoneSubroutes(getRec, httptest.NewRequest(http.MethodGet, "/api/v1/cloudflare/zones/z-1/dns/batch", nil))
+	if getRec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("expected 405 for GET /batch, got %d", getRec.Code)
+	}
+
+	// 2. Validation failures -> 400
+	emptyIDsRec := httptest.NewRecorder()
+	srv.handleCloudflareZoneSubroutes(emptyIDsRec, httptest.NewRequest(http.MethodPost, "/api/v1/cloudflare/zones/z-1/dns/batch", strings.NewReader(`{"action":"delete","ids":["  "]}`)))
+	if emptyIDsRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for empty ids, got %d", emptyIDsRec.Code)
+	}
+	badActRec := httptest.NewRecorder()
+	srv.handleCloudflareZoneSubroutes(badActRec, httptest.NewRequest(http.MethodPost, "/api/v1/cloudflare/zones/z-1/dns/batch", strings.NewReader(`{"action":"unknown","ids":["r1"]}`)))
+	if badActRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for unsupported action, got %d", badActRec.Code)
+	}
+	badTTLRec := httptest.NewRecorder()
+	srv.handleCloudflareZoneSubroutes(badTTLRec, httptest.NewRequest(http.MethodPost, "/api/v1/cloudflare/zones/z-1/dns/batch", strings.NewReader(`{"action":"set_ttl","ids":["r1"],"ttl":30}`)))
+	if badTTLRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid ttl=30, got %d", badTTLRec.Code)
+	}
+	nilTTLRec := httptest.NewRecorder()
+	srv.handleCloudflareZoneSubroutes(nilTTLRec, httptest.NewRequest(http.MethodPost, "/api/v1/cloudflare/zones/z-1/dns/batch", strings.NewReader(`{"action":"set_ttl","ids":["r1"]}`)))
+	if nilTTLRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for missing ttl, got %d", nilTTLRec.Code)
+	}
+
+	// 3. proxy_on + providerId routing + ID deduplication
+	proxyOnRec := httptest.NewRecorder()
+	srv.handleCloudflareZoneSubroutes(proxyOnRec, httptest.NewRequest(http.MethodPost, "/api/v1/cloudflare/zones/z-1/dns/batch?providerId="+idB, strings.NewReader(`{"action":"proxy_on","ids":["r1","r1","r2"]}`)))
+	if proxyOnRec.Code != http.StatusOK {
+		t.Fatalf("proxy_on failed (%d): %s", proxyOnRec.Code, proxyOnRec.Body.String())
+	}
+	if lastToken != "tok-team" {
+		t.Fatalf("expected providerId=%s token tok-team, got %q", idB, lastToken)
+	}
+	patches, _ := lastBody["patches"].([]any)
+	if len(patches) != 2 {
+		t.Fatalf("expected 2 deduplicated patches, got %+v", lastBody)
+	}
+	firstPatch, _ := patches[0].(map[string]any)
+	if firstPatch["id"] != "r1" || firstPatch["proxied"] != true {
+		t.Fatalf("unexpected proxy_on patch payload: %+v", firstPatch)
+	}
+
+	// 4. proxy_off
+	proxyOffRec := httptest.NewRecorder()
+	srv.handleCloudflareZoneSubroutes(proxyOffRec, httptest.NewRequest(http.MethodPost, "/api/v1/cloudflare/zones/z-1/dns/batch", strings.NewReader(`{"action":"proxy_off","ids":["r3"]}`)))
+	if proxyOffRec.Code != http.StatusOK {
+		t.Fatalf("proxy_off failed (%d): %s", proxyOffRec.Code, proxyOffRec.Body.String())
+	}
+	if lastToken != "tok-primary" {
+		t.Fatalf("expected default provider token tok-primary, got %q", lastToken)
+	}
+	patches, _ = lastBody["patches"].([]any)
+	if len(patches) != 1 || patches[0].(map[string]any)["proxied"] != false {
+		t.Fatalf("unexpected proxy_off patch payload: %+v", lastBody)
+	}
+
+	// 5. set_ttl
+	ttlRec := httptest.NewRecorder()
+	srv.handleCloudflareZoneSubroutes(ttlRec, httptest.NewRequest(http.MethodPost, "/api/v1/cloudflare/zones/z-1/dns/batch", strings.NewReader(`{"action":"set_ttl","ids":["r4"],"ttl":300}`)))
+	if ttlRec.Code != http.StatusOK {
+		t.Fatalf("set_ttl failed (%d): %s", ttlRec.Code, ttlRec.Body.String())
+	}
+	patches, _ = lastBody["patches"].([]any)
+	if len(patches) != 1 || patches[0].(map[string]any)["ttl"] != float64(300) {
+		t.Fatalf("unexpected set_ttl patch payload: %+v", lastBody)
+	}
+
+	// 6. delete
+	delRec := httptest.NewRecorder()
+	srv.handleCloudflareZoneSubroutes(delRec, httptest.NewRequest(http.MethodPost, "/api/v1/cloudflare/zones/z-1/dns/batch", strings.NewReader(`{"action":"delete","ids":["r5","r6"]}`)))
+	if delRec.Code != http.StatusOK {
+		t.Fatalf("delete failed (%d): %s", delRec.Code, delRec.Body.String())
+	}
+	deletes, _ := lastBody["deletes"].([]any)
+	if len(deletes) != 2 || deletes[0].(map[string]any)["id"] != "r5" || deletes[1].(map[string]any)["id"] != "r6" {
+		t.Fatalf("unexpected delete payload: %+v", lastBody)
+	}
+
+	// 7. Upstream failure maps cleanly to 502
+	failUpstream = true
+	errRec := httptest.NewRecorder()
+	srv.handleCloudflareZoneSubroutes(errRec, httptest.NewRequest(http.MethodPost, "/api/v1/cloudflare/zones/z-1/dns/batch", strings.NewReader(`{"action":"delete","ids":["r5"]}`)))
+	if errRec.Code != http.StatusBadGateway {
+		t.Fatalf("expected 502 on upstream failure, got %d (%s)", errRec.Code, errRec.Body.String())
+	}
+}
+
+func TestCloudflareDNSImportExportEndpoints(t *testing.T) {
+	dir := t.TempDir()
+	srv, err := NewMasterServer("worker-tok", "", dir)
+	if err != nil {
+		t.Fatalf("NewMasterServer: %v", err)
+	}
+	t.Cleanup(func() { _ = srv.Close() })
+
+	var lastToken string
+	var failUpstream bool
+	var capturedFilename string
+	var capturedContent string
+	var capturedProxied string
+
+	cfSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		lastToken = strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if r.Method == http.MethodGet && r.URL.Path == "/user/tokens/verify" {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"success": true,
+				"result":  map[string]any{"status": "active"},
+			})
+			return
+		}
+		if failUpstream {
+			w.WriteHeader(http.StatusBadGateway)
+			_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "errors": []map[string]any{{"message": "upstream failure"}}})
+			return
+		}
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/zones/z-1/dns_records/export":
+			_, _ = w.Write([]byte("example.com.\t1\tIN\tA\t1.2.3.4\n"))
+		case r.Method == http.MethodPost && r.URL.Path == "/zones/z-1/dns_records/import":
+			if err := r.ParseMultipartForm(4 << 20); err != nil {
+				t.Fatalf("ParseMultipartForm: %v", err)
+			}
+			capturedProxied = r.FormValue("proxied")
+			file, header, err := r.FormFile("file")
+			if err != nil {
+				t.Fatalf("FormFile: %v", err)
+			}
+			defer file.Close()
+			raw, _ := io.ReadAll(file)
+			capturedFilename = header.Filename
+			capturedContent = string(raw)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"success": true,
+				"result": map[string]any{
+					"recs_added":           2,
+					"total_records_parsed": 3,
+				},
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer cfSrv.Close()
+	srv.cfBaseURL = cfSrv.URL
+
+	provARec := httptest.NewRecorder()
+	srv.handleDNSProviders(provARec, httptest.NewRequest(http.MethodPost, "/api/v1/dns-providers", strings.NewReader(`{"name":"Primary","type":"cloudflare","apiToken":"tok-primary","isDefault":true}`)))
+	if provARec.Code != http.StatusCreated {
+		t.Fatalf("create provider A failed (%d): %s", provARec.Code, provARec.Body.String())
+	}
+	provBRec := httptest.NewRecorder()
+	srv.handleDNSProviders(provBRec, httptest.NewRequest(http.MethodPost, "/api/v1/dns-providers", strings.NewReader(`{"name":"Team","type":"cloudflare","apiToken":"tok-team"}`)))
+	if provBRec.Code != http.StatusCreated {
+		t.Fatalf("create provider B failed (%d): %s", provBRec.Code, provBRec.Body.String())
+	}
+	var provBResp struct {
+		Provider struct {
+			ID string `json:"id"`
+		} `json:"provider"`
+	}
+	_ = json.Unmarshal(provBRec.Body.Bytes(), &provBResp)
+	idB := provBResp.Provider.ID
+
+	// 1. Method validation -> 405
+	postExport := httptest.NewRecorder()
+	srv.handleCloudflareZoneSubroutes(postExport, httptest.NewRequest(http.MethodPost, "/api/v1/cloudflare/zones/z-1/dns/export", nil))
+	if postExport.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("expected 405 for POST /export, got %d", postExport.Code)
+	}
+	getImport := httptest.NewRecorder()
+	srv.handleCloudflareZoneSubroutes(getImport, httptest.NewRequest(http.MethodGet, "/api/v1/cloudflare/zones/z-1/dns/import", nil))
+	if getImport.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("expected 405 for GET /import, got %d", getImport.Code)
+	}
+
+	// 2. Empty BIND content -> 400
+	emptyImport := httptest.NewRecorder()
+	srv.handleCloudflareZoneSubroutes(emptyImport, httptest.NewRequest(http.MethodPost, "/api/v1/cloudflare/zones/z-1/dns/import", strings.NewReader(`{"content":"   ","proxied":true}`)))
+	if emptyImport.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for empty BIND import, got %d", emptyImport.Code)
+	}
+
+	// 3. Export with ?providerId= routing
+	expRec := httptest.NewRecorder()
+	srv.handleCloudflareZoneSubroutes(expRec, httptest.NewRequest(http.MethodGet, "/api/v1/cloudflare/zones/z-1/dns/export?providerId="+idB, nil))
+	if expRec.Code != http.StatusOK {
+		t.Fatalf("export failed (%d): %s", expRec.Code, expRec.Body.String())
+	}
+	if lastToken != "tok-team" {
+		t.Fatalf("expected providerId=%s token tok-team, got %q", idB, lastToken)
+	}
+	var expBody struct {
+		Success bool   `json:"success"`
+		Content string `json:"content"`
+	}
+	_ = json.Unmarshal(expRec.Body.Bytes(), &expBody)
+	if !expBody.Success || !strings.Contains(expBody.Content, "1.2.3.4") {
+		t.Fatalf("unexpected export body: %+v", expBody)
+	}
+
+	// 4. Import forwarding multipart payload with default provider
+	impRec := httptest.NewRecorder()
+	srv.handleCloudflareZoneSubroutes(impRec, httptest.NewRequest(http.MethodPost, "/api/v1/cloudflare/zones/z-1/dns/import", strings.NewReader(`{"filename":"example.com.txt","content":"www 300 IN A 5.6.7.8\n","proxied":true}`)))
+	if impRec.Code != http.StatusOK {
+		t.Fatalf("import failed (%d): %s", impRec.Code, impRec.Body.String())
+	}
+	if lastToken != "tok-primary" || capturedFilename != "example.com.txt" || capturedProxied != "true" || !strings.Contains(capturedContent, "5.6.7.8") {
+		t.Fatalf("unexpected import forward: token=%q file=%q proxied=%q body=%q", lastToken, capturedFilename, capturedProxied, capturedContent)
+	}
+	var impBody struct {
+		Success            bool `json:"success"`
+		RecsAdded          int  `json:"recsAdded"`
+		TotalRecordsParsed int  `json:"totalRecordsParsed"`
+	}
+	_ = json.Unmarshal(impRec.Body.Bytes(), &impBody)
+	if !impBody.Success || impBody.RecsAdded != 2 || impBody.TotalRecordsParsed != 3 {
+		t.Fatalf("unexpected import response: %+v", impBody)
+	}
+
+	// 5. Upstream error -> 502
+	failUpstream = true
+	expErrRec := httptest.NewRecorder()
+	srv.handleCloudflareZoneSubroutes(expErrRec, httptest.NewRequest(http.MethodGet, "/api/v1/cloudflare/zones/z-1/dns/export", nil))
+	if expErrRec.Code != http.StatusBadGateway {
+		t.Fatalf("expected 502 on export upstream error, got %d", expErrRec.Code)
+	}
+	impErrRec := httptest.NewRecorder()
+	srv.handleCloudflareZoneSubroutes(impErrRec, httptest.NewRequest(http.MethodPost, "/api/v1/cloudflare/zones/z-1/dns/import", strings.NewReader(`{"content":"www 300 IN A 5.6.7.8","proxied":false}`)))
+	if impErrRec.Code != http.StatusBadGateway {
+		t.Fatalf("expected 502 on import upstream error, got %d", impErrRec.Code)
 	}
 }

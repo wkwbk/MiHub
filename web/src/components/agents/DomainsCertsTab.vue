@@ -2,10 +2,17 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Check,
+  ChevronDown,
   Cloud,
+  Download,
   KeyRound,
   Link2,
   Loader2,
+  Minus,
   Plus,
   RefreshCw,
   Search,
@@ -17,8 +24,10 @@ import {
 import { useI18n } from '@/i18n/index.js';
 import { confirmAction } from '@/composables/useConfirm.js';
 import {
+  batchAgentCloudflareDns,
   deleteAgentCert,
   deleteAgentCloudflareDns,
+  exportAgentCloudflareDns,
   fetchAgentCerts,
   fetchAgentCloudflareDns,
   fetchAgentCloudflareZones,
@@ -30,10 +39,16 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
-import { DropdownMenuItem } from '@/components/ui/dropdown-menu/index.js';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu/index.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
 import CertEditorModal from './modals/CertEditorModal.vue';
 import CertPushModal from './modals/CertPushModal.vue';
+import DnsImportModal from './modals/DnsImportModal.vue';
 import DnsProvidersModal from './modals/DnsProvidersModal.vue';
 import DnsRecordModal from './modals/DnsRecordModal.vue';
 import { BLURRED_IP_CLASS } from './constants.js';
@@ -42,6 +57,9 @@ import type { CloudflareDnsRecord, CloudflareZone, DnsProviderInfo, ManagedCertI
 type DomainsSubTab = 'dns' | 'certs';
 type CertKind = 'dns' | 'custom' | 'worker';
 type CertFilter = 'all' | CertKind;
+type DnsTypeFilter = 'all' | 'A' | 'AAAA' | 'CNAME' | 'TXT';
+type DnsProxyFilter = 'all' | 'proxied' | 'dns-only';
+type DnsSortKey = 'name' | 'type' | 'content' | 'proxied' | 'ttl';
 
 interface UnifiedCertRow {
   id: string;
@@ -115,6 +133,19 @@ const loadingZones = ref(false);
 const records = ref<CloudflareDnsRecord[]>([]);
 const loadingRecords = ref(false);
 const busyRecordId = ref('');
+const selectedDnsIds = ref<string[]>([]);
+const lastClickedDnsIndex = ref<number | null>(null);
+const batchBusy = ref(false);
+const dnsSearchQuery = ref('');
+const dnsTypeFilter = ref<DnsTypeFilter>('all');
+const dnsProxyFilter = ref<DnsProxyFilter>('all');
+const dnsSortKey = ref<DnsSortKey | null>(null);
+const dnsSortDir = ref<'asc' | 'desc'>('asc');
+const dnsImportModalOpen = ref(false);
+const exportingDns = ref(false);
+
+const PROXYABLE_DNS_TYPES = new Set(['A', 'AAAA', 'CNAME']);
+const DNS_NATURAL_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
 // Certificate state & filters
 const certs = ref<ManagedCertInfo[]>([]);
@@ -149,6 +180,116 @@ const activeProviderId = computed(() => selectedProviderId.value || undefined);
 const zoneOptions = computed(() => zones.value.map((z) => ({ value: z.id, label: `${z.name} (${z.status})` })));
 
 const selectedZone = computed(() => zones.value.find((z) => z.id === selectedZoneId.value) || null);
+
+const ttlPresets = computed(() => [
+  { value: 1, label: t('agents.modals.cloudflare.ttlAuto') },
+  { value: 60, label: t('agents.modals.cloudflare.ttl1m') },
+  { value: 300, label: t('agents.modals.cloudflare.ttl5m') },
+  { value: 600, label: t('agents.modals.cloudflare.ttl10m') },
+  { value: 3600, label: t('agents.modals.cloudflare.ttl1h') },
+]);
+
+const hasActiveDnsFilter = computed(
+  () => Boolean(dnsSearchQuery.value.trim()) || dnsTypeFilter.value !== 'all' || dnsProxyFilter.value !== 'all',
+);
+
+const dnsTypeCounts = computed(() => {
+  const counts: Record<DnsTypeFilter, number> = {
+    all: records.value.length,
+    A: 0,
+    AAAA: 0,
+    CNAME: 0,
+    TXT: 0,
+  };
+  for (const r of records.value) {
+    const tName = (r.type || '').toUpperCase();
+    if (tName === 'A' || tName === 'AAAA' || tName === 'CNAME' || tName === 'TXT') {
+      counts[tName] += 1;
+    }
+  }
+  return counts;
+});
+
+function getDnsProxyRank(rec: CloudflareDnsRecord): number {
+  if ((rec.type || '').toUpperCase() === 'TXT') return -1;
+  return rec.proxied ? 2 : 1;
+}
+
+function compareDnsRecords(
+  a: CloudflareDnsRecord,
+  b: CloudflareDnsRecord,
+  key: DnsSortKey,
+  dir: 'asc' | 'desc',
+): number {
+  let cmp = 0;
+  switch (key) {
+    case 'name':
+      cmp = DNS_NATURAL_COLLATOR.compare(a.name || '', b.name || '');
+      break;
+    case 'type':
+      cmp = (a.type || '').localeCompare(b.type || '');
+      break;
+    case 'content':
+      cmp = DNS_NATURAL_COLLATOR.compare(a.content || '', b.content || '');
+      break;
+    case 'proxied':
+      cmp = getDnsProxyRank(a) - getDnsProxyRank(b);
+      break;
+    case 'ttl':
+      cmp = (a.ttl || 1) - (b.ttl || 1);
+      break;
+  }
+  return dir === 'desc' ? -cmp : cmp;
+}
+
+const filteredDnsRecords = computed(() => {
+  const q = dnsSearchQuery.value.trim().toLowerCase();
+  const typeF = dnsTypeFilter.value;
+  const proxyF = dnsProxyFilter.value;
+
+  const matched = records.value.filter((rec) => {
+    const recType = (rec.type || '').toUpperCase();
+    if (typeF !== 'all' && recType !== typeF) return false;
+    if (proxyF === 'proxied' && !rec.proxied) return false;
+    if (proxyF === 'dns-only' && Boolean(rec.proxied)) return false;
+    if (q) {
+      const hit =
+        (rec.name || '').toLowerCase().includes(q) ||
+        (rec.content || '').toLowerCase().includes(q) ||
+        recType.toLowerCase().includes(q);
+      if (!hit) return false;
+    }
+    return true;
+  });
+
+  if (!dnsSortKey.value) return matched;
+  const sortKey = dnsSortKey.value;
+  const sortDir = dnsSortDir.value;
+  return [...matched].sort((a, b) => compareDnsRecords(a, b, sortKey, sortDir));
+});
+
+const selectableDnsIds = computed(() => filteredDnsRecords.value.map((r) => String(r.id || '')).filter(Boolean));
+
+const selectedDnsIdSet = computed(() => new Set(selectedDnsIds.value));
+
+const selectedDnsRecords = computed(() =>
+  filteredDnsRecords.value.filter((r) => r.id && selectedDnsIdSet.value.has(r.id)),
+);
+
+const allDnsSelected = computed(
+  () => selectableDnsIds.value.length > 0 && selectableDnsIds.value.every((id) => selectedDnsIdSet.value.has(id)),
+);
+
+const someDnsSelected = computed(() => selectedDnsIds.value.length > 0 && !allDnsSelected.value);
+
+watch([dnsSearchQuery, dnsTypeFilter, dnsProxyFilter], () => {
+  pruneDnsSelection();
+  lastClickedDnsIndex.value = null;
+});
+
+watch([dnsSortKey, dnsSortDir], () => {
+  lastClickedDnsIndex.value = null;
+});
 
 const unifiedCerts = computed<UnifiedCertRow[]>(() => {
   const rows: UnifiedCertRow[] = [];
@@ -355,6 +496,7 @@ async function loadRecords(zoneId: string, seq?: number) {
   if (!zoneId || !hasCfToken.value) {
     if (targetSeq === loadSeq && reqSeq === recordsLoadSeq && !unmounted && selectedZoneId.value === zoneId) {
       records.value = [];
+      clearDnsSelection();
     }
     if (targetSeq === loadSeq && reqSeq === recordsLoadSeq && !unmounted) {
       loadingRecords.value = false;
@@ -377,6 +519,7 @@ async function loadRecords(zoneId: string, seq?: number) {
       return;
     }
     records.value = Array.isArray(res.records) ? res.records : [];
+    pruneDnsSelection();
   } catch (err) {
     if (
       targetSeq === loadSeq &&
@@ -467,6 +610,9 @@ function handleProviderSelect(providerId: string) {
   selectedZoneId.value = '';
   zones.value = [];
   records.value = [];
+  clearDnsSelection();
+  resetDnsFilters();
+  dnsSortKey.value = null;
   void loadZones();
 }
 
@@ -475,6 +621,9 @@ function handleZoneSelect(zoneId: string) {
   recordsLoadSeq += 1;
   selectedZoneId.value = zoneId;
   records.value = [];
+  clearDnsSelection();
+  resetDnsFilters();
+  dnsSortKey.value = null;
   void loadRecords(zoneId);
 }
 
@@ -673,6 +822,266 @@ async function deleteDnsRecord(rec: CloudflareDnsRecord) {
   }
 }
 
+function clearDnsSelection() {
+  selectedDnsIds.value = [];
+  lastClickedDnsIndex.value = null;
+}
+
+function resetDnsFilters() {
+  dnsSearchQuery.value = '';
+  dnsTypeFilter.value = 'all';
+  dnsProxyFilter.value = 'all';
+}
+
+function toggleDnsSort(key: DnsSortKey) {
+  if (dnsSortKey.value !== key) {
+    dnsSortKey.value = key;
+    dnsSortDir.value = 'asc';
+    return;
+  }
+  if (dnsSortDir.value === 'asc') {
+    dnsSortDir.value = 'desc';
+    return;
+  }
+  dnsSortKey.value = null;
+  dnsSortDir.value = 'asc';
+}
+
+function getDnsAriaSort(key: DnsSortKey): 'ascending' | 'descending' | 'none' {
+  if (dnsSortKey.value !== key) return 'none';
+  return dnsSortDir.value === 'asc' ? 'ascending' : 'descending';
+}
+
+function pruneDnsSelection() {
+  const valid = new Set(selectableDnsIds.value);
+  selectedDnsIds.value = selectedDnsIds.value.filter((id) => valid.has(id));
+  if (
+    filteredDnsRecords.value.length === 0 ||
+    (lastClickedDnsIndex.value !== null && lastClickedDnsIndex.value >= filteredDnsRecords.value.length)
+  ) {
+    lastClickedDnsIndex.value = null;
+  }
+}
+
+function isDnsRowSelected(rec: CloudflareDnsRecord): boolean {
+  return Boolean(rec.id && selectedDnsIdSet.value.has(rec.id));
+}
+
+function toggleSelectAllDns() {
+  selectedDnsIds.value = allDnsSelected.value ? [] : [...selectableDnsIds.value];
+  lastClickedDnsIndex.value = null;
+}
+
+function toggleDnsSelection(index: number, rec: CloudflareDnsRecord, shiftKey: boolean) {
+  const rowId = String(rec.id || '');
+  if (!rowId) return;
+
+  const list = filteredDnsRecords.value;
+  const nextSet = new Set(selectedDnsIds.value);
+  const anchorIdx = lastClickedDnsIndex.value;
+  if (shiftKey && anchorIdx !== null && anchorIdx >= 0 && anchorIdx < list.length) {
+    const anchorId = String(list[anchorIdx]?.id || '');
+    const targetChecked = anchorId ? nextSet.has(anchorId) : !nextSet.has(rowId);
+    const start = Math.min(anchorIdx, index);
+    const end = Math.max(anchorIdx, index);
+    for (let i = start; i <= end; i += 1) {
+      const id = String(list[i]?.id || '');
+      if (!id) continue;
+      if (targetChecked) {
+        nextSet.add(id);
+      } else {
+        nextSet.delete(id);
+      }
+    }
+    selectedDnsIds.value = [...nextSet];
+    return;
+  }
+
+  if (nextSet.has(rowId)) {
+    nextSet.delete(rowId);
+  } else {
+    nextSet.add(rowId);
+  }
+  selectedDnsIds.value = [...nextSet];
+  lastClickedDnsIndex.value = index;
+}
+
+function handleDnsRowClick(index: number, rec: CloudflareDnsRecord, event: MouseEvent) {
+  if (!event.shiftKey || batchBusy.value) return;
+  const target = event.target as HTMLElement | null;
+  if (target?.closest('button, a, input, select, [role="switch"], [role="checkbox"]')) return;
+  toggleDnsSelection(index, rec, true);
+}
+
+async function handleExportDns() {
+  const zoneId = selectedZoneId.value;
+  if (!zoneId || exportingDns.value) return;
+
+  exportingDns.value = true;
+  try {
+    const res = await exportAgentCloudflareDns<{ success?: boolean; content?: string; error?: string }>(
+      zoneId,
+      activeProviderId.value,
+    );
+    if (res && res.success === false) {
+      emit('flash', res.error || t('agents.modals.cloudflare.exportDnsFailed'), true);
+      return;
+    }
+    const content = typeof res.content === 'string' ? res.content : '';
+    const safeZone = (selectedZone.value?.name || zoneId).replace(/[^a-zA-Z0-9._-]+/g, '_');
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${safeZone}.txt`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    emit(
+      'flash',
+      t('agents.modals.cloudflare.exportDnsSuccess', {
+        zone: selectedZone.value?.name || zoneId,
+      }),
+    );
+  } catch (err) {
+    emit('flash', err instanceof Error ? err.message : t('agents.modals.cloudflare.exportDnsFailed'), true);
+  } finally {
+    exportingDns.value = false;
+  }
+}
+
+async function handleBatchProxy(nextProxied: boolean) {
+  const zoneId = selectedZoneId.value;
+  if (!zoneId || batchBusy.value || selectedDnsRecords.value.length === 0) return;
+
+  const targets = selectedDnsRecords.value.filter((r) => r.id && PROXYABLE_DNS_TYPES.has((r.type || '').toUpperCase()));
+  const skipped = selectedDnsRecords.value.length - targets.length;
+  if (targets.length === 0) {
+    emit('flash', t('agents.modals.cloudflare.batchNoProxyableSelected'), true);
+    return;
+  }
+
+  batchBusy.value = true;
+  try {
+    const res = await batchAgentCloudflareDns<{ success?: boolean; error?: string }>(
+      zoneId,
+      {
+        action: nextProxied ? 'proxy_on' : 'proxy_off',
+        ids: targets.map((r) => String(r.id)),
+      },
+      activeProviderId.value,
+    );
+    if (res && res.success === false) {
+      emit('flash', res.error || t('agents.modals.cloudflare.batchDnsFailed'), true);
+      return;
+    }
+    const skippedSuffix = skipped > 0 ? t('agents.modals.cloudflare.batchProxySkippedSuffix', { skipped }) : '';
+    emit(
+      'flash',
+      t(
+        nextProxied ? 'agents.modals.cloudflare.batchProxyOnSuccess' : 'agents.modals.cloudflare.batchProxyOffSuccess',
+        {
+          count: targets.length,
+          skipped: skippedSuffix,
+        },
+      ),
+    );
+    clearDnsSelection();
+    await loadRecords(zoneId);
+  } catch (err) {
+    emit('flash', err instanceof Error ? err.message : t('agents.modals.cloudflare.batchDnsFailed'), true);
+  } finally {
+    batchBusy.value = false;
+  }
+}
+
+async function handleBatchSetTtl(ttl: number) {
+  const zoneId = selectedZoneId.value;
+  if (!zoneId || batchBusy.value || selectedDnsRecords.value.length === 0) return;
+
+  const targets =
+    ttl === 1
+      ? selectedDnsRecords.value.filter((r) => Boolean(r.id))
+      : selectedDnsRecords.value.filter((r) => Boolean(r.id) && !r.proxied);
+  const skipped = selectedDnsRecords.value.length - targets.length;
+  if (targets.length === 0) {
+    emit('flash', t('agents.modals.cloudflare.batchNoTtlEditableSelected'), true);
+    return;
+  }
+
+  const presetLabel = ttlPresets.value.find((p) => p.value === ttl)?.label ?? String(ttl);
+  batchBusy.value = true;
+  try {
+    const res = await batchAgentCloudflareDns<{ success?: boolean; error?: string }>(
+      zoneId,
+      {
+        action: 'set_ttl',
+        ids: targets.map((r) => String(r.id)),
+        ttl,
+      },
+      activeProviderId.value,
+    );
+    if (res && res.success === false) {
+      emit('flash', res.error || t('agents.modals.cloudflare.batchDnsFailed'), true);
+      return;
+    }
+    const skippedSuffix = skipped > 0 ? t('agents.modals.cloudflare.batchTtlSkippedSuffix', { skipped }) : '';
+    emit(
+      'flash',
+      t('agents.modals.cloudflare.batchTtlSuccess', {
+        count: targets.length,
+        ttl: presetLabel,
+        skipped: skippedSuffix,
+      }),
+    );
+    clearDnsSelection();
+    await loadRecords(zoneId);
+  } catch (err) {
+    emit('flash', err instanceof Error ? err.message : t('agents.modals.cloudflare.batchDnsFailed'), true);
+  } finally {
+    batchBusy.value = false;
+  }
+}
+
+async function handleBatchDeleteDns() {
+  const zoneId = selectedZoneId.value;
+  const targets = selectedDnsRecords.value.filter((r) => Boolean(r.id));
+  if (!zoneId || batchBusy.value || targets.length === 0) return;
+
+  const confirmed = await confirmAction({
+    title: t('agents.modals.cloudflare.batchDeleteConfirmTitle'),
+    message: t('agents.modals.cloudflare.batchDeleteConfirmMessage', { count: targets.length }),
+    confirmText: t('agents.modals.cloudflare.batchDeleteDns'),
+    cancelText: t('agents.modals.cloudflare.cancel'),
+    variant: 'danger',
+  });
+  if (!confirmed) return;
+
+  batchBusy.value = true;
+  try {
+    const res = await batchAgentCloudflareDns<{ success?: boolean; error?: string }>(
+      zoneId,
+      {
+        action: 'delete',
+        ids: targets.map((r) => String(r.id)),
+      },
+      activeProviderId.value,
+    );
+    if (res && res.success === false) {
+      emit('flash', res.error || t('agents.modals.cloudflare.batchDnsFailed'), true);
+      return;
+    }
+    emit('flash', t('agents.modals.cloudflare.batchDeleteSuccess', { count: targets.length }));
+    clearDnsSelection();
+    await loadRecords(zoneId);
+  } catch (err) {
+    emit('flash', err instanceof Error ? err.message : t('agents.modals.cloudflare.batchDnsFailed'), true);
+  } finally {
+    batchBusy.value = false;
+  }
+}
+
 function handleTopRefresh() {
   if (activeTab.value === 'certs') {
     void loadMasterCerts();
@@ -862,6 +1271,31 @@ function handleTopRefresh() {
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <button
+                :disabled="!selectedZoneId"
+                class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
+                data-testid="dns-import-btn"
+                type="button"
+                @click="dnsImportModalOpen = true"
+              >
+                <Upload class="h-3.5 w-3.5" />
+                {{ t('agents.modals.cloudflare.importDnsBtn') }}
+              </button>
+              <button
+                :disabled="!selectedZoneId || exportingDns"
+                class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
+                data-testid="dns-export-btn"
+                type="button"
+                @click="handleExportDns"
+              >
+                <Loader2 v-if="exportingDns" class="h-3.5 w-3.5 animate-spin" />
+                <Download v-else class="h-3.5 w-3.5" />
+                {{
+                  exportingDns
+                    ? t('agents.modals.cloudflare.exportingDnsBtn')
+                    : t('agents.modals.cloudflare.exportDnsBtn')
+                }}
+              </button>
+              <button
                 :disabled="!selectedZoneId || workers.length === 0"
                 class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
                 data-testid="dns-quick-bind-btn"
@@ -881,6 +1315,96 @@ function handleTopRefresh() {
                 <Plus class="h-3.5 w-3.5" />
                 {{ t('agents.modals.cloudflare.addRecord') }}
               </button>
+            </div>
+          </div>
+
+          <div
+            v-if="hasCfToken && records.length > 0"
+            class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 pt-2.5 border-t border-line/70"
+          >
+            <div class="relative w-full lg:w-64">
+              <Search
+                class="h-3.5 w-3.5 text-fg-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              />
+              <input
+                v-model="dnsSearchQuery"
+                :placeholder="t('agents.modals.cloudflare.searchDnsPlaceholder')"
+                class="w-full h-8 pl-8 pr-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                data-testid="dns-search-input"
+                type="text"
+              />
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="flex items-center gap-1 overflow-x-auto no-scrollbar" data-testid="dns-type-filters">
+                <button
+                  v-for="item in [
+                    {
+                      key: 'all' as const,
+                      label: t('agents.modals.cloudflare.dnsFilterTypeAll'),
+                      count: dnsTypeCounts.all,
+                    },
+                    { key: 'A' as const, label: 'A', count: dnsTypeCounts.A },
+                    { key: 'AAAA' as const, label: 'AAAA', count: dnsTypeCounts.AAAA },
+                    { key: 'CNAME' as const, label: 'CNAME', count: dnsTypeCounts.CNAME },
+                    { key: 'TXT' as const, label: 'TXT', count: dnsTypeCounts.TXT },
+                  ]"
+                  :key="item.key"
+                  :class="
+                    dnsTypeFilter === item.key
+                      ? 'border-line-strong bg-active text-fg font-semibold'
+                      : 'border-line bg-transparent text-fg-muted hover:text-fg hover:bg-hover'
+                  "
+                  :data-testid="`dns-type-filter-${item.key}`"
+                  class="inline-flex h-7 px-2.5 items-center gap-1 whitespace-nowrap rounded-md border text-[11px] transition-colors cursor-pointer"
+                  type="button"
+                  @click="dnsTypeFilter = item.key"
+                >
+                  <span>{{ item.label }}</span>
+                  <span class="font-mono text-fg-subtle">{{ item.count }}</span>
+                </button>
+              </div>
+
+              <div class="flex items-center gap-1 overflow-x-auto no-scrollbar" data-testid="dns-proxy-filters">
+                <button
+                  v-for="item in [
+                    { key: 'all' as const, label: t('agents.modals.cloudflare.dnsFilterProxyAll') },
+                    { key: 'proxied' as const, label: t('agents.modals.cloudflare.dnsFilterProxiedOnly') },
+                    { key: 'dns-only' as const, label: t('agents.modals.cloudflare.dnsFilterDnsOnly') },
+                  ]"
+                  :key="item.key"
+                  :class="
+                    dnsProxyFilter === item.key
+                      ? 'border-line-strong bg-active text-fg font-semibold'
+                      : 'border-line bg-transparent text-fg-muted hover:text-fg hover:bg-hover'
+                  "
+                  :data-testid="`dns-proxy-filter-${item.key}`"
+                  class="inline-flex h-7 px-2.5 items-center whitespace-nowrap rounded-md border text-[11px] transition-colors cursor-pointer"
+                  type="button"
+                  @click="dnsProxyFilter = item.key"
+                >
+                  {{ item.label }}
+                </button>
+              </div>
+
+              <div v-if="hasActiveDnsFilter" class="flex items-center gap-2 text-[11px] text-fg-muted">
+                <span>
+                  {{
+                    t('agents.modals.cloudflare.dnsFilterCount', {
+                      shown: filteredDnsRecords.length,
+                      total: records.length,
+                    })
+                  }}
+                </span>
+                <button
+                  class="inline-flex h-7 px-2 items-center whitespace-nowrap rounded-md border border-line bg-transparent text-[11px] font-medium text-fg hover:border-line-strong hover:bg-hover transition-colors cursor-pointer"
+                  data-testid="dns-filter-reset"
+                  type="button"
+                  @click="resetDnsFilters"
+                >
+                  {{ t('agents.modals.cloudflare.dnsFilterReset') }}
+                </button>
+              </div>
             </div>
           </div>
         </template>
@@ -1222,19 +1746,216 @@ function handleTopRefresh() {
         >
           {{ t('agents.modals.cloudflare.emptyRecords') }}
         </div>
+        <div
+          v-else-if="filteredDnsRecords.length === 0"
+          class="rounded-md border border-line bg-surface card-shadow p-6 flex flex-col items-center justify-center gap-2.5 text-fg-muted"
+          data-testid="dns-empty-filtered"
+        >
+          <span>{{ t('agents.modals.cloudflare.emptyFilteredRecords') }}</span>
+          <button
+            class="inline-flex h-7 px-3 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-fg hover:border-line-strong hover:bg-hover transition-colors cursor-pointer"
+            type="button"
+            @click="resetDnsFilters"
+          >
+            {{ t('agents.modals.cloudflare.dnsFilterReset') }}
+          </button>
+        </div>
         <div v-else class="rounded-md border border-line bg-surface card-shadow overflow-hidden">
+          <div
+            v-if="selectedDnsIds.length > 0"
+            class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-line bg-inset/70"
+            data-testid="dns-batch-bar"
+          >
+            <div class="flex items-center gap-2">
+              <span class="font-semibold text-fg" data-testid="dns-batch-count">
+                {{ t('agents.modals.cloudflare.selectedDnsCount', { count: selectedDnsIds.length }) }}
+              </span>
+              <span class="hidden sm:inline text-[11px] text-fg-subtle">
+                {{ t('agents.modals.cloudflare.shiftSelectHint') }}
+              </span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button
+                :disabled="batchBusy"
+                class="inline-flex h-7 px-2.5 items-center justify-center whitespace-nowrap rounded-md border border-line bg-surface text-xs font-medium text-fg hover:border-line-strong hover:bg-hover transition-colors disabled:opacity-50 cursor-pointer"
+                data-testid="dns-batch-proxy-on"
+                type="button"
+                @click="handleBatchProxy(true)"
+              >
+                {{ t('agents.modals.cloudflare.batchProxyOn') }}
+              </button>
+              <button
+                :disabled="batchBusy"
+                class="inline-flex h-7 px-2.5 items-center justify-center whitespace-nowrap rounded-md border border-line bg-surface text-xs font-medium text-fg hover:border-line-strong hover:bg-hover transition-colors disabled:opacity-50 cursor-pointer"
+                data-testid="dns-batch-proxy-off"
+                type="button"
+                @click="handleBatchProxy(false)"
+              >
+                {{ t('agents.modals.cloudflare.batchProxyOff') }}
+              </button>
+
+              <DropdownMenu>
+                <DropdownMenuTrigger as-child>
+                  <button
+                    :disabled="batchBusy"
+                    class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-surface text-xs font-medium text-fg hover:border-line-strong hover:bg-hover transition-colors disabled:opacity-50 cursor-pointer"
+                    data-testid="dns-batch-ttl-trigger"
+                    type="button"
+                  >
+                    {{ t('agents.modals.cloudflare.batchSetTtl') }}
+                    <ChevronDown class="h-3 w-3 text-fg-muted" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" data-testid="dns-batch-ttl-menu">
+                  <DropdownMenuItem
+                    v-for="preset in ttlPresets"
+                    :key="preset.value"
+                    :data-testid="`dns-batch-ttl-${preset.value}`"
+                    @select="handleBatchSetTtl(preset.value)"
+                  >
+                    {{ preset.label }}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+
+              <button
+                :disabled="batchBusy"
+                class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors disabled:opacity-50 cursor-pointer"
+                data-testid="dns-batch-delete"
+                type="button"
+                @click="handleBatchDeleteDns"
+              >
+                <Loader2 v-if="batchBusy" class="h-3 w-3 animate-spin" />
+                {{
+                  batchBusy
+                    ? t('agents.modals.cloudflare.batchDnsProcessing')
+                    : t('agents.modals.cloudflare.batchDeleteDns')
+                }}
+              </button>
+              <button
+                :disabled="batchBusy"
+                class="inline-flex h-7 px-2 items-center justify-center whitespace-nowrap rounded-md border border-transparent text-xs font-medium text-fg-muted hover:text-fg hover:bg-hover transition-colors disabled:opacity-50 cursor-pointer"
+                data-testid="dns-batch-clear"
+                type="button"
+                @click="clearDnsSelection"
+              >
+                {{ t('agents.modals.cloudflare.clearDnsSelection') }}
+              </button>
+            </div>
+          </div>
+
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse" data-testid="dns-records-table">
               <thead>
                 <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
-                  <th class="py-2 px-3 font-medium whitespace-nowrap">{{ t('agents.modals.cloudflare.colType') }}</th>
-                  <th class="py-2 px-3 font-medium whitespace-nowrap">{{ t('agents.modals.cloudflare.colName') }}</th>
-                  <th class="py-2 px-3 font-medium whitespace-nowrap">
-                    {{ t('agents.modals.cloudflare.colContent') }}
+                  <th class="py-2 pl-3 pr-1 w-8">
+                    <button
+                      :aria-checked="allDnsSelected ? 'true' : someDnsSelected ? 'mixed' : 'false'"
+                      :aria-label="t('agents.modals.cloudflare.selectAllDnsAria')"
+                      :class="
+                        allDnsSelected || someDnsSelected
+                          ? 'border-accent bg-accent text-accent-fg'
+                          : 'border-line-strong bg-inset text-transparent hover:border-fg-muted'
+                      "
+                      :disabled="selectableDnsIds.length === 0 || batchBusy"
+                      class="flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors cursor-pointer disabled:opacity-50"
+                      data-testid="dns-select-all-checkbox"
+                      role="checkbox"
+                      type="button"
+                      @click="toggleSelectAllDns"
+                    >
+                      <Minus v-if="someDnsSelected" class="h-3 w-3" />
+                      <Check v-else class="h-3 w-3" />
+                    </button>
                   </th>
-                  <th class="py-2 px-3 font-medium whitespace-nowrap">TTL</th>
-                  <th class="py-2 px-3 font-medium whitespace-nowrap">
-                    {{ t('agents.modals.cloudflare.colProxied') }}
+                  <th :aria-sort="getDnsAriaSort('name')" class="py-2 px-3 font-medium whitespace-nowrap">
+                    <button
+                      :aria-label="
+                        t('agents.modals.cloudflare.sortColumnAria', { column: t('agents.modals.cloudflare.colName') })
+                      "
+                      class="inline-flex items-center gap-1 hover:text-fg transition-colors cursor-pointer"
+                      data-testid="dns-sort-name"
+                      type="button"
+                      @click="toggleDnsSort('name')"
+                    >
+                      <span>{{ t('agents.modals.cloudflare.colName') }}</span>
+                      <ArrowUp v-if="dnsSortKey === 'name' && dnsSortDir === 'asc'" class="h-3 w-3 text-fg" />
+                      <ArrowDown v-else-if="dnsSortKey === 'name' && dnsSortDir === 'desc'" class="h-3 w-3 text-fg" />
+                      <ArrowUpDown v-else class="h-3 w-3 opacity-50" />
+                    </button>
+                  </th>
+                  <th :aria-sort="getDnsAriaSort('type')" class="py-2 px-3 font-medium whitespace-nowrap">
+                    <button
+                      :aria-label="
+                        t('agents.modals.cloudflare.sortColumnAria', { column: t('agents.modals.cloudflare.colType') })
+                      "
+                      class="inline-flex items-center gap-1 hover:text-fg transition-colors cursor-pointer"
+                      data-testid="dns-sort-type"
+                      type="button"
+                      @click="toggleDnsSort('type')"
+                    >
+                      <span>{{ t('agents.modals.cloudflare.colType') }}</span>
+                      <ArrowUp v-if="dnsSortKey === 'type' && dnsSortDir === 'asc'" class="h-3 w-3 text-fg" />
+                      <ArrowDown v-else-if="dnsSortKey === 'type' && dnsSortDir === 'desc'" class="h-3 w-3 text-fg" />
+                      <ArrowUpDown v-else class="h-3 w-3 opacity-50" />
+                    </button>
+                  </th>
+                  <th :aria-sort="getDnsAriaSort('content')" class="py-2 px-3 font-medium whitespace-nowrap">
+                    <button
+                      :aria-label="
+                        t('agents.modals.cloudflare.sortColumnAria', {
+                          column: t('agents.modals.cloudflare.colContent'),
+                        })
+                      "
+                      class="inline-flex items-center gap-1 hover:text-fg transition-colors cursor-pointer"
+                      data-testid="dns-sort-content"
+                      type="button"
+                      @click="toggleDnsSort('content')"
+                    >
+                      <span>{{ t('agents.modals.cloudflare.colContent') }}</span>
+                      <ArrowUp v-if="dnsSortKey === 'content' && dnsSortDir === 'asc'" class="h-3 w-3 text-fg" />
+                      <ArrowDown
+                        v-else-if="dnsSortKey === 'content' && dnsSortDir === 'desc'"
+                        class="h-3 w-3 text-fg"
+                      />
+                      <ArrowUpDown v-else class="h-3 w-3 opacity-50" />
+                    </button>
+                  </th>
+                  <th :aria-sort="getDnsAriaSort('proxied')" class="py-2 px-3 font-medium whitespace-nowrap">
+                    <button
+                      :aria-label="
+                        t('agents.modals.cloudflare.sortColumnAria', {
+                          column: t('agents.modals.cloudflare.colProxied'),
+                        })
+                      "
+                      class="inline-flex items-center gap-1 hover:text-fg transition-colors cursor-pointer"
+                      data-testid="dns-sort-proxied"
+                      type="button"
+                      @click="toggleDnsSort('proxied')"
+                    >
+                      <span>{{ t('agents.modals.cloudflare.colProxied') }}</span>
+                      <ArrowUp v-if="dnsSortKey === 'proxied' && dnsSortDir === 'asc'" class="h-3 w-3 text-fg" />
+                      <ArrowDown
+                        v-else-if="dnsSortKey === 'proxied' && dnsSortDir === 'desc'"
+                        class="h-3 w-3 text-fg"
+                      />
+                      <ArrowUpDown v-else class="h-3 w-3 opacity-50" />
+                    </button>
+                  </th>
+                  <th :aria-sort="getDnsAriaSort('ttl')" class="py-2 px-3 font-medium whitespace-nowrap">
+                    <button
+                      :aria-label="t('agents.modals.cloudflare.sortColumnAria', { column: 'TTL' })"
+                      class="inline-flex items-center gap-1 hover:text-fg transition-colors cursor-pointer"
+                      data-testid="dns-sort-ttl"
+                      type="button"
+                      @click="toggleDnsSort('ttl')"
+                    >
+                      <span>TTL</span>
+                      <ArrowUp v-if="dnsSortKey === 'ttl' && dnsSortDir === 'asc'" class="h-3 w-3 text-fg" />
+                      <ArrowDown v-else-if="dnsSortKey === 'ttl' && dnsSortDir === 'desc'" class="h-3 w-3 text-fg" />
+                      <ArrowUpDown v-else class="h-3 w-3 opacity-50" />
+                    </button>
                   </th>
                   <th class="py-2 px-3 font-medium text-right whitespace-nowrap">
                     {{ t('agents.modals.cloudflare.colActions') }}
@@ -1243,16 +1964,45 @@ function handleTopRefresh() {
               </thead>
               <tbody>
                 <tr
-                  v-for="rec in records"
+                  v-for="(rec, idx) in filteredDnsRecords"
                   :key="rec.id || `${rec.type}-${rec.name}`"
-                  class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
+                  :class="[
+                    'border-b border-line/60 last:border-b-0 transition-colors',
+                    isDnsRowSelected(rec) ? 'bg-accent/5' : 'hover:bg-hover/40',
+                  ]"
+                  :data-testid="rec.id ? `dns-record-row-${rec.id}` : undefined"
+                  @click="(e) => handleDnsRowClick(idx, rec, e)"
+                  @mousedown="
+                    (e) => {
+                      if (e.shiftKey) e.preventDefault();
+                    }
+                  "
                 >
+                  <td class="py-2 pl-3 pr-1 whitespace-nowrap">
+                    <button
+                      :aria-checked="isDnsRowSelected(rec)"
+                      :aria-label="t('agents.modals.cloudflare.selectDnsRowAria', { name: rec.name })"
+                      :class="
+                        isDnsRowSelected(rec)
+                          ? 'border-accent bg-accent text-accent-fg'
+                          : 'border-line-strong bg-inset text-transparent hover:border-fg-muted'
+                      "
+                      :data-testid="rec.id ? `dns-row-checkbox-${rec.id}` : undefined"
+                      :disabled="!rec.id || batchBusy"
+                      class="flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors cursor-pointer disabled:opacity-50"
+                      role="checkbox"
+                      type="button"
+                      @click.stop="toggleDnsSelection(idx, rec, $event.shiftKey)"
+                    >
+                      <Check class="h-3 w-3" />
+                    </button>
+                  </td>
+                  <td class="py-2 px-3 font-mono text-fg whitespace-nowrap">{{ rec.name }}</td>
                   <td class="py-2 px-3 whitespace-nowrap">
                     <span class="px-1.5 py-0.5 rounded-md border border-line bg-hover font-mono text-[11px] text-fg">
                       {{ rec.type }}
                     </span>
                   </td>
-                  <td class="py-2 px-3 font-mono text-fg whitespace-nowrap">{{ rec.name }}</td>
                   <td
                     :title="hideIp && isIpRecord(rec) ? t('agents.modals.cloudflare.maskedIpTitle') : rec.content"
                     class="py-2 px-3 font-mono text-fg-muted max-w-55 truncate whitespace-nowrap"
@@ -1261,28 +2011,29 @@ function handleTopRefresh() {
                       rec.content
                     }}</span>
                   </td>
-                  <td class="py-2 px-3 font-mono text-fg-muted whitespace-nowrap">
-                    {{ rec.ttl === 1 ? 'Auto' : rec.ttl }}
-                  </td>
                   <td class="py-2 px-3 whitespace-nowrap">
                     <Switch
                       v-if="rec.type !== 'TXT'"
-                      :disabled="busyRecordId === rec.id"
+                      :disabled="busyRecordId === rec.id || batchBusy"
                       :model-value="Boolean(rec.proxied)"
                       @update:model-value="(val) => toggleRecordProxied(rec, Boolean(val))"
                     />
                     <span v-else class="text-fg-muted">-</span>
                   </td>
+                  <td class="py-2 px-3 font-mono text-fg-muted whitespace-nowrap">
+                    {{ rec.ttl === 1 ? 'Auto' : rec.ttl }}
+                  </td>
                   <td class="py-2 px-3 text-right whitespace-nowrap space-x-1.5">
                     <button
-                      class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+                      :disabled="batchBusy"
+                      class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
                       type="button"
                       @click="openEditRecordModal(rec)"
                     >
                       {{ t('agents.modals.cloudflare.editAction') }}
                     </button>
                     <button
-                      :disabled="busyRecordId === rec.id"
+                      :disabled="busyRecordId === rec.id || batchBusy"
                       class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors disabled:opacity-50 cursor-pointer"
                       type="button"
                       @click="deleteDnsRecord(rec)"
@@ -1337,6 +2088,14 @@ function handleTopRefresh() {
       :providers="dnsProviders"
       @changed="handleProvidersChanged"
       @flash="(msg, isErr) => emit('flash', msg, isErr)"
+    />
+
+    <DnsImportModal
+      v-model:show="dnsImportModalOpen"
+      :provider-id="activeProviderId"
+      :zone="selectedZone"
+      @flash="(msg, isErr) => emit('flash', msg, isErr)"
+      @imported="selectedZoneId && loadRecords(selectedZoneId)"
     />
   </div>
 </template>

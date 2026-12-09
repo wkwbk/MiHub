@@ -182,6 +182,12 @@ export const AGENT_PATHS = {
   cloudflareZoneDns: (zoneId: string) => `${API_ENDPOINTS.AGENT_CLOUDFLARE_ZONES}/${encodeURIComponent(zoneId)}/dns`,
   cloudflareZoneDnsRecord: (zoneId: string, recordId: string) =>
     `${API_ENDPOINTS.AGENT_CLOUDFLARE_ZONES}/${encodeURIComponent(zoneId)}/dns/${encodeURIComponent(recordId)}`,
+  cloudflareZoneDnsBatch: (zoneId: string) =>
+    `${API_ENDPOINTS.AGENT_CLOUDFLARE_ZONES}/${encodeURIComponent(zoneId)}/dns/batch`,
+  cloudflareZoneDnsExport: (zoneId: string) =>
+    `${API_ENDPOINTS.AGENT_CLOUDFLARE_ZONES}/${encodeURIComponent(zoneId)}/dns/export`,
+  cloudflareZoneDnsImport: (zoneId: string) =>
+    `${API_ENDPOINTS.AGENT_CLOUDFLARE_ZONES}/${encodeURIComponent(zoneId)}/dns/import`,
   dnsProvider: (id: string) => `${API_ENDPOINTS.AGENT_DNS_PROVIDERS}/${encodeURIComponent(id)}`,
   dnsProviderTest: (id: string) => `${API_ENDPOINTS.AGENT_DNS_PROVIDERS}/${encodeURIComponent(id)}/test`,
 } as const;

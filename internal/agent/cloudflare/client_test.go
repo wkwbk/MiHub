@@ -3,6 +3,7 @@ package cloudflare
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -189,5 +190,251 @@ func TestCloudflareClientOperations(t *testing.T) {
 		if rec.Type == "TXT" {
 			t.Fatalf("expected TXT record deleted after cleanup, still got %+v", rec)
 		}
+	}
+}
+
+func TestCloudflareClientBatchDNSRecords(t *testing.T) {
+	var requests []BatchDNSRecordsRequest
+	var failBatch bool
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer cf-secret-token" {
+			w.WriteHeader(http.StatusUnauthorized)
+			_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "errors": []map[string]any{{"message": "unauthorized"}}})
+			return
+		}
+		if r.Method != http.MethodPost || r.URL.Path != "/zones/z-root/dns_records/batch" {
+			http.NotFound(w, r)
+			return
+		}
+		if failBatch {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "errors": []map[string]any{{"code": 1004, "message": "TTL must be 1 for proxied records"}}})
+			return
+		}
+
+		var body BatchDNSRecordsRequest
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatalf("decode batch request: %v", err)
+		}
+		requests = append(requests, body)
+
+		res := BatchDNSRecordsResult{
+			Deletes: make([]DNSRecord, 0, len(body.Deletes)),
+			Patches: make([]DNSRecord, 0, len(body.Patches)),
+		}
+		for _, d := range body.Deletes {
+			res.Deletes = append(res.Deletes, DNSRecord{ID: d.ID, Type: "A", Name: "deleted.example.com"})
+		}
+		for _, p := range body.Patches {
+			ttl := 1
+			if p.TTL != nil {
+				ttl = *p.TTL
+			}
+			res.Patches = append(res.Patches, DNSRecord{
+				ID:      p.ID,
+				Type:    "A",
+				Name:    p.ID + ".example.com",
+				Proxied: p.Proxied,
+				TTL:     ttl,
+			})
+		}
+
+		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "result": res})
+	}))
+	defer srv.Close()
+
+	ctx := context.Background()
+	c := NewClient("cf-secret-token")
+	c.BaseURL = srv.URL
+
+	// Validation checks
+	if _, err := c.BatchDNSRecords(ctx, "", BatchDNSRecordsRequest{}); err == nil {
+		t.Fatalf("expected error for empty zoneID")
+	}
+	if _, err := c.BatchDNSRecords(ctx, "z-root", BatchDNSRecordsRequest{Deletes: []BatchDeleteItem{{ID: " "}}}); err == nil {
+		t.Fatalf("expected error for empty delete id")
+	}
+	if _, err := c.BatchDNSRecords(ctx, "z-root", BatchDNSRecordsRequest{Patches: []BatchPatchItem{{ID: ""}}}); err == nil {
+		t.Fatalf("expected error for empty patch id")
+	}
+
+	// Single mixed batch: deletes + patches
+	ttl300 := 300
+	res, err := c.BatchDNSRecords(ctx, "z-root", BatchDNSRecordsRequest{
+		Deletes: []BatchDeleteItem{{ID: "d-1"}, {ID: "d-2"}},
+		Patches: []BatchPatchItem{
+			{ID: "p-1", Proxied: boolPtr(true)},
+			{ID: "p-2", TTL: &ttl300},
+		},
+	})
+	if err != nil {
+		t.Fatalf("BatchDNSRecords failed: %v", err)
+	}
+	if len(requests) != 1 || len(requests[0].Deletes) != 2 || len(requests[0].Patches) != 2 {
+		t.Fatalf("unexpected single batch request shape: %+v", requests)
+	}
+	if len(res.Deletes) != 2 || len(res.Patches) != 2 {
+		t.Fatalf("unexpected single batch result: %+v", res)
+	}
+	if res.Patches[0].Proxied == nil || !*res.Patches[0].Proxied || res.Patches[1].TTL != 300 {
+		t.Fatalf("unexpected patched record attributes: %+v", res.Patches)
+	}
+
+	// >200 ops chunking: 2 deletes + 203 patches = 205 ops -> chunk 1 (2 + 198 = 200), chunk 2 (0 + 5 = 5)
+	requests = nil
+	patches := make([]BatchPatchItem, 0, 203)
+	for i := 0; i < 203; i++ {
+		id := string([]byte{'p', '-', '0' + byte(i/100), '0' + byte((i/10)%10), '0' + byte(i%10)})
+		patches = append(patches, BatchPatchItem{ID: id, Proxied: boolPtr(false)})
+	}
+	chunkedRes, err := c.BatchDNSRecords(ctx, "z-root", BatchDNSRecordsRequest{
+		Deletes: []BatchDeleteItem{{ID: "d-a"}, {ID: "d-b"}},
+		Patches: patches,
+	})
+	if err != nil {
+		t.Fatalf("chunked BatchDNSRecords failed: %v", err)
+	}
+	if len(requests) != 2 {
+		t.Fatalf("expected 2 chunked batch calls, got %d", len(requests))
+	}
+	if len(requests[0].Deletes) != 2 || len(requests[0].Patches) != 198 {
+		t.Fatalf("expected first chunk 2 deletes + 198 patches, got %d deletes + %d patches", len(requests[0].Deletes), len(requests[0].Patches))
+	}
+	if len(requests[1].Deletes) != 0 || len(requests[1].Patches) != 5 {
+		t.Fatalf("expected second chunk 0 deletes + 5 patches, got %d deletes + %d patches", len(requests[1].Deletes), len(requests[1].Patches))
+	}
+	if len(chunkedRes.Deletes) != 2 || len(chunkedRes.Patches) != 203 {
+		t.Fatalf("expected aggregated 2 deletes + 203 patches, got %d deletes + %d patches", len(chunkedRes.Deletes), len(chunkedRes.Patches))
+	}
+
+	// Error propagation from Cloudflare API
+	failBatch = true
+	if _, err := c.BatchDNSRecords(ctx, "z-root", BatchDNSRecordsRequest{Deletes: []BatchDeleteItem{{ID: "d-1"}}}); err == nil {
+		t.Fatalf("expected BatchDNSRecords to propagate Cloudflare API error")
+	}
+}
+
+func TestCloudflareClientPaginationAndImportExport(t *testing.T) {
+	var failExport bool
+	var capturedFilename string
+	var capturedFileBody string
+	var capturedProxied string
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer cf-secret-token" {
+			w.WriteHeader(http.StatusUnauthorized)
+			_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "errors": []map[string]any{{"message": "unauthorized"}}})
+			return
+		}
+
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/zones/z-root/dns_records":
+			page := r.URL.Query().Get("page")
+			if page == "" || page == "1" {
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"success": true,
+					"result": []DNSRecord{
+						{ID: "r1", Type: "a", Name: "one.example.com", Content: "1.1.1.1", TTL: 1, Proxied: boolPtr(true)},
+						{ID: "r-mx", Type: "MX", Name: "example.com", Content: "mail.example.com", TTL: 300},
+					},
+					"result_info": map[string]any{"page": 1, "per_page": 1000, "count": 2, "total_count": 3, "total_pages": 2},
+				})
+				return
+			}
+			if page == "2" {
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"success": true,
+					"result": []DNSRecord{
+						{ID: "r2", Type: "TXT", Name: "_txt.example.com", Content: "v=spf1 ~all", TTL: 120},
+					},
+					"result_info": map[string]any{"page": 2, "per_page": 1000, "count": 1, "total_count": 3, "total_pages": 2},
+				})
+				return
+			}
+			http.NotFound(w, r)
+
+		case r.Method == http.MethodGet && r.URL.Path == "/zones/z-root/dns_records/export":
+			if failExport {
+				w.WriteHeader(http.StatusForbidden)
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"success": false,
+					"errors":  []map[string]any{{"code": 9109, "message": "export forbidden"}},
+				})
+				return
+			}
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			_, _ = w.Write([]byte("example.com.\t1\tIN\tA\t1.1.1.1\n"))
+
+		case r.Method == http.MethodPost && r.URL.Path == "/zones/z-root/dns_records/import":
+			if err := r.ParseMultipartForm(4 << 20); err != nil {
+				t.Fatalf("ParseMultipartForm: %v", err)
+			}
+			capturedProxied = r.FormValue("proxied")
+			file, header, err := r.FormFile("file")
+			if err != nil {
+				t.Fatalf("FormFile: %v", err)
+			}
+			defer file.Close()
+			raw, err := io.ReadAll(file)
+			if err != nil {
+				t.Fatalf("read uploaded file: %v", err)
+			}
+			capturedFilename = header.Filename
+			capturedFileBody = string(raw)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"success": true,
+				"result": map[string]any{
+					"recs_added":           2,
+					"total_records_parsed": 3,
+				},
+			})
+
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	ctx := context.Background()
+	c := NewClient("cf-secret-token")
+	c.BaseURL = srv.URL
+
+	// 1. Paginated ListDNSRecords loads all pages and normalizes supported types
+	records, err := c.ListDNSRecords(ctx, "z-root")
+	if err != nil {
+		t.Fatalf("ListDNSRecords paginated failed: %v", err)
+	}
+	if len(records) != 2 || records[0].ID != "r1" || records[0].Type != "A" || records[1].ID != "r2" || records[1].Type != "TXT" {
+		t.Fatalf("unexpected paginated records: %+v", records)
+	}
+
+	// 2. ExportDNSRecords returns BIND text and maps error responses
+	exported, err := c.ExportDNSRecords(ctx, "z-root")
+	if err != nil {
+		t.Fatalf("ExportDNSRecords failed: %v", err)
+	}
+	if !strings.Contains(exported, "example.com.") || !strings.Contains(exported, "1.1.1.1") {
+		t.Fatalf("unexpected exported BIND content: %q", exported)
+	}
+	failExport = true
+	if _, err := c.ExportDNSRecords(ctx, "z-root"); err == nil || !strings.Contains(err.Error(), "export forbidden") {
+		t.Fatalf("expected export error message, got %v", err)
+	}
+
+	// 3. ImportDNSRecords sends multipart file + proxied flag and decodes summary
+	bindText := "app 300 IN A 2.2.2.2\n"
+	if _, err := c.ImportDNSRecords(ctx, "z-root", "test.txt", "  ", true); err == nil {
+		t.Fatalf("expected error for blank BIND content")
+	}
+	impRes, err := c.ImportDNSRecords(ctx, "z-root", "../zone-backup.txt", bindText, true)
+	if err != nil {
+		t.Fatalf("ImportDNSRecords failed: %v", err)
+	}
+	if capturedFilename != "zone-backup.txt" || capturedFileBody != bindText || capturedProxied != "true" {
+		t.Fatalf("unexpected multipart payload: file=%q proxied=%q body=%q", capturedFilename, capturedProxied, capturedFileBody)
+	}
+	if impRes.RecsAdded != 2 || impRes.TotalRecordsParsed != 3 {
+		t.Fatalf("unexpected import result: %+v", impRes)
 	}
 }

@@ -322,6 +322,14 @@ export function saveAgentCloudflareDns<T = unknown>(
   );
 }
 
+export type CloudflareBatchDnsAction = 'delete' | 'proxy_on' | 'proxy_off' | 'set_ttl';
+
+export interface CloudflareBatchDnsPayload {
+  action: CloudflareBatchDnsAction;
+  ids: string[];
+  ttl?: number;
+}
+
 export function deleteAgentCloudflareDns<T = unknown>(
   zoneId: string,
   recordId: string,
@@ -330,6 +338,32 @@ export function deleteAgentCloudflareDns<T = unknown>(
   return request<T>(withProviderQuery(AGENT_PATHS.cloudflareZoneDnsRecord(zoneId, recordId), providerId), {
     method: 'DELETE',
   });
+}
+
+export function batchAgentCloudflareDns<T = unknown>(
+  zoneId: string,
+  payload: CloudflareBatchDnsPayload,
+  providerId?: string,
+): Promise<T> {
+  return postJSON<T>(withProviderQuery(AGENT_PATHS.cloudflareZoneDnsBatch(zoneId), providerId), payload);
+}
+
+export interface CloudflareImportDnsPayload {
+  content: string;
+  filename?: string;
+  proxied?: boolean;
+}
+
+export function exportAgentCloudflareDns<T = unknown>(zoneId: string, providerId?: string): Promise<T> {
+  return request<T>(withProviderQuery(AGENT_PATHS.cloudflareZoneDnsExport(zoneId), providerId));
+}
+
+export function importAgentCloudflareDns<T = unknown>(
+  zoneId: string,
+  payload: CloudflareImportDnsPayload,
+  providerId?: string,
+): Promise<T> {
+  return postJSON<T>(withProviderQuery(AGENT_PATHS.cloudflareZoneDnsImport(zoneId), providerId), payload);
 }
 
 export function fetchAgentCerts<T = unknown>(): Promise<T> {

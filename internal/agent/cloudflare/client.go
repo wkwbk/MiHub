@@ -6,8 +6,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -58,10 +61,47 @@ type apiError struct {
 	Message string `json:"message"`
 }
 
+type apiResultInfo struct {
+	Page       int `json:"page"`
+	PerPage    int `json:"per_page"`
+	Count      int `json:"count"`
+	TotalCount int `json:"total_count"`
+	TotalPages int `json:"total_pages"`
+}
+
 type apiEnvelope[T any] struct {
-	Success bool       `json:"success"`
-	Errors  []apiError `json:"errors"`
-	Result  T          `json:"result"`
+	Success    bool           `json:"success"`
+	Errors     []apiError     `json:"errors"`
+	Result     T              `json:"result"`
+	ResultInfo *apiResultInfo `json:"result_info,omitempty"`
+}
+
+func formatAPIError(method, reqPath string, statusCode int, errors []apiError) error {
+	if len(errors) > 0 {
+		msgs := make([]string, 0, len(errors))
+		for _, e := range errors {
+			if e.Code != 0 {
+				msgs = append(msgs, fmt.Sprintf("[%d] %s", e.Code, e.Message))
+			} else if e.Message != "" {
+				msgs = append(msgs, e.Message)
+			}
+		}
+		if len(msgs) > 0 {
+			return fmt.Errorf("cloudflare API HTTP %d: %s", statusCode, strings.Join(msgs, "; "))
+		}
+	}
+	return fmt.Errorf("cloudflare API HTTP %d on %s %s", statusCode, method, reqPath)
+}
+
+func parseAPIEnvelope[T any](method, reqPath string, statusCode int, rawResp []byte) (apiEnvelope[T], error) {
+	var env apiEnvelope[T]
+	if err := json.Unmarshal(rawResp, &env); err != nil {
+		return env, fmt.Errorf("cloudflare HTTP %d on %s %s: invalid JSON response", statusCode, method, reqPath)
+	}
+	if statusCode < 200 || statusCode >= 300 || !env.Success {
+		return env, formatAPIError(method, reqPath, statusCode, env.Errors)
+	}
+	return env, nil
 }
 
 func (c *Client) baseURL() string {
@@ -79,8 +119,8 @@ func (c *Client) httpClient() *http.Client {
 	return &http.Client{Timeout: 30 * time.Second}
 }
 
-func doJSON[T any](ctx context.Context, c *Client, method, reqPath string, payload any) (T, error) {
-	var zero T
+func doJSONEnvelope[T any](ctx context.Context, c *Client, method, reqPath string, payload any) (apiEnvelope[T], error) {
+	var zero apiEnvelope[T]
 	token := strings.TrimSpace(c.Token)
 	if token == "" {
 		return zero, fmt.Errorf("cloudflare API token is empty")
@@ -116,25 +156,12 @@ func doJSON[T any](ctx context.Context, c *Client, method, reqPath string, paylo
 		return zero, fmt.Errorf("read cloudflare response %s %s: %w", method, reqPath, err)
 	}
 
-	var env apiEnvelope[T]
-	if err := json.Unmarshal(rawResp, &env); err != nil {
-		return zero, fmt.Errorf("cloudflare HTTP %d on %s %s: invalid JSON response", resp.StatusCode, method, reqPath)
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 || !env.Success {
-		if len(env.Errors) > 0 {
-			msgs := make([]string, 0, len(env.Errors))
-			for _, e := range env.Errors {
-				if e.Code != 0 {
-					msgs = append(msgs, fmt.Sprintf("[%d] %s", e.Code, e.Message))
-				} else if e.Message != "" {
-					msgs = append(msgs, e.Message)
-				}
-			}
-			return zero, fmt.Errorf("cloudflare API HTTP %d: %s", resp.StatusCode, strings.Join(msgs, "; "))
-		}
-		return zero, fmt.Errorf("cloudflare API HTTP %d on %s %s", resp.StatusCode, method, reqPath)
-	}
-	return env.Result, nil
+	return parseAPIEnvelope[T](method, reqPath, resp.StatusCode, rawResp)
+}
+
+func doJSON[T any](ctx context.Context, c *Client, method, reqPath string, payload any) (T, error) {
+	env, err := doJSONEnvelope[T](ctx, c, method, reqPath, payload)
+	return env.Result, err
 }
 
 // VerifyToken checks whether the configured API token is valid and active.
@@ -158,25 +185,137 @@ func (c *Client) ListZones(ctx context.Context) ([]Zone, error) {
 	return zones, nil
 }
 
-// ListDNSRecords lists A, AAAA, CNAME, and TXT records in a zone.
+// ListDNSRecords lists A, AAAA, CNAME, and TXT records in a zone, paging across Cloudflare result_info pages.
 func (c *Client) ListDNSRecords(ctx context.Context, zoneID string) ([]DNSRecord, error) {
 	zid := strings.TrimSpace(zoneID)
 	if zid == "" {
 		return nil, fmt.Errorf("zoneID is required")
 	}
-	records, err := doJSON[[]DNSRecord](ctx, c, http.MethodGet, "/zones/"+url.PathEscape(zid)+"/dns_records?per_page=100", nil)
-	if err != nil {
-		return nil, err
-	}
-	filtered := make([]DNSRecord, 0, len(records))
-	for _, r := range records {
-		switch strings.ToUpper(strings.TrimSpace(r.Type)) {
-		case "A", "AAAA", "CNAME", "TXT":
-			r.Type = strings.ToUpper(strings.TrimSpace(r.Type))
-			filtered = append(filtered, r)
+	filtered := make([]DNSRecord, 0)
+	for page := 1; page <= 50; page++ {
+		reqPath := fmt.Sprintf("/zones/%s/dns_records?per_page=1000&page=%d", url.PathEscape(zid), page)
+		env, err := doJSONEnvelope[[]DNSRecord](ctx, c, http.MethodGet, reqPath, nil)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range env.Result {
+			switch strings.ToUpper(strings.TrimSpace(r.Type)) {
+			case "A", "AAAA", "CNAME", "TXT":
+				r.Type = strings.ToUpper(strings.TrimSpace(r.Type))
+				filtered = append(filtered, r)
+			}
+		}
+		if env.ResultInfo == nil || env.ResultInfo.TotalPages <= page || len(env.Result) == 0 {
+			break
 		}
 	}
 	return filtered, nil
+}
+
+// ExportDNSRecords exports DNS records in zoneID as a BIND zone file.
+func (c *Client) ExportDNSRecords(ctx context.Context, zoneID string) (string, error) {
+	zid := strings.TrimSpace(zoneID)
+	if zid == "" {
+		return "", fmt.Errorf("zoneID is required")
+	}
+	token := strings.TrimSpace(c.Token)
+	if token == "" {
+		return "", fmt.Errorf("cloudflare API token is empty")
+	}
+
+	reqPath := "/zones/" + url.PathEscape(zid) + "/dns_records/export"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL()+reqPath, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Accept", "text/plain, application/json")
+
+	resp, err := c.httpClient().Do(req)
+	if err != nil {
+		return "", fmt.Errorf("cloudflare API %s %s: %w", http.MethodGet, reqPath, err)
+	}
+	defer resp.Body.Close()
+
+	rawResp, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	if err != nil {
+		return "", fmt.Errorf("read cloudflare response %s %s: %w", http.MethodGet, reqPath, err)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		var env apiEnvelope[any]
+		if json.Unmarshal(rawResp, &env) == nil && len(env.Errors) > 0 {
+			return "", formatAPIError(http.MethodGet, reqPath, resp.StatusCode, env.Errors)
+		}
+		return "", fmt.Errorf("cloudflare API HTTP %d on %s %s", resp.StatusCode, http.MethodGet, reqPath)
+	}
+	return string(rawResp), nil
+}
+
+// ImportDNSRecordsResult summarizes parsed and added records from a BIND zone import.
+type ImportDNSRecordsResult struct {
+	RecsAdded          int `json:"recs_added"`
+	TotalRecordsParsed int `json:"total_records_parsed"`
+}
+
+// ImportDNSRecords uploads a BIND zone file into zoneID via Cloudflare's multipart import API.
+func (c *Client) ImportDNSRecords(ctx context.Context, zoneID, filename, content string, proxied bool) (*ImportDNSRecordsResult, error) {
+	zid := strings.TrimSpace(zoneID)
+	if zid == "" {
+		return nil, fmt.Errorf("zoneID is required")
+	}
+	if strings.TrimSpace(content) == "" {
+		return nil, fmt.Errorf("BIND zone content is required")
+	}
+	token := strings.TrimSpace(c.Token)
+	if token == "" {
+		return nil, fmt.Errorf("cloudflare API token is empty")
+	}
+
+	safeName := filepath.Base(strings.TrimSpace(filename))
+	if safeName == "" || safeName == "." || safeName == "/" {
+		safeName = "records.txt"
+	}
+
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	part, err := mw.CreateFormFile("file", safeName)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := io.WriteString(part, content); err != nil {
+		return nil, err
+	}
+	if err := mw.WriteField("proxied", strconv.FormatBool(proxied)); err != nil {
+		return nil, err
+	}
+	if err := mw.Close(); err != nil {
+		return nil, err
+	}
+
+	reqPath := "/zones/" + url.PathEscape(zid) + "/dns_records/import"
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL()+reqPath, &body)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+
+	resp, err := c.httpClient().Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("cloudflare API %s %s: %w", http.MethodPost, reqPath, err)
+	}
+	defer resp.Body.Close()
+
+	rawResp, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return nil, fmt.Errorf("read cloudflare response %s %s: %w", http.MethodPost, reqPath, err)
+	}
+	env, err := parseAPIEnvelope[ImportDNSRecordsResult](http.MethodPost, reqPath, resp.StatusCode, rawResp)
+	if err != nil {
+		return nil, err
+	}
+	return &env.Result, nil
 }
 
 func normalizeRecordInput(rec DNSRecord) (DNSRecord, error) {
@@ -239,6 +378,106 @@ func (c *Client) DeleteDNSRecord(ctx context.Context, zoneID, recordID string) e
 	}
 	_, err := doJSON[map[string]any](ctx, c, http.MethodDelete, "/zones/"+url.PathEscape(zid)+"/dns_records/"+url.PathEscape(rid), nil)
 	return err
+}
+
+const maxBatchOpsPerRequest = 200
+
+// BatchDeleteItem identifies a DNS record to delete in a Cloudflare batch request.
+type BatchDeleteItem struct {
+	ID string `json:"id"`
+}
+
+// BatchPatchItem identifies partial updates for an existing DNS record in a batch request.
+type BatchPatchItem struct {
+	ID      string  `json:"id"`
+	Proxied *bool   `json:"proxied,omitempty"`
+	TTL     *int    `json:"ttl,omitempty"`
+	Comment *string `json:"comment,omitempty"`
+}
+
+// BatchDNSRecordsRequest holds deletes and patches sent to Cloudflare's batch DNS endpoint.
+type BatchDNSRecordsRequest struct {
+	Deletes []BatchDeleteItem `json:"deletes,omitempty"`
+	Patches []BatchPatchItem  `json:"patches,omitempty"`
+}
+
+// BatchDNSRecordsResult aggregates records returned by Cloudflare's batch DNS endpoint.
+type BatchDNSRecordsResult struct {
+	Deletes []DNSRecord `json:"deletes"`
+	Patches []DNSRecord `json:"patches"`
+	Puts    []DNSRecord `json:"puts"`
+	Posts   []DNSRecord `json:"posts"`
+}
+
+// BatchDNSRecords executes batch DNS deletes and patches for zoneID, chunking to Cloudflare's 200-operation limit.
+func (c *Client) BatchDNSRecords(ctx context.Context, zoneID string, req BatchDNSRecordsRequest) (*BatchDNSRecordsResult, error) {
+	zid := strings.TrimSpace(zoneID)
+	if zid == "" {
+		return nil, fmt.Errorf("zoneID is required")
+	}
+
+	deletes := make([]BatchDeleteItem, 0, len(req.Deletes))
+	for _, item := range req.Deletes {
+		id := strings.TrimSpace(item.ID)
+		if id == "" {
+			return nil, fmt.Errorf("batch delete record id is required")
+		}
+		deletes = append(deletes, BatchDeleteItem{ID: id})
+	}
+
+	patches := make([]BatchPatchItem, 0, len(req.Patches))
+	for _, item := range req.Patches {
+		id := strings.TrimSpace(item.ID)
+		if id == "" {
+			return nil, fmt.Errorf("batch patch record id is required")
+		}
+		patches = append(patches, BatchPatchItem{
+			ID:      id,
+			Proxied: item.Proxied,
+			TTL:     item.TTL,
+			Comment: item.Comment,
+		})
+	}
+
+	out := &BatchDNSRecordsResult{}
+	if len(deletes) == 0 && len(patches) == 0 {
+		return out, nil
+	}
+
+	path := "/zones/" + url.PathEscape(zid) + "/dns_records/batch"
+	delIdx, patchIdx := 0, 0
+	for delIdx < len(deletes) || patchIdx < len(patches) {
+		var chunk BatchDNSRecordsRequest
+		capacity := maxBatchOpsPerRequest
+		if delIdx < len(deletes) {
+			take := len(deletes) - delIdx
+			if take > capacity {
+				take = capacity
+			}
+			chunk.Deletes = deletes[delIdx : delIdx+take]
+			delIdx += take
+			capacity -= take
+		}
+		if capacity > 0 && patchIdx < len(patches) {
+			take := len(patches) - patchIdx
+			if take > capacity {
+				take = capacity
+			}
+			chunk.Patches = patches[patchIdx : patchIdx+take]
+			patchIdx += take
+		}
+
+		part, err := doJSON[BatchDNSRecordsResult](ctx, c, http.MethodPost, path, chunk)
+		if err != nil {
+			return nil, err
+		}
+		out.Deletes = append(out.Deletes, part.Deletes...)
+		out.Patches = append(out.Patches, part.Patches...)
+		out.Puts = append(out.Puts, part.Puts...)
+		out.Posts = append(out.Posts, part.Posts...)
+	}
+
+	return out, nil
 }
 
 // FindZoneByDomain matches the most specific Cloudflare zone for a domain or wildcard (e.g. *.example.com).

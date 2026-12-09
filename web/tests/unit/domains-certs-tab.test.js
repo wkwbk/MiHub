@@ -124,7 +124,8 @@ const SAMPLE_CERTS = [
   },
 ];
 
-function createDefaultRouter({ hasCfToken = true, providers, certs = SAMPLE_CERTS } = {}) {
+function createDefaultRouter({ hasCfToken = true, providers, certs = SAMPLE_CERTS, dnsRecords } = {}) {
+  const dnsRecordList = Array.isArray(dnsRecords) ? dnsRecords.map((r) => ({ ...r })) : null;
   const providerList = (
     providers ??
     (hasCfToken
@@ -216,8 +217,60 @@ function createDefaultRouter({ hasCfToken = true, providers, certs = SAMPLE_CERT
     if (url === '/api/agent/cloudflare/config') {
       return Promise.resolve({ success: true, hasToken: providerList.length > 0 });
     }
+    if (url.startsWith('/api/agent/cloudflare/zones/') && url.includes('/dns/export')) {
+      return Promise.resolve({
+        success: true,
+        content: 'example.com.\t1\tIN\tA\t1.2.3.4\n',
+      });
+    }
+    if (url.startsWith('/api/agent/cloudflare/zones/') && url.includes('/dns/import')) {
+      if (init?.method === 'POST') {
+        const body = JSON.parse(init.body || '{}');
+        if (dnsRecordList) {
+          dnsRecordList.push({
+            id: `rec-imp-${dnsRecordList.length + 1}`,
+            type: 'A',
+            name: 'www.example.com',
+            content: '9.9.9.9',
+            ttl: 300,
+            proxied: Boolean(body.proxied),
+          });
+        }
+        return Promise.resolve({
+          success: true,
+          recsAdded: 2,
+          totalRecordsParsed: 2,
+        });
+      }
+    }
+    if (url.startsWith('/api/agent/cloudflare/zones/') && url.includes('/dns/batch')) {
+      if (init?.method === 'POST') {
+        const body = JSON.parse(init.body || '{}');
+        const ids = Array.isArray(body.ids) ? body.ids : [];
+        if (dnsRecordList) {
+          if (body.action === 'delete') {
+            for (let i = dnsRecordList.length - 1; i >= 0; i -= 1) {
+              if (ids.includes(dnsRecordList[i].id)) dnsRecordList.splice(i, 1);
+            }
+          } else if (body.action === 'proxy_on' || body.action === 'proxy_off') {
+            const nextProxied = body.action === 'proxy_on';
+            dnsRecordList.forEach((rec) => {
+              if (ids.includes(rec.id)) rec.proxied = nextProxied;
+            });
+          } else if (body.action === 'set_ttl') {
+            dnsRecordList.forEach((rec) => {
+              if (ids.includes(rec.id)) rec.ttl = body.ttl;
+            });
+          }
+        }
+        return Promise.resolve({ success: true, action: body.action, processed: ids.length });
+      }
+    }
     if (url.startsWith('/api/agent/cloudflare/zones/') && url.includes('/dns')) {
       if (!init?.method || init.method === 'GET') {
+        if (dnsRecordList) {
+          return Promise.resolve({ success: true, records: dnsRecordList.map((r) => ({ ...r })) });
+        }
         const records = url.includes('providerId=cf-2')
           ? [{ id: 'rec-2', type: 'A', name: 'team.example.org', content: '9.9.9.9', ttl: 1, proxied: false }]
           : [{ id: 'rec-1', type: 'A', name: 'node1.example.com', content: '1.2.3.4', ttl: 1, proxied: false }];
@@ -739,5 +792,256 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     expect(agentStore.activeMainTab).toBe('domains');
     expect(agentStore.activeDomainsSubTab).toBe('certs');
     expect(wrapper.text()).toContain('添加证书');
+  });
+
+  it('支持 Checkbox 多选、Shift 区间连选/反选及批量 DNS 操作', async () => {
+    const sampleDnsRecords = [
+      { id: 'rec-0', type: 'A', name: 'r0.example.com', content: '1.1.1.0', ttl: 1, proxied: false },
+      { id: 'rec-1', type: 'A', name: 'r1.example.com', content: '1.1.1.1', ttl: 1, proxied: false },
+      { id: 'rec-2', type: 'AAAA', name: 'r2.example.com', content: '2001:db8::2', ttl: 1, proxied: true },
+      { id: 'rec-3', type: 'TXT', name: '_txt.example.com', content: 'v=spf1 ~all', ttl: 120, proxied: false },
+      { id: 'rec-4', type: 'CNAME', name: 'r4.example.com', content: 'target.example.com', ttl: 1, proxied: false },
+    ];
+    mockRequest.mockImplementation(createDefaultRouter({ dnsRecords: sampleDnsRecords }));
+
+    const wrapper = mount(DomainsCertsTab, {
+      props: { workers: SAMPLE_WORKERS },
+      attachTo: document.body,
+      global: {
+        plugins: [createI18n({ initialLocale: 'zh-CN' })],
+      },
+    });
+    mountedWrappers.push(wrapper);
+
+    await flushPromises();
+    await nextTick();
+
+    // 切换到 DNS 解析子 Tab
+    await activateTab(wrapper.findAll('[data-testid="domains-subtabs"] [role="tab"]')[1]);
+    expect(wrapper.find('[data-testid="dns-batch-bar"]').exists()).toBe(false);
+
+    // 1. 先点第 1 行 checkbox，再 Shift+Click 第 4 行行体，选中 [1..4]，保留第 0 行未选中
+    await wrapper.get('[data-testid="dns-row-checkbox-rec-1"]').trigger('click');
+    expect(wrapper.get('[data-testid="dns-batch-count"]').text()).toBe('已选 1 条');
+
+    await wrapper.get('[data-testid="dns-record-row-rec-4"]').trigger('click', { shiftKey: true });
+    expect(wrapper.get('[data-testid="dns-batch-count"]').text()).toBe('已选 4 条');
+    expect(wrapper.get('[data-testid="dns-row-checkbox-rec-0"]').attributes('aria-checked')).toBe('false');
+    expect(wrapper.get('[data-testid="dns-row-checkbox-rec-1"]').attributes('aria-checked')).toBe('true');
+    expect(wrapper.get('[data-testid="dns-row-checkbox-rec-2"]').attributes('aria-checked')).toBe('true');
+    expect(wrapper.get('[data-testid="dns-row-checkbox-rec-3"]').attributes('aria-checked')).toBe('true');
+    expect(wrapper.get('[data-testid="dns-row-checkbox-rec-4"]').attributes('aria-checked')).toBe('true');
+
+    // 2. 批量开启代理：自动跳过 TXT (rec-3)
+    await wrapper.get('[data-testid="dns-batch-proxy-on"]').trigger('click');
+    await flushPromises();
+    await nextTick();
+
+    expect(mockRequest).toHaveBeenCalledWith('/api/agent/cloudflare/zones/zone-1/dns/batch?providerId=cf-1', {
+      method: 'POST',
+      body: JSON.stringify({
+        action: 'proxy_on',
+        ids: ['rec-1', 'rec-2', 'rec-4'],
+      }),
+    });
+    const flashEvents = wrapper.emitted('flash') || [];
+    expect(flashEvents[flashEvents.length - 1]).toEqual([
+      '已为 3 条记录开启 Cloudflare 代理（已跳过 1 条不支持代理的记录）',
+    ]);
+    expect(wrapper.find('[data-testid="dns-batch-bar"]').exists()).toBe(false);
+
+    // 3. 全选后反选 rec-1，再 Shift+Click rec-4 checkbox，取消选中 [1..4]，仅保留 rec-0
+    await wrapper.get('[data-testid="dns-select-all-checkbox"]').trigger('click');
+    expect(wrapper.get('[data-testid="dns-batch-count"]').text()).toBe('已选 5 条');
+
+    await wrapper.get('[data-testid="dns-row-checkbox-rec-1"]').trigger('click');
+    await wrapper.get('[data-testid="dns-row-checkbox-rec-4"]').trigger('click', { shiftKey: true });
+    expect(wrapper.get('[data-testid="dns-batch-count"]').text()).toBe('已选 1 条');
+    expect(wrapper.get('[data-testid="dns-row-checkbox-rec-0"]').attributes('aria-checked')).toBe('true');
+    expect(wrapper.get('[data-testid="dns-row-checkbox-rec-1"]').attributes('aria-checked')).toBe('false');
+    expect(wrapper.get('[data-testid="dns-row-checkbox-rec-2"]').attributes('aria-checked')).toBe('false');
+    expect(wrapper.get('[data-testid="dns-row-checkbox-rec-3"]').attributes('aria-checked')).toBe('false');
+    expect(wrapper.get('[data-testid="dns-row-checkbox-rec-4"]').attributes('aria-checked')).toBe('false');
+
+    await wrapper.get('[data-testid="dns-batch-clear"]').trigger('click');
+    expect(wrapper.find('[data-testid="dns-batch-bar"]').exists()).toBe(false);
+
+    const selectBatchTtlOption = async (ttlValue) => {
+      const ttlTrigger = wrapper.get('[data-testid="dns-batch-ttl-trigger"]');
+      await ttlTrigger.trigger('pointerdown', { button: 0, ctrlKey: false });
+      await ttlTrigger.trigger('click');
+      await flushPromises();
+      await nextTick();
+      const item = document.body.querySelector(`[data-testid="dns-batch-ttl-${ttlValue}"]`);
+      expect(item).not.toBeNull();
+      await new DOMWrapper(item).trigger('click');
+      await flushPromises();
+      await nextTick();
+    };
+
+    // 4. 仅选中已代理记录时修改非 Auto TTL：提示跳过而不发请求
+    await wrapper.get('[data-testid="dns-row-checkbox-rec-1"]').trigger('click');
+    await wrapper.get('[data-testid="dns-row-checkbox-rec-2"]').trigger('click');
+    await selectBatchTtlOption(300);
+    const afterAllProxiedTtl = wrapper.emitted('flash') || [];
+    expect(afterAllProxiedTtl[afterAllProxiedTtl.length - 1][1]).toBe(true);
+    expect(
+      mockRequest.mock.calls.filter(([u, o]) => u.includes('/dns/batch') && o?.body?.includes('"set_ttl"')),
+    ).toHaveLength(0);
+
+    // 5. 混合选中已代理 (rec-2) 与未代理 (rec-3)，设置 TTL 300：仅更新 rec-3 并提示跳过 1 条
+    await wrapper.get('[data-testid="dns-row-checkbox-rec-1"]').trigger('click');
+    await wrapper.get('[data-testid="dns-row-checkbox-rec-3"]').trigger('click');
+    await selectBatchTtlOption(300);
+
+    expect(mockRequest).toHaveBeenCalledWith('/api/agent/cloudflare/zones/zone-1/dns/batch?providerId=cf-1', {
+      method: 'POST',
+      body: JSON.stringify({
+        action: 'set_ttl',
+        ids: ['rec-3'],
+        ttl: 300,
+      }),
+    });
+
+    // 6. 批量删除需二次确认并清除对应行
+    await wrapper.get('[data-testid="dns-row-checkbox-rec-0"]').trigger('click');
+    await wrapper.get('[data-testid="dns-row-checkbox-rec-3"]').trigger('click');
+    await wrapper.get('[data-testid="dns-batch-delete"]').trigger('click');
+    await flushPromises();
+    await nextTick();
+
+    expect(mockConfirmAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        variant: 'danger',
+      }),
+    );
+    expect(mockRequest).toHaveBeenCalledWith('/api/agent/cloudflare/zones/zone-1/dns/batch?providerId=cf-1', {
+      method: 'POST',
+      body: JSON.stringify({
+        action: 'delete',
+        ids: ['rec-0', 'rec-3'],
+      }),
+    });
+    expect(wrapper.find('[data-testid="dns-record-row-rec-0"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="dns-record-row-rec-3"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="dns-record-row-rec-1"]').exists()).toBe(true);
+  });
+
+  it('支持 DNS 搜索筛选、表头排序、官方列顺序对齐与 BIND 导入导出', async () => {
+    const sampleDnsRecords = [
+      { id: 'rec-a', type: 'A', name: 'beta.example.com', content: '2.2.2.2', ttl: 300, proxied: false },
+      { id: 'rec-b', type: 'AAAA', name: 'alpha.example.com', content: '2001:db8::1', ttl: 1, proxied: true },
+      { id: 'rec-c', type: 'TXT', name: '_acme.example.com', content: 'v=spf1 ~all', ttl: 120, proxied: false },
+      { id: 'rec-d', type: 'CNAME', name: 'cdn.example.com', content: 'edge.example.net', ttl: 1, proxied: true },
+    ];
+    mockRequest.mockImplementation(createDefaultRouter({ dnsRecords: sampleDnsRecords }));
+
+    const wrapper = mount(DomainsCertsTab, {
+      props: { workers: SAMPLE_WORKERS },
+      attachTo: document.body,
+      global: {
+        plugins: [createI18n({ initialLocale: 'zh-CN' })],
+      },
+    });
+    mountedWrappers.push(wrapper);
+
+    await flushPromises();
+    await nextTick();
+
+    await activateTab(wrapper.findAll('[data-testid="domains-subtabs"] [role="tab"]')[1]);
+
+    // 1. 验证表头列顺序和名称与 Cloudflare 官方对齐：名称 | 类型 | 内容 | 代理状态 | TTL | 操作
+    const headerTexts = wrapper
+      .findAll('[data-testid="dns-records-table"] thead th')
+      .slice(1)
+      .map((th) => th.text().trim());
+    expect(headerTexts).toEqual(['名称', '类型', '内容', '代理状态', 'TTL', '操作']);
+
+    const visibleRowIds = () =>
+      wrapper
+        .findAll('[data-testid^="dns-record-row-"]')
+        .map((tr) => tr.attributes('data-testid')?.replace('dns-record-row-', ''));
+
+    // 2. 验证表头点击排序：asc -> desc -> none
+    expect(visibleRowIds()).toEqual(['rec-a', 'rec-b', 'rec-c', 'rec-d']);
+
+    await wrapper.get('[data-testid="dns-sort-name"]').trigger('click');
+    expect(visibleRowIds()).toEqual(['rec-c', 'rec-b', 'rec-a', 'rec-d']);
+
+    await wrapper.get('[data-testid="dns-sort-name"]').trigger('click');
+    expect(visibleRowIds()).toEqual(['rec-d', 'rec-a', 'rec-b', 'rec-c']);
+
+    await wrapper.get('[data-testid="dns-sort-name"]').trigger('click');
+    expect(visibleRowIds()).toEqual(['rec-a', 'rec-b', 'rec-c', 'rec-d']);
+
+    await wrapper.get('[data-testid="dns-sort-ttl"]').trigger('click');
+    expect(visibleRowIds().slice(2)).toEqual(['rec-c', 'rec-a']); // TTL 120, 300 排在 TTL 1 (Auto) 之后
+
+    // 3. 验证类型筛选、代理状态筛选、Shift 仅选当前筛选行与搜索/重置
+    await wrapper.get('[data-testid="dns-type-filter-TXT"]').trigger('click');
+    expect(visibleRowIds()).toEqual(['rec-c']);
+
+    await wrapper.get('[data-testid="dns-type-filter-all"]').trigger('click');
+    await wrapper.get('[data-testid="dns-proxy-filter-proxied"]').trigger('click');
+    expect(visibleRowIds()).toEqual(['rec-b', 'rec-d']);
+
+    await wrapper.get('[data-testid="dns-row-checkbox-rec-b"]').trigger('click');
+    await wrapper.get('[data-testid="dns-row-checkbox-rec-d"]').trigger('click', { shiftKey: true });
+    expect(wrapper.get('[data-testid="dns-batch-count"]').text()).toBe('已选 2 条');
+
+    await wrapper.get('[data-testid="dns-search-input"]').setValue('no-such-host');
+    expect(wrapper.find('[data-testid="dns-empty-filtered"]').exists()).toBe(true);
+
+    await wrapper.get('[data-testid="dns-filter-reset"]').trigger('click');
+    expect(wrapper.find('[data-testid="dns-empty-filtered"]').exists()).toBe(false);
+    expect(visibleRowIds()).toHaveLength(4);
+
+    // 4. 验证 BIND 导出
+    const origCreateObjectURL = URL.createObjectURL;
+    const origRevokeObjectURL = URL.revokeObjectURL;
+    const mockCreateObjectURL = vi.fn(() => 'blob:dns-export');
+    const mockRevokeObjectURL = vi.fn();
+    URL.createObjectURL = mockCreateObjectURL;
+    URL.revokeObjectURL = mockRevokeObjectURL;
+    const anchorClickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    try {
+      await wrapper.get('[data-testid="dns-export-btn"]').trigger('click');
+      await flushPromises();
+      expect(mockRequest).toHaveBeenCalledWith('/api/agent/cloudflare/zones/zone-1/dns/export?providerId=cf-1');
+      expect(mockCreateObjectURL).toHaveBeenCalledTimes(1);
+      expect(anchorClickSpy).toHaveBeenCalledTimes(1);
+      expect(mockRevokeObjectURL).toHaveBeenCalledWith('blob:dns-export');
+    } finally {
+      URL.createObjectURL = origCreateObjectURL;
+      URL.revokeObjectURL = origRevokeObjectURL;
+      anchorClickSpy.mockRestore();
+    }
+
+    // 5. 验证 BIND 导入弹窗
+    await wrapper.get('[data-testid="dns-import-btn"]').trigger('click');
+    await flushPromises();
+    await nextTick();
+
+    const textarea = document.body.querySelector('[data-testid="dns-import-textarea"]');
+    expect(textarea).not.toBeNull();
+    await new DOMWrapper(textarea).setValue('www 300 IN A 9.9.9.9\n');
+
+    const proxiedSwitch = document.body.querySelector('[data-testid="dns-import-proxied-switch"]');
+    expect(proxiedSwitch).not.toBeNull();
+    await new DOMWrapper(proxiedSwitch).trigger('click');
+
+    const importSubmit = document.body.querySelector('[data-testid="dns-import-submit"]');
+    await new DOMWrapper(importSubmit).trigger('click');
+    await flushPromises();
+    await nextTick();
+
+    expect(mockRequest).toHaveBeenCalledWith('/api/agent/cloudflare/zones/zone-1/dns/import?providerId=cf-1', {
+      method: 'POST',
+      body: JSON.stringify({
+        content: 'www 300 IN A 9.9.9.9\n',
+        proxied: true,
+      }),
+    });
+    expect(wrapper.get('[data-testid="dns-records-table"]').text()).toContain('www.example.com');
   });
 });

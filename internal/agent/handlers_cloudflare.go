@@ -177,6 +177,156 @@ func (s *MasterServer) handleCloudflareZones(w http.ResponseWriter, r *http.Requ
 	})
 }
 
+type cloudflareBatchDNSRequest struct {
+	Action string   `json:"action"`
+	IDs    []string `json:"ids"`
+	TTL    *int     `json:"ttl,omitempty"`
+}
+
+func (s *MasterServer) handleCloudflareDNSBatch(w http.ResponseWriter, r *http.Request, zoneID string) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	client, ctx, cancel, ok := s.requireCloudflareClient(w, r)
+	if !ok {
+		return
+	}
+	defer cancel()
+
+	var req cloudflareBatchDNSRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+
+	action := strings.TrimSpace(req.Action)
+	ids := make([]string, 0, len(req.IDs))
+	seen := make(map[string]struct{}, len(req.IDs))
+	for _, rawID := range req.IDs {
+		id := strings.TrimSpace(rawID)
+		if id == "" {
+			continue
+		}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+	if len(ids) == 0 {
+		writeError(w, http.StatusBadRequest, "ids cannot be empty")
+		return
+	}
+
+	var batchReq cloudflare.BatchDNSRecordsRequest
+	switch action {
+	case "delete":
+		batchReq.Deletes = make([]cloudflare.BatchDeleteItem, 0, len(ids))
+		for _, id := range ids {
+			batchReq.Deletes = append(batchReq.Deletes, cloudflare.BatchDeleteItem{ID: id})
+		}
+	case "proxy_on", "proxy_off":
+		proxied := action == "proxy_on"
+		batchReq.Patches = make([]cloudflare.BatchPatchItem, 0, len(ids))
+		for _, id := range ids {
+			p := proxied
+			batchReq.Patches = append(batchReq.Patches, cloudflare.BatchPatchItem{
+				ID:      id,
+				Proxied: &p,
+			})
+		}
+	case "set_ttl":
+		if req.TTL == nil || (*req.TTL != 1 && (*req.TTL < 60 || *req.TTL > 86400)) {
+			writeError(w, http.StatusBadRequest, "ttl must be 1 (auto) or between 60 and 86400")
+			return
+		}
+		ttlVal := *req.TTL
+		batchReq.Patches = make([]cloudflare.BatchPatchItem, 0, len(ids))
+		for _, id := range ids {
+			t := ttlVal
+			batchReq.Patches = append(batchReq.Patches, cloudflare.BatchPatchItem{
+				ID:  id,
+				TTL: &t,
+			})
+		}
+	default:
+		writeError(w, http.StatusBadRequest, "unsupported batch action")
+		return
+	}
+
+	res, err := client.BatchDNSRecords(ctx, zoneID, batchReq)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success":   true,
+		"action":    action,
+		"processed": len(ids),
+		"result":    res,
+	})
+}
+
+func (s *MasterServer) handleCloudflareDNSExport(w http.ResponseWriter, r *http.Request, zoneID string) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	client, ctx, cancel, ok := s.requireCloudflareClient(w, r)
+	if !ok {
+		return
+	}
+	defer cancel()
+
+	content, err := client.ExportDNSRecords(ctx, zoneID)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success": true,
+		"content": content,
+	})
+}
+
+type cloudflareImportDNSRequest struct {
+	Content  string `json:"content"`
+	Filename string `json:"filename,omitempty"`
+	Proxied  bool   `json:"proxied"`
+}
+
+func (s *MasterServer) handleCloudflareDNSImport(w http.ResponseWriter, r *http.Request, zoneID string) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	client, ctx, cancel, ok := s.requireCloudflareClient(w, r)
+	if !ok {
+		return
+	}
+	defer cancel()
+
+	var req cloudflareImportDNSRequest
+	if !decodeJSONWithLimit(w, r, &req, maxAgentImportBodyBytes) {
+		return
+	}
+	if strings.TrimSpace(req.Content) == "" {
+		writeError(w, http.StatusBadRequest, "BIND zone content cannot be empty")
+		return
+	}
+
+	res, err := client.ImportDNSRecords(ctx, zoneID, req.Filename, req.Content, req.Proxied)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success":            true,
+		"recsAdded":          res.RecsAdded,
+		"totalRecordsParsed": res.TotalRecordsParsed,
+	})
+}
+
 func (s *MasterServer) handleCloudflareZoneSubroutes(w http.ResponseWriter, r *http.Request) {
 	rel := strings.TrimPrefix(r.URL.Path, "/api/v1/cloudflare/zones/")
 	parts := strings.Split(strings.Trim(rel, "/"), "/")
@@ -184,7 +334,24 @@ func (s *MasterServer) handleCloudflareZoneSubroutes(w http.ResponseWriter, r *h
 		writeError(w, http.StatusNotFound, "unknown cloudflare zone resource")
 		return
 	}
+	if len(parts) > 3 {
+		writeError(w, http.StatusNotFound, "unknown cloudflare zone resource")
+		return
+	}
 	zoneID := parts[0]
+	if len(parts) == 3 {
+		switch parts[2] {
+		case "batch":
+			s.handleCloudflareDNSBatch(w, r, zoneID)
+			return
+		case "export":
+			s.handleCloudflareDNSExport(w, r, zoneID)
+			return
+		case "import":
+			s.handleCloudflareDNSImport(w, r, zoneID)
+			return
+		}
+	}
 	recordID := ""
 	if len(parts) >= 3 {
 		recordID = parts[2]
