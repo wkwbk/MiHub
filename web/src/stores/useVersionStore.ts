@@ -28,11 +28,12 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.4.3)
-  const localChangelog = `✨ **域名与证书页签组件统一、DNS 列表回归紧凑表格及 Cloudflare 凭据入口精简**
-- **统一公共 Tabs 组件与样式**：将 \`DomainsCertsTab\` 子页签与 \`CertEditorModal\` 模式及分发切换统一切换为共享 \`@/components/ui/tabs\` 原语（\`Tabs\` / \`TabsList\` / \`TabsTrigger\`），保持全站激活态、内距与响应式表现一致。
-- **DNS 记录列表回归紧凑表格**：取消移动端 DNS 记录卡片布局，全端统一使用 \`dns-records-table\` 紧凑表格配合横向滚动，避免 DNS 记录较多时卡片纵向过度拉长。
-- **精简 CF 凭据状态徽标与管理入口**：移除顶部「CF 凭据已就绪 / 未配置」状态标签及跳转到系统设置的冗余入口，保留顶部单一「CF 凭据」按钮以及未配置状态下的就地添加入口。`;
+  // 当前版本本地更新日志 (v1.4.4)
+  const localChangelog = `✨ **Cloudflare DNS 批量管理与 BIND 导入导出、Exclave 客户端支持、4xx 拒绝诊断日志及日志中心移动端优化**
+- **Cloudflare DNS 批量操作与 BIND 导入/导出**：支持勾选与 Shift 区间连选批量开启/关闭代理、修改 TTL、批量删除；新增 BIND 区域文件导入与导出弹窗（\`DnsImportModal\`），并支持按名称/内容搜索、按记录类型与代理状态筛选及列排序。
+- **订阅客户端白名单与识别增强**：为全局白名单与分享策略补充 \`Exclave\`（及 SagerNet / Husi / Matsuri / Happ / FoXray / Throne 等客户端）支持，默认映射 \`Exclave\` 为 \`base64\` 格式，并修复访问日志中 \`v2rayNG\` 被误标为 \`v2rayN\` 的匹配顺位问题。
+- **订阅拦截结构化诊断日志**：HTTP 4xx/5xx 系统日志新增内部 \`reason\` 与脱敏 \`ua\` 字段（不外泄到 HTTP 响应），便于直接定位伪装 404 的具体拒绝原因。
+- **日志中心列表移动端防裁切与可读性优化**：为日志中心 5 个面板统一补充 \`overflow-x-hidden overscroll-contain\` 与长字段折行约束，修复手机端列表横向漂移裁切问题，并优化系统日志属性标签着色与访问日志客户端/归属地展示。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
