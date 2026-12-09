@@ -238,6 +238,12 @@ func buildNewResourceItemWithOpts(cfg resourceConfig, raw map[string]any, sortId
 		return nil, &serviceError{status: http.StatusBadRequest, code: opts.invalidURLCode, message: msg}
 	}
 
+	if cfg.kind == kindNode {
+		if opts.allowCallerID && strings.HasPrefix(trimmedStr(raw, "id"), "agent:") {
+			return nil, &serviceError{status: http.StatusForbidden, code: "AGENT_MANAGED_NODE", message: "不允许手动创建以 agent: 开头的托管节点"}
+		}
+	}
+
 	item := make(map[string]any)
 	if opts.fullEditableFields {
 		for _, field := range cfg.editableFields {
@@ -250,6 +256,14 @@ func buildNewResourceItemWithOpts(cfg resourceConfig, raw map[string]any, sortId
 			item["remarks"] = strVal(raw, "remarks")
 		} else {
 			item["remarks"] = ""
+		}
+	}
+	if cfg.kind == kindNode {
+		if strings.EqualFold(trimmedStr(item, "source"), "agent") {
+			delete(item, "source")
+		}
+		for _, agentKey := range []string{"agentUserId", "agentInboundId", "agentWorkerId", "agentHostId"} {
+			delete(item, agentKey)
 		}
 	}
 
@@ -321,6 +335,27 @@ func (rt *Router) createResource(ctx context.Context, cfg resourceConfig, body m
 	return item, nil
 }
 
+func isAgentManagedNode(item map[string]any) bool {
+	if item == nil {
+		return false
+	}
+	if strings.EqualFold(trimmedStr(item, "source"), "agent") {
+		return true
+	}
+	return strings.HasPrefix(trimmedStr(item, "id"), "agent:")
+}
+
+func hasDisallowedAgentNodePatchField(body map[string]any) bool {
+	for _, field := range []string{
+		"name", "url", "enabled", "tags", "notes", "remarks", "remark", "note", "protocol", "source",
+	} {
+		if _, exists := body[field]; exists {
+			return true
+		}
+	}
+	return false
+}
+
 func (rt *Router) patchResource(ctx context.Context, cfg resourceConfig, id string, body map[string]any, opts resourceMutationOpts) (map[string]any, *serviceError) {
 	current, _, err := rt.data.GetResourceByID(ctx, id)
 	if err != nil {
@@ -328,6 +363,13 @@ func (rt *Router) patchResource(ctx context.Context, cfg resourceConfig, id stri
 	}
 	if current == nil || !matchesResourceKind(cfg, current) {
 		return nil, &serviceError{status: http.StatusNotFound, code: opts.notFoundCode, message: opts.notFoundMsg}
+	}
+	if cfg.kind == kindNode && isAgentManagedNode(current) && hasDisallowedAgentNodePatchField(body) {
+		return nil, &serviceError{
+			status:  http.StatusForbidden,
+			code:    "AGENT_MANAGED_NODE",
+			message: "Agent 托管节点由 Agent Hub 自动同步维护，仅支持调整排序与颜色标签，请前往 Agent Hub 修改",
+		}
 	}
 
 	var hasExpected, force bool
@@ -475,6 +517,13 @@ func (rt *Router) deleteResource(ctx context.Context, cfg resourceConfig, id str
 	}
 	if current == nil || !matchesResourceKind(cfg, current) {
 		return nil, &serviceError{status: http.StatusNotFound, code: opts.notFoundCode, message: opts.notFoundMsg}
+	}
+	if cfg.kind == kindNode && isAgentManagedNode(current) {
+		return nil, &serviceError{
+			status:  http.StatusForbidden,
+			code:    "AGENT_MANAGED_NODE",
+			message: "Agent 托管节点不支持在手动节点中直接删除，请在 Agent Hub 中停用或修改对应入站/用户",
+		}
 	}
 	if err := rt.data.DeleteResourcesByIDs(ctx, []string{id}); err != nil {
 		return nil, internalServiceError(err)

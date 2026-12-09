@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import { defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { type TagBatchMode, useManualNodes } from '@/composables/useManualNodes.js';
 import type { DedupPlan } from '@/composables/manual-nodes/dedup.js';
@@ -41,6 +42,7 @@ onUnmounted(() => {
 });
 
 const dataStore = useDataStore();
+const router = useRouter();
 const { showToast } = useToastStore();
 const { t } = useI18n();
 
@@ -270,6 +272,7 @@ const lazyModals = useLazyModals({
       @toggle-sort="isSortingNodes = !isSortingNodes"
       @auto-sort="handleAutoSortNodes"
       @delete-all="showDeleteNodesModal = true"
+      @open-agent="router.push('/agents')"
       @set-tag-filters="setTagFilters"
       @toggle-tag-filter="toggleTagFilter"
       @toggle-protocol-filter="toggleProtocolFilter"
@@ -297,6 +300,10 @@ const lazyModals = useLazyModals({
       @confirm="handleSaveNode"
       @force-save-conflict="forceSaveNodeConflict"
       @input-url="handleNodeUrlInput"
+      @open-agent="
+        showNodeModal = false;
+        router.push('/agents');
+      "
       @reload-conflict="reloadNodeConflict"
     />
     <ManualNodeDedupModal

@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
-import { ArrowRight, Check, Copy, CornerDownRight, Info, Pencil, Trash2, Zap } from '@lucide/vue';
+import { ArrowRight, Check, Copy, CornerDownRight, Info, Pencil, Server, Trash2, Zap } from '@lucide/vue';
+import { isAgentManagedNode } from '@/core/types.js';
 import { extractHostAndPort } from '@/lib/utils.js';
 import { getItemTags } from '@/utils/tags.js';
 import {
@@ -50,13 +51,15 @@ const emit = defineEmits<{
   'filter-country': [countryCode: string];
   'filter-network': [networkType: string];
   ping: [];
+  'open-agent': [];
 }>();
 const { t } = useI18n();
 const { showToast } = useToastStore();
+const isAgentManaged = computed(() => isAgentManagedNode(props.node));
 
 function handleCardContextMenu(event: MouseEvent): void {
   if (props.isSelectionMode) return;
-  openContextMenu(event, [
+  const baseItems: Parameters<typeof openContextMenu>[1] = [
     {
       label: t('actions.ping'),
       icon: Zap,
@@ -78,19 +81,33 @@ function handleCardContextMenu(event: MouseEvent): void {
         showToast(ok ? t('notices.copied') : t('notices.copyFailed'), ok ? 'success' : 'error');
       },
     },
-    {
-      label: t('actions.edit'),
-      icon: Pencil,
-      action: () => emit('edit'),
-    },
-    { type: 'separator' },
-    {
-      label: t('actions.delete'),
-      icon: Trash2,
-      destructive: true,
-      action: () => emit('delete'),
-    },
-  ]);
+  ];
+  if (isAgentManaged.value) {
+    baseItems.push(
+      { type: 'separator' },
+      {
+        label: t('manualNodes.openAgentHub'),
+        icon: Server,
+        action: () => emit('open-agent'),
+      },
+    );
+  } else {
+    baseItems.push(
+      {
+        label: t('actions.edit'),
+        icon: Pencil,
+        action: () => emit('edit'),
+      },
+      { type: 'separator' },
+      {
+        label: t('actions.delete'),
+        icon: Trash2,
+        destructive: true,
+        action: () => emit('delete'),
+      },
+    );
+  }
+  openContextMenu(event, baseItems);
 }
 
 const nodeTags = computed(() => getItemTags(props.node));
@@ -488,6 +505,18 @@ const {
           </button>
 
           <button
+            v-if="isAgentManaged"
+            :title="t('manualNodes.agentManagedBadgeTip')"
+            class="inline-flex h-5 shrink-0 items-center gap-1 rounded-md border border-sky-500/35 bg-sky-500/10 px-2 text-xs font-medium leading-none text-sky-400 transition-colors hover:bg-sky-500/20 cursor-pointer"
+            data-testid="manual-node-agent-badge"
+            type="button"
+            @click.stop="emit('open-agent')"
+          >
+            <Server class="h-3 w-3 shrink-0" />
+            <span>{{ t('manualNodes.agentManagedBadge') }}</span>
+          </button>
+
+          <button
             v-if="countryBadge"
             :class="countryBadge.className"
             :title="countryBadge.title"
@@ -648,22 +677,35 @@ const {
         >
           <Info class="h-3.5 w-3.5" />
         </button>
-        <button
-          :aria-label="t('actions.edit')"
-          :title="t('actions.edit')"
-          class="flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg"
-          @click.stop="emit('edit')"
-        >
-          <Pencil class="h-3.5 w-3.5" />
-        </button>
-        <button
-          :aria-label="t('actions.delete')"
-          :title="t('actions.delete')"
-          class="flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted transition-colors hover:border-status-danger-border hover:bg-status-danger-bg hover:text-status-danger"
-          @click.stop="emit('delete')"
-        >
-          <Trash2 class="h-3.5 w-3.5" />
-        </button>
+        <template v-if="isAgentManaged">
+          <button
+            :aria-label="t('manualNodes.openAgentHub')"
+            :title="t('manualNodes.agentManagedBadgeTip')"
+            class="flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-sky-400 transition-colors hover:border-sky-500/35 hover:bg-sky-500/10"
+            data-testid="manual-node-open-agent-btn"
+            @click.stop="emit('open-agent')"
+          >
+            <Server class="h-3.5 w-3.5" />
+          </button>
+        </template>
+        <template v-else>
+          <button
+            :aria-label="t('actions.edit')"
+            :title="t('actions.edit')"
+            class="flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg"
+            @click.stop="emit('edit')"
+          >
+            <Pencil class="h-3.5 w-3.5" />
+          </button>
+          <button
+            :aria-label="t('actions.delete')"
+            :title="t('actions.delete')"
+            class="flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted transition-colors hover:border-status-danger-border hover:bg-status-danger-bg hover:text-status-danger"
+            @click.stop="emit('delete')"
+          >
+            <Trash2 class="h-3.5 w-3.5" />
+          </button>
+        </template>
       </div>
     </div>
   </div>

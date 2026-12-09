@@ -64,6 +64,7 @@ var (
 		"multiSocksPassword", "multiSocksMaxPorts", "interval", "profileUpdateInterval",
 		"regionOverrides", "preferMrsRules", "exclude", "include",
 		"dnsMode", "customDnsOverride", "sortIndex",
+		"agentUserId", "agentAutoSync",
 	}
 )
 
@@ -287,7 +288,51 @@ func (rt *Router) handleResourceBatch(w http.ResponseWriter, r *http.Request, cf
 			rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
 			return
 		}
-		changed := toggleEnabledItems(peers, targetAll, idSet, enableVal, nowISO())
+		skippedManaged := 0
+		eligible := peers
+		if cfg.kind == kindNode {
+			eligible = make([]map[string]any, 0, len(peers))
+			for _, p := range peers {
+				pid := trimmedStr(p, "id")
+				if isAgentManagedNode(p) {
+					if targetAll {
+						skippedManaged++
+					} else if _, ok := idSet[pid]; ok {
+						skippedManaged++
+					}
+					continue
+				}
+				eligible = append(eligible, p)
+			}
+			if !targetAll && skippedManaged > 0 && len(eligible) == 0 {
+				writeJSON(w, http.StatusForbidden, map[string]any{
+					"success": false,
+					"code":    "AGENT_MANAGED_NODE",
+					"message": "Agent 托管节点不支持手动批量启用/停用，请前往 Agent Hub 操作",
+					"error":   "Agent 托管节点不支持手动批量启用/停用，请前往 Agent Hub 操作",
+				})
+				return
+			}
+		}
+		changed := toggleEnabledItems(eligible, targetAll, idSet, enableVal, nowISO())
+		if !targetAll && cfg.kind == kindNode && skippedManaged > 0 {
+			hasNonAgentTarget := false
+			for _, p := range eligible {
+				if _, ok := idSet[trimmedStr(p, "id")]; ok {
+					hasNonAgentTarget = true
+					break
+				}
+			}
+			if !hasNonAgentTarget {
+				writeJSON(w, http.StatusForbidden, map[string]any{
+					"success": false,
+					"code":    "AGENT_MANAGED_NODE",
+					"message": "Agent 托管节点不支持手动批量启用/停用，请前往 Agent Hub 操作",
+					"error":   "Agent 托管节点不支持手动批量启用/停用，请前往 Agent Hub 操作",
+				})
+				return
+			}
+		}
 		if err := rt.data.PutManyResources(r.Context(), changed); err != nil {
 			rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
 			return
@@ -296,10 +341,14 @@ func (rt *Router) handleResourceBatch(w http.ResponseWriter, r *http.Request, cf
 		if cfg.kind == kindSubscription {
 			changed = attachProtectiveCacheMeta(r.Context(), rt.cache, changed)
 		}
-		writeJSON(w, http.StatusOK, map[string]any{
+		resp := map[string]any{
 			"success": true,
 			"data":    changed,
-		})
+		}
+		if skippedManaged > 0 {
+			resp["skippedManagedCount"] = skippedManaged
+		}
+		writeJSON(w, http.StatusOK, resp)
 	case "delete":
 		rt.handleResourceBatchDelete(w, r, cfg, body)
 	case "tags":
@@ -330,13 +379,30 @@ func (rt *Router) handleResourceBatchDelete(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	deletedIDs := make([]string, 0)
+	skippedManaged := 0
 	for _, p := range peers {
 		pid := trimmedStr(p, "id")
-		if targetAll {
-			deletedIDs = append(deletedIDs, pid)
-		} else if _, ok := idSet[pid]; ok {
-			deletedIDs = append(deletedIDs, pid)
+		selected := targetAll
+		if !selected {
+			_, selected = idSet[pid]
 		}
+		if !selected {
+			continue
+		}
+		if cfg.kind == kindNode && isAgentManagedNode(p) {
+			skippedManaged++
+			continue
+		}
+		deletedIDs = append(deletedIDs, pid)
+	}
+	if !targetAll && len(deletedIDs) == 0 && skippedManaged > 0 {
+		writeJSON(w, http.StatusForbidden, map[string]any{
+			"success": false,
+			"code":    "AGENT_MANAGED_NODE",
+			"message": "Agent 托管节点不支持在手动节点中直接删除，请在 Agent Hub 中管理",
+			"error":   "Agent 托管节点不支持在手动节点中直接删除，请在 Agent Hub 中管理",
+		})
+		return
 	}
 	if err := rt.data.DeleteResourcesByIDs(r.Context(), deletedIDs); err != nil {
 		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
@@ -353,12 +419,16 @@ func (rt *Router) handleResourceBatchDelete(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
+	dataOut := map[string]any{
+		"deletedIds":      deletedIDs,
+		"updatedProfiles": updatedProfiles,
+	}
+	if skippedManaged > 0 {
+		dataOut["skippedManagedCount"] = skippedManaged
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
-		"data": map[string]any{
-			"deletedIds":      deletedIDs,
-			"updatedProfiles": updatedProfiles,
-		},
+		"data":    dataOut,
 	})
 }
 
@@ -377,7 +447,34 @@ func (rt *Router) handleResourceBatchTags(w http.ResponseWriter, r *http.Request
 		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
 		return
 	}
-	updated := applyBatchTagUpdates(peers, updatesRaw, nowISO())
+	byID := indexByID(peers)
+	skippedManaged := 0
+	filteredUpdates := updatesRaw
+	if cfg.kind == kindNode {
+		filteredUpdates = make([]any, 0, len(updatesRaw))
+		for _, uRaw := range updatesRaw {
+			u, ok := uRaw.(map[string]any)
+			if !ok {
+				continue
+			}
+			item := byID[trimmedStr(u, "id")]
+			if item != nil && isAgentManagedNode(item) {
+				skippedManaged++
+				continue
+			}
+			filteredUpdates = append(filteredUpdates, uRaw)
+		}
+		if len(filteredUpdates) == 0 && skippedManaged > 0 {
+			writeJSON(w, http.StatusForbidden, map[string]any{
+				"success": false,
+				"code":    "AGENT_MANAGED_NODE",
+				"message": "Agent 托管节点的标签由 Agent Hub 同步控制，请前往 Agent Hub 修改",
+				"error":   "Agent 托管节点的标签由 Agent Hub 同步控制，请前往 Agent Hub 修改",
+			})
+			return
+		}
+	}
+	updated := applyBatchTagUpdates(peers, filteredUpdates, nowISO())
 	if err := rt.data.PutManyResources(r.Context(), updated); err != nil {
 		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
 		return
@@ -386,10 +483,14 @@ func (rt *Router) handleResourceBatchTags(w http.ResponseWriter, r *http.Request
 	if cfg.kind == kindSubscription {
 		updated = attachProtectiveCacheMeta(r.Context(), rt.cache, updated)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"success": true,
 		"data":    updated,
-	})
+	}
+	if skippedManaged > 0 {
+		resp["skippedManagedCount"] = skippedManaged
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (rt *Router) handleResourceBatchRename(w http.ResponseWriter, r *http.Request, cfg resourceConfig, preParsed map[string]any) {
@@ -410,6 +511,7 @@ func (rt *Router) handleResourceBatchRename(w http.ResponseWriter, r *http.Reque
 	byID := indexByID(peers)
 	now := nowISO()
 	updated := make([]map[string]any, 0)
+	skippedManaged := 0
 	for _, uRaw := range updatesRaw {
 		u, ok := uRaw.(map[string]any)
 		if !ok {
@@ -422,6 +524,10 @@ func (rt *Router) handleResourceBatchRename(w http.ResponseWriter, r *http.Reque
 		}
 		item := byID[id]
 		if item == nil {
+			continue
+		}
+		if cfg.kind == kindNode && isAgentManagedNode(item) {
+			skippedManaged++
 			continue
 		}
 		nextURL := trimmedStr(u, "url")
@@ -443,6 +549,15 @@ func (rt *Router) handleResourceBatchRename(w http.ResponseWriter, r *http.Reque
 		item["updatedAt"] = now
 		updated = append(updated, item)
 	}
+	if len(updated) == 0 && skippedManaged > 0 {
+		writeJSON(w, http.StatusForbidden, map[string]any{
+			"success": false,
+			"code":    "AGENT_MANAGED_NODE",
+			"message": "Agent 托管节点不支持在手动节点中重命名，请在 Agent Hub 中修改备注/用户",
+			"error":   "Agent 托管节点不支持在手动节点中重命名，请在 Agent Hub 中修改备注/用户",
+		})
+		return
+	}
 	if err := rt.data.PutManyResources(r.Context(), updated); err != nil {
 		rt.writeInternalFailMessage(w, "crud.internal", err, "操作失败，请稍后重试")
 		return
@@ -451,10 +566,14 @@ func (rt *Router) handleResourceBatchRename(w http.ResponseWriter, r *http.Reque
 	if cfg.kind == kindSubscription {
 		updated = attachProtectiveCacheMeta(r.Context(), rt.cache, updated)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"success": true,
 		"data":    updated,
-	})
+	}
+	if skippedManaged > 0 {
+		resp["skippedManagedCount"] = skippedManaged
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (rt *Router) handleResourceReorder(w http.ResponseWriter, r *http.Request, cfg resourceConfig, preParsed map[string]any) {
@@ -538,6 +657,12 @@ func (rt *Router) handleProfilesRouter(w http.ResponseWriter, r *http.Request) {
 	case "/reorder":
 		if r.Method == http.MethodPost {
 			rt.handleProfileReorder(w, r, nil)
+			return
+		}
+		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+	case "/from-agent-user":
+		if r.Method == http.MethodPost {
+			rt.handleProfileFromAgentUser(w, r)
 			return
 		}
 		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
@@ -700,6 +825,22 @@ func sanitizeProfileFields(raw map[string]any, base map[string]any) (map[string]
 			out["multiSocksMaxPorts"] = n
 		}
 	}
+	uid := strings.TrimSpace(strVal(out, "agentUserId"))
+	if uid == "" {
+		delete(out, "agentUserId")
+		delete(out, "agentAutoSync")
+	} else {
+		out["agentUserId"] = uid
+		if v, exists := raw["agentAutoSync"]; exists && v != nil {
+			b, ok := v.(bool)
+			if !ok {
+				return nil, fmt.Errorf("agentAutoSync 必须为布尔值")
+			}
+			out["agentAutoSync"] = b
+		} else if _, hasExisting := out["agentAutoSync"].(bool); !hasExisting {
+			out["agentAutoSync"] = true
+		}
+	}
 	return out, nil
 }
 
@@ -725,6 +866,71 @@ func (rt *Router) handleProfileCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"success": true,
+		"data":    next,
+	})
+}
+
+func (rt *Router) handleProfileFromAgentUser(w http.ResponseWriter, r *http.Request) {
+	if rt.master == nil {
+		writeFailMessage(w, http.StatusServiceUnavailable, "Agent Hub 服务未初始化")
+		return
+	}
+	body, err := readJSONWithLimit(w, r, maxSmallBodyBytes)
+	if err != nil {
+		writeBodyReadFail(w, err, "请求数据格式错误")
+		return
+	}
+	userID := trimmedStr(body, "userId")
+	if userID == "" {
+		writeFailMessage(w, http.StatusBadRequest, "userId 不能为空")
+		return
+	}
+	u, ok := rt.master.GetUserSnapshot(userID)
+	if !ok {
+		writeFailMessage(w, http.StatusNotFound, "Agent 用户不存在")
+		return
+	}
+
+	profiles, err := rt.data.ListProfiles(r.Context())
+	if err != nil {
+		rt.writeInternalFailMessage(w, "crud.internal", err, "读取订阅组失败")
+		return
+	}
+	for _, p := range profiles {
+		if trimmedStr(p, "agentUserId") == u.ID {
+			writeJSON(w, http.StatusOK, map[string]any{
+				"success": true,
+				"created": false,
+				"data":    p,
+			})
+			return
+		}
+	}
+
+	profName := trimmedStr(body, "name")
+	if profName == "" {
+		profName = strings.TrimSpace(u.Email)
+	}
+	if profName == "" {
+		profName = u.ID
+	}
+	createBody := map[string]any{
+		"name":           profName,
+		"enabled":        true,
+		"isPublic":       false,
+		"notifyOnAccess": true,
+		"agentUserId":    u.ID,
+		"agentAutoSync":  true,
+	}
+	next, svcErr := rt.createProfile(r.Context(), createBody, adminProfileOpts())
+	if svcErr != nil {
+		rt.writeAdminServiceError(w, svcErr)
+		return
+	}
+	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"success": true,
+		"created": true,
 		"data":    next,
 	})
 }

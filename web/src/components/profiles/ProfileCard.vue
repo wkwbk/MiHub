@@ -53,6 +53,15 @@ const manualNodeCount = computed(() =>
 const isEnabled = computed(() => props.profile?.enabled !== false);
 const isPublic = computed(() => props.profile?.isPublic === true);
 const shareCount = computed(() => Math.max(0, Number(props.profile?.shareCount || 0)));
+const boundAgentUserId = computed(() => String(props.profile?.agentUserId || '').trim());
+const boundAgentUserLabel = computed(
+  () => String(props.profile?.agentUserEmail || '').trim() || boundAgentUserId.value,
+);
+const agentAutoSyncNodeCount = computed(() =>
+  boundAgentUserId.value && props.profile?.agentAutoSync !== false
+    ? Math.max(0, Number(props.profile?.agentUserNodeCount || 0))
+    : 0,
+);
 const shareActionLabel = computed(() =>
   shareCount.value > 0 ? `${t('profileShares.manageAction')} (${shareCount.value})` : t('profileShares.manageAction'),
 );
@@ -233,6 +242,18 @@ function handleCardContextMenu(event: MouseEvent): void {
         {{ t('profiles.private') }}
       </span>
 
+      <span
+        v-if="boundAgentUserId"
+        class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-md border border-sky-500/35 bg-sky-500/10 px-2 text-xs font-medium leading-none text-sky-400"
+        data-testid="profile-agent-user-badge"
+      >
+        <span
+          :class="profile.agentUserEnabled === false ? 'bg-zinc-500' : 'bg-sky-400'"
+          class="h-1.5 w-1.5 rounded-full shrink-0"
+        ></span>
+        {{ t('profiles.agentBoundBadge', { email: boundAgentUserLabel }) }}
+      </span>
+
       <div v-if="profileTags.length > 0" class="flex flex-wrap items-center gap-1.5" data-testid="profile-card-tags">
         <button
           v-for="tag in visibleTags"
@@ -272,6 +293,13 @@ function handleCardContextMenu(event: MouseEvent): void {
           class="inline-flex h-5 items-center rounded-md border border-line bg-transparent px-1.5 text-xs font-mono leading-none text-fg-muted"
         >
           {{ t('profileModal.subProfilesCountBadge', { count: subProfileCount }) }}
+        </span>
+        <span
+          v-if="boundAgentUserId && profile.agentAutoSync !== false"
+          class="inline-flex h-5 items-center rounded-md border border-sky-500/30 bg-transparent px-1.5 text-xs font-mono leading-none text-sky-400"
+          data-testid="profile-agent-nodes-badge"
+        >
+          {{ t('profiles.agentAutoSyncNodesBadge', { count: agentAutoSyncNodeCount }) }}
         </span>
       </div>
       <span class="shrink-0 font-mono text-fg-muted">

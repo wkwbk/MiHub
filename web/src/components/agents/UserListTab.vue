@@ -13,6 +13,7 @@ import {
   QrCode,
   RotateCcw,
   Search,
+  Share2,
   Trash2,
   Users,
   X,
@@ -28,18 +29,26 @@ import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
 import { getExpiryBadge, getUsagePercent, isClientExpired, isQuotaExceeded } from './constants.js';
 import type { InboundSpec, UserInboundLink, UserSpec, WorkerInfo } from './types.js';
 
-const props = defineProps<{
-  users: UserSpec[];
-  inbounds: InboundSpec[];
-  workers: WorkerInfo[];
-  filterInboundId?: string;
-}>();
+const props = withDefaults(
+  defineProps<{
+    users: UserSpec[];
+    inbounds: InboundSpec[];
+    workers: WorkerInfo[];
+    filterInboundId?: string;
+    boundProfileMap?: Record<string, { id: string; name: string; linkId?: string }>;
+  }>(),
+  {
+    filterInboundId: '',
+    boundProfileMap: () => ({}),
+  },
+);
 
 const emit = defineEmits<{
   create: [];
   edit: [user: UserSpec];
   'edit-inbounds': [user: UserSpec];
   'user-qr': [user: UserSpec, link: UserInboundLink];
+  'open-subscription': [user: UserSpec];
   'clear-inbound-filter': [];
   refresh: [];
   flash: [message: string, isError?: boolean];
@@ -525,6 +534,17 @@ async function copyAllLinks(user: UserSpec) {
                   <span v-if="u.note" class="text-[11px] text-fg-muted truncate max-w-60">
                     {{ u.note }}
                   </span>
+                  <button
+                    v-if="boundProfileMap?.[u.id]"
+                    :title="t('agents.users.dedicatedSubTip')"
+                    class="inline-flex w-fit items-center gap-1 rounded border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-medium text-sky-400 hover:bg-sky-500/20 transition-colors"
+                    data-testid="user-bound-profile-badge"
+                    type="button"
+                    @click="emit('open-subscription', u)"
+                  >
+                    <Share2 class="h-2.5 w-2.5" />
+                    {{ t('agents.users.dedicatedSubBoundBadge', { name: boundProfileMap[u.id].name }) }}
+                  </button>
                 </div>
               </td>
 
@@ -612,6 +632,16 @@ async function copyAllLinks(user: UserSpec) {
 
               <td class="py-2.5 px-3 text-right whitespace-nowrap">
                 <div class="inline-flex items-center justify-end gap-1.5">
+                  <button
+                    :title="t('agents.users.dedicatedSubTip')"
+                    class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+                    data-testid="user-dedicated-sub-btn"
+                    type="button"
+                    @click="emit('open-subscription', u)"
+                  >
+                    <Share2 class="h-3 w-3" />
+                    {{ t('agents.users.dedicatedSubBtn') }}
+                  </button>
                   <button
                     :title="t('agents.users.viewLinksTip')"
                     class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
@@ -723,15 +753,30 @@ async function copyAllLinks(user: UserSpec) {
                 <span v-if="linksModalUser.note" class="ml-1.5">· {{ linksModalUser.note }}</span>
               </p>
             </div>
-            <button
-              :disabled="(linksModalUser.links || []).length === 0"
-              class="inline-flex h-7 px-2.5 items-center gap-1 rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-40 shrink-0"
-              type="button"
-              @click="copyAllLinks(linksModalUser)"
-            >
-              <Copy class="h-3 w-3" />
-              {{ t('agents.users.copyAllLinks') }}
-            </button>
+            <div class="flex items-center gap-2 shrink-0">
+              <button
+                class="inline-flex h-7 px-2.5 items-center gap-1 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+                data-testid="links-modal-dedicated-sub-btn"
+                type="button"
+                @click="
+                  const target = linksModalUser;
+                  linksModalUserId = '';
+                  emit('open-subscription', target);
+                "
+              >
+                <Share2 class="h-3 w-3" />
+                {{ t('agents.users.dedicatedSubBtn') }}
+              </button>
+              <button
+                :disabled="(linksModalUser.links || []).length === 0"
+                class="inline-flex h-7 px-2.5 items-center gap-1 rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors disabled:opacity-40 shrink-0"
+                type="button"
+                @click="copyAllLinks(linksModalUser)"
+              >
+                <Copy class="h-3 w-3" />
+                {{ t('agents.users.copyAllLinks') }}
+              </button>
+            </div>
           </div>
           <DialogTitle v-else class="sr-only">{{ t('agents.users.linksModalFallbackTitle') }}</DialogTitle>
         </DialogHeader>
@@ -771,8 +816,8 @@ async function copyAllLinks(user: UserSpec) {
                   </thead>
                   <tbody>
                     <tr
-                      v-for="link in linksModalUser.links || []"
-                      :key="link.inboundId"
+                      v-for="(link, idx) in linksModalUser.links || []"
+                      :key="`${link.inboundId}-${link.hostOverrideId || 'primary'}-${idx}`"
                       class="border-b border-line/60 last:border-0 hover:bg-hover/40 transition-colors"
                     >
                       <td class="py-2 px-3 font-medium text-fg whitespace-nowrap">

@@ -479,3 +479,118 @@ func TestInboundQuotaExpiryDeactivationAndProfilePrune(t *testing.T) {
 		t.Fatalf("expected agent:ib-exp:u1 pruned from profile.manualNodes, got %+v", profAfterExp["manualNodes"])
 	}
 }
+
+func TestSyncedAgentNodeMetadataWireguardAndUserSnapshots(t *testing.T) {
+	dir := t.TempDir()
+	srv, err := NewMasterServer("wk-meta", "", dir)
+	if err != nil {
+		t.Fatalf("NewMasterServer: %v", err)
+	}
+	defer srv.Close()
+
+	ctx := context.Background()
+	dataRepo := repo.NewDataRepo(srv.store)
+	if _, err := srv.store.Writer.ExecContext(ctx, `
+		CREATE TABLE IF NOT EXISTS resources (id TEXT PRIMARY KEY, type TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, sort_index REAL NOT NULL DEFAULT 0, config_version INTEGER NOT NULL DEFAULT 1, data TEXT NOT NULL, created_at DATETIME, updated_at DATETIME);
+	`); err != nil {
+		t.Fatalf("create resources table: %v", err)
+	}
+
+	srv.mu.Lock()
+	srv.state.Workers["wk-1"] = &protocol.WorkerInfo{ID: "wk-1", Name: "Node-1", PublicHost: "edge.example.com", Online: true}
+	srv.state.Inbounds["ib-vless"] = &protocol.InboundSpec{
+		ID:       "ib-vless",
+		WorkerID: "wk-1",
+		Core:     "xray",
+		Protocol: "vless",
+		Tag:      "vless-in",
+		Remark:   "HK Edge",
+		Port:     443,
+		Enabled:  true,
+		StreamSettings: protocol.StreamSettings{
+			Network:  "tcp",
+			Security: "tls",
+		},
+	}
+	srv.state.Inbounds["ib-disabled"] = &protocol.InboundSpec{
+		ID:       "ib-disabled",
+		WorkerID: "wk-1",
+		Core:     "xray",
+		Protocol: "vless",
+		Tag:      "vless-off",
+		Port:     8443,
+		Enabled:  false,
+	}
+	srv.state.Inbounds["ib-wg"] = &protocol.InboundSpec{
+		ID:       "ib-wg",
+		WorkerID: "wk-1",
+		Core:     "sing-box",
+		Protocol: "wireguard",
+		Tag:      "wg-in",
+		Remark:   "WG Edge",
+		Port:     51820,
+		Enabled:  true,
+		WireguardSettings: &protocol.WireguardInboundSettings{
+			SecretKey: "srv-priv",
+			PublicKey: "srv-pub",
+			Peers: []protocol.WireguardPeerSpec{
+				{
+					PrivateKey: "peer-priv",
+					PublicKey:  "peer-pub",
+					AllowedIPs: []string{"10.0.0.2/32"},
+				},
+			},
+		},
+	}
+	srv.state.Users["usr-alice"] = &protocol.UserSpec{
+		ID:           "usr-alice",
+		Email:        "alice@example.com",
+		UUID:         "11111111-1111-1111-1111-111111111111",
+		Enable:       true,
+		SubSync:      true,
+		Up:           1200,
+		Down:         3400,
+		TotalGB:      1024 * 1024,
+		ExpiryTime:   time.Now().Add(24 * time.Hour).UnixMilli(),
+		InboundScope: "manual",
+		InboundIDs:   []string{"ib-vless", "ib-disabled"},
+		CreatedAt:    "2026-12-09T00:00:00Z",
+	}
+	if err := srv.saveStateLocked(); err != nil {
+		srv.mu.Unlock()
+		t.Fatalf("saveStateLocked: %v", err)
+	}
+	srv.mu.Unlock()
+
+	resources, err := dataRepo.ListResources(ctx)
+	if err != nil {
+		t.Fatalf("ListResources: %v", err)
+	}
+	byID := make(map[string]map[string]any, len(resources))
+	for _, r := range resources {
+		if id, _ := r["id"].(string); id != "" {
+			byID[id] = r
+		}
+	}
+	vlessNode := byID["agent:ib-vless:usr-alice"]
+	if vlessNode == nil || vlessNode["agentUserId"] != "usr-alice" || vlessNode["agentInboundId"] != "ib-vless" || vlessNode["agentWorkerId"] != "wk-1" {
+		t.Fatalf("expected agent metadata on vless node, got %+v", vlessNode)
+	}
+	wgNode := byID["agent:ib-wg"]
+	if wgNode == nil || wgNode["source"] != "agent" || wgNode["protocol"] != "wireguard" || wgNode["agentInboundId"] != "ib-wg" {
+		t.Fatalf("expected active standalone wireguard synced, got %+v", wgNode)
+	}
+
+	snap, ok := srv.GetUserSnapshot("usr-alice")
+	if !ok || snap.Email != "alice@example.com" || snap.Up != 1200 || snap.Down != 3400 {
+		t.Fatalf("unexpected GetUserSnapshot: ok=%v %+v", ok, snap)
+	}
+	hydrated, ok := srv.GetHydratedUserSnapshot("usr-alice")
+	if !ok || len(hydrated.Links) != 1 || hydrated.Links[0].InboundID != "ib-vless" {
+		t.Fatalf("expected GetHydratedUserSnapshot to return 1 active link (ib-vless), got ok=%v links=%+v", ok, hydrated.Links)
+	}
+	list := srv.ListUserSnapshots()
+	if len(list) != 1 || list[0].ID != "usr-alice" {
+		t.Fatalf("unexpected ListUserSnapshots: %+v", list)
+	}
+}

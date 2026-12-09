@@ -79,6 +79,7 @@ const emit = defineEmits<{
   ping: [id: string];
   'clear-search': [];
   'toggle-sort': [];
+  'open-agent': [];
 }>();
 
 const draggableModel = computed({
@@ -212,6 +213,7 @@ const handleDragEnd = (evt: DragEndEvent) => {
           @delete="emit('delete', node.id)"
           @detail="emit('detail', node)"
           @edit="emit('edit', node.id)"
+          @open-agent="emit('open-agent')"
           @ping="emit('ping', node.id)"
           @toggle-select="emit('toggle-select', node.id)"
           @filter-tag="emit('toggle-tag-filter', $event)"

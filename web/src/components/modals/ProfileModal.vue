@@ -25,6 +25,8 @@ import type { EditableProfile } from '@/composables/useProfiles.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
+import { fetchAgentUsers } from '@/lib/agent-api.js';
+import type { UserSpec } from '@/components/agents/types.js';
 import { collectTags, getItemTags, matchesTagFilter, normalizeTagList } from '@/utils/tags.js';
 import { filterManualNodes } from '@/composables/manual-nodes/filters.js';
 import { getCountrySearchAliases } from '@/constants/manual-node-country-aliases.js';
@@ -84,6 +86,18 @@ const activeResourceTab = ref<'manualNodes' | 'subscriptions' | 'subProfiles' | 
 const activeSubscriptionTagFilters = ref<string[]>([]);
 const activeManualNodeTagFilters = ref<string[]>([]);
 const activeSubProfileTagFilters = ref<string[]>([]);
+const agentUsers = ref<UserSpec[]>([]);
+
+async function loadAgentUsersSafely() {
+  try {
+    const res = await fetchAgentUsers<{ success?: boolean; users?: UserSpec[] }>();
+    if (res?.success && Array.isArray(res.users)) {
+      agentUsers.value = res.users;
+    }
+  } catch {
+    // Agent Hub 不可用或未初始化时保持静默降级
+  }
+}
 const uiText = computed(() => ({
   prefixTitle: t('profileModal.nodeNameVisibility'),
   manualPrefixLabel: t('profileModal.manualPrefixText'),
@@ -311,6 +325,7 @@ watch(
     if (justOpened) {
       activeModalTab.value = 'basic';
       activeResourceTab.value = 'manualNodes';
+      void loadAgentUsersSafely();
     }
     if (newProfile) {
       const profileCopy = JSON.parse(JSON.stringify(newProfile));
@@ -367,6 +382,8 @@ watch(
       profileCopy.operators = Array.isArray(profileCopy.operators) ? profileCopy.operators : [];
 
       profileCopy.subProfiles = Array.isArray(profileCopy.subProfiles) ? profileCopy.subProfiles : [];
+      profileCopy.agentUserId = typeof profileCopy.agentUserId === 'string' ? profileCopy.agentUserId.trim() : '';
+      profileCopy.agentAutoSync = profileCopy.agentUserId ? profileCopy.agentAutoSync !== false : undefined;
       profileCopy.notifyOnAccess = profileCopy.notifyOnAccess !== false;
       profileCopy.shortLink = typeof profileCopy.shortLink === 'string' ? profileCopy.shortLink : '';
       profileCopy.fetchMinInterval =
@@ -387,6 +404,8 @@ watch(
         subscriptions: [],
         subProfiles: [],
         manualNodes: [],
+        agentUserId: '',
+        agentAutoSync: true,
         tags: [],
         linkId: generateProfileLinkId(),
         shortLink: '',
@@ -552,6 +571,15 @@ function buildPreparedProfile(): EditableProfile {
     } else {
       profileToSave.externalBackend = normalizedExt;
     }
+  }
+
+  const boundAgentUserId = String(profileToSave.agentUserId || '').trim();
+  if (!boundAgentUserId) {
+    delete profileToSave.agentUserId;
+    delete profileToSave.agentAutoSync;
+  } else {
+    profileToSave.agentUserId = boundAgentUserId;
+    profileToSave.agentAutoSync = profileToSave.agentAutoSync !== false;
   }
 
   return profileToSave as EditableProfile;
@@ -736,6 +764,7 @@ function updateSelectedIds(listName: SelectionListName, newIds: Array<string | P
           <ProfileForm
             v-model:local-profile="localProfile"
             :active-section="activeModalTab"
+            :agent-users="agentUsers"
             :global-settings="dataStore.settings"
             :prefix-toggle-options="prefixToggleOptions"
             :profile-tags="allProfileTags"

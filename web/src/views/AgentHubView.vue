@@ -66,8 +66,12 @@ import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { readRawPreference, writeRawPreference } from '@/utils/local-preference.js';
 import { notifyAppDataStale } from '@/utils/data-stale-bus.js';
+import { ensureAgentUserProfile } from '@/lib/api.js';
 import { useAgentStore, type AgentMainTab, type AgentPanelStreamEvent } from '@/stores/useAgentStore.js';
+import { useDataStore } from '@/stores/useDataStore.js';
+import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
+import type { ProfileConfig } from '@/core/types.js';
 import type {
   BalancerSpec,
   GlobalOutboundSpec,
@@ -87,9 +91,12 @@ import { ensureCoreCapabilitiesLoaded } from '@/components/agents/modals/inbound
 
 const toastStore = useToastStore();
 const agentStore = useAgentStore();
+const dataStore = useDataStore();
+const settingsStore = useSettingsStore();
 const { t } = useI18n();
 
 const loadQRCodeModal = () => import('@/components/modals/QRCodeModal.vue');
+const loadCopyLinkModal = () => import('@/components/modals/CopyLinkModal.vue');
 const loadInboundEditorModal = () => import('@/components/agents/modals/InboundEditorModal.vue');
 const loadInboundTemplateModal = () => import('@/components/agents/modals/InboundTemplateModal.vue');
 const loadUserEditorModal = () => import('@/components/agents/modals/UserEditorModal.vue');
@@ -106,6 +113,7 @@ const loadDomainsCertsTab = () => import('@/components/agents/DomainsCertsTab.vu
 const loadNetDiagModal = () => import('@/components/agents/modals/NetDiagModal.vue');
 
 const QRCodeModal = defineAsyncComponent(loadQRCodeModal);
+const CopyLinkModal = defineAsyncComponent(loadCopyLinkModal);
 const InboundEditorModal = defineAsyncComponent(loadInboundEditorModal);
 const InboundTemplateModal = defineAsyncComponent(loadInboundTemplateModal);
 const UserEditorModal = defineAsyncComponent(loadUserEditorModal);
@@ -197,6 +205,18 @@ const logsModalWorker = ref<WorkerInfo | null>(null);
 const qrModalOpen = ref(false);
 const qrModalUrl = ref('');
 const qrModalTitle = ref('');
+const copyLinkModalOpen = ref(false);
+const copyLinkProfile = ref<ProfileConfig | null>(null);
+const boundProfileMap = computed<Record<string, { id: string; name: string; linkId?: string }>>(() => {
+  const map: Record<string, { id: string; name: string; linkId?: string }> = {};
+  for (const p of dataStore.profiles || []) {
+    const uid = typeof p.agentUserId === 'string' ? p.agentUserId.trim() : '';
+    if (uid) {
+      map[uid] = { id: p.id, name: p.name, linkId: p.linkId };
+    }
+  }
+  return map;
+});
 const deleteWorkerModalOpen = ref(false);
 const deleteTargetWorker = ref<WorkerInfo | null>(null);
 const deleteRevokeReconnect = ref(false);
@@ -238,6 +258,7 @@ const lazyModals = useLazyModals({
   netdiag: netdiagModalOpen,
   configPreview: configPreviewModalOpen,
   qr: qrModalOpen,
+  copyLink: copyLinkModalOpen,
 });
 
 function toggleHidePublicIp() {
@@ -1011,6 +1032,22 @@ function openUserQr(user: UserSpec, link: UserInboundLink) {
   qrModalOpen.value = true;
 }
 
+async function openUserSubscription(user: UserSpec) {
+  try {
+    const res = await ensureAgentUserProfile(user.id);
+    if (!res?.success || !res.data) {
+      setFlash(t('agents.users.dedicatedSubFailed'), true);
+      return;
+    }
+    copyLinkProfile.value = res.data;
+    copyLinkModalOpen.value = true;
+    notifyAppDataStale();
+    void dataStore.fetchData(true, { silent: true, background: true });
+  } catch (err) {
+    setFlash(err instanceof Error ? err.message : t('agents.users.dedicatedSubFailed'), true);
+  }
+}
+
 async function sendWorkerCommand(
   wk: WorkerInfo,
   action: WorkerCommandAction,
@@ -1716,6 +1753,7 @@ onUnmounted(() => {
       <!-- 3. Global Multi-Host Users Workspace -->
       <section v-else-if="activeMainTab === 'users'" class="w-full">
         <UserListTab
+          :bound-profile-map="boundProfileMap"
           :filter-inbound-id="userFilterInboundId"
           :inbounds="inbounds"
           :users="users"
@@ -1723,6 +1761,7 @@ onUnmounted(() => {
           @create="openCreateUser"
           @edit="(u) => openEditUser(u, 'basic')"
           @flash="setFlash"
+          @open-subscription="openUserSubscription"
           @refresh="refreshDomains(['workers', 'inbounds', 'users'])"
           @edit-inbounds="(u) => openEditUser(u, 'inbounds')"
           @user-qr="openUserQr"
@@ -1925,6 +1964,12 @@ onUnmounted(() => {
       :subscription="false"
       :title="qrModalTitle"
       :url="qrModalUrl"
+    />
+    <CopyLinkModal
+      v-if="lazyModals.copyLink"
+      v-model:show="copyLinkModalOpen"
+      :profile="copyLinkProfile"
+      :token="settingsStore.config?.profileToken || ''"
     />
     <Dialog v-model:open="deleteWorkerModalOpen">
       <DialogContent :aria-describedby="undefined" size="sm">

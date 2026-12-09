@@ -295,6 +295,89 @@ func (s *MasterServer) SetOnNodesSynced(fn func(ctx context.Context)) {
 	s.mu.Unlock()
 }
 
+func cloneUserSpecSnapshot(u *protocol.UserSpec) protocol.UserSpec {
+	cp := *u
+	cp.InboundIDs = append([]string(nil), u.InboundIDs...)
+	cp.AllowedWorkerIDs = append([]string(nil), u.AllowedWorkerIDs...)
+	cp.AllowedProtocols = append([]string(nil), u.AllowedProtocols...)
+	if strings.TrimSpace(cp.InboundScope) == "" {
+		cp.InboundScope = "manual"
+	}
+	return cp
+}
+
+// GetUserSnapshot returns a thread-safe copy of the live in-memory Agent UserSpec (including live traffic counters).
+func (s *MasterServer) GetUserSnapshot(userID string) (protocol.UserSpec, bool) {
+	if s == nil {
+		return protocol.UserSpec{}, false
+	}
+	uid := strings.TrimSpace(userID)
+	if uid == "" {
+		return protocol.UserSpec{}, false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	u := s.state.Users[uid]
+	if u == nil {
+		return protocol.UserSpec{}, false
+	}
+	return cloneUserSpecSnapshot(u), true
+}
+
+// GetHydratedUserSnapshot returns a live copy of the Agent UserSpec with active-inbound Links populated.
+func (s *MasterServer) GetHydratedUserSnapshot(userID string) (protocol.UserSpec, bool) {
+	if s == nil {
+		return protocol.UserSpec{}, false
+	}
+	uid := strings.TrimSpace(userID)
+	if uid == "" {
+		return protocol.UserSpec{}, false
+	}
+	now := time.Now()
+	nowMs := now.UnixMilli()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	u := s.state.Users[uid]
+	if u == nil {
+		return protocol.UserSpec{}, false
+	}
+	cp := s.hydrateUserLocked(u, now)
+	if len(cp.Links) > 0 {
+		activeLinks := make([]protocol.UserInboundLink, 0, len(cp.Links))
+		for _, link := range cp.Links {
+			ib := s.state.Inbounds[link.InboundID]
+			if ib == nil || !protocol.InboundActive(*ib, nowMs) {
+				continue
+			}
+			activeLinks = append(activeLinks, link)
+		}
+		cp.Links = activeLinks
+	}
+	return cp, true
+}
+
+// ListUserSnapshots returns a sorted slice of live Agent UserSpec copies for UI display and subscription enrichment.
+func (s *MasterServer) ListUserSnapshots() []protocol.UserSpec {
+	if s == nil {
+		return nil
+	}
+	s.mu.RLock()
+	list := make([]protocol.UserSpec, 0, len(s.state.Users))
+	for _, u := range s.state.Users {
+		if u != nil {
+			list = append(list, cloneUserSpecSnapshot(u))
+		}
+	}
+	s.mu.RUnlock()
+	sort.Slice(list, func(i, j int) bool {
+		if list[i].CreatedAt != list[j].CreatedAt {
+			return list[i].CreatedAt > list[j].CreatedAt
+		}
+		return strings.ToLower(list[i].Email) < strings.ToLower(list[j].Email)
+	})
+	return list
+}
+
 func (s *MasterServer) resolveGitHubToken() string {
 	if s != nil {
 		s.mu.RLock()

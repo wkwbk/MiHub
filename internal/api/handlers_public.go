@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
@@ -128,10 +129,47 @@ func (rt *Router) handleData(w http.ResponseWriter, r *http.Request) {
 	}
 	configOut := rt.redactSettings(r.Context(), settingsMain, "data")
 	shareCounts, _ := rt.data.CountProfileSharesByProfile(r.Context())
+
+	agentNodeCounts := make(map[string]int)
+	for _, res := range enrichedResources {
+		if uid := agentNodeUserID(res); uid != "" {
+			enabled := true
+			if b, ok := res["enabled"].(bool); ok {
+				enabled = b
+			}
+			if enabled {
+				agentNodeCounts[uid]++
+			}
+		}
+	}
+	agentUsersByID := make(map[string]protocol.UserSpec)
+	if rt.master != nil {
+		for _, u := range rt.master.ListUserSnapshots() {
+			agentUsersByID[u.ID] = u
+		}
+	}
+
 	enrichedProfiles := make([]map[string]any, 0, len(profiles))
 	for _, p := range profiles {
 		cp := cloneMap(p)
 		cp["shareCount"] = shareCounts[trimmedStr(p, "id")]
+		if uid := trimmedStr(cp, "agentUserId"); uid != "" {
+			count := agentNodeCounts[uid]
+			if u, ok := agentUsersByID[uid]; ok {
+				cp["agentUserEmail"] = u.Email
+				cp["agentUserEnabled"] = u.Enable
+				if count == 0 && !u.SubSync && rt.master != nil {
+					if hydrated, hOk := rt.master.GetHydratedUserSnapshot(uid); hOk {
+						for _, lnk := range hydrated.Links {
+							if lnk.Enabled && strings.TrimSpace(lnk.ShareLink) != "" {
+								count++
+							}
+						}
+					}
+				}
+			}
+			cp["agentUserNodeCount"] = count
+		}
 		enrichedProfiles = append(enrichedProfiles, cp)
 	}
 

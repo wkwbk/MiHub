@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/certmgr"
+	"github.com/wkwbk/MiHub/internal/agent/cores"
 	"github.com/wkwbk/MiHub/internal/agent/notify"
 	"github.com/wkwbk/MiHub/internal/agent/probe"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
@@ -1307,12 +1308,16 @@ func (s *MasterServer) syncAgentNodesInTxLocked(txCtx context.Context, tx *sql.T
 	nowISO := now.UTC().Format(time.RFC3339Nano)
 
 	type desiredAgentNode struct {
-		ID       string
-		Name     string
-		URL      string
-		Tags     []string
-		Protocol string
-		Notes    string
+		ID             string
+		Name           string
+		URL            string
+		Tags           []string
+		Protocol       string
+		Notes          string
+		AgentUserID    string
+		AgentInboundID string
+		AgentWorkerID  string
+		AgentHostID    string
 	}
 	desired := make(map[string]desiredAgentNode)
 
@@ -1367,12 +1372,15 @@ func (s *MasterServer) syncAgentNodesInTxLocked(txCtx context.Context, tx *sql.T
 
 			primaryID := fmt.Sprintf("agent:%s:%s", ib.ID, c.ID)
 			desired[primaryID] = desiredAgentNode{
-				ID:       primaryID,
-				Name:     nodeName,
-				URL:      shareLink,
-				Tags:     []string{"Agent", protoTag},
-				Protocol: proto,
-				Notes:    fmt.Sprintf("Worker: %s · Inbound: %s", ib.WorkerID, inboundLabel),
+				ID:             primaryID,
+				Name:           nodeName,
+				URL:            shareLink,
+				Tags:           []string{"Agent", protoTag},
+				Protocol:       proto,
+				Notes:          fmt.Sprintf("Worker: %s · Inbound: %s", ib.WorkerID, inboundLabel),
+				AgentUserID:    c.ID,
+				AgentInboundID: ib.ID,
+				AgentWorkerID:  ib.WorkerID,
 			}
 
 			for idx, hl := range c.HostLinks {
@@ -1405,12 +1413,41 @@ func (s *MasterServer) syncAgentNodesInTxLocked(txCtx context.Context, tx *sql.T
 					}
 				}
 				desired[varID] = desiredAgentNode{
-					ID:       varID,
-					Name:     varName,
-					URL:      hlLink,
-					Tags:     tags,
-					Protocol: proto,
-					Notes:    fmt.Sprintf("Worker: %s · Inbound: %s · Host: %s", ib.WorkerID, inboundLabel, hl.Address),
+					ID:             varID,
+					Name:           varName,
+					URL:            hlLink,
+					Tags:           tags,
+					Protocol:       proto,
+					Notes:          fmt.Sprintf("Worker: %s · Inbound: %s · Host: %s", ib.WorkerID, inboundLabel, hl.Address),
+					AgentUserID:    c.ID,
+					AgentInboundID: ib.ID,
+					AgentWorkerID:  ib.WorkerID,
+					AgentHostID:    hostID,
+				}
+			}
+		}
+
+		// Sync standalone clientless WireGuard inbounds so they appear as managed nodes too.
+		if strings.EqualFold(proto, "wireguard") {
+			publicHost := "127.0.0.1"
+			if wk := s.state.Workers[ib.WorkerID]; wk != nil && strings.TrimSpace(wk.PublicHost) != "" {
+				publicHost = wk.PublicHost
+			}
+			if wgLink := strings.TrimSpace(cores.BuildStandaloneShareLink(*ib, publicHost)); wgLink != "" {
+				wgID := fmt.Sprintf("agent:%s", ib.ID)
+				wgName := remarkName
+				if wgName == "" {
+					wgName = fmt.Sprintf("WireGuard-%d", ib.Port)
+				}
+				desired[wgID] = desiredAgentNode{
+					ID:             wgID,
+					Name:           wgName,
+					URL:            wgLink,
+					Tags:           []string{"Agent", "WIREGUARD"},
+					Protocol:       "wireguard",
+					Notes:          fmt.Sprintf("Worker: %s · Inbound: %s", ib.WorkerID, inboundLabel),
+					AgentInboundID: ib.ID,
+					AgentWorkerID:  ib.WorkerID,
 				}
 			}
 		}
@@ -1442,6 +1479,18 @@ func (s *MasterServer) syncAgentNodesInTxLocked(txCtx context.Context, tx *sql.T
 			"protocol":     d.Protocol,
 			"notes":        d.Notes,
 		}
+		if d.AgentUserID != "" {
+			nodeMap["agentUserId"] = d.AgentUserID
+		}
+		if d.AgentInboundID != "" {
+			nodeMap["agentInboundId"] = d.AgentInboundID
+		}
+		if d.AgentWorkerID != "" {
+			nodeMap["agentWorkerId"] = d.AgentWorkerID
+		}
+		if d.AgentHostID != "" {
+			nodeMap["agentHostId"] = d.AgentHostID
+		}
 		var cfgVer int64 = 1
 		if prev != nil {
 			if cv, ok := repo.ToInt64(prev["configVersion"]); ok && cv >= 1 {
@@ -1463,6 +1512,10 @@ func (s *MasterServer) syncAgentNodesInTxLocked(txCtx context.Context, tx *sql.T
 			prevNotes, _ := prev["notes"].(string)
 			prevProto, _ := prev["protocol"].(string)
 			prevEnabled, _ := prev["enabled"].(bool)
+			prevUserID, _ := prev["agentUserId"].(string)
+			prevInboundID, _ := prev["agentInboundId"].(string)
+			prevWorkerID, _ := prev["agentWorkerId"].(string)
+			prevHostID, _ := prev["agentHostId"].(string)
 			prevTagsBytes, _ := json.Marshal(prev["tags"])
 			nextTagsBytes, _ := json.Marshal(d.Tags)
 			if prevName == d.Name &&
@@ -1470,8 +1523,12 @@ func (s *MasterServer) syncAgentNodesInTxLocked(txCtx context.Context, tx *sql.T
 				prevNotes == d.Notes &&
 				prevProto == d.Protocol &&
 				prevEnabled &&
+				prevUserID == d.AgentUserID &&
+				prevInboundID == d.AgentInboundID &&
+				prevWorkerID == d.AgentWorkerID &&
+				prevHostID == d.AgentHostID &&
 				string(prevTagsBytes) == string(nextTagsBytes) {
-				// No visual/config change: keep row untouched without bumping updated_at or config_version
+				// No visual/config/metadata change: keep row untouched without bumping updated_at or config_version
 				continue
 			}
 			nodeMap["updatedAt"] = nowISO

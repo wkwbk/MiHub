@@ -37,6 +37,7 @@ export const API_ENDPOINTS = {
   NODES_REORDER: '/api/nodes/reorder',
 
   PROFILES: '/api/profiles',
+  PROFILES_FROM_AGENT_USER: '/api/profiles/from-agent-user',
   PROFILES_BATCH_DELETE: '/api/profiles/batch-delete',
   PROFILES_BATCH_TAGS: '/api/profiles/batch-tags',
   PROFILES_BATCH_RENAME: '/api/profiles/batch-rename',

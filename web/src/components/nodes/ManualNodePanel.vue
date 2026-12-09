@@ -108,6 +108,7 @@ const emit = defineEmits<{
   'sort-by-latency': [];
   'manage-tags': [];
   refresh: [];
+  'open-agent': [];
 }>();
 
 const isSelectionMode = ref(false);
@@ -350,6 +351,7 @@ const handleBatchRenameConfirm = (updates: NodeRenameUpdate[]) => {
       @delete="handleDelete"
       @detail="handleDetail"
       @edit="handleEdit"
+      @open-agent="emit('open-agent')"
       @ping="emit('ping', $event)"
       @clear-attr-filters="emit('clear-attr-filters')"
       @update:items-per-page="emit('update:itemsPerPage', $event)"

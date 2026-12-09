@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { computed, ref } from 'vue';
-import type { ManualNodeItem } from '@/core/types.js';
+import { isAgentManagedNode, type ManualNodeItem } from '@/core/types.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import BaseBatchRenameModal, {
@@ -87,7 +87,7 @@ function getScopedNodes(scope: NodeExportScope): ManualNodeItem[] {
     filteredNodes: props.filteredNodes,
     selectedIds: props.selectedNodeIds,
     onlyEnabled: false,
-  });
+  }).filter((n) => !isAgentManagedNode(n));
 }
 
 function getLineNames(scope: NodeExportScope): string[] {

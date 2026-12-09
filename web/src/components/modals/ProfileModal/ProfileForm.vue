@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
 import type { EditableProfile } from '@/composables/useProfiles.js';
+import type { UserSpec } from '@/components/agents/types.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
 import { Globe, Network, RotateCcw } from '@lucide/vue';
 import { getActivePinia } from 'pinia';
@@ -57,6 +58,7 @@ const props = withDefaults(
     tagPrefixToggleOptions?: ToggleOption[];
     globalSettings?: ProfileGlobalSettings;
     profileTags?: string[];
+    agentUsers?: UserSpec[];
   }>(),
   {
     activeSection: 'basic',
@@ -64,6 +66,7 @@ const props = withDefaults(
     tagPrefixToggleOptions: () => [],
     globalSettings: () => ({}),
     profileTags: () => [],
+    agentUsers: () => [],
   },
 );
 
@@ -72,6 +75,45 @@ const emit = defineEmits<{
 }>();
 
 const FOLLOW_GLOBAL_SENTINEL = '__inherit__';
+const UNBOUND_AGENT_USER_SENTINEL = '__none__';
+
+const agentUserOptions = computed(() => {
+  const list = [...(props.agentUsers || [])];
+  const currentId = String(props.localProfile?.agentUserId || '').trim();
+  if (currentId && !list.some((u) => u.id === currentId)) {
+    const fallbackEmail =
+      typeof props.localProfile?.agentUserEmail === 'string' && props.localProfile.agentUserEmail.trim()
+        ? props.localProfile.agentUserEmail.trim()
+        : currentId;
+    list.unshift({
+      id: currentId,
+      email: fallbackEmail,
+      enable: props.localProfile?.agentUserEnabled !== false,
+      expiryTime: 0,
+      totalGB: 0,
+      up: 0,
+      down: 0,
+      subSync: true,
+      inboundIds: [],
+      createdAt: '',
+    });
+  }
+  return list;
+});
+
+const selectedAgentUserValue = computed(() => String(props.localProfile?.agentUserId || '').trim() || UNBOUND_AGENT_USER_SENTINEL);
+
+function handleAgentUserChange(val: unknown) {
+  const s = String(val || '').trim();
+  if (!s || s === UNBOUND_AGENT_USER_SENTINEL) {
+    updateLocalProfile({ agentUserId: '', agentAutoSync: true });
+    return;
+  }
+  updateLocalProfile({
+    agentUserId: s,
+    agentAutoSync: props.localProfile?.agentAutoSync !== false,
+  });
+}
 
 function encodeTriState(val: boolean | null | undefined): string {
   if (val === true) return 'true';
@@ -305,6 +347,47 @@ const subscriptionOverridePreviewUrl = computed(() => {
         :suggestions="profileTags"
         @update:model-value="updateLocalProfile({ tags: $event })"
       />
+    </div>
+
+    <div
+      v-if="agentUserOptions.length > 0 || Boolean(localProfile.agentUserId)"
+      class="rounded-md border border-line bg-inset/40 p-4 space-y-3"
+      data-testid="profile-agent-user-binding"
+    >
+      <div>
+        <Label class="mb-1.5" for="profile-agent-user-select">{{ t('profiles.agentUserLabel') }}</Label>
+        <Select :model-value="selectedAgentUserValue" @update:model-value="handleAgentUserChange">
+          <SelectTrigger id="profile-agent-user-select" data-testid="profile-agent-user-select" size="sm">
+            <SelectValue :placeholder="t('profiles.agentUserPlaceholder')" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem :value="UNBOUND_AGENT_USER_SENTINEL">
+              {{ t('profiles.agentUserNone') }}
+            </SelectItem>
+            <SelectItem v-for="u in agentUserOptions" :key="u.id" :value="u.id">
+              {{ u.email }}{{ !u.enable ? t('profiles.agentUserDisabledSuffix') : '' }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <div v-if="Boolean(localProfile.agentUserId)" class="flex items-center justify-between gap-3 pt-1">
+        <div class="min-w-0">
+          <label class="block text-xs font-medium text-fg cursor-pointer" for="profile-agent-autosync">
+            {{ t('profiles.agentAutoSyncLabel') }}
+          </label>
+          <p class="mt-0.5 text-xs text-fg-subtle">
+            {{ t('profiles.agentAutoSyncHint') }}
+          </p>
+        </div>
+        <Switch
+          id="profile-agent-autosync"
+          :aria-label="t('profiles.agentAutoSyncLabel')"
+          :model-value="localProfile.agentAutoSync !== false"
+          class="shrink-0"
+          data-testid="profile-agent-autosync-switch"
+          @update:model-value="updateLocalProfile({ agentAutoSync: Boolean($event) })"
+        />
+      </div>
     </div>
 
     <div class="bg-transparent rounded-md p-4 border border-line">

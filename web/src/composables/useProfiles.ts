@@ -82,6 +82,8 @@ export interface EditableProfile {
   multiSocksUsername?: string;
   multiSocksPassword?: string;
   multiSocksMaxPorts?: number | string | null;
+  agentUserId?: string;
+  agentAutoSync?: boolean;
   sortIndex?: number;
   configVersion?: number;
   version?: number;
@@ -360,6 +362,10 @@ export function useProfiles() {
       version: _version,
       createdAt: _createdAt,
       updatedAt: _updatedAt,
+      shareCount: _shareCount,
+      agentUserEmail: _agentUserEmail,
+      agentUserEnabled: _agentUserEnabled,
+      agentUserNodeCount: _agentUserNodeCount,
       ...rawEditableFields
     } = normalizedProfile;
 

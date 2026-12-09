@@ -301,8 +301,24 @@ export interface ResourceItem {
   description?: string;
   remark?: string;
   note?: string;
+  source?: string;
+  protocol?: string;
+  agentUserId?: string;
+  agentInboundId?: string;
+  agentWorkerId?: string;
+  agentHostId?: string;
 
   [key: string]: unknown;
+}
+
+export function isAgentManagedNode(
+  node?: { id?: string; source?: string } | Record<string, unknown> | null,
+): boolean {
+  if (!node || typeof node !== 'object') return false;
+  const source = typeof node.source === 'string' ? node.source.trim().toLowerCase() : '';
+  if (source === 'agent') return true;
+  const id = typeof node.id === 'string' ? node.id.trim() : '';
+  return id.startsWith('agent:');
 }
 
 export interface NodeProbeRuntime {
@@ -403,6 +419,11 @@ export interface ProfileConfig {
   multiSocksUsername?: string;
   multiSocksPassword?: string;
   multiSocksMaxPorts?: number | null;
+  agentUserId?: string;
+  agentAutoSync?: boolean;
+  agentUserEmail?: string;
+  agentUserEnabled?: boolean;
+  agentUserNodeCount?: number;
   sortIndex?: number;
   configVersion?: number;
   shareCount?: number;

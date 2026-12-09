@@ -784,6 +784,16 @@ export async function listProfileShares(profileId: string): Promise<ProfileShare
   return Array.isArray(res?.data) ? res.data : [];
 }
 
+export async function ensureAgentUserProfile(
+  userId: string,
+  name?: string,
+): Promise<{ success?: boolean; created?: boolean; data?: ProfileConfig }> {
+  return await api.post<{ success?: boolean; created?: boolean; data?: ProfileConfig }>(
+    API_ENDPOINTS.PROFILES_FROM_AGENT_USER,
+    { userId, ...(name ? { name } : {}) },
+  );
+}
+
 export async function createProfileShare(profileId: string, payload: ProfileSharePayload): Promise<ProfileShareItem> {
   const res = await api.post<{ success?: boolean; data?: ProfileShareItem }>(
     PROFILE_SHARES_PATHS.list(profileId),
