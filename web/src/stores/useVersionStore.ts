@@ -28,12 +28,12 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.4.4)
-  const localChangelog = `✨ **Cloudflare DNS 批量管理与 BIND 导入导出、Exclave 客户端支持、4xx 拒绝诊断日志及日志中心移动端优化**
-- **Cloudflare DNS 批量操作与 BIND 导入/导出**：支持勾选与 Shift 区间连选批量开启/关闭代理、修改 TTL、批量删除；新增 BIND 区域文件导入与导出弹窗（\`DnsImportModal\`），并支持按名称/内容搜索、按记录类型与代理状态筛选及列排序。
-- **订阅客户端白名单与识别增强**：为全局白名单与分享策略补充 \`Exclave\`（及 SagerNet / Husi / Matsuri / Happ / FoXray / Throne 等客户端）支持，默认映射 \`Exclave\` 为 \`base64\` 格式，并修复访问日志中 \`v2rayNG\` 被误标为 \`v2rayN\` 的匹配顺位问题。
-- **订阅拦截结构化诊断日志**：HTTP 4xx/5xx 系统日志新增内部 \`reason\` 与脱敏 \`ua\` 字段（不外泄到 HTTP 响应），便于直接定位伪装 404 的具体拒绝原因。
-- **日志中心列表移动端防裁切与可读性优化**：为日志中心 5 个面板统一补充 \`overflow-x-hidden overscroll-contain\` 与长字段折行约束，修复手机端列表横向漂移裁切问题，并优化系统日志属性标签着色与访问日志客户端/归属地展示。`;
+  // 当前版本本地更新日志 (v1.5.0-rc.1)
+  const localChangelog = `🚀 **Agent 用户专属订阅闭环、主机/DNS/证书全链路自动化及门户多客户端模拟预检（预览版）**
+- **Agent 用户 ↔ 专属订阅组闭环与托管节点保护**：支持为 Agent 用户一键创建/跳转绑定专属订阅组（自动按用户生效入站动态生成节点并写入 \`Subscription-Userinfo\` 实时流量与到期头，即使关闭自动同步也可实时拉取）；对 Agent 自动同步的托管节点增加服务端保护与前端锁定标识，防止在手动节点列表误删或误改。
+- **主机一键接入、DNS 智能 Upsert 与主控证书自动下发**：新增一键安装脚本网络探测与镜像回退（支持自动获取公网 IP、自定义 \`PublicHost\` 与引导向导）；Cloudflare 快捷绑定升级为 \`/dns/upsert\` 并可选回写节点主机名；入站编辑器支持直接选用主控托管证书并自动下发与续期同步，面板 TLS 同步支持一键复用主控托管证书及删除占用保护。
+- **订阅门户 18 客户端导入、UA 模拟预检与现代响应头**：门户快捷导入卡片与管理端共享 18 款客户端目录，支持设备平台识别、展开全部客户端及分享策略置灰；新增 Dry-Run「模拟客户端拉取」工具（\`/api/tools/subscription-simulate\`）实时预览各客户端真实导出器兼容性与丢弃节点；扩展 \`OpenClash\` / \`ShellCrash\` / \`SFL\` / \`V2RayTun\` / \`Happ\` / \`FoXray\` / \`Husi\` 识别，并补充 \`Profile-Title\`、\`Profile-Web-Page-Url\`、\`Cache-Control\` 与弱 \`ETag\` / \`304\` 条件请求支持。
+- **底盘加固与细节优化**：加固分享宽限缓存与跨节点证书同步、统一 SAN/UA 校验、完善入站生命周期状态与 Cloudflare DNS 备注/列显示切换及日志中心移动端滚动体验。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
