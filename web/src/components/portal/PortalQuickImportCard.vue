@@ -1,8 +1,17 @@
 <script lang="ts" setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { getActivePinia } from 'pinia';
-import { Check, Copy, ExternalLink, QrCode } from '@lucide/vue';
+import { Check, ChevronDown, ChevronUp, Copy, ExternalLink, QrCode, Smartphone } from '@lucide/vue';
 import { utf8ToBase64 } from '@/core/utils/base64.js';
+import {
+  buildClientDeepLink,
+  CLIENT_IMPORT_CATALOG,
+  type ClientImportDefinition,
+  detectDevicePlatform,
+  getPlatformLabel,
+  isClientAllowedByShare,
+} from '@/core/domain/client-import.js';
+import { shadowrocketConfigUrl as buildShadowrocketConfigUrl } from '@/core/domain/shadowrocket-links.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { renderQrCodeToCanvas } from '@/utils/qrcode.js';
 import { useI18n } from '@/i18n/index.js';
@@ -20,6 +29,9 @@ const toastStore = activePinia ? useToastStore() : null;
 const qrCanvasRef = ref<HTMLCanvasElement | null>(null);
 const qrRendered = ref(false);
 const urlCopied = ref(false);
+const srConfigCopied = ref(false);
+const showAllClients = ref(false);
+const detectedPlatform = ref<ReturnType<typeof detectDevicePlatform>>(null);
 let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
 
 const safeName = computed(() => props.portalData.subName || props.portalData.title || 'MiHub');
@@ -35,6 +47,33 @@ const shadowrocketUrl = computed(
   () =>
     `shadowrocket://add/sub://${utf8ToBase64(props.portalData.subscriptionUrl)}?remark=${encodeURIComponent(safeName.value)}`,
 );
+const shadowrocketFullConfigUrl = computed(() =>
+  buildShadowrocketConfigUrl(props.portalData.subscriptionUrl, safeName.value),
+);
+
+const allowedClientsList = computed(() => props.portalData.shareInfo?.allowedClients || []);
+const lockedTargetVal = computed(() => props.portalData.shareInfo?.lockedTarget || '');
+const hasShareClientRestriction = computed(
+  () => allowedClientsList.value.length > 0 || Boolean(lockedTargetVal.value),
+);
+
+const sortedClients = computed(() => {
+  const plat = detectedPlatform.value;
+  return CLIENT_IMPORT_CATALOG.map((client) => ({
+    client,
+    href: buildClientDeepLink(client.id, props.portalData.subscriptionUrl, safeName.value) || '#',
+    recommended: Boolean(plat && client.platforms.includes(plat)),
+    allowed: isClientAllowedByShare(client, allowedClientsList.value, lockedTargetVal.value),
+  })).sort((a, b) => {
+    if (a.allowed !== b.allowed) return a.allowed ? -1 : 1;
+    if (a.recommended !== b.recommended) return a.recommended ? -1 : 1;
+    return 0;
+  });
+});
+
+function isPrimaryAllowed(group: ClientImportDefinition['group']): boolean {
+  return isClientAllowedByShare({ id: group, group }, allowedClientsList.value, lockedTargetVal.value);
+}
 
 async function drawQrCode(): Promise<void> {
   if (!qrCanvasRef.value || !props.portalData.subscriptionUrl) {
@@ -63,7 +102,21 @@ async function copySubscriptionUrl(): Promise<void> {
   }, 1800);
 }
 
-onMounted(drawQrCode);
+async function copyShadowrocketFullConfig(): Promise<void> {
+  if (!shadowrocketFullConfigUrl.value) return;
+  const ok = await copyTextToClipboard(shadowrocketFullConfigUrl.value);
+  if (!ok) {
+    toastStore?.showToast(t('portal.copyFailed'), 'error');
+    return;
+  }
+  srConfigCopied.value = true;
+  toastStore?.showToast(t('portal.shadowrocketConfigCopied'), 'success');
+}
+
+onMounted(() => {
+  detectedPlatform.value = detectDevicePlatform();
+  void drawQrCode();
+});
 onUnmounted(() => {
   if (copyResetTimer) {
     clearTimeout(copyResetTimer);
@@ -81,9 +134,19 @@ watch(() => props.portalData.subscriptionUrl, drawQrCode);
     <div class="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_156px] gap-4 items-stretch">
       <div class="min-w-0 flex flex-col justify-between gap-3">
         <div class="space-y-1">
-          <h2 id="portal-quick-import-heading" class="text-sm font-semibold text-fg tracking-tight">
-            {{ t('portal.quickImportTitle') }}
-          </h2>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="portal-quick-import-heading" class="text-sm font-semibold text-fg tracking-tight">
+              {{ t('portal.quickImportTitle') }}
+            </h2>
+            <span
+              v-if="detectedPlatform"
+              class="inline-flex items-center gap-1 rounded border border-line bg-inset/70 px-2 py-0.5 text-[11px] font-mono text-fg-muted"
+              data-testid="portal-platform-badge"
+            >
+              <Smartphone class="h-3 w-3 text-emerald-500" />
+              {{ getPlatformLabel(detectedPlatform) }}
+            </span>
+          </div>
           <p class="text-xs text-fg-muted">
             {{ t('portal.quickImportDesc') }}
           </p>
@@ -110,8 +173,9 @@ watch(() => props.portalData.subscriptionUrl, drawQrCode);
           </button>
         </div>
 
-        <div class="flex flex-wrap gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <a
+            :class="!isPrimaryAllowed('clash') ? 'opacity-45 pointer-events-none' : ''"
             :href="clashVergeUrl"
             class="inline-flex items-center gap-1.5 rounded-md border border-line bg-inset/80 px-3 py-1.5 text-xs font-medium text-fg hover:bg-hover hover:border-line-strong transition-colors"
             data-testid="portal-import-clash-verge"
@@ -120,6 +184,7 @@ watch(() => props.portalData.subscriptionUrl, drawQrCode);
             <span>{{ t('portal.importClashVerge') }}</span>
           </a>
           <a
+            :class="!isPrimaryAllowed('clash') ? 'opacity-45 pointer-events-none' : ''"
             :href="mihomoUrl"
             class="inline-flex items-center gap-1.5 rounded-md border border-line bg-inset/80 px-3 py-1.5 text-xs font-medium text-fg hover:bg-hover hover:border-line-strong transition-colors"
             data-testid="portal-import-mihomo"
@@ -128,6 +193,7 @@ watch(() => props.portalData.subscriptionUrl, drawQrCode);
             <span>{{ t('portal.importMihomo') }}</span>
           </a>
           <a
+            :class="!isPrimaryAllowed('shadowrocket') ? 'opacity-45 pointer-events-none' : ''"
             :href="shadowrocketUrl"
             class="inline-flex items-center gap-1.5 rounded-md border border-line bg-inset/80 px-3 py-1.5 text-xs font-medium text-fg hover:bg-hover hover:border-line-strong transition-colors"
             data-testid="portal-import-shadowrocket"
@@ -135,6 +201,75 @@ watch(() => props.portalData.subscriptionUrl, drawQrCode);
             <ExternalLink class="h-3.5 w-3.5 text-fg-subtle" />
             <span>{{ t('portal.importShadowrocket') }}</span>
           </a>
+          <button
+            class="inline-flex items-center gap-1 rounded-md border border-line bg-transparent px-2.5 py-1.5 text-xs font-medium text-fg-muted hover:bg-hover hover:text-fg hover:border-line-strong transition-colors cursor-pointer"
+            data-testid="portal-more-clients-toggle"
+            type="button"
+            @click="showAllClients = !showAllClients"
+          >
+            <span>{{ t('portal.moreClientsToggle', { count: CLIENT_IMPORT_CATALOG.length }) }}</span>
+            <ChevronUp v-if="showAllClients" class="h-3.5 w-3.5" />
+            <ChevronDown v-else class="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        <p
+          v-if="hasShareClientRestriction"
+          class="text-[11px] text-amber-600 dark:text-amber-400"
+          data-testid="portal-client-policy-hint"
+        >
+          {{ t('portal.shareClientRestrictedHint') }}
+        </p>
+
+        <div
+          v-if="showAllClients"
+          class="rounded-md border border-line bg-inset/40 p-3 space-y-2.5"
+          data-testid="portal-client-grid"
+        >
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <a
+              v-for="item in sortedClients"
+              :key="item.client.id"
+              :aria-disabled="!item.allowed"
+              :class="
+                item.allowed
+                  ? 'border-line bg-surface hover:bg-hover hover:border-line-strong text-fg'
+                  : 'border-line/50 bg-inset/40 text-fg-subtle opacity-45 pointer-events-none'
+              "
+              :data-testid="`portal-client-${item.client.id}`"
+              :href="item.href"
+              class="flex items-center justify-between gap-1.5 rounded-md border px-2.5 py-1.5 text-xs transition-colors"
+            >
+              <span class="truncate font-medium">{{ item.client.name }}</span>
+              <span
+                v-if="!item.allowed"
+                class="shrink-0 rounded bg-hover px-1 py-0.5 text-[10px] text-fg-subtle"
+              >
+                {{ t('portal.clientDisallowedBadge') }}
+              </span>
+              <span
+                v-else-if="item.recommended"
+                class="shrink-0 rounded border border-emerald-500/30 bg-emerald-500/10 px-1 py-0.5 text-[10px] text-emerald-500"
+              >
+                {{ t('portal.clientRecommendedBadge') }}
+              </span>
+            </a>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-2 text-[11px]">
+            <span class="text-fg-muted">{{ t('portal.shadowrocketConfigHint') }}</span>
+            <button
+              class="inline-flex items-center gap-1 rounded border border-line bg-surface px-2 py-1 text-[11px] font-medium text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
+              data-testid="portal-copy-sr-config-btn"
+              type="button"
+              @click="copyShadowrocketFullConfig"
+            >
+              <Check v-if="srConfigCopied" class="h-3 w-3 text-emerald-500" />
+              <Copy v-else class="h-3 w-3" />
+              <span>{{
+                srConfigCopied ? t('portal.copied') : t('portal.copyShadowrocketConfigBtn')
+              }}</span>
+            </button>
+          </div>
         </div>
       </div>
 

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -479,9 +480,13 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 			}
 		}
 		w.Header().Set("Content-Type", cachedShareGrace.ContentType)
-		w.Header().Set("Cache-Control", "no-store, no-cache")
+		w.Header().Set("Cache-Control", "private, no-cache")
 		w.Header().Set("X-MiHub-Share-Grace", "HIT")
 		w.Header().Set("X-Cache-Status", "HIT")
+		if etag := cachedShareGrace.Headers["ETag"]; etag != "" && ifNoneMatchMatches(r.Header.Get("If-None-Match"), etag) {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 		if r.Method != http.MethodHead {
 			_, _ = w.Write([]byte(cachedShareGrace.Content))
@@ -545,9 +550,13 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 						}
 					}
 					w.Header().Set("Content-Type", cachedResp.ContentType)
-					w.Header().Set("Cache-Control", "no-store, no-cache")
+					w.Header().Set("Cache-Control", "private, no-cache")
 					w.Header().Set("X-MiHub-Rate-Limit", "cache")
 					w.Header().Set("X-Cache-Status", "HIT")
+					if etag := cachedResp.Headers["ETag"]; etag != "" && ifNoneMatchMatches(r.Header.Get("If-None-Match"), etag) {
+						w.WriteHeader(http.StatusNotModified)
+						return
+					}
 					w.WriteHeader(http.StatusOK)
 					if r.Method != http.MethodHead {
 						_, _ = w.Write([]byte(cachedResp.Content))
@@ -662,9 +671,15 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 	if !explicitZero {
 		w.Header().Set("Profile-Update-Interval", strconv.Itoa(headerHours))
 	}
+	if profTitle := encodeProfileTitleHeader(subName); profTitle != "" {
+		w.Header().Set("Profile-Title", profTitle)
+	}
+	if webURL := resolveProfileWebPageURL(r); webURL != "" {
+		w.Header().Set("Profile-Web-Page-Url", webURL)
+	}
 	w.Header().Set("Content-Disposition", buildContentDisposition(subName, targetFormat, match.filename))
 	w.Header().Set("X-MiHub-Mode", "builtin-"+targetFormat)
-	w.Header().Set("Cache-Control", "no-store, no-cache")
+	w.Header().Set("Cache-Control", "private, no-cache")
 	if cooldownHit {
 		w.Header().Set("X-MiHub-Rate-Limit", "cache")
 	}
@@ -673,10 +688,17 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 	} else {
 		w.Header().Set("X-Cache-Status", "MISS")
 	}
+	etag := computeSubscriptionETag(
+		rendered.Content,
+		w.Header().Get("Subscription-Userinfo"),
+		w.Header().Get("Profile-Title"),
+		w.Header().Get("Profile-Update-Interval"),
+	)
+	w.Header().Set("ETag", etag)
 	savedHeaders := make(map[string]string)
 	for _, k := range []string{
-		"Subscription-Userinfo", "Profile-Update-Interval", "Content-Disposition",
-		"X-MiHub-Mode", "X-MiHub-Template-Cache", "X-MiHub-Template-Warning",
+		"Subscription-Userinfo", "Profile-Update-Interval", "Profile-Title", "Profile-Web-Page-Url", "ETag",
+		"Content-Disposition", "X-MiHub-Mode", "X-MiHub-Template-Cache", "X-MiHub-Template-Warning",
 		"X-MiHub-Shadowrocket-Rules", "X-MiHub-Template-Mode",
 	} {
 		if hv := w.Header().Get(k); hv != "" {
@@ -700,6 +722,11 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 			"contentType": rendered.ContentType,
 			"headers":     savedHeaders,
 		}, &expMs)
+	}
+	allowConditional304 := share == nil || shareGraceHit || share.EffectiveMaxUses() == 0
+	if allowConditional304 && ifNoneMatchMatches(r.Header.Get("If-None-Match"), etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
 	}
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {
@@ -2316,6 +2343,62 @@ func buildFullRequestURL(r *http.Request) string {
 		return r.URL.RequestURI()
 	}
 	return orig + r.URL.RequestURI()
+}
+
+func encodeProfileTitleHeader(subName string) string {
+	trimmed := strings.TrimSpace(subName)
+	if trimmed == "" {
+		return ""
+	}
+	return "base64:" + base64.StdEncoding.EncodeToString([]byte(trimmed))
+}
+
+func resolveProfileWebPageURL(r *http.Request) string {
+	if r == nil || r.URL == nil {
+		return ""
+	}
+	orig := strings.TrimRight(requestOrigin(r), "/")
+	if !strings.HasPrefix(orig, "http://") && !strings.HasPrefix(orig, "https://") {
+		return ""
+	}
+	p := r.URL.Path
+	if p == "" {
+		p = "/"
+	}
+	return orig + p
+}
+
+func computeSubscriptionETag(content, userInfoHdr, profileTitle, updateInterval string) string {
+	h := sha256.New()
+	_, _ = h.Write([]byte(content))
+	_, _ = h.Write([]byte{0})
+	_, _ = h.Write([]byte(userInfoHdr))
+	_, _ = h.Write([]byte{0})
+	_, _ = h.Write([]byte(profileTitle))
+	_, _ = h.Write([]byte{0})
+	_, _ = h.Write([]byte(updateInterval))
+	sum := h.Sum(nil)
+	return `W/"` + hex.EncodeToString(sum[:8]) + `"`
+}
+
+func ifNoneMatchMatches(rawHeader, currentETag string) bool {
+	if strings.TrimSpace(rawHeader) == "" || strings.TrimSpace(currentETag) == "" {
+		return false
+	}
+	curStrong := strings.TrimPrefix(strings.TrimSpace(currentETag), "W/")
+	for _, part := range strings.Split(rawHeader, ",") {
+		cand := strings.TrimSpace(part)
+		if cand == "" {
+			continue
+		}
+		if cand == "*" || cand == currentETag {
+			return true
+		}
+		if strings.TrimPrefix(cand, "W/") == curStrong {
+			return true
+		}
+	}
+	return false
 }
 
 func buildContentDisposition(subName, targetFormat, explicitFilename string) string {

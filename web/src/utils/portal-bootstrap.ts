@@ -14,6 +14,7 @@ export interface PortalShareInfo {
   statusReason: string;
   hideTrafficInfo: boolean;
   lockedTarget: string;
+  allowedClients?: string[];
   graceSeconds: number;
 }
 
@@ -109,6 +110,9 @@ export function readBootstrappedPortalData(): SubscriptionPortalPayload | null {
               statusReason: String(parsed.shareInfo.statusReason || ''),
               hideTrafficInfo: Boolean(parsed.shareInfo.hideTrafficInfo),
               lockedTarget: String(parsed.shareInfo.lockedTarget || ''),
+              allowedClients: Array.isArray(parsed.shareInfo.allowedClients)
+                ? parsed.shareInfo.allowedClients.map((v) => String(v))
+                : [],
               graceSeconds: Math.max(0, Number(parsed.shareInfo.graceSeconds) || 0),
             }
           : undefined,

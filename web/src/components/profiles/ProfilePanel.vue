@@ -71,6 +71,7 @@ const emit = defineEmits<{
   openCopy: [profileId: string];
   manageShares: [profileId: string];
   preview: [profileId: string];
+  simulate: [profileId: string];
   reorder: [profiles: ProfileConfig[]];
   changePage: [page: number];
   viewLogs: [profileId: string];
@@ -437,6 +438,7 @@ const draggableProfiles = computed({
             @delete="handleDelete(profile.id)"
             @edit="handleEdit(profile.id)"
             @preview="handlePreview(profile.id)"
+            @simulate="emit('simulate', profile.id)"
             @qrcode="handleQRCode(profile.id)"
             @toggle-select="toggleProfileSelection(profile.id)"
             @view-logs="emit('viewLogs', profile.id)"

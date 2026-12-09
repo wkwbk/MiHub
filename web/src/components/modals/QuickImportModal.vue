@@ -1,8 +1,14 @@
 <script lang="ts" setup>
 import { computed, onMounted, ref } from 'vue';
 import type { PublicProfileItem } from '@/core/types.js';
-import { utf8ToBase64 } from '@/core/utils/base64.js';
 import { getProfileLinkId } from '@/core/domain/profile-link.js';
+import {
+  buildClientDeepLink,
+  type DevicePlatform,
+  detectDevicePlatform,
+  getPlatformLabel,
+  URL_SCHEME_MAP,
+} from '@/core/domain/client-import.js';
 import {
   shadowrocketConfigUrl as buildShadowrocketConfigUrl,
   shadowrocketQrPayload,
@@ -22,8 +28,6 @@ interface ImportClientItem {
   platforms?: string[];
   enabled?: boolean;
 }
-
-type PlatformKey = 'ios' | 'android' | 'windows' | 'macos' | 'linux' | 'HarmonyOS';
 
 const props = withDefaults(
   defineProps<{
@@ -46,43 +50,8 @@ const emit = defineEmits<{
 const { t } = useI18n();
 
 // 设备检测
-const detectedPlatform = ref<PlatformKey | null>(null);
+const detectedPlatform = ref<DevicePlatform | null>(null);
 const fullConfigCopied = ref(false);
-
-const detectPlatform = (): PlatformKey | null => {
-  const ua = navigator.userAgent;
-  if (/HarmonyOS|OpenHarmony/.test(ua)) return 'HarmonyOS';
-  if (/iPhone|iPad|iPod/.test(ua)) return 'ios';
-  if (/Android/.test(ua)) return 'android';
-  if (/Mac/.test(ua) && !/iPhone|iPad|iPod/.test(ua)) return 'macos';
-  if (/Windows/.test(ua)) return 'windows';
-  if (/Linux/.test(ua) && !/Android/.test(ua)) return 'linux';
-  return null;
-};
-
-// URL Scheme 映射表（内置）
-// 桌面端 Clash/Mihomo 系客户端在导入订阅时会直接拉取这里的 url。
-// 明确带上 target=clash，避免客户端/中间层使用通用 target 名称时拿到原始 Base64 节点列表。
-const urlSchemeMap: Record<string, string> = {
-  'clash-verge-rev': 'clash://install-config?url={url_clash}&name={name}',
-  'clash-party': 'mihomo://install-config?url={url_clash}&name={name}',
-  clashbox: 'clash://install-config?url={url_clash}&name={name}',
-  v2rayn: 'v2rayng://install-config?url={url}',
-  v2rayng: 'v2rayng://install-config?url={url}',
-  shadowrocket: 'shadowrocket://add/sub://{url_base64}?remark={name}',
-  hiddify: 'hiddify://import/{url}',
-  'sing-box': 'sing-box://import-remote-profile?url={url_singbox}#{name}',
-  nekobox: 'nekobox://install-config?name={name}&type=SUBSCRIPTION&url={url}',
-  stash: 'stash://install-config?url={url}&name={name}',
-  loon: 'loon://import?sub={url}&name={name}',
-  egern: 'egern:/profiles/new?name={name}&url={url}',
-  surge: 'surge:///install-config?url={url}',
-  flclash: 'clash://install-config?url={url}&name={name}',
-  clashmi: 'clash://install-config?url={url}&name={name}',
-  flyclash: 'clash://install-config?url={url}&name={name}',
-  karing: 'karing://install-config?url={url}&name={name}',
-  quantumultx: 'quantumult-x:///add-resource?remote-resource={url_encoded}',
-};
 
 // 生成订阅链接
 const getSubscriptionUrl = () => {
@@ -109,41 +78,19 @@ const openShadowrocketConfigImport = () => {
   }
 };
 
-// 生成深度链接
-const withQueryParam = (url: string, key: string, value: string) => {
-  try {
-    const parsed = new URL(url);
-    if (!parsed.searchParams.has(key)) {
-      parsed.searchParams.set(key, value);
-    }
-    return parsed.toString();
-  } catch {
-    const separator = url.includes('?') ? '&' : '?';
-    return `${url}${separator}${encodeURIComponent(key)}=${encodeURIComponent(value)}`;
-  }
-};
-
 const generateDeepLink = (client: ImportClientItem) => {
-  const subUrl = getSubscriptionUrl();
-  const clashSubUrl = withQueryParam(subUrl, 'target', 'clash');
-  const singboxSubUrl = withQueryParam(subUrl, 'target', 'singbox');
-  const scheme = urlSchemeMap[client.id];
-
-  if (!scheme) return null;
-
-  return scheme
-    .replace('{url_clash}', encodeURIComponent(clashSubUrl))
-    .replace('{url_singbox}', encodeURIComponent(singboxSubUrl))
-    .replace('{url}', encodeURIComponent(subUrl))
-    .replace('{name}', encodeURIComponent(props.profile?.name || t('quickImport.defaultName')))
-    .replace('{url_base64}', utf8ToBase64(subUrl))
-    .replace('{url_encoded}', encodeURIComponent(subUrl));
+  return buildClientDeepLink(
+    client.id,
+    getSubscriptionUrl(),
+    props.profile?.name || t('quickImport.defaultName'),
+    t('quickImport.defaultName'),
+  );
 };
 
 // 过滤支持一键导入的客户端
 const supportedClients = computed(() => {
   if (!props.clients) return [];
-  return props.clients.filter((client) => urlSchemeMap[client.id]);
+  return props.clients.filter((client) => URL_SCHEME_MAP[client.id]);
 });
 
 // 按平台分组并排序
@@ -160,7 +107,7 @@ const groupedClients = computed(() => {
   return [...platformClients, ...otherClients];
 });
 
-// 判断客户端是否为{{ t('quickImport.recommended') }}（当前平台）
+// 判断客户端是否为推荐（当前平台）
 const isRecommended = (client: ImportClientItem) => {
   return Boolean(detectedPlatform.value && client.platforms?.includes(detectedPlatform.value));
 };
@@ -173,25 +120,12 @@ const handleClientClick = (client: ImportClientItem) => {
   }
 };
 
-// 获取平台标签
-const getPlatformLabel = (platform: string) => {
-  const map: Record<string, string> = {
-    ios: 'iOS',
-    android: 'Android',
-    windows: 'Windows',
-    macos: 'macOS',
-    linux: 'Linux',
-    HarmonyOS: 'HarmonyOS',
-  };
-  return map[platform] || platform;
-};
-
 const closeModal = () => {
   emit('close');
 };
 
 onMounted(() => {
-  detectedPlatform.value = detectPlatform();
+  detectedPlatform.value = detectDevicePlatform();
 });
 </script>
 

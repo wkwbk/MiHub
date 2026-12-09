@@ -286,6 +286,7 @@ func NewRouter(opts RouterOptions) *Router {
 	mux.HandleFunc("/api/nodes/", RequireAdmin(opts.Auth, rt.handleNodesRouter))
 	mux.HandleFunc("/api/profiles", RequireAdmin(opts.Auth, rt.handleProfilesRouter))
 	mux.HandleFunc("/api/profiles/", RequireAdmin(opts.Auth, rt.handleProfilesRouter))
+	mux.HandleFunc("/api/tools/subscription-simulate", RequireAdmin(opts.Auth, rt.handleSubscriptionSimulate))
 	mux.HandleFunc("/api/settings/reset", RequireAdmin(opts.Auth, rt.handleSettingsReset))
 	mux.HandleFunc("/api/settings/rotate-token", RequireAdmin(opts.Auth, rt.handleSettingsRotateToken))
 	mux.HandleFunc("/api/settings", RequireAdmin(opts.Auth, rt.handleSettings))

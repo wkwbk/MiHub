@@ -519,7 +519,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     await document.body.querySelector('[data-testid="dns-modal-submit"]').click();
     await flushPromises();
 
-    expect(mockRequest).toHaveBeenCalledWith('/api/agent/cloudflare/zones/zone-1/dns?providerId=cf-1', {
+    expect(mockRequest).toHaveBeenCalledWith('/api/agent/cloudflare/zones/zone-1/dns/upsert?providerId=cf-1', {
       method: 'POST',
       body: JSON.stringify({
         type: 'A',
@@ -527,6 +527,8 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
         content: '1.2.3.4',
         ttl: 1,
         proxied: false,
+        workerId: 'w-1',
+        syncWorkerPublicHost: true,
       }),
     });
   });

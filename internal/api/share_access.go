@@ -39,11 +39,11 @@ func matchesAllowedShareClient(ua string, allowed []string) bool {
 	for _, item := range allowed {
 		switch strings.ToLower(strings.TrimSpace(item)) {
 		case "clash":
-			if containsAny(lower, "clash", "mihomo", "verge", "flclash", "flyclash", "butterfly", "stash", "sparkle", "nyanpasu", "karing", "surfboard", "yuetu", "月兔", "cfw", "meta", "nekobox", "nekoray", "nikki") {
+			if containsAny(lower, "clash", "mihomo", "verge", "flclash", "flyclash", "butterfly", "stash", "sparkle", "nyanpasu", "karing", "surfboard", "yuetu", "月兔", "cfw", "meta", "nekobox", "nekoray", "nikki", "openclash", "shellcrash") {
 				return true
 			}
 		case "singbox", "sing-box":
-			if containsAny(lower, "sing-box", "singbox", "sfa/", "sfa ", "sfi/", "sfi ", "sfm/", "sfm ", "sft/", "sft ", "sfra", "hiddify", "exclave", "sagernet", "husi") {
+			if containsAny(lower, "sing-box", "singbox", "sfa/", "sfa ", "sfi/", "sfi ", "sfm/", "sfm ", "sft/", "sft ", "sfl/", "sfl ", "sfra", "hiddify", "exclave", "sagernet", "husi") {
 				return true
 			}
 		case "shadowrocket":
@@ -67,7 +67,7 @@ func matchesAllowedShareClient(ua string, allowed []string) bool {
 				return true
 			}
 		case "v2ray":
-			if containsAny(lower, "v2ray", "v2box", "streisand", "nekobox", "nekoray", "passwall", "kitsunebi", "potatso", "exclave", "sagernet", "husi", "matsuri", "happ", "foxray", "throne") {
+			if containsAny(lower, "v2ray", "v2raytun", "v2box", "streisand", "nekobox", "nekoray", "passwall", "kitsunebi", "potatso", "exclave", "sagernet", "husi", "matsuri", "happ", "foxray", "throne") {
 				return true
 			}
 		}
@@ -287,6 +287,7 @@ func buildSharePortalInfo(share *repo.ProfileShare, nowMs int64, statusReason st
 		"statusReason":      statusReason,
 		"hideTrafficInfo":   share.HideTrafficInfo,
 		"lockedTarget":      share.LockedTarget,
+		"allowedClients":    append([]string(nil), share.AllowedClients...),
 		"graceSeconds":      share.GraceSeconds,
 	}
 }

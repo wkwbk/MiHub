@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
 import type { ProfileConfig } from '@/core/types.js';
-import { Check, Copy, Eye, FileText, Pencil, QrCode, Share2, Trash2 } from '@lucide/vue';
+import { Check, Copy, Eye, FileText, FlaskConical, Pencil, QrCode, Share2, Trash2 } from '@lucide/vue';
 import { getItemTags } from '@/utils/tags.js';
 import { useI18n } from '@/i18n/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
@@ -31,6 +31,7 @@ const emit = defineEmits<{
   'open-copy': [];
   'manage-shares': [];
   preview: [];
+  simulate: [];
   'view-logs': [];
   qrcode: [];
   'filter-tag': [tag: string];
@@ -188,6 +189,18 @@ function handleCardContextMenu(event: MouseEvent): void {
             >
               <Eye />
               <span>{{ t('actions.previewNodes') }}</span>
+            </button>
+            <button
+              class="more-menu-item"
+              data-testid="profile-menu-simulate"
+              type="button"
+              @click="
+                emit('simulate');
+                close();
+              "
+            >
+              <FlaskConical />
+              <span>{{ t('actions.simulateClient') }}</span>
             </button>
             <button
               class="more-menu-item"

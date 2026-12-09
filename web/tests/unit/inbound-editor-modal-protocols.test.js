@@ -253,7 +253,9 @@ describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', 
 
     await clickSave(wrapper);
 
-    const submitted = JSON.parse(requestMock.mock.calls[0][1].body);
+    const postCall = requestMock.mock.calls.find(([url]) => url === '/api/agent/inbounds');
+    expect(postCall).toBeTruthy();
+    const submitted = JSON.parse(postCall[1].body);
     expect(submitted.core).toBe('sing-box');
     expect(submitted.protocol).toBe('hysteria2');
     expect(submitted.streamSettings.network).toBe('udp');
@@ -295,7 +297,9 @@ describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', 
 
     await clickSave(wrapper);
 
-    const submitted = JSON.parse(requestMock.mock.calls[0][1].body);
+    const postCall = requestMock.mock.calls.find(([url]) => url === '/api/agent/inbounds');
+    expect(postCall).toBeTruthy();
+    const submitted = JSON.parse(postCall[1].body);
     expect(submitted.core).toBe('sing-box');
     expect(submitted.protocol).toBe('vless');
     expect(submitted.streamSettings.network).toBe('tcp');
@@ -515,7 +519,9 @@ describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', 
 
     await clickSave(wrapper);
 
-    const submitted = JSON.parse(requestMock.mock.calls[0][1].body);
+    const postCall = requestMock.mock.calls.find(([url]) => url === '/api/agent/inbounds');
+    expect(postCall).toBeTruthy();
+    const submitted = JSON.parse(postCall[1].body);
     expect(submitted.core).toBe('sing-box');
     expect(submitted.protocol).toBe('shadowtls');
     expect(submitted.protocolSettings).toMatchObject({

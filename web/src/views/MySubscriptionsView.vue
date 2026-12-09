@@ -25,6 +25,7 @@ const loadLogModal = () => import('@/components/modals/LogModal.vue');
 const loadCopyLinkModal = () => import('@/components/modals/CopyLinkModal.vue');
 const loadProfileSharesModal = () => import('@/components/modals/ProfileSharesModal.vue');
 const loadQRCodeModal = () => import('@/components/modals/QRCodeModal.vue');
+const loadSubscriptionSimulateModal = () => import('@/components/modals/SubscriptionSimulateModal.vue');
 
 const TagManagementModal = defineAsyncComponent(loadTagManagementModal);
 
@@ -58,6 +59,7 @@ onMounted(() => {
     loadCopyLinkModal,
     loadProfileSharesModal,
     loadQRCodeModal,
+    loadSubscriptionSimulateModal,
     loadLogModal,
     loadTagManagementModal,
     loadNodePreviewModal,
@@ -170,6 +172,7 @@ const ProfileModal = defineAsyncComponent(loadProfileModal);
 const LogModal = defineAsyncComponent(loadLogModal);
 const CopyLinkModal = defineAsyncComponent(loadCopyLinkModal);
 const ProfileSharesModal = defineAsyncComponent(loadProfileSharesModal);
+const SubscriptionSimulateModal = defineAsyncComponent(loadSubscriptionSimulateModal);
 
 const showLogModal = ref(false);
 const logProfileName = ref('');
@@ -180,6 +183,17 @@ const showCopyModalProfile = ref<ProfileConfig | null>(null);
 
 const showSharesModal = ref(false);
 const sharesModalProfile = ref<ProfileConfig | null>(null);
+
+const showSimulateModal = ref(false);
+const simulateModalProfile = ref<ProfileConfig | null>(null);
+
+const handleSimulateProfile = (profileId: string) => {
+  const profile = profiles.value.find((p) => p.id === profileId);
+  if (profile) {
+    simulateModalProfile.value = profile;
+    showSimulateModal.value = true;
+  }
+};
 
 const handleOpenCopy = (profileId: string) => {
   const profile = profiles.value.find((p) => p.id === profileId);
@@ -247,6 +261,7 @@ const lazyModals = useLazyModals({
   qr: showQRCodeModal,
   copyLink: () => showCopyModal.value && Boolean(showCopyModalProfile.value),
   profileShares: () => showSharesModal.value && Boolean(sharesModalProfile.value),
+  simulate: () => showSimulateModal.value && Boolean(simulateModalProfile.value),
 });
 </script>
 
@@ -273,6 +288,7 @@ const lazyModals = useLazyModals({
         @manageShares="handleManageShares"
         @openCopy="handleOpenCopy"
         @preview="handlePreviewProfile"
+        @simulate="handleSimulateProfile"
         @qrcode="handleQRCode"
         @reorder="reorderProfiles"
         @toggle="handleProfileToggle"
@@ -419,6 +435,12 @@ const lazyModals = useLazyModals({
       :profile="sharesModalProfile"
       :profile-token="settings?.profileToken"
       @open-qrcode="handleOpenShareQRCode"
+    />
+
+    <SubscriptionSimulateModal
+      v-if="lazyModals.simulate"
+      v-model:show="showSimulateModal"
+      :profile="simulateModalProfile"
     />
   </div>
 </template>

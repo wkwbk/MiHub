@@ -836,6 +836,54 @@ export async function checkAdminSession(): Promise<void> {
   await api.get(API_ENDPOINTS.DATA);
 }
 
+export interface SubscriptionSimulatePayload {
+  profileId?: string;
+  shareId?: string;
+  userAgent?: string;
+  target?: string;
+  accept?: string;
+  queryParams?: Record<string, string>;
+  maxPreviewBytes?: number;
+}
+
+export interface SubscriptionSimulateResponse {
+  success: boolean;
+  profileName?: string;
+  detectedTarget: string;
+  isMetaCore: boolean;
+  singboxVersion?: { Major: number; Minor: number } | null;
+  isPortalCandidate: boolean;
+  sharePolicy?: {
+    isShare: boolean;
+    status: string;
+    allowed: boolean;
+    reason?: string;
+    lockedTarget?: string;
+    allowedClients?: string[];
+    clientPolicy?: string;
+    remainingUses?: number | null;
+  } | null;
+  headers: Record<string, string>;
+  compatibility: {
+    target: string;
+    totalNodes: number;
+    supportedNodes: number;
+    droppedNodes: number;
+    dropped?: Array<{ name: string; protocol: string; reason: string }>;
+    warnings?: string[];
+  };
+  nodeCount: number;
+  totalBytes: number;
+  truncated: boolean;
+  preview: string;
+}
+
+export async function simulateSubscription(
+  payload: SubscriptionSimulatePayload,
+): Promise<SubscriptionSimulateResponse> {
+  return await api.post<SubscriptionSimulateResponse>(API_ENDPOINTS.TOOLS_SUBSCRIPTION_SIMULATE, payload);
+}
+
 export function isApiError(error: unknown): error is APIError {
   return isApiErrorInstance(error);
 }

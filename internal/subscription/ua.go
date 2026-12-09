@@ -7,17 +7,17 @@ import (
 )
 
 var (
-	knownProxyClientRe = regexp.MustCompile(`(?i)clash|flclash|flyclash|butterfly|verge|v2ray|v2box|surge|loon|shadowrocket|quantumult|stash|shadowsocks|mihomo|mihomo\.party|meta|nekobox|nekoray|sfi|sfa|sfm|sft|sfra|sing-box|singbox|surfboard|hiddify|karing|egern|sparkle|nyanpasu|yuetu|月兔|cfw|clashforwindows|streisand|passwall|nikki|kitsunebi|potatso|exclave|sagernet|husi|matsuri|happ|foxray|throne|v2fly|xray`)
+	knownProxyClientRe = regexp.MustCompile(`(?i)clash|flclash|flyclash|butterfly|verge|v2ray|v2raytun|v2box|surge|loon|shadowrocket|quantumult|stash|shadowsocks|mihomo|mihomo\.party|meta|nekobox|nekoray|sfi|sfa|sfm|sft|sfl|sfra|sing-box|singbox|surfboard|hiddify|karing|egern|sparkle|nyanpasu|yuetu|月兔|cfw|clashforwindows|streisand|passwall|nikki|kitsunebi|potatso|exclave|sagernet|husi|matsuri|happ|foxray|throne|openclash|shellcrash|v2fly|xray`)
 	imOrCrawlerRe      = regexp.MustCompile(`(?i)MicroMessenger|MQQBrowser|QQ/|WeCom|wxwork|DingTalk|Feishu|Lark|AliApp|AlipayClient|baiduboxapp|Baiduspider|Bytespider|BytedanceWebview|Weibo|TBS/|xiaohongshu|\bxhs\b|TelegramBot|WhatsApp|Discordbot|Slackbot|Twitterbot|facebookexternalhit|Facebot|LinkedInBot|SkypeUriPreview|HeadlessChrome|PhantomJS|Puppeteer|Playwright|Selenium`)
 	browserMozillaRe   = regexp.MustCompile(`(?i)Mozilla`)
 	browserEngineRe    = regexp.MustCompile(`(?i)Chrome|Safari|Edge|Opera|Firefox|Via|UCBrowser|Quark|MQQBrowser|Konqueror`)
 	scriptOrHTTPLibRe  = regexp.MustCompile(`(?i)dio|dart|flutter|http-client|okhttp|axios|postman|curl|wget|go-http-client|python|java`)
 	surgeVerRe         = regexp.MustCompile(`(?i)surge(?:\s*-?\s*mac)?/(\d+)`)
 	digitsOnlyRe       = regexp.MustCompile(`^\d+$`)
-	isMetaKeywordRe    = regexp.MustCompile(`(?i)mihomo|mihomo\.party|meta|verge|flclash|flyclash|butterfly|stash|nekoray|nekobox|party|surfboard|sparkle|nyanpasu|karing|nikki`)
+	isMetaKeywordRe    = regexp.MustCompile(`(?i)mihomo|mihomo\.party|meta|verge|flclash|flyclash|butterfly|stash|nekoray|nekobox|party|surfboard|sparkle|nyanpasu|karing|nikki|openclash|shellcrash`)
 	singboxQueryVerRe  = regexp.MustCompile(`(?i)^v?(\d+)\.(\d+)`)
 	singboxUAVerRe     = regexp.MustCompile(`(?i)(?:sing-box|sfra)[/\s]+v?(\d+)\.(\d+)`)
-	singboxClientVerRe = regexp.MustCompile(`(?i)(?:^|[\s(;])(?:sfa|sfi|sfm|sft)[/\s]+v?(\d+)\.(\d+)`)
+	singboxClientVerRe = regexp.MustCompile(`(?i)(?:^|[\s(;])(?:sfa|sfi|sfm|sft|sfl)[/\s]+v?(\d+)\.(\d+)`)
 )
 
 // IsKnownProxyClientAgent checks whether User-Agent belongs to a known proxy client.
@@ -177,6 +177,8 @@ func DetermineTargetFormat(userAgent string, searchParams map[string]string) str
 		{"surfboard", "clash"},
 		{"cfw", "clash"},
 		{"clashforwindows", "clash"},
+		{"openclash", "clash"},
+		{"shellcrash", "clash"},
 		{"egern", "egern"},
 		{"yuetu", "clash"},
 		{"月兔", "clash"},
@@ -191,9 +193,15 @@ func DetermineTargetFormat(userAgent string, searchParams map[string]string) str
 		{"sfm ", "singbox"},
 		{"sft/", "singbox"},
 		{"sft ", "singbox"},
+		{"sfl/", "singbox"},
+		{"sfl ", "singbox"},
 		{"shadowrocket", "base64"},
+		{"v2raytun", "base64"},
 		{"v2rayn", "base64"},
 		{"v2rayng", "base64"},
+		{"happ", "base64"},
+		{"foxray", "base64"},
+		{"husi", "base64"},
 		{"exclave", "base64"},
 		{"loon", "loon"},
 		{"quantumult x", "quanx"},

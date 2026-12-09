@@ -108,6 +108,7 @@ export const API_ENDPOINTS = {
   PUBLIC_LINKS: '/api/public/links',
   GITHUB_RELEASE: '/api/github/release',
   RELEASES_BATCH: '/api/releases/batch',
+  TOOLS_SUBSCRIPTION_SIMULATE: '/api/tools/subscription-simulate',
 
   // Agent 控制面
   AGENT_CONFIG: '/api/agent/config',
