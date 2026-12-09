@@ -445,6 +445,25 @@ func TestRuleTemplatesValidationAndBackupRestoreNotifySync(t *testing.T) {
 		t.Fatalf("expected existing valid template untouched after 400 rejection, got %+v", items)
 	}
 
+	// 2b. Save a valid Clash YAML custom template -> 200 and normalized type=yaml
+	yamlTpl := map[string]any{
+		"id":      "clash-yaml-1",
+		"name":    "Clash YAML Template",
+		"type":    "yaml",
+		"content": "proxy-groups:\n  - name: PROXY\n    type: select\n    proxies:\n      - \"<%proxies%>\"\n      - DIRECT\nrules:\n  - \"<%rules%>\"\n",
+		"enabled": true,
+	}
+	code, yamlRes := doAdminJSON(t, base, http.MethodPost, "/api/rule-templates", map[string]any{
+		"templates": []any{validTpl, yamlTpl},
+	})
+	if code != http.StatusOK || yamlRes["success"] != true {
+		t.Fatalf("expected valid Clash YAML template save 200, got %d %+v", code, yamlRes)
+	}
+	yamlList := yamlRes["data"].([]any)
+	if len(yamlList) != 2 || yamlList[1].(map[string]any)["type"] != "yaml" {
+		t.Fatalf("expected second template type=yaml, got %+v", yamlList)
+	}
+
 	// 3. Backup restore preserves target github settings and re-syncs Agent Notify config
 	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/settings", map[string]any{
 		"github": map[string]any{

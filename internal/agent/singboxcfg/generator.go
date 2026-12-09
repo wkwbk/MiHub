@@ -25,7 +25,90 @@ import (
 const (
 	SelfSignedPrefix    = "./certs/selfsigned/"
 	DefaultClashAPIAddr = "127.0.0.1:10086"
+	singGeositeSRSBase  = "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set"
+	singGeoipSRSBase    = "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set"
 )
+
+type singboxRuleSetCollector struct {
+	downloadDetour string
+	order          []string
+	items          map[string]map[string]any
+}
+
+func newSingboxRuleSetCollector(downloadDetour string) *singboxRuleSetCollector {
+	return &singboxRuleSetCollector{
+		downloadDetour: strings.TrimSpace(downloadDetour),
+		items:          make(map[string]map[string]any),
+	}
+}
+
+func normalizeSingboxRuleSetCategory(raw string) string {
+	s := strings.ToLower(strings.TrimSpace(raw))
+	if idx := strings.IndexByte(s, '@'); idx >= 0 {
+		s = strings.TrimSpace(s[:idx])
+	}
+	if s == "" {
+		return ""
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		ch := s[i]
+		if (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '-' || ch == '_' || ch == '!' {
+			b.WriteByte(ch)
+		}
+	}
+	return b.String()
+}
+
+func (c *singboxRuleSetCollector) addRemote(tag, urlStr string) string {
+	if tag == "" || urlStr == "" {
+		return ""
+	}
+	if _, exists := c.items[tag]; !exists {
+		c.order = append(c.order, tag)
+		entry := map[string]any{
+			"type":            "remote",
+			"tag":             tag,
+			"format":          "binary",
+			"url":             urlStr,
+			"update_interval": "24h",
+		}
+		if c.downloadDetour != "" {
+			entry["download_detour"] = c.downloadDetour
+		}
+		c.items[tag] = entry
+	}
+	return tag
+}
+
+func (c *singboxRuleSetCollector) addGeosite(rawCat string) string {
+	cat := normalizeSingboxRuleSetCategory(rawCat)
+	if cat == "" {
+		return ""
+	}
+	return c.addRemote("geosite-"+cat, singGeositeSRSBase+"/geosite-"+cat+".srs")
+}
+
+func (c *singboxRuleSetCollector) addGeoip(rawCat string) string {
+	cat := normalizeSingboxRuleSetCategory(rawCat)
+	if cat == "" {
+		return ""
+	}
+	return c.addRemote("geoip-"+cat, singGeoipSRSBase+"/geoip-"+cat+".srs")
+}
+
+func (c *singboxRuleSetCollector) list() []map[string]any {
+	if c == nil || len(c.order) == 0 {
+		return nil
+	}
+	out := make([]map[string]any, 0, len(c.order))
+	for _, tag := range c.order {
+		if entry := c.items[tag]; entry != nil {
+			out = append(out, entry)
+		}
+	}
+	return out
+}
 
 // IsSingboxProtocol reports whether an inbound protocol is handled by sing-box by default.
 func IsSingboxProtocol(proto string) bool {
@@ -895,6 +978,12 @@ func RenderSingboxConfigFullAt(
 		finalTag = defaultTarget
 	}
 
+	downloadDetour := ""
+	if validTargets["direct"] {
+		downloadDetour = "direct"
+	}
+	rsCollector := newSingboxRuleSetCollector(downloadDetour)
+
 	routeRules := []map[string]any{
 		{"action": "sniff"},
 	}
@@ -908,7 +997,7 @@ func RenderSingboxConfigFullAt(
 			if !r.Enabled {
 				continue
 			}
-			if sbRule, ok := translateSingboxRule(r, sbInboundTags, validTargets, blockedTags); ok {
+			if sbRule, ok := translateSingboxRule(r, sbInboundTags, validTargets, blockedTags, rsCollector); ok {
 				routeRules = append(routeRules, sbRule)
 			}
 		}
@@ -917,6 +1006,14 @@ func RenderSingboxConfigFullAt(
 		routeRules = append(routeRules, map[string]any{
 			"action": "reject",
 		})
+	}
+
+	routeDoc := map[string]any{
+		"rules": routeRules,
+		"final": finalTag,
+	}
+	if ruleSets := rsCollector.list(); len(ruleSets) > 0 {
+		routeDoc["rule_set"] = ruleSets
 	}
 
 	doc := map[string]any{
@@ -931,10 +1028,7 @@ func RenderSingboxConfigFullAt(
 		},
 		"inbounds":  sbInbounds,
 		"outbounds": sbOutbounds,
-		"route": map[string]any{
-			"rules": routeRules,
-			"final": finalTag,
-		},
+		"route":     routeDoc,
 	}
 	if needsLocalDNS {
 		doc["dns"] = map[string]any{
@@ -1196,6 +1290,7 @@ func translateSingboxRule(
 	sbInboundTags map[string]bool,
 	validTargets map[string]bool,
 	blockedTags map[string]bool,
+	rsCollector *singboxRuleSetCollector,
 ) (map[string]any, bool) {
 	ruleObj := map[string]any{}
 	hadMatchers := len(r.InboundTag) > 0 || len(r.Domain) > 0 || len(r.IP) > 0 || len(r.Protocol) > 0 ||
@@ -1217,17 +1312,32 @@ func translateSingboxRule(
 		matchedAny = true
 	}
 
-	var exactDomains, suffixDomains, keywordDomains []string
+	var exactDomains, suffixDomains, keywordDomains, regexDomains, ruleSetTags []string
+	seenRuleSet := make(map[string]bool)
+	appendRuleSet := func(tag string) {
+		if tag != "" && !seenRuleSet[tag] {
+			seenRuleSet[tag] = true
+			ruleSetTags = append(ruleSetTags, tag)
+		}
+	}
+
 	for _, raw := range r.Domain {
 		d := strings.TrimSpace(raw)
 		if d == "" {
 			continue
 		}
 		lower := strings.ToLower(d)
-		if strings.HasPrefix(lower, "geosite:") || strings.HasPrefix(lower, "ext:") || strings.HasPrefix(lower, "regexp:") {
-			continue
-		}
 		switch {
+		case strings.HasPrefix(lower, "ext:"):
+			continue
+		case strings.HasPrefix(lower, "geosite:"):
+			if rsCollector != nil {
+				appendRuleSet(rsCollector.addGeosite(d[8:]))
+			}
+		case strings.HasPrefix(lower, "regexp:"):
+			if v := strings.TrimSpace(d[7:]); v != "" {
+				regexDomains = append(regexDomains, v)
+			}
 		case strings.HasPrefix(lower, "full:"):
 			if v := strings.TrimSpace(d[5:]); v != "" {
 				exactDomains = append(exactDomains, v)
@@ -1256,6 +1366,10 @@ func translateSingboxRule(
 		ruleObj["domain_keyword"] = keywordDomains
 		matchedAny = true
 	}
+	if len(regexDomains) > 0 {
+		ruleObj["domain_regex"] = regexDomains
+		matchedAny = true
+	}
 
 	var cidrs []string
 	for _, raw := range r.IP {
@@ -1269,7 +1383,13 @@ func translateSingboxRule(
 			matchedAny = true
 			continue
 		}
-		if strings.HasPrefix(lower, "geoip:") || strings.HasPrefix(lower, "ext:") {
+		if strings.HasPrefix(lower, "ext:") {
+			continue
+		}
+		if strings.HasPrefix(lower, "geoip:") {
+			if rsCollector != nil {
+				appendRuleSet(rsCollector.addGeoip(ipStr[6:]))
+			}
 			continue
 		}
 		if _, _, err := net.ParseCIDR(ipStr); err == nil {
@@ -1284,6 +1404,10 @@ func translateSingboxRule(
 	}
 	if len(cidrs) > 0 {
 		ruleObj["ip_cidr"] = cidrs
+		matchedAny = true
+	}
+	if len(ruleSetTags) > 0 {
+		ruleObj["rule_set"] = ruleSetTags
 		matchedAny = true
 	}
 

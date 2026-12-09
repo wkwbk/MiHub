@@ -252,8 +252,30 @@ func TestBalancersObservatoryRouteTesterAndStateExportImport(t *testing.T) {
 		Result  protocol.RouteTestResponse `json:"result"`
 	}
 	_ = json.Unmarshal(rtRec.Body.Bytes(), &rtResp)
-	if !rtResp.Result.Matched || rtResp.Result.ActionType != "balancer" || rtResp.Result.FinalBalancerTag != "hk-pool" || len(rtResp.Result.BalancerCandidates) != 1 {
+	if !rtResp.Result.Matched || rtResp.Result.ActionType != "balancer" || rtResp.Result.FinalBalancerTag != "hk-pool" || len(rtResp.Result.BalancerCandidates) != 1 || rtResp.Result.Core != "xray" {
 		t.Fatalf("unexpected route test result: %+v", rtResp.Result)
+	}
+
+	// Verify kernel-aware sing-box routing test
+	rtSBBody, _ := json.Marshal(protocol.RouteTestRequest{
+		WorkerID: "jp-01",
+		Core:     "sing-box",
+		Domain:   "api.openai.com",
+		Port:     443,
+		Network:  "tcp",
+	})
+	rtSBRec := httptest.NewRecorder()
+	srv.handleRoutingTest(rtSBRec, httptest.NewRequest(http.MethodPost, "/api/v1/routing/test", bytes.NewReader(rtSBBody)))
+	if rtSBRec.Code != http.StatusOK {
+		t.Fatalf("sing-box routing test failed: %s", rtSBRec.Body.String())
+	}
+	var rtSBResp struct {
+		Success bool                       `json:"success"`
+		Result  protocol.RouteTestResponse `json:"result"`
+	}
+	_ = json.Unmarshal(rtSBRec.Body.Bytes(), &rtSBResp)
+	if rtSBResp.Result.Core != "sing-box" || !rtSBResp.Result.Matched || rtSBResp.Result.FinalBalancerTag != "hk-pool" {
+		t.Fatalf("unexpected sing-box route test result: %+v", rtSBResp.Result)
 	}
 
 	// Verify outbound test endpoint (blackhole/direct)

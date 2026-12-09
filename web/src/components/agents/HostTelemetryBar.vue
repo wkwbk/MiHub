@@ -455,6 +455,22 @@ function singboxStatusText(worker: WorkerInfo): string {
                     {{ t('agents.telemetry.editConnection') }}
                   </button>
                 </template>
+                <template v-else>
+                  <div class="more-menu-separator" />
+                  <button
+                    :disabled="commandBusy"
+                    class="more-menu-item"
+                    data-testid="telemetry-edit-host-btn"
+                    type="button"
+                    @click="
+                      close();
+                      emit('edit-dial');
+                    "
+                  >
+                    <Pencil />
+                    {{ t('agents.telemetry.editHost') }}
+                  </button>
+                </template>
                 <div class="more-menu-separator" />
                 <button
                   :disabled="commandBusy"

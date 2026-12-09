@@ -594,3 +594,86 @@ func TestSyncedAgentNodeMetadataWireguardAndUserSnapshots(t *testing.T) {
 		t.Fatalf("unexpected ListUserSnapshots: %+v", list)
 	}
 }
+
+func TestNaturalInboundExpiryDisablesAndPrunesSyncedNodes(t *testing.T) {
+	dir := t.TempDir()
+	srv, err := NewMasterServer("wk-natural-exp", "", dir)
+	if err != nil {
+		t.Fatalf("NewMasterServer: %v", err)
+	}
+	defer srv.Close()
+
+	ctx := context.Background()
+	dataRepo := repo.NewDataRepo(srv.store)
+	if _, err := srv.store.Writer.ExecContext(ctx, `
+		CREATE TABLE IF NOT EXISTS resources (id TEXT PRIMARY KEY, type TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, sort_index REAL NOT NULL DEFAULT 0, config_version INTEGER NOT NULL DEFAULT 1, data TEXT NOT NULL, created_at DATETIME, updated_at DATETIME);
+		CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY, name TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, sort_index REAL NOT NULL DEFAULT 0, config_version INTEGER NOT NULL DEFAULT 1, data TEXT NOT NULL, created_at DATETIME, updated_at DATETIME);
+	`); err != nil {
+		t.Fatalf("create tables: %v", err)
+	}
+	srv.SetOnNodesSynced(func(context.Context) {})
+
+	baseNow := time.Now()
+	srv.mu.Lock()
+	srv.state.Workers["wk-1"] = &protocol.WorkerInfo{ID: "wk-1", Name: "Node-1", PublicHost: "edge.example.com", Online: true}
+	srv.state.Inbounds["ib-exp"] = &protocol.InboundSpec{
+		ID:         "ib-exp",
+		WorkerID:   "wk-1",
+		Core:       "xray",
+		Protocol:   "vless",
+		Tag:        "vless-exp",
+		Port:       24443,
+		Enabled:    true,
+		ExpiryTime: baseNow.Add(10 * time.Second).UnixMilli(),
+	}
+	srv.state.Users["u1"] = &protocol.UserSpec{
+		ID:           "u1",
+		Email:        "u1@example.com",
+		UUID:         "11111111-1111-1111-1111-111111111111",
+		Enable:       true,
+		SubSync:      true,
+		InboundScope: "all",
+	}
+	// Populate activeSnapshot at baseNow (before expiry) and persist initial state.
+	srv.runLifecycleTickLocked(baseNow)
+	if err := srv.saveStateLocked(); err != nil {
+		srv.mu.Unlock()
+		t.Fatalf("saveStateLocked: %v", err)
+	}
+	verBefore := srv.state.Versions["wk-1"]
+	srv.mu.Unlock()
+
+	if err := dataRepo.PutProfile(ctx, map[string]any{
+		"id":          "prof-exp",
+		"name":        "Profile",
+		"manualNodes": []string{"agent:ib-exp:u1", "manual-keep"},
+	}); err != nil {
+		t.Fatalf("PutProfile: %v", err)
+	}
+	initialNodes, err := dataRepo.ListResources(ctx)
+	if err != nil || len(initialNodes) != 1 || initialNodes[0]["id"] != "agent:ib-exp:u1" {
+		t.Fatalf("expected 1 initial synced node, got err=%v nodes=%+v", err, initialNodes)
+	}
+
+	// Advance wall clock without mutating any struct field directly.
+	srv.mu.Lock()
+	srv.runLifecycleTickLocked(baseNow.Add(20 * time.Second))
+	verAfter := srv.state.Versions["wk-1"]
+	enabledAfter := srv.state.Inbounds["ib-exp"].Enabled
+	srv.mu.Unlock()
+
+	if enabledAfter {
+		t.Fatalf("expected expired inbound to be auto-disabled")
+	}
+	if verAfter <= verBefore {
+		t.Fatalf("expected worker version bumped on natural expiry: before=%d after=%d", verBefore, verAfter)
+	}
+	afterNodes, err := dataRepo.ListResources(ctx)
+	if err != nil || len(afterNodes) != 0 {
+		t.Fatalf("expected synced node deleted after natural expiry, got err=%v nodes=%+v", err, afterNodes)
+	}
+	prof, found, err := dataRepo.GetProfileByID(ctx, "prof-exp")
+	if err != nil || !found || fmt.Sprint(prof["manualNodes"]) != "[manual-keep]" {
+		t.Fatalf("expected agent:ib-exp:u1 pruned from profile, got err=%v found=%v prof=%+v", err, found, prof)
+	}
+}

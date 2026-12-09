@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { computed, reactive, ref, watch } from 'vue';
-import { Copy, Loader2, RefreshCw } from '@lucide/vue';
+import { CheckCircle2, Copy, Loader2, Radio, RefreshCw } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { createAgentDialWorker, updateAgentWorker } from '@/lib/agent-api.js';
@@ -18,11 +18,15 @@ const props = defineProps<{
   tempToken?: string;
   githubProxy?: string;
   editingWorker?: WorkerInfo | null;
+  workers?: WorkerInfo[];
+  sseStatus?: 'connected' | 'reconnecting' | 'paused';
+  groups?: string[];
 }>();
 
 const emit = defineEmits<{
   'update:show': [value: boolean];
   saved: [workerId?: string];
+  'select-worker': [workerId: string];
   flash: [message: string, isError?: boolean];
 }>();
 
@@ -34,10 +38,13 @@ const onboardMode = ref<'pull' | 'dial'>('pull');
 const dialTlsMode = ref<'self-signed' | 'acme' | 'proxy'>('self-signed');
 const activeOutputTab = ref<'install' | 'args' | 'env'>('install');
 const savingDial = ref(false);
+const savingPull = ref(false);
+const initialOnlineWorkerIds = ref<Set<string>>(new Set());
 
 const onboardForm = reactive({
   name: '',
   region: '',
+  group: '',
   id: '',
   publicHost: '',
   githubProxy: '',
@@ -49,6 +56,7 @@ const onboardForm = reactive({
 const dialForm = reactive({
   name: '',
   region: '',
+  group: '',
   id: '',
   publicHost: '',
   dialEndpoint: '',
@@ -58,7 +66,9 @@ const dialForm = reactive({
   withSingbox: false,
 });
 
-const isEditingDial = computed(() => Boolean(props.editingWorker));
+const isEditingWorker = computed(() => Boolean(props.editingWorker));
+const isEditingDial = computed(() => props.editingWorker?.connectionMode === 'dial');
+const isEditingPull = computed(() => Boolean(props.editingWorker && props.editingWorker.connectionMode !== 'dial'));
 
 function randomHex(byteCount: number): string {
   const bytes = new Uint8Array(byteCount);
@@ -93,25 +103,49 @@ function selectDialTlsMode(mode: 'self-signed' | 'acme' | 'proxy') {
 function resetForms() {
   if (props.editingWorker) {
     const wk = props.editingWorker;
-    onboardMode.value = 'dial';
-    dialTlsMode.value = inferDialTlsMode(wk);
-    dialForm.name = wk.name || '';
-    dialForm.region = wk.region || '';
-    dialForm.id = wk.id || '';
-    dialForm.publicHost = wk.publicHost || '';
-    dialForm.dialEndpoint = wk.dialEndpoint || '';
-    dialForm.token = '';
-    dialForm.dialProxy = wk.dialProxy || '';
-    dialForm.dialInsecureTls = Boolean(wk.dialInsecureTls);
-    dialForm.withSingbox = Boolean(wk.singboxInstalled);
+    if (wk.connectionMode === 'dial') {
+      onboardMode.value = 'dial';
+      dialTlsMode.value = inferDialTlsMode(wk);
+      dialForm.name = wk.name || '';
+      dialForm.region = wk.region || '';
+      dialForm.group = wk.group || '';
+      dialForm.id = wk.id || '';
+      dialForm.publicHost = wk.publicHost || '';
+      dialForm.dialEndpoint = wk.dialEndpoint || '';
+      dialForm.token = '';
+      dialForm.dialProxy = wk.dialProxy || '';
+      dialForm.dialInsecureTls = Boolean(wk.dialInsecureTls);
+      dialForm.withSingbox = Boolean(wk.singboxInstalled);
+    } else {
+      onboardMode.value = 'pull';
+      onboardForm.name = wk.name || '';
+      onboardForm.region = wk.region || '';
+      onboardForm.group = wk.group || '';
+      onboardForm.id = wk.id || '';
+      onboardForm.publicHost = wk.publicHost || '';
+      onboardForm.githubProxy = (props.githubProxy || '').trim();
+      onboardForm.proxyUrl = '';
+      onboardForm.tlsInsecure = false;
+      onboardForm.withSingbox = Boolean(wk.singboxInstalled);
+    }
   } else {
+    initialOnlineWorkerIds.value = new Set(
+      (props.workers || []).filter((w) => w.online).map((w) => w.id),
+    );
     onboardMode.value = 'pull';
+    onboardForm.name = '';
+    onboardForm.region = '';
+    onboardForm.group = '';
+    onboardForm.id = '';
+    onboardForm.publicHost = '';
     onboardForm.githubProxy = (props.githubProxy || '').trim();
     onboardForm.proxyUrl = '';
     onboardForm.tlsInsecure = false;
+    onboardForm.withSingbox = false;
     dialTlsMode.value = 'self-signed';
     dialForm.name = '';
     dialForm.region = '';
+    dialForm.group = '';
     dialForm.id = '';
     dialForm.publicHost = '';
     dialForm.dialEndpoint = '';
@@ -121,6 +155,24 @@ function resetForms() {
     dialForm.withSingbox = false;
   }
 }
+
+const newlyOnlineWorker = computed<WorkerInfo | null>(() => {
+  if (isEditingWorker.value || onboardMode.value !== 'pull') return null;
+  const candidates = (props.workers || []).filter(
+    (w) => w.online && !initialOnlineWorkerIds.value.has(w.id),
+  );
+  if (candidates.length === 0) return null;
+  const targetId = onboardForm.id.trim().toLowerCase();
+  const targetName = onboardForm.name.trim().toLowerCase();
+  const targetHost = onboardForm.publicHost.trim().toLowerCase();
+  const matched = candidates.find(
+    (w) =>
+      (targetId && w.id.toLowerCase() === targetId) ||
+      (targetName && w.name.toLowerCase() === targetName) ||
+      (targetHost && (w.publicHost || '').toLowerCase() === targetHost),
+  );
+  return matched || candidates[0];
+});
 
 watch(
   () => [props.show, props.editingWorker] as const,
@@ -326,6 +378,34 @@ async function copyCurrentSnippet() {
   emit('flash', ok ? t('agents.modals.onboard.copied') : t('agents.modals.onboard.copyFailed'), !ok);
 }
 
+async function savePullWorker() {
+  if (!props.editingWorker) return;
+  savingPull.value = true;
+  try {
+    const payload = {
+      name: onboardForm.name.trim(),
+      region: onboardForm.region.trim(),
+      group: onboardForm.group.trim(),
+      publicHost: onboardForm.publicHost.trim(),
+    };
+    const res = await updateAgentWorker<{ success: boolean; worker?: WorkerInfo; error?: string }>(
+      props.editingWorker.id,
+      payload,
+    );
+    if (!res.success) {
+      emit('flash', res.error || t('agents.modals.onboard.pullSaveFailed'), true);
+      return;
+    }
+    emit('flash', t('agents.modals.onboard.pullUpdated', { name: res.worker?.name || props.editingWorker.name }));
+    emit('saved', res.worker?.id || props.editingWorker.id);
+    emit('update:show', false);
+  } catch (err) {
+    emit('flash', err instanceof Error ? err.message : String(err), true);
+  } finally {
+    savingPull.value = false;
+  }
+}
+
 async function saveDialWorker() {
   if (!dialForm.dialEndpoint.trim()) {
     emit('flash', t('agents.modals.onboard.dialEndpointRequired'), true);
@@ -337,6 +417,7 @@ async function saveDialWorker() {
       const payload: Record<string, unknown> = {
         name: dialForm.name.trim(),
         region: dialForm.region.trim(),
+        group: dialForm.group.trim(),
         publicHost: dialForm.publicHost.trim(),
         dialEndpoint: dialForm.dialEndpoint.trim(),
         dialProxy: dialForm.dialProxy.trim(),
@@ -397,7 +478,9 @@ async function saveDialWorker() {
             {{
               isEditingDial
                 ? t('agents.modals.onboard.editDialTitle', { name: editingWorker?.name || '' })
-                : t('agents.modals.onboard.title')
+                : isEditingPull
+                  ? t('agents.modals.onboard.editPullTitle', { name: editingWorker?.name || '' })
+                  : t('agents.modals.onboard.title')
             }}
           </span>
           <SettingHelpTip test-id="onboard-subtitle-tip">
@@ -412,7 +495,7 @@ async function saveDialWorker() {
         <div class="space-y-4 text-xs">
           <!-- Mode Switcher (hidden/locked in edit mode) -->
           <Tabs
-            v-if="!isEditingDial"
+            v-if="!isEditingWorker"
             :model-value="onboardMode"
             class="w-full"
             @update:model-value="
@@ -433,7 +516,7 @@ async function saveDialWorker() {
 
           <!-- PULL MODE -->
           <template v-if="onboardMode === 'pull'">
-            <div class="space-y-1">
+            <div v-if="!isEditingPull" class="space-y-1">
               <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-1 min-w-0">
                   <span class="text-fg-muted">{{ t('agents.modals.onboard.masterEndpointLabel') }}</span>
@@ -505,8 +588,9 @@ async function saveDialWorker() {
                 <span class="block text-fg-muted">{{ t('agents.modals.onboard.workerId') }}</span>
                 <input
                   v-model="onboardForm.id"
+                  :disabled="isEditingPull"
                   :placeholder="t('agents.modals.onboard.idPlaceholder')"
-                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none disabled:opacity-60"
                   type="text"
                 />
               </label>
@@ -519,7 +603,21 @@ async function saveDialWorker() {
                   type="text"
                 />
               </label>
-              <label class="space-y-1">
+              <label v-if="isEditingPull" class="space-y-1 sm:col-span-2">
+                <span class="block text-fg-muted">{{ t('agents.modals.onboard.hostGroup') }}</span>
+                <input
+                  v-model="onboardForm.group"
+                  :placeholder="t('agents.modals.onboard.hostGroupPlaceholder')"
+                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                  data-testid="onboard-pull-group-input"
+                  list="onboard-host-groups-list"
+                  type="text"
+                />
+                <datalist v-if="(groups || []).length > 0" id="onboard-host-groups-list">
+                  <option v-for="grp in groups" :key="grp" :value="grp" />
+                </datalist>
+              </label>
+              <label v-if="!isEditingPull" class="space-y-1">
                 <span class="block text-fg-muted">{{ t('agents.modals.onboard.githubProxyLabel') }}</span>
                 <input
                   v-model="onboardForm.githubProxy"
@@ -529,7 +627,7 @@ async function saveDialWorker() {
                   type="text"
                 />
               </label>
-              <label class="space-y-1">
+              <label v-if="!isEditingPull" class="space-y-1">
                 <span class="block text-fg-muted">{{ t('agents.modals.onboard.pullProxyLabel') }}</span>
                 <input
                   v-model="onboardForm.proxyUrl"
@@ -541,26 +639,74 @@ async function saveDialWorker() {
               </label>
             </div>
 
-            <div class="flex flex-wrap items-center gap-4">
-              <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
-                <Switch v-model="onboardForm.withSingbox" />
-                <span class="text-xs sm:text-sm font-medium text-fg-muted">{{
-                  t('agents.modals.onboard.enableDualCore')
-                }}</span>
-              </label>
-              <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
-                <Switch v-model="onboardForm.tlsInsecure" data-testid="onboard-tls-insecure-switch" />
-                <span class="text-xs sm:text-sm font-medium text-fg-muted">{{
-                  t('agents.modals.onboard.tlsInsecureLabel')
-                }}</span>
-              </label>
-            </div>
+            <template v-if="!isEditingPull">
+              <div class="flex flex-wrap items-center gap-4">
+                <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                  <Switch v-model="onboardForm.withSingbox" />
+                  <span class="text-xs sm:text-sm font-medium text-fg-muted">{{
+                    t('agents.modals.onboard.enableDualCore')
+                  }}</span>
+                </label>
+                <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                  <Switch v-model="onboardForm.tlsInsecure" data-testid="onboard-tls-insecure-switch" />
+                  <span class="text-xs sm:text-sm font-medium text-fg-muted">{{
+                    t('agents.modals.onboard.tlsInsecureLabel')
+                  }}</span>
+                </label>
+              </div>
 
-            <p class="rounded-md border border-line/70 bg-inset/40 px-3 py-2 text-[11px] text-fg-muted leading-relaxed">
-              {{ t('agents.modals.onboard.nextStepsHint') }}
-            </p>
+              <!-- Real-time SSE Wait-for-Online Status Bar -->
+              <div
+                :class="
+                  newlyOnlineWorker
+                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                    : 'border-line bg-inset/60 text-fg-muted'
+                "
+                class="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-xs"
+                data-testid="onboard-wait-online-bar"
+              >
+                <div class="flex items-center gap-2 min-w-0">
+                  <CheckCircle2 v-if="newlyOnlineWorker" class="h-4 w-4 text-emerald-500 shrink-0" />
+                  <Radio
+                    v-else
+                    :class="sseStatus === 'connected' ? 'text-emerald-500 animate-pulse' : 'text-amber-500'"
+                    class="h-3.5 w-3.5 shrink-0"
+                  />
+                  <span class="truncate">
+                    {{
+                      newlyOnlineWorker
+                        ? t('agents.modals.onboard.hostOnlineDetected', {
+                            name: newlyOnlineWorker.name || newlyOnlineWorker.id,
+                            host: newlyOnlineWorker.publicHost || newlyOnlineWorker.id,
+                          })
+                        : sseStatus === 'reconnecting'
+                          ? t('agents.modals.onboard.waitingOnlineReconnecting')
+                          : sseStatus === 'paused'
+                            ? t('agents.modals.onboard.waitingOnlinePaused')
+                            : t('agents.modals.onboard.waitingOnlineConnected')
+                    }}
+                  </span>
+                </div>
+                <Button
+                  v-if="newlyOnlineWorker"
+                  data-testid="onboard-view-online-host-btn"
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                  @click="
+                    emit('select-worker', newlyOnlineWorker.id);
+                    emit('update:show', false);
+                  "
+                >
+                  {{ t('agents.modals.onboard.viewOnlineHost') }}
+                </Button>
+              </div>
 
-            <div class="space-y-2 pt-1 border-t border-line/70">
+              <p class="rounded-md border border-line/70 bg-inset/40 px-3 py-2 text-[11px] text-fg-muted leading-relaxed">
+                {{ t('agents.modals.onboard.nextStepsHint') }}
+              </p>
+
+              <div class="space-y-2 pt-1 border-t border-line/70">
               <div class="flex items-center justify-between gap-2">
                 <span class="font-medium text-fg">{{ t('agents.modals.onboard.pullSnippetTitle') }}</span>
                 <button
@@ -594,7 +740,8 @@ async function saveDialWorker() {
               <pre
                 class="overflow-x-auto rounded-md modal-inset-surface text-fg p-3.5 font-mono text-xs leading-relaxed whitespace-pre"
                 >{{ activePullSnippet }}</pre>
-            </div>
+              </div>
+            </template>
           </template>
 
           <!-- DIAL MODE -->
@@ -772,7 +919,17 @@ async function saveDialWorker() {
         <Button type="button" variant="secondary" @click="emit('update:show', false)">
           {{ t('agents.modals.onboard.close') }}
         </Button>
-        <Button v-if="onboardMode === 'dial'" :disabled="savingDial" type="button" @click="saveDialWorker">
+        <Button
+          v-if="isEditingPull"
+          :disabled="savingPull"
+          data-testid="onboard-save-pull-btn"
+          type="button"
+          @click="savePullWorker"
+        >
+          <Loader2 v-if="savingPull" class="h-3.5 w-3.5 animate-spin shrink-0" />
+          <span>{{ t('agents.modals.onboard.saveChanges') }}</span>
+        </Button>
+        <Button v-else-if="onboardMode === 'dial'" :disabled="savingDial" type="button" @click="saveDialWorker">
           <Loader2 v-if="savingDial" class="h-3.5 w-3.5 animate-spin shrink-0" />
           <span>{{
             isEditingDial ? t('agents.modals.onboard.saveChanges') : t('agents.modals.onboard.saveAndConnect')

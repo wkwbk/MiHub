@@ -176,13 +176,15 @@ describe('Card right-click context menus (ProfileCard & HostSidebar)', () => {
     const cards = wrapper.findAll('[data-testid="host-sidebar-item"]');
     expect(cards).toHaveLength(2);
 
-    // Offline worker is sorted first by default (attention sort)
+    // Offline Pull worker is sorted first by default (attention sort)
     await cards[0].trigger('contextmenu', { clientX: 50, clientY: 60 });
     expect(state.open).toBe(true);
     const offlineItems = getActionItems(state);
     expect(offlineItems.find((i) => i.label === '重启 Xray')?.disabled).toBe(true);
     expect(offlineItems.find((i) => i.label === '升级维护')?.disabled).toBe(true);
     expect(offlineItems.find((i) => i.label === '立即重连')).toBeUndefined();
+    expect(offlineItems.find((i) => i.label === '编辑主机信息')).toBeDefined();
+    expect(offlineItems.find((i) => i.label === '绑定域名')).toBeDefined();
 
     // Online dial worker with sing-box
     await cards[1].trigger('contextmenu', { clientX: 150, clientY: 160 });
@@ -192,6 +194,7 @@ describe('Card right-click context menus (ProfileCard & HostSidebar)', () => {
       '查看日志',
       '预览配置',
       '三网延迟与回程检测',
+      '绑定域名',
       '重启 Xray',
       '重启 sing-box',
       '升级维护',
@@ -207,6 +210,7 @@ describe('Card right-click context menus (ProfileCard & HostSidebar)', () => {
     expect(wrapper.emitted('logs')?.[0]).toEqual([onlineDialWorker]);
     expect(wrapper.emitted('preview')?.[0]).toEqual([onlineDialWorker]);
     expect(wrapper.emitted('netdiag')?.[0]).toEqual([onlineDialWorker]);
+    expect(wrapper.emitted('quick-bind-dns')?.[0]).toEqual([onlineDialWorker]);
     expect(wrapper.emitted('restart')).toEqual([
       [onlineDialWorker, 'restart_xray'],
       [onlineDialWorker, 'restart_singbox'],

@@ -180,11 +180,26 @@ func (c *Client) VerifyToken(ctx context.Context) (*TokenVerifyResult, error) {
 	return &res, nil
 }
 
-// ListZones returns zones accessible by the configured API token.
+// ListZones returns zones accessible by the configured API token across Cloudflare result_info pages.
 func (c *Client) ListZones(ctx context.Context) ([]Zone, error) {
-	zones, err := doJSON[[]Zone](ctx, c, http.MethodGet, "/zones?per_page=50", nil)
-	if err != nil {
-		return nil, err
+	zones := make([]Zone, 0)
+	seen := make(map[string]struct{})
+	for page := 1; page <= 50; page++ {
+		reqPath := fmt.Sprintf("/zones?per_page=50&page=%d", page)
+		env, err := doJSONEnvelope[[]Zone](ctx, c, http.MethodGet, reqPath, nil)
+		if err != nil {
+			return nil, err
+		}
+		for _, z := range env.Result {
+			if _, ok := seen[z.ID]; ok {
+				continue
+			}
+			seen[z.ID] = struct{}{}
+			zones = append(zones, z)
+		}
+		if env.ResultInfo == nil || env.ResultInfo.TotalPages <= page || len(env.Result) == 0 {
+			break
+		}
 	}
 	return zones, nil
 }

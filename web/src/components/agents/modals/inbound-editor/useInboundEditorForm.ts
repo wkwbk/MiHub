@@ -789,6 +789,21 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
     return trimmed.startsWith('*.') ? `_wildcard.${trimmed.slice(2)}` : trimmed;
   }
 
+  function applyCertDomainToHostFields(resolvedHost: string) {
+    const host = resolvedHost.trim();
+    if (!host || host.startsWith('*.')) return;
+    if (!form.shareHost.trim()) {
+      form.shareHost = host;
+    }
+    if (form.network === 'ws' && !form.wsHost.trim()) {
+      form.wsHost = host;
+    } else if (form.network === 'xhttp' && !form.xhttpHost.trim()) {
+      form.xhttpHost = host;
+    } else if (form.network === 'httpupgrade' && !form.httpupgradeHost.trim()) {
+      form.httpupgradeHost = host;
+    }
+  }
+
   function handleTlsCertSelect(domain: string) {
     selectedTlsCertDomain.value = domain;
     if (!domain) {
@@ -815,6 +830,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
         const hasExactApex = getCertCandidateDomains(fakeCertInfo).some((name) => name.toLowerCase() === apex);
         form.tlsServerName = hasExactApex ? apex : `node.${apex}`;
       }
+      applyCertDomainToHostFields(form.tlsServerName);
       const existingCertFile = (formWorker.value?.certs || []).find((c) => c.certFile?.trim())?.certFile?.trim();
       let baseDir = './certs';
       if (existingCertFile) {
@@ -847,6 +863,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
       const hasExactApex = getCertCandidateDomains(cert).some((name) => name.toLowerCase() === apex);
       form.tlsServerName = hasExactApex ? apex : `node.${apex}`;
     }
+    applyCertDomainToHostFields(form.tlsServerName);
     form.tlsCertMode = 'file';
     form.tlsCertFile = cert.certFile;
     form.tlsKeyFile = cert.keyFile;

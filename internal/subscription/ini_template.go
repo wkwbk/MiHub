@@ -543,38 +543,25 @@ func dedupeGroupsByName(model *UnifiedTemplateModel) {
 }
 
 func expandMagicPlaceholders(model *UnifiedTemplateModel) {
-	var regionNames []string
-	regionSet := make(map[string]bool)
-	for _, g := range model.Groups {
-		if g.Type == "url-test" && !strings.Contains(g.Name, "自动") && !regionSet[g.Name] {
-			regionSet[g.Name] = true
-			regionNames = append(regionNames, g.Name)
-		}
-	}
-	var protocolNames []string
-	protoSet := make(map[string]bool)
-	for _, g := range model.Groups {
-		if strings.Contains(g.Name, "节点") && !regionSet[g.Name] && !protoSet[g.Name] {
-			protoSet[g.Name] = true
-			protocolNames = append(protocolNames, g.Name)
-		}
-	}
+	vars := BuildTemplateVariableValues(model.Proxies, model.Groups, model.Meta.Name, model.Meta.Target)
+	model.Meta.Name = ExpandScalarTemplateVars(model.Meta.Name, vars)
+
 	for i := range model.Groups {
+		model.Groups[i].Name = ExpandScalarTemplateVars(model.Groups[i].Name, vars)
 		var next []string
 		for _, m := range model.Groups[i].Members {
-			switch m {
-			case "<%regionStrategyChain%>", "<%region_strategy_chain%>":
-				next = append(next, regionNames...)
-			case "<%protocolStrategyChain%>", "<%protocol_strategy_chain%>":
-				next = append(next, protocolNames...)
-			case "<%all_strategy_groups%>", "<%primary_strategy_chain%>":
-				next = append(next, regionNames...)
-				next = append(next, protocolNames...)
-			default:
-				next = append(next, m)
+			if expanded, ok := ExpandMemberListTemplateVar(m, vars); ok {
+				next = append(next, expanded...)
+			} else {
+				next = append(next, ExpandScalarTemplateVars(m, vars))
 			}
 		}
 		model.Groups[i].Members = next
+	}
+	for i := range model.Rules {
+		model.Rules[i].Policy = ExpandScalarTemplateVars(model.Rules[i].Policy, vars)
+		model.Rules[i].Value = ExpandScalarTemplateVars(model.Rules[i].Value, vars)
+		model.Rules[i].Raw = ExpandScalarTemplateVars(model.Rules[i].Raw, vars)
 	}
 }
 

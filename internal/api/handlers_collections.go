@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/wkwbk/MiHub/internal/repo"
+	"github.com/wkwbk/MiHub/internal/subscription"
 )
 
 const (
@@ -89,6 +90,33 @@ func (rt *Router) handleRuleTemplates(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func resolveRuleTemplateType(item map[string]any, content string) (string, bool) {
+	declared := strings.ToLower(trimmedStr(item, "type"))
+	isIni := ruleTemplateSectionPattern.MatchString(content)
+	isYaml := subscription.IsClashYamlProfileTemplate(content)
+
+	switch declared {
+	case "yaml", "clash-yaml":
+		return "yaml", isYaml
+	case "ini":
+		if isIni {
+			return "ini", true
+		}
+		if isYaml {
+			return "yaml", true
+		}
+		return "ini", false
+	default:
+		if isIni {
+			return "ini", true
+		}
+		if isYaml {
+			return "yaml", true
+		}
+		return "ini", false
+	}
+}
+
 func validateRuleTemplateItems(rawItems []map[string]any) error {
 	if len(rawItems) > maxRuleTemplateCount {
 		return fmt.Errorf("规则模板数量不能超过 %d 个", maxRuleTemplateCount)
@@ -108,8 +136,12 @@ func validateRuleTemplateItems(rawItems []map[string]any) error {
 		if len(content) > maxRuleTemplateBytes {
 			return fmt.Errorf("规则模板「%s」内容超过 %d KB 限制", label, maxRuleTemplateBytes/1024)
 		}
-		if !ruleTemplateSectionPattern.MatchString(content) {
-			return fmt.Errorf("规则模板「%s」缺少有效的 INI 分段头（如 [custom]、[Proxy Group]、[Rule]）", label)
+		declaredType, valid := resolveRuleTemplateType(item, content)
+		if !valid {
+			if declaredType == "yaml" {
+				return fmt.Errorf("规则模板「%s」不是有效的 Clash YAML 模板（需包含 proxy-groups 与 rules 数组）", label)
+			}
+			return fmt.Errorf("规则模板「%s」缺少有效的 INI 分段头（如 [custom]、[Proxy Group]、[Rule]）或 Clash YAML 结构（proxy-groups 与 rules）", label)
 		}
 	}
 	return nil
@@ -129,7 +161,8 @@ func normalizeRuleTemplateItems(rawItems []map[string]any, now string) []map[str
 		if content == "" || len(content) > maxRuleTemplateBytes {
 			continue
 		}
-		if !ruleTemplateSectionPattern.MatchString(content) {
+		resolvedType, valid := resolveRuleTemplateType(item, content)
+		if !valid {
 			continue
 		}
 		rawID := ruleTemplateIDSanitizer.ReplaceAllString(trimmedStr(item, "id"), "-")
@@ -183,7 +216,7 @@ func normalizeRuleTemplateItems(rawItems []map[string]any, now string) []map[str
 			"id":          rawID,
 			"name":        name,
 			"description": desc,
-			"type":        "ini",
+			"type":        resolvedType,
 			"content":     content,
 			"enabled":     enabled,
 			"createdAt":   createdAt,

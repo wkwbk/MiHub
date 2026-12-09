@@ -17,7 +17,8 @@ type RouteRuleWithSource struct {
 	Source string
 }
 
-var builtinGeositeSuffixes = map[string][]string{
+// BuiltinGeositeSuffixes maps common geosite categories to representative domain suffixes for offline route simulation.
+var BuiltinGeositeSuffixes = map[string][]string{
 	"openai":    {"openai.com", "chatgpt.com", "oaistatic.com", "oaiusercontent.com", "sora.com"},
 	"anthropic": {"anthropic.com", "claude.ai", "claude.com"},
 	"google":    {"google.com", "googleapis.com", "gstatic.com", "gmail.com", "googlevideo.com"},
@@ -85,6 +86,7 @@ func EvaluateRoute(
 	defaultTag := resolveDefaultOutboundTag(outbounds)
 	resp := protocol.RouteTestResponse{
 		WorkerID:           req.WorkerID,
+		Core:               "xray",
 		ActionType:         "default",
 		FinalOutboundTag:   defaultTag,
 		DefaultOutboundTag: defaultTag,
@@ -361,7 +363,7 @@ func matchDomainPattern(raw, host string) (bool, string) {
 		if idx := strings.Index(cat, "@"); idx >= 0 {
 			cat = cat[:idx]
 		}
-		suffixes, ok := builtinGeositeSuffixes[cat]
+		suffixes, ok := BuiltinGeositeSuffixes[cat]
 		if !ok {
 			return false, fmt.Sprintf("离线模拟仅内置常见 geosite 分类，未展开 %q（实际运行由 Worker Xray geosite.dat 精确匹配）", pat)
 		}

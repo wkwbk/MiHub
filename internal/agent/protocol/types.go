@@ -694,6 +694,7 @@ type ObservatoryConfig struct {
 // RouteTestRequest describes a simulated connection evaluated against a worker's compiled routing rules.
 type RouteTestRequest struct {
 	WorkerID   string `json:"workerId"`
+	Core       string `json:"core,omitempty"` // "" | "auto" | "xray" | "sing-box"
 	Domain     string `json:"domain,omitempty"`
 	IP         string `json:"ip,omitempty"`
 	Port       int    `json:"port,omitempty"`
@@ -717,6 +718,7 @@ type RouteTestTraceItem struct {
 // RouteTestResponse returns the simulated routing decision and rule evaluation trace.
 type RouteTestResponse struct {
 	WorkerID           string               `json:"workerId"`
+	Core               string               `json:"core,omitempty"` // xray | sing-box
 	Matched            bool                 `json:"matched"`
 	MatchedRuleID      string               `json:"matchedRuleId,omitempty"`
 	MatchedRuleRemark  string               `json:"matchedRuleRemark,omitempty"`

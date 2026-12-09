@@ -1,7 +1,7 @@
 /**
  * 节点客户端兼容性分析器
  * 根据节点链接中的协议、传输层、TLS/Reality、加密方式、插件等特征，
- * 推断常见代理客户端/内核（Xray、Sing-box、Mihomo、Surge、Loon、QuanX）的支持情况。
+ * 推断常见代理客户端/内核（Xray、Sing-box、Mihomo、Surge、Loon、QuanX、Egern、Shadowrocket）的支持情况。
  */
 
 import { detectNodeProtocol } from '../protocols/constants.js';
@@ -42,6 +42,8 @@ const CLIENT_DEFINITIONS = [
   { id: 'surge', label: 'Surge' },
   { id: 'loon', label: 'Loon' },
   { id: 'quanx', label: 'QuanX' },
+  { id: 'egern', label: 'Egern' },
+  { id: 'shadowrocket', label: 'Shadowrocket' },
 ];
 
 function decodeBase64Safe(input: string): string {
@@ -303,11 +305,9 @@ function evaluateSingbox(f: NodeFeatures): CompatibilityDecision {
       return SUPPORTED;
     case 'ss':
     case 'hysteria2':
-    case 'hysteria':
     case 'tuic':
     case 'anytls':
     case 'wireguard':
-    case 'naive':
     case 'socks5':
     case 'http':
       return SUPPORTED;
@@ -416,14 +416,11 @@ function evaluateLoon(f: NodeFeatures): CompatibilityDecision {
       }
       return SUPPORTED;
     case 'ss':
-    case 'ssr':
     case 'hysteria2':
     case 'tuic':
     case 'snell':
     case 'anytls':
     case 'wireguard':
-    case 'socks5':
-    case 'http':
       return SUPPORTED;
     default:
       return unsupported('clientCompat.reasons.unsupportedProtocol', {
@@ -466,11 +463,60 @@ function evaluateQuanX(f: NodeFeatures): CompatibilityDecision {
         return unsupported('clientCompat.reasons.unsupportedSS2022');
       }
       return SUPPORTED;
-    case 'ssr':
     case 'tuic':
     case 'anytls':
-    case 'socks5':
     case 'http':
+      return SUPPORTED;
+    default:
+      return unsupported('clientCompat.reasons.unsupportedProtocol', {
+        protocol: f.protocol.toUpperCase(),
+      });
+  }
+}
+
+function evaluateEgern(f: NodeFeatures): CompatibilityDecision {
+  switch (f.protocol) {
+    case 'vless':
+    case 'vmess':
+    case 'trojan':
+      if (f.transport === 'kcp' || f.transport === 'xdrive') {
+        return unsupported('clientCompat.reasons.unsupportedTransport', {
+          transport: f.transport,
+        });
+      }
+      return SUPPORTED;
+    case 'ss':
+    case 'hysteria2':
+    case 'tuic':
+    case 'anytls':
+    case 'wireguard':
+      return SUPPORTED;
+    default:
+      return unsupported('clientCompat.reasons.unsupportedProtocol', {
+        protocol: f.protocol.toUpperCase(),
+      });
+  }
+}
+
+function evaluateShadowrocket(f: NodeFeatures): CompatibilityDecision {
+  switch (f.protocol) {
+    case 'vless':
+    case 'vmess':
+    case 'trojan':
+      if (f.transport === 'kcp' || f.transport === 'xdrive') {
+        return unsupported('clientCompat.reasons.unsupportedTransport', {
+          transport: f.transport,
+        });
+      }
+      return SUPPORTED;
+    case 'ss':
+    case 'ssr':
+    case 'hysteria2':
+    case 'tuic':
+    case 'anytls':
+    case 'http':
+    case 'socks5':
+    case 'wireguard':
       return SUPPORTED;
     default:
       return unsupported('clientCompat.reasons.unsupportedProtocol', {
@@ -486,6 +532,8 @@ const CLIENT_EVALUATORS: Record<string, (f: NodeFeatures) => CompatibilityDecisi
   surge: evaluateSurge,
   loon: evaluateLoon,
   quanx: evaluateQuanX,
+  egern: evaluateEgern,
+  shadowrocket: evaluateShadowrocket,
 };
 
 /**

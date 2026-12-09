@@ -121,7 +121,7 @@ func EvaluateTargetCompatibility(nodeLines []string, targetFormat, ua string, pa
 					supported = false
 					dropReason = "sing-box endpoint 导出器不支持该 WireGuard 配置"
 				}
-			} else if BuildSingboxOutboundFromIR(ir, false) == nil {
+			} else if BuildSingboxOutboundFromIR(ir, IsSingbox114OrLater(ua, params)) == nil {
 				supported = false
 				dropReason = fmt.Sprintf("sing-box 导出器不支持 %s 协议或传输方式", proto)
 			}

@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { computed, ref } from 'vue';
 import { useI18n } from '@/i18n/index.js';
+import { confirmAction } from '@/composables/useConfirm.js';
 import { Compass, Copy, GitFork, Pencil, Plus, Route, Search, Sparkles, Trash2 } from '@lucide/vue';
 import { deleteAgentRoutingProfile, saveAgentRoutingProfile, toggleAgentRoutingProfile } from '@/lib/agent-api.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
@@ -110,6 +111,13 @@ async function toggleProfile(rp: RoutingProfileSpec) {
 }
 
 async function deleteProfile(rp: RoutingProfileSpec) {
+  const confirmed = await confirmAction({
+    title: t('agents.routing.deleteConfirmTitle'),
+    message: t('agents.routing.deleteConfirmMessage', { name: rp.name }),
+    confirmText: t('agents.routing.deleteProfile'),
+    variant: 'danger',
+  });
+  if (!confirmed) return;
   try {
     const res = await deleteAgentRoutingProfile<{ success: boolean; error?: string }>(rp.id);
     if (res.success) {

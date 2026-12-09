@@ -17,6 +17,7 @@ const emit = defineEmits<{
 
 const form = reactive({
   workerId: '',
+  core: 'auto' as 'auto' | 'xray' | 'sing-box',
   domain: 'api.openai.com',
   ip: '',
   port: 443,
@@ -52,11 +53,18 @@ const workerInboundOptions = computed(() => {
   const opts = [{ value: '', label: t('agents.routeTester.anyInbound') }];
   for (const ib of props.inbounds) {
     if (ib.workerId === form.workerId && ib.tag?.trim()) {
-      opts.push({ value: ib.tag, label: `${ib.tag} (${ib.remark})` });
+      const coreLabel = ib.core || (['hysteria2', 'tuic', 'anytls', 'naive', 'shadowtls', 'snell', 'tailscale', 'masque'].includes(ib.protocol) ? 'sing-box' : 'xray');
+      opts.push({ value: ib.tag, label: `${ib.tag} [${coreLabel}] (${ib.remark})` });
     }
   }
   return opts;
 });
+
+const coreOptions = computed(() => [
+  { value: 'auto', label: t('agents.routeTester.coreAuto') },
+  { value: 'xray', label: t('agents.routeTester.coreXray') },
+  { value: 'sing-box', label: t('agents.routeTester.coreSingbox') },
+]);
 
 const networkOptions = computed(() => [
   { value: '', label: t('agents.routeTester.anyNetwork') },
@@ -103,6 +111,7 @@ async function runRouteTest() {
   try {
     const res = await testAgentRouting<{ success: boolean; result?: RouteTestResponse; error?: string }>({
       workerId: form.workerId,
+      core: form.core === 'auto' ? undefined : form.core,
       domain: form.domain.trim(),
       ip: form.ip.trim(),
       port: Number(form.port) || 0,
@@ -210,7 +219,24 @@ async function runRouteTest() {
         </button>
       </div>
 
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+      <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+        <Select
+          :model-value="form.core"
+          @update:model-value="
+            (val) => {
+              form.core = (val === 'xray' || val === 'sing-box' ? val : 'auto');
+            }
+          "
+        >
+          <SelectTrigger data-testid="route-tester-core-select" size="sm">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem v-for="opt in coreOptions" :key="opt.value" :value="opt.value">
+              {{ opt.label }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
         <Select
           :model-value="form.inboundTag || ANY_VALUE"
           @update:model-value="
@@ -294,9 +320,18 @@ async function runRouteTest() {
               </template>
             </span>
           </div>
-          <span class="font-mono text-[11px] text-fg-muted">{{
-            t('agents.routeTester.evaluatedCount', { count: result.evaluatedCount })
-          }}</span>
+          <div class="flex items-center gap-2 shrink-0">
+            <span
+              v-if="result.core"
+              class="inline-flex items-center rounded border border-line bg-inset px-1.5 py-0.5 font-mono text-[11px] text-fg-muted"
+              data-testid="route-tester-result-core"
+            >
+              {{ t('agents.routeTester.resultCoreBadge', { core: result.core }) }}
+            </span>
+            <span class="font-mono text-[11px] text-fg-muted">{{
+              t('agents.routeTester.evaluatedCount', { count: result.evaluatedCount })
+            }}</span>
+          </div>
         </div>
 
         <div v-if="result.matched" class="text-[11px] text-fg-muted flex flex-wrap gap-3">

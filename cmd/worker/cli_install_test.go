@@ -24,12 +24,22 @@ func (f workerRoundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) 
 
 type fakeWorkerRunner struct {
 	available map[string]bool
+	outputs   map[string]string
 	calls     [][]string
 }
 
 func (f *fakeWorkerRunner) Run(name string, args ...string) error {
 	f.calls = append(f.calls, append([]string{name}, args...))
 	return nil
+}
+
+func (f *fakeWorkerRunner) Output(name string, args ...string) ([]byte, error) {
+	if f.outputs != nil {
+		if out, ok := f.outputs[name]; ok {
+			return []byte(out), nil
+		}
+	}
+	return nil, fmt.Errorf("no output configured for %s", name)
 }
 
 func (f *fakeWorkerRunner) LookPath(file string) (string, error) {
@@ -470,5 +480,54 @@ func TestWorkerInstallTLSOptionsAndProtectHome(t *testing.T) {
 	roUnit := renderWorkerUnitFile("/etc/mihub-worker", "/usr/local/bin/mihub-worker", true)
 	if !strings.Contains(roUnit, "ProtectHome=read-only") {
 		t.Fatalf("expected ProtectHome=read-only when cert is under /root or /home:\n%s", roUnit)
+	}
+}
+
+func TestInstallPreflightHintsNTPAndFirewall(t *testing.T) {
+	runner := &fakeWorkerRunner{
+		available: map[string]bool{
+			"nft":          true,
+			"iptables":     false,
+			"timedatectl":  true,
+			"ufw":          true,
+			"firewall-cmd": false,
+		},
+		outputs: map[string]string{
+			"timedatectl": "no\n",
+			"ufw":         "Status: active\n",
+		},
+	}
+	cli, out, _ := newTestWorkerCLI(t, runner)
+	cli.runInstallPreflightHints(context.Background(), workerInstallOptions{
+		Mode:       "listen",
+		ListenAddr: "0.0.0.0:18443",
+		DryRun:     true,
+	})
+	output := out.String()
+	if !strings.Contains(output, "NTPSynchronized=no") {
+		t.Fatalf("expected NTP sync hint in output, got:\n%s", output)
+	}
+	if !strings.Contains(output, "UFW 防火墙处于开启状态") || !strings.Contains(output, "0.0.0.0:18443") {
+		t.Fatalf("expected UFW firewall listen hint in output, got:\n%s", output)
+	}
+
+	// firewalld branch when ufw is unavailable
+	runner2 := &fakeWorkerRunner{
+		available: map[string]bool{
+			"nft":          false,
+			"iptables":     false,
+			"timedatectl":  false,
+			"ufw":          false,
+			"firewall-cmd": true,
+		},
+		outputs: map[string]string{
+			"firewall-cmd": "running\n",
+		},
+	}
+	cli2, out2, _ := newTestWorkerCLI(t, runner2)
+	cli2.runInstallPreflightHints(context.Background(), workerInstallOptions{DryRun: true})
+	output2 := out2.String()
+	if !strings.Contains(output2, "nftables") || !strings.Contains(output2, "firewalld 防火墙运行中") {
+		t.Fatalf("expected nftables and firewalld hints in output, got:\n%s", output2)
 	}
 }

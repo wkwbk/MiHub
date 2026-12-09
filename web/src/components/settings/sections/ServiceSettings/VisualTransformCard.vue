@@ -6,7 +6,7 @@ import type {
   NormalizedCustomVisualRules,
   SmartPreset,
 } from '@/core/types.js';
-import { Code2, Plus, Sliders, Trash2 } from '@lucide/vue';
+import { ArrowDown, ArrowUp, Code2, GripVertical, Plus, Sliders, Trash2 } from '@lucide/vue';
 import { Button } from '@/components/ui/button/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -84,8 +84,10 @@ const customRuleMode = ref('form'); // 'form' | 'json'
 const customRuleJsonText = ref('');
 const customRuleJsonError = ref('');
 const listInputDrafts = reactive<Record<string, string>>({});
+const draggingRuleIndex = ref<number | null>(null);
+const dragOverRuleIndex = ref<number | null>(null);
 
-type ListFieldKey = 'domainSuffix' | 'domainKeyword' | 'ipCidr' | 'srcIpCidr';
+type ListFieldKey = 'domainSuffix' | 'domainKeyword' | 'ipCidr' | 'srcIpCidr' | 'ruleSet';
 
 function draftKey(index: number, key: ListFieldKey): string {
   return `${index}:${key}`;
@@ -146,6 +148,54 @@ function removeCustomRule(index: number) {
   updateBt({
     customRules: (bt.value.customRules || []).filter((_, idx) => idx !== index),
   });
+}
+
+function moveCustomRule(fromIndex: number, toIndex: number) {
+  const list = [...(bt.value.customRules || [])];
+  if (fromIndex < 0 || fromIndex >= list.length || toIndex < 0 || toIndex >= list.length || fromIndex === toIndex) {
+    return;
+  }
+  clearAllListDrafts();
+  const [moved] = list.splice(fromIndex, 1);
+  list.splice(toIndex, 0, moved);
+  updateBt({ customRules: list });
+}
+
+function handleRuleDragStart(index: number, event: DragEvent) {
+  draggingRuleIndex.value = index;
+  dragOverRuleIndex.value = index;
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', String(index));
+  }
+}
+
+function handleRuleDragOver(index: number, event: DragEvent) {
+  event.preventDefault();
+  if (event.dataTransfer) {
+    event.dataTransfer.dropEffect = 'move';
+  }
+  dragOverRuleIndex.value = index;
+}
+
+function handleRuleDrop(targetIndex: number, event: DragEvent) {
+  event.preventDefault();
+  let fromIndex = draggingRuleIndex.value;
+  if (fromIndex === null && event.dataTransfer) {
+    const raw = event.dataTransfer.getData('text/plain');
+    const parsed = Number.parseInt(raw, 10);
+    if (!Number.isNaN(parsed)) fromIndex = parsed;
+  }
+  if (fromIndex !== null && fromIndex !== targetIndex) {
+    moveCustomRule(fromIndex, targetIndex);
+  }
+  draggingRuleIndex.value = null;
+  dragOverRuleIndex.value = null;
+}
+
+function handleRuleDragEnd() {
+  draggingRuleIndex.value = null;
+  dragOverRuleIndex.value = null;
 }
 
 function updateCustomRule(index: number, patch: Partial<CustomVisualRule>) {
@@ -291,23 +341,65 @@ function handleCustomRuleJsonInput(event: Event) {
           <div
             v-for="(rule, index) in bt.customRules"
             :key="index"
-            class="rounded-md border border-line bg-inset/40 p-3.5 sm:p-4 space-y-3"
+            :class="[
+              dragOverRuleIndex === index && draggingRuleIndex !== index ? 'border-accent ring-1 ring-accent/40' : 'border-line',
+              draggingRuleIndex === index ? 'opacity-65' : '',
+            ]"
+            class="rounded-md border bg-inset/40 p-3.5 sm:p-4 space-y-3 transition-colors"
             data-testid="custom-rule-card"
+            draggable="true"
+            @dragend="handleRuleDragEnd"
+            @dragover="handleRuleDragOver(index, $event)"
+            @dragstart="handleRuleDragStart(index, $event)"
+            @drop="handleRuleDrop(index, $event)"
           >
             <div class="flex items-center justify-between gap-2 border-b border-line-subtle pb-2">
-              <span class="font-mono text-xs font-semibold text-fg-muted">#{{ index + 1 }}</span>
-              <Button
-                :aria-label="t('actions.delete')"
-                class="min-h-8"
-                data-testid="remove-custom-rule-btn"
-                size="sm"
-                type="button"
-                variant="danger"
-                @click="removeCustomRule(index)"
-              >
-                <Trash2 class="h-3.5 w-3.5" />
-                <span>{{ t('actions.delete') }}</span>
-              </Button>
+              <div class="flex items-center gap-1.5">
+                <span
+                  :title="t('settings.visualDragRule')"
+                  class="inline-flex h-6 w-5 items-center justify-center rounded text-fg-subtle hover:text-fg cursor-grab active:cursor-grabbing"
+                  data-testid="custom-rule-drag-handle"
+                >
+                  <GripVertical class="h-3.5 w-3.5" />
+                </span>
+                <span class="font-mono text-xs font-semibold text-fg-muted">#{{ index + 1 }}</span>
+              </div>
+              <div class="flex items-center gap-1">
+                <button
+                  :aria-label="t('settings.visualMoveUp')"
+                  :disabled="index === 0"
+                  :title="t('settings.visualMoveUp')"
+                  class="inline-flex h-7 w-7 items-center justify-center rounded border border-line text-fg-muted hover:text-fg hover:border-line-strong disabled:opacity-40"
+                  data-testid="move-custom-rule-up"
+                  type="button"
+                  @click="moveCustomRule(index, index - 1)"
+                >
+                  <ArrowUp class="h-3.5 w-3.5" />
+                </button>
+                <button
+                  :aria-label="t('settings.visualMoveDown')"
+                  :disabled="index === bt.customRules.length - 1"
+                  :title="t('settings.visualMoveDown')"
+                  class="inline-flex h-7 w-7 items-center justify-center rounded border border-line text-fg-muted hover:text-fg hover:border-line-strong disabled:opacity-40"
+                  data-testid="move-custom-rule-down"
+                  type="button"
+                  @click="moveCustomRule(index, index + 1)"
+                >
+                  <ArrowDown class="h-3.5 w-3.5" />
+                </button>
+                <Button
+                  :aria-label="t('actions.delete')"
+                  class="min-h-8"
+                  data-testid="remove-custom-rule-btn"
+                  size="sm"
+                  type="button"
+                  variant="danger"
+                  @click="removeCustomRule(index)"
+                >
+                  <Trash2 class="h-3.5 w-3.5" />
+                  <span>{{ t('actions.delete') }}</span>
+                </Button>
+              </div>
             </div>
 
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-start">
@@ -405,6 +497,20 @@ function handleCustomRuleJsonInput(event: Event) {
                   type="text"
                   @blur="clearListFieldDraft(index, 'srcIpCidr')"
                   @update:model-value="updateListField(index, 'srcIpCidr', String($event ?? ''))"
+                />
+              </div>
+              <div class="sm:col-span-2">
+                <label class="mb-1 block text-xs font-medium text-fg-muted">
+                  {{ t('settings.visualRuleSet') }}
+                </label>
+                <Input
+                  :model-value="getListFieldValue(index, 'ruleSet', rule.ruleSet)"
+                  class="font-mono text-sm sm:text-xs"
+                  data-testid="custom-rule-ruleset-input"
+                  placeholder="openai, netflix, google"
+                  type="text"
+                  @blur="clearListFieldDraft(index, 'ruleSet')"
+                  @update:model-value="updateListField(index, 'ruleSet', String($event ?? ''))"
                 />
               </div>
             </div>

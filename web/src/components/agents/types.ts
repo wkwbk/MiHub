@@ -688,6 +688,7 @@ export interface RouteTestTraceItem {
 
 export interface RouteTestResponse {
   workerId: string;
+  core?: string;
   matched: boolean;
   matchedRuleId?: string;
   matchedRuleRemark?: string;

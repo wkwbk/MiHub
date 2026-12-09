@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { Activity, Globe2, Pencil, Plus, Search, Trash2, Zap } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
+import { confirmAction } from '@/composables/useConfirm.js';
 import { deleteAgentOutbound, testAgentOutbounds, toggleAgentOutbound } from '@/lib/agent-api.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
@@ -98,6 +99,13 @@ async function toggleOutbound(ob: GlobalOutboundSpec) {
 }
 
 async function deleteOutbound(ob: GlobalOutboundSpec) {
+  const confirmed = await confirmAction({
+    title: t('agents.outbounds.deleteConfirmTitle'),
+    message: t('agents.outbounds.deleteConfirmMessage', { tag: ob.tag }),
+    confirmText: t('agents.outbounds.delete'),
+    variant: 'danger',
+  });
+  if (!confirmed) return;
   try {
     const res = await deleteAgentOutbound<{ success: boolean; error?: string }>(ob.id);
     if (res.success) {

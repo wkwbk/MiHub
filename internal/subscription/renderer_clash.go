@@ -432,6 +432,8 @@ func RenderClashYamlProfileTemplate(templateText, nodeList string, opts BuiltinG
 		}
 	}
 
+	expandClashYamlTemplatePlaceholders(parsed, irs, opts.FileName)
+
 	var listeners []*OrderedMap
 	if opts.MultiSocks != nil && opts.MultiSocks.Enabled {
 		listeners = BuildMihomoSocksListeners(BuildMultiSocksBindings(irs, opts.MultiSocks))
@@ -483,4 +485,77 @@ func RenderClashYamlProfileTemplate(templateText, nodeList string, opts BuiltinG
 	}
 	y, _ := MarshalYAML(om, YAMLMarshalOpts{DoubleQuote: true})
 	return y
+}
+
+func expandClashYamlTemplatePlaceholders(parsed map[string]any, irs []*core.NodeIR, fileName string) {
+	if parsed == nil {
+		return
+	}
+	rawGroups, _ := parsed["proxy-groups"].([]any)
+	tplGroups := make([]TemplateGroup, 0, len(rawGroups))
+	for _, el := range rawGroups {
+		gm, ok := el.(map[string]any)
+		if !ok || gm == nil {
+			continue
+		}
+		g := TemplateGroup{
+			Name: fmt.Sprintf("%v", gm["name"]),
+			Type: fmt.Sprintf("%v", gm["type"]),
+		}
+		if ps, ok := gm["proxies"].([]any); ok {
+			for _, p := range ps {
+				g.Members = append(g.Members, fmt.Sprintf("%v", p))
+			}
+		}
+		tplGroups = append(tplGroups, g)
+	}
+	vars := BuildTemplateVariableValues(irs, tplGroups, fileName, "clash")
+
+	// First pass: expand group names and proxies.
+	for _, el := range rawGroups {
+		gm, ok := el.(map[string]any)
+		if !ok || gm == nil {
+			continue
+		}
+		if name, ok := gm["name"].(string); ok {
+			gm["name"] = ExpandScalarTemplateVars(name, vars)
+		}
+		if ps, ok := gm["proxies"].([]any); ok {
+			var next []any
+			seen := make(map[string]bool)
+			for _, p := range ps {
+				s := fmt.Sprintf("%v", p)
+				if expanded, matched := ExpandMemberListTemplateVar(s, vars); matched {
+					for _, item := range expanded {
+						if !seen[item] {
+							seen[item] = true
+							next = append(next, item)
+						}
+					}
+				} else {
+					val := ExpandScalarTemplateVars(s, vars)
+					if val != "" && !seen[val] {
+						seen[val] = true
+						next = append(next, val)
+					}
+				}
+			}
+			gm["proxies"] = next
+		}
+	}
+
+	if rules, ok := parsed["rules"].([]any); ok {
+		var nextRules []any
+		for _, r := range rules {
+			s := fmt.Sprintf("%v", r)
+			if strings.TrimSpace(s) == "<%rules%>" {
+				for _, dr := range vars.DefaultRules {
+					nextRules = append(nextRules, dr)
+				}
+			} else {
+				nextRules = append(nextRules, ExpandScalarTemplateVars(s, vars))
+			}
+		}
+		parsed["rules"] = nextRules
+	}
 }

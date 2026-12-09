@@ -1677,6 +1677,7 @@ onUnmounted(() => {
             }
           "
           @edit-dial="openEditDialWorker"
+          @quick-bind-dns="handleHostQuickBindDns"
         />
 
         <main v-if="hostDetailOpen" class="w-full space-y-4">
@@ -1919,6 +1920,8 @@ onUnmounted(() => {
       :editing-profile="editingRoutingProfile"
       :global-outbounds="globalOutbounds"
       :hide-ip="hidePublicIp"
+      :inbounds="inbounds"
+      :outbounds-by-worker="outboundsByWorker"
       :workers="workers"
       @flash="setFlash"
       @saved="handleRoutingProfileSaved"
@@ -1956,10 +1959,19 @@ onUnmounted(() => {
       :editing-worker="editingDialWorker"
       :endpoint="endpoint"
       :github-proxy="githubProxy"
+      :groups="workerGroups"
       :has-token="hasToken"
+      :sse-status="sseStatus"
       :temp-token="workerToken"
+      :workers="workers"
       @flash="setFlash"
       @saved="handleOnboardSaved"
+      @select-worker="
+        (id) => {
+          onboardModalOpen = false;
+          selectWorker(id);
+        }
+      "
     />
     <HostGroupsModal
       v-if="lazyModals.hostGroups"

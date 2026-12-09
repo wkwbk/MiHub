@@ -2,6 +2,7 @@
 import { reactive, ref, watch } from 'vue';
 import { Activity, GitFork, Pencil, Plus, Save, Trash2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
+import { confirmAction } from '@/composables/useConfirm.js';
 import { deleteAgentBalancer, saveAgentObservatory, toggleAgentBalancer } from '@/lib/agent-api.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
@@ -110,6 +111,13 @@ async function toggleBalancer(b: BalancerSpec) {
 }
 
 async function deleteBalancer(b: BalancerSpec) {
+  const confirmed = await confirmAction({
+    title: t('agents.balancers.deleteConfirmTitle'),
+    message: t('agents.balancers.deleteConfirmMessage', { tag: b.tag }),
+    confirmText: t('agents.balancers.delete'),
+    variant: 'danger',
+  });
+  if (!confirmed) return;
   try {
     const res = await deleteAgentBalancer<{ success: boolean; error?: string }>(b.id);
     if (res.success) {

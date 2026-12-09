@@ -191,4 +191,43 @@ describe('Batch 2 Pillar 3 portal multi-client import & UA simulation modal', ()
     expect(wrapper.get('[data-testid="simulate-dropped-list"]').text()).toContain('JP-Reality');
     wrapper.unmount();
   });
+
+  it('PortalQuickImportCard disables copy and all import buttons when portal is expired', async () => {
+    const expiredPortal = {
+      version: '2.9.0',
+      title: 'Expired Portal',
+      subName: 'Expired VIP',
+      siteTitle: 'MiHub',
+      notice: '',
+      subscriptionUrl: 'https://portal.example.com/sub/expired123',
+      pathname: '/sub/expired123',
+      isExpired: true,
+      traffic: { upload: 0, download: 0, total: 0, remaining: 0 },
+      expireText: '2026-01-01',
+      expireStatus: '已到期',
+      nodeCount: 2,
+      defaultLocale: 'zh-CN',
+      multiSocks: { enabled: false, listen: '127.0.0.1', startPort: 42001, maxPorts: 100, hasAuth: false, totalRealNodes: 0, bindings: [] },
+    };
+
+    const wrapper = mount(PortalQuickImportCard, {
+      props: { portalData: expiredPortal },
+      global: {
+        plugins: [createI18n({ initialLocale: 'zh-CN' })],
+      },
+    });
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="portal-expired-banner"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="portal-copy-sub-url-btn"]').attributes('disabled')).toBeDefined();
+    expect(wrapper.get('[data-testid="portal-import-clash-verge"]').attributes('aria-disabled')).toBe('true');
+    expect(wrapper.get('[data-testid="portal-import-clash-verge"]').classes()).toContain('pointer-events-none');
+    expect(wrapper.get('[data-testid="portal-import-shadowrocket"]').attributes('aria-disabled')).toBe('true');
+
+    await wrapper.get('[data-testid="portal-more-clients-toggle"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-testid="portal-client-flclash"]').attributes('aria-disabled')).toBe('true');
+    expect(wrapper.get('[data-testid="portal-copy-sr-config-btn"]').attributes('disabled')).toBeDefined();
+    wrapper.unmount();
+  });
 });

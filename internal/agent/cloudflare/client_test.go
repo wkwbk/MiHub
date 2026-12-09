@@ -561,3 +561,50 @@ func TestCloudflareClientMetadataFields(t *testing.T) {
 		t.Fatalf("expected UpdateDNSRecord to strip tags, got %+v", updatedRaw)
 	}
 }
+
+func TestListZonesPagination(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/zones" {
+			http.NotFound(w, r)
+			return
+		}
+		page := r.URL.Query().Get("page")
+		switch page {
+		case "1":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"success": true,
+				"result": []Zone{
+					{ID: "z-1", Name: "one.example.com", Status: "active"},
+					{ID: "z-2", Name: "two.example.com", Status: "active"},
+				},
+				"result_info": map[string]any{"page": 1, "per_page": 50, "total_pages": 2, "count": 2, "total_count": 3},
+			})
+		case "2":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"success": true,
+				"result": []Zone{
+					{ID: "z-2", Name: "two.example.com", Status: "active"},
+					{ID: "z-3", Name: "three.example.com", Status: "active"},
+				},
+				"result_info": map[string]any{"page": 2, "per_page": 50, "total_pages": 2, "count": 2, "total_count": 3},
+			})
+		default:
+			t.Fatalf("unexpected page query: %q", page)
+		}
+	}))
+	defer srv.Close()
+
+	c := NewClient("cf-secret-token")
+	c.BaseURL = srv.URL
+
+	zones, err := c.ListZones(context.Background())
+	if err != nil {
+		t.Fatalf("ListZones failed: %v", err)
+	}
+	if len(zones) != 3 {
+		t.Fatalf("expected 3 deduplicated zones across 2 pages, got %d (%+v)", len(zones), zones)
+	}
+	if zones[0].ID != "z-1" || zones[1].ID != "z-2" || zones[2].ID != "z-3" {
+		t.Fatalf("unexpected zone order/ids: %+v", zones)
+	}
+}

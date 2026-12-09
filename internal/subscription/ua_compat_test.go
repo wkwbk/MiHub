@@ -62,6 +62,16 @@ func TestEvaluateTargetCompatibilityWithRealExporters(t *testing.T) {
 		t.Fatalf("expected all 3 nodes supported in sing-box, got %+v", sb)
 	}
 
+	snellNodes := []string{"snell://psk@198.51.100.4:443?version=4#Snell-Node"}
+	sbOld := EvaluateTargetCompatibility(snellNodes, "singbox", "SFA/1.12.0", nil)
+	if sbOld.DroppedNodes != 1 || sbOld.SupportedNodes != 0 {
+		t.Fatalf("expected snell dropped on sing-box <1.14, got %+v", sbOld)
+	}
+	sbNew := EvaluateTargetCompatibility(snellNodes, "singbox", "SFA/1.14.0", nil)
+	if sbNew.DroppedNodes != 0 || sbNew.SupportedNodes != 1 {
+		t.Fatalf("expected snell supported on sing-box >=1.14, got %+v", sbNew)
+	}
+
 	// Quantumult X does not support Hysteria2 -> exporter drops it cleanly.
 	qx := EvaluateTargetCompatibility(nodes, "quanx", "Quantumult%20X/1.4.2", nil)
 	if qx.TotalNodes != 3 || qx.SupportedNodes != 2 || qx.DroppedNodes != 1 || len(qx.Dropped) != 1 || len(qx.Warnings) == 0 {

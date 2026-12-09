@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { computed, reactive, ref, watch } from 'vue';
-import { ArrowDown, ArrowUp, Loader2, Plus, Trash2 } from '@lucide/vue';
+import { ArrowDown, ArrowUp, Check, Loader2, Pencil, Plus, Trash2, X } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { saveAgentRoutingProfile } from '@/lib/agent-api.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
@@ -16,7 +16,15 @@ import {
   ROUTING_QUICK_IPS,
   splitCommaList,
 } from '../constants.js';
-import type { BalancerSpec, GlobalOutboundSpec, RoutingProfileSpec, RoutingRuleSpec, WorkerInfo } from '../types.js';
+import type {
+  BalancerSpec,
+  GlobalOutboundSpec,
+  InboundSpec,
+  OutboundSpec,
+  RoutingProfileSpec,
+  RoutingRuleSpec,
+  WorkerInfo,
+} from '../types.js';
 
 const props = defineProps<{
   show: boolean;
@@ -25,6 +33,8 @@ const props = defineProps<{
   workers: WorkerInfo[];
   globalOutbounds: GlobalOutboundSpec[];
   balancers?: BalancerSpec[];
+  inbounds?: InboundSpec[];
+  outboundsByWorker?: Record<string, OutboundSpec[]>;
   hideIp?: boolean;
 }>();
 
@@ -37,6 +47,7 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const activeTab = ref<'basic' | 'rules'>('basic');
 const saving = ref(false);
+const editingRuleIndex = ref<number | null>(null);
 
 const form = reactive({
   name: '',
@@ -59,24 +70,75 @@ const draftRule = reactive({
   target: 'blocked',
 });
 
+const applicableWorkerIds = computed(() => {
+  if (form.applyAllWorkers) {
+    return props.workers.map((w) => w.id);
+  }
+  return form.workerIds;
+});
+
+const workerNameById = computed(() => {
+  const map = new Map<string, string>();
+  for (const w of props.workers) {
+    map.set(w.id, w.name || w.id);
+  }
+  return map;
+});
+
+const availableInboundTags = computed(() => {
+  const allowed = new Set(applicableWorkerIds.value);
+  const seen = new Set<string>();
+  const tags: string[] = [];
+  for (const ib of props.inbounds || []) {
+    if (allowed.size > 0 && !allowed.has(ib.workerId)) continue;
+    const tag = ib.tag?.trim();
+    if (!tag || seen.has(tag)) continue;
+    seen.add(tag);
+    tags.push(tag);
+  }
+  return tags;
+});
+
 const outboundTagOptions = computed(() => {
   const opts = [
     { value: 'direct', label: t('agents.modals.routingProfile.targetDirect') },
     { value: 'blocked', label: t('agents.modals.routingProfile.targetBlocked') },
   ];
+  const seen = new Set<string>(['direct', 'blocked']);
   for (const b of props.balancers || []) {
     if (!b.tag?.trim()) continue;
+    const val = `balancer:${b.tag}`;
+    seen.add(val);
     opts.push({
-      value: `balancer:${b.tag}`,
+      value: val,
       label: `⚖ balancer:${b.tag} (${b.strategy}${b.remark ? ` · ${b.remark}` : ''})`,
     });
   }
   for (const gob of props.globalOutbounds) {
-    if (!gob.tag?.trim()) continue;
+    if (!gob.tag?.trim() || seen.has(gob.tag)) continue;
+    seen.add(gob.tag);
     opts.push({
       value: gob.tag,
       label: `→ ${gob.tag} (${gob.protocol}${gob.remark ? ` · ${gob.remark}` : ''})`,
     });
+  }
+  const byWorker = props.outboundsByWorker || {};
+  for (const wid of applicableWorkerIds.value) {
+    const list = byWorker[wid] || [];
+    const wName = workerNameById.value.get(wid) || wid;
+    for (const ob of list) {
+      const tag = ob.tag?.trim();
+      if (!tag || seen.has(tag)) continue;
+      seen.add(tag);
+      opts.push({
+        value: tag,
+        label: `→ ${tag} (${ob.protocol} · ${t('agents.modals.routingProfile.localOutboundTagLabel', { worker: wName })})`,
+      });
+    }
+  }
+  const curTarget = draftRule.target?.trim();
+  if (curTarget && !seen.has(curTarget)) {
+    opts.push({ value: curTarget, label: `→ ${curTarget}` });
   }
   return opts;
 });
@@ -91,8 +153,8 @@ function cloneRules(rules: RoutingRuleSpec[]): RoutingRuleSpec[] {
   }));
 }
 
-function initForm() {
-  activeTab.value = 'basic';
+function resetDraftRule() {
+  editingRuleIndex.value = null;
   draftRule.remark = '';
   draftRule.inboundTag = '';
   draftRule.domain = '';
@@ -101,6 +163,11 @@ function initForm() {
   draftRule.network = '';
   draftRule.protocol = '';
   draftRule.target = 'blocked';
+}
+
+function initForm() {
+  activeTab.value = 'basic';
+  resetDraftRule();
 
   const src = props.editingProfile || props.cloningProfile;
   if (src) {
@@ -140,11 +207,11 @@ function toggleWorker(id: string) {
   }
 }
 
-function hasQuickTag(field: 'domain' | 'ip', tag: string): boolean {
+function hasQuickTag(field: 'domain' | 'ip' | 'inboundTag', tag: string): boolean {
   return splitCommaList(draftRule[field]).includes(tag);
 }
 
-function toggleQuickTag(field: 'domain' | 'ip', tag: string) {
+function toggleQuickTag(field: 'domain' | 'ip' | 'inboundTag', tag: string) {
   const list = splitCommaList(draftRule[field]);
   const idx = list.indexOf(tag);
   if (idx >= 0) {
@@ -153,6 +220,24 @@ function toggleQuickTag(field: 'domain' | 'ip', tag: string) {
     list.push(tag);
   }
   draftRule[field] = list.join(', ');
+}
+
+function startEditRule(idx: number) {
+  const rule = form.rules[idx];
+  if (!rule) return;
+  editingRuleIndex.value = idx;
+  draftRule.remark = rule.remark || '';
+  draftRule.inboundTag = (rule.inboundTag || []).join(', ');
+  draftRule.domain = (rule.domain || []).join(', ');
+  draftRule.ip = (rule.ip || []).join(', ');
+  draftRule.port = rule.port || '';
+  draftRule.network = rule.network || '';
+  draftRule.protocol = (rule.protocol || []).join(', ');
+  draftRule.target = rule.balancerTag ? `balancer:${rule.balancerTag}` : rule.outboundTag || 'direct';
+}
+
+function cancelEditRule() {
+  resetDraftRule();
 }
 
 function addDraftRule() {
@@ -175,6 +260,25 @@ function addDraftRule() {
   }
   const rawTarget = draftRule.target || 'direct';
   const isBalancer = rawTarget.startsWith('balancer:');
+  const editIdx = editingRuleIndex.value;
+  if (editIdx !== null && form.rules[editIdx]) {
+    const prev = form.rules[editIdx];
+    form.rules[editIdx] = {
+      ...prev,
+      remark:
+        draftRule.remark.trim() || t('agents.modals.routingProfile.defaultRuleRemark', { index: editIdx + 1 }),
+      inboundTag: inboundTags,
+      domain: domains,
+      ip: ips,
+      port: portExpr || undefined,
+      network: netExpr || undefined,
+      protocol: protocols,
+      outboundTag: isBalancer ? '' : rawTarget,
+      balancerTag: isBalancer ? rawTarget.slice('balancer:'.length) : undefined,
+    };
+    resetDraftRule();
+    return;
+  }
   form.rules.push({
     id: `rt-${Date.now().toString(36)}-${form.rules.length + 1}`,
     remark:
@@ -190,13 +294,7 @@ function addDraftRule() {
     outboundTag: isBalancer ? '' : rawTarget,
     balancerTag: isBalancer ? rawTarget.slice('balancer:'.length) : undefined,
   });
-  draftRule.remark = '';
-  draftRule.inboundTag = '';
-  draftRule.domain = '';
-  draftRule.ip = '';
-  draftRule.port = '';
-  draftRule.network = '';
-  draftRule.protocol = '';
+  resetDraftRule();
 }
 
 function moveRule(idx: number, delta: -1 | 1) {
@@ -206,10 +304,20 @@ function moveRule(idx: number, delta: -1 | 1) {
   const [item] = copy.splice(idx, 1);
   copy.splice(target, 0, item);
   form.rules = copy;
+  if (editingRuleIndex.value === idx) {
+    editingRuleIndex.value = target;
+  } else if (editingRuleIndex.value === target) {
+    editingRuleIndex.value = idx;
+  }
 }
 
 function removeRule(idx: number) {
   form.rules.splice(idx, 1);
+  if (editingRuleIndex.value === idx) {
+    resetDraftRule();
+  } else if (editingRuleIndex.value !== null && editingRuleIndex.value > idx) {
+    editingRuleIndex.value -= 1;
+  }
 }
 
 async function submitProfile() {
@@ -395,9 +503,27 @@ async function submitProfile() {
 
           <!-- TAB: rules -->
           <div v-else class="space-y-3">
-            <!-- Add Rule Box -->
+            <!-- Add / Edit Rule Box -->
             <div class="modal-section-card rounded-md p-3.5 space-y-2.5">
-              <div class="font-semibold text-fg">{{ t('agents.modals.routingProfile.addRuleTitle') }}</div>
+              <div class="flex items-center justify-between gap-2">
+                <div class="font-semibold text-fg">
+                  {{
+                    editingRuleIndex !== null
+                      ? t('agents.modals.routingProfile.editRuleTitle', { index: editingRuleIndex + 1 })
+                      : t('agents.modals.routingProfile.addRuleTitle')
+                  }}
+                </div>
+                <button
+                  v-if="editingRuleIndex !== null"
+                  class="inline-flex h-6 px-2 items-center gap-1 rounded border border-line text-[11px] text-fg-muted hover:text-fg hover:border-line-strong"
+                  data-testid="routing-rule-cancel-edit-btn"
+                  type="button"
+                  @click="cancelEditRule"
+                >
+                  <X class="h-3 w-3" />
+                  {{ t('agents.modals.routingProfile.cancelEditRule') }}
+                </button>
+              </div>
               <div class="grid grid-cols-1 sm:grid-cols-6 gap-2">
                 <input
                   v-model="draftRule.remark"
@@ -435,11 +561,17 @@ async function submitProfile() {
                 </Select>
                 <button
                   class="inline-flex h-8 px-3 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
+                  data-testid="routing-rule-submit-btn"
                   type="button"
                   @click="addDraftRule"
                 >
-                  <Plus class="h-3.5 w-3.5" />
-                  {{ t('agents.modals.routingProfile.addRuleAction') }}
+                  <Check v-if="editingRuleIndex !== null" class="h-3.5 w-3.5" />
+                  <Plus v-else class="h-3.5 w-3.5" />
+                  {{
+                    editingRuleIndex !== null
+                      ? t('agents.modals.routingProfile.updateRuleAction')
+                      : t('agents.modals.routingProfile.addRuleAction')
+                  }}
                 </button>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -459,8 +591,33 @@ async function submitProfile() {
                   v-model="draftRule.inboundTag"
                   :placeholder="t('agents.modals.routingProfile.inboundTagPlaceholder')"
                   class="h-8 px-2.5 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                  data-testid="routing-inbound-tag-input"
+                  list="routing-inbound-tags-list"
                   type="text"
                 />
+                <datalist v-if="availableInboundTags.length > 0" id="routing-inbound-tags-list">
+                  <option v-for="tag in availableInboundTags" :key="tag" :value="tag" />
+                </datalist>
+              </div>
+              <div v-if="availableInboundTags.length > 0" class="flex flex-wrap items-center gap-1">
+                <span class="text-[11px] text-fg-muted shrink-0">{{
+                  t('agents.modals.routingProfile.quickInboundPrefix')
+                }}</span>
+                <button
+                  v-for="tag in availableInboundTags"
+                  :key="tag"
+                  :class="
+                    hasQuickTag('inboundTag', tag)
+                      ? 'border-line-strong bg-active text-fg font-semibold'
+                      : 'border-line bg-inset text-fg-muted hover:border-line-strong hover:text-fg'
+                  "
+                  class="inline-flex h-6 px-2 items-center rounded-md border font-mono text-[11px] transition-colors"
+                  data-testid="routing-quick-inbound-tag"
+                  type="button"
+                  @click="toggleQuickTag('inboundTag', tag)"
+                >
+                  {{ tag }}
+                </button>
               </div>
               <div class="space-y-1.5 pt-1">
                 <div class="flex flex-wrap items-center gap-1">
@@ -523,7 +680,12 @@ async function submitProfile() {
                     </tr>
                   </thead>
                   <tbody>
-                    <tr v-for="(r, idx) in form.rules" :key="r.id || idx" class="border-b border-line/40 last:border-0">
+                    <tr
+                      v-for="(r, idx) in form.rules"
+                      :key="r.id || idx"
+                      :class="editingRuleIndex === idx ? 'bg-active/50' : ''"
+                      class="border-b border-line/40 last:border-0"
+                    >
                       <td class="py-2 px-3">
                         <Switch
                           v-model="r.enabled"
@@ -543,6 +705,15 @@ async function submitProfile() {
                         {{ r.balancerTag ? `balancer:${r.balancerTag}` : r.outboundTag }}
                       </td>
                       <td class="py-2 px-3 text-right whitespace-nowrap space-x-1">
+                        <button
+                          :title="t('agents.modals.routingProfile.editRule')"
+                          class="inline-flex h-6 w-6 items-center justify-center rounded border border-line text-fg-muted hover:text-fg"
+                          data-testid="routing-rule-edit-btn"
+                          type="button"
+                          @click="startEditRule(idx)"
+                        >
+                          <Pencil class="h-3 w-3" />
+                        </button>
                         <button
                           :disabled="idx === 0"
                           :title="t('agents.modals.routingProfile.moveUp')"

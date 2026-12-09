@@ -285,9 +285,9 @@ func TestRenderSingboxConfigWithRoutingOutboundsAndClashAPI(t *testing.T) {
 		t.Fatalf("expected route.final=relay-to-jp, got %v", route["final"])
 	}
 	rList := route["rules"].([]any)
-	// sniff + r-bt + r-priv + r-relay = 4 (r-xray-only and r-geosite-only skipped)
-	if len(rList) != 4 {
-		t.Fatalf("expected 4 sing-box rules, got %d: %s", len(rList), rendered)
+	// sniff + r-bt + r-priv + r-geosite-only + r-relay = 5 (only r-xray-only skipped)
+	if len(rList) != 5 {
+		t.Fatalf("expected 5 sing-box rules, got %d: %s", len(rList), rendered)
 	}
 	if rList[0].(map[string]any)["action"] != "sniff" {
 		t.Fatalf("expected leading sniff rule, got %#v", rList[0])
@@ -297,6 +297,9 @@ func TestRenderSingboxConfigWithRoutingOutboundsAndClashAPI(t *testing.T) {
 	}
 	if rList[2].(map[string]any)["ip_is_private"] != true || rList[2].(map[string]any)["action"] != "reject" {
 		t.Fatalf("expected geoip:private mapped to ip_is_private+reject, got %#v", rList[2])
+	}
+	if rsTags, _ := rList[3].(map[string]any)["rule_set"].([]any); len(rsTags) != 1 || rsTags[0] != "geosite-openai" || rList[3].(map[string]any)["outbound"] != "warp" {
+		t.Fatalf("expected r-geosite-only compiled to rule_set geosite-openai -> warp, got %#v", rList[3])
 	}
 }
 
@@ -405,5 +408,68 @@ func TestResolveSelfSignedInConfigResolvesEndpoints(t *testing.T) {
 	}
 	if _, err := os.Stat(keyPath); err != nil {
 		t.Fatalf("expected resolved endpoint key file to exist at %q: %v", keyPath, err)
+	}
+}
+
+func TestGenerateConfigCompilesGeositeGeoipAndRegexpRuleSets(t *testing.T) {
+	inbounds := []protocol.InboundSpec{
+		{
+			ID:       "ib-hy2",
+			Core:     "sing-box",
+			Protocol: "hysteria2",
+			Tag:      "hy2-in",
+			Port:     8443,
+			Enabled:  true,
+			Clients:  []protocol.ClientSpec{{ID: "c1", Email: "u1", Password: "secret", Enable: true}},
+		},
+	}
+	outbounds := []protocol.OutboundSpec{
+		{Tag: "direct", Protocol: "freedom", IsDefault: true},
+		{Tag: "blocked", Protocol: "blackhole"},
+	}
+	rules := []protocol.RoutingRuleSpec{
+		{
+			ID:          "r-ai",
+			Enabled:     true,
+			Domain:      []string{"geosite:openai", "geosite:geolocation-!cn@cn", "regexp:^ads\\."},
+			IP:          []string{"geoip:cn", "geoip:private"},
+			OutboundTag: "direct",
+		},
+		{
+			ID:          "r-dup",
+			Enabled:     true,
+			Domain:      []string{"geosite:openai"},
+			OutboundTag: "blocked",
+		},
+	}
+	rendered, err := RenderSingboxConfigFull(inbounds, outbounds, rules, nil, nil)
+	if err != nil {
+		t.Fatalf("GenerateConfig failed: %v", err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(rendered), &doc); err != nil {
+		t.Fatalf("unmarshal generated config: %v", err)
+	}
+	route := doc["route"].(map[string]any)
+	ruleSets, ok := route["rule_set"].([]any)
+	if !ok || len(ruleSets) != 3 {
+		t.Fatalf("expected 3 deduplicated remote rule_sets, got %#v", route["rule_set"])
+	}
+	rs0 := ruleSets[0].(map[string]any)
+	if rs0["tag"] != "geosite-openai" || rs0["format"] != "binary" || rs0["download_detour"] != "direct" ||
+		!strings.Contains(rs0["url"].(string), "/geosite-openai.srs") {
+		t.Fatalf("unexpected first rule_set entry: %#v", rs0)
+	}
+	routeRules := route["rules"].([]any)
+	// rules[0] is sniff, rules[1] is r-ai
+	aiRule := routeRules[1].(map[string]any)
+	if aiRule["ip_is_private"] != true {
+		t.Fatalf("expected ip_is_private=true, got %#v", aiRule)
+	}
+	if regexes, _ := aiRule["domain_regex"].([]any); len(regexes) != 1 || regexes[0] != `^ads\.` {
+		t.Fatalf("expected domain_regex [^ads\\.], got %#v", aiRule["domain_regex"])
+	}
+	if rsTags, _ := aiRule["rule_set"].([]any); len(rsTags) != 3 {
+		t.Fatalf("expected 3 rule_set tags on aiRule, got %#v", aiRule["rule_set"])
 	}
 }

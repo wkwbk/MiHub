@@ -27,6 +27,8 @@ describe('node client compatibility analyzer', () => {
       surge: true,
       loon: true,
       quanx: false,
+      egern: true,
+      shadowrocket: true,
     });
 
     const compat = getNodeClientCompatibility(url);
@@ -44,6 +46,8 @@ describe('node client compatibility analyzer', () => {
       surge: false,
       loon: false,
       quanx: false,
+      egern: false,
+      shadowrocket: false,
     });
   });
 
@@ -57,6 +61,8 @@ describe('node client compatibility analyzer', () => {
       surge: true,
       loon: false,
       quanx: false,
+      egern: true,
+      shadowrocket: true,
     });
   });
 
@@ -70,6 +76,8 @@ describe('node client compatibility analyzer', () => {
       surge: true,
       loon: true,
       quanx: true,
+      egern: true,
+      shadowrocket: true,
     });
 
     const grpcTls =
@@ -89,10 +97,12 @@ describe('node client compatibility analyzer', () => {
       surge: true,
       loon: true,
       quanx: false,
+      egern: true,
+      shadowrocket: true,
     });
   });
 
-  it('identifies Snell as supported by Mihomo/Surge/Loon and unsupported by Xray/Sing-box/QuanX', () => {
+  it('identifies Snell as supported by Mihomo/Surge/Loon and unsupported by Xray/Sing-box/QuanX/Egern/Shadowrocket', () => {
     const url = 'snell://psk@example.com:443?version=4#Snell';
     expect(toSupportMap(url)).toEqual({
       xray: false,
@@ -101,10 +111,12 @@ describe('node client compatibility analyzer', () => {
       surge: true,
       loon: true,
       quanx: false,
+      egern: false,
+      shadowrocket: false,
     });
   });
 
-  it('identifies AnyTLS and NaiveProxy accurately', () => {
+  it('identifies AnyTLS, NaiveProxy, SSR, and SOCKS5 accurately aligned with exporters', () => {
     expect(toSupportMap('anytls://pass@example.com:443?sni=example.com#AnyTLS')).toEqual({
       xray: false,
       singbox: true,
@@ -112,15 +124,30 @@ describe('node client compatibility analyzer', () => {
       surge: true,
       loon: true,
       quanx: true,
+      egern: true,
+      shadowrocket: true,
     });
 
     expect(toSupportMap('naive+https://user:pass@example.com:443#Naive')).toEqual({
       xray: false,
-      singbox: true,
+      singbox: false,
       mihomo: false,
       surge: false,
       loon: false,
       quanx: false,
+      egern: false,
+      shadowrocket: false,
+    });
+
+    expect(toSupportMap('socks5://user:pass@example.com:1080#S5')).toEqual({
+      xray: true,
+      singbox: true,
+      mihomo: true,
+      surge: true,
+      loon: false,
+      quanx: false,
+      egern: false,
+      shadowrocket: true,
     });
   });
 
@@ -135,6 +162,8 @@ describe('node client compatibility analyzer', () => {
       surge: true,
       loon: true,
       quanx: true,
+      egern: true,
+      shadowrocket: true,
     });
 
     expect(toSupportMap(`ss://${ss2022User}@example.com:8388#SS2022`)).toEqual({
@@ -144,6 +173,8 @@ describe('node client compatibility analyzer', () => {
       surge: true,
       loon: true,
       quanx: false,
+      egern: true,
+      shadowrocket: true,
     });
   });
 
@@ -158,6 +189,8 @@ describe('node client compatibility analyzer', () => {
       surge: true,
       loon: true,
       quanx: true,
+      egern: true,
+      shadowrocket: true,
     });
 
     expect(toSupportMap(`vmess://${grpcConfig}`)).toEqual({
@@ -167,6 +200,8 @@ describe('node client compatibility analyzer', () => {
       surge: false,
       loon: false,
       quanx: false,
+      egern: true,
+      shadowrocket: true,
     });
   });
 

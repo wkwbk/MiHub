@@ -996,6 +996,14 @@ func (s *MasterServer) runLifecycleTickLocked(now time.Time) bool {
 			}
 			log.Printf("[master] auto-reset inbound %s traffic (%s)", ib.ID, ib.TrafficReset)
 		}
+		if ib != nil && ib.Enabled && ib.ExpiryTime > 0 && ib.ExpiryTime <= nowMs {
+			ib.Enabled = false
+			changed = true
+			if ib.WorkerID != "" {
+				bumpedWorkers[ib.WorkerID] = true
+			}
+			log.Printf("[master] auto-disabled expired inbound %s", ib.ID)
+		}
 	}
 
 	for workerID, wk := range s.state.Workers {
@@ -1062,6 +1070,7 @@ func (s *MasterServer) runLifecycleTickLocked(now time.Time) bool {
 		prev, existed := s.activeSnapshot[workerID]
 		if bumpedWorkers[workerID] || (existed && prev != sig) {
 			s.state.Versions[workerID]++
+			s.agentNodesSynced = false
 			changed = true
 			log.Printf("[master] client state changed on worker %s -> configVersion=%d", workerID, s.state.Versions[workerID])
 		}

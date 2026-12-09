@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/agent/singboxcfg"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
 )
 
@@ -393,9 +394,61 @@ func (s *MasterServer) handleRoutingTest(w http.ResponseWriter, r *http.Request)
 	outbounds := s.compileWorkerOutboundsLocked(req.WorkerID)
 	balancers := s.compileWorkerBalancersLocked(req.WorkerID, outbounds)
 	rules := s.compileWorkerRoutingRulesWithSourceLocked(req.WorkerID, outbounds, balancers)
+	sbInboundTags := make(map[string]bool)
+	hasXrayInbound := false
+	hasSingboxInbound := false
+	inboundCoreByTag := make(map[string]string)
+	for _, ib := range s.state.Inbounds {
+		if ib == nil || ib.WorkerID != req.WorkerID || !protocol.InboundActive(*ib, time.Now().UnixMilli()) {
+			continue
+		}
+		core := "xray"
+		if singboxcfg.IsSingboxInbound(*ib) {
+			core = "sing-box"
+		}
+		tag := strings.TrimSpace(ib.Tag)
+		if tag != "" {
+			inboundCoreByTag[strings.ToLower(tag)] = core
+		}
+		if core == "sing-box" {
+			hasSingboxInbound = true
+			if tag != "" {
+				sbInboundTags[tag] = true
+			}
+		} else {
+			hasXrayInbound = true
+		}
+	}
 	s.mu.Unlock()
 
-	result := xraycfg.EvaluateRoute(req, rules, outbounds, balancers)
+	targetCore := strings.ToLower(strings.TrimSpace(req.Core))
+	switch targetCore {
+	case "sing-box", "singbox":
+		targetCore = "sing-box"
+	case "xray":
+		targetCore = "xray"
+	default:
+		targetCore = ""
+		if inTag := strings.ToLower(strings.TrimSpace(req.InboundTag)); inTag != "" {
+			if c, ok := inboundCoreByTag[inTag]; ok {
+				targetCore = c
+			}
+		}
+		if targetCore == "" {
+			if hasSingboxInbound && !hasXrayInbound {
+				targetCore = "sing-box"
+			} else {
+				targetCore = "xray"
+			}
+		}
+	}
+
+	var result protocol.RouteTestResponse
+	if targetCore == "sing-box" {
+		result = singboxcfg.EvaluateRoute(req, rules, outbounds, balancers, sbInboundTags)
+	} else {
+		result = xraycfg.EvaluateRoute(req, rules, outbounds, balancers)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
 		"result":  result,

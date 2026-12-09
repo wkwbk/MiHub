@@ -84,6 +84,110 @@ describe('Batch 2 Pillar 2 host/DNS/cert/panel-TLS pipeline', () => {
     wrapper.unmount();
   });
 
+  it('OnboardHostModal shows SSE wait-online banner when a new worker connects and supports Pull worker editing', async () => {
+    const workersRef = [
+      { id: 'wk-existing', name: 'Existing', publicHost: '1.1.1.1', online: true, connectionMode: 'pull' },
+    ];
+    const wrapper = mount(OnboardHostModal, {
+      props: {
+        show: true,
+        endpoint: 'https://panel.example.com',
+        hasToken: true,
+        workers: workersRef,
+        sseStatus: 'connected',
+      },
+      global: {
+        plugins: [createI18n({ initialLocale: 'zh-CN' })],
+        stubs: {
+          Dialog: PassThroughStub,
+          DialogContent: PassThroughStub,
+          DialogHeader: PassThroughStub,
+          DialogTitle: PassThroughStub,
+          DialogFooter: PassThroughStub,
+          Tabs: PassThroughStub,
+          TabsList: PassThroughStub,
+          TabsTrigger: PassThroughStub,
+          Switch: SwitchStub,
+          Button: ButtonStub,
+          SettingHelpTip: true,
+        },
+      },
+    });
+    await flushPromises();
+
+    const waitBar = wrapper.get('[data-testid="onboard-wait-online-bar"]');
+    expect(waitBar.text()).toContain('SSE 实时监听中');
+    expect(wrapper.find('[data-testid="onboard-view-online-host-btn"]').exists()).toBe(false);
+
+    // Simulate SSE reporting a new worker online
+    await wrapper.setProps({
+      workers: [
+        ...workersRef,
+        { id: 'wk-new', name: 'SG-01', publicHost: '203.0.113.88', online: true, connectionMode: 'pull' },
+      ],
+    });
+    await flushPromises();
+
+    expect(wrapper.get('[data-testid="onboard-wait-online-bar"]').text()).toContain('SG-01');
+    await wrapper.get('[data-testid="onboard-view-online-host-btn"]').trigger('click');
+    expect(wrapper.emitted('select-worker')?.[0]).toEqual(['wk-new']);
+    wrapper.unmount();
+
+    // Edit Pull worker metadata
+    requestMock.mockResolvedValueOnce({
+      success: true,
+      worker: { id: 'wk-new', name: 'SG-Updated', region: 'SG', group: 'Prod', publicHost: 'sg.example.com' },
+    });
+    const editWrapper = mount(OnboardHostModal, {
+      props: {
+        show: true,
+        endpoint: 'https://panel.example.com',
+        hasToken: true,
+        groups: ['Prod', 'Staging'],
+        editingWorker: {
+          id: 'wk-new',
+          name: 'SG-01',
+          region: 'SG',
+          group: 'Default',
+          publicHost: '203.0.113.88',
+          connectionMode: 'pull',
+          online: true,
+        },
+      },
+      global: {
+        plugins: [createI18n({ initialLocale: 'zh-CN' })],
+        stubs: {
+          Dialog: PassThroughStub,
+          DialogContent: PassThroughStub,
+          DialogHeader: PassThroughStub,
+          DialogTitle: PassThroughStub,
+          DialogFooter: PassThroughStub,
+          Tabs: PassThroughStub,
+          TabsList: PassThroughStub,
+          TabsTrigger: PassThroughStub,
+          Switch: SwitchStub,
+          Button: ButtonStub,
+          SettingHelpTip: true,
+        },
+      },
+    });
+    await flushPromises();
+
+    await editWrapper.get('[data-testid="onboard-pull-group-input"]').setValue('Prod');
+    await editWrapper.get('[data-testid="onboard-save-pull-btn"]').trigger('click');
+    await flushPromises();
+
+    expect(requestMock).toHaveBeenCalledWith(
+      '/api/agent/workers/wk-new',
+      expect.objectContaining({
+        method: 'PUT',
+      }),
+    );
+    const patchBody = JSON.parse(requestMock.mock.calls[0][1].body);
+    expect(patchBody.group).toBe('Prod');
+    editWrapper.unmount();
+  });
+
   it('DnsRecordModal quick-bind uses reportedPublicHost and posts upsert with syncWorkerPublicHost', async () => {
     requestMock.mockResolvedValue({
       success: true,
@@ -255,6 +359,7 @@ describe('Batch 2 Pillar 2 host/DNS/cert/panel-TLS pipeline', () => {
     expect(postCall).toBeTruthy();
     const sent = JSON.parse(postCall[1].body);
     expect(sent.managedCertDomain).toBe('*.edge.example.com');
+    expect(sent.shareHost).toBe('edge.example.com');
     expect(sent.streamSettings.security).toBe('tls');
     expect(sent.streamSettings.tlsSettings.certFile).toContain('_wildcard.edge.example.com/fullchain.pem');
     expect(sent.streamSettings.tlsSettings.serverName).toBe('edge.example.com');

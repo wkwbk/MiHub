@@ -25,6 +25,10 @@ type workerCmdRunner interface {
 	LookPath(file string) (string, error)
 }
 
+type workerCmdOutputRunner interface {
+	Output(name string, args ...string) ([]byte, error)
+}
+
 type workerExecRunner struct {
 	out    io.Writer
 	errOut io.Writer
@@ -35,6 +39,10 @@ func (r *workerExecRunner) Run(name string, args ...string) error {
 	cmd.Stdout = r.out
 	cmd.Stderr = r.errOut
 	return cmd.Run()
+}
+
+func (r *workerExecRunner) Output(name string, args ...string) ([]byte, error) {
+	return exec.Command(name, args...).Output()
 }
 
 func (r *workerExecRunner) LookPath(file string) (string, error) {
@@ -432,6 +440,41 @@ func (c *workerCLI) runInstallPreflightHints(ctx context.Context, opts workerIns
 		_, iptErr := c.Runner.LookPath("iptables")
 		if nftErr != nil && iptErr != nil {
 			c.logInfo("提示: 未检测到 nftables (nft) 或 iptables，若需启用端口跳跃建议先安装 nftables。")
+		}
+		if outRunner, ok := c.Runner.(workerCmdOutputRunner); ok {
+			if _, err := c.Runner.LookPath("timedatectl"); err == nil {
+				if rawSync, err := outRunner.Output("timedatectl", "show", "-p", "NTPSynchronized", "--value"); err == nil {
+					if strings.EqualFold(strings.TrimSpace(string(rawSync)), "no") {
+						c.logInfo("提示: 系统 NTP 时间同步未开启（NTPSynchronized=no），TLS/Reality/VMess 对时钟敏感，建议执行 timedatectl set-ntp true。")
+					}
+				}
+			}
+			firewallHinted := false
+			if _, err := c.Runner.LookPath("ufw"); err == nil {
+				if rawUFW, err := outRunner.Output("ufw", "status"); err == nil {
+					if strings.Contains(strings.ToLower(string(rawUFW)), "status: active") {
+						firewallHinted = true
+						if opts.Mode == "listen" {
+							c.logInfo("提示: 检测到 UFW 防火墙处于开启状态，请确认已放行代理入站端口与 Worker 监听端口（%s）。", opts.ListenAddr)
+						} else {
+							c.logInfo("提示: 检测到 UFW 防火墙处于开启状态，请确认已放行节点入站对应端口（TCP/UDP）。")
+						}
+					}
+				}
+			}
+			if !firewallHinted {
+				if _, err := c.Runner.LookPath("firewall-cmd"); err == nil {
+					if rawFW, err := outRunner.Output("firewall-cmd", "--state"); err == nil {
+						if strings.EqualFold(strings.TrimSpace(string(rawFW)), "running") {
+							if opts.Mode == "listen" {
+								c.logInfo("提示: 检测到 firewalld 防火墙运行中，请确认已放行代理入站端口与 Worker 监听端口（%s）。", opts.ListenAddr)
+							} else {
+								c.logInfo("提示: 检测到 firewalld 防火墙运行中，请确认已放行节点入站对应端口（TCP/UDP）。")
+							}
+						}
+					}
+				}
+			}
 		}
 	}
 }

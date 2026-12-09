@@ -186,7 +186,7 @@ func RenderOutput(opts RenderOutputOptions) RenderOutputResult {
 				}
 				headers["X-MiHub-Template-Mode"] = "clash-yaml-profile"
 			}
-		} else if IsIniTemplateSource(opts.TemplateSource, builtinEntry) || opts.TemplateFormat == "ini" {
+		} else if (IsIniTemplateSource(opts.TemplateSource, builtinEntry) || opts.TemplateFormat == "ini") && !IsClashYamlProfileTemplate(templateText) {
 			isCustomOrRemote := opts.TemplateSource.Kind == "custom" || opts.TemplateSource.Kind == "remote"
 			renderOpts := bOpts
 			if renderOpts.FileName == "" {

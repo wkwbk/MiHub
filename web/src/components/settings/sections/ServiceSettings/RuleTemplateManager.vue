@@ -48,12 +48,29 @@ custom_proxy_group=🐟 漏网之鱼\`select\`[]🚀 节点选择\`[]♻️ 自�
 enable_rule_generator=true
 overwrite_original_rules=true`;
 
-const blankTemplate = (): RuleTemplateItem => ({
+const DEFAULT_YAML_TEMPLATE_CONTENT = `proxy-groups:
+  - name: "🚀 <%file_name%> (<%node_count%>)"
+    type: select
+    proxies:
+      - "♻️ 自动选择"
+      - "<%proxies%>"
+      - DIRECT
+  - name: "♻️ 自动选择"
+    type: url-test
+    url: http://www.gstatic.com/generate_204
+    interval: 300
+    tolerance: 50
+    proxies:
+      - "<%proxies%>"
+rules:
+  - "<%rules%>"`;
+
+const blankTemplate = (type: 'ini' | 'yaml' = 'ini'): RuleTemplateItem => ({
   id: '',
   name: '',
   description: '',
-  type: 'ini',
-  content: DEFAULT_RULE_TEMPLATE_CONTENT,
+  type,
+  content: type === 'yaml' ? DEFAULT_YAML_TEMPLATE_CONTENT : DEFAULT_RULE_TEMPLATE_CONTENT,
   enabled: true,
 });
 
@@ -84,6 +101,18 @@ const selectedTemplateId = computed({
   },
 });
 const hasTemplates = computed(() => localTemplates.value.length > 0);
+
+function handleTemplateTypeChange(nextType: string) {
+  if (!selectedTemplate.value) return;
+  const norm = nextType === 'yaml' ? 'yaml' : 'ini';
+  const curContent = String(selectedTemplate.value.content || '').trim();
+  selectedTemplate.value.type = norm;
+  if (norm === 'yaml' && (!curContent || curContent === DEFAULT_RULE_TEMPLATE_CONTENT.trim())) {
+    selectedTemplate.value.content = DEFAULT_YAML_TEMPLATE_CONTENT;
+  } else if (norm === 'ini' && (!curContent || curContent === DEFAULT_YAML_TEMPLATE_CONTENT.trim())) {
+    selectedTemplate.value.content = DEFAULT_RULE_TEMPLATE_CONTENT;
+  }
+}
 
 function cloneTemplates(items: unknown): RuleTemplateItem[] {
   return JSON.parse(JSON.stringify(Array.isArray(items) ? items : []));
@@ -231,8 +260,13 @@ defineExpose({
           type="button"
           @click="selectTemplateAt(index)"
         >
-          <div class="truncate text-xs font-semibold">
-            {{ template.name || t('settings.ruleTemplateUnnamed') }}
+          <div class="flex items-center justify-between gap-2">
+            <div class="truncate text-xs font-semibold">
+              {{ template.name || t('settings.ruleTemplateUnnamed') }}
+            </div>
+            <span class="shrink-0 rounded border border-line bg-inset px-1.5 py-0.5 font-mono text-[10px] uppercase text-fg-muted">
+              {{ template.type === 'yaml' ? 'YAML' : 'INI' }}
+            </span>
           </div>
           <div class="mt-1 truncate font-mono text-xs text-fg-subtle">custom:{{ template.id }}</div>
         </button>
@@ -260,21 +294,39 @@ defineExpose({
           </label>
         </div>
 
-        <label class="block">
-          <span class="mb-1 block text-xs font-semibold uppercase tracking-wide text-fg-muted">{{
-            t('settings.ruleTemplateDescription')
-          }}</span>
-          <input
-            v-model="selectedTemplate.description"
-            :placeholder="t('settings.ruleTemplateDescriptionPlaceholder')"
-            class="block w-full rounded-md border border-line bg-inset px-3 py-2 text-sm text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-hidden"
-          />
-        </label>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label class="block">
+            <span class="mb-1 block text-xs font-semibold uppercase tracking-wide text-fg-muted">{{
+              t('settings.ruleTemplateDescription')
+            }}</span>
+            <input
+              v-model="selectedTemplate.description"
+              :placeholder="t('settings.ruleTemplateDescriptionPlaceholder')"
+              class="block w-full rounded-md border border-line bg-inset px-3 py-2 text-sm text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-hidden"
+            />
+          </label>
+          <label class="block">
+            <span class="mb-1 block text-xs font-semibold uppercase tracking-wide text-fg-muted">{{
+              t('settings.ruleTemplateType')
+            }}</span>
+            <select
+              :value="selectedTemplate.type === 'yaml' ? 'yaml' : 'ini'"
+              class="block w-full rounded-md border border-line bg-inset px-3 py-2 text-sm text-fg focus:border-line-strong focus:outline-hidden"
+              data-testid="rule-template-type-select"
+              @change="handleTemplateTypeChange(($event.target as HTMLSelectElement).value)"
+            >
+              <option value="ini">{{ t('settings.ruleTemplateTypeIni') }}</option>
+              <option value="yaml">{{ t('settings.ruleTemplateTypeYaml') }}</option>
+            </select>
+          </label>
+        </div>
 
         <div>
           <div class="mb-1 flex items-center justify-between gap-2">
             <span class="text-xs font-semibold uppercase tracking-wide text-fg-muted">{{
-              t('settings.ruleTemplateContent')
+              selectedTemplate.type === 'yaml'
+                ? t('settings.ruleTemplateContentYaml')
+                : t('settings.ruleTemplateContent')
             }}</span>
             <button
               class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-fg-muted transition-colors hover:bg-hover hover:text-fg"

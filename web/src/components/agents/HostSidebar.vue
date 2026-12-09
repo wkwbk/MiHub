@@ -8,6 +8,7 @@ import {
   Download,
   Eye,
   EyeOff,
+  Globe,
   Info,
   Layers,
   LayoutGrid,
@@ -80,6 +81,7 @@ const emit = defineEmits<{
   upgrade: [worker: WorkerInfo];
   reconnect: [worker: WorkerInfo];
   'edit-dial': [worker: WorkerInfo];
+  'quick-bind-dns': [worker: WorkerInfo];
   delete: [worker: WorkerInfo];
 }>();
 
@@ -317,6 +319,11 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
       icon: Activity,
       action: () => emit('netdiag', wk),
     },
+    {
+      label: t('agents.telemetry.quickBindDns'),
+      icon: Globe,
+      action: () => emit('quick-bind-dns', wk),
+    },
     { type: 'separator' },
     {
       label: t('agents.telemetry.restartXray'),
@@ -353,6 +360,16 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
       },
       {
         label: t('agents.telemetry.editConnection'),
+        icon: Pencil,
+        disabled: busy,
+        action: () => emit('edit-dial', wk),
+      },
+    );
+  } else {
+    items.push(
+      { type: 'separator' },
+      {
+        label: t('agents.telemetry.editHost'),
         icon: Pencil,
         disabled: busy,
         action: () => emit('edit-dial', wk),
