@@ -37,7 +37,7 @@ const props = withDefaults(
     show: false,
     node: null,
     inspectInfo: null,
-    zIndex: 'var(--z-modal-popover)',
+    zIndex: 'var(--z-modal)',
   },
 );
 

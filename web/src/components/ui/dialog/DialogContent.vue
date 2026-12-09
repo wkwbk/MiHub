@@ -1,11 +1,13 @@
 <script lang="ts" setup>
 import type { DialogContentEmits, DialogContentProps } from 'reka-ui';
-import { DialogClose, DialogContent, DialogPortal, useForwardPropsEmits } from 'reka-ui';
+import { DialogClose, DialogContent, DialogPortal, injectDialogRootContext, useForwardProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
+import { inject, ref, watch } from 'vue';
 import { X } from '@lucide/vue';
 import { reactiveOmit } from '@vueuse/core';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/cn.js';
+import { DIALOG_LAYER_ID_KEY, getDialogStackDepth, resolveDialogZIndex, useOverlayLayer } from '../overlay-stack.js';
 import DialogOverlay from './DialogOverlay.vue';
 
 defineOptions({
@@ -55,19 +57,43 @@ const props = withDefaults(
 );
 const emits = defineEmits<DialogContentEmits>();
 
+const rootContext = injectDialogRootContext(null);
+const layerId = inject(DIALOG_LAYER_ID_KEY, Symbol('dialog-content-layer'));
+
+const isOpen = () => Boolean(rootContext ? rootContext.open.value : true);
+const { guardDismiss } = useOverlayLayer('dialog', isOpen, layerId);
+
+const resolvedZIndex = ref<string | number>(props.zIndex);
+
+watch(
+  [() => props.zIndex, () => getDialogStackDepth(layerId), isOpen],
+  ([baseZIndex, depth, open]) => {
+    if (open) {
+      resolvedZIndex.value = resolveDialogZIndex(baseZIndex, depth);
+    }
+  },
+  { immediate: true, flush: 'sync' },
+);
+
 const delegatedProps = reactiveOmit(props, 'class', 'size', 'zIndex', 'showCloseButton');
 
-const forwarded = useForwardPropsEmits(delegatedProps, emits);
+const forwarded = useForwardProps(delegatedProps);
 </script>
 
 <template>
   <DialogPortal>
-    <DialogOverlay :style="{ zIndex }" />
+    <DialogOverlay :style="{ zIndex: resolvedZIndex }" />
     <DialogContent
       :class="cn(dialogContentVariants({ size }), props.class)"
-      :style="{ zIndex }"
+      :style="{ zIndex: resolvedZIndex }"
       data-slot="dialog-content"
       v-bind="{ ...$attrs, ...forwarded }"
+      @close-auto-focus="emits('closeAutoFocus', $event)"
+      @escape-key-down="guardDismiss($event, () => emits('escapeKeyDown', $event))"
+      @focus-outside="guardDismiss($event, () => emits('focusOutside', $event))"
+      @interact-outside="guardDismiss($event, () => emits('interactOutside', $event))"
+      @open-auto-focus="emits('openAutoFocus', $event)"
+      @pointer-down-outside="guardDismiss($event, () => emits('pointerDownOutside', $event))"
     >
       <slot />
 

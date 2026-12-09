@@ -1,9 +1,10 @@
 <script lang="ts" setup>
 import type { DropdownMenuContentEmits, DropdownMenuContentProps } from 'reka-ui';
-import { DropdownMenuContent, DropdownMenuPortal, useForwardPropsEmits } from 'reka-ui';
+import { DropdownMenuContent, DropdownMenuPortal, injectDropdownMenuRootContext, useForwardProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
 import { cn } from '@/lib/cn.js';
+import { useOverlayLayer } from '../overlay-stack.js';
 
 defineOptions({
   inheritAttrs: false,
@@ -16,9 +17,12 @@ const props = withDefaults(defineProps<DropdownMenuContentProps & { class?: HTML
 });
 const emits = defineEmits<DropdownMenuContentEmits>();
 
+const rootContext = injectDropdownMenuRootContext(null);
+const { guardDismiss } = useOverlayLayer('popover', () => Boolean(rootContext ? rootContext.open.value : true));
+
 const delegatedProps = reactiveOmit(props, 'class');
 
-const forwarded = useForwardPropsEmits(delegatedProps, emits);
+const forwarded = useForwardProps(delegatedProps);
 </script>
 
 <template>
@@ -32,6 +36,12 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
       "
       data-slot="dropdown-menu-content"
       v-bind="{ ...$attrs, ...forwarded }"
+      @close-auto-focus="emits('closeAutoFocus', $event)"
+      @escape-key-down="guardDismiss($event, () => emits('escapeKeyDown', $event))"
+      @focus-outside="guardDismiss($event, () => emits('focusOutside', $event))"
+      @interact-outside="guardDismiss($event, () => emits('interactOutside', $event))"
+      @open-auto-focus="emits('openAutoFocus', $event)"
+      @pointer-down-outside="guardDismiss($event, () => emits('pointerDownOutside', $event))"
     >
       <slot />
     </DropdownMenuContent>

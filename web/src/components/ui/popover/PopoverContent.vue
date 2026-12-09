@@ -1,9 +1,10 @@
 <script lang="ts" setup>
 import type { PopoverContentEmits, PopoverContentProps } from 'reka-ui';
-import { PopoverContent, PopoverPortal, useForwardPropsEmits } from 'reka-ui';
+import { PopoverContent, PopoverPortal, injectPopoverRootContext, useForwardProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
 import { cn } from '@/lib/cn.js';
+import { useOverlayLayer } from '../overlay-stack.js';
 
 defineOptions({
   inheritAttrs: false,
@@ -16,9 +17,12 @@ const props = withDefaults(defineProps<PopoverContentProps & { class?: HTMLAttri
 });
 const emits = defineEmits<PopoverContentEmits>();
 
+const rootContext = injectPopoverRootContext(null);
+const { guardDismiss } = useOverlayLayer('popover', () => Boolean(rootContext ? rootContext.open.value : true));
+
 const delegatedProps = reactiveOmit(props, 'class');
 
-const forwarded = useForwardPropsEmits(delegatedProps, emits);
+const forwarded = useForwardProps(delegatedProps);
 </script>
 
 <template>
@@ -32,6 +36,12 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
       "
       data-slot="popover-content"
       v-bind="{ ...$attrs, ...forwarded }"
+      @close-auto-focus="emits('closeAutoFocus', $event)"
+      @escape-key-down="guardDismiss($event, () => emits('escapeKeyDown', $event))"
+      @focus-outside="guardDismiss($event, () => emits('focusOutside', $event))"
+      @interact-outside="guardDismiss($event, () => emits('interactOutside', $event))"
+      @open-auto-focus="emits('openAutoFocus', $event)"
+      @pointer-down-outside="guardDismiss($event, () => emits('pointerDownOutside', $event))"
     >
       <slot />
     </PopoverContent>

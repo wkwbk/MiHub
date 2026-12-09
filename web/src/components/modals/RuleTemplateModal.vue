@@ -12,7 +12,7 @@ withDefaults(
   }>(),
   {
     show: false,
-    zIndex: 1050000,
+    zIndex: 'var(--z-modal)',
   },
 );
 

@@ -1,9 +1,10 @@
 <script lang="ts" setup>
 import type { SelectContentEmits, SelectContentProps } from 'reka-ui';
-import { SelectContent, SelectPortal, SelectViewport, useForwardPropsEmits } from 'reka-ui';
+import { SelectContent, SelectPortal, SelectViewport, injectSelectRootContext, useForwardProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
 import { cn } from '@/lib/cn.js';
+import { useOverlayLayer } from '../overlay-stack.js';
 import { SelectScrollDownButton, SelectScrollUpButton } from '.';
 
 defineOptions({
@@ -17,9 +18,12 @@ const props = withDefaults(defineProps<SelectContentProps & { class?: HTMLAttrib
 });
 const emits = defineEmits<SelectContentEmits>();
 
+const rootContext = injectSelectRootContext(null);
+const { guardDismiss } = useOverlayLayer('popover', () => Boolean(rootContext ? rootContext.open.value : true));
+
 const delegatedProps = reactiveOmit(props, 'class');
 
-const forwarded = useForwardPropsEmits(delegatedProps, emits);
+const forwarded = useForwardProps(delegatedProps);
 </script>
 
 <template>
@@ -35,6 +39,9 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
       "
       data-slot="select-content"
       v-bind="{ ...$attrs, ...forwarded }"
+      @close-auto-focus="emits('closeAutoFocus', $event)"
+      @escape-key-down="guardDismiss($event, () => emits('escapeKeyDown', $event))"
+      @pointer-down-outside="guardDismiss($event, () => emits('pointerDownOutside', $event))"
     >
       <SelectScrollUpButton />
       <SelectViewport

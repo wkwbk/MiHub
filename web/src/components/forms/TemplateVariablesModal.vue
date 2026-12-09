@@ -25,7 +25,7 @@ withDefaults(
   }>(),
   {
     show: false,
-    zIndex: 'var(--z-modal-popover)',
+    zIndex: 'var(--z-modal)',
   },
 );
 
