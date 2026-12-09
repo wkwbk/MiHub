@@ -24,6 +24,16 @@ export interface PanelTLSCertInfo {
   fingerprintSha256: string;
 }
 
+export interface PanelManagedCertOption {
+  domain: string;
+  domains?: string[];
+  issuer?: string;
+  notAfter?: string;
+  daysLeft: number;
+  certFile: string;
+  keyFile: string;
+}
+
 export interface PanelTLSStatus {
   enabled: boolean;
   active: boolean;
@@ -71,6 +81,8 @@ const formEnabled = ref(false);
 const formCertFile = ref('');
 const formKeyFile = ref('');
 const previewCertInfo = ref<PanelTLSCertInfo | null>(null);
+const managedCerts = ref<PanelManagedCertOption[]>([]);
+const selectedManagedCertDomain = ref('');
 
 let redirectTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -117,13 +129,44 @@ function applyStatusPayload(next: Partial<PanelTLSStatus> | undefined | null): v
   formKeyFile.value = status.value.keyFile || '';
 }
 
+const activeManagedCertDomain = computed(() => {
+  const dom = selectedManagedCertDomain.value.trim();
+  if (!dom) return '';
+  const matched = managedCerts.value.find((c) => c.domain === dom);
+  if (!matched) return '';
+  if (formCertFile.value.trim() !== matched.certFile || formKeyFile.value.trim() !== matched.keyFile) {
+    return '';
+  }
+  return dom;
+});
+
+function handleSelectManagedCert(domain: string): void {
+  selectedManagedCertDomain.value = domain;
+  const matched = managedCerts.value.find((c) => c.domain === domain);
+  if (!matched) return;
+  formCertFile.value = matched.certFile;
+  formKeyFile.value = matched.keyFile;
+  if (!formEnabled.value) {
+    formEnabled.value = true;
+  }
+}
+
 async function loadStatus(): Promise<void> {
   loading.value = true;
   try {
-    const res = await request<{ success?: boolean; tls?: PanelTLSStatus }>(API_ENDPOINTS.SYSTEM_TLS);
+    const res = await request<{
+      success?: boolean;
+      tls?: PanelTLSStatus;
+      managedCerts?: PanelManagedCertOption[];
+    }>(API_ENDPOINTS.SYSTEM_TLS);
     if (res?.tls) {
       applyStatusPayload(res.tls);
     }
+    managedCerts.value = Array.isArray(res?.managedCerts) ? res.managedCerts : [];
+    const matched = managedCerts.value.find(
+      (c) => c.certFile === formCertFile.value.trim() && c.keyFile === formKeyFile.value.trim(),
+    );
+    selectedManagedCertDomain.value = matched?.domain || '';
   } catch {
     // Non-fatal on initial load (e.g. partial mocks)
   } finally {
@@ -140,11 +183,16 @@ async function handleVerifyPaths(): Promise<void> {
   }
   testing.value = true;
   try {
+    const managedDomain = activeManagedCertDomain.value;
     const res = await request<{ success?: boolean; certInfo?: PanelTLSCertInfo; message?: string; error?: string }>(
       API_ENDPOINTS.SYSTEM_TLS_TEST,
       {
         method: 'POST',
-        body: JSON.stringify({ certFile, keyFile }),
+        body: JSON.stringify({
+          certFile,
+          keyFile,
+          ...(managedDomain ? { managedCertDomain: managedDomain } : {}),
+        }),
       },
     );
     if (res?.success === false) {
@@ -169,6 +217,7 @@ async function handleSaveTls(): Promise<void> {
   }
   saving.value = true;
   try {
+    const managedDomain = activeManagedCertDomain.value;
     const res = await request<{
       success?: boolean;
       appliedImmediately?: boolean;
@@ -182,6 +231,7 @@ async function handleSaveTls(): Promise<void> {
         enabled: formEnabled.value,
         certFile,
         keyFile,
+        ...(managedDomain ? { managedCertDomain: managedDomain } : {}),
       }),
     });
     if (res?.success === false) {
@@ -365,6 +415,25 @@ onUnmounted(clearRedirectTimer);
           data-testid="panel-tls-enable-switch"
           @update:model-value="formEnabled = Boolean($event)"
         />
+      </div>
+
+      <div v-if="!isLocked && managedCerts.length > 0" class="rounded-md border border-line bg-inset/40 p-3 space-y-1.5">
+        <Label class="text-xs font-medium text-fg" for="panel-tls-managed-cert-select">
+          {{ t('systemSettings.panelTlsManagedCertLabel') }}
+        </Label>
+        <select
+          id="panel-tls-managed-cert-select"
+          :value="activeManagedCertDomain"
+          class="w-full h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg focus:border-line-strong focus:outline-none"
+          data-testid="panel-tls-managed-cert-select"
+          @change="handleSelectManagedCert(($event.target as HTMLSelectElement).value)"
+        >
+          <option value="">{{ t('systemSettings.panelTlsManagedCertManualOption') }}</option>
+          <option v-for="mc in managedCerts" :key="mc.domain" :value="mc.domain">
+            {{ t('systemSettings.panelTlsManagedCertOption', { domain: mc.domain, days: mc.daysLeft }) }}
+          </option>
+        </select>
+        <p class="text-[11px] text-fg-muted">{{ t('systemSettings.panelTlsManagedCertHint') }}</p>
       </div>
 
       <div class="grid gap-4 md:grid-cols-2">

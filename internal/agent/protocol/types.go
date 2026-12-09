@@ -11,10 +11,12 @@ type CoreRuntimeStatus struct {
 
 // WorkerInfo describes a connected headless worker agent.
 type WorkerInfo struct {
-	ID                string                       `json:"id"`
-	Name              string                       `json:"name"`
-	Region            string                       `json:"region,omitempty"`
-	PublicHost        string                       `json:"publicHost"`
+	ID                 string                       `json:"id"`
+	Name               string                       `json:"name"`
+	Region             string                       `json:"region,omitempty"`
+	PublicHost         string                       `json:"publicHost"`
+	ReportedPublicHost string                       `json:"reportedPublicHost,omitempty"`
+	PublicHostOverride bool                         `json:"publicHostOverride,omitempty"`
 	OS                string                       `json:"os"`
 	Arch              string                       `json:"arch"`
 	Version           string                       `json:"version"`
@@ -95,9 +97,11 @@ type ManagedCertInfo struct {
 	Method          string   `json:"method,omitempty"`
 	DNSProviderID   string   `json:"dnsProviderId,omitempty"`
 	DNSProviderName string   `json:"dnsProviderName,omitempty"`
-	AutoRenew       bool     `json:"autoRenew"`
-	LastError       string   `json:"lastError,omitempty"`
-	TargetWorkerIDs []string `json:"targetWorkerIds,omitempty"`
+	AutoRenew          bool     `json:"autoRenew"`
+	AutoSyncNewWorkers bool     `json:"autoSyncNewWorkers,omitempty"`
+	UsedByPanelTLS     bool     `json:"usedByPanelTls,omitempty"`
+	LastError          string   `json:"lastError,omitempty"`
+	TargetWorkerIDs    []string `json:"targetWorkerIds,omitempty"`
 }
 
 // HostMetrics carries real-time host resource and network throughput stats.
@@ -816,6 +820,7 @@ type UpsertInboundRequest struct {
 	ProtocolSettings    map[string]any            `json:"protocolSettings,omitempty"`
 	Clients             []ClientSpec              `json:"clients,omitempty"`
 	RelayTargetWorkerID string                    `json:"relayTargetWorkerId,omitempty"`
+	ManagedCertDomain   string                    `json:"managedCertDomain,omitempty"`
 }
 
 // RealityScanRequest triggers a single REALITY target probe or batch candidate discovery.

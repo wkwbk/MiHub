@@ -385,6 +385,26 @@ func (s *MasterServer) pushPendingConfigAndCommands(sess *workerSession, workerI
 	}
 	s.mu.Unlock()
 
+	syncCertCmds := make([]protocol.WorkerCommand, 0, len(cmds))
+	otherCmds := make([]protocol.WorkerCommand, 0, len(cmds))
+	for _, cmd := range cmds {
+		if cmd.Action == "sync_cert" {
+			syncCertCmds = append(syncCertCmds, cmd)
+		} else {
+			otherCmds = append(otherCmds, cmd)
+		}
+	}
+
+	for i, cmd := range syncCertCmds {
+		if err := sess.send(protocol.WSMsgCommand, cmd); err != nil {
+			unsent := make([]protocol.WorkerCommand, 0, len(syncCertCmds)-i+len(otherCmds))
+			unsent = append(unsent, syncCertCmds[i:]...)
+			unsent = append(unsent, otherCmds...)
+			s.requeueWorkerCommands(workerID, unsent)
+			return err
+		}
+	}
+
 	if needConfig && snap.needsUpdate {
 		renderedConfig, renderedSingboxConfig, portHoppingRules, sniMuxConfigs, err := renderWorkerHeartbeatConfigs(&snap, nowMs)
 		if err != nil {
@@ -399,7 +419,7 @@ func (s *MasterServer) pushPendingConfigAndCommands(sess *workerSession, workerI
 				SniMux:        sniMuxConfigs,
 			})
 			if err != nil {
-				s.requeueWorkerCommands(workerID, cmds)
+				s.requeueWorkerCommands(workerID, otherCmds)
 				return err
 			}
 			sess.lastRenderFailedVer.Store(0)
@@ -407,9 +427,9 @@ func (s *MasterServer) pushPendingConfigAndCommands(sess *workerSession, workerI
 		}
 	}
 
-	for i, cmd := range cmds {
+	for i, cmd := range otherCmds {
 		if err := sess.send(protocol.WSMsgCommand, cmd); err != nil {
-			s.requeueWorkerCommands(workerID, cmds[i:])
+			s.requeueWorkerCommands(workerID, otherCmds[i:])
 			return err
 		}
 	}

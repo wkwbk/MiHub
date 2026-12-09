@@ -73,15 +73,21 @@ detect_arch() {
 resolve_release_tag() {
   if [[ "$VERSION" != "latest" && -n "$VERSION" ]]; then printf '%s' "$VERSION"; return; fi
   local tag="" eff=""
-  tag="$(curl -fsSL -H "Accept: application/vnd.github+json" -H "User-Agent: mihub-worker-installer" \
-    "https://api.github.com/repos/${REPO}/releases/latest" 2>/dev/null \
-    | sed -n -E 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' | head -n 1 || true)"
-  if [[ -z "$tag" ]]; then
-    eff="$(curl -fsSLI -o /dev/null -w '%{url_effective}' --max-time 10 "$(gh_url "https://github.com/${REPO}/releases/latest")" 2>/dev/null || true)"
+  if [[ -n "$GITHUB_PROXY" ]]; then
+    eff="$(curl -fsSLI -o /dev/null -w '%{url_effective}' --connect-timeout 8 --max-time 15 "$(gh_url "https://github.com/${REPO}/releases/latest")" 2>/dev/null || true)"
     [[ "$eff" =~ /releases/tag/([^/?#]+) ]] && tag="${BASH_REMATCH[1]}"
   fi
   if [[ -z "$tag" ]]; then
-    tag="$(curl -fsSL -H "Accept: application/vnd.github+json" -H "User-Agent: mihub-worker-installer" \
+    tag="$(curl -fsSL --connect-timeout 8 --max-time 15 -H "Accept: application/vnd.github+json" -H "User-Agent: mihub-worker-installer" \
+      "https://api.github.com/repos/${REPO}/releases/latest" 2>/dev/null \
+      | sed -n -E 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' | head -n 1 || true)"
+  fi
+  if [[ -z "$tag" ]]; then
+    eff="$(curl -fsSLI -o /dev/null -w '%{url_effective}' --connect-timeout 8 --max-time 15 "$(gh_url "https://github.com/${REPO}/releases/latest")" 2>/dev/null || true)"
+    [[ "$eff" =~ /releases/tag/([^/?#]+) ]] && tag="${BASH_REMATCH[1]}"
+  fi
+  if [[ -z "$tag" ]]; then
+    tag="$(curl -fsSL --connect-timeout 8 --max-time 15 -H "Accept: application/vnd.github+json" -H "User-Agent: mihub-worker-installer" \
       "https://api.github.com/repos/${REPO}/releases?per_page=20" 2>/dev/null \
       | sed -n -E 's/.*"tag_name"[[:space:]]*:[[:space:]]*"(v[0-9][^"]+)".*/\1/p' | head -n 1 || true)"
   fi

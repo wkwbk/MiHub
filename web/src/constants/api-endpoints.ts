@@ -185,6 +185,8 @@ export const AGENT_PATHS = {
     `${API_ENDPOINTS.AGENT_CLOUDFLARE_ZONES}/${encodeURIComponent(zoneId)}/dns/${encodeURIComponent(recordId)}`,
   cloudflareZoneDnsBatch: (zoneId: string) =>
     `${API_ENDPOINTS.AGENT_CLOUDFLARE_ZONES}/${encodeURIComponent(zoneId)}/dns/batch`,
+  cloudflareZoneDnsUpsert: (zoneId: string) =>
+    `${API_ENDPOINTS.AGENT_CLOUDFLARE_ZONES}/${encodeURIComponent(zoneId)}/dns/upsert`,
   cloudflareZoneDnsExport: (zoneId: string) =>
     `${API_ENDPOINTS.AGENT_CLOUDFLARE_ZONES}/${encodeURIComponent(zoneId)}/dns/export`,
   cloudflareZoneDnsImport: (zoneId: string) =>

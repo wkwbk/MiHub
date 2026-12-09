@@ -523,3 +523,130 @@ func TestWorkerListenSelfSignedTLSZeroConfig(t *testing.T) {
 		t.Fatalf("listen server returned error on shutdown: %v", err)
 	}
 }
+
+func generateTestSyncCertPEM(t *testing.T, domain string) (string, string) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("GenerateKey: %v", err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(101),
+		Subject:      pkix.Name{CommonName: domain},
+		DNSNames:     []string{domain},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(48 * time.Hour),
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatalf("CreateCertificate: %v", err)
+	}
+	keyDER, err := x509.MarshalECPrivateKey(key)
+	if err != nil {
+		t.Fatalf("MarshalECPrivateKey: %v", err)
+	}
+	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
+	return string(certPEM), string(keyPEM)
+}
+
+func TestWorkerSyncCertClearsFailedConfigAndRetries(t *testing.T) {
+	ackCh := make(chan protocol.WorkerConfigAck, 4)
+	cmdResCh := make(chan protocol.CommandResult, 4)
+	certPEM, keyPEM := generateTestSyncCertPEM(t, "retry.example.com")
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
+		if err != nil {
+			return
+		}
+		defer conn.CloseNow()
+		ctx := r.Context()
+
+		env, err := protocol.ReadWSMessage(ctx, conn)
+		if err != nil || env.Type != protocol.WSMsgRegister {
+			return
+		}
+		_ = protocol.WriteWSMessage(ctx, conn, protocol.WSMsgRegisterAck, protocol.WorkerRegisterAck{
+			OK:            true,
+			WorkerID:      "wk-sync-retry",
+			ConfigVersion: 2,
+		})
+		_ = protocol.WriteWSMessage(ctx, conn, protocol.WSMsgCommand, protocol.WorkerCommand{
+			ID:      "cmd-sync-retry",
+			Action:  "sync_cert",
+			Domain:  "retry.example.com",
+			CertPEM: certPEM,
+			KeyPEM:  keyPEM,
+		})
+
+		for {
+			msg, rErr := protocol.ReadWSMessage(ctx, conn)
+			if rErr != nil {
+				return
+			}
+			switch msg.Type {
+			case protocol.WSMsgConfigAck:
+				var ack protocol.WorkerConfigAck
+				_ = json.Unmarshal(msg.Payload, &ack)
+				ackCh <- ack
+			case protocol.WSMsgCommandResult:
+				var res protocol.CommandResult
+				_ = json.Unmarshal(msg.Payload, &res)
+				cmdResCh <- res
+			}
+		}
+	}))
+	defer srv.Close()
+
+	wsURL, _ := protocol.HTTPToWSURL(srv.URL, "/api/v1/worker/ws", true)
+	rt := newTestWorkerRuntime(t, workerRuntimeConfig{
+		Mode:           "pull",
+		MasterURL:      wsURL,
+		HTTPMasterBase: srv.URL,
+		Token:          "tok-retry",
+		WorkerID:       "wk-sync-retry",
+		WorkerName:     "SyncRetryNode",
+	})
+	rt.verMu.Lock()
+	rt.lastFailedVersion = 2
+	rt.latestPush = &protocol.WorkerConfigPush{
+		ConfigVersion: 2,
+		XrayConfig:    `{"inbounds":[]}`,
+		SingboxConfig: `{"inbounds":[]}`,
+	}
+	rt.verMu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	rt.startBackground(ctx)
+
+	go func() {
+		conn, _, err := websocket.Dial(ctx, wsURL, nil)
+		if err != nil {
+			return
+		}
+		_ = rt.runSession(ctx, conn, func() {})
+		_ = conn.CloseNow()
+	}()
+
+	var gotCmdRes bool
+	var gotAck bool
+	for !gotCmdRes || !gotAck {
+		select {
+		case res := <-cmdResCh:
+			if res.Action == "sync_cert" && res.OK {
+				gotCmdRes = true
+			}
+		case ack := <-ackCh:
+			if ack.ConfigVersion == 2 && ack.OK && ack.AppliedVersion == 2 {
+				gotAck = true
+			}
+		case <-ctx.Done():
+			t.Fatalf("timed out waiting for sync_cert + retried config ack (gotCmdRes=%v gotAck=%v)", gotCmdRes, gotAck)
+		}
+	}
+
+	cancel()
+	rt.waitBackground()
+}

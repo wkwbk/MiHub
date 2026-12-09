@@ -398,6 +398,75 @@ func (c *Client) DeleteDNSRecord(ctx context.Context, zoneID, recordID string) e
 	return err
 }
 
+// ListDNSRecordsByName lists DNS records in zoneID matching recordType (optional) and exact FQDN name.
+func (c *Client) ListDNSRecordsByName(ctx context.Context, zoneID, recordType, name string) ([]DNSRecord, error) {
+	zid := strings.TrimSpace(zoneID)
+	recType := strings.ToUpper(strings.TrimSpace(recordType))
+	cleanName := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(name), "."))
+	if zid == "" || cleanName == "" {
+		return nil, fmt.Errorf("zoneID and name are required")
+	}
+	matches := make([]DNSRecord, 0)
+	for page := 1; page <= 20; page++ {
+		q := url.Values{}
+		q.Set("per_page", "100")
+		q.Set("page", fmt.Sprintf("%d", page))
+		q.Set("name", cleanName)
+		if recType != "" {
+			q.Set("type", recType)
+		}
+		reqPath := fmt.Sprintf("/zones/%s/dns_records?%s", url.PathEscape(zid), q.Encode())
+		env, err := doJSONEnvelope[[]DNSRecord](ctx, c, http.MethodGet, reqPath, nil)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range env.Result {
+			rt := strings.ToUpper(strings.TrimSpace(r.Type))
+			rn := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(r.Name), "."))
+			if rn != cleanName {
+				continue
+			}
+			if recType != "" && rt != recType {
+				continue
+			}
+			r.Type = rt
+			matches = append(matches, r)
+		}
+		if env.ResultInfo == nil || env.ResultInfo.TotalPages <= page || len(env.Result) == 0 {
+			break
+		}
+	}
+	return matches, nil
+}
+
+// UpsertDNSRecord updates the existing record matching (type, name) in zoneID, or creates one if absent.
+func (c *Client) UpsertDNSRecord(ctx context.Context, zoneID string, rec DNSRecord) (*DNSRecord, string, error) {
+	zid := strings.TrimSpace(zoneID)
+	if zid == "" {
+		return nil, "", fmt.Errorf("zoneID is required")
+	}
+	norm, err := normalizeRecordInput(rec, true)
+	if err != nil {
+		return nil, "", err
+	}
+	matches, err := c.ListDNSRecordsByName(ctx, zid, norm.Type, norm.Name)
+	if err != nil {
+		return nil, "", err
+	}
+	if len(matches) == 0 {
+		created, err := c.CreateDNSRecord(ctx, zid, norm)
+		if err != nil {
+			return nil, "", err
+		}
+		return created, "created", nil
+	}
+	updated, err := c.UpdateDNSRecord(ctx, zid, matches[0].ID, rec)
+	if err != nil {
+		return nil, "", err
+	}
+	return updated, "updated", nil
+}
+
 const maxBatchOpsPerRequest = 200
 
 // BatchDeleteItem identifies a DNS record to delete in a Cloudflare batch request.

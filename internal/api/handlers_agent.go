@@ -48,7 +48,8 @@ func isAgentWriteSyncRoute(method, subPath string) (isSync bool, isInboundCreate
 	if method == http.MethodPost || method == http.MethodPut || method == http.MethodDelete {
 		if strings.HasPrefix(subPath, "/inbounds") ||
 			strings.HasPrefix(subPath, "/users") ||
-			strings.HasPrefix(subPath, "/hosts") {
+			strings.HasPrefix(subPath, "/hosts") ||
+			(method == http.MethodPost && strings.HasSuffix(subPath, "/dns/upsert")) {
 			return true, false, false
 		}
 	}
@@ -72,6 +73,7 @@ func (rt *Router) handleAgentConfig(w http.ResponseWriter, r *http.Request) {
 	if rt.master != nil {
 		workerToken = strings.TrimSpace(rt.master.WorkerToken())
 	}
+	_, ghProxy := rt.resolveSavedGitHubConfig(r.Context())
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
 		"config": map[string]any{
@@ -79,6 +81,7 @@ func (rt *Router) handleAgentConfig(w http.ResponseWriter, r *http.Request) {
 			"endpoint":    rt.resolveAgentEndpoint(r),
 			"hasToken":    workerToken != "",
 			"workerToken": workerToken,
+			"githubProxy": ghProxy,
 		},
 	})
 }
@@ -99,7 +102,7 @@ func (rt *Router) handleAgentControlPlane(w http.ResponseWriter, r *http.Request
 	}
 
 	isSync, isInboundCreate, isWorkerDelete := isAgentWriteSyncRoute(r.Method, subPath)
-	isMutating := r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodDelete
+	isMutating := r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch || r.Method == http.MethodDelete
 	if !isSync {
 		if r.Method == http.MethodPost && subPath == "/probe" {
 			rt.handleAgentProbeControlPlane(w, r, cloned)

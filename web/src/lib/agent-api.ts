@@ -348,6 +348,25 @@ export function batchAgentCloudflareDns<T = unknown>(
   return postJSON<T>(withProviderQuery(AGENT_PATHS.cloudflareZoneDnsBatch(zoneId), providerId), payload);
 }
 
+export interface CloudflareUpsertDnsPayload {
+  type: string;
+  name: string;
+  content: string;
+  ttl?: number;
+  proxied?: boolean;
+  comment?: string;
+  workerId?: string;
+  syncWorkerPublicHost?: boolean;
+}
+
+export function upsertAgentCloudflareDns<T = unknown>(
+  zoneId: string,
+  payload: CloudflareUpsertDnsPayload,
+  providerId?: string,
+): Promise<T> {
+  return postJSON<T>(withProviderQuery(AGENT_PATHS.cloudflareZoneDnsUpsert(zoneId), providerId), payload);
+}
+
 export interface CloudflareImportDnsPayload {
   content: string;
   filename?: string;
@@ -384,6 +403,16 @@ export function pushAgentCert<T = unknown>(domain: string, payload: unknown): Pr
 
 export function renewAgentCert<T = unknown>(domain: string): Promise<T> {
   return postJSON<T>(AGENT_PATHS.certRenew(domain), {});
+}
+
+export function patchAgentCert<T = unknown>(
+  domain: string,
+  payload: { autoRenew?: boolean; autoSyncNewWorkers?: boolean },
+): Promise<T> {
+  return request<T>(AGENT_PATHS.cert(domain), {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
 }
 
 export function deleteAgentCert<T = unknown>(domain: string): Promise<T> {

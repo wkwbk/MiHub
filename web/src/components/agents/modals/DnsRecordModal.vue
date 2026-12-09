@@ -2,7 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue';
 import { Cloud, Link2, Loader2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
-import { saveAgentCloudflareDns } from '@/lib/agent-api.js';
+import { saveAgentCloudflareDns, upsertAgentCloudflareDns } from '@/lib/agent-api.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
@@ -19,12 +19,14 @@ const props = withDefaults(
     workers: WorkerInfo[];
     hideIp?: boolean;
     editingRecord?: CloudflareDnsRecord | null;
+    initialWorkerId?: string;
   }>(),
   {
     mode: 'record',
     providerId: '',
     hideIp: false,
     editingRecord: null,
+    initialWorkerId: '',
   },
 );
 
@@ -39,6 +41,7 @@ const { t } = useI18n();
 const bindWorkerId = ref('');
 const bindSubdomain = ref('');
 const bindProxied = ref(false);
+const bindSyncWorkerHost = ref(true);
 const saving = ref(false);
 
 const recordForm = reactive({
@@ -57,11 +60,21 @@ const dnsTypeOptions = computed(() => [
   { value: 'TXT', label: t('agents.modals.cloudflare.typeTxt') },
 ]);
 
+const selectedBindWorker = computed(() => props.workers.find((w) => w.id === bindWorkerId.value) || null);
+const selectedBindTargetHost = computed(() => {
+  const wk = selectedBindWorker.value;
+  if (!wk) return '';
+  return (wk.reportedPublicHost || wk.publicHost || '').trim();
+});
+
 const workerOptions = computed(() =>
-  props.workers.map((wk) => ({
-    value: wk.id,
-    label: `${wk.name} (${formatPublicHost(wk.publicHost, props.hideIp)})`,
-  })),
+  props.workers.map((wk) => {
+    const rawHost = (wk.reportedPublicHost || wk.publicHost || '').trim();
+    return {
+      value: wk.id,
+      label: `${wk.name} (${formatPublicHost(rawHost, props.hideIp)})`,
+    };
+  }),
 );
 
 function inferDnsRecordType(host: string): 'A' | 'AAAA' | 'CNAME' {
@@ -72,13 +85,29 @@ function inferDnsRecordType(host: string): 'A' | 'AAAA' | 'CNAME' {
 }
 
 watch(
-  () => [props.show, props.mode, props.editingRecord] as const,
-  ([open, mode, rec]) => {
+  () => [props.show, props.mode, props.editingRecord, props.initialWorkerId] as const,
+  ([open, mode, rec, initialWid]) => {
     if (!open) return;
     if (mode === 'quick-bind') {
-      bindWorkerId.value = props.workers[0]?.id || '';
-      bindSubdomain.value = '';
+      const preferred =
+        initialWid && props.workers.some((w) => w.id === initialWid) ? initialWid : props.workers[0]?.id || '';
+      bindWorkerId.value = preferred;
+      const matchedWk = props.workers.find((w) => w.id === preferred);
+      const zoneName = props.zone?.name || '';
+      const wkPub = (matchedWk?.publicHost || '').trim().toLowerCase();
+      if (zoneName && wkPub && matchedWk?.reportedPublicHost && wkPub !== matchedWk.reportedPublicHost.trim().toLowerCase()) {
+        if (wkPub === zoneName.toLowerCase()) {
+          bindSubdomain.value = '@';
+        } else if (wkPub.endsWith(`.${zoneName.toLowerCase()}`)) {
+          bindSubdomain.value = wkPub.slice(0, wkPub.length - zoneName.length - 1);
+        } else {
+          bindSubdomain.value = '';
+        }
+      } else {
+        bindSubdomain.value = '';
+      }
       bindProxied.value = false;
+      bindSyncWorkerHost.value = true;
       return;
     }
     if (rec) {
@@ -108,26 +137,33 @@ async function submitQuickBind() {
     emit('flash', t('agents.modals.cloudflare.zoneRequired'), true);
     return;
   }
-  if (!wk || !wk.publicHost.trim()) {
+  const targetHost = (wk?.reportedPublicHost || wk?.publicHost || '').trim();
+  if (!wk || !targetHost) {
     emit('flash', t('agents.modals.cloudflare.workerHostMissing'), true);
     return;
   }
   const prefix = bindSubdomain.value.trim().replace(/\.+$/, '');
   const fullName =
     !prefix || prefix === '@' ? zone.name : prefix.endsWith(`.${zone.name}`) ? prefix : `${prefix}.${zone.name}`;
-  const recType = inferDnsRecordType(wk.publicHost);
+  const recType = inferDnsRecordType(targetHost);
 
   saving.value = true;
   try {
-    const res = await saveAgentCloudflareDns<{ success: boolean; error?: string }>(
+    const res = await upsertAgentCloudflareDns<{
+      success: boolean;
+      action?: string;
+      workerUpdated?: boolean;
+      error?: string;
+    }>(
       zone.id,
-      null,
       {
         type: recType,
         name: fullName,
-        content: wk.publicHost.trim(),
+        content: targetHost,
         ttl: 1,
         proxied: bindProxied.value,
+        workerId: wk.id,
+        syncWorkerPublicHost: bindSyncWorkerHost.value,
       },
       props.providerId || undefined,
     );
@@ -135,7 +171,18 @@ async function submitQuickBind() {
       emit('flash', res.error || t('agents.modals.cloudflare.bindFailed'), true);
       return;
     }
-    emit('flash', t('agents.modals.cloudflare.bindSuccess', { name: fullName, type: recType, worker: wk.name }));
+    if (res.workerUpdated) {
+      emit(
+        'flash',
+        t('agents.modals.cloudflare.bindSuccessWithWorkerSync', {
+          name: fullName,
+          type: recType,
+          worker: wk.name,
+        }),
+      );
+    } else {
+      emit('flash', t('agents.modals.cloudflare.bindSuccess', { name: fullName, type: recType, worker: wk.name }));
+    }
     emit('saved');
     emit('update:show', false);
   } catch (err) {
@@ -248,12 +295,25 @@ function handleSubmit() {
             </div>
           </label>
 
-          <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
-            <Switch v-model="bindProxied" />
-            <span class="text-xs font-medium text-fg-muted">{{
-              t('agents.modals.cloudflare.enableProxiedLabel')
-            }}</span>
-          </label>
+          <div v-if="selectedBindTargetHost" class="rounded-md border border-line/70 bg-inset/50 px-3 py-2 text-[11px] font-mono text-fg-muted">
+            {{ t('agents.modals.cloudflare.quickBindTargetIpLabel') }}:
+            <span class="text-fg font-semibold">{{ formatPublicHost(selectedBindTargetHost, props.hideIp) }}</span>
+          </div>
+
+          <div class="space-y-2">
+            <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+              <Switch v-model="bindProxied" />
+              <span class="text-xs font-medium text-fg-muted">{{
+                t('agents.modals.cloudflare.enableProxiedLabel')
+              }}</span>
+            </label>
+            <label class="flex items-center gap-2.5 cursor-pointer select-none">
+              <Switch v-model="bindSyncWorkerHost" data-testid="dns-quick-bind-sync-host-switch" />
+              <span class="text-xs font-medium text-fg-muted">{{
+                t('agents.modals.cloudflare.syncWorkerHostLabel')
+              }}</span>
+            </label>
+          </div>
         </div>
 
         <div v-else class="space-y-3.5 text-xs">

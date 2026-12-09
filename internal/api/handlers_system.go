@@ -127,9 +127,24 @@ func (rt *Router) handleHealth(w http.ResponseWriter, r *http.Request) {
 }
 
 type panelTLSRequest struct {
-	Enabled  bool   `json:"enabled"`
-	CertFile string `json:"certFile"`
-	KeyFile  string `json:"keyFile"`
+	Enabled           bool   `json:"enabled"`
+	CertFile          string `json:"certFile"`
+	KeyFile           string `json:"keyFile"`
+	ManagedCertDomain string `json:"managedCertDomain,omitempty"`
+}
+
+func (rt *Router) resolvePanelTLSPaths(req panelTLSRequest) (string, string, int, string) {
+	if dom := strings.TrimSpace(req.ManagedCertDomain); dom != "" {
+		if rt.master == nil {
+			return "", "", http.StatusServiceUnavailable, "Agent Master 尚未就绪，无法解析托管证书"
+		}
+		cf, kf, ok := rt.master.ResolveManagedCertPaths(dom)
+		if !ok {
+			return "", "", http.StatusNotFound, "Master 托管证书不存在或文件缺失"
+		}
+		return cf, kf, 0, ""
+	}
+	return strings.TrimSpace(req.CertFile), strings.TrimSpace(req.KeyFile), 0, ""
 }
 
 func (rt *Router) handleSystemTLS(w http.ResponseWriter, r *http.Request) {
@@ -141,26 +156,41 @@ func (rt *Router) handleSystemTLS(w http.ResponseWriter, r *http.Request) {
 	case http.MethodGet:
 		w.Header().Set("Cache-Control", "no-store")
 		status := rt.system.GetPanelTLSStatus(r.Context())
+		managedCerts := make([]any, 0)
+		if rt.master != nil {
+			for _, item := range rt.master.ListManagedCertsForPanelTLS() {
+				managedCerts = append(managedCerts, item)
+			}
+		}
 		writeJSON(w, http.StatusOK, map[string]any{
-			"success": true,
-			"tls":     status,
+			"success":      true,
+			"tls":          status,
+			"managedCerts": managedCerts,
 		})
 	case http.MethodPut, http.MethodPost:
 		var req panelTLSRequest
 		if !decodeSystemJSON(w, r, &req) {
 			return
 		}
+		certFile, keyFile, code, errMsg := rt.resolvePanelTLSPaths(req)
+		if errMsg != "" {
+			writeSystemFail(w, code, errMsg)
+			return
+		}
 		res, err := rt.system.SavePanelTLS(
 			r.Context(),
 			req.Enabled,
-			strings.TrimSpace(req.CertFile),
-			strings.TrimSpace(req.KeyFile),
+			certFile,
+			keyFile,
 		)
 		if err != nil {
 			rt.writeSystemControlErr(w, "system.tls.save", err)
 			return
 		}
-		rt.recordAudit(r, "system", "tls.update", "panel", "success", map[string]any{"enabled": req.Enabled})
+		rt.recordAudit(r, "system", "tls.update", "panel", "success", map[string]any{
+			"enabled":           req.Enabled,
+			"managedCertDomain": strings.TrimSpace(req.ManagedCertDomain),
+		})
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success":            true,
 			"appliedImmediately": res.AppliedImmediately,
@@ -186,7 +216,12 @@ func (rt *Router) handleSystemTLSTest(w http.ResponseWriter, r *http.Request) {
 	if !decodeSystemJSON(w, r, &req) {
 		return
 	}
-	info, err := rt.system.TestPanelTLS(strings.TrimSpace(req.CertFile), strings.TrimSpace(req.KeyFile))
+	certFile, keyFile, code, errMsg := rt.resolvePanelTLSPaths(req)
+	if errMsg != "" {
+		writeSystemFail(w, code, errMsg)
+		return
+	}
+	info, err := rt.system.TestPanelTLS(certFile, keyFile)
 	if err != nil {
 		rt.writeSystemControlErr(w, "system.tls.test", err)
 		return

@@ -16,6 +16,7 @@ const props = defineProps<{
   endpoint: string;
   hasToken: boolean;
   tempToken?: string;
+  githubProxy?: string;
   editingWorker?: WorkerInfo | null;
 }>();
 
@@ -39,6 +40,9 @@ const onboardForm = reactive({
   region: '',
   id: '',
   publicHost: '',
+  githubProxy: '',
+  proxyUrl: '',
+  tlsInsecure: false,
   withSingbox: false,
 });
 
@@ -102,6 +106,9 @@ function resetForms() {
     dialForm.withSingbox = Boolean(wk.singboxInstalled);
   } else {
     onboardMode.value = 'pull';
+    onboardForm.githubProxy = (props.githubProxy || '').trim();
+    onboardForm.proxyUrl = '';
+    onboardForm.tlsInsecure = false;
     dialTlsMode.value = 'self-signed';
     dialForm.name = '';
     dialForm.region = '';
@@ -199,6 +206,17 @@ const effectiveDialTokenSnippet = computed(() => {
   return '<YOUR_WORKER_TOKEN>';
 });
 
+function applyGitHubProxyPrefix(rawUrl: string, proxyPrefix: string): string {
+  const cleanProxy = proxyPrefix.trim();
+  if (!cleanProxy) return rawUrl;
+  const normalized = cleanProxy.endsWith('/') ? cleanProxy : `${cleanProxy}/`;
+  return `${normalized}${rawUrl}`;
+}
+
+const effectiveInstallScriptUrl = computed(() =>
+  applyGitHubProxyPrefix(INSTALL_WORKER_SCRIPT_URL, onboardForm.githubProxy),
+);
+
 const onboardArgsSnippet = computed(() => {
   const master = escapeDoubleQuoted(props.endpoint.trim() || 'https://master.example.com');
   const token = escapeDoubleQuoted((props.tempToken || '').trim() || '<YOUR_WORKER_TOKEN>');
@@ -207,12 +225,17 @@ const onboardArgsSnippet = computed(() => {
   if (onboardForm.region.trim()) parts.push(`--region "${escapeDoubleQuoted(onboardForm.region.trim())}"`);
   if (onboardForm.id.trim()) parts.push(`--id "${escapeDoubleQuoted(onboardForm.id.trim())}"`);
   if (onboardForm.publicHost.trim()) parts.push(`--public-host "${escapeDoubleQuoted(onboardForm.publicHost.trim())}"`);
+  if (onboardForm.githubProxy.trim()) {
+    parts.push(`--github-proxy "${escapeDoubleQuoted(onboardForm.githubProxy.trim())}"`);
+  }
+  if (onboardForm.proxyUrl.trim()) parts.push(`--proxy "${escapeDoubleQuoted(onboardForm.proxyUrl.trim())}"`);
+  if (onboardForm.tlsInsecure) parts.push('--tls-insecure');
   if (onboardForm.withSingbox) parts.push('--with-singbox');
   return parts.join(' ');
 });
 
 const onboardInstallSnippet = computed(
-  () => `curl -fsSL ${INSTALL_WORKER_SCRIPT_URL} | sudo bash -s -- ${onboardArgsSnippet.value}`,
+  () => `curl -fsSL ${effectiveInstallScriptUrl.value} | sudo bash -s -- ${onboardArgsSnippet.value}`,
 );
 
 const onboardEnvSnippet = computed(() => {
@@ -224,6 +247,9 @@ const onboardEnvSnippet = computed(() => {
   ];
   if (onboardForm.id.trim()) lines.push(`MIHUB_WORKER_ID=${onboardForm.id.trim()}`);
   if (onboardForm.publicHost.trim()) lines.push(`MIHUB_PUBLIC_HOST=${onboardForm.publicHost.trim()}`);
+  if (onboardForm.githubProxy.trim()) lines.push(`MIHUB_GITHUB_PROXY=${onboardForm.githubProxy.trim()}`);
+  if (onboardForm.proxyUrl.trim()) lines.push(`MIHUB_WORKER_PROXY=${onboardForm.proxyUrl.trim()}`);
+  if (onboardForm.tlsInsecure) lines.push('MIHUB_WORKER_TLS_INSECURE=true');
   return lines.join('\n');
 });
 
@@ -493,14 +519,46 @@ async function saveDialWorker() {
                   type="text"
                 />
               </label>
+              <label class="space-y-1">
+                <span class="block text-fg-muted">{{ t('agents.modals.onboard.githubProxyLabel') }}</span>
+                <input
+                  v-model="onboardForm.githubProxy"
+                  :placeholder="t('agents.modals.onboard.githubProxyPlaceholder')"
+                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                  data-testid="onboard-github-proxy-input"
+                  type="text"
+                />
+              </label>
+              <label class="space-y-1">
+                <span class="block text-fg-muted">{{ t('agents.modals.onboard.pullProxyLabel') }}</span>
+                <input
+                  v-model="onboardForm.proxyUrl"
+                  :placeholder="t('agents.modals.onboard.pullProxyPlaceholder')"
+                  class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                  data-testid="onboard-pull-proxy-input"
+                  type="text"
+                />
+              </label>
             </div>
 
-            <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
-              <Switch v-model="onboardForm.withSingbox" />
-              <span class="text-xs sm:text-sm font-medium text-fg-muted">{{
-                t('agents.modals.onboard.enableDualCore')
-              }}</span>
-            </label>
+            <div class="flex flex-wrap items-center gap-4">
+              <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                <Switch v-model="onboardForm.withSingbox" />
+                <span class="text-xs sm:text-sm font-medium text-fg-muted">{{
+                  t('agents.modals.onboard.enableDualCore')
+                }}</span>
+              </label>
+              <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                <Switch v-model="onboardForm.tlsInsecure" data-testid="onboard-tls-insecure-switch" />
+                <span class="text-xs sm:text-sm font-medium text-fg-muted">{{
+                  t('agents.modals.onboard.tlsInsecureLabel')
+                }}</span>
+              </label>
+            </div>
+
+            <p class="rounded-md border border-line/70 bg-inset/40 px-3 py-2 text-[11px] text-fg-muted leading-relaxed">
+              {{ t('agents.modals.onboard.nextStepsHint') }}
+            </p>
 
             <div class="space-y-2 pt-1 border-t border-line/70">
               <div class="flex items-center justify-between gap-2">

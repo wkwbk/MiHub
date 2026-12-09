@@ -68,6 +68,7 @@ type workerRuntime struct {
 	verMu             sync.Mutex
 	appliedVersion    int64
 	lastFailedVersion int64
+	latestPush        *protocol.WorkerConfigPush
 	applyMu           sync.Mutex
 
 	onlineIPsMu     sync.Mutex
@@ -80,8 +81,9 @@ type workerRuntime struct {
 	cmdResults []protocol.CommandResult
 	cmdQueue   chan protocol.WorkerCommand
 
-	wakeResultCh  chan struct{}
-	wakeNetDiagCh chan struct{}
+	wakeResultCh   chan struct{}
+	wakeNetDiagCh  chan struct{}
+	wakeRetryCfgCh chan struct{}
 
 	logsReqMu        sync.Mutex
 	pendingLogsLimit int
@@ -126,6 +128,7 @@ func newWorkerRuntime(
 		cmdQueue:         make(chan protocol.WorkerCommand, 16),
 		wakeResultCh:     make(chan struct{}, 1),
 		wakeNetDiagCh:    make(chan struct{}, 1),
+		wakeRetryCfgCh:   make(chan struct{}, 1),
 		wakeLogsCh:       make(chan struct{}, 1),
 		onUpgradeRestart: onUpgradeRestart,
 	}
@@ -416,22 +419,41 @@ func (w *workerRuntime) runCommandLoop(ctx context.Context) {
 					res.Message = fmt.Sprintf("issued %s (%s)", info.Domain, info.CertFile)
 				}
 			case "sync_cert":
-				info, err := w.certMgr.InstallMasterManagedCertPEM(c.Domain, []byte(c.CertPEM), []byte(c.KeyPEM))
-				if err != nil {
-					res.OK = false
-					res.Message = err.Error()
-					w.logf("[worker] sync_cert failed: %v", err)
-				} else {
-					if err := w.supervisor.Restart(); err != nil {
-						w.logf("[certmgr] synced cert; xray reload skipped/deferred: %v", err)
-					} else {
-						w.logf("[certmgr] reloaded xray with synced cert for %s", info.Domain)
+				var info *protocol.CertInfo
+				var err error
+				var needReapply bool
+				func() {
+					w.applyMu.Lock()
+					defer w.applyMu.Unlock()
+					info, err = w.certMgr.InstallMasterManagedCertPEM(c.Domain, []byte(c.CertPEM), []byte(c.KeyPEM))
+					if err != nil {
+						res.OK = false
+						res.Message = err.Error()
+						w.logf("[worker] sync_cert failed: %v", err)
+						return
 					}
-					if err := w.sbSupervisor.Restart(); err != nil {
-						w.logf("[certmgr] synced cert; sing-box reload note: %v", err)
+					w.verMu.Lock()
+					w.lastFailedVersion = 0
+					needReapply = w.latestPush != nil && w.appliedVersion != w.latestPush.ConfigVersion
+					w.verMu.Unlock()
+					if !needReapply {
+						if rErr := w.supervisor.Restart(); rErr != nil {
+							w.logf("[certmgr] synced cert; xray reload skipped/deferred: %v", rErr)
+						} else {
+							w.logf("[certmgr] reloaded xray with synced cert for %s", info.Domain)
+						}
+						if rErr := w.sbSupervisor.Restart(); rErr != nil {
+							w.logf("[certmgr] synced cert; sing-box reload note: %v", rErr)
+						}
 					}
 					res.OK = true
 					res.Message = fmt.Sprintf("synced %s (%s)", info.Domain, info.CertFile)
+				}()
+				if err == nil && needReapply {
+					select {
+					case w.wakeRetryCfgCh <- struct{}{}:
+					default:
+					}
 				}
 			default:
 				res.OK = false
@@ -735,19 +757,30 @@ func (w *workerRuntime) runSession(ctx context.Context, conn *websocket.Conn, on
 			case <-sessCtx.Done():
 				return
 			case <-cfgWake:
-				for {
-					cfgMu.Lock()
-					next := pendingPush
-					pendingPush = nil
-					cfgMu.Unlock()
-					if next == nil {
-						break
+			case <-w.wakeRetryCfgCh:
+				cfgMu.Lock()
+				if pendingPush == nil {
+					w.verMu.Lock()
+					if w.latestPush != nil && w.appliedVersion != w.latestPush.ConfigVersion {
+						lp := *w.latestPush
+						pendingPush = &lp
 					}
-					cfgAck := w.applyConfigPush(*next)
-					if err := sendMsg(protocol.WSMsgConfigAck, cfgAck); err != nil {
-						sessCancel()
-						return
-					}
+					w.verMu.Unlock()
+				}
+				cfgMu.Unlock()
+			}
+			for {
+				cfgMu.Lock()
+				next := pendingPush
+				pendingPush = nil
+				cfgMu.Unlock()
+				if next == nil {
+					break
+				}
+				cfgAck := w.applyConfigPush(*next)
+				if err := sendMsg(protocol.WSMsgConfigAck, cfgAck); err != nil {
+					sessCancel()
+					return
 				}
 			}
 		}
@@ -839,8 +872,12 @@ func (w *workerRuntime) runSession(ctx context.Context, conn *websocket.Conn, on
 				w.logf("[worker] invalid config_push payload: %v", err)
 				continue
 			}
+			pushCopy := push
+			w.verMu.Lock()
+			w.latestPush = &pushCopy
+			w.verMu.Unlock()
 			cfgMu.Lock()
-			pendingPush = &push
+			pendingPush = &pushCopy
 			cfgMu.Unlock()
 			select {
 			case cfgWake <- struct{}{}:

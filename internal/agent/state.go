@@ -53,15 +53,16 @@ type dnsProviderRecord struct {
 }
 
 type managedCertRecord struct {
-	Domain          string   `json:"domain"`
-	Domains         []string `json:"domains,omitempty"`
-	Email           string   `json:"email,omitempty"`
-	Method          string   `json:"method,omitempty"`
-	DNSProviderID   string   `json:"dnsProviderId,omitempty"`
-	AutoRenew       *bool    `json:"autoRenew,omitempty"`
-	LastError       string   `json:"lastError,omitempty"`
-	UpdatedAt       string   `json:"updatedAt,omitempty"`
-	TargetWorkerIDs []string `json:"targetWorkerIds,omitempty"`
+	Domain             string   `json:"domain"`
+	Domains            []string `json:"domains,omitempty"`
+	Email              string   `json:"email,omitempty"`
+	Method             string   `json:"method,omitempty"`
+	DNSProviderID      string   `json:"dnsProviderId,omitempty"`
+	AutoRenew          *bool    `json:"autoRenew,omitempty"`
+	AutoSyncNewWorkers bool     `json:"autoSyncNewWorkers,omitempty"`
+	LastError          string   `json:"lastError,omitempty"`
+	UpdatedAt          string   `json:"updatedAt,omitempty"`
+	TargetWorkerIDs    []string `json:"targetWorkerIds,omitempty"`
 }
 
 func (r *managedCertRecord) autoRenewEnabled() bool {
@@ -107,6 +108,7 @@ type MasterServer struct {
 	dataDir                 string
 	coreMgr                 *probe.CoreManager
 	githubConfigProvider    func() (token, proxy string)
+	panelTLSUsageChecker    func(certFile, keyFile string) (bool, string)
 	cfBaseURL               string
 	repoSlug                string
 	ghCacheDir              string
@@ -293,6 +295,79 @@ func (s *MasterServer) SetOnNodesSynced(fn func(ctx context.Context)) {
 	s.mu.Lock()
 	s.onNodesSynced = fn
 	s.mu.Unlock()
+}
+
+// SetPanelTLSUsageChecker registers a predicate invoked before deleting a Master cert to prevent breaking Panel HTTPS.
+func (s *MasterServer) SetPanelTLSUsageChecker(fn func(certFile, keyFile string) (bool, string)) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.panelTLSUsageChecker = fn
+	s.mu.Unlock()
+}
+
+// ResolveManagedCertPaths resolves the on-disk fullchain.pem and privkey.pem paths for a Master-managed cert domain.
+func (s *MasterServer) ResolveManagedCertPaths(domain string) (certFile, keyFile string, ok bool) {
+	if s == nil {
+		return "", "", false
+	}
+	dom := strings.ToLower(strings.TrimSpace(domain))
+	if err := certmgr.ValidateCertDomain(dom); err != nil {
+		return "", "", false
+	}
+	s.mu.RLock()
+	cm := s.certMgr
+	s.mu.RUnlock()
+	if cm == nil {
+		return "", "", false
+	}
+	if _, err := cm.ReadCertInfo(dom); err != nil {
+		return "", "", false
+	}
+	cPath, kPath := cm.CertPaths(dom)
+	return cPath, kPath, true
+}
+
+// ManagedCertPanelTLSEntry describes a Master-managed cert along with resolved filesystem paths for Panel TLS reuse.
+type ManagedCertPanelTLSEntry struct {
+	Domain         string   `json:"domain"`
+	Domains        []string `json:"domains,omitempty"`
+	NotAfter       string   `json:"notAfter,omitempty"`
+	DaysLeft       int      `json:"daysLeft"`
+	Method         string   `json:"method,omitempty"`
+	CertFile       string   `json:"certFile"`
+	KeyFile        string   `json:"keyFile"`
+	UsedByPanelTLS bool     `json:"usedByPanelTls,omitempty"`
+}
+
+// ListManagedCertsForPanelTLS lists Master-managed certificates with resolved disk paths and Panel TLS usage state.
+func (s *MasterServer) ListManagedCertsForPanelTLS() []ManagedCertPanelTLSEntry {
+	if s == nil {
+		return []ManagedCertPanelTLSEntry{}
+	}
+	certs := s.listManagedCerts()
+	s.mu.RLock()
+	cm := s.certMgr
+	s.mu.RUnlock()
+	if cm == nil {
+		return []ManagedCertPanelTLSEntry{}
+	}
+	out := make([]ManagedCertPanelTLSEntry, 0, len(certs))
+	for _, c := range certs {
+		cFile, kFile := cm.CertPaths(c.Domain)
+		out = append(out, ManagedCertPanelTLSEntry{
+			Domain:         c.Domain,
+			Domains:        append([]string(nil), c.Domains...),
+			NotAfter:       c.NotAfter,
+			DaysLeft:       c.DaysLeft,
+			Method:         c.Method,
+			CertFile:       cFile,
+			KeyFile:        kFile,
+			UsedByPanelTLS: c.UsedByPanelTLS,
+		})
+	}
+	return out
 }
 
 func cloneUserSpecSnapshot(u *protocol.UserSpec) protocol.UserSpec {

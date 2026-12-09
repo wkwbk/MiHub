@@ -1,6 +1,7 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { useI18n } from '@/i18n/index.js';
 import {
+  fetchAgentCerts,
   fetchAgentXrayUuid,
   generateAgentRealityKeypair,
   generateAgentVlessEncryptionKeypair,
@@ -23,6 +24,7 @@ import type {
   FallbackSpec,
   InboundModalTab,
   InboundSpec,
+  ManagedCertInfo,
   ProtocolName,
   ProxyAccount,
   RealityScanResult,
@@ -144,6 +146,7 @@ export function createDefaultInboundFormState() {
   return {
     workerId: '',
     core: 'xray' as string,
+    managedCertDomain: '',
     tag: '',
     remark: '',
     protocol: 'vless' as ProtocolName,
@@ -313,6 +316,8 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
   const scanningReality = ref(false);
   const realityScanResult = ref<RealityScanResult | null>(null);
   const showJsonPreview = ref(false);
+  const masterCerts = ref<ManagedCertInfo[]>([]);
+  let masterCertsLoaded = false;
 
   const form = reactive(createDefaultInboundFormState());
 
@@ -537,13 +542,26 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
     }
     return out;
   });
-  const formWorkerCertOptions = computed(() => [
-    { value: '', label: t('agents.modals.inboundEditor.manualCertOption') },
-    ...(formWorker.value?.certs || []).map((c) => ({
-      value: c.domain,
-      label: t('agents.modals.inboundEditor.certDaysLeftOption', { domain: c.domain, days: c.daysLeft }),
-    })),
-  ]);
+  const formWorkerCertOptions = computed(() => {
+    const workerCerts = formWorker.value?.certs || [];
+    const coveredDomains = new Set(workerCerts.map((c) => c.domain.toLowerCase()));
+    const options: Array<{ value: string; label: string }> = [
+      { value: '', label: t('agents.modals.inboundEditor.manualCertOption') },
+      ...workerCerts.map((c) => ({
+        value: c.domain,
+        label: t('agents.modals.inboundEditor.certDaysLeftOption', { domain: c.domain, days: c.daysLeft }),
+      })),
+    ];
+    for (const mc of masterCerts.value) {
+      const dom = String(mc.domain || '').trim();
+      if (!dom || coveredDomains.has(dom.toLowerCase())) continue;
+      options.push({
+        value: `master:${dom}`,
+        label: t('agents.modals.inboundEditor.masterCertAutoPushOption', { domain: dom, days: mc.daysLeft }),
+      });
+    }
+    return options;
+  });
   const relayTargetOptions = computed(() => [
     { value: '', label: t('agents.modals.inboundEditor.defaultRelayOption') },
     ...props.workers
@@ -740,17 +758,81 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
     });
   }
 
+  async function loadMasterCertsForSelect() {
+    if (masterCertsLoaded) return;
+    masterCertsLoaded = true;
+    try {
+      const res = await fetchAgentCerts<{ success?: boolean; certs?: ManagedCertInfo[] }>();
+      masterCerts.value = Array.isArray(res?.certs) ? res.certs : [];
+    } catch {
+      masterCerts.value = [];
+    }
+  }
+
   watch(
-    () => props.show,
-    (open) => {
-      if (open) initForm();
+    () => [props.show, activeModalTab.value] as const,
+    ([open, tab], prev) => {
+      const prevOpen = prev?.[0] ?? false;
+      if (open && !prevOpen) {
+        masterCertsLoaded = false;
+        initForm();
+      }
+      if (open && tab === 'network' && !masterCertsLoaded) {
+        void loadMasterCertsForSelect();
+      }
     },
     { immediate: true },
   );
 
+  function safeCertDomainDir(domain: string): string {
+    const trimmed = domain.trim().toLowerCase();
+    return trimmed.startsWith('*.') ? `_wildcard.${trimmed.slice(2)}` : trimmed;
+  }
+
   function handleTlsCertSelect(domain: string) {
     selectedTlsCertDomain.value = domain;
-    if (!domain) return;
+    if (!domain) {
+      form.managedCertDomain = '';
+      return;
+    }
+    if (domain.startsWith('master:')) {
+      const masterDom = domain.slice('master:'.length).trim();
+      const mc = masterCerts.value.find((c) => c.domain.toLowerCase() === masterDom.toLowerCase());
+      if (!mc) return;
+      const currentSni = form.tlsServerName.trim();
+      const fakeCertInfo: Pick<CertInfo, 'domain' | 'dnsNames'> = {
+        domain: mc.domain,
+        dnsNames: mc.domains,
+      };
+      const currentValidForCert =
+        Boolean(currentSni) && currentSni.toLowerCase() !== 'bing.com' && certMatchesAnyName(fakeCertInfo, currentSni);
+      if (!mc.domain.startsWith('*.')) {
+        if (!currentValidForCert) {
+          form.tlsServerName = mc.domain;
+        }
+      } else if (!currentValidForCert) {
+        const apex = mc.domain.slice(2).toLowerCase();
+        const hasExactApex = getCertCandidateDomains(fakeCertInfo).some((name) => name.toLowerCase() === apex);
+        form.tlsServerName = hasExactApex ? apex : `node.${apex}`;
+      }
+      const existingCertFile = (formWorker.value?.certs || []).find((c) => c.certFile?.trim())?.certFile?.trim();
+      let baseDir = './certs';
+      if (existingCertFile) {
+        const parts = existingCertFile.split('/');
+        if (parts.length >= 3) {
+          baseDir = parts.slice(0, -2).join('/') || './certs';
+        }
+      }
+      const safeDir = safeCertDomainDir(mc.domain);
+      form.managedCertDomain = mc.domain;
+      form.tlsCertMode = 'file';
+      form.tlsCertFile = `${baseDir}/${safeDir}/fullchain.pem`;
+      form.tlsKeyFile = `${baseDir}/${safeDir}/privkey.pem`;
+      form.tlsAllowInsecure = false;
+      callbacks.onFlash(t('agents.modals.inboundEditor.certFilledMasterAutoPush', { domain: mc.domain }));
+      return;
+    }
+    form.managedCertDomain = '';
     const cert = (formWorker.value?.certs || []).find((c) => c.domain === domain);
     if (!cert) return;
     const currentSni = form.tlsServerName.trim();
@@ -1171,6 +1253,9 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
       totalGB: form.totalGBInput > 0 ? Math.round(form.totalGBInput * BYTES_PER_GB) : 0,
       expiryTime: fromDatetimeLocal(form.expiryLocal),
       trafficReset: form.trafficReset || 'never',
+      ...(form.managedCertDomain.trim() && form.tlsCertMode === 'file' && effectiveSecurity === 'tls'
+        ? { managedCertDomain: form.managedCertDomain.trim() }
+        : {}),
       ...protocolFields,
       ...serializedProtoSettings,
       streamSettings,
@@ -1258,6 +1343,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
     realityScanResult,
     showJsonPreview,
     form,
+    masterCerts,
     availableCores,
     currentCoreDesc,
     availableProtocols,

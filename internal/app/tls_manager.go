@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -806,4 +807,63 @@ func (a *MasterApp) swapHTTPServer(
 			_ = oldSrv.Close()
 		}
 	}
+}
+
+func canonicalPanelTLSPath(raw string) string {
+	cleaned := strings.TrimSpace(raw)
+	if cleaned == "" {
+		return ""
+	}
+	abs, err := filepath.Abs(cleaned)
+	if err == nil {
+		cleaned = abs
+	}
+	cleaned = filepath.Clean(cleaned)
+	if resolved, rErr := filepath.EvalSymlinks(cleaned); rErr == nil && strings.TrimSpace(resolved) != "" {
+		return filepath.Clean(resolved)
+	}
+	return cleaned
+}
+
+// IsPanelTLSUsingPaths reports whether either active/env Panel TLS or persisted settings references certFile/keyFile.
+func (a *MasterApp) IsPanelTLSUsingPaths(certFile, keyFile string) (bool, string) {
+	if a == nil {
+		return false, ""
+	}
+	targetCert := canonicalPanelTLSPath(certFile)
+	targetKey := canonicalPanelTLSPath(keyFile)
+	if targetCert == "" && targetKey == "" {
+		return false, ""
+	}
+	matchesPair := func(c, k string) bool {
+		cc := canonicalPanelTLSPath(c)
+		kk := canonicalPanelTLSPath(k)
+		return (targetCert != "" && cc == targetCert) || (targetKey != "" && kk == targetKey)
+	}
+
+	a.mu.Lock()
+	tlsActive := a.tlsActive
+	activeCert := a.activeCertFile
+	activeKey := a.activeKeyFile
+	envCert := a.opts.TLSCertFile
+	envKey := a.opts.TLSKeyFile
+	settingsRepo := a.settingsRepo
+	a.mu.Unlock()
+
+	if (tlsActive && matchesPair(activeCert, activeKey)) ||
+		(strings.TrimSpace(envCert) != "" && strings.TrimSpace(envKey) != "" && matchesPair(envCert, envKey)) {
+		return true, "当前运行中"
+	}
+
+	if settingsRepo != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		var stored PanelTLSConfig
+		if found, err := settingsRepo.GetJSON(ctx, repo.SettingsKeyPanelTLS, &stored); err == nil && found && stored.Enabled {
+			if matchesPair(stored.CertFile, stored.KeyFile) {
+				return true, "已持久化为面板下次启动配置"
+			}
+		}
+	}
+	return false, ""
 }

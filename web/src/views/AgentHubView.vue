@@ -132,6 +132,7 @@ const {
   endpoint,
   workerToken,
   hasToken,
+  githubProxy,
   configLoaded,
   loadingData,
   isRevalidating,
@@ -231,7 +232,11 @@ const deleteUninstallCommand = computed(() =>
     : 'sudo /usr/local/bin/mihub-worker uninstall',
 );
 const domainsTabMounted = ref(activeMainTab.value === 'domains');
-const domainsTabRef = ref<{ refresh: () => Promise<void> } | null>(null);
+const domainsTabRef = ref<{ refresh: () => Promise<void>; openQuickBindForWorker?: (workerId: string) => void } | null>(
+  null,
+);
+const pendingQuickBindRequest = ref<{ workerId: string; seq: number } | null>(null);
+let quickBindSeq = 0;
 const netdiagModalOpen = ref(false);
 const netdiagTargetWorker = ref<WorkerInfo | null>(null);
 
@@ -239,6 +244,12 @@ function openDomainsTab(subTab: 'dns' | 'certs' = 'dns') {
   activeDomainsSubTab.value = subTab;
   domainsTabMounted.value = true;
   activeMainTab.value = 'domains';
+}
+
+function handleHostQuickBindDns(wk: WorkerInfo | null) {
+  if (!wk?.id) return;
+  pendingQuickBindRequest.value = { workerId: wk.id, seq: ++quickBindSeq };
+  openDomainsTab('dns');
 }
 
 const hidePublicIp = ref(readRawPreference(HIDE_IP_STORAGE_KEY) === '1');
@@ -1700,6 +1711,7 @@ onUnmounted(() => {
                 upgradeModalOpen = true;
               "
               @edit-dial="openEditDialWorker(selectedWorker)"
+              @quick-bind-dns="handleHostQuickBindDns(selectedWorker)"
             />
 
             <HostOverviewCard
@@ -1820,6 +1832,7 @@ onUnmounted(() => {
           ref="domainsTabRef"
           v-model:sub-tab="activeDomainsSubTab"
           :hide-ip="hidePublicIp"
+          :pending-quick-bind-request="pendingQuickBindRequest"
           :workers="workers"
           @flash="setFlash"
           @refresh-workers="refreshDomains(['workers', 'inbounds'])"
@@ -1931,6 +1944,7 @@ onUnmounted(() => {
       v-model:show="onboardModalOpen"
       :editing-worker="editingDialWorker"
       :endpoint="endpoint"
+      :github-proxy="githubProxy"
       :has-token="hasToken"
       :temp-token="workerToken"
       @flash="setFlash"

@@ -200,14 +200,14 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 	dpRows.Close()
 
 	// agent_managed_certs
-	certRows, err := r.QueryContext(ctx, `SELECT domain, email, method, target_worker_ids_json, updated_at, san_domains_json, auto_renew, last_error, dns_provider_id FROM agent_managed_certs`)
+	certRows, err := r.QueryContext(ctx, `SELECT domain, email, method, target_worker_ids_json, updated_at, san_domains_json, auto_renew, last_error, dns_provider_id, auto_sync_new_workers FROM agent_managed_certs`)
 	if err != nil {
 		return err
 	}
 	for certRows.Next() {
 		var domain, email, method, targetsJSON, updatedAt, sanJSON, lastError, dnsProviderID string
-		var autoRenewInt int
-		if err := certRows.Scan(&domain, &email, &method, &targetsJSON, &updatedAt, &sanJSON, &autoRenewInt, &lastError, &dnsProviderID); err != nil {
+		var autoRenewInt, autoSyncInt int
+		if err := certRows.Scan(&domain, &email, &method, &targetsJSON, &updatedAt, &sanJSON, &autoRenewInt, &lastError, &dnsProviderID, &autoSyncInt); err != nil {
 			certRows.Close()
 			return err
 		}
@@ -217,17 +217,18 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 		_ = json.Unmarshal([]byte(sanJSON), &domains)
 		autoRenewVal := autoRenewInt != 0
 		s.state.ManagedCerts[domain] = &managedCertRecord{
-			Domain:          domain,
-			Domains:         domains,
-			Email:           email,
-			Method:          method,
-			DNSProviderID:   dnsProviderID,
-			AutoRenew:       &autoRenewVal,
-			LastError:       lastError,
-			UpdatedAt:       updatedAt,
-			TargetWorkerIDs: targets,
+			Domain:             domain,
+			Domains:            domains,
+			Email:              email,
+			Method:             method,
+			DNSProviderID:      dnsProviderID,
+			AutoRenew:          &autoRenewVal,
+			AutoSyncNewWorkers: autoSyncInt != 0,
+			LastError:          lastError,
+			UpdatedAt:          updatedAt,
+			TargetWorkerIDs:    targets,
 		}
-		setDigest("agent_managed_certs", domain, digestManagedCertRow(email, method, targetsJSON, updatedAt, sanJSON, autoRenewInt, lastError, dnsProviderID))
+		setDigest("agent_managed_certs", domain, digestManagedCertRow(email, method, targetsJSON, updatedAt, sanJSON, autoRenewInt, lastError, dnsProviderID, autoSyncInt))
 	}
 	if err := certRows.Err(); err != nil {
 		certRows.Close()
@@ -507,8 +508,8 @@ func digestDNSProviderRow(name, providerType, configJSON string, isDefault int, 
 	return digestString(name, providerType, configJSON, strconv.Itoa(isDefault), createdAt, updatedAt)
 }
 
-func digestManagedCertRow(email, method, targetsJSON, updatedAt, sanJSON string, autoRenewInt int, lastError, dnsProviderID string) string {
-	return digestString(email, method, targetsJSON, updatedAt, sanJSON, strconv.Itoa(autoRenewInt), lastError, dnsProviderID)
+func digestManagedCertRow(email, method, targetsJSON, updatedAt, sanJSON string, autoRenewInt int, lastError, dnsProviderID string, autoSyncInt int) string {
+	return digestString(email, method, targetsJSON, updatedAt, sanJSON, strconv.Itoa(autoRenewInt), lastError, dnsProviderID, strconv.Itoa(autoSyncInt))
 }
 
 func digestTrafficHistory(buckets []protocol.TrafficBucket) string {
@@ -899,6 +900,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 		updatedAt     string
 		sanJSON       string
 		autoRenew     int
+		autoSync      int
 		lastError     string
 		dnsProviderID string
 	}
@@ -932,12 +934,13 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 		if rec.autoRenewEnabled() {
 			autoRenewInt = 1
 		}
-		d := dh.digestStrings(rec.Email, rec.Method, string(targetsJSON), rec.UpdatedAt, string(sanJSON), strconv.Itoa(autoRenewInt), rec.LastError, rec.DNSProviderID)
+		autoSyncInt := boolToInt(rec.AutoSyncNewWorkers)
+		d := dh.digestStrings(rec.Email, rec.Method, string(targetsJSON), rec.UpdatedAt, string(sanJSON), strconv.Itoa(autoRenewInt), rec.LastError, rec.DNSProviderID, strconv.Itoa(autoSyncInt))
 		nextDigests["agent_managed_certs"][domain] = d
 		if prevDigest("agent_managed_certs", domain) != d {
 			upsertedCerts = append(upsertedCerts, managedCertRow{
 				domain: domain, email: rec.Email, method: rec.Method, targetsJSON: string(targetsJSON), updatedAt: rec.UpdatedAt,
-				sanJSON: string(sanJSON), autoRenew: autoRenewInt, lastError: rec.LastError, dnsProviderID: rec.DNSProviderID,
+				sanJSON: string(sanJSON), autoRenew: autoRenewInt, autoSync: autoSyncInt, lastError: rec.LastError, dnsProviderID: rec.DNSProviderID,
 			})
 		}
 	}
@@ -1191,8 +1194,8 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 		for _, item := range upsertedCerts {
 			if _, err := tx.ExecContext(
 				txCtx,
-				`INSERT INTO agent_managed_certs (domain, email, method, target_worker_ids_json, updated_at, san_domains_json, auto_renew, last_error, dns_provider_id)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+				`INSERT INTO agent_managed_certs (domain, email, method, target_worker_ids_json, updated_at, san_domains_json, auto_renew, last_error, dns_provider_id, auto_sync_new_workers)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 				 ON CONFLICT(domain) DO UPDATE SET
 				   email = excluded.email,
 				   method = excluded.method,
@@ -1201,8 +1204,9 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 				   san_domains_json = excluded.san_domains_json,
 				   auto_renew = excluded.auto_renew,
 				   last_error = excluded.last_error,
-				   dns_provider_id = excluded.dns_provider_id`,
-				item.domain, item.email, item.method, item.targetsJSON, item.updatedAt, item.sanJSON, item.autoRenew, item.lastError, item.dnsProviderID,
+				   dns_provider_id = excluded.dns_provider_id,
+				   auto_sync_new_workers = excluded.auto_sync_new_workers`,
+				item.domain, item.email, item.method, item.targetsJSON, item.updatedAt, item.sanJSON, item.autoRenew, item.lastError, item.dnsProviderID, item.autoSync,
 			); err != nil {
 				return err
 			}

@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -71,15 +73,17 @@ type workerInstallOptions struct {
 }
 
 type workerCLI struct {
-	Out        io.Writer
-	ErrOut     io.Writer
-	HTTPClient *http.Client
-	Runner     workerCmdRunner
-	IsRoot     func() bool
-	GOOS       string
-	GOARCH     string
-	LookupEnv  func(string) (string, bool)
-	Paths      workerInstallPaths
+	Out            io.Writer
+	ErrOut         io.Writer
+	HTTPClient     *http.Client
+	Runner         workerCmdRunner
+	IsRoot         func() bool
+	GOOS           string
+	GOARCH         string
+	LookupEnv      func(string) (string, bool)
+	Paths          workerInstallPaths
+	DetectIPv4Func func(context.Context) (string, error)
+	DetectIPv6Func func(context.Context) (string, error)
 }
 
 var errWorkerHelpRequested = errors.New("help requested")
@@ -370,7 +374,66 @@ func buildDefaultWorkerID(workerName, hostName, publicHost, machineID string) st
 }
 
 func (c *workerCLI) detectPublicIPv4(ctx context.Context) (string, error) {
+	if c.DetectIPv4Func != nil {
+		return c.DetectIPv4Func(ctx)
+	}
 	return geoip.DetectPublicIPv4(ctx)
+}
+
+func (c *workerCLI) detectPublicIPv6(ctx context.Context) (string, error) {
+	if c.DetectIPv6Func != nil {
+		return c.DetectIPv6Func(ctx)
+	}
+	return geoip.DetectPublicIPv6(ctx)
+}
+
+func (c *workerCLI) runInstallPreflightHints(ctx context.Context, opts workerInstallOptions) {
+	if !opts.DryRun && opts.Mode != "listen" && strings.TrimSpace(opts.MasterURL) != "" {
+		base := strings.TrimRight(strings.TrimSpace(opts.MasterURL), "/")
+		healthURL := base + "/healthz"
+		tr := &http.Transport{}
+		if opts.TLSInsecure {
+			tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+		}
+		if pRaw := strings.TrimSpace(opts.ProxyURL); pRaw != "" {
+			if pURL, pErr := url.Parse(pRaw); pErr == nil {
+				tr.Proxy = http.ProxyURL(pURL)
+			}
+		}
+		client := &http.Client{Timeout: 5 * time.Second, Transport: tr}
+		pCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		req, rErr := http.NewRequestWithContext(pCtx, http.MethodGet, healthURL, nil)
+		if rErr == nil {
+			resp, doErr := client.Do(req)
+			if doErr != nil {
+				c.logInfo("警告: 安装前预检未能访问 Master (%s): %v（将继续安装，请确认网络与端口放行）", healthURL, doErr)
+			} else {
+				_ = resp.Body.Close()
+				if resp.StatusCode >= 200 && resp.StatusCode < 500 {
+					c.logInfo("Master 连通性预检通过 (%s -> HTTP %d)。", healthURL, resp.StatusCode)
+				} else {
+					c.logInfo("警告: Master 健康检查返回异常状态码 HTTP %d (%s)。", resp.StatusCode, healthURL)
+				}
+			}
+		}
+		cancel()
+		tr.CloseIdleConnections()
+	}
+
+	if rawCC, err := os.ReadFile("/proc/sys/net/ipv4/tcp_congestion_control"); err == nil {
+		cc := strings.TrimSpace(string(rawCC))
+		if cc != "" && cc != "bbr" {
+			c.logInfo("提示: 当前 TCP 拥塞控制算法为 %q（非 bbr），开启 BBR 可提升跨境传输吞吐与稳定性。", cc)
+		}
+	}
+
+	if c.Runner != nil {
+		_, nftErr := c.Runner.LookPath("nft")
+		_, iptErr := c.Runner.LookPath("iptables")
+		if nftErr != nil && iptErr != nil {
+			c.logInfo("提示: 未检测到 nftables (nft) 或 iptables，若需启用端口跳跃建议先安装 nftables。")
+		}
+	}
 }
 
 func (c *workerCLI) httpGetBytes(ctx context.Context, rawURL string, headers map[string]string, retries int) ([]byte, error) {
@@ -575,11 +638,19 @@ func (c *workerCLI) cmdInstall(args []string) error {
 		c.logInfo("正在自动探测公网 IPv4...")
 		detected, dErr := c.detectPublicIPv4(ctx)
 		if dErr != nil {
-			return fmt.Errorf("自动探测公网 IPv4 失败，请通过 --public-host 显式指定")
+			c.logInfo("公网 IPv4 探测失败 (%v)，尝试探测公网 IPv6...", dErr)
+			detectedV6, v6Err := c.detectPublicIPv6(ctx)
+			if v6Err != nil {
+				return fmt.Errorf("自动探测公网 IPv4/IPv6 均失败，请通过 --public-host 显式指定")
+			}
+			publicHost = detectedV6
+			c.logInfo("检测到仅 IPv6 公网环境，已使用公网 IPv6: %s", publicHost)
+		} else {
+			publicHost = detected
+			c.logInfo("探测到公网 IPv4: %s", publicHost)
 		}
-		publicHost = detected
-		c.logInfo("探测到公网 IPv4: %s", publicHost)
 	}
+	c.runInstallPreflightHints(ctx, opts)
 
 	workerID := strings.TrimSpace(opts.WorkerID)
 	if workerID == "" {

@@ -199,20 +199,22 @@ func (s *MasterServer) handleWorkerCreateDial(w http.ResponseWriter, r *http.Req
 		return
 	}
 	wk := &protocol.WorkerInfo{
-		ID:              workerID,
-		Name:            name,
-		Region:          region,
-		PublicHost:      publicHost,
-		ConnectionMode:  "dial",
-		DialEndpoint:    normalizedWS,
-		DialProxy:       strings.TrimSpace(req.DialProxy),
-		DialInsecureTLS: req.DialInsecureTLS,
-		Token:           strings.TrimSpace(req.Token),
+		ID:                 workerID,
+		Name:               name,
+		Region:             region,
+		PublicHost:         publicHost,
+		ReportedPublicHost: publicHost,
+		ConnectionMode:     "dial",
+		DialEndpoint:       normalizedWS,
+		DialProxy:          strings.TrimSpace(req.DialProxy),
+		DialInsecureTLS:    req.DialInsecureTLS,
+		Token:              strings.TrimSpace(req.Token),
 	}
 	if s.state.RevokedWorkers != nil {
 		delete(s.state.RevokedWorkers, workerID)
 	}
 	s.state.Workers[workerID] = wk
+	s.enqueueAutoSyncCertsForWorkerLocked(workerID, nil)
 	if s.state.Versions[workerID] == 0 {
 		s.state.Versions[workerID] = 1
 	}
@@ -273,8 +275,17 @@ func (s *MasterServer) handleWorkerUpdate(w http.ResponseWriter, r *http.Request
 	if req.Region != nil {
 		wk.Region = strings.TrimSpace(*req.Region)
 	}
-	if req.PublicHost != nil && strings.TrimSpace(*req.PublicHost) != "" {
-		wk.PublicHost = strings.TrimSpace(*req.PublicHost)
+	if req.PublicHost != nil {
+		trimmedHost := strings.TrimSpace(*req.PublicHost)
+		if trimmedHost != "" {
+			wk.PublicHost = trimmedHost
+			wk.PublicHostOverride = strings.TrimSpace(wk.ReportedPublicHost) == "" || trimmedHost != strings.TrimSpace(wk.ReportedPublicHost)
+		} else {
+			wk.PublicHostOverride = false
+			if strings.TrimSpace(wk.ReportedPublicHost) != "" {
+				wk.PublicHost = strings.TrimSpace(wk.ReportedPublicHost)
+			}
+		}
 	}
 	if req.DialEndpoint != nil {
 		if normalizedWS == "" && strings.EqualFold(strings.TrimSpace(wk.ConnectionMode), "dial") {
@@ -1525,6 +1536,10 @@ func (s *MasterServer) processWorkerRegister(req *protocol.WorkerRegisterRequest
 		wk = &protocol.WorkerInfo{ID: reqID, ConnectionMode: "pull"}
 		s.state.Workers[reqID] = wk
 	}
+	reportedHost := strings.TrimSpace(req.PublicHost)
+	if reportedHost != "" {
+		wk.ReportedPublicHost = reportedHost
+	}
 	if !preserveMasterMetadata {
 		if strings.TrimSpace(wk.ConnectionMode) == "" {
 			wk.ConnectionMode = "pull"
@@ -1537,8 +1552,8 @@ func (s *MasterServer) processWorkerRegister(req *protocol.WorkerRegisterRequest
 		if strings.TrimSpace(req.Region) != "" || wk.Region == "" {
 			wk.Region = req.Region
 		}
-		if strings.TrimSpace(req.PublicHost) != "" {
-			wk.PublicHost = req.PublicHost
+		if reportedHost != "" && (!wk.PublicHostOverride || strings.TrimSpace(wk.PublicHost) == "") {
+			wk.PublicHost = reportedHost
 		}
 	} else {
 		if wk.Name == "" {
@@ -1550,10 +1565,11 @@ func (s *MasterServer) processWorkerRegister(req *protocol.WorkerRegisterRequest
 		if wk.Region == "" {
 			wk.Region = req.Region
 		}
-		if wk.PublicHost == "" {
-			wk.PublicHost = req.PublicHost
+		if wk.PublicHost == "" && reportedHost != "" {
+			wk.PublicHost = reportedHost
 		}
 	}
+	s.enqueueAutoSyncCertsForWorkerLocked(reqID, wk.Certs)
 	wk.OS = req.OS
 	wk.Arch = req.Arch
 	wk.Version = req.Version
@@ -2133,5 +2149,59 @@ func (s *MasterServer) handleWorkerToken(w http.ResponseWriter, r *http.Request,
 
 	default:
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	}
+}
+
+func (s *MasterServer) enqueueAutoSyncCertsForWorkerLocked(workerID string, reportedCerts []protocol.CertInfo) {
+	if s.certMgr == nil || len(s.state.ManagedCerts) == 0 || strings.TrimSpace(workerID) == "" {
+		return
+	}
+	hasReported := make(map[string]struct{}, len(reportedCerts))
+	for _, c := range reportedCerts {
+		if d := strings.ToLower(strings.TrimSpace(c.Domain)); d != "" {
+			hasReported[d] = struct{}{}
+		}
+	}
+	domains := make([]string, 0)
+	for domain, meta := range s.state.ManagedCerts {
+		if meta == nil || !meta.AutoSyncNewWorkers {
+			continue
+		}
+		cleanDom := strings.ToLower(strings.TrimSpace(domain))
+		if cleanDom == "" {
+			continue
+		}
+		if _, ok := hasReported[cleanDom]; ok {
+			continue
+		}
+		domains = append(domains, cleanDom)
+	}
+	sort.Strings(domains)
+	for _, dom := range domains {
+		certPEM, keyPEM, err := s.certMgr.ReadCertPEM(dom)
+		if err != nil || len(certPEM) == 0 || len(keyPEM) == 0 {
+			continue
+		}
+		if meta := s.state.ManagedCerts[dom]; meta != nil {
+			exists := false
+			for _, id := range meta.TargetWorkerIDs {
+				if id == workerID {
+					exists = true
+					break
+				}
+			}
+			if !exists {
+				meta.TargetWorkerIDs = append(meta.TargetWorkerIDs, workerID)
+				sort.Strings(meta.TargetWorkerIDs)
+			}
+		}
+		s.enqueuePendingCommandLocked(workerID, protocol.WorkerCommand{
+			ID:        fmt.Sprintf("cmd-%d-%s-autosync", time.Now().UnixNano(), workerID),
+			Action:    "sync_cert",
+			Domain:    dom,
+			CertPEM:   string(certPEM),
+			KeyPEM:    string(keyPEM),
+			CreatedAt: time.Now().UTC(),
+		})
 	}
 }

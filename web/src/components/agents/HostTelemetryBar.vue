@@ -50,6 +50,7 @@ const emit = defineEmits<{
   delete: [];
   'edit-dial': [];
   reconnect: [];
+  'quick-bind-dns': [];
 }>();
 
 const { t } = useI18n();
@@ -356,6 +357,15 @@ function singboxStatusText(worker: WorkerInfo): string {
           </div>
 
           <div class="flex items-center gap-1.5 ml-auto sm:ml-0">
+            <button
+              class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+              data-testid="host-quick-bind-dns-btn"
+              type="button"
+              @click="emit('quick-bind-dns')"
+            >
+              <Globe class="h-3.5 w-3.5" />
+              <span class="hidden md:inline">{{ t('agents.telemetry.quickBindDns') }}</span>
+            </button>
             <button
               class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
               type="button"

@@ -52,6 +52,7 @@ const certPem = ref('');
 const keyPem = ref('');
 const pushMode = ref<'none' | 'all' | 'selected'>('none');
 const selectedWorkerIds = ref<string[]>([]);
+const autoSyncNewWorkers = ref(false);
 const submitting = ref(false);
 
 const certFileInput = ref<HTMLInputElement | null>(null);
@@ -108,6 +109,7 @@ function resetForm() {
   certPem.value = '';
   keyPem.value = '';
   pushMode.value = 'none';
+  autoSyncNewWorkers.value = false;
   selectedWorkerIds.value = onlineWorkers.value.map((w) => w.id);
 }
 
@@ -184,6 +186,7 @@ async function submitAutoDns() {
       domains: parsedDomains,
       ...(selectedProviderId.value ? { dnsProviderId: selectedProviderId.value } : {}),
       email: email.value.trim() || undefined,
+      ...(autoSyncNewWorkers.value ? { autoSyncNewWorkers: true } : {}),
       ...buildPushPayload(),
     });
     if (!res.success) {
@@ -261,6 +264,7 @@ async function submitCustom() {
       ...(domain ? { domain } : {}),
       certPem: certPem.value.trim(),
       keyPem: keyPem.value.trim(),
+      ...(autoSyncNewWorkers.value ? { autoSyncNewWorkers: true } : {}),
       ...buildPushPayload(),
     });
     if (!res.success) {
@@ -568,8 +572,8 @@ const submitDisabled = computed(() => {
           </div>
 
           <!-- Optional Auto-Push After Issue / Upload -->
-          <div v-if="showPushSelector && workers.length > 0" class="modal-section-card rounded-md p-3 space-y-2.5">
-            <div class="flex flex-wrap items-center justify-between gap-2">
+          <div v-if="showPushSelector" class="modal-section-card rounded-md p-3 space-y-2.5">
+            <div v-if="workers.length > 0" class="flex flex-wrap items-center justify-between gap-2">
               <span class="font-medium text-fg flex items-center gap-1.5">
                 <Globe class="h-3.5 w-3.5 text-fg-muted" />
                 {{ t('agents.modals.cloudflare.autoPushLabel') }}
@@ -597,7 +601,7 @@ const submitDisabled = computed(() => {
               </Tabs>
             </div>
 
-            <div v-if="pushMode === 'selected'" class="flex flex-wrap gap-2">
+            <div v-if="workers.length > 0 && pushMode === 'selected'" class="flex flex-wrap gap-2">
               <label
                 v-for="wk in workers"
                 :key="wk.id"
@@ -613,6 +617,11 @@ const submitDisabled = computed(() => {
                 </span>
               </label>
             </div>
+
+            <label class="flex items-center gap-2 text-xs text-fg-muted cursor-pointer select-none pt-0.5">
+              <Checkbox v-model="autoSyncNewWorkers" data-testid="cert-auto-sync-new-workers" />
+              <span>{{ t('agents.modals.cloudflare.autoSyncNewWorkersLabel') }}</span>
+            </label>
           </div>
         </div>
       </div>

@@ -19,12 +19,27 @@ var defaultPublicIPv4Endpoints = []string{
 	"https://ipv4.icanhazip.com",
 }
 
+var defaultPublicIPv6Endpoints = []string{
+	"https://api6.ipify.org",
+	"https://ipv6.icanhazip.com",
+	"https://ifconfig.me",
+}
+
 // DetectPublicIPv4 probes external echo endpoints over IPv4 to discover the host's public IPv4.
 func DetectPublicIPv4(ctx context.Context) (string, error) {
+	return detectPublicIP(ctx, "tcp4", defaultPublicIPv4Endpoints, false)
+}
+
+// DetectPublicIPv6 probes external echo endpoints over IPv6 to discover the host's public IPv6.
+func DetectPublicIPv6(ctx context.Context) (string, error) {
+	return detectPublicIP(ctx, "tcp6", defaultPublicIPv6Endpoints, true)
+}
+
+func detectPublicIP(ctx context.Context, network string, endpoints []string, wantV6 bool) (string, error) {
 	dialer := &net.Dialer{Timeout: 5 * time.Second}
 	tr := &http.Transport{
 		DialContext: func(dCtx context.Context, _ string, addr string) (net.Conn, error) {
-			return dialer.DialContext(dCtx, "tcp4", addr)
+			return dialer.DialContext(dCtx, network, addr)
 		},
 	}
 	defer tr.CloseIdleConnections()
@@ -32,10 +47,18 @@ func DetectPublicIPv4(ctx context.Context) (string, error) {
 		Timeout:   5 * time.Second,
 		Transport: tr,
 	}
-	return detectPublicIPv4FromEndpoints(ctx, client, defaultPublicIPv4Endpoints)
+	return detectPublicIPFromEndpoints(ctx, client, endpoints, wantV6)
 }
 
 func detectPublicIPv4FromEndpoints(ctx context.Context, client *http.Client, endpoints []string) (string, error) {
+	return detectPublicIPFromEndpoints(ctx, client, endpoints, false)
+}
+
+func detectPublicIPv6FromEndpoints(ctx context.Context, client *http.Client, endpoints []string) (string, error) {
+	return detectPublicIPFromEndpoints(ctx, client, endpoints, true)
+}
+
+func detectPublicIPFromEndpoints(ctx context.Context, client *http.Client, endpoints []string, wantV6 bool) (string, error) {
 	for _, endpoint := range endpoints {
 		reqCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, endpoint, nil)
@@ -56,13 +79,23 @@ func detectPublicIPv4FromEndpoints(ctx context.Context, client *http.Client, end
 			continue
 		}
 		addr, parseErr := netip.ParseAddr(strings.TrimSpace(string(body)))
-		if parseErr != nil || !addr.Is4() {
+		if parseErr != nil {
+			continue
+		}
+		if wantV6 {
+			if !addr.Is6() || addr.Is4In6() {
+				continue
+			}
+		} else if !addr.Is4() {
 			continue
 		}
 		if netutil.IsPrivateOrReservedIP(net.IP(addr.AsSlice())) {
 			continue
 		}
 		return addr.String(), nil
+	}
+	if wantV6 {
+		return "", fmt.Errorf("自动探测公网 IPv6 失败")
 	}
 	return "", fmt.Errorf("自动探测公网 IPv4 失败")
 }

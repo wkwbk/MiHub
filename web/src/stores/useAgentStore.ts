@@ -42,6 +42,7 @@ export const useAgentStore = defineStore('agent', () => {
   const endpoint = ref('http://127.0.0.1:18080');
   const workerToken = ref('');
   const hasToken = ref(false);
+  const githubProxy = ref('');
   const configLoaded = ref(false);
 
   const health = ref<HealthInfo | null>(null);
@@ -122,6 +123,7 @@ export const useAgentStore = defineStore('agent', () => {
         if (res.config.endpoint) endpoint.value = res.config.endpoint;
         hasToken.value = Boolean(res.config.hasToken);
         if (res.config.workerToken !== undefined) workerToken.value = res.config.workerToken;
+        githubProxy.value = res.config.githubProxy ? String(res.config.githubProxy).trim() : '';
       }
       configLoaded.value = true;
     })().finally(() => {
@@ -172,6 +174,7 @@ export const useAgentStore = defineStore('agent', () => {
     endpoint.value = 'http://127.0.0.1:18080';
     workerToken.value = '';
     hasToken.value = false;
+    githubProxy.value = '';
     configLoaded.value = false;
 
     health.value = null;
@@ -216,6 +219,7 @@ export const useAgentStore = defineStore('agent', () => {
     endpoint,
     workerToken,
     hasToken,
+    githubProxy,
     configLoaded,
     health,
     workers,

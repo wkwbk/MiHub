@@ -3,6 +3,7 @@ export interface AgentConfig {
   endpoint: string;
   hasToken: boolean;
   workerToken?: string;
+  githubProxy?: string;
 }
 
 export interface ProbeCoreInfo {
@@ -252,6 +253,8 @@ export interface WorkerInfo {
   name: string;
   region?: string;
   publicHost: string;
+  reportedPublicHost?: string;
+  publicHostOverride?: boolean;
   os: string;
   arch: string;
   version: string;
@@ -899,6 +902,8 @@ export interface ManagedCertInfo {
   dnsProviderId?: string;
   dnsProviderName?: string;
   autoRenew?: boolean;
+  autoSyncNewWorkers?: boolean;
+  usedByPanelTls?: boolean;
   lastError?: string;
   targetWorkerIds?: string[];
 }

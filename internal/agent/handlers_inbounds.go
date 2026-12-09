@@ -4,15 +4,72 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/agent/certmgr"
 	"github.com/wkwbk/MiHub/internal/agent/cores"
 	"github.com/wkwbk/MiHub/internal/agent/probe"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
 )
+
+func (s *MasterServer) resolveManagedCertForInbound(rawDomain string) (string, []byte, []byte, int, error) {
+	dom := strings.ToLower(strings.TrimSpace(rawDomain))
+	if dom == "" {
+		return "", nil, nil, 0, nil
+	}
+	if err := certmgr.ValidateCertDomain(dom); err != nil {
+		return "", nil, nil, http.StatusBadRequest, err
+	}
+	s.mu.RLock()
+	certMgr := s.certMgr
+	s.mu.RUnlock()
+	if certMgr == nil {
+		return "", nil, nil, http.StatusInternalServerError, fmt.Errorf("certificate manager unavailable")
+	}
+	certPEM, keyPEM, err := certMgr.ReadCertPEM(dom)
+	if err != nil || len(certPEM) == 0 || len(keyPEM) == 0 {
+		return "", nil, nil, http.StatusNotFound, fmt.Errorf("managed certificate %q not found on master", dom)
+	}
+	return dom, certPEM, keyPEM, 0, nil
+}
+
+func applyManagedCertToInboundSpec(ib *protocol.InboundSpec, wk *protocol.WorkerInfo, dom string) {
+	if ib == nil || dom == "" {
+		return
+	}
+	if ib.StreamSettings.Security == "" || ib.StreamSettings.Security == "none" {
+		ib.StreamSettings.Security = "tls"
+	}
+	if ib.StreamSettings.TLSSettings == nil {
+		ib.StreamSettings.TLSSettings = &protocol.TLSSettings{}
+	}
+	baseCertDir := "./certs"
+	if wk != nil {
+		for _, c := range wk.Certs {
+			if cf := strings.TrimSpace(c.CertFile); cf != "" {
+				baseCertDir = filepath.Dir(filepath.Dir(cf))
+				break
+			}
+		}
+	}
+	safeDir := certmgr.SafeDomainDir(dom)
+	ib.StreamSettings.TLSSettings.CertFile = filepath.Join(baseCertDir, safeDir, "fullchain.pem")
+	ib.StreamSettings.TLSSettings.KeyFile = filepath.Join(baseCertDir, safeDir, "privkey.pem")
+	ib.StreamSettings.TLSSettings.CertPEM = ""
+	ib.StreamSettings.TLSSettings.KeyPEM = ""
+	ib.StreamSettings.TLSSettings.AllowInsecure = false
+	if strings.TrimSpace(ib.StreamSettings.TLSSettings.ServerName) == "" {
+		if strings.HasPrefix(dom, "*.") {
+			ib.StreamSettings.TLSSettings.ServerName = "node." + strings.TrimPrefix(dom, "*.")
+		} else {
+			ib.StreamSettings.TLSSettings.ServerName = dom
+		}
+	}
+}
 
 func (s *MasterServer) validateRelayTargetLocked(entryWorkerID, rawTarget string) (string, int, string) {
 	targetID := strings.TrimSpace(rawTarget)
@@ -220,6 +277,12 @@ func (s *MasterServer) handleInbounds(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		managedDom, managedCertPEM, managedKeyPEM, certCode, certErr := s.resolveManagedCertForInbound(req.ManagedCertDomain)
+		if certErr != nil {
+			writeError(w, certCode, certErr.Error())
+			return
+		}
+
 		s.mu.Lock()
 		wk, exists := s.state.Workers[req.WorkerID]
 		if !exists {
@@ -233,6 +296,9 @@ func (s *MasterServer) handleInbounds(w http.ResponseWriter, r *http.Request) {
 			s.mu.Unlock()
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
+		}
+		if managedDom != "" {
+			applyManagedCertToInboundSpec(ib, wk, managedDom)
 		}
 		if ib.Enabled {
 			if code, msg := s.validatePortConflictLocked(wk.ID, "", *ib); msg != "" {
@@ -255,6 +321,14 @@ func (s *MasterServer) handleInbounds(w http.ResponseWriter, r *http.Request) {
 			s.mu.Unlock()
 			writeInternalError(w, http.StatusInternalServerError, "inbounds.create.reconcile_relay", err, "failed to configure inbound relay")
 			return
+		}
+		if managedDom != "" {
+			if _, _, syncErr := s.queueCertSyncLocked(managedDom, managedCertPEM, managedKeyPEM, []string{wk.ID}, false); syncErr != nil {
+				delete(s.state.Inbounds, ib.ID)
+				s.mu.Unlock()
+				writeError(w, http.StatusInternalServerError, syncErr.Error())
+				return
+			}
 		}
 		now := time.Now()
 		s.state.Versions[wk.ID]++
@@ -328,6 +402,11 @@ func (s *MasterServer) handleInboundSubroutes(w http.ResponseWriter, r *http.Req
 		if !decodeJSON(w, r, &req) {
 			return
 		}
+		managedDom, managedCertPEM, managedKeyPEM, certCode, certErr := s.resolveManagedCertForInbound(req.ManagedCertDomain)
+		if certErr != nil {
+			writeError(w, certCode, certErr.Error())
+			return
+		}
 		s.mu.Lock()
 		existing, exists := s.state.Inbounds[inboundID]
 		if !exists {
@@ -357,6 +436,9 @@ func (s *MasterServer) handleInboundSubroutes(w http.ResponseWriter, r *http.Req
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
+		if managedDom != "" {
+			applyManagedCertToInboundSpec(updated, wk, managedDom)
+		}
 		if updated.Enabled {
 			if code, msg := s.validatePortConflictLocked(wk.ID, inboundID, *updated); msg != "" {
 				s.mu.Unlock()
@@ -371,6 +453,14 @@ func (s *MasterServer) handleInboundSubroutes(w http.ResponseWriter, r *http.Req
 			return
 		}
 		s.state.Inbounds[inboundID] = updated
+		if managedDom != "" {
+			if _, _, syncErr := s.queueCertSyncLocked(managedDom, managedCertPEM, managedKeyPEM, []string{wk.ID}, false); syncErr != nil {
+				s.state.Inbounds[inboundID] = existing
+				s.mu.Unlock()
+				writeError(w, http.StatusInternalServerError, syncErr.Error())
+				return
+			}
+		}
 		s.state.Versions[wk.ID]++
 		ver := s.state.Versions[wk.ID]
 		now := time.Now()

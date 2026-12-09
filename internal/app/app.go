@@ -350,6 +350,7 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	master.SetOnNodesSynced(func(ctx context.Context) {
 		repo.InvalidateNodeCaches(ctx, cacheRepo, dataRepo)
 	})
+	master.SetPanelTLSUsageChecker(a.IsPanelTLSUsingPaths)
 	backupSvc := backup.NewService(database, settingsRepo, cacheRepo, dataRepo, guestbookRepo, master)
 	backupSvc.SetOutboundPolicy(outboundPolicy)
 	cronScheduler := cron.NewScheduler(cron.Deps{

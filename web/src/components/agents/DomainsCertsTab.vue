@@ -35,6 +35,7 @@ import {
   fetchAgentCloudflareZones,
   fetchAgentDnsProviders,
   issueWorkerCert,
+  patchAgentCert,
   renewAgentCert,
   saveAgentCloudflareDns,
 } from '@/lib/agent-api.js';
@@ -75,6 +76,8 @@ interface UnifiedCertRow {
   notAfter?: string;
   daysLeft: number;
   autoRenew: boolean;
+  autoSyncNewWorkers: boolean;
+  usedByPanelTls: boolean;
   dnsProviderId?: string;
   dnsProviderName?: string;
   lastError?: string;
@@ -89,10 +92,12 @@ const props = withDefaults(
     workers: WorkerInfo[];
     hideIp?: boolean;
     subTab?: DomainsSubTab;
+    pendingQuickBindRequest?: { workerId: string; seq: number } | null;
   }>(),
   {
     hideIp: false,
     subTab: 'certs',
+    pendingQuickBindRequest: null,
   },
 );
 
@@ -192,6 +197,8 @@ const certPushTarget = ref<ManagedCertInfo | null>(null);
 const dnsModalOpen = ref(false);
 const dnsModalMode = ref<'quick-bind' | 'record'>('record');
 const editingDnsRecord = ref<CloudflareDnsRecord | null>(null);
+const quickBindWorkerId = ref('');
+const handledQuickBindSeq = ref(0);
 
 const dnsProvidersModalOpen = ref(false);
 
@@ -349,6 +356,8 @@ const unifiedCerts = computed<UnifiedCertRow[]>(() => {
       notAfter: c.notAfter,
       daysLeft: c.daysLeft,
       autoRenew: typeof c.autoRenew === 'boolean' ? c.autoRenew : kind !== 'custom',
+      autoSyncNewWorkers: Boolean(c.autoSyncNewWorkers),
+      usedByPanelTls: Boolean(c.usedByPanelTls),
       dnsProviderId: c.dnsProviderId,
       dnsProviderName: c.dnsProviderName,
       lastError: c.lastError,
@@ -380,6 +389,8 @@ const unifiedCerts = computed<UnifiedCertRow[]>(() => {
         notAfter: wc.notAfter,
         daysLeft: wc.daysLeft,
         autoRenew: true,
+        autoSyncNewWorkers: false,
+        usedByPanelTls: false,
         targetWorkerIds: [wk.id],
         workerOnlyWorkerId: wk.id,
       });
@@ -639,7 +650,22 @@ onUnmounted(() => {
 
 defineExpose({
   refresh: initTab,
+  openQuickBindForWorker: (workerId: string) => {
+    setActiveTab('dns');
+    openQuickBindModal(workerId);
+  },
 });
+
+watch(
+  () => [props.pendingQuickBindRequest, statusLoaded.value, loadingZones.value] as const,
+  ([req, loaded, zonesLoading]) => {
+    if (!req || req.seq === handledQuickBindSeq.value || !loaded || zonesLoading) return;
+    handledQuickBindSeq.value = req.seq;
+    setActiveTab('dns');
+    openQuickBindModal(req.workerId);
+  },
+  { immediate: true },
+);
 
 function handleProviderSelect(providerId: string) {
   if (!providerId || providerId === selectedProviderId.value) return;
@@ -703,7 +729,8 @@ function openPushModal(cert?: ManagedCertInfo) {
   certPushOpen.value = true;
 }
 
-function openQuickBindModal() {
+function openQuickBindModal(workerId = '') {
+  quickBindWorkerId.value = workerId;
   editingDnsRecord.value = null;
   dnsModalMode.value = 'quick-bind';
   dnsModalOpen.value = true;
@@ -776,6 +803,34 @@ async function handleDeleteCert(domain: string) {
     await loadMasterCerts();
   } catch (err) {
     emit('flash', err instanceof Error ? err.message : t('agents.modals.cloudflare.deleteCertFailed'), true);
+  } finally {
+    busyCertDomain.value = '';
+  }
+}
+
+async function handleToggleAutoSyncNewWorkers(row: UnifiedCertRow, nextVal: boolean) {
+  if (row.kind === 'worker') return;
+  busyCertDomain.value = row.domain;
+  try {
+    const res = await patchAgentCert<{ success?: boolean; cert?: ManagedCertInfo; error?: string }>(row.domain, {
+      autoSyncNewWorkers: nextVal,
+    });
+    if (res && res.success === false) {
+      emit('flash', res.error || t('agents.modals.cloudflare.autoSyncPolicyFailed'), true);
+      return;
+    }
+    const updated = certs.value.find((c) => c.domain === row.domain);
+    if (updated) {
+      updated.autoSyncNewWorkers = res?.cert?.autoSyncNewWorkers ?? nextVal;
+    }
+    emit(
+      'flash',
+      nextVal
+        ? t('agents.modals.cloudflare.autoSyncEnabledFlash', { domain: row.domain })
+        : t('agents.modals.cloudflare.autoSyncDisabledFlash', { domain: row.domain }),
+    );
+  } catch (err) {
+    emit('flash', err instanceof Error ? err.message : t('agents.modals.cloudflare.autoSyncPolicyFailed'), true);
   } finally {
     busyCertDomain.value = '';
   }
@@ -1372,7 +1427,7 @@ function handleTopRefresh() {
                 class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
                 data-testid="dns-quick-bind-btn"
                 type="button"
-                @click="openQuickBindModal"
+                @click="openQuickBindModal()"
               >
                 <Link2 class="h-3.5 w-3.5" />
                 {{ t('agents.modals.cloudflare.quickBindBtn') }}
@@ -1657,6 +1712,13 @@ function handleTopRefresh() {
                         >
                           {{ row.dnsProviderName }}
                         </span>
+                        <span
+                          v-if="row.usedByPanelTls"
+                          class="px-1.5 py-0.5 rounded border border-status-warning-border bg-status-warning-bg text-[10px] text-status-warning"
+                          data-testid="cert-panel-tls-badge"
+                        >
+                          {{ t('agents.modals.cloudflare.usedByPanelTlsBadge') }}
+                        </span>
                         <span class="text-[10px] text-fg-subtle">
                           {{
                             row.autoRenew
@@ -1665,9 +1727,23 @@ function handleTopRefresh() {
                           }}
                         </span>
                       </div>
-                      <span class="font-mono text-[11px] text-fg-muted">
-                        {{ row.issuer || t('agents.modals.cloudflare.unknownIssuer') }}
-                      </span>
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="font-mono text-[11px] text-fg-muted">
+                          {{ row.issuer || t('agents.modals.cloudflare.unknownIssuer') }}
+                        </span>
+                        <label
+                          v-if="row.kind !== 'worker'"
+                          class="inline-flex items-center gap-1.5 text-[11px] text-fg-muted cursor-pointer select-none"
+                        >
+                          <Switch
+                            :disabled="busyCertDomain === row.domain"
+                            :model-value="row.autoSyncNewWorkers"
+                            data-testid="cert-auto-sync-toggle"
+                            @update:model-value="(v) => handleToggleAutoSyncNewWorkers(row, Boolean(v))"
+                          />
+                          <span>{{ t('agents.modals.cloudflare.autoSyncNewWorkersShort') }}</span>
+                        </label>
+                      </div>
                     </div>
                   </td>
 
@@ -1725,7 +1801,12 @@ function handleTopRefresh() {
                             <Upload class="h-3.5 w-3.5" />
                             {{ t('agents.modals.cloudflare.replaceAction') }}
                           </DropdownMenuItem>
-                          <DropdownMenuItem variant="destructive" @select="handleDeleteCert(row.domain)">
+                          <DropdownMenuItem
+                            :disabled="busyCertDomain === row.domain || row.usedByPanelTls"
+                            :title="row.usedByPanelTls ? t('agents.modals.cloudflare.usedByPanelTlsDeleteHint') : undefined"
+                            variant="destructive"
+                            @select="handleDeleteCert(row.domain)"
+                          >
                             <Trash2 class="h-3.5 w-3.5" />
                             {{ t('agents.modals.cloudflare.deleteAction') }}
                           </DropdownMenuItem>
@@ -1779,17 +1860,32 @@ function handleTopRefresh() {
               <span :class="getKindBadgeClass(row.kind)" class="px-2 py-0.5 rounded-md">
                 {{ getKindLabel(row.kind) }}
               </span>
-              <span
-                v-if="row.dnsProviderName"
-                class="px-1.5 py-0.5 rounded border border-line bg-inset/60 text-[10px] text-fg-muted"
-              >
+              <span v-if="row.dnsProviderName" class="px-1.5 py-0.5 rounded border border-line bg-inset/60 text-[10px] text-fg-muted">
                 {{ row.dnsProviderName }}
+              </span>
+              <span
+                v-if="row.usedByPanelTls"
+                class="px-1.5 py-0.5 rounded border border-status-warning-border bg-status-warning-bg text-[10px] text-status-warning"
+              >
+                {{ t('agents.modals.cloudflare.usedByPanelTlsBadge') }}
               </span>
               <span class="font-mono text-fg-muted">
                 {{ row.issuer || t('agents.modals.cloudflare.unknownIssuer') }}
               </span>
               <span v-if="row.notAfter" class="font-mono text-fg-subtle"> · {{ formatExpiryDate(row.notAfter) }} </span>
             </div>
+
+            <label
+              v-if="row.kind !== 'worker'"
+              class="inline-flex items-center gap-1.5 text-[11px] text-fg-muted cursor-pointer select-none"
+            >
+              <Switch
+                :disabled="busyCertDomain === row.domain"
+                :model-value="row.autoSyncNewWorkers"
+                @update:model-value="(v) => handleToggleAutoSyncNewWorkers(row, Boolean(v))"
+              />
+              <span>{{ t('agents.modals.cloudflare.autoSyncNewWorkersShort') }}</span>
+            </label>
 
             <div v-if="row.targetWorkerIds.length > 0" class="flex flex-wrap items-center gap-1">
               <span
@@ -1834,7 +1930,8 @@ function handleTopRefresh() {
                   {{ t('agents.modals.cloudflare.replaceAction') }}
                 </button>
                 <button
-                  :disabled="busyCertDomain === row.domain"
+                  :disabled="busyCertDomain === row.domain || row.usedByPanelTls"
+                  :title="row.usedByPanelTls ? t('agents.modals.cloudflare.usedByPanelTlsDeleteHint') : undefined"
                   class="inline-flex h-7 px-2.5 items-center justify-center gap-1 rounded-md border border-line bg-transparent text-xs font-medium text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors disabled:opacity-50 cursor-pointer"
                   type="button"
                   @click="handleDeleteCert(row.domain)"
@@ -2312,12 +2409,16 @@ function handleTopRefresh() {
       v-model:show="dnsModalOpen"
       :editing-record="editingDnsRecord"
       :hide-ip="hideIp"
+      :initial-worker-id="quickBindWorkerId"
       :mode="dnsModalMode"
       :provider-id="activeProviderId"
       :workers="workers"
       :zone="selectedZone"
       @flash="(msg, isErr) => emit('flash', msg, isErr)"
-      @saved="selectedZoneId && loadRecords(selectedZoneId)"
+      @saved="
+        selectedZoneId && loadRecords(selectedZoneId);
+        emit('refresh-workers');
+      "
     />
 
     <DnsProvidersModal

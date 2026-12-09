@@ -350,6 +350,9 @@ func (s *MasterServer) handleCloudflareZoneSubroutes(w http.ResponseWriter, r *h
 		case "import":
 			s.handleCloudflareDNSImport(w, r, zoneID)
 			return
+		case "upsert":
+			s.handleCloudflareDNSUpsert(w, r, zoneID)
+			return
 		}
 	}
 	recordID := ""
@@ -440,7 +443,76 @@ func boolPtr(v bool) *bool {
 	return &v
 }
 
-func (s *MasterServer) snapshotManagedCertMetaLocked() (*certmgr.Manager, map[string]managedCertRecord, map[string]string) {
+func (s *MasterServer) handleCloudflareDNSUpsert(w http.ResponseWriter, r *http.Request, zoneID string) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	var req struct {
+		Type                 string  `json:"type"`
+		Name                 string  `json:"name"`
+		Content              string  `json:"content"`
+		TTL                  int     `json:"ttl,omitempty"`
+		Proxied              *bool   `json:"proxied,omitempty"`
+		Comment              *string `json:"comment,omitempty"`
+		WorkerID             string  `json:"workerId,omitempty"`
+		SyncWorkerPublicHost bool    `json:"syncWorkerPublicHost,omitempty"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	client, ctx, cancel, ok := s.requireCloudflareClient(w, r)
+	if !ok {
+		return
+	}
+	defer cancel()
+
+	rec, action, err := client.UpsertDNSRecord(ctx, zoneID, cloudflare.DNSRecord{
+		Type:    req.Type,
+		Name:    req.Name,
+		Content: req.Content,
+		TTL:     req.TTL,
+		Proxied: req.Proxied,
+		Comment: req.Comment,
+	})
+	if err != nil {
+		writeInternalError(w, http.StatusBadGateway, "cloudflare.upsert_dns_record", err, "Cloudflare API 请求失败")
+		return
+	}
+
+	workerUpdated := false
+	updatedHost := ""
+	if req.SyncWorkerPublicHost && strings.TrimSpace(req.WorkerID) != "" && rec != nil {
+		cleanDomain := strings.TrimSuffix(strings.TrimSpace(rec.Name), ".")
+		if cleanDomain != "" {
+			wid := strings.TrimSpace(req.WorkerID)
+			s.mu.Lock()
+			if wk, exists := s.state.Workers[wid]; exists && wk != nil {
+				wk.PublicHost = cleanDomain
+				wk.PublicHostOverride = true
+				if s.dirtyWorkers != nil {
+					s.dirtyWorkers[wid] = true
+				}
+				workerUpdated = true
+				updatedHost = cleanDomain
+				if !s.persistOrAbortLocked(w, r) {
+					return
+				}
+			}
+			s.mu.Unlock()
+		}
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success":       true,
+		"action":        action,
+		"record":        rec,
+		"workerUpdated": workerUpdated,
+		"publicHost":    updatedHost,
+	})
+}
+
+func (s *MasterServer) snapshotManagedCertMetaLocked() (*certmgr.Manager, map[string]managedCertRecord, map[string]string, func(string, string) (bool, string)) {
 	metaSnap := make(map[string]managedCertRecord, len(s.state.ManagedCerts))
 	for domain, meta := range s.state.ManagedCerts {
 		if meta == nil {
@@ -451,10 +523,10 @@ func (s *MasterServer) snapshotManagedCertMetaLocked() (*certmgr.Manager, map[st
 		cp.TargetWorkerIDs = append([]string(nil), meta.TargetWorkerIDs...)
 		metaSnap[domain] = cp
 	}
-	return s.certMgr, metaSnap, s.snapshotDNSProviderNamesLocked()
+	return s.certMgr, metaSnap, s.snapshotDNSProviderNamesLocked(), s.panelTLSUsageChecker
 }
 
-func buildManagedCertInfos(certMgr *certmgr.Manager, metaSnap map[string]managedCertRecord, providerNames map[string]string) []protocol.ManagedCertInfo {
+func buildManagedCertInfos(certMgr *certmgr.Manager, metaSnap map[string]managedCertRecord, providerNames map[string]string, usageChecker func(string, string) (bool, string)) []protocol.ManagedCertInfo {
 	if certMgr == nil {
 		return []protocol.ManagedCertInfo{}
 	}
@@ -487,11 +559,18 @@ func buildManagedCertInfos(certMgr *certmgr.Manager, metaSnap map[string]managed
 				item.DNSProviderName = providerNames[meta.DNSProviderID]
 			}
 			item.AutoRenew = meta.autoRenewEnabled()
+			item.AutoSyncNewWorkers = meta.AutoSyncNewWorkers
 			item.LastError = meta.LastError
 			if meta.UpdatedAt != "" {
 				item.UpdatedAt = meta.UpdatedAt
 			}
 			item.TargetWorkerIDs = append([]string(nil), meta.TargetWorkerIDs...)
+		}
+		if usageChecker != nil {
+			certFile, keyFile := certMgr.CertPaths(c.Domain)
+			if used, _ := usageChecker(certFile, keyFile); used {
+				item.UsedByPanelTLS = true
+			}
 		}
 		out = append(out, item)
 	}
@@ -501,9 +580,9 @@ func buildManagedCertInfos(certMgr *certmgr.Manager, metaSnap map[string]managed
 
 func (s *MasterServer) listManagedCerts() []protocol.ManagedCertInfo {
 	s.mu.RLock()
-	certMgr, metaSnap, providerNames := s.snapshotManagedCertMetaLocked()
+	certMgr, metaSnap, providerNames, usageChecker := s.snapshotManagedCertMetaLocked()
 	s.mu.RUnlock()
-	return buildManagedCertInfos(certMgr, metaSnap, providerNames)
+	return buildManagedCertInfos(certMgr, metaSnap, providerNames, usageChecker)
 }
 
 func (s *MasterServer) queueCertSyncLocked(domain string, certPEM, keyPEM []byte, workerIDs []string, pushAll bool) ([]string, int, error) {
@@ -589,12 +668,14 @@ func (s *MasterServer) handleMasterCerts(w http.ResponseWriter, r *http.Request)
 
 	case http.MethodPost:
 		var req struct {
-			Domain          string   `json:"domain"`
-			Domains         []string `json:"domains,omitempty"`
-			Email           string   `json:"email,omitempty"`
-			DNSProviderID   string   `json:"dnsProviderId,omitempty"`
-			TargetWorkerIDs []string `json:"targetWorkerIds,omitempty"`
-			PushAll         bool     `json:"pushAll,omitempty"`
+			Domain             string   `json:"domain"`
+			Domains            []string `json:"domains,omitempty"`
+			Email              string   `json:"email,omitempty"`
+			DNSProviderID      string   `json:"dnsProviderId,omitempty"`
+			TargetWorkerIDs    []string `json:"targetWorkerIds,omitempty"`
+			PushAll            bool     `json:"pushAll,omitempty"`
+			AutoRenew          *bool    `json:"autoRenew,omitempty"`
+			AutoSyncNewWorkers bool     `json:"autoSyncNewWorkers,omitempty"`
 		}
 		if !decodeJSON(w, r, &req) {
 			return
@@ -638,6 +719,10 @@ func (s *MasterServer) handleMasterCerts(w http.ResponseWriter, r *http.Request)
 
 		nowStr := time.Now().UTC().Format(time.RFC3339)
 		email := strings.TrimSpace(req.Email)
+		autoRenewVal := true
+		if req.AutoRenew != nil {
+			autoRenewVal = *req.AutoRenew
+		}
 		var certPEM, keyPEM []byte
 		if req.PushAll || len(req.TargetWorkerIDs) > 0 {
 			certPEM, keyPEM, _ = certMgr.ReadCertPEM(primaryDomain)
@@ -653,15 +738,16 @@ func (s *MasterServer) handleMasterCerts(w http.ResponseWriter, r *http.Request)
 			targets = append([]string(nil), existing.TargetWorkerIDs...)
 		}
 		s.state.ManagedCerts[primaryDomain] = &managedCertRecord{
-			Domain:          primaryDomain,
-			Domains:         append([]string(nil), domains...),
-			Email:           email,
-			Method:          "dns-01",
-			DNSProviderID:   resolvedID,
-			AutoRenew:       boolPtr(true),
-			LastError:       "",
-			UpdatedAt:       nowStr,
-			TargetWorkerIDs: targets,
+			Domain:             primaryDomain,
+			Domains:            append([]string(nil), domains...),
+			Email:              email,
+			Method:             "dns-01",
+			DNSProviderID:      resolvedID,
+			AutoRenew:          boolPtr(autoRenewVal),
+			AutoSyncNewWorkers: req.AutoSyncNewWorkers,
+			LastError:          "",
+			UpdatedAt:          nowStr,
+			TargetWorkerIDs:    targets,
 		}
 		var pushedTargets []string
 		var pushErr string
@@ -682,18 +768,19 @@ func (s *MasterServer) handleMasterCerts(w http.ResponseWriter, r *http.Request)
 		resp := map[string]any{
 			"success": true,
 			"cert": protocol.ManagedCertInfo{
-				Domain:          info.Domain,
-				Domains:         append([]string(nil), domains...),
-				Email:           email,
-				Issuer:          info.Issuer,
-				NotAfter:        info.NotAfter,
-				DaysLeft:        info.DaysLeft,
-				UpdatedAt:       nowStr,
-				Method:          "dns-01",
-				DNSProviderID:   resolvedID,
-				DNSProviderName: resolvedName,
-				AutoRenew:       true,
-				TargetWorkerIDs: targets,
+				Domain:             info.Domain,
+				Domains:            append([]string(nil), domains...),
+				Email:              email,
+				Issuer:             info.Issuer,
+				NotAfter:           info.NotAfter,
+				DaysLeft:           info.DaysLeft,
+				UpdatedAt:          nowStr,
+				Method:             "dns-01",
+				DNSProviderID:      resolvedID,
+				DNSProviderName:    resolvedName,
+				AutoRenew:          autoRenewVal,
+				AutoSyncNewWorkers: req.AutoSyncNewWorkers,
+				TargetWorkerIDs:    targets,
 			},
 			"pushedWorkerIds": pushedTargets,
 			"queuedCount":     len(pushedTargets),
@@ -737,11 +824,14 @@ func (s *MasterServer) handleMasterCertSubroutes(w http.ResponseWriter, r *http.
 	}
 
 	if len(parts) == 1 {
-		if r.Method != http.MethodDelete {
+		switch r.Method {
+		case http.MethodDelete:
+			s.handleMasterCertDelete(w, r, domain)
+		case http.MethodPatch:
+			s.handleMasterCertPatch(w, r, domain)
+		default:
 			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-			return
 		}
-		s.handleMasterCertDelete(w, r, domain)
 		return
 	}
 
@@ -762,11 +852,12 @@ func (s *MasterServer) handleMasterCertSubroutes(w http.ResponseWriter, r *http.
 
 func (s *MasterServer) handleMasterCertUpload(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Domain          string   `json:"domain,omitempty"`
-		CertPEM         string   `json:"certPem"`
-		KeyPEM          string   `json:"keyPem"`
-		TargetWorkerIDs []string `json:"targetWorkerIds,omitempty"`
-		PushAll         bool     `json:"pushAll,omitempty"`
+		Domain             string   `json:"domain,omitempty"`
+		CertPEM            string   `json:"certPem"`
+		KeyPEM             string   `json:"keyPem"`
+		TargetWorkerIDs    []string `json:"targetWorkerIds,omitempty"`
+		PushAll            bool     `json:"pushAll,omitempty"`
+		AutoSyncNewWorkers bool     `json:"autoSyncNewWorkers,omitempty"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
@@ -822,13 +913,14 @@ func (s *MasterServer) handleMasterCertUpload(w http.ResponseWriter, r *http.Req
 		targets = append([]string(nil), existing.TargetWorkerIDs...)
 	}
 	s.state.ManagedCerts[domain] = &managedCertRecord{
-		Domain:          domain,
-		Domains:         domains,
-		Method:          "custom",
-		AutoRenew:       boolPtr(false),
-		LastError:       "",
-		UpdatedAt:       nowStr,
-		TargetWorkerIDs: targets,
+		Domain:             domain,
+		Domains:            domains,
+		Method:             "custom",
+		AutoRenew:          boolPtr(false),
+		AutoSyncNewWorkers: req.AutoSyncNewWorkers,
+		LastError:          "",
+		UpdatedAt:          nowStr,
+		TargetWorkerIDs:    targets,
 	}
 	var pushedTargets []string
 	var pushErr string
@@ -849,15 +941,16 @@ func (s *MasterServer) handleMasterCertUpload(w http.ResponseWriter, r *http.Req
 	resp := map[string]any{
 		"success": true,
 		"cert": protocol.ManagedCertInfo{
-			Domain:          info.Domain,
-			Domains:         domains,
-			Issuer:          info.Issuer,
-			NotAfter:        info.NotAfter,
-			DaysLeft:        info.DaysLeft,
-			UpdatedAt:       nowStr,
-			Method:          "custom",
-			AutoRenew:       false,
-			TargetWorkerIDs: targets,
+			Domain:             info.Domain,
+			Domains:            domains,
+			Issuer:             info.Issuer,
+			NotAfter:           info.NotAfter,
+			DaysLeft:           info.DaysLeft,
+			UpdatedAt:          nowStr,
+			Method:             "custom",
+			AutoRenew:          false,
+			AutoSyncNewWorkers: req.AutoSyncNewWorkers,
+			TargetWorkerIDs:    targets,
 		},
 		"pushedWorkerIds": pushedTargets,
 		"queuedCount":     len(pushedTargets),
@@ -1071,10 +1164,81 @@ func (s *MasterServer) handleMasterCertRenew(w http.ResponseWriter, r *http.Requ
 	writeJSON(w, http.StatusOK, resp)
 }
 
+func (s *MasterServer) handleMasterCertPatch(w http.ResponseWriter, r *http.Request, domain string) {
+	var req struct {
+		AutoRenew          *bool `json:"autoRenew,omitempty"`
+		AutoSyncNewWorkers *bool `json:"autoSyncNewWorkers,omitempty"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if req.AutoRenew == nil && req.AutoSyncNewWorkers == nil {
+		writeError(w, http.StatusBadRequest, "no updatable certificate policy fields provided")
+		return
+	}
+
+	s.mu.RLock()
+	certMgr := s.certMgr
+	_, hasMeta := s.state.ManagedCerts[domain]
+	s.mu.RUnlock()
+	if certMgr == nil {
+		writeError(w, http.StatusInternalServerError, "certificate manager unavailable")
+		return
+	}
+	diskInfo, diskErr := certMgr.ReadCertInfo(domain)
+	if diskErr != nil && !hasMeta {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("master certificate not found for %s", domain))
+		return
+	}
+
+	s.mu.Lock()
+	if s.state.ManagedCerts == nil {
+		s.state.ManagedCerts = make(map[string]*managedCertRecord)
+	}
+	meta := s.state.ManagedCerts[domain]
+	if meta == nil {
+		domains := []string{domain}
+		if diskInfo != nil && len(diskInfo.DNSNames) > 0 {
+			domains = append([]string(nil), diskInfo.DNSNames...)
+		}
+		meta = &managedCertRecord{
+			Domain:    domain,
+			Domains:   domains,
+			Method:    "dns-01",
+			AutoRenew: boolPtr(true),
+		}
+		s.state.ManagedCerts[domain] = meta
+	}
+	if req.AutoRenew != nil {
+		meta.AutoRenew = boolPtr(*req.AutoRenew)
+	}
+	if req.AutoSyncNewWorkers != nil {
+		meta.AutoSyncNewWorkers = *req.AutoSyncNewWorkers
+	}
+	if !s.persistOrAbortLocked(w, r) {
+		return
+	}
+	s.mu.Unlock()
+
+	var updated *protocol.ManagedCertInfo
+	for _, c := range s.listManagedCerts() {
+		if c.Domain == domain {
+			cp := c
+			updated = &cp
+			break
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success": true,
+		"cert":    updated,
+	})
+}
+
 func (s *MasterServer) handleMasterCertDelete(w http.ResponseWriter, r *http.Request, domain string) {
 	s.mu.RLock()
 	certMgr := s.certMgr
 	_, hasMeta := s.state.ManagedCerts[domain]
+	usageChecker := s.panelTLSUsageChecker
 	s.mu.RUnlock()
 
 	if certMgr == nil {
@@ -1085,6 +1249,17 @@ func (s *MasterServer) handleMasterCertDelete(w http.ResponseWriter, r *http.Req
 	if diskErr != nil && !hasMeta {
 		writeError(w, http.StatusNotFound, fmt.Sprintf("master certificate not found for %s", domain))
 		return
+	}
+	if usageChecker != nil {
+		certFile, keyFile := certMgr.CertPaths(domain)
+		if used, reason := usageChecker(certFile, keyFile); used {
+			msg := fmt.Sprintf("域名 %s 的证书正在被面板 TLS 使用，请先更换或关闭面板 TLS 后再删除", domain)
+			if strings.TrimSpace(reason) != "" {
+				msg = fmt.Sprintf("域名 %s 的证书正在被面板 TLS 使用（%s），请先更换或关闭面板 TLS 后再删除", domain, strings.TrimSpace(reason))
+			}
+			writeError(w, http.StatusConflict, msg)
+			return
+		}
 	}
 	if err := certMgr.DeleteCert(domain); err != nil {
 		writeInternalError(w, http.StatusInternalServerError, "cloudflare.delete_cert", err, "删除证书文件失败")
@@ -1109,12 +1284,12 @@ func (s *MasterServer) handleMasterCertDelete(w http.ResponseWriter, r *http.Req
 func (s *MasterServer) renewDueMasterCerts(ctx context.Context) {
 	s.mu.RLock()
 	hasAnyToken := s.getCloudflareTokenLocked() != ""
-	certMgr, metaSnap, providerNames := s.snapshotManagedCertMetaLocked()
+	certMgr, metaSnap, providerNames, usageChecker := s.snapshotManagedCertMetaLocked()
 	s.mu.RUnlock()
 	if !hasAnyToken || certMgr == nil {
 		return
 	}
-	certs := buildManagedCertInfos(certMgr, metaSnap, providerNames)
+	certs := buildManagedCertInfos(certMgr, metaSnap, providerNames, usageChecker)
 
 	for _, c := range certs {
 		if c.Method == "custom" || !c.AutoRenew || c.DaysLeft > 30 {

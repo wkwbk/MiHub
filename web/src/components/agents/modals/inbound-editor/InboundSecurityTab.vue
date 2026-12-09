@@ -113,7 +113,11 @@ const { t } = useI18n();
                 {{
                   (formWorker?.certs?.length || 0) > 0
                     ? t('agents.modals.inboundEditor.workerCertsCount', { count: formWorker?.certs?.length || 0 })
-                    : t('agents.modals.inboundEditor.noManagedCertsHint')
+                    : formWorkerCertOptions.length > 1
+                      ? t('agents.modals.inboundEditor.masterCertsAvailableHint', {
+                          count: formWorkerCertOptions.length - 1,
+                        })
+                      : t('agents.modals.inboundEditor.noManagedCertsHint')
                 }}
               </span>
               <button
@@ -264,6 +268,7 @@ const { t } = useI18n();
               :placeholder="t('agents.modals.inboundEditor.certFilePlaceholder')"
               class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
               type="text"
+              @input="form.managedCertDomain = ''"
             />
           </label>
           <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
@@ -273,6 +278,7 @@ const { t } = useI18n();
               :placeholder="t('agents.modals.inboundEditor.keyFilePlaceholder')"
               class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
               type="text"
+              @input="form.managedCertDomain = ''"
             />
           </label>
         </template>
