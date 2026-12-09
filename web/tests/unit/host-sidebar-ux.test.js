@@ -9,6 +9,7 @@ const sampleWorkers = [
     id: 'w-us-ok',
     name: 'US-Normal',
     region: 'US',
+    group: '落地',
     publicHost: '1.1.1.1',
     online: true,
     inboundsCount: 2,
@@ -20,6 +21,7 @@ const sampleWorkers = [
     id: 'w-jp-high',
     name: 'JP-HighCPU',
     region: 'JP',
+    group: '中转',
     publicHost: '2.2.2.2',
     online: true,
     inboundsCount: 1,
@@ -40,7 +42,7 @@ const sampleWorkers = [
   },
 ];
 
-describe('HostSidebar compact list, sorting, and region filtering/grouping', () => {
+describe('HostSidebar compact list, sorting, and custom group tabs', () => {
   let wrapper = null;
 
   afterEach(() => {
@@ -112,30 +114,133 @@ describe('HostSidebar compact list, sorting, and region filtering/grouping', () 
     expect(wrapper.emitted('update:ordered-ids')?.at(-1)).toEqual([['w-hk-off', 'w-jp-high', 'w-us-ok']]);
   });
 
-  it('supports quick region filtering and collapsible region grouping', async () => {
+  it('supports custom group tab switching, ungrouped filtering, and manage-groups trigger', async () => {
     wrapper = mountSidebar({
       workers: sampleWorkers,
+      groups: ['中转', '落地'],
+      selectedWorkerId: 'w-us-ok',
+      hideIp: false,
+    });
+    await flushPromises();
+    await nextTick();
+
+    const tabsContainer = wrapper.find('[data-testid="host-sidebar-group-tabs"]');
+    expect(tabsContainer.exists()).toBe(true);
+    const tabs = tabsContainer.findAll('[role="tab"]');
+    expect(tabs.map((tab) => tab.text())).toEqual(['全部 (3)', '中转 (1)', '落地 (1)', '未分组 (1)']);
+
+    // Switch to 中转 tab
+    const relayTab = tabs.find((btn) => btn.text().includes('中转'));
+    await relayTab.trigger('click');
+    await nextTick();
+    let filtered = wrapper.findAll('[data-testid="host-sidebar-item"]');
+    expect(filtered).toHaveLength(1);
+    expect(filtered[0].text()).toContain('JP-HighCPU');
+    expect(wrapper.text()).toContain('全部 (1)');
+    expect(wrapper.text()).toContain('在线 (1)');
+    expect(wrapper.text()).toContain('离线 (0)');
+
+    // Switch to 未分组 tab
+    const ungroupedTab = tabs.find((btn) => btn.text().includes('未分组'));
+    await ungroupedTab.trigger('click');
+    await nextTick();
+    filtered = wrapper.findAll('[data-testid="host-sidebar-item"]');
+    expect(filtered).toHaveLength(1);
+    expect(filtered[0].text()).toContain('HK-Offline');
+
+    // Switch back to 全部 tab
+    const allTab = tabs.find((btn) => btn.text().includes('全部'));
+    await allTab.trigger('click');
+    await nextTick();
+    expect(wrapper.findAll('[data-testid="host-sidebar-item"]')).toHaveLength(3);
+
+    // Manage groups button emits manage-groups
+    await wrapper.find('[data-testid="host-sidebar-manage-groups"]').trigger('click');
+    expect(wrapper.emitted('manage-groups')).toHaveLength(1);
+  });
+
+  it('hides group tabs when no custom groups exist while keeping manage-groups button visible', () => {
+    wrapper = mountSidebar({
+      workers: sampleWorkers.map((wk) => ({ ...wk, group: '' })),
+      groups: [],
       selectedWorkerId: 'w-us-ok',
       hideIp: false,
     });
 
-    // Region chips are rendered when 2+ regions exist
-    const chips = wrapper.find('[data-testid="host-sidebar-region-chips"]').findAll('button');
-    const jpChip = chips.find((btn) => btn.text().includes('JP'));
-    expect(jpChip).toBeTruthy();
+    expect(wrapper.find('[data-testid="host-sidebar-group-tabs"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="host-sidebar-manage-groups"]').exists()).toBe(true);
+  });
 
-    await jpChip.trigger('click');
-    const filtered = wrapper.findAll('[data-testid="host-sidebar-item"]');
-    expect(filtered).toHaveLength(1);
-    expect(filtered[0].text()).toContain('JP-HighCPU');
+  it('renders emoji flag icons for 2-letter region codes and globe fallback for AUTO/empty regions', async () => {
+    wrapper = mountSidebar({
+      workers: [
+        ...sampleWorkers,
+        {
+          id: 'w-auto',
+          name: 'Auto-Node',
+          region: 'AUTO',
+          publicHost: '4.4.4.4',
+          online: true,
+          inboundsCount: 0,
+          appliedVersion: 1,
+          configVersion: 1,
+        },
+      ],
+      selectedWorkerId: 'w-us-ok',
+      hideIp: false,
+    });
+    await flushPromises();
+    await nextTick();
 
-    // Clicking the same region chip again clears the filter
-    await jpChip.trigger('click');
-    expect(wrapper.findAll('[data-testid="host-sidebar-item"]')).toHaveLength(3);
+    const flags = wrapper.findAll('[data-testid="country-flag"]');
+    expect(flags).toHaveLength(4);
+    const flagTexts = flags.map((el) => el.text());
+    expect(flagTexts).toContain('🇭🇰');
+    expect(flagTexts).toContain('🇯🇵');
+    expect(flagTexts).toContain('🇺🇸');
+    expect(flagTexts).toContain('🌐');
+  });
 
-    // Toggle region grouping
-    await wrapper.find('[data-testid="host-sidebar-group-toggle"]').trigger('click');
-    expect(wrapper.findAll('[data-testid="host-sidebar-item"]')).toHaveLength(3);
+  it('formats CPU, memory, disk percentages, network rates, and cumulative traffic to 2 decimal places', async () => {
+    wrapper = mountSidebar({
+      workers: [
+        {
+          id: 'w-fmt',
+          name: 'OKRA',
+          region: 'KR',
+          publicHost: '1.2.3.4',
+          online: true,
+          inboundsCount: 0,
+          appliedVersion: 1,
+          configVersion: 1,
+          metrics: {
+            cpuPercent: 23.22,
+            memUsedBytes: 4827,
+            memTotalBytes: 10000,
+            diskUsedBytes: 1490,
+            diskTotalBytes: 10000,
+            txBytesPerSec: 1618,
+            rxBytesPerSec: 225,
+            txTotalBytes: Math.round(1.15 * 1024 * 1024 * 1024 * 1024),
+            rxTotalBytes: Math.round(94.6 * 1024 * 1024 * 1024),
+            uptimeSec: 3600,
+          },
+        },
+      ],
+      selectedWorkerId: 'w-fmt',
+      hideIp: false,
+    });
+    await flushPromises();
+    await nextTick();
+
+    const itemText = wrapper.find('[data-testid="host-sidebar-item"]').text();
+    expect(itemText).toContain('23.22%');
+    expect(itemText).toContain('48.27%');
+    expect(itemText).toContain('14.90%');
+    expect(itemText).toContain('1.58K/s');
+    expect(itemText).toContain('0.22K/s');
+    expect(itemText).toContain('1.15 TB');
+    expect(itemText).toContain('94.60 GB');
   });
 
   it('blurs public IP with CSS instead of replacing it with asterisks when hideIp is enabled', () => {

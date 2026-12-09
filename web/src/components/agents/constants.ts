@@ -1,4 +1,3 @@
-import { formatBytes } from '@/core/utils/format-utils.js';
 import { BUILTIN_CORE_CATALOG } from './modals/inbound-editor/coreCapabilities.js';
 import type { ClientSpec, WorkerMetrics } from './types.js';
 
@@ -53,8 +52,9 @@ export const BALANCER_STRATEGY_OPTIONS = [
 ];
 
 export function countryCodeToFlag(code?: string): string {
-  const cc = (code || '').trim().toUpperCase();
-  if (!/^[A-Z]{2}$/.test(cc)) return '🌐';
+  const raw = (code || '').trim().toUpperCase();
+  const cc = raw === 'UK' ? 'GB' : raw;
+  if (!/^[A-Z]{2}$/.test(cc) || cc === 'XX') return '🌐';
   return String.fromCodePoint(...Array.from(cc).map((ch) => 127397 + ch.charCodeAt(0)));
 }
 
@@ -214,22 +214,40 @@ export function getUsagePercent(c: Pick<ClientSpec, 'totalGB' | 'up' | 'down'>):
 
 export function formatRate(bytesPerSec?: number): string {
   const val = Math.max(0, Number(bytesPerSec) || 0);
-  return `${formatBytes(val, 1)}/s`;
+  const units = ['K/s', 'M/s', 'G/s', 'T/s'];
+  let value = val / 1024;
+  let unitIdx = 0;
+  while (value >= 1024 && unitIdx < units.length - 1) {
+    value /= 1024;
+    unitIdx += 1;
+  }
+  return `${value.toFixed(2)}${units[unitIdx]}`;
+}
+
+export function formatFixedBytes(bytes?: number, decimals = 2): string {
+  const val = Number(bytes) || 0;
+  if (!val || val < 0) return '0 B';
+  const k = 1024;
+  const dm = decimals < 0 ? 0 : decimals;
+  const sizes = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
+  const i = Math.min(Math.floor(Math.log(val) / Math.log(k)), sizes.length - 1);
+  if (i === 0) return `${Math.round(val)} B`;
+  return `${(val / Math.pow(k, i)).toFixed(dm)} ${sizes[i]}`;
 }
 
 export function getMemPercent(m?: WorkerMetrics): number {
   if (!m || !m.memTotalBytes || m.memTotalBytes <= 0) return 0;
-  return Math.min(100, Math.round((m.memUsedBytes / m.memTotalBytes) * 100));
+  return Math.min(100, Math.round((m.memUsedBytes / m.memTotalBytes) * 10000) / 100);
 }
 
 export function getSwapPercent(m?: WorkerMetrics): number {
   if (!m || !m.swapTotalBytes || m.swapTotalBytes <= 0) return 0;
-  return Math.min(100, Math.round(((m.swapUsedBytes || 0) / m.swapTotalBytes) * 100));
+  return Math.min(100, Math.round(((m.swapUsedBytes || 0) / m.swapTotalBytes) * 10000) / 100);
 }
 
 export function getDiskPercent(m?: WorkerMetrics): number {
   if (!m || !m.diskTotalBytes || m.diskTotalBytes <= 0) return 0;
-  return Math.min(100, Math.round(((m.diskUsedBytes || 0) / m.diskTotalBytes) * 100));
+  return Math.min(100, Math.round(((m.diskUsedBytes || 0) / m.diskTotalBytes) * 10000) / 100);
 }
 
 export const BLURRED_IP_CLASS = 'blur-xs select-none transition-[filter] duration-150';

@@ -95,6 +95,7 @@ type persistedState struct {
 	TrafficHistory        map[string][]protocol.TrafficBucket       `json:"trafficHistory,omitempty"`
 	NetDiagHistory        map[string][]protocol.NetDiagHistoryPoint `json:"netDiagHistory,omitempty"`
 	RevokedWorkers        map[string]int64                          `json:"revokedWorkers,omitempty"`
+	WorkerGroups          []string                                  `json:"workerGroups,omitempty"`
 }
 
 // MasterServer holds the single source of truth for Workers, Inbounds, Users, Outbounds, Routing, and telemetry.
@@ -1488,6 +1489,7 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 	if imported.RevokedWorkers == nil {
 		imported.RevokedWorkers = make(map[string]int64)
 	}
+	imported.WorkerGroups = normalizeWorkerGroups(imported.WorkerGroups)
 	s.state = imported
 	s.migrateLegacyCloudflareProviderLocked()
 	for _, ib := range s.state.Inbounds {

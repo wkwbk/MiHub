@@ -28,6 +28,7 @@ type panelEventSub struct {
 type panelEventPayload struct {
 	Seq              uint64                `json:"seq"`
 	Workers          []protocol.WorkerInfo `json:"workers"`
+	WorkerGroups     []string              `json:"workerGroups,omitempty"`
 	WorkersOnline    int                   `json:"workersOnline"`
 	WorkersTotal     int                   `json:"workersTotal"`
 	ResourcesChanged bool                  `json:"resourcesChanged,omitempty"`
@@ -114,6 +115,7 @@ func (s *MasterServer) buildPanelEventPayloadCached(resourcesChanged bool) ([]by
 	s.panelEventsMu.Unlock()
 
 	workersList, onlineCount, totalCount := s.buildWorkersSnapshot()
+	workerGroups := s.snapshotWorkerGroups()
 	seq := gen
 	if seq == 0 {
 		seq = 1
@@ -121,6 +123,7 @@ func (s *MasterServer) buildPanelEventPayloadCached(resourcesChanged bool) ([]by
 	raw, err := json.Marshal(panelEventPayload{
 		Seq:              seq,
 		Workers:          workersList,
+		WorkerGroups:     workerGroups,
 		WorkersOnline:    onlineCount,
 		WorkersTotal:     totalCount,
 		ResourcesChanged: resourcesChanged,

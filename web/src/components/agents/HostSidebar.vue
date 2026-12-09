@@ -3,7 +3,6 @@ import { computed, ref, watch } from 'vue';
 import {
   Activity,
   ArrowUpDown,
-  ChevronDown,
   ChevronRight,
   Code2,
   Download,
@@ -24,11 +23,19 @@ import {
   X,
 } from '@lucide/vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
-import { formatBytes, formatDuration } from '@/core/utils/format-utils.js';
+import { formatDuration } from '@/core/utils/format-utils.js';
 import { useI18n } from '@/i18n/index.js';
 import { type ContextMenuItem, openContextMenu } from '@/composables/useContextMenu.js';
 import { readPreference, writePreference } from '@/utils/local-preference.js';
-import { BLURRED_IP_CLASS, formatRate, getDiskPercent, getMemPercent, getPublicHostText } from './constants.js';
+import {
+  BLURRED_IP_CLASS,
+  formatFixedBytes,
+  formatRate,
+  getDiskPercent,
+  getMemPercent,
+  getPublicHostText,
+} from './constants.js';
+import CountryFlag from './CountryFlag.vue';
 import type { WorkerInfo } from './types.js';
 
 type HostSortBy = 'attention' | 'name' | 'region' | 'cpu' | 'mem';
@@ -47,12 +54,14 @@ function readSavedViewMode(): HostViewMode {
 const props = withDefaults(
   defineProps<{
     workers: WorkerInfo[];
+    groups?: string[];
     selectedWorkerId: string;
     hideIp: boolean;
     loading?: boolean;
     commandBusyWorker?: string;
   }>(),
   {
+    groups: () => [],
     loading: false,
     commandBusyWorker: '',
   },
@@ -61,6 +70,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   select: [workerId: string];
   onboard: [];
+  'manage-groups': [];
   'toggle-hide-ip': [];
   'update:ordered-ids': [ids: string[]];
   logs: [worker: WorkerInfo];
@@ -73,14 +83,14 @@ const emit = defineEmits<{
   delete: [worker: WorkerInfo];
 }>();
 
+const UNGROUPED_KEY = '__ungrouped__';
+
 const { t } = useI18n();
 const hostSearchQuery = ref('');
 const hostStatusFilter = ref<'all' | 'online' | 'offline'>('all');
-const hostRegionFilter = ref<string>('all');
+const hostGroupFilter = ref<string>('all');
 const hostSortBy = ref<HostSortBy>('attention');
-const groupByRegion = ref(false);
 const viewMode = ref<HostViewMode>(readSavedViewMode());
-const collapsedRegions = ref<Record<string, boolean>>({});
 
 function setViewMode(mode: HostViewMode) {
   viewMode.value = mode;
@@ -140,21 +150,62 @@ function diskBarClass(pct: number): string {
   return 'bg-emerald-500';
 }
 
-const regionStats = computed(() => {
-  const counts = new Map<string, { region: string; total: number; online: number }>();
-  for (const wk of props.workers) {
-    const region = normalizeRegion(wk.region);
-    const entry = counts.get(region) || { region, total: 0, online: 0 };
-    entry.total += 1;
-    if (wk.online) entry.online += 1;
-    counts.set(region, entry);
+const availableGroups = computed(() => {
+  const seen = new Set<string>();
+  const ordered: string[] = [];
+  for (const raw of props.groups || []) {
+    const g = (raw || '').trim();
+    if (!g || seen.has(g)) continue;
+    seen.add(g);
+    ordered.push(g);
   }
-  return Array.from(counts.values()).sort((a, b) => a.region.localeCompare(b.region));
+  const extra: string[] = [];
+  for (const wk of props.workers) {
+    const g = (wk.group || '').trim();
+    if (!g || seen.has(g)) continue;
+    seen.add(g);
+    extra.push(g);
+  }
+  if (extra.length > 0) {
+    extra.sort((a, b) => a.localeCompare(b));
+    ordered.push(...extra);
+  }
+  return ordered;
 });
 
-watch(regionStats, (stats) => {
-  if (hostRegionFilter.value !== 'all' && !stats.some((s) => s.region === hostRegionFilter.value)) {
-    hostRegionFilter.value = 'all';
+const groupTabs = computed(() => {
+  if (availableGroups.value.length === 0) return [];
+  const counts = new Map<string, number>();
+  let ungrouped = 0;
+  for (const wk of props.workers) {
+    const g = (wk.group || '').trim();
+    if (!g) {
+      ungrouped += 1;
+    } else {
+      counts.set(g, (counts.get(g) || 0) + 1);
+    }
+  }
+  const tabs: Array<{ key: string; label: string; count: number }> = [
+    { key: 'all', label: t('agents.sidebar.groupAll'), count: props.workers.length },
+    ...availableGroups.value.map((g) => ({
+      key: g,
+      label: g,
+      count: counts.get(g) || 0,
+    })),
+  ];
+  if (ungrouped > 0) {
+    tabs.push({
+      key: UNGROUPED_KEY,
+      label: t('agents.sidebar.groupUngrouped'),
+      count: ungrouped,
+    });
+  }
+  return tabs;
+});
+
+watch(groupTabs, (tabs) => {
+  if (hostGroupFilter.value !== 'all' && !tabs.some((tab) => tab.key === hostGroupFilter.value)) {
+    hostGroupFilter.value = 'all';
   }
 });
 
@@ -197,55 +248,33 @@ function compareWorkers(a: WorkerInfo, b: WorkerInfo): number {
   }
 }
 
+const groupScopedWorkers = computed(() => {
+  if (hostGroupFilter.value === 'all') {
+    return props.workers;
+  }
+  if (hostGroupFilter.value === UNGROUPED_KEY) {
+    return props.workers.filter((wk) => !(wk.group || '').trim());
+  }
+  return props.workers.filter((wk) => (wk.group || '').trim() === hostGroupFilter.value);
+});
+
+const groupScopedOnlineWorkers = computed(() => groupScopedWorkers.value.filter((w) => w.online));
+
 const filteredWorkers = computed(() => {
   const q = hostSearchQuery.value.trim().toLowerCase();
-  return props.workers
+  return groupScopedWorkers.value
     .filter((wk) => {
       if (hostStatusFilter.value === 'online' && !wk.online) return false;
       if (hostStatusFilter.value === 'offline' && wk.online) return false;
-      if (hostRegionFilter.value !== 'all' && normalizeRegion(wk.region) !== hostRegionFilter.value) {
-        return false;
-      }
       if (!q) return true;
       const hostPart = props.hideIp ? '' : wk.publicHost;
-      const hay = `${wk.name} ${wk.region || ''} ${hostPart} ${wk.id}`.toLowerCase();
+      const hay = `${wk.name} ${wk.group || ''} ${wk.region || ''} ${hostPart} ${wk.id}`.toLowerCase();
       return hay.includes(q);
     })
     .sort(compareWorkers);
 });
 
-const groupedWorkers = computed(() => {
-  const groups = new Map<string, { region: string; onlineCount: number; workers: WorkerInfo[] }>();
-  for (const wk of filteredWorkers.value) {
-    const region = normalizeRegion(wk.region);
-    let group = groups.get(region);
-    if (!group) {
-      group = { region, onlineCount: 0, workers: [] };
-      groups.set(region, group);
-    }
-    group.workers.push(wk);
-    if (wk.online) group.onlineCount += 1;
-  }
-  return Array.from(groups.values()).sort((a, b) => {
-    if (hostSortBy.value === 'attention') {
-      const aOffline = a.workers.length - a.onlineCount;
-      const bOffline = b.workers.length - b.onlineCount;
-      if (bOffline !== aOffline) return bOffline - aOffline;
-    }
-    return a.region.localeCompare(b.region);
-  });
-});
-
-const displaySections = computed(() => {
-  if (groupByRegion.value) {
-    return groupedWorkers.value;
-  }
-  return [{ region: '', onlineCount: 0, workers: filteredWorkers.value }];
-});
-
-const orderedDisplayedIds = computed(() =>
-  displaySections.value.flatMap((section) => section.workers.map((wk) => wk.id)),
-);
+const orderedDisplayedIds = computed(() => filteredWorkers.value.map((wk) => wk.id));
 
 let lastEmittedIds: string[] | null = null;
 
@@ -264,13 +293,6 @@ watch(
   },
   { immediate: true },
 );
-
-function toggleRegionGroup(region: string) {
-  collapsedRegions.value = {
-    ...collapsedRegions.value,
-    [region]: !collapsedRegions.value[region],
-  };
-}
 
 function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
   const busy = props.commandBusyWorker === wk.id;
@@ -339,6 +361,12 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
   }
 
   items.push(
+    { type: 'separator' },
+    {
+      label: t('agents.sidebar.manageGroups'),
+      icon: Layers,
+      action: () => emit('manage-groups'),
+    },
     { type: 'separator' },
     {
       label: t('agents.telemetry.removeHost'),
@@ -459,7 +487,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
             type="button"
             @click="hostStatusFilter = 'all'"
           >
-            {{ t('agents.sidebar.filterAll', { count: workers.length }) }}
+            {{ t('agents.sidebar.filterAll', { count: groupScopedWorkers.length }) }}
           </button>
           <button
             :class="
@@ -471,7 +499,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
             type="button"
             @click="hostStatusFilter = 'online'"
           >
-            {{ t('agents.sidebar.filterOnline', { count: onlineWorkers.length }) }}
+            {{ t('agents.sidebar.filterOnline', { count: groupScopedOnlineWorkers.length }) }}
           </button>
           <button
             :class="
@@ -483,13 +511,13 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
             type="button"
             @click="hostStatusFilter = 'offline'"
           >
-            {{ t('agents.sidebar.filterOffline', { count: workers.length - onlineWorkers.length }) }}
+            {{ t('agents.sidebar.filterOffline', { count: groupScopedWorkers.length - groupScopedOnlineWorkers.length }) }}
           </button>
         </div>
 
-        <!-- Sort Select & Region Group Toggle -->
-        <div v-if="workers.length > 1" class="flex items-center gap-2 lg:ml-auto lg:shrink-0">
-          <div class="flex-1 min-w-0 lg:flex-none lg:w-40">
+        <!-- Sort Select & Group Management Trigger -->
+        <div class="flex items-center gap-2 lg:ml-auto lg:shrink-0">
+          <div v-if="workers.length > 1" class="flex-1 min-w-0 lg:flex-none lg:w-40">
             <Select
               :model-value="hostSortBy"
               @update:model-value="
@@ -519,55 +547,42 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
             </Select>
           </div>
           <button
-            :class="
-              groupByRegion
-                ? 'border-line-strong bg-active text-fg'
-                : 'border-line bg-inset text-fg-muted hover:border-line-strong hover:text-fg'
-            "
-            :title="t('agents.sidebar.groupByRegion')"
-            class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border text-xs font-medium transition-colors shrink-0 cursor-pointer"
-            data-testid="host-sidebar-group-toggle"
+            :title="t('agents.sidebar.manageGroups')"
+            class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-inset text-xs font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors shrink-0 cursor-pointer"
+            data-testid="host-sidebar-manage-groups"
             type="button"
-            @click="groupByRegion = !groupByRegion"
+            @click="emit('manage-groups')"
           >
             <Layers class="h-3.5 w-3.5 shrink-0" />
-            <span>{{ t('agents.sidebar.groupByRegion') }}</span>
+            <span>{{ t('agents.sidebar.manageGroups') }}</span>
           </button>
         </div>
       </div>
 
-      <!-- Quick Region Filter Chips (shown when 2+ regions exist) -->
-      <div
-        v-if="regionStats.length > 1"
-        class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5"
-        data-testid="host-sidebar-region-chips"
-      >
-        <button
-          :class="
-            hostRegionFilter === 'all'
-              ? 'border-line-strong bg-active text-fg'
-              : 'border-line bg-inset/60 text-fg-muted hover:text-fg hover:border-line-strong'
-          "
-          class="shrink-0 px-2.5 py-0.5 rounded-md border text-[11px] font-medium transition-colors cursor-pointer"
-          type="button"
-          @click="hostRegionFilter = 'all'"
+      <!-- Custom Group Switcher Tabs -->
+      <div v-if="groupTabs.length > 0" class="flex items-center overflow-x-auto no-scrollbar pt-0.5">
+        <div
+          class="inline-flex h-8 items-center gap-0.5 rounded-md border border-line bg-inset p-0.5 text-[11px] sm:text-xs"
+          data-testid="host-sidebar-group-tabs"
+          role="tablist"
         >
-          {{ t('agents.sidebar.allRegions') }}
-        </button>
-        <button
-          v-for="item in regionStats"
-          :key="item.region"
-          :class="
-            hostRegionFilter === item.region
-              ? 'border-line-strong bg-active text-fg font-semibold'
-              : 'border-line bg-inset/60 text-fg-muted hover:text-fg hover:border-line-strong'
-          "
-          class="shrink-0 px-2.5 py-0.5 rounded-md border text-[11px] font-mono transition-colors cursor-pointer"
-          type="button"
-          @click="hostRegionFilter = hostRegionFilter === item.region ? 'all' : item.region"
-        >
-          {{ item.region }} <span class="text-fg-subtle">{{ item.total }}</span>
-        </button>
+          <button
+            v-for="tab in groupTabs"
+            :key="tab.key"
+            :aria-selected="hostGroupFilter === tab.key"
+            :class="
+              hostGroupFilter === tab.key
+                ? 'bg-active text-fg font-semibold'
+                : 'text-fg-muted hover:text-fg hover:bg-hover/60 font-medium'
+            "
+            class="px-2.5 h-full flex items-center justify-center rounded-sm transition-colors cursor-pointer whitespace-nowrap"
+            role="tab"
+            type="button"
+            @click="hostGroupFilter = tab.key"
+          >
+            {{ tab.label }} ({{ tab.count }})
+          </button>
+        </div>
       </div>
     </div>
 
@@ -595,50 +610,34 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
 
     <!-- Host Fleet Container -->
     <div v-else class="@container space-y-4">
-      <div v-for="section in displaySections" :key="section.region || 'all'" class="space-y-2.5">
+      <!-- Mode A: 2-Column Nezha-Inspired Compact Metric Cards -->
+      <div
+        v-if="viewMode === 'cards'"
+        class="grid grid-cols-1 @[880px]:grid-cols-2 gap-4"
+        data-testid="host-sidebar-cards-grid"
+      >
         <button
-          v-if="groupByRegion"
-          class="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md border border-line bg-surface card-shadow text-xs font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
+          v-for="wk in filteredWorkers"
+          :key="wk.id"
+          class="group w-full text-left rounded-md border border-line bg-surface card-shadow hover:-translate-y-0.5 hover:z-10 px-3.5 py-3 transition-all duration-200 cursor-pointer flex flex-col @[520px]:flex-row @[520px]:items-stretch gap-3 overflow-hidden"
+          data-testid="host-sidebar-item"
           type="button"
-          @click="toggleRegionGroup(section.region)"
+          @click="emit('select', wk.id)"
+          @contextmenu="handleHostContextMenu($event, wk)"
         >
-          <span class="inline-flex items-center gap-1.5 min-w-0">
-            <ChevronRight v-if="collapsedRegions[section.region]" class="h-3.5 w-3.5 shrink-0" />
-            <ChevronDown v-else class="h-3.5 w-3.5 shrink-0" />
-            <span class="font-mono font-semibold text-fg">{{ section.region }}</span>
-          </span>
-          <span class="font-mono text-[11px] text-fg-subtle shrink-0">
-            {{ section.onlineCount }}/{{ section.workers.length }}
-          </span>
-        </button>
-
-        <!-- Mode A: 2-Column Nezha-Inspired Compact Metric Cards -->
-        <div
-          v-if="viewMode === 'cards' && (!groupByRegion || !collapsedRegions[section.region])"
-          class="grid grid-cols-1 @[880px]:grid-cols-2 gap-4"
-          data-testid="host-sidebar-cards-grid"
-        >
-          <button
-            v-for="wk in section.workers"
-            :key="wk.id"
-            class="group w-full text-left rounded-md border border-line bg-surface card-shadow hover:-translate-y-0.5 hover:z-10 px-3.5 py-3 transition-all duration-200 cursor-pointer flex flex-col @[520px]:flex-row @[520px]:items-stretch gap-3 overflow-hidden"
-            data-testid="host-sidebar-item"
-            type="button"
-            @click="emit('select', wk.id)"
-            @contextmenu="handleHostContextMenu($event, wk)"
-          >
-            <!-- Left Identity Block -->
-            <div class="@[520px]:w-41 shrink-0 min-w-0 flex flex-col justify-center space-y-1">
-              <div class="flex items-center gap-1.5 min-w-0">
-                <span :class="wk.online ? 'bg-emerald-500' : 'bg-fg-subtle'" class="h-2 w-2 rounded-full shrink-0" />
-                <span
-                  v-if="!groupByRegion"
-                  class="text-[10px] px-1.5 py-px rounded border border-line bg-inset/70 text-fg-muted font-mono shrink-0"
-                >
-                  {{ wk.region || 'AUTO' }}
-                </span>
-                <span class="text-xs font-semibold text-fg truncate">{{ wk.name }}</span>
-              </div>
+          <!-- Left Identity Block -->
+          <div class="@[520px]:w-41 shrink-0 min-w-0 flex flex-col justify-center space-y-1">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span :class="wk.online ? 'bg-emerald-500' : 'bg-fg-subtle'" class="h-2 w-2 rounded-full shrink-0" />
+              <CountryFlag :code="wk.region" />
+              <span class="text-xs font-semibold text-fg truncate">{{ wk.name }}</span>
+              <span
+                v-if="hostGroupFilter === 'all' && wk.group?.trim()"
+                class="text-[10px] px-1.5 py-px rounded border border-line bg-inset text-fg-muted truncate max-w-20 shrink-0"
+              >
+                {{ wk.group }}
+              </span>
+            </div>
               <div class="flex items-center gap-1.5 text-[11px] font-mono text-fg-muted min-w-0">
                 <span :class="hideIp && wk.publicHost?.trim() ? BLURRED_IP_CLASS : ''" class="truncate">
                   {{ getPublicHostText(wk.publicHost) }}
@@ -673,7 +672,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                     :class="wk.metrics.cpuPercent >= 85 ? 'text-rose-500' : 'text-fg'"
                     class="text-xs font-semibold truncate"
                   >
-                    {{ wk.metrics.cpuPercent.toFixed(1) }}%
+                    {{ wk.metrics.cpuPercent.toFixed(2) }}%
                   </div>
                   <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
                     <div
@@ -691,7 +690,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                     :class="getMemPercent(wk.metrics) >= 85 ? 'text-rose-500' : 'text-fg'"
                     class="text-xs font-semibold truncate"
                   >
-                    {{ getMemPercent(wk.metrics) }}%
+                    {{ getMemPercent(wk.metrics).toFixed(2) }}%
                   </div>
                   <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
                     <div
@@ -706,7 +705,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                 <div class="min-w-0 space-y-1">
                   <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colDisk') }}</div>
                   <div class="text-xs font-semibold text-fg truncate">
-                    {{ wk.metrics.diskTotalBytes ? `${getDiskPercent(wk.metrics)}%` : '-' }}
+                    {{ wk.metrics.diskTotalBytes ? `${getDiskPercent(wk.metrics).toFixed(2)}%` : '-' }}
                   </div>
                   <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
                     <div
@@ -747,7 +746,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                 <div class="flex items-center justify-between gap-1.5 min-w-0">
                   <span class="font-sans text-[11px] text-fg-muted shrink-0">{{ t('agents.sidebar.colUpSpeed') }}</span>
                   <span class="font-medium text-fg truncate">
-                    {{ wk.metrics.txTotalBytes ? formatBytes(wk.metrics.txTotalBytes, 2) : '-' }}
+                    {{ wk.metrics.txTotalBytes ? formatFixedBytes(wk.metrics.txTotalBytes, 2) : '-' }}
                   </span>
                 </div>
                 <div class="flex items-center justify-between gap-1.5 min-w-0 border-l border-line/60 pl-2">
@@ -755,7 +754,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                     t('agents.sidebar.colDownSpeed')
                   }}</span>
                   <span class="font-medium text-fg truncate">
-                    {{ wk.metrics.rxTotalBytes ? formatBytes(wk.metrics.rxTotalBytes, 2) : '-' }}
+                    {{ wk.metrics.rxTotalBytes ? formatFixedBytes(wk.metrics.rxTotalBytes, 2) : '-' }}
                   </span>
                 </div>
               </div>
@@ -765,12 +764,12 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
 
         <!-- Mode B: 1-Column Nezha-Inspired Wide Row List (Container-Responsive) -->
         <div
-          v-else-if="viewMode === 'list' && (!groupByRegion || !collapsedRegions[section.region])"
+          v-else-if="viewMode === 'list'"
           class="space-y-2.5"
           data-testid="host-sidebar-list-rows"
         >
           <button
-            v-for="wk in section.workers"
+            v-for="wk in filteredWorkers"
             :key="wk.id"
             class="group w-full text-left rounded-md border border-line bg-surface card-shadow hover:-translate-y-0.5 hover:z-10 px-3.5 py-2.5 transition-all duration-200 cursor-pointer grid grid-cols-1 @[700px]:grid-cols-[minmax(140px,1.35fr)_minmax(72px,0.75fr)_repeat(3,minmax(58px,0.72fr))_repeat(2,minmax(68px,0.8fr))_16px] @[960px]:grid-cols-[minmax(160px,1.4fr)_minmax(56px,0.55fr)_minmax(74px,0.75fr)_repeat(3,minmax(62px,0.72fr))_repeat(4,minmax(70px,0.82fr))_16px] items-center gap-x-2.5 @[960px]:gap-x-3 gap-y-2 overflow-hidden"
             data-testid="host-sidebar-item"
@@ -782,13 +781,14 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
             <div class="min-w-0 space-y-0.5">
               <div class="flex items-center gap-1.5 min-w-0">
                 <span :class="wk.online ? 'bg-emerald-500' : 'bg-fg-subtle'" class="h-2 w-2 rounded-full shrink-0" />
-                <span
-                  v-if="!groupByRegion"
-                  class="text-[10px] px-1.5 py-px rounded border border-line bg-inset/70 text-fg-muted font-mono shrink-0"
-                >
-                  {{ wk.region || 'AUTO' }}
-                </span>
+                <CountryFlag :code="wk.region" />
                 <span class="text-xs font-semibold text-fg truncate">{{ wk.name }}</span>
+                <span
+                  v-if="hostGroupFilter === 'all' && wk.group?.trim()"
+                  class="text-[10px] px-1.5 py-px rounded border border-line bg-inset text-fg-muted truncate max-w-20 shrink-0"
+                >
+                  {{ wk.group }}
+                </span>
                 <span
                   v-if="wk.connectionMode === 'dial'"
                   class="text-[10px] px-1 py-px rounded border border-line bg-inset/70 text-fg-muted shrink-0"
@@ -831,7 +831,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                   :class="wk.metrics.cpuPercent >= 85 ? 'text-rose-500' : 'text-fg'"
                   class="text-xs font-semibold truncate"
                 >
-                  {{ wk.metrics.cpuPercent.toFixed(1) }}%
+                  {{ wk.metrics.cpuPercent.toFixed(2) }}%
                 </div>
                 <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
                   <div
@@ -849,7 +849,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                   :class="getMemPercent(wk.metrics) >= 85 ? 'text-rose-500' : 'text-fg'"
                   class="text-xs font-semibold truncate"
                 >
-                  {{ getMemPercent(wk.metrics) }}%
+                  {{ getMemPercent(wk.metrics).toFixed(2) }}%
                 </div>
                 <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
                   <div
@@ -864,7 +864,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
               <div class="hidden @[700px]:block min-w-0 space-y-1 font-mono tabular-nums">
                 <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colDisk') }}</div>
                 <div class="text-xs font-semibold text-fg truncate">
-                  {{ wk.metrics.diskTotalBytes ? `${getDiskPercent(wk.metrics)}%` : '-' }}
+                  {{ wk.metrics.diskTotalBytes ? `${getDiskPercent(wk.metrics).toFixed(2)}%` : '-' }}
                 </div>
                 <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
                   <div
@@ -892,7 +892,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
               <div class="hidden @[960px]:block min-w-0 font-mono tabular-nums">
                 <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colTotalUp') }}</div>
                 <div class="text-xs font-medium text-fg truncate">
-                  {{ wk.metrics.txTotalBytes ? formatBytes(wk.metrics.txTotalBytes, 2) : '-' }}
+                  {{ wk.metrics.txTotalBytes ? formatFixedBytes(wk.metrics.txTotalBytes, 2) : '-' }}
                 </div>
               </div>
 
@@ -900,7 +900,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
               <div class="hidden @[960px]:block min-w-0 font-mono tabular-nums">
                 <div class="text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colTotalDown') }}</div>
                 <div class="text-xs font-medium text-fg truncate">
-                  {{ wk.metrics.rxTotalBytes ? formatBytes(wk.metrics.rxTotalBytes, 2) : '-' }}
+                  {{ wk.metrics.rxTotalBytes ? formatFixedBytes(wk.metrics.rxTotalBytes, 2) : '-' }}
                 </div>
               </div>
 
@@ -912,7 +912,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                   <span class="block text-[11px] font-sans text-fg-muted truncate">{{
                     t('agents.sidebar.colCpu')
                   }}</span>
-                  <span class="font-semibold text-fg block truncate">{{ wk.metrics.cpuPercent.toFixed(0) }}%</span>
+                  <span class="font-semibold text-fg block truncate">{{ wk.metrics.cpuPercent.toFixed(2) }}%</span>
                   <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
                     <div
                       :class="cpuBarClass(wk.metrics.cpuPercent)"
@@ -925,7 +925,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                   <span class="block text-[11px] font-sans text-fg-muted truncate">{{
                     t('agents.sidebar.colMem')
                   }}</span>
-                  <span class="font-semibold text-fg block truncate">{{ getMemPercent(wk.metrics) }}%</span>
+                  <span class="font-semibold text-fg block truncate">{{ getMemPercent(wk.metrics).toFixed(2) }}%</span>
                   <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
                     <div
                       :class="memBarClass(getMemPercent(wk.metrics))"
@@ -939,7 +939,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                     t('agents.sidebar.colDisk')
                   }}</span>
                   <span class="font-semibold text-fg block truncate">{{
-                    wk.metrics.diskTotalBytes ? `${getDiskPercent(wk.metrics)}%` : '-'
+                    wk.metrics.diskTotalBytes ? `${getDiskPercent(wk.metrics).toFixed(2)}%` : '-'
                   }}</span>
                   <div class="h-1.5 w-full rounded-full bg-line overflow-hidden">
                     <div
@@ -974,7 +974,6 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
             />
           </button>
         </div>
-      </div>
     </div>
   </section>
 </template>

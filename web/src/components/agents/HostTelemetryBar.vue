@@ -27,12 +27,14 @@ import MetricsSparkChart, { type SparkChartSeries } from './MetricsSparkChart.vu
 import {
   BLURRED_IP_CLASS,
   formatCoreVersion,
+  formatFixedBytes,
   formatRate,
   getDiskPercent,
   getMemPercent,
   getPublicHostText,
   getSwapPercent,
 } from './constants.js';
+import CountryFlag from './CountryFlag.vue';
 import type { MetricsSample, MetricsTimeWindow, WorkerInfo, WorkerMetrics } from './types.js';
 
 const props = defineProps<{
@@ -254,7 +256,7 @@ const diskFreeBytes = computed(() => {
 });
 
 function formatPercent(val: number): string {
-  return `${val.toFixed(1)}%`;
+  return `${val.toFixed(2)}%`;
 }
 
 function formatCount(val: number): string {
@@ -294,12 +296,10 @@ function singboxStatusText(worker: WorkerInfo): string {
             :title="worker.online ? t('agents.telemetry.online') : t('agents.telemetry.offline')"
             class="h-2 w-2 rounded-full shrink-0"
           />
+          <CountryFlag :code="worker.region" />
           <h2 class="text-base font-semibold text-fg leading-tight">
             {{ worker.name }}
           </h2>
-          <span class="px-1.5 py-0.5 rounded bg-inset border border-line text-[10px] font-mono text-fg-muted">
-            {{ worker.region || 'AUTO' }}
-          </span>
           <span
             v-if="worker.connectionMode === 'dial'"
             :title="worker.dialEndpoint || ''"
@@ -551,7 +551,7 @@ function singboxStatusText(worker: WorkerInfo): string {
               </div>
               <div class="flex items-baseline gap-1 font-mono tabular-nums">
                 <span class="text-xl font-semibold text-fg leading-none">
-                  {{ worker.metrics.cpuPercent.toFixed(1) }}
+                  {{ worker.metrics.cpuPercent.toFixed(2) }}
                 </span>
                 <span class="text-xs text-fg-muted">%</span>
               </div>
@@ -562,8 +562,8 @@ function singboxStatusText(worker: WorkerInfo): string {
 
             <div class="space-y-1">
               <div class="flex items-center justify-between text-[10px] font-mono text-fg-subtle tabular-nums">
-                <span>{{ t('agents.telemetry.avgLabel', { val: `${cpuAvg.toFixed(1)}%` }) }}</span>
-                <span>{{ t('agents.telemetry.peakLabel', { val: `${cpuPeak.toFixed(1)}%` }) }}</span>
+                <span>{{ t('agents.telemetry.avgLabel', { val: `${cpuAvg.toFixed(2)}%` }) }}</span>
+                <span>{{ t('agents.telemetry.peakLabel', { val: `${cpuPeak.toFixed(2)}%` }) }}</span>
               </div>
               <MetricsSparkChart
                 :avg-value="cpuAvg"
@@ -590,7 +590,7 @@ function singboxStatusText(worker: WorkerInfo): string {
               </div>
               <div class="flex items-baseline gap-1 font-mono tabular-nums">
                 <span class="text-xl font-semibold text-fg leading-none">
-                  {{ getMemPercent(worker.metrics) }}
+                  {{ getMemPercent(worker.metrics).toFixed(2) }}
                 </span>
                 <span class="text-xs text-fg-muted">%</span>
               </div>
@@ -601,8 +601,8 @@ function singboxStatusText(worker: WorkerInfo): string {
 
             <div class="space-y-1">
               <div class="flex items-center justify-between text-[10px] font-mono text-fg-subtle tabular-nums">
-                <span>{{ t('agents.telemetry.avgLabel', { val: `${memAvg.toFixed(1)}%` }) }}</span>
-                <span>{{ t('agents.telemetry.peakLabel', { val: `${memPeak.toFixed(1)}%` }) }}</span>
+                <span>{{ t('agents.telemetry.avgLabel', { val: `${memAvg.toFixed(2)}%` }) }}</span>
+                <span>{{ t('agents.telemetry.peakLabel', { val: `${memPeak.toFixed(2)}%` }) }}</span>
               </div>
               <MetricsSparkChart
                 :avg-value="memAvg"
@@ -631,8 +631,8 @@ function singboxStatusText(worker: WorkerInfo): string {
                 <span class="text-xl font-semibold text-fg leading-none">
                   {{
                     worker.metrics.swapTotalBytes && worker.metrics.swapTotalBytes > 0
-                      ? getSwapPercent(worker.metrics)
-                      : '0'
+                      ? getSwapPercent(worker.metrics).toFixed(2)
+                      : '0.00'
                   }}
                 </span>
                 <span class="text-xs text-fg-muted">%</span>
@@ -648,8 +648,8 @@ function singboxStatusText(worker: WorkerInfo): string {
 
             <div class="space-y-1">
               <div class="flex items-center justify-between text-[10px] font-mono text-fg-subtle tabular-nums">
-                <span>{{ t('agents.telemetry.avgLabel', { val: `${swapAvg.toFixed(1)}%` }) }}</span>
-                <span>{{ t('agents.telemetry.peakLabel', { val: `${swapPeak.toFixed(1)}%` }) }}</span>
+                <span>{{ t('agents.telemetry.avgLabel', { val: `${swapAvg.toFixed(2)}%` }) }}</span>
+                <span>{{ t('agents.telemetry.peakLabel', { val: `${swapPeak.toFixed(2)}%` }) }}</span>
               </div>
               <MetricsSparkChart
                 :avg-value="swapAvg"
@@ -676,7 +676,7 @@ function singboxStatusText(worker: WorkerInfo): string {
               </div>
               <div class="flex items-baseline gap-1 font-mono tabular-nums">
                 <span class="text-xl font-semibold text-fg leading-none">
-                  {{ worker.metrics.diskTotalBytes && worker.metrics.diskTotalBytes > 0 ? currentDiskPct : '-' }}
+                  {{ worker.metrics.diskTotalBytes && worker.metrics.diskTotalBytes > 0 ? currentDiskPct.toFixed(2) : '-' }}
                 </span>
                 <span
                   v-if="worker.metrics.diskTotalBytes && worker.metrics.diskTotalBytes > 0"
@@ -699,7 +699,7 @@ function singboxStatusText(worker: WorkerInfo): string {
                   t('agents.telemetry.diskFree', { free: formatBytes(diskFreeBytes, 1) })
                 }}</span>
                 <span v-else>-</span>
-                <span>{{ t('agents.telemetry.avgLabel', { val: `${diskAvg.toFixed(1)}%` }) }}</span>
+                <span>{{ t('agents.telemetry.avgLabel', { val: `${diskAvg.toFixed(2)}%` }) }}</span>
               </div>
               <MetricsSparkChart
                 :avg-value="diskAvg"
@@ -756,13 +756,13 @@ function singboxStatusText(worker: WorkerInfo): string {
               <div class="min-w-0">
                 <div class="text-[10px] font-sans text-fg-subtle">{{ t('agents.telemetry.totalSent') }}</div>
                 <div class="text-xs font-semibold text-fg truncate mt-0.5">
-                  {{ worker.metrics.txTotalBytes ? formatBytes(worker.metrics.txTotalBytes, 2) : '-' }}
+                  {{ worker.metrics.txTotalBytes ? formatFixedBytes(worker.metrics.txTotalBytes, 2) : '-' }}
                 </div>
               </div>
               <div class="min-w-0 border-l border-line/60 pl-2.5">
                 <div class="text-[10px] font-sans text-fg-subtle">{{ t('agents.telemetry.totalReceived') }}</div>
                 <div class="text-xs font-semibold text-fg truncate mt-0.5">
-                  {{ worker.metrics.rxTotalBytes ? formatBytes(worker.metrics.rxTotalBytes, 2) : '-' }}
+                  {{ worker.metrics.rxTotalBytes ? formatFixedBytes(worker.metrics.rxTotalBytes, 2) : '-' }}
                 </div>
               </div>
               <div class="min-w-0 border-l border-line/60 pl-2.5">

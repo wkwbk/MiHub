@@ -136,14 +136,168 @@ func sanitizeWorkerResponse(wk *protocol.WorkerInfo, configVer int64, inboundsCo
 	return cp
 }
 
+func normalizeWorkerGroups(groups []string) []string {
+	if len(groups) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(groups))
+	out := make([]string, 0, len(groups))
+	for _, g := range groups {
+		trimmed := strings.TrimSpace(g)
+		if trimmed == "" {
+			continue
+		}
+		if _, ok := seen[trimmed]; ok {
+			continue
+		}
+		seen[trimmed] = struct{}{}
+		out = append(out, trimmed)
+	}
+	return out
+}
+
+func (s *MasterServer) effectiveWorkerGroupsLocked() []string {
+	out := normalizeWorkerGroups(s.state.WorkerGroups)
+	seen := make(map[string]struct{}, len(out))
+	for _, g := range out {
+		seen[g] = struct{}{}
+	}
+	var extra []string
+	for _, wk := range s.state.Workers {
+		if wk == nil {
+			continue
+		}
+		g := strings.TrimSpace(wk.Group)
+		if g == "" {
+			continue
+		}
+		if _, ok := seen[g]; ok {
+			continue
+		}
+		seen[g] = struct{}{}
+		extra = append(extra, g)
+	}
+	if len(extra) > 0 {
+		sort.Strings(extra)
+		out = append(out, extra...)
+	}
+	if out == nil {
+		return []string{}
+	}
+	return out
+}
+
+func (s *MasterServer) snapshotWorkerGroups() []string {
+	s.mu.RLock()
+	groups := s.effectiveWorkerGroupsLocked()
+	s.mu.RUnlock()
+	return groups
+}
+
+func (s *MasterServer) appendWorkerGroupIfMissingLocked(group string) {
+	g := strings.TrimSpace(group)
+	if g == "" {
+		return
+	}
+	for _, existing := range s.state.WorkerGroups {
+		if strings.TrimSpace(existing) == g {
+			return
+		}
+	}
+	s.state.WorkerGroups = append(s.state.WorkerGroups, g)
+}
+
 func (s *MasterServer) handleWorkers(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		list, _, _ := s.buildWorkersSnapshot()
-		writeJSON(w, http.StatusOK, map[string]any{"success": true, "workers": list})
+		groups := s.snapshotWorkerGroups()
+		writeJSON(w, http.StatusOK, map[string]any{"success": true, "workers": list, "groups": groups})
 
 	case http.MethodPost:
 		s.handleWorkerCreateDial(w, r)
+
+	default:
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	}
+}
+
+func (s *MasterServer) handleWorkerGroups(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, http.StatusOK, map[string]any{
+			"success": true,
+			"groups":  s.snapshotWorkerGroups(),
+		})
+
+	case http.MethodPut:
+		var req struct {
+			Groups      []string          `json:"groups"`
+			Assignments map[string]string `json:"assignments,omitempty"`
+		}
+		if !decodeJSON(w, r, &req) {
+			return
+		}
+		normalized := normalizeWorkerGroups(req.Groups)
+		if normalized == nil {
+			normalized = []string{}
+		}
+		allowed := make(map[string]struct{}, len(normalized))
+		for _, g := range normalized {
+			allowed[g] = struct{}{}
+		}
+
+		s.mu.Lock()
+		s.state.WorkerGroups = normalized
+		if s.dirtyWorkers == nil {
+			s.dirtyWorkers = make(map[string]bool)
+		}
+		for wid, g := range req.Assignments {
+			wk := s.state.Workers[wid]
+			if wk == nil {
+				continue
+			}
+			nextGroup := strings.TrimSpace(g)
+			if _, ok := allowed[nextGroup]; !ok {
+				nextGroup = ""
+			}
+			if wk.Group != nextGroup {
+				wk.Group = nextGroup
+				s.dirtyWorkers[wid] = true
+			}
+		}
+		for wid, wk := range s.state.Workers {
+			if wk == nil {
+				continue
+			}
+			trimmed := strings.TrimSpace(wk.Group)
+			if trimmed == "" {
+				if wk.Group != "" {
+					wk.Group = ""
+					s.dirtyWorkers[wid] = true
+				}
+				continue
+			}
+			if _, ok := allowed[trimmed]; !ok {
+				wk.Group = ""
+				s.dirtyWorkers[wid] = true
+			} else if wk.Group != trimmed {
+				wk.Group = trimmed
+				s.dirtyWorkers[wid] = true
+			}
+		}
+		if !s.persistOrAbortLocked(w, r) {
+			return
+		}
+		s.mu.Unlock()
+
+		s.publishPanelEvent(panelTopicWorkers)
+		list, _, _ := s.buildWorkersSnapshot()
+		writeJSON(w, http.StatusOK, map[string]any{
+			"success": true,
+			"groups":  normalized,
+			"workers": list,
+		})
 
 	default:
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -198,10 +352,12 @@ func (s *MasterServer) handleWorkerCreateDial(w http.ResponseWriter, r *http.Req
 		writeError(w, http.StatusConflict, fmt.Sprintf("worker %q already exists", workerID))
 		return
 	}
+	group := strings.TrimSpace(req.Group)
 	wk := &protocol.WorkerInfo{
 		ID:                 workerID,
 		Name:               name,
 		Region:             region,
+		Group:              group,
 		PublicHost:         publicHost,
 		ReportedPublicHost: publicHost,
 		ConnectionMode:     "dial",
@@ -214,6 +370,7 @@ func (s *MasterServer) handleWorkerCreateDial(w http.ResponseWriter, r *http.Req
 		delete(s.state.RevokedWorkers, workerID)
 	}
 	s.state.Workers[workerID] = wk
+	s.appendWorkerGroupIfMissingLocked(group)
 	s.enqueueAutoSyncCertsForWorkerLocked(workerID, nil)
 	if s.state.Versions[workerID] == 0 {
 		s.state.Versions[workerID] = 1
@@ -235,6 +392,7 @@ func (s *MasterServer) handleWorkerUpdate(w http.ResponseWriter, r *http.Request
 	var req struct {
 		Name            *string `json:"name"`
 		Region          *string `json:"region"`
+		Group           *string `json:"group"`
 		PublicHost      *string `json:"publicHost"`
 		DialEndpoint    *string `json:"dialEndpoint"`
 		DialProxy       *string `json:"dialProxy"`
@@ -274,6 +432,10 @@ func (s *MasterServer) handleWorkerUpdate(w http.ResponseWriter, r *http.Request
 	}
 	if req.Region != nil {
 		wk.Region = strings.TrimSpace(*req.Region)
+	}
+	if req.Group != nil {
+		wk.Group = strings.TrimSpace(*req.Group)
+		s.appendWorkerGroupIfMissingLocked(wk.Group)
 	}
 	if req.PublicHost != nil {
 		trimmedHost := strings.TrimSpace(*req.PublicHost)
@@ -350,6 +512,7 @@ func (s *MasterServer) handleWorkerUpdate(w http.ResponseWriter, r *http.Request
 	if isDial && connChanged {
 		s.syncDialWorker(workerID)
 	}
+	s.publishPanelEvent(panelTopicWorkers)
 	writeJSON(w, http.StatusOK, map[string]any{"success": true, "worker": cp})
 }
 

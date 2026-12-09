@@ -24,6 +24,7 @@ export type AgentDomainsSubTab = 'dns' | 'certs';
 export interface AgentPanelStreamEvent {
   seq?: number;
   workers?: WorkerInfo[];
+  workerGroups?: string[];
   workersOnline?: number;
   workersTotal?: number;
   resourcesChanged?: boolean;
@@ -47,6 +48,7 @@ export const useAgentStore = defineStore('agent', () => {
 
   const health = ref<HealthInfo | null>(null);
   const workers = ref<WorkerInfo[]>([]);
+  const workerGroups = ref<string[]>([]);
   const inbounds = ref<InboundSpec[]>([]);
   const users = ref<UserSpec[]>([]);
   const hostOverrides = ref<HostOverrideSpec[]>([]);
@@ -92,6 +94,9 @@ export const useAgentStore = defineStore('agent', () => {
       return;
     }
     workers.value = payload.workers;
+    if (Array.isArray(payload.workerGroups)) {
+      workerGroups.value = payload.workerGroups;
+    }
     if (health.value?.success) {
       health.value.workersOnline =
         typeof payload.workersOnline === 'number'
@@ -179,6 +184,7 @@ export const useAgentStore = defineStore('agent', () => {
 
     health.value = null;
     workers.value = [];
+    workerGroups.value = [];
     inbounds.value = [];
     users.value = [];
     hostOverrides.value = [];
@@ -223,6 +229,7 @@ export const useAgentStore = defineStore('agent', () => {
     configLoaded,
     health,
     workers,
+    workerGroups,
     inbounds,
     users,
     hostOverrides,

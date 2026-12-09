@@ -252,6 +252,7 @@ export interface WorkerInfo {
   id: string;
   name: string;
   region?: string;
+  group?: string;
   publicHost: string;
   reportedPublicHost?: string;
   publicHostOverride?: boolean;

@@ -278,6 +278,12 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 				s.pendingCertSyncDomains = pending
 				setDigest("agent_kv_config", k, digestString(v))
 			}
+		case "worker_groups":
+			var groups []string
+			if err := json.Unmarshal([]byte(v), &groups); err == nil {
+				s.state.WorkerGroups = normalizeWorkerGroups(groups)
+				setDigest("agent_kv_config", k, digestString(v))
+			}
 		}
 	}
 	if err := kvRows.Err(); err != nil {
@@ -986,6 +992,11 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 	}
 	if pendingSyncMap := s.buildPendingCertSyncSnapshotLocked(); len(pendingSyncMap) > 0 {
 		if err := addKV("pending_cert_syncs", pendingSyncMap); err != nil {
+			return 0, 0, err
+		}
+	}
+	if len(s.state.WorkerGroups) > 0 {
+		if err := addKV("worker_groups", normalizeWorkerGroups(s.state.WorkerGroups)); err != nil {
 			return 0, 0, err
 		}
 	}

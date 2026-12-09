@@ -115,6 +115,7 @@ export const API_ENDPOINTS = {
   AGENT_EVENTS: '/api/agent/events',
   AGENT_HEALTH: '/api/agent/health',
   AGENT_WORKERS: '/api/agent/workers',
+  AGENT_WORKER_GROUPS: '/api/agent/worker-groups',
   AGENT_INBOUNDS: '/api/agent/inbounds',
   AGENT_INBOUNDS_BATCH: '/api/agent/inbounds/batch',
   AGENT_INBOUNDS_DEPLOY_TEMPLATE: '/api/agent/inbounds/deploy-template',

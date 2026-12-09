@@ -14,6 +14,7 @@ type WorkerInfo struct {
 	ID                 string                       `json:"id"`
 	Name               string                       `json:"name"`
 	Region             string                       `json:"region,omitempty"`
+	Group              string                       `json:"group,omitempty"`
 	PublicHost         string                       `json:"publicHost"`
 	ReportedPublicHost string                       `json:"reportedPublicHost,omitempty"`
 	PublicHostOverride bool                         `json:"publicHostOverride,omitempty"`
@@ -54,6 +55,7 @@ type UpsertDialWorkerRequest struct {
 	ID              string `json:"id,omitempty"`
 	Name            string `json:"name"`
 	Region          string `json:"region,omitempty"`
+	Group           string `json:"group,omitempty"`
 	PublicHost      string `json:"publicHost"`
 	DialEndpoint    string `json:"dialEndpoint"`
 	Token           string `json:"token,omitempty"`

@@ -107,6 +107,7 @@ const loadBalancerEditorModal = () => import('@/components/agents/modals/Balance
 const loadCoreManagerModal = () => import('@/components/agents/modals/CoreManagerModal.vue');
 const loadDiagnosticsModal = () => import('@/components/agents/modals/DiagnosticsModal.vue');
 const loadOnboardHostModal = () => import('@/components/agents/modals/OnboardHostModal.vue');
+const loadHostGroupsModal = () => import('@/components/agents/modals/HostGroupsModal.vue');
 const loadWorkerLogsModal = () => import('@/components/agents/modals/WorkerLogsModal.vue');
 const loadMasterOpsModals = () => import('@/components/agents/modals/MasterOpsModals.vue');
 const loadDomainsCertsTab = () => import('@/components/agents/DomainsCertsTab.vue');
@@ -124,6 +125,7 @@ const BalancerEditorModal = defineAsyncComponent(loadBalancerEditorModal);
 const CoreManagerModal = defineAsyncComponent(loadCoreManagerModal);
 const DiagnosticsModal = defineAsyncComponent(loadDiagnosticsModal);
 const OnboardHostModal = defineAsyncComponent(loadOnboardHostModal);
+const HostGroupsModal = defineAsyncComponent(loadHostGroupsModal);
 const WorkerLogsModal = defineAsyncComponent(loadWorkerLogsModal);
 const MasterOpsModals = defineAsyncComponent(loadMasterOpsModals);
 const DomainsCertsTab = defineAsyncComponent(loadDomainsCertsTab);
@@ -140,6 +142,7 @@ const {
   secondaryLoaded,
   health,
   workers,
+  workerGroups,
   selectedWorkerId,
   hostDetailOpen,
   activeMainTab,
@@ -179,6 +182,7 @@ const coreManagerModalOpen = ref(false);
 const diagnosticsModalOpen = ref(false);
 const onboardModalOpen = ref(false);
 const editingDialWorker = ref<WorkerInfo | null>(null);
+const hostGroupsModalOpen = ref(false);
 const inboundModalOpen = ref(false);
 const editingInbound = ref<InboundSpec | null>(null);
 const cloningInbound = ref<InboundSpec | null>(null);
@@ -265,6 +269,7 @@ const lazyModals = useLazyModals({
   coreManager: coreManagerModalOpen,
   diagnostics: diagnosticsModalOpen,
   onboard: onboardModalOpen,
+  hostGroups: hostGroupsModalOpen,
   workerLogs: () => logsModalOpen.value || upgradeModalOpen.value,
   netdiag: netdiagModalOpen,
   configPreview: configPreviewModalOpen,
@@ -324,6 +329,7 @@ const anyModalOpen = computed(
     coreManagerModalOpen.value ||
     diagnosticsModalOpen.value ||
     onboardModalOpen.value ||
+    hostGroupsModalOpen.value ||
     inboundModalOpen.value ||
     templateModalOpen.value ||
     userModalOpen.value ||
@@ -523,7 +529,7 @@ async function refreshDomains(
 
   try {
     const workersPromise = want.has('workers')
-      ? fetchAgentWorkers<{ success: boolean; workers?: WorkerInfo[] }>(signal)
+      ? fetchAgentWorkers<{ success: boolean; workers?: WorkerInfo[]; groups?: string[] }>(signal)
       : Promise.resolve(null);
     const inboundsPromise = want.has('inbounds')
       ? fetchAgentInbounds<{ success: boolean; inbounds?: InboundSpec[] }>(signal)
@@ -585,6 +591,9 @@ async function refreshDomains(
     if (hRes) health.value = hRes;
     if (wRes) {
       workers.value = Array.isArray(wRes.workers) ? wRes.workers : [];
+      if (Array.isArray(wRes.groups)) {
+        workerGroups.value = wRes.groups;
+      }
       agentStore.syncSelectedWorker(workers.value);
     }
     if (iRes) {
@@ -1626,11 +1635,13 @@ onUnmounted(() => {
         <HostSidebar
           v-show="!hostDetailOpen"
           :command-busy-worker="commandBusyWorker"
+          :groups="workerGroups"
           :hide-ip="hidePublicIp"
           :loading="!initialLoaded"
           :selected-worker-id="selectedWorker?.id || ''"
           :workers="workers"
           @delete="openDeleteWorkerModal"
+          @manage-groups="hostGroupsModalOpen = true"
           @logs="
             (wk) => {
               logsModalWorker = wk;
@@ -1949,6 +1960,20 @@ onUnmounted(() => {
       :temp-token="workerToken"
       @flash="setFlash"
       @saved="handleOnboardSaved"
+    />
+    <HostGroupsModal
+      v-if="lazyModals.hostGroups"
+      v-model:show="hostGroupsModalOpen"
+      :groups="workerGroups"
+      :workers="workers"
+      @flash="setFlash"
+      @saved="
+        (payload) => {
+          workerGroups = payload.groups;
+          workers = payload.workers;
+          agentStore.syncSelectedWorker(workers);
+        }
+      "
     />
     <WorkerLogsModal
       v-if="lazyModals.workerLogs"

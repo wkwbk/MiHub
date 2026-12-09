@@ -77,6 +77,13 @@ export function updateAgentWorker<T = unknown>(id: string, payload: unknown): Pr
   return putJSON<T>(AGENT_PATHS.worker(id), payload);
 }
 
+export function saveAgentWorkerGroups<T = unknown>(payload: {
+  groups: string[];
+  assignments?: Record<string, string>;
+}): Promise<T> {
+  return putJSON<T>(API_ENDPOINTS.AGENT_WORKER_GROUPS, payload);
+}
+
 export function reconnectAgentWorker<T = unknown>(id: string): Promise<T> {
   return postJSON<T>(AGENT_PATHS.workerReconnect(id));
 }
