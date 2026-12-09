@@ -28,11 +28,12 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.4.1)
-  const localChangelog = `✨ **嵌套弹窗交互修复、主机管理「域名与证书」独立页签与设置页体验优化**
-- **嵌套与堆叠弹窗交互修复**：引入共享弹层栈注册表与同轮关闭守卫，覆盖 \`Dialog\`、\`AlertDialog\`、\`Popover\`、\`DropdownMenu\` 与 \`Select\`，修复弹窗内再打开上层弹层时关闭最上层连带关闭底层、遮罩退场截获点击以及静态 \`z-index\` 冲突问题。
-- **主机管理「域名与证书」升级为顶栏独立 Tab**：将 Cloudflare DNS 解析与 ACME DNS-01 证书管理由大弹窗迁移为独立工作区页面（内部保留 DNS / 证书分段子 Tab），支持首次进入懒加载、切页保活状态，以及从入站编辑器一键跳转证书子 Tab。
-- **系统设置与主机详情细节优化**：修复设置分节加载时的短暂空白闪烁，无未保存修改时禁用保存按钮，并统一 \`HostTelemetryBar\` 操作栏按钮高度。`;
+  // 当前版本本地更新日志 (v1.4.2)
+  const localChangelog = `✨ **NPM 风格证书与域名工作区重构、完整证书生命周期、Cloudflare 多凭据管理与 TXT 传播轮询**
+- **NPM 风格列表优先重构与统一术语**：重构 \`DomainsCertsTab\` 默认直达「TLS 证书」资产列表（桌面表格 + 移动端卡片），收起常驻大表单至聚焦弹窗（\`CertEditorModal\`、\`CertPushModal\`、\`DnsRecordModal\`），新增搜索与来源筛选，并统一简化文案为「DNS 验证 / HTTP 验证 / 自定义证书 / 节点本地」。
+- **完整托管证书生命周期（Go 后端 + 前端闭环）**：新增自定义 PEM 上传与替换证书（校验公私钥匹配并自动识别主域名）、多域名 SAN DNS 验证签发、手动立即续期、删除托管证书、签发/上传后可选自动分发，以及持久化续期失败诊断回显（SQLite 迁移 \`0007\` / \`0008\`）。
+- **Cloudflare 多凭据管理与按凭据绑定**：新增 \`DnsProvidersModal\` 与 \`/api/v1/dns-providers\` CRUD / 连通性测试接口，支持在弹窗上方直接叠加管理多个 Cloudflare API Token，兼容并双向同步历史单 Token；证书支持按 \`dnsProviderId\` 绑定续期（删除凭据自动回退默认），DNS 解析多凭据下支持直接切换账号与 Zone。
+- **DNS-01 TXT 生效轮询优化**：以主动 DNS TXT 记录轮询（\`1.1.1.1\` / \`8.8.8.8\` / 系统解析器每 \`2s\` 探测、\`60s\` 超时兜底）替代固定 \`15s\` 等待，显著缩短签发耗时并提升验证稳定性。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
