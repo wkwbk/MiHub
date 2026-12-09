@@ -1,6 +1,5 @@
 <script lang="ts" setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
 import {
   AlertTriangle,
   Cloud,
@@ -30,6 +29,7 @@ import {
 } from '@/lib/agent-api.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu/index.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
 import CertEditorModal from './modals/CertEditorModal.vue';
@@ -38,7 +38,6 @@ import DnsProvidersModal from './modals/DnsProvidersModal.vue';
 import DnsRecordModal from './modals/DnsRecordModal.vue';
 import { BLURRED_IP_CLASS } from './constants.js';
 import type { CloudflareDnsRecord, CloudflareZone, DnsProviderInfo, ManagedCertInfo, WorkerInfo } from './types.js';
-import { buildPanelPath } from '@/utils/panel-path.js';
 
 type DomainsSubTab = 'dns' | 'certs';
 type CertKind = 'dns' | 'custom' | 'worker';
@@ -81,7 +80,6 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const router = useRouter();
 
 const activeTab = ref<DomainsSubTab>(props.subTab);
 
@@ -97,10 +95,6 @@ watch(
 function setActiveTab(target: DomainsSubTab) {
   activeTab.value = target;
   emit('update:subTab', target);
-}
-
-function subTabBtnClass(target: DomainsSubTab): string {
-  return activeTab.value === target ? 'bg-surface text-fg font-semibold shadow-xs' : 'text-fg-muted hover:text-fg';
 }
 
 const dnsProviders = ref<DnsProviderInfo[]>([]);
@@ -504,10 +498,6 @@ async function handleProvidersChanged() {
   }
 }
 
-function goToCloudflareSettings() {
-  void router.push({ path: buildPanelPath('/settings'), query: { tab: 'service', focus: 'cloudflare' } });
-}
-
 function openAddCertModal(mode: 'auto' | 'custom' = 'auto') {
   certReplaceDomain.value = '';
   certEditorMode.value = mode;
@@ -703,63 +693,36 @@ function handleTopRefresh() {
     <div class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4 space-y-3">
       <div
         :class="!(loadingInitial || !statusLoaded) ? 'border-b border-line pb-3' : ''"
-        class="flex flex-wrap items-center justify-between gap-2.5"
+        class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
       >
-        <div
-          class="flex w-full sm:inline-flex sm:w-auto max-w-full items-center gap-1 overflow-x-auto no-scrollbar rounded-md border border-line bg-inset p-0.5"
-          data-testid="domains-subtabs"
+        <Tabs
+          :model-value="activeTab"
+          class="w-full sm:w-auto"
+          @update:model-value="(val) => setActiveTab(String(val) as DomainsSubTab)"
         >
-          <button
-            :class="subTabBtnClass('certs')"
-            class="inline-flex h-7 flex-1 sm:flex-none px-3 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
-            type="button"
-            @click="setActiveTab('certs')"
-          >
-            <ShieldCheck class="h-3.5 w-3.5 shrink-0" />
-            {{
-              t('agents.modals.cloudflare.tabCerts', { countSuffix: certsLoaded ? ` (${unifiedCerts.length})` : '' })
-            }}
-          </button>
-          <button
-            :class="subTabBtnClass('dns')"
-            class="inline-flex h-7 flex-1 sm:flex-none px-3 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm text-xs font-medium transition-colors cursor-pointer"
-            type="button"
-            @click="setActiveTab('dns')"
-          >
-            <Cloud class="h-3.5 w-3.5 shrink-0" />
-            {{ t('agents.modals.cloudflare.tabDns') }}
-          </button>
-        </div>
+          <TabsList class="grid w-full grid-cols-2 sm:inline-flex sm:w-auto" data-testid="domains-subtabs">
+            <TabsTrigger value="certs">
+              <ShieldCheck class="h-3.5 w-3.5 shrink-0" />
+              {{
+                t('agents.modals.cloudflare.tabCerts', { countSuffix: certsLoaded ? ` (${unifiedCerts.length})` : '' })
+              }}
+            </TabsTrigger>
+            <TabsTrigger value="dns">
+              <Cloud class="h-3.5 w-3.5 shrink-0" />
+              {{ t('agents.modals.cloudflare.tabDns') }}
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
 
-        <div class="flex items-center gap-2 ml-auto">
-          <span
-            v-if="loadingInitial || !statusLoaded"
-            class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] border bg-hover text-fg-muted border-line"
-          >
-            <Loader2 class="h-3 w-3 animate-spin" />
-            {{ t('agents.modals.cloudflare.checkingToken') }}
-          </span>
-          <span
-            v-else-if="activeTab === 'dns'"
-            :class="
-              hasCfToken
-                ? 'bg-status-success-bg text-status-success border-status-success-border'
-                : 'bg-hover text-fg-muted border-line'
-            "
-            class="px-2 py-0.5 rounded-md text-[11px] border"
-          >
-            {{ hasCfToken ? t('agents.modals.cloudflare.tokenReady') : t('agents.modals.cloudflare.tokenMissing') }}
-          </span>
-
+        <div v-if="!(loadingInitial || !statusLoaded)" class="flex items-center justify-end gap-2">
           <button
-            v-if="!(loadingInitial || !statusLoaded)"
             class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
             data-testid="manage-dns-providers-btn"
             type="button"
             @click="dnsProvidersModalOpen = true"
           >
             <KeyRound class="h-3.5 w-3.5" />
-            <span class="hidden sm:inline">{{
+            <span>{{
               dnsProviders.length > 0
                 ? t('agents.modals.cloudflare.providersCountBtn', { count: dnsProviders.length })
                 : t('agents.modals.cloudflare.manageProvidersBtn')
@@ -767,7 +730,6 @@ function handleTopRefresh() {
           </button>
 
           <button
-            v-if="!(loadingInitial || !statusLoaded)"
             :aria-label="t('agents.modals.cloudflare.refreshCerts')"
             :disabled="loadingCerts || loadingZones || loadingRecords"
             class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
@@ -782,7 +744,7 @@ function handleTopRefresh() {
           </button>
 
           <button
-            v-if="!(loadingInitial || !statusLoaded) && activeTab === 'certs'"
+            v-if="activeTab === 'certs'"
             class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors cursor-pointer"
             data-testid="add-cert-btn"
             type="button"
@@ -851,23 +813,14 @@ function handleTopRefresh() {
         <template v-else>
           <div v-if="!hasCfToken" class="flex flex-wrap items-center justify-between gap-3">
             <span class="text-fg-muted">{{ t('agents.modals.cloudflare.missingTokenDnsHint') }}</span>
-            <div class="flex flex-wrap items-center gap-2">
-              <button
-                class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors cursor-pointer"
-                type="button"
-                @click="dnsProvidersModalOpen = true"
-              >
-                <KeyRound class="h-3.5 w-3.5" />
-                {{ t('agents.modals.cloudflare.addProviderBtn') }}
-              </button>
-              <button
-                class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
-                type="button"
-                @click="goToCloudflareSettings"
-              >
-                {{ t('agents.modals.cloudflare.goConfigureToken') }}
-              </button>
-            </div>
+            <button
+              class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors cursor-pointer"
+              type="button"
+              @click="dnsProvidersModalOpen = true"
+            >
+              <KeyRound class="h-3.5 w-3.5" />
+              {{ t('agents.modals.cloudflare.addProviderBtn') }}
+            </button>
           </div>
 
           <div v-else class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
@@ -1269,130 +1222,79 @@ function handleTopRefresh() {
         >
           {{ t('agents.modals.cloudflare.emptyRecords') }}
         </div>
-        <template v-else>
-          <!-- Desktop DNS Table -->
-          <div class="hidden md:block rounded-md border border-line bg-surface card-shadow overflow-hidden">
-            <div class="overflow-x-auto">
-              <table class="w-full text-left border-collapse">
-                <thead>
-                  <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
-                    <th class="py-2.5 px-3 font-medium">{{ t('agents.modals.cloudflare.colType') }}</th>
-                    <th class="py-2.5 px-3 font-medium">{{ t('agents.modals.cloudflare.colName') }}</th>
-                    <th class="py-2.5 px-3 font-medium">{{ t('agents.modals.cloudflare.colContent') }}</th>
-                    <th class="py-2.5 px-3 font-medium">TTL</th>
-                    <th class="py-2.5 px-3 font-medium">{{ t('agents.modals.cloudflare.colProxied') }}</th>
-                    <th class="py-2.5 px-3 font-medium text-right">{{ t('agents.modals.cloudflare.colActions') }}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr
-                    v-for="rec in records"
-                    :key="rec.id || `${rec.type}-${rec.name}`"
-                    class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
+        <div v-else class="rounded-md border border-line bg-surface card-shadow overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse" data-testid="dns-records-table">
+              <thead>
+                <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
+                  <th class="py-2 px-3 font-medium whitespace-nowrap">{{ t('agents.modals.cloudflare.colType') }}</th>
+                  <th class="py-2 px-3 font-medium whitespace-nowrap">{{ t('agents.modals.cloudflare.colName') }}</th>
+                  <th class="py-2 px-3 font-medium whitespace-nowrap">
+                    {{ t('agents.modals.cloudflare.colContent') }}
+                  </th>
+                  <th class="py-2 px-3 font-medium whitespace-nowrap">TTL</th>
+                  <th class="py-2 px-3 font-medium whitespace-nowrap">
+                    {{ t('agents.modals.cloudflare.colProxied') }}
+                  </th>
+                  <th class="py-2 px-3 font-medium text-right whitespace-nowrap">
+                    {{ t('agents.modals.cloudflare.colActions') }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="rec in records"
+                  :key="rec.id || `${rec.type}-${rec.name}`"
+                  class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
+                >
+                  <td class="py-2 px-3 whitespace-nowrap">
+                    <span class="px-1.5 py-0.5 rounded-md border border-line bg-hover font-mono text-[11px] text-fg">
+                      {{ rec.type }}
+                    </span>
+                  </td>
+                  <td class="py-2 px-3 font-mono text-fg whitespace-nowrap">{{ rec.name }}</td>
+                  <td
+                    :title="hideIp && isIpRecord(rec) ? t('agents.modals.cloudflare.maskedIpTitle') : rec.content"
+                    class="py-2 px-3 font-mono text-fg-muted max-w-55 truncate whitespace-nowrap"
                   >
-                    <td class="py-2.5 px-3">
-                      <span class="px-1.5 py-0.5 rounded-md border border-line bg-hover font-mono text-[11px] text-fg">
-                        {{ rec.type }}
-                      </span>
-                    </td>
-                    <td class="py-2.5 px-3 font-mono text-fg">{{ rec.name }}</td>
-                    <td
-                      :title="hideIp && isIpRecord(rec) ? t('agents.modals.cloudflare.maskedIpTitle') : rec.content"
-                      class="py-2.5 px-3 font-mono text-fg-muted max-w-55 truncate"
+                    <span :class="hideIp && isIpRecord(rec) ? BLURRED_IP_CLASS : ''" class="inline-block">{{
+                      rec.content
+                    }}</span>
+                  </td>
+                  <td class="py-2 px-3 font-mono text-fg-muted whitespace-nowrap">
+                    {{ rec.ttl === 1 ? 'Auto' : rec.ttl }}
+                  </td>
+                  <td class="py-2 px-3 whitespace-nowrap">
+                    <Switch
+                      v-if="rec.type !== 'TXT'"
+                      :disabled="busyRecordId === rec.id"
+                      :model-value="Boolean(rec.proxied)"
+                      @update:model-value="(val) => toggleRecordProxied(rec, Boolean(val))"
+                    />
+                    <span v-else class="text-fg-muted">-</span>
+                  </td>
+                  <td class="py-2 px-3 text-right whitespace-nowrap space-x-1.5">
+                    <button
+                      class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+                      type="button"
+                      @click="openEditRecordModal(rec)"
                     >
-                      <span :class="hideIp && isIpRecord(rec) ? BLURRED_IP_CLASS : ''" class="inline-block">{{
-                        rec.content
-                      }}</span>
-                    </td>
-                    <td class="py-2.5 px-3 font-mono text-fg-muted">
-                      {{ rec.ttl === 1 ? 'Auto' : rec.ttl }}
-                    </td>
-                    <td class="py-2.5 px-3">
-                      <Switch
-                        v-if="rec.type !== 'TXT'"
-                        :disabled="busyRecordId === rec.id"
-                        :model-value="Boolean(rec.proxied)"
-                        @update:model-value="(val) => toggleRecordProxied(rec, Boolean(val))"
-                      />
-                      <span v-else class="text-fg-muted">-</span>
-                    </td>
-                    <td class="py-2.5 px-3 text-right whitespace-nowrap space-x-1.5">
-                      <button
-                        class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
-                        type="button"
-                        @click="openEditRecordModal(rec)"
-                      >
-                        {{ t('agents.modals.cloudflare.editAction') }}
-                      </button>
-                      <button
-                        :disabled="busyRecordId === rec.id"
-                        class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors disabled:opacity-50 cursor-pointer"
-                        type="button"
-                        @click="deleteDnsRecord(rec)"
-                      >
-                        {{ t('agents.modals.cloudflare.deleteAction') }}
-                      </button>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+                      {{ t('agents.modals.cloudflare.editAction') }}
+                    </button>
+                    <button
+                      :disabled="busyRecordId === rec.id"
+                      class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors disabled:opacity-50 cursor-pointer"
+                      type="button"
+                      @click="deleteDnsRecord(rec)"
+                    >
+                      {{ t('agents.modals.cloudflare.deleteAction') }}
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
-
-          <!-- Mobile DNS Cards -->
-          <div class="md:hidden space-y-2.5">
-            <div
-              v-for="rec in records"
-              :key="rec.id || `${rec.type}-${rec.name}`"
-              class="rounded-md border border-line bg-surface card-shadow p-3.5 space-y-2"
-            >
-              <div class="flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2 min-w-0">
-                  <span
-                    class="px-1.5 py-0.5 rounded-md border border-line bg-hover font-mono text-[11px] text-fg shrink-0"
-                  >
-                    {{ rec.type }}
-                  </span>
-                  <span class="font-mono font-medium text-fg truncate">{{ rec.name }}</span>
-                </div>
-                <Switch
-                  v-if="rec.type !== 'TXT'"
-                  :disabled="busyRecordId === rec.id"
-                  :model-value="Boolean(rec.proxied)"
-                  @update:model-value="(val) => toggleRecordProxied(rec, Boolean(val))"
-                />
-              </div>
-
-              <div class="flex items-center justify-between gap-2 text-[11px]">
-                <span
-                  :class="hideIp && isIpRecord(rec) ? BLURRED_IP_CLASS : ''"
-                  class="font-mono text-fg-muted break-all"
-                >
-                  {{ rec.content }}
-                </span>
-                <span class="font-mono text-fg-subtle shrink-0">TTL: {{ rec.ttl === 1 ? 'Auto' : rec.ttl }}</span>
-              </div>
-
-              <div class="flex items-center justify-end gap-2 pt-1 border-t border-line/60">
-                <button
-                  class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
-                  type="button"
-                  @click="openEditRecordModal(rec)"
-                >
-                  {{ t('agents.modals.cloudflare.editAction') }}
-                </button>
-                <button
-                  :disabled="busyRecordId === rec.id"
-                  class="inline-flex h-7 px-2.5 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors disabled:opacity-50 cursor-pointer"
-                  type="button"
-                  @click="deleteDnsRecord(rec)"
-                >
-                  {{ t('agents.modals.cloudflare.deleteAction') }}
-                </button>
-              </div>
-            </div>
-          </div>
-        </template>
+        </div>
       </div>
     </template>
 
@@ -1405,7 +1307,6 @@ function handleTopRefresh() {
       :replace-domain="certReplaceDomain"
       :workers="workers"
       @flash="(msg, isErr) => emit('flash', msg, isErr)"
-      @go-settings="goToCloudflareSettings"
       @manage-providers="dnsProvidersModalOpen = true"
       @saved="handleCertSaved"
       @worker-issued="handleWorkerCertIssued"

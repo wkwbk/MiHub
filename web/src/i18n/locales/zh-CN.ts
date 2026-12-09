@@ -3861,7 +3861,7 @@ export default {
         tabDns: 'DNS 解析',
         tabCerts: 'TLS 证书{countSuffix}',
         loadingInitial: '正在加载证书与 DNS 状态...',
-        missingTokenDnsHint: '尚未配置 Cloudflare API Token，请先前往「设置 → 服务集成」完成凭据配置。',
+        missingTokenDnsHint: '尚未配置 Cloudflare API 凭据，添加后即可管理解析记录与自动签发 DNS 验证证书。',
         goConfigureToken: '前往设置配置 CF 凭据',
         zoneLabel: '域名 Zone',
         refreshRecords: '刷新记录',
@@ -3967,8 +3967,7 @@ export default {
         issueEmailPlaceholder: 'ACME 通知邮箱（可选）',
         issuingCert: '签发中...',
         issueCertBtn: '签发证书',
-        missingTokenCertHint:
-          '尚未配置 Cloudflare API Token，请先在「设置 → 服务集成」中保存有效凭据，或改用「HTTP 验证」/「自定义证书」。',
+        missingTokenCertHint: '尚未配置 Cloudflare API 凭据，请先添加凭据，或改用「HTTP 验证」/「自定义证书」。',
         managedCertsTitle: 'TLS 证书列表',
         refreshCerts: '刷新',
         loadingCerts: '正在加载 TLS 证书列表...',
@@ -3986,7 +3985,7 @@ export default {
         pushing: '下发中...',
         pushSelected: '推送至所选 ({count})',
         close: '关闭',
-        manageProvidersBtn: '管理凭据',
+        manageProvidersBtn: 'CF 凭据',
         providersCountBtn: 'CF 凭据 ({count})',
         providersModalTitle: 'Cloudflare 凭据管理',
         providersModalHint:

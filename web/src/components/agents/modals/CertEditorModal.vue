@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Button } from '@/components/ui/button/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { formatPublicHost } from '../constants.js';
 import type { DnsProviderInfo, ManagedCertInfo, WorkerInfo } from '../types.js';
 
@@ -34,7 +35,6 @@ const emit = defineEmits<{
   saved: [cert?: ManagedCertInfo | null];
   'worker-issued': [];
   'manage-providers': [];
-  'go-settings': [];
   flash: [message: string, isError?: boolean];
 }>();
 
@@ -324,34 +324,27 @@ const submitDisabled = computed(() => {
       <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
         <div class="space-y-4 text-xs">
           <!-- Mode Switcher (Hidden when replacing an existing custom cert) -->
-          <div
+          <Tabs
             v-if="!replaceDomain"
-            class="flex w-full sm:inline-flex sm:w-auto items-center gap-1 rounded-md border border-line bg-inset p-0.5"
-            data-testid="cert-editor-modes"
+            :model-value="activeMode"
+            class="w-full sm:w-auto"
+            @update:model-value="(val) => (activeMode = String(val) as 'auto' | 'custom')"
           >
-            <button
-              :class="
-                activeMode === 'auto' ? 'bg-surface text-fg font-semibold shadow-xs' : 'text-fg-muted hover:text-fg'
-              "
-              class="inline-flex h-7 flex-1 sm:flex-none px-3 items-center justify-center gap-1.5 rounded-sm text-xs transition-colors cursor-pointer"
-              type="button"
-              @click="activeMode = 'auto'"
+            <TabsList
+              class="grid w-full grid-cols-2 sm:inline-flex sm:w-auto"
+              data-testid="cert-editor-modes"
+              variant="modal"
             >
-              <ShieldCheck class="h-3.5 w-3.5 shrink-0" />
-              {{ t('agents.modals.cloudflare.modeAuto') }}
-            </button>
-            <button
-              :class="
-                activeMode === 'custom' ? 'bg-surface text-fg font-semibold shadow-xs' : 'text-fg-muted hover:text-fg'
-              "
-              class="inline-flex h-7 flex-1 sm:flex-none px-3 items-center justify-center gap-1.5 rounded-sm text-xs transition-colors cursor-pointer"
-              type="button"
-              @click="activeMode = 'custom'"
-            >
-              <Upload class="h-3.5 w-3.5 shrink-0" />
-              {{ t('agents.modals.cloudflare.modeCustom') }}
-            </button>
-          </div>
+              <TabsTrigger value="auto" variant="modal">
+                <ShieldCheck class="h-3.5 w-3.5 shrink-0" />
+                {{ t('agents.modals.cloudflare.modeAuto') }}
+              </TabsTrigger>
+              <TabsTrigger value="custom" variant="modal">
+                <Upload class="h-3.5 w-3.5 shrink-0" />
+                {{ t('agents.modals.cloudflare.modeCustom') }}
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
 
           <!-- MODE A: Auto Issue via Let's Encrypt -->
           <div v-if="activeMode === 'auto'" class="space-y-3.5">
@@ -410,42 +403,19 @@ const submitDisabled = computed(() => {
                 class="callout-warning flex flex-wrap items-center justify-between gap-2"
               >
                 <span>{{ t('agents.modals.cloudflare.missingTokenCertHint') }}</span>
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <button
-                    class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line-strong bg-surface text-xs font-semibold text-fg hover:bg-hover transition-colors cursor-pointer"
-                    data-testid="cert-add-provider-btn"
-                    type="button"
-                    @click="emit('manage-providers')"
-                  >
-                    <KeyRound class="h-3 w-3" />
-                    {{ t('agents.modals.cloudflare.addProviderBtn') }}
-                  </button>
-                  <button
-                    class="inline-flex h-7 px-2.5 items-center justify-center whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
-                    type="button"
-                    @click="
-                      emit('update:show', false);
-                      emit('go-settings');
-                    "
-                  >
-                    {{ t('agents.modals.cloudflare.goSettingsLink') }}
-                  </button>
-                </div>
+                <button
+                  class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line-strong bg-surface text-xs font-semibold text-fg hover:bg-hover transition-colors cursor-pointer"
+                  data-testid="cert-add-provider-btn"
+                  type="button"
+                  @click="emit('manage-providers')"
+                >
+                  <KeyRound class="h-3 w-3" />
+                  {{ t('agents.modals.cloudflare.addProviderBtn') }}
+                </button>
               </div>
 
-              <div v-if="dnsProviders.length > 0" class="space-y-1.5">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.providerLabel') }}</span>
-                  <button
-                    class="inline-flex h-6 px-2 items-center gap-1 rounded border border-line bg-transparent text-[11px] font-medium text-fg-muted hover:border-line-strong hover:text-fg transition-colors cursor-pointer"
-                    data-testid="cert-manage-providers-btn"
-                    type="button"
-                    @click="emit('manage-providers')"
-                  >
-                    <KeyRound class="h-3 w-3" />
-                    {{ t('agents.modals.cloudflare.manageProvidersBtn') }}
-                  </button>
-                </div>
+              <label v-if="dnsProviders.length > 0" class="block space-y-1.5">
+                <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.providerLabel') }}</span>
                 <Select
                   :model-value="selectedProviderId || undefined"
                   @update:model-value="(val) => (selectedProviderId = String(val ?? ''))"
@@ -459,7 +429,7 @@ const submitDisabled = computed(() => {
                     </SelectItem>
                   </SelectContent>
                 </Select>
-              </div>
+              </label>
 
               <label class="block space-y-1.5">
                 <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.certDomainsLabel') }}</span>
@@ -604,41 +574,27 @@ const submitDisabled = computed(() => {
                 <Globe class="h-3.5 w-3.5 text-fg-muted" />
                 {{ t('agents.modals.cloudflare.autoPushLabel') }}
               </span>
-              <div class="inline-flex items-center gap-1 rounded-md border border-line bg-inset p-0.5">
-                <button
-                  :class="
-                    pushMode === 'none' ? 'bg-surface text-fg font-semibold shadow-xs' : 'text-fg-muted hover:text-fg'
-                  "
-                  class="h-6 px-2 rounded-sm text-[11px] transition-colors cursor-pointer"
-                  type="button"
-                  @click="pushMode = 'none'"
-                >
-                  {{ t('agents.modals.cloudflare.pushNone') }}
-                </button>
-                <button
-                  :class="
-                    pushMode === 'all' ? 'bg-surface text-fg font-semibold shadow-xs' : 'text-fg-muted hover:text-fg'
-                  "
-                  :disabled="onlineWorkers.length === 0"
-                  class="h-6 px-2 rounded-sm text-[11px] transition-colors disabled:opacity-50 cursor-pointer"
-                  type="button"
-                  @click="pushMode = 'all'"
-                >
-                  {{ t('agents.modals.cloudflare.pushAllOption', { count: onlineWorkers.length }) }}
-                </button>
-                <button
-                  :class="
-                    pushMode === 'selected'
-                      ? 'bg-surface text-fg font-semibold shadow-xs'
-                      : 'text-fg-muted hover:text-fg'
-                  "
-                  class="h-6 px-2 rounded-sm text-[11px] transition-colors cursor-pointer"
-                  type="button"
-                  @click="pushMode = 'selected'"
-                >
-                  {{ t('agents.modals.cloudflare.pushSelectedOption') }}
-                </button>
-              </div>
+              <Tabs
+                :model-value="pushMode"
+                @update:model-value="(val) => (pushMode = String(val) as 'none' | 'all' | 'selected')"
+              >
+                <TabsList variant="modal">
+                  <TabsTrigger class="h-6 px-2 text-[11px]" value="none" variant="modal">
+                    {{ t('agents.modals.cloudflare.pushNone') }}
+                  </TabsTrigger>
+                  <TabsTrigger
+                    :disabled="onlineWorkers.length === 0"
+                    class="h-6 px-2 text-[11px]"
+                    value="all"
+                    variant="modal"
+                  >
+                    {{ t('agents.modals.cloudflare.pushAllOption', { count: onlineWorkers.length }) }}
+                  </TabsTrigger>
+                  <TabsTrigger class="h-6 px-2 text-[11px]" value="selected" variant="modal">
+                    {{ t('agents.modals.cloudflare.pushSelectedOption') }}
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
             </div>
 
             <div v-if="pushMode === 'selected'" class="flex flex-wrap gap-2">

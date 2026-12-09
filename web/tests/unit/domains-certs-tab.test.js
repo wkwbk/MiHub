@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
-import { flushPromises, mount } from '@vue/test-utils';
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createI18n } from '@/i18n/index.js';
 import DomainsCertsTab from '@/components/agents/DomainsCertsTab.vue';
@@ -62,9 +62,10 @@ const InboundEditorModalStub = {
     '<button v-if="show" data-testid="trigger-open-cf-certs" @click="$emit(\'open-cloudflare-certs\')">Open Certs</button>',
 };
 
-const activateTab = async (tabButton) => {
-  await tabButton.trigger('mousedown', { button: 0, ctrlKey: false });
-  await tabButton.trigger('click');
+const activateTab = async (tabButtonOrEl) => {
+  const target = typeof tabButtonOrEl?.trigger === 'function' ? tabButtonOrEl : new DOMWrapper(tabButtonOrEl);
+  await target.trigger('mousedown', { button: 0, ctrlKey: false });
+  await target.trigger('click');
   await flushPromises();
   await nextTick();
 };
@@ -371,9 +372,8 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     await flushPromises();
     await nextTick();
 
-    const modeBtns = [...document.body.querySelectorAll('[data-testid="cert-editor-modes"] button')];
-    modeBtns[1].click();
-    await nextTick();
+    const modeTabs = [...document.body.querySelectorAll('[data-testid="cert-editor-modes"] [role="tab"]')];
+    await activateTab(modeTabs[1]);
 
     const pemInput = document.body.querySelector('[data-testid="cert-custom-pem-input"]');
     const keyInput = document.body.querySelector('[data-testid="cert-custom-key-input"]');
@@ -437,12 +437,12 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     expect(mockConfirmAction).toHaveBeenCalledTimes(1);
     expect(mockRequest).toHaveBeenCalledWith('/api/agent/certs/example.com', { method: 'DELETE' });
 
-    // 切换至 DNS 解析子 Tab 并打开快捷绑定弹窗
-    await wrapper.findAll('[data-testid="domains-subtabs"] button')[1].trigger('click');
-    await flushPromises();
-    await nextTick();
+    // 切换至 DNS 解析子 Tab 并验证统一紧凑表格列表与快捷绑定弹窗（无冗余 CF 状态徽标）
+    await activateTab(wrapper.findAll('[data-testid="domains-subtabs"] [role="tab"]')[1]);
 
-    expect(wrapper.text()).toContain('node1.example.com');
+    expect(wrapper.text()).not.toContain('CF 凭据已就绪');
+    expect(wrapper.find('[data-testid="dns-records-table"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="dns-records-table"]').text()).toContain('node1.example.com');
     await wrapper.get('[data-testid="dns-quick-bind-btn"]').trigger('click');
     await flushPromises();
     await nextTick();
@@ -529,23 +529,12 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     closeBtn.click();
     await nextTick();
 
-    // 2. 在添加证书弹窗内点击「管理凭据」支持叠加打开并保留签发弹窗
+    // 2. 通过添加证书弹窗发起签发（默认使用新的默认凭据 cf-2，不再重复显示内联管理入口）
     await wrapper.get('[data-testid="add-cert-btn"]').trigger('click');
     await flushPromises();
     await nextTick();
 
-    document.body.querySelector('[data-testid="cert-manage-providers-btn"]').click();
-    await flushPromises();
-    await nextTick();
-    expect(document.body.querySelector('[data-testid="dns-providers-list"]')).not.toBeNull();
-    expect(document.body.querySelector('[data-testid="cert-dns-domains-input"]')).not.toBeNull();
-
-    const innerCloseBtn = [...document.body.querySelectorAll('[role="dialog"] button')]
-      .reverse()
-      .find((b) => b.textContent?.trim() === '关闭');
-    innerCloseBtn.click();
-    await nextTick();
-
+    expect(document.body.querySelector('[data-testid="cert-manage-providers-btn"]')).toBeNull();
     const domainsInput = document.body.querySelector('[data-testid="cert-dns-domains-input"]');
     domainsInput.value = 'team.example.org';
     domainsInput.dispatchEvent(new Event('input'));
@@ -563,9 +552,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     });
 
     // 3. 多凭据状态下 DNS 解析子 Tab 展示凭据切换器并按选定凭据查询 Zone
-    await wrapper.findAll('[data-testid="domains-subtabs"] button')[1].trigger('click');
-    await flushPromises();
-    await nextTick();
+    await activateTab(wrapper.findAll('[data-testid="domains-subtabs"] [role="tab"]')[1]);
 
     const providerSelectTrigger = wrapper.get('[data-testid="dns-provider-select"]');
     await providerSelectTrigger.trigger('pointerdown', { button: 0, ctrlKey: false });
@@ -595,7 +582,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     expect(mockRequest).toHaveBeenCalledWith('/api/agent/dns-providers/cf-2', { method: 'DELETE' });
   });
 
-  it('未配置 CF Token 时点击前往配置跳转到系统设置 Cloudflare 锚点', async () => {
+  it('未配置 CF 凭据时可在当前页及签发弹窗内叠加添加 Cloudflare 凭据（无需跳转系统设置）', async () => {
     mockRequest.mockImplementation(createDefaultRouter({ hasCfToken: false, certs: [] }));
 
     const wrapper = mount(DomainsCertsTab, {
@@ -608,16 +595,57 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     mountedWrappers.push(wrapper);
 
     await flushPromises();
-    await wrapper.findAll('[data-testid="domains-subtabs"] button')[1].trigger('click');
-    await flushPromises();
+    await nextTick();
 
-    const goConfigBtn = wrapper.findAll('button').find((b) => b.text().includes('前往设置配置 CF 凭据'));
-    expect(goConfigBtn).toBeDefined();
-    await goConfigBtn.trigger('click');
-    expect(mockPush).toHaveBeenCalledWith({
-      path: expect.stringContaining('/settings'),
-      query: { tab: 'service', focus: 'cloudflare' },
-    });
+    // 1. 添加证书弹窗内未配置凭据时显示「添加 Cloudflare 凭据」，可叠加弹窗添加并自动选中返回
+    await wrapper.get('[data-testid="add-cert-btn"]').trigger('click');
+    await flushPromises();
+    await nextTick();
+
+    const certAddProvBtn = document.body.querySelector('[data-testid="cert-add-provider-btn"]');
+    expect(certAddProvBtn).not.toBeNull();
+    certAddProvBtn.click();
+    await flushPromises();
+    await nextTick();
+
+    const nameInput = document.body.querySelector('[data-testid="dns-provider-name-input"]');
+    const tokenInput = document.body.querySelector('[data-testid="dns-provider-token-input"]');
+    nameInput.value = 'Stacked CF';
+    nameInput.dispatchEvent(new Event('input'));
+    tokenInput.value = 'cf-stacked-token-7777';
+    tokenInput.dispatchEvent(new Event('input'));
+    await nextTick();
+
+    document.body.querySelector('[data-testid="dns-provider-submit-btn"]').click();
+    await flushPromises();
+    await nextTick();
+
+    const innerCloseBtn = [...document.body.querySelectorAll('[role="dialog"] button')]
+      .reverse()
+      .find((b) => b.textContent?.trim() === '关闭');
+    innerCloseBtn.click();
+    await nextTick();
+
+    expect(document.body.querySelector('[data-testid="cert-provider-select"]')).not.toBeNull();
+    const cancelBtn = [...document.body.querySelectorAll('[role="dialog"] button')].find(
+      (b) => b.textContent?.trim() === '取消',
+    );
+    cancelBtn.click();
+    await nextTick();
+
+    // 2. 删除回到空状态后切换到 DNS 解析子 Tab，仅保留就地「添加 Cloudflare 凭据」按钮，无系统设置跳转按钮
+    mockRequest.mockImplementation(createDefaultRouter({ hasCfToken: false, certs: [] }));
+    await wrapper.vm.refresh();
+    await flushPromises();
+    await activateTab(wrapper.findAll('[data-testid="domains-subtabs"] [role="tab"]')[1]);
+
+    expect(wrapper.findAll('button').some((b) => b.text().includes('前往设置配置 CF 凭据'))).toBe(false);
+    const addProvBtn = wrapper.findAll('button').find((b) => b.text().includes('添加 Cloudflare 凭据'));
+    expect(addProvBtn).toBeDefined();
+    await addProvBtn.trigger('click');
+    await flushPromises();
+    await nextTick();
+    expect(document.body.querySelector('[data-testid="dns-provider-form"]')).not.toBeNull();
   });
 
   it('AgentHubView 将域名与证书渲染为独立顶栏 Tab，支持懒加载、切页保活与从入站弹窗跳转至 certs 子 Tab', async () => {

@@ -3945,7 +3945,8 @@ export default {
         tabDns: 'DNS Records',
         tabCerts: 'TLS Certs{countSuffix}',
         loadingInitial: 'Loading certificates and DNS status...',
-        missingTokenDnsHint: 'Cloudflare API Token is not configured. Go to Settings → Service Integrations first.',
+        missingTokenDnsHint:
+          'No Cloudflare API credentials configured yet. Add one to manage DNS records and issue DNS-verified certificates.',
         goConfigureToken: 'Configure CF Token in Settings',
         zoneLabel: 'Domain Zone',
         refreshRecords: 'Refresh Records',
@@ -4053,7 +4054,7 @@ export default {
         issuingCert: 'Issuing...',
         issueCertBtn: 'Issue Certificate',
         missingTokenCertHint:
-          'Cloudflare API Token is not configured. Save a valid token in Settings → Service Integrations first, or use HTTP Verification / Custom Cert.',
+          'No Cloudflare API credentials configured yet. Add one first, or switch to HTTP Verification / Custom Cert.',
         managedCertsTitle: 'TLS Certificates',
         refreshCerts: 'Refresh',
         loadingCerts: 'Loading TLS certificates...',
@@ -4071,7 +4072,7 @@ export default {
         pushing: 'Pushing...',
         pushSelected: 'Push Selected ({count})',
         close: 'Close',
-        manageProvidersBtn: 'Credentials',
+        manageProvidersBtn: 'CF Credentials',
         providersCountBtn: 'CF Credentials ({count})',
         providersModalTitle: 'Cloudflare Credentials',
         providersModalHint:
