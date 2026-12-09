@@ -4,7 +4,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { createI18n } from '@/i18n/index.js';
 import { appQueryClient } from '@/lib/query-client.js';
 import { useDataStore } from '@/stores/useDataStore.js';
-import CloudflareDnsModal from '@/components/agents/modals/CloudflareDnsModal.vue';
+import DomainsCertsTab from '@/components/agents/DomainsCertsTab.vue';
 import NetDiagModal from '@/components/agents/modals/NetDiagModal.vue';
 import WorkerLogsModal from '@/components/agents/modals/WorkerLogsModal.vue';
 import MasterOpsModals from '@/components/agents/modals/MasterOpsModals.vue';
@@ -126,7 +126,7 @@ describe('Async initial load no-flash guards', () => {
     vi.clearAllMocks();
   });
 
-  it('CloudflareDnsModal shows loading state until token check settles and avoids flashing DNS UI or empty state', async () => {
+  it('DomainsCertsTab shows loading state until token check settles and avoids flashing DNS UI or empty state', async () => {
     const configDeferred = createDeferred();
     const certsDeferred = createDeferred();
     const zonesDeferred = createDeferred();
@@ -140,34 +140,33 @@ describe('Async initial load no-flash guards', () => {
       return Promise.resolve({ success: true });
     });
 
-    const { wrapper, body } = mountDialogWithPlugins(CloudflareDnsModal, {
+    const { wrapper } = mountWithPlugins(DomainsCertsTab, {
       props: {
-        show: true,
         workers: [{ id: 'w1', name: 'HK-1', publicHost: '1.2.3.4', online: true }],
       },
     });
     await flushPromises();
 
     // Pending initial load: must NOT flash configured form, unconfigured prompt, or "CF 凭据未配置"
-    expect(body.find('[data-testid="cf-modal-loading"]').exists()).toBe(true);
-    expect(body.text()).toContain('检测凭据中');
-    expect(body.text()).not.toContain('CF 凭据未配置');
-    expect(body.text()).not.toContain('一键绑定主机 DNS 解析');
-    expect(body.text()).not.toContain('尚未配置 Cloudflare API Token');
-    expect(body.text()).not.toContain('DNS-01 证书 (0)');
+    expect(wrapper.find('[data-testid="domains-certs-loading"]').exists()).toBe(true);
+    expect(wrapper.text()).toContain('检测凭据中');
+    expect(wrapper.text()).not.toContain('CF 凭据未配置');
+    expect(wrapper.text()).not.toContain('一键绑定主机 DNS 解析');
+    expect(wrapper.text()).not.toContain('尚未配置 Cloudflare API Token');
+    expect(wrapper.text()).not.toContain('DNS-01 证书 (0)');
 
     // Resolve unconfigured token + empty certs
     configDeferred.resolve({ success: true, hasToken: false });
     certsDeferred.resolve({ success: true, certs: [] });
     await flushPromises();
 
-    expect(body.find('[data-testid="cf-modal-loading"]').exists()).toBe(false);
-    expect(body.text()).toContain('CF 凭据未配置');
-    expect(body.text()).toContain('尚未配置 Cloudflare API Token');
-    expect(body.text()).not.toContain('一键绑定主机 DNS 解析');
-    expect(body.text()).toContain('DNS-01 证书 (0)');
+    expect(wrapper.find('[data-testid="domains-certs-loading"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain('CF 凭据未配置');
+    expect(wrapper.text()).toContain('尚未配置 Cloudflare API Token');
+    expect(wrapper.text()).not.toContain('一键绑定主机 DNS 解析');
+    expect(wrapper.text()).toContain('DNS-01 证书 (0)');
 
-    // Reopen with configured token while zones fetch is still pending
+    // Refresh with configured token while zones fetch is still pending
     const config2 = createDeferred();
     const certs2 = createDeferred();
     mockRequest.mockImplementation((url) => {
@@ -178,28 +177,27 @@ describe('Async initial load no-flash guards', () => {
       return Promise.resolve({ success: true });
     });
 
-    await wrapper.setProps({ show: false });
-    await wrapper.setProps({ show: true });
+    void wrapper.vm.refresh();
     await wrapper.vm.$nextTick();
-    expect(body.find('[data-testid="cf-modal-loading"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="domains-certs-loading"]').exists()).toBe(true);
 
     config2.resolve({ success: true, hasToken: true });
     certs2.resolve({ success: true, certs: [] });
     await flushPromises();
 
     // Zones still pending: table must show loading instead of "当前域名下暂无"
-    expect(body.text()).toContain('CF 凭据已就绪');
-    expect(body.text()).toContain('正在拉取 Cloudflare DNS 记录');
-    expect(body.text()).not.toContain('当前域名下暂无 A / AAAA / CNAME / TXT 记录');
+    expect(wrapper.text()).toContain('CF 凭据已就绪');
+    expect(wrapper.text()).toContain('正在拉取 Cloudflare DNS 记录');
+    expect(wrapper.text()).not.toContain('当前域名下暂无 A / AAAA / CNAME / TXT 记录');
 
     zonesDeferred.resolve({ success: true, zones: [{ id: 'z1', name: 'example.com', status: 'active' }] });
     await flushPromises();
-    expect(body.text()).toContain('正在拉取 Cloudflare DNS 记录');
-    expect(body.text()).not.toContain('当前域名下暂无');
+    expect(wrapper.text()).toContain('正在拉取 Cloudflare DNS 记录');
+    expect(wrapper.text()).not.toContain('当前域名下暂无');
 
     dnsDeferred.resolve({ success: true, records: [] });
     await flushPromises();
-    expect(body.text()).toContain('当前域名下暂无 A / AAAA / CNAME / TXT 记录');
+    expect(wrapper.text()).toContain('当前域名下暂无 A / AAAA / CNAME / TXT 记录');
   });
 
   it('AgentCloudflareCard and TwoFactorSettingsCard show loading placeholders while initial status is pending', async () => {
@@ -267,7 +265,7 @@ describe('Async initial load no-flash guards', () => {
         OnboardHostModal: true,
         WorkerLogsModal: true,
         MasterOpsModals: true,
-        CloudflareDnsModal: true,
+        DomainsCertsTab: true,
         NetDiagModal: true,
       },
     });

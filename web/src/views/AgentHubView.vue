@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch, type Component } from 'vue';
 import { storeToRefs } from 'pinia';
 import {
   Activity,
@@ -66,7 +66,7 @@ import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { readRawPreference, writeRawPreference } from '@/utils/local-preference.js';
 import { notifyAppDataStale } from '@/utils/data-stale-bus.js';
-import { useAgentStore, type AgentPanelStreamEvent } from '@/stores/useAgentStore.js';
+import { useAgentStore, type AgentMainTab, type AgentPanelStreamEvent } from '@/stores/useAgentStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import type {
   BalancerSpec,
@@ -102,7 +102,7 @@ const loadDiagnosticsModal = () => import('@/components/agents/modals/Diagnostic
 const loadOnboardHostModal = () => import('@/components/agents/modals/OnboardHostModal.vue');
 const loadWorkerLogsModal = () => import('@/components/agents/modals/WorkerLogsModal.vue');
 const loadMasterOpsModals = () => import('@/components/agents/modals/MasterOpsModals.vue');
-const loadCloudflareDnsModal = () => import('@/components/agents/modals/CloudflareDnsModal.vue');
+const loadDomainsCertsTab = () => import('@/components/agents/DomainsCertsTab.vue');
 const loadNetDiagModal = () => import('@/components/agents/modals/NetDiagModal.vue');
 
 const QRCodeModal = defineAsyncComponent(loadQRCodeModal);
@@ -118,7 +118,7 @@ const DiagnosticsModal = defineAsyncComponent(loadDiagnosticsModal);
 const OnboardHostModal = defineAsyncComponent(loadOnboardHostModal);
 const WorkerLogsModal = defineAsyncComponent(loadWorkerLogsModal);
 const MasterOpsModals = defineAsyncComponent(loadMasterOpsModals);
-const CloudflareDnsModal = defineAsyncComponent(loadCloudflareDnsModal);
+const DomainsCertsTab = defineAsyncComponent(loadDomainsCertsTab);
 const NetDiagModal = defineAsyncComponent(loadNetDiagModal);
 const {
   endpoint,
@@ -134,6 +134,7 @@ const {
   selectedWorkerId,
   hostDetailOpen,
   activeMainTab,
+  activeDomainsSubTab,
   inbounds,
   users,
   hostOverrides,
@@ -154,13 +155,14 @@ const {
 const inboundFilterWorkerId = ref('');
 const userFilterInboundId = ref('');
 
-const mainTabs = computed(() => [
-  { id: 'hosts' as const, label: t('agents.hub.tabHosts'), icon: Server, count: workers.value.length },
-  { id: 'inbounds' as const, label: t('agents.hub.tabInbounds'), icon: Layers, count: inbounds.value.length },
-  { id: 'users' as const, label: t('agents.hub.tabUsers'), icon: Users, count: users.value.length },
-  { id: 'endpoints' as const, label: t('agents.hub.tabEndpoints'), icon: Network, count: hostOverrides.value.length },
-  { id: 'outbounds' as const, label: t('agents.hub.tabOutbounds'), icon: Globe2, count: globalOutbounds.value.length },
-  { id: 'routing' as const, label: t('agents.hub.tabRouting'), icon: Route, count: routingProfiles.value.length },
+const mainTabs = computed<Array<{ id: AgentMainTab; label: string; icon: Component; count?: number }>>(() => [
+  { id: 'hosts', label: t('agents.hub.tabHosts'), icon: Server, count: workers.value.length },
+  { id: 'inbounds', label: t('agents.hub.tabInbounds'), icon: Layers, count: inbounds.value.length },
+  { id: 'users', label: t('agents.hub.tabUsers'), icon: Users, count: users.value.length },
+  { id: 'endpoints', label: t('agents.hub.tabEndpoints'), icon: Network, count: hostOverrides.value.length },
+  { id: 'outbounds', label: t('agents.hub.tabOutbounds'), icon: Globe2, count: globalOutbounds.value.length },
+  { id: 'routing', label: t('agents.hub.tabRouting'), icon: Route, count: routingProfiles.value.length },
+  { id: 'domains', label: t('agents.hub.domainCerts'), icon: Globe },
 ]);
 
 // Modals & control state
@@ -208,14 +210,15 @@ const deleteUninstallCommand = computed(() =>
     ? 'sudo /usr/local/bin/mihub-worker uninstall --purge'
     : 'sudo /usr/local/bin/mihub-worker uninstall',
 );
-const cloudflareModalOpen = ref(false);
-const cloudflareModalTab = ref<'dns' | 'certs'>('dns');
+const domainsTabMounted = ref(activeMainTab.value === 'domains');
+const domainsTabRef = ref<{ refresh: () => Promise<void> } | null>(null);
 const netdiagModalOpen = ref(false);
 const netdiagTargetWorker = ref<WorkerInfo | null>(null);
 
-function openCloudflareModal(tab: 'dns' | 'certs' = 'dns') {
-  cloudflareModalTab.value = tab;
-  cloudflareModalOpen.value = true;
+function openDomainsTab(subTab: 'dns' | 'certs' = 'dns') {
+  activeDomainsSubTab.value = subTab;
+  domainsTabMounted.value = true;
+  activeMainTab.value = 'domains';
 }
 
 const hidePublicIp = ref(readRawPreference(HIDE_IP_STORAGE_KEY) === '1');
@@ -228,7 +231,6 @@ const lazyModals = useLazyModals({
   globalOutbound: globalOutboundModalOpen,
   routingProfile: routingProfileModalOpen,
   balancer: balancerModalOpen,
-  cloudflare: cloudflareModalOpen,
   coreManager: coreManagerModalOpen,
   diagnostics: diagnosticsModalOpen,
   onboard: onboardModalOpen,
@@ -302,7 +304,6 @@ const anyModalOpen = computed(
     logsModalOpen.value ||
     qrModalOpen.value ||
     deleteWorkerModalOpen.value ||
-    cloudflareModalOpen.value ||
     netdiagModalOpen.value,
 );
 
@@ -342,6 +343,11 @@ function handleMainTabClick(tabId: (typeof mainTabs.value)[number]['id']) {
 watch(activeMainTab, (tab) => {
   if (tab !== 'hosts') {
     hostDetailOpen.value = false;
+  }
+  if (tab === 'domains') {
+    domainsTabMounted.value = true;
+    abortInFlightResourceRefresh();
+    return;
   }
   abortInFlightResourceRefresh();
   if (initialLoaded.value && endpoint.value && isPageVisible.value && !anyModalOpen.value) {
@@ -613,6 +619,9 @@ async function refreshAll() {
     domains.push('workerOutbounds');
   }
   await refreshDomains(domains, { showMainLoading: true });
+  if (activeMainTab.value === 'domains') {
+    await domainsTabRef.value?.refresh();
+  }
 }
 
 function applyStreamWorkers(payload: AgentPanelStreamEvent) {
@@ -1165,7 +1174,7 @@ function scheduleModalPrefetchIfMounted() {
     loadCoreManagerModal,
     loadDiagnosticsModal,
     loadMasterOpsModals,
-    loadCloudflareDnsModal,
+    loadDomainsCertsTab,
     loadNetDiagModal,
   ]);
 }
@@ -1375,6 +1384,7 @@ onUnmounted(() => {
                 <component :is="tab.icon" class="hidden sm:block h-3.5 w-3.5 shrink-0" stroke-width="1.75" />
                 <span class="truncate">{{ tab.label }}</span>
                 <span
+                  v-if="tab.count !== undefined"
                   :class="
                     tab.count > 0
                       ? 'rounded px-1.5 py-0.5 bg-active/80 text-fg-muted group-hover:bg-surface/90 group-data-[state=active]:bg-active group-data-[state=active]:text-fg'
@@ -1547,10 +1557,6 @@ onUnmounted(() => {
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" class="w-40">
-                <DropdownMenuItem @select="openCloudflareModal('dns')">
-                  <Globe />
-                  {{ t('agents.hub.domainCerts') }}
-                </DropdownMenuItem>
                 <DropdownMenuItem @select="diagnosticsModalOpen = true">
                   <Activity />
                   {{ t('agents.hub.diagnostics') }}
@@ -1752,7 +1758,7 @@ onUnmounted(() => {
       </section>
 
       <!-- 6. Global Routing Profiles, Balancers & Route Tester -->
-      <section v-else class="w-full">
+      <section v-else-if="activeMainTab === 'routing'" class="w-full">
         <RoutingProfilesTab
           :balancers="balancers"
           :inbounds="inbounds"
@@ -1766,6 +1772,18 @@ onUnmounted(() => {
           @refresh="refreshDomains(['workers', 'routing', 'balancers', 'observatory'])"
           @create-balancer="openCreateBalancer"
           @edit-balancer="openEditBalancer"
+        />
+      </section>
+
+      <!-- 7. Cloudflare Domains & DNS-01 Certificates (Lazy-mounted & state-preserved) -->
+      <section v-if="domainsTabMounted" v-show="activeMainTab === 'domains'" class="w-full">
+        <DomainsCertsTab
+          ref="domainsTabRef"
+          v-model:sub-tab="activeDomainsSubTab"
+          :hide-ip="hidePublicIp"
+          :workers="workers"
+          @flash="setFlash"
+          @refresh-workers="refreshDomains(['workers', 'inbounds'])"
         />
       </section>
     </div>
@@ -1784,7 +1802,7 @@ onUnmounted(() => {
       @refresh-workers="refreshDomains(['workers', 'inbounds'])"
       @open-cloudflare-certs="
         inboundModalOpen = false;
-        openCloudflareModal('certs');
+        openDomainsTab('certs');
       "
     />
     <InboundTemplateModal
@@ -1797,7 +1815,7 @@ onUnmounted(() => {
       @flash="setFlash"
       @open-cloudflare-certs="
         templateModalOpen = false;
-        openCloudflareModal('certs');
+        openDomainsTab('certs');
       "
     />
     <UserEditorModal
@@ -1851,15 +1869,6 @@ onUnmounted(() => {
       :workers="workers"
       @flash="setFlash"
       @saved="handleBalancerSaved"
-    />
-    <CloudflareDnsModal
-      v-if="lazyModals.cloudflare"
-      v-model:show="cloudflareModalOpen"
-      :hide-ip="hidePublicIp"
-      :initial-tab="cloudflareModalTab"
-      :workers="workers"
-      @flash="setFlash"
-      @refresh-workers="refreshDomains(['workers', 'inbounds'])"
     />
     <CoreManagerModal
       v-if="lazyModals.coreManager"

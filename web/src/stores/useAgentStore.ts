@@ -18,7 +18,8 @@ import type {
   WorkerInfo,
 } from '@/components/agents/types.js';
 
-export type AgentMainTab = 'hosts' | 'inbounds' | 'users' | 'endpoints' | 'outbounds' | 'routing';
+export type AgentMainTab = 'hosts' | 'inbounds' | 'users' | 'endpoints' | 'outbounds' | 'routing' | 'domains';
+export type AgentDomainsSubTab = 'dns' | 'certs';
 
 export interface AgentPanelStreamEvent {
   seq?: number;
@@ -55,6 +56,7 @@ export const useAgentStore = defineStore('agent', () => {
   const outboundsByWorker = ref<Record<string, OutboundSpec[]>>({});
 
   const activeMainTab = ref<AgentMainTab>('hosts');
+  const activeDomainsSubTab = ref<AgentDomainsSubTab>('dns');
   const selectedWorkerId = ref('');
   const hostDetailOpen = ref(false);
   const liveEnabled = ref(true);
@@ -184,6 +186,7 @@ export const useAgentStore = defineStore('agent', () => {
     outboundsByWorker.value = {};
 
     activeMainTab.value = 'hosts';
+    activeDomainsSubTab.value = 'dns';
     selectedWorkerId.value = '';
     hostDetailOpen.value = false;
     liveEnabled.value = true;
@@ -225,6 +228,7 @@ export const useAgentStore = defineStore('agent', () => {
     observatory,
     outboundsByWorker,
     activeMainTab,
+    activeDomainsSubTab,
     selectedWorkerId,
     hostDetailOpen,
     liveEnabled,

@@ -231,7 +231,7 @@ function mountAgentHub() {
         OnboardHostModal: true,
         WorkerLogsModal: true,
         MasterOpsModals: true,
-        CloudflareDnsModal: true,
+        DomainsCertsTab: true,
         NetDiagModal: true,
       },
     },
