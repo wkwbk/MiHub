@@ -44,10 +44,7 @@ func testWorkerHeartbeatSnapshot(t *testing.T, srv *MasterServer, req protocol.W
 			t.Fatalf("renderWorkerHeartbeatConfigs(%s) failed: %v", req.ID, err)
 		}
 		srv.mu.Lock()
-		cmds = srv.pendingCommands[req.ID]
-		if len(cmds) > 0 {
-			delete(srv.pendingCommands, req.ID)
-		}
+		cmds, _ = srv.drainWorkerCommandsLocked(req.ID)
 		srv.mu.Unlock()
 	}
 

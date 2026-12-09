@@ -154,7 +154,7 @@ func resolveMultiSocksOptions(profile, settingsMain map[string]any, searchParams
 	if b, ok := parseOptionalBoolStr(searchParams["lite"]); ok {
 		cfg.Lite = b
 	}
-	for _, key := range []string{"socks_port", "start_port", "base_port"} {
+	for _, key := range []string{"socks_port", "start_port", "startport", "base_port"} {
 		if raw := strings.TrimSpace(searchParams[key]); raw != "" {
 			if n, err := strconv.Atoi(raw); err == nil && n > 0 && n <= 65535 {
 				cfg.StartPort = n

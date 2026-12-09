@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { BLURRED_IP_CLASS, getPublicHostText } from '../constants.js';
 import type { CertInfo, WorkerInfo } from '../types.js';
+import { certMatchesDomain, getCertCandidateDomains } from './inbound-editor/useInboundEditorForm.js';
 
 interface TemplatePresetMeta {
   id: string;
@@ -110,21 +111,6 @@ function getUsableCerts(wk?: WorkerInfo | null): CertInfo[] {
   return wk.certs.filter((c) => Boolean(c.certFile?.trim()) && Boolean(c.keyFile?.trim()) && (c.daysLeft ?? 0) >= 0);
 }
 
-function certMatchesDomain(certDomain: string, sni: string): boolean {
-  const cd = certDomain.trim().toLowerCase();
-  const target = sni.trim().toLowerCase();
-  if (!cd || !target) return false;
-  if (cd === target) return true;
-  if (cd.startsWith('*.')) {
-    const suffix = cd.slice(1); // ".example.com"
-    if (target.endsWith(suffix)) {
-      const sub = target.slice(0, target.length - suffix.length);
-      return Boolean(sub) && !sub.includes('.');
-    }
-  }
-  return false;
-}
-
 function matchWorkerCert(
   wk: WorkerInfo,
   rawSNI: string,
@@ -133,36 +119,41 @@ function matchWorkerCert(
   if (usable.length === 0) {
     return { ok: false, reason: t('agents.modals.inboundTemplate.noUsableCert') };
   }
+  const allCandidates = Array.from(
+    new Set(usable.flatMap((c) => getCertCandidateDomains(c))),
+  );
   const sni = rawSNI.trim().toLowerCase();
   if (sni) {
-    const exact = usable.find((c) => c.domain.trim().toLowerCase() === sni);
+    const exact = usable.find((c) => getCertCandidateDomains(c).some((d) => d.toLowerCase() === sni));
     if (exact) {
       return { ok: true, certDomain: exact.domain, resolvedSni: sni };
     }
-    const wildcard = usable.find((c) => certMatchesDomain(c.domain, sni));
+    const wildcard = usable.find((c) => getCertCandidateDomains(c).some((d) => certMatchesDomain(d, sni)));
     if (wildcard) {
       return { ok: true, certDomain: wildcard.domain, resolvedSni: sni };
     }
     return {
       ok: false,
       reason: t('agents.modals.inboundTemplate.certDomainMismatch', {
-        domains: usable.map((c) => c.domain).join(', '),
+        domains: allCandidates.join(', '),
         sni,
       }),
     };
   }
-  const firstExact = usable.find((c) => c.domain.trim() && !c.domain.trim().startsWith('*.'));
-  if (firstExact) {
-    return {
-      ok: true,
-      certDomain: firstExact.domain,
-      resolvedSni: firstExact.domain.trim().toLowerCase(),
-    };
+  for (const cert of usable) {
+    const firstExact = getCertCandidateDomains(cert).find((d) => d && !d.startsWith('*.'));
+    if (firstExact) {
+      return {
+        ok: true,
+        certDomain: cert.domain,
+        resolvedSni: firstExact.toLowerCase(),
+      };
+    }
   }
   return {
     ok: false,
     reason: t('agents.modals.inboundTemplate.wildcardCertNeedSni', {
-      domains: usable.map((c) => c.domain).join(', '),
+      domains: allCandidates.join(', '),
     }),
   };
 }
@@ -193,10 +184,12 @@ const quickCertDomains = computed(() => {
   const out: string[] = [];
   for (const wk of selectedWorkers.value) {
     for (const c of getUsableCerts(wk)) {
-      const d = c.domain.trim();
-      if (d && !seen.has(d)) {
-        seen.add(d);
-        out.push(d);
+      for (const d of getCertCandidateDomains(c)) {
+        const lower = d.toLowerCase();
+        if (d && !seen.has(lower)) {
+          seen.add(lower);
+          out.push(d);
+        }
       }
     }
   }

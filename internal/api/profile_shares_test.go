@@ -568,3 +568,198 @@ func TestProfileShareCascadeDeleteAndBackupRoundtrip(t *testing.T) {
 		t.Fatalf("expected restored share 200 with node, got %d %q", afterRestore.StatusCode, bodyRestore)
 	}
 }
+
+func TestProfileShareCooldownCacheIsolationGraceAndParams(t *testing.T) {
+	inst := startBatch2App(t)
+	base := inst.BaseURL()
+
+	code, _ := doAdminJSON(t, base, http.MethodPatch, "/api/settings", map[string]any{
+		"profileToken":        "sub",
+		"subFetchMinInterval": 10,
+		"fetchLimitMode":      "cache",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("patch settings failed: %d", code)
+	}
+
+	code, n1Res := doAdminJSON(t, base, http.MethodPost, "/api/nodes", map[string]any{
+		"name": "US-VLESS",
+		"url":  "vless://11111111-1111-1111-1111-111111111111@8.8.8.8:443?security=tls&type=tcp#US-VLESS",
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create vless node failed: %d %+v", code, n1Res)
+	}
+	n1ID := n1Res["data"].(map[string]any)["id"].(string)
+
+	code, n2Res := doAdminJSON(t, base, http.MethodPost, "/api/nodes", map[string]any{
+		"name": "KR-Snell",
+		"url":  "snell://snell-psk-secret@kr-snell.example.com:443?version=4#KR-Snell",
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create snell node failed: %d %+v", code, n2Res)
+	}
+	n2ID := n2Res["data"].(map[string]any)["id"].(string)
+
+	code, profRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
+		"name":             "OwnerName",
+		"linkId":           "cachemain",
+		"manualNodes":      []string{n1ID, n2ID},
+		"fetchMinInterval": 10,
+		"fetchLimitMode":   "cache",
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create profile failed: %d %+v", code, profRes)
+	}
+	profID := profRes["data"].(map[string]any)["id"].(string)
+
+	// 1. Owner vs unlimited hideTrafficInfo share must not collide in cooldown cache
+	code, shHideRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profID+"/shares", map[string]any{
+		"token":           "shhide1",
+		"displayName":     "ShareSecretName",
+		"hideTrafficInfo": true,
+		"lockedTarget":    "clash",
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create shhide1 failed: %d %+v", code, shHideRes)
+	}
+
+	ownerResp, ownerBody := doShareHTTP(t, http.MethodGet, base+"/sub/cachemain?target=clash", "198.51.100.10", "mihomo/1.19.0", "", nil)
+	if ownerResp.StatusCode != http.StatusOK || !strings.Contains(ownerBody, "proxies:") {
+		t.Fatalf("owner clash fetch failed: %d", ownerResp.StatusCode)
+	}
+	shareResp, shareBody := doShareHTTP(t, http.MethodGet, base+"/sub/shhide1", "198.51.100.10", "mihomo/1.19.0", "", nil)
+	if shareResp.StatusCode != http.StatusOK {
+		t.Fatalf("share fetch failed: %d", shareResp.StatusCode)
+	}
+	if !strings.Contains(shareResp.Header.Get("Content-Disposition"), "ShareSecretName") {
+		t.Fatalf("expected share displayName in Content-Disposition, got %q", shareResp.Header.Get("Content-Disposition"))
+	}
+	if strings.Contains(shareBody, "cachemain") {
+		t.Fatalf("share response leaked owner linkId cachemain: %s", shareBody)
+	}
+
+	// 2. UA variants (Stash vs Mihomo; sing-box 1.12 vs 1.14) must not pollute each other's cooldown cache
+	stashResp, stashBody := doShareHTTP(t, http.MethodGet, base+"/sub/cachemain?target=clash&case=ua", "198.51.100.20", "Stash/2.6.0", "", nil)
+	if stashResp.StatusCode != http.StatusOK || !strings.HasPrefix(stashBody, "#SUBSCRIBED") {
+		t.Fatalf("expected Stash output to start with #SUBSCRIBED, got status=%d", stashResp.StatusCode)
+	}
+	metaResp1, metaBody1 := doShareHTTP(t, http.MethodGet, base+"/sub/cachemain?target=clash&case=ua", "198.51.100.20", "mihomo/1.19.0", "", nil)
+	if metaResp1.StatusCode != http.StatusOK || metaResp1.Header.Get("X-Cache-Status") != "MISS" || metaResp1.Header.Get("X-MiHub-Rate-Limit") != "" || strings.HasPrefix(metaBody1, "#SUBSCRIBED") {
+		t.Fatalf("expected Mihomo to miss Stash cache without #SUBSCRIBED prefix, got cache=%q rate=%q prefix=%v", metaResp1.Header.Get("X-Cache-Status"), metaResp1.Header.Get("X-MiHub-Rate-Limit"), strings.HasPrefix(metaBody1, "#SUBSCRIBED"))
+	}
+	metaResp2, _ := doShareHTTP(t, http.MethodGet, base+"/sub/cachemain?target=clash&case=ua", "198.51.100.20", "mihomo/1.19.0", "", nil)
+	if metaResp2.StatusCode != http.StatusOK || metaResp2.Header.Get("X-Cache-Status") != "HIT" || metaResp2.Header.Get("X-MiHub-Rate-Limit") != "cache" {
+		t.Fatalf("expected second Mihomo request to hit its own UA cache, got cache=%q rate=%q", metaResp2.Header.Get("X-Cache-Status"), metaResp2.Header.Get("X-MiHub-Rate-Limit"))
+	}
+
+	sb12Resp, sb12Body := doShareHTTP(t, http.MethodGet, base+"/sub/cachemain?target=singbox", "198.51.100.21", "sing-box/1.12.0", "", nil)
+	if sb12Resp.StatusCode != http.StatusOK || strings.Contains(sb12Body, `"snell"`) {
+		t.Fatalf("expected sing-box 1.12 to omit snell, got status=%d hasSnell=%v", sb12Resp.StatusCode, strings.Contains(sb12Body, `"snell"`))
+	}
+	sb14Resp, sb14Body := doShareHTTP(t, http.MethodGet, base+"/sub/cachemain?target=singbox", "198.51.100.21", "sing-box/1.14.0", "", nil)
+	if sb14Resp.StatusCode != http.StatusOK || sb14Resp.Header.Get("X-Cache-Status") != "MISS" || sb14Resp.Header.Get("X-MiHub-Rate-Limit") != "" || !strings.Contains(sb14Body, `"snell"`) {
+		t.Fatalf("expected sing-box 1.14 to miss 1.12 cache and include snell, got status=%d cache=%q rate=%q", sb14Resp.StatusCode, sb14Resp.Header.Get("X-Cache-Status"), sb14Resp.Header.Get("X-MiHub-Rate-Limit"))
+	}
+	sb14Resp2, _ := doShareHTTP(t, http.MethodGet, base+"/sub/cachemain?target=singbox", "198.51.100.21", "sing-box/1.14.0", "", nil)
+	if sb14Resp2.StatusCode != http.StatusOK || sb14Resp2.Header.Get("X-Cache-Status") != "HIT" || sb14Resp2.Header.Get("X-MiHub-Rate-Limit") != "cache" {
+		t.Fatalf("expected second sing-box 1.14 request to hit its own UA cache, got cache=%q rate=%q", sb14Resp2.Header.Get("X-Cache-Status"), sb14Resp2.Header.Get("X-MiHub-Rate-Limit"))
+	}
+
+	// 3. Unlimited-use share with maxUniqueIps=1 must enforce IP limit even when subFetchMinInterval > 0
+	code, shIpRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profID+"/shares", map[string]any{
+		"token":        "ship1",
+		"maxUniqueIps": 1,
+		"ipWindowHours": 24,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create ship1 failed: %d %+v", code, shIpRes)
+	}
+	for i := 0; i < 2; i++ {
+		resp, _ := doShareHTTP(t, http.MethodGet, base+"/sub/ship1?target=nodes", "10.0.0.1", "mihomo/1.19.0", "", nil)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("expected IP1 fetch %d to succeed, got %d", i+1, resp.StatusCode)
+		}
+	}
+	ip2Resp, _ := doShareHTTP(t, http.MethodGet, base+"/sub/ship1?target=nodes", "10.0.0.2", "mihomo/1.19.0", "", nil)
+	if ip2Resp.StatusCode == http.StatusOK {
+		t.Fatalf("expected IP2 to be blocked by maxUniqueIps=1 even under cooldown")
+	}
+
+	// 4. after_first_use unlimited-use share activates firstUsedAt on first fetch under cooldown
+	code, shAfuRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profID+"/shares", map[string]any{
+		"token":             "shafu1",
+		"expireMode":        "after_first_use",
+		"expireDurationSec": 3600,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create shafu1 failed: %d %+v", code, shAfuRes)
+	}
+	shAfuID := shAfuRes["data"].(map[string]any)["id"].(string)
+	afuResp, _ := doShareHTTP(t, http.MethodGet, base+"/sub/shafu1?target=nodes", "10.0.0.5", "mihomo/1.19.0", "", nil)
+	if afuResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected after_first_use fetch 200, got %d", afuResp.StatusCode)
+	}
+	code, listSharesRes := doAdminJSON(t, base, http.MethodGet, "/api/profiles/"+profID+"/shares", nil)
+	if code != http.StatusOK {
+		t.Fatalf("list shares failed: %d", code)
+	}
+	var afuActivated bool
+	for _, rawItem := range listSharesRes["data"].([]any) {
+		m := rawItem.(map[string]any)
+		if m["id"] == shAfuID {
+			if fu, ok := m["firstUsedAt"].(float64); ok && fu > 0 {
+				afuActivated = true
+			}
+		}
+	}
+	if !afuActivated {
+		t.Fatalf("expected after_first_use share firstUsedAt activated despite active cooldown")
+	}
+
+	// 5. Patching a share invalidates its share_grace cache immediately
+	code, shGraceRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profID+"/shares", map[string]any{
+		"token":        "shgrace1",
+		"displayName":  "BeforeGrace",
+		"graceSeconds": 120,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create shgrace1 failed: %d %+v", code, shGraceRes)
+	}
+	shGraceID := shGraceRes["data"].(map[string]any)["id"].(string)
+	g1, _ := doShareHTTP(t, http.MethodGet, base+"/sub/shgrace1?target=clash", "10.0.0.8", "mihomo/1.19.0", "", nil)
+	if g1.StatusCode != http.StatusOK || !strings.Contains(g1.Header.Get("Content-Disposition"), "BeforeGrace") {
+		t.Fatalf("expected BeforeGrace on initial fetch, got status=%d cd=%q", g1.StatusCode, g1.Header.Get("Content-Disposition"))
+	}
+	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/profiles/"+profID+"/shares/"+shGraceID, map[string]any{
+		"displayName": "AfterGrace",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("patch shgrace1 failed: %d", code)
+	}
+	g2, _ := doShareHTTP(t, http.MethodGet, base+"/sub/shgrace1?target=clash", "10.0.0.8", "mihomo/1.19.0", "", nil)
+	if g2.StatusCode != http.StatusOK || !strings.Contains(g2.Header.Get("Content-Disposition"), "AfterGrace") {
+		t.Fatalf("expected stale grace cache invalidated after patch, got status=%d cd=%q", g2.StatusCode, g2.Header.Get("Content-Disposition"))
+	}
+
+	// 6. lockedTarget=shadowrocket wires targetFormat into buildGeneratorOptions even for generic UA
+	code, shSrRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profID+"/shares", map[string]any{
+		"token":        "shsr1",
+		"lockedTarget": "shadowrocket",
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create shsr1 failed: %d %+v", code, shSrRes)
+	}
+	srResp, srBody := doShareHTTP(t, http.MethodGet, base+"/sub/shsr1", "10.0.0.9", "curl/8.0", "", nil)
+	if srResp.StatusCode != http.StatusOK || srResp.Header.Get("X-MiHub-Mode") != "builtin-shadowrocket" {
+		t.Fatalf("expected lockedTarget=shadowrocket mode, got status=%d mode=%q", srResp.StatusCode, srResp.Header.Get("X-MiHub-Mode"))
+	}
+	if !strings.Contains(srBody, "[General]") || !strings.Contains(srBody, "[Proxy]") {
+		t.Fatalf("expected shadowrocket sections in lockedTarget output, got:\n%s", srBody)
+	}
+
+	// 7. ?startPort=42001 sets Multi-Socks start port identically to ?start_port=
+	msResp, msBody := doShareHTTP(t, http.MethodGet, base+"/sub/cachemain?target=clash&socks=1&startPort=42001", "10.0.0.10", "mihomo/1.19.0", "", nil)
+	if msResp.StatusCode != http.StatusOK || !strings.Contains(msBody, "port: 42001") {
+		t.Fatalf("expected ?startPort=42001 honored in Multi-Socks output, got status=%d body:\n%s", msResp.StatusCode, msBody)
+	}
+}

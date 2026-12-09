@@ -131,7 +131,7 @@ func RenderSingboxFromTemplateModel(model *UnifiedTemplateModel, opts BuiltinGen
 	}
 	isChinaClient := model.Settings.IsChinaClient || opts.IsChinaClient
 	useHttpClients := IsSingbox114OrLater(opts.UserAgent, opts.SearchParams)
-	allowSnell := !IsSingboxBefore114(opts.UserAgent, opts.SearchParams)
+	allowSnell := IsSingbox114OrLater(opts.UserAgent, opts.SearchParams)
 
 	var proxyOutbounds, endpoints []*OrderedMap
 	skippedTags := make(map[string]bool)

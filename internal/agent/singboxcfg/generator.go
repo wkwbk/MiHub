@@ -166,28 +166,30 @@ func ResolveSelfSignedInConfig(configJSON, certsDir string) (string, error) {
 	if err := json.Unmarshal([]byte(configJSON), &root); err != nil {
 		return "", err
 	}
-	inbounds, _ := root["inbounds"].([]any)
 	modified := false
-	for _, item := range inbounds {
-		ibMap, ok := item.(map[string]any)
-		if !ok {
-			continue
-		}
-		tlsMap, ok := ibMap["tls"].(map[string]any)
-		if !ok {
-			continue
-		}
-		certPath, _ := tlsMap["certificate_path"].(string)
-		if strings.HasPrefix(certPath, SelfSignedPrefix) {
-			rest := strings.TrimPrefix(certPath, SelfSignedPrefix)
-			domain := strings.Split(rest, "/")[0]
-			resolvedCert, resolvedKey, err := EnsureSelfSignedCert(certsDir, domain)
-			if err != nil {
-				return "", err
+	for _, sectionKey := range []string{"inbounds", "endpoints"} {
+		items, _ := root[sectionKey].([]any)
+		for _, item := range items {
+			ibMap, ok := item.(map[string]any)
+			if !ok {
+				continue
 			}
-			tlsMap["certificate_path"] = resolvedCert
-			tlsMap["key_path"] = resolvedKey
-			modified = true
+			tlsMap, ok := ibMap["tls"].(map[string]any)
+			if !ok {
+				continue
+			}
+			certPath, _ := tlsMap["certificate_path"].(string)
+			if strings.HasPrefix(certPath, SelfSignedPrefix) {
+				rest := strings.TrimPrefix(certPath, SelfSignedPrefix)
+				domain := strings.Split(rest, "/")[0]
+				resolvedCert, resolvedKey, err := EnsureSelfSignedCert(certsDir, domain)
+				if err != nil {
+					return "", err
+				}
+				tlsMap["certificate_path"] = resolvedCert
+				tlsMap["key_path"] = resolvedKey
+				modified = true
+			}
 		}
 	}
 	if !modified {

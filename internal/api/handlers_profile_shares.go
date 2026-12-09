@@ -206,6 +206,7 @@ func (rt *Router) handleProfileSharePatch(w http.ResponseWriter, r *http.Request
 		rt.writeInternalFailMessage(w, "shares.update", err, "更新分享链接失败")
 		return
 	}
+	rt.invalidateShareCaches(r.Context(), shareID)
 
 	rt.recordAudit(r, "profile_shares", "update", profileID+"/"+updated.ID, "success", map[string]any{
 		"profileId":  profileID,
@@ -246,6 +247,7 @@ func (rt *Router) handleProfileShareRotateToken(w http.ResponseWriter, r *http.R
 		writeFailMessage(w, http.StatusNotFound, "分享链接不存在")
 		return
 	}
+	rt.invalidateShareCaches(r.Context(), shareID)
 
 	rt.recordAudit(r, "profile_shares", "rotate_token", profileID+"/"+shareID, "success", map[string]any{
 		"profileId": profileID,
@@ -268,6 +270,7 @@ func (rt *Router) handleProfileShareResetUsage(w http.ResponseWriter, r *http.Re
 		writeFailMessage(w, http.StatusNotFound, "分享链接不存在")
 		return
 	}
+	rt.invalidateShareCaches(r.Context(), shareID)
 
 	rt.recordAudit(r, "profile_shares", "reset_usage", profileID+"/"+shareID, "success", map[string]any{
 		"profileId": profileID,
@@ -290,6 +293,7 @@ func (rt *Router) handleProfileShareDelete(w http.ResponseWriter, r *http.Reques
 		writeFailMessage(w, http.StatusNotFound, "分享链接不存在")
 		return
 	}
+	rt.invalidateShareCaches(r.Context(), shareID)
 
 	rt.recordAudit(r, "profile_shares", "delete", profileID+"/"+shareID, "success", map[string]any{
 		"profileId": profileID,
@@ -300,6 +304,16 @@ func (rt *Router) handleProfileShareDelete(w http.ResponseWriter, r *http.Reques
 		"success": true,
 		"data":    map[string]any{"id": shareID},
 	})
+}
+
+func (rt *Router) invalidateShareCaches(ctx context.Context, shareID string) {
+	if rt.cache == nil || strings.TrimSpace(shareID) == "" {
+		return
+	}
+	id := strings.TrimSpace(shareID)
+	_, _ = rt.cache.DeleteByPrefix(ctx, shareGracePrefix(id))
+	_, _ = rt.cache.DeleteByPrefix(ctx, repo.CachePrefixSubResp+"share:"+id+":")
+	_, _ = rt.cache.DeleteByPrefix(ctx, repo.CachePrefixSubFetchGuard+"share:"+id+":")
 }
 
 func (rt *Router) generateUniqueShareToken(ctx context.Context) (string, error) {

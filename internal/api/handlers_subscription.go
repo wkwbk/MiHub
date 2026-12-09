@@ -495,16 +495,21 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 	cooldownHit := false
 	respCacheKey := ""
 	var cooldownDur time.Duration
-	skipCooldownForLimitedShare := share != nil && share.EffectiveMaxUses() > 0
+	skipCooldownForLimitedShare := share != nil && (share.EffectiveMaxUses() > 0 ||
+		share.MaxUniqueIPs > 0 ||
+		(share.ExpireMode == "after_first_use" && share.FirstUsedAt == nil))
 	if minIntervalMinutes > 0 && rt.cache != nil && !hasCallbackToken && !skipCooldownForLimitedShare {
-		scopeID := "global"
-		if profile != nil {
-			scopeID = trimmedStr(profile, "id")
+		cacheScopeID := "global"
+		if share != nil {
+			cacheScopeID = "share:" + share.ID
+		} else if profile != nil {
+			cacheScopeID = "profile:" + trimmedStr(profile, "id")
 		}
 		ipHashBytes := sha256.Sum256([]byte(clientIPSimple(r)))
-		guardKey := fmt.Sprintf("%s%s:%s:%s", repo.CachePrefixSubFetchGuard, scopeID, hex.EncodeToString(ipHashBytes[:8]), targetFormat)
-		rqSum := sha256.Sum256([]byte(r.URL.RawQuery))
-		respCacheKey = fmt.Sprintf("%s%s:%s:%s", repo.CachePrefixSubResp, scopeID, targetFormat, hex.EncodeToString(rqSum[:8]))
+		guardKey := fmt.Sprintf("%s%s:%s:%s", repo.CachePrefixSubFetchGuard, cacheScopeID, hex.EncodeToString(ipHashBytes[:8]), targetFormat)
+		uaVariant := buildSubCacheUAVariant(targetFormat, ua, searchParams, match.filename)
+		reqFP := sha256.Sum256([]byte(r.Host + "|" + r.URL.Path + "|" + r.URL.RawQuery))
+		respCacheKey = fmt.Sprintf("%s%s:%s:%s:%s", repo.CachePrefixSubResp, cacheScopeID, targetFormat, uaVariant, hex.EncodeToString(reqFP[:8]))
 		cooldownDur = time.Duration(minIntervalMinutes) * time.Minute
 		if !forceRefresh {
 			if entry, active, err := rt.cache.GetEntry(r.Context(), guardKey); err == nil && active {
@@ -526,13 +531,13 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 					return
 				}
 				// Gentle cache mode: serve cached rendered output if available inside cooldown window.
-				cooldownHit = true
 				var cachedResp struct {
 					Content     string            `json:"content"`
 					ContentType string            `json:"contentType"`
 					Headers     map[string]string `json:"headers"`
 				}
 				if foundResp, rErr := rt.cache.GetJSON(r.Context(), respCacheKey, &cachedResp); rErr == nil && foundResp && cachedResp.Content != "" {
+					cooldownHit = true
 					for hk, hv := range cachedResp.Headers {
 						if hv != "" {
 							w.Header().Set(hk, hv)
@@ -583,7 +588,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 
 	isChinaClient := resolveIsChinaClient(r, searchParams)
 	tplSrc, tplText, tplHeaders := rt.resolveTemplateSource(r.Context(), plan, profile, settingsMain)
-	bOpts := rt.buildGeneratorOptions(r.Context(), profile, settingsMain, ua, searchParams, subName, plan, multiSocks, pipeline, tplSrc, tplText, isChinaClient, intervalSec)
+	bOpts := rt.buildGeneratorOptions(r.Context(), profile, settingsMain, targetFormat, ua, searchParams, subName, plan, multiSocks, pipeline, tplSrc, tplText, isChinaClient, intervalSec)
 
 	combinedList := strings.Join(pipeline.Nodes, "\n")
 	if (targetFormat == "base64" || targetFormat == "nodes") && strings.EqualFold(searchParams["node-order"], "manual-region") {
@@ -1778,10 +1783,30 @@ func applyOperators(nodes []string, opsRaw any, ctx *core.OperatorContext) []str
 	return nodes
 }
 
+func buildSubCacheUAVariant(targetFormat, ua string, searchParams map[string]string, filename string) string {
+	b2i := func(v bool) int {
+		if v {
+			return 1
+		}
+		return 0
+	}
+	isMeta := subscription.IsMetaCore(ua, searchParams)
+	isStash := strings.Contains(strings.ToLower(ua), "stash")
+	isHiddify := subscription.IsHiddifyAgent(ua)
+	isSB114 := subscription.IsSingbox114OrLater(ua, searchParams)
+	isSBBefore114 := subscription.IsSingboxBefore114(ua, searchParams)
+	fnSum := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(filename))))
+	return fmt.Sprintf("m%d_s%d_h%d_sb%d%d_f%s",
+		b2i(isMeta), b2i(isStash), b2i(isHiddify), b2i(isSB114), b2i(isSBBefore114),
+		hex.EncodeToString(fnSum[:4]),
+	)
+}
+
 func (rt *Router) buildGeneratorOptions(
 	ctx context.Context,
 	profile map[string]any,
 	settingsMain map[string]any,
+	targetFormat string,
 	ua string,
 	searchParams map[string]string,
 	subName string,
@@ -1823,9 +1848,14 @@ func (rt *Router) buildGeneratorOptions(
 	injectSmart := plan.Mode != "template"
 
 	var ruleBundle []subscription.ShadowrocketRuleBundleEntry
-	targetNorm := strings.ToLower(strings.TrimSpace(subscription.DetermineTargetFormat(ua, searchParams)))
+	targetNorm := strings.ToLower(strings.TrimSpace(targetFormat))
+	if targetNorm == "" {
+		targetNorm = strings.ToLower(strings.TrimSpace(subscription.DetermineTargetFormat(ua, searchParams)))
+	}
 	if targetNorm == "" || (searchParams["target"] == "" && searchParams["flag"] == "" && searchParams["client"] != "") {
-		targetNorm = strings.ToLower(strings.TrimSpace(searchParams["client"]))
+		if clientNorm := strings.ToLower(strings.TrimSpace(searchParams["client"])); clientNorm != "" && targetNorm == "" {
+			targetNorm = clientNorm
+		}
 	}
 	if targetNorm == "shadowrocket" && tplSrc.Kind == "custom" && subscription.UsesShadowrocketRuleBundle(tplText) {
 		policy := rt.getOutboundPolicy()

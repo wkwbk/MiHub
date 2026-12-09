@@ -409,6 +409,7 @@ func (s *MasterServer) handleWorkerDelete(w http.ResponseWriter, r *http.Request
 	}
 	delete(s.workerLogsWaiters, workerID)
 	delete(s.pendingCommands, workerID)
+	delete(s.pendingCertSyncDomains, workerID)
 	delete(s.workerOnlineUsers, workerID)
 	delete(s.workerOnlineUserIPs, workerID)
 	delete(s.workerWasOnline, workerID)
@@ -577,14 +578,7 @@ func (s *MasterServer) enqueueWorkerCommand(w http.ResponseWriter, workerID stri
 		writeError(w, http.StatusNotFound, "worker not found")
 		return
 	}
-	queue := append(s.pendingCommands[workerID], cmd)
-	if len(queue) > maxPendingWorkerCommands {
-		drop := len(queue) - maxPendingWorkerCommands
-		copy(queue, queue[drop:])
-		queue = queue[:maxPendingWorkerCommands]
-	}
-	s.pendingCommands[workerID] = queue
-	queuedCount := len(queue)
+	queuedCount := s.enqueuePendingCommandLocked(workerID, cmd)
 	s.signalWorkerSessionLocked(workerID)
 	s.mu.Unlock()
 
@@ -1743,6 +1737,7 @@ func (s *MasterServer) recordWorkerTrafficLocked(
 			continue
 		}
 		workerInboundIDs[ib.ID] = true
+		wasActive := protocol.InboundActive(*ib, nowMs)
 		if hasInboundMap {
 			if ibDelta, ok := req.Traffic.Inbounds[ib.Tag]; ok && (ibDelta.Up > 0 || ibDelta.Down > 0) {
 				ib.Up += ibDelta.Up
@@ -1766,6 +1761,11 @@ func (s *MasterServer) recordWorkerTrafficLocked(
 					}
 				}
 			}
+		}
+		if wasActive && !protocol.InboundActive(*ib, nowMs) {
+			bumpedWorkers[req.ID] = struct{}{}
+			log.Printf("[master] inbound %s reached quota/expiry on worker %s (used=%d/%d)",
+				ib.ID, req.ID, ib.Up+ib.Down, ib.TotalGB)
 		}
 	}
 
@@ -1919,10 +1919,7 @@ func (s *MasterServer) buildWorkerHeartbeatSnapshotLocked(
 		needsUpdate: needsUpdate,
 	}
 	if !needsUpdate {
-		cmds := s.pendingCommands[workerID]
-		if len(cmds) > 0 {
-			delete(s.pendingCommands, workerID)
-		}
+		cmds, _ := s.drainWorkerCommandsLocked(workerID)
 		return snap, cmds
 	}
 	snap.inbounds = make([]protocol.InboundSpec, 0)

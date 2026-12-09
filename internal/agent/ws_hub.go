@@ -77,7 +77,7 @@ func (s *MasterServer) notifyAllPendingConfigPushesLocked() {
 		if sess == nil {
 			continue
 		}
-		if s.state.Versions[wid] > sess.lastSentVersion.Load() || len(s.pendingCommands[wid]) > 0 {
+		if s.state.Versions[wid] > sess.lastSentVersion.Load() || len(s.pendingCommands[wid]) > 0 || len(s.pendingCertSyncDomains[wid]) > 0 {
 			sess.signalPush()
 		}
 	}
@@ -376,10 +376,7 @@ func (s *MasterServer) pushPendingConfigAndCommands(sess *workerSession, workerI
 	if needConfig {
 		snap, _ = s.buildWorkerHeartbeatSnapshotLocked(workerID, lastSent, now)
 	}
-	cmds := s.pendingCommands[workerID]
-	if len(cmds) > 0 {
-		delete(s.pendingCommands, workerID)
-	}
+	cmds, hadSyncCert := s.drainWorkerCommandsLocked(workerID)
 	if s.workerLogsWantedUntil != nil && now.Before(s.workerLogsWantedUntil[workerID]) && sess.wantLogsLimit.Load() == 0 {
 		updatedAt := s.workerLogsUpdatedAt[workerID]
 		if updatedAt.IsZero() || now.Sub(updatedAt) > workerLogFreshThreshold {
@@ -416,6 +413,13 @@ func (s *MasterServer) pushPendingConfigAndCommands(sess *workerSession, workerI
 			return err
 		}
 	}
+	if hadSyncCert {
+		s.mu.Lock()
+		if err := s.saveStateLocked(); err != nil {
+			log.Printf("[master] warn: failed to persist cleared pending cert syncs for %s: %v", workerID, err)
+		}
+		s.mu.Unlock()
+	}
 
 	if logsLim := int(sess.wantLogsLimit.Swap(0)); logsLim > 0 {
 		if err := sess.send(protocol.WSMsgRequestLogs, protocol.WorkerLogsRequest{Limit: logsLim}); err != nil {
@@ -432,7 +436,29 @@ func (s *MasterServer) requeueWorkerCommands(workerID string, cmds []protocol.Wo
 	}
 	s.mu.Lock()
 	if _, exists := s.state.Workers[workerID]; exists {
-		s.pendingCommands[workerID] = append(cmds, s.pendingCommands[workerID]...)
+		existing := s.pendingCommands[workerID]
+		newerSync := make(map[string]struct{})
+		for _, c := range existing {
+			if c.Action == "sync_cert" {
+				if d := strings.ToLower(strings.TrimSpace(c.Domain)); d != "" {
+					newerSync[d] = struct{}{}
+				}
+			}
+		}
+		merged := make([]protocol.WorkerCommand, 0, len(cmds)+len(existing))
+		for _, c := range cmds {
+			if c.Action == "sync_cert" {
+				if d := strings.ToLower(strings.TrimSpace(c.Domain)); d != "" {
+					if _, overridden := newerSync[d]; overridden {
+						continue
+					}
+					s.addPendingCertSyncDomainLocked(workerID, d)
+				}
+			}
+			merged = append(merged, c)
+		}
+		merged = append(merged, existing...)
+		s.pendingCommands[workerID] = merged
 	}
 	s.mu.Unlock()
 }

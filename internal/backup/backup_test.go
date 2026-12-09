@@ -800,3 +800,58 @@ func TestWebdavSecretsAndSQLiteSnapshotLifecycle(t *testing.T) {
 		t.Fatalf("DeleteWebdavBackup: %v", err)
 	}
 }
+
+func TestRestorePreservesGitHubSettingsAndRunsAfterRestoreHook(t *testing.T) {
+	ctx := context.Background()
+	svc, _, settings, _, _, _, _ := setupBackupService(t)
+
+	if err := settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
+		"fileName":    "Target",
+		"githubToken": "ghp_legacy_keep",
+		"github": map[string]any{
+			"token": "ghp_target_keep",
+			"proxy": "https://mirror.example.com/",
+		},
+	}); err != nil {
+		t.Fatalf("PutJSON target settings: %v", err)
+	}
+
+	var hookCalled bool
+	var hookFileName string
+	svc.SetAfterRestoreHook(func(_ context.Context, latest map[string]any) {
+		hookCalled = true
+		hookFileName, _ = latest["fileName"].(string)
+	})
+
+	payload := map[string]any{
+		"version": 2,
+		"app":     "MiHub",
+		"type":    "mihub-backup",
+		"scope":   "dataAndSettings",
+		"data": map[string]any{
+			"subscriptions": []any{},
+			"profiles":      []any{},
+			"ruleTemplates": []any{},
+			"settings": map[string]any{
+				"fileName": "FromBackup",
+			},
+		},
+	}
+	if _, err := svc.Restore(ctx, payload, backup.RestoreOptions{Scope: "dataAndSettings"}); err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	if !hookCalled || hookFileName != "FromBackup" {
+		t.Fatalf("expected afterRestore hook invoked with restored settings, called=%v fileName=%q", hookCalled, hookFileName)
+	}
+	after, _, err := settings.GetMap(ctx, repo.SettingsKeyMain)
+	if err != nil {
+		t.Fatalf("GetMap after restore: %v", err)
+	}
+	if after["githubToken"] != "ghp_legacy_keep" {
+		t.Fatalf("expected githubToken preserved, got %#v", after["githubToken"])
+	}
+	gh, _ := after["github"].(map[string]any)
+	if gh == nil || gh["token"] != "ghp_target_keep" || gh["proxy"] != "https://mirror.example.com/" {
+		t.Fatalf("expected github config preserved, got %#v", after["github"])
+	}
+}

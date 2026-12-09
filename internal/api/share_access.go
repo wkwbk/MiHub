@@ -39,11 +39,11 @@ func matchesAllowedShareClient(ua string, allowed []string) bool {
 	for _, item := range allowed {
 		switch strings.ToLower(strings.TrimSpace(item)) {
 		case "clash":
-			if containsAny(lower, "clash", "mihomo", "verge", "flclash", "flyclash", "butterfly", "stash", "sparkle", "nyanpasu", "karing", "surfboard", "yuetu", "月兔", "cfw", "meta", "nekobox", "nekoray") {
+			if containsAny(lower, "clash", "mihomo", "verge", "flclash", "flyclash", "butterfly", "stash", "sparkle", "nyanpasu", "karing", "surfboard", "yuetu", "月兔", "cfw", "meta", "nekobox", "nekoray", "nikki") {
 				return true
 			}
 		case "singbox", "sing-box":
-			if containsAny(lower, "sing-box", "singbox", "sfa/", "sfi/", "sfm/", "sft/", "sfra", "hiddify", "exclave", "sagernet", "husi") {
+			if containsAny(lower, "sing-box", "singbox", "sfa/", "sfa ", "sfi/", "sfi ", "sfm/", "sfm ", "sft/", "sft ", "sfra", "hiddify", "exclave", "sagernet", "husi") {
 				return true
 			}
 		case "shadowrocket":
@@ -84,10 +84,14 @@ func containsAny(haystack string, needles ...string) bool {
 	return false
 }
 
+func shareGracePrefix(shareID string) string {
+	return repo.CachePrefixShareGrace + strings.TrimSpace(shareID) + ":"
+}
+
 func shareGraceCacheKey(shareID, token, clientIP, ua string) string {
 	tokSum := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(token))))
 	fpSum := sha256.Sum256([]byte(strings.TrimSpace(clientIP) + "|" + strings.TrimSpace(ua)))
-	return fmt.Sprintf("share_grace:%s:%s:%s", shareID, hex.EncodeToString(tokSum[:4]), hex.EncodeToString(fpSum[:8]))
+	return fmt.Sprintf("%s%s:%s:%s", repo.CachePrefixShareGrace, shareID, hex.EncodeToString(tokSum[:4]), hex.EncodeToString(fpSum[:8]))
 }
 
 func sharePasscodeFailCacheKey(shareID, clientIP string) string {

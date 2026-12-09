@@ -19,6 +19,7 @@ import {
   toDatetimeLocal,
 } from '../../constants.js';
 import type {
+  CertInfo,
   FallbackSpec,
   InboundModalTab,
   InboundSpec,
@@ -56,6 +57,39 @@ export const MIXED_AUTH_OPTIONS = [
   { value: 'noauth', label: 'mixedNoAuth' },
   { value: 'password', label: 'mixedPassword' },
 ] as const;
+
+export function getCertCandidateDomains(cert: Pick<CertInfo, 'domain' | 'dnsNames'>): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of [cert.domain, ...(cert.dnsNames || [])]) {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) continue;
+    const lower = trimmed.toLowerCase();
+    if (seen.has(lower)) continue;
+    seen.add(lower);
+    out.push(trimmed);
+  }
+  return out;
+}
+
+export function certMatchesDomain(certDomain: string, sni: string): boolean {
+  const cd = certDomain.trim().toLowerCase();
+  const target = sni.trim().toLowerCase();
+  if (!cd || !target) return false;
+  if (cd === target) return true;
+  if (cd.startsWith('*.')) {
+    const suffix = cd.slice(1); // ".example.com"
+    if (target.endsWith(suffix)) {
+      const sub = target.slice(0, target.length - suffix.length);
+      return Boolean(sub) && !sub.includes('.');
+    }
+  }
+  return false;
+}
+
+export function certMatchesAnyName(cert: Pick<CertInfo, 'domain' | 'dnsNames'>, sni: string): boolean {
+  return getCertCandidateDomains(cert).some((candidate) => certMatchesDomain(candidate, sni));
+}
 
 export interface InboundEditorProps {
   show: boolean;
@@ -719,10 +753,17 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
     if (!domain) return;
     const cert = (formWorker.value?.certs || []).find((c) => c.domain === domain);
     if (!cert) return;
+    const currentSni = form.tlsServerName.trim();
+    const currentValidForCert =
+      Boolean(currentSni) && currentSni.toLowerCase() !== 'bing.com' && certMatchesAnyName(cert, currentSni);
     if (!cert.domain.startsWith('*.')) {
-      form.tlsServerName = cert.domain;
-    } else if (!form.tlsServerName.trim() || form.tlsServerName.trim() === 'bing.com') {
-      form.tlsServerName = cert.domain.slice(2);
+      if (!currentValidForCert) {
+        form.tlsServerName = cert.domain;
+      }
+    } else if (!currentValidForCert) {
+      const apex = cert.domain.slice(2).toLowerCase();
+      const hasExactApex = getCertCandidateDomains(cert).some((name) => name.toLowerCase() === apex);
+      form.tlsServerName = hasExactApex ? apex : `node.${apex}`;
     }
     form.tlsCertMode = 'file';
     form.tlsCertFile = cert.certFile;

@@ -4,10 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/db"
+	"github.com/wkwbk/MiHub/internal/repo"
 )
 
 func TestHeartbeatTelemetryThrottledAndFlushedOnClose(t *testing.T) {
@@ -342,5 +346,136 @@ func TestPersistAllStateTrafficBucketDiffAndNetDiagSkip(t *testing.T) {
 	}
 	if got["nd:INS"] != 0 || got["nd:UPD"] != 0 || got["nd:DEL"] != 0 {
 		t.Fatalf("expected 0 writes on unchanged agent_netdiag_history, got %+v", got)
+	}
+}
+
+func TestInboundQuotaExpiryDeactivationAndProfilePrune(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	database, err := db.Open(ctx, filepath.Join(dir, "mihub.db"))
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+
+	dataRepo := repo.NewDataRepo(database)
+	srv, err := NewMasterServerWithDB(database, "wk-tok", "", dir)
+	if err != nil {
+		t.Fatalf("NewMasterServerWithDB: %v", err)
+	}
+	t.Cleanup(func() { _ = srv.Close() })
+
+	var syncCallbacks atomic.Int32
+	srv.SetOnNodesSynced(func(context.Context) {
+		syncCallbacks.Add(1)
+	})
+
+	testRegisterWorker(t, srv, protocol.WorkerRegisterRequest{
+		ID:         "wk-1",
+		Name:       "Edge-1",
+		PublicHost: "198.51.100.10",
+	})
+
+	nowMs := time.Now().UnixMilli()
+	srv.mu.Lock()
+	verBefore := srv.state.Versions["wk-1"]
+	srv.state.Users["u1"] = &protocol.UserSpec{
+		ID:           "u1",
+		Email:        "alice@example.com",
+		UUID:         "11111111-1111-4111-8111-111111111111",
+		Enable:       true,
+		SubSync:      true,
+		InboundScope: "all",
+	}
+	srv.state.Inbounds["ib-quota"] = &protocol.InboundSpec{
+		ID:       "ib-quota",
+		WorkerID: "wk-1",
+		Tag:      "vless-quota",
+		Remark:   "Quota-Node",
+		Protocol: "vless",
+		Port:     14443,
+		Enabled:  true,
+		TotalGB:  1000,
+	}
+	srv.state.Inbounds["ib-exp"] = &protocol.InboundSpec{
+		ID:         "ib-exp",
+		WorkerID:   "wk-1",
+		Tag:        "vless-exp",
+		Remark:     "Exp-Node",
+		Protocol:   "vless",
+		Port:       14444,
+		Enabled:    true,
+		ExpiryTime: nowMs + 60_000,
+	}
+	if err := srv.saveStateLocked(); err != nil {
+		srv.mu.Unlock()
+		t.Fatalf("initial saveStateLocked: %v", err)
+	}
+	srv.mu.Unlock()
+
+	if err := dataRepo.PutProfile(ctx, map[string]any{
+		"id":          "prof-1",
+		"name":        "Profile 1",
+		"linkId":      "prof1",
+		"manualNodes": []string{"agent:ib-quota:u1", "agent:ib-exp:u1", "manual-keep"},
+	}); err != nil {
+		t.Fatalf("PutProfile: %v", err)
+	}
+
+	nodes, err := dataRepo.ListResources(ctx)
+	if err != nil {
+		t.Fatalf("ListResources: %v", err)
+	}
+	if len(nodes) != 2 {
+		t.Fatalf("expected 2 initial synced agent nodes, got %d", len(nodes))
+	}
+
+	// 1. Exhaust ib-quota via worker telemetry -> bumps worker version, deletes node, prunes profile
+	if err := srv.processWorkerTelemetry(&protocol.WorkerHeartbeatRequest{
+		ID: "wk-1",
+		Traffic: &protocol.TrafficReport{
+			Inbounds: map[string]protocol.TrafficCounter{
+				"vless-quota": {Up: 600, Down: 500},
+			},
+		},
+	}); err != nil {
+		t.Fatalf("processWorkerTelemetry quota: %v", err)
+	}
+
+	srv.mu.RLock()
+	verAfterQuota := srv.state.Versions["wk-1"]
+	srv.mu.RUnlock()
+	if verAfterQuota <= verBefore {
+		t.Fatalf("expected worker version bumped on inbound quota exhaustion: before=%d after=%d", verBefore, verAfterQuota)
+	}
+	if syncCallbacks.Load() < 1 {
+		t.Fatalf("expected onNodesSynced callback invoked on inbound quota deactivation")
+	}
+	nodes, _ = dataRepo.ListResources(ctx)
+	if len(nodes) != 1 || nodes[0]["id"] != "agent:ib-exp:u1" {
+		t.Fatalf("expected only agent:ib-exp:u1 remaining after quota exhaustion, got %+v", nodes)
+	}
+	profAfterQuota, found, _ := dataRepo.GetProfileByID(ctx, "prof-1")
+	if !found || fmt.Sprint(profAfterQuota["manualNodes"]) != "[agent:ib-exp:u1 manual-keep]" {
+		t.Fatalf("expected agent:ib-quota:u1 pruned from profile.manualNodes, got %+v", profAfterQuota["manualNodes"])
+	}
+
+	// 2. Expire ib-exp via lifecycle tick -> bumps worker version, deletes node, prunes profile
+	srv.mu.Lock()
+	srv.state.Inbounds["ib-exp"].ExpiryTime = time.Now().Add(-time.Second).UnixMilli()
+	srv.runLifecycleTickLocked(time.Now())
+	verAfterExp := srv.state.Versions["wk-1"]
+	srv.mu.Unlock()
+
+	if verAfterExp <= verAfterQuota {
+		t.Fatalf("expected worker version bumped on inbound expiry: before=%d after=%d", verAfterQuota, verAfterExp)
+	}
+	nodes, _ = dataRepo.ListResources(ctx)
+	if len(nodes) != 0 {
+		t.Fatalf("expected 0 synced nodes remaining after expiry, got %+v", nodes)
+	}
+	profAfterExp, _, _ := dataRepo.GetProfileByID(ctx, "prof-1")
+	if fmt.Sprint(profAfterExp["manualNodes"]) != "[manual-keep]" {
+		t.Fatalf("expected agent:ib-exp:u1 pruned from profile.manualNodes, got %+v", profAfterExp["manualNodes"])
 	}
 }

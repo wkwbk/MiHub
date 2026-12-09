@@ -364,3 +364,46 @@ func TestAnyTLSRenderingAndHysteria2PortHopping(t *testing.T) {
 		t.Fatalf("unexpected anytls TLS defaults: %#v", tlsObj)
 	}
 }
+
+func TestResolveSelfSignedInConfigResolvesEndpoints(t *testing.T) {
+	certsDir := t.TempDir()
+	rawCfg := `{
+  "inbounds": [],
+  "endpoints": [
+    {
+      "type": "masque",
+      "tag": "masque-ep",
+      "listen": "::",
+      "listen_port": 443,
+      "tls": {
+        "enabled": true,
+        "server_name": "masque.local",
+        "certificate_path": "` + SelfSignedPrefix + `masque.local/fullchain.pem",
+        "key_path": "` + SelfSignedPrefix + `masque.local/privkey.pem"
+      }
+    }
+  ]
+}`
+	resolved, err := ResolveSelfSignedInConfig(rawCfg, certsDir)
+	if err != nil {
+		t.Fatalf("ResolveSelfSignedInConfig failed: %v", err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(resolved), &doc); err != nil {
+		t.Fatalf("unmarshal resolved config: %v", err)
+	}
+	eps := doc["endpoints"].([]any)
+	ep0 := eps[0].(map[string]any)
+	tlsMap := ep0["tls"].(map[string]any)
+	certPath, _ := tlsMap["certificate_path"].(string)
+	keyPath, _ := tlsMap["key_path"].(string)
+	if strings.HasPrefix(certPath, SelfSignedPrefix) || strings.HasPrefix(keyPath, SelfSignedPrefix) {
+		t.Fatalf("expected SelfSignedPrefix resolved on endpoint, got cert=%q key=%q", certPath, keyPath)
+	}
+	if _, err := os.Stat(certPath); err != nil {
+		t.Fatalf("expected resolved endpoint cert file to exist at %q: %v", certPath, err)
+	}
+	if _, err := os.Stat(keyPath); err != nil {
+		t.Fatalf("expected resolved endpoint key file to exist at %q: %v", keyPath, err)
+	}
+}

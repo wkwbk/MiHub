@@ -1,13 +1,33 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/backup"
+	"github.com/wkwbk/MiHub/internal/repo"
+	"github.com/wkwbk/MiHub/internal/telegram"
 )
+
+// SyncAgentNotifyFromSettings synchronizes MasterServer's agent notification configuration from settings.main.
+func (rt *Router) SyncAgentNotifyFromSettings(ctx context.Context, settingsMain map[string]any) {
+	if rt == nil || rt.master == nil {
+		return
+	}
+	if settingsMain == nil && rt.settings != nil {
+		settingsMain, _, _ = rt.settings.GetMap(ctx, repo.SettingsKeyMain)
+	}
+	if settingsMain == nil {
+		return
+	}
+	syncedNotif := telegram.ResolveNotificationSettings(settingsMain)
+	if err := rt.master.SyncNotifyConfig(syncedNotif.ToAgentNotifyConfig()); err != nil && rt.logger != nil {
+		rt.logger.Printf("[backup] warn: failed to sync agent notify config after restore: %v", err)
+	}
+}
 
 func (rt *Router) handleBackupExport(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {

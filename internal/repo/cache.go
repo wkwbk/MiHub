@@ -15,6 +15,7 @@ import (
 const (
 	CachePrefixSubFetchGuard  = "sub_fetch_guard:"
 	CachePrefixSubResp        = "sub_resp_cache:"
+	CachePrefixShareGrace     = "share_grace:"
 	CachePrefixPublicPreview  = "public_preview_"
 	CacheKeyWebdavLastChecked = "mihub_webdav_backup_last_checked"
 	CacheKeyR2LastChecked     = "mihub_r2_backup_last_checked"

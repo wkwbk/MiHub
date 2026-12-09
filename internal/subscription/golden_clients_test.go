@@ -264,3 +264,86 @@ func TestTemplateRegexReDoSTimeout(t *testing.T) {
 		t.Fatalf("resolveGroupFilters took too long (%v), timeout guard may not be active", elapsed)
 	}
 }
+
+func TestUAAliasesAllowSnellQuanxAndEgernSmartMode(t *testing.T) {
+	// 1. Query param aliases & new UA mappings
+	cases := []struct {
+		ua     string
+		params map[string]string
+		want   string
+	}{
+		{"Mozilla/5.0", map[string]string{"flag": "clash"}, "clash"},
+		{"Mozilla/5.0", map[string]string{"sing-box": ""}, "singbox"},
+		{"Mozilla/5.0", map[string]string{"raw": "1"}, "nodes"},
+		{"Nikki/1.19.0", nil, "clash"},
+		{"SFRA/1.12.0", nil, "singbox"},
+		{"SFA 1.14.0", nil, "singbox"},
+	}
+	for _, tc := range cases {
+		if got := DetermineTargetFormat(tc.ua, tc.params); got != tc.want {
+			t.Fatalf("DetermineTargetFormat(%q, %v) = %q, want %q", tc.ua, tc.params, got, tc.want)
+		}
+	}
+	if !IsMetaCore("Nikki/1.19.0", nil) {
+		t.Fatalf("expected IsMetaCore true for Nikki/1.19.0")
+	}
+
+	// 2. Sing-box unknown UA omits snell (1.14-only) while sing-box/1.14.0 includes it
+	nodes := strings.Join([]string{
+		"vless://11111111-1111-4111-8111-111111111111@hk.example.com:443?security=tls#HK-VLESS",
+		"snell://snell-psk-secret@kr.example.com:443?version=4#KR-Snell",
+	}, "\n")
+	for _, ua := range []string{"HiddifyNext/2.5.7", ""} {
+		sbOut := TransformBuiltinSubscription(nodes, "singbox", BuiltinGeneratorOptions{UserAgent: ua})
+		if strings.Contains(sbOut, `"type": "snell"`) {
+			t.Fatalf("expected unknown Sing-box UA %q to omit snell outbound, got:\n%s", ua, sbOut)
+		}
+	}
+	sb114Out := TransformBuiltinSubscription(nodes, "singbox", BuiltinGeneratorOptions{UserAgent: "sing-box/1.14.0"})
+	if !strings.Contains(sb114Out, `"type": "snell"`) {
+		t.Fatalf("expected sing-box/1.14.0 to include snell outbound, got:\n%s", sb114Out)
+	}
+
+	// 3. QuanX INI template converts DOMAIN-* to HOST-*
+	qxModel := &UnifiedTemplateModel{
+		Proxies: []*core.NodeIR{
+			{Name: "HK-1", Protocol: "trojan", Server: "hk.example.com", Port: 443, Auth: &core.NodeIRAuth{Password: "secret"}},
+		},
+		Groups: []TemplateGroup{
+			{Name: "PROXY", Type: "select", Members: []string{"HK-1"}},
+		},
+		Rules: []TemplateRule{
+			{Type: "DOMAIN-SUFFIX", Value: "openai.com", Policy: "PROXY"},
+			{Type: "DOMAIN-KEYWORD", Value: "claude", Policy: "PROXY"},
+			{Type: "DOMAIN", Value: "exact.example.com", Policy: "DIRECT"},
+			{Type: "MATCH", Policy: "PROXY"},
+		},
+	}
+	qxOut := RenderQuanxFromTemplateModel(qxModel, BuiltinGeneratorOptions{})
+	if !strings.Contains(qxOut, "HOST-SUFFIX,openai.com,PROXY") ||
+		!strings.Contains(qxOut, "HOST-KEYWORD,claude,PROXY") ||
+		!strings.Contains(qxOut, "HOST,exact.example.com,DIRECT") {
+		t.Fatalf("expected HOST-SUFFIX/HOST-KEYWORD/HOST in QuanX output, got:\n%s", qxOut)
+	}
+	if strings.Contains(qxOut, "DOMAIN-SUFFIX") || strings.Contains(qxOut, "DOMAIN-KEYWORD") {
+		t.Fatalf("unexpected raw DOMAIN-* in QuanX output:\n%s", qxOut)
+	}
+
+	// 4. Egern honors SmartPreset & CustomVisualRules instead of hardcoding clash_mihub_minimal
+	egOut := GenerateBuiltinEgernConfig(nodes, BuiltinGeneratorOptions{
+		SmartPreset: "minimal",
+		CustomVisualRules: &CustomVisualRulesConfig{
+			SelectedRules: []string{"private"},
+			CustomRules: []CustomVisualRule{
+				{
+					Name:         "CustomCorp",
+					Action:       "proxy",
+					DomainSuffix: []string{"corp.example.com"},
+				},
+			},
+		},
+	})
+	if !strings.Contains(egOut, "CustomCorp") || !strings.Contains(egOut, "corp.example.com") {
+		t.Fatalf("expected Egern output to honor CustomVisualRules, got:\n%s", egOut)
+	}
+}

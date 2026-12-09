@@ -143,12 +143,14 @@ type MasterServer struct {
 	workerLogsWantedUntil   map[string]time.Time                // workerID -> deadline until which on-demand WS log pushes remain active
 	workerLogsWaiters       map[string][]chan struct{}          // workerID -> active panel requests awaiting fresh logs
 	pendingCommands         map[string][]protocol.WorkerCommand // workerID -> queued remote commands
+	pendingCertSyncDomains  map[string][]string                 // workerID -> sorted unique domains awaiting sync_cert (persisted in agent_kv_config)
 	workerOnlineUsers       map[string]map[string]int           // workerID -> user email -> active conn count
 	workerOnlineUserIPs     map[string]map[string][]string      // workerID -> user email -> active source IPs
 	workerWasOnline         map[string]bool
 	metricsHistory          map[string]*metricsRingBuffer // workerID -> in-memory 1h real-time metrics ring buffer
 	ipLimitStrikes          map[string]int
 	outboundTests           map[string]protocol.OutboundTestResult // "global:<id>" or "worker:<wid>:<tag>"
+	onNodesSynced           func(ctx context.Context)
 	panelEventsMu           sync.Mutex
 	panelEventSeq           atomic.Uint64
 	panelSubs               map[*panelEventSub]struct{}
@@ -222,6 +224,7 @@ func NewMasterServerWithDB(database *db.DB, workerToken, probeCoreBin, dataDir s
 		workerLogsWantedUntil:   make(map[string]time.Time),
 		workerLogsWaiters:       make(map[string][]chan struct{}),
 		pendingCommands:         make(map[string][]protocol.WorkerCommand),
+		pendingCertSyncDomains:  make(map[string][]string),
 		workerOnlineUsers:       make(map[string]map[string]int),
 		workerOnlineUserIPs:     make(map[string]map[string][]string),
 		workerWasOnline:         make(map[string]bool),
@@ -280,6 +283,16 @@ func (s *MasterServer) SetGitHubConfigProvider(fn func() (token, proxy string)) 
 	if mgr != nil {
 		mgr.SetGitHubConfigProvider(fn)
 	}
+}
+
+// SetOnNodesSynced registers a callback invoked after Agent Hub node synchronization inserts/removes rows in SQLite.
+func (s *MasterServer) SetOnNodesSynced(fn func(ctx context.Context)) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.onNodesSynced = fn
+	s.mu.Unlock()
 }
 
 func (s *MasterServer) resolveGitHubToken() string {
@@ -722,7 +735,7 @@ func (s *MasterServer) compileWorkerRoutingRulesWithSourceLocked(
 func (s *MasterServer) workerActiveSignatureLocked(workerID string, nowMs int64) string {
 	parts := make([]string, 0)
 	for _, ib := range s.state.Inbounds {
-		if ib == nil || ib.WorkerID != workerID || !ib.Enabled {
+		if ib == nil || ib.WorkerID != workerID || !protocol.InboundActive(*ib, nowMs) {
 			continue
 		}
 		if xraycfg.IsClientlessProtocol(ib.Protocol) {
@@ -1374,6 +1387,11 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 			delete(s.pendingCommands, wid)
 		}
 	}
+	for wid := range s.pendingCertSyncDomains {
+		if _, exists := s.state.Workers[wid]; !exists {
+			delete(s.pendingCertSyncDomains, wid)
+		}
+	}
 	for wid := range s.workerOnlineUsers {
 		if _, exists := s.state.Workers[wid]; !exists {
 			delete(s.workerOnlineUsers, wid)
@@ -1486,4 +1504,148 @@ func (s *MasterServer) handleStateImport(w http.ResponseWriter, r *http.Request)
 		"inboundsCount": counts["inboundsCount"],
 		"usersCount":    counts["usersCount"],
 	})
+}
+
+func (s *MasterServer) addPendingCertSyncDomainLocked(workerID, domain string) {
+	dom := strings.ToLower(strings.TrimSpace(domain))
+	if workerID == "" || dom == "" {
+		return
+	}
+	if s.pendingCertSyncDomains == nil {
+		s.pendingCertSyncDomains = make(map[string][]string)
+	}
+	existing := s.pendingCertSyncDomains[workerID]
+	for _, item := range existing {
+		if strings.EqualFold(strings.TrimSpace(item), dom) {
+			return
+		}
+	}
+	next := append(existing, dom)
+	sort.Strings(next)
+	s.pendingCertSyncDomains[workerID] = next
+}
+
+func (s *MasterServer) enqueuePendingCommandLocked(workerID string, cmd protocol.WorkerCommand) int {
+	if s.pendingCommands == nil {
+		s.pendingCommands = make(map[string][]protocol.WorkerCommand)
+	}
+	if s.pendingCertSyncDomains == nil {
+		s.pendingCertSyncDomains = make(map[string][]string)
+	}
+	queue := s.pendingCommands[workerID]
+	if cmd.Action == "sync_cert" {
+		dom := strings.ToLower(strings.TrimSpace(cmd.Domain))
+		cmd.Domain = dom
+		replaced := false
+		for i := range queue {
+			if queue[i].Action == "sync_cert" && strings.EqualFold(strings.TrimSpace(queue[i].Domain), dom) {
+				queue[i] = cmd
+				replaced = true
+				break
+			}
+		}
+		if !replaced {
+			queue = append(queue, cmd)
+		}
+		if dom != "" {
+			s.addPendingCertSyncDomainLocked(workerID, dom)
+		}
+	} else {
+		queue = append(queue, cmd)
+	}
+	if len(queue) > maxPendingWorkerCommands {
+		over := len(queue) - maxPendingWorkerCommands
+		compacted := make([]protocol.WorkerCommand, 0, len(queue))
+		for _, item := range queue {
+			if over > 0 && item.Action != "sync_cert" {
+				over--
+				continue
+			}
+			compacted = append(compacted, item)
+		}
+		if len(compacted) > maxPendingWorkerCommands {
+			compacted = append([]protocol.WorkerCommand(nil), compacted[len(compacted)-maxPendingWorkerCommands:]...)
+		}
+		queue = compacted
+	}
+	s.pendingCommands[workerID] = queue
+	return len(queue)
+}
+
+func (s *MasterServer) drainWorkerCommandsLocked(workerID string) ([]protocol.WorkerCommand, bool) {
+	cmds := append([]protocol.WorkerCommand(nil), s.pendingCommands[workerID]...)
+	delete(s.pendingCommands, workerID)
+	persistedDomains := append([]string(nil), s.pendingCertSyncDomains[workerID]...)
+	delete(s.pendingCertSyncDomains, workerID)
+
+	seenSync := make(map[string]struct{}, len(cmds))
+	hadSyncCert := len(persistedDomains) > 0
+	for _, c := range cmds {
+		if c.Action == "sync_cert" {
+			hadSyncCert = true
+			if d := strings.ToLower(strings.TrimSpace(c.Domain)); d != "" {
+				seenSync[d] = struct{}{}
+			}
+		}
+	}
+	if s.certMgr != nil && len(persistedDomains) > 0 {
+		for _, rawDom := range persistedDomains {
+			dom := strings.ToLower(strings.TrimSpace(rawDom))
+			if dom == "" {
+				continue
+			}
+			if _, ok := seenSync[dom]; ok {
+				continue
+			}
+			certPEM, keyPEM, err := s.certMgr.ReadCertPEM(dom)
+			if err != nil {
+				continue
+			}
+			seenSync[dom] = struct{}{}
+			cmds = append(cmds, protocol.WorkerCommand{
+				ID:        fmt.Sprintf("cmd-%d-%s", time.Now().UnixNano(), workerID),
+				Action:    "sync_cert",
+				Domain:    dom,
+				CertPEM:   string(certPEM),
+				KeyPEM:    string(keyPEM),
+				CreatedAt: time.Now().UTC(),
+			})
+		}
+	}
+	return cmds, hadSyncCert
+}
+
+func (s *MasterServer) buildPendingCertSyncSnapshotLocked() map[string][]string {
+	out := make(map[string][]string)
+	addWorkerDom := func(wid, rawDom string) {
+		if _, exists := s.state.Workers[wid]; !exists {
+			return
+		}
+		dom := strings.ToLower(strings.TrimSpace(rawDom))
+		if dom == "" {
+			return
+		}
+		for _, existing := range out[wid] {
+			if existing == dom {
+				return
+			}
+		}
+		out[wid] = append(out[wid], dom)
+	}
+	for wid, domains := range s.pendingCertSyncDomains {
+		for _, dom := range domains {
+			addWorkerDom(wid, dom)
+		}
+	}
+	for wid, cmds := range s.pendingCommands {
+		for _, cmd := range cmds {
+			if cmd.Action == "sync_cert" {
+				addWorkerDom(wid, cmd.Domain)
+			}
+		}
+	}
+	for wid := range out {
+		sort.Strings(out[wid])
+	}
+	return out
 }

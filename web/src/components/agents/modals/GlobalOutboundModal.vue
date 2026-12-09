@@ -121,7 +121,8 @@ function initForm() {
       } else if (proto === 'wireguard') {
         form.wgSecretKey = String(settings.secretKey || '');
         const addrs = Array.isArray(settings.address) ? settings.address : [];
-        form.wgLocalAddress = String(addrs[0] || '172.16.0.2/32');
+        const normalizedAddrs = addrs.map((addr) => String(addr ?? '').trim()).filter(Boolean);
+        form.wgLocalAddress = normalizedAddrs.length > 0 ? normalizedAddrs.join(', ') : '172.16.0.2/32';
         const peers = Array.isArray(settings.peers) ? settings.peers : [];
         const p0 = (peers[0] || {}) as Record<string, unknown>;
         form.wgPeerPublicKey = String(p0.publicKey || 'bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=');

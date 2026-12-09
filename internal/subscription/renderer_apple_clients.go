@@ -238,6 +238,12 @@ func RenderQuanxFromTemplateModel(model *UnifiedTemplateModel, opts BuiltinGener
 		switch t {
 		case "MATCH", "FINAL":
 			localRuleLines = append(localRuleLines, "FINAL,"+rule.Policy)
+		case "DOMAIN-SUFFIX":
+			localRuleLines = append(localRuleLines, "HOST-SUFFIX,"+rule.Value+","+rule.Policy)
+		case "DOMAIN-KEYWORD":
+			localRuleLines = append(localRuleLines, "HOST-KEYWORD,"+rule.Value+","+rule.Policy)
+		case "DOMAIN":
+			localRuleLines = append(localRuleLines, "HOST,"+rule.Value+","+rule.Policy)
 		case "GEOIP":
 			v := rule.Value
 			if v == "" {

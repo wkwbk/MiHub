@@ -2370,3 +2370,152 @@ func TestCloudflareDNSImportExportEndpoints(t *testing.T) {
 		t.Fatalf("expected 502 on import upstream error, got %d", impErrRec.Code)
 	}
 }
+
+func TestDurableCertSyncPushAllWorkerDeletePruneAndSANMatch(t *testing.T) {
+	dir := t.TempDir()
+	srv, err := NewMasterServer("worker-tok", "", dir)
+	if err != nil {
+		t.Fatalf("NewMasterServer 1: %v", err)
+	}
+
+	testRegisterWorker(t, srv, protocol.WorkerRegisterRequest{
+		ID:         "w-online",
+		Name:       "Online-1",
+		PublicHost: "198.51.100.1",
+	})
+	testRegisterWorker(t, srv, protocol.WorkerRegisterRequest{
+		ID:         "w-offline",
+		Name:       "Offline-1",
+		PublicHost: "198.51.100.2",
+	})
+	// Mark w-offline as offline
+	srv.mu.Lock()
+	srv.state.Workers["w-offline"].Online = false
+	srv.state.Workers["w-offline"].LastSeen = time.Now().Add(-10 * time.Minute)
+	if err := srv.saveStateLocked(); err != nil {
+		srv.mu.Unlock()
+		t.Fatalf("saveStateLocked: %v", err)
+	}
+	srv.mu.Unlock()
+
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(777),
+		Subject:      pkix.Name{CommonName: "san.example.com"},
+		DNSNames:     []string{"san.example.com", "alt.example.com", "*.sub.example.com"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(60 * 24 * time.Hour),
+	}
+	der, _ := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	keyDER, _ := x509.MarshalECPrivateKey(key)
+	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
+
+	if _, err := srv.certMgr.InstallCertPEM("san.example.com", certPEM, keyPEM); err != nil {
+		t.Fatalf("InstallCertPEM: %v", err)
+	}
+
+	// Push all twice: must include offline worker AND deduplicate pending commands
+	for attempt := 0; attempt < 2; attempt++ {
+		pushRec := httptest.NewRecorder()
+		srv.handleMasterCertSubroutes(pushRec, httptest.NewRequest(http.MethodPost, "/api/v1/certs/san.example.com/push", strings.NewReader(`{"all":true}`)))
+		if pushRec.Code != http.StatusOK {
+			t.Fatalf("push attempt %d failed: %d %s", attempt+1, pushRec.Code, pushRec.Body.String())
+		}
+		var pushBody struct {
+			Success         bool     `json:"success"`
+			PushedWorkerIDs []string `json:"pushedWorkerIds"`
+		}
+		_ = json.Unmarshal(pushRec.Body.Bytes(), &pushBody)
+		if !pushBody.Success || len(pushBody.PushedWorkerIDs) != 2 {
+			t.Fatalf("expected pushAll to include both online and offline workers, got %+v", pushBody)
+		}
+	}
+
+	srv.mu.RLock()
+	if len(srv.pendingCommands["w-offline"]) != 1 {
+		srv.mu.RUnlock()
+		t.Fatalf("expected deduplicated pendingCommands[w-offline] len=1, got %d", len(srv.pendingCommands["w-offline"]))
+	}
+	srv.mu.RUnlock()
+
+	// Reopen MasterServer on same DB/certsDir -> durable pending_cert_syncs survives restart
+	_ = srv.Close()
+	srv2, err := NewMasterServer("worker-tok", "", dir)
+	if err != nil {
+		t.Fatalf("NewMasterServer 2: %v", err)
+	}
+	hbOffline := testWorkerHeartbeatSnapshot(t, srv2, protocol.WorkerHeartbeatRequest{ID: "w-offline"})
+	if len(hbOffline.Commands) != 1 || hbOffline.Commands[0].Action != "sync_cert" || hbOffline.Commands[0].Domain != "san.example.com" || hbOffline.Commands[0].CertPEM == "" {
+		_ = srv2.Close()
+		t.Fatalf("expected durable sync_cert delivered after Master restart, got %+v", hbOffline.Commands)
+	}
+
+	// Persist cleared pending state and reopen again -> no duplicate delivery
+	srv2.mu.Lock()
+	if err := srv2.saveStateLocked(); err != nil {
+		srv2.mu.Unlock()
+		_ = srv2.Close()
+		t.Fatalf("saveStateLocked after drain: %v", err)
+	}
+	srv2.mu.Unlock()
+	_ = srv2.Close()
+
+	srv3, err := NewMasterServer("worker-tok", "", dir)
+	if err != nil {
+		t.Fatalf("NewMasterServer 3: %v", err)
+	}
+	t.Cleanup(func() { _ = srv3.Close() })
+	hbOffline2 := testWorkerHeartbeatSnapshot(t, srv3, protocol.WorkerHeartbeatRequest{ID: "w-offline"})
+	if len(hbOffline2.Commands) != 0 {
+		t.Fatalf("expected 0 pending commands after cleared persistence, got %+v", hbOffline2.Commands)
+	}
+
+	// Delete w-offline -> pruned from ManagedCerts[*].TargetWorkerIDs
+	delRec := httptest.NewRecorder()
+	srv3.handleWorkerSubroutes(delRec, httptest.NewRequest(http.MethodDelete, "/api/v1/workers/w-offline", nil))
+	if delRec.Code != http.StatusOK {
+		t.Fatalf("delete w-offline failed: %d %s", delRec.Code, delRec.Body.String())
+	}
+	srv3.mu.RLock()
+	targets := append([]string(nil), srv3.state.ManagedCerts["san.example.com"].TargetWorkerIDs...)
+	srv3.mu.RUnlock()
+	if len(targets) != 1 || targets[0] != "w-online" {
+		t.Fatalf("expected w-offline pruned from ManagedCerts TargetWorkerIDs, got %v", targets)
+	}
+
+	// SAN matching assertions (exact secondary SAN, wildcard secondary SAN, and wildcard+apex empty SNI)
+	wkSAN := &protocol.WorkerInfo{
+		ID: "wk-san",
+		Certs: []protocol.CertInfo{
+			{
+				Domain:   "san.example.com",
+				DNSNames: []string{"san.example.com", "alt.example.com", "*.sub.example.com"},
+				CertFile: "/tmp/c.pem",
+				KeyFile:  "/tmp/k.pem",
+				DaysLeft: 60,
+			},
+		},
+	}
+	if c, sni, reason := matchWorkerCert(wkSAN, "alt.example.com"); c == nil || sni != "alt.example.com" || reason != "" {
+		t.Fatalf("expected secondary exact SAN match, got c=%+v sni=%q reason=%q", c, sni, reason)
+	}
+	if c, sni, reason := matchWorkerCert(wkSAN, "api.sub.example.com"); c == nil || sni != "api.sub.example.com" || reason != "" {
+		t.Fatalf("expected secondary wildcard SAN match, got c=%+v sni=%q reason=%q", c, sni, reason)
+	}
+	wkWildApex := &protocol.WorkerInfo{
+		ID: "wk-wild-apex",
+		Certs: []protocol.CertInfo{
+			{
+				Domain:   "*.example.com",
+				DNSNames: []string{"*.example.com", "example.com"},
+				CertFile: "/tmp/c.pem",
+				KeyFile:  "/tmp/k.pem",
+				DaysLeft: 60,
+			},
+		},
+	}
+	if c, sni, reason := matchWorkerCert(wkWildApex, ""); c == nil || sni != "example.com" || reason != "" {
+		t.Fatalf("expected empty SNI to match non-wildcard SAN apex example.com, got c=%+v sni=%q reason=%q", c, sni, reason)
+	}
+}

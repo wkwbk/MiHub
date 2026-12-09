@@ -702,3 +702,63 @@ func TestDNS01PropagationPolling(t *testing.T) {
 		t.Fatalf("expected context.Canceled, got %v", err)
 	}
 }
+
+func TestInstallMasterManagedCertPEMAndRenewDueSkips(t *testing.T) {
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	keyDER, _ := x509.MarshalECPrivateKey(key)
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
+
+	makeCert := func(cn string) []byte {
+		tmpl := &x509.Certificate{
+			SerialNumber: big.NewInt(501),
+			Subject:      pkix.Name{CommonName: cn},
+			DNSNames:     []string{cn},
+			NotBefore:    time.Now().Add(-time.Hour),
+			NotAfter:     time.Now().Add(5 * 24 * time.Hour),
+		}
+		der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+		if err != nil {
+			t.Fatalf("CreateCertificate(%s): %v", cn, err)
+		}
+		return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	}
+
+	mgr := NewManager(t.TempDir(), "")
+	mgr.ACMEBin = "/nonexistent-acme-bin"
+	mgr.DirectoryURL = "http://127.0.0.1:1/bad-directory"
+
+	if _, err := mgr.InstallMasterManagedCertPEM("managed.example.com", makeCert("managed.example.com"), keyPEM); err != nil {
+		t.Fatalf("InstallMasterManagedCertPEM: %v", err)
+	}
+	if _, err := mgr.InstallCertPEM("*.wild.example.com", makeCert("*.wild.example.com"), keyPEM); err != nil {
+		t.Fatalf("InstallCertPEM wildcard: %v", err)
+	}
+	if _, err := mgr.InstallCertPEM("local.example.com", makeCert("local.example.com"), keyPEM); err != nil {
+		t.Fatalf("InstallCertPEM local: %v", err)
+	}
+
+	if !mgr.IsMasterManaged("managed.example.com") {
+		t.Fatalf("expected managed.example.com marked as master-managed")
+	}
+	if !mgr.IsMasterManaged("*.wild.example.com") {
+		t.Fatalf("expected wildcard cert treated as master-managed")
+	}
+	if mgr.IsMasterManaged("local.example.com") {
+		t.Fatalf("expected local.example.com NOT marked as master-managed")
+	}
+
+	var logs []string
+	renewed, errs := mgr.RenewDueCerts(context.Background(), 30, func(line string) {
+		logs = append(logs, line)
+	})
+	if renewed != 0 {
+		t.Fatalf("expected 0 renewed certs without ACME server, got %d", renewed)
+	}
+	if len(errs) != 1 || !strings.Contains(errs[0].Error(), "local.example.com") {
+		t.Fatalf("expected only local.example.com to attempt HTTP-01 renewal and fail, got errs=%v", errs)
+	}
+	joinedLogs := strings.Join(logs, "\n")
+	if !strings.Contains(joinedLogs, "managed.example.com") || !strings.Contains(joinedLogs, "*.wild.example.com") {
+		t.Fatalf("expected skip logs for master-managed and wildcard certs, got:\n%s", joinedLogs)
+	}
+}

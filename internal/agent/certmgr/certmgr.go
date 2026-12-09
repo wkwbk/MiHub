@@ -22,6 +22,7 @@ import (
 const (
 	DefaultLetsEncryptDirectory = "https://acme-v02.api.letsencrypt.org/directory"
 	certListCacheTTL            = 60 * time.Second
+	masterManagedMarkerFile     = ".managed-by-master"
 )
 
 type cachedCertEntry struct {
@@ -129,10 +130,28 @@ func DomainFromDirName(dirName string) string {
 	return d
 }
 
+// CertDir returns the storage directory for a normalized domain certificate.
+func (m *Manager) CertDir(domain string) string {
+	return filepath.Join(m.CertsDir, SafeDomainDir(domain))
+}
+
 // CertPaths returns the standard fullchain.pem and privkey.pem paths for a normalized domain.
 func (m *Manager) CertPaths(domain string) (certFile, keyFile string) {
-	domainDir := filepath.Join(m.CertsDir, SafeDomainDir(domain))
+	domainDir := m.CertDir(domain)
 	return filepath.Join(domainDir, "fullchain.pem"), filepath.Join(domainDir, "privkey.pem")
+}
+
+// IsMasterManaged reports whether a certificate on disk is wildcard or tagged as synced by Master.
+func (m *Manager) IsMasterManaged(domain string) bool {
+	d := strings.ToLower(strings.TrimSpace(domain))
+	if err := ValidateCertDomain(d); err != nil {
+		return false
+	}
+	if strings.HasPrefix(d, "*.") {
+		return true
+	}
+	_, err := os.Stat(filepath.Join(m.CertDir(d), masterManagedMarkerFile))
+	return err == nil
 }
 
 // InvalidateCache clears the cached ListCerts metadata so the next ListCerts call rescans CertsDir.
@@ -367,6 +386,19 @@ func (m *Manager) InstallCertPEM(domain string, certPEM, keyPEM []byte) (*protoc
 	return m.ReadCertInfo(d)
 }
 
+// InstallMasterManagedCertPEM installs a certificate pushed from Master and marks it so Worker HTTP-01 auto-renew skips it.
+func (m *Manager) InstallMasterManagedCertPEM(domain string, certPEM, keyPEM []byte) (*protocol.CertInfo, error) {
+	info, err := m.InstallCertPEM(domain, certPEM, keyPEM)
+	if err != nil {
+		return nil, err
+	}
+	markerPath := filepath.Join(m.CertDir(info.Domain), masterManagedMarkerFile)
+	if err := atomicWriteFile(markerPath, []byte("master\n"), 0o644); err != nil {
+		return nil, err
+	}
+	return info, nil
+}
+
 // DeleteCert removes the stored certificate files for domain and invalidates cached metadata.
 func (m *Manager) DeleteCert(domain string) error {
 	d := strings.ToLower(strings.TrimSpace(domain))
@@ -440,6 +472,7 @@ func (m *Manager) Issue(ctx context.Context, domain, email string, logFn func(st
 	if acmeBin := m.findAcmeSh(); acmeBin != "" {
 		logFn(fmt.Sprintf("[certmgr] issuing %s via acme.sh (%s)", d, acmeBin))
 		if err := m.issueWithAcmeSh(ctx, acmeBin, d, strings.TrimSpace(email), certFile, keyFile, logFn); err == nil {
+			_ = os.Remove(filepath.Join(m.CertDir(d), masterManagedMarkerFile))
 			m.InvalidateCache()
 			return m.ReadCertInfo(d)
 		} else {
@@ -451,6 +484,7 @@ func (m *Manager) Issue(ctx context.Context, domain, email string, logFn func(st
 	if err := m.issueBuiltinACME(ctx, d, strings.TrimSpace(email), logFn); err != nil {
 		return nil, err
 	}
+	_ = os.Remove(filepath.Join(m.CertDir(d), masterManagedMarkerFile))
 	m.InvalidateCache()
 	return m.ReadCertInfo(d)
 }
@@ -508,6 +542,12 @@ func (m *Manager) RenewDueCerts(ctx context.Context, thresholdDays int, logFn fu
 	var errs []error
 	for _, c := range certs {
 		if c.DaysLeft > thresholdDays {
+			continue
+		}
+		if m.IsMasterManaged(c.Domain) {
+			if logFn != nil {
+				logFn(fmt.Sprintf("[certmgr] skipping master-managed/wildcard cert %s during worker HTTP-01 auto-renew", c.Domain))
+			}
 			continue
 		}
 		if _, err := m.Issue(ctx, c.Domain, "", logFn); err != nil {

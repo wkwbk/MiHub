@@ -1337,12 +1337,37 @@ func (r *DataRepo) PruneManualNodeRefsFromProfiles(ctx context.Context, deletedI
 	return r.pruneProfileRefs(ctx, deletedIDs, "manualNodes", false)
 }
 
+// PruneManualNodeRefsFromProfilesInTx removes deleted manual node IDs from all profiles inside an existing transaction.
+func (r *DataRepo) PruneManualNodeRefsFromProfilesInTx(txCtx context.Context, tx *sql.Tx, deletedIDs []string) error {
+	_, err := r.pruneProfileRefsInTx(txCtx, tx, deletedIDs, "manualNodes", false)
+	return err
+}
+
 // PruneSubProfileRefsFromProfiles removes deleted profile IDs/customIds from other profiles' subProfiles.
 func (r *DataRepo) PruneSubProfileRefsFromProfiles(ctx context.Context, deletedTokens []string) ([]map[string]any, error) {
 	return r.pruneProfileRefs(ctx, deletedTokens, "subProfiles", false)
 }
 
 func (r *DataRepo) pruneProfileRefs(ctx context.Context, deletedIDs []string, field string, supportsObjRef bool) ([]map[string]any, error) {
+	if len(deletedIDs) == 0 {
+		return []map[string]any{}, nil
+	}
+	var updated []map[string]any
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		var txErr error
+		updated, txErr = r.pruneProfileRefsInTx(txCtx, tx, deletedIDs, field, supportsObjRef)
+		return txErr
+	})
+	if err != nil {
+		return nil, err
+	}
+	if updated == nil {
+		return []map[string]any{}, nil
+	}
+	return updated, nil
+}
+
+func (r *DataRepo) pruneProfileRefsInTx(txCtx context.Context, tx *sql.Tx, deletedIDs []string, field string, supportsObjRef bool) ([]map[string]any, error) {
 	delSet := make(map[string]struct{}, len(deletedIDs))
 	for _, id := range deletedIDs {
 		if trimmed := strings.TrimSpace(id); trimmed != "" {
@@ -1352,10 +1377,37 @@ func (r *DataRepo) pruneProfileRefs(ctx context.Context, deletedIDs []string, fi
 	if len(delSet) == 0 {
 		return []map[string]any{}, nil
 	}
-	profiles, err := r.ListProfiles(ctx)
-	if err != nil {
+	var tableCount int
+	if err := tx.QueryRowContext(txCtx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'profiles'`).Scan(&tableCount); err != nil {
 		return nil, err
 	}
+	if tableCount == 0 {
+		return []map[string]any{}, nil
+	}
+	rows, err := tx.QueryContext(txCtx, `SELECT id, data, config_version FROM profiles ORDER BY rowid ASC`)
+	if err != nil {
+		return nil, fmt.Errorf("query profiles: %w", err)
+	}
+	profiles := make([]map[string]any, 0)
+	for rows.Next() {
+		var id, raw string
+		var cfgVer sql.NullInt64
+		if scanErr := rows.Scan(&id, &raw, &cfgVer); scanErr != nil {
+			rows.Close()
+			return nil, fmt.Errorf("scan profiles: %w", scanErr)
+		}
+		item, hydErr := HydrateEntity(id, raw, cfgVer)
+		if hydErr != nil {
+			continue
+		}
+		profiles = append(profiles, item)
+	}
+	if rowsErr := rows.Err(); rowsErr != nil {
+		rows.Close()
+		return nil, fmt.Errorf("iterate profiles: %w", rowsErr)
+	}
+	rows.Close()
+
 	updated := make([]map[string]any, 0)
 	for _, p := range profiles {
 		rawArr, ok := p[field].([]any)
@@ -1391,7 +1443,7 @@ func (r *DataRepo) pruneProfileRefs(ctx context.Context, deletedIDs []string, fi
 		}
 	}
 	if len(updated) > 0 {
-		if err := r.PutManyProfiles(ctx, updated); err != nil {
+		if err := r.PutManyProfilesInTx(txCtx, tx, updated); err != nil {
 			return nil, err
 		}
 	}

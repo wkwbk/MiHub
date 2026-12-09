@@ -270,6 +270,12 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 				s.state.RevokedWorkers = revoked
 				setDigest("agent_kv_config", k, digestString(v))
 			}
+		case "pending_cert_syncs":
+			var pending map[string][]string
+			if err := json.Unmarshal([]byte(v), &pending); err == nil && pending != nil {
+				s.pendingCertSyncDomains = pending
+				setDigest("agent_kv_config", k, digestString(v))
+			}
 		}
 	}
 	if err := kvRows.Err(); err != nil {
@@ -974,6 +980,11 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 			return 0, 0, err
 		}
 	}
+	if pendingSyncMap := s.buildPendingCertSyncSnapshotLocked(); len(pendingSyncMap) > 0 {
+		if err := addKV("pending_cert_syncs", pendingSyncMap); err != nil {
+			return 0, 0, err
+		}
+	}
 	deletedKV := sortedRemovedKeys(prevDigests["agent_kv_config"], nextDigests["agent_kv_config"])
 
 	var upsertedTraffic []trafficHistoryFlushItem
@@ -1266,6 +1277,9 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 		if needNodeSync {
 			s.agentNodesSynced = true
 		}
+		if (syncedCount > 0 || removedCount > 0) && s.onNodesSynced != nil {
+			s.onNodesSynced(ctx)
+		}
 	}
 	return syncedCount, removedCount, err
 }
@@ -1310,7 +1324,7 @@ func (s *MasterServer) syncAgentNodesInTxLocked(txCtx context.Context, tx *sql.T
 
 	for _, ibID := range inboundIDs {
 		ib := s.state.Inbounds[ibID]
-		if ib == nil || isInternalRelayInbound(ib) || !ib.Enabled {
+		if ib == nil || isInternalRelayInbound(ib) || !protocol.InboundActive(*ib, nowMs) {
 			continue
 		}
 		mat := s.materializeInboundLocked(ib, now)
@@ -1480,6 +1494,9 @@ func (s *MasterServer) syncAgentNodesInTxLocked(txCtx context.Context, tx *sql.T
 	}
 	if len(removeIDs) > 0 {
 		if err := dataRepo.DeleteNodesByIDsInTx(txCtx, tx, removeIDs); err != nil {
+			return 0, 0, err
+		}
+		if err := dataRepo.PruneManualNodeRefsFromProfilesInTx(txCtx, tx, removeIDs); err != nil {
 			return 0, 0, err
 		}
 	}

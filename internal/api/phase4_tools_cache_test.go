@@ -403,3 +403,114 @@ func TestNodeCountAndBatchUpdateSyncProtectiveCache(t *testing.T) {
 		t.Fatalf("expected configVersion unchanged at 1, got %+v", subAfterBatch)
 	}
 }
+
+func TestRuleTemplatesValidationAndBackupRestoreNotifySync(t *testing.T) {
+	inst := startBatch2App(t)
+	base := inst.BaseURL()
+
+	// 1. Save a valid INI rule template -> 200
+	validTpl := map[string]any{
+		"id":      "valid-1",
+		"name":    "Valid INI",
+		"content": "[custom]\ncustom_proxy_group=PROXY`select`.*\n",
+		"enabled": true,
+	}
+	code, saveRes := doAdminJSON(t, base, http.MethodPost, "/api/rule-templates", map[string]any{
+		"templates": []any{validTpl},
+	})
+	if code != http.StatusOK || saveRes["success"] != true {
+		t.Fatalf("expected valid rule template save 200, got %d %+v", code, saveRes)
+	}
+
+	// 2. Submit invalid template missing INI section header -> 400 and preserves previous valid template
+	code, badRes := doAdminJSON(t, base, http.MethodPost, "/api/rule-templates", map[string]any{
+		"templates": []any{
+			map[string]any{
+				"id":      "bad-yaml",
+				"name":    "Headerless Draft",
+				"content": "proxies:\n  - name: demo\n",
+				"enabled": true,
+			},
+		},
+	})
+	if code != http.StatusBadRequest {
+		t.Fatalf("expected 400 rejecting template without INI section header, got %d %+v", code, badRes)
+	}
+	code, listRes := doAdminJSON(t, base, http.MethodGet, "/api/rule-templates", nil)
+	if code != http.StatusOK {
+		t.Fatalf("GET /api/rule-templates failed: %d", code)
+	}
+	items := listRes["data"].([]any)
+	if len(items) != 1 || items[0].(map[string]any)["id"] != "valid-1" {
+		t.Fatalf("expected existing valid template untouched after 400 rejection, got %+v", items)
+	}
+
+	// 3. Backup restore preserves target github settings and re-syncs Agent Notify config
+	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/settings", map[string]any{
+		"github": map[string]any{
+			"token": "ghp_target_secret_keep",
+			"proxy": "https://ghproxy.target.local/",
+		},
+	})
+	if code != http.StatusOK {
+		t.Fatalf("seed target github settings failed: %d", code)
+	}
+
+	restorePayload := map[string]any{
+		"version": 2,
+		"app":     "MiHub",
+		"type":    "mihub-backup",
+		"scope":   "dataAndSettings",
+		"data": map[string]any{
+			"subscriptions": []any{},
+			"profiles":      []any{},
+			"ruleTemplates": []any{},
+			"settings": map[string]any{
+				"fileName": "RestoredHub",
+				"notifications": map[string]any{
+					"enabled": true,
+					"agentAlerts": map[string]any{
+						"enabled": true,
+					},
+					"telegram": map[string]any{
+						"enabled":  true,
+						"botToken": "999888:restored-tg-token",
+						"chatId":   "-100999888",
+					},
+				},
+			},
+			"agentMasterState": map[string]any{
+				"version": "1.0.0",
+				"state": map[string]any{
+					"notify": map[string]any{
+						"enabled":          false,
+						"telegramBotToken": "",
+					},
+				},
+			},
+		},
+	}
+	code, rRes := doAdminJSON(t, base, http.MethodPost, "/api/backup/restore", map[string]any{
+		"scope":   "dataAndSettings",
+		"payload": restorePayload,
+	})
+	if code != http.StatusOK || rRes["success"] != true {
+		t.Fatalf("backup restore failed: %d %+v", code, rRes)
+	}
+
+	// Verify github settings survived restore
+	code, settingsRes := doAdminJSON(t, base, http.MethodGet, "/api/settings", nil)
+	if code != http.StatusOK {
+		t.Fatalf("GET /api/settings failed: %d", code)
+	}
+	ghMap, _ := settingsRes["github"].(map[string]any)
+	if ghMap == nil || ghMap["proxy"] != "https://ghproxy.target.local/" || ghMap["hasToken"] != true {
+		t.Fatalf("expected target github proxy and hasToken preserved after restore, got %+v", settingsRes["github"])
+	}
+
+	// Verify MasterServer Agent Notify config synced from restored settings.notifications
+	notifCfg := inst.Master().NotifyConfig()
+	if !notifCfg.Enabled || notifCfg.TelegramBotToken != "999888:restored-tg-token" || notifCfg.TelegramChatID != "-100999888" {
+		t.Fatalf("expected MasterServer NotifyConfig re-synced from restored settings, got %+v", notifCfg)
+	}
+}

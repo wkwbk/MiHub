@@ -294,7 +294,7 @@ func GenerateProxiesOnly(nodeList string, opts BuiltinGeneratorOptions) string {
 // GenerateBuiltinSingboxConfig generates complete Sing-Box 1.12/1.14+ JSON configuration.
 func GenerateBuiltinSingboxConfig(nodeList string, opts BuiltinGeneratorOptions) string {
 	useHttpClients := IsSingbox114OrLater(opts.UserAgent, opts.SearchParams)
-	allowSnell := !IsSingboxBefore114(opts.UserAgent, opts.SearchParams)
+	allowSnell := IsSingbox114OrLater(opts.UserAgent, opts.SearchParams)
 	nodeIRs := parseBuiltinNodeIRs(nodeList, opts)
 
 	var outbounds, endpoints, nodeItems []*OrderedMap
@@ -846,15 +846,10 @@ func GenerateBuiltinQuanxConfig(nodeList string, opts BuiltinGeneratorOptions) s
 	return strings.Join(sections, "\n\n") + "\n"
 }
 
-// GenerateBuiltinEgernConfig builds an Egern YAML configuration via clash_mihub_minimal INI model.
+// GenerateBuiltinEgernConfig builds an Egern YAML configuration.
+// Default balanced Smart mode preserves the clash_mihub_minimal baseline, while custom visual rules,
+// non-balanced presets, or relay mode render via the Smart visual rules engine.
 func GenerateBuiltinEgernConfig(nodeList string, opts BuiltinGeneratorOptions) string {
-	tmpl, ok := GetBuiltinTemplate("clash_mihub_minimal")
-	if !ok {
-		tmpl, ok = GetBuiltinTemplate("clash_acl4ssr_lite")
-	}
-	if !ok || tmpl.Content == "" {
-		return ""
-	}
 	renderOpts := opts
 	if renderOpts.FileName == "" {
 		renderOpts.FileName = "MiHub"
@@ -866,6 +861,98 @@ func GenerateBuiltinEgernConfig(nodeList string, opts BuiltinGeneratorOptions) s
 		t := true
 		renderOpts.InjectSmartGroups = &t
 	}
-	model := BuildOptimizedIniTemplateModel(tmpl.Content, nodeList, "egern", renderOpts)
+
+	preset := strings.ToLower(strings.TrimSpace(renderOpts.SmartPreset))
+	useDefaultBaseline := renderOpts.CustomVisualRules == nil &&
+		!renderOpts.EnableRelay &&
+		(preset == "" || preset == "balanced")
+
+	if useDefaultBaseline {
+		tmpl, ok := GetBuiltinTemplate("clash_mihub_minimal")
+		if !ok {
+			tmpl, ok = GetBuiltinTemplate("clash_acl4ssr_lite")
+		}
+		if !ok || tmpl.Content == "" {
+			return ""
+		}
+		model := BuildOptimizedIniTemplateModel(tmpl.Content, nodeList, "egern", renderOpts)
+		return RenderEgernFromTemplateModel(model, renderOpts)
+	}
+
+	nodeIRs := parseBuiltinNodeIRs(nodeList, renderOpts)
+	usedNames := make(map[string]int, len(nodeIRs))
+	proxies := make([]*core.NodeIR, 0, len(nodeIRs))
+	for _, ir := range nodeIRs {
+		if ir == nil {
+			continue
+		}
+		cp := *ir
+		cleanNodeIRControlChars(&cp)
+		baseName := strings.TrimSpace(cp.Name)
+		if baseName == "" {
+			baseName = "Untitled"
+		}
+		cp.Name = GetUniqueName(baseName, usedNames)
+		proxies = append(proxies, &cp)
+	}
+
+	nodesWithMeta := toRegionGroupNodesFromIRs(proxies)
+	resolved := ResolveBuiltinPolicyGroups(nodesWithMeta, renderOpts)
+	groups := make([]TemplateGroup, 0, len(resolved.ProxyGroups))
+	for _, g := range resolved.ProxyGroups {
+		groups = append(groups, TemplateGroup{
+			Name:    g.Name,
+			Type:    g.Type,
+			Members: append([]string(nil), g.Proxies...),
+			Options: g.Options,
+		})
+	}
+
+	visOpts := renderOpts
+	visOpts.SmartPreset = resolved.SmartPreset
+	visOpts.EnableRelay = resolved.IsRelay
+	visOut := BuildVisualRulesAndProviders("surge", visOpts)
+
+	rules := make([]TemplateRule, 0, len(visOut.StringRules)+5)
+	rules = append(rules,
+		TemplateRule{Type: "IP-CIDR", Value: "127.0.0.0/8", Policy: "DIRECT"},
+		TemplateRule{Type: "IP-CIDR", Value: "10.0.0.0/8", Policy: "DIRECT"},
+		TemplateRule{Type: "IP-CIDR", Value: "172.16.0.0/12", Policy: "DIRECT"},
+		TemplateRule{Type: "IP-CIDR", Value: "192.168.0.0/16", Policy: "DIRECT"},
+	)
+	for _, line := range visOut.StringRules {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, ";") {
+			continue
+		}
+		parts := strings.Split(trimmed, ",")
+		for i := range parts {
+			parts[i] = strings.TrimSpace(parts[i])
+		}
+		if len(parts) < 2 {
+			continue
+		}
+		rType := strings.ToUpper(parts[0])
+		if rType == "FINAL" || rType == "MATCH" {
+			rules = append(rules, TemplateRule{Type: rType, Policy: parts[1]})
+			continue
+		}
+		if len(parts) < 3 {
+			continue
+		}
+		rules = append(rules, TemplateRule{Type: rType, Value: parts[1], Policy: parts[2]})
+	}
+	rules = append(rules, TemplateRule{Type: "FINAL", Policy: FinalFallbackGroup})
+
+	model := &UnifiedTemplateModel{
+		Proxies: proxies,
+		Groups:  groups,
+		Rules:   rules,
+		Settings: TemplateSettings{
+			ManagedConfigUrl: renderOpts.ManagedConfigUrl,
+			Interval:         renderOpts.Interval,
+			IsChinaClient:    renderOpts.IsChinaClient,
+		},
+	}
 	return RenderEgernFromTemplateModel(model, renderOpts)
 }

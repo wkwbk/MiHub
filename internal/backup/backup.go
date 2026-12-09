@@ -58,6 +58,7 @@ type Service struct {
 	data           *repo.DataRepo
 	guestbook      *repo.GuestbookRepo
 	agent          AgentStateSyncer
+	afterRestore   func(ctx context.Context, settings map[string]any)
 	outboundPolicy netutil.OutboundPolicy
 	webdavOpt      WebdavTestOptions
 	r2Opt          WebdavTestOptions
@@ -89,6 +90,16 @@ func (s *Service) SetOutboundPolicy(policy netutil.OutboundPolicy) {
 	}
 	s.mu.Lock()
 	s.outboundPolicy = policy
+	s.mu.Unlock()
+}
+
+// SetAfterRestoreHook registers a callback invoked after a non-dry-run restore updates settings or agent state.
+func (s *Service) SetAfterRestoreHook(fn func(ctx context.Context, settings map[string]any)) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.afterRestore = fn
 	s.mu.Unlock()
 }
 
@@ -508,6 +519,8 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 				"webdavBackup",
 				"r2Backup",
 				"twoFactor",
+				"github",
+				"githubToken",
 			} {
 				if currentSettings[keepKey] != nil {
 					sanitized[keepKey] = currentSettings[keepKey]
@@ -552,6 +565,19 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 			agentWarning = err.Error()
 		} else {
 			agentRestored = true
+		}
+	}
+
+	if willRestoreSettings || agentRestored {
+		s.mu.RLock()
+		hook := s.afterRestore
+		s.mu.RUnlock()
+		if hook != nil {
+			var latestSettings map[string]any
+			if s.settings != nil {
+				latestSettings, _, _ = s.settings.GetMap(ctx, repo.SettingsKeyMain)
+			}
+			hook(ctx, latestSettings)
 		}
 	}
 

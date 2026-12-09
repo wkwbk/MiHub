@@ -507,13 +507,10 @@ func (s *MasterServer) listManagedCerts() []protocol.ManagedCertInfo {
 }
 
 func (s *MasterServer) queueCertSyncLocked(domain string, certPEM, keyPEM []byte, workerIDs []string, pushAll bool) ([]string, int, error) {
-	now := time.Now()
 	targetSet := make(map[string]struct{})
 	if pushAll {
-		for id, wk := range s.state.Workers {
-			if s.isWorkerOnlineLocked(id, wk, now) {
-				targetSet[id] = struct{}{}
-			}
+		for id := range s.state.Workers {
+			targetSet[id] = struct{}{}
 		}
 	} else {
 		for _, id := range workerIDs {
@@ -529,7 +526,7 @@ func (s *MasterServer) queueCertSyncLocked(domain string, certPEM, keyPEM []byte
 	}
 
 	if len(targetSet) == 0 {
-		return nil, http.StatusBadRequest, fmt.Errorf("没有可分发的在线目标主机")
+		return nil, http.StatusBadRequest, fmt.Errorf("没有可分发的目标主机")
 	}
 
 	targets := make([]string, 0, len(targetSet))
@@ -539,7 +536,7 @@ func (s *MasterServer) queueCertSyncLocked(domain string, certPEM, keyPEM []byte
 	sort.Strings(targets)
 
 	for _, id := range targets {
-		s.pendingCommands[id] = append(s.pendingCommands[id], protocol.WorkerCommand{
+		s.enqueuePendingCommandLocked(id, protocol.WorkerCommand{
 			ID:        fmt.Sprintf("cmd-%d-%s", time.Now().UnixNano(), id),
 			Action:    "sync_cert",
 			Domain:    domain,
@@ -1127,6 +1124,24 @@ func (s *MasterServer) renewDueMasterCerts(ctx context.Context) {
 		resolvedID, _, certToken, _, tokErr := s.resolveCloudflareTokenLocked(c.DNSProviderID, true)
 		s.mu.RUnlock()
 		if tokErr != nil || certToken == "" {
+			errMsg := "Cloudflare DNS API token 未配置或已失效"
+			if tokErr != nil && strings.TrimSpace(tokErr.Error()) != "" {
+				errMsg = tokErr.Error()
+			}
+			s.mu.Lock()
+			if meta := s.state.ManagedCerts[c.Domain]; meta != nil {
+				meta.LastError = errMsg
+				if saveErr := s.saveStateLocked(); saveErr != nil {
+					log.Printf("[master-renew] warn: failed to persist renew token error for %s: %v", c.Domain, saveErr)
+				}
+			}
+			s.mu.Unlock()
+			s.dispatchAlertAsync(
+				"cert_renew_fail:"+c.Domain,
+				"cert_expiring",
+				fmt.Sprintf("TLS 证书自动续期失败 · %s", c.Domain),
+				fmt.Sprintf("域名 %s 自动续期失败：%s", c.Domain, errMsg),
+			)
 			continue
 		}
 		cfClient := s.newCloudflareClient(certToken)
@@ -1149,6 +1164,12 @@ func (s *MasterServer) renewDueMasterCerts(ctx context.Context) {
 				}
 			}
 			s.mu.Unlock()
+			s.dispatchAlertAsync(
+				"cert_renew_fail:"+c.Domain,
+				"cert_expiring",
+				fmt.Sprintf("TLS 证书自动续期失败 · %s", c.Domain),
+				fmt.Sprintf("域名 %s 自动续期失败（剩余 %d 天）：%v", c.Domain, c.DaysLeft, err),
+			)
 			continue
 		}
 
@@ -1167,7 +1188,7 @@ func (s *MasterServer) renewDueMasterCerts(ctx context.Context) {
 				if _, ok := s.state.Workers[wid]; !ok {
 					continue
 				}
-				s.pendingCommands[wid] = append(s.pendingCommands[wid], protocol.WorkerCommand{
+				s.enqueuePendingCommandLocked(wid, protocol.WorkerCommand{
 					ID:        fmt.Sprintf("cmd-%d-%s", time.Now().UnixNano(), wid),
 					Action:    "sync_cert",
 					Domain:    c.Domain,

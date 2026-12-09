@@ -111,6 +111,18 @@ func (s *MasterServer) pruneWorkerFromGlobalResourcesLocked(workerID string) {
 		}
 		b.WorkerIDs = filtered
 	}
+	for _, meta := range s.state.ManagedCerts {
+		if meta == nil || len(meta.TargetWorkerIDs) == 0 {
+			continue
+		}
+		filtered := make([]string, 0, len(meta.TargetWorkerIDs))
+		for _, id := range meta.TargetWorkerIDs {
+			if id != workerID {
+				filtered = append(filtered, id)
+			}
+		}
+		meta.TargetWorkerIDs = filtered
+	}
 }
 
 func (s *MasterServer) normalizeGlobalOutboundSpecLocked(
@@ -868,6 +880,27 @@ func certMatchesDomain(certDomain, sni string) bool {
 	return false
 }
 
+func certCandidateNames(c protocol.CertInfo) []string {
+	seen := make(map[string]struct{}, 1+len(c.DNSNames))
+	out := make([]string, 0, 1+len(c.DNSNames))
+	add := func(raw string) {
+		norm := strings.ToLower(strings.TrimSpace(raw))
+		if norm == "" {
+			return
+		}
+		if _, exists := seen[norm]; exists {
+			return
+		}
+		seen[norm] = struct{}{}
+		out = append(out, norm)
+	}
+	add(c.Domain)
+	for _, san := range c.DNSNames {
+		add(san)
+	}
+	return out
+}
+
 func matchWorkerCert(wk *protocol.WorkerInfo, rawSNI string) (*protocol.CertInfo, string, string) {
 	if wk == nil {
 		return nil, "", "主机不存在"
@@ -885,25 +918,30 @@ func matchWorkerCert(wk *protocol.WorkerInfo, rawSNI string) (*protocol.CertInfo
 	sni := strings.ToLower(strings.TrimSpace(rawSNI))
 	if sni != "" {
 		for i := range usable {
-			if strings.EqualFold(strings.TrimSpace(usable[i].Domain), sni) {
-				cp := usable[i]
-				return &cp, sni, ""
+			for _, candidate := range certCandidateNames(usable[i]) {
+				if candidate == sni {
+					cp := usable[i]
+					return &cp, sni, ""
+				}
 			}
 		}
 		for i := range usable {
-			if certMatchesDomain(usable[i].Domain, sni) {
-				cp := usable[i]
-				return &cp, sni, ""
+			for _, candidate := range certCandidateNames(usable[i]) {
+				if certMatchesDomain(candidate, sni) {
+					cp := usable[i]
+					return &cp, sni, ""
+				}
 			}
 		}
 		return nil, "", fmt.Sprintf("未找到匹配域名 %q 的有效证书", sni)
 	}
 
 	for i := range usable {
-		d := strings.ToLower(strings.TrimSpace(usable[i].Domain))
-		if d != "" && !strings.HasPrefix(d, "*.") {
-			cp := usable[i]
-			return &cp, d, ""
+		for _, candidate := range certCandidateNames(usable[i]) {
+			if candidate != "" && !strings.HasPrefix(candidate, "*.") {
+				cp := usable[i]
+				return &cp, candidate, ""
+			}
 		}
 	}
 	return nil, "", "当前仅存在泛域名证书，请填写具体的 TLS ServerName (SNI) 子域名"

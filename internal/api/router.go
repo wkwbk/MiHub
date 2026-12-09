@@ -224,6 +224,9 @@ func NewRouter(opts RouterOptions) *Router {
 		OutboundPolicy:          opts.OutboundPolicy,
 		RotateSubscriptionToken: rt.RotateSubscriptionToken,
 	})
+	if opts.Backup != nil && opts.Master != nil {
+		opts.Backup.SetAfterRestoreHook(rt.SyncAgentNotifyFromSettings)
+	}
 
 	mux := http.NewServeMux()
 

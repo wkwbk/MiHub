@@ -14,7 +14,7 @@ var (
 	scriptOrHTTPLibRe  = regexp.MustCompile(`(?i)dio|dart|flutter|http-client|okhttp|axios|postman|curl|wget|go-http-client|python|java`)
 	surgeVerRe         = regexp.MustCompile(`(?i)surge(?:\s*-?\s*mac)?/(\d+)`)
 	digitsOnlyRe       = regexp.MustCompile(`^\d+$`)
-	isMetaKeywordRe    = regexp.MustCompile(`(?i)mihomo|mihomo\.party|meta|verge|flclash|flyclash|butterfly|stash|nekoray|nekobox|party|surfboard|sparkle|nyanpasu|karing`)
+	isMetaKeywordRe    = regexp.MustCompile(`(?i)mihomo|mihomo\.party|meta|verge|flclash|flyclash|butterfly|stash|nekoray|nekobox|party|surfboard|sparkle|nyanpasu|karing|nikki`)
 	singboxQueryVerRe  = regexp.MustCompile(`(?i)^v?(\d+)\.(\d+)`)
 	singboxUAVerRe     = regexp.MustCompile(`(?i)(?:sing-box|sfra)[/\s]+v?(\d+)\.(\d+)`)
 	singboxClientVerRe = regexp.MustCompile(`(?i)(?:^|[\s(;])(?:sfa|sfi|sfm|sft)[/\s]+v?(\d+)\.(\d+)`)
@@ -88,18 +88,29 @@ func IsHiddifyAgent(userAgent string) bool {
 
 // DetermineTargetFormat infers target subscription format from query params first, then User-Agent.
 func DetermineTargetFormat(userAgent string, searchParams map[string]string) string {
-	targetFormat := searchParams["target"]
+	targetFormat := strings.TrimSpace(searchParams["target"])
 	if targetFormat == "" {
-		supported := []string{"clash", "singbox", "surge", "loon", "base64", "v2ray", "trojan", "quanx", "egern", "shadowrocket", "nodes"}
+		targetFormat = strings.TrimSpace(searchParams["flag"])
+	}
+	if targetFormat == "" {
+		supported := []string{"clash", "singbox", "sing-box", "surge", "loon", "base64", "v2ray", "trojan", "quanx", "egern", "shadowrocket", "nodes"}
 		for _, f := range supported {
 			if _, ok := searchParams[f]; ok {
-				if f == "v2ray" || f == "trojan" {
+				switch f {
+				case "v2ray", "trojan":
 					targetFormat = "base64"
-				} else {
+				case "sing-box":
+					targetFormat = "singbox"
+				default:
 					targetFormat = f
 				}
 				break
 			}
+		}
+	}
+	if targetFormat == "" {
+		if raw := strings.ToLower(strings.TrimSpace(searchParams["raw"])); raw == "1" || raw == "true" {
+			return "nodes"
 		}
 	}
 
@@ -107,6 +118,9 @@ func DetermineTargetFormat(userAgent string, searchParams map[string]string) str
 		lower := strings.ToLower(targetFormat)
 		if lower == "singbox" || lower == "sing-box" {
 			return "singbox"
+		}
+		if lower == "v2ray" || lower == "trojan" {
+			return "base64"
 		}
 		if lower == "surge" {
 			safeVer := 4
@@ -154,6 +168,7 @@ func DetermineTargetFormat(userAgent string, searchParams map[string]string) str
 		{"sparkle", "clash"},
 		{"clash-nyanpasu", "clash"},
 		{"nyanpasu", "clash"},
+		{"nikki", "clash"},
 		{"karing", "clash"},
 		{"meta", "clash"},
 		{"stash", "clash"},
@@ -167,10 +182,15 @@ func DetermineTargetFormat(userAgent string, searchParams map[string]string) str
 		{"月兔", "clash"},
 		{"sing-box", "singbox"},
 		{"singbox", "singbox"},
+		{"sfra", "singbox"},
 		{"sfa/", "singbox"},
+		{"sfa ", "singbox"},
 		{"sfi/", "singbox"},
+		{"sfi ", "singbox"},
 		{"sfm/", "singbox"},
+		{"sfm ", "singbox"},
 		{"sft/", "singbox"},
+		{"sft ", "singbox"},
 		{"shadowrocket", "base64"},
 		{"v2rayn", "base64"},
 		{"v2rayng", "base64"},

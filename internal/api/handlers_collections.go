@@ -60,10 +60,17 @@ func (rt *Router) handleRuleTemplates(w http.ResponseWriter, r *http.Request) {
 		}
 
 		rawMaps := make([]map[string]any, 0, len(rawList))
-		for _, el := range rawList {
-			if item, ok := el.(map[string]any); ok {
-				rawMaps = append(rawMaps, item)
+		for idx, el := range rawList {
+			item, ok := el.(map[string]any)
+			if !ok || item == nil {
+				writeFailMessage(w, http.StatusBadRequest, fmt.Sprintf("第 %d 个规则模板格式无效", idx+1))
+				return
 			}
+			rawMaps = append(rawMaps, item)
+		}
+		if err := validateRuleTemplateItems(rawMaps); err != nil {
+			writeFailMessage(w, http.StatusBadRequest, err.Error())
+			return
 		}
 		normalized := normalizeRuleTemplateItems(rawMaps, nowISO())
 
@@ -80,6 +87,32 @@ func (rt *Router) handleRuleTemplates(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 	}
+}
+
+func validateRuleTemplateItems(rawItems []map[string]any) error {
+	if len(rawItems) > maxRuleTemplateCount {
+		return fmt.Errorf("规则模板数量不能超过 %d 个", maxRuleTemplateCount)
+	}
+	for idx, item := range rawItems {
+		if item == nil {
+			return fmt.Errorf("第 %d 个规则模板格式无效", idx+1)
+		}
+		label := trimmedStr(item, "name")
+		if label == "" {
+			label = fmt.Sprintf("第 %d 个模板", idx+1)
+		}
+		content := strings.TrimSpace(strVal(item, "content"))
+		if content == "" {
+			return fmt.Errorf("规则模板「%s」内容不能为空", label)
+		}
+		if len(content) > maxRuleTemplateBytes {
+			return fmt.Errorf("规则模板「%s」内容超过 %d KB 限制", label, maxRuleTemplateBytes/1024)
+		}
+		if !ruleTemplateSectionPattern.MatchString(content) {
+			return fmt.Errorf("规则模板「%s」缺少有效的 INI 分段头（如 [custom]、[Proxy Group]、[Rule]）", label)
+		}
+	}
+	return nil
 }
 
 func normalizeRuleTemplateItems(rawItems []map[string]any, now string) []map[string]any {

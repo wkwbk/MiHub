@@ -416,7 +416,7 @@ func (w *workerRuntime) runCommandLoop(ctx context.Context) {
 					res.Message = fmt.Sprintf("issued %s (%s)", info.Domain, info.CertFile)
 				}
 			case "sync_cert":
-				info, err := w.certMgr.InstallCertPEM(c.Domain, []byte(c.CertPEM), []byte(c.KeyPEM))
+				info, err := w.certMgr.InstallMasterManagedCertPEM(c.Domain, []byte(c.CertPEM), []byte(c.KeyPEM))
 				if err != nil {
 					res.OK = false
 					res.Message = err.Error()
