@@ -608,7 +608,7 @@ func (rt *Router) extValidateSubscription(w http.ResponseWriter, r *http.Request
 	res := subscription.FetchSubscription(r.Context(), sub, subscription.FetchSubscriptionOptions{
 		UserAgent:           ua,
 		InsecureSkipVerify:  toBoolFlag(settingsMain["skipCertVerify"]),
-		AllowPrivateForTest: policy.AllowPrivate,
+		AllowPrivate: policy.AllowPrivate,
 		Transport:           policy.Transport,
 	})
 	if !res.Success {
@@ -644,7 +644,7 @@ func (rt *Router) extRefreshSubscriptionItem(ctx context.Context, sub map[string
 		InsecureSkipVerify:  toBoolFlag(settingsMain["skipCertVerify"]),
 		ForceRefresh:        true,
 		PersistRuntime:      true,
-		AllowPrivateForTest: policy.AllowPrivate,
+		AllowPrivate: policy.AllowPrivate,
 		Transport:           policy.Transport,
 	})
 	if !res.Success && useProtectiveFallback && toBoolFlag(sub["enableNodeCache"]) {

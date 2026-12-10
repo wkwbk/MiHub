@@ -217,7 +217,7 @@ func TestOutbounds(ctx context.Context, coreBin string, outbounds []protocol.Out
 			results[i].OK = true
 			results[i].ProbeMode = "skipped"
 		case "freedom":
-			results[i] = probeDirectOutbound(ctx, ob, testURL, opts.Timeout, nowStr, opts.AllowPrivateForTest)
+			results[i] = probeDirectOutbound(ctx, ob, testURL, opts.Timeout, nowStr, opts.AllowPrivate)
 		case "wireguard":
 			results[i] = probeWireGuardOutbound(ctx, core, ob, testURL, opts.Timeout, nowStr)
 		default:
@@ -245,7 +245,7 @@ func TestOutbounds(ctx context.Context, coreBin string, outbounds []protocol.Out
 			Mode:                "geo",
 			TestURL:             testURL,
 			Timeout:             opts.Timeout,
-			AllowPrivateForTest: opts.AllowPrivateForTest,
+			AllowPrivate: opts.AllowPrivate,
 		})
 		for j, idx := range uriIndices {
 			pr := probeResults[j]
@@ -296,7 +296,7 @@ func probeDirectOutbound(ctx context.Context, ob protocol.OutboundSpec, testURL 
 			DialContext: func(dCtx context.Context, _, addr string) (net.Conn, error) {
 				return netutil.SafeDialContext(dCtx, dialNet, addr, netutil.DialOptions{
 					Timeout:             timeout,
-					AllowPrivateForTest: allowPrivate,
+					AllowPrivate: allowPrivate,
 				})
 			},
 		}
@@ -312,7 +312,7 @@ func probeDirectOutbound(ctx context.Context, ob protocol.OutboundSpec, testURL 
 	start := time.Now()
 	resp, err := netutil.SafeFetch(ctx, req, netutil.FetchOptions{
 		Timeout:             timeout,
-		AllowPrivateForTest: allowPrivate,
+		AllowPrivate: allowPrivate,
 		Transport:           customTr,
 	})
 	res.LatencyMs = time.Since(start).Milliseconds()

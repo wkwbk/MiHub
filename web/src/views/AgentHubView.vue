@@ -8,7 +8,6 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Copy,
   Cpu,
   Globe,
   Globe2,
@@ -22,24 +21,7 @@ import {
   Users,
 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
-import {
-  deleteAgentWorker,
-  fetchAgentBalancers,
-  fetchAgentHealth,
-  fetchAgentHosts,
-  fetchAgentInbounds,
-  fetchAgentObservatory,
-  fetchAgentOutbounds,
-  fetchAgentRoutingProfiles,
-  fetchAgentUsers,
-  fetchAgentWorkerOutbounds,
-  fetchAgentWorkers,
-  reconnectAgentWorker,
-  sendAgentWorkerCommand,
-} from '@/lib/agent-api.js';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
-import { Button } from '@/components/ui/button/index.js';
-import { Switch } from '@/components/ui/switch/index.js';
+import { reconnectAgentWorker, sendAgentWorkerCommand } from '@/lib/agent-api.js';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -58,16 +40,17 @@ import UserListTab from '@/components/agents/UserListTab.vue';
 import HostOverridesTab from '@/components/agents/HostOverridesTab.vue';
 import GlobalOutboundsTab from '@/components/agents/GlobalOutboundsTab.vue';
 import RoutingProfilesTab from '@/components/agents/RoutingProfilesTab.vue';
-import { BLURRED_IP_CLASS, getPublicHostText, HIDE_IP_STORAGE_KEY } from '@/components/agents/constants.js';
+import DeleteWorkerModal from '@/components/agents/modals/DeleteWorkerModal.vue';
+import { HIDE_IP_STORAGE_KEY } from '@/components/agents/constants.js';
 import { useAgentEventStream } from '@/composables/useAgentEventStream.js';
+import { useAgentHubData, type AgentRefreshDomain } from '@/composables/useAgentHubData.js';
 import { useScrollableTabs } from '@/composables/useScrollableTabs.js';
 import { useLazyModals } from '@/composables/useLazyModal.js';
 import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
-import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { readRawPreference, writeRawPreference } from '@/utils/local-preference.js';
 import { notifyAppDataStale } from '@/utils/data-stale-bus.js';
 import { ensureAgentUserProfile } from '@/lib/api.js';
-import { useAgentStore, type AgentMainTab, type AgentPanelStreamEvent } from '@/stores/useAgentStore.js';
+import { useAgentStore, type AgentMainTab } from '@/stores/useAgentStore.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
@@ -75,10 +58,8 @@ import type { ProfileConfig } from '@/core/types.js';
 import type {
   BalancerSpec,
   GlobalOutboundSpec,
-  HealthInfo,
   HostOverrideSpec,
   InboundSpec,
-  ObservatoryConfig,
   OutboundSpec,
   RoutingProfileSpec,
   UserInboundLink,
@@ -224,17 +205,6 @@ const boundProfileMap = computed<Record<string, { id: string; name: string; link
 });
 const deleteWorkerModalOpen = ref(false);
 const deleteTargetWorker = ref<WorkerInfo | null>(null);
-const deleteRevokeReconnect = ref(false);
-const deleteUninstallPurge = ref(false);
-const uninstallCmdCopied = ref(false);
-let uninstallCopyTimer: ReturnType<typeof setTimeout> | null = null;
-const deletingWorker = ref(false);
-
-const deleteUninstallCommand = computed(() =>
-  deleteUninstallPurge.value
-    ? 'sudo /usr/local/bin/mihub-worker uninstall --purge'
-    : 'sudo /usr/local/bin/mihub-worker uninstall',
-);
 const domainsTabMounted = ref(activeMainTab.value === 'domains');
 const domainsTabRef = ref<{ refresh: () => Promise<void>; openQuickBindForWorker?: (workerId: string) => void } | null>(
   null,
@@ -283,40 +253,7 @@ function toggleHidePublicIp() {
 }
 
 let unmounted = false;
-let resourceRefreshAbortController: AbortController | null = null;
 let bootAbortController: AbortController | null = null;
-let secondaryAbortController: AbortController | null = null;
-let activeRevalidations = 0;
-const pendingRefreshTimers = new Set<ReturnType<typeof setTimeout>>();
-
-function beginRevalidation() {
-  activeRevalidations += 1;
-  isRevalidating.value = true;
-}
-
-function endRevalidation() {
-  activeRevalidations = Math.max(0, activeRevalidations - 1);
-  if (activeRevalidations === 0) {
-    isRevalidating.value = false;
-  }
-}
-
-function scheduleDelayedRefresh(delayMs: number) {
-  const timer = setTimeout(() => {
-    pendingRefreshTimers.delete(timer);
-    if (!unmounted) {
-      void refreshDomains(['workers', 'health']);
-    }
-  }, delayMs);
-  pendingRefreshTimers.add(timer);
-}
-
-function abortInFlightResourceRefresh() {
-  if (resourceRefreshAbortController) {
-    resourceRefreshAbortController.abort();
-    resourceRefreshAbortController = null;
-  }
-}
 
 const anyModalOpen = computed(
   () =>
@@ -391,399 +328,50 @@ const probeCoreSummary = computed(() => {
   return health.value?.probeCore || '';
 });
 
-async function refreshHealthOnly() {
-  try {
-    const hRes = await fetchAgentHealth<HealthInfo>();
-    if (hRes) health.value = hRes;
-  } catch {
-    // ignore background health refresh errors
-  }
-}
-
 function setFlash(msg: string, isError = false) {
   if (!msg) return;
   toastStore.showToast(msg, isError ? 'error' : 'success');
 }
 
-async function loadConfig(force = false) {
-  try {
-    await agentStore.loadConfig(force);
-  } catch (err) {
-    if (!unmounted) {
-      setFlash(err instanceof Error ? err.message : String(err), true);
-    }
-  }
-}
-
-async function loadWorkerNetworkConfig(workerId: string) {
-  if (!workerId) {
-    return;
-  }
-  try {
-    const oRes = await fetchAgentWorkerOutbounds<{ success: boolean; outbounds?: OutboundSpec[] }>(workerId);
-    if (unmounted) return;
-    agentStore.setWorkerOutbounds(workerId, Array.isArray(oRes.outbounds) ? oRes.outbounds : []);
-  } catch (err) {
-    if (!unmounted) {
-      setFlash(err instanceof Error ? err.message : String(err), true);
-    }
-  }
-}
-
-type AgentRefreshDomain =
-  | 'workers'
-  | 'inbounds'
-  | 'users'
-  | 'hosts'
-  | 'outbounds'
-  | 'routing'
-  | 'balancers'
-  | 'observatory'
-  | 'health'
-  | 'workerOutbounds';
-
-async function loadSecondaryResources(signal?: AbortSignal, skipDomains: ReadonlySet<AgentRefreshDomain> = new Set()) {
-  try {
-    const needUsers = !skipDomains.has('users');
-    const needHosts = !skipDomains.has('hosts');
-    const needOutbounds = !skipDomains.has('outbounds');
-    const needRouting = !skipDomains.has('routing');
-    const needBalancers = !skipDomains.has('balancers');
-    const needObservatory = !skipDomains.has('observatory');
-
-    const [uRes, hostRes, gobRes, rpRes, balRes, obsRes] = await Promise.all([
-      needUsers
-        ? fetchAgentUsers<{ success: boolean; users?: UserSpec[] }>(signal).catch(() => ({
-            success: false,
-            users: undefined,
-          }))
-        : Promise.resolve({ success: false, users: undefined }),
-      needHosts
-        ? fetchAgentHosts<{ success: boolean; hosts?: HostOverrideSpec[] }>(signal).catch(() => ({
-            success: false,
-            hosts: undefined,
-          }))
-        : Promise.resolve({ success: false, hosts: undefined }),
-      needOutbounds
-        ? fetchAgentOutbounds<{ success: boolean; outbounds?: GlobalOutboundSpec[] }>(signal).catch(() => ({
-            success: false,
-            outbounds: undefined,
-          }))
-        : Promise.resolve({ success: false, outbounds: undefined }),
-      needRouting
-        ? fetchAgentRoutingProfiles<{ success: boolean; profiles?: RoutingProfileSpec[] }>(signal).catch(() => ({
-            success: false,
-            profiles: undefined,
-          }))
-        : Promise.resolve({ success: false, profiles: undefined }),
-      needBalancers
-        ? fetchAgentBalancers<{ success: boolean; balancers?: BalancerSpec[] }>(signal).catch(() => ({
-            success: false,
-            balancers: undefined,
-          }))
-        : Promise.resolve({ success: false, balancers: undefined }),
-      needObservatory
-        ? fetchAgentObservatory<{ success: boolean; observatory?: ObservatoryConfig }>().catch(() => ({
-            success: false,
-            observatory: undefined,
-          }))
-        : Promise.resolve({ success: false, observatory: undefined }),
-    ]);
-
-    if (signal?.aborted || unmounted) return;
-    if (Array.isArray(uRes.users)) users.value = uRes.users;
-    if (Array.isArray(hostRes.hosts)) hostOverrides.value = hostRes.hosts;
-    if (Array.isArray(gobRes.outbounds)) globalOutbounds.value = gobRes.outbounds;
-    if (Array.isArray(rpRes.profiles)) routingProfiles.value = rpRes.profiles;
-    if (Array.isArray(balRes.balancers)) balancers.value = balRes.balancers;
-    if (obsRes.observatory) observatory.value = obsRes.observatory;
-    secondaryLoaded.value = true;
-  } catch {
-    // Background secondary hydration is best-effort
-  }
-}
-
-async function refreshDomains(
-  domains: AgentRefreshDomain[],
-  options: { showMainLoading?: boolean; signal?: AbortSignal } = {},
-) {
-  if (domains.length === 0) return;
-  const want = new Set(domains);
-  const { showMainLoading = false, signal } = options;
-
-  if (showMainLoading) {
-    loadingData.value = true;
-  } else {
-    beginRevalidation();
-  }
-
-  try {
-    const workersPromise = want.has('workers')
-      ? fetchAgentWorkers<{ success: boolean; workers?: WorkerInfo[]; groups?: string[] }>(signal)
-      : Promise.resolve(null);
-    const inboundsPromise = want.has('inbounds')
-      ? fetchAgentInbounds<{ success: boolean; inbounds?: InboundSpec[] }>(signal)
-      : Promise.resolve(null);
-    const usersPromise = want.has('users')
-      ? fetchAgentUsers<{ success: boolean; users?: UserSpec[] }>(signal).catch(() => ({
-          success: false,
-          users: undefined,
-        }))
-      : Promise.resolve(null);
-    const hostsPromise = want.has('hosts')
-      ? fetchAgentHosts<{ success: boolean; hosts?: HostOverrideSpec[] }>(signal).catch(() => ({
-          success: false,
-          hosts: undefined,
-        }))
-      : Promise.resolve(null);
-    const outboundsPromise = want.has('outbounds')
-      ? fetchAgentOutbounds<{ success: boolean; outbounds?: GlobalOutboundSpec[] }>(signal).catch(() => ({
-          success: false,
-          outbounds: undefined,
-        }))
-      : Promise.resolve(null);
-    const routingPromise = want.has('routing')
-      ? fetchAgentRoutingProfiles<{ success: boolean; profiles?: RoutingProfileSpec[] }>(signal).catch(() => ({
-          success: false,
-          profiles: undefined,
-        }))
-      : Promise.resolve(null);
-    const balancersPromise = want.has('balancers')
-      ? fetchAgentBalancers<{ success: boolean; balancers?: BalancerSpec[] }>(signal).catch(() => ({
-          success: false,
-          balancers: undefined,
-        }))
-      : Promise.resolve(null);
-    const observatoryPromise = want.has('observatory')
-      ? fetchAgentObservatory<{ success: boolean; observatory?: ObservatoryConfig }>().catch(() => ({
-          success: false,
-          observatory: undefined,
-        }))
-      : Promise.resolve(null);
-    const healthPromise = want.has('health') ? fetchAgentHealth<HealthInfo>().catch(() => null) : Promise.resolve(null);
-
-    const [wRes, iRes, uRes, hostRes, gobRes, rpRes, balRes, obsRes, hRes] = await Promise.all([
-      workersPromise,
-      inboundsPromise,
-      usersPromise,
-      hostsPromise,
-      outboundsPromise,
-      routingPromise,
-      balancersPromise,
-      observatoryPromise,
-      healthPromise,
-    ]);
-
-    if (signal?.aborted || unmounted) {
-      return;
-    }
-
-    if (hRes) health.value = hRes;
-    if (wRes) {
-      workers.value = Array.isArray(wRes.workers) ? wRes.workers : [];
-      if (Array.isArray(wRes.groups)) {
-        workerGroups.value = wRes.groups;
-      }
-      agentStore.syncSelectedWorker(workers.value);
-    }
-    if (iRes) {
-      inbounds.value = Array.isArray(iRes.inbounds) ? iRes.inbounds : [];
-    }
-    if (uRes && Array.isArray(uRes.users)) {
-      users.value = uRes.users;
-    }
-    if (hostRes && Array.isArray(hostRes.hosts)) {
-      hostOverrides.value = hostRes.hosts;
-    }
-    if (gobRes && Array.isArray(gobRes.outbounds)) {
-      globalOutbounds.value = gobRes.outbounds;
-    }
-    if (rpRes && Array.isArray(rpRes.profiles)) {
-      routingProfiles.value = rpRes.profiles;
-    }
-    if (balRes && Array.isArray(balRes.balancers)) {
-      balancers.value = balRes.balancers;
-    }
-    if (obsRes && obsRes.observatory) {
-      observatory.value = obsRes.observatory;
-    }
-    if (
-      want.has('users') &&
-      want.has('hosts') &&
-      want.has('outbounds') &&
-      want.has('routing') &&
-      want.has('balancers') &&
-      want.has('observatory')
-    ) {
-      secondaryLoaded.value = true;
-    }
-
-    if (want.has('workerOutbounds') && hostDetailOpen.value && selectedWorker.value) {
-      await loadWorkerNetworkConfig(selectedWorker.value.id);
-    }
-  } catch (err) {
-    if (!signal?.aborted && !unmounted) {
-      setFlash(err instanceof Error ? err.message : String(err), true);
-    }
-  } finally {
-    if (showMainLoading) {
-      loadingData.value = false;
-    } else {
-      endRevalidation();
-    }
-  }
-}
-
-async function refreshAll() {
-  const domains: AgentRefreshDomain[] = [
-    'workers',
-    'inbounds',
-    'users',
-    'hosts',
-    'outbounds',
-    'routing',
-    'balancers',
-    'observatory',
-    'health',
-  ];
-  if (hostDetailOpen.value) {
-    domains.push('workerOutbounds');
-  }
-  await refreshDomains(domains, { showMainLoading: true });
-  if (activeMainTab.value === 'domains') {
-    await domainsTabRef.value?.refresh();
-  }
-}
-
-function applyStreamWorkers(payload: AgentPanelStreamEvent) {
-  agentStore.applyStreamWorkers(payload);
-}
-
-async function silentRefreshResources(force = false) {
-  if (
-    !endpoint.value ||
-    (!force && resourceRefreshAbortController !== null) ||
-    loadingData.value ||
-    anyModalOpen.value ||
-    !isPageVisible.value
-  ) {
-    return;
-  }
-  abortInFlightResourceRefresh();
-  const controller = new AbortController();
-  const { signal } = controller;
-  resourceRefreshAbortController = controller;
-  const tab = activeMainTab.value;
-  try {
-    const emptyResult = <T extends Record<string, unknown>>(fallback: T): Promise<T> => Promise.resolve(fallback);
-    const needInbounds = tab === 'hosts' || tab === 'inbounds' || tab === 'users' || tab === 'endpoints';
-    const inboundsReq = needInbounds
-      ? fetchAgentInbounds<{ success: boolean; inbounds?: InboundSpec[] }>(signal)
-      : emptyResult<{ success: boolean; inbounds?: InboundSpec[] }>({ success: false });
-    const usersReq =
-      tab === 'users'
-        ? fetchAgentUsers<{ success: boolean; users?: UserSpec[] }>(signal).catch(() => ({
-            success: false,
-            users: undefined,
-          }))
-        : emptyResult<{ success: boolean; users?: UserSpec[] }>({ success: false, users: undefined });
-    const hostsReq =
-      tab === 'endpoints'
-        ? fetchAgentHosts<{ success: boolean; hosts?: HostOverrideSpec[] }>(signal).catch(() => ({
-            success: false,
-            hosts: undefined,
-          }))
-        : emptyResult<{ success: boolean; hosts?: HostOverrideSpec[] }>({ success: false, hosts: undefined });
-    const outboundsReq =
-      tab === 'outbounds'
-        ? fetchAgentOutbounds<{ success: boolean; outbounds?: GlobalOutboundSpec[] }>(signal).catch(() => ({
-            success: false,
-            outbounds: undefined,
-          }))
-        : emptyResult<{ success: boolean; outbounds?: GlobalOutboundSpec[] }>({
-            success: false,
-            outbounds: undefined,
-          });
-    const routingReq =
-      tab === 'routing'
-        ? fetchAgentRoutingProfiles<{ success: boolean; profiles?: RoutingProfileSpec[] }>(signal).catch(() => ({
-            success: false,
-            profiles: undefined,
-          }))
-        : emptyResult<{ success: boolean; profiles?: RoutingProfileSpec[] }>({
-            success: false,
-            profiles: undefined,
-          });
-    const balancersReq =
-      tab === 'routing'
-        ? fetchAgentBalancers<{ success: boolean; balancers?: BalancerSpec[] }>(signal).catch(() => ({
-            success: false,
-            balancers: undefined,
-          }))
-        : emptyResult<{ success: boolean; balancers?: BalancerSpec[] }>({
-            success: false,
-            balancers: undefined,
-          });
-
-    const [iRes, uRes, hostRes, gobRes, rpRes, balRes] = await Promise.all([
-      inboundsReq,
-      usersReq,
-      hostsReq,
-      outboundsReq,
-      routingReq,
-      balancersReq,
-    ]);
-    if (signal.aborted || resourceRefreshAbortController !== controller) {
-      return;
-    }
-    if (Array.isArray(iRes.inbounds)) {
-      inbounds.value = iRes.inbounds;
-    }
-    if (Array.isArray(uRes.users)) {
-      users.value = uRes.users;
-    }
-    if (Array.isArray(hostRes.hosts)) {
-      hostOverrides.value = hostRes.hosts;
-    }
-    if (Array.isArray(gobRes.outbounds)) {
-      globalOutbounds.value = gobRes.outbounds;
-    }
-    if (Array.isArray(rpRes.profiles)) {
-      routingProfiles.value = rpRes.profiles;
-    }
-    if (Array.isArray(balRes.balancers)) {
-      balancers.value = balRes.balancers;
-    }
-  } catch {
-    // Silent background refresh avoids overwriting active flash banners
-  } finally {
-    if (resourceRefreshAbortController === controller) {
-      resourceRefreshAbortController = null;
-    }
-  }
-}
-
-async function revalidateOnReturn() {
-  if (!endpoint.value || unmounted) return;
-  beginRevalidation();
-  try {
-    const tasks: Array<Promise<unknown>> = [silentRefreshResources(true), refreshHealthOnly()];
-    if (!liveEnabled.value) {
-      tasks.push(refreshDomains(['workers']));
-    }
-    if (hostDetailOpen.value && selectedWorker.value) {
-      tasks.push(loadWorkerNetworkConfig(selectedWorker.value.id));
-    }
-    if (!secondaryLoaded.value) {
-      secondaryAbortController?.abort();
-      secondaryAbortController = new AbortController();
-      tasks.push(loadSecondaryResources(secondaryAbortController.signal));
-    }
-    await Promise.all(tasks);
-  } finally {
-    endRevalidation();
-  }
-}
+const {
+  scheduleDelayedRefresh,
+  abortInFlightResourceRefresh,
+  startSecondaryRefresh,
+  cleanupPendingDataTasks,
+  refreshHealthOnly,
+  loadConfig,
+  loadWorkerNetworkConfig,
+  refreshDomains,
+  refreshAll,
+  applyStreamWorkers,
+  silentRefreshResources,
+  revalidateOnReturn,
+} = useAgentHubData({
+  agentStore,
+  endpoint,
+  liveEnabled,
+  loadingData,
+  isRevalidating,
+  secondaryLoaded,
+  activeMainTab,
+  hostDetailOpen,
+  anyModalOpen,
+  selectedWorker,
+  isPageVisible: () => isPageVisible.value,
+  isUnmounted: () => unmounted,
+  setFlash,
+  refreshDomainsTab: () => domainsTabRef.value?.refresh(),
+  health,
+  workers,
+  workerGroups,
+  inbounds,
+  users,
+  hostOverrides,
+  globalOutbounds,
+  routingProfiles,
+  balancers,
+  observatory,
+});
 
 const { sseStatus, isPageVisible, closeEventStream, handleVisibilityChange } = useAgentEventStream({
   initialLoaded,
@@ -1048,68 +636,16 @@ async function handleReconnectWorker(wk: WorkerInfo) {
 
 function openDeleteWorkerModal(wk: WorkerInfo) {
   deleteTargetWorker.value = wk;
-  deleteRevokeReconnect.value = Boolean(wk.online && wk.connectionMode !== 'dial');
-  deleteUninstallPurge.value = false;
-  uninstallCmdCopied.value = false;
-  if (uninstallCopyTimer) {
-    clearTimeout(uninstallCopyTimer);
-    uninstallCopyTimer = null;
-  }
   deleteWorkerModalOpen.value = true;
 }
 
-async function copyDeleteUninstallCommand() {
-  const ok = await copyTextToClipboard(deleteUninstallCommand.value);
-  if (ok) {
-    uninstallCmdCopied.value = true;
-    if (uninstallCopyTimer) clearTimeout(uninstallCopyTimer);
-    uninstallCopyTimer = setTimeout(() => {
-      uninstallCmdCopied.value = false;
-      uninstallCopyTimer = null;
-    }, 1800);
-    setFlash(t('agents.hub.removeWorkerUninstallCopied'));
-  } else {
-    setFlash(t('agents.hub.removeWorkerUninstallCopyFailed'), true);
+async function handleWorkerDeleted(workerId: string) {
+  deleteTargetWorker.value = null;
+  if (selectedWorkerId.value === workerId) {
+    selectedWorkerId.value = '';
+    hostDetailOpen.value = false;
   }
-}
-
-async function confirmDeleteWorker() {
-  const target = deleteTargetWorker.value;
-  if (!target) return;
-  deletingWorker.value = true;
-  try {
-    const revoke = target.connectionMode !== 'dial' && deleteRevokeReconnect.value;
-    const res = await deleteAgentWorker<{
-      success: boolean;
-      revoked?: boolean;
-      deletedInboundsCount?: number;
-      removedNodesCount?: number;
-      error?: string;
-    }>(target.id, { revoke });
-    if (!res.success) {
-      setFlash(res.error || t('agents.hub.removeWorkerFailed'), true);
-      return;
-    }
-    deleteWorkerModalOpen.value = false;
-    deleteTargetWorker.value = null;
-    deleteRevokeReconnect.value = false;
-    if (selectedWorkerId.value === target.id) {
-      selectedWorkerId.value = '';
-      hostDetailOpen.value = false;
-    }
-    setFlash(
-      t(res.revoked ? 'agents.hub.removeWorkerSuccessRevoked' : 'agents.hub.removeWorkerSuccess', {
-        name: target.name,
-        inbounds: res.deletedInboundsCount ?? 0,
-        nodes: res.removedNodesCount ?? 0,
-      }),
-    );
-    await refreshAll();
-  } catch (err) {
-    setFlash(err instanceof Error ? err.message : String(err), true);
-  } finally {
-    deletingWorker.value = false;
-  }
+  await refreshAll();
 }
 
 let cancelModalPrefetch = () => {};
@@ -1166,7 +702,6 @@ onMounted(async () => {
     if (endpoint.value) {
       void ensureCoreCapabilitiesLoaded();
       bootAbortController = new AbortController();
-      secondaryAbortController = new AbortController();
 
       const tab = activeMainTab.value;
       const criticalDomains: AgentRefreshDomain[] = ['workers', 'inbounds', 'health'];
@@ -1180,7 +715,7 @@ onMounted(async () => {
         criticalDomains.push('routing', 'balancers', 'observatory');
       }
 
-      void loadSecondaryResources(secondaryAbortController.signal, new Set(criticalDomains));
+      void startSecondaryRefresh(new Set(criticalDomains));
       await refreshDomains(criticalDomains, { showMainLoading: true, signal: bootAbortController.signal });
       if (!unmounted && !bootAbortController.signal.aborted) {
         initialLoaded.value = true;
@@ -1200,21 +735,8 @@ onUnmounted(() => {
   cancelModalPrefetch();
   bootAbortController?.abort();
   bootAbortController = null;
-  secondaryAbortController?.abort();
-  secondaryAbortController = null;
-  abortInFlightResourceRefresh();
+  cleanupPendingDataTasks();
   closeEventStream();
-  for (const timer of pendingRefreshTimers) {
-    clearTimeout(timer);
-  }
-  pendingRefreshTimers.clear();
-  activeRevalidations = 0;
-  loadingData.value = false;
-  isRevalidating.value = false;
-  if (uninstallCopyTimer) {
-    clearTimeout(uninstallCopyTimer);
-    uninstallCopyTimer = null;
-  }
   if (typeof document !== 'undefined') {
     document.removeEventListener('visibilitychange', handleVisibilityChange);
   }
@@ -1923,81 +1445,12 @@ onUnmounted(() => {
       :profile="copyLinkProfile"
       :token="settingsStore.config?.profileToken || ''"
     />
-    <Dialog v-model:open="deleteWorkerModalOpen">
-      <DialogContent :aria-describedby="undefined" size="sm">
-        <DialogHeader>
-          <DialogTitle class="text-base font-semibold text-fg">{{ t('agents.hub.removeWorkerTitle') }}</DialogTitle>
-        </DialogHeader>
-        <div class="modal-scrollbar grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
-          <div class="space-y-2.5 text-xs">
-            <p class="text-fg">
-              {{ t('agents.hub.removeWorkerConfirmPrefix') }}
-              <strong class="font-semibold">{{ deleteTargetWorker?.name }}</strong>
-              <span class="font-mono text-fg-muted">
-                (<span
-                  :class="hidePublicIp && deleteTargetWorker?.publicHost?.trim() ? BLURRED_IP_CLASS : ''"
-                  class="inline-block"
-                  >{{ getPublicHostText(deleteTargetWorker?.publicHost) }}</span
-                >)
-              </span>
-              {{ t('agents.hub.removeWorkerConfirmSuffix') }}
-            </p>
-            <div v-if="deleteTargetWorker?.online" class="callout-warning">
-              {{ t('agents.hub.removeWorkerOnlineWarning') }}
-            </div>
-            <div
-              v-if="deleteTargetWorker && deleteTargetWorker.connectionMode !== 'dial'"
-              class="rounded-md border border-line bg-inset p-2.5 space-y-2"
-            >
-              <div class="space-y-1">
-                <label class="flex items-center justify-between gap-3 cursor-pointer">
-                  <span class="text-xs font-medium text-fg">{{ t('agents.hub.removeWorkerRevokeLabel') }}</span>
-                  <Switch v-model="deleteRevokeReconnect" />
-                </label>
-                <p class="text-[11px] text-fg-muted leading-relaxed">
-                  {{ t('agents.hub.removeWorkerRevokeHint') }}
-                </p>
-              </div>
-              <div class="border-t border-line/70 pt-2 space-y-1.5">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-xs font-medium text-fg">{{ t('agents.hub.removeWorkerUninstallTitle') }}</span>
-                  <button
-                    class="inline-flex h-6 px-2 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-surface text-[11px] font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors shrink-0"
-                    data-testid="copy-uninstall-cmd-btn"
-                    type="button"
-                    @click="copyDeleteUninstallCommand"
-                  >
-                    <Check v-if="uninstallCmdCopied" class="h-3 w-3 text-tone-success" />
-                    <Copy v-else class="h-3 w-3" />
-                    <span>{{ uninstallCmdCopied ? t('agents.hub.copied') : t('agents.hub.copy') }}</span>
-                  </button>
-                </div>
-                <pre
-                  class="overflow-x-auto rounded-md border border-line bg-surface px-2.5 py-2 font-mono text-[11px] text-fg select-all whitespace-pre"
-                  data-testid="remove-worker-uninstall-cmd"
-                  >{{ deleteUninstallCommand }}</pre>
-                <label class="flex items-center justify-between gap-3 cursor-pointer pt-0.5">
-                  <span class="text-[11px] text-fg-muted">{{ t('agents.hub.removeWorkerUninstallPurgeLabel') }}</span>
-                  <Switch v-model="deleteUninstallPurge" />
-                </label>
-              </div>
-            </div>
-            <div class="callout-danger">
-              {{ t('agents.hub.removeWorkerDangerBefore', { count: deleteTargetWorker?.inboundsCount ?? 0 })
-              }}<code class="px-1 py-0.5 rounded bg-hover">agent:*</code>{{ t('agents.hub.removeWorkerDangerAfter') }}
-            </div>
-          </div>
-        </div>
-        <DialogFooter>
-          <Button type="button" variant="secondary" @click="deleteWorkerModalOpen = false"
-            >{{ t('agents.hub.cancel') }}
-          </Button>
-          <Button :disabled="deletingWorker" type="button" variant="danger" @click="confirmDeleteWorker">
-            <Loader2 v-if="deletingWorker" class="h-3.5 w-3.5 animate-spin shrink-0" />
-            <span>{{ t('agents.hub.confirmRemove') }}</span>
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <DeleteWorkerModal
+      v-model:show="deleteWorkerModalOpen"
+      :hide-public-ip="hidePublicIp"
+      :worker="deleteTargetWorker"
+      @deleted="handleWorkerDeleted"
+      @flash="setFlash"
+    />
   </div>
 </template>

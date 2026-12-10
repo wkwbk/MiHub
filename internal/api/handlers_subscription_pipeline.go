@@ -589,7 +589,7 @@ func (rt *Router) collectAndBuildSubscription(
 		InsecureSkipVerify:  toBoolFlag(settingsMain["skipCertVerify"]),
 		ForceRefresh:        forceRefresh,
 		PersistRuntime:      true,
-		AllowPrivateForTest: policy.AllowPrivate,
+		AllowPrivate: policy.AllowPrivate,
 		Transport:           policy.Transport,
 	})
 	fetchBySubID := make(map[string]subscription.FetchSubscriptionResult, len(remoteSubs))

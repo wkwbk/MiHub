@@ -362,7 +362,7 @@ func writeProxyProtocolHeader(conn net.Conn, xver int) error {
 
 func safeDialReality(ctx context.Context, host string, port int, allowPrivate bool) (net.Conn, string, bool, error) {
 	ip, err := netutil.ResolveSafeIP(ctx, "tcp", host, netutil.DialOptions{
-		AllowPrivateForTest: allowPrivate,
+		AllowPrivate: allowPrivate,
 		ExtraIPCheck: func(candidate net.IP) error {
 			if isCloudflareIP(candidate) {
 				return errCloudflareTargetExcluded

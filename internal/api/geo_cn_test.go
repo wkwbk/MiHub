@@ -101,7 +101,7 @@ func TestSubscriptionNotificationCNGeoRefinement(t *testing.T) {
 		IPAPIEndpoint:   ipAPISrv.URL,
 		TelegramBaseURL: tgSrv.URL,
 	})
-	fetchCfg := geoip.FetchConfig{AllowPrivateForTest: true}
+	fetchCfg := geoip.FetchConfig{AllowPrivate: true}
 	rt.probe.geo = geoip.NewClient(geoip.ClientOptions{
 		Cache:           cacheRepo,
 		BatchProvider:   &geoip.IPAPIBatchProvider{Endpoint: ipAPISrv.URL, Fetch: fetchCfg},

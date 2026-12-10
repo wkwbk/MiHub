@@ -271,7 +271,7 @@ func TestFormatCityDisplay(t *testing.T) {
 }
 
 func TestClientLookupClient(t *testing.T) {
-	fetchCfg := FetchConfig{AllowPrivateForTest: true}
+	fetchCfg := FetchConfig{AllowPrivate: true}
 
 	t.Run("CN IPv4 refined by pconline and cached 24h while keeping node_inspect_ip untouched", func(t *testing.T) {
 		cache := newMemCache()

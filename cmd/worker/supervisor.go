@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +13,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/sysmon"
+	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
 
@@ -181,7 +181,7 @@ func xrayZipAssetName(goos, goarch string) (string, error) {
 	return releaseutil.XrayZipAssetName(goos, goarch)
 }
 
-var workerDownloadHTTPClient = &http.Client{Timeout: 90 * time.Second}
+var workerDownloadHTTPClient = netutil.NewPooledHTTPClient(90 * time.Second)
 
 func (s *XraySupervisor) UpgradeXray(ctx context.Context, proxyPrefix string) (string, error) {
 	assetName, err := xrayZipAssetName(runtime.GOOS, runtime.GOARCH)

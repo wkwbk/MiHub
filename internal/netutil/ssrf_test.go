@@ -77,7 +77,7 @@ func TestSafeFetchRedirectsAndPrivateRedirectRejection(t *testing.T) {
 	req, _ := http.NewRequest(http.MethodGet, srv.URL+"/start", nil)
 	if resp, err := SafeFetch(context.Background(), req, FetchOptions{
 		MaxRedirects:        3,
-		AllowPrivateForTest: true,
+		AllowPrivate: true,
 	}); err == nil {
 		resp.Body.Close()
 		t.Fatal("expected >3 redirects to fail")
@@ -98,7 +98,7 @@ func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func TestSafeFetchStrictRedirectBlockingAndCredentialStripping(t *testing.T) {
-	// 1. Strict SSRF (AllowPrivateForTest: false) rejects redirects to private IPs / non-HTTP schemes.
+	// 1. Strict SSRF (AllowPrivate: false) rejects redirects to private IPs / non-HTTP schemes.
 	for _, badTarget := range []string{
 		"http://127.0.0.1/secret",
 		"http://169.254.169.254/latest/meta-data",
@@ -114,7 +114,7 @@ func TestSafeFetchStrictRedirectBlockingAndCredentialStripping(t *testing.T) {
 		})
 		req, _ := http.NewRequest(http.MethodGet, "https://example.com/start", nil)
 		resp, err := SafeFetch(context.Background(), req, FetchOptions{
-			AllowPrivateForTest: false,
+			AllowPrivate: false,
 			Transport:           tr,
 		})
 		if err == nil {
@@ -147,7 +147,7 @@ func TestSafeFetchStrictRedirectBlockingAndCredentialStripping(t *testing.T) {
 	req.Header.Set("Cookie", "sid=xyz")
 	req.Header.Set("X-Custom", "keep-me")
 	resp, err := SafeFetch(context.Background(), req, FetchOptions{
-		AllowPrivateForTest: false,
+		AllowPrivate: false,
 		Transport:           crossHostTr,
 	})
 	if err != nil {
@@ -183,7 +183,7 @@ func TestSafeFetchStrictRedirectBlockingAndCredentialStripping(t *testing.T) {
 	req2.Header.Set("Authorization", "Bearer top-secret")
 	req2.Header.Set("Cookie", "sid=xyz")
 	resp2, err := SafeFetch(context.Background(), req2, FetchOptions{
-		AllowPrivateForTest: false,
+		AllowPrivate: false,
 		Transport:           downgradeTr,
 	})
 	if err != nil {
@@ -214,7 +214,7 @@ func TestSafeFetchStrictRedirectBlockingAndCredentialStripping(t *testing.T) {
 	req3, _ := http.NewRequest(http.MethodGet, "https://a.example/start", nil)
 	req3.Header.Set("Authorization", "Bearer top-secret")
 	resp3, err := SafeFetch(context.Background(), req3, FetchOptions{
-		AllowPrivateForTest: false,
+		AllowPrivate: false,
 		Transport:           sameOriginTr,
 	})
 	if err != nil {
@@ -262,7 +262,7 @@ func TestSafeFetchStrictRedirectBlockingAndCredentialStripping(t *testing.T) {
 	})
 	req4, _ := http.NewRequest(http.MethodPost, "https://a.example/step1", strings.NewReader(`{"hello":"world"}`))
 	resp4, err := SafeFetch(context.Background(), req4, FetchOptions{
-		AllowPrivateForTest: false,
+		AllowPrivate: false,
 		Transport:           postRedirTr,
 	})
 	if err != nil {
@@ -303,7 +303,7 @@ func TestResolveSafeIPAndSafeDialContext(t *testing.T) {
 	}
 
 	if _, err := SafeDialContext(ctx, "tcp", "127.0.0.1:1", DialOptions{}); !errors.Is(err, ErrPrivateIP) {
-		t.Fatalf("expected SafeDialContext to reject loopback without AllowPrivateForTest, got %v", err)
+		t.Fatalf("expected SafeDialContext to reject loopback without AllowPrivate, got %v", err)
 	}
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -320,9 +320,9 @@ func TestResolveSafeIPAndSafeDialContext(t *testing.T) {
 		}
 	}()
 
-	conn, err := SafeDialContext(ctx, "tcp", ln.Addr().String(), DialOptions{AllowPrivateForTest: true})
+	conn, err := SafeDialContext(ctx, "tcp", ln.Addr().String(), DialOptions{AllowPrivate: true})
 	if err != nil {
-		t.Fatalf("expected AllowPrivateForTest SafeDialContext to succeed, got %v", err)
+		t.Fatalf("expected AllowPrivate SafeDialContext to succeed, got %v", err)
 	}
 	_ = conn.Close()
 	<-done
@@ -338,14 +338,14 @@ func TestOutboundPolicyApplyToFetch(t *testing.T) {
 
 	// Zero policy preserves opts unchanged
 	zero := (OutboundPolicy{}).ApplyToFetch(FetchOptions{Timeout: 5 * time.Second})
-	if zero.AllowPrivateForTest || zero.Transport != nil || zero.Timeout != 5*time.Second {
+	if zero.AllowPrivate || zero.Transport != nil || zero.Timeout != 5*time.Second {
 		t.Fatalf("unexpected zero policy application: %+v", zero)
 	}
 
-	// Policy populates AllowPrivateForTest and nil Transport
+	// Policy populates AllowPrivate and nil Transport
 	applied := (OutboundPolicy{AllowPrivate: true, Transport: trPolicy}).ApplyToFetch(FetchOptions{Timeout: 5 * time.Second})
-	if !applied.AllowPrivateForTest || applied.Transport == nil {
-		t.Fatalf("expected policy to populate AllowPrivateForTest and Transport, got %+v", applied)
+	if !applied.AllowPrivate || applied.Transport == nil {
+		t.Fatalf("expected policy to populate AllowPrivate and Transport, got %+v", applied)
 	}
 
 	// Existing explicit Transport on FetchOptions takes precedence
@@ -393,7 +393,7 @@ func TestSafeFetchMultiHopRedirectHeaderStripping(t *testing.T) {
 	req.Header.Set("X-MiHub-Secret", "wh-secret")
 	req.Header.Set("X-Custom", "keep-me")
 	resp, err := SafeFetch(context.Background(), req, FetchOptions{
-		AllowPrivateForTest: false,
+		AllowPrivate: false,
 		Transport:           multiHopTr,
 	})
 	if err != nil {
@@ -449,7 +449,7 @@ func TestSafeFetchMultiHopRedirectHeaderStripping(t *testing.T) {
 	req2.Header.Set("Cookie", "sid=xyz")
 	req2.Header.Set("X-MiHub-Secret", "wh-secret")
 	resp2, err := SafeFetch(context.Background(), req2, FetchOptions{
-		AllowPrivateForTest: false,
+		AllowPrivate: false,
 		Transport:           downgradeChainTr,
 	})
 	if err != nil {

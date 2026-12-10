@@ -234,7 +234,7 @@ func (s *Service) telegramBaseURL() string {
 
 func (s *Service) telegramHTTPClient(timeout time.Duration) *http.Client {
 	policy := s.getOutboundPolicy()
-	c := &http.Client{Timeout: timeout}
+	c := netutil.NewPooledHTTPClient(timeout)
 	if policy.Transport != nil {
 		c.Transport = policy.Transport
 	}

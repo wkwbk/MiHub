@@ -266,7 +266,7 @@ func (rt *Router) redactSettings(ctx context.Context, settings map[string]any, s
 	ghOut["token"] = ""
 	ghOut["proxy"] = strings.TrimSpace(strVal(ghOut, "proxy"))
 	ghOut["hasToken"] = hasGHToken
-	ghOut["hasEnvToken"] = strings.TrimSpace(os.Getenv("GITHUB_TOKEN")) != ""
+	ghOut["hasEnvToken"] = rt.resolveEnvGitHubToken() != ""
 	delete(ghOut, "clearToken")
 	cleaned["github"] = ghOut
 
@@ -1133,11 +1133,18 @@ func (rt *Router) resolveSavedGitHubConfig(ctx context.Context) (token, proxy st
 	return strings.TrimSpace(strVal(rawGH, "token")), strings.TrimSpace(strVal(rawGH, "proxy"))
 }
 
+func (rt *Router) resolveEnvGitHubToken() string {
+	if rt != nil && strings.TrimSpace(rt.githubToken) != "" {
+		return strings.TrimSpace(rt.githubToken)
+	}
+	return strings.TrimSpace(os.Getenv("GITHUB_TOKEN"))
+}
+
 func (rt *Router) resolveGitHubToken(ctx context.Context) string {
 	if tok, _ := rt.resolveSavedGitHubConfig(ctx); tok != "" {
 		return tok
 	}
-	return strings.TrimSpace(os.Getenv("GITHUB_TOKEN"))
+	return rt.resolveEnvGitHubToken()
 }
 
 func (rt *Router) notifySettingsUpdatedAsync(finalSettings map[string]any) {

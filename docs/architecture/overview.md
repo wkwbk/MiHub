@@ -19,13 +19,13 @@ MiHub/
 │   ├── app/                    # 应用生命周期组装（Start / Addr / BaseURL / Shutdown），同时服务 Server 与 Desktop 模式（AuthModeDual）
 │   ├── config/                 # 环境变量（MIHUB_* / ADMIN_PASSWORD 等）与 CLI Flag 解析
 │   ├── db/                     # modernc.org/sqlite WAL 双连接池、内嵌 SQL 迁移与 VACUUM INTO 热备
-│   ├── repo/                   # subscriptions / nodes / profiles / settings / cache / logs 仓储与内存缓存
+│   ├── repo/                   # subscriptions / nodes / profiles / profile_shares / profile_short_links / settings / cache / logs 仓储与内存缓存
 │   ├── auth/                   # Argon2/环境变量密码校验、Cookie HMAC + Bearer、TOTP 2FA 与限流
 │   ├── core/                   # 统一 NodeIR、18+ 协议解析/序列化、算子链、安全表达式 DSL 与 Geo 元数据
 │   ├── subscription/           # 7 客户端生成器、INI/YAML 模板引擎、Safe-DNS、UA 识别与缓存调度
-│   ├── api/                    # HTTP 中间件、/api/*、/api/ext/v1/*、/cron/*、订阅入口与 Agent API
-│   ├── agent/                  # Agent Hub 控制面、Xray/sing-box 配置生成、ACME 证书、探测与告警
-│   ├── backup/                 # JSON v1/v2 导入导出、WebDAV 同步与快照保护
+│   ├── api/                    # HTTP 中间件、/api/*、/api/ext/v1/*、/cron/*、订阅入口、多用户分享与 Agent API
+│   ├── agent/                  # Agent Hub 控制面、Xray/sing-box 配置生成、多 DNS（Cloudflare/阿里云/DNSPod）/DDNS、ACME 证书、探测与告警
+│   ├── backup/                 # JSON v1/v2 导入导出（含分享与短链映射）、WebDAV/R2 同步与快照保护
 │   ├── cron/                   # 进程内定时调度器（订阅自动更新、WebDAV 备份、缓存/日志清理）
 │   ├── netutil/                # SSRF 防护 HTTP 抓取与原生 TCPing 探测
 │   └── webui/                  # 静态资源服务、immutable 缓存头与 SPA History Fallback

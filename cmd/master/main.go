@@ -102,6 +102,7 @@ func main() {
 		DisableLogin2FA:       cfg.DisableLogin2FA,
 		AllowPrivateFetch:     *allowPrivateFetch,
 		CronSecret:            cfg.CronSecret,
+		GitHubToken:           cfg.GitHubToken,
 		Logger:                logMgr.StdLogger(),
 		LogManager:            logMgr,
 	})

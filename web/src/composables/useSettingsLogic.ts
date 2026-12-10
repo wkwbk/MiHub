@@ -406,6 +406,32 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
         notifyShortLinkSync(result, showToast);
         return true;
       } else {
+        const isConflict = result.status === 409 || result.code === 'VERSION_CONFLICT';
+        if (isConflict) {
+          const conflictBody =
+            result.data && typeof result.data === 'object' ? (result.data as Record<string, unknown>) : null;
+          const latestServerData =
+            conflictBody && conflictBody.data && typeof conflictBody.data === 'object'
+              ? (conflictBody.data as Partial<AppSettingsConfig>)
+              : (conflictBody as Partial<AppSettingsConfig> | null);
+          const queryClient = getActiveQueryClient();
+          if (latestServerData) {
+            applyLoadedSettings(latestServerData);
+            if (getActivePinia()) {
+              const settingsStore = useSettingsStore();
+              const sessionStore = useSessionStore();
+              settingsStore.updateConfig(latestServerData);
+              sessionStore.subscriptionConfig = {
+                ...sessionStore.subscriptionConfig,
+                ...latestServerData,
+              };
+              syncSettingsSnapshotToCache(queryClient, latestServerData);
+            }
+          }
+          if (queryClient) {
+            void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.settings });
+          }
+        }
         throw new Error(result.error || result.message || t('settings.saveFailed'));
       }
     } catch (error: unknown) {

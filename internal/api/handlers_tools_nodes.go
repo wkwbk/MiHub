@@ -68,7 +68,7 @@ func (rt *Router) handleNodeCount(w http.ResponseWriter, r *http.Request) {
 	policy := rt.getOutboundPolicy()
 	fetchOpts := subscription.FetchSubscriptionOptions{
 		InsecureSkipVerify:  toBoolFlag(settingsMain["skipCertVerify"]),
-		AllowPrivateForTest: policy.AllowPrivate,
+		AllowPrivate: policy.AllowPrivate,
 		Transport:           policy.Transport,
 	}
 	var res subscription.FetchSubscriptionResult
@@ -672,7 +672,7 @@ func (rt *Router) handleBatchUpdateNodes(w http.ResponseWriter, r *http.Request)
 		ForceRefresh:        true,
 		PersistRuntime:      true,
 		InsecureSkipVerify:  toBoolFlag(settingsMain["skipCertVerify"]),
-		AllowPrivateForTest: policy.AllowPrivate,
+		AllowPrivate: policy.AllowPrivate,
 		Transport:           policy.Transport,
 	})
 
@@ -825,7 +825,7 @@ func (rt *Router) handleSubscriptionNodes(w http.ResponseWriter, r *http.Request
 		UserAgent:           ua,
 		InsecureSkipVerify:  toBoolFlag(settingsMain["skipCertVerify"]) || toBoolFlag(body["skipCertVerify"]),
 		PersistRuntime:      subID != "",
-		AllowPrivateForTest: policy.AllowPrivate,
+		AllowPrivate: policy.AllowPrivate,
 		Transport:           policy.Transport,
 	})
 	if !res.Success {

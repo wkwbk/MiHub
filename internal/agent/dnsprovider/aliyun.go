@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/cloudflare"
+	"github.com/wkwbk/MiHub/internal/netutil"
 )
 
 const DefaultAliyunBaseURL = "https://alidns.aliyuncs.com"
@@ -35,11 +36,11 @@ func NewAliyunClient(accessKeyID, accessKeySecret string) *AliyunClient {
 		AccessKeyID:     strings.TrimSpace(accessKeyID),
 		AccessKeySecret: strings.TrimSpace(accessKeySecret),
 		BaseURL:         DefaultAliyunBaseURL,
-		HTTPClient:      &http.Client{Timeout: 30 * time.Second},
+		HTTPClient:      netutil.NewPooledHTTPClient(30 * time.Second),
 	}
 }
 
-func (c *AliyunClient) ProviderType() string { return "aliyun" }
+func (c *AliyunClient) ProviderType() string { return TypeAliyun }
 
 func aliyunPercentEncode(s string) string {
 	enc := url.QueryEscape(s)
@@ -65,7 +66,7 @@ func (c *AliyunClient) callRPC(ctx context.Context, action string, params map[st
 	}
 	client := c.HTTPClient
 	if client == nil {
-		client = &http.Client{Timeout: 30 * time.Second}
+		client = netutil.NewPooledHTTPClient(30 * time.Second)
 	}
 
 	all := map[string]string{

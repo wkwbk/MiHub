@@ -50,7 +50,7 @@ type batchCache interface {
 
 // FetchConfig configures SSRF-safe HTTP requests for GeoIP providers.
 type FetchConfig struct {
-	AllowPrivateForTest bool
+	AllowPrivate bool
 	Transport           http.RoundTripper
 }
 

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/workerinstall"
 )
 
@@ -126,7 +127,7 @@ func NewApp(opts Options) *App {
 	}
 	httpClient := opts.HTTPClient
 	if httpClient == nil {
-		httpClient = &http.Client{Timeout: 60 * time.Second}
+		httpClient = netutil.NewPooledHTTPClient(60 * time.Second)
 	}
 	goos := opts.GOOS
 	if goos == "" {

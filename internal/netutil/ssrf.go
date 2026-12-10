@@ -28,7 +28,7 @@ var (
 type DialOptions struct {
 	Timeout             time.Duration
 	KeepAlive           time.Duration
-	AllowPrivateForTest bool
+	AllowPrivate bool
 	// ExtraIPCheck runs on every literal or DNS-resolved IP before dialing.
 	// Returning a non-nil error aborts resolution/dialing immediately with that error.
 	ExtraIPCheck func(ip net.IP) error
@@ -48,7 +48,7 @@ func ipNetworkForDial(network string) string {
 // ResolveSafeIP validates host against SSRF rules (and optional ExtraIPCheck), resolving DNS if needed.
 func ResolveSafeIP(ctx context.Context, network, host string, opts DialOptions) (net.IP, error) {
 	cleanHost := strings.Trim(strings.TrimSpace(host), "[]")
-	if !opts.AllowPrivateForTest && IsUnsafeHostname(cleanHost) {
+	if !opts.AllowPrivate && IsUnsafeHostname(cleanHost) {
 		return nil, fmt.Errorf("%w: %s", ErrBlockedDestination, cleanHost)
 	}
 	if ip := net.ParseIP(cleanHost); ip != nil {
@@ -57,7 +57,7 @@ func ResolveSafeIP(ctx context.Context, network, host string, opts DialOptions) 
 				return ip, err
 			}
 		}
-		if !opts.AllowPrivateForTest && IsPrivateOrReservedIP(ip) {
+		if !opts.AllowPrivate && IsPrivateOrReservedIP(ip) {
 			return ip, fmt.Errorf("%w: %s", ErrPrivateIP, cleanHost)
 		}
 		return ip, nil
@@ -75,7 +75,7 @@ func ResolveSafeIP(ctx context.Context, network, host string, opts DialOptions) 
 				return ip, err
 			}
 		}
-		if !opts.AllowPrivateForTest && IsPrivateOrReservedIP(ip) {
+		if !opts.AllowPrivate && IsPrivateOrReservedIP(ip) {
 			return ip, fmt.Errorf("%w: DNS resolved %s to %s", ErrPrivateIP, cleanHost, ip.String())
 		}
 	}
@@ -99,7 +99,7 @@ func SafeDialContext(ctx context.Context, network, addr string, opts DialOptions
 		Timeout:   timeout,
 		KeepAlive: keepAlive,
 	}
-	if opts.AllowPrivateForTest && opts.ExtraIPCheck == nil {
+	if opts.AllowPrivate && opts.ExtraIPCheck == nil {
 		return dialer.DialContext(ctx, network, addr)
 	}
 	host, port, err := net.SplitHostPort(addr)
@@ -169,6 +169,17 @@ func sharedTransport(insecure, allowPrivate bool) *http.Transport {
 	return safeTransportVerify
 }
 
+// NewPooledHTTPClient returns an http.Client sharing http.DefaultTransport's connection pool with the given timeout.
+func NewPooledHTTPClient(timeout time.Duration) *http.Client {
+	if timeout <= 0 {
+		timeout = 30 * time.Second
+	}
+	return &http.Client{
+		Timeout:   timeout,
+		Transport: http.DefaultTransport,
+	}
+}
+
 var (
 	githubFetchExactHosts = map[string]struct{}{
 		"raw.githubusercontent.com":  {},
@@ -209,8 +220,8 @@ type FetchOptions struct {
 	Timeout            time.Duration
 	MaxRedirects       int
 	InsecureSkipVerify bool
-	// AllowPrivateForTest disables SSRF private/loopback IP blocking strictly inside local unit tests.
-	AllowPrivateForTest bool
+	// AllowPrivate disables SSRF private/loopback IP blocking strictly inside local unit tests.
+	AllowPrivate bool
 	Transport           http.RoundTripper
 }
 
@@ -220,10 +231,10 @@ type OutboundPolicy struct {
 	Transport    http.RoundTripper
 }
 
-// ApplyToFetch returns a copy of opts with AllowPrivateForTest and Transport populated from p.
+// ApplyToFetch returns a copy of opts with AllowPrivate and Transport populated from p.
 func (p OutboundPolicy) ApplyToFetch(opts FetchOptions) FetchOptions {
 	if p.AllowPrivate {
-		opts.AllowPrivateForTest = true
+		opts.AllowPrivate = true
 	}
 	if p.Transport != nil && opts.Transport == nil {
 		opts.Transport = p.Transport
@@ -363,7 +374,7 @@ func SafeFetch(ctx context.Context, req *http.Request, opts FetchOptions) (*http
 	if validator == nil {
 		validator = ValidatePublicNetworkURL
 	}
-	if !opts.AllowPrivateForTest {
+	if !opts.AllowPrivate {
 		if _, err := validator(req.URL.String()); err != nil {
 			return nil, err
 		}
@@ -379,7 +390,7 @@ func SafeFetch(ctx context.Context, req *http.Request, opts FetchOptions) (*http
 
 	transport := opts.Transport
 	if transport == nil {
-		transport = sharedTransport(opts.InsecureSkipVerify, opts.AllowPrivateForTest)
+		transport = sharedTransport(opts.InsecureSkipVerify, opts.AllowPrivate)
 	}
 
 	client := &http.Client{
@@ -413,7 +424,7 @@ func SafeFetch(ctx context.Context, req *http.Request, opts FetchOptions) (*http
 		if err != nil {
 			return nil, fmt.Errorf("invalid redirect Location %q: %w", loc, err)
 		}
-		if !opts.AllowPrivateForTest {
+		if !opts.AllowPrivate {
 			if _, err := validator(targetURL.String()); err != nil {
 				return nil, fmt.Errorf("redirect target rejected: %w", err)
 			}

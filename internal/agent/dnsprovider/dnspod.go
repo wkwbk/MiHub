@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/cloudflare"
+	"github.com/wkwbk/MiHub/internal/netutil"
 )
 
 const DefaultDNSPodBaseURL = "https://dnsapi.cn"
@@ -27,11 +28,11 @@ func NewDNSPodClient(loginToken string) *DNSPodClient {
 	return &DNSPodClient{
 		LoginToken: strings.TrimSpace(loginToken),
 		BaseURL:    DefaultDNSPodBaseURL,
-		HTTPClient: &http.Client{Timeout: 30 * time.Second},
+		HTTPClient: netutil.NewPooledHTTPClient(30 * time.Second),
 	}
 }
 
-func (c *DNSPodClient) ProviderType() string { return "dnspod" }
+func (c *DNSPodClient) ProviderType() string { return TypeDNSPod }
 
 type dnspodStatus struct {
 	Code    string `json:"code"`
@@ -50,7 +51,7 @@ func (c *DNSPodClient) postForm(ctx context.Context, path string, extra map[stri
 	}
 	client := c.HTTPClient
 	if client == nil {
-		client = &http.Client{Timeout: 30 * time.Second}
+		client = netutil.NewPooledHTTPClient(30 * time.Second)
 	}
 
 	form := url.Values{}

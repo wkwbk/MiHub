@@ -40,7 +40,7 @@ type Options struct {
 	Timeout             time.Duration
 	SpeedTimeout        time.Duration
 	Concurrency         int
-	AllowPrivateForTest bool
+	AllowPrivate bool
 	DetectOverrides     *DetectOptions
 }
 
@@ -270,7 +270,7 @@ func RunWithOptions(ctx context.Context, targets []protocol.ProbeTarget, opts Op
 				defer wg.Done()
 				sem <- struct{}{}
 				defer func() { <-sem }()
-				results[i] = probeFallbackOne(ctx, targets[i], opts.Timeout, opts.AllowPrivateForTest)
+				results[i] = probeFallbackOne(ctx, targets[i], opts.Timeout, opts.AllowPrivate)
 			}(idx)
 		}
 		wg.Wait()
@@ -828,7 +828,7 @@ func probeFallbackOne(ctx context.Context, t protocol.ProbeTarget, timeout time.
 		start := time.Now()
 		resp, err := netutil.SafeFetch(ctx, req, netutil.FetchOptions{
 			Timeout:             timeout,
-			AllowPrivateForTest: allowPrivate,
+			AllowPrivate: allowPrivate,
 		})
 		res.LatencyMs = time.Since(start).Milliseconds()
 		if err != nil {

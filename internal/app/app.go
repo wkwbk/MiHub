@@ -63,6 +63,7 @@ type Options struct {
 	DisableLogin2FA       bool
 	AllowPrivateFetch     bool
 	CronSecret            string
+	GitHubToken           string
 	Logger                *log.Logger
 	LogManager            *logging.Manager
 	LogLevel              string
@@ -386,6 +387,7 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		DevProxyURL:    a.opts.DevProxyURL,
 		PublicURL:      a.opts.PublicURL,
 		CronSecret:     a.opts.CronSecret,
+		GitHubToken:    a.opts.GitHubToken,
 		Logger:         a.opts.Logger,
 		LogManager:     a.logMgr,
 		OutboundPolicy: outboundPolicy,

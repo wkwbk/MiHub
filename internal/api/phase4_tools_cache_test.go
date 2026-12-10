@@ -41,7 +41,7 @@ func TestPhase4FetcherProxyRetryTitleAndProtectiveCache(t *testing.T) {
 		"url":             srv.URL + "/feed",
 		"enableNodeCache": true,
 	}, subscription.FetchSubscriptionOptions{
-		AllowPrivateForTest: true,
+		AllowPrivate: true,
 	})
 	if !res.Success || hits.Load() != 2 || res.DetectedName != "Airport-Alpha" {
 		t.Fatalf("expected retry success on 2nd attempt with Profile-Title Airport-Alpha, got success=%v hits=%d name=%q err=%q",

@@ -110,6 +110,7 @@ type MasterServer struct {
 	dataDir                 string
 	coreMgr                 *probe.CoreManager
 	githubConfigProvider    func() (token, proxy string)
+	envGitHubToken          string
 	panelTLSUsageChecker    func(certFile, keyFile string) (bool, string)
 	cfBaseURL               string
 	aliyunDNSBaseURL        string
@@ -311,6 +312,21 @@ func (s *MasterServer) SetGitHubConfigProvider(fn func() (token, proxy string)) 
 	}
 }
 
+// SetEnvGitHubToken registers the process-level GitHub token fallback injected from startup config.
+func (s *MasterServer) SetEnvGitHubToken(token string) {
+	if s == nil {
+		return
+	}
+	trimmed := strings.TrimSpace(token)
+	s.mu.Lock()
+	s.envGitHubToken = trimmed
+	mgr := s.coreMgr
+	s.mu.Unlock()
+	if mgr != nil {
+		mgr.SetEnvGitHubToken(trimmed)
+	}
+}
+
 // SetOnNodesSynced registers a callback invoked after Agent Hub node synchronization inserts/removes rows in SQLite.
 func (s *MasterServer) SetOnNodesSynced(fn func(ctx context.Context)) {
 	if s == nil {
@@ -481,11 +497,15 @@ func (s *MasterServer) resolveGitHubToken() string {
 	if s != nil {
 		s.mu.RLock()
 		provider := s.githubConfigProvider
+		envTok := strings.TrimSpace(s.envGitHubToken)
 		s.mu.RUnlock()
 		if provider != nil {
 			if tok, _ := provider(); strings.TrimSpace(tok) != "" {
 				return strings.TrimSpace(tok)
 			}
+		}
+		if envTok != "" {
+			return envTok
 		}
 	}
 	return strings.TrimSpace(os.Getenv("GITHUB_TOKEN"))

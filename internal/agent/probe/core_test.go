@@ -185,7 +185,7 @@ func TestRunWithOptionsFallbackProbeMode(t *testing.T) {
 		CoreBin:             "non-existent-core-binary-xyz",
 		Mode:                "latency",
 		Timeout:             2 * time.Second,
-		AllowPrivateForTest: true,
+		AllowPrivate: true,
 	})
 
 	if len(results) != 1 || !results[0].OK {
@@ -265,7 +265,7 @@ func TestRunWithOptionsDoesNotTcpFallbackUDPProtocols(t *testing.T) {
 		DataDir:             dataDir,
 		Mode:                "latency",
 		Timeout:             2 * time.Second,
-		AllowPrivateForTest: true,
+		AllowPrivate: true,
 		DetectOverrides:     isolatedDetect,
 	})
 
@@ -291,7 +291,7 @@ func TestRunWithOptionsDoesNotTcpFallbackUDPProtocols(t *testing.T) {
 		DataDir:             dataDir,
 		Mode:                "latency",
 		Timeout:             2 * time.Second,
-		AllowPrivateForTest: true,
+		AllowPrivate: true,
 		DetectOverrides:     isolatedDetect,
 	})
 	if len(xrayOnlyResults) != 1 || xrayOnlyResults[0].OK || xrayOnlyResults[0].ProbeMode != "unsupported" {
@@ -311,7 +311,7 @@ func TestRunWithOptionsDoesNotTcpFallbackUDPProtocols(t *testing.T) {
 		DataDir:             dataDir,
 		Mode:                "latency",
 		Timeout:             2 * time.Second,
-		AllowPrivateForTest: true,
+		AllowPrivate: true,
 		DetectOverrides:     isolatedDetect,
 	})
 	if len(runtimeFailResults) != 1 || runtimeFailResults[0].OK {

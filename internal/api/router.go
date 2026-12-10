@@ -40,6 +40,7 @@ type RouterOptions struct {
 	DevProxyURL    string
 	PublicURL      string
 	CronSecret     string
+	GitHubToken    string
 	Logger         *log.Logger
 	LogManager     *logging.Manager
 	OutboundPolicy netutil.OutboundPolicy
@@ -72,6 +73,7 @@ type Router struct {
 	staticFS         fs.FS
 	publicURL        string
 	cronSecret       string
+	githubToken      string
 	logger           *log.Logger
 	logMgr           *logging.Manager
 	errLimiter       *errorReportLimiter
@@ -186,6 +188,7 @@ func NewRouter(opts RouterOptions) *Router {
 		staticFS:         opts.StaticFS,
 		publicURL:        opts.PublicURL,
 		cronSecret:       opts.CronSecret,
+		githubToken:      strings.TrimSpace(opts.GitHubToken),
 		logger:           effectiveLogger,
 		logMgr:           logMgr,
 		errLimiter:       newErrorReportLimiter(),
@@ -216,6 +219,7 @@ func NewRouter(opts RouterOptions) *Router {
 
 	// 1. Worker-facing /api/v1/worker/* endpoints.
 	if opts.Master != nil {
+		opts.Master.SetEnvGitHubToken(rt.githubToken)
 		opts.Master.SetGitHubConfigProvider(func() (string, string) {
 			return rt.resolveSavedGitHubConfig(context.Background())
 		})

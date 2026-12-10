@@ -1,0 +1,473 @@
+<script lang="ts" setup>
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronDown, Loader2, Minus } from '@lucide/vue';
+import { useI18n } from '@/i18n/index.js';
+import { Switch } from '@/components/ui/switch/index.js';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu/index.js';
+import { BLURRED_IP_CLASS } from '../constants.js';
+import type { DnsSortKey, DnsVisibleColumns } from '../composables/useDnsRecordsTable.js';
+import type { CloudflareDnsRecord } from '../types.js';
+import { isIpRecord } from './types.js';
+
+defineProps<{
+  hasCfToken: boolean;
+  loadingZones: boolean;
+  loadingRecords: boolean;
+  records: CloudflareDnsRecord[];
+  filteredDnsRecords: CloudflareDnsRecord[];
+  selectedDnsIds: string[];
+  selectableDnsIds: string[];
+  allDnsSelected: boolean;
+  someDnsSelected: boolean;
+  isCloudflareProvider: boolean;
+  batchBusy: boolean;
+  busyRecordId: string;
+  hideIp: boolean;
+  ttlPresets: Array<{ value: number; label: string }>;
+  dnsSortKey: DnsSortKey | null;
+  dnsSortDir: 'asc' | 'desc';
+  dnsVisibleColumns: DnsVisibleColumns;
+  getDnsAriaSort: (key: DnsSortKey) => 'ascending' | 'descending' | 'none';
+  isDnsRowSelected: (rec: CloudflareDnsRecord) => boolean;
+  formatDnsTimestamp: (iso?: string) => string;
+}>();
+
+const emit = defineEmits<{
+  'reset-filters': [];
+  'batch-proxy': [nextProxied: boolean];
+  'batch-set-ttl': [ttl: number];
+  'batch-delete': [];
+  'clear-selection': [];
+  'toggle-select-all': [];
+  'toggle-sort': [key: DnsSortKey];
+  'row-click': [idx: number, rec: CloudflareDnsRecord, e: MouseEvent];
+  'toggle-row-selection': [idx: number, rec: CloudflareDnsRecord, shiftKey: boolean];
+  'toggle-record-proxied': [rec: CloudflareDnsRecord, nextProxied: boolean];
+  'edit-record': [rec: CloudflareDnsRecord];
+  'delete-record': [rec: CloudflareDnsRecord];
+}>();
+
+const { t } = useI18n();
+</script>
+
+<template>
+  <div v-if="hasCfToken" class="space-y-3">
+    <div
+      v-if="(loadingZones || loadingRecords) && records.length === 0"
+      class="rounded-md border border-line bg-surface card-shadow p-4 text-fg-muted"
+    >
+      {{ t('agents.modals.cloudflare.loadingRecords') }}
+    </div>
+    <div
+      v-else-if="records.length === 0"
+      class="rounded-md border border-line bg-surface card-shadow p-4 text-fg-muted"
+    >
+      {{ t('agents.modals.cloudflare.emptyRecords') }}
+    </div>
+    <div
+      v-else-if="filteredDnsRecords.length === 0"
+      class="rounded-md border border-line bg-surface card-shadow p-6 flex flex-col items-center justify-center gap-2.5 text-fg-muted"
+      data-testid="dns-empty-filtered"
+    >
+      <span>{{ t('agents.modals.cloudflare.emptyFilteredRecords') }}</span>
+      <button
+        class="inline-flex h-7 px-3 items-center justify-center rounded-md border border-line bg-transparent text-xs font-medium text-fg hover:border-line-strong hover:bg-hover transition-colors cursor-pointer"
+        type="button"
+        @click="emit('reset-filters')"
+      >
+        {{ t('agents.modals.cloudflare.dnsFilterReset') }}
+      </button>
+    </div>
+    <div v-else class="rounded-md border border-line bg-surface card-shadow overflow-hidden">
+      <div
+        v-if="selectedDnsIds.length > 0"
+        class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-line bg-inset/70"
+        data-testid="dns-batch-bar"
+      >
+        <div class="flex items-center gap-2">
+          <span class="font-semibold text-fg" data-testid="dns-batch-count">
+            {{ t('agents.modals.cloudflare.selectedDnsCount', { count: selectedDnsIds.length }) }}
+          </span>
+          <span class="hidden sm:inline text-[11px] text-fg-subtle">
+            {{ t('agents.modals.cloudflare.shiftSelectHint') }}
+          </span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button
+            v-if="isCloudflareProvider"
+            :disabled="batchBusy"
+            class="inline-flex h-7 px-2.5 items-center justify-center whitespace-nowrap rounded-md border border-line bg-surface text-xs font-medium text-fg hover:border-line-strong hover:bg-hover transition-colors disabled:opacity-50 cursor-pointer"
+            data-testid="dns-batch-proxy-on"
+            type="button"
+            @click="emit('batch-proxy', true)"
+          >
+            {{ t('agents.modals.cloudflare.batchProxyOn') }}
+          </button>
+          <button
+            v-if="isCloudflareProvider"
+            :disabled="batchBusy"
+            class="inline-flex h-7 px-2.5 items-center justify-center whitespace-nowrap rounded-md border border-line bg-surface text-xs font-medium text-fg hover:border-line-strong hover:bg-hover transition-colors disabled:opacity-50 cursor-pointer"
+            data-testid="dns-batch-proxy-off"
+            type="button"
+            @click="emit('batch-proxy', false)"
+          >
+            {{ t('agents.modals.cloudflare.batchProxyOff') }}
+          </button>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger as-child>
+              <button
+                :disabled="batchBusy"
+                class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-surface text-xs font-medium text-fg hover:border-line-strong hover:bg-hover transition-colors disabled:opacity-50 cursor-pointer"
+                data-testid="dns-batch-ttl-trigger"
+                type="button"
+              >
+                {{ t('agents.modals.cloudflare.batchSetTtl') }}
+                <ChevronDown class="h-3 w-3 text-fg-muted" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" data-testid="dns-batch-ttl-menu">
+              <DropdownMenuItem
+                v-for="preset in ttlPresets"
+                :key="preset.value"
+                :data-testid="`dns-batch-ttl-${preset.value}`"
+                @select="emit('batch-set-ttl', preset.value)"
+              >
+                {{ preset.label }}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          <button
+            :disabled="batchBusy"
+            class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors disabled:opacity-50 cursor-pointer"
+            data-testid="dns-batch-delete"
+            type="button"
+            @click="emit('batch-delete')"
+          >
+            <Loader2 v-if="batchBusy" class="h-3 w-3 animate-spin" />
+            {{
+              batchBusy
+                ? t('agents.modals.cloudflare.batchDnsProcessing')
+                : t('agents.modals.cloudflare.batchDeleteDns')
+            }}
+          </button>
+          <button
+            :disabled="batchBusy"
+            class="inline-flex h-7 px-2 items-center justify-center whitespace-nowrap rounded-md border border-transparent text-xs font-medium text-fg-muted hover:text-fg hover:bg-hover transition-colors disabled:opacity-50 cursor-pointer"
+            data-testid="dns-batch-clear"
+            type="button"
+            @click="emit('clear-selection')"
+          >
+            {{ t('agents.modals.cloudflare.clearDnsSelection') }}
+          </button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse" data-testid="dns-records-table">
+          <thead>
+            <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
+              <th class="py-2 pl-3 pr-1 w-8">
+                <button
+                  :aria-checked="allDnsSelected ? 'true' : someDnsSelected ? 'mixed' : 'false'"
+                  :aria-label="t('agents.modals.cloudflare.selectAllDnsAria')"
+                  :class="
+                    allDnsSelected || someDnsSelected
+                      ? 'border-accent bg-accent text-accent-fg'
+                      : 'border-line-strong bg-inset text-transparent hover:border-fg-muted'
+                  "
+                  :disabled="selectableDnsIds.length === 0 || batchBusy"
+                  class="flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors cursor-pointer disabled:opacity-50"
+                  data-testid="dns-select-all-checkbox"
+                  role="checkbox"
+                  type="button"
+                  @click="emit('toggle-select-all')"
+                >
+                  <Minus v-if="someDnsSelected" class="h-3 w-3" />
+                  <Check v-else class="h-3 w-3" />
+                </button>
+              </th>
+              <th :aria-sort="getDnsAriaSort('name')" class="py-2 px-3 font-medium whitespace-nowrap">
+                <button
+                  :aria-label="
+                    t('agents.modals.cloudflare.sortColumnAria', { column: t('agents.modals.cloudflare.colName') })
+                  "
+                  class="inline-flex items-center gap-1 hover:text-fg transition-colors cursor-pointer"
+                  data-testid="dns-sort-name"
+                  type="button"
+                  @click="emit('toggle-sort', 'name')"
+                >
+                  <span>{{ t('agents.modals.cloudflare.colName') }}</span>
+                  <ArrowUp v-if="dnsSortKey === 'name' && dnsSortDir === 'asc'" class="h-3 w-3 text-fg" />
+                  <ArrowDown v-else-if="dnsSortKey === 'name' && dnsSortDir === 'desc'" class="h-3 w-3 text-fg" />
+                  <ArrowUpDown v-else class="h-3 w-3 opacity-50" />
+                </button>
+              </th>
+              <th :aria-sort="getDnsAriaSort('type')" class="py-2 px-3 font-medium whitespace-nowrap">
+                <button
+                  :aria-label="
+                    t('agents.modals.cloudflare.sortColumnAria', { column: t('agents.modals.cloudflare.colType') })
+                  "
+                  class="inline-flex items-center gap-1 hover:text-fg transition-colors cursor-pointer"
+                  data-testid="dns-sort-type"
+                  type="button"
+                  @click="emit('toggle-sort', 'type')"
+                >
+                  <span>{{ t('agents.modals.cloudflare.colType') }}</span>
+                  <ArrowUp v-if="dnsSortKey === 'type' && dnsSortDir === 'asc'" class="h-3 w-3 text-fg" />
+                  <ArrowDown v-else-if="dnsSortKey === 'type' && dnsSortDir === 'desc'" class="h-3 w-3 text-fg" />
+                  <ArrowUpDown v-else class="h-3 w-3 opacity-50" />
+                </button>
+              </th>
+              <th :aria-sort="getDnsAriaSort('content')" class="py-2 px-3 font-medium whitespace-nowrap">
+                <button
+                  :aria-label="
+                    t('agents.modals.cloudflare.sortColumnAria', {
+                      column: t('agents.modals.cloudflare.colContent'),
+                    })
+                  "
+                  class="inline-flex items-center gap-1 hover:text-fg transition-colors cursor-pointer"
+                  data-testid="dns-sort-content"
+                  type="button"
+                  @click="emit('toggle-sort', 'content')"
+                >
+                  <span>{{ t('agents.modals.cloudflare.colContent') }}</span>
+                  <ArrowUp v-if="dnsSortKey === 'content' && dnsSortDir === 'asc'" class="h-3 w-3 text-fg" />
+                  <ArrowDown v-else-if="dnsSortKey === 'content' && dnsSortDir === 'desc'" class="h-3 w-3 text-fg" />
+                  <ArrowUpDown v-else class="h-3 w-3 opacity-50" />
+                </button>
+              </th>
+              <th :aria-sort="getDnsAriaSort('proxied')" class="py-2 px-3 font-medium whitespace-nowrap">
+                <button
+                  :aria-label="
+                    t('agents.modals.cloudflare.sortColumnAria', {
+                      column: t('agents.modals.cloudflare.colProxied'),
+                    })
+                  "
+                  class="inline-flex items-center gap-1 hover:text-fg transition-colors cursor-pointer"
+                  data-testid="dns-sort-proxied"
+                  type="button"
+                  @click="emit('toggle-sort', 'proxied')"
+                >
+                  <span>{{ t('agents.modals.cloudflare.colProxied') }}</span>
+                  <ArrowUp v-if="dnsSortKey === 'proxied' && dnsSortDir === 'asc'" class="h-3 w-3 text-fg" />
+                  <ArrowDown v-else-if="dnsSortKey === 'proxied' && dnsSortDir === 'desc'" class="h-3 w-3 text-fg" />
+                  <ArrowUpDown v-else class="h-3 w-3 opacity-50" />
+                </button>
+              </th>
+              <th :aria-sort="getDnsAriaSort('ttl')" class="py-2 px-3 font-medium whitespace-nowrap">
+                <button
+                  :aria-label="t('agents.modals.cloudflare.sortColumnAria', { column: 'TTL' })"
+                  class="inline-flex items-center gap-1 hover:text-fg transition-colors cursor-pointer"
+                  data-testid="dns-sort-ttl"
+                  type="button"
+                  @click="emit('toggle-sort', 'ttl')"
+                >
+                  <span>TTL</span>
+                  <ArrowUp v-if="dnsSortKey === 'ttl' && dnsSortDir === 'asc'" class="h-3 w-3 text-fg" />
+                  <ArrowDown v-else-if="dnsSortKey === 'ttl' && dnsSortDir === 'desc'" class="h-3 w-3 text-fg" />
+                  <ArrowUpDown v-else class="h-3 w-3 opacity-50" />
+                </button>
+              </th>
+              <th v-if="dnsVisibleColumns.tags" class="py-2 px-3 font-medium whitespace-nowrap">
+                {{ t('agents.modals.cloudflare.colTags') }}
+              </th>
+              <th
+                v-if="dnsVisibleColumns.comment"
+                :aria-sort="getDnsAriaSort('comment')"
+                class="py-2 px-3 font-medium whitespace-nowrap"
+              >
+                <button
+                  :aria-label="
+                    t('agents.modals.cloudflare.sortColumnAria', {
+                      column: t('agents.modals.cloudflare.colComment'),
+                    })
+                  "
+                  class="inline-flex items-center gap-1 hover:text-fg transition-colors cursor-pointer"
+                  data-testid="dns-sort-comment"
+                  type="button"
+                  @click="emit('toggle-sort', 'comment')"
+                >
+                  <span>{{ t('agents.modals.cloudflare.colComment') }}</span>
+                  <ArrowUp v-if="dnsSortKey === 'comment' && dnsSortDir === 'asc'" class="h-3 w-3 text-fg" />
+                  <ArrowDown v-else-if="dnsSortKey === 'comment' && dnsSortDir === 'desc'" class="h-3 w-3 text-fg" />
+                  <ArrowUpDown v-else class="h-3 w-3 opacity-50" />
+                </button>
+              </th>
+              <th
+                v-if="dnsVisibleColumns.createdOn"
+                :aria-sort="getDnsAriaSort('createdOn')"
+                class="py-2 px-3 font-medium whitespace-nowrap"
+              >
+                <button
+                  :aria-label="
+                    t('agents.modals.cloudflare.sortColumnAria', {
+                      column: t('agents.modals.cloudflare.colCreatedOn'),
+                    })
+                  "
+                  class="inline-flex items-center gap-1 hover:text-fg transition-colors cursor-pointer"
+                  data-testid="dns-sort-createdOn"
+                  type="button"
+                  @click="emit('toggle-sort', 'createdOn')"
+                >
+                  <span>{{ t('agents.modals.cloudflare.colCreatedOn') }}</span>
+                  <ArrowUp v-if="dnsSortKey === 'createdOn' && dnsSortDir === 'asc'" class="h-3 w-3 text-fg" />
+                  <ArrowDown v-else-if="dnsSortKey === 'createdOn' && dnsSortDir === 'desc'" class="h-3 w-3 text-fg" />
+                  <ArrowUpDown v-else class="h-3 w-3 opacity-50" />
+                </button>
+              </th>
+              <th
+                v-if="dnsVisibleColumns.modifiedOn"
+                :aria-sort="getDnsAriaSort('modifiedOn')"
+                class="py-2 px-3 font-medium whitespace-nowrap"
+              >
+                <button
+                  :aria-label="
+                    t('agents.modals.cloudflare.sortColumnAria', {
+                      column: t('agents.modals.cloudflare.colModifiedOn'),
+                    })
+                  "
+                  class="inline-flex items-center gap-1 hover:text-fg transition-colors cursor-pointer"
+                  data-testid="dns-sort-modifiedOn"
+                  type="button"
+                  @click="emit('toggle-sort', 'modifiedOn')"
+                >
+                  <span>{{ t('agents.modals.cloudflare.colModifiedOn') }}</span>
+                  <ArrowUp v-if="dnsSortKey === 'modifiedOn' && dnsSortDir === 'asc'" class="h-3 w-3 text-fg" />
+                  <ArrowDown
+                    v-else-if="dnsSortKey === 'modifiedOn' && dnsSortDir === 'desc'"
+                    class="h-3 w-3 text-fg"
+                  />
+                  <ArrowUpDown v-else class="h-3 w-3 opacity-50" />
+                </button>
+              </th>
+              <th class="py-2 px-3 font-medium text-right whitespace-nowrap">
+                {{ t('agents.modals.cloudflare.colActions') }}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="(rec, idx) in filteredDnsRecords"
+              :key="rec.id || `${rec.type}-${rec.name}`"
+              :class="[
+                'border-b border-line/60 last:border-b-0 transition-colors',
+                isDnsRowSelected(rec) ? 'bg-accent/5' : 'hover:bg-hover/40',
+              ]"
+              :data-testid="rec.id ? `dns-record-row-${rec.id}` : undefined"
+              @click="(e) => emit('row-click', idx, rec, e)"
+              @mousedown="
+                (e) => {
+                  if (e.shiftKey) e.preventDefault();
+                }
+              "
+            >
+              <td class="py-2 pl-3 pr-1 whitespace-nowrap">
+                <button
+                  :aria-checked="isDnsRowSelected(rec)"
+                  :aria-label="t('agents.modals.cloudflare.selectDnsRowAria', { name: rec.name })"
+                  :class="
+                    isDnsRowSelected(rec)
+                      ? 'border-accent bg-accent text-accent-fg'
+                      : 'border-line-strong bg-inset text-transparent hover:border-fg-muted'
+                  "
+                  :data-testid="rec.id ? `dns-row-checkbox-${rec.id}` : undefined"
+                  :disabled="!rec.id || batchBusy"
+                  class="flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors cursor-pointer disabled:opacity-50"
+                  role="checkbox"
+                  type="button"
+                  @click.stop="emit('toggle-row-selection', idx, rec, $event.shiftKey)"
+                >
+                  <Check class="h-3 w-3" />
+                </button>
+              </td>
+              <td class="py-2 px-3 font-mono text-fg whitespace-nowrap">{{ rec.name }}</td>
+              <td class="py-2 px-3 whitespace-nowrap">
+                <span class="px-1.5 py-0.5 rounded-md border border-line bg-hover font-mono text-[11px] text-fg">
+                  {{ rec.type }}
+                </span>
+              </td>
+              <td
+                :title="hideIp && isIpRecord(rec) ? t('agents.modals.cloudflare.maskedIpTitle') : rec.content"
+                class="py-2 px-3 font-mono text-fg-muted max-w-55 truncate whitespace-nowrap"
+              >
+                <span :class="hideIp && isIpRecord(rec) ? BLURRED_IP_CLASS : ''" class="inline-block">{{
+                  rec.content
+                }}</span>
+              </td>
+              <td class="py-2 px-3 whitespace-nowrap">
+                <Switch
+                  v-if="isCloudflareProvider && rec.type !== 'TXT'"
+                  :disabled="busyRecordId === rec.id || batchBusy"
+                  :model-value="Boolean(rec.proxied)"
+                  @update:model-value="(val) => emit('toggle-record-proxied', rec, Boolean(val))"
+                />
+                <span v-else class="text-fg-muted">-</span>
+              </td>
+              <td class="py-2 px-3 font-mono text-fg-muted whitespace-nowrap">
+                {{ rec.ttl === 1 ? 'Auto' : rec.ttl }}
+              </td>
+              <td v-if="dnsVisibleColumns.tags" class="py-2 px-3 whitespace-nowrap">
+                <div v-if="rec.tags && rec.tags.length > 0" class="flex flex-wrap gap-1">
+                  <span
+                    v-for="tag in rec.tags"
+                    :key="tag"
+                    class="px-1.5 py-0.5 rounded border border-line bg-inset/60 font-mono text-[10px] text-fg-muted"
+                  >
+                    {{ tag }}
+                  </span>
+                </div>
+                <span v-else class="text-fg-muted">-</span>
+              </td>
+              <td
+                v-if="dnsVisibleColumns.comment"
+                :title="rec.comment || ''"
+                class="py-2 px-3 text-fg-muted max-w-48 truncate whitespace-nowrap"
+              >
+                {{ rec.comment || '-' }}
+              </td>
+              <td
+                v-if="dnsVisibleColumns.createdOn"
+                :title="rec.created_on || ''"
+                class="py-2 px-3 font-mono text-fg-muted whitespace-nowrap"
+              >
+                {{ formatDnsTimestamp(rec.created_on) }}
+              </td>
+              <td
+                v-if="dnsVisibleColumns.modifiedOn"
+                :title="rec.modified_on || ''"
+                class="py-2 px-3 font-mono text-fg-muted whitespace-nowrap"
+              >
+                {{ formatDnsTimestamp(rec.modified_on) }}
+              </td>
+              <td class="py-2 px-3 text-right whitespace-nowrap space-x-1.5">
+                <button
+                  :disabled="batchBusy"
+                  class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
+                  type="button"
+                  @click="emit('edit-record', rec)"
+                >
+                  {{ t('agents.modals.cloudflare.editAction') }}
+                </button>
+                <button
+                  :disabled="busyRecordId === rec.id || batchBusy"
+                  class="inline-flex h-7 px-2.5 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors disabled:opacity-50 cursor-pointer"
+                  type="button"
+                  @click="emit('delete-record', rec)"
+                >
+                  {{ t('agents.modals.cloudflare.deleteAction') }}
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</template>

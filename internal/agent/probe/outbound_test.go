@@ -74,7 +74,7 @@ func TestTestOutboundsBlackholeAndFreedom(t *testing.T) {
 	}, Options{
 		TestURL:             srv.URL,
 		Timeout:             2 * time.Second,
-		AllowPrivateForTest: true,
+		AllowPrivate: true,
 	})
 
 	if len(results) != 3 {

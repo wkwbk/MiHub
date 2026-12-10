@@ -1,0 +1,472 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"github.com/wkwbk/MiHub/internal/agent/netdiag"
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/agent/realityscan"
+	"github.com/wkwbk/MiHub/internal/agent/stats"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"sort"
+	"strings"
+	"time"
+)
+
+func (w *workerRuntime) runStatsLoop(ctx context.Context) {
+	stTicker := time.NewTicker(w.cfg.StatsInterval)
+	defer stTicker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-stTicker.C:
+			now := time.Now()
+			mergedIPs := make(map[string]map[string]struct{})
+			addUserIPs := func(src map[string][]string) {
+				for email, ips := range src {
+					cleanEmail := strings.TrimSpace(email)
+					if cleanEmail == "" || len(ips) == 0 {
+						continue
+					}
+					set := mergedIPs[cleanEmail]
+					if set == nil {
+						set = make(map[string]struct{}, len(ips))
+						mergedIPs[cleanEmail] = set
+					}
+					for _, ip := range ips {
+						if cleanIP := strings.TrimSpace(ip); cleanIP != "" {
+							set[cleanIP] = struct{}{}
+						}
+					}
+				}
+			}
+
+			if w.supervisor != nil {
+				running, _ := w.supervisor.Status()
+				if running && !w.cfg.DryRun {
+					rep, err := stats.QueryXrayStats(ctx, w.cfg.XrayBin, w.cfg.XrayAPI)
+					if err != nil {
+						log.Printf("[worker] statsquery warn: %v", err)
+					} else if !stats.IsEmpty(rep) {
+						w.deltaBuf.Add(rep)
+						w.onlineTracker.RecordTrafficUsers(rep, now)
+					}
+
+					emailSet := make(map[string]struct{})
+					if rep != nil {
+						for email := range rep.Users {
+							if e := strings.TrimSpace(email); e != "" {
+								emailSet[e] = struct{}{}
+							}
+						}
+					}
+					for email := range w.onlineTracker.Snapshot(now) {
+						if e := strings.TrimSpace(email); e != "" {
+							emailSet[e] = struct{}{}
+						}
+					}
+					if len(emailSet) > 0 {
+						emails := make([]string, 0, len(emailSet))
+						for e := range emailSet {
+							emails = append(emails, e)
+						}
+						if xrayIPs, ipErr := stats.QueryXrayOnlineIPsGRPC(ctx, w.cfg.XrayAPI, emails); ipErr == nil && len(xrayIPs) > 0 {
+							addUserIPs(xrayIPs)
+						}
+					}
+				}
+			}
+
+			if w.sbSupervisor != nil {
+				sbRunning, _ := w.sbSupervisor.Status()
+				if sbRunning && !w.cfg.DryRun {
+					sbRep, activeUsers, userIPs, err := w.sbTracker.PollWithIPs(ctx)
+					if err != nil {
+						log.Printf("[worker] sing-box stats warn: %v", err)
+					} else {
+						if !stats.IsEmpty(sbRep) {
+							w.deltaBuf.Add(sbRep)
+						}
+						w.onlineTracker.SetLiveCounts(activeUsers, now)
+						addUserIPs(userIPs)
+					}
+				} else {
+					w.onlineTracker.SetLiveCounts(nil, now)
+				}
+			}
+
+			var finalIPs map[string][]string
+			if len(mergedIPs) > 0 {
+				finalIPs = make(map[string][]string, len(mergedIPs))
+				for email, set := range mergedIPs {
+					if len(set) == 0 {
+						continue
+					}
+					list := make([]string, 0, len(set))
+					for ip := range set {
+						list = append(list, ip)
+					}
+					sort.Strings(list)
+					finalIPs[email] = list
+				}
+				if len(finalIPs) == 0 {
+					finalIPs = nil
+				}
+			}
+			w.onlineIPsMu.Lock()
+			w.latestOnlineIPs = finalIPs
+			w.onlineIPsMu.Unlock()
+		}
+	}
+}
+
+func (w *workerRuntime) runCommandLoop(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case c := <-w.cmdQueue:
+			res := protocol.CommandResult{
+				ID:         c.ID,
+				Action:     c.Action,
+				FinishedAt: time.Now().UTC(),
+			}
+			switch c.Action {
+			case "restart_xray":
+				if err := w.supervisor.Restart(); err != nil {
+					res.OK = false
+					res.Message = err.Error()
+					w.logf("[worker] restart_xray failed: %v", err)
+				} else {
+					res.OK = true
+					res.Message = "xray restarted"
+					w.logf("[worker] restart_xray succeeded")
+				}
+			case "upgrade_xray":
+				newVer, err := w.supervisor.UpgradeXray(ctx, w.resolveProxy(c))
+				if err != nil {
+					res.OK = false
+					res.Message = err.Error()
+					w.logf("[worker] upgrade_xray failed: %v", err)
+				} else {
+					res.OK = true
+					res.Message = "upgraded to " + newVer
+				}
+			case "restart_singbox":
+				if err := w.sbSupervisor.Restart(); err != nil {
+					res.OK = false
+					res.Message = err.Error()
+					w.logf("[worker] restart_singbox failed: %v", err)
+				} else {
+					res.OK = true
+					res.Message = "sing-box restarted"
+					w.logf("[worker] restart_singbox succeeded")
+				}
+			case "upgrade_singbox":
+				newVer, err := w.sbSupervisor.UpgradeSingbox(ctx, w.resolveProxy(c))
+				if err != nil {
+					res.OK = false
+					res.Message = err.Error()
+					w.logf("[worker] upgrade_singbox failed: %v", err)
+				} else {
+					res.OK = true
+					res.Message = "upgraded sing-box to " + newVer
+				}
+			case "update_geodata":
+				msg, err := w.supervisor.UpdateGeodata(ctx, w.resolveProxy(c))
+				if err != nil {
+					res.OK = false
+					res.Message = err.Error()
+					w.logf("[worker] update_geodata failed: %v", err)
+				} else {
+					res.OK = true
+					res.Message = msg
+				}
+			case "upgrade_worker":
+				newVer, upgraded, err := UpgradeWorker(ctx, w.cfg.Repo, w.resolveProxy(c), w.cfg.HTTPMasterBase, w.cfg.Token, w.ringLog)
+				if err != nil {
+					res.OK = false
+					res.Message = err.Error()
+					w.logf("[worker] upgrade_worker failed: %v", err)
+				} else if !upgraded {
+					res.OK = true
+					res.Message = fmt.Sprintf("worker already at latest version %s", newVer)
+				} else {
+					res.OK = true
+					res.Message = fmt.Sprintf("upgraded worker to %s; restarting...", newVer)
+					res.FinishedAt = time.Now().UTC()
+					w.recordResult(res)
+					if !w.cfg.DryRun {
+						select {
+						case <-time.After(1500 * time.Millisecond):
+						case <-ctx.Done():
+						}
+						if w.onUpgradeRestart != nil {
+							w.onUpgradeRestart()
+						}
+						return
+					}
+					continue
+				}
+			case "run_netdiag":
+				w.logf("[netdiag] running 3-carrier latency & return-route diagnostics...")
+				report := netdiag.RunFullDiag(ctx, nil)
+				w.netDiagMu.Lock()
+				w.latestNetDiag = report
+				w.netDiagMu.Unlock()
+				select {
+				case w.wakeNetDiagCh <- struct{}{}:
+				default:
+				}
+				var parts []string
+				for _, item := range report.Results {
+					if item.Error != "" {
+						parts = append(parts, fmt.Sprintf("%s:失败", item.Carrier))
+					} else {
+						parts = append(parts, fmt.Sprintf("%s:%dms(%s)", item.Carrier, item.AvgMs, item.Route))
+					}
+				}
+				res.OK = true
+				res.Message = strings.Join(parts, " | ")
+				w.logf("[netdiag] completed: %s", res.Message)
+			case "issue_cert":
+				info, err := w.certMgr.Issue(ctx, c.Domain, c.Email, w.ringLog.AppendLine)
+				if err != nil {
+					res.OK = false
+					res.Message = err.Error()
+					w.logf("[worker] issue_cert failed: %v", err)
+				} else {
+					if err := w.supervisor.Restart(); err != nil {
+						w.logf("[certmgr] issued cert; xray reload skipped/deferred: %v", err)
+					} else {
+						w.logf("[certmgr] reloaded xray with new cert for %s", info.Domain)
+					}
+					if err := w.sbSupervisor.Restart(); err != nil {
+						w.logf("[certmgr] issued cert; sing-box reload note: %v", err)
+					}
+					res.OK = true
+					res.Message = fmt.Sprintf("issued %s (%s)", info.Domain, info.CertFile)
+				}
+			case "sync_cert":
+				var info *protocol.CertInfo
+				var err error
+				var needReapply bool
+				func() {
+					w.applyMu.Lock()
+					defer w.applyMu.Unlock()
+					info, err = w.certMgr.InstallMasterManagedCertPEM(c.Domain, []byte(c.CertPEM), []byte(c.KeyPEM))
+					if err != nil {
+						res.OK = false
+						res.Message = err.Error()
+						w.logf("[worker] sync_cert failed: %v", err)
+						return
+					}
+					w.verMu.Lock()
+					w.lastFailedVersion = 0
+					needReapply = w.latestPush != nil && w.appliedVersion != w.latestPush.ConfigVersion
+					w.verMu.Unlock()
+					if !needReapply {
+						if rErr := w.supervisor.Restart(); rErr != nil {
+							w.logf("[certmgr] synced cert; xray reload skipped/deferred: %v", rErr)
+						} else {
+							w.logf("[certmgr] reloaded xray with synced cert for %s", info.Domain)
+						}
+						if rErr := w.sbSupervisor.Restart(); rErr != nil {
+							w.logf("[certmgr] synced cert; sing-box reload note: %v", rErr)
+						}
+					}
+					res.OK = true
+					res.Message = fmt.Sprintf("synced %s (%s)", info.Domain, info.CertFile)
+				}()
+				if err == nil && needReapply {
+					select {
+					case w.wakeRetryCfgCh <- struct{}{}:
+					default:
+					}
+				}
+			case "reality_scan":
+				var req protocol.RealityScanRequest
+				if err := json.Unmarshal([]byte(c.Payload), &req); err != nil {
+					res.OK = false
+					res.Message = fmt.Sprintf("invalid reality_scan payload: %v", err)
+					break
+				}
+				scanCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+				mode := strings.ToLower(strings.TrimSpace(req.Mode))
+				if mode == "" {
+					if strings.TrimSpace(req.Target) != "" && len(req.Targets) == 0 {
+						mode = "single"
+					} else {
+						mode = "discover"
+					}
+				}
+				var outPayload map[string]any
+				if mode == "single" {
+					r, err := realityscan.ScanRealityTarget(scanCtx, req.Target, req.SNI, req.Xver, false)
+					cancel()
+					if err != nil {
+						res.OK = false
+						res.Message = err.Error()
+						break
+					}
+					outPayload = map[string]any{
+						"mode":    "single",
+						"result":  r,
+						"results": []protocol.RealityScanResult{r},
+					}
+				} else {
+					inputs := req.Targets
+					if len(inputs) == 0 && strings.TrimSpace(req.Target) != "" {
+						inputs = []string{req.Target}
+					}
+					results, filteredCF := realityscan.ScanRealityCandidatesWithStats(scanCtx, inputs, false)
+					cancel()
+					outPayload = map[string]any{
+						"mode":               "discover",
+						"results":            results,
+						"filteredCloudflare": filteredCF,
+					}
+				}
+				if rawData, err := json.Marshal(outPayload); err != nil {
+					res.OK = false
+					res.Message = err.Error()
+				} else {
+					res.OK = true
+					res.Message = "reality_scan completed"
+					res.Data = string(rawData)
+				}
+			case "kick_user":
+				targetEmail := strings.TrimSpace(c.Payload)
+				if targetEmail == "" {
+					targetEmail = strings.TrimSpace(c.Email)
+				}
+				closedCount := 0
+				var kickErr error
+				if targetEmail != "" && w.sbSupervisor != nil {
+					sbRunning, _ := w.sbSupervisor.Status()
+					if sbRunning && !w.cfg.DryRun {
+						closedCount, kickErr = w.sbTracker.KickUserConnections(ctx, targetEmail)
+					}
+				}
+				if targetEmail != "" {
+					w.onlineIPsMu.Lock()
+					if w.latestOnlineIPs != nil {
+						delete(w.latestOnlineIPs, targetEmail)
+					}
+					w.onlineIPsMu.Unlock()
+				}
+				if kickErr != nil {
+					res.OK = false
+					res.Message = kickErr.Error()
+				} else {
+					res.OK = true
+					res.Message = fmt.Sprintf("kicked user %s (closed %d sing-box connection(s))", targetEmail, closedCount)
+				}
+			default:
+				res.OK = false
+				res.Message = "unknown command action: " + c.Action
+			}
+			res.FinishedAt = time.Now().UTC()
+			w.recordResult(res)
+		}
+	}
+}
+
+func (w *workerRuntime) runCertRenewLoop(ctx context.Context) {
+	if w.certMgr == nil {
+		return
+	}
+	renewTicker := time.NewTicker(12 * time.Hour)
+	defer renewTicker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-renewTicker.C:
+			renewed, errs := w.certMgr.RenewDueCerts(ctx, 30, w.ringLog.AppendLine)
+			for _, e := range errs {
+				w.logf("[certmgr] auto-renew error: %v", e)
+			}
+			if renewed > 0 {
+				if err := w.supervisor.Restart(); err != nil {
+					w.logf("[certmgr] renewed certs; xray reload note: %v", err)
+				} else {
+					w.logf("[certmgr] renewed %d cert(s) and reloaded xray", renewed)
+				}
+				_ = w.sbSupervisor.Restart()
+			}
+		}
+	}
+}
+
+func detectPublicIPFamily(ctx context.Context, network, endpoint string) string {
+	dialer := &net.Dialer{Timeout: 3 * time.Second}
+	tr := &http.Transport{
+		DialContext: func(dCtx context.Context, _, addr string) (net.Conn, error) {
+			return dialer.DialContext(dCtx, network, addr)
+		},
+	}
+	defer tr.CloseIdleConnections()
+	client := &http.Client{Timeout: 3 * time.Second, Transport: tr}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return ""
+	}
+	req.Header.Set("User-Agent", "MiHub-Worker-DDNS/1.0")
+	resp, err := client.Do(req)
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return ""
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 128))
+	if err != nil {
+		return ""
+	}
+	ipStr := strings.TrimSpace(string(raw))
+	ip := net.ParseIP(ipStr)
+	if ip == nil {
+		return ""
+	}
+	return ip.String()
+}
+
+func (w *workerRuntime) runPublicIPDetectLoop(ctx context.Context) {
+	if w.cfg.DryRun {
+		return
+	}
+	refresh := func() {
+		qCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+		v4 := detectPublicIPFamily(qCtx, "tcp4", "https://api4.ipify.org")
+		v6 := detectPublicIPFamily(qCtx, "tcp6", "https://api6.ipify.org")
+		cancel()
+		if v4 != "" || v6 != "" {
+			w.publicIPMu.Lock()
+			if v4 != "" {
+				w.detectedIPv4 = v4
+			}
+			if v6 != "" {
+				w.detectedIPv6 = v6
+			}
+			w.publicIPMu.Unlock()
+		}
+	}
+	refresh()
+	ticker := time.NewTicker(10 * time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			refresh()
+		}
+	}
+}

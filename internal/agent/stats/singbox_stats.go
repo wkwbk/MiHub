@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/netutil"
 )
 
 var ipv6Mask64 = net.CIDRMask(64, 128)
@@ -59,7 +60,7 @@ func NewSingboxTracker(apiAddr string) *SingboxTracker {
 	addr = strings.TrimRight(addr, "/")
 	return &SingboxTracker{
 		baseURL: addr,
-		client:  &http.Client{Timeout: 3 * time.Second},
+		client:  netutil.NewPooledHTTPClient(3 * time.Second),
 		prev:    make(map[string]protocol.TrafficCounter),
 	}
 }

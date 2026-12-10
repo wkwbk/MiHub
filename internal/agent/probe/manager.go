@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
 
@@ -75,6 +76,7 @@ type CoreManager struct {
 	githubWebURL         string
 	httpClient           *http.Client
 	githubConfigProvider func() (token, proxy string)
+	envGitHubToken       string
 	detectOpts           DetectOptions
 }
 
@@ -90,7 +92,7 @@ func NewCoreManager(dataDir, explicitSingbox, explicitXray string) *CoreManager 
 		releaseCache: make(map[string]cachedReleaseList),
 		apiBaseURL:   "https://api.github.com",
 		githubWebURL: "https://github.com",
-		httpClient:   &http.Client{Timeout: 90 * time.Second},
+		httpClient:   netutil.NewPooledHTTPClient(90 * time.Second),
 	}
 }
 
@@ -172,6 +174,23 @@ func (m *CoreManager) SetGitHubConfigProvider(fn func() (token, proxy string)) {
 	m.githubConfigProvider = fn
 }
 
+// SetEnvGitHubToken sets the process-level GitHub token fallback injected from startup config.
+func (m *CoreManager) SetEnvGitHubToken(token string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.envGitHubToken = strings.TrimSpace(token)
+}
+
+func (m *CoreManager) resolveEnvGitHubToken() string {
+	m.mu.RLock()
+	tok := strings.TrimSpace(m.envGitHubToken)
+	m.mu.RUnlock()
+	if tok != "" {
+		return tok
+	}
+	return strings.TrimSpace(os.Getenv("GITHUB_TOKEN"))
+}
+
 func (m *CoreManager) resolveGitHubConfig() (savedToken, effectiveToken, proxy string) {
 	m.mu.RLock()
 	provider := m.githubConfigProvider
@@ -183,7 +202,7 @@ func (m *CoreManager) resolveGitHubConfig() (savedToken, effectiveToken, proxy s
 	}
 	effectiveToken = savedToken
 	if effectiveToken == "" {
-		effectiveToken = strings.TrimSpace(os.Getenv("GITHUB_TOKEN"))
+		effectiveToken = m.resolveEnvGitHubToken()
 	}
 	return savedToken, effectiveToken, proxy
 }
@@ -312,7 +331,7 @@ func (m *CoreManager) Status() CoresStatusResponse {
 		Engines:        engines,
 		GitHubProxy:    githubProxy,
 		HasGitHubToken: savedToken != "",
-		EnvGitHubToken: strings.TrimSpace(os.Getenv("GITHUB_TOKEN")) != "",
+		EnvGitHubToken: m.resolveEnvGitHubToken() != "",
 	}
 }
 

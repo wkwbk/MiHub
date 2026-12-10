@@ -1035,18 +1035,33 @@ export const useDataStore = defineStore('data', () => {
 
   async function saveSettings(
     newSettings: Partial<AppSettingsConfig>,
-    options: { silent?: boolean; preferencesOnly?: boolean } = {},
+    options: { silent?: boolean; preferencesOnly?: boolean; force?: boolean } = {},
   ): Promise<boolean> {
-    const { silent = false, preferencesOnly = false } = options;
+    const { silent = false, preferencesOnly = false, force = false } = options;
     try {
-      await saveSettingsWithQueryClient(resolvePiniaQueryClient(), newSettings, {
+      const res = await saveSettingsWithQueryClient(resolvePiniaQueryClient(), newSettings, {
         preferencesOnly,
         currentConfig: settingsStore.config,
+        force,
       });
-      settingsStore.updateConfig(newSettings);
+      const updatedPatch: Partial<AppSettingsConfig> = {
+        ...newSettings,
+        ...(isPlainRecord(res.data) ? (res.data as Partial<AppSettingsConfig>) : {}),
+        ...(typeof res.configVersion === 'number' ? { configVersion: res.configVersion } : {}),
+      };
+      settingsStore.updateConfig(updatedPatch);
       if (!silent) showToast(t('store.settingsUpdated'), 'success');
       return true;
     } catch (error: unknown) {
+      const errRec = isPlainRecord(error) ? error : null;
+      const errData = errRec && isPlainRecord(errRec.data) ? errRec.data : null;
+      if (
+        (errRec?.status === 409 || errData?.code === 'VERSION_CONFLICT') &&
+        errData &&
+        isPlainRecord(errData.data)
+      ) {
+        settingsStore.updateConfig(errData.data as Partial<AppSettingsConfig>);
+      }
       console.error('Failed to save settings:', error);
       if (!silent) {
         showToast(t('store.saveSettingsFailedWithMessage', { message: extractErrorMessage(error) }), 'error');

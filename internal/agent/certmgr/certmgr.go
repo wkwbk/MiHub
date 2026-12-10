@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/netutil"
 )
 
 const (
@@ -66,7 +67,7 @@ func NewManager(certsDir, httpAddr string) *Manager {
 		CertsDir:     dir,
 		DirectoryURL: DefaultLetsEncryptDirectory,
 		HTTPAddr:     addr,
-		HTTPClient:   &http.Client{Timeout: 30 * time.Second},
+		HTTPClient:   netutil.NewPooledHTTPClient(30 * time.Second),
 	}
 }
 

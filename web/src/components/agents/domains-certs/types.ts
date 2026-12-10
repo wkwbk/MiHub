@@ -1,0 +1,55 @@
+import type { CloudflareDnsRecord, ManagedCertInfo } from '../types.js';
+
+export type DomainsSubTab = 'dns' | 'certs';
+export type CertKind = 'dns' | 'custom' | 'worker';
+export type CertFilter = 'all' | CertKind;
+
+export interface UnifiedCertRow {
+  id: string;
+  kind: CertKind;
+  domain: string;
+  domains: string[];
+  issuer: string;
+  notAfter?: string;
+  daysLeft: number;
+  autoRenew: boolean;
+  autoSyncNewWorkers: boolean;
+  usedByPanelTls: boolean;
+  dnsProviderId?: string;
+  dnsProviderName?: string;
+  lastError?: string;
+  targetWorkerIds: string[];
+  workerOnlyWorkerId?: string;
+  workerOnlyEmail?: string;
+  rawManagedCert?: ManagedCertInfo;
+}
+
+export function isIpRecord(rec: CloudflareDnsRecord): boolean {
+  return rec.type === 'A' || rec.type === 'AAAA';
+}
+
+export function formatExpiryDate(iso?: string): string {
+  if (!iso) return '';
+  const idx = iso.indexOf('T');
+  return idx > 0 ? iso.slice(0, idx) : iso;
+}
+
+export function getDaysBadgeClass(daysLeft: number): string {
+  if (daysLeft <= 7) {
+    return 'bg-status-danger-bg text-status-danger border border-status-danger-border';
+  }
+  if (daysLeft <= 30) {
+    return 'bg-status-warning-bg text-status-warning border border-status-warning-border';
+  }
+  return 'bg-status-success-bg text-status-success border border-status-success-border';
+}
+
+export function getKindBadgeClass(kind: CertKind): string {
+  if (kind === 'dns') {
+    return 'bg-status-success-bg/70 text-status-success border border-status-success-border';
+  }
+  if (kind === 'custom') {
+    return 'bg-active text-fg border border-line-strong';
+  }
+  return 'bg-hover text-fg-muted border border-line';
+}

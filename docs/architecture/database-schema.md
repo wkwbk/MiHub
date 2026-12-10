@@ -1,6 +1,6 @@
 ---
 title: SQLite WAL 数据字典与存储设计
-description: MiHub 本地 SQLite WAL（mihub.db）双连接池架构、8 张业务核心表与 12 张 agent_* 控制面表字段字典、cache 键路由及在线热备机制。
+description: MiHub 本地 SQLite WAL（mihub.db）双连接池架构、业务核心表、分享/短链/审计表与 agent_* 控制面表字段字典、cache 键路由及在线热备机制。
 ---
 
 # SQLite WAL 数据字典与存储设计
@@ -76,6 +76,7 @@ MiHub 采用纯 Go 驱动 **`modernc.org/sqlite`** 操作本地单库 **`<data-d
 | :--- | :--- | :--- |
 | `key` | `TEXT` | `PRIMARY KEY`，固定路由键如下 |
 | `value` | `TEXT` | `NOT NULL`，JSON 字符串 |
+| `config_version` | `INTEGER` | `NOT NULL DEFAULT 1`（`0010_settings_config_version.sql`），支持 `POST /api/settings` 乐观并发控制（OCC） |
 | `created_at` | `DATETIME` | `DEFAULT CURRENT_TIMESTAMP` |
 | `updated_at` | `DATETIME` | `DEFAULT CURRENT_TIMESTAMP`，索引 `idx_settings_updated_at` |
 
@@ -143,10 +144,26 @@ MiHub 采用纯 Go 驱动 **`modernc.org/sqlite`** 操作本地单库 **`<data-d
 | `agent_routing_profiles` | Worker 路由分流规则方案 |
 | `agent_balancers` | 负载均衡组配置 |
 | `agent_worker_state` | 下发给各个 Worker 的最新编译配置快照与 `config_version` |
-| `agent_managed_certs` | ACME DNS-01 集中托管 TLS 证书元数据 |
-| `agent_kv_config` | Agent 子系统配置键值（`observatory`、`cloudflare`、`notify`） |
+| `agent_managed_certs` | ACME DNS-01 / 自定义集中托管 TLS 证书元数据（含 `0007`/`0009` 扩展列 `san_domains_json`、`auto_renew`、`last_error`、`dns_provider_id`、`auto_sync_new_workers`） |
+| `agent_dns_providers` | 多 DNS 服务商凭据表（`0008_dns_providers.sql`：支持 Cloudflare、阿里云 DNS、DNSPod 与默认凭据标记） |
+| `agent_kv_config` | Agent 子系统配置键值（`observatory`、`cloudflare`、`notify`、`worker_groups`、`pending_cert_sync`） |
 | `agent_traffic_history` | 按小时聚合的 Worker 上下行流量历史 |
 | `agent_netdiag_history` | Worker 网络质量与回程探测历史记录 |
+
+---
+
+## 4. 审计、短链与多用户分享扩展表（`0003` ~ `0010` 迁移）
+
+| 迁移版本 | 新增表 / 变更 | 用途说明 |
+| :--- | :--- | :--- |
+| `0003_audit_logs.sql` | `audit_logs` | 记录后台管理与外部 API 关键写操作审计日志（操作者、动作、资源、结果、IP 与脱敏详情） |
+| `0004_profile_short_links.sql` | `profile_short_links` | 追踪订阅组关联的 Sink 短链映射（`profile_id`、`slug`、`short_url`、`target_url`、`api_url`），随 JSON 备份完整导入/导出 |
+| `0005_profile_shares.sql` | `profile_shares`、`profile_share_ips` | 订阅组独立分享链接（独立 Token、流量/IP/有效期/客户端策略限制）与活跃源 IP 记录表，支持单 IP 踢出与批量清理 |
+| `0006_simplify_profile_link_id.sql` | `profiles.link_id` 归一化 | 简化并规范订阅组公开访问标识 `link_id` |
+| `0007_managed_certs_metadata.sql` | `agent_managed_certs` 扩展列 | 增加多域名 SAN、自动续签、最近错误与 DNS 提供商绑定列 |
+| `0008_dns_providers.sql` | `agent_dns_providers` | 多 DNS 凭据统一存储表（Cloudflare / 阿里云 DNS / DNSPod） |
+| `0009_managed_cert_auto_sync.sql` | `agent_managed_certs.auto_sync_new_workers` | 新接入 Worker 自动分发托管证书标记 |
+| `0010_settings_config_version.sql` | `settings.config_version` | 为系统设置表增加乐观并发控制版本号（`409 VERSION_CONFLICT`） |
 
 > [!TIP]
 > 在同一数据库内，当管理员新增、修改或删除 `agent_inbounds` / `agent_users` / `agent_hosts` / `agent_workers` 时，Master 会在同一个 `BEGIN IMMEDIATE` 事务中原子更新 `agent_*` 表与 `nodes` 表中的 `agent:{inboundId}:{clientId}*` 节点，彻底避免双库不一致。

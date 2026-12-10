@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/wkwbk/MiHub/internal/netutil"
 )
 
 const DefaultBaseURL = "https://api.cloudflare.com/client/v4"
@@ -29,7 +31,7 @@ func NewClient(token string) *Client {
 	return &Client{
 		Token:      strings.TrimSpace(token),
 		BaseURL:    DefaultBaseURL,
-		HTTPClient: &http.Client{Timeout: 30 * time.Second},
+		HTTPClient: netutil.NewPooledHTTPClient(30 * time.Second),
 	}
 }
 
@@ -120,7 +122,7 @@ func (c *Client) httpClient() *http.Client {
 	if c.HTTPClient != nil {
 		return c.HTTPClient
 	}
-	return &http.Client{Timeout: 30 * time.Second}
+	return netutil.NewPooledHTTPClient(30 * time.Second)
 }
 
 func doJSONEnvelope[T any](ctx context.Context, c *Client, method, reqPath string, payload any) (apiEnvelope[T], error) {

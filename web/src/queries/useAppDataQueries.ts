@@ -105,6 +105,7 @@ export type AppSettingsConfig = Omit<
     publicCores?: unknown;
     notifications?: NotificationsConfig;
     telegramPushConfig?: TelegramPushConfig;
+    configVersion?: number;
     [key: string]: unknown;
   };
 
@@ -127,8 +128,11 @@ export interface RawAppDataPayload {
 
 export interface SaveSettingsResponse {
   success?: boolean;
+  status?: number;
   message?: string;
   error?: string;
+  code?: string;
+  configVersion?: number;
   data?: Partial<AppSettingsConfig>;
 }
 
@@ -276,10 +280,32 @@ export async function fetchAppDataWithQueryClient(
 export async function saveSettingsWithQueryClient(
   queryClient: QueryClient,
   newSettings: Partial<AppSettingsConfig>,
-  { preferencesOnly = false }: { preferencesOnly?: boolean; currentConfig?: Partial<AppSettingsConfig> } = {},
+  {
+    preferencesOnly = false,
+    currentConfig,
+    force = false,
+  }: { preferencesOnly?: boolean; currentConfig?: Partial<AppSettingsConfig>; force?: boolean } = {},
 ): Promise<SaveSettingsResponse> {
   await queryClient.cancelQueries({ queryKey: QUERY_KEYS.appData });
+  await queryClient.cancelQueries({ queryKey: QUERY_KEYS.settings });
   const previousSnapshot = queryClient.getQueryData<AppDataSnapshot>(QUERY_KEYS.appData);
+  const cachedSettings = queryClient.getQueryData<Record<string, unknown>>(QUERY_KEYS.settings);
+
+  const payload: Partial<AppSettingsConfig> & { force?: boolean } = { ...newSettings };
+  if (!preferencesOnly && !force && payload.configVersion === undefined) {
+    const knownVersion =
+      typeof currentConfig?.configVersion === 'number'
+        ? currentConfig.configVersion
+        : typeof cachedSettings?.configVersion === 'number'
+          ? cachedSettings.configVersion
+          : undefined;
+    if (typeof knownVersion === 'number' && Number.isInteger(knownVersion) && knownVersion > 0) {
+      payload.configVersion = knownVersion;
+    }
+  }
+  if (force) {
+    payload.force = true;
+  }
 
   if (previousSnapshot) {
     queryClient.setQueryData(QUERY_KEYS.appData, {
@@ -291,21 +317,44 @@ export async function saveSettingsWithQueryClient(
   try {
     const rawResult: unknown = await api.patch(
       API_ENDPOINTS.SETTINGS,
-      newSettings,
+      payload,
       preferencesOnly ? { headers: { 'X-MiHub-Save-Scope': 'preferences' } } : {},
     );
     const result = (isPlainRecord(rawResult) ? rawResult : {}) as SaveSettingsResponse;
     if (!result.success) {
       throw new Error(result.message || 'Failed to save settings');
     }
-    const cachedSettings = queryClient.getQueryData<Record<string, unknown>>(QUERY_KEYS.settings);
+    const mergedPatch: Partial<AppSettingsConfig> = {
+      ...newSettings,
+      ...(isPlainRecord(result.data) ? (result.data as Partial<AppSettingsConfig>) : {}),
+      ...(typeof result.configVersion === 'number' ? { configVersion: result.configVersion } : {}),
+    };
     if (cachedSettings) {
-      queryClient.setQueryData(QUERY_KEYS.settings, { ...cachedSettings, ...newSettings });
+      queryClient.setQueryData(QUERY_KEYS.settings, { ...cachedSettings, ...mergedPatch });
+    }
+    if (previousSnapshot) {
+      queryClient.setQueryData(QUERY_KEYS.appData, {
+        ...previousSnapshot,
+        config: { ...previousSnapshot.config, ...mergedPatch } as AppSettingsConfig,
+      });
     }
     return result;
   } catch (error: unknown) {
     if (previousSnapshot !== undefined) {
       queryClient.setQueryData(QUERY_KEYS.appData, previousSnapshot);
+    }
+    const errRecord = isPlainRecord(error) ? error : null;
+    const errPayload = errRecord && isPlainRecord(errRecord.data) ? errRecord.data : null;
+    const isConflict =
+      errRecord?.status === 409 ||
+      errPayload?.code === 'VERSION_CONFLICT' ||
+      errRecord?.code === 'VERSION_CONFLICT';
+    if (isConflict) {
+      if (errPayload && isPlainRecord(errPayload.data)) {
+        syncSettingsSnapshotToCache(queryClient, errPayload.data as Partial<AppSettingsConfig>);
+      }
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.settings });
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.appData });
     }
     throw error;
   }

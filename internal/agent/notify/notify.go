@@ -77,7 +77,7 @@ func NewNotifier() *Notifier {
 	return &Notifier{
 		cooldown:        30 * time.Minute,
 		lastSent:        make(map[string]time.Time),
-		client:          &http.Client{Timeout: 10 * time.Second},
+		client:          netutil.NewPooledHTTPClient(10 * time.Second),
 		telegramBaseURL: DefaultTelegramAPIBaseURL,
 	}
 }
@@ -229,7 +229,7 @@ func CallTelegramBotAPI(
 		return TelegramAPIResult{Ok: false, Error: err.Error()}
 	}
 	if client == nil {
-		client = &http.Client{Timeout: 10 * time.Second}
+		client = netutil.NewPooledHTTPClient(10 * time.Second)
 	}
 	reqTimeout := client.Timeout
 	if reqTimeout <= 0 {

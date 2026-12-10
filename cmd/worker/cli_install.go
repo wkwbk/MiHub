@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/geoip"
+	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/releaseutil"
 	"github.com/wkwbk/MiHub/internal/workerinstall"
 )
@@ -100,7 +101,7 @@ func newDefaultWorkerCLI() *workerCLI {
 	return &workerCLI{
 		Out:        os.Stdout,
 		ErrOut:     os.Stderr,
-		HTTPClient: &http.Client{Timeout: 60 * time.Second},
+		HTTPClient: netutil.NewPooledHTTPClient(60 * time.Second),
 		Runner:     &workerExecRunner{out: os.Stdout, errOut: os.Stderr},
 		IsRoot:     func() bool { return os.Geteuid() == 0 },
 		GOOS:       runtime.GOOS,

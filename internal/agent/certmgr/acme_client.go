@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/netutil"
 )
 
 // DNS01Provider provisions temporary TXT records for ACME DNS-01 challenges.
@@ -270,7 +271,7 @@ func (m *Manager) startACMEOrder(ctx context.Context, domains []string, email st
 	}
 	clientHTTP := m.HTTPClient
 	if clientHTTP == nil {
-		clientHTTP = &http.Client{Timeout: 30 * time.Second}
+		clientHTTP = netutil.NewPooledHTTPClient(30 * time.Second)
 	}
 
 	reqDir, err := http.NewRequestWithContext(ctx, http.MethodGet, dirURL, nil)

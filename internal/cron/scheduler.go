@@ -368,7 +368,7 @@ func (s *Scheduler) runSubscriptions(ctx context.Context, force bool, notify boo
 		InsecureSkipVerify:  skipCert,
 		ForceRefresh:        true,
 		PersistRuntime:      true,
-		AllowPrivateForTest: allowPrivate,
+		AllowPrivate: allowPrivate,
 		Transport:           tr,
 	}
 	results := subscription.FetchSubscriptionsConcurrent(ctx, s.deps.Cache, s.deps.Data, targets, fetchOpts)

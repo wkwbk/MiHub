@@ -64,7 +64,7 @@ type FetchSubscriptionOptions struct {
 	InsecureSkipVerify  bool
 	ForceRefresh        bool
 	PersistRuntime      bool
-	AllowPrivateForTest bool
+	AllowPrivate bool
 	Transport           http.RoundTripper
 }
 
@@ -312,7 +312,7 @@ func FetchSubscription(ctx context.Context, sub map[string]any, opts FetchSubscr
 		UpdatedAt:   nowTS,
 		AttemptedAt: nowTS,
 	}
-	if !opts.AllowPrivateForTest {
+	if !opts.AllowPrivate {
 		if _, err := netutil.ValidatePublicNetworkURL(rawURL); err != nil {
 			res.Error = err.Error()
 			res.HTTPStatus = http.StatusBadRequest
@@ -343,7 +343,7 @@ func FetchSubscription(ctx context.Context, sub map[string]any, opts FetchSubscr
 	reqURL := targetFetchURL
 	if fp, _ := sub["fetchProxy"].(string); strings.TrimSpace(fp) != "" {
 		reqURL = BuildFetchProxyURL(fp, targetFetchURL, effectiveUA)
-		if !opts.AllowPrivateForTest {
+		if !opts.AllowPrivate {
 			if _, err := netutil.ValidatePublicNetworkURL(reqURL); err != nil {
 				res.Error = "invalid fetchProxy URL: " + err.Error()
 				res.HTTPStatus = http.StatusBadRequest
@@ -410,7 +410,7 @@ func FetchSubscription(ctx context.Context, sub map[string]any, opts FetchSubscr
 			MaxRedirects:        3,
 			Timeout:             timeout,
 			InsecureSkipVerify:  opts.InsecureSkipVerify,
-			AllowPrivateForTest: opts.AllowPrivateForTest,
+			AllowPrivate: opts.AllowPrivate,
 			Transport:           opts.Transport,
 		})
 		if fetchErr != nil {
