@@ -2,6 +2,8 @@ package cores
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -162,5 +164,32 @@ func TestMultiCoreSameProtocolIsolationAndRendering(t *testing.T) {
 	link := BuildClientShareLink(sbVless, sbVless.Clients[0], "edge.example.com")
 	if !strings.HasPrefix(link, "vless://") || !strings.Contains(link, "pbk=pub-sb") {
 		t.Fatalf("expected valid vless share link for sing-box inbound, got %q", link)
+	}
+}
+
+func TestFrontendCoreCatalogMatchesBackendRegistry(t *testing.T) {
+	cat := Catalog()
+	expectedPayload := struct {
+		Cores      []CoreDescriptor               `json:"cores"`
+		Presets    []InboundPresetDescriptor      `json:"presets"`
+		Transports map[string]TransportDescriptor `json:"transports"`
+	}{
+		Cores:      cat.Cores,
+		Presets:    cat.Presets,
+		Transports: cat.Transports,
+	}
+	wantBytes, err := json.MarshalIndent(expectedPayload, "", "  ")
+	if err != nil {
+		t.Fatalf("marshal expected catalog: %v", err)
+	}
+	want := string(wantBytes) + "\n"
+
+	jsonPath := filepath.Join("..", "..", "..", "web", "src", "components", "agents", "modals", "inbound-editor", "core-catalog.generated.json")
+	gotBytes, err := os.ReadFile(jsonPath)
+	if err != nil {
+		t.Fatalf("read %s: %v (run `go run ./scripts/gen-core-catalog.go`)", jsonPath, err)
+	}
+	if string(gotBytes) != want {
+		t.Fatalf("frontend core-catalog.generated.json is out of sync with Go cores.Catalog(); run `go run ./scripts/gen-core-catalog.go`")
 	}
 }

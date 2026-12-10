@@ -83,7 +83,7 @@ func TestBatch4TelegramNotificationSetupAndWebhook(t *testing.T) {
 	}))
 	defer tgSrv.Close()
 
-	inst.Router().ConfigureTelegramTestBaseURL(tgSrv.URL)
+	inst.Router().ConfigureTestNetwork(api.NetworkTestConfig{Outbound: netutil.OutboundPolicy{AllowPrivate: true}, TelegramBaseURL: tgSrv.URL})
 
 	adminH := map[string]string{
 		"Authorization": "Bearer test-desktop-token",
@@ -294,7 +294,7 @@ func TestBatch4UnifiedNotificationsSyncWebhookAndBotIsolation(t *testing.T) {
 	}))
 	defer whSrv.Close()
 
-	inst.Router().ConfigureTelegramTestBaseURL(tgSrv.URL)
+	inst.Router().ConfigureTestNetwork(api.NetworkTestConfig{Outbound: netutil.OutboundPolicy{AllowPrivate: true}, TelegramBaseURL: tgSrv.URL})
 
 	// 1. Save unified notifications via POST /api/settings -> verifies redaction, mirroring, and Master sync.
 	savePayload := map[string]any{

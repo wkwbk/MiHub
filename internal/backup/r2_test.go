@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/db"
+	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
@@ -213,7 +214,7 @@ func setupInternalBackupService(t *testing.T) (*Service, *repo.SettingsRepo, *re
 	data := repo.NewDataRepo(database)
 	gb := repo.NewGuestbookRepo(database)
 	svc := NewService(database, settings, cache, data, gb, nil)
-	svc.SetR2TestOptions(WebdavTestOptions{AllowPrivateForTest: true})
+	svc.SetOutboundPolicy(netutil.OutboundPolicy{AllowPrivate: true})
 	return svc, settings, data
 }
 

@@ -109,11 +109,6 @@ func (s *MasterServer) isWorkerRevoked(workerID string) bool {
 }
 
 func (s *MasterServer) handleWorkerWS(w http.ResponseWriter, r *http.Request) {
-	setCORS(w)
-	if r.Method == http.MethodOptions {
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return

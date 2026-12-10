@@ -17,6 +17,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/backup"
 	"github.com/wkwbk/MiHub/internal/cron"
 	"github.com/wkwbk/MiHub/internal/db"
+	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
@@ -171,7 +172,7 @@ func TestRunMaintenancePruneOptimizeAndThrottle(t *testing.T) {
 func TestRunSubscriptionsAndStartStop(t *testing.T) {
 	ctx := context.Background()
 	sched, _, settings, _, data, _, _ := setupCronTestEnv(t)
-	sched.ConfigureNetworkTestHooks(true, nil)
+	sched.SetOutboundPolicy(netutil.OutboundPolicy{AllowPrivate: true})
 
 	var rotateCalled atomic.Int32
 	var notifyCalled atomic.Int32
@@ -278,7 +279,7 @@ func TestRunBackupDualTargetsAndPartialFailureIsolation(t *testing.T) {
 	data := repo.NewDataRepo(database)
 	gb := repo.NewGuestbookRepo(database)
 	bkpSvc := backup.NewService(database, settings, cache, data, gb, nil)
-	bkpSvc.SetWebdavTestOptions(backup.WebdavTestOptions{AllowPrivateForTest: true})
+	bkpSvc.SetOutboundPolicy(netutil.OutboundPolicy{AllowPrivate: true})
 
 	sched := cron.NewScheduler(cron.Deps{
 		DB:       database,

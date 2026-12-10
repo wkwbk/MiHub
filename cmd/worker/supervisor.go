@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -182,13 +181,14 @@ func xrayZipAssetName(goos, goarch string) (string, error) {
 	return releaseutil.XrayZipAssetName(goos, goarch)
 }
 
+var workerDownloadHTTPClient = &http.Client{Timeout: 90 * time.Second}
+
 func (s *XraySupervisor) UpgradeXray(ctx context.Context, proxyPrefix string) (string, error) {
 	assetName, err := xrayZipAssetName(runtime.GOOS, runtime.GOARCH)
 	if err != nil {
 		return "", err
 	}
 
-	downloadClient := &http.Client{Timeout: 90 * time.Second}
 	releaseURL := "https://api.github.com/repos/" + releaseutil.RepoXray + "/releases/latest"
 	downloadURL := "https://github.com/" + releaseutil.RepoXray + "/releases/latest/download/" + assetName
 	dgstURL := downloadURL + ".dgst"
@@ -196,38 +196,17 @@ func (s *XraySupervisor) UpgradeXray(ctx context.Context, proxyPrefix string) (s
 
 	if req, err := newDownloadRequest(ctx, releaseURL, proxyPrefix, s.masterBase, s.workerToken); err == nil {
 		req.Header.Set("Accept", "application/vnd.github+json")
-		if resp, err := downloadClient.Do(req); err == nil {
-			if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-				var rel struct {
-					TagName string `json:"tag_name"`
-					Assets  []struct {
-						Name               string `json:"name"`
-						BrowserDownloadURL string `json:"browser_download_url"`
-					} `json:"assets"`
-				}
-				if json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&rel) == nil {
-					if rel.TagName != "" {
-						tagName = rel.TagName
-					}
-					explicitDgst := ""
-					matchedDownload := ""
-					for _, a := range rel.Assets {
-						if a.Name == assetName && a.BrowserDownloadURL != "" {
-							matchedDownload = a.BrowserDownloadURL
-						} else if a.Name == assetName+".dgst" && a.BrowserDownloadURL != "" {
-							explicitDgst = a.BrowserDownloadURL
-						}
-					}
-					if matchedDownload != "" {
-						downloadURL = matchedDownload
-						dgstURL = matchedDownload + ".dgst"
-					}
-					if explicitDgst != "" {
-						dgstURL = explicitDgst
-					}
-				}
+		if rel, err := releaseutil.FetchGitHubRelease(ctx, workerDownloadHTTPClient, req); err == nil {
+			if rel.TagName != "" {
+				tagName = rel.TagName
 			}
-			_ = resp.Body.Close()
+			matchedDownload, matchedDgst, _ := releaseutil.SelectXrayReleaseAssets(rel, assetName)
+			if matchedDownload != "" {
+				downloadURL = matchedDownload
+			}
+			if matchedDgst != "" {
+				dgstURL = matchedDgst
+			}
 		}
 	}
 
@@ -236,35 +215,17 @@ func (s *XraySupervisor) UpgradeXray(ctx context.Context, proxyPrefix string) (s
 	if err != nil {
 		return "", err
 	}
-	dlResp, err := downloadClient.Do(dlReq)
+	tmpZipPath, _, err := releaseutil.DownloadRequestToTemp(ctx, workerDownloadHTTPClient, dlReq, "mihub-xray-*.zip", releaseutil.DefaultMaxDownloadBytes)
 	if err != nil {
 		return "", fmt.Errorf("download xray archive failed: %w", err)
 	}
-	defer dlResp.Body.Close()
-	if dlResp.StatusCode < 200 || dlResp.StatusCode >= 300 {
-		return "", fmt.Errorf("download xray archive HTTP %d from %s", dlResp.StatusCode, dlReq.URL.String())
-	}
-
-	tmpZip, err := os.CreateTemp("", "mihub-xray-*.zip")
-	if err != nil {
-		return "", err
-	}
-	tmpZipPath := tmpZip.Name()
 	defer os.Remove(tmpZipPath)
-
-	size, err := io.Copy(tmpZip, io.LimitReader(dlResp.Body, 256<<20))
-	if closeErr := tmpZip.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return "", fmt.Errorf("save xray archive (%d bytes) failed: %w", size, err)
-	}
 
 	dgstReq, err := newDownloadRequest(ctx, dgstURL, proxyPrefix, s.masterBase, s.workerToken)
 	if err != nil {
 		return "", err
 	}
-	dgstResp, err := downloadClient.Do(dgstReq)
+	dgstResp, err := workerDownloadHTTPClient.Do(dgstReq)
 	if err != nil {
 		return "", fmt.Errorf("download xray digest failed: %w", err)
 	}
@@ -365,7 +326,6 @@ func (s *XraySupervisor) UpdateGeodata(ctx context.Context, proxyPrefix string) 
 		return "", err
 	}
 
-	downloadClient := &http.Client{Timeout: 90 * time.Second}
 	files := []string{"geoip.dat", "geosite.dat"}
 	staged := make(map[string]string, len(files))
 	backups := make(map[string]bool, len(files))
@@ -384,7 +344,7 @@ func (s *XraySupervisor) UpdateGeodata(ctx context.Context, proxyPrefix string) 
 			cleanupStaged()
 			return "", err
 		}
-		resp, err := downloadClient.Do(req)
+		resp, err := workerDownloadHTTPClient.Do(req)
 		if err != nil {
 			cleanupStaged()
 			return "", fmt.Errorf("download %s failed: %w", name, err)

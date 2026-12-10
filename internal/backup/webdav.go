@@ -153,14 +153,12 @@ func (s *Service) webdavDo(ctx context.Context, method, targetURL string, cfg We
 	for k, v := range extraHeaders {
 		req.Header.Set(k, v)
 	}
-	opt := s.effectiveWebdavOptions()
-	return netutil.SafeFetch(ctx, req, netutil.FetchOptions{
-		Validator:           netutil.ValidatePublicNetworkURL,
-		Timeout:             60 * time.Second,
-		MaxRedirects:        3,
-		AllowPrivateForTest: opt.AllowPrivateForTest,
-		Transport:           opt.Transport,
-	})
+	policy := s.getOutboundPolicy()
+	return netutil.SafeFetch(ctx, req, policy.ApplyToFetch(netutil.FetchOptions{
+		Validator:    netutil.ValidatePublicNetworkURL,
+		Timeout:      60 * time.Second,
+		MaxRedirects: 3,
+	}))
 }
 
 func (s *Service) ensureRemoteDirectory(ctx context.Context, cfg WebdavConfig) error {
@@ -195,7 +193,7 @@ func (s *Service) TestWebdav(ctx context.Context, override map[string]any) error
 	merged := mergeRemoteConfigMap(savedWD, override, "webdavBackup", "password")
 
 	cfg := parseWebdavConfig(merged)
-	if err := assertSafeWebdavConfig(&cfg, s.effectiveWebdavOptions().AllowPrivateForTest); err != nil {
+	if err := assertSafeWebdavConfig(&cfg, s.getOutboundPolicy().AllowPrivate); err != nil {
 		return err
 	}
 	return s.ensureRemoteDirectory(ctx, cfg)
@@ -217,7 +215,7 @@ func (s *Service) loadWebdavConfig(ctx context.Context) (WebdavConfig, error) {
 	}
 	wdMap, _ := settingsMain["webdavBackup"].(map[string]any)
 	cfg := parseWebdavConfig(wdMap)
-	if err := assertSafeWebdavConfig(&cfg, s.effectiveWebdavOptions().AllowPrivateForTest); err != nil {
+	if err := assertSafeWebdavConfig(&cfg, s.getOutboundPolicy().AllowPrivate); err != nil {
 		return WebdavConfig{}, err
 	}
 	return cfg, nil
@@ -426,7 +424,7 @@ func (s *Service) RunWebdavBackupWithOptions(ctx context.Context, trigger string
 	wdMap, _ := settingsMain["webdavBackup"].(map[string]any)
 	cfg := parseWebdavConfig(wdMap)
 	applyRemoteRunOptions(&cfg.BackupScope, &cfg.IncludeAgentState, &cfg.IncludeSQLiteBackup, opts)
-	if err := assertSafeWebdavConfig(&cfg, s.effectiveWebdavOptions().AllowPrivateForTest); err != nil {
+	if err := assertSafeWebdavConfig(&cfg, s.getOutboundPolicy().AllowPrivate); err != nil {
 		return nil, err
 	}
 	return s.runRemoteBackup(ctx, webdavBackend{s: s, cfg: cfg}, trigger)

@@ -60,8 +60,6 @@ type Service struct {
 	agent          AgentStateSyncer
 	afterRestore   func(ctx context.Context, settings map[string]any)
 	outboundPolicy netutil.OutboundPolicy
-	webdavOpt      WebdavTestOptions
-	r2Opt          WebdavTestOptions
 }
 
 // NewService constructs a backup service backed by SQLite repositories.
@@ -103,48 +101,14 @@ func (s *Service) SetAfterRestoreHook(fn func(ctx context.Context, settings map[
 	s.mu.Unlock()
 }
 
-// SetWebdavTestOptions injects test HTTP transport / local test allowance cleanly for unit tests.
-func (s *Service) SetWebdavTestOptions(opts WebdavTestOptions) {
-	s.mu.Lock()
-	s.webdavOpt = opts
-	s.mu.Unlock()
-}
-
-// SetR2TestOptions injects test HTTP transport / local test allowance cleanly for R2 unit tests.
-func (s *Service) SetR2TestOptions(opts WebdavTestOptions) {
-	s.mu.Lock()
-	s.r2Opt = opts
-	s.mu.Unlock()
-}
-
-func mergeOutboundBackupTestOptions(base WebdavTestOptions, policy netutil.OutboundPolicy) WebdavTestOptions {
-	if policy.AllowPrivate {
-		base.AllowPrivateForTest = true
+func (s *Service) getOutboundPolicy() netutil.OutboundPolicy {
+	if s == nil {
+		return netutil.OutboundPolicy{}
 	}
-	if base.Transport == nil && policy.Transport != nil {
-		base.Transport = policy.Transport
-	}
-	return base
-}
-
-func (s *Service) effectiveWebdavOptions() WebdavTestOptions {
 	s.mu.RLock()
-	out := s.webdavOpt
 	policy := s.outboundPolicy
 	s.mu.RUnlock()
-	return mergeOutboundBackupTestOptions(out, policy)
-}
-
-func (s *Service) effectiveR2TestOptions() WebdavTestOptions {
-	s.mu.RLock()
-	r2 := s.r2Opt
-	wd := s.webdavOpt
-	policy := s.outboundPolicy
-	s.mu.RUnlock()
-	if r2.AllowPrivateForTest || r2.Transport != nil {
-		return mergeOutboundBackupTestOptions(r2, policy)
-	}
-	return mergeOutboundBackupTestOptions(wd, policy)
+	return policy
 }
 
 // SanitizeSettings deep-clones settings and strips instance-bound credentials and runtime metadata,
@@ -198,6 +162,10 @@ func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayloa
 	if err != nil {
 		return nil, err
 	}
+	profileShortLinks, err := s.data.ListAllProfileShortLinks(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var ruleTemplates []map[string]any
 	if found, _ := s.settings.GetJSON(ctx, repo.SettingsKeyRuleTemplates, &ruleTemplates); !found || ruleTemplates == nil {
 		ruleTemplates = []map[string]any{}
@@ -214,11 +182,12 @@ func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayloa
 	}
 
 	dataBlock := BackupDataBlock{
-		Subscriptions: stripEntityVersions(subs),
-		Profiles:      stripEntityVersions(profiles),
-		ProfileShares: profileShares,
-		RuleTemplates: ruleTemplates,
-		Settings:      nil,
+		Subscriptions:     stripEntityVersions(subs),
+		Profiles:          stripEntityVersions(profiles),
+		ProfileShares:     profileShares,
+		ProfileShortLinks: profileShortLinks,
+		RuleTemplates:     ruleTemplates,
+		Settings:          nil,
 	}
 
 	if scope == "dataAndSettings" {
@@ -495,6 +464,22 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 				validShares = append(validShares, sh)
 			}
 			if err := s.data.ReplaceAllProfileSharesInTx(txCtx, tx, validShares); err != nil {
+				return err
+			}
+		}
+		if payload.Data.ProfileShortLinks != nil {
+			validLinks := make([]repo.ProfileShortLinkRecord, 0, len(payload.Data.ProfileShortLinks))
+			for _, ln := range payload.Data.ProfileShortLinks {
+				pid := strings.TrimSpace(ln.ProfileID)
+				if _, ok := incomingProfIDs[pid]; !ok {
+					continue
+				}
+				if strings.TrimSpace(ln.Slug) == "" {
+					continue
+				}
+				validLinks = append(validLinks, ln)
+			}
+			if err := s.data.ReplaceAllProfileShortLinksInTx(txCtx, tx, validLinks); err != nil {
 				return err
 			}
 		}

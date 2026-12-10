@@ -8,14 +8,14 @@ import (
 
 // ProfileShortLinkRecord tracks a Sink short link associated with a profile.
 type ProfileShortLinkRecord struct {
-	ID        int64
-	ProfileID string
-	Slug      string
-	ShortURL  string
-	TargetURL string
-	APIURL    string
-	CreatedAt string
-	UpdatedAt string
+	ID        int64  `json:"id,omitempty"`
+	ProfileID string `json:"profileId"`
+	Slug      string `json:"slug"`
+	ShortURL  string `json:"shortUrl,omitempty"`
+	TargetURL string `json:"targetUrl,omitempty"`
+	APIURL    string `json:"apiUrl"`
+	CreatedAt string `json:"createdAt,omitempty"`
+	UpdatedAt string `json:"updatedAt,omitempty"`
 }
 
 // UpsertProfileShortLink records or updates a short link associated with a profile.
@@ -158,6 +158,37 @@ func (r *DataRepo) DeleteProfileShortLinksByProfileIDs(ctx context.Context, prof
 		)
 		return err
 	})
+}
+
+// ReplaceAllProfileShortLinksInTx atomically replaces all rows in profile_short_links within an existing transaction.
+func (r *DataRepo) ReplaceAllProfileShortLinksInTx(ctx context.Context, tx *sql.Tx, records []ProfileShortLinkRecord) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM profile_short_links`); err != nil {
+		return err
+	}
+	for _, rec := range records {
+		rec.ProfileID = strings.TrimSpace(rec.ProfileID)
+		rec.Slug = strings.TrimSpace(rec.Slug)
+		rec.ShortURL = strings.TrimSpace(rec.ShortURL)
+		rec.TargetURL = strings.TrimSpace(rec.TargetURL)
+		rec.APIURL = strings.TrimRight(strings.TrimSpace(rec.APIURL), "/")
+		if rec.ProfileID == "" || rec.Slug == "" {
+			continue
+		}
+		if _, err := tx.ExecContext(
+			ctx,
+			`INSERT INTO profile_short_links (profile_id, slug, short_url, target_url, api_url, created_at, updated_at)
+			 VALUES (?, ?, ?, ?, ?, COALESCE(NULLIF(?, ''), CURRENT_TIMESTAMP), COALESCE(NULLIF(?, ''), CURRENT_TIMESTAMP))
+			 ON CONFLICT(api_url, slug) DO UPDATE SET
+			   profile_id = excluded.profile_id,
+			   short_url = excluded.short_url,
+			   target_url = excluded.target_url,
+			   updated_at = excluded.updated_at`,
+			rec.ProfileID, rec.Slug, rec.ShortURL, rec.TargetURL, rec.APIURL, rec.CreatedAt, rec.UpdatedAt,
+		); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func scanProfileShortLinkRows(rows *sql.Rows) ([]ProfileShortLinkRecord, error) {

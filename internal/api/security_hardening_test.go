@@ -17,6 +17,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/app"
 	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/db"
+	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
@@ -192,7 +193,7 @@ func TestTwoFactorPreAuthAttemptLimitAndReplay(t *testing.T) {
 func TestGithubReleaseAllowlistEnforcement(t *testing.T) {
 	inst := startBatch4App(t, "")
 	mockTr := &releaseMockTransport{counts: make(map[string]int)}
-	inst.Router().ConfigureNetworkTestHooks(true, false, mockTr, "", "")
+	inst.Router().ConfigureTestNetwork(api.NetworkTestConfig{Outbound: netutil.OutboundPolicy{AllowPrivate: true, Transport: mockTr}})
 	base := inst.BaseURL()
 
 	// Disallowed private/arbitrary repo -> 403

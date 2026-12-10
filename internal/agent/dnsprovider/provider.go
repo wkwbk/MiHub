@@ -9,6 +9,12 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/cloudflare"
 )
 
+const (
+	TypeCloudflare = "cloudflare"
+	TypeAliyun     = "aliyun"
+	TypeDNSPod     = "dnspod"
+)
+
 // Client unifies DNS zone/record management and ACME DNS-01 across multiple DNS providers.
 type Client interface {
 	certmgr.DNS01Provider
@@ -48,6 +54,11 @@ func joinFQDN(sub, zoneName string) string {
 		return s
 	}
 	return s + "." + z
+}
+
+// MatchBestZone finds the longest matching DNS zone suffix for domain.
+func MatchBestZone(zones []cloudflare.Zone, domain string) (*cloudflare.Zone, error) {
+	return matchBestZone(zones, domain)
 }
 
 func matchBestZone(zones []cloudflare.Zone, domain string) (*cloudflare.Zone, error) {

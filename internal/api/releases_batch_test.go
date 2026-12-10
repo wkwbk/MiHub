@@ -3,6 +3,8 @@ package api_test
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/wkwbk/MiHub/internal/api"
+	"github.com/wkwbk/MiHub/internal/netutil"
 	"io"
 	"net/http"
 	"strings"
@@ -73,7 +75,7 @@ func (m *releaseMockTransport) count(substr string) int {
 func TestReleasesBatchDeduplicationCacheAndSlimPayload(t *testing.T) {
 	inst := startBatch4App(t, "")
 	mockTr := &releaseMockTransport{counts: make(map[string]int)}
-	inst.Router().ConfigureNetworkTestHooks(true, false, mockTr, "", "")
+	inst.Router().ConfigureTestNetwork(api.NetworkTestConfig{Outbound: netutil.OutboundPolicy{AllowPrivate: true, Transport: mockTr}})
 	base := inst.BaseURL()
 
 	// 1. Non-POST rejected with 405

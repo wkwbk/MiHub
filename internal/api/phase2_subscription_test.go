@@ -3,6 +3,8 @@ package api_test
 import (
 	"encoding/base64"
 	"encoding/json"
+	"github.com/wkwbk/MiHub/internal/api"
+	"github.com/wkwbk/MiHub/internal/netutil"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -14,7 +16,7 @@ import (
 
 func TestPhase2SubscriptionPipelineAndPortalParity(t *testing.T) {
 	inst := startBatch2App(t)
-	inst.Router().ConfigureNetworkTestHooks(true, false, nil, "", "")
+	inst.Router().ConfigureTestNetwork(api.NetworkTestConfig{Outbound: netutil.OutboundPolicy{AllowPrivate: true}})
 	base := inst.BaseURL()
 
 	// Upstream mock server providing subscription nodes + userinfo and a remote Clash template
@@ -255,7 +257,7 @@ func TestPhase2SubscriptionPipelineAndPortalParity(t *testing.T) {
 
 func TestPhase2DefaultMultiSocksSettings(t *testing.T) {
 	inst := startBatch2App(t)
-	inst.Router().ConfigureNetworkTestHooks(true, false, nil, "", "")
+	inst.Router().ConfigureTestNetwork(api.NetworkTestConfig{Outbound: netutil.OutboundPolicy{AllowPrivate: true}})
 	base := inst.BaseURL()
 
 	code, manualRes := doAdminJSON(t, base, http.MethodPost, "/api/nodes", map[string]any{

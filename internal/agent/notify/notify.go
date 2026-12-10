@@ -29,13 +29,6 @@ func SanitizeTelegramError(err error) string {
 	return tgBotTokenURLRe.ReplaceAllString(err.Error(), "bot[REDACTED]")
 }
 
-func sanitizeTelegramError(err error) error {
-	if err == nil {
-		return nil
-	}
-	return fmt.Errorf("%s", SanitizeTelegramError(err))
-}
-
 // EventFlags toggles each alert category.
 type EventFlags struct {
 	WorkerOffline bool `json:"workerOffline"`
@@ -85,7 +78,7 @@ func NewNotifier() *Notifier {
 		cooldown:        30 * time.Minute,
 		lastSent:        make(map[string]time.Time),
 		client:          &http.Client{Timeout: 10 * time.Second},
-		telegramBaseURL: "https://api.telegram.org",
+		telegramBaseURL: DefaultTelegramAPIBaseURL,
 	}
 }
 
@@ -106,16 +99,6 @@ func (n *Notifier) SetTelegramBaseURL(baseURL string) {
 	}
 	n.mu.Lock()
 	n.telegramBaseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
-	n.mu.Unlock()
-}
-
-// SetAllowPrivateForTest toggles SSRF private/loopback relaxation strictly for unit tests.
-func (n *Notifier) SetAllowPrivateForTest(allow bool) {
-	if n == nil {
-		return
-	}
-	n.mu.Lock()
-	n.policy.AllowPrivate = allow
 	n.mu.Unlock()
 }
 
@@ -213,37 +196,108 @@ func (n *Notifier) deliver(ctx context.Context, cfg *Config, eventType, title, b
 	return nil
 }
 
-func (n *Notifier) sendTelegram(ctx context.Context, token, chatID, title, body string) error {
-	base, policy := n.snapshotOutbound()
-	base = strings.TrimRight(strings.TrimSpace(base), "/")
+// DefaultTelegramAPIBaseURL is the default Telegram Bot API origin.
+const DefaultTelegramAPIBaseURL = "https://api.telegram.org"
+
+// TelegramAPIResult represents a parsed Telegram Bot API response.
+type TelegramAPIResult struct {
+	Ok          bool   `json:"ok"`
+	Status      int    `json:"status,omitempty"`
+	Error       string `json:"error,omitempty"`
+	Skipped     bool   `json:"skipped,omitempty"`
+	Description string `json:"-"`
+	Raw         any    `json:"-"`
+}
+
+// CallTelegramBotAPI executes a Telegram Bot API JSON POST request with token redaction and response validation.
+func CallTelegramBotAPI(
+	ctx context.Context,
+	client *http.Client,
+	baseURL, botToken, method string,
+	payload any,
+) TelegramAPIResult {
+	base := strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	if base == "" {
-		base = "https://api.telegram.org"
+		base = DefaultTelegramAPIBaseURL
 	}
-	endpoint := fmt.Sprintf("%s/bot%s/sendMessage", base, url.PathEscape(strings.TrimSpace(token)))
-	payload, _ := json.Marshal(map[string]any{
-		"chat_id":                  strings.TrimSpace(chatID),
-		"text":                     fmt.Sprintf("【%s】\n%s", title, body),
-		"disable_web_page_preview": true,
-	})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
+	token := strings.TrimSpace(botToken)
+	if token == "" {
+		return TelegramAPIResult{Ok: false, Error: "Bot token is required"}
+	}
+	rawBody, err := json.Marshal(payload)
 	if err != nil {
-		return sanitizeTelegramError(err)
+		return TelegramAPIResult{Ok: false, Error: err.Error()}
+	}
+	if client == nil {
+		client = &http.Client{Timeout: 10 * time.Second}
+	}
+	reqTimeout := client.Timeout
+	if reqTimeout <= 0 {
+		reqTimeout = 10 * time.Second
+	}
+	reqCtx, cancel := context.WithTimeout(ctx, reqTimeout)
+	defer cancel()
+
+	endpoint := fmt.Sprintf("%s/bot%s/%s", base, url.PathEscape(token), method)
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodPost, endpoint, bytes.NewReader(rawBody))
+	if err != nil {
+		return TelegramAPIResult{Ok: false, Error: SanitizeTelegramError(err)}
 	}
 	req.Header.Set("Content-Type", "application/json")
-	client := n.client
-	if policy.Transport != nil {
-		client = &http.Client{Timeout: n.client.Timeout, Transport: policy.Transport}
-	}
+
 	resp, err := client.Do(req)
 	if err != nil {
-		return sanitizeTelegramError(err)
+		return TelegramAPIResult{Ok: false, Error: SanitizeTelegramError(err)}
 	}
 	defer func() {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 		_ = resp.Body.Close()
 	}()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("HTTP %d", resp.StatusCode)
+
+	bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	var parsed map[string]any
+	hasJSON := json.Unmarshal(bodyBytes, &parsed) == nil && parsed != nil
+	okFlag := true
+	desc := ""
+	if hasJSON {
+		if v, exists := parsed["ok"]; exists {
+			okFlag, _ = v.(bool)
+		}
+		desc, _ = parsed["description"].(string)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 || !okFlag {
+		errMsg := desc
+		if errMsg == "" {
+			errMsg = fmt.Sprintf("HTTP %d", resp.StatusCode)
+		}
+		return TelegramAPIResult{
+			Ok:          false,
+			Status:      resp.StatusCode,
+			Error:       errMsg,
+			Description: desc,
+			Raw:         parsed,
+		}
+	}
+	return TelegramAPIResult{
+		Ok:     true,
+		Status: resp.StatusCode,
+		Raw:    parsed,
+	}
+}
+
+func (n *Notifier) sendTelegram(ctx context.Context, token, chatID, title, body string) error {
+	base, policy := n.snapshotOutbound()
+	client := n.client
+	if policy.Transport != nil {
+		client = &http.Client{Timeout: n.client.Timeout, Transport: policy.Transport}
+	}
+	res := CallTelegramBotAPI(ctx, client, base, token, "sendMessage", map[string]any{
+		"chat_id":                  strings.TrimSpace(chatID),
+		"text":                     fmt.Sprintf("【%s】\n%s", title, body),
+		"disable_web_page_preview": true,
+	})
+	if !res.Ok {
+		return fmt.Errorf("%s", res.Error)
 	}
 	return nil
 }

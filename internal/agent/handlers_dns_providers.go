@@ -15,22 +15,16 @@ import (
 
 	"github.com/wkwbk/MiHub/internal/agent/dnsprovider"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/httpx"
 )
 
 func maskSecretToken(token string) string {
 	trimmed := strings.TrimSpace(token)
-	if trimmed == "" {
-		return ""
-	}
 	runes := []rune(trimmed)
-	n := len(runes)
-	if n <= 4 {
-		return "••••"
+	if len(runes) > 4 && len(runes) <= 8 {
+		return "••••" + string(runes[len(runes)-2:])
 	}
-	if n <= 8 {
-		return "••••" + string(runes[n-2:])
-	}
-	return string(runes[:3]) + "••••" + string(runes[n-4:])
+	return httpx.MaskSecret(trimmed, 3, 4, "••••")
 }
 
 func normalizeDNSProviderType(raw string) (string, error) {

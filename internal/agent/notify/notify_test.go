@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/wkwbk/MiHub/internal/netutil"
 )
 
 func TestNotifierTelegramWebhookAndCooldown(t *testing.T) {
@@ -31,7 +33,7 @@ func TestNotifierTelegramWebhookAndCooldown(t *testing.T) {
 	n := NewNotifier()
 	n.SetTelegramBaseURL(tgSrv.URL)
 	n.cooldown = time.Minute
-	n.SetAllowPrivateForTest(true)
+	n.SetOutboundPolicy(netutil.OutboundPolicy{AllowPrivate: true})
 
 	cfg := DefaultConfig()
 	cfg.Enabled = true

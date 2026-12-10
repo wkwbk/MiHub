@@ -544,7 +544,7 @@ func (w *workerRuntime) runCommandLoop(ctx context.Context) {
 				}
 				var outPayload map[string]any
 				if mode == "single" {
-					r, err := realityscan.ScanRealityTarget(scanCtx, req.Target, req.SNI, req.Xver, req.AllowPrivate)
+					r, err := realityscan.ScanRealityTarget(scanCtx, req.Target, req.SNI, req.Xver, false)
 					cancel()
 					if err != nil {
 						res.OK = false
@@ -561,7 +561,7 @@ func (w *workerRuntime) runCommandLoop(ctx context.Context) {
 					if len(inputs) == 0 && strings.TrimSpace(req.Target) != "" {
 						inputs = []string{req.Target}
 					}
-					results, filteredCF := realityscan.ScanRealityCandidatesWithStats(scanCtx, inputs, req.AllowPrivate)
+					results, filteredCF := realityscan.ScanRealityCandidatesWithStats(scanCtx, inputs, false)
 					cancel()
 					outPayload = map[string]any{
 						"mode":               "discover",

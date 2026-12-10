@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 
 	"github.com/wkwbk/MiHub/internal/auth"
+	"github.com/wkwbk/MiHub/internal/httpx"
 )
 
 const (
@@ -96,11 +97,6 @@ func (s *MasterServer) verifyAnyWorkerToken(r *http.Request) bool {
 
 func (s *MasterServer) ghProxyAuthMiddleware(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		setCORS(w)
-		if r.Method == http.MethodOptions {
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
 		if !s.verifyAnyWorkerToken(r) {
 			writeError(w, http.StatusUnauthorized, "unauthorized")
 			return
@@ -109,20 +105,12 @@ func (s *MasterServer) ghProxyAuthMiddleware(next http.HandlerFunc) http.Handler
 	}
 }
 
-func setCORS(w http.ResponseWriter) {
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
-	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-}
-
 func writeJSON(w http.ResponseWriter, status int, payload any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(payload)
+	httpx.WriteJSON(w, status, payload)
 }
 
 func writeError(w http.ResponseWriter, status int, msg string) {
-	writeJSON(w, status, map[string]any{"success": false, "error": msg})
+	httpx.WriteFailError(w, status, msg)
 }
 
 func writeInternalError(w http.ResponseWriter, status int, op string, err error, clientMsg string) {

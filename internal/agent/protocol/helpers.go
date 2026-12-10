@@ -1,6 +1,7 @@
 package protocol
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 )
@@ -27,6 +28,36 @@ func InboundActive(ib InboundSpec, nowMs int64) bool {
 		return false
 	}
 	return true
+}
+
+// ValidatePortHopping normalizes comma-separated UDP port ranges such as "20000-30000,40000-45000".
+func ValidatePortHopping(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", nil
+	}
+	parts := strings.Split(trimmed, ",")
+	if len(parts) > 8 {
+		return "", fmt.Errorf("端口跳跃最多支持 8 个范围段")
+	}
+	normalized := make([]string, 0, len(parts))
+	for _, part := range parts {
+		item := strings.TrimSpace(part)
+		if item == "" {
+			continue
+		}
+		bounds := strings.Split(item, "-")
+		if len(bounds) != 2 {
+			return "", fmt.Errorf("端口跳跃格式无效 %q（应为 start-end，如 20000-30000）", item)
+		}
+		start, err1 := strconv.Atoi(strings.TrimSpace(bounds[0]))
+		end, err2 := strconv.Atoi(strings.TrimSpace(bounds[1]))
+		if err1 != nil || err2 != nil || start < 1 || end > 65535 || start >= end {
+			return "", fmt.Errorf("端口跳跃范围无效 %q（需满足 1 <= start < end <= 65535）", item)
+		}
+		normalized = append(normalized, fmt.Sprintf("%d-%d", start, end))
+	}
+	return strings.Join(normalized, ","), nil
 }
 
 // DeepMergeMap recursively merges keys from src into dst, overriding non-map values.

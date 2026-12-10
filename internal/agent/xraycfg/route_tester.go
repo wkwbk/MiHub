@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
@@ -311,31 +310,11 @@ func matchRoutingRule(
 }
 
 func matchPortExpr(expr string, port int) bool {
-	for _, part := range strings.Split(expr, ",") {
-		p := strings.TrimSpace(part)
-		if p == "" {
-			continue
-		}
-		if strings.Contains(p, "-") {
-			bounds := strings.SplitN(p, "-", 2)
-			s, err1 := strconv.Atoi(strings.TrimSpace(bounds[0]))
-			e, err2 := strconv.Atoi(strings.TrimSpace(bounds[1]))
-			if err1 == nil && err2 == nil && port >= s && port <= e {
-				return true
-			}
-		} else if single, err := strconv.Atoi(p); err == nil && port == single {
-			return true
-		}
-	}
-	return false
+	return protocol.MatchPortExpr(expr, port)
 }
 
 func matchDomainSuffix(host, suffix string) bool {
-	s := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(suffix), "."))
-	if s == "" {
-		return false
-	}
-	return host == s || strings.HasSuffix(host, "."+s)
+	return protocol.MatchDomainSuffix(host, suffix)
 }
 
 func matchDomainPattern(raw, host string) (bool, string) {
@@ -393,11 +372,5 @@ func matchIPPattern(raw string, ip net.IP) (bool, string) {
 	if strings.HasPrefix(lower, "geoip:") || strings.HasPrefix(lower, "ext:") {
 		return false, fmt.Sprintf("离线模拟未加载 GeoIP 数据库，未展开 %q（仅内置 geoip:private 与 CIDR 精确匹配）", pat)
 	}
-	if _, cidr, err := net.ParseCIDR(pat); err == nil {
-		return cidr.Contains(ip), ""
-	}
-	if targetIP := net.ParseIP(pat); targetIP != nil {
-		return targetIP.Equal(ip), ""
-	}
-	return false, ""
+	return protocol.MatchCIDROrIP(pat, ip), ""
 }

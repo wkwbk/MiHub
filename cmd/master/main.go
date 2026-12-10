@@ -2,12 +2,9 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"log"
-	"net/http"
-	"net/http/pprof"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -114,7 +111,7 @@ func main() {
 
 	pprofCtx, cancelPprof := context.WithCancel(ctx)
 	defer cancelPprof()
-	startOptionalPprofServer(pprofCtx, *pprofListen)
+	logging.StartOptionalPprofServer(pprofCtx, *pprofListen, "master")
 
 	if err := instance.Start(ctx); err != nil {
 		log.Fatalf("[master] init failed: %v", err)
@@ -135,35 +132,4 @@ func main() {
 	if err := instance.Shutdown(shutdownCtx); err != nil {
 		log.Printf("[master] shutdown completed with warning: %v", err)
 	}
-}
-
-func startOptionalPprofServer(ctx context.Context, addr string) {
-	listenAddr := strings.TrimSpace(addr)
-	if listenAddr == "" {
-		return
-	}
-	mux := http.NewServeMux()
-	mux.HandleFunc("/debug/pprof/", pprof.Index)
-	mux.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
-	mux.HandleFunc("/debug/pprof/profile", pprof.Profile)
-	mux.HandleFunc("/debug/pprof/symbol", pprof.Symbol)
-	mux.HandleFunc("/debug/pprof/trace", pprof.Trace)
-
-	srv := &http.Server{
-		Addr:              listenAddr,
-		Handler:           mux,
-		ReadHeaderTimeout: 5 * time.Second,
-	}
-	go func() {
-		<-ctx.Done()
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		_ = srv.Shutdown(shutdownCtx)
-	}()
-	go func() {
-		log.Printf("[master] pprof server listening on http://%s/debug/pprof/", listenAddr)
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Printf("[master] pprof server error: %v", err)
-		}
-	}()
 }

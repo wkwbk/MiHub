@@ -334,3 +334,37 @@ func TestHTTPHelpersAndSingboxResolution(t *testing.T) {
 		t.Fatalf("got %q, want %q", url, want)
 	}
 }
+
+func TestGitHubReleaseAssetSelectionAndDigest(t *testing.T) {
+	validHex := strings.Repeat("a", 64)
+	if got := ParseGitHubAssetDigest("sha256:" + strings.ToUpper(validHex)); got != validHex {
+		t.Fatalf("ParseGitHubAssetDigest got %q, want %q", got, validHex)
+	}
+	if got := ParseGitHubAssetDigest("sha256:short"); got != "" {
+		t.Fatalf("ParseGitHubAssetDigest short should be empty, got %q", got)
+	}
+
+	sbRel := &GitHubRelease{
+		TagName: "v1.12.0",
+		Assets: []GitHubReleaseAsset{
+			{Name: "sing-box-1.12.0-linux-amd64-musl.tar.gz", BrowserDownloadURL: "https://example.com/musl.tar.gz"},
+			{Name: "sing-box-1.12.0-linux-amd64.tar.gz", BrowserDownloadURL: "https://example.com/glibc.tar.gz", Digest: "sha256:" + validHex},
+		},
+	}
+	name, dlURL, sha, ok := SelectSingboxReleaseAsset(sbRel, "linux-amd64.tar.gz")
+	if !ok || name != "sing-box-1.12.0-linux-amd64.tar.gz" || dlURL != "https://example.com/glibc.tar.gz" || sha != validHex {
+		t.Fatalf("SelectSingboxReleaseAsset unexpected: ok=%v name=%q url=%q sha=%q", ok, name, dlURL, sha)
+	}
+
+	xrRel := &GitHubRelease{
+		TagName: "v25.1.1",
+		Assets: []GitHubReleaseAsset{
+			{Name: "Xray-linux-64.zip", BrowserDownloadURL: "https://example.com/Xray-linux-64.zip", Digest: "sha256:" + validHex},
+			{Name: "Xray-linux-64.zip.dgst", BrowserDownloadURL: "https://example.com/Xray-linux-64.zip.dgst"},
+		},
+	}
+	xrDL, xrDgst, xrSHA := SelectXrayReleaseAssets(xrRel, "Xray-linux-64.zip")
+	if xrDL != "https://example.com/Xray-linux-64.zip" || xrDgst != "https://example.com/Xray-linux-64.zip.dgst" || xrSHA != validHex {
+		t.Fatalf("SelectXrayReleaseAssets unexpected: dl=%q dgst=%q sha=%q", xrDL, xrDgst, xrSHA)
+	}
+}

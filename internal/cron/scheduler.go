@@ -95,14 +95,6 @@ func (s *Scheduler) SetOutboundPolicy(policy netutil.OutboundPolicy) {
 	s.deps.OutboundPolicy = policy
 }
 
-// ConfigureNetworkTestHooks overrides outbound HTTP settings for unit tests.
-func (s *Scheduler) ConfigureNetworkTestHooks(allowPrivate bool, tr http.RoundTripper) {
-	s.SetOutboundPolicy(netutil.OutboundPolicy{
-		AllowPrivate: allowPrivate,
-		Transport:    tr,
-	})
-}
-
 // ShouldRunSlot returns which cron schedules match the UTC timestamp t:
 //   - subscriptions: 0 */6 * * *
 //   - backup:        0 2 * * *

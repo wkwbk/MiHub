@@ -136,25 +136,8 @@ func (rt *Router) ConfigureTestNetwork(cfg NetworkTestConfig) {
 	if rt.backup != nil {
 		rt.backup.SetOutboundPolicy(cfg.Outbound)
 	}
-}
-
-// ConfigureNetworkTestHooks enables local test servers / TCP listeners exclusively in unit tests.
-func (rt *Router) ConfigureNetworkTestHooks(allowPrivateFetch, allowPrivateTcping bool, tr http.RoundTripper, dohEp, ipApiEp string) {
-	rt.ConfigureTestNetwork(NetworkTestConfig{
-		Outbound: netutil.OutboundPolicy{
-			AllowPrivate: allowPrivateFetch,
-			Transport:    tr,
-		},
-		AllowPrivateTcping: allowPrivateTcping,
-		DoHEndpoint:        dohEp,
-		IPAPIEndpoint:      ipApiEp,
-	})
-}
-
-// ConfigureTelegramTestBaseURL overrides the Telegram Bot API base URL for unit tests.
-func (rt *Router) ConfigureTelegramTestBaseURL(baseURL string) {
-	if rt.telegram != nil {
-		rt.telegram.SetBaseURL(baseURL)
+	if rt.master != nil {
+		rt.master.SetOutboundPolicy(cfg.Outbound)
 	}
 }
 

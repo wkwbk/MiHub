@@ -29,3 +29,15 @@ func TestRenderNftPortHopScript(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderNftPortHopScriptRejectsMalformedOrInjectedRanges(t *testing.T) {
+	script := RenderNftPortHopScript([]protocol.PortHopRule{
+		{Port: 8443, Ranges: "20000-25000\nflush ruleset"},
+		{Port: 8443, Ranges: "30000-20000"},
+		{Port: 70000, Ranges: "20000-25000"},
+		{Port: 0, Ranges: "20000-25000"},
+	})
+	if script != "" {
+		t.Fatalf("expected invalid/injected port hop rules to be rejected, got:\n%s", script)
+	}
+}

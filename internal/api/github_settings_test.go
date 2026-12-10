@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"github.com/wkwbk/MiHub/internal/api"
+	"github.com/wkwbk/MiHub/internal/netutil"
 )
 
 type ghRoundTripFunc func(*http.Request) (*http.Response, error)
@@ -19,14 +21,19 @@ func TestGlobalGitHubSettingsAndIntegration(t *testing.T) {
 	base := "http://" + instance.Addr().String()
 
 	var capturedAuth string
-	instance.Router().ConfigureNetworkTestHooks(true, false, ghRoundTripFunc(func(req *http.Request) (*http.Response, error) {
-		capturedAuth = req.Header.Get("Authorization")
-		return &http.Response{
-			StatusCode: http.StatusOK,
-			Header:     http.Header{"Content-Type": []string{"application/json"}},
-			Body:       io.NopCloser(strings.NewReader(`{"tag_name":"v1.2.3","html_url":"https://github.com/wkwbk/MiHub/releases/tag/v1.2.3"}`)),
-		}, nil
-	}), "", "")
+	instance.Router().ConfigureTestNetwork(api.NetworkTestConfig{
+		Outbound: netutil.OutboundPolicy{
+			AllowPrivate: true,
+			Transport: ghRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+				capturedAuth = req.Header.Get("Authorization")
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Header:     http.Header{"Content-Type": []string{"application/json"}},
+					Body:       io.NopCloser(strings.NewReader(`{"tag_name":"v1.2.3","html_url":"https://github.com/wkwbk/MiHub/releases/tag/v1.2.3"}`)),
+				}, nil
+			}),
+		},
+	})
 
 	// 1. Invalid proxy URL is rejected with 400.
 	code, _ := doAdminJSON(t, base, http.MethodPost, "/api/settings", map[string]any{

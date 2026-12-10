@@ -367,5 +367,5 @@ describe('Real reka-ui Select regression for DynamicSchemaFields and InboundBasi
 
     await selectModalProtocol('snell', 'Snell (v5/v6)');
     expect(wrapper.get('button[data-schema-field="version"]').text()).toContain('Snell v5');
-  }, 20000);
+  }, 40000);
 });

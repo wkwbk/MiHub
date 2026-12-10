@@ -46,8 +46,7 @@ func FetchRemoteTemplateWithCache(
 	ctx context.Context,
 	cacheRepo *repo.CacheRepo,
 	rawURL string,
-	allowPrivateForTest bool,
-	transport http.RoundTripper,
+	policy netutil.OutboundPolicy,
 ) (RemoteTemplateResult, error) {
 	trimmedURL := strings.TrimSpace(rawURL)
 	if trimmedURL == "" {
@@ -93,12 +92,10 @@ func FetchRemoteTemplateWithCache(
 		}
 	}
 
-	resp, fetchErr := netutil.SafeFetch(ctx, req, netutil.FetchOptions{
-		Timeout:             10 * time.Second,
-		MaxRedirects:        3,
-		AllowPrivateForTest: allowPrivateForTest,
-		Transport:           transport,
-	})
+	resp, fetchErr := netutil.SafeFetch(ctx, req, policy.ApplyToFetch(netutil.FetchOptions{
+		Timeout:      10 * time.Second,
+		MaxRedirects: 3,
+	}))
 	if fetchErr != nil {
 		if cached != nil {
 			return RemoteTemplateResult{Content: cached.Content, CacheStatus: "STALE", Warning: fetchErr.Error()}, nil

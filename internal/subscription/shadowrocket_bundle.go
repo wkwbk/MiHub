@@ -113,8 +113,7 @@ func LoadShadowrocketRuleBundle(
 	ctx context.Context,
 	cacheRepo *repo.CacheRepo,
 	isChinaClient bool,
-	allowPrivateForTest bool,
-	transport http.RoundTripper,
+	policy netutil.OutboundPolicy,
 	overrideURL string,
 ) []ShadowrocketRuleBundleEntry {
 	nowMs := time.Now().UnixMilli()
@@ -160,12 +159,10 @@ func LoadShadowrocketRuleBundle(
 			continue
 		}
 		req.Header.Set("Accept", "text/plain")
-		resp, err := netutil.SafeFetch(ctx, req, netutil.FetchOptions{
-			Timeout:             4 * time.Second,
-			MaxRedirects:        0,
-			AllowPrivateForTest: allowPrivateForTest,
-			Transport:           transport,
-		})
+		resp, err := netutil.SafeFetch(ctx, req, policy.ApplyToFetch(netutil.FetchOptions{
+			Timeout:      4 * time.Second,
+			MaxRedirects: 0,
+		}))
 		if err != nil {
 			continue
 		}

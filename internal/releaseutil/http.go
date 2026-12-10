@@ -2,6 +2,7 @@ package releaseutil
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -210,4 +211,141 @@ func ResolveLatestSingboxLinuxTarURL(ctx context.Context, client *http.Client, a
 		return fmt.Sprintf("https://github.com/%s/releases/download/%s/sing-box-%s-linux-%s.tar.gz", RepoSingBox, tag, ver, arch), nil
 	}
 	return "", fmt.Errorf("未能解析 sing-box linux-%s.tar.gz 下载地址", arch)
+}
+
+// GitHubReleaseAsset describes one downloadable asset from a GitHub Release API payload.
+type GitHubReleaseAsset struct {
+	Name               string `json:"name"`
+	BrowserDownloadURL string `json:"browser_download_url"`
+	Digest             string `json:"digest,omitempty"`
+}
+
+// GitHubRelease represents the subset of GitHub Release API metadata needed for binary downloads.
+type GitHubRelease struct {
+	TagName string               `json:"tag_name"`
+	Assets  []GitHubReleaseAsset `json:"assets"`
+}
+
+// ParseGitHubAssetDigest extracts a lowercase 64-char SHA-256 hex digest from GitHub's "sha256:<hex>" asset digest field.
+func ParseGitHubAssetDigest(digest string) string {
+	trimmed := strings.TrimSpace(digest)
+	if !strings.HasPrefix(strings.ToLower(trimmed), "sha256:") {
+		return ""
+	}
+	hexPart := strings.ToLower(strings.TrimSpace(trimmed[len("sha256:"):]))
+	if len(hexPart) != 64 {
+		return ""
+	}
+	for _, r := range hexPart {
+		if !((r >= '0' && r <= '9') || (r >= 'a' && r <= 'f')) {
+			return ""
+		}
+	}
+	return hexPart
+}
+
+// FetchGitHubRelease executes a prepared GitHub Release API request and decodes its JSON payload.
+func FetchGitHubRelease(ctx context.Context, client *http.Client, req *http.Request) (*GitHubRelease, error) {
+	if req == nil {
+		return nil, fmt.Errorf("nil release request")
+	}
+	client = defaultClient(client)
+	resp, err := client.Do(req.WithContext(ctx))
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	var rel GitHubRelease
+	if err := json.NewDecoder(io.LimitReader(resp.Body, DefaultMaxGetBytes)).Decode(&rel); err != nil {
+		return nil, err
+	}
+	return &rel, nil
+}
+
+// SelectSingboxReleaseAsset selects the preferred non-musl/non-legacy sing-box asset matching suffix.
+func SelectSingboxReleaseAsset(rel *GitHubRelease, suffix string) (assetName, downloadURL, sha256Hex string, ok bool) {
+	if rel == nil {
+		return "", "", "", false
+	}
+	tagName := strings.TrimSpace(rel.TagName)
+	verNoV := strings.TrimPrefix(tagName, "v")
+	exactName := ""
+	if verNoV != "" {
+		exactName = "sing-box-" + verNoV + "-" + suffix
+	}
+	for _, a := range rel.Assets {
+		if exactName != "" && a.Name == exactName && a.BrowserDownloadURL != "" {
+			return a.Name, a.BrowserDownloadURL, ParseGitHubAssetDigest(a.Digest), true
+		}
+	}
+	for _, a := range rel.Assets {
+		lowerName := strings.ToLower(a.Name)
+		if strings.HasSuffix(lowerName, "-"+suffix) &&
+			!strings.Contains(lowerName, "musl") &&
+			!strings.Contains(lowerName, "legacy") &&
+			!strings.Contains(lowerName, "fips") &&
+			a.BrowserDownloadURL != "" {
+			return a.Name, a.BrowserDownloadURL, ParseGitHubAssetDigest(a.Digest), true
+		}
+	}
+	return "", "", "", false
+}
+
+// SelectXrayReleaseAssets resolves the Xray zip asset URL, optional .dgst URL, and optional GitHub SHA-256 digest.
+func SelectXrayReleaseAssets(rel *GitHubRelease, assetName string) (downloadURL, dgstURL, sha256Hex string) {
+	if rel == nil {
+		return "", "", ""
+	}
+	for _, a := range rel.Assets {
+		if a.Name == assetName && a.BrowserDownloadURL != "" {
+			downloadURL = a.BrowserDownloadURL
+			sha256Hex = ParseGitHubAssetDigest(a.Digest)
+		} else if a.Name == assetName+".dgst" && a.BrowserDownloadURL != "" {
+			dgstURL = a.BrowserDownloadURL
+		}
+	}
+	if downloadURL != "" && dgstURL == "" {
+		dgstURL = downloadURL + ".dgst"
+	}
+	return downloadURL, dgstURL, sha256Hex
+}
+
+// DownloadRequestToTemp executes req and streams the response body into a temporary file capped at maxBytes.
+func DownloadRequestToTemp(ctx context.Context, client *http.Client, req *http.Request, tempPattern string, maxBytes int64) (string, int64, error) {
+	if req == nil {
+		return "", 0, fmt.Errorf("nil download request")
+	}
+	if maxBytes <= 0 {
+		maxBytes = DefaultMaxDownloadBytes
+	}
+	client = defaultClient(client)
+	resp, err := client.Do(req.WithContext(ctx))
+	if err != nil {
+		return "", 0, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		return "", 0, fmt.Errorf("HTTP %d from %s", resp.StatusCode, req.URL.String())
+	}
+	tmp, err := os.CreateTemp("", tempPattern)
+	if err != nil {
+		return "", 0, err
+	}
+	tmpPath := tmp.Name()
+	size, copyErr := copyWithLimit(tmp, resp.Body, maxBytes)
+	closeErr := tmp.Close()
+	if copyErr != nil {
+		_ = os.Remove(tmpPath)
+		return "", size, copyErr
+	}
+	if closeErr != nil {
+		_ = os.Remove(tmpPath)
+		return "", size, closeErr
+	}
+	return tmpPath, size, nil
 }

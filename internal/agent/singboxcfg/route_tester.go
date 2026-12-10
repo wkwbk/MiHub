@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
@@ -432,29 +431,9 @@ func matchSingboxCompiledRule(
 }
 
 func matchSingboxDomainSuffix(host, suffix string) bool {
-	s := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(suffix), "."))
-	if s == "" {
-		return false
-	}
-	return host == s || strings.HasSuffix(host, "."+s)
+	return protocol.MatchDomainSuffix(host, suffix)
 }
 
 func matchSingboxPorts(singlePorts []int, portRanges []string, port int) bool {
-	for _, p := range singlePorts {
-		if port == p {
-			return true
-		}
-	}
-	for _, pr := range portRanges {
-		bounds := strings.SplitN(pr, ":", 2)
-		if len(bounds) != 2 {
-			continue
-		}
-		s, e1 := strconv.Atoi(strings.TrimSpace(bounds[0]))
-		e, e2 := strconv.Atoi(strings.TrimSpace(bounds[1]))
-		if e1 == nil && e2 == nil && port >= s && port <= e {
-			return true
-		}
-	}
-	return false
+	return protocol.MatchPortListAndRanges(singlePorts, portRanges, port)
 }

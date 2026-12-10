@@ -2,6 +2,8 @@ package api_test
 
 import (
 	"encoding/json"
+	"github.com/wkwbk/MiHub/internal/api"
+	"github.com/wkwbk/MiHub/internal/netutil"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -122,7 +124,7 @@ func newMockSinkServer(t *testing.T, token string) *mockSinkServer {
 
 func TestSinkSync_ProfileUpdateAndDelete(t *testing.T) {
 	inst := startTestMaster(t)
-	inst.Router().ConfigureNetworkTestHooks(true, false, nil, "", "")
+	inst.Router().ConfigureTestNetwork(api.NetworkTestConfig{Outbound: netutil.OutboundPolicy{AllowPrivate: true}})
 	baseURL := inst.BaseURL()
 	sink := newMockSinkServer(t, "sink-secret-token")
 

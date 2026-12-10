@@ -9,7 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wkwbk/MiHub/internal/api"
 	"github.com/wkwbk/MiHub/internal/logging"
+	"github.com/wkwbk/MiHub/internal/netutil"
 )
 
 func TestSubscriptionClientWhitelistAndCnCloudBlock(t *testing.T) {
@@ -62,7 +64,7 @@ func TestSubscriptionClientWhitelistAndCnCloudBlock(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(rows)
 	}))
 	defer geoSrv.Close()
-	inst.Router().ConfigureNetworkTestHooks(true, true, nil, "", geoSrv.URL)
+	inst.Router().ConfigureTestNetwork(api.NetworkTestConfig{Outbound: netutil.OutboundPolicy{AllowPrivate: true}, AllowPrivateTcping: true, IPAPIEndpoint: geoSrv.URL})
 
 	// Seed a manual node and enable whitelist + browser access + CN cloud IP block.
 	code, res := doAdminJSON(t, base, http.MethodPost, "/api/nodes", map[string]any{

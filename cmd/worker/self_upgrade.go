@@ -5,12 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
-	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/sysmon"
 	"github.com/wkwbk/MiHub/internal/releaseutil"
@@ -84,7 +82,7 @@ func UpgradeWorker(ctx context.Context, repo, proxyPrefix, masterBase, workerTok
 		return "", false, err
 	}
 
-	client := &http.Client{Timeout: 90 * time.Second}
+	client := workerDownloadHTTPClient
 	releasesURL := fmt.Sprintf("https://api.github.com/repos/%s/releases?per_page=20", cleanRepo)
 	req, err := newDownloadRequest(ctx, releasesURL, proxyPrefix, masterBase, workerToken)
 	if err != nil {

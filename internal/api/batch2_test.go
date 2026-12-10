@@ -15,7 +15,9 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/api"
 	"github.com/wkwbk/MiHub/internal/app"
+	"github.com/wkwbk/MiHub/internal/netutil"
 )
 
 func startBatch2App(t *testing.T) *app.MasterApp {
@@ -73,7 +75,7 @@ func TestBatch2SubscriptionPipelinePortalToolsAndPreview(t *testing.T) {
 	}
 
 	// Enable local test upstream hook for simulated upstream server fetches
-	inst.Router().ConfigureNetworkTestHooks(true, false, nil, "", "")
+	inst.Router().ConfigureTestNetwork(api.NetworkTestConfig{Outbound: netutil.OutboundPolicy{AllowPrivate: true}})
 
 	// 2. Configure custom sub path & create remote subscription (with protective cache) + public profile
 	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/settings", map[string]any{
@@ -311,7 +313,7 @@ func TestBatch2NativeTcpingInspectAndPageAccessControl(t *testing.T) {
 	}))
 	defer ipAPISrv.Close()
 
-	inst.Router().ConfigureNetworkTestHooks(true, true, nil, dohSrv.URL, ipAPISrv.URL)
+	inst.Router().ConfigureTestNetwork(api.NetworkTestConfig{Outbound: netutil.OutboundPolicy{AllowPrivate: true}, AllowPrivateTcping: true, DoHEndpoint: dohSrv.URL, IPAPIEndpoint: ipAPISrv.URL})
 
 	code, liveTcping := doAdminJSON(t, base, http.MethodPost, "/api/nodes/tcping", map[string]any{
 		"persist": true,

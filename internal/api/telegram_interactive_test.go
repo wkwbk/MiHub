@@ -2,6 +2,8 @@ package api_test
 
 import (
 	"encoding/json"
+	"github.com/wkwbk/MiHub/internal/api"
+	"github.com/wkwbk/MiHub/internal/netutil"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -30,7 +32,7 @@ func TestTelegramInteractiveMenuAndCallbacks(t *testing.T) {
 	defer mockTG.Close()
 
 	inst := startBatch4App(t, "")
-	inst.Router().ConfigureTelegramTestBaseURL(mockTG.URL)
+	inst.Router().ConfigureTestNetwork(api.NetworkTestConfig{Outbound: netutil.OutboundPolicy{AllowPrivate: true}, TelegramBaseURL: mockTG.URL})
 	base := inst.BaseURL()
 	adminH := map[string]string{"Authorization": "Bearer test-desktop-token"}
 

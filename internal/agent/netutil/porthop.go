@@ -28,10 +28,14 @@ func RenderNftPortHopScript(rules []protocol.PortHopRule) string {
 	}
 	byPort := make(map[int][]string)
 	for _, r := range rules {
-		if r.Port <= 0 || strings.TrimSpace(r.Ranges) == "" {
+		if r.Port <= 0 || r.Port > 65535 || strings.TrimSpace(r.Ranges) == "" {
 			continue
 		}
-		for _, part := range strings.Split(r.Ranges, ",") {
+		validated, err := protocol.ValidatePortHopping(r.Ranges)
+		if err != nil || validated == "" {
+			continue
+		}
+		for _, part := range strings.Split(validated, ",") {
 			p := strings.TrimSpace(part)
 			if p != "" {
 				byPort[r.Port] = append(byPort[r.Port], p)

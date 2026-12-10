@@ -67,8 +67,29 @@ func TestReadAndWriteJSONHelpers(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
 		t.Fatalf("decode WriteStandardError: %v", err)
 	}
-	if payload["code"] != "INTERNAL_ERROR" || payload["error"] != "bad input" || payload["success"] != false {
+	if payload["code"] != "INTERNAL_ERROR" || payload["error"] != "bad input" || payload["message"] != "bad input" || payload["success"] != false {
 		t.Fatalf("unexpected WriteStandardError payload: %+v", payload)
+	}
+
+	// WriteFailMessage and WriteFailError emit both error and message consistently.
+	rec = httptest.NewRecorder()
+	WriteFailMessage(rec, http.StatusConflict, "conflict")
+	var failPayload map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &failPayload); err != nil {
+		t.Fatalf("decode WriteFailMessage: %v", err)
+	}
+	if failPayload["success"] != false || failPayload["error"] != "conflict" || failPayload["message"] != "conflict" {
+		t.Fatalf("unexpected WriteFailMessage payload: %+v", failPayload)
+	}
+
+	if got := MaskSecret("abcdefghij", 4, 4, "****"); got != "abcd****ghij" {
+		t.Fatalf("MaskSecret len=10 expected abcd****ghij, got %q", got)
+	}
+	if got := MaskSecret("abcdefghi", 4, 4, "****"); got != "****" {
+		t.Fatalf("MaskSecret len=9 expected ****, got %q", got)
+	}
+	if got := MaskSecret("", 4, 4, "****"); got != "" {
+		t.Fatalf("MaskSecret empty expected empty, got %q", got)
 	}
 }
 

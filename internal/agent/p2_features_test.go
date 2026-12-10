@@ -126,4 +126,81 @@ func TestP2MasterInboundProtocolsScanAndAutoReset(t *testing.T) {
 	if !scanCFResp.Success || len(scanCFResp.Results) != 0 || scanCFResp.FilteredCloudflare != 2 {
 		t.Fatalf("expected 0 results and filteredCloudflare=2, got %+v", scanCFResp)
 	}
+
+	// 7. REALITY scan ignores client-supplied allowPrivate and still blocks loopback targets
+	scanPrivBody := bytes.NewBufferString(`{"mode":"single","target":"127.0.0.1:443","allowPrivate":true}`)
+	recScanPriv := httptest.NewRecorder()
+	srv.handleRealityScan(recScanPriv, httptest.NewRequest(http.MethodPost, "/api/v1/xray/reality-scan", scanPrivBody))
+	if recScanPriv.Code != http.StatusOK {
+		t.Fatalf("expected 200 with blocked result for loopback reality scan, got %d (%s)", recScanPriv.Code, recScanPriv.Body.String())
+	}
+	var scanPrivResp struct {
+		Result protocol.RealityScanResult `json:"result"`
+	}
+	if err := json.Unmarshal(recScanPriv.Body.Bytes(), &scanPrivResp); err != nil {
+		t.Fatalf("unmarshal private scan resp: %v", err)
+	}
+	if !scanPrivResp.Result.PrivateTarget || scanPrivResp.Result.Feasible {
+		t.Fatalf("expected client allowPrivate=true to be ignored and target blocked as private, got %+v", scanPrivResp.Result)
+	}
+}
+
+func TestImportStatePreservesAliyunCredentialsAndSanitizesPortHopping(t *testing.T) {
+	srv, err := NewMasterServer("wk-tk", "", t.TempDir())
+	if err != nil {
+		t.Fatalf("NewMasterServer: %v", err)
+	}
+	t.Cleanup(func() { _ = srv.Close() })
+
+	srv.mu.Lock()
+	srv.state.DNSProviders["ali-1"] = &dnsProviderRecord{
+		ID:   "ali-1",
+		Name: "Aliyun Prod",
+		Type: dnsProviderTypeAliyun,
+		Config: dnsProviderConfig{
+			AccessKeyID:     "LTAI5tSecretKeyID",
+			AccessKeySecret: "AliyunSuperSecret",
+		},
+	}
+	srv.mu.Unlock()
+
+	if _, err := srv.ImportStateSnapshot(map[string]any{
+		"state": map[string]any{
+			"workers": map[string]any{},
+			"inbounds": map[string]any{
+				"ib-hy2": map[string]any{
+					"id":       "ib-hy2",
+					"workerId": "wk-1",
+					"protocol": "hysteria2",
+					"port":     8443,
+					"enabled":  true,
+					"hysteria2Settings": map[string]any{
+						"portHopping": "20000-30000\nflush ruleset",
+					},
+				},
+			},
+			"dnsProviders": map[string]any{
+				"ali-1": map[string]any{
+					"id":     "ali-1",
+					"name":   "Aliyun Prod Renamed",
+					"type":   "aliyun",
+					"config": map[string]any{},
+				},
+			},
+		},
+	}); err != nil {
+		t.Fatalf("ImportStateSnapshot: %v", err)
+	}
+
+	srv.mu.RLock()
+	ali := srv.state.DNSProviders["ali-1"]
+	ib := srv.state.Inbounds["ib-hy2"]
+	srv.mu.RUnlock()
+
+	if ali == nil || ali.Config.AccessKeyID != "LTAI5tSecretKeyID" || ali.Config.AccessKeySecret != "AliyunSuperSecret" {
+		t.Fatalf("expected Aliyun credentials preserved on sanitized import, got %+v", ali)
+	}
+	if ib == nil || ib.Hysteria2Settings == nil || ib.Hysteria2Settings.PortHopping != "" {
+		t.Fatalf("expected malformed/injected portHopping cleared on import, got %+v", ib)
+	}
 }

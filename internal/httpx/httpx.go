@@ -33,15 +33,21 @@ func WriteError(w http.ResponseWriter, status int, msg string) {
 	WriteJSON(w, status, map[string]any{"error": msg})
 }
 
-// WriteFailMessage writes a {"success": false, "message": msg} JSON response.
+// WriteFailMessage writes a unified {"success": false, "message": msg, "error": msg} JSON response.
 func WriteFailMessage(w http.ResponseWriter, status int, msg string) {
 	WriteJSON(w, status, map[string]any{
 		"success": false,
 		"message": msg,
+		"error":   msg,
 	})
 }
 
-// WriteStandardError writes a standard {"success": false, "error": msg, "code": code, "details": nil} response.
+// WriteFailError writes a unified {"success": false, "error": msg, "message": msg} JSON response.
+func WriteFailError(w http.ResponseWriter, status int, msg string) {
+	WriteFailMessage(w, status, msg)
+}
+
+// WriteStandardError writes a standard {"success": false, "error": msg, "message": msg, "code": code, "details": nil} response.
 func WriteStandardError(w http.ResponseWriter, status int, msg, code string) {
 	if code == "" {
 		code = "INTERNAL_ERROR"
@@ -49,6 +55,7 @@ func WriteStandardError(w http.ResponseWriter, status int, msg, code string) {
 	WriteJSON(w, status, map[string]any{
 		"success": false,
 		"error":   msg,
+		"message": msg,
 		"code":    code,
 		"details": nil,
 	})
@@ -257,4 +264,27 @@ func DedupStringSlice(items []string, trim bool) []string {
 		out = append(out, item)
 	}
 	return out
+}
+
+// MaskSecret redacts a secret string while optionally preserving head/tail rune counts.
+func MaskSecret(secret string, head, tail int, mask string) string {
+	trimmed := strings.TrimSpace(secret)
+	if trimmed == "" {
+		return ""
+	}
+	if mask == "" {
+		mask = "****"
+	}
+	runes := []rune(trimmed)
+	n := len(runes)
+	if head < 0 {
+		head = 0
+	}
+	if tail < 0 {
+		tail = 0
+	}
+	if n < head+tail+2 {
+		return mask
+	}
+	return string(runes[:head]) + mask + string(runes[n-tail:])
 }

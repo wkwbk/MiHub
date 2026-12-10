@@ -2,13 +2,10 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"log"
-	"net/http"
-	"net/http/pprof"
 	"os"
 	"os/signal"
 	"runtime"
@@ -51,37 +48,6 @@ func envDurationSecondsOrDefault(key string, fallback int) int {
 		return int(d / time.Second)
 	}
 	return fallback
-}
-
-func startOptionalPprofServer(ctx context.Context, addr string) {
-	listenAddr := strings.TrimSpace(addr)
-	if listenAddr == "" {
-		return
-	}
-	mux := http.NewServeMux()
-	mux.HandleFunc("/debug/pprof/", pprof.Index)
-	mux.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
-	mux.HandleFunc("/debug/pprof/profile", pprof.Profile)
-	mux.HandleFunc("/debug/pprof/symbol", pprof.Symbol)
-	mux.HandleFunc("/debug/pprof/trace", pprof.Trace)
-
-	srv := &http.Server{
-		Addr:              listenAddr,
-		Handler:           mux,
-		ReadHeaderTimeout: 5 * time.Second,
-	}
-	go func() {
-		<-ctx.Done()
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		_ = srv.Shutdown(shutdownCtx)
-	}()
-	go func() {
-		log.Printf("[worker] pprof server listening on http://%s/debug/pprof/", listenAddr)
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Printf("[worker] pprof server error: %v", err)
-		}
-	}()
 }
 
 func main() {
@@ -205,7 +171,7 @@ func main() {
 
 	sigCtx, stopSig := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	ctx, cancelRoot := context.WithCancel(sigCtx)
-	startOptionalPprofServer(ctx, *pprofListen)
+	logging.StartOptionalPprofServer(ctx, *pprofListen, "worker")
 
 	telemetryInterval := time.Duration(*intervalSec) * time.Second
 	if telemetryInterval <= 0 {

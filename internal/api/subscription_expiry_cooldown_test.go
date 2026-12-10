@@ -4,6 +4,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/wkwbk/MiHub/internal/api"
+	"github.com/wkwbk/MiHub/internal/netutil"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -153,7 +155,7 @@ func TestProfileExpiresAtTrafficNodeAndPortal(t *testing.T) {
 func TestServerMinFetchIntervalCacheStrictAndNotificationSuppression(t *testing.T) {
 	inst := startBatch2App(t)
 	base := inst.BaseURL()
-	inst.Router().ConfigureNetworkTestHooks(true, false, nil, "", "")
+	inst.Router().ConfigureTestNetwork(api.NetworkTestConfig{Outbound: netutil.OutboundPolicy{AllowPrivate: true}})
 
 	var upstreamCalls atomic.Int32
 	rawNodes := "vless://11111111-1111-1111-1111-111111111111@8.8.8.8:443?security=tls&type=tcp#HK-Node1"

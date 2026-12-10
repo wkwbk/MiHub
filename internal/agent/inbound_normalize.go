@@ -8,7 +8,6 @@ import (
 
 	"github.com/wkwbk/MiHub/internal/agent/cores"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
-	"github.com/wkwbk/MiHub/internal/agent/singboxcfg"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
 )
 
@@ -357,7 +356,7 @@ func normalizeHysteria2InboundSettings(req protocol.UpsertInboundRequest, existi
 	} else {
 		hy2Settings = &protocol.Hysteria2Settings{}
 	}
-	hop, hopErr := singboxcfg.ValidatePortHopping(hy2Settings.PortHopping)
+	hop, hopErr := protocol.ValidatePortHopping(hy2Settings.PortHopping)
 	if hopErr != nil {
 		return nil, hopErr
 	}

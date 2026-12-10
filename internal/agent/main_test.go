@@ -24,6 +24,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/notify"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
+	"github.com/wkwbk/MiHub/internal/netutil"
 )
 
 func TestLoadStatePersistsAndRestoresInbounds(t *testing.T) {
@@ -1212,7 +1213,7 @@ func TestSniMuxAnyTLSPortHoppingGHProxyNotifyAndNetDiag(t *testing.T) {
 	}
 
 	// 4. Notify config sync, test delivery, & export redaction
-	srv.notifier.SetAllowPrivateForTest(true)
+	srv.SetOutboundPolicy(netutil.OutboundPolicy{AllowPrivate: true})
 	whSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))

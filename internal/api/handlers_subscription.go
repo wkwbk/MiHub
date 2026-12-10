@@ -2116,7 +2116,7 @@ func (rt *Router) buildGeneratorOptions(
 	}
 	if targetNorm == "shadowrocket" && tplSrc.Kind == "custom" && subscription.UsesShadowrocketRuleBundle(tplText) {
 		policy := rt.getOutboundPolicy()
-		ruleBundle = subscription.LoadShadowrocketRuleBundle(ctx, rt.cache, isChinaClient, policy.AllowPrivate, policy.Transport, "")
+		ruleBundle = subscription.LoadShadowrocketRuleBundle(ctx, rt.cache, isChinaClient, policy, "")
 	}
 
 	var preferredProxyKeys []string
@@ -2178,7 +2178,7 @@ func (rt *Router) resolveTemplateSource(ctx context.Context, plan subscription.T
 		return subscription.TemplateSourceDescriptor{Kind: "none"}, "", headers
 	case "remote":
 		policy := rt.getOutboundPolicy()
-		res, err := subscription.FetchRemoteTemplateWithCache(ctx, rt.cache, desc.Value, policy.AllowPrivate, policy.Transport)
+		res, err := subscription.FetchRemoteTemplateWithCache(ctx, rt.cache, desc.Value, policy)
 		if err != nil {
 			headers["X-MiHub-Template-Warning"] = err.Error()
 			return subscription.TemplateSourceDescriptor{Kind: "none"}, "", headers

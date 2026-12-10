@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/wkwbk/MiHub/internal/auth"
+	"github.com/wkwbk/MiHub/internal/httpx"
 	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/telegram"
 )
@@ -368,13 +369,7 @@ func (rt *Router) redactSettings(ctx context.Context, settings map[string]any, s
 }
 
 func maskSecretPreview(secret string) string {
-	if len(secret) >= 10 {
-		return secret[:4] + "****" + secret[len(secret)-4:]
-	}
-	if len(secret) > 0 {
-		return "****"
-	}
-	return ""
+	return httpx.MaskSecret(secret, 4, 4, "****")
 }
 
 func (rt *Router) handleSettings(w http.ResponseWriter, r *http.Request) {

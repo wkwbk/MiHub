@@ -16,6 +16,7 @@ import (
 
 	"github.com/wkwbk/MiHub/internal/core"
 	"github.com/wkwbk/MiHub/internal/db"
+	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
@@ -111,12 +112,12 @@ func TestFetchRemoteTemplateWithCacheLifecycle(t *testing.T) {
 	defer srv.Close()
 
 	ctx := context.Background()
-	r1, err := FetchRemoteTemplateWithCache(ctx, cacheRepo, srv.URL+"/tpl.yaml", true, nil)
+	r1, err := FetchRemoteTemplateWithCache(ctx, cacheRepo, srv.URL+"/tpl.yaml", netutil.OutboundPolicy{AllowPrivate: true})
 	if err != nil || r1.CacheStatus != "MISS" || !strings.Contains(r1.Content, "demo") {
 		t.Fatalf("expected MISS on first fetch, got status=%q err=%v content=%q", r1.CacheStatus, err, r1.Content)
 	}
 
-	r2, err := FetchRemoteTemplateWithCache(ctx, cacheRepo, srv.URL+"/tpl.yaml", true, nil)
+	r2, err := FetchRemoteTemplateWithCache(ctx, cacheRepo, srv.URL+"/tpl.yaml", netutil.OutboundPolicy{AllowPrivate: true})
 	if err != nil || r2.CacheStatus != "HIT" {
 		t.Fatalf("expected HIT within fresh TTL, got status=%q err=%v", r2.CacheStatus, err)
 	}
@@ -135,7 +136,7 @@ func TestFetchRemoteTemplateWithCacheLifecycle(t *testing.T) {
 	_ = cacheRepo.PutJSON(ctx, cacheKey, stalePayload, nil)
 
 	statusMode.Store(1)
-	r3, err := FetchRemoteTemplateWithCache(ctx, cacheRepo, srv.URL+"/tpl.yaml", true, nil)
+	r3, err := FetchRemoteTemplateWithCache(ctx, cacheRepo, srv.URL+"/tpl.yaml", netutil.OutboundPolicy{AllowPrivate: true})
 	if err != nil || r3.CacheStatus != "REVALIDATED" || !strings.Contains(r3.Content, "demo") {
 		t.Fatalf("expected REVALIDATED on 304, got status=%q err=%v", r3.CacheStatus, err)
 	}
@@ -143,7 +144,7 @@ func TestFetchRemoteTemplateWithCacheLifecycle(t *testing.T) {
 	// Age again and return 500 -> STALE fallback
 	_ = cacheRepo.PutJSON(ctx, cacheKey, stalePayload, nil)
 	statusMode.Store(2)
-	r4, err := FetchRemoteTemplateWithCache(ctx, cacheRepo, srv.URL+"/tpl.yaml", true, nil)
+	r4, err := FetchRemoteTemplateWithCache(ctx, cacheRepo, srv.URL+"/tpl.yaml", netutil.OutboundPolicy{AllowPrivate: true})
 	if err != nil || r4.CacheStatus != "STALE" || !strings.Contains(r4.Content, "demo") {
 		t.Fatalf("expected STALE fallback on 500, got status=%q err=%v", r4.CacheStatus, err)
 	}
@@ -273,7 +274,7 @@ func TestMultiSocksLiteAndShadowrocketBundleAndExtractList(t *testing.T) {
 	defer bundleSrv.Close()
 
 	cacheRepo := openSubTestDB(t)
-	entries := LoadShadowrocketRuleBundle(context.Background(), cacheRepo, false, true, nil, bundleSrv.URL)
+	entries := LoadShadowrocketRuleBundle(context.Background(), cacheRepo, false, netutil.OutboundPolicy{AllowPrivate: true}, bundleSrv.URL)
 	if len(entries) < 50 {
 		t.Fatalf("expected parsed shadowrocket rule bundle >= 50 entries, got %d", len(entries))
 	}

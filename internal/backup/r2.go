@@ -216,14 +216,12 @@ func (s *Service) r2Do(
 	}
 	signS3Request(req, cfg.AccessKeyID, cfg.SecretAccessKey, cfg.Region, "s3", body, time.Now().UTC())
 
-	opt := s.effectiveR2TestOptions()
-	return netutil.SafeFetch(ctx, req, netutil.FetchOptions{
-		Validator:           netutil.ValidatePublicNetworkURL,
-		Timeout:             60 * time.Second,
-		MaxRedirects:        1,
-		AllowPrivateForTest: opt.AllowPrivateForTest,
-		Transport:           opt.Transport,
-	})
+	policy := s.getOutboundPolicy()
+	return netutil.SafeFetch(ctx, req, policy.ApplyToFetch(netutil.FetchOptions{
+		Validator:    netutil.ValidatePublicNetworkURL,
+		Timeout:      60 * time.Second,
+		MaxRedirects: 1,
+	}))
 }
 
 func (s *Service) validateR2ObjectKeyForAccess(cfg R2Config, rawKey string, allowSQLite bool) (string, string, error) {
@@ -251,8 +249,7 @@ func (s *Service) loadR2Config(ctx context.Context) (R2Config, error) {
 	}
 	r2Map, _ := settingsMain["r2Backup"].(map[string]any)
 	cfg := parseR2Config(r2Map)
-	opt := s.effectiveR2TestOptions()
-	if err := assertSafeR2Config(&cfg, opt.AllowPrivateForTest); err != nil {
+	if err := assertSafeR2Config(&cfg, s.getOutboundPolicy().AllowPrivate); err != nil {
 		return R2Config{}, err
 	}
 	return cfg, nil
@@ -264,9 +261,8 @@ func (s *Service) TestR2(ctx context.Context, override map[string]any) error {
 	savedR2, _ := settingsMain["r2Backup"].(map[string]any)
 	merged := mergeRemoteConfigMap(savedR2, override, "r2Backup", "secretAccessKey")
 
-	opt := s.effectiveR2TestOptions()
 	cfg := parseR2Config(merged)
-	if err := assertSafeR2Config(&cfg, opt.AllowPrivateForTest); err != nil {
+	if err := assertSafeR2Config(&cfg, s.getOutboundPolicy().AllowPrivate); err != nil {
 		return err
 	}
 
@@ -480,8 +476,7 @@ func (s *Service) RunR2BackupWithOptions(ctx context.Context, trigger string, op
 	r2Map, _ := settingsMain["r2Backup"].(map[string]any)
 	cfg := parseR2Config(r2Map)
 	applyRemoteRunOptions(&cfg.BackupScope, &cfg.IncludeAgentState, &cfg.IncludeSQLiteBackup, opts)
-	opt := s.effectiveR2TestOptions()
-	if err := assertSafeR2Config(&cfg, opt.AllowPrivateForTest); err != nil {
+	if err := assertSafeR2Config(&cfg, s.getOutboundPolicy().AllowPrivate); err != nil {
 		return nil, err
 	}
 	return s.runRemoteBackup(ctx, r2Backend{s: s, cfg: cfg}, trigger)

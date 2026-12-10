@@ -76,22 +76,12 @@ func (s *MasterServer) syncWorkerDDNS(ctx context.Context, workerID string, forc
 			s.recordWorkerDDNSError(workerID, zErr.Error())
 			return nil, zErr
 		}
-		var matched string
-		for _, z := range zones {
-			zName := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(z.Name), "."))
-			lowRec := strings.ToLower(recordName)
-			if lowRec == zName || strings.HasSuffix(lowRec, "."+zName) {
-				if len(zName) > len(matched) {
-					matched = zName
-					zoneID = z.ID
-				}
-			}
+		z, matchErr := dnsprovider.MatchBestZone(zones, recordName)
+		if matchErr != nil {
+			s.recordWorkerDDNSError(workerID, matchErr.Error())
+			return nil, matchErr
 		}
-		if zoneID == "" {
-			msg := fmt.Sprintf("no matching DNS zone found for %q", recordName)
-			s.recordWorkerDDNSError(workerID, msg)
-			return nil, fmt.Errorf("%s", msg)
-		}
+		zoneID = z.ID
 	}
 
 	ttl := ddnsCopy.TTL
@@ -109,7 +99,7 @@ func (s *MasterServer) syncWorkerDDNS(ctx context.Context, workerID string, forc
 	var syncErr error
 	if needV4 {
 		var p *bool
-		if client.ProviderType() == dnsprovider.NewCloudflareAdapter(nil).ProviderType() {
+		if client.ProviderType() == dnsprovider.TypeCloudflare {
 			p = boolPtr(proxied)
 		}
 		if _, _, err := client.UpsertDNSRecord(ctx, zoneID, cloudflare.DNSRecord{
@@ -126,7 +116,7 @@ func (s *MasterServer) syncWorkerDDNS(ctx context.Context, workerID string, forc
 	}
 	if syncErr == nil && needV6 {
 		var p *bool
-		if client.ProviderType() == dnsprovider.NewCloudflareAdapter(nil).ProviderType() {
+		if client.ProviderType() == dnsprovider.TypeCloudflare {
 			p = boolPtr(proxied)
 		}
 		if _, _, err := client.UpsertDNSRecord(ctx, zoneID, cloudflare.DNSRecord{

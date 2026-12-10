@@ -3,10 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -152,62 +149,20 @@ func (s *SingboxSupervisor) UpgradeSingbox(ctx context.Context, proxyPrefix stri
 		return "", err
 	}
 
-	downloadClient := &http.Client{Timeout: 90 * time.Second}
 	releaseURL := "https://api.github.com/repos/" + releaseutil.RepoSingBox + "/releases/latest"
 	req, err := newDownloadRequest(ctx, releaseURL, proxyPrefix, s.masterBase, s.workerToken)
 	if err != nil {
 		return "", err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
-	resp, err := downloadClient.Do(req)
+	rel, err := releaseutil.FetchGitHubRelease(ctx, workerDownloadHTTPClient, req)
 	if err != nil {
 		return "", fmt.Errorf("fetch sing-box release metadata failed: %w", err)
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return "", fmt.Errorf("fetch sing-box release HTTP %d", resp.StatusCode)
-	}
-
-	var rel struct {
-		TagName string `json:"tag_name"`
-		Assets  []struct {
-			Name               string `json:"name"`
-			BrowserDownloadURL string `json:"browser_download_url"`
-		} `json:"assets"`
-	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&rel); err != nil {
-		return "", fmt.Errorf("decode sing-box release JSON failed: %w", err)
-	}
 
 	tagName := strings.TrimSpace(rel.TagName)
-	verNoV := strings.TrimPrefix(tagName, "v")
-	exactName := ""
-	if verNoV != "" {
-		exactName = "sing-box-" + verNoV + "-" + suffix
-	}
-
-	var assetName, downloadURL string
-	for _, a := range rel.Assets {
-		if exactName != "" && a.Name == exactName && a.BrowserDownloadURL != "" {
-			assetName = a.Name
-			downloadURL = a.BrowserDownloadURL
-			break
-		}
-	}
-	if downloadURL == "" {
-		for _, a := range rel.Assets {
-			lowerName := strings.ToLower(a.Name)
-			if strings.HasSuffix(lowerName, "-"+suffix) &&
-				!strings.Contains(lowerName, "musl") &&
-				!strings.Contains(lowerName, "legacy") &&
-				a.BrowserDownloadURL != "" {
-				assetName = a.Name
-				downloadURL = a.BrowserDownloadURL
-				break
-			}
-		}
-	}
-	if downloadURL == "" {
+	assetName, downloadURL, expectedSHA, ok := releaseutil.SelectSingboxReleaseAsset(rel, suffix)
+	if !ok {
 		return "", fmt.Errorf("no matching sing-box release asset for %s (tag=%s)", suffix, tagName)
 	}
 
@@ -216,28 +171,17 @@ func (s *SingboxSupervisor) UpgradeSingbox(ctx context.Context, proxyPrefix stri
 	if err != nil {
 		return "", err
 	}
-	dlResp, err := downloadClient.Do(dlReq)
+	tmpArchPath, size, err := releaseutil.DownloadRequestToTemp(ctx, workerDownloadHTTPClient, dlReq, "mihub-singbox-*", releaseutil.DefaultMaxDownloadBytes)
 	if err != nil {
 		return "", fmt.Errorf("download sing-box archive failed: %w", err)
 	}
-	defer dlResp.Body.Close()
-	if dlResp.StatusCode < 200 || dlResp.StatusCode >= 300 {
-		return "", fmt.Errorf("download sing-box archive HTTP %d from %s", dlResp.StatusCode, dlReq.URL.String())
-	}
-
-	tmpArch, err := os.CreateTemp("", "mihub-singbox-*")
-	if err != nil {
-		return "", err
-	}
-	tmpArchPath := tmpArch.Name()
 	defer os.Remove(tmpArchPath)
 
-	size, err := io.Copy(tmpArch, io.LimitReader(dlResp.Body, 256<<20))
-	if closeErr := tmpArch.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return "", fmt.Errorf("save sing-box archive failed: %w", err)
+	if expectedSHA != "" {
+		if err := releaseutil.VerifyFileSHA256(tmpArchPath, expectedSHA); err != nil {
+			return "", fmt.Errorf("verify %s SHA2-256 failed: %w", assetName, err)
+		}
+		appendLogLine(s.logs, fmt.Sprintf("[worker] verified SHA2-256 for %s", assetName))
 	}
 
 	wantBin := "sing-box"

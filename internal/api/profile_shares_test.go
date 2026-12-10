@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/wkwbk/MiHub/internal/api"
+	"github.com/wkwbk/MiHub/internal/netutil"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -351,7 +353,7 @@ func TestProfileSharePasscodeOverridesIPWindowClientPolicyAndCallbackGuard(t *te
 	base := inst.BaseURL()
 
 	// Upstream server emitting Subscription-Userinfo traffic header
-	inst.Router().ConfigureNetworkTestHooks(true, false, nil, "", "")
+	inst.Router().ConfigureTestNetwork(api.NetworkTestConfig{Outbound: netutil.OutboundPolicy{AllowPrivate: true}})
 	upstreamSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Subscription-Userinfo", "upload=100; download=200; total=10000; expire=4102444800")
 		_, _ = w.Write([]byte(base64.StdEncoding.EncodeToString([]byte("vless://11111111-1111-1111-1111-111111111111@8.8.8.8:443?security=tls#RemoteNode"))))
@@ -667,8 +669,8 @@ func TestProfileShareCooldownCacheIsolationGraceAndParams(t *testing.T) {
 
 	// 3. Unlimited-use share with maxUniqueIps=1 must enforce IP limit even when subFetchMinInterval > 0
 	code, shIpRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profID+"/shares", map[string]any{
-		"token":        "ship1",
-		"maxUniqueIps": 1,
+		"token":         "ship1",
+		"maxUniqueIps":  1,
 		"ipWindowHours": 24,
 	})
 	if code != http.StatusCreated {

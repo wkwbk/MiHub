@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/api"
+	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/subscription"
 )
 
@@ -49,7 +51,7 @@ func TestPhase4FetcherProxyRetryTitleAndProtectiveCache(t *testing.T) {
 
 func TestPhase4CooldownCacheToolsAndPublicPreview(t *testing.T) {
 	inst := startBatch2App(t)
-	inst.Router().ConfigureNetworkTestHooks(true, false, nil, "", "")
+	inst.Router().ConfigureTestNetwork(api.NetworkTestConfig{Outbound: netutil.OutboundPolicy{AllowPrivate: true}})
 	base := inst.BaseURL()
 
 	var upstreamHits atomic.Int32
@@ -275,7 +277,7 @@ func TestPhase4CooldownCacheToolsAndPublicPreview(t *testing.T) {
 
 func TestNodeCountAndBatchUpdateSyncProtectiveCache(t *testing.T) {
 	inst := startBatch2App(t)
-	inst.Router().ConfigureNetworkTestHooks(true, false, nil, "", "")
+	inst.Router().ConfigureTestNetwork(api.NetworkTestConfig{Outbound: netutil.OutboundPolicy{AllowPrivate: true}})
 	base := inst.BaseURL()
 
 	var failUpstream atomic.Bool

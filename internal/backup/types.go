@@ -1,8 +1,6 @@
 package backup
 
 import (
-	"net/http"
-
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
@@ -51,16 +49,17 @@ type BackupPayload struct {
 
 // BackupDataBlock holds backup collections and optional settings/agent snapshot.
 type BackupDataBlock struct {
-	Subscriptions    []map[string]any    `json:"subscriptions"`
-	Profiles         []map[string]any    `json:"profiles"`
-	ProfileShares    []repo.ProfileShare `json:"profileShares,omitempty"`
-	RuleTemplates    []map[string]any    `json:"ruleTemplates"`
-	Settings         map[string]any      `json:"settings"`
-	Clients          any                 `json:"clients,omitempty"`
-	PublicCores      any                 `json:"publicCores,omitempty"`
-	PublicLinks      any                 `json:"publicLinks,omitempty"`
-	Guestbook        []map[string]any    `json:"guestbook,omitempty"`
-	AgentMasterState map[string]any      `json:"agentMasterState,omitempty"`
+	Subscriptions     []map[string]any              `json:"subscriptions"`
+	Profiles          []map[string]any              `json:"profiles"`
+	ProfileShares     []repo.ProfileShare           `json:"profileShares,omitempty"`
+	ProfileShortLinks []repo.ProfileShortLinkRecord `json:"profileShortLinks,omitempty"`
+	RuleTemplates     []map[string]any              `json:"ruleTemplates"`
+	Settings          map[string]any                `json:"settings"`
+	Clients           any                           `json:"clients,omitempty"`
+	PublicCores       any                           `json:"publicCores,omitempty"`
+	PublicLinks       any                           `json:"publicLinks,omitempty"`
+	Guestbook         []map[string]any              `json:"guestbook,omitempty"`
+	AgentMasterState  map[string]any                `json:"agentMasterState,omitempty"`
 }
 
 // WebdavConfig stores WebDAV client parameters.
@@ -94,12 +93,6 @@ type WebdavFileEntry struct {
 	Path string `json:"path"`
 	Name string `json:"name,omitempty"`
 	Kind string `json:"kind,omitempty"`
-}
-
-// WebdavTestOptions supplies optional test HTTP hooks for unit tests.
-type WebdavTestOptions struct {
-	AllowPrivateForTest bool
-	Transport           http.RoundTripper
 }
 
 // R2Config stores Cloudflare R2 (S3-compatible) client parameters.

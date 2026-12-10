@@ -20,6 +20,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent"
 	"github.com/wkwbk/MiHub/internal/backup"
 	"github.com/wkwbk/MiHub/internal/db"
+	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/repo"
 	_ "modernc.org/sqlite"
 )
@@ -44,7 +45,7 @@ func setupBackupService(t *testing.T) (*backup.Service, *db.DB, *repo.SettingsRe
 	t.Cleanup(func() { _ = master.Close() })
 
 	svc := backup.NewService(database, settings, cache, data, gb, master)
-	svc.SetWebdavTestOptions(backup.WebdavTestOptions{AllowPrivateForTest: true})
+	svc.SetOutboundPolicy(netutil.OutboundPolicy{AllowPrivate: true})
 	return svc, database, settings, cache, data, gb, master
 }
 
@@ -853,5 +854,55 @@ func TestRestorePreservesGitHubSettingsAndRunsAfterRestoreHook(t *testing.T) {
 	gh, _ := after["github"].(map[string]any)
 	if gh == nil || gh["token"] != "ghp_target_keep" || gh["proxy"] != "https://mirror.example.com/" {
 		t.Fatalf("expected github config preserved, got %#v", after["github"])
+	}
+}
+
+func TestBackupExportAndRestoreProfileShortLinks(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _, _, data, _, _ := setupBackupService(t)
+
+	if err := data.PutProfile(ctx, map[string]any{
+		"id":      "prof-sl-1",
+		"name":    "ShortLink Profile",
+		"enabled": true,
+	}); err != nil {
+		t.Fatalf("PutProfile: %v", err)
+	}
+	if err := data.UpsertProfileShortLink(ctx, repo.ProfileShortLinkRecord{
+		ProfileID: "prof-sl-1",
+		Slug:      "vip-demo",
+		ShortURL:  "https://s.example.com/vip-demo",
+		TargetURL: "https://panel.example.com/sub/prof-sl-1",
+		APIURL:    "https://s.example.com",
+	}); err != nil {
+		t.Fatalf("UpsertProfileShortLink: %v", err)
+	}
+
+	exported, err := svc.Export(ctx, backup.ExportOptions{Scope: "dataOnly"})
+	if err != nil {
+		t.Fatalf("Export: %v", err)
+	}
+	if len(exported.Data.ProfileShortLinks) != 1 || exported.Data.ProfileShortLinks[0].Slug != "vip-demo" {
+		t.Fatalf("expected 1 exported profile short link, got %+v", exported.Data.ProfileShortLinks)
+	}
+
+	rawBytes, err := json.Marshal(exported)
+	if err != nil {
+		t.Fatalf("Marshal exported: %v", err)
+	}
+	var exportedMap map[string]any
+	if err := json.Unmarshal(rawBytes, &exportedMap); err != nil {
+		t.Fatalf("Unmarshal exported: %v", err)
+	}
+	svc2, _, _, _, data2, _, _ := setupBackupService(t)
+	if _, err := svc2.Restore(ctx, exportedMap, backup.RestoreOptions{Scope: "dataOnly"}); err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	restored, err := data2.ListAllProfileShortLinks(ctx)
+	if err != nil {
+		t.Fatalf("ListAllProfileShortLinks: %v", err)
+	}
+	if len(restored) != 1 || restored[0].ProfileID != "prof-sl-1" || restored[0].Slug != "vip-demo" || restored[0].ShortURL != "https://s.example.com/vip-demo" {
+		t.Fatalf("unexpected restored profile short links: %+v", restored)
 	}
 }

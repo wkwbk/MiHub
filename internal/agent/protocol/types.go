@@ -852,13 +852,12 @@ type UpsertInboundRequest struct {
 
 // RealityScanRequest triggers a single REALITY target probe or batch candidate discovery.
 type RealityScanRequest struct {
-	Mode         string   `json:"mode,omitempty"` // single | discover
-	Target       string   `json:"target,omitempty"`
-	Targets      []string `json:"targets,omitempty"`
-	SNI          string   `json:"sni,omitempty"`
-	Xver         int      `json:"xver,omitempty"`
-	AllowPrivate bool     `json:"allowPrivate,omitempty"`
-	WorkerID     string   `json:"workerId,omitempty"`
+	Mode     string   `json:"mode,omitempty"` // single | discover
+	Target   string   `json:"target,omitempty"`
+	Targets  []string `json:"targets,omitempty"`
+	SNI      string   `json:"sni,omitempty"`
+	Xver     int      `json:"xver,omitempty"`
+	WorkerID string   `json:"workerId,omitempty"`
 }
 
 // RealityScanResult describes TLS 1.3 / ALPN H2 / X25519 / certificate suitability for Xray REALITY.

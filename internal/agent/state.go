@@ -139,6 +139,7 @@ type MasterServer struct {
 	inProcessMux            *http.ServeMux
 	certMgr                 *certmgr.Manager
 	notifier                *notify.Notifier
+	outboundPolicy          netutil.OutboundPolicy
 	state                   persistedState
 	sessionCtx              context.Context
 	sessionCancel           context.CancelFunc
@@ -275,12 +276,28 @@ func (s *MasterServer) WorkerToken() string {
 	return s.workerToken
 }
 
-// SetOutboundPolicy configures outbound HTTP policy on MasterServer's alert notifier.
+// SetOutboundPolicy configures outbound HTTP policy on MasterServer and its alert notifier.
 func (s *MasterServer) SetOutboundPolicy(policy netutil.OutboundPolicy) {
-	if s == nil || s.notifier == nil {
+	if s == nil {
 		return
 	}
-	s.notifier.SetOutboundPolicy(policy)
+	s.mu.Lock()
+	s.outboundPolicy = policy
+	notifier := s.notifier
+	s.mu.Unlock()
+	if notifier != nil {
+		notifier.SetOutboundPolicy(policy)
+	}
+}
+
+func (s *MasterServer) getOutboundPolicy() netutil.OutboundPolicy {
+	if s == nil {
+		return netutil.OutboundPolicy{}
+	}
+	s.mu.RLock()
+	policy := s.outboundPolicy
+	s.mu.RUnlock()
+	return policy
 }
 
 // SetGitHubConfigProvider registers the global GitHub token and proxy resolver for MasterServer and CoreManager.
@@ -1497,6 +1514,16 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 			}
 		}
 	}
+	for _, ib := range imported.Inbounds {
+		if ib == nil || ib.Hysteria2Settings == nil || strings.TrimSpace(ib.Hysteria2Settings.PortHopping) == "" {
+			continue
+		}
+		if hop, err := protocol.ValidatePortHopping(ib.Hysteria2Settings.PortHopping); err == nil {
+			ib.Hysteria2Settings.PortHopping = hop
+		} else {
+			ib.Hysteria2Settings.PortHopping = ""
+		}
+	}
 	if imported.Cloudflare == nil {
 		imported.Cloudflare = s.state.Cloudflare
 	}
@@ -1504,11 +1531,21 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 		imported.DNSProviders = s.state.DNSProviders
 	} else {
 		for id, p := range imported.DNSProviders {
-			if p == nil || strings.TrimSpace(p.Config.APIToken) != "" {
+			if p == nil {
 				continue
 			}
-			if prev := s.state.DNSProviders[id]; prev != nil && strings.TrimSpace(prev.Config.APIToken) != "" {
+			prev := s.state.DNSProviders[id]
+			if prev == nil {
+				continue
+			}
+			if strings.TrimSpace(p.Config.APIToken) == "" && strings.TrimSpace(prev.Config.APIToken) != "" {
 				p.Config.APIToken = prev.Config.APIToken
+			}
+			if strings.TrimSpace(p.Config.AccessKeyID) == "" && strings.TrimSpace(prev.Config.AccessKeyID) != "" {
+				p.Config.AccessKeyID = prev.Config.AccessKeyID
+			}
+			if strings.TrimSpace(p.Config.AccessKeySecret) == "" && strings.TrimSpace(prev.Config.AccessKeySecret) != "" {
+				p.Config.AccessKeySecret = prev.Config.AccessKeySecret
 			}
 		}
 	}

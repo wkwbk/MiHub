@@ -676,8 +676,9 @@ func (s *MasterServer) handleRealityScan(w http.ResponseWriter, r *http.Request)
 		}
 	}
 
+	allowPrivate := s.getOutboundPolicy().AllowPrivate
 	if mode == "single" {
-		res, err := realityscan.ScanRealityTarget(r.Context(), req.Target, req.SNI, req.Xver, req.AllowPrivate)
+		res, err := realityscan.ScanRealityTarget(r.Context(), req.Target, req.SNI, req.Xver, allowPrivate)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
@@ -700,7 +701,7 @@ func (s *MasterServer) handleRealityScan(w http.ResponseWriter, r *http.Request)
 	if len(inputs) == 0 && strings.TrimSpace(req.Target) != "" {
 		inputs = []string{req.Target}
 	}
-	results, filteredCloudflare := realityscan.ScanRealityCandidatesWithStats(r.Context(), inputs, req.AllowPrivate)
+	results, filteredCloudflare := realityscan.ScanRealityCandidatesWithStats(r.Context(), inputs, allowPrivate)
 	out := map[string]any{
 		"success":            true,
 		"mode":               "discover",

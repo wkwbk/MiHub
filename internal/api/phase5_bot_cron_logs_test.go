@@ -3,6 +3,8 @@ package api_test
 import (
 	"encoding/base64"
 	"encoding/json"
+	"github.com/wkwbk/MiHub/internal/api"
+	"github.com/wkwbk/MiHub/internal/netutil"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -63,7 +65,7 @@ func (tr *phase5TGTransport) allMessages() []string {
 func TestPhase5BackupCronAccessLogsAndTelegramBot(t *testing.T) {
 	inst := startBatch2App(t)
 	tgRT := &phase5TGTransport{}
-	inst.Router().ConfigureNetworkTestHooks(true, false, tgRT, "", "")
+	inst.Router().ConfigureTestNetwork(api.NetworkTestConfig{Outbound: netutil.OutboundPolicy{AllowPrivate: true, Transport: tgRT}})
 	base := inst.BaseURL()
 
 	// Mock upstream with Clash-UA-gated Subscription-Userinfo (near expiry & high traffic)

@@ -1,15 +1,12 @@
 package telegram
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"html"
-	"io"
 	"log"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
 	"sync"
@@ -24,7 +21,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
-const defaultTelegramAPIBaseURL = "https://api.telegram.org"
+const defaultTelegramAPIBaseURL = notify.DefaultTelegramAPIBaseURL
 
 var tgWebhookSecretRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,256}$`)
 
@@ -244,73 +241,10 @@ func (s *Service) telegramHTTPClient(timeout time.Duration) *http.Client {
 	return c
 }
 
-type tgAPIResult struct {
-	Ok          bool   `json:"ok"`
-	Status      int    `json:"status,omitempty"`
-	Error       string `json:"error,omitempty"`
-	Skipped     bool   `json:"skipped,omitempty"`
-	Description string `json:"-"`
-	Raw         any    `json:"-"`
-}
+type tgAPIResult = notify.TelegramAPIResult
 
 func callTelegramBotAPI(ctx context.Context, client *http.Client, baseURL, botToken, method string, payload any) tgAPIResult {
-	base := strings.TrimRight(strings.TrimSpace(baseURL), "/")
-	if base == "" {
-		base = defaultTelegramAPIBaseURL
-	}
-	token := strings.TrimSpace(botToken)
-	if token == "" {
-		return tgAPIResult{Ok: false, Error: "Bot token is required"}
-	}
-	rawBody, err := json.Marshal(payload)
-	if err != nil {
-		return tgAPIResult{Ok: false, Error: err.Error()}
-	}
-	reqCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-
-	endpoint := fmt.Sprintf("%s/bot%s/%s", base, url.PathEscape(token), method)
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodPost, endpoint, bytes.NewReader(rawBody))
-	if err != nil {
-		return tgAPIResult{Ok: false, Error: notify.SanitizeTelegramError(err)}
-	}
-	req.Header.Set("Content-Type", "application/json")
-
-	if client == nil {
-		client = &http.Client{Timeout: 10 * time.Second}
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return tgAPIResult{Ok: false, Error: notify.SanitizeTelegramError(err)}
-	}
-	defer func() {
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-		_ = resp.Body.Close()
-	}()
-
-	bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	var parsed map[string]any
-	_ = json.Unmarshal(bodyBytes, &parsed)
-	okFlag, _ := parsed["ok"].(bool)
-	desc, _ := parsed["description"].(string)
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 || !okFlag {
-		errMsg := desc
-		if errMsg == "" {
-			errMsg = fmt.Sprintf("HTTP %d", resp.StatusCode)
-		}
-		return tgAPIResult{
-			Ok:          false,
-			Status:      resp.StatusCode,
-			Error:       errMsg,
-			Description: desc,
-			Raw:         parsed,
-		}
-	}
-	return tgAPIResult{
-		Ok:     true,
-		Status: resp.StatusCode,
-		Raw:    parsed,
-	}
+	return notify.CallTelegramBotAPI(ctx, client, baseURL, botToken, method, payload)
 }
 
 func (s *Service) sendTelegramHTML(ctx context.Context, botToken, chatID, htmlText string) tgAPIResult {
