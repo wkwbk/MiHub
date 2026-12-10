@@ -698,6 +698,8 @@ func (s *MasterServer) handleWorkerSubroutes(w http.ResponseWriter, r *http.Requ
 		s.handleWorkerReconnect(w, r, workerID)
 	case "revoke":
 		s.handleWorkerRevoke(w, r, workerID)
+	case "ddns":
+		s.handleWorkerDDNS(w, r, workerID, itemID)
 	case "certs":
 		if itemID == "issue" {
 			s.handleWorkerCertIssue(w, r, workerID)
@@ -1802,6 +1804,12 @@ func (s *MasterServer) mergeWorkerHeartbeatStatusLocked(
 	wk.SingboxVersion = req.SingboxVersion
 	wk.DryRun = req.DryRun
 	wk.LastError = req.LastError
+	if v4 := strings.TrimSpace(req.ReportedPublicIPv4); v4 != "" {
+		wk.ReportedPublicIPv4 = v4
+	}
+	if v6 := strings.TrimSpace(req.ReportedPublicIPv6); v6 != "" {
+		wk.ReportedPublicIPv6 = v6
+	}
 
 	if strings.TrimSpace(req.LastError) != "" && req.LastError != prevLastError {
 		*pendingAlerts = append(*pendingAlerts, heartbeatPendingAlert{
@@ -2222,6 +2230,7 @@ func (s *MasterServer) processWorkerTelemetry(req *protocol.WorkerHeartbeatReque
 	s.recordWorkerTrafficLocked(wk, req, now, nowMs, bumpedWorkers, &pendingAlerts)
 	// Evaluate per-user concurrent online IP limit across all online workers (2 consecutive over-limit strikes -> alert/auto-disable)
 	s.evaluateWorkerOnlineIPLimitsLocked(req, now, bumpedWorkers, &pendingAlerts)
+	s.maybeTriggerWorkerDDNSLocked(wk, now)
 
 	if len(bumpedWorkers) > 0 {
 		s.bumpWorkersLocked(bumpedWorkers, nowMs)

@@ -24,8 +24,11 @@ const { t } = useI18n();
 
 const formOpen = ref(false);
 const editingId = ref<string | null>(null);
+const typeInput = ref<'cloudflare' | 'aliyun' | 'dnspod'>('cloudflare');
 const nameInput = ref('');
 const tokenInput = ref('');
+const accessKeyIdInput = ref('');
+const accessKeySecretInput = ref('');
 const defaultInput = ref(false);
 const saving = ref(false);
 const testingId = ref('');
@@ -33,16 +36,23 @@ const busyId = ref('');
 
 function openCreateForm() {
   editingId.value = null;
+  typeInput.value = 'cloudflare';
   nameInput.value = '';
   tokenInput.value = '';
+  accessKeyIdInput.value = '';
+  accessKeySecretInput.value = '';
   defaultInput.value = props.providers.length === 0;
   formOpen.value = true;
 }
 
 function openEditForm(provider: DnsProviderInfo) {
   editingId.value = provider.id;
+  typeInput.value =
+    provider.type === 'aliyun' ? 'aliyun' : provider.type === 'dnspod' ? 'dnspod' : 'cloudflare';
   nameInput.value = provider.name;
   tokenInput.value = '';
+  accessKeyIdInput.value = '';
+  accessKeySecretInput.value = '';
   defaultInput.value = provider.isDefault;
   formOpen.value = true;
 }
@@ -50,9 +60,23 @@ function openEditForm(provider: DnsProviderInfo) {
 function cancelForm() {
   formOpen.value = false;
   editingId.value = null;
+  typeInput.value = 'cloudflare';
   nameInput.value = '';
   tokenInput.value = '';
+  accessKeyIdInput.value = '';
+  accessKeySecretInput.value = '';
   defaultInput.value = false;
+}
+
+function providerTypeLabel(pType?: string): string {
+  switch ((pType || 'cloudflare').toLowerCase()) {
+    case 'aliyun':
+      return t('agents.modals.cloudflare.providerTypeAliyun');
+    case 'dnspod':
+      return t('agents.modals.cloudflare.providerTypeDNSPod');
+    default:
+      return t('agents.modals.cloudflare.providerTypeCloudflare');
+  }
 }
 
 watch(
@@ -71,24 +95,36 @@ watch(
 async function submitProvider() {
   const name = nameInput.value.trim();
   const apiToken = tokenInput.value.trim();
+  const accessKeyId = accessKeyIdInput.value.trim();
+  const accessKeySecret = accessKeySecretInput.value.trim();
   const isEdit = Boolean(editingId.value);
   if (!name) {
     emit('flash', t('agents.modals.cloudflare.providerNameRequired'), true);
     return;
   }
-  if (!isEdit && !apiToken) {
-    emit('flash', t('agents.modals.cloudflare.providerTokenRequired'), true);
-    return;
+  if (!isEdit) {
+    if (typeInput.value === 'aliyun') {
+      if (!accessKeyId || !accessKeySecret) {
+        emit('flash', t('agents.modals.cloudflare.providerAliyunRequired'), true);
+        return;
+      }
+    } else if (!apiToken) {
+      emit('flash', t('agents.modals.cloudflare.providerTokenRequired'), true);
+      return;
+    }
   }
 
   saving.value = true;
   try {
     const payload: Record<string, unknown> = {
       name,
-      type: 'cloudflare',
+      type: typeInput.value,
       isDefault: defaultInput.value,
     };
-    if (apiToken) {
+    if (typeInput.value === 'aliyun') {
+      if (accessKeyId) payload.accessKeyId = accessKeyId;
+      if (accessKeySecret) payload.accessKeySecret = accessKeySecret;
+    } else if (apiToken) {
       payload.apiToken = apiToken;
     }
     const res = await saveAgentDnsProvider<{ success: boolean; provider?: DnsProviderInfo; error?: string }>(
@@ -220,6 +256,12 @@ async function handleDeleteProvider(provider: DnsProviderInfo) {
                   <Cloud class="h-3.5 w-3.5 text-fg-muted shrink-0" />
                   <span class="font-semibold text-fg truncate">{{ item.name }}</span>
                   <span
+                    class="px-1.5 py-0.5 rounded bg-inset text-fg-muted border border-line text-[10px] font-mono"
+                    data-testid="dns-provider-type-badge"
+                  >
+                    {{ providerTypeLabel(item.type) }}
+                  </span>
+                  <span
                     v-if="item.isDefault"
                     class="px-1.5 py-0.5 rounded bg-status-success-bg text-status-success border border-status-success-border text-[10px] font-medium"
                   >
@@ -227,7 +269,7 @@ async function handleDeleteProvider(provider: DnsProviderInfo) {
                   </span>
                 </div>
                 <div class="font-mono text-[11px] text-fg-muted">
-                  {{ item.tokenHint || '••••' }}
+                  {{ item.type === 'aliyun' && item.accessKeyHint ? `${item.accessKeyHint} · ${item.tokenHint || '••••'}` : item.tokenHint || '••••' }}
                 </div>
               </div>
 
@@ -310,6 +352,19 @@ async function handleDeleteProvider(provider: DnsProviderInfo) {
               }}
             </div>
 
+            <label v-if="!editingId" class="block space-y-1.5">
+              <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.providerTypeLabel') }}</span>
+              <select
+                v-model="typeInput"
+                class="w-full h-8 px-3 rounded-md border border-line bg-surface text-xs text-fg focus:border-line-strong focus:outline-none"
+                data-testid="dns-provider-type-select"
+              >
+                <option value="cloudflare">{{ t('agents.modals.cloudflare.providerTypeCloudflare') }}</option>
+                <option value="aliyun">{{ t('agents.modals.cloudflare.providerTypeAliyun') }}</option>
+                <option value="dnspod">{{ t('agents.modals.cloudflare.providerTypeDNSPod') }}</option>
+              </select>
+            </label>
+
             <label class="block space-y-1.5">
               <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.providerNameLabel') }}</span>
               <input
@@ -321,14 +376,50 @@ async function handleDeleteProvider(provider: DnsProviderInfo) {
               />
             </label>
 
-            <label class="block space-y-1.5">
-              <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.providerTokenLabel') }}</span>
+            <template v-if="typeInput === 'aliyun'">
+              <label class="block space-y-1.5">
+                <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.providerAccessKeyIdLabel') }}</span>
+                <input
+                  v-model="accessKeyIdInput"
+                  :placeholder="t('agents.modals.cloudflare.providerAccessKeyIdPlaceholder')"
+                  class="w-full h-8 px-3 rounded-md border border-line bg-surface text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                  data-testid="dns-provider-ak-id-input"
+                  type="text"
+                />
+              </label>
+              <label class="block space-y-1.5">
+                <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.providerAccessKeySecretLabel') }}</span>
+                <input
+                  v-model="accessKeySecretInput"
+                  :placeholder="
+                    editingId
+                      ? t('agents.modals.cloudflare.providerTokenKeepPlaceholder')
+                      : t('agents.modals.cloudflare.providerAccessKeySecretPlaceholder')
+                  "
+                  autocomplete="new-password"
+                  class="w-full h-8 px-3 rounded-md border border-line bg-surface text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
+                  data-testid="dns-provider-ak-secret-input"
+                  type="password"
+                />
+              </label>
+            </template>
+
+            <label v-else class="block space-y-1.5">
+              <span class="font-medium text-fg">
+                {{
+                  typeInput === 'dnspod'
+                    ? t('agents.modals.cloudflare.providerDNSPodTokenLabel')
+                    : t('agents.modals.cloudflare.providerTokenLabel')
+                }}
+              </span>
               <input
                 v-model="tokenInput"
                 :placeholder="
                   editingId
                     ? t('agents.modals.cloudflare.providerTokenKeepPlaceholder')
-                    : t('agents.modals.cloudflare.providerTokenPlaceholder')
+                    : typeInput === 'dnspod'
+                      ? t('agents.modals.cloudflare.providerDNSPodTokenPlaceholder')
+                      : t('agents.modals.cloudflare.providerTokenPlaceholder')
                 "
                 autocomplete="new-password"
                 class="w-full h-8 px-3 rounded-md border border-line bg-surface text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"

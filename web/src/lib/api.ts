@@ -1,6 +1,7 @@
 import type {
   ParseSubscriptionResponse,
   ProfileConfig,
+  ProfileShareIPItem,
   ProfileShareItem,
   ProfileSharePayload,
   R2BackupConfig,
@@ -44,6 +45,7 @@ export interface CreateShortLinkParams {
   url: string;
   slug?: string;
   profileId?: string;
+  shareId?: string;
   saveToProfile?: boolean;
 }
 
@@ -553,12 +555,13 @@ export async function createShortLink({
   url,
   slug = '',
   profileId = '',
+  shareId = '',
   saveToProfile = false,
 }: CreateShortLinkParams): Promise<ShortLinkResult | ApiFailureResult> {
   try {
     const data = await api.post<ShortLinkResult>(
       API_ENDPOINTS.SHORTLINK_CREATE,
-      { url, slug, profileId, saveToProfile },
+      { url, slug, profileId, ...(shareId ? { shareId } : {}), saveToProfile },
       { timeoutMs: 12000 },
     );
     return data;
@@ -830,6 +833,27 @@ export async function resetProfileShareUsage(profileId: string, shareId: string)
 
 export async function deleteProfileShare(profileId: string, shareId: string): Promise<void> {
   await api.del(PROFILE_SHARES_PATHS.item(profileId, shareId));
+}
+
+export async function batchProfileShares(
+  profileId: string,
+  payload: { action: 'disable' | 'delete' | 'clean_expired'; ids?: string[] },
+): Promise<{ success: boolean; action: string; count: number; affectedIds: string[] }> {
+  return await api.post<{ success: boolean; action: string; count: number; affectedIds: string[] }>(
+    PROFILE_SHARES_PATHS.batch(profileId),
+    payload,
+  );
+}
+
+export async function fetchProfileShareIPs(profileId: string, shareId: string): Promise<ProfileShareIPItem[]> {
+  const res = await api.get<{ success?: boolean; data?: ProfileShareIPItem[] }>(
+    PROFILE_SHARES_PATHS.ips(profileId, shareId),
+  );
+  return Array.isArray(res.data) ? res.data : [];
+}
+
+export async function kickProfileShareIP(profileId: string, shareId: string, ipKey: string): Promise<void> {
+  await api.post(PROFILE_SHARES_PATHS.kickIp(profileId, shareId), { ipKey });
 }
 
 export async function checkAdminSession(): Promise<void> {

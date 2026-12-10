@@ -31,6 +31,8 @@ import (
 
 const (
 	dnsProviderTypeCloudflare  = "cloudflare"
+	dnsProviderTypeAliyun      = "aliyun"
+	dnsProviderTypeDNSPod      = "dnspod"
 	legacyCloudflareProviderID = "cf-default"
 )
 
@@ -39,7 +41,9 @@ type cloudflareState struct {
 }
 
 type dnsProviderConfig struct {
-	APIToken string `json:"apiToken,omitempty"`
+	APIToken        string `json:"apiToken,omitempty"`
+	AccessKeyID     string `json:"accessKeyId,omitempty"`
+	AccessKeySecret string `json:"accessKeySecret,omitempty"`
 }
 
 type dnsProviderRecord struct {
@@ -111,6 +115,9 @@ type MasterServer struct {
 	githubConfigProvider    func() (token, proxy string)
 	panelTLSUsageChecker    func(certFile, keyFile string) (bool, string)
 	cfBaseURL               string
+	aliyunDNSBaseURL        string
+	dnspodBaseURL           string
+	ddnsLastAttempt         map[string]time.Time
 	repoSlug                string
 	ghCacheDir              string
 	store                   *db.DB

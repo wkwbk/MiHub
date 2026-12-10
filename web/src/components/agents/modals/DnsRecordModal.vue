@@ -42,6 +42,7 @@ const bindWorkerId = ref('');
 const bindSubdomain = ref('');
 const bindProxied = ref(false);
 const bindSyncWorkerHost = ref(true);
+const bindEnableDdns = ref(false);
 const saving = ref(false);
 
 const recordForm = reactive({
@@ -108,6 +109,7 @@ watch(
       }
       bindProxied.value = false;
       bindSyncWorkerHost.value = true;
+      bindEnableDdns.value = Boolean(matchedWk?.ddns?.enabled);
       return;
     }
     if (rec) {
@@ -164,6 +166,7 @@ async function submitQuickBind() {
         proxied: bindProxied.value,
         workerId: wk.id,
         syncWorkerPublicHost: bindSyncWorkerHost.value,
+        ...(bindEnableDdns.value ? { enableDdns: true } : {}),
       },
       props.providerId || undefined,
     );
@@ -313,6 +316,15 @@ function handleSubmit() {
                 t('agents.modals.cloudflare.syncWorkerHostLabel')
               }}</span>
             </label>
+            <label class="flex items-center gap-2.5 cursor-pointer select-none">
+              <Switch v-model="bindEnableDdns" data-testid="dns-enable-ddns-switch" />
+              <span class="text-xs font-medium text-fg-muted">{{
+                t('agents.modals.cloudflare.enableDdnsLabel')
+              }}</span>
+            </label>
+            <p v-if="bindEnableDdns" class="text-[11px] text-fg-subtle pl-10">
+              {{ t('agents.modals.cloudflare.enableDdnsHint') }}
+            </p>
           </div>
         </div>
 

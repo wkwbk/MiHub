@@ -248,6 +248,19 @@ export interface CoreCatalogResponse {
   transports?: Record<string, TransportDescriptor>;
 }
 
+export interface WorkerDDNSConfig {
+  enabled: boolean;
+  providerId?: string;
+  zoneId?: string;
+  recordName?: string;
+  proxied?: boolean;
+  ttl?: number;
+  lastSyncedIp?: string;
+  lastSyncedIpv6?: string;
+  lastSyncedAt?: string;
+  lastError?: string;
+}
+
 export interface WorkerInfo {
   id: string;
   name: string;
@@ -255,7 +268,10 @@ export interface WorkerInfo {
   group?: string;
   publicHost: string;
   reportedPublicHost?: string;
+  reportedPublicIpv4?: string;
+  reportedPublicIpv6?: string;
   publicHostOverride?: boolean;
+  ddns?: WorkerDDNSConfig;
   os: string;
   arch: string;
   version: string;
@@ -886,10 +902,11 @@ export interface CloudflareDnsRecord {
 export interface DnsProviderInfo {
   id: string;
   name: string;
-  type: 'cloudflare' | string;
+  type: 'cloudflare' | 'aliyun' | 'dnspod' | string;
   isDefault: boolean;
   hasToken: boolean;
   tokenHint?: string;
+  accessKeyHint?: string;
   createdAt?: string;
   updatedAt?: string;
 }

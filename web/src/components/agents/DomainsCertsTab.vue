@@ -211,6 +211,13 @@ const providerOptions = computed(() =>
 
 const activeProviderId = computed(() => selectedProviderId.value || undefined);
 
+const activeProviderType = computed(() => {
+  const found = dnsProviders.value.find((p) => p.id === selectedProviderId.value);
+  return (found?.type || 'cloudflare').toLowerCase();
+});
+
+const isCloudflareProvider = computed(() => activeProviderType.value === 'cloudflare');
+
 const zoneOptions = computed(() => zones.value.map((z) => ({ value: z.id, label: `${z.name} (${z.status})` })));
 
 const selectedZone = computed(() => zones.value.find((z) => z.id === selectedZoneId.value) || null);
@@ -1398,6 +1405,7 @@ function handleTopRefresh() {
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <button
+                v-if="isCloudflareProvider"
                 :disabled="!selectedZoneId"
                 class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
                 data-testid="dns-import-btn"
@@ -1408,6 +1416,7 @@ function handleTopRefresh() {
                 {{ t('agents.modals.cloudflare.importDnsBtn') }}
               </button>
               <button
+                v-if="isCloudflareProvider"
                 :disabled="!selectedZoneId || exportingDns"
                 class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
                 data-testid="dns-export-btn"
@@ -1492,7 +1501,11 @@ function handleTopRefresh() {
                 </button>
               </div>
 
-              <div class="flex items-center gap-1 overflow-x-auto no-scrollbar" data-testid="dns-proxy-filters">
+              <div
+                v-if="isCloudflareProvider"
+                class="flex items-center gap-1 overflow-x-auto no-scrollbar"
+                data-testid="dns-proxy-filters"
+              >
                 <button
                   v-for="item in [
                     { key: 'all' as const, label: t('agents.modals.cloudflare.dnsFilterProxyAll') },
@@ -2000,6 +2013,7 @@ function handleTopRefresh() {
 
             <div class="flex flex-wrap items-center gap-1.5">
               <button
+                v-if="isCloudflareProvider"
                 :disabled="batchBusy"
                 class="inline-flex h-7 px-2.5 items-center justify-center whitespace-nowrap rounded-md border border-line bg-surface text-xs font-medium text-fg hover:border-line-strong hover:bg-hover transition-colors disabled:opacity-50 cursor-pointer"
                 data-testid="dns-batch-proxy-on"
@@ -2009,6 +2023,7 @@ function handleTopRefresh() {
                 {{ t('agents.modals.cloudflare.batchProxyOn') }}
               </button>
               <button
+                v-if="isCloudflareProvider"
                 :disabled="batchBusy"
                 class="inline-flex h-7 px-2.5 items-center justify-center whitespace-nowrap rounded-md border border-line bg-surface text-xs font-medium text-fg hover:border-line-strong hover:bg-hover transition-colors disabled:opacity-50 cursor-pointer"
                 data-testid="dns-batch-proxy-off"
@@ -2314,7 +2329,7 @@ function handleTopRefresh() {
                   </td>
                   <td class="py-2 px-3 whitespace-nowrap">
                     <Switch
-                      v-if="rec.type !== 'TXT'"
+                      v-if="isCloudflareProvider && rec.type !== 'TXT'"
                       :disabled="busyRecordId === rec.id || batchBusy"
                       :model-value="Boolean(rec.proxied)"
                       @update:model-value="(val) => toggleRecordProxied(rec, Boolean(val))"

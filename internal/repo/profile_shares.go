@@ -59,6 +59,15 @@ type ConsumeShareResult struct {
 	Share   *ProfileShare
 }
 
+// ProfileShareIPRecord represents an active IP entry tracked for a share link.
+type ProfileShareIPRecord struct {
+	ShareID     string `json:"shareId"`
+	IPKey       string `json:"ipKey"`
+	FirstSeenAt int64  `json:"firstSeenAt"`
+	LastSeenAt  int64  `json:"lastSeenAt"`
+	HitCount    int64  `json:"hitCount"`
+}
+
 // EffectiveMaxUses returns 1 when burn-after-reading is enabled, otherwise MaxUses.
 func (s *ProfileShare) EffectiveMaxUses() int64 {
 	if s == nil {
@@ -730,6 +739,167 @@ func (r *DataRepo) DeleteProfileShare(ctx context.Context, profileID, shareID st
 		return nil
 	})
 	return deleted, err
+}
+
+// ListProfileShareIPs returns tracked client IPs within the active IP window ordered by last_seen_at descending.
+func (r *DataRepo) ListProfileShareIPs(ctx context.Context, shareID string, ipWindowHours, nowMs int64) ([]ProfileShareIPRecord, error) {
+	if ipWindowHours <= 0 {
+		ipWindowHours = 24
+	}
+	if nowMs <= 0 {
+		nowMs = time.Now().UnixMilli()
+	}
+	cutoff := nowMs - ipWindowHours*3600*1000
+	rows, err := r.db.Reader.QueryContext(
+		ctx,
+		`SELECT share_id, ip_key, first_seen_at, last_seen_at, hit_count
+		 FROM profile_share_ips
+		 WHERE share_id = ? AND last_seen_at >= ?
+		 ORDER BY last_seen_at DESC`,
+		strings.TrimSpace(shareID), cutoff,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]ProfileShareIPRecord, 0)
+	for rows.Next() {
+		var rec ProfileShareIPRecord
+		if scanErr := rows.Scan(&rec.ShareID, &rec.IPKey, &rec.FirstSeenAt, &rec.LastSeenAt, &rec.HitCount); scanErr != nil {
+			return nil, scanErr
+		}
+		out = append(out, rec)
+	}
+	return out, rows.Err()
+}
+
+// DeleteProfileShareIP removes a single tracked client IP entry from a share link.
+func (r *DataRepo) DeleteProfileShareIP(ctx context.Context, shareID, ipKey string) (bool, error) {
+	sid := strings.TrimSpace(shareID)
+	ip := strings.TrimSpace(ipKey)
+	if sid == "" || ip == "" {
+		return false, nil
+	}
+	var deleted bool
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		res, execErr := tx.ExecContext(
+			txCtx,
+			`DELETE FROM profile_share_ips WHERE share_id = ? AND ip_key = ?`,
+			sid, ip,
+		)
+		if execErr != nil {
+			return execErr
+		}
+		n, _ := res.RowsAffected()
+		deleted = n > 0
+		return nil
+	})
+	return deleted, err
+}
+
+// BatchProfileSharesAction applies batch disable, delete, or clean_expired operations for a profile's share links.
+func (r *DataRepo) BatchProfileSharesAction(ctx context.Context, profileID, action string, ids []string, nowMs int64) (int, []string, error) {
+	if nowMs <= 0 {
+		nowMs = time.Now().UnixMilli()
+	}
+	pid := strings.TrimSpace(profileID)
+	act := strings.ToLower(strings.TrimSpace(action))
+
+	var targetIDs []string
+	if act == "clean_expired" {
+		all, err := r.ListProfileSharesByProfileID(ctx, pid, nowMs)
+		if err != nil {
+			return 0, nil, err
+		}
+		for _, item := range all {
+			switch item.Status {
+			case "expired", "burned", "exhausted":
+				targetIDs = append(targetIDs, item.ID)
+			}
+		}
+	} else {
+		seen := make(map[string]struct{}, len(ids))
+		for _, raw := range ids {
+			id := strings.TrimSpace(raw)
+			if id == "" {
+				continue
+			}
+			if _, ok := seen[id]; ok {
+				continue
+			}
+			seen[id] = struct{}{}
+			targetIDs = append(targetIDs, id)
+		}
+	}
+
+	if len(targetIDs) == 0 {
+		return 0, []string{}, nil
+	}
+
+	var affectedIDs []string
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		placeholders := make([]string, len(targetIDs))
+		args := make([]any, 0, len(targetIDs)+2)
+		for i, id := range targetIDs {
+			placeholders[i] = "?"
+			args = append(args, id)
+		}
+		inClause := strings.Join(placeholders, ",")
+
+		rows, qErr := tx.QueryContext(
+			txCtx,
+			fmt.Sprintf(`SELECT id FROM profile_shares WHERE profile_id = ? AND id IN (%s)`, inClause),
+			append([]any{pid}, args...)...,
+		)
+		if qErr != nil {
+			return qErr
+		}
+		for rows.Next() {
+			var id string
+			if sErr := rows.Scan(&id); sErr == nil {
+				affectedIDs = append(affectedIDs, id)
+			}
+		}
+		_ = rows.Close()
+		if len(affectedIDs) == 0 {
+			return nil
+		}
+
+		switch act {
+		case "disable":
+			updArgs := make([]any, 0, 2+len(targetIDs))
+			updArgs = append(updArgs, nowMs, pid)
+			updArgs = append(updArgs, args...)
+			_, execErr := tx.ExecContext(
+				txCtx,
+				fmt.Sprintf(`UPDATE profile_shares SET enabled = 0, updated_at = ? WHERE profile_id = ? AND id IN (%s)`, inClause),
+				updArgs...,
+			)
+			return execErr
+		case "delete", "clean_expired":
+			delArgs := append([]any{pid}, args...)
+			if _, execErr := tx.ExecContext(
+				txCtx,
+				fmt.Sprintf(`DELETE FROM profile_shares WHERE profile_id = ? AND id IN (%s)`, inClause),
+				delArgs...,
+			); execErr != nil {
+				return execErr
+			}
+			_, execErr := tx.ExecContext(
+				txCtx,
+				fmt.Sprintf(`DELETE FROM profile_share_ips WHERE share_id IN (%s)`, inClause),
+				args...,
+			)
+			return execErr
+		default:
+			return fmt.Errorf("unsupported batch action: %s", action)
+		}
+	})
+	if err != nil {
+		return 0, nil, err
+	}
+	return len(affectedIDs), affectedIDs, nil
 }
 
 // CheckShareIPWindowAllowed runs a read-only preflight check for whether ipKey is within the active IP window quota.

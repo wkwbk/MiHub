@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"math/rand/v2"
 	"net"
@@ -76,6 +77,10 @@ type workerRuntime struct {
 	onlineIPsMu     sync.Mutex
 	latestOnlineIPs map[string][]string
 
+	publicIPMu   sync.Mutex
+	detectedIPv4 string
+	detectedIPv6 string
+
 	netDiagMu     sync.Mutex
 	latestNetDiag *protocol.NetDiagReport
 
@@ -137,7 +142,7 @@ func newWorkerRuntime(
 }
 
 func (w *workerRuntime) startBackground(ctx context.Context) {
-	w.bgWG.Add(3)
+	w.bgWG.Add(4)
 	go func() {
 		defer w.bgWG.Done()
 		w.runStatsLoop(ctx)
@@ -149,6 +154,10 @@ func (w *workerRuntime) startBackground(ctx context.Context) {
 	go func() {
 		defer w.bgWG.Done()
 		w.runCertRenewLoop(ctx)
+	}()
+	go func() {
+		defer w.bgWG.Done()
+		w.runPublicIPDetectLoop(ctx)
 	}()
 }
 
@@ -693,24 +702,98 @@ func (w *workerRuntime) buildTelemetryPayload() (
 		certs = w.certMgr.ListCerts()
 	}
 
+	w.publicIPMu.Lock()
+	pubIPv4 := w.detectedIPv4
+	pubIPv6 := w.detectedIPv6
+	w.publicIPMu.Unlock()
+
 	req = protocol.WorkerHeartbeatRequest{
-		ID:               w.cfg.WorkerID,
-		AppliedVersion:   applied,
-		XrayInstalled:    installed,
-		XrayRunning:      running,
-		XrayVersion:      xrayVer,
-		SingboxInstalled: sbInstalled,
-		SingboxRunning:   sbRunning,
-		SingboxVersion:   sbVer,
-		DryRun:           w.cfg.DryRun,
-		LastError:        lastErr,
-		Traffic:          pendingTraffic,
-		OnlineUsers:      w.onlineTracker.Snapshot(time.Now()),
-		OnlineUserIPs:    userIPsCopy,
-		Metrics:          metrics,
-		Certs:            certs,
+		ID:                 w.cfg.WorkerID,
+		AppliedVersion:     applied,
+		XrayInstalled:      installed,
+		XrayRunning:        running,
+		XrayVersion:        xrayVer,
+		SingboxInstalled:   sbInstalled,
+		SingboxRunning:     sbRunning,
+		SingboxVersion:     sbVer,
+		DryRun:             w.cfg.DryRun,
+		LastError:          lastErr,
+		Traffic:            pendingTraffic,
+		OnlineUsers:        w.onlineTracker.Snapshot(time.Now()),
+		OnlineUserIPs:      userIPsCopy,
+		Metrics:            metrics,
+		Certs:              certs,
+		ReportedPublicIPv4: pubIPv4,
+		ReportedPublicIPv6: pubIPv6,
 	}
 	return req, pendingTraffic
+}
+
+func detectPublicIPFamily(ctx context.Context, network, endpoint string) string {
+	dialer := &net.Dialer{Timeout: 3 * time.Second}
+	tr := &http.Transport{
+		DialContext: func(dCtx context.Context, _, addr string) (net.Conn, error) {
+			return dialer.DialContext(dCtx, network, addr)
+		},
+	}
+	defer tr.CloseIdleConnections()
+	client := &http.Client{Timeout: 3 * time.Second, Transport: tr}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return ""
+	}
+	req.Header.Set("User-Agent", "MiHub-Worker-DDNS/1.0")
+	resp, err := client.Do(req)
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return ""
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 128))
+	if err != nil {
+		return ""
+	}
+	ipStr := strings.TrimSpace(string(raw))
+	ip := net.ParseIP(ipStr)
+	if ip == nil {
+		return ""
+	}
+	return ip.String()
+}
+
+func (w *workerRuntime) runPublicIPDetectLoop(ctx context.Context) {
+	if w.cfg.DryRun {
+		return
+	}
+	refresh := func() {
+		qCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+		v4 := detectPublicIPFamily(qCtx, "tcp4", "https://api4.ipify.org")
+		v6 := detectPublicIPFamily(qCtx, "tcp6", "https://api6.ipify.org")
+		cancel()
+		if v4 != "" || v6 != "" {
+			w.publicIPMu.Lock()
+			if v4 != "" {
+				w.detectedIPv4 = v4
+			}
+			if v6 != "" {
+				w.detectedIPv6 = v6
+			}
+			w.publicIPMu.Unlock()
+		}
+	}
+	refresh()
+	ticker := time.NewTicker(10 * time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			refresh()
+		}
+	}
 }
 
 func (w *workerRuntime) applyConfigPush(push protocol.WorkerConfigPush) protocol.WorkerConfigAck {

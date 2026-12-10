@@ -9,6 +9,20 @@ type CoreRuntimeStatus struct {
 	Version   string `json:"version,omitempty"`
 }
 
+// WorkerDDNSConfig configures automatic public IP DDNS synchronization for a Worker host.
+type WorkerDDNSConfig struct {
+	Enabled        bool   `json:"enabled"`
+	ProviderID     string `json:"providerId,omitempty"`
+	ZoneID         string `json:"zoneId,omitempty"`
+	RecordName     string `json:"recordName,omitempty"`
+	Proxied        bool   `json:"proxied,omitempty"`
+	TTL            int    `json:"ttl,omitempty"`
+	LastSyncedIP   string `json:"lastSyncedIp,omitempty"`
+	LastSyncedIPv6 string `json:"lastSyncedIpv6,omitempty"`
+	LastSyncedAt   string `json:"lastSyncedAt,omitempty"`
+	LastError      string `json:"lastError,omitempty"`
+}
+
 // WorkerInfo describes a connected headless worker agent.
 type WorkerInfo struct {
 	ID                 string                       `json:"id"`
@@ -17,7 +31,10 @@ type WorkerInfo struct {
 	Group              string                       `json:"group,omitempty"`
 	PublicHost         string                       `json:"publicHost"`
 	ReportedPublicHost string                       `json:"reportedPublicHost,omitempty"`
+	ReportedPublicIPv4 string                       `json:"reportedPublicIpv4,omitempty"`
+	ReportedPublicIPv6 string                       `json:"reportedPublicIpv6,omitempty"`
 	PublicHostOverride bool                         `json:"publicHostOverride,omitempty"`
+	DDNS               *WorkerDDNSConfig            `json:"ddns,omitempty"`
 	OS                string                       `json:"os"`
 	Arch              string                       `json:"arch"`
 	Version           string                       `json:"version"`
@@ -75,16 +92,17 @@ type CertInfo struct {
 	UpdatedAt string   `json:"updatedAt,omitempty"`
 }
 
-// DNSProviderInfo describes a configured Cloudflare DNS credential (secret token redacted).
+// DNSProviderInfo describes a configured DNS credential (secret tokens redacted).
 type DNSProviderInfo struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Type      string `json:"type"`
-	IsDefault bool   `json:"isDefault"`
-	HasToken  bool   `json:"hasToken"`
-	TokenHint string `json:"tokenHint,omitempty"`
-	CreatedAt string `json:"createdAt,omitempty"`
-	UpdatedAt string `json:"updatedAt,omitempty"`
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Type          string `json:"type"`
+	IsDefault     bool   `json:"isDefault"`
+	HasToken      bool   `json:"hasToken"`
+	TokenHint     string `json:"tokenHint,omitempty"`
+	AccessKeyHint string `json:"accessKeyHint,omitempty"`
+	CreatedAt     string `json:"createdAt,omitempty"`
+	UpdatedAt     string `json:"updatedAt,omitempty"`
 }
 
 // ManagedCertInfo describes a certificate centrally issued/managed on Master Agent.
@@ -916,8 +934,10 @@ type WorkerHeartbeatRequest struct {
 	Metrics          *HostMetrics        `json:"metrics,omitempty"`
 	RecentLogs       []string            `json:"recentLogs,omitempty"`
 	CommandResults   []CommandResult     `json:"commandResults,omitempty"`
-	Certs            []CertInfo          `json:"certs,omitempty"`
-	NetDiag          *NetDiagReport      `json:"netDiag,omitempty"`
+	Certs              []CertInfo          `json:"certs,omitempty"`
+	NetDiag            *NetDiagReport      `json:"netDiag,omitempty"`
+	ReportedPublicIPv4 string              `json:"reportedPublicIpv4,omitempty"`
+	ReportedPublicIPv6 string              `json:"reportedPublicIpv6,omitempty"`
 }
 
 // WorkerHeartbeatResponse tells the Worker Agent whether a new Xray config must be applied.

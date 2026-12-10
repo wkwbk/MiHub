@@ -5,6 +5,7 @@ import type {
   ProfileShareClientPolicy,
   ProfileShareExpireMode,
   ProfileShareFailAction,
+  ProfileShareIPItem,
   ProfileShareItem,
   ProfileSharePayload,
 } from '@/core/types.js';
@@ -13,7 +14,9 @@ import {
   Copy,
   Flame,
   KeyRound,
+  Link2,
   Lock,
+  Network,
   Pencil,
   Plus,
   QrCode,
@@ -21,7 +24,9 @@ import {
   RotateCcw,
   Share2,
   Shield,
+  Sparkles,
   Trash2,
+  UserX,
   X,
 } from '@lucide/vue';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
@@ -33,6 +38,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import ConfirmPopover from '@/components/ui/ConfirmPopover.vue';
 import DatePicker from '@/components/ui/DatePicker.vue';
 import { useProfileSharesQuery } from '@/queries/useProfileSharesQuery.js';
+import { batchProfileShares, createShortLink, fetchProfileShareIPs, kickProfileShareIP } from '@/lib/api.js';
+import { QUERY_KEYS, resolveComponentQueryClient } from '@/lib/query-client.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
@@ -109,6 +116,113 @@ const isMutating = computed(
 const showForm = ref(false);
 const showFormAdvanced = ref(false);
 const editingShareId = ref<string | null>(null);
+const selectedIds = ref<string[]>([]);
+const batchBusy = ref(false);
+const expandedIPShareId = ref<string | null>(null);
+const loadingIPShareId = ref('');
+const kickingIPKey = ref('');
+const shareIPsMap = ref<Record<string, ProfileShareIPItem[]>>({});
+const shortlinkLoadingId = ref('');
+const shareShortLinks = ref<Record<string, string>>({});
+const queryClient = resolveComponentQueryClient();
+
+watch(shares, (list) => {
+  const valid = new Set(list.map((s) => s.id));
+  selectedIds.value = selectedIds.value.filter((id) => valid.has(id));
+});
+
+function toggleSelectShare(shareId: string) {
+  if (selectedIds.value.includes(shareId)) {
+    selectedIds.value = selectedIds.value.filter((id) => id !== shareId);
+  } else {
+    selectedIds.value = [...selectedIds.value, shareId];
+  }
+}
+
+async function handleBatchDisable() {
+  if (!profileId.value || selectedIds.value.length === 0 || batchBusy.value) return;
+  batchBusy.value = true;
+  try {
+    const res = await batchProfileShares(profileId.value, { action: 'disable', ids: selectedIds.value });
+    selectedIds.value = [];
+    await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.profileShares(profileId.value) });
+    showToast(t('profileShares.batchDisableSuccess', { count: res.count ?? 0 }), 'success');
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : t('profileShares.actionFailed'), 'error');
+  } finally {
+    batchBusy.value = false;
+  }
+}
+
+async function handleCleanExpired() {
+  if (!profileId.value || batchBusy.value) return;
+  batchBusy.value = true;
+  try {
+    const res = await batchProfileShares(profileId.value, { action: 'clean_expired' });
+    await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.profileShares(profileId.value) });
+    showToast(t('profileShares.cleanExpiredSuccess', { count: res.count ?? 0 }), 'success');
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : t('profileShares.actionFailed'), 'error');
+  } finally {
+    batchBusy.value = false;
+  }
+}
+
+async function toggleShareIPsPanel(item: ProfileShareItem) {
+  if (expandedIPShareId.value === item.id) {
+    expandedIPShareId.value = null;
+    return;
+  }
+  expandedIPShareId.value = item.id;
+  loadingIPShareId.value = item.id;
+  try {
+    const rows = await fetchProfileShareIPs(profileId.value, item.id);
+    shareIPsMap.value = { ...shareIPsMap.value, [item.id]: rows };
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : t('profileShares.actionFailed'), 'error');
+  } finally {
+    loadingIPShareId.value = '';
+  }
+}
+
+async function handleKickShareIP(item: ProfileShareItem, ipKey: string) {
+  kickingIPKey.value = `${item.id}:${ipKey}`;
+  try {
+    await kickProfileShareIP(profileId.value, item.id, ipKey);
+    const nextRows = (shareIPsMap.value[item.id] || []).filter((r) => r.ipKey !== ipKey);
+    shareIPsMap.value = { ...shareIPsMap.value, [item.id]: nextRows };
+    await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.profileShares(profileId.value) });
+    showToast(t('profileShares.kickIpSuccess', { ip: ipKey }), 'success');
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : t('profileShares.actionFailed'), 'error');
+  } finally {
+    kickingIPKey.value = '';
+  }
+}
+
+async function handleCreateShareShortLink(item: ProfileShareItem) {
+  if (!profileId.value || shortlinkLoadingId.value) return;
+  shortlinkLoadingId.value = item.id;
+  try {
+    const res = await createShortLink({
+      url: buildShareImportUrl(item),
+      profileId: profileId.value,
+      shareId: item.id,
+      saveToProfile: false,
+    });
+    if (!res.success || !('shortUrl' in res) || !res.shortUrl) {
+      showToast(('error' in res && res.error) || ('message' in res && res.message) || t('profileShares.shortlinkFailed'), 'error');
+      return;
+    }
+    shareShortLinks.value = { ...shareShortLinks.value, [item.id]: res.shortUrl };
+    await copyTextToClipboard(res.shortUrl);
+    showToast(t('profileShares.shortlinkCreated', { url: res.shortUrl }), 'success');
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : t('profileShares.shortlinkFailed'), 'error');
+  } finally {
+    shortlinkLoadingId.value = '';
+  }
+}
 
 interface ShareFormState {
   remark: string;
@@ -872,6 +986,37 @@ function describeShareExpiry(item: ProfileShareItem): string {
           <p class="text-xs text-fg-muted">{{ t('profileShares.emptyDesc') }}</p>
         </div>
         <div v-else class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-inset/40 px-3 py-2">
+            <div class="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
+              <span v-if="selectedIds.length > 0">{{ t('profileShares.selectedCount', { count: selectedIds.length }) }}</span>
+              <span v-else>{{ t('profileShares.totalCount', { count: shares.length }) }}</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <Button
+                v-if="selectedIds.length > 0"
+                :disabled="batchBusy"
+                data-testid="shares-batch-disable-btn"
+                size="sm"
+                type="button"
+                variant="secondary"
+                @click="handleBatchDisable"
+              >
+                <span>{{ t('profileShares.batchDisableBtn') }}</span>
+              </Button>
+              <Button
+                :disabled="batchBusy"
+                data-testid="shares-clean-expired-btn"
+                size="sm"
+                type="button"
+                variant="secondary"
+                @click="handleCleanExpired"
+              >
+                <Sparkles class="h-3.5 w-3.5" />
+                <span>{{ t('profileShares.cleanExpiredBtn') }}</span>
+              </Button>
+            </div>
+          </div>
+
           <div
             v-for="item in shares"
             :key="item.id"
@@ -881,6 +1026,13 @@ function describeShareExpiry(item: ProfileShareItem): string {
             <div class="flex flex-wrap items-start justify-between gap-2">
               <div class="min-w-0 flex-1 space-y-1">
                 <div class="flex flex-wrap items-center gap-1.5">
+                  <input
+                    :aria-label="t('profileShares.selectShareAria')"
+                    :checked="selectedIds.includes(item.id)"
+                    class="h-3.5 w-3.5 rounded border-line-strong accent-current cursor-pointer"
+                    type="checkbox"
+                    @change="toggleSelectShare(item.id)"
+                  />
                   <span
                     class="inline-flex h-5 items-center gap-1.5 rounded-md border border-line px-2 text-[11px] font-medium text-fg"
                   >
@@ -968,6 +1120,27 @@ function describeShareExpiry(item: ProfileShareItem): string {
                   <QrCode class="h-3.5 w-3.5" />
                   <span>{{ t('actions.showQrCode') }}</span>
                 </Button>
+                <Button
+                  :disabled="shortlinkLoadingId === item.id"
+                  data-testid="share-shortlink-btn"
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                  @click="handleCreateShareShortLink(item)"
+                >
+                  <Link2 class="h-3.5 w-3.5" />
+                  <span>{{ shareShortLinks[item.id] ? t('profileShares.shortlinkReadyBtn') : t('profileShares.shortlinkBtn') }}</span>
+                </Button>
+                <Button
+                  data-testid="share-ips-toggle-btn"
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                  @click="toggleShareIPsPanel(item)"
+                >
+                  <Network class="h-3.5 w-3.5" />
+                  <span>{{ t('profileShares.ipsBtn', { count: item.activeIpCount || 0 }) }}</span>
+                </Button>
               </div>
 
               <div class="flex items-center gap-1">
@@ -1034,6 +1207,44 @@ function describeShareExpiry(item: ProfileShareItem): string {
                     </button>
                   </template>
                 </ConfirmPopover>
+              </div>
+            </div>
+
+            <div v-if="shareShortLinks[item.id]" class="text-[11px] font-mono text-sky-400 truncate">
+              Sink: {{ shareShortLinks[item.id] }}
+            </div>
+
+            <div
+              v-if="expandedIPShareId === item.id"
+              class="rounded-md border border-line bg-inset/50 p-2.5 space-y-1.5"
+              data-testid="share-ips-panel"
+            >
+              <div v-if="loadingIPShareId === item.id" class="text-[11px] text-fg-muted">
+                {{ t('common.loading') }}
+              </div>
+              <div v-else-if="(shareIPsMap[item.id] || []).length === 0" class="text-[11px] text-fg-muted">
+                {{ t('profileShares.ipsEmpty') }}
+              </div>
+              <div
+                v-for="ipRow in shareIPsMap[item.id] || []"
+                v-else
+                :key="ipRow.ipKey"
+                class="flex items-center justify-between gap-2 text-[11px] font-mono"
+              >
+                <div class="min-w-0 truncate text-fg">
+                  {{ ipRow.ipKey }}
+                  <span class="text-fg-muted ml-2">{{ t('profileShares.ipHitCount', { count: ipRow.hitCount }) }}</span>
+                </div>
+                <button
+                  :disabled="kickingIPKey === `${item.id}:${ipRow.ipKey}`"
+                  class="inline-flex h-6 px-2 items-center gap-1 rounded border border-red-500/30 bg-red-500/10 text-[10px] font-medium text-red-400 hover:bg-red-500/20 transition-colors cursor-pointer"
+                  data-testid="share-ip-kick-btn"
+                  type="button"
+                  @click="handleKickShareIP(item, ipRow.ipKey)"
+                >
+                  <UserX class="h-3 w-3" />
+                  <span>{{ t('profileShares.kickIpBtn') }}</span>
+                </button>
               </div>
             </div>
           </div>

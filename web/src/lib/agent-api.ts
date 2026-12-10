@@ -88,6 +88,14 @@ export function reconnectAgentWorker<T = unknown>(id: string): Promise<T> {
   return postJSON<T>(AGENT_PATHS.workerReconnect(id));
 }
 
+export function updateAgentWorkerDdns<T = unknown>(id: string, payload: unknown): Promise<T> {
+  return putJSON<T>(AGENT_PATHS.workerDdns(id), payload);
+}
+
+export function syncAgentWorkerDdns<T = unknown>(id: string): Promise<T> {
+  return postJSON<T>(AGENT_PATHS.workerDdnsSync(id));
+}
+
 export function deleteAgentWorker<T = unknown>(id: string, options?: { revoke?: boolean }): Promise<T> {
   const base = AGENT_PATHS.worker(id);
   const url = options?.revoke ? `${base}?revoke=1` : base;
@@ -368,6 +376,7 @@ export interface CloudflareUpsertDnsPayload {
   comment?: string;
   workerId?: string;
   syncWorkerPublicHost?: boolean;
+  enableDdns?: boolean;
 }
 
 export function upsertAgentCloudflareDns<T = unknown>(

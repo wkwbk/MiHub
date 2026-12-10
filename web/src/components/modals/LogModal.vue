@@ -19,6 +19,8 @@ interface AccessLogItem {
   id: string;
   profileId?: string;
   profileName?: string;
+  shareId?: string;
+  shareRemark?: string;
   status?: string;
   userAgent?: string;
   timestamp?: string | number;
@@ -45,11 +47,15 @@ const props = withDefaults(
     show?: boolean;
     filterProfileId?: string;
     filterProfileName?: string;
+    filterShareId?: string;
+    filterShareRemark?: string;
   }>(),
   {
     show: false,
     filterProfileId: '',
     filterProfileName: '',
+    filterShareId: '',
+    filterShareRemark: '',
   },
 );
 
@@ -64,6 +70,7 @@ const dataStore = activePinia ? useDataStore() : null;
 const { t, locale } = useI18n();
 const isClearing = ref(false);
 const expandedLogId = ref<string | null>(null);
+const selectedShareFilter = ref('');
 
 const currentPage = ref(1);
 const pageSize = 20;
@@ -97,16 +104,45 @@ watch(
   },
 );
 
+const shareFilterOptions = computed(() => {
+  const map = new Map<string, string>();
+  for (const log of logs.value) {
+    const sid = (log.shareId || '').trim();
+    if (!sid) continue;
+    const remark = (log.shareRemark || '').trim();
+    if (!map.has(sid) || (!map.get(sid) && remark)) {
+      map.set(sid, remark || sid);
+    }
+  }
+  return Array.from(map.entries()).map(([id, label]) => ({ id, label }));
+});
+
 const filteredLogs = computed(() => {
+  let result = logs.value;
   if (props.filterProfileId) {
-    return logs.value.filter((log) =>
+    result = result.filter((log) =>
       log.profileId
         ? log.profileId === props.filterProfileId
         : props.filterProfileName && log.profileName === props.filterProfileName,
     );
+  } else if (props.filterProfileName) {
+    result = result.filter((log) => log.profileName === props.filterProfileName);
   }
-  if (!props.filterProfileName) return logs.value;
-  return logs.value.filter((log) => log.profileName === props.filterProfileName);
+
+  const shareKey = selectedShareFilter.value;
+  if (shareKey === '__main__') {
+    result = result.filter((log) => !log.shareId);
+  } else if (shareKey === '__all_shares__') {
+    result = result.filter((log) => Boolean(log.shareId));
+  } else if (shareKey) {
+    result = result.filter((log) => log.shareId === shareKey);
+  }
+
+  if (props.filterShareRemark) {
+    const kw = props.filterShareRemark.toLowerCase();
+    result = result.filter((log) => (log.shareRemark || '').toLowerCase().includes(kw));
+  }
+  return result;
 });
 
 const totalPages = computed(() => Math.max(1, Math.ceil(filteredLogs.value.length / pageSize)));
@@ -218,6 +254,7 @@ watch(
   (newVal) => {
     if (newVal) {
       currentPage.value = 1;
+      selectedShareFilter.value = props.filterShareId || '';
     }
   },
 );
@@ -238,7 +275,21 @@ watch(
               {{ filterProfileName }}
             </span>
           </div>
-          <div class="flex gap-2 shrink-0">
+          <div class="flex gap-2 shrink-0 items-center">
+            <select
+              v-if="shareFilterOptions.length > 0"
+              v-model="selectedShareFilter"
+              :aria-label="t('logs.shareFilterAria')"
+              class="h-7 px-2 rounded-md border border-line bg-inset text-xs text-fg focus:border-line-strong focus:outline-none"
+              data-testid="logs-share-filter"
+            >
+              <option value="">{{ t('logs.shareFilterAll') }}</option>
+              <option value="__main__">{{ t('logs.shareFilterMainOnly') }}</option>
+              <option value="__all_shares__">{{ t('logs.shareFilterSharesOnly') }}</option>
+              <option v-for="opt in shareFilterOptions" :key="opt.id" :value="opt.id">
+                {{ opt.label }}
+              </option>
+            </select>
             <button
               :disabled="isLoading || isClearing"
               class="whitespace-nowrap text-xs px-2.5 py-1 rounded-md border border-line bg-transparent hover:bg-hover transition-colors text-fg-muted hover:text-fg disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
@@ -292,6 +343,13 @@ watch(
                       ></span>
                       <span class="font-semibold text-fg truncate text-xs">
                         {{ log.profileName || 'Unknown Profile' }}
+                      </span>
+                      <span
+                        v-if="log.shareId || log.shareRemark"
+                        class="shrink-0 px-1.5 py-0.5 rounded border border-sky-500/30 bg-sky-500/10 text-sky-400 text-[10px] font-medium truncate max-w-28"
+                        data-testid="log-share-badge"
+                      >
+                        {{ log.shareRemark || log.shareId }}
                       </span>
                     </div>
                     <span

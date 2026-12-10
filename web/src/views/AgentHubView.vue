@@ -1724,6 +1724,8 @@ onUnmounted(() => {
               "
               @edit-dial="openEditDialWorker(selectedWorker)"
               @quick-bind-dns="handleHostQuickBindDns(selectedWorker)"
+              @ddns-synced="refreshDomains(['workers'])"
+              @flash="setFlash"
             />
 
             <HostOverviewCard

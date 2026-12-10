@@ -223,12 +223,18 @@ func (rt *Router) handleShortlinkCreate(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 
+	shareID := trimmedStr(body, "shareId")
 	payloadMap := map[string]string{"url": targetURL}
 	if slug != "" {
 		payloadMap["slug"] = slug
 	}
 	if comment := profileShortLinkComment(resolvedProfileID); comment != "" {
+		if shareID != "" {
+			comment += ":share:" + shareID
+		}
 		payloadMap["comment"] = comment
+	} else if shareID != "" {
+		payloadMap["comment"] = "mihub:share:" + shareID
 	}
 	status, respData, err := rt.sinkDoJSON(r.Context(), sinkConfig{APIURL: apiURL, APIToken: apiToken}, http.MethodPost, apiURL+"/api/link/create", payloadMap)
 	if err != nil {

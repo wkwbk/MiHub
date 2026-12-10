@@ -470,6 +470,14 @@ export interface ProfileShareItem {
   status: ProfileShareStatus;
 }
 
+export interface ProfileShareIPItem {
+  shareId: string;
+  ipKey: string;
+  firstSeenAt: number;
+  lastSeenAt: number;
+  hitCount: number;
+}
+
 export interface ProfileSharePayload {
   token?: string;
   remark?: string;

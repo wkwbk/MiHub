@@ -12,6 +12,7 @@ import (
 
 	"github.com/wkwbk/MiHub/internal/agent/certmgr"
 	"github.com/wkwbk/MiHub/internal/agent/cloudflare"
+	"github.com/wkwbk/MiHub/internal/agent/dnsprovider"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
@@ -29,6 +30,19 @@ func (s *MasterServer) newCloudflareClient(token string) *cloudflare.Client {
 		c.BaseURL = strings.TrimSpace(s.cfBaseURL)
 	}
 	return c
+}
+
+func (s *MasterServer) requireDNSProviderClient(w http.ResponseWriter, r *http.Request) (dnsprovider.Client, context.Context, context.CancelFunc, bool) {
+	providerID := strings.TrimSpace(r.URL.Query().Get("providerId"))
+	s.mu.RLock()
+	_, _, _, client, statusCode, err := s.resolveDNSProviderClientLocked(providerID, false)
+	s.mu.RUnlock()
+	if err != nil {
+		writeError(w, statusCode, err.Error())
+		return nil, nil, nil, false
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	return client, ctx, cancel, true
 }
 
 func (s *MasterServer) requireCloudflareClient(w http.ResponseWriter, r *http.Request) (*cloudflare.Client, context.Context, context.CancelFunc, bool) {
@@ -160,7 +174,7 @@ func (s *MasterServer) handleCloudflareZones(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	client, ctx, cancel, ok := s.requireCloudflareClient(w, r)
+	client, ctx, cancel, ok := s.requireDNSProviderClient(w, r)
 	if !ok {
 		return
 	}
@@ -168,12 +182,13 @@ func (s *MasterServer) handleCloudflareZones(w http.ResponseWriter, r *http.Requ
 
 	zones, err := client.ListZones(ctx)
 	if err != nil {
-		writeInternalError(w, http.StatusBadGateway, "cloudflare.list_zones", err, "Cloudflare API 请求失败")
+		writeInternalError(w, http.StatusBadGateway, "cloudflare.list_zones", err, "DNS API 请求失败")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"success": true,
-		"zones":   zones,
+		"success":      true,
+		"providerType": client.ProviderType(),
+		"zones":        zones,
 	})
 }
 
@@ -188,7 +203,7 @@ func (s *MasterServer) handleCloudflareDNSBatch(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	client, ctx, cancel, ok := s.requireCloudflareClient(w, r)
+	dnsClient, ctx, cancel, ok := s.requireDNSProviderClient(w, r)
 	if !ok {
 		return
 	}
@@ -218,52 +233,73 @@ func (s *MasterServer) handleCloudflareDNSBatch(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	var batchReq cloudflare.BatchDNSRecordsRequest
-	switch action {
-	case "delete":
-		batchReq.Deletes = make([]cloudflare.BatchDeleteItem, 0, len(ids))
-		for _, id := range ids {
-			batchReq.Deletes = append(batchReq.Deletes, cloudflare.BatchDeleteItem{ID: id})
-		}
-	case "proxy_on", "proxy_off":
-		proxied := action == "proxy_on"
-		batchReq.Patches = make([]cloudflare.BatchPatchItem, 0, len(ids))
-		for _, id := range ids {
-			p := proxied
-			batchReq.Patches = append(batchReq.Patches, cloudflare.BatchPatchItem{
-				ID:      id,
-				Proxied: &p,
-			})
-		}
-	case "set_ttl":
-		if req.TTL == nil || (*req.TTL != 1 && (*req.TTL < 60 || *req.TTL > 86400)) {
-			writeError(w, http.StatusBadRequest, "ttl must be 1 (auto) or between 60 and 86400")
+	if cfAdapter, isCF := dnsClient.(*dnsprovider.CloudflareAdapter); isCF && cfAdapter.Raw != nil {
+		var batchReq cloudflare.BatchDNSRecordsRequest
+		switch action {
+		case "delete":
+			batchReq.Deletes = make([]cloudflare.BatchDeleteItem, 0, len(ids))
+			for _, id := range ids {
+				batchReq.Deletes = append(batchReq.Deletes, cloudflare.BatchDeleteItem{ID: id})
+			}
+		case "proxy_on", "proxy_off":
+			proxied := action == "proxy_on"
+			batchReq.Patches = make([]cloudflare.BatchPatchItem, 0, len(ids))
+			for _, id := range ids {
+				p := proxied
+				batchReq.Patches = append(batchReq.Patches, cloudflare.BatchPatchItem{
+					ID:      id,
+					Proxied: &p,
+				})
+			}
+		case "set_ttl":
+			if req.TTL == nil || (*req.TTL != 1 && (*req.TTL < 60 || *req.TTL > 86400)) {
+				writeError(w, http.StatusBadRequest, "ttl must be 1 (auto) or between 60 and 86400")
+				return
+			}
+			ttlVal := *req.TTL
+			batchReq.Patches = make([]cloudflare.BatchPatchItem, 0, len(ids))
+			for _, id := range ids {
+				t := ttlVal
+				batchReq.Patches = append(batchReq.Patches, cloudflare.BatchPatchItem{
+					ID:  id,
+					TTL: &t,
+				})
+			}
+		default:
+			writeError(w, http.StatusBadRequest, "unsupported batch action")
 			return
 		}
-		ttlVal := *req.TTL
-		batchReq.Patches = make([]cloudflare.BatchPatchItem, 0, len(ids))
-		for _, id := range ids {
-			t := ttlVal
-			batchReq.Patches = append(batchReq.Patches, cloudflare.BatchPatchItem{
-				ID:  id,
-				TTL: &t,
-			})
+
+		res, err := cfAdapter.Raw.BatchDNSRecords(ctx, zoneID, batchReq)
+		if err != nil {
+			writeError(w, http.StatusBadGateway, err.Error())
+			return
 		}
-	default:
-		writeError(w, http.StatusBadRequest, "unsupported batch action")
+		writeJSON(w, http.StatusOK, map[string]any{
+			"success":   true,
+			"action":    action,
+			"processed": len(ids),
+			"result":    res,
+		})
 		return
 	}
 
-	res, err := client.BatchDNSRecords(ctx, zoneID, batchReq)
-	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+	if action != "delete" {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("%s DNS 服务商仅支持批量删除", dnsClient.ProviderType()))
 		return
+	}
+	deleted := 0
+	for _, id := range ids {
+		if err := dnsClient.DeleteDNSRecord(ctx, zoneID, id); err != nil {
+			writeError(w, http.StatusBadGateway, err.Error())
+			return
+		}
+		deleted++
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":   true,
 		"action":    action,
-		"processed": len(ids),
-		"result":    res,
+		"processed": deleted,
 	})
 }
 
@@ -360,7 +396,7 @@ func (s *MasterServer) handleCloudflareZoneSubroutes(w http.ResponseWriter, r *h
 		recordID = parts[2]
 	}
 
-	client, ctx, cancel, ok := s.requireCloudflareClient(w, r)
+	client, ctx, cancel, ok := s.requireDNSProviderClient(w, r)
 	if !ok {
 		return
 	}
@@ -374,12 +410,13 @@ func (s *MasterServer) handleCloudflareZoneSubroutes(w http.ResponseWriter, r *h
 		}
 		records, err := client.ListDNSRecords(ctx, zoneID)
 		if err != nil {
-			writeInternalError(w, http.StatusBadGateway, "cloudflare.list_dns_records", err, "Cloudflare API 请求失败")
+			writeInternalError(w, http.StatusBadGateway, "cloudflare.list_dns_records", err, "DNS API 请求失败")
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
-			"success": true,
-			"records": records,
+			"success":      true,
+			"providerType": client.ProviderType(),
+			"records":      records,
 		})
 
 	case http.MethodPost:
@@ -393,7 +430,7 @@ func (s *MasterServer) handleCloudflareZoneSubroutes(w http.ResponseWriter, r *h
 		}
 		created, err := client.CreateDNSRecord(ctx, zoneID, req)
 		if err != nil {
-			writeInternalError(w, http.StatusBadGateway, "cloudflare.create_dns_record", err, "Cloudflare API 请求失败")
+			writeInternalError(w, http.StatusBadGateway, "cloudflare.create_dns_record", err, "DNS API 请求失败")
 			return
 		}
 		writeJSON(w, http.StatusCreated, map[string]any{
@@ -412,7 +449,7 @@ func (s *MasterServer) handleCloudflareZoneSubroutes(w http.ResponseWriter, r *h
 		}
 		updated, err := client.UpdateDNSRecord(ctx, zoneID, recordID, req)
 		if err != nil {
-			writeInternalError(w, http.StatusBadGateway, "cloudflare.update_dns_record", err, "Cloudflare API 请求失败")
+			writeInternalError(w, http.StatusBadGateway, "cloudflare.update_dns_record", err, "DNS API 请求失败")
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -426,7 +463,7 @@ func (s *MasterServer) handleCloudflareZoneSubroutes(w http.ResponseWriter, r *h
 			return
 		}
 		if err := client.DeleteDNSRecord(ctx, zoneID, recordID); err != nil {
-			writeInternalError(w, http.StatusBadGateway, "cloudflare.delete_dns_record", err, "Cloudflare API 请求失败")
+			writeInternalError(w, http.StatusBadGateway, "cloudflare.delete_dns_record", err, "DNS API 请求失败")
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -457,11 +494,12 @@ func (s *MasterServer) handleCloudflareDNSUpsert(w http.ResponseWriter, r *http.
 		Comment              *string `json:"comment,omitempty"`
 		WorkerID             string  `json:"workerId,omitempty"`
 		SyncWorkerPublicHost bool    `json:"syncWorkerPublicHost,omitempty"`
+		EnableDDNS           bool    `json:"enableDdns,omitempty"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	client, ctx, cancel, ok := s.requireCloudflareClient(w, r)
+	client, ctx, cancel, ok := s.requireDNSProviderClient(w, r)
 	if !ok {
 		return
 	}
@@ -476,25 +514,58 @@ func (s *MasterServer) handleCloudflareDNSUpsert(w http.ResponseWriter, r *http.
 		Comment: req.Comment,
 	})
 	if err != nil {
-		writeInternalError(w, http.StatusBadGateway, "cloudflare.upsert_dns_record", err, "Cloudflare API 请求失败")
+		writeInternalError(w, http.StatusBadGateway, "cloudflare.upsert_dns_record", err, "DNS API 请求失败")
 		return
 	}
 
+	providerID := strings.TrimSpace(r.URL.Query().Get("providerId"))
 	workerUpdated := false
 	updatedHost := ""
-	if req.SyncWorkerPublicHost && strings.TrimSpace(req.WorkerID) != "" && rec != nil {
+	if (req.SyncWorkerPublicHost || req.EnableDDNS) && strings.TrimSpace(req.WorkerID) != "" && rec != nil {
 		cleanDomain := strings.TrimSuffix(strings.TrimSpace(rec.Name), ".")
 		if cleanDomain != "" {
 			wid := strings.TrimSpace(req.WorkerID)
 			s.mu.Lock()
 			if wk, exists := s.state.Workers[wid]; exists && wk != nil {
-				wk.PublicHost = cleanDomain
-				wk.PublicHostOverride = true
+				if req.SyncWorkerPublicHost {
+					wk.PublicHost = cleanDomain
+					wk.PublicHostOverride = true
+					updatedHost = cleanDomain
+				}
+				if req.EnableDDNS {
+					if providerID == "" {
+						providerID, _, _, _, _, _ = s.resolveDNSProviderClientLocked("", true)
+					}
+					proxiedVal := false
+					if rec.Proxied != nil {
+						proxiedVal = *rec.Proxied
+					}
+					cfg := &protocol.WorkerDDNSConfig{
+						Enabled:      true,
+						ProviderID:   providerID,
+						ZoneID:       zoneID,
+						RecordName:   cleanDomain,
+						Proxied:      proxiedVal,
+						TTL:          req.TTL,
+						LastSyncedAt: time.Now().UTC().Format(time.RFC3339),
+					}
+					if strings.EqualFold(req.Type, "AAAA") {
+						cfg.LastSyncedIPv6 = strings.TrimSpace(rec.Content)
+						if wk.DDNS != nil {
+							cfg.LastSyncedIP = wk.DDNS.LastSyncedIP
+						}
+					} else {
+						cfg.LastSyncedIP = strings.TrimSpace(rec.Content)
+						if wk.DDNS != nil {
+							cfg.LastSyncedIPv6 = wk.DDNS.LastSyncedIPv6
+						}
+					}
+					wk.DDNS = cfg
+				}
 				if s.dirtyWorkers != nil {
 					s.dirtyWorkers[wid] = true
 				}
 				workerUpdated = true
-				updatedHost = cleanDomain
 				if !s.persistOrAbortLocked(w, r) {
 					return
 				}
@@ -693,7 +764,7 @@ func (s *MasterServer) handleMasterCerts(w http.ResponseWriter, r *http.Request)
 		primaryDomain := domains[0]
 
 		s.mu.RLock()
-		resolvedID, resolvedName, token, statusCode, tokErr := s.resolveCloudflareTokenLocked(strings.TrimSpace(req.DNSProviderID), false)
+		resolvedID, resolvedName, _, dnsClient, statusCode, tokErr := s.resolveDNSProviderClientLocked(strings.TrimSpace(req.DNSProviderID), false)
 		certMgr := s.certMgr
 		s.mu.RUnlock()
 		if tokErr != nil {
@@ -705,11 +776,10 @@ func (s *MasterServer) handleMasterCerts(w http.ResponseWriter, r *http.Request)
 			return
 		}
 
-		cfClient := s.newCloudflareClient(token)
 		ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
 		defer cancel()
 
-		info, err := certMgr.IssueCertDNS01SAN(ctx, domains, strings.TrimSpace(req.Email), cfClient, func(line string) {
+		info, err := certMgr.IssueCertDNS01SAN(ctx, domains, strings.TrimSpace(req.Email), dnsClient, func(line string) {
 			log.Printf("[master] %s", line)
 		})
 		if err != nil {
@@ -1025,7 +1095,7 @@ func (s *MasterServer) handleMasterCertRenew(w http.ResponseWriter, r *http.Requ
 		metaCopy.Domains = append([]string(nil), s.state.ManagedCerts[domain].Domains...)
 		metaCopy.TargetWorkerIDs = append([]string(nil), s.state.ManagedCerts[domain].TargetWorkerIDs...)
 	}
-	resolvedID, resolvedName, token, statusCode, tokErr := s.resolveCloudflareTokenLocked(metaCopy.DNSProviderID, true)
+	resolvedID, resolvedName, _, dnsClient, statusCode, tokErr := s.resolveDNSProviderClientLocked(metaCopy.DNSProviderID, true)
 	s.mu.RUnlock()
 
 	if certMgr == nil {
@@ -1041,7 +1111,7 @@ func (s *MasterServer) handleMasterCertRenew(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusBadRequest, "自定义上传证书不支持自动续期，请通过「替换证书」更新")
 		return
 	}
-	if tokErr != nil || token == "" {
+	if tokErr != nil || dnsClient == nil {
 		writeError(w, statusCode, tokErr.Error())
 		return
 	}
@@ -1054,11 +1124,10 @@ func (s *MasterServer) handleMasterCertRenew(w http.ResponseWriter, r *http.Requ
 		domains = []string{domain}
 	}
 
-	cfClient := s.newCloudflareClient(token)
 	ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
 	defer cancel()
 
-	info, issueErr := certMgr.IssueCertDNS01SAN(ctx, domains, strings.TrimSpace(metaCopy.Email), cfClient, func(line string) {
+	info, issueErr := certMgr.IssueCertDNS01SAN(ctx, domains, strings.TrimSpace(metaCopy.Email), dnsClient, func(line string) {
 		log.Printf("[master-renew] %s", line)
 	})
 	if issueErr != nil {
@@ -1283,10 +1352,10 @@ func (s *MasterServer) handleMasterCertDelete(w http.ResponseWriter, r *http.Req
 
 func (s *MasterServer) renewDueMasterCerts(ctx context.Context) {
 	s.mu.RLock()
-	hasAnyToken := s.getCloudflareTokenLocked() != ""
+	hasAnyProvider := s.hasAnyDNSProviderLocked()
 	certMgr, metaSnap, providerNames, usageChecker := s.snapshotManagedCertMetaLocked()
 	s.mu.RUnlock()
-	if !hasAnyToken || certMgr == nil {
+	if !hasAnyProvider || certMgr == nil {
 		return
 	}
 	certs := buildManagedCertInfos(certMgr, metaSnap, providerNames, usageChecker)
@@ -1296,10 +1365,10 @@ func (s *MasterServer) renewDueMasterCerts(ctx context.Context) {
 			continue
 		}
 		s.mu.RLock()
-		resolvedID, _, certToken, _, tokErr := s.resolveCloudflareTokenLocked(c.DNSProviderID, true)
+		resolvedID, _, _, dnsClient, _, tokErr := s.resolveDNSProviderClientLocked(c.DNSProviderID, true)
 		s.mu.RUnlock()
-		if tokErr != nil || certToken == "" {
-			errMsg := "Cloudflare DNS API token 未配置或已失效"
+		if tokErr != nil || dnsClient == nil {
+			errMsg := "DNS API 凭据未配置或已失效"
 			if tokErr != nil && strings.TrimSpace(tokErr.Error()) != "" {
 				errMsg = tokErr.Error()
 			}
@@ -1319,13 +1388,12 @@ func (s *MasterServer) renewDueMasterCerts(ctx context.Context) {
 			)
 			continue
 		}
-		cfClient := s.newCloudflareClient(certToken)
 		domains := c.Domains
 		if len(domains) == 0 {
 			domains = []string{c.Domain}
 		}
 		renewCtx, cancel := context.WithTimeout(ctx, 120*time.Second)
-		_, err := certMgr.IssueCertDNS01SAN(renewCtx, domains, c.Email, cfClient, func(line string) {
+		_, err := certMgr.IssueCertDNS01SAN(renewCtx, domains, c.Email, dnsClient, func(line string) {
 			log.Printf("[master-renew] %s", line)
 		})
 		cancel()

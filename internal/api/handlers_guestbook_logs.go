@@ -268,6 +268,22 @@ func (rt *Router) handleLogs(w http.ResponseWriter, r *http.Request) {
 			rt.writeInternalStandardError(w, http.StatusInternalServerError, "logs.list", err, "Failed to load access logs", "INTERNAL_ERROR")
 			return
 		}
+		q := r.URL.Query()
+		filterShareID := strings.TrimSpace(q.Get("shareId"))
+		filterShareRemark := strings.ToLower(strings.TrimSpace(q.Get("shareRemark")))
+		if filterShareID != "" || filterShareRemark != "" {
+			filtered := make([]map[string]any, 0, len(logs))
+			for _, item := range logs {
+				if filterShareID != "" && trimmedStr(item, "shareId") != filterShareID {
+					continue
+				}
+				if filterShareRemark != "" && !strings.Contains(strings.ToLower(trimmedStr(item, "shareRemark")), filterShareRemark) {
+					continue
+				}
+				filtered = append(filtered, item)
+			}
+			logs = filtered
+		}
 		w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate")
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success": true,

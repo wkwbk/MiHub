@@ -157,6 +157,8 @@ export const AGENT_PATHS = {
   workerConfigPreview: (id: string) => `${API_ENDPOINTS.AGENT_WORKERS}/${encodeURIComponent(id)}/config-preview`,
   workerCertsIssue: (id: string) => `${API_ENDPOINTS.AGENT_WORKERS}/${encodeURIComponent(id)}/certs/issue`,
   workerReconnect: (id: string) => `${API_ENDPOINTS.AGENT_WORKERS}/${encodeURIComponent(id)}/reconnect`,
+  workerDdns: (id: string) => `${API_ENDPOINTS.AGENT_WORKERS}/${encodeURIComponent(id)}/ddns`,
+  workerDdnsSync: (id: string) => `${API_ENDPOINTS.AGENT_WORKERS}/${encodeURIComponent(id)}/ddns/sync`,
 
   inbound: (id: string) => `${API_ENDPOINTS.AGENT_INBOUNDS}/${encodeURIComponent(id)}`,
   inboundToggle: (id: string) => `${API_ENDPOINTS.AGENT_INBOUNDS}/${encodeURIComponent(id)}/toggle`,
@@ -206,4 +208,9 @@ export const PROFILE_SHARES_PATHS = {
     `${API_ENDPOINTS.PROFILES}/${encodeURIComponent(profileId)}/shares/${encodeURIComponent(shareId)}/rotate-token`,
   resetUsage: (profileId: string, shareId: string) =>
     `${API_ENDPOINTS.PROFILES}/${encodeURIComponent(profileId)}/shares/${encodeURIComponent(shareId)}/reset-usage`,
+  batch: (profileId: string) => `${API_ENDPOINTS.PROFILES}/${encodeURIComponent(profileId)}/shares/batch`,
+  ips: (profileId: string, shareId: string) =>
+    `${API_ENDPOINTS.PROFILES}/${encodeURIComponent(profileId)}/shares/${encodeURIComponent(shareId)}/ips`,
+  kickIp: (profileId: string, shareId: string) =>
+    `${API_ENDPOINTS.PROFILES}/${encodeURIComponent(profileId)}/shares/${encodeURIComponent(shareId)}/ips/kick`,
 } as const;

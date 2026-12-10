@@ -71,6 +71,10 @@ func (rt *Router) handleProfileSharesRouter(w http.ResponseWriter, r *http.Reque
 	}
 
 	if len(parts) == 1 {
+		if shareID == "batch" && r.Method == http.MethodPost {
+			rt.handleProfileSharesBatch(w, r, realProfileID)
+			return
+		}
 		switch r.Method {
 		case http.MethodPatch:
 			rt.handleProfileSharePatch(w, r, realProfileID, shareID)
@@ -79,6 +83,23 @@ func (rt *Router) handleProfileSharesRouter(w http.ResponseWriter, r *http.Reque
 		default:
 			writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 		}
+		return
+	}
+
+	if len(parts) == 2 && parts[1] == "ips" {
+		switch r.Method {
+		case http.MethodGet:
+			rt.handleProfileShareIPsList(w, r, realProfileID, shareID)
+		case http.MethodDelete:
+			rt.handleProfileShareIPKick(w, r, realProfileID, shareID)
+		default:
+			writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+		}
+		return
+	}
+
+	if len(parts) == 3 && parts[1] == "ips" && parts[2] == "kick" && r.Method == http.MethodPost {
+		rt.handleProfileShareIPKick(w, r, realProfileID, shareID)
 		return
 	}
 
@@ -303,6 +324,115 @@ func (rt *Router) handleProfileShareDelete(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
 		"data":    map[string]any{"id": shareID},
+	})
+}
+
+func (rt *Router) handleProfileShareIPsList(w http.ResponseWriter, r *http.Request, profileID, shareID string) {
+	share, found, err := rt.data.GetProfileShareByID(r.Context(), shareID)
+	if err != nil {
+		rt.writeInternalFailMessage(w, "shares.ips_list_get", err, "读取分享链接失败")
+		return
+	}
+	if !found || share == nil || share.ProfileID != profileID {
+		writeFailMessage(w, http.StatusNotFound, "分享链接不存在")
+		return
+	}
+	ips, err := rt.data.ListProfileShareIPs(r.Context(), shareID, share.IPWindowHours, time.Now().UnixMilli())
+	if err != nil {
+		rt.writeInternalFailMessage(w, "shares.ips_list", err, "获取分享 IP 列表失败")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success": true,
+		"data":    ips,
+	})
+}
+
+func (rt *Router) handleProfileShareIPKick(w http.ResponseWriter, r *http.Request, profileID, shareID string) {
+	share, found, err := rt.data.GetProfileShareByID(r.Context(), shareID)
+	if err != nil {
+		rt.writeInternalFailMessage(w, "shares.ip_kick_get", err, "读取分享链接失败")
+		return
+	}
+	if !found || share == nil || share.ProfileID != profileID {
+		writeFailMessage(w, http.StatusNotFound, "分享链接不存在")
+		return
+	}
+	ipKey := strings.TrimSpace(r.URL.Query().Get("ip"))
+	if ipKey == "" {
+		if body, bErr := readJSONWithLimit(w, r, maxSmallBodyBytes); bErr == nil && body != nil {
+			ipKey = trimmedStr(body, "ipKey")
+			if ipKey == "" {
+				ipKey = trimmedStr(body, "ip")
+			}
+		}
+	}
+	if ipKey == "" {
+		writeFailMessage(w, http.StatusBadRequest, "请指定要踢出的 IP 地址")
+		return
+	}
+	removed, err := rt.data.DeleteProfileShareIP(r.Context(), shareID, ipKey)
+	if err != nil {
+		rt.writeInternalFailMessage(w, "shares.ip_kick", err, "踢出分享 IP 失败")
+		return
+	}
+	rt.invalidateShareCaches(r.Context(), shareID)
+	rt.recordAudit(r, "profile_shares", "kick_ip", profileID+"/"+shareID, "success", map[string]any{
+		"profileId": profileID,
+		"shareId":   shareID,
+		"ipKey":     ipKey,
+		"removed":   removed,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success": true,
+		"removed": removed,
+		"ipKey":   ipKey,
+	})
+}
+
+func (rt *Router) handleProfileSharesBatch(w http.ResponseWriter, r *http.Request, profileID string) {
+	body, err := readJSONWithLimit(w, r, maxSmallBodyBytes)
+	if err != nil {
+		writeBodyReadFail(w, err, "请求数据格式错误")
+		return
+	}
+	action := strings.ToLower(strings.TrimSpace(strVal(body, "action")))
+	switch action {
+	case "disable", "delete", "clean_expired":
+	default:
+		writeFailMessage(w, http.StatusBadRequest, "不支持的批量操作类型")
+		return
+	}
+	var ids []string
+	if rawIDs, ok := body["ids"].([]any); ok {
+		for _, v := range rawIDs {
+			if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
+				ids = append(ids, strings.TrimSpace(s))
+			}
+		}
+	}
+	if action != "clean_expired" && len(ids) == 0 {
+		writeFailMessage(w, http.StatusBadRequest, "请选择至少一条分享链接")
+		return
+	}
+	count, affectedIDs, err := rt.data.BatchProfileSharesAction(r.Context(), profileID, action, ids, time.Now().UnixMilli())
+	if err != nil {
+		rt.writeInternalFailMessage(w, "shares.batch", err, "批量操作分享链接失败")
+		return
+	}
+	for _, id := range affectedIDs {
+		rt.invalidateShareCaches(r.Context(), id)
+	}
+	rt.recordAudit(r, "profile_shares", "batch_"+action, profileID, "success", map[string]any{
+		"profileId":   profileID,
+		"count":       count,
+		"affectedIds": affectedIDs,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success":     true,
+		"action":      action,
+		"count":       count,
+		"affectedIds": affectedIDs,
 	})
 }
 

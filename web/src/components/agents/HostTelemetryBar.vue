@@ -21,7 +21,7 @@ import {
 } from '@lucide/vue';
 import { formatBytes, formatDuration } from '@/core/utils/format-utils.js';
 import { useI18n } from '@/i18n/index.js';
-import { fetchAgentWorkerMetricsHistory } from '@/lib/agent-api.js';
+import { fetchAgentWorkerMetricsHistory, syncAgentWorkerDdns } from '@/lib/agent-api.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
 import MetricsSparkChart, { type SparkChartSeries } from './MetricsSparkChart.vue';
 import {
@@ -53,9 +53,41 @@ const emit = defineEmits<{
   'edit-dial': [];
   reconnect: [];
   'quick-bind-dns': [];
+  'ddns-synced': [];
+  flash: [message: string, isError?: boolean];
 }>();
 
 const { t } = useI18n();
+const ddnsSyncing = ref(false);
+
+async function triggerDdnsSync() {
+  if (!props.worker?.id || ddnsSyncing.value) return;
+  ddnsSyncing.value = true;
+  try {
+    const res = await syncAgentWorkerDdns<{
+      success?: boolean;
+      ddns?: { recordName?: string; lastSyncedIp?: string; lastSyncedIpv6?: string };
+      error?: string;
+    }>(props.worker.id);
+    if (!res.success) {
+      emit('flash', res.error || t('agents.modals.cloudflare.ddnsSyncFailed'), true);
+      return;
+    }
+    const ipText = res.ddns?.lastSyncedIp || res.ddns?.lastSyncedIpv6 || '-';
+    emit(
+      'flash',
+      t('agents.modals.cloudflare.ddnsSyncSuccess', {
+        record: res.ddns?.recordName || props.worker.ddns?.recordName || '',
+        ip: ipText,
+      }),
+    );
+    emit('ddns-synced');
+  } catch (err) {
+    emit('flash', err instanceof Error ? err.message : t('agents.modals.cloudflare.ddnsSyncFailed'), true);
+  } finally {
+    ddnsSyncing.value = false;
+  }
+}
 
 const WINDOW_OPTIONS: Array<{ value: MetricsTimeWindow; label: string; ms: number }> = [
   { value: '2m', label: '2m', ms: 2 * 60 * 1000 },
@@ -333,6 +365,32 @@ function singboxStatusText(worker: WorkerInfo): string {
             class="px-1.5 py-0.5 rounded border border-status-success-border bg-status-success-bg text-[10px] font-mono text-status-success"
           >
             TLS {{ worker.certs.length }}
+          </span>
+          <span
+            v-if="worker.ddns?.enabled && worker.ddns.recordName"
+            :class="
+              worker.ddns.lastError
+                ? 'border-status-danger-border bg-status-danger-bg text-status-danger'
+                : 'border-sky-500/30 bg-sky-500/10 text-sky-400'
+            "
+            :title="worker.ddns.lastError || worker.ddns.lastSyncedAt || ''"
+            class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-mono"
+            data-testid="worker-ddns-badge"
+          >
+            <span>DDNS: {{ worker.ddns.recordName }}</span>
+            <span v-if="worker.ddns.lastSyncedIp" :class="hideIp ? BLURRED_IP_CLASS : ''">
+              ({{ worker.ddns.lastSyncedIp }})
+            </span>
+            <button
+              :disabled="ddnsSyncing"
+              :title="t('agents.modals.cloudflare.ddnsSyncNow')"
+              class="ml-0.5 inline-flex items-center hover:text-fg disabled:opacity-50 cursor-pointer"
+              data-testid="worker-ddns-sync-btn"
+              type="button"
+              @click.stop="triggerDdnsSync"
+            >
+              <RefreshCw :class="ddnsSyncing ? 'animate-spin' : ''" class="h-2.5 w-2.5" />
+            </button>
           </span>
         </div>
 
