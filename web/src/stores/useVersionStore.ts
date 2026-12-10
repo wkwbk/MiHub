@@ -28,11 +28,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.5.1)
-  const localChangelog = `✨ **MiHub v1.5.1：系统设置乐观锁并发保护、探活内核构建器统一与前后端模块化拆解**
-- **系统设置乐观并发保护（OCC）**：新增 \`settings.config_version\` 迁移与事务级 \`CompareAndSwapJSON\`，\`GET/POST /api/settings\` 返回并校验可选 \`configVersion\`，多会话并发保存冲突时返回 \`409 VERSION_CONFLICT\` 与最新脱敏配置（支持 \`force\` 显式覆盖，兼容未传版本号的旧调用方）。
-- **探活 sing-box Outbound 构建器统一**：\`internal/agent/probe\` 直接复用 \`internal/subscription.BuildSingboxOutboundFromIR\`，消除第二套协议/TLS/传输层序列化实现，同时保持 \`cmd/worker\` 零额外依赖隔离。
-- **前后端超大模块按职责拆解**：将后端 5 个超大单文件（\`handlers_cloudflare\` / \`handlers_subscription\` / \`handlers_workers\` / \`state\` / \`state_store\`）拆分为 14 个内聚职责文件；前端从 \`DomainsCertsTab\` 与 \`AgentHubView\` 分别抽离 \`useDnsRecordsTable\` 与 \`useAgentEventStream\` 组合式模块。`;
+  // 当前版本本地更新日志 (v1.5.2)
+  const localChangelog = `✨ **MiHub v1.5.2：前端设置乐观锁闭环、外发 HTTP 客户端与配置收口、剩余大模块拆解**
+- **前端设置乐观并发闭环（OCC）**：\`useAppDataQueries\`、\`useDataStore\` 与 \`useSettingsLogic\` 全面透传并写回 \`configVersion\`；并发保存触发 \`409 VERSION_CONFLICT\` 时自动回滚乐观状态、将服务端最新设置同步至表单/Store 并刷新 Query 缓存。
+- **外发 HTTP 客户端与配置口径统一**：新增 \`netutil.NewPooledHTTPClient\` 统一替换 12 处默认连接池客户端；打通 \`config.Config.GitHubToken\` 单向注入链路并清理全部 19 个文件中的 \`AllowPrivateForTest\` 历史命名。
+- **剩余大模块拆解与架构文档同步**：将后端 \`singboxcfg\` / \`xraycfg\` / \`telegram\` / \`cmd/worker\` / \`internal/repo\` 5 个超大文件拆分为 15 个高内聚文件；前端拆解 \`DomainsCertsTab\` 与 \`AgentHubView\` 为独立子组件和组合式模块；同步更新数据库迁移（\`0003\`–\`0010\`）与架构总览文档。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
