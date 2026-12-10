@@ -340,6 +340,9 @@ func (s *Service) tgRenderHelp(ctx context.Context, botToken, chatID string, mes
 		"/refresh - 刷新订阅缓存\n" +
 		"/backup [webdav|r2] - 触发数据备份\n" +
 		"/rotate - 轮换订阅 Token\n" +
+		"/workers - 查看代理主机状态\n" +
+		"/certs - 查看 TLS 证书有效期\n" +
+		"/restart &lt;主机&gt; [xray|singbox] - 重启内核\n" +
 		"/id - 查看用户与聊天 ID"
 	kb := tgInlineKeyboard([][]tgInlineButton{
 		{{Text: "📱 打开快捷菜单", CallbackData: "cmd_menu"}},

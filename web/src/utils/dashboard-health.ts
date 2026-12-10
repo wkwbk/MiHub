@@ -23,12 +23,28 @@ export interface ResolvedDashboardHealthItem extends DashboardHealthItem {
   secondaryActionLabel: string;
 }
 
+export interface DashboardAgentWorkerHealthInput {
+  id?: string;
+  name?: string;
+  online?: boolean;
+  lastError?: string;
+  certs?: Array<{ domain?: string; daysLeft?: number }>;
+}
+
+export interface DashboardManagedCertHealthInput {
+  domain?: string;
+  daysLeft?: number;
+}
+
 export interface DashboardHealthInput {
   subscriptions?: Array<Partial<SubscriptionItem>>;
   profiles?: Array<Partial<ProfileConfig>>;
   settings?: Partial<SettingsConfig>;
   totalNodesCount?: number | null;
   now?: number;
+  workers?: DashboardAgentWorkerHealthInput[];
+  managedCerts?: DashboardManagedCertHealthInput[];
+  backupFailedTargets?: string[];
 }
 
 const DEFAULT_NOW = (): number => Date.now();
@@ -61,6 +77,9 @@ export function getDashboardHealthItems({
   settings = {},
   totalNodesCount = null,
   now = DEFAULT_NOW(),
+  workers = [],
+  managedCerts = [],
+  backupFailedTargets = [],
 }: DashboardHealthInput = {}): DashboardHealthItem[] {
   const items: DashboardHealthItem[] = [];
   const enabledSubscriptions = subscriptions.filter((sub) => sub.enabled);
@@ -195,6 +214,76 @@ export function getDashboardHealthItems({
       actionRoute: buildPanelPath('/subscriptions'),
       actionQuery: { status: 'disabled' },
       count: disabledSubscriptions.length,
+    });
+  }
+
+  const offlineWorkers = (workers || []).filter((w) => w && w.online === false);
+  if (offlineWorkers.length > 0) {
+    items.push({
+      id: 'agent-offline-workers',
+      tone: 'danger',
+      titleKey: 'dashboard.healthItems.agentOfflineWorkers.title',
+      titleParams: { count: offlineWorkers.length },
+      descriptionKey: 'dashboard.healthItems.agentOfflineWorkers.description',
+      actionLabelKey: 'dashboard.healthItems.agentOfflineWorkers.action',
+      actionRoute: buildPanelPath('/agents'),
+      count: offlineWorkers.length,
+    });
+  }
+
+  const coreErrorWorkers = (workers || []).filter((w) => w && w.online !== false && Boolean(w.lastError?.trim()));
+  if (coreErrorWorkers.length > 0) {
+    items.push({
+      id: 'agent-core-errors',
+      tone: 'danger',
+      titleKey: 'dashboard.healthItems.agentCoreErrors.title',
+      titleParams: { count: coreErrorWorkers.length },
+      descriptionKey: 'dashboard.healthItems.agentCoreErrors.description',
+      actionLabelKey: 'dashboard.healthItems.agentCoreErrors.action',
+      actionRoute: buildPanelPath('/agents'),
+      count: coreErrorWorkers.length,
+    });
+  }
+
+  const expiringCertDomains = new Set<string>();
+  for (const cert of managedCerts || []) {
+    if (cert && typeof cert.daysLeft === 'number' && cert.daysLeft >= 0 && cert.daysLeft <= 7 && cert.domain?.trim()) {
+      expiringCertDomains.add(cert.domain.trim().toLowerCase());
+    }
+  }
+  for (const w of workers || []) {
+    for (const cert of w?.certs || []) {
+      if (cert && typeof cert.daysLeft === 'number' && cert.daysLeft >= 0 && cert.daysLeft <= 7 && cert.domain?.trim()) {
+        expiringCertDomains.add(cert.domain.trim().toLowerCase());
+      }
+    }
+  }
+  if (expiringCertDomains.size > 0) {
+    items.push({
+      id: 'agent-expiring-certs',
+      tone: 'warning',
+      titleKey: 'dashboard.healthItems.agentExpiringCerts.title',
+      titleParams: { count: expiringCertDomains.size },
+      descriptionKey: 'dashboard.healthItems.agentExpiringCerts.description',
+      actionLabelKey: 'dashboard.healthItems.agentExpiringCerts.action',
+      actionRoute: buildPanelPath('/agents'),
+      actionQuery: { tab: 'domains' },
+      count: expiringCertDomains.size,
+    });
+  }
+
+  const failedBackups = (backupFailedTargets || []).filter((t) => Boolean(String(t || '').trim()));
+  if (failedBackups.length > 0) {
+    items.push({
+      id: 'backup-errors',
+      tone: 'warning',
+      titleKey: 'dashboard.healthItems.backupErrors.title',
+      titleParams: { count: failedBackups.length },
+      descriptionKey: 'dashboard.healthItems.backupErrors.description',
+      actionLabelKey: 'dashboard.healthItems.backupErrors.action',
+      actionRoute: buildPanelPath('/settings'),
+      actionQuery: { tab: 'system' },
+      count: failedBackups.length,
     });
   }
 

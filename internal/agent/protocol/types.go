@@ -157,11 +157,12 @@ type PanelRuntimeStats struct {
 // WorkerCommand represents a queued control action sent from Master to Worker.
 type WorkerCommand struct {
 	ID             string    `json:"id"`
-	Action         string    `json:"action"` // restart_xray | upgrade_xray | restart_singbox | upgrade_singbox | upgrade_worker | update_geodata | issue_cert | sync_cert | run_netdiag
+	Action         string    `json:"action"` // restart_xray | upgrade_xray | restart_singbox | upgrade_singbox | upgrade_worker | update_geodata | issue_cert | sync_cert | run_netdiag | reality_scan | kick_user
 	ProxyPrefix    string    `json:"proxyPrefix,omitempty"`
 	UseMasterProxy bool      `json:"useMasterProxy,omitempty"`
 	Domain         string    `json:"domain,omitempty"`
 	Email          string    `json:"email,omitempty"`
+	Payload        string    `json:"payload,omitempty"`
 	CertPEM        string    `json:"certPem,omitempty"`
 	KeyPEM         string    `json:"keyPem,omitempty"`
 	CreatedAt      time.Time `json:"createdAt"`
@@ -173,6 +174,7 @@ type CommandResult struct {
 	Action     string    `json:"action"`
 	OK         bool      `json:"ok"`
 	Message    string    `json:"message,omitempty"`
+	Data       string    `json:"data,omitempty"`
 	FinishedAt time.Time `json:"finishedAt"`
 }
 
@@ -239,8 +241,10 @@ type UserSpec struct {
 	LastResetAt      int64             `json:"lastResetAt,omitempty"`
 	QuotaDisabled    bool              `json:"quotaDisabled,omitempty"`
 	MaxOnlineIPs     int               `json:"maxOnlineIps,omitempty"`
+	MaxIPAction      string            `json:"maxIpAction,omitempty"` // alert (default) | disable
 	Online           bool              `json:"online,omitempty"`
 	OnlineWorkers    []string          `json:"onlineWorkers,omitempty"`
+	OnlineIPs        []string          `json:"onlineIps,omitempty"`
 	Up               int64             `json:"up"`
 	Down             int64             `json:"down"`
 	SubSync          bool              `json:"subSync"`
@@ -265,6 +269,7 @@ type UpsertUserRequest struct {
 	TotalGB          int64    `json:"totalGB,omitempty"`
 	ResetDay         int      `json:"resetDay,omitempty"`
 	MaxOnlineIPs     int      `json:"maxOnlineIps,omitempty"`
+	MaxIPAction      string   `json:"maxIpAction,omitempty"`
 	SubSync          *bool    `json:"subSync,omitempty"`
 	InboundScope     string   `json:"inboundScope,omitempty"`
 	AllowedWorkerIDs []string `json:"allowedWorkerIds,omitempty"`

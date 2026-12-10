@@ -40,6 +40,7 @@ func DefaultSettings() map[string]any {
 			"useSharedBot":   true,
 			"botToken":       "",
 			"webhookSecret":  "",
+			"pollingMode":    false,
 			"allowedUserIds": []any{},
 			"allowAllUsers":  false,
 		},
@@ -345,6 +346,7 @@ func (rt *Router) redactSettings(ctx context.Context, settings map[string]any, s
 		tgOut["useSharedBot"] = toBoolFlag(rawTG["useSharedBot"])
 	}
 	tgOut["enabled"] = toBoolFlag(tgOut["enabled"])
+	tgOut["pollingMode"] = toBoolFlag(tgOut["pollingMode"])
 	tgOut["botToken"] = ""
 	tgOut["webhookSecret"] = ""
 	tgOut["hasBotToken"] = rawTGBot != ""
@@ -746,6 +748,7 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		delete(tgClean, "clearBotToken")
 		delete(tgClean, "clearWebhookSecret")
 		tgClean["enabled"] = toBoolFlag(tgClean["enabled"])
+		tgClean["pollingMode"] = toBoolFlag(tgClean["pollingMode"])
 		switch {
 		case rawTG["useSharedBot"] != nil:
 			tgClean["useSharedBot"] = toBoolFlag(rawTG["useSharedBot"])

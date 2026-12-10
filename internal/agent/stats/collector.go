@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os/exec"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,6 +27,7 @@ import (
 const (
 	defaultXrayAPIAddr   = "127.0.0.1:10085"
 	xrayQueryStatsPath   = "/xray.app.stats.command.StatsService/QueryStats"
+	xrayGetOnlineIPsPath = "/xray.app.stats.command.StatsService/GetStatsOnlineIpList"
 	maxGRPCResponseBytes = 16 << 20
 )
 
@@ -188,6 +190,187 @@ func QueryXrayStatsGRPC(ctx context.Context, apiServer string) (*protocol.Traffi
 		rem = rem[frameLen:]
 	}
 	return report, nil
+}
+
+// QueryXrayOnlineIPsGRPC queries Xray's StatsService/GetStatsOnlineIpList for each email
+// over HTTP/2 h2c gRPC and returns sorted, normalized unique online client IPs per user.
+func QueryXrayOnlineIPsGRPC(ctx context.Context, apiServer string, emails []string) (map[string][]string, error) {
+	seen := make(map[string]struct{}, len(emails))
+	targets := make([]string, 0, len(emails))
+	for _, raw := range emails {
+		e := strings.TrimSpace(raw)
+		if e == "" {
+			continue
+		}
+		if _, exists := seen[e]; exists {
+			continue
+		}
+		seen[e] = struct{}{}
+		targets = append(targets, e)
+	}
+	if len(targets) == 0 {
+		return nil, nil
+	}
+
+	addr := normalizeXrayAPIAddr(apiServer)
+	endpoint := "http://" + addr + xrayGetOnlineIPsPath
+	qCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+
+	out := make(map[string][]string)
+	for i, email := range targets {
+		frame := encodeGetStatsRequestFrame("user>>>" + email + ">>>online")
+		req, err := http.NewRequestWithContext(qCtx, http.MethodPost, endpoint, bytes.NewReader(frame))
+		if err != nil {
+			return out, err
+		}
+		req.Header.Set("Content-Type", "application/grpc")
+		req.Header.Set("TE", "trailers")
+
+		resp, err := xrayGRPCClient.Do(req)
+		if err != nil {
+			if i == 0 && len(out) == 0 {
+				return nil, fmt.Errorf("xray grpc online ip query failed: %w", err)
+			}
+			break
+		}
+		raw, readErr := io.ReadAll(io.LimitReader(resp.Body, maxGRPCResponseBytes+1))
+		_ = resp.Body.Close()
+		if readErr != nil || len(raw) > maxGRPCResponseBytes || resp.StatusCode != http.StatusOK {
+			continue
+		}
+
+		grpcStatus := strings.TrimSpace(resp.Trailer.Get("Grpc-Status"))
+		if grpcStatus == "" {
+			grpcStatus = strings.TrimSpace(resp.Header.Get("Grpc-Status"))
+		}
+		if grpcStatus == "12" {
+			// Unimplemented on older Xray builds without online stats support.
+			break
+		}
+		if grpcStatus == "2" || grpcStatus == "5" {
+			// User has no active online IP record yet.
+			continue
+		}
+		if grpcStatus != "" && grpcStatus != "0" {
+			continue
+		}
+		if len(raw) == 0 {
+			continue
+		}
+
+		ipSet := make(map[string]struct{})
+		rem := raw
+		for len(rem) >= 5 {
+			compressed := rem[0]
+			frameLen := int(binary.BigEndian.Uint32(rem[1:5]))
+			rem = rem[5:]
+			if compressed != 0 || frameLen < 0 || frameLen > len(rem) {
+				break
+			}
+			ips, decErr := decodeGetStatsOnlineIPListResponse(rem[:frameLen])
+			rem = rem[frameLen:]
+			if decErr == nil {
+				for _, ip := range ips {
+					ipSet[ip] = struct{}{}
+				}
+			}
+		}
+		if len(ipSet) > 0 {
+			list := make([]string, 0, len(ipSet))
+			for ip := range ipSet {
+				list = append(list, ip)
+			}
+			sort.Strings(list)
+			out[email] = list
+		}
+	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return out, nil
+}
+
+func encodeGetStatsRequestFrame(name string) []byte {
+	body := make([]byte, 0, 1+10+len(name))
+	body = append(body, 0x0a) // field 1 (name), wire type 2 (bytes/string)
+	body = binary.AppendUvarint(body, uint64(len(name)))
+	body = append(body, name...)
+
+	frame := make([]byte, 5+len(body))
+	frame[0] = 0
+	binary.BigEndian.PutUint32(frame[1:5], uint32(len(body)))
+	copy(frame[5:], body)
+	return frame
+}
+
+func decodeGetStatsOnlineIPListResponse(data []byte) ([]string, error) {
+	ipSet := make(map[string]struct{})
+	for len(data) > 0 {
+		tag, n := binary.Uvarint(data)
+		if n <= 0 {
+			return nil, fmt.Errorf("xray grpc invalid protobuf tag")
+		}
+		data = data[n:]
+		fieldNum := tag >> 3
+		wireType := tag & 0x7
+
+		if fieldNum == 2 && wireType == 2 {
+			msgLen, ln := binary.Uvarint(data)
+			if ln <= 0 || msgLen > uint64(len(data)-ln) {
+				return nil, fmt.Errorf("xray grpc invalid ip map entry length")
+			}
+			data = data[ln:]
+			entryBytes := data[:int(msgLen)]
+			data = data[int(msgLen):]
+
+			rawIP, err := decodeMapEntryIP(entryBytes)
+			if err != nil {
+				return nil, err
+			}
+			if norm := NormalizeClientIP(rawIP); norm != "" {
+				ipSet[norm] = struct{}{}
+			}
+			continue
+		}
+		var err error
+		data, err = skipProtobufField(data, wireType)
+		if err != nil {
+			return nil, err
+		}
+	}
+	out := make([]string, 0, len(ipSet))
+	for ip := range ipSet {
+		out = append(out, ip)
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+func decodeMapEntryIP(data []byte) (string, error) {
+	for len(data) > 0 {
+		tag, n := binary.Uvarint(data)
+		if n <= 0 {
+			return "", fmt.Errorf("xray grpc invalid map entry tag")
+		}
+		data = data[n:]
+		fieldNum := tag >> 3
+		wireType := tag & 0x7
+		if fieldNum == 1 && wireType == 2 {
+			sLen, ln := binary.Uvarint(data)
+			if ln <= 0 || sLen > uint64(len(data)-ln) {
+				return "", fmt.Errorf("xray grpc invalid map key length")
+			}
+			data = data[ln:]
+			return string(data[:int(sLen)]), nil
+		}
+		var err error
+		data, err = skipProtobufField(data, wireType)
+		if err != nil {
+			return "", err
+		}
+	}
+	return "", nil
 }
 
 func decodeQueryStatsResponse(data []byte, report *protocol.TrafficReport) error {

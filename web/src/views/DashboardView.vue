@@ -1,7 +1,10 @@
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, ref } from 'vue';
+import { computed, defineAsyncComponent, onMounted, ref } from 'vue';
 import { FileText, Plus, RefreshCw, Upload, Wrench, X } from '@lucide/vue';
 import { useDataStore } from '@/stores/useDataStore.js';
+import { useAgentStore } from '@/stores/useAgentStore.js';
+import { fetchAgentCerts, fetchAgentWorkers } from '@/lib/agent-api.js';
+import type { ManagedCertInfo, WorkerInfo } from '@/components/agents/types.js';
 import { useBulkImportLogic } from '@/composables/useBulkImportLogic.js';
 import { storeToRefs } from 'pinia';
 import DashboardSkeleton from '@/components/dashboard/DashboardSkeleton.vue';
@@ -33,10 +36,34 @@ const { t } = useI18n();
 const { showToast } = useToastStore();
 
 const dataStore = useDataStore();
+const agentStore = useAgentStore();
 const { settings, profiles, activeProfiles, isLoading, isRefreshing, lastUpdated } = storeToRefs(dataStore);
+const agentManagedCerts = ref<ManagedCertInfo[]>([]);
+
+async function loadAgentHealthSnapshot() {
+  try {
+    const [wkRes, certRes] = await Promise.all([
+      Promise.resolve(fetchAgentWorkers<{ success?: boolean; workers?: WorkerInfo[] }>()).catch(() => null),
+      Promise.resolve(fetchAgentCerts<{ success?: boolean; certs?: ManagedCertInfo[] }>()).catch(() => null),
+    ]);
+    if (wkRes && Array.isArray(wkRes.workers)) {
+      agentStore.workers = wkRes.workers;
+    }
+    if (certRes && Array.isArray(certRes.certs)) {
+      agentManagedCerts.value = certRes.certs;
+    }
+  } catch {
+    // Agent Hub may be unconfigured or disabled; fail silently on dashboard
+  }
+}
+
+onMounted(() => {
+  void loadAgentHealthSnapshot();
+});
 
 const handleManualRefresh = async () => {
   const ok = await dataStore.fetchData(true);
+  void loadAgentHealthSnapshot();
   if (ok) {
     showToast(t('store.dataRefreshed'), 'success');
   }
@@ -92,12 +119,28 @@ const trafficStats = computed(() => {
 // 用 computed 而不是本地 ref 镜像：保存成功后 settings 更新，列表自动重算。
 const dismissedHealthItemIds = computed(() => normalizeDismissedHealthItemIds(settings.value?.dismissedHealthItems));
 
+const backupFailedTargets = computed(() => {
+  const out: string[] = [];
+  const wd = settings.value?.webdavBackup as { enabled?: boolean; lastBackupStatus?: string } | undefined;
+  if (wd?.enabled && wd?.lastBackupStatus === 'failed') {
+    out.push('WebDAV');
+  }
+  const r2 = settings.value?.r2Backup as { enabled?: boolean; lastBackupStatus?: string } | undefined;
+  if (r2?.enabled && r2?.lastBackupStatus === 'failed') {
+    out.push('Cloudflare R2');
+  }
+  return out;
+});
+
 const allHealthItems = computed(() =>
   getDashboardHealthItems({
     subscriptions: subscriptions.value || [],
     profiles: profiles.value || [],
     settings: settings.value || {},
     totalNodesCount: totalNodesCount.value,
+    workers: agentStore.workers || [],
+    managedCerts: agentManagedCerts.value || [],
+    backupFailedTargets: backupFailedTargets.value,
   }).map((item) => resolveHealthItemCopy(item, t)),
 );
 

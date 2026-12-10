@@ -287,6 +287,11 @@ func TestRunBackupDualTargetsAndPartialFailureIsolation(t *testing.T) {
 		Data:     data,
 		Backup:   bkpSvc,
 	})
+	var notifyEvents []string
+	sched.ConfigureHooks(nil, func(_ context.Context, _ map[string]any, eventType, title, _, plainBody string) bool {
+		notifyEvents = append(notifyEvents, eventType+"|"+title+"|"+plainBody)
+		return true
+	})
 
 	var r2PutCount atomic.Int32
 	r2Srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -346,6 +351,9 @@ func TestRunBackupDualTargetsAndPartialFailureIsolation(t *testing.T) {
 	wdRes, _ := targets["webdav"].(map[string]any)
 	if r2Res["success"] != true || wdRes["success"] != false {
 		t.Fatalf("unexpected target breakdown: r2=%#v webdav=%#v", r2Res, wdRes)
+	}
+	if len(notifyEvents) != 1 || !strings.Contains(notifyEvents[0], "backup_failed|") || !strings.Contains(notifyEvents[0], "WEBDAV") {
+		t.Fatalf("expected backup_failed notification for failed WebDAV backup, got %+v", notifyEvents)
 	}
 
 	// Verify target=r2 runs R2 without touching WebDAV, and respects interval_not_elapsed when not forced.

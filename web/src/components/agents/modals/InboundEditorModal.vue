@@ -245,6 +245,7 @@ const {
   <RealityScannerModal
     :mldsa65-enabled="Boolean(form.realityMldsa65Seed.trim() || form.realityMldsa65Verify.trim())"
     :show="showScannerModal"
+    :worker-id="form.workerId"
     @flash="(m, e) => emit('flash', m, e)"
     @pick="applyPickedRealityTarget"
     @update:show="

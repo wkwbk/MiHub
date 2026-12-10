@@ -147,6 +147,7 @@ type MasterServer struct {
 	workerLogsWaiters       map[string][]chan struct{}          // workerID -> active panel requests awaiting fresh logs
 	pendingCommands         map[string][]protocol.WorkerCommand // workerID -> queued remote commands
 	pendingCertSyncDomains  map[string][]string                 // workerID -> sorted unique domains awaiting sync_cert (persisted in agent_kv_config)
+	cmdWaiters              map[string]chan protocol.CommandResult
 	workerOnlineUsers       map[string]map[string]int           // workerID -> user email -> active conn count
 	workerOnlineUserIPs     map[string]map[string][]string      // workerID -> user email -> active source IPs
 	workerWasOnline         map[string]bool
@@ -228,6 +229,7 @@ func NewMasterServerWithDB(database *db.DB, workerToken, probeCoreBin, dataDir s
 		workerLogsWaiters:       make(map[string][]chan struct{}),
 		pendingCommands:         make(map[string][]protocol.WorkerCommand),
 		pendingCertSyncDomains:  make(map[string][]string),
+		cmdWaiters:              make(map[string]chan protocol.CommandResult),
 		workerOnlineUsers:       make(map[string]map[string]int),
 		workerOnlineUserIPs:     make(map[string]map[string][]string),
 		workerWasOnline:         make(map[string]bool),
@@ -636,26 +638,50 @@ func (s *MasterServer) hydrateUserLocked(u *protocol.UserSpec, now time.Time) pr
 	}
 	cp.Online = false
 	cp.OnlineWorkers = nil
+	cp.OnlineIPs = nil
+	if strings.TrimSpace(cp.MaxIPAction) == "" {
+		cp.MaxIPAction = "alert"
+	}
 
 	email := strings.TrimSpace(u.Email)
 	if email != "" {
+		workerSeen := make(map[string]bool)
 		var onlineWorkers []string
+		ipSet := make(map[string]struct{})
 		for wkID, wk := range s.state.Workers {
 			if !s.isWorkerOnlineLocked(wkID, wk, now) {
 				continue
 			}
-			if s.workerOnlineUsers[wkID][email] > 0 {
+			ips := s.workerOnlineUserIPs[wkID][email]
+			hasCount := s.workerOnlineUsers[wkID][email] > 0
+			if hasCount || len(ips) > 0 {
 				cp.Online = true
 				name := strings.TrimSpace(wk.Name)
 				if name == "" {
 					name = wkID
 				}
-				onlineWorkers = append(onlineWorkers, name)
+				if !workerSeen[name] {
+					workerSeen[name] = true
+					onlineWorkers = append(onlineWorkers, name)
+				}
+			}
+			for _, rawIP := range ips {
+				if cleanIP := strings.TrimSpace(rawIP); cleanIP != "" {
+					ipSet[cleanIP] = struct{}{}
+				}
 			}
 		}
 		sort.Strings(onlineWorkers)
 		if len(onlineWorkers) > 0 {
 			cp.OnlineWorkers = onlineWorkers
+		}
+		if len(ipSet) > 0 {
+			onlineIPs := make([]string, 0, len(ipSet))
+			for ip := range ipSet {
+				onlineIPs = append(onlineIPs, ip)
+			}
+			sort.Strings(onlineIPs)
+			cp.OnlineIPs = onlineIPs
 		}
 	}
 
@@ -1692,6 +1718,221 @@ func (s *MasterServer) addPendingCertSyncDomainLocked(workerID, domain string) {
 	next := append(existing, dom)
 	sort.Strings(next)
 	s.pendingCertSyncDomains[workerID] = next
+}
+
+// WorkerSummarySnapshot is a lightweight status summary of an Agent Worker for Telegram/API diagnostics.
+type WorkerSummarySnapshot struct {
+	ID               string
+	Name             string
+	Region           string
+	PublicHost       string
+	Online           bool
+	XrayInstalled    bool
+	XrayRunning      bool
+	SingboxInstalled bool
+	SingboxRunning   bool
+	LastError        string
+}
+
+// CertSummarySnapshot summarizes a Master-managed or Worker-local TLS certificate.
+type CertSummarySnapshot struct {
+	Domain     string
+	Source     string // "master" | "worker"
+	WorkerName string
+	DaysLeft   int
+	Method     string
+}
+
+// ListWorkerSummaries returns a sorted list of worker status snapshots.
+func (s *MasterServer) ListWorkerSummaries() []WorkerSummarySnapshot {
+	if s == nil {
+		return nil
+	}
+	now := time.Now()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]WorkerSummarySnapshot, 0, len(s.state.Workers))
+	for wid, wk := range s.state.Workers {
+		if wk == nil {
+			continue
+		}
+		out = append(out, WorkerSummarySnapshot{
+			ID:               wid,
+			Name:             wk.Name,
+			Region:           wk.Region,
+			PublicHost:       wk.PublicHost,
+			Online:           s.isWorkerOnlineLocked(wid, wk, now),
+			XrayInstalled:    wk.XrayInstalled,
+			XrayRunning:      wk.XrayRunning,
+			SingboxInstalled: wk.SingboxInstalled,
+			SingboxRunning:   wk.SingboxRunning,
+			LastError:        strings.TrimSpace(wk.LastError),
+		})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Online != out[j].Online {
+			return out[i].Online
+		}
+		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
+	})
+	return out
+}
+
+// ListCertSummaries returns Master-managed and Worker-local certificates sorted by DaysLeft ascending.
+func (s *MasterServer) ListCertSummaries() []CertSummarySnapshot {
+	if s == nil {
+		return nil
+	}
+	s.mu.RLock()
+	certMgr, metaSnap, providerNames, usageChecker := s.snapshotManagedCertMetaLocked()
+	var out []CertSummarySnapshot
+	for wid, wk := range s.state.Workers {
+		if wk == nil {
+			continue
+		}
+		wName := strings.TrimSpace(wk.Name)
+		if wName == "" {
+			wName = wid
+		}
+		for _, c := range wk.Certs {
+			out = append(out, CertSummarySnapshot{
+				Domain:     c.Domain,
+				Source:     "worker",
+				WorkerName: wName,
+				DaysLeft:   c.DaysLeft,
+				Method:     "worker",
+			})
+		}
+	}
+	s.mu.RUnlock()
+
+	for _, mc := range buildManagedCertInfos(certMgr, metaSnap, providerNames, usageChecker) {
+		out = append(out, CertSummarySnapshot{
+			Domain:   mc.Domain,
+			Source:   "master",
+			DaysLeft: mc.DaysLeft,
+			Method:   mc.Method,
+		})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].DaysLeft != out[j].DaysLeft {
+			return out[i].DaysLeft < out[j].DaysLeft
+		}
+		return strings.ToLower(out[i].Domain) < strings.ToLower(out[j].Domain)
+	})
+	return out
+}
+
+// DispatchRestartCommand finds a matching worker by ID/name and enqueues restart_xray or restart_singbox.
+func (s *MasterServer) DispatchRestartCommand(workerQuery, core string) (string, string, error) {
+	if s == nil {
+		return "", "", fmt.Errorf("agent hub is disabled")
+	}
+	q := strings.ToLower(strings.TrimSpace(workerQuery))
+	if q == "" {
+		return "", "", fmt.Errorf("请指定主机名称或 ID")
+	}
+	now := time.Now()
+	s.mu.Lock()
+	var matchedID string
+	var matchedWk *protocol.WorkerInfo
+	var partialMatches []string
+	for wid, wk := range s.state.Workers {
+		if wk == nil {
+			continue
+		}
+		if strings.EqualFold(wid, q) || strings.EqualFold(strings.TrimSpace(wk.Name), q) {
+			matchedID = wid
+			matchedWk = wk
+			break
+		}
+		if strings.Contains(strings.ToLower(wid), q) || strings.Contains(strings.ToLower(wk.Name), q) {
+			partialMatches = append(partialMatches, wid)
+		}
+	}
+	if matchedWk == nil {
+		if len(partialMatches) == 1 {
+			matchedID = partialMatches[0]
+			matchedWk = s.state.Workers[matchedID]
+		} else if len(partialMatches) > 1 {
+			s.mu.Unlock()
+			return "", "", fmt.Errorf("匹配到多台主机 (%s)，请使用更精确的名称或 ID", strings.Join(partialMatches, ", "))
+		} else {
+			s.mu.Unlock()
+			return "", "", fmt.Errorf("未找到匹配主机 %q", workerQuery)
+		}
+	}
+	wName := strings.TrimSpace(matchedWk.Name)
+	if wName == "" {
+		wName = matchedID
+	}
+	if !s.isWorkerOnlineLocked(matchedID, matchedWk, now) {
+		s.mu.Unlock()
+		return wName, "", fmt.Errorf("主机 %s 当前离线，无法下发重启命令", wName)
+	}
+	normCore := strings.ToLower(strings.TrimSpace(core))
+	action := "restart_xray"
+	switch normCore {
+	case "singbox", "sing-box", "sb":
+		action = "restart_singbox"
+	case "xray", "":
+		if normCore == "" && !matchedWk.XrayInstalled && !matchedWk.XrayRunning && (matchedWk.SingboxInstalled || matchedWk.SingboxRunning) {
+			action = "restart_singbox"
+		}
+	default:
+		s.mu.Unlock()
+		return wName, "", fmt.Errorf("不支持的内核参数 %q（可选 xray / sing-box）", core)
+	}
+	s.enqueuePendingCommandLocked(matchedID, protocol.WorkerCommand{
+		ID:        fmt.Sprintf("tg-%d", time.Now().UnixNano()),
+		Action:    action,
+		CreatedAt: time.Now().UTC(),
+	})
+	s.signalWorkerSessionLocked(matchedID)
+	s.mu.Unlock()
+	return wName, action, nil
+}
+
+// ExecuteWorkerCommandSync dispatches a command to an online WS worker session and awaits its CommandResult.
+func (s *MasterServer) ExecuteWorkerCommandSync(ctx context.Context, workerID string, cmd protocol.WorkerCommand) (protocol.CommandResult, error) {
+	if s == nil {
+		return protocol.CommandResult{}, fmt.Errorf("agent master not initialized")
+	}
+	if strings.TrimSpace(cmd.ID) == "" {
+		cmd.ID = fmt.Sprintf("sync-%d", time.Now().UnixNano())
+	}
+	if cmd.CreatedAt.IsZero() {
+		cmd.CreatedAt = time.Now().UTC()
+	}
+	ch := make(chan protocol.CommandResult, 1)
+
+	s.mu.Lock()
+	wk := s.state.Workers[workerID]
+	sess := s.sessions[workerID]
+	if wk == nil || sess == nil {
+		s.mu.Unlock()
+		return protocol.CommandResult{}, fmt.Errorf("worker %s is not connected via WebSocket", workerID)
+	}
+	if s.cmdWaiters == nil {
+		s.cmdWaiters = make(map[string]chan protocol.CommandResult)
+	}
+	s.cmdWaiters[cmd.ID] = ch
+	s.enqueuePendingCommandLocked(workerID, cmd)
+	sess.signalPush()
+	s.mu.Unlock()
+
+	defer func() {
+		s.mu.Lock()
+		delete(s.cmdWaiters, cmd.ID)
+		s.mu.Unlock()
+	}()
+
+	select {
+	case res := <-ch:
+		return res, nil
+	case <-ctx.Done():
+		return protocol.CommandResult{}, ctx.Err()
+	}
 }
 
 func (s *MasterServer) enqueuePendingCommandLocked(workerID string, cmd protocol.WorkerCommand) int {

@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -279,6 +280,7 @@ func (rt *Router) handleAgentProbeControlPlane(w http.ResponseWriter, r *http.Re
 					if spd, okSpd := m["speedMbps"].(float64); okSpd && spd > 0 {
 						probeMap["speedMbps"] = spd
 					}
+					applyProbeUptimeCounters(existingNodes[id], probeMap, itemOK)
 
 					var storageNet map[string]any
 					exitIP := trimmedStr(m, "exitIp")
@@ -325,6 +327,162 @@ func (rt *Router) handleAgentProbeControlPlane(w http.ResponseWriter, r *http.Re
 
 	w.WriteHeader(capW.status)
 	_, _ = w.Write(raw)
+}
+
+func applyProbeUptimeCounters(existingNode map[string]any, probeMap map[string]any, itemOK bool) {
+	var okCount, totalCount int64
+	if existingNode != nil {
+		if prevProbe, ok := existingNode["probe"].(map[string]any); ok {
+			if prevOK, ok1 := repo.ToInt64(prevProbe["okCount"]); ok1 && prevOK > 0 {
+				okCount = prevOK
+			}
+			if prevTotal, ok2 := repo.ToInt64(prevProbe["totalCount"]); ok2 && prevTotal > 0 {
+				totalCount = prevTotal
+			}
+		}
+	}
+	totalCount++
+	if itemOK {
+		okCount++
+	}
+	if okCount > totalCount {
+		okCount = totalCount
+	}
+	probeMap["okCount"] = okCount
+	probeMap["totalCount"] = totalCount
+	probeMap["uptimePct"] = int(okCount * 100 / totalCount)
+}
+
+// RunScheduledNodeProbe performs a lightweight latency probe across up to 50 enabled nodes and persists uptime/latency stats.
+func (rt *Router) RunScheduledNodeProbe(ctx context.Context) (map[string]any, error) {
+	if rt == nil || rt.data == nil || rt.master == nil {
+		return map[string]any{"probed": 0, "ok": 0}, nil
+	}
+	nodes, err := rt.data.ListRemoteManualNodes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	targets := make([]map[string]any, 0, 50)
+	existingNodes := make(map[string]map[string]any, 50)
+	for _, n := range nodes {
+		if len(targets) >= 50 {
+			break
+		}
+		if en, exists := n["enabled"].(bool); exists && !en {
+			continue
+		}
+		id := trimmedStr(n, "id")
+		rawURL := trimmedStr(n, "url")
+		if id == "" || rawURL == "" {
+			continue
+		}
+		existingNodes[id] = n
+		targets = append(targets, map[string]any{
+			"id":  id,
+			"url": rawURL,
+		})
+	}
+	if len(targets) == 0 {
+		return map[string]any{"probed": 0, "ok": 0}, nil
+	}
+
+	reqBody, err := json.Marshal(map[string]any{
+		"targets":   targets,
+		"mode":      "latency",
+		"timeoutMs": 5000,
+	})
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://in-process/api/v1/probe", bytes.NewReader(reqBody))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	capW := newCaptureResponseWriter()
+	rt.master.ServeInProcessPanel(capW, req)
+	if capW.status < 200 || capW.status >= 300 {
+		return map[string]any{"probed": 0, "ok": 0, "status": capW.status}, nil
+	}
+
+	var payload map[string]any
+	if err := json.Unmarshal(capW.body.Bytes(), &payload); err != nil || payload == nil {
+		return map[string]any{"probed": 0, "ok": 0}, nil
+	}
+	rawResults, _ := payload["results"].([]any)
+	fallbackCore := trimmedStr(payload, "probeCore")
+	now := nowISO()
+	patches := make([]repo.NodeRuntimePatch, 0, len(rawResults))
+	okCount := 0
+
+	for _, item := range rawResults {
+		m, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		id := trimmedStr(m, "id")
+		if id == "" || existingNodes[id] == nil {
+			continue
+		}
+		itemOK, _ := m["ok"].(bool)
+		if itemOK {
+			okCount++
+		}
+		probeMode := trimmedStr(m, "probeMode")
+		status := "error"
+		if itemOK {
+			status = "ok"
+		} else if probeMode == "unsupported" {
+			status = "unsupported"
+		}
+		latency := int64(-1)
+		if itemOK {
+			if lat, hasLat := repo.ToInt64(m["latencyMs"]); hasLat {
+				if lat < 1 {
+					lat = 1
+				}
+				latency = lat
+			} else {
+				latency = 1
+			}
+		}
+		probeMap := map[string]any{
+			"status":   status,
+			"latency":  latency,
+			"mode":     "scheduled",
+			"testedAt": now,
+		}
+		if !itemOK {
+			if errMsg := trimmedStr(m, "error"); errMsg != "" {
+				probeMap["message"] = errMsg
+			}
+		}
+		if probeMode != "" {
+			probeMap["probeMode"] = probeMode
+		}
+		coreEngine := trimmedStr(m, "coreEngine")
+		if coreEngine == "" {
+			coreEngine = fallbackCore
+		}
+		if coreEngine != "" {
+			probeMap["coreEngine"] = coreEngine
+		}
+		applyProbeUptimeCounters(existingNodes[id], probeMap, itemOK)
+		patches = append(patches, repo.NodeRuntimePatch{
+			ID:    id,
+			Probe: probeMap,
+		})
+	}
+	if len(patches) > 0 {
+		if err := rt.data.BatchUpdateNodeRuntime(ctx, patches); err != nil {
+			return nil, err
+		}
+	}
+	return map[string]any{
+		"probed": len(patches),
+		"ok":     okCount,
+	}, nil
 }
 
 func (rt *Router) recordAgentMutationAudit(r *http.Request, subPath string, extra map[string]any) {

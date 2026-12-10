@@ -44,6 +44,17 @@ func normalizeUserSpec(
 	if maxOnlineIPs < 0 {
 		maxOnlineIPs = 0
 	}
+	maxIPAction := strings.ToLower(strings.TrimSpace(req.MaxIPAction))
+	if maxIPAction == "" && existing != nil {
+		maxIPAction = strings.ToLower(strings.TrimSpace(existing.MaxIPAction))
+	}
+	switch maxIPAction {
+	case "", "alert":
+		maxIPAction = "alert"
+	case "disable":
+	default:
+		return nil, fmt.Errorf("invalid maxIpAction %q (use alert or disable)", req.MaxIPAction)
+	}
 
 	var id, createdAt string
 	if existing != nil {
@@ -168,6 +179,7 @@ func normalizeUserSpec(
 		LastResetAt:      lastResetAt,
 		QuotaDisabled:    quotaDisabled,
 		MaxOnlineIPs:     maxOnlineIPs,
+		MaxIPAction:      maxIPAction,
 		Up:               up,
 		Down:             down,
 		SubSync:          subSync,
@@ -316,6 +328,10 @@ func (s *MasterServer) handleUserSubroutes(w http.ResponseWriter, r *http.Reques
 	}
 	if len(parts) == 2 && parts[1] == "reset-traffic" {
 		s.handleResetUserTraffic(w, r, userID)
+		return
+	}
+	if len(parts) == 2 && parts[1] == "kick" {
+		s.handleKickUser(w, r, userID)
 		return
 	}
 
@@ -497,6 +513,98 @@ func (s *MasterServer) handleResetUserTraffic(w http.ResponseWriter, r *http.Req
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":          true,
 		"user":             hydrated,
+		"affectedInbounds": affectedInbounds,
+	})
+}
+
+func (s *MasterServer) handleKickUser(w http.ResponseWriter, r *http.Request, userID string) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	var body struct {
+		Disable bool `json:"disable"`
+	}
+	_ = decodeOptionalJSON(r, &body)
+
+	s.mu.Lock()
+	u, exists := s.state.Users[userID]
+	if !exists {
+		s.mu.Unlock()
+		writeError(w, http.StatusNotFound, "user not found")
+		return
+	}
+	now := time.Now()
+	nowMs := now.UnixMilli()
+	email := strings.TrimSpace(u.Email)
+	effectiveIDs := s.userAuthorizedInboundIDsLocked(u)
+	affectedWorkers := s.affectedWorkersForInboundsLocked(effectiveIDs)
+
+	targetWorkers := make(map[string]struct{}, len(affectedWorkers))
+	for wkID := range affectedWorkers {
+		targetWorkers[wkID] = struct{}{}
+	}
+	for wkID := range s.state.Workers {
+		if email != "" {
+			if s.workerOnlineUserIPs[wkID] != nil {
+				delete(s.workerOnlineUserIPs[wkID], email)
+			}
+			if s.workerOnlineUsers[wkID] != nil {
+				delete(s.workerOnlineUsers[wkID], email)
+			}
+		}
+		if len(targetWorkers) == 0 && s.isWorkerOnlineLocked(wkID, s.state.Workers[wkID], now) {
+			targetWorkers[wkID] = struct{}{}
+		}
+	}
+	delete(s.ipLimitStrikes, u.ID)
+
+	kickedWorkers := 0
+	for wkID := range targetWorkers {
+		wk := s.state.Workers[wkID]
+		if !s.isWorkerOnlineLocked(wkID, wk, now) {
+			continue
+		}
+		s.enqueuePendingCommandLocked(wkID, protocol.WorkerCommand{
+			ID:        fmt.Sprintf("kick-%d-%s", now.UnixNano(), wkID),
+			Action:    "kick_user",
+			Email:     email,
+			Payload:   email,
+			CreatedAt: now.UTC(),
+		})
+		s.signalWorkerSessionLocked(wkID)
+		kickedWorkers++
+	}
+
+	disabledNow := false
+	var affectedInbounds []protocol.InboundSpec
+	if body.Disable {
+		if u.Enable {
+			u.Enable = false
+			disabledNow = true
+			s.bumpWorkersLocked(affectedWorkers, nowMs)
+			affectedInbounds = s.materializedInboundsListLocked(now, effectiveIDs)
+		}
+		u.UpdatedAt = now.UTC().Format(time.RFC3339)
+		if !s.persistOrAbortLocked(w, r) {
+			return
+		}
+	}
+
+	hydrated := s.hydrateUserLocked(u, now)
+	s.mu.Unlock()
+
+	if disabledNow {
+		s.publishPanelEvent(panelTopicAll)
+	} else {
+		s.publishPanelEvent(panelTopicWorkers)
+	}
+	log.Printf("[master] kicked user %s (%s, kickedWorkers=%d, disabled=%v)", hydrated.ID, email, kickedWorkers, body.Disable)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success":          true,
+		"user":             hydrated,
+		"kickedWorkers":    kickedWorkers,
+		"disabled":         body.Disable,
 		"affectedInbounds": affectedInbounds,
 	})
 }

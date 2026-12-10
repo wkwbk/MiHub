@@ -696,6 +696,7 @@ export interface TelegramPushConfig {
   useSharedBot: boolean;
   botToken: string;
   webhookSecret: string;
+  pollingMode?: boolean;
   allowedUserIds: string[];
   allowAllUsers: boolean;
   hasBotToken?: boolean;

@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +21,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/certmgr"
 	"github.com/wkwbk/MiHub/internal/agent/netdiag"
 	"github.com/wkwbk/MiHub/internal/agent/netutil"
+	"github.com/wkwbk/MiHub/internal/agent/probe"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/snimux"
 	"github.com/wkwbk/MiHub/internal/agent/stats"
@@ -252,6 +254,26 @@ func (w *workerRuntime) runStatsLoop(ctx context.Context) {
 			return
 		case <-stTicker.C:
 			now := time.Now()
+			mergedIPs := make(map[string]map[string]struct{})
+			addUserIPs := func(src map[string][]string) {
+				for email, ips := range src {
+					cleanEmail := strings.TrimSpace(email)
+					if cleanEmail == "" || len(ips) == 0 {
+						continue
+					}
+					set := mergedIPs[cleanEmail]
+					if set == nil {
+						set = make(map[string]struct{}, len(ips))
+						mergedIPs[cleanEmail] = set
+					}
+					for _, ip := range ips {
+						if cleanIP := strings.TrimSpace(ip); cleanIP != "" {
+							set[cleanIP] = struct{}{}
+						}
+					}
+				}
+			}
+
 			if w.supervisor != nil {
 				running, _ := w.supervisor.Status()
 				if running && !w.cfg.DryRun {
@@ -261,6 +283,29 @@ func (w *workerRuntime) runStatsLoop(ctx context.Context) {
 					} else if !stats.IsEmpty(rep) {
 						w.deltaBuf.Add(rep)
 						w.onlineTracker.RecordTrafficUsers(rep, now)
+					}
+
+					emailSet := make(map[string]struct{})
+					if rep != nil {
+						for email := range rep.Users {
+							if e := strings.TrimSpace(email); e != "" {
+								emailSet[e] = struct{}{}
+							}
+						}
+					}
+					for email := range w.onlineTracker.Snapshot(now) {
+						if e := strings.TrimSpace(email); e != "" {
+							emailSet[e] = struct{}{}
+						}
+					}
+					if len(emailSet) > 0 {
+						emails := make([]string, 0, len(emailSet))
+						for e := range emailSet {
+							emails = append(emails, e)
+						}
+						if xrayIPs, ipErr := stats.QueryXrayOnlineIPsGRPC(ctx, w.cfg.XrayAPI, emails); ipErr == nil && len(xrayIPs) > 0 {
+							addUserIPs(xrayIPs)
+						}
 					}
 				}
 			}
@@ -276,17 +321,34 @@ func (w *workerRuntime) runStatsLoop(ctx context.Context) {
 							w.deltaBuf.Add(sbRep)
 						}
 						w.onlineTracker.SetLiveCounts(activeUsers, now)
-						w.onlineIPsMu.Lock()
-						w.latestOnlineIPs = userIPs
-						w.onlineIPsMu.Unlock()
+						addUserIPs(userIPs)
 					}
 				} else {
 					w.onlineTracker.SetLiveCounts(nil, now)
-					w.onlineIPsMu.Lock()
-					w.latestOnlineIPs = nil
-					w.onlineIPsMu.Unlock()
 				}
 			}
+
+			var finalIPs map[string][]string
+			if len(mergedIPs) > 0 {
+				finalIPs = make(map[string][]string, len(mergedIPs))
+				for email, set := range mergedIPs {
+					if len(set) == 0 {
+						continue
+					}
+					list := make([]string, 0, len(set))
+					for ip := range set {
+						list = append(list, ip)
+					}
+					sort.Strings(list)
+					finalIPs[email] = list
+				}
+				if len(finalIPs) == 0 {
+					finalIPs = nil
+				}
+			}
+			w.onlineIPsMu.Lock()
+			w.latestOnlineIPs = finalIPs
+			w.onlineIPsMu.Unlock()
 		}
 	}
 }
@@ -454,6 +516,84 @@ func (w *workerRuntime) runCommandLoop(ctx context.Context) {
 					case w.wakeRetryCfgCh <- struct{}{}:
 					default:
 					}
+				}
+			case "reality_scan":
+				var req protocol.RealityScanRequest
+				if err := json.Unmarshal([]byte(c.Payload), &req); err != nil {
+					res.OK = false
+					res.Message = fmt.Sprintf("invalid reality_scan payload: %v", err)
+					break
+				}
+				scanCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+				mode := strings.ToLower(strings.TrimSpace(req.Mode))
+				if mode == "" {
+					if strings.TrimSpace(req.Target) != "" && len(req.Targets) == 0 {
+						mode = "single"
+					} else {
+						mode = "discover"
+					}
+				}
+				var outPayload map[string]any
+				if mode == "single" {
+					r, err := probe.ScanRealityTarget(scanCtx, req.Target, req.SNI, req.Xver, req.AllowPrivate)
+					cancel()
+					if err != nil {
+						res.OK = false
+						res.Message = err.Error()
+						break
+					}
+					outPayload = map[string]any{
+						"mode":    "single",
+						"result":  r,
+						"results": []protocol.RealityScanResult{r},
+					}
+				} else {
+					inputs := req.Targets
+					if len(inputs) == 0 && strings.TrimSpace(req.Target) != "" {
+						inputs = []string{req.Target}
+					}
+					results, filteredCF := probe.ScanRealityCandidatesWithStats(scanCtx, inputs, req.AllowPrivate)
+					cancel()
+					outPayload = map[string]any{
+						"mode":               "discover",
+						"results":            results,
+						"filteredCloudflare": filteredCF,
+					}
+				}
+				if rawData, err := json.Marshal(outPayload); err != nil {
+					res.OK = false
+					res.Message = err.Error()
+				} else {
+					res.OK = true
+					res.Message = "reality_scan completed"
+					res.Data = string(rawData)
+				}
+			case "kick_user":
+				targetEmail := strings.TrimSpace(c.Payload)
+				if targetEmail == "" {
+					targetEmail = strings.TrimSpace(c.Email)
+				}
+				closedCount := 0
+				var kickErr error
+				if targetEmail != "" && w.sbSupervisor != nil {
+					sbRunning, _ := w.sbSupervisor.Status()
+					if sbRunning && !w.cfg.DryRun {
+						closedCount, kickErr = w.sbTracker.KickUserConnections(ctx, targetEmail)
+					}
+				}
+				if targetEmail != "" {
+					w.onlineIPsMu.Lock()
+					if w.latestOnlineIPs != nil {
+						delete(w.latestOnlineIPs, targetEmail)
+					}
+					w.onlineIPsMu.Unlock()
+				}
+				if kickErr != nil {
+					res.OK = false
+					res.Message = kickErr.Error()
+				} else {
+					res.OK = true
+					res.Message = fmt.Sprintf("kicked user %s (closed %d sing-box connection(s))", targetEmail, closedCount)
 				}
 			default:
 				res.OK = false

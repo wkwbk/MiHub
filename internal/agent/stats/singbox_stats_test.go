@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -175,5 +176,37 @@ func TestNormalizeClientIPAndPollWithIPs(t *testing.T) {
 	}
 	if len(userIPs["alice"]) != 2 {
 		t.Fatalf("expected 2 unique IP groups (1 IPv6 /64 + 1 IPv4), got %v", userIPs["alice"])
+	}
+}
+
+func TestSingboxTrackerKickUserConnections(t *testing.T) {
+	var deleted []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/connections" {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"connections": []map[string]any{
+					{"id": "conn-a1", "metadata": map[string]any{"user": "alice"}},
+					{"id": "conn-b1", "metadata": map[string]any{"user": "bob"}},
+					{"id": "conn-a2", "metadata": map[string]any{"user": "alice"}},
+				},
+			})
+			return
+		}
+		if r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/connections/") {
+			deleted = append(deleted, strings.TrimPrefix(r.URL.Path, "/connections/"))
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+
+	tracker := NewSingboxTracker(srv.URL)
+	closed, err := tracker.KickUserConnections(context.Background(), "alice")
+	if err != nil {
+		t.Fatalf("KickUserConnections failed: %v", err)
+	}
+	if closed != 2 || len(deleted) != 2 || deleted[0] != "conn-a1" || deleted[1] != "conn-a2" {
+		t.Fatalf("expected 2 alice connections closed, got closed=%d deleted=%v", closed, deleted)
 	}
 }

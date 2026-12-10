@@ -1,6 +1,8 @@
 package agent
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
@@ -633,6 +635,37 @@ func (s *MasterServer) handleRealityScan(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	var fallbackReason string
+	if workerID := strings.TrimSpace(req.WorkerID); workerID != "" {
+		if payloadBytes, err := json.Marshal(req); err == nil {
+			scanCtx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+			cmdRes, cmdErr := s.ExecuteWorkerCommandSync(scanCtx, workerID, protocol.WorkerCommand{
+				Action:  "reality_scan",
+				Payload: string(payloadBytes),
+			})
+			cancel()
+			if cmdErr == nil && cmdRes.OK && strings.TrimSpace(cmdRes.Data) != "" {
+				var out map[string]any
+				if jsonErr := json.Unmarshal([]byte(cmdRes.Data), &out); jsonErr == nil && out != nil {
+					out["success"] = true
+					out["executedOn"] = "worker"
+					out["workerId"] = workerID
+					writeJSON(w, http.StatusOK, out)
+					return
+				} else if jsonErr != nil {
+					fallbackReason = jsonErr.Error()
+				}
+			} else if cmdErr != nil {
+				fallbackReason = cmdErr.Error()
+			} else if cmdRes.Message != "" {
+				fallbackReason = cmdRes.Message
+			}
+			if fallbackReason != "" {
+				log.Printf("[master] reality_scan worker %s fallback to master: %s", workerID, fallbackReason)
+			}
+		}
+	}
+
 	mode := strings.ToLower(strings.TrimSpace(req.Mode))
 	if mode == "" {
 		if strings.TrimSpace(req.Target) != "" && len(req.Targets) == 0 {
@@ -648,12 +681,17 @@ func (s *MasterServer) handleRealityScan(w http.ResponseWriter, r *http.Request)
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{
-			"success": true,
-			"mode":    "single",
-			"result":  res,
-			"results": []protocol.RealityScanResult{res},
-		})
+		out := map[string]any{
+			"success":    true,
+			"mode":       "single",
+			"result":     res,
+			"results":    []protocol.RealityScanResult{res},
+			"executedOn": "master",
+		}
+		if fallbackReason != "" {
+			out["fallbackReason"] = fallbackReason
+		}
+		writeJSON(w, http.StatusOK, out)
 		return
 	}
 
@@ -662,12 +700,17 @@ func (s *MasterServer) handleRealityScan(w http.ResponseWriter, r *http.Request)
 		inputs = []string{req.Target}
 	}
 	results, filteredCloudflare := probe.ScanRealityCandidatesWithStats(r.Context(), inputs, req.AllowPrivate)
-	writeJSON(w, http.StatusOK, map[string]any{
+	out := map[string]any{
 		"success":            true,
 		"mode":               "discover",
 		"results":            results,
 		"filteredCloudflare": filteredCloudflare,
-	})
+		"executedOn":         "master",
+	}
+	if fallbackReason != "" {
+		out["fallbackReason"] = fallbackReason
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *MasterServer) handleUUID(w http.ResponseWriter, r *http.Request) {

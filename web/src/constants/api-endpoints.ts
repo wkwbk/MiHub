@@ -165,6 +165,7 @@ export const AGENT_PATHS = {
   user: (id: string) => `${API_ENDPOINTS.AGENT_USERS}/${encodeURIComponent(id)}`,
   userToggle: (id: string) => `${API_ENDPOINTS.AGENT_USERS}/${encodeURIComponent(id)}/toggle`,
   userResetTraffic: (id: string) => `${API_ENDPOINTS.AGENT_USERS}/${encodeURIComponent(id)}/reset-traffic`,
+  userKick: (id: string) => `${API_ENDPOINTS.AGENT_USERS}/${encodeURIComponent(id)}/kick`,
 
   host: (id: string) => `${API_ENDPOINTS.AGENT_HOSTS}/${encodeURIComponent(id)}`,
   hostToggle: (id: string) => `${API_ENDPOINTS.AGENT_HOSTS}/${encodeURIComponent(id)}/toggle`,

@@ -2041,6 +2041,7 @@ func (s *MasterServer) recordWorkerTrafficLocked(
 func (s *MasterServer) evaluateWorkerOnlineIPLimitsLocked(
 	req *protocol.WorkerHeartbeatRequest,
 	now time.Time,
+	bumpedWorkers map[string]struct{},
 	pendingAlerts *[]heartbeatPendingAlert,
 ) {
 	if len(req.OnlineUserIPs) == 0 {
@@ -2073,11 +2074,40 @@ func (s *MasterServer) evaluateWorkerOnlineIPLimitsLocked(
 			sort.Strings(uniqueIPs)
 			s.ipLimitStrikes[u.ID]++
 			if s.ipLimitStrikes[u.ID] >= 2 {
+				body := fmt.Sprintf("用户 %s 当前全网活跃 IP 数 %d（上限 %d）：%s", u.Email, len(uniqueIPs), u.MaxOnlineIPs, strings.Join(uniqueIPs, ", "))
+				if strings.EqualFold(strings.TrimSpace(u.MaxIPAction), "disable") {
+					u.Enable = false
+					u.UpdatedAt = now.UTC().Format(time.RFC3339)
+					delete(s.ipLimitStrikes, u.ID)
+					affected := s.affectedWorkersForInboundsLocked(s.userAuthorizedInboundIDsLocked(u))
+					for wkID := range affected {
+						if bumpedWorkers != nil {
+							bumpedWorkers[wkID] = struct{}{}
+						}
+						if s.workerOnlineUserIPs[wkID] != nil {
+							delete(s.workerOnlineUserIPs[wkID], u.Email)
+						}
+						if s.workerOnlineUsers[wkID] != nil {
+							delete(s.workerOnlineUsers[wkID], u.Email)
+						}
+						if wk := s.state.Workers[wkID]; s.isWorkerOnlineLocked(wkID, wk, now) {
+							s.enqueuePendingCommandLocked(wkID, protocol.WorkerCommand{
+								ID:        fmt.Sprintf("kick-maxip-%d-%s", now.UnixNano(), wkID),
+								Action:    "kick_user",
+								Email:     u.Email,
+								Payload:   u.Email,
+								CreatedAt: now.UTC(),
+							})
+							s.signalWorkerSessionLocked(wkID)
+						}
+					}
+					body += "（已按策略自动停用并踢下线）"
+				}
 				*pendingAlerts = append(*pendingAlerts, heartbeatPendingAlert{
 					key:       "maxip:" + u.ID,
 					eventType: "max_ip_alert",
 					title:     fmt.Sprintf("并发 IP 超限告警 · %s", u.Email),
-					body:      fmt.Sprintf("用户 %s 当前全网活跃 IP 数 %d（上限 %d）：%s", u.Email, len(uniqueIPs), u.MaxOnlineIPs, strings.Join(uniqueIPs, ", ")),
+					body:      body,
 				})
 			}
 		} else {
@@ -2190,8 +2220,8 @@ func (s *MasterServer) processWorkerTelemetry(req *protocol.WorkerHeartbeatReque
 
 	bumpedWorkers := make(map[string]struct{})
 	s.recordWorkerTrafficLocked(wk, req, now, nowMs, bumpedWorkers, &pendingAlerts)
-	// Evaluate per-user concurrent online IP limit across all online workers (2 consecutive over-limit strikes -> alert)
-	s.evaluateWorkerOnlineIPLimitsLocked(req, now, &pendingAlerts)
+	// Evaluate per-user concurrent online IP limit across all online workers (2 consecutive over-limit strikes -> alert/auto-disable)
+	s.evaluateWorkerOnlineIPLimitsLocked(req, now, bumpedWorkers, &pendingAlerts)
 
 	if len(bumpedWorkers) > 0 {
 		s.bumpWorkersLocked(bumpedWorkers, nowMs)

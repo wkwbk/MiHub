@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -189,4 +190,49 @@ func (s *SingboxTracker) PollWithIPs(ctx context.Context) (*protocol.TrafficRepo
 	}
 
 	return report, activeUsers, userIPs, nil
+}
+
+// KickUserConnections lists active connections from sing-box Clash API and closes those belonging to email.
+func (s *SingboxTracker) KickUserConnections(ctx context.Context, email string) (int, error) {
+	target := strings.TrimSpace(email)
+	if target == "" {
+		return 0, nil
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.baseURL+"/connections", nil)
+	if err != nil {
+		return 0, err
+	}
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
+		return 0, fmt.Errorf("sing-box clash_api /connections HTTP %d", resp.StatusCode)
+	}
+	var payload clashConnectionsResp
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&payload); err != nil {
+		return 0, fmt.Errorf("decode sing-box connections: %w", err)
+	}
+	closed := 0
+	for _, conn := range payload.Connections {
+		if conn.ID == "" || !strings.EqualFold(strings.TrimSpace(conn.Metadata.User), target) {
+			continue
+		}
+		delReq, err := http.NewRequestWithContext(ctx, http.MethodDelete, s.baseURL+"/connections/"+url.PathEscape(conn.ID), nil)
+		if err != nil {
+			continue
+		}
+		delResp, err := s.client.Do(delReq)
+		if err != nil {
+			continue
+		}
+		_, _ = io.Copy(io.Discard, io.LimitReader(delResp.Body, 4<<10))
+		_ = delResp.Body.Close()
+		if delResp.StatusCode >= 200 && delResp.StatusCode < 300 {
+			closed++
+		}
+	}
+	return closed, nil
 }

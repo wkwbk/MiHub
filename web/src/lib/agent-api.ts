@@ -184,6 +184,10 @@ export function resetAgentUserTraffic<T = unknown>(id: string, payload: unknown)
   return postJSON<T>(AGENT_PATHS.userResetTraffic(id), payload);
 }
 
+export function kickAgentUser<T = unknown>(id: string, payload: { disable?: boolean } = {}): Promise<T> {
+  return postJSON<T>(AGENT_PATHS.userKick(id), payload);
+}
+
 export function deleteAgentUser<T = unknown>(id: string): Promise<T> {
   return withNodeSyncNotify(request<T>(AGENT_PATHS.user(id), { method: 'DELETE' }));
 }

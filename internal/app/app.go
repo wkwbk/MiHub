@@ -396,6 +396,7 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		},
 		router.DispatchPanelNotification,
 	)
+	cronScheduler.ConfigureProbeHook(router.RunScheduledNodeProbe)
 
 	baseLn, err := net.Listen("tcp", a.opts.ListenAddr)
 	if err != nil {
@@ -435,6 +436,7 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	a.startHTTPGenerationLocked(tlsCfg)
 	master.StartWatchers(runCtx)
 	cronScheduler.Start(runCtx)
+	go router.StartTelegramPolling(runCtx)
 	cleanupOwnedLog = false
 	a.mu.Unlock()
 

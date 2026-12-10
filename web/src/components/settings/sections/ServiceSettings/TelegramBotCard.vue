@@ -348,6 +348,20 @@ async function syncPushBot(): Promise<void> {
         />
       </div>
 
+      <!-- Optional Long Polling Mode -->
+      <div class="flex items-center justify-between gap-6 rounded-md border border-line bg-inset/60 px-4 py-3">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <label class="block text-sm font-medium text-fg">{{ t('settings.telegramPollingMode') }}</label>
+          <SettingHelpTip :content="t('settings.telegramPollingModeHint')" />
+        </div>
+        <Switch
+          :model-value="Boolean(telegramPushConfig.pollingMode)"
+          class="shrink-0"
+          data-testid="telegram-polling-mode-switch"
+          @update:model-value="(val) => updatePushConfig({ pollingMode: Boolean(val) })"
+        />
+      </div>
+
       <!-- Webhook URL -->
       <CopyableInput
         :button-text="copyStatus?.key === 'webhook' ? copyStatus.message : t('actions.copy')"

@@ -53,8 +53,41 @@ var telegramBotCommands = []telegramBotCommand{
 	{Command: "refresh", Description: "刷新订阅缓存"},
 	{Command: "backup", Description: "触发云端备份"},
 	{Command: "rotate", Description: "轮换订阅 Token"},
+	{Command: "workers", Description: "查看代理主机状态"},
+	{Command: "certs", Description: "查看 TLS 证书有效期"},
+	{Command: "restart", Description: "重启主机代理内核"},
 	{Command: "id", Description: "查看当前用户与聊天 ID"},
 	{Command: "help", Description: "帮助说明"},
+}
+
+// WorkerSummary describes an Agent Worker host for Telegram operational commands.
+type WorkerSummary struct {
+	ID               string
+	Name             string
+	Region           string
+	PublicHost       string
+	Online           bool
+	XrayInstalled    bool
+	XrayRunning      bool
+	SingboxInstalled bool
+	SingboxRunning   bool
+	LastError        string
+}
+
+// CertSummary describes a Master-managed or Worker-local certificate for /certs.
+type CertSummary struct {
+	Domain     string
+	Source     string // "master" | "worker"
+	WorkerName string
+	DaysLeft   int
+	Method     string
+}
+
+// AgentOps exposes Agent Hub host/cert inspection and remote restart operations to the Telegram service.
+type AgentOps interface {
+	ListWorkerSummaries() []WorkerSummary
+	ListCertSummaries() []CertSummary
+	DispatchRestartCommand(workerQuery, core string) (workerName, action string, err error)
 }
 
 // Deps supplies repository, scheduler, backup, and callback dependencies to the Telegram service.
@@ -64,6 +97,7 @@ type Deps struct {
 	Cache                   *repo.CacheRepo
 	Backup                  *backup.Service
 	Cron                    *cron.Scheduler
+	Agent                   AgentOps
 	PublicURL               string
 	Logger                  *log.Logger
 	OutboundPolicy          netutil.OutboundPolicy
@@ -79,6 +113,7 @@ type Service struct {
 	cache                   *repo.CacheRepo
 	backup                  *backup.Service
 	cron                    *cron.Scheduler
+	agent                   AgentOps
 	publicURL               string
 	logger                  *log.Logger
 	outboundPolicy          netutil.OutboundPolicy
@@ -94,6 +129,7 @@ func NewService(deps Deps) *Service {
 		cache:                   deps.Cache,
 		backup:                  deps.Backup,
 		cron:                    deps.Cron,
+		agent:                   deps.Agent,
 		publicURL:               deps.PublicURL,
 		logger:                  deps.Logger,
 		outboundPolicy:          deps.OutboundPolicy,
@@ -480,12 +516,22 @@ func (s *Service) HandleTelegramSetup(w http.ResponseWriter, r *http.Request) {
 		"commands": telegramBotCommands,
 	})
 
+	pollingEnabled := isTelegramPollingEnabled(settingsMain, tgCfg) || httpx.ToBoolFlag(body["pollingMode"])
 	origin := auth.ResolvePublicOrRequestOrigin(r, s.publicURL)
 	isHTTPS := strings.HasPrefix(strings.ToLower(origin), "https://")
 	validSecret := tgWebhookSecretRe.MatchString(webhookSecret)
 
 	var whRes tgAPIResult
-	if isHTTPS && validSecret {
+	if pollingEnabled {
+		_ = callTelegramBotAPI(r.Context(), client, baseURL, botToken, "deleteWebhook", map[string]any{
+			"drop_pending_updates": false,
+		})
+		whRes = tgAPIResult{
+			Ok:      true,
+			Skipped: true,
+			Error:   "Long Polling mode active (webhook disabled)",
+		}
+	} else if isHTTPS && validSecret {
 		whRes = callTelegramBotAPI(r.Context(), client, baseURL, botToken, "setWebhook", map[string]any{
 			"url":          strings.TrimRight(origin, "/") + "/api/telegram/webhook",
 			"secret_token": webhookSecret,
@@ -638,6 +684,27 @@ func (s *Service) HandleTelegramWebhook(w http.ResponseWriter, r *http.Request) 
 	}
 
 	botToken := resolveInteractiveBotToken(settingsMain, tgCfg, nil)
+	s.processTelegramUpdate(r, body, settingsMain, tgCfg, botToken)
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func isTelegramPollingEnabled(settingsMain, tgCfg map[string]any) bool {
+	if tgCfg != nil && httpx.ToBoolFlag(tgCfg["pollingMode"]) {
+		return true
+	}
+	if settingsMain != nil && httpx.ToBoolFlag(settingsMain["telegramBotPolling"]) {
+		return true
+	}
+	return false
+}
+
+func (s *Service) processTelegramUpdate(r *http.Request, body, settingsMain, tgCfg map[string]any, botToken string) {
+	ctx := context.Background()
+	if r != nil {
+		ctx = r.Context()
+	} else {
+		r = (&http.Request{}).WithContext(ctx)
+	}
 
 	if cb, ok := body["callback_query"].(map[string]any); ok && cb != nil {
 		cbID := httpx.TrimmedStr(cb, "id")
@@ -648,23 +715,20 @@ func (s *Service) HandleTelegramWebhook(w http.ResponseWriter, r *http.Request) 
 		chatID := AnyIDToString(chat["id"])
 		msgID, _ := repo.ToInt64(msg["message_id"])
 		if allowed, reason := checkTelegramUserAllowed(userID, tgCfg); !allowed {
-			s.answerTelegramCallback(r.Context(), botToken, cbID, reason, true)
-			httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true})
+			s.answerTelegramCallback(ctx, botToken, cbID, reason, true)
 			return
 		}
 		dataCmd := httpx.TrimmedStr(cb, "data")
 		if chatID != "" && dataCmd != "" {
 			s.handleTelegramCallbackQuery(r, cbID, chatID, userID, msgID, dataCmd, botToken, settingsMain, tgCfg)
 		} else {
-			s.answerTelegramCallback(r.Context(), botToken, cbID, "", false)
+			s.answerTelegramCallback(ctx, botToken, cbID, "", false)
 		}
-		httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true})
 		return
 	}
 
 	msg, _ := body["message"].(map[string]any)
 	if msg == nil {
-		httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true})
 		return
 	}
 	from, _ := msg["from"].(map[string]any)
@@ -672,21 +736,18 @@ func (s *Service) HandleTelegramWebhook(w http.ResponseWriter, r *http.Request) 
 	userID := AnyIDToString(from["id"])
 	chatID := AnyIDToString(chat["id"])
 	if userID == "" || chatID == "" {
-		httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true})
 		return
 	}
 
 	if allowed, reason := checkTelegramUserAllowed(userID, tgCfg); !allowed {
 		if botToken != "" {
-			_ = s.sendTelegramHTML(r.Context(), botToken, chatID, "⛔ "+html.EscapeString(reason))
+			_ = s.sendTelegramHTML(ctx, botToken, chatID, "⛔ "+html.EscapeString(reason))
 		}
-		httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true})
 		return
 	}
 
 	if msg["document"] != nil {
-		s.tgHandleDocumentMessage(r.Context(), botToken, chatID, userID, msg, tgCfg)
-		httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true})
+		s.tgHandleDocumentMessage(ctx, botToken, chatID, userID, msg, tgCfg)
 		return
 	}
 
@@ -695,12 +756,112 @@ func (s *Service) HandleTelegramWebhook(w http.ResponseWriter, r *http.Request) 
 		text = strings.TrimSpace(httpx.StrVal(msg, "caption"))
 	}
 	if text == "" {
-		httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true})
 		return
 	}
 
 	s.dispatchTelegramText(r, chatID, userID, text, botToken, settingsMain, tgCfg)
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// PollOnce performs a single Telegram getUpdates request and processes any received updates.
+func (s *Service) PollOnce(ctx context.Context, offset int64, timeoutSec int) (int64, error) {
+	if s == nil || s.settings == nil {
+		return offset, nil
+	}
+	settingsMain, _, err := s.settings.GetMap(ctx, repo.SettingsKeyMain)
+	if err != nil {
+		return offset, err
+	}
+	tgCfg, _ := settingsMain["telegramPushConfig"].(map[string]any)
+	if tgCfg == nil || !httpx.ToBoolFlag(tgCfg["enabled"]) || !isTelegramPollingEnabled(settingsMain, tgCfg) {
+		return offset, nil
+	}
+	botToken := resolveInteractiveBotToken(settingsMain, tgCfg, nil)
+	if botToken == "" {
+		return offset, nil
+	}
+
+	if timeoutSec < 0 {
+		timeoutSec = 0
+	}
+	client := s.telegramHTTPClient(time.Duration(timeoutSec+10) * time.Second)
+	res := callTelegramBotAPI(ctx, client, s.telegramBaseURL(), botToken, "getUpdates", map[string]any{
+		"offset":          offset,
+		"timeout":         timeoutSec,
+		"allowed_updates": []string{"message", "callback_query"},
+	})
+	if !res.Ok {
+		return offset, fmt.Errorf("getUpdates failed: %s", res.Error)
+	}
+	rawMap, _ := res.Raw.(map[string]any)
+	updates, _ := rawMap["result"].([]any)
+	nextOffset := offset
+	for _, rawUpd := range updates {
+		upd, ok := rawUpd.(map[string]any)
+		if !ok || upd == nil {
+			continue
+		}
+		if uid, ok := repo.ToInt64(upd["update_id"]); ok && uid >= nextOffset {
+			nextOffset = uid + 1
+		}
+		s.processTelegramUpdate((&http.Request{}).WithContext(ctx), upd, settingsMain, tgCfg, botToken)
+	}
+	return nextOffset, nil
+}
+
+// StartPolling runs a background Telegram Long Polling loop when pollingMode is enabled in settings.
+func (s *Service) StartPolling(ctx context.Context) {
+	if s == nil || s.settings == nil {
+		return
+	}
+	var offset int64
+	deletedForToken := ""
+	for {
+		if ctx.Err() != nil {
+			return
+		}
+		settingsMain, _, err := s.settings.GetMap(ctx, repo.SettingsKeyMain)
+		if err != nil {
+			select {
+			case <-time.After(5 * time.Second):
+				continue
+			case <-ctx.Done():
+				return
+			}
+		}
+		tgCfg, _ := settingsMain["telegramPushConfig"].(map[string]any)
+		enabled := tgCfg != nil && httpx.ToBoolFlag(tgCfg["enabled"]) && isTelegramPollingEnabled(settingsMain, tgCfg)
+		botToken := resolveInteractiveBotToken(settingsMain, tgCfg, nil)
+		if !enabled || botToken == "" {
+			deletedForToken = ""
+			select {
+			case <-time.After(5 * time.Second):
+				continue
+			case <-ctx.Done():
+				return
+			}
+		}
+
+		if deletedForToken != botToken {
+			_ = callTelegramBotAPI(ctx, s.telegramHTTPClient(8*time.Second), s.telegramBaseURL(), botToken, "deleteWebhook", map[string]any{
+				"drop_pending_updates": false,
+			})
+			deletedForToken = botToken
+		}
+
+		nextOffset, pollErr := s.PollOnce(ctx, offset, 25)
+		if pollErr != nil {
+			if s.logger != nil {
+				s.logger.Printf("[telegram] polling warn: %v", pollErr)
+			}
+			select {
+			case <-time.After(5 * time.Second):
+			case <-ctx.Done():
+				return
+			}
+			continue
+		}
+		offset = nextOffset
+	}
 }
 
 func (s *Service) dispatchTelegramText(r *http.Request, chatID, userID, text, botToken string, settingsMain, tgCfg map[string]any) {
@@ -1144,6 +1305,115 @@ func (s *Service) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 				}
 			}
 			reply(msg)
+		case "/workers":
+			if s.agent == nil {
+				reply("⚠️ Agent Hub 未启用")
+				return
+			}
+			workers := s.agent.ListWorkerSummaries()
+			if len(workers) == 0 {
+				reply("🖥️ 当前暂无接入的代理主机")
+				return
+			}
+			var lines []string
+			onlineCnt := 0
+			for _, wk := range workers {
+				if wk.Online {
+					onlineCnt++
+				}
+				icon := "🟢"
+				if !wk.Online {
+					icon = "🔴"
+				}
+				name := strings.TrimSpace(wk.Name)
+				if name == "" {
+					name = wk.ID
+				}
+				meta := []string{}
+				if wk.Region != "" {
+					meta = append(meta, wk.Region)
+				}
+				if wk.XrayInstalled {
+					if wk.XrayRunning {
+						meta = append(meta, "Xray✓")
+					} else {
+						meta = append(meta, "Xray✗")
+					}
+				}
+				if wk.SingboxInstalled {
+					if wk.SingboxRunning {
+						meta = append(meta, "sing-box✓")
+					} else {
+						meta = append(meta, "sing-box✗")
+					}
+				}
+				line := fmt.Sprintf("%s <b>%s</b> (<code>%s</code>)", icon, html.EscapeString(name), html.EscapeString(wk.ID))
+				if len(meta) > 0 {
+					line += " · " + html.EscapeString(strings.Join(meta, " "))
+				}
+				if wk.LastError != "" {
+					errSnip := wk.LastError
+					if len([]rune(errSnip)) > 80 {
+						errSnip = tgTruncateRunes(errSnip, 80)
+					}
+					line += "\n   ⚠️ " + html.EscapeString(errSnip)
+				}
+				lines = append(lines, line)
+			}
+			reply(fmt.Sprintf("🖥️ <b>主机状态（在线 %d / 总计 %d）</b>\n\n%s", onlineCnt, len(workers), strings.Join(lines, "\n")))
+		case "/certs":
+			if s.agent == nil {
+				reply("⚠️ Agent Hub 未启用")
+				return
+			}
+			certs := s.agent.ListCertSummaries()
+			if len(certs) == 0 {
+				reply("🔐 当前暂无托管或主机 TLS 证书记录")
+				return
+			}
+			var lines []string
+			limit := len(certs)
+			if limit > 25 {
+				limit = 25
+			}
+			for _, c := range certs[:limit] {
+				icon := "🟢"
+				if c.DaysLeft < 0 {
+					icon = "🔴"
+				} else if c.DaysLeft <= 7 {
+					icon = "🟡"
+				}
+				src := "Master"
+				if c.Source == "worker" && c.WorkerName != "" {
+					src = "Worker:" + c.WorkerName
+				}
+				lines = append(lines, fmt.Sprintf("%s <code>%s</code> · <b>%d 天</b> (%s)", icon, html.EscapeString(c.Domain), c.DaysLeft, html.EscapeString(src)))
+			}
+			reply("🔐 <b>TLS 证书状态</b>\n\n" + strings.Join(lines, "\n"))
+		case "/restart":
+			if !isTelegramAdminCommandAllowed(userID, chatID, settingsMain, tgCfg) {
+				reply("⛔ 仅管理员可执行此命令")
+				return
+			}
+			if s.agent == nil {
+				reply("⚠️ Agent Hub 未启用")
+				return
+			}
+			if len(args) == 0 {
+				reply("❓ 用法: <code>/restart &lt;主机名称或ID&gt; [xray|singbox]</code>")
+				return
+			}
+			workerQuery := args[0]
+			coreArg := ""
+			if len(args) > 1 {
+				coreArg = args[1]
+			}
+			wName, action, err := s.agent.DispatchRestartCommand(workerQuery, coreArg)
+			if err != nil {
+				reply("❌ 重启指令下发失败: " + html.EscapeString(err.Error()))
+				return
+			}
+			reply(fmt.Sprintf("🔄 已向主机 <b>%s</b> 下发 <code>%s</code> 指令", html.EscapeString(wName), html.EscapeString(action)))
 		case "/cancel":
 			reply("已取消当前操作")
 		default:

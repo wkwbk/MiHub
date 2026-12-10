@@ -967,6 +967,26 @@ export default {
         description: 'Re-enable them on the sources page to include them again.',
         action: 'Manage sources',
       },
+      agentOfflineWorkers: {
+        title: '{count} worker host(s) offline',
+        description: 'Offline hosts cannot receive config updates and their inbound nodes may be unreachable.',
+        action: 'View hosts',
+      },
+      agentCoreErrors: {
+        title: '{count} online worker(s) reported core errors',
+        description: 'Xray or sing-box runtime errors detected. Check worker logs in Agent Hub.',
+        action: 'Inspect hosts',
+      },
+      agentExpiringCerts: {
+        title: '{count} TLS certificate(s) expiring soon',
+        description: 'Managed or worker TLS certificates have <= 7 days remaining. Check auto-renewal.',
+        action: 'Manage certs',
+      },
+      backupErrors: {
+        title: '{count} cloud backup target(s) failed',
+        description: 'Recent WebDAV or Cloudflare R2 backup failed. Check credentials and connectivity.',
+        action: 'Check backups',
+      },
     },
     guide: {
       title: 'Guide',
@@ -1819,6 +1839,9 @@ export default {
     telegramPublicAccess: 'Public access (high risk)',
     telegramPublicAccessHint:
       'Only enable this when you explicitly need to allow any Telegram user. When enabled, an empty allowlist no longer blocks requests.',
+    telegramPollingMode: 'Long Polling Mode',
+    telegramPollingModeHint:
+      'Enable when the panel has no public HTTPS URL (e.g. behind NAT). Polls Telegram getUpdates directly and disables Webhook.',
     telegramWebhookUrlHint: 'Telegram sends updates to this address.',
     telegramSetWebhookLink: 'setWebhook link',
     telegramSetWebhookHint:
@@ -3277,8 +3300,10 @@ export default {
       viewLinksTip: 'View node links & QR code',
       activeWorkersTip: 'Active hosts: {hosts}',
       onlineNowTip: 'Currently online',
+      onlineIpsTip: 'Online IPs ({count}): {ips}',
       onlineBadge: 'Online',
       maxIpTip: 'Global concurrent IP limit ≤ {count}',
+      maxIpDisableTip: 'Global concurrent IP limit ≤ {count} (auto-disable & kick when exceeded)',
       editScopeTip: 'Click to configure inbound authorization scope',
       scopeAll: 'All · {count}',
       scopeWorkers: 'By Host · {count}',
@@ -3299,6 +3324,11 @@ export default {
       moreActionsAria: 'More actions for user {email}',
       copyAllLinks: 'Copy All Links',
       resetUserTraffic: 'Reset User Traffic',
+      kickBtn: 'Kick Offline',
+      kickDisableBtn: 'Kick & Disable',
+      kickSuccess: 'Kicked active sessions for {email} ({count} host(s))',
+      kickDisabledSuccess: 'Kicked {email} offline and disabled user',
+      kickFailed: 'Failed to kick user offline',
       deleteUser: 'Delete User',
       authorizedCount: 'Authorized {count} inbound nodes',
       linksModalFallbackTitle: 'Authorized Nodes & Share Links',
@@ -3883,6 +3913,8 @@ export default {
         invalidCert: 'Invalid Cert',
         chainWarning: '(<{bytes} B Warning)',
         pick: 'Use',
+        executedOnWorker: 'Worker Probed',
+        executedOnMaster: 'Master Probed',
         close: 'Close',
       },
       routingProfile: {
@@ -3974,6 +4006,9 @@ export default {
         resetDayHint: 'Day (0 = off, 1–28 auto-resets)',
         maxOnlineIpsLabel: 'Max Concurrent IPs',
         maxOnlineIpsHint: 'IPs (0 = unlimited, deduplicated across online workers)',
+        maxIpActionLabel: 'When Limit Exceeded',
+        maxIpActionAlert: 'Alert Only',
+        maxIpActionDisable: 'Auto-Disable & Kick',
         expiryLabel: 'Expiry Time',
         uuidLabel: 'Shared UUID',
         uuidPlaceholder: 'Leave empty to auto-generate (VLESS / VMess / TUIC)',

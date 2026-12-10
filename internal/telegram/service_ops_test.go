@@ -1,0 +1,171 @@
+package telegram_test
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/wkwbk/MiHub/internal/db"
+	"github.com/wkwbk/MiHub/internal/repo"
+	"github.com/wkwbk/MiHub/internal/telegram"
+)
+
+type fakeAgentOps struct {
+	mu           sync.Mutex
+	workers      []telegram.WorkerSummary
+	certs        []telegram.CertSummary
+	restartCalls []string
+}
+
+func (f *fakeAgentOps) ListWorkerSummaries() []telegram.WorkerSummary {
+	return f.workers
+}
+
+func (f *fakeAgentOps) ListCertSummaries() []telegram.CertSummary {
+	return f.certs
+}
+
+func (f *fakeAgentOps) DispatchRestartCommand(workerQuery, core string) (string, string, error) {
+	f.mu.Lock()
+	f.restartCalls = append(f.restartCalls, workerQuery+":"+core)
+	f.mu.Unlock()
+	action := "restart_xray"
+	if core == "singbox" || core == "sing-box" {
+		action = "restart_singbox"
+	}
+	return "JP-Edge-01", action, nil
+}
+
+func TestTelegramOpsCommandsAndLongPolling(t *testing.T) {
+	ctx := context.Background()
+	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "tg.db"))
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer database.Close()
+
+	settings := repo.NewSettingsRepo(database)
+	cache := repo.NewCacheRepo(database)
+	data := repo.NewDataRepo(database)
+
+	if err := settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
+		"telegramPushConfig": map[string]any{
+			"enabled":        true,
+			"useSharedBot":   false,
+			"botToken":       "999999:test-token",
+			"pollingMode":    true,
+			"allowedUserIds": []string{"10001"},
+		},
+	}); err != nil {
+		t.Fatalf("PutJSON: %v", err)
+	}
+
+	var (
+		mu       sync.Mutex
+		sentMsgs []string
+		pollStep int
+	)
+	mockTG := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&payload)
+		parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+		method := parts[len(parts)-1]
+		w.Header().Set("Content-Type", "application/json")
+		switch method {
+		case "getUpdates":
+			mu.Lock()
+			pollStep++
+			step := pollStep
+			mu.Unlock()
+			if step == 1 {
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"ok": true,
+					"result": []any{
+						map[string]any{
+							"update_id": 100,
+							"message": map[string]any{
+								"from": map[string]any{"id": 10001},
+								"chat": map[string]any{"id": 10001},
+								"text": "/workers",
+							},
+						},
+						map[string]any{
+							"update_id": 101,
+							"message": map[string]any{
+								"from": map[string]any{"id": 10001},
+								"chat": map[string]any{"id": 10001},
+								"text": "/certs",
+							},
+						},
+						map[string]any{
+							"update_id": 102,
+							"message": map[string]any{
+								"from": map[string]any{"id": 10001},
+								"chat": map[string]any{"id": 10001},
+								"text": "/restart jp singbox",
+							},
+						},
+					},
+				})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": []any{}})
+		case "sendMessage":
+			mu.Lock()
+			sentMsgs = append(sentMsgs, payload["text"].(string))
+			mu.Unlock()
+			_, _ = w.Write([]byte(`{"ok":true,"result":{"message_id":1}}`))
+		default:
+			_, _ = w.Write([]byte(`{"ok":true,"result":true}`))
+		}
+	}))
+	defer mockTG.Close()
+
+	agentOps := &fakeAgentOps{
+		workers: []telegram.WorkerSummary{
+			{ID: "wk-jp", Name: "JP-Edge-01", Region: "JP", Online: true, XrayInstalled: true, XrayRunning: true, SingboxInstalled: true, SingboxRunning: true},
+			{ID: "wk-us", Name: "US-Edge-02", Region: "US", Online: false, LastError: "dial timeout"},
+		},
+		certs: []telegram.CertSummary{
+			{Domain: "*.edge.example.com", Source: "master", DaysLeft: 5},
+			{Domain: "node.example.com", Source: "worker", WorkerName: "JP-Edge-01", DaysLeft: 60},
+		},
+	}
+
+	svc := telegram.NewService(telegram.Deps{
+		Settings:    settings,
+		Data:        data,
+		Cache:       cache,
+		Agent:       agentOps,
+		TestBaseURL: mockTG.URL,
+	})
+
+	nextOffset, err := svc.PollOnce(ctx, 0, 0)
+	if err != nil {
+		t.Fatalf("PollOnce failed: %v", err)
+	}
+	if nextOffset != 103 {
+		t.Fatalf("expected nextOffset=103, got %d", nextOffset)
+	}
+
+	mu.Lock()
+	joined := strings.Join(sentMsgs, "\n---\n")
+	mu.Unlock()
+	if !strings.Contains(joined, "JP-Edge-01") || !strings.Contains(joined, "在线 1 / 总计 2") {
+		t.Fatalf("expected /workers output in sent messages, got:\n%s", joined)
+	}
+	if !strings.Contains(joined, "*.edge.example.com") || !strings.Contains(joined, "5 天") {
+		t.Fatalf("expected /certs output in sent messages, got:\n%s", joined)
+	}
+	if !strings.Contains(joined, "restart_singbox") {
+		t.Fatalf("expected /restart confirmation in sent messages, got:\n%s", joined)
+	}
+	if len(agentOps.restartCalls) != 1 || agentOps.restartCalls[0] != "jp:singbox" {
+		t.Fatalf("expected DispatchRestartCommand called with jp:singbox, got %+v", agentOps.restartCalls)
+	}
+}

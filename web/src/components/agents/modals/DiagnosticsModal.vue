@@ -51,14 +51,28 @@ const probeMode = ref<'latency' | 'geo' | 'speed'>('latency');
 const probeCoreEngine = ref('');
 const probing = ref(false);
 const probeResults = ref<ProbeResult[]>([]);
+const shareLinkToNodeId = ref<Map<string, string>>(new Map());
 
 function loadAgentInboundsToProbe() {
   const links: string[] = [];
+  const idMap = new Map<string, string>();
   for (const ib of props.inbounds) {
-    for (const c of ib.clients || []) {
-      if (c.enable && c.shareLink) links.push(c.shareLink);
+    const clients = ib.clients || [];
+    if (clients.length > 0) {
+      for (const c of clients) {
+        if (c.enable && c.shareLink) {
+          const cleanLink = c.shareLink.trim();
+          links.push(cleanLink);
+          idMap.set(cleanLink, `agent:${ib.id}:${c.id}`);
+        }
+      }
+    } else if (ib.enabled && ib.shareLink) {
+      const cleanLink = ib.shareLink.trim();
+      links.push(cleanLink);
+      idMap.set(cleanLink, `agent:${ib.id}`);
     }
   }
+  shareLinkToNodeId.value = idMap;
   if (links.length === 0) {
     emit('flash', t('agents.modals.diagnostics.noEnabledNodes'), true);
     return;
@@ -83,7 +97,7 @@ async function runProbe() {
       results?: ProbeResult[];
       error?: string;
     }>({
-      targets: lines.map((url, idx) => ({ id: `t-${idx}`, url })),
+      targets: lines.map((url, idx) => ({ id: shareLinkToNodeId.value.get(url) || `t-${idx}`, url })),
       timeoutMs: probeMode.value === 'speed' ? 10000 : 5000,
       mode: probeMode.value,
       engine: probeEngine.value === 'auto' ? '' : probeEngine.value,

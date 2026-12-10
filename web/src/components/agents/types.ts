@@ -576,8 +576,10 @@ export interface UserSpec {
   lastResetAt?: number;
   quotaDisabled?: boolean;
   maxOnlineIps?: number;
+  maxIpAction?: 'alert' | 'disable' | string;
   online?: boolean;
   onlineWorkers?: string[];
+  onlineIps?: string[];
   up?: number;
   down?: number;
   subSync: boolean;

@@ -25,6 +25,8 @@ const (
 	r2LockKey            = "mihub_r2_backup_lock"
 	maintenanceLockKey   = "mihub_maintenance_lock"
 	lastMaintenanceKey   = "mihub_last_maintenance_at"
+	autoProbeLockKey     = "mihub_auto_probe_lock"
+	lastAutoProbeKey     = "mihub_last_auto_probe_at"
 	maintenanceThrottle  = 6 * time.Hour
 	cronLockTTL          = 10 * time.Minute
 )
@@ -41,6 +43,7 @@ type Deps struct {
 	Backup         *backup.Service
 	RotateToken    func(ctx context.Context, force bool, source string) (map[string]any, int)
 	PanelNotify    func(ctx context.Context, settingsMain map[string]any, eventType, title, htmlBody, plainBody string) bool
+	Probe          func(ctx context.Context) (map[string]any, error)
 	Logger         *log.Logger
 	OutboundPolicy netutil.OutboundPolicy
 }
@@ -73,6 +76,15 @@ func (s *Scheduler) ConfigureHooks(
 	}
 	if panelNotify != nil {
 		s.deps.PanelNotify = panelNotify
+	}
+}
+
+// ConfigureProbeHook attaches the post-construction node probe runner used by scheduled light probes.
+func (s *Scheduler) ConfigureProbeHook(fn func(ctx context.Context) (map[string]any, error)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if fn != nil {
+		s.deps.Probe = fn
 	}
 }
 
@@ -169,6 +181,11 @@ func (s *Scheduler) Start(ctx context.Context) {
 			if maint {
 				if _, err := s.RunMaintenance(runCtx, false); err != nil && runCtx.Err() == nil && s.deps.Logger != nil {
 					s.deps.Logger.Printf("[cron] maintenance slot error: %v", err)
+				}
+			}
+			if tickTime.UTC().Minute() == 0 && s.shouldRunAutoProbe(runCtx, tickTime, loadSettingsMain) {
+				if _, err := s.RunProbe(runCtx, false); err != nil && runCtx.Err() == nil && s.deps.Logger != nil {
+					s.deps.Logger.Printf("[cron] auto probe slot error: %v", err)
 				}
 			}
 		}
@@ -610,6 +627,7 @@ func (s *Scheduler) RunBackupForTarget(ctx context.Context, force bool, target s
 		executedTargets []map[string]any
 		skipReasons     []string
 		errList         []error
+		failedDetails   []string
 		attempted       int
 	)
 
@@ -637,6 +655,7 @@ func (s *Scheduler) RunBackupForTarget(ctx context.Context, force bool, target s
 			if lockErr != nil {
 				targets[sp.name] = map[string]any{"success": false, "skipped": false, "error": lockErr.Error()}
 				errList = append(errList, lockErr)
+				failedDetails = append(failedDetails, fmt.Sprintf("• %s: %s", strings.ToUpper(sp.name), lockErr.Error()))
 				attempted++
 				continue
 			}
@@ -658,6 +677,7 @@ func (s *Scheduler) RunBackupForTarget(ctx context.Context, force bool, target s
 			}
 			targets[sp.name] = map[string]any{"success": false, "skipped": false, "error": runErr.Error()}
 			errList = append(errList, runErr)
+			failedDetails = append(failedDetails, fmt.Sprintf("• %s: %s", strings.ToUpper(sp.name), runErr.Error()))
 			continue
 		}
 
@@ -669,6 +689,21 @@ func (s *Scheduler) RunBackupForTarget(ctx context.Context, force bool, target s
 		}
 		targets[sp.name] = targetOut
 		executedTargets = append(executedTargets, targetOut)
+	}
+
+	if len(errList) > 0 {
+		s.mu.Lock()
+		panelNotifyFn := s.deps.PanelNotify
+		s.mu.Unlock()
+		if panelNotifyFn != nil {
+			plainMsg := "云端定时备份失败：\n" + strings.Join(failedDetails, "\n")
+			htmlLines := make([]string, 0, len(failedDetails))
+			for _, d := range failedDetails {
+				htmlLines = append(htmlLines, html.EscapeString(d))
+			}
+			htmlMsg := "⚠️ <b>定时云端备份失败</b>\n" + strings.Join(htmlLines, "\n")
+			_ = panelNotifyFn(ctx, settingsMain, "backup_failed", "定时云端备份失败", htmlMsg, plainMsg)
+		}
 	}
 
 	if attempted > 0 && len(errList) == attempted {
@@ -819,6 +854,79 @@ func (s *Scheduler) RunMaintenance(ctx context.Context, force bool) (map[string]
 		"optimized":         true,
 		"timestamp":         nowStr,
 	}, nil
+}
+
+func (s *Scheduler) shouldRunAutoProbe(ctx context.Context, now time.Time, loadSettings func() (map[string]any, bool)) bool {
+	settingsMain, ok := loadSettings()
+	if !ok {
+		return false
+	}
+	enabled, _ := settingsMain["autoProbeEnabled"].(bool)
+	if !enabled {
+		return false
+	}
+	intervalHours := int64(6)
+	if h, ok := repo.ToInt64(settingsMain["autoProbeIntervalHours"]); ok && h >= 1 {
+		intervalHours = h
+	}
+	if s.deps.Cache != nil {
+		var tsStr string
+		if found, err := s.deps.Cache.GetJSON(ctx, lastAutoProbeKey, &tsStr); err == nil && found && tsStr != "" {
+			if lastT, pErr := parseFlexibleTime(tsStr); pErr == nil {
+				if now.Sub(lastT) < time.Duration(intervalHours)*time.Hour-time.Minute {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
+// RunProbe executes the configured light node probe when enabled (or when force=true).
+func (s *Scheduler) RunProbe(ctx context.Context, force bool) (map[string]any, error) {
+	s.mu.Lock()
+	probeFn := s.deps.Probe
+	s.mu.Unlock()
+	if probeFn == nil {
+		return map[string]any{"success": true, "task": "probe", "skipped": true, "reason": "probe_not_configured"}, nil
+	}
+	if !force && s.deps.Settings != nil {
+		settingsMain, _, err := s.deps.Settings.GetMap(ctx, repo.SettingsKeyMain)
+		if err == nil {
+			if en, _ := settingsMain["autoProbeEnabled"].(bool); !en {
+				return map[string]any{"success": true, "task": "probe", "skipped": true, "reason": "disabled"}, nil
+			}
+		}
+	}
+	if s.deps.Cache != nil {
+		acquired, lockErr := s.deps.Cache.AcquireLock(ctx, autoProbeLockKey, cronLockTTL)
+		if lockErr != nil {
+			return nil, lockErr
+		}
+		if !acquired {
+			return map[string]any{"success": true, "task": "probe", "skipped": true, "reason": "lock_held"}, nil
+		}
+		defer func() { _ = s.deps.Cache.Delete(context.Background(), autoProbeLockKey) }()
+	}
+	res, err := probeFn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	nowStr := time.Now().UTC().Format(time.RFC3339)
+	if s.deps.Cache != nil {
+		_ = s.deps.Cache.PutJSON(ctx, lastAutoProbeKey, nowStr, nil)
+	}
+	out := map[string]any{
+		"success":   true,
+		"task":      "probe",
+		"skipped":   false,
+		"forced":    force,
+		"timestamp": nowStr,
+	}
+	for k, v := range res {
+		out[k] = v
+	}
+	return out, nil
 }
 
 // RunRotateToken invokes subscription token rotation when enabled/due or forced.

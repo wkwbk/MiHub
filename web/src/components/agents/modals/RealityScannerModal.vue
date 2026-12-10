@@ -12,6 +12,7 @@ const MLDSA65_MIN_CERT_CHAIN_BYTES = 3500;
 const props = defineProps<{
   show: boolean;
   mldsa65Enabled?: boolean;
+  workerId?: string;
 }>();
 
 const emit = defineEmits<{
@@ -25,6 +26,7 @@ const loading = ref(Boolean(props.show));
 const query = ref('');
 const results = ref<RealityScanResult[]>([]);
 const filteredCloudflare = ref(0);
+const executedOn = ref<'worker' | 'master' | ''>('');
 let scanSeq = 0;
 
 async function runDiscover(customInput?: string) {
@@ -32,6 +34,7 @@ async function runDiscover(customInput?: string) {
   loading.value = true;
   results.value = [];
   filteredCloudflare.value = 0;
+  executedOn.value = '';
   try {
     const tokens = (customInput ?? query.value)
       .split(/[\s,;]+/)
@@ -41,12 +44,15 @@ async function runDiscover(customInput?: string) {
       success: boolean;
       results?: RealityScanResult[];
       filteredCloudflare?: number;
+      executedOn?: string;
       error?: string;
     }>({
       mode: 'discover',
       targets: tokens.length > 0 ? tokens : undefined,
+      workerId: props.workerId || undefined,
     });
     if (seq !== scanSeq) return;
+    executedOn.value = res.executedOn === 'worker' ? 'worker' : res.executedOn === 'master' ? 'master' : '';
     if (res.success) {
       const rawResults = res.results || [];
       const nonCloudflare = rawResults.filter((row) => !row.cloudflare);
@@ -76,6 +82,7 @@ watch(
       loading.value = false;
       results.value = [];
       filteredCloudflare.value = 0;
+      executedOn.value = '';
     }
   },
   { immediate: true },
@@ -86,7 +93,25 @@ watch(
   <Dialog :open="show" @update:open="(val) => emit('update:show', val)">
     <DialogContent :aria-describedby="undefined" size="4xl">
       <DialogHeader>
-        <DialogTitle>{{ t('agents.modals.realityScanner.title') }}</DialogTitle>
+        <div class="flex flex-wrap items-center gap-2">
+          <DialogTitle>{{ t('agents.modals.realityScanner.title') }}</DialogTitle>
+          <span
+            v-if="executedOn"
+            :class="
+              executedOn === 'worker'
+                ? 'border-status-success-border bg-status-success-bg text-status-success'
+                : 'border-line bg-inset text-fg-muted'
+            "
+            class="inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-medium"
+            data-testid="reality-scan-executed-on"
+          >
+            {{
+              executedOn === 'worker'
+                ? t('agents.modals.realityScanner.executedOnWorker')
+                : t('agents.modals.realityScanner.executedOnMaster')
+            }}
+          </span>
+        </div>
         <p class="text-xs text-fg-muted mt-0.5">
           {{ t('agents.modals.realityScanner.subtitle') }}
         </p>

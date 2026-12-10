@@ -16,10 +16,17 @@ import {
   Share2,
   Trash2,
   Users,
+  UserX,
   X,
 } from '@lucide/vue';
 import { formatBytes } from '@/core/utils/format-utils.js';
-import { batchAgentUsers, deleteAgentUser, resetAgentUserTraffic, toggleAgentUser } from '@/lib/agent-api.js';
+import {
+  batchAgentUsers,
+  deleteAgentUser,
+  kickAgentUser,
+  resetAgentUserTraffic,
+  toggleAgentUser,
+} from '@/lib/agent-api.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
@@ -193,6 +200,30 @@ async function toggleUserEnable(user: UserSpec) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
   } finally {
     togglingUserId.value = '';
+  }
+}
+
+const kickingUserId = ref('');
+
+async function kickUser(user: UserSpec, disable = false) {
+  kickingUserId.value = user.id;
+  try {
+    const res = await kickAgentUser<{ success: boolean; kickedWorkers?: number; error?: string }>(user.id, { disable });
+    if (!res.success) {
+      emit('flash', res.error || t('agents.users.kickFailed'), true);
+      return;
+    }
+    emit(
+      'flash',
+      disable
+        ? t('agents.users.kickDisabledSuccess', { email: user.email })
+        : t('agents.users.kickSuccess', { email: user.email, count: res.kickedWorkers ?? 0 }),
+    );
+    emit('refresh');
+  } catch (err) {
+    emit('flash', err instanceof Error ? err.message : String(err), true);
+  } finally {
+    kickingUserId.value = '';
   }
 }
 
@@ -524,11 +555,28 @@ async function copyAllLinks(user: UserSpec) {
                       }}{{ (u.onlineWorkers || []).length > 1 ? ` · ${u.onlineWorkers?.length}` : '' }}
                     </span>
                     <span
+                      v-if="(u.onlineIps || []).length > 0"
+                      :title="
+                        t('agents.users.onlineIpsTip', {
+                          count: u.onlineIps!.length,
+                          ips: u.onlineIps!.join(', '),
+                        })
+                      "
+                      class="px-1.5 py-0.5 rounded border border-sky-500/30 bg-sky-500/10 text-sky-400 font-mono text-[10px]"
+                      data-testid="user-online-ips-badge"
+                    >
+                      {{ u.onlineIps!.length }} IP
+                    </span>
+                    <span
                       v-if="(u.maxOnlineIps || 0) > 0"
-                      :title="t('agents.users.maxIpTip', { count: u.maxOnlineIps })"
+                      :title="
+                        u.maxIpAction === 'disable'
+                          ? t('agents.users.maxIpDisableTip', { count: u.maxOnlineIps })
+                          : t('agents.users.maxIpTip', { count: u.maxOnlineIps })
+                      "
                       class="px-1.5 py-0.5 rounded border border-line bg-hover text-fg-muted font-mono text-[10px]"
                     >
-                      ≤ {{ u.maxOnlineIps }} IP
+                      ≤ {{ u.maxOnlineIps }} IP{{ u.maxIpAction === 'disable' ? ' · 停用' : '' }}
                     </span>
                   </div>
                   <span v-if="u.note" class="text-[11px] text-fg-muted truncate max-w-60">
@@ -686,6 +734,31 @@ async function copyAllLinks(user: UserSpec) {
                       >
                         <RotateCcw />
                         {{ t('agents.users.resetUserTraffic') }}
+                      </button>
+                      <button
+                        :disabled="kickingUserId === u.id"
+                        class="more-menu-item"
+                        data-testid="user-kick-btn"
+                        type="button"
+                        @click="
+                          close();
+                          kickUser(u, false);
+                        "
+                      >
+                        <UserX />
+                        {{ t('agents.users.kickBtn') }}
+                      </button>
+                      <button
+                        :disabled="kickingUserId === u.id"
+                        class="more-menu-item"
+                        type="button"
+                        @click="
+                          close();
+                          kickUser(u, true);
+                        "
+                      >
+                        <UserX />
+                        {{ t('agents.users.kickDisableBtn') }}
                       </button>
                       <div class="more-menu-separator" />
                       <button

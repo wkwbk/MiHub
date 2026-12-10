@@ -219,6 +219,7 @@ func NewRouter(opts RouterOptions) *Router {
 		Cache:                   opts.Cache,
 		Backup:                  opts.Backup,
 		Cron:                    opts.Cron,
+		Agent:                   newAgentTelegramOps(opts.Master),
 		PublicURL:               opts.PublicURL,
 		Logger:                  effectiveLogger,
 		OutboundPolicy:          opts.OutboundPolicy,
@@ -409,4 +410,71 @@ func NewRouter(opts RouterOptions) *Router {
 // ServeHTTP implements http.Handler.
 func (rt *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	rt.handler.ServeHTTP(w, r)
+}
+
+// StartTelegramPolling starts the optional Telegram Bot Long Polling loop in the background.
+func (rt *Router) StartTelegramPolling(ctx context.Context) {
+	if rt == nil || rt.telegram == nil {
+		return
+	}
+	rt.telegram.StartPolling(ctx)
+}
+
+type agentTelegramOps struct {
+	master *agent.MasterServer
+}
+
+func newAgentTelegramOps(master *agent.MasterServer) telegram.AgentOps {
+	if master == nil {
+		return nil
+	}
+	return &agentTelegramOps{master: master}
+}
+
+func (a *agentTelegramOps) ListWorkerSummaries() []telegram.WorkerSummary {
+	if a == nil || a.master == nil {
+		return nil
+	}
+	raw := a.master.ListWorkerSummaries()
+	out := make([]telegram.WorkerSummary, 0, len(raw))
+	for _, item := range raw {
+		out = append(out, telegram.WorkerSummary{
+			ID:               item.ID,
+			Name:             item.Name,
+			Region:           item.Region,
+			PublicHost:       item.PublicHost,
+			Online:           item.Online,
+			XrayInstalled:    item.XrayInstalled,
+			XrayRunning:      item.XrayRunning,
+			SingboxInstalled: item.SingboxInstalled,
+			SingboxRunning:   item.SingboxRunning,
+			LastError:        item.LastError,
+		})
+	}
+	return out
+}
+
+func (a *agentTelegramOps) ListCertSummaries() []telegram.CertSummary {
+	if a == nil || a.master == nil {
+		return nil
+	}
+	raw := a.master.ListCertSummaries()
+	out := make([]telegram.CertSummary, 0, len(raw))
+	for _, item := range raw {
+		out = append(out, telegram.CertSummary{
+			Domain:     item.Domain,
+			Source:     item.Source,
+			WorkerName: item.WorkerName,
+			DaysLeft:   item.DaysLeft,
+			Method:     item.Method,
+		})
+	}
+	return out
+}
+
+func (a *agentTelegramOps) DispatchRestartCommand(workerQuery, core string) (string, string, error) {
+	if a == nil || a.master == nil {
+		return "", "", nil
+	}
+	return a.master.DispatchRestartCommand(workerQuery, core)
 }

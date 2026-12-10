@@ -54,6 +54,7 @@ const form = reactive({
   totalGBInput: 0,
   resetDay: 0,
   maxOnlineIps: 0,
+  maxIpAction: 'alert' as 'alert' | 'disable',
   expiryLocal: '',
   inboundScope: 'manual' as UserInboundScope,
   allowedWorkerIds: [] as string[],
@@ -157,6 +158,7 @@ function initForm() {
     form.totalGBInput = u.totalGB ? Number((u.totalGB / BYTES_PER_GB).toFixed(2)) : 0;
     form.resetDay = u.resetDay || 0;
     form.maxOnlineIps = u.maxOnlineIps || 0;
+    form.maxIpAction = u.maxIpAction === 'disable' ? 'disable' : 'alert';
     form.expiryLocal = toDatetimeLocal(u.expiryTime || 0);
     form.inboundScope = u.inboundScope || 'manual';
     form.allowedWorkerIds = [...(u.allowedWorkerIds || [])];
@@ -175,6 +177,7 @@ function initForm() {
   form.totalGBInput = 0;
   form.resetDay = 0;
   form.maxOnlineIps = 0;
+  form.maxIpAction = 'alert';
   form.expiryLocal = '';
   form.inboundScope = 'manual';
   form.allowedWorkerIds = [];
@@ -268,6 +271,7 @@ async function submitUser() {
       totalGB: form.totalGBInput > 0 ? Math.round(form.totalGBInput * BYTES_PER_GB) : 0,
       resetDay: Math.max(0, Math.min(28, Math.trunc(Number(form.resetDay) || 0))),
       maxOnlineIps: Math.max(0, Math.trunc(Number(form.maxOnlineIps) || 0)),
+      maxIpAction: form.maxIpAction,
       expiryTime: fromDatetimeLocal(form.expiryLocal),
       inboundScope: form.inboundScope,
       allowedWorkerIds: form.inboundScope === 'workers' ? form.allowedWorkerIds : [],
@@ -424,6 +428,29 @@ async function submitUser() {
                   <span class="text-[11px] text-fg-muted">{{ t('agents.modals.userEditor.maxOnlineIpsHint') }}</span>
                 </div>
               </label>
+
+              <div
+                v-if="(form.maxOnlineIps || 0) > 0"
+                class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5"
+              >
+                <span class="text-fg-muted sm:text-right">{{ t('agents.modals.userEditor.maxIpActionLabel') }}</span>
+                <Select
+                  :model-value="form.maxIpAction"
+                  @update:model-value="
+                    (val) => {
+                      form.maxIpAction = val === 'disable' ? 'disable' : 'alert';
+                    }
+                  "
+                >
+                  <SelectTrigger class="w-full sm:w-56" data-testid="user-max-ip-action-select" size="sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="alert">{{ t('agents.modals.userEditor.maxIpActionAlert') }}</SelectItem>
+                    <SelectItem value="disable">{{ t('agents.modals.userEditor.maxIpActionDisable') }}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
 
               <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
                 <span class="text-fg-muted sm:text-right">{{ t('agents.modals.userEditor.expiryLabel') }}</span>
