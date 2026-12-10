@@ -22,8 +22,8 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/certmgr"
 	"github.com/wkwbk/MiHub/internal/agent/netdiag"
 	"github.com/wkwbk/MiHub/internal/agent/netutil"
-	"github.com/wkwbk/MiHub/internal/agent/probe"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/agent/realityscan"
 	"github.com/wkwbk/MiHub/internal/agent/snimux"
 	"github.com/wkwbk/MiHub/internal/agent/stats"
 	"github.com/wkwbk/MiHub/internal/agent/sysmon"
@@ -544,7 +544,7 @@ func (w *workerRuntime) runCommandLoop(ctx context.Context) {
 				}
 				var outPayload map[string]any
 				if mode == "single" {
-					r, err := probe.ScanRealityTarget(scanCtx, req.Target, req.SNI, req.Xver, req.AllowPrivate)
+					r, err := realityscan.ScanRealityTarget(scanCtx, req.Target, req.SNI, req.Xver, req.AllowPrivate)
 					cancel()
 					if err != nil {
 						res.OK = false
@@ -561,7 +561,7 @@ func (w *workerRuntime) runCommandLoop(ctx context.Context) {
 					if len(inputs) == 0 && strings.TrimSpace(req.Target) != "" {
 						inputs = []string{req.Target}
 					}
-					results, filteredCF := probe.ScanRealityCandidatesWithStats(scanCtx, inputs, req.AllowPrivate)
+					results, filteredCF := realityscan.ScanRealityCandidatesWithStats(scanCtx, inputs, req.AllowPrivate)
 					cancel()
 					outPayload = map[string]any{
 						"mode":               "discover",

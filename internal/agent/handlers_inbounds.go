@@ -15,6 +15,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/cores"
 	"github.com/wkwbk/MiHub/internal/agent/probe"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/agent/realityscan"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
 )
 
@@ -676,7 +677,7 @@ func (s *MasterServer) handleRealityScan(w http.ResponseWriter, r *http.Request)
 	}
 
 	if mode == "single" {
-		res, err := probe.ScanRealityTarget(r.Context(), req.Target, req.SNI, req.Xver, req.AllowPrivate)
+		res, err := realityscan.ScanRealityTarget(r.Context(), req.Target, req.SNI, req.Xver, req.AllowPrivate)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
@@ -699,7 +700,7 @@ func (s *MasterServer) handleRealityScan(w http.ResponseWriter, r *http.Request)
 	if len(inputs) == 0 && strings.TrimSpace(req.Target) != "" {
 		inputs = []string{req.Target}
 	}
-	results, filteredCloudflare := probe.ScanRealityCandidatesWithStats(r.Context(), inputs, req.AllowPrivate)
+	results, filteredCloudflare := realityscan.ScanRealityCandidatesWithStats(r.Context(), inputs, req.AllowPrivate)
 	out := map[string]any{
 		"success":            true,
 		"mode":               "discover",
