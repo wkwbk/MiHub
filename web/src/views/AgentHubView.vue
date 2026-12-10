@@ -59,7 +59,7 @@ import HostOverridesTab from '@/components/agents/HostOverridesTab.vue';
 import GlobalOutboundsTab from '@/components/agents/GlobalOutboundsTab.vue';
 import RoutingProfilesTab from '@/components/agents/RoutingProfilesTab.vue';
 import { BLURRED_IP_CLASS, getPublicHostText, HIDE_IP_STORAGE_KEY } from '@/components/agents/constants.js';
-import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
+import { useAgentEventStream } from '@/composables/useAgentEventStream.js';
 import { useScrollableTabs } from '@/composables/useScrollableTabs.js';
 import { useLazyModals } from '@/composables/useLazyModal.js';
 import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
@@ -282,12 +282,6 @@ function toggleHidePublicIp() {
   writeRawPreference(HIDE_IP_STORAGE_KEY, hidePublicIp.value ? '1' : '0');
 }
 
-const sseStatus = ref<'connected' | 'reconnecting' | 'paused'>('paused');
-const isPageVisible = ref(typeof document === 'undefined' ? true : document.visibilityState === 'visible');
-let eventSource: EventSource | null = null;
-let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-let reconnectDelayMs = 2000;
-let hasEverConnected = false;
 let unmounted = false;
 let resourceRefreshAbortController: AbortController | null = null;
 let bootAbortController: AbortController | null = null;
@@ -343,10 +337,6 @@ const anyModalOpen = computed(
     qrModalOpen.value ||
     deleteWorkerModalOpen.value ||
     netdiagModalOpen.value,
-);
-
-const shouldStream = computed(
-  () => initialLoaded.value && liveEnabled.value && Boolean(endpoint.value) && isPageVisible.value,
 );
 
 const onlineWorkers = computed(() => workers.value.filter((w) => w.online));
@@ -795,106 +785,15 @@ async function revalidateOnReturn() {
   }
 }
 
-function closeEventStream() {
-  if (reconnectTimer !== null) {
-    clearTimeout(reconnectTimer);
-    reconnectTimer = null;
-  }
-  if (eventSource) {
-    eventSource.close();
-    eventSource = null;
-  }
-  if (!shouldStream.value || unmounted) {
-    sseStatus.value = 'paused';
-  }
-}
-
-function connectEventStream() {
-  closeEventStream();
-  if (!shouldStream.value || unmounted || typeof EventSource === 'undefined') {
-    sseStatus.value = 'paused';
-    return;
-  }
-
-  sseStatus.value = 'reconnecting';
-  const es = new EventSource(API_ENDPOINTS.AGENT_EVENTS, { withCredentials: true });
-  eventSource = es;
-
-  es.addEventListener('ready', (evt: MessageEvent<string>) => {
-    if (eventSource !== es || unmounted) return;
-    const wasReconnecting = hasEverConnected;
-    hasEverConnected = true;
-    reconnectDelayMs = 2000;
-    sseStatus.value = 'connected';
-    try {
-      const parsed = JSON.parse(evt.data) as AgentPanelStreamEvent;
-      applyStreamWorkers(parsed);
-    } catch {
-      // ignore malformed frame
-    }
-    if (wasReconnecting && !anyModalOpen.value && isPageVisible.value) {
-      void silentRefreshResources();
-    }
-  });
-
-  es.addEventListener('update', (evt: MessageEvent<string>) => {
-    if (eventSource !== es || unmounted) return;
-    sseStatus.value = 'connected';
-    try {
-      const parsed = JSON.parse(evt.data) as AgentPanelStreamEvent;
-      applyStreamWorkers(parsed);
-      if (parsed.resourcesChanged) {
-        notifyAppDataStale();
-        if (!anyModalOpen.value && isPageVisible.value) {
-          void silentRefreshResources();
-        }
-      }
-    } catch {
-      // ignore malformed frame
-    }
-  });
-
-  es.onerror = () => {
-    es.close();
-    if (eventSource === es) {
-      eventSource = null;
-    }
-    if (!shouldStream.value || unmounted) {
-      sseStatus.value = 'paused';
-      return;
-    }
-    sseStatus.value = 'reconnecting';
-    const delay = reconnectDelayMs;
-    reconnectDelayMs = Math.min(reconnectDelayMs * 2, 15000);
-    reconnectTimer = setTimeout(() => {
-      reconnectTimer = null;
-      if (shouldStream.value && !unmounted) {
-        connectEventStream();
-      }
-    }, delay);
-  };
-}
-
-watch(
-  shouldStream,
-  (active) => {
-    if (active) {
-      connectEventStream();
-    } else {
-      closeEventStream();
-    }
-  },
-  { immediate: true },
-);
-
-function handleVisibilityChange() {
-  const visible = document.visibilityState === 'visible';
-  const wasHidden = !isPageVisible.value;
-  isPageVisible.value = visible;
-  if (visible && wasHidden && liveEnabled.value && endpoint.value && !anyModalOpen.value) {
-    void silentRefreshResources();
-  }
-}
+const { sseStatus, isPageVisible, closeEventStream, handleVisibilityChange } = useAgentEventStream({
+  initialLoaded,
+  liveEnabled,
+  endpoint,
+  anyModalOpen,
+  isUnmounted: () => unmounted,
+  onWorkersPayload: applyStreamWorkers,
+  onSilentRefresh: () => silentRefreshResources(),
+});
 
 async function selectWorker(workerId: string, openDetail = true) {
   selectedWorkerId.value = workerId;

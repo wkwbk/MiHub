@@ -245,6 +245,7 @@ type ParsedProxy struct {
 	Obfs        string
 	ObfsPass    string
 	Congestion  string
+	IR          *core.NodeIR
 }
 
 // ParseProxyURI parses vless, vmess, trojan, ss, socks5, http/https proxy, hysteria2/hy2, tuic, and anytls URIs.
@@ -469,6 +470,7 @@ func nodeIRToParsedProxy(ir *core.NodeIR, raw string) *ParsedProxy {
 		Obfs:        protocol.MapStr(pp, "obfs"),
 		ObfsPass:    protocol.MapStr(pp, "obfsPassword"),
 		Congestion:  firstNonEmpty(protocol.MapStr(pp, "congestionController"), params.GetOr("congestion_control"), "bbr"),
+		IR:          ir,
 	}
 }
 

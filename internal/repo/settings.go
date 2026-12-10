@@ -54,20 +54,39 @@ func (r *SettingsRepo) GetJSON(ctx context.Context, key string, dst any) (bool, 
 	return true, nil
 }
 
-// GetMap returns a decoded JSON object for key, or an empty map when absent.
-func (r *SettingsRepo) GetMap(ctx context.Context, key string) (map[string]any, bool, error) {
-	raw, ok, err := r.GetRaw(ctx, key)
-	if err != nil || !ok {
-		return map[string]any{}, ok, err
+// GetMapWithVersion returns a decoded JSON object for key along with its optimistic-concurrency config_version.
+// When key is absent, returns an empty map with version 1 and ok=false.
+func (r *SettingsRepo) GetMapWithVersion(ctx context.Context, key string) (map[string]any, int64, bool, error) {
+	var raw string
+	var ver int64
+	err := r.db.Reader.QueryRowContext(
+		ctx,
+		`SELECT value, COALESCE(config_version, 1) FROM settings WHERE key = ?`,
+		key,
+	).Scan(&raw, &ver)
+	if errors.Is(err, sql.ErrNoRows) {
+		return map[string]any{}, 1, false, nil
+	}
+	if err != nil {
+		return nil, 0, false, fmt.Errorf("settings get %q: %w", key, err)
 	}
 	out := make(map[string]any)
 	if err := json.Unmarshal([]byte(raw), &out); err != nil {
-		return nil, true, fmt.Errorf("settings unmarshal map %q: %w", key, err)
+		return nil, ver, true, fmt.Errorf("settings unmarshal map %q: %w", key, err)
 	}
 	if out == nil {
 		out = map[string]any{}
 	}
-	return out, true, nil
+	if ver < 1 {
+		ver = 1
+	}
+	return out, ver, true, nil
+}
+
+// GetMap returns a decoded JSON object for key, or an empty map when absent.
+func (r *SettingsRepo) GetMap(ctx context.Context, key string) (map[string]any, bool, error) {
+	out, _, ok, err := r.GetMapWithVersion(ctx, key)
+	return out, ok, err
 }
 
 // PutJSON serializes val as JSON and upserts it into settings.
@@ -85,13 +104,84 @@ func (r *SettingsRepo) PutJSONInTx(txCtx context.Context, tx *sql.Tx, key string
 	}
 	_, execErr := tx.ExecContext(
 		txCtx,
-		`INSERT INTO settings (key, value, created_at, updated_at)
-		 VALUES (?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-		 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`,
+		`INSERT INTO settings (key, value, config_version, created_at, updated_at)
+		 VALUES (?, ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+		 ON CONFLICT(key) DO UPDATE SET
+		   value = excluded.value,
+		   config_version = COALESCE(settings.config_version, 1) + 1,
+		   updated_at = CURRENT_TIMESTAMP`,
 		key,
 		string(encoded),
 	)
 	return execErr
+}
+
+// CompareAndSwapJSON atomically updates settings[key] only if COALESCE(config_version, 1) == expectedVersion.
+// Returns updated=true and the new version on success, or updated=false and the current version on version conflict.
+func (r *SettingsRepo) CompareAndSwapJSON(ctx context.Context, key string, expectedVersion int64, val any) (bool, int64, error) {
+	encoded, err := json.Marshal(val)
+	if err != nil {
+		return false, 0, fmt.Errorf("settings marshal %q: %w", key, err)
+	}
+	var updated bool
+	var currentVer int64
+	err = r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		var cur int64
+		scanErr := tx.QueryRowContext(
+			txCtx,
+			`SELECT COALESCE(config_version, 1) FROM settings WHERE key = ?`,
+			key,
+		).Scan(&cur)
+		if errors.Is(scanErr, sql.ErrNoRows) {
+			if expectedVersion != 1 {
+				currentVer = 1
+				updated = false
+				return nil
+			}
+			if _, insErr := tx.ExecContext(
+				txCtx,
+				`INSERT INTO settings (key, value, config_version, created_at, updated_at)
+				 VALUES (?, ?, 2, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+				key,
+				string(encoded),
+			); insErr != nil {
+				return insErr
+			}
+			currentVer = 2
+			updated = true
+			return nil
+		}
+		if scanErr != nil {
+			return fmt.Errorf("settings cas read %q: %w", key, scanErr)
+		}
+		if cur != expectedVersion {
+			currentVer = cur
+			updated = false
+			return nil
+		}
+		res, execErr := tx.ExecContext(
+			txCtx,
+			`UPDATE settings
+			 SET value = ?, config_version = COALESCE(config_version, 1) + 1, updated_at = CURRENT_TIMESTAMP
+			 WHERE key = ? AND COALESCE(config_version, 1) = ?`,
+			string(encoded),
+			key,
+			expectedVersion,
+		)
+		if execErr != nil {
+			return execErr
+		}
+		affected, _ := res.RowsAffected()
+		if affected == 0 {
+			currentVer = cur
+			updated = false
+			return nil
+		}
+		currentVer = cur + 1
+		updated = true
+		return nil
+	})
+	return updated, currentVer, err
 }
 
 // UpdateMapAtomic atomically reads, transforms, and writes a JSON map settings key inside a single transaction.

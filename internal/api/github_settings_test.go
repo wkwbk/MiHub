@@ -1,12 +1,12 @@
 package api_test
 
 import (
+	"github.com/wkwbk/MiHub/internal/api"
+	"github.com/wkwbk/MiHub/internal/netutil"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
-	"github.com/wkwbk/MiHub/internal/api"
-	"github.com/wkwbk/MiHub/internal/netutil"
 )
 
 type ghRoundTripFunc func(*http.Request) (*http.Response, error)

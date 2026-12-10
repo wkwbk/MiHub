@@ -376,9 +376,10 @@ func (rt *Router) handleSettings(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		w.Header().Set("Cache-Control", "no-store")
-		settingsMain, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
+		settingsMain, settingsVer, _, err := rt.settings.GetMapWithVersion(r.Context(), repo.SettingsKeyMain)
 		if err != nil {
 			fallback := rt.redactSettings(r.Context(), map[string]any{}, "settings")
+			fallback["configVersion"] = int64(1)
 			writeJSON(w, http.StatusOK, fallback)
 			return
 		}
@@ -410,7 +411,9 @@ func (rt *Router) handleSettings(w http.ResponseWriter, r *http.Request) {
 				settingsMain["r2Backup"] = r2Cfg
 			}
 		}
-		writeJSON(w, http.StatusOK, rt.redactSettings(r.Context(), settingsMain, "settings"))
+		out := rt.redactSettings(r.Context(), settingsMain, "settings")
+		out["configVersion"] = settingsVer
+		writeJSON(w, http.StatusOK, out)
 
 	case http.MethodPost, http.MethodPatch:
 		rt.handleSettingsSave(w, r)
@@ -464,6 +467,12 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	hasExpectedVer, expectedVer, forceSave, validExpectedVer := parseExpectedConfigVersion(body)
+	if !validExpectedVer {
+		writeFailMessage(w, http.StatusBadRequest, "无效的 configVersion 参数")
+		return
+	}
+
 	oldSettings, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
 	if err != nil {
 		rt.writeInternalFailMessage(w, "settings.save.read", err, "读取系统设置失败")
@@ -471,7 +480,7 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	}
 
 	incoming := cloneMap(body)
-	for _, roKey := range []string{"hasCronSecret", "hasEnvCronSecret", "twoFactor"} {
+	for _, roKey := range []string{"hasCronSecret", "hasEnvCronSecret", "twoFactor", "configVersion", "expectedConfigVersion", "expectedVersion", "force"} {
 		delete(incoming, roKey)
 	}
 
@@ -872,9 +881,34 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := rt.settings.PutJSON(r.Context(), repo.SettingsKeyMain, finalSettings); err != nil {
-		rt.writeInternalFailMessage(w, "settings.save.write", err, "保存系统设置失败")
-		return
+	var nextSettingsVer int64
+	if hasExpectedVer && !forceSave {
+		updated, curVer, casErr := rt.settings.CompareAndSwapJSON(r.Context(), repo.SettingsKeyMain, expectedVer, finalSettings)
+		if casErr != nil {
+			rt.writeInternalFailMessage(w, "settings.save.cas", casErr, "保存系统设置失败")
+			return
+		}
+		if !updated {
+			latestMap, latestVer, _, _ := rt.settings.GetMapWithVersion(r.Context(), repo.SettingsKeyMain)
+			latestRedacted := rt.redactSettings(r.Context(), latestMap, "settings")
+			latestRedacted["configVersion"] = latestVer
+			writeJSON(w, http.StatusConflict, map[string]any{
+				"success":       false,
+				"code":          "VERSION_CONFLICT",
+				"error":         "系统设置已被其他会话修改，请刷新后重试",
+				"message":       "系统设置已被其他会话修改，请刷新后重试",
+				"configVersion": curVer,
+				"data":          latestRedacted,
+			})
+			return
+		}
+		nextSettingsVer = curVer
+	} else {
+		if err := rt.settings.PutJSON(r.Context(), repo.SettingsKeyMain, finalSettings); err != nil {
+			rt.writeInternalFailMessage(w, "settings.save.write", err, "保存系统设置失败")
+			return
+		}
+		_, nextSettingsVer, _, _ = rt.settings.GetMapWithVersion(r.Context(), repo.SettingsKeyMain)
 	}
 
 	var shortLinkSync *shortLinkSyncSummary
@@ -901,10 +935,13 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		"preferencesOnly": preferencesOnly,
 	})
 
+	redactedOut := rt.redactSettings(r.Context(), finalSettings, "settings")
+	redactedOut["configVersion"] = nextSettingsVer
 	resp := map[string]any{
-		"success": true,
-		"message": "设置已保存",
-		"data":    rt.redactSettings(r.Context(), finalSettings, "settings"),
+		"success":       true,
+		"message":       "设置已保存",
+		"configVersion": nextSettingsVer,
+		"data":          redactedOut,
 	}
 	if shortLinkSync != nil {
 		resp["shortLinkSync"] = shortLinkSync
