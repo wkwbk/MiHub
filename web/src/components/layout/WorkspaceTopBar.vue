@@ -1,5 +1,10 @@
 <script lang="ts" setup>
+import VersionUpdateNotice from '@/components/layout/VersionUpdateNotice.vue';
 import { isDesktopApp } from '@/utils/desktop.js';
+
+defineOptions({
+  inheritAttrs: false,
+});
 
 defineProps<{
   actionsTestId?: string;
@@ -11,6 +16,7 @@ const isDesktop = isDesktopApp();
 
 <template>
   <header
+    v-bind="$attrs"
     :class="isDesktop ? 'top-0' : 'top-(--chrome-nav-height)'"
     class="app-chrome-bar sticky z-20 w-full will-change-transform"
   >
@@ -33,4 +39,5 @@ const isDesktop = isDesktopApp();
       </div>
     </div>
   </header>
+  <VersionUpdateNotice />
 </template>
