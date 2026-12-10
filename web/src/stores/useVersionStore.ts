@@ -28,12 +28,12 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.5.0-rc.3)
-  const localChangelog = `✨ **全链路体验闭环、sing-box 服务端分流对齐、运维告警探活与多 DNS / DDNS 增强（预览版）**
-- **主机 / 节点 / 订阅全链路打磨**：完善入站配额与到期自动下线、主机接入代理/环境预检与元数据编辑、同步节点托管保护及清理、门户页多客户端导入与客户端兼容规则对齐。
-- **sing-box 服务端路由与规则模板增强**：服务端 sing-box 路由自动编译 \`geosite\`/\`geoip\` 为 \`.srs\` \`rule_set\` 并支持 \`regexp\`，路由测试器按内核真实评测；补齐全部 15 个模板变量、支持自定义 Clash YAML 模板与可视规则集编辑。
-- **仪表盘运维闭环、Telegram 交互与在线 IP 管控**：首页健康面板接入 Agent 主机/证书/备份告警，Telegram Bot 新增 \`/workers\`/\`/certs\`/\`/restart\` 与 Long Polling 模式；新增定时节点探活与可用率统计、Worker 侧 Reality 扫描、Xray/sing-box 在线 IP 实时查看、一键踢下线及超限自动停用。
-- **分享可观测性、多 DNS 服务商与 Worker DDNS**：访问日志支持按分享过滤，分享弹窗支持批量停用/清理过期、查看与单 IP 踢出及生成 Sink 短链；DNS 管理与 ACME DNS-01 扩展支持阿里云 DNS 与 DNSPod；新增 Worker 公网 IP 周期探测与 DDNS 自动同步。`;
+  // 当前版本本地更新日志 (v1.5.0)
+  const localChangelog = `✨ **MiHub v1.5.0 正式版：全链路运维闭环、多内核路由对齐、多 DNS / DDNS 自动化与全仓架构收口**
+- **Agent 主机分组、多 DNS 服务商与 Worker DDNS**：新增主机自定义分组管理（\`HostGroupsModal\`）、全站统一 \`CountryFlag\` 与自托管 Windows 国旗 Emoji 兼容、两位小数精度遥测；DNS 管理与 ACME DNS-01 扩展支持阿里云 DNS 与 DNSPod，支持 Cloudflare DNS 备注/列筛选与 Worker 公网 IP 周期探测及 DDNS 自动同步；简化主机接入、主控证书自动分发与面板 TLS 复用。
+- **sing-box 服务端路由对齐与规则模板增强**：服务端 sing-box 路由自动编译 \`geosite\`/\`geoip\` 为 \`.srs\` \`rule_set\` 并支持 \`regexp\`，路由模拟器按内核语义真实评测；补齐 15 个模板变量、支持自定义 Clash YAML 模板与可视规则集编辑；升级门户多客户端导入、UA 预检模拟与订阅头规范化，并支持 Agent 用户绑定自动同步订阅与托管节点保护。
+- **仪表盘运维闭环、Telegram 交互与分享/在线 IP 管控**：仪表盘健康面板接入主机/证书/备份告警；Telegram Bot 新增 \`/workers\`/\`/certs\`/\`/restart\` 与 Long Polling 模式；新增定时节点探活、Worker 侧 Reality 扫描、Xray/sing-box 在线 IP 实时查看与踢下线及超限自动停用；分享支持批量停用/清理、单 IP 踢出、Sink 短链及访问日志按分享过滤。
+- **正式版前安全加固与全仓架构收口**：移除 Reality 扫描协议层私网放行入参并收口至服务端 \`netutil.OutboundPolicy\`；下沉 \`ValidatePortHopping\` 并在 Worker \`nftables\` 渲染与备份导入时强制校验；补齐阿里云 DNS 凭据导入回填与 \`profile_short_links\` 备份恢复；统一 \`httpx\` 错误信封、Telegram Bot 客户端、Release 下载与 sing-box SHA2-256 校验、路由匹配原语，并将前端内核能力目录收口为 Go 注册表自动生成 SSOT + 防漂移门禁。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
