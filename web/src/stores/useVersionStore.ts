@@ -28,11 +28,12 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.5.0-rc.2)
-  const localChangelog = `✨ **Agent 主机自定义分组管理、全站国旗 Emoji 统一与 Windows 自托管兼容及遥测精度优化（预览版）**
-- **Agent 主机自定义分组管理**：新增主控侧自定义分组存储与 API，Agent 主机列表支持按分组标签页筛选与「未分组」视图，新增「管理分组」弹窗（\`HostGroupsModal\`）支持增删改序及批量调整主机归属。
-- **全站国旗 Emoji 统一与 Windows 自托管兼容**：将全站国旗展示统一收口至共享 \`CountryFlag\` 组件与 \`countryCodeToFlagEmoji\` 工具（统一 \`UK -> GB\`、\`TW -> CN\` 规范化）；接入本地离线打包的 \`country-flag-emoji-polyfill\`（\`TwemojiCountryFlags.woff2\`），解决 Windows 浏览器无法显示国旗 Emoji 的问题，同时在手机端与 macOS 保持系统原生 Emoji。
-- **主机遥测数据精度优化**：将主机 CPU、内存、磁盘占用率、实时网速及累计流量统一格式化为两位小数展示，提升监控面板可读性。`;
+  // 当前版本本地更新日志 (v1.5.0-rc.3)
+  const localChangelog = `✨ **全链路体验闭环、sing-box 服务端分流对齐、运维告警探活与多 DNS / DDNS 增强（预览版）**
+- **主机 / 节点 / 订阅全链路打磨**：完善入站配额与到期自动下线、主机接入代理/环境预检与元数据编辑、同步节点托管保护及清理、门户页多客户端导入与客户端兼容规则对齐。
+- **sing-box 服务端路由与规则模板增强**：服务端 sing-box 路由自动编译 \`geosite\`/\`geoip\` 为 \`.srs\` \`rule_set\` 并支持 \`regexp\`，路由测试器按内核真实评测；补齐全部 15 个模板变量、支持自定义 Clash YAML 模板与可视规则集编辑。
+- **仪表盘运维闭环、Telegram 交互与在线 IP 管控**：首页健康面板接入 Agent 主机/证书/备份告警，Telegram Bot 新增 \`/workers\`/\`/certs\`/\`/restart\` 与 Long Polling 模式；新增定时节点探活与可用率统计、Worker 侧 Reality 扫描、Xray/sing-box 在线 IP 实时查看、一键踢下线及超限自动停用。
+- **分享可观测性、多 DNS 服务商与 Worker DDNS**：访问日志支持按分享过滤，分享弹窗支持批量停用/清理过期、查看与单 IP 踢出及生成 Sink 短链；DNS 管理与 ACME DNS-01 扩展支持阿里云 DNS 与 DNSPod；新增 Worker 公网 IP 周期探测与 DDNS 自动同步。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
