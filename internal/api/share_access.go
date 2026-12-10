@@ -152,12 +152,8 @@ func (rt *Router) consumeShareExtCallbackNonce(ctx context.Context, shareID, non
 		return false
 	}
 	key := shareExtCallbackCacheKey(shareID, strings.TrimSpace(nonce))
-	_, active, err := rt.cache.GetEntry(ctx, key)
-	if err != nil || !active {
-		return false
-	}
-	_ = rt.cache.Delete(ctx, key)
-	return true
+	consumed, err := rt.cache.ConsumeKey(ctx, key)
+	return err == nil && consumed
 }
 
 func checkSharePasscodeMatch(candidate, expected string) bool {

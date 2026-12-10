@@ -434,20 +434,17 @@ func (rt *Router) handleTwoFactorSetup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 		return
 	}
-	settingsMain, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
-	if err != nil {
-		rt.writeInternalError(w, "auth.2fa_setup.settings", err, "读取系统设置失败")
-		return
-	}
-	current := auth.ExtractTwoFactorConfig(settingsMain)
 	pendingSecret, err := auth.GenerateTotpSecret(20)
 	if err != nil {
 		rt.writeInternalError(w, "auth.2fa_setup.secret", err, "生成两步验证密钥失败")
 		return
 	}
-	current.PendingSecret = pendingSecret
-	settingsMain["twoFactor"] = current
-	if err := rt.settings.PutJSON(r.Context(), repo.SettingsKeyMain, settingsMain); err != nil {
+	if err := rt.settings.UpdateMapAtomic(r.Context(), repo.SettingsKeyMain, func(settingsMain map[string]any) (bool, error) {
+		current := auth.ExtractTwoFactorConfig(settingsMain)
+		current.PendingSecret = pendingSecret
+		settingsMain["twoFactor"] = current
+		return true, nil
+	}); err != nil {
 		rt.writeInternalError(w, "auth.2fa_setup.save", err, "保存两步验证配置失败")
 		return
 	}
@@ -484,21 +481,6 @@ func (rt *Router) handleTwoFactorEnable(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	settingsMain, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
-	if err != nil {
-		rt.writeInternalError(w, "auth.2fa_enable.settings", err, "读取系统设置失败")
-		return
-	}
-	current := auth.ExtractTwoFactorConfig(settingsMain)
-	if current.PendingSecret == "" {
-		writeError(w, http.StatusBadRequest, "请先点击开启两步验证生成密钥后再验证")
-		return
-	}
-	if !auth.VerifyTotpCode(current.PendingSecret, code) {
-		writeError(w, http.StatusBadRequest, "动态验证码无效或已过期，请核对手机时间后重试")
-		return
-	}
-
 	recoveryCodes, err := auth.GenerateRecoveryCodes(8)
 	if err != nil {
 		rt.writeInternalError(w, "auth.2fa_enable.recovery_codes", err, "生成恢复码失败")
@@ -510,15 +492,31 @@ func (rt *Router) handleTwoFactorEnable(w http.ResponseWriter, r *http.Request) 
 	}
 	enabledAt := time.Now().UTC().Format(time.RFC3339Nano)
 
-	settingsMain["twoFactor"] = auth.TwoFactorStoredConfig{
-		Enabled:            true,
-		Secret:             current.PendingSecret,
-		PendingSecret:      "",
-		RecoveryCodeHashes: hashes,
-		EnabledAt:          &enabledAt,
-	}
-	if err := rt.settings.PutJSON(r.Context(), repo.SettingsKeyMain, settingsMain); err != nil {
+	var badReqMsg string
+	if err := rt.settings.UpdateMapAtomic(r.Context(), repo.SettingsKeyMain, func(settingsMain map[string]any) (bool, error) {
+		current := auth.ExtractTwoFactorConfig(settingsMain)
+		if current.PendingSecret == "" {
+			badReqMsg = "请先点击开启两步验证生成密钥后再验证"
+			return false, nil
+		}
+		if !auth.VerifyTotpCode(current.PendingSecret, code) {
+			badReqMsg = "动态验证码无效或已过期，请核对手机时间后重试"
+			return false, nil
+		}
+		settingsMain["twoFactor"] = auth.TwoFactorStoredConfig{
+			Enabled:            true,
+			Secret:             current.PendingSecret,
+			PendingSecret:      "",
+			RecoveryCodeHashes: hashes,
+			EnabledAt:          &enabledAt,
+		}
+		return true, nil
+	}); err != nil {
 		rt.writeInternalError(w, "auth.2fa_enable.save", err, "保存两步验证配置失败")
+		return
+	}
+	if badReqMsg != "" {
+		writeError(w, http.StatusBadRequest, badReqMsg)
 		return
 	}
 
@@ -633,14 +631,16 @@ func (rt *Router) handleTwoFactorDisable(w http.ResponseWriter, r *http.Request)
 	}
 	rt.auth.ClearLoginRateLimit(r.Context(), r)
 
-	settingsMain["twoFactor"] = auth.TwoFactorStoredConfig{
-		Enabled:            false,
-		Secret:             "",
-		PendingSecret:      "",
-		RecoveryCodeHashes: []string{},
-		EnabledAt:          nil,
-	}
-	if err := rt.settings.PutJSON(r.Context(), repo.SettingsKeyMain, settingsMain); err != nil {
+	if err := rt.settings.UpdateMapAtomic(r.Context(), repo.SettingsKeyMain, func(latest map[string]any) (bool, error) {
+		latest["twoFactor"] = auth.TwoFactorStoredConfig{
+			Enabled:            false,
+			Secret:             "",
+			PendingSecret:      "",
+			RecoveryCodeHashes: []string{},
+			EnabledAt:          nil,
+		}
+		return true, nil
+	}); err != nil {
 		rt.writeInternalError(w, "auth.2fa_disable.save", err, "保存两步验证配置失败")
 		return
 	}

@@ -159,19 +159,26 @@ func applyRemoteRunOptions(scope *string, incAgent, incSQLite *bool, opts Remote
 }
 
 func (s *Service) updateRemoteBackupStatus(ctx context.Context, settingsKey, cacheKey, status, msg, remoteFile string) string {
-	freshMain, _, _ := s.settings.GetMap(ctx, repo.SettingsKeyMain)
-	cur, _ := freshMain[settingsKey].(map[string]any)
-	if cur == nil {
-		cur = map[string]any{}
-	}
 	now := httpx.NowISO()
-	cur["lastBackupAt"] = now
-	cur["lastCheckedAt"] = now
-	cur["lastBackupStatus"] = status
-	cur["lastBackupMessage"] = msg
-	cur["lastBackupFile"] = remoteFile
-	freshMain[settingsKey] = cur
-	_ = s.settings.PutJSON(ctx, repo.SettingsKeyMain, freshMain)
+	_ = s.settings.UpdateMapAtomic(ctx, repo.SettingsKeyMain, func(freshMain map[string]any) (bool, error) {
+		cur, _ := freshMain[settingsKey].(map[string]any)
+		if cur == nil {
+			cur = map[string]any{}
+		} else {
+			cloned := make(map[string]any, len(cur)+5)
+			for k, v := range cur {
+				cloned[k] = v
+			}
+			cur = cloned
+		}
+		cur["lastBackupAt"] = now
+		cur["lastCheckedAt"] = now
+		cur["lastBackupStatus"] = status
+		cur["lastBackupMessage"] = msg
+		cur["lastBackupFile"] = remoteFile
+		freshMain[settingsKey] = cur
+		return true, nil
+	})
 	if s.cache != nil && cacheKey != "" {
 		_ = s.cache.PutJSON(ctx, cacheKey, now, nil)
 	}

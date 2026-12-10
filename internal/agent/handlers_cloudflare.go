@@ -77,11 +77,23 @@ func (s *MasterServer) handleCloudflareConfig(w http.ResponseWriter, r *http.Req
 		if req.Clear {
 			s.mu.Lock()
 			s.migrateLegacyCloudflareProviderLocked()
-			for id, rec := range s.state.DNSProviders {
-				if rec != nil && rec.IsDefault {
-					delete(s.state.DNSProviders, id)
+			var clearID string
+			for _, rec := range sortedDNSProviderRecords(s.state.DNSProviders) {
+				if rec != nil && rec.IsDefault && (rec.Type == "" || rec.Type == dnsProviderTypeCloudflare) {
+					clearID = rec.ID
 					break
 				}
+			}
+			if clearID == "" {
+				for _, rec := range sortedDNSProviderRecords(s.state.DNSProviders) {
+					if rec != nil && (rec.Type == "" || rec.Type == dnsProviderTypeCloudflare) {
+						clearID = rec.ID
+						break
+					}
+				}
+			}
+			if clearID != "" {
+				delete(s.state.DNSProviders, clearID)
 			}
 			s.ensureDefaultDNSProviderLocked()
 			remainingToken := s.getCloudflareTokenLocked() != ""
@@ -119,30 +131,34 @@ func (s *MasterServer) handleCloudflareConfig(w http.ResponseWriter, r *http.Req
 		nowStr := time.Now().UTC().Format(time.RFC3339)
 		s.mu.Lock()
 		s.migrateLegacyCloudflareProviderLocked()
-		var defaultRec *dnsProviderRecord
-		for _, rec := range s.state.DNSProviders {
-			if rec != nil && rec.IsDefault {
-				defaultRec = rec
+		var cfRec *dnsProviderRecord
+		recs := sortedDNSProviderRecords(s.state.DNSProviders)
+		for _, rec := range recs {
+			if rec != nil && rec.IsDefault && (rec.Type == "" || rec.Type == dnsProviderTypeCloudflare) {
+				cfRec = rec
 				break
 			}
 		}
-		if defaultRec == nil {
-			recs := sortedDNSProviderRecords(s.state.DNSProviders)
-			if len(recs) > 0 {
-				defaultRec = recs[0]
+		if cfRec == nil {
+			for _, rec := range recs {
+				if rec != nil && (rec.Type == "" || rec.Type == dnsProviderTypeCloudflare) {
+					cfRec = rec
+					break
+				}
 			}
 		}
-		if defaultRec != nil {
-			defaultRec.Config.APIToken = token
-			defaultRec.IsDefault = true
-			defaultRec.UpdatedAt = nowStr
+		if cfRec != nil {
+			cfRec.Type = dnsProviderTypeCloudflare
+			cfRec.Config.APIToken = token
+			cfRec.UpdatedAt = nowStr
 		} else {
+			isDefault := len(s.state.DNSProviders) == 0
 			s.state.DNSProviders[legacyCloudflareProviderID] = &dnsProviderRecord{
 				ID:        legacyCloudflareProviderID,
 				Name:      "Cloudflare",
 				Type:      dnsProviderTypeCloudflare,
 				Config:    dnsProviderConfig{APIToken: token},
-				IsDefault: true,
+				IsDefault: isDefault,
 				CreatedAt: nowStr,
 				UpdatedAt: nowStr,
 			}

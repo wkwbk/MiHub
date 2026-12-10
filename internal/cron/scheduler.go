@@ -205,19 +205,6 @@ func (s *Scheduler) Start(ctx context.Context) {
 	}()
 }
 
-func (s *Scheduler) shouldRunSubscriptions(ctx context.Context, tickTime time.Time, defaultSlot bool) bool {
-	return shouldRunSubscriptionsWithLoader(tickTime, defaultSlot, func() (map[string]any, bool) {
-		if s.deps.Settings == nil {
-			return nil, false
-		}
-		m, _, err := s.deps.Settings.GetMap(ctx, repo.SettingsKeyMain)
-		if err != nil {
-			return nil, false
-		}
-		return m, true
-	})
-}
-
 func shouldRunSubscriptionsWithLoader(tickTime time.Time, defaultSlot bool, loadSettings func() (map[string]any, bool)) bool {
 	settingsMain, ok := loadSettings()
 	if !ok {
@@ -243,19 +230,6 @@ func isHourlyTargetEnabled(cfg map[string]any) bool {
 	enabled, _ := cfg["enabled"].(bool)
 	autoBackup, _ := cfg["autoBackup"].(bool)
 	return enabled && autoBackup && strings.EqualFold(httpx.TrimmedStr(cfg, "interval"), "hourly")
-}
-
-func (s *Scheduler) isHourlyBackupEnabled(ctx context.Context) bool {
-	return isHourlyBackupEnabledWithLoader(func() (map[string]any, bool) {
-		if s.deps.Settings == nil {
-			return nil, false
-		}
-		m, _, err := s.deps.Settings.GetMap(ctx, repo.SettingsKeyMain)
-		if err != nil {
-			return nil, false
-		}
-		return m, true
-	})
 }
 
 func isHourlyBackupEnabledWithLoader(loadSettings func() (map[string]any, bool)) bool {
@@ -322,8 +296,9 @@ func (s *Scheduler) runSubscriptions(ctx context.Context, force bool, notify boo
 		}
 		defer func() { _ = s.deps.Cache.Delete(context.Background(), subscriptionsLockKey) }()
 	} else if s.deps.Cache != nil && force {
-		_, _ = s.deps.Cache.AcquireLock(ctx, subscriptionsLockKey, cronLockTTL)
-		defer func() { _ = s.deps.Cache.Delete(context.Background(), subscriptionsLockKey) }()
+		if acquired, lockErr := s.deps.Cache.AcquireLock(ctx, subscriptionsLockKey, cronLockTTL); lockErr == nil && acquired {
+			defer func() { _ = s.deps.Cache.Delete(context.Background(), subscriptionsLockKey) }()
+		}
 	}
 	settingsMain, _, err := s.deps.Settings.GetMap(ctx, repo.SettingsKeyMain)
 	if err != nil {

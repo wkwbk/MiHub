@@ -454,6 +454,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 		len(upsertedRoutingProfiles) > 0 || len(deletedRoutingProfiles) > 0 ||
 		len(upsertedBalancers) > 0 || len(deletedBalancers) > 0 ||
 		len(upsertedWorkerStates) > 0 || len(deletedWorkerStates) > 0 ||
+		len(upsertedDNSProviders) > 0 || len(deletedDNSProviders) > 0 ||
 		len(upsertedCerts) > 0 || len(deletedCerts) > 0 ||
 		len(upsertedKV) > 0 || len(deletedKV) > 0 ||
 		len(upsertedTraffic) > 0 || len(deletedTraffic) > 0 ||

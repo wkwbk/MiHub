@@ -272,9 +272,9 @@ func (s *MasterServer) flushDirtyWorkers() error {
 	// and prevent incremental flushes from interleaving behind a newer full saveStateLocked.
 	s.persistMu.Lock()
 	s.mu.Unlock()
-	defer s.persistMu.Unlock()
 
 	if len(workers) == 0 && len(inbounds) == 0 && len(users) == 0 && len(trafficItems) == 0 && len(diagItems) == 0 {
+		s.persistMu.Unlock()
 		return nil
 	}
 
@@ -405,7 +405,40 @@ func (s *MasterServer) flushDirtyWorkers() error {
 				}
 			}
 		}
+		s.persistMu.Unlock()
+		return nil
 	}
+	s.persistMu.Unlock()
+
+	// Re-mark failed dirty keys after releasing persistMu (preserving strict mu -> persistMu order)
+	// so transient SQLite errors are retried on the next flush tick instead of silently dropped.
+	s.mu.Lock()
+	for _, item := range workers {
+		if _, ok := s.state.Workers[item.id]; ok {
+			s.dirtyWorkers[item.id] = true
+		}
+	}
+	for _, item := range inbounds {
+		if _, ok := s.state.Inbounds[item.id]; ok {
+			s.dirtyInbounds[item.id] = true
+		}
+	}
+	for _, item := range users {
+		if _, ok := s.state.Users[item.id]; ok {
+			s.dirtyUsers[item.id] = true
+		}
+	}
+	for _, item := range trafficItems {
+		if _, ok := s.state.Workers[item.workerID]; ok {
+			s.dirtyTrafficWorkers[item.workerID] = true
+		}
+	}
+	for _, item := range diagItems {
+		if _, ok := s.state.Workers[item.workerID]; ok {
+			s.dirtyNetDiagWorkers[item.workerID] = true
+		}
+	}
+	s.mu.Unlock()
 	return err
 }
 

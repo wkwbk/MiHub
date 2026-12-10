@@ -15,6 +15,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/app"
 	"github.com/wkwbk/MiHub/internal/config"
 	"github.com/wkwbk/MiHub/internal/logging"
+	"github.com/wkwbk/MiHub/internal/logging/pprofutil"
 )
 
 var masterVersion = "0.0.0-dev"
@@ -112,7 +113,7 @@ func main() {
 
 	pprofCtx, cancelPprof := context.WithCancel(ctx)
 	defer cancelPprof()
-	logging.StartOptionalPprofServer(pprofCtx, *pprofListen, "master")
+	pprofutil.StartOptionalPprofServer(pprofCtx, *pprofListen, "master")
 
 	if err := instance.Start(ctx); err != nil {
 		log.Fatalf("[master] init failed: %v", err)

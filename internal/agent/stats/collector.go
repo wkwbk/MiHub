@@ -3,13 +3,11 @@ package stats
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"os/exec"
@@ -21,7 +19,6 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
-	"golang.org/x/net/http2"
 )
 
 const (
@@ -34,16 +31,20 @@ const (
 // gRPC frame: compressed=0, length=2, protobuf QueryStatsRequest{reset: true} (field 2, varint 1).
 var grpcQueryStatsResetReq = []byte{0x00, 0x00, 0x00, 0x00, 0x02, 0x10, 0x01}
 
-var xrayGRPCClient = &http.Client{
-	Transport: &http2.Transport{
-		AllowHTTP: true,
-		DialTLSContext: func(ctx context.Context, network, addr string, _ *tls.Config) (net.Conn, error) {
-			var d net.Dialer
-			return d.DialContext(ctx, network, addr)
+var xrayGRPCClient = newXrayGRPCClient()
+
+func newXrayGRPCClient() *http.Client {
+	protocols := new(http.Protocols)
+	protocols.SetUnencryptedHTTP2(true)
+	return &http.Client{
+		Transport: &http.Transport{
+			Protocols: protocols,
+			HTTP2: &http.HTTP2Config{
+				SendPingTimeout: 30 * time.Second,
+				PingTimeout:     5 * time.Second,
+			},
 		},
-		ReadIdleTimeout: 30 * time.Second,
-		PingTimeout:     5 * time.Second,
-	},
+	}
 }
 
 var (

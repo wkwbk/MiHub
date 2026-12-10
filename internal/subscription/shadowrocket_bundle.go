@@ -18,11 +18,16 @@ import (
 const (
 	shadowrocketRuleBundleURL       = "https://raw.githubusercontent.com/SparkTech-2049/Shadowrocket-Rule-Sets/refs/heads/main/dist/shadowrocket.rules"
 	shadowrocketBundleHeader        = "# Shadowrocket-Rule-Sets v1"
-	shadowrocketBundleCacheKey      = "node_cache_sr_rule_bundle_v1"
+	shadowrocketBundleCacheKey      = "sr_rule_bundle_v1"
 	shadowrocketBundleRefreshWindow = time.Hour
 	shadowrocketBundleRetryBackoff  = 5 * time.Minute
 	shadowrocketBundleMaxBytes      = 3_000_000
 )
+
+type srBundleFlight struct {
+	done    chan struct{}
+	entries []ShadowrocketRuleBundleEntry
+}
 
 var (
 	srBundleDirectiveRe = regexp.MustCompile(`^shadowrocket-rule-bundle\s*=\s*true$`)
@@ -32,6 +37,7 @@ var (
 	srBundleMu         sync.Mutex
 	srBundleLastGood   []ShadowrocketRuleBundleEntry
 	srBundleRetryAfter int64
+	srBundleInflight   *srBundleFlight
 )
 
 type cachedShadowrocketBundle struct {
@@ -123,11 +129,35 @@ func LoadShadowrocketRuleBundle(
 		srBundleMu.Unlock()
 		return out
 	}
-	cachedMem := srBundleLastGood
+	if srBundleInflight != nil {
+		flight := srBundleInflight
+		srBundleMu.Unlock()
+		select {
+		case <-flight.done:
+			return append([]ShadowrocketRuleBundleEntry(nil), flight.entries...)
+		case <-ctx.Done():
+			return nil
+		}
+	}
+	flight := &srBundleFlight{done: make(chan struct{})}
+	srBundleInflight = flight
+	cachedMem := append([]ShadowrocketRuleBundleEntry(nil), srBundleLastGood...)
 	srBundleMu.Unlock()
 
+	defer func() {
+		srBundleMu.Lock()
+		if srBundleInflight == flight {
+			srBundleInflight = nil
+		}
+		srBundleMu.Unlock()
+		close(flight.done)
+	}()
+
+	fetchCtx, cancelFetch := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancelFetch()
+
 	if len(cachedMem) == 0 && cacheRepo != nil {
-		if entry, exists, _, err := cacheRepo.GetEntryAllowExpired(ctx, shadowrocketBundleCacheKey); err == nil && exists && entry != nil {
+		if entry, exists, _, err := cacheRepo.GetEntryAllowExpired(fetchCtx, shadowrocketBundleCacheKey); err == nil && exists && entry != nil {
 			var stored cachedShadowrocketBundle
 			if json.Unmarshal([]byte(entry.RawValue), &stored) == nil && stored.Text != "" && len(stored.Text) <= shadowrocketBundleMaxBytes+32 && stored.Timestamp > 0 {
 				if parsed, parseErr := ParseShadowrocketRuleBundle(stored.Text); parseErr == nil {
@@ -136,7 +166,8 @@ func LoadShadowrocketRuleBundle(
 					srBundleRetryAfter = stored.Timestamp + shadowrocketBundleRefreshWindow.Milliseconds()
 					srBundleMu.Unlock()
 					if nowMs < stored.Timestamp+shadowrocketBundleRefreshWindow.Milliseconds() {
-						return parsed
+						flight.entries = parsed
+						return append([]ShadowrocketRuleBundleEntry(nil), parsed...)
 					}
 					cachedMem = parsed
 				}
@@ -154,12 +185,12 @@ func LoadShadowrocketRuleBundle(
 	}
 
 	for _, candidate := range candidates {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, candidate, nil)
+		req, err := http.NewRequestWithContext(fetchCtx, http.MethodGet, candidate, nil)
 		if err != nil {
 			continue
 		}
 		req.Header.Set("Accept", "text/plain")
-		resp, err := netutil.SafeFetch(ctx, req, policy.ApplyToFetch(netutil.FetchOptions{
+		resp, err := netutil.SafeFetch(fetchCtx, req, policy.ApplyToFetch(netutil.FetchOptions{
 			Timeout:      4 * time.Second,
 			MaxRedirects: 0,
 		}))
@@ -182,12 +213,13 @@ func LoadShadowrocketRuleBundle(
 		srBundleRetryAfter = updatedAt + shadowrocketBundleRefreshWindow.Milliseconds()
 		srBundleMu.Unlock()
 		if cacheRepo != nil {
-			_ = cacheRepo.PutJSON(ctx, shadowrocketBundleCacheKey, cachedShadowrocketBundle{
+			_ = cacheRepo.PutJSON(fetchCtx, shadowrocketBundleCacheKey, cachedShadowrocketBundle{
 				Text:      text,
 				Timestamp: updatedAt,
 			}, nil)
 		}
-		return parsed
+		flight.entries = parsed
+		return append([]ShadowrocketRuleBundleEntry(nil), parsed...)
 	}
 
 	srBundleMu.Lock()
@@ -195,7 +227,9 @@ func LoadShadowrocketRuleBundle(
 	fallback := append([]ShadowrocketRuleBundleEntry(nil), srBundleLastGood...)
 	srBundleMu.Unlock()
 	if len(fallback) == 0 {
+		flight.entries = cachedMem
 		return cachedMem
 	}
+	flight.entries = fallback
 	return fallback
 }

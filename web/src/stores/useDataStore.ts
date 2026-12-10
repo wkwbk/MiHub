@@ -499,28 +499,53 @@ export const useDataStore = defineStore('data', () => {
     syncCache();
   }
 
-  function applySubscriptionRuntimeUpdate(id: string, runtimePatch: SubscriptionRuntimePatch): void {
-    const index = subscriptions.value.findIndex((s) => s.id === id);
-    if (index === -1) return;
-    const next: StoreResourceItem = { ...subscriptions.value[index] };
-    const runtimeKeys: Array<keyof SubscriptionRuntimePatch> = [
-      'nodeCount',
-      'lastGoodNodeCount',
-      'userInfo',
-      'detectedName',
-      'lastError',
-      'lastUpdate',
-      'nodeCacheUpdatedAt',
-      'nodeCacheCount',
-      'isUpdating',
-    ];
-    for (const key of runtimeKeys) {
+  const SUBSCRIPTION_RUNTIME_KEYS: ReadonlyArray<keyof SubscriptionRuntimePatch> = [
+    'nodeCount',
+    'lastGoodNodeCount',
+    'userInfo',
+    'detectedName',
+    'lastError',
+    'lastUpdate',
+    'nodeCacheUpdatedAt',
+    'nodeCacheCount',
+    'isUpdating',
+  ];
+
+  function mergeSubscriptionRuntimeItem(
+    current: StoreResourceItem,
+    runtimePatch: SubscriptionRuntimePatch,
+  ): StoreResourceItem {
+    const next: StoreResourceItem = { ...current };
+    for (const key of SUBSCRIPTION_RUNTIME_KEYS) {
       if (Object.prototype.hasOwnProperty.call(runtimePatch, key)) {
         (next as Record<string, unknown>)[key] = runtimePatch[key];
       }
     }
-    subscriptions.value[index] = next;
+    return next;
+  }
+
+  function applySubscriptionRuntimeUpdate(id: string, runtimePatch: SubscriptionRuntimePatch): void {
+    const index = subscriptions.value.findIndex((s) => s.id === id);
+    if (index === -1) return;
+    subscriptions.value[index] = mergeSubscriptionRuntimeItem(subscriptions.value[index], runtimePatch);
     syncCache();
+  }
+
+  function applySubscriptionRuntimeUpdatesBatch(patches: Record<string, SubscriptionRuntimePatch>): void {
+    if (!patches || typeof patches !== 'object') return;
+    const keys = Object.keys(patches);
+    if (keys.length === 0) return;
+    let changed = false;
+    const nextList = subscriptions.value.map((item) => {
+      const runtimePatch = patches[item.id];
+      if (!runtimePatch) return item;
+      changed = true;
+      return mergeSubscriptionRuntimeItem(item, runtimePatch);
+    });
+    if (changed) {
+      subscriptions.value = nextList;
+      syncCache();
+    }
   }
 
   // --- Shared Field/Delete/Reorder Rollback Helpers ---
@@ -1055,11 +1080,7 @@ export const useDataStore = defineStore('data', () => {
     } catch (error: unknown) {
       const errRec = isPlainRecord(error) ? error : null;
       const errData = errRec && isPlainRecord(errRec.data) ? errRec.data : null;
-      if (
-        (errRec?.status === 409 || errData?.code === 'VERSION_CONFLICT') &&
-        errData &&
-        isPlainRecord(errData.data)
-      ) {
+      if ((errRec?.status === 409 || errData?.code === 'VERSION_CONFLICT') && errData && isPlainRecord(errData.data)) {
         settingsStore.updateConfig(errData.data as Partial<AppSettingsConfig>);
       }
       console.error('Failed to save settings:', error);
@@ -1130,7 +1151,7 @@ export const useDataStore = defineStore('data', () => {
     manualDirty.value = false;
     syncedStaleVersion.value = getAppDataStaleVersion();
     backgroundRefreshPromise = null;
-    settingsStore.config = {} as AppSettingsConfig;
+    settingsStore.setConfig(null);
     mutationChains.clear();
     mutationSeq.clear();
     baselineFieldsByKey.clear();
@@ -1161,7 +1182,10 @@ export const useDataStore = defineStore('data', () => {
   };
 
   function applyProfilePrune(result: { profiles: StoreProfileConfig[]; modified: boolean }): void {
-    if (result.modified) profiles.value = result.profiles;
+    if (result.modified) {
+      profiles.value = result.profiles;
+      syncCache();
+    }
   }
 
   const removeProfileFromProfiles = (profileIds: string | string[]): void =>
@@ -1193,6 +1217,7 @@ export const useDataStore = defineStore('data', () => {
     });
     if (changed) {
       subscriptions.value = nextList;
+      syncCache();
     }
   };
 
@@ -1235,6 +1260,7 @@ export const useDataStore = defineStore('data', () => {
     batchRenameSubscriptionsRecord,
     reorderSubscriptionsRecord: subActions.reorder,
     applySubscriptionRuntimeUpdate,
+    applySubscriptionRuntimeUpdatesBatch,
     syncSubscriptionFromServer,
 
     createNode: nodeActions.create,

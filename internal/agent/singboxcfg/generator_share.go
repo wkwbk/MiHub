@@ -1,158 +1,33 @@
 package singboxcfg
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/x509"
-	"crypto/x509/pkix"
-	"encoding/json"
-	"encoding/pem"
 	"fmt"
-	"github.com/wkwbk/MiHub/internal/agent/protocol"
-	"math/big"
 	"net"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
+
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/agent/selfsigned"
 )
 
 func sanitizeDomain(domain string) string {
-	d := strings.ToLower(strings.TrimSpace(domain))
-	if d == "" {
-		return "bing.com"
-	}
-	var b strings.Builder
-	for _, r := range d {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '.' || r == '-' || r == '_' {
-			b.WriteRune(r)
-		}
-	}
-	out := strings.Trim(b.String(), ".")
-	if out == "" || strings.Contains(out, "..") {
-		return "bing.com"
-	}
-	return out
+	return selfsigned.SanitizeDomain(domain)
 }
 
 // SelfSignedPaths returns canonical relative self-signed certificate and key paths for a domain.
 func SelfSignedPaths(domain string) (certPath, keyPath string) {
-	safe := sanitizeDomain(domain)
-	return fmt.Sprintf("%s%s/cert.pem", SelfSignedPrefix, safe), fmt.Sprintf("%s%s/key.pem", SelfSignedPrefix, safe)
+	return selfsigned.Paths(domain)
 }
 
 // EnsureSelfSignedCert loads an existing valid self-signed ECDSA P-256 cert or creates one in certsDir/selfsigned/<domain>.
 func EnsureSelfSignedCert(certsDir, domain string) (certFile, keyFile string, err error) {
-	safe := sanitizeDomain(domain)
-	dir := filepath.Join(certsDir, "selfsigned", safe)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", "", fmt.Errorf("create selfsigned dir: %w", err)
-	}
-	certFile = filepath.Join(dir, "cert.pem")
-	keyFile = filepath.Join(dir, "key.pem")
-
-	if certPEM, err := os.ReadFile(certFile); err == nil {
-		if _, err := os.Stat(keyFile); err == nil {
-			if block, _ := pem.Decode(certPEM); block != nil {
-				if parsed, err := x509.ParseCertificate(block.Bytes); err == nil {
-					if time.Now().Add(24 * time.Hour).Before(parsed.NotAfter) {
-						return certFile, keyFile, nil
-					}
-				}
-			}
-		}
-	}
-
-	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		return "", "", fmt.Errorf("generate ECDSA key: %w", err)
-	}
-	serialLimit := new(big.Int).Lsh(big.NewInt(1), 128)
-	serial, err := rand.Int(rand.Reader, serialLimit)
-	if err != nil {
-		return "", "", fmt.Errorf("generate serial: %w", err)
-	}
-	now := time.Now().UTC()
-	tmpl := &x509.Certificate{
-		SerialNumber: serial,
-		Subject:      pkix.Name{CommonName: safe},
-		NotBefore:    now.Add(-1 * time.Hour),
-		NotAfter:     now.Add(3650 * 24 * time.Hour),
-		KeyUsage:     x509.KeyUsageKeyEncipherment | x509.KeyUsageDigitalSignature,
-		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-		DNSNames:     []string{safe},
-	}
-	if ip := net.ParseIP(safe); ip != nil {
-		tmpl.DNSNames = nil
-		tmpl.IPAddresses = []net.IP{ip}
-	}
-
-	derBytes, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &priv.PublicKey, priv)
-	if err != nil {
-		return "", "", fmt.Errorf("create self-signed certificate: %w", err)
-	}
-	keyBytes, err := x509.MarshalPKCS8PrivateKey(priv)
-	if err != nil {
-		return "", "", fmt.Errorf("marshal PKCS8 private key: %w", err)
-	}
-
-	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: derBytes})
-	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyBytes})
-	if err := os.WriteFile(certFile, certPEM, 0o644); err != nil {
-		return "", "", fmt.Errorf("write selfsigned cert: %w", err)
-	}
-	if err := os.WriteFile(keyFile, keyPEM, 0o600); err != nil {
-		return "", "", fmt.Errorf("write selfsigned key: %w", err)
-	}
-	return certFile, keyFile, nil
+	return selfsigned.EnsureCert(certsDir, domain)
 }
 
 // ResolveSelfSignedInConfig ensures any self-signed placeholder paths inside a sing-box JSON config exist under certsDir and rewrites them to resolved paths.
 func ResolveSelfSignedInConfig(configJSON, certsDir string) (string, error) {
-	if strings.TrimSpace(configJSON) == "" {
-		return "", nil
-	}
-	var root map[string]any
-	if err := json.Unmarshal([]byte(configJSON), &root); err != nil {
-		return "", err
-	}
-	modified := false
-	for _, sectionKey := range []string{"inbounds", "endpoints"} {
-		items, _ := root[sectionKey].([]any)
-		for _, item := range items {
-			ibMap, ok := item.(map[string]any)
-			if !ok {
-				continue
-			}
-			tlsMap, ok := ibMap["tls"].(map[string]any)
-			if !ok {
-				continue
-			}
-			certPath, _ := tlsMap["certificate_path"].(string)
-			if strings.HasPrefix(certPath, SelfSignedPrefix) {
-				rest := strings.TrimPrefix(certPath, SelfSignedPrefix)
-				domain := strings.Split(rest, "/")[0]
-				resolvedCert, resolvedKey, err := EnsureSelfSignedCert(certsDir, domain)
-				if err != nil {
-					return "", err
-				}
-				tlsMap["certificate_path"] = resolvedCert
-				tlsMap["key_path"] = resolvedKey
-				modified = true
-			}
-		}
-	}
-	if !modified {
-		return configJSON, nil
-	}
-	out, err := json.MarshalIndent(root, "", "  ")
-	if err != nil {
-		return "", err
-	}
-	return string(out) + "\n", nil
+	return selfsigned.ResolveInConfig(configJSON, certsDir)
 }
 
 func buildSingboxTLSForProto(tls *protocol.TLSSettings, proto string) map[string]any {

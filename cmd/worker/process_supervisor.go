@@ -249,12 +249,7 @@ func (r *processRuntime) installed(b processBinding) (bool, string) {
 
 func (r *processRuntime) stopLocked(b processBinding) {
 	if r.cmd != nil && r.cmd.Process != nil {
-		_ = r.cmd.Process.Kill()
-		if r.waitDone != nil {
-			<-r.waitDone
-		} else {
-			_, _ = r.cmd.Process.Wait()
-		}
+		terminateChildProcess(r.cmd, r.waitDone)
 		r.cmd = nil
 		r.waitDone = nil
 		r.startedAt = time.Time{}
@@ -291,6 +286,7 @@ func (r *processRuntime) startLocked(b processBinding, waitStartup bool) error {
 	r.stopLocked(b)
 
 	cmd := r.newCommand(b, nil, binPath, "run", "-c", b.configPath)
+	prepareChildCmd(cmd)
 	cmd.Stdout = logOutputWriter(os.Stdout, b.logs)
 	cmd.Stderr = logOutputWriter(os.Stderr, b.logs)
 	if err := cmd.Start(); err != nil {

@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue';
+import { computed, getCurrentInstance, onUnmounted, ref } from 'vue';
 import { storeToRefs } from 'pinia';
 import {
   type MutationResult,
@@ -234,17 +234,56 @@ export function useSubscriptions() {
     }, 0);
   });
 
+  const activeUpdateControllers = new Map<string, AbortController>();
+  const activeUpdateTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  const clearPendingSubUpdate = (subId: string, controller?: AbortController): void => {
+    const active = activeUpdateControllers.get(subId);
+    if (controller && active && active !== controller) {
+      return;
+    }
+    const timer = activeUpdateTimers.get(subId);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      activeUpdateTimers.delete(subId);
+    }
+    if (!controller || active === controller) {
+      activeUpdateControllers.delete(subId);
+    }
+  };
+
+  if (getCurrentInstance()) {
+    onUnmounted(() => {
+      for (const timer of activeUpdateTimers.values()) {
+        clearTimeout(timer);
+      }
+      activeUpdateTimers.clear();
+      for (const controller of activeUpdateControllers.values()) {
+        controller.abort();
+      }
+      activeUpdateControllers.clear();
+    });
+  }
+
   async function handleUpdateNodeCount(subId: string, isInitialLoad = false): Promise<boolean> {
     const subToUpdate = subscriptions.value.find((s) => s.id === subId);
     if (!subToUpdate) return false;
     if (!isRemoteSubscriptionItem(subToUpdate)) return false;
     if (!isInitialLoad && isSubUpdating(subId)) return false;
 
+    const controller = new AbortController();
+    let timedOut = false;
+    activeUpdateControllers.set(subId, controller);
+
     if (!isInitialLoad) {
       setSubUpdating(subId, true);
     }
 
     const timeoutId = setTimeout(() => {
+      if (activeUpdateControllers.get(subId) !== controller) return;
+      timedOut = true;
+      controller.abort();
+      clearPendingSubUpdate(subId, controller);
       if (isSubUpdating(subId)) {
         const currentSub = subscriptions.value.find((s) => s.id === subId) || subToUpdate;
         console.warn(`[handleUpdateNodeCount] Timeout protection triggered for ${currentSub.name}`);
@@ -259,6 +298,7 @@ export function useSubscriptions() {
         }
       }
     }, TIMING.REQUEST_TIMEOUT_MS);
+    activeUpdateTimers.set(subId, timeoutId);
 
     try {
       const result = (await fetchNodeCount(
@@ -269,13 +309,18 @@ export function useSubscriptions() {
         {
           subscriptionId: subToUpdate.id,
           persist: true,
+          signal: controller.signal,
+          timeoutMs: TIMING.REQUEST_TIMEOUT_MS,
           ...(subToUpdate.customHeaders && Object.keys(subToUpdate.customHeaders).length > 0
             ? { customHeaders: subToUpdate.customHeaders }
             : {}),
         },
       )) as FetchNodeCountResult;
 
-      clearTimeout(timeoutId);
+      clearPendingSubUpdate(subId, controller);
+      if (timedOut) {
+        return false;
+      }
 
       if (!result.success) {
         const subscriptionName = subToUpdate.name || t('subscriptions.fallbackName');
@@ -371,7 +416,10 @@ export function useSubscriptions() {
       }
       return true;
     } catch (error: unknown) {
-      clearTimeout(timeoutId);
+      clearPendingSubUpdate(subId, controller);
+      if (timedOut || controller.signal.aborted) {
+        return false;
+      }
 
       handleError(error, 'Subscription Update Error', {
         subscriptionName: subToUpdate.name,
@@ -387,7 +435,9 @@ export function useSubscriptions() {
       }
       return false;
     } finally {
-      if (!isInitialLoad) {
+      const isCurrent = activeUpdateControllers.get(subId) === controller || !activeUpdateControllers.has(subId);
+      clearPendingSubUpdate(subId, controller);
+      if (!isInitialLoad && isCurrent) {
         setSubUpdating(subId, false);
       }
     }
@@ -644,12 +694,13 @@ export function useSubscriptions() {
             .filter(([id]) => Boolean(id)),
         );
 
+        const runtimePatches: Record<string, SubscriptionRuntimePatch> = {};
         for (const sub of subsToUpdate) {
           const updateResult = resultMap.get(sub.id);
           if (updateResult?.success) {
             const nextCount = updateResult.nodeCount ?? 0;
             const shouldPreserveCached = sub.enableNodeCache === true && nextCount <= 0 && (sub.nodeCount ?? 0) > 0;
-            dataStore.applySubscriptionRuntimeUpdate(sub.id, {
+            runtimePatches[sub.id] = {
               ...(shouldPreserveCached
                 ? {}
                 : {
@@ -662,10 +713,10 @@ export function useSubscriptions() {
                 ? { nodeCacheUpdatedAt: updateResult.nodeCacheUpdatedAt }
                 : {}),
               ...(updateResult.nodeCacheCount !== undefined ? { nodeCacheCount: updateResult.nodeCacheCount } : {}),
-            });
+            };
             successCount++;
           } else {
-            dataStore.applySubscriptionRuntimeUpdate(sub.id, {
+            runtimePatches[sub.id] = {
               lastError: updateResult?.error || t('subscriptions.unknownError'),
               ...(updateResult?.lastUpdated ? { lastUpdate: updateResult.lastUpdated } : {}),
               ...(updateResult?.nodeCacheUpdatedAt !== undefined
@@ -673,7 +724,14 @@ export function useSubscriptions() {
                 : {}),
               ...(updateResult?.nodeCacheCount !== undefined ? { nodeCacheCount: updateResult.nodeCacheCount } : {}),
               ...(sub.enableNodeCache !== true ? { nodeCount: 0, userInfo: null } : {}),
-            });
+            };
+          }
+        }
+        if (typeof dataStore.applySubscriptionRuntimeUpdatesBatch === 'function') {
+          dataStore.applySubscriptionRuntimeUpdatesBatch(runtimePatches);
+        } else {
+          for (const [id, patch] of Object.entries(runtimePatches)) {
+            dataStore.applySubscriptionRuntimeUpdate(id, patch);
           }
         }
 

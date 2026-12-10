@@ -7,10 +7,6 @@ export function getAppDataStaleVersion(): number {
   return appDataStaleVersion.value;
 }
 
-export function useAppDataStaleVersion() {
-  return readonly(appDataStaleVersion);
-}
-
 export function notifyAppDataStale(): void {
   appDataStaleVersion.value += 1;
 }

@@ -6,6 +6,12 @@ const mocks = vi.hoisted(() => ({
     const target = mocks.subscriptionsRef.value.find((s) => s.id === id);
     if (target) Object.assign(target, patch);
   }),
+  applySubscriptionRuntimeUpdatesBatch: vi.fn((patches) => {
+    for (const [id, patch] of Object.entries(patches)) {
+      const target = mocks.subscriptionsRef.value.find((s) => s.id === id);
+      if (target) Object.assign(target, patch);
+    }
+  }),
   showToast: vi.fn(),
   fetchNodeCount: vi.fn(),
   batchUpdateNodes: vi.fn(),
@@ -21,6 +27,7 @@ vi.mock('pinia', () => ({
 vi.mock('@/stores/useDataStore', () => ({
   useDataStore: () => ({
     applySubscriptionRuntimeUpdate: mocks.applySubscriptionRuntimeUpdate,
+    applySubscriptionRuntimeUpdatesBatch: mocks.applySubscriptionRuntimeUpdatesBatch,
   }),
 }));
 
@@ -44,6 +51,7 @@ describe('useSubscriptions manual node refresh failures', () => {
     vi.resetModules();
     mocks.subscriptionsRef.value = [];
     mocks.applySubscriptionRuntimeUpdate.mockClear();
+    mocks.applySubscriptionRuntimeUpdatesBatch.mockClear();
     mocks.showToast.mockReset();
     mocks.fetchNodeCount.mockReset();
     mocks.batchUpdateNodes.mockReset();
@@ -80,10 +88,16 @@ describe('useSubscriptions manual node refresh failures', () => {
       expect(mocks.subscriptionsRef.value[0].userInfo).toBeNull();
       expect(mocks.subscriptionsRef.value[0].lastError).toBe('HTTP 403: Forbidden');
       expect(errorSpy).toHaveBeenCalledWith('[handleUpdateNodeCount] Failed for Airport:', 'HTTP 403: Forbidden');
-      expect(mocks.fetchNodeCount).toHaveBeenCalledWith('https://airport.example/sub', undefined, false, undefined, {
-        subscriptionId: 'sub-1',
-        persist: true,
-      });
+      expect(mocks.fetchNodeCount).toHaveBeenCalledWith(
+        'https://airport.example/sub',
+        undefined,
+        false,
+        undefined,
+        expect.objectContaining({
+          subscriptionId: 'sub-1',
+          persist: true,
+        }),
+      );
       expect(mocks.applySubscriptionRuntimeUpdate).toHaveBeenCalledWith('sub-1', {
         lastError: 'HTTP 403: Forbidden',
         nodeCount: 0,

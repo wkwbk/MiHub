@@ -149,8 +149,12 @@ export function useManualNodes() {
   const AGENT_PROBE_MODE_PREF_KEY = 'mihub_manual_nodes_agent_probe_mode';
   const AGENT_PROBE_SETTINGS_PREF_KEY = 'mihub_manual_nodes_agent_probe_settings';
 
-  removePreference('mihub_node_inspect_cache_v1');
-  removePreference('mihub_node_inspect_cache_v2');
+  if (readRawPreference('mihub_node_inspect_cache_v1') !== null) {
+    removePreference('mihub_node_inspect_cache_v1');
+  }
+  if (readRawPreference('mihub_node_inspect_cache_v2') !== null) {
+    removePreference('mihub_node_inspect_cache_v2');
+  }
 
   const nodeInspectMap = computed<NodeInspectMap>(() => {
     const map: NodeInspectMap = {};

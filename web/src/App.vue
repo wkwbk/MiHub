@@ -101,7 +101,7 @@ const shouldHidePublicFooter = computed(() => {
   );
 });
 
-const showLegacyHeader = computed(() => {
+const showPublicHeader = computed(() => {
   if (showModernNavBar.value) return false;
   if (isSessionLoading.value || !isPublicRoute.value) return false;
   return !shouldHidePublicHeader.value;
@@ -298,12 +298,7 @@ const isCustomPageFullWidth = computed(() => {
 
         <DesktopTitleBar v-if="useDesktopShell" :is-logged-in="isLoggedIn" @logout="logout" />
         <NavBar v-else-if="showModernNavBar" :is-logged-in="true" :pending-path="pendingPath" @logout="logout" />
-        <Header
-          v-else-if="showLegacyHeader"
-          :hide-branding="shouldHidePublicBranding"
-          :is-logged-in="isLoggedIn"
-          @logout="logout"
-        />
+        <Header v-else-if="showPublicHeader" :hide-branding="shouldHidePublicBranding" />
 
         <div :class="useDesktopShell ? 'flex flex-1 min-h-0 overflow-hidden' : 'contents'">
           <DesktopSidebar v-if="useDesktopShell && isLoggedIn" :pending-path="pendingPath" />
@@ -325,7 +320,7 @@ const isCustomPageFullWidth = computed(() => {
                       ? ['grow w-full', useDesktopShell ? 'pb-5' : showModernNavBar ? 'app-page-bottom-nav' : 'pb-6']
                       : ['grow app-page-container app-page-top', useDesktopShell ? 'pb-5' : 'pb-6'],
                 {
-                  'ios-header-padding': showLegacyHeader,
+                  'ios-header-padding': showPublicHeader,
                 },
               ]"
             >

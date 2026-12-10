@@ -632,7 +632,7 @@ func (m *CoreManager) InstallVersion(ctx context.Context, engine, version string
 
 	if eng == EngineXray {
 		dgstURL := releaseutil.ApplyGitHubProxyPrefix(rawURL+".dgst", githubProxy)
-		if err := m.verifyXrayDigestIfAvailable(ctx, dgstURL, archivePath, token, githubProxy == ""); err != nil {
+		if err := m.verifyXrayDigest(ctx, dgstURL, archivePath, token, githubProxy == ""); err != nil {
 			return "", err
 		}
 	}
@@ -817,10 +817,10 @@ func (m *CoreManager) downloadFile(ctx context.Context, targetURL, dstPath, toke
 	return 0, lastErr
 }
 
-func (m *CoreManager) verifyXrayDigestIfAvailable(ctx context.Context, dgstURL, archivePath, token string, sendToken bool) error {
+func (m *CoreManager) verifyXrayDigest(ctx context.Context, dgstURL, archivePath, token string, sendToken bool) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, dgstURL, nil)
 	if err != nil {
-		return nil
+		return fmt.Errorf("build xray digest request: %w", err)
 	}
 	req.Header.Set("User-Agent", "MiHub-CoreMgr/1.0")
 	if sendToken && token != "" {
@@ -828,19 +828,19 @@ func (m *CoreManager) verifyXrayDigestIfAvailable(ctx context.Context, dgstURL, 
 	}
 	resp, err := m.httpClient.Do(req)
 	if err != nil {
-		return nil
+		return fmt.Errorf("download xray digest failed: %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil
+		return fmt.Errorf("download xray digest HTTP %d", resp.StatusCode)
 	}
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	if err != nil {
-		return nil
+		return fmt.Errorf("read xray digest failed: %w", err)
 	}
 	expected, parseErr := releaseutil.ParseDgstSHA256(string(raw))
 	if parseErr != nil {
-		return nil
+		return fmt.Errorf("parse xray digest failed: %w", parseErr)
 	}
 	if err := releaseutil.VerifyFileSHA256(archivePath, expected); err != nil {
 		return err

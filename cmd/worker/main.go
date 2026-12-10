@@ -21,6 +21,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/stats"
 	"github.com/wkwbk/MiHub/internal/agent/sysmon"
 	"github.com/wkwbk/MiHub/internal/logging"
+	"github.com/wkwbk/MiHub/internal/logging/pprofutil"
 	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
 
@@ -54,6 +55,13 @@ func main() {
 	if len(os.Args) > 1 && (os.Args[1] == "install" || os.Args[1] == "uninstall") {
 		os.Exit(runWorkerCLI(os.Args[1], os.Args[2:]))
 	}
+	if err := runWorkerMain(); err != nil {
+		log.Printf("[worker] fatal: %v", err)
+		os.Exit(1)
+	}
+}
+
+func runWorkerMain() error {
 
 	hostname, _ := os.Hostname()
 	masterURL := flag.String("master", envOrDefault("MIHUB_MASTER_URL", "http://127.0.0.1:18080"), "Master Agent base URL (http/https/ws/wss)")
@@ -93,7 +101,7 @@ func main() {
 
 	if *showVersion {
 		fmt.Println(workerVersion)
-		return
+		return nil
 	}
 
 	masterFlagSet := false
@@ -112,10 +120,10 @@ func main() {
 		}
 	}
 	if mode != "pull" && mode != "listen" {
-		log.Fatalf("[worker] invalid --mode %q (expected pull or listen)", mode)
+		return fmt.Errorf("invalid --mode %q (expected pull or listen)", mode)
 	}
 	if mode == "listen" && strings.TrimSpace(*listenAddr) == "" {
-		log.Fatalf("[worker] --listen is required in listen mode")
+		return fmt.Errorf("--listen is required in listen mode")
 	}
 
 	httpMasterBase := ""
@@ -171,7 +179,7 @@ func main() {
 
 	sigCtx, stopSig := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	ctx, cancelRoot := context.WithCancel(sigCtx)
-	logging.StartOptionalPprofServer(ctx, *pprofListen, "worker")
+	pprofutil.StartOptionalPprofServer(ctx, *pprofListen, "worker")
 
 	telemetryInterval := time.Duration(*intervalSec) * time.Second
 	if telemetryInterval <= 0 {
@@ -245,7 +253,8 @@ func main() {
 		runErr = rt.runPullLoop(ctx)
 	}
 	if runErr != nil {
-		log.Fatalf("[worker] fatal: %v", runErr)
+		return runErr
 	}
 	log.Printf("[worker] shutting down...")
+	return nil
 }

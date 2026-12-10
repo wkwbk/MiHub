@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"log"
 	"net/http"
 	"strings"
@@ -149,6 +148,22 @@ func attachProtectiveCacheMeta(ctx context.Context, cache *repo.CacheRepo, items
 	if len(items) == 0 {
 		return items
 	}
+	var cacheKeys []string
+	if cache != nil {
+		for _, item := range items {
+			enc, _ := item["enableNodeCache"].(bool)
+			if enc && repo.IsValidHTTPURL(strVal(item, "url")) && !repo.IsManualNodeRecord(item) {
+				cacheKeys = append(cacheKeys, repo.BuildSubscriptionNodeCacheKey(strVal(item, "id")))
+			}
+		}
+	}
+	var metaByKey map[string]repo.ProtectiveCacheMeta
+	if cache != nil && len(cacheKeys) > 0 {
+		if m, err := cache.GetProtectiveCacheMetaBatch(ctx, cacheKeys); err == nil {
+			metaByKey = m
+		}
+	}
+
 	out := make([]map[string]any, 0, len(items))
 	for _, item := range items {
 		cp := cloneMap(item)
@@ -156,29 +171,14 @@ func attachProtectiveCacheMeta(ctx context.Context, cache *repo.CacheRepo, items
 		if enc && repo.IsValidHTTPURL(strVal(cp, "url")) && !repo.IsManualNodeRecord(cp) {
 			var updatedAt any
 			var nodeCount any
-			if cache != nil {
+			if metaByKey != nil {
 				key := repo.BuildSubscriptionNodeCacheKey(strVal(cp, "id"))
-				if entry, found, err := cache.GetEntry(ctx, key); err == nil && found && entry != nil {
-					var cached struct {
-						UpdatedAt string `json:"updatedAt"`
-						NodeCount *int   `json:"nodeCount"`
+				if meta, found := metaByKey[key]; found {
+					if meta.UpdatedAt != "" {
+						updatedAt = meta.UpdatedAt
 					}
-					if json.Unmarshal([]byte(entry.RawValue), &cached) == nil {
-						if cached.UpdatedAt != "" {
-							updatedAt = cached.UpdatedAt
-						} else if entry.UpdatedAt != "" {
-							updatedAt = entry.UpdatedAt
-						}
-						if cached.NodeCount != nil {
-							nodeCount = *cached.NodeCount
-						} else {
-							var legacy struct {
-								Nodes []json.RawMessage `json:"nodes"`
-							}
-							if json.Unmarshal([]byte(entry.RawValue), &legacy) == nil && legacy.Nodes != nil {
-								nodeCount = len(legacy.Nodes)
-							}
-						}
+					if meta.NodeCount != nil {
+						nodeCount = *meta.NodeCount
 					}
 				}
 			}

@@ -261,20 +261,17 @@ export async function fetchAppDataWithQueryClient(
   queryClient: QueryClient,
   { forceRefresh = false }: { forceRefresh?: boolean } = {},
 ): Promise<{ data: AppDataSnapshot | null; fromCache: boolean }> {
-  if (!forceRefresh) {
-    const queryCached = queryClient?.getQueryData<AppDataSnapshot>(QUERY_KEYS.appData);
-    if (queryCached) {
-      return { data: queryCached, fromCache: true };
-    }
-  }
-
+  let fetched = false;
   const normalized = await queryClient.fetchQuery({
     queryKey: QUERY_KEYS.appData,
     staleTime: forceRefresh ? 0 : TIMING.CACHE_TTL_MS,
-    queryFn: fetchNormalizedAppData,
+    queryFn: async () => {
+      fetched = true;
+      return fetchNormalizedAppData();
+    },
   });
 
-  return { data: normalized, fromCache: false };
+  return { data: normalized, fromCache: !fetched };
 }
 
 export async function saveSettingsWithQueryClient(
@@ -329,26 +326,34 @@ export async function saveSettingsWithQueryClient(
       ...(isPlainRecord(result.data) ? (result.data as Partial<AppSettingsConfig>) : {}),
       ...(typeof result.configVersion === 'number' ? { configVersion: result.configVersion } : {}),
     };
-    if (cachedSettings) {
-      queryClient.setQueryData(QUERY_KEYS.settings, { ...cachedSettings, ...mergedPatch });
+    const latestSettings = queryClient.getQueryData<Record<string, unknown>>(QUERY_KEYS.settings) ?? cachedSettings;
+    if (latestSettings) {
+      queryClient.setQueryData(QUERY_KEYS.settings, { ...latestSettings, ...mergedPatch });
     }
-    if (previousSnapshot) {
+    const latestSnapshot = queryClient.getQueryData<AppDataSnapshot>(QUERY_KEYS.appData) ?? previousSnapshot;
+    if (latestSnapshot) {
       queryClient.setQueryData(QUERY_KEYS.appData, {
-        ...previousSnapshot,
-        config: { ...previousSnapshot.config, ...mergedPatch } as AppSettingsConfig,
+        ...latestSnapshot,
+        config: { ...latestSnapshot.config, ...mergedPatch } as AppSettingsConfig,
       });
     }
     return result;
   } catch (error: unknown) {
     if (previousSnapshot !== undefined) {
-      queryClient.setQueryData(QUERY_KEYS.appData, previousSnapshot);
+      const latestSnapshot = queryClient.getQueryData<AppDataSnapshot>(QUERY_KEYS.appData);
+      if (latestSnapshot) {
+        queryClient.setQueryData(QUERY_KEYS.appData, {
+          ...latestSnapshot,
+          config: previousSnapshot.config,
+        });
+      } else {
+        queryClient.setQueryData(QUERY_KEYS.appData, previousSnapshot);
+      }
     }
     const errRecord = isPlainRecord(error) ? error : null;
     const errPayload = errRecord && isPlainRecord(errRecord.data) ? errRecord.data : null;
     const isConflict =
-      errRecord?.status === 409 ||
-      errPayload?.code === 'VERSION_CONFLICT' ||
-      errRecord?.code === 'VERSION_CONFLICT';
+      errRecord?.status === 409 || errPayload?.code === 'VERSION_CONFLICT' || errRecord?.code === 'VERSION_CONFLICT';
     if (isConflict) {
       if (errPayload && isPlainRecord(errPayload.data)) {
         syncSettingsSnapshotToCache(queryClient, errPayload.data as Partial<AppSettingsConfig>);

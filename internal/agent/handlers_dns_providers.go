@@ -391,15 +391,17 @@ func (s *MasterServer) resolveCloudflareTokenLocked(providerID string, fallbackT
 	if len(s.state.DNSProviders) > 0 {
 		recs := sortedDNSProviderRecords(s.state.DNSProviders)
 		for _, rec := range recs {
-			if rec.IsDefault {
+			if rec.IsDefault && (rec.Type == "" || rec.Type == dnsProviderTypeCloudflare) {
 				if tok := strings.TrimSpace(rec.Config.APIToken); tok != "" {
 					return rec.ID, rec.Name, tok, http.StatusOK, nil
 				}
 			}
 		}
 		for _, rec := range recs {
-			if tok := strings.TrimSpace(rec.Config.APIToken); tok != "" {
-				return rec.ID, rec.Name, tok, http.StatusOK, nil
+			if rec.Type == "" || rec.Type == dnsProviderTypeCloudflare {
+				if tok := strings.TrimSpace(rec.Config.APIToken); tok != "" {
+					return rec.ID, rec.Name, tok, http.StatusOK, nil
+				}
 			}
 		}
 	}

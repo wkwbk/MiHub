@@ -533,13 +533,6 @@ func (a *MasterApp) Master() *agent.MasterServer {
 	return a.master
 }
 
-// BackupService exposes the backup service (useful for test configuration).
-func (a *MasterApp) BackupService() *backup.Service {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.backup
-}
-
 // LogManager exposes the unified logging manager (if initialized).
 func (a *MasterApp) LogManager() *logging.Manager {
 	a.mu.Lock()

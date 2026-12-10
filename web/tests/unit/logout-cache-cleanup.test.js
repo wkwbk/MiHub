@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
+import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
 import { QUERY_KEYS, resolvePiniaQueryClient } from '@/lib/query-client.js';
 import { DEFAULT_PANEL_BASE_PATH, setPanelBasePath } from '@/utils/panel-path.js';
 
@@ -112,7 +113,7 @@ describe('logout and 401 full memory and query cache cleanup', () => {
     expect(agentStore.activeMainTab).toBe('hosts');
     expect(agentStore.availableProbeCores).toBeNull();
     expect(agentStore.hasLoadedProbeCores).toBe(false);
-    expect(settingsStore.config).toEqual({});
+    expect(settingsStore.config).toEqual(DEFAULT_SETTINGS);
     expect(sessionStorage.getItem('mihub_data_cache')).toBeNull();
     expect(queryClient.getQueryData(QUERY_KEYS.appData)).toBeUndefined();
     expect(queryClient.getQueryData(QUERY_KEYS.accessLogs({ profileId: 'prof-1' }))).toBeUndefined();
@@ -138,7 +139,7 @@ describe('logout and 401 full memory and query cache cleanup', () => {
     expect(agentStore.workers).toEqual([]);
     expect(agentStore.availableProbeCores).toBeNull();
     expect(agentStore.hasLoadedProbeCores).toBe(false);
-    expect(settingsStore.config).toEqual({});
+    expect(settingsStore.config).toEqual(DEFAULT_SETTINGS);
     expect(sessionStorage.getItem('mihub_data_cache')).toBeNull();
     expect(queryClient.getQueryData(QUERY_KEYS.accessLogs({ profileId: 'prof-1' }))).toBeUndefined();
     expect(queryClient.getQueryData(QUERY_KEYS.webdavRemoteFiles)).toBeUndefined();

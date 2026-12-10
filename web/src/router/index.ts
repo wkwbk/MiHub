@@ -4,7 +4,6 @@ import { isChunkLoadError, shouldReloadForChunkError } from '@/utils/chunk-reloa
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import type { PrefetchLoader } from '@/utils/prefetch.js';
 import { prefetchLoader } from '@/utils/prefetch.js';
-import { t } from '@/i18n/index.js';
 import {
   extractPanelSubPath,
   getPanelBasePath,
@@ -219,11 +218,6 @@ router.onError((error: unknown) => {
 });
 
 router.beforeEach((to) => {
-  if (typeof document !== 'undefined') {
-    const title = translateRouteTitle(to, t);
-    document.title = title ? `${title} - MIHUB` : 'MIHUB';
-  }
-
   const context = authContextResolver() || {};
   const resolvedPanelBase = context.panelBasePath || getPanelBasePath();
   const resolvedLoginPath = context.loginPath || getPanelLoginPath(resolvedPanelBase);

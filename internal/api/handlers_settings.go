@@ -1003,47 +1003,54 @@ func (rt *Router) handleSettingsRotateToken(w http.ResponseWriter, r *http.Reque
 
 // RotateSubscriptionToken generates a fresh random myToken, updates settings, and collects stats.
 func (rt *Router) RotateSubscriptionToken(ctx context.Context, baseOrigin string, force bool, source string) (map[string]any, int) {
-	settingsMain, _, err := rt.settings.GetMap(ctx, repo.SettingsKeyMain)
-	if err != nil {
-		return map[string]any{
-			"success": false,
-			"data":    map[string]any{"rotated": false, "skipped": true, "reason": "storage_unavailable"},
-		}, http.StatusServiceUnavailable
-	}
-
-	oldToken := trimmedStr(settingsMain, "myToken")
-	if !force {
-		autoCfg, _ := settingsMain["tokenAutoRotate"].(map[string]any)
-		if autoCfg == nil || !toBoolFlag(autoCfg["enabled"]) {
-			return map[string]any{
-				"success": true,
-				"data":    map[string]any{"rotated": false, "skipped": true, "reason": "disabled"},
-			}, http.StatusOK
+	var (
+		settingsMain map[string]any
+		newToken     string
+		rotatedAt    string
+		disabled     bool
+	)
+	if err := rt.settings.UpdateMapAtomic(ctx, repo.SettingsKeyMain, func(cur map[string]any) (bool, error) {
+		oldToken := trimmedStr(cur, "myToken")
+		if !force {
+			autoCfg, _ := cur["tokenAutoRotate"].(map[string]any)
+			if autoCfg == nil || !toBoolFlag(autoCfg["enabled"]) {
+				disabled = true
+				return false, nil
+			}
 		}
-	}
 
-	newToken := randomHex(16)
-	for strings.EqualFold(newToken, oldToken) {
-		newToken = randomHex(16)
-	}
-	rotatedAt := nowISO()
-	settingsMain["myToken"] = newToken
+		candidate := randomHex(16)
+		for strings.EqualFold(candidate, oldToken) {
+			candidate = randomHex(16)
+		}
+		now := nowISO()
+		cur["myToken"] = candidate
 
-	autoCfg, _ := settingsMain["tokenAutoRotate"].(map[string]any)
-	if autoCfg == nil {
-		autoCfg = map[string]any{"enabled": false, "intervalDays": 2}
-	} else {
-		autoCfg = cloneMap(autoCfg)
-	}
-	autoCfg["lastRotatedAt"] = rotatedAt
-	settingsMain["tokenAutoRotate"] = autoCfg
+		autoCfg, _ := cur["tokenAutoRotate"].(map[string]any)
+		if autoCfg == nil {
+			autoCfg = map[string]any{"enabled": false, "intervalDays": 2}
+		} else {
+			autoCfg = cloneMap(autoCfg)
+		}
+		autoCfg["lastRotatedAt"] = now
+		cur["tokenAutoRotate"] = autoCfg
 
-	if err := rt.settings.PutJSON(ctx, repo.SettingsKeyMain, settingsMain); err != nil {
+		newToken = candidate
+		rotatedAt = now
+		settingsMain = cloneMap(cur)
+		return true, nil
+	}); err != nil {
 		rt.logInternalError("settings.rotate_token", err)
 		return map[string]any{
 			"success": false,
 			"data":    map[string]any{"rotated": false, "skipped": true, "reason": "save_failed"},
 		}, http.StatusInternalServerError
+	}
+	if disabled {
+		return map[string]any{
+			"success": true,
+			"data":    map[string]any{"rotated": false, "skipped": true, "reason": "disabled"},
+		}, http.StatusOK
 	}
 
 	base := strings.TrimRight(baseOrigin, "/")

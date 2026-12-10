@@ -88,10 +88,6 @@ export function reconnectAgentWorker<T = unknown>(id: string): Promise<T> {
   return postJSON<T>(AGENT_PATHS.workerReconnect(id));
 }
 
-export function updateAgentWorkerDdns<T = unknown>(id: string, payload: unknown): Promise<T> {
-  return putJSON<T>(AGENT_PATHS.workerDdns(id), payload);
-}
-
 export function syncAgentWorkerDdns<T = unknown>(id: string): Promise<T> {
   return postJSON<T>(AGENT_PATHS.workerDdnsSync(id));
 }
@@ -316,10 +312,6 @@ export function testAgentDnsProvider<T = unknown>(id: string): Promise<T> {
   return postJSON<T>(AGENT_PATHS.dnsProviderTest(id), {});
 }
 
-export function fetchAgentCloudflareConfig<T = unknown>(): Promise<T> {
-  return request<T>(API_ENDPOINTS.AGENT_CLOUDFLARE_CONFIG);
-}
-
 export function fetchAgentCloudflareZones<T = unknown>(providerId?: string): Promise<T> {
   return request<T>(withProviderQuery(API_ENDPOINTS.AGENT_CLOUDFLARE_ZONES, providerId));
 }
@@ -437,10 +429,6 @@ export function patchAgentCert<T = unknown>(
 
 export function deleteAgentCert<T = unknown>(domain: string): Promise<T> {
   return request<T>(AGENT_PATHS.cert(domain), { method: 'DELETE' });
-}
-
-export function issueWorkerCert<T = unknown>(workerId: string, payload: unknown): Promise<T> {
-  return postJSON<T>(AGENT_PATHS.workerCertsIssue(workerId), payload);
 }
 
 // Probe & Xray Tools

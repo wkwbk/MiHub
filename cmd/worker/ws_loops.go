@@ -8,10 +8,8 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/realityscan"
 	"github.com/wkwbk/MiHub/internal/agent/stats"
-	"io"
+	"github.com/wkwbk/MiHub/internal/netutil"
 	"log"
-	"net"
-	"net/http"
 	"sort"
 	"strings"
 	"time"
@@ -404,48 +402,14 @@ func (w *workerRuntime) runCertRenewLoop(ctx context.Context) {
 	}
 }
 
-func detectPublicIPFamily(ctx context.Context, network, endpoint string) string {
-	dialer := &net.Dialer{Timeout: 3 * time.Second}
-	tr := &http.Transport{
-		DialContext: func(dCtx context.Context, _, addr string) (net.Conn, error) {
-			return dialer.DialContext(dCtx, network, addr)
-		},
-	}
-	defer tr.CloseIdleConnections()
-	client := &http.Client{Timeout: 3 * time.Second, Transport: tr}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	if err != nil {
-		return ""
-	}
-	req.Header.Set("User-Agent", "MiHub-Worker-DDNS/1.0")
-	resp, err := client.Do(req)
-	if err != nil {
-		return ""
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return ""
-	}
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 128))
-	if err != nil {
-		return ""
-	}
-	ipStr := strings.TrimSpace(string(raw))
-	ip := net.ParseIP(ipStr)
-	if ip == nil {
-		return ""
-	}
-	return ip.String()
-}
-
 func (w *workerRuntime) runPublicIPDetectLoop(ctx context.Context) {
 	if w.cfg.DryRun {
 		return
 	}
 	refresh := func() {
-		qCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
-		v4 := detectPublicIPFamily(qCtx, "tcp4", "https://api4.ipify.org")
-		v6 := detectPublicIPFamily(qCtx, "tcp6", "https://api6.ipify.org")
+		qCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		v4, _ := netutil.DetectPublicIPv4(qCtx)
+		v6, _ := netutil.DetectPublicIPv6(qCtx)
 		cancel()
 		if v4 != "" || v6 != "" {
 			w.publicIPMu.Lock()

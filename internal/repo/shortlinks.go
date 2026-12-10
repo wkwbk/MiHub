@@ -132,34 +132,6 @@ func (r *DataRepo) DeleteProfileShortLinkBySlug(ctx context.Context, apiURL, slu
 	})
 }
 
-// DeleteProfileShortLinksByProfileIDs deletes all tracked short links for the given profile IDs.
-func (r *DataRepo) DeleteProfileShortLinksByProfileIDs(ctx context.Context, profileIDs []string) error {
-	cleaned := make([]string, 0, len(profileIDs))
-	for _, id := range profileIDs {
-		id = strings.TrimSpace(id)
-		if id != "" {
-			cleaned = append(cleaned, id)
-		}
-	}
-	if len(cleaned) == 0 {
-		return nil
-	}
-	placeholders := make([]string, len(cleaned))
-	args := make([]any, len(cleaned))
-	for i, id := range cleaned {
-		placeholders[i] = "?"
-		args[i] = id
-	}
-	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		_, err := tx.ExecContext(
-			txCtx,
-			`DELETE FROM profile_short_links WHERE profile_id IN (`+strings.Join(placeholders, ",")+`)`,
-			args...,
-		)
-		return err
-	})
-}
-
 // ReplaceAllProfileShortLinksInTx atomically replaces all rows in profile_short_links within an existing transaction.
 func (r *DataRepo) ReplaceAllProfileShortLinksInTx(ctx context.Context, tx *sql.Tx, records []ProfileShortLinkRecord) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM profile_short_links`); err != nil {

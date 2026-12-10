@@ -220,9 +220,17 @@ function handleApiError(error: unknown, context = ''): ApiFailureResult {
   let errorType: ApiErrorType = 'unknown';
   let errorMessage = t('subscriptions.unknownError');
   let status: number | null = null;
+  let code: string | undefined;
+  let data: unknown;
 
   if (isApiErrorInstance(error)) {
     status = error.status;
+    if (error.data && typeof error.data === 'object') {
+      data = error.data;
+      if (typeof error.data.code === 'string' && error.data.code) {
+        code = error.data.code;
+      }
+    }
     if (error.status === 401) {
       errorType = 'auth';
       errorMessage = t('settings.authFailedRelogin');
@@ -261,6 +269,8 @@ function handleApiError(error: unknown, context = ''): ApiFailureResult {
     error: errorMessage,
     errorType,
     status,
+    ...(code !== undefined ? { code } : {}),
+    ...(data !== undefined ? { data } : {}),
   };
 }
 
@@ -367,7 +377,13 @@ export async function fetchNodeCount(
   fetchProxy = '',
   plusAsSpace = false,
   userAgent = '',
-  options: { subscriptionId?: string; persist?: boolean; customHeaders?: Record<string, string> } = {},
+  options: {
+    subscriptionId?: string;
+    persist?: boolean;
+    customHeaders?: Record<string, string>;
+    signal?: AbortSignal;
+    timeoutMs?: number;
+  } = {},
 ): Promise<ApiResult<NodeCountPayload>> {
   try {
     const payload: {
@@ -399,7 +415,8 @@ export async function fetchNodeCount(
     }
 
     const data = await api.post<Record<string, unknown>>(API_ENDPOINTS.NODE_COUNT, payload, {
-      timeoutMs: 60000,
+      timeoutMs: options.timeoutMs ?? 60000,
+      ...(options.signal ? { signal: options.signal } : {}),
     });
 
     if (data?.success === false) {

@@ -71,10 +71,6 @@ func applyCompiledRegexRename(name string, compiled []compiledRenameRule, record
 	return strings.TrimSpace(res)
 }
 
-func ApplyRegexRename(name string, rules []RegexRule, record *NodeRecord) string {
-	return applyCompiledRegexRename(name, compileRenameRules(rules), record, nil)
-}
-
 func applyTemplateModifier(key string, val any, modifier string, record *NodeRecord) string {
 	s := anyToString(val)
 	switch modifier {

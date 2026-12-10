@@ -189,3 +189,30 @@ func TestDownloadFileResumesAfterUnexpectedEOF(t *testing.T) {
 		t.Fatalf("downloaded file content mismatch after resume")
 	}
 }
+
+func TestVerifyXrayDigestFailsClosed(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/missing.dgst":
+			http.NotFound(w, r)
+		case "/badformat.dgst":
+			_, _ = w.Write([]byte("not a valid digest"))
+		default:
+			w.WriteHeader(http.StatusInternalServerError)
+		}
+	}))
+	defer srv.Close()
+
+	archive := filepath.Join(t.TempDir(), "xray.zip")
+	if err := os.WriteFile(archive, []byte("dummy"), 0o600); err != nil {
+		t.Fatalf("write dummy archive: %v", err)
+	}
+
+	mgr := NewCoreManager(t.TempDir(), "", "")
+	if err := mgr.verifyXrayDigest(context.Background(), srv.URL+"/missing.dgst", archive, "", false); err == nil {
+		t.Fatalf("expected verifyXrayDigest to fail closed on HTTP 404")
+	}
+	if err := mgr.verifyXrayDigest(context.Background(), srv.URL+"/badformat.dgst", archive, "", false); err == nil {
+		t.Fatalf("expected verifyXrayDigest to fail closed on malformed .dgst")
+	}
+}

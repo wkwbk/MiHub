@@ -99,7 +99,13 @@ export const useVersionStore = defineStore('version', () => {
         const release = (await queryClient.fetchQuery({
           queryKey: QUERY_KEYS.githubRelease(upstreamRepo),
           staleTime: force ? 0 : VERSION_QUERY_STALE_MS,
-          queryFn: () => fetchGithubLatestRelease(upstreamRepo, force ? { force: true } : undefined),
+          queryFn: async () => {
+            const res = await fetchGithubLatestRelease(upstreamRepo, force ? { force: true } : undefined);
+            if (res && typeof res === 'object' && 'success' in res && res.success === false) {
+              throw new Error(typeof res.error === 'string' && res.error ? res.error : 'Failed to check version');
+            }
+            return res;
+          },
         })) as GithubReleaseInfo | null | undefined;
 
         if (release?.tag_name) {

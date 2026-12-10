@@ -38,10 +38,6 @@ func readJSONWithLimit(w http.ResponseWriter, r *http.Request, maxBytes int64) (
 	return httpx.ReadJSONWithLimit(w, r, maxBytes)
 }
 
-func requestScheme(r *http.Request) string {
-	return auth.RequestScheme(r)
-}
-
 func requestOrigin(r *http.Request) string {
 	return auth.RequestOrigin(r)
 }

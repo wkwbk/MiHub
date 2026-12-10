@@ -174,28 +174,43 @@ func compressFileGzip(srcPath string) error {
 		return err
 	}
 	dstPath := srcPath + ".gz"
-	dst, err := os.OpenFile(dstPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	tmpFile, err := os.CreateTemp(filepath.Dir(dstPath), filepath.Base(dstPath)+".tmp.*")
 	if err != nil {
 		_ = src.Close()
 		return err
 	}
-	gz := gzip.NewWriter(dst)
+	tmpPath := tmpFile.Name()
+	if chmodErr := tmpFile.Chmod(0o600); chmodErr != nil {
+		_ = tmpFile.Close()
+		_ = os.Remove(tmpPath)
+		_ = src.Close()
+		return chmodErr
+	}
+	gz := gzip.NewWriter(tmpFile)
 	_, copyErr := io.Copy(gz, src)
 	closeGzErr := gz.Close()
-	closeDstErr := dst.Close()
+	syncErr := tmpFile.Sync()
+	closeDstErr := tmpFile.Close()
 	closeSrcErr := src.Close()
-	if copyErr != nil || closeGzErr != nil || closeDstErr != nil || closeSrcErr != nil {
-		_ = os.Remove(dstPath)
+	if copyErr != nil || closeGzErr != nil || syncErr != nil || closeDstErr != nil || closeSrcErr != nil {
+		_ = os.Remove(tmpPath)
 		if copyErr != nil {
 			return copyErr
 		}
 		if closeGzErr != nil {
 			return closeGzErr
 		}
+		if syncErr != nil {
+			return syncErr
+		}
 		if closeDstErr != nil {
 			return closeDstErr
 		}
 		return closeSrcErr
+	}
+	if err := os.Rename(tmpPath, dstPath); err != nil {
+		_ = os.Remove(tmpPath)
+		return err
 	}
 	_ = os.Remove(srcPath)
 	return nil

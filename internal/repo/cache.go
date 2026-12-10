@@ -169,6 +169,125 @@ func (r *CacheRepo) PutJSONBatch(ctx context.Context, items map[string]any, expi
 	})
 }
 
+// ProtectiveCacheMeta summarizes cached node metadata extracted directly in SQLite.
+type ProtectiveCacheMeta struct {
+	UpdatedAt string
+	NodeCount *int
+}
+
+// GetProtectiveCacheMetaBatch reads updatedAt and nodeCount metadata for the given unexpired cache keys
+// in chunked SQL queries using SQLite JSON1, avoiding transferring multi-MB node payloads into Go.
+func (r *CacheRepo) GetProtectiveCacheMetaBatch(ctx context.Context, keys []string) (map[string]ProtectiveCacheMeta, error) {
+	if len(keys) == 0 {
+		return map[string]ProtectiveCacheMeta{}, nil
+	}
+	unique := make([]string, 0, len(keys))
+	seen := make(map[string]struct{}, len(keys))
+	for _, k := range keys {
+		if k == "" {
+			continue
+		}
+		if _, dup := seen[k]; dup {
+			continue
+		}
+		seen[k] = struct{}{}
+		unique = append(unique, k)
+	}
+	if len(unique) == 0 {
+		return map[string]ProtectiveCacheMeta{}, nil
+	}
+
+	out := make(map[string]ProtectiveCacheMeta, len(unique))
+	nowMs := time.Now().UnixMilli()
+	const chunkSize = 200
+	for start := 0; start < len(unique); start += chunkSize {
+		end := start + chunkSize
+		if end > len(unique) {
+			end = len(unique)
+		}
+		chunk := unique[start:end]
+		placeholders := strings.Repeat("?,", len(chunk)-1) + "?"
+		args := make([]any, 0, len(chunk)+1)
+		for _, k := range chunk {
+			args = append(args, k)
+		}
+		args = append(args, nowMs)
+		query := fmt.Sprintf(
+			`SELECT key,
+			        CASE WHEN json_valid(value) THEN COALESCE(CAST(json_extract(value, '$.updatedAt') AS TEXT), '') ELSE '' END,
+			        COALESCE(updated_at, ''),
+			        CASE
+			          WHEN json_valid(value) AND json_type(value, '$.nodeCount') IN ('integer', 'real') THEN CAST(json_extract(value, '$.nodeCount') AS INTEGER)
+			          WHEN json_valid(value) AND json_type(value, '$.nodes') = 'array' THEN json_array_length(value, '$.nodes')
+			          ELSE NULL
+			        END
+			 FROM cache
+			 WHERE key IN (%s)
+			   AND (expires_at IS NULL OR expires_at <= 0 OR expires_at > ?)`,
+			placeholders,
+		)
+		rows, err := r.db.Reader.QueryContext(ctx, query, args...)
+		if err != nil {
+			return nil, fmt.Errorf("cache protective meta batch: %w", err)
+		}
+		for rows.Next() {
+			var (
+				key        string
+				jsonUpdAt  string
+				rowUpdAt   string
+				nodeCountN sql.NullInt64
+			)
+			if scanErr := rows.Scan(&key, &jsonUpdAt, &rowUpdAt, &nodeCountN); scanErr != nil {
+				_ = rows.Close()
+				return nil, fmt.Errorf("cache protective meta scan: %w", scanErr)
+			}
+			updAt := jsonUpdAt
+			if updAt == "" {
+				updAt = rowUpdAt
+			}
+			var countPtr *int
+			if nodeCountN.Valid {
+				c := int(nodeCountN.Int64)
+				countPtr = &c
+			}
+			out[key] = ProtectiveCacheMeta{
+				UpdatedAt: updAt,
+				NodeCount: countPtr,
+			}
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return nil, fmt.Errorf("cache protective meta iterate: %w", err)
+		}
+		_ = rows.Close()
+	}
+	return out, nil
+}
+
+// ConsumeKey atomically deletes an active (non-expired) cache entry and reports whether a row was consumed.
+func (r *CacheRepo) ConsumeKey(ctx context.Context, key string) (bool, error) {
+	if key == "" {
+		return false, nil
+	}
+	nowMs := time.Now().UnixMilli()
+	var consumed bool
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		res, execErr := tx.ExecContext(
+			txCtx,
+			`DELETE FROM cache WHERE key = ? AND (expires_at IS NULL OR expires_at <= 0 OR expires_at > ?)`,
+			key,
+			nowMs,
+		)
+		if execErr != nil {
+			return execErr
+		}
+		n, _ := res.RowsAffected()
+		consumed = n > 0
+		return nil
+	})
+	return consumed, err
+}
+
 // Delete removes a cache entry.
 func (r *CacheRepo) Delete(ctx context.Context, key string) error {
 	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {

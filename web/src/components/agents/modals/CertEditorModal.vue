@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { Cloud, Globe, KeyRound, Loader2, Server, ShieldCheck, Upload } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
-import { issueAgentCert, issueWorkerCert, uploadAgentCert } from '@/lib/agent-api.js';
+import { issueAgentCert, issueAgentWorkerCert, uploadAgentCert } from '@/lib/agent-api.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
@@ -223,7 +223,7 @@ async function submitAutoHttp() {
   }
   submitting.value = true;
   try {
-    const res = await issueWorkerCert<{ success: boolean; error?: string }>(httpWorkerId.value, {
+    const res = await issueAgentWorkerCert<{ success: boolean; error?: string }>(httpWorkerId.value, {
       domain,
       email: email.value.trim() || undefined,
     });

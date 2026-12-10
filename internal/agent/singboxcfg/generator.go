@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/agent/selfsigned"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
 	"net"
 	"strconv"
@@ -12,7 +13,7 @@ import (
 )
 
 const (
-	SelfSignedPrefix    = "./certs/selfsigned/"
+	SelfSignedPrefix    = selfsigned.Prefix
 	DefaultClashAPIAddr = "127.0.0.1:10086"
 	singGeositeSRSBase  = "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set"
 	singGeoipSRSBase    = "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set"

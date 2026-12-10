@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wkwbk/MiHub/internal/agent/singboxcfg"
+	"github.com/wkwbk/MiHub/internal/agent/selfsigned"
 	"github.com/wkwbk/MiHub/internal/agent/sysmon"
 	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
@@ -83,7 +83,7 @@ func (s *SingboxSupervisor) ApplyConfig(configJSON string) error {
 		return nil
 	}
 
-	resolved, err := singboxcfg.ResolveSelfSignedInConfig(configJSON, s.certsDir)
+	resolved, err := selfsigned.ResolveInConfig(configJSON, s.certsDir)
 	if err != nil {
 		s.mu.Lock()
 		s.lastError = err.Error()

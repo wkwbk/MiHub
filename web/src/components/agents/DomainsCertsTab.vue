@@ -25,7 +25,7 @@ import {
   fetchAgentCloudflareDns,
   fetchAgentCloudflareZones,
   fetchAgentDnsProviders,
-  issueWorkerCert,
+  issueAgentWorkerCert,
   patchAgentCert,
   renewAgentCert,
   saveAgentCloudflareDns,
@@ -658,7 +658,7 @@ async function handleReissueWorkerCert(row: UnifiedCertRow) {
   if (!row.workerOnlyWorkerId) return;
   busyCertDomain.value = row.domain;
   try {
-    const res = await issueWorkerCert<{ success: boolean; error?: string }>(row.workerOnlyWorkerId, {
+    const res = await issueAgentWorkerCert<{ success: boolean; error?: string }>(row.workerOnlyWorkerId, {
       domain: row.domain,
     });
     if (!res.success) {

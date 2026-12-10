@@ -1,4 +1,4 @@
-import { type Component, reactive } from 'vue';
+import { type Component, markRaw, reactive } from 'vue';
 
 export type ContextMenuItem =
   | {
@@ -33,7 +33,9 @@ export function openContextMenu(event: MouseEvent, items: ContextMenuItem[]): vo
   event.stopPropagation();
   state.x = event.clientX;
   state.y = event.clientY;
-  state.items = items;
+  state.items = items.map((item) =>
+    item.type === 'separator' || !item.icon ? item : { ...item, icon: markRaw(item.icon) },
+  );
   state.open = true;
 }
 

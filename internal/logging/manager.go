@@ -109,11 +109,6 @@ func NewManager(cfg Config) (*Manager, error) {
 	return m, nil
 }
 
-// Slog returns the root structured *slog.Logger backed by this Manager.
-func (m *Manager) Slog() *slog.Logger {
-	return m.slogLogger
-}
-
 // Module returns a child *slog.Logger pre-tagged with module=<name>.
 func (m *Manager) Module(name string) *slog.Logger {
 	trimmed := strings.TrimSpace(name)

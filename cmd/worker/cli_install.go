@@ -15,7 +15,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wkwbk/MiHub/internal/geoip"
 	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/releaseutil"
 	"github.com/wkwbk/MiHub/internal/workerinstall"
@@ -386,14 +385,14 @@ func (c *workerCLI) detectPublicIPv4(ctx context.Context) (string, error) {
 	if c.DetectIPv4Func != nil {
 		return c.DetectIPv4Func(ctx)
 	}
-	return geoip.DetectPublicIPv4(ctx)
+	return netutil.DetectPublicIPv4(ctx)
 }
 
 func (c *workerCLI) detectPublicIPv6(ctx context.Context) (string, error) {
 	if c.DetectIPv6Func != nil {
 		return c.DetectIPv6Func(ctx)
 	}
-	return geoip.DetectPublicIPv6(ctx)
+	return netutil.DetectPublicIPv6(ctx)
 }
 
 func (c *workerCLI) runInstallPreflightHints(ctx context.Context, opts workerInstallOptions) {
