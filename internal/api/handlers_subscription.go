@@ -90,9 +90,34 @@ func (rt *Router) tryHandleSubscriptionRequest(w http.ResponseWriter, r *http.Re
 	return true
 }
 
+func resolveDisguiseHTTPStatus(r *http.Request, disguise map[string]any) int {
+	if disguise != nil && strVal(disguise, "pageType") == "redirect" {
+		if target := resolveDisguiseRedirectTarget(r, disguise); target != "" && !isSameRedirectURL(r, target) {
+			return http.StatusFound
+		}
+	}
+	return http.StatusNotFound
+}
+
 func writeSubscriptionBlocked(w http.ResponseWriter, r *http.Request, disguise map[string]any, reason string) {
 	setRequestRejectReason(w, reason)
 	WriteDisguiseBlockedResponse(w, r, disguise)
+}
+
+func (rt *Router) writeSubscriptionBlockedAndLog(
+	w http.ResponseWriter,
+	r *http.Request,
+	settingsMain, profile map[string]any,
+	share *repo.ProfileShare,
+	routeToken, subName, targetFormat, ua, reason string,
+) {
+	disguise, _ := settingsMain["disguise"].(map[string]any)
+	writeSubscriptionBlocked(w, r, disguise, reason)
+	rt.recordBlockedSubscriptionAccessAsync(
+		r, settingsMain, profile, share,
+		routeToken, subName, targetFormat, ua, reason,
+		resolveDisguiseHTTPStatus(r, disguise),
+	)
 }
 
 func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, settingsMain map[string]any, match subRouteMatch) {
@@ -107,31 +132,30 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 		}
 	}
 	hasCallbackToken := strings.TrimSpace(searchParams["callback_token"]) != ""
-	disguise, _ := settingsMain["disguise"].(map[string]any)
 	allowBrowser := parseBoolOrDefault(settingsMain, "allowBrowserSubAccess", true)
 	clientIP := clientIPSimple(r)
 
 	runGlobalAccessGuards := func() bool {
 		if parseBoolOrDefault(settingsMain, "blockCrawlerSubAccess", true) && subscription.IsCrawlerOrImAgent(ua) {
-			writeSubscriptionBlocked(w, r, disguise, "crawler_blocked")
+			rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, nil, nil, match.identifier, "", "", ua, "crawler_blocked")
 			return false
 		}
 
 		isBrowserUA := subscription.IsBrowserAgent(ua)
 		if !allowBrowser && isBrowserUA {
-			writeSubscriptionBlocked(w, r, disguise, "browser_blocked")
+			rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, nil, nil, match.identifier, "", "", ua, "browser_blocked")
 			return false
 		}
 
 		if parseBoolOrDefault(settingsMain, "subClientWhitelistOnly", false) {
 			if !subscription.IsKnownProxyClientAgent(ua) && !(allowBrowser && isBrowserUA) {
-				writeSubscriptionBlocked(w, r, disguise, "client_whitelist_blocked")
+				rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, nil, nil, match.identifier, "", "", ua, "client_whitelist_blocked")
 				return false
 			}
 		}
 
 		if parseBoolOrDefault(settingsMain, "blockCnCloudSubAccess", false) && rt.isBlockedDomesticCloudIP(r.Context(), clientIP) {
-			writeSubscriptionBlocked(w, r, disguise, "cn_cloud_ip_blocked")
+			rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, nil, nil, match.identifier, "", "", ua, "cn_cloud_ip_blocked")
 			return false
 		}
 		return true
@@ -149,19 +173,19 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 	if match.isProfile {
 		p, found, err := rt.data.GetProfileByLinkID(r.Context(), match.identifier)
 		if err != nil {
-			writeSubscriptionBlocked(w, r, disguise, "profile_lookup_error")
+			rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, nil, nil, match.identifier, "", "", ua, "profile_lookup_error")
 			return
 		}
 		if found && p != nil {
 			if b, ok := p["enabled"].(bool); ok && !b {
-				writeSubscriptionBlocked(w, r, disguise, "profile_disabled")
+				rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, p, nil, match.identifier, trimmedStr(p, "name"), "", ua, "profile_disabled")
 				return
 			}
 			profile = p
 		} else {
 			sh, shFound, shErr := rt.data.GetProfileShareByToken(r.Context(), match.identifier)
 			if shErr != nil || !shFound || sh == nil {
-				writeSubscriptionBlocked(w, r, disguise, "profile_not_found")
+				rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, nil, nil, match.identifier, "", "", ua, "profile_not_found")
 				return
 			}
 			share = sh
@@ -178,11 +202,11 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 			}
 			parentProf, pFound, pErr := rt.data.GetProfileByID(r.Context(), share.ProfileID)
 			if pErr != nil || !pFound || parentProf == nil {
-				writeSubscriptionBlocked(w, r, disguise, "share_parent_not_found")
+				rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, nil, share, match.identifier, share.DisplayName, "", ua, "share_parent_not_found")
 				return
 			}
 			if b, ok := parentProf["enabled"].(bool); ok && !b {
-				writeSubscriptionBlocked(w, r, disguise, "share_parent_disabled")
+				rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, parentProf, share, match.identifier, share.DisplayName, "", ua, "share_parent_disabled")
 				return
 			}
 			profile = parentProf
@@ -219,11 +243,11 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 	if share != nil && !verifiedShareCallback {
 		nowMs := time.Now().UnixMilli()
 		if share.ClientPolicy == "proxy_only" && !subscription.IsKnownProxyClientAgent(ua) {
-			writeSubscriptionBlocked(w, r, disguise, "share_proxy_only")
+			rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, profile, share, match.identifier, subName, targetFormat, ua, "share_proxy_only")
 			return
 		}
 		if len(share.AllowedClients) > 0 && !isPortalCandidate && !matchesAllowedShareClient(ua, share.AllowedClients) {
-			writeSubscriptionBlocked(w, r, disguise, "share_client_not_allowed")
+			rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, profile, share, match.identifier, subName, targetFormat, ua, "share_client_not_allowed")
 			return
 		}
 		if share.Passcode != "" {
@@ -235,7 +259,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 				candidateKey = strings.TrimSpace(r.Header.Get("X-Share-Key"))
 			}
 			if rt.isSharePasscodeLocked(r.Context(), share.ID, clientIP) {
-				writeSubscriptionBlocked(w, r, disguise, "share_passcode_locked")
+				rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, profile, share, match.identifier, subName, targetFormat, ua, "share_passcode_locked")
 				return
 			}
 			if !checkSharePasscodeMatch(candidateKey, share.Passcode) {
@@ -243,10 +267,13 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 					rt.bumpSharePasscodeFail(r.Context(), share.ID, clientIP)
 				}
 				if isPortalCandidate && allowBrowser {
+					if candidateKey != "" {
+						rt.recordBlockedSubscriptionAccessAsync(r, settingsMain, profile, share, match.identifier, subName, targetFormat, ua, "share_denied:passcode_invalid", http.StatusOK)
+					}
 					rt.writePortalPasscodeGateHTML(w, r, settingsMain, subName, siteTitle, candidateKey != "")
 					return
 				}
-				rt.writeShareDeniedResponse(w, r, settingsMain, share, "passcode_invalid", targetFormat, subName, match.filename)
+				rt.writeShareDeniedResponse(w, r, settingsMain, profile, share, "passcode_invalid", targetFormat, subName, match.filename, match.identifier, ua)
 				return
 			}
 			if candidateKey != "" {
@@ -290,10 +317,10 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 					rt.writePortalHTML(w, r, profile, settingsMain, searchParams, builtSubscriptionPipeline{IsExpired: true}, share, denyReason)
 					return
 				}
-				writeSubscriptionBlocked(w, r, disguise, "share_denied:"+denyReason)
+				rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, profile, share, match.identifier, subName, targetFormat, ua, "share_denied:"+denyReason)
 				return
 			}
-			rt.writeShareDeniedResponse(w, r, settingsMain, share, denyReason, targetFormat, subName, match.filename)
+			rt.writeShareDeniedResponse(w, r, settingsMain, profile, share, denyReason, targetFormat, subName, match.filename, match.identifier, ua)
 			return
 		}
 	}
@@ -307,7 +334,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 	// Browser access policy & Portal resolution
 	if isPortalCandidate {
 		if !allowBrowser {
-			writeSubscriptionBlocked(w, r, disguise, "portal_browser_blocked")
+			rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, profile, share, match.identifier, subName, targetFormat, ua, "portal_browser_blocked")
 			return
 		}
 
@@ -336,13 +363,15 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 		}
 
 		if portalMode == "portal" {
+			portalStart := time.Now()
 			pipeline := rt.collectAndBuildSubscription(r.Context(), profile, effectiveSettings, searchParams, false)
 			rt.writePortalHTML(w, r, profile, settingsMain, searchParams, pipeline, share, "")
+			rt.recordPortalAccessAsync(r, settingsMain, profile, share, match.identifier, subName, ua, len(pipeline.Nodes), time.Since(portalStart).Milliseconds())
 			return
 		}
 
 		if share != nil && len(share.AllowedClients) > 0 && !matchesAllowedShareClient(ua, share.AllowedClients) {
-			writeSubscriptionBlocked(w, r, disguise, "share_client_not_allowed")
+			rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, profile, share, match.identifier, subName, targetFormat, ua, "share_client_not_allowed")
 			return
 		}
 	}
@@ -428,7 +457,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 					if reason == "" {
 						reason = "disabled"
 					}
-					rt.writeShareDeniedResponse(w, r, settingsMain, share, reason, targetFormat, subName, match.filename)
+					rt.writeShareDeniedResponse(w, r, settingsMain, profile, share, reason, targetFormat, subName, match.filename, match.identifier, ua)
 					return
 				}
 				share = consumeRes.Share
@@ -521,10 +550,12 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 					w.Header().Set("Retry-After", strconv.Itoa(retryAfterSec))
 					w.Header().Set("X-MiHub-Rate-Limit", "strict")
 					w.Header().Set("X-MiHub-Min-Interval-Minutes", strconv.Itoa(minIntervalMinutes))
+					setRequestRejectReason(w, "rate_limited")
 					writeJSON(w, http.StatusTooManyRequests, map[string]any{
 						"error":      "Too Many Requests",
 						"retryAfter": retryAfterSec,
 					})
+					rt.recordBlockedSubscriptionAccessAsync(r, settingsMain, profile, share, match.identifier, subName, targetFormat, ua, "rate_limited", http.StatusTooManyRequests)
 					return
 				}
 				// Gentle cache mode: serve cached rendered output if available inside cooldown window.
@@ -640,7 +671,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 				if reason == "" {
 					reason = "disabled"
 				}
-				rt.writeShareDeniedResponse(w, r, settingsMain, share, reason, targetFormat, subName, match.filename)
+				rt.writeShareDeniedResponse(w, r, settingsMain, profile, share, reason, targetFormat, subName, match.filename, match.identifier, ua)
 				return
 			}
 			share = consumeRes.Share
@@ -735,7 +766,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 			_, _ = rt.data.IncrementProfileDownloadCount(context.Background(), id)
 		}
 	}
-	enableAccessLog := toBoolFlag(settingsMain["enableAccessLog"]) && rt.accessLogs != nil && !shouldSkipInternalAccessUA(ua)
+	enableAccessLog := toBoolFlag(settingsMain["enableAccessLog"]) && (rt.accessLogs != nil || rt.analytics != nil) && !shouldSkipInternalAccessUA(ua)
 	profileNotifyEnabled := true
 	if profile != nil {
 		if b, ok := profile["notifyOnAccess"].(bool); ok {
@@ -931,6 +962,62 @@ func (l *accessLogLightLimiter) Allow(mode, fingerprint string, isError bool) bo
 	}
 	l.minHits = kept
 	if len(l.minHits) >= 12 {
+		return false
+	}
+	l.seen[fingerprint] = now
+	l.minHits = append(l.minHits, now)
+	return true
+}
+
+type blockedAccessLogLimiter struct {
+	mu      sync.Mutex
+	seen    map[string]time.Time
+	minHits []time.Time
+}
+
+func newBlockedAccessLogLimiter() *blockedAccessLogLimiter {
+	return &blockedAccessLogLimiter{
+		seen: make(map[string]time.Time),
+	}
+}
+
+func (l *blockedAccessLogLimiter) Allow(mode, fingerprint string) bool {
+	if l == nil {
+		return true
+	}
+	now := time.Now()
+	cooldown := 2 * time.Minute
+	maxPerMin := 12
+	if strings.EqualFold(strings.TrimSpace(mode), "full") {
+		cooldown = 10 * time.Second
+		maxPerMin = 30
+	}
+
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	if prev, ok := l.seen[fingerprint]; ok && now.Sub(prev) < cooldown {
+		return false
+	}
+	if len(l.seen) > 256 {
+		for k, ts := range l.seen {
+			if now.Sub(ts) >= 2*time.Minute {
+				delete(l.seen, k)
+			}
+		}
+		if len(l.seen) >= 4096 {
+			clear(l.seen)
+		}
+	}
+	cutoff := now.Add(-1 * time.Minute)
+	kept := l.minHits[:0]
+	for _, ts := range l.minHits {
+		if ts.After(cutoff) {
+			kept = append(kept, ts)
+		}
+	}
+	l.minHits = kept
+	if len(l.minHits) >= maxPerMin {
 		return false
 	}
 	l.seen[fingerprint] = now

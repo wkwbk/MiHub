@@ -107,6 +107,11 @@ export default defineConfig({
               test: /[\\/]node_modules[\\/](vuedraggable|sortablejs)[\\/]/,
               priority: 50,
             },
+            {
+              name: 'vendor-charts',
+              test: /[\\/]node_modules[\\/](echarts|zrender|world-atlas|topojson-client)[\\/]/,
+              priority: 50,
+            },
 
             // 3. UI 原语与定位库（含 reka-ui 静态组件与 PopoverContentNonModal / TooltipContent 等动态模块，
             //    随首屏 modulepreload 加载，保证首次点击「查看说明」零网络延迟）

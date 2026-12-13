@@ -10,6 +10,14 @@ export interface AccessLogsFilter {
   profileName?: string;
 }
 
+export interface AnalyticsFilter {
+  profileId?: string;
+  shareId?: string;
+  range?: string;
+  outcome?: string;
+  clientKind?: string;
+}
+
 export const QUERY_KEYS = {
   appData: ['app', 'data'] as const,
   settings: ['app', 'settings'] as const,
@@ -19,6 +27,41 @@ export const QUERY_KEYS = {
   accessLogsRoot: ['app', 'accessLogs'] as const,
   accessLogs: (filter: AccessLogsFilter = {}) =>
     ['app', 'accessLogs', filter?.profileId || '', filter?.profileName || ''] as const,
+  analyticsRoot: ['app', 'analytics'] as const,
+  analyticsSummary: (filter: AnalyticsFilter = {}) =>
+    [
+      'app',
+      'analytics',
+      'summary',
+      filter?.profileId || '',
+      filter?.shareId || '',
+      filter?.range || '24h',
+      filter?.outcome || '',
+      filter?.clientKind || '',
+    ] as const,
+  analyticsGeo: (filter: AnalyticsFilter = {}) =>
+    [
+      'app',
+      'analytics',
+      'geo',
+      filter?.profileId || '',
+      filter?.shareId || '',
+      filter?.range || '24h',
+      filter?.outcome || '',
+      filter?.clientKind || '',
+    ] as const,
+  analyticsRecent: (filter: AnalyticsFilter = {}, limit = 50) =>
+    [
+      'app',
+      'analytics',
+      'recent',
+      filter?.profileId || '',
+      filter?.shareId || '',
+      filter?.range || '24h',
+      filter?.outcome || '',
+      filter?.clientKind || '',
+      limit,
+    ] as const,
   githubRelease: (repo: string) => ['github', 'release', repo] as const,
   webdavRemoteFiles: ['app', 'webdav', 'remoteFiles'] as const,
   r2RemoteFiles: ['app', 'r2', 'remoteFiles'] as const,

@@ -17,19 +17,22 @@ var (
 
 // Info holds normalized IP geolocation and network ownership attributes.
 type Info struct {
-	IP          string `json:"ip,omitempty"`
-	CountryCode string `json:"countryCode"`
-	Country     string `json:"country"`
-	Region      string `json:"region,omitempty"`
-	City        string `json:"city,omitempty"`
-	ASN         string `json:"asn"`
-	Org         string `json:"org"`
-	ISP         string `json:"isp"`
+	IP          string  `json:"ip,omitempty"`
+	CountryCode string  `json:"countryCode"`
+	Country     string  `json:"country"`
+	Region      string  `json:"region,omitempty"`
+	City        string  `json:"city,omitempty"`
+	Lat         float64 `json:"lat,omitempty"`
+	Lon         float64 `json:"lon,omitempty"`
+	Timezone    string  `json:"timezone,omitempty"`
+	ASN         string  `json:"asn"`
+	Org         string  `json:"org"`
+	ISP         string  `json:"isp"`
 }
 
 // HasData reports whether any geolocation or network attribute is populated.
 func (g Info) HasData() bool {
-	return g.Country != "" || g.CountryCode != "" || g.Region != "" || g.City != "" || g.ISP != "" || g.Org != "" || g.ASN != ""
+	return g.Country != "" || g.CountryCode != "" || g.Region != "" || g.City != "" || g.Timezone != "" || g.Lat != 0 || g.Lon != 0 || g.ISP != "" || g.Org != "" || g.ASN != ""
 }
 
 // Location holds province/region and city attributes for domestic refinement.

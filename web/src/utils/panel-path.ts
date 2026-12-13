@@ -11,6 +11,7 @@ export const PANEL_ADMIN_SUB_ROUTES = Object.freeze([
   '/subscriptions',
   '/profiles',
   '/hosts',
+  '/analytics',
   '/logs',
   '/settings',
 ] as const);

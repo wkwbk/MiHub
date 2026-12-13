@@ -1,0 +1,729 @@
+package repo
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/wkwbk/MiHub/internal/db"
+)
+
+const (
+	DefaultMaxAnalyticsEvents     = 50000
+	MinMaxAnalyticsEvents         = 1000
+	MaxMaxAnalyticsEvents         = 500000
+	DefaultAnalyticsRetentionDays = 30
+)
+
+// AnalyticsEvent represents a normalized subscription or portal access event stored in `sub_access_events`.
+type AnalyticsEvent struct {
+	ID           string  `json:"id"`
+	TsMs         int64   `json:"tsMs"`
+	ProfileID    string  `json:"profileId"`
+	ProfileName  string  `json:"profileName"`
+	ShareID      string  `json:"shareId,omitempty"`
+	ShareRemark  string  `json:"shareRemark,omitempty"`
+	AccessType   string  `json:"accessType"`
+	Outcome      string  `json:"outcome"`
+	RejectReason string  `json:"rejectReason,omitempty"`
+	HTTPStatus   int     `json:"httpStatus"`
+	VisitorHash  string  `json:"visitorHash"`
+	ClientIP     string  `json:"clientIp"`
+	CountryCode  string  `json:"countryCode"`
+	Country      string  `json:"country"`
+	Region       string  `json:"region,omitempty"`
+	City         string  `json:"city,omitempty"`
+	Lat          float64 `json:"lat,omitempty"`
+	Lon          float64 `json:"lon,omitempty"`
+	Timezone     string  `json:"timezone,omitempty"`
+	ISP          string  `json:"isp,omitempty"`
+	ASN          string  `json:"asn,omitempty"`
+	ClientKind   string  `json:"clientKind"`
+	ClientName   string  `json:"clientName"`
+	Browser      string  `json:"browser,omitempty"`
+	BrowserType  string  `json:"browserType,omitempty"`
+	OS           string  `json:"os"`
+	Device       string  `json:"device"`
+	DeviceType   string  `json:"deviceType"`
+	RefererHost  string  `json:"refererHost,omitempty"`
+	Language     string  `json:"language,omitempty"`
+	TargetFormat string  `json:"targetFormat,omitempty"`
+	UserAgent    string  `json:"userAgent,omitempty"`
+	Domain       string  `json:"domain,omitempty"`
+	DurationMs   int64   `json:"durationMs"`
+	NodeCount    int     `json:"nodeCount"`
+}
+
+// AnalyticsQuery configures filtering and time window for analytics queries.
+type AnalyticsQuery struct {
+	ProfileID  string
+	ShareID    string
+	Outcome    string
+	ClientKind string
+	Range      string // "1h" | "24h" | "7d" | "30d"
+	NowMs      int64
+}
+
+// AnalyticsOverview summarizes key KPIs for the selected filter/window.
+type AnalyticsOverview struct {
+	TotalVisits       int64   `json:"totalVisits"`
+	UniqueVisitors    int64   `json:"uniqueVisitors"`
+	RealtimeVisits5m  int64   `json:"realtimeVisits5m"`
+	RealtimeVisits1h  int64   `json:"realtimeVisits1h"`
+	AllowedVisits     int64   `json:"allowedVisits"`
+	BlockedVisits     int64   `json:"blockedVisits"`
+	ErrorVisits       int64   `json:"errorVisits"`
+	BlockRate         float64 `json:"blockRate"`
+	AvgDurationMs     int64   `json:"avgDurationMs"`
+	TopCountryCode    string  `json:"topCountryCode"`
+	TopCountry        string  `json:"topCountry"`
+	TopCountryVisits  int64   `json:"topCountryVisits"`
+}
+
+// AnalyticsTimeseriesPoint represents one time bucket in the traffic trend chart.
+type AnalyticsTimeseriesPoint struct {
+	TsMs           int64 `json:"tsMs"`
+	TotalVisits    int64 `json:"totalVisits"`
+	AllowedVisits  int64 `json:"allowedVisits"`
+	BlockedVisits  int64 `json:"blockedVisits"`
+	UniqueVisitors int64 `json:"uniqueVisitors"`
+}
+
+// AnalyticsDimItem represents one ranked entry in a dimensional breakdown.
+type AnalyticsDimItem struct {
+	Key      string `json:"key"`
+	Label    string `json:"label"`
+	Extra    string `json:"extra,omitempty"`
+	Count    int64  `json:"count"`
+	Visitors int64  `json:"visitors"`
+}
+
+// AnalyticsBreakdowns holds ranked Top-N breakdowns across all requested dimensions.
+type AnalyticsBreakdowns struct {
+	Countries     []AnalyticsDimItem `json:"countries"`
+	Cities        []AnalyticsDimItem `json:"cities"`
+	Clients       []AnalyticsDimItem `json:"clients"`
+	Browsers      []AnalyticsDimItem `json:"browsers"`
+	BrowserTypes  []AnalyticsDimItem `json:"browserTypes"`
+	OSes          []AnalyticsDimItem `json:"oses"`
+	Devices       []AnalyticsDimItem `json:"devices"`
+	DeviceTypes   []AnalyticsDimItem `json:"deviceTypes"`
+	Referers      []AnalyticsDimItem `json:"referers"`
+	Languages     []AnalyticsDimItem `json:"languages"`
+	Timezones     []AnalyticsDimItem `json:"timezones"`
+	RejectReasons []AnalyticsDimItem `json:"rejectReasons"`
+	Profiles      []AnalyticsDimItem `json:"profiles"`
+}
+
+// AnalyticsSummary combines overview KPIs, timeseries, and breakdowns.
+type AnalyticsSummary struct {
+	Range      string                     `json:"range"`
+	FromMs     int64                      `json:"fromMs"`
+	ToMs       int64                      `json:"toMs"`
+	Overview   AnalyticsOverview          `json:"overview"`
+	Timeseries []AnalyticsTimeseriesPoint `json:"timeseries"`
+	Breakdowns AnalyticsBreakdowns        `json:"breakdowns"`
+}
+
+// GeoCountryPoint represents aggregated visits for one country ISO2 code.
+type GeoCountryPoint struct {
+	Code     string `json:"code"`
+	Name     string `json:"name"`
+	Visits   int64  `json:"visits"`
+	Visitors int64  `json:"visitors"`
+	Blocked  int64  `json:"blocked"`
+}
+
+// GeoCityPoint represents aggregated visits for one city with coordinates.
+type GeoCityPoint struct {
+	City        string  `json:"city"`
+	CountryCode string  `json:"countryCode"`
+	Country     string  `json:"country"`
+	Lat         float64 `json:"lat"`
+	Lon         float64 `json:"lon"`
+	Visits      int64   `json:"visits"`
+	Visitors    int64   `json:"visitors"`
+}
+
+// AnalyticsGeoResult holds country and city coordinate aggregations for world map rendering.
+type AnalyticsGeoResult struct {
+	Countries []GeoCountryPoint `json:"countries"`
+	Cities    []GeoCityPoint    `json:"cities"`
+}
+
+// AnalyticsRepo manages structured analytics events in `sub_access_events`.
+type AnalyticsRepo struct {
+	db *db.DB
+}
+
+func NewAnalyticsRepo(database *db.DB) *AnalyticsRepo {
+	return &AnalyticsRepo{db: database}
+}
+
+// ResolveAnalyticsRetention computes retention row cap and max age from settings.
+func ResolveAnalyticsRetention(settings map[string]any) (maxRows int, maxAge time.Duration) {
+	maxRows = DefaultMaxAnalyticsEvents
+	days := DefaultAnalyticsRetentionDays
+	if settings != nil {
+		if n, ok := ToInt64(settings["accessLogMaxEntries"]); ok && n > 0 {
+			candidate := int(n) * 20
+			if candidate > maxRows {
+				maxRows = candidate
+			}
+		}
+		if n, ok := ToInt64(settings["analyticsMaxEntries"]); ok {
+			switch {
+			case n < MinMaxAnalyticsEvents:
+				maxRows = MinMaxAnalyticsEvents
+			case n > MaxMaxAnalyticsEvents:
+				maxRows = MaxMaxAnalyticsEvents
+			default:
+				maxRows = int(n)
+			}
+		}
+		if d, ok := ToInt64(settings["accessLogRetentionDays"]); ok {
+			switch {
+			case d < MinAccessLogRetentionDays:
+				days = MinAccessLogRetentionDays
+			case d > MaxAccessLogRetentionDays:
+				days = MaxAccessLogRetentionDays
+			default:
+				days = int(d)
+			}
+		}
+	}
+	return maxRows, time.Duration(days) * 24 * time.Hour
+}
+
+// InsertBatch writes a batch of analytics events in one SQLite transaction.
+func (r *AnalyticsRepo) InsertBatch(ctx context.Context, events []AnalyticsEvent) error {
+	if r == nil || r.db == nil || len(events) == 0 {
+		return nil
+	}
+	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		stmt, err := tx.PrepareContext(txCtx, `
+			INSERT OR REPLACE INTO sub_access_events (
+				id, ts_ms, profile_id, profile_name, share_id, share_remark,
+				access_type, outcome, reject_reason, http_status, visitor_hash, client_ip,
+				country_code, country, region, city, lat, lon, timezone, isp, asn,
+				client_kind, client_name, browser, browser_type, os, device, device_type,
+				referer_host, language, target_format, user_agent, domain, duration_ms, node_count
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`)
+		if err != nil {
+			return err
+		}
+		defer stmt.Close()
+
+		for _, ev := range events {
+			if ev.ID == "" || ev.TsMs <= 0 {
+				continue
+			}
+			if _, err := stmt.ExecContext(
+				txCtx,
+				ev.ID, ev.TsMs, ev.ProfileID, ev.ProfileName, ev.ShareID, ev.ShareRemark,
+				ev.AccessType, ev.Outcome, ev.RejectReason, ev.HTTPStatus, ev.VisitorHash, ev.ClientIP,
+				ev.CountryCode, ev.Country, ev.Region, ev.City, ev.Lat, ev.Lon, ev.Timezone, ev.ISP, ev.ASN,
+				ev.ClientKind, ev.ClientName, ev.Browser, ev.BrowserType, ev.OS, ev.Device, ev.DeviceType,
+				ev.RefererHost, ev.Language, ev.TargetFormat, ev.UserAgent, ev.Domain, ev.DurationMs, ev.NodeCount,
+			); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// Prune trims `sub_access_events` by age and maximum row cap.
+func (r *AnalyticsRepo) Prune(ctx context.Context, maxRows int, maxAge time.Duration) (int64, error) {
+	if r == nil || r.db == nil {
+		return 0, nil
+	}
+	if maxRows <= 0 {
+		maxRows = DefaultMaxAnalyticsEvents
+	}
+	if maxAge <= 0 {
+		maxAge = time.Duration(DefaultAnalyticsRetentionDays) * 24 * time.Hour
+	}
+	cutoffMs := time.Now().Add(-maxAge).UnixMilli()
+	var deleted int64
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		res1, err := tx.ExecContext(txCtx, `DELETE FROM sub_access_events WHERE ts_ms < ?`, cutoffMs)
+		if err != nil {
+			return err
+		}
+		n1, _ := res1.RowsAffected()
+		res2, err := tx.ExecContext(
+			txCtx,
+			`DELETE FROM sub_access_events WHERE id NOT IN (SELECT id FROM sub_access_events ORDER BY ts_ms DESC LIMIT ?)`,
+			maxRows,
+		)
+		if err != nil {
+			return err
+		}
+		n2, _ := res2.RowsAffected()
+		deleted = n1 + n2
+		return nil
+	})
+	return deleted, err
+}
+
+// Clear removes analytics events for profileID, or all events when profileID is empty.
+func (r *AnalyticsRepo) Clear(ctx context.Context, profileID string) error {
+	if r == nil || r.db == nil {
+		return nil
+	}
+	pid := strings.TrimSpace(profileID)
+	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		if pid != "" {
+			_, err := tx.ExecContext(txCtx, `DELETE FROM sub_access_events WHERE profile_id = ?`, pid)
+			return err
+		}
+		_, err := tx.ExecContext(txCtx, `DELETE FROM sub_access_events`)
+		return err
+	})
+}
+
+func resolveRangeSpec(rawRange string, nowMs int64) (normRange string, fromMs int64, toMs int64, bucketMs int64) {
+	if nowMs <= 0 {
+		nowMs = time.Now().UnixMilli()
+	}
+	toMs = nowMs
+	switch strings.ToLower(strings.TrimSpace(rawRange)) {
+	case "1h":
+		normRange = "1h"
+		fromMs = nowMs - int64(time.Hour/time.Millisecond)
+		bucketMs = int64(5 * time.Minute / time.Millisecond)
+	case "7d":
+		normRange = "7d"
+		fromMs = nowMs - int64(7*24*time.Hour/time.Millisecond)
+		bucketMs = int64(6 * time.Hour / time.Millisecond)
+	case "30d":
+		normRange = "30d"
+		fromMs = nowMs - int64(30*24*time.Hour/time.Millisecond)
+		bucketMs = int64(24 * time.Hour / time.Millisecond)
+	default:
+		normRange = "24h"
+		fromMs = nowMs - int64(24*time.Hour/time.Millisecond)
+		bucketMs = int64(time.Hour / time.Millisecond)
+	}
+	return normRange, fromMs, toMs, bucketMs
+}
+
+func buildAnalyticsWhere(q AnalyticsQuery, fromMs, toMs int64, includeOutcome bool) (string, []any) {
+	clauses := []string{"ts_ms >= ?"}
+	args := []any{fromMs}
+	if toMs > 0 {
+		clauses = append(clauses, "ts_ms <= ?")
+		args = append(args, toMs)
+	}
+	if pid := strings.TrimSpace(q.ProfileID); pid != "" {
+		clauses = append(clauses, "profile_id = ?")
+		args = append(args, pid)
+	}
+	if sid := strings.TrimSpace(q.ShareID); sid != "" {
+		clauses = append(clauses, "share_id = ?")
+		args = append(args, sid)
+	}
+	if includeOutcome {
+		if oc := strings.ToLower(strings.TrimSpace(q.Outcome)); oc != "" && oc != "all" {
+			clauses = append(clauses, "outcome = ?")
+			args = append(args, oc)
+		}
+	}
+	if ck := strings.ToLower(strings.TrimSpace(q.ClientKind)); ck != "" && ck != "all" {
+		clauses = append(clauses, "client_kind = ?")
+		args = append(args, ck)
+	}
+	return "WHERE " + strings.Join(clauses, " AND "), args
+}
+
+// QuerySummary aggregates overview KPIs, time-bucketed trends, and Top-N dimension breakdowns.
+func (r *AnalyticsRepo) QuerySummary(ctx context.Context, q AnalyticsQuery) (*AnalyticsSummary, error) {
+	normRange, fromMs, toMs, bucketMs := resolveRangeSpec(q.Range, q.NowMs)
+	out := &AnalyticsSummary{
+		Range:      normRange,
+		FromMs:     fromMs,
+		ToMs:       toMs,
+		Timeseries: make([]AnalyticsTimeseriesPoint, 0),
+		Breakdowns: AnalyticsBreakdowns{
+			Countries:     make([]AnalyticsDimItem, 0),
+			Cities:        make([]AnalyticsDimItem, 0),
+			Clients:       make([]AnalyticsDimItem, 0),
+			Browsers:      make([]AnalyticsDimItem, 0),
+			BrowserTypes:  make([]AnalyticsDimItem, 0),
+			OSes:          make([]AnalyticsDimItem, 0),
+			Devices:       make([]AnalyticsDimItem, 0),
+			DeviceTypes:   make([]AnalyticsDimItem, 0),
+			Referers:      make([]AnalyticsDimItem, 0),
+			Languages:     make([]AnalyticsDimItem, 0),
+			Timezones:     make([]AnalyticsDimItem, 0),
+			RejectReasons: make([]AnalyticsDimItem, 0),
+			Profiles:      make([]AnalyticsDimItem, 0),
+		},
+	}
+	if r == nil || r.db == nil {
+		return out, nil
+	}
+
+	whereSQL, whereArgs := buildAnalyticsWhere(q, fromMs, toMs, true)
+
+	// 1. Overview KPIs
+	var avgDur sql.NullFloat64
+	if err := r.db.Reader.QueryRowContext(ctx, fmt.Sprintf(`
+		SELECT
+			COUNT(*),
+			COUNT(DISTINCT NULLIF(visitor_hash, '')),
+			COALESCE(SUM(CASE WHEN outcome = 'allowed' THEN 1 ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN outcome = 'blocked' THEN 1 ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN outcome = 'error' THEN 1 ELSE 0 END), 0),
+			AVG(CASE WHEN duration_ms > 0 THEN duration_ms END)
+		FROM sub_access_events
+		%s
+	`, whereSQL), whereArgs...).Scan(
+		&out.Overview.TotalVisits,
+		&out.Overview.UniqueVisitors,
+		&out.Overview.AllowedVisits,
+		&out.Overview.BlockedVisits,
+		&out.Overview.ErrorVisits,
+		&avgDur,
+	); err != nil {
+		return nil, fmt.Errorf("analytics overview: %w", err)
+	}
+	if avgDur.Valid {
+		out.Overview.AvgDurationMs = int64(avgDur.Float64)
+	}
+	if out.Overview.TotalVisits > 0 {
+		out.Overview.BlockRate = float64(out.Overview.BlockedVisits) * 100 / float64(out.Overview.TotalVisits)
+	}
+
+	// Realtime 5m & 1h counters (independent of range, still scoped to profile/share/outcome/clientKind)
+	rtWhere1h, rtArgs1h := buildAnalyticsWhere(q, toMs-int64(time.Hour/time.Millisecond), toMs, true)
+	_ = r.db.Reader.QueryRowContext(ctx, fmt.Sprintf(`SELECT COUNT(*) FROM sub_access_events %s`, rtWhere1h), rtArgs1h...).Scan(&out.Overview.RealtimeVisits1h)
+	rtWhere5m, rtArgs5m := buildAnalyticsWhere(q, toMs-int64(5*time.Minute/time.Millisecond), toMs, true)
+	_ = r.db.Reader.QueryRowContext(ctx, fmt.Sprintf(`SELECT COUNT(*) FROM sub_access_events %s`, rtWhere5m), rtArgs5m...).Scan(&out.Overview.RealtimeVisits5m)
+
+	// 2. Timeseries buckets (zero-filled)
+	startBucket := (fromMs / bucketMs) * bucketMs
+	endBucket := (toMs / bucketMs) * bucketMs
+	bucketMap := make(map[int64]AnalyticsTimeseriesPoint)
+	tsQuery := fmt.Sprintf(`
+		SELECT
+			(ts_ms / ?) * ? AS bucket_ts,
+			COUNT(*),
+			COALESCE(SUM(CASE WHEN outcome = 'allowed' THEN 1 ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN outcome = 'blocked' THEN 1 ELSE 0 END), 0),
+			COUNT(DISTINCT NULLIF(visitor_hash, ''))
+		FROM sub_access_events
+		%s
+		GROUP BY bucket_ts
+		ORDER BY bucket_ts ASC
+	`, whereSQL)
+	tsArgs := append([]any{bucketMs, bucketMs}, whereArgs...)
+	tsRows, err := r.db.Reader.QueryContext(ctx, tsQuery, tsArgs...)
+	if err != nil {
+		return nil, fmt.Errorf("analytics timeseries: %w", err)
+	}
+	for tsRows.Next() {
+		var pt AnalyticsTimeseriesPoint
+		if scanErr := tsRows.Scan(&pt.TsMs, &pt.TotalVisits, &pt.AllowedVisits, &pt.BlockedVisits, &pt.UniqueVisitors); scanErr != nil {
+			tsRows.Close()
+			return nil, scanErr
+		}
+		bucketMap[pt.TsMs] = pt
+	}
+	if err := tsRows.Err(); err != nil {
+		tsRows.Close()
+		return nil, err
+	}
+	tsRows.Close()
+
+	for b := startBucket; b <= endBucket; b += bucketMs {
+		if pt, ok := bucketMap[b]; ok {
+			out.Timeseries = append(out.Timeseries, pt)
+		} else {
+			out.Timeseries = append(out.Timeseries, AnalyticsTimeseriesPoint{TsMs: b})
+		}
+	}
+
+	// 3. Dimension breakdowns
+	queryDim := func(keyExpr, labelExpr, extraExpr, extraClause string, limit int) ([]AnalyticsDimItem, error) {
+		wSQL := whereSQL
+		if extraClause != "" {
+			wSQL += " AND " + extraClause
+		}
+		sqlStr := fmt.Sprintf(`
+			SELECT
+				%s AS dim_key,
+				%s AS dim_label,
+				%s AS dim_extra,
+				COUNT(*) AS cnt,
+				COUNT(DISTINCT NULLIF(visitor_hash, '')) AS uv
+			FROM sub_access_events
+			%s
+			GROUP BY dim_key, dim_label, dim_extra
+			ORDER BY cnt DESC, dim_key ASC
+			LIMIT ?
+		`, keyExpr, labelExpr, extraExpr, wSQL)
+		args := append(append([]any(nil), whereArgs...), limit)
+		rows, qErr := r.db.Reader.QueryContext(ctx, sqlStr, args...)
+		if qErr != nil {
+			return nil, qErr
+		}
+		defer rows.Close()
+		items := make([]AnalyticsDimItem, 0)
+		for rows.Next() {
+			var it AnalyticsDimItem
+			if sErr := rows.Scan(&it.Key, &it.Label, &it.Extra, &it.Count, &it.Visitors); sErr != nil {
+				return nil, sErr
+			}
+			items = append(items, it)
+		}
+		return items, rows.Err()
+	}
+
+	if out.Breakdowns.Countries, err = queryDim(
+		"COALESCE(NULLIF(country_code, ''), 'Unknown')",
+		"COALESCE(NULLIF(country, ''), NULLIF(country_code, ''), 'Unknown')",
+		"''",
+		"", 12,
+	); err != nil {
+		return nil, err
+	}
+	for _, c := range out.Breakdowns.Countries {
+		if c.Key != "" && c.Key != "Unknown" {
+			out.Overview.TopCountryCode = c.Key
+			out.Overview.TopCountry = c.Label
+			out.Overview.TopCountryVisits = c.Count
+			break
+		}
+	}
+
+	if out.Breakdowns.Cities, err = queryDim(
+		"COALESCE(NULLIF(city, ''), 'Unknown')",
+		"COALESCE(NULLIF(city, ''), 'Unknown')",
+		"country_code",
+		"city != ''", 12,
+	); err != nil {
+		return nil, err
+	}
+	if out.Breakdowns.Clients, err = queryDim(
+		"COALESCE(NULLIF(client_name, ''), 'Unknown')",
+		"COALESCE(NULLIF(client_name, ''), 'Unknown')",
+		"client_kind",
+		"", 12,
+	); err != nil {
+		return nil, err
+	}
+	if out.Breakdowns.Browsers, err = queryDim(
+		"COALESCE(NULLIF(browser, ''), 'None')",
+		"COALESCE(NULLIF(browser, ''), 'None')",
+		"browser_type",
+		"browser != ''", 12,
+	); err != nil {
+		return nil, err
+	}
+	if out.Breakdowns.BrowserTypes, err = queryDim(
+		"COALESCE(NULLIF(browser_type, ''), 'Unknown')",
+		"COALESCE(NULLIF(browser_type, ''), 'Unknown')",
+		"''",
+		"", 12,
+	); err != nil {
+		return nil, err
+	}
+	if out.Breakdowns.OSes, err = queryDim(
+		"COALESCE(NULLIF(os, ''), 'Unknown')",
+		"COALESCE(NULLIF(os, ''), 'Unknown')",
+		"''",
+		"", 12,
+	); err != nil {
+		return nil, err
+	}
+	if out.Breakdowns.Devices, err = queryDim(
+		"COALESCE(NULLIF(device, ''), 'Unknown')",
+		"COALESCE(NULLIF(device, ''), 'Unknown')",
+		"device_type",
+		"", 12,
+	); err != nil {
+		return nil, err
+	}
+	if out.Breakdowns.DeviceTypes, err = queryDim(
+		"COALESCE(NULLIF(device_type, ''), 'Unknown')",
+		"COALESCE(NULLIF(device_type, ''), 'Unknown')",
+		"''",
+		"", 12,
+	); err != nil {
+		return nil, err
+	}
+	if out.Breakdowns.Referers, err = queryDim(
+		"COALESCE(NULLIF(referer_host, ''), 'Direct')",
+		"COALESCE(NULLIF(referer_host, ''), 'Direct')",
+		"''",
+		"", 12,
+	); err != nil {
+		return nil, err
+	}
+	if out.Breakdowns.Languages, err = queryDim(
+		"COALESCE(NULLIF(language, ''), 'Unknown')",
+		"COALESCE(NULLIF(language, ''), 'Unknown')",
+		"''",
+		"", 12,
+	); err != nil {
+		return nil, err
+	}
+	if out.Breakdowns.Timezones, err = queryDim(
+		"COALESCE(NULLIF(timezone, ''), 'Unknown')",
+		"COALESCE(NULLIF(timezone, ''), 'Unknown')",
+		"''",
+		"", 12,
+	); err != nil {
+		return nil, err
+	}
+	if out.Breakdowns.RejectReasons, err = queryDim(
+		"COALESCE(NULLIF(reject_reason, ''), 'blocked')",
+		"COALESCE(NULLIF(reject_reason, ''), 'blocked')",
+		"''",
+		"outcome = 'blocked'", 12,
+	); err != nil {
+		return nil, err
+	}
+	if out.Breakdowns.Profiles, err = queryDim(
+		"COALESCE(NULLIF(profile_id, ''), '__global__')",
+		"COALESCE(NULLIF(profile_name, ''), NULLIF(profile_id, ''), 'Global / Unknown')",
+		"''",
+		"", 12,
+	); err != nil {
+		return nil, err
+	}
+
+	return out, nil
+}
+
+// QueryGeo aggregates country-level and city-coordinate visit counts for world map rendering.
+func (r *AnalyticsRepo) QueryGeo(ctx context.Context, q AnalyticsQuery) (*AnalyticsGeoResult, error) {
+	_, fromMs, toMs, _ := resolveRangeSpec(q.Range, q.NowMs)
+	res := &AnalyticsGeoResult{
+		Countries: make([]GeoCountryPoint, 0),
+		Cities:    make([]GeoCityPoint, 0),
+	}
+	if r == nil || r.db == nil {
+		return res, nil
+	}
+
+	whereSQL, whereArgs := buildAnalyticsWhere(q, fromMs, toMs, true)
+
+	cRows, err := r.db.Reader.QueryContext(ctx, fmt.Sprintf(`
+		SELECT
+			UPPER(country_code) AS cc,
+			COALESCE(MAX(NULLIF(country, '')), UPPER(country_code)) AS cname,
+			COUNT(*) AS cnt,
+			COUNT(DISTINCT NULLIF(visitor_hash, '')) AS uv,
+			COALESCE(SUM(CASE WHEN outcome = 'blocked' THEN 1 ELSE 0 END), 0) AS blk
+		FROM sub_access_events
+		%s AND country_code != ''
+		GROUP BY UPPER(country_code)
+		ORDER BY cnt DESC
+	`, whereSQL), whereArgs...)
+	if err != nil {
+		return nil, fmt.Errorf("analytics geo countries: %w", err)
+	}
+	for cRows.Next() {
+		var pt GeoCountryPoint
+		if scanErr := cRows.Scan(&pt.Code, &pt.Name, &pt.Visits, &pt.Visitors, &pt.Blocked); scanErr != nil {
+			cRows.Close()
+			return nil, scanErr
+		}
+		res.Countries = append(res.Countries, pt)
+	}
+	if err := cRows.Err(); err != nil {
+		cRows.Close()
+		return nil, err
+	}
+	cRows.Close()
+
+	cityRows, err := r.db.Reader.QueryContext(ctx, fmt.Sprintf(`
+		SELECT
+			city,
+			UPPER(country_code) AS cc,
+			COALESCE(MAX(NULLIF(country, '')), UPPER(country_code)) AS cname,
+			AVG(lat) AS avg_lat,
+			AVG(lon) AS avg_lon,
+			COUNT(*) AS cnt,
+			COUNT(DISTINCT NULLIF(visitor_hash, '')) AS uv
+		FROM sub_access_events
+		%s AND city != '' AND (lat != 0 OR lon != 0)
+		GROUP BY city, UPPER(country_code)
+		ORDER BY cnt DESC
+		LIMIT 100
+	`, whereSQL), whereArgs...)
+	if err != nil {
+		return nil, fmt.Errorf("analytics geo cities: %w", err)
+	}
+	for cityRows.Next() {
+		var pt GeoCityPoint
+		if scanErr := cityRows.Scan(&pt.City, &pt.CountryCode, &pt.Country, &pt.Lat, &pt.Lon, &pt.Visits, &pt.Visitors); scanErr != nil {
+			cityRows.Close()
+			return nil, scanErr
+		}
+		res.Cities = append(res.Cities, pt)
+	}
+	if err := cityRows.Err(); err != nil {
+		cityRows.Close()
+		return nil, err
+	}
+	cityRows.Close()
+
+	return res, nil
+}
+
+// QueryRecent returns the latest analytics events matching query filters.
+func (r *AnalyticsRepo) QueryRecent(ctx context.Context, q AnalyticsQuery, limit int) ([]AnalyticsEvent, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	if limit > 200 {
+		limit = 200
+	}
+	out := make([]AnalyticsEvent, 0)
+	if r == nil || r.db == nil {
+		return out, nil
+	}
+
+	_, fromMs, toMs, _ := resolveRangeSpec(q.Range, q.NowMs)
+	whereSQL, whereArgs := buildAnalyticsWhere(q, fromMs, toMs, true)
+	args := append(append([]any(nil), whereArgs...), limit)
+
+	rows, err := r.db.Reader.QueryContext(ctx, fmt.Sprintf(`
+		SELECT
+			id, ts_ms, profile_id, profile_name, share_id, share_remark,
+			access_type, outcome, reject_reason, http_status, visitor_hash, client_ip,
+			country_code, country, region, city, lat, lon, timezone, isp, asn,
+			client_kind, client_name, browser, browser_type, os, device, device_type,
+			referer_host, language, target_format, user_agent, domain, duration_ms, node_count
+		FROM sub_access_events
+		%s
+		ORDER BY ts_ms DESC
+		LIMIT ?
+	`, whereSQL), args...)
+	if err != nil {
+		return nil, fmt.Errorf("analytics recent: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var ev AnalyticsEvent
+		if scanErr := rows.Scan(
+			&ev.ID, &ev.TsMs, &ev.ProfileID, &ev.ProfileName, &ev.ShareID, &ev.ShareRemark,
+			&ev.AccessType, &ev.Outcome, &ev.RejectReason, &ev.HTTPStatus, &ev.VisitorHash, &ev.ClientIP,
+			&ev.CountryCode, &ev.Country, &ev.Region, &ev.City, &ev.Lat, &ev.Lon, &ev.Timezone, &ev.ISP, &ev.ASN,
+			&ev.ClientKind, &ev.ClientName, &ev.Browser, &ev.BrowserType, &ev.OS, &ev.Device, &ev.DeviceType,
+			&ev.RefererHost, &ev.Language, &ev.TargetFormat, &ev.UserAgent, &ev.Domain, &ev.DurationMs, &ev.NodeCount,
+		); scanErr != nil {
+			return nil, scanErr
+		}
+		out = append(out, ev)
+	}
+	return out, rows.Err()
+}

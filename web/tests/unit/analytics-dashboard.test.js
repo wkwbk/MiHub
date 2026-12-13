@@ -1,0 +1,234 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
+import AnalyticsBreakdownCard from '@/components/analytics/AnalyticsBreakdownCard.vue';
+import AnalyticsView from '@/views/AnalyticsView.vue';
+import { createI18n } from '@/i18n/index.js';
+import { appQueryClient } from '@/lib/query-client.js';
+import { buildWorldGeoJson, countryCodeToFlag, getCountryDisplayName } from '@/utils/world-map.js';
+
+const { apiGet, apiDel, confirmActionMock, showToastMock } = vi.hoisted(() => ({
+  apiGet: vi.fn(),
+  apiDel: vi.fn(),
+  confirmActionMock: vi.fn(),
+  showToastMock: vi.fn(),
+}));
+
+vi.mock('@/lib/http.js', () => ({
+  api: {
+    get: apiGet,
+    del: apiDel,
+  },
+}));
+
+vi.mock('@/composables/useConfirm.js', () => ({
+  confirmAction: confirmActionMock,
+}));
+
+vi.mock('@/stores/useToastStore.js', () => ({
+  useToastStore: () => ({ showToast: showToastMock }),
+}));
+
+vi.mock('vue-router', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    useRoute: () => ({ query: {} }),
+    useRouter: () => ({ replace: vi.fn().mockResolvedValue(undefined) }),
+  };
+});
+
+vi.mock('echarts/core', () => ({
+  use: vi.fn(),
+  getMap: vi.fn(() => true),
+  registerMap: vi.fn(),
+  init: vi.fn(() => ({
+    setOption: vi.fn(),
+    resize: vi.fn(),
+    dispose: vi.fn(),
+  })),
+}));
+
+const mountedWrappers = [];
+
+afterEach(() => {
+  while (mountedWrappers.length > 0) {
+    mountedWrappers.pop()?.unmount();
+  }
+  document.body.innerHTML = '';
+});
+
+describe('world-map helpers', () => {
+  it('builds GeoJSON features keyed by ISO alpha-2 country codes and formats flags/names', () => {
+    const geo = buildWorldGeoJson();
+    const names = new Set(geo.features.map((f) => f.properties?.name));
+    expect(names.has('CN')).toBe(true);
+    expect(names.has('US')).toBe(true);
+    expect(names.has('JP')).toBe(true);
+    expect(countryCodeToFlag('CN')).toBe('🇨🇳');
+    expect(getCountryDisplayName('US', 'United States', 'en-US')).toContain('United States');
+  });
+});
+
+describe('AnalyticsBreakdownCard', () => {
+  it('switches dimension tabs and renders ranked bars', async () => {
+    const wrapper = mount(AnalyticsBreakdownCard, {
+      props: {
+        title: '地理与时区',
+        tabs: [
+          {
+            key: 'countries',
+            label: '国家',
+            kind: 'country',
+            items: [{ key: 'CN', label: 'China', count: 12, visitors: 5 }],
+          },
+          {
+            key: 'timezones',
+            label: '时区',
+            items: [{ key: 'Asia/Shanghai', label: 'Asia/Shanghai', count: 8, visitors: 4 }],
+          },
+        ],
+      },
+      global: {
+        plugins: [createI18n({ initialLocale: 'zh-CN' })],
+      },
+    });
+    mountedWrappers.push(wrapper);
+
+    expect(wrapper.text()).toContain('🇨🇳');
+    expect(wrapper.text()).toContain('12');
+
+    await wrapper.get('[data-testid="breakdown-tab-timezones"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Asia/Shanghai');
+    expect(wrapper.text()).toContain('8');
+  });
+});
+
+describe('AnalyticsView', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    appQueryClient.clear();
+    apiGet.mockReset();
+    apiDel.mockReset();
+    confirmActionMock.mockReset();
+    showToastMock.mockReset();
+
+    apiGet.mockImplementation(async (url) => {
+      if (String(url).startsWith('/api/analytics/summary')) {
+        return {
+          success: true,
+          data: {
+            range: '24h',
+            fromMs: Date.now() - 86400000,
+            toMs: Date.now(),
+            overview: {
+              totalVisits: 42,
+              uniqueVisitors: 15,
+              realtimeVisits5m: 4,
+              realtimeVisits1h: 12,
+              allowedVisits: 38,
+              blockedVisits: 4,
+              errorVisits: 0,
+              blockRate: 9.5,
+              avgDurationMs: 28,
+              topCountryCode: 'CN',
+              topCountry: 'China',
+              topCountryVisits: 30,
+            },
+            timeseries: [
+              { tsMs: Date.now() - 3600000, totalVisits: 10, allowedVisits: 9, blockedVisits: 1, uniqueVisitors: 5 },
+              { tsMs: Date.now(), totalVisits: 32, allowedVisits: 29, blockedVisits: 3, uniqueVisitors: 10 },
+            ],
+            breakdowns: {
+              countries: [{ key: 'CN', label: 'China', count: 30, visitors: 10 }],
+              cities: [{ key: 'Shanghai', label: 'Shanghai', extra: 'CN', count: 18, visitors: 7 }],
+              clients: [{ key: 'Clash Verge', label: 'Clash Verge', extra: 'proxy', count: 25, visitors: 9 }],
+              browsers: [{ key: 'Chrome', label: 'Chrome', extra: 'Desktop Browser', count: 8, visitors: 4 }],
+              browserTypes: [{ key: 'Proxy Client', label: 'Proxy Client', count: 34, visitors: 11 }],
+              oses: [{ key: 'Windows', label: 'Windows', count: 20, visitors: 8 }],
+              devices: [{ key: 'Windows PC', label: 'Windows PC', extra: 'Desktop', count: 20, visitors: 8 }],
+              deviceTypes: [{ key: 'Desktop', label: 'Desktop', count: 28, visitors: 10 }],
+              referers: [{ key: 't.me', label: 't.me', count: 6, visitors: 3 }],
+              languages: [{ key: 'zh-CN', label: 'zh-CN', count: 8, visitors: 4 }],
+              timezones: [{ key: 'Asia/Shanghai', label: 'Asia/Shanghai', count: 30, visitors: 10 }],
+              rejectReasons: [{ key: 'crawler_blocked', label: 'crawler_blocked', count: 4, visitors: 2 }],
+              profiles: [{ key: 'prof-1', label: 'MainSub', count: 42, visitors: 15 }],
+            },
+          },
+        };
+      }
+      if (String(url).startsWith('/api/analytics/geo')) {
+        return {
+          success: true,
+          data: {
+            countries: [{ code: 'CN', name: 'China', visits: 30, visitors: 10, blocked: 2 }],
+            cities: [{ city: 'Shanghai', countryCode: 'CN', country: 'China', lat: 31.23, lon: 121.47, visits: 18, visitors: 7 }],
+          },
+        };
+      }
+      if (String(url).startsWith('/api/analytics/recent')) {
+        return {
+          success: true,
+          data: [
+            {
+              id: 'ev-100',
+              tsMs: Date.now(),
+              profileId: 'prof-1',
+              profileName: 'MainSub',
+              accessType: 'portal',
+              outcome: 'allowed',
+              httpStatus: 200,
+              visitorHash: 'abc',
+              clientIp: '1.2.3.4',
+              countryCode: 'CN',
+              country: 'China',
+              city: 'Shanghai',
+              timezone: 'Asia/Shanghai',
+              clientKind: 'browser',
+              clientName: 'Chrome',
+              browser: 'Chrome',
+              browserType: 'Desktop Browser',
+              os: 'Windows',
+              device: 'Windows PC',
+              deviceType: 'Desktop',
+              refererHost: 't.me',
+              language: 'zh-CN',
+              durationMs: 22,
+              nodeCount: 18,
+            },
+          ],
+        };
+      }
+      return { success: true, data: {} };
+    });
+  });
+
+  it('renders KPIs, breakdowns, recent visits, and updates range filters', async () => {
+    const wrapper = mount(AnalyticsView, {
+      global: {
+        plugins: [createI18n({ initialLocale: 'zh-CN' })],
+        stubs: {
+          RouterLink: { template: '<a><slot /></a>' },
+        },
+      },
+    });
+    mountedWrappers.push(wrapper);
+    await flushPromises();
+
+    expect(wrapper.get('[data-testid="kpi-realtime"]').text()).toBe('4');
+    expect(wrapper.get('[data-testid="kpi-total"]').text()).toBe('42');
+    expect(wrapper.get('[data-testid="kpi-visitors"]').text()).toBe('15');
+    expect(wrapper.get('[data-testid="kpi-blocked"]').text()).toBe('4');
+    expect(wrapper.get('[data-testid="kpi-top-country"]').text()).toContain('🇨🇳');
+    expect(wrapper.text()).toContain('MainSub');
+    expect(wrapper.text()).toContain('Shanghai');
+    expect(wrapper.text()).toContain('Asia/Shanghai');
+    expect(wrapper.text()).toContain('t.me');
+    expect(wrapper.text()).toContain('zh-CN');
+
+    await wrapper.get('[data-testid="analytics-range-7d"]').trigger('click');
+    await flushPromises();
+    expect(apiGet.mock.calls.some(([url]) => String(url).includes('range=7d'))).toBe(true);
+  });
+});

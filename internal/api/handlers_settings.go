@@ -9,6 +9,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/httpx"
@@ -74,8 +75,11 @@ func DefaultSettings() map[string]any {
 			"tfo":         false,
 			"list":        false,
 		},
-		"enableAccessLog":            false,
-		"accessLogPersistenceMode":   "light",
+		"enableAccessLog":          false,
+		"accessLogPersistenceMode": "light",
+		"accessLogMaxEntries":      repo.DefaultMaxAccessLogs,
+		"accessLogRetentionDays":   repo.DefaultAccessLogRetentionDays,
+		"recordBlockedSubAccess":   true,
 		"notifyThresholdDays":        3,
 		"notifyThresholdPercent":     90,
 		"enableTrafficNode":          false,
@@ -509,10 +513,26 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	if _, exists := incoming["subPortalNotice"]; exists {
 		incoming["subPortalNotice"] = strings.TrimSpace(strVal(incoming, "subPortalNotice"))
 	}
-	for _, bk := range []string{"defaultMultiSocksEnabled", "defaultMultiSocksLite", "enableUdp", "skipCertVerify", "enableRelay", "enableFlagEmoji", "allowBrowserSubAccess", "blockCrawlerSubAccess", "subClientWhitelistOnly", "blockCnCloudSubAccess"} {
+	for _, bk := range []string{"defaultMultiSocksEnabled", "defaultMultiSocksLite", "enableUdp", "skipCertVerify", "enableRelay", "enableFlagEmoji", "enableAccessLog", "recordBlockedSubAccess", "allowBrowserSubAccess", "blockCrawlerSubAccess", "subClientWhitelistOnly", "blockCnCloudSubAccess"} {
 		if v, exists := incoming[bk]; exists {
 			incoming[bk] = toBoolFlag(v)
 		}
+	}
+	if v, exists := incoming["accessLogMaxEntries"]; exists {
+		n, ok := repo.ToInt64(v)
+		if !ok || n < repo.MinMaxAccessLogs || n > repo.MaxMaxAccessLogs {
+			writeFailMessage(w, http.StatusBadRequest, fmt.Sprintf("访问日志最大保留条数必须为 %d 到 %d 之间的整数", repo.MinMaxAccessLogs, repo.MaxMaxAccessLogs))
+			return
+		}
+		incoming["accessLogMaxEntries"] = n
+	}
+	if v, exists := incoming["accessLogRetentionDays"]; exists {
+		n, ok := repo.ToInt64(v)
+		if !ok || n < repo.MinAccessLogRetentionDays || n > repo.MaxAccessLogRetentionDays {
+			writeFailMessage(w, http.StatusBadRequest, fmt.Sprintf("访问日志保留天数必须为 %d 到 %d 之间的整数", repo.MinAccessLogRetentionDays, repo.MaxAccessLogRetentionDays))
+			return
+		}
+		incoming["accessLogRetentionDays"] = n
 	}
 	if v, exists := incoming["dnsMode"]; exists {
 		if v != "clean" && v != "polluted" {
@@ -923,6 +943,17 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		invalidateNodeCaches(r.Context(), rt.cache, rt.data)
 		rt.notifySettingsUpdatedAsync(finalSettings)
 		shortLinkSync = rt.syncSinkOnSettingsUpdated(r.Context(), oldSettings, finalSettings)
+	}
+	if rt.accessLogs != nil {
+		oldMax, oldAge := repo.ResolveAccessLogRetention(oldSettings)
+		newMax, newAge := repo.ResolveAccessLogRetention(finalSettings)
+		if newMax < oldMax || newAge < oldAge {
+			rt.submitAsyncTask(func(ctx context.Context) {
+				pruneCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+				defer cancel()
+				_, _ = rt.accessLogs.Prune(pruneCtx, newMax, newAge)
+			})
+		}
 	}
 
 	changedKeys := make([]string, 0, len(incoming))

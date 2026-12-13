@@ -114,6 +114,33 @@ func (c *Client) LookupBatch(ctx context.Context, ipsSet map[string]struct{}, fo
 	return geoByIP
 }
 
+// LookupCachedClient resolves geolocation strictly from local cache and trusted proxy headers
+// without issuing any outbound HTTP requests to external GeoIP providers.
+func (c *Client) LookupCachedClient(ctx context.Context, clientIP, cfCountry string) (Info, bool) {
+	ip, isIPv4, ok := NormalizePublicIP(clientIP)
+	var geo Info
+	if ok && c != nil && c.cache != nil {
+		var cached Info
+		if found, _ := c.cache.GetJSON(ctx, batchCachePrefix+ip, &cached); found && cached.HasData() {
+			geo = cached
+		}
+	}
+
+	if cfCC := strings.TrimSpace(cfCountry); geo.CountryCode == "" && cfCC != "" {
+		geo.CountryCode = cfCC
+	}
+
+	if ok && strings.EqualFold(strings.TrimSpace(geo.CountryCode), "CN") && isIPv4 && c != nil && c.cache != nil {
+		var cachedLoc Location
+		if found, _ := c.cache.GetJSON(ctx, cnLocationCachePrefix+ip, &cachedLoc); found && (cachedLoc.Region != "" || cachedLoc.City != "") {
+			geo.Region = cachedLoc.Region
+			geo.City = cachedLoc.City
+		}
+	}
+
+	return geo, geo.HasData()
+}
+
 // LookupClient resolves a client IP for access logs and notifications:
 // batch cache/query -> single-IP fallback -> CF-IPCountry fallback -> CN IPv4 domestic refinement.
 func (c *Client) LookupClient(ctx context.Context, clientIP, cfCountry string) (Info, bool) {

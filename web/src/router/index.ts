@@ -45,6 +45,7 @@ const SubscriptionGroupsView = () => import('@/views/SubscriptionGroupsView.vue'
 const ManualNodesView = () => import('@/views/ManualNodesView.vue');
 const MySubscriptionsView = () => import('@/views/MySubscriptionsView.vue');
 const AgentHubView = () => import('@/views/AgentHubView.vue');
+const AnalyticsView = () => import('@/views/AnalyticsView.vue');
 const LogsCenterView = () => import('@/views/LogsCenterView.vue');
 const SettingsView = () => import('@/views/SettingsView.vue');
 const HomeView = () => import('@/views/HomeView.vue');
@@ -56,6 +57,7 @@ const ROUTE_PREFETCH_SUB_LOADERS: Record<string, PrefetchLoader> = {
   '/nodes': ManualNodesView,
   '/profiles': MySubscriptionsView,
   '/hosts': AgentHubView,
+  '/analytics': AnalyticsView,
   '/logs': LogsCenterView,
   '/settings': SettingsView,
 };
@@ -122,6 +124,12 @@ export function buildPanelRoutes(basePath: string): RouteRecordRaw[] {
       meta: { titleKey: 'pageTitles.agents', requiresAuth: true, hasWorkspaceSubnav: true },
     },
     {
+      path: `${cleanBase}/analytics`,
+      name: 'Analytics',
+      component: AnalyticsView,
+      meta: { titleKey: 'pageTitles.analytics', requiresAuth: true },
+    },
+    {
       path: `${cleanBase}/logs`,
       name: 'LogsCenter',
       component: LogsCenterView,
@@ -149,6 +157,7 @@ const MANAGED_PANEL_ROUTE_NAMES = [
   'ManualNodes',
   'MySubscriptions',
   'AgentHub',
+  'Analytics',
   'LogsCenter',
   'Settings',
   'PanelLogin',

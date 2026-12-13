@@ -12,10 +12,44 @@ import (
 )
 
 const (
-	DefaultMaxAccessLogs   = 200
-	DefaultAccessLogMaxAge = 30 * 24 * time.Hour
-	DefaultMaxErrorReports = 100
+	DefaultMaxAccessLogs          = 200
+	MinMaxAccessLogs              = 50
+	MaxMaxAccessLogs              = 10000
+	DefaultAccessLogRetentionDays = 30
+	MinAccessLogRetentionDays     = 1
+	MaxAccessLogRetentionDays     = 365
+	DefaultAccessLogMaxAge        = DefaultAccessLogRetentionDays * 24 * time.Hour
+	DefaultMaxErrorReports        = 100
 )
+
+// ResolveAccessLogRetention resolves access log max rows and max age from settings, clamping to safe bounds.
+func ResolveAccessLogRetention(settings map[string]any) (maxRows int, maxAge time.Duration) {
+	maxRows = DefaultMaxAccessLogs
+	days := DefaultAccessLogRetentionDays
+	if settings != nil {
+		if n, ok := ToInt64(settings["accessLogMaxEntries"]); ok {
+			switch {
+			case n < MinMaxAccessLogs:
+				maxRows = MinMaxAccessLogs
+			case n > MaxMaxAccessLogs:
+				maxRows = MaxMaxAccessLogs
+			default:
+				maxRows = int(n)
+			}
+		}
+		if d, ok := ToInt64(settings["accessLogRetentionDays"]); ok {
+			switch {
+			case d < MinAccessLogRetentionDays:
+				days = MinAccessLogRetentionDays
+			case d > MaxAccessLogRetentionDays:
+				days = MaxAccessLogRetentionDays
+			default:
+				days = int(d)
+			}
+		}
+	}
+	return maxRows, time.Duration(days) * 24 * time.Hour
+}
 
 // AccessLogRepo manages subscription access logs in the `access_logs` table.
 type AccessLogRepo struct {
@@ -26,8 +60,19 @@ func NewAccessLogRepo(database *db.DB) *AccessLogRepo {
 	return &AccessLogRepo{db: database}
 }
 
-// Append records a subscription access log entry and prunes old entries above retention limits.
+// Append records a subscription access log entry and prunes old entries above default retention limits.
 func (r *AccessLogRepo) Append(ctx context.Context, entry map[string]any) error {
+	return r.AppendWithRetention(ctx, entry, DefaultMaxAccessLogs, DefaultAccessLogMaxAge)
+}
+
+// AppendWithRetention records a subscription access log entry and prunes old entries above the given retention limits.
+func (r *AccessLogRepo) AppendWithRetention(ctx context.Context, entry map[string]any, maxRows int, maxAge time.Duration) error {
+	if maxRows <= 0 {
+		maxRows = DefaultMaxAccessLogs
+	}
+	if maxAge <= 0 {
+		maxAge = DefaultAccessLogMaxAge
+	}
 	id, _ := entry["id"].(string)
 	id = strings.TrimSpace(id)
 	if id == "" {
@@ -43,7 +88,7 @@ func (r *AccessLogRepo) Append(ctx context.Context, entry map[string]any) error 
 	if err != nil {
 		return err
 	}
-	cutoffMs := time.Now().Add(-DefaultAccessLogMaxAge).UnixMilli()
+	cutoffMs := time.Now().Add(-maxAge).UnixMilli()
 
 	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
 		if _, err := tx.ExecContext(
@@ -55,7 +100,7 @@ func (r *AccessLogRepo) Append(ctx context.Context, entry map[string]any) error 
 		); err != nil {
 			return err
 		}
-		return pruneAccessLogsTx(txCtx, tx, DefaultMaxAccessLogs, cutoffMs)
+		return pruneAccessLogsTx(txCtx, tx, maxRows, cutoffMs)
 	})
 }
 

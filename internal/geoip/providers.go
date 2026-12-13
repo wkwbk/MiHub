@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -19,7 +20,7 @@ import (
 )
 
 const (
-	defaultIPAPIBatchEndpoint = "http://ip-api.com/batch?fields=status,message,query,countryCode,country,regionName,city,as,org,isp"
+	defaultIPAPIBatchEndpoint = "http://ip-api.com/batch?fields=status,message,query,countryCode,country,regionName,city,lat,lon,timezone,as,org,isp"
 	defaultIPInfoBaseURL      = "https://ipinfo.io"
 	defaultIPSBBaseURL        = "https://api.ip.sb/geoip"
 	defaultPconlineEndpoint   = "https://whois.pconline.com.cn/ipJson.jsp"
@@ -92,15 +93,18 @@ func (p *IPAPIBatchProvider) LookupBatch(ctx context.Context, ips []string) map[
 			continue
 		}
 		var rows []struct {
-			Status      string `json:"status"`
-			Query       string `json:"query"`
-			CountryCode string `json:"countryCode"`
-			Country     string `json:"country"`
-			RegionName  string `json:"regionName"`
-			City        string `json:"city"`
-			As          string `json:"as"`
-			Org         string `json:"org"`
-			ISP         string `json:"isp"`
+			Status      string  `json:"status"`
+			Query       string  `json:"query"`
+			CountryCode string  `json:"countryCode"`
+			Country     string  `json:"country"`
+			RegionName  string  `json:"regionName"`
+			City        string  `json:"city"`
+			Lat         float64 `json:"lat"`
+			Lon         float64 `json:"lon"`
+			Timezone    string  `json:"timezone"`
+			As          string  `json:"as"`
+			Org         string  `json:"org"`
+			ISP         string  `json:"isp"`
 		}
 		decodeErr := json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&rows)
 		_ = resp.Body.Close()
@@ -127,6 +131,9 @@ func (p *IPAPIBatchProvider) LookupBatch(ctx context.Context, ips []string) map[
 				Country:     row.Country,
 				Region:      row.RegionName,
 				City:        row.City,
+				Lat:         row.Lat,
+				Lon:         row.Lon,
+				Timezone:    strings.TrimSpace(row.Timezone),
 				ASN:         asn,
 				Org:         org,
 				ISP:         row.ISP,
@@ -306,6 +313,25 @@ func ParseGeoJSON(body []byte) (Info, bool) {
 	}
 	info.Region = firstMapString(data, "regionName", "region")
 	info.City = firstMapString(data, "city")
+	info.Timezone = firstMapString(data, "timezone")
+	if lat, ok := firstMapFloat(data, "lat", "latitude"); ok {
+		info.Lat = lat
+	}
+	if lon, ok := firstMapFloat(data, "lon", "longitude"); ok {
+		info.Lon = lon
+	}
+	if info.Lat == 0 && info.Lon == 0 {
+		if locStr := firstMapString(data, "loc"); locStr != "" {
+			if parts := strings.Split(locStr, ","); len(parts) == 2 {
+				if lat, err1 := strconv.ParseFloat(strings.TrimSpace(parts[0]), 64); err1 == nil {
+					if lon, err2 := strconv.ParseFloat(strings.TrimSpace(parts[1]), 64); err2 == nil {
+						info.Lat = lat
+						info.Lon = lon
+					}
+				}
+			}
+		}
+	}
 
 	asRaw := firstMapString(data, "as")
 	switch v := data["asn"].(type) {
@@ -460,6 +486,22 @@ func decodePossiblyGBK(raw []byte, contentType string) []byte {
 		}
 	}
 	return raw
+}
+
+func firstMapFloat(m map[string]any, keys ...string) (float64, bool) {
+	for _, k := range keys {
+		switch v := m[k].(type) {
+		case float64:
+			return v, true
+		case int:
+			return float64(v), true
+		case string:
+			if f, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil {
+				return f, true
+			}
+		}
+	}
+	return 0, false
 }
 
 func firstMapString(m map[string]any, keys ...string) string {

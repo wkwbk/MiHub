@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -264,21 +265,36 @@ func (rt *Router) handleGuestbookManage(w http.ResponseWriter, r *http.Request) 
 func (rt *Router) handleLogs(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		logs, err := rt.accessLogs.ListRecent(r.Context(), repo.DefaultMaxAccessLogs, repo.DefaultAccessLogMaxAge)
+		var settingsMain map[string]any
+		if rt.settings != nil {
+			settingsMain, _, _ = rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
+		}
+		maxRows, maxAge := repo.ResolveAccessLogRetention(settingsMain)
+		q := r.URL.Query()
+		limit := maxRows
+		if rawLimit := strings.TrimSpace(q.Get("limit")); rawLimit != "" {
+			if n, convErr := strconv.Atoi(rawLimit); convErr == nil && n > 0 && n < limit {
+				limit = n
+			}
+		}
+		logs, err := rt.accessLogs.ListRecent(r.Context(), limit, maxAge)
 		if err != nil {
 			rt.writeInternalStandardError(w, http.StatusInternalServerError, "logs.list", err, "Failed to load access logs", "INTERNAL_ERROR")
 			return
 		}
-		q := r.URL.Query()
 		filterShareID := strings.TrimSpace(q.Get("shareId"))
 		filterShareRemark := strings.ToLower(strings.TrimSpace(q.Get("shareRemark")))
-		if filterShareID != "" || filterShareRemark != "" {
+		filterStatus := strings.ToLower(strings.TrimSpace(q.Get("status")))
+		if filterShareID != "" || filterShareRemark != "" || filterStatus != "" {
 			filtered := make([]map[string]any, 0, len(logs))
 			for _, item := range logs {
 				if filterShareID != "" && trimmedStr(item, "shareId") != filterShareID {
 					continue
 				}
 				if filterShareRemark != "" && !strings.Contains(strings.ToLower(trimmedStr(item, "shareRemark")), filterShareRemark) {
+					continue
+				}
+				if filterStatus != "" && !strings.EqualFold(trimmedStr(item, "status"), filterStatus) {
 					continue
 				}
 				filtered = append(filtered, item)

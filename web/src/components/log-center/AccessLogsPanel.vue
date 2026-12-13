@@ -1,12 +1,14 @@
 <script lang="ts" setup>
-import { computed, ref } from 'vue';
-import { ChevronDown, Loader2, RefreshCw, Search, Trash2, X } from '@lucide/vue';
+import { computed, ref, watch } from 'vue';
+import { BarChart3, ChevronDown, Loader2, RefreshCw, Search, ShieldAlert, Trash2, X } from '@lucide/vue';
+import { buildPanelPath } from '@/utils/panel-path.js';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { useI18n } from '@/i18n/index.js';
 import { getClientInfo } from '@/lib/utils.js';
 import { resolveComponentQueryClient } from '@/lib/query-client.js';
 import { clearAccessLogsWithQuery, useAccessLogsQuery } from '@/queries/useAccessLogsQuery.js';
 import { useToastStore } from '@/stores/useToastStore.js';
+import { formatRejectReason } from '@/utils/access-log-format.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Input } from '@/components/ui/input/index.js';
@@ -16,7 +18,11 @@ interface AccessLogRecord {
   id?: string;
   profileId?: string;
   profileName?: string;
+  shareId?: string;
+  shareRemark?: string;
   status?: string;
+  rejectReason?: string;
+  httpStatus?: number;
   userAgent?: string;
   timestamp?: string | number;
   clientIp?: string;
@@ -34,6 +40,8 @@ interface AccessLogRecord {
     totalNodes?: number;
     sourceCount?: number;
     successCount?: number;
+    rejectReason?: string;
+    httpStatus?: number;
   };
 
   [key: string]: unknown;
@@ -59,26 +67,140 @@ const {
 
 const searchQuery = ref('');
 const statusFilter = ref('all');
+const reasonFilter = ref('');
 const expandedId = ref<string | null>(null);
 const clearing = ref(false);
+const currentPage = ref(1);
+const pageSize = 50;
 
 const loading = computed(() => isPending.value || isFetching.value);
 const logs = computed(() => (logsData.value || []) as AccessLogRecord[]);
 
+const normalizedStatus = (item: AccessLogRecord): string => String(item.status || 'success').toLowerCase();
+const resolveReason = (item: AccessLogRecord): string =>
+  String(item.rejectReason || item.details?.rejectReason || '').trim();
+
+const statusCounts = computed(() => {
+  let allowed = 0;
+  let blocked = 0;
+  let error = 0;
+  for (const item of logs.value) {
+    const st = normalizedStatus(item);
+    if (st === 'blocked') {
+      blocked++;
+    } else if (st === 'error') {
+      error++;
+    } else {
+      allowed++;
+    }
+  }
+  return {
+    total: logs.value.length,
+    allowed,
+    blocked,
+    error,
+  };
+});
+
+const topRejectReasons = computed(() => {
+  const counts = new Map<string, number>();
+  for (const item of logs.value) {
+    if (normalizedStatus(item) !== 'blocked') continue;
+    const reason = resolveReason(item) || 'blocked';
+    counts.set(reason, (counts.get(reason) || 0) + 1);
+  }
+  return Array.from(counts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6)
+    .map(([reason, count]) => ({
+      reason,
+      label: formatRejectReason(reason, t),
+      count,
+    }));
+});
+
 const filteredLogs = computed(() => {
   const q = searchQuery.value.trim().toLowerCase();
   return logs.value.filter((item) => {
-    if (statusFilter.value !== 'all' && String(item.status || '').toLowerCase() !== statusFilter.value) {
+    const st = normalizedStatus(item);
+    if (statusFilter.value !== 'all' && st !== statusFilter.value) {
+      return false;
+    }
+    const reason = resolveReason(item);
+    if (reasonFilter.value && (st !== 'blocked' || (reason || 'blocked') !== reasonFilter.value)) {
       return false;
     }
     if (!q) return true;
-    const text = [item.profileName, item.profileId, item.clientIp, item.ip, item.userAgent, item.format, item.domain]
+    const text = [
+      item.profileName,
+      item.profileId,
+      item.shareRemark,
+      item.shareId,
+      item.clientIp,
+      item.ip,
+      item.userAgent,
+      item.format,
+      item.domain,
+      reason,
+      reason ? formatRejectReason(reason, t) : '',
+    ]
       .filter(Boolean)
       .join(' ')
       .toLowerCase();
     return text.includes(q);
   });
 });
+
+const totalPages = computed(() => Math.max(1, Math.ceil(filteredLogs.value.length / pageSize)));
+const paginatedLogs = computed(() => {
+  const start = (currentPage.value - 1) * pageSize;
+  return filteredLogs.value.slice(start, start + pageSize);
+});
+
+watch([searchQuery, statusFilter, reasonFilter, () => logs.value.length], () => {
+  currentPage.value = 1;
+});
+
+watch(statusFilter, (next) => {
+  if (next !== 'all' && next !== 'blocked' && reasonFilter.value) {
+    reasonFilter.value = '';
+  }
+});
+
+function toggleReasonFilter(reason: string): void {
+  if (reasonFilter.value === reason) {
+    reasonFilter.value = '';
+    return;
+  }
+  reasonFilter.value = reason;
+  statusFilter.value = 'blocked';
+}
+
+function selectSummaryStatus(next: string): void {
+  statusFilter.value = next;
+  if (next !== 'blocked' && next !== 'all') {
+    reasonFilter.value = '';
+  }
+}
+
+function statusBadgeClass(status?: string): string {
+  const st = String(status || 'success').toLowerCase();
+  if (st === 'error') {
+    return 'bg-status-danger-bg text-status-danger border-status-danger-border';
+  }
+  if (st === 'blocked' || st === 'partial') {
+    return 'bg-status-warning-bg text-status-warning border-status-warning-border';
+  }
+  return 'bg-status-success-bg text-status-success border-status-success-border';
+}
+
+function statusBadgeLabel(status?: string): string {
+  const st = String(status || 'success').toLowerCase();
+  if (st === 'blocked') return t('logsCenter.access.statusBlocked');
+  if (st === 'partial') return t('logsCenter.access.statusPartial');
+  if (st === 'error') return t('logsCenter.access.statusError');
+  return t('logsCenter.access.statusSuccess');
+}
 
 function formatTime(ts?: string | number): string {
   if (!ts) return '-';
@@ -97,6 +219,7 @@ async function handleClear(): Promise<void> {
   clearing.value = true;
   try {
     await clearAccessLogsWithQuery(queryClient, {});
+    reasonFilter.value = '';
     showToast(t('logsCenter.access.cleared'), 'success');
     await refetch();
   } catch (err) {
@@ -139,6 +262,8 @@ async function handleClear(): Promise<void> {
               <SelectContent>
                 <SelectItem value="all">{{ t('logsCenter.access.allStatus') }}</SelectItem>
                 <SelectItem value="success">{{ t('logsCenter.access.statusSuccess') }}</SelectItem>
+                <SelectItem value="partial">{{ t('logsCenter.access.statusPartial') }}</SelectItem>
+                <SelectItem value="blocked">{{ t('logsCenter.access.statusBlocked') }}</SelectItem>
                 <SelectItem value="error">{{ t('logsCenter.access.statusError') }}</SelectItem>
               </SelectContent>
             </Select>
@@ -173,7 +298,111 @@ async function handleClear(): Promise<void> {
         </div>
       </div>
 
-      <p class="text-[11px] text-fg-subtle">{{ t('logsCenter.access.enableHint') }}</p>
+      <div v-if="logs.length > 0" class="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]">
+        <button
+          :class="
+            statusFilter === 'all' && !reasonFilter
+              ? 'border-line-strong bg-active text-fg'
+              : 'border-line bg-inset text-fg-muted hover:text-fg'
+          "
+          class="inline-flex items-center gap-1 rounded border px-2 py-0.5 transition-colors cursor-pointer"
+          data-testid="access-summary-total"
+          type="button"
+          @click="selectSummaryStatus('all')"
+        >
+          <span>{{ t('logsCenter.access.summaryTotal') }}</span>
+          <span class="font-mono font-semibold tabular-nums">{{ statusCounts.total }}</span>
+        </button>
+        <button
+          :class="
+            statusFilter === 'success'
+              ? 'border-status-success-border bg-status-success-bg text-status-success'
+              : 'border-line bg-inset text-fg-muted hover:text-fg'
+          "
+          class="inline-flex items-center gap-1 rounded border px-2 py-0.5 transition-colors cursor-pointer"
+          data-testid="access-summary-allowed"
+          type="button"
+          @click="selectSummaryStatus('success')"
+        >
+          <span>{{ t('logsCenter.access.summaryAllowed') }}</span>
+          <span class="font-mono font-semibold tabular-nums">{{ statusCounts.allowed }}</span>
+        </button>
+        <button
+          :class="
+            statusFilter === 'blocked' || statusCounts.blocked > 0
+              ? statusFilter === 'blocked'
+                ? 'border-status-warning-border bg-status-warning-bg text-status-warning ring-1 ring-status-warning-border'
+                : 'border-status-warning-border bg-status-warning-bg/60 text-status-warning hover:bg-status-warning-bg'
+              : 'border-line bg-inset text-fg-muted hover:text-fg'
+          "
+          class="inline-flex items-center gap-1 rounded border px-2 py-0.5 transition-colors cursor-pointer"
+          data-testid="access-summary-blocked"
+          type="button"
+          @click="selectSummaryStatus('blocked')"
+        >
+          <ShieldAlert class="h-3 w-3 shrink-0" />
+          <span>{{ t('logsCenter.access.summaryBlocked') }}</span>
+          <span class="font-mono font-semibold tabular-nums">{{ statusCounts.blocked }}</span>
+        </button>
+        <button
+          v-if="statusCounts.error > 0 || statusFilter === 'error'"
+          :class="
+            statusFilter === 'error'
+              ? 'border-status-danger-border bg-status-danger-bg text-status-danger'
+              : 'border-line bg-inset text-fg-muted hover:text-fg'
+          "
+          class="inline-flex items-center gap-1 rounded border px-2 py-0.5 transition-colors cursor-pointer"
+          data-testid="access-summary-error"
+          type="button"
+          @click="selectSummaryStatus('error')"
+        >
+          <span>{{ t('logsCenter.access.summaryError') }}</span>
+          <span class="font-mono font-semibold tabular-nums">{{ statusCounts.error }}</span>
+        </button>
+      </div>
+
+      <div
+        v-if="topRejectReasons.length > 0"
+        class="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]"
+        data-testid="access-reject-reasons-bar"
+      >
+        <span class="text-fg-subtle shrink-0">{{ t('logsCenter.access.topRejectReasons') }}:</span>
+        <button
+          v-for="item in topRejectReasons"
+          :key="item.reason"
+          :class="
+            reasonFilter === item.reason
+              ? 'border-status-warning-border bg-status-warning-bg text-status-warning font-medium'
+              : 'border-line bg-inset/80 text-fg-muted hover:border-line-strong hover:text-fg'
+          "
+          class="inline-flex items-center gap-1 rounded border px-2 py-0.5 transition-colors cursor-pointer"
+          type="button"
+          @click="toggleReasonFilter(item.reason)"
+        >
+          <span>{{ item.label }}</span>
+          <span class="font-mono tabular-nums opacity-80">{{ item.count }}</span>
+        </button>
+        <button
+          v-if="reasonFilter"
+          class="text-fg-subtle hover:text-fg underline cursor-pointer ml-1"
+          type="button"
+          @click="reasonFilter = ''"
+        >
+          {{ t('logsCenter.access.clearReasonFilter') }}
+        </button>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <p class="text-[11px] text-fg-subtle">{{ t('logsCenter.access.enableHint') }}</p>
+        <router-link
+          :to="buildPanelPath('/analytics')"
+          class="inline-flex items-center gap-1 rounded border border-line bg-inset px-2 py-1 text-[11px] font-medium text-fg hover:bg-hover hover:border-line-strong transition-colors shrink-0"
+          data-testid="open-analytics-from-logs-btn"
+        >
+          <BarChart3 class="h-3.5 w-3.5 text-sky-500" />
+          <span>{{ t('analytics.openDashboard') }}</span>
+        </router-link>
+      </div>
     </div>
 
     <div class="rounded-md border border-line bg-surface card-shadow overflow-hidden">
@@ -186,7 +415,7 @@ async function handleClear(): Promise<void> {
       </div>
       <div v-else class="divide-y divide-line-subtle max-h-[65vh] overflow-y-auto overflow-x-hidden">
         <div
-          v-for="(item, idx) in filteredLogs"
+          v-for="(item, idx) in paginatedLogs"
           :key="item.id || idx"
           class="px-3 sm:px-4 py-2.5 hover:bg-hover/60 transition-colors cursor-pointer min-w-0"
           @click="expandedId = expandedId === (item.id || String(idx)) ? null : item.id || String(idx)"
@@ -194,16 +423,21 @@ async function handleClear(): Promise<void> {
           <div class="flex items-center justify-between gap-2 min-w-0 text-xs">
             <div class="flex items-center gap-2 min-w-0 flex-1">
               <span
-                :class="
-                  item.status === 'error'
-                    ? 'bg-status-danger-bg text-status-danger border-status-danger-border'
-                    : 'bg-status-success-bg text-status-success border-status-success-border'
-                "
+                :class="statusBadgeClass(item.status)"
                 class="rounded border px-1.5 py-0.5 leading-none text-[10px] font-semibold uppercase shrink-0"
               >
-                {{ item.status || 'success' }}
+                {{ statusBadgeLabel(item.status) }}
               </span>
-              <span class="font-medium text-fg truncate min-w-0">{{ item.profileName || item.profileId || '-' }}</span>
+              <span
+                v-if="normalizedStatus(item) === 'blocked' && resolveReason(item)"
+                class="rounded border border-status-warning-border bg-status-warning-bg/70 text-status-warning px-1.5 py-0.5 leading-none text-[10px] font-medium shrink-0 truncate max-w-44"
+                data-testid="access-log-reject-reason"
+              >
+                {{ formatRejectReason(resolveReason(item), t) }}
+              </span>
+              <span class="font-medium text-fg truncate min-w-0">
+                {{ item.profileName || item.profileId || t('logsCenter.access.unknownProfile') }}
+              </span>
             </div>
             <div class="flex items-center gap-1.5 text-[11px] text-fg-subtle font-mono tabular-nums shrink-0">
               <span>{{ formatTime(item.timestamp) }}</span>
@@ -250,6 +484,35 @@ async function handleClear(): Promise<void> {
           >
             <pre class="overflow-x-auto whitespace-pre-wrap break-all">{{ JSON.stringify(item, null, 2) }}</pre>
           </div>
+        </div>
+      </div>
+
+      <div
+        v-if="filteredLogs.length > pageSize"
+        class="px-3 sm:px-4 py-2.5 border-t border-line flex flex-wrap items-center justify-between gap-2 text-xs"
+      >
+        <span class="font-mono text-fg-muted">
+          {{ t('logsCenter.access.pageSummary', { current: currentPage, total: totalPages, count: filteredLogs.length }) }}
+        </span>
+        <div class="flex items-center gap-2">
+          <Button
+            :disabled="currentPage <= 1"
+            size="sm"
+            type="button"
+            variant="secondary"
+            @click="currentPage = Math.max(1, currentPage - 1)"
+          >
+            {{ t('common.previousPage') }}
+          </Button>
+          <Button
+            :disabled="currentPage >= totalPages"
+            size="sm"
+            type="button"
+            variant="secondary"
+            @click="currentPage = Math.min(totalPages, currentPage + 1)"
+          >
+            {{ t('common.nextPage') }}
+          </Button>
         </div>
       </div>
     </div>

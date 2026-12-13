@@ -797,6 +797,9 @@ export interface SettingsConfig {
   enableRelay?: boolean;
   enableAccessLog?: boolean;
   accessLogPersistenceMode?: string;
+  accessLogMaxEntries?: number;
+  accessLogRetentionDays?: number;
+  recordBlockedSubAccess?: boolean;
   notifyThresholdDays?: number;
   notifyThresholdPercent?: number;
   mergeExpireStrategy?: 'max' | 'min';

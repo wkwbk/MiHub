@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"html"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
-	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/core"
 	"github.com/wkwbk/MiHub/internal/geoip"
 	"github.com/wkwbk/MiHub/internal/repo"
@@ -42,12 +42,13 @@ func (rt *Router) recordSubscriptionAccessAsync(
 	if clientIP == "" {
 		clientIP = "N/A"
 	}
-	cfCountry := ""
-	if r != nil && auth.IsTrustedProxyRequest(r) {
-		cfCountry = strings.TrimSpace(r.Header.Get("CF-IPCountry"))
-	}
-	if strings.EqualFold(cfCountry, "XX") || strings.EqualFold(cfCountry, "T1") {
-		cfCountry = ""
+	cfGeo := extractTrustedCFGeo(r)
+	cfCountry := cfGeo.CountryCode
+	refererHost := ""
+	acceptLang := ""
+	if r != nil {
+		refererHost = extractRefererHost(r.Header.Get("Referer"))
+		acceptLang = extractPrimaryLanguage(r.Header.Get("Accept-Language"))
 	}
 	domain := strings.TrimSpace(r.Host)
 	if domain == "" && r.URL != nil {
@@ -117,11 +118,32 @@ func (rt *Router) recordSubscriptionAccessAsync(
 			geo, hasGeo = rt.probe.LookupClientGeo(geoCtx, clientIP, cfCountry)
 			geoCancel()
 		}
-		if !hasGeo && cfCountry != "" {
-			geo.CountryCode = cfCountry
+		geo = mergeGeoForAnalytics(geo, cfGeo)
+		if !hasGeo && geo.HasData() {
 			hasGeo = true
 		}
 		displayCity := geoip.FormatCityDisplay(geo)
+
+		logType := "token"
+		if shareID != "" {
+			logType = "share"
+		} else if profile != nil {
+			logType = "profile"
+		}
+
+		if writeAccessLog && rt.analytics != nil {
+			outcome := "allowed"
+			if accessStatus == "error" {
+				outcome = "error"
+			}
+			rt.submitAnalyticsEvent(buildAnalyticsEventFromContext(
+				tsMs,
+				profileID, subName, shareID, shareRemark, logType, outcome, "",
+				http.StatusOK,
+				clientIP, clientUA, domain, targetFormat, refererHost, acceptLang,
+				geo, durationMs, nodeCount,
+			))
+		}
 
 		if writeAccessLog && rt.accessLogs != nil {
 			persistMode := strings.ToLower(trimmedStr(settingsCopy, "accessLogPersistenceMode"))
@@ -140,12 +162,6 @@ func (rt *Router) recordSubscriptionAccessAsync(
 				}
 				geoASN := strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(geo.ASN)), "AS")
 
-				logType := "token"
-				if shareID != "" {
-					logType = "share"
-				} else if profile != nil {
-					logType = "profile"
-				}
 				succSources := sourceCount - failedSources
 				if succSources < 0 {
 					succSources = 0
@@ -190,7 +206,8 @@ func (rt *Router) recordSubscriptionAccessAsync(
 						"asn":     geoASN,
 					}
 				}
-				_ = rt.accessLogs.Append(ctx, entry)
+				maxRows, maxAge := repo.ResolveAccessLogRetention(settingsCopy)
+				_ = rt.accessLogs.AppendWithRetention(ctx, entry, maxRows, maxAge)
 			}
 		}
 
@@ -260,6 +277,256 @@ func (rt *Router) recordSubscriptionAccessAsync(
 		plainBuf.WriteString("\n时间: " + nowStr + " (UTC+8)")
 
 		_ = rt.DispatchPanelNotification(ctx, settingsCopy, "subscription_access", "订阅被访问", htmlBuf.String(), plainBuf.String())
+	})
+}
+
+func extractRefererHost(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil {
+		return ""
+	}
+	return clampStr(strings.TrimSpace(u.Host), 120)
+}
+
+func extractPrimaryLanguage(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	first := strings.SplitN(trimmed, ",", 2)[0]
+	first = strings.SplitN(first, ";", 2)[0]
+	return clampStr(strings.TrimSpace(first), 32)
+}
+
+func (rt *Router) recordBlockedSubscriptionAccessAsync(
+	r *http.Request,
+	settingsMain map[string]any,
+	profile map[string]any,
+	share *repo.ProfileShare,
+	routeToken, subName, targetFormat, ua, reason string,
+	httpStatus int,
+) {
+	if !toBoolFlag(settingsMain["enableAccessLog"]) || (rt.accessLogs == nil && rt.analytics == nil) || !parseBoolOrDefault(settingsMain, "recordBlockedSubAccess", true) {
+		return
+	}
+	if shouldSkipInternalAccessUA(ua) {
+		return
+	}
+	reason = strings.TrimSpace(reason)
+	if reason == "" {
+		reason = "blocked"
+	}
+
+	clientIP := strings.TrimSpace(clientIPSimple(r))
+	if clientIP == "" {
+		clientIP = "N/A"
+	}
+	cfGeo := extractTrustedCFGeo(r)
+	cfCountry := cfGeo.CountryCode
+	var refererHost, acceptLang, domain string
+	if r != nil {
+		refererHost = extractRefererHost(r.Header.Get("Referer"))
+		acceptLang = extractPrimaryLanguage(r.Header.Get("Accept-Language"))
+		domain = strings.TrimSpace(r.Host)
+		if domain == "" && r.URL != nil {
+			domain = strings.TrimSpace(r.URL.Host)
+		}
+	}
+	if domain == "" {
+		domain = "N/A"
+	}
+	clientUA := strings.TrimSpace(clampStr(ua, 200))
+	if clientUA == "" {
+		clientUA = "Unknown"
+	}
+
+	profileID := trimmedStr(profile, "id")
+	profileName := strings.TrimSpace(subName)
+	if profileName == "" && profile != nil {
+		profileName = trimmedStr(profile, "name")
+	}
+
+	var shareID, shareRemark string
+	if share != nil {
+		shareID = share.ID
+		shareRemark = share.Remark
+	}
+
+	logType := "unknown"
+	switch {
+	case shareID != "":
+		logType = "share"
+	case profile != nil:
+		logType = "profile"
+	case routeToken != "" && reason != "profile_not_found":
+		logType = "token"
+	}
+
+	settingsCopy := cloneMap(settingsMain)
+	tsMs := time.Now().UnixMilli()
+
+	rt.submitAsyncTask(func(ctx context.Context) {
+		persistMode := strings.ToLower(trimmedStr(settingsCopy, "accessLogPersistenceMode"))
+		if persistMode == "" {
+			persistMode = "light"
+		}
+		fpKey := fmt.Sprintf("blocked|%s|%s|%s|%s", clientIP, profileID, shareID, reason)
+		if rt.blockedLogLimiter != nil && !rt.blockedLogLimiter.Allow(persistMode, fpKey) {
+			return
+		}
+
+		geoCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+
+		var geo geoip.Info
+		var hasGeo bool
+		if rt.probe != nil && clientIP != "N/A" {
+			geo, hasGeo = rt.probe.LookupCachedClientGeo(geoCtx, clientIP, cfCountry)
+		}
+		geo = mergeGeoForAnalytics(geo, cfGeo)
+		if !hasGeo && geo.HasData() {
+			hasGeo = true
+		}
+		displayCity := geoip.FormatCityDisplay(geo)
+
+		if rt.analytics != nil {
+			rt.submitAnalyticsEvent(buildAnalyticsEventFromContext(
+				tsMs,
+				profileID, profileName, shareID, shareRemark, logType, "blocked", reason,
+				httpStatus,
+				clientIP, clientUA, domain, targetFormat, refererHost, acceptLang,
+				geo, 0, 0,
+			))
+		}
+		if rt.accessLogs == nil {
+			return
+		}
+
+		entry := map[string]any{
+			"id":              randomUUID(),
+			"timestamp":       tsMs,
+			"status":          "blocked",
+			"rejectReason":    reason,
+			"httpStatus":      httpStatus,
+			"type":            logType,
+			"token":           anonymizeLogToken(routeToken),
+			"domain":          domain,
+			"persistenceMode": persistMode,
+			"profileId":       profileID,
+			"profileName":     profileName,
+			"target":          targetFormat,
+			"format":          targetFormat,
+			"userAgent":       clientUA,
+			"clientIp":        clientIP,
+			"ip":              clientIP,
+			"details": map[string]any{
+				"rejectReason": reason,
+				"httpStatus":   httpStatus,
+			},
+		}
+		if shareID != "" {
+			entry["shareId"] = shareID
+			if shareRemark != "" {
+				entry["shareRemark"] = shareRemark
+			}
+		}
+		if refererHost != "" {
+			entry["refererHost"] = refererHost
+		}
+		if acceptLang != "" {
+			entry["language"] = acceptLang
+		}
+		if hasGeo {
+			geoCountry := strings.TrimSpace(geo.CountryCode)
+			if geoCountry == "" {
+				geoCountry = strings.TrimSpace(geo.Country)
+			}
+			geoISP := strings.TrimSpace(geo.ISP)
+			if geoISP == "" {
+				geoISP = strings.TrimSpace(geo.Org)
+			}
+			geoASN := strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(geo.ASN)), "AS")
+			entry["geoInfo"] = map[string]any{
+				"country": geoCountry,
+				"city":    displayCity,
+				"isp":     geoISP,
+				"asn":     geoASN,
+			}
+		}
+		maxRows, maxAge := repo.ResolveAccessLogRetention(settingsCopy)
+		_ = rt.accessLogs.AppendWithRetention(ctx, entry, maxRows, maxAge)
+	})
+}
+
+func (rt *Router) recordPortalAccessAsync(
+	r *http.Request,
+	settingsMain map[string]any,
+	profile map[string]any,
+	share *repo.ProfileShare,
+	routeToken, subName, ua string,
+	nodeCount int,
+	durationMs int64,
+) {
+	if rt.analytics == nil || !toBoolFlag(settingsMain["enableAccessLog"]) || shouldSkipInternalAccessUA(ua) {
+		return
+	}
+	if r != nil && r.Method == http.MethodHead {
+		return
+	}
+	clientIP := strings.TrimSpace(clientIPSimple(r))
+	if clientIP == "" {
+		clientIP = "N/A"
+	}
+	cfGeo := extractTrustedCFGeo(r)
+	var refererHost, acceptLang, domain string
+	if r != nil {
+		refererHost = extractRefererHost(r.Header.Get("Referer"))
+		acceptLang = extractPrimaryLanguage(r.Header.Get("Accept-Language"))
+		domain = strings.TrimSpace(r.Host)
+		if domain == "" && r.URL != nil {
+			domain = strings.TrimSpace(r.URL.Host)
+		}
+	}
+	if domain == "" {
+		domain = "N/A"
+	}
+	clientUA := strings.TrimSpace(clampStr(ua, 200))
+	if clientUA == "" {
+		clientUA = "Unknown"
+	}
+	profileID := trimmedStr(profile, "id")
+	profileName := strings.TrimSpace(subName)
+	if profileName == "" && profile != nil {
+		profileName = trimmedStr(profile, "name")
+	}
+	var shareID, shareRemark string
+	if share != nil {
+		shareID = share.ID
+		shareRemark = share.Remark
+	}
+	tsMs := time.Now().UnixMilli()
+	_ = routeToken
+
+	rt.submitAsyncTask(func(ctx context.Context) {
+		var geo geoip.Info
+		if rt.probe != nil && clientIP != "N/A" {
+			geoCtx, geoCancel := context.WithTimeout(ctx, 6*time.Second)
+			geo, _ = rt.probe.LookupClientGeo(geoCtx, clientIP, cfGeo.CountryCode)
+			geoCancel()
+		}
+		geo = mergeGeoForAnalytics(geo, cfGeo)
+
+		rt.submitAnalyticsEvent(buildAnalyticsEventFromContext(
+			tsMs,
+			profileID, profileName, shareID, shareRemark, "portal", "allowed", "",
+			http.StatusOK,
+			clientIP, clientUA, domain, "portal", refererHost, acceptLang,
+			geo, durationMs, nodeCount,
+		))
 	})
 }
 

@@ -138,6 +138,16 @@ func TestParseGeoJSON(t *testing.T) {
 	if _, ok := ParseGeoJSON([]byte(`{"error":{"title":"Wrong ip"}}`)); ok {
 		t.Fatalf("expected error object payload rejected")
 	}
+
+	// Lat/Lon/Timezone parsing from ip-api and ipinfo loc
+	ipAPIWithCoords, ok := ParseGeoJSON([]byte(`{"status":"success","query":"8.8.8.8","countryCode":"US","country":"United States","regionName":"California","city":"Mountain View","lat":37.386,"lon":-122.0838,"timezone":"America/Los_Angeles"}`))
+	if !ok || ipAPIWithCoords.Lat != 37.386 || ipAPIWithCoords.Lon != -122.0838 || ipAPIWithCoords.Timezone != "America/Los_Angeles" {
+		t.Fatalf("unexpected ip-api coords/timezone parse: ok=%v %+v", ok, ipAPIWithCoords)
+	}
+	ipInfoLoc, ok := ParseGeoJSON([]byte(`{"ip":"1.1.1.1","country":"AU","city":"Sydney","loc":"-33.8688,151.2093","timezone":"Australia/Sydney"}`))
+	if !ok || ipInfoLoc.Lat != -33.8688 || ipInfoLoc.Lon != 151.2093 || ipInfoLoc.Timezone != "Australia/Sydney" {
+		t.Fatalf("unexpected ipinfo loc/timezone parse: ok=%v %+v", ok, ipInfoLoc)
+	}
 }
 
 func TestParsePconlineLocation(t *testing.T) {
@@ -619,5 +629,55 @@ func TestDetectPublicIPv6FromEndpoints(t *testing.T) {
 	})
 	if err != nil || ip != "2606:4700:4700::1111" {
 		t.Fatalf("unexpected public IPv6 result: ip=%q err=%v", ip, err)
+	}
+}
+
+func TestLookupCachedClientDoesNotCallProviders(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+
+	cache := newMemCache()
+	fetch := FetchConfig{AllowPrivate: true}
+	client := NewClient(ClientOptions{
+		Cache:           cache,
+		BatchProvider:   &IPAPIBatchProvider{Endpoint: srv.URL, Fetch: fetch},
+		SingleFallbacks: []SingleProvider{&IPInfoProvider{BaseURL: srv.URL, Fetch: fetch}},
+		CNProviders:     []CNLocationProvider{&PconlineProvider{Endpoint: srv.URL, Fetch: fetch}},
+		Fetch:           fetch,
+	})
+
+	ctx := context.Background()
+	// Cache miss with CF-IPCountry fallback -> no HTTP calls, returns CF country
+	info, ok := client.LookupCachedClient(ctx, "1.2.3.4", "US")
+	if !ok || info.CountryCode != "US" {
+		t.Fatalf("expected CF country fallback, got ok=%v %+v", ok, info)
+	}
+	if calls.Load() != 0 {
+		t.Fatalf("expected 0 provider HTTP calls on cache miss, got %d", calls.Load())
+	}
+
+	// Pre-populate batch cache and CN cache -> returns enriched data without HTTP calls
+	_ = cache.PutJSON(ctx, batchCachePrefix+"106.61.241.138", Info{
+		IP:          "106.61.241.138",
+		CountryCode: "CN",
+		Country:     "China",
+		ASN:         "AS4134",
+		ISP:         "Chinanet",
+	}, nil)
+	_ = cache.PutJSON(ctx, cnLocationCachePrefix+"106.61.241.138", Location{
+		Region: "云南省",
+		City:   "昆明市",
+	}, nil)
+
+	cachedInfo, ok := client.LookupCachedClient(ctx, "106.61.241.138", "")
+	if !ok || cachedInfo.CountryCode != "CN" || cachedInfo.Region != "云南省" || cachedInfo.City != "昆明市" || cachedInfo.ASN != "AS4134" {
+		t.Fatalf("unexpected cached LookupCachedClient result: ok=%v %+v", ok, cachedInfo)
+	}
+	if calls.Load() != 0 {
+		t.Fatalf("expected 0 provider HTTP calls on cache hit, got %d", calls.Load())
 	}
 }

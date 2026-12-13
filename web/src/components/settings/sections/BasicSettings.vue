@@ -401,6 +401,72 @@ const subPortalRedirectUrlError = computed(() => {
   if (!val) return '';
   return isValidHttpUrlString(val) ? '' : t('settings.invalidPortalRedirectUrlError');
 });
+
+const ACCESS_LOG_MIN_ENTRIES = 50;
+const ACCESS_LOG_MAX_ENTRIES = 10000;
+const ACCESS_LOG_DEFAULT_ENTRIES = 200;
+const ACCESS_LOG_MIN_DAYS = 1;
+const ACCESS_LOG_MAX_DAYS = 365;
+const ACCESS_LOG_DEFAULT_DAYS = 30;
+
+const accessLogMaxEntriesInput = ref(String(props.settings.accessLogMaxEntries ?? ACCESS_LOG_DEFAULT_ENTRIES));
+const accessLogRetentionDaysInput = ref(String(props.settings.accessLogRetentionDays ?? ACCESS_LOG_DEFAULT_DAYS));
+
+watch(
+  () => props.settings.accessLogMaxEntries,
+  (val) => {
+    const resolved = val ?? ACCESS_LOG_DEFAULT_ENTRIES;
+    if (String(resolved) !== accessLogMaxEntriesInput.value) {
+      accessLogMaxEntriesInput.value = String(resolved);
+    }
+  },
+);
+
+watch(
+  () => props.settings.accessLogRetentionDays,
+  (val) => {
+    const resolved = val ?? ACCESS_LOG_DEFAULT_DAYS;
+    if (String(resolved) !== accessLogRetentionDaysInput.value) {
+      accessLogRetentionDaysInput.value = String(resolved);
+    }
+  },
+);
+
+function handleAccessLogMaxEntriesInput(event: Event): void {
+  const raw = (event.target as HTMLInputElement).value;
+  accessLogMaxEntriesInput.value = raw;
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isNaN(parsed) && parsed >= ACCESS_LOG_MIN_ENTRIES && parsed <= ACCESS_LOG_MAX_ENTRIES) {
+    patchSettings({ accessLogMaxEntries: parsed });
+  }
+}
+
+function handleAccessLogMaxEntriesBlur(): void {
+  const parsed = Number.parseInt(accessLogMaxEntriesInput.value, 10);
+  const clamped = Number.isNaN(parsed)
+    ? ACCESS_LOG_DEFAULT_ENTRIES
+    : Math.min(ACCESS_LOG_MAX_ENTRIES, Math.max(ACCESS_LOG_MIN_ENTRIES, parsed));
+  accessLogMaxEntriesInput.value = String(clamped);
+  patchSettings({ accessLogMaxEntries: clamped });
+}
+
+function handleAccessLogRetentionDaysInput(event: Event): void {
+  const raw = (event.target as HTMLInputElement).value;
+  accessLogRetentionDaysInput.value = raw;
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isNaN(parsed) && parsed >= ACCESS_LOG_MIN_DAYS && parsed <= ACCESS_LOG_MAX_DAYS) {
+    patchSettings({ accessLogRetentionDays: parsed });
+  }
+}
+
+function handleAccessLogRetentionDaysBlur(): void {
+  const parsed = Number.parseInt(accessLogRetentionDaysInput.value, 10);
+  const clamped = Number.isNaN(parsed)
+    ? ACCESS_LOG_DEFAULT_DAYS
+    : Math.min(ACCESS_LOG_MAX_DAYS, Math.max(ACCESS_LOG_MIN_DAYS, parsed));
+  accessLogRetentionDaysInput.value = String(clamped);
+  patchSettings({ accessLogRetentionDays: clamped });
+}
 </script>
 
 <template>
@@ -723,29 +789,101 @@ const subPortalRedirectUrlError = computed(() => {
             />
           </div>
 
-          <div
-            v-if="settings.enableAccessLog"
-            class="pl-4 border-l-2 border-line flex flex-col xl:flex-row xl:items-center justify-between gap-4"
-          >
-            <div class="flex items-center gap-1.5 flex-1 min-w-0 pr-0 xl:pr-4">
-              <p class="text-xs font-medium text-fg">
-                {{ t('settings.accessLogMode') }}
-              </p>
-              <SettingHelpTip :content="t('settings.accessLogModeDesc')" />
+          <div v-if="settings.enableAccessLog" class="pl-4 border-l-2 border-line space-y-3">
+            <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+              <div class="flex items-center gap-1.5 flex-1 min-w-0 pr-0 xl:pr-4">
+                <p class="text-xs font-medium text-fg">
+                  {{ t('settings.accessLogMode') }}
+                </p>
+                <SettingHelpTip :content="t('settings.accessLogModeDesc')" />
+              </div>
+              <div class="w-full xl:w-56 shrink-0">
+                <Select
+                  :model-value="settings.accessLogPersistenceMode"
+                  @update:model-value="patchSettings({ accessLogPersistenceMode: String($event) })"
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="light">{{ t('settings.accessLogLight') }}</SelectItem>
+                    <SelectItem value="full">{{ t('settings.accessLogFull') }}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
-            <div class="w-full xl:w-56 shrink-0">
-              <Select
-                :model-value="settings.accessLogPersistenceMode"
-                @update:model-value="patchSettings({ accessLogPersistenceMode: String($event) })"
+
+            <div class="flex items-center justify-between gap-4">
+              <div class="flex items-center gap-1.5 flex-1 min-w-0">
+                <p class="text-xs font-medium text-fg">
+                  {{ t('settings.recordBlockedSubAccess') }}
+                </p>
+                <SettingHelpTip :content="t('settings.recordBlockedSubAccessDesc')" />
+              </div>
+              <Switch
+                :model-value="Boolean(settings.recordBlockedSubAccess ?? true)"
+                class="shrink-0"
+                data-testid="record-blocked-sub-access-switch"
+                @update:model-value="patchSettings({ recordBlockedSubAccess: Boolean($event) })"
+              />
+            </div>
+
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="flex items-center gap-1.5 flex-1 min-w-0">
+                <label class="text-xs font-medium text-fg" for="setting-access-log-max-entries">
+                  {{ t('settings.accessLogMaxEntries') }}
+                </label>
+                <SettingHelpTip :content="t('settings.accessLogMaxEntriesDesc')" />
+              </div>
+              <div
+                class="flex items-center h-8 w-full sm:w-40 rounded-md border border-line bg-inset px-2.5 hover:border-line-strong focus-within:border-line-strong transition-colors shrink-0"
               >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="light">{{ t('settings.accessLogLight') }}</SelectItem>
-                  <SelectItem value="full">{{ t('settings.accessLogFull') }}</SelectItem>
-                </SelectContent>
-              </Select>
+                <input
+                  id="setting-access-log-max-entries"
+                  :max="ACCESS_LOG_MAX_ENTRIES"
+                  :min="ACCESS_LOG_MIN_ENTRIES"
+                  :value="accessLogMaxEntriesInput"
+                  class="w-full bg-transparent text-right text-xs font-mono tabular-nums text-fg outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                  data-testid="access-log-max-entries-input"
+                  inputmode="numeric"
+                  placeholder="200"
+                  type="number"
+                  @blur="handleAccessLogMaxEntriesBlur"
+                  @input="handleAccessLogMaxEntriesInput"
+                />
+                <span class="text-xs text-fg-subtle select-none pl-2 ml-2 border-l border-line whitespace-nowrap">
+                  {{ t('settings.accessLogEntriesUnit') }}
+                </span>
+              </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="flex items-center gap-1.5 flex-1 min-w-0">
+                <label class="text-xs font-medium text-fg" for="setting-access-log-retention-days">
+                  {{ t('settings.accessLogRetentionDays') }}
+                </label>
+                <SettingHelpTip :content="t('settings.accessLogRetentionDaysDesc')" />
+              </div>
+              <div
+                class="flex items-center h-8 w-full sm:w-40 rounded-md border border-line bg-inset px-2.5 hover:border-line-strong focus-within:border-line-strong transition-colors shrink-0"
+              >
+                <input
+                  id="setting-access-log-retention-days"
+                  :max="ACCESS_LOG_MAX_DAYS"
+                  :min="ACCESS_LOG_MIN_DAYS"
+                  :value="accessLogRetentionDaysInput"
+                  class="w-full bg-transparent text-right text-xs font-mono tabular-nums text-fg outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                  data-testid="access-log-retention-days-input"
+                  inputmode="numeric"
+                  placeholder="30"
+                  type="number"
+                  @blur="handleAccessLogRetentionDaysBlur"
+                  @input="handleAccessLogRetentionDaysInput"
+                />
+                <span class="text-xs text-fg-subtle select-none pl-2 ml-2 border-l border-line whitespace-nowrap">
+                  {{ t('settings.accessLogDaysUnit') }}
+                </span>
+              </div>
             </div>
           </div>
         </div>

@@ -366,3 +366,45 @@ func TestRunBackupDualTargetsAndPartialFailureIsolation(t *testing.T) {
 		t.Fatalf("expected interval_not_elapsed, got %#v", resSkip)
 	}
 }
+
+func TestRunMaintenanceUsesConfiguredAccessLogRetention(t *testing.T) {
+	ctx := context.Background()
+	sched, database, settings, _, _, _, _ := setupCronTestEnv(t)
+
+	if err := settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
+		"accessLogMaxEntries":    250,
+		"accessLogRetentionDays": 7,
+	}); err != nil {
+		t.Fatalf("PutJSON settings: %v", err)
+	}
+
+	recentBase := time.Now().UnixMilli()
+	staleTS := time.Now().Add(-10 * 24 * time.Hour).UnixMilli()
+	if err := database.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		for i := 0; i < 240; i++ {
+			id := fmt.Sprintf("cfg_log_%d", i)
+			ts := recentBase + int64(i)
+			if _, err := tx.ExecContext(txCtx, `INSERT INTO access_logs (id, timestamp, data) VALUES (?, ?, ?)`, id, ts, `{"id":"`+id+`"}`); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(txCtx, `INSERT INTO access_logs (id, timestamp, data) VALUES (?, ?, ?)`, "stale_log_1", staleTS, `{"id":"stale_log_1"}`); err != nil {
+			return err
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("seed access_logs: %v", err)
+	}
+
+	if _, err := sched.RunMaintenance(ctx, true); err != nil {
+		t.Fatalf("RunMaintenance: %v", err)
+	}
+
+	var logCnt int
+	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM access_logs`).Scan(&logCnt); err != nil {
+		t.Fatalf("count access_logs: %v", err)
+	}
+	if logCnt != 240 {
+		t.Fatalf("expected all 240 recent logs retained (with stale pruned), got %d", logCnt)
+	}
+}

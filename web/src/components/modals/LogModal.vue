@@ -2,7 +2,8 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import type { ProfileConfig } from '@/core/types.js';
 import { getActivePinia } from 'pinia';
-import { ChevronDown, ClipboardList, Loader2 } from '@lucide/vue';
+import { BarChart3, ChevronDown, ClipboardList, Loader2 } from '@lucide/vue';
+import { buildPanelPath } from '@/utils/panel-path.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import type { ToastType } from '@/stores/useToastStore.js';
@@ -13,6 +14,7 @@ import { resolveComponentQueryClient } from '@/lib/query-client.js';
 import { clearAccessLogsWithQuery, useAccessLogsQuery } from '@/queries/useAccessLogsQuery.js';
 import { useI18n } from '@/i18n/index.js';
 import { confirmAction } from '@/composables/useConfirm.js';
+import { formatRejectReason } from '@/utils/access-log-format.js';
 import { scrollToPaginationStart } from '@/utils/scroll.js';
 
 interface AccessLogItem {
@@ -22,6 +24,8 @@ interface AccessLogItem {
   shareId?: string;
   shareRemark?: string;
   status?: string;
+  rejectReason?: string;
+  httpStatus?: number;
   userAgent?: string;
   timestamp?: string | number;
   clientIp?: string;
@@ -39,6 +43,8 @@ interface AccessLogItem {
     totalNodes?: number;
     sourceCount?: number;
     successCount?: number;
+    rejectReason?: string;
+    httpStatus?: number;
   };
 }
 
@@ -71,6 +77,7 @@ const { t, locale } = useI18n();
 const isClearing = ref(false);
 const expandedLogId = ref<string | null>(null);
 const selectedShareFilter = ref('');
+const selectedStatusFilter = ref('');
 
 const currentPage = ref(1);
 const pageSize = 20;
@@ -142,8 +149,15 @@ const filteredLogs = computed(() => {
     const kw = props.filterShareRemark.toLowerCase();
     result = result.filter((log) => (log.shareRemark || '').toLowerCase().includes(kw));
   }
+  if (selectedStatusFilter.value === 'allowed') {
+    result = result.filter((log) => (log.status || 'success').toLowerCase() !== 'blocked');
+  } else if (selectedStatusFilter.value === 'blocked') {
+    result = result.filter((log) => (log.status || '').toLowerCase() === 'blocked');
+  }
   return result;
 });
+
+const hasBlockedLogs = computed(() => logs.value.some((log) => (log.status || '').toLowerCase() === 'blocked'));
 
 const totalPages = computed(() => Math.max(1, Math.ceil(filteredLogs.value.length / pageSize)));
 const paginatedLogs = computed(() => {
@@ -255,6 +269,7 @@ watch(
     if (newVal) {
       currentPage.value = 1;
       selectedShareFilter.value = props.filterShareId || '';
+      selectedStatusFilter.value = '';
     }
   },
 );
@@ -276,6 +291,30 @@ watch(
             </span>
           </div>
           <div class="flex gap-2 shrink-0 items-center">
+            <router-link
+              :to="
+                filterProfileId
+                  ? { path: buildPanelPath('/analytics'), query: { profileId: filterProfileId } }
+                  : buildPanelPath('/analytics')
+              "
+              class="whitespace-nowrap inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-md border border-line bg-transparent hover:bg-hover transition-colors text-fg-muted hover:text-fg"
+              data-testid="open-analytics-from-modal-btn"
+              @click="emit('update:show', false)"
+            >
+              <BarChart3 class="h-3.5 w-3.5 text-sky-500" />
+              <span class="hidden sm:inline">{{ t('analytics.openDashboard') }}</span>
+            </router-link>
+            <select
+              v-if="hasBlockedLogs"
+              v-model="selectedStatusFilter"
+              :aria-label="t('logs.statusFilterAria')"
+              class="h-7 px-2 rounded-md border border-line bg-inset text-xs text-fg focus:border-line-strong focus:outline-none"
+              data-testid="logs-status-filter"
+            >
+              <option value="">{{ t('logs.statusFilterAll') }}</option>
+              <option value="allowed">{{ t('logs.statusFilterAllowed') }}</option>
+              <option value="blocked">{{ t('logs.statusFilterBlocked') }}</option>
+            </select>
             <select
               v-if="shareFilterOptions.length > 0"
               v-model="selectedShareFilter"
@@ -337,12 +376,20 @@ watch(
                         :class="{
                           'bg-emerald-400': log.status === 'success',
                           'bg-amber-400': log.status === 'partial',
+                          'bg-orange-400': log.status === 'blocked',
                           'bg-red-400': log.status === 'error',
                         }"
                         class="h-1.5 w-1.5 shrink-0 rounded-full"
                       ></span>
                       <span class="font-semibold text-fg truncate text-xs">
-                        {{ log.profileName || 'Unknown Profile' }}
+                        {{ log.profileName || t('logsCenter.access.unknownProfile') }}
+                      </span>
+                      <span
+                        v-if="log.status === 'blocked'"
+                        class="shrink-0 px-1.5 py-0.5 rounded border border-status-warning-border bg-status-warning-bg text-status-warning text-[10px] font-medium truncate max-w-36"
+                        data-testid="log-modal-reject-badge"
+                      >
+                        {{ formatRejectReason(log.rejectReason || log.details?.rejectReason, t) }}
                       </span>
                       <span
                         v-if="log.shareId || log.shareRemark"
@@ -421,6 +468,15 @@ watch(
                               success: log.details?.successCount ?? log.nodeCount ?? 0,
                             })
                           }}
+                        </span>
+                      </div>
+                      <div v-if="log.status === 'blocked'" class="flex col-span-1 sm:col-span-2">
+                        <span class="text-fg-subtle w-16 shrink-0">{{ t('logs.rejectReasonLabel') }}:</span>
+                        <span class="font-mono text-status-warning truncate">
+                          {{ formatRejectReason(log.rejectReason || log.details?.rejectReason, t) }}
+                          <template v-if="log.httpStatus || log.details?.httpStatus">
+                            (HTTP {{ log.httpStatus || log.details?.httpStatus }})
+                          </template>
                         </span>
                       </div>
                       <div class="flex col-span-1 sm:col-span-2">

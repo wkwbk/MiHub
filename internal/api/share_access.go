@@ -214,15 +214,23 @@ func (rt *Router) writeShareDeniedResponse(
 	w http.ResponseWriter,
 	r *http.Request,
 	settingsMain map[string]any,
+	profile map[string]any,
 	share *repo.ProfileShare,
-	reason, targetFormat, subName, matchFilename string,
+	reason, targetFormat, subName, matchFilename, routeToken, ua string,
 ) {
+	rejectReason := "share_denied:" + strings.TrimSpace(reason)
+	if strings.TrimSpace(reason) == "" {
+		rejectReason = "share_denied"
+	}
 	if share == nil || share.FailAction != "notice_node" {
-		if strings.TrimSpace(reason) != "" {
-			setRequestRejectReason(w, "share_denied:"+strings.TrimSpace(reason))
-		}
+		setRequestRejectReason(w, rejectReason)
 		disguise, _ := settingsMain["disguise"].(map[string]any)
 		WriteDisguiseBlockedResponse(w, r, disguise)
+		rt.recordBlockedSubscriptionAccessAsync(
+			r, settingsMain, profile, share,
+			routeToken, subName, targetFormat, ua, rejectReason,
+			resolveDisguiseHTTPStatus(r, disguise),
+		)
 		return
 	}
 	if strings.TrimSpace(targetFormat) == "" {
@@ -251,6 +259,11 @@ func (rt *Router) writeShareDeniedResponse(
 	if r.Method != http.MethodHead {
 		_, _ = w.Write([]byte(rendered.Content))
 	}
+	rt.recordBlockedSubscriptionAccessAsync(
+		r, settingsMain, profile, share,
+		routeToken, subName, targetFormat, ua, rejectReason,
+		http.StatusOK,
+	)
 }
 
 func buildSharePortalInfo(share *repo.ProfileShare, nowMs int64, statusReason string) map[string]any {

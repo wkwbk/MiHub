@@ -38,6 +38,7 @@ type Deps struct {
 	Cache          *repo.CacheRepo
 	Data           *repo.DataRepo
 	AccessLogs     *repo.AccessLogRepo
+	Analytics      *repo.AnalyticsRepo
 	AuditLogs      *repo.AuditLogRepo
 	ErrorReports   *repo.ErrorReportRepo
 	Backup         *backup.Service
@@ -807,9 +808,24 @@ func (s *Scheduler) RunMaintenance(ctx context.Context, force bool) (map[string]
 		orphanDeleted, _ = s.deps.Cache.DeleteOrphanNodeCaches(ctx, validIDs)
 	}
 
+	var settingsMain map[string]any
+	if s.deps.Settings != nil && (s.deps.AccessLogs != nil || s.deps.Analytics != nil) {
+		settingsMain, _, _ = s.deps.Settings.GetMap(ctx, repo.SettingsKeyMain)
+	}
+
 	var logsPruned int64
 	if s.deps.AccessLogs != nil {
-		logsPruned, err = s.deps.AccessLogs.Prune(ctx, repo.DefaultMaxAccessLogs, repo.DefaultAccessLogMaxAge)
+		maxRows, maxAge := repo.ResolveAccessLogRetention(settingsMain)
+		logsPruned, err = s.deps.AccessLogs.Prune(ctx, maxRows, maxAge)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	var analyticsPruned int64
+	if s.deps.Analytics != nil {
+		aMaxRows, aMaxAge := repo.ResolveAnalyticsRetention(settingsMain)
+		analyticsPruned, err = s.deps.Analytics.Prune(ctx, aMaxRows, aMaxAge)
 		if err != nil {
 			return nil, err
 		}
@@ -846,6 +862,7 @@ func (s *Scheduler) RunMaintenance(ctx context.Context, force bool) (map[string]
 		"expiredCachePurge": expiredDeleted,
 		"orphanCachePurge":  orphanDeleted,
 		"accessLogsPruned":  logsPruned,
+		"analyticsPruned":   analyticsPruned,
 		"errorReportsPrune": reportsPruned,
 		"auditLogsPruned":   auditPruned,
 		"optimized":         true,

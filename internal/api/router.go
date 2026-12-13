@@ -29,6 +29,7 @@ type RouterOptions struct {
 	Data           *repo.DataRepo
 	Guestbook      *repo.GuestbookRepo
 	AccessLogs     *repo.AccessLogRepo
+	Analytics      *repo.AnalyticsRepo
 	AuditLogs      *repo.AuditLogRepo
 	ErrorReports   *repo.ErrorReportRepo
 	Backup         *backup.Service
@@ -70,9 +71,10 @@ type Router struct {
 	settings         *repo.SettingsRepo
 	cache            *repo.CacheRepo
 	data             *repo.DataRepo
-	guestbook        *repo.GuestbookRepo
-	accessLogs       *repo.AccessLogRepo
-	auditLogs        *repo.AuditLogRepo
+	guestbook         *repo.GuestbookRepo
+	accessLogs        *repo.AccessLogRepo
+	analytics         *repo.AnalyticsRepo
+	auditLogs         *repo.AuditLogRepo
 	errorReports     *repo.ErrorReportRepo
 	backup           *backup.Service
 	cron             *cron.Scheduler
@@ -88,21 +90,25 @@ type Router struct {
 	errLimiter       *errorReportLimiter
 	previewLimiter   *publicPreviewRateLimiter
 	releaseLimiter   *publicPreviewRateLimiter
-	accessLogLimiter *accessLogLightLimiter
-	previewFlights   netutil.Singleflight[map[string]any]
-	releaseFlights   netutil.Singleflight[releaseFetchResult]
-	probe            *probeService
-	telegram         *telegram.Service
-	outboundMu       sync.RWMutex
-	outboundPolicy   netutil.OutboundPolicy
-	asyncMu          sync.Mutex
-	asyncClosed      bool
-	asyncStarted     bool
-	asyncCtx         context.Context
-	asyncCancel      context.CancelFunc
-	asyncWG          sync.WaitGroup
-	asyncTasks       chan func(context.Context)
-	handler          http.Handler
+	accessLogLimiter  *accessLogLightLimiter
+	blockedLogLimiter *blockedAccessLogLimiter
+	previewFlights    netutil.Singleflight[map[string]any]
+	releaseFlights    netutil.Singleflight[releaseFetchResult]
+	probe             *probeService
+	telegram          *telegram.Service
+	outboundMu        sync.RWMutex
+	outboundPolicy    netutil.OutboundPolicy
+	asyncMu           sync.Mutex
+	asyncClosed       bool
+	asyncStarted      bool
+	asyncCtx          context.Context
+	asyncCancel       context.CancelFunc
+	asyncWG           sync.WaitGroup
+	asyncTasks        chan func(context.Context)
+	analyticsOnce     sync.Once
+	analyticsEventsCh chan repo.AnalyticsEvent
+	analyticsFlushCh  chan chan struct{}
+	handler           http.Handler
 }
 
 func (rt *Router) submitAsyncTask(fn func(context.Context)) {
@@ -175,6 +181,7 @@ func (rt *Router) Shutdown(ctx context.Context) {
 	rt.asyncMu.Unlock()
 
 	if !started {
+		rt.FlushAnalytics(ctx)
 		return
 	}
 	done := make(chan struct{})
@@ -184,6 +191,7 @@ func (rt *Router) Shutdown(ctx context.Context) {
 	}()
 	select {
 	case <-done:
+		rt.FlushAnalytics(ctx)
 		if cancel != nil {
 			cancel()
 		}
@@ -260,9 +268,10 @@ func NewRouter(opts RouterOptions) *Router {
 		settings:         opts.Settings,
 		cache:            opts.Cache,
 		data:             opts.Data,
-		guestbook:        opts.Guestbook,
-		accessLogs:       opts.AccessLogs,
-		auditLogs:        opts.AuditLogs,
+		guestbook:         opts.Guestbook,
+		accessLogs:        opts.AccessLogs,
+		analytics:         opts.Analytics,
+		auditLogs:         opts.AuditLogs,
 		errorReports:     opts.ErrorReports,
 		backup:           opts.Backup,
 		cron:             opts.Cron,
@@ -276,10 +285,11 @@ func NewRouter(opts RouterOptions) *Router {
 		logger:           effectiveLogger,
 		logMgr:           logMgr,
 		errLimiter:       newErrorReportLimiter(),
-		previewLimiter:   newPublicPreviewRateLimiter(),
-		releaseLimiter:   newPublicPreviewRateLimiterWithLimit(60),
-		accessLogLimiter: newAccessLogLightLimiter(),
-		probe:            newProbeService(opts.Cache, opts.OutboundPolicy),
+		previewLimiter:    newPublicPreviewRateLimiter(),
+		releaseLimiter:    newPublicPreviewRateLimiterWithLimit(60),
+		accessLogLimiter:  newAccessLogLightLimiter(),
+		blockedLogLimiter: newBlockedAccessLogLimiter(),
+		probe:             newProbeService(opts.Cache, opts.OutboundPolicy),
 		outboundPolicy:   opts.OutboundPolicy,
 	}
 	rt.telegram = telegram.NewService(telegram.Deps{
@@ -381,6 +391,10 @@ func NewRouter(opts RouterOptions) *Router {
 	mux.HandleFunc("/api/rule-templates", RequireAdmin(opts.Auth, rt.handleRuleTemplates))
 	mux.HandleFunc("/api/guestbook/manage", RequireAdmin(opts.Auth, rt.handleGuestbookManage))
 	mux.HandleFunc("/api/logs", RequireAdmin(opts.Auth, rt.handleLogs))
+	mux.HandleFunc("/api/analytics/summary", RequireAdmin(opts.Auth, rt.handleAnalyticsSummary))
+	mux.HandleFunc("/api/analytics/geo", RequireAdmin(opts.Auth, rt.handleAnalyticsGeo))
+	mux.HandleFunc("/api/analytics/recent", RequireAdmin(opts.Auth, rt.handleAnalyticsRecent))
+	mux.HandleFunc("/api/analytics", RequireAdmin(opts.Auth, rt.handleAnalyticsRoot))
 	mux.HandleFunc("/api/node-count", RequireAdmin(opts.Auth, rt.handleNodeCount))
 	mux.HandleFunc("/api/detect-airport-name", RequireAdmin(opts.Auth, rt.handleDetectAirportName))
 	mux.HandleFunc("/api/fetch-external-url", RequireAdmin(opts.Auth, rt.handleFetchExternalURL))
