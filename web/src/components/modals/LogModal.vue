@@ -386,14 +386,14 @@ watch(
                       </span>
                       <span
                         v-if="log.status === 'blocked'"
-                        class="shrink-0 px-1.5 py-0.5 rounded border border-status-warning-border bg-status-warning-bg text-status-warning text-[10px] font-medium truncate max-w-36"
+                        class="inline-flex items-center shrink-0 px-2 py-0.5 rounded-md border border-status-warning-border bg-status-warning-bg text-status-warning text-[11px] font-medium leading-snug truncate max-w-40"
                         data-testid="log-modal-reject-badge"
                       >
                         {{ formatRejectReason(log.rejectReason || log.details?.rejectReason, t) }}
                       </span>
                       <span
                         v-if="log.shareId || log.shareRemark"
-                        class="shrink-0 px-1.5 py-0.5 rounded border border-sky-500/30 bg-sky-500/10 text-sky-400 text-[10px] font-medium truncate max-w-28"
+                        class="inline-flex items-center shrink-0 px-2 py-0.5 rounded-md border border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400 text-[11px] font-medium leading-snug truncate max-w-32"
                         data-testid="log-share-badge"
                       >
                         {{ log.shareRemark || log.shareId }}

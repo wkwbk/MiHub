@@ -184,14 +184,166 @@ const ISO_NUM_TO_ALPHA2: Record<string, string> = {
 
 let worldMapRegistered = false;
 
+export interface WorldGeometry {
+  type: 'Polygon' | 'MultiPolygon';
+  coordinates: unknown;
+}
+
 export interface WorldFeatureCollection {
   type: 'FeatureCollection';
   features: Array<{
     type: 'Feature';
     id?: string | number;
     properties: { name: string; [key: string]: unknown };
-    geometry: unknown;
+    geometry: WorldGeometry;
   }>;
+}
+
+type LonLat = [number, number];
+
+function clipRingMinLon(ring: LonLat[], minLon: number): LonLat[] {
+  if (ring.length === 0) return [];
+  const out: LonLat[] = [];
+  for (let i = 0; i < ring.length; i++) {
+    const cur = ring[i];
+    const prev = ring[(i - 1 + ring.length) % ring.length];
+    const curIn = cur[0] >= minLon;
+    const prevIn = prev[0] >= minLon;
+    if (curIn !== prevIn && cur[0] !== prev[0]) {
+      const t = (minLon - prev[0]) / (cur[0] - prev[0]);
+      out.push([minLon, prev[1] + t * (cur[1] - prev[1])]);
+    }
+    if (curIn) {
+      out.push(cur);
+    }
+  }
+  return out;
+}
+
+function clipRingMaxLon(ring: LonLat[], maxLon: number): LonLat[] {
+  if (ring.length === 0) return [];
+  const out: LonLat[] = [];
+  for (let i = 0; i < ring.length; i++) {
+    const cur = ring[i];
+    const prev = ring[(i - 1 + ring.length) % ring.length];
+    const curIn = cur[0] <= maxLon;
+    const prevIn = prev[0] <= maxLon;
+    if (curIn !== prevIn && cur[0] !== prev[0]) {
+      const t = (maxLon - prev[0]) / (cur[0] - prev[0]);
+      out.push([maxLon, prev[1] + t * (cur[1] - prev[1])]);
+    }
+    if (curIn) {
+      out.push(cur);
+    }
+  }
+  return out;
+}
+
+function closeLonLatRing(pts: LonLat[]): LonLat[] {
+  if (pts.length < 3) return [];
+  const first = pts[0];
+  const last = pts[pts.length - 1];
+  if (first[0] === last[0] && first[1] === last[1]) {
+    return pts.length >= 4 ? pts : [];
+  }
+  return [...pts, [first[0], first[1]]];
+}
+
+function splitAntimeridianRing(rawRing: LonLat[]): LonLat[][] {
+  if (rawRing.length < 4) return [];
+  const open =
+    rawRing[0][0] === rawRing[rawRing.length - 1][0] && rawRing[0][1] === rawRing[rawRing.length - 1][1]
+      ? rawRing.slice(0, -1)
+      : rawRing;
+  if (open.length < 3) return [];
+
+  let hasJump = false;
+  for (let i = 0; i < open.length; i++) {
+    const next = open[(i + 1) % open.length];
+    if (Math.abs(next[0] - open[i][0]) > 180) {
+      hasJump = true;
+      break;
+    }
+  }
+  if (!hasJump) {
+    return [rawRing];
+  }
+
+  const unwrapped: LonLat[] = [[open[0][0], open[0][1]]];
+  for (let i = 1; i < open.length; i++) {
+    const prevLon = unwrapped[i - 1][0];
+    let lon = open[i][0];
+    while (lon - prevLon > 180) lon -= 360;
+    while (lon - prevLon < -180) lon += 360;
+    unwrapped.push([lon, open[i][1]]);
+  }
+
+  let minLon = Infinity;
+  let maxLon = -Infinity;
+  for (const [lon] of unwrapped) {
+    if (lon < minLon) minLon = lon;
+    if (lon > maxLon) maxLon = lon;
+  }
+
+  const kStart = Math.floor((minLon + 180) / 360);
+  const kEnd = Math.floor((maxLon + 180) / 360);
+  const pieces: LonLat[][] = [];
+
+  for (let k = kStart; k <= kEnd; k++) {
+    const left = k * 360 - 180;
+    const right = k * 360 + 180;
+    const clipped = clipRingMaxLon(clipRingMinLon(unwrapped, left), right);
+    if (clipped.length < 3) continue;
+
+    const shifted: LonLat[] = clipped.map(([lon, lat]) => [
+      Math.max(-180, Math.min(180, lon - k * 360)),
+      lat,
+    ]);
+    let sMin = Infinity;
+    let sMax = -Infinity;
+    for (const [lon] of shifted) {
+      if (lon < sMin) sMin = lon;
+      if (lon > sMax) sMax = lon;
+    }
+    if (sMax - sMin <= 1e-6) continue;
+
+    const closed = closeLonLatRing(shifted);
+    if (closed.length >= 4) {
+      pieces.push(closed);
+    }
+  }
+
+  return pieces;
+}
+
+function splitAntimeridianPolygon(polygon: LonLat[][]): LonLat[][][] {
+  if (polygon.length === 0) return [];
+  const outerPieces = splitAntimeridianRing(polygon[0]);
+  if (outerPieces.length === 0) return [];
+  if (outerPieces.length === 1 && polygon.length === 1) {
+    return [[outerPieces[0]]];
+  }
+  const holes = polygon.slice(1).flatMap((ring) => splitAntimeridianRing(ring));
+  if (outerPieces.length === 1) {
+    return [[outerPieces[0], ...holes]];
+  }
+  return outerPieces.map((outer) => [outer]);
+}
+
+function normalizeGeometry(geom: WorldGeometry): WorldGeometry {
+  if (geom.type === 'Polygon') {
+    const polys = splitAntimeridianPolygon(geom.coordinates as LonLat[][]);
+    if (polys.length === 1) {
+      return { type: 'Polygon', coordinates: polys[0] };
+    }
+    return { type: 'MultiPolygon', coordinates: polys };
+  }
+  if (geom.type === 'MultiPolygon') {
+    const rawPolys = geom.coordinates as LonLat[][][];
+    const polys = rawPolys.flatMap((poly) => splitAntimeridianPolygon(poly));
+    return { type: 'MultiPolygon', coordinates: polys };
+  }
+  return geom;
 }
 
 export function buildWorldGeoJson(): WorldFeatureCollection {
@@ -199,14 +351,21 @@ export function buildWorldGeoJson(): WorldFeatureCollection {
     objects: { countries: Parameters<typeof feature>[1] };
   };
   const geo = feature(topology, topology.objects.countries) as unknown as WorldFeatureCollection;
+  const cleaned: WorldFeatureCollection['features'] = [];
   for (const feat of geo.features) {
     const rawId = feat.id !== undefined && feat.id !== null ? String(feat.id).padStart(3, '0') : '';
     const alpha2 = ISO_NUM_TO_ALPHA2[rawId];
+    if (rawId === '010' || alpha2 === 'AQ') {
+      continue;
+    }
     if (!feat.properties) {
       feat.properties = { name: '' };
     }
     feat.properties.name = alpha2 || String(feat.properties.name || rawId || '');
+    feat.geometry = normalizeGeometry(feat.geometry);
+    cleaned.push(feat);
   }
+  geo.features = cleaned;
   return geo;
 }
 

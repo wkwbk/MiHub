@@ -130,6 +130,12 @@ func TestAnalyticsRepoInsertQueryPruneAndClear(t *testing.T) {
 	if len(summary.Breakdowns.Referers) == 0 || len(summary.Breakdowns.Languages) == 0 || len(summary.Breakdowns.Timezones) == 0 {
 		t.Fatalf("expected referers/languages/timezones populated: %+v", summary.Breakdowns)
 	}
+	if len(summary.Breakdowns.Clients) != 1 || summary.Breakdowns.Clients[0].Key != "Clash Verge" {
+		t.Fatalf("expected Clients breakdown to include only proxy clients (Clash Verge), got %+v", summary.Breakdowns.Clients)
+	}
+	if len(summary.Breakdowns.Browsers) != 1 || summary.Breakdowns.Browsers[0].Key != "Chrome" {
+		t.Fatalf("expected Browsers breakdown to include only real browsers (Chrome), got %+v", summary.Breakdowns.Browsers)
+	}
 
 	// Profile-scoped summary
 	p1Sum, err := ar.QuerySummary(ctx, repo.AnalyticsQuery{ProfileID: "prof-1", Range: "24h", NowMs: now})

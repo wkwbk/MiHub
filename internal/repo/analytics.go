@@ -488,7 +488,7 @@ func (r *AnalyticsRepo) QuerySummary(ctx context.Context, q AnalyticsQuery) (*An
 		"COALESCE(NULLIF(country_code, ''), 'Unknown')",
 		"COALESCE(NULLIF(country, ''), NULLIF(country_code, ''), 'Unknown')",
 		"''",
-		"", 12,
+		"", 50,
 	); err != nil {
 		return nil, err
 	}
@@ -505,7 +505,7 @@ func (r *AnalyticsRepo) QuerySummary(ctx context.Context, q AnalyticsQuery) (*An
 		"COALESCE(NULLIF(city, ''), 'Unknown')",
 		"COALESCE(NULLIF(city, ''), 'Unknown')",
 		"country_code",
-		"city != ''", 12,
+		"city != ''", 50,
 	); err != nil {
 		return nil, err
 	}
@@ -513,7 +513,7 @@ func (r *AnalyticsRepo) QuerySummary(ctx context.Context, q AnalyticsQuery) (*An
 		"COALESCE(NULLIF(client_name, ''), 'Unknown')",
 		"COALESCE(NULLIF(client_name, ''), 'Unknown')",
 		"client_kind",
-		"", 12,
+		"client_kind = 'proxy'", 50,
 	); err != nil {
 		return nil, err
 	}
@@ -521,7 +521,7 @@ func (r *AnalyticsRepo) QuerySummary(ctx context.Context, q AnalyticsQuery) (*An
 		"COALESCE(NULLIF(browser, ''), 'None')",
 		"COALESCE(NULLIF(browser, ''), 'None')",
 		"browser_type",
-		"browser != ''", 12,
+		"browser != '' AND client_kind = 'browser'", 50,
 	); err != nil {
 		return nil, err
 	}
@@ -529,7 +529,7 @@ func (r *AnalyticsRepo) QuerySummary(ctx context.Context, q AnalyticsQuery) (*An
 		"COALESCE(NULLIF(browser_type, ''), 'Unknown')",
 		"COALESCE(NULLIF(browser_type, ''), 'Unknown')",
 		"''",
-		"", 12,
+		"", 50,
 	); err != nil {
 		return nil, err
 	}
@@ -537,7 +537,7 @@ func (r *AnalyticsRepo) QuerySummary(ctx context.Context, q AnalyticsQuery) (*An
 		"COALESCE(NULLIF(os, ''), 'Unknown')",
 		"COALESCE(NULLIF(os, ''), 'Unknown')",
 		"''",
-		"", 12,
+		"", 50,
 	); err != nil {
 		return nil, err
 	}
@@ -545,7 +545,7 @@ func (r *AnalyticsRepo) QuerySummary(ctx context.Context, q AnalyticsQuery) (*An
 		"COALESCE(NULLIF(device, ''), 'Unknown')",
 		"COALESCE(NULLIF(device, ''), 'Unknown')",
 		"device_type",
-		"", 12,
+		"", 50,
 	); err != nil {
 		return nil, err
 	}
@@ -553,7 +553,7 @@ func (r *AnalyticsRepo) QuerySummary(ctx context.Context, q AnalyticsQuery) (*An
 		"COALESCE(NULLIF(device_type, ''), 'Unknown')",
 		"COALESCE(NULLIF(device_type, ''), 'Unknown')",
 		"''",
-		"", 12,
+		"", 50,
 	); err != nil {
 		return nil, err
 	}
@@ -561,7 +561,7 @@ func (r *AnalyticsRepo) QuerySummary(ctx context.Context, q AnalyticsQuery) (*An
 		"COALESCE(NULLIF(referer_host, ''), 'Direct')",
 		"COALESCE(NULLIF(referer_host, ''), 'Direct')",
 		"''",
-		"", 12,
+		"", 50,
 	); err != nil {
 		return nil, err
 	}
@@ -569,7 +569,7 @@ func (r *AnalyticsRepo) QuerySummary(ctx context.Context, q AnalyticsQuery) (*An
 		"COALESCE(NULLIF(language, ''), 'Unknown')",
 		"COALESCE(NULLIF(language, ''), 'Unknown')",
 		"''",
-		"", 12,
+		"", 50,
 	); err != nil {
 		return nil, err
 	}
@@ -577,7 +577,7 @@ func (r *AnalyticsRepo) QuerySummary(ctx context.Context, q AnalyticsQuery) (*An
 		"COALESCE(NULLIF(timezone, ''), 'Unknown')",
 		"COALESCE(NULLIF(timezone, ''), 'Unknown')",
 		"''",
-		"", 12,
+		"", 50,
 	); err != nil {
 		return nil, err
 	}
@@ -585,7 +585,7 @@ func (r *AnalyticsRepo) QuerySummary(ctx context.Context, q AnalyticsQuery) (*An
 		"COALESCE(NULLIF(reject_reason, ''), 'blocked')",
 		"COALESCE(NULLIF(reject_reason, ''), 'blocked')",
 		"''",
-		"outcome = 'blocked'", 12,
+		"outcome = 'blocked'", 50,
 	); err != nil {
 		return nil, err
 	}
@@ -593,7 +593,7 @@ func (r *AnalyticsRepo) QuerySummary(ctx context.Context, q AnalyticsQuery) (*An
 		"COALESCE(NULLIF(profile_id, ''), '__global__')",
 		"COALESCE(NULLIF(profile_name, ''), NULLIF(profile_id, ''), 'Global / Unknown')",
 		"''",
-		"", 12,
+		"", 50,
 	); err != nil {
 		return nil, err
 	}

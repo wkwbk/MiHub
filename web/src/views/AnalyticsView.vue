@@ -58,6 +58,26 @@ const geoTab = ref('countries');
 const clientTab = ref('clients');
 const sourceTab = ref('referers');
 
+type TrendSeriesKey = 'allowed' | 'blocked' | 'visitors';
+const hiddenTrendSeries = ref<Record<TrendSeriesKey, boolean>>({
+  allowed: false,
+  blocked: false,
+  visitors: false,
+});
+
+const trendLegendItems = computed<Array<{ key: TrendSeriesKey; label: string; colorClass: string }>>(() => [
+  { key: 'allowed', label: t('analytics.trendAllowed'), colorClass: 'bg-emerald-500' },
+  { key: 'blocked', label: t('analytics.trendBlocked'), colorClass: 'bg-amber-500' },
+  { key: 'visitors', label: t('analytics.trendVisitors'), colorClass: 'bg-sky-400' },
+]);
+
+function toggleTrendSeries(key: TrendSeriesKey): void {
+  hiddenTrendSeries.value = {
+    ...hiddenTrendSeries.value,
+    [key]: !hiddenTrendSeries.value[key],
+  };
+}
+
 watch(
   () => route?.query?.profileId,
   (next) => {
@@ -106,6 +126,10 @@ const recentQuery = useAnalyticsRecentQuery(filterState, 50, {
 
 const isRefreshing = computed(
   () => summaryQuery.isFetching.value || geoQuery.isFetching.value || recentQuery.isFetching.value,
+);
+const isSwitchingFilter = computed(
+  () =>
+    summaryQuery.isPlaceholderData.value || geoQuery.isPlaceholderData.value || recentQuery.isPlaceholderData.value,
 );
 
 const overview = computed(
@@ -251,7 +275,7 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
               class="inline-flex items-center gap-2 rounded-md border border-line bg-transparent px-2.5 py-1 text-xs font-medium text-fg-muted shrink-0"
             >
               <span
-                :class="autoRefresh ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-400'"
+                :class="autoRefresh ? 'bg-emerald-500' : 'bg-zinc-400'"
                 class="h-1.5 w-1.5 rounded-full shrink-0"
               />
               {{ autoRefresh ? t('analytics.autoRefreshOn') : t('analytics.autoRefreshOff') }}
@@ -331,7 +355,7 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
                 : 'border-transparent text-fg-muted hover:text-fg hover:bg-hover/60'
             "
             :data-testid="`analytics-range-${opt.value}`"
-            class="px-2.5 py-1 rounded-sm border text-xs leading-none transition-colors cursor-pointer whitespace-nowrap"
+            class="inline-flex h-full items-center px-2.5 rounded-sm border text-xs transition-colors cursor-pointer whitespace-nowrap"
             type="button"
             @click="selectedRange = opt.value"
           >
@@ -377,8 +401,9 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
       </div>
     </section>
 
-    <!-- 5 KPI Cards -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+    <div :class="isSwitchingFilter ? 'opacity-75' : 'opacity-100'" class="space-y-4 transition-opacity duration-150">
+      <!-- 5 KPI Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
       <div
         class="flex flex-col justify-between rounded-md border border-line bg-surface card-shadow p-4 sm:p-5 transition-[color,background-color,border-color,box-shadow] duration-200"
       >
@@ -483,10 +508,23 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
 
       <div class="lg:col-span-5 xl:col-span-4 flex flex-col gap-4 min-w-0">
         <section class="rounded-md border border-line bg-surface card-shadow p-4 sm:p-5 flex flex-col gap-3 shrink-0">
-          <div class="pb-3 border-b border-line">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-line">
             <h2 class="text-sm sm:text-base font-semibold text-fg">{{ t('analytics.trendTitle') }}</h2>
+            <div class="flex flex-wrap items-center gap-3 text-[11px] text-fg-muted">
+              <button
+                v-for="item in trendLegendItems"
+                :key="item.key"
+                :class="hiddenTrendSeries[item.key] ? 'opacity-40 line-through' : 'hover:text-fg'"
+                class="inline-flex items-center gap-1.5 transition-opacity cursor-pointer"
+                type="button"
+                @click="toggleTrendSeries(item.key)"
+              >
+                <span :class="item.colorClass" class="h-2 w-2 rounded-full shrink-0" />
+                <span>{{ item.label }}</span>
+              </button>
+            </div>
           </div>
-          <AnalyticsTrendChart :points="timeseries" :range="selectedRange" />
+          <AnalyticsTrendChart :hidden-series="hiddenTrendSeries" :points="timeseries" :range="selectedRange" />
         </section>
 
         <section class="rounded-md border border-line bg-surface card-shadow p-4 sm:p-5 flex flex-col gap-3 flex-1 min-h-[168px]">
@@ -532,7 +570,7 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
           <h2 class="text-sm sm:text-base font-semibold text-fg">{{ t('analytics.recentTitle') }}</h2>
           <p class="mt-0.5 text-xs text-fg-muted">{{ t('analytics.recentSubtitle', { count: recentEvents.length }) }}</p>
         </div>
-        <span class="text-xs font-mono font-medium text-fg-muted border border-line rounded-md px-2 py-0.5 tabular-nums shrink-0">
+        <span class="inline-flex h-7 items-center rounded-md border border-line bg-canvas/60 dark:bg-inset px-2.5 text-xs font-mono font-medium text-fg-muted tabular-nums shrink-0">
           {{ recentEvents.length }}
         </span>
       </div>
@@ -545,11 +583,11 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
         <div
           v-for="ev in recentEvents"
           :key="ev.id"
-          class="px-4 sm:px-5 py-3 hover:bg-hover/50 transition-colors cursor-pointer"
+          class="px-4 sm:px-5 py-3.5 hover:bg-hover/50 transition-colors cursor-pointer"
           @click="expandedEventId = expandedEventId === ev.id ? null : ev.id"
         >
-          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2 min-w-0">
               <span
                 :class="
                   ev.outcome === 'blocked'
@@ -558,7 +596,7 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
                       ? 'bg-status-danger-bg text-status-danger border-status-danger-border'
                       : 'bg-status-success-bg text-status-success border-status-success-border'
                 "
-                class="rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase leading-none shrink-0"
+                class="inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium leading-snug shrink-0"
               >
                 {{
                   ev.outcome === 'blocked'
@@ -570,56 +608,56 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
               </span>
               <span
                 v-if="ev.outcome === 'blocked' && ev.rejectReason"
-                class="rounded border border-status-warning-border bg-status-warning-bg/70 px-1.5 py-0.5 text-[10px] text-status-warning leading-none shrink-0"
+                class="inline-flex items-center rounded-md border border-status-warning-border bg-status-warning-bg/70 px-2 py-0.5 text-xs font-medium leading-snug text-status-warning shrink-0"
               >
                 {{ formatRejectReason(ev.rejectReason, t) }}
               </span>
-              <span class="font-medium text-fg truncate">
+              <span class="text-sm font-semibold text-fg truncate">
                 {{ ev.profileName || ev.profileId || t('analytics.globalFallback') }}
               </span>
               <span
                 v-if="ev.shareRemark || ev.shareId"
-                class="rounded border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 text-[10px] text-sky-400 leading-none"
+                class="inline-flex items-center rounded-md border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-xs font-medium leading-snug text-sky-600 dark:text-sky-400 shrink-0"
               >
                 {{ ev.shareRemark || ev.shareId }}
               </span>
             </div>
 
-            <div class="flex items-center gap-2 text-[11px] font-mono text-fg-subtle tabular-nums shrink-0">
+            <div class="flex items-center gap-2 text-xs font-mono text-fg-subtle tabular-nums shrink-0">
               <span>{{ formatTime(ev.tsMs) }}</span>
               <ChevronDown :class="{ 'rotate-180': expandedEventId === ev.id }" class="h-3.5 w-3.5 transition-transform" />
             </div>
           </div>
 
-          <div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-fg-muted">
-            <span class="rounded border border-line-subtle bg-canvas/80 dark:bg-inset px-1.5 py-0.5 leading-none">
+          <div class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-fg-muted">
+            <span class="inline-flex items-center rounded-md border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug">
               {{ formatLocationLabel(ev) }}
             </span>
             <span
               v-if="ev.timezone"
-              class="rounded border border-line-subtle bg-canvas/80 dark:bg-inset px-1.5 py-0.5 leading-none font-mono text-fg-subtle"
+              class="inline-flex items-center rounded-md border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-mono text-fg-subtle"
             >
               {{ ev.timezone }}
             </span>
-            <span class="rounded border border-line bg-canvas/80 dark:bg-inset px-1.5 py-0.5 leading-none font-medium text-fg">
+            <span class="inline-flex items-center rounded-md border border-line bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-medium text-fg">
               {{ ev.clientName || 'Unknown' }}
             </span>
-            <span v-if="ev.browserType" class="rounded border border-line-subtle bg-canvas/80 dark:bg-inset px-1.5 py-0.5 leading-none">
+            <span v-if="ev.browserType" class="inline-flex items-center rounded-md border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug">
               {{ ev.browserType }}
             </span>
-            <span class="rounded border border-line-subtle bg-canvas/80 dark:bg-inset px-1.5 py-0.5 leading-none">
+            <span class="inline-flex items-center rounded-md border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug">
               {{ ev.os }} · {{ ev.device }} ({{ ev.deviceType }})
             </span>
-            <span v-if="ev.refererHost" class="rounded border border-line-subtle bg-canvas/80 dark:bg-inset px-1.5 py-0.5 leading-none">
+            <span v-if="ev.refererHost" class="inline-flex items-center rounded-md border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug">
               {{ ev.refererHost }}
             </span>
-            <span v-if="ev.language" class="rounded border border-line-subtle bg-canvas/80 dark:bg-inset px-1.5 py-0.5 leading-none font-mono">
+            <span v-if="ev.language" class="inline-flex items-center rounded-md border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-mono">
               {{ ev.language }}
             </span>
-            <span class="rounded border border-line-subtle bg-canvas/80 dark:bg-inset px-1.5 py-0.5 leading-none font-mono text-fg-subtle">
+            <span class="inline-flex items-center rounded-md border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-mono text-fg-subtle">
               {{ ev.clientIp }}
             </span>
-            <span v-if="ev.durationMs > 0" class="font-mono text-fg-subtle">{{ ev.durationMs }} ms</span>
+            <span v-if="ev.durationMs > 0" class="text-xs font-mono text-fg-subtle ml-0.5">{{ ev.durationMs }} ms</span>
           </div>
 
           <div
@@ -632,5 +670,6 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
         </div>
       </div>
     </section>
+    </div>
   </div>
 </template>

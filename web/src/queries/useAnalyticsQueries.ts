@@ -1,5 +1,5 @@
 import { computed, type MaybeRefOrGetter, toValue } from 'vue';
-import { type QueryClient, useQuery } from '@tanstack/vue-query';
+import { keepPreviousData, type QueryClient, useQuery } from '@tanstack/vue-query';
 import { api } from '@/lib/http.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { type AnalyticsFilter, QUERY_KEYS, resolveComponentQueryClient } from '@/lib/query-client.js';
@@ -167,6 +167,7 @@ export function useAnalyticsSummaryQuery(
         return res?.data as AnalyticsSummary;
       },
       staleTime: 5_000,
+      placeholderData: keepPreviousData,
       retry: false,
       enabled: options.enabled,
       refetchInterval: options.refetchInterval,
@@ -190,6 +191,7 @@ export function useAnalyticsGeoQuery(
         return res?.data || { countries: [], cities: [] };
       },
       staleTime: 5_000,
+      placeholderData: keepPreviousData,
       retry: false,
       enabled: options.enabled,
       refetchInterval: options.refetchInterval,
@@ -214,6 +216,7 @@ export function useAnalyticsRecentQuery(
         return Array.isArray(res?.data) ? res.data : [];
       },
       staleTime: 5_000,
+      placeholderData: keepPreviousData,
       retry: false,
       enabled: options.enabled,
       refetchInterval: options.refetchInterval,

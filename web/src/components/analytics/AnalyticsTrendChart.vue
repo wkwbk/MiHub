@@ -14,6 +14,11 @@ echarts.use([LineChart, GridComponent, LegendComponent, TooltipComponent, Canvas
 const props = defineProps<{
   points: AnalyticsTimeseriesPoint[];
   range: AnalyticsRange;
+  hiddenSeries?: {
+    allowed?: boolean;
+    blocked?: boolean;
+    visitors?: boolean;
+  };
 }>();
 
 const { t, locale } = useI18n();
@@ -33,35 +38,97 @@ function formatBucketTime(tsMs: number): string {
   return d.toLocaleTimeString(locale.value, { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
+function makeAreaGradient(topColor: string, bottomColor: string) {
+  return {
+    type: 'linear' as const,
+    x: 0,
+    y: 0,
+    x2: 0,
+    y2: 1,
+    colorStops: [
+      { offset: 0, color: topColor },
+      { offset: 1, color: bottomColor },
+    ],
+  };
+}
+
 function renderChart(): void {
   if (!chartInstance) return;
   const dark = isDark.value;
   const labelColor = dark ? '#a1a1aa' : '#737373';
   const splitColor = dark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.07)';
+  const axisLineColor = dark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.1)';
+  const pointerColor = dark ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.2)';
   const tooltipBg = dark ? '#18181b' : '#ffffff';
   const tooltipBorder = dark ? '#27272a' : '#e4e4e7';
   const tooltipFg = dark ? '#f4f4f5' : '#18181b';
 
+  const hidden = props.hiddenSeries || {};
   const xLabels = props.points.map((pt) => formatBucketTime(pt.tsMs));
+  const series = [
+    !hidden.allowed && {
+      id: 'allowed',
+      name: t('analytics.trendAllowed'),
+      type: 'line',
+      smooth: 0.35,
+      showSymbol: false,
+      symbolSize: 5,
+      lineStyle: { width: 2, color: '#10b981' },
+      areaStyle: {
+        color: makeAreaGradient('rgba(16, 185, 129, 0.22)', 'rgba(16, 185, 129, 0.01)'),
+      },
+      itemStyle: { color: '#10b981' },
+      data: props.points.map((pt) => pt.allowedVisits),
+    },
+    !hidden.blocked && {
+      id: 'blocked',
+      name: t('analytics.trendBlocked'),
+      type: 'line',
+      smooth: 0.35,
+      showSymbol: false,
+      symbolSize: 5,
+      lineStyle: { width: 2, color: '#f59e0b' },
+      areaStyle: {
+        color: makeAreaGradient('rgba(245, 158, 11, 0.18)', 'rgba(245, 158, 11, 0.01)'),
+      },
+      itemStyle: { color: '#f59e0b' },
+      data: props.points.map((pt) => pt.blockedVisits),
+    },
+    !hidden.visitors && {
+      id: 'visitors',
+      name: t('analytics.trendVisitors'),
+      type: 'line',
+      smooth: 0.35,
+      showSymbol: false,
+      symbolSize: 5,
+      lineStyle: { width: 1.5, type: 'dashed', color: '#38bdf8' },
+      itemStyle: { color: '#38bdf8' },
+      data: props.points.map((pt) => pt.uniqueVisitors),
+    },
+  ].filter(Boolean);
+
   chartInstance.setOption(
     {
+      animationDuration: 300,
+      animationDurationUpdate: 320,
+      animationEasingUpdate: 'cubicOut',
       tooltip: {
         trigger: 'axis',
         backgroundColor: tooltipBg,
         borderColor: tooltipBorder,
         textStyle: { color: tooltipFg, fontSize: 12 },
+        axisPointer: {
+          type: 'line',
+          lineStyle: { color: pointerColor, type: 'dashed', width: 1 },
+        },
       },
       legend: {
-        top: 0,
-        right: 0,
-        itemWidth: 10,
-        itemHeight: 6,
-        textStyle: { color: labelColor, fontSize: 11 },
+        show: false,
       },
       grid: {
-        top: 30,
-        left: 8,
-        right: 10,
+        top: 12,
+        left: 6,
+        right: 12,
         bottom: 4,
         containLabel: true,
       },
@@ -69,48 +136,19 @@ function renderChart(): void {
         type: 'category',
         boundaryGap: false,
         data: xLabels,
-        axisLine: { lineStyle: { color: splitColor } },
+        axisLine: { lineStyle: { color: axisLineColor } },
+        axisTick: { show: false },
         axisLabel: { color: labelColor, fontSize: 10 },
       },
       yAxis: {
         type: 'value',
         minInterval: 1,
-        splitLine: { lineStyle: { color: splitColor } },
+        splitLine: { lineStyle: { color: splitColor, type: 'dashed' } },
         axisLabel: { color: labelColor, fontSize: 10 },
       },
-      series: [
-        {
-          name: t('analytics.trendAllowed'),
-          type: 'line',
-          smooth: true,
-          showSymbol: false,
-          lineStyle: { width: 2, color: '#10b981' },
-          areaStyle: { color: 'rgba(16, 185, 129, 0.14)' },
-          itemStyle: { color: '#10b981' },
-          data: props.points.map((pt) => pt.allowedVisits),
-        },
-        {
-          name: t('analytics.trendBlocked'),
-          type: 'line',
-          smooth: true,
-          showSymbol: false,
-          lineStyle: { width: 2, color: '#f59e0b' },
-          areaStyle: { color: 'rgba(245, 158, 11, 0.12)' },
-          itemStyle: { color: '#f59e0b' },
-          data: props.points.map((pt) => pt.blockedVisits),
-        },
-        {
-          name: t('analytics.trendVisitors'),
-          type: 'line',
-          smooth: true,
-          showSymbol: false,
-          lineStyle: { width: 1.5, type: 'dashed', color: '#38bdf8' },
-          itemStyle: { color: '#38bdf8' },
-          data: props.points.map((pt) => pt.uniqueVisitors),
-        },
-      ],
+      series,
     },
-    true,
+    { notMerge: false, replaceMerge: ['series'] },
   );
 }
 
@@ -131,9 +169,13 @@ onMounted(() => {
   }
 });
 
-watch([() => props.points, () => props.range, isDark, locale], () => {
-  renderChart();
-});
+watch(
+  [() => props.points, () => props.range, () => props.hiddenSeries, isDark, locale],
+  () => {
+    renderChart();
+  },
+  { deep: true },
+);
 
 onUnmounted(() => {
   resizeObserver?.disconnect();

@@ -1,16 +1,17 @@
 <script lang="ts" setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { Minus, Plus, RotateCcw } from '@lucide/vue';
 import * as echarts from 'echarts/core';
-import { EffectScatterChart, MapChart } from 'echarts/charts';
+import { MapChart, ScatterChart } from 'echarts/charts';
 import { GeoComponent, TooltipComponent, VisualMapComponent } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
 import type { GeoCityPoint, GeoCountryPoint } from '@/queries/useAnalyticsQueries.js';
 import { useI18n } from '@/i18n/index.js';
 import { useThemeStore } from '@/stores/useThemeStore.js';
 import { getActivePinia } from 'pinia';
-import { countryCodeToFlag, ensureWorldMapRegistered, getCountryDisplayName } from '@/utils/world-map.js';
+import { getCountryDisplayName, ensureWorldMapRegistered } from '@/utils/world-map.js';
 
-echarts.use([MapChart, EffectScatterChart, GeoComponent, TooltipComponent, VisualMapComponent, CanvasRenderer]);
+echarts.use([MapChart, ScatterChart, GeoComponent, TooltipComponent, VisualMapComponent, CanvasRenderer]);
 
 const props = defineProps<{
   countries: GeoCountryPoint[];
@@ -22,11 +23,41 @@ const activePinia = getActivePinia();
 const themeStore = activePinia ? useThemeStore() : null;
 const isDark = computed(() => themeStore?.theme === 'dark');
 
+const INITIAL_ZOOM = 1.18;
+const INITIAL_CENTER: [number, number] = [12, 16];
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 8;
+
 const mapRef = ref<HTMLElement | null>(null);
+const currentZoom = ref(INITIAL_ZOOM);
 let chartInstance: echarts.ECharts | null = null;
 let resizeObserver: ResizeObserver | null = null;
+let geoInitialized = false;
 
 const hasGeoData = computed(() => props.countries.length > 0 || props.cities.length > 0);
+
+function applyMapZoom(nextZoom: number, resetCenter = false): void {
+  const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Number(nextZoom.toFixed(2))));
+  currentZoom.value = clamped;
+  chartInstance?.setOption({
+    geo: {
+      zoom: clamped,
+      ...(resetCenter ? { center: INITIAL_CENTER } : {}),
+    },
+  });
+}
+
+function zoomIn(): void {
+  applyMapZoom(currentZoom.value * 1.45);
+}
+
+function zoomOut(): void {
+  applyMapZoom(currentZoom.value / 1.45);
+}
+
+function resetView(): void {
+  applyMapZoom(INITIAL_ZOOM, true);
+}
 
 function renderMap(): void {
   if (!chartInstance) return;
@@ -45,7 +76,6 @@ function renderMap(): void {
     visitors: c.visitors,
     blocked: c.blocked,
     displayName: getCountryDisplayName(c.code, c.name, locale.value),
-    flag: countryCodeToFlag(c.code),
   }));
 
   const maxCityVisits = Math.max(1, ...props.cities.map((c) => c.visits || 0));
@@ -54,12 +84,35 @@ function renderMap(): void {
     value: [c.lon, c.lat, c.visits],
     countryCode: c.countryCode,
     countryName: getCountryDisplayName(c.countryCode, c.country, locale.value),
-    flag: countryCodeToFlag(c.countryCode),
     visitors: c.visitors,
   }));
 
+  const geoOption: Record<string, unknown> = {
+    map: 'mihub-world',
+    roam: 'move',
+    scaleLimit: { min: MIN_ZOOM, max: MAX_ZOOM },
+    itemStyle: {
+      areaColor: areaBase,
+      borderColor: borderCol,
+      borderWidth: 0.7,
+    },
+    emphasis: {
+      label: { show: false },
+      itemStyle: { areaColor: hoverCol },
+    },
+  };
+  if (!geoInitialized) {
+    geoOption.zoom = INITIAL_ZOOM;
+    geoOption.center = INITIAL_CENTER;
+    currentZoom.value = INITIAL_ZOOM;
+    geoInitialized = true;
+  }
+
   chartInstance.setOption(
     {
+      animationDuration: 300,
+      animationDurationUpdate: 300,
+      animationEasingUpdate: 'cubicOut',
       tooltip: {
         trigger: 'item',
         backgroundColor: tooltipBg,
@@ -72,79 +125,74 @@ function renderMap(): void {
             value?: unknown;
             data?: Record<string, unknown>;
           };
-          if (p.seriesType === 'effectScatter' && p.data) {
+          if (p.seriesType === 'scatter' && p.data) {
             const d = p.data;
             const valArr = Array.isArray(p.value) ? p.value : [];
             const visits = Number(valArr[2] ?? 0);
-            const flag = d.flag ? `${String(d.flag)} ` : '';
-            return `<div style="font-weight:600">${flag}${String(p.name || '')} (${String(d.countryName || '')})</div>
-              <div style="margin-top:4px">${t('analytics.mapCountryVisits')}: <b>${visits}</b></div>
-              <div>${t('analytics.mapUniqueVisitors')}: <b>${Number(d.visitors || 0)}</b></div>`;
+            const countryLabel = String(d.countryName || '');
+            return `<div style="font-weight:600;margin-bottom:4px">${String(p.name || '')}${countryLabel ? ` · ${countryLabel}` : ''}</div>
+              <div style="display:flex;justify-content:space-between;gap:14px"><span>${t('analytics.mapCountryVisits')}</span><b>${visits}</b></div>
+              <div style="display:flex;justify-content:space-between;gap:14px"><span>${t('analytics.mapUniqueVisitors')}</span><b>${Number(d.visitors || 0)}</b></div>`;
           }
           if (p.data && typeof p.data === 'object' && 'value' in p.data) {
             const d = p.data;
-            const flag = d.flag ? `${String(d.flag)} ` : '';
-            return `<div style="font-weight:600">${flag}${String(d.displayName || p.name || '')}</div>
-              <div style="margin-top:4px">${t('analytics.mapCountryVisits')}: <b>${Number(d.value || 0)}</b></div>
-              <div>${t('analytics.mapUniqueVisitors')}: <b>${Number(d.visitors || 0)}</b></div>
-              <div>${t('analytics.mapBlockedVisits')}: <b>${Number(d.blocked || 0)}</b></div>`;
+            return `<div style="font-weight:600;margin-bottom:4px">${String(d.displayName || p.name || '')}</div>
+              <div style="display:flex;justify-content:space-between;gap:14px"><span>${t('analytics.mapCountryVisits')}</span><b>${Number(d.value || 0)}</b></div>
+              <div style="display:flex;justify-content:space-between;gap:14px"><span>${t('analytics.mapUniqueVisitors')}</span><b>${Number(d.visitors || 0)}</b></div>
+              <div style="display:flex;justify-content:space-between;gap:14px"><span>${t('analytics.mapBlockedVisits')}</span><b>${Number(d.blocked || 0)}</b></div>`;
           }
           return '';
         },
       },
       visualMap: {
+        seriesIndex: 0,
         min: 0,
         max: maxCountryVisits,
         show: props.countries.length > 0,
         left: 12,
         bottom: 12,
         itemWidth: 10,
-        itemHeight: 70,
+        itemHeight: 64,
         textStyle: { color: dark ? '#a1a1aa' : '#64748b', fontSize: 10 },
         inRange: {
           color: dark ? ['#1e293b', '#0284c7', '#38bdf8'] : ['#e0f2fe', '#38bdf8', '#0369a1'],
         },
       },
-      geo: {
-        map: 'mihub-world',
-        roam: true,
-        zoom: 1.15,
-        itemStyle: {
-          areaColor: areaBase,
-          borderColor: borderCol,
-          borderWidth: 0.7,
-        },
-        emphasis: {
-          label: { show: false },
-          itemStyle: { areaColor: hoverCol },
-        },
-      },
+      geo: geoOption,
       series: [
         {
+          id: 'countries',
           name: 'Countries',
           type: 'map',
           geoIndex: 0,
           data: countrySeriesData,
         },
         {
+          id: 'cities',
           name: 'Cities',
-          type: 'effectScatter',
+          type: 'scatter',
           coordinateSystem: 'geo',
-          rippleEffect: { brushType: 'stroke', scale: 2.6 },
           symbolSize: (val: number[]) => {
             const v = Number(val?.[2] ?? 1);
-            return 6 + Math.round((v / maxCityVisits) * 12);
+            return 7 + Math.round((v / maxCityVisits) * 11);
           },
           itemStyle: {
-            color: '#f59e0b',
-            shadowBlur: 6,
-            shadowColor: 'rgba(245, 158, 11, 0.5)',
+            color: dark ? '#fbbf24' : '#f97316',
+            borderColor: dark ? '#0f172a' : '#ffffff',
+            borderWidth: 2,
+            opacity: dark ? 0.95 : 0.92,
+          },
+          emphasis: {
+            scale: 1.35,
+            itemStyle: {
+              opacity: 1,
+            },
           },
           data: citySeriesData,
         },
       ],
     },
-    true,
+    { notMerge: false },
   );
 }
 
@@ -175,12 +223,51 @@ onUnmounted(() => {
   resizeObserver = null;
   chartInstance?.dispose();
   chartInstance = null;
+  geoInitialized = false;
 });
 </script>
 
 <template>
   <div class="relative flex-1 min-h-[340px] sm:min-h-[380px] w-full rounded-md border border-line-subtle bg-canvas/50 dark:bg-inset/60 overflow-hidden">
     <div ref="mapRef" class="h-full w-full" data-testid="analytics-world-map" />
+
+    <div
+      class="absolute right-3 bottom-3 z-10 inline-flex flex-col rounded-md border border-line bg-surface/95 backdrop-blur-xs shadow-sm overflow-hidden"
+    >
+      <button
+        :aria-label="t('analytics.mapZoomIn')"
+        :disabled="currentZoom >= MAX_ZOOM"
+        :title="t('analytics.mapZoomIn')"
+        class="inline-flex h-7 w-7 rounded-none items-center justify-center text-fg-muted hover:bg-hover hover:text-fg transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+        data-testid="map-zoom-in"
+        type="button"
+        @click="zoomIn"
+      >
+        <Plus class="h-3.5 w-3.5" stroke-width="1.75" />
+      </button>
+      <button
+        :aria-label="t('analytics.mapZoomOut')"
+        :disabled="currentZoom <= MIN_ZOOM"
+        :title="t('analytics.mapZoomOut')"
+        class="inline-flex h-7 w-7 rounded-none border-t border-line items-center justify-center text-fg-muted hover:bg-hover hover:text-fg transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+        data-testid="map-zoom-out"
+        type="button"
+        @click="zoomOut"
+      >
+        <Minus class="h-3.5 w-3.5" stroke-width="1.75" />
+      </button>
+      <button
+        :aria-label="t('analytics.mapResetView')"
+        :title="t('analytics.mapResetView')"
+        class="inline-flex h-7 w-7 rounded-none border-t border-line items-center justify-center text-fg-muted hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+        data-testid="map-reset-view"
+        type="button"
+        @click="resetView"
+      >
+        <RotateCcw class="h-3.5 w-3.5" stroke-width="1.75" />
+      </button>
+    </div>
+
     <div
       v-if="!hasGeoData"
       class="pointer-events-none absolute inset-0 flex items-center justify-center bg-surface/40 backdrop-blur-[1px]"

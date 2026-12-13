@@ -59,12 +59,26 @@ afterEach(() => {
 });
 
 describe('world-map helpers', () => {
-  it('builds GeoJSON features keyed by ISO alpha-2 country codes and formats flags/names', () => {
+  it('builds GeoJSON features keyed by ISO alpha-2 country codes, excludes AQ, and splits antimeridian jumps', () => {
     const geo = buildWorldGeoJson();
     const names = new Set(geo.features.map((f) => f.properties?.name));
     expect(names.has('CN')).toBe(true);
     expect(names.has('US')).toBe(true);
     expect(names.has('JP')).toBe(true);
+    expect(names.has('RU')).toBe(true);
+    expect(names.has('FJ')).toBe(true);
+    expect(names.has('AQ')).toBe(false);
+    for (const feat of geo.features) {
+      const polys =
+        feat.geometry?.type === 'Polygon' ? [feat.geometry.coordinates] : feat.geometry?.coordinates || [];
+      for (const poly of polys) {
+        for (const ring of poly) {
+          for (let i = 1; i < ring.length; i++) {
+            expect(Math.abs(ring[i][0] - ring[i - 1][0])).toBeLessThanOrEqual(180);
+          }
+        }
+      }
+    }
     expect(countryCodeToFlag('CN')).toBe('🇨🇳');
     expect(getCountryDisplayName('US', 'United States', 'en-US')).toContain('United States');
   });
@@ -102,6 +116,37 @@ describe('AnalyticsBreakdownCard', () => {
     await flushPromises();
     expect(wrapper.text()).toContain('Asia/Shanghai');
     expect(wrapper.text()).toContain('8');
+  });
+
+  it('truncates card list to Top 6 and shows all items inside the expand modal', async () => {
+    const items = Array.from({ length: 8 }, (_, idx) => ({
+      key: `client-${idx + 1}`,
+      label: `Client-${idx + 1}`,
+      count: 20 - idx,
+      visitors: 10 - idx,
+    }));
+    const wrapper = mount(AnalyticsBreakdownCard, {
+      props: {
+        title: '设备与客户端',
+        tabs: [{ key: 'clients', label: '代理客户端', items }],
+      },
+      global: {
+        plugins: [createI18n({ initialLocale: 'zh-CN' })],
+      },
+    });
+    mountedWrappers.push(wrapper);
+
+    expect(wrapper.text()).toContain('Client-1');
+    expect(wrapper.text()).toContain('Client-6');
+    expect(wrapper.text()).not.toContain('Client-8');
+    expect(wrapper.get('[data-testid="breakdown-more-btn"]').text()).toContain('8');
+
+    await wrapper.get('[data-testid="breakdown-expand-btn"]').trigger('click');
+    await flushPromises();
+
+    const modalList = document.body.querySelector('[data-testid="breakdown-modal-list"]');
+    expect(modalList).not.toBeNull();
+    expect(modalList?.textContent).toContain('Client-8');
   });
 });
 

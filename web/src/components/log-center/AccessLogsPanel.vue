@@ -298,14 +298,14 @@ async function handleClear(): Promise<void> {
         </div>
       </div>
 
-      <div v-if="logs.length > 0" class="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]">
+      <div v-if="logs.length > 0" class="flex flex-wrap items-center gap-2 pt-1 text-xs">
         <button
           :class="
             statusFilter === 'all' && !reasonFilter
               ? 'border-line-strong bg-active text-fg'
-              : 'border-line bg-inset text-fg-muted hover:text-fg'
+              : 'border-line bg-canvas/70 dark:bg-inset text-fg-muted hover:text-fg'
           "
-          class="inline-flex items-center gap-1 rounded border px-2 py-0.5 transition-colors cursor-pointer"
+          class="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 leading-snug transition-colors cursor-pointer"
           data-testid="access-summary-total"
           type="button"
           @click="selectSummaryStatus('all')"
@@ -317,9 +317,9 @@ async function handleClear(): Promise<void> {
           :class="
             statusFilter === 'success'
               ? 'border-status-success-border bg-status-success-bg text-status-success'
-              : 'border-line bg-inset text-fg-muted hover:text-fg'
+              : 'border-line bg-canvas/70 dark:bg-inset text-fg-muted hover:text-fg'
           "
-          class="inline-flex items-center gap-1 rounded border px-2 py-0.5 transition-colors cursor-pointer"
+          class="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 leading-snug transition-colors cursor-pointer"
           data-testid="access-summary-allowed"
           type="button"
           @click="selectSummaryStatus('success')"
@@ -333,14 +333,14 @@ async function handleClear(): Promise<void> {
               ? statusFilter === 'blocked'
                 ? 'border-status-warning-border bg-status-warning-bg text-status-warning ring-1 ring-status-warning-border'
                 : 'border-status-warning-border bg-status-warning-bg/60 text-status-warning hover:bg-status-warning-bg'
-              : 'border-line bg-inset text-fg-muted hover:text-fg'
+              : 'border-line bg-canvas/70 dark:bg-inset text-fg-muted hover:text-fg'
           "
-          class="inline-flex items-center gap-1 rounded border px-2 py-0.5 transition-colors cursor-pointer"
+          class="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 leading-snug transition-colors cursor-pointer"
           data-testid="access-summary-blocked"
           type="button"
           @click="selectSummaryStatus('blocked')"
         >
-          <ShieldAlert class="h-3 w-3 shrink-0" />
+          <ShieldAlert class="h-3.5 w-3.5 shrink-0" />
           <span>{{ t('logsCenter.access.summaryBlocked') }}</span>
           <span class="font-mono font-semibold tabular-nums">{{ statusCounts.blocked }}</span>
         </button>
@@ -349,9 +349,9 @@ async function handleClear(): Promise<void> {
           :class="
             statusFilter === 'error'
               ? 'border-status-danger-border bg-status-danger-bg text-status-danger'
-              : 'border-line bg-inset text-fg-muted hover:text-fg'
+              : 'border-line bg-canvas/70 dark:bg-inset text-fg-muted hover:text-fg'
           "
-          class="inline-flex items-center gap-1 rounded border px-2 py-0.5 transition-colors cursor-pointer"
+          class="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 leading-snug transition-colors cursor-pointer"
           data-testid="access-summary-error"
           type="button"
           @click="selectSummaryStatus('error')"
@@ -363,7 +363,7 @@ async function handleClear(): Promise<void> {
 
       <div
         v-if="topRejectReasons.length > 0"
-        class="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]"
+        class="flex flex-wrap items-center gap-1.5 pt-0.5 text-xs"
         data-testid="access-reject-reasons-bar"
       >
         <span class="text-fg-subtle shrink-0">{{ t('logsCenter.access.topRejectReasons') }}:</span>
@@ -373,9 +373,9 @@ async function handleClear(): Promise<void> {
           :class="
             reasonFilter === item.reason
               ? 'border-status-warning-border bg-status-warning-bg text-status-warning font-medium'
-              : 'border-line bg-inset/80 text-fg-muted hover:border-line-strong hover:text-fg'
+              : 'border-line bg-canvas/70 dark:bg-inset text-fg-muted hover:border-line-strong hover:text-fg'
           "
-          class="inline-flex items-center gap-1 rounded border px-2 py-0.5 transition-colors cursor-pointer"
+          class="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 leading-snug transition-colors cursor-pointer"
           type="button"
           @click="toggleReasonFilter(item.reason)"
         >
@@ -396,7 +396,7 @@ async function handleClear(): Promise<void> {
         <p class="text-[11px] text-fg-subtle">{{ t('logsCenter.access.enableHint') }}</p>
         <router-link
           :to="buildPanelPath('/analytics')"
-          class="inline-flex items-center gap-1 rounded border border-line bg-inset px-2 py-1 text-[11px] font-medium text-fg hover:bg-hover hover:border-line-strong transition-colors shrink-0"
+          class="inline-flex h-7 items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 text-xs font-medium text-fg hover:bg-hover hover:border-line-strong transition-colors shrink-0"
           data-testid="open-analytics-from-logs-btn"
         >
           <BarChart3 class="h-3.5 w-3.5 text-sky-500" />
@@ -417,29 +417,29 @@ async function handleClear(): Promise<void> {
         <div
           v-for="(item, idx) in paginatedLogs"
           :key="item.id || idx"
-          class="px-3 sm:px-4 py-2.5 hover:bg-hover/60 transition-colors cursor-pointer min-w-0"
+          class="px-4 py-3.5 hover:bg-hover/60 transition-colors cursor-pointer min-w-0"
           @click="expandedId = expandedId === (item.id || String(idx)) ? null : item.id || String(idx)"
         >
-          <div class="flex items-center justify-between gap-2 min-w-0 text-xs">
+          <div class="flex items-center justify-between gap-2 min-w-0">
             <div class="flex items-center gap-2 min-w-0 flex-1">
               <span
                 :class="statusBadgeClass(item.status)"
-                class="rounded border px-1.5 py-0.5 leading-none text-[10px] font-semibold uppercase shrink-0"
+                class="inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium leading-snug shrink-0"
               >
                 {{ statusBadgeLabel(item.status) }}
               </span>
               <span
                 v-if="normalizedStatus(item) === 'blocked' && resolveReason(item)"
-                class="rounded border border-status-warning-border bg-status-warning-bg/70 text-status-warning px-1.5 py-0.5 leading-none text-[10px] font-medium shrink-0 truncate max-w-44"
+                class="inline-flex items-center rounded-md border border-status-warning-border bg-status-warning-bg/70 text-status-warning px-2 py-0.5 text-xs font-medium leading-snug shrink-0 truncate max-w-48"
                 data-testid="access-log-reject-reason"
               >
                 {{ formatRejectReason(resolveReason(item), t) }}
               </span>
-              <span class="font-medium text-fg truncate min-w-0">
+              <span class="text-sm font-semibold text-fg truncate min-w-0">
                 {{ item.profileName || item.profileId || t('logsCenter.access.unknownProfile') }}
               </span>
             </div>
-            <div class="flex items-center gap-1.5 text-[11px] text-fg-subtle font-mono tabular-nums shrink-0">
+            <div class="flex items-center gap-1.5 text-xs text-fg-subtle font-mono tabular-nums shrink-0">
               <span>{{ formatTime(item.timestamp) }}</span>
               <ChevronDown
                 :class="{ 'rotate-180': expandedId === (item.id || String(idx)) }"
@@ -448,31 +448,31 @@ async function handleClear(): Promise<void> {
             </div>
           </div>
 
-          <div class="mt-1.5 flex flex-wrap items-center gap-1.5 min-w-0 text-[11px]">
+          <div class="mt-2 flex flex-wrap items-center gap-1.5 min-w-0 text-[11px]">
             <span
               v-if="item.format"
-              class="rounded border border-line bg-inset px-1.5 py-0.5 leading-none font-mono text-fg-muted shrink-0"
+              class="inline-flex items-center rounded-md border border-line bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-mono text-fg-muted shrink-0"
             >
               {{ item.format }}
             </span>
             <span
               :class="getClientInfo(item.userAgent || '').className"
-              class="rounded px-1.5 py-0.5 leading-none font-medium shrink-0"
+              class="inline-flex items-center rounded-md px-2 py-0.5 leading-snug font-medium shrink-0"
             >
               {{ getClientInfo(item.userAgent || '').name }}
             </span>
             <span
-              class="rounded border border-line-subtle bg-inset/70 px-1.5 py-0.5 leading-none font-mono text-fg-subtle max-w-full min-w-0 break-all"
+              class="inline-flex items-center rounded-md border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-mono text-fg-subtle max-w-full min-w-0 break-all"
             >
               {{ item.clientIp || item.ip || '-' }}
             </span>
             <span
               v-if="item.geoInfo?.city || item.geoInfo?.country"
-              class="rounded border border-line-subtle bg-inset/70 px-1.5 py-0.5 leading-none text-fg-muted max-w-full min-w-0 break-all"
+              class="inline-flex items-center rounded-md border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug text-fg-muted max-w-full min-w-0 break-all"
             >
               {{ item.geoInfo.city || item.geoInfo.country }}
             </span>
-            <span v-if="item.details?.totalNodes !== undefined" class="text-fg-subtle shrink-0">
+            <span v-if="item.details?.totalNodes !== undefined" class="text-xs text-fg-subtle shrink-0 ml-0.5">
               {{ t('logsCenter.access.nodesCount', { count: item.details.totalNodes }) }}
             </span>
           </div>
