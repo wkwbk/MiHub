@@ -24,6 +24,7 @@ import (
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/netutil"
+	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
 
 // DNS01Provider provisions temporary TXT records for ACME DNS-01 challenges.
@@ -106,12 +107,7 @@ func (m *Manager) loadOrCreateAccountKey() (*ecdsa.PrivateKey, error) {
 		return nil, err
 	}
 	pemData := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der})
-	tmp := acctPath + ".tmp"
-	if err := os.WriteFile(tmp, pemData, 0o600); err != nil {
-		return nil, err
-	}
-	if err := os.Rename(tmp, acctPath); err != nil {
-		_ = os.Remove(tmp)
+	if err := releaseutil.AtomicWriteFile(acctPath, pemData, 0o600); err != nil {
 		return nil, err
 	}
 	return key, nil
@@ -392,11 +388,11 @@ func (m *Manager) finalizeAndSaveCert(ctx context.Context, ac *acmeClient, order
 	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: leafDER})
 
 	certFile, keyFile := m.CertPaths(primaryDomain)
-	if err := atomicWriteFile(keyFile, keyPEM, 0o600); err != nil {
-		return err
-	}
-	if err := atomicWriteFile(certFile, certBytes, 0o644); err != nil {
-		return err
+	m.ioMu.Lock()
+	saveErr := m.installCertPairAtomicLocked(certFile, keyFile, certBytes, keyPEM)
+	m.ioMu.Unlock()
+	if saveErr != nil {
+		return saveErr
 	}
 	m.InvalidateCache()
 	logFn(fmt.Sprintf("[certmgr] issued certificate saved to %s", certFile))
@@ -695,65 +691,62 @@ func (c *acmeClient) pollStatus(ctx context.Context, targetURL string, isDone fu
 }
 
 func (c *acmeClient) postRawJWS(ctx context.Context, targetURL string) (http.Header, int, []byte, error) {
-	if c.nonce == "" {
-		if err := c.refreshNonce(ctx); err != nil {
+	for attempt := 0; attempt < 3; attempt++ {
+		if c.nonce == "" {
+			if err := c.refreshNonce(ctx); err != nil {
+				return nil, 0, nil, err
+			}
+		}
+		hdr, _ := json.Marshal(map[string]any{
+			"alg":   "ES256",
+			"nonce": c.nonce,
+			"url":   targetURL,
+			"kid":   c.kid,
+		})
+		protB64 := base64.RawURLEncoding.EncodeToString(hdr)
+		digest := sha256.Sum256([]byte(protB64 + "."))
+		r, s, err := ecdsa.Sign(rand.Reader, c.acctKey, digest[:])
+		if err != nil {
 			return nil, 0, nil, err
 		}
+		sig := make([]byte, 64)
+		r.FillBytes(sig[:32])
+		s.FillBytes(sig[32:])
+		envelope, _ := json.Marshal(map[string]string{
+			"protected": protB64,
+			"payload":   "",
+			"signature": base64.RawURLEncoding.EncodeToString(sig),
+		})
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, bytes.NewReader(envelope))
+		if err != nil {
+			return nil, 0, nil, err
+		}
+		req.Header.Set("Content-Type", "application/jose+json")
+		resp, err := c.httpClient.Do(req)
+		if err != nil {
+			return nil, 0, nil, err
+		}
+		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+		_ = resp.Body.Close()
+		if nextNonce := strings.TrimSpace(resp.Header.Get("Replay-Nonce")); nextNonce != "" {
+			c.nonce = nextNonce
+		} else {
+			c.nonce = ""
+		}
+		if readErr != nil {
+			return resp.Header, resp.StatusCode, nil, readErr
+		}
+		if resp.StatusCode == http.StatusBadRequest && strings.Contains(string(body), "badNonce") {
+			continue
+		}
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return resp.Header, resp.StatusCode, nil, fmt.Errorf("HTTP %d downloading certificate: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+		}
+		return resp.Header, resp.StatusCode, body, nil
 	}
-	hdr, _ := json.Marshal(map[string]any{
-		"alg":   "ES256",
-		"nonce": c.nonce,
-		"url":   targetURL,
-		"kid":   c.kid,
-	})
-	protB64 := base64.RawURLEncoding.EncodeToString(hdr)
-	digest := sha256.Sum256([]byte(protB64 + "."))
-	r, s, err := ecdsa.Sign(rand.Reader, c.acctKey, digest[:])
-	if err != nil {
-		return nil, 0, nil, err
-	}
-	sig := make([]byte, 64)
-	r.FillBytes(sig[:32])
-	s.FillBytes(sig[32:])
-	envelope, _ := json.Marshal(map[string]string{
-		"protected": protB64,
-		"payload":   "",
-		"signature": base64.RawURLEncoding.EncodeToString(sig),
-	})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, bytes.NewReader(envelope))
-	if err != nil {
-		return nil, 0, nil, err
-	}
-	req.Header.Set("Content-Type", "application/jose+json")
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return nil, 0, nil, err
-	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
-	if nextNonce := strings.TrimSpace(resp.Header.Get("Replay-Nonce")); nextNonce != "" {
-		c.nonce = nextNonce
-	}
-	if err != nil {
-		return resp.Header, resp.StatusCode, nil, err
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return resp.Header, resp.StatusCode, nil, fmt.Errorf("HTTP %d downloading certificate: %s", resp.StatusCode, strings.TrimSpace(string(body)))
-	}
-	return resp.Header, resp.StatusCode, body, nil
+	return nil, 0, nil, fmt.Errorf("ACME certificate request to %s failed after badNonce retries", targetURL)
 }
 
 func atomicWriteFile(path string, content []byte, perm os.FileMode) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, content, perm); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	return nil
+	return releaseutil.AtomicWriteFile(path, content, perm)
 }

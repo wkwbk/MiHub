@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/wkwbk/MiHub/internal/releaseutil"
 	"github.com/wkwbk/MiHub/internal/workerinstall"
 )
 
@@ -35,6 +36,7 @@ type WorkerEnvConfig struct {
 	Region        string
 	PublicHost    string
 	GitHubProxy   string
+	Repo          string
 	DryRun        bool
 	WorkerEtcDir  string
 	XrayBin       string
@@ -104,6 +106,7 @@ func RenderWorkerEnv(cfg WorkerEnvConfig) string {
 		Region:        cfg.Region,
 		PublicHost:    cfg.PublicHost,
 		GitHubProxy:   cfg.GitHubProxy,
+		Repo:          cfg.Repo,
 		DryRun:        cfg.DryRun,
 		Paths: workerinstall.Paths{
 			WorkerEtcDir: cfg.WorkerEtcDir,
@@ -345,7 +348,7 @@ func (a *App) cmdMaster(args []string) error {
 		return err
 	}
 	unit := RenderMasterServiceUnit(listenAddr, dataDir, a.Cfg.CLIDir, a.Cfg.MasterBin)
-	if err := os.WriteFile(a.Cfg.MasterServicePath(), []byte(unit), 0o644); err != nil {
+	if err := releaseutil.AtomicWriteFile(a.Cfg.MasterServicePath(), []byte(unit), 0o644); err != nil {
 		return err
 	}
 	if err := a.Runner.Run("systemctl", "daemon-reload"); err != nil {
@@ -481,6 +484,7 @@ func (a *App) cmdWorker(args []string) error {
 		Region:       opts.Region,
 		PublicHost:   publicHost,
 		GitHubProxy:  a.Cfg.GitHubProxy,
+		Repo:         a.Cfg.Repo,
 		DryRun:       opts.DryRun,
 		WorkerEtcDir: a.Cfg.WorkerEtcDir,
 		XrayBin:      a.Cfg.XrayBin,
@@ -495,7 +499,7 @@ func (a *App) cmdWorker(args []string) error {
 		return err
 	}
 	unit := RenderWorkerServiceUnit(a.Cfg.WorkerEtcDir, a.Cfg.WorkerBin)
-	if err := os.WriteFile(a.Cfg.WorkerServicePath(), []byte(unit), 0o644); err != nil {
+	if err := releaseutil.AtomicWriteFile(a.Cfg.WorkerServicePath(), []byte(unit), 0o644); err != nil {
 		return err
 	}
 	if err := a.Runner.Run("systemctl", "daemon-reload"); err != nil {

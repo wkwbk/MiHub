@@ -3,6 +3,7 @@ package repo
 import (
 	"context"
 	"database/sql"
+	"sort"
 	"strings"
 )
 
@@ -62,22 +63,28 @@ func (r *DataRepo) ListProfileShortLinksByProfileIDs(ctx context.Context, profil
 	if len(cleaned) == 0 {
 		return nil, nil
 	}
-	placeholders := make([]string, len(cleaned))
-	args := make([]any, len(cleaned))
-	for i, id := range cleaned {
-		placeholders[i] = "?"
-		args[i] = id
+	var out []ProfileShortLinkRecord
+	for _, chunk := range chunkStrings(cleaned, defaultSQLInChunkSize) {
+		placeholders, args := sqlInClause(nil, chunk)
+		query := `SELECT id, profile_id, slug, short_url, target_url, api_url, COALESCE(created_at, ''), COALESCE(updated_at, '')
+			FROM profile_short_links
+			WHERE profile_id IN (` + placeholders + `)
+			ORDER BY id ASC`
+		rows, err := r.db.Reader.QueryContext(ctx, query, args...)
+		if err != nil {
+			return nil, err
+		}
+		chunkRows, scanErr := scanProfileShortLinkRows(rows)
+		_ = rows.Close()
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		out = append(out, chunkRows...)
 	}
-	query := `SELECT id, profile_id, slug, short_url, target_url, api_url, COALESCE(created_at, ''), COALESCE(updated_at, '')
-		FROM profile_short_links
-		WHERE profile_id IN (` + strings.Join(placeholders, ",") + `)
-		ORDER BY id ASC`
-	rows, err := r.db.Reader.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	return scanProfileShortLinkRows(rows)
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].ID < out[j].ID
+	})
+	return out, nil
 }
 
 // ListAllProfileShortLinks returns all tracked profile short links.

@@ -35,6 +35,8 @@ type RemoteTemplateResult struct {
 	Warning     string
 }
 
+var templateFetchGroup netutil.Singleflight[RemoteTemplateResult]
+
 func buildTemplateCacheKey(rawURL string) string {
 	sum := sha256.Sum256([]byte(strings.TrimSpace(rawURL)))
 	return "transform_template_" + hex.EncodeToString(sum[:16])
@@ -74,6 +76,25 @@ func FetchRemoteTemplateWithCache(
 		}, nil
 	}
 
+	sfKey := fmt.Sprintf("%p:%s", cacheRepo, cacheKey)
+	res, _, err := templateFetchGroup.Do(ctx, sfKey, 15*time.Second, func(leaderCtx context.Context) (RemoteTemplateResult, error) {
+		return fetchRemoteTemplateUpstream(leaderCtx, cacheRepo, trimmedURL, cacheKey, nowMs, cached, policy)
+	})
+	if err != nil {
+		return RemoteTemplateResult{}, err
+	}
+	return res, nil
+}
+
+func fetchRemoteTemplateUpstream(
+	ctx context.Context,
+	cacheRepo *repo.CacheRepo,
+	trimmedURL string,
+	cacheKey string,
+	nowMs int64,
+	cached *cachedTemplatePayload,
+	policy netutil.OutboundPolicy,
+) (RemoteTemplateResult, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, trimmedURL, nil)
 	if err != nil {
 		if cached != nil {
@@ -113,7 +134,8 @@ func FetchRemoteTemplateWithCache(
 			cached.LastModified = lm
 		}
 		if cacheRepo != nil {
-			_ = cacheRepo.PutJSON(ctx, cacheKey, cached, nil)
+			expMs := nowMs + TemplateStaleTTL.Milliseconds()
+			_ = cacheRepo.PutJSON(ctx, cacheKey, cached, &expMs)
 		}
 		return RemoteTemplateResult{
 			Content:     cached.Content,
@@ -156,7 +178,8 @@ func FetchRemoteTemplateWithCache(
 		CachedAtMs:   nowMs,
 	}
 	if cacheRepo != nil {
-		_ = cacheRepo.PutJSON(ctx, cacheKey, payload, nil)
+		expMs := nowMs + TemplateStaleTTL.Milliseconds()
+		_ = cacheRepo.PutJSON(ctx, cacheKey, payload, &expMs)
 	}
 	return RemoteTemplateResult{
 		Content:     content,

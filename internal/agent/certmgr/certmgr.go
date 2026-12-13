@@ -18,6 +18,7 @@ import (
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/netutil"
+	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
 
 const (
@@ -42,6 +43,7 @@ type Manager struct {
 	DNSLookupTXT           func(ctx context.Context, name string) ([]string, error)
 	HTTPClient             *http.Client
 
+	ioMu        sync.RWMutex
 	cacheMu     sync.Mutex
 	cacheValid  bool
 	cacheExpiry time.Time
@@ -377,14 +379,30 @@ func (m *Manager) InstallCertPEM(domain string, certPEM, keyPEM []byte) (*protoc
 	}
 
 	certFile, keyFile := m.CertPaths(d)
-	if err := atomicWriteFile(keyFile, keyPEM, 0o600); err != nil {
-		return nil, err
-	}
-	if err := atomicWriteFile(certFile, certPEM, 0o644); err != nil {
+	m.ioMu.Lock()
+	err := m.installCertPairAtomicLocked(certFile, keyFile, certPEM, keyPEM)
+	m.ioMu.Unlock()
+	if err != nil {
 		return nil, err
 	}
 	m.InvalidateCache()
 	return m.ReadCertInfo(d)
+}
+
+func (m *Manager) installCertPairAtomicLocked(certFile, keyFile string, certPEM, keyPEM []byte) error {
+	prevKey, prevKeyErr := os.ReadFile(keyFile)
+	if err := releaseutil.AtomicWriteFile(keyFile, keyPEM, 0o600); err != nil {
+		return err
+	}
+	if err := releaseutil.AtomicWriteFile(certFile, certPEM, 0o644); err != nil {
+		if prevKeyErr == nil {
+			_ = releaseutil.AtomicWriteFile(keyFile, prevKey, 0o600)
+		} else {
+			_ = os.Remove(keyFile)
+		}
+		return err
+	}
+	return nil
 }
 
 // InstallMasterManagedCertPEM installs a certificate pushed from Master and marks it so Worker HTTP-01 auto-renew skips it.
@@ -394,7 +412,7 @@ func (m *Manager) InstallMasterManagedCertPEM(domain string, certPEM, keyPEM []b
 		return nil, err
 	}
 	markerPath := filepath.Join(m.CertDir(info.Domain), masterManagedMarkerFile)
-	if err := atomicWriteFile(markerPath, []byte("master\n"), 0o644); err != nil {
+	if err := releaseutil.AtomicWriteFile(markerPath, []byte("master\n"), 0o644); err != nil {
 		return nil, err
 	}
 	return info, nil
@@ -412,8 +430,11 @@ func (m *Manager) DeleteCert(domain string) error {
 	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return fmt.Errorf("invalid certificate directory path for %s", domain)
 	}
-	if err := os.RemoveAll(domainDir); err != nil {
-		return err
+	m.ioMu.Lock()
+	rmErr := os.RemoveAll(domainDir)
+	m.ioMu.Unlock()
+	if rmErr != nil {
+		return rmErr
 	}
 	m.InvalidateCache()
 	return nil
@@ -426,6 +447,8 @@ func (m *Manager) ReadCertPEM(domain string) (certPEM, keyPEM []byte, err error)
 		return nil, nil, err
 	}
 	certFile, keyFile := m.CertPaths(d)
+	m.ioMu.RLock()
+	defer m.ioMu.RUnlock()
 	certPEM, err = os.ReadFile(certFile)
 	if err != nil {
 		return nil, nil, err

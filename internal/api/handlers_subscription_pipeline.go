@@ -109,15 +109,12 @@ func (rt *Router) recordSubscriptionAccessAsync(
 	settingsCopy := cloneMap(settingsMain)
 	tsMs := time.Now().UnixMilli()
 
-	rt.submitAccessLogTask(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cancel()
-
+	rt.submitAsyncTask(func(ctx context.Context) {
 		var geo geoip.Info
 		var hasGeo bool
-		if rt.probe != nil && rt.probe.geo != nil && clientIP != "N/A" {
+		if rt.probe != nil && clientIP != "N/A" {
 			geoCtx, geoCancel := context.WithTimeout(ctx, 8*time.Second)
-			geo, hasGeo = rt.probe.geo.LookupClient(geoCtx, clientIP, cfCountry)
+			geo, hasGeo = rt.probe.LookupClientGeo(geoCtx, clientIP, cfCountry)
 			geoCancel()
 		}
 		if !hasGeo && cfCountry != "" {
@@ -193,7 +190,7 @@ func (rt *Router) recordSubscriptionAccessAsync(
 						"asn":     geoASN,
 					}
 				}
-				_ = rt.accessLogs.Append(context.Background(), entry)
+				_ = rt.accessLogs.Append(ctx, entry)
 			}
 		}
 

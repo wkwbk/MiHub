@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue';
+import { computed, getCurrentInstance, onUnmounted, ref } from 'vue';
 import { storeToRefs } from 'pinia';
 import {
   type MutationResult,
@@ -128,6 +128,10 @@ function normalizeTcpingToRuntime(entry: TcpingEntry | undefined, fallbackTested
   };
 }
 
+function isAbortError(error: unknown): boolean {
+  return (error instanceof Error && error.name === 'AbortError') || (typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AbortError');
+}
+
 export function useManualNodes() {
   const { showToast } = useToastStore();
   const dataStore = useDataStore();
@@ -166,6 +170,14 @@ export function useManualNodes() {
     return map;
   });
   const isInspectingNodes = ref(false);
+  let inspectController: AbortController | null = null;
+  let pingAllController: AbortController | null = null;
+  if (getCurrentInstance()) {
+    onUnmounted(() => {
+      inspectController?.abort();
+      pingAllController?.abort();
+    });
+  }
   const rawPingPref = readRawPreference(PING_MODE_PREF_KEY);
   const pingMode = ref<PingMode>(rawPingPref === 'agent' ? 'agent' : 'tcping');
   const rawAgentPref = readRawPreference(AGENT_PROBE_MODE_PREF_KEY);
@@ -705,18 +717,27 @@ export function useManualNodes() {
 
     if (isInspectingNodes.value) return;
     isInspectingNodes.value = true;
+    inspectController?.abort();
+    const controller = new AbortController();
+    inspectController = controller;
 
     try {
       const CHUNK_SIZE = 100;
       const runtimePatches: Record<string, { network: NodeNetworkRuntime }> = {};
 
       for (let i = 0; i < toQuery.length; i += CHUNK_SIZE) {
+        if (controller.signal.aborted) break;
         const chunk = toQuery.slice(i, i + CHUNK_SIZE);
-        const resp = (await api.post(API_ENDPOINTS.NODES_INSPECT, {
-          nodes: chunk,
-          forceRefresh: force,
-          persist: true,
-        })) as { results?: Record<string, NodeInspectInfo> } | null;
+        const resp = (await api.post(
+          API_ENDPOINTS.NODES_INSPECT,
+          {
+            nodes: chunk,
+            forceRefresh: force,
+            persist: true,
+          },
+          { signal: controller.signal },
+        )) as { results?: Record<string, NodeInspectInfo> } | null;
+        if (controller.signal.aborted) break;
         const chunkResults = resp?.results || {};
         for (const item of chunk) {
           const info = chunkResults[item.id];
@@ -727,16 +748,23 @@ export function useManualNodes() {
         }
       }
 
+      if (controller.signal.aborted) return;
       dataStore.patchNodesRuntime(runtimePatches);
 
       if (!silent) {
         showToast(t('manualNodes.inspectCompleted', { count: toQuery.length }), 'success');
       }
     } catch (error: unknown) {
+      if (controller.signal.aborted || isAbortError(error)) {
+        return;
+      }
       if (!silent) {
         showToast(extractErrorMessage(error, t('manualNodes.inspectFailed')), 'error');
       }
     } finally {
+      if (inspectController === controller) {
+        inspectController = null;
+      }
       isInspectingNodes.value = false;
     }
   }
@@ -787,6 +815,7 @@ export function useManualNodes() {
   async function probeNodesViaAgent(
     targets: Array<{ id: string; name: string; url: string }>,
     mode: AgentProbeMode,
+    signal?: AbortSignal,
   ): Promise<Record<string, NodeProbeRuntime>> {
     const res = await request<{
       success: boolean;
@@ -798,6 +827,7 @@ export function useManualNodes() {
       error?: string;
     }>(API_ENDPOINTS.AGENT_PROBE, {
       method: 'POST',
+      ...(signal ? { signal } : {}),
       body: JSON.stringify({
         targets,
         mode,
@@ -965,6 +995,9 @@ export function useManualNodes() {
     if (nodesToTest.length === 0) return;
 
     isPingingAll.value = true;
+    pingAllController?.abort();
+    const controller = new AbortController();
+    pingAllController = controller;
     showToast(t('manualNodes.pingStarted', { count: nodesToTest.length }), 'info');
 
     try {
@@ -988,9 +1021,11 @@ export function useManualNodes() {
         let testedCount = 0;
 
         for (let i = 0; i < agentTargets.length; i += chunkSize) {
+          if (controller.signal.aborted) return;
           const chunk = agentTargets.slice(i, i + chunkSize);
           try {
-            const chunkMap = await probeNodesViaAgent(chunk, agentProbeMode.value);
+            const chunkMap = await probeNodesViaAgent(chunk, agentProbeMode.value, controller.signal);
+            if (controller.signal.aborted) return;
             clearTransientPings(chunk.map((item) => item.id));
             for (const item of chunk) {
               if (chunkMap[item.id]?.status === 'ok') okCount++;
@@ -998,6 +1033,10 @@ export function useManualNodes() {
               pingingNodes.value.delete(item.id);
             }
           } catch (err: unknown) {
+            if (controller.signal.aborted || isAbortError(err)) {
+              clearTransientPings(agentTargets.slice(i).map((item) => item.id));
+              return;
+            }
             const errMsg = extractErrorMessage(err, t('manualNodes.pingAgentFailed'));
             const failUpdates: Record<string, PingResult> = {};
             for (let j = i; j < agentTargets.length; j++) {
@@ -1010,7 +1049,9 @@ export function useManualNodes() {
             return;
           }
         }
-        showToast(t('manualNodes.pingAgentCompleted', { ok: okCount, total: testedCount }), 'success');
+        if (!controller.signal.aborted) {
+          showToast(t('manualNodes.pingAgentCompleted', { ok: okCount, total: testedCount }), 'success');
+        }
         return;
       }
 
@@ -1044,9 +1085,11 @@ export function useManualNodes() {
 
       const CHUNK_SIZE = 20;
       for (let i = 0; i < batchTargets.length; i += CHUNK_SIZE) {
+        if (controller.signal.aborted) return;
         const chunk = batchTargets.slice(i, i + CHUNK_SIZE);
         try {
-          const { results, testedAt } = await tcpingNodes(chunk, 3000, true);
+          const { results, testedAt } = await tcpingNodes(chunk, 3000, true, { signal: controller.signal });
+          if (controller.signal.aborted) return;
           clearTransientPings(chunk.map((item) => item.id));
           const runtimePatches: Record<string, { probe: NodeProbeRuntime }> = {};
           for (const item of chunk) {
@@ -1054,7 +1097,11 @@ export function useManualNodes() {
             pingingNodes.value.delete(item.id);
           }
           dataStore.patchNodesRuntime(runtimePatches);
-        } catch {
+        } catch (err: unknown) {
+          if (controller.signal.aborted || isAbortError(err)) {
+            clearTransientPings(batchTargets.slice(i).map((item) => item.id));
+            return;
+          }
           const errUpdates: Record<string, PingResult> = {};
           for (const item of chunk) {
             errUpdates[item.id] = { status: 'error', latency: -1, mode: 'tcping' };
@@ -1063,8 +1110,13 @@ export function useManualNodes() {
           setTransientPings(errUpdates);
         }
       }
-      showToast(t('manualNodes.pingCompleted', { count: nodesToTest.length }), 'success');
+      if (!controller.signal.aborted) {
+        showToast(t('manualNodes.pingCompleted', { count: nodesToTest.length }), 'success');
+      }
     } finally {
+      if (pingAllController === controller) {
+        pingAllController = null;
+      }
       nodesToTest.forEach((id) => pingingNodes.value.delete(id));
       isPingingAll.value = false;
     }

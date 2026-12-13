@@ -4705,6 +4705,7 @@ export default {
       bufferStatus: 'Buffer {size}/{cap} entries · Format {format}',
       empty: 'No system log entries match the current filters',
       loading: 'Loading system logs...',
+      showMore: 'Show {count} more',
       copyEntry: 'Copy entry JSON',
       copiedEntry: 'Log entry copied',
       settingsUpdated: 'Log settings updated (level: {level})',

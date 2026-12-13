@@ -363,9 +363,10 @@ func (s *MasterServer) handleGlobalOutboundSubroutes(w http.ResponseWriter, r *h
 		s.mu.RUnlock()
 
 		sort.Slice(specs, func(i, j int) bool { return specs[i].Tag < specs[j].Tag })
+		xrayBin := s.getProbeXrayBin()
 		cores := probe.DetectAllCores(probe.DetectOptions{
 			ExplicitBin:     s.probeCoreBin,
-			ExplicitXrayBin: s.probeXrayBin,
+			ExplicitXrayBin: xrayBin,
 			DataDir:         s.dataDir,
 		})
 		core := cores[probe.EngineSingBox]
@@ -374,7 +375,7 @@ func (s *MasterServer) handleGlobalOutboundSubroutes(w http.ResponseWriter, r *h
 		}
 		results := probe.TestOutbounds(r.Context(), s.probeCoreBin, specs, probe.Options{
 			CoreBin: s.probeCoreBin,
-			XrayBin: s.probeXrayBin,
+			XrayBin: xrayBin,
 			DataDir: s.dataDir,
 			TestURL: req.TestURL,
 			Timeout: time.Duration(req.TimeoutMs) * time.Millisecond,

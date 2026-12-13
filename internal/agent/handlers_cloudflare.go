@@ -76,7 +76,7 @@ func (s *MasterServer) handleCloudflareConfig(w http.ResponseWriter, r *http.Req
 		}
 		if req.Clear {
 			s.mu.Lock()
-			s.migrateLegacyCloudflareProviderLocked()
+			s.ensureDefaultDNSProviderLocked()
 			var clearID string
 			for _, rec := range sortedDNSProviderRecords(s.state.DNSProviders) {
 				if rec != nil && rec.IsDefault && (rec.Type == "" || rec.Type == dnsProviderTypeCloudflare) {
@@ -130,7 +130,7 @@ func (s *MasterServer) handleCloudflareConfig(w http.ResponseWriter, r *http.Req
 
 		nowStr := time.Now().UTC().Format(time.RFC3339)
 		s.mu.Lock()
-		s.migrateLegacyCloudflareProviderLocked()
+		s.ensureDefaultDNSProviderLocked()
 		var cfRec *dnsProviderRecord
 		recs := sortedDNSProviderRecords(s.state.DNSProviders)
 		for _, rec := range recs {
@@ -377,7 +377,12 @@ func (s *MasterServer) handleCloudflareDNSImport(w http.ResponseWriter, r *http.
 }
 
 func (s *MasterServer) handleCloudflareZoneSubroutes(w http.ResponseWriter, r *http.Request) {
-	rel := strings.TrimPrefix(r.URL.Path, "/api/v1/cloudflare/zones/")
+	rel := r.URL.Path
+	if strings.HasPrefix(rel, "/api/v1/dns/zones/") {
+		rel = strings.TrimPrefix(rel, "/api/v1/dns/zones/")
+	} else {
+		rel = strings.TrimPrefix(rel, "/api/v1/cloudflare/zones/")
+	}
 	parts := strings.Split(strings.Trim(rel, "/"), "/")
 	if len(parts) < 2 || parts[0] == "" || parts[1] != "dns" {
 		writeError(w, http.StatusNotFound, "unknown cloudflare zone resource")

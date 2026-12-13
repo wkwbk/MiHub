@@ -87,7 +87,6 @@ func TestIncrementalStateStoreDiffPersistence(t *testing.T) {
 	srv.state.WorkerDefaultOutbound["w1"] = "direct"
 	srv.state.ManagedCerts["a.example.com"] = &managedCertRecord{Domain: "a.example.com", Email: "admin@example.com", Method: "dns", TargetWorkerIDs: []string{"w1"}, UpdatedAt: "2026-01-01T00:00:00Z"}
 	srv.state.Observatory = &protocol.ObservatoryConfig{SubjectSelector: []string{"proxy"}}
-	srv.state.Cloudflare = &cloudflareState{APIToken: "cf-tok-1"}
 	srv.state.DNSProviders["cf-default"] = &dnsProviderRecord{
 		ID:        "cf-default",
 		Name:      "Cloudflare",

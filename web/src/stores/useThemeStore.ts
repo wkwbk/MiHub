@@ -12,8 +12,6 @@ export const useThemeStore = defineStore('theme', () => {
     const savedTheme = readRawPreference('theme');
     if (savedTheme === 'light' || savedTheme === 'dark') {
       theme.value = savedTheme;
-    } else if (savedTheme) {
-      theme.value = savedTheme as ThemeMode;
     } else {
       const prefersDark =
         typeof window !== 'undefined' &&

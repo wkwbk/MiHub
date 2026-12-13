@@ -1695,7 +1695,13 @@ func TestMasterCertUploadRenewDeleteAndAutoRenewBehavior(t *testing.T) {
 
 	// 3. Auto-renew must skip custom cert even when DaysLeft <= 30
 	srv.mu.Lock()
-	srv.state.Cloudflare = &cloudflareState{APIToken: "bad-token"}
+	srv.state.DNSProviders["cf-default"] = &dnsProviderRecord{
+		ID:        "cf-default",
+		Name:      "Cloudflare",
+		Type:      dnsProviderTypeCloudflare,
+		Config:    dnsProviderConfig{APIToken: "bad-token"},
+		IsDefault: true,
+	}
 	srv.mu.Unlock()
 	srv.renewDueMasterCerts(context.Background())
 	certsAfterSkip := srv.listManagedCerts()

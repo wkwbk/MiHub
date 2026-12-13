@@ -47,7 +47,7 @@ func (w *workerRuntime) runStatsLoop(ctx context.Context) {
 			if w.supervisor != nil {
 				running, _ := w.supervisor.Status()
 				if running && !w.cfg.DryRun {
-					rep, err := stats.QueryXrayStats(ctx, w.cfg.XrayBin, w.cfg.XrayAPI)
+					rep, err := stats.QueryXrayStats(ctx, w.cfg.XrayAPI)
 					if err != nil {
 						log.Printf("[worker] statsquery warn: %v", err)
 					} else if !stats.IsEmpty(rep) {

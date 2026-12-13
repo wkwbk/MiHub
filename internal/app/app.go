@@ -116,6 +116,7 @@ type MasterApp struct {
 	runCtx         context.Context
 	cancel         context.CancelFunc
 	restartWG      sync.WaitGroup
+	bgWG           sync.WaitGroup
 }
 
 // New constructs a MasterApp without opening files or listening sockets until Start is called.
@@ -438,7 +439,11 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	a.startHTTPGenerationLocked(tlsCfg)
 	master.StartWatchers(runCtx)
 	cronScheduler.Start(runCtx)
-	go router.StartTelegramPolling(runCtx)
+	a.bgWG.Add(1)
+	go func() {
+		defer a.bgWG.Done()
+		router.StartTelegramPolling(runCtx)
+	}()
 	cleanupOwnedLog = false
 	a.mu.Unlock()
 
@@ -559,6 +564,7 @@ func (a *MasterApp) Shutdown(ctx context.Context) error {
 	srv := a.server
 	cronSched := a.cron
 	master := a.master
+	router := a.router
 	database := a.database
 	a.mu.Unlock()
 
@@ -590,6 +596,19 @@ func (a *MasterApp) Shutdown(ctx context.Context) error {
 		pump.Stop()
 	}
 	a.emitServeErr(nil)
+	if router != nil {
+		router.Shutdown(ctx)
+	}
+	bgDone := make(chan struct{})
+	go func() {
+		a.bgWG.Wait()
+		close(bgDone)
+	}()
+	select {
+	case <-bgDone:
+	case <-ctx.Done():
+		errs = append(errs, fmt.Sprintf("background wait: %v", ctx.Err()))
+	}
 	if master != nil {
 		masterDone := make(chan error, 1)
 		go func() {
@@ -611,12 +630,18 @@ func (a *MasterApp) Shutdown(ctx context.Context) error {
 			errs = append(errs, fmt.Sprintf("db close: %v", err))
 		}
 	}
+	a.mu.Lock()
+	var logMgrToClose *logging.Manager
 	if a.ownedLogMgr && a.logMgr != nil {
-		if err := a.logMgr.Close(); err != nil {
-			errs = append(errs, fmt.Sprintf("log manager close: %v", err))
-		}
+		logMgrToClose = a.logMgr
 		a.logMgr = nil
 		a.ownedLogMgr = false
+	}
+	a.mu.Unlock()
+	if logMgrToClose != nil {
+		if err := logMgrToClose.Close(); err != nil {
+			errs = append(errs, fmt.Sprintf("log manager close: %v", err))
+		}
 	}
 	if len(errs) > 0 {
 		return fmt.Errorf("%s", strings.Join(errs, "; "))

@@ -48,6 +48,7 @@ export interface NodeIRTransport {
   host?: string | string[];
   headers?: Record<string, string | string[]>;
   serviceName?: string;
+  authority?: string;
   mode?: string;
   headerType?: string;
   quicSecurity?: string;
@@ -100,6 +101,8 @@ export interface NodeIRMetadata {
   flag?: string;
   cleanName?: string;
   tags?: string[];
+  multiplier?: number;
+  originalName?: string;
 
   [key: string]: unknown;
 }

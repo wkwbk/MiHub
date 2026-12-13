@@ -243,18 +243,8 @@ func (a *App) EnsureCLIWrapper() error {
 	if !a.IsRoot() {
 		return nil
 	}
-	tmpDir, err := os.MkdirTemp("", "mihub-cli-*")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.RemoveAll(tmpDir) }()
-
 	wrapper := fmt.Sprintf("#!/bin/sh\nexec %s ctl \"$@\"\n", a.Cfg.MasterBin)
-	tmpFile := filepath.Join(tmpDir, "mihub")
-	if err := os.WriteFile(tmpFile, []byte(wrapper), 0o755); err != nil {
-		return err
-	}
-	if err := AtomicInstallFile(tmpFile, a.Cfg.CLIBin, 0o755); err != nil {
+	if err := releaseutil.AtomicWriteFile(a.Cfg.CLIBin, []byte(wrapper), 0o755); err != nil {
 		return err
 	}
 	return a.Cfg.SaveCLIEnv(true)

@@ -117,19 +117,11 @@ func sortedDNSProviderRecords(providers map[string]*dnsProviderRecord) []*dnsPro
 func (s *MasterServer) ensureDefaultDNSProviderLocked() bool {
 	changed := false
 	if len(s.state.DNSProviders) == 0 {
-		if s.state.Cloudflare != nil {
-			s.state.Cloudflare = nil
-			changed = true
-		}
 		return changed
 	}
 
 	recs := sortedDNSProviderRecords(s.state.DNSProviders)
 	if len(recs) == 0 {
-		if s.state.Cloudflare != nil {
-			s.state.Cloudflare = nil
-			changed = true
-		}
 		return changed
 	}
 
@@ -160,32 +152,11 @@ func (s *MasterServer) ensureDefaultDNSProviderLocked() bool {
 		}
 	}
 
-	defaultTok := ""
-	if strings.TrimSpace(recs[defaultIdx].Type) == "" || strings.EqualFold(recs[defaultIdx].Type, dnsProviderTypeCloudflare) {
-		defaultTok = strings.TrimSpace(recs[defaultIdx].Config.APIToken)
-	}
-	if defaultTok == "" {
-		for _, rec := range recs {
-			if strings.TrimSpace(rec.Type) == "" || strings.EqualFold(rec.Type, dnsProviderTypeCloudflare) {
-				if tok := strings.TrimSpace(rec.Config.APIToken); tok != "" {
-					defaultTok = tok
-					break
-				}
-			}
-		}
-	}
-	if defaultTok == "" {
-		if s.state.Cloudflare != nil {
-			s.state.Cloudflare = nil
-			changed = true
-		}
-	} else if s.state.Cloudflare == nil || strings.TrimSpace(s.state.Cloudflare.APIToken) != defaultTok {
-		s.state.Cloudflare = &cloudflareState{APIToken: defaultTok}
-		changed = true
-	}
 	return changed
 }
 
+// migrateLegacyCloudflareProviderLocked runs only on legacy DB load / old JSON snapshot import
+// to fold any deprecated s.state.Cloudflare field into s.state.DNSProviders and clear it.
 func (s *MasterServer) migrateLegacyCloudflareProviderLocked() bool {
 	if s.state.DNSProviders == nil {
 		s.state.DNSProviders = make(map[string]*dnsProviderRecord)
@@ -206,6 +177,10 @@ func (s *MasterServer) migrateLegacyCloudflareProviderLocked() bool {
 			}
 			changed = true
 		}
+	}
+	if s.state.Cloudflare != nil {
+		s.state.Cloudflare = nil
+		changed = true
 	}
 	if s.ensureDefaultDNSProviderLocked() {
 		changed = true
@@ -234,32 +209,15 @@ func (s *MasterServer) listDNSProvidersLocked() []protocol.DNSProviderInfo {
 		return out
 	}
 
-	if s.state.Cloudflare != nil {
-		if tok := strings.TrimSpace(s.state.Cloudflare.APIToken); tok != "" {
-			return []protocol.DNSProviderInfo{
-				{
-					ID:        legacyCloudflareProviderID,
-					Name:      "Cloudflare",
-					Type:      dnsProviderTypeCloudflare,
-					IsDefault: true,
-					HasToken:  true,
-					TokenHint: maskSecretToken(tok),
-				},
-			}
-		}
-	}
 	return []protocol.DNSProviderInfo{}
 }
 
 func (s *MasterServer) snapshotDNSProviderNamesLocked() map[string]string {
-	names := make(map[string]string, len(s.state.DNSProviders)+1)
+	names := make(map[string]string, len(s.state.DNSProviders))
 	for id, rec := range s.state.DNSProviders {
 		if rec != nil {
 			names[id] = rec.Name
 		}
-	}
-	if len(names) == 0 && s.state.Cloudflare != nil && strings.TrimSpace(s.state.Cloudflare.APIToken) != "" {
-		names[legacyCloudflareProviderID] = "Cloudflare"
 	}
 	return names
 }
@@ -311,7 +269,7 @@ func (s *MasterServer) hasAnyDNSProviderLocked() bool {
 			return true
 		}
 	}
-	return s.state.Cloudflare != nil && strings.TrimSpace(s.state.Cloudflare.APIToken) != ""
+	return false
 }
 
 func (s *MasterServer) resolveDNSProviderClientLocked(providerID string, fallbackToDefault bool) (string, string, string, dnsprovider.Client, int, error) {
@@ -324,11 +282,6 @@ func (s *MasterServer) resolveDNSProviderClientLocked(providerID string, fallbac
 					return "", "", "", nil, http.StatusBadRequest, err
 				}
 				return rec.ID, rec.Name, client.ProviderType(), client, http.StatusOK, nil
-			}
-		}
-		if pid == legacyCloudflareProviderID && len(s.state.DNSProviders) == 0 && s.state.Cloudflare != nil {
-			if tok := strings.TrimSpace(s.state.Cloudflare.APIToken); tok != "" {
-				return legacyCloudflareProviderID, "Cloudflare", dnsProviderTypeCloudflare, dnsprovider.NewCloudflareAdapter(s.newCloudflareClient(tok)), http.StatusOK, nil
 			}
 		}
 		if !fallbackToDefault {
@@ -354,12 +307,6 @@ func (s *MasterServer) resolveDNSProviderClientLocked(providerID string, fallbac
 		}
 	}
 
-	if s.state.Cloudflare != nil {
-		if tok := strings.TrimSpace(s.state.Cloudflare.APIToken); tok != "" {
-			return legacyCloudflareProviderID, "Cloudflare", dnsProviderTypeCloudflare, dnsprovider.NewCloudflareAdapter(s.newCloudflareClient(tok)), http.StatusOK, nil
-		}
-	}
-
 	return "", "", "", nil, http.StatusBadRequest, fmt.Errorf("请先配置 DNS API 凭据")
 }
 
@@ -376,11 +323,6 @@ func (s *MasterServer) resolveCloudflareTokenLocked(providerID string, fallbackT
 					return "", "", "", http.StatusBadRequest, fmt.Errorf("凭据「%s」未配置有效 Token", rec.Name)
 				}
 				return rec.ID, rec.Name, tok, http.StatusOK, nil
-			}
-		}
-		if pid == legacyCloudflareProviderID && len(s.state.DNSProviders) == 0 && s.state.Cloudflare != nil {
-			if tok := strings.TrimSpace(s.state.Cloudflare.APIToken); tok != "" {
-				return legacyCloudflareProviderID, "Cloudflare", tok, http.StatusOK, nil
 			}
 		}
 		if !fallbackToDefault {
@@ -403,12 +345,6 @@ func (s *MasterServer) resolveCloudflareTokenLocked(providerID string, fallbackT
 					return rec.ID, rec.Name, tok, http.StatusOK, nil
 				}
 			}
-		}
-	}
-
-	if s.state.Cloudflare != nil {
-		if tok := strings.TrimSpace(s.state.Cloudflare.APIToken); tok != "" {
-			return legacyCloudflareProviderID, "Cloudflare", tok, http.StatusOK, nil
 		}
 	}
 
@@ -481,7 +417,6 @@ func (s *MasterServer) handleDNSProviders(w http.ResponseWriter, r *http.Request
 
 		nowStr := time.Now().UTC().Format(time.RFC3339)
 		s.mu.Lock()
-		s.migrateLegacyCloudflareProviderLocked()
 		id := generateDNSProviderID(pType)
 		for s.state.DNSProviders[id] != nil {
 			id = generateDNSProviderID(pType)
@@ -587,14 +522,6 @@ func (s *MasterServer) handleDNSProviderUpdate(w http.ResponseWriter, r *http.Re
 	if rec := s.state.DNSProviders[id]; rec != nil {
 		cp := *rec
 		existingCopy = &cp
-	} else if id == legacyCloudflareProviderID && len(s.state.DNSProviders) == 0 && s.state.Cloudflare != nil && strings.TrimSpace(s.state.Cloudflare.APIToken) != "" {
-		existingCopy = &dnsProviderRecord{
-			ID:        legacyCloudflareProviderID,
-			Name:      "Cloudflare",
-			Type:      dnsProviderTypeCloudflare,
-			Config:    dnsProviderConfig{APIToken: strings.TrimSpace(s.state.Cloudflare.APIToken)},
-			IsDefault: true,
-		}
 	}
 	s.mu.RUnlock()
 	if existingCopy == nil {
@@ -627,7 +554,6 @@ func (s *MasterServer) handleDNSProviderUpdate(w http.ResponseWriter, r *http.Re
 
 	nowStr := time.Now().UTC().Format(time.RFC3339)
 	s.mu.Lock()
-	s.migrateLegacyCloudflareProviderLocked()
 	rec := s.state.DNSProviders[id]
 	if rec == nil {
 		s.mu.Unlock()
@@ -673,7 +599,6 @@ func (s *MasterServer) handleDNSProviderUpdate(w http.ResponseWriter, r *http.Re
 
 func (s *MasterServer) handleDNSProviderDelete(w http.ResponseWriter, r *http.Request, id string) {
 	s.mu.Lock()
-	s.migrateLegacyCloudflareProviderLocked()
 	if s.state.DNSProviders[id] == nil {
 		s.mu.Unlock()
 		writeError(w, http.StatusNotFound, "指定的 Cloudflare 凭据不存在")

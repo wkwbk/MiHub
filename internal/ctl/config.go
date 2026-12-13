@@ -149,7 +149,7 @@ func (c *Config) SaveCLIEnv(isRoot bool) error {
 	content := "MIHUB_REPO=" + c.Repo + "\n" +
 		"MIHUB_GITHUB_PROXY=" + c.GitHubProxy + "\n" +
 		"MIHUB_DATA_DIR=" + c.MasterDataDir + "\n"
-	return os.WriteFile(c.CLIEnvPath(), []byte(content), 0o644)
+	return releaseutil.AtomicWriteFile(c.CLIEnvPath(), []byte(content), 0o644)
 }
 
 // ReadEnvValue reads the first value matching key=value in filePath.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 
 	"github.com/wkwbk/MiHub/internal/db"
 )
@@ -101,4 +102,34 @@ func (r *DataRepo) readEntityTable(ctx context.Context, table string) ([]map[str
 		return nil, fmt.Errorf("iterate %s: %w", table, err)
 	}
 	return items, nil
+}
+
+const defaultSQLInChunkSize = 200
+
+func chunkStrings(items []string, chunkSize int) [][]string {
+	if len(items) == 0 {
+		return nil
+	}
+	if chunkSize <= 0 {
+		chunkSize = defaultSQLInChunkSize
+	}
+	chunks := make([][]string, 0, (len(items)+chunkSize-1)/chunkSize)
+	for start := 0; start < len(items); start += chunkSize {
+		end := start + chunkSize
+		if end > len(items) {
+			end = len(items)
+		}
+		chunks = append(chunks, items[start:end])
+	}
+	return chunks
+}
+
+func sqlInClause(prefixArgs []any, chunk []string) (string, []any) {
+	placeholders := strings.TrimRight(strings.Repeat("?,", len(chunk)), ",")
+	args := make([]any, 0, len(prefixArgs)+len(chunk))
+	args = append(args, prefixArgs...)
+	for _, item := range chunk {
+		args = append(args, item)
+	}
+	return placeholders, args
 }

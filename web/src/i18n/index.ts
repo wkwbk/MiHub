@@ -1,7 +1,6 @@
 import type { App, InjectionKey, Ref } from 'vue';
 import { computed, inject, readonly, ref, shallowRef } from 'vue';
 import { readRawPreference, writeRawPreference } from '@/utils/local-preference.js';
-import zhCN from '@/i18n/locales/zh-CN.js';
 
 export interface LocaleOption {
   code: string;
@@ -36,11 +35,10 @@ export const SUPPORTED_LOCALES: LocaleOption[] = [
 const supportedCodes = new Set(SUPPORTED_LOCALES.map((item) => item.code));
 const I18N_KEY: InjectionKey<I18nInstance> = Symbol('mihub-i18n');
 
-const loadedMessages = shallowRef<Record<string, LocaleMessages>>({
-  'zh-CN': zhCN,
-});
+const loadedMessages = shallowRef<Record<string, LocaleMessages>>({});
 
 const localeLoaders: Record<string, () => Promise<{ default: LocaleMessages } | LocaleMessages>> = {
+  'zh-CN': () => import('@/i18n/locales/zh-CN.js'),
   'en-US': () => import('@/i18n/locales/en-US.js'),
 };
 
@@ -60,7 +58,7 @@ export async function ensureLocaleLoaded(locale?: string): Promise<LocaleMessage
   if (existing) return existing;
 
   const loader = localeLoaders[normalized];
-  if (!loader) return loadedMessages.value[DEFAULT_LOCALE];
+  if (!loader) return loadedMessages.value[DEFAULT_LOCALE] || {};
 
   const pending = pendingLocaleLoads.get(normalized);
   if (pending) return pending;
@@ -143,7 +141,7 @@ function interpolate(template: string, params: TranslationParams = {}): string {
 export function createI18n(options: CreateI18nOptions = {}): I18nInstance {
   const initial = normalizeLocale(options.initialLocale || detectInitialLocale());
   const locale = ref<string>(initial);
-  if (initial !== DEFAULT_LOCALE && !loadedMessages.value[initial]) {
+  if (!loadedMessages.value[initial]) {
     void ensureLocaleLoaded(initial);
   }
 

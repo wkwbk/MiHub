@@ -341,6 +341,16 @@ func (s *probeService) lookupIPGeoBatch(ctx context.Context, ipsSet map[string]s
 	return geo.LookupBatch(ctx, ipsSet, forceRefresh)
 }
 
+func (s *probeService) LookupClientGeo(ctx context.Context, ip, cfCountry string) (geoip.Info, bool) {
+	s.mu.RLock()
+	geo := s.geo
+	s.mu.RUnlock()
+	if geo == nil {
+		return geoip.Info{}, false
+	}
+	return geo.LookupClient(ctx, ip, cfCountry)
+}
+
 func (s *probeService) queryCloudflareDoH(ctx context.Context, domain string) string {
 	s.mu.RLock()
 	dohEndpoint := s.dohEndpoint

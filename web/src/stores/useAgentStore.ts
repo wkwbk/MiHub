@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { ref, watch } from 'vue';
+import { ref, shallowRef, watch } from 'vue';
 import { DEFAULT_PROBE_URL } from '@/core/domain/default-settings.js';
 import { fetchAgentConfig, fetchProbeCores } from '@/lib/agent-api.js';
 import { useSessionClearVersion } from '@/utils/data-stale-bus.js';
@@ -23,6 +23,7 @@ export type AgentDomainsSubTab = 'dns' | 'certs';
 
 export interface AgentPanelStreamEvent {
   seq?: number;
+  timestamp?: string;
   workers?: WorkerInfo[];
   workerGroups?: string[];
   workersOnline?: number;
@@ -47,16 +48,16 @@ export const useAgentStore = defineStore('agent', () => {
   const configLoaded = ref(false);
 
   const health = ref<HealthInfo | null>(null);
-  const workers = ref<WorkerInfo[]>([]);
+  const workers = shallowRef<WorkerInfo[]>([]);
   const workerGroups = ref<string[]>([]);
-  const inbounds = ref<InboundSpec[]>([]);
-  const users = ref<UserSpec[]>([]);
-  const hostOverrides = ref<HostOverrideSpec[]>([]);
-  const globalOutbounds = ref<GlobalOutboundSpec[]>([]);
-  const routingProfiles = ref<RoutingProfileSpec[]>([]);
-  const balancers = ref<BalancerSpec[]>([]);
+  const inbounds = shallowRef<InboundSpec[]>([]);
+  const users = shallowRef<UserSpec[]>([]);
+  const hostOverrides = shallowRef<HostOverrideSpec[]>([]);
+  const globalOutbounds = shallowRef<GlobalOutboundSpec[]>([]);
+  const routingProfiles = shallowRef<RoutingProfileSpec[]>([]);
+  const balancers = shallowRef<BalancerSpec[]>([]);
   const observatory = ref<ObservatoryConfig>(createDefaultObservatory());
-  const outboundsByWorker = ref<Record<string, OutboundSpec[]>>({});
+  const outboundsByWorker = shallowRef<Record<string, OutboundSpec[]>>({});
 
   const activeMainTab = ref<AgentMainTab>('hosts');
   const activeDomainsSubTab = ref<AgentDomainsSubTab>('certs');

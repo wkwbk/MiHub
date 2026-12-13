@@ -97,9 +97,7 @@ func (s *XraySupervisor) ApplyConfig(configJSON string) error {
 				binPath, binErr := s.resolveBinaryLocked(b)
 				if binErr == nil {
 					if len(ops) == 0 {
-						tmpSame := candidateTempPath(s.configPath)
-						if wErr := os.WriteFile(tmpSame, []byte(configJSON), 0o600); wErr == nil {
-							_ = os.Rename(tmpSame, s.configPath)
+						if wErr := releaseutil.AtomicWriteFile(s.configPath, []byte(configJSON), 0o600); wErr == nil {
 							_ = copyFileAtomic(s.configPath, s.lastGoodPath(), 0o600)
 						}
 						s.lastError = ""
@@ -107,17 +105,10 @@ func (s *XraySupervisor) ApplyConfig(configJSON string) error {
 						return nil
 					}
 					if diffErr := s.applyHotDiffLocked(binPath, ops); diffErr == nil {
-						tmpHot := candidateTempPath(s.configPath)
-						if wErr := os.WriteFile(tmpHot, []byte(configJSON), 0o600); wErr != nil {
+						if wErr := releaseutil.AtomicWriteFile(s.configPath, []byte(configJSON), 0o600); wErr != nil {
 							s.lastError = wErr.Error()
 							s.mu.Unlock()
 							return wErr
-						}
-						if rErr := os.Rename(tmpHot, s.configPath); rErr != nil {
-							_ = os.Remove(tmpHot)
-							s.lastError = rErr.Error()
-							s.mu.Unlock()
-							return rErr
 						}
 						_ = copyFileAtomic(s.configPath, s.lastGoodPath(), 0o600)
 						s.lastError = ""
@@ -139,7 +130,19 @@ func (s *XraySupervisor) ApplyConfig(configJSON string) error {
 	return s.applyValidatedConfig(b, configJSON)
 }
 
+// PreflightConfig validates candidate Xray config without mutating the running process or saved files.
+func (s *XraySupervisor) PreflightConfig(configJSON string) error {
+	s.applyMu.Lock()
+	defer s.applyMu.Unlock()
+	if strings.TrimSpace(configJSON) == "" {
+		return nil
+	}
+	return s.preflightConfig(s.procBinding(), configJSON)
+}
+
 func (s *XraySupervisor) Restart() error {
+	s.applyMu.Lock()
+	defer s.applyMu.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -289,13 +292,22 @@ func (s *XraySupervisor) UpgradeXray(ctx context.Context, proxyPrefix string) (s
 		}
 	}
 
-	tmpBin := targetPath + ".new"
+	tmpBinFile, err := os.CreateTemp(filepath.Dir(targetPath), filepath.Base(targetPath)+".new.*")
+	if err != nil {
+		return "", err
+	}
+	tmpBin := tmpBinFile.Name()
+	_ = tmpBinFile.Close()
 	if err := releaseutil.AtomicInstallFile(binSrc, tmpBin, 0o755); err != nil {
+		_ = os.Remove(tmpBin)
 		return "", err
 	}
 
-	if err := s.swapBinaryAndRestart(s.procBinding(), tmpBin, targetPath, "replace xray binary failed", "upgraded binary but failed restart"); err != nil {
-		return "", err
+	s.applyMu.Lock()
+	swapErr := s.swapBinaryAndRestart(s.procBinding(), tmpBin, targetPath, "replace xray binary failed", "upgraded binary but failed restart")
+	s.applyMu.Unlock()
+	if swapErr != nil {
+		return "", swapErr
 	}
 
 	_, ver := s.Installed()
@@ -355,25 +367,34 @@ func (s *XraySupervisor) UpdateGeodata(ctx context.Context, proxyPrefix string) 
 			return "", fmt.Errorf("download %s HTTP %d", name, resp.StatusCode)
 		}
 
-		dst := filepath.Join(assetDir, name)
-		tmp := dst + ".new"
-		fOut, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+		fOut, err := os.CreateTemp(assetDir, name+".new.*")
 		if err != nil {
 			_ = resp.Body.Close()
 			cleanupStaged()
 			return "", err
 		}
-		written, copyErr := io.Copy(fOut, io.LimitReader(resp.Body, 256<<20))
-		_ = resp.Body.Close()
-		closeErr := fOut.Close()
-		if copyErr != nil || closeErr != nil || written == 0 {
+		tmp := fOut.Name()
+		if err := fOut.Chmod(0o644); err != nil {
+			_ = resp.Body.Close()
+			_ = fOut.Close()
 			_ = os.Remove(tmp)
 			cleanupStaged()
-			return "", fmt.Errorf("save %s failed (bytes=%d): %v / %v", name, written, copyErr, closeErr)
+			return "", err
+		}
+		written, copyErr := io.Copy(fOut, io.LimitReader(resp.Body, 256<<20))
+		_ = resp.Body.Close()
+		syncErr := fOut.Sync()
+		closeErr := fOut.Close()
+		if copyErr != nil || syncErr != nil || closeErr != nil || written == 0 {
+			_ = os.Remove(tmp)
+			cleanupStaged()
+			return "", fmt.Errorf("save %s failed (bytes=%d): %v / %v / %v", name, written, copyErr, syncErr, closeErr)
 		}
 		staged[name] = tmp
 	}
 
+	s.applyMu.Lock()
+	defer s.applyMu.Unlock()
 	for _, name := range files {
 		dst := filepath.Join(assetDir, name)
 		bak := dst + ".bak"

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent"
 	"github.com/wkwbk/MiHub/internal/auth"
@@ -55,6 +56,14 @@ type NetworkTestConfig struct {
 	TelegramBaseURL    string
 }
 
+type releaseFetchResult struct {
+	data         map[string]any
+	cacheStatus  string
+	cacheControl string
+	statusCode   int
+	errMsg       string
+}
+
 // Router dispatches MiHub HTTP endpoints, Worker RPC, in-process Agent APIs, and embedded WebUI.
 type Router struct {
 	auth             *auth.Service
@@ -80,34 +89,109 @@ type Router struct {
 	previewLimiter   *publicPreviewRateLimiter
 	releaseLimiter   *publicPreviewRateLimiter
 	accessLogLimiter *accessLogLightLimiter
-	previewFlightsMu sync.Mutex
-	previewFlights   map[string]*publicPreviewFlight
+	previewFlights   netutil.Singleflight[map[string]any]
+	releaseFlights   netutil.Singleflight[releaseFetchResult]
 	probe            *probeService
 	telegram         *telegram.Service
 	outboundMu       sync.RWMutex
 	outboundPolicy   netutil.OutboundPolicy
-	accessLogOnce    sync.Once
-	accessLogTasks   chan func()
+	asyncMu          sync.Mutex
+	asyncClosed      bool
+	asyncStarted     bool
+	asyncCtx         context.Context
+	asyncCancel      context.CancelFunc
+	asyncWG          sync.WaitGroup
+	asyncTasks       chan func(context.Context)
 	handler          http.Handler
 }
 
-func (rt *Router) submitAccessLogTask(fn func()) {
-	if fn == nil {
+func (rt *Router) submitAsyncTask(fn func(context.Context)) {
+	if rt == nil || fn == nil {
 		return
 	}
-	rt.accessLogOnce.Do(func() {
-		rt.accessLogTasks = make(chan func(), 128)
+	rt.asyncMu.Lock()
+	defer rt.asyncMu.Unlock()
+	if rt.asyncClosed {
+		return
+	}
+	if !rt.asyncStarted {
+		rt.asyncStarted = true
+		baseCtx, cancel := context.WithCancel(context.Background())
+		rt.asyncCtx = baseCtx
+		rt.asyncCancel = cancel
+		ch := make(chan func(context.Context), 256)
+		rt.asyncTasks = ch
 		for i := 0; i < 2; i++ {
+			rt.asyncWG.Add(1)
 			go func() {
-				for task := range rt.accessLogTasks {
-					task()
+				defer rt.asyncWG.Done()
+				for task := range ch {
+					rt.runAsyncTask(baseCtx, task)
 				}
 			}()
 		}
-	})
+	}
+
 	select {
-	case rt.accessLogTasks <- fn:
+	case rt.asyncTasks <- fn:
 	default:
+	}
+}
+
+func (rt *Router) runAsyncTask(baseCtx context.Context, task func(context.Context)) {
+	defer func() {
+		if rec := recover(); rec != nil && rt.logger != nil {
+			rt.logger.Printf("[api] panic recovered in async task: %v", rec)
+		}
+	}()
+	if baseCtx == nil {
+		baseCtx = context.Background()
+	}
+	taskCtx, cancel := context.WithTimeout(baseCtx, 15*time.Second)
+	defer cancel()
+	task(taskCtx)
+}
+
+// Shutdown drains pending asynchronous tasks until completion or ctx expiry.
+func (rt *Router) Shutdown(ctx context.Context) {
+	if rt == nil {
+		return
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	rt.asyncMu.Lock()
+	if rt.asyncClosed {
+		rt.asyncMu.Unlock()
+		return
+	}
+	rt.asyncClosed = true
+	started := rt.asyncStarted
+	ch := rt.asyncTasks
+	cancel := rt.asyncCancel
+	if started && ch != nil {
+		close(ch)
+	}
+	rt.asyncMu.Unlock()
+
+	if !started {
+		return
+	}
+	done := make(chan struct{})
+	go func() {
+		rt.asyncWG.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+		if cancel != nil {
+			cancel()
+		}
+	case <-ctx.Done():
+		if cancel != nil {
+			cancel()
+		}
+		<-done
 	}
 }
 
@@ -195,7 +279,6 @@ func NewRouter(opts RouterOptions) *Router {
 		previewLimiter:   newPublicPreviewRateLimiter(),
 		releaseLimiter:   newPublicPreviewRateLimiterWithLimit(60),
 		accessLogLimiter: newAccessLogLightLimiter(),
-		previewFlights:   make(map[string]*publicPreviewFlight),
 		probe:            newProbeService(opts.Cache, opts.OutboundPolicy),
 		outboundPolicy:   opts.OutboundPolicy,
 	}

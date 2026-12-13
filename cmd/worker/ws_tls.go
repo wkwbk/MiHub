@@ -18,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
 
 func certFileSHA256(cert *tls.Certificate) string {
@@ -110,22 +112,16 @@ func ensureSelfSignedWSCert(certsDir, publicHost string) (certFile, keyFile, sha
 	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: derBytes})
 	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
 
-	tmpCert := fmt.Sprintf("%s.tmp.%d", certFile, os.Getpid())
-	tmpKey := fmt.Sprintf("%s.tmp.%d", keyFile, os.Getpid())
-	if err := os.WriteFile(tmpCert, certPEM, 0o644); err != nil {
-		return "", "", "", fmt.Errorf("write self-signed cert: %w", err)
-	}
-	if err := os.WriteFile(tmpKey, keyPEM, 0o600); err != nil {
-		_ = os.Remove(tmpCert)
-		return "", "", "", fmt.Errorf("write self-signed key: %w", err)
-	}
-	if err := os.Rename(tmpKey, keyFile); err != nil {
-		_ = os.Remove(tmpCert)
-		_ = os.Remove(tmpKey)
+	prevKey, prevKeyErr := os.ReadFile(keyFile)
+	if err := releaseutil.AtomicWriteFile(keyFile, keyPEM, 0o600); err != nil {
 		return "", "", "", fmt.Errorf("install self-signed key: %w", err)
 	}
-	if err := os.Rename(tmpCert, certFile); err != nil {
-		_ = os.Remove(tmpCert)
+	if err := releaseutil.AtomicWriteFile(certFile, certPEM, 0o644); err != nil {
+		if prevKeyErr == nil {
+			_ = releaseutil.AtomicWriteFile(keyFile, prevKey, 0o600)
+		} else {
+			_ = os.Remove(keyFile)
+		}
 		return "", "", "", fmt.Errorf("install self-signed cert: %w", err)
 	}
 

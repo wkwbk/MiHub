@@ -53,7 +53,7 @@ func (s *MasterServer) SyncNotifyConfig(cfg notify.Config) error {
 
 func (s *MasterServer) dispatchAlertAsync(eventKey, eventType, title, body string) {
 	s.mu.RLock()
-	if s.state.Notify == nil || !s.state.Notify.Enabled {
+	if s.closed || s.state.Notify == nil || !s.state.Notify.Enabled {
 		s.mu.RUnlock()
 		return
 	}
@@ -64,11 +64,11 @@ func (s *MasterServer) dispatchAlertAsync(eventKey, eventType, title, body strin
 		return
 	}
 
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
-		defer cancel()
+	s.mu.RLock()
+	_ = s.launchBackgroundTaskLocked(12*time.Second, func(ctx context.Context) {
 		_ = s.notifier.Send(ctx, &cfgCopy, eventKey, eventType, title, body)
-	}()
+	})
+	s.mu.RUnlock()
 }
 
 func (s *MasterServer) handleWorkerNetDiag(w http.ResponseWriter, r *http.Request, workerID string) {

@@ -105,7 +105,8 @@ export function useManualNodeSearchPagination<T extends FilterableManualNode = S
       return filteredNodes.value;
     }
 
-    const start = (currentSearchPage.value - 1) * resolvedPageSize.value;
+    const safeSearchPage = Math.min(Math.max(currentSearchPage.value, 1), totalSearchPages.value);
+    const start = (safeSearchPage - 1) * resolvedPageSize.value;
     const end = start + resolvedPageSize.value;
     return filteredNodes.value.slice(start, end);
   });

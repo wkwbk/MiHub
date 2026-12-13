@@ -136,9 +136,10 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 				}
 				targets = append(targets, ob)
 			}
+			xrayBin := s.getProbeXrayBin()
 			cores := probe.DetectAllCores(probe.DetectOptions{
 				ExplicitBin:     s.probeCoreBin,
-				ExplicitXrayBin: s.probeXrayBin,
+				ExplicitXrayBin: xrayBin,
 				DataDir:         s.dataDir,
 			})
 			core := cores[probe.EngineSingBox]
@@ -147,7 +148,7 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 			}
 			results := probe.TestOutbounds(r.Context(), s.probeCoreBin, targets, probe.Options{
 				CoreBin: s.probeCoreBin,
-				XrayBin: s.probeXrayBin,
+				XrayBin: xrayBin,
 				DataDir: s.dataDir,
 				TestURL: req.TestURL,
 				Timeout: time.Duration(req.TimeoutMs) * time.Millisecond,

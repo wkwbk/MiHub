@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -449,5 +450,182 @@ func TestPanelTLSDesktopModeRefusal(t *testing.T) {
 	respRestart.Body.Close()
 	if respRestart.StatusCode != http.StatusBadRequest {
 		t.Fatalf("expected 400 in desktop mode for POST /api/system/restart, got %d", respRestart.StatusCode)
+	}
+}
+
+func TestCertReloaderConcurrentGetCertificateAndSavePanelTLS(t *testing.T) {
+	certDir := t.TempDir()
+	cert1, key1 := writeSelfSignedCertPair(t, certDir, "c1", "concurrent1.example.com")
+	cert2, key2 := writeSelfSignedCertPair(t, certDir, "c2", "concurrent2.example.com")
+
+	// 1. Lock-free CertReloader GetCertificate vs concurrent ForceReload & SetPathsAndLoad.
+	reloader, err := app.NewCertReloader(cert1, key1, 5*time.Millisecond, nil)
+	if err != nil {
+		t.Fatalf("NewCertReloader: %v", err)
+	}
+
+	var readerWG sync.WaitGroup
+	stopReaders := make(chan struct{})
+	readerErrs := make(chan error, 32)
+	for i := 0; i < 8; i++ {
+		readerWG.Add(1)
+		go func() {
+			defer readerWG.Done()
+			for {
+				select {
+				case <-stopReaders:
+					return
+				default:
+				}
+				cert, getErr := reloader.GetCertificate(&tls.ClientHelloInfo{})
+				if getErr != nil {
+					select {
+					case readerErrs <- getErr:
+					default:
+					}
+					return
+				}
+				if cert == nil || cert.Leaf == nil {
+					select {
+					case readerErrs <- os.ErrInvalid:
+					default:
+					}
+					return
+				}
+				_, _, _, _, _ = reloader.Snapshot()
+			}
+		}()
+	}
+
+	for i := 0; i < 6; i++ {
+		if _, err := reloader.ForceReload(); err != nil {
+			close(stopReaders)
+			readerWG.Wait()
+			t.Fatalf("ForceReload iter %d: %v", i, err)
+		}
+		if i%2 == 0 {
+			if _, err := reloader.SetPathsAndLoad(cert2, key2); err != nil {
+				close(stopReaders)
+				readerWG.Wait()
+				t.Fatalf("SetPathsAndLoad(2) iter %d: %v", i, err)
+			}
+		} else {
+			if _, err := reloader.SetPathsAndLoad(cert1, key1); err != nil {
+				close(stopReaders)
+				readerWG.Wait()
+				t.Fatalf("SetPathsAndLoad(1) iter %d: %v", i, err)
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if _, err := reloader.SetPathsAndLoad(cert2, key2); err != nil {
+		close(stopReaders)
+		readerWG.Wait()
+		t.Fatalf("final SetPathsAndLoad: %v", err)
+	}
+	close(stopReaders)
+	readerWG.Wait()
+	select {
+	case err := <-readerErrs:
+		t.Fatalf("concurrent reader error: %v", err)
+	default:
+	}
+	finalCert, err := reloader.GetCertificate(&tls.ClientHelloInfo{})
+	if err != nil || finalCert == nil || finalCert.Leaf == nil || finalCert.Leaf.Subject.CommonName != "concurrent2.example.com" {
+		t.Fatalf("expected final CN concurrent2.example.com, got err=%v cert=%v", err, finalCert)
+	}
+
+	// 2. Concurrent HTTPS requests + SavePanelTLS hot-swap under MasterApp.
+	instance := app.New(app.Options{
+		DataDir:           t.TempDir(),
+		ListenAddr:        "127.0.0.1:0",
+		AdminPassword:     "test-admin-password",
+		WorkerToken:       "test-worker-token",
+		TLSReloadInterval: 15 * time.Millisecond,
+	})
+	if err := instance.Start(context.Background()); err != nil {
+		t.Fatalf("app.Start: %v", err)
+	}
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = instance.Shutdown(ctx)
+	}()
+
+	addr := instance.Addr().String()
+	httpBase := "http://" + addr
+	httpsBase := "https://" + addr
+	jar, _ := cookiejar.New(nil)
+	client := newInsecureHTTPSClient(jar)
+	defer client.CloseIdleConnections()
+
+	if code, _, _ := doJSONRequest(t, client, http.MethodPost, httpBase+"/api/login", httpBase, map[string]string{
+		"password": "test-admin-password",
+	}); code != http.StatusOK {
+		t.Fatalf("login failed: %d", code)
+	}
+	if _, err := instance.SavePanelTLS(context.Background(), true, cert1, key1); err != nil {
+		t.Fatalf("SavePanelTLS enable: %v", err)
+	}
+	if code, _, _ := doJSONRequest(t, client, http.MethodPost, httpBase+"/api/system/restart", httpBase, map[string]any{}); code != http.StatusOK {
+		t.Fatalf("restart to HTTPS failed: %d", code)
+	}
+
+	deadline := time.Now().Add(4 * time.Second)
+	for time.Now().Before(deadline) {
+		resp, reqErr := client.Get(httpsBase + "/api/health")
+		if reqErr == nil {
+			resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				break
+			}
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+
+	var tlsWG sync.WaitGroup
+	stopTLS := make(chan struct{})
+	tlsErrs := make(chan error, 8)
+	for i := 0; i < 4; i++ {
+		tlsWG.Add(1)
+		go func() {
+			defer tlsWG.Done()
+			c := newInsecureHTTPSClient(nil)
+			defer c.CloseIdleConnections()
+			for {
+				select {
+				case <-stopTLS:
+					return
+				default:
+				}
+				resp, reqErr := c.Get(httpsBase + "/api/health")
+				if reqErr != nil {
+					select {
+					case tlsErrs <- reqErr:
+					default:
+					}
+					return
+				}
+				resp.Body.Close()
+			}
+		}()
+	}
+
+	res, err := instance.SavePanelTLS(context.Background(), true, cert2, key2)
+	if err != nil || !res.AppliedImmediately {
+		close(stopTLS)
+		tlsWG.Wait()
+		t.Fatalf("SavePanelTLS hot-swap failed: res=%+v err=%v", res, err)
+	}
+	close(stopTLS)
+	tlsWG.Wait()
+	select {
+	case err := <-tlsErrs:
+		t.Fatalf("concurrent HTTPS request error during SavePanelTLS: %v", err)
+	default:
+	}
+
+	if cn := dialPeerCN(t, addr); cn != "concurrent2.example.com" {
+		t.Fatalf("expected peer CN concurrent2.example.com after concurrent SavePanelTLS, got %q", cn)
 	}
 }

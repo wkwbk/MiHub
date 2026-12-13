@@ -193,6 +193,7 @@ type CertReloader struct {
 	lastReloadAt   time.Time
 	lastError      string
 	reloadInterval time.Duration
+	checking       bool
 	logger         *log.Logger
 }
 
@@ -221,9 +222,10 @@ func (r *CertReloader) TLSConfig() *tls.Config {
 }
 
 // GetCertificate satisfies tls.Config.GetCertificate with throttled stat-based hot reload.
+// Disk stat/read/parse runs outside r.mu so concurrent TLS handshakes are never blocked by I/O.
 func (r *CertReloader) GetCertificate(_ *tls.ClientHelloInfo) (*tls.Certificate, error) {
 	r.mu.RLock()
-	if r.cachedCert != nil && time.Since(r.lastCheckAt) < r.reloadInterval {
+	if r.cachedCert != nil && (time.Since(r.lastCheckAt) < r.reloadInterval || r.checking) {
 		cert := r.cachedCert
 		r.mu.RUnlock()
 		return cert, nil
@@ -231,33 +233,102 @@ func (r *CertReloader) GetCertificate(_ *tls.ClientHelloInfo) (*tls.Certificate,
 	r.mu.RUnlock()
 
 	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.cachedCert != nil && time.Since(r.lastCheckAt) < r.reloadInterval {
-		return r.cachedCert, nil
+	if r.cachedCert != nil && (time.Since(r.lastCheckAt) < r.reloadInterval || r.checking) {
+		cert := r.cachedCert
+		r.mu.Unlock()
+		return cert, nil
 	}
-	r.lastCheckAt = time.Now()
+	r.checking = true
+	certFile := r.certFile
+	keyFile := r.keyFile
+	hasCached := r.cachedCert != nil
+	prevCertMod := r.certMod
+	prevKeyMod := r.keyMod
+	prevCertSize := r.certSize
+	prevKeySize := r.keySize
+	r.mu.Unlock()
 
-	if err := r.reloadIfChangedLocked(false); err != nil {
-		r.lastError = err.Error()
+	changed, pair, info, cStat, kStat, loadErr := loadPanelCertIfChanged(
+		certFile, keyFile, false, hasCached, prevCertMod, prevKeyMod, prevCertSize, prevKeySize,
+	)
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.checking = false
+	now := time.Now()
+	r.lastCheckAt = now
+	if r.certFile != certFile || r.keyFile != keyFile {
+		if r.cachedCert != nil {
+			return r.cachedCert, nil
+		}
+		if loadErr != nil {
+			return nil, loadErr
+		}
+		return pair, nil
+	}
+	if loadErr != nil {
+		r.lastError = loadErr.Error()
 		if r.logger != nil {
-			r.logger.Printf("[master] TLS certificate auto-reload warning (keeping cached certificate): %v", err)
+			r.logger.Printf("[master] TLS certificate auto-reload warning (keeping cached certificate): %v", loadErr)
 		}
 		if r.cachedCert != nil {
 			return r.cachedCert, nil
 		}
-		return nil, err
+		return nil, loadErr
+	}
+	if changed {
+		r.cachedCert = pair
+		r.certInfo = info
+		r.certMod = cStat.ModTime()
+		r.keyMod = kStat.ModTime()
+		r.certSize = cStat.Size()
+		r.keySize = kStat.Size()
+		r.lastReloadAt = now.UTC()
+		r.lastError = ""
+		if r.logger != nil {
+			r.logger.Printf("[master] reloaded panel TLS certificate (subject=%q, notAfter=%s)", info.Subject, info.NotAfter)
+		}
 	}
 	return r.cachedCert, nil
 }
 
 // ForceReload immediately reads cert/key files from disk and replaces the cached certificate on success.
 func (r *CertReloader) ForceReload() (*api.PanelTLSCertInfo, error) {
+	r.mu.RLock()
+	certFile := r.certFile
+	keyFile := r.keyFile
+	hasCached := r.cachedCert != nil
+	prevCertMod := r.certMod
+	prevKeyMod := r.keyMod
+	prevCertSize := r.certSize
+	prevKeySize := r.keySize
+	r.mu.RUnlock()
+
+	_, pair, info, cStat, kStat, loadErr := loadPanelCertIfChanged(
+		certFile, keyFile, true, hasCached, prevCertMod, prevKeyMod, prevCertSize, prevKeySize,
+	)
+
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.lastCheckAt = time.Now()
-	if err := r.reloadIfChangedLocked(true); err != nil {
-		r.lastError = err.Error()
-		return nil, err
+	now := time.Now()
+	r.lastCheckAt = now
+	if r.certFile != certFile || r.keyFile != keyFile {
+		return cloneCertInfo(r.certInfo), nil
+	}
+	if loadErr != nil {
+		r.lastError = loadErr.Error()
+		return nil, loadErr
+	}
+	r.cachedCert = pair
+	r.certInfo = info
+	r.certMod = cStat.ModTime()
+	r.keyMod = kStat.ModTime()
+	r.certSize = cStat.Size()
+	r.keySize = kStat.Size()
+	r.lastReloadAt = now.UTC()
+	r.lastError = ""
+	if r.logger != nil {
+		r.logger.Printf("[master] reloaded panel TLS certificate (subject=%q, notAfter=%s)", info.Subject, info.NotAfter)
 	}
 	return cloneCertInfo(r.certInfo), nil
 }
@@ -306,40 +377,34 @@ func (r *CertReloader) Snapshot() (certFile, keyFile, lastReloadAt, lastError st
 	return r.certFile, r.keyFile, reloadStr, r.lastError, cloneCertInfo(r.certInfo)
 }
 
-func (r *CertReloader) reloadIfChangedLocked(force bool) error {
-	cPath, cStat, err := statRegularFile("certificate", r.certFile)
+func loadPanelCertIfChanged(
+	certFile, keyFile string,
+	force bool,
+	hasCached bool,
+	prevCertMod, prevKeyMod time.Time,
+	prevCertSize, prevKeySize int64,
+) (changed bool, pair *tls.Certificate, info *api.PanelTLSCertInfo, cStat, kStat os.FileInfo, err error) {
+	cPath, cStat, err := statRegularFile("certificate", certFile)
 	if err != nil {
-		return err
+		return false, nil, nil, nil, nil, err
 	}
-	kPath, kStat, err := statRegularFile("private key", r.keyFile)
+	kPath, kStat, err := statRegularFile("private key", keyFile)
 	if err != nil {
-		return err
+		return false, nil, nil, nil, nil, err
 	}
 
-	unchanged := r.cachedCert != nil &&
-		cStat.ModTime().Equal(r.certMod) && cStat.Size() == r.certSize &&
-		kStat.ModTime().Equal(r.keyMod) && kStat.Size() == r.keySize
+	unchanged := hasCached &&
+		cStat.ModTime().Equal(prevCertMod) && cStat.Size() == prevCertSize &&
+		kStat.ModTime().Equal(prevKeyMod) && kStat.Size() == prevKeySize
 	if !force && unchanged {
-		return nil
+		return false, nil, nil, cStat, kStat, nil
 	}
 
-	pair, info, err := ValidateCertKeyFiles(cPath, kPath)
+	pair, info, err = ValidateCertKeyFiles(cPath, kPath)
 	if err != nil {
-		return err
+		return false, nil, nil, cStat, kStat, err
 	}
-
-	r.cachedCert = pair
-	r.certInfo = info
-	r.certMod = cStat.ModTime()
-	r.keyMod = kStat.ModTime()
-	r.certSize = cStat.Size()
-	r.keySize = kStat.Size()
-	r.lastReloadAt = time.Now().UTC()
-	r.lastError = ""
-	if r.logger != nil {
-		r.logger.Printf("[master] reloaded panel TLS certificate (subject=%q, notAfter=%s)", info.Subject, info.NotAfter)
-	}
-	return nil
+	return true, pair, info, cStat, kStat, nil
 }
 
 // acceptPump decouples the underlying TCP listener from http.Server generations so HTTP <-> HTTPS swaps
@@ -589,8 +654,10 @@ func (a *MasterApp) SavePanelTLS(ctx context.Context, enabled bool, certFile, ke
 			return api.PanelTLSUpdateResult{}, err
 		}
 		a.mu.Lock()
-		a.activeCertFile = certPath
-		a.activeKeyFile = keyPath
+		if a.certReloader == reloader {
+			a.activeCertFile = certPath
+			a.activeKeyFile = keyPath
+		}
 		a.mu.Unlock()
 		return api.PanelTLSUpdateResult{
 			AppliedImmediately: true,

@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
 
 const (
@@ -136,15 +138,13 @@ func (a *App) takeCaddySnapshot() caddySnapshot {
 
 func (s caddySnapshot) restore() {
 	if s.hadCaddyfile {
-		_ = os.MkdirAll(filepath.Dir(s.caddyfilePath), 0o755)
-		_ = os.WriteFile(s.caddyfilePath, s.caddyfileBytes, 0o644)
+		_ = releaseutil.AtomicWriteFile(s.caddyfilePath, s.caddyfileBytes, 0o644)
 	} else {
 		_ = os.Remove(s.caddyfilePath)
 	}
 
 	if s.hadSnippet {
-		_ = os.MkdirAll(s.snippetDir, 0o755)
-		_ = os.WriteFile(s.snippetPath, s.snippetBytes, 0o644)
+		_ = releaseutil.AtomicWriteFile(s.snippetPath, s.snippetBytes, 0o644)
 	} else {
 		_ = os.Remove(s.snippetPath)
 		if !s.hadSnippetDir {
@@ -178,7 +178,7 @@ func (a *App) ApplyCaddyManagedBlock(blockBody, mode string) error {
 	}
 	snippetContent := "# Managed by MiHub (do not edit manually; managed via 'mihub https')\n" +
 		strings.TrimRight(blockBody, "\r\n") + "\n"
-	if err := os.WriteFile(snippetFile, []byte(snippetContent), 0o644); err != nil {
+	if err := releaseutil.AtomicWriteFile(snippetFile, []byte(snippetContent), 0o644); err != nil {
 		snap.restore()
 		return err
 	}
@@ -203,7 +203,7 @@ func (a *App) ApplyCaddyManagedBlock(blockBody, mode string) error {
 		candidate = b.String()
 	}
 
-	if err := os.WriteFile(caddyfile, []byte(candidate), 0o644); err != nil {
+	if err := releaseutil.AtomicWriteFile(caddyfile, []byte(candidate), 0o644); err != nil {
 		snap.restore()
 		return err
 	}
@@ -258,7 +258,7 @@ func (a *App) RemoveMihubCaddyConfig() error {
 	cleaned := ""
 	if snap.hadCaddyfile {
 		cleaned = StripMihubCaddyImport(string(snap.caddyfileBytes))
-		if err := os.WriteFile(caddyfile, []byte(cleaned), 0o644); err != nil {
+		if err := releaseutil.AtomicWriteFile(caddyfile, []byte(cleaned), 0o644); err != nil {
 			snap.restore()
 			return err
 		}

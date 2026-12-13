@@ -192,18 +192,12 @@ func (s *MasterServer) maybeTriggerWorkerDDNSLocked(wk *protocol.WorkerInfo, now
 	}
 	s.ddnsLastAttempt[wk.ID] = now
 
-	parentCtx := s.sessionCtx
-	if parentCtx == nil {
-		parentCtx = context.Background()
-	}
 	wid := wk.ID
-	go func() {
-		ctx, cancel := context.WithTimeout(parentCtx, 25*time.Second)
-		defer cancel()
+	s.launchBackgroundTaskLocked(25*time.Second, func(ctx context.Context) {
 		if _, err := s.syncWorkerDDNS(ctx, wid, false); err != nil {
 			log.Printf("[master-ddns] warn: auto-sync for worker %s failed: %v", wid, err)
 		}
-	}()
+	})
 }
 
 func (s *MasterServer) handleWorkerDDNS(w http.ResponseWriter, r *http.Request, workerID, action string) {

@@ -392,6 +392,8 @@ func (s *MasterServer) handleMasterCertUpload(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	prevCertPEM, prevKeyPEM, prevReadErr := certMgr.ReadCertPEM(domain)
+
 	info, err := certMgr.InstallCertPEM(domain, certBytes, keyBytes)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -409,6 +411,13 @@ func (s *MasterServer) handleMasterCertUpload(w http.ResponseWriter, r *http.Req
 		s.state.ManagedCerts = make(map[string]*managedCertRecord)
 	}
 	existing := s.state.ManagedCerts[domain]
+	var prevMeta *managedCertRecord
+	if existing != nil {
+		metaCopy := *existing
+		metaCopy.Domains = append([]string(nil), existing.Domains...)
+		metaCopy.TargetWorkerIDs = append([]string(nil), existing.TargetWorkerIDs...)
+		prevMeta = &metaCopy
+	}
 	var targets []string
 	if existing != nil {
 		targets = append([]string(nil), existing.TargetWorkerIDs...)
@@ -435,6 +444,18 @@ func (s *MasterServer) handleMasterCertUpload(w http.ResponseWriter, r *http.Req
 		}
 	}
 	if !s.persistOrAbortLocked(w, r) {
+		s.mu.Lock()
+		if prevMeta != nil {
+			s.state.ManagedCerts[domain] = prevMeta
+		} else {
+			delete(s.state.ManagedCerts, domain)
+		}
+		s.mu.Unlock()
+		if prevReadErr == nil && len(prevCertPEM) > 0 && len(prevKeyPEM) > 0 {
+			_, _ = certMgr.InstallCertPEM(domain, prevCertPEM, prevKeyPEM)
+		} else {
+			_ = certMgr.DeleteCert(domain)
+		}
 		return
 	}
 	s.mu.Unlock()
@@ -761,19 +782,37 @@ func (s *MasterServer) handleMasterCertDelete(w http.ResponseWriter, r *http.Req
 			return
 		}
 	}
-	if err := certMgr.DeleteCert(domain); err != nil {
-		writeInternalError(w, http.StatusInternalServerError, "cloudflare.delete_cert", err, "删除证书文件失败")
-		return
-	}
+	if hasMeta {
+		s.mu.Lock()
+		var prevMeta *managedCertRecord
+		if s.state.ManagedCerts != nil {
+			if existing := s.state.ManagedCerts[domain]; existing != nil {
+				prevMeta = existing
+				delete(s.state.ManagedCerts, domain)
+			}
+		}
+		if !s.persistOrAbortLocked(w, r) {
+			if prevMeta != nil {
+				s.mu.Lock()
+				if s.state.ManagedCerts == nil {
+					s.state.ManagedCerts = make(map[string]*managedCertRecord)
+				}
+				s.state.ManagedCerts[domain] = prevMeta
+				s.mu.Unlock()
+			}
+			return
+		}
+		s.mu.Unlock()
 
-	s.mu.Lock()
-	if s.state.ManagedCerts != nil {
-		delete(s.state.ManagedCerts, domain)
+		if err := certMgr.DeleteCert(domain); err != nil {
+			log.Printf("[master] warn: delete cert files for %s after DB commit failed: %v", domain, err)
+		}
+	} else {
+		if err := certMgr.DeleteCert(domain); err != nil {
+			writeInternalError(w, http.StatusInternalServerError, "cloudflare.delete_cert", err, "删除证书文件失败")
+			return
+		}
 	}
-	if !s.persistOrAbortLocked(w, r) {
-		return
-	}
-	s.mu.Unlock()
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,

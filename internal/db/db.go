@@ -188,12 +188,31 @@ func (d *DB) BackupTo(ctx context.Context, destPath string) error {
 	if err := os.MkdirAll(filepath.Dir(absDest), 0o755); err != nil {
 		return fmt.Errorf("create backup dir: %w", err)
 	}
-	if err := os.Remove(absDest); err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("remove existing backup target: %w", err)
-	}
-	if _, err := d.Writer.ExecContext(ctx, `VACUUM INTO ?`, absDest); err != nil {
+	tmpPath := fmt.Sprintf("%s.tmp.%d", absDest, time.Now().UnixNano())
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+	if _, err := d.Writer.ExecContext(ctx, `VACUUM INTO ?`, tmpPath); err != nil {
 		return fmt.Errorf("vacuum into %q: %w", absDest, err)
 	}
+	f, err := os.Open(tmpPath)
+	if err != nil {
+		return fmt.Errorf("open vacuum backup %q: %w", tmpPath, err)
+	}
+	if syncErr := f.Sync(); syncErr != nil {
+		_ = f.Close()
+		return fmt.Errorf("sync vacuum backup %q: %w", tmpPath, syncErr)
+	}
+	if closeErr := f.Close(); closeErr != nil {
+		return fmt.Errorf("close vacuum backup %q: %w", tmpPath, closeErr)
+	}
+	if err := os.Rename(tmpPath, absDest); err != nil {
+		return fmt.Errorf("replace backup %q: %w", absDest, err)
+	}
+	cleanup = false
 	return nil
 }
 
@@ -210,9 +229,11 @@ func (d *DB) Close() error {
 			}
 		}
 		if d.Writer != nil {
-			if _, err := d.Writer.Exec(`PRAGMA wal_checkpoint(TRUNCATE);`); err != nil {
+			chkCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			if _, err := d.Writer.ExecContext(chkCtx, `PRAGMA wal_checkpoint(TRUNCATE);`); err != nil {
 				errs = append(errs, fmt.Sprintf("wal_checkpoint: %v", err))
 			}
+			cancel()
 			if err := d.Writer.Close(); err != nil {
 				errs = append(errs, fmt.Sprintf("close writer: %v", err))
 			}

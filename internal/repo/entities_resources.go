@@ -268,74 +268,121 @@ func (r *DataRepo) GetNodesByIDs(ctx context.Context, ids []string) (map[string]
 	if len(unique) == 0 {
 		return out, nil
 	}
-	placeholders := strings.TrimRight(strings.Repeat("?,", len(unique)), ",")
-	args := make([]any, len(unique))
-	for i, id := range unique {
-		args[i] = id
-	}
-	rows, err := r.db.Reader.QueryContext(ctx, fmt.Sprintf(`SELECT id, data FROM nodes WHERE id IN (%s)`, placeholders), args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id, raw string
-		if err := rows.Scan(&id, &raw); err != nil {
+	for _, chunk := range chunkStrings(unique, defaultSQLInChunkSize) {
+		placeholders, args := sqlInClause(nil, chunk)
+		rows, err := r.db.Reader.QueryContext(ctx, fmt.Sprintf(`SELECT id, data FROM nodes WHERE id IN (%s)`, placeholders), args...)
+		if err != nil {
 			return nil, err
 		}
-		var m map[string]any
-		if json.Unmarshal([]byte(raw), &m) == nil && m != nil {
-			out[id] = m
+		for rows.Next() {
+			var id, raw string
+			if err := rows.Scan(&id, &raw); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			var m map[string]any
+			if json.Unmarshal([]byte(raw), &m) == nil && m != nil {
+				out[id] = m
+			}
 		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		rows.Close()
 	}
 	return out, nil
 }
 
-// BatchUpdateNodeRuntime updates probe/network runtime objects on manual nodes without incrementing config_version.
+// BatchUpdateNodeRuntime updates probe/network runtime objects on manual nodes using JSON1 without incrementing config_version.
 func (r *DataRepo) BatchUpdateNodeRuntime(ctx context.Context, updates []NodeRuntimePatch) error {
 	if len(updates) == 0 {
 		return nil
 	}
 	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		var stmtBoth, stmtProbeOnly, stmtNetworkOnly *sql.Stmt
+		defer func() {
+			if stmtBoth != nil {
+				_ = stmtBoth.Close()
+			}
+			if stmtProbeOnly != nil {
+				_ = stmtProbeOnly.Close()
+			}
+			if stmtNetworkOnly != nil {
+				_ = stmtNetworkOnly.Close()
+			}
+		}()
+
 		for _, u := range updates {
-			if strings.TrimSpace(u.ID) == "" || (u.Probe == nil && u.Network == nil) {
+			id := strings.TrimSpace(u.ID)
+			if id == "" || (u.Probe == nil && u.Network == nil) {
 				continue
 			}
-			var raw string
-			err := tx.QueryRowContext(txCtx, `SELECT data FROM nodes WHERE id = ?`, u.ID).Scan(&raw)
-			if errors.Is(err, sql.ErrNoRows) {
-				continue
-			}
-			if err != nil {
-				return err
-			}
-			m := make(map[string]any)
-			if err := json.Unmarshal([]byte(raw), &m); err != nil {
-				continue
-			}
-			for _, legacyKey := range []string{"latency", "status", "latencyMode", "lastTestedAt"} {
-				delete(m, legacyKey)
-			}
-			if u.Probe != nil {
-				m["probe"] = u.Probe
-			}
-			if u.Network != nil {
-				m["network"] = u.Network
-			}
-			nextRaw, err := json.Marshal(m)
-			if err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(
-				txCtx,
-				`UPDATE nodes SET data = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
-				string(nextRaw),
-				u.ID,
-			); err != nil {
-				return err
+			switch {
+			case u.Probe != nil && u.Network != nil:
+				probeJSON, err := json.Marshal(u.Probe)
+				if err != nil {
+					return err
+				}
+				netJSON, err := json.Marshal(u.Network)
+				if err != nil {
+					return err
+				}
+				if stmtBoth == nil {
+					stmtBoth, err = tx.PrepareContext(
+						txCtx,
+						`UPDATE nodes
+						 SET data = json_set(json_remove(data, '$.latency', '$.status', '$.latencyMode', '$.lastTestedAt'), '$.probe', json(?), '$.network', json(?)),
+						     updated_at = CURRENT_TIMESTAMP
+						 WHERE id = ? AND json_valid(data)`,
+					)
+					if err != nil {
+						return err
+					}
+				}
+				if _, err := stmtBoth.ExecContext(txCtx, string(probeJSON), string(netJSON), u.ID); err != nil {
+					return err
+				}
+			case u.Probe != nil:
+				probeJSON, err := json.Marshal(u.Probe)
+				if err != nil {
+					return err
+				}
+				if stmtProbeOnly == nil {
+					stmtProbeOnly, err = tx.PrepareContext(
+						txCtx,
+						`UPDATE nodes
+						 SET data = json_set(json_remove(data, '$.latency', '$.status', '$.latencyMode', '$.lastTestedAt'), '$.probe', json(?)),
+						     updated_at = CURRENT_TIMESTAMP
+						 WHERE id = ? AND json_valid(data)`,
+					)
+					if err != nil {
+						return err
+					}
+				}
+				if _, err := stmtProbeOnly.ExecContext(txCtx, string(probeJSON), u.ID); err != nil {
+					return err
+				}
+			case u.Network != nil:
+				netJSON, err := json.Marshal(u.Network)
+				if err != nil {
+					return err
+				}
+				if stmtNetworkOnly == nil {
+					stmtNetworkOnly, err = tx.PrepareContext(
+						txCtx,
+						`UPDATE nodes
+						 SET data = json_set(json_remove(data, '$.latency', '$.status', '$.latencyMode', '$.lastTestedAt'), '$.network', json(?)),
+						     updated_at = CURRENT_TIMESTAMP
+						 WHERE id = ? AND json_valid(data)`,
+					)
+					if err != nil {
+						return err
+					}
+				}
+				if _, err := stmtNetworkOnly.ExecContext(txCtx, string(netJSON), u.ID); err != nil {
+					return err
+				}
 			}
 		}
 		return nil

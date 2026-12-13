@@ -611,6 +611,7 @@ func renderWorkerEnvFile(opts workerInstallOptions, workerID, publicHost string,
 		Region:        opts.Region,
 		PublicHost:    publicHost,
 		GitHubProxy:   opts.GitHubProxy,
+		Repo:          opts.Repo,
 		DryRun:        opts.DryRun,
 		Paths:         p,
 	})
@@ -725,7 +726,7 @@ func (c *workerCLI) cmdInstall(args []string) error {
 	}
 	readOnlyHome := pathUnderHomeDir(opts.TLSCert) || pathUnderHomeDir(opts.TLSKey)
 	unit := renderWorkerUnitFile(c.Paths.WorkerEtcDir, c.Paths.WorkerBin, readOnlyHome)
-	if err := os.WriteFile(filepath.Join(c.Paths.SystemdDir, "mihub-worker.service"), []byte(unit), 0o644); err != nil {
+	if err := releaseutil.AtomicWriteFile(filepath.Join(c.Paths.SystemdDir, "mihub-worker.service"), []byte(unit), 0o644); err != nil {
 		return err
 	}
 

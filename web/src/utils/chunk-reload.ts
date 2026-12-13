@@ -36,7 +36,7 @@ export function shouldReloadForChunkError(): boolean {
   try {
     if (sessionStorage.getItem(RELOAD_KEY) === '1') return false;
     sessionStorage.setItem(RELOAD_KEY, '1');
-    return true;
+    return sessionStorage.getItem(RELOAD_KEY) === '1';
   } catch (error) {
     console.warn('[Chunk Reload] sessionStorage unavailable, skip auto reload:', error);
     return false;

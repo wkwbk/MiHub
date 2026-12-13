@@ -105,7 +105,27 @@ func (s *SingboxSupervisor) ApplyConfig(configJSON string) error {
 	return s.applyValidatedConfig(b, resolved)
 }
 
+// PreflightConfig resolves local self-signed certs and validates sing-box config without mutating the running process.
+func (s *SingboxSupervisor) PreflightConfig(configJSON string) error {
+	s.applyMu.Lock()
+	defer s.applyMu.Unlock()
+	if strings.TrimSpace(configJSON) == "" {
+		return nil
+	}
+	resolved, err := selfsigned.ResolveInConfig(configJSON, s.certsDir)
+	if err != nil {
+		s.mu.Lock()
+		s.lastError = err.Error()
+		s.mu.Unlock()
+		appendLogLine(s.logs, "[worker] sing-box self-signed cert setup failed: "+err.Error())
+		return err
+	}
+	return s.preflightConfig(s.procBinding(), resolved)
+}
+
 func (s *SingboxSupervisor) Restart() error {
+	s.applyMu.Lock()
+	defer s.applyMu.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -203,7 +223,12 @@ func (s *SingboxSupervisor) UpgradeSingbox(ctx context.Context, proxyPrefix stri
 		return "", err
 	}
 
-	tmpBin := targetPath + ".new"
+	tmpF, err := os.CreateTemp(filepath.Dir(targetPath), filepath.Base(targetPath)+".new.*")
+	if err != nil {
+		return "", err
+	}
+	tmpBin := tmpF.Name()
+	_ = tmpF.Close()
 	if isZip {
 		if err := releaseutil.ExtractFileFromZip(tmpArchPath, wantBin, tmpBin, 0o755, 0); err != nil {
 			_ = os.Remove(tmpBin)
@@ -215,9 +240,16 @@ func (s *SingboxSupervisor) UpgradeSingbox(ctx context.Context, proxyPrefix stri
 			return "", err
 		}
 	}
+	if f, oErr := os.Open(tmpBin); oErr == nil {
+		_ = f.Sync()
+		_ = f.Close()
+	}
 
-	if err := s.swapBinaryAndRestart(s.procBinding(), tmpBin, targetPath, "replace sing-box binary failed", "upgraded sing-box but failed restart"); err != nil {
-		return "", err
+	s.applyMu.Lock()
+	swapErr := s.swapBinaryAndRestart(s.procBinding(), tmpBin, targetPath, "replace sing-box binary failed", "upgraded sing-box but failed restart")
+	s.applyMu.Unlock()
+	if swapErr != nil {
+		return "", swapErr
 	}
 
 	_, ver := s.Installed()

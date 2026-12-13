@@ -324,6 +324,7 @@ export interface ClientSpec {
   resetDay?: number;
   lastResetAt?: number;
   maxOnlineIps?: number;
+  quotaDisabled?: boolean;
   online?: boolean;
   up?: number;
   down?: number;
@@ -685,6 +686,7 @@ export interface ObservatoryConfig {
 
 export interface RouteTestRequest {
   workerId: string;
+  core?: string;
   domain?: string;
   ip?: string;
   port?: number;
@@ -784,6 +786,7 @@ export interface InboundSpec {
   relayTargetWorkerId?: string;
   relayLandingInboundId?: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface OutboundSpec {
@@ -795,6 +798,7 @@ export interface OutboundSpec {
   domainStrategy?: string;
   sourceUri?: string;
   settings?: Record<string, unknown>;
+  streamSettings?: StreamSettings;
   lastTest?: OutboundTestResult;
   createdAt?: string;
 }
@@ -823,7 +827,7 @@ export interface ProbeResult {
   ok: boolean;
   latencyMs: number;
   mode: string;
-  probeMode?: 'core' | 'tcp-fallback';
+  probeMode?: 'core' | 'tcp-fallback' | 'unsupported';
   coreEngine?: string;
   exitIp?: string;
   country?: string;

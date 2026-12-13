@@ -346,22 +346,57 @@ func deleteNodeCachesInTx(txCtx context.Context, tx *sql.Tx, preserveKeys map[st
 		n, _ := res.RowsAffected()
 		return n, nil
 	}
-	placeholders := make([]string, 0, len(preserveKeys))
-	args := make([]any, 0, len(preserveKeys))
-	for k := range preserveKeys {
-		placeholders = append(placeholders, "?")
-		args = append(args, k)
+	if len(preserveKeys) <= defaultSQLInChunkSize {
+		placeholders := make([]string, 0, len(preserveKeys))
+		args := make([]any, 0, len(preserveKeys))
+		for k := range preserveKeys {
+			placeholders = append(placeholders, "?")
+			args = append(args, k)
+		}
+		q := fmt.Sprintf(
+			`DELETE FROM cache WHERE key GLOB 'node_cache_*' AND key NOT IN (%s)`,
+			strings.Join(placeholders, ","),
+		)
+		res, err := tx.ExecContext(txCtx, q, args...)
+		if err != nil {
+			return 0, err
+		}
+		n, _ := res.RowsAffected()
+		return n, nil
 	}
-	q := fmt.Sprintf(
-		`DELETE FROM cache WHERE key GLOB 'node_cache_*' AND key NOT IN (%s)`,
-		strings.Join(placeholders, ","),
-	)
-	res, err := tx.ExecContext(txCtx, q, args...)
+
+	rows, err := tx.QueryContext(txCtx, `SELECT key FROM cache WHERE key GLOB 'node_cache_*'`)
 	if err != nil {
 		return 0, err
 	}
-	n, _ := res.RowsAffected()
-	return n, nil
+	var toDelete []string
+	for rows.Next() {
+		var k string
+		if sErr := rows.Scan(&k); sErr != nil {
+			_ = rows.Close()
+			return 0, sErr
+		}
+		if _, keep := preserveKeys[k]; !keep {
+			toDelete = append(toDelete, k)
+		}
+	}
+	if rErr := rows.Err(); rErr != nil {
+		_ = rows.Close()
+		return 0, rErr
+	}
+	_ = rows.Close()
+
+	var total int64
+	for _, chunk := range chunkStrings(toDelete, defaultSQLInChunkSize) {
+		ph, args := sqlInClause(nil, chunk)
+		res, execErr := tx.ExecContext(txCtx, fmt.Sprintf(`DELETE FROM cache WHERE key IN (%s)`, ph), args...)
+		if execErr != nil {
+			return total, execErr
+		}
+		n, _ := res.RowsAffected()
+		total += n
+	}
+	return total, nil
 }
 
 // DeleteNodeCaches clears all node_cache_* entries except any keys explicitly listed in preserveKeys.

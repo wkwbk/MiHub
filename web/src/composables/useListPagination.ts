@@ -42,7 +42,8 @@ export function useListPagination<T>(itemsRef: Ref<T[]>, options: UseListPaginat
   const paginatedItems = computed<T[]>(() => {
     const list = itemsRef.value || [];
     if (itemsPerPage.value === -1) return list;
-    const start = (currentPage.value - 1) * itemsPerPage.value;
+    const safePage = Math.min(Math.max(currentPage.value, 1), totalPages.value);
+    const start = (safePage - 1) * itemsPerPage.value;
     const end = start + itemsPerPage.value;
     return list.slice(start, end);
   });

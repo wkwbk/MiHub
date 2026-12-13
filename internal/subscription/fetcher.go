@@ -504,15 +504,7 @@ type cachedSubNodesPayload struct {
 	FilterFingerprint string           `json:"filterFingerprint,omitempty"`
 }
 
-var (
-	subFetchInflightMu  sync.Mutex
-	subFetchInflightMap = make(map[string]*subFetchFlight)
-)
-
-type subFetchFlight struct {
-	done chan struct{}
-	res  FetchSubscriptionResult
-}
+var subFetchGroup netutil.Singleflight[FetchSubscriptionResult]
 
 func computeFilterFingerprint(sub map[string]any) string {
 	if sub == nil {
@@ -566,27 +558,13 @@ func ResolveSubscriptionWithCache(
 	curFingerprint := computeFilterFingerprint(sub)
 
 	if !opts.ForceRefresh && id != "" {
-		subFetchInflightMu.Lock()
-		if existing, active := subFetchInflightMap[cacheKey]; active {
-			subFetchInflightMu.Unlock()
-			select {
-			case <-existing.done:
-				return existing.res
-			case <-ctx.Done():
-				return FetchSubscriptionResult{ID: id, Error: ctx.Err().Error(), HTTPStatus: http.StatusGatewayTimeout}
-			}
+		sfKey := fmt.Sprintf("%p:%s", cacheRepo, cacheKey)
+		res, _, err := subFetchGroup.Do(ctx, sfKey, 30*time.Second, func(leaderCtx context.Context) (FetchSubscriptionResult, error) {
+			return resolveSubscriptionWithCacheInner(leaderCtx, cacheRepo, dataRepo, sub, opts, id, enableNodeCache, cacheKey, curFingerprint), nil
+		})
+		if err != nil {
+			return FetchSubscriptionResult{ID: id, Error: err.Error(), HTTPStatus: http.StatusGatewayTimeout}
 		}
-		flight := &subFetchFlight{done: make(chan struct{})}
-		subFetchInflightMap[cacheKey] = flight
-		subFetchInflightMu.Unlock()
-		defer func() {
-			subFetchInflightMu.Lock()
-			delete(subFetchInflightMap, cacheKey)
-			subFetchInflightMu.Unlock()
-			close(flight.done)
-		}()
-		res := resolveSubscriptionWithCacheInner(ctx, cacheRepo, dataRepo, sub, opts, id, enableNodeCache, cacheKey, curFingerprint)
-		flight.res = res
 		return res
 	}
 	return resolveSubscriptionWithCacheInner(ctx, cacheRepo, dataRepo, sub, opts, id, enableNodeCache, cacheKey, curFingerprint)

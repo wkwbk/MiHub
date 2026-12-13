@@ -14,7 +14,7 @@ import (
 	"golang.org/x/net/http2/h2c"
 )
 
-func TestParseStatsOutputJSONAndLegacy(t *testing.T) {
+func TestParseStatsOutputJSON(t *testing.T) {
 	jsonRaw := []byte(`{
 		"stat": [
 			{"name": "user>>>alice>>>traffic>>>uplink", "value": "1024"},
@@ -36,22 +36,8 @@ func TestParseStatsOutputJSONAndLegacy(t *testing.T) {
 		t.Fatalf("unexpected inbound traffic: %+v", rep.Inbounds["vless-443"])
 	}
 
-	legacyRaw := []byte(`
-stat: <
-  name: "user>>>bob>>>traffic>>>uplink"
-  value: 500
->
-stat: <
-  name: "user>>>bob>>>traffic>>>downlink"
-  value: 1500
->
-`)
-	rep2, err := ParseStatsOutput(legacyRaw)
-	if err != nil {
-		t.Fatalf("ParseStatsOutput legacy failed: %v", err)
-	}
-	if rep2.Users["bob"].Up != 500 || rep2.Users["bob"].Down != 1500 {
-		t.Fatalf("unexpected legacy user bob traffic: %+v", rep2.Users["bob"])
+	if _, err := ParseStatsOutput([]byte(`stat: < name: "user>>>bob>>>traffic>>>uplink" value: 500 >`)); err == nil {
+		t.Fatalf("expected non-JSON legacy output to be rejected")
 	}
 }
 
@@ -157,7 +143,7 @@ func TestQueryXrayStatsGRPC(t *testing.T) {
 
 	addr := strings.TrimPrefix(h2Srv.URL, "http://")
 
-	rep, err := QueryXrayStats(context.Background(), "nonexistent-xray-bin", addr)
+	rep, err := QueryXrayStats(context.Background(), addr)
 	if err != nil {
 		t.Fatalf("QueryXrayStats gRPC failed: %v", err)
 	}
@@ -169,13 +155,13 @@ func TestQueryXrayStatsGRPC(t *testing.T) {
 	}
 
 	mode = "empty"
-	repEmpty, err := QueryXrayStats(context.Background(), "nonexistent-xray-bin", addr)
+	repEmpty, err := QueryXrayStats(context.Background(), addr)
 	if err != nil || !IsEmpty(repEmpty) {
 		t.Fatalf("expected empty report without error, got rep=%+v err=%v", repEmpty, err)
 	}
 
 	mode = "err"
-	if _, err := QueryXrayStats(context.Background(), "nonexistent-xray-bin", addr); err == nil || !strings.Contains(err.Error(), "grpc status 14") {
+	if _, err := QueryXrayStats(context.Background(), addr); err == nil || !strings.Contains(err.Error(), "grpc status 14") {
 		t.Fatalf("expected grpc status 14 error, got %v", err)
 	}
 }

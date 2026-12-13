@@ -30,9 +30,10 @@ func testWorkerHeartbeatSnapshot(t *testing.T, srv *MasterServer, req protocol.W
 	nowMs := now.UnixMilli()
 
 	srv.mu.Lock()
-	snap, cmds := srv.buildWorkerHeartbeatSnapshotLocked(req.ID, req.AppliedVersion, now)
+	snap, cmds, pendingCertDomains, certMgr := srv.buildWorkerHeartbeatSnapshotNoCertIOLocked(req.ID, req.AppliedVersion, now)
 	wantLogs := srv.workerLogsWantedUntil != nil && now.Before(srv.workerLogsWantedUntil[req.ID])
 	srv.mu.Unlock()
+	cmds = hydratePendingCertCommands(req.ID, certMgr, cmds, pendingCertDomains)
 
 	var renderedConfig, renderedSingboxConfig string
 	var portHoppingRules []protocol.PortHopRule

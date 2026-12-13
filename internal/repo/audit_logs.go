@@ -66,11 +66,11 @@ func (r *AuditLogRepo) Append(ctx context.Context, entry AuditLogEntry) error {
 	if tsMs <= 0 {
 		tsMs = time.Now().UnixMilli()
 	}
-	category := strings.TrimSpace(entry.Category)
+	category := strings.ToLower(strings.TrimSpace(entry.Category))
 	if category == "" {
 		category = "system"
 	}
-	action := strings.TrimSpace(entry.Action)
+	action := strings.ToLower(strings.TrimSpace(entry.Action))
 	if action == "" {
 		action = "unknown"
 	}
@@ -78,7 +78,7 @@ func (r *AuditLogRepo) Append(ctx context.Context, entry AuditLogEntry) error {
 	if actor == "" {
 		actor = "admin"
 	}
-	status := strings.TrimSpace(entry.Status)
+	status := strings.ToLower(strings.TrimSpace(entry.Status))
 	if status == "" {
 		status = "success"
 	}
@@ -138,16 +138,16 @@ func (r *AuditLogRepo) List(ctx context.Context, opts AuditLogQueryOptions) ([]A
 	var clauses []string
 	var args []any
 	if cat := strings.TrimSpace(opts.Category); cat != "" && !strings.EqualFold(cat, "all") {
-		clauses = append(clauses, `LOWER(category) = LOWER(?)`)
-		args = append(args, cat)
+		clauses = append(clauses, `category = ?`)
+		args = append(args, strings.ToLower(cat))
 	}
 	if act := strings.TrimSpace(opts.Action); act != "" && !strings.EqualFold(act, "all") {
-		clauses = append(clauses, `LOWER(action) = LOWER(?)`)
-		args = append(args, act)
+		clauses = append(clauses, `action = ?`)
+		args = append(args, strings.ToLower(act))
 	}
 	if st := strings.TrimSpace(opts.Status); st != "" && !strings.EqualFold(st, "all") {
-		clauses = append(clauses, `LOWER(status) = LOWER(?)`)
-		args = append(args, st)
+		clauses = append(clauses, `status = ?`)
+		args = append(args, strings.ToLower(st))
 	}
 	if q := strings.TrimSpace(opts.Search); q != "" {
 		like := "%" + strings.ToLower(q) + "%"
@@ -254,6 +254,13 @@ func (r *AuditLogRepo) Prune(ctx context.Context, maxRows int, maxAge time.Durat
 func pruneAuditLogsTx(txCtx context.Context, tx *sql.Tx, maxRows int, cutoffMs int64) error {
 	if _, err := tx.ExecContext(txCtx, `DELETE FROM audit_logs WHERE timestamp < ?`, cutoffMs); err != nil {
 		return err
+	}
+	var count int
+	if err := tx.QueryRowContext(txCtx, `SELECT COUNT(*) FROM audit_logs`).Scan(&count); err != nil {
+		return err
+	}
+	if count <= maxRows {
+		return nil
 	}
 	_, err := tx.ExecContext(
 		txCtx,

@@ -814,12 +814,21 @@ export async function ensureAgentUserProfile(
   );
 }
 
+function unwrapProfileShareResponse(
+  res: { success?: boolean; data?: ProfileShareItem } | null | undefined,
+): ProfileShareItem {
+  if (!res?.data) {
+    throw new Error('Empty profile share response');
+  }
+  return res.data;
+}
+
 export async function createProfileShare(profileId: string, payload: ProfileSharePayload): Promise<ProfileShareItem> {
   const res = await api.post<{ success?: boolean; data?: ProfileShareItem }>(
     PROFILE_SHARES_PATHS.list(profileId),
     payload,
   );
-  return res.data as ProfileShareItem;
+  return unwrapProfileShareResponse(res);
 }
 
 export async function updateProfileShare(
@@ -831,21 +840,21 @@ export async function updateProfileShare(
     PROFILE_SHARES_PATHS.item(profileId, shareId),
     payload,
   );
-  return res.data as ProfileShareItem;
+  return unwrapProfileShareResponse(res);
 }
 
 export async function rotateProfileShareToken(profileId: string, shareId: string): Promise<ProfileShareItem> {
   const res = await api.post<{ success?: boolean; data?: ProfileShareItem }>(
     PROFILE_SHARES_PATHS.rotateToken(profileId, shareId),
   );
-  return res.data as ProfileShareItem;
+  return unwrapProfileShareResponse(res);
 }
 
 export async function resetProfileShareUsage(profileId: string, shareId: string): Promise<ProfileShareItem> {
   const res = await api.post<{ success?: boolean; data?: ProfileShareItem }>(
     PROFILE_SHARES_PATHS.resetUsage(profileId, shareId),
   );
-  return res.data as ProfileShareItem;
+  return unwrapProfileShareResponse(res);
 }
 
 export async function deleteProfileShare(profileId: string, shareId: string): Promise<void> {

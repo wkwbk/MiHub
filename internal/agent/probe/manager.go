@@ -160,11 +160,7 @@ func (m *CoreManager) saveConfigLocked(cfg CoreManagerConfig) error {
 	if err != nil {
 		return err
 	}
-	tmp := p + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, p)
+	return releaseutil.AtomicWriteFile(p, data, 0o600)
 }
 
 // SetGitHubConfigProvider registers a callback that returns the global GitHub token and proxy prefix.

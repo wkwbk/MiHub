@@ -4607,6 +4607,7 @@ export default {
       bufferStatus: '内存缓冲 {size}/{cap} 条 · 格式 {format}',
       empty: '当前筛选条件下暂无系统日志',
       loading: '正在加载系统日志...',
+      showMore: '加载更多 ({count})',
       copyEntry: '复制日志详情',
       copiedEntry: '已复制日志详情',
       settingsUpdated: '日志配置已更新（级别: {level}）',

@@ -171,10 +171,25 @@ func (rt *Router) fetchGithubReleaseMeta(ctx context.Context, repoSlug string, f
 		}
 	}
 
+	if forceRefresh {
+		res := rt.fetchGithubReleaseMetaUpstream(ctx, repoSlug, true, cacheKey, cached)
+		return res.data, res.cacheStatus, res.cacheControl, res.statusCode, res.errMsg
+	}
+
+	res, _, flightErr := rt.releaseFlights.Do(ctx, "gh:"+repoSlug, 15*time.Second, func(leaderCtx context.Context) (releaseFetchResult, error) {
+		return rt.fetchGithubReleaseMetaUpstream(leaderCtx, repoSlug, false, cacheKey, cached), nil
+	})
+	if flightErr != nil {
+		return nil, "", "", http.StatusGatewayTimeout, "Request canceled"
+	}
+	return res.data, res.cacheStatus, res.cacheControl, res.statusCode, res.errMsg
+}
+
+func (rt *Router) fetchGithubReleaseMetaUpstream(ctx context.Context, repoSlug string, forceRefresh bool, cacheKey string, cached releaseCacheWrap) releaseFetchResult {
 	apiURL := fmt.Sprintf("https://api.github.com/repos/%s/releases/latest", repoSlug)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
 	if err != nil {
-		return nil, "", "", http.StatusBadRequest, "Invalid GitHub release URL"
+		return releaseFetchResult{statusCode: http.StatusBadRequest, errMsg: "Invalid GitHub release URL"}
 	}
 	req.Header.Set("User-Agent", "MiHub-Proxy/1.0")
 	req.Header.Set("Accept", "application/vnd.github.v3+json")
@@ -187,27 +202,27 @@ func (rt *Router) fetchGithubReleaseMeta(ctx context.Context, repoSlug string, f
 	}))
 	if err != nil {
 		if cached.Data != nil {
-			return cached.Data, "STALE", "", http.StatusOK, ""
+			return releaseFetchResult{data: cached.Data, cacheStatus: "STALE", statusCode: http.StatusOK}
 		}
-		return nil, "", "", http.StatusBadGateway, "Upstream GitHub request failed"
+		return releaseFetchResult{statusCode: http.StatusBadGateway, errMsg: "Upstream GitHub request failed"}
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode == 403 || resp.StatusCode == 429 {
 		if cached.Data != nil {
-			return cached.Data, "STALE", "public, max-age=60", http.StatusOK, ""
+			return releaseFetchResult{data: cached.Data, cacheStatus: "STALE", cacheControl: "public, max-age=60", statusCode: http.StatusOK}
 		}
-		return map[string]any{"tag_name": nil, "rate_limited": true}, "RATE_LIMITED", "public, max-age=300", http.StatusOK, ""
+		return releaseFetchResult{data: map[string]any{"tag_name": nil, "rate_limited": true}, cacheStatus: "RATE_LIMITED", cacheControl: "public, max-age=300", statusCode: http.StatusOK}
 	}
 	if resp.StatusCode == 404 {
-		return map[string]any{"tag_name": nil, "not_found": true}, "NOT_FOUND", "public, max-age=3600", http.StatusOK, ""
+		return releaseFetchResult{data: map[string]any{"tag_name": nil, "not_found": true}, cacheStatus: "NOT_FOUND", cacheControl: "public, max-age=3600", statusCode: http.StatusOK}
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, "", "", resp.StatusCode, "GitHub API Error: " + resp.Status
+		return releaseFetchResult{statusCode: resp.StatusCode, errMsg: "GitHub API Error: " + resp.Status}
 	}
 	var raw map[string]any
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&raw); err != nil {
-		return nil, "", "", http.StatusBadGateway, "Invalid GitHub API response"
+		return releaseFetchResult{statusCode: http.StatusBadGateway, errMsg: "Invalid GitHub API response"}
 	}
 	simplified := map[string]any{
 		"tag_name":     raw["tag_name"],
@@ -225,7 +240,7 @@ func (rt *Router) fetchGithubReleaseMeta(ctx context.Context, repoSlug string, f
 	if forceRefresh {
 		cc = "no-store"
 	}
-	return simplified, "MISS", cc, http.StatusOK, ""
+	return releaseFetchResult{data: simplified, cacheStatus: "MISS", cacheControl: cc, statusCode: http.StatusOK}
 }
 
 func (rt *Router) fetchAppStoreReleaseMeta(ctx context.Context, id, country string) (data map[string]any, cacheStatus string, cacheControl string, statusCode int, errMsg string) {
@@ -239,9 +254,19 @@ func (rt *Router) fetchAppStoreReleaseMeta(ctx context.Context, id, country stri
 		}
 	}
 
+	res, _, flightErr := rt.releaseFlights.Do(ctx, "appstore:"+country+":"+id, 15*time.Second, func(leaderCtx context.Context) (releaseFetchResult, error) {
+		return rt.fetchAppStoreReleaseMetaUpstream(leaderCtx, id, country, cacheKey, cached), nil
+	})
+	if flightErr != nil {
+		return nil, "", "", http.StatusGatewayTimeout, "Request canceled"
+	}
+	return res.data, res.cacheStatus, res.cacheControl, res.statusCode, res.errMsg
+}
+
+func (rt *Router) fetchAppStoreReleaseMetaUpstream(ctx context.Context, id, country, cacheKey string, cached releaseCacheWrap) releaseFetchResult {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("https://itunes.apple.com/lookup?id=%s&country=%s", id, country), nil)
 	if err != nil {
-		return nil, "", "", http.StatusBadRequest, "Invalid App Store lookup URL"
+		return releaseFetchResult{statusCode: http.StatusBadRequest, errMsg: "Invalid App Store lookup URL"}
 	}
 	req.Header.Set("User-Agent", "MiHub-Proxy/1.0")
 	policy := rt.getOutboundPolicy()
@@ -250,22 +275,22 @@ func (rt *Router) fetchAppStoreReleaseMeta(ctx context.Context, id, country stri
 	}))
 	if err != nil {
 		if cached.Data != nil {
-			return cached.Data, "STALE", "", http.StatusOK, ""
+			return releaseFetchResult{data: cached.Data, cacheStatus: "STALE", statusCode: http.StatusOK}
 		}
-		return nil, "", "", http.StatusBadGateway, "Upstream App Store request failed"
+		return releaseFetchResult{statusCode: http.StatusBadGateway, errMsg: "Upstream App Store request failed"}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, "", "", resp.StatusCode, "App Store API Error"
+		return releaseFetchResult{statusCode: resp.StatusCode, errMsg: "App Store API Error"}
 	}
 	var parsed struct {
 		Results []map[string]any `json:"results"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&parsed); err != nil {
-		return nil, "", "", http.StatusBadGateway, "Invalid App Store API response"
+		return releaseFetchResult{statusCode: http.StatusBadGateway, errMsg: "Invalid App Store API response"}
 	}
 	if len(parsed.Results) == 0 {
-		return map[string]any{"tag_name": nil, "not_found": true}, "NOT_FOUND", "", http.StatusOK, ""
+		return releaseFetchResult{data: map[string]any{"tag_name": nil, "not_found": true}, cacheStatus: "NOT_FOUND", statusCode: http.StatusOK}
 	}
 	appItem := parsed.Results[0]
 	simplified := map[string]any{
@@ -279,7 +304,7 @@ func (rt *Router) fetchAppStoreReleaseMeta(ctx context.Context, id, country stri
 		expMs := nowMs + releaseCacheTTL.Milliseconds()
 		_ = rt.cache.PutJSON(ctx, cacheKey, releaseCacheWrap{Data: simplified, Timestamp: nowMs}, &expMs)
 	}
-	return simplified, "MISS", "no-cache", http.StatusOK, ""
+	return releaseFetchResult{data: simplified, cacheStatus: "MISS", cacheControl: "no-cache", statusCode: http.StatusOK}
 }
 
 func slimReleaseMeta(raw map[string]any) map[string]any {

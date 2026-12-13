@@ -839,62 +839,66 @@ func (r *DataRepo) BatchProfileSharesAction(ctx context.Context, profileID, acti
 
 	var affectedIDs []string
 	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		placeholders := make([]string, len(targetIDs))
-		args := make([]any, 0, len(targetIDs)+2)
-		for i, id := range targetIDs {
-			placeholders[i] = "?"
-			args = append(args, id)
-		}
-		inClause := strings.Join(placeholders, ",")
+		for _, chunk := range chunkStrings(targetIDs, defaultSQLInChunkSize) {
+			inClause, args := sqlInClause(nil, chunk)
+			rows, qErr := tx.QueryContext(
+				txCtx,
+				fmt.Sprintf(`SELECT id FROM profile_shares WHERE profile_id = ? AND id IN (%s)`, inClause),
+				append([]any{pid}, args...)...,
+			)
+			if qErr != nil {
+				return qErr
+			}
+			var chunkAffected []string
+			for rows.Next() {
+				var id string
+				if sErr := rows.Scan(&id); sErr == nil {
+					chunkAffected = append(chunkAffected, id)
+				}
+			}
+			if rErr := rows.Err(); rErr != nil {
+				_ = rows.Close()
+				return rErr
+			}
+			_ = rows.Close()
+			if len(chunkAffected) == 0 {
+				continue
+			}
+			affectedIDs = append(affectedIDs, chunkAffected...)
 
-		rows, qErr := tx.QueryContext(
-			txCtx,
-			fmt.Sprintf(`SELECT id FROM profile_shares WHERE profile_id = ? AND id IN (%s)`, inClause),
-			append([]any{pid}, args...)...,
-		)
-		if qErr != nil {
-			return qErr
-		}
-		for rows.Next() {
-			var id string
-			if sErr := rows.Scan(&id); sErr == nil {
-				affectedIDs = append(affectedIDs, id)
+			switch act {
+			case "disable":
+				updArgs := make([]any, 0, 2+len(chunk))
+				updArgs = append(updArgs, nowMs, pid)
+				updArgs = append(updArgs, args...)
+				if _, execErr := tx.ExecContext(
+					txCtx,
+					fmt.Sprintf(`UPDATE profile_shares SET enabled = 0, updated_at = ? WHERE profile_id = ? AND id IN (%s)`, inClause),
+					updArgs...,
+				); execErr != nil {
+					return execErr
+				}
+			case "delete", "clean_expired":
+				delArgs := append([]any{pid}, args...)
+				if _, execErr := tx.ExecContext(
+					txCtx,
+					fmt.Sprintf(`DELETE FROM profile_shares WHERE profile_id = ? AND id IN (%s)`, inClause),
+					delArgs...,
+				); execErr != nil {
+					return execErr
+				}
+				if _, execErr := tx.ExecContext(
+					txCtx,
+					fmt.Sprintf(`DELETE FROM profile_share_ips WHERE share_id IN (%s)`, inClause),
+					args...,
+				); execErr != nil {
+					return execErr
+				}
+			default:
+				return fmt.Errorf("unsupported batch action: %s", action)
 			}
 		}
-		_ = rows.Close()
-		if len(affectedIDs) == 0 {
-			return nil
-		}
-
-		switch act {
-		case "disable":
-			updArgs := make([]any, 0, 2+len(targetIDs))
-			updArgs = append(updArgs, nowMs, pid)
-			updArgs = append(updArgs, args...)
-			_, execErr := tx.ExecContext(
-				txCtx,
-				fmt.Sprintf(`UPDATE profile_shares SET enabled = 0, updated_at = ? WHERE profile_id = ? AND id IN (%s)`, inClause),
-				updArgs...,
-			)
-			return execErr
-		case "delete", "clean_expired":
-			delArgs := append([]any{pid}, args...)
-			if _, execErr := tx.ExecContext(
-				txCtx,
-				fmt.Sprintf(`DELETE FROM profile_shares WHERE profile_id = ? AND id IN (%s)`, inClause),
-				delArgs...,
-			); execErr != nil {
-				return execErr
-			}
-			_, execErr := tx.ExecContext(
-				txCtx,
-				fmt.Sprintf(`DELETE FROM profile_share_ips WHERE share_id IN (%s)`, inClause),
-				args...,
-			)
-			return execErr
-		default:
-			return fmt.Errorf("unsupported batch action: %s", action)
-		}
+		return nil
 	})
 	if err != nil {
 		return 0, nil, err

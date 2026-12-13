@@ -94,6 +94,7 @@ type EnvSpec struct {
 	Region        string
 	PublicHost    string
 	GitHubProxy   string
+	Repo          string
 	DryRun        bool
 	Paths         Paths
 }
@@ -105,7 +106,7 @@ func RenderWorkerEnv(spec EnvSpec) string {
 	if wsPath == "" {
 		wsPath = "/ws"
 	}
-	return fmt.Sprintf(`MIHUB_MASTER_URL=%s
+	rendered := fmt.Sprintf(`MIHUB_MASTER_URL=%s
 MIHUB_WORKER_TOKEN=%s
 MIHUB_WORKER_MODE=%s
 MIHUB_WORKER_LISTEN=%s
@@ -132,6 +133,10 @@ MIHUB_WORKER_DRY_RUN=%t
 		spec.WorkerID, spec.WorkerName, spec.Region, spec.PublicHost,
 		p.WorkerEtcDir, p.XrayBin, p.XrayAssetDir, p.WorkerEtcDir, p.SingboxBin, p.WorkerEtcDir,
 		spec.GitHubProxy, spec.DryRun)
+	if repo := strings.TrimSpace(spec.Repo); repo != "" {
+		rendered += fmt.Sprintf("MIHUB_REPO=%s\n", repo)
+	}
+	return rendered
 }
 
 // WriteWorkerEnvAtomic creates worker config directories (0700) and atomically writes worker.env (0600).
@@ -157,6 +162,11 @@ func WriteWorkerEnvAtomic(workerEtcDir, content string) error {
 		return err
 	}
 	if _, err := f.WriteString(content); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	if err := f.Sync(); err != nil {
 		_ = f.Close()
 		_ = os.Remove(tmpPath)
 		return err

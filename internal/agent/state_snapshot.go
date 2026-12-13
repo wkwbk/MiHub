@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/agent/certmgr"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
@@ -203,9 +204,6 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 		} else {
 			ib.Hysteria2Settings.PortHopping = ""
 		}
-	}
-	if imported.Cloudflare == nil {
-		imported.Cloudflare = s.state.Cloudflare
 	}
 	if len(imported.DNSProviders) == 0 {
 		imported.DNSProviders = s.state.DNSProviders
@@ -706,47 +704,62 @@ func (s *MasterServer) enqueuePendingCommandLocked(workerID string, cmd protocol
 	return len(queue)
 }
 
-func (s *MasterServer) drainWorkerCommandsLocked(workerID string) ([]protocol.WorkerCommand, bool) {
+func (s *MasterServer) takeWorkerCommandsAndPendingCertsLocked(workerID string) ([]protocol.WorkerCommand, []string, *certmgr.Manager, bool) {
 	cmds := append([]protocol.WorkerCommand(nil), s.pendingCommands[workerID]...)
 	delete(s.pendingCommands, workerID)
 	persistedDomains := append([]string(nil), s.pendingCertSyncDomains[workerID]...)
 	delete(s.pendingCertSyncDomains, workerID)
 
-	seenSync := make(map[string]struct{}, len(cmds))
 	hadSyncCert := len(persistedDomains) > 0
 	for _, c := range cmds {
 		if c.Action == "sync_cert" {
 			hadSyncCert = true
+			break
+		}
+	}
+	return cmds, persistedDomains, s.certMgr, hadSyncCert
+}
+
+func hydratePendingCertCommands(workerID string, certMgr *certmgr.Manager, cmds []protocol.WorkerCommand, persistedDomains []string) []protocol.WorkerCommand {
+	if certMgr == nil || len(persistedDomains) == 0 {
+		return cmds
+	}
+	seenSync := make(map[string]struct{}, len(cmds))
+	for _, c := range cmds {
+		if c.Action == "sync_cert" {
 			if d := strings.ToLower(strings.TrimSpace(c.Domain)); d != "" {
 				seenSync[d] = struct{}{}
 			}
 		}
 	}
-	if s.certMgr != nil && len(persistedDomains) > 0 {
-		for _, rawDom := range persistedDomains {
-			dom := strings.ToLower(strings.TrimSpace(rawDom))
-			if dom == "" {
-				continue
-			}
-			if _, ok := seenSync[dom]; ok {
-				continue
-			}
-			certPEM, keyPEM, err := s.certMgr.ReadCertPEM(dom)
-			if err != nil {
-				continue
-			}
-			seenSync[dom] = struct{}{}
-			cmds = append(cmds, protocol.WorkerCommand{
-				ID:        fmt.Sprintf("cmd-%d-%s", time.Now().UnixNano(), workerID),
-				Action:    "sync_cert",
-				Domain:    dom,
-				CertPEM:   string(certPEM),
-				KeyPEM:    string(keyPEM),
-				CreatedAt: time.Now().UTC(),
-			})
+	for _, rawDom := range persistedDomains {
+		dom := strings.ToLower(strings.TrimSpace(rawDom))
+		if dom == "" {
+			continue
 		}
+		if _, ok := seenSync[dom]; ok {
+			continue
+		}
+		certPEM, keyPEM, err := certMgr.ReadCertPEM(dom)
+		if err != nil {
+			continue
+		}
+		seenSync[dom] = struct{}{}
+		cmds = append(cmds, protocol.WorkerCommand{
+			ID:        fmt.Sprintf("cmd-%d-%s", time.Now().UnixNano(), workerID),
+			Action:    "sync_cert",
+			Domain:    dom,
+			CertPEM:   string(certPEM),
+			KeyPEM:    string(keyPEM),
+			CreatedAt: time.Now().UTC(),
+		})
 	}
-	return cmds, hadSyncCert
+	return cmds
+}
+
+func (s *MasterServer) drainWorkerCommandsLocked(workerID string) ([]protocol.WorkerCommand, bool) {
+	cmds, persistedDomains, certMgr, hadSyncCert := s.takeWorkerCommandsAndPendingCertsLocked(workerID)
+	return hydratePendingCertCommands(workerID, certMgr, cmds, persistedDomains), hadSyncCert
 }
 
 func (s *MasterServer) buildPendingCertSyncSnapshotLocked() map[string][]string {

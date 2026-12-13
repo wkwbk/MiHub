@@ -369,9 +369,9 @@ func (s *MasterServer) pushPendingConfigAndCommands(sess *workerSession, workerI
 
 	var snap workerHeartbeatConfigSnapshot
 	if needConfig {
-		snap, _ = s.buildWorkerHeartbeatSnapshotLocked(workerID, lastSent, now)
+		snap, _, _, _ = s.buildWorkerHeartbeatSnapshotNoCertIOLocked(workerID, lastSent, now)
 	}
-	cmds, hadSyncCert := s.drainWorkerCommandsLocked(workerID)
+	cmds, pendingCertDomains, certMgr, hadSyncCert := s.takeWorkerCommandsAndPendingCertsLocked(workerID)
 	if s.workerLogsWantedUntil != nil && now.Before(s.workerLogsWantedUntil[workerID]) && sess.wantLogsLimit.Load() == 0 {
 		updatedAt := s.workerLogsUpdatedAt[workerID]
 		if updatedAt.IsZero() || now.Sub(updatedAt) > workerLogFreshThreshold {
@@ -379,6 +379,8 @@ func (s *MasterServer) pushPendingConfigAndCommands(sess *workerSession, workerI
 		}
 	}
 	s.mu.Unlock()
+
+	cmds = hydratePendingCertCommands(workerID, certMgr, cmds, pendingCertDomains)
 
 	syncCertCmds := make([]protocol.WorkerCommand, 0, len(cmds))
 	otherCmds := make([]protocol.WorkerCommand, 0, len(cmds))

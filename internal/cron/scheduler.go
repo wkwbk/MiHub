@@ -160,25 +160,51 @@ func (s *Scheduler) Start(ctx context.Context) {
 				settingsMain = m
 				return settingsMain, true
 			}
-			if shouldRunSubscriptionsWithLoader(tickTime, subs, loadSettingsMain) {
-				if _, err := s.RunSubscriptions(runCtx, false); err != nil && runCtx.Err() == nil && s.deps.Logger != nil {
-					s.deps.Logger.Printf("[cron] subscriptions slot error: %v", err)
-				}
+			dispatch := func(fn func()) {
+				s.wg.Add(1)
+				go func() {
+					defer s.wg.Done()
+					defer func() {
+						if rec := recover(); rec != nil && s.deps.Logger != nil {
+							s.deps.Logger.Printf("[cron] panic recovered in scheduler task: %v", rec)
+						}
+					}()
+					fn()
+				}()
 			}
-			if bkp || (tickTime.UTC().Minute() == 0 && isHourlyBackupEnabledWithLoader(loadSettingsMain)) {
-				if _, err := s.RunBackup(runCtx, false); err != nil && runCtx.Err() == nil && s.deps.Logger != nil {
-					s.deps.Logger.Printf("[cron] backup slot error: %v", err)
-				}
+
+			runSubs := shouldRunSubscriptionsWithLoader(tickTime, subs, loadSettingsMain)
+			runBkp := bkp || (tickTime.UTC().Minute() == 0 && isHourlyBackupEnabledWithLoader(loadSettingsMain))
+			runMaint := maint
+			runProbe := tickTime.UTC().Minute() == 0 && s.shouldRunAutoProbe(runCtx, tickTime, loadSettingsMain)
+
+			if runSubs {
+				dispatch(func() {
+					if _, err := s.RunSubscriptions(runCtx, false); err != nil && runCtx.Err() == nil && s.deps.Logger != nil {
+						s.deps.Logger.Printf("[cron] subscriptions slot error: %v", err)
+					}
+				})
 			}
-			if maint {
-				if _, err := s.RunMaintenance(runCtx, false); err != nil && runCtx.Err() == nil && s.deps.Logger != nil {
-					s.deps.Logger.Printf("[cron] maintenance slot error: %v", err)
-				}
+			if runBkp {
+				dispatch(func() {
+					if _, err := s.RunBackup(runCtx, false); err != nil && runCtx.Err() == nil && s.deps.Logger != nil {
+						s.deps.Logger.Printf("[cron] backup slot error: %v", err)
+					}
+				})
 			}
-			if tickTime.UTC().Minute() == 0 && s.shouldRunAutoProbe(runCtx, tickTime, loadSettingsMain) {
-				if _, err := s.RunProbe(runCtx, false); err != nil && runCtx.Err() == nil && s.deps.Logger != nil {
-					s.deps.Logger.Printf("[cron] auto probe slot error: %v", err)
-				}
+			if runMaint {
+				dispatch(func() {
+					if _, err := s.RunMaintenance(runCtx, false); err != nil && runCtx.Err() == nil && s.deps.Logger != nil {
+						s.deps.Logger.Printf("[cron] maintenance slot error: %v", err)
+					}
+				})
+			}
+			if runProbe {
+				dispatch(func() {
+					if _, err := s.RunProbe(runCtx, false); err != nil && runCtx.Err() == nil && s.deps.Logger != nil {
+						s.deps.Logger.Printf("[cron] auto probe slot error: %v", err)
+					}
+				})
 			}
 		}
 		for {
@@ -634,10 +660,14 @@ func (s *Scheduler) RunBackupForTarget(ctx context.Context, force bool, target s
 		}
 
 		attempted++
-		res, runErr := sp.run(ctx)
-		if s.deps.Cache != nil {
-			_ = s.deps.Cache.Delete(context.Background(), sp.lockKey)
-		}
+		res, runErr := func() (map[string]any, error) {
+			if s.deps.Cache != nil {
+				defer func() {
+					_ = s.deps.Cache.Delete(context.Background(), sp.lockKey)
+				}()
+			}
+			return sp.run(ctx)
+		}()
 		if runErr != nil {
 			if s.deps.Logger != nil {
 				s.deps.Logger.Printf("[cron] %s backup failed: %v", sp.name, runErr)

@@ -375,11 +375,6 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 			return 0, 0, err
 		}
 	}
-	if s.state.Cloudflare != nil {
-		if err := addKV("cloudflare", s.state.Cloudflare); err != nil {
-			return 0, 0, err
-		}
-	}
 	if s.state.Notify != nil {
 		if err := addKV("notify", s.state.Notify); err != nil {
 			return 0, 0, err
@@ -653,19 +648,8 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 			return err
 		}
 		for _, item := range upsertedDiag {
-			if _, err := tx.ExecContext(txCtx, `DELETE FROM agent_netdiag_history WHERE worker_id = ?`, item.workerID); err != nil {
+			if err := syncNetDiagHistoryInTx(txCtx, tx, item); err != nil {
 				return err
-			}
-			for _, pt := range item.points {
-				if _, err := tx.ExecContext(
-					txCtx,
-					`INSERT INTO agent_netdiag_history (worker_id, tested_at, data_json, updated_at)
-					 VALUES (?, ?, ?, CURRENT_TIMESTAMP)
-					 ON CONFLICT(worker_id, tested_at) DO UPDATE SET data_json = excluded.data_json, updated_at = CURRENT_TIMESTAMP`,
-					item.workerID, pt.testedAt, pt.data,
-				); err != nil {
-					return err
-				}
 			}
 		}
 

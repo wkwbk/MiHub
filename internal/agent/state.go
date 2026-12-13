@@ -131,6 +131,7 @@ type MasterServer struct {
 	agentNodesSynced        bool // protected by persistMu
 	watcherCancel           context.CancelFunc
 	watcherWG               sync.WaitGroup
+	bgWG                    sync.WaitGroup
 	closed                  bool
 	closeOnce               sync.Once
 	inProcessOnce           sync.Once

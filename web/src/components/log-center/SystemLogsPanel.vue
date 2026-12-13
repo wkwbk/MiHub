@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { Check, ChevronDown, Copy, Download, Loader2, RefreshCw, Search, Trash2, X } from '@lucide/vue';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { confirmAction } from '@/composables/useConfirm.js';
@@ -23,6 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch/index.js';
 
 const MAX_DISPLAY_ENTRIES = 2000;
+const INITIAL_VISIBLE_LIMIT = 150;
 const COMMON_MODULES = [
   'http',
   'csrf',
@@ -57,7 +58,8 @@ const props = withDefaults(
 const { t, locale } = useI18n();
 const { showToast } = useToastStore();
 
-const entries = ref<SystemLogEntry[]>([]);
+const entries = shallowRef<SystemLogEntry[]>([]);
+const visibleLimit = ref(INITIAL_VISIBLE_LIMIT);
 const files = ref<SystemLogFileInfo[]>([]);
 const selectedFile = ref<string>('');
 const bufferSize = ref(0);
@@ -92,7 +94,57 @@ const liveEnabled = ref(true);
 const sseStatus = ref<'connected' | 'reconnecting' | 'paused'>('paused');
 let eventSource: EventSource | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+let flushFrameId: number | null = null;
+let pendingFrames: SystemLogEntry[] = [];
+const seenSeqs = new Set<number>();
 let unmounted = false;
+
+function scheduleFrame(cb: () => void): number {
+  if (typeof requestAnimationFrame === 'function') {
+    return requestAnimationFrame(cb);
+  }
+  return Number(globalThis.setTimeout(cb, 16));
+}
+
+function cancelFrame(id: number): void {
+  if (typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(id);
+    return;
+  }
+  globalThis.clearTimeout(id);
+}
+
+function cancelScheduledFlush(): void {
+  if (flushFrameId !== null) {
+    cancelFrame(flushFrameId);
+    flushFrameId = null;
+  }
+  pendingFrames = [];
+}
+
+function prependEntries(incoming: SystemLogEntry[]): void {
+  if (incoming.length === 0) return;
+  const combined = [...incoming, ...entries.value];
+  if (combined.length > MAX_DISPLAY_ENTRIES) {
+    const evicted = combined.slice(MAX_DISPLAY_ENTRIES);
+    for (const item of evicted) {
+      seenSeqs.delete(item.seq);
+    }
+    entries.value = combined.slice(0, MAX_DISPLAY_ENTRIES);
+  } else {
+    entries.value = combined;
+  }
+  bufferSize.value = Math.min(bufferCap.value, bufferSize.value + incoming.length);
+}
+
+function flushPendingFrames(): void {
+  flushFrameId = null;
+  if (pendingFrames.length === 0) return;
+  const batch = pendingFrames;
+  pendingFrames = [];
+  batch.reverse();
+  prependEntries(batch);
+}
 
 const moduleOptions = computed(() => {
   const seen = new Set<string>(COMMON_MODULES);
@@ -136,6 +188,13 @@ const filteredEntries = computed(() => {
     }
     return true;
   });
+});
+
+const visibleEntries = computed(() => filteredEntries.value.slice(0, visibleLimit.value));
+const remainingCount = computed(() => Math.max(0, filteredEntries.value.length - visibleEntries.value.length));
+
+watch([filterLevel, filterModule, searchQuery, activeReqId], () => {
+  visibleLimit.value = INITIAL_VISIBLE_LIMIT;
 });
 
 function levelBadgeClass(level: string): string {
@@ -210,7 +269,14 @@ async function loadLogs(): Promise<void> {
   loading.value = true;
   try {
     const data = await fetchSystemLogs({ limit: 500 });
-    entries.value = Array.isArray(data.entries) ? data.entries : [];
+    cancelScheduledFlush();
+    const loaded = Array.isArray(data.entries) ? data.entries : [];
+    seenSeqs.clear();
+    for (const item of loaded) {
+      seenSeqs.add(item.seq);
+    }
+    entries.value = loaded;
+    visibleLimit.value = INITIAL_VISIBLE_LIMIT;
     files.value = Array.isArray(data.files) ? data.files : [];
     if (!selectedFile.value && files.value.length > 0) {
       selectedFile.value = files.value[0]?.name || '';
@@ -230,6 +296,7 @@ async function loadLogs(): Promise<void> {
 }
 
 function closeStream(): void {
+  cancelScheduledFlush();
   if (reconnectTimer !== null) {
     clearTimeout(reconnectTimer);
     reconnectTimer = null;
@@ -262,9 +329,14 @@ function connectStream(): void {
     try {
       const parsed = JSON.parse(evt.data) as SystemLogEntry;
       if (!parsed || typeof parsed.seq !== 'number') return;
-      if (entries.value.some((existing) => existing.seq === parsed.seq)) return;
-      entries.value = [parsed, ...entries.value].slice(0, MAX_DISPLAY_ENTRIES);
-      bufferSize.value = Math.min(bufferCap.value, bufferSize.value + 1);
+      if (seenSeqs.has(parsed.seq)) return;
+      seenSeqs.add(parsed.seq);
+      if (flushFrameId === null) {
+        prependEntries([parsed]);
+        flushFrameId = scheduleFrame(flushPendingFrames);
+      } else {
+        pendingFrames.push(parsed);
+      }
     } catch {
       // ignore malformed frame
     }
@@ -643,7 +715,7 @@ onUnmounted(() => {
 
       <div v-else class="divide-y divide-line-subtle max-h-[65vh] overflow-y-auto overflow-x-hidden">
         <div
-          v-for="item in filteredEntries"
+          v-for="item in visibleEntries"
           :key="item.seq"
           class="px-3 sm:px-4 py-2.5 hover:bg-hover/60 transition-colors cursor-pointer min-w-0"
           data-testid="system-log-row"
@@ -715,6 +787,17 @@ onUnmounted(() => {
               JSON.stringify(item, null, 2)
             }}</pre>
           </div>
+        </div>
+        <div v-if="remainingCount > 0" class="px-3 sm:px-4 py-2.5 text-center bg-surface">
+          <Button
+            data-testid="system-logs-show-more"
+            size="sm"
+            type="button"
+            variant="secondary"
+            @click="visibleLimit += INITIAL_VISIBLE_LIMIT"
+          >
+            {{ t('logsCenter.system.showMore', { count: Math.min(remainingCount, INITIAL_VISIBLE_LIMIT) }) }}
+          </Button>
         </div>
       </div>
     </div>

@@ -342,6 +342,8 @@ func (s *MasterServer) handleWorkerCreateDial(w http.ResponseWriter, r *http.Req
 		workerID = "dial-" + hex.EncodeToString(raw)
 	}
 
+	preparedCerts := s.prepareAutoSyncCerts(nil)
+
 	s.mu.Lock()
 	if _, exists := s.state.Workers[workerID]; exists {
 		s.mu.Unlock()
@@ -367,7 +369,7 @@ func (s *MasterServer) handleWorkerCreateDial(w http.ResponseWriter, r *http.Req
 	}
 	s.state.Workers[workerID] = wk
 	s.appendWorkerGroupIfMissingLocked(group)
-	s.enqueueAutoSyncCertsForWorkerLocked(workerID, nil)
+	s.applyPreparedAutoSyncCertsLocked(workerID, nil, preparedCerts)
 	if s.state.Versions[workerID] == 0 {
 		s.state.Versions[workerID] = 1
 	}
@@ -719,7 +721,9 @@ func (s *MasterServer) detectProbeCoresCached() map[string]probe.CoreInfo {
 
 	s.mu.RLock()
 	coreBin := s.probeCoreBin
-	xrayBin := s.probeXrayBin
+	s.mu.RUnlock()
+	xrayBin := s.getProbeXrayBin()
+	s.mu.RLock()
 	dataDir := s.dataDir
 	s.mu.RUnlock()
 
@@ -1008,6 +1012,10 @@ func (s *MasterServer) SnapshotWorkerDiagnostics() []WorkerDiagnosticSnapshot {
 			m := *wk.Metrics
 			metricsCopy = &m
 		}
+		cfgVer := s.state.Versions[wk.ID]
+		if cfgVer == 0 {
+			cfgVer = wk.ConfigVersion
+		}
 		out = append(out, WorkerDiagnosticSnapshot{
 			ID:                wk.ID,
 			Name:              wk.Name,
@@ -1017,7 +1025,7 @@ func (s *MasterServer) SnapshotWorkerDiagnostics() []WorkerDiagnosticSnapshot {
 			Version:           wk.Version,
 			Online:            s.isWorkerOnlineLocked(wk.ID, wk, now),
 			LastSeen:          wk.LastSeen,
-			ConfigVersion:     wk.ConfigVersion,
+			ConfigVersion:     cfgVer,
 			AppliedVersion:    wk.AppliedVersion,
 			XrayInstalled:     wk.XrayInstalled,
 			XrayRunning:       wk.XrayRunning,

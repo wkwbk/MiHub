@@ -34,10 +34,54 @@ func AtomicInstallFile(srcPath, destPath string, perm os.FileMode) error {
 		_ = out.Close()
 		return err
 	}
+	if err := out.Sync(); err != nil {
+		_ = out.Close()
+		return err
+	}
 	if err := out.Close(); err != nil {
 		return err
 	}
 	if err := os.Chmod(tmpDest, perm); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpDest, destPath); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
+}
+
+// AtomicWriteFile writes data to a sibling temp file with explicit fsync and perm, then atomically renames it to destPath.
+func AtomicWriteFile(destPath string, data []byte, perm os.FileMode) error {
+	dir := filepath.Dir(destPath)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	out, err := os.CreateTemp(dir, filepath.Base(destPath)+".tmp.*")
+	if err != nil {
+		return err
+	}
+	tmpDest := out.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpDest)
+		}
+	}()
+
+	if err := out.Chmod(perm); err != nil {
+		_ = out.Close()
+		return err
+	}
+	if _, err := out.Write(data); err != nil {
+		_ = out.Close()
+		return err
+	}
+	if err := out.Sync(); err != nil {
+		_ = out.Close()
+		return err
+	}
+	if err := out.Close(); err != nil {
 		return err
 	}
 	if err := os.Rename(tmpDest, destPath); err != nil {

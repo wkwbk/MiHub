@@ -149,18 +149,19 @@ func (rt *Router) handlePublicGuestbook(w http.ResponseWriter, r *http.Request) 
 			rt.writeInternalFailMessage(w, "guestbook.public_submit", err, "提交留言失败")
 			return
 		}
-		go func(cfg map[string]any, nick, bodyText, typ string, visible bool) {
+		settingsCopy := cloneMap(settingsMain)
+		rt.submitAsyncTask(func(ctx context.Context) {
 			visLabel := "🟢 已显示"
-			if !visible {
+			if !isVisible {
 				visLabel = "🔴 待审核"
 			}
 			htmlMsg := fmt.Sprintf(
 				"<b>💬 收到新的留言板消息</b>\n昵称: <code>%s</code>\n类型: <code>%s</code>\n状态: %s\n内容: %s",
-				html.EscapeString(nick), html.EscapeString(typ), visLabel, html.EscapeString(bodyText),
+				html.EscapeString(nickname), html.EscapeString(msgType), visLabel, html.EscapeString(content),
 			)
-			plainMsg := fmt.Sprintf("昵称: %s\n类型: %s\n状态: %s\n内容: %s", nick, typ, visLabel, bodyText)
-			_ = rt.DispatchPanelNotification(context.Background(), cfg, "guestbook", "收到新的留言板消息", htmlMsg, plainMsg)
-		}(settingsMain, nickname, content, msgType, isVisible)
+			plainMsg := fmt.Sprintf("昵称: %s\n类型: %s\n状态: %s\n内容: %s", nickname, msgType, visLabel, content)
+			_ = rt.DispatchPanelNotification(ctx, settingsCopy, "guestbook", "收到新的留言板消息", htmlMsg, plainMsg)
+		})
 		msg := "留言提交成功"
 		if !isVisible {
 			msg = "留言提交成功，等待管理员审核"

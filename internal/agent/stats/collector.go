@@ -10,8 +10,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os/exec"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -47,12 +45,6 @@ func newXrayGRPCClient() *http.Client {
 	}
 }
 
-var (
-	xrayLookPathMu    sync.Mutex
-	xrayLookPathInput string
-	xrayLookPathRes   string
-)
-
 type grpcStatusError struct {
 	code    string
 	message string
@@ -66,26 +58,6 @@ func (e *grpcStatusError) Error() string {
 }
 
 var errUnsupportedGRPCCompression = errors.New("unsupported grpc compressed response")
-
-func cachedLookPath(bin string) (string, error) {
-	xrayLookPathMu.Lock()
-	if bin == xrayLookPathInput && xrayLookPathRes != "" {
-		res := xrayLookPathRes
-		xrayLookPathMu.Unlock()
-		return res, nil
-	}
-	xrayLookPathMu.Unlock()
-
-	resolved, err := exec.LookPath(bin)
-	if err != nil {
-		return "", err
-	}
-	xrayLookPathMu.Lock()
-	xrayLookPathInput = bin
-	xrayLookPathRes = resolved
-	xrayLookPathMu.Unlock()
-	return resolved, nil
-}
 
 func normalizeXrayAPIAddr(apiServer string) string {
 	trimmed := strings.TrimSpace(apiServer)
@@ -103,17 +75,8 @@ func normalizeXrayAPIAddr(apiServer string) string {
 
 // QueryXrayStats queries Xray's StatsService/QueryStats (with reset=true) over a pooled
 // HTTP/2 (h2c) gRPC connection, avoiding periodic child-process fork/exec overhead.
-// It falls back to invoking `xray api statsquery` only when the endpoint does not support gRPC.
-func QueryXrayStats(ctx context.Context, xrayBin, apiServer string) (*protocol.TrafficReport, error) {
-	rep, err := QueryXrayStatsGRPC(ctx, apiServer)
-	if err == nil {
-		return rep, nil
-	}
-	var stErr *grpcStatusError
-	if (errors.As(err, &stErr) && stErr.code == "12") || errors.Is(err, errUnsupportedGRPCCompression) {
-		return queryXrayStatsCLI(ctx, xrayBin, apiServer)
-	}
-	return nil, err
+func QueryXrayStats(ctx context.Context, apiServer string) (*protocol.TrafficReport, error) {
+	return QueryXrayStatsGRPC(ctx, apiServer)
 }
 
 // QueryXrayStatsGRPC queries Xray's gRPC StatsService/QueryStats directly over HTTP/2 h2c.
@@ -476,24 +439,6 @@ func skipProtobufField(data []byte, wireType uint64) ([]byte, error) {
 	}
 }
 
-func queryXrayStatsCLI(ctx context.Context, xrayBin, apiServer string) (*protocol.TrafficReport, error) {
-	addr := normalizeXrayAPIAddr(apiServer)
-	binPath, err := cachedLookPath(xrayBin)
-	if err != nil {
-		return nil, err
-	}
-
-	qCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-
-	cmd := exec.CommandContext(qCtx, binPath, "api", "statsquery", "--server="+addr, "-pattern", "", "-reset")
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		return nil, fmt.Errorf("xray api statsquery failed: %w (%s)", err, strings.TrimSpace(string(out)))
-	}
-	return ParseStatsOutput(out)
-}
-
 type jsonStatEntry struct {
 	Name  string `json:"name"`
 	Value any    `json:"value"`
@@ -503,9 +448,7 @@ type jsonStatsPayload struct {
 	Stat []jsonStatEntry `json:"stat"`
 }
 
-var legacyStatBlockRe = regexp.MustCompile(`name:\s*"([^"]+)"\s*value:\s*(\d+)`)
-
-// ParseStatsOutput parses both Xray's modern JSON output and legacy protobuf text output.
+// ParseStatsOutput parses Xray's JSON stats output.
 func ParseStatsOutput(raw []byte) (*protocol.TrafficReport, error) {
 	report := &protocol.TrafficReport{
 		Users:    make(map[string]protocol.TrafficCounter),
@@ -517,34 +460,20 @@ func ParseStatsOutput(raw []byte) (*protocol.TrafficReport, error) {
 		return report, nil
 	}
 
-	// 1. Try JSON format (Xray-core v1.8+ / v25+ / v26+)
-	if trimmedBytes[0] == '{' {
-		var payload jsonStatsPayload
-		if err := json.Unmarshal(trimmedBytes, &payload); err == nil {
-			for _, item := range payload.Stat {
-				val, ok := parseInt64Any(item.Value)
-				if !ok || val <= 0 {
-					continue
-				}
-				applyStatEntry(report, item.Name, val)
-			}
-			return report, nil
-		}
+	if trimmedBytes[0] != '{' {
+		return nil, fmt.Errorf("unexpected non-json xray stats output")
 	}
-
-	// 2. Fallback: legacy protobuf text format (`stat: < name: "..." value: 123 >`)
-	matches := legacyStatBlockRe.FindAllStringSubmatch(string(trimmedBytes), -1)
-	for _, m := range matches {
-		if len(m) != 3 {
+	var payload jsonStatsPayload
+	if err := json.Unmarshal(trimmedBytes, &payload); err != nil {
+		return nil, err
+	}
+	for _, item := range payload.Stat {
+		val, ok := parseInt64Any(item.Value)
+		if !ok || val <= 0 {
 			continue
 		}
-		val, err := strconv.ParseInt(m[2], 10, 64)
-		if err != nil || val <= 0 {
-			continue
-		}
-		applyStatEntry(report, m[1], val)
+		applyStatEntry(report, item.Name, val)
 	}
-
 	return report, nil
 }
 

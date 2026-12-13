@@ -160,16 +160,22 @@ func UpgradeWorker(ctx context.Context, repo, proxyPrefix, masterBase, workerTok
 		return "", false, fmt.Errorf("download %s HTTP %d", assetName, binResp.StatusCode)
 	}
 
-	tmpPath := exePath + ".new"
-	outFile, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
+	outFile, err := os.CreateTemp(filepath.Dir(exePath), filepath.Base(exePath)+".new.*")
 	if err != nil {
-		return "", false, fmt.Errorf("create staged binary %s failed: %w", tmpPath, err)
+		return "", false, fmt.Errorf("create staged binary failed: %w", err)
+	}
+	tmpPath := outFile.Name()
+	if err := outFile.Chmod(0o755); err != nil {
+		_ = outFile.Close()
+		_ = os.Remove(tmpPath)
+		return "", false, fmt.Errorf("chmod staged binary %s failed: %w", tmpPath, err)
 	}
 	_, copyErr := io.Copy(outFile, io.LimitReader(binResp.Body, 256<<20))
+	syncErr := outFile.Sync()
 	closeErr := outFile.Close()
-	if copyErr != nil || closeErr != nil {
+	if copyErr != nil || syncErr != nil || closeErr != nil {
 		_ = os.Remove(tmpPath)
-		return "", false, fmt.Errorf("write staged binary failed: %v / %v", copyErr, closeErr)
+		return "", false, fmt.Errorf("write staged binary failed: %v / %v / %v", copyErr, syncErr, closeErr)
 	}
 
 	if err := verifyFileSHA256(tmpPath, expectedHash); err != nil {

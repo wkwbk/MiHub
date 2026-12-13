@@ -367,6 +367,19 @@ func (w *workerRuntime) applyConfigPush(push protocol.WorkerConfigPush) protocol
 		}
 	}
 
+	if push.XrayConfig != "" {
+		if err := w.supervisor.PreflightConfig(push.XrayConfig); err != nil {
+			w.logf("[worker] preflight xray config v%d failed: %v", push.ConfigVersion, err)
+			return failAck(err)
+		}
+	}
+	if strings.TrimSpace(push.SingboxConfig) != "" {
+		if err := w.sbSupervisor.PreflightConfig(push.SingboxConfig); err != nil {
+			w.logf("[worker] preflight sing-box config v%d failed: %v", push.ConfigVersion, err)
+			return failAck(err)
+		}
+	}
+
 	if !w.cfg.DryRun && w.muxMgr != nil {
 		w.muxMgr.ReleaseRemoved(push.SniMux)
 	}

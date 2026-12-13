@@ -38,8 +38,17 @@ func resolveLegacyPresetNodeTransform(profile map[string]any, presets map[string
 // MigrateLegacyNodeTransform idempotently converts any persisted legacy `nodeTransform`
 // and `nodeTransformPresetId` configs on subscriptions, profiles, and settings into
 // `operators`, then removes the deprecated legacy keys.
+const legacyNodeTransformMarkerKey = "migration_legacy_node_transform_v1"
+
+// MigrateLegacyNodeTransform idempotently converts any persisted legacy `nodeTransform`
+// and `nodeTransformPresetId` configs on subscriptions, profiles, and settings into
+// unified `operators` rules, gated by a one-time settings completion marker.
 func MigrateLegacyNodeTransform(ctx context.Context, data *DataRepo, settings *SettingsRepo) error {
 	if data == nil || settings == nil {
+		return nil
+	}
+	var done bool
+	if ok, err := settings.GetJSON(ctx, legacyNodeTransformMarkerKey, &done); err == nil && ok && done {
 		return nil
 	}
 
@@ -134,5 +143,8 @@ func MigrateLegacyNodeTransform(ctx context.Context, data *DataRepo, settings *S
 		}
 	}
 
+	if err := settings.PutJSON(ctx, legacyNodeTransformMarkerKey, true); err != nil {
+		return err
+	}
 	return nil
 }

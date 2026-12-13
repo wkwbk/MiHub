@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/agent/certmgr"
 	"github.com/wkwbk/MiHub/internal/agent/cores"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
@@ -24,6 +25,8 @@ func (s *MasterServer) processWorkerRegister(req *protocol.WorkerRegisterRequest
 	if reqID == "" {
 		return 0, fmt.Errorf("worker id is required")
 	}
+
+	preparedCerts := s.prepareAutoSyncCertsForWorker(reqID)
 
 	s.mu.Lock()
 	wk := s.state.Workers[reqID]
@@ -68,7 +71,7 @@ func (s *MasterServer) processWorkerRegister(req *protocol.WorkerRegisterRequest
 			wk.PublicHost = reportedHost
 		}
 	}
-	s.enqueueAutoSyncCertsForWorkerLocked(reqID, wk.Certs)
+	s.applyPreparedAutoSyncCertsLocked(reqID, wk.Certs, preparedCerts)
 	wk.OS = req.OS
 	wk.Arch = req.Arch
 	wk.Version = req.Version
@@ -458,11 +461,11 @@ func (s *MasterServer) evaluateWorkerOnlineIPLimitsLocked(
 	}
 }
 
-func (s *MasterServer) buildWorkerHeartbeatSnapshotLocked(
+func (s *MasterServer) buildWorkerHeartbeatSnapshotNoCertIOLocked(
 	workerID string,
 	appliedVersion int64,
 	now time.Time,
-) (workerHeartbeatConfigSnapshot, []protocol.WorkerCommand) {
+) (workerHeartbeatConfigSnapshot, []protocol.WorkerCommand, []string, *certmgr.Manager) {
 	desiredVer := s.state.Versions[workerID]
 	needsUpdate := appliedVersion < desiredVer
 	snap := workerHeartbeatConfigSnapshot{
@@ -470,8 +473,8 @@ func (s *MasterServer) buildWorkerHeartbeatSnapshotLocked(
 		needsUpdate: needsUpdate,
 	}
 	if !needsUpdate {
-		cmds, _ := s.drainWorkerCommandsLocked(workerID)
-		return snap, cmds
+		cmds, pendingDomains, certMgr, _ := s.takeWorkerCommandsAndPendingCertsLocked(workerID)
+		return snap, cmds, pendingDomains, certMgr
 	}
 	snap.inbounds = make([]protocol.InboundSpec, 0)
 	for _, ib := range s.state.Inbounds {
@@ -487,7 +490,7 @@ func (s *MasterServer) buildWorkerHeartbeatSnapshotLocked(
 		c.SubjectSelector = append([]string(nil), s.state.Observatory.SubjectSelector...)
 		snap.observatory = &c
 	}
-	return snap, nil
+	return snap, nil, nil, nil
 }
 
 func renderWorkerHeartbeatConfigs(
@@ -688,9 +691,18 @@ func (s *MasterServer) handleWorkerToken(w http.ResponseWriter, r *http.Request,
 	}
 }
 
-func (s *MasterServer) enqueueAutoSyncCertsForWorkerLocked(workerID string, reportedCerts []protocol.CertInfo) {
-	if s.certMgr == nil || len(s.state.ManagedCerts) == 0 || strings.TrimSpace(workerID) == "" {
-		return
+type preparedAutoSyncCert struct {
+	domain  string
+	certPEM []byte
+	keyPEM  []byte
+}
+
+func (s *MasterServer) prepareAutoSyncCerts(reportedCerts []protocol.CertInfo) []preparedAutoSyncCert {
+	s.mu.RLock()
+	mgr := s.certMgr
+	if mgr == nil || len(s.state.ManagedCerts) == 0 {
+		s.mu.RUnlock()
+		return nil
 	}
 	hasReported := make(map[string]struct{}, len(reportedCerts))
 	for _, c := range reportedCerts {
@@ -712,31 +724,75 @@ func (s *MasterServer) enqueueAutoSyncCertsForWorkerLocked(workerID string, repo
 		}
 		domains = append(domains, cleanDom)
 	}
+	s.mu.RUnlock()
+
+	if len(domains) == 0 {
+		return nil
+	}
 	sort.Strings(domains)
+	out := make([]preparedAutoSyncCert, 0, len(domains))
 	for _, dom := range domains {
-		certPEM, keyPEM, err := s.certMgr.ReadCertPEM(dom)
+		certPEM, keyPEM, err := mgr.ReadCertPEM(dom)
 		if err != nil || len(certPEM) == 0 || len(keyPEM) == 0 {
 			continue
 		}
-		if meta := s.state.ManagedCerts[dom]; meta != nil {
-			exists := false
-			for _, id := range meta.TargetWorkerIDs {
-				if id == workerID {
-					exists = true
-					break
-				}
+		out = append(out, preparedAutoSyncCert{
+			domain:  dom,
+			certPEM: certPEM,
+			keyPEM:  keyPEM,
+		})
+	}
+	return out
+}
+
+func (s *MasterServer) prepareAutoSyncCertsForWorker(workerID string) []preparedAutoSyncCert {
+	if strings.TrimSpace(workerID) == "" {
+		return nil
+	}
+	s.mu.RLock()
+	var reported []protocol.CertInfo
+	if existing := s.state.Workers[workerID]; existing != nil {
+		reported = append([]protocol.CertInfo(nil), existing.Certs...)
+	}
+	s.mu.RUnlock()
+	return s.prepareAutoSyncCerts(reported)
+}
+
+func (s *MasterServer) applyPreparedAutoSyncCertsLocked(workerID string, reportedCerts []protocol.CertInfo, prepared []preparedAutoSyncCert) {
+	if len(prepared) == 0 || strings.TrimSpace(workerID) == "" {
+		return
+	}
+	hasReported := make(map[string]struct{}, len(reportedCerts))
+	for _, c := range reportedCerts {
+		if d := strings.ToLower(strings.TrimSpace(c.Domain)); d != "" {
+			hasReported[d] = struct{}{}
+		}
+	}
+	for _, item := range prepared {
+		if _, ok := hasReported[item.domain]; ok {
+			continue
+		}
+		meta := s.state.ManagedCerts[item.domain]
+		if meta == nil || !meta.AutoSyncNewWorkers {
+			continue
+		}
+		exists := false
+		for _, id := range meta.TargetWorkerIDs {
+			if id == workerID {
+				exists = true
+				break
 			}
-			if !exists {
-				meta.TargetWorkerIDs = append(meta.TargetWorkerIDs, workerID)
-				sort.Strings(meta.TargetWorkerIDs)
-			}
+		}
+		if !exists {
+			meta.TargetWorkerIDs = append(meta.TargetWorkerIDs, workerID)
+			sort.Strings(meta.TargetWorkerIDs)
 		}
 		s.enqueuePendingCommandLocked(workerID, protocol.WorkerCommand{
 			ID:        fmt.Sprintf("cmd-%d-%s-autosync", time.Now().UnixNano(), workerID),
 			Action:    "sync_cert",
-			Domain:    dom,
-			CertPEM:   string(certPEM),
-			KeyPEM:    string(keyPEM),
+			Domain:    item.domain,
+			CertPEM:   string(item.certPEM),
+			KeyPEM:    string(item.keyPEM),
 			CreatedAt: time.Now().UTC(),
 		})
 	}

@@ -1155,14 +1155,15 @@ func (rt *Router) resolveGitHubToken(ctx context.Context) string {
 }
 
 func (rt *Router) notifySettingsUpdatedAsync(finalSettings map[string]any) {
-	go func() {
+	settingsCopy := cloneMap(finalSettings)
+	rt.submitAsyncTask(func(ctx context.Context) {
 		_ = rt.DispatchPanelNotification(
-			context.Background(),
-			finalSettings,
+			ctx,
+			settingsCopy,
 			"settings_update",
 			"MiHub 设置更新",
 			"<b>⚙️ MiHub 设置更新</b>\n系统设置已保存并生效。",
 			"系统设置已保存并生效。",
 		)
-	}()
+	})
 }

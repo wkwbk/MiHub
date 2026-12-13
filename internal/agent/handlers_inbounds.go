@@ -752,14 +752,15 @@ func (s *MasterServer) handleProbe(w http.ResponseWriter, r *http.Request) {
 	}
 	timeout := time.Duration(req.TimeoutMs) * time.Millisecond
 	speedTimeout := time.Duration(req.SpeedTimeoutMs) * time.Millisecond
+	xrayBin := s.getProbeXrayBin()
 	cores := probe.DetectAllCores(probe.DetectOptions{
 		ExplicitBin:     s.probeCoreBin,
-		ExplicitXrayBin: s.probeXrayBin,
+		ExplicitXrayBin: xrayBin,
 		DataDir:         s.dataDir,
 	})
 	results := probe.RunWithOptions(r.Context(), req.Targets, probe.Options{
 		CoreBin:      s.probeCoreBin,
-		XrayBin:      s.probeXrayBin,
+		XrayBin:      xrayBin,
 		DataDir:      s.dataDir,
 		Engine:       req.Engine,
 		Mode:         req.Mode,

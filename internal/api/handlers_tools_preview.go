@@ -1,6 +1,8 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -35,7 +37,6 @@ type previewBucket struct {
 	count   int
 	resetAt time.Time
 }
-
 func newPublicPreviewRateLimiter() *publicPreviewRateLimiter {
 	return newPublicPreviewRateLimiterWithLimit(20)
 }
@@ -76,11 +77,6 @@ func (l *publicPreviewRateLimiter) Allow(ip string, now time.Time) (bool, int) {
 	}
 	l.buckets[ip] = &previewBucket{count: 1, resetAt: now.Add(60 * time.Second)}
 	return true, 0
-}
-
-type publicPreviewFlight struct {
-	done    chan struct{}
-	payload map[string]any
 }
 
 func buildPreviewSubBreakdown(results []subscription.FetchSubscriptionResult) []map[string]any {
@@ -149,54 +145,42 @@ func (rt *Router) handlePublicPreview(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	rt.previewFlightsMu.Lock()
-	if rt.previewFlights == nil {
-		rt.previewFlights = make(map[string]*publicPreviewFlight)
-	}
-	if flight, active := rt.previewFlights[cacheKey]; active {
-		rt.previewFlightsMu.Unlock()
-		select {
-		case <-flight.done:
-			w.Header().Set("X-MiHub-Edge-Cache", "HIT")
-			writeJSON(w, http.StatusOK, flight.payload)
-		case <-r.Context().Done():
-			writeJSON(w, http.StatusGatewayTimeout, map[string]any{"error": "Preview request canceled"})
+	respPayload, shared, flightErr := rt.previewFlights.Do(r.Context(), cacheKey, 35*time.Second, func(leaderCtx context.Context) (map[string]any, error) {
+		pipeline := rt.collectAndBuildSubscription(leaderCtx, profile, settingsMain, map[string]string{}, false)
+		realURLs := make([]string, 0, len(pipeline.Nodes))
+		for _, n := range pipeline.Nodes {
+			if subscription.IsRealProxyURL(n) {
+				realURLs = append(realURLs, n)
+			}
 		}
+		parsedNodes := buildPreviewNodesList(realURLs)
+		payload := map[string]any{
+			"success":       true,
+			"nodes":         parsedNodes,
+			"totalCount":    len(parsedNodes),
+			"stats":         buildPreviewStats(parsedNodes),
+			"userInfo":      pipeline.AggregatedUserInfo,
+			"subscriptions": buildPreviewSubBreakdown(pipeline.SourceResults),
+		}
+		if rt.cache != nil {
+			expMs := time.Now().Add(60 * time.Second).UnixMilli()
+			_ = rt.cache.PutJSON(leaderCtx, cacheKey, payload, &expMs)
+		}
+		return payload, nil
+	})
+	if flightErr != nil {
+		if errors.Is(flightErr, context.Canceled) || errors.Is(flightErr, context.DeadlineExceeded) {
+			writeJSON(w, http.StatusGatewayTimeout, map[string]any{"error": "Preview request canceled"})
+			return
+		}
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": flightErr.Error()})
 		return
 	}
-	flight := &publicPreviewFlight{done: make(chan struct{})}
-	rt.previewFlights[cacheKey] = flight
-	rt.previewFlightsMu.Unlock()
-
-	defer func() {
-		rt.previewFlightsMu.Lock()
-		delete(rt.previewFlights, cacheKey)
-		rt.previewFlightsMu.Unlock()
-		close(flight.done)
-	}()
-
-	pipeline := rt.collectAndBuildSubscription(r.Context(), profile, settingsMain, map[string]string{}, false)
-	realURLs := make([]string, 0, len(pipeline.Nodes))
-	for _, n := range pipeline.Nodes {
-		if subscription.IsRealProxyURL(n) {
-			realURLs = append(realURLs, n)
-		}
+	if shared {
+		w.Header().Set("X-MiHub-Edge-Cache", "HIT")
+	} else {
+		w.Header().Set("X-MiHub-Edge-Cache", "MISS")
 	}
-	parsedNodes := buildPreviewNodesList(realURLs)
-	respPayload := map[string]any{
-		"success":       true,
-		"nodes":         parsedNodes,
-		"totalCount":    len(parsedNodes),
-		"stats":         buildPreviewStats(parsedNodes),
-		"userInfo":      pipeline.AggregatedUserInfo,
-		"subscriptions": buildPreviewSubBreakdown(pipeline.SourceResults),
-	}
-	flight.payload = respPayload
-	if rt.cache != nil {
-		expMs := time.Now().Add(60 * time.Second).UnixMilli()
-		_ = rt.cache.PutJSON(r.Context(), cacheKey, respPayload, &expMs)
-	}
-	w.Header().Set("X-MiHub-Edge-Cache", "MISS")
 	writeJSON(w, http.StatusOK, respPayload)
 }
 

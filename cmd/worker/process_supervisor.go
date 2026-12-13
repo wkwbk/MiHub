@@ -95,14 +95,6 @@ func trimCmdOutput(out []byte) string {
 	return joined
 }
 
-func candidateTempPath(configPath string) string {
-	ext := filepath.Ext(configPath)
-	if ext != "" {
-		return strings.TrimSuffix(configPath, ext) + ".tmp" + ext
-	}
-	return configPath + ".tmp.json"
-}
-
 func applyGitHubProxyPrefix(rawURL, proxyPrefix string) string {
 	return releaseutil.ApplyGitHubProxyPrefix(rawURL, proxyPrefix)
 }
@@ -321,20 +313,36 @@ func (r *processRuntime) startLocked(b processBinding, waitStartup bool) error {
 	}(cmd, waitDone)
 
 	if waitStartup {
+		grace := r.gracePeriod(b)
+		r.mu.Unlock()
+		timer := time.NewTimer(grace)
 		select {
 		case exitErr := <-exited:
-			r.cmd = nil
-			r.waitDone = nil
-			r.startedAt = time.Time{}
-			*b.running = false
-			if exitErr != nil {
-				r.lastError = fmt.Sprintf("%s exited during startup: %v", b.coreName, exitErr)
-			} else {
-				r.lastError = fmt.Sprintf("%s exited unexpectedly during startup", b.coreName)
+			timer.Stop()
+			r.mu.Lock()
+			if r.cmd == cmd {
+				r.cmd = nil
+				r.waitDone = nil
+				r.startedAt = time.Time{}
+				*b.running = false
+				if exitErr != nil {
+					r.lastError = fmt.Sprintf("%s exited during startup: %v", b.coreName, exitErr)
+				} else {
+					r.lastError = fmt.Sprintf("%s exited unexpectedly during startup", b.coreName)
+				}
+				appendLogLine(b.logs, "[worker] "+r.lastError)
+				return fmt.Errorf("%s", r.lastError)
 			}
-			appendLogLine(b.logs, "[worker] "+r.lastError)
-			return fmt.Errorf("%s", r.lastError)
-		case <-time.After(r.gracePeriod(b)):
+			err := fmt.Errorf("%s stopped during startup", b.coreName)
+			r.lastError = err.Error()
+			return err
+		case <-timer.C:
+			r.mu.Lock()
+			if r.cmd != cmd {
+				err := fmt.Errorf("%s stopped during startup", b.coreName)
+				r.lastError = err.Error()
+				return err
+			}
 			return nil
 		}
 	}
@@ -342,15 +350,76 @@ func (r *processRuntime) startLocked(b processBinding, waitStartup bool) error {
 	return nil
 }
 
-func (r *processRuntime) applyValidatedConfig(b processBinding, configContent string) error {
-	if err := os.MkdirAll(filepath.Dir(b.configPath), 0o755); err != nil {
+func (r *processRuntime) writeTempCandidateConfig(b processBinding, configContent string) (string, error) {
+	dir := filepath.Dir(b.configPath)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	base := filepath.Base(b.configPath)
+	ext := filepath.Ext(base)
+	stem := strings.TrimSuffix(base, ext)
+	if ext == "" {
+		ext = ".json"
+	}
+	f, err := os.CreateTemp(dir, stem+".tmp.*"+ext)
+	if err != nil {
+		return "", err
+	}
+	tmp := f.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmp)
+		}
+	}()
+	if err := f.Chmod(0o600); err != nil {
+		_ = f.Close()
+		return "", err
+	}
+	if _, err := f.WriteString(configContent); err != nil {
+		_ = f.Close()
+		return "", err
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return "", err
+	}
+	if err := f.Close(); err != nil {
+		return "", err
+	}
+	cleanup = false
+	return tmp, nil
+}
+
+func (r *processRuntime) preflightConfig(b processBinding, configContent string) error {
+	tmp, err := r.writeTempCandidateConfig(b, configContent)
+	if err != nil {
 		r.mu.Lock()
 		r.lastError = err.Error()
 		r.mu.Unlock()
 		return err
 	}
-	tmp := candidateTempPath(b.configPath)
-	if err := os.WriteFile(tmp, []byte(configContent), 0o600); err != nil {
+	defer func() { _ = os.Remove(tmp) }()
+
+	binName := r.currentBin(b)
+	if !b.dryRun && strings.TrimSpace(binName) != "" {
+		if binPath, err := exec.LookPath(binName); err == nil {
+			if valErr := r.validateConfig(b, binPath, tmp); valErr != nil {
+				errMsg := fmt.Sprintf("%s config validation failed (kept previous config): %v", b.coreName, valErr)
+				r.mu.Lock()
+				r.lastError = errMsg
+				r.mu.Unlock()
+				logWorkerLine(b.logs, "[worker] "+errMsg)
+				return valErr
+			}
+		}
+	}
+	return nil
+}
+
+func (r *processRuntime) applyValidatedConfig(b processBinding, configContent string) error {
+	tmp, err := r.writeTempCandidateConfig(b, configContent)
+	if err != nil {
 		r.mu.Lock()
 		r.lastError = err.Error()
 		r.mu.Unlock()

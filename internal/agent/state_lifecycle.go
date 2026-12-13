@@ -207,14 +207,38 @@ func (s *MasterServer) runLifecycleTickLocked(now time.Time) bool {
 		cfgCopy := *s.state.Notify
 		for _, al := range alerts {
 			a := al
-			go func() {
-				ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
-				defer cancel()
+			s.launchBackgroundTaskLocked(12*time.Second, func(ctx context.Context) {
 				_ = s.notifier.Send(ctx, &cfgCopy, a.key, a.eventType, a.title, a.body)
-			}()
+			})
 		}
 	}
 	return changed
+}
+
+// launchBackgroundTaskLocked tracks a detached task under s.bgWG bound to s.sessionCtx.
+// Callers MUST hold s.mu.Lock() or s.mu.RLock() so s.closed and s.bgWG.Add(1) synchronize with Close().
+func (s *MasterServer) launchBackgroundTaskLocked(timeout time.Duration, fn func(ctx context.Context)) bool {
+	if s.closed || fn == nil {
+		return false
+	}
+	parent := s.sessionCtx
+	if parent == nil {
+		parent = context.Background()
+	}
+	s.bgWG.Add(1)
+	go func() {
+		defer s.bgWG.Done()
+		var ctx context.Context
+		var cancel context.CancelFunc
+		if timeout > 0 {
+			ctx, cancel = context.WithTimeout(parent, timeout)
+		} else {
+			ctx, cancel = context.WithCancel(parent)
+		}
+		defer cancel()
+		fn(ctx)
+	}()
+	return true
 }
 
 // StartWatchers launches background lifecycle, certificate renewal, and throttled worker telemetry flush loops.
@@ -318,6 +342,7 @@ func (s *MasterServer) Close() error {
 			watcherCancel()
 		}
 		s.watcherWG.Wait()
+		s.bgWG.Wait()
 		if err := s.flushDirtyWorkers(); err != nil {
 			closeErr = err
 		}

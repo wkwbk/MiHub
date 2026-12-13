@@ -762,3 +762,68 @@ func TestInstallMasterManagedCertPEMAndRenewDueSkips(t *testing.T) {
 		t.Fatalf("expected skip logs for master-managed and wildcard certs, got:\n%s", joinedLogs)
 	}
 }
+
+func TestACMEPostRawJWSBadNonceRetry(t *testing.T) {
+	acctKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("GenerateKey: %v", err)
+	}
+
+	var mu sync.Mutex
+	certAttempts := 0
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/new-nonce":
+			w.Header().Set("Replay-Nonce", "refreshed-nonce")
+			w.WriteHeader(http.StatusNoContent)
+		case "/cert":
+			_, _ = io.ReadAll(r.Body)
+			mu.Lock()
+			certAttempts++
+			attempt := certAttempts
+			mu.Unlock()
+			if attempt == 1 {
+				w.Header().Set("Content-Type", "application/problem+json")
+				w.Header().Set("Replay-Nonce", "retry-nonce-2")
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"type":"urn:ietf:params:acme:error:badNonce","detail":"stale nonce"}`))
+				return
+			}
+			w.Header().Set("Content-Type", "application/pem-certificate-chain")
+			w.Header().Set("Replay-Nonce", "final-nonce-3")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte("-----BEGIN CERTIFICATE-----\ntest-cert\n-----END CERTIFICATE-----\n"))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	ac := &acmeClient{
+		httpClient: srv.Client(),
+		acctKey:    acctKey,
+		kid:        srv.URL + "/acct/1",
+		nonce:      "stale-nonce-1",
+		dir: acmeDirectory{
+			NewNonce: srv.URL + "/new-nonce",
+		},
+	}
+
+	_, status, body, err := ac.postRawJWS(context.Background(), srv.URL+"/cert")
+	if err != nil {
+		t.Fatalf("postRawJWS returned error after badNonce retry: %v", err)
+	}
+	if status != http.StatusOK {
+		t.Fatalf("expected HTTP 200 after badNonce retry, got %d (body=%s)", status, string(body))
+	}
+	if !strings.Contains(string(body), "BEGIN CERTIFICATE") {
+		t.Fatalf("unexpected PEM body: %q", string(body))
+	}
+	if certAttempts != 2 {
+		t.Fatalf("expected exactly 2 /cert attempts, got %d", certAttempts)
+	}
+	if ac.nonce != "final-nonce-3" {
+		t.Fatalf("expected ac.nonce updated to final-nonce-3, got %q", ac.nonce)
+	}
+}
