@@ -198,7 +198,8 @@ func (d *DB) BackupTo(ctx context.Context, destPath string) error {
 	if _, err := d.Writer.ExecContext(ctx, `VACUUM INTO ?`, tmpPath); err != nil {
 		return fmt.Errorf("vacuum into %q: %w", absDest, err)
 	}
-	f, err := os.Open(tmpPath)
+	// Windows FlushFileBuffers requires a writable handle on the file being synced.
+	f, err := os.OpenFile(tmpPath, os.O_RDWR, 0)
 	if err != nil {
 		return fmt.Errorf("open vacuum backup %q: %w", tmpPath, err)
 	}
