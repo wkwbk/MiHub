@@ -36,8 +36,8 @@ function formatBucketTime(tsMs: number): string {
 function renderChart(): void {
   if (!chartInstance) return;
   const dark = isDark.value;
-  const labelColor = dark ? '#a1a1aa' : '#71717a';
-  const splitColor = dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
+  const labelColor = dark ? '#a1a1aa' : '#737373';
+  const splitColor = dark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.07)';
   const tooltipBg = dark ? '#18181b' : '#ffffff';
   const tooltipBorder = dark ? '#27272a' : '#e4e4e7';
   const tooltipFg = dark ? '#f4f4f5' : '#18181b';
@@ -144,5 +144,5 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div ref="chartRef" class="h-56 w-full" data-testid="analytics-trend-chart" />
+  <div ref="chartRef" class="h-52 w-full" data-testid="analytics-trend-chart" />
 </template>

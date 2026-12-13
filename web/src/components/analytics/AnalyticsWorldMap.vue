@@ -31,9 +31,9 @@ const hasGeoData = computed(() => props.countries.length > 0 || props.cities.len
 function renderMap(): void {
   if (!chartInstance) return;
   const dark = isDark.value;
-  const areaBase = dark ? '#1e293b' : '#f1f5f9';
-  const borderCol = dark ? '#334155' : '#cbd5e1';
-  const hoverCol = dark ? '#334155' : '#e2e8f0';
+  const areaBase = dark ? '#1f2937' : '#e5e7eb';
+  const borderCol = dark ? '#374151' : '#cbd5e1';
+  const hoverCol = dark ? '#334155' : '#d1d5db';
   const tooltipBg = dark ? '#18181b' : '#ffffff';
   const tooltipBorder = dark ? '#27272a' : '#e4e4e7';
   const tooltipFg = dark ? '#f4f4f5' : '#18181b';
@@ -179,13 +179,13 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="relative h-[320px] sm:h-[360px] w-full rounded-md bg-inset/40 overflow-hidden">
+  <div class="relative flex-1 min-h-[340px] sm:min-h-[380px] w-full rounded-md border border-line-subtle bg-canvas/50 dark:bg-inset/60 overflow-hidden">
     <div ref="mapRef" class="h-full w-full" data-testid="analytics-world-map" />
     <div
       v-if="!hasGeoData"
       class="pointer-events-none absolute inset-0 flex items-center justify-center bg-surface/40 backdrop-blur-[1px]"
     >
-      <span class="rounded-md border border-line bg-surface/90 px-3 py-1.5 text-xs text-fg-subtle">
+      <span class="rounded-md border border-line bg-surface/95 shadow-xs px-3 py-1.5 text-xs text-fg-muted">
         {{ t('analytics.mapEmpty') }}
       </span>
     </div>

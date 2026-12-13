@@ -238,27 +238,32 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
 </script>
 
 <template>
-  <div class="app-page-container app-page-top space-y-4 pb-10">
+  <div class="space-y-4 text-fg">
     <!-- Top Header & Controls -->
-    <div class="rounded-md border border-line bg-surface card-shadow p-4 space-y-3">
-      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+    <section
+      class="rounded-md border border-line bg-surface card-shadow p-4 sm:p-5 transition-[color,background-color,border-color,box-shadow] duration-200"
+    >
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div class="min-w-0">
-          <div class="flex items-center gap-2">
-            <h1 class="text-base sm:text-lg font-semibold text-fg truncate">{{ t('analytics.title') }}</h1>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <h1 class="text-xl sm:text-2xl font-semibold tracking-tight text-fg truncate">{{ t('analytics.title') }}</h1>
             <span
-              v-if="autoRefresh"
-              class="inline-flex items-center gap-1 rounded-full border border-status-success-border bg-status-success-bg px-2 py-0.5 text-[10px] font-medium text-status-success shrink-0"
+              class="inline-flex items-center gap-2 rounded-md border border-line bg-transparent px-2.5 py-1 text-xs font-medium text-fg-muted shrink-0"
             >
-              <span class="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              {{ t('analytics.autoRefreshOn') }}
+              <span
+                :class="autoRefresh ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-400'"
+                class="h-1.5 w-1.5 rounded-full shrink-0"
+              />
+              {{ autoRefresh ? t('analytics.autoRefreshOn') : t('analytics.autoRefreshOff') }}
             </span>
           </div>
-          <p class="text-xs text-fg-muted mt-0.5">{{ t('analytics.subtitle') }}</p>
+          <p class="mt-1.5 text-xs sm:text-sm text-fg-muted">{{ t('analytics.subtitle') }}</p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2 shrink-0">
           <Button
             :title="autoRefresh ? t('analytics.autoRefreshOn') : t('analytics.autoRefreshOff')"
+            class="h-8"
             size="sm"
             type="button"
             variant="secondary"
@@ -272,6 +277,7 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
           </Button>
           <Button
             :disabled="isRefreshing"
+            class="h-8"
             data-testid="analytics-refresh-btn"
             size="sm"
             type="button"
@@ -283,6 +289,7 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
           </Button>
           <Button
             :disabled="clearing || overview.totalVisits === 0"
+            class="h-8"
             data-testid="analytics-clear-btn"
             size="sm"
             type="button"
@@ -296,7 +303,7 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
       </div>
 
       <!-- Filters -->
-      <div class="flex flex-wrap items-center gap-2 pt-1 border-t border-line-subtle">
+      <div class="mt-4 pt-3.5 border-t border-line flex flex-wrap items-center gap-2.5">
         <div class="w-full sm:w-52">
           <Select
             :model-value="selectedProfileId || '__all__'"
@@ -314,17 +321,17 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
           </Select>
         </div>
 
-        <div class="inline-flex rounded-md border border-line bg-inset p-0.5">
+        <div class="inline-flex h-8 items-center rounded-md border border-line bg-canvas dark:bg-inset p-0.5">
           <button
             v-for="opt in rangeOptions"
             :key="opt.value"
             :class="
               selectedRange === opt.value
-                ? 'bg-surface text-fg shadow-xs font-medium'
-                : 'text-fg-muted hover:text-fg'
+                ? 'bg-surface dark:bg-active text-fg border-line dark:border-line-strong shadow-xs font-medium'
+                : 'border-transparent text-fg-muted hover:text-fg hover:bg-hover/60'
             "
             :data-testid="`analytics-range-${opt.value}`"
-            class="px-2.5 py-1 rounded text-xs transition-colors cursor-pointer whitespace-nowrap"
+            class="px-2.5 py-1 rounded-sm border text-xs leading-none transition-colors cursor-pointer whitespace-nowrap"
             type="button"
             @click="selectedRange = opt.value"
           >
@@ -361,116 +368,142 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
 
       <div
         v-if="accessLogDisabled"
-        class="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning flex flex-wrap items-center justify-between gap-2"
+        class="mt-3 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning flex flex-wrap items-center justify-between gap-2"
       >
         <span>{{ t('analytics.accessLogDisabledHint') }}</span>
         <router-link :to="settingsPath" class="font-medium underline hover:opacity-80">
           {{ t('analytics.goSettings') }}
         </router-link>
       </div>
-    </div>
+    </section>
 
     <!-- 5 KPI Cards -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-      <div class="rounded-md border border-line bg-surface card-shadow p-3.5">
-        <div class="flex items-center justify-between text-xs text-fg-muted">
-          <span>{{ t('analytics.kpiRealtime') }}</span>
-          <Activity class="h-4 w-4 text-emerald-500" />
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+      <div
+        class="flex flex-col justify-between rounded-md border border-line bg-surface card-shadow p-4 sm:p-5 transition-[color,background-color,border-color,box-shadow] duration-200"
+      >
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <h3 class="text-xs font-medium text-fg-muted truncate">{{ t('analytics.kpiRealtime') }}</h3>
+          <Activity class="h-4 w-4 text-fg-subtle shrink-0" stroke-width="1.5" />
         </div>
-        <div class="mt-1.5 text-2xl font-bold font-mono tabular-nums text-fg" data-testid="kpi-realtime">
+        <div class="text-2xl font-semibold font-mono tabular-nums tracking-tight leading-none text-fg" data-testid="kpi-realtime">
           {{ overview.realtimeVisits5m }}
         </div>
-        <div class="mt-1 text-[11px] text-fg-subtle">
-          {{ t('analytics.kpiRealtimeSub', { count: overview.realtimeVisits1h }) }}
+        <div class="mt-3 pt-2.5 border-t border-line-subtle flex items-center gap-1.5 text-xs font-mono text-fg-muted">
+          <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" />
+          <span class="truncate">{{ t('analytics.kpiRealtimeSub', { count: overview.realtimeVisits1h }) }}</span>
         </div>
       </div>
 
-      <div class="rounded-md border border-line bg-surface card-shadow p-3.5">
-        <div class="flex items-center justify-between text-xs text-fg-muted">
-          <span>{{ t('analytics.kpiTotalVisits') }}</span>
-          <TrendingUp class="h-4 w-4 text-sky-500" />
+      <div
+        class="flex flex-col justify-between rounded-md border border-line bg-surface card-shadow p-4 sm:p-5 transition-[color,background-color,border-color,box-shadow] duration-200"
+      >
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <h3 class="text-xs font-medium text-fg-muted truncate">{{ t('analytics.kpiTotalVisits') }}</h3>
+          <TrendingUp class="h-4 w-4 text-fg-subtle shrink-0" stroke-width="1.5" />
         </div>
-        <div class="mt-1.5 text-2xl font-bold font-mono tabular-nums text-fg" data-testid="kpi-total">
+        <div class="text-2xl font-semibold font-mono tabular-nums tracking-tight leading-none text-fg" data-testid="kpi-total">
           {{ overview.totalVisits }}
         </div>
-        <div class="mt-1 text-[11px] text-fg-subtle">
-          {{ t('analytics.kpiAvgDuration', { ms: overview.avgDurationMs }) }}
+        <div class="mt-3 pt-2.5 border-t border-line-subtle flex items-center gap-1.5 text-xs font-mono text-fg-muted">
+          <span class="h-1.5 w-1.5 rounded-full bg-sky-500 shrink-0" />
+          <span class="truncate">{{ t('analytics.kpiAvgDuration', { ms: overview.avgDurationMs }) }}</span>
         </div>
       </div>
 
-      <div class="rounded-md border border-line bg-surface card-shadow p-3.5">
-        <div class="flex items-center justify-between text-xs text-fg-muted">
-          <span>{{ t('analytics.kpiUniqueVisitors') }}</span>
-          <Users class="h-4 w-4 text-indigo-500" />
+      <div
+        class="flex flex-col justify-between rounded-md border border-line bg-surface card-shadow p-4 sm:p-5 transition-[color,background-color,border-color,box-shadow] duration-200"
+      >
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <h3 class="text-xs font-medium text-fg-muted truncate">{{ t('analytics.kpiUniqueVisitors') }}</h3>
+          <Users class="h-4 w-4 text-fg-subtle shrink-0" stroke-width="1.5" />
         </div>
-        <div class="mt-1.5 text-2xl font-bold font-mono tabular-nums text-fg" data-testid="kpi-visitors">
+        <div class="text-2xl font-semibold font-mono tabular-nums tracking-tight leading-none text-fg" data-testid="kpi-visitors">
           {{ overview.uniqueVisitors }}
         </div>
-        <div class="mt-1 text-[11px] text-fg-subtle">
-          {{ t('analytics.kpiVisitsPerVisitor', { ratio: visitsPerVisitor }) }}
+        <div class="mt-3 pt-2.5 border-t border-line-subtle flex items-center gap-1.5 text-xs font-mono text-fg-muted">
+          <span class="h-1.5 w-1.5 rounded-full bg-indigo-500 shrink-0" />
+          <span class="truncate">{{ t('analytics.kpiVisitsPerVisitor', { ratio: visitsPerVisitor }) }}</span>
         </div>
       </div>
 
-      <div class="rounded-md border border-line bg-surface card-shadow p-3.5">
-        <div class="flex items-center justify-between text-xs text-fg-muted">
-          <span>{{ t('analytics.kpiTopCountry') }}</span>
-          <Globe2 class="h-4 w-4 text-cyan-500" />
+      <div
+        class="flex flex-col justify-between rounded-md border border-line bg-surface card-shadow p-4 sm:p-5 transition-[color,background-color,border-color,box-shadow] duration-200"
+      >
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <h3 class="text-xs font-medium text-fg-muted truncate">{{ t('analytics.kpiTopCountry') }}</h3>
+          <Globe2 class="h-4 w-4 text-fg-subtle shrink-0" stroke-width="1.5" />
         </div>
-        <div class="mt-1.5 text-lg font-bold text-fg truncate" data-testid="kpi-top-country" :title="topCountryDisplay">
+        <div
+          class="min-h-6 flex items-center text-lg sm:text-xl font-semibold tracking-tight leading-tight text-fg truncate"
+          data-testid="kpi-top-country"
+          :title="topCountryDisplay"
+        >
           {{ topCountryDisplay }}
         </div>
-        <div class="mt-1 text-[11px] text-fg-subtle">
-          {{ t('analytics.visitsLabel', { count: overview.topCountryVisits }) }}
+        <div class="mt-3 pt-2.5 border-t border-line-subtle flex items-center gap-1.5 text-xs font-mono text-fg-muted">
+          <span class="h-1.5 w-1.5 rounded-full bg-cyan-500 shrink-0" />
+          <span class="truncate">{{ t('analytics.visitsLabel', { count: overview.topCountryVisits }) }}</span>
         </div>
       </div>
 
-      <div class="rounded-md border border-line bg-surface card-shadow p-3.5">
-        <div class="flex items-center justify-between text-xs text-fg-muted">
-          <span>{{ t('analytics.kpiBlocked') }}</span>
-          <ShieldAlert class="h-4 w-4 text-amber-500" />
+      <div
+        class="flex flex-col justify-between rounded-md border border-line bg-surface card-shadow p-4 sm:p-5 transition-[color,background-color,border-color,box-shadow] duration-200"
+      >
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <h3 class="text-xs font-medium text-fg-muted truncate">{{ t('analytics.kpiBlocked') }}</h3>
+          <ShieldAlert class="h-4 w-4 text-fg-subtle shrink-0" stroke-width="1.5" />
         </div>
-        <div class="mt-1.5 text-2xl font-bold font-mono tabular-nums text-fg" data-testid="kpi-blocked">
+        <div class="text-2xl font-semibold font-mono tabular-nums tracking-tight leading-none text-fg" data-testid="kpi-blocked">
           {{ overview.blockedVisits }}
         </div>
-        <div class="mt-1 text-[11px] text-fg-subtle">
-          {{ t('analytics.kpiBlockRate', { rate: overview.blockRate.toFixed(1) }) }}
+        <div class="mt-3 pt-2.5 border-t border-line-subtle flex items-center gap-1.5 text-xs font-mono text-fg-muted">
+          <span
+            :class="overview.blockedVisits > 0 ? 'bg-amber-500' : 'bg-zinc-400'"
+            class="h-1.5 w-1.5 rounded-full shrink-0"
+          />
+          <span class="truncate">{{ t('analytics.kpiBlockRate', { rate: overview.blockRate.toFixed(1) }) }}</span>
         </div>
       </div>
     </div>
 
     <!-- Map + Trend + Top Profiles -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-      <section class="lg:col-span-7 xl:col-span-8 rounded-md border border-line bg-surface card-shadow p-4 space-y-3">
-        <div class="flex items-center justify-between gap-2">
-          <div>
-            <h2 class="text-sm font-semibold text-fg">{{ t('analytics.mapTitle') }}</h2>
-            <p class="text-[11px] text-fg-subtle">{{ t('analytics.mapSubtitle') }}</p>
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+      <section class="lg:col-span-7 xl:col-span-8 rounded-md border border-line bg-surface card-shadow p-4 sm:p-5 flex flex-col gap-3 min-w-0">
+        <div class="flex items-center justify-between gap-2 pb-3 border-b border-line">
+          <div class="min-w-0">
+            <h2 class="text-sm sm:text-base font-semibold text-fg">{{ t('analytics.mapTitle') }}</h2>
+            <p class="mt-0.5 text-xs text-fg-muted">{{ t('analytics.mapSubtitle') }}</p>
           </div>
         </div>
-        <AnalyticsWorldMap :cities="geoData.cities" :countries="geoData.countries" />
+        <div class="flex-1 flex flex-col min-h-[340px] sm:min-h-[380px]">
+          <AnalyticsWorldMap :cities="geoData.cities" :countries="geoData.countries" />
+        </div>
       </section>
 
-      <div class="lg:col-span-5 xl:col-span-4 space-y-4">
-        <section class="rounded-md border border-line bg-surface card-shadow p-4 space-y-2">
-          <h2 class="text-sm font-semibold text-fg">{{ t('analytics.trendTitle') }}</h2>
+      <div class="lg:col-span-5 xl:col-span-4 flex flex-col gap-4 min-w-0">
+        <section class="rounded-md border border-line bg-surface card-shadow p-4 sm:p-5 flex flex-col gap-3 shrink-0">
+          <div class="pb-3 border-b border-line">
+            <h2 class="text-sm sm:text-base font-semibold text-fg">{{ t('analytics.trendTitle') }}</h2>
+          </div>
           <AnalyticsTrendChart :points="timeseries" :range="selectedRange" />
         </section>
 
-        <section class="rounded-md border border-line bg-surface card-shadow p-4 space-y-2.5">
-          <div class="flex items-center justify-between gap-2">
-            <h2 class="text-sm font-semibold text-fg">{{ t('analytics.profilesRankTitle') }}</h2>
-            <span class="text-[11px] text-fg-subtle">{{ t('analytics.profilesRankSubtitle') }}</span>
+        <section class="rounded-md border border-line bg-surface card-shadow p-4 sm:p-5 flex flex-col gap-3 flex-1 min-h-[168px]">
+          <div class="flex items-center justify-between gap-2 pb-3 border-b border-line">
+            <h2 class="text-sm sm:text-base font-semibold text-fg">{{ t('analytics.profilesRankTitle') }}</h2>
+            <span class="text-xs text-fg-muted shrink-0">{{ t('analytics.profilesRankSubtitle') }}</span>
           </div>
-          <div v-if="breakdowns.profiles.length === 0" class="py-6 text-center text-xs text-fg-subtle">
+          <div v-if="breakdowns.profiles.length === 0" class="flex-1 flex items-center justify-center py-6 text-center text-xs text-fg-subtle">
             {{ t('analytics.dimEmpty') }}
           </div>
-          <ul v-else class="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+          <ul v-else class="space-y-1.5 flex-1 max-h-48 overflow-y-auto pr-1">
             <li v-for="prof in breakdowns.profiles" :key="prof.key">
               <button
                 :class="
                   selectedProfileId === prof.key
                     ? 'border-line-strong bg-active font-semibold text-fg'
-                    : 'border-line-subtle bg-inset/50 text-fg-muted hover:text-fg hover:bg-hover'
+                    : 'border-line-subtle bg-canvas/60 dark:bg-inset/60 text-fg-muted hover:border-line hover:text-fg hover:bg-hover'
                 "
                 class="w-full flex items-center justify-between gap-2 rounded border px-2.5 py-1.5 text-xs transition-colors cursor-pointer"
                 type="button"
@@ -486,7 +519,7 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
     </div>
 
     <!-- 3-Column Multi-Dimensional Breakdowns -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
       <AnalyticsBreakdownCard v-model="geoTab" :tabs="geoTabs" :title="t('analytics.geoCardTitle')" />
       <AnalyticsBreakdownCard v-model="clientTab" :tabs="clientTabs" :title="t('analytics.clientCardTitle')" />
       <AnalyticsBreakdownCard v-model="sourceTab" :tabs="sourceTabs" :title="t('analytics.sourceCardTitle')" />
@@ -494,14 +527,17 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
 
     <!-- Recent Visits -->
     <section class="rounded-md border border-line bg-surface card-shadow overflow-hidden">
-      <div class="px-4 py-3 border-b border-line flex items-center justify-between gap-2">
-        <div>
-          <h2 class="text-sm font-semibold text-fg">{{ t('analytics.recentTitle') }}</h2>
-          <p class="text-[11px] text-fg-subtle">{{ t('analytics.recentSubtitle', { count: recentEvents.length }) }}</p>
+      <div class="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-line flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <h2 class="text-sm sm:text-base font-semibold text-fg">{{ t('analytics.recentTitle') }}</h2>
+          <p class="mt-0.5 text-xs text-fg-muted">{{ t('analytics.recentSubtitle', { count: recentEvents.length }) }}</p>
         </div>
+        <span class="text-xs font-mono font-medium text-fg-muted border border-line rounded-md px-2 py-0.5 tabular-nums shrink-0">
+          {{ recentEvents.length }}
+        </span>
       </div>
 
-      <div v-if="recentEvents.length === 0" class="p-10 text-center text-xs text-fg-subtle">
+      <div v-if="recentEvents.length === 0" class="py-12 px-4 text-center text-xs text-fg-subtle">
         {{ t('analytics.recentEmpty') }}
       </div>
 
@@ -509,7 +545,7 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
         <div
           v-for="ev in recentEvents"
           :key="ev.id"
-          class="px-4 py-2.5 hover:bg-hover/50 transition-colors cursor-pointer"
+          class="px-4 sm:px-5 py-3 hover:bg-hover/50 transition-colors cursor-pointer"
           @click="expandedEventId = expandedEventId === ev.id ? null : ev.id"
         >
           <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -556,31 +592,31 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
           </div>
 
           <div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-fg-muted">
-            <span class="rounded border border-line-subtle bg-inset px-1.5 py-0.5 leading-none">
+            <span class="rounded border border-line-subtle bg-canvas/80 dark:bg-inset px-1.5 py-0.5 leading-none">
               {{ formatLocationLabel(ev) }}
             </span>
             <span
               v-if="ev.timezone"
-              class="rounded border border-line-subtle bg-inset px-1.5 py-0.5 leading-none font-mono text-fg-subtle"
+              class="rounded border border-line-subtle bg-canvas/80 dark:bg-inset px-1.5 py-0.5 leading-none font-mono text-fg-subtle"
             >
               {{ ev.timezone }}
             </span>
-            <span class="rounded border border-line bg-inset px-1.5 py-0.5 leading-none font-medium text-fg">
+            <span class="rounded border border-line bg-canvas/80 dark:bg-inset px-1.5 py-0.5 leading-none font-medium text-fg">
               {{ ev.clientName || 'Unknown' }}
             </span>
-            <span v-if="ev.browserType" class="rounded border border-line-subtle bg-inset px-1.5 py-0.5 leading-none">
+            <span v-if="ev.browserType" class="rounded border border-line-subtle bg-canvas/80 dark:bg-inset px-1.5 py-0.5 leading-none">
               {{ ev.browserType }}
             </span>
-            <span class="rounded border border-line-subtle bg-inset px-1.5 py-0.5 leading-none">
+            <span class="rounded border border-line-subtle bg-canvas/80 dark:bg-inset px-1.5 py-0.5 leading-none">
               {{ ev.os }} · {{ ev.device }} ({{ ev.deviceType }})
             </span>
-            <span v-if="ev.refererHost" class="rounded border border-line-subtle bg-inset px-1.5 py-0.5 leading-none">
+            <span v-if="ev.refererHost" class="rounded border border-line-subtle bg-canvas/80 dark:bg-inset px-1.5 py-0.5 leading-none">
               {{ ev.refererHost }}
             </span>
-            <span v-if="ev.language" class="rounded border border-line-subtle bg-inset px-1.5 py-0.5 leading-none font-mono">
+            <span v-if="ev.language" class="rounded border border-line-subtle bg-canvas/80 dark:bg-inset px-1.5 py-0.5 leading-none font-mono">
               {{ ev.language }}
             </span>
-            <span class="rounded border border-line-subtle bg-inset px-1.5 py-0.5 leading-none font-mono text-fg-subtle">
+            <span class="rounded border border-line-subtle bg-canvas/80 dark:bg-inset px-1.5 py-0.5 leading-none font-mono text-fg-subtle">
               {{ ev.clientIp }}
             </span>
             <span v-if="ev.durationMs > 0" class="font-mono text-fg-subtle">{{ ev.durationMs }} ms</span>
@@ -588,7 +624,7 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
 
           <div
             v-if="expandedEventId === ev.id"
-            class="mt-2 rounded border border-line bg-inset p-2.5 font-mono text-[11px] text-fg-muted"
+            class="mt-2 rounded border border-line bg-canvas/80 dark:bg-inset p-2.5 font-mono text-[11px] text-fg-muted"
             @click.stop
           >
             <pre class="overflow-x-auto whitespace-pre-wrap break-all">{{ JSON.stringify(ev, null, 2) }}</pre>

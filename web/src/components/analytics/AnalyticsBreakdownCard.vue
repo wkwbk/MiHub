@@ -80,21 +80,29 @@ function itemPercentage(count: number): string {
 </script>
 
 <template>
-  <section class="rounded-md border border-line bg-surface card-shadow p-4 flex flex-col gap-3 min-w-0">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <h3 class="text-sm font-semibold text-fg">{{ title }}</h3>
-      <div class="flex flex-wrap items-center gap-1" role="tablist">
+  <section class="rounded-md border border-line bg-surface card-shadow p-4 sm:p-5 flex flex-col gap-3.5 min-w-0 h-full">
+    <div class="flex flex-col gap-2.5 pb-3 border-b border-line">
+      <div class="flex items-center justify-between gap-2">
+        <h3 class="text-sm sm:text-base font-semibold text-fg truncate">{{ title }}</h3>
+        <span class="text-[11px] font-mono text-fg-muted border border-line rounded-md px-2 py-0.5 tabular-nums shrink-0">
+          {{ totalCount }}
+        </span>
+      </div>
+      <div
+        class="flex flex-nowrap items-center gap-0.5 overflow-x-auto no-scrollbar rounded-md border border-line bg-canvas dark:bg-inset p-0.5"
+        role="tablist"
+      >
         <button
           v-for="tab in tabs"
           :key="tab.key"
           :aria-selected="activeTab?.key === tab.key"
           :class="
             activeTab?.key === tab.key
-              ? 'bg-active text-fg border-line-strong font-medium'
-              : 'bg-inset/70 text-fg-muted border-line hover:text-fg hover:bg-hover'
+              ? 'bg-surface dark:bg-active text-fg border-line dark:border-line-strong shadow-xs font-medium'
+              : 'border-transparent text-fg-muted hover:text-fg hover:bg-hover/60'
           "
           :data-testid="`breakdown-tab-${tab.key}`"
-          class="px-2 py-1 rounded text-[11px] border transition-colors cursor-pointer whitespace-nowrap"
+          class="shrink-0 px-2.5 py-1 rounded-sm text-xs border leading-none transition-colors cursor-pointer whitespace-nowrap"
           role="tab"
           type="button"
           @click="selectTab(tab.key)"
@@ -104,11 +112,14 @@ function itemPercentage(count: number): string {
       </div>
     </div>
 
-    <div v-if="activeItems.length === 0" class="py-10 text-center text-xs text-fg-subtle">
+    <div
+      v-if="activeItems.length === 0"
+      class="flex-1 flex items-center justify-center min-h-[168px] text-center text-xs text-fg-subtle"
+    >
       {{ t('analytics.dimEmpty') }}
     </div>
 
-    <ul v-else class="space-y-2.5">
+    <ul v-else class="space-y-2.5 flex-1">
       <li v-for="item in activeItems" :key="`${item.key}-${item.extra || ''}`" class="space-y-1 min-w-0">
         <div class="flex items-center justify-between gap-2 text-xs min-w-0">
           <div class="flex items-center gap-1.5 min-w-0">
@@ -117,7 +128,7 @@ function itemPercentage(count: number): string {
             </span>
             <span
               v-if="activeTab?.kind === 'default' && item.extra"
-              class="shrink-0 rounded border border-line bg-inset px-1 py-px text-[10px] text-fg-subtle"
+              class="shrink-0 rounded border border-line bg-canvas/80 dark:bg-inset px-1 py-px text-[10px] text-fg-subtle"
             >
               {{ item.extra }}
             </span>
@@ -130,7 +141,7 @@ function itemPercentage(count: number): string {
             <span class="text-fg-muted w-9 text-right">{{ itemPercentage(item.count) }}</span>
           </div>
         </div>
-        <div class="h-1.5 w-full rounded-full bg-inset overflow-hidden">
+        <div class="h-1.5 w-full rounded-full bg-active overflow-hidden">
           <div
             :class="activeTab?.kind === 'reason' ? 'bg-amber-500/80' : 'bg-sky-500/80'"
             :style="{ width: itemPercentage(item.count) }"
