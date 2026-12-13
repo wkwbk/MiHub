@@ -28,12 +28,10 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.5.5)
-  const localChangelog = `✨ **MiHub v1.5.5：订阅访问数据大屏、可配置访问日志与拦截可视化**
-- **订阅访问数据大屏（\`/panel/analytics\`）**：新增离线世界地图热力与城市分布（含跨 ±180° 日界线多边形裁剪、缩放范围控制与深浅主题高对比配色）、实时与历史访问趋势渐变折线（支持点击图例显隐与 \`keepPreviousData\` 无闪烁平滑切换）、订阅热度排行、多维统计卡（Top 6 + 放大弹窗搜索查看 Top 50）及最近访问轨迹明细；新增数据库迁移 \`0012_sub_access_events.sql\` 与 \`/api/analytics/*\` 接口。
-- **访问日志可配置化与拦截请求可视化**：支持在基础设置中自定义访问日志保留条数（\`accessLogMaxEntries\`）、保留天数（\`accessLogRetentionDays\`）与拦截访问记录开关（\`recordBlockedSubAccess\`），访问日志中心与弹窗同步展示拦截原因与统计筛选，并统一标签徽章排版比例。
-- **主机管理与证书增强**：TLS 证书签发与续期新增密钥类型（\`keyType\`）选择；主机 CPU 与遥测指标保留 2 位小数精度展示。
-- **稳定性与性能修复**：移除世界地图常驻 60fps 波纹动画，消除页面静止时的 GPU/CPU 高占用；修复 Windows 下 SQLite \`VACUUM INTO\` 备份 \`fsync\` 权限错误（\`os.O_RDWR\`）。`;
+  // 当前版本本地更新日志 (v1.5.6)
+  const localChangelog = `✨ **MiHub v1.5.6：版本更新提醒重构为顶栏右上角铃铛气泡弹窗**
+- **版本更新提醒位置重构**：移除页面顶栏（\`App.vue\` 与 \`WorkspaceTopBar.vue\`）下方的流式占位横幅，将 \`VersionUpdateNotice\` 重构为顶栏右上角操作区的铃铛按钮与 \`Popover\` 气泡弹窗；检测到上游版本更新时仅在铃铛右上角显示琥珀色圆点角标，点击可查看更新内容、跳转 Release 说明或忽略本次提示。
+- **测试与国际化完善**：补齐中英文通知中心词条并更新单元测试，覆盖横幅移除、角标显隐、气泡交互与登录态挂载行为。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
