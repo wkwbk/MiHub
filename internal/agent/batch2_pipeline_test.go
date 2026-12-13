@@ -373,3 +373,73 @@ func TestInboundManagedCertDirectSelectAndWSSyncCertOrdering(t *testing.T) {
 		t.Fatalf("expected WSMsgConfigPush right after sync_cert, got %s", msg2.Type)
 	}
 }
+
+func TestCertKeyTypeValidationAndWorkerCommandQueueing(t *testing.T) {
+	srv, err := NewMasterServer("wk-tok", "", t.TempDir())
+	if err != nil {
+		t.Fatalf("NewMasterServer: %v", err)
+	}
+	t.Cleanup(func() { _ = srv.Close() })
+
+	testRegisterWorker(t, srv, protocol.WorkerRegisterRequest{
+		ID:         "wk-kt-1",
+		Name:       "KeyType-Worker",
+		PublicHost: "203.0.113.20",
+	})
+
+	// 1. POST /api/v1/certs rejects unsupported keyType with 400.
+	badMasterBody, _ := json.Marshal(map[string]any{
+		"domain":  "bad.example.com",
+		"keyType": "rsa4096",
+	})
+	badMasterRec := httptest.NewRecorder()
+	srv.handleMasterCerts(badMasterRec, httptest.NewRequest(http.MethodPost, "/api/v1/certs", bytes.NewReader(badMasterBody)))
+	if badMasterRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for unsupported master cert keyType, got %d %s", badMasterRec.Code, badMasterRec.Body.String())
+	}
+
+	// 2. POST /api/v1/workers/:id/certs/issue rejects unsupported keyType with 400.
+	badWorkerBody, _ := json.Marshal(map[string]any{
+		"domain":  "bad.example.com",
+		"keyType": "ed25519",
+	})
+	badWorkerRec := httptest.NewRecorder()
+	srv.handleWorkerSubroutes(badWorkerRec, httptest.NewRequest(http.MethodPost, "/api/v1/workers/wk-kt-1/certs/issue", bytes.NewReader(badWorkerBody)))
+	if badWorkerRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for unsupported worker cert keyType, got %d %s", badWorkerRec.Code, badWorkerRec.Body.String())
+	}
+
+	// 3. POST /api/v1/workers/:id/certs/issue defaults empty keyType to ecdsa256 and forwards ecdsa384.
+	defaultBody, _ := json.Marshal(map[string]any{
+		"domain": "default.example.com",
+	})
+	defaultRec := httptest.NewRecorder()
+	srv.handleWorkerSubroutes(defaultRec, httptest.NewRequest(http.MethodPost, "/api/v1/workers/wk-kt-1/certs/issue", bytes.NewReader(defaultBody)))
+	if defaultRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for default worker cert issue, got %d %s", defaultRec.Code, defaultRec.Body.String())
+	}
+
+	ec384Body, _ := json.Marshal(map[string]any{
+		"domain":  "p384.example.com",
+		"email":   "ops@example.com",
+		"keyType": "ecdsa384",
+	})
+	ec384Rec := httptest.NewRecorder()
+	srv.handleWorkerSubroutes(ec384Rec, httptest.NewRequest(http.MethodPost, "/api/v1/workers/wk-kt-1/certs/issue", bytes.NewReader(ec384Body)))
+	if ec384Rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for ecdsa384 worker cert issue, got %d %s", ec384Rec.Code, ec384Rec.Body.String())
+	}
+
+	srv.mu.Lock()
+	cmds, hadSync := srv.drainWorkerCommandsLocked("wk-kt-1")
+	srv.mu.Unlock()
+	if hadSync || len(cmds) != 2 {
+		t.Fatalf("expected 2 queued issue_cert commands without sync_cert, got hadSync=%v cmds=%+v", hadSync, cmds)
+	}
+	if cmds[0].Action != "issue_cert" || cmds[0].Domain != "default.example.com" || cmds[0].KeyType != "ecdsa256" {
+		t.Fatalf("unexpected first queued command: %+v", cmds[0])
+	}
+	if cmds[1].Action != "issue_cert" || cmds[1].Domain != "p384.example.com" || cmds[1].KeyType != "ecdsa384" {
+		t.Fatalf("unexpected second queued command: %+v", cmds[1])
+	}
+}

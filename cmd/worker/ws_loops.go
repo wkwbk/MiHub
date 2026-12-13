@@ -233,7 +233,7 @@ func (w *workerRuntime) runCommandLoop(ctx context.Context) {
 				res.Message = strings.Join(parts, " | ")
 				w.logf("[netdiag] completed: %s", res.Message)
 			case "issue_cert":
-				info, err := w.certMgr.Issue(ctx, c.Domain, c.Email, w.ringLog.AppendLine)
+				info, err := w.certMgr.IssueWithKeyType(ctx, c.Domain, c.Email, c.KeyType, w.ringLog.AppendLine)
 				if err != nil {
 					res.OK = false
 					res.Message = err.Error()

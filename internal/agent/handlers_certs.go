@@ -38,6 +38,7 @@ func buildManagedCertInfos(certMgr *certmgr.Manager, metaSnap map[string]managed
 		item := protocol.ManagedCertInfo{
 			Domain:    c.Domain,
 			Domains:   append([]string(nil), c.DNSNames...),
+			KeyType:   c.KeyType,
 			Issuer:    c.Issuer,
 			NotAfter:  c.NotAfter,
 			DaysLeft:  c.DaysLeft,
@@ -50,6 +51,9 @@ func buildManagedCertInfos(certMgr *certmgr.Manager, metaSnap map[string]managed
 		}
 		if meta, ok := metaSnap[c.Domain]; ok {
 			item.Email = meta.Email
+			if item.KeyType == "" && meta.KeyType != "" {
+				item.KeyType = meta.KeyType
+			}
 			if len(meta.Domains) > 0 {
 				item.Domains = append([]string(nil), meta.Domains...)
 			}
@@ -173,6 +177,7 @@ func (s *MasterServer) handleMasterCerts(w http.ResponseWriter, r *http.Request)
 			Domain             string   `json:"domain"`
 			Domains            []string `json:"domains,omitempty"`
 			Email              string   `json:"email,omitempty"`
+			KeyType            string   `json:"keyType,omitempty"`
 			DNSProviderID      string   `json:"dnsProviderId,omitempty"`
 			TargetWorkerIDs    []string `json:"targetWorkerIds,omitempty"`
 			PushAll            bool     `json:"pushAll,omitempty"`
@@ -180,6 +185,11 @@ func (s *MasterServer) handleMasterCerts(w http.ResponseWriter, r *http.Request)
 			AutoSyncNewWorkers bool     `json:"autoSyncNewWorkers,omitempty"`
 		}
 		if !decodeJSON(w, r, &req) {
+			return
+		}
+		keyType, err := certmgr.NormalizeKeyType(req.KeyType)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
 		rawDomains := make([]string, 0, 1+len(req.Domains))
@@ -210,7 +220,7 @@ func (s *MasterServer) handleMasterCerts(w http.ResponseWriter, r *http.Request)
 		ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
 		defer cancel()
 
-		info, err := certMgr.IssueCertDNS01SAN(ctx, domains, strings.TrimSpace(req.Email), dnsClient, func(line string) {
+		info, err := certMgr.IssueCertDNS01SANWithKeyType(ctx, domains, strings.TrimSpace(req.Email), keyType, dnsClient, func(line string) {
 			log.Printf("[master] %s", line)
 		})
 		if err != nil {
@@ -242,6 +252,7 @@ func (s *MasterServer) handleMasterCerts(w http.ResponseWriter, r *http.Request)
 			Domain:             primaryDomain,
 			Domains:            append([]string(nil), domains...),
 			Email:              email,
+			KeyType:            keyType,
 			Method:             "dns-01",
 			DNSProviderID:      resolvedID,
 			AutoRenew:          boolPtr(autoRenewVal),
@@ -266,12 +277,17 @@ func (s *MasterServer) handleMasterCerts(w http.ResponseWriter, r *http.Request)
 		}
 		s.mu.Unlock()
 
+		respKeyType := info.KeyType
+		if respKeyType == "" {
+			respKeyType = keyType
+		}
 		resp := map[string]any{
 			"success": true,
 			"cert": protocol.ManagedCertInfo{
 				Domain:             info.Domain,
 				Domains:            append([]string(nil), domains...),
 				Email:              email,
+				KeyType:            respKeyType,
 				Issuer:             info.Issuer,
 				NotAfter:           info.NotAfter,
 				DaysLeft:           info.DaysLeft,
@@ -425,6 +441,7 @@ func (s *MasterServer) handleMasterCertUpload(w http.ResponseWriter, r *http.Req
 	s.state.ManagedCerts[domain] = &managedCertRecord{
 		Domain:             domain,
 		Domains:            domains,
+		KeyType:            info.KeyType,
 		Method:             "custom",
 		AutoRenew:          boolPtr(false),
 		AutoSyncNewWorkers: req.AutoSyncNewWorkers,
@@ -465,6 +482,7 @@ func (s *MasterServer) handleMasterCertUpload(w http.ResponseWriter, r *http.Req
 		"cert": protocol.ManagedCertInfo{
 			Domain:             info.Domain,
 			Domains:            domains,
+			KeyType:            info.KeyType,
 			Issuer:             info.Issuer,
 			NotAfter:           info.NotAfter,
 			DaysLeft:           info.DaysLeft,
@@ -531,6 +549,18 @@ func (s *MasterServer) handleMasterCertPush(w http.ResponseWriter, r *http.Reque
 	})
 }
 
+func resolveRenewalKeyType(candidates ...string) string {
+	for _, raw := range candidates {
+		if strings.TrimSpace(raw) == "" {
+			continue
+		}
+		if norm, err := certmgr.NormalizeKeyType(raw); err == nil {
+			return norm
+		}
+	}
+	return certmgr.KeyTypeECDSAP256
+}
+
 func (s *MasterServer) handleMasterCertRenew(w http.ResponseWriter, r *http.Request, domain string) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -575,11 +605,16 @@ func (s *MasterServer) handleMasterCertRenew(w http.ResponseWriter, r *http.Requ
 	if len(domains) == 0 {
 		domains = []string{domain}
 	}
+	diskKeyType := ""
+	if diskInfo != nil {
+		diskKeyType = diskInfo.KeyType
+	}
+	keyType := resolveRenewalKeyType(metaCopy.KeyType, diskKeyType)
 
 	ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
 	defer cancel()
 
-	info, issueErr := certMgr.IssueCertDNS01SAN(ctx, domains, strings.TrimSpace(metaCopy.Email), dnsClient, func(line string) {
+	info, issueErr := certMgr.IssueCertDNS01SANWithKeyType(ctx, domains, strings.TrimSpace(metaCopy.Email), keyType, dnsClient, func(line string) {
 		log.Printf("[master-renew] %s", line)
 	})
 	if issueErr != nil {
@@ -593,6 +628,7 @@ func (s *MasterServer) handleMasterCertRenew(w http.ResponseWriter, r *http.Requ
 				Domain:          domain,
 				Domains:         domains,
 				Email:           metaCopy.Email,
+				KeyType:         keyType,
 				Method:          "dns-01",
 				AutoRenew:       boolPtr(true),
 				TargetWorkerIDs: metaCopy.TargetWorkerIDs,
@@ -621,6 +657,7 @@ func (s *MasterServer) handleMasterCertRenew(w http.ResponseWriter, r *http.Requ
 			Domain:          domain,
 			Domains:         domains,
 			Email:           metaCopy.Email,
+			KeyType:         keyType,
 			Method:          "dns-01",
 			DNSProviderID:   resolvedID,
 			AutoRenew:       boolPtr(true),
@@ -629,6 +666,7 @@ func (s *MasterServer) handleMasterCertRenew(w http.ResponseWriter, r *http.Requ
 		s.state.ManagedCerts[domain] = meta
 	}
 	meta.Domains = domains
+	meta.KeyType = keyType
 	if meta.DNSProviderID == "" || s.state.DNSProviders[meta.DNSProviderID] == nil {
 		meta.DNSProviderID = resolvedID
 	}
@@ -660,12 +698,17 @@ func (s *MasterServer) handleMasterCertRenew(w http.ResponseWriter, r *http.Requ
 	}
 	s.mu.Unlock()
 
+	respKeyType := info.KeyType
+	if respKeyType == "" {
+		respKeyType = keyType
+	}
 	resp := map[string]any{
 		"success": true,
 		"cert": protocol.ManagedCertInfo{
 			Domain:          info.Domain,
 			Domains:         domains,
 			Email:           finalEmail,
+			KeyType:         respKeyType,
 			Issuer:          info.Issuer,
 			NotAfter:        info.NotAfter,
 			DaysLeft:        info.DaysLeft,
@@ -862,8 +905,9 @@ func (s *MasterServer) renewDueMasterCerts(ctx context.Context) {
 		if len(domains) == 0 {
 			domains = []string{c.Domain}
 		}
+		keyType := resolveRenewalKeyType(c.KeyType)
 		renewCtx, cancel := context.WithTimeout(ctx, 120*time.Second)
-		_, err := certMgr.IssueCertDNS01SAN(renewCtx, domains, c.Email, dnsClient, func(line string) {
+		_, err := certMgr.IssueCertDNS01SANWithKeyType(renewCtx, domains, c.Email, keyType, dnsClient, func(line string) {
 			log.Printf("[master-renew] %s", line)
 		})
 		cancel()
@@ -894,6 +938,9 @@ func (s *MasterServer) renewDueMasterCerts(ctx context.Context) {
 		if meta := s.state.ManagedCerts[c.Domain]; meta != nil {
 			meta.LastError = ""
 			meta.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+			if meta.KeyType == "" {
+				meta.KeyType = keyType
+			}
 			if meta.DNSProviderID == "" || s.state.DNSProviders[meta.DNSProviderID] == nil {
 				meta.DNSProviderID = resolvedID
 			}

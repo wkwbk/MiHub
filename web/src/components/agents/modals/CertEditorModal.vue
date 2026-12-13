@@ -9,7 +9,7 @@ import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { formatPublicHost } from '../constants.js';
-import type { DnsProviderInfo, ManagedCertInfo, WorkerInfo } from '../types.js';
+import type { CertKeyType, DnsProviderInfo, ManagedCertInfo, WorkerInfo } from '../types.js';
 
 const props = withDefaults(
   defineProps<{
@@ -47,6 +47,7 @@ const domainsInput = ref('');
 const httpDomain = ref('');
 const httpWorkerId = ref('');
 const email = ref('');
+const keyType = ref<CertKeyType>('ecdsa256');
 const customDomain = ref('');
 const certPem = ref('');
 const keyPem = ref('');
@@ -70,6 +71,12 @@ const onlineWorkerOptions = computed(() =>
 const showPushSelector = computed(() => activeMode.value === 'custom' || challengeMethod.value === 'dns');
 
 const hasConfiguredProvider = computed(() => props.dnsProviders.length > 0 || Boolean(props.hasCfToken));
+
+const keyTypeOptions = computed<Array<{ value: CertKeyType; label: string }>>(() => [
+  { value: 'ecdsa256', label: t('agents.modals.cloudflare.keyTypeEcdsa256') },
+  { value: 'ecdsa384', label: t('agents.modals.cloudflare.keyTypeEcdsa384') },
+  { value: 'rsa2048', label: t('agents.modals.cloudflare.keyTypeRsa2048') },
+]);
 
 const providerOptions = computed(() =>
   props.dnsProviders.map((p) => ({
@@ -105,6 +112,7 @@ function resetForm() {
   httpDomain.value = '';
   httpWorkerId.value = onlineWorkers.value[0]?.id || props.workers[0]?.id || '';
   email.value = '';
+  keyType.value = 'ecdsa256';
   customDomain.value = props.replaceDomain || '';
   certPem.value = '';
   keyPem.value = '';
@@ -185,6 +193,7 @@ async function submitAutoDns() {
       domain: parsedDomains[0],
       domains: parsedDomains,
       ...(selectedProviderId.value ? { dnsProviderId: selectedProviderId.value } : {}),
+      keyType: keyType.value,
       email: email.value.trim() || undefined,
       ...(autoSyncNewWorkers.value ? { autoSyncNewWorkers: true } : {}),
       ...buildPushPayload(),
@@ -225,6 +234,7 @@ async function submitAutoHttp() {
   try {
     const res = await issueAgentWorkerCert<{ success: boolean; error?: string }>(httpWorkerId.value, {
       domain,
+      keyType: keyType.value,
       email: email.value.trim() || undefined,
     });
     if (!res.success) {
@@ -500,6 +510,23 @@ const submitDisabled = computed(() => {
                 />
               </label>
             </template>
+
+            <label class="block space-y-1.5">
+              <span class="font-medium text-fg">{{ t('agents.modals.cloudflare.keyTypeLabel') }}</span>
+              <Select
+                :model-value="keyType"
+                @update:model-value="(val) => (keyType = String(val) as CertKeyType)"
+              >
+                <SelectTrigger data-testid="cert-key-type-select" size="sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="opt in keyTypeOptions" :key="opt.value" :value="opt.value">
+                    {{ opt.label }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </label>
           </div>
 
           <!-- MODE B: Custom PEM Upload -->

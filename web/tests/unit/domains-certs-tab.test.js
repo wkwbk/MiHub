@@ -84,6 +84,7 @@ const SAMPLE_WORKERS = [
         dnsNames: ['local.example.org'],
         certFile: './certs/local.example.org/fullchain.pem',
         keyFile: './certs/local.example.org/privkey.pem',
+        keyType: 'ecdsa384',
         issuer: "Let's Encrypt",
         daysLeft: 45,
       },
@@ -102,6 +103,7 @@ const SAMPLE_CERTS = [
     domain: 'example.com',
     domains: ['example.com', '*.example.com'],
     email: 'ops@example.com',
+    keyType: 'ecdsa256',
     issuer: "Let's Encrypt",
     notAfter: '2027-03-01T00:00:00Z',
     daysLeft: 60,
@@ -115,6 +117,7 @@ const SAMPLE_CERTS = [
   {
     domain: 'custom.example.net',
     domains: ['custom.example.net'],
+    keyType: 'rsa2048',
     issuer: 'ZeroSSL RSA',
     notAfter: '2027-06-01T00:00:00Z',
     daysLeft: 120,
@@ -411,6 +414,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
         domain: 'app.example.com',
         domains: ['app.example.com', '*.app.example.com'],
         dnsProviderId: 'cf-1',
+        keyType: 'ecdsa256',
       }),
     });
 
@@ -433,7 +437,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
 
     expect(mockRequest).toHaveBeenCalledWith('/api/agent/workers/w-1/certs/issue', {
       method: 'POST',
-      body: JSON.stringify({ domain: 'http-node.example.com' }),
+      body: JSON.stringify({ domain: 'http-node.example.com', keyType: 'ecdsa256' }),
     });
 
     // 3. 自定义证书 PEM 上传
@@ -619,6 +623,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
         domain: 'team.example.org',
         domains: ['team.example.org'],
         dnsProviderId: 'cf-2',
+        keyType: 'ecdsa256',
       }),
     });
 
@@ -1206,5 +1211,114 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
       }),
     });
     expect(wrapper.get('[data-testid="dns-records-table"]').text()).toContain('Updated note');
+  });
+
+  it('支持证书密钥类型选择（ECDSA P-384 / RSA 2048）、列表算法徽标展示与节点续期透传', async () => {
+    const wrapper = mount(DomainsCertsTab, {
+      props: { workers: SAMPLE_WORKERS },
+      attachTo: document.body,
+      global: {
+        plugins: [createI18n({ initialLocale: 'zh-CN' })],
+      },
+    });
+    mountedWrappers.push(wrapper);
+
+    await flushPromises();
+    await nextTick();
+
+    // 1. 证书列表展示密钥算法徽标
+    const badgeTexts = wrapper.findAll('[data-testid="cert-key-type-badge"]').map((el) => el.text().trim());
+    expect(badgeTexts).toContain('ECDSA P-256');
+    expect(badgeTexts).toContain('RSA 2048');
+    expect(badgeTexts).toContain('ECDSA P-384');
+
+    // 2. DNS-01 选择 ECDSA P-384
+    await wrapper.get('[data-testid="add-cert-btn"]').trigger('click');
+    await flushPromises();
+    await nextTick();
+
+    const keyTypeSelect = document.body.querySelector('[data-testid="cert-key-type-select"]');
+    expect(keyTypeSelect).not.toBeNull();
+    await new DOMWrapper(keyTypeSelect).trigger('pointerdown', { button: 0, ctrlKey: false });
+    await flushPromises();
+    await nextTick();
+
+    const p384Option = [...document.body.querySelectorAll('[role="option"]')].find((el) =>
+      el.textContent?.includes('ECDSA P-384'),
+    );
+    expect(p384Option).toBeDefined();
+    p384Option.click();
+    await flushPromises();
+    await nextTick();
+
+    const domainsInput = document.body.querySelector('[data-testid="cert-dns-domains-input"]');
+    domainsInput.value = 'p384.example.com';
+    domainsInput.dispatchEvent(new Event('input'));
+    await nextTick();
+
+    await document.body.querySelector('[data-testid="cert-editor-submit"]').click();
+    await flushPromises();
+
+    expect(mockRequest).toHaveBeenCalledWith('/api/agent/certs', {
+      method: 'POST',
+      body: JSON.stringify({
+        domain: 'p384.example.com',
+        domains: ['p384.example.com'],
+        dnsProviderId: 'cf-1',
+        keyType: 'ecdsa384',
+      }),
+    });
+
+    // 3. HTTP-01 选择 RSA 2048
+    await wrapper.get('[data-testid="add-cert-btn"]').trigger('click');
+    await flushPromises();
+    await nextTick();
+
+    const methodBtns = [...document.body.querySelectorAll('[data-testid="cert-challenge-methods"] button')];
+    methodBtns[1].click();
+    await nextTick();
+
+    const httpKeyTypeSelect = document.body.querySelector('[data-testid="cert-key-type-select"]');
+    await new DOMWrapper(httpKeyTypeSelect).trigger('pointerdown', { button: 0, ctrlKey: false });
+    await flushPromises();
+    await nextTick();
+
+    const rsaOption = [...document.body.querySelectorAll('[role="option"]')].find((el) =>
+      el.textContent?.includes('RSA 2048'),
+    );
+    expect(rsaOption).toBeDefined();
+    rsaOption.click();
+    await flushPromises();
+    await nextTick();
+
+    const httpInput = document.body.querySelector('[data-testid="cert-http-domain-input"]');
+    httpInput.value = 'rsa-node.example.com';
+    httpInput.dispatchEvent(new Event('input'));
+    await nextTick();
+
+    await document.body.querySelector('[data-testid="cert-editor-submit"]').click();
+    await flushPromises();
+
+    expect(mockRequest).toHaveBeenCalledWith('/api/agent/workers/w-1/certs/issue', {
+      method: 'POST',
+      body: JSON.stringify({
+        domain: 'rsa-node.example.com',
+        keyType: 'rsa2048',
+      }),
+    });
+
+    // 4. 节点本地证书重新签发保留原密钥类型 ecdsa384
+    const reissueBtn = wrapper.findAll('button').find((b) => b.text().trim() === '重新申请');
+    expect(reissueBtn).toBeDefined();
+    await reissueBtn.trigger('click');
+    await flushPromises();
+
+    expect(mockRequest).toHaveBeenCalledWith('/api/agent/workers/w-1/certs/issue', {
+      method: 'POST',
+      body: JSON.stringify({
+        domain: 'local.example.org',
+        keyType: 'ecdsa384',
+      }),
+    });
   });
 });

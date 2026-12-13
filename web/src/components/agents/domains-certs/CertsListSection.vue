@@ -6,6 +6,7 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu/index.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
 import type { ManagedCertInfo, WorkerInfo } from '../types.js';
 import {
+  formatCertKeyType,
   formatExpiryDate,
   getDaysBadgeClass,
   getKindBadgeClass,
@@ -148,6 +149,13 @@ function getKindLabel(kind: CertKind): string {
                     <div class="flex flex-wrap items-center gap-1.5">
                       <span :class="getKindBadgeClass(row.kind)" class="px-2 py-0.5 rounded-md text-[11px] w-fit">
                         {{ getKindLabel(row.kind) }}
+                      </span>
+                      <span
+                        v-if="formatCertKeyType(row.keyType)"
+                        class="px-1.5 py-0.5 rounded border border-line bg-inset/60 font-mono text-[10px] text-fg-muted"
+                        data-testid="cert-key-type-badge"
+                      >
+                        {{ formatCertKeyType(row.keyType) }}
                       </span>
                       <span
                         v-if="row.dnsProviderName"
@@ -302,6 +310,13 @@ function getKindLabel(kind: CertKind): string {
           <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
             <span :class="getKindBadgeClass(row.kind)" class="px-2 py-0.5 rounded-md">
               {{ getKindLabel(row.kind) }}
+            </span>
+            <span
+              v-if="formatCertKeyType(row.keyType)"
+              class="px-1.5 py-0.5 rounded border border-line bg-inset/60 font-mono text-[10px] text-fg-muted"
+              data-testid="cert-key-type-badge"
+            >
+              {{ formatCertKeyType(row.keyType) }}
             </span>
             <span
               v-if="row.dnsProviderName"

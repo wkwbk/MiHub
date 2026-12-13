@@ -1,4 +1,4 @@
-import type { CloudflareDnsRecord, ManagedCertInfo } from '../types.js';
+import type { CertKeyType, CloudflareDnsRecord, ManagedCertInfo } from '../types.js';
 
 export type DomainsSubTab = 'dns' | 'certs';
 export type CertKind = 'dns' | 'custom' | 'worker';
@@ -9,6 +9,7 @@ export interface UnifiedCertRow {
   kind: CertKind;
   domain: string;
   domains: string[];
+  keyType?: string;
   issuer: string;
   notAfter?: string;
   daysLeft: number;
@@ -42,6 +43,23 @@ export function getDaysBadgeClass(daysLeft: number): string {
     return 'bg-status-warning-bg text-status-warning border border-status-warning-border';
   }
   return 'bg-status-success-bg text-status-success border border-status-success-border';
+}
+
+export function isSupportedCertKeyType(value?: string): value is CertKeyType {
+  const norm = (value || '').trim().toLowerCase();
+  return norm === 'ecdsa256' || norm === 'ecdsa384' || norm === 'rsa2048';
+}
+
+export function formatCertKeyType(keyType?: string): string {
+  const norm = (keyType || '').trim().toLowerCase();
+  if (!norm) return '';
+  if (norm === 'ecdsa256') return 'ECDSA P-256';
+  if (norm === 'ecdsa384') return 'ECDSA P-384';
+  if (norm === 'ecdsa521') return 'ECDSA P-521';
+  if (norm === 'ed25519') return 'Ed25519';
+  const rsaMatch = /^rsa(\d+)$/.exec(norm);
+  if (rsaMatch) return `RSA ${rsaMatch[1]}`;
+  return norm.toUpperCase();
 }
 
 export function getKindBadgeClass(kind: CertKind): string {

@@ -4231,6 +4231,10 @@ export default {
         issueCertHint: 'No port 80 required; works behind Cloudflare Proxy and NAT',
         issueDomainPlaceholder: 'Domain or wildcard, e.g. *.example.com',
         issueEmailPlaceholder: 'ACME notification email (optional)',
+        keyTypeLabel: 'Key Type',
+        keyTypeEcdsa256: 'ECDSA P-256 (Recommended)',
+        keyTypeEcdsa384: 'ECDSA P-384',
+        keyTypeRsa2048: 'RSA 2048',
         issuingCert: 'Issuing...',
         issueCertBtn: 'Issue Certificate',
         missingTokenCertHint:

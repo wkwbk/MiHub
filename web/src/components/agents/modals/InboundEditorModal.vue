@@ -43,6 +43,7 @@ const {
   selectedTlsCertDomain,
   issueCertDomain,
   issueCertEmail,
+  issueCertKeyType,
   issuingCert,
   showScannerModal,
   scanningReality,
@@ -189,6 +190,7 @@ const {
               <InboundSecurityTab
                 v-model:issue-cert-domain="issueCertDomain"
                 v-model:issue-cert-email="issueCertEmail"
+                v-model:issue-cert-key-type="issueCertKeyType"
                 :allowed-security-options="allowedSecurityOptions"
                 :form="form"
                 :form-worker="formWorker"

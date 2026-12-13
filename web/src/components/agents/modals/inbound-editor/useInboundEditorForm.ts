@@ -21,6 +21,7 @@ import {
 } from '../../constants.js';
 import type {
   CertInfo,
+  CertKeyType,
   FallbackSpec,
   InboundModalTab,
   InboundSpec,
@@ -311,6 +312,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
   const selectedTlsCertDomain = ref('');
   const issueCertDomain = ref('');
   const issueCertEmail = ref('');
+  const issueCertKeyType = ref<CertKeyType>('ecdsa256');
   const issuingCert = ref(false);
   const showScannerModal = ref(false);
   const scanningReality = ref(false);
@@ -707,6 +709,8 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
         (props.workers.find((w) => w.id === form.workerId)?.certs || []).find((c) => c.certFile === form.tlsCertFile)
           ?.domain || '';
       issueCertDomain.value = form.tlsServerName;
+      issueCertEmail.value = '';
+      issueCertKeyType.value = 'ecdsa256';
 
       form.realityShow = Boolean(ss.realitySettings?.show);
       form.realityXver = ss.realitySettings?.xver || 0;
@@ -755,6 +759,8 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
       });
       selectedTlsCertDomain.value = '';
       issueCertDomain.value = '';
+      issueCertEmail.value = '';
+      issueCertKeyType.value = 'ecdsa256';
     });
   }
 
@@ -889,6 +895,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
     try {
       const res = await issueAgentWorkerCert<{ success: boolean; error?: string }>(form.workerId, {
         domain: targetDomain,
+        keyType: issueCertKeyType.value,
         email: issueCertEmail.value.trim() || undefined,
       });
       if (!res.success) {
@@ -1354,6 +1361,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
     selectedTlsCertDomain,
     issueCertDomain,
     issueCertEmail,
+    issueCertKeyType,
     issuingCert,
     showScannerModal,
     scanningReality,

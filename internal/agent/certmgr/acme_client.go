@@ -3,9 +3,12 @@ package certmgr
 import (
 	"bytes"
 	"context"
+	"crypto"
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -26,6 +29,96 @@ import (
 	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
+
+const (
+	// KeyTypeECDSAP256 identifies ECDSA P-256 leaf private keys (default).
+	KeyTypeECDSAP256 = "ecdsa256"
+	// KeyTypeECDSAP384 identifies ECDSA P-384 leaf private keys.
+	KeyTypeECDSAP384 = "ecdsa384"
+	// KeyTypeRSA2048 identifies RSA 2048-bit leaf private keys.
+	KeyTypeRSA2048 = "rsa2048"
+)
+
+// NormalizeKeyType validates and normalizes a leaf certificate key type string.
+func NormalizeKeyType(raw string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", KeyTypeECDSAP256:
+		return KeyTypeECDSAP256, nil
+	case KeyTypeECDSAP384:
+		return KeyTypeECDSAP384, nil
+	case KeyTypeRSA2048:
+		return KeyTypeRSA2048, nil
+	default:
+		return "", fmt.Errorf("unsupported certificate key type %q (supported: ecdsa256, ecdsa384, rsa2048)", raw)
+	}
+}
+
+// DetectCertKeyType inspects an X.509 certificate's public key algorithm and returns its normalized key type.
+func DetectCertKeyType(cert *x509.Certificate) string {
+	if cert == nil {
+		return ""
+	}
+	switch pub := cert.PublicKey.(type) {
+	case *ecdsa.PublicKey:
+		switch pub.Curve {
+		case elliptic.P256():
+			return KeyTypeECDSAP256
+		case elliptic.P384():
+			return KeyTypeECDSAP384
+		case elliptic.P521():
+			return "ecdsa521"
+		default:
+			return "ecdsa"
+		}
+	case *rsa.PublicKey:
+		if pub.N != nil && pub.N.BitLen() > 0 {
+			return fmt.Sprintf("rsa%d", pub.N.BitLen())
+		}
+		return "rsa"
+	case ed25519.PublicKey:
+		return "ed25519"
+	default:
+		return ""
+	}
+}
+
+func generateLeafKey(keyType string) (crypto.Signer, []byte, error) {
+	norm, err := NormalizeKeyType(keyType)
+	if err != nil {
+		return nil, nil, err
+	}
+	switch norm {
+	case KeyTypeECDSAP256:
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			return nil, nil, err
+		}
+		der, err := x509.MarshalECPrivateKey(key)
+		if err != nil {
+			return nil, nil, err
+		}
+		return key, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der}), nil
+	case KeyTypeECDSAP384:
+		key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+		if err != nil {
+			return nil, nil, err
+		}
+		der, err := x509.MarshalECPrivateKey(key)
+		if err != nil {
+			return nil, nil, err
+		}
+		return key, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der}), nil
+	case KeyTypeRSA2048:
+		key, err := rsa.GenerateKey(rand.Reader, 2048)
+		if err != nil {
+			return nil, nil, err
+		}
+		der := x509.MarshalPKCS1PrivateKey(key)
+		return key, pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: der}), nil
+	default:
+		return nil, nil, fmt.Errorf("unsupported certificate key type %q", norm)
+	}
+}
 
 // DNS01Provider provisions temporary TXT records for ACME DNS-01 challenges.
 type DNS01Provider interface {
@@ -327,11 +420,11 @@ func (m *Manager) startACMEOrder(ctx context.Context, domains []string, email st
 	return ac, order, orderURL, thumbprint, nil
 }
 
-func (m *Manager) finalizeAndSaveCert(ctx context.Context, ac *acmeClient, order acmeOrder, orderURL, primaryDomain string, domains []string, logFn func(string)) error {
+func (m *Manager) finalizeAndSaveCert(ctx context.Context, ac *acmeClient, order acmeOrder, orderURL, primaryDomain string, domains []string, keyType string, logFn func(string)) error {
 	if len(domains) == 0 {
 		domains = []string{primaryDomain}
 	}
-	leafKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	leafKey, keyPEM, err := generateLeafKey(keyType)
 	if err != nil {
 		return err
 	}
@@ -381,12 +474,6 @@ func (m *Manager) finalizeAndSaveCert(ctx context.Context, ac *acmeClient, order
 		return fmt.Errorf("download certificate chain: %w", err)
 	}
 
-	leafDER, err := x509.MarshalECPrivateKey(leafKey)
-	if err != nil {
-		return err
-	}
-	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: leafDER})
-
 	certFile, keyFile := m.CertPaths(primaryDomain)
 	m.ioMu.Lock()
 	saveErr := m.installCertPairAtomicLocked(certFile, keyFile, certBytes, keyPEM)
@@ -399,7 +486,7 @@ func (m *Manager) finalizeAndSaveCert(ctx context.Context, ac *acmeClient, order
 	return nil
 }
 
-func (m *Manager) issueBuiltinACME(ctx context.Context, domain, email string, logFn func(string)) error {
+func (m *Manager) issueBuiltinACME(ctx context.Context, domain, email, keyType string, logFn func(string)) error {
 	ac, order, orderURL, thumbprint, err := m.startACMEOrder(ctx, []string{domain}, email)
 	if err != nil {
 		return err
@@ -465,7 +552,7 @@ func (m *Manager) issueBuiltinACME(ctx context.Context, domain, email string, lo
 		}
 	}
 
-	return m.finalizeAndSaveCert(ctx, ac, order, orderURL, domain, []string{domain}, logFn)
+	return m.finalizeAndSaveCert(ctx, ac, order, orderURL, domain, []string{domain}, keyType, logFn)
 }
 
 // IssueCertDNS01 issues or renews a single or wildcard TLS certificate via ACME DNS-01.
@@ -473,9 +560,18 @@ func (m *Manager) IssueCertDNS01(ctx context.Context, domain, email string, dnsP
 	return m.IssueCertDNS01SAN(ctx, []string{domain}, email, dnsProvider, logFn)
 }
 
-// IssueCertDNS01SAN issues or renews a single or multi-domain SAN TLS certificate via ACME DNS-01.
+// IssueCertDNS01SAN issues or renews a single or multi-domain SAN TLS certificate via ACME DNS-01 using the default ECDSA P-256 key type.
 func (m *Manager) IssueCertDNS01SAN(ctx context.Context, rawDomains []string, email string, dnsProvider DNS01Provider, logFn func(string)) (*protocol.CertInfo, error) {
+	return m.IssueCertDNS01SANWithKeyType(ctx, rawDomains, email, KeyTypeECDSAP256, dnsProvider, logFn)
+}
+
+// IssueCertDNS01SANWithKeyType issues or renews a single or multi-domain SAN TLS certificate via ACME DNS-01 with the specified leaf key type.
+func (m *Manager) IssueCertDNS01SANWithKeyType(ctx context.Context, rawDomains []string, email, keyType string, dnsProvider DNS01Provider, logFn func(string)) (*protocol.CertInfo, error) {
 	domains, err := NormalizeCertDomains(rawDomains)
+	if err != nil {
+		return nil, err
+	}
+	normKeyType, err := NormalizeKeyType(keyType)
 	if err != nil {
 		return nil, err
 	}
@@ -486,7 +582,7 @@ func (m *Manager) IssueCertDNS01SAN(ctx context.Context, rawDomains []string, em
 	if logFn == nil {
 		logFn = func(string) {}
 	}
-	logFn(fmt.Sprintf("[certmgr] issuing %s via ACME v2 DNS-01", strings.Join(domains, ", ")))
+	logFn(fmt.Sprintf("[certmgr] issuing %s via ACME v2 DNS-01 (keyType=%s)", strings.Join(domains, ", "), normKeyType))
 
 	ac, order, orderURL, thumbprint, err := m.startACMEOrder(ctx, domains, strings.TrimSpace(email))
 	if err != nil {
@@ -552,7 +648,7 @@ func (m *Manager) IssueCertDNS01SAN(ctx context.Context, rawDomains []string, em
 		}
 	}
 
-	if err := m.finalizeAndSaveCert(ctx, ac, order, orderURL, primaryDomain, domains, logFn); err != nil {
+	if err := m.finalizeAndSaveCert(ctx, ac, order, orderURL, primaryDomain, domains, normKeyType, logFn); err != nil {
 		return nil, err
 	}
 	return m.ReadCertInfo(primaryDomain)

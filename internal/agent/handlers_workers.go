@@ -771,8 +771,9 @@ func (s *MasterServer) handleWorkerCertIssue(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	var req struct {
-		Domain string `json:"domain"`
-		Email  string `json:"email,omitempty"`
+		Domain  string `json:"domain"`
+		Email   string `json:"email,omitempty"`
+		KeyType string `json:"keyType,omitempty"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
@@ -782,13 +783,19 @@ func (s *MasterServer) handleWorkerCertIssue(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	keyType, err := certmgr.NormalizeKeyType(req.KeyType)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 
-	log.Printf("[master] queued issue_cert (%s) for worker %s", domain, workerID)
+	log.Printf("[master] queued issue_cert (%s, keyType=%s) for worker %s", domain, keyType, workerID)
 	s.enqueueWorkerCommand(w, workerID, protocol.WorkerCommand{
 		ID:        fmt.Sprintf("cmd-%d", time.Now().UnixNano()),
 		Action:    "issue_cert",
 		Domain:    domain,
 		Email:     strings.TrimSpace(req.Email),
+		KeyType:   keyType,
 		CreatedAt: time.Now().UTC(),
 	})
 }

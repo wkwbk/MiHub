@@ -86,6 +86,7 @@ type CertInfo struct {
 	DNSNames  []string `json:"dnsNames,omitempty"`
 	CertFile  string   `json:"certFile"`
 	KeyFile   string   `json:"keyFile"`
+	KeyType   string   `json:"keyType,omitempty"`
 	Issuer    string   `json:"issuer,omitempty"`
 	NotAfter  string   `json:"notAfter,omitempty"`
 	DaysLeft  int      `json:"daysLeft"`
@@ -107,10 +108,11 @@ type DNSProviderInfo struct {
 
 // ManagedCertInfo describes a certificate centrally issued/managed on Master Agent.
 type ManagedCertInfo struct {
-	Domain          string   `json:"domain"`
-	Domains         []string `json:"domains,omitempty"`
-	Email           string   `json:"email,omitempty"`
-	Issuer          string   `json:"issuer,omitempty"`
+	Domain             string   `json:"domain"`
+	Domains            []string `json:"domains,omitempty"`
+	Email              string   `json:"email,omitempty"`
+	KeyType            string   `json:"keyType,omitempty"`
+	Issuer             string   `json:"issuer,omitempty"`
 	NotAfter        string   `json:"notAfter,omitempty"`
 	DaysLeft        int      `json:"daysLeft"`
 	UpdatedAt       string   `json:"updatedAt,omitempty"`
@@ -180,6 +182,7 @@ type WorkerCommand struct {
 	UseMasterProxy bool      `json:"useMasterProxy,omitempty"`
 	Domain         string    `json:"domain,omitempty"`
 	Email          string    `json:"email,omitempty"`
+	KeyType        string    `json:"keyType,omitempty"`
 	Payload        string    `json:"payload,omitempty"`
 	CertPEM        string    `json:"certPem,omitempty"`
 	KeyPEM         string    `json:"keyPem,omitempty"`

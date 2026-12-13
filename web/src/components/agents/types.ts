@@ -112,11 +112,14 @@ export interface WorkerCommandResult {
   finishedAt: string;
 }
 
+export type CertKeyType = 'ecdsa256' | 'ecdsa384' | 'rsa2048';
+
 export interface CertInfo {
   domain: string;
   dnsNames?: string[];
   certFile: string;
   keyFile: string;
+  keyType?: string;
   issuer?: string;
   notAfter?: string;
   daysLeft: number;
@@ -919,6 +922,7 @@ export interface ManagedCertInfo {
   domain: string;
   domains?: string[];
   email?: string;
+  keyType?: string;
   issuer?: string;
   notAfter?: string;
   daysLeft: number;

@@ -57,6 +57,7 @@ type managedCertRecord struct {
 	Domain             string   `json:"domain"`
 	Domains            []string `json:"domains,omitempty"`
 	Email              string   `json:"email,omitempty"`
+	KeyType            string   `json:"keyType,omitempty"`
 	Method             string   `json:"method,omitempty"`
 	DNSProviderID      string   `json:"dnsProviderId,omitempty"`
 	AutoRenew          *bool    `json:"autoRenew,omitempty"`

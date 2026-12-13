@@ -1,11 +1,12 @@
 <script lang="ts" setup>
+import { computed } from 'vue';
 import { Radar, Search } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
 import { FINGERPRINT_OPTIONS, TLS_VERSION_OPTIONS } from '../../constants.js';
-import type { RealityScanResult, WorkerInfo } from '../../types.js';
+import type { CertKeyType, RealityScanResult, WorkerInfo } from '../../types.js';
 import { AUTO_TLS_SENTINEL, type InboundEditorFormState, MANUAL_CERT_SENTINEL } from './useInboundEditorForm.js';
 
 defineProps<{
@@ -18,6 +19,7 @@ defineProps<{
   selectedTlsCertDomain: string;
   issueCertDomain: string;
   issueCertEmail: string;
+  issueCertKeyType: CertKeyType;
   issuingCert: boolean;
   generatingKeys: boolean;
   scanningReality: boolean;
@@ -28,6 +30,7 @@ const emit = defineEmits<{
   'select-tls-cert': [domain: string];
   'update:issue-cert-domain': [value: string];
   'update:issue-cert-email': [value: string];
+  'update:issue-cert-key-type': [value: CertKeyType];
   'issue-worker-cert': [];
   'open-cloudflare-certs': [];
   'scan-reality-target': [];
@@ -37,6 +40,12 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+
+const keyTypeOptions = computed<Array<{ value: CertKeyType; label: string }>>(() => [
+  { value: 'ecdsa256', label: t('agents.modals.cloudflare.keyTypeEcdsa256') },
+  { value: 'ecdsa384', label: t('agents.modals.cloudflare.keyTypeEcdsa384') },
+  { value: 'rsa2048', label: t('agents.modals.cloudflare.keyTypeRsa2048') },
+]);
 </script>
 
 <template>
@@ -331,20 +340,35 @@ const { t } = useI18n();
             <input
               :placeholder="t('agents.modals.inboundEditor.http01DomainPlaceholder')"
               :value="issueCertDomain"
-              class="sm:col-span-5 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg"
+              class="sm:col-span-7 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg"
               type="text"
               @input="emit('update:issue-cert-domain', ($event.target as HTMLInputElement).value)"
             />
+            <div class="sm:col-span-5">
+              <Select
+                :model-value="issueCertKeyType"
+                @update:model-value="(val) => emit('update:issue-cert-key-type', String(val) as CertKeyType)"
+              >
+                <SelectTrigger data-testid="inbound-http01-key-type-select" size="sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="opt in keyTypeOptions" :key="opt.value" :value="opt.value">
+                    {{ opt.label }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
             <input
               :placeholder="t('agents.modals.inboundEditor.http01EmailPlaceholder')"
               :value="issueCertEmail"
-              class="sm:col-span-4 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg"
+              class="sm:col-span-8 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg"
               type="email"
               @input="emit('update:issue-cert-email', ($event.target as HTMLInputElement).value)"
             />
             <button
               :disabled="issuingCert || !form.workerId"
-              class="sm:col-span-3 inline-flex h-8 px-3 items-center justify-center rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover disabled:opacity-50"
+              class="sm:col-span-4 inline-flex h-8 px-3 items-center justify-center rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover disabled:opacity-50"
               type="button"
               @click="emit('issue-worker-cert')"
             >

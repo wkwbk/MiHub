@@ -281,6 +281,7 @@ func (m *Manager) readCertInfoWithExpiry(domain string) (*protocol.CertInfo, tim
 		DNSNames:  extractNormalizedCertDNSNames(cert, d),
 		CertFile:  certFile,
 		KeyFile:   keyFile,
+		KeyType:   DetectCertKeyType(cert),
 		Issuer:    issuer,
 		NotAfter:  cert.NotAfter.UTC().Format(time.RFC3339),
 		DaysLeft:  daysLeft,
@@ -478,11 +479,35 @@ func (m *Manager) findAcmeSh() string {
 	return ""
 }
 
-// Issue issues or renews a TLS certificate for domain using acme.sh if present,
-// or falls back to the built-in pure-Go RFC 8555 ACME HTTP-01 standalone client.
+func acmeShKeyLength(keyType string) string {
+	switch keyType {
+	case KeyTypeECDSAP384:
+		return "ec-384"
+	case KeyTypeRSA2048:
+		return "2048"
+	default:
+		return "ec-256"
+	}
+}
+
+func isECDSAKeyType(keyType string) bool {
+	return keyType == KeyTypeECDSAP256 || keyType == KeyTypeECDSAP384
+}
+
+// Issue issues or renews a TLS certificate for domain using the default ECDSA P-256 key type.
 func (m *Manager) Issue(ctx context.Context, domain, email string, logFn func(string)) (*protocol.CertInfo, error) {
+	return m.IssueWithKeyType(ctx, domain, email, KeyTypeECDSAP256, logFn)
+}
+
+// IssueWithKeyType issues or renews a TLS certificate for domain using acme.sh if present,
+// or falls back to the built-in pure-Go RFC 8555 ACME HTTP-01 standalone client.
+func (m *Manager) IssueWithKeyType(ctx context.Context, domain, email, keyType string, logFn func(string)) (*protocol.CertInfo, error) {
 	d := strings.ToLower(strings.TrimSpace(domain))
 	if err := ValidateDomain(d); err != nil {
+		return nil, err
+	}
+	normKeyType, err := NormalizeKeyType(keyType)
+	if err != nil {
 		return nil, err
 	}
 	if logFn == nil {
@@ -493,9 +518,12 @@ func (m *Manager) Issue(ctx context.Context, domain, email string, logFn func(st
 		return nil, err
 	}
 
+	existingInfo, readErr := m.ReadCertInfo(d)
+	forceKeyChange := readErr == nil && existingInfo != nil && existingInfo.KeyType != "" && existingInfo.KeyType != normKeyType
+
 	if acmeBin := m.findAcmeSh(); acmeBin != "" {
-		logFn(fmt.Sprintf("[certmgr] issuing %s via acme.sh (%s)", d, acmeBin))
-		if err := m.issueWithAcmeSh(ctx, acmeBin, d, strings.TrimSpace(email), certFile, keyFile, logFn); err == nil {
+		logFn(fmt.Sprintf("[certmgr] issuing %s via acme.sh (%s, keyType=%s)", d, acmeBin, normKeyType))
+		if err := m.issueWithAcmeSh(ctx, acmeBin, d, strings.TrimSpace(email), normKeyType, forceKeyChange, certFile, keyFile, logFn); err == nil {
 			_ = os.Remove(filepath.Join(m.CertDir(d), masterManagedMarkerFile))
 			m.InvalidateCache()
 			return m.ReadCertInfo(d)
@@ -504,8 +532,8 @@ func (m *Manager) Issue(ctx context.Context, domain, email string, logFn func(st
 		}
 	}
 
-	logFn(fmt.Sprintf("[certmgr] issuing %s via built-in ACME v2 HTTP-01 (%s)", d, m.DirectoryURL))
-	if err := m.issueBuiltinACME(ctx, d, strings.TrimSpace(email), logFn); err != nil {
+	logFn(fmt.Sprintf("[certmgr] issuing %s via built-in ACME v2 HTTP-01 (%s, keyType=%s)", d, m.DirectoryURL, normKeyType))
+	if err := m.issueBuiltinACME(ctx, d, strings.TrimSpace(email), normKeyType, logFn); err != nil {
 		return nil, err
 	}
 	_ = os.Remove(filepath.Join(m.CertDir(d), masterManagedMarkerFile))
@@ -513,11 +541,14 @@ func (m *Manager) Issue(ctx context.Context, domain, email string, logFn func(st
 	return m.ReadCertInfo(d)
 }
 
-func (m *Manager) issueWithAcmeSh(ctx context.Context, acmeBin, domain, email, certFile, keyFile string, logFn func(string)) error {
+func (m *Manager) issueWithAcmeSh(ctx context.Context, acmeBin, domain, email, keyType string, forceKeyChange bool, certFile, keyFile string, logFn func(string)) error {
 	issueCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
 
-	args := []string{"--issue", "-d", domain, "--standalone", "--server", "letsencrypt"}
+	args := []string{"--issue", "-d", domain, "--standalone", "--server", "letsencrypt", "--keylength", acmeShKeyLength(keyType)}
+	if forceKeyChange {
+		args = append(args, "--force")
+	}
 	if email != "" {
 		args = append(args, "--accountemail", email)
 	}
@@ -537,10 +568,15 @@ func (m *Manager) issueWithAcmeSh(ctx context.Context, acmeBin, domain, email, c
 		}
 	}
 
-	installCmd := exec.CommandContext(issueCtx, acmeBin, "--install-cert", "-d", domain,
+	installArgs := []string{"--install-cert", "-d", domain}
+	if isECDSAKeyType(keyType) {
+		installArgs = append(installArgs, "--ecc")
+	}
+	installArgs = append(installArgs,
 		"--fullchain-file", certFile,
 		"--key-file", keyFile,
 	)
+	installCmd := exec.CommandContext(issueCtx, acmeBin, installArgs...)
 	iOut, iErr := installCmd.CombinedOutput()
 	if len(iOut) > 0 {
 		for _, line := range strings.Split(strings.TrimSpace(string(iOut)), "\n") {
@@ -574,7 +610,11 @@ func (m *Manager) RenewDueCerts(ctx context.Context, thresholdDays int, logFn fu
 			}
 			continue
 		}
-		if _, err := m.Issue(ctx, c.Domain, "", logFn); err != nil {
+		keyType, normErr := NormalizeKeyType(c.KeyType)
+		if normErr != nil {
+			keyType = KeyTypeECDSAP256
+		}
+		if _, err := m.IssueWithKeyType(ctx, c.Domain, "", keyType, logFn); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", c.Domain, err))
 			continue
 		}

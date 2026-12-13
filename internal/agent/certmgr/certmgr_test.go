@@ -5,6 +5,8 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
+	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base64"
@@ -825,5 +827,283 @@ func TestACMEPostRawJWSBadNonceRetry(t *testing.T) {
 	}
 	if ac.nonce != "final-nonce-3" {
 		t.Fatalf("expected ac.nonce updated to final-nonce-3, got %q", ac.nonce)
+	}
+}
+
+func TestNormalizeKeyTypeAndDetectCertKeyType(t *testing.T) {
+	cases := []struct {
+		in      string
+		want    string
+		wantErr bool
+	}{
+		{"", KeyTypeECDSAP256, false},
+		{"  ", KeyTypeECDSAP256, false},
+		{"ecdsa256", KeyTypeECDSAP256, false},
+		{"ECDSA384", KeyTypeECDSAP384, false},
+		{"rsa2048", KeyTypeRSA2048, false},
+		{"rsa4096", "", true},
+		{"ed25519", "", true},
+	}
+	for _, tc := range cases {
+		got, err := NormalizeKeyType(tc.in)
+		if (err != nil) != tc.wantErr {
+			t.Fatalf("NormalizeKeyType(%q) err=%v wantErr=%v", tc.in, err, tc.wantErr)
+		}
+		if got != tc.want {
+			t.Fatalf("NormalizeKeyType(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+
+	if got := DetectCertKeyType(nil); got != "" {
+		t.Fatalf("expected empty key type for nil cert, got %q", got)
+	}
+	k256, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if got := DetectCertKeyType(&x509.Certificate{PublicKey: &k256.PublicKey}); got != "ecdsa256" {
+		t.Fatalf("DetectCertKeyType P-256 = %q", got)
+	}
+	k384, _ := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if got := DetectCertKeyType(&x509.Certificate{PublicKey: &k384.PublicKey}); got != "ecdsa384" {
+		t.Fatalf("DetectCertKeyType P-384 = %q", got)
+	}
+	kRSA2048, _ := rsa.GenerateKey(rand.Reader, 2048)
+	if got := DetectCertKeyType(&x509.Certificate{PublicKey: &kRSA2048.PublicKey}); got != "rsa2048" {
+		t.Fatalf("DetectCertKeyType RSA 2048 = %q", got)
+	}
+	kRSA4096, _ := rsa.GenerateKey(rand.Reader, 4096)
+	if got := DetectCertKeyType(&x509.Certificate{PublicKey: &kRSA4096.PublicKey}); got != "rsa4096" {
+		t.Fatalf("DetectCertKeyType RSA 4096 = %q", got)
+	}
+}
+
+func TestBuiltinACMEKeyTypesAndRenewalPreservation(t *testing.T) {
+	caKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	caTmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(7),
+		Subject:               pkix.Name{CommonName: "Mock KeyType CA"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(365 * 24 * time.Hour),
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageCertSign,
+	}
+	caDER, _ := x509.CreateCertificate(rand.Reader, caTmpl, caTmpl, &caKey.PublicKey, caKey)
+	caCert, _ := x509.ParseCertificate(caDER)
+
+	dnsProv := &mockDNS01Provider{}
+	var mu sync.Mutex
+	var issuedCertPEM []byte
+	var challengePort string
+	var currentDomain string
+	chalStatus := "pending"
+	var notAfter time.Time
+	setNotAfter := func(d time.Duration) {
+		mu.Lock()
+		notAfter = time.Now().Add(d)
+		mu.Unlock()
+	}
+	setNotAfter(90 * 24 * time.Hour)
+
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Replay-Nonce", "nonce-kt-1")
+		switch r.URL.Path {
+		case "/directory":
+			_ = json.NewEncoder(w).Encode(map[string]string{
+				"newNonce":   srv.URL + "/new-nonce",
+				"newAccount": srv.URL + "/new-acct",
+				"newOrder":   srv.URL + "/new-order",
+			})
+		case "/new-nonce":
+			w.WriteHeader(http.StatusNoContent)
+		case "/new-acct":
+			w.Header().Set("Location", srv.URL+"/acct/1")
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(map[string]string{"status": "valid"})
+		case "/new-order":
+			var reqJWS struct {
+				Payload string `json:"payload"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&reqJWS)
+			rawPay, _ := base64.RawURLEncoding.DecodeString(reqJWS.Payload)
+			var orderReq struct {
+				Identifiers []struct {
+					Value string `json:"value"`
+				} `json:"identifiers"`
+			}
+			_ = json.Unmarshal(rawPay, &orderReq)
+			mu.Lock()
+			chalStatus = "pending"
+			if len(orderReq.Identifiers) > 0 {
+				currentDomain = orderReq.Identifiers[0].Value
+			}
+			mu.Unlock()
+			w.Header().Set("Location", srv.URL+"/order/1")
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status":         "pending",
+				"authorizations": []string{srv.URL + "/authz/1"},
+				"finalize":       srv.URL + "/order/1/finalize",
+			})
+		case "/authz/1":
+			mu.Lock()
+			st := chalStatus
+			dom := currentDomain
+			mu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status":     st,
+				"identifier": map[string]string{"type": "dns", "value": dom},
+				"challenges": []map[string]string{
+					{"type": "dns-01", "url": srv.URL + "/chal/dns", "token": "tok-dns", "status": st},
+					{"type": "http-01", "url": srv.URL + "/chal/http", "token": "tok-http", "status": st},
+				},
+			})
+		case "/chal/dns":
+			mu.Lock()
+			dom := currentDomain
+			mu.Unlock()
+			dnsProv.mu.Lock()
+			val := dnsProv.records["_acme-challenge."+dom]
+			dnsProv.mu.Unlock()
+			if val == "" {
+				http.Error(w, "missing TXT", http.StatusBadRequest)
+				return
+			}
+			mu.Lock()
+			chalStatus = "valid"
+			mu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]string{"status": "valid"})
+		case "/chal/http":
+			resp, err := http.Get("http://127.0.0.1:" + challengePort + "/.well-known/acme-challenge/tok-http")
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadGateway)
+				return
+			}
+			_ = resp.Body.Close()
+			mu.Lock()
+			chalStatus = "valid"
+			mu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]string{"status": "valid"})
+		case "/order/1/finalize":
+			var reqJWS struct {
+				Payload string `json:"payload"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&reqJWS)
+			rawPay, _ := base64.RawURLEncoding.DecodeString(reqJWS.Payload)
+			var finReq struct {
+				CSR string `json:"csr"`
+			}
+			_ = json.Unmarshal(rawPay, &finReq)
+			csrDER, _ := base64.RawURLEncoding.DecodeString(finReq.CSR)
+			csr, err := x509.ParseCertificateRequest(csrDER)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			if err := csr.CheckSignature(); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			mu.Lock()
+			exp := notAfter
+			mu.Unlock()
+			leafTmpl := &x509.Certificate{
+				SerialNumber: big.NewInt(111),
+				Subject:      csr.Subject,
+				DNSNames:     csr.DNSNames,
+				NotBefore:    time.Now().Add(-time.Minute),
+				NotAfter:     exp,
+				KeyUsage:     x509.KeyUsageDigitalSignature,
+			}
+			leafDER, err := x509.CreateCertificate(rand.Reader, leafTmpl, caCert, csr.PublicKey, caKey)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			mu.Lock()
+			issuedCertPEM = append(
+				pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: leafDER}),
+				pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER})...,
+			)
+			mu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]string{
+				"status":      "valid",
+				"certificate": srv.URL + "/cert/1",
+			})
+		case "/cert/1":
+			mu.Lock()
+			out := issuedCertPEM
+			mu.Unlock()
+			_, _ = w.Write(out)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	mgr := NewManager(t.TempDir(), "")
+	mgr.DirectoryURL = srv.URL + "/directory"
+	mgr.HTTPClient = srv.Client()
+	mgr.DNSPropagationWait = -1
+
+	for _, kt := range []string{KeyTypeECDSAP256, KeyTypeECDSAP384, KeyTypeRSA2048} {
+		dom := kt + ".kt.example.com"
+		if kt == KeyTypeECDSAP256 {
+			dom = "kt.example.com"
+		}
+		info, err := mgr.IssueCertDNS01SANWithKeyType(context.Background(), []string{dom}, "ops@example.com", kt, dnsProv, nil)
+		if err != nil {
+			t.Fatalf("IssueCertDNS01SANWithKeyType(%s) failed: %v", kt, err)
+		}
+		if info.KeyType != kt {
+			t.Fatalf("expected info.KeyType=%q, got %q", kt, info.KeyType)
+		}
+		pair, err := tls.LoadX509KeyPair(info.CertFile, info.KeyFile)
+		if err != nil {
+			t.Fatalf("LoadX509KeyPair(%s) failed: %v", kt, err)
+		}
+		leaf, err := x509.ParseCertificate(pair.Certificate[0])
+		if err != nil {
+			t.Fatalf("ParseCertificate(%s) failed: %v", kt, err)
+		}
+		if got := DetectCertKeyType(leaf); got != kt {
+			t.Fatalf("leaf cert DetectCertKeyType = %q, want %q", got, kt)
+		}
+	}
+
+	// HTTP-01 with RSA 2048, then ECDSA P-384 expiring cert + RenewDueCerts preservation
+	challengePort = "28082"
+	httpMgr := NewManager(t.TempDir(), "127.0.0.1:"+challengePort)
+	httpMgr.ACMEBin = "__nonexistent_acme_sh__"
+	httpMgr.DirectoryURL = srv.URL + "/directory"
+	httpMgr.HTTPClient = srv.Client()
+
+	rsaInfo, err := httpMgr.IssueWithKeyType(context.Background(), "rsa.example.com", "", KeyTypeRSA2048, nil)
+	if err != nil {
+		t.Fatalf("IssueWithKeyType(rsa2048) failed: %v", err)
+	}
+	if rsaInfo.KeyType != KeyTypeRSA2048 {
+		t.Fatalf("expected rsaInfo.KeyType=rsa2048, got %q", rsaInfo.KeyType)
+	}
+
+	setNotAfter(5 * 24 * time.Hour)
+	ec384Info, err := httpMgr.IssueWithKeyType(context.Background(), "ec384.example.com", "", KeyTypeECDSAP384, nil)
+	if err != nil {
+		t.Fatalf("IssueWithKeyType(ecdsa384) failed: %v", err)
+	}
+	if ec384Info.KeyType != KeyTypeECDSAP384 {
+		t.Fatalf("expected ec384Info.KeyType=ecdsa384, got %q", ec384Info.KeyType)
+	}
+
+	setNotAfter(90 * 24 * time.Hour)
+	renewed, errs := httpMgr.RenewDueCerts(context.Background(), 30, nil)
+	if len(errs) != 0 || renewed != 1 {
+		t.Fatalf("expected 1 renewed cert without errs, got renewed=%d errs=%v", renewed, errs)
+	}
+	afterRenew, err := httpMgr.ReadCertInfo("ec384.example.com")
+	if err != nil {
+		t.Fatalf("ReadCertInfo after renew: %v", err)
+	}
+	if afterRenew.KeyType != KeyTypeECDSAP384 || afterRenew.DaysLeft < 85 {
+		t.Fatalf("expected renewed cert to preserve ecdsa384 and extend expiry, got %+v", afterRenew)
 	}
 }

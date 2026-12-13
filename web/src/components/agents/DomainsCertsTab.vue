@@ -46,7 +46,14 @@ import DnsProvidersModal from './modals/DnsProvidersModal.vue';
 import DnsRecordModal from './modals/DnsRecordModal.vue';
 import CertsListSection from './domains-certs/CertsListSection.vue';
 import DnsRecordsSection from './domains-certs/DnsRecordsSection.vue';
-import type { CertFilter, CertKind, DomainsSubTab, UnifiedCertRow } from './domains-certs/types.js';
+import {
+  formatCertKeyType,
+  isSupportedCertKeyType,
+  type CertFilter,
+  type CertKind,
+  type DomainsSubTab,
+  type UnifiedCertRow,
+} from './domains-certs/types.js';
 import { PROXYABLE_DNS_TYPES, useDnsRecordsTable } from './composables/useDnsRecordsTable.js';
 import type { CloudflareDnsRecord, CloudflareZone, DnsProviderInfo, ManagedCertInfo, WorkerInfo } from './types.js';
 
@@ -206,6 +213,7 @@ const unifiedCerts = computed<UnifiedCertRow[]>(() => {
       kind,
       domain: c.domain,
       domains: domainList,
+      keyType: c.keyType,
       issuer: c.issuer || '',
       notAfter: c.notAfter,
       daysLeft: c.daysLeft,
@@ -239,6 +247,7 @@ const unifiedCerts = computed<UnifiedCertRow[]>(() => {
         kind: 'worker',
         domain: wc.domain,
         domains: domainList,
+        keyType: wc.keyType,
         issuer: wc.issuer || '',
         notAfter: wc.notAfter,
         daysLeft: wc.daysLeft,
@@ -263,8 +272,7 @@ const filteredCerts = computed(() => {
     }
     if (!q) return true;
     const workerNames = row.targetWorkerIds.map(workerNameById).join(' ');
-    const hay =
-      `${row.domain} ${row.domains.join(' ')} ${row.issuer} ${row.dnsProviderName || ''} ${workerNames}`.toLowerCase();
+    const hay = `${row.domain} ${row.domains.join(' ')} ${row.keyType || ''} ${formatCertKeyType(row.keyType)} ${row.issuer} ${row.dnsProviderName || ''} ${workerNames}`.toLowerCase();
     return hay.includes(q);
   });
 });
@@ -660,6 +668,7 @@ async function handleReissueWorkerCert(row: UnifiedCertRow) {
   try {
     const res = await issueAgentWorkerCert<{ success: boolean; error?: string }>(row.workerOnlyWorkerId, {
       domain: row.domain,
+      ...(isSupportedCertKeyType(row.keyType) ? { keyType: row.keyType } : {}),
     });
     if (!res.success) {
       emit('flash', res.error || t('agents.modals.cloudflare.httpIssueFailed'), true);
