@@ -243,4 +243,41 @@ describe('HostTelemetryBar metrics-history watcher & abort behavior', () => {
     wrapper = null;
     expect(signal.aborted).toBe(true);
   });
+
+  it('preserves 2 decimal places in live CPU samples, avg/peak labels, and worker agentCpuPercent', async () => {
+    const baseTs = Date.parse('2026-12-08T10:00:00.000Z');
+    requestMock.mockResolvedValueOnce({
+      success: true,
+      samples: [makeSample(baseTs, 18.51)],
+    });
+
+    wrapper = mountTelemetryBar(
+      makeWorker({
+        metrics: {
+          ...makeWorker().metrics,
+          cpuPercent: 18.51,
+          agentCpuPercent: 1.26,
+        },
+      }),
+    );
+    await flushPromises();
+
+    await wrapper.setProps({
+      worker: makeWorker({
+        lastSeen: '2026-12-08T10:00:02.000Z',
+        metrics: {
+          ...makeWorker().metrics,
+          cpuPercent: 34.26,
+          agentCpuPercent: 1.26,
+        },
+      }),
+    });
+    await nextTick();
+
+    expect(wrapper.find('.spark-chart-stub').attributes('data-cpu')).toBe('18.51,34.26');
+    const text = wrapper.text();
+    expect(text).toContain('34.26');
+    expect(text).toContain('26.39%');
+    expect(text).toContain('1.26%');
+  });
 });

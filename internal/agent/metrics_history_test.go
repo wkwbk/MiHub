@@ -38,6 +38,38 @@ func TestMetricsRingBufferWrapAndDownsample(t *testing.T) {
 	}
 }
 
+func TestMetricsHistoryPreservesTwoDecimals(t *testing.T) {
+	now := time.Now()
+	sample := sampleFromHostMetrics(now, &protocol.HostMetrics{
+		CPUPercent:    12.34,
+		MemUsedBytes:  1,
+		MemTotalBytes: 3,
+	})
+	if sample.CPUPercent != 12.34 {
+		t.Fatalf("expected CPUPercent=12.34, got %v", sample.CPUPercent)
+	}
+	if sample.MemPercent != 33.33 {
+		t.Fatalf("expected MemPercent=33.33, got %v", sample.MemPercent)
+	}
+
+	src := []protocol.MetricsSample{
+		{Timestamp: 1000, CPUPercent: 10.01},
+		{Timestamp: 2000, CPUPercent: 10.02},
+		{Timestamp: 3000, CPUPercent: 10.02},
+		{Timestamp: 4000, CPUPercent: 20.04},
+	}
+	ds := downsampleMetricsSamples(src, 2)
+	if len(ds) != 2 {
+		t.Fatalf("expected 2 downsampled points, got %d", len(ds))
+	}
+	if ds[0].CPUPercent != 10.02 {
+		t.Fatalf("expected first bucket CPUPercent=10.02, got %v", ds[0].CPUPercent)
+	}
+	if ds[1].CPUPercent != 15.03 {
+		t.Fatalf("expected second bucket CPUPercent=15.03, got %v", ds[1].CPUPercent)
+	}
+}
+
 func TestHandleWorkerMetricsHistory(t *testing.T) {
 	srv, err := NewMasterServer("test-token", "", t.TempDir())
 	if err != nil {

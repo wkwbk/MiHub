@@ -29,7 +29,7 @@ const props = withDefaults(
     avgValue: null,
     avgColor: '',
     showGrid: false,
-    formatValue: (val: number) => String(Math.round(val * 10) / 10),
+    formatValue: (val: number) => String(Math.round(val * 100) / 100),
   },
 );
 

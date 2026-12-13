@@ -102,13 +102,13 @@ let fetchSeq = 0;
 
 function calcPct(used: number | undefined, total: number | undefined): number {
   if (!total || total <= 0 || !used || used <= 0) return 0;
-  return Math.min(100, Math.round((used / total) * 1000) / 10);
+  return Math.min(100, Math.round((used / total) * 10000) / 100);
 }
 
 function sampleFromMetrics(m: WorkerMetrics, ts: number): MetricsSample {
   return {
     ts,
-    cpu: Math.round((m.cpuPercent || 0) * 10) / 10,
+    cpu: Math.round((m.cpuPercent || 0) * 100) / 100,
     mem: calcPct(m.memUsedBytes, m.memTotalBytes),
     swap: calcPct(m.swapUsedBytes, m.swapTotalBytes),
     disk: calcPct(m.diskUsedBytes, m.diskTotalBytes),
@@ -216,13 +216,13 @@ const txValues = computed(() => effectiveSamples.value.map((s) => s.tx));
 const tcpValues = computed(() => effectiveSamples.value.map((s) => s.tcp));
 const udpValues = computed(() => effectiveSamples.value.map((s) => s.udp));
 
-const cpuAvg = computed(() => Math.round(avgOf(cpuValues.value) * 10) / 10);
-const cpuPeak = computed(() => Math.round(maxOf(cpuValues.value) * 10) / 10);
-const memAvg = computed(() => Math.round(avgOf(memValues.value) * 10) / 10);
-const memPeak = computed(() => Math.round(maxOf(memValues.value) * 10) / 10);
-const swapAvg = computed(() => Math.round(avgOf(swapValues.value) * 10) / 10);
-const swapPeak = computed(() => Math.round(maxOf(swapValues.value) * 10) / 10);
-const diskAvg = computed(() => Math.round(avgOf(diskValues.value) * 10) / 10);
+const cpuAvg = computed(() => Math.round(avgOf(cpuValues.value) * 100) / 100);
+const cpuPeak = computed(() => Math.round(maxOf(cpuValues.value) * 100) / 100);
+const memAvg = computed(() => Math.round(avgOf(memValues.value) * 100) / 100);
+const memPeak = computed(() => Math.round(maxOf(memValues.value) * 100) / 100);
+const swapAvg = computed(() => Math.round(avgOf(swapValues.value) * 100) / 100);
+const swapPeak = computed(() => Math.round(maxOf(swapValues.value) * 100) / 100);
+const diskAvg = computed(() => Math.round(avgOf(diskValues.value) * 100) / 100);
 
 const rxAvg = computed(() => Math.round(avgOf(rxValues.value)));
 const txAvg = computed(() => Math.round(avgOf(txValues.value)));
@@ -927,7 +927,7 @@ function singboxStatusText(worker: WorkerInfo): string {
                 <span class="font-semibold text-fg">
                   {{
                     typeof worker.metrics.agentCpuPercent === 'number'
-                      ? `${worker.metrics.agentCpuPercent.toFixed(1)}%`
+                      ? `${worker.metrics.agentCpuPercent.toFixed(2)}%`
                       : '-'
                   }}
                 </span>

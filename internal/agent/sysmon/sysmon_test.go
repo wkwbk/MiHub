@@ -2,6 +2,7 @@ package sysmon
 
 import (
 	"fmt"
+	"math"
 	"sync"
 	"testing"
 )
@@ -27,6 +28,27 @@ func TestParseProcStatCPU(t *testing.T) {
 	pct := (float64(total2-total1) - float64(idle2-idle1)) / float64(total2-total1) * 100
 	if pct < 37.0 || pct > 38.0 {
 		t.Fatalf("unexpected delta cpuPercent %.2f, want ~37.5", pct)
+	}
+}
+
+func TestRoundPercent2(t *testing.T) {
+	cases := []struct {
+		name string
+		in   float64
+		want float64
+	}{
+		{name: "one third", in: 100.0 / 3.0, want: 33.33},
+		{name: "two thirds", in: 200.0 / 3.0, want: 66.67},
+		{name: "round up half", in: 37.546, want: 37.55},
+		{name: "negative", in: -0.5, want: 0},
+		{name: "over 100", in: 101.25, want: 100},
+		{name: "NaN", in: math.NaN(), want: 0},
+		{name: "Inf", in: math.Inf(1), want: 0},
+	}
+	for _, tc := range cases {
+		if got := roundPercent2(tc.in); got != tc.want {
+			t.Fatalf("%s: roundPercent2(%v) = %v, want %v", tc.name, tc.in, got, tc.want)
+		}
 	}
 }
 

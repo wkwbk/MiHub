@@ -118,10 +118,10 @@ func downsampleMetricsSamples(src []protocol.MetricsSample, targetCount int) []p
 		uCnt := uint64(cnt)
 		out = append(out, protocol.MetricsSample{
 			Timestamp:      src[end-1].Timestamp,
-			CPUPercent:     round1(cpuSum / fCnt),
-			MemPercent:     round1(memSum / fCnt),
-			SwapPercent:    round1(swapSum / fCnt),
-			DiskPercent:    round1(diskSum / fCnt),
+			CPUPercent:     round2(cpuSum / fCnt),
+			MemPercent:     round2(memSum / fCnt),
+			SwapPercent:    round2(swapSum / fCnt),
+			DiskPercent:    round2(diskSum / fCnt),
 			RxBytesPerSec:  rxSum / uCnt,
 			TxBytesPerSec:  txSum / uCnt,
 			TCPConnections: tcpSum / cnt,
@@ -131,11 +131,11 @@ func downsampleMetricsSamples(src []protocol.MetricsSample, targetCount int) []p
 	return out
 }
 
-func round1(v float64) float64 {
-	if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
+func round2(v float64) float64 {
+	if math.IsNaN(v) || math.IsInf(v, 0) || v <= 0 {
 		return 0
 	}
-	return math.Round(v*10) / 10
+	return math.Round(v*100) / 100
 }
 
 func calcPercent(used, total uint64) float64 {
@@ -146,7 +146,7 @@ func calcPercent(used, total uint64) float64 {
 	if pct > 100 {
 		pct = 100
 	}
-	return round1(pct)
+	return round2(pct)
 }
 
 func sampleFromHostMetrics(now time.Time, m *protocol.HostMetrics) protocol.MetricsSample {
@@ -155,7 +155,7 @@ func sampleFromHostMetrics(now time.Time, m *protocol.HostMetrics) protocol.Metr
 	}
 	return protocol.MetricsSample{
 		Timestamp:      now.UnixMilli(),
-		CPUPercent:     round1(m.CPUPercent),
+		CPUPercent:     round2(m.CPUPercent),
 		MemPercent:     calcPercent(m.MemUsedBytes, m.MemTotalBytes),
 		SwapPercent:    calcPercent(m.SwapUsedBytes, m.SwapTotalBytes),
 		DiskPercent:    calcPercent(m.DiskUsedBytes, m.DiskTotalBytes),

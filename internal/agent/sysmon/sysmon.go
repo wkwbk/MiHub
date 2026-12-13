@@ -150,12 +150,7 @@ func (s *Sampler) sampleLinux(now time.Time) *protocol.HostMetrics {
 					idleDelta = float64(idle - s.prevIdle)
 				}
 				pct := ((totalDelta - idleDelta) / totalDelta) * 100.0
-				if pct < 0 {
-					pct = 0
-				} else if pct > 100 {
-					pct = 100
-				}
-				m.CPUPercent = math.Round(pct*10) / 10
+				m.CPUPercent = roundPercent2(pct)
 			}
 			s.prevIdle = idle
 			s.prevTotal = total
@@ -167,12 +162,7 @@ func (s *Sampler) sampleLinux(now time.Time) *protocol.HostMetrics {
 		if procTicks, ok := ParseProcSelfStatCPU(raw); ok {
 			if s.hasPrevProcCPU && totalCPUDelta > 0 && procTicks >= s.prevProcCPU {
 				pct := (float64(procTicks-s.prevProcCPU) / float64(totalCPUDelta)) * 100.0
-				if pct < 0 {
-					pct = 0
-				} else if pct > 100 {
-					pct = 100
-				}
-				rounded := math.Round(pct*10) / 10
+				rounded := roundPercent2(pct)
 				m.AgentCPUPercent = &rounded
 			}
 			s.prevProcCPU = procTicks
@@ -248,6 +238,16 @@ func (s *Sampler) sampleFallback(now time.Time) *protocol.HostMetrics {
 		RxBytesPerSec: 0,
 		TxBytesPerSec: 0,
 	}
+}
+
+func roundPercent2(pct float64) float64 {
+	if math.IsNaN(pct) || math.IsInf(pct, 0) || pct <= 0 {
+		return 0
+	}
+	if pct >= 100 {
+		return 100
+	}
+	return math.Round(pct*100) / 100
 }
 
 // ParseProcSelfStatCPU parses utime + stime (fields 14 and 15) from /proc/self/stat.
