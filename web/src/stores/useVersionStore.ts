@@ -28,11 +28,12 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.5.2)
-  const localChangelog = `✨ **MiHub v1.5.2：前端设置乐观锁闭环、外发 HTTP 客户端与配置收口、剩余大模块拆解**
-- **前端设置乐观并发闭环（OCC）**：\`useAppDataQueries\`、\`useDataStore\` 与 \`useSettingsLogic\` 全面透传并写回 \`configVersion\`；并发保存触发 \`409 VERSION_CONFLICT\` 时自动回滚乐观状态、将服务端最新设置同步至表单/Store 并刷新 Query 缓存。
-- **外发 HTTP 客户端与配置口径统一**：新增 \`netutil.NewPooledHTTPClient\` 统一替换 12 处默认连接池客户端；打通 \`config.Config.GitHubToken\` 单向注入链路并清理全部 19 个文件中的 \`AllowPrivateForTest\` 历史命名。
-- **剩余大模块拆解与架构文档同步**：将后端 \`singboxcfg\` / \`xraycfg\` / \`telegram\` / \`cmd/worker\` / \`internal/repo\` 5 个超大文件拆分为 15 个高内聚文件；前端拆解 \`DomainsCertsTab\` 与 \`AgentHubView\` 为独立子组件和组合式模块；同步更新数据库迁移（\`0003\`–\`0010\`）与架构总览文档。`;
+  // 当前版本本地更新日志 (v1.5.3)
+  const localChangelog = `✨ **MiHub v1.5.3：架构深度体检与可靠性加固、SQLite 批量化、Worker 极致瘦身与前端性能优化**
+- **历史兼容债清理与数据库迁移（\`0011\`）**：新增迁移 \`0011_audit_cleanup.sql\` 迁出旧 Cloudflare KV、清理历史冗余 JSON 字段并归一化 \`audit_logs\` 小写与 \`idx_audit_logs_status\` 索引；移除 Cloudflare 双写与 Xray CLI 文本采集回退，补齐 \`/api/v1/dns/zones*\` 别名与 Worker \`--repo\` / \`MIHUB_REPO\` 透传。
+- **后端并发安全与优雅停机加固**：新增泛型 \`netutil.Singleflight\` 合并高频订阅/模板/版本请求；\`MasterServer\` 将证书磁盘读取移出 \`s.mu\` 并通过 \`bgWG\` 托管后台任务；新增有界异步池与 \`Router.Shutdown\`、无锁磁盘校验的 \`CertReloader\` 热重载以及同槽位并发 Cron 调度。
+- **数据层批量化、原子落盘与 Worker 瘦身**：全面引入 200 项分块 \`IN\` 查询、JSON1 原地批量更新节点运行态、原子 \`db.BackupTo\` 与统一 \`releaseutil.AtomicWriteFile\`（临时文件 + \`fsync\` + 原子重命名）；补齐 ACME \`badNonce\` 重试、Worker 两阶段 \`.json\` 配置预检与 \`SIGTERM\`/\`Pdeathsig\` 进程清理，\`cmd/worker\` 外部依赖收敛至仅 \`coder/websocket\`。
+- **前端首屏分包、日志流与稳定性修复**：将 \`zh-CN\` 词典拆分为独立按需懒加载 chunk；重构 \`SystemLogsPanel\`（\`shallowRef\` + 前沿 \`requestAnimationFrame\` 合帧 + 150 行渐进展开）；修复 409 OCC 回滚与 Vue Query 缓存边界，优化子标签页更新提示展示，并对齐 8 处前后端类型契约与探测请求取消逻辑。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
