@@ -6,6 +6,7 @@ import ThemeToggle from '@/components/layout/ThemeToggle.vue';
 import LoginEntryButton from '@/components/layout/LoginEntryButton.vue';
 import ExternalRepoButton from '@/components/layout/ExternalRepoButton.vue';
 import LanguageSwitcher from '@/components/layout/LanguageSwitcher.vue';
+import VersionUpdateNotice from '@/components/layout/VersionUpdateNotice.vue';
 import { useSessionStore } from '@/stores/useSessionStore.js';
 import { useI18n } from '@/i18n/index.js';
 import { isDesktopApp } from '@/utils/desktop.js';
@@ -141,6 +142,8 @@ function buildBtnClass(type: 'neutral' | 'danger'): string[] {
     >
       <ScrollText class="h-4 w-4" />
     </router-link>
+
+    <VersionUpdateNotice v-if="isLoggedIn" :rounded-class="roundedClass" :with-focus-ring="withFocusRing" />
 
     <LanguageSwitcher />
 

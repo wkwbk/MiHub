@@ -43,6 +43,7 @@ export default {
     main: '主导航',
     top: '顶部导航栏',
     bottom: '底部主导航',
+    notifications: '消息通知',
   },
   actions: {
     clearSearch: '清除搜索',
@@ -105,6 +106,9 @@ export default {
     hide: '隐藏',
   },
   notices: {
+    title: '消息通知',
+    empty: '暂无新消息',
+    upToDate: '当前已是最新版本',
     updateAvailable: '检测到上游新版本 {version}',
     currentVersion: '当前版本为 {version}。建议在确认变更内容后安排升级。',
     linkInvalid: '链接无效，请先完成配置',

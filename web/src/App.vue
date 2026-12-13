@@ -14,7 +14,6 @@ import { useDataStore } from '@/stores/useDataStore.js';
 import { useVersionStore } from '@/stores/useVersionStore.js';
 import { storeToRefs } from 'pinia';
 import NavBar from '@/components/layout/NavBar.vue';
-import VersionUpdateNotice from '@/components/layout/VersionUpdateNotice.vue';
 import DesktopContextMenu from '@/components/ui/DesktopContextMenu.vue';
 import { useI18n } from '@/i18n/index.js';
 import { configureAuthGuard, translateRouteTitle } from '@/router/index.js';
@@ -348,8 +347,6 @@ const isCustomPageFullWidth = computed(() => {
               </div>
 
               <template v-else-if="isLoggedIn">
-                <VersionUpdateNotice v-if="!route.meta?.hasWorkspaceSubnav && !isCustomPageFullWidth" />
-
                 <router-view v-slot="{ Component, route: currentRoute }">
                   <RouteErrorBoundary :reset-key="currentRoute.fullPath">
                     <transition mode="out-in" name="route-fade">

@@ -1,5 +1,4 @@
 <script lang="ts" setup>
-import VersionUpdateNotice from '@/components/layout/VersionUpdateNotice.vue';
 import { isDesktopApp } from '@/utils/desktop.js';
 
 defineOptions({
@@ -39,5 +38,4 @@ const isDesktop = isDesktopApp();
       </div>
     </div>
   </header>
-  <VersionUpdateNotice />
 </template>

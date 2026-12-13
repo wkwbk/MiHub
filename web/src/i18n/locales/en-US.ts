@@ -43,6 +43,7 @@ export default {
     main: 'Main nav',
     top: 'Top nav',
     bottom: 'Bottom nav',
+    notifications: 'Notifications',
   },
   actions: {
     clearSearch: 'Clear search',
@@ -105,6 +106,9 @@ export default {
     hide: 'Hide',
   },
   notices: {
+    title: 'Notifications',
+    empty: 'No new notifications',
+    upToDate: 'You are up to date',
     updateAvailable: 'New version: {version}',
     currentVersion: 'Current: {version}. Check notes before upgrade.',
     linkInvalid: 'Invalid link; finish setup',
