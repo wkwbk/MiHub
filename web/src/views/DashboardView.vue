@@ -10,6 +10,7 @@ import { storeToRefs } from 'pinia';
 import WorkspaceTopBar from '@/components/layout/WorkspaceTopBar.vue';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { useScrollableTabs } from '@/composables/useScrollableTabs.js';
+import { bindElementRef } from '@/utils/template-ref.js';
 import DashboardSkeleton from '@/components/dashboard/DashboardSkeleton.vue';
 import RightPanel from '@/components/profiles/RightPanel.vue';
 import { useSubscriptions } from '@/composables/useSubscriptions.js';
@@ -121,6 +122,7 @@ const {
   canScrollLeft: tabsCanScrollLeft,
   canScrollRight: tabsCanScrollRight,
 } = useScrollableTabs(activeTab);
+const setTabsWrapperRef = bindElementRef(tabsWrapperRef);
 
 function syncTabToRoute(tab: DashboardTab): void {
   if (!router || typeof router.replace !== 'function' || !route) return;
@@ -426,7 +428,7 @@ const lazyModals = useLazyModals({
 <template>
   <div class="w-full">
     <WorkspaceTopBar data-testid="dashboard-topbar">
-      <div ref="tabsWrapperRef" class="relative min-w-0 max-w-full flex-1 -mb-px">
+      <div :ref="setTabsWrapperRef" class="relative min-w-0 max-w-full flex-1 -mb-px">
         <Tabs :model-value="activeTab" orientation="horizontal" @update:model-value="handleTabChange">
           <TabsList
             :aria-label="t('dashboard.navLabel')"

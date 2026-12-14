@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { type ClientCompatibilityItem, getNodeClientCompatibility } from '@/core/node/client-compatibility.js';
 import { useI18n } from '@/i18n/index.js';
 import { useHorizontalScrollFade } from '@/composables/useHorizontalScrollFade.js';
+import { bindElementRef } from '@/utils/template-ref.js';
 
 const props = withDefaults(
   defineProps<{
@@ -23,6 +24,7 @@ const { scrollRef, scrollFadeClass, updateScrollFade } = useHorizontalScrollFade
   enabled: () => props.compact,
   deps: () => compatibility.value.clients.length,
 });
+const setScrollRef = bindElementRef(scrollRef);
 
 const getTooltip = (client: ClientCompatibilityItem): string => {
   if (client.supported) {
@@ -39,7 +41,7 @@ const getTooltip = (client: ClientCompatibilityItem): string => {
 <template>
   <div
     v-if="compatibility.clients.length > 0"
-    ref="scrollRef"
+    :ref="setScrollRef"
     :class="compact ? ['flex-nowrap overflow-x-auto no-scrollbar', scrollFadeClass] : 'flex-wrap'"
     class="flex min-w-0 items-center gap-1"
     data-testid="node-client-compatibility"

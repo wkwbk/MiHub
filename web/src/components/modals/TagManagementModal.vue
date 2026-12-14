@@ -1,12 +1,13 @@
 <script lang="ts" setup>
-import { computed, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, ref, watch } from 'vue';
 import { Check, GripVertical, Pencil, Tag, Trash2, X } from '@lucide/vue';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
-import draggable from 'vuedraggable';
 import { useI18n } from '@/i18n/index.js';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { normalizeTagName } from '@/utils/tags.js';
+
+const draggable = defineAsyncComponent(() => import('vuedraggable'));
 
 interface TagEntry {
   name: string;

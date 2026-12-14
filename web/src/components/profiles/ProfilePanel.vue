@@ -2,7 +2,6 @@
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import type { ProfileConfig } from '@/core/types.js';
 import { Loader2, Plus, Search, X } from '@lucide/vue';
-import draggable from 'vuedraggable';
 import ProfileCard from '@/components/profiles/ProfileCard.vue';
 import BulkOperations from '@/components/nodes/ManualNodePanel/BulkOperations.vue';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
@@ -25,6 +24,7 @@ const loadResourceExportModal = () => import('@/components/modals/ResourceExport
 
 const ResourceBatchRenameModal = defineAsyncComponent(loadResourceBatchRenameModal);
 const ResourceExportModal = defineAsyncComponent(loadResourceExportModal);
+const draggable = defineAsyncComponent(() => import('vuedraggable'));
 
 const { t } = useI18n();
 const dataStore = useDataStore();

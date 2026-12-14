@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed, ref, watch } from 'vue';
+import { computed, onScopeDispose, ref, watch } from 'vue';
 import { ChevronDown, ChevronRight, Loader2, RefreshCw } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { fetchAgentWorkerNetdiag, sendAgentWorkerCommand } from '@/lib/agent-api.js';
@@ -27,6 +27,16 @@ const history = ref<NetDiagHistoryPoint[]>([]);
 const trafficHistory = ref<TrafficBucket[]>([]);
 const expandedCarrier = ref<Record<string, boolean>>({});
 let fetchSeq = 0;
+let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearRefreshTimer() {
+  if (refreshTimer !== null) {
+    clearTimeout(refreshTimer);
+    refreshTimer = null;
+  }
+}
+
+onScopeDispose(clearRefreshTimer);
 
 async function fetchNetDiag(seq?: number) {
   if (!props.worker) return;
@@ -72,7 +82,9 @@ async function triggerNetDiag() {
       return;
     }
     emit('flash', t('agents.modals.netdiag.triggerSent', { name: props.worker.name }));
-    setTimeout(() => {
+    clearRefreshTimer();
+    refreshTimer = setTimeout(() => {
+      refreshTimer = null;
       if (props.show) void fetchNetDiag();
     }, 6500);
   } catch (err) {
@@ -94,6 +106,7 @@ watch(
       loading.value = true;
       void fetchNetDiag(++fetchSeq);
     } else {
+      clearRefreshTimer();
       fetchSeq += 1;
       loading.value = false;
       hasLoaded.value = Boolean(open && !workerId);

@@ -7,6 +7,7 @@ import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
 import TagFilterBar from '@/components/shared/TagFilterBar.vue';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
 import { useHorizontalScrollFade } from '@/composables/useHorizontalScrollFade.js';
+import { bindElementRef } from '@/utils/template-ref.js';
 import { useI18n } from '@/i18n/index.js';
 import type { NodeAttributeFilters, NodeAttributeOptions } from '@/composables/manual-nodes/filters.js';
 import type { PingMode } from '@/composables/useManualNodes.js';
@@ -120,6 +121,7 @@ const {
     hasActiveAttrFilters.value,
   ],
 });
+const setAttrScrollRef = bindElementRef(attrScrollRef);
 </script>
 
 <template>
@@ -301,7 +303,7 @@ const {
 
     <div
       v-if="hasAttrOptions || hasActiveAttrFilters"
-      ref="attrScrollRef"
+      :ref="setAttrScrollRef"
       :class="attrScrollFadeClass"
       class="mt-2.5 flex w-full min-w-0 items-center gap-1.5 overflow-x-auto no-scrollbar"
       data-testid="manual-node-attr-filters"

@@ -1,8 +1,9 @@
 <script generic="T extends { id: string; name?: string }" lang="ts" setup>
-import { computed, nextTick, ref } from 'vue';
+import { computed, defineAsyncComponent, nextTick, ref } from 'vue';
 import { ArrowDownAZ, ArrowDownToLine, ArrowUpDown, ArrowUpToLine, ArrowUpZA, GripHorizontal, X } from '@lucide/vue';
-import draggable from 'vuedraggable';
 import { useI18n } from '@/i18n/index.js';
+
+const draggable = defineAsyncComponent(() => import('vuedraggable'));
 
 const { t } = useI18n();
 

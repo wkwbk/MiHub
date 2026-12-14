@@ -7,6 +7,7 @@ import WorkspaceTopBar from '@/components/layout/WorkspaceTopBar.vue';
 import SystemLogsPanel from '@/components/log-center/SystemLogsPanel.vue';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { useScrollableTabs } from '@/composables/useScrollableTabs.js';
+import { bindElementRef } from '@/utils/template-ref.js';
 import { useI18n } from '@/i18n/index.js';
 import { downloadDiagnosticsBundle } from '@/lib/system-logs-api.js';
 import { useToastStore } from '@/stores/useToastStore.js';
@@ -114,6 +115,7 @@ const {
   canScrollLeft: tabsCanScrollLeft,
   canScrollRight: tabsCanScrollRight,
 } = useScrollableTabs(activeTab);
+const setTabsWrapperRef = bindElementRef(tabsWrapperRef);
 const traceReqId = ref('');
 const exportingBundle = ref(false);
 
@@ -211,7 +213,7 @@ onUnmounted(() => {
 <template>
   <div class="w-full">
     <WorkspaceTopBar actions-test-id="logs-topbar-actions" data-testid="logs-topbar">
-      <div ref="tabsWrapperRef" class="relative min-w-0 max-w-full flex-1 -mb-px">
+      <div :ref="setTabsWrapperRef" class="relative min-w-0 max-w-full flex-1 -mb-px">
         <Tabs :model-value="activeTab" orientation="horizontal" @update:model-value="handleTabChange">
           <TabsList
             :aria-label="t('logsCenter.navLabel')"

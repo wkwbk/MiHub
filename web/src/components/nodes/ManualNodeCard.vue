@@ -20,6 +20,7 @@ import { formatSpeedMBs } from '@/utils/ping.js';
 import NodeClientBadges from '@/components/nodes/NodeClientBadges.vue';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
 import { useHorizontalScrollFade } from '@/composables/useHorizontalScrollFade.js';
+import { bindElementRef } from '@/utils/template-ref.js';
 import { openContextMenu } from '@/composables/useContextMenu.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { useToastStore } from '@/stores/useToastStore.js';
@@ -463,6 +464,7 @@ const {
     props.isSelectionMode,
   ],
 });
+const setBadgesScrollRef = bindElementRef(badgesScrollRef);
 </script>
 
 <template>
@@ -490,7 +492,7 @@ const {
         </div>
 
         <div
-          ref="badgesScrollRef"
+          :ref="setBadgesScrollRef"
           :class="badgesScrollFadeClass"
           class="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto no-scrollbar"
           @scroll.passive="updateBadgesScrollFade"

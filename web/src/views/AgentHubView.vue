@@ -40,6 +40,7 @@ import { HIDE_IP_STORAGE_KEY } from '@/components/agents/constants.js';
 import { useAgentEventStream } from '@/composables/useAgentEventStream.js';
 import { useAgentHubData, type AgentRefreshDomain } from '@/composables/useAgentHubData.js';
 import { useScrollableTabs } from '@/composables/useScrollableTabs.js';
+import { bindElementRef } from '@/utils/template-ref.js';
 import { useLazyModals } from '@/composables/useLazyModal.js';
 import { defineAsyncPanel } from '@/utils/async-panel.js';
 import { prefetchLoader, scheduleIdlePrefetch } from '@/utils/prefetch.js';
@@ -195,6 +196,7 @@ const {
   canScrollRight: tabsCanScrollRight,
   updateScrollHints: updateTabsScrollHints,
 } = useScrollableTabs(activeMainTab);
+const setMainTabsWrapperRef = bindElementRef(mainTabsWrapperRef);
 const inboundFilterWorkerId = ref('');
 const userFilterInboundId = ref('');
 
@@ -927,7 +929,7 @@ onUnmounted(() => {
 
         <div
           v-else
-          ref="mainTabsWrapperRef"
+          :ref="setMainTabsWrapperRef"
           class="relative basis-full md:basis-auto min-w-0 max-w-full md:flex-1 -mb-px"
         >
           <Tabs v-model="activeMainTab">

@@ -44,8 +44,6 @@ import { renderQrCodeToCanvas, sanitizeQrFilename } from '@/utils/qrcode.js';
 import { useLazyModals } from '@/composables/useLazyModal.js';
 import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
 
-const isDev = import.meta.env.DEV;
-
 const loadNodePreviewModal = () => import('@/components/modals/NodePreview/NodePreviewModal.vue');
 const loadGuestbookModal = () => import('@/components/modals/GuestbookModal.vue');
 const loadQuickImportModal = () => import('@/components/modals/QuickImportModal.vue');

@@ -1,4 +1,4 @@
-import { computed, nextTick, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onScopeDispose, reactive, ref, watch } from 'vue';
 import { useI18n } from '@/i18n/index.js';
 import {
   fetchAgentCerts,
@@ -321,6 +321,16 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
   const showJsonPreview = ref(false);
   const masterCerts = ref<ManagedCertInfo[]>([]);
   let masterCertsLoaded = false;
+  let certRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function clearCertRefreshTimer() {
+    if (certRefreshTimer !== null) {
+      clearTimeout(certRefreshTimer);
+      certRefreshTimer = null;
+    }
+  }
+
+  onScopeDispose(clearCertRefreshTimer);
 
   const form = reactive(createDefaultInboundFormState());
 
@@ -910,7 +920,9 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
       form.tlsKeyFile = `./certs/${targetDomain.toLowerCase()}/privkey.pem`;
       const workerName = formWorker.value?.name || form.workerId;
       callbacks.onFlash(t('agents.modals.inboundEditor.issueCertSent', { worker: workerName, domain: targetDomain }));
-      setTimeout(() => {
+      clearCertRefreshTimer();
+      certRefreshTimer = setTimeout(() => {
+        certRefreshTimer = null;
         callbacks.onRefreshWorkers();
       }, 5000);
     } catch (err) {

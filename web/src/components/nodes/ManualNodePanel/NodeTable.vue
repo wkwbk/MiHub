@@ -1,8 +1,7 @@
 <script lang="ts" setup>
-import { computed, nextTick, ref } from 'vue';
+import { computed, defineAsyncComponent, nextTick, ref } from 'vue';
 import { Loader2 } from '@lucide/vue';
 import type { ManualNodeItem } from '@/core/types.js';
-import draggable from 'vuedraggable';
 import ManualNodeCard from '@/components/nodes/ManualNodeCard.vue';
 import PanelPagination from '@/components/shared/PanelPagination.vue';
 import SortingBanner from '@/components/shared/SortingBanner.vue';
@@ -14,6 +13,8 @@ import { DEFAULT_LIST_PAGE_SIZE } from '@/constants/pagination.js';
 import { scrollToPaginationStart } from '@/utils/scroll.js';
 import type { NodeInspectMap } from '@/composables/manual-nodes/filters.js';
 import type { PingResult } from '@/composables/useManualNodes.js';
+
+const draggable = defineAsyncComponent(() => import('vuedraggable'));
 
 const { t } = useI18n();
 const dataStore = useDataStore();

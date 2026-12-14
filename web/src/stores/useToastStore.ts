@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { ref } from 'vue';
+import { onScopeDispose, ref } from 'vue';
 import { TIMING } from '@/constants/timing.js';
 
 export type ToastType = 'info' | 'success' | 'warning' | 'error';
@@ -20,6 +20,14 @@ const DURATION_BY_TYPE: Partial<Record<ToastType, number>> = {
 export const useToastStore = defineStore('toast', () => {
   const toasts = ref<ToastItem[]>([]);
   const queue = ref<ToastItem[]>([]);
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  onScopeDispose(() => {
+    for (const timer of timers.values()) {
+      clearTimeout(timer);
+    }
+    timers.clear();
+  });
 
   function _resolveDuration(type: ToastType, duration?: number): number {
     if (duration !== undefined) return duration;
@@ -28,7 +36,11 @@ export const useToastStore = defineStore('toast', () => {
 
   function _display(toastItem: ToastItem): void {
     toasts.value.push(toastItem);
-    setTimeout(() => removeToast(toastItem.id), toastItem.duration);
+    const timer = setTimeout(() => {
+      timers.delete(toastItem.id);
+      removeToast(toastItem.id);
+    }, toastItem.duration);
+    timers.set(toastItem.id, timer);
   }
 
   function _flush(): void {
@@ -52,6 +64,11 @@ export const useToastStore = defineStore('toast', () => {
   }
 
   function removeToast(id: string): void {
+    const timer = timers.get(id);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timers.delete(id);
+    }
     const index = toasts.value.findIndex((t) => t.id === id);
     if (index > -1) {
       toasts.value.splice(index, 1);

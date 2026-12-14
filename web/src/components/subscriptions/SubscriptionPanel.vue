@@ -2,7 +2,6 @@
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { Loader2, Plus, Search, Upload, X } from '@lucide/vue';
-import draggable from 'vuedraggable';
 import Card from '@/components/subscriptions/Card.vue';
 import BulkOperations from '@/components/nodes/ManualNodePanel/BulkOperations.vue';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
@@ -27,6 +26,7 @@ const loadResourceExportModal = () => import('@/components/modals/ResourceExport
 
 const ResourceBatchRenameModal = defineAsyncComponent(loadResourceBatchRenameModal);
 const ResourceExportModal = defineAsyncComponent(loadResourceExportModal);
+const draggable = defineAsyncComponent(() => import('vuedraggable'));
 
 type PanelSubscription = StoreResourceItem;
 

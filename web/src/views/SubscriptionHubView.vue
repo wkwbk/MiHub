@@ -6,6 +6,7 @@ import { Boxes, CloudDownload, Server } from '@lucide/vue';
 import WorkspaceTopBar from '@/components/layout/WorkspaceTopBar.vue';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { useScrollableTabs } from '@/composables/useScrollableTabs.js';
+import { bindElementRef } from '@/utils/template-ref.js';
 import { SUBSCRIPTION_HUB_TABS, type SubscriptionHubTab } from '@/constants/navigation.js';
 import { useI18n } from '@/i18n/index.js';
 import ManualNodesView from '@/views/ManualNodesView.vue';
@@ -64,6 +65,7 @@ const {
   canScrollLeft: tabsCanScrollLeft,
   canScrollRight: tabsCanScrollRight,
 } = useScrollableTabs(activeTab);
+const setTabsWrapperRef = bindElementRef(tabsWrapperRef);
 
 function syncTabToRoute(tab: SubscriptionHubTab, { clearSubQuery = false } = {}): void {
   if (!router || typeof router.replace !== 'function' || !route) return;
@@ -141,7 +143,7 @@ function handleTabChange(next: string | number): void {
 <template>
   <div class="w-full">
     <WorkspaceTopBar data-testid="subscription-hub-topbar">
-      <div ref="tabsWrapperRef" class="relative min-w-0 max-w-full flex-1 -mb-px">
+      <div :ref="setTabsWrapperRef" class="relative min-w-0 max-w-full flex-1 -mb-px">
         <Tabs :model-value="activeTab" orientation="horizontal" @update:model-value="handleTabChange">
           <TabsList
             :aria-label="t('subscriptionHub.navLabel')"

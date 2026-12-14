@@ -152,20 +152,6 @@ const showToast = (msg: string, type: ToastType = 'info') => {
   toastStore?.showToast?.(msg, type);
 };
 
-interface ParsedNodePayload {
-  name?: string;
-  url: string;
-  protocol?: string;
-}
-
-interface ParseSubscriptionApiResponse {
-  success?: boolean;
-  error?: string;
-  data?: {
-    nodes?: ParsedNodePayload[];
-  };
-}
-
 interface FetchExternalApiResponse {
   success?: boolean;
   error?: string;
@@ -432,14 +418,6 @@ const importSubscriptionUrl = async () => {
     showToast(t('importNodes.failedWithMessage', { message: msg }), 'error');
   } finally {
     isProcessing.value = false;
-  }
-};
-
-const handleModalConfirm = () => {
-  if (activeTab.value === 'url') {
-    importSubscriptionUrl();
-  } else if (activeTab.value === 'text') {
-    handleTextConfirm();
   }
 };
 </script>

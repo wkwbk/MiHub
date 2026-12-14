@@ -1,12 +1,13 @@
 <script lang="ts" setup>
-import { computed, ref } from 'vue';
+import { computed, defineAsyncComponent, ref } from 'vue';
 import { ChevronDown, ChevronUp, X } from '@lucide/vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { useI18n } from '@/i18n/index.js';
-import draggable from 'vuedraggable';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
 import { REGION_EMOJI } from '@/core/node/region-emoji.js';
 import type { OperatorSortKey, OperatorSortParams } from '@/core/types.js';
+
+const draggable = defineAsyncComponent(() => import('vuedraggable'));
 
 interface TagItem {
   id: string;

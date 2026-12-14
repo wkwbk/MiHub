@@ -26,6 +26,7 @@ import {
   LAYOUT_SWITCH_ROWS,
   useCustomPageEditor,
 } from './useCustomPageEditor.js';
+import { bindElementRef } from '@/utils/template-ref.js';
 
 const props = withDefaults(
   defineProps<{
@@ -73,10 +74,13 @@ const {
   (nextSettings) => emit('update:settings', nextSettings),
   () => emit('save'),
 );
+const setRootRef = bindElementRef(rootRef);
+const setInlineHtmlTextareaRef = bindElementRef(inlineHtmlTextareaRef);
+const setFullscreenHtmlTextareaRef = bindElementRef(fullscreenHtmlTextareaRef);
 </script>
 
 <template>
-  <div ref="rootRef" class="space-y-4">
+  <div :ref="setRootRef" class="space-y-4">
     <div :class="pageModel.enabled ? 'mb-5' : ''" class="setting-switch-card">
       <div class="flex items-center gap-1.5 min-w-0">
         <span class="text-xs font-medium text-fg">
@@ -261,7 +265,7 @@ const {
 
             <textarea
               v-if="activeCodeTab === 'html'"
-              ref="inlineHtmlTextareaRef"
+              :ref="setInlineHtmlTextareaRef"
               :aria-label="t('settings.customPageHtmlContent')"
               :data-testid="`${config.testIdPrefix}-html-textarea`"
               :placeholder="
@@ -587,7 +591,7 @@ const {
 
             <textarea
               v-if="activeCodeTab === 'html'"
-              ref="fullscreenHtmlTextareaRef"
+              :ref="setFullscreenHtmlTextareaRef"
               :aria-label="t('settings.customPageHtmlContent')"
               :placeholder="
                 t('settings.customPageSourcePlaceholder', {

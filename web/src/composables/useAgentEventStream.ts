@@ -1,4 +1,4 @@
-import { computed, ref, watch, type ComputedRef, type Ref } from 'vue';
+import { computed, onScopeDispose, ref, watch, type ComputedRef, type Ref } from 'vue';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import type { AgentPanelStreamEvent } from '@/stores/useAgentStore.js';
 import { notifyAppDataStale } from '@/utils/data-stale-bus.js';
@@ -128,6 +128,8 @@ export function useAgentEventStream(options: UseAgentEventStreamOptions) {
       void options.onSilentRefresh();
     }
   }
+
+  onScopeDispose(closeEventStream);
 
   return {
     sseStatus,

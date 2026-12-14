@@ -4,6 +4,7 @@ import type { NodeIR } from '@/core/types.js';
 import { Check, Gauge, Info, Loader2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { useVirtualList } from '@/composables/useVirtualList.js';
+import { bindElementRef } from '@/utils/template-ref.js';
 import { Switch } from '@/components/ui/switch/index.js';
 
 interface PreviewNodeItem {
@@ -83,6 +84,7 @@ const { containerRef, isVirtualized, visibleItems, topSpacerHeight, bottomSpacer
     threshold: 60,
   },
 );
+const setContainerRef = bindElementRef(containerRef);
 
 const formatPingClass = (ping: PingState | null) => {
   if (!ping) return 'border-line bg-surface text-fg-subtle hover:border-line-strong hover:bg-hover hover:text-fg';
@@ -137,7 +139,7 @@ const getProtocolDot = (protocol?: string) => {
 
 <template>
   <div class="hidden lg:flex flex-1 overflow-hidden rounded-md border border-line bg-inset shadow-none">
-    <div ref="containerRef" class="h-full overflow-y-auto w-full" @scroll="handleScroll">
+    <div :ref="setContainerRef" class="h-full overflow-y-auto w-full" @scroll="handleScroll">
       <div class="w-full">
         <div class="w-full">
           <!-- 表头 -->

@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { useI18n } from '@/i18n/index.js';
 import { useHorizontalScrollFade } from '@/composables/useHorizontalScrollFade.js';
+import { bindElementRef } from '@/utils/template-ref.js';
 import { normalizeActiveTagFilters, normalizeTagList, toggleTagFilterValue, UNTAGGED_KEY } from '@/utils/tags.js';
 
 const { t } = useI18n();
@@ -62,12 +63,13 @@ const handleWheel = (e: WheelEvent): void => {
 const { scrollRef, scrollFadeClass, updateScrollFade } = useHorizontalScrollFade({
   deps: () => [displayTags.value.length, props.showUntagged, shouldRender.value],
 });
+const setScrollRef = bindElementRef(scrollRef);
 </script>
 
 <template>
   <div
     v-if="shouldRender"
-    ref="scrollRef"
+    :ref="setScrollRef"
     :class="scrollFadeClass"
     :data-testid="`${testIdPrefix}-tabs`"
     class="flex w-full min-w-0 items-center gap-1.5 overflow-x-auto no-scrollbar"
