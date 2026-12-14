@@ -79,7 +79,7 @@ const logs = computed(() => (logsData.value || []) as AccessLogRecord[]);
 
 const normalizedStatus = (item: AccessLogRecord): string => String(item.status || 'success').toLowerCase();
 const resolveReason = (item: AccessLogRecord): string =>
-  String(item.rejectReason || item.details?.rejectReason || '').trim();
+  String(item.rejectReason || '').trim();
 
 const statusCounts = computed(() => {
   let allowed = 0;
@@ -465,7 +465,7 @@ async function handleClear(): Promise<void> {
             <span
               class="inline-flex items-center rounded-md border border-line-subtle bg-canvas/70 dark:bg-inset px-2 py-0.5 leading-snug font-mono text-fg-subtle max-w-full min-w-0 break-all"
             >
-              {{ item.clientIp || item.ip || '-' }}
+              {{ item.clientIp || '-' }}
             </span>
             <span
               v-if="item.geoInfo?.city || item.geoInfo?.country"

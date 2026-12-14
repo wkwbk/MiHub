@@ -23,7 +23,8 @@ import { IMPORT_FILE_ACCEPT, pickLocalFile, readFilesAsText } from '@/utils/impo
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import { buildAutoTagName } from '@/utils/auto-tag-name.js';
 import { normalizeTagList } from '@/utils/tags.js';
-import { cleanNodeUrl, extractNodeName } from '@/lib/utils.js';
+import { cleanNodeUrl } from '@/core/node/node-cleaner.js';
+import { extractNodeName } from '@/core/node/node-name.js';
 
 const props = withDefaults(
   defineProps<{

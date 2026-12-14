@@ -49,8 +49,6 @@ func (r *workerExecRunner) LookPath(file string) (string, error) {
 	return exec.LookPath(file)
 }
 
-type workerInstallPaths = workerinstall.Paths
-
 type workerInstallOptions struct {
 	MasterURL     string
 	Token         string
@@ -82,10 +80,8 @@ type workerCLI struct {
 	IsRoot         func() bool
 	GOOS           string
 	GOARCH         string
-	LookupEnv      func(string) (string, bool)
-	Paths          workerInstallPaths
-	DetectIPv4Func func(context.Context) (string, error)
-	DetectIPv6Func func(context.Context) (string, error)
+	LookupEnv  func(string) (string, bool)
+	Paths      workerinstall.Paths
 }
 
 var errWorkerHelpRequested = errors.New("help requested")
@@ -182,10 +178,6 @@ func (c *workerCLI) requireLinuxRootAndSystemd() error {
 		return fmt.Errorf("当前系统未检测到 systemctl（systemd），无法托管守护进程")
 	}
 	return nil
-}
-
-func (c *workerCLI) detectArch() (string, error) {
-	return workerinstall.DetectLinuxArch(c.GOARCH)
 }
 
 func parseWorkerInstallOptions(args []string, lookupEnv func(string) (string, bool), defaultName string) (workerInstallOptions, error) {
@@ -345,20 +337,6 @@ func parseWorkerInstallOptions(args []string, lookupEnv func(string) (string, bo
 		}
 	}
 	return opts, nil
-}
-
-func (c *workerCLI) detectPublicIPv4(ctx context.Context) (string, error) {
-	if c.DetectIPv4Func != nil {
-		return c.DetectIPv4Func(ctx)
-	}
-	return netutil.DetectPublicIPv4(ctx)
-}
-
-func (c *workerCLI) detectPublicIPv6(ctx context.Context) (string, error) {
-	if c.DetectIPv6Func != nil {
-		return c.DetectIPv6Func(ctx)
-	}
-	return netutil.DetectPublicIPv6(ctx)
 }
 
 func (c *workerCLI) runInstallPreflightHints(ctx context.Context, opts workerInstallOptions) {
@@ -545,30 +523,6 @@ func (c *workerCLI) installWorkerSingbox(ctx context.Context, arch, proxyPrefix 
 	return nil
 }
 
-func renderWorkerEnvFile(opts workerInstallOptions, workerID, publicHost string, p workerInstallPaths) string {
-	return workerinstall.RenderWorkerEnv(workerinstall.EnvSpec{
-		MasterURL:     opts.MasterURL,
-		Token:         opts.Token,
-		Mode:          opts.Mode,
-		ListenAddr:    opts.ListenAddr,
-		WSPath:        opts.WSPath,
-		TLSCert:       opts.TLSCert,
-		TLSKey:        opts.TLSKey,
-		TLSDomain:     opts.TLSDomain,
-		TLSSelfSigned: opts.TLSSelfSigned,
-		ProxyURL:      opts.ProxyURL,
-		TLSInsecure:   opts.TLSInsecure,
-		WorkerID:      workerID,
-		WorkerName:    opts.Name,
-		Region:        opts.Region,
-		PublicHost:    publicHost,
-		GitHubProxy:   opts.GitHubProxy,
-		Repo:          opts.Repo,
-		DryRun:        opts.DryRun,
-		Paths:         p,
-	})
-}
-
 func (c *workerCLI) cmdInstall(args []string) error {
 	if err := c.requireLinuxRootAndSystemd(); err != nil {
 		return err
@@ -611,7 +565,7 @@ func (c *workerCLI) cmdInstall(args []string) error {
 		}
 	}
 
-	arch, err := c.detectArch()
+	arch, err := workerinstall.DetectLinuxArch(c.GOARCH)
 	if err != nil {
 		return err
 	}
@@ -620,10 +574,10 @@ func (c *workerCLI) cmdInstall(args []string) error {
 	publicHost := strings.TrimSpace(opts.PublicHost)
 	if publicHost == "" {
 		c.logInfo("正在自动探测公网 IPv4...")
-		detected, dErr := c.detectPublicIPv4(ctx)
+		detected, dErr := netutil.DetectPublicIPv4(ctx)
 		if dErr != nil {
 			c.logInfo("公网 IPv4 探测失败 (%v)，尝试探测公网 IPv6...", dErr)
-			detectedV6, v6Err := c.detectPublicIPv6(ctx)
+			detectedV6, v6Err := netutil.DetectPublicIPv6(ctx)
 			if v6Err != nil {
 				return fmt.Errorf("自动探测公网 IPv4/IPv6 均失败，请通过 --public-host 显式指定")
 			}
@@ -641,7 +595,7 @@ func (c *workerCLI) cmdInstall(args []string) error {
 		if existingID := workerinstall.ReadEnvValueTrimmed(filepath.Join(c.Paths.WorkerEtcDir, "worker.env"), "MIHUB_WORKER_ID"); existingID != "" {
 			workerID = existingID
 		} else {
-			workerID = workerinstall.BuildDefaultWorkerIDWithMachineID(opts.Name, hostName, publicHost, workerinstall.ReadMachineID())
+			workerID = workerinstall.BuildDefaultWorkerID(opts.Name, hostName, publicHost)
 		}
 	}
 
@@ -656,7 +610,27 @@ func (c *workerCLI) cmdInstall(args []string) error {
 		}
 	}
 
-	envContent := renderWorkerEnvFile(opts, workerID, publicHost, c.Paths)
+	envContent := workerinstall.RenderWorkerEnv(workerinstall.EnvSpec{
+		MasterURL:     opts.MasterURL,
+		Token:         opts.Token,
+		Mode:          opts.Mode,
+		ListenAddr:    opts.ListenAddr,
+		WSPath:        opts.WSPath,
+		TLSCert:       opts.TLSCert,
+		TLSKey:        opts.TLSKey,
+		TLSDomain:     opts.TLSDomain,
+		TLSSelfSigned: opts.TLSSelfSigned,
+		ProxyURL:      opts.ProxyURL,
+		TLSInsecure:   opts.TLSInsecure,
+		WorkerID:      workerID,
+		WorkerName:    opts.Name,
+		Region:        opts.Region,
+		PublicHost:    publicHost,
+		GitHubProxy:   opts.GitHubProxy,
+		Repo:          opts.Repo,
+		DryRun:        opts.DryRun,
+		Paths:         c.Paths,
+	})
 	envContent = workerinstall.MergePreservedWorkerEnv(filepath.Join(c.Paths.WorkerEtcDir, "worker.env"), envContent)
 	if err := workerinstall.WriteWorkerEnvAtomic(c.Paths.WorkerEtcDir, envContent); err != nil {
 		return err

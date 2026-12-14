@@ -87,12 +87,10 @@ func TestPhase2SubscriptionPipelineAndPortalParity(t *testing.T) {
 		"linkId":      "mainprof",
 		"manualNodes": []string{manualID},
 		"subProfiles": []string{childID, expChildID},
-		"interval":    0,
-		"multiSocks": map[string]any{
-			"enabled":   true,
-			"startPort": 42100,
-			"listen":    "0.0.0.0",
-		},
+		"interval":            0,
+		"multiSocksEnabled":   true,
+		"multiSocksStartPort": 42100,
+		"multiSocksListen":    "0.0.0.0",
 	})
 	if code != http.StatusCreated {
 		t.Fatalf("create main profile failed: %d %+v", code, pRes)

@@ -127,7 +127,6 @@ export function useSubscriptionForms({ addSubscription, updateSubscription }: Us
     const {
       sortIndex: _omitSortIndex,
       configVersion: _omitConfigVersion,
-      version: _omitVersion,
       createdAt: _omitCreatedAt,
       updatedAt: _omitUpdatedAt,
       isUpdating: _omitUpdating,

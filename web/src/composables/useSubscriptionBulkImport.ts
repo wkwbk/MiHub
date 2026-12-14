@@ -3,7 +3,7 @@ import { isRemoteSubscriptionItem, isValidRemoteSubscriptionUrl } from '@/core/u
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
-import { extractNodeName } from '@/lib/utils.js';
+import { extractNodeName } from '@/core/node/node-name.js';
 import { generateSubscriptionId } from '@/core/utils/id.js';
 import { applyItemTags, collectTags } from '@/utils/tags.js';
 import { t } from '@/i18n/index.js';

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { resolveScopedResources } from '@/composables/common/batch-rename-core.js';
 import {
   buildResourceBatchRenamePlan,
   extractResourceRenameUpdates,
-  resolveScopedResources,
 } from '@/composables/common/resource-batch-rename.js';
 import {
   buildProfilesExportPayload,

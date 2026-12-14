@@ -191,10 +191,6 @@ func padRight(s string, targetWidth int) string {
 	return s + strings.Repeat(" ", targetWidth-w)
 }
 
-func renderBox(width int, lines []string) string {
-	return renderBoxWithStyle(width, lines, true, "", "")
-}
-
 func renderBoxWithStyle(width int, lines []string, unicodeBox bool, borderStart, borderEnd string) string {
 	flat := make([]string, 0, len(lines))
 	for _, l := range lines {
@@ -286,10 +282,6 @@ func (a *App) promptArrow() string {
 		return a.styleCyan("›")
 	}
 	return a.styleCyan(">")
-}
-
-func statusBadge(state serviceState) string {
-	return statusBadgeStyled(state, false, true)
 }
 
 func statusBadgeStyled(state serviceState, color, unicodeGlyphs bool) string {

@@ -9,24 +9,7 @@ import {
   testR2Connection,
 } from '@/lib/api.js';
 import { QUERY_KEYS } from '@/lib/query-client.js';
-import {
-  createRemoteBackupQueries,
-  type UseRemoteDeleteMutationOptions,
-  type UseRemoteDownloadMutationOptions,
-  type UseRemoteFilesQueryOptions,
-  type UseRemoteRestoreMutationOptions,
-  type UseRemoteRunBackupMutationOptions,
-  type UseRemoteRunSqliteBackupMutationOptions,
-  type UseRemoteTestMutationOptions,
-} from '@/queries/useRemoteBackupQueries.js';
-
-export type UseR2RemoteFilesQueryOptions = UseRemoteFilesQueryOptions<typeof QUERY_KEYS.r2RemoteFiles>;
-export type UseR2TestMutationOptions = UseRemoteTestMutationOptions<R2BackupConfig>;
-export type UseR2RunBackupMutationOptions = UseRemoteRunBackupMutationOptions;
-export type UseR2RunSqliteBackupMutationOptions = UseRemoteRunSqliteBackupMutationOptions;
-export type UseR2DownloadRemoteMutationOptions = UseRemoteDownloadMutationOptions;
-export type UseR2DeleteRemoteMutationOptions = UseRemoteDeleteMutationOptions;
-export type UseR2RestoreRemoteMutationOptions = UseRemoteRestoreMutationOptions;
+import { createRemoteBackupQueries } from '@/queries/useRemoteBackupQueries.js';
 
 // Delegate through arrow wrappers so Vitest mocks on `@/lib/api.js` are resolved dynamically at call time.
 const r2Queries = createRemoteBackupQueries<R2BackupConfig, typeof QUERY_KEYS.r2RemoteFiles>({

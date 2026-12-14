@@ -252,9 +252,6 @@ export function resolvePublicClientIcon(client: Partial<PublicClientItem> | null
 }
 
 export function normalizePublicClientsConfig(value: unknown): PublicClientsConfig {
-  if (Array.isArray(value)) {
-    return normalizePublicClientsConfig({ enabled: true, items: value });
-  }
   const raw = isRecord(value) ? value : {};
   const useDefaults = !Array.isArray(raw.items);
 

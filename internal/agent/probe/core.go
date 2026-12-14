@@ -58,16 +58,6 @@ func (o DetectOptions) resolvedEnv() (func() (string, error), func(string) (stri
 	return execFn, lookFn, goos
 }
 
-// DetectCore locates sing-box using explicit override and standard fallback paths.
-func DetectCore(preferredBin string) CoreInfo {
-	return DetectCoreWithOptions(DetectOptions{ExplicitBin: preferredBin})
-}
-
-// DetectCoreWithOptions locates sing-box in precedence order.
-func DetectCoreWithOptions(opts DetectOptions) CoreInfo {
-	return DetectEngineWithOptions(EngineSingBox, opts)
-}
-
 // DetectAllCores detects all supported probing engines (sing-box and xray).
 func DetectAllCores(opts DetectOptions) map[string]CoreInfo {
 	out := make(map[string]CoreInfo, 2)

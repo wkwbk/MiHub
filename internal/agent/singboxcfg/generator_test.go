@@ -7,8 +7,10 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/agent/selfsigned"
 )
 
 func TestRenderSingboxConfigSkipsXrayAndRendersHY2AndTUIC(t *testing.T) {
@@ -69,7 +71,7 @@ func TestRenderSingboxConfigSkipsXrayAndRendersHY2AndTUIC(t *testing.T) {
 		},
 	}
 
-	rendered, err := RenderSingboxConfig(inbounds)
+	rendered, err := RenderSingboxConfigFullAt(inbounds, nil, nil, nil, nil, time.Now().UnixMilli())
 	if err != nil {
 		t.Fatalf("RenderSingboxConfig failed: %v", err)
 	}
@@ -102,7 +104,7 @@ func TestRenderSingboxConfigSkipsXrayAndRendersHY2AndTUIC(t *testing.T) {
 	}
 
 	// Only VLESS inbound should yield empty string
-	emptyCfg, err := RenderSingboxConfig(inbounds[:1])
+	emptyCfg, err := RenderSingboxConfigFullAt(inbounds[:1], nil, nil, nil, nil, time.Now().UnixMilli())
 	if err != nil {
 		t.Fatalf("RenderSingboxConfig xray-only failed: %v", err)
 	}
@@ -113,9 +115,9 @@ func TestRenderSingboxConfigSkipsXrayAndRendersHY2AndTUIC(t *testing.T) {
 
 func TestEnsureAndResolveSelfSignedCert(t *testing.T) {
 	dir := t.TempDir()
-	certFile, keyFile, err := EnsureSelfSignedCert(dir, "bing.com")
+	certFile, keyFile, err := selfsigned.EnsureCert(dir, "bing.com")
 	if err != nil {
-		t.Fatalf("EnsureSelfSignedCert failed: %v", err)
+		t.Fatalf("selfsigned.EnsureCert failed: %v", err)
 	}
 	raw, err := os.ReadFile(certFile)
 	if err != nil {
@@ -137,7 +139,7 @@ func TestEnsureAndResolveSelfSignedCert(t *testing.T) {
 	}
 
 	// Verify config resolution replaces placeholder paths
-	rawCfg, err := RenderSingboxConfig([]protocol.InboundSpec{{
+	rawCfg, err := RenderSingboxConfigFullAt([]protocol.InboundSpec{{
 		ID:       "ib-hy2",
 		Tag:      "hy2-8443",
 		Protocol: "hysteria2",
@@ -149,16 +151,16 @@ func TestEnsureAndResolveSelfSignedCert(t *testing.T) {
 			TLSSettings: &protocol.TLSSettings{ServerName: "bing.com", AllowInsecure: true},
 		},
 		Clients: []protocol.ClientSpec{{ID: "c1", Email: "u1", Password: "pw", Enable: true}},
-	}})
+	}}, nil, nil, nil, nil, time.Now().UnixMilli())
 	if err != nil {
 		t.Fatalf("render failed: %v", err)
 	}
-	resolved, err := ResolveSelfSignedInConfig(rawCfg, dir)
+	resolved, err := selfsigned.ResolveInConfig(rawCfg, dir)
 	if err != nil {
-		t.Fatalf("ResolveSelfSignedInConfig failed: %v", err)
+		t.Fatalf("selfsigned.ResolveInConfig failed: %v", err)
 	}
-	if strings.Contains(resolved, SelfSignedPrefix) {
-		t.Fatalf("expected SelfSignedPrefix to be resolved to concrete dir paths, got:\n%s", resolved)
+	if strings.Contains(resolved, selfsigned.Prefix) {
+		t.Fatalf("expected selfsigned.Prefix to be resolved to concrete dir paths, got:\n%s", resolved)
 	}
 	if !strings.Contains(resolved, "bing.com") {
 		t.Fatalf("expected resolved cert path for bing.com, got:\n%s", resolved)
@@ -250,7 +252,7 @@ func TestRenderSingboxConfigWithRoutingOutboundsAndClashAPI(t *testing.T) {
 		{ID: "r-relay", Enabled: true, InboundTag: []string{"hysteria2-8443"}, OutboundTag: "relay-to-jp"},
 	}
 
-	rendered, err := RenderSingboxConfigWithRouting(inbounds, outbounds, rules)
+	rendered, err := RenderSingboxConfigFullAt(inbounds, outbounds, rules, nil, nil, time.Now().UnixMilli())
 	if err != nil {
 		t.Fatalf("RenderSingboxConfigWithRouting failed: %v", err)
 	}
@@ -304,11 +306,11 @@ func TestRenderSingboxConfigWithRoutingOutboundsAndClashAPI(t *testing.T) {
 }
 
 func TestAnyTLSRenderingAndHysteria2PortHopping(t *testing.T) {
-	hop, err := ValidatePortHopping(" 20000 - 30000 , 40000-41000 ")
+	hop, err := protocol.ValidatePortHopping(" 20000 - 30000 , 40000-41000 ")
 	if err != nil || hop != "20000-30000,40000-41000" {
 		t.Fatalf("ValidatePortHopping got (%q, %v)", hop, err)
 	}
-	if _, err := ValidatePortHopping("30000-20000"); err == nil {
+	if _, err := protocol.ValidatePortHopping("30000-20000"); err == nil {
 		t.Fatal("expected error for inverted port range")
 	}
 
@@ -351,7 +353,7 @@ func TestAnyTLSRenderingAndHysteria2PortHopping(t *testing.T) {
 		t.Fatalf("unexpected anytls link: %s", anyLink)
 	}
 
-	rendered, err := RenderSingboxConfig([]protocol.InboundSpec{anytlsIb})
+	rendered, err := RenderSingboxConfigFullAt([]protocol.InboundSpec{anytlsIb}, nil, nil, nil, nil, time.Now().UnixMilli())
 	if err != nil {
 		t.Fatalf("RenderSingboxConfig anytls failed: %v", err)
 	}
@@ -381,15 +383,15 @@ func TestResolveSelfSignedInConfigResolvesEndpoints(t *testing.T) {
       "tls": {
         "enabled": true,
         "server_name": "masque.local",
-        "certificate_path": "` + SelfSignedPrefix + `masque.local/fullchain.pem",
-        "key_path": "` + SelfSignedPrefix + `masque.local/privkey.pem"
+        "certificate_path": "` + selfsigned.Prefix + `masque.local/fullchain.pem",
+        "key_path": "` + selfsigned.Prefix + `masque.local/privkey.pem"
       }
     }
   ]
 }`
-	resolved, err := ResolveSelfSignedInConfig(rawCfg, certsDir)
+	resolved, err := selfsigned.ResolveInConfig(rawCfg, certsDir)
 	if err != nil {
-		t.Fatalf("ResolveSelfSignedInConfig failed: %v", err)
+		t.Fatalf("selfsigned.ResolveInConfig failed: %v", err)
 	}
 	var doc map[string]any
 	if err := json.Unmarshal([]byte(resolved), &doc); err != nil {
@@ -400,8 +402,8 @@ func TestResolveSelfSignedInConfigResolvesEndpoints(t *testing.T) {
 	tlsMap := ep0["tls"].(map[string]any)
 	certPath, _ := tlsMap["certificate_path"].(string)
 	keyPath, _ := tlsMap["key_path"].(string)
-	if strings.HasPrefix(certPath, SelfSignedPrefix) || strings.HasPrefix(keyPath, SelfSignedPrefix) {
-		t.Fatalf("expected SelfSignedPrefix resolved on endpoint, got cert=%q key=%q", certPath, keyPath)
+	if strings.HasPrefix(certPath, selfsigned.Prefix) || strings.HasPrefix(keyPath, selfsigned.Prefix) {
+		t.Fatalf("expected selfsigned.Prefix resolved on endpoint, got cert=%q key=%q", certPath, keyPath)
 	}
 	if _, err := os.Stat(certPath); err != nil {
 		t.Fatalf("expected resolved endpoint cert file to exist at %q: %v", certPath, err)
@@ -442,7 +444,7 @@ func TestGenerateConfigCompilesGeositeGeoipAndRegexpRuleSets(t *testing.T) {
 			OutboundTag: "blocked",
 		},
 	}
-	rendered, err := RenderSingboxConfigFull(inbounds, outbounds, rules, nil, nil)
+	rendered, err := RenderSingboxConfigFullAt(inbounds, outbounds, rules, nil, nil, time.Now().UnixMilli())
 	if err != nil {
 		t.Fatalf("GenerateConfig failed: %v", err)
 	}

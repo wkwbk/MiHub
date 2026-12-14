@@ -26,7 +26,7 @@ import { generateNodeId } from '@/core/utils/id.js';
 import { readFilesAsText } from '@/utils/import-file.js';
 import { buildAutoTagName } from '@/utils/auto-tag-name.js';
 import { applyItemTags, normalizeTagList } from '@/utils/tags.js';
-import { cleanNodeUrl } from '@/lib/utils.js';
+import { cleanNodeUrl } from '@/core/node/node-cleaner.js';
 
 const { t } = useI18n();
 const isDev = import.meta.env.DEV;

@@ -253,7 +253,7 @@ func matchRoutingRule(
 		if port <= 0 {
 			return false, nil, "未提供 port", notes
 		}
-		if !matchPortExpr(r.Port, port) {
+		if !protocol.MatchPortExpr(r.Port, port) {
 			return false, nil, fmt.Sprintf("port %d 不在范围 %s", port, r.Port), notes
 		}
 		conds = append(conds, fmt.Sprintf("port=%s", r.Port))
@@ -309,14 +309,6 @@ func matchRoutingRule(
 	return true, conds, "全部条件命中", notes
 }
 
-func matchPortExpr(expr string, port int) bool {
-	return protocol.MatchPortExpr(expr, port)
-}
-
-func matchDomainSuffix(host, suffix string) bool {
-	return protocol.MatchDomainSuffix(host, suffix)
-}
-
 func matchDomainPattern(raw, host string) (bool, string) {
 	pat := strings.TrimSpace(raw)
 	if pat == "" {
@@ -327,7 +319,7 @@ func matchDomainPattern(raw, host string) (bool, string) {
 	case strings.HasPrefix(lower, "full:"):
 		return host == strings.ToLower(strings.TrimSpace(pat[5:])), ""
 	case strings.HasPrefix(lower, "domain:"):
-		return matchDomainSuffix(host, pat[7:]), ""
+		return protocol.MatchDomainSuffix(host, pat[7:]), ""
 	case strings.HasPrefix(lower, "keyword:"):
 		kw := strings.ToLower(strings.TrimSpace(pat[8:]))
 		return kw != "" && strings.Contains(host, kw), ""
@@ -347,7 +339,7 @@ func matchDomainPattern(raw, host string) (bool, string) {
 			return false, fmt.Sprintf("离线模拟仅内置常见 geosite 分类，未展开 %q（实际运行由 Worker Xray geosite.dat 精确匹配）", pat)
 		}
 		for _, s := range suffixes {
-			if matchDomainSuffix(host, s) {
+			if protocol.MatchDomainSuffix(host, s) {
 				return true, ""
 			}
 		}
@@ -356,7 +348,7 @@ func matchDomainPattern(raw, host string) (bool, string) {
 		return false, fmt.Sprintf("离线模拟无法读取外部规则文件 %q", pat)
 	default:
 		// Xray plain domain pattern matches substring or domain suffix.
-		return matchDomainSuffix(host, lower) || strings.Contains(host, lower), ""
+		return protocol.MatchDomainSuffix(host, lower) || strings.Contains(host, lower), ""
 	}
 }
 

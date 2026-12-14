@@ -11,9 +11,12 @@ import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { isAgentManagedNode, type NodeNetworkRuntime, type NodeProbeRuntime } from '@/core/types.js';
-import { cleanNodeUrl, extractHostAndPort, extractNodeName } from '@/lib/utils.js';
+import { cleanNodeUrl } from '@/core/node/node-cleaner.js';
+import { extractNodeName } from '@/core/node/node-name.js';
+import { isUdpOnlyProtocol } from '@/core/protocols/constants.js';
+import { extractHostAndPort } from '@/lib/utils.js';
 import { isRemoteSubscriptionItem } from '@/core/utils/url-validators.js';
-import { isUdpOnlyProtocol, type TcpingEntry, tcpingNodes } from '@/utils/ping.js';
+import { type TcpingEntry, tcpingNodes } from '@/utils/ping.js';
 import { api, request } from '@/lib/http.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
@@ -391,7 +394,6 @@ export function useManualNodes() {
       id: _id,
       sortIndex: _sortIndex,
       configVersion: _configVersion,
-      version: _version,
       createdAt: _createdAt,
       updatedAt: _updatedAt,
       probe: _probe,

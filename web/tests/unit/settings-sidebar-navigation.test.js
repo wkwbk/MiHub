@@ -116,7 +116,7 @@ describe('Settings navigation persistence & responsive sidebar UX', () => {
       expect(resolveSettingsTab('service')).toBe('service');
       expect(resolveSettingsTab('  SYSTEM ')).toBe('system');
       expect(resolveSettingsTab('custom-page')).toBe('custom-page');
-      expect(resolveSettingsTab('customPage')).toBe('custom-page');
+      expect(resolveSettingsTab('customPage')).toBeNull();
       expect(resolveSettingsTab('unknown')).toBeNull();
       expect(resolveSettingsTab('')).toBeNull();
       expect(resolveSettingsTab(null)).toBeNull();

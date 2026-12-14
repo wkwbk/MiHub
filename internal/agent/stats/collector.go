@@ -74,11 +74,6 @@ func normalizeXrayAPIAddr(apiServer string) string {
 // QueryXrayStats queries Xray's StatsService/QueryStats (with reset=true) over a pooled
 // HTTP/2 (h2c) gRPC connection, avoiding periodic child-process fork/exec overhead.
 func QueryXrayStats(ctx context.Context, apiServer string) (*protocol.TrafficReport, error) {
-	return QueryXrayStatsGRPC(ctx, apiServer)
-}
-
-// QueryXrayStatsGRPC queries Xray's gRPC StatsService/QueryStats directly over HTTP/2 h2c.
-func QueryXrayStatsGRPC(ctx context.Context, apiServer string) (*protocol.TrafficReport, error) {
 	addr := normalizeXrayAPIAddr(apiServer)
 	qCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()

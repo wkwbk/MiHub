@@ -8,7 +8,8 @@ import {
 import { useToastStore } from '@/stores/useToastStore.js';
 import { type NodeRenameUpdate, useDataStore } from '@/stores/useDataStore.js';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
-import { cleanNodeUrl, extractNodeName } from '@/lib/utils.js';
+import { cleanNodeUrl } from '@/core/node/node-cleaner.js';
+import { extractNodeName } from '@/core/node/node-name.js';
 import { generateNodeId, generateSubscriptionId } from '@/core/utils/id.js';
 import { applyItemTags, normalizeTagList } from '@/utils/tags.js';
 import { parseSubscriptionContent } from '@/lib/api.js';

@@ -26,7 +26,7 @@ func TestCacheRepoProtectiveMetaBatchAndConsumeKey(t *testing.T) {
 	}, nil); err != nil {
 		t.Fatalf("put s1: %v", err)
 	}
-	// 2. Legacy entry without nodeCount (falls back to json_array_length(nodes))
+	// 2. Entry without explicit nodeCount leaves NodeCount nil (no legacy array-length fallback)
 	if err := cache.PutJSON(ctx, "node_cache_subscription_s2", map[string]any{
 		"nodes": []string{"ss://a", "ss://b", "ss://c"},
 	}, nil); err != nil {
@@ -58,7 +58,7 @@ func TestCacheRepoProtectiveMetaBatchAndConsumeKey(t *testing.T) {
 		t.Fatalf("unexpected m1: %+v", m1)
 	}
 	m2 := metas["node_cache_subscription_s2"]
-	if m2.UpdatedAt == "" || m2.NodeCount == nil || *m2.NodeCount != 3 {
+	if m2.UpdatedAt == "" || m2.NodeCount != nil {
 		t.Fatalf("unexpected m2: %+v", m2)
 	}
 

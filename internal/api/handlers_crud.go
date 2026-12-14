@@ -50,7 +50,7 @@ var (
 			"name", "url", "enabled", "tags", "notes", "remarks", "remark", "note",
 			"colorTag", "protocol", "source", "sortIndex",
 		},
-		runtimeFields: []string{"probe", "network", "latency", "status", "latencyMode", "lastTestedAt"},
+		runtimeFields: []string{"probe", "network"},
 	}
 	profileEditableFields = []string{
 		"name", "description", "desc", "remark", "linkId", "shortLink",
@@ -59,7 +59,7 @@ var (
 		"externalBackend", "enableUdp", "skipCertVerify", "enableRelay", "target",
 		"prefixSettings", "operators",
 		"expiresAt", "fetchMinInterval", "fetchLimitMode", "portalMode",
-		"portalRedirectUrl", "portalNotice", "multiSocks", "multiSocksEnabled", "multiSocksLite",
+		"portalRedirectUrl", "portalNotice", "multiSocksEnabled", "multiSocksLite",
 		"multiSocksStartPort", "multiSocksListen", "multiSocksUsername",
 		"multiSocksPassword", "multiSocksMaxPorts", "interval", "profileUpdateInterval",
 		"regionOverrides", "preferMrsRules", "exclude", "include",
@@ -157,16 +157,8 @@ func parseExpectedConfigVersion(body map[string]any) (hasExpected bool, expected
 	if f, ok := body["force"].(bool); ok && f {
 		force = true
 	}
-	var raw any
-	var present bool
-	for _, k := range []string{"configVersion", "expectedConfigVersion", "expectedVersion"} {
-		if v, exists := body[k]; exists && v != nil {
-			raw = v
-			present = true
-			break
-		}
-	}
-	if !present {
+	raw, present := body["configVersion"]
+	if !present || raw == nil {
 		return false, 0, force, true
 	}
 	n, ok := repo.ToInt64(raw)
@@ -702,15 +694,11 @@ func sanitizeProfileFields(raw map[string]any, base map[string]any) (map[string]
 	if _, has := raw["tags"]; has || out["tags"] != nil {
 		out["tags"] = repo.NormalizeTagArray(out["tags"])
 	}
-	delete(out, "customId")
 	out["linkId"] = strings.TrimSpace(strVal(out, "linkId"))
 	if out["linkId"] == "" {
 		if prevLink := strings.TrimSpace(strVal(base, "linkId")); prevLink != "" {
 			out["linkId"] = prevLink
 		}
-	}
-	for _, legacyKey := range []string{"transformConfigMode", "transformConfig", "ruleLevel", "builtinTransform", "subconverter", "clashRuleLevel"} {
-		delete(out, legacyKey)
 	}
 	for _, trimKey := range []string{"portalNotice", "multiSocksUsername", "multiSocksPassword", "templateConfig"} {
 		if _, exists := out[trimKey]; exists {

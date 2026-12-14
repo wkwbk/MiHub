@@ -11,10 +11,6 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
-func supportsSniMux(coreID, proto, security string) bool {
-	return cores.SupportsSniMux(coreID, proto, security)
-}
-
 func extractInboundSNIs(ib protocol.InboundSpec) []string {
 	seen := make(map[string]bool)
 	var out []string
@@ -56,7 +52,7 @@ func planWorkerSniMux(inbounds []protocol.InboundSpec) ([]protocol.InboundSpec, 
 		if !ib.Enabled || !ib.SniMux {
 			continue
 		}
-		if !supportsSniMux(ib.Core, ib.Protocol, ib.StreamSettings.Security) {
+		if !cores.SupportsSniMux(ib.Core, ib.Protocol, ib.StreamSettings.Security) {
 			continue
 		}
 		byPort[ib.Port] = append(byPort[ib.Port], i)

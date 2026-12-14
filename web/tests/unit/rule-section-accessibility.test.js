@@ -8,7 +8,8 @@ const props = {
   toggleTag: () => {},
   isSelected: () => false,
   addCustomKeyword: () => {},
-  removeRule: () => {},
+  removeKeepRule: () => {},
+  removeExcludeRule: () => {},
   switchToAdvanced: () => {},
   switchToVisual: () => {},
 };
@@ -31,7 +32,7 @@ describe('RuleSection accessibility', () => {
         ruleMode: 'exclude',
         presetRegions: [
           { pattern: 'cn', label: '中国', flagCode: 'CN' },
-          { pattern: 'hk', label: '香港', icon: '🇭🇰' },
+          { pattern: 'hk', label: '香港', flagCode: 'HK' },
         ],
         isSelected: (pattern) => pattern === 'cn',
       },

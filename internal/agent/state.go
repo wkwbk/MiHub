@@ -647,17 +647,8 @@ func (s *MasterServer) markDirtyTablesLocked(mask uint32) {
 	s.dirtyTables |= mask
 }
 
-func (s *MasterServer) isWorkerOnlineLocked(workerID string, wk *protocol.WorkerInfo, now time.Time) bool {
-	if s.hub != nil && s.hub.hasSession(workerID) {
-		return true
-	}
-	if wk != nil && strings.EqualFold(strings.TrimSpace(wk.ConnectionMode), "dial") {
-		return false
-	}
-	if s.hub != nil && s.hub.hasEverConnected(workerID) {
-		return false
-	}
-	return wk != nil && !wk.LastSeen.IsZero() && now.Sub(wk.LastSeen) <= 30*time.Second
+func (s *MasterServer) isWorkerOnlineLocked(workerID string, _ *protocol.WorkerInfo, _ time.Time) bool {
+	return s.hub != nil && s.hub.hasSession(workerID)
 }
 
 func (s *MasterServer) hydrateUserLocked(u *protocol.UserSpec, now time.Time) protocol.UserSpec {
@@ -844,7 +835,7 @@ func (s *MasterServer) compileWorkerOutboundsLocked(workerID string) []protocol.
 	matchedDefault := false
 	if defTag != "" {
 		for i := range out {
-			if out[i].Tag == defTag || out[i].ID == defTag {
+			if out[i].Tag == defTag {
 				out[i].IsDefault = true
 				matchedDefault = true
 			} else {

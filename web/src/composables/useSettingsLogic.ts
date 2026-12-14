@@ -163,8 +163,6 @@ function stableStringify(value: unknown): string {
 
 function buildSettingsSnapshot(currentSettings: AppSettingsConfig, currentDisguise: DisguiseConfig): string {
   const {
-    publicLinks: _omitPublicLinks,
-    publicCores: _omitPublicCores,
     disguise: _omitDisguise,
     ...restSettings
   } = currentSettings;
@@ -315,11 +313,7 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
       const normalizedExtApi = normalizeExternalApiConfig(settings.value.externalApi);
       settings.value.externalApi = normalizedExtApi;
 
-      const {
-        publicLinks: _omitPublicLinks,
-        publicCores: _omitPublicCores,
-        ...restSettings
-      } = settings.value;
+      const restSettings = settings.value;
 
       const rawPanelBase = String(settings.value.panelBasePath || '').trim();
       const normalizedPanelBaseInput = rawPanelBase

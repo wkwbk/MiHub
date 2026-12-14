@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { urlToClashProxy } from '@/core/protocols/url-to-clash.js';
-import { cleanNodeUrl } from '../../src/lib/utils.js';
+import { cleanNodeUrl } from '@/core/node/node-cleaner.js';
 
 describe('node-utils', () => {
   it('cleanNodeUrl 应恢复 @ 前面被 URL 编码的冒号且保留后缀参数，并能转换为 ClashProxy', () => {

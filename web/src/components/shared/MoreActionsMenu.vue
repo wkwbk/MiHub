@@ -2,7 +2,7 @@
 import { ref } from 'vue';
 import { MoreHorizontal } from '@lucide/vue';
 import { DropdownMenuContent as RekaDropdownMenuContent } from 'reka-ui';
-import { cn } from '@/lib/utils.js';
+import { cn } from '@/lib/cn.js';
 import { t } from '@/i18n/index.js';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu/index.js';
 

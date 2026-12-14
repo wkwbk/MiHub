@@ -65,9 +65,6 @@ func BuildMultiSocksBindings(nodes []*core.NodeIR, cfg *MultiSocksConfig) []Mult
 		}
 	}
 	startPort := cfg.StartPort
-	if startPort <= 0 {
-		startPort = cfg.BasePort
-	}
 	if startPort < 1 || startPort > maxMultiSocksTcpPort {
 		startPort = defaultMultiSocksStartPort
 	}

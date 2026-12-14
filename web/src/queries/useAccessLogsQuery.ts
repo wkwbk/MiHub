@@ -14,7 +14,7 @@ export interface AccessLogEntry {
   profileId?: string;
   profileName?: string;
   userAgent?: string;
-  ip?: string;
+  clientIp?: string;
   country?: string;
   city?: string;
   isp?: string;

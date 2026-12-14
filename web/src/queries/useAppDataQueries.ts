@@ -99,8 +99,6 @@ export type AppSettingsConfig = Omit<
     advancedBaseConfig?: AdvancedBaseConfig;
     externalBackend?: ExternalBackendConfig;
     panelBasePath?: string;
-    publicLinks?: unknown;
-    publicCores?: unknown;
     notifications?: NotificationsConfig;
     telegramPushConfig?: TelegramPushConfig;
     configVersion?: number;

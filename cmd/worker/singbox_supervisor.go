@@ -155,18 +155,10 @@ func (s *SingboxSupervisor) UptimeSec() uint64 {
 	return 0
 }
 
-func singboxAssetSuffix(goos, goarch string) (suffix string, isZip bool, err error) {
-	suffix, isZip, err = releaseutil.SingboxAssetSuffix(goos, goarch, releaseutil.SingboxAssetOptions{})
-	if err != nil {
-		return "", false, fmt.Errorf("unsupported platform %s/%s for sing-box auto-upgrade", goos, goarch)
-	}
-	return suffix, isZip, nil
-}
-
 func (s *SingboxSupervisor) UpgradeSingbox(ctx context.Context, proxyPrefix string) (string, error) {
-	suffix, isZip, err := singboxAssetSuffix(runtime.GOOS, runtime.GOARCH)
+	suffix, isZip, err := releaseutil.SingboxAssetSuffix(runtime.GOOS, runtime.GOARCH, releaseutil.SingboxAssetOptions{})
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("unsupported platform %s/%s for sing-box auto-upgrade", runtime.GOOS, runtime.GOARCH)
 	}
 
 	releaseURL := "https://api.github.com/repos/" + releaseutil.RepoSingBox + "/releases/latest"

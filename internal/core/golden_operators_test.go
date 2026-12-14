@@ -11,11 +11,10 @@ import (
 )
 
 type operatorsFixture struct {
-	SchemaVersion        int                 `json:"schemaVersion"`
-	OperatorChainCases   []operatorChainCase `json:"operatorChainCases"`
-	LegacyFilterCases    []legacyFilterCase  `json:"legacyFilterCases"`
-	LegacyTransformCases []legacyTransform   `json:"legacyTransformCases"`
-	DslExpressionCases   []dslExpressionCase `json:"dslExpressionCases"`
+	SchemaVersion      int                 `json:"schemaVersion"`
+	OperatorChainCases []operatorChainCase `json:"operatorChainCases"`
+	LegacyFilterCases  []legacyFilterCase  `json:"legacyFilterCases"`
+	DslExpressionCases []dslExpressionCase `json:"dslExpressionCases"`
 }
 
 type operatorChainCase struct {
@@ -38,17 +37,6 @@ type legacyFilterCase struct {
 	InputNodes  []string `json:"inputNodes"`
 	ExcludeText string   `json:"excludeText"`
 	Expected    []string `json:"expectedNodes"`
-}
-
-type legacyTransform struct {
-	ID              string         `json:"id"`
-	Description     string         `json:"description"`
-	InputNodes      []string       `json:"inputNodes"`
-	TransformConfig map[string]any `json:"transformConfig"`
-	Context         struct {
-		SubName string `json:"subName"`
-	} `json:"context"`
-	Expected []string `json:"expectedNodes"`
 }
 
 type dslExpressionCase struct {
@@ -116,30 +104,6 @@ func TestGoldenOperatorCases(t *testing.T) {
 			got := core.ApplyFilterRules(tc.InputNodes, tc.ExcludeText)
 			if !reflect.DeepEqual(got, tc.Expected) {
 				t.Errorf("legacyFilter %s mismatch:\ngot:  %#v\nwant: %#v", tc.ID, got, tc.Expected)
-			}
-		})
-	}
-
-	for _, tc := range fixture.LegacyTransformCases {
-		t.Run("legacy-transform-migrated/"+tc.ID, func(t *testing.T) {
-			ops := core.ConvertLegacyNodeTransformToOperators(tc.TransformConfig)
-			if tc.TransformConfig["enabled"] != true {
-				if len(ops) != 0 {
-					t.Fatalf("expected no operators for disabled transform, got %#v", ops)
-				}
-				got := core.RunOperatorChain(tc.InputNodes, ops, &core.OperatorContext{
-					SubName: tc.Context.SubName,
-				})
-				if !reflect.DeepEqual(got, tc.Expected) {
-					t.Errorf("disabled legacyTransform %s mismatch:\ngot:  %#v\nwant: %#v", tc.ID, got, tc.Expected)
-				}
-				return
-			}
-			got := core.RunOperatorChain(tc.InputNodes, ops, &core.OperatorContext{
-				SubName: tc.Context.SubName,
-			})
-			if len(got) != len(tc.Expected) {
-				t.Fatalf("migrated legacyTransform %s len mismatch: got=%d (%#v) want=%d", tc.ID, len(got), got, len(tc.Expected))
 			}
 		})
 	}

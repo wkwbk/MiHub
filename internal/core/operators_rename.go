@@ -276,7 +276,7 @@ func opRename(records []*NodeRecord, params map[string]any, ctx *OperatorContext
 			regionAlias := toStringMap(tplCfg["regionAlias"])
 			protocolAlias := toStringMap(tplCfg["protocolAlias"])
 			counters := make(map[string]int)
-			scope := anyToString(firstNonNil(tplCfg["indexScope"], tplCfg["scope"]))
+			scope := anyToString(tplCfg["indexScope"])
 			if scope == "" {
 				scope = "region"
 			}
@@ -383,7 +383,7 @@ func opScript(records []*NodeRecord, params map[string]any, ctx *OperatorContext
 			continue
 		}
 		if action == "rename" {
-			tpl := anyToString(firstNonNil(step["template"], step["expression"]))
+			tpl := anyToString(step["template"])
 			if tpl == "" {
 				continue
 			}

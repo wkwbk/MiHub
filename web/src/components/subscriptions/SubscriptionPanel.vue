@@ -15,7 +15,7 @@ import { DEFAULT_LIST_PAGE_SIZE, normalizeListPageSize } from '@/constants/pagin
 import { useI18n } from '@/i18n/index.js';
 import { type ResourceRenameUpdate, useDataStore } from '@/stores/useDataStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
-import type { ResourceScope } from '@/composables/common/resource-batch-rename.js';
+import type { ResourceScope } from '@/composables/common/batch-rename-core.js';
 import { type DragEndEvent } from '@/composables/useSortingMode.js';
 import { scrollToPaginationStart } from '@/utils/scroll.js';
 import { filterSubscriptions } from '@/utils/subscription-filter.js';

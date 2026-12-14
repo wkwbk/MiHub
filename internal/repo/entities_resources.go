@@ -229,7 +229,7 @@ func (r *DataRepo) UpdateResourceRuntimeFields(ctx context.Context, id string, p
 				return err
 			}
 			for k, v := range patch {
-				if k == "id" || k == "configVersion" || k == "version" {
+				if k == "id" || k == "configVersion" {
 					continue
 				}
 				if v == nil && (k == "lastGoodNodeCount" || k == "detectedName") {

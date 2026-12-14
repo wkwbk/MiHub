@@ -295,8 +295,6 @@ func ApplyFilterRules(validNodes []string, excludeText string) []string {
 	return res
 }
 
-// --- Legacy NodeTransform Migration ---
-
 func isUselessNode(r *NodeRecord) bool {
 	if r == nil {
 		return true

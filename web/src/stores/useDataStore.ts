@@ -134,7 +134,6 @@ const COMMON_NON_PATCH_KEYS = [
   'id',
   'sortIndex',
   'configVersion',
-  'version',
   'createdAt',
   'updatedAt',
   'downloadCount',
@@ -167,15 +166,15 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-function resolveNormalizedConfigVersion(entity: { configVersion?: unknown; version?: unknown }): number {
-  const candidate = Number(entity.configVersion ?? entity.version);
+function resolveNormalizedConfigVersion(entity: { configVersion?: unknown }): number {
+  const candidate = Number(entity.configVersion);
   return Number.isInteger(candidate) && candidate >= 1 ? candidate : 1;
 }
 
 function normalizeResourceItem(item: StoreResourceItem): StoreResourceItem {
   return hydrateItemTags({
     ...item,
-    configVersion: resolveNormalizedConfigVersion(item as { configVersion?: unknown; version?: unknown }),
+    configVersion: resolveNormalizedConfigVersion(item),
     isUpdating: false,
   });
 }
@@ -183,7 +182,7 @@ function normalizeResourceItem(item: StoreResourceItem): StoreResourceItem {
 function normalizeProfileItem(profile: StoreProfileConfig): StoreProfileConfig {
   return {
     ...profile,
-    configVersion: resolveNormalizedConfigVersion(profile as { configVersion?: unknown; version?: unknown }),
+    configVersion: resolveNormalizedConfigVersion(profile),
     tags: getItemTags(profile),
   };
 }

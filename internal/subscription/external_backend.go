@@ -183,8 +183,6 @@ func ResolveEffectiveTransformPlan(profile, settingsMain map[string]any, searchP
 	profileMode := normalizeTransformModeStr(profile["transformMode"])
 	globalMode := normalizeTransformModeStr(settingsMain["transformMode"])
 	rawModeParam := normalizeTransformModeStr(searchParams["mode"])
-	rawEngineParam := strings.ToLower(strings.TrimSpace(searchParams["engine"]))
-	rawBuiltinParam := strings.ToLower(strings.TrimSpace(searchParams["builtin"]))
 
 	hasExplicitFormat := false
 	for _, fk := range []string{"target", "clash", "singbox", "sing-box", "surge", "loon", "quanx", "egern", "base64", "v2ray", "trojan", "nodes"} {
@@ -201,18 +199,6 @@ func ResolveEffectiveTransformPlan(profile, settingsMain map[string]any, searchP
 	switch {
 	case rawModeParam != "":
 		mode = rawModeParam
-	case rawEngineParam == "external" || rawBuiltinParam == "external":
-		mode = "external"
-	case rawEngineParam == "builtin" || rawBuiltinParam == "true" || rawBuiltinParam == "1" || rawBuiltinParam == "builtin":
-		baseMode := profileMode
-		if baseMode == "" {
-			baseMode = globalMode
-		}
-		if baseMode == "" || baseMode == "external" {
-			mode = "smart"
-		} else {
-			mode = baseMode
-		}
 	default:
 		mode = profileMode
 		if mode == "" {
@@ -246,9 +232,6 @@ func ResolveEffectiveTransformPlan(profile, settingsMain map[string]any, searchP
 	enableRelay := toBoolDefault(settingsMain["enableRelay"], false)
 	if pr := mapBoolOpt(profile, "enableRelay"); pr != nil {
 		enableRelay = *pr
-	}
-	if strings.EqualFold(strings.TrimSpace(searchParams["level"]), "relay") {
-		enableRelay = true
 	}
 	if qr := parseQueryBoolParam(searchParams, "relay"); qr != nil {
 		enableRelay = *qr
@@ -482,7 +465,7 @@ func BuildExternalSubconverterURL(
 		if dataSrc, parseErr := url.Parse(requestURL); parseErr == nil {
 			dq := dataSrc.Query()
 			for _, p := range []string{
-				"target", "mode", "preset", "relay", "level", "engine", "builtin",
+				"target", "mode", "preset", "relay",
 				"clash", "singbox", "sing-box", "surge", "loon", "quanx", "egern",
 				"base64", "v2ray", "trojan", "nodes", "list", "backend",
 				"refresh", "nocache", "debug",

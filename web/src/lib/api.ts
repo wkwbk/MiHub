@@ -96,13 +96,6 @@ export interface RemoteBackupListResponse {
   error?: string;
 }
 
-export type WebdavActionResponse = RemoteBackupActionResponse;
-export type WebdavRunBackupParams = RemoteRunBackupParams;
-export type WebdavRemoteListResponse = RemoteBackupListResponse;
-export type R2ActionResponse = RemoteBackupActionResponse;
-export type R2RunBackupParams = RemoteRunBackupParams;
-export type R2RemoteListResponse = RemoteBackupListResponse;
-
 export interface LocalBackupExportParams {
   scope?: 'dataOnly' | 'dataAndSettings';
   includeAgentState?: boolean;
@@ -246,9 +239,6 @@ function handleApiError(error: unknown, context = ''): ApiFailureResult {
     } else if (error.name === 'TypeError' && error.message.includes('fetch')) {
       errorType = 'network';
       errorMessage = t('settings.networkFailedGeneric');
-    } else if (error.message === 'UNAUTHORIZED') {
-      errorType = 'auth';
-      errorMessage = t('settings.authFailedRelogin');
     } else if (error.message.includes('HTTP')) {
       errorType = 'server';
       errorMessage = error.message;
@@ -423,9 +413,7 @@ export async function fetchNodeCount(
       return normalizeApiFailure(data, t('settings.updateNodeInfoFailed'));
     }
 
-    const unwrapped =
-      data?.data && typeof data.data === 'object' ? (data.data as NodeCountPayload) : (data as NodeCountPayload);
-    return { success: true, data: unwrapped }; // data 包含 { count, userInfo }
+    return { success: true, data: data.data as NodeCountPayload }; // data 包含 { count, userInfo }
   } catch (error) {
     return handleApiError(error, 'fetchNodeCount');
   }

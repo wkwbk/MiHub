@@ -291,7 +291,6 @@ export interface ResourceItem {
   updatedAt?: string | null;
   status?: string;
   colorTag?: string | null;
-  remarks?: string;
   probe?: NodeProbeRuntime | null;
   network?: NodeNetworkRuntime | null;
   isUpdating?: boolean;
@@ -301,9 +300,6 @@ export interface ResourceItem {
   excludeTraffic?: boolean;
   targetProfileIds?: string[];
   website?: string;
-  description?: string;
-  remark?: string;
-  note?: string;
   source?: string;
   protocol?: string;
   agentUserId?: string;
@@ -388,8 +384,6 @@ export interface ProfileConfig {
   id: string;
   name: string;
   description?: string;
-  desc?: string;
-  remark?: string;
   linkId?: string;
   shortLink?: string;
   enabled: boolean;
@@ -859,9 +853,6 @@ export interface RemoteBackupFile {
   size?: number;
   lastModified?: string;
 }
-
-export type WebdavRemoteFile = RemoteBackupFile;
-export type R2RemoteFile = RemoteBackupFile;
 
 export interface ParseSubscriptionResponse {
   success: boolean;

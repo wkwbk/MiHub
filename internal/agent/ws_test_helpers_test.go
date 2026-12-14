@@ -12,12 +12,38 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
+func testSetWorkerOnline(t *testing.T, srv *MasterServer, workerID string, online bool) {
+	t.Helper()
+	if srv == nil || srv.hub == nil {
+		return
+	}
+	if !online {
+		if sess := srv.hub.takeSession(workerID); sess != nil {
+			sess.closeNow()
+		}
+		return
+	}
+	sess := newWorkerSession(srv.hub.context(), workerID, nil, false)
+	oldSess, ok := srv.hub.registerSession(workerID, sess)
+	if ok {
+		if oldSess != nil && oldSess != sess {
+			oldSess.closeNow()
+		}
+		t.Cleanup(func() {
+			if srv.hub.unregisterSessionIfMatch(workerID, sess) {
+				sess.closeNow()
+			}
+		})
+	}
+}
+
 func testRegisterWorker(t *testing.T, srv *MasterServer, req protocol.WorkerRegisterRequest) int64 {
 	t.Helper()
 	ver, err := srv.processWorkerRegister(&req, false)
 	if err != nil {
 		t.Fatalf("processWorkerRegister(%s) failed: %v", req.ID, err)
 	}
+	testSetWorkerOnline(t, srv, req.ID, true)
 	return ver
 }
 

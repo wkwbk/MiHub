@@ -141,23 +141,28 @@ while [[ $_i -lt ${#_args[@]} ]]; do
     --github-proxy)   GITHUB_PROXY="${_args[$((_i + 1))]:-}"; FORWARD_ARGS+=("${_args[$_i]}" "${_args[$((_i + 1))]:-}"); _i=$((_i + 2)) ;;
     --github-proxy=*) GITHUB_PROXY="${_args[$_i]#--github-proxy=}"; FORWARD_ARGS+=("${_args[$_i]}"); _i=$((_i + 1)) ;;
     --local-bin)      LOCAL_BIN="true"; _i=$((_i + 1)) ;;
-    -h|--help)        SHOW_HELP="true"; FORWARD_ARGS+=("${_args[$_i]}"); _i=$((_i + 1)) ;;
+    -h|--help)        SHOW_HELP="true"; _i=$((_i + 1)) ;;
     *)                FORWARD_ARGS+=("${_args[$_i]}"); _i=$((_i + 1)) ;;
   esac
 done
 
+if [[ "${1:-}" == "uninstall" ]]; then
+  if [[ "$SHOW_HELP" == "true" ]]; then
+    [[ -x "$WORKER_BIN" ]] && exec "$WORKER_BIN" uninstall --help
+    usage; exit 0
+  fi
+  [[ "$(id -u)" -eq 0 ]] || { log_err "请使用 root 权限运行（例如使用 sudo）。"; exit 1; }
+  ARCH="$(detect_arch)"
+  [[ -x "$WORKER_BIN" ]] && exec "$WORKER_BIN" "$@"
+  log_err "未找到已安装的 ${WORKER_BIN}，无法执行卸载。"; exit 1
+fi
+
 if [[ "$SHOW_HELP" == "true" ]]; then
-  [[ -x "$WORKER_BIN" ]] && exec "$WORKER_BIN" install --help
   usage; exit 0
 fi
 
 [[ "$(id -u)" -eq 0 ]] || { log_err "请使用 root 权限运行（例如使用 sudo）。"; exit 1; }
 ARCH="$(detect_arch)"
-
-if [[ "${1:-}" == "uninstall" ]]; then
-  [[ -x "$WORKER_BIN" ]] && exec "$WORKER_BIN" "$@"
-  log_err "未找到已安装的 ${WORKER_BIN}，无法执行卸载。"; exit 1
-fi
 
 if [[ "$LOCAL_BIN" == "true" ]]; then
   [[ -x "$WORKER_BIN" ]] || { log_err "--local-bin 已指定，但未找到可执行文件: ${WORKER_BIN}"; exit 1; }

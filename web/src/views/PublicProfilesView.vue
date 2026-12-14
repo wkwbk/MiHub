@@ -16,7 +16,7 @@ import type {
   HeroConfig,
   PublicProfileItem,
 } from '@/core/types.js';
-import type { PublicClientItem, PublicClientsConfig } from '@/core/domain/default-public-clients.js';
+import type { PublicClientsConfig } from '@/core/domain/default-public-clients.js';
 import { normalizePublicClientsConfig } from '@/core/domain/default-public-clients.js';
 import type { PublicCoresConfig } from '@/core/domain/default-public-cores.js';
 import { normalizePublicCoresConfig } from '@/core/domain/default-public-cores.js';
@@ -211,7 +211,7 @@ const copyShortLink = async (profile: PublicProfileItem) => {
   showToast(copied ? t('public.shortLinkCopied') : t('publicProfiles.copyFailedManual'), copied ? 'success' : 'error');
 };
 
-const publicClients = ref<PublicClientsConfig | PublicClientItem[] | Record<string, unknown>>({});
+const publicClients = ref<PublicClientsConfig | Record<string, unknown>>({});
 const publicCores = ref<PublicCoresConfig | Record<string, unknown>>({});
 const publicLinks = ref<PublicLinksConfig | Record<string, unknown>>({});
 const publicClientsLoaded = ref(false);
@@ -300,8 +300,8 @@ const enabledClientsForImport = computed(() => {
 
 const fetchClients = async () => {
   try {
-    const data = await fetchPublicResource<PublicClientsConfig | PublicClientItem[]>(API_ENDPOINTS.CLIENTS);
-    if (data?.success && data.data && (typeof data.data === 'object' || Array.isArray(data.data))) {
+    const data = await fetchPublicResource<PublicClientsConfig>(API_ENDPOINTS.CLIENTS);
+    if (data?.success && data.data && typeof data.data === 'object' && !Array.isArray(data.data)) {
       publicClients.value = data.data;
     }
   } catch (e) {

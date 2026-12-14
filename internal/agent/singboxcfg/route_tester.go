@@ -299,7 +299,7 @@ func matchSingboxCompiledRule(
 		if port <= 0 {
 			return false, nil, "未提供 port", notes
 		}
-		if !matchSingboxPorts(singlePorts, portRanges, port) {
+		if !protocol.MatchPortListAndRanges(singlePorts, portRanges, port) {
 			return false, nil, fmt.Sprintf("port %d 不在规则范围内", port), notes
 		}
 		conds = append(conds, fmt.Sprintf("port=%d", port))
@@ -334,7 +334,7 @@ func matchSingboxCompiledRule(
 		}
 		if matchedLabel == "" {
 			for _, s := range suffixDomains {
-				if matchSingboxDomainSuffix(domain, s) {
+				if protocol.MatchDomainSuffix(domain, s) {
 					matchedLabel = "domain_suffix=" + s
 					break
 				}
@@ -371,7 +371,7 @@ func matchSingboxCompiledRule(
 					continue
 				}
 				for _, s := range suffixes {
-					if matchSingboxDomainSuffix(domain, s) {
+					if protocol.MatchDomainSuffix(domain, s) {
 						matchedLabel = "rule_set=" + tag
 						break
 					}
@@ -428,12 +428,4 @@ func matchSingboxCompiledRule(
 		return true, []string{"catch-all"}, "无附加条件（全量匹配）", notes
 	}
 	return true, conds, "全部条件命中", notes
-}
-
-func matchSingboxDomainSuffix(host, suffix string) bool {
-	return protocol.MatchDomainSuffix(host, suffix)
-}
-
-func matchSingboxPorts(singlePorts []int, portRanges []string, port int) bool {
-	return protocol.MatchPortListAndRanges(singlePorts, portRanges, port)
 }

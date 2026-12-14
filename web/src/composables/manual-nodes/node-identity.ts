@@ -1,9 +1,9 @@
 import { base64ToUtf8 } from '@/core/utils/base64.js';
-import { applyManualNodeName } from '@/core/node/node-cleaner.js';
+import { applyManualNodeName, cleanNodeUrl } from '@/core/node/node-cleaner.js';
+import { extractNodeName } from '@/core/node/node-name.js';
 import { decodeV2raynNodeUrl, getV2raynRemarks, isV2raynUrl } from '@/core/protocols/v2rayn-utils.js';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import type { NodeRenameUpdate } from '@/stores/useDataStore.js';
-import { cleanNodeUrl, extractNodeName } from '@/lib/utils.js';
 
 const safeBase64Decode = (input: string): string => {
   try {

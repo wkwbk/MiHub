@@ -68,8 +68,7 @@ export function resolveSettingsTab(tab: unknown): string | null {
   if (typeof tab !== 'string') return null;
   const raw = tab.trim().toLowerCase();
   if (!raw) return null;
-  const normalized = raw === 'custompage' ? 'custom-page' : raw;
-  return (SETTINGS_TAB_IDS as readonly string[]).includes(normalized) ? normalized : null;
+  return (SETTINGS_TAB_IDS as readonly string[]).includes(raw) ? raw : null;
 }
 
 const SETTINGS_FOCUS_TABS: Record<string, string> = {

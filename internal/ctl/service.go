@@ -19,32 +19,6 @@ var (
 	loginPathRe = regexp.MustCompile(`(?m)^Login Path\s*:\s*(\S+)`)
 )
 
-// WorkerEnvConfig describes fields written to /etc/mihub-worker/worker.env.
-type WorkerEnvConfig struct {
-	MasterURL     string
-	Token         string
-	Mode          string
-	ListenAddr    string
-	WSPath        string
-	TLSCert       string
-	TLSKey        string
-	TLSDomain     string
-	TLSSelfSigned bool
-	ProxyURL      string
-	TLSInsecure   bool
-	WorkerID      string
-	WorkerName    string
-	Region        string
-	PublicHost    string
-	GitHubProxy   string
-	Repo          string
-	DryRun        bool
-	WorkerEtcDir  string
-	XrayBin       string
-	XrayAssetDir  string
-	SingboxBin    string
-}
-
 // RenderMasterServiceUnit renders the systemd unit file for mihub-master.
 func RenderMasterServiceUnit(listenAddr, dataDir, cliDir, masterBin string) string {
 	return fmt.Sprintf(`[Unit]
@@ -77,40 +51,6 @@ ReadWritePaths=%s
 [Install]
 WantedBy=multi-user.target
 `, dataDir, listenAddr, dataDir, cliDir, masterBin, dataDir)
-}
-
-// RenderWorkerEnv renders /etc/mihub-worker/worker.env contents.
-func RenderWorkerEnv(cfg WorkerEnvConfig) string {
-	mode := strings.TrimSpace(cfg.Mode)
-	if mode == "" {
-		mode = "pull"
-	}
-	return workerinstall.RenderWorkerEnv(workerinstall.EnvSpec{
-		MasterURL:     cfg.MasterURL,
-		Token:         cfg.Token,
-		Mode:          mode,
-		ListenAddr:    cfg.ListenAddr,
-		WSPath:        cfg.WSPath,
-		TLSCert:       cfg.TLSCert,
-		TLSKey:        cfg.TLSKey,
-		TLSDomain:     cfg.TLSDomain,
-		TLSSelfSigned: cfg.TLSSelfSigned,
-		ProxyURL:      cfg.ProxyURL,
-		TLSInsecure:   cfg.TLSInsecure,
-		WorkerID:      cfg.WorkerID,
-		WorkerName:    cfg.WorkerName,
-		Region:        cfg.Region,
-		PublicHost:    cfg.PublicHost,
-		GitHubProxy:   cfg.GitHubProxy,
-		Repo:          cfg.Repo,
-		DryRun:        cfg.DryRun,
-		Paths: workerinstall.Paths{
-			WorkerEtcDir: cfg.WorkerEtcDir,
-			XrayBin:      cfg.XrayBin,
-			XrayAssetDir: cfg.XrayAssetDir,
-			SingboxBin:   cfg.SingboxBin,
-		},
-	})
 }
 
 func (a *App) hasMihubUser() bool {
@@ -452,21 +392,23 @@ func (a *App) cmdWorker(args []string) error {
 		}
 	}
 
-	envContent := RenderWorkerEnv(WorkerEnvConfig{
-		MasterURL:    opts.MasterURL,
-		Token:        opts.Token,
-		Mode:         "pull",
-		WorkerID:     workerID,
-		WorkerName:   opts.Name,
-		Region:       opts.Region,
-		PublicHost:   publicHost,
-		GitHubProxy:  a.Cfg.GitHubProxy,
-		Repo:         a.Cfg.Repo,
-		DryRun:       opts.DryRun,
-		WorkerEtcDir: a.Cfg.WorkerEtcDir,
-		XrayBin:      a.Cfg.XrayBin,
-		XrayAssetDir: a.Cfg.XrayAssetDir,
-		SingboxBin:   a.Cfg.SingboxBin,
+	envContent := workerinstall.RenderWorkerEnv(workerinstall.EnvSpec{
+		MasterURL:   opts.MasterURL,
+		Token:       opts.Token,
+		Mode:        "pull",
+		WorkerID:    workerID,
+		WorkerName:  opts.Name,
+		Region:      opts.Region,
+		PublicHost:  publicHost,
+		GitHubProxy: a.Cfg.GitHubProxy,
+		Repo:        a.Cfg.Repo,
+		DryRun:      opts.DryRun,
+		Paths: workerinstall.Paths{
+			WorkerEtcDir: a.Cfg.WorkerEtcDir,
+			XrayBin:      a.Cfg.XrayBin,
+			XrayAssetDir: a.Cfg.XrayAssetDir,
+			SingboxBin:   a.Cfg.SingboxBin,
+		},
 	})
 	envContent = workerinstall.MergePreservedWorkerEnv(a.Cfg.WorkerEnvPath(), envContent)
 	if err := workerinstall.WriteWorkerEnvAtomic(a.Cfg.WorkerEtcDir, envContent); err != nil {

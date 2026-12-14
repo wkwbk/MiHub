@@ -35,7 +35,7 @@ func (a *App) ResolveReleaseTag(ctx context.Context) (string, error) {
 		}
 	}
 
-	if tag := releaseutil.ResolveRedirectTag(ctx, a.HTTPClient, a.Cfg.GitHubURL(fmt.Sprintf("https://github.com/%s/releases/latest", a.Cfg.Repo)), "mihub-ctl"); tag != "" {
+	if tag := releaseutil.ResolveRedirectTag(ctx, a.HTTPClient, releaseutil.ApplyGitHubProxyPrefix(fmt.Sprintf("https://github.com/%s/releases/latest", a.Cfg.Repo), a.Cfg.GitHubProxy), "mihub-ctl"); tag != "" {
 		return tag, nil
 	}
 
@@ -65,8 +65,8 @@ func (a *App) DownloadAndVerify(ctx context.Context, tag, assetName, destPath st
 	}
 	defer func() { _ = os.RemoveAll(tmpDir) }()
 
-	binURL := a.Cfg.GitHubURL(fmt.Sprintf("https://github.com/%s/releases/download/%s/%s", a.Cfg.Repo, tag, assetName))
-	checksumURL := a.Cfg.GitHubURL(fmt.Sprintf("https://github.com/%s/releases/download/%s/checksums.txt", a.Cfg.Repo, tag))
+	binURL := releaseutil.ApplyGitHubProxyPrefix(fmt.Sprintf("https://github.com/%s/releases/download/%s/%s", a.Cfg.Repo, tag, assetName), a.Cfg.GitHubProxy)
+	checksumURL := releaseutil.ApplyGitHubProxyPrefix(fmt.Sprintf("https://github.com/%s/releases/download/%s/checksums.txt", a.Cfg.Repo, tag), a.Cfg.GitHubProxy)
 	dlHeaders := map[string]string{"User-Agent": "mihub-ctl"}
 
 	a.logInfo("正在下载 %s (%s)...", assetName, tag)
@@ -129,8 +129,8 @@ func (a *App) InstallXray(ctx context.Context, arch string) error {
 	}
 	defer func() { _ = os.RemoveAll(tmpDir) }()
 
-	zipURL := a.Cfg.GitHubURL("https://github.com/" + releaseutil.RepoXray + "/releases/latest/download/" + asset)
-	dgstURL := a.Cfg.GitHubURL("https://github.com/" + releaseutil.RepoXray + "/releases/latest/download/" + asset + ".dgst")
+	zipURL := releaseutil.ApplyGitHubProxyPrefix("https://github.com/"+releaseutil.RepoXray+"/releases/latest/download/"+asset, a.Cfg.GitHubProxy)
+	dgstURL := releaseutil.ApplyGitHubProxyPrefix("https://github.com/"+releaseutil.RepoXray+"/releases/latest/download/"+asset+".dgst", a.Cfg.GitHubProxy)
 
 	a.logInfo("正在下载并安装 xray-core 与 geodata (%s)...", asset)
 	zipPath := filepath.Join(tmpDir, asset)
@@ -182,7 +182,7 @@ func (a *App) InstallSingbox(ctx context.Context, arch string) error {
 
 	a.logInfo("正在下载并安装 sing-box (%s)...", arch)
 	tarPath := filepath.Join(tmpDir, "sing-box.tar.gz")
-	if err := releaseutil.DownloadFile(ctx, a.HTTPClient, a.Cfg.GitHubURL(dlURL), tarPath, map[string]string{"User-Agent": "mihub-ctl"}, 3, 0); err != nil {
+	if err := releaseutil.DownloadFile(ctx, a.HTTPClient, releaseutil.ApplyGitHubProxyPrefix(dlURL, a.Cfg.GitHubProxy), tarPath, map[string]string{"User-Agent": "mihub-ctl"}, 3, 0); err != nil {
 		return fmt.Errorf("下载 sing-box 失败: %w", err)
 	}
 	if err := releaseutil.ExtractFileFromTarGzAtomic(tarPath, "sing-box", a.Cfg.SingboxBin, 0o755, 0); err != nil {

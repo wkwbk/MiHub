@@ -31,12 +31,7 @@ var alwaysStripKeys = []string{
 	"password",
 	"cookieSecret",
 	"github",
-	"githubToken",
 	"sessionSecret",
-	"lastBackupAt",
-	"lastBackupStatus",
-	"lastBackupMessage",
-	"lastBackupFile",
 	"twoFactor",
 }
 
@@ -253,11 +248,8 @@ func NormalizePayload(raw any) (*BackupPayload, error) {
 	if err := json.Unmarshal(encoded, &parsed); err != nil {
 		return nil, fmt.Errorf("无效的备份文件格式")
 	}
-	if parsed.Version < 0 || parsed.Version > CurrentVersion {
+	if parsed.Version != CurrentVersion {
 		return nil, fmt.Errorf("不支持的备份版本: %d", parsed.Version)
-	}
-	if parsed.Version == 0 {
-		parsed.Version = CurrentVersion
 	}
 	if parsed.Data.Subscriptions == nil {
 		parsed.Data.Subscriptions = []map[string]any{}
@@ -318,7 +310,7 @@ func computeCollectionDiff(existing, incoming []map[string]any, countManualSplit
 func stripOneVersion(it map[string]any) map[string]any {
 	cp := make(map[string]any, len(it))
 	for k, v := range it {
-		if k == "configVersion" || k == "version" {
+		if k == "configVersion" {
 			continue
 		}
 		cp[k] = v
@@ -505,7 +497,6 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 				"r2Backup",
 				"twoFactor",
 				"github",
-				"githubToken",
 			} {
 				if currentSettings[keepKey] != nil {
 					sanitized[keepKey] = currentSettings[keepKey]

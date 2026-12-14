@@ -1,6 +1,5 @@
-import { COUNTRY_CODE_TO_ZH, countryCodeToFlagEmoji } from '@/core/node/country-catalog.js';
-
-export { COUNTRY_CODE_TO_ZH, countryCodeToFlagEmoji };
+import { COUNTRY_CODE_TO_ZH } from '@/core/node/country-catalog.js';
+import { countryCodeToFlagEmoji } from '@/utils/country-flag.js';
 
 export interface InspectCountryInput {
   countryCode?: string;

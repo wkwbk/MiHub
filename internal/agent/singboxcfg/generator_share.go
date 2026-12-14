@@ -11,25 +11,6 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/selfsigned"
 )
 
-func sanitizeDomain(domain string) string {
-	return selfsigned.SanitizeDomain(domain)
-}
-
-// SelfSignedPaths returns canonical relative self-signed certificate and key paths for a domain.
-func SelfSignedPaths(domain string) (certPath, keyPath string) {
-	return selfsigned.Paths(domain)
-}
-
-// EnsureSelfSignedCert loads an existing valid self-signed ECDSA P-256 cert or creates one in certsDir/selfsigned/<domain>.
-func EnsureSelfSignedCert(certsDir, domain string) (certFile, keyFile string, err error) {
-	return selfsigned.EnsureCert(certsDir, domain)
-}
-
-// ResolveSelfSignedInConfig ensures any self-signed placeholder paths inside a sing-box JSON config exist under certsDir and rewrites them to resolved paths.
-func ResolveSelfSignedInConfig(configJSON, certsDir string) (string, error) {
-	return selfsigned.ResolveInConfig(configJSON, certsDir)
-}
-
 func buildSingboxTLSForProto(tls *protocol.TLSSettings, proto string) map[string]any {
 	sni := "bing.com"
 	alpn := []string{"h2", "http/1.1"}
@@ -58,7 +39,7 @@ func buildSingboxTLSForProto(tls *protocol.TLSSettings, proto string) map[string
 		out["key"] = strings.Split(keyPEM, "\n")
 	} else {
 		if certFile == "" || keyFile == "" {
-			certFile, keyFile = SelfSignedPaths(sni)
+			certFile, keyFile = selfsigned.Paths(sni)
 		}
 		out["certificate_path"] = certFile
 		out["key_path"] = keyFile

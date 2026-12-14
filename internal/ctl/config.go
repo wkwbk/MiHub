@@ -138,7 +138,7 @@ func (c *Config) CaddySnippetFile() string {
 	return filepath.Join(c.CaddySnippetDirResolved(), "mihub.caddy")
 }
 
-// SaveCLIEnv persists repository, branch, proxy, and data dir settings to cli.env when running as root.
+// SaveCLIEnv persists repository, proxy, and data dir settings to cli.env when running as root.
 func (c *Config) SaveCLIEnv(isRoot bool) error {
 	if !isRoot {
 		return nil
@@ -150,11 +150,6 @@ func (c *Config) SaveCLIEnv(isRoot bool) error {
 		"MIHUB_GITHUB_PROXY=" + c.GitHubProxy + "\n" +
 		"MIHUB_DATA_DIR=" + c.MasterDataDir + "\n"
 	return releaseutil.AtomicWriteFile(c.CLIEnvPath(), []byte(content), 0o644)
-}
-
-// ReadUnitEnvValue reads Environment=KEY=VAL from a systemd unit file.
-func ReadUnitEnvValue(unitPath, key string) string {
-	return strings.TrimSpace(workerinstall.ReadEnvValue(unitPath, "Environment="+key))
 }
 
 // LoadSavedWorkerProxyIfEmpty fills GitHubProxy from worker.env if currently unset.
@@ -169,7 +164,7 @@ func (c *Config) LoadSavedWorkerProxyIfEmpty() {
 
 // ResolveMasterDataDir resolves the active Master data directory from systemd unit or config.
 func (c *Config) ResolveMasterDataDir() string {
-	if fromUnit := ReadUnitEnvValue(c.MasterServicePath(), "MIHUB_DATA_DIR"); fromUnit != "" {
+	if fromUnit := workerinstall.ReadEnvValueTrimmed(c.MasterServicePath(), "Environment=MIHUB_DATA_DIR"); fromUnit != "" {
 		return fromUnit
 	}
 	if strings.TrimSpace(c.MasterDataDir) != "" {
@@ -183,13 +178,8 @@ func (c *Config) ResolveMasterDataDir() string {
 
 // ResolveMasterListenAddr resolves the active Master listen address from systemd unit or default.
 func (c *Config) ResolveMasterListenAddr() string {
-	if fromUnit := ReadUnitEnvValue(c.MasterServicePath(), "MIHUB_LISTEN"); fromUnit != "" {
+	if fromUnit := workerinstall.ReadEnvValueTrimmed(c.MasterServicePath(), "Environment=MIHUB_LISTEN"); fromUnit != "" {
 		return fromUnit
 	}
 	return defaultListenAddr
-}
-
-// GitHubURL prefixes raw with GitHubProxy when configured.
-func (c *Config) GitHubURL(raw string) string {
-	return releaseutil.ApplyGitHubProxyPrefix(raw, c.GitHubProxy)
 }

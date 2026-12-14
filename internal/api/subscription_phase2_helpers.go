@@ -40,37 +40,6 @@ func isRawNodeTarget(targetFormat string) bool {
 	}
 }
 
-func applyMultiSocksMap(cfg *subscription.MultiSocksConfig, raw any) {
-	m, ok := raw.(map[string]any)
-	if !ok || m == nil {
-		return
-	}
-	if b, ok := m["enabled"].(bool); ok {
-		cfg.Enabled = b
-	}
-	if b, ok := m["lite"].(bool); ok {
-		cfg.Lite = b
-	}
-	if n, ok := repo.ToInt64(m["startPort"]); ok && n > 0 {
-		cfg.StartPort = int(n)
-	}
-	if n, ok := repo.ToInt64(m["basePort"]); ok && n > 0 {
-		cfg.BasePort = int(n)
-	}
-	if n, ok := repo.ToInt64(m["maxPorts"]); ok && n > 0 {
-		cfg.MaxPorts = int(n)
-	}
-	if s := trimmedStr(m, "listen"); s == "0.0.0.0" || s == "127.0.0.1" {
-		cfg.Listen = s
-	}
-	if s, ok := m["username"].(string); ok && strings.TrimSpace(s) != "" {
-		cfg.Username = strings.TrimSpace(s)
-	}
-	if s, ok := m["password"].(string); ok && strings.TrimSpace(s) != "" {
-		cfg.Password = strings.TrimSpace(s)
-	}
-}
-
 func applyFlatMultiSocksFields(cfg *subscription.MultiSocksConfig, src map[string]any) {
 	if src == nil {
 		return
@@ -121,11 +90,9 @@ func resolveMultiSocksOptions(profile, settingsMain map[string]any, searchParams
 	if settingsMain != nil {
 		applyDefaultMultiSocksFields(cfg, settingsMain)
 		applyFlatMultiSocksFields(cfg, settingsMain)
-		applyMultiSocksMap(cfg, settingsMain["multiSocks"])
 	}
 	if profile != nil {
 		applyFlatMultiSocksFields(cfg, profile)
-		applyMultiSocksMap(cfg, profile["multiSocks"])
 	}
 
 	switch strings.ToLower(strings.TrimSpace(searchParams["mode"])) {
@@ -154,7 +121,7 @@ func resolveMultiSocksOptions(profile, settingsMain map[string]any, searchParams
 	if b, ok := parseOptionalBoolStr(searchParams["lite"]); ok {
 		cfg.Lite = b
 	}
-	for _, key := range []string{"socks_port", "start_port", "startport", "base_port"} {
+	for _, key := range []string{"socks_port", "start_port", "startport"} {
 		if raw := strings.TrimSpace(searchParams[key]); raw != "" {
 			if n, err := strconv.Atoi(raw); err == nil && n > 0 && n <= 65535 {
 				cfg.StartPort = n
@@ -178,9 +145,6 @@ func resolveMultiSocksOptions(profile, settingsMain map[string]any, searchParams
 
 	if !cfg.Enabled {
 		return nil
-	}
-	if cfg.StartPort <= 0 && cfg.BasePort > 0 {
-		cfg.StartPort = cfg.BasePort
 	}
 	if cfg.StartPort <= 0 {
 		cfg.StartPort = 42001

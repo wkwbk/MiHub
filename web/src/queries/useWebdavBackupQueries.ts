@@ -9,24 +9,7 @@ import {
   testWebdavConnection,
 } from '@/lib/api.js';
 import { QUERY_KEYS } from '@/lib/query-client.js';
-import {
-  createRemoteBackupQueries,
-  type UseRemoteDeleteMutationOptions,
-  type UseRemoteDownloadMutationOptions,
-  type UseRemoteFilesQueryOptions,
-  type UseRemoteRestoreMutationOptions,
-  type UseRemoteRunBackupMutationOptions,
-  type UseRemoteRunSqliteBackupMutationOptions,
-  type UseRemoteTestMutationOptions,
-} from '@/queries/useRemoteBackupQueries.js';
-
-export type UseWebdavRemoteFilesQueryOptions = UseRemoteFilesQueryOptions<typeof QUERY_KEYS.webdavRemoteFiles>;
-export type UseWebdavTestMutationOptions = UseRemoteTestMutationOptions<WebdavBackupConfig>;
-export type UseWebdavRunBackupMutationOptions = UseRemoteRunBackupMutationOptions;
-export type UseWebdavRunSqliteBackupMutationOptions = UseRemoteRunSqliteBackupMutationOptions;
-export type UseWebdavDownloadRemoteMutationOptions = UseRemoteDownloadMutationOptions;
-export type UseWebdavDeleteRemoteMutationOptions = UseRemoteDeleteMutationOptions;
-export type UseWebdavRestoreRemoteMutationOptions = UseRemoteRestoreMutationOptions;
+import { createRemoteBackupQueries } from '@/queries/useRemoteBackupQueries.js';
 
 // Delegate through arrow wrappers so Vitest mocks on `@/lib/api.js` are resolved dynamically at call time.
 const webdavQueries = createRemoteBackupQueries<WebdavBackupConfig, typeof QUERY_KEYS.webdavRemoteFiles>({

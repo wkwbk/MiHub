@@ -9,7 +9,8 @@ import type { GeoCityPoint, GeoCountryPoint } from '@/queries/useAnalyticsQuerie
 import { useI18n } from '@/i18n/index.js';
 import { useThemeStore } from '@/stores/useThemeStore.js';
 import { getActivePinia } from 'pinia';
-import { getCountryDisplayName, ensureWorldMapRegistered } from '@/utils/world-map.js';
+import { getCountryDisplayName } from '@/utils/country-flag.js';
+import { ensureWorldMapRegistered } from '@/utils/world-map.js';
 
 echarts.use([MapChart, ScatterChart, GeoComponent, TooltipComponent, VisualMapComponent, CanvasRenderer]);
 

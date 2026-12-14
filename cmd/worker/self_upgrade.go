@@ -14,14 +14,6 @@ import (
 	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
 
-func parseChecksumForAsset(checksumsText, assetName string) string {
-	h, err := releaseutil.ParseChecksumsTxt(checksumsText, assetName)
-	if err != nil {
-		return ""
-	}
-	return h
-}
-
 type ghReleaseAsset struct {
 	Name               string `json:"name"`
 	BrowserDownloadURL string `json:"browser_download_url"`
@@ -118,9 +110,9 @@ func UpgradeWorker(ctx context.Context, repo, proxyPrefix, masterBase, workerTok
 		return "", false, fmt.Errorf("download checksums.txt HTTP %d (%v)", sumResp.StatusCode, sumReadErr)
 	}
 
-	expectedHash := parseChecksumForAsset(string(sumBytes), assetName)
-	if expectedHash == "" {
-		return "", false, fmt.Errorf("checksum entry for %s missing in checksums.txt", assetName)
+	expectedHash, err := releaseutil.ParseChecksumsTxt(string(sumBytes), assetName)
+	if err != nil {
+		return "", false, fmt.Errorf("checksum entry for %s missing in checksums.txt: %w", assetName, err)
 	}
 
 	exePath, err := os.Executable()

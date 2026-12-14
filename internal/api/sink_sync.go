@@ -571,7 +571,7 @@ func (rt *Router) syncSinkOnSettingsUpdated(ctx context.Context, oldSettings, ne
 	newMyToken := trimmedStr(newSettings, "myToken")
 
 	subPathChanged := oldSubPath != newSubPath
-	myTokenChanged := oldMyToken != "" && oldMyToken != "auto" && newMyToken != "" && newMyToken != "auto" && oldMyToken != newMyToken
+	myTokenChanged := oldMyToken != "" && newMyToken != "" && oldMyToken != newMyToken
 	if !subPathChanged && !myTokenChanged {
 		return nil
 	}
@@ -623,7 +623,7 @@ func (rt *Router) syncSinkOnSettingsUpdated(ctx context.Context, oldSettings, ne
 				continue
 			}
 			isManagedComment := strings.HasPrefix(item.Comment, sinkProfileCommentPrefix)
-			isGlobalMatch := oldMyToken != "" && oldMyToken != "auto" && matchSubscriptionURL(item.URL, oldSubPath, []string{oldMyToken})
+			isGlobalMatch := oldMyToken != "" && matchSubscriptionURL(item.URL, oldSubPath, []string{oldMyToken})
 			isProfileMatch := subPathChanged && matchSubscriptionURL(item.URL, oldSubPath, profileIDs)
 			if isManagedComment || isGlobalMatch || isProfileMatch {
 				pid := ""
@@ -646,7 +646,7 @@ func (rt *Router) syncSinkOnSettingsUpdated(ctx context.Context, oldSettings, ne
 		}
 		var nextURL string
 		var changed bool
-		if oldMyToken != "" && oldMyToken != "auto" && matchSubscriptionURL(t.targetURL, oldSubPath, []string{oldMyToken}) {
+		if oldMyToken != "" && matchSubscriptionURL(t.targetURL, oldSubPath, []string{oldMyToken}) {
 			targetToken := oldMyToken
 			if myTokenChanged {
 				targetToken = newMyToken

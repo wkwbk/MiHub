@@ -6,11 +6,8 @@ import {
   type BatchRenamePreviewBase,
   type BatchRenameRulesConfig,
   buildGenericBatchRenamePlan,
-  resolveScopedResources,
-  type ResourceScope,
 } from '@/composables/common/batch-rename-core.js';
 
-export type { ResourceScope };
 export type ResourceBatchRenameMode = BatchRenameMode;
 
 export interface RenameableResource {
@@ -37,8 +34,6 @@ export const RESOURCE_RENAME_TEMPLATE_PRESETS = [
   { key: 'tagName', template: '[{tag}] {name}' },
   { key: 'indexName', template: '{index:2} {name}' },
 ] as const;
-
-export { resolveScopedResources };
 
 export function buildResourceBatchRenamePlan(
   items: RenameableResource[],

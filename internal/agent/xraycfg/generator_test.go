@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
@@ -122,9 +123,9 @@ func TestRenderXHTTPRealityAndClientFiltering(t *testing.T) {
 		}
 	}
 
-	cfgStr, err := RenderXrayConfigAt([]protocol.InboundSpec{ib}, nil, nil, nowMs)
+	cfgStr, err := RenderXrayConfigFull([]protocol.InboundSpec{ib}, nil, nil, nil, nil, nowMs)
 	if err != nil {
-		t.Fatalf("RenderXrayConfigAt failed: %v", err)
+		t.Fatalf("RenderXrayConfigFull failed: %v", err)
 	}
 
 	var parsed map[string]any
@@ -234,7 +235,7 @@ func TestRenderWSTLSAndShadowsocks2022(t *testing.T) {
 		t.Fatalf("unexpected ss2022 share link: %s", ssLink)
 	}
 
-	cfgStr, err := RenderXrayConfig([]protocol.InboundSpec{wsIb, ssIb}, nil, nil)
+	cfgStr, err := RenderXrayConfigFull([]protocol.InboundSpec{wsIb, ssIb}, nil, nil, nil, nil, time.Now().UnixMilli())
 	if err != nil {
 		t.Fatalf("RenderXrayConfig failed: %v", err)
 	}
@@ -285,7 +286,7 @@ func TestImportOutboundAndRoutingMerge(t *testing.T) {
 		},
 	}
 
-	cfgStr, err := RenderXrayConfig(nil, []protocol.OutboundSpec{*ob, warpOb}, rules)
+	cfgStr, err := RenderXrayConfigFull(nil, []protocol.OutboundSpec{*ob, warpOb}, rules, nil, nil, time.Now().UnixMilli())
 	if err != nil {
 		t.Fatalf("RenderXrayConfig failed: %v", err)
 	}
@@ -390,7 +391,7 @@ func TestHTTPUpgradeTransportAndOutboundRoundtrip(t *testing.T) {
 		t.Fatalf("unexpected httpupgrade share link: %s", link)
 	}
 
-	cfgStr, err := RenderXrayConfig([]protocol.InboundSpec{ib}, nil, nil)
+	cfgStr, err := RenderXrayConfigFull([]protocol.InboundSpec{ib}, nil, nil, nil, nil, time.Now().UnixMilli())
 	if err != nil {
 		t.Fatalf("RenderXrayConfig httpupgrade failed: %v", err)
 	}
@@ -427,7 +428,7 @@ func TestFreedomDomainStrategyAndStatsUserOnline(t *testing.T) {
 		IsDefault:      true,
 		DomainStrategy: "prefer_ipv4",
 	}
-	cfgStr, err := RenderXrayConfig(nil, []protocol.OutboundSpec{directOb}, nil)
+	cfgStr, err := RenderXrayConfigFull(nil, []protocol.OutboundSpec{directOb}, nil, nil, nil, time.Now().UnixMilli())
 	if err != nil {
 		t.Fatalf("RenderXrayConfig failed: %v", err)
 	}

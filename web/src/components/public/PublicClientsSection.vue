@@ -24,7 +24,7 @@ interface PublicClientEntry extends PublicClientItem {
 
 const props = withDefaults(
   defineProps<{
-    publicClients?: PublicClientsConfig | PublicClientItem[] | Record<string, unknown>;
+    publicClients?: PublicClientsConfig | Record<string, unknown>;
     releases?: PublicReleasesMap;
     formatReleaseUpdatedLabel?: (publishedAt?: string | number | Date | null) => string;
     formatReleaseUpdatedTitle?: (publishedAt?: string | number | Date | null) => string;

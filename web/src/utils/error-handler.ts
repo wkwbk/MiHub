@@ -33,8 +33,6 @@ interface StoredErrorInfo extends Omit<ErrorInfo, 'timestamp'> {
 declare global {
   interface Window {
     __MIHUB_ERROR_REPORT_URL__?: string;
-    showToast?: ToastHandler;
-    errorHandler?: ErrorHandler;
   }
 }
 
@@ -242,7 +240,7 @@ class ErrorHandler {
    * 显示用户通知
    */
   showUserNotification(errorInfo: ErrorInfo): void {
-    const handler = toastHandler || (typeof window !== 'undefined' ? window.showToast : null);
+    const handler = toastHandler;
     if (!handler) return;
 
     let message = this.getUserFriendlyMessage(errorInfo);
@@ -376,7 +374,3 @@ export { ErrorHandler };
 export const handleError = (error: unknown, context?: string, data?: Record<string, unknown>): ErrorInfo => {
   return globalErrorHandler.handleError(error, context, data);
 };
-
-if (typeof window !== 'undefined') {
-  window.errorHandler = globalErrorHandler;
-}

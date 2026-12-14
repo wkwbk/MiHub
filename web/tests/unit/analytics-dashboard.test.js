@@ -8,7 +8,8 @@ import NavActionGroup from '@/components/layout/NavActionGroup.vue';
 import { createI18n } from '@/i18n/index.js';
 import { appQueryClient } from '@/lib/query-client.js';
 import { buildPanelRoutes } from '@/router/index.js';
-import { buildWorldGeoJson, countryCodeToFlag, getCountryDisplayName } from '@/utils/world-map.js';
+import { countryCodeToFlag, getCountryDisplayName } from '@/utils/country-flag.js';
+import { buildWorldGeoJson } from '@/utils/world-map.js';
 import DashboardView from '@/views/DashboardView.vue';
 
 const { apiGet, apiDel, confirmActionMock, showToastMock } = vi.hoisted(() => ({

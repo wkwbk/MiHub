@@ -540,66 +540,6 @@
       ]
     }
   ],
-  "legacyTransformCases": [
-    {
-      "id": "legacy-transform-useless-vs-virtual-info",
-      "description": "Legacy pipeline preserves virtual 00000000 info node while filtering useless 127.0.0.1 nodes",
-      "inputNodes": [
-        "trojan://00000000-0000-0000-0000-000000000000@127.0.0.1:443#%E6%B5%81%E9%87%8F%E5%89%A9%E4%BD%99%EF%BC%9A100GB",
-        "trojan://pass@127.0.0.1:443#%E5%85%AC%E5%91%8A%EF%BC%9A%E7%BB%B4%E6%8A%A4%E4%B8%AD",
-        "vless://11111111-1111-4111-8111-111111111111@hk1.example.com:443?encryption=none#HK-Node-1",
-        "vless://11111111-1111-4111-8111-111111111111@hk1.example.com:443?encryption=none#HK-Node-1-Dup",
-        "hy2://pass@jp1.example.com:443#JP-Node-1"
-      ],
-      "transformConfig": {
-        "enabled": true,
-        "filter": {
-          "useless": {
-            "enabled": true
-          }
-        },
-        "dedup": {
-          "enabled": true,
-          "mode": "serverPort"
-        },
-        "rename": {
-          "template": {
-            "enabled": true,
-            "template": "{emoji} {subName}-{regionZh}-{index:02}"
-          }
-        },
-        "sort": {
-          "enabled": true
-        }
-      },
-      "context": {
-        "subName": "LegacySub"
-      },
-      "expectedNodes": [
-        "vless://11111111-1111-4111-8111-111111111111@hk1.example.com:443?encryption=none#%F0%9F%87%AD%F0%9F%87%B0%20LegacySub--01",
-        "hy2://pass@jp1.example.com:443#%F0%9F%87%AF%F0%9F%87%B5%20LegacySub--01",
-        "trojan://00000000-0000-0000-0000-000000000000@127.0.0.1:443#%F0%9F%87%AC%F0%9F%87%A7%20LegacySub--01"
-      ]
-    },
-    {
-      "id": "legacy-transform-disabled",
-      "description": "Disabled legacy transform passes nodes through unchanged",
-      "inputNodes": [
-        "vless://11111111-1111-4111-8111-111111111111@hk1.example.com:443?encryption=none#HK-Node-1",
-        "vless://11111111-1111-4111-8111-111111111111@hk1.example.com:443?encryption=none#HK-Node-1-Dup",
-        "hy2://pass@jp1.example.com:443#JP-Node-1"
-      ],
-      "transformConfig": {
-        "enabled": false
-      },
-      "context": {},
-      "expectedNodes": [
-        "vless://11111111-1111-4111-8111-111111111111@hk1.example.com:443?encryption=none#HK-Node-1",
-        "vless://11111111-1111-4111-8111-111111111111@hk1.example.com:443?encryption=none#HK-Node-1-Dup",
-        "hy2://pass@jp1.example.com:443#JP-Node-1"
-      ]
-    }
-  ],
   "dslExpressionCases": [
     {
       "id": "dsl-precedence-and-or",

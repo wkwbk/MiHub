@@ -260,7 +260,7 @@ func InitDatabase(ctx context.Context, database *db.DB, dataDir string, force bo
 
 	subToken, _ := mainMap["myToken"].(string)
 	subToken = strings.TrimSpace(subToken)
-	if subToken == "" || strings.EqualFold(subToken, "auto") || strings.EqualFold(subToken, "default") {
+	if subToken == "" {
 		subToken, err = GenerateRandomSubToken(16)
 		if err != nil {
 			return nil, err

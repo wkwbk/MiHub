@@ -1,8 +1,7 @@
 import type { ClashProxy, ManualNodeItem } from '@/core/types.js';
-import { applyManualNodeName } from '@/core/node/node-cleaner.js';
+import { applyManualNodeName, cleanNodeUrl } from '@/core/node/node-cleaner.js';
 import { urlToClashProxy } from '@/core/protocols/url-to-clash.js';
 import { utf8ToBase64 } from '@/core/utils/base64.js';
-import { cleanNodeUrl } from '@/lib/utils.js';
 import { getItemTags } from '@/utils/tags.js';
 import { resolveScopedResources, type ResourceScope } from '@/composables/common/batch-rename-core.js';
 import { computeUtf8ByteSize, truncateExportPreview } from '@/composables/common/export-utils.js';

@@ -482,30 +482,28 @@ func TestWebdavUploadListPruneAndDownload(t *testing.T) {
 		t.Fatalf("expected clean path /MiHub/nested, got %q err=%v", clean, err)
 	}
 
-	for _, badVer := range []int{-1, 3, 99} {
-		if _, err := backup.NormalizePayload(map[string]any{
-			"version": badVer,
-			"app":     "MiHub",
-			"type":    "mihub-backup",
-			"scope":   "dataOnly",
-			"data":    map[string]any{},
-		}); err == nil {
-			t.Fatalf("expected NormalizePayload to reject unsupported version %d", badVer)
-		}
-	}
-	for _, okVer := range []any{nil, 1, 2} {
+	for _, badVer := range []any{nil, -1, 0, 1, 3, 99} {
 		raw := map[string]any{
 			"app":   "MiHub",
 			"type":  "mihub-backup",
 			"scope": "dataOnly",
 			"data":  map[string]any{},
 		}
-		if okVer != nil {
-			raw["version"] = okVer
+		if badVer != nil {
+			raw["version"] = badVer
 		}
-		if got, err := backup.NormalizePayload(raw); err != nil || got == nil {
-			t.Fatalf("expected NormalizePayload to accept version=%v, got err=%v", okVer, err)
+		if _, err := backup.NormalizePayload(raw); err == nil {
+			t.Fatalf("expected NormalizePayload to reject unsupported version %v", badVer)
 		}
+	}
+	if got, err := backup.NormalizePayload(map[string]any{
+		"version": 2,
+		"app":     "MiHub",
+		"type":    "mihub-backup",
+		"scope":   "dataOnly",
+		"data":    map[string]any{},
+	}); err != nil || got == nil {
+		t.Fatalf("expected NormalizePayload to accept version=2, got err=%v", err)
 	}
 
 	sanitized := backup.SanitizeSettings(map[string]any{
@@ -807,8 +805,7 @@ func TestRestorePreservesGitHubSettingsAndRunsAfterRestoreHook(t *testing.T) {
 	svc, _, settings, _, _, _, _ := setupBackupService(t)
 
 	if err := settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
-		"fileName":    "Target",
-		"githubToken": "ghp_legacy_keep",
+		"fileName": "Target",
 		"github": map[string]any{
 			"token": "ghp_target_keep",
 			"proxy": "https://mirror.example.com/",
@@ -847,9 +844,6 @@ func TestRestorePreservesGitHubSettingsAndRunsAfterRestoreHook(t *testing.T) {
 	after, _, err := settings.GetMap(ctx, repo.SettingsKeyMain)
 	if err != nil {
 		t.Fatalf("GetMap after restore: %v", err)
-	}
-	if after["githubToken"] != "ghp_legacy_keep" {
-		t.Fatalf("expected githubToken preserved, got %#v", after["githubToken"])
 	}
 	gh, _ := after["github"].(map[string]any)
 	if gh == nil || gh["token"] != "ghp_target_keep" || gh["proxy"] != "https://mirror.example.com/" {

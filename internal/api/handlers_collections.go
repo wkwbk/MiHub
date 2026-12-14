@@ -51,9 +51,7 @@ func (rt *Router) handleRuleTemplates(w http.ResponseWriter, r *http.Request) {
 		var rawList []any
 		if arr, ok := body["templates"].([]any); ok {
 			rawList = arr
-		} else if arr, ok := body["data"].([]any); ok {
-			rawList = arr
-		} else if body["templates"] == nil && body["data"] == nil {
+		} else if body["templates"] == nil {
 			rawList = []any{}
 		} else {
 			writeFailMessage(w, http.StatusBadRequest, "请求数据格式错误")
@@ -347,9 +345,6 @@ func (rt *Router) dispatchPublicCollection(w http.ResponseWriter, r *http.Reques
 		var nextRawItems []any
 
 		switch v := body.(type) {
-		case []any:
-			nextEnabled = currEnabled
-			nextRawItems = v
 		case map[string]any:
 			_, hasItems := v["items"]
 			_, hasEnabled := v["enabled"]
@@ -476,12 +471,6 @@ func (rt *Router) readCollectionStored(r *http.Request, spec publicCollectionSpe
 	}
 	if _, ok := raw.(map[string]any); ok {
 		return raw, true, nil
-	}
-	if arr, ok := raw.([]any); ok && spec.storageKey == repo.SettingsKeyClients {
-		return map[string]any{
-			"enabled": true,
-			"items":   arr,
-		}, true, nil
 	}
 	return nil, false, nil
 }

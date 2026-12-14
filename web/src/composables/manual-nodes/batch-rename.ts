@@ -1,5 +1,6 @@
 import { applyManualNodeName } from '@/core/node/node-cleaner.js';
-import { COUNTRY_CODE_TO_ZH, countryCodeToFlagEmoji, REGION_ZH_TO_CODE } from '@/core/node/country-catalog.js';
+import { COUNTRY_CODE_TO_ZH, REGION_ZH_TO_CODE } from '@/core/node/country-catalog.js';
+import { countryCodeToFlagEmoji } from '@/utils/country-flag.js';
 import { extractNodeRegion, getRegionEmoji } from '@/core/node/geo-utils.js';
 import { extractNodeMetadata } from '@/core/node/metadata-extractor.js';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
@@ -15,7 +16,6 @@ import {
   buildGenericBatchRenamePlan,
 } from '@/composables/common/batch-rename-core.js';
 
-export type { BatchRenameMode, BatchRenameRulesConfig };
 export type BatchRenameIndexScope = 'global' | 'region' | 'protocol' | 'regionProtocol';
 
 export interface BatchRenameTemplateConfig {

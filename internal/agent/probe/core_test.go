@@ -104,7 +104,7 @@ func TestDetectCoreWithOptionsPrecedence(t *testing.T) {
 	// 1. Explicit override wins over bundled, data_dir, and PATH
 	opts := linuxEnv
 	opts.ExplicitBin = explicitBin
-	got := DetectCoreWithOptions(opts)
+	got := DetectEngineWithOptions(EngineSingBox, opts)
 	if got.Engine != "sing-box" || got.Path != explicitBin || got.Source != "explicit" {
 		t.Fatalf("expected explicit bin, got %+v", got)
 	}
@@ -112,13 +112,13 @@ func TestDetectCoreWithOptionsPrecedence(t *testing.T) {
 	// Invalid explicit override must not fall through to bundled/PATH
 	optsInvalid := linuxEnv
 	optsInvalid.ExplicitBin = filepath.Join(root, "missing-bin")
-	gotInvalid := DetectCoreWithOptions(optsInvalid)
+	gotInvalid := DetectEngineWithOptions(EngineSingBox, optsInvalid)
 	if gotInvalid.Engine != "" || gotInvalid.Path != "" || gotInvalid.Source != "" {
 		t.Fatalf("expected empty CoreInfo for invalid explicit bin, got %+v", gotInvalid)
 	}
 
 	// 2. Bundled <exeDir>/bin/sing-box wins over data_dir and PATH
-	got = DetectCoreWithOptions(linuxEnv)
+	got = DetectEngineWithOptions(EngineSingBox, linuxEnv)
 	if got.Engine != "sing-box" || got.Path != bundledBin || got.Source != "bundled" {
 		t.Fatalf("expected bundled bin, got %+v", got)
 	}
@@ -127,7 +127,7 @@ func TestDetectCoreWithOptionsPrecedence(t *testing.T) {
 	if err := os.Remove(bundledBin); err != nil {
 		t.Fatalf("remove bundled bin: %v", err)
 	}
-	got = DetectCoreWithOptions(linuxEnv)
+	got = DetectEngineWithOptions(EngineSingBox, linuxEnv)
 	if got.Engine != "sing-box" || got.Path != dataDirBin || got.Source != "data_dir" {
 		t.Fatalf("expected data_dir bin, got %+v", got)
 	}
@@ -136,7 +136,7 @@ func TestDetectCoreWithOptionsPrecedence(t *testing.T) {
 	if err := os.Remove(dataDirBin); err != nil {
 		t.Fatalf("remove data_dir bin: %v", err)
 	}
-	got = DetectCoreWithOptions(linuxEnv)
+	got = DetectEngineWithOptions(EngineSingBox, linuxEnv)
 	if got.Engine != "sing-box" || got.Path != pathBin || got.Source != "path" {
 		t.Fatalf("expected path bin, got %+v", got)
 	}
@@ -144,7 +144,7 @@ func TestDetectCoreWithOptionsPrecedence(t *testing.T) {
 	// 5. Fallback when nothing found
 	optsNotFound := linuxEnv
 	optsNotFound.LookPath = func(string) (string, error) { return "", errors.New("not found") }
-	got = DetectCoreWithOptions(optsNotFound)
+	got = DetectEngineWithOptions(EngineSingBox, optsNotFound)
 	if got.Engine != "" || got.Path != "" || got.Source != "" {
 		t.Fatalf("expected empty CoreInfo, got %+v", got)
 	}
@@ -152,7 +152,7 @@ func TestDetectCoreWithOptionsPrecedence(t *testing.T) {
 	// 6. Windows target appends .exe automatically
 	winExe := filepath.Join(root, "winapp", "mihub-desktop.exe")
 	winBundled := createFakeBin(t, filepath.Join(root, "winapp", "bin", "sing-box.exe"))
-	got = DetectCoreWithOptions(DetectOptions{
+	got = DetectEngineWithOptions(EngineSingBox, DetectOptions{
 		TargetGOOS:     "windows",
 		ExecutablePath: func() (string, error) { return winExe, nil },
 		LookPath:       func(string) (string, error) { return "", errors.New("not found") },

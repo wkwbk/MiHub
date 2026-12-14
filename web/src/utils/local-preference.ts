@@ -53,7 +53,7 @@ export function writePreference(key: string, value: unknown): boolean {
 
 /**
  * 写入原始字符串偏好（不做 JSON 序列化）。
- * 用于历史遗留的裸字符串键（如 `'true'` 标记），避免改变已存数据的格式。
+ * 用于纯字符串键（如 `'true'` / `'1'` 标记），保持原样存储。
  */
 export function writeRawPreference(key: string, value: unknown): boolean {
   try {

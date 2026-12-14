@@ -20,17 +20,20 @@ vi.mock('@/lib/http.js', () => ({
       if (url === '/api/clients') {
         return {
           success: true,
-          data: [
-            {
-              id: 'clash-verge',
-              name: 'Clash Verge',
-              icon: '🌐',
-              description: 'Desktop client',
-              platforms: ['windows'],
-              url: 'https://example.com',
-              repo: 'example/client',
-            },
-          ],
+          data: {
+            enabled: true,
+            items: [
+              {
+                id: 'clash-verge',
+                name: 'Clash Verge',
+                icon: '🌐',
+                description: 'Desktop client',
+                platforms: ['windows'],
+                url: 'https://example.com',
+                repo: 'example/client',
+              },
+            ],
+          },
         };
       }
       return { success: true, data: [] };

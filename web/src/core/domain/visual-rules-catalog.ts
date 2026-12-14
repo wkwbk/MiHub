@@ -3,10 +3,8 @@
  */
 
 import type { AdvancedBaseConfig, CustomVisualRule, NormalizedCustomVisualRules } from '../types.js';
-import { DEFAULT_ADVANCED_BASE_CONFIG, DEFAULT_CUSTOM_VISUAL_RULES } from './default-settings.js';
+import { DEFAULT_ADVANCED_BASE_CONFIG } from './default-settings.js';
 import { isRecord } from '../utils/guards.js';
-
-export { DEFAULT_ADVANCED_BASE_CONFIG, DEFAULT_CUSTOM_VISUAL_RULES };
 
 export interface VisualRuleCategory {
   id: string;
@@ -302,11 +300,11 @@ export function normalizeCustomRule(raw: unknown, options: { allowEmptyName?: bo
   return {
     name,
     action,
-    domainSuffix: normalizeStringList(raw.domainSuffix ?? raw.domain_suffix),
-    domainKeyword: normalizeStringList(raw.domainKeyword ?? raw.domain_keyword),
-    ipCidr: normalizeStringList(raw.ipCidr ?? raw.ip_cidr),
-    srcIpCidr: normalizeStringList(raw.srcIpCidr ?? raw.src_ip_cidr),
-    ruleSet: normalizeStringList(raw.ruleSet ?? raw.rule_set ?? raw.site),
+    domainSuffix: normalizeStringList(raw.domainSuffix),
+    domainKeyword: normalizeStringList(raw.domainKeyword),
+    ipCidr: normalizeStringList(raw.ipCidr),
+    srcIpCidr: normalizeStringList(raw.srcIpCidr),
+    ruleSet: normalizeStringList(raw.ruleSet),
   };
 }
 

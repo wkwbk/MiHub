@@ -67,7 +67,7 @@ func TestRenderBoxAlignment(t *testing.T) {
 
 	// Auto-expand when a line exceeds requested width.
 	longLine := "https://very-long-subdomain.example.com/very-long-login-path-token-1234567890"
-	expanded := renderBox(40, []string{longLine})
+	expanded := renderBoxWithStyle(40, []string{longLine}, true, "", "")
 	rows := strings.Split(strings.TrimSuffix(expanded, "\n"), "\n")
 	wantW := displayWidth(longLine) + 6
 	for i, row := range rows {

@@ -60,6 +60,7 @@ func TestWorkerDDNSAutoSyncAndManualEndpoints(t *testing.T) {
 		IsDefault: true,
 	}
 	srv.mu.Unlock()
+	testSetWorkerOnline(t, srv, "wk-ddns", true)
 
 	// Configure DDNS via PUT /api/v1/workers/wk-ddns/ddns
 	cfgBody := bytes.NewBufferString(`{"enabled":true,"providerId":"cf-1","zoneId":"z1","recordName":"home.example.com","ttl":60}`)

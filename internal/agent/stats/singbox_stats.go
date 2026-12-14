@@ -79,14 +79,8 @@ type clashConnectionsResp struct {
 	} `json:"connections"`
 }
 
-// Poll fetches /connections from sing-box, computes incremental traffic since the previous poll,
-// returns the delta TrafficReport and active connection count per user email/name.
-func (s *SingboxTracker) Poll(ctx context.Context) (*protocol.TrafficReport, map[string]int, error) {
-	rep, users, _, err := s.PollWithIPs(ctx)
-	return rep, users, err
-}
-
-// PollWithIPs behaves like Poll and additionally returns normalized unique active client IPs per user.
+// PollWithIPs fetches /connections from sing-box, computes incremental traffic since the previous poll,
+// and returns the delta TrafficReport, active connection count per user, and normalized unique active client IPs per user.
 func (s *SingboxTracker) PollWithIPs(ctx context.Context) (*protocol.TrafficReport, map[string]int, map[string][]string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.baseURL+"/connections", nil)
 	if err != nil {

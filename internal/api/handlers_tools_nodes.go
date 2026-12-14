@@ -931,9 +931,6 @@ func (rt *Router) handleNodesTcping(w http.ResponseWriter, r *http.Request) {
 	}
 	rawTargets, _ := body["targets"].([]any)
 	if len(rawTargets) == 0 {
-		rawTargets, _ = body["nodes"].([]any)
-	}
-	if len(rawTargets) == 0 {
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "results": map[string]any{}})
 		return
 	}

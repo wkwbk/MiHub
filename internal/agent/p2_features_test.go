@@ -27,6 +27,7 @@ func TestP2MasterInboundProtocolsScanAndAutoReset(t *testing.T) {
 		LastSeen:   time.Now(),
 	}
 	srv.mu.Unlock()
+	testSetWorkerOnline(t, srv, "wk-1", true)
 
 	// 1. Generate WireGuard keypair
 	reqWG := httptest.NewRequest(http.MethodPost, "/api/v1/xray/wireguard-keypair", nil)

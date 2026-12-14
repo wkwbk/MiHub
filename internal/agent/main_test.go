@@ -2415,6 +2415,7 @@ func TestDurableCertSyncPushAllWorkerDeletePruneAndSANMatch(t *testing.T) {
 		PublicHost: "198.51.100.2",
 	})
 	// Mark w-offline as offline
+	testSetWorkerOnline(t, srv, "w-offline", false)
 	srv.mu.Lock()
 	srv.state.Workers["w-offline"].Online = false
 	srv.state.Workers["w-offline"].LastSeen = time.Now().Add(-10 * time.Minute)

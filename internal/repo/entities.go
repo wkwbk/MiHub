@@ -401,15 +401,14 @@ func NormalizeTagArray(raw any) []string {
 	return out
 }
 
-// PrepareEntityForWrite clones item, extracts normalized configVersion (>=1), and strips configVersion/version from stored JSON.
+// PrepareEntityForWrite clones item, extracts normalized configVersion (>=1), and strips configVersion from stored JSON.
 func PrepareEntityForWrite(item map[string]any) (string, int64, error) {
 	clone := make(map[string]any, len(item))
 	for k, v := range item {
 		clone[k] = v
 	}
-	ver := NormalizeConfigVersion(clone["configVersion"], clone["version"])
+	ver := NormalizeConfigVersion(clone["configVersion"])
 	delete(clone, "configVersion")
-	delete(clone, "version")
 	raw, err := json.Marshal(clone)
 	if err != nil {
 		return "", 0, err
@@ -440,8 +439,7 @@ func HydrateEntity(id, rawJSON string, cfgVer sql.NullInt64) (map[string]any, er
 	if cfgVer.Valid && cfgVer.Int64 >= 1 {
 		dbVer = cfgVer.Int64
 	}
-	item["configVersion"] = NormalizeConfigVersion(dbVer, item["configVersion"], item["version"])
-	delete(item, "version")
+	item["configVersion"] = NormalizeConfigVersion(dbVer, item["configVersion"])
 	return item, nil
 }
 
@@ -529,15 +527,10 @@ func GenerateProfileLinkID() string {
 	return "p_" + hex.EncodeToString(b[:])
 }
 
-// EnsureProfileLinkID guarantees profile["linkId"] is non-empty and distinct from profile["id"], removing legacy customId.
+// EnsureProfileLinkID guarantees profile["linkId"] is non-empty and distinct from profile["id"].
 func EnsureProfileLinkID(profile map[string]any) (map[string]any, bool) {
 	if profile == nil {
 		return nil, false
-	}
-	changed := false
-	if _, hasCustom := profile["customId"]; hasCustom {
-		delete(profile, "customId")
-		changed = true
 	}
 	existing, _ := profile["linkId"].(string)
 	trimmed := strings.TrimSpace(existing)
@@ -546,7 +539,7 @@ func EnsureProfileLinkID(profile map[string]any) (map[string]any, bool) {
 			profile["linkId"] = trimmed
 			return profile, true
 		}
-		return profile, changed
+		return profile, false
 	}
 	id, _ := profile["id"].(string)
 	next := GenerateProfileLinkID()

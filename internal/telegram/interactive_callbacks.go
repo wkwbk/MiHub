@@ -374,8 +374,6 @@ func (s *Service) handleTelegramCallbackQuery(r *http.Request, cbID, chatID, use
 		s.answerTelegramCallback(ctx, botToken, cbID, "已取消", false)
 		s.tgRenderMenu(ctx, botToken, chatID, messageID)
 	default:
-		// Fallback: treat legacy callback_data as slash command
 		s.answerTelegramCallback(ctx, botToken, cbID, "", false)
-		s.dispatchTelegramText(r, chatID, userID, "/"+strings.TrimPrefix(data, "/"), botToken, settingsMain, tgCfg)
 	}
 }

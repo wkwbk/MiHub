@@ -240,7 +240,7 @@ func TestSingboxAssetSuffix(t *testing.T) {
 		{"freebsd", "amd64", "", false, true},
 	}
 	for _, tc := range cases {
-		gotSuffix, gotZip, err := singboxAssetSuffix(tc.goos, tc.goarch)
+		gotSuffix, gotZip, err := releaseutil.SingboxAssetSuffix(tc.goos, tc.goarch, releaseutil.SingboxAssetOptions{})
 		if (err != nil) != tc.wantErr {
 			t.Fatalf("%s/%s err=%v wantErr=%v", tc.goos, tc.goarch, err, tc.wantErr)
 		}

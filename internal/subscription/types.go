@@ -14,7 +14,6 @@ type MultiSocksListen = string
 type MultiSocksConfig struct {
 	Enabled         bool             `json:"enabled,omitempty"`
 	Lite            bool             `json:"lite,omitempty"`
-	BasePort        int              `json:"basePort,omitempty"`
 	StartPort       int              `json:"startPort,omitempty"`
 	MaxPorts        int              `json:"maxPorts,omitempty"`
 	Listen          MultiSocksListen `json:"listen,omitempty"`

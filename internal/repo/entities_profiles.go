@@ -301,7 +301,7 @@ func (r *DataRepo) PruneManualNodeRefsFromProfilesInTx(txCtx context.Context, tx
 	return err
 }
 
-// PruneSubProfileRefsFromProfiles removes deleted profile IDs/customIds from other profiles' subProfiles.
+// PruneSubProfileRefsFromProfiles removes deleted profile IDs from other profiles' subProfiles.
 func (r *DataRepo) PruneSubProfileRefsFromProfiles(ctx context.Context, deletedTokens []string) ([]map[string]any, error) {
 	return r.pruneProfileRefs(ctx, deletedTokens, "subProfiles", false)
 }

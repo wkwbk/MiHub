@@ -79,7 +79,6 @@ type wsHub struct {
 	cancel      context.CancelFunc
 	wg          sync.WaitGroup
 	sessions    map[string]*workerSession
-	everWS      map[string]bool
 	dialCancels map[string]context.CancelFunc
 	dialWake    map[string]chan struct{}
 }
@@ -93,7 +92,6 @@ func newWSHub(parent context.Context) *wsHub {
 		ctx:         ctx,
 		cancel:      cancel,
 		sessions:    make(map[string]*workerSession),
-		everWS:      make(map[string]bool),
 		dialCancels: make(map[string]context.CancelFunc),
 		dialWake:    make(map[string]chan struct{}),
 	}
@@ -144,16 +142,6 @@ func (h *wsHub) hasSession(workerID string) bool {
 	return ok
 }
 
-func (h *wsHub) hasEverConnected(workerID string) bool {
-	if h == nil {
-		return false
-	}
-	h.mu.RLock()
-	ok := h.everWS[workerID]
-	h.mu.RUnlock()
-	return ok
-}
-
 func (h *wsHub) getSession(workerID string) *workerSession {
 	if h == nil {
 		return nil
@@ -190,7 +178,6 @@ func (h *wsHub) registerSession(workerID string, sess *workerSession) (oldSess *
 	}
 	oldSess = h.sessions[workerID]
 	h.sessions[workerID] = sess
-	h.everWS[workerID] = true
 	h.mu.Unlock()
 	return oldSess, true
 }
@@ -219,15 +206,6 @@ func (h *wsHub) takeSession(workerID string) *workerSession {
 	}
 	h.mu.Unlock()
 	return sess
-}
-
-func (h *wsHub) clearEverConnected(workerID string) {
-	if h == nil {
-		return
-	}
-	h.mu.Lock()
-	delete(h.everWS, workerID)
-	h.mu.Unlock()
 }
 
 func (h *wsHub) resetDial(workerID string, shouldDial bool) (dialCtx context.Context, wakeCh chan struct{}, prevCancel context.CancelFunc, oldSess *workerSession) {
@@ -296,11 +274,6 @@ func (h *wsHub) pruneMissing(exists func(id string) bool) (staleCancels []contex
 		return nil, nil
 	}
 	h.mu.Lock()
-	for wid := range h.everWS {
-		if !exists(wid) {
-			delete(h.everWS, wid)
-		}
-	}
 	for wid, cancel := range h.dialCancels {
 		if !exists(wid) {
 			if cancel != nil {

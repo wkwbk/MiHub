@@ -42,12 +42,12 @@ func TestParseChecksumAndVerifySHA256(t *testing.T) {
 	hexSum := hex.EncodeToString(sum[:])
 
 	sample += hexSum + "  dist/mihub-worker-linux-amd64\n"
-	got := parseChecksumForAsset(sample, "mihub-worker-linux-amd64")
-	if got != hexSum {
-		t.Fatalf("parseChecksumForAsset = %q, want %q", got, hexSum)
+	got, err := releaseutil.ParseChecksumsTxt(sample, "mihub-worker-linux-amd64")
+	if err != nil || got != hexSum {
+		t.Fatalf("ParseChecksumsTxt = (%q, %v), want %q", got, err, hexSum)
 	}
-	if missing := parseChecksumForAsset(sample, "missing-bin"); missing != "" {
-		t.Fatalf("expected empty hash for missing asset, got %q", missing)
+	if missing, err := releaseutil.ParseChecksumsTxt(sample, "missing-bin"); err == nil {
+		t.Fatalf("expected error for missing asset, got %q", missing)
 	}
 
 	tmp := filepath.Join(t.TempDir(), "bin")

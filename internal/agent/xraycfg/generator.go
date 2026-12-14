@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"strings"
-	"time"
 )
 
 var DefaultSniffingDestOverride = []string{"http", "tls", "quic", "fakedns"}
@@ -193,26 +192,6 @@ func ActiveClients(ib protocol.InboundSpec, nowMs int64) []protocol.ClientSpec {
 		}
 	}
 	return out
-}
-
-// RenderXrayConfig produces a complete Xray-core JSON configuration using the current time.
-func RenderXrayConfig(
-	inbounds []protocol.InboundSpec,
-	outbounds []protocol.OutboundSpec,
-	rules []protocol.RoutingRuleSpec,
-) (string, error) {
-	return RenderXrayConfigFull(inbounds, outbounds, rules, nil, nil, time.Now().UnixMilli())
-}
-
-// RenderXrayConfigAt produces a complete Xray-core JSON configuration evaluated at nowMs,
-// automatically filtering disabled/expired clients and injecting stats, policy, and local API inbound.
-func RenderXrayConfigAt(
-	inbounds []protocol.InboundSpec,
-	outbounds []protocol.OutboundSpec,
-	rules []protocol.RoutingRuleSpec,
-	nowMs int64,
-) (string, error) {
-	return RenderXrayConfigFull(inbounds, outbounds, rules, nil, nil, nowMs)
 }
 
 // RenderXrayConfigFull produces a complete Xray-core JSON configuration including balancers and observatory settings.

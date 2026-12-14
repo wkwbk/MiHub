@@ -218,7 +218,6 @@ func (r *CacheRepo) GetProtectiveCacheMetaBatch(ctx context.Context, keys []stri
 			        COALESCE(updated_at, ''),
 			        CASE
 			          WHEN json_valid(value) AND json_type(value, '$.nodeCount') IN ('integer', 'real') THEN CAST(json_extract(value, '$.nodeCount') AS INTEGER)
-			          WHEN json_valid(value) AND json_type(value, '$.nodes') = 'array' THEN json_array_length(value, '$.nodes')
 			          ELSE NULL
 			        END
 			 FROM cache

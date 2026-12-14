@@ -9,66 +9,13 @@ import (
 	"net"
 	"strconv"
 	"strings"
-	"time"
 )
 
 const (
-	SelfSignedPrefix    = selfsigned.Prefix
 	DefaultClashAPIAddr = "127.0.0.1:10086"
 	singGeositeSRSBase  = "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set"
 	singGeoipSRSBase    = "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set"
 )
-
-// IsSingboxProtocol reports whether an inbound protocol is handled by sing-box by default.
-func IsSingboxProtocol(proto string) bool {
-	return protocol.IsSingboxProtocol(proto)
-}
-
-// ValidatePortHopping normalizes comma-separated UDP port ranges such as "20000-30000,40000-45000".
-func ValidatePortHopping(raw string) (string, error) {
-	return protocol.ValidatePortHopping(raw)
-}
-
-// InboundActive reports whether an inbound itself is enabled, unexpired, and within quota.
-func InboundActive(ib protocol.InboundSpec, nowMs int64) bool {
-	return protocol.InboundActive(ib, nowMs)
-}
-
-// RenderSingboxConfig builds a sing-box server JSON from active Hysteria2 / TUIC inbounds.
-// Returns "" (empty string) when no active sing-box inbounds exist so Worker can stop sing-box.
-func RenderSingboxConfig(inbounds []protocol.InboundSpec) (string, error) {
-	return RenderSingboxConfigWithRoutingAt(inbounds, nil, nil, time.Now().UnixMilli())
-}
-
-// RenderSingboxConfigWithRouting builds sing-box server JSON with full outbounds, routing rules, and Clash API stats.
-func RenderSingboxConfigWithRouting(
-	inbounds []protocol.InboundSpec,
-	outbounds []protocol.OutboundSpec,
-	rules []protocol.RoutingRuleSpec,
-) (string, error) {
-	return RenderSingboxConfigFullAt(inbounds, outbounds, rules, nil, nil, time.Now().UnixMilli())
-}
-
-// RenderSingboxConfigWithRoutingAt builds sing-box server JSON with outbounds/routing evaluated at nowMs.
-func RenderSingboxConfigWithRoutingAt(
-	inbounds []protocol.InboundSpec,
-	outbounds []protocol.OutboundSpec,
-	rules []protocol.RoutingRuleSpec,
-	nowMs int64,
-) (string, error) {
-	return RenderSingboxConfigFullAt(inbounds, outbounds, rules, nil, nil, nowMs)
-}
-
-// RenderSingboxConfigFull builds sing-box server JSON with balancers and observatory settings.
-func RenderSingboxConfigFull(
-	inbounds []protocol.InboundSpec,
-	outbounds []protocol.OutboundSpec,
-	rules []protocol.RoutingRuleSpec,
-	balancers []protocol.BalancerSpec,
-	observatory *protocol.ObservatoryConfig,
-) (string, error) {
-	return RenderSingboxConfigFullAt(inbounds, outbounds, rules, balancers, observatory, time.Now().UnixMilli())
-}
 
 // IsSingboxInbound reports whether an inbound should be rendered by sing-box.
 func IsSingboxInbound(ib protocol.InboundSpec) bool {
@@ -76,7 +23,7 @@ func IsSingboxInbound(ib protocol.InboundSpec) bool {
 	if core != "" {
 		return core == "sing-box" || core == "singbox"
 	}
-	return IsSingboxProtocol(ib.Protocol)
+	return protocol.IsSingboxProtocol(ib.Protocol)
 }
 
 // RenderSingboxConfigFullAt builds sing-box server JSON with balancers/routing evaluated at nowMs.
@@ -95,7 +42,7 @@ func RenderSingboxConfigFullAt(
 		if !IsSingboxInbound(ib) {
 			continue
 		}
-		if !InboundActive(ib, nowMs) {
+		if !protocol.InboundActive(ib, nowMs) {
 			continue
 		}
 		proto := strings.ToLower(strings.TrimSpace(ib.Protocol))
@@ -555,7 +502,7 @@ func RenderSingboxConfigFullAt(
 		case "tailscale":
 			stateDir := protocol.MapStr(ib.ProtocolSettings, "stateDirectory")
 			if stateDir == "" {
-				stateDir = "./tailscale/" + sanitizeDomain(tag)
+				stateDir = "./tailscale/" + selfsigned.SanitizeDomain(tag)
 			}
 			hostname := protocol.MapStr(ib.ProtocolSettings, "hostname")
 			if hostname == "" {

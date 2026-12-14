@@ -6,15 +6,14 @@ import BaseBatchRenameModal, {
 } from '@/components/modals/BaseBatchRenameModal.vue';
 import { useI18n } from '@/i18n/index.js';
 import type { ResourceRenameUpdate } from '@/stores/useDataStore.js';
+import { resolveScopedResources, type ResourceScope } from '@/composables/common/batch-rename-core.js';
 import {
   buildResourceBatchRenamePlan,
   extractResourceRenameUpdates,
   type RenameableResource,
-  resolveScopedResources,
   RESOURCE_RENAME_TEMPLATE_PRESETS,
   RESOURCE_RENAME_TEMPLATE_VARS,
   type ResourceBatchRenamePlan,
-  type ResourceScope,
 } from '@/composables/common/resource-batch-rename.js';
 
 const props = withDefaults(

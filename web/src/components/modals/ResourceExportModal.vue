@@ -4,7 +4,7 @@ import { Switch } from '@/components/ui/switch/index.js';
 import BaseExportModal, { type BaseExportTestIds } from '@/components/modals/BaseExportModal.vue';
 import { useI18n } from '@/i18n/index.js';
 import type { StoreProfileConfig, StoreResourceItem } from '@/queries/useAppDataQueries.js';
-import { resolveScopedResources, type ResourceScope } from '@/composables/common/resource-batch-rename.js';
+import { resolveScopedResources, type ResourceScope } from '@/composables/common/batch-rename-core.js';
 import { resolveInitialResourceScope } from '@/composables/common/export-utils.js';
 import {
   buildProfilesExportPayload,

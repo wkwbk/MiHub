@@ -12,7 +12,6 @@ import { useI18n } from '@/i18n/index.js';
 interface RuleTagOption {
   label: string;
   pattern: string;
-  icon?: string;
   flagCode?: string;
   type?: string;
 }
@@ -36,7 +35,6 @@ const props = withDefaults(
     isAdvancedMode?: boolean;
     ruleMode?: string;
     customKeyword?: string;
-    selectedRules?: RuleTagOption[];
     keepRules?: RuleTagOption[];
     excludeRules?: RuleTagOption[];
     presetRegions?: RuleTagOption[];
@@ -47,9 +45,8 @@ const props = withDefaults(
     isSelected: (pattern: string) => boolean;
     isOtherSelected?: (pattern: string) => boolean;
     addCustomKeyword: () => void;
-    removeRule: (index: number, pool?: string | null) => void;
-    removeKeepRule?: ((index: number) => void) | null;
-    removeExcludeRule?: ((index: number) => void) | null;
+    removeKeepRule: (index: number) => void;
+    removeExcludeRule: (index: number) => void;
     switchToAdvanced: () => void;
     switchToVisual: () => void;
   }>(),
@@ -58,15 +55,12 @@ const props = withDefaults(
     isAdvancedMode: false,
     ruleMode: 'exclude',
     customKeyword: '',
-    selectedRules: () => [],
     keepRules: () => [],
     excludeRules: () => [],
     presetRegions: () => [],
     presetProtocols: () => [],
     presetKeywords: () => [],
     isOtherSelected: () => false,
-    removeKeepRule: null,
-    removeExcludeRule: null,
   },
 );
 
@@ -94,35 +88,9 @@ const customKeywordModel = computed({
   set: (val: string) => emit('update:customKeyword', val),
 });
 
-const effectiveKeepRules = computed(() => {
-  if (props.keepRules && props.keepRules.length > 0) return props.keepRules;
-  if (props.ruleMode === 'keep') return props.selectedRules;
-  return [];
-});
+const totalRuleCount = computed(() => props.keepRules.length + props.excludeRules.length);
 
-const effectiveExcludeRules = computed(() => {
-  if (props.excludeRules && props.excludeRules.length > 0) return props.excludeRules;
-  if (props.ruleMode === 'exclude') return props.selectedRules;
-  return [];
-});
-
-const handleRemoveKeep = (index: number) => {
-  if (props.removeKeepRule) {
-    props.removeKeepRule(index);
-  } else {
-    props.removeRule(index, 'keep');
-  }
-};
-
-const handleRemoveExclude = (index: number) => {
-  if (props.removeExcludeRule) {
-    props.removeExcludeRule(index);
-  } else {
-    props.removeRule(index, 'exclude');
-  }
-};
-
-const hasTagFlag = (tag: RuleTagOption): boolean => Boolean(countryCodeToFlagEmoji(tag.flagCode || tag.icon));
+const hasTagFlag = (tag: RuleTagOption): boolean => Boolean(countryCodeToFlagEmoji(tag.flagCode));
 </script>
 
 <template>
@@ -144,10 +112,10 @@ const hasTagFlag = (tag: RuleTagOption): boolean => Boolean(countryCodeToFlagEmo
           />
           <span class="text-sm font-medium text-fg cursor-pointer">{{ t('subscriptions.includeExclude') }}</span>
           <span
-            v-if="selectedRules.length > 0"
+            v-if="totalRuleCount > 0"
             class="px-1.5 py-0.5 text-xs font-mono font-medium rounded-md border border-line bg-surface text-fg-muted"
           >
-            {{ selectedRules.length }}
+            {{ totalRuleCount }}
           </span>
         </div>
       </button>
@@ -190,10 +158,10 @@ const hasTagFlag = (tag: RuleTagOption): boolean => Boolean(countryCodeToFlagEmo
               <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500"></span>
               <span>{{ t('subscriptions.keepMode') }}</span>
               <span
-                v-if="effectiveKeepRules.length > 0"
+                v-if="keepRules.length > 0"
                 class="shrink-0 px-1.5 py-0.2 rounded-md text-xs font-mono border border-current/20"
               >
-                {{ effectiveKeepRules.length }}
+                {{ keepRules.length }}
               </span>
             </button>
             <button
@@ -210,10 +178,10 @@ const hasTagFlag = (tag: RuleTagOption): boolean => Boolean(countryCodeToFlagEmo
               <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500"></span>
               <span>{{ t('subscriptions.excludeMode') }}</span>
               <span
-                v-if="effectiveExcludeRules.length > 0"
+                v-if="excludeRules.length > 0"
                 class="shrink-0 px-1.5 py-0.2 rounded-md text-xs font-mono border border-current/20"
               >
-                {{ effectiveExcludeRules.length }}
+                {{ excludeRules.length }}
               </span>
             </button>
           </div>
@@ -239,8 +207,7 @@ const hasTagFlag = (tag: RuleTagOption): boolean => Boolean(countryCodeToFlagEmo
                 type="button"
                 @click="toggleTag(tag, 'region')"
               >
-                <CountryFlag v-if="hasTagFlag(tag)" :code="tag.flagCode || tag.icon" decorative size="xs" />
-                <span v-else-if="tag.icon">{{ tag.icon }}</span>
+                <CountryFlag v-if="hasTagFlag(tag)" :code="tag.flagCode" decorative size="xs" />
                 <span>{{ tag.label }}</span>
               </button>
             </div>
@@ -324,30 +291,29 @@ const hasTagFlag = (tag: RuleTagOption): boolean => Boolean(countryCodeToFlagEmo
 
           <!-- 已选规则展示：保留与剔除两组清晰列出 -->
           <div
-            v-if="effectiveKeepRules.length > 0 || effectiveExcludeRules.length > 0"
+            v-if="keepRules.length > 0 || excludeRules.length > 0"
             class="space-y-2 pt-2 border-t border-line"
           >
             <!-- 保留规则列表 -->
-            <div v-if="effectiveKeepRules.length > 0">
+            <div v-if="keepRules.length > 0">
               <div class="text-xs font-medium text-fg-muted mb-1 flex items-center gap-1.5">
                 <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
-                {{ t('subscriptions.keepRulesTitle') }} (<span class="font-mono">{{ effectiveKeepRules.length }}</span
+                {{ t('subscriptions.keepRulesTitle') }} (<span class="font-mono">{{ keepRules.length }}</span
                 >)
               </div>
               <div class="flex flex-wrap gap-1.5 p-2 bg-inset rounded-md border border-line">
                 <span
-                  v-for="(rule, index) in effectiveKeepRules"
+                  v-for="(rule, index) in keepRules"
                   :key="'keep-' + index"
                   class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-md border border-line bg-surface text-fg min-h-0! min-w-0!"
                 >
-                  <CountryFlag v-if="hasTagFlag(rule)" :code="rule.flagCode || rule.icon" decorative size="xs" />
-                  <span v-else-if="rule.icon">{{ rule.icon }}</span>
+                  <CountryFlag v-if="hasTagFlag(rule)" :code="rule.flagCode" decorative size="xs" />
                   <span>{{ rule.label }}</span>
                   <button
                     :aria-label="t('operators.removeRule')"
                     class="hover:text-red-500 text-fg-muted transition-colors cursor-pointer min-h-0! min-w-0!"
                     type="button"
-                    @click="handleRemoveKeep(index)"
+                    @click="removeKeepRule(index)"
                   >
                     <X class="w-3.5 h-3.5" />
                   </button>
@@ -356,28 +322,27 @@ const hasTagFlag = (tag: RuleTagOption): boolean => Boolean(countryCodeToFlagEmo
             </div>
 
             <!-- 剔除规则列表 -->
-            <div v-if="effectiveExcludeRules.length > 0">
+            <div v-if="excludeRules.length > 0">
               <div class="text-xs font-medium text-fg-muted mb-1 flex items-center gap-1.5">
                 <span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span>
                 {{ t('subscriptions.excludeRulesTitle') }} (<span class="font-mono">{{
-                  effectiveExcludeRules.length
+                  excludeRules.length
                 }}</span
                 >)
               </div>
               <div class="flex flex-wrap gap-1.5 p-2 bg-inset rounded-md border border-line">
                 <span
-                  v-for="(rule, index) in effectiveExcludeRules"
+                  v-for="(rule, index) in excludeRules"
                   :key="'exclude-' + index"
                   class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-md border border-line bg-surface text-fg min-h-0! min-w-0!"
                 >
-                  <CountryFlag v-if="hasTagFlag(rule)" :code="rule.flagCode || rule.icon" decorative size="xs" />
-                  <span v-else-if="rule.icon">{{ rule.icon }}</span>
+                  <CountryFlag v-if="hasTagFlag(rule)" :code="rule.flagCode" decorative size="xs" />
                   <span>{{ rule.label }}</span>
                   <button
                     :aria-label="t('operators.removeRule')"
                     class="hover:text-red-500 text-fg-muted transition-colors cursor-pointer min-h-0! min-w-0!"
                     type="button"
-                    @click="handleRemoveExclude(index)"
+                    @click="removeExcludeRule(index)"
                   >
                     <X class="w-3.5 h-3.5" />
                   </button>

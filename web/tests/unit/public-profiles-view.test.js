@@ -46,7 +46,7 @@ describe('PublicProfilesView hero loading state', () => {
     api.post.mockResolvedValue({ github: {}, appstore: {} });
     api.get.mockImplementation((url) => {
       if (url === '/api/clients') {
-        return Promise.resolve({ success: true, data: [] });
+        return Promise.resolve({ success: true, data: { enabled: true, items: [] } });
       }
       return Promise.resolve({ success: true, data: [] });
     });
@@ -68,7 +68,7 @@ describe('PublicProfilesView hero loading state', () => {
         });
       }
       if (url === '/api/clients') {
-        return Promise.resolve({ success: true, data: [] });
+        return Promise.resolve({ success: true, data: { enabled: true, items: [] } });
       }
       return Promise.resolve({ success: true, data: [] });
     });
@@ -119,7 +119,7 @@ describe('PublicProfilesView hero loading state', () => {
         });
       }
       if (url === '/api/clients') {
-        return Promise.resolve({ success: true, data: [] });
+        return Promise.resolve({ success: true, data: { enabled: true, items: [] } });
       }
       return Promise.resolve({ success: true, data: [] });
     });
@@ -182,7 +182,7 @@ describe('PublicProfilesView hero loading state', () => {
         });
       }
       if (url === '/api/clients') {
-        return Promise.resolve({ success: true, data: [] });
+        return Promise.resolve({ success: true, data: { enabled: true, items: [] } });
       }
       return Promise.resolve({ success: true, data: [] });
     });

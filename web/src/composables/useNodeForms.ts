@@ -8,7 +8,8 @@ import {
   useDataStore,
 } from '@/stores/useDataStore.js';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
-import { cleanNodeUrl, extractNodeName } from '@/lib/utils.js';
+import { cleanNodeUrl } from '@/core/node/node-cleaner.js';
+import { extractNodeName } from '@/core/node/node-name.js';
 import { generateNodeId } from '@/core/utils/id.js';
 import { getItemTags, normalizeTagList } from '@/utils/tags.js';
 import { appendResourcesToProfiles } from '@/utils/profile-assignment.js';
@@ -100,7 +101,6 @@ export function useNodeForms({ addNode, updateNode }: UseNodeFormsOptions) {
     const {
       sortIndex: _omitSortIndex,
       configVersion: _omitConfigVersion,
-      version: _omitVersion,
       createdAt: _omitCreatedAt,
       updatedAt: _omitUpdatedAt,
       probe: _omitProbe,

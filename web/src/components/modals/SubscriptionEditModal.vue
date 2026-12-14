@@ -118,11 +118,6 @@ const currentRulePool = computed(() => {
   return ruleMode.value === 'keep' ? keepRules.value : excludeRules.value;
 });
 
-// 选中规则总集（兼容外部组件与计数）
-const selectedRules = computed(() => {
-  return [...keepRules.value, ...excludeRules.value];
-});
-
 // 检查标签在当前激活模式中是否已选中
 const isSelected = (pattern: string) => {
   return currentRulePool.value.some((rule) => rule.pattern === pattern);
@@ -202,17 +197,6 @@ const removeKeepRule = (index: number) => {
 const removeExcludeRule = (index: number) => {
   excludeRules.value.splice(index, 1);
   syncToText();
-};
-
-const removeRule = (index: number, targetPool: string | null = null) => {
-  if (targetPool === 'keep') {
-    removeKeepRule(index);
-  } else if (targetPool === 'exclude') {
-    removeExcludeRule(index);
-  } else {
-    currentRulePool.value.splice(index, 1);
-    syncToText();
-  }
 };
 
 // 将可视化选择同步到文本格式（保留与剔除同时支持）
@@ -488,9 +472,7 @@ const switchToVisual = () => {
             :preset-regions="presetRegions"
             :remove-exclude-rule="removeExcludeRule"
             :remove-keep-rule="removeKeepRule"
-            :remove-rule="removeRule"
             :rule-mode="ruleMode"
-            :selected-rules="selectedRules"
             :switch-to-advanced="switchToAdvanced"
             :switch-to-visual="switchToVisual"
             :toggle-tag="toggleTag"

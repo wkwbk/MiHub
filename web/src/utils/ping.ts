@@ -1,8 +1,5 @@
 import { api } from '@/lib/http.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
-import { isUdpOnlyProtocol } from '@/core/protocols/constants.js';
-
-export { isUdpOnlyProtocol };
 
 /**
  * 将测速 Mbps 数值格式化为 MB/s 字符串（1 MB/s = 8 Mbps）

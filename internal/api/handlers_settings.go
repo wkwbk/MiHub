@@ -226,7 +226,6 @@ func (rt *Router) redactSettings(ctx context.Context, settings map[string]any, s
 	for k, v := range settings {
 		cleaned[k] = v
 	}
-	delete(cleaned, "botToken")
 	resolvedPanel := auth.ResolvePanelBasePath(settings)
 	if auth.IsCustomPanelBasePath(resolvedPanel) {
 		cleaned["panelBasePath"] = resolvedPanel
@@ -484,7 +483,7 @@ func (rt *Router) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	}
 
 	incoming := cloneMap(body)
-	for _, roKey := range []string{"hasCronSecret", "hasEnvCronSecret", "twoFactor", "configVersion", "expectedConfigVersion", "expectedVersion", "force"} {
+	for _, roKey := range []string{"hasCronSecret", "hasEnvCronSecret", "twoFactor", "configVersion", "force"} {
 		delete(incoming, roKey)
 	}
 

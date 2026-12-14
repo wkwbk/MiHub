@@ -119,12 +119,7 @@ func (s *MasterServer) ImportStateSnapshot(raw any) (map[string]int, error) {
 
 func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, error) {
 	var payload struct {
-		State *struct {
-			persistedState
-			LegacyCloudflare *struct {
-				APIToken string `json:"apiToken,omitempty"`
-			} `json:"cloudflare,omitempty"`
-		} `json:"state"`
+		State *persistedState `json:"state"`
 	}
 	if err := json.Unmarshal(raw, &payload); err != nil {
 		return nil, err
@@ -132,7 +127,7 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 	if payload.State == nil {
 		return nil, fmt.Errorf("invalid backup JSON: missing state object")
 	}
-	imported := payload.State.persistedState
+	imported := *payload.State
 
 	if imported.Workers == nil && imported.Inbounds == nil && imported.Users == nil &&
 		imported.Hosts == nil && imported.GlobalOutbounds == nil && imported.RoutingProfiles == nil &&
@@ -175,20 +170,6 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 	}
 	if imported.DNSProviders == nil {
 		imported.DNSProviders = make(map[string]*dnsProviderRecord)
-	}
-	if len(imported.DNSProviders) == 0 && payload.State.LegacyCloudflare != nil {
-		if legacyTok := strings.TrimSpace(payload.State.LegacyCloudflare.APIToken); legacyTok != "" {
-			nowStr := time.Now().UTC().Format(time.RFC3339)
-			imported.DNSProviders["cf-default"] = &dnsProviderRecord{
-				ID:        "cf-default",
-				Name:      "Cloudflare",
-				Type:      dnsProviderTypeCloudflare,
-				Config:    dnsProviderConfig{APIToken: legacyTok},
-				IsDefault: true,
-				CreatedAt: nowStr,
-				UpdatedAt: nowStr,
-			}
-		}
 	}
 	if imported.ManagedCerts == nil {
 		imported.ManagedCerts = make(map[string]*managedCertRecord)

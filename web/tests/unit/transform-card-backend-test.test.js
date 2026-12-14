@@ -4,7 +4,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { nextTick, reactive } from 'vue';
 import { setLocale } from '@/i18n/index.js';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
-import { DEFAULT_SUBCONVERTER_BACKEND } from '@/constants/subconverter-backends.js';
+import { DEFAULT_SUBCONVERTER_BACKEND } from '@/core/domain/default-settings.js';
 import { normalizeCustomVisualRules } from '@/core/domain/visual-rules-catalog.js';
 import TransformCard from '@/components/settings/sections/ServiceSettings/TransformCard.vue';
 import AdvancedBaseConfigSection from '@/components/settings/sections/ServiceSettings/AdvancedBaseConfigSection.vue';

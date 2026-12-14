@@ -13,8 +13,8 @@ describe('subscription list search', () => {
   it('filters airport subscriptions by name, note, and URL', async () => {
     const dataStore = useDataStore();
     dataStore.subscriptions = [
-      { id: 's1', name: '香港主力', remark: '低延迟', url: 'https://hk.example/sub' },
-      { id: 's2', name: '日本备用', note: '流媒体', url: 'https://jp.example/sub' },
+      { id: 's1', name: '香港主力', notes: '低延迟', url: 'https://hk.example/sub' },
+      { id: 's2', name: '日本备用', notes: '流媒体', url: 'https://jp.example/sub' },
       { id: 'n1', name: '手动节点', url: 'ss://example' },
     ];
 

@@ -47,6 +47,9 @@ func TestUserHydrateOnlineIPsKickAndAutoDisable(t *testing.T) {
 	srv.workerOnlineUserIPs["wk-1"] = map[string][]string{
 		"alice@example.com": {"203.0.113.2", "198.51.100.1"},
 	}
+	srv.mu.Unlock()
+	testSetWorkerOnline(t, srv, "wk-1", true)
+	srv.mu.Lock()
 	hydrated := srv.hydrateUserLocked(srv.state.Users["usr-1"], now)
 	srv.mu.Unlock()
 

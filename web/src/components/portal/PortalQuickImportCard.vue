@@ -54,9 +54,7 @@ const shadowrocketFullConfigUrl = computed(() =>
 
 const allowedClientsList = computed(() => props.portalData.shareInfo?.allowedClients || []);
 const lockedTargetVal = computed(() => props.portalData.shareInfo?.lockedTarget || '');
-const isPortalExpired = computed(
-  () => Boolean(props.portalData.isExpired || props.portalData.expireStatus === '已到期'),
-);
+const isPortalExpired = computed(() => Boolean(props.portalData.isExpired));
 const hasShareClientRestriction = computed(
   () => allowedClientsList.value.length > 0 || Boolean(lockedTargetVal.value),
 );

@@ -90,9 +90,10 @@ func TestSystemdUnitRenderingAndReadback(t *testing.T) {
 		t.Fatalf("worker unit missing EnvironmentFile:\n%s", workerUnit)
 	}
 
-	workerEnv := RenderWorkerEnv(WorkerEnvConfig{
+	workerEnv := workerinstall.RenderWorkerEnv(workerinstall.EnvSpec{
 		MasterURL:   "https://panel.example.com",
 		Token:       "tok-123",
+		Mode:        "pull",
 		WorkerID:    "worker-jp-01-abcdef",
 		WorkerName:  "JP-01",
 		Region:      "JP",

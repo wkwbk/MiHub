@@ -130,8 +130,7 @@ func (s *MasterServer) findRelayDependentsLocked(ib *protocol.InboundSpec) []str
 		if other.RelayTargetWorkerID != ib.WorkerID {
 			continue
 		}
-		if other.RelayLandingInboundID == ib.ID ||
-			(other.RelayLandingInboundID == "" && strings.HasPrefix(ib.Tag, "relay-in-")) {
+		if other.RelayLandingInboundID == ib.ID {
 			label := strings.TrimSpace(other.Remark)
 			if label == "" {
 				label = other.ID
@@ -215,7 +214,7 @@ func (s *MasterServer) validatePortConflictLocked(workerID, excludeInboundID str
 			return http.StatusConflict, fmt.Sprintf("端口 %d 为内核本地 API 保留端口（%s），请改用其他端口", cand.Port, coreName)
 		}
 	}
-	candMux := cand.SniMux && tcp && supportsSniMux(cand.Core, cand.Protocol, cand.StreamSettings.Security)
+	candMux := cand.SniMux && tcp && cores.SupportsSniMux(cand.Core, cand.Protocol, cand.StreamSettings.Security)
 	candSNIs := extractInboundSNIs(cand)
 	candTag := strings.TrimSpace(cand.Tag)
 
@@ -238,7 +237,7 @@ func (s *MasterServer) validatePortConflictLocked(workerID, excludeInboundID str
 		}
 		oTCP, oUDP := inboundUsesTCPUDP(*other)
 		if tcp && oTCP {
-			otherMux := other.SniMux && supportsSniMux(other.Core, other.Protocol, other.StreamSettings.Security)
+			otherMux := other.SniMux && cores.SupportsSniMux(other.Core, other.Protocol, other.StreamSettings.Security)
 			if candMux && otherMux {
 				otherSNIs := extractInboundSNIs(*other)
 				if len(candSNIs) == 0 || len(otherSNIs) == 0 {

@@ -12,5 +12,3 @@ export const SUBCONVERTER_BACKENDS = [
     description: 'api.v1.mk',
   },
 ];
-
-export { DEFAULT_SUBCONVERTER_BACKEND };

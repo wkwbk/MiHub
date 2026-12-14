@@ -35,9 +35,6 @@ func newTestWorkerRuntime(t *testing.T, cfg workerRuntimeConfig) *workerRuntime 
 	tmp := t.TempDir()
 	ringLog := sysmon.NewRingLog(100)
 	ringLog.AppendLine("booted test worker")
-	if cfg.XrayBin == "" {
-		cfg.XrayBin = "xray"
-	}
 	if cfg.XrayAPI == "" {
 		cfg.XrayAPI = "127.0.0.1:10085"
 	}
@@ -50,7 +47,7 @@ func newTestWorkerRuntime(t *testing.T, cfg workerRuntimeConfig) *workerRuntime 
 	cfg.DryRun = true
 
 	sup := &XraySupervisor{
-		xrayBin:     cfg.XrayBin,
+		xrayBin:     "xray",
 		configPath:  filepath.Join(tmp, "xray-config.json"),
 		xrayAPI:     cfg.XrayAPI,
 		masterBase:  cfg.HTTPMasterBase,
@@ -178,7 +175,6 @@ func TestWorkerPullRuntimeSessionPushAckLogsAndReconnect(t *testing.T) {
 		WorkerID:          "wk-pull-rt",
 		WorkerName:        "PullRuntime",
 		PublicHost:        "1.2.3.4",
-		Mode:              "pull",
 		TelemetryInterval: 100 * time.Millisecond,
 	})
 
@@ -307,7 +303,6 @@ func TestWorkerListenServerAntiProbingConfigAndSessionReplace(t *testing.T) {
 		WorkerID:          "wk-listen",
 		WorkerName:        "ListenEdge",
 		PublicHost:        "198.51.100.88",
-		Mode:              "listen",
 		WSPath:            "/ws/secret-99",
 		TLSCert:           certPath,
 		TLSKey:            keyPath,
@@ -461,7 +456,6 @@ func TestWorkerListenSelfSignedTLSZeroConfig(t *testing.T) {
 	}
 
 	rt := newTestWorkerRuntime(t, workerRuntimeConfig{
-		Mode:          "listen",
 		ListenAddr:    "127.0.0.1:0",
 		WSPath:        "/ws/zero-cfg",
 		Token:         "zero-cfg-token",
@@ -605,7 +599,6 @@ func TestWorkerSyncCertClearsFailedConfigAndRetries(t *testing.T) {
 
 	wsURL, _ := protocol.HTTPToWSURL(srv.URL, "/api/v1/worker/ws", true)
 	rt := newTestWorkerRuntime(t, workerRuntimeConfig{
-		Mode:           "pull",
 		MasterURL:      wsURL,
 		HTTPMasterBase: srv.URL,
 		Token:          "tok-retry",
@@ -657,7 +650,6 @@ func TestWorkerSyncCertClearsFailedConfigAndRetries(t *testing.T) {
 
 func TestWorkerTelemetryAndKickUserOnlineIPsRaceSafe(t *testing.T) {
 	rt := newTestWorkerRuntime(t, workerRuntimeConfig{
-		Mode:       "pull",
 		WorkerID:   "wk-cow-race",
 		WorkerName: "COWRaceNode",
 	})

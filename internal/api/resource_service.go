@@ -198,10 +198,7 @@ func applyResourceSubscriptionProxyAndUA(dst map[string]any, raw map[string]any,
 			dst["customUserAgent"] = repo.SanitizeCustomUserAgent(ua)
 		} else if ua, has := raw["userAgent"]; has {
 			dst["customUserAgent"] = repo.SanitizeCustomUserAgent(ua)
-		} else if strVal(dst, "customUserAgent") == "" && strVal(dst, "userAgent") != "" {
-			dst["customUserAgent"] = repo.SanitizeCustomUserAgent(dst["userAgent"])
 		}
-		delete(dst, "userAgent")
 		if p, has := raw["fetchProxy"]; has {
 			if s, ok := p.(string); ok {
 				dst["fetchProxy"] = strings.TrimSpace(s)
@@ -210,10 +207,7 @@ func applyResourceSubscriptionProxyAndUA(dst map[string]any, raw map[string]any,
 			}
 		} else if _, has := raw["proxy"]; has {
 			dst["fetchProxy"] = trimmedStr(raw, "proxy")
-		} else if strVal(dst, "fetchProxy") == "" && strVal(dst, "proxy") != "" {
-			dst["fetchProxy"] = trimmedStr(dst, "proxy")
 		}
-		delete(dst, "proxy")
 		return
 	}
 	if ua, has := raw["customUserAgent"]; has {

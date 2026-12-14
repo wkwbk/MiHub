@@ -590,7 +590,6 @@ func (s *MasterServer) handleWorkerDelete(w http.ResponseWriter, r *http.Request
 	delete(s.workerOnlineUsers, workerID)
 	delete(s.workerOnlineUserIPs, workerID)
 	delete(s.workerWasOnline, workerID)
-	s.hub.clearEverConnected(workerID)
 	delete(s.state.TrafficHistory, workerID)
 	delete(s.state.NetDiagHistory, workerID)
 	delete(s.metricsHistory, workerID)

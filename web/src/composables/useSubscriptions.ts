@@ -472,7 +472,6 @@ export function useSubscriptions() {
       id: _id,
       sortIndex: _sortIndex,
       configVersion: _configVersion,
-      version: _version,
       createdAt: _createdAt,
       updatedAt: _updatedAt,
       isUpdating: _isUpdating,

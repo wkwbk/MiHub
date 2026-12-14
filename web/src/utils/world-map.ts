@@ -380,5 +380,3 @@ export function ensureWorldMapRegistered(
   echartsApi.registerMap('mihub-world', buildWorldGeoJson() as unknown as Parameters<typeof echartsCore.registerMap>[1]);
   worldMapRegistered = true;
 }
-
-export { countryCodeToFlag, getCountryDisplayName } from '@/utils/country-flag.js';

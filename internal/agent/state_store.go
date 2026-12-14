@@ -214,9 +214,6 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 		}
 		var cfg dnsProviderConfig
 		_ = json.Unmarshal([]byte(configJSON), &cfg)
-		if pType == "" {
-			pType = dnsProviderTypeCloudflare
-		}
 		nextState.DNSProviders[id] = &dnsProviderRecord{
 			ID:        id,
 			Name:      name,

@@ -304,9 +304,6 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (int, int,
 				continue
 			}
 			pType := rec.Type
-			if pType == "" {
-				pType = dnsProviderTypeCloudflare
-			}
 			cfgRaw, err := json.Marshal(rec.Config)
 			if err != nil {
 				return 0, 0, err

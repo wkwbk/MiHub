@@ -1,8 +1,6 @@
 import { REGION_EMOJI } from './region-emoji.js';
 import { countryCodeToFlagEmoji } from '@/utils/country-flag.js';
 
-export { countryCodeToFlagEmoji };
-
 export interface CountryCatalogEntry {
   code: string;
   zh: string;

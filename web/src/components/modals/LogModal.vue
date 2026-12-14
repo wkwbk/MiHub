@@ -399,7 +399,7 @@ watch(
                         class="inline-flex items-center shrink-0 px-2 py-0.5 rounded-md border border-status-warning-border bg-status-warning-bg text-status-warning text-[11px] font-medium leading-snug truncate max-w-40"
                         data-testid="log-modal-reject-badge"
                       >
-                        {{ formatRejectReason(log.rejectReason || log.details?.rejectReason, t) }}
+                        {{ formatRejectReason(log.rejectReason, t) }}
                       </span>
                       <span
                         v-if="log.shareId || log.shareRemark"
@@ -441,7 +441,7 @@ watch(
                         class="font-mono text-xs px-1 py-px rounded-sm border border-line text-fg-subtle min-w-6 text-center"
                         >IP</span
                       >
-                      <span class="font-mono text-xs text-fg-muted">{{ log.clientIp || log.ip || '-' }}</span>
+                      <span class="font-mono text-xs text-fg-muted">{{ log.clientIp || '-' }}</span>
                     </div>
                   </div>
 
@@ -483,9 +483,9 @@ watch(
                       <div v-if="log.status === 'blocked'" class="flex col-span-1 sm:col-span-2">
                         <span class="text-fg-subtle w-16 shrink-0">{{ t('logs.rejectReasonLabel') }}:</span>
                         <span class="font-mono text-status-warning truncate">
-                          {{ formatRejectReason(log.rejectReason || log.details?.rejectReason, t) }}
-                          <template v-if="log.httpStatus || log.details?.httpStatus">
-                            (HTTP {{ log.httpStatus || log.details?.httpStatus }})
+                          {{ formatRejectReason(log.rejectReason, t) }}
+                          <template v-if="log.httpStatus">
+                            (HTTP {{ log.httpStatus }})
                           </template>
                         </span>
                       </div>

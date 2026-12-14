@@ -73,7 +73,7 @@ func TestSingboxTrackerPollDeltasAndPruning(t *testing.T) {
 
 	// Poll 1
 	step.Store(1)
-	rep1, users1, err := tracker.Poll(ctx)
+	rep1, users1, _, err := tracker.PollWithIPs(ctx)
 	if err != nil {
 		t.Fatalf("poll 1 failed: %v", err)
 	}
@@ -86,7 +86,7 @@ func TestSingboxTrackerPollDeltasAndPruning(t *testing.T) {
 
 	// Poll 2 (incremental delta for conn-1)
 	step.Store(2)
-	rep2, users2, err := tracker.Poll(ctx)
+	rep2, users2, _, err := tracker.PollWithIPs(ctx)
 	if err != nil {
 		t.Fatalf("poll 2 failed: %v", err)
 	}
@@ -102,7 +102,7 @@ func TestSingboxTrackerPollDeltasAndPruning(t *testing.T) {
 
 	// Poll 3 (empty connections prunes prev map)
 	step.Store(3)
-	rep3, users3, err := tracker.Poll(ctx)
+	rep3, users3, _, err := tracker.PollWithIPs(ctx)
 	if err != nil {
 		t.Fatalf("poll 3 failed: %v", err)
 	}

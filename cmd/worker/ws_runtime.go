@@ -35,7 +35,6 @@ type workerRuntimeConfig struct {
 	ProxyURL          string
 	TLSInsecure       bool
 	DryRun            bool
-	Mode              string // pull | listen
 	ListenAddr        string
 	WSPath            string
 	CertsDir          string
@@ -45,7 +44,6 @@ type workerRuntimeConfig struct {
 	TLSSelfSigned     bool
 	TelemetryInterval time.Duration
 	StatsInterval     time.Duration
-	XrayBin           string
 	XrayAPI           string
 }
 

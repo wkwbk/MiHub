@@ -67,7 +67,7 @@ func newTestWorkerCLI(t *testing.T, runner workerCmdRunner) (*workerCLI, *bytes.
 		GOOS:       "linux",
 		GOARCH:     "amd64",
 		LookupEnv:  func(string) (string, bool) { return "", false },
-		Paths: workerInstallPaths{
+		Paths: workerinstall.Paths{
 			WorkerBin:    filepath.Join(tmp, "bin", "mihub-worker"),
 			WorkerEtcDir: filepath.Join(tmp, "etc-worker"),
 			SystemdDir:   filepath.Join(tmp, "systemd"),
@@ -454,11 +454,31 @@ func TestWorkerInstallTLSOptionsAndProtectHome(t *testing.T) {
 		t.Fatalf("unexpected TLS options: %+v", opts)
 	}
 
-	env := renderWorkerEnvFile(opts, "wk-1", "1.2.3.4", workerInstallPaths{
-		WorkerEtcDir: "/etc/mihub-worker",
-		XrayBin:      "/usr/local/bin/xray",
-		XrayAssetDir: "/usr/local/share/xray",
-		SingboxBin:   "/usr/local/bin/sing-box",
+	env := workerinstall.RenderWorkerEnv(workerinstall.EnvSpec{
+		MasterURL:     opts.MasterURL,
+		Token:         opts.Token,
+		Mode:          opts.Mode,
+		ListenAddr:    opts.ListenAddr,
+		WSPath:        opts.WSPath,
+		TLSCert:       opts.TLSCert,
+		TLSKey:        opts.TLSKey,
+		TLSDomain:     opts.TLSDomain,
+		TLSSelfSigned: opts.TLSSelfSigned,
+		ProxyURL:      opts.ProxyURL,
+		TLSInsecure:   opts.TLSInsecure,
+		WorkerID:      "wk-1",
+		WorkerName:    opts.Name,
+		Region:        opts.Region,
+		PublicHost:    "1.2.3.4",
+		GitHubProxy:   opts.GitHubProxy,
+		Repo:          opts.Repo,
+		DryRun:        opts.DryRun,
+		Paths: workerinstall.Paths{
+			WorkerEtcDir: "/etc/mihub-worker",
+			XrayBin:      "/usr/local/bin/xray",
+			XrayAssetDir: "/usr/local/share/xray",
+			SingboxBin:   "/usr/local/bin/sing-box",
+		},
 	})
 	if !strings.Contains(env, "MIHUB_WORKER_TLS_SELF_SIGNED=true") || !strings.Contains(env, "MIHUB_WORKER_TLS_DOMAIN=edge.example.com") {
 		t.Fatalf("missing TLS env vars in worker.env:\n%s", env)

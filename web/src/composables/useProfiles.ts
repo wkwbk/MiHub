@@ -217,7 +217,7 @@ export function useProfiles() {
     if (!query) return tagMatched;
 
     return tagMatched.filter((profile) =>
-      [profile.name, profile.description, profile.desc, profile.remark, profile.linkId, ...getItemTags(profile)].some(
+      [profile.name, profile.description, profile.linkId, ...getItemTags(profile)].some(
         (value) =>
           String(value || '')
             .toLowerCase()
@@ -359,7 +359,6 @@ export function useProfiles() {
       sortIndex: _sortIndex,
       downloadCount: _downloadCount,
       configVersion: _configVersion,
-      version: _version,
       createdAt: _createdAt,
       updatedAt: _updatedAt,
       shareCount: _shareCount,

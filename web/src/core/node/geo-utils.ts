@@ -7,8 +7,6 @@ import { base64ToUtf8, normalizeBase64String } from '../utils/base64.js';
 import { REGION_EMOJI } from './region-emoji.js';
 import { decodeV2raynNodeUrl } from '../protocols/v2rayn-utils.js';
 
-export { REGION_EMOJI };
-
 /**
  * 地区关键词映射表
  * 支持多语言地区识别

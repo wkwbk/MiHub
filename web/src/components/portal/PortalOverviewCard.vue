@@ -69,7 +69,7 @@ const expirePrimaryText = computed(() => {
 });
 
 const statusBadgeClass = computed(() => {
-  if (props.portalData.isExpired || props.portalData.expireStatus === '已到期') {
+  if (props.portalData.isExpired) {
     return 'bg-status-danger-bg text-status-danger border-status-danger-border';
   }
   if (props.portalData.expireStatus === '即将到期') {
@@ -79,7 +79,7 @@ const statusBadgeClass = computed(() => {
 });
 
 const statusLabel = computed(() => {
-  if (props.portalData.isExpired || props.portalData.expireStatus === '已到期') {
+  if (props.portalData.isExpired) {
     return t('portal.statusExpired');
   }
   if (props.portalData.expireStatus === '即将到期') {
@@ -130,7 +130,7 @@ const statusLabel = computed(() => {
         >
           <span
             :class="
-              portalData.isExpired || portalData.expireStatus === '已到期'
+              portalData.isExpired
                 ? 'bg-red-500'
                 : portalData.expireStatus === '即将到期'
                   ? 'bg-amber-500'

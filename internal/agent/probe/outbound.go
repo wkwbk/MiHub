@@ -195,7 +195,7 @@ func TestOutbounds(ctx context.Context, coreBin string, outbounds []protocol.Out
 	}
 	nowStr := time.Now().UTC().Format(time.RFC3339)
 	results := make([]protocol.OutboundTestResult, len(outbounds))
-	core := DetectCoreWithOptions(DetectOptions{
+	core := DetectEngineWithOptions(EngineSingBox, DetectOptions{
 		ExplicitBin: coreBin,
 		DataDir:     opts.DataDir,
 	})
