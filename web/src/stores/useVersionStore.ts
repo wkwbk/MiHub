@@ -28,10 +28,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.5.6)
-  const localChangelog = `✨ **MiHub v1.5.6：版本更新提醒重构为顶栏右上角铃铛气泡弹窗**
-- **版本更新提醒位置重构**：移除页面顶栏（\`App.vue\` 与 \`WorkspaceTopBar.vue\`）下方的流式占位横幅，将 \`VersionUpdateNotice\` 重构为顶栏右上角操作区的铃铛按钮与 \`Popover\` 气泡弹窗；检测到上游版本更新时仅在铃铛右上角显示琥珀色圆点角标，点击可查看更新内容、跳转 Release 说明或忽略本次提示。
-- **测试与国际化完善**：补齐中英文通知中心词条并更新单元测试，覆盖横幅移除、角标显隐、气泡交互与登录态挂载行为。`;
+  // 当前版本本地更新日志 (v1.5.7)
+  const localChangelog = `✨ **MiHub v1.5.7：主导航精简重构、数据大屏合入仪表盘与工作区子 Tab 会话记忆**
+- **仪表盘融合数据大屏**：将原订阅访问数据大屏重构为按需懒加载面板并合入仪表盘「运行概览 / 数据大屏」双 Tab 工作区，移除顶栏孤立入口图标并排除 \`world-map\` 进入 \`app-core\` 分包，保持首屏轻量化。
+- **主导航收敛为 5 个统一工作区**：将「节点库 / 订阅源 / 订阅组」合并至「订阅管理（\`/panel/subscriptions\`）」三 Tab 工作区，将「日志中心」移入主导航栏并移除右上角独立图标；统一清理全站「我的订阅 / 我的订阅组」旧文案为「订阅组」，并区分顶栏与子 Tab 图标。
+- **统一 \`?tab=\` 路由与会话内记忆**：全部 5 个一级工作区（仪表盘、订阅管理、主机管理、日志中心、设置）统一采用「单一主路径 + \`?tab=\` 双向同步 + \`sessionStorage\` 会话内记忆」，显式参数优先、刷新与切页均保持当前子 Tab，退出登录或 401 失效时自动清空记忆；移除 \`/nodes\`、\`/profiles\`、\`/analytics\` 旧路由与冗余兼容代码，前后端路由白名单严格对齐。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
