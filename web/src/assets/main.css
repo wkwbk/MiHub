@@ -491,7 +491,7 @@
   }
 
   .nav-action-btn {
-    @apply inline-flex items-center justify-center p-1.5 rounded-md transition-colors duration-200 focus-visible:outline-none cursor-pointer;
+    @apply inline-flex items-center justify-center p-1.5 rounded-md border border-transparent transition-colors duration-200 focus-visible:outline-none cursor-pointer;
     width: 2rem;
     height: 2rem;
   }
@@ -501,7 +501,7 @@
   }
 
   .nav-action-btn-active {
-    @apply bg-active text-fg border border-line-strong;
+    @apply bg-active text-fg border-line-strong;
   }
 
   .nav-action-btn-danger {
