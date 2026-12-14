@@ -28,11 +28,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.5.9)
-  const localChangelog = `✨ **MiHub v1.5.9：全仓架构深度优化、Worker 瘦身隔离与前端交互体验升级**
-- **Master/Worker 核心架构解耦与持久化升级**：拆分 \`MasterServer\` 的 WebSocket 会话中心（\`wsHub\`）与面板 SSE 事件代理（\`panelBroker\`），落盘升级为 13 表脏位图增量扫描并增加 SQLite 写入失败自动回滚；将 \`certmgr\` 拆分为 \`store\` / \`acmehttp\` / \`acmedns\`，彻底把 DNS-01 ACME 栈移出 Worker 依赖树；清理冗余转发包装与历史无效安装参数。
-- **网络、并发与运维健壮性加固**：修复 \`SafeFetch\` HTTP/2、\`MaxRedirects: 0\` 语义与全链路超时控制，为 GeoIP 查询接入并发去重（Singleflight）；补齐 Linux \`Pdeathsig\` 线程绑定、\`snimux\` 端口绑定失败回滚、下载文件原子替换与日志列表无锁扫描；全仓统一升级至 Go \`slices\`/\`cmp\` 标准库。
-- **前端组件统一、类型收紧与性能优化**：整合原生控件与自定义 UI 组件（含 \`DatePicker\`、\`Tabs\`、核心卡片溢出与日志/内核徽标细节修复）；实现 \`AgentHub\` 子面板与 \`vuedraggable\` 异步按需加载、\`shallowRef\` 不可变局部更新、未保存表单草稿守卫、定时器/SSE 作用域清理、\`@vueuse/core\` 依赖去重以及更严格的 TypeScript 检查。`;
+  // 当前版本本地更新日志 (v1.5.10)
+  const localChangelog = `✨ **MiHub v1.5.10：全仓去兼容化清理、架构深度解耦与 CI 稳定性修复**
+- **全仓去兼容化与薄壳内联**：清理历史 \`nodeTransform\` 迁移任务、旧备份 \`cloudflare\` 归一化、HTTP 心跳在线回退及各类废弃字段/路由别名；内联 \`cmd/worker\`、\`internal/ctl\`、\`internal/agent\` 及前端模块中的冗余转发包装与历史兼容重导出。
+- **Master/Worker 核心架构解耦与持久化升级**：拆分 \`MasterServer\` 的 \`wsHub\` 与 \`panelBroker\`，升级 SQLite 13 表脏位图增量落盘并支持写入失败自动回滚；将 \`certmgr\` 拆分为 \`store\` / \`acmehttp\` / \`acmedns\`，彻底移除 Worker DNS-01 ACME 依赖；加固 \`SafeFetch\`、GeoIP Singleflight、Linux \`Pdeathsig\` 与前端 \`AgentHub\` 异步加载及 \`shallowRef\` 局部更新。
+- **测试稳定性修复**：修复 \`TestWorkerTelemetryRetainsDeltaOnSendFailure\` 在 Linux loopback TCP 下的发送缓冲竞态，消除发版 CI 偶发失败。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
