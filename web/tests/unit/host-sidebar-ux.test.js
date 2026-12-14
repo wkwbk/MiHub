@@ -126,6 +126,8 @@ describe('HostSidebar compact list, sorting, and custom group tabs', () => {
 
     const tabsContainer = wrapper.find('[data-testid="host-sidebar-group-tabs"]');
     expect(tabsContainer.exists()).toBe(true);
+    expect(tabsContainer.element.parentElement?.classList.contains('flex-row')).toBe(true);
+    expect(tabsContainer.element.parentElement?.classList.contains('flex-col')).toBe(false);
     const tabs = tabsContainer.findAll('[role="tab"]');
     expect(tabs.map((tab) => tab.text())).toEqual(['全部 (3)', '中转 (1)', '落地 (1)', '未分组 (1)']);
 

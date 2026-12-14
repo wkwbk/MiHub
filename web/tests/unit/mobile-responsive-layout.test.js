@@ -78,11 +78,13 @@ describe('mobile responsive layout regressions', () => {
 
     const subtabs = wrapper.get('[data-testid="routing-subtabs"]');
     expect(subtabs.classes()).toEqual(expect.arrayContaining(['overflow-x-auto', 'no-scrollbar', 'max-w-full']));
+    expect(subtabs.element.parentElement?.classList.contains('sm:items-start')).toBe(true);
 
     const subtabButtons = subtabs.findAll('button');
     expect(subtabButtons).toHaveLength(3);
     for (const btn of subtabButtons) {
-      expect(btn.classes()).toEqual(expect.arrayContaining(['whitespace-nowrap', 'shrink-0']));
+      expect(btn.classes()).toEqual(expect.arrayContaining(['whitespace-nowrap', 'shrink-0', 'data-[state=active]:bg-active']));
+      expect(btn.classes()).not.toContain('data-[state=active]:bg-surface');
     }
 
     const toolbar = wrapper.get('[data-testid="routing-toolbar"]');

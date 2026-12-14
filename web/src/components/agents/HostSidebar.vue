@@ -583,7 +583,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
       <Tabs
         v-if="groupTabs.length > 0"
         :model-value="hostGroupFilter"
-        class="flex items-center overflow-x-auto no-scrollbar pt-0.5"
+        class="flex-row items-center overflow-x-auto no-scrollbar pt-0.5"
         @update:model-value="hostGroupFilter = String($event ?? 'all')"
       >
         <TabsList class="h-8 gap-0.5 p-0.5 text-[11px] sm:text-xs" data-testid="host-sidebar-group-tabs">

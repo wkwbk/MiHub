@@ -300,10 +300,10 @@ async function deleteBalancer(b: BalancerSpec) {
             <Switch v-model="obsForm.enabled" />
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
             <div class="sm:col-span-2 space-y-1.5">
               <label class="block text-[11px] font-medium text-fg-muted">{{
-                t('agents.balancers.probeUrlPlaceholder')
+                t('agents.balancers.probeUrlLabel')
               }}</label>
               <input
                 v-model="obsForm.probeUrl"
@@ -314,7 +314,7 @@ async function deleteBalancer(b: BalancerSpec) {
             </div>
             <div class="space-y-1.5">
               <label class="block text-[11px] font-medium text-fg-muted">{{
-                t('agents.balancers.probeIntervalPlaceholder')
+                t('agents.balancers.probeIntervalLabel')
               }}</label>
               <input
                 v-model="obsForm.probeInterval"

@@ -424,7 +424,7 @@ const handleReset = async () => {
       </div>
 
       <template v-else>
-        <Tabs :model-value="activeTab" class="pb-2 border-b border-line" @update:model-value="activeTab = String($event ?? 'all')">
+        <Tabs :model-value="activeTab" class="items-start pb-2 border-b border-line" @update:model-value="activeTab = String($event ?? 'all')">
           <TabsList class="flex flex-wrap gap-1">
             <TabsTrigger v-for="tab in tabs" :key="tab.value" :value="tab.value">
               {{ tab.label }}

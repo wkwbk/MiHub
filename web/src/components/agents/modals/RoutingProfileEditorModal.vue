@@ -524,13 +524,41 @@ async function submitProfile() {
                   {{ t('agents.modals.routingProfile.cancelEditRule') }}
                 </button>
               </div>
-              <div class="grid grid-cols-1 sm:grid-cols-6 gap-2">
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
                 <input
                   v-model="draftRule.remark"
                   :placeholder="t('agents.modals.routingProfile.ruleRemarkPlaceholder')"
-                  class="h-8 px-2.5 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                  class="sm:col-span-5 h-8 px-2.5 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
                   type="text"
                 />
+                <div class="sm:col-span-4 min-w-0">
+                  <Select v-model="draftRule.target">
+                    <SelectTrigger size="sm">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem v-for="opt in outboundTagOptions" :key="opt.value" :value="opt.value">
+                        {{ opt.label }}
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <button
+                  class="sm:col-span-3 inline-flex h-8 px-3 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors cursor-pointer"
+                  data-testid="routing-rule-submit-btn"
+                  type="button"
+                  @click="addDraftRule"
+                >
+                  <Check v-if="editingRuleIndex !== null" class="h-3.5 w-3.5" />
+                  <Plus v-else class="h-3.5 w-3.5" />
+                  {{
+                    editingRuleIndex !== null
+                      ? t('agents.modals.routingProfile.updateRuleAction')
+                      : t('agents.modals.routingProfile.addRuleAction')
+                  }}
+                </button>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <input
                   v-model="draftRule.domain"
                   :placeholder="t('agents.modals.routingProfile.domainPlaceholder')"
@@ -549,32 +577,6 @@ async function submitProfile() {
                   class="h-8 px-2.5 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
                   type="text"
                 />
-                <Select v-model="draftRule.target">
-                  <SelectTrigger size="sm">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem v-for="opt in outboundTagOptions" :key="opt.value" :value="opt.value">
-                      {{ opt.label }}
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-                <button
-                  class="inline-flex h-8 px-3 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors"
-                  data-testid="routing-rule-submit-btn"
-                  type="button"
-                  @click="addDraftRule"
-                >
-                  <Check v-if="editingRuleIndex !== null" class="h-3.5 w-3.5" />
-                  <Plus v-else class="h-3.5 w-3.5" />
-                  {{
-                    editingRuleIndex !== null
-                      ? t('agents.modals.routingProfile.updateRuleAction')
-                      : t('agents.modals.routingProfile.addRuleAction')
-                  }}
-                </button>
-              </div>
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <input
                   v-model="draftRule.port"
                   :placeholder="t('agents.modals.routingProfile.portPlaceholder')"
@@ -595,10 +597,10 @@ async function submitProfile() {
                   list="routing-inbound-tags-list"
                   type="text"
                 />
-                <datalist v-if="availableInboundTags.length > 0" id="routing-inbound-tags-list">
-                  <option v-for="tag in availableInboundTags" :key="tag" :value="tag" />
-                </datalist>
               </div>
+              <datalist v-if="availableInboundTags.length > 0" id="routing-inbound-tags-list">
+                <option v-for="tag in availableInboundTags" :key="tag" :value="tag" />
+              </datalist>
               <div v-if="availableInboundTags.length > 0" class="flex flex-wrap items-center gap-1">
                 <span class="text-[11px] text-fg-muted shrink-0">{{
                   t('agents.modals.routingProfile.quickInboundPrefix')

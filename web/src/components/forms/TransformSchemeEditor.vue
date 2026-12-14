@@ -421,6 +421,7 @@ const globalSummaryLabel = computed(() => {
     <Tabs
       v-if="!hideModeTabs"
       :model-value="activeMode"
+      class="sm:items-start"
       @update:model-value="
         (val) => {
           activeMode = val as TransformMode;

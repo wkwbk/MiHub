@@ -156,29 +156,20 @@ async function deleteProfile(rp: RoutingProfileSpec) {
       @refresh="emit('refresh')"
     >
       <template #subtabs>
-        <Tabs :model-value="subTab" @update:model-value="handleSubTabChange">
+        <Tabs :model-value="subTab" class="sm:items-start" @update:model-value="handleSubTabChange">
           <TabsList
-            class="flex w-full sm:inline-flex sm:w-auto max-w-full items-center gap-1 overflow-x-auto no-scrollbar p-0.5"
+            class="flex w-full sm:inline-flex sm:w-auto max-w-full items-center gap-1 overflow-x-auto no-scrollbar"
             data-testid="routing-subtabs"
           >
-            <TabsTrigger
-              class="min-h-0 h-7 px-3 py-0 whitespace-nowrap shrink-0 data-[state=active]:border-transparent data-[state=active]:bg-surface data-[state=active]:font-semibold data-[state=active]:shadow-xs"
-              value="profiles"
-            >
+            <TabsTrigger value="profiles">
               <Route class="h-3.5 w-3.5 shrink-0" />
               {{ t('agents.routing.tabProfiles', { count: profiles.length }) }}
             </TabsTrigger>
-            <TabsTrigger
-              class="min-h-0 h-7 px-3 py-0 whitespace-nowrap shrink-0 data-[state=active]:border-transparent data-[state=active]:bg-surface data-[state=active]:font-semibold data-[state=active]:shadow-xs"
-              value="balancers"
-            >
+            <TabsTrigger value="balancers">
               <GitFork class="h-3.5 w-3.5 shrink-0" />
               {{ t('agents.routing.tabBalancers', { count: (balancers || []).length }) }}
             </TabsTrigger>
-            <TabsTrigger
-              class="min-h-0 h-7 px-3 py-0 whitespace-nowrap shrink-0 data-[state=active]:border-transparent data-[state=active]:bg-surface data-[state=active]:font-semibold data-[state=active]:shadow-xs"
-              value="tester"
-            >
+            <TabsTrigger value="tester">
               <Compass class="h-3.5 w-3.5 shrink-0" />
               {{ t('agents.routing.tabTester') }}
             </TabsTrigger>
@@ -194,29 +185,20 @@ async function deleteProfile(rp: RoutingProfileSpec) {
       @flash="(m: string, e?: boolean) => emit('flash', m, e)"
     >
       <template #subtabs>
-        <Tabs :model-value="subTab" @update:model-value="handleSubTabChange">
+        <Tabs :model-value="subTab" class="sm:items-start" @update:model-value="handleSubTabChange">
           <TabsList
-            class="flex w-full sm:inline-flex sm:w-auto max-w-full items-center gap-1 overflow-x-auto no-scrollbar p-0.5"
+            class="flex w-full sm:inline-flex sm:w-auto max-w-full items-center gap-1 overflow-x-auto no-scrollbar"
             data-testid="routing-subtabs"
           >
-            <TabsTrigger
-              class="min-h-0 h-7 px-3 py-0 whitespace-nowrap shrink-0 data-[state=active]:border-transparent data-[state=active]:bg-surface data-[state=active]:font-semibold data-[state=active]:shadow-xs"
-              value="profiles"
-            >
+            <TabsTrigger value="profiles">
               <Route class="h-3.5 w-3.5 shrink-0" />
               {{ t('agents.routing.tabProfiles', { count: profiles.length }) }}
             </TabsTrigger>
-            <TabsTrigger
-              class="min-h-0 h-7 px-3 py-0 whitespace-nowrap shrink-0 data-[state=active]:border-transparent data-[state=active]:bg-surface data-[state=active]:font-semibold data-[state=active]:shadow-xs"
-              value="balancers"
-            >
+            <TabsTrigger value="balancers">
               <GitFork class="h-3.5 w-3.5 shrink-0" />
               {{ t('agents.routing.tabBalancers', { count: (balancers || []).length }) }}
             </TabsTrigger>
-            <TabsTrigger
-              class="min-h-0 h-7 px-3 py-0 whitespace-nowrap shrink-0 data-[state=active]:border-transparent data-[state=active]:bg-surface data-[state=active]:font-semibold data-[state=active]:shadow-xs"
-              value="tester"
-            >
+            <TabsTrigger value="tester">
               <Compass class="h-3.5 w-3.5 shrink-0" />
               {{ t('agents.routing.tabTester') }}
             </TabsTrigger>
@@ -230,29 +212,20 @@ async function deleteProfile(rp: RoutingProfileSpec) {
       <div class="rounded-md border border-line bg-surface card-shadow p-3.5 sm:p-4 space-y-3">
         <!-- Sub-tab Switcher: Profiles | Balancers | Route Tester -->
         <div class="border-b border-line pb-3">
-          <Tabs :model-value="subTab" @update:model-value="handleSubTabChange">
+          <Tabs :model-value="subTab" class="sm:items-start" @update:model-value="handleSubTabChange">
             <TabsList
-              class="flex w-full sm:inline-flex sm:w-auto max-w-full items-center gap-1 overflow-x-auto no-scrollbar p-0.5"
+              class="flex w-full sm:inline-flex sm:w-auto max-w-full items-center gap-1 overflow-x-auto no-scrollbar"
               data-testid="routing-subtabs"
             >
-              <TabsTrigger
-                class="min-h-0 h-7 px-3 py-0 whitespace-nowrap shrink-0 data-[state=active]:border-transparent data-[state=active]:bg-surface data-[state=active]:font-semibold data-[state=active]:shadow-xs"
-                value="profiles"
-              >
+              <TabsTrigger value="profiles">
                 <Route class="h-3.5 w-3.5 shrink-0" />
                 {{ t('agents.routing.tabProfiles', { count: profiles.length }) }}
               </TabsTrigger>
-              <TabsTrigger
-                class="min-h-0 h-7 px-3 py-0 whitespace-nowrap shrink-0 data-[state=active]:border-transparent data-[state=active]:bg-surface data-[state=active]:font-semibold data-[state=active]:shadow-xs"
-                value="balancers"
-              >
+              <TabsTrigger value="balancers">
                 <GitFork class="h-3.5 w-3.5 shrink-0" />
                 {{ t('agents.routing.tabBalancers', { count: (balancers || []).length }) }}
               </TabsTrigger>
-              <TabsTrigger
-                class="min-h-0 h-7 px-3 py-0 whitespace-nowrap shrink-0 data-[state=active]:border-transparent data-[state=active]:bg-surface data-[state=active]:font-semibold data-[state=active]:shadow-xs"
-                value="tester"
-              >
+              <TabsTrigger value="tester">
                 <Compass class="h-3.5 w-3.5 shrink-0" />
                 {{ t('agents.routing.tabTester') }}
               </TabsTrigger>
