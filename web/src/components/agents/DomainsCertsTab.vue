@@ -47,6 +47,7 @@ import DnsRecordModal from './modals/DnsRecordModal.vue';
 import CertsListSection from './domains-certs/CertsListSection.vue';
 import DnsRecordsSection from './domains-certs/DnsRecordsSection.vue';
 import {
+  formatCertIssuer,
   formatCertKeyType,
   isSupportedCertKeyType,
   type CertFilter,
@@ -274,7 +275,7 @@ const filteredCerts = computed(() => {
     }
     if (!q) return true;
     const workerNames = row.targetWorkerIds.map(workerNameById).join(' ');
-    const hay = `${row.domain} ${row.domains.join(' ')} ${row.keyType || ''} ${formatCertKeyType(row.keyType)} ${row.issuer} ${row.dnsProviderName || ''} ${workerNames}`.toLowerCase();
+    const hay = `${row.domain} ${row.domains.join(' ')} ${row.keyType || ''} ${formatCertKeyType(row.keyType)} ${row.issuer} ${formatCertIssuer(row.issuer)} ${row.dnsProviderName || ''} ${workerNames}`.toLowerCase();
     return hay.includes(q);
   });
 });

@@ -6,6 +6,7 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu/index.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
 import type { ManagedCertInfo, WorkerInfo } from '../types.js';
 import {
+  formatCertIssuer,
   formatCertKeyType,
   formatExpiryDate,
   getDaysBadgeClass,
@@ -102,13 +103,15 @@ function getKindLabel(kind: CertKind): string {
           <table class="w-full text-left border-collapse">
             <thead>
               <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
-                <th class="py-2.5 px-3 font-medium">{{ t('agents.modals.cloudflare.colDomain') }}</th>
-                <th class="py-2.5 px-3 font-medium">{{ t('agents.modals.cloudflare.colSource') }}</th>
-                <th class="py-2.5 px-3 font-medium whitespace-nowrap">
+                <th class="py-2.5 px-4 font-medium whitespace-nowrap">{{ t('agents.modals.cloudflare.colDomain') }}</th>
+                <th class="py-2.5 px-4 font-medium whitespace-nowrap">{{ t('agents.modals.cloudflare.colSource') }}</th>
+                <th class="py-2.5 px-4 font-medium whitespace-nowrap">
                   {{ t('agents.modals.cloudflare.colExpiry') }}
                 </th>
-                <th class="py-2.5 px-3 font-medium">{{ t('agents.modals.cloudflare.colDeployed') }}</th>
-                <th class="py-2.5 px-3 font-medium text-right whitespace-nowrap">
+                <th class="py-2.5 px-4 font-medium whitespace-nowrap">
+                  {{ t('agents.modals.cloudflare.colDeployed') }}
+                </th>
+                <th class="py-2.5 px-4 font-medium text-right whitespace-nowrap">
                   {{ t('agents.modals.cloudflare.colActions') }}
                 </th>
               </tr>
@@ -119,9 +122,18 @@ function getKindLabel(kind: CertKind): string {
                 :key="row.id"
                 class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
               >
-                <td class="py-2.5 px-3 align-top">
+                <td class="py-3 px-4 align-middle min-w-[200px]">
                   <div class="flex flex-col gap-1">
-                    <span class="font-mono font-semibold text-fg">{{ row.domain }}</span>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span class="font-mono text-[13px] font-semibold text-fg">{{ row.domain }}</span>
+                      <span
+                        v-if="row.usedByPanelTls"
+                        class="px-1.5 py-0.5 rounded border border-status-warning-border bg-status-warning-bg text-[10px] text-status-warning"
+                        data-testid="cert-panel-tls-badge"
+                      >
+                        {{ t('agents.modals.cloudflare.usedByPanelTlsBadge') }}
+                      </span>
+                    </div>
                     <div v-if="row.domains.length > 1" class="flex flex-wrap gap-1">
                       <span
                         v-for="san in row.domains.slice(1, 3)"
@@ -144,18 +156,11 @@ function getKindLabel(kind: CertKind): string {
                   </div>
                 </td>
 
-                <td class="py-2.5 px-3 align-top">
-                  <div class="flex flex-col gap-1">
+                <td class="py-3 px-4 align-middle min-w-[240px]">
+                  <div class="flex flex-col gap-1.5">
                     <div class="flex flex-wrap items-center gap-1.5">
                       <span :class="getKindBadgeClass(row.kind)" class="px-2 py-0.5 rounded-md text-[11px] w-fit">
                         {{ getKindLabel(row.kind) }}
-                      </span>
-                      <span
-                        v-if="formatCertKeyType(row.keyType)"
-                        class="px-1.5 py-0.5 rounded border border-line bg-inset/60 font-mono text-[10px] text-fg-muted"
-                        data-testid="cert-key-type-badge"
-                      >
-                        {{ formatCertKeyType(row.keyType) }}
                       </span>
                       <span
                         v-if="row.dnsProviderName"
@@ -164,13 +169,19 @@ function getKindLabel(kind: CertKind): string {
                         {{ row.dnsProviderName }}
                       </span>
                       <span
-                        v-if="row.usedByPanelTls"
-                        class="px-1.5 py-0.5 rounded border border-status-warning-border bg-status-warning-bg text-[10px] text-status-warning"
-                        data-testid="cert-panel-tls-badge"
+                        v-if="formatCertKeyType(row.keyType)"
+                        class="px-1.5 py-0.5 rounded border border-line bg-inset/60 font-mono text-[10px] text-fg-muted"
+                        data-testid="cert-key-type-badge"
                       >
-                        {{ t('agents.modals.cloudflare.usedByPanelTlsBadge') }}
+                        {{ formatCertKeyType(row.keyType) }}
                       </span>
-                      <span class="text-[10px] text-fg-subtle">
+                    </div>
+                    <div class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-fg-muted">
+                      <span :title="row.issuer || undefined">
+                        {{ formatCertIssuer(row.issuer) || t('agents.modals.cloudflare.unknownIssuer') }}
+                      </span>
+                      <span aria-hidden="true" class="text-fg-subtle">·</span>
+                      <span class="text-fg-subtle">
                         {{
                           row.autoRenew
                             ? t('agents.modals.cloudflare.autoRenewOn')
@@ -178,51 +189,52 @@ function getKindLabel(kind: CertKind): string {
                         }}
                       </span>
                     </div>
-                    <div class="flex flex-wrap items-center gap-2">
-                      <span class="font-mono text-[11px] text-fg-muted">
-                        {{ row.issuer || t('agents.modals.cloudflare.unknownIssuer') }}
-                      </span>
-                      <label
-                        v-if="row.kind !== 'worker'"
-                        class="inline-flex items-center gap-1.5 text-[11px] text-fg-muted cursor-pointer select-none"
-                      >
-                        <Switch
-                          :disabled="busyCertDomain === row.domain"
-                          :model-value="row.autoSyncNewWorkers"
-                          data-testid="cert-auto-sync-toggle"
-                          @update:model-value="(v) => emit('toggle-auto-sync', row, Boolean(v))"
-                        />
-                        <span>{{ t('agents.modals.cloudflare.autoSyncNewWorkersShort') }}</span>
-                      </label>
-                    </div>
                   </div>
                 </td>
 
-                <td class="py-2.5 px-3 align-top whitespace-nowrap">
+                <td class="py-3 px-4 align-middle whitespace-nowrap">
                   <div class="flex flex-col gap-1">
-                    <span :class="getDaysBadgeClass(row.daysLeft)" class="px-2 py-0.5 rounded-md text-[11px] w-fit">
+                    <span
+                      :class="getDaysBadgeClass(row.daysLeft)"
+                      class="px-2 py-0.5 rounded-md text-[11px] w-fit tabular-nums"
+                    >
                       {{ t('agents.modals.cloudflare.daysLeftBadge', { days: row.daysLeft }) }}
                     </span>
-                    <span v-if="row.notAfter" class="font-mono text-[11px] text-fg-muted">
+                    <span v-if="row.notAfter" class="font-mono text-[11px] text-fg-muted tabular-nums">
                       {{ formatExpiryDate(row.notAfter) }}
                     </span>
                   </div>
                 </td>
 
-                <td class="py-2.5 px-3 align-top">
-                  <div v-if="row.targetWorkerIds.length > 0" class="flex flex-wrap gap-1">
-                    <span
-                      v-for="wid in row.targetWorkerIds"
-                      :key="wid"
-                      class="px-1.5 py-0.5 rounded border border-line bg-inset/60 text-fg text-[11px]"
+                <td class="py-3 px-4 align-middle min-w-[160px]">
+                  <div class="flex flex-col gap-1.5">
+                    <div v-if="row.targetWorkerIds.length > 0" class="flex flex-wrap gap-1">
+                      <span
+                        v-for="wid in row.targetWorkerIds"
+                        :key="wid"
+                        class="px-1.5 py-0.5 rounded border border-line bg-inset/60 text-fg text-[11px]"
+                      >
+                        {{ workerNameById(wid) }}
+                      </span>
+                    </div>
+                    <span v-else class="text-xs text-fg-subtle">{{ t('agents.modals.cloudflare.noWorkersBound') }}</span>
+                    <label
+                      v-if="row.kind !== 'worker'"
+                      :title="t('agents.modals.cloudflare.autoSyncNewWorkersLabel')"
+                      class="inline-flex items-center gap-1.5 text-[11px] text-fg-muted cursor-pointer select-none w-fit"
                     >
-                      {{ workerNameById(wid) }}
-                    </span>
+                      <Switch
+                        :disabled="busyCertDomain === row.domain"
+                        :model-value="row.autoSyncNewWorkers"
+                        data-testid="cert-auto-sync-toggle"
+                        @update:model-value="(v) => emit('toggle-auto-sync', row, Boolean(v))"
+                      />
+                      <span>{{ t('agents.modals.cloudflare.autoSyncNewWorkersShort') }}</span>
+                    </label>
                   </div>
-                  <span v-else class="text-fg-subtle">{{ t('agents.modals.cloudflare.noWorkersBound') }}</span>
                 </td>
 
-                <td class="py-2.5 px-3 align-top text-right whitespace-nowrap">
+                <td class="py-3 px-4 align-middle text-right whitespace-nowrap">
                   <div v-if="row.kind !== 'worker'" class="inline-flex items-center gap-1.5">
                     <button
                       :disabled="busyCertDomain === row.domain"
@@ -291,7 +303,15 @@ function getKindLabel(kind: CertKind): string {
         >
           <div class="flex items-start justify-between gap-2">
             <div class="min-w-0 space-y-1">
-              <div class="font-mono font-semibold text-fg break-all">{{ row.domain }}</div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <div class="font-mono font-semibold text-fg break-all">{{ row.domain }}</div>
+                <span
+                  v-if="row.usedByPanelTls"
+                  class="px-1.5 py-0.5 rounded border border-status-warning-border bg-status-warning-bg text-[10px] text-status-warning"
+                >
+                  {{ t('agents.modals.cloudflare.usedByPanelTlsBadge') }}
+                </span>
+              </div>
               <div v-if="row.domains.length > 1" class="flex flex-wrap gap-1">
                 <span
                   v-for="san in row.domains.slice(1)"
@@ -302,7 +322,10 @@ function getKindLabel(kind: CertKind): string {
                 </span>
               </div>
             </div>
-            <span :class="getDaysBadgeClass(row.daysLeft)" class="px-2 py-0.5 rounded-md text-[11px] shrink-0">
+            <span
+              :class="getDaysBadgeClass(row.daysLeft)"
+              class="px-2 py-0.5 rounded-md text-[11px] shrink-0 tabular-nums"
+            >
               {{ t('agents.modals.cloudflare.daysLeftBadge', { days: row.daysLeft }) }}
             </span>
           </div>
@@ -312,50 +335,62 @@ function getKindLabel(kind: CertKind): string {
               {{ getKindLabel(row.kind) }}
             </span>
             <span
-              v-if="formatCertKeyType(row.keyType)"
-              class="px-1.5 py-0.5 rounded border border-line bg-inset/60 font-mono text-[10px] text-fg-muted"
-              data-testid="cert-key-type-badge"
-            >
-              {{ formatCertKeyType(row.keyType) }}
-            </span>
-            <span
               v-if="row.dnsProviderName"
               class="px-1.5 py-0.5 rounded border border-line bg-inset/60 text-[10px] text-fg-muted"
             >
               {{ row.dnsProviderName }}
             </span>
             <span
-              v-if="row.usedByPanelTls"
-              class="px-1.5 py-0.5 rounded border border-status-warning-border bg-status-warning-bg text-[10px] text-status-warning"
+              v-if="formatCertKeyType(row.keyType)"
+              class="px-1.5 py-0.5 rounded border border-line bg-inset/60 font-mono text-[10px] text-fg-muted"
+              data-testid="cert-key-type-badge"
             >
-              {{ t('agents.modals.cloudflare.usedByPanelTlsBadge') }}
+              {{ formatCertKeyType(row.keyType) }}
             </span>
-            <span class="font-mono text-fg-muted">
-              {{ row.issuer || t('agents.modals.cloudflare.unknownIssuer') }}
-            </span>
-            <span v-if="row.notAfter" class="font-mono text-fg-subtle"> · {{ formatExpiryDate(row.notAfter) }} </span>
           </div>
 
-          <label
-            v-if="row.kind !== 'worker'"
-            class="inline-flex items-center gap-1.5 text-[11px] text-fg-muted cursor-pointer select-none"
-          >
-            <Switch
-              :disabled="busyCertDomain === row.domain"
-              :model-value="row.autoSyncNewWorkers"
-              @update:model-value="(v) => emit('toggle-auto-sync', row, Boolean(v))"
-            />
-            <span>{{ t('agents.modals.cloudflare.autoSyncNewWorkersShort') }}</span>
-          </label>
-
-          <div v-if="row.targetWorkerIds.length > 0" class="flex flex-wrap items-center gap-1">
-            <span
-              v-for="wid in row.targetWorkerIds"
-              :key="wid"
-              class="px-1.5 py-0.5 rounded border border-line bg-inset/60 text-fg text-[11px]"
-            >
-              {{ workerNameById(wid) }}
+          <div class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-fg-muted">
+            <span :title="row.issuer || undefined">
+              {{ formatCertIssuer(row.issuer) || t('agents.modals.cloudflare.unknownIssuer') }}
             </span>
+            <span aria-hidden="true" class="text-fg-subtle">·</span>
+            <span class="text-fg-subtle">
+              {{
+                row.autoRenew
+                  ? t('agents.modals.cloudflare.autoRenewOn')
+                  : t('agents.modals.cloudflare.autoRenewOff')
+              }}
+            </span>
+            <template v-if="row.notAfter">
+              <span aria-hidden="true" class="text-fg-subtle">·</span>
+              <span class="font-mono text-fg-subtle tabular-nums">{{ formatExpiryDate(row.notAfter) }}</span>
+            </template>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div v-if="row.targetWorkerIds.length > 0" class="flex flex-wrap items-center gap-1">
+              <span
+                v-for="wid in row.targetWorkerIds"
+                :key="wid"
+                class="px-1.5 py-0.5 rounded border border-line bg-inset/60 text-fg text-[11px]"
+              >
+                {{ workerNameById(wid) }}
+              </span>
+            </div>
+            <span v-else class="text-xs text-fg-subtle">{{ t('agents.modals.cloudflare.noWorkersBound') }}</span>
+
+            <label
+              v-if="row.kind !== 'worker'"
+              :title="t('agents.modals.cloudflare.autoSyncNewWorkersLabel')"
+              class="inline-flex items-center gap-1.5 text-[11px] text-fg-muted cursor-pointer select-none"
+            >
+              <Switch
+                :disabled="busyCertDomain === row.domain"
+                :model-value="row.autoSyncNewWorkers"
+                @update:model-value="(v) => emit('toggle-auto-sync', row, Boolean(v))"
+              />
+              <span>{{ t('agents.modals.cloudflare.autoSyncNewWorkersShort') }}</span>
+            </label>
           </div>
 
           <div v-if="row.lastError" class="callout-warning text-[11px]">

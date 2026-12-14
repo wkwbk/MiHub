@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/pem"
 	"fmt"
 	"net"
@@ -295,10 +296,7 @@ func (s *Store) readCertInfoWithExpiry(domain string) (*protocol.CertInfo, time.
 		return nil, time.Time{}, err
 	}
 
-	issuer := strings.TrimSpace(cert.Issuer.CommonName)
-	if issuer == "" && len(cert.Issuer.Organization) > 0 {
-		issuer = cert.Issuer.Organization[0]
-	}
+	issuer := FormatCertIssuer(cert.Issuer)
 	daysLeft := int(time.Until(cert.NotAfter).Hours() / 24)
 	certStat, statErr := os.Stat(certFile)
 	updatedAt := ""
@@ -317,6 +315,40 @@ func (s *Store) readCertInfoWithExpiry(domain string) (*protocol.CertInfo, time.
 		DaysLeft:  daysLeft,
 		UpdatedAt: updatedAt,
 	}, cert.NotAfter, nil
+}
+
+// FormatCertIssuer formats an X.509 issuer name cleanly, combining Organization and CommonName
+// when the CommonName alone is an opaque intermediate identifier (e.g. Let's Encrypt "YE2").
+func FormatCertIssuer(name pkix.Name) string {
+	cn := strings.TrimSpace(name.CommonName)
+	org := ""
+	for _, o := range name.Organization {
+		if trimmed := strings.TrimSpace(o); trimmed != "" {
+			org = trimmed
+			break
+		}
+	}
+	if org != "" && cn != "" {
+		cnLower := strings.ToLower(cn)
+		orgLower := strings.ToLower(org)
+		if strings.Contains(cnLower, orgLower) {
+			return cn
+		}
+		if strings.Contains(orgLower, cnLower) {
+			return org
+		}
+		if fields := strings.Fields(orgLower); len(fields) > 0 {
+			firstWord := strings.TrimRight(fields[0], ".,;:")
+			if len(firstWord) >= 3 && strings.Contains(cnLower, firstWord) {
+				return cn
+			}
+		}
+		return org + " (" + cn + ")"
+	}
+	if cn != "" {
+		return cn
+	}
+	return org
 }
 
 func extractNormalizedCertDNSNames(cert *x509.Certificate, fallbackDomain string) []string {

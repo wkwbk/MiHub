@@ -195,3 +195,55 @@ func TestNormalizeCertDomainsWildcardRedundancy(t *testing.T) {
 		}
 	}
 }
+
+func TestFormatCertIssuer(t *testing.T) {
+	cases := []struct {
+		name string
+		in   pkix.Name
+		want string
+	}{
+		{
+			name: "lets encrypt intermediate YE2",
+			in:   pkix.Name{Organization: []string{"Let's Encrypt"}, CommonName: "YE2"},
+			want: "Let's Encrypt (YE2)",
+		},
+		{
+			name: "google trust services WE1",
+			in:   pkix.Name{Organization: []string{"Google Trust Services"}, CommonName: "WE1"},
+			want: "Google Trust Services (WE1)",
+		},
+		{
+			name: "zerossl cn includes org",
+			in:   pkix.Name{Organization: []string{"ZeroSSL"}, CommonName: "ZeroSSL ECC Domain Secure Site CA"},
+			want: "ZeroSSL ECC Domain Secure Site CA",
+		},
+		{
+			name: "digicert first word match",
+			in:   pkix.Name{Organization: []string{"DigiCert Inc"}, CommonName: "DigiCert Global G2 TLS RSA SHA256 2020 CA1"},
+			want: "DigiCert Global G2 TLS RSA SHA256 2020 CA1",
+		},
+		{
+			name: "cloudflare punctuation in org",
+			in:   pkix.Name{Organization: []string{"Cloudflare, Inc."}, CommonName: "Cloudflare Inc ECC CA-3"},
+			want: "Cloudflare Inc ECC CA-3",
+		},
+		{
+			name: "cn only",
+			in:   pkix.Name{CommonName: "MiHub Test CA"},
+			want: "MiHub Test CA",
+		},
+		{
+			name: "org only",
+			in:   pkix.Name{Organization: []string{"Self Org"}},
+			want: "Self Org",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := FormatCertIssuer(tc.in); got != tc.want {
+				t.Fatalf("FormatCertIssuer(%+v) = %q, want %q", tc.in, got, tc.want)
+			}
+		})
+	}
+}

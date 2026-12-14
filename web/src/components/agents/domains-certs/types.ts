@@ -62,6 +62,18 @@ export function formatCertKeyType(keyType?: string): string {
   return norm.toUpperCase();
 }
 
+export function formatCertIssuer(issuer?: string): string {
+  const raw = (issuer || '').trim();
+  if (!raw) return '';
+  if (/^(?:R3|R1[0-4]|E[5-9]|YE[1-3]|YR[1-3])$/.test(raw)) {
+    return `Let's Encrypt (${raw})`;
+  }
+  if (/^(?:WE[1-3]|WR[1-5])$/.test(raw)) {
+    return `Google Trust Services (${raw})`;
+  }
+  return raw;
+}
+
 export function getKindBadgeClass(kind: CertKind): string {
   if (kind === 'dns') {
     return 'bg-status-success-bg/70 text-status-success border border-status-success-border';

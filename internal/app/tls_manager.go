@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	certstore "github.com/wkwbk/MiHub/internal/agent/certmgr/store"
 	"github.com/wkwbk/MiHub/internal/api"
 	"github.com/wkwbk/MiHub/internal/logging"
 	"github.com/wkwbk/MiHub/internal/repo"
@@ -101,10 +102,7 @@ func extractCertInfo(leaf *x509.Certificate) *api.PanelTLSCertInfo {
 		subject = leaf.DNSNames[0]
 	}
 
-	issuer := strings.TrimSpace(leaf.Issuer.CommonName)
-	if issuer == "" && len(leaf.Issuer.Organization) > 0 {
-		issuer = strings.TrimSpace(strings.Join(leaf.Issuer.Organization, ", "))
-	}
+	issuer := certstore.FormatCertIssuer(leaf.Issuer)
 	if issuer == "" {
 		issuer = strings.TrimSpace(leaf.Issuer.String())
 	}

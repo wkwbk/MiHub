@@ -1335,4 +1335,67 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
       }),
     });
   });
+
+  it('将 YE2 格式化为 Let\'s Encrypt (YE2) 并支持搜索，且将新机自动同步开关归位到分发主机列', async () => {
+    mockRequest.mockImplementation(
+      createDefaultRouter({
+        certs: [
+          {
+            domain: 'cusa.ijg.cc',
+            domains: ['cusa.ijg.cc', '*.cusa.ijg.cc'],
+            keyType: 'ecdsa256',
+            issuer: 'YE2',
+            notAfter: '2027-03-14T00:00:00Z',
+            daysLeft: 89,
+            method: 'dns-01',
+            dnsProviderId: 'cf-1',
+            dnsProviderName: 'Cloudflare',
+            autoRenew: true,
+            autoSyncNewWorkers: false,
+            targetWorkerIds: [],
+          },
+          {
+            domain: 'custom.example.net',
+            domains: ['custom.example.net'],
+            keyType: 'rsa2048',
+            issuer: 'ZeroSSL RSA',
+            notAfter: '2027-06-01T00:00:00Z',
+            daysLeft: 120,
+            method: 'custom',
+            autoRenew: false,
+            targetWorkerIds: [],
+          },
+        ],
+      }),
+    );
+
+    const wrapper = mount(DomainsCertsTab, {
+      props: { workers: [] },
+      attachTo: document.body,
+      global: {
+        plugins: [createI18n({ initialLocale: 'zh-CN' })],
+      },
+    });
+    mountedWrappers.push(wrapper);
+
+    await flushPromises();
+    await nextTick();
+
+    const firstRowCells = wrapper.findAll('tbody tr').at(0)?.findAll('td') ?? [];
+    expect(firstRowCells.length).toBe(5);
+    // 第 2 列（来源 / 颁发者）展示格式化后的颁发者，不含新机自动同步开关
+    expect(firstRowCells[1].text()).toContain("Let's Encrypt (YE2)");
+    expect(firstRowCells[1].find('[data-testid="cert-auto-sync-toggle"]').exists()).toBe(false);
+    // 第 4 列（分发主机）承载新机自动同步开关
+    expect(firstRowCells[3].find('[data-testid="cert-auto-sync-toggle"]').exists()).toBe(true);
+
+    // 搜索 "Let's Encrypt" 能匹配到原始 issuer 为 "YE2" 的证书
+    const searchInput = wrapper.get('input[placeholder*="搜索域名"]');
+    await searchInput.setValue("Let's Encrypt");
+    await nextTick();
+
+    expect(wrapper.findAll('tbody tr')).toHaveLength(1);
+    expect(wrapper.text()).toContain('cusa.ijg.cc');
+    expect(wrapper.text()).not.toContain('custom.example.net');
+  });
 });
