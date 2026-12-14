@@ -28,10 +28,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.5.14)
-  const localChangelog = `✨ **MiHub v1.5.14：流量计数 WebSocket 增量推送与实时状态指示精简**
-- **常规流量计数走 WebSocket 增量推送**：拆分控制面资源变更（\`resourcesChanged\`）与常规流量心跳，将入站与用户流量计数（\`inboundTraffic\` / \`userTraffic\`）随 3s 稳态遥测帧直接推送至前端 \`useAgentStore\` 内存更新，消除周期性 \`GET /api/agent/inbounds\` 全量轮询（配额超限/到期/限 IP 自动禁用仍触发完整资源同步）。
-- **实时流状态按钮精简与文案统一**：将系统日志与主机面板的实时推送开关统一为「实时 / 已暂停」两态按钮，引入 500ms 乐观建连宽限期由圆点颜色表达链路健康度（消除首开闪屏与宽度抖动），并调整刷新图标仅在手动刷新时旋转。`;
+  // 当前版本本地更新日志 (v1.5.15)
+  const localChangelog = `✨ **MiHub v1.5.15：全站结构化日志统一、ACME 证书报错优化与日志中心可读性升级**
+- **全站日志收口为 10 个核心模块并打通 \`reqId\` 链路**：将后端全部业务与三端入口统一迁移至结构化 \`slog\`（\`http\` / \`auth\` / \`api\` / \`audit\` / \`cert\` / \`dns\` / \`worker\` / \`cron\` / \`backup\` / \`system\`），规范英文事件名与结构化属性，修复多行报错被拆碎为 \`INFO std\` 碎片与 \`errors=0\` 误判级别问题，并新增 URL \`user:pass@\` 凭据自动脱敏。
+- **ACME 证书签发错误单行解析与通配符冗余前置校验**：解析 Let's Encrypt RFC 7807 错误为清晰单行摘要并区分 4xx 客户端错误，在域名标准化阶段提前拦截“通配符与其一级子域名同时申请”的冗余组合，直接返回明确提示。
+- **日志中心交互与可读性升级**：同步精简为 10 个本地化模块筛选，将 \`op\` / \`err\` / \`reason\` 等排障字段前置展示并折叠冗长 UA，新增时间正序/倒序切换、展开区结构化属性网格及同 \`reqId\` 一键复制整条链路。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
